@@ -229,6 +229,7 @@ TEST(QmFastPracticePredictLoopRecovery, ServerSpecPauseKeepsGroundHookAndRelease
 	GroundCore.m_HookState = HOOK_GRABBED;
 	GroundCore.m_HookPos = vec2(160.0f, 60.0f);
 	GroundCore.m_HookDir = vec2(1.0f, -1.0f);
+	GroundCore.m_TriggeredEvents = COREEVENT_AIR_JUMP;
 	GroundCore.SetHookedPlayer(-1);
 	pGroundHook->SetCore(GroundCore);
 
@@ -252,6 +253,7 @@ TEST(QmFastPracticePredictLoopRecovery, ServerSpecPauseKeepsGroundHookAndRelease
 	EXPECT_EQ(pGroundHook->Core()->HookedPlayer(), -1);
 	EXPECT_NEAR(pGroundHook->Core()->m_HookPos.x, 160.0f, 0.001f);
 	EXPECT_NEAR(pGroundHook->Core()->m_HookPos.y, 60.0f, 0.001f);
+	EXPECT_EQ(pGroundHook->Core()->m_TriggeredEvents, 0);
 
 	QmApplyPracticeServerSpecPause(pPlayerHook, World);
 	EXPECT_TRUE(pPlayerHook->m_PredictedDead);

@@ -257,6 +257,70 @@ namespace
 		const float Ct = std::max(0.0f, (Tick - Proj.m_StartTick) / (float)TickSpeed);
 		return CalcPos(Proj.m_StartPos, Proj.m_StartVel, Curvature, Speed, Ct);
 	}
+
+	// 弹丸消失时的落地/命中反馈。普通预测和旁观分支共用，避免 /spec 期间
+	// 枪/霰弹命中粒子与非 DDNet 爆炸反馈缺失。
+	void ApplyTrackedProjectileEndFeedback(CGameClient *pGameClient, CGameWorld &World, const STrackedProjectile &TrackedProj, int Tick)
+	{
+		const int TickSpeed = pGameClient->Client()->GameTickSpeed();
+		const int TuneZone = std::clamp(TrackedProj.m_TuneZone, 0, NUM_TUNEZONES - 1);
+		const CTuningParams *pTuning = pGameClient->GetTuning(TuneZone);
+		const vec2 PrevPos = CalcTrackedProjectilePos(TrackedProj, Tick - 1, TickSpeed, pTuning);
+		const vec2 CurPos = CalcTrackedProjectilePos(TrackedProj, Tick, TickSpeed, pTuning);
+		vec2 ImpactPos = CurPos;
+		pGameClient->Collision()->IntersectLine(PrevPos, CurPos, &ImpactPos, nullptr);
+
+		if(IsTrackedProjectileExplosive(TrackedProj))
+		{
+			// DDNet 预测世界会为爆炸创建标准预测事件，由统一消费路径播放。
+			// 非 DDNet 世界没有该事件，保留练习模式原有的即时反馈。
+			if(!World.m_WorldConfig.m_IsDDRace)
+			{
+				if(!pGameClient->m_SuppressEvents)
+					pGameClient->m_Effects.Explosion(ImpactPos, pGameClient->OtherTeamAlpha(TrackedProj.m_Owner));
+				if(g_Config.m_SndGame && !pGameClient->m_SuppressEvents)
+					pGameClient->m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_GRENADE_EXPLODE, 1.0f, ImpactPos);
+			}
+		}
+		else
+		{
+			AddProjectileHitEffect(pGameClient, ImpactPos, CurPos - PrevPos);
+		}
+	}
+
+	// /pause、/spec 期间分支世界不在 m_PredictedWorld 里，事件队列不能走
+	// CGameClient::HandlePredictedEvents（它只看主预测世界），这里按完全相同的
+	// 音效门控与效果入口消费分支事件，保证旁观画面和实际练习一致。
+	void HandlePracticeSpectatePredictedEvents(CGameClient *pGameClient, CGameWorld &World, int Tick)
+	{
+		const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
+		QmProcessPredictedEvents(World.m_PredictedEvents, Tick, pGameClient->Client()->GameTickSpeed(), [pGameClient, &Focus](const CGameWorld::CPredictedEvent &Event) {
+			if(Event.m_EventId == NETEVENTTYPE_SOUNDWORLD)
+			{
+				if(!QmShouldPlayWorldSound(Event.m_ExtraInfo, g_Config.m_SndGame, Focus.m_AirJump.m_PlaySound,
+					   Focus.m_PlayDeathOrSpawnSound, pGameClient->m_GameInfo.m_RaceSounds, g_Config.m_SndGun, g_Config.m_SndLongPain))
+					return false;
+				if(g_Config.m_DbgPredictEvents)
+					dbg_msg("pred_event", "practice-spectate-play sound=%d tick=%d pos=%.1f,%.1f", Event.m_ExtraInfo, Event.m_Tick, Event.m_Pos.x, Event.m_Pos.y);
+				pGameClient->m_Sounds.PlayAt(CSounds::CHN_WORLD, Event.m_ExtraInfo, 1.0f, Event.m_Pos);
+			}
+			else if(Event.m_EventId == NETEVENTTYPE_EXPLOSION)
+			{
+				pGameClient->m_Effects.Explosion(Event.m_Pos, pGameClient->OtherTeamAlpha(Event.m_VisualOwner));
+			}
+			else if(Event.m_EventId == NETEVENTTYPE_HAMMERHIT)
+			{
+				if(g_Config.m_DbgPredictEvents)
+					dbg_msg("pred_event", "practice-spectate-hammerhit tick=%d pos=%.1f,%.1f", Event.m_Tick, Event.m_Pos.x, Event.m_Pos.y);
+				pGameClient->m_Effects.HammerHit(Event.m_Pos, pGameClient->OtherTeamAlpha(Event.m_VisualOwner), 1.0f);
+			}
+			else if(Event.m_EventId == NETEVENTTYPE_DAMAGEIND)
+			{
+				pGameClient->m_Effects.DamageIndicator(Event.m_Pos, direction(Event.m_ExtraInfo / 256.0f), pGameClient->OtherTeamAlpha(Event.m_VisualOwner));
+			}
+			return true;
+		});
+	}
 } // namespace
 
 void CFastPractice::ConFastPracticeToggle(IConsole::IResult *pResult, void *pUserData)
@@ -2357,6 +2421,11 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
 		CapturePracticePrevCores();
 
+		std::vector<STrackedProjectile> vTrackedProjectilesBefore;
+		std::vector<STrackedProjectile> vTrackedProjectilesAfter;
+		if(ServerPauseMode)
+			CollectTrackedProjectiles(m_PracticeBaseWorld, LocalClientId, DummyClientId, vTrackedProjectilesBefore);
+
 		if(ServerPauseMode)
 		{
 			if(m_SpectateMode == EPracticeSpectateMode::SERVER_SPEC)
@@ -2396,6 +2465,21 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		TickPracticeGuns(m_PracticeBaseWorld, Tick);
 		m_PracticeBaseWorld.Tick();
 
+		// /pause、/spec 期间画面仍在看练习分支世界：弹丸命中/爆炸与预测事件
+		// 必须按分支自己的时间线播，否则和实际练习时看到的粒子/音效不一致。
+		if(ServerPauseMode)
+		{
+			CollectTrackedProjectiles(m_PracticeBaseWorld, LocalClientId, DummyClientId, vTrackedProjectilesAfter);
+			for(const auto &TrackedProj : vTrackedProjectilesBefore)
+			{
+				const bool StillExists = std::any_of(vTrackedProjectilesAfter.begin(), vTrackedProjectilesAfter.end(), [&](const STrackedProjectile &Candidate) {
+					return SameProjectile(TrackedProj, Candidate);
+				});
+				if(!StillExists)
+					ApplyTrackedProjectileEndFeedback(GameClient(), m_PracticeBaseWorld, TrackedProj, Tick);
+			}
+		}
+
 		m_PracticeRunTicks++;
 		TrackPracticeTileFeedback(LocalClientId, pLocalChar, LocalPosBeforeTick);
 		if(pDummyChar)
@@ -2411,10 +2495,23 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		if(pDummyChar)
 			TrackSafeRescuePosition(DummyClientId, pDummyChar);
 
-		// 旁观分支的事件先交给录制采样，再只做去重记账。服务器预测世界才是音效/特效
-		// 消费方，这里若直接播放会把观察中的练习世界声音叠到当前旁观视角上。
-		QmProcessPredictedEvents(m_PracticeBaseWorld.m_PredictedEvents, Tick, Client()->GameTickSpeed(),
-			[](const CGameWorld::CPredictedEvent &) { return true; });
+		// /pause、/spec 期间玩家仍观察练习分支世界，事件按与实际练习相同的
+		// 门控消费，粒子与音效才不会和真正在跑的分支世界错位。队伍旁观仍只
+		// 做去重记账，避免把不相关的练习世界声音叠到正在观察的玩家视角上。
+		if(ServerPauseMode && !GameClient()->m_SuppressEvents)
+			HandlePracticeSpectatePredictedEvents(GameClient(), m_PracticeBaseWorld, Tick);
+		else
+			QmProcessPredictedEvents(m_PracticeBaseWorld.m_PredictedEvents, Tick, Client()->GameTickSpeed(),
+				[](const CGameWorld::CPredictedEvent &) { return true; });
+		if(ServerPauseMode)
+		{
+			const int LocalTickSlot = m_EnableLocalConn >= 0 ? m_EnableLocalConn : g_Config.m_ClDummy;
+			const int DummyTickSlot = LocalTickSlot ^ 1;
+			if(!pLocalChar->m_PredictedDead)
+				PublishPracticeNewPredictedFeedback(LocalTickSlot, pLocalChar, Tick);
+			if(pDummyChar && !pDummyChar->m_PredictedDead)
+				PublishPracticeNewPredictedFeedback(DummyTickSlot, pDummyChar, Tick);
+		}
 		m_EventBarrierTick = std::max(m_EventBarrierTick, Tick);
 	}
 }
@@ -2699,31 +2796,7 @@ bool CFastPractice::UpdateLocalPrediction()
 			});
 			if(StillExists)
 				continue;
-
-			const int TickSpeed = Client()->GameTickSpeed();
-			const int TuneZone = std::clamp(TrackedProj.m_TuneZone, 0, NUM_TUNEZONES - 1);
-			const CTuningParams *pTuning = GameClient()->GetTuning(TuneZone);
-			vec2 PrevPos = CalcTrackedProjectilePos(TrackedProj, Tick - 1, TickSpeed, pTuning);
-			vec2 CurPos = CalcTrackedProjectilePos(TrackedProj, Tick, TickSpeed, pTuning);
-			vec2 ImpactPos = CurPos;
-			Collision()->IntersectLine(PrevPos, CurPos, &ImpactPos, nullptr);
-
-			if(IsTrackedProjectileExplosive(TrackedProj))
-			{
-				// DDNet 预测世界会为爆炸创建标准预测事件，由统一消费路径播放。
-				// 非 DDNet 世界没有该事件，保留练习模式原有的即时反馈。
-				if(!GameClient()->m_PredictedWorld.m_WorldConfig.m_IsDDRace)
-				{
-					if(!GameClient()->m_SuppressEvents)
-						GameClient()->m_Effects.Explosion(ImpactPos, GameClient()->OtherTeamAlpha(TrackedProj.m_Owner));
-					if(g_Config.m_SndGame && !GameClient()->m_SuppressEvents)
-						GameClient()->m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_GRENADE_EXPLODE, 1.0f, ImpactPos);
-				}
-			}
-			else
-			{
-				AddProjectileHitEffect(GameClient(), ImpactPos, CurPos - PrevPos);
-			}
+			ApplyTrackedProjectileEndFeedback(GameClient(), GameClient()->m_PredictedWorld, TrackedProj, Tick);
 		}
 
 		// 快速练习接管预测循环，当前 tick 产生的事件必须在这里统一消费，

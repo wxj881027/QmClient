@@ -116,8 +116,10 @@ inline void QmApplyPracticeServerSpecPause(CCharacter *pCharacter, CGameWorld &W
 		Core.m_HookState = HOOK_RETRACTED;
 		Core.m_HookPos = Core.m_Pos;
 		Core.m_TriggeredEvents |= COREEVENT_HOOK_RETRACT;
-		pCharacter->SetCore(Core);
 	}
+	// 隐藏角色停止 tick，上一 tick 的触发事件不能留到下一 tick 被重新消费。
+	Core.m_TriggeredEvents = 0;
+	pCharacter->SetCore(Core);
 	World.ReleaseHooked(pCharacter->GetCid());
 	pCharacter->m_PredictedDead = true;
 }
