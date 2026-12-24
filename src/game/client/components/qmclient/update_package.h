@@ -15,12 +15,15 @@
 
 namespace qm_update
 {
+	// 更新包最多 8 段并发；全局仍限制 16，避免其他模块同时发起过多请求。
+	static constexpr int QMCLIENT_MAX_PACKAGE_SEGMENTS = 8;
+
 	// 参考 Ketch 的连续区间规划与分段边界检查，独立使用现有 HTTP/Job 接口实现。
 	inline std::vector<CHttpByteRange> PlanPackageRanges(int64_t Size)
 	{
 		if(Size <= 0)
 			return {};
-		const int64_t Count = std::min<int64_t>(4, std::max<int64_t>(1, Size / (1024 * 1024)));
+		const int64_t Count = std::min<int64_t>(QMCLIENT_MAX_PACKAGE_SEGMENTS, std::max<int64_t>(1, Size / (1024 * 1024)));
 		std::vector<CHttpByteRange> vRanges;
 		int64_t Offset = 0;
 		for(int64_t Index = 0; Index < Count; ++Index)
@@ -32,7 +35,7 @@ namespace qm_update
 		return vRanges;
 	}
 
-	// 合并与 SHA-256 放后台，主线程只聚合四个请求的状态和进度。
+	// 合并与 SHA-256 放后台，主线程只聚合分段请求的状态和进度。
 	class CPackageMergeJob : public IJob
 	{
 		std::vector<std::pair<std::string, int64_t>> m_vFiles;

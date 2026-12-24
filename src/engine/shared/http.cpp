@@ -51,7 +51,8 @@ static int CurlDebug(CURL *pHandle, curl_infotype Type, char *pData, size_t Data
 }
 
 static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS = 16;
-static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS_PER_HOST = 4;
+// 与更新包 8 段并发匹配；同一主机的连接仍受此上限约束。
+static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS_PER_HOST = 8;
 
 void EscapeUrl(char *pBuf, int Size, const char *pStr)
 {
