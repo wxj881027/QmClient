@@ -3989,6 +3989,13 @@ void CChat::OnRender()
 		HideCompletionHuds();
 		return;
 	}
+	// 合影超采样静帧：抓帧那一帧聊天不进成片。开关是 IClient::PoseCaptureActive，
+	// 只在抓帧的几帧为真，观看模式（poses_open）仍照常显示聊天。
+	if(Client()->PoseCaptureActive())
+	{
+		HideCompletionHuds();
+		return;
+	}
 	// 专注模式只隐藏聊天显示。待发消息继续按原顺序发送与重试。
 	m_PendingChatMessages.ProcessReady(m_LastChatSend, time(), time_freq(), [&](const CPendingChatMessages::SMessage &Pending) {
 		// 固定连接的译文排队期间身份变化时丢弃，不能换玩家代发。

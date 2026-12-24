@@ -821,6 +821,18 @@ Aim bind
 Air jump
 == Havada zıplama
 
+Alias of poses_close
+== poses_close takma adı
+
+Alias of poses_open
+== poses_open takma adı
+
+Alias of poses_render
+== poses_render takma adı
+
+Alias of poses_video
+== poses_video takma adı
+
 Alignment
 == Hizalama
 
@@ -6374,6 +6386,9 @@ First finish
 First page in console
 == Konsolda ilk sayfa
 
+Fit view
+== Görünümü sığdır
+
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Kalabalık sunucularda skor tablosu satırları sabit yükseklikte olur; kalanları görmek için fare tekerleğiyle kaydırın
 
@@ -8609,6 +8624,9 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Normal sunucularda kapalı bırakın: otomatik değiştirme silah tuşlarınızı ezer, bu yüzden seçiminiz ateş etmeden değişebilir.
 
+Leave preview
+== Önizlemeden çık
+
 Leave solo split mode
 == Solo bölme modundan çık
 
@@ -8620,6 +8638,9 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Yolu boş bırakırsan otomatik bulunur; yalnızca durum Steam bulunamadı dediğinde doldur.
+
+Leave the pose session
+== Poz oturumundan ayrıl
 
 Left jump
 == Sol zıplama
@@ -9151,6 +9172,9 @@ Map folders
 
 Map name
 == Harita adı
+
+Map name or path:
+== Harita adı veya yolu:
 
 Map not downloaded yet — join the server to preview it
 == Harita henüz indirilmedi. Önizlemek için sunucuya katılın
@@ -10151,6 +10175,9 @@ Ninja pickup
 No
 == Hayır
 
+No .map files in this folder
+== Bu klasörde .map dosyası yok
+
 No ammunition
 == Mermi yok
 
@@ -10276,6 +10303,15 @@ No login required
 
 No Logo selected
 == Logo seçilmedi
+
+No map
+== Harita yok
+
+No map matches the typed name
+== Yazılan adla eşleşen harita yok
+
+No map named '%s' was found in maps/ or downloadedmaps/
+== maps/ veya downloadedmaps/ içinde '%s' adlı harita bulunamadı
 
 No map play history yet
 == Henüz harita oynama geçmişi yok
@@ -10579,9 +10615,6 @@ Ok
 
 Old chat style: no tee icons, no background
 == Eski sohbet stili: tee simgesi yok, arka plan yok
-
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
-== Kayıt sınırına ulaşınca eski dosyalar silinir; saklamak istediğin demoyu başka bir yere kopyala.
 
 Old single-segment hook collision line
 == Eski tek parçalı kanca çarpışma çizgisi
@@ -10930,6 +10963,9 @@ Output switch
 
 Output voice debug log
 == Ses Hata Ayıklama Günlüğünü Çıktıla
+
+Output:
+== Çıktı:
 
 Overall sponsor title badge color
 == Destekçi unvanı rozetinin genel rengi
@@ -11281,6 +11317,9 @@ Pistol
 
 Pistol guide line
 == Tabanca yardımcı çizgisi
+
+Pixel budget
+== Piksel bütçesi
 
 Pixel: Layer Shift
 == Piksel: katman kayması
@@ -11662,6 +11701,30 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Harici konsol için port.
+
+Pose capture pixel budget in megapixels (0 = unlimited)
+== Poz yakalama piksel bütçesi (megapiksel) (0 = sınırsız)
+
+Pose file
+== Poz dosyası
+
+Pose preview
+== Poz önizlemesi
+
+Pose render fills the background with the entity layer
+== Poz işleme, arka planı varlık katmanıyla doldurur
+
+Pose render output format (0 = png, 1 = webp)
+== Poz işleme çıktı biçimi (0 = png, 1 = webp)
+
+Pose render supersampling scale (1-4)
+== Poz işleme supersampling ölçeği (1-4)
+
+Pose render unsharp mask strength (0 = off)
+== Poz işleme unsharp mask gücü (0 = kapalı)
+
+Poses
+== Pozlar
 
 Position
 == Konum
@@ -12638,6 +12701,9 @@ Reconnect as new player
 Reconnect in %d sec
 == %d sn sonra yeniden bağlan
 
+Record a MomentCap .poses scene to a video
+== MomentCap .poses sahnesini videoya kaydet
+
 Record chat replays.
 == Sohbet tekrarlarını kaydet.
 
@@ -12932,6 +12998,12 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Bitişe yaklaştığınızda Tee'nizin adını otomatik olarak değiştirir; böylece bitiş, hazırladığınız adla kaydedilir.
 
+Render
+== Oluştur
+
+Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
+== MomentCap .poses dosyasını ekran görüntüsü olarak işleyin (isteğe bağlı 1-4x supersampling, varlık katmanı, keskinleştirme 0-100)
+
 Render all custom colored feet as white feet skin
 == Tüm özel renkli ayakları beyaz ayak görünümü olarak işle
 
@@ -12964,6 +13036,9 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Pencere arka plandayken grafikleri işle
+
+Render pose file
+== Poz dosyasını işle
 
 Render preset
 == Render ön ayarı
@@ -13222,6 +13297,9 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Sıfırlama varsayılanları hemen geri yükler; saklamak istediğin değerleri önceden not al.
+
+Resolution:
+== Çözünürlük:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Kaynak Önizleme VRAM Bütçe Geçersiz Kılma (MB, 0=Otomatik)
@@ -13646,6 +13724,9 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == Belirsizlik süresini ping'e göre ölçekle (100=1.0x)
 
+Scanning the map folders...
+== Harita klasörleri taranıyor...
+
 Score
 == Skor
 
@@ -13817,6 +13898,9 @@ Search player name
 Search players or clans
 == Oyuncu veya klan ara
 
+Search results
+== Arama sonuçları
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -13903,6 +13987,9 @@ Select export
 
 Select map
 == Harita seç
+
+Select map for the pose file
+== Poz dosyası için harita seç
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14303,6 +14390,9 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Sunucu tarayıcısı ad/harita bölünmesinden ad sütununa ayrılan oran (binde)
 
+Sharpen
+== Keskinleştirme
+
 Shield pickup range
 == Kalkan alma menzili
 
@@ -14344,6 +14434,9 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Başlangıç çizgisini geçtikten sonra en iyi sürenin hayaletini göster
+
+Show a MomentCap .poses file in game (no export)
+== MomentCap .poses dosyasını oyun içinde göster (dışa aktarma yok)
 
 Show a per-character wave on text titles locally
 == Metin unvanlarının harflerini kendi ekranımda dalgalandır
@@ -14596,6 +14689,9 @@ Show entities
 
 Show entities only (hide textures)
 == Yalnızca varlıkları göster (dokuları gizle)
+
+Show entity layer
+== Varlık katmanını göster
 
 Show existing saves
 == Mevcut kayıtları göster
@@ -16547,6 +16643,9 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == Bilinmeyen sunucu mesajlarını devral
 
+Take photo
+== Fotoğraf çek
+
 Taper trail ends
 == İz uçlarını incelt
 
@@ -17204,6 +17303,9 @@ This is already the current directory
 This is the master switch for all interface animations
 == Tüm arayüz animasyonlarının ana anahtarı
 
+This map path cannot be used.
+== Bu harita yolu kullanılamaz.
+
 This name cannot be used for files and folders
 == Bu isim dosya ve klasörler için kullanılamaz
 
@@ -17218,6 +17320,9 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Bu oyuncunun klanı yok. Eklemek için 'Oyuncuya göre' seçeneğine geçin.
+
+This pose file does not record a map. Choose the map used for rendering.
+== Bu poz dosyası bir harita kaydetmiyor. İşlemede kullanılacak haritayı seçin.
 
 This save exists, but you are not part of it. 
 == Bu kayıt var, ancak siz bu kaydın parçası değilsiniz.
@@ -17972,6 +18077,12 @@ Type
 Type a folder path
 == Klasör yolu yazın
 
+Type a map name or choose one from the list.
+== Bir harita adı yazın veya listeden birini seçin.
+
+Type a map name or pick one below
+== Harita adı yazın veya aşağıdan seçin
+
 Type a word; results filter as you type across cards and config names.
 == Bir sözcük yazın; yazdıkça sonuçlar kartlar ve yapılandırma adları arasında filtrelenir.
 
@@ -18700,6 +18811,9 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
+
+View the selected pose file
+== Seçili poz dosyasını görüntüle
 
 Violet gradient
 == Mor renk geçişi
@@ -19856,6 +19970,10 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == Donmuşken basılı tutulan çekiç ve kanca girişlerini vurgula
+
+[card-wiki]
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
+== Kayıt sınırına ulaşıldığında eski dosyalar silinir; saklamak istediğiniz demoları başka yere kopyalayın. Poz ekran görüntüsü piksel bütçesi burada değil, .poses dosyası render penceresindeki bir çıktı seçeneğidir.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

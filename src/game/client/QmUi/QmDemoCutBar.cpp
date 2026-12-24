@@ -21,7 +21,7 @@ using namespace FontIcons;
 void CMenus::SyncDemoCuts()
 {
 	const bool Online = GameClient()->ReplaySessionStatus().ViewMode();
-	if((!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK) || m_DemoExport.m_Running)
+	if((!Online && Client()->State() != IClient::STATE_DEMOPLAYBACK) || Client()->PoseSessionActive() || m_DemoExport.m_Running)
 		return;
 	const IDemoPlayer *pPlayer = PlaybackPlayer();
 	const auto &Info = *pPlayer->BaseInfo();

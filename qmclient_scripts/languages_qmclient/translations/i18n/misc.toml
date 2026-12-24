@@ -1055,6 +1055,70 @@ turkish = "Tee'ler ve isim etiketleri gibi diğer takımların varlıklarının 
 polish = "Dostosowuje przezroczystość obiektów innych drużyn, takich jak tee i tabliczki z nazwami"
 
 [[message]]
+key = "Alias of poses_close"
+[message.translations]
+simplified_chinese = "poses_close 的别名"
+traditional_chinese = "poses_close 的別名"
+japanese = "poses_close のエイリアス"
+korean = "poses_close의 별칭"
+russian = "Псевдоним poses_close"
+german = "Alias von poses_close"
+spanish = "Alias de poses_close"
+french = "Alias de poses_close"
+brazilian_portuguese = "Alias de poses_close"
+portuguese = "Alias de poses_close"
+turkish = "poses_close takma adı"
+polish = "Alias poses_close"
+
+[[message]]
+key = "Alias of poses_open"
+[message.translations]
+simplified_chinese = "poses_open 的别名"
+traditional_chinese = "poses_open 的別名"
+japanese = "poses_open のエイリアス"
+korean = "poses_open의 별칭"
+russian = "Псевдоним poses_open"
+german = "Alias von poses_open"
+spanish = "Alias de poses_open"
+french = "Alias de poses_open"
+brazilian_portuguese = "Alias de poses_open"
+portuguese = "Alias de poses_open"
+turkish = "poses_open takma adı"
+polish = "Alias poses_open"
+
+[[message]]
+key = "Alias of poses_render"
+[message.translations]
+simplified_chinese = "poses_render 的别名"
+traditional_chinese = "poses_render 的別名"
+japanese = "poses_render のエイリアス"
+korean = "poses_render의 별칭"
+russian = "Псевдоним poses_render"
+german = "Alias von poses_render"
+spanish = "Alias de poses_render"
+french = "Alias de poses_render"
+brazilian_portuguese = "Alias de poses_render"
+portuguese = "Alias de poses_render"
+turkish = "poses_render takma adı"
+polish = "Alias poses_render"
+
+[[message]]
+key = "Alias of poses_video"
+[message.translations]
+simplified_chinese = "poses_video 的别名"
+traditional_chinese = "poses_video 的別名"
+japanese = "poses_video のエイリアス"
+korean = "poses_video의 별칭"
+russian = "Псевдоним poses_video"
+german = "Alias von poses_video"
+spanish = "Alias de poses_video"
+french = "Alias de poses_video"
+brazilian_portuguese = "Alias de poses_video"
+portuguese = "Alias de poses_video"
+turkish = "poses_video takma adı"
+polish = "Alias poses_video"
+
+[[message]]
 key = "Alignment"
 [message.translations]
 simplified_chinese = "对齐"
@@ -6964,6 +7028,22 @@ turkish = "Varsayılan dizin için boş bırakın. Göreli yollar yapılandırma
 polish = "Pozostaw puste, aby użyć domyślnego katalogu. Ścieżki względne zaczynają się w katalogu konfiguracji."
 
 [[message]]
+key = "Leave the pose session"
+[message.translations]
+simplified_chinese = "离开姿态会话"
+traditional_chinese = "離開姿態會話"
+japanese = "ポーズセッションを離れる"
+korean = "포즈 세션 나가기"
+russian = "Покинуть сеанс поз"
+german = "Posen-Sitzung verlassen"
+spanish = "Salir de la sesión de poses"
+french = "quitter la session de poses"
+brazilian_portuguese = "Sair da sessão de poses"
+portuguese = "Sair da sessão de poses"
+turkish = "Poz oturumundan ayrıl"
+polish = "Opuść sesję poz"
+
+[[message]]
 key = "Let's play together!"
 [message.translations]
 japanese = "一緒に遊ぼう！"
@@ -10466,6 +10546,22 @@ turkish = "İstemcinin dinleme adresini ve portunu yeniden bağlar"
 polish = "Ponownie wiąże adres i port nasłuchiwania klienta"
 
 [[message]]
+key = "Record a MomentCap .poses scene to a video"
+[message.translations]
+simplified_chinese = "将 MomentCap .poses 场景录制为视频"
+traditional_chinese = "將 MomentCap .poses 場景錄製為影片"
+japanese = "MomentCap .poses シーンを動画に録画します"
+korean = "MomentCap .poses 장면을 영상으로 녹화합니다"
+russian = "Записать сцену MomentCap .poses в видео"
+german = "Eine MomentCap-.poses-Szene als Video aufnehmen"
+spanish = "Graba una escena de MomentCap .poses como vídeo"
+french = "enregistre une scène MomentCap .poses en vidéo"
+brazilian_portuguese = "Grava uma cena de MomentCap .poses em vídeo"
+portuguese = "Grava uma cena de MomentCap .poses em vídeo"
+turkish = "MomentCap .poses sahnesini videoya kaydet"
+polish = "Nagraj scenę MomentCap .poses jako wideo"
+
+[[message]]
 key = "Record to a file"
 [message.translations]
 simplified_chinese = "记录到文件"
@@ -11104,6 +11200,22 @@ brazilian_portuguese = "Renomear: %s"
 portuguese = "Renomear: %s"
 turkish = "Yeniden adlandır: %s"
 polish = "Zmień nazwę: %s"
+
+[[message]]
+key = "Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)"
+[message.translations]
+simplified_chinese = "将 MomentCap .poses 文件渲染为截图（可选 1-4 倍超采样、实体层叠加、锐化 0-100）"
+traditional_chinese = "將 MomentCap .poses 檔案渲染為截圖（可選 1-4 倍超取樣、實體層疊加、銳利化 0-100）"
+japanese = "MomentCap .poses ファイルをスクリーンショットとしてレンダリング（任意で 1-4 倍スーパーサンプリング、エンティティオーバーレイ、シャープン 0-100）"
+korean = "MomentCap .poses 파일을 스크린샷으로 렌더링 (선택적 1-4배 슈퍼샘플링, 엔티티 오버레이, 샤픈 0-100)"
+russian = "Отрисовать файл MomentCap .poses как скриншот (опционально 1-4-кратный суперсэмплинг, наложение слоя сущностей, резкость 0-100)"
+german = "Eine MomentCap-.poses-Datei als Screenshot rendern (optional 1-4x Supersampling, Entity-Overlay, Schärfen 0-100)"
+spanish = "Renderiza un archivo de MomentCap .poses como captura (1-4x de supersampling opcional, superposición de entidades, enfoque 0-100)"
+french = "rend un fichier MomentCap .poses en capture d'écran (surséchantillonnage 1-4x optionnel, superposition d'entités, netteté 0-100)"
+brazilian_portuguese = "Renderiza um arquivo de MomentCap .poses como captura de tela (1-4x de supersampling opcional, sobreposição de entidades, nitidez 0-100)"
+portuguese = "Renderiza um ficheiro de MomentCap .poses como captura de ecrã (1-4x de supersampling opcional, sobreposição de entidades, nitidez 0-100)"
+turkish = "MomentCap .poses dosyasını ekran görüntüsü olarak işleyin (isteğe bağlı 1-4x supersampling, varlık katmanı, keskinleştirme 0-100)"
+polish = "Renderuj plik MomentCap .poses jako zrzut ekranu (opcjonalnie supersampling 1-4x, nakładka obiektów, wyostrzanie 0-100)"
 
 [[message]]
 key = "Renderer selection"
@@ -12752,6 +12864,22 @@ brazilian_portuguese = "Mostra um fantasma do seu melhor tempo após cruzar a li
 portuguese = "Mostra um fantasma do teu melhor tempo após cruzar a linha de partida"
 turkish = "Başlangıç çizgisini geçtikten sonra en iyi sürenin hayaletini göster"
 polish = "Pokazuje ducha twojego najlepszego czasu po przekroczeniu linii startu"
+
+[[message]]
+key = "Show a MomentCap .poses file in game (no export)"
+[message.translations]
+simplified_chinese = "在游戏中查看 MomentCap .poses 文件（不导出）"
+traditional_chinese = "在遊戲中檢視 MomentCap .poses 檔案（不匯出）"
+japanese = "MomentCap .poses ファイルをゲーム内で表示（書き出しなし）"
+korean = "게임 내에서 MomentCap .poses 파일 보기 (내보내기 없음)"
+russian = "Показать файл MomentCap .poses в игре (без экспорта)"
+german = "Eine MomentCap-.poses-Datei im Spiel anzeigen (ohne Export)"
+spanish = "Muestra un archivo de MomentCap .poses en el juego (sin exportar)"
+french = "affiche un fichier MomentCap .poses en jeu (sans export)"
+brazilian_portuguese = "Mostra um arquivo de MomentCap .poses no jogo (sem exportação)"
+portuguese = "Mostra um ficheiro de MomentCap .poses no jogo (sem exportação)"
+turkish = "MomentCap .poses dosyasını oyun içinde göster (dışa aktarma yok)"
+polish = "Pokaż plik MomentCap .poses w grze (bez eksportu)"
 
 [[message]]
 key = "Show all votes (page 0 by default, 20 entries per page)"
