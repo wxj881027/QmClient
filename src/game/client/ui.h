@@ -1133,6 +1133,7 @@ private:
 	void RenderQuadContainerBatchable(int QuadContainerIndex, float X, float Y, const ColorRGBA &Color) const;
 	void DestroyGaussianBlurTargets();
 	void DestroyBackgroundLayerTarget();
+	void ReleaseDisabledBlurTargets();
 	bool PrepareGaussianBlur(bool RefreshFromBackbuffer);
 
 public:
@@ -1238,7 +1239,8 @@ public:
 	// 在页面绘制完成后、弹层遮罩之前调用。显式离屏来源仍有优先权。
 	bool RefreshGaussianBlurFromCurrentBackbuffer();
 	bool PrepareGaussianBlur();
-	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_GaussianBlurTarget.IsValid(); }
+	bool BackdropBlurSupported() const;
+	bool GaussianBlurTargetReady() const;
 	IGraphics::CRenderTargetHandle GaussianBlurTarget() const;
 	// 显式来源只服务当前绘制片段；用完立即失效，避免同帧后续 tooltip/玻璃面板
 	// 把地图预览的模糊源当成自己的背景。

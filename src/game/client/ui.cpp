@@ -503,6 +503,13 @@ void CUi::DestroyBackgroundLayerTarget()
 	m_BackgroundLayerSamples = 0;
 }
 
+bool CUi::BackdropBlurSupported() const
+{
+	return m_pGraphics && Graphics()->IsRenderTargetGaussianBlurSupported() &&
+	       (Graphics()->IsBackbufferCaptureSupported() ||
+		       (Graphics()->IsRenderTargetSupported() && Graphics()->IsMultisampleRenderTargetSupported() && Graphics()->MultiSamplingCount() > 1));
+}
+
 bool CUi::BeginBackgroundLayer(ColorRGBA ClearColor)
 {
 	if(m_BackgroundLayerActive)
@@ -511,13 +518,18 @@ bool CUi::BeginBackgroundLayer(ColorRGBA ClearColor)
 		Graphics()->EndRenderTarget();
 		m_BackgroundLayerActive = false;
 	}
+	if(!g_Config.m_QmGaussianBlur)
+	{
+		ReleaseDisabledBlurTargets();
+		return false;
+	}
 	if(Graphics()->IsBackbufferCaptureSupported())
 	{
 		// 交换链捕获会在背景边界处冻结完整背景；离屏层在部分多采样驱动上
 		// resolve 后内容不完整，先优先走捕获路径，离屏层仅作不支持捕获时的回退。
 		return false;
 	}
-	if(!g_Config.m_QmGaussianBlur || !Graphics()->IsRenderTargetSupported() || !Graphics()->IsRenderTargetGaussianBlurSupported() || !Graphics()->IsMultisampleRenderTargetSupported())
+	if(!Graphics()->IsRenderTargetSupported() || !Graphics()->IsRenderTargetGaussianBlurSupported() || !Graphics()->IsMultisampleRenderTargetSupported())
 	{
 		DestroyBackgroundLayerTarget();
 		return false;
@@ -597,7 +609,7 @@ void CUi::BeginBackgroundFrame(bool AllowUnusedBackdrop)
 	if(!g_Config.m_QmGaussianBlur)
 	{
 		m_BackgroundBlurFrame = Frame;
-		DestroyBackgroundLayerTarget();
+		ReleaseDisabledBlurTargets();
 		return;
 	}
 	// 离屏背景层已经冻结了本帧背景，模糊可延迟到第一个消费者出现时再做；
@@ -619,11 +631,8 @@ bool CUi::BackgroundFrameBegun() const
 void CUi::BeginGaussianBlurScope(float Alpha)
 {
 	m_vGaussianBlurScopeAlphas.push_back(std::clamp(Alpha, 0.0f, 1.0f));
-	const bool HasTemporaryTarget = std::any_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.end(), [](const auto &Target) { return Target.IsValid(); });
-	if(!g_Config.m_QmGaussianBlur && (m_GaussianBlurCapture.IsValid() || m_GaussianBlurSource.IsValid() || HasTemporaryTarget || m_GaussianBlurTarget.IsValid()))
-		DestroyGaussianBlurTargets();
 	if(!g_Config.m_QmGaussianBlur)
-		DestroyBackgroundLayerTarget();
+		ReleaseDisabledBlurTargets();
 }
 
 void CUi::EndGaussianBlurScope()
@@ -638,6 +647,16 @@ void CUi::EndGaussianBlurSuppression()
 	dbg_assert(m_GaussianBlurSuppressionDepth > 0, "gaussian blur suppression scope underflow");
 	if(m_GaussianBlurSuppressionDepth > 0)
 		--m_GaussianBlurSuppressionDepth;
+}
+
+void CUi::ReleaseDisabledBlurTargets()
+{
+	// 两种来源都成组创建目标，创建失败时整组回收。无需在每个嵌套作用域扫描金字塔。
+	if(m_GaussianBlurTarget.IsValid())
+		DestroyGaussianBlurTargets();
+	// 仍在绘制的背景层要先完成合成，下一次背景边界再释放。
+	if(m_BackgroundLayerTarget.IsValid())
+		DestroyBackgroundLayerTarget();
 }
 
 void CUi::DestroyGaussianBlurTargets()
@@ -669,11 +688,11 @@ static constexpr IGraphics::SGaussianBlurParams UiBackdropBlurParams(IGraphics::
 
 bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget)
 {
-	const uint64_t PerfFrame = Client()->PerfFrame();
 	if(!g_Config.m_QmGaussianBlur || m_GaussianBlurSuppressionDepth > 0 || !SourceTarget.IsValid())
 		return false;
 	if(m_pGraphics == nullptr || !Graphics()->IsRenderTargetGaussianBlurSupported())
 		return false;
+	const uint64_t PerfFrame = Client()->PerfFrame();
 	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.Id() == SourceTarget.Id())
 		return true;
 	if(m_GaussianBlurFailedFrame == PerfFrame)
@@ -783,17 +802,18 @@ bool CUi::RefreshGaussianBlurFromCurrentBackbuffer()
 
 bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 {
+	// 开关可能在同一帧内改变，先检查它，再复用显式来源或帧缓存。
+	if(!g_Config.m_QmGaussianBlur)
+	{
+		ReleaseDisabledBlurTargets();
+		return false;
+	}
 	const uint64_t PerfFrame = Client()->PerfFrame();
 	// 有显式离屏来源时，后续面板继续复用，避免背景层覆盖已经生成的模糊。
 	if(m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.IsValid())
 		return true;
 	if(!RefreshFromBackbuffer && m_BackgroundBlurFrame == PerfFrame)
-		return g_Config.m_QmGaussianBlur != 0 && m_GaussianBlurPrepared;
-	if(!g_Config.m_QmGaussianBlur)
-	{
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
+		return m_GaussianBlurPrepared;
 	if(m_BackgroundFrame != PerfFrame || (!m_BackgroundLayerTarget.IsValid() && !Graphics()->IsBackbufferCaptureSupported()))
 	{
 		// 没有背景层也没有帧边界时，宁可不模糊，也不能把已经画出的文字捕获进背板。
@@ -916,8 +936,15 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 	return true;
 }
 
+bool CUi::GaussianBlurTargetReady() const
+{
+	return g_Config.m_QmGaussianBlur && m_GaussianBlurPrepared && m_GaussianBlurTarget.IsValid();
+}
+
 IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
 {
+	if(!g_Config.m_QmGaussianBlur)
+		return {};
 	if(m_pOptionalBackdrop)
 		m_pOptionalBackdrop->UseBackdropCommands();
 	return m_GaussianBlurTarget;
@@ -925,6 +952,9 @@ IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
 
 void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, float Rounding)
 {
+	// 半透明控件在关闭时依然会进入此处。跳过探针、屏幕映射与逐矩形裁剪。
+	if(!g_Config.m_QmGaussianBlur)
+		return;
 	// 诊断采样（qm_blur_roi）：统计真实触发模糊的调用者与物理像素矩形。
 	// Rect 是 QmUi 虚拟坐标（600 高），物理像素须经当前屏幕映射换算。
 	if(g_Config.m_QmBlurRoiProbe != 0 && Rect.w > 0.0f && Rect.h > 0.0f && Alpha > 0.0f && !DrawingSuppressed() && m_GaussianBlurSuppressionDepth <= 0)
@@ -1007,9 +1037,6 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 #endif
 		}
 	}
-	// 调用方（模糊作用域与 HUD 背景）只看作用域，不看 qm_gaussian_blur，因此功能关闭时
-	// 每个半透明矩形仍会走到这里。关闭是用户的正常选择、不是失败，不能打 trace——
-	// 否则 qm_graphics_trace 一开，加载界面/主菜单每帧都会刷满 "prepare failed"。
 	// 预布局输入趟与测量趟只跑逻辑，不能提交任何外观；否则控件底色被 DrawingSuppressed
 	// 拦下后，单独提交的模糊层会留在旧位置，表现为拖拽卡片时左侧出现一条条“骨架”。
 	if(DrawingSuppressed() || m_GaussianBlurSuppressionDepth > 0 || Rect.w <= 0.0f || Rect.h <= 0.0f || Alpha <= 0.0f)
@@ -1048,7 +1075,7 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	// 仍付出一次背板捕获和整条金字塔的录制（含目标创建）。
 	if(!PrepareGaussianBlur())
 	{
-		if(g_Config.m_QmGaussianBlur != 0 && g_Config.m_QmGraphicsTrace >= 1)
+		if(g_Config.m_QmGraphicsTrace >= 1)
 			dbg_msg("ui/blur", "blur unavailable this frame (prepare failed)");
 		return;
 	}

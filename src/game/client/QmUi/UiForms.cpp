@@ -377,14 +377,13 @@ namespace ui_widget
 		// 焦点描边照旧，玩家不会因为关掉效果而失去焦点提示。
 		// 必须画在外壳之前：光晕最亮处贴着外壳边缘，外壳随后盖住内侧那一半，
 		// 剩下的才是「从边缘向外散开」的光，而不是盖在填充上的一层雾。
-		if(FocusPaintPass && FocusAlpha > 0.01f && !Ctx.m_pUi->MeasurementOnly())
+		if(FocusPaintPass && Options.m_FocusGlow && g_Config.m_QmUiFocusGlow && FocusAlpha > 0.01f && !Ctx.m_pUi->MeasurementOnly())
 		{
 			const SUiTheme Theme = ThemeFor(Ctx);
 			// 浅色卡片上的光晕按表面亮度再压一档：白底上 0.22 的强调色淡光已经接近
 			// 参考设计里"贴着边框的一圈淡光"，深底上则保持令牌原强度。
 			const float GlowScale = ResolveUiSurfaceGlowScale(Theme.m_Surface);
-			const bool GlowEnabled = Options.m_FocusGlow && g_Config.m_QmUiFocusGlow != 0;
-			for(const SInputFocusGlowLayer &Layer : ResolveInputFocusGlowLayers(Layout.m_ShellRect, FocusAlpha, GlowEnabled))
+			for(const SInputFocusGlowLayer &Layer : ResolveInputFocusGlowLayers(Layout.m_ShellRect, FocusAlpha))
 			{
 				if(Layer.m_Alpha <= 0.004f || Layer.m_Spread <= 0.0f)
 					continue;

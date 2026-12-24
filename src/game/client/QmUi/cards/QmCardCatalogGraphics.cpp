@@ -821,7 +821,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			CUIRect BlurToggleRow;
 			if(Flow.Control("graphics-backdrop-blur", GraphicsMetrics.m_LineHeight, BlurToggleRow, ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing)))
 			{
-				const bool BlurSupported = Graphics()->IsBackbufferCaptureSupported() && Graphics()->IsRenderTargetGaussianBlurSupported();
+				const bool BlurSupported = Ui()->BackdropBlurSupported();
 				char aBlurLabel[192];
 				str_format(aBlurLabel, sizeof(aBlurLabel), "%s%s%s%s", Localize("Enable backdrop blur"), BlurSupported ? "" : " (", BlurSupported ? "" : Localize("Unavailable"), BlurSupported ? "" : ")");
 				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmGaussianBlur, "enable-backdrop-blur", aBlurLabel, g_Config.m_QmGaussianBlur, &BlurToggleRow))

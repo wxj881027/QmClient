@@ -154,6 +154,9 @@ namespace
 		bool m_CaptureSucceeds = true, m_BlurSucceeds = true;
 		bool m_MultisampleTargets = false;
 		int m_Captures = 0, m_Blurs = 0, m_Created = 0, m_Downsamples = 0;
+		int m_Destroyed = 0;
+		mutable int m_ScreenReads = 0;
+		mutable int m_CaptureSupportChecks = 0;
 		std::vector<int> m_vSurfacesAtCapture;
 		std::vector<ivec2> m_vCreatedSizes;
 		SGaussianBlurParams m_LastBlurParams{};
@@ -201,7 +204,11 @@ namespace
 		}
 		std::vector<SRenderTargetDrawParams> m_vDraws;
 		bool IsRenderTargetSupported() const override { return true; }
-		bool IsBackbufferCaptureSupported() const override { return m_CaptureSupported; }
+		bool IsBackbufferCaptureSupported() const override
+		{
+			++m_CaptureSupportChecks;
+			return m_CaptureSupported;
+		}
 		bool IsRenderTargetGaussianBlurSupported() const override { return m_BlurSupported; }
 		bool IsMultisampleRenderTargetSupported() const override { return m_MultisampleTargets; }
 		int MultiSamplingCount() const override { return m_MultisampleTargets ? 4 : 0; }
@@ -232,7 +239,12 @@ namespace
 			return true;
 		}
 		void EndRenderTarget() override { ++m_EndTargets; }
-		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override { pTarget->Invalidate(); }
+		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override
+		{
+			if(pTarget->IsValid())
+				++m_Destroyed;
+			pTarget->Invalidate();
+		}
 		bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override
 		{
 			EXPECT_TRUE(Target.IsValid());
@@ -264,6 +276,7 @@ namespace
 		}
 		void GetScreen(float *pX0, float *pY0, float *pX1, float *pY1) const override
 		{
+			++m_ScreenReads;
 			*pX0 = *pY0 = 0;
 			*pX1 = 1920;
 			*pY1 = 1080;
@@ -998,6 +1011,96 @@ TEST_F(QmUiBlurGraphics, DisabledBackdropBlurDoesNotRefreshOrDrawCachedMenuBlur)
 	EXPECT_EQ(m_Graphics.m_Captures, 1);
 	EXPECT_EQ(m_Graphics.m_Blurs, 1);
 	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
+}
+
+TEST_F(QmUiBlurGraphics, DisabledSurfacesSkipCaptureChecksAndScreenMapping)
+{
+	g_Config.m_QmGaussianBlur = 0;
+	g_Config.m_QmBlurRoiProbe = 1;
+	const int Reads = m_Graphics.m_ScreenReads;
+	const int Checks = m_Graphics.m_CaptureSupportChecks;
+	EXPECT_FALSE(m_Ui.BeginBackgroundLayer(ColorRGBA(0, 0, 0, 1)));
+	m_Ui.BeginBackgroundFrame(true);
+	CUiScopedGaussianBlur Scope(&m_Ui, 0.4f);
+	for(int i = 0; i < 12; ++i)
+		m_Ui.RenderGaussianBlur(m_Rect, m_Ui.GaussianBlurScopeAlpha());
+	EXPECT_EQ(m_Graphics.m_CaptureSupportChecks, Checks);
+	EXPECT_EQ(m_Graphics.m_ScreenReads, Reads);
+	EXPECT_EQ(m_Graphics.m_Created, 0);
+	EXPECT_EQ(m_Graphics.m_OptionalBegin, 0);
+	EXPECT_TRUE(m_Graphics.m_vDraws.empty());
+}
+
+TEST_F(QmUiBlurGraphics, TurningOffWithoutAnotherPopupReleasesTheWholePyramidAndAllowsRestart)
+{
+	g_Config.m_QmBlurMode = static_cast<int>(IGraphics::EBlurMode::DUAL);
+	g_Config.m_QmBlurLevels = IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS;
+	m_Ui.BeginBackgroundFrame();
+	ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
+	const int Allocated = m_Graphics.m_Created;
+	ASSERT_GT(Allocated, 0);
+	g_Config.m_QmGaussianBlur = 0;
+	m_Client.AdvanceFrame();
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_FALSE(m_Ui.GaussianBlurTargetReady());
+	EXPECT_EQ(m_Graphics.m_Destroyed, Allocated);
+	{
+		CUiScopedGaussianBlur First(&m_Ui);
+		CUiScopedGaussianBlur Second(&m_Ui);
+	}
+	m_Client.AdvanceFrame();
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_EQ(m_Graphics.m_Destroyed, Allocated);
+	EXPECT_EQ(m_Graphics.m_Created, Allocated);
+	g_Config.m_QmGaussianBlur = 1;
+	m_Client.AdvanceFrame();
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_TRUE(m_Ui.GaussianBlurTargetReady());
+	EXPECT_EQ(m_Graphics.m_Created, 2 * Allocated);
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+}
+
+TEST_F(QmUiBlurGraphics, DisablingMidFrameRejectsCachedExplicitSourceWithoutConsumingBackdrop)
+{
+	auto Source = m_Graphics.CreateRenderTarget(1920, 1080);
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlurFromTarget(Source));
+	ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
+	const auto Draws = m_Graphics.m_vDraws.size();
+	const int Uses = m_Graphics.m_OptionalUses;
+	g_Config.m_QmGaussianBlur = 0;
+	EXPECT_FALSE(m_Ui.GaussianBlurTargetReady());
+	EXPECT_FALSE(m_Ui.GaussianBlurTarget().IsValid());
+	EXPECT_FALSE(m_Ui.PrepareGaussianBlur());
+	m_Ui.RenderGaussianBlur(m_Rect);
+	EXPECT_EQ(m_Graphics.m_OptionalUses, Uses);
+	EXPECT_EQ(m_Graphics.m_vDraws.size(), Draws);
+	EXPECT_EQ(m_Graphics.m_Destroyed, m_Graphics.m_Created - 1);
+	g_Config.m_QmGaussianBlur = 1;
+	ASSERT_TRUE(m_Ui.PrepareGaussianBlurFromTarget(Source));
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+	m_Graphics.DestroyRenderTarget(&Source);
+}
+
+TEST_F(QmUiBlurGraphics, ActiveMultisampleLayerIsCompositedBeforeDisabledBlurIsReleased)
+{
+	m_Graphics.m_CaptureSupported = false;
+	EXPECT_FALSE(m_Ui.BackdropBlurSupported());
+	m_Graphics.m_MultisampleTargets = true;
+	EXPECT_TRUE(m_Ui.BackdropBlurSupported());
+	ASSERT_TRUE(m_Ui.BeginBackgroundLayer(ColorRGBA(0, 0, 0, 1)));
+	g_Config.m_QmGaussianBlur = 0;
+	{
+		CUiScopedGaussianBlur Scope(&m_Ui);
+		EXPECT_EQ(m_Graphics.m_Destroyed, 0);
+	}
+	m_Ui.EndBackgroundLayer();
+	EXPECT_EQ(m_Graphics.m_EndTargets, 1);
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	m_Ui.BeginBackgroundFrame();
+	EXPECT_EQ(m_Graphics.m_Destroyed, 1);
+	EXPECT_EQ(m_Graphics.m_Blurs, 0);
+	m_Graphics.m_BlurSupported = false;
+	EXPECT_FALSE(m_Ui.BackdropBlurSupported());
 }
 
 TEST_F(QmUiBlurGraphics, FallbackBorderNeverFillsTranslucentInputInterior)
