@@ -1069,6 +1069,10 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	DrawParams.m_Alpha = std::clamp(Alpha, 0.0f, 1.0f);
 	DrawParams.m_Corners = Corners;
 	DrawParams.m_Rounding = MaskGeometry.m_Rounding;
+	// 掩码是硬边多边形，而面板走 SDF 抗锯齿。半透明表面在圆角边缘的覆盖率小于 1 时，
+	// 硬掩码会把模糊背景整块铺出来，盖住本应渐隐的填充，形成一圈亮白/毛边；向内羽化
+	// 一物理像素让掩码边缘同步淡出，和离屏卡片贴回时的边缘羽化保持同一口径。
+	DrawParams.m_EdgeFeather = MaskPixelSize * 1.25f;
 	// 模糊掩码跟着面板用的是同一条圆角曲线，否则角上会漏出没模糊的边。
 	DrawParams.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 	DrawParams.m_CornerCurve = (float)g_Config.m_QmUiCornerCurve;
