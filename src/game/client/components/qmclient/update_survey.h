@@ -7,13 +7,15 @@
 
 namespace qm_update
 {
-	// 先验证签名附件可达，再对实际包做有界前缀采样，不并行下载完整安装包。
+	// 先探测签名附件延迟，再只对最早响应的少量候选采样下载速度；
+	// 活动请求最多 4 路，避免远程镜像目录同时打满公共镜像。
 	// 探测成功不构成真实性保证，安装前仍须完整签名、大小和哈希验证。
 	class CSourceSurvey
 	{
 	public:
 		static constexpr size_t SAMPLE_BYTES = 256 * 1024;
-		static constexpr size_t MAX_ACTIVE_PROBES = 8;
+		static constexpr size_t MAX_ACTIVE_PROBES = 4;
+		static constexpr size_t MAX_SAMPLE_PROBES = 3;
 		using TSampleFactory = std::function<std::shared_ptr<IHttpRequest>(const std::string &, bool)>;
 
 	private:
@@ -35,6 +37,7 @@ namespace qm_update
 		CUpdateRequest::TFactory m_Factory;
 		bool m_Running = false;
 		bool m_LocalError = false;
+		size_t m_SampleCount = 0;
 		std::string m_SignatureUrl;
 		std::string m_PackageUrl;
 		TSampleFactory m_SampleFactory;
@@ -51,6 +54,15 @@ namespace qm_update
 			for(const auto &Probe : m_vProbes)
 				if(Probe.m_Started && !Probe.m_Finished)
 					++Active;
+			if(m_SampleCount >= MAX_SAMPLE_PROBES)
+			{
+				for(auto &Probe : m_vProbes)
+				{
+					if(!Probe.m_Started)
+						Probe.m_Finished = true;
+				}
+				return true;
+			}
 			for(auto &Probe : m_vProbes)
 			{
 				if(Active >= MAX_ACTIVE_PROBES)
@@ -79,7 +91,7 @@ namespace qm_update
 
 		bool StartSample(CProbe &Probe, double Now)
 		{
-			if(!m_SampleFactory)
+			if(!m_SampleFactory || m_SampleCount >= MAX_SAMPLE_PROBES)
 				return false;
 			const std::string Url = SourceUrl(Probe.m_Source, m_PackageUrl);
 			if(Url.empty())
@@ -89,7 +101,44 @@ namespace qm_update
 			Probe.m_Finished = false;
 			Probe.m_Start = Now;
 			Probe.m_pRequest = m_SampleFactory(Url, Probe.m_DirectRetried);
+			++m_SampleCount;
 			return true;
+		}
+
+		void StartSamples(double Now)
+		{
+			if(!m_SampleFactory)
+			{
+				for(auto &Probe : m_vProbes)
+					if(Probe.m_Started && !Probe.m_Finished && Probe.m_Reachable && !Probe.m_Sampling)
+						Probe.m_Finished = true;
+				return;
+			}
+			std::vector<CProbe *> vpReady;
+			for(auto &Probe : m_vProbes)
+			{
+				if(Probe.m_Finished || Probe.m_Sampling || !Probe.m_Reachable)
+					continue;
+				if(Probe.m_Started)
+					vpReady.push_back(&Probe);
+			}
+			std::stable_sort(vpReady.begin(), vpReady.end(), [](const CProbe *pLeft, const CProbe *pRight) {
+				return pLeft->m_Latency < pRight->m_Latency;
+			});
+			for(auto *pProbe : vpReady)
+			{
+				if(m_SampleCount >= MAX_SAMPLE_PROBES || !StartSample(*pProbe, Now))
+				{
+					pProbe->m_Finished = true;
+					pProbe->m_Reachable = false;
+					continue;
+				}
+				if(!pProbe->m_pRequest)
+				{
+					FailLocally();
+					return;
+				}
+			}
 		}
 
 		bool ValidSample(const unsigned char *pBytes, size_t Size) const
@@ -110,6 +159,7 @@ namespace qm_update
 		{
 			Cancel();
 			m_LocalError = false;
+			m_SampleCount = 0;
 			m_DirectOfficialFactory = std::move(DirectOfficialFactory);
 			m_Factory = Factory;
 			m_SignatureUrl = OfficialSignatureUrl;
@@ -134,47 +184,41 @@ namespace qm_update
 				return true;
 			if(!StartPending(Now))
 				return true;
-			bool Complete = true;
 			for(auto &Probe : m_vProbes)
 			{
-				if(!Probe.m_Started)
-				{
-					Complete = false;
-					continue;
-				}
-				if(Probe.m_Finished)
+				if(!Probe.m_Started || Probe.m_Finished)
 					continue;
 				if(Probe.m_pRequest && !Probe.m_pRequest->Done())
 				{
 					if(Now - Probe.m_Start >= (Probe.m_Sampling ? 8 : 10))
 						Probe.m_pRequest->Abort();
-					Complete = false;
 					continue;
 				}
-				Probe.m_Finished = true;
-				Probe.m_Latency = Now - Probe.m_Start;
-				if(Probe.m_Sampling && Probe.m_pRequest && Probe.m_pRequest->State() == EHttpState::DONE && Probe.m_pRequest->CompletedStatusCode() == 200)
+				if(Probe.m_Sampling)
 				{
-					unsigned char *pBytes = nullptr;
-					size_t Size = 0;
-					Probe.m_pRequest->ResultResponseSample(&pBytes, &Size);
-					Probe.m_Reachable = ValidSample(pBytes, Size);
-					Probe.m_Speed = Size / std::max(0.001, Probe.m_Latency);
+					Probe.m_Finished = true;
+					Probe.m_Latency = Now - Probe.m_Start;
+					if(Probe.m_pRequest && Probe.m_pRequest->State() == EHttpState::DONE && Probe.m_pRequest->CompletedStatusCode() == 200)
+					{
+						unsigned char *pBytes = nullptr;
+						size_t Size = 0;
+						Probe.m_pRequest->ResultResponseSample(&pBytes, &Size);
+						Probe.m_Reachable = ValidSample(pBytes, Size);
+						Probe.m_Speed = Size / std::max(0.001, Probe.m_Latency);
+					}
+					if(Probe.m_Reachable)
+						continue;
 				}
-				else if(!Probe.m_Sampling && Probe.m_pRequest && Probe.m_pRequest->State() == EHttpState::DONE && Probe.m_pRequest->StatusCode() == 200)
+				else if(Probe.m_pRequest && Probe.m_pRequest->State() == EHttpState::DONE && Probe.m_pRequest->StatusCode() == 200)
 				{
 					unsigned char *pBytes = nullptr;
 					size_t Size = 0;
 					Probe.m_pRequest->Result(&pBytes, &Size);
+					// 签名附件只做轻量响应与延迟筛选，下载速度采样由 StartSamples 限流。
 					Probe.m_Reachable = Size == 64;
-					if(Probe.m_Reachable && StartSample(Probe, Now))
+					if(Probe.m_Reachable)
 					{
-						if(!Probe.m_pRequest)
-						{
-							FailLocally();
-							return true;
-						}
-						Complete = false;
+						Probe.m_Latency = Now - Probe.m_Start;
 						continue;
 					}
 				}
@@ -193,11 +237,41 @@ namespace qm_update
 							FailLocally();
 							return true;
 						}
-						Complete = false;
 						continue;
 					}
+					Probe.m_Finished = true;
 					Sources.Failed(Probe.m_Source, Now, SourceRetryDelay(Probe.m_pRequest.get()));
 				}
+			}
+			StartSamples(Now);
+			if(m_LocalError)
+				return true;
+			if(m_SampleCount >= MAX_SAMPLE_PROBES)
+			{
+				for(auto &Probe : m_vProbes)
+				{
+					if(Probe.m_Sampling || Probe.m_Finished)
+						continue;
+					try
+					{
+						if(Probe.m_pRequest && !Probe.m_pRequest->Done() && !Probe.m_pRequest->IsAbortRequested())
+							Probe.m_pRequest->Abort();
+					}
+					catch(...)
+					{
+						// 已足够采样时取消剩余轻量探测；取消失败不阻断已有候选。
+					}
+					Probe.m_Finished = true;
+					Probe.m_Reachable = false;
+				}
+			}
+			bool Complete = true;
+			for(const auto &Probe : m_vProbes)
+			{
+				if(Probe.m_Finished)
+					continue;
+				Complete = false;
+				break;
 			}
 			if(Complete)
 				m_Running = false;
