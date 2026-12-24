@@ -188,6 +188,19 @@ TEST(QmBindWheelState, RepeatedPressDoesNotResetSelection)
 	EXPECT_EQ(State.TakePendingBind(), 1);
 }
 
+TEST(QmBindWheelState, RepeatedPressAfterClickKeepsPanelOpenAndDoesNotCommitOnRelease)
+{
+	CQmBindWheelState State;
+	State.Open(qm_bind_menu::EMenu::CUSTOM);
+	State.ApplyClick(1);
+	State.Open(qm_bind_menu::EMenu::CUSTOM);
+	EXPECT_TRUE(State.IsActive());
+	State.TriggerRelease(qm_bind_menu::EMenu::CUSTOM, 2);
+	EXPECT_FALSE(State.IsActive());
+	EXPECT_EQ(State.TakePendingBind(), 1);
+	EXPECT_FALSE(State.TakePendingBind().has_value());
+}
+
 TEST(QmBindWheelState, PanelHitTestRespectsScrollAndBounds)
 {
 	EXPECT_EQ(CQmBindWheelState::SelectedPanel(vec2(110, 25), 100, 0, 200, 50, 4, 0), 0);
@@ -536,4 +549,27 @@ TEST(QmPracticeMenu, GroupedPanelDrawsCategoryHeadersAndAllOptions)
 	const vec2 FirstOptionMouse{Layout.m_Rows.x + Layout.m_CellWidth * 0.5f,
 		Layout.m_Rows.y + Layout.m_HeaderRowHeight + Layout.m_RowSpacing + Layout.m_RowHeight * 0.5f};
 	EXPECT_EQ(qm_bind_menu_preview::HitTest(Layout, FirstOptionMouse, (int)qm_practice_menu::NUM_OPTIONS, 0), 0);
+}
+
+TEST(QmPracticeMenu, GroupedPanelFitsNarrowThreeColumnPreview)
+{
+	std::array<const char *, qm_practice_menu::NUM_OPTIONS> aCategories{};
+	for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
+		aCategories[Index] = qm_practice_menu::CategoryName(qm_practice_menu::s_aOptions[Index].m_Category);
+
+	const float Width = 380.0f;
+	const float Height = qm_bind_menu_preview::MeasurePanelHeight(CUIRect{0.0f, 0.0f, Width, 0.0f},
+		(int)qm_practice_menu::NUM_OPTIONS, 1.0f, false, qm_bind_menu::EMenu::PRACTICE, aCategories.data());
+	const auto Layout = qm_bind_menu_preview::BuildLayout(CUIRect{0.0f, 0.0f, Width, Height},
+		qm_bind_menu::ELayout::PANEL, (int)qm_practice_menu::NUM_OPTIONS, 0, 1.0f, false,
+		qm_bind_menu::EMenu::PRACTICE, aCategories.data());
+	EXPECT_EQ(Layout.m_Columns, 3);
+	EXPECT_EQ(Layout.m_VisibleRows, Layout.m_TotalRows);
+	int OptionCount = 0;
+	for(const auto &Row : Layout.m_PanelRows)
+	{
+		if(!Row.m_Header)
+			OptionCount += Row.m_OptionCount;
+	}
+	EXPECT_EQ(OptionCount, (int)qm_practice_menu::NUM_OPTIONS);
 }

@@ -106,6 +106,9 @@ void CBindWheel::ConOpenBindMenu(IConsole::IResult *pResult, void *pUserData)
 		pThis->OnRelease();
 		return;
 	}
+	// 普通对局按练习菜单触发键应当完全无效果，不能先取消表情轮盘再因空菜单返回。
+	if(Practice && !pThis->GameClient()->m_FastPractice.Enabled() && !pThis->InNormalPractice())
+		return;
 	if(pThis->GameClient()->m_Emoticon.IsActive())
 		pThis->GameClient()->m_Emoticon.Cancel();
 	if(!pThis->IsActive())
@@ -1036,6 +1039,14 @@ void CBindWheel::OnRender()
 		return;
 	}
 
+	const bool PracticeMenu = m_State.Menu() == qm_bind_menu::EMenu::PRACTICE;
+	if(PracticeMenu && IsActive() && !GameClient()->m_FastPractice.Enabled() && !InNormalPractice())
+	{
+		OnReset();
+		return;
+	}
+	if(PracticeMenu && IsActive())
+		RebuildPracticeBinds();
 	RebuildVisibleBinds();
 	const auto PendingBind = m_State.TakePendingBind();
 	if(PendingBind.has_value())
@@ -1044,6 +1055,16 @@ void CBindWheel::OnRender()
 			GameClient()->m_Emoticon.m_SelectorMouse = vec2(0.0f, 0.0f);
 		if(*PendingBind >= 0)
 			ExecuteBind(*PendingBind);
+		if(PracticeMenu && IsActive())
+		{
+			if(!GameClient()->m_FastPractice.Enabled() && !InNormalPractice())
+			{
+				OnReset();
+				return;
+			}
+			RebuildPracticeBinds();
+			RebuildVisibleBinds();
+		}
 	}
 
 	const float Dt = GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt;

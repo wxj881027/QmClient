@@ -1455,7 +1455,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	struct SMaskKey
 	{
 		vec2 m_Position, m_Size, m_TexTL, m_TexBR;
-		float m_Inset, m_CornerAmount;
+		float m_Inset, m_CornerAmount, m_EdgeFeather;
 		int m_CornerCurve;
 		uint8_t m_Alpha;
 
@@ -1463,10 +1463,11 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	};
 	struct SMaskEntry
 	{
-		// 四个角各占一半采样段数的四边形，另有中心和四条边。
+		// 四个角各占一半采样段数的四边形，另有中心和四条边；羽化路径顶点更少，按实际数量提交。
 		static constexpr size_t NUM_VERTICES = (CQmRoundedRectDirections::MAX_SEGMENTS * 2 + 5) * 4;
 		using TVertices = std::array<CCommandBuffer::SVertex, NUM_VERTICES>;
 		SMaskKey m_Key{};
+		size_t m_NumVertices = 0;
 		std::unique_ptr<TVertices> m_pVertices;
 	};
 	std::array<SMaskEntry, 16> m_aRenderTargetMasks;

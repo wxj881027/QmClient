@@ -1930,9 +1930,10 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				((uint64_t)BindWheel.m_vWheels.size() << 24) ^ (uint64_t)WheelLayout ^
 				((uint64_t)Menu << 40) ^ ((uint64_t)s_EntryEditMode << 44) ^
 				((uint64_t)(s_EntryEditSource + 1) << 52) ^
-				((uint64_t)(unsigned)g_Config.m_QmPracticeMenuHidden << 56) ^
 				((uint64_t)s_PracticePreviewMode) ^
 				(static_cast<uint64_t>(BindWheel.PracticeMenuToggleMask()) * 1099511628211ULL);
+	// 隐藏位图覆盖 32 位，必须完整参与混合，不能左移 56 位只保留低 8 位。
+	CardRevision = CardRevision * 1099511628211ULL ^ static_cast<uint64_t>(static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden));
 	if(Menu == qm_bind_menu::EMenu::IDENTITY)
 	{
 		CardRevision = CardRevision * 1099511628211ULL ^ static_cast<uint64_t>(IdentityNeedsTitle());
@@ -1968,38 +1969,41 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				s_PracticePreviewMode = NewMode;
 		}
 
+		const bool FastPracticePreview = s_PracticePreviewMode != 0;
+		const unsigned PreviewHidden = static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden);
+		qm_practice_menu::TToggleMask PreviewToggleMask = BindWheel.PracticeMenuToggleMask();
+		const qm_practice_menu::TToggleMask FastPracticeBit = static_cast<qm_practice_menu::TToggleMask>(qm_practice_menu::EToggle::FAST_PRACTICE);
+		PreviewToggleMask = FastPracticePreview ? (PreviewToggleMask | FastPracticeBit) : (PreviewToggleMask & ~FastPracticeBit);
+		std::vector<qm_bind_menu_preview::SOption> vPreviewOptions;
+		std::vector<const char *> vPreviewCategories;
+		vPreviewOptions.reserve(qm_practice_menu::NUM_OPTIONS);
+		vPreviewCategories.reserve(qm_practice_menu::NUM_OPTIONS);
+		for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
+		{
+			if(!qm_practice_menu::IsOptionAvailable(Index, FastPracticePreview, PreviewHidden))
+				continue;
+			const auto &Entry = qm_practice_menu::s_aOptions[Index];
+			const char *pCategory = Localize(qm_practice_menu::CategoryName(Entry.m_Category));
+			vPreviewOptions.push_back({Localize(qm_practice_menu::DisplayName(Entry, PreviewToggleMask)),
+				qm_practice_menu::Command(Entry, PreviewToggleMask), nullptr, false, pCategory});
+			vPreviewCategories.push_back(pCategory);
+		}
+		const char *const *ppPreviewCategories = vPreviewCategories.empty() ? nullptr : vPreviewCategories.data();
+		const float PreviewHeight = std::max(ui_token::bind_menu::PRACTICE_PREVIEW_MIN_HEIGHT * UiScale,
+			qm_bind_menu_preview::MeasurePanelHeight(CUIRect{0.0f, 0.0f, Content.w, 0.0f}, (int)vPreviewOptions.size(), UiScale,
+				false, qm_bind_menu::EMenu::PRACTICE, ppPreviewCategories));
 		CUIRect Preview;
-		const float PreviewHeight = std::clamp(Content.w * ui_token::bind_menu::PREVIEW_HEIGHT_RATIO,
-			ui_token::bind_menu::PRACTICE_PREVIEW_MIN_HEIGHT * UiScale, ui_token::bind_menu::PREVIEW_MAX_HEIGHT * UiScale);
 		if(Flow.Control("practice-hud-preview", PreviewHeight, Preview, RowGap) && !ReadOnly && Flow.Drawing())
 		{
-			const bool FastPractice = s_PracticePreviewMode != 0;
-			const unsigned Hidden = static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden);
-			qm_practice_menu::TToggleMask ToggleMask = BindWheel.PracticeMenuToggleMask();
-			const qm_practice_menu::TToggleMask FastPracticeBit = static_cast<qm_practice_menu::TToggleMask>(qm_practice_menu::EToggle::FAST_PRACTICE);
-			ToggleMask = FastPractice ? (ToggleMask | FastPracticeBit) : (ToggleMask & ~FastPracticeBit);
-			std::vector<qm_bind_menu_preview::SOption> vOptions;
-			std::vector<const char *> vOptionCategories;
-			vOptions.reserve(qm_practice_menu::NUM_OPTIONS);
-			vOptionCategories.reserve(qm_practice_menu::NUM_OPTIONS);
-			for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
-			{
-				if(!qm_practice_menu::IsOptionAvailable(Index, FastPractice, Hidden))
-					continue;
-				const auto &Entry = qm_practice_menu::s_aOptions[Index];
-				const char *pCategory = Localize(qm_practice_menu::CategoryName(Entry.m_Category));
-				vOptions.push_back({Localize(qm_practice_menu::DisplayName(Entry, ToggleMask)), qm_practice_menu::Command(Entry, ToggleMask), nullptr, false, pCategory});
-				vOptionCategories.push_back(pCategory);
-			}
-			const auto Layout = qm_bind_menu_preview::BuildLayout(Preview, qm_bind_menu::ELayout::PANEL, (int)vOptions.size(), 0, UiScale, false,
-				qm_bind_menu::EMenu::PRACTICE, vOptionCategories.empty() ? nullptr : vOptionCategories.data());
+			const auto Layout = qm_bind_menu_preview::BuildLayout(Preview, qm_bind_menu::ELayout::PANEL, (int)vPreviewOptions.size(), 0,
+				UiScale, false, qm_bind_menu::EMenu::PRACTICE, ppPreviewCategories);
 			const vec2 PreviewMouse = Ui()->MousePos();
 			const int Hovered = Ui()->VisualMouseHovered(&Preview) ?
-						    qm_bind_menu_preview::HitTest(Layout, PreviewMouse, (int)vOptions.size(), 0) :
+						    qm_bind_menu_preview::HitTest(Layout, PreviewMouse, (int)vPreviewOptions.size(), 0) :
 						    -1;
-			qm_bind_menu_preview::Render(Ui(), GameClient(), Layout, qm_bind_menu::EMenu::PRACTICE, vOptions.data(),
-				(int)vOptions.size(), Hovered, 0, UiScale, 1.0f,
-				FastPractice ? Localize("Fast practice") : Localize("Practice"));
+			qm_bind_menu_preview::Render(Ui(), GameClient(), Layout, qm_bind_menu::EMenu::PRACTICE, vPreviewOptions.data(),
+				(int)vPreviewOptions.size(), Hovered, 0, UiScale, 1.0f,
+				FastPracticePreview ? Localize("Fast practice") : Localize("Practice"));
 		}
 
 		const unsigned Hidden = static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden);
@@ -2178,8 +2182,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				GhostShadow.y += ui_token::elevation::SHADOW_Y_MED;
 				DrawRoundedSurface(Ui(), GhostShadow, ui_token::color::SURFACE_SHADOW, ui_token::color::COLOR_TRANSPARENT,
 					ui_token::radius::PILL);
-				QmDrawPieOptionChip(SettingsUiContext("settings_tclient_practice_option_pool"), Ghost, Localize(Entry.m_pName),
-					nullptr, ui_token::color::ACCENT_PRIMARY, BodySize, true, true, false);
+				QmDrawPieOptionChip(SettingsUiContext("settings_tclient_practice_option_pool"), Ghost,
+					Localize(qm_practice_menu::PoolName(Entry)), nullptr,
+					ui_token::color::ACCENT_PRIMARY, BodySize, true, true, false);
 			}
 		}
 		return {Content.y - SavedY, CardRevision};

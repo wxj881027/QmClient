@@ -1053,15 +1053,16 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	const SRoundedCornerShape CornerShape = ResolveRoundedCornerShape(Rounding, Params.m_W, Params.m_H, Params.m_CornerSmoothing, CornerCurve, Params.m_CornerSeam);
 	const float CornerAmount = CornerShape.m_Amount;
 	const float Inset = CornerShape.m_Radius;
-	const bool CacheMask = !Projected && Params.m_TopShade == 0.0f && Params.m_EdgeFeather == 0.0f && Params.m_Corners == CORNER_ALL && Rounding > 0.0f;
-	const SMaskKey Key{{Params.m_X, Params.m_Y}, {Params.m_W, Params.m_H}, {Params.m_U0, Params.m_V0}, {Params.m_U1, Params.m_V1}, Inset, CornerAmount, CornerCurve, Alpha};
+	const bool CacheMask = !Projected && Params.m_TopShade == 0.0f && Params.m_Corners == CORNER_ALL && Rounding > 0.0f;
+	const SMaskKey Key{{Params.m_X, Params.m_Y}, {Params.m_W, Params.m_H}, {Params.m_U0, Params.m_V0}, {Params.m_U1, Params.m_V1},
+		Inset, CornerAmount, Params.m_EdgeFeather, CornerCurve, Alpha};
 	if(CacheMask)
 	{
 		for(const auto &Entry : m_aRenderTargetMasks)
 		{
 			if(Entry.m_pVertices && Entry.m_Key == Key)
 			{
-				Submit(Entry.m_pVertices->data(), Entry.m_pVertices->size());
+				Submit(Entry.m_pVertices->data(), Entry.m_NumVertices);
 				return;
 			}
 		}
@@ -1150,6 +1151,125 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			Previous = Next;
 		}
 		Band(Previous.m_Left, Previous.m_Right, Previous.m_OuterLeft, Previous.m_OuterRight, 12u);
+	}
+	else if(Params.m_EdgeFeather > 0.0f && Inset > 0.0f && Params.m_Corners != CORNER_NONE &&
+		std::min(Params.m_EdgeFeather, Inset) * 2.0f < std::min(Params.m_W, Params.m_H))
+	{
+		// 部分圆角同样需要羽化：外轮廓与内缩轮廓之间铺一圈透明到不透明的边带，
+		// 再填满内缩后的圆角矩形。四角齐全时走上方的整圈切片路径，这里只处理混合圆角。
+		const float Edge = std::min(Params.m_EdgeFeather, Inset);
+		const float InnerRadius = std::max(0.0f, Inset - Edge);
+		const float X = Params.m_X, Y = Params.m_Y, W = Params.m_W, H = Params.m_H;
+		const bool RoundTL = (Params.m_Corners & CORNER_TL) != 0;
+		const bool RoundTR = (Params.m_Corners & CORNER_TR) != 0;
+		const bool RoundBL = (Params.m_Corners & CORNER_BL) != 0;
+		const bool RoundBR = (Params.m_Corners & CORNER_BR) != 0;
+
+		vec2 aCorner[RECT_CORNER_SEGMENTS + 1];
+		for(int i = 0; i <= RECT_CORNER_SEGMENTS; ++i)
+		{
+			float DirectionX, DirectionY;
+			RoundedCornerCurveDirection(CornerCurve, CornerAmount, i, RECT_CORNER_SEGMENTS, DirectionX, DirectionY);
+			aCorner[i] = vec2(DirectionX, DirectionY);
+		}
+		const auto AddFilled = [&](float FX, float FY, float FW, float FH, float Radius, unsigned Corners) {
+			if(Corners == CORNER_NONE || Radius <= 0.0f)
+			{
+				AddQuad(vec2(FX, FY), vec2(FX + FW, FY), vec2(FX + FW, FY + FH), vec2(FX, FY + FH));
+				return;
+			}
+			const float X0 = FX + Radius, X1 = FX + FW - Radius;
+			const float Y0 = FY + Radius, Y1 = FY + FH - Radius;
+			for(int i = 0; i < RECT_CORNER_SEGMENTS; i += 2)
+			{
+				const float Ca1 = aCorner[i].x, Ca2 = aCorner[i + 1].x, Ca3 = aCorner[i + 2].x;
+				const float Sa1 = aCorner[i].y, Sa2 = aCorner[i + 1].y, Sa3 = aCorner[i + 2].y;
+				if(Corners & CORNER_TL)
+					AddQuad(vec2(X0, Y0),
+						vec2(FX + (1.0f - Ca1) * Radius, FY + (1.0f - Sa1) * Radius),
+						vec2(FX + (1.0f - Ca2) * Radius, FY + (1.0f - Sa2) * Radius),
+						vec2(FX + (1.0f - Ca3) * Radius, FY + (1.0f - Sa3) * Radius));
+				if(Corners & CORNER_TR)
+					AddQuad(vec2(X1, Y0),
+						vec2(X1 + Ca1 * Radius, FY + (1.0f - Sa1) * Radius),
+						vec2(X1 + Ca2 * Radius, FY + (1.0f - Sa2) * Radius),
+						vec2(X1 + Ca3 * Radius, FY + (1.0f - Sa3) * Radius));
+				if(Corners & CORNER_BL)
+					AddQuad(vec2(X0, Y1),
+						vec2(FX + (1.0f - Ca1) * Radius, Y1 + Sa1 * Radius),
+						vec2(FX + (1.0f - Ca2) * Radius, Y1 + Sa2 * Radius),
+						vec2(FX + (1.0f - Ca3) * Radius, Y1 + Sa3 * Radius));
+				if(Corners & CORNER_BR)
+					AddQuad(vec2(X1, Y1),
+						vec2(X1 + Ca1 * Radius, Y1 + Sa1 * Radius),
+						vec2(X1 + Ca2 * Radius, Y1 + Sa2 * Radius),
+						vec2(X1 + Ca3 * Radius, Y1 + Sa3 * Radius));
+			}
+			AddQuad(vec2(X0, Y0), vec2(X1, Y0), vec2(X1, Y1), vec2(X0, Y1));
+			AddQuad(vec2(X0, FY), vec2(X1, FY), vec2(X1, Y0), vec2(X0, Y0));
+			AddQuad(vec2(X0, Y1), vec2(X1, Y1), vec2(X1, FY + FH), vec2(X0, FY + FH));
+			AddQuad(vec2(FX, Y0), vec2(X0, Y0), vec2(X0, Y1), vec2(FX, Y1));
+			AddQuad(vec2(X1, Y0), vec2(FX + FW, Y0), vec2(FX + FW, Y1), vec2(X1, Y1));
+			if(!(Corners & CORNER_TL))
+				AddQuad(vec2(FX, FY), vec2(X0, FY), vec2(X0, Y0), vec2(FX, Y0));
+			if(!(Corners & CORNER_TR))
+				AddQuad(vec2(X1, FY), vec2(FX + FW, FY), vec2(FX + FW, Y0), vec2(X1, Y0));
+			if(!(Corners & CORNER_BL))
+				AddQuad(vec2(FX, Y1), vec2(X0, Y1), vec2(X0, FY + FH), vec2(FX, FY + FH));
+			if(!(Corners & CORNER_BR))
+				AddQuad(vec2(X1, Y1), vec2(FX + FW, Y1), vec2(FX + FW, FY + FH), vec2(X1, FY + FH));
+		};
+
+		const auto ArcPoint = [&](bool Top, bool Left, float Radius, int Sample) {
+			float DirectionX, DirectionY;
+			RoundedCornerCurveDirection(CornerCurve, CornerAmount, Sample, CornerRows, DirectionX, DirectionY);
+			const vec2 Center(Left ? X + Inset : X + W - Inset, Top ? Y + Inset : Y + H - Inset);
+			return Center + vec2((Left ? -1.0f : 1.0f) * DirectionX * Radius, (Top ? -1.0f : 1.0f) * DirectionY * Radius);
+		};
+		const auto AddCornerArc = [&](bool Top, bool Left) {
+			for(int i = 0; i < CornerRows; ++i)
+			{
+				const vec2 O0 = ArcPoint(Top, Left, Inset, i);
+				const vec2 O1 = ArcPoint(Top, Left, Inset, i + 1);
+				const vec2 I0 = ArcPoint(Top, Left, InnerRadius, i);
+				const vec2 I1 = ArcPoint(Top, Left, InnerRadius, i + 1);
+				AddVertices(O0, O1, I1, I0, 3u);
+			}
+		};
+		if(RoundTL)
+			AddCornerArc(true, true);
+		if(RoundTR)
+			AddCornerArc(true, false);
+		if(RoundBL)
+			AddCornerArc(false, true);
+		if(RoundBR)
+			AddCornerArc(false, false);
+
+		const float TopLeftX = RoundTL ? X + Inset : X + Edge;
+		const float TopRightX = RoundTR ? X + W - Inset : X + W - Edge;
+		const float BottomLeftX = RoundBL ? X + Inset : X + Edge;
+		const float BottomRightX = RoundBR ? X + W - Inset : X + W - Edge;
+		const float LeftTopY = RoundTL ? Y + Inset : Y + Edge;
+		const float LeftBottomY = RoundBL ? Y + H - Inset : Y + H - Edge;
+		const float RightTopY = RoundTR ? Y + Inset : Y + Edge;
+		const float RightBottomY = RoundBR ? Y + H - Inset : Y + H - Edge;
+		AddVertices(vec2(TopLeftX, Y), vec2(TopRightX, Y), vec2(TopRightX, Y + Edge), vec2(TopLeftX, Y + Edge), 3u);
+		AddVertices(vec2(BottomLeftX, Y + H), vec2(BottomRightX, Y + H), vec2(BottomRightX, Y + H - Edge),
+			vec2(BottomLeftX, Y + H - Edge), 3u);
+		AddVertices(vec2(X, LeftTopY), vec2(X, LeftBottomY), vec2(X + Edge, LeftBottomY), vec2(X + Edge, LeftTopY), 3u);
+		AddVertices(vec2(X + W, RightTopY), vec2(X + W, RightBottomY), vec2(X + W - Edge, RightBottomY),
+			vec2(X + W - Edge, RightTopY), 3u);
+		if(!RoundTL)
+			AddVertices(vec2(X, Y), vec2(X + Edge, Y), vec2(X + Edge, Y + Edge), vec2(X, Y + Edge), 11u);
+		if(!RoundTR)
+			AddVertices(vec2(X + W, Y), vec2(X + W - Edge, Y), vec2(X + W - Edge, Y + Edge), vec2(X + W, Y + Edge), 11u);
+		if(!RoundBL)
+			AddVertices(vec2(X, Y + H), vec2(X, Y + H - Edge), vec2(X + Edge, Y + H - Edge), vec2(X + Edge, Y + H), 11u);
+		if(!RoundBR)
+			AddVertices(vec2(X + W, Y + H), vec2(X + W, Y + H - Edge), vec2(X + W - Edge, Y + H - Edge),
+				vec2(X + W - Edge, Y + H), 11u);
+
+		AddFilled(X + Edge, Y + Edge, W - Edge * 2.0f, H - Edge * 2.0f, InnerRadius, Params.m_Corners);
 	}
 	else if(Params.m_Corners == CORNER_NONE || Rounding <= 0.0f)
 	{
@@ -1245,7 +1365,7 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			AddQuad(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H));
 	}
 
-	if(CacheMask && NumVertices == SMaskEntry::NUM_VERTICES)
+	if(CacheMask && NumVertices <= SMaskEntry::NUM_VERTICES)
 	{
 		auto &Entry = m_aRenderTargetMasks[m_NextRenderTargetMask];
 		if(!Entry.m_pVertices)
@@ -1253,6 +1373,7 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 		if(Entry.m_pVertices)
 		{
 			Entry.m_Key = Key;
+			Entry.m_NumVertices = NumVertices;
 			mem_copy(Entry.m_pVertices->data(), aVertices, NumVertices * sizeof(CCommandBuffer::SVertex));
 			m_NextRenderTargetMask = (m_NextRenderTargetMask + 1) % m_aRenderTargetMasks.size();
 		}

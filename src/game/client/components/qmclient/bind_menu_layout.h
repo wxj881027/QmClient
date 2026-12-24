@@ -376,6 +376,16 @@ namespace qm_bind_menu_preview
 		return Layout;
 	}
 
+	// 预览卡片需要的高度：按全部分类行铺满计算，避免窄宽度切到 3 列后固定高度截断条目。
+	inline float MeasurePanelHeight(const CUIRect &Area, int OptionCount, float UiScale, bool ScreenOverlay,
+		qm_bind_menu::EMenu Menu, const char *const *ppCategories = nullptr)
+	{
+		CUIRect Tall = Area;
+		Tall.h = 1000000.0f;
+		const SLayout Layout = BuildLayout(Tall, qm_bind_menu::ELayout::PANEL, OptionCount, 0, UiScale, ScreenOverlay, Menu, ppCategories);
+		return Layout.m_Panel.h + LayoutScale(ui_token::panel::PADDING, UiScale) * 2.0f;
+	}
+
 	inline int HitTest(const SLayout &Layout, vec2 Mouse, int OptionCount, int Scroll)
 	{
 		if(OptionCount <= 0)
