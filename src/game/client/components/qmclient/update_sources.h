@@ -64,6 +64,7 @@ namespace qm_update
 	}
 
 	inline constexpr const char *MANUAL_DOWNLOAD_URL = "https://github.com/wxj881027/QmClient/releases";
+	inline constexpr const char *MIRROR_CATALOG_URL = "https://git.hiwiki.org/data/mirror-speeds.json";
 
 	inline bool IsOfficialUrl(const std::string &Url, EResource Resource)
 	{
@@ -78,9 +79,14 @@ namespace qm_update
 		return Url.find("://", Prefix.size()) == std::string::npos && Url.find('@') == std::string::npos;
 	}
 
+	inline bool URLIsMirrorCatalog(const std::string &Url)
+	{
+		return Url == MIRROR_CATALOG_URL;
+	}
+
 	inline bool UpdateUsesSystemProxy(const std::string &Url)
 	{
-		return IsOfficialUrl(Url, API) || IsOfficialUrl(Url, RELEASE) || IsOfficialUrl(Url, RAW);
+		return URLIsMirrorCatalog(Url) || IsOfficialUrl(Url, API) || IsOfficialUrl(Url, RELEASE) || IsOfficialUrl(Url, RAW);
 	}
 
 	class CSourceRegistry

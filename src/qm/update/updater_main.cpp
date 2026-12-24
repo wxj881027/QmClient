@@ -98,6 +98,13 @@ namespace
 				return EParentWaitResult::CANCELLED;
 			if(GetTickCount64() - Start >= PARENT_EXIT_TIMEOUT_MS)
 				return EParentWaitResult::TIMED_OUT;
+			// 等待画面的不确定进度会持续请求帧；动画分支也必须先轮询父进程句柄，
+			// 否则父进程退出后仍会一直渲染直到超时。
+			const DWORD PollResult = WaitForSingleObject(Parent.get(), 0);
+			if(PollResult == WAIT_OBJECT_0)
+				return EParentWaitResult::EXITED;
+			if(PollResult == WAIT_FAILED)
+				return EParentWaitResult::FAILED;
 			// 动画期间不必再等：FrameTick 里的 Present 已经构成一条帧的节拍。
 			// 空闲时同时等父进程与消息，既不空转也不会错过窗口交互。
 			if(QmUpdateUi::NeedsFrame())

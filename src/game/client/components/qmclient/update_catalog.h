@@ -6,6 +6,7 @@
 #include <base/io.h>
 #include <base/logger.h>
 #include <base/str.h>
+#include <base/system.h>
 
 #include <engine/http.h>
 #include <engine/shared/json.h>
@@ -13,6 +14,7 @@
 #include <engine/storage.h>
 
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -20,7 +22,6 @@
 
 namespace qm_update
 {
-	inline constexpr const char *MIRROR_CATALOG_URL = "https://git.hiwiki.org/data/mirror-speeds.json";
 	inline constexpr const char *MIRROR_CATALOG_CACHE_FILE = "qmclient/cache/network/update_mirrors.json";
 	inline constexpr size_t MIRROR_CATALOG_MAX_BYTES = 512 * 1024;
 	inline constexpr size_t MIRROR_CATALOG_MAX_SOURCES = 48;
@@ -137,6 +138,7 @@ namespace qm_update
 		std::vector<CSource> m_vSources;
 		std::shared_ptr<IHttpRequest> m_pRequest;
 		double m_LastAttempt = -1.0e9;
+		double m_NextFetch = 0.0;
 		bool m_Loaded = false;
 
 		static void StoreCache(IStorage &Storage, const void *pData, size_t Size)
@@ -190,12 +192,11 @@ namespace qm_update
 			}
 		}
 
-		bool FetchIfDue(IHttp &Http, double Now)
+		bool FetchIfDue(IHttp &Http, double Now, const std::function<void(const std::shared_ptr<IHttpRequest> &)> &Submit = {})
 		{
 			if(m_pRequest)
 				return false;
-			const int64_t Wait = m_Loaded ? MIRROR_CATALOG_REFRESH_SECONDS : MIRROR_CATALOG_RETRY_SECONDS;
-			if(Now - m_LastAttempt < static_cast<double>(Wait))
+			if(Now < m_NextFetch)
 				return false;
 			std::shared_ptr<IHttpRequest> pRequest;
 			try
@@ -206,7 +207,10 @@ namespace qm_update
 				pRequest->Timeout(CTimeout{5000, 10000, 1, 5});
 				pRequest->MaxResponseSize(MIRROR_CATALOG_MAX_BYTES);
 				pRequest->LogProgress(HTTPLOG::FAILURE);
-				Http.Run(pRequest);
+				if(Submit)
+					Submit(pRequest);
+				else
+					Http.Run(pRequest);
 			}
 			catch(...)
 			{
@@ -221,6 +225,7 @@ namespace qm_update
 					}
 				}
 				m_LastAttempt = Now;
+				m_NextFetch = Now + static_cast<double>(MIRROR_CATALOG_RETRY_SECONDS);
 				return false;
 			}
 			m_LastAttempt = Now;
@@ -233,8 +238,10 @@ namespace qm_update
 			if(!m_pRequest || !m_pRequest->Done())
 				return false;
 			auto pRequest = std::move(m_pRequest);
+			const double Now = time_get() / static_cast<double>(time_freq());
 			if(pRequest->State() != EHttpState::DONE || pRequest->StatusCode() != 200)
 			{
+				m_NextFetch = Now + static_cast<double>(MIRROR_CATALOG_RETRY_SECONDS);
 				log_warn("qm-update", "Mirror catalog request failed; keeping %zu known candidates", m_vSources.size());
 				return false;
 			}
@@ -244,11 +251,13 @@ namespace qm_update
 			std::vector<CSource> vSources;
 			if(!pData || Size == 0 || !ParseUpdateMirrorCatalog(reinterpret_cast<const char *>(pData), Size, vSources))
 			{
+				m_NextFetch = Now + static_cast<double>(MIRROR_CATALOG_RETRY_SECONDS);
 				log_warn("qm-update", "Mirror catalog response was rejected; keeping %zu known candidates", m_vSources.size());
 				return false;
 			}
 			m_vSources = std::move(vSources);
 			m_Loaded = true;
+			m_NextFetch = Now + static_cast<double>(MIRROR_CATALOG_REFRESH_SECONDS);
 			StoreCache(Storage, pData, Size);
 			log_info("qm-update", "Loaded %zu remote mirror candidates", m_vSources.size());
 			return true;

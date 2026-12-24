@@ -315,7 +315,7 @@ try
 	}
 	const char *pSignatureUrl = m_UpdateUseSetup ? m_UpdateRelease.m_aSetupSignatureUrl : m_UpdateRelease.m_aPackageSignatureUrl;
 	const double Now = time_get() / static_cast<double>(time_freq());
-	m_UpdateMirrorCatalog.FetchIfDue(*Http(), Now);
+	m_UpdateMirrorCatalog.FetchIfDue(*Http(), Now, [this](const std::shared_ptr<IHttpRequest> &pRequest) { RunUpdateHttp(pRequest); });
 	if(m_UpdateMirrorCatalog.Pending() && !m_UpdateMirrorCatalog.HasSources())
 	{
 		m_UpdateDownloadPending = true;
@@ -722,7 +722,7 @@ try
 	m_UpdateRelease = {};
 	m_UpdateSources.SetRecent(g_Config.m_QmUpdateRecentSource);
 	m_UpdateSources.SetMode(g_Config.m_QmUpdateSourceMode);
-	m_UpdateMirrorCatalog.FetchIfDue(*Http(), time_get() / static_cast<double>(time_freq()));
+	m_UpdateMirrorCatalog.FetchIfDue(*Http(), time_get() / static_cast<double>(time_freq()), [this](const std::shared_ptr<IHttpRequest> &pRequest) { RunUpdateHttp(pRequest); });
 	const bool PreviewChannel = UsePreviewUpdateChannel();
 	const bool ArmUpdateBuild = IsQmClientArmUpdateBuild();
 	m_UpdateMetadataRequest.Begin(m_UpdateSources, PreviewChannel ? QMCLIENT_PREVIEW_INFO_URL : QMCLIENT_INFO_URL, qm_update::API, time_get() / static_cast<double>(time_freq()), [this](const std::string &Url) -> std::shared_ptr<IHttpRequest> { return CreateUpdateInfoRequest(Url); }, [PreviewChannel, ArmUpdateBuild](const IHttpRequest &Request) {
