@@ -566,6 +566,9 @@ Add a friend
 Add a friend category
 == Bir arkadaş kategorisi ekle
 
+Add a glow to the active text field. The focus border stays visible when disabled.
+== Etkin metin alanına parıltı ekler. Kapatsanız da odak çerçevesi görünür kalır.
+
 Add a map to favorites
 == Sık kullanılanlara bir harita ekle
 
@@ -1733,8 +1736,14 @@ Baidu Translate
 Balance master, music, and game volume
 == Balance master, music, and game volume
 
+Balanced
+== Dengeli
+
 Balanced (recommended)
 == Dengeli (önerilen)
+
+Balanced turns off blur, particles and trails. Lightweight also disables both glows and Dynamic Island. Competitive also disables media controls and lyrics.
+== Dengeli profil bulanıklığı, parçacıkları ve izleri kapatır. Hafif profil bunlara ek olarak iki parıltıyı ve dinamik adayı kapatır. Rekabetçi profil medya denetimlerini ve şarkı sözlerini de kapatır.
 
 Ban a certain nickname
 == Belirli bir takma adı yasakla
@@ -1951,6 +1960,9 @@ Blur mode
 
 Blur ROI diagnostic probe: physical rect + caller stats
 == Bulanıklık ROI tanı sondası: fiziksel dikdörtgen + çağıran istatistikleri
+
+Blur the background behind translucent menus and HUD panels.
+== Yarı saydam menülerin ve HUD panellerinin arka planını bulanıklaştırır.
 
 Body
 == Vücut
@@ -3037,6 +3049,9 @@ Compact
 
 Compatibility mode
 == Uyumluluk modu
+
+Competitive
+== Rekabetçi
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == Tam geri yükleme, listelenen dosyaları değiştirir. İçe aktarmadan önce yedek kaydedilir. İstemci yeniden başlatılır.
@@ -5654,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Test komutlarını (diğer adıyla hileler) etkinleştir/devre dışı bırak (ayar yalnızca ilk yapılandırmada etkilidir).
 
+Enabled
+== Etkin
+
 Enables audio output and selects the playback device.
 == Ses çıkışını etkinleştirir ve oynatma cihazını seçer.
 
@@ -6754,6 +6772,12 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 
 Full
 == Tam
+
+Full experience
+== Tam deneyim
+
+Full experience restores your original switches. Manual changes select Custom. Voice is always manual.
+== Tam deneyim ilk ayarlarınızı geri yükler. Profildeki bir ayarı değiştirirseniz Özel profile geçersiniz. Sesli sohbeti her zaman siz açıp kapatırsınız.
 
 Full map listen in same room
 == Aynı odada tam harita dinleme
@@ -8540,6 +8564,9 @@ Last entered
 Last page in console
 == Konsolda son sayfa
 
+Last performance preset selected in Feature management
+== Özellik yönetiminde son seçilen performans profili
+
 Last seen (DDStats): %s
 == Son görülme (DDStats): %s
 
@@ -8694,6 +8721,9 @@ LibreTranslate endpoint
 == LibreTranslate uç noktası
 
 Light
+== Hafif
+
+Lightweight
 == Hafif
 
 Limit cursor to game window
@@ -10859,6 +10889,9 @@ Original
 Original and translation
 == Özgün metin ve çeviri
 
+Original feature switches saved before applying a performance preset
+== Performans profili uygulanmadan önce kaydedilen ilk özellik ayarları
+
 Original language for incoming and outgoing text
 == Gelen ve giden metnin özgün dili
 
@@ -11143,6 +11176,9 @@ Performance mode
 
 Performance points
 == Performans puanları
+
+Performance preset
+== Performans profili
 
 Permanent access; up to 4 online IP addresses
 == Kalıcı erişim; aynı anda en fazla 4 IP
@@ -15226,6 +15262,9 @@ Show TClient config variables
 
 Show team
 == Takımı göster
+
+Show team colors around tees. Other player highlights stay independent.
+== Tee’lerin çevresinde takım renklerini gösterir. Diğer oyuncu vurgularını ayrı ayarlayabilirsiniz.
 
 Show team group players
 == Takım grubu oyuncularını göster

@@ -789,6 +789,12 @@ TEST(QmCatalogSearch, FeatureManagementIsAStandaloneGeneralCardInSearch)
 	ExpectSearchRow(Model, "qm_hud_island_enabled", "qm:feature_modules", "Enable Dynamic Island");
 	ExpectSearchRow(Model, "启用灵动岛", "qm:feature_modules", "Enable Dynamic Island");
 	ExpectSearchRow(Model, "启用灵动岛", "qm:dynamic_island", "Enable Dynamic Island");
+	ExpectSearchRow(Model, "qm_gaussian_blur", "qm:feature_modules", "Enable backdrop blur");
+	ExpectSearchRow(Model, "qm_ui_focus_glow", "qm:feature_modules", "Enable focus glow");
+	ExpectSearchRow(Model, "qm_team_tee_glow", "qm:feature_modules", "Team tee glow");
+	ExpectSearchRow(Model, "性能预设", "qm:feature_modules", "Performance preset");
+	ExpectSearchRow(Model, "竞技模式", "qm:feature_modules", "Competitive");
+	ExpectSearchRow(Model, "Competitive", "qm:feature_modules", "Competitive");
 }
 
 TEST(QmCatalogSearch, LyricsUseTheirOwnControlsAndNavigationTarget)

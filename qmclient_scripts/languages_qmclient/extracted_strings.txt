@@ -190,6 +190,7 @@ Add a dummy queue preset
 Add a foe
 Add a friend
 Add a friend category
+Add a glow to the active text field. The focus border stays visible when disabled.
 Add a map to favorites
 Add a name war entry
 Add a prehashed rcon key
@@ -587,7 +588,9 @@ Background, border and title effects of the settings cards
 Badges are informational: a bind can chain several commands, and one command can be bound to several keys.
 Baidu Translate
 Balance master, music, and game volume
+Balanced
 Balanced (recommended)
+Balanced turns off blur, particles and trails. Lightweight also disables both glows and Dynamic Island. Competitive also disables media controls and lyrics.
 Ban a certain nickname
 Ban ip range for x minutes for any reason
 Ban player in a region
@@ -664,6 +667,7 @@ Blueprint
 Blur levels
 Blur mode
 Blur ROI diagnostic probe: physical rect + caller stats
+Blur the background behind translucent menus and HUD panels.
 Body
 Body view
 Bold
@@ -1038,6 +1042,7 @@ Community
 Community translations can be unfinished, so a few lines may stay in English; switch back here at any time.
 Compact
 Compatibility mode
+Competitive
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 Complete snapshots are arriving late or not arriving
 Completed
@@ -1925,6 +1930,7 @@ Enable/disable infinite hook.
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
+Enabled
 Enables audio output and selects the playback device.
 Enables/disables active moderator mode for the player
 Encoder
@@ -2303,6 +2309,8 @@ FSAA samples
 FSAA samples (may cause lag)
 FTAPI auto-translate is disabled to prevent overload. Enable in settings if needed.
 Full
+Full experience
+Full experience restores your original switches. Manual changes select Custom. Voice is always manual.
 Full map listen in same room
 Full quality nameplate count
 Full site set
@@ -2911,6 +2919,7 @@ Lasers can't hit you if you shot them, and they pull others towards the shooter
 Last corrected field
 Last entered
 Last page in console
+Last performance preset selected in Feature management
 Last seen (DDStats): %s
 Last successful sync: %s
 Last teleport
@@ -2965,6 +2974,7 @@ Lht.
 LibreTranslate API Key
 LibreTranslate endpoint
 Light
+Lightweight
 Limit cursor to game window
 Limit information in spectator mode
 Line
@@ -3713,6 +3723,7 @@ Options
 Or visit DDNet.org
 Original
 Original and translation
+Original feature switches saved before applying a performance preset
 Original language for incoming and outgoing text
 Original message language
 Original only
@@ -3811,6 +3822,7 @@ Penalty in seconds for saving or swapping positions
 Per-name volume (name=percent)
 Performance mode
 Performance points
+Performance preset
 Permanent access; up to 4 online IP addresses
 Permanent sponsor verified
 Personal adjustments
@@ -5191,6 +5203,7 @@ Show system fonts
 Show system media info on HUD
 Show TClient config variables
 Show team
+Show team colors around tees. Other player highlights stay independent.
 Show team group players
 Show team invite option
 Show team on HUD Dynamic Island

@@ -566,6 +566,9 @@ Add a friend
 Add a friend category
 == Добавить категорию друзей
 
+Add a glow to the active text field. The focus border stays visible when disabled.
+== Добавляет свечение вокруг активного поля ввода. При отключении рамка фокуса остаётся видимой.
+
 Add a map to favorites
 == Добавить карту в избранное
 
@@ -1733,8 +1736,14 @@ Baidu Translate
 Balance master, music, and game volume
 == Balance master, music, and game volume
 
+Balanced
+== Сбалансированный
+
 Balanced (recommended)
 == Сбалансированный (рекомендуется)
+
+Balanced turns off blur, particles and trails. Lightweight also disables both glows and Dynamic Island. Competitive also disables media controls and lyrics.
+== Сбалансированный профиль отключает размытие, частицы и следы. Лёгкий дополнительно отключает оба свечения и динамический остров, а соревновательный ещё и управление медиа и текст песни.
 
 Ban a certain nickname
 == Забанить определённый никнейм
@@ -1951,6 +1960,9 @@ Blur mode
 
 Blur ROI diagnostic probe: physical rect + caller stats
 == Диагностический зонд ROI размытия: физический прямоугольник + статистика вызовов
+
+Blur the background behind translucent menus and HUD panels.
+== Размывает фон за полупрозрачными меню и панелями HUD.
 
 Body
 == Тело
@@ -3037,6 +3049,9 @@ Compact
 
 Compatibility mode
 == Режим совместимости
+
+Competitive
+== Соревновательный
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == Полное восстановление заменяет перечисленные файлы. Перед импортом сохраняется резервная копия. Клиент будет перезапущен.
@@ -5654,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Включить/отключить тестовые команды (читай: читы) (настройка действует только в начальной конфигурации).
 
+Enabled
+== Включено
+
 Enables audio output and selects the playback device.
 == Включает вывод звука и выбирает устройство воспроизведения.
 
@@ -6754,6 +6772,12 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 
 Full
 == Полный
+
+Full experience
+== Полный
+
+Full experience restores your original switches. Manual changes select Custom. Voice is always manual.
+== Полный профиль восстанавливает исходные настройки. Изменив параметры профиля вручную, вы перейдёте на пользовательский профиль. Голосовой чат переключается только вручную.
 
 Full map listen in same room
 == Прослушивание всей карты в той же комнате
@@ -8540,6 +8564,9 @@ Last entered
 Last page in console
 == Последняя страница в консоли
 
+Last performance preset selected in Feature management
+== Последний профиль производительности, выбранный в разделе «Управление функциями»
+
 Last seen (DDStats): %s
 == Последний раз в сети (DDStats): %s
 
@@ -8694,6 +8721,9 @@ LibreTranslate endpoint
 == Конечная точка LibreTranslate
 
 Light
+== Лёгкий
+
+Lightweight
 == Лёгкий
 
 Limit cursor to game window
@@ -10859,6 +10889,9 @@ Original
 Original and translation
 == Оригинал и перевод
 
+Original feature switches saved before applying a performance preset
+== Исходные состояния переключателей функций, сохранённые до применения профиля производительности
+
 Original language for incoming and outgoing text
 == Исходный язык входящего и исходящего текста
 
@@ -11143,6 +11176,9 @@ Performance mode
 
 Performance points
 == Очки эффективности
+
+Performance preset
+== Профиль производительности
 
 Permanent access; up to 4 online IP addresses
 == Навсегда; до 4 IP одновременно
@@ -15226,6 +15262,9 @@ Show TClient config variables
 
 Show team
 == Показывать команду
+
+Show team colors around tees. Other player highlights stay independent.
+== Подсвечивает ти цветами команд. Другие эффекты выделения игроков настраиваются отдельно.
 
 Show team group players
 == Показывать игроков группы команды

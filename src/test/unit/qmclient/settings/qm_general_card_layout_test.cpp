@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <string>
 
 class CQmGeneralCardLayoutTest : public ::testing::Test
@@ -27,6 +28,8 @@ protected:
 		g_Config.m_ClAutoCSV = 0;
 		g_Config.m_ClDyncam = 0;
 		g_Config.m_ClMouseFollowfactor = 0;
+		g_Config.m_QmFeaturePresetLast = CConfig::ms_QmFeaturePresetLast;
+		g_Config.m_QmFeaturePresetOriginal = CConfig::ms_QmFeaturePresetOriginal;
 		m_Metrics.m_LineHeight = 20.0f;
 		m_Metrics.m_LineSpacing = 4.0f;
 		m_Metrics.m_UiScale = 1.0f;
@@ -170,6 +173,201 @@ TEST_F(CQmGeneralCardLayoutTest, MediaStatusFollowsTheWorkerWhileReenableIsPendi
 	Activity.m_MediaStopping = false;
 	Activity.m_MediaRunning = true;
 	EXPECT_EQ(MediaDetails().find(Localize("Running")), 0u);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, VisualSwitchesRetainIndependentParametersAndRespectBackendSupport)
+{
+	g_Config.m_QmGaussianBlur = 0;
+	g_Config.m_QmBlurMode = 3;
+	g_Config.m_QmBlurLevels = 4;
+	g_Config.m_QmUiFocusGlow = 1;
+	g_Config.m_QmTeamTeeGlow = 1;
+	g_Config.m_QmTeamTeeGlowStrength = 42;
+	g_Config.m_QmTeamTeeGlowSize = 79;
+	qm_feature_modules::SActivity Activity;
+	CSettingsContentLayoutCache Cache;
+	const auto Toggle = [&](const char *pId) {
+		CUIRect Rect{0, 0, 240, 900};
+		CSettingsContentLayoutFlow Flow(Rect);
+		qm_feature_modules::RenderRows(Flow, m_Metrics, g_Config, Activity, false,
+			[pId](const auto &Feature, const CUIRect &, bool) { return str_comp(Feature.m_pId, pId) == 0; },
+			{}, [](const CUIRect &, const char *) {});
+	};
+	Toggle("feature-blur");
+	EXPECT_EQ(g_Config.m_QmGaussianBlur, 0);
+	EXPECT_EQ(FeatureDetails(Cache, Activity, "feature-blur-info").find(Localize("Unavailable")), 0u);
+	Activity.m_BlurSupported = true;
+	Toggle("feature-blur");
+	EXPECT_EQ(g_Config.m_QmGaussianBlur, 1);
+	EXPECT_EQ(FeatureDetails(Cache, Activity, "feature-blur-info").find(Localize("Idle")), 0u);
+	Activity.m_BlurActive = true;
+	EXPECT_EQ(FeatureDetails(Cache, Activity, "feature-blur-info").find(Localize("Running")), 0u);
+	Toggle("feature-blur");
+	EXPECT_EQ(g_Config.m_QmGaussianBlur, 0);
+	EXPECT_EQ(g_Config.m_QmBlurMode, 3);
+	EXPECT_EQ(g_Config.m_QmBlurLevels, 4);
+	Toggle("feature-focus-glow");
+	EXPECT_EQ(g_Config.m_QmUiFocusGlow, 0);
+	EXPECT_EQ(g_Config.m_QmTeamTeeGlow, 1);
+	Toggle("feature-team-glow");
+	EXPECT_EQ(g_Config.m_QmTeamTeeGlow, 0);
+	EXPECT_EQ(g_Config.m_QmTeamTeeGlowStrength, 42);
+	EXPECT_EQ(g_Config.m_QmTeamTeeGlowSize, 79);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, PresetsSubtractFromTheOriginalCombinationInBothDirections)
+{
+	using namespace qm_feature_modules;
+	SActivity Activity;
+	Activity.m_BlurSupported = Activity.m_MediaSupported = Activity.m_LyricsSupported = true;
+	g_Config.m_QmGaussianBlur = g_Config.m_Qm3DParticles = g_Config.m_QmTeeTrail = 1;
+	g_Config.m_QmUiFocusGlow = g_Config.m_QmTeamTeeGlow = g_Config.m_QmHudIslandEnabled = 1;
+	g_Config.m_QmSmtcEnable = g_Config.m_QmLyricsEnable = 1;
+	g_Config.m_QmVoiceEnable = 0;
+	g_Config.m_QmTeeTrailLength = 67;
+	g_Config.m_QmLyricsLanguage = 2;
+	const auto Features = FeatureRows(g_Config, Activity);
+	const auto Check = [&](EPreset Preset, int Visuals, int GlowsAndIsland, int Media) {
+		ApplyPreset(g_Config, Features, Preset);
+		EXPECT_EQ(CurrentPreset(g_Config, Features), Preset);
+		EXPECT_EQ(g_Config.m_QmGaussianBlur, Visuals);
+		EXPECT_EQ(g_Config.m_Qm3DParticles, Visuals);
+		EXPECT_EQ(g_Config.m_QmTeeTrail, Visuals);
+		EXPECT_EQ(g_Config.m_QmUiFocusGlow, GlowsAndIsland);
+		EXPECT_EQ(g_Config.m_QmTeamTeeGlow, GlowsAndIsland);
+		EXPECT_EQ(g_Config.m_QmHudIslandEnabled, GlowsAndIsland);
+		EXPECT_EQ(g_Config.m_QmSmtcEnable, Media);
+		EXPECT_EQ(g_Config.m_QmLyricsEnable, Media);
+		EXPECT_EQ(g_Config.m_QmVoiceEnable, 0);
+	};
+	EXPECT_EQ(CurrentPreset(g_Config, Features), EPreset::CUSTOM);
+	Check(EPreset::BALANCED, 0, 1, 1);
+	Check(EPreset::LIGHT, 0, 0, 1);
+	Check(EPreset::COMPETITIVE, 0, 0, 0);
+	Check(EPreset::COMPETITIVE, 0, 0, 0);
+	Check(EPreset::LIGHT, 0, 0, 1);
+	Check(EPreset::BALANCED, 0, 1, 1);
+	Check(EPreset::FULL, 1, 1, 1);
+	EXPECT_EQ(g_Config.m_QmTeeTrailLength, 67);
+	EXPECT_EQ(g_Config.m_QmLyricsLanguage, 2);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, CustomChangesDoNotLoseTheOriginalAndNeverRestoreVoice)
+{
+	using namespace qm_feature_modules;
+	SActivity Activity;
+	Activity.m_BlurSupported = Activity.m_MediaSupported = Activity.m_LyricsSupported = true;
+	g_Config.m_QmTeeTrail = g_Config.m_QmSmtcEnable = 0;
+	g_Config.m_QmLyricsEnable = g_Config.m_Qm3DParticles = 1;
+	g_Config.m_QmVoiceEnable = 1;
+	const auto Features = FeatureRows(g_Config, Activity);
+	ApplyPreset(g_Config, Features, EPreset::COMPETITIVE);
+	EXPECT_EQ(g_Config.m_QmVoiceEnable, 1);
+	g_Config.m_QmVoiceEnable = 0;
+	EXPECT_EQ(CurrentPreset(g_Config, Features), EPreset::COMPETITIVE);
+	// 模拟从原设置卡或控制台改动。读状态时不能把预设重新写回。
+	g_Config.m_QmLyricsEnable = 1;
+	EXPECT_EQ(CurrentPreset(g_Config, Features), EPreset::CUSTOM);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 1);
+	ApplyPreset(g_Config, Features, EPreset::CUSTOM);
+	EXPECT_EQ(g_Config.m_Qm3DParticles, 0);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 1);
+	auto Restored = std::make_unique<CConfig>(g_Config);
+	const auto Reloaded = FeatureRows(*Restored, Activity);
+	ApplyPreset(*Restored, Reloaded, EPreset::FULL);
+	EXPECT_EQ(Restored->m_QmVoiceEnable, 0);
+	EXPECT_EQ(Restored->m_QmTeeTrail, 0);
+	EXPECT_EQ(Restored->m_QmSmtcEnable, 0);
+	EXPECT_EQ(Restored->m_QmLyricsEnable, 1);
+	EXPECT_EQ(Restored->m_Qm3DParticles, 1);
+	Restored->m_Qm3DParticles = 0;
+	ApplyPreset(*Restored, Reloaded, EPreset::LIGHT);
+	ApplyPreset(*Restored, Reloaded, EPreset::FULL);
+	EXPECT_EQ(Restored->m_Qm3DParticles, 0);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, InvalidPresetDataAndUnavailableBackendsLeaveSwitchesAlone)
+{
+	using namespace qm_feature_modules;
+	g_Config.m_QmFeaturePresetLast = 99;
+	g_Config.m_QmFeaturePresetOriginal = 1024;
+	g_Config.m_QmGaussianBlur = g_Config.m_QmSmtcEnable = g_Config.m_QmLyricsEnable = 1;
+	g_Config.m_Qm3DParticles = 0;
+	const auto Features = FeatureRows(g_Config, {});
+	EXPECT_EQ(CurrentPreset(g_Config, Features), EPreset::CUSTOM);
+	ApplyPreset(g_Config, Features, EPreset::COMPETITIVE);
+	EXPECT_EQ(g_Config.m_QmGaussianBlur, 1);
+	EXPECT_EQ(g_Config.m_QmSmtcEnable, 1);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 1);
+	ApplyPreset(g_Config, Features, EPreset::FULL);
+	EXPECT_EQ(g_Config.m_Qm3DParticles, 0);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, AnAllOffCombinationCanBeRestoredAndReplacedAfterFullExperience)
+{
+	using namespace qm_feature_modules;
+	SActivity Activity;
+	Activity.m_BlurSupported = Activity.m_MediaSupported = Activity.m_LyricsSupported = true;
+	g_Config.m_QmGaussianBlur = g_Config.m_Qm3DParticles = g_Config.m_QmTeeTrail = 0;
+	g_Config.m_QmUiFocusGlow = g_Config.m_QmTeamTeeGlow = g_Config.m_QmHudIslandEnabled = 0;
+	g_Config.m_QmSmtcEnable = g_Config.m_QmLyricsEnable = 0;
+	const auto Features = FeatureRows(g_Config, Activity);
+	ApplyPreset(g_Config, Features, EPreset::BALANCED);
+	EXPECT_EQ(CurrentPreset(g_Config, Features), EPreset::BALANCED);
+	g_Config.m_QmLyricsEnable = 1;
+	EXPECT_EQ(CurrentPreset(g_Config, Features), EPreset::CUSTOM);
+	ApplyPreset(g_Config, Features, EPreset::FULL);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 0);
+	EXPECT_EQ(g_Config.m_QmHudIslandEnabled, 0);
+	EXPECT_EQ(g_Config.m_Qm3DParticles, 0);
+
+	// 完整体验之后改用新的组合，下一次恢复应以它为准。
+	ApplyPreset(g_Config, Features, EPreset::CUSTOM);
+	g_Config.m_QmHudIslandEnabled = 1;
+	ApplyPreset(g_Config, Features, EPreset::LIGHT);
+	EXPECT_EQ(g_Config.m_QmHudIslandEnabled, 0);
+	ApplyPreset(g_Config, Features, EPreset::FULL);
+	EXPECT_EQ(g_Config.m_QmHudIslandEnabled, 1);
+	EXPECT_EQ(g_Config.m_QmLyricsEnable, 0);
+}
+
+TEST_F(CQmGeneralCardLayoutTest, PresetPickerOnlyWritesFromEditableInput)
+{
+	using namespace qm_feature_modules;
+	g_Config.m_QmTeeTrail = 1;
+	CSettingsContentLayoutCache Cache;
+	auto &vRows = Cache.ScratchDeclarations();
+	const auto Render = [&](bool ReadOnly, const char *pClicked = "") {
+		CUIRect Rect{0, 0, 132, 900};
+		CSettingsContentLayoutFlow Flow(Rect);
+		RenderRows(Flow, m_Metrics, g_Config, {}, ReadOnly,
+			[pClicked](const auto &Feature, const CUIRect &, bool) { return str_comp(Feature.m_pId, pClicked) == 0; },
+			{}, [](const CUIRect &, const char *) {},
+			[](const CUIRect &, const char *const *, int, int) { return static_cast<int>(EPreset::BALANCED); });
+	};
+	{
+		const CSettingsContentLayoutScope Declare(vRows);
+		Render(false);
+	}
+	const auto pLayout = Cache.Resolve(vRows, 132, 0, [](const char *, float, float Size) { return Size * 6; });
+	const auto *pHelp = pLayout->Find("feature-preset-help");
+	const auto *pFirst = pLayout->Find("feature-particles");
+	ASSERT_NE(pHelp, nullptr);
+	ASSERT_NE(pFirst, nullptr);
+	EXPECT_LE(pHelp->m_Rect.y + pHelp->m_Rect.h, pFirst->m_Rect.y);
+	{
+		const CSettingsContentLayoutScope Draw(*pLayout, ESettingsContentPass::DRAW);
+		Render(false);
+	}
+	const CSettingsContentLayoutScope Input(*pLayout, ESettingsContentPass::INPUT);
+	Render(true);
+	EXPECT_EQ(g_Config.m_QmFeaturePresetOriginal, -1);
+	EXPECT_EQ(g_Config.m_QmTeeTrail, 1);
+	Render(false);
+	EXPECT_EQ(g_Config.m_QmTeeTrail, 0);
+	Render(false, "feature-trails");
+	EXPECT_EQ(g_Config.m_QmTeeTrail, 1);
+	EXPECT_EQ(CurrentPreset(g_Config, FeatureRows(g_Config, {})), EPreset::CUSTOM);
 }
 
 TEST_F(CQmGeneralCardLayoutTest, TrailStatusDistinguishesWaitingForGameplayFromAnActiveSession)

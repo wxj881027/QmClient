@@ -104,6 +104,8 @@ namespace qm_card_catalog
 				Activity.m_ParticlesActive = pGame->m_BackgroundParticles.HasActiveParticles();
 				Activity.m_TrailsActive = pGame->m_Trails.Active();
 				Activity.m_IslandActive = pGame->m_Hud.MediaIslandActive();
+				Activity.m_BlurSupported = pMenus->Ui()->BackdropBlurSupported();
+				Activity.m_BlurActive = pMenus->Ui()->GaussianBlurTargetReady();
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 				Activity.m_VoiceSupported = true;
 				Activity.m_VoiceRunning = pGame->m_Voice.Voice().WorkerRunning();
@@ -139,7 +141,11 @@ namespace qm_card_catalog
 					Props.SetColor(ui_token::color::TEXT_SECONDARY);
 					pMenus->Ui()->DoLabel(&Row, pText, GeneralMetrics.m_SmallSize, TEXTALIGN_TL, Props);
 				};
-				qm_feature_modules::RenderRows(Flow, GeneralMetrics, g_Config, Activity, ReadOnly || pMenus->Ui()->RenderOnly(), Toggle, Measure, Draw);
+				const auto ChoosePreset = [pMenus, &GeneralMetrics](const CUIRect &Row, const char *const *ppLabels, int Count, int Current) {
+					static CButtonContainer s_aPresetButtons[qm_feature_modules::PRESET_COUNT];
+					return pMenus->DoSegmentedChoice(s_aPresetButtons, ppLabels, Count, Current, Row, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize);
+				};
+				qm_feature_modules::RenderRows(Flow, GeneralMetrics, g_Config, Activity, ReadOnly || pMenus->Ui()->RenderOnly(), Toggle, Measure, Draw, ChoosePreset);
 			};
 			Out.m_Render = [Render = Out.m_RenderMeasured](CUIRect Content) { Render(Content); };
 			UseDeclaredModuleContent(Ctx, Out);

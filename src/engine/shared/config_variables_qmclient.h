@@ -1176,3 +1176,7 @@ MACRO_CONFIG_INT(QmUiCapsuleAppleStrength, qm_ui_capsule_apple_strength, 100, 0,
 
 // 绑定编辑器默认使用全尺寸键盘。
 MACRO_CONFIG_INT(QmBindStudio2DModel, qm_bind_studio_2d_model, 2, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "2D Bind Studio keyboard layout preset")
+
+// 功能管理只在玩家选择预设时写开关。保存上次选择与原组合，重启时不覆盖单项设置。
+MACRO_CONFIG_INT(QmFeaturePresetLast, qm_feature_preset_last, 4, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Last performance preset selected in Feature management")
+MACRO_CONFIG_INT(QmFeaturePresetOriginal, qm_feature_preset_original, -1, -1, 255, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Original feature switches saved before applying a performance preset")

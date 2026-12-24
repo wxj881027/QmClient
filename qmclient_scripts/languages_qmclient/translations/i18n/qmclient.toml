@@ -48553,3 +48553,35 @@ brazilian_portuguese = "Responder em privado ao convite de Qiafen e adicionar �
 portuguese = "Responder em privado ao convite de Qiafen e acrescentar «恰» ao meu nome"
 turkish = "Qiafen davetini özel mesajla yanıtla ve adımın sonuna “恰” ekle"
 polish = "Odpowiedz prywatnie na zaproszenie Qiafen i dodaj „恰” do mojego nicku"
+
+[[message]]
+key = "Last performance preset selected in Feature management"
+[message.translations]
+simplified_chinese = "上次在功能管理中选择的性能预设"
+traditional_chinese = "上次在功能管理中選擇的效能預設"
+japanese = "機能管理で最後に選んだパフォーマンスプリセット"
+korean = "기능 관리에서 마지막으로 선택한 성능 프리셋"
+russian = "Последний профиль производительности, выбранный в разделе «Управление функциями»"
+german = "Zuletzt in der Funktionsverwaltung gewähltes Leistungsprofil"
+spanish = "Último perfil de rendimiento elegido en Gestión de funciones"
+french = "Dernier profil de performances choisi dans la gestion des fonctionnalités"
+brazilian_portuguese = "Último perfil de desempenho selecionado em Gerenciamento de recursos"
+portuguese = "Último perfil de desempenho selecionado em Gestão de funcionalidades"
+turkish = "Özellik yönetiminde son seçilen performans profili"
+polish = "Ostatni profil wydajności wybrany w zarządzaniu funkcjami"
+
+[[message]]
+key = "Original feature switches saved before applying a performance preset"
+[message.translations]
+simplified_chinese = "应用性能预设前保存的原始功能开关组合"
+traditional_chinese = "套用效能預設前儲存的原始功能開關組合"
+japanese = "パフォーマンスプリセットの適用前に保存した各機能のオン・オフの状態"
+korean = "성능 프리셋을 적용하기 전에 저장한 기능별 켜짐 및 꺼짐 상태"
+russian = "Исходные состояния переключателей функций, сохранённые до применения профиля производительности"
+german = "Vor Anwendung eines Leistungsprofils gespeicherte ursprüngliche Schalterstellungen"
+spanish = "Estado original de las funciones guardado antes de aplicar un perfil de rendimiento"
+french = "État initial des fonctions enregistré avant d’appliquer un profil de performances"
+brazilian_portuguese = "Estado original dos recursos salvo antes de aplicar um perfil de desempenho"
+portuguese = "Estado original das funcionalidades guardado antes de aplicar um perfil de desempenho"
+turkish = "Performans profili uygulanmadan önce kaydedilen ilk özellik ayarları"
+polish = "Pierwotne stany przełączników zapisane przed zastosowaniem profilu wydajności"

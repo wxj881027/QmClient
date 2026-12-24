@@ -578,6 +578,9 @@ Add a friend
 Add a friend category
 == 添加好友类别
 
+Add a glow to the active text field. The focus border stays visible when disabled.
+== 让正在输入的文本框发光。关闭后仍保留焦点边框。
+
 Add a map to favorites
 == 将地图添加到收藏夹
 
@@ -1769,8 +1772,14 @@ Baidu Translate
 Balance master, music, and game volume
 == 平衡主音量、音乐和游戏音量
 
+Balanced
+== 均衡模式
+
 Balanced (recommended)
 == 均衡（推荐）
+
+Balanced turns off blur, particles and trails. Lightweight also disables both glows and Dynamic Island. Competitive also disables media controls and lyrics.
+== 均衡关闭背景模糊、粒子和拖尾。轻量再关闭两种光晕和灵动岛。竞技再关闭媒体控制和歌词。
 
 Ban a certain nickname
 == 禁止某个昵称
@@ -1999,6 +2008,9 @@ Blur mode
 
 Blur ROI diagnostic probe: physical rect + caller stats
 == 模糊 ROI 诊断探针：物理矩形 + 调用者统计
+
+Blur the background behind translucent menus and HUD panels.
+== 模糊半透明菜单和 HUD 面板背后的画面。
 
 Body
 == 身体
@@ -3121,6 +3133,9 @@ Compact
 
 Compatibility mode
 == 兼容模式
+
+Competitive
+== 竞技模式
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 完整恢复会替换所列文件，导入前先保存备份，完成后重启客户端。
@@ -5783,6 +5798,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 打开/关闭测试命令（又名作弊）（设置仅在初始配置中有效）
 
+Enabled
+== 启用
+
 Enables audio output and selects the playback device.
 == 启用音频输出并选择播放设备。
 
@@ -6916,6 +6934,12 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 
 Full
 == 完整
+
+Full experience
+== 完整体验
+
+Full experience restores your original switches. Manual changes select Custom. Voice is always manual.
+== 选「完整体验」恢复原来的开关组合。手动调整预设内的开关会切到「自定义」。语音始终由你控制。
 
 Full map listen in same room
 == 同房间全图收听
@@ -8741,6 +8765,9 @@ Last entered
 Last page in console
 == 控制台最后一页
 
+Last performance preset selected in Feature management
+== 上次在功能管理中选择的性能预设
+
 Last seen (DDStats): %s
 == 最近在线（DDStats）：%s
 
@@ -8902,6 +8929,9 @@ LibreTranslate endpoint
 
 Light
 == 轻体
+
+Lightweight
+== 轻量模式
 
 Limit cursor to game window
 == 限制光标在游戏窗口内
@@ -11147,6 +11177,9 @@ Original
 Original and translation
 == 原文＋译文
 
+Original feature switches saved before applying a performance preset
+== 应用性能预设前保存的原始功能开关组合
+
 Original language for incoming and outgoing text
 == 收到与发出文本的原始语言
 
@@ -11440,6 +11473,9 @@ Performance mode
 
 Performance points
 == 表现分
+
+Performance preset
+== 性能预设
 
 Permanent access; up to 4 online IP addresses
 == 永久资格，最多 4 个 IP 同时在线
@@ -15580,6 +15616,9 @@ Show TClient config variables
 
 Show team
 == 显示队伍
+
+Show team colors around tees. Other player highlights stay independent.
+== 让 Tee 周围显示队伍颜色。其他玩家高亮效果可单独设置。
 
 Show team group players
 == 显示队伍组玩家

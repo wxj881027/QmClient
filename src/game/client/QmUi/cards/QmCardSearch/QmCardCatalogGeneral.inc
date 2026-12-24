@@ -19,12 +19,21 @@ namespace
 	QM_CARD_SEARCH_REGISTER("deck:general-client", deck_general_client);
 
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_feature_modules[] = {
+		{Localizable("Performance preset"), nullptr, "性能预设 性能模式 xingneng yushe"},
+		{Localizable("Full experience"), nullptr, "完整体验 恢复原组合"},
+		{Localizable("Balanced"), nullptr, "均衡模式"},
+		{Localizable("Lightweight"), nullptr, "轻量模式"},
+		{Localizable("Competitive"), nullptr, "竞技模式 jingji moshi"},
+		{Localizable("Custom"), nullptr, "自定义"},
 		{Localizable("Enable 3D background particles"), "qm_3d_particles", "3D 背景粒子"},
 		{Localizable("Enable voice"), "qm_voice_enable", "语音聊天"},
 		{Localizable("Enable system media control"), "qm_smtc_enable", "系统媒体控制 SMTC MPRIS"},
 		{Localizable("Enable lyrics"), "qm_lyrics_enable", "歌词"},
 		{Localizable("Enable tee trails"), "qm_tee_trail", "启用 Tee 拖尾 角色拖尾 移动拖尾"},
 		{Localizable("Enable Dynamic Island"), "qm_hud_island_enabled", "启用灵动岛 灵动岛 旧版 HUD 原始样式"},
+		{Localizable("Enable backdrop blur"), "qm_gaussian_blur", "启用背景模糊 高斯模糊 背板模糊"},
+		{Localizable("Enable focus glow"), "qm_ui_focus_glow", "启用聚焦光晕 输入框焦点光晕"},
+		{Localizable("Team tee glow"), "qm_team_tee_glow", "队伍 Tee 外发光 队伍角色光晕"},
 	};
 	QM_CARD_SEARCH_REGISTER("qm:feature_modules", qm_feature_modules);
 }

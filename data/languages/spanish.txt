@@ -566,6 +566,9 @@ Add a friend
 Add a friend category
 == Añadir una categoría de amigos
 
+Add a glow to the active text field. The focus border stays visible when disabled.
+== Añade un resplandor al campo de texto activo. El borde de foco sigue visible al desactivarlo.
+
 Add a map to favorites
 == Añadir un mapa a favoritos
 
@@ -1733,8 +1736,14 @@ Baidu Translate
 Balance master, music, and game volume
 == Balance master, music, and game volume
 
+Balanced
+== Equilibrado
+
 Balanced (recommended)
 == Equilibrado (recomendado)
+
+Balanced turns off blur, particles and trails. Lightweight also disables both glows and Dynamic Island. Competitive also disables media controls and lyrics.
+== El perfil equilibrado desactiva el desenfoque, las partículas y las estelas. El ligero desactiva además ambos resplandores y la isla dinámica. El competitivo también desactiva los controles multimedia y las letras.
 
 Ban a certain nickname
 == Banear un apodo específico
@@ -1951,6 +1960,9 @@ Blur mode
 
 Blur ROI diagnostic probe: physical rect + caller stats
 == Sonda de diagnóstico de ROI de desenfoque: rectángulo físico + estadísticas de llamadas
+
+Blur the background behind translucent menus and HUD panels.
+== Desenfoca el fondo de los menús y paneles del HUD semitransparentes.
 
 Body
 == Cuerpo
@@ -3037,6 +3049,9 @@ Compact
 
 Compatibility mode
 == Modo de compatibilidad
+
+Competitive
+== Competitivo
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == La restauración completa reemplaza los archivos de la lista. Se guarda una copia de seguridad antes de importar. El cliente se reiniciará.
@@ -5654,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == Habilitar/deshabilitar comandos de prueba (trampas) (la configuración solo es efectiva en la configuración inicial).
 
+Enabled
+== Habilitado
+
 Enables audio output and selects the playback device.
 == Activa la salida de audio y selecciona el dispositivo de reproducción.
 
@@ -6754,6 +6772,12 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 
 Full
 == Completo
+
+Full experience
+== Completo
+
+Full experience restores your original switches. Manual changes select Custom. Voice is always manual.
+== El perfil completo restaura los ajustes originales. Al cambiar una opción del perfil se selecciona «Personalizado». El chat de voz siempre se controla manualmente.
 
 Full map listen in same room
 == Escuchar en todo el mapa en la misma sala
@@ -8540,6 +8564,9 @@ Last entered
 Last page in console
 == Última página en la consola
 
+Last performance preset selected in Feature management
+== Último perfil de rendimiento elegido en Gestión de funciones
+
 Last seen (DDStats): %s
 == Última conexión (DDStats): %s
 
@@ -8695,6 +8722,9 @@ LibreTranslate endpoint
 
 Light
 == Ligera
+
+Lightweight
+== Ligero
 
 Limit cursor to game window
 == Limitar el cursor a la ventana del juego
@@ -10859,6 +10889,9 @@ Original
 Original and translation
 == Original y traducción
 
+Original feature switches saved before applying a performance preset
+== Estado original de las funciones guardado antes de aplicar un perfil de rendimiento
+
 Original language for incoming and outgoing text
 == Idioma original del texto entrante y saliente
 
@@ -11143,6 +11176,9 @@ Performance mode
 
 Performance points
 == Puntos de rendimiento
+
+Performance preset
+== Perfil de rendimiento
 
 Permanent access; up to 4 online IP addresses
 == Acceso permanente; hasta 4 IP conectadas
@@ -15226,6 +15262,9 @@ Show TClient config variables
 
 Show team
 == Mostrar equipo
+
+Show team colors around tees. Other player highlights stay independent.
+== Muestra los colores de equipo alrededor de los tees. Los demás resaltados de jugadores se configuran por separado.
 
 Show team group players
 == Mostrar jugadores del grupo del equipo

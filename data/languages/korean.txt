@@ -566,6 +566,9 @@ Add a friend
 Add a friend category
 == 친구 카테고리 추가
 
+Add a glow to the active text field. The focus border stays visible when disabled.
+== 입력 중인 텍스트 필드에 광채를 더합니다. 꺼도 포커스 테두리는 표시됩니다.
+
 Add a map to favorites
 == 즐겨찾기에 맵 추가
 
@@ -1733,8 +1736,14 @@ Baidu Translate
 Balance master, music, and game volume
 == Balance master, music, and game volume
 
+Balanced
+== 균형 모드
+
 Balanced (recommended)
 == 균형 (권장)
+
+Balanced turns off blur, particles and trails. Lightweight also disables both glows and Dynamic Island. Competitive also disables media controls and lyrics.
+== 균형 모드는 배경 흐림, 입자, 티 꼬리를 끕니다. 경량 모드는 두 광채 효과와 다이내믹 아일랜드까지, 경쟁 모드는 미디어 제어와 가사까지 끕니다.
 
 Ban a certain nickname
 == 특정 닉네임을 차단합니다
@@ -1951,6 +1960,9 @@ Blur mode
 
 Blur ROI diagnostic probe: physical rect + caller stats
 == 블러 ROI 진단 프로브: 물리 사각형 + 호출자 통계
+
+Blur the background behind translucent menus and HUD panels.
+== 반투명 메뉴와 HUD 패널 뒤의 화면을 흐리게 합니다.
 
 Body
 == 몸통
@@ -3037,6 +3049,9 @@ Compact
 
 Compatibility mode
 == 호환 모드
+
+Competitive
+== 경쟁 모드
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 전체 복원은 목록의 파일을 교체합니다. 가져오기 전에 백업을 저장하고 완료 후 클라이언트를 다시 시작합니다.
@@ -5654,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == 테스트 명령 (일명 치트) 활성화/비활성화 (초기 설정에서만 적용)
 
+Enabled
+== 활성화됨
+
 Enables audio output and selects the playback device.
 == 오디오 출력을 활성화하고 재생 장치를 선택합니다.
 
@@ -6754,6 +6772,12 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 
 Full
 == 전체
+
+Full experience
+== 전체 모드
+
+Full experience restores your original switches. Manual changes select Custom. Voice is always manual.
+== 전체 모드는 원래 설정을 복원합니다. 프리셋에 포함된 항목을 직접 바꾸면 사용자 정의로 전환됩니다. 음성 채팅은 항상 직접 켜거나 끕니다.
 
 Full map listen in same room
 == 같은 방에서 전체 맵 듣기
@@ -8540,6 +8564,9 @@ Last entered
 Last page in console
 == 콘솔의 마지막 페이지
 
+Last performance preset selected in Feature management
+== 기능 관리에서 마지막으로 선택한 성능 프리셋
+
 Last seen (DDStats): %s
 == 최근 접속(DDStats): %s
 
@@ -8695,6 +8722,9 @@ LibreTranslate endpoint
 
 Light
 == 라이트
+
+Lightweight
+== 경량 모드
 
 Limit cursor to game window
 == 커서를 게임 창 안으로 제한
@@ -10859,6 +10889,9 @@ Original
 Original and translation
 == 원문 및 번역
 
+Original feature switches saved before applying a performance preset
+== 성능 프리셋을 적용하기 전에 저장한 기능별 켜짐 및 꺼짐 상태
+
 Original language for incoming and outgoing text
 == 받은 텍스트와 보낸 텍스트의 원래 언어
 
@@ -11143,6 +11176,9 @@ Performance mode
 
 Performance points
 == 성과 점수
+
+Performance preset
+== 성능 프리셋
 
 Permanent access; up to 4 online IP addresses
 == 영구 자격, 최대 4개 IP 동시 접속
@@ -15226,6 +15262,9 @@ Show TClient config variables
 
 Show team
 == 팀 표시
+
+Show team colors around tees. Other player highlights stay independent.
+== 티 주변을 팀 색상으로 표시합니다. 다른 플레이어 강조 효과는 따로 설정할 수 있습니다.
 
 Show team group players
 == 팀 그룹 플레이어 표시

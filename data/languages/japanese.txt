@@ -566,6 +566,9 @@ Add a friend
 Add a friend category
 == フレンドカテゴリを追加
 
+Add a glow to the active text field. The focus border stays visible when disabled.
+== 入力中のテキスト欄を光らせます。オフにしてもフォーカス枠は残ります。
+
 Add a map to favorites
 == マップをお気に入りに追加
 
@@ -1733,8 +1736,14 @@ Baidu Translate
 Balance master, music, and game volume
 == Balance master, music, and game volume
 
+Balanced
+== バランス
+
 Balanced (recommended)
 == バランス（推奨）
+
+Balanced turns off blur, particles and trails. Lightweight also disables both glows and Dynamic Island. Competitive also disables media controls and lyrics.
+== バランスではぼかし、パーティクル、軌跡をオフにします。軽量ではさらに両方のグローとダイナミックアイランド、競技ではメディア操作と歌詞もオフにします。
 
 Ban a certain nickname
 == 特定のニックネームを禁止
@@ -1951,6 +1960,9 @@ Blur mode
 
 Blur ROI diagnostic probe: physical rect + caller stats
 == ブラー ROI 診断プローブ: 物理矩形 + 呼び出し元統計
+
+Blur the background behind translucent menus and HUD panels.
+== 半透明のメニューや HUD パネルの背景をぼかします。
 
 Body
 == ボディ
@@ -3037,6 +3049,9 @@ Compact
 
 Compatibility mode
 == 互換モード
+
+Competitive
+== 競技
 
 Complete restore replaces the listed files. A backup is saved before importing. The client will restart.
 == 完全復元では一覧のファイルを置き換えます。インポート前にバックアップを保存し、完了後にクライアントを再起動します。
@@ -5654,6 +5669,9 @@ Enable/disable replays
 Enable/disable test commands (aka cheats) (setting only effective in initial config).
 == テストコマンド（別名チート）の有効/無効を切り替える（設定は初期設定でのみ有効）
 
+Enabled
+== 有効
+
 Enables audio output and selects the playback device.
 == 音声出力を有効にし、再生デバイスを選択します。
 
@@ -6754,6 +6772,12 @@ FTAPI auto-translate is disabled to prevent overload. Enable in settings if need
 
 Full
 == フル
+
+Full experience
+== フル体験
+
+Full experience restores your original switches. Manual changes select Custom. Voice is always manual.
+== 「フル体験」で元の設定に戻ります。対象のスイッチを手動で切り替えると「カスタム」になります。ボイスチャットは常に手動で切り替えます。
 
 Full map listen in same room
 == 同じ部屋でマップ全体を聴く
@@ -8540,6 +8564,9 @@ Last entered
 Last page in console
 == コンソールの最終ページ
 
+Last performance preset selected in Feature management
+== 機能管理で最後に選んだパフォーマンスプリセット
+
 Last seen (DDStats): %s
 == 最終オンライン（DDStats）：%s
 
@@ -8695,6 +8722,9 @@ LibreTranslate endpoint
 
 Light
 == ライト
+
+Lightweight
+== 軽量
 
 Limit cursor to game window
 == カーソルをゲームウィンドウ内に制限
@@ -10859,6 +10889,9 @@ Original
 Original and translation
 == 原文と翻訳
 
+Original feature switches saved before applying a performance preset
+== パフォーマンスプリセットの適用前に保存した各機能のオン・オフの状態
+
 Original language for incoming and outgoing text
 == 受信・送信テキストの原文言語
 
@@ -11143,6 +11176,9 @@ Performance mode
 
 Performance points
 == パフォーマンスポイント
+
+Performance preset
+== パフォーマンスプリセット
 
 Permanent access; up to 4 online IP addresses
 == 永久資格・同時接続は4つのIPまで
@@ -15226,6 +15262,9 @@ Show TClient config variables
 
 Show team
 == チームを表示
+
+Show team colors around tees. Other player highlights stay independent.
+== Tee の周りをチームカラーで光らせます。他のプレイヤー強調表示は個別に設定できます。
 
 Show team group players
 == チームグループプレイヤーを表示
