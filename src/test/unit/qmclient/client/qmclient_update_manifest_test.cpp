@@ -55,16 +55,48 @@ TEST(QmClientUpdateAction, CompatibleNewVersionOffersDownloadBeforeInstall)
 	EXPECT_EQ(ResolveQmClientUpdateAction(false, true, true, false, true), EQmClientUpdateAction::INSTALL);
 }
 
+TEST(QmClientUpdateAutoDownload, AutoDownloadRequiresNewDownloadableRelease)
+{
+	EXPECT_TRUE(ShouldDownloadQmClientUpdateAfterInfo(true, false, true, true));
+	EXPECT_FALSE(ShouldDownloadQmClientUpdateAfterInfo(true, false, true, false));
+	EXPECT_FALSE(ShouldDownloadQmClientUpdateAfterInfo(false, false, true, true));
+	EXPECT_FALSE(ShouldDownloadQmClientUpdateAfterInfo(true, false, false, true));
+	EXPECT_TRUE(ShouldDownloadQmClientUpdateAfterInfo(true, true, false, false));
+}
+
+TEST(QmClientUpdateAutoRestart, RequiresIdleMenuWithoutUnsavedWork)
+{
+	EXPECT_TRUE(CanAutoRestartQmClientUpdate(true, true, false, false, false));
+	EXPECT_FALSE(CanAutoRestartQmClientUpdate(false, true, false, false, false));
+	EXPECT_FALSE(CanAutoRestartQmClientUpdate(true, false, false, false, false));
+	EXPECT_FALSE(CanAutoRestartQmClientUpdate(true, true, true, false, false));
+	EXPECT_FALSE(CanAutoRestartQmClientUpdate(true, true, false, true, false));
+	EXPECT_FALSE(CanAutoRestartQmClientUpdate(true, true, false, false, true));
+}
+
+TEST(QmClientUpdateShutdown, BackgroundAutoDownloadOnlyWaitsWhenInstallOnExitEnabled)
+{
+	EXPECT_TRUE(ShouldWaitForQmClientUpdateDuringShutdown(true, false, false, false, false));
+	EXPECT_TRUE(ShouldWaitForQmClientUpdateDuringShutdown(true, false, false, false, true));
+	EXPECT_FALSE(ShouldWaitForQmClientUpdateDuringShutdown(true, false, false, true, false));
+	EXPECT_TRUE(ShouldWaitForQmClientUpdateDuringShutdown(true, false, false, true, true));
+	EXPECT_TRUE(ShouldWaitForQmClientUpdateDuringShutdown(false, true, true, false, false));
+	EXPECT_FALSE(ShouldWaitForQmClientUpdateDuringShutdown(false, true, false, false, true));
+	EXPECT_FALSE(ShouldWaitForQmClientUpdateDuringShutdown(false, false, false, false, true));
+}
+
 TEST(QmClientUpdateAutoHint, DistinguishesAutoCheckFromInstallOnExit)
 {
-	// 两个开关独立：只开自动检查时标题栏只能说「在查版本」，不能说成会自动下载安装。
-	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, false, false), EQmClientUpdateAutoHint::AUTO_CHECK);
-	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, true, false), EQmClientUpdateAutoHint::INSTALL_ON_EXIT);
-	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, true, false), EQmClientUpdateAutoHint::AUTO_CHECK_AND_INSTALL_ON_EXIT);
-	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, false, false), EQmClientUpdateAutoHint::NONE);
+	// 各自动开关独立：只开自动检查时标题栏只能说「在查版本」，不能说成会自动下载安装。
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, false, false, false, false), EQmClientUpdateAutoHint::AUTO_CHECK);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, false, false, true, false), EQmClientUpdateAutoHint::INSTALL_ON_EXIT);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, false, false, true, false), EQmClientUpdateAutoHint::AUTO_CHECK_AND_INSTALL_ON_EXIT);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, false, false, false, false), EQmClientUpdateAutoHint::NONE);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, true, false, false, false), EQmClientUpdateAutoHint::AUTO_DOWNLOAD);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, false, true, false, false), EQmClientUpdateAutoHint::AUTO_RESTART);
 	// 下载中优先于开关说明，且手动下载时也提示（与自动检查无关）。
-	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, true, true), EQmClientUpdateAutoHint::DOWNLOADING);
-	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, false, true), EQmClientUpdateAutoHint::DOWNLOADING);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(true, false, false, true, true), EQmClientUpdateAutoHint::DOWNLOADING);
+	EXPECT_EQ(ResolveQmClientUpdateAutoHint(false, false, false, false, true), EQmClientUpdateAutoHint::DOWNLOADING);
 }
 
 TEST(QmClientUpdateAction, FailureOffersRetryAndRecoveredMetadataOffersDownload)

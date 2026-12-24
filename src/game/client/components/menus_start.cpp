@@ -383,7 +383,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			if(Activate)
 			{
 				// 更新就绪时退出会顺手安装，强制过一次确认，把这件事说清楚。
-				const bool QmUpdatePending = QmUpdateStatus == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit;
+				const bool QmUpdatePending = GameClient()->m_TClient.QmClientUpdateInstallsOnExit();
 				if(UsedEscape || EditorDirty || QmUpdatePending || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0))
 				{
 					GameClient()->m_Menus.ShowQuitPopup();
@@ -528,7 +528,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			if(Activate)
 			{
 				// 更新就绪时退出会顺手安装，强制过一次确认，把这件事说清楚。
-				const bool QmUpdatePending = QmUpdateStatus == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit;
+				const bool QmUpdatePending = GameClient()->m_TClient.QmClientUpdateInstallsOnExit();
 				if(UsedEscape || EditorDirty || QmUpdatePending || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0))
 				{
 					GameClient()->m_Menus.ShowQuitPopup();

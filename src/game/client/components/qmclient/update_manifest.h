@@ -94,22 +94,28 @@ inline EQmClientUpdateStatus ResolveQmClientUpdateStatus(bool Checking, bool Dow
 	return EQmClientUpdateStatus::IDLE;
 }
 
-// 更新标题栏右侧的自动行为提示：自动检查与退出安装是两个独立开关，
-// 不能笼统写成「自动更新已开启」——自动检查只查元数据，不会自动下载；
-// 退出安装只处理已经下载好的更新。下载中状态优先于静态开关说明。
+// 更新标题栏右侧的自动行为提示：各开关独立，不能笼统写成「自动更新已开启」
+// ——自动检查只查元数据，自动下载负责下载，退出安装只处理已下载更新，自动重启会退出并重启。
+// 下载中状态优先于静态开关说明。
 enum class EQmClientUpdateAutoHint
 {
 	NONE,
 	AUTO_CHECK, // 只开自动检查：后台只查版本，不下载、不安装
 	INSTALL_ON_EXIT, // 只开退出安装：已下载的更新退出时自动装（当前未必有已下载更新）
-	AUTO_CHECK_AND_INSTALL_ON_EXIT, // 两个开关都开
+	AUTO_CHECK_AND_INSTALL_ON_EXIT, // 自动检查与退出安装都开
+	AUTO_DOWNLOAD, // 自动下载更新
+	AUTO_RESTART, // 更新就绪后自动重启
 	DOWNLOADING, // 正在后台下载（手动触发也会显示，与开关无关）
 };
 
-inline EQmClientUpdateAutoHint ResolveQmClientUpdateAutoHint(bool AutoCheck, bool InstallOnExit, bool Downloading)
+inline EQmClientUpdateAutoHint ResolveQmClientUpdateAutoHint(bool AutoCheck, bool AutoDownload, bool AutoRestart, bool InstallOnExit, bool Downloading)
 {
 	if(Downloading)
 		return EQmClientUpdateAutoHint::DOWNLOADING;
+	if(AutoRestart)
+		return EQmClientUpdateAutoHint::AUTO_RESTART;
+	if(AutoDownload)
+		return EQmClientUpdateAutoHint::AUTO_DOWNLOAD;
 	if(AutoCheck && InstallOnExit)
 		return EQmClientUpdateAutoHint::AUTO_CHECK_AND_INSTALL_ON_EXIT;
 	if(AutoCheck)
@@ -117,6 +123,29 @@ inline EQmClientUpdateAutoHint ResolveQmClientUpdateAutoHint(bool AutoCheck, boo
 	if(InstallOnExit)
 		return EQmClientUpdateAutoHint::INSTALL_ON_EXIT;
 	return EQmClientUpdateAutoHint::NONE;
+}
+
+// 自动下载只在元数据确认有新版本且存在本次可下载包/Setup 时触发；
+// 手动「检查并下载」沿用原有流程，不依赖自动下载开关。
+inline bool ShouldDownloadQmClientUpdateAfterInfo(bool NewVersion, bool DownloadAfterCheck, bool AutoDownload, bool Downloadable)
+{
+	return NewVersion && (DownloadAfterCheck || (AutoDownload && Downloadable));
+}
+
+// 自动重启只切在主菜单空闲且没有未保存编辑时执行；对局、连接中、地图/触控编辑都等待安全时机。
+inline bool CanAutoRestartQmClientUpdate(bool Offline, bool MenusActive, bool EditorUnsaved, bool TouchEditingChanges, bool TouchMenuUnsaved)
+{
+	return Offline && MenusActive && !EditorUnsaved && !TouchEditingChanges && !TouchMenuUnsaved;
+}
+
+// 退出时是否等待正在进行的更新：用户主动发起的下载始终等待；
+// 后台自动下载只有在用户启用了退出安装/自动重启时才等待，否则取消下载直接退出。
+inline bool ShouldWaitForQmClientUpdateDuringShutdown(bool Downloading, bool Checking, bool DownloadAfterCheck, bool BackgroundDownload, bool InstallOnExit)
+{
+	const bool UserDownload = Downloading && !BackgroundDownload;
+	const bool BackgroundInstallOnExit = Downloading && BackgroundDownload && InstallOnExit;
+	const bool UserCheckAndDownload = Checking && DownloadAfterCheck;
+	return UserDownload || BackgroundInstallOnExit || UserCheckAndDownload;
 }
 
 // 操作文案和点击路径共用状态，检查完成不会隐式开始下载。

@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <memory>
 
 static constexpr int64_t QMCLIENT_UPDATE_RETRY_INTERVAL = 15 * 60;
@@ -132,9 +133,15 @@ void CTClient::TickUpdateLifecycle()
 	{
 		FinishUpdateDownloads();
 	}
+	if(m_UpdateReady && g_Config.m_QmUpdateAutoRestart && !m_UpdateShutdownRequested && !m_UpdateInstallerStarted && CanAutoRestartForUpdate())
+	{
+		m_UpdateShutdownRequested = true;
+		m_UpdateAutoRestartRequested = true;
+	}
 	if(m_UpdateShutdownRequested && !IsUpdateChecking() && !IsUpdateDownloading() && !m_UpdateReady && !m_UpdateCheckFailed)
 	{
 		m_UpdateShutdownRequested = false;
+		m_UpdateAutoRestartRequested = false;
 		Client()->Quit();
 	}
 
@@ -151,12 +158,21 @@ void CTClient::TickUpdateLifecycle()
 				RemoveUpdateTempFiles();
 				m_UpdatePopupRequested = true;
 				log_error("qm-update", "Failed to launch the update installer");
+				// 自动重启只是便捷开关，安装器启动失败时撤销退出，避免客户端直接关掉却没更新。
+				if(m_UpdateAutoRestartRequested)
+				{
+					m_UpdateShutdownRequested = false;
+					m_UpdateAutoRestartRequested = false;
+					m_UpdateFailureExitAt = 0;
+					return;
+				}
 			}
 		}
 		if((!m_UpdateReady || m_UpdateInstallerStarted || m_UpdateCheckFailed) &&
 			(!m_UpdateCheckFailed || m_UpdateFailureExitAt == 0 || time_get() >= m_UpdateFailureExitAt))
 		{
 			m_UpdateShutdownRequested = false;
+			m_UpdateAutoRestartRequested = false;
 			Client()->Quit();
 		}
 	}
@@ -205,6 +221,7 @@ void CTClient::RequestQmClientUpdateDownload()
 	m_UpdateCheckFailed = false;
 	m_UpdateNetworkError = false;
 	m_aUpdateError[0] = '\0';
+	m_UpdateBackgroundDownload = false;
 	StartUpdateSourceSurvey();
 }
 
@@ -262,6 +279,7 @@ try
 		return pRequest;
 	};
 	const char *pPackageUrl = m_UpdateUseSetup ? m_UpdateRelease.m_aSetupUrl : m_UpdateRelease.m_aPackageUrl;
+	m_UpdateSources.SetMode(g_Config.m_QmUpdateSourceMode);
 	m_UpdateSurvey.Begin(m_UpdateSources.Candidates(pSignatureUrl, qm_update::RELEASE, Now), pSignatureUrl, Now, [StartRequest](const std::string &Url) { return StartRequest(Url, false, false); }, [StartRequest](const std::string &Url) { return StartRequest(Url, true, false); }, pPackageUrl, [StartRequest](const std::string &Url, bool Direct) { return StartRequest(Url, Direct, true); });
 	if(m_UpdateSurvey.LocalError())
 		FailUpdateDownloadPreparation();
@@ -277,10 +295,52 @@ catch(...)
 }
 
 #if defined(CONF_FAMILY_WINDOWS)
+static bool UpdateAssetDirectoryInUse(const std::filesystem::path &Directory)
+{
+	// 只清理本模块生成的 update-<pid>-<session>；异常目录留给人工处理。
+	const std::wstring Name = Directory.filename().wstring();
+	if(Name.rfind(L"update-", 0) != 0)
+		return true;
+	const wchar_t *pStart = Name.c_str() + 7;
+	wchar_t *pEnd = nullptr;
+	const unsigned long PidValue = wcstoul(pStart, &pEnd, 10);
+	if(pEnd == pStart || *pEnd != L'-' || PidValue == 0 || PidValue > std::numeric_limits<uint32_t>::max())
+		return true;
+	if(PidValue == static_cast<unsigned long>(pid()))
+		return true;
+	const HANDLE Process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(PidValue));
+	if(!Process)
+		return GetLastError() == ERROR_ACCESS_DENIED;
+	DWORD ExitCode = 0;
+	const bool Alive = GetExitCodeProcess(Process, &ExitCode) && ExitCode == STILL_ACTIVE;
+	CloseHandle(Process);
+	return Alive;
+}
+
+static void CleanupStaleUpdateAssetDirectories(IStorage &Storage)
+{
+	char aRoot[IO_MAX_PATH_LENGTH];
+	Storage.GetCompletePath(IStorage::TYPE_SAVE, qm_storage::RUNTIME_UPDATES_DIR, aRoot, sizeof(aRoot));
+	if(aRoot[0] == '\0')
+		return;
+	std::error_code Error;
+	for(std::filesystem::directory_iterator It(fs_path_from_utf8(aRoot), Error), End; !Error && It != End; It.increment(Error))
+	{
+		std::error_code StatusError;
+		if(!It->is_directory(StatusError) || StatusError)
+			continue;
+		if(UpdateAssetDirectoryInUse(It->path()))
+			continue;
+		std::error_code RemoveError;
+		std::filesystem::remove_all(It->path(), RemoveError);
+	}
+}
+
 static bool CreateUpdateAssetDirectory(IStorage &Storage, uint64_t &Session, char (&aDirectory)[IO_MAX_PATH_LENGTH])
 {
 	if(!qm_storage::EnsureFolder(&Storage, qm_storage::RUNTIME_UPDATES_DIR))
 		return false;
+	CleanupStaleUpdateAssetDirectories(Storage);
 
 	char aRoot[IO_MAX_PATH_LENGTH];
 	Storage.GetCompletePath(IStorage::TYPE_SAVE, qm_storage::RUNTIME_UPDATES_DIR, aRoot, sizeof(aRoot));
@@ -305,6 +365,13 @@ static bool CreateUpdateAssetDirectory(IStorage &Storage, uint64_t &Session, cha
 	return false;
 }
 #endif
+
+void CTClient::CleanupStaleUpdateDirectories()
+{
+#if defined(CONF_FAMILY_WINDOWS)
+	CleanupStaleUpdateAssetDirectories(*Storage());
+#endif
+}
 
 void CTClient::StartUpdateDownload(bool NextSource)
 try
@@ -334,6 +401,7 @@ try
 		m_UpdateDownloadDirect = m_UpdateSurvey.Direct(*m_UpdateDownloadAttempt.Current());
 	m_UpdateSwitchForSpeed = false;
 	m_UpdateSpeedMonitor.Begin(time_get() / static_cast<double>(time_freq()));
+	m_UpdateSpeedTracker.Reset();
 	ResetUpdateDownloadTasks();
 	RemoveUpdateTempFiles();
 	m_UpdateReady = false;
@@ -350,10 +418,21 @@ try
 		const char *pName = str_rchr(pUrl, '/');
 		str_format(pDestination, Size, "%s/%s.%d.tmp", m_aUpdateAssetDirectory, pName ? pName + 1 : "invalid", pid());
 	};
-	TempPath(m_aUpdatePackageTmp, sizeof(m_aUpdatePackageTmp), m_UpdateUseSetup ? m_UpdateRelease.m_aSetupUrl : m_UpdateRelease.m_aPackageUrl);
-	TempPath(m_aUpdatePackageSignatureTmp, sizeof(m_aUpdatePackageSignatureTmp), m_UpdateUseSetup ? m_UpdateRelease.m_aSetupSignatureUrl : m_UpdateRelease.m_aPackageSignatureUrl);
-	TempPath(m_aUpdateManifestTmp, sizeof(m_aUpdateManifestTmp), m_UpdateUseSetup ? m_UpdateRelease.m_aSetupManifestUrl : m_UpdateRelease.m_aManifestUrl);
-	TempPath(m_aUpdateManifestSignatureTmp, sizeof(m_aUpdateManifestSignatureTmp), m_UpdateUseSetup ? m_UpdateRelease.m_aSetupManifestSignatureUrl : m_UpdateRelease.m_aManifestSignatureUrl);
+	if(m_UpdateUseSetup)
+	{
+		// 更新器参数校验按规范临时名匹配；ARM64 Setup 也必须使用同一组签名/清单文件名。
+		TempPath(m_aUpdatePackageTmp, sizeof(m_aUpdatePackageTmp), m_UpdateRelease.m_aSetupUrl);
+		str_format(m_aUpdatePackageSignatureTmp, sizeof(m_aUpdatePackageSignatureTmp), "%s/QmClient-Setup.exe.sig.%d.tmp", m_aUpdateAssetDirectory, pid());
+		str_format(m_aUpdateManifestTmp, sizeof(m_aUpdateManifestTmp), "%s/QmClient-windows-setup-update.json.%d.tmp", m_aUpdateAssetDirectory, pid());
+		str_format(m_aUpdateManifestSignatureTmp, sizeof(m_aUpdateManifestSignatureTmp), "%s/QmClient-windows-setup-update.json.sig.%d.tmp", m_aUpdateAssetDirectory, pid());
+	}
+	else
+	{
+		TempPath(m_aUpdatePackageTmp, sizeof(m_aUpdatePackageTmp), m_UpdateRelease.m_aPackageUrl);
+		TempPath(m_aUpdatePackageSignatureTmp, sizeof(m_aUpdatePackageSignatureTmp), m_UpdateRelease.m_aPackageSignatureUrl);
+		TempPath(m_aUpdateManifestTmp, sizeof(m_aUpdateManifestTmp), m_UpdateRelease.m_aManifestUrl);
+		TempPath(m_aUpdateManifestSignatureTmp, sizeof(m_aUpdateManifestSignatureTmp), m_UpdateRelease.m_aManifestSignatureUrl);
+	}
 
 	for(int Index = 0; Index < 4; ++Index)
 		m_UpdateDeadlines[Index].Begin(time_get() / static_cast<double>(time_freq()));
@@ -417,6 +496,7 @@ void CTClient::FailUpdateDownloadPreparation() noexcept
 	m_UpdateFailureNoticeShown = false;
 	m_UpdatePopupRequested = true;
 	m_UpdateDownloadAfterCheck = false;
+	m_UpdateBackgroundDownload = false;
 	const int64_t Now = time_get();
 	m_UpdateNextCheck = Now + time_freq() * QMCLIENT_UPDATE_RETRY_INTERVAL;
 	m_UpdateFailureExitAt = m_UpdateShutdownRequested ? Now + 2 * time_freq() : 0;
@@ -430,6 +510,7 @@ void CTClient::ResetUpdateDownloadTasks()
 {
 	m_UpdateDownloadTasks.Reset();
 	m_pUpdatePackageDownload.reset();
+	m_UpdateSpeedTracker.Reset();
 }
 
 void CTClient::RemoveUpdateTempFiles()
@@ -455,6 +536,28 @@ void CTClient::RemoveUpdateTempFiles()
 	Remove(m_aUpdateManifestTmp, IStorage::TYPE_SAVE);
 	Remove(m_aUpdateManifestSignatureTmp, IStorage::TYPE_SAVE);
 	Remove(m_aUpdateInstallerTmp, IStorage::TYPE_ABSOLUTE);
+	if(m_aUpdateAssetDirectory[0] != '\0')
+	{
+		char aAbsolute[IO_MAX_PATH_LENGTH] = "";
+		Storage()->GetCompletePath(IStorage::TYPE_SAVE, m_aUpdateAssetDirectory, aAbsolute, sizeof(aAbsolute));
+		if(aAbsolute[0] != '\0')
+		{
+			const auto Directory = fs_path_from_utf8(aAbsolute);
+			std::error_code Error;
+			std::filesystem::remove_all(Directory, Error);
+			std::error_code ExistsError;
+			const bool Exists = std::filesystem::exists(Directory, ExistsError);
+			if(!Error || (!ExistsError && !Exists))
+			{
+				m_aUpdateAssetDirectory[0] = '\0';
+				m_aUpdatePackageTmp[0] = '\0';
+				m_aUpdatePackageSignatureTmp[0] = '\0';
+				m_aUpdateManifestTmp[0] = '\0';
+				m_aUpdateManifestSignatureTmp[0] = '\0';
+				m_aUpdateInstallerTmp[0] = '\0';
+			}
+		}
+	}
 }
 
 void CTClient::ResetUpdateTasks()
@@ -463,6 +566,8 @@ void CTClient::ResetUpdateTasks()
 		Pending.m_pRequest->Abort();
 	m_vUpdateProxyRequests.clear();
 	m_UpdateSurvey.Cancel();
+	m_UpdateBackgroundDownload = false;
+	m_UpdateAutoRestartRequested = false;
 	ResetQmClientUpdateInfoTask();
 	ResetUpdateDownloadTasks();
 }
@@ -539,6 +644,7 @@ try
 	m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_CHECK_INTERVAL;
 	m_UpdateRelease = {};
 	m_UpdateSources.SetRecent(g_Config.m_QmUpdateRecentSource);
+	m_UpdateSources.SetMode(g_Config.m_QmUpdateSourceMode);
 	const bool PreviewChannel = UsePreviewUpdateChannel();
 	const bool ArmUpdateBuild = IsQmClientArmUpdateBuild();
 	m_UpdateMetadataRequest.Begin(m_UpdateSources, PreviewChannel ? QMCLIENT_PREVIEW_INFO_URL : QMCLIENT_INFO_URL, qm_update::API, time_get() / static_cast<double>(time_freq()), [this](const std::string &Url) -> std::shared_ptr<IHttpRequest> { return CreateUpdateInfoRequest(Url); }, [PreviewChannel, ArmUpdateBuild](const IHttpRequest &Request) {
@@ -582,11 +688,21 @@ void CTClient::RunUpdateHttp(const std::shared_ptr<IHttpRequest> &pRequest)
 {
 	const std::string Url = pRequest->Url();
 	// 镜像固定直连，显式空代理同时屏蔽 curl 的环境代理和系统代理。
-	if(!qm_update::UpdateUsesSystemProxy(Url))
+	if(!g_Config.m_QmUpdateUseProxy || !qm_update::UpdateUsesSystemProxy(Url))
 	{
 		pRequest->Proxy("");
 		Http()->Run(pRequest);
 		return;
+	}
+	if(g_Config.m_QmUpdateProxy[0] != '\0')
+	{
+		const std::string Proxy = qm_update::SelectSystemProxy(g_Config.m_QmUpdateProxy);
+		if(!Proxy.empty())
+		{
+			pRequest->Proxy(Proxy.c_str());
+			Http()->Run(pRequest);
+			return;
+		}
 	}
 #if defined(CONF_FAMILY_WINDOWS)
 	if(!qm_update::HasEnvironmentProxy())
@@ -610,14 +726,16 @@ void CTClient::PollUpdateProxyRequests()
 			It = m_vUpdateProxyRequests.erase(It);
 			continue;
 		}
-		if(!It->m_pJob->Finished() && Now - It->m_Start < 8)
+		if(!It->m_pJob->Finished() && Now - It->m_Start < (It->m_pJob->HasFallback() && !It->m_pJob->HasAutoConfig() ? 3.0 : 8.0))
 		{
 			++It;
 			continue;
 		}
 		// 只在主线程移交 HTTP；后台任务不持有 Http 指针，退出时不存在晚到 Run。
-		if(It->m_pJob->State() == IJob::STATE_DONE && It->m_pJob->HasDecision())
+		if(It->m_pJob->Finished() && It->m_pJob->State() == IJob::STATE_DONE && It->m_pJob->HasDecision())
 			It->m_pRequest->Proxy(It->m_pJob->Proxy().c_str());
+		else if(It->m_pJob->HasFallback())
+			It->m_pRequest->Proxy(It->m_pJob->FallbackProxy().c_str());
 		m_UpdateSurvey.BeginTransfer(It->m_pRequest, Now);
 		if(It->m_pRequest == m_UpdateMetadataRequest.Request())
 			m_UpdateMetadataRequest.BeginTransfer(Now);
@@ -642,7 +760,14 @@ void CTClient::PollUpdateRequests()
 	{
 		m_pUpdatePackageDownload->Poll(Now);
 		if(m_pUpdatePackageDownload->TakeSpeedWindowReset())
+		{
 			m_UpdateSpeedMonitor.Begin(Now);
+			m_UpdateSpeedTracker.Reset();
+		}
+		if(m_pUpdatePackageDownload->Downloading() && PackageTask)
+			m_UpdateSpeedTracker.Update(Now, PackageTask->Current());
+		else
+			m_UpdateSpeedTracker.Reset();
 	}
 	// 包的分段有各自的传输期限；后台合并不受网络无进展期限影响。
 	const std::shared_ptr<IHttpRequest> apRequests[] = {m_pUpdatePackageDownload ? nullptr : PackageTask, m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE_SIGNATURE), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::MANIFEST), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::MANIFEST_SIGNATURE)};
@@ -694,8 +819,14 @@ void CTClient::FinishQmClientUpdateInfo()
 	m_UpdateNetworkError = false;
 	++m_UpdateInfoRevision;
 	log_info("qm-update", "release_info version=%s newer=%d package_available=%d", Release.m_aVersion, Release.m_NewVersion, Release.m_PackageAvailable);
-	if(Release.m_NewVersion && m_UpdateDownloadAfterCheck)
+	const bool DownloadAfterCheck = m_UpdateDownloadAfterCheck;
+	const bool AutoDownload = g_Config.m_QmUpdateAutoDownload != 0 && !m_UpdateShutdownRequested;
+	m_UpdateBackgroundDownload = false;
+	if(ShouldDownloadQmClientUpdateAfterInfo(Release.m_NewVersion, DownloadAfterCheck, AutoDownload, CanDownloadQmClientUpdate()))
+	{
+		m_UpdateBackgroundDownload = !DownloadAfterCheck;
 		StartUpdateSourceSurvey();
+	}
 }
 
 void CTClient::StartUpdateCheckIfDue()
@@ -743,6 +874,7 @@ void CTClient::FinishUpdateDownloads()
 		m_UpdateReady = false;
 		m_UpdateCheckFailed = true;
 		m_UpdateNetworkError = NetworkError;
+		m_UpdateBackgroundDownload = false;
 		m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_RETRY_INTERVAL;
 		str_copy(m_aUpdateError, pMessage != nullptr && pMessage[0] != '\0' ? pMessage : Localizable("Update failed"), sizeof(m_aUpdateError));
 		log_error("qm-update", "update download or validation failed: %s", m_aUpdateError);
@@ -974,22 +1106,40 @@ catch(...)
 	return false;
 }
 
+bool CTClient::CanAutoRestartForUpdate() const
+{
+#if defined(CONF_FAMILY_WINDOWS)
+	return CanAutoRestartQmClientUpdate(Client()->State() == IClient::STATE_OFFLINE, GameClient()->m_Menus.IsActive(), GameClient()->Editor()->HasUnsavedData(), GameClient()->m_TouchControls.HasEditingChanges(), GameClient()->m_Menus.HasUnsavedTouchControlChanges());
+#else
+	return false;
+#endif
+}
+
+bool CTClient::QmClientUpdateInstallOnExitEnabled() const
+{
+	return g_Config.m_QmUpdateInstallOnExit != 0 || g_Config.m_QmUpdateAutoRestart != 0 || m_UpdateInstallOnExitRequested;
+}
+
+bool CTClient::QmClientUpdateInstallsOnExit() const
+{
+	return m_UpdateReady && QmClientUpdateInstallOnExitEnabled();
+}
+
 bool CTClient::PrepareForShutdown(bool Force)
 {
 #if defined(CONF_FAMILY_WINDOWS)
 	if(m_UpdateInstallerStarted)
 		return false;
 
-	// 后台检查无需等到结束。用户已经开始更新时，才在退出流程中等待。
-	const bool Updating = IsUpdateDownloading() || (IsUpdateChecking() && m_UpdateDownloadAfterCheck);
+	// 后台自动下载不算用户已经开始更新：未启用退出安装/自动重启时直接取消并退出。
+	const bool InstallOnExit = QmClientUpdateInstallOnExitEnabled();
+	const bool Updating = ShouldWaitForQmClientUpdateDuringShutdown(IsUpdateDownloading(), IsUpdateChecking(), m_UpdateDownloadAfterCheck, m_UpdateBackgroundDownload, InstallOnExit);
 	if(Force && m_UpdateShutdownRequested && (m_UpdateReady || Updating))
 	{
 		ShutdownUpdateLifecycle();
 		return false;
 	}
-	// 已下载完成时是否顺手安装由开关决定：关掉后退出只是退出，更新留到下次启动。
-	// 用户显式点了「退出并安装」则不看开关——那是本次退出的一次性明确意图。
-	const bool InstallOnExit = g_Config.m_QmUpdateInstallOnExit != 0 || m_UpdateInstallOnExitRequested;
+	// 退出时自动安装：手动开关或「自动重启更新」都代表已下载更新应被安装。
 	if((m_UpdateReady && InstallOnExit) || (Updating && !m_UpdateCheckFailed))
 	{
 		m_UpdateShutdownRequested = true;

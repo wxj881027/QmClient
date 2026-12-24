@@ -112,7 +112,7 @@ namespace qm_update
 				}
 				Probe.m_Finished = true;
 				Probe.m_Latency = Now - Probe.m_Start;
-				if(Probe.m_Sampling && Probe.m_pRequest && Probe.m_pRequest->CompletedStatusCode() == 200)
+				if(Probe.m_Sampling && Probe.m_pRequest && Probe.m_pRequest->State() == EHttpState::DONE && Probe.m_pRequest->CompletedStatusCode() == 200)
 				{
 					unsigned char *pBytes = nullptr;
 					size_t Size = 0;

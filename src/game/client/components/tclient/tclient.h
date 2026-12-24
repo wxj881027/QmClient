@@ -281,6 +281,7 @@ class CTClient : public CComponent
 	void PollUpdateProxyRequests();
 	void ResetUpdateDownloadTasks();
 	void RemoveUpdateTempFiles();
+	void CleanupStaleUpdateDirectories();
 	bool LaunchUpdateInstaller();
 	void ResetUpdateTasks();
 	void StartUpdateCheckIfDue();
@@ -604,6 +605,9 @@ public:
 	bool HasFreezeWakeupPopups() const;
 	void RenderFreezeWakeupPopups();
 	bool PrepareForShutdown(bool Force);
+	bool CanAutoRestartForUpdate() const;
+	bool QmClientUpdateInstallOnExitEnabled() const;
+	bool QmClientUpdateInstallsOnExit() const;
 	const char *UpdateShutdownMessage() const;
 	bool IsPreparingUpdateForShutdown() const { return m_UpdateShutdownRequested; }
 	// 用户明确点了「退出并安装」：一次性的意图，优先于 qm_update_install_on_exit 开关。
@@ -626,6 +630,7 @@ public:
 	bool CanDownloadQmClientUpdate() const;
 	EQmClientUpdateStatus QmClientUpdateStatus() const;
 	const char *QmClientUpdateStatusText() const;
+	double QmClientUpdateDownloadSpeed() const { return m_UpdateSpeedTracker.Speed(); }
 	void RequestQmClientUpdateDownload();
 	void CancelQmClientUpdate();
 	bool IsUpdateChecking() const { return m_pQmClientUpdateInfoTask != nullptr; }
@@ -642,6 +647,8 @@ public:
 	bool m_FetchedQmClientUpdateInfo = false;
 	bool m_QmClientUpdateCheckAttempted = false;
 	bool m_UpdateDownloadAfterCheck = false;
+	bool m_UpdateBackgroundDownload = false;
+	bool m_UpdateAutoRestartRequested = false;
 	char m_aUpdatePackageTmp[IO_MAX_PATH_LENGTH] = "";
 	char m_aUpdatePackageSignatureTmp[IO_MAX_PATH_LENGTH] = "";
 	char m_aUpdateManifestTmp[IO_MAX_PATH_LENGTH] = "";
@@ -662,6 +669,8 @@ public:
 		double m_Start;
 	};
 	std::vector<SPendingUpdateProxy> m_vUpdateProxyRequests;
+	// 下载进度显示速率，换源/分段重启后重新起算。
+	qm_update::CDownloadSpeedTracker m_UpdateSpeedTracker;
 	qm_update::CProgressDeadline m_UpdateDeadlines[4];
 	qm_update::CDownloadSpeedMonitor m_UpdateSpeedMonitor;
 	bool m_UpdateSwitchForSpeed = false;

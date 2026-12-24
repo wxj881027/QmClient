@@ -3228,7 +3228,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	}
 	else if(PressedRight == SlotQuit)
 	{
-		if(GameClient()->Editor()->HasUnsavedData() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
+		if(GameClient()->Editor()->HasUnsavedData() || GameClient()->m_TClient.QmClientUpdateInstallsOnExit() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
 			ShowQuitPopup();
 		else
 			Client()->Quit();
@@ -5509,7 +5509,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		// 更新已就绪时，退出会顺手安装：先把这件事讲清楚，别让用户以为是普通退出。
 		// 显式「退出并安装」同样走这里，所以文案对两种情况都成立。
 		const bool InstallsUpdate = m_QuitInstallsUpdate ||
-					    (GameClient()->m_TClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit);
+					    GameClient()->m_TClient.QmClientUpdateInstallsOnExit();
 		if(InstallsUpdate)
 			pExtraText = Localize("An update is ready. Quitting now installs it; the client will restart when the installer finishes.");
 		else

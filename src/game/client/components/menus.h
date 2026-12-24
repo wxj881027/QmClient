@@ -2782,6 +2782,7 @@ public:
 	bool PlaybackDirectionShortcutsActive() const;
 	bool ClaimOnlineReplaySpectatorBind(int Key);
 	bool IsActive() const { return m_MenuActive; }
+	bool HasUnsavedTouchControlChanges() const { return m_MenusIngameTouchControls.UnsavedChanges(); }
 	// 收起动画期间仍绘制菜单，但输入已经交回游戏；绑定释放不能被当成菜单占用输入。
 	bool IsClosing() const { return m_MenuClosing; }
 	bool IsSettingsPageActive() const;

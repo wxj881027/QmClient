@@ -47,6 +47,7 @@ namespace QmSetup
 	struct SOptions
 	{
 		bool m_UseNativeUi = true;
+		bool m_AutoUpdate = false;
 		std::wstring m_Directory;
 		std::vector<std::wstring> m_vArguments;
 	};
@@ -60,7 +61,10 @@ namespace QmSetup
 			const auto Name = Lower(Argument);
 			if(Name.rfind(L"/dir=", 0) == 0)
 				Options.m_Directory = Argument.substr(5);
-			else if(Name != L"/noicons" && Name != L"/norestart" && Name != L"/sp-" && Name != L"/lang=zh_cn" && Name.rfind(L"/log=", 0) != 0)
+			else if(Name == L"/qmautoupdate=1")
+				Options.m_AutoUpdate = true;
+			else if(Name != L"/noicons" && Name != L"/norestart" && Name != L"/closeapplications" && Name != L"/norestartapplications" &&
+				Name != L"/sp-" && Name != L"/lang=zh_cn" && Name.rfind(L"/log=", 0) != 0)
 				// 静默更新、帮助与高级安装参数完整交给原有内核处理。
 				Options.m_UseNativeUi = false;
 		}

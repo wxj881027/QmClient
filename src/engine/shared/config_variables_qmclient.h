@@ -203,8 +203,18 @@ MACRO_CONFIG_STR(QmUpdateRecentSource, qm_update_recent_source, 128, "", CFGFLAG
 MACRO_CONFIG_INT(QmUpdatePreviewChannel, qm_update_preview_channel, -1, -1, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Update channel: -1 follow the installed build, 0 stable, 1 preview")
 // 关闭后不再定时检查更新，也不会自动下载；弹窗里的「检查更新」始终可用。
 MACRO_CONFIG_INT(QmUpdateAutoCheck, qm_update_auto_check, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Check for client updates automatically in the background")
+// 发现新版本后自动下载并验签；关闭时仍需手动点击下载。
+MACRO_CONFIG_INT(QmUpdateAutoDownload, qm_update_auto_download, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Download available client updates automatically")
+// 更新准备好后自动退出、安装并重启客户端；对局或未保存编辑期间等待安全时机。
+MACRO_CONFIG_INT(QmUpdateAutoRestart, qm_update_auto_restart, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Install and restart automatically when an update is ready")
 // 下载完成后的更新在退出客户端时自动安装；关掉后只在「退出并安装」时安装。
 MACRO_CONFIG_INT(QmUpdateInstallOnExit, qm_update_install_on_exit, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Install a downloaded update when the client exits")
+// 更新请求使用系统代理；手动地址非空时会覆盖系统解析。
+MACRO_CONFIG_INT(QmUpdateUseProxy, qm_update_use_proxy, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use a proxy for update downloads")
+// 留空时沿用系统代理；仅支持 http/https/socks5 代理地址。
+MACRO_CONFIG_STR(QmUpdateProxy, qm_update_proxy, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Manual update proxy address; empty follows the system proxy")
+// 下载源：0 自动，1 仅官方 GitHub，2 仅批准镜像。
+MACRO_CONFIG_INT(QmUpdateSourceMode, qm_update_source_mode, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Update download source: 0 automatic, 1 official GitHub, 2 mirror")
 MACRO_CONFIG_INT(QmImeAutoManage, qm_ime_auto_manage, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto enable/disable IME on text focus")
 MACRO_CONFIG_INT(QmNewIme, qm_new_ime, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable new IME candidate bar")
 MACRO_CONFIG_COL(QmImeBgColor, qm_ime_bg_color, 0x1C1C1E, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar background color")

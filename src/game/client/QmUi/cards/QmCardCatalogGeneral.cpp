@@ -202,7 +202,7 @@ namespace qm_card_catalog
 		}
 		if(str_comp(pStableId, "deck:general-update") == 0)
 		{
-			Out.m_Render = [pMenus, GeneralMetrics](CUIRect Content) {
+			Out.m_Render = [pMenus, GeneralMetrics, GeneralCardCtx](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect Button;
 				auto &Update = pMenus->GameClient()->m_TClient;
@@ -225,6 +225,44 @@ namespace qm_card_catalog
 						Update.RequestQmClientUpdateCheck();
 					}
 				}
+				const float UpdateRowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
+				if(Flow.Control("general-update-source", GeneralMetrics.m_LineHeight, UpdateRow, UpdateRowGap))
+				{
+					CUIRect UpdateLabel, UpdateControl;
+					SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateControl);
+					SLabelProperties Props;
+					Props.m_MaxWidth = UpdateLabel.w;
+					pMenus->DoSettingsMenuLabel(CMenus::SETTINGS_GENERAL, -1, -1, "general-update-source", &UpdateLabel, Localize("Update source"), GeneralMetrics.m_BodySize, TEXTALIGN_ML, Props);
+					static CButtonContainer s_aUpdateSourceButtons[3];
+					const char *apSourceLabels[] = {Localize("Auto"), Localize("Official GitHub"), Localize("Mirror")};
+					const int CurrentSource = std::clamp(g_Config.m_QmUpdateSourceMode, 0, 2);
+					const int NewSource = pMenus->DoSegmentedChoice(s_aUpdateSourceButtons, apSourceLabels, 3, CurrentSource, UpdateControl, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdateSourceMode);
+					if(NewSource >= 0 && NewSource != CurrentSource && !Update.IsUpdateDownloading())
+					{
+						g_Config.m_QmUpdateSourceMode = NewSource;
+						Update.m_UpdateSources.SetMode(NewSource);
+					}
+				}
+				if(Flow.Control("general-update-proxy", GeneralMetrics.m_LineHeight, Button, UpdateRowGap) &&
+					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), g_Config.m_QmUpdateUseProxy, &Button))
+					g_Config.m_QmUpdateUseProxy ^= 1;
+				if(const auto ProxyRows = SettingsDependentRows::Reveal("general-update-proxy-details", pMenus, Flow, g_Config.m_QmUpdateUseProxy != 0))
+				{
+					if(Flow.Control("general-update-proxy-url", GeneralMetrics.m_LineHeight, UpdateRow, ui_token::settings::row::SUB.m_Spacing))
+					{
+						CUIRect UpdateLabel, UpdateField;
+						SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateField);
+						SLabelProperties Props;
+						Props.m_MaxWidth = UpdateLabel.w;
+						pMenus->DoSettingsMenuLabel(CMenus::SETTINGS_GENERAL, -1, -1, "general-update-proxy-url", &UpdateLabel, Localize("Manual update proxy"), GeneralMetrics.m_BodySize, TEXTALIGN_ML, Props);
+						static CLineInput s_UpdateProxyInput(g_Config.m_QmUpdateProxy, sizeof(g_Config.m_QmUpdateProxy));
+						ui_widget::SInputFieldOptions InputOptions;
+						InputOptions.m_pPlaceholder = Localize("Empty uses system proxy; e.g. http://127.0.0.1:7890");
+						InputOptions.m_FontSize = GeneralMetrics.m_BodySize;
+						InputOptions.m_Clearable = true;
+						ui_widget::InputField(GeneralCardCtx, &s_UpdateProxyInput, UpdateField, InputOptions);
+					}
+				}
 				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
 					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), g_Config.m_QmUpdateAutoCheck, &Button))
 				{
@@ -232,6 +270,26 @@ namespace qm_card_catalog
 					if(g_Config.m_QmUpdateAutoCheck)
 						Update.RequestQmClientUpdateCheck();
 				}
+				if(Flow.Control("general-update-auto-download", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
+					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoDownload, "general-update-auto-download", Localize("Download updates automatically"), g_Config.m_QmUpdateAutoDownload, &Button))
+				{
+					g_Config.m_QmUpdateAutoDownload ^= 1;
+					if(g_Config.m_QmUpdateAutoDownload)
+					{
+						// 自动下载依赖检查：打开自动下载时若后台检查关闭则一并打开，
+						// 避免设置看起来生效但永远等不到自动检查，并立即发起一次检查。
+						const bool AutoCheckWasOff = g_Config.m_QmUpdateAutoCheck == 0;
+						if(AutoCheckWasOff)
+							g_Config.m_QmUpdateAutoCheck = 1;
+						if(Update.CanDownloadQmClientUpdate() && !Update.m_UpdateReady && !Update.IsUpdateDownloading())
+							Update.RequestQmClientUpdateDownload();
+						else if((AutoCheckWasOff || !Update.m_FetchedQmClientUpdateInfo) && !Update.IsUpdateChecking() && !Update.IsUpdateDownloading() && !Update.m_UpdateReady)
+							Update.RequestQmClientUpdateCheck();
+					}
+				}
+				if(Flow.Control("general-update-auto-restart", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
+					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoRestart, "general-update-auto-restart", Localize("Restart to update automatically"), g_Config.m_QmUpdateAutoRestart, &Button))
+					g_Config.m_QmUpdateAutoRestart ^= 1;
 				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
 					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), g_Config.m_QmUpdateInstallOnExit, &Button))
 					g_Config.m_QmUpdateInstallOnExit ^= 1;

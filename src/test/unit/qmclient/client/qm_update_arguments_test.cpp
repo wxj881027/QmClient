@@ -137,6 +137,20 @@ TEST(QmUpdateArguments, SetupSessionRequiresExplicitModeAndMatchingAttachments)
 	EXPECT_FALSE(QmUpdate::ParseArguments(ArgumentsList, Arguments));
 }
 
+TEST(QmUpdateArguments, Arm64SetupSessionAcceptsMatchingAttachmentNames)
+{
+	auto ArgumentsList = SetupArguments(L"42");
+	QmUpdate::SArguments Arguments;
+	ASSERT_TRUE(QmUpdate::ParseArguments(ArgumentsList, Arguments));
+	const auto Directory = std::filesystem::path(Arguments.m_Package).parent_path();
+	Arguments.m_PackageSignature = (Directory / L"QmClient-Setup-arm64.exe.sig.42.tmp").wstring();
+	Arguments.m_Manifest = (Directory / L"QmClient-windows-setup-arm64-update.json.42.tmp").wstring();
+	Arguments.m_ManifestSignature = (Directory / L"QmClient-windows-setup-arm64-update.json.sig.42.tmp").wstring();
+	EXPECT_TRUE(QmUpdate::ValidateSessionPaths(Arguments, UpdaterPath(42)));
+	Arguments.m_Manifest = (Directory / L"QmClient-windows-setup-update.json.42.tmp").wstring();
+	EXPECT_FALSE(QmUpdate::ValidateSessionPaths(Arguments, UpdaterPath(42)));
+}
+
 TEST(QmUpdateArguments, ElevatedSetupRetainsItsOriginalSession)
 {
 	auto ArgumentsList = SetupArguments(L"0");

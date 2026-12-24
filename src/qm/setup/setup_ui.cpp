@@ -398,7 +398,7 @@ namespace
 			for(const HWND Control : {m_Edit, m_Browse, m_Tools, m_Desktop})
 				ShowWindow(Control, Options ? SW_SHOW : SW_HIDE);
 			ShowWindow(m_MediaHooks, Options && HAS_MEDIA_HOOKS ? SW_SHOW : SW_HIDE);
-			ShowWindow(m_Primary, Page == EPage::INSTALLING ? SW_HIDE : SW_SHOW);
+			ShowWindow(m_Primary, Page == EPage::INSTALLING || (Page == EPage::DONE && m_Options.m_AutoUpdate) ? SW_HIDE : SW_SHOW);
 			// 安装与更新阶段没有「取消」：中途停下只会留下半个安装目录。
 			// 完成页保留第二个按钮，用来「完成」并直接关窗。
 			ShowWindow(m_Secondary, Page == EPage::DONE ? SW_SHOW : SW_HIDE);
@@ -414,7 +414,8 @@ namespace
 			else if(Page == EPage::INSTALLING)
 				pStatus = Tr(L"请稍候，完成后即可开始。", L"Please wait. You can launch QmClient when setup finishes.");
 			else if(Page == EPage::DONE)
-				pStatus = Tr(L"QmClient 已安装完成，可以立即启动。", L"QmClient is installed and ready to launch.");
+				pStatus = m_Options.m_AutoUpdate ? Tr(L"更新完成，点击完成后重新启动客户端。", L"Update complete. Click Finish to restart QmClient.") :
+								   Tr(L"QmClient 已安装完成，可以立即启动。", L"QmClient is installed and ready to launch.");
 			SetWindowTextW(m_Status, pStatus);
 			PlaceContent();
 			EnableWindow(m_Secondary, TRUE);
@@ -809,7 +810,8 @@ namespace
 				else if((LOWORD(WParam) == ID_DESKTOP || LOWORD(WParam) == ID_TOOLS || LOWORD(WParam) == ID_MEDIAHOOKS) && HIWORD(WParam) == BN_CLICKED)
 				{
 					const int Id = LOWORD(WParam);
-					HWND Control = Id == ID_DESKTOP ? m_Desktop : Id == ID_TOOLS ? m_Tools : m_MediaHooks;
+					HWND Control = Id == ID_DESKTOP ? m_Desktop : Id == ID_TOOLS ? m_Tools :
+												       m_MediaHooks;
 					QmSetup::CTransition *pCheck = CheckTransition(Control);
 					pCheck->SetTarget(SendMessageW(Control, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1.0f : 0.0f, m_Animations, 0.18f);
 					InvalidateRect(Control, nullptr, FALSE);
@@ -1130,6 +1132,9 @@ namespace
 			m_Intro.SetTarget(1.0f, m_Animations, 0.40f);
 			ShowPage(EPage::OPTIONS);
 			ShowWindow(m_Window, Show);
+			// 自动更新由更新器直接带 /QMAUTOUPDATE=1 启动，跳过选项页并立即显示自绘安装进度。
+			if(m_Options.m_AutoUpdate)
+				BeginInstall();
 			MSG Message{};
 			while(GetMessageW(&Message, nullptr, 0, 0) > 0)
 			{

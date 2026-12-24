@@ -99,15 +99,16 @@ TEST_F(QmUpdateSurvey, HtmlPackageIsRejectedEvenWhenSignatureEndpointWorks)
 		EXPECT_FALSE(Candidate.m_Prefix.empty());
 }
 
-TEST_F(QmUpdateSurvey, SampleTimeoutKeepsAValidSlowPrefixAsLastResort)
+TEST_F(QmUpdateSurvey, SampleTimeoutRejectsIncompletePrefix)
 {
 	Begin();
 	m_vSamples[0]->Interrupted(PackageBytes(16 * 1024));
 	m_vSamples[1]->Reply(200, PackageBytes());
 	m_vSamples[2]->Reply(200, PackageBytes());
 	ASSERT_TRUE(m_Survey.Poll(m_Sources, 9));
-	ASSERT_EQ(m_Survey.Candidates().size(), 3U);
-	EXPECT_TRUE(m_Survey.Candidates().back().m_Prefix.empty());
+	ASSERT_EQ(m_Survey.Candidates().size(), 2U);
+	for(const auto &Candidate : m_Survey.Candidates())
+		EXPECT_FALSE(Candidate.m_Prefix.empty());
 }
 
 TEST_F(QmUpdateSurvey, RateLimitedSampleDoesNotBecomeADownloadCandidate)
