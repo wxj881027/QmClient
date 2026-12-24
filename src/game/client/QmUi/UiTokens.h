@@ -1504,10 +1504,12 @@ namespace ui_token::bind_menu
 	inline constexpr float PANEL_MIN_WIDTH = 360.0f;
 	inline constexpr float PANEL_MAX_WIDTH = 640.0f;
 	inline constexpr float PANEL_MAX_HEIGHT = 415.0f;
+	inline constexpr float PRACTICE_PANEL_MAX_HEIGHT = 520.0f;
 	inline constexpr int PANEL_MAX_VISIBLE_ROWS = 6;
 	inline constexpr int PREVIEW_MAX_VISIBLE_ROWS = 5;
 	inline constexpr float PREVIEW_HEIGHT_RATIO = 0.68f;
 	inline constexpr float PREVIEW_MIN_HEIGHT = 360.0f;
+	inline constexpr float PRACTICE_PREVIEW_MIN_HEIGHT = 520.0f;
 	inline constexpr float PREVIEW_MAX_HEIGHT = 560.0f;
 
 	inline constexpr float WHEEL_RADIUS_RATIO = 0.42f;
@@ -1523,6 +1525,13 @@ namespace ui_token::bind_menu
 	// 语录条目在标题下再带一行正文；正文超出由悬浮提示补全。
 	inline constexpr float CHAT_OPTION_ROW_HEIGHT_ROWS = 2.0f;
 	inline constexpr float PANEL_ROW_HEIGHT_ROWS = 3.0f;
+	// 练习菜单条目多，面板改成紧凑多列网格；每格只放单行名称，命令交给悬浮提示。
+	inline constexpr float PRACTICE_PANEL_ROW_HEIGHT_ROWS = 1.55f;
+	inline constexpr float PRACTICE_PANEL_HEADER_HEIGHT_ROWS = 0.95f;
+	inline constexpr float PRACTICE_PANEL_WIDTH_RATIO = 0.92f;
+	inline constexpr float PRACTICE_PANEL_WIDE_WIDTH = 420.0f;
+	inline constexpr int PRACTICE_PANEL_COLUMNS = 3;
+	inline constexpr int PRACTICE_PANEL_WIDE_COLUMNS = 4;
 	inline constexpr float ASSET_WHEEL_CARD_HEIGHT_ROWS = 3.2f;
 	inline constexpr float ASSET_PANEL_ROW_HEIGHT_ROWS = 3.8f;
 	// 资源卡片标题下的分类摘要：最多四行，剩余信息交给悬浮提示。

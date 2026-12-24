@@ -359,8 +359,9 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 		const float CornerRadius = std::min(6.0f, BoxH / 2.0f);
 		{
 			// 通知条和灵动岛/聊天 HUD 一样带背景模糊；作用域只包住本次底板，
-			// CUIRect::Draw 在颜色半透明时自动提交模糊层。
-			const CUiScopedGaussianBlur Blur(Ui());
+			// CUIRect::Draw 在颜色半透明时自动提交模糊层。模糊层必须跟通知条同 Alpha 淡出，
+			// 否则淡出时底板已透明、模糊底板仍保持全强度，看起来颜色叠层和边缘发白。
+			const CUiScopedGaussianBlur Blur(Ui(), Alpha);
 			Box.Draw(ApplyAlpha(BgColor, Alpha), IGraphics::CORNER_ALL, CornerRadius);
 		}
 

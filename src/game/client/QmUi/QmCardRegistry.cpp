@@ -259,6 +259,7 @@ namespace qm_card_registry
 			{"tclient:improved-anti-ping", "ddnet-prediction", false, "Improved anti ping", "improved anti ping tclient 改进版延迟补偿 平滑算法 稳定方向 不确定性 Gores", "Fine-tune improved anti-ping prediction"},
 			{"deck:tclient-bind-wheel-editor", "tclient-bind-wheel", false, "Bind Menus", "bind menu wheel panel identity chat custom assets preset skin tclient 绑定菜单 轮盘 面板 身份 语录 自定义 资源 贴图 皮肤 预设 绑定轮盘", "Configure identity, chat, assets, and custom bind menus"},
 			{"deck:tclient-bind-wheel-preview", "tclient-bind-wheel", false, "Preview", "preview bind menu wheel panel tclient", "Preview the bind menu layout and entries"},
+			{"deck:tclient-bind-wheel-practice", "tclient-bind-wheel", false, Localizable("Practice HUD"), "practice hud menu fast practice bind wheel trigger key options include exclude 练习 快速练习 练习模式 菜单 HUD 触发键 选项池", "Bind rescue, checkpoint, restart, teleport, recording, and practice-menu actions"},
 			{"deck:tclient-status-bar-settings", "tclient-status-bar", false, "Status Bar", "status bar tclient", "Adjust status bar position and text style"},
 			{"deck:tclient-status-bar-preview", "tclient-status-bar", false, "Preview", "preview status bar tclient", "Preview the composed status bar output"},
 			{"deck:tclient-chat-binds-kaomoji", "tclient-chat-binds", false, "Kaomoji", "chat binds kaomoji tclient", "Manage kaomoji chat shortcuts", nullptr, "deck:tclient-bind-wheel-editor"},

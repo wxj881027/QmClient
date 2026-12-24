@@ -1,8 +1,12 @@
 #include <game/client/components/qmclient/bind_menu_layout.h>
 #include <game/client/components/qmclient/bind_menu_preview.h>
 #include <game/client/components/qmclient/bindwheel_state.h>
+#include <game/client/components/qmclient/practice_menu.h>
 
 #include <gtest/gtest.h>
+
+#include <algorithm>
+#include <iterator>
 
 namespace
 {
@@ -63,13 +67,14 @@ TEST(QmBindWheelState, ActiveMenuCapturesWheelEventsWithBothPressAndRelease)
 		EXPECT_TRUE(State.CapturesMousePress({IInput::FLAG_PRESS | IInput::FLAG_RELEASE, Key, 0, {}}));
 }
 
-TEST(QmBindWheelState, ClickingAnEntryReturnsMouseInputToTheGame)
+TEST(QmBindWheelState, ClickingAnEntryKeepsMenuOpenUntilTriggerRelease)
 {
 	CQmBindWheelState State;
 	State.Open(qm_bind_menu::EMenu::CUSTOM);
 	State.ApplyClick(1);
 
-	EXPECT_FALSE(State.CapturesMousePress({IInput::FLAG_PRESS, KEY_MOUSE_1, 0, {}}));
+	EXPECT_TRUE(State.IsActive());
+	EXPECT_TRUE(State.CapturesMousePress({IInput::FLAG_PRESS, KEY_MOUSE_1, 0, {}}));
 }
 
 TEST(QmBindWheelState, ReleaseCommitsSelectionOnce)
@@ -162,14 +167,15 @@ TEST(QmBindWheelState, ReleaseActiveClosesEvenWhenMenuArgumentIsMissing)
 	EXPECT_FALSE(State.TakePendingBind().has_value());
 }
 
-TEST(QmBindWheelState, ClickAppliesSelectionAndCloses)
+TEST(QmBindWheelState, ClickAppliesSelectionAndStaysOpenUntilRelease)
 {
 	CQmBindWheelState State;
 	State.Open(qm_bind_menu::EMenu::CHAT);
 	State.ApplyClick(1);
-	EXPECT_FALSE(State.IsActive());
+	EXPECT_TRUE(State.IsActive());
 	EXPECT_EQ(State.TakePendingBind(), 1);
 	State.TriggerRelease(qm_bind_menu::EMenu::CHAT, 2);
+	EXPECT_FALSE(State.IsActive());
 	EXPECT_FALSE(State.TakePendingBind().has_value());
 }
 
@@ -424,4 +430,110 @@ TEST(QmBindWheelState, AssetMenuReservesMorePreviewHeight)
 	const auto AssetWheel = qm_bind_menu_preview::BuildLayout(Area, qm_bind_menu::ELayout::WHEEL, 4, 0, 1.0f, true,
 		qm_bind_menu::EMenu::ASSETS);
 	EXPECT_GT(AssetWheel.m_WheelCardHeight, Wheel.m_WheelCardHeight);
+}
+
+TEST(QmPracticeMenu, FastPracticeIsSupersetOfCommonPracticeOptions)
+{
+	EXPECT_GT(std::size(qm_practice_menu::s_aFastPracticeEntries), std::size(qm_practice_menu::s_aPracticeEntries));
+	for(const auto &Common : qm_practice_menu::s_aPracticeEntries)
+	{
+		const bool InFast = std::any_of(std::begin(qm_practice_menu::s_aFastPracticeEntries),
+			std::end(qm_practice_menu::s_aFastPracticeEntries), [&](const auto &Entry) {
+				return str_comp(Entry.m_pCommand, Common.m_pCommand) == 0;
+			});
+		EXPECT_TRUE(InFast) << Common.m_pCommand;
+	}
+	for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
+	{
+		EXPECT_TRUE(qm_practice_menu::IsOptionAvailable(Index, true, 0));
+		EXPECT_EQ(qm_practice_menu::IsOptionAvailable(Index, false, 0), !qm_practice_menu::s_aOptions[Index].m_FastOnly);
+	}
+}
+
+TEST(QmPracticeMenu, HiddenMaskRemovesAnOptionFromBothModes)
+{
+	const unsigned Hidden = 1u << 0;
+	for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
+		EXPECT_EQ(qm_practice_menu::IsOptionAvailable(Index, true, Hidden), Index != 0);
+	EXPECT_FALSE(qm_practice_menu::IsOptionAvailable(qm_practice_menu::NUM_OPTIONS, true, 0));
+}
+
+TEST(QmPracticeMenu, ToggleEntriesSwitchNameCommandAndPoolLabel)
+{
+	size_t ToggleCount = 0;
+	for(const auto &Entry : qm_practice_menu::s_aOptions)
+	{
+		if(Entry.m_pActiveName == nullptr)
+			continue;
+		++ToggleCount;
+		EXPECT_NE(Entry.m_pPoolName, nullptr);
+		EXPECT_STRNE(Entry.m_pName, Entry.m_pActiveName);
+		EXPECT_NE(Entry.m_pActiveCommand, nullptr);
+		EXPECT_EQ(str_comp(qm_practice_menu::DisplayName(Entry, 0), Entry.m_pName), 0);
+		EXPECT_EQ(str_comp(qm_practice_menu::Command(Entry, 0), Entry.m_pCommand), 0);
+		EXPECT_EQ(str_comp(qm_practice_menu::DisplayName(Entry, Entry.m_Toggle), Entry.m_pActiveName), 0);
+		EXPECT_EQ(str_comp(qm_practice_menu::Command(Entry, Entry.m_Toggle), Entry.m_pActiveCommand), 0);
+		EXPECT_EQ(str_comp(qm_practice_menu::PoolName(Entry), Entry.m_pPoolName), 0);
+	}
+	EXPECT_GT(ToggleCount, 0u);
+
+	const auto FastPractice = std::find_if(std::begin(qm_practice_menu::s_aOptions), std::end(qm_practice_menu::s_aOptions),
+		[](const auto &Entry) { return Entry.m_Toggle == static_cast<qm_practice_menu::TToggleMask>(qm_practice_menu::EToggle::FAST_PRACTICE); });
+	ASSERT_NE(FastPractice, std::end(qm_practice_menu::s_aOptions));
+	EXPECT_FALSE(FastPractice->m_FastOnly);
+}
+
+TEST(QmPracticeMenu, CompactPanelFitsAllOptionsInAGrid)
+{
+	const CUIRect Area{0.0f, 0.0f, 600.0f, 520.0f};
+	const auto Layout = qm_bind_menu_preview::BuildLayout(Area, qm_bind_menu::ELayout::PANEL,
+		(int)qm_practice_menu::NUM_OPTIONS, 0, 1.0f, false, qm_bind_menu::EMenu::PRACTICE);
+	EXPECT_GT(Layout.m_Columns, 1);
+	EXPECT_EQ(Layout.m_TotalRows, ((int)qm_practice_menu::NUM_OPTIONS + Layout.m_Columns - 1) / Layout.m_Columns);
+	EXPECT_EQ(Layout.m_VisibleRows, Layout.m_TotalRows);
+	EXPECT_GT(Layout.m_CellWidth, 0.0f);
+
+	const vec2 FirstCell{Layout.m_Rows.x + Layout.m_CellWidth * 0.5f, Layout.m_Rows.y + Layout.m_RowHeight * 0.5f};
+	const vec2 SecondColumnCell{FirstCell.x + Layout.m_CellWidth + Layout.m_ColumnSpacing, FirstCell.y};
+	EXPECT_EQ(qm_bind_menu_preview::HitTest(Layout, FirstCell, (int)qm_practice_menu::NUM_OPTIONS, 0), 0);
+	EXPECT_EQ(qm_bind_menu_preview::HitTest(Layout, SecondColumnCell, (int)qm_practice_menu::NUM_OPTIONS, 0), 1);
+	const vec2 ColumnGap{Layout.m_Rows.x + Layout.m_CellWidth + Layout.m_ColumnSpacing * 0.5f, FirstCell.y};
+	EXPECT_EQ(qm_bind_menu_preview::HitTest(Layout, ColumnGap, (int)qm_practice_menu::NUM_OPTIONS, 0), -1);
+}
+
+TEST(QmPracticeMenu, GroupedPanelDrawsCategoryHeadersAndAllOptions)
+{
+	std::array<const char *, qm_practice_menu::NUM_OPTIONS> aCategories{};
+	for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
+		aCategories[Index] = qm_practice_menu::CategoryName(qm_practice_menu::s_aOptions[Index].m_Category);
+
+	// 卡片预览的典型可用尺寸：分类标题 + 全部快速练习条目应能一次显示完。
+	const CUIRect Area{0.0f, 0.0f, 500.0f, 520.0f};
+	const auto Layout = qm_bind_menu_preview::BuildLayout(Area, qm_bind_menu::ELayout::PANEL,
+		(int)qm_practice_menu::NUM_OPTIONS, 0, 1.0f, false, qm_bind_menu::EMenu::PRACTICE, aCategories.data());
+	EXPECT_FALSE(Layout.m_PanelRows.empty());
+	EXPECT_EQ(Layout.m_VisibleRows, Layout.m_TotalRows);
+	int HeaderCount = 0;
+	int OptionCount = 0;
+	for(const auto &Row : Layout.m_PanelRows)
+	{
+		if(Row.m_Header)
+		{
+			++HeaderCount;
+			EXPECT_NE(Row.m_pCategory, nullptr);
+			continue;
+		}
+		for(int Column = 0; Column < Row.m_OptionCount; ++Column)
+			EXPECT_GE(Row.m_aOptions[Column], 0);
+		OptionCount += Row.m_OptionCount;
+	}
+	EXPECT_GT(HeaderCount, 1);
+	EXPECT_EQ(OptionCount, (int)qm_practice_menu::NUM_OPTIONS);
+
+	// 分类标题不触发选择；标题下第一条可用。
+	const vec2 HeaderMouse{Layout.m_Rows.x + 4.0f, Layout.m_Rows.y + Layout.m_HeaderRowHeight * 0.5f};
+	EXPECT_EQ(qm_bind_menu_preview::HitTest(Layout, HeaderMouse, (int)qm_practice_menu::NUM_OPTIONS, 0), -1);
+	const vec2 FirstOptionMouse{Layout.m_Rows.x + Layout.m_CellWidth * 0.5f,
+		Layout.m_Rows.y + Layout.m_HeaderRowHeight + Layout.m_RowSpacing + Layout.m_RowHeight * 0.5f};
+	EXPECT_EQ(qm_bind_menu_preview::HitTest(Layout, FirstOptionMouse, (int)qm_practice_menu::NUM_OPTIONS, 0), 0);
 }

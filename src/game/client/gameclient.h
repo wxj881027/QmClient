@@ -1498,6 +1498,8 @@ public:
 
 	float CharacterIntraTick(int ClientId) const;
 	bool SpectatorInterpolationActive() const { return m_SpectatorInterpolation.Active(); }
+	// 当前输入事件是否来自按住按键的自动重复。
+	bool QmInputDispatchRepeat() const { return m_QmInputDispatchRepeat; }
 	vec2 GetSmoothPos(int ClientId);
 	vec2 GetFreezePos(int ClientId);
 	vec2 GetFastInputPos(int ClientId);

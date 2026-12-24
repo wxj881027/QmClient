@@ -8,6 +8,7 @@
 #include <game/client/component.h>
 #include <game/client/components/qmclient/bind_menu_preview.h>
 #include <game/client/components/qmclient/bindwheel_state.h>
+#include <game/client/components/qmclient/practice_menu.h>
 #include <game/client/components/qmclient/wheel_presets.h>
 
 #include <map>
@@ -127,10 +128,13 @@ public:
 	qm_bind_menu::EMenu MenuForBind(int Index);
 	const qm_wheel_presets::SPreset *PresetForBind(int Index);
 	const qm_wheel_presets::SPreset *PresetForCommand(const char *pCommand);
+	// 当前练习角色处于哪些开关状态（单人、深冻、各类武器等），用于菜单条目和预览显示主动作名。
+	qm_practice_menu::TToggleMask PracticeMenuToggleMask() const;
 
 private:
 	// 练习菜单条目按当前上下文临时生成，不写入 bind 配置；只在 PRACTICE 菜单打开时使用。
 	std::vector<CBind> m_vPracticeBinds;
+	std::vector<const char *> m_vPracticeCategories;
 
 	void OpenMenu(qm_bind_menu::EMenu Menu);
 	void OpenWheel(int Wheel);

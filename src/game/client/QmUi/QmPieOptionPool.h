@@ -26,7 +26,7 @@ struct SQmPieOptionChip
 
 struct SQmPieOptionPoolLayout
 {
-	static constexpr int MAX_CHIPS = 16;
+	static constexpr int MAX_CHIPS = 32;
 	CUIRect m_Container{};
 	SQmPieOptionChip m_aChips[MAX_CHIPS]{};
 	int m_Count = 0;
@@ -34,14 +34,20 @@ struct SQmPieOptionPoolLayout
 	float m_Height = 0.0f;
 };
 
-// 单个胶囊的宽度：左右内边距 + 色点 + 间距 + 图标盒 + 图标间距 + 文本宽。
+// 单个胶囊的宽度：左右内边距 + 可选色点 + 间距 + 可选图标盒 + 图标间距 + 文本宽。
+// 饼菜单显示色点和图标；练习菜单没有颜色设置和图标，调用点显式关闭对应占位。
 // 文本宽由调用点按正文字号量好后传入，池内不再量字。
-inline float QmPieOptionChipWidth(float TextWidth, float BodySize)
+inline float QmPieOptionChipWidth(float TextWidth, float BodySize, bool ShowDot = true, bool ShowIcon = true)
 {
 	const float PadX = ui_token::control::PadX(BodySize);
 	const float Dot = ui_token::control::IconBox(BodySize) * 0.5f;
 	const float Icon = ui_token::control::IconBox(BodySize);
-	return PadX * 2.0f + Dot + ui_token::spacing::XS + Icon + ui_token::control::IconTextGap(BodySize) + std::max(0.0f, TextWidth);
+	float Width = PadX * 2.0f + std::max(0.0f, TextWidth);
+	if(ShowDot)
+		Width += Dot + ui_token::spacing::XS;
+	if(ShowIcon)
+		Width += Icon + ui_token::control::IconTextGap(BodySize);
+	return Width;
 }
 
 // 解一个池的几何：Area 是池容器的矩形（宽由调用点给定，高会被覆盖成算出来的高度）。
@@ -121,10 +127,10 @@ struct SQmPieOptionPoolDrag
 	bool Active() const { return m_Pool >= 0; }
 };
 
-// 一个选项胶囊：色点 + 图标 + 名字。悬浮与拖动都用同一档白色描边，不跟随选项颜色，
-// 否则一堆红/紫胶囊会把「可拖动」读成「错误」或「已选中」。
+// 一个选项胶囊：可选色点 + 可选图标 + 名字。常态不要边框；悬浮/拖动时才提亮背景并加边框，
+// 读起来像普通按钮的悬浮反馈，也不跟随选项颜色。
 inline bool QmDrawPieOptionChip(const IUiContext &Ctx, const CUIRect &Rect, const char *pLabel, const char *pIcon,
-	ColorRGBA OptionColor, float BodySize, bool Hovered, bool Dragging)
+	ColorRGBA OptionColor, float BodySize, bool Hovered, bool Dragging, bool ShowDot = true)
 {
 	if(Ctx.m_pUi == nullptr)
 		return false;
@@ -133,8 +139,8 @@ inline bool QmDrawPieOptionChip(const IUiContext &Ctx, const CUIRect &Rect, cons
 	{
 		const bool Active = Hovered || Dragging;
 		const ColorRGBA Fill = Active ? ui_token::color::TINT_ROW_ACTIVE : ui_token::color::TINT_PART;
-		const ColorRGBA Border = Active ? ui_token::feedback::ACTIVE_BORDER : ui_token::color::BORDER_SUBTLE;
-		DrawRoundedSurface(Ctx, Rect, Fill, Border, ui_token::radius::PILL, ui_token::feedback::ICON_BORDER_WIDTH);
+		const ColorRGBA Border = Active ? ui_token::feedback::ACTIVE_BORDER : ui_token::color::COLOR_TRANSPARENT;
+		DrawRoundedSurface(Ctx, Rect, Fill, Border, ui_token::radius::PILL, Active ? ui_token::feedback::ICON_BORDER_WIDTH : 0.0f);
 
 		const float PadX = ui_token::control::PadX(BodySize);
 		const float Dot = ui_token::control::IconBox(BodySize) * 0.5f;
@@ -143,10 +149,13 @@ inline bool QmDrawPieOptionChip(const IUiContext &Ctx, const CUIRect &Rect, cons
 		Cursor.x += PadX;
 		Cursor.w = std::max(0.0f, Cursor.w - PadX);
 
-		CUIRect DotRect{Cursor.x, Rect.y + (Rect.h - Dot) * 0.5f, Dot, Dot};
-		DrawRoundedSurface(Ctx, DotRect, OptionColor, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::PILL);
-		Cursor.x += Dot + ui_token::spacing::XS;
-		Cursor.w = std::max(0.0f, Cursor.w - Dot - ui_token::spacing::XS);
+		if(ShowDot)
+		{
+			CUIRect DotRect{Cursor.x, Rect.y + (Rect.h - Dot) * 0.5f, Dot, Dot};
+			DrawRoundedSurface(Ctx, DotRect, OptionColor, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::PILL);
+			Cursor.x += Dot + ui_token::spacing::XS;
+			Cursor.w = std::max(0.0f, Cursor.w - Dot - ui_token::spacing::XS);
+		}
 
 		// 图标沿用预览里的画法：临时切到图标字体，量出真实宽高后居中，再切回正文。
 		ITextRender *pText = Ctx.m_pUi->TextRender();
@@ -161,9 +170,9 @@ inline bool QmDrawPieOptionChip(const IUiContext &Ctx, const CUIRect &Rect, cons
 			Ctx.m_pUi->DoLabel(&IconRect, pIcon, Icon, TEXTALIGN_MC);
 			pText->SetFontPreset(PreviousPreset);
 			pText->TextColor(PreviousColor);
+			Cursor.x += Icon + ui_token::control::IconTextGap(BodySize);
+			Cursor.w = std::max(0.0f, Cursor.w - Icon - ui_token::control::IconTextGap(BodySize));
 		}
-		Cursor.x += Icon + ui_token::control::IconTextGap(BodySize);
-		Cursor.w = std::max(0.0f, Cursor.w - Icon - ui_token::control::IconTextGap(BodySize));
 
 		SLabelProperties Props;
 		Props.m_MaxWidth = Cursor.w;

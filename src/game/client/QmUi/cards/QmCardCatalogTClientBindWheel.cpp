@@ -10,6 +10,7 @@
 
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmEntryListEditor.h>
+#include <game/client/QmUi/QmPieOptionPool.h>
 #include <game/client/QmUi/QmTextSwap.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsCard.h>
@@ -28,6 +29,7 @@
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/bind_menu.h>
 #include <game/client/components/qmclient/bind_menu_preview.h>
+#include <game/client/components/qmclient/practice_menu.h>
 #include <game/client/components/qmclient/settings_asset_image_job.h>
 #include <game/client/components/qmclient/wheel_presets.h>
 #include <game/client/components/skins.h>
@@ -1147,6 +1149,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	static qm_entry_list_editor::SState s_WheelList;
 	static std::vector<qm_entry_list_editor::SItem> s_vWheelItems;
 	static std::vector<std::string> s_vWheelLabels;
+	// 练习 HUD 卡片的独立预览与选项池状态，不与轮盘预览卡片共用。
+	static int s_PracticePreviewMode = 1;
+	static SQmPieOptionPoolDrag s_PracticePoolDrag;
+	static CButtonContainer s_PracticeReaderButton, s_PracticeClearButton;
+	static CButtonContainer s_aPracticePreviewButtons[2];
 
 	auto &BindWheel = GameClient()->m_BindWheel;
 	auto &IdentityEdit = IdentityEditor();
@@ -1439,6 +1446,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				Swap = qm_text_swap::Resolve(InputCtx, *pSwap, SwapKey, SwapContentId, pInput->GetString());
 				Options.m_TextAlpha = pInput->IsActive() ? 1.0f : Swap.m_Progress;
 				Options.m_TextOffsetY = pInput->IsActive() ? 0.0f : qm_text_swap::ToOffsetY(Swap);
+				Options.m_DefaultTextTransition = false;
 			}
 			ui_widget::SInputFieldLayout FieldLayout;
 			ui_widget::InputField(InputCtx, pInput, Control, Options, &FieldLayout);
@@ -1921,7 +1929,10 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	uint64_t CardRevision = ((uint64_t)vBinds.size() << 8) ^ (uint64_t)s_Wheel ^ ((uint64_t)(SelectedSource + 1) << 16) ^
 				((uint64_t)BindWheel.m_vWheels.size() << 24) ^ (uint64_t)WheelLayout ^
 				((uint64_t)Menu << 40) ^ ((uint64_t)s_EntryEditMode << 44) ^
-				((uint64_t)(s_EntryEditSource + 1) << 52);
+				((uint64_t)(s_EntryEditSource + 1) << 52) ^
+				((uint64_t)(unsigned)g_Config.m_QmPracticeMenuHidden << 56) ^
+				((uint64_t)s_PracticePreviewMode) ^
+				(static_cast<uint64_t>(BindWheel.PracticeMenuToggleMask()) * 1099511628211ULL);
 	if(Menu == qm_bind_menu::EMenu::IDENTITY)
 	{
 		CardRevision = CardRevision * 1099511628211ULL ^ static_cast<uint64_t>(IdentityNeedsTitle());
@@ -1931,6 +1942,248 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	}
 	if(Pass == qm_card_catalog::ETClientCardPass::REVISION)
 		return {0.0f, CardRevision};
+	if(str_comp(pStableId, "deck:tclient-bind-wheel-practice") == 0)
+	{
+		const float SavedY = Content.y;
+		const float RowGap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
+		const float BodySize = Metrics.m_BodySize;
+		const float LineHeight = Metrics.m_LineHeight;
+		CSettingsContentLayoutFlow Flow(Content);
+		CUIRect Row;
+
+		if(Flow.Control("practice-hud-trigger", Metrics.m_ButtonHeight, Row, RowGap))
+			DoLine_KeyReader(Row, s_PracticeReaderButton, s_PracticeClearButton, Localize("Trigger key"),
+				qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), BodySize);
+
+		if(Flow.Control("practice-hud-preview-mode", Metrics.m_ButtonHeight, Row, RowGap))
+		{
+			CUIRect Label, Control;
+			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+			DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, "practice-hud-preview-mode-label", &Label, Localize("Preview"),
+				BodySize, TEXTALIGN_ML);
+			const char *apLabels[] = {Localize("Practice"), Localize("Fast practice")};
+			const int NewMode = DoSegmentedChoice(s_aPracticePreviewButtons, apLabels, 2, s_PracticePreviewMode, Control,
+				ui_token::radius::BASE, nullptr, BodySize);
+			if(CanInput && NewMode != s_PracticePreviewMode)
+				s_PracticePreviewMode = NewMode;
+		}
+
+		CUIRect Preview;
+		const float PreviewHeight = std::clamp(Content.w * ui_token::bind_menu::PREVIEW_HEIGHT_RATIO,
+			ui_token::bind_menu::PRACTICE_PREVIEW_MIN_HEIGHT * UiScale, ui_token::bind_menu::PREVIEW_MAX_HEIGHT * UiScale);
+		if(Flow.Control("practice-hud-preview", PreviewHeight, Preview, RowGap) && !ReadOnly && Flow.Drawing())
+		{
+			const bool FastPractice = s_PracticePreviewMode != 0;
+			const unsigned Hidden = static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden);
+			qm_practice_menu::TToggleMask ToggleMask = BindWheel.PracticeMenuToggleMask();
+			const qm_practice_menu::TToggleMask FastPracticeBit = static_cast<qm_practice_menu::TToggleMask>(qm_practice_menu::EToggle::FAST_PRACTICE);
+			ToggleMask = FastPractice ? (ToggleMask | FastPracticeBit) : (ToggleMask & ~FastPracticeBit);
+			std::vector<qm_bind_menu_preview::SOption> vOptions;
+			std::vector<const char *> vOptionCategories;
+			vOptions.reserve(qm_practice_menu::NUM_OPTIONS);
+			vOptionCategories.reserve(qm_practice_menu::NUM_OPTIONS);
+			for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
+			{
+				if(!qm_practice_menu::IsOptionAvailable(Index, FastPractice, Hidden))
+					continue;
+				const auto &Entry = qm_practice_menu::s_aOptions[Index];
+				const char *pCategory = Localize(qm_practice_menu::CategoryName(Entry.m_Category));
+				vOptions.push_back({Localize(qm_practice_menu::DisplayName(Entry, ToggleMask)), qm_practice_menu::Command(Entry, ToggleMask), nullptr, false, pCategory});
+				vOptionCategories.push_back(pCategory);
+			}
+			const auto Layout = qm_bind_menu_preview::BuildLayout(Preview, qm_bind_menu::ELayout::PANEL, (int)vOptions.size(), 0, UiScale, false,
+				qm_bind_menu::EMenu::PRACTICE, vOptionCategories.empty() ? nullptr : vOptionCategories.data());
+			const vec2 PreviewMouse = Ui()->MousePos();
+			const int Hovered = Ui()->VisualMouseHovered(&Preview) ?
+						    qm_bind_menu_preview::HitTest(Layout, PreviewMouse, (int)vOptions.size(), 0) :
+						    -1;
+			qm_bind_menu_preview::Render(Ui(), GameClient(), Layout, qm_bind_menu::EMenu::PRACTICE, vOptions.data(),
+				(int)vOptions.size(), Hovered, 0, UiScale, 1.0f,
+				FastPractice ? Localize("Fast practice") : Localize("Practice"));
+		}
+
+		const unsigned Hidden = static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden);
+		std::array<int, qm_practice_menu::NUM_OPTIONS> aInOptions{}, aOutOptions{};
+		float aInWidths[qm_practice_menu::NUM_OPTIONS] = {};
+		float aOutWidths[qm_practice_menu::NUM_OPTIONS] = {};
+		int InCount = 0;
+		int OutCount = 0;
+		for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS; ++Index)
+		{
+			const char *pLabel = Localize(qm_practice_menu::PoolName(qm_practice_menu::s_aOptions[Index]));
+			// 练习选项池没有颜色点，也没有图标：胶囊只按文本加左右内边距收紧。
+			const float Width = QmPieOptionChipWidth(TextRender()->TextWidth(BodySize, pLabel), BodySize, false, false);
+			if(qm_practice_menu::IsOptionHidden(Hidden, Index))
+			{
+				aOutOptions[OutCount] = (int)Index;
+				aOutWidths[OutCount++] = Width;
+			}
+			else
+			{
+				aInOptions[InCount] = (int)Index;
+				aInWidths[InCount++] = Width;
+			}
+		}
+		const SQmPieOptionPoolLayout MeasuredIn = QmResolvePieOptionPool({0.0f, 0.0f, Content.w, 0.0f}, InCount,
+			aInWidths, LineHeight, BodySize);
+		const SQmPieOptionPoolLayout MeasuredOut = QmResolvePieOptionPool({0.0f, 0.0f, Content.w, 0.0f}, OutCount,
+			aOutWidths, LineHeight, BodySize);
+		SQmPieOptionPoolLayout InLayout{};
+		SQmPieOptionPoolLayout OutLayout{};
+
+		const auto RenderPracticePool = [&](const char *pPoolId, const char *pHeading, const char *pEmptyText, const char *pChipTooltip,
+							float PoolHeight, const std::array<int, qm_practice_menu::NUM_OPTIONS> &Order, int Count,
+							const float *pChipWidths, SQmPieOptionPoolLayout &OutPool, bool InPool) {
+			char aHeadingId[96];
+			str_format(aHeadingId, sizeof(aHeadingId), "%s-heading", pPoolId);
+			if(Flow.Control(aHeadingId, BodySize, Row, RowGap))
+				DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, aHeadingId, &Row, Localize(pHeading), BodySize, TEXTALIGN_ML);
+			if(Flow.Control(pPoolId, PoolHeight, Row, RowGap))
+			{
+				OutPool = QmResolvePieOptionPool(Row, Count, pChipWidths, LineHeight, BodySize);
+				if(Flow.Drawing())
+				{
+					DrawRoundedSurface(Ui(), OutPool.m_Container, ui_token::color::PREVIEW_BACKDROP, ui_token::color::COLOR_TRANSPARENT,
+						ui_token::radius::MENU, 0.0f);
+					if(OutPool.m_Count == 0)
+					{
+						CUIRect EmptyRow = OutPool.m_Container;
+						SLabelProperties EmptyProps;
+						EmptyProps.SetColor(ui_token::color::TEXT_DISABLED);
+						Ui()->DoLabel(&EmptyRow, Localize(pEmptyText), BodySize, TEXTALIGN_MC, EmptyProps);
+					}
+				}
+				for(int Slot = 0; Slot < OutPool.m_Count; ++Slot)
+				{
+					const int Option = Order[Slot];
+					const auto &Entry = qm_practice_menu::s_aOptions[Option];
+					const bool Dragged = Ui()->IsActiveItem(&s_PracticePoolDrag) && s_PracticePoolDrag.m_Option == Option;
+					if(Flow.Drawing())
+						QmDrawPieOptionChip(SettingsUiContext("settings_tclient_practice_option_pool"), OutPool.m_aChips[Slot].m_Rect,
+							Localize(qm_practice_menu::PoolName(Entry)), nullptr,
+							InPool ? ui_token::color::ACCENT_PRIMARY : ui_token::color::TEXT_SECONDARY,
+							BodySize, Ui()->VisualMouseHovered(&OutPool.m_aChips[Slot].m_Rect), Dragged, false);
+					if(!ReadOnly)
+						GameClient()->m_Tooltips.DoToolTip(&Entry, &OutPool.m_aChips[Slot].m_Rect, Localize(pChipTooltip));
+				}
+			}
+		};
+		RenderPracticePool("practice-pool-in", "Included in practice menu", "Drag options here to show them",
+			"Drag to the other list to hide this option", MeasuredIn.m_Height, aInOptions, InCount, aInWidths, InLayout, true);
+		RenderPracticePool("practice-pool-out", "Excluded from practice menu", "Drag options here to hide them",
+			"Drag to the other list to include this option", MeasuredOut.m_Height, aOutOptions, OutCount, aOutWidths, OutLayout, false);
+
+		const bool HasPools = InLayout.m_Container.w > 0.0f && OutLayout.m_Container.w > 0.0f;
+		if(CanInput && s_PracticePoolDrag.Active() &&
+			(!HasPools || !Ui()->CheckActiveItem(&s_PracticePoolDrag) || Ui()->MouseButtonClicked(0)))
+		{
+			if(Ui()->IsActiveItem(&s_PracticePoolDrag))
+				Ui()->SetActiveItem(nullptr);
+			s_PracticePoolDrag.Reset();
+		}
+		if(CanInput && HasPools)
+		{
+			const auto HitTestPool = [&](const SQmPieOptionPoolLayout &Pool, const std::array<int, qm_practice_menu::NUM_OPTIONS> &Order, int &Option) {
+				for(int Slot = 0; Slot < Pool.m_Count; ++Slot)
+				{
+					if(Ui()->MouseHovered(&Pool.m_aChips[Slot].m_Rect))
+					{
+						Option = Order[Slot];
+						return true;
+					}
+				}
+				return false;
+			};
+			int HoverOption = -1;
+			int HoverPool = -1;
+			if(HitTestPool(InLayout, aInOptions, HoverOption))
+				HoverPool = 0;
+			else if(HitTestPool(OutLayout, aOutOptions, HoverOption))
+				HoverPool = 1;
+			int HoverContainer = -1;
+			if(HoverPool < 0)
+			{
+				if(Ui()->MouseHovered(&InLayout.m_Container))
+					HoverContainer = 0;
+				else if(Ui()->MouseHovered(&OutLayout.m_Container))
+					HoverContainer = 1;
+			}
+			if(!s_PracticePoolDrag.Active() && Ui()->MouseButtonClicked(0) && HoverPool >= 0 && HoverOption >= 0)
+			{
+				Ui()->SetActiveItem(&s_PracticePoolDrag);
+				s_PracticePoolDrag.m_Pool = HoverPool;
+				s_PracticePoolDrag.m_Option = HoverOption;
+				s_PracticePoolDrag.m_Start = Ui()->MousePos();
+				const SQmPieOptionPoolLayout &SourcePool = HoverPool == 0 ? InLayout : OutLayout;
+				s_PracticePoolDrag.m_GhostRect = {0.0f, 0.0f, 0.0f, 0.0f};
+				for(int Slot = 0; Slot < SourcePool.m_Count; ++Slot)
+				{
+					const int Option = HoverPool == 0 ? aInOptions[Slot] : aOutOptions[Slot];
+					if(Option == HoverOption)
+					{
+						s_PracticePoolDrag.m_GhostRect = SourcePool.m_aChips[Slot].m_Rect;
+						s_PracticePoolDrag.m_GrabOffset = Ui()->MousePos() -
+										  vec2(SourcePool.m_aChips[Slot].m_Rect.x, SourcePool.m_aChips[Slot].m_Rect.y);
+						break;
+					}
+				}
+				s_PracticePoolDrag.m_Dragging = false;
+			}
+			if(s_PracticePoolDrag.Active() && Ui()->MouseButton(0))
+			{
+				if(!s_PracticePoolDrag.m_Dragging && distance(Ui()->MousePos(), s_PracticePoolDrag.m_Start) > ui_token::spacing::XS)
+					s_PracticePoolDrag.m_Dragging = true;
+			}
+			else if(s_PracticePoolDrag.Active())
+			{
+				const auto SetHidden = [](int Option, bool HiddenValue) {
+					const unsigned Bit = 1u << Option;
+					unsigned Mask = static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden);
+					Mask = HiddenValue ? (Mask | Bit) : (Mask & ~Bit);
+					g_Config.m_QmPracticeMenuHidden = static_cast<int>(Mask);
+				};
+				int TargetPool = HoverPool >= 0 ? HoverPool : HoverContainer;
+				if(TargetPool < 0)
+					TargetPool = s_PracticePoolDrag.m_Pool;
+				if(s_PracticePoolDrag.m_Option >= 0 && TargetPool != s_PracticePoolDrag.m_Pool)
+					SetHidden(s_PracticePoolDrag.m_Option, TargetPool != 0);
+				else if(!s_PracticePoolDrag.m_Dragging && s_PracticePoolDrag.m_Option >= 0)
+					SetHidden(s_PracticePoolDrag.m_Option, (g_Config.m_QmPracticeMenuHidden & (1 << s_PracticePoolDrag.m_Option)) == 0);
+				Ui()->SetActiveItem(nullptr);
+				s_PracticePoolDrag.Reset();
+			}
+		}
+
+		if(Flow.Drawing() && Ui()->IsActiveItem(&s_PracticePoolDrag) && s_PracticePoolDrag.m_Dragging)
+		{
+			int TargetPool = -1;
+			if(Ui()->MouseHovered(&InLayout.m_Container))
+				TargetPool = 0;
+			else if(Ui()->MouseHovered(&OutLayout.m_Container))
+				TargetPool = 1;
+			if(TargetPool >= 0)
+			{
+				const CUIRect &TargetRect = TargetPool == 0 ? InLayout.m_Container : OutLayout.m_Container;
+				DrawRoundedSurface(Ui(), TargetRect, ui_token::color::COLOR_TRANSPARENT, ui_token::feedback::ACTIVE_BORDER,
+					ui_token::radius::MENU, ui_token::feedback::ICON_BORDER_WIDTH);
+			}
+			if(s_PracticePoolDrag.m_Option >= 0 && s_PracticePoolDrag.m_GhostRect.w > 0.0f)
+			{
+				const auto &Entry = qm_practice_menu::s_aOptions[s_PracticePoolDrag.m_Option];
+				CUIRect Ghost = s_PracticePoolDrag.m_GhostRect;
+				Ghost.x = Ui()->MousePos().x - s_PracticePoolDrag.m_GrabOffset.x;
+				Ghost.y = Ui()->MousePos().y - s_PracticePoolDrag.m_GrabOffset.y;
+				CUIRect GhostShadow = Ghost;
+				GhostShadow.x += ui_token::elevation::SHADOW_X_LOW;
+				GhostShadow.y += ui_token::elevation::SHADOW_Y_MED;
+				DrawRoundedSurface(Ui(), GhostShadow, ui_token::color::SURFACE_SHADOW, ui_token::color::COLOR_TRANSPARENT,
+					ui_token::radius::PILL);
+				QmDrawPieOptionChip(SettingsUiContext("settings_tclient_practice_option_pool"), Ghost, Localize(Entry.m_pName),
+					nullptr, ui_token::color::ACCENT_PRIMARY, BodySize, true, true, false);
+			}
+		}
+		return {Content.y - SavedY, CardRevision};
+	}
 	if(str_comp(pStableId, "deck:tclient-bind-wheel-editor") == 0)
 	{
 		const float SavedY = Content.y;

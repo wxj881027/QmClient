@@ -289,7 +289,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 			OutLayout = QmResolvePieOptionPool(Row, Count, pChipWidths, LineHeight, BodySize);
 			if(Flow.Drawing())
 			{
-				DrawRoundedSurface(Ui(), OutLayout.m_Container, ui_token::color::PREVIEW_BACKDROP, ui_token::color::BORDER_SUBTLE, ui_token::radius::MENU, 0.0f);
+				DrawRoundedSurface(Ui(), OutLayout.m_Container, ui_token::color::PREVIEW_BACKDROP, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::MENU, 0.0f);
 				if(OutLayout.m_Count == 0)
 				{
 					CUIRect EmptyRow = OutLayout.m_Container;
@@ -305,7 +305,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 				if(Flow.Drawing())
 					QmDrawPieOptionChip(SettingsUiContext("settings_qmclient_pie_option_pool"), OutLayout.m_aChips[Slot].m_Rect, Entry.m_pName, Entry.m_pIcon,
 						color_cast<ColorRGBA>(ColorHSLA(*Entry.m_pColorValue, Entry.m_Alpha)), BodySize,
-						Ui()->MouseHovered(&OutLayout.m_aChips[Slot].m_Rect), Dragged);
+						Ui()->VisualMouseHovered(&OutLayout.m_aChips[Slot].m_Rect), Dragged);
 				// 色点/图标/名字都不是独立热区：整个胶囊只有一条 tooltip 说明「拖到另一池」。
 				if(!PrewarmOnly)
 					GameClient()->m_Tooltips.DoToolTip(Entry.m_pColorValue, &OutLayout.m_aChips[Slot].m_Rect, Localize(pChipTooltip));

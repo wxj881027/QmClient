@@ -154,12 +154,24 @@ inline constexpr SKnownBindAction s_aCommonBindActions[] = {
 	{EBindOptionGroup::COMMON, Localizable("Right jump"), "+right; +jump"},
 };
 
+inline constexpr size_t FAST_PRACTICE_BIND_ACTION_COUNT = [] {
+	size_t Result = 1;
+	for(const auto &Entry : qm_practice_menu::s_aFastPracticeEntries)
+		Result += Entry.m_pActiveName != nullptr ? 2 : 1;
+	return Result;
+}();
+
 inline constexpr auto s_aFastPracticeBindActions = [] {
-	std::array<SKnownBindAction, 1 + std::size(qm_practice_menu::s_aFastPracticeEntries)> aActions{};
-	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Toggle main-world ghost"), "toggle qm_fast_practice_show_main_world 0 1"};
+	std::array<SKnownBindAction, FAST_PRACTICE_BIND_ACTION_COUNT> aActions{};
+	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Practice menu"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),
+		Localizable("Hold to open the practice menu. Fast practice is a superset of the common practice entries.")};
 	size_t Index = 1;
 	for(const auto &Entry : qm_practice_menu::s_aFastPracticeEntries)
+	{
 		aActions[Index++] = {EBindOptionGroup::FAST_PRACTICE, Entry.m_pName, Entry.m_pCommand, Entry.m_pDescription};
+		if(Entry.m_pActiveName != nullptr)
+			aActions[Index++] = {EBindOptionGroup::FAST_PRACTICE, Entry.m_pActiveName, Entry.m_pActiveCommand, Entry.m_pDescription};
+	}
 	return aActions;
 }();
 
