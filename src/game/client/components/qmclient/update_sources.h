@@ -250,15 +250,29 @@ namespace qm_update
 	{
 		double m_LastProgress = 0;
 		double m_Bytes = 0;
+		bool m_Active = false;
 
 	public:
 		void Begin(double Now)
 		{
+			m_Active = true;
 			m_LastProgress = Now;
 			m_Bytes = 0;
 		}
+		void Reset()
+		{
+			m_Active = false;
+			m_Bytes = 0;
+		}
+		// 排队中的请求不启动计时；首次真正传输时才从当前时刻起算。
 		bool Expired(double Now, double Bytes, double FirstByteSeconds = 10, double IdleSeconds = 20)
 		{
+			if(!m_Active)
+			{
+				Begin(Now);
+				m_Bytes = Bytes;
+				return false;
+			}
 			if(Bytes > m_Bytes)
 			{
 				m_Bytes = Bytes;

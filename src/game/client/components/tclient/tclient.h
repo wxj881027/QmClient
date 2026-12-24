@@ -278,6 +278,7 @@ class CTClient : public CComponent
 	void PollUpdateRequests();
 	// 请求只被转发给 HTTP 层或被记入代理等待表，两条路径都会自己留引用，不需要再复制一次。
 	void RunUpdateHttp(const std::shared_ptr<IHttpRequest> &pRequest);
+	void RunProxyResolvedUpdateRequest(const std::shared_ptr<IHttpRequest> &pRequest, const char *pProxy, double Now);
 	void PollUpdateProxyRequests();
 	void ResetUpdateDownloadTasks();
 	void RemoveUpdateTempFiles();
@@ -671,8 +672,16 @@ public:
 		std::shared_ptr<qm_update::CSystemProxyJob> m_pJob;
 		std::shared_ptr<IHttpRequest> m_pRequest;
 		double m_Start;
+		std::string m_Url;
+	};
+	struct SResolvedUpdateProxy
+	{
+		std::string m_Url;
+		std::string m_Proxy;
+		double m_ResolvedAt = 0;
 	};
 	std::vector<SPendingUpdateProxy> m_vUpdateProxyRequests;
+	std::vector<SResolvedUpdateProxy> m_vResolvedUpdateProxies;
 	// 下载进度显示速率，换源/分段重启后重新起算。
 	qm_update::CDownloadSpeedTracker m_UpdateSpeedTracker;
 	qm_update::CProgressDeadline m_UpdateDeadlines[4];

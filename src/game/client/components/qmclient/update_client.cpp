@@ -94,12 +94,17 @@ void CTClient::TickUpdateLifecycle()
 {
 	StartUpdateCheckIfDue();
 
+	PollUpdateProxyRequests();
+	PollUpdateRequests();
+	// 下载线程可能已经完成全部附件但还没合并/验签；必须先在主线程完成收尾，
+	// 否则用户恰在此时离开离线菜单会把完整安装包当作未完成下载清理掉。
+	if(m_UpdateDownloadTasks.AllDone() && !m_UpdateReady && !m_UpdateCheckFailed)
+		FinishUpdateDownloads();
+
 	// 对局/编辑器/连接中不做更新下载，避免带宽与磁盘抢占造成卡顿；回到离线菜单后继续。
 	if(IsUpdateDownloading() && !CanDownloadQmClientUpdateNow())
 		SuspendUpdateDownload();
 
-	PollUpdateProxyRequests();
-	PollUpdateRequests();
 	if(m_pQmClientUpdateInfoTask)
 	{
 		const auto State = m_UpdateMetadataRequest.Poll(time_get() / static_cast<double>(time_freq()));
@@ -144,10 +149,6 @@ void CTClient::TickUpdateLifecycle()
 		else
 			StartUpdateDownload();
 	}
-	if(m_UpdateDownloadTasks.AllDone() && !m_UpdateReady && !m_UpdateCheckFailed)
-	{
-		FinishUpdateDownloads();
-	}
 	if(m_UpdateReady && g_Config.m_QmUpdateAutoRestart && !m_UpdateShutdownRequested && !m_UpdateInstallerStarted && CanAutoRestartForUpdate())
 	{
 		m_UpdateShutdownRequested = true;
@@ -157,6 +158,7 @@ void CTClient::TickUpdateLifecycle()
 	{
 		m_UpdateShutdownRequested = false;
 		m_UpdateAutoRestartRequested = false;
+		m_UpdateInstallOnExitRequested = false;
 		Client()->Quit();
 	}
 
@@ -178,6 +180,7 @@ void CTClient::TickUpdateLifecycle()
 				{
 					m_UpdateShutdownRequested = false;
 					m_UpdateAutoRestartRequested = false;
+					m_UpdateInstallOnExitRequested = false;
 					m_UpdateFailureExitAt = 0;
 					return;
 				}
@@ -188,6 +191,7 @@ void CTClient::TickUpdateLifecycle()
 		{
 			m_UpdateShutdownRequested = false;
 			m_UpdateAutoRestartRequested = false;
+			m_UpdateInstallOnExitRequested = false;
 			Client()->Quit();
 		}
 	}
@@ -292,7 +296,10 @@ try
 	const bool SetupInstalled = fs_is_file(aSetupMarker);
 	m_UpdateUseSetup = UseQmClientSetupUpdate(SetupInstalled, m_UpdateRelease, IsQmClientPortableBuild(), IsQmClientArmUpdateBuild());
 	if(!CanDownloadQmClientRelease(m_UpdateRelease, SetupInstalled, IsQmClientPortableBuild(), IsQmClientArmUpdateBuild()))
+	{
+		FailUpdateDownloadPreparation();
 		return;
+	}
 	const char *pSignatureUrl = m_UpdateUseSetup ? m_UpdateRelease.m_aSetupSignatureUrl : m_UpdateRelease.m_aPackageSignatureUrl;
 	const double Now = time_get() / static_cast<double>(time_freq());
 	const auto StartRequest = [this](const std::string &Url, bool Direct, bool Sample) -> std::shared_ptr<IHttpRequest> {
@@ -608,10 +615,12 @@ void CTClient::ResetUpdateTasks()
 	for(auto &Pending : m_vUpdateProxyRequests)
 		Pending.m_pRequest->Abort();
 	m_vUpdateProxyRequests.clear();
+	m_vResolvedUpdateProxies.clear();
 	m_UpdateSurvey.Cancel();
 	m_UpdateDownloadPending = false;
 	m_UpdateBackgroundDownload = false;
 	m_UpdateAutoRestartRequested = false;
+	m_UpdateInstallOnExitRequested = false;
 	ResetQmClientUpdateInfoTask();
 	ResetUpdateDownloadTasks();
 }
@@ -753,12 +762,51 @@ void CTClient::RunUpdateHttp(const std::shared_ptr<IHttpRequest> &pRequest)
 #if defined(CONF_FAMILY_WINDOWS)
 	if(!qm_update::HasEnvironmentProxy())
 	{
-		auto pJob = std::make_shared<qm_update::CSystemProxyJob>(Url);
-		m_vUpdateProxyRequests.push_back({pJob, pRequest, time_get() / static_cast<double>(time_freq())});
-		Engine()->AddJob(pJob);
+		const double Now = time_get() / static_cast<double>(time_freq());
+		// 同一 URL 的更新包探测与全部分段共享一次系统代理解析，避免 8 段并发产生 8 个 WinHTTP 查询。
+		for(const auto &Resolved : m_vResolvedUpdateProxies)
+		{
+			if(Resolved.m_Url == Url && Now - Resolved.m_ResolvedAt < 60.0)
+			{
+				RunProxyResolvedUpdateRequest(pRequest, Resolved.m_Proxy.c_str(), Now);
+				return;
+			}
+		}
+		std::shared_ptr<qm_update::CSystemProxyJob> pJob;
+		for(const auto &Pending : m_vUpdateProxyRequests)
+		{
+			if(Pending.m_Url == Url && !Pending.m_pJob->Finished())
+			{
+				pJob = Pending.m_pJob;
+				break;
+			}
+		}
+		if(!pJob)
+		{
+			pJob = std::make_shared<qm_update::CSystemProxyJob>(Url);
+			Engine()->AddJob(pJob);
+		}
+		m_vUpdateProxyRequests.push_back({pJob, pRequest, Now, Url});
 		return;
 	}
 #endif
+	Http()->Run(pRequest);
+}
+
+void CTClient::RunProxyResolvedUpdateRequest(const std::shared_ptr<IHttpRequest> &pRequest, const char *pProxy, double Now)
+{
+	pRequest->Proxy(pProxy != nullptr ? pProxy : "");
+	m_UpdateSurvey.BeginTransfer(pRequest, Now);
+	if(pRequest == m_UpdateMetadataRequest.Request())
+		m_UpdateMetadataRequest.BeginTransfer(Now);
+	const std::shared_ptr<IHttpRequest> apTasks[] = {m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE_SIGNATURE), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::MANIFEST), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::MANIFEST_SIGNATURE)};
+	for(size_t Index = 0; Index < std::size(apTasks); ++Index)
+		if(pRequest == apTasks[Index])
+		{
+			m_UpdateDeadlines[Index].Begin(Now);
+			if(Index == 0)
+				m_UpdateSpeedMonitor.Begin(Now);
+		}
 	Http()->Run(pRequest);
 }
 
@@ -777,23 +825,22 @@ void CTClient::PollUpdateProxyRequests()
 			++It;
 			continue;
 		}
-		// 只在主线程移交 HTTP；后台任务不持有 Http 指针，退出时不存在晚到 Run。
+		std::string Proxy;
 		if(It->m_pJob->Finished() && It->m_pJob->State() == IJob::STATE_DONE && It->m_pJob->HasDecision())
-			It->m_pRequest->Proxy(It->m_pJob->Proxy().c_str());
+			Proxy = It->m_pJob->Proxy();
 		else if(It->m_pJob->HasFallback())
-			It->m_pRequest->Proxy(It->m_pJob->FallbackProxy().c_str());
-		m_UpdateSurvey.BeginTransfer(It->m_pRequest, Now);
-		if(It->m_pRequest == m_UpdateMetadataRequest.Request())
-			m_UpdateMetadataRequest.BeginTransfer(Now);
-		const std::shared_ptr<IHttpRequest> apTasks[] = {m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE_SIGNATURE), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::MANIFEST), m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::MANIFEST_SIGNATURE)};
-		for(size_t Index = 0; Index < std::size(apTasks); ++Index)
-			if(It->m_pRequest == apTasks[Index])
-			{
-				m_UpdateDeadlines[Index].Begin(Now);
-				if(Index == 0)
-					m_UpdateSpeedMonitor.Begin(Now);
-			}
-		Http()->Run(It->m_pRequest);
+			Proxy = It->m_pJob->FallbackProxy();
+		auto &Resolved = m_vResolvedUpdateProxies;
+		const auto Existing = std::find_if(Resolved.begin(), Resolved.end(), [&](const SResolvedUpdateProxy &Entry) { return Entry.m_Url == It->m_Url; });
+		if(Existing != Resolved.end())
+		{
+			Existing->m_Proxy = Proxy;
+			Existing->m_ResolvedAt = Now;
+		}
+		else
+			Resolved.push_back({It->m_Url, Proxy, Now});
+		// 只在主线程移交 HTTP；后台任务不持有 Http 指针，退出时不存在晚到 Run。
+		RunProxyResolvedUpdateRequest(It->m_pRequest, Proxy.c_str(), Now);
 		It = m_vUpdateProxyRequests.erase(It);
 	}
 }
@@ -1153,6 +1200,7 @@ try
 		return false;
 	CloseHandle(static_cast<HANDLE>(Process));
 	m_UpdateInstallerStarted = true;
+	m_UpdateInstallOnExitRequested = false;
 	return true;
 #endif
 }

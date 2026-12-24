@@ -43,6 +43,7 @@ namespace
 			OnCompletionInternal(EHttpState::ABORTED);
 		}
 		void Progress(double Bytes) { m_Current = Bytes; }
+		void Running() { m_State = EHttpState::RUNNING; }
 		void UsedProxy(bool Used) { m_ResultUsedProxy = Used; }
 		void Reply(int Status, const std::string &Body, std::optional<int64_t> RetryAfter = {})
 		{
@@ -383,12 +384,29 @@ TEST_F(QmUpdateRequest, FullPackageAlsoTimesOutBeforeFirstByte)
 	qm_update::CProgressDeadline Deadlines[2];
 	for(auto &Deadline : Deadlines)
 		Deadline.Begin(0);
+	std::static_pointer_cast<CResponse>(Requests[0])->Running();
 	std::static_pointer_cast<CResponse>(Requests[1])->Reply(200, std::string(64, 's'));
 	qm_update::PollDownloadBatch(Requests, Deadlines, 9);
 	EXPECT_FALSE(Requests[0]->IsAbortRequested());
 	qm_update::PollDownloadBatch(Requests, Deadlines, 10);
 	EXPECT_TRUE(Requests[0]->IsAbortRequested());
 	EXPECT_FALSE(Requests[1]->IsAbortRequested());
+}
+
+TEST_F(QmUpdateRequest, QueuedAttachmentDoesNotConsumeFirstByteTimeout)
+{
+	const std::shared_ptr<IHttpRequest> Requests[] = {std::make_shared<CResponse>(s_Asset + ".sig")};
+	qm_update::CProgressDeadline Deadlines[1];
+	Deadlines[0].Begin(0);
+	ASSERT_EQ(Requests[0]->State(), EHttpState::QUEUED);
+	qm_update::PollDownloadBatch(Requests, Deadlines, 30);
+	EXPECT_FALSE(Requests[0]->IsAbortRequested());
+	std::static_pointer_cast<CResponse>(Requests[0])->Running();
+	qm_update::PollDownloadBatch(Requests, Deadlines, 31);
+	qm_update::PollDownloadBatch(Requests, Deadlines, 40);
+	EXPECT_FALSE(Requests[0]->IsAbortRequested());
+	qm_update::PollDownloadBatch(Requests, Deadlines, 41);
+	EXPECT_TRUE(Requests[0]->IsAbortRequested());
 }
 
 TEST_F(QmUpdateRequest, FailedSignatureAbortsStillDownloadingPackage)
@@ -398,6 +416,7 @@ TEST_F(QmUpdateRequest, FailedSignatureAbortsStillDownloadingPackage)
 	qm_update::CProgressDeadline Deadlines[2];
 	for(auto &Deadline : Deadlines)
 		Deadline.Begin(0);
+	std::static_pointer_cast<CResponse>(Requests[0])->Running();
 	std::static_pointer_cast<CResponse>(Requests[0])->Progress(100);
 	std::static_pointer_cast<CResponse>(Requests[1])->Interrupted();
 	qm_update::PollDownloadBatch(Requests, Deadlines, 1);
@@ -409,6 +428,7 @@ TEST_F(QmUpdateRequest, LongPackageWithContinuousProgressHasNoTotalTimeout)
 	const std::shared_ptr<IHttpRequest> Requests[] = {std::make_shared<CResponse>(s_Asset)};
 	qm_update::CProgressDeadline Deadlines[1];
 	Deadlines[0].Begin(0);
+	std::static_pointer_cast<CResponse>(Requests[0])->Running();
 	for(int Second = 1; Second <= 1000; ++Second)
 	{
 		std::static_pointer_cast<CResponse>(Requests[0])->Progress(Second * 1024);

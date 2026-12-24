@@ -338,8 +338,18 @@ namespace qm_update
 		for(const auto &Request : Requests)
 			Failed |= Request && Request->Done() && (Request->State() != EHttpState::DONE || Request->StatusCode() != 200);
 		for(size_t Index = 0; Index < N; ++Index)
-			if(Requests[Index] && !Requests[Index]->Done() && (Failed || Deadlines[Index].Expired(Now, Requests[Index]->Current())))
+		{
+			if(!Requests[Index] || Requests[Index]->Done())
+				continue;
+			// 附件仍在 HTTP 队列中时没有真正开始传输，不能把排队时间算作首字节超时。
+			if(Requests[Index]->State() == EHttpState::QUEUED)
+			{
+				Deadlines[Index].Reset();
+				continue;
+			}
+			if(Failed || Deadlines[Index].Expired(Now, Requests[Index]->Current()))
 				Requests[Index]->Abort();
+		}
 	}
 }
 #endif
