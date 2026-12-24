@@ -33,9 +33,23 @@ namespace qm_update
 		int m_Priority;
 		unsigned m_Resources;
 		bool m_Enabled = true;
+		// 远程目录中形如 github.com 的路径前缀；为空时沿用 m_Prefix + 官方 URL。
+		std::string m_PathPrefix;
 	};
 
-	// 集中维护批准的服务；保守合并关联或独立运营情况尚未确认的节点。
+	// 统一把官方 GitHub URL 映射到镜像 URL；禁止把非 GitHub Release 路径拼进镜像。
+	inline std::string SourceUrl(const CSource &Source, const std::string &OfficialUrl)
+	{
+		if(Source.m_PathPrefix.empty())
+			return Source.m_Prefix + OfficialUrl;
+		constexpr char OFFICIAL_PREFIX[] = "https://github.com/";
+		constexpr size_t OFFICIAL_PREFIX_LENGTH = sizeof(OFFICIAL_PREFIX) - 1;
+		if(OfficialUrl.compare(0, OFFICIAL_PREFIX_LENGTH, OFFICIAL_PREFIX) != 0)
+			return {};
+		return Source.m_Prefix + Source.m_PathPrefix + "/" + OfficialUrl.substr(OFFICIAL_PREFIX_LENGTH);
+	}
+
+	// 内置保底服务；运行期会合并远程镜像目录，但不能移除这些保底源。
 	inline std::vector<CSource> BuiltinSources()
 	{
 		return {
@@ -71,6 +85,7 @@ namespace qm_update
 
 	class CSourceRegistry
 	{
+		std::vector<CSource> m_vBaseSources;
 		std::vector<CSource> m_vSources;
 		std::unordered_map<std::string, double> m_DegradedUntil;
 		std::string m_Recent;
@@ -78,7 +93,24 @@ namespace qm_update
 
 	public:
 		explicit CSourceRegistry(std::vector<CSource> vSources = BuiltinSources()) :
-			m_vSources(std::move(vSources)) {}
+			m_vBaseSources(vSources), m_vSources(std::move(vSources)) {}
+
+		// 远程目录只扩展镜像候选池；内置保底源和调用方自定义源始终保留。
+		void SetRemoteSources(std::vector<CSource> vSources)
+		{
+			auto vMerged = m_vBaseSources;
+			for(auto &Source : vSources)
+			{
+				if(Source.m_Prefix.empty() || Source.m_Group.empty())
+					continue;
+				const bool Exists = std::any_of(vMerged.begin(), vMerged.end(), [&](const CSource &Existing) {
+					return Existing.m_Prefix == Source.m_Prefix && Existing.m_PathPrefix == Source.m_PathPrefix;
+				});
+				if(!Exists)
+					vMerged.push_back(std::move(Source));
+			}
+			m_vSources = std::move(vMerged);
+		}
 
 		void SetRecent(const std::string &Prefix) { m_Recent = Prefix; }
 		const std::string &Recent() const { return m_Recent; }
@@ -106,12 +138,13 @@ namespace qm_update
 				for(const auto &Source : vSorted)
 				{
 					const auto Degraded = m_DegradedUntil.find(Source.m_Group);
-					if(!Source.m_Enabled || !(Source.m_Resources & Resource) || Source.m_Prefix.empty() || Source.m_Group.empty() ||
+					const std::string CandidateUrl = SourceUrl(Source, OfficialUrl);
+					if(!Source.m_Enabled || !(Source.m_Resources & Resource) || Source.m_Prefix.empty() || Source.m_Group.empty() || CandidateUrl.empty() ||
 						(Degraded != m_DegradedUntil.end() && Now < Degraded->second) ||
-						Groups.count(Source.m_Group) || Urls.count(Source.m_Prefix + OfficialUrl))
+						Groups.count(Source.m_Group) || Urls.count(CandidateUrl))
 						continue;
 					Groups.insert(Source.m_Group);
-					Urls.insert(Source.m_Prefix + OfficialUrl);
+					Urls.insert(CandidateUrl);
 					vResult.push_back(Source);
 				}
 			return vResult;

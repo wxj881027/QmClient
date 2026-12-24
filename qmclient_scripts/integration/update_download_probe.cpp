@@ -8,6 +8,7 @@
 #include <engine/shared/qm_update.h>
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/update_catalog.h>
 #include <game/client/components/qmclient/update_manifest.h>
 #include <game/client/components/qmclient/update_package.h>
 #include <game/client/components/qmclient/update_proxy.h>
@@ -53,8 +54,21 @@ namespace
 			if(qm_update::IsOfficialUrl(Url, Resource))
 				return true;
 			for(const auto &Source : qm_update::BuiltinSources())
-				if(Source.m_Enabled && (Source.m_Resources & Resource) && Url.starts_with(Source.m_Prefix) && qm_update::IsOfficialUrl(Url.substr(Source.m_Prefix.size()), Resource))
-					return true;
+			{
+				if(!Source.m_Enabled || !(Source.m_Resources & Resource))
+					continue;
+				if(Source.m_PathPrefix.empty())
+				{
+					if(Url.starts_with(Source.m_Prefix) && qm_update::IsOfficialUrl(Url.substr(Source.m_Prefix.size()), Resource))
+						return true;
+				}
+				else
+				{
+					const std::string Prefix = Source.m_Prefix + Source.m_PathPrefix + "/";
+					if(Url.starts_with(Prefix) && qm_update::IsOfficialUrl("https://github.com/" + Url.substr(Prefix.size()), Resource))
+						return true;
+				}
+			}
 		}
 		// 本地响应测试只允许数字回环地址，不接受任意外部 HTTP。
 		const std::string Prefix = "http://127.0.0.1:";
@@ -74,6 +88,31 @@ namespace
 			throw std::runtime_error("input file read failed");
 		return Bytes;
 	}
+	int Catalog(const char *pPath)
+	{
+		auto Bytes = Read(pPath, 2 * 1024 * 1024);
+		std::vector<qm_update::CSource> vSources;
+		const bool Valid = qm_update::ParseUpdateMirrorCatalog(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), vSources);
+		CJsonStringWriter Writer;
+		Writer.BeginObject();
+		Bool(Writer, "valid", Valid);
+		Writer.WriteAttribute("count");
+		Writer.WriteIntValue(vSources.size());
+		Writer.WriteAttribute("sources");
+		Writer.BeginArray();
+		for(const auto &Source : vSources)
+		{
+			Writer.BeginObject();
+			String(Writer, "prefix", Source.m_Prefix);
+			String(Writer, "path_prefix", Source.m_PathPrefix);
+			String(Writer, "group", Source.m_Group);
+			Writer.EndObject();
+		}
+		Writer.EndArray();
+		Writer.EndObject();
+		Emit(Writer);
+		return Valid ? 0 : 1;
+	}
 	int Sources()
 	{
 		CJsonStringWriter Writer;
@@ -84,6 +123,7 @@ namespace
 		{
 			Writer.BeginObject();
 			String(Writer, "prefix", Source.m_Prefix);
+			String(Writer, "path_prefix", Source.m_PathPrefix);
 			String(Writer, "group", Source.m_Group);
 			Writer.WriteAttribute("resources");
 			Writer.WriteIntValue(Source.m_Resources);
@@ -537,6 +577,8 @@ int main(int argc, const char **argv)
 	log_set_global_logger(log_logger_stdout().release());
 	try
 	{
+		if(argc == 3 && std::string(argv[1]) == "catalog")
+			return Catalog(argv[2]);
 		if(argc == 2 && std::string(argv[1]) == "sources")
 			return Sources();
 		if(argc == 3 && std::string(argv[1]) == "check-official")

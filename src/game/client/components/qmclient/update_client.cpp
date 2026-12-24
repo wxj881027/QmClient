@@ -65,8 +65,15 @@ bool CTClient::UsePreviewUpdateChannel() const
 
 void CTClient::ShutdownUpdateLifecycle()
 {
+	m_UpdateMirrorCatalog.Abort();
 	ResetUpdateTasks();
 	RemoveUpdateTempFiles();
+}
+
+void CTClient::LoadUpdateMirrorCatalog()
+{
+	m_UpdateMirrorCatalog.LoadCache(*Storage());
+	m_UpdateSources.SetRemoteSources(m_UpdateMirrorCatalog.Sources());
 }
 
 void CTClient::RegisterUpdateCommands()
@@ -93,6 +100,11 @@ void CTClient::RegisterUpdateCommands()
 void CTClient::TickUpdateLifecycle()
 {
 	StartUpdateCheckIfDue();
+
+	if(m_UpdateMirrorCatalog.Poll(*Storage()))
+	{
+		m_UpdateSources.SetRemoteSources(m_UpdateMirrorCatalog.Sources());
+	}
 
 	PollUpdateProxyRequests();
 	PollUpdateRequests();
@@ -131,7 +143,8 @@ void CTClient::TickUpdateLifecycle()
 		}
 	}
 
-	if(m_UpdateDownloadPending && !IsUpdateChecking() && !IsUpdateDownloading() && !m_UpdateReady && !m_UpdateCheckFailed && CanDownloadQmClientUpdateNow())
+	if(m_UpdateDownloadPending && !IsUpdateChecking() && !IsUpdateDownloading() && !m_UpdateReady && !m_UpdateCheckFailed && CanDownloadQmClientUpdateNow() &&
+		(!m_UpdateMirrorCatalog.Pending() || m_UpdateMirrorCatalog.HasSources()))
 	{
 		if(m_UpdateBackgroundDownload && g_Config.m_QmUpdateAutoDownload == 0)
 			m_UpdateDownloadPending = false;
@@ -302,6 +315,12 @@ try
 	}
 	const char *pSignatureUrl = m_UpdateUseSetup ? m_UpdateRelease.m_aSetupSignatureUrl : m_UpdateRelease.m_aPackageSignatureUrl;
 	const double Now = time_get() / static_cast<double>(time_freq());
+	m_UpdateMirrorCatalog.FetchIfDue(*Http(), Now);
+	if(m_UpdateMirrorCatalog.Pending() && !m_UpdateMirrorCatalog.HasSources())
+	{
+		m_UpdateDownloadPending = true;
+		return;
+	}
 	const auto StartRequest = [this](const std::string &Url, bool Direct, bool Sample) -> std::shared_ptr<IHttpRequest> {
 		std::shared_ptr<IHttpRequest> pRequest = HttpGet(Url.c_str());
 		try
@@ -496,7 +515,9 @@ try
 	// 官方源保留 8 段并发；镜像源回到 4 段，避免镜像限流或整包回退拖慢下载。
 	const int PackageSegments = m_UpdateDownloadAttempt.Current()->m_Prefix.empty() ? qm_update::QMCLIENT_MAX_PACKAGE_SEGMENTS : qm_update::QMCLIENT_MIRROR_MAX_PACKAGE_SEGMENTS;
 	if(!m_UpdateDownloadTasks.TryStart([&](qm_update::CDownloadTasks::EFile File, std::shared_ptr<IHttpRequest> &pTask, std::shared_ptr<qm_update::CPackageFileCleanup> &pCleanup) {
-		   const std::string Url = m_UpdateDownloadAttempt.Current()->m_Prefix + apUrls[File];
+		   const std::string Url = qm_update::SourceUrl(*m_UpdateDownloadAttempt.Current(), apUrls[File]);
+		   if(Url.empty())
+			   return;
 		   if(File == qm_update::CDownloadTasks::PACKAGE)
 		   {
 			   m_pUpdatePackageDownload = std::make_shared<qm_update::CPackageDownload>(Url, Storage(), m_aUpdatePackageTmp, QMCLIENT_UPDATE_MAX_PACKAGE_SIZE, [this](const std::shared_ptr<IHttpRequest> &Request) {
@@ -701,6 +722,7 @@ try
 	m_UpdateRelease = {};
 	m_UpdateSources.SetRecent(g_Config.m_QmUpdateRecentSource);
 	m_UpdateSources.SetMode(g_Config.m_QmUpdateSourceMode);
+	m_UpdateMirrorCatalog.FetchIfDue(*Http(), time_get() / static_cast<double>(time_freq()));
 	const bool PreviewChannel = UsePreviewUpdateChannel();
 	const bool ArmUpdateBuild = IsQmClientArmUpdateBuild();
 	m_UpdateMetadataRequest.Begin(m_UpdateSources, PreviewChannel ? QMCLIENT_PREVIEW_INFO_URL : QMCLIENT_INFO_URL, qm_update::API, time_get() / static_cast<double>(time_freq()), [this](const std::string &Url) -> std::shared_ptr<IHttpRequest> { return CreateUpdateInfoRequest(Url); }, [PreviewChannel, ArmUpdateBuild](const IHttpRequest &Request) {

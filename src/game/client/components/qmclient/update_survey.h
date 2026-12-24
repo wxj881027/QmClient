@@ -13,6 +13,7 @@ namespace qm_update
 	{
 	public:
 		static constexpr size_t SAMPLE_BYTES = 256 * 1024;
+		static constexpr size_t MAX_ACTIVE_PROBES = 8;
 		using TSampleFactory = std::function<std::shared_ptr<IHttpRequest>(const std::string &, bool)>;
 
 	private:
@@ -22,6 +23,7 @@ namespace qm_update
 			std::shared_ptr<IHttpRequest> m_pRequest;
 			double m_Start = 0;
 			double m_Latency = 0;
+			bool m_Started = false;
 			bool m_Finished = false;
 			bool m_Reachable = false;
 			bool m_DirectRetried = false;
@@ -30,8 +32,10 @@ namespace qm_update
 		};
 		std::vector<CProbe> m_vProbes;
 		CUpdateRequest::TFactory m_DirectOfficialFactory;
+		CUpdateRequest::TFactory m_Factory;
 		bool m_Running = false;
 		bool m_LocalError = false;
+		std::string m_SignatureUrl;
 		std::string m_PackageUrl;
 		TSampleFactory m_SampleFactory;
 
@@ -41,15 +45,50 @@ namespace qm_update
 			Cancel();
 		}
 
+		bool StartPending(double Now)
+		{
+			size_t Active = 0;
+			for(const auto &Probe : m_vProbes)
+				if(Probe.m_Started && !Probe.m_Finished)
+					++Active;
+			for(auto &Probe : m_vProbes)
+			{
+				if(Active >= MAX_ACTIVE_PROBES)
+					break;
+				if(Probe.m_Started || Probe.m_Finished)
+					continue;
+				const std::string Url = SourceUrl(Probe.m_Source, m_SignatureUrl);
+				if(Url.empty())
+				{
+					Probe.m_Started = true;
+					Probe.m_Finished = true;
+					continue;
+				}
+				Probe.m_Started = true;
+				Probe.m_Start = Now;
+				Probe.m_pRequest = m_Factory(Url);
+				if(!Probe.m_pRequest)
+				{
+					FailLocally();
+					return false;
+				}
+				++Active;
+			}
+			return true;
+		}
+
 		bool StartSample(CProbe &Probe, double Now)
 		{
 			if(!m_SampleFactory)
+				return false;
+			const std::string Url = SourceUrl(Probe.m_Source, m_PackageUrl);
+			if(Url.empty())
 				return false;
 			Probe.m_Sampling = true;
 			Probe.m_Reachable = false;
 			Probe.m_Finished = false;
 			Probe.m_Start = Now;
-			Probe.m_pRequest = m_SampleFactory(Probe.m_Source.m_Prefix + m_PackageUrl, Probe.m_DirectRetried);
+			Probe.m_pRequest = m_SampleFactory(Url, Probe.m_DirectRetried);
 			return true;
 		}
 
@@ -72,22 +111,17 @@ namespace qm_update
 			Cancel();
 			m_LocalError = false;
 			m_DirectOfficialFactory = std::move(DirectOfficialFactory);
+			m_Factory = Factory;
+			m_SignatureUrl = OfficialSignatureUrl;
 			m_PackageUrl = PackageUrl;
 			m_SampleFactory = std::move(SampleFactory);
 			// 所有追踪记录先准备完成，HTTP 启动后不再分配记录或复制来源。
 			m_vProbes.reserve(vSources.size());
 			for(auto &Source : vSources)
-				m_vProbes.push_back({std::move(Source), nullptr, Now});
-			for(auto &Probe : m_vProbes)
-			{
-				Probe.m_pRequest = Factory(Probe.m_Source.m_Prefix + OfficialSignatureUrl);
-				if(!Probe.m_pRequest)
-				{
-					FailLocally();
-					return;
-				}
-			}
+				m_vProbes.push_back({std::move(Source), nullptr, 0});
 			m_Running = !m_vProbes.empty();
+			if(m_Running)
+				StartPending(Now);
 		}
 		catch(...)
 		{
@@ -98,9 +132,16 @@ namespace qm_update
 		{
 			if(!m_Running)
 				return true;
+			if(!StartPending(Now))
+				return true;
 			bool Complete = true;
 			for(auto &Probe : m_vProbes)
 			{
+				if(!Probe.m_Started)
+				{
+					Complete = false;
+					continue;
+				}
 				if(Probe.m_Finished)
 					continue;
 				if(Probe.m_pRequest && !Probe.m_pRequest->Done())
@@ -235,6 +276,8 @@ namespace qm_update
 			}
 			m_vProbes.clear();
 			m_DirectOfficialFactory = {};
+			m_Factory = {};
+			m_SignatureUrl.clear();
 			m_SampleFactory = {};
 			m_PackageUrl.clear();
 		}

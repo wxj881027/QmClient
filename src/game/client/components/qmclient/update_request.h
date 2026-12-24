@@ -138,7 +138,13 @@ namespace qm_update
 		void Start(double Now)
 		{
 			m_Deadline.Begin(Now);
-			m_pRequest = m_Factory(m_Attempt.Current()->m_Prefix + m_OfficialUrl);
+			const std::string Url = SourceUrl(*m_Attempt.Current(), m_OfficialUrl);
+			if(Url.empty())
+			{
+				FailLocally();
+				return;
+			}
+			m_pRequest = m_Factory(Url);
 			if(!m_pRequest)
 				FailLocally();
 		}

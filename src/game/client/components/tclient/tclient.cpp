@@ -335,6 +335,7 @@ void CTClient::ConchainRandomColor(IConsole::IResult *pResult, void *pUserData, 
 void CTClient::OnInit()
 {
 	CleanupStaleUpdateDirectories();
+	LoadUpdateMirrorCatalog();
 	// 字体配置已在 LoadFonts 中应用，不能等本组件初始化时才切换加载页字体。
 	m_pGraphics = Kernel()->RequestInterface<IEngineGraphics>();
 

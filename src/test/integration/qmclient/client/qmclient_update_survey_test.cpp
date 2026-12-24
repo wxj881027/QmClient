@@ -133,3 +133,26 @@ TEST_F(QmUpdateSurvey, CancelStopsPackageSamplesAndClearsCandidates)
 	EXPECT_TRUE(m_Survey.Candidates().empty());
 	EXPECT_TRUE(m_Survey.Poll(m_Sources, 100));
 }
+
+TEST_F(QmUpdateSurvey, LargeCatalogProbesInBoundedBatches)
+{
+	std::vector<qm_update::CSource> vSources;
+	for(int Index = 0; Index < 9; ++Index)
+		vSources.push_back({"https://mirror-" + std::to_string(Index) + ".test/", "mirror-" + std::to_string(Index), Index, qm_update::RELEASE});
+	qm_update::CSourceRegistry Sources(std::move(vSources));
+	qm_update::CSourceSurvey Survey;
+	std::vector<std::shared_ptr<CSampleResponse>> vSignatures;
+	Survey.Begin(Sources.Candidates("https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-windows.zip", qm_update::RELEASE, 0),
+		"https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-windows.zip.sig", 0,
+		[&](const std::string &Url) { auto Request = std::make_shared<CSampleResponse>(Url); vSignatures.push_back(Request); return Request; });
+	ASSERT_EQ(vSignatures.size(), 8U);
+	for(size_t Index = 0; Index < 8; ++Index)
+		vSignatures[Index]->Reply(200, std::string(64, 's'));
+	EXPECT_FALSE(Survey.Poll(Sources, 1));
+	EXPECT_FALSE(Survey.Poll(Sources, 2));
+	ASSERT_EQ(vSignatures.size(), 10U);
+	for(size_t Index = 8; Index < 10; ++Index)
+		vSignatures[Index]->Reply(200, std::string(64, 's'));
+	EXPECT_TRUE(Survey.Poll(Sources, 3));
+	EXPECT_EQ(Survey.Candidates().size(), 10U);
+}

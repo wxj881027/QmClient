@@ -38,6 +38,7 @@
 #include <game/client/components/qmclient/route_start_index.h>
 #include <game/client/components/qmclient/route_visited.h>
 #include <game/client/components/qmclient/solo_split_state.h>
+#include <game/client/components/qmclient/update_catalog.h>
 #include <game/client/components/qmclient/update_manifest.h>
 #include <game/client/components/qmclient/update_proxy.h>
 #include <game/client/components/qmclient/update_survey.h>
@@ -619,6 +620,7 @@ public:
 	std::shared_ptr<qm_update::CPackageDownload> m_pUpdatePackageDownload = nullptr;
 	void TickUpdateLifecycle();
 	void ShutdownUpdateLifecycle();
+	void LoadUpdateMirrorCatalog();
 	void RegisterUpdateCommands();
 	std::shared_ptr<IHttpRequest> CreateUpdateInfoRequest(const std::string &Url, bool Direct = false);
 	void FetchQmClientUpdateInfo();
@@ -664,6 +666,7 @@ public:
 	SQmClientUpdateRelease m_UpdateRelease;
 	uint64_t m_UpdateInfoRevision = 0;
 	qm_update::CSourceRegistry m_UpdateSources;
+	qm_update::CUpdateMirrorCatalog m_UpdateMirrorCatalog;
 	qm_update::CUpdateRequest m_UpdateMetadataRequest;
 	qm_update::CSourceAttempt m_UpdateDownloadAttempt;
 	qm_update::CSourceSurvey m_UpdateSurvey;
