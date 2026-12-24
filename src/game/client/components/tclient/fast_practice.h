@@ -58,6 +58,8 @@ public:
 	// 预测接管期间武器、手雷、枪火与其他玩家都走预测：四个调用点实际是同一条
 	// 「练习开启且不在旁观」判定，统一成一个入口，避免口径在四处漂移。
 	bool ForcePredictPractice() const;
+	// 快速练习内部旁观态：只看客户端本地开关，不再从服务器 snapshot 反推。
+	bool IsLocalPracticeSpectating() const { return m_Enabled && m_LocalSpec; }
 	void InvalidateBufferedInputState();
 	bool IsPracticeParticipant(int ClientId) const;
 	// /spec 落地静止后服务器把角色移出世界，只保留 x_spec 轮廓；分支世界同样
@@ -147,10 +149,6 @@ private:
 		bool m_InvincibleAddedEndlessJump = false;
 		SQmPracticeSavedTee m_AutoTee;
 		SQmPracticeSavedTee m_ManualTee;
-		// 当前平台上最近一次安全站立点；离开地面/冻结时固化成 /r 的自动救援点。
-		// 站地期间不直接改 m_AutoTee，/r 才能回到“上一个平台”而不是原地。
-		bool m_HasGroundTee = false;
-		SQmPracticeSavedTee m_GroundTee;
 		// /back 与 /lasttp 的记录，写入规则见 practice_commands.h。
 		SQmPracticeCommandRecords m_Records;
 		// 用户显式设置的重生点，独立于救援点，重开世界后依然保留。
@@ -171,25 +169,21 @@ private:
 	int m_EnableLocalClientId = -1;
 	int m_EnableDummyClientId = -1;
 	bool m_PracticeWorldInitialized = false;
-	// 旁观期间分支世界仍按本地时间线推进。服务器 /pause 与 /spec 在角色落地前
-	// 都只停止接收新输入、按上一份输入继续物理；/spec 落地静止后才移除角色。
+	// 旁观期间分支世界仍按本地时间线推进。本地 /spec 与服务器 /spec 在角色落地前
+	// 都只停止接收新输入、按上一份输入继续物理；落地静止后才移除角色。
 	// 退出旁观直接接回当前分支状态，不再补跳时钟。
 	enum class EPracticeSpectateMode
 	{
 		NONE,
 		TEAM,
-		SERVER_PAUSE,
-		SERVER_SPEC,
+		SPEC,
 	};
 	bool m_SpectatingBranch = false;
 	EPracticeSpectateMode m_SpectateMode = EPracticeSpectateMode::NONE;
-	std::array<bool, MAX_CLIENTS> m_aServerSpecHidden{};
-	// 快速练习不看服务器地图的 sv_pauseable：/spec 在普通队伍可能只被服务器
-	// 当成 PAUSE_PAUSED。客户端记住本次暂停由 /spec 发起，分支世界按真旁观处理；
-	// 等服务器解除暂停后再清零，避免 /pause 与 /spec 串味。
-	std::array<bool, MAX_CLIENTS> m_aPracticeSpecRequested{};
-	std::array<bool, MAX_CLIENTS> m_aPracticeSpecObservedPaused{};
-	std::array<int, MAX_CLIENTS> m_aPracticeSpecRequestDeadline{};
+	// 练习内 /spec 完全由客户端分支世界接管：不发给服务器，也不等待服务器暂停/旁观快照，
+	// 避免服务器延迟、暂停策略和 sv_pause_spec 频率影响练习手感。
+	bool m_LocalSpec = false;
+	std::array<bool, MAX_CLIENTS> m_aBranchSpecHidden{};
 	bool m_HasDummyAnchor = false;
 	// 分身接入/断开会重新 fork 分支世界。这份待还原的本地 tee 让角色留在
 	// 练习分支的位置上，而不是被换回服务器世界里的 tee。
@@ -287,20 +281,19 @@ private:
 	bool ResolveParticipantInputs(int LocalClientId, int DummyClientId, int &LocalInputConn, int &DummyInputConn) const;
 	int CurrentLocalPracticeId() const;
 	bool ResolvePracticeRoles(int &LocalClientId, int &DummyClientId) const;
-	bool IsPracticeServerPauseActive() const;
+	// 真实队伍旁观（TEAM_SPECTATORS 且不是服务器 /pause /spec 造成的快照队伍）。
+	// 服务器暂停/旁观状态只属于主世界，不参与分支世界预测与推进。
+	bool IsBranchTeamSpectating() const;
+	void ToggleLocalPracticeSpectating();
 	bool ShiftPracticeWorldTicks(int64_t TickDelta);
 	static bool ShiftPracticeGunTicks(std::vector<SPracticeGun> &vGuns, int64_t TickDelta, QmTickShift::EMode Mode);
-	// 旁观时 m_PredictedWorld 归服务器预测所有；这里直接推进分支世界。
-	// /pause、/spec 期间不喂新输入，角色按暂停前的输入继续物理；/spec 落地
-	// 静止后按服务器语义隐藏角色。退出旁观无需追赶。
+	// 旁观时直接推进分支世界，不经过主世界预测。SPEC 模式不喂新输入，
+	// 角色按旁观前输入继续物理，落地静止后隐藏；TEAM 模式沿用中性输入。
 	void TickPracticeWorldDuringSpectate();
 	// 分支每推进一 tick 前把当前核心记成“上一 tick”，供旁观插值。
 	void CapturePracticePrevCores();
-	void FreezePracticeWorldForServerPause();
 	void ResumePracticeCharactersFromSpectate();
 	void FinishPracticeBranchSpectating();
-	void UpdatePracticeSpecRequestState();
-	bool ResolveLocalServerPauseMode(bool &Paused, bool &Spec) const;
 	void UpdateGhostData();
 	void UpdateGhostForClientId(int ClientId, SGhostData &Ghost);
 	int ApplyVisualFastInputPrediction(int FinalTickRegular, int LocalClientId, int DummyClientId, int LocalInputConn, int DummyInputConn);
@@ -403,6 +396,7 @@ private:
 	void CaptureServerLockedInputs();
 	bool TryAttachDummyFromSnapshot();
 	bool IsInFreezePickupRange(CCharacter *pChar) const;
+	bool IsInPracticePenaltyVolume(const CCharacter *pChar) const;
 	void CapturePracticeRescueTee(const CCharacter *pChar, int NowTick, SQmPracticeSavedTee &Tee) const;
 	void ApplyPracticeRescueTee(CCharacter *pChar, const SQmPracticeSavedTee &Tee) const;
 	void RescuePracticeCharacter(int ClientId, CCharacter *pChar);

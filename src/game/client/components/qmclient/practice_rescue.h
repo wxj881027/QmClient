@@ -17,7 +17,7 @@ inline bool QmPracticeCanSetRescuePoint(bool InFreeze, bool DeepFrozen, bool Gro
 }
 
 // 与 CFastPractice::IsFrozenState 同源：普通冻结计时、深冻、活冻或核心仍带
-// 冻结结束标记都算冻结。放到这里是为了让 /r 命令层和自动救援点采样共用。
+// 冻结结束标记都算冻结，目前用于双人自动救援的冻结判定。
 inline bool QmPracticeIsFrozenForRescue(int FreezeTime, bool DeepFrozen, bool LiveFrozen, int FreezeEnd)
 {
 	return FreezeTime > 0 || DeepFrozen || LiveFrozen || FreezeEnd != 0;
@@ -113,15 +113,6 @@ inline bool QmObserveDuoPracticeRescue(CQmDuoPracticeRescue &Rescue, int64_t Tic
 	return Rescue.Observe(Tick, LocalFrozen && DummyFrozen, Enabled);
 }
 
-// 练习模式的救援点刷新规则。与服务器 TrySetRescue 有意不同：服务器只看
-// “当前是否踩在冻结 tile 上”，被冻住后即使落到普通地面也会继续覆盖救援点；
-// 在练习里这会把水/冻结中的 /r 变成原地解冻，回不到冻结前的平台。冻结期间
-// 保留旧救援点，才能让 /r 真正把人送回上一个安全平台。
-inline bool QmPracticeCanRefreshRescuePoint(bool Frozen, bool InFreeze, bool DeepFrozen, bool Grounded, bool InFreezePickup)
-{
-	return !Frozen && QmPracticeCanSetRescuePoint(InFreeze, DeepFrozen, Grounded, InFreezePickup);
-}
-
 // 角色碰撞盒是否与冻结/死亡 tile 体积重叠。只看中心点会漏掉“脚踩在岸上、
 // 身体已经泡进水里”的情况：此时 m_IsInFreeze 仍可能是 false，救援点会被
 // 刷新到水边。这里按完整物理盒采样中心、四角与四边中点。
@@ -148,29 +139,6 @@ inline bool QmPracticeBoxTouchesPenaltyVolume(vec2 Position, float BoxSize, F &&
 			return true;
 	}
 	return false;
-}
-
-// 练习救援点的刷新计划。站地时只记录“当前平台待定点”，不立刻覆盖 /r 的落点；
-// 离开地面（跳跃/走出边缘/被冻结）才把上一帧的站立点固定为救援点。这样落在
-// 新平台上不会把 /r 改成新平台，/r 回的是“上一个平台”。
-struct SQmPracticeRescueRefreshPlan
-{
-	bool m_CaptureGround = false;
-	bool m_SeedRescue = false;
-	bool m_PromoteGround = false;
-};
-
-inline SQmPracticeRescueRefreshPlan QmPlanPracticeRescueRefresh(bool SafeGround, bool HasGroundTee, bool HasRescueAuto)
-{
-	SQmPracticeRescueRefreshPlan Plan;
-	if(SafeGround)
-	{
-		Plan.m_CaptureGround = true;
-		Plan.m_SeedRescue = !HasRescueAuto;
-		return Plan;
-	}
-	Plan.m_PromoteGround = HasGroundTee;
-	return Plan;
 }
 
 struct SQmPracticeRescueDecision
@@ -242,6 +210,7 @@ struct SQmPracticeSavedTee
 
 	// CCharacter 侧字段（CCharacterCore 之外）
 	int m_FreezeTime = 0;
+	int m_TeleCheckpoint = 0;
 	int m_ReloadTimer = 0;
 	int m_LastWeapon = WEAPON_HAMMER;
 	int m_QueuedWeapon = -1;

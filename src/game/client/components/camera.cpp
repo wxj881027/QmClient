@@ -227,6 +227,9 @@ void CCamera::UpdateCamera()
 	}
 	RemoveDynamicFovZoom();
 
+	const bool LocalPracticeSpec = GameClient()->m_FastPractice.IsLocalPracticeSpectating();
+	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active || LocalPracticeSpec;
+
 	// use hardcoded smooth camera for spectating unless player explicitly turn it off
 	bool CanUseCameraInfo = !GameClient()->m_MultiView.IsActivated();
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
@@ -236,7 +239,7 @@ void CCamera::UpdateCamera()
 	}
 	else
 	{
-		CanUseCameraInfo = CanUseCameraInfo && GameClient()->m_Snap.m_SpecInfo.m_Active &&
+		CanUseCameraInfo = CanUseCameraInfo && !LocalPracticeSpec && GameClient()->m_Snap.m_SpecInfo.m_Active &&
 				   GameClient()->m_Snap.m_SpecInfo.m_SpectatorId >= 0 &&
 				   GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != GameClient()->m_aLocalIds[0] &&
 				   (!GameClient()->Client()->DummyConnected() || GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != GameClient()->m_aLocalIds[1]);
@@ -270,7 +273,7 @@ void CCamera::UpdateCamera()
 		m_AutoSpecCameraZooming = false;
 	}
 
-	QmCameraEffects::SnapSpectatingZoom(m_WasSpectating != GameClient()->m_Snap.m_SpecInfo.m_Active, AcceptedZoomTarget, m_Zoom, m_Zooming);
+	QmCameraEffects::SnapSpectatingZoom(m_WasSpectating != Spectating, AcceptedZoomTarget, m_Zoom, m_Zooming);
 
 	if(m_Zooming)
 	{
@@ -308,7 +311,7 @@ void CCamera::UpdateCamera()
 		OnReset();
 	}
 
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_Snap.m_SpecInfo.m_UsePosition)
+	if((GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_Snap.m_SpecInfo.m_UsePosition) || LocalPracticeSpec)
 	{
 		m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy] = vec2(0, 0);
 		m_CanUseCameraInfo = CanUseCameraInfo;
@@ -447,9 +450,11 @@ void CCamera::OnRender()
 		SetDemoView(View->m_Center, View->m_Zoom);
 		return;
 	}
+	const bool LocalPracticeSpec = GameClient()->m_FastPractice.IsLocalPracticeSpectating();
+	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active || LocalPracticeSpec;
 	if(m_CameraSmoothing)
 	{
-		if(!GameClient()->m_Snap.m_SpecInfo.m_Active)
+		if(!Spectating)
 		{
 			m_Center = m_CameraSmoothingTarget;
 			m_CameraSmoothing = false;
@@ -475,7 +480,7 @@ void CCamera::OnRender()
 	}
 
 	// update camera center
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_Snap.m_SpecInfo.m_UsePosition)
+	if((GameClient()->m_Snap.m_SpecInfo.m_Active && !GameClient()->m_Snap.m_SpecInfo.m_UsePosition) || LocalPracticeSpec)
 	{
 		if(m_CamType != CAMTYPE_SPEC)
 		{
@@ -488,9 +493,9 @@ void CCamera::OnRender()
 		const vec2 TargetCenter = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
 		QmCameraEffects::SFreeviewCameraInput Input;
 		Input.m_ClientState = Client()->State();
-		Input.m_Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active;
-		Input.m_UsePosition = GameClient()->m_Snap.m_SpecInfo.m_UsePosition;
-		Input.m_SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
+		Input.m_Spectating = Spectating;
+		Input.m_UsePosition = !LocalPracticeSpec && GameClient()->m_Snap.m_SpecInfo.m_UsePosition;
+		Input.m_SpectatorId = LocalPracticeSpec ? SPEC_FREEVIEW : GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
 		Input.m_Connection = g_Config.m_ClDummy;
 		Input.m_Enabled = g_Config.m_QmCinematicCamera != 0;
 		Input.m_Smoothness = g_Config.m_QmCinematicCameraSmoothness;
@@ -616,7 +621,7 @@ void CCamera::OnRender()
 	m_PrevSpecId = SpecId;
 
 	// demo always count as spectating
-	m_WasSpectating = GameClient()->m_Snap.m_SpecInfo.m_Active;
+	m_WasSpectating = GameClient()->m_Snap.m_SpecInfo.m_Active || LocalPracticeSpec;
 }
 
 void CCamera::OnConsoleInit()

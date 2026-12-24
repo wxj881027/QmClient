@@ -1234,7 +1234,8 @@ public:
 		if(m_FastPractice.Enabled())
 		{
 			const int FastPracticeDummyId = m_FastPractice.CurrentPracticeDummyId();
-			return FastPracticeDummyId >= 0 && m_Snap.m_LocalClientId >= 0 && !m_aClients[FastPracticeDummyId].m_Paused;
+			// 分支世界有自己的暂停/旁观态；服务器快照的 m_Paused 只描述主世界。
+			return FastPracticeDummyId >= 0 && m_Snap.m_LocalClientId >= 0;
 		}
 		return g_Config.m_ClPredictDummy && Client()->DummyConnected() && m_Snap.m_LocalClientId >= 0 && m_aLocalIds[!g_Config.m_ClDummy] >= 0 && !m_aClients[m_aLocalIds[!g_Config.m_ClDummy]].m_Paused;
 	}

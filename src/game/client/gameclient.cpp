@@ -3113,6 +3113,9 @@ bool CGameClient::Predict() const
 {
 	if(m_PredictedTick == PREDICTION_SNAPSHOT_UNAVAILABLE || (!g_Config.m_ClPredict && !m_FastPractice.Enabled()))
 		return false;
+	// 练习本地 /spec 的旁观由分支世界接管渲染；不再从主世界预测取角色核心。
+	if(m_FastPractice.IsLocalPracticeSpectating())
+		return false;
 
 	if(m_Snap.m_pGameInfoObj)
 	{
@@ -3124,6 +3127,10 @@ bool CGameClient::Predict() const
 
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return false;
+
+	// 练习分支启用时以分支预测为准，不被服务器暂停/旁观快照的字段挡掉。
+	if(m_FastPractice.ForcePredictPractice())
+		return true;
 
 	return !m_Snap.m_SpecInfo.m_Active && m_Snap.m_pLocalCharacter;
 }
