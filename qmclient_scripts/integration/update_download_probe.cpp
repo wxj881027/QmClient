@@ -298,6 +298,91 @@ namespace
 		return Success ? 0 : 1;
 	}
 
+	int Throughput(const std::string &Url, const std::string &Destination, int Segments, double Budget, int64_t MaxBytes, const std::string &Mode)
+	{
+		if(!Approved(Url) || Mode != "direct" && Mode != "system" || Segments < 1 || Segments > 8 || !std::isfinite(Budget) || Budget < 1 || Budget > 3600 || MaxBytes < 1 || MaxBytes > 5LL * 1024 * 1024 * 1024)
+			throw std::runtime_error("invalid throughput arguments");
+		const auto Output = std::filesystem::path(Destination);
+		if(Output.is_absolute() || !Destination.starts_with("tmp/") || Destination.find("..") != std::string::npos)
+			throw std::runtime_error("output must stay in workspace tmp/");
+		std::filesystem::create_directories(Output.parent_path());
+		bool ProxyDecision = false;
+		std::string Proxy;
+		double ProxySeconds = 0;
+		if(Mode == "system" && qm_update::UpdateUsesSystemProxy(Url))
+		{
+			CJobPool Jobs;
+			Jobs.Init(1);
+			auto Job = std::make_shared<qm_update::CSystemProxyJob>(Url);
+			auto Start = TClock::now();
+			Jobs.Add(Job);
+			while(Job->State() != IJob::STATE_DONE && Seconds(Start) < 8)
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			if(Job->State() == IJob::STATE_DONE)
+			{
+				ProxyDecision = Job->HasDecision();
+				if(ProxyDecision)
+					Proxy = Job->Proxy();
+			}
+			ProxySeconds = Seconds(Start);
+			Jobs.Shutdown();
+		}
+		std::unique_ptr<IEngineHttp> Http(CreateEngineHttp());
+		auto Storage = CreateLocalStorage();
+		CJobPool PackageJobs;
+		PackageJobs.Init(1);
+		if(!Storage || !Http->Init(std::chrono::milliseconds(1000)))
+			throw std::runtime_error("HTTP initialization failed");
+		unsigned Requests = 0;
+		qm_update::CPackageDownload Package(Url, Storage.get(), Destination, MaxBytes, [&](const std::shared_ptr<IHttpRequest> &Request) {
+				++Requests;
+				Request->Proxy(Proxy.c_str());
+				Http->Run(Request); }, [&](std::shared_ptr<IJob> Job) { return PackageJobs.TryAdd(std::move(Job)); }, [](const std::string &Address) -> std::shared_ptr<IHttpRequest> { return HttpGet(Address.c_str()); }, Segments);
+		const auto Start = TClock::now();
+		while(!Package.Done() && Seconds(Start) < Budget)
+		{
+			Package.Poll(Seconds(Start));
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		const double Elapsed = Seconds(Start);
+		const bool Completed = Package.Done() && Package.State() == EHttpState::DONE;
+		const double Bytes = Package.Current();
+		const int Status = Package.Done() ? Package.CompletedStatusCode() : 0;
+		SHA256_DIGEST Digest{};
+		if(Completed)
+			Digest = Package.ResultSha256();
+		if(!Package.Done())
+			Package.Abort();
+		CJsonStringWriter Writer;
+		Writer.BeginObject();
+		Bool(Writer, "success", Completed);
+		Bool(Writer, "completed", Completed);
+		String(Writer, "mode", Mode);
+		Writer.WriteAttribute("segments");
+		Writer.WriteIntValue(Segments);
+		Writer.WriteAttribute("requests");
+		Writer.WriteIntValue(Requests);
+		Bool(Writer, "system_proxy_decision", ProxyDecision);
+		Bool(Writer, "system_proxy_selected", !Proxy.empty());
+		Number(Writer, "proxy_seconds", ProxySeconds);
+		Number(Writer, "seconds", Elapsed);
+		Number(Writer, "bytes", Bytes);
+		Number(Writer, "mib_per_second", Elapsed > 0 ? Bytes / 1048576.0 / Elapsed : 0);
+		Writer.WriteAttribute("http_status");
+		Writer.WriteIntValue(Status);
+		if(Completed)
+		{
+			char aDigest[SHA256_MAXSTRSIZE];
+			sha256_str(Digest, aDigest, sizeof(aDigest));
+			String(Writer, "sha256", aDigest);
+		}
+		Writer.EndObject();
+		Emit(Writer);
+		Http->Shutdown();
+		PackageJobs.Shutdown();
+		return Completed ? 0 : 1;
+	}
+
 	int Segmented(const std::string &Url, const std::string &Destination, double Budget)
 	{
 		if(!Url.starts_with("http://127.0.0.1:") || !Destination.starts_with("tmp/") || Destination.find("..") != std::string::npos || !std::isfinite(Budget) || Budget < 0.01 || Budget > 60)
