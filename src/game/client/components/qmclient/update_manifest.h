@@ -132,6 +132,12 @@ inline bool ShouldDownloadQmClientUpdateAfterInfo(bool NewVersion, bool Download
 	return NewVersion && (DownloadAfterCheck || (AutoDownload && Downloadable));
 }
 
+// 更新下载只在离线菜单/界面空闲时进行；对局中继续下载会抢占带宽并造成卡顿。
+inline bool CanRunQmClientUpdateDownload(bool Offline, bool MenusActive)
+{
+	return Offline && MenusActive;
+}
+
 // 自动重启只切在主菜单空闲且没有未保存编辑时执行；对局、连接中、地图/触控编辑都等待安全时机。
 inline bool CanAutoRestartQmClientUpdate(bool Offline, bool MenusActive, bool EditorUnsaved, bool TouchEditingChanges, bool TouchMenuUnsaved)
 {

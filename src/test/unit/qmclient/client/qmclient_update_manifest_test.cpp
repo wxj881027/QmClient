@@ -64,6 +64,14 @@ TEST(QmClientUpdateAutoDownload, AutoDownloadRequiresNewDownloadableRelease)
 	EXPECT_TRUE(ShouldDownloadQmClientUpdateAfterInfo(true, true, false, false));
 }
 
+TEST(QmClientUpdateDownloadWindow, OnlyRunsInIdleMenuOutsideGameplay)
+{
+	EXPECT_TRUE(CanRunQmClientUpdateDownload(true, true));
+	EXPECT_FALSE(CanRunQmClientUpdateDownload(true, false));
+	EXPECT_FALSE(CanRunQmClientUpdateDownload(false, true));
+	EXPECT_FALSE(CanRunQmClientUpdateDownload(false, false));
+}
+
 TEST(QmClientUpdateAutoRestart, RequiresIdleMenuWithoutUnsavedWork)
 {
 	EXPECT_TRUE(CanAutoRestartQmClientUpdate(true, true, false, false, false));

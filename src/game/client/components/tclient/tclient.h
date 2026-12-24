@@ -628,6 +628,8 @@ public:
 	void RequestQmClientUpdateCheck(bool UpdateAfterCheck = false);
 	void RequestQmClientUpdateCheckAndUpdate();
 	bool CanDownloadQmClientUpdate() const;
+	bool CanDownloadQmClientUpdateNow() const;
+	void SuspendUpdateDownload();
 	EQmClientUpdateStatus QmClientUpdateStatus() const;
 	const char *QmClientUpdateStatusText() const;
 	double QmClientUpdateDownloadSpeed() const { return m_UpdateSpeedTracker.Speed(); }
@@ -648,6 +650,8 @@ public:
 	bool m_QmClientUpdateCheckAttempted = false;
 	bool m_UpdateDownloadAfterCheck = false;
 	bool m_UpdateBackgroundDownload = false;
+	// 已决定下载但当前不在安全窗口（对局/编辑器/连接中），回到离线菜单后继续。
+	bool m_UpdateDownloadPending = false;
 	bool m_UpdateAutoRestartRequested = false;
 	char m_aUpdatePackageTmp[IO_MAX_PATH_LENGTH] = "";
 	char m_aUpdatePackageSignatureTmp[IO_MAX_PATH_LENGTH] = "";

@@ -94,6 +94,10 @@ void CTClient::TickUpdateLifecycle()
 {
 	StartUpdateCheckIfDue();
 
+	// 对局/编辑器/连接中不做更新下载，避免带宽与磁盘抢占造成卡顿；回到离线菜单后继续。
+	if(IsUpdateDownloading() && !CanDownloadQmClientUpdateNow())
+		SuspendUpdateDownload();
+
 	PollUpdateProxyRequests();
 	PollUpdateRequests();
 	if(m_pQmClientUpdateInfoTask)
@@ -122,6 +126,17 @@ void CTClient::TickUpdateLifecycle()
 		}
 	}
 
+	if(m_UpdateDownloadPending && !IsUpdateChecking() && !IsUpdateDownloading() && !m_UpdateReady && !m_UpdateCheckFailed && CanDownloadQmClientUpdateNow())
+	{
+		if(m_UpdateBackgroundDownload && g_Config.m_QmUpdateAutoDownload == 0)
+			m_UpdateDownloadPending = false;
+		else
+		{
+			m_UpdateDownloadPending = false;
+			log_info("qm-update", "Starting deferred update download in idle menu");
+			StartUpdateSourceSurvey();
+		}
+	}
 	if(m_UpdateSurvey.Running() && m_UpdateSurvey.Poll(m_UpdateSources, time_get() / static_cast<double>(time_freq())))
 	{
 		if(m_UpdateSurvey.LocalError())
@@ -188,6 +203,26 @@ bool CTClient::CanDownloadQmClientUpdate() const
 	return m_FetchedQmClientUpdateInfo && m_UpdateRelease.m_NewVersion && (m_UpdateRelease.m_PackageAvailable || m_UpdateUseSetup);
 }
 
+bool CTClient::CanDownloadQmClientUpdateNow() const
+{
+	return CanRunQmClientUpdateDownload(Client()->State() == IClient::STATE_OFFLINE, GameClient()->m_Menus.IsActive());
+}
+
+void CTClient::SuspendUpdateDownload()
+{
+	if(!IsUpdateDownloading())
+		return;
+	// 已完成的附件无法跨源/跨会话续传；这里只保留下载意图，回到菜单后重新走源探测。
+	m_UpdateDownloadPending = true;
+	m_UpdateSurvey.Cancel();
+	ResetUpdateDownloadTasks();
+	m_UpdateDownloadAttempt.Cancel();
+	RemoveUpdateTempFiles();
+	m_UpdateSpeedTracker.Reset();
+	m_UpdateDownloadDirect = false;
+	log_info("qm-update", "Update download suspended outside idle menu; it will resume later");
+}
+
 EQmClientUpdateStatus CTClient::QmClientUpdateStatus() const
 {
 	const auto &PackageTask = m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE);
@@ -222,6 +257,7 @@ void CTClient::RequestQmClientUpdateDownload()
 	m_UpdateNetworkError = false;
 	m_aUpdateError[0] = '\0';
 	m_UpdateBackgroundDownload = false;
+	m_UpdateDownloadPending = false;
 	StartUpdateSourceSurvey();
 }
 
@@ -245,6 +281,12 @@ void CTClient::StartUpdateSourceSurvey()
 try
 {
 #if defined(CONF_FAMILY_WINDOWS)
+	if(!CanDownloadQmClientUpdateNow())
+	{
+		m_UpdateDownloadPending = true;
+		log_info("qm-update", "Update download deferred until the client is idle in menus");
+		return;
+	}
 	char aSetupMarker[IO_MAX_PATH_LENGTH];
 	Storage()->GetBinaryPath("QmClient-Setup.ini", aSetupMarker, sizeof(aSetupMarker));
 	const bool SetupInstalled = fs_is_file(aSetupMarker);
@@ -496,6 +538,7 @@ void CTClient::FailUpdateDownloadPreparation() noexcept
 	m_UpdateFailureNoticeShown = false;
 	m_UpdatePopupRequested = true;
 	m_UpdateDownloadAfterCheck = false;
+	m_UpdateDownloadPending = false;
 	m_UpdateBackgroundDownload = false;
 	const int64_t Now = time_get();
 	m_UpdateNextCheck = Now + time_freq() * QMCLIENT_UPDATE_RETRY_INTERVAL;
@@ -566,6 +609,7 @@ void CTClient::ResetUpdateTasks()
 		Pending.m_pRequest->Abort();
 	m_vUpdateProxyRequests.clear();
 	m_UpdateSurvey.Cancel();
+	m_UpdateDownloadPending = false;
 	m_UpdateBackgroundDownload = false;
 	m_UpdateAutoRestartRequested = false;
 	ResetQmClientUpdateInfoTask();
@@ -593,6 +637,7 @@ void CTClient::FailUpdateMetadataCheck(const char *pMessage, bool NetworkError) 
 	m_UpdateNetworkError = NetworkError;
 	m_FetchedQmClientUpdateInfo = false;
 	m_UpdateDownloadAfterCheck = false;
+	m_UpdateDownloadPending = false;
 	str_copy(m_aUpdateError, pMessage);
 	const int64_t Now = time_get();
 	m_UpdateNextCheck = Now + time_freq() * QMCLIENT_UPDATE_RETRY_INTERVAL;
@@ -677,6 +722,7 @@ void CTClient::CancelQmClientUpdate()
 	m_UpdateDownloadAttempt.Cancel();
 	ResetUpdateTasks();
 	RemoveUpdateTempFiles();
+	m_UpdateDownloadPending = false;
 	m_UpdateDownloadAfterCheck = false;
 	m_UpdateReady = false;
 	m_UpdatePopupRequested = false;
@@ -805,6 +851,7 @@ void CTClient::FinishQmClientUpdateInfo()
 		m_FetchedQmClientUpdateInfo = false;
 		m_UpdateCheckFailed = true;
 		m_UpdateNetworkError = false;
+		m_UpdateDownloadPending = false;
 		m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_RETRY_INTERVAL;
 		str_copy(m_aUpdateError, aError, sizeof(m_aUpdateError));
 		log_error("qm-update", "release metadata rejected: %s", m_aUpdateError);
@@ -822,10 +869,17 @@ void CTClient::FinishQmClientUpdateInfo()
 	const bool DownloadAfterCheck = m_UpdateDownloadAfterCheck;
 	const bool AutoDownload = g_Config.m_QmUpdateAutoDownload != 0 && !m_UpdateShutdownRequested;
 	m_UpdateBackgroundDownload = false;
+	m_UpdateDownloadPending = false;
 	if(ShouldDownloadQmClientUpdateAfterInfo(Release.m_NewVersion, DownloadAfterCheck, AutoDownload, CanDownloadQmClientUpdate()))
 	{
 		m_UpdateBackgroundDownload = !DownloadAfterCheck;
-		StartUpdateSourceSurvey();
+		if(CanDownloadQmClientUpdateNow())
+			StartUpdateSourceSurvey();
+		else
+		{
+			m_UpdateDownloadPending = true;
+			log_info("qm-update", "Update download deferred until the client is idle in menus");
+		}
 	}
 }
 
@@ -874,6 +928,7 @@ void CTClient::FinishUpdateDownloads()
 		m_UpdateReady = false;
 		m_UpdateCheckFailed = true;
 		m_UpdateNetworkError = NetworkError;
+		m_UpdateDownloadPending = false;
 		m_UpdateBackgroundDownload = false;
 		m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_RETRY_INTERVAL;
 		str_copy(m_aUpdateError, pMessage != nullptr && pMessage[0] != '\0' ? pMessage : Localizable("Update failed"), sizeof(m_aUpdateError));
