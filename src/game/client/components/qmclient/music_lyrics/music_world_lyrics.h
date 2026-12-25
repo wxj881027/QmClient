@@ -16,6 +16,12 @@ namespace QmMusicLyrics
 		uint64_t m_Serial = 0;
 	};
 
+	struct SWorldLyricPlayer
+	{
+		vec2 m_Center = vec2(0.0f, 0.0f);
+		float m_Radius = 0.0f;
+	};
+
 	class CWorldLyricStack
 	{
 		struct SOffset
@@ -23,6 +29,7 @@ namespace QmMusicLyrics
 			uint64_t m_Serial = 0;
 			float m_Y = 0.0f;
 			float m_Velocity = 0.0f;
+			float m_AvoidSide = 0.0f;
 		};
 
 		std::array<SOffset, CWorldLyricsState::SLOT_COUNT> m_aOffsets;
@@ -32,7 +39,7 @@ namespace QmMusicLyrics
 		using TBounds = std::array<SWorldLyricBounds, CWorldLyricsState::SLOT_COUNT>;
 
 		// 输入按新到旧排列。用真实换行后的尺寸计算避让，旧句只向上让位。
-		void Update(TBounds &aBounds, double Now)
+		void Update(TBounds &aBounds, double Now, SWorldLyricPlayer Player = {})
 		{
 			static constexpr auto s_Spring = SUiSpringConfig::FromResponse(world_lyrics::STACK_RESPONSE, world_lyrics::SPRING_DAMPING);
 			const float Dt = m_Now < 0.0 ? 0.0f : static_cast<float>(std::max(0.0, Now - m_Now));
@@ -45,6 +52,21 @@ namespace QmMusicLyrics
 				auto &Offset = m_aOffsets[Bounds.m_Serial % m_aOffsets.size()];
 				if(Offset.m_Serial != Bounds.m_Serial)
 					Offset = {Bounds.m_Serial};
+				// 先按整句边界（包括译文和题头）避开人物，再让旧句向上错开。
+				// 只改变绘制位置，同一次相遇保持在同一侧，避免浮动时反复换边。
+				const vec2 Delta = Bounds.m_Center - Player.m_Center;
+				const vec2 Half = Bounds.m_Size * 0.5f;
+				const float Dx = std::max(0.0f, std::abs(Delta.x) - Half.x);
+				const float Limit = Dx < Player.m_Radius ? Half.y + std::sqrt(Player.m_Radius * Player.m_Radius - Dx * Dx) : 0.0f;
+				if(std::abs(Delta.y) < Limit)
+				{
+					if(Offset.m_AvoidSide == 0.0f)
+						Offset.m_AvoidSide = Delta.y > 0.0f ? 1.0f : -1.0f;
+					Bounds.m_Center.y = Player.m_Center.y + Offset.m_AvoidSide * Limit;
+				}
+				else
+					Offset.m_AvoidSide = 0.0f;
+
 				float Target = 0.0f;
 				for(size_t Newer = Age; Newer > 0; --Newer)
 				{
@@ -59,6 +81,9 @@ namespace QmMusicLyrics
 				}
 				QmSpringAdvance(Offset.m_Y, Offset.m_Velocity, Target, s_Spring, Dt);
 				Bounds.m_Center.y += Offset.m_Y;
+				// 旧句向上让位时也不能穿过人物。
+				if(Offset.m_Y < 0.0f && std::abs(Bounds.m_Center.y - Player.m_Center.y) < Limit)
+					Bounds.m_Center.y = Player.m_Center.y - Limit;
 			}
 		}
 	};
@@ -101,6 +126,7 @@ namespace QmMusicLyrics
 		const CUIRect *m_pPreview = nullptr;
 		float m_Opacity = 1.0f;
 		float m_Scale = 1.0f;
+		SWorldLyricPlayer m_Player{};
 	};
 
 	class CWorldLyricsRenderer

@@ -327,7 +327,9 @@ namespace QmMusicLyrics
 			const vec2 Center = pPreview ? Visual.m_Position - Line.m_Anchor - vec2(Line.m_Stagger, 0.0f) : Visual.m_Position / Scale - vec2(0.0f, Extra * 0.5f);
 			aBounds[Age] = {Center, vec2(Width, Height + Extra), Line.m_Serial};
 		}
-		m_Stack.Update(aBounds, Now);
+		// 人物与文字落在同一个未缩放的坐标系，设置卡片预览不受游戏内人物影响。
+		const SWorldLyricPlayer Player = pPreview ? SWorldLyricPlayer{} : SWorldLyricPlayer{Pass.m_Player.m_Center / Scale, Pass.m_Player.m_Radius / Scale};
+		m_Stack.Update(aBounds, Now, Player);
 		if(PreviewHeading && m_aHeading[0].m_Initialized)
 		{
 			const vec2 Padding(world_lyrics::PREVIEW_TITLE_PADDING / PreviewScale, world_lyrics::PREVIEW_TITLE_PADDING / PreviewScale);

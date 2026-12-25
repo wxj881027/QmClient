@@ -121,8 +121,9 @@ void CQmLyricsPresentation::OnRender()
 		Settings.m_Title = pSong && !pSong->m_Title.empty() ? std::string_view(pSong->m_Title) : Media.m_aTitle;
 		Settings.m_Artist = pSong && !pSong->m_Artist.empty() ? std::string_view(pSong->m_Artist) : Media.m_aArtist;
 		const auto &Camera = GameClient()->m_Camera;
-		const vec2 Anchor = Camera.m_Center + vec2(0.0f, -ui_token::world_lyrics::ABOVE_CAMERA * Camera.m_Zoom);
-		m_WorldLyrics.Update(true, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now, Settings);
+		Settings.m_Offset = vec2(g_Config.m_QmWorldLyricsOffsetX, -g_Config.m_QmWorldLyricsOffsetY);
+		Settings.m_Zoom = Camera.m_Zoom;
+		m_WorldLyrics.Update(true, SourceId, Source, g_Config.m_QmLyricsLanguage, Camera.m_Center, Now, Settings);
 	}
 	else
 		m_WorldLyrics.Update(false, 0, {}, 0, vec2(0.0f, 0.0f), Now);
@@ -138,8 +139,15 @@ void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer La
 		Client()->State() != IClient::STATE_ONLINE || static_cast<EWorldLyricLayer>(g_Config.m_QmWorldLyricsLayer) != Layer)
 		return;
 	const auto Capture = GameClient()->m_HudEditor.CaptureWorld("world_lyrics");
-	const SWorldLyricRenderPass Pass{Layer, Layer, true, nullptr, g_Config.m_QmWorldLyricsOpacity / 100.0f, Capture.Scale()};
+	SWorldLyricRenderPass Pass{Layer, Layer, true, nullptr, g_Config.m_QmWorldLyricsOpacity / 100.0f, Capture.Scale()};
 	const auto &Camera = GameClient()->m_Camera;
+	const auto &Snap = GameClient()->m_Snap;
+	const int Target = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
+	if(g_Config.m_QmWorldLyricsPlayerGap > 0 && Target >= 0 && Target < MAX_CLIENTS && Snap.m_aCharacters[Target].m_Active)
+	{
+		Pass.m_Player.m_Center = GameClient()->m_aClients[Target].m_RenderPos;
+		Pass.m_Player.m_Radius = CCharacterCore::PhysicalSize() * 0.5f + g_Config.m_QmWorldLyricsPlayerGap * Camera.m_Zoom;
+	}
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,
 		Camera.m_Center, Camera.m_Zoom, Camera.m_Zooming || GameClient()->m_HudEditor.IsActive(), time_get() / static_cast<double>(time_freq()),
 		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), g_Config.m_QmWorldLyricsEffects != 0, Pass);
