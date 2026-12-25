@@ -49,6 +49,35 @@ namespace qm_settings_row
 		Flow.TextColumns(pId, pPrimary, pSecondary, FontSize, MinimumHeight, PrimaryFraction, ColumnGap, std::forward<FMeasure>(Measure), std::forward<FDraw>(Draw), SpacingBefore);
 	}
 
+	// 高层说明行：测量基线补偿与绘制属性留在组件里，卡片不再重复写 TextBoundingBox/DoLabel。
+	inline void TextNoteRow(CSettingsContentLayoutFlow &Flow, CUi &Ui, ITextRender &TextRender, const char *pId, const char *pText, float Indent, float FontSize, float MinimumHeight = 0.0f, float SpacingBefore = AUTO_SPACING)
+	{
+		NoteRow(Flow, pId, pText, Indent, FontSize, [&TextRender](const char *pValue, float Width, float Size) { return TextRender.TextBoundingBox(Size, pValue, -1, Width).m_H + Size * 0.25f; }, [&Ui, FontSize](const CUIRect &Row, const char *pValue) {
+				SLabelProperties Props;
+				Props.m_MaxWidth = Row.w;
+				Ui.DoLabel(&Row, pValue, FontSize, TEXTALIGN_ML, Props); }, MinimumHeight, SpacingBefore);
+	}
+
+	// 次级说明/状态行：与 TextNoteRow 同一套测量，固定次级文字色。
+	inline void SecondaryNoteRow(CSettingsContentLayoutFlow &Flow, CUi &Ui, ITextRender &TextRender, const char *pId, const char *pText, float Indent, float FontSize, float MinimumHeight = 0.0f, float SpacingBefore = AUTO_SPACING)
+	{
+		NoteRow(Flow, pId, pText, Indent, FontSize, [&TextRender](const char *pValue, float Width, float Size) { return TextRender.TextBoundingBox(Size, pValue, -1, Width).m_H + Size * 0.25f; }, [&Ui, &TextRender, FontSize](const CUIRect &Row, const char *pValue) {
+				SLabelProperties Props;
+				Props.m_MaxWidth = Row.w;
+				QmDrawSettingsSecondaryLabel(Ui, TextRender, Row, pValue, FontSize, TEXTALIGN_ML, Props); }, MinimumHeight, SpacingBefore);
+	}
+
+	// 条件行/整组 reveal 的统一入口：自动带入当前页动效参数和从属缩进，
+	// 卡片只需在回调里声明行内容，不再手工拼 SettingsDependentRows::Reveal。
+	template<typename FRow>
+	bool RevealRow(CMenus *pMenus, CSettingsContentLayoutFlow &Flow, const char *pId, bool Visible, FRow &&Row, float IndentOverride = 0.0f, float LineSpacing = -1.0f)
+	{
+		const auto Reveal = SettingsDependentRows::Reveal(pId, pMenus, Flow, Visible, IndentOverride, LineSpacing);
+		if(!Reveal)
+			return false;
+		return Row(Reveal.Progress());
+	}
+
 	// 条件说明行的内容记忆：消失过程中继续显示上一份文本并随 reveal 淡出。
 	struct SFadeText
 	{
