@@ -151,9 +151,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.2a 设置页行级组件（settings row components）
 
-- 定义：把设置页一行的「声明行 + 自动行距 + 行内标签/控件切分」收进统一入口；说明行自动声明行前距并把行尾交给下一行，开关行自动完成声明、绘制与输入趟写回；条件说明行默认带淡入淡出与高度收放，消失时保留最后文本。
-- 唯一实现：`qm_settings_row::CSettingsRow` / `qm_settings_row::NoteRow` / `qm_settings_row::TextColumnsRow` / `qm_settings_row::RevealNoteRow` / `qm_settings_row::SFadeText`（`src/game/client/QmUi/SettingsRow.h`）与 `CMenus::DoSettingsFlowToggleRow`（`src/game/client/QmUi/SettingsMenuWidgets.cpp`，声明在 `src/game/client/components/menus.h`）。`CSettingsRow` 的 `Split` 复用 `SplitSettingsControlRow`，条件说明行复用 `SettingsDependentRows::Reveal`。
-- 禁止的反面写法：在卡片里重复写 `Flow.Control` + 手写行距/行后 `Flow.Space` 的开关行；在说明行前后各自手算行距；把配置写回逻辑复制到行组件外再拼一次间距；条件说明行用 `if` 直接增删导致凭空出现/消失。
+- 定义：把设置页一行的「声明行 + 自动行距 + 行内标签/控件切分 + 开关写回」收进统一入口；说明行自动声明行前距并把行尾交给下一行，开关行自动完成声明、绘制、输入趟写回与临时接管/禁用/自定义回调，输入行统一标签列与输入控件布局，条件说明行默认带淡入淡出与高度收放，消失时保留最后文本。
+- 唯一实现：
+  - 布局与说明/条件行：`qm_settings_row::CSettingsRow` / `NoteRow` / `TextNoteRow` / `SecondaryNoteRow` / `TextColumnsRow` / `DeclareSettingsInputRow` / `RevealGroup` / `RevealRow` / `RevealNoteRow` / `SFadeText`（`src/game/client/QmUi/SettingsRow.h`）；`CSettingsRow::Split` 复用 `SplitSettingsControlRow`，条件行复用 `SettingsDependentRows::Reveal`。
+  - 输入行：`qm_settings_row::SettingsInputRow` / `SSettingsInputRowOptions` / `SSettingsInputRowResult`（`src/game/client/QmUi/SettingsRowInput.h`）。
+  - 开关行：`CMenus::DoSettingsFlowToggleRow` / `DoSettingsFlowToggleRect` + `CMenus::SSettingsFlowToggleSpec`（`src/game/client/QmUi/SettingsMenuWidgets.cpp`，声明在 `src/game/client/components/menus.h`）。标准 0/1 用 `m_pFlipValue`，联动/非 0/1 值用 `m_pfnToggle` + `m_pUser`，禁用/临时灰化用 `m_Disabled`，禅模式/Gores 等临时接管按 `m_pOverrideValue`（缺省回退 `m_pFlipValue`）自动查询，提示用 `m_pTooltip` / `m_ImmediateTooltip`；行入口只在 `Flow.Input()` 且允许输入时提交。
+- 禁止的反面写法：在卡片里直接调用 `DoSettingsButton_Toggle`、旧 `DoSettingsButton_ToggleAutoVMarginAndSet` 或已移除的 `RenderQmFunctionToggle`；在开关行重复写 `Flow.Control` + 手写行距/行后 `Flow.Space`；在说明行前后各自手算行距；把配置写回逻辑复制到行组件外再拼一次间距；条件说明行用 `if` 直接增删导致凭空出现/消失。
 
 #### 卡片段落行（card paragraph row）
 

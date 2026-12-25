@@ -1,2 +1,0 @@
-src/game/client/gameclient.cpp:836:		pComponent->OnInterfacesInit(this);
-src/game/client/gameclient.cpp:838:	m_LocalServer.OnInterfacesInit(this);

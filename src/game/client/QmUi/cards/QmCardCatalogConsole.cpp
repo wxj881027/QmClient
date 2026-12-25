@@ -121,8 +121,14 @@ void CMenus::RenderQmConsoleContent(CUIRect &View, const SSettingsContentMetrics
 		}
 	};
 	const auto RenderHighlight = [&] {
-		if(TakeRow("console-highlight", Metrics.m_LineHeight) && DoButton_CheckBox(&Controls.m_Highlight, Localize("Highlight console commands"), g_Config.m_QmConsoleHighlightCommands, &Row, Metrics.m_BodySize))
-			g_Config.m_QmConsoleHighlightCommands ^= 1;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmConsoleHighlightCommands != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmConsoleHighlightCommands;
+		Spec.m_pConfigValue = &g_Config.m_QmConsoleHighlightCommands;
+		Spec.m_pOverrideValue = &g_Config.m_QmConsoleHighlightCommands;
+		Spec.m_pRowId = "console-highlight";
+		Spec.m_FontSize = Metrics.m_BodySize;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, -1, -1, &Controls.m_Highlight, "console-highlight", Localize("Highlight console commands"), Metrics.m_LineHeight, Spec);
 	};
 	// 控制台面板始终显示完整设置。
 	{

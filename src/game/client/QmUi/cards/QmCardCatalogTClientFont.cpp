@@ -982,10 +982,9 @@ float CMenus::LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render
 	CSettingsContentLayoutFlow Flow(CurrentColumn);
 
 #if defined(CONF_FAMILY_WINDOWS)
-	if(Flow.Control("tclient-show-system-fonts", LineSize, Button))
 	{
 		const int Old = g_Config.m_QmShowSystemFonts;
-		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TCLIENT, m_TClientSettingsTab, &g_Config.m_QmShowSystemFonts, "tclient-show-system-fonts", Localize("Show system fonts"), &g_Config.m_QmShowSystemFonts, &Button, LineSize, 0.0f, FontSize);
+		DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, &g_Config.m_QmShowSystemFonts, "tclient-show-system-fonts", Localize("Show system fonts"), &g_Config.m_QmShowSystemFonts, LineSize, {}, true, FontSize);
 		if(Flow.Input() && !Ui()->RenderOnly() && Old != g_Config.m_QmShowSystemFonts)
 		{
 			TextRender()->GetCustomFaces();

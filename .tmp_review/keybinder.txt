@@ -1,9 +1,0 @@
-src/game/client/components/key_binder.h:70:	void OnRelease() override { AbortPendingKey(); }
-src/game/client/components/key_binder.h:71:	void OnStateChange(int, int) override { AbortPendingKey(); }
-src/game/client/components/key_binder.h:79:	CKeyReaderResult DoKeyReader(CButtonContainer *pReaderButton, CButtonContainer *pClearButton, const CUIRect *pRect, const CBindSlot &CurrentBind, bool Activate, float FontSize = -1.0f);
-src/game/client/components/key_binder.h:80:	void StartKeyReader(const CButtonContainer *pReader) { m_Reader.Start(pReader); }
-src/game/client/components/key_binder.h:81:	bool PendingFor(const CButtonContainer *pReader) const { return m_Reader.Owns(pReader) && m_Reader.HasPendingInput(); }
-src/game/client/components/key_binder.h:83:	bool HasPendingKeyReader() const { return m_Reader.HasPendingInput(); }
-src/game/client/components/key_binder.h:84:	bool AbortPendingKey();
-src/game/client/components/key_binder.cpp:35:CKeyBinder::CKeyReaderResult CKeyBinder::DoKeyReader(CButtonContainer *pReaderButton, CButtonContainer *pClearButton, const CUIRect *pRect, const CBindSlot &CurrentBind, bool Activate, float FontSize)
-src/game/client/components/key_binder.cpp:134:bool CKeyBinder::AbortPendingKey()

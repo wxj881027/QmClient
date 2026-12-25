@@ -2162,22 +2162,6 @@ int CMenus::DoButton_CheckBox_Common_WithLabelElement(const void *pId, const cha
 	return Clicked;
 }
 
-int CMenus::DoSettingsButton_Toggle(int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect)
-{
-	return DoSettingsButton_Toggle(Page, Tab, -1, pId, pTextId, pText, Checked, pRect);
-}
-
-int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect)
-{
-	SLabelProperties Props;
-	return DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, Checked, pRect, Props);
-}
-
-int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps)
-{
-	return DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, Checked, pRect, LabelProps, true);
-}
-
 int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, const bool ProcessInput, const float RequestedFontSize, const bool AllowHintSplit, const void *pConfigValue, const bool LabelHints)
 {
 	pConfigValue = pConfigValue != nullptr ? pConfigValue : pId;
@@ -2211,37 +2195,6 @@ int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *p
 	const bool Changed = ui_widget::ToggleInput(Context, pId, &ToggleValue, ToggleRect, *pRect, ProcessInput).m_Changed;
 	ui_widget::DrawToggle(Context, pId, ToggleValue, ToggleRect, true, true, pRect);
 	return Changed ? 1 : 0;
-}
-
-int CMenus::DoSettingsButton_ToggleAutoVMarginAndSet(int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float RowHeight, float RowSpacing, float BodySize)
-{
-	CUIRect CheckBoxRect;
-	pRect->HSplitTop(RowHeight, &CheckBoxRect, pRect);
-	if(RowSpacing > 0.0f)
-		pRect->HSplitTop(RowSpacing, nullptr, pRect);
-
-	SLabelProperties LabelProps;
-	LabelProps.m_DisallowNewline = true;
-	LabelProps.m_StopAtEnd = true;
-	LabelProps.m_MinimumFontSize = 6.0f;
-	// 被禅模式/Gores 临时接管的配置项：灰化、拒绝点击并提示接管来源。
-	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-	if(pOverrideTooltip != nullptr)
-	{
-		LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		// 灰化行用 ProcessInput=false 绘制，自己不会占 hover，而 CTooltips 只在
-		// Ui()->HotItem() 等于登记 id 时才激活提示；这里补一次只读的按钮逻辑占住 hover
-		// （返回值丢弃，不写任何值），提示才会跟着鼠标出现。
-		if(!m_MenuTextPlanCollecting)
-		{
-			Ui()->DoButtonLogic(pId, 0, &CheckBoxRect, BUTTONFLAG_NONE);
-			GameClient()->m_Tooltips.DoToolTip(pId, &CheckBoxRect, pOverrideTooltip);
-		}
-	}
-	const int Logic = DoSettingsButton_Toggle(Page, Tab, -1, pId, pTextId, pText, *pValue, &CheckBoxRect, LabelProps, pOverrideTooltip == nullptr, BodySize, true, pValue);
-	if(Logic)
-		*pValue ^= 1;
-	return Logic;
 }
 
 void CMenus::DoSettingsLabel(int Page, int Tab, const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, bool Render, const bool DrawSearchBackground, const bool ShowMetadataTip)
