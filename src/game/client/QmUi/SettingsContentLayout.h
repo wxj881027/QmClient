@@ -147,12 +147,14 @@ public:
 					const float Top = pLayout->m_Height;
 					const float Left = std::clamp(BlockIndent + Declaration.m_Indent, 0.0f, Width);
 					const size_t Next = std::min(End, Declaration.m_RevealEnd);
+					// 顶层最后的揭示组不再把预留的分组尾距算进总高，否则展开/收起后卡尾多一档空白。
+					const bool TrimTrailing = Begin == 0 && Next == End;
 					if(Top > 0.0f)
 						pLayout->m_Height += Declaration.m_LeadingSpacing;
 					Self(Self, i + 1, Next, Left);
 					const float VisibleHeight = (pLayout->m_Height - Top) * Declaration.m_Progress;
 					pLayout->m_vReveals.push_back({Declaration.m_Id, {Left, Top, Width - Left, VisibleHeight}, Declaration.m_Progress});
-					pLayout->m_Height = Top + VisibleHeight + Declaration.m_Spacing;
+					pLayout->m_Height = Top + VisibleHeight + (TrimTrailing ? 0.0f : Declaration.m_Spacing);
 					i = Next - 1;
 					continue;
 				}
@@ -349,10 +351,14 @@ public:
 		Height = std::max(0.0f, Height);
 		if(Declaring())
 		{
-			if(m_pScope->m_SubRowSpacing >= 0.0f)
-				ReserveSpacing(m_pScope->m_SubRowSpacing);
-			else
-				EnsureSpacing(ResolveRowSpacing(SpacingBefore));
+			const float Spacing = ResolveRowSpacing(SpacingBefore);
+			if(Spacing > 0.0f)
+			{
+				if(m_pScope->m_SubRowSpacing >= 0.0f)
+					ReserveSpacing(Spacing);
+				else
+					EnsureSpacing(Spacing);
+			}
 			FinishGroupSpacing();
 			m_pScope->m_pDeclarations->push_back({pId, {}, Height});
 			return false;
@@ -441,7 +447,8 @@ public:
 				// 父行已留的间距移到组后，组前间距随展开进度变化。卡尾不额外留白。
 				auto &Previous = vRows[Reveal.m_PrecedingRow];
 				const float Gap = m_pScope->m_SubRowSpacing;
-				Group.m_LeadingSpacing = Gap;
+				// 揭示区首行可能显式声明了更大的 SectionGap，不能被普通子行间距压回去。
+				Group.m_LeadingSpacing = std::max(Group.m_LeadingSpacing, Gap);
 				auto &Tail = vRows[LastSpacingRow()];
 				Group.m_Spacing = std::min(Gap, Tail.m_Spacing);
 				Tail.m_Spacing -= Group.m_Spacing;
@@ -469,9 +476,10 @@ public:
 
 	float RowSpacing(float Spacing) const
 	{
+		Spacing = std::max(0.0f, Spacing);
 		if(Spacing > 0.0f && m_pScope && m_pScope->m_SubRowSpacing >= 0.0f)
-			return m_pScope->m_SubRowSpacing;
-		return std::max(0.0f, Spacing);
+			return std::max(Spacing, m_pScope->m_SubRowSpacing);
+		return Spacing;
 	}
 	// 折叠行已预留的行距可以跨过紧随其后的区块边界抵扣。
 	void ReserveSpacing(float Height)
@@ -559,7 +567,7 @@ public:
 			if(Spacing > 0.0f)
 			{
 				if(m_pScope->m_SubRowSpacing >= 0.0f)
-					ReserveSpacing(m_pScope->m_SubRowSpacing);
+					ReserveSpacing(Spacing);
 				else
 					EnsureSpacing(Spacing);
 			}
@@ -586,7 +594,7 @@ public:
 			if(Spacing > 0.0f)
 			{
 				if(m_pScope->m_SubRowSpacing >= 0.0f)
-					ReserveSpacing(m_pScope->m_SubRowSpacing);
+					ReserveSpacing(Spacing);
 				else
 					EnsureSpacing(Spacing);
 			}
@@ -623,7 +631,7 @@ public:
 			if(Spacing > 0.0f)
 			{
 				if(m_pScope->m_SubRowSpacing >= 0.0f)
-					ReserveSpacing(m_pScope->m_SubRowSpacing);
+					ReserveSpacing(Spacing);
 				else
 					EnsureSpacing(Spacing);
 			}

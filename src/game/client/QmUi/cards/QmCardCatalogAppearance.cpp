@@ -449,7 +449,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 			SSettingsCardDefinition Definition;
 			Definition.m_Spec = CardSpec(Index);
 			Definition.m_Render = std::move(Render);
-			qm_settings_content::UseDeclaredBlockContent(Definition, Ctx.m_UiContext.m_pUi, qm_card_catalog::QmCardRenderHook::TextRenderer(Ctx.m_pMenus), std::move(Measure));
+			qm_settings_content::UseDeclaredBlockContent(Definition, Ctx.m_UiContext.m_pUi, qm_card_catalog::QmCardRenderHook::TextRenderer(Ctx.m_pMenus), std::move(Measure), Ctx.m_Metrics.m_LineSpacing);
 			vCards.push_back(std::move(Definition));
 		};
 

@@ -25,7 +25,7 @@ void CMenus::RenderQmAppearancePresetContent(CUIRect &Content, const SSettingsCo
 		Ui()->DoLabel(&Row, pText, Size, TEXTALIGN_ML, Props);
 	};
 	const auto RenderNote = [&](const char *pId, const char *pText) {
-		qm_settings_row::NoteRow(Flow, pId, pText, 0.0f, Metrics.m_SmallSize, Measure, [&](const CUIRect &Row, const char *pValue) { DrawText(Row, pValue, Metrics.m_SmallSize); }, Metrics.m_LineHeight);
+		qm_settings_row::TextNoteRow(Flow, *Ui(), *TextRender(), pId, pText, 0.0f, Metrics.m_SmallSize, Metrics.m_LineHeight);
 	};
 	RenderNote("preset-summary", Localize("Applying this preset changes the appearance settings listed below."));
 	const auto RenderChange = [&](const char *pId, const char *pLabel, const char *pValue) {

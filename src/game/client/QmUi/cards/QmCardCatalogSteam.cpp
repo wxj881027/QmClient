@@ -52,8 +52,7 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 	}
 	IUiContext Ctx = SettingsUiContext("settings_steam", Metrics.m_UiScale);
 	CUIRect Row;
-	if(Flow.Control("qm-steam-auto-launch", Metrics.m_LineHeight, Row))
-		RenderQmFunctionToggle(&g_Config.m_QmSteamAutoLaunch, "qm-steam-auto-launch", Localize("Launch Steam automatically when starting externally"), &g_Config.m_QmSteamAutoLaunch, &Row, ReadOnly);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_GENERAL, -1, -1, &g_Config.m_QmSteamAutoLaunch, "qm-steam-auto-launch", Localize("Launch Steam automatically when starting externally"), &g_Config.m_QmSteamAutoLaunch, Metrics.m_LineHeight, {}, !ReadOnly);
 	const char *pPathLabel = Localize("Steam client path (leave empty to detect automatically)");
 	// 输入框为空时给路径参考示例（占位文本），不再用单独一行说明文字重复交代。
 #if defined(CONF_FAMILY_WINDOWS)
@@ -99,8 +98,5 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 	// 状态（含手动路径无效时的提示）合成一行说明文本：小字 + 次级色，不再单开一行讲解。
 	if(s_Probe.HasResult() && Info.m_ManualPathRejected)
 		pStatus = Localize("Manual Steam path is invalid; using automatic detection");
-	qm_settings_row::NoteRow(Flow, "qm-steam-status", pStatus, 0.0f, Metrics.m_SmallSize, [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, &Metrics](const CUIRect &TextRect, const char *pValue) {
-			SLabelProperties Props;
-			Props.m_MaxWidth = TextRect.w;
-			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), TextRect, pValue, Metrics.m_SmallSize, TEXTALIGN_ML, Props); }, Metrics.m_LineHeight);
+	qm_settings_row::SecondaryNoteRow(Flow, *Ui(), *TextRender(), "qm-steam-status", pStatus, 0.0f, Metrics.m_SmallSize, Metrics.m_LineHeight);
 }

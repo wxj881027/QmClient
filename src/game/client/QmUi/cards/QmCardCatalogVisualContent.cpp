@@ -1259,10 +1259,7 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		str_format(aAspectInfo, sizeof(aAspectInfo), "%s %.2f:1", Localize("Current aspect ratio:"), EffectiveAspectValue / 100.0f);
 	else
 		str_copy(aAspectInfo, Localize("Current aspect ratio: Show default"), sizeof(aAspectInfo));
-	qm_settings_row::NoteRow(Flow, "qm-camera-effective-aspect", aAspectInfo, 0.0f, BodySize, [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, BodySize](const CUIRect &TextRow, const char *pValue) {
-			SLabelProperties Props;
-			Props.m_MaxWidth = TextRow.w;
-			Ui()->DoLabel(&TextRow, pValue, BodySize, TEXTALIGN_ML, Props); });
+	qm_settings_row::TextNoteRow(Flow, *Ui(), *TextRender(), "qm-camera-effective-aspect", aAspectInfo, 0.0f, BodySize);
 	if(AspectChanged && !PrewarmOnly && Flow.Input() && !Ui()->RenderOnly())
 		GameClient()->TClientComponent().QueueAspectApply();
 }

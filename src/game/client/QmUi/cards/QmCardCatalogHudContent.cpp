@@ -53,8 +53,7 @@ void CMenus::RenderQmHudDummyMiniViewContent(CUIRect &Content, float LineHeight,
 	CSettingsContentLayoutFlow Flow(Content);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
 	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudToggle(Row, Height, 0.0f, pId, pTextId, pText, pValue);
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmDummyMiniView, "Enable dummy window", Localize("Enable dummy window"), &g_Config.m_QmDummyMiniView);
 	const auto DummyViewRows = SettingsDependentRows::Reveal("dummy-view", this, Flow, g_Config.m_QmDummyMiniView);
@@ -89,8 +88,7 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 	CSettingsContentLayoutFlow Flow(Content);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
 	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudToggle(Row, Height, 0.0f, pId, pTextId, pText, pValue);
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 
 	// 灵动岛总开关：关闭后走原版 HUD 样式；下列灵动岛专属行只在该开关开启时存在。
@@ -206,8 +204,7 @@ void CMenus::RenderQmHudTimersContent(CUIRect &Content)
 	const float LineHeight = Metrics.m_LineHeight;
 	const float LineSpacing = Metrics.m_LineSpacing;
 	const auto DeclaredToggle = [&](float Gap, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		return Flow.Control(pTextId, LineHeight, Row, Gap) && RenderQmHudToggle(Row, LineHeight, 0.0f, pId, pTextId, pText, pValue);
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, LineHeight, {}, true, -1.0f, nullptr, Gap);
 	};
 
 	// 钩子倒计时是独立开关：钩住玩家时在钩链中点显示倒计时环。
@@ -304,8 +301,7 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 	CSettingsContentLayoutFlow Flow(Content);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
 	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudToggle(Row, Height, 0.0f, pId, pTextId, pText, pValue);
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmLyricsEnable, "Enable lyrics", Localize("Enable lyrics"), &g_Config.m_QmLyricsEnable);
 	const auto LyricsRows = SettingsDependentRows::Reveal("lyrics-enabled", this, Flow, g_Config.m_QmLyricsEnable != 0);
@@ -491,8 +487,7 @@ void CMenus::RenderQmHudNotificationsContent(CUIRect &Content, const SSettingsCo
 	CSettingsContentLayoutFlow Flow(Content);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space，卡底不会多留一档。
 	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudToggle(Row, Height, 0.0f, pId, pTextId, pText, pValue);
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 	const float LineHeight = Metrics.m_LineHeight;
 	const float BodySize = Metrics.m_BodySize;
@@ -702,8 +697,7 @@ void CMenus::RenderQmHudGoresDrownBoardContent(CUIRect &Content, float LineHeigh
 	CSettingsContentLayoutFlow Flow(Content);
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
 	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		return Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudToggle(Row, Height, 0.0f, pId, pTextId, pText, pValue);
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 	CUIRect Row, LabelColumn, ControlColumn;
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {

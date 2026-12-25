@@ -576,17 +576,15 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			}
 			TitlePreviewArea.HSplitTop(LineSpacing * 0.6f, nullptr, &TitlePreviewArea);
 			ui_widget::RenderSettingsPreviewBox(pMenus->Ui(), TitlePreviewArea, TipSize * 0.45f, [&](CUi *, const CUIRect &ContentRect) {
-				const int LocalId = pMenus->GameClient()->m_Snap.m_LocalClientId;
-				const bool ShowNameplateTitle = g_Config.m_QmShowNameplateTitle &&
-								(LocalId >= 0 ? Auth.ShouldShowPlayerTitle(LocalId) : g_Config.m_QmShowMainTitle != 0);
 				const auto Policy = QmDeveloperTitlePolicy(g_Config.m_QmDeveloperTitle, Auth.HasDeveloperCredential());
 				const char *pPreviewTitle = Policy.m_PreferDeveloperBadge ? "" : Draft.m_Title.GetString();
-				if(ShowNameplateTitle && QmUseDeveloperBadgeFallback(pPreviewTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
+				// 成品预览是草稿外观预览，不跟随“在名牌显示头衔/本机显示头衔”开关，否则关闭显示后这里会变成空白框。
+				if(QmUseDeveloperBadgeFallback(pPreviewTitle, Policy.m_ShowDeveloperBadge, Auth.DeveloperBadge().Available()))
 				{
 					const float Height = QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale);
 					Auth.DeveloperBadge().Render(pMenus->Graphics(), QmDeveloperNameplateBadge(ContentRect.Center(), Height), 1.0f, Auth.TitleAnimationTime());
 				}
-				else if(ShowNameplateTitle && !Policy.m_PreferDeveloperBadge)
+				else if(!Policy.m_PreferDeveloperBadge)
 					RenderQmTitlePreview(pMenus->Graphics(), pMenus->TextRender(), Auth.TitleBadge(), s_TitleFinishedPreview, ContentRect,
 						pPreviewTitle[0] ? pPreviewTitle : Localize("Sponsor title"),
 						QmNameplateTitleHeight(BodySize * 1.4f, g_Config.m_QmNameplateTitleScale), Auth.TitleAnimationTime(), true);

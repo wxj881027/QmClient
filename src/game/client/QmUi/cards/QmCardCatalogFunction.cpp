@@ -44,11 +44,9 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 
 		// 说明行统一取小字档；测量与绘制共用同一个字号变量，不再借正文字号。
 		const float HintSize = CurrentSettingsContentMetrics().m_SmallSize;
-		auto Measure = [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; };
-		auto Render = [this, HintSize](const CUIRect &Rect, const char *pText) { Ui()->DoLabel(&Rect, pText, HintSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w}); };
-		// 条件说明行走行级组件：行前距由组件声明并随展开系数缩放，行尾交给下一行。
-		qm_settings_row::NoteRow(Flow, "public-word-filter-count", aCount, 0.0f, HintSize, Measure, Render, LineHeight);
-		qm_settings_row::NoteRow(Flow, "public-word-filter-status", pStatus, 0.0f, HintSize, Measure, Render, LineHeight);
+		// 高层说明行组件统一测量与绘制，卡片只声明文本和字号。
+		qm_settings_row::TextNoteRow(Flow, *Ui(), *TextRender(), "public-word-filter-count", aCount, 0.0f, HintSize, LineHeight);
+		qm_settings_row::TextNoteRow(Flow, *Ui(), *TextRender(), "public-word-filter-status", pStatus, 0.0f, HintSize, LineHeight);
 	}
 	RenderToggle(&g_Config.m_QmBlockWordsEnabled, Localizable("Enable word filter list"), &g_Config.m_QmBlockWordsEnabled);
 

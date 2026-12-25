@@ -196,6 +196,7 @@ def parse_metadata(text: str) -> dict[str, str]:
 
 DECLARATION_RE = re.compile(r'QM_CARD_SEARCH_TABLE\(\s*"((?:qm|deck|tclient):[^"]+)"\s*,\s*(\w+)\s*,')
 ARRAY_RE = re.compile(r"constexpr qm_card_registry::SCardSettingSearch (s_aQmSearch_\w+)\[\] = \{")
+LAMBDA_ARRAY_RE = re.compile(r"constexpr auto (s_aQmSearch_\w+)\s*=\s*\[\]\s*\{")
 REGISTER_RE = re.compile(r'QM_CARD_SEARCH_REGISTER\(\s*"((?:qm|deck|tclient):[^"]+)"\s*,\s*(\w+)\s*\)')
 INCLUDE_RE = re.compile(r'#include\s+"(QmCardSearch/[^"]+\.inc)"')
 
@@ -203,7 +204,7 @@ INCLUDE_RE = re.compile(r'#include\s+"(QmCardSearch/[^"]+\.inc)"')
 def parse_declaration_file(text: str) -> dict:
 	"""解析单个源文件里的声明表、注册调用与旧格式宏。"""
 	arrays: dict[str, set[str]] = {}
-	for match in ARRAY_RE.finditer(text):
+	for match in (*ARRAY_RE.finditer(text), *LAMBDA_ARRAY_RE.finditer(text)):
 		open_brace = text.find("{", match.end() - 1)
 		if open_brace < 0:
 			continue

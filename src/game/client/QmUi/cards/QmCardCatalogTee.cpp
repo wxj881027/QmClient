@@ -3833,7 +3833,7 @@ namespace qm_card_catalog
 		else
 			return false;
 		// 专用 Tee 编辑器与网格共用外层布局发布，内部仍由既有纯几何解析器管理。
-		qm_settings_content::UseDeclaredBlockContent(Out, Ctx.m_UiContext.m_pUi, QmCardRenderHook::TextRenderer(pMenus), std::move(MeasureBlock));
+		qm_settings_content::UseDeclaredBlockContent(Out, Ctx.m_UiContext.m_pUi, QmCardRenderHook::TextRenderer(pMenus), std::move(MeasureBlock), Ctx.m_Metrics.m_LineSpacing);
 		return true;
 	}
 }

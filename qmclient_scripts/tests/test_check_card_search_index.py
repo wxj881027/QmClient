@@ -85,6 +85,21 @@ class ParseTablesTest(unittest.TestCase):
 
 
 class ParserTest(unittest.TestCase):
+	def test_parses_lambda_declared_entry_array(self) -> None:
+		source = '''
+		namespace {
+			constexpr auto s_aQmSearch_deck_dynamic = [] {
+				std::array<qm_card_registry::SCardSettingSearch, 2> aEntries{};
+				aEntries[0] = {Localizable("Dynamic label"), nullptr, nullptr};
+				return aEntries;
+			}();
+			QM_CARD_SEARCH_REGISTER("deck:dynamic", deck_dynamic);
+		}
+		'''
+		parsed = checker.parse_declaration_file(source)
+		self.assertEqual(parsed["cards"]["deck:dynamic"], {"Dynamic label"})
+		self.assertEqual(parsed["registrations"], [("deck:dynamic", "deck_dynamic")])
+
 	def test_find_matching_ignores_strings_and_comments(self) -> None:
 		text = 'call(")") { // }\n if (x) { y(); } } tail'
 		open_brace = text.index("{")

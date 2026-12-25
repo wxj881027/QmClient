@@ -219,11 +219,18 @@ namespace
 		{Localizable("Lock team"), "say /lock", "锁定队伍"},
 		{Localizable("Show entities"), "toggle cl_overlay_entities 0 100", "实体层显示开关"},
 		{Localizable("Show HUD"), "toggle cl_showhud 0 1", "HUD 开关"},
-		{Localizable("Vote yes"), "vote yes", "赞成"},
-		{Localizable("Vote no"), "vote no", "反对"},
 		{Localizable("Launch emote key"), "toggle_emote_launcher", "发射表情 表情弹射"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-miscellaneous", deck_controls_miscellaneous);
+}
+
+namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_voting[] = {
+		{Localizable("Vote yes"), "vote yes", "赞成 投票"},
+		{Localizable("Vote no"), "vote no", "反对 投票"},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:controls-voting", deck_controls_voting);
 }
 
 namespace

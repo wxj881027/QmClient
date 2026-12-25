@@ -128,10 +128,7 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		// 行距由这一行自己声明（A 型），不再行后补 Space：与 HudContent 里的同名 helper 同一套写法。
-		const bool Changed = Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudToggle(Row, Height, 0.0f, pId, pTextId, pText, pValue);
-		return Changed;
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 	const float LineHeight = Metrics.m_LineHeight;
 	const float BodySize = Metrics.m_BodySize;
@@ -238,10 +235,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	const auto DeclaredToggle = [&](CUIRect &, float Height, float Spacing, const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		CUIRect Row;
-		// 行距由这一行自己声明（A 型），不再行后补 Space：与 HudContent 里的同名 helper 同一套写法。
-		const bool Changed = Flow.Control(pTextId, Height, Row, Spacing) && RenderQmHudToggle(Row, Height, 0.0f, pId, pTextId, pText, pValue);
-		return Changed;
+		return DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, pValue, Height, {}, true, -1.0f, nullptr, Spacing);
 	};
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsHud, "Show player stats HUD", Localize("Show player stats HUD"), &g_Config.m_QmPlayerStatsHud);
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgress, "Map progress bar", Localize("Map progress bar"), &g_Config.m_QmPlayerStatsMapProgress);

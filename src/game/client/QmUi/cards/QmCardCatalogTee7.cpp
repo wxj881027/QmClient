@@ -62,7 +62,7 @@ uint64_t CMenus::BuildTee7SettingsCards(const qm_card_catalog::SQmCardBuildConte
 		Card.m_Spec = {pDefault->m_pStableId, Localize(pDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pDefault)};
 		Card.m_Render = [this, Metrics = Ctx.m_Metrics](CUIRect Content) { RenderSettingsTee7Content(Content, Metrics); };
 		Card.m_HasPendingPreLayoutInput = [] { return gs_Tee7DeleteSkinConfirm.m_Result == CUi::SConfirmPopupContext::CONFIRMED; };
-		qm_settings_content::UseDeclaredBlockContent(Card, Ui(), TextRender(), [ContentHeight](float) { return ContentHeight; });
+		qm_settings_content::UseDeclaredBlockContent(Card, Ui(), TextRender(), [ContentHeight](float) { return ContentHeight; }, Ctx.m_Metrics.m_LineSpacing);
 		pCards->push_back(std::move(Card));
 	}
 	return Revision;

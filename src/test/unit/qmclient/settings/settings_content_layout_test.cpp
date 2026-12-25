@@ -1,8 +1,10 @@
 // 公共内容声明、不可变行布局与输入回放；不复制页面行数或测量算法。
+#include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsCardDeck.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/UiTokens.h>
 
 #include <gtest/gtest.h>
 
@@ -163,6 +165,83 @@ TEST(SettingsContentLayout, RevealFirstRowAutoSpacingDoesNotStackWithPreviousRow
 	ASSERT_NE(pBelow, nullptr);
 	EXPECT_FLOAT_EQ(pDetail->m_Rect.y - (pFold->m_Rect.y + pFold->m_Rect.h), DefaultGap);
 	EXPECT_FLOAT_EQ(pBelow->m_Rect.y - (pDetail->m_Rect.y + pDetail->m_Rect.h), DefaultGap);
+}
+
+TEST(SettingsContentLayout, RevealFirstRowPreservesExplicitSectionGap)
+{
+	constexpr float DefaultGap = 6.0f;
+	constexpr float SectionGap = 12.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("fold", 20, Row);
+		const auto Reveal = Flow.BeginReveal(1.0f, "group", 0.0f, DefaultGap);
+		Flow.Control("detail", 20, Row, SectionGap);
+		Flow.EndReveal(Reveal);
+		Flow.Control("below", 20, Row);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFold = pLayout->Find("fold");
+	const auto *pDetail = pLayout->Find("detail");
+	const auto *pBelow = pLayout->Find("below");
+	ASSERT_NE(pFold, nullptr);
+	ASSERT_NE(pDetail, nullptr);
+	ASSERT_NE(pBelow, nullptr);
+	EXPECT_FLOAT_EQ(pDetail->m_Rect.y - (pFold->m_Rect.y + pFold->m_Rect.h), SectionGap);
+	EXPECT_FLOAT_EQ(pBelow->m_Rect.y - (pDetail->m_Rect.y + pDetail->m_Rect.h), DefaultGap);
+}
+
+TEST(SettingsContentLayout, RevealAtDeclarationEndDoesNotContributeTrailingGap)
+{
+	constexpr float DefaultGap = 6.0f;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("fold", 20, Row);
+		// 模拟父行在从属组出现前已经预留的尾距，收起后不应留在卡片末尾。
+		Flow.Space(DefaultGap);
+		const auto Reveal = Flow.BeginReveal(1.0f, "group", 0.0f, DefaultGap);
+		Flow.Control("detail", 20, Row);
+		Flow.EndReveal(Reveal);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFold = pLayout->Find("fold");
+	const auto *pDetail = pLayout->Find("detail");
+	ASSERT_NE(pFold, nullptr);
+	ASSERT_NE(pDetail, nullptr);
+	EXPECT_FLOAT_EQ(pLayout->Height(), pFold->m_Rect.h + DefaultGap + pDetail->m_Rect.h);
+}
+
+TEST(SettingsContentLayout, DeclaredContentWithoutExplicitSpacingUsesBaseGap)
+{
+	const float Gap = qm_settings_content::ResolveSettingsCardRowSpacing(-1.0f);
+	EXPECT_FLOAT_EQ(Gap, ui_token::settings::ROW_GAP);
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = Gap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("first", 20, Row);
+		Flow.Control("second", 20, Row);
+	}
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pFirst = pLayout->Find("first");
+	const auto *pSecond = pLayout->Find("second");
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_NE(pSecond, nullptr);
+	EXPECT_FLOAT_EQ(pSecond->m_Rect.y - (pFirst->m_Rect.y + pFirst->m_Rect.h), Gap);
 }
 
 TEST(SettingsContentLayout, NoteRowDeclaresLeadingGapAndLeavesTrailingToNextRow)
