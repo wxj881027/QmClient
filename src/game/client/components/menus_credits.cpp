@@ -359,10 +359,8 @@ void CMenus::AppendDdnetContributorCard(std::vector<SSettingsCardDefinition> &vC
 				Client()->ViewLink("https://ddnet.org/releases/");
 		}
 		Flow.Space(LineSpacing);
-		// 名单是正文内容而不是辅助说明：字号走正文档，换行行距走段落组件，
-		// 测量与绘制共用同一行距，不能再靠段尾补高度假装行距。
 		static SSettingsParagraphState s_ContributorNamesParagraph;
-		Flow.Text("ddnet-contributor-names", s_Contributors.c_str(), 0.0f, BodySize, 0.0f, [this, ParagraphLineSpacing](const char *pText, float Width, float Size) { return MeasureSettingsParagraph(TextRender(), pText, Width, Size, ParagraphLineSpacing); }, [this, BodySize, ParagraphLineSpacing](const CUIRect &Rect, const char *pText) { DrawSettingsParagraph(Ui(), s_ContributorNamesParagraph, Rect, pText, BodySize, ParagraphLineSpacing); }, LineHeight);
+		DrawSettingsParagraphRow(Flow, Ui(), s_ContributorNamesParagraph, "ddnet-contributor-names", s_Contributors.c_str(), BodySize, ParagraphLineSpacing, LineHeight);
 	};
 	qm_settings_content::UseDeclaredContent(DdnetCredits, Ui(), TextRender());
 	vCards.push_back(std::move(DdnetCredits));

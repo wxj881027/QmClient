@@ -8,6 +8,7 @@
 
 #include <game/client/QmUi/QmModuleLayoutAdapter.h>
 #include <game/client/QmUi/SettingsCard.h>
+#include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/lineinput.h>
 #include <game/client/ui.h>
@@ -43,6 +44,18 @@ namespace qm_card_catalog
 	// 仅接入已经显式声明全部内容行的模块；不拦截任意旧绘制函数来推测布局。
 	void UseDeclaredModuleContent(const SQmCardBuildContext &Ctx, SSettingsCardDefinition &Out);
 	bool VoiceHasPendingInput();
+
+	// 认证状态可能在两帧之间改变。声明、输入和绘制都只处理当前分支，领取行不留尾部间距。
+	template<typename TRedeem>
+	bool ShowTitleProfileOrRedeem(CSettingsContentLayoutFlow &Flow, bool Authenticated, float LineHeight, const TRedeem &Redeem)
+	{
+		if(Authenticated)
+			return true;
+		CUIRect Row;
+		if(Flow.Control("title-redeem", LineHeight, Row))
+			Redeem(Row);
+		return false;
+	}
 
 	enum class EBindCommandCommitResult
 	{

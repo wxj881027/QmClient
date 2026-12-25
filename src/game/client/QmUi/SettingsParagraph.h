@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_QMUI_SETTINGSPARAGRAPH_H
 #define GAME_CLIENT_QMUI_SETTINGSPARAGRAPH_H
 
+#include "SettingsContentLayout.h"
+
 #include <game/client/ui.h>
 
 #include <algorithm>
@@ -11,11 +13,16 @@ struct SSettingsParagraphState
 	float m_LineSpacing = -1.0f;
 };
 
+inline float SettingsParagraphVerticalPadding(float FontSize)
+{
+	return FontSize * 0.125f;
+}
+
 inline float MeasureSettingsParagraph(ITextRender *pText, const char *pValue, float Width, float FontSize, float LineSpacing)
 {
 	if(!pText || Width <= 0.0f || FontSize <= 0.0f)
 		return 0.0f;
-	return pText->TextBoundingBox(FontSize, pValue, -1, Width, LineSpacing).m_H + FontSize * 0.25f;
+	return pText->TextBoundingBox(FontSize, pValue, -1, Width, LineSpacing).m_H + 2.0f * SettingsParagraphVerticalPadding(FontSize);
 }
 
 // 测量与绘制使用相同行距；复用公共文本容器，滚动和换色无需逐帧重新排版。
@@ -42,6 +49,17 @@ inline void DrawSettingsParagraph(CUi *pUi, SSettingsParagraphState &State, cons
 	Props.m_LineSpacing = LineSpacing;
 	const CQmCardLabelHintScope LiteralText(pUi, false);
 	pUi->DoLabelStreamed(*pElement, &Rect, pValue, FontSize, TEXTALIGN_TL, Props, -1, &Cursor, true);
+}
+
+// 声明式卡片从行数据重建测量，必须把行距写入声明。段落只预留垂直余量，换行宽度保持整行。
+inline void DrawSettingsParagraphRow(CSettingsContentLayoutFlow &Flow, CUi *pUi, SSettingsParagraphState &State, const char *pId, const char *pText, float FontSize, float LineSpacing, float MinimumHeight)
+{
+	CUIRect Row;
+	const auto Measure = [pUi](const SSettingsContentRowDeclaration &Declaration, float Width) {
+		return MeasureSettingsParagraph(pUi ? pUi->TextRender() : nullptr, Declaration.m_Text.c_str(), Width, Declaration.m_FontSize, Declaration.m_TextLineSpacing);
+	};
+	if(Flow.MeasuredControl(pId, pText, MinimumHeight, FontSize, 0.0f, LineSpacing, SettingsParagraphVerticalPadding(FontSize), Row, Measure, 0.0f) && Flow.Drawing())
+		DrawSettingsParagraph(pUi, State, Row, Flow.PublishedText(pId, pText), FontSize, LineSpacing);
 }
 
 #endif

@@ -16370,22 +16370,6 @@ turkish = "Arayüz rengi"
 polish = "Kolor interfejsu"
 
 [[message]]
-key = "Interface surface color"
-[message.translations]
-simplified_chinese = "界面表面颜色"
-traditional_chinese = "介面表面顏色"
-japanese = "インターフェース表面の色"
-korean = "인터페이스 표면 색상"
-russian = "Цвет поверхности интерфейса"
-german = "Farbe der Benutzeroberfläche"
-spanish = "Color de la superficie de la interfaz"
-french = "Couleur de la surface de l'interface"
-brazilian_portuguese = "Cor da superfície da interface"
-portuguese = "Cor da superfície da interface"
-turkish = "Arayüz yüzey rengi"
-polish = "Kolor powierzchni interfejsu"
-
-[[message]]
 key = "Interface transparency"
 [message.translations]
 simplified_chinese = "通用界面透明度"
@@ -45124,22 +45108,6 @@ turkish = "Sayısal Tuşlar"
 polish = "Blok numeryczny"
 
 [[message]]
-key = "Unbound"
-[message.translations]
-simplified_chinese = "未绑定"
-traditional_chinese = "未綁定"
-japanese = "未割り当て"
-korean = "미지정"
-russian = "Не назначено"
-german = "Nicht belegt"
-spanish = "Sin asignar"
-french = "Non assigné"
-brazilian_portuguese = "Não atribuído"
-portuguese = "Não atribuído"
-turkish = "Atanmamış"
-polish = "Nieprzypisane"
-
-[[message]]
 key = "A cfg with that name already exists"
 [message.translations]
 simplified_chinese = "该名称的 cfg 文件已存在"
@@ -48745,6 +48713,70 @@ brazilian_portuguese = "Responder em privado ao convite de Qiafen e adicionar �
 portuguese = "Responder em privado ao convite de Qiafen e acrescentar «恰» ao meu nome"
 turkish = "Qiafen davetini özel mesajla yanıtla ve adımın sonuna “恰” ekle"
 polish = "Odpowiedz prywatnie na zaproszenie Qiafen i dodaj „恰” do mojego nicku"
+
+[[message]]
+key = "Sets the background color of buttons, input fields, closed dropdowns and tab bars."
+[message.translations]
+simplified_chinese = "调整按钮、输入框、收起的下拉框和页签栏的背景色。"
+traditional_chinese = "調整按鈕、輸入框、收合的下拉式選單和頁籤列的背景色。"
+japanese = "ボタン、入力欄、閉じたドロップダウン、タブバーの背景色を設定します。"
+korean = "버튼, 입력란, 닫힌 드롭다운, 탭 표시줄의 배경색을 설정합니다."
+russian = "Задаёт цвет фона кнопок, полей ввода, свёрнутых выпадающих списков и панели вкладок."
+german = "Legt die Hintergrundfarbe von Schaltflächen, Eingabefeldern, geschlossenen Dropdowns und Tableisten fest."
+spanish = "Define el color de fondo de los botones, los campos de texto, los desplegables cerrados y las barras de pestañas."
+french = "Définit la couleur de fond des boutons, des champs de saisie, des listes déroulantes fermées et des barres d’onglets."
+brazilian_portuguese = "Define a cor de fundo dos botões, campos de texto, menus suspensos fechados e barras de abas."
+portuguese = "Define a cor de fundo dos botões, dos campos de texto, das listas pendentes fechadas e das barras de separadores."
+turkish = "Düğmelerin, giriş alanlarının, kapalı açılır listelerin ve sekme çubuklarının arka plan rengini ayarlar."
+polish = "Ustawia kolor tła przycisków, pól tekstowych, zwiniętych list rozwijanych i pasków kart."
+
+[[message]]
+key = "Sets the background color of menus, the scoreboard and the voting panel."
+[message.translations]
+simplified_chinese = "调整菜单面板、计分板和投票面板的背景色。"
+traditional_chinese = "調整選單面板、計分板和投票面板的背景色。"
+japanese = "メニュー、スコアボード、投票パネルの背景色を設定します。"
+korean = "메뉴, 점수판, 투표 패널의 배경색을 설정합니다."
+russian = "Задаёт цвет фона меню, таблицы счёта и панели голосования."
+german = "Legt die Hintergrundfarbe von Menüs, Punktetafel und Abstimmungsfenster fest."
+spanish = "Define el color de fondo de los menús, el marcador y el panel de votación."
+french = "Définit la couleur de fond des menus, du tableau des scores et du panneau de vote."
+brazilian_portuguese = "Define a cor de fundo dos menus, do placar e do painel de votação."
+portuguese = "Define a cor de fundo dos menus, do marcador e do painel de votação."
+turkish = "Menülerin, skor tablosunun ve oylama panelinin arka plan rengini ayarlar."
+polish = "Ustawia kolor tła menu, tabeli wyników i panelu głosowania."
+
+[[message]]
+key = "Sets the background color of open dropdown lists, submenus and tooltips."
+[message.translations]
+simplified_chinese = "调整展开的下拉列表、二级菜单和悬浮提示框的背景色。"
+traditional_chinese = "調整展開的下拉式清單、子選單和工具提示的背景色。"
+japanese = "開いたドロップダウンリスト、サブメニュー、ツールチップの背景色を設定します。"
+korean = "펼친 드롭다운 목록, 하위 메뉴, 도구 설명의 배경색을 설정합니다."
+russian = "Задаёт цвет фона раскрытых выпадающих списков, подменю и всплывающих подсказок."
+german = "Legt die Hintergrundfarbe von geöffneten Dropdownlisten, Untermenüs und Tooltips fest."
+spanish = "Define el color de fondo de las listas desplegadas, los submenús y los mensajes de ayuda emergentes."
+french = "Définit la couleur de fond des listes déroulantes ouvertes, des sous-menus et des infobulles."
+brazilian_portuguese = "Define a cor de fundo das listas suspensas abertas, dos submenus e das dicas de ferramenta."
+portuguese = "Define a cor de fundo das listas pendentes abertas, dos submenus e das sugestões de contexto."
+turkish = "Açılan listelerin, alt menülerin ve araç ipuçlarının arka plan rengini ayarlar."
+polish = "Ustawia kolor tła rozwiniętych list, podmenu i dymków podpowiedzi."
+
+[[message]]
+key = "Sets the highlight color for selected tabs and list items, slider fills and input focus rings."
+[message.translations]
+simplified_chinese = "调整选中页签和列表项的高亮色、滑条填充色，以及输入框获得焦点时的边框颜色。"
+traditional_chinese = "調整選取的頁籤和清單項目的醒目色、滑桿填色，以及輸入框取得焦點時的框線顏色。"
+japanese = "選択したタブやリスト項目の強調色、スライダーの塗りつぶし色、入力中の欄の枠線の色を設定します。"
+korean = "선택한 탭과 목록 항목, 슬라이더의 채워진 부분, 포커스가 있는 입력란의 테두리에 사용할 강조색을 설정합니다."
+russian = "Задаёт цвет выделения вкладок и пунктов списка, заливки ползунков и рамки активного поля ввода."
+german = "Legt die Farbe für ausgewählte Tabs und Listeneinträge, gefüllte Reglerbereiche und den Rahmen aktiver Eingabefelder fest."
+spanish = "Define el color que resalta las pestañas y los elementos seleccionados, el relleno de los deslizadores y los bordes de los campos activos."
+french = "Définit la couleur des onglets et éléments de liste sélectionnés, du remplissage des curseurs et du contour des champs actifs."
+brazilian_portuguese = "Define a cor de destaque das abas e dos itens de lista selecionados, do preenchimento dos controles deslizantes e da borda dos campos em foco."
+portuguese = "Define a cor de realce dos separadores e itens de lista selecionados, do preenchimento dos controlos de deslize e do contorno dos campos ativos."
+turkish = "Seçili sekmelerin ve liste öğelerinin, kaydırıcı dolgusunun ve odaklanılan giriş alanlarının kenarlıklarının vurgu rengini ayarlar."
+polish = "Ustawia kolor wyróżnienia wybranych kart i pozycji na liście, wypełnienia suwaków oraz obramowania aktywnych pól tekstowych."
 
 [[message]]
 key = "Could not read the lyrics file. Retrying…"

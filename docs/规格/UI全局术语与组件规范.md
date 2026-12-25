@@ -149,6 +149,18 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`CSettingsContentLayoutFlow`（`src/game/client/QmUi/SettingsContentLayout.h`）：`Control(id, 高度, Rect, 行前间距)`、`Text(id, 文本, 缩进, FontSize, 行后间距, 测量, 绘制)`、`Space(间距)`、`AdvancedHeight()`、`PublishedText()`；趟次由 `ESettingsContentPass`（`SettingsCardContentBridge.h`）区分；`CSettingsContentLayoutScope` 提供绘制/测量上下文。
 - 禁止的反面写法：行后再补 `Flow.Space`（双计行距）；在 `if` 里跳过声明（高度瞬跳）；声明趟与绘制趟用不同高度；`Control` 的 ID 重复。
 
+#### 卡片段落行（card paragraph row）
+
+- 定义：卡片内按整行宽度换行的正文，行距随段落一起测量。DDNet 贡献者名单使用这类段落。
+- 唯一实现：`SettingsParagraph.h` 的 `DrawSettingsParagraphRow` 用 `CSettingsContentLayoutFlow::MeasuredControl` 声明行距和垂直余量，横向内缩为零，绘制时由 `DrawSettingsParagraph` 使用已发布的正文和行宽。
+- 禁止的反面写法：只在 `Flow.Text` 的临时测量回调中传入行距，或在段尾补固定高度。
+
+| 正文场景 | 布局入口 |
+| --- | --- |
+| 默认行距的卡片文字 | `CSettingsContentLayoutFlow::Text` |
+| 指定换行间距的整行卡片正文 | `DrawSettingsParagraphRow` |
+| 独立于卡片布局的段落 | `MeasureSettingsParagraph` 和 `DrawSettingsParagraph` |
+
 ### 2.3 内容度量（content metrics）
 
 - 定义：字号、控件高、标签列宽由视口缩放推导，不由各卡片自算。
@@ -879,10 +891,10 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.22 按键绑定编辑器（Bind Studio）
 
-- 在同一张画布上查看键盘和鼠标绑定。锁定键位后，用一条跟随当前界面强调色的直线从键帽连到绑定浮窗最近的直边。命令标签避开键帽和连线，标签宽度不改变连线端点。空间不足时只隐藏标签。
+- 在同一张画布上查看键盘和鼠标绑定。锁定键位后，用一条跟随当前界面强调色的直线从键帽连到绑定浮窗最近的直边。指示线只绘制线条和两端的圆点，绑定命令在浮窗的「已绑定功能」列表中显示。
 - 顶栏保留返回、六种配列和 CFG 入口。`qm_bind_studio_2d_model` 默认为 2（104 键）。CFG 返回键盘后沿用选键和撤销记录。从键盘返回则回到原页面。
 - 键帽使用 Kenney Input Prompts 1.5A（CC0）图集。空键底与字色由控件表面/文字色派生，已绑定键使用配置文字色，当前键填充主题强调色；不再保留 bind_studio 专属深蓝硬编码色板。
-- 悬停键帽或鼠标键时立即更新选中。点击或按实体键锁定，线上只显示命令内容，空键显示「未绑定」。长命令悬停可读全文。实体键在当前配列中缺席时，临时键帽出现在画布空处，原配列不变。
+- 悬停键帽或鼠标键时立即更新选中。点击或按实体键锁定。实体键在当前配列中缺席时，临时键帽出现在画布空处，原配列不变。
 - 锁定后划过其他键仍保留特写和指示线。点击其他键可以改选。进入浮窗再回到键帽时恢复悬停跟随，收起连线和临时键。录入命令、捕获按键和操作弹窗时暂停选键。
 - 绑定浮窗常驻，默认在右侧。拖动顶端短横条可移动浮窗，位置按可移动范围的比例保留到工作区关闭。全景按默认浮窗左侧的空间排键。放大后键盘可以延伸到浮窗下方，浮窗挡住的键不参与拾取。模糊不可用时加深底色。
 - 浮窗使用 `INSPECTOR_HEIGHT_2D` 限制高度，底色取 `ResolveConfiguredInterfaceSurface()` 并跟随 `qm_ui_border_mode`。锁定图标与指示线跟随当前界面强调色。按键捕获、撤销、修饰键和页签固定在顶部，只有下方内容超出时才显示滚动条。
@@ -929,6 +941,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.25 身份工作台（Profiles identity workbench）
 
+- **身份卡快捷操作**　左键单击选中身份。双击同一张身份卡时，左键应用到本体，右键应用到分身，同时选中该身份。右键单击不改变选择。左右键混点、跨卡片点击和行尾删除区域均不触发应用。回车仍应用到当前操控的角色。
 - **定义**：个人身份不是一份整包配置，而是可组合的原子集合：名字、战队、皮肤（含是否使用自定义颜色与配色）、国旗、表情。每份身份自己记录「包含哪些原子」，未包含的原子在应用时完全不动当前 Tee；名字留空永不覆盖名字，清空战队必须显式选择「清空战队」。页面由「当前 Tee 主卡 + 身份库 + 身份组合器」组成：主卡同时呈现本体与分身的当前身份，国旗在各自身份块内垂直居中；捕获与新建是身份库标题栏右侧的两个幽灵图标按钮（相机/加号），捕获对象固定为玩家正在操控的 Tee（`g_Config.m_ClDummy`），不再提供本体/分身切换；组合器逐原子提供包含开关与值选择；身份可直接应用到本体/分身，或作为条目绑定进对应身份菜单。
 - **唯一实现**：字段位 `EProfileField` 与 `CProfile`（`src/game/client/components/tclient/skinprofiles.h`），应用语义 `CSkinProfiles::ApplyProfile`、持久化 `add_profile_atomic`（`skinprofiles.cpp`）；布局 `qm_profiles_layout::ResolveProfilesPageLayout`（`src/game/client/QmUi/cards/QmProfilesLayout.h`）决定宽屏内联、两栏比例、身份库列数（宽屏双列卡片，窄屏单列）、可见行数与组合器基础高度；页面 `CMenus::RunTClientProfilesCard`（`src/game/client/QmUi/cards/QmCardCatalogTClientProfiles.cpp`）复用 `ui_widget::{DoIconButton, DropdownTrigger, Toggle, InputField, PrimaryButton, SecondaryButton}`、`ui_widget::CSecondaryPanel` 选择器与 `CUi::ShowPopupConfirm`；身份库标题为「Personal identities · N」，计数不再有独立胶囊底；Hero 与身份库/检查器使用同一份 `PANEL_FILL` 面板底，身份卡底色取 `SURFACE_HIGHLIGHT`，选中/悬浮取 `LIST_ITEM_SELECTED`/`LIST_ITEM_HOVER`，不得再新增页内蓝色或强调色卡片底；身份卡与 Hero 头像共用 `GALLERY_TEE_*`/`AVATAR_FILL` 的 Tee 缩放、比例与预览底板，不得再用左侧竖直选中条，身份引用的皮肤要显式 `FindContainerOrNullptr` 请求加载并把皮肤列表 revision 纳入卡片 revision；国旗选择直接复用 Tee 设置页的 `PopupSettingsCountrySelection`，不得再维护第二套国旗列表；皮肤原子重新打开时保留身份已保存的皮肤与配色，不得回填当前 Tee；组合器预览展示身份自身保存的外观，原子开关只决定应用时是否写入；战队与皮肤行使用「可编辑输入框 + 尾部下拉动作」的组合框形态，输入即时写回身份，尾部动作打开二级选择器，不得再拆成独立预览块或第二套下拉；表情行必须复用 `qm_tee_emote_slider::Do`（Tee 设置页同一份滑块胶囊实现）与 `LocalizedName`，不得复制每个表情按钮的绘制和点击逻辑；尺寸和角色色取 `ui_token::tclient::profiles::*`；身份菜单联动只有 `qm_wheel_presets::{ApplyProfileToIdentity, MatchProfile}`（`src/game/client/components/qmclient/wheel_presets.{h,cpp}`）。
 - **禁止的反面写法**：再用 `qm_profile_name/clan/skin/colors/emote/flag` 这类全局「保存/加载」开关决定整份身份的字段（字段归属必须写在身份自身）；把名字、战队留空当成「覆盖为空」（只有显式清空战队才允许写空）；把自定义颜色拆成独立原子（颜色属于皮肤原子，选皮肤/捕获皮肤时整体写入 `m_UseCustomColors` 与配色）；把战队、国旗做成自由文本输入而不提供从既有身份复用的选择器；为身份库或选择器另写一套滚动容器；用「Enable Deleting」这类模式开关代替单次删除确认；把「加入身份菜单」继续写进旧版公共轮盘而不写进 `identity` 轮盘；用固定像素写死两栏宽度、Tee 尺寸或原子行高；把删除按钮做成与主操作同色的普通按钮。

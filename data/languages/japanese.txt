@@ -8057,9 +8057,6 @@ Interface settings page
 Interface surface
 == インターフェース表面
 
-Interface surface color
-== インターフェース表面の色
-
 Interface theme
 == インターフェーステーマ
 
@@ -14357,6 +14354,18 @@ Sets master, music and game volume separately.
 Sets one of the two rescue modes (auto or manual). Prints current mode if no arguments provided
 == 2つのレスキューモード（自動/手動）のいずれかを設定。引数なしなら現在のモードを表示
 
+Sets the background color of buttons, input fields, closed dropdowns and tab bars.
+== ボタン、入力欄、閉じたドロップダウン、タブバーの背景色を設定します。
+
+Sets the background color of menus, the scoreboard and the voting panel.
+== メニュー、スコアボード、投票パネルの背景色を設定します。
+
+Sets the background color of open dropdown lists, submenus and tooltips.
+== 開いたドロップダウンリスト、サブメニュー、ツールチップの背景色を設定します。
+
+Sets the highlight color for selected tabs and list items, slider fills and input focus rings.
+== 選択したタブやリスト項目の強調色、スライダーの塗りつぶし色、入力中の欄の枠線の色を設定します。
+
 Sets the position, size and text style of the status bar.
 == ステータスバーの位置、サイズ、文字スタイルを設定します。
 
@@ -18283,9 +18292,6 @@ Unbind all keys
 
 Unbind key
 == キーのバインドを解除
-
-Unbound
-== 未割り当て
 
 Uncertainty duration
 == 不確実性の持続時間

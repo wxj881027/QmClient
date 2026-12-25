@@ -204,21 +204,18 @@ TEST(QmBindStudioLayout, LeaderAnchorsStayOnTheProjectedKeyAndReachTheNearestPan
 		const SKeyboard2DCamera Camera(Board, Key.Center() + vec2(8, 4), Progress);
 		for(const auto &Panel : {Layout.m_Inspector, Left})
 		{
-			const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Panel, Camera, Key, 40.0f, 1.0f);
+			const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Panel, Camera, Key, 1.0f);
 			ASSERT_TRUE(Guide.Visible());
 			const vec2 Source = Camera.Unproject(Guide.m_Anchor);
 			EXPECT_TRUE(PointInRect(Key, Source.x, Source.y));
 			EXPECT_FLOAT_EQ(Guide.m_Dock.x, Panel.x > Key.x ? Panel.x : Panel.x + Panel.w);
 			EXPECT_FLOAT_EQ(Guide.m_Dock.y, Guide.m_Anchor.y);
 			EXPECT_TRUE(PointInRect(Panel, Guide.m_Dock.x, Guide.m_Dock.y));
-			EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Layout.m_Canvas));
-			EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
-			EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
 		}
 	}
 }
 
-TEST(QmBindStudioLayout, LeaderEndpointsStayFixedWhenLongCommandsNeedMoreRoom)
+TEST(QmBindStudioLayout, LeaderStartsOnTheVisiblePartOfEdgeKeysAndMouseButtons)
 {
 	using namespace qm_bind_studio;
 	const auto Layout = LayoutWorkspace2D({30, 25, 800, 600}, 1.0f);
@@ -227,17 +224,12 @@ TEST(QmBindStudioLayout, LeaderEndpointsStayFixedWhenLongCommandsNeedMoreRoom)
 	for(const auto &Key : {Top, Board.KeyRect(22, 4.35f, 1, 2), Board.KeyRect(3.75f, 5.35f, 6.25f, 1), Board.MouseRect(6)})
 	{
 		const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
-		const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Key, 4000.0f, 1.0f);
+		const auto Guide = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Key, 1.0f);
 		ASSERT_TRUE(Guide.Visible());
-		const auto Short = LayoutKeyGuide(Layout.m_Canvas, Layout.m_Inspector, Camera, Key, 32.0f, 1.0f);
-		ASSERT_TRUE(Short.Visible());
-		EXPECT_EQ(Guide.m_Anchor, Short.m_Anchor);
-		EXPECT_EQ(Guide.m_Dock, Short.m_Dock);
-		EXPECT_GT(Guide.m_Label.w, 0.0f);
-		EXPECT_LE(Guide.m_Label.w, ui_token::bind_studio::GUIDE_MAX_WIDTH);
-		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Layout.m_Canvas));
-		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Layout.m_Inspector));
-		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
+		const vec2 Source = Camera.Unproject(Guide.m_Anchor);
+		EXPECT_TRUE(PointInRect(Key, Source.x, Source.y));
+		EXPECT_TRUE(PointInRect(Layout.m_Canvas, Guide.m_Anchor.x, Guide.m_Anchor.y));
+		EXPECT_FALSE(PointInRect(Layout.m_Inspector, Guide.m_Anchor.x, Guide.m_Anchor.y));
 		EXPECT_TRUE(PointInRect(Layout.m_Inspector, Guide.m_Dock.x, Guide.m_Dock.y));
 	}
 }
@@ -251,16 +243,13 @@ TEST(QmBindStudioLayout, LeaderAttachesVerticallyOrHidesWhenThePanelCoversTheKey
 	const SKeyboard2DCamera Camera(Board, Key.Center(), 0.9f);
 	for(const CUIRect Panel : {CUIRect{230, 62, 260, 160}, CUIRect{230, 365, 260, 180}})
 	{
-		const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 38.0f, 1.0f);
+		const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 1.0f);
 		ASSERT_TRUE(Guide.Visible());
 		EXPECT_FLOAT_EQ(Guide.m_Dock.y, Panel.y < Key.y ? Panel.y + Panel.h : Panel.y);
 		EXPECT_FLOAT_EQ(Guide.m_Dock.x, Guide.m_Anchor.x);
-		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Canvas));
-		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
-		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
 	}
-	EXPECT_FALSE(LayoutKeyGuide(Canvas, Canvas, Camera, Key, 38.0f, 1.0f).Visible());
-	EXPECT_FALSE(LayoutKeyGuide(Canvas, {450, 50, 275, 480}, Camera, {}, 38.0f, 1.0f).Visible());
+	EXPECT_FALSE(LayoutKeyGuide(Canvas, Canvas, Camera, Key, 1.0f).Visible());
+	EXPECT_FALSE(LayoutKeyGuide(Canvas, {450, 50, 275, 480}, Camera, {}, 1.0f).Visible());
 }
 
 TEST(QmBindStudioLayout, DiagonalLeaderMeetsThePanelOutsideItsRoundedCorners)
@@ -272,35 +261,26 @@ TEST(QmBindStudioLayout, DiagonalLeaderMeetsThePanelOutsideItsRoundedCorners)
 	for(const CUIRect Key : {CUIRect{80, 25, 40, 40}, CUIRect{90, 460, 40, 40}})
 	{
 		const SKeyboard2DCamera Camera(Board, Key.Center(), 1.0f);
-		const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 300.0f, 1.0f);
+		const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 1.0f);
 		ASSERT_TRUE(Guide.Visible());
 		EXPECT_FLOAT_EQ(Guide.m_Dock.x, Panel.x);
 		const float Inset = ui_token::bind_studio::RADIUS_CARD;
 		EXPECT_FLOAT_EQ(Guide.m_Dock.y, Key.y < Panel.y ? Panel.y + Inset : Panel.y + Panel.h - Inset);
-		EXPECT_TRUE(RectInsideScreen(Guide.m_Label, Canvas));
-		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Panel));
-		EXPECT_FALSE(RectsOverlap(Guide.m_Label, Camera.Bounds(Key)));
-		for(float T : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f})
-		{
-			const vec2 Point = mix(Guide.m_Anchor, Guide.m_Dock, T);
-			EXPECT_FALSE(PointInRect(Guide.m_Label, Point.x, Point.y));
-		}
 	}
 }
 
-TEST(QmBindStudioLayout, ShortLeaderRemainsVisibleEvenWhenTheLabelCannotFit)
+TEST(QmBindStudioLayout, ShortLeaderRemainsVisibleWhenThePanelIsNextToTheKey)
 {
 	using namespace qm_bind_studio;
 	const CUIRect Canvas{0, 0, 600, 350};
 	const CUIRect Panel{22, 0, 578, 350};
 	const CUIRect Key{1, 120, 20, 25};
 	const SKeyboard2DCamera Camera({}, Key.Center(), 0.0f);
-	const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 250.0f, 1.0f);
+	const auto Guide = LayoutKeyGuide(Canvas, Panel, Camera, Key, 1.0f);
 	ASSERT_TRUE(Guide.Visible());
 	EXPECT_TRUE(PointInRect(Key, Guide.m_Anchor.x, Guide.m_Anchor.y));
 	EXPECT_FLOAT_EQ(Guide.m_Dock.x, Panel.x);
 	EXPECT_FLOAT_EQ(Guide.m_Dock.y, Guide.m_Anchor.y);
-	EXPECT_FLOAT_EQ(Guide.m_Label.w, 0.0f);
 }
 
 TEST(QmBindStudioLayout, HoverFollowsImmediatelyAndClickProtectsTheRouteToTheInspector)

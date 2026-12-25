@@ -1,5 +1,7 @@
 #include <game/client/QmUi/QmCardRegistry.h>
+#include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
+#include <game/client/QmUi/cards/QmCardCatalogInternal.h>
 
 #include <gtest/gtest.h>
 
@@ -24,6 +26,59 @@ TEST(QmTitleCards, SinglePlayerTitleCardBelongsWithSponsors)
 	EXPECT_STREQ(pCard->m_pTitle, "Player titles");
 	EXPECT_STREQ(pCard->m_pDefaultTab, "credits-qmclient");
 	EXPECT_EQ(qm_card_registry::FindByStableId(DISPLAY_CARD), nullptr);
+}
+
+TEST(QmTitleCards, AuthenticationSwapsRedemptionAndProfileWithoutLeavingHiddenRows)
+{
+	CSettingsContentLayoutCache Cache;
+	int RedeemInputs = 0;
+	int ProfileInputs = 0;
+	const auto Content = [&](bool Authenticated) {
+		CUIRect Rect{0, 0, 300, 0};
+		CSettingsContentLayoutFlow Flow(Rect);
+		CUIRect Row;
+		Flow.Control("status", 16, Row);
+		if(!qm_card_catalog::ShowTitleProfileOrRedeem(Flow, Authenticated, 20, [&](CUIRect) {
+			   if(Flow.Input())
+				   ++RedeemInputs;
+		   }))
+			return;
+		if(Flow.Control("profile", 64, Row) && Flow.Input())
+			++ProfileInputs;
+	};
+	const auto Resolve = [&](bool Authenticated) {
+		auto &vRows = Cache.ScratchDeclarations();
+		CSettingsContentLayoutScope Scope(vRows);
+		Content(Authenticated);
+		return Cache.Resolve(vRows, 300, 0, {});
+	};
+	const auto Input = [&](const CSettingsContentLayout &Layout, bool Authenticated) {
+		CSettingsContentLayoutScope Scope(Layout, ESettingsContentPass::INPUT);
+		Content(Authenticated);
+	};
+
+	const auto pRedeem = Resolve(false);
+	EXPECT_FLOAT_EQ(pRedeem->Height(), 36.0f);
+	EXPECT_EQ(pRedeem->Find("profile"), nullptr);
+	Input(*pRedeem, false);
+	EXPECT_EQ(RedeemInputs, 1);
+	Input(*pRedeem, true);
+	EXPECT_EQ(RedeemInputs, 1);
+	EXPECT_EQ(ProfileInputs, 0);
+
+	const auto pProfile = Resolve(true);
+	EXPECT_FLOAT_EQ(pProfile->Height(), 80.0f);
+	EXPECT_EQ(pProfile->Find("title-redeem"), nullptr);
+	Input(*pProfile, true);
+	EXPECT_EQ(ProfileInputs, 1);
+	Input(*pProfile, false);
+	EXPECT_EQ(ProfileInputs, 1);
+	EXPECT_EQ(RedeemInputs, 1);
+
+	const auto pExpired = Resolve(false);
+	EXPECT_FLOAT_EQ(pExpired->Height(), pRedeem->Height());
+	Input(*pExpired, false);
+	EXPECT_EQ(RedeemInputs, 2);
 }
 
 TEST(QmTitleCards, ProfileAndStyleSearchesFindTheSameInteractiveCard)

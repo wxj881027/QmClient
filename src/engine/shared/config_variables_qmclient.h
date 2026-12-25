@@ -122,8 +122,8 @@ MACRO_CONFIG_INT(QmMapPreviewEntityOnly, qm_map_preview_entity_only, 0, 0, 1, CF
 // Remove() 又会整条删掉记录，所以「取消收藏 → 再收藏」必然回到不暴露。这里记住用户最近
 // 一次的选择，作为新建收藏项的默认暴露策略（0 = 不暴露）；只在交互趟读写。
 MACRO_CONFIG_INT(QmBrowserFavoriteExposeIp, qm_browser_favorite_expose_ip, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Allow direct pings by default for new favorites in the server browser info panel. Pinging reveals your IP to the server. LAN favorites always allow pings; in-game favorites ignore this setting.")
-MACRO_CONFIG_COL(QmUiColor, qm_ui_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Interface surface color")
-MACRO_CONFIG_COL(QmUiAccentColor, qm_ui_accent_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Interface accent color")
+MACRO_CONFIG_COL(QmUiColor, qm_ui_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Sets the background color of menus, the scoreboard and the voting panel.")
+MACRO_CONFIG_COL(QmUiAccentColor, qm_ui_accent_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Sets the highlight color for selected tabs and list items, slider fills and input focus rings.")
 MACRO_CONFIG_INT(QmUiAccentOpacity, qm_ui_accent_opacity, 24, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Interface accent color opacity percentage")
 MACRO_CONFIG_INT(QmUiOpacity, qm_ui_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Interface transparency")
 MACRO_CONFIG_INT(QmColorPickerShape, qm_color_picker_shape, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Color picker saturation/value area shape: 0=square, 1=wheel")
@@ -132,9 +132,9 @@ MACRO_CONFIG_STR(QmColorPickerPalette, qm_color_picker_palette, 4096, "", CFGFLA
 // 它们在界面上承担的是同一角色（控件底 / 浮层底），分开配置只会让两处慢慢漂开。
 // 弹层底默认值与控件底一致（黑色 32%），但仍保留独立配置，可单独调整。
 // 未发布，直接改名称与默认值，不做旧配置迁移。
-MACRO_CONFIG_COL(QmUiControlColor, qm_ui_control_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Control background color")
+MACRO_CONFIG_COL(QmUiControlColor, qm_ui_control_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Sets the background color of buttons, input fields, closed dropdowns and tab bars.")
 MACRO_CONFIG_INT(QmUiControlOpacity, qm_ui_control_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Control background opacity percentage")
-MACRO_CONFIG_COL(QmUiLayerColor, qm_ui_layer_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background color")
+MACRO_CONFIG_COL(QmUiLayerColor, qm_ui_layer_color, 0x000000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Sets the background color of open dropdown lists, submenus and tooltips.")
 MACRO_CONFIG_INT(QmUiLayerOpacity, qm_ui_layer_opacity, 32, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Popup background opacity percentage")
 MACRO_CONFIG_INT(QmUiTextColorMode, qm_ui_text_color_mode, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Text color mode: 0 white, 1 black, 2 rainbow, 3 custom")
 MACRO_CONFIG_COL(QmUiTextCustomColor, qm_ui_text_custom_color, 0x0000FF, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom text color")

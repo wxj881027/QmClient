@@ -1144,10 +1144,10 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		RenderLabel(Separator, "·", ProfileMetrics.m_BodySize, TEXTALIGN_MC, ui_token::color::TEXT_TIP);
 		RenderLabel(Count, aCount, ProfileMetrics.m_BodySize, TEXTALIGN_ML, ui_token::color::TEXT_SECONDARY);
 
-		const bool HeaderInteractive = !ReadOnly && Flow.Input();
+		const bool GalleryInteractive = !ReadOnly && Flow.Input() && !Ui()->RenderOnly();
 		if(ui_widget::DoIconButton(ProfilesCtx, &s_CaptureButton, EQmIcon::CAMERA, FontIcons::FONT_ICON_CAMERA, 0, CaptureButton,
 			   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !ReadOnly) != 0 &&
-			HeaderInteractive)
+			GalleryInteractive)
 		{
 			GameClient()->m_SkinProfiles.AddProfile(BuildProfileFromCurrent());
 			SelectedProfile = (int)vProfiles.size() - 1;
@@ -1156,10 +1156,10 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		GameClient()->m_Tooltips.DoToolTip(&s_CaptureButton, &CaptureButton, Localize("Capture current as identity"));
 		if(ui_widget::DoIconButton(ProfilesCtx, &s_NewProfileButton, EQmIcon::PLUS, FontIcons::FONT_ICON_PLUS, 0, NewButton,
 			   BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, !ReadOnly) != 0 &&
-			HeaderInteractive)
+			GalleryInteractive)
 			AddEmptyProfile();
 		GameClient()->m_Tooltips.DoToolTip(&s_NewProfileButton, &NewButton, Localize("New identity"));
-		if(ui_widget::SecondaryButton(ProfilesCtx, &s_ProfilesFileButton, pFileLabel, FileButton, ReadOnly) && !ReadOnly && Flow.Input())
+		if(ui_widget::SecondaryButton(ProfilesCtx, &s_ProfilesFileButton, pFileLabel, FileButton, ReadOnly) && GalleryInteractive)
 		{
 			char aBuf[IO_MAX_PATH_LENGTH];
 			Storage()->GetCompletePath(IStorage::TYPE_SAVE, s_aConfigDomains[ConfigDomain::TCLIENTPROFILES].m_aConfigPath, aBuf, sizeof(aBuf));
@@ -1193,25 +1193,26 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 		CPerfTimer ListTimer;
 		ProfilesListBox.DoStart(RowPitch, (int)vProfiles.size(), Layout.m_GalleryColumns, 2, SelectedProfile, &Inner, false);
 
-		static std::vector<int> s_vProfileItemIds;
-		static std::vector<CButtonContainer> s_vDeleteButtons;
+		static std::vector<qm_profiles_layout::SProfileItemIds> s_vProfileItemIds;
 		if(s_vProfileItemIds.size() != vProfiles.size())
-		{
 			s_vProfileItemIds.resize(vProfiles.size());
-			s_vDeleteButtons.resize(vProfiles.size());
-			for(size_t i = 0; i < s_vProfileItemIds.size(); ++i)
-				s_vProfileItemIds[i] = (int)i;
-		}
 
 		const float CardGutter = ProfileMetrics.m_LineSpacing * ui_token::tclient::HALF;
 		const float CardInset = ProfileMetrics.m_LineSpacing * ui_token::tclient::HALF;
 		const float DeleteSize = ui_token::list::TrailingActionSize(ProfileMetrics.m_BodySize);
+		const float TrailingSize = DeleteSize + CardInset + CardGutter;
+		int RightDoubleClick = -1;
 		for(size_t i = 0; i < vProfiles.size(); ++i)
 		{
-			CListboxItem Item = ProfilesListBox.DoNextItem(&s_vProfileItemIds[i], SelectedProfile >= 0 && (size_t)SelectedProfile == i,
-				ui_token::list::RowRadius(Layout.m_ProfileRowHeight), vec2(0.0f, 0.0f), DeleteSize + CardInset + CardGutter);
+			auto &Ids = s_vProfileItemIds[i];
+			CListboxItem Item = ProfilesListBox.DoNextItem(&Ids.m_Row, SelectedProfile >= 0 && (size_t)SelectedProfile == i,
+				ui_token::list::RowRadius(Layout.m_ProfileRowHeight), vec2(0.0f, 0.0f), TrailingSize);
 			if(!Item.m_Visible)
 				continue;
+			// 右键单击不改变列表选中项，双击时要记住实际命中的身份。
+			if(GalleryInteractive && Ids.RightDoubleClicked(*Ui(), Item, TrailingSize))
+				RightDoubleClick = (int)i;
+
 			CUIRect Card = Item.m_Rect;
 			Card.Margin(CardGutter, &Card);
 			DrawRoundedSurface(Ui(), Card, ui_token::color::SURFACE_HIGHLIGHT, ui_token::color::BORDER_SUBTLE, ui_token::radius::MENU);
@@ -1219,12 +1220,12 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 
 			CUIRect CardInner = Card;
 			CardInner.Margin(CardInset, &CardInner);
-			CUIRect DeleteRect = Item.TrailingAction(DeleteSize + CardInset + CardGutter);
+			CUIRect DeleteRect = Item.TrailingAction(TrailingSize);
 			DeleteRect.w = std::min(DeleteSize, DeleteRect.w);
 			DeleteRect.h = DeleteRect.w;
 			DeleteRect.y = CardInner.Center().y - DeleteRect.h * ui_token::tclient::HALF;
-			if(ui_widget::DoListRowDelete(ProfilesCtx, &s_vDeleteButtons[i], Card, DeleteRect, ProfileMetrics.m_BodySize, (int)i == SelectedProfile, !ReadOnly) &&
-				Flow.Input())
+			if(ui_widget::DoListRowDelete(ProfilesCtx, &Ids.m_Delete, Card, DeleteRect, ProfileMetrics.m_BodySize, (int)i == SelectedProfile, !ReadOnly) &&
+				GalleryInteractive)
 				RequestDeleteProfile((int)i);
 			CardInner.w = std::clamp(DeleteRect.x - CardInner.x, 0.0f, CardInner.w);
 			CUIRect Dots;
@@ -1232,16 +1233,16 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientProfilesCard(const qm_card
 			RenderFieldDots(Dots, vProfiles[i]);
 		}
 
-		const int NewSelectedProfile = ProfilesListBox.DoEnd();
-		if(!ReadOnly && NewSelectedProfile != SelectedProfile)
+		const auto Action = qm_profiles_layout::FinishProfileGallery(ProfilesListBox, RightDoubleClick, ActiveDummy, Ui()->DirectTouchInput());
+		if(GalleryInteractive && Action.m_Selected != SelectedProfile)
 		{
-			SelectedProfile = NewSelectedProfile;
+			SelectedProfile = Action.m_Selected;
 			s_Status.clear();
 		}
-		if(!ReadOnly && ProfilesListBox.WasItemActivated())
+		if(GalleryInteractive && Action.m_ApplyTo >= 0)
 		{
 			if(const CProfile *pProfile = pConstSelectedProfile())
-				ApplyProfileToTee(ActiveDummy ? 1 : 0, *pProfile);
+				ApplyProfileToTee(Action.m_ApplyTo, *pProfile);
 		}
 		char aExtra[96];
 		str_format(aExtra, sizeof(aExtra), "profiles=%d", (int)vProfiles.size());
