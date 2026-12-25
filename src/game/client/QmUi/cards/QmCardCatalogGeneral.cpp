@@ -14,6 +14,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowInput.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
@@ -35,7 +36,6 @@ namespace qm_card_catalog
 		CMenus *pMenus = Ctx.m_pMenus;
 		const auto &Metrics = Ctx.m_Metrics;
 		CSettingsContentLayoutFlow Flow(Content);
-		CUIRect Row;
 		SLabelProperties LabelProps;
 		LabelProps.m_DisallowNewline = true;
 		LabelProps.m_StopAtEnd = true;
@@ -82,18 +82,21 @@ namespace qm_card_catalog
 				InputRowOptions.m_Input.m_Clearable = true;
 				qm_settings_row::SettingsInputRow(pMenus, Ctx.m_UiContext, Flow, "watermark-text", &s_WatermarkTextInput, Metrics, InputRowOptions);
 			}
-			if(Flow.Control("watermark-position", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-			{
-				CUIRect LabelRect, FieldRect;
-				SplitSettingsControlRow(Row, Metrics, &LabelRect, &FieldRect);
-				pMenus->Ui()->DoLabel(&LabelRect, Localize("Watermark position"), Metrics.m_BodySize, TEXTALIGN_ML);
+			qm_settings_row::SSettingsControlRowOptions PositionRowOptions;
+			PositionRowOptions.m_Height = Metrics.m_LineHeight;
+			PositionRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+			PositionRowOptions.m_pLabel = Localize("Watermark position");
+			PositionRowOptions.m_LabelFontSize = Metrics.m_BodySize;
+			PositionRowOptions.m_UseMenuLabel = false;
+			qm_settings_row::SettingsControlRow(pMenus, Flow, "watermark-position", Metrics, PositionRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 				static CUi::SDropDownState s_PositionState;
 				const char *apPositions[] = {Localize("Bottom left"), Localize("Bottom right"), Localize("Top left"), Localize("Top right")};
 				const int Position = std::clamp(g_Config.m_QmScreenshotWatermarkPosition, 0, 3);
+				CUIRect FieldRect = Declared.m_ControlRect;
 				const int NewPosition = pMenus->DoSettingsDropDown(&FieldRect, Position, apPositions, std::size(apPositions), s_PositionState, {}, &g_Config.m_QmScreenshotWatermarkPosition);
 				if(NewPosition >= 0 && NewPosition < 4)
 					g_Config.m_QmScreenshotWatermarkPosition = NewPosition;
-			}
+			});
 		}
 		Flow.Space(ParentGap);
 	}
@@ -138,7 +141,6 @@ namespace qm_card_catalog
 		{
 			Out.m_Render = [pMenus, GeneralMetrics](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
-				CUIRect Button;
 				{
 					CMenus::SSettingsFlowToggleSpec Spec;
 					Spec.m_Checked = g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0;
@@ -174,17 +176,19 @@ namespace qm_card_catalog
 				}
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), &g_Config.m_ClAutoswitchWeapons, GeneralMetrics.m_LineHeight);
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, GeneralMetrics.m_LineHeight);
-				if(Flow.Control("general-spawn-weapon", GeneralMetrics.m_LineHeight, Button))
-				{
-					CUIRect Label, Field;
-					SplitSettingsControlRow(Button, GeneralMetrics, &Label, &Field);
-					pMenus->Ui()->DoLabel(&Label, Localize("Respawn default weapon (when owned)"), GeneralMetrics.m_BodySize, TEXTALIGN_ML);
+				qm_settings_row::SSettingsControlRowOptions WeaponRowOptions;
+				WeaponRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+				WeaponRowOptions.m_pLabel = Localize("Respawn default weapon (when owned)");
+				WeaponRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+				WeaponRowOptions.m_UseMenuLabel = false;
+				qm_settings_row::SettingsControlRow(pMenus, Flow, "general-spawn-weapon", GeneralMetrics, WeaponRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static CUi::SDropDownState s_SpawnWeaponState;
 					const char *apWeapons[] = {Localize("Off"), Localize("Hammer"), Localize("Pistol"), Localize("Shotgun"), Localize("Grenade"), Localize("Laser")};
-					const int Weapon = pMenus->DoSettingsDropDown(&Field, g_Config.m_QmSpawnWeapon, apWeapons, std::size(apWeapons), s_SpawnWeaponState, {}, &g_Config.m_QmSpawnWeapon);
+					CUIRect FieldRect = Declared.m_ControlRect;
+					const int Weapon = pMenus->DoSettingsDropDown(&FieldRect, g_Config.m_QmSpawnWeapon, apWeapons, std::size(apWeapons), s_SpawnWeaponState, {}, &g_Config.m_QmSpawnWeapon);
 					if(Weapon >= 0 && Weapon < (int)std::size(apWeapons))
 						g_Config.m_QmSpawnWeapon = Weapon;
-				}
+				});
 			};
 			UseDeclared();
 			return true;
@@ -208,7 +212,6 @@ namespace qm_card_catalog
 		{
 			Out.m_Render = [pMenus, GeneralMetrics, GeneralThemeListHeight](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
-				CUIRect Button;
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), &g_Config.m_ClSkipStartMenu, GeneralMetrics.m_LineHeight);
 				CUIRect ThemeList;
 				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
@@ -223,44 +226,45 @@ namespace qm_card_catalog
 		{
 			Out.m_Render = [pMenus, GeneralMetrics, GeneralCardCtx](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
-				CUIRect Button;
 				auto &Update = pMenus->GameClient()->m_TClient;
-				CUIRect UpdateRow;
-				if(Flow.Control("general-update-channel", GeneralMetrics.m_LineHeight, UpdateRow, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
-				{
-					CUIRect UpdateLabel, UpdateControl;
-					SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateControl);
-					SLabelProperties Props;
-					Props.m_MaxWidth = UpdateLabel.w;
-					pMenus->DoSettingsMenuLabel(CMenus::SETTINGS_GENERAL, -1, -1, "general-update-channel", &UpdateLabel, Localize("Update channel"), GeneralMetrics.m_BodySize, TEXTALIGN_ML, Props);
+				qm_settings_row::SSettingsControlRowOptions ChannelRowOptions;
+				ChannelRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+				ChannelRowOptions.m_SpacingBefore = ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing);
+				ChannelRowOptions.m_Page = CMenus::SETTINGS_GENERAL;
+				ChannelRowOptions.m_Tab = -1;
+				ChannelRowOptions.m_Subtab = -1;
+				ChannelRowOptions.m_pLabel = Localize("Update channel");
+				ChannelRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+				qm_settings_row::SettingsControlRow(pMenus, Flow, "general-update-channel", GeneralMetrics, ChannelRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static CButtonContainer s_aUpdateChannelButtons[2];
 					const char *apChannelLabels[] = {Localize("Stable"), Localize("Preview")};
 					const int CurrentChannel = Update.UsePreviewUpdateChannel() ? 1 : 0;
-					const int NewChannel = pMenus->DoSegmentedChoice(s_aUpdateChannelButtons, apChannelLabels, 2, CurrentChannel, UpdateControl, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdatePreviewChannel);
+					const int NewChannel = pMenus->DoSegmentedChoice(s_aUpdateChannelButtons, apChannelLabels, 2, CurrentChannel, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdatePreviewChannel);
 					if(NewChannel >= 0 && NewChannel != CurrentChannel && !Update.IsUpdateDownloading())
 					{
 						g_Config.m_QmUpdatePreviewChannel = NewChannel;
 						// 换通道后立刻重查，否则面板里还是另一条通道的结果。
 						Update.RequestQmClientUpdateCheck();
 					}
-				}
-				if(Flow.Control("general-update-source", GeneralMetrics.m_LineHeight, UpdateRow))
-				{
-					CUIRect UpdateLabel, UpdateControl;
-					SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateControl);
-					SLabelProperties Props;
-					Props.m_MaxWidth = UpdateLabel.w;
-					pMenus->DoSettingsMenuLabel(CMenus::SETTINGS_GENERAL, -1, -1, "general-update-source", &UpdateLabel, Localize("Update source"), GeneralMetrics.m_BodySize, TEXTALIGN_ML, Props);
+				});
+				qm_settings_row::SSettingsControlRowOptions SourceRowOptions;
+				SourceRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+				SourceRowOptions.m_Page = CMenus::SETTINGS_GENERAL;
+				SourceRowOptions.m_Tab = -1;
+				SourceRowOptions.m_Subtab = -1;
+				SourceRowOptions.m_pLabel = Localize("Update source");
+				SourceRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+				qm_settings_row::SettingsControlRow(pMenus, Flow, "general-update-source", GeneralMetrics, SourceRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static CButtonContainer s_aUpdateSourceButtons[3];
 					const char *apSourceLabels[] = {Localize("Auto"), Localize("Official GitHub"), Localize("Mirror")};
 					const int CurrentSource = std::clamp(g_Config.m_QmUpdateSourceMode, 0, 2);
-					const int NewSource = pMenus->DoSegmentedChoice(s_aUpdateSourceButtons, apSourceLabels, 3, CurrentSource, UpdateControl, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdateSourceMode);
+					const int NewSource = pMenus->DoSegmentedChoice(s_aUpdateSourceButtons, apSourceLabels, 3, CurrentSource, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdateSourceMode);
 					if(NewSource >= 0 && NewSource != CurrentSource && !Update.IsUpdateDownloading())
 					{
 						g_Config.m_QmUpdateSourceMode = NewSource;
 						Update.m_UpdateSources.SetMode(NewSource);
 					}
-				}
+				});
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), &g_Config.m_QmUpdateUseProxy, GeneralMetrics.m_LineHeight);
 				qm_settings_row::RevealRow(pMenus, Flow, "general-update-proxy-details", g_Config.m_QmUpdateUseProxy != 0, [&](float) {
 					static CLineInput s_UpdateProxyInput(g_Config.m_QmUpdateProxy, sizeof(g_Config.m_QmUpdateProxy));

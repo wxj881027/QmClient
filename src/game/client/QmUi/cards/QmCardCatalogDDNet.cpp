@@ -26,6 +26,7 @@
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsIconOptions.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -367,18 +368,14 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			const bool CanCommit = Flow.Input() && !RenderOnly && !Ui()->RenderOnly();
 			bool BackgroundChanged = false;
 			CUIRect Button, Label;
-
-			CUIRect ColorRow;
 			const float ColorHeight = ResolveSettingsColorRowLayout(ContentRect, DDNetMetrics, false).m_ConsumedHeight;
 
 			// background
 			static CButtonContainer s_ResetId1;
-			if(Flow.Control("background-color", ColorHeight, ColorRow))
-				DoLine_ColorPicker(&s_ResetId1, DDNetMetrics, &ColorRow, Localize("Regular background color"), &g_Config.m_ClBackgroundColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClBackgroundColor)), false);
+			qm_settings_row::SettingsColorRow(this, Flow, &s_ResetId1, "background-color", DDNetMetrics, Localize("Regular background color"), &g_Config.m_ClBackgroundColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClBackgroundColor)), ColorHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
 
 			static CButtonContainer s_ResetId2;
-			if(Flow.Control("background-entities-color", ColorHeight, ColorRow))
-				DoLine_ColorPicker(&s_ResetId2, DDNetMetrics, &ColorRow, Localize("Entities background color"), &g_Config.m_ClBackgroundEntitiesColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClBackgroundEntitiesColor)), false);
+			qm_settings_row::SettingsColorRow(this, Flow, &s_ResetId2, "background-entities-color", DDNetMetrics, Localize("Entities background color"), &g_Config.m_ClBackgroundEntitiesColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClBackgroundEntitiesColor)), ColorHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
 
 			CUIRect EditBox, ReloadButton, MapRowRect, CurrentMapRow, TileLayersRow, BackgroundQuadsRow;
 			const bool HasMapRow = Flow.Control("background-map", DDNetMetrics.m_LineHeight, MapRowRect);

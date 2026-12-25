@@ -31,6 +31,7 @@
 #include <game/client/QmUi/SettingsLabelMetadata.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -236,55 +237,61 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		char aBuf[128];
 		CSettingsContentLayoutFlow Flow(ContentRect);
 		CUIRect ModeList;
-		CUIRect WindowModeRow;
-		CUIRect ModeLabel;
 		static CListBox s_ListBox;
 		const float RowHeightResList = GraphicsMetrics.m_ListRowHeight;
 		const float FontSizeResListHeader = GraphicsMetrics.m_BodySize;
 		// 列表行与音频包列表等设置页列表同档：行文字用正文字号，小字只留给
 		// 单位、角标与说明行；胶囊行内边距由同一字号派生（SetCapsuleRows）。
 		const float FontSizeResList = GraphicsMetrics.m_BodySize;
-		if(Flow.Control("graphics-window-mode", GraphicsMetrics.m_LineHeight, WindowModeRow)) {
-		const char *apWindowModes[] = {Localize("Windowed"), Localize("Windowed borderless"), Localize("Windowed fullscreen"), Localize("Desktop fullscreen"), Localize("Fullscreen")};
-		// 与其它设置行统一：左侧是行标题，右侧才是下拉框。
-		CUIRect WindowModeLabel, WindowModeDropDown;
-		SplitSettingsControlRow(WindowModeRow, GraphicsMetrics, &WindowModeLabel, &WindowModeDropDown, ESettingsControlWidth::LONG_CHOICE);
-		DoSettingsMenuLabel(SETTINGS_GRAPHICS, -1, -1, "graphics-window-mode", &WindowModeLabel, Localize("Game window mode"), GraphicsMetrics.m_BodySize, TEXTALIGN_ML);
-		static CUi::SDropDownState s_WindowModeDropDownState;
-		static CScrollRegion s_WindowModeDropDownScrollRegion;
-		s_WindowModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WindowModeDropDownScrollRegion;
-		CUi::SDropDownProperties WindowModeDropDownProps;
-		WindowModeDropDownProps.m_pPopupViewport = &m_SettingsPopupViewport;
-		// 同一行已经有标题，再弹配置名/长说明的悬浮提示只会挡住列表，这里不挂提示。
-		const int NewWindowMode = DoSettingsDropDown(&WindowModeDropDown, OldWindowMode, apWindowModes, std::size(apWindowModes), s_WindowModeDropDownState, WindowModeDropDownProps, nullptr);
-		if(OldWindowMode != NewWindowMode)
-		{
-			if(NewWindowMode == 0)
-				Graphics()->SetWindowParams(0, false);
-			else if(NewWindowMode == 1)
-				Graphics()->SetWindowParams(0, true);
-			else if(NewWindowMode == 2)
-				Graphics()->SetWindowParams(3, false);
-			else if(NewWindowMode == 3)
-				Graphics()->SetWindowParams(2, false);
-			else if(NewWindowMode == 4)
-				Graphics()->SetWindowParams(1, false);
-		}
-
-		}
-		if(Flow.Control("graphics-current-mode", GraphicsMetrics.m_LineHeight, ModeLabel))
-		{
+		qm_settings_row::SSettingsControlRowOptions WindowModeRowOptions;
+		WindowModeRowOptions.m_Height = GraphicsMetrics.m_LineHeight;
+		WindowModeRowOptions.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+		WindowModeRowOptions.m_Page = SETTINGS_GRAPHICS;
+		WindowModeRowOptions.m_Tab = -1;
+		WindowModeRowOptions.m_Subtab = -1;
+		WindowModeRowOptions.m_pLabel = Localize("Game window mode");
+		WindowModeRowOptions.m_LabelFontSize = GraphicsMetrics.m_BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, "graphics-window-mode", GraphicsMetrics, WindowModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			const char *apWindowModes[] = {Localize("Windowed"), Localize("Windowed borderless"), Localize("Windowed fullscreen"), Localize("Desktop fullscreen"), Localize("Fullscreen")};
+			static CUi::SDropDownState s_WindowModeDropDownState;
+			static CScrollRegion s_WindowModeDropDownScrollRegion;
+			s_WindowModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_WindowModeDropDownScrollRegion;
+			CUi::SDropDownProperties WindowModeDropDownProps;
+			WindowModeDropDownProps.m_pPopupViewport = &m_SettingsPopupViewport;
+			// 同一行已经有标题，再弹配置名/长说明的悬浮提示只会挡住列表，这里不挂提示。
+			CUIRect DropDownRect = Declared.m_ControlRect;
+			const int NewWindowMode = DoSettingsDropDown(&DropDownRect, OldWindowMode, apWindowModes, std::size(apWindowModes), s_WindowModeDropDownState, WindowModeDropDownProps, nullptr);
+			if(OldWindowMode != NewWindowMode)
+			{
+				if(NewWindowMode == 0)
+					Graphics()->SetWindowParams(0, false);
+				else if(NewWindowMode == 1)
+					Graphics()->SetWindowParams(0, true);
+				else if(NewWindowMode == 2)
+					Graphics()->SetWindowParams(3, false);
+				else if(NewWindowMode == 3)
+					Graphics()->SetWindowParams(2, false);
+				else if(NewWindowMode == 4)
+					Graphics()->SetWindowParams(1, false);
+			}
+		});
+		qm_settings_row::SSettingsControlRowOptions CurrentModeRowOptions;
+		CurrentModeRowOptions.m_Height = GraphicsMetrics.m_LineHeight;
+		CurrentModeRowOptions.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+		CurrentModeRowOptions.m_Page = SETTINGS_GRAPHICS;
+		CurrentModeRowOptions.m_Tab = -1;
+		CurrentModeRowOptions.m_Subtab = -1;
+		CurrentModeRowOptions.m_pTextId = "graphics-current-mode-label";
+		CurrentModeRowOptions.m_pLabel = Localize("Current resolution");
+		CurrentModeRowOptions.m_LabelFontSize = FontSizeResListHeader;
+		qm_settings_row::SettingsControlRow(this, Flow, "graphics-current-mode", GraphicsMetrics, CurrentModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 			int G = std::gcd(g_Config.m_GfxScreenWidth, g_Config.m_GfxScreenHeight);
 			const int AspectGcd = G > 0 ? G : 1;
 			const float RawHiDPIScale = Graphics()->ScreenHiDPIScale();
 			const float HiDPIScale = std::isfinite(RawHiDPIScale) && RawHiDPIScale > 0.0f ? RawHiDPIScale : 1.0f;
 			str_format(aBuf, sizeof(aBuf), "%dx%d @%dhz (%d:%d)", (int)(g_Config.m_GfxScreenWidth * HiDPIScale), (int)(g_Config.m_GfxScreenHeight * HiDPIScale), g_Config.m_GfxScreenRefreshRate, g_Config.m_GfxScreenWidth / AspectGcd, g_Config.m_GfxScreenHeight / AspectGcd);
-			// 和上面的窗口模式行共用同一套列布局：标签在左列，数值从下拉框的左边开始。
-			CUIRect CurrentLabel, CurrentValue;
-			SplitSettingsControlRow(ModeLabel, GraphicsMetrics, &CurrentLabel, &CurrentValue, ESettingsControlWidth::LONG_CHOICE);
-			DoSettingsMenuLabel(SETTINGS_GRAPHICS, -1, -1, "graphics-current-mode-label", &CurrentLabel, Localize("Current resolution"), FontSizeResListHeader, TEXTALIGN_ML);
-			Ui()->DoLabel(&CurrentValue, aBuf, FontSizeResListHeader, TEXTALIGN_ML);
-		}
+			Ui()->DoLabel(&Declared.m_ControlRect, aBuf, FontSizeResListHeader, TEXTALIGN_ML);
+		});
 
 		if(Flow.Control("graphics-mode-list", std::max(0.0f, GraphicsModesTargetContentHeight - 2.0f * (GraphicsMetrics.m_LineHeight + GraphicsMetrics.m_LineSpacing)), ModeList))
 		{
@@ -424,26 +431,40 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			QmGraphicsToggleRaw(this, Flow, "graphics-show-fps", &g_Config.m_ClShowPerf, "graphics-show-fps", Localize("Show FPS"), &g_Config.m_ClShowPerf, GraphicsMetrics.m_LineHeight);
 			if(const auto PerfRows = SettingsDependentRows::Reveal("graphics-perf-content", this, Flow, g_Config.m_ClShowPerf != 0))
 			{
-				CUIRect Row;
-				if(Flow.Control("graphics-perf-mode", GraphicsMetrics.m_LineHeight, Row))
-				{
+				qm_settings_row::SSettingsControlRowOptions PerfModeRowOptions;
+				PerfModeRowOptions.m_Height = GraphicsMetrics.m_LineHeight;
+				PerfModeRowOptions.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+				PerfModeRowOptions.m_Page = SETTINGS_GRAPHICS;
+				PerfModeRowOptions.m_Tab = -1;
+				PerfModeRowOptions.m_Subtab = -1;
+				PerfModeRowOptions.m_pLabel = Localize("Graph content");
+				PerfModeRowOptions.m_LabelFontSize = GraphicsMetrics.m_BodySize;
+				qm_settings_row::SettingsControlRow(this, Flow, "graphics-perf-mode", GraphicsMetrics, PerfModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static CUi::SDropDownState s_PerfState;
 					static CScrollRegion s_PerfScroll;
 					const char *apModes[] = {Localize("FPS only"), Localize("Frame time"), Localize("Frame time and network"), Localize("Main thread")};
-					DoGraphicsChoiceRow(Row, Localize("Graph content"), "graphics-perf-mode", apModes, std::size(apModes), g_Config.m_QmMonitoringHudContent, s_PerfState, s_PerfScroll, &g_Config.m_QmMonitoringHudContent, [](int Mode) {
-						g_Config.m_QmMonitoringHudContent = Mode;
-					});
-				}
-				CUIRect OpacityRow;
-				if(Flow.Control("graphics-perf-panel-opacity", GraphicsMetrics.m_LineHeight, OpacityRow))
-				{
-					CUIRect Label, Control;
-					SplitSettingsControlRow(OpacityRow, GraphicsMetrics, &Label, &Control);
-					DoSettingsMenuLabel(SETTINGS_GRAPHICS, -1, -1, "graphics-perf-panel-opacity-label", &Label, Localize("Panel opacity"), GraphicsMetrics.m_BodySize, TEXTALIGN_ML);
+					s_PerfState.m_SelectionPopupContext.m_pScrollRegion = &s_PerfScroll;
+					CUi::SDropDownProperties DropDownProps;
+					DropDownProps.m_pPopupViewport = &m_SettingsPopupViewport;
+					const int Current = std::clamp(g_Config.m_QmMonitoringHudContent, 0, (int)std::size(apModes) - 1);
+					CUIRect DropDownRect = Declared.m_ControlRect;
+					const int NewValue = DoSettingsDropDown(&DropDownRect, Current, apModes, std::size(apModes), s_PerfState, DropDownProps, &g_Config.m_QmMonitoringHudContent, nullptr, &Declared.m_Row);
+					if(NewValue != Current)
+						g_Config.m_QmMonitoringHudContent = NewValue;
+				});
+				qm_settings_row::SSettingsControlRowOptions PerfOpacityRowOptions;
+				PerfOpacityRowOptions.m_Height = GraphicsMetrics.m_LineHeight;
+				PerfOpacityRowOptions.m_Page = SETTINGS_GRAPHICS;
+				PerfOpacityRowOptions.m_Tab = -1;
+				PerfOpacityRowOptions.m_Subtab = -1;
+				PerfOpacityRowOptions.m_pTextId = "graphics-perf-panel-opacity-label";
+				PerfOpacityRowOptions.m_pLabel = Localize("Panel opacity");
+				PerfOpacityRowOptions.m_LabelFontSize = GraphicsMetrics.m_BodySize;
+				qm_settings_row::SettingsControlRow(this, Flow, "graphics-perf-panel-opacity", GraphicsMetrics, PerfOpacityRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static int s_QmMonitoringHudOpacityInputId;
-					GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmMonitoringHudOpacityInputId, &OpacityRow, &g_Config.m_QmMonitoringHudOpacity, &Label);
-					RenderQmSettingsSliderWithValueInput(&s_QmMonitoringHudOpacityInputId, Control, &g_Config.m_QmMonitoringHudOpacity, 0, 100, "%", Ui()->RenderOnly());
-				}
+					GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmMonitoringHudOpacityInputId, &Declared.m_Row, &g_Config.m_QmMonitoringHudOpacity, &Declared.m_LabelRect);
+					RenderQmSettingsSliderWithValueInput(&s_QmMonitoringHudOpacityInputId, Declared.m_ControlRect, &g_Config.m_QmMonitoringHudOpacity, 0, 100, "%", Ui()->RenderOnly());
+				});
 			}
 			RowAction("graphics-fsaa", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
 				str_format(aBuf, sizeof(aBuf), "%s (%s)", Localize("FSAA samples"), Localize("may cause delay"));
@@ -521,23 +542,24 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			// 后台限帧：窗口失焦时主循环的节拍。跟随显示器每帧读 gfx_screen_refresh_rate，
 			// 换显示器或改刷新率后自动跟上；自定义沿用 cl_refresh_rate_inactive；不限关闭后台节流。
-			CUIRect BackgroundRefreshRow;
-			if(Flow.Control("graphics-background-refresh", GraphicsMetrics.m_LineHeight, BackgroundRefreshRow))
-			{
+			qm_settings_row::SSettingsControlRowOptions BackgroundRefreshRowOptions;
+			BackgroundRefreshRowOptions.m_Height = GraphicsMetrics.m_LineHeight;
+			BackgroundRefreshRowOptions.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+			BackgroundRefreshRowOptions.m_pLabel = Localize("Background frame rate");
+			BackgroundRefreshRowOptions.m_LabelFontSize = BodySize;
+			BackgroundRefreshRowOptions.m_UseMenuLabel = false;
+			qm_settings_row::SettingsControlRow(this, Flow, "graphics-background-refresh", GraphicsMetrics, BackgroundRefreshRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 				static CButtonContainer s_aBackgroundRefreshButtons[3];
 				const char *apBackgroundRefreshLabels[] = {
 					Localize("Follow display"),
 					Localize("Custom"),
 					Localize("Unlimited"),
 				};
-				CUIRect BackgroundRefreshLabel, BackgroundRefreshSegments;
-				SplitSettingsControlRow(BackgroundRefreshRow, GraphicsMetrics, &BackgroundRefreshLabel, &BackgroundRefreshSegments, ESettingsControlWidth::LONG_CHOICE);
-				Ui()->DoLabel(&BackgroundRefreshLabel, Localize("Background frame rate"), BodySize, TEXTALIGN_ML);
 				const int CurrentMode = std::clamp(g_Config.m_QmBackgroundRefreshMode, 0, 2);
-				const int NewMode = DoSegmentedChoice(s_aBackgroundRefreshButtons, apBackgroundRefreshLabels, 3, CurrentMode, BackgroundRefreshSegments, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmBackgroundRefreshMode);
+				const int NewMode = DoSegmentedChoice(s_aBackgroundRefreshButtons, apBackgroundRefreshLabels, 3, CurrentMode, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmBackgroundRefreshMode);
 				if(NewMode != CurrentMode)
 					g_Config.m_QmBackgroundRefreshMode = NewMode;
-			}
+			});
 
 			// 自定义频率是从属行：其它模式下不存在、不占高，显隐走统一布局过渡。
 			if(const auto BackgroundRefreshLimitRows = SettingsDependentRows::Reveal("background-refresh-limit", this, Flow, g_Config.m_QmBackgroundRefreshMode == 1))
@@ -836,9 +858,14 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 模糊关掉时模式本身没有任何作用，留着只会让人以为它还在生效。
 			if(const auto BlurModeRows = SettingsDependentRows::Reveal("blur-mode", this, Flow, g_Config.m_QmGaussianBlur != 0))
 			{
-				CUIRect BlurModeRow;
-				if(Flow.Control("graphics-blur-mode", GraphicsMetrics.m_LineHeight, BlurModeRow, ui_token::settings::row::SUB.m_Spacing))
-				{
+				qm_settings_row::SSettingsControlRowOptions BlurModeRowOptions;
+				BlurModeRowOptions.m_Height = GraphicsMetrics.m_LineHeight;
+				BlurModeRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+				BlurModeRowOptions.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+				BlurModeRowOptions.m_pLabel = Localize("Blur mode");
+				BlurModeRowOptions.m_LabelFontSize = BodySize;
+				BlurModeRowOptions.m_UseMenuLabel = false;
+				qm_settings_row::SettingsControlRow(this, Flow, "graphics-blur-mode", GraphicsMetrics, BlurModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					const char *apBlurModeLabels[] = {Localize("Gaussian"), Localize("Kawase"), Localize("Dual Kawase"), Localize("Noise")};
 					const char *apBlurModeTooltips[] = {
 						Localize("Smooth and accurate blur with the highest GPU cost."),
@@ -846,36 +873,35 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 						Localize("Multi-resolution blur with a stronger result and balanced GPU cost."),
 						Localize("Multi-resolution frosted blur with fine screen-space grain for a matte glass texture."),
 					};
-					CUIRect BlurModeLabel, BlurModeSegments;
-					SplitSettingsControlRow(BlurModeRow, GraphicsMetrics, &BlurModeLabel, &BlurModeSegments, ESettingsControlWidth::LONG_CHOICE);
-					Ui()->DoLabel(&BlurModeLabel, Localize("Blur mode"), BodySize, TEXTALIGN_ML);
-					const int NewBlurMode = DoSegmentedChoice(s_aGraphicsBlurModeButtons, apBlurModeLabels, (int)std::size(apBlurModeLabels), g_Config.m_QmBlurMode, BlurModeSegments);
+					const int NewBlurMode = DoSegmentedChoice(s_aGraphicsBlurModeButtons, apBlurModeLabels, (int)std::size(apBlurModeLabels), g_Config.m_QmBlurMode, Declared.m_ControlRect);
 					if(NewBlurMode != g_Config.m_QmBlurMode)
 						g_Config.m_QmBlurMode = NewBlurMode;
 					// 整行 tooltip 跟随当前模式，保留原先逐段的说明文案。
-					GameClient()->m_Tooltips.DoToolTip(&s_aGraphicsBlurModeButtons[0], &BlurModeRow, apBlurModeTooltips[std::clamp(g_Config.m_QmBlurMode, 0, (int)std::size(apBlurModeTooltips) - 1)]);
-				}
+					GameClient()->m_Tooltips.DoToolTip(&s_aGraphicsBlurModeButtons[0], &Declared.m_Row, apBlurModeTooltips[std::clamp(g_Config.m_QmBlurMode, 0, (int)std::size(apBlurModeTooltips) - 1)]);
+				});
 
 				// 「模糊层级」只控制多分辨率模式的金字塔层数；高斯与 Kawase 模式
 				// 不使用金字塔，故作为模糊模式的从属行随模式切换显隐。
 				const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
 				if(const auto BlurLevelRows = SettingsDependentRows::Reveal("blur-levels", this, Flow, IGraphics::UsesDualKawasePyramid(static_cast<IGraphics::EBlurMode>(BlurMode))))
 				{
-					CUIRect BlurLevelRow;
-					if(Flow.Control("graphics-blur-levels", GraphicsMetrics.m_LineHeight, BlurLevelRow, ui_token::settings::row::SUB.m_Spacing))
-					{
+					qm_settings_row::SSettingsControlRowOptions BlurLevelRowOptions;
+					BlurLevelRowOptions.m_Height = GraphicsMetrics.m_LineHeight;
+					BlurLevelRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+					BlurLevelRowOptions.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+					BlurLevelRowOptions.m_pLabel = Localize("Blur levels");
+					BlurLevelRowOptions.m_LabelFontSize = BodySize;
+					BlurLevelRowOptions.m_UseMenuLabel = false;
+					qm_settings_row::SettingsControlRow(this, Flow, "graphics-blur-levels", GraphicsMetrics, BlurLevelRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 						const char *apBlurLevelLabels[] = {"1", "2", "3", "4"};
 						static_assert(std::size(apBlurLevelLabels) == IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
-						CUIRect BlurLevelLabel, BlurLevelSegments;
-						SplitSettingsControlRow(BlurLevelRow, GraphicsMetrics, &BlurLevelLabel, &BlurLevelSegments, ESettingsControlWidth::LONG_CHOICE);
-						Ui()->DoLabel(&BlurLevelLabel, Localize("Blur levels"), BodySize, TEXTALIGN_ML);
 						static const char s_BlurLevelHelpId[] = "graphics-blur-levels-help";
-						GameClient()->m_Tooltips.DoSettingsToolTipForConfig(s_BlurLevelHelpId, &BlurLevelRow, &g_Config.m_QmBlurLevels, &BlurLevelLabel);
+						GameClient()->m_Tooltips.DoSettingsToolTipForConfig(s_BlurLevelHelpId, &Declared.m_Row, &g_Config.m_QmBlurLevels, &Declared.m_LabelRect);
 						const int CurrentLevels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
-						const int PickedLevel = DoSegmentedChoice(s_aGraphicsBlurLevelButtons, apBlurLevelLabels, (int)std::size(apBlurLevelLabels), CurrentLevels - 1, BlurLevelSegments);
+						const int PickedLevel = DoSegmentedChoice(s_aGraphicsBlurLevelButtons, apBlurLevelLabels, (int)std::size(apBlurLevelLabels), CurrentLevels - 1, Declared.m_ControlRect);
 						if(PickedLevel >= 0 && PickedLevel + 1 != g_Config.m_QmBlurLevels)
 							g_Config.m_QmBlurLevels = PickedLevel + 1;
-					}
+					});
 				}
 			}
 			// 聚焦光晕与背景模糊同属「界面效果」，两行挨着放。光晕颜色取强调色，
@@ -931,15 +957,11 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 			if(const auto Rows = SettingsDependentRows::Reveal("custom-text-color", this, Flow, TextCustomColorVisible))
 			{
-				CUIRect TextCustomColorRow;
-				if(Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow))
-				{
-					static CButtonContainer s_TextCustomColorResetId;
-					const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
-					DoLine_ColorPicker(&s_TextCustomColorResetId, ColorMetrics, &TextCustomColorRow, Localize("Custom text color"), &g_Config.m_QmUiTextCustomColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmUiTextCustomColor)), false, nullptr, false);
-					if(PreviousTextColor != g_Config.m_QmUiTextCustomColor)
-						InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
-				}
+				static CButtonContainer s_TextCustomColorResetId;
+				const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
+				qm_settings_row::SettingsColorRow(this, Flow, &s_TextCustomColorResetId, "graphics-custom-text-color", ColorMetrics, Localize("Custom text color"), &g_Config.m_QmUiTextCustomColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmUiTextCustomColor)), GraphicsMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				if(PreviousTextColor != g_Config.m_QmUiTextCustomColor)
+					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
 			}
 		});
 		AddCard(IconsSpec, [this, GraphicsMetrics, BodySize](CUIRect ContentRect) {

@@ -18,6 +18,7 @@
 #include <game/client/QmUi/SettingsControlsHistory.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -245,19 +246,26 @@ void CMenusSettingsControls::RenderSettingsMouse(CUIRect View)
 		GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmScaleMouseDistance, &Button, Localize("Keep the feeling of the maximum cursor distance independent of resolution"));
 	}
 
-	if(Flow.Control("controls-limit-mouse", m_CardMetrics.m_LineHeight, Button))
 	{
-		CUIRect Label, DropDown;
-		SplitSettingsControlRow(Button, m_CardMetrics, &Label, &DropDown, ESettingsControlWidth::LONG_CHOICE);
-		DoSettingsControlsMenuLabel("controls-limit-mouse", &Label, Localize("Limit cursor to game window"), m_CardMetrics.m_BodySize, TEXTALIGN_ML);
-		const char *apModes[] = {Localize("No limit"), Localize("Keep inside game window"), Localize("Keep square inside game window")};
-		static CUi::SDropDownState s_LimitMouseState;
-		static CScrollRegion s_LimitMouseScroll;
-		s_LimitMouseState.m_SelectionPopupContext.m_pScrollRegion = &s_LimitMouseScroll;
-		const int Mode = std::clamp(g_Config.m_QmLimitMouseToScreen, 0, 2);
-		const int NewMode = GameClient()->m_Menus.DoSettingsDropDown(&DropDown, Mode, apModes, 3, s_LimitMouseState, {}, &g_Config.m_QmLimitMouseToScreen, nullptr, &Button);
-		if(NewMode != Mode)
-			g_Config.m_QmLimitMouseToScreen = NewMode;
+		qm_settings_row::SSettingsControlRowOptions Options;
+		Options.m_Height = m_CardMetrics.m_LineHeight;
+		Options.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+		Options.m_Page = CMenus::SETTINGS_CONTROLS;
+		Options.m_Tab = -1;
+		Options.m_Subtab = -1;
+		Options.m_pLabel = Localize("Limit cursor to game window");
+		Options.m_LabelFontSize = m_CardMetrics.m_BodySize;
+		qm_settings_row::SettingsControlRow(&GameClient()->m_Menus, Flow, "controls-limit-mouse", m_CardMetrics, Options, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			const char *apModes[] = {Localize("No limit"), Localize("Keep inside game window"), Localize("Keep square inside game window")};
+			static CUi::SDropDownState s_LimitMouseState;
+			static CScrollRegion s_LimitMouseScroll;
+			s_LimitMouseState.m_SelectionPopupContext.m_pScrollRegion = &s_LimitMouseScroll;
+			const int Mode = std::clamp(g_Config.m_QmLimitMouseToScreen, 0, 2);
+			CUIRect DropDownRect = Declared.m_ControlRect;
+			const int NewMode = GameClient()->m_Menus.DoSettingsDropDown(&DropDownRect, Mode, apModes, 3, s_LimitMouseState, {}, &g_Config.m_QmLimitMouseToScreen, nullptr, &Declared.m_Row);
+			if(NewMode != Mode)
+				g_Config.m_QmLimitMouseToScreen = NewMode;
+		});
 	}
 
 	if(Flow.Control("controls-ui-mouse-sens-label", m_CardMetrics.m_LineHeight, Button))

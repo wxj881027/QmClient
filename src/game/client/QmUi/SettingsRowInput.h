@@ -2,6 +2,7 @@
 #define GAME_CLIENT_QMUI_SETTINGSROWINPUT_H
 
 #include "SettingsRow.h"
+#include "SettingsRowControl.h"
 #include "UiForms.h"
 
 #include <game/client/components/menus.h>
@@ -52,34 +53,36 @@ namespace qm_settings_row
 	SSettingsInputRowResult SettingsInputRow(CMenus *pMenus, const IUiContext &Ctx, CSettingsContentLayoutFlow &Flow, const char *pId, CLineInput *pInput, const SSettingsContentMetrics &Metrics, const SSettingsInputRowOptions &Options, FOnResult &&OnResult)
 	{
 		SSettingsInputRowResult Result;
-		const auto Layout = DeclareSettingsInputRow(Flow, pId, Metrics, Options.m_Height, Options.m_SpacingBefore, Options.m_ControlWidth, Options.m_MeasuredWidth);
-		if(!Layout)
-			return Result;
-		Result.m_Visible = true;
-		Result.m_Row = Layout.m_Row;
-		Result.m_LabelRect = Layout.m_LabelRect;
-		Result.m_ControlRect = Layout.m_ControlRect;
-		const float LabelFontSize = Options.m_LabelFontSize > 0.0f ? Options.m_LabelFontSize : Metrics.m_BodySize;
-		if(pMenus != nullptr && Options.m_pLabel != nullptr)
-		{
-			if(Options.m_UseMenuLabel)
+		SSettingsControlRowOptions ControlOptions;
+		ControlOptions.m_Height = Options.m_Height;
+		ControlOptions.m_SpacingBefore = Options.m_SpacingBefore;
+		ControlOptions.m_ControlWidth = Options.m_ControlWidth;
+		ControlOptions.m_MeasuredWidth = Options.m_MeasuredWidth;
+		ControlOptions.m_Page = Options.m_Page;
+		ControlOptions.m_Tab = Options.m_Tab;
+		ControlOptions.m_Subtab = Options.m_Subtab;
+		ControlOptions.m_pLabel = Options.m_pLabel;
+		ControlOptions.m_pTextId = Options.m_pTextId;
+		ControlOptions.m_LabelFontSize = Options.m_LabelFontSize;
+		ControlOptions.m_LabelMaxWidth = Options.m_LabelMaxWidth;
+		ControlOptions.m_UseMenuLabel = Options.m_UseMenuLabel;
+		ControlOptions.m_DrawSearchBackground = Options.m_DrawSearchBackground;
+		ControlOptions.m_AllowHintSplit = Options.m_AllowHintSplit;
+		ControlOptions.m_ShowMetadataTip = Options.m_ShowMetadataTip;
+		const auto Row = SettingsControlRow(pMenus, Flow, pId, Metrics, ControlOptions, [&](const SSettingsControlRowResult &Declared) {
+			Result.m_Visible = Declared.m_Visible;
+			Result.m_Row = Declared.m_Row;
+			Result.m_LabelRect = Declared.m_LabelRect;
+			Result.m_ControlRect = Declared.m_ControlRect;
+			if(pInput != nullptr && Ctx.m_pUi != nullptr)
 			{
-				SLabelProperties Props;
-				Props.m_MaxWidth = Result.m_LabelRect.w;
-				const char *pTextId = Options.m_pTextId != nullptr ? Options.m_pTextId : pId;
-				pMenus->DoSettingsMenuLabel(Options.m_Page, Options.m_Tab, Options.m_Subtab, pTextId, &Result.m_LabelRect, Options.m_pLabel, LabelFontSize, TEXTALIGN_ML, Props, Options.m_LabelMaxWidth, Options.m_DrawSearchBackground, Options.m_AllowHintSplit, Options.m_ShowMetadataTip);
+				ui_widget::SInputFieldOptions InputOptions = Options.m_Input;
+				if(InputOptions.m_FontSize <= 0.0f)
+					InputOptions.m_FontSize = Metrics.m_BodySize;
+				Result.m_Field = ui_widget::InputField(Ctx, pInput, Result.m_ControlRect, InputOptions, &Result.m_Layout);
+				OnResult(Result);
 			}
-			else
-				pMenus->Ui()->DoLabel(&Result.m_LabelRect, Options.m_pLabel, LabelFontSize, TEXTALIGN_ML);
-		}
-		if(pInput != nullptr && Ctx.m_pUi != nullptr)
-		{
-			ui_widget::SInputFieldOptions InputOptions = Options.m_Input;
-			if(InputOptions.m_FontSize <= 0.0f)
-				InputOptions.m_FontSize = Metrics.m_BodySize;
-			Result.m_Field = ui_widget::InputField(Ctx, pInput, Result.m_ControlRect, InputOptions, &Result.m_Layout);
-			OnResult(Result);
-		}
+		});
 		return Result;
 	}
 

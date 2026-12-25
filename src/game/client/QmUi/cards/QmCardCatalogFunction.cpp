@@ -5,6 +5,7 @@
 
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowInput.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiTokens.h>
@@ -29,8 +30,7 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	RenderToggle(&g_Config.m_QmBlockWordsShowConsole, Localizable("Show blocked words in console"), &g_Config.m_QmBlockWordsShowConsole);
 	static CButtonContainer s_BlockWordsConsoleColorId;
 	// 色块行只按按钮高度占位、行距自己声明：ConsumedHeight 自带的那档行尾间距会和下一行叠成双倍。
-	if(Flow.Control("console-color", CurrentSettingsContentMetrics().m_ButtonHeight, Row))
-		DoLine_ColorPicker(&s_BlockWordsConsoleColorId, CurrentSettingsContentMetrics(), &Row, Localize("Console color"), &g_Config.m_QmBlockWordsConsoleColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmBlockWordsConsoleColor)), false);
+	qm_settings_row::SettingsColorRow(this, Flow, &s_BlockWordsConsoleColorId, "console-color", CurrentSettingsContentMetrics(), Localize("Console color"), &g_Config.m_QmBlockWordsConsoleColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmBlockWordsConsoleColor)), CurrentSettingsContentMetrics().m_ButtonHeight, qm_settings_row::AUTO_SPACING, false);
 	RenderToggle(&g_Config.m_QmPublicBlockWords, Localizable("Use public word filter"), &g_Config.m_QmPublicBlockWords);
 	// 公共词表的计数与状态说明：开关关掉就整块不声明，打开时按展开进度长高、下面的行让位。
 	if(const auto PublicWordFilterRevealScope = qm_settings_row::RevealGroup("public-word-filter", this, Flow, g_Config.m_QmPublicBlockWords))
@@ -51,15 +51,21 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	RenderToggle(&g_Config.m_QmBlockWordsEnabled, Localizable("Enable word filter list"), &g_Config.m_QmBlockWordsEnabled);
 
 	const int BlockWordsAction = g_Config.m_QmBlockWordsAction;
-	if(Flow.Control("qmclient-word-filter-action", LineHeight, Row))
 	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-word-filter-action", &LabelColumn, Localize("Behavior"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-		static CButtonContainer s_aBlockWordsActionButtons[2];
-		const char *apActionLabels[] = {Localize("Replace mode"), Localize("Hide player messages")};
-		const int NewAction = DoSegmentedChoice(s_aBlockWordsActionButtons, apActionLabels, std::size(apActionLabels), BlockWordsAction, ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmBlockWordsAction);
-		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && NewAction >= 0 && NewAction != BlockWordsAction)
-			g_Config.m_QmBlockWordsAction = NewAction;
+		qm_settings_row::SSettingsControlRowOptions RowOptions;
+		RowOptions.m_Height = LineHeight;
+		RowOptions.m_Page = SETTINGS_QMCLIENT;
+		RowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_SOCIAL;
+		RowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_SOCIAL;
+		RowOptions.m_pLabel = Localize("Behavior");
+		RowOptions.m_LabelFontSize = BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, "qmclient-word-filter-action", CurrentSettingsContentMetrics(), RowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			static CButtonContainer s_aBlockWordsActionButtons[2];
+			const char *apActionLabels[] = {Localize("Replace mode"), Localize("Hide player messages")};
+			const int NewAction = DoSegmentedChoice(s_aBlockWordsActionButtons, apActionLabels, std::size(apActionLabels), BlockWordsAction, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmBlockWordsAction);
+			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && NewAction >= 0 && NewAction != BlockWordsAction)
+				g_Config.m_QmBlockWordsAction = NewAction;
+		});
 	}
 	// 块前这一档改由块内第一行自己声明：文件行 helper 也自带行距了，
 	// 块外再留一档会在块收起时叠成双倍。
@@ -105,15 +111,21 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 			}
 		}
 
-		if(Flow.Control("qmclient-word-filter-match-mode", LineHeight, Row))
 		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-word-filter-match-mode", &LabelColumn, Localize("Mode"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			static CButtonContainer s_aBlockWordsModeButtons[3];
-			const char *apModeLabels[] = {Localize("Regular expression"), Localize("Literal"), Localize("Both")};
-			const int NewMode = DoSegmentedChoice(s_aBlockWordsModeButtons, apModeLabels, std::size(apModeLabels), g_Config.m_QmBlockWordsMode, ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmBlockWordsMode);
-			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && NewMode >= 0 && NewMode != g_Config.m_QmBlockWordsMode)
-				g_Config.m_QmBlockWordsMode = NewMode;
+			qm_settings_row::SSettingsControlRowOptions RowOptions;
+			RowOptions.m_Height = LineHeight;
+			RowOptions.m_Page = SETTINGS_QMCLIENT;
+			RowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_SOCIAL;
+			RowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_SOCIAL;
+			RowOptions.m_pLabel = Localize("Mode");
+			RowOptions.m_LabelFontSize = BodySize;
+			qm_settings_row::SettingsControlRow(this, Flow, "qmclient-word-filter-match-mode", CurrentSettingsContentMetrics(), RowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+				static CButtonContainer s_aBlockWordsModeButtons[3];
+				const char *apModeLabels[] = {Localize("Regular expression"), Localize("Literal"), Localize("Both")};
+				const int NewMode = DoSegmentedChoice(s_aBlockWordsModeButtons, apModeLabels, std::size(apModeLabels), g_Config.m_QmBlockWordsMode, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmBlockWordsMode);
+				if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && NewMode >= 0 && NewMode != g_Config.m_QmBlockWordsMode)
+					g_Config.m_QmBlockWordsMode = NewMode;
+			});
 		}
 	}
 
@@ -167,7 +179,6 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row, LabelColumn, ControlColumn;
 	// 行距由行自己声明，行后不再补 Space：卡底和下一行的间距都由下一行自己给出。
 	// 从属行必须紧跟各自父开关声明，不能统一堆到卡底，否则会排在无关开关下面。
 	auto RenderToggle = [this, &Flow, LineHeight, PrewarmOnly](const char *pTextId, int *pValue) {
@@ -182,38 +193,52 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 
 	if(const auto AutoTeamLockRevealScope = qm_settings_row::RevealGroup("auto-team-lock", this, Flow, g_Config.m_QmAutoTeamLock))
 	{
-		if(Flow.Control("hj-assist-1", LineHeight, Row))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-hj-assist-lock-delay", &LabelColumn, Localize("Auto-lock delay (seconds)"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			static int s_QmAutoTeamLockDelayInputId;
-			RenderQmSettingsSliderWithValueInput(&s_QmAutoTeamLockDelayInputId, ControlColumn, &g_Config.m_QmAutoTeamLockDelay, 0, 30, "s", PrewarmOnly);
-		}
+		static int s_QmAutoTeamLockDelayInputId;
+		qm_settings_row::SSettingsControlRowOptions RowOptions;
+		RowOptions.m_Height = LineHeight;
+		RowOptions.m_Page = SETTINGS_QMCLIENT;
+		RowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+		RowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+		RowOptions.m_pLabel = Localize("Auto-lock delay (seconds)");
+		RowOptions.m_pTextId = "qmclient-hj-assist-lock-delay";
+		RowOptions.m_LabelFontSize = BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, "hj-assist-1", CurrentSettingsContentMetrics(), RowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			RenderQmSettingsSliderWithValueInput(&s_QmAutoTeamLockDelayInputId, Declared.m_ControlRect, &g_Config.m_QmAutoTeamLockDelay, 0, 30, "s", PrewarmOnly);
+		});
 	}
 	RenderToggle("Fade spectators in water", &g_Config.m_QmPausedSpectatorFade);
 	if(const auto PausedSpectatorFadeRevealScope = qm_settings_row::RevealGroup("paused-spectator-fade", this, Flow, g_Config.m_QmPausedSpectatorFade))
 	{
-		if(Flow.Control("hj-assist-2", LineHeight, Row))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-hj-assist-spectator-alpha", &LabelColumn, Localize("Spectator opacity"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			static int s_QmPausedSpectatorAlphaInputId;
-			RenderQmSettingsSliderWithValueInput(&s_QmPausedSpectatorAlphaInputId, ControlColumn, &g_Config.m_QmPausedSpectatorAlpha, 0, 100, "%", PrewarmOnly);
-		}
+		static int s_QmPausedSpectatorAlphaInputId;
+		qm_settings_row::SSettingsControlRowOptions RowOptions;
+		RowOptions.m_Height = LineHeight;
+		RowOptions.m_Page = SETTINGS_QMCLIENT;
+		RowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+		RowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+		RowOptions.m_pLabel = Localize("Spectator opacity");
+		RowOptions.m_pTextId = "qmclient-hj-assist-spectator-alpha";
+		RowOptions.m_LabelFontSize = BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, "hj-assist-2", CurrentSettingsContentMetrics(), RowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			RenderQmSettingsSliderWithValueInput(&s_QmPausedSpectatorAlphaInputId, Declared.m_ControlRect, &g_Config.m_QmPausedSpectatorAlpha, 0, 100, "%", PrewarmOnly);
+		});
 	}
 	RenderToggle(Localizable("Show dummy distance link"), &g_Config.m_QmDummyDistanceLink);
 	if(const auto RevealScope = qm_settings_row::RevealGroup("distance-link", this, Flow, g_Config.m_QmDummyDistanceLink))
 	{
-		if(Flow.Control("hj-assist-link-style", LineHeight, Row))
-		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "hj-assist-link-style", &LabelColumn, Localize("Link style"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			static CButtonContainer s_aStyleButtons[2];
+		static CButtonContainer s_aStyleButtons[2];
+		qm_settings_row::SSettingsControlRowOptions RowOptions;
+		RowOptions.m_Height = LineHeight;
+		RowOptions.m_Page = SETTINGS_QMCLIENT;
+		RowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+		RowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+		RowOptions.m_pLabel = Localize("Link style");
+		RowOptions.m_LabelFontSize = BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, "hj-assist-link-style", CurrentSettingsContentMetrics(), RowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 			const char *apLabels[] = {Localize("Line"), Localize("Droplet")};
-			const int Style = DoSegmentedChoice(s_aStyleButtons, apLabels, std::size(apLabels), g_Config.m_QmDummyDistanceLinkStyle, ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmDummyDistanceLinkStyle);
+			const int Style = DoSegmentedChoice(s_aStyleButtons, apLabels, std::size(apLabels), g_Config.m_QmDummyDistanceLinkStyle, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmDummyDistanceLinkStyle);
 			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && Style >= 0)
 				g_Config.m_QmDummyDistanceLinkStyle = Style;
-		}
+		});
 	}
 }
 

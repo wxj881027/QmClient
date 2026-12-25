@@ -124,9 +124,30 @@ class ParserTest(unittest.TestCase):
 		source = '''
 		if(DoButton_Menu(&id, Localize("Apply"), 0, &Button)) {}
 		if(DoSettingsButton_Toggle(..., Localize("Save ghost"), ...)) {}
+		if(DoButton_CheckBox(&id, Localize("Custom colors"), 0, &Button)) {}
 		if(ui_widget::SecondaryButton(..., Localize("Reset"), ...)) {}
+		if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, TAB, TAB,
+			&id, "lx-enable", Localize("Turn on LX Music open API"), 0, &Row)) {}
+		if(IconAction(&id, "change", Localize("Change..."), Rect, EQmIcon::PENCIL, "", true)) {}
+		if(IconButton(&id, EQmIcon::PLUS, "", 0, true, Localize("Add Entry"))) {}
+		if(PreviewButton(&id, EQmIcon::CHECK, "", Rect, true, Localize("Save"))) {}
+		if(DoQmSettingsIconButton(&id, "refresh", EQmIcon::ARROW_ROTATE_RIGHT, "", Localize("Refresh"), &Button)) {}
+		if(ui_widget::PrimaryButton(Ctx, &id, Localize("Use this folder"), Rect, !Active)) {}
+		// if(DoButton_Menu(&id, Localize("Commented"), 0, &Button)) {}
 		'''
-		self.assertEqual(checker.extract_button_labels([source]), {"Apply", "Reset"})
+		self.assertEqual(
+			checker.extract_button_labels([source]),
+			{
+				"Add Entry",
+				"Apply",
+				"Change...",
+				"Refresh",
+				"Reset",
+				"Save",
+				"Turn on LX Music open API",
+				"Use this folder",
+			},
+		)
 
 	def test_resolves_spec_vars_and_stable_id_branches(self) -> None:
 		text = """void Build()
@@ -218,6 +239,34 @@ void CMenus::RenderButtons(CUIRect &Content)
 		report = self._analyze(index_text, card_text)
 		self.assertIn("Frobnicate", report["detected_button_labels"])
 		self.assertEqual(report["indexed_action_labels"], ["Frobnicate"])
+
+	def test_reports_duplicate_explicit_action_label(self) -> None:
+		label = sorted(checker.EXPLICIT_ACTION_BUTTON_LABELS)[0]
+		card_text = CARD_SOURCE + '''
+
+void CMenus::RenderButtons(CUIRect &Content)
+{
+	if(DoButton_Menu(&id, Localize("%s"), 0, &Button)) {}
+}
+''' % label
+		report = self._analyze(INDEX_SAMPLE, card_text)
+		self.assertIn(label, report["detected_button_labels"])
+		self.assertIn(label, report["duplicate_action_labels"])
+
+	def test_strict_fails_on_duplicate_explicit_action_label(self) -> None:
+		label = sorted(checker.EXPLICIT_ACTION_BUTTON_LABELS)[0]
+		card_text = CARD_SOURCE + '''
+
+void CMenus::RenderButtons(CUIRect &Content)
+{
+	if(DoButton_Menu(&id, Localize("%s"), 0, &Button)) {}
+}
+''' % label
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			self._write_repo(root, INDEX_SAMPLE, card_text)
+			with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+				self.assertEqual(checker.main(["--root", str(root), "--strict"]), 1)
 
 	def test_ignores_shared_dialog_and_status_labels(self) -> None:
 		card_text = CARD_SOURCE.replace('Localize("Gamma");', 'Localize("Gamma");\n\tLocalize("Loading…");')

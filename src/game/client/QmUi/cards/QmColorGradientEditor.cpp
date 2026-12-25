@@ -135,12 +135,17 @@ bool CMenus::DoColorGradientGeometry(CUIRect &Content, const SQmGradientGeometry
 	Slider("center-x", Localize("Gradient horizontal position"), Binding.m_pCenterX, 0, 100, "%");
 	Slider("center-y", Localize("Gradient vertical position"), Binding.m_pCenterY, 0, 100, "%");
 	Slider("range", Localize("Gradient range"), Binding.m_pRange, 10, 200, "%");
-	if(NextRow("reverse", ""))
+	const std::string ReverseId = Prefix + "reverse";
+	if(Flow.Control(ReverseId.c_str(), RowHeight, Row))
 	{
-		if(DoButton_CheckBox_Common_WithLabelElement(Binding.m_pReverse, Localize("Reverse gradient colors"),
-			   *Binding.m_pReverse ? "X" : "", &Row, BUTTONFLAG_LEFT, nullptr, !ReadOnly, Metrics.m_BodySize) &&
-			Flow.Input() && !ReadOnly)
-			*Binding.m_pReverse ^= 1;
+		SSettingsFlowToggleSpec ReverseSpec;
+		ReverseSpec.m_Checked = *Binding.m_pReverse != 0;
+		ReverseSpec.m_pFlipValue = Binding.m_pReverse;
+		ReverseSpec.m_pConfigValue = Binding.m_pReverse;
+		ReverseSpec.m_pOverrideValue = Binding.m_pReverse;
+		ReverseSpec.m_ProcessInput = Flow.Input() && !ReadOnly;
+		ReverseSpec.m_FontSize = Metrics.m_BodySize;
+		DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, -1, -1, Binding.m_pReverse, "gradient-geometry-reverse", Localize("Reverse gradient colors"), ReverseSpec);
 	}
 	return Before != Binding.Values();
 }

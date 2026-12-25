@@ -1492,6 +1492,8 @@ namespace ui_token::tclient
 		inline constexpr float TEXT_BASELINE_DESCENT_RATIO = 0.25f;
 		// 卡片内容四周的统一留白。
 		inline constexpr float MARGIN = 10.0f;
+		// 长标签压缩时的最小字号。
+		inline constexpr float MIN_LABEL_FONT_SIZE = 6.0f;
 	} // namespace ui_token::tclient::page
 } // namespace ui_token::tclient
 

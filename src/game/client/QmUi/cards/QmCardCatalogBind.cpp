@@ -358,7 +358,11 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 		{
 			if(Argument.m_Parameter.m_Optional)
 			{
-				if(DoButton_CheckBox(&Argument.m_IncludeButton, Argument.m_Parameter.m_Name.c_str(), Argument.m_Included, &Label, Metrics.m_BodySize) && Enabled)
+				SSettingsFlowToggleSpec ArgumentSpec;
+				ArgumentSpec.m_Checked = Argument.m_Included;
+				ArgumentSpec.m_ProcessInput = Enabled && !OpenPicker && Flow.Input();
+				ArgumentSpec.m_FontSize = Metrics.m_BodySize;
+				if(DoSettingsFlowToggleRect(Label, SETTINGS_CONTROLS, -1, -1, &Argument.m_IncludeButton, aLabelId, Argument.m_Parameter.m_Name.c_str(), ArgumentSpec))
 				{
 					Argument.m_Included = !Argument.m_Included;
 					// 可选参数只能从尾部省略，启用后项时同时保留前项的位置。

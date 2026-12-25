@@ -8,6 +8,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPreview.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/menus.h>
@@ -128,22 +129,26 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		if(pNinjaInfo)
 			GameClient()->RefreshSkin(pNinjaInfo);
 	};
-	CUIRect PrefixRow;
-	if(Flow.Control("tee-skin-prefix-row", Metrics.m_InputHeight, PrefixRow))
-	{
-		CUIRect LabelColumn, Controls;
-		SplitSettingsControlRow(PrefixRow, Metrics, &LabelColumn, &Controls);
-		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee_skin_prefix_label", &LabelColumn, Localize("Skin prefix"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+	qm_settings_row::SSettingsControlRowOptions PrefixRowOptions;
+	PrefixRowOptions.m_Height = Metrics.m_InputHeight;
+	PrefixRowOptions.m_Page = SETTINGS_TEE;
+	PrefixRowOptions.m_Tab = -1;
+	PrefixRowOptions.m_Subtab = -1;
+	PrefixRowOptions.m_pTextId = "tee_skin_prefix_label";
+	PrefixRowOptions.m_pLabel = Localize("Skin prefix");
+	PrefixRowOptions.m_LabelFontSize = BodySize;
+	qm_settings_row::SettingsControlRow(this, Flow, "tee-skin-prefix-row", Metrics, PrefixRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 		static char s_PrefixTooltipId;
-		Ui()->RegisterPassiveHotItem(&s_PrefixTooltipId, &LabelColumn);
+		Ui()->RegisterPassiveHotItem(&s_PrefixTooltipId, &Declared.m_LabelRect);
 		char aPrefixTooltip[512];
 		str_format(aPrefixTooltip, sizeof(aPrefixTooltip), "%s\n%s",
 			Localize("Skin prefix"),
 			Localize("Only affects the fallback default skin and the frozen ninja skin; matching prefixed skins must exist."));
-		GameClient()->m_Tooltips.DoToolTip(&s_PrefixTooltipId, &LabelColumn, aPrefixTooltip);
+		GameClient()->m_Tooltips.DoToolTip(&s_PrefixTooltipId, &Declared.m_LabelRect, aPrefixTooltip);
 
 		static CButtonContainer s_aPrefixModeButtons[4];
 		const char *apModeNames[] = {Localize("Default"), Localize("Custom"), "kitty", "santa"};
+		CUIRect Controls = Declared.m_ControlRect;
 		const float ModeWidth = std::min(Controls.w, std::max(4.0f * 64.0f, 300.0f * Metrics.m_UiScale));
 		Controls.VSplitRight(ModeWidth, nullptr, &Controls);
 		const int NewMode = DoSegmentedChoice(s_aPrefixModeButtons, apModeNames, (int)std::size(apModeNames), s_PrefixMode, Controls, ui_token::radius::PILL, nullptr, BodySize);
@@ -160,12 +165,10 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 				str_copy(g_Config.m_ClSkinPrefix, NewMode == PREFIX_MODE_KITTY ? "kitty" : "santa");
 			ApplySkinPrefix();
 		}
-	}
+	});
 	if(const auto PrefixCustomRows = SettingsDependentRows::Reveal("skin-prefix-custom", this, Flow, s_PrefixMode == PREFIX_MODE_CUSTOM))
 	{
-		CUIRect Row;
-		if(Flow.Control("tee-skin-prefix-text", Metrics.m_InputHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-		{
+		qm_settings_row::SettingsCustomRow(Flow, "tee-skin-prefix-text", Metrics.m_InputHeight, ui_token::settings::row::SUB.m_Spacing, [&](CUIRect Row) {
 			static CLineInput s_SkinPrefixInput(g_Config.m_ClSkinPrefix, sizeof(g_Config.m_ClSkinPrefix));
 			ui_widget::SInputFieldOptions InputOptions;
 			InputOptions.m_Clearable = true;
@@ -175,7 +178,7 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 				str_copy(s_aCustomPrefix, g_Config.m_ClSkinPrefix);
 				ApplySkinPrefix();
 			}
-		}
+		});
 	}
 	CUIRect ShowNinja;
 	if(Flow.Control("tee-show-ninja", LineHeight, ShowNinja))
@@ -217,8 +220,7 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 
 		if(const auto ColorFreezeRows = SettingsDependentRows::Reveal("color-freeze", this, Flow, g_Config.m_QmColorFreeze != 0))
 		{
-			if(Flow.Control("tee-color-freeze-darken", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-				DoSettingsScrollbarOption(SETTINGS_TEE, -1, "tee-color-freeze-darken", &g_Config.m_QmColorFreezeDarken, &g_Config.m_QmColorFreezeDarken, &Row, Localize("Frozen color darkening"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+			qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TEE, -1, -1, "tee-color-freeze-darken", "tee-color-freeze-darken", Localize("Frozen color darkening"), &g_Config.m_QmColorFreezeDarken, LineHeight, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%", nullptr, ui_token::settings::row::SUB.m_Spacing);
 			if(Flow.Control("tee-color-freeze-feet", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
 				SSettingsFlowToggleSpec Spec;
@@ -244,27 +246,26 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 	}
 	if(const auto OutlineRows = SettingsDependentRows::Reveal("skin-outline", this, Flow, OutlineMaster != 0))
 	{
-		CUIRect Row, Label, Control;
 		const auto SubToggle = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
 			DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pId, pTextId, pText, pValue, LineHeight, SLabelProperties{}, true, BodySize, nullptr, ui_token::settings::row::SUB.m_Spacing);
 		};
 		SubToggle(&g_Config.m_QmSkinOutlineLocal, "qmclient-skin-outline-local", Localize("Skin outline for self and dummy"), &g_Config.m_QmSkinOutlineLocal);
 		SubToggle(&g_Config.m_QmSkinOutlineOthers, "qmclient-skin-outline-others", Localize("Skin outline for other players"), &g_Config.m_QmSkinOutlineOthers);
 		static CButtonContainer s_OutlineColor;
-		if(Flow.Control("qmclient-skin-outline-color", Metrics.m_ButtonHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-			DoLine_ColorPicker(&s_OutlineColor, Metrics, &Row, Localize("Skin outline color"), &g_Config.m_QmSkinOutlineColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmSkinOutlineColor)), false);
+		qm_settings_row::SettingsColorRow(this, Flow, &s_OutlineColor, "qmclient-skin-outline-color", Metrics, Localize("Skin outline color"), &g_Config.m_QmSkinOutlineColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmSkinOutlineColor)), Metrics.m_ButtonHeight, ui_token::settings::row::SUB.m_Spacing, false, nullptr, false, true);
 		const auto OutlineSlider = [&](const char *pId, const char *pText, const void *pSliderId, int *pValue, int Min, int Max, const char *pSuffix) {
-			if(!Flow.Control(pId, LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-				return;
-			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
-			SLabelProperties Props;
-			Props.m_DisallowNewline = true;
-			Props.m_StopAtEnd = true;
-			Props.m_MinimumFontSize = 6.0f;
-			Props.m_MaxWidth = Label.w;
-			RenderQmVisualLabel(pId, &Label, pText, BodySize, TEXTALIGN_ML, Props);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pSliderId, &Row, pValue, &Label);
-			RenderQmSettingsSliderWithValueInput(pSliderId, Control, pValue, Min, Max, pSuffix, PrewarmOnly);
+			qm_settings_row::SettingsCustomRow(Flow, pId, LineHeight, ui_token::settings::row::SUB.m_Spacing, [&](CUIRect Row) {
+				CUIRect Label, Control;
+				SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+				SLabelProperties Props;
+				Props.m_DisallowNewline = true;
+				Props.m_StopAtEnd = true;
+				Props.m_MinimumFontSize = 6.0f;
+				Props.m_MaxWidth = Label.w;
+				RenderQmVisualLabel(pId, &Label, pText, BodySize, TEXTALIGN_ML, Props);
+				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pSliderId, &Row, pValue, &Label);
+				RenderQmSettingsSliderWithValueInput(pSliderId, Control, pValue, Min, Max, pSuffix, PrewarmOnly);
+			});
 		};
 		static int s_WidthId, s_AlphaId;
 		OutlineSlider("qmclient-skin-outline-width", Localize("Skin outline width"), &s_WidthId, &g_Config.m_QmSkinOutlineWidth, 1, 6, "");
@@ -285,9 +286,8 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		const auto Rows = SettingsDependentRows::Reveal(pGroup, this, Flow, Enabled);
 		if(!Rows)
 			return;
-		CUIRect Row, Label, Control;
-		if(Flow.Control(pRow, LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-		{
+		qm_settings_row::SettingsCustomRow(Flow, pRow, LineHeight, ui_token::settings::row::SUB.m_Spacing, [&](CUIRect Row) {
+			CUIRect Label, Control;
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 			SLabelProperties Props;
 			Props.m_DisallowNewline = true;
@@ -297,7 +297,7 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 			RenderQmVisualLabel(pRow, &Label, pLabel, BodySize, TEXTALIGN_ML, Props);
 			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Opacity, &Row, &Opacity, &Label);
 			RenderQmSettingsSliderWithValueInput(&Opacity, Control, &Opacity, 0, 100, "%", PrewarmOnly);
-		}
+		});
 	};
 	RenderOpacity("freeze-bars", "tee-freeze-bars-opacity", g_Config.m_ClShowFreezeBars != 0, g_Config.m_ClFreezeBarsAlphaInsideFreeze, Localize("Opacity of freeze bars inside freeze"));
 
@@ -316,16 +316,23 @@ void CMenus::RenderQmVisualSkinTransitionContent(CUIRect &Content, float LineHei
 	const auto TransitionRows = SettingsDependentRows::Reveal("skin-transition", this, Flow, g_Config.m_QmSkinChangeTransition != 0);
 	if(!TransitionRows)
 		return;
-	CUIRect Row, LabelColumn, ControlColumn;
 	const auto RenderDropDown = [&](const char *pTextId, const char *pText, int *pValue, int MaxValue, const char **ppNames, int NumNames, CUi::SDropDownState &State, CScrollRegion &ScrollRegion) {
-		if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-			return;
-		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
-		RenderQmVisualLabel(pTextId, &LabelColumn, pText, BodySize);
-		State.m_SelectionPopupContext.m_pScrollRegion = &ScrollRegion;
-		const int NewValue = DoSettingsDropDown(&ControlColumn, std::clamp(*pValue, 0, MaxValue), ppNames, NumNames, State, {}, pValue, nullptr, &Row);
-		if(*pValue != NewValue)
-			*pValue = NewValue;
+		qm_settings_row::SSettingsControlRowOptions DropDownRowOptions;
+		DropDownRowOptions.m_Height = LineHeight;
+		DropDownRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+		DropDownRowOptions.m_Page = SETTINGS_QMCLIENT;
+		DropDownRowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_VISUAL;
+		DropDownRowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_VISUAL;
+		DropDownRowOptions.m_pTextId = pTextId;
+		DropDownRowOptions.m_pLabel = pText;
+		DropDownRowOptions.m_LabelFontSize = BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, pTextId, Metrics, DropDownRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			State.m_SelectionPopupContext.m_pScrollRegion = &ScrollRegion;
+			CUIRect DropDownRect = Declared.m_ControlRect;
+			const int NewValue = DoSettingsDropDown(&DropDownRect, std::clamp(*pValue, 0, MaxValue), ppNames, NumNames, State, {}, pValue, nullptr, &Declared.m_Row);
+			if(*pValue != NewValue)
+				*pValue = NewValue;
+		});
 	};
 	static CUi::SDropDownState s_SkinTransitionTypeDropDownState;
 	static CScrollRegion s_SkinTransitionTypeDropDownScrollRegion;
@@ -337,8 +344,8 @@ void CMenus::RenderQmVisualSkinTransitionContent(CUIRect &Content, float LineHei
 	s_SkinTransitionScopeDropDownNames = {Localize("Self only"), Localize("Local"), Localize("All players")};
 	RenderDropDown("qmclient-skin-transition-range", Localize("Animation range"), &g_Config.m_QmSkinChangeTransitionScope, 2, s_SkinTransitionScopeDropDownNames.data(), (int)s_SkinTransitionScopeDropDownNames.size(), s_SkinTransitionScopeDropDownState, s_SkinTransitionScopeDropDownScrollRegion);
 
-	if(Flow.Control("skin-transition-duration", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-	{
+	qm_settings_row::SettingsCustomRow(Flow, "skin-transition-duration", LineHeight, ui_token::settings::row::SUB.m_Spacing, [&](CUIRect Row) {
+		CUIRect LabelColumn, ControlColumn;
 		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
 		SLabelProperties DurationLabelProps;
 		DurationLabelProps.m_DisallowNewline = true;
@@ -348,18 +355,24 @@ void CMenus::RenderQmVisualSkinTransitionContent(CUIRect &Content, float LineHei
 		static int s_QmSkinChangeTransitionMsInputId;
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmSkinChangeTransitionMsInputId, &Row, &g_Config.m_QmSkinChangeTransitionMs, &LabelColumn);
 		RenderQmSettingsSliderWithValueInput(&s_QmSkinChangeTransitionMsInputId, ControlColumn, &g_Config.m_QmSkinChangeTransitionMs, 0, 2000, "ms", PrewarmOnly);
-	}
+	});
 	static CUi::SDropDownState s_SkinTransitionEasingDropDownState;
 	static CScrollRegion s_SkinTransitionEasingDropDownScrollRegion;
 	const char *apSkinTransitionEasingNames[] = {Localize("Ease out cubic"), Localize("Elastic back"), Localize("Linear"), Localize("Ease in out quad")};
 	RenderDropDown("qmclient-skin-transition-easing", Localize("Skin transition easing"), &g_Config.m_QmSkinChangeTransitionEasing, 3, apSkinTransitionEasingNames, std::size(apSkinTransitionEasingNames), s_SkinTransitionEasingDropDownState, s_SkinTransitionEasingDropDownScrollRegion);
 
-	if(Flow.Control("skin-transition-intensity", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-	{
-		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
-		RenderQmVisualLabel("qmclient-skin-transition-intensity", &LabelColumn, Localize("Skin transition intensity"), BodySize);
+	qm_settings_row::SSettingsControlRowOptions IntensityRowOptions;
+	IntensityRowOptions.m_Height = LineHeight;
+	IntensityRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+	IntensityRowOptions.m_Page = SETTINGS_QMCLIENT;
+	IntensityRowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_VISUAL;
+	IntensityRowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_VISUAL;
+	IntensityRowOptions.m_pTextId = "qmclient-skin-transition-intensity";
+	IntensityRowOptions.m_pLabel = Localize("Skin transition intensity");
+	IntensityRowOptions.m_LabelFontSize = BodySize;
+	qm_settings_row::SettingsControlRow(this, Flow, "skin-transition-intensity", Metrics, IntensityRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 		static int s_QmSkinChangeTransitionIntensityInputId;
-		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmSkinChangeTransitionIntensityInputId, &Row, &g_Config.m_QmSkinChangeTransitionIntensity, &LabelColumn);
-		RenderQmSettingsSliderWithValueInput(&s_QmSkinChangeTransitionIntensityInputId, ControlColumn, &g_Config.m_QmSkinChangeTransitionIntensity, 0, 300, "%", PrewarmOnly);
-	}
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_QmSkinChangeTransitionIntensityInputId, &Declared.m_Row, &g_Config.m_QmSkinChangeTransitionIntensity, &Declared.m_LabelRect);
+		RenderQmSettingsSliderWithValueInput(&s_QmSkinChangeTransitionIntensityInputId, Declared.m_ControlRect, &g_Config.m_QmSkinChangeTransitionIntensity, 0, 300, "%", PrewarmOnly);
+	});
 }

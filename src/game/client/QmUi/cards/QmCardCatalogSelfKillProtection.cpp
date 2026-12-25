@@ -10,6 +10,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiTextRenderState.h>
 #include <game/client/QmUi/UiTokens.h>
@@ -66,16 +67,23 @@ void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeigh
 
 	if(const auto ModeRows = SettingsDependentRows::Reveal("self-kill-protection-mode-rows", this, Flow, GameClient()->m_QmSelfKillProtection.Enabled()))
 	{
-		if(Flow.Control("self-kill-protection-mode", LineHeight, Row))
 		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn, ESettingsControlWidth::LONG_CHOICE);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "self-kill-protection-mode", &LabelColumn, Localize("Protection mode"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			static CButtonContainer s_aModeButtons[2];
-			const char *apModes[] = {Localize("Block", "Self-kill protection"), Localize("Confirm with repeated presses")};
-			const int CurrentMode = g_Config.m_QmSelfKillMode != 0;
-			const int Selected = DoSegmentedChoice(s_aModeButtons, apModes, 2, CurrentMode, ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmSelfKillMode);
-			if(Selected >= 0 && Selected != CurrentMode && Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
-				g_Config.m_QmSelfKillMode = Selected;
+			qm_settings_row::SSettingsControlRowOptions Options;
+			Options.m_Height = LineHeight;
+			Options.m_ControlWidth = ESettingsControlWidth::LONG_CHOICE;
+			Options.m_Page = SETTINGS_QMCLIENT;
+			Options.m_Tab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+			Options.m_Subtab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+			Options.m_pLabel = Localize("Protection mode");
+			Options.m_LabelFontSize = BodySize;
+			qm_settings_row::SettingsControlRow(this, Flow, "self-kill-protection-mode", CurrentSettingsContentMetrics(), Options, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+				static CButtonContainer s_aModeButtons[2];
+				const char *apModes[] = {Localize("Block", "Self-kill protection"), Localize("Confirm with repeated presses")};
+				const int CurrentMode = g_Config.m_QmSelfKillMode != 0;
+				const int Selected = DoSegmentedChoice(s_aModeButtons, apModes, 2, CurrentMode, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmSelfKillMode);
+				if(Selected >= 0 && Selected != CurrentMode && Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly())
+					g_Config.m_QmSelfKillMode = Selected;
+			});
 		}
 
 		const bool BlockMode = g_Config.m_QmSelfKillMode == 0;
@@ -83,33 +91,39 @@ void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeigh
 		{
 			static CButtonContainer s_ReaderButtonSelfKillOff, s_ClearButtonSelfKillOff;
 			static CButtonContainer s_ReaderButtonSelfKillOn, s_ClearButtonSelfKillOn;
-			if(Flow.Control("self-kill-protection-bind-on", LineHeight, Row))
-				RenderQmHudKeyBindRow(Row, s_ReaderButtonSelfKillOn, s_ClearButtonSelfKillOn, Localize("Protection on key"), "qm_self_kill_on", LineHeight, BodySize, 0.0f, LabelWidth);
-			if(Flow.Control("self-kill-protection-bind-off", LineHeight, Row))
-				RenderQmHudKeyBindRow(Row, s_ReaderButtonSelfKillOff, s_ClearButtonSelfKillOff, Localize("Protection off key"), "qm_self_kill_off", LineHeight, BodySize, 0.0f, LabelWidth);
+			qm_settings_row::SettingsCustomRow(Flow, "self-kill-protection-bind-on", LineHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect BindRow) {
+				RenderQmHudKeyBindRow(BindRow, s_ReaderButtonSelfKillOn, s_ClearButtonSelfKillOn, Localize("Protection on key"), "qm_self_kill_on", LineHeight, BodySize, 0.0f, LabelWidth);
+			});
+			qm_settings_row::SettingsCustomRow(Flow, "self-kill-protection-bind-off", LineHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect BindRow) {
+				RenderQmHudKeyBindRow(BindRow, s_ReaderButtonSelfKillOff, s_ClearButtonSelfKillOff, Localize("Protection off key"), "qm_self_kill_off", LineHeight, BodySize, 0.0f, LabelWidth);
+			});
 		}
 		if(const auto CountRows = SettingsDependentRows::Reveal("self-kill-confirmation", this, Flow, !BlockMode))
 		{
-			if(Flow.Control("self-kill-press-count", LineHeight, Row))
-			{
-				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-				DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "self-kill-press-count", &LabelColumn, Localize("Presses to confirm"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_QmSelfKillPressCount, &Row, &g_Config.m_QmSelfKillPressCount, &LabelColumn);
-				RenderQmSettingsSliderWithValueInput(&g_Config.m_QmSelfKillPressCount, ControlColumn, &g_Config.m_QmSelfKillPressCount, 2, 10, "", PrewarmOnly);
-			}
+			qm_settings_row::SSettingsControlRowOptions Options;
+			Options.m_Height = LineHeight;
+			Options.m_Page = SETTINGS_QMCLIENT;
+			Options.m_Tab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+			Options.m_Subtab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
+			Options.m_pLabel = Localize("Presses to confirm");
+			Options.m_LabelFontSize = BodySize;
+			qm_settings_row::SettingsControlRow(this, Flow, "self-kill-press-count", CurrentSettingsContentMetrics(), Options, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_QmSelfKillPressCount, &Declared.m_Row, &g_Config.m_QmSelfKillPressCount, &Declared.m_LabelRect);
+				RenderQmSettingsSliderWithValueInput(&g_Config.m_QmSelfKillPressCount, Declared.m_ControlRect, &g_Config.m_QmSelfKillPressCount, 2, 10, "", PrewarmOnly);
+			});
 		}
 	}
 
 	static CButtonContainer s_ReaderButtonToggle, s_ClearButtonToggle;
-	if(Flow.Control("self-kill-protection-toggle-key", LineHeight, Row))
-		RenderQmHudKeyBindRow(Row, s_ReaderButtonToggle, s_ClearButtonToggle, Localize("Toggle: Self-kill protection", "Self-kill protection"), "qm_self_kill_toggle", LineHeight, BodySize, 0.0f, LabelWidth);
+	qm_settings_row::SettingsCustomRow(Flow, "self-kill-protection-toggle-key", LineHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect BindRow) {
+		RenderQmHudKeyBindRow(BindRow, s_ReaderButtonToggle, s_ClearButtonToggle, Localize("Toggle: Self-kill protection", "Self-kill protection"), "qm_self_kill_toggle", LineHeight, BodySize, 0.0f, LabelWidth);
+	});
 
 	// 自动开启：0 = 永不自动开启（默认），大于 0 表示进图后第几分钟自动拦下 K 键。
 	// 与其它卡的数值行同一套标签 + 滑杆 + 数值输入布局。
 	static int s_AutoDelayInputId;
-	if(Flow.Control("self-kill-protection-auto-delay", LineHeight, Row))
-	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+	qm_settings_row::SettingsCustomRow(Flow, "self-kill-protection-auto-delay", LineHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect AutoDelayRow) {
+		SplitSettingsControlRow(AutoDelayRow, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		const char *pHint = Localize("0 = never");
 		const float HintWidth = std::min(LabelColumn.w * 0.35f, TextRender()->TextWidth(HintSize, pHint));
 		CUIRect HintColumn;
@@ -117,9 +131,9 @@ void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeigh
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "self-kill-protection-auto-delay", &LabelColumn, Localize("Auto-enable after joining"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
 		if(Flow.Drawing())
 			DoSettingsInlineHint(Ui(), "self-kill-protection-auto-delay", HintColumn, 0.0f, pHint, HintSize);
-		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_AutoDelayInputId, &Row, &g_Config.m_QmSelfKillAutoDelay, &LabelColumn);
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_AutoDelayInputId, &AutoDelayRow, &g_Config.m_QmSelfKillAutoDelay, &LabelColumn);
 		RenderQmSettingsSliderWithValueInput(&s_AutoDelayInputId, ControlColumn, &g_Config.m_QmSelfKillAutoDelay, 0, 60, "min", PrewarmOnly);
-	}
+	});
 	qm_settings_row::NoteRow(Flow, "self-kill-protection-hint", Localize("Protection only applies after crossing the start line. Fast practice still resets normally."), 0.0f, HintSize, MeasureHint, DrawHint);
 }
 

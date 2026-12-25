@@ -11,6 +11,8 @@ from lib.report import ResultCollector
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TRIGGER_PATHS = {
+	"qmclient_scripts/check_card_search_index.py",
+	"qmclient_scripts/card_search_action_labels.py",
 	"src/game/client/QmUi/QmScroll.h",
 	"src/game/client/QmUi/QmCardRegistry.cpp",
 	"src/game/client/QmUi/QmScroll.cpp",
@@ -34,7 +36,11 @@ TRIGGER_PATHS = {
 	"src/game/client/QmUi/SettingsRuntimeCache.cpp",
 }
 
-TRIGGER_PREFIXES = ("src/game/client/QmUi/SettingsCard", "src/game/client/QmUi/cards/QmCardCatalog")
+TRIGGER_PREFIXES = (
+	"src/game/client/QmUi/SettingsCard",
+	"src/game/client/QmUi/cards/QmCardCatalog",
+	"src/game/client/QmUi/cards/QmCardSearch/",
+)
 
 
 def should_run(changed: list[str]) -> bool:

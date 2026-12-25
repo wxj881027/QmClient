@@ -9,7 +9,10 @@
 2. 按可映射程度收集每张卡实际渲染的 Localize 文案，列出没有进索引的标签；
 3. 把共享取色弹窗、运行期状态等不属于具体卡片的文案列为例外。
 
-默认只报告；--strict 只在索引漂移或表/卡片登记不一致时失败。
+动作按钮文案从卡片源码的按钮调用自动提取；card_search_action_labels.py 只保留
+无法从按钮调用参数推导的显式例外（tooltip、数组/三元/变量传参等）。
+
+默认只报告；--strict 只在索引漂移、表/卡片登记不一致或动作按钮文案进入索引时失败。
 """
 
 from __future__ import annotations
@@ -21,9 +24,9 @@ import sys
 from pathlib import Path
 
 try:
-	from card_search_action_labels import ACTION_BUTTON_LABELS, NON_ACTION_BUTTON_LABELS
+	from card_search_action_labels import EXPLICIT_ACTION_BUTTON_LABELS, NON_ACTION_BUTTON_LABELS
 except ImportError:
-	from qmclient_scripts.card_search_action_labels import ACTION_BUTTON_LABELS, NON_ACTION_BUTTON_LABELS
+	from qmclient_scripts.card_search_action_labels import EXPLICIT_ACTION_BUTTON_LABELS, NON_ACTION_BUTTON_LABELS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INDEX_RELATIVE = Path("src/game/client/QmUi/cards/QmCardCatalogSearch.cpp")
@@ -84,10 +87,11 @@ CARDS_WITHOUT_SEARCH_TABLE = {
 	"tclient:visual-font-cursor",
 }
 
-# 按钮 API 里直接出现的 Localize/Localizable 文案。只做行级识别，变量传参和仅
-# 出现在 tooltip 里的文案仍由 ACTION_BUTTON_LABELS 人工清单补充。
+# 按钮 API 里直接出现的 Localize/Localizable 文案。按调用参数跨行识别；
+# 变量传参、数组/三元和仅出现在 tooltip 里的文案由 EXPLICIT_ACTION_BUTTON_LABELS 补充。
 BUTTON_CALL_RE = re.compile(
-	r"(?:\bDo(?:Settings|TClient)?Button(?:_Menu|LineSize_Menu)?|\bSecondaryButton|\bButton)\s*\("
+	r"(?:\bDo(?:Settings|TClient)?Button(?:_Menu|LineSize_Menu)?|\bSecondaryButton|\bPrimaryButton|"
+	r"\bIconButton|\bIconAction|\bPreviewButton|\bDoQmSettingsIconButton|\bButton)\s*\("
 )
 BUTTON_ROW_RE = re.compile(r"CheckBox\(|Checkbox\(|_MenuTab|DoSettingsMenuLabel|DoSettingsLabel")
 BUTTON_LABEL_RE = re.compile(r'\b(?:Localize|Localizable)\("((?:[^"\\]|\\.)*)"\)')
@@ -96,10 +100,18 @@ BUTTON_LABEL_RE = re.compile(r'\b(?:Localize|Localizable)\("((?:[^"\\]|\\.)*)"\)
 def extract_button_labels(sources: list[str]) -> set[str]:
 	labels: set[str] = set()
 	for source in sources:
-		for line in source.splitlines():
-			if not BUTTON_CALL_RE.search(line) or BUTTON_ROW_RE.search(line):
+		text = strip_comments(source)
+		for match in BUTTON_CALL_RE.finditer(text):
+			open_paren = text.find("(", match.start())
+			if open_paren < 0:
 				continue
-			labels.update(BUTTON_LABEL_RE.findall(line))
+			close_paren = find_matching(text, open_paren)
+			if close_paren < 0:
+				continue
+			call = text[open_paren : close_paren + 1]
+			if BUTTON_ROW_RE.search(call):
+				continue
+			labels.update(BUTTON_LABEL_RE.findall(call))
 	return labels
 
 
@@ -518,6 +530,8 @@ def analyze(root: Path) -> dict:
 			declaration_problems.append({"kind": "unregistered_default_card", "stable_id": stable_id})
 
 	detected_button_labels = sorted(extract_button_labels(list(card_sources.values())) - NON_ACTION_BUTTON_LABELS)
+	action_button_labels = set(EXPLICIT_ACTION_BUTTON_LABELS) | set(detected_button_labels)
+	duplicate_action_labels = sorted(set(EXPLICIT_ACTION_BUTTON_LABELS) & set(detected_button_labels))
 	all_index_labels: set[str] = set()
 	for labels in declared.values():
 		all_index_labels |= labels
@@ -527,7 +541,7 @@ def analyze(root: Path) -> dict:
 	card_labels: set[str] = set()
 	for text in card_sources.values():
 		card_labels |= extract_localize_labels(text)
-	global_unindexed = sorted(label for label in card_labels if label not in all_index_labels and label not in IGNORED_SOURCE_LABELS and label not in ACTION_BUTTON_LABELS and label not in detected_button_labels)
+	global_unindexed = sorted(label for label in card_labels if label not in all_index_labels and label not in IGNORED_SOURCE_LABELS and label not in action_button_labels)
 
 	tables_by_card: dict[str, set[str]] = {stable_id: labels for stable_id, labels in declared.items()}
 	missing_tables = []
@@ -628,7 +642,9 @@ def analyze(root: Path) -> dict:
 		"unindexed_labels": global_unindexed,
 		"ignored_labels": sorted(IGNORED_SOURCE_LABELS),
 		"detected_button_labels": detected_button_labels,
-		"indexed_action_labels": sorted((ACTION_BUTTON_LABELS | set(detected_button_labels)) & all_index_labels),
+		"explicit_action_labels": sorted(EXPLICIT_ACTION_BUTTON_LABELS),
+		"duplicate_action_labels": duplicate_action_labels,
+		"indexed_action_labels": sorted(action_button_labels & all_index_labels),
 	}
 
 
@@ -643,9 +659,20 @@ def render_markdown(report: dict) -> str:
 		f"- 声明结构问题：{len(report['declaration_problems'])}",
 		f"- 未入索引的卡片文案：{len(report['unindexed_labels'])}",
 		f"- 已知例外（共享弹窗/状态/标题）：{len(report['ignored_labels'])}",
+		f"- 动作按钮文案：自动识别 {len(report['detected_button_labels'])}，显式例外 {len(report['explicit_action_labels'])}，重复例外 {len(report['duplicate_action_labels'])}",
 		f"- 仍被索引的动作按钮文案：{len(report['indexed_action_labels'])}",
 		"",
 	]
+	if report["duplicate_action_labels"]:
+		lines.extend([
+			"## 重复的显式动作按钮例外",
+			"",
+			"这些文案已能从按钮调用自动识别，应从 card_search_action_labels.py 删除：",
+			"",
+		])
+		for label in report["duplicate_action_labels"]:
+			lines.append(f"- {label}")
+		lines.append("")
 	if report["declaration_problems"]:
 		lines.extend(["## 声明结构问题", "", "| 类型 | stableId | symbol | 位置 |", "| --- | --- | --- | --- |"])
 		for item in report["declaration_problems"]:
@@ -712,7 +739,14 @@ def main(argv: list[str] | None = None) -> int:
 		args.json.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 	if args.strict:
-		problems = len(report["drifted_labels"]) + len(report["unregistered_tables"]) + len(report["missing_tables"]) + len(report["declaration_problems"]) + len(report["indexed_action_labels"])
+		problems = (
+			len(report["drifted_labels"])
+			+ len(report["unregistered_tables"])
+			+ len(report["missing_tables"])
+			+ len(report["declaration_problems"])
+			+ len(report["duplicate_action_labels"])
+			+ len(report["indexed_action_labels"])
+		)
 		if problems:
 			print(f"索引结构检查失败：{problems} 项", file=sys.stderr)
 			return 1

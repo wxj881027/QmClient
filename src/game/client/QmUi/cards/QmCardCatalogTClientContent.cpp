@@ -29,9 +29,11 @@
 #include <game/client/QmUi/SettingsFontSelection.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/QmUi/cards/QmCardCatalogTClientInternal.h>
 #include <game/client/animstate.h>
@@ -106,13 +108,20 @@ float CMenus::LayoutTClientPetCacheSection(CUIRect &CurrentColumn, bool)
 	TClientPetTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 	const float SavedY = CurrentColumn.y;
 	CSettingsContentLayoutFlow Flow(CurrentColumn);
-	CUIRect ShowPetRow;
-	if(Flow.Control("tclient-show-pet", LineSize, ShowPetRow))
-		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmPetShow, "tclient-show-pet", Localize("Show the pet"), &g_Config.m_QmPetShow, &ShowPetRow, LineSize);
-	if(Flow.Control("tclient-pet-size", LineSize, Button))
-		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, "tclient-pet-size", &g_Config.m_QmPetSize, &g_Config.m_QmPetSize, &Button, Localize("Pet size"), 10, 500, &CUi::ms_LinearScrollbarScale, 0, "%");
-	if(Flow.Control("tclient-pet-alpha", LineSize, Button))
-		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-pet-alpha", &g_Config.m_QmPetAlpha, &g_Config.m_QmPetAlpha, &Button, Localize("Pet alpha"), 10, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+	{
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmPetShow != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmPetShow;
+		Spec.m_pConfigValue = &g_Config.m_QmPetShow;
+		Spec.m_pOverrideValue = &g_Config.m_QmPetShow;
+		Spec.m_LabelProps.m_DisallowNewline = true;
+		Spec.m_LabelProps.m_StopAtEnd = true;
+		Spec.m_LabelProps.m_MinimumFontSize = ui_token::tclient::page::MIN_LABEL_FONT_SIZE;
+		Spec.m_FontSize = CurrentSettingsContentMetrics().m_BodySize;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, &g_Config.m_QmPetShow, "tclient-show-pet", Localize("Show the pet"), LineSize, Spec);
+	}
+	qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, "tclient-pet-size", "tclient-pet-size", Localize("Pet size"), &g_Config.m_QmPetSize, LineSize, 10, 500, &CUi::ms_LinearScrollbarScale, 0, "%");
+	qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-pet-alpha", "tclient-pet-alpha", Localize("Pet alpha"), &g_Config.m_QmPetAlpha, LineSize, 10, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	if(Flow.Control("tclient-pet-skin", LineSize, PetSkinBox))
 	{
 		SplitSettingsControlRow(PetSkinBox, CurrentSettingsContentMetrics(), &Label, &Button);
@@ -125,25 +134,38 @@ float CMenus::LayoutTClientPetCacheSection(CUIRect &CurrentColumn, bool)
 }
 float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 {
-	CUIRect Button;
 	const float SavedY = CurrentColumn.y;
 	CSettingsContentLayoutFlow Flow(CurrentColumn);
-	CUIRect Row;
-	if(Flow.Control("tclient-mini-debug", LineSize, Row))
-		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmMiniDebug, "tclient-mini-debug", Localize("Show position and angle (mini debug)"), &g_Config.m_QmMiniDebug, &Row, LineSize);
-	if(Flow.Control("tclient-show-center-line", LineSize, Row))
-		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), &g_Config.m_QmShowCenter, &Row, LineSize);
+	{
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmMiniDebug != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmMiniDebug;
+		Spec.m_pConfigValue = &g_Config.m_QmMiniDebug;
+		Spec.m_pOverrideValue = &g_Config.m_QmMiniDebug;
+		Spec.m_LabelProps.m_DisallowNewline = true;
+		Spec.m_LabelProps.m_StopAtEnd = true;
+		Spec.m_LabelProps.m_MinimumFontSize = ui_token::tclient::page::MIN_LABEL_FONT_SIZE;
+		Spec.m_FontSize = CurrentSettingsContentMetrics().m_BodySize;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, &g_Config.m_QmMiniDebug, "tclient-mini-debug", Localize("Show position and angle (mini debug)"), LineSize, Spec);
+	}
+	{
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmShowCenter != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmShowCenter;
+		Spec.m_pConfigValue = &g_Config.m_QmShowCenter;
+		Spec.m_pOverrideValue = &g_Config.m_QmShowCenter;
+		Spec.m_LabelProps.m_DisallowNewline = true;
+		Spec.m_LabelProps.m_StopAtEnd = true;
+		Spec.m_LabelProps.m_MinimumFontSize = ui_token::tclient::page::MIN_LABEL_FONT_SIZE;
+		Spec.m_FontSize = CurrentSettingsContentMetrics().m_BodySize;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, &g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), LineSize, Spec);
+	}
 	if(const auto ShowCenterLineRevealScope = qm_settings_row::RevealGroup("show-center-line", this, Flow, g_Config.m_QmShowCenter))
 	{
-		CUIRect CenterColor;
-		if(Flow.Control("tclient-center-line-color", CurrentSettingsContentMetrics().m_ButtonHeight, CenterColor))
-		{
-			static CButtonContainer s_ShowCenterLineColor;
-			// 默认色必须按 HSL 打包解回色块：配置项存的是 HSLA 位模式，直接当 RGBA 用会得到另一种颜色。
-			DoLine_ColorPicker(&s_ShowCenterLineColor, CurrentSettingsContentMetrics(), &CenterColor, Localize("Screen center line color"), &g_Config.m_QmShowCenterColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmShowCenterColor, true)), false, nullptr, true);
-		}
-		if(Flow.Control("tclient-center-line-width", LineSize, Button))
-			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-center-line-width", &g_Config.m_QmShowCenterWidth, &g_Config.m_QmShowCenterWidth, &Button, Localize("Screen center line width"), 0, 20);
+		static CButtonContainer s_ShowCenterLineColor;
+		// 默认色必须按 HSL 打包解回色块：配置项存的是 HSLA 位模式，直接当 RGBA 用会得到另一种颜色。
+		qm_settings_row::SettingsColorRow(this, Flow, &s_ShowCenterLineColor, "tclient-center-line-color", CurrentSettingsContentMetrics(), Localize("Screen center line color"), &g_Config.m_QmShowCenterColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmShowCenterColor, true)), CurrentSettingsContentMetrics().m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, true, true);
+		qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-center-line-width", "tclient-center-line-width", Localize("Screen center line width"), &g_Config.m_QmShowCenterWidth, LineSize, 0, 20);
 	}
 	return CurrentColumn.y - SavedY;
 }

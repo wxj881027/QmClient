@@ -3173,6 +3173,8 @@ public:
 	bool DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, const SLabelProperties &LabelProps = {}, bool ProcessInput = true, float RequestedFontSize = -1.0f, const char *pTooltip = nullptr, float SpacingBefore = CSettingsContentLayoutFlow::AUTO_SPACING);
 	bool DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, float Height, const SSettingsFlowToggleSpec &Spec);
 	bool DoSettingsFlowToggleRect(const CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec);
+	// 行组件的颜色行入口：把私有取色器包装成可供卡片公共行组件调用的接口。
+	bool DoSettingsColorRow(CButtonContainer *pResetId, const CUIRect &Row, const SSettingsContentMetrics &Metrics, const char *pLabel, unsigned *pColorValue, const ColorRGBA &DefaultColor, bool ToggleSpacing, int *pToggleValue, bool Alpha, bool TrailingSpacing, bool AlphaPercent);
 	bool DoSettingsScrollbarOption(int Page, int Tab, const char *pTextId, const void *pId, int *pOption, const CUIRect *pRect, const char *pStr, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "", const char *pMaxText = nullptr);
 	bool DoSettingsScrollbarOption(int Page, int Tab, int Subtab, const char *pTextId, const void *pId, int *pOption, const CUIRect *pRect, const char *pStr, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "", const char *pMaxText = nullptr);
 

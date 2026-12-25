@@ -8,7 +8,11 @@
 #include <game/client/QmUi/QmScroll.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
+<<<<<<< HEAD
 #include <game/client/QmUi/SettingsRowReveal.h>
+=======
+#include <game/client/QmUi/SettingsToggleLogic.h>
+>>>>>>> e87cb067 (refactor(settings): 收敛设置行组件与统一开关交互)
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -87,33 +91,33 @@ const char *CMenus::TemporaryOverrideTooltip(const int *pValue) const
 	return QmTemporaryOverrideTooltip(ConfigManager() != nullptr ? ConfigManager()->SaveValueOverrideOwner(pValue) : nullptr);
 }
 
+bool CMenus::DoSettingsColorRow(CButtonContainer *pResetId, const CUIRect &Row, const SSettingsContentMetrics &Metrics, const char *pLabel, unsigned *pColorValue, const ColorRGBA &DefaultColor, bool ToggleSpacing, int *pToggleValue, bool Alpha, bool TrailingSpacing, bool AlphaPercent)
+{
+	CUIRect RowCopy = Row;
+	DoLine_ColorPicker(pResetId, Metrics, &RowCopy, pLabel, pColorValue, DefaultColor, ToggleSpacing, pToggleValue, Alpha, TrailingSpacing, AlphaPercent);
+	return true;
+}
+
 bool CMenus::DoSettingsFlowToggleRect(const CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec)
 {
 	const int *pOverrideValue = Spec.m_pOverrideValue != nullptr ? Spec.m_pOverrideValue : Spec.m_pFlipValue;
 	const char *pOverrideTooltip = TemporaryOverrideTooltip(pOverrideValue);
-	const bool Disabled = Spec.m_Disabled || pOverrideTooltip != nullptr;
+	const auto Interaction = qm_settings_toggle::ResolveInteraction(Spec.m_ProcessInput, Spec.m_Disabled, Ui()->RenderOnly(), pOverrideTooltip != nullptr);
 	SLabelProperties Props = Spec.m_LabelProps;
-	if(Disabled)
+	if(Interaction.m_Disabled)
 		Props.SetColor(ui_token::color::TEXT_DISABLED);
-	const bool InputPass = Spec.m_ProcessInput && !Ui()->RenderOnly();
-	if(pOverrideTooltip != nullptr && InputPass && !m_MenuTextPlanCollecting)
+	if(pOverrideTooltip != nullptr && Interaction.m_InputPass && !m_MenuTextPlanCollecting)
 	{
 		Ui()->DoButtonLogic(pId, 0, &Row, BUTTONFLAG_NONE);
 		GameClient()->m_Tooltips.DoToolTip(pId, &Row, pOverrideTooltip);
 	}
-	const bool AllowInput = Spec.m_ProcessInput && !Spec.m_Disabled && !Ui()->RenderOnly() && pOverrideTooltip == nullptr;
 	const void *pConfigValue = Spec.m_pConfigValue != nullptr ? Spec.m_pConfigValue : pId;
-	const bool Changed = DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, Spec.m_Checked ? 1 : 0, &Row, Props, AllowInput, Spec.m_FontSize, Spec.m_AllowHintSplit, pConfigValue, Spec.m_LabelHints) != 0;
-	if(Changed && AllowInput)
+	const bool Changed = DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, Spec.m_Checked ? 1 : 0, &Row, Props, Interaction.m_AllowInput, Spec.m_FontSize, Spec.m_AllowHintSplit, pConfigValue, Spec.m_LabelHints) != 0;
+	qm_settings_toggle::ApplyChange(Changed, Interaction.m_AllowInput, Spec.m_pFlipValue, Spec.m_pfnToggle, Spec.m_pUser);
+	const auto TooltipMode = qm_settings_toggle::ResolveTooltipMode(Interaction.m_InputPass, Interaction.m_OverrideBlocked, Spec.m_pTooltip != nullptr, Spec.m_ImmediateTooltip);
+	if(TooltipMode != qm_settings_toggle::ETooltipMode::NONE && !m_MenuTextPlanCollecting)
 	{
-		if(Spec.m_pFlipValue != nullptr)
-			*Spec.m_pFlipValue ^= 1;
-		if(Spec.m_pfnToggle != nullptr)
-			Spec.m_pfnToggle(Spec.m_pUser);
-	}
-	if(Spec.m_pTooltip != nullptr && pOverrideTooltip == nullptr && InputPass && !m_MenuTextPlanCollecting)
-	{
-		if(Spec.m_ImmediateTooltip)
+		if(TooltipMode == qm_settings_toggle::ETooltipMode::IMMEDIATE)
 			GameClient()->m_Tooltips.DoSmallToolTip(pId, &Row, Spec.m_pTooltip, -1.0f);
 		else
 			GameClient()->m_Tooltips.DoToolTip(pId, &Row, Spec.m_pTooltip);

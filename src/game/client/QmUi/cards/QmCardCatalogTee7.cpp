@@ -465,11 +465,15 @@ void CMenus::RenderSettingsTeeCustom7(CUIRect MainView, const SSettingsContentMe
 	RenderSkinPartSelection7(SkinPartSelection, BodySize);
 
 	int *pUseCustomColor = CSkins7::ms_apUCCVariables[(int)m_Dummy][m_TeePartSelected];
-	if(DoButton_CheckBox(pUseCustomColor, Localize("Custom colors"), *pUseCustomColor, &CustomColorsButton, BodySize))
-	{
-		*pUseCustomColor = !*pUseCustomColor;
-		SetNeedSendInfo();
-	}
+	SSettingsFlowToggleSpec CustomColorSpec;
+	CustomColorSpec.m_Checked = *pUseCustomColor != 0;
+	CustomColorSpec.m_pFlipValue = pUseCustomColor;
+	CustomColorSpec.m_pConfigValue = pUseCustomColor;
+	CustomColorSpec.m_pOverrideValue = pUseCustomColor;
+	CustomColorSpec.m_FontSize = BodySize;
+	CustomColorSpec.m_pfnToggle = [](void *pUser) { static_cast<CMenus *>(pUser)->SetNeedSendInfo(); };
+	CustomColorSpec.m_pUser = this;
+	DoSettingsFlowToggleRect(CustomColorsButton, SETTINGS_TEE, -1, -1, pUseCustomColor, "tee7-custom-colors", Localize("Custom colors"), CustomColorSpec);
 
 	if(*pUseCustomColor)
 	{

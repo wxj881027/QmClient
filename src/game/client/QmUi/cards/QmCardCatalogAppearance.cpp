@@ -27,6 +27,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsIconOptions.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
@@ -553,26 +554,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CUIRect ColorView = ContentRect;
 				CSettingsContentLayoutFlow Flow(ColorView);
 				static CButtonContainer s_AuthedColor, s_SameClanColor, s_FriendsListFriendColor, s_FriendsListClanColor;
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClAuthedPlayerColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_AuthedColor, AppearanceMetrics, &ColorRow, Localize("Authed name color in scoreboard"), &g_Config.m_ClAuthedPlayerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClAuthedPlayerColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClSameClanColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_SameClanColor, AppearanceMetrics, &ColorRow, Localize("Same clan color in scoreboard"), &g_Config.m_ClSameClanColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClSameClanColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClFriendsListFriendColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_FriendsListFriendColor, AppearanceMetrics, &ColorRow, Localize("Friend color in friends list"), &g_Config.m_ClFriendsListFriendColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClFriendsListFriendColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClFriendsListClanColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_FriendsListClanColor, AppearanceMetrics, &ColorRow, Localize("Clan color in friends list"), &g_Config.m_ClFriendsListClanColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClFriendsListClanColor)), false);
-				}
+				qm_settings_row::SettingsColorRow(this, Flow, &s_AuthedColor, "appearance-color-ClAuthedPlayerColor", AppearanceMetrics, Localize("Authed name color in scoreboard"), &g_Config.m_ClAuthedPlayerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClAuthedPlayerColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_SameClanColor, "appearance-color-ClSameClanColor", AppearanceMetrics, Localize("Same clan color in scoreboard"), &g_Config.m_ClSameClanColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClSameClanColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_FriendsListFriendColor, "appearance-color-ClFriendsListFriendColor", AppearanceMetrics, Localize("Friend color in friends list"), &g_Config.m_ClFriendsListFriendColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClFriendsListFriendColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_FriendsListClanColor, "appearance-color-ClFriendsListClanColor", AppearanceMetrics, Localize("Clan color in friends list"), &g_Config.m_ClFriendsListClanColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClFriendsListClanColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
 			});
 			// 消息样式原本是独立子页签，现归入 HUD 页；卡内行与 stable id 保持不变。
 			AddCard(10, 0.0f, [=, this](CUIRect ContentRect) mutable {
@@ -588,16 +573,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 
 				static CButtonContainer s_KillMessageNormalColorId, s_KillMessageHighlightColorId;
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClKillMessageNormalColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_KillMessageNormalColorId, AppearanceMetrics, &ColorRow, Localize("Normal Color"), &g_Config.m_ClKillMessageNormalColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageNormalColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClKillMessageHighlightColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_KillMessageHighlightColorId, AppearanceMetrics, &ColorRow, Localize("Highlight Color"), &g_Config.m_ClKillMessageHighlightColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageHighlightColor)), false);
-				}
+				qm_settings_row::SettingsColorRow(this, Flow, &s_KillMessageNormalColorId, "appearance-color-ClKillMessageNormalColor", AppearanceMetrics, Localize("Normal Color"), &g_Config.m_ClKillMessageNormalColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageNormalColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_KillMessageHighlightColorId, "appearance-color-ClKillMessageHighlightColor", AppearanceMetrics, Localize("Highlight Color"), &g_Config.m_ClKillMessageHighlightColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClKillMessageHighlightColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
 			});
 		}
 		else if(AppearanceTab == APPEARANCE_TAB_CHAT)
@@ -695,28 +672,27 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 
 				static CButtonContainer s_BackgroundColor;
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClChatBackgroundColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_BackgroundColor, AppearanceMetrics, &ColorRow, Localize("Chat background color"), &g_Config.m_ClChatBackgroundColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::ClChatBackgroundColor, true)), false, nullptr, true);
-				}
+				qm_settings_row::SettingsColorRow(this, Flow, &s_BackgroundColor, "appearance-color-ClChatBackgroundColor", AppearanceMetrics, Localize("Chat background color"), &g_Config.m_ClChatBackgroundColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::ClChatBackgroundColor, true)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, true, true);
 
 				RawToggle(Flow, APPEARANCE_TAB_CHAT, "appearance-chat-scrollbar", &g_Config.m_QmChatShowScrollbar, "appearance-chat-scrollbar", Localize("Show chat scrollbar"), &g_Config.m_QmChatShowScrollbar, LineSize);
 				if(const auto ChatScrollbarRows = SettingsDependentRows::Reveal("appearance-chat-scrollbar-position", this, Flow, g_Config.m_QmChatShowScrollbar != 0))
 				{
-					if(Flow.Control("appearance-chat-scrollbar-position", LineSize, Button))
-					{
-						CUIRect LabelColumn, ControlColumn;
-						// 两段选择占满整条控制列，并强制胶囊：窄宽也不退化成下拉框。
-						SplitSettingsControlRow(Button, AppearanceMetrics, &LabelColumn, &ControlColumn);
-						DoSettingsMenuLabel(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, "appearance-chat-scrollbar-position", &LabelColumn, Localize("Scrollbar position"), AppearanceBodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+					// 两段选择占满整条控制列，并强制胶囊：窄宽也不退化成下拉框。
+					qm_settings_row::SSettingsControlRowOptions ScrollbarPositionRowOptions;
+					ScrollbarPositionRowOptions.m_Height = LineSize;
+					ScrollbarPositionRowOptions.m_Page = SETTINGS_APPEARANCE;
+					ScrollbarPositionRowOptions.m_Tab = APPEARANCE_TAB_CHAT;
+					ScrollbarPositionRowOptions.m_Subtab = APPEARANCE_TAB_CHAT;
+					ScrollbarPositionRowOptions.m_pLabel = Localize("Scrollbar position");
+					ScrollbarPositionRowOptions.m_LabelFontSize = AppearanceBodySize;
+					qm_settings_row::SettingsControlRow(this, Flow, "appearance-chat-scrollbar-position", AppearanceMetrics, ScrollbarPositionRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 						static CButtonContainer s_aChatScrollbarPositionButtons[2];
 						const char *apPositions[] = {Localize("Left side"), Localize("Right side")};
 						const int CurrentPosition = g_Config.m_QmChatScrollbarRight != 0 ? 1 : 0;
-						const int SelectedPosition = DoSegmentedChoice(s_aChatScrollbarPositionButtons, apPositions, 2, CurrentPosition, ControlColumn, ui_token::radius::PILL, nullptr, AppearanceBodySize, &g_Config.m_QmChatScrollbarRight, nullptr, false);
+						const int SelectedPosition = DoSegmentedChoice(s_aChatScrollbarPositionButtons, apPositions, 2, CurrentPosition, Declared.m_ControlRect, ui_token::radius::PILL, nullptr, AppearanceBodySize, &g_Config.m_QmChatScrollbarRight, nullptr, false);
 						if(Flow.Input() && !RenderOnly && !Ui()->RenderOnly() && SelectedPosition >= 0 && SelectedPosition != CurrentPosition)
 							g_Config.m_QmChatScrollbarRight = SelectedPosition;
-					}
+					});
 				}
 			};
 			DeclareDefinition(ChatSettingsDefinition);
@@ -764,10 +740,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				static CButtonContainer s_FriendMessageHeartReset;
 				if(const auto FriendHeartRows = SettingsDependentRows::Reveal("appearance-chat-friend-heart", this, Flow, g_Config.m_ClMessageFriend != 0))
 				{
-					CUIRect ColorRow;
 					// 好友爱心属于「好友消息」的颜色细节：紧跟在父行下面，走从属行缩进。
-					if(Flow.Control("appearance-color-ClMessageFriendHeartColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_FriendMessageHeartReset, AppearanceMetrics, &ColorRow, Localize("Friend heart"), &g_Config.m_ClMessageFriendHeartColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendHeartColor)), false);
+					qm_settings_row::SettingsColorRow(this, Flow, &s_FriendMessageHeartReset, "appearance-color-ClMessageFriendHeartColor", AppearanceMetrics, Localize("Friend heart"), &g_Config.m_ClMessageFriendHeartColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClMessageFriendHeartColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
 				}
 
 				static CButtonContainer s_NormalMessageReset, s_NormalMessageAdd, s_NormalMessageRemove;
@@ -1051,26 +1025,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 
 				Ui()->RegisterPassiveHotItem(&s_HookCollToolTip, &LeftView);
 				GameClient()->m_Tooltips.DoToolTip(&s_HookCollToolTip, &LeftView, Localize("Your movements are not taken into account when calculating the line colors"));
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClHookCollColorNoColl", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_HookCollNoCollResetId, AppearanceMetrics, &ColorRow, Localize("Nothing hookable"), &g_Config.m_ClHookCollColorNoColl, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollColorNoColl)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClHookCollColorHookableColl", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_HookCollHookableCollResetId, AppearanceMetrics, &ColorRow, Localize("Something hookable"), &g_Config.m_ClHookCollColorHookableColl, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollColorHookableColl)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClHookCollColorTeeColl", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_HookCollTeeCollResetId, AppearanceMetrics, &ColorRow, Localize("A Tee"), &g_Config.m_ClHookCollColorTeeColl, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollColorTeeColl)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClHookCollTipColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_HookCollTipColorResetId, AppearanceMetrics, &ColorRow, Localize("Hook line tip"), &g_Config.m_ClHookCollTipColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollTipColor, true)), false, nullptr, true);
-				}
+				qm_settings_row::SettingsColorRow(this, Flow, &s_HookCollNoCollResetId, "appearance-color-ClHookCollColorNoColl", AppearanceMetrics, Localize("Nothing hookable"), &g_Config.m_ClHookCollColorNoColl, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollColorNoColl)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_HookCollHookableCollResetId, "appearance-color-ClHookCollColorHookableColl", AppearanceMetrics, Localize("Something hookable"), &g_Config.m_ClHookCollColorHookableColl, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollColorHookableColl)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_HookCollTeeCollResetId, "appearance-color-ClHookCollColorTeeColl", AppearanceMetrics, Localize("A Tee"), &g_Config.m_ClHookCollColorTeeColl, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollColorTeeColl)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_HookCollTipColorResetId, "appearance-color-ClHookCollTipColor", AppearanceMetrics, Localize("Hook line tip"), &g_Config.m_ClHookCollTipColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClHookCollTipColor, true)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, true, true);
 				{
 					// 自定义按下后颜色开关：关闭时按下态沿用自动反色
 					CMenus::SSettingsFlowToggleSpec Spec;
@@ -1090,50 +1048,34 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				// 高度过渡由设置卡片外壳按测量变化自动承载。
 				if(const auto PressedHookColorsRows = SettingsDependentRows::Reveal("pressed-hook-colors", this, Flow, g_Config.m_QmHookCollPressedCustom != 0))
 				{
-					{
-						// 按下后颜色（未瞄准可钩物体）：开关开启时始终生效，默认为原色的高亮变体
-						CUIRect ColorRow;
-						if(Flow.Control("appearance-color-QmHookCollPressedNoColl", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						{
-							DoLine_ColorPicker(&s_HookCollPressedNoCollResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: Nothing hookable"), &g_Config.m_QmHookCollPressedNoColl, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedNoColl, true)), false, nullptr, true);
-							static int s_HookCollPressedToolTip;
-							Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
-							GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
-						}
-					}
-					{
-						// 按下后颜色（可钩物体）
-						CUIRect ColorRow;
-						if(Flow.Control("appearance-color-QmHookCollPressedHookable", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						{
-							DoLine_ColorPicker(&s_HookCollPressedHookableResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: Something hookable"), &g_Config.m_QmHookCollPressedHookable, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedHookable, true)), false, nullptr, true);
-							static int s_HookCollPressedToolTip;
-							Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
-							GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
-						}
-					}
-					{
-						// 按下后颜色（其他玩家）
-						CUIRect ColorRow;
-						if(Flow.Control("appearance-color-QmHookCollPressedTee", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						{
-							DoLine_ColorPicker(&s_HookCollPressedTeeResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: A Tee"), &g_Config.m_QmHookCollPressedTee, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedTee, true)), false, nullptr, true);
-							static int s_HookCollPressedToolTip;
-							Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
-							GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
-						}
-					}
-					{
-						// 按下后颜色（辅助线提示）
-						CUIRect ColorRow;
-						if(Flow.Control("appearance-color-QmHookCollPressedTip", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						{
-							DoLine_ColorPicker(&s_HookCollPressedTipResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: Hook line tip"), &g_Config.m_QmHookCollPressedTip, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedTip, true)), false, nullptr, true);
-							static int s_HookCollPressedToolTip;
-							Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
-							GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
-						}
-					}
+					// 按下后颜色（未瞄准可钩物体）：开关开启时始终生效，默认为原色的高亮变体
+					qm_settings_row::SettingsCustomRow(Flow, "appearance-color-QmHookCollPressedNoColl", AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect ColorRow) {
+						DoLine_ColorPicker(&s_HookCollPressedNoCollResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: Nothing hookable"), &g_Config.m_QmHookCollPressedNoColl, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedNoColl, true)), false, nullptr, true);
+						static int s_HookCollPressedToolTip;
+						Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
+						GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
+					});
+					// 按下后颜色（可钩物体）
+					qm_settings_row::SettingsCustomRow(Flow, "appearance-color-QmHookCollPressedHookable", AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect ColorRow) {
+						DoLine_ColorPicker(&s_HookCollPressedHookableResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: Something hookable"), &g_Config.m_QmHookCollPressedHookable, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedHookable, true)), false, nullptr, true);
+						static int s_HookCollPressedToolTip;
+						Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
+						GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
+					});
+					// 按下后颜色（其他玩家）
+					qm_settings_row::SettingsCustomRow(Flow, "appearance-color-QmHookCollPressedTee", AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect ColorRow) {
+						DoLine_ColorPicker(&s_HookCollPressedTeeResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: A Tee"), &g_Config.m_QmHookCollPressedTee, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedTee, true)), false, nullptr, true);
+						static int s_HookCollPressedToolTip;
+						Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
+						GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
+					});
+					// 按下后颜色（辅助线提示）
+					qm_settings_row::SettingsCustomRow(Flow, "appearance-color-QmHookCollPressedTip", AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, [&](CUIRect ColorRow) {
+						DoLine_ColorPicker(&s_HookCollPressedTipResetId, AppearanceMetrics, &ColorRow, Localize("Pressed: Hook line tip"), &g_Config.m_QmHookCollPressedTip, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmHookCollPressedTip, true)), false, nullptr, true);
+						static int s_HookCollPressedToolTip;
+						Ui()->RegisterPassiveHotItem(&s_HookCollPressedToolTip, &ColorRow);
+						GameClient()->m_Tooltips.DoToolTip(&s_HookCollPressedToolTip, &ColorRow, Localize("Pressed hook line color; always used when custom pressed colors are enabled"));
+					});
 				}
 			});
 			AddCard(9, HookCollisionRightMinCardHeight, [=, this](CUIRect ContentRect) mutable {
@@ -1341,9 +1283,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 				if(const auto StyleReveal = SettingsDependentRows::Reveal("appearance-laser-style-options", this, Flow, g_Config.m_QmLaserEnhanced != 0))
 				{
-					CUIRect Row;
-					if(Flow.Control("appearance-laser-style", LineSize, Row))
-					{
+					qm_settings_row::SettingsCustomRow(Flow, "appearance-laser-style", LineSize, qm_settings_row::AUTO_SPACING, [&](CUIRect Row) {
 						CUIRect Label, Control;
 						SplitSettingsControlRow(Row, AppearanceMetrics, &Label, &Control);
 						CUIElement &LabelElement = SettingsTextElement(SETTINGS_APPEARANCE, APPEARANCE_TAB_LASER, "appearance-laser-style");
@@ -1365,7 +1305,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						const int Selected = DoSettingsDropDown(&Control, Style, apStyles, (int)std::size(apStyles), s_StyleDropdown, {}, &g_Config.m_QmLaserStyle, nullptr, &Row);
 						if(Flow.Input() && !RenderOnly && !Ui()->RenderOnly() && g_Config.m_QmLaserEnhanced && Selected != Style)
 							g_Config.m_QmLaserStyle = Selected;
-					}
+					});
 				}
 				// 脉冲参数同样受「Laser effect enhancement」控制，紧跟父开关的另一个从属块，不能落到卡底其它行之后。
 				if(const auto AppearanceLaserPulseRevealScope = SettingsDependentRows::Reveal("appearance-laser-pulse", this, Flow, g_Config.m_QmLaserEnhanced))
@@ -1402,26 +1342,10 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				// General weapon laser settings
 				static CButtonContainer s_LaserRifleOutResetId, s_LaserRifleInResetId, s_LaserShotgunOutResetId, s_LaserShotgunInResetId;
 
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserRifleOutlineColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserRifleOutResetId, AppearanceMetrics, &ColorRow, Localize("Rifle Laser Outline Color"), &g_Config.m_ClLaserRifleOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserRifleOutlineColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserRifleInnerColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserRifleInResetId, AppearanceMetrics, &ColorRow, Localize("Rifle Laser Inner Color"), &g_Config.m_ClLaserRifleInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserRifleInnerColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserShotgunOutlineColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserShotgunOutResetId, AppearanceMetrics, &ColorRow, Localize("Shotgun Laser Outline Color"), &g_Config.m_ClLaserShotgunOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserShotgunOutlineColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserShotgunInnerColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserShotgunInResetId, AppearanceMetrics, &ColorRow, Localize("Shotgun Laser Inner Color"), &g_Config.m_ClLaserShotgunInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserShotgunInnerColor)), false);
-				}
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserRifleOutResetId, "appearance-color-ClLaserRifleOutlineColor", AppearanceMetrics, Localize("Rifle Laser Outline Color"), &g_Config.m_ClLaserRifleOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserRifleOutlineColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserRifleInResetId, "appearance-color-ClLaserRifleInnerColor", AppearanceMetrics, Localize("Rifle Laser Inner Color"), &g_Config.m_ClLaserRifleInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserRifleInnerColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserShotgunOutResetId, "appearance-color-ClLaserShotgunOutlineColor", AppearanceMetrics, Localize("Shotgun Laser Outline Color"), &g_Config.m_ClLaserShotgunOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserShotgunOutlineColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserShotgunInResetId, "appearance-color-ClLaserShotgunInnerColor", AppearanceMetrics, Localize("Shotgun Laser Inner Color"), &g_Config.m_ClLaserShotgunInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserShotgunInnerColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
 
 				// ***** Entities ***** //
 				Flow.Space(ui_token::settings::SectionGap(AppearanceMetrics.m_LineSpacing));
@@ -1431,36 +1355,12 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				// General entity laser settings
 				static CButtonContainer s_LaserDoorOutResetId, s_LaserDoorInResetId, s_LaserFreezeOutResetId, s_LaserFreezeInResetId, s_LaserDraggerOutResetId, s_LaserDraggerInResetId;
 
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserDoorOutlineColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserDoorOutResetId, AppearanceMetrics, &ColorRow, Localize("Door Laser Outline Color"), &g_Config.m_ClLaserDoorOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDoorOutlineColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserDoorInnerColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserDoorInResetId, AppearanceMetrics, &ColorRow, Localize("Door Laser Inner Color"), &g_Config.m_ClLaserDoorInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDoorInnerColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserFreezeOutlineColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserFreezeOutResetId, AppearanceMetrics, &ColorRow, Localize("Freeze Laser Outline Color"), &g_Config.m_ClLaserFreezeOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserFreezeOutlineColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserFreezeInnerColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserFreezeInResetId, AppearanceMetrics, &ColorRow, Localize("Freeze Laser Inner Color"), &g_Config.m_ClLaserFreezeInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserFreezeInnerColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserDraggerOutlineColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserDraggerOutResetId, AppearanceMetrics, &ColorRow, Localize("Dragger Outline Color"), &g_Config.m_ClLaserDraggerOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDraggerOutlineColor)), false);
-				}
-				{
-					CUIRect ColorRow;
-					if(Flow.Control("appearance-color-ClLaserDraggerInnerColor", AppearanceMetrics.m_ButtonHeight, ColorRow))
-						DoLine_ColorPicker(&s_LaserDraggerInResetId, AppearanceMetrics, &ColorRow, Localize("Dragger Inner Color"), &g_Config.m_ClLaserDraggerInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDraggerInnerColor)), false);
-				}
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserDoorOutResetId, "appearance-color-ClLaserDoorOutlineColor", AppearanceMetrics, Localize("Door Laser Outline Color"), &g_Config.m_ClLaserDoorOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDoorOutlineColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserDoorInResetId, "appearance-color-ClLaserDoorInnerColor", AppearanceMetrics, Localize("Door Laser Inner Color"), &g_Config.m_ClLaserDoorInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDoorInnerColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserFreezeOutResetId, "appearance-color-ClLaserFreezeOutlineColor", AppearanceMetrics, Localize("Freeze Laser Outline Color"), &g_Config.m_ClLaserFreezeOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserFreezeOutlineColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserFreezeInResetId, "appearance-color-ClLaserFreezeInnerColor", AppearanceMetrics, Localize("Freeze Laser Inner Color"), &g_Config.m_ClLaserFreezeInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserFreezeInnerColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserDraggerOutResetId, "appearance-color-ClLaserDraggerOutlineColor", AppearanceMetrics, Localize("Dragger Outline Color"), &g_Config.m_ClLaserDraggerOutlineColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDraggerOutlineColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
+				qm_settings_row::SettingsColorRow(this, Flow, &s_LaserDraggerInResetId, "appearance-color-ClLaserDraggerInnerColor", AppearanceMetrics, Localize("Dragger Inner Color"), &g_Config.m_ClLaserDraggerInnerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_ClLaserDraggerInnerColor)), AppearanceMetrics.m_ButtonHeight, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);
 
 				static CButtonContainer s_AllToRifleResetId, s_AllToDefaultResetId;
 

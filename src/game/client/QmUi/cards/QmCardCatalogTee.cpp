@@ -23,6 +23,7 @@
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
@@ -3637,7 +3638,6 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 {
 	const float BodySize = TeeMetrics.m_BodySize;
 	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect TeeGlowRow;
 	DoSettingsFlowToggleRow(Flow, SETTINGS_TEE, -1, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), &g_Config.m_QmTeamTeeGlow, TeeMetrics.m_LineHeight, SLabelProperties{}, true);
 
 	// 关闭总开关时整组从属预览与参数行收起并立即挂起输入，不再裸露无效控件或把未组队颜色藏进二级折叠。
@@ -3704,34 +3704,39 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 		}
 	}
 
-	if(Flow.Control("tee-team-glow-team0-mode", TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
 	{
-		CUIRect Team0GlowLabel, Team0GlowDropDown;
-		// 配置下拉沿用标准短选项宽度并贴齐行尾，避免多选颜色名把按钮撑满整行。
-		SplitSettingsControlRow(TeeGlowRow, TeeMetrics, &Team0GlowLabel, &Team0GlowDropDown, ESettingsControlWidth::SHORT_CHOICE);
-		Team0GlowDropDown.x = TeeGlowRow.x + TeeGlowRow.w - Team0GlowDropDown.w;
-		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-team-glow-team0-label", &Team0GlowLabel, Localize("Team 0 glow"), BodySize, TEXTALIGN_ML);
-		const char *apTeam0GlowModes[] = {Localize("Off"), Localize("Tee color"), Localize("Custom color"), Localize("Rainbow")};
 		static CUi::SDropDownState s_Team0GlowModeDropDownState;
 		static CScrollRegion s_Team0GlowModeScrollRegion;
 		s_Team0GlowModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_Team0GlowModeScrollRegion;
-		const int Team0ModeNew = DoSettingsDropDown(&Team0GlowDropDown, std::clamp(g_Config.m_QmTeamTeeGlowTeam0Mode, 0, 3), apTeam0GlowModes, std::size(apTeam0GlowModes), s_Team0GlowModeDropDownState, {}, &g_Config.m_QmTeamTeeGlowTeam0Mode, nullptr, &TeeGlowRow);
-		if(Flow.Input() && !Ui()->RenderOnly() && Team0ModeNew != g_Config.m_QmTeamTeeGlowTeam0Mode)
-			g_Config.m_QmTeamTeeGlowTeam0Mode = Team0ModeNew;
+		qm_settings_row::SSettingsControlRowOptions RowOptions;
+		RowOptions.m_Height = TeeMetrics.m_LineHeight;
+		RowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+		RowOptions.m_ControlWidth = ESettingsControlWidth::SHORT_CHOICE;
+		RowOptions.m_Page = SETTINGS_TEE;
+		RowOptions.m_Tab = -1;
+		RowOptions.m_Subtab = -1;
+		RowOptions.m_pLabel = Localize("Team 0 glow");
+		RowOptions.m_pTextId = "tee-team-glow-team0-label";
+		RowOptions.m_LabelFontSize = BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, "tee-team-glow-team0-mode", TeeMetrics, RowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			// 配置下拉沿用标准短选项宽度并贴齐行尾，避免多选颜色名把按钮撑满整行。
+			CUIRect Team0GlowDropDown = Declared.m_ControlRect;
+			Team0GlowDropDown.x = Declared.m_Row.x + Declared.m_Row.w - Team0GlowDropDown.w;
+			const char *apTeam0GlowModes[] = {Localize("Off"), Localize("Tee color"), Localize("Custom color"), Localize("Rainbow")};
+			const int Team0ModeNew = DoSettingsDropDown(&Team0GlowDropDown, std::clamp(g_Config.m_QmTeamTeeGlowTeam0Mode, 0, 3), apTeam0GlowModes, std::size(apTeam0GlowModes), s_Team0GlowModeDropDownState, {}, &g_Config.m_QmTeamTeeGlowTeam0Mode, nullptr, &Declared.m_Row);
+			if(Flow.Input() && !Ui()->RenderOnly() && Team0ModeNew != g_Config.m_QmTeamTeeGlowTeam0Mode)
+				g_Config.m_QmTeamTeeGlowTeam0Mode = Team0ModeNew;
+		});
 	}
 	// 自定义颜色行紧跟在「未组队发光」正下方展开，选完「自定义颜色」立即可见。
 	if(const auto TeamTeeGlowTeam0RevealScope = SettingsDependentRows::Reveal("team-tee-glow-team0", this, Flow, g_Config.m_QmTeamTeeGlowTeam0Mode == 2))
 	{
-		if(Flow.Control("tee-team-glow-team0-color", TeeMetrics.m_ButtonHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
-		{
-			static CButtonContainer s_Team0GlowColorId;
-			DoLine_ColorPicker(&s_Team0GlowColorId, TeeMetrics, &TeeGlowRow, Localize("Team 0 glow color"), &g_Config.m_QmTeamTeeGlowColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeamTeeGlowColor)), false, nullptr, false, false);
-		}
+		static CButtonContainer s_Team0GlowColorId;
+		qm_settings_row::SettingsColorRow(this, Flow, &s_Team0GlowColorId, "tee-team-glow-team0-color", TeeMetrics, Localize("Team 0 glow color"), &g_Config.m_QmTeamTeeGlowColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeamTeeGlowColor)), TeeMetrics.m_ButtonHeight, ui_token::settings::row::SUB.m_Spacing, false, nullptr, false, false);
 	}
 
 	const auto Slider = [&](const char *pId, const char *pLabel, int *pValue) {
-		if(Flow.Control(pId, TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
-			DoSettingsScrollbarOption(SETTINGS_TEE, -1, pId, pValue, pValue, &TeeGlowRow, pLabel, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+		qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TEE, -1, -1, pId, pId, pLabel, pValue, TeeMetrics.m_LineHeight, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%", nullptr, ui_token::settings::row::SUB.m_Spacing);
 	};
 	Slider("tee-team-glow-strength", Localize("Team tee glow intensity"), &g_Config.m_QmTeamTeeGlowStrength);
 	Slider("tee-team-glow-size", Localize("Team tee glow halo size"), &g_Config.m_QmTeamTeeGlowSize);
