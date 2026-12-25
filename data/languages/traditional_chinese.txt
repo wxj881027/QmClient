@@ -1319,8 +1319,8 @@ Auto greet friend text
 Auto greet friends entering map
 == 自動問候進圖的好友
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== 重新整理間隔保持幾十秒，避免頻繁請求；自動打招呼在嚴格伺服器上可能被視為刷屏，建議留空。自動跟隨只給固定隊友開。
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== 好友進入地圖 1 秒後，聊天可用時會在公開頻道打招呼。選擇好友可設定專屬問候語。「打招呼文本」留空時，只向設定了專屬問候語的好友打招呼。
 
 Auto login Axiom server
 == 自動登入 Axiom 伺服器帳號
@@ -10667,6 +10667,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 Only new QQ notifications appear in game
 == 遊戲中只顯示新收到的 QQ 通知
 
+Only personal greetings
+== 只發專屬問候
+
 Only save ghost if better than previous record
 == 只保存比之前記錄更好的鬼魂。
 
@@ -11188,6 +11191,9 @@ Personal best pending
 
 Personal best:
 == 個人最佳：
+
+Personal greeting
+== 專屬問候語
 
 Personal identities
 == 個人身分（Profiles）
@@ -14230,6 +14236,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 間隔設在 30 秒以上，避免跑圖中頻繁換膚分散注意；只想手動換膚時把間隔設為 0，保留佇列用於進圖隨機。
+
+Set a personal greeting by exact friend name, or clear it with empty text
+== 依好友完整暱稱設定專屬問候語，留空即可清除
 
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == 填寫傳給邀請人的私訊內容。選用分身回覆時，若分身未連線，就由主帳號回覆。
@@ -19400,11 +19409,20 @@ World lyrics atmosphere
 World lyrics color
 == 世界歌詞配色
 
+World lyrics height above center
+== 世界歌詞距中心高度
+
+World lyrics horizontal offset
+== 世界歌詞水平偏移
+
 World lyrics layer
 == 世界歌詞圖層
 
 World lyrics opacity
 == 世界歌詞透明度
+
+World lyrics player gap (0 = off)
+== 世界歌詞與角色間距（0 關閉避讓）
 
 World lyrics style
 == 世界歌詞風格

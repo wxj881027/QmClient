@@ -446,7 +446,7 @@ Auto fetch replay info on refresh
 Auto greet friend on map join
 Auto greet friend text
 Auto greet friends entering map
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
 Auto hammer while firing; press again to cancel.
 Auto login Axiom server
 Auto manage IME while typing
@@ -3649,6 +3649,7 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 Only multi-action
 Only new QQ notifications appear in game
 Only one press event is allowed
+Only personal greetings
 Only save ghost if better than previous record
 Only save improvements
 Only show after joining a team
@@ -3826,6 +3827,7 @@ Personal adjustments
 Personal best
 Personal best pending
 Personal best:
+Personal greeting
 Personal identities
 Personal Setting of showing time in either broadcast or game/round timer, timer s, where s = broadcast for broadcast, gametimer for game/round timer, cycle for cycle, both for both, none for no timer and nothing to show current status
 Pet
@@ -4857,6 +4859,7 @@ Set "Entity render style" to "Procedural fill" to replace wall textures. Adjust 
 Set "Ingame mouse sens." for aiming and "UI mouse sens." for menus, then limit the cursor with "Minimum cursor distance" and "Maximum cursor distance".
 Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" and then choose what to predict; the redundancy switch is experimental and only useful on lossy connections.
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
+Set a personal greeting by exact friend name, or clear it with empty text
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 Set all to Rifle
 Set camera position relative to current view in the map
@@ -6618,8 +6621,11 @@ World lyrics
 World lyrics anchor
 World lyrics atmosphere
 World lyrics color
+World lyrics height above center
+World lyrics horizontal offset
 World lyrics layer
 World lyrics opacity
+World lyrics player gap (0 = off)
 World lyrics style
 World speedup label opacity (0: invisible, 100: opaque).
 Write local console contents to a text file

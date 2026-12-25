@@ -1319,8 +1319,8 @@ Auto greet friend text
 Auto greet friends entering map
 == Cumprimentar automaticamente amigos ao entrar no mapa
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== Quando um amigo entra, o cliente espera 1 segundo e envia uma saudação no chat público assim que pode. Em servidores com regras rígidas, deixa o texto da saudação em branco.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Seleciona um amigo para personalizar a saudação. Deixa «Texto de saudação» em branco para enviar apenas as saudações personalizadas.
 
 Auto login Axiom server
 == Início de sessão automático no servidor Axiom
@@ -10667,6 +10667,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 Only new QQ notifications appear in game
 == Apenas as novas notificações do QQ aparecem no jogo
 
+Only personal greetings
+== Só saudações personalizadas
+
 Only save ghost if better than previous record
 == Guardar fantasma apenas se for melhor que o registo anterior
 
@@ -11188,6 +11191,9 @@ Personal best pending
 
 Personal best:
 == Melhor pessoal:
+
+Personal greeting
+== Saudação personalizada
 
 Personal identities
 == Identidades pessoais (Profiles)
@@ -14230,6 +14236,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Deixa o intervalo de mudança em 0 para parar a mudança por tempo e manter a fila só para mudanças manuais ou ao entrar no mapa.
+
+Set a personal greeting by exact friend name, or clear it with empty text
+== Define uma saudação pelo nome exato do amigo. Deixa o texto em branco para a apagar
 
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == Define a resposta privada para quem te convidou. Se escolheres o dummy e este estiver desligado, a conta principal responde.
@@ -19400,11 +19409,20 @@ World lyrics atmosphere
 World lyrics color
 == Cor da letra no mundo
 
+World lyrics height above center
+== Altura da letra acima do centro
+
+World lyrics horizontal offset
+== Deslocamento horizontal da letra
+
 World lyrics layer
 == Camada da letra no mundo
 
 World lyrics opacity
 == Opacidade da letra no mundo
+
+World lyrics player gap (0 = off)
+== Distância entre letra e jogador (0 = desativado)
 
 World lyrics style
 == Estilo da letra no mundo

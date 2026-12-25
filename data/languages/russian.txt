@@ -1319,8 +1319,8 @@ Auto greet friend text
 Auto greet friends entering map
 == Автоматически приветствовать друзей, входящих на карту
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== Через 1 секунду после входа друга клиент отправит приветствие в общий чат, как только можно будет писать. На серверах со строгими правилами оставьте текст приветствия пустым.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== Через 1 секунду после входа друга приветствие отправляется в общий чат, как только он доступен. Выберите друга, чтобы задать ему особое приветствие. Если поле «Текст приветствия» пустое, отправляются только особые приветствия.
 
 Auto login Axiom server
 == Автовход на сервер Axiom
@@ -10667,6 +10667,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 Only new QQ notifications appear in game
 == В игре видны только новые уведомления QQ
 
+Only personal greetings
+== Только личные приветствия
+
 Only save ghost if better than previous record
 == Сохранять призрак только в том случае, если он лучше предыдущего рекорда
 
@@ -11188,6 +11191,9 @@ Personal best pending
 
 Personal best:
 == Личный рекорд:
+
+Personal greeting
+== Особое приветствие
 
 Personal identities
 == Личные профили (Profiles)
@@ -14230,6 +14236,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Поставьте Интервал смены на 0, чтобы отключить смену по таймеру; очередь останется для смены вручную или при входе на карту.
+
+Set a personal greeting by exact friend name, or clear it with empty text
+== Задайте приветствие по точному имени друга. Оставьте текст пустым, чтобы удалить его
 
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == Задайте текст личного ответа автору приглашения. Если выбранный дамми не подключён, ответ отправляется с основного аккаунта.
@@ -19400,11 +19409,20 @@ World lyrics atmosphere
 World lyrics color
 == Цвет текста песни в мире
 
+World lyrics height above center
+== Высота текста песни над центром
+
+World lyrics horizontal offset
+== Смещение текста песни по горизонтали
+
 World lyrics layer
 == Слой текста песни в мире
 
 World lyrics opacity
 == Непрозрачность текста песни в мире
+
+World lyrics player gap (0 = off)
+== Отступ текста песни от игрока (0 — выкл.)
 
 World lyrics style
 == Стиль текста песни в мире

@@ -1319,8 +1319,8 @@ Auto greet friend text
 Auto greet friends entering map
 == マップに入ったフレンドに自動挨拶
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== フレンドが参加してから 1 秒待ち、チャットが送信可能になったら全体チャットであいさつします。自動発言を制限しているサーバーでは、あいさつ文を空欄にしておいてください。
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== フレンドの参加から 1 秒後、送信可能になり次第、全体チャットで挨拶します。フレンドを選ぶと個別に設定できます。「挨拶テキスト」を空欄にすると、個別の挨拶だけを送ります。
 
 Auto login Axiom server
 == Axiom サーバーに自動ログイン
@@ -10667,6 +10667,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 Only new QQ notifications appear in game
 == ゲーム中は新しい QQ 通知だけが表示されます
 
+Only personal greetings
+== 個別の挨拶のみ
+
 Only save ghost if better than previous record
 == 以前の記録より良い場合のみゴーストを保存
 
@@ -11188,6 +11191,9 @@ Personal best pending
 
 Personal best:
 == 自己ベスト：
+
+Personal greeting
+== 個別の挨拶
 
 Personal identities
 == 個人アイデンティティ（Profiles）
@@ -14230,6 +14236,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 切り替え間隔を 0 にすると時間での切り替えが止まり、キューは手動やマップ参加時の変更に使えます。
+
+Set a personal greeting by exact friend name, or clear it with empty text
+== フレンドの正確な名前を指定して挨拶を設定します。空欄で解除します
 
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == 招待者へのウィスパーの内容を設定します。ダミーを選択しても、未接続ならメインで返信します。
@@ -19400,11 +19409,20 @@ World lyrics atmosphere
 World lyrics color
 == ワールド内の歌詞の色
 
+World lyrics height above center
+== ワールド内の歌詞の中心からの高さ
+
+World lyrics horizontal offset
+== ワールド内の歌詞の横位置
+
 World lyrics layer
 == ワールド内の歌詞の描画レイヤー
 
 World lyrics opacity
 == ワールド内の歌詞の不透明度
+
+World lyrics player gap (0 = off)
+== 歌詞とプレイヤーの間隔（0 で無効）
 
 World lyrics style
 == ワールド内の歌詞スタイル

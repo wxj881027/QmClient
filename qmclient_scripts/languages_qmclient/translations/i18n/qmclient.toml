@@ -48633,3 +48633,67 @@ brazilian_portuguese = "Responder em privado ao convite de Qiafen e adicionar �
 portuguese = "Responder em privado ao convite de Qiafen e acrescentar «恰» ao meu nome"
 turkish = "Qiafen davetini özel mesajla yanıtla ve adımın sonuna “恰” ekle"
 polish = "Odpowiedz prywatnie na zaproszenie Qiafen i dodaj „恰” do mojego nicku"
+
+[[message]]
+key = "Set a personal greeting by exact friend name, or clear it with empty text"
+[message.translations]
+simplified_chinese = "按好友完整昵称设置专属问候语，留空即可清除"
+traditional_chinese = "依好友完整暱稱設定專屬問候語，留空即可清除"
+japanese = "フレンドの正確な名前を指定して挨拶を設定します。空欄で解除します"
+korean = "친구의 정확한 이름으로 개별 인사말을 설정합니다. 비워 두면 삭제됩니다"
+russian = "Задайте приветствие по точному имени друга. Оставьте текст пустым, чтобы удалить его"
+german = "Eigene Begrüßung für den exakten Namen eines Freundes festlegen. Zum Löschen leer lassen"
+spanish = "Define un saludo para el nombre exacto de un amigo. Deja el texto vacío para borrarlo"
+french = "Définir une salutation pour le nom exact d’un ami. Laisser le texte vide pour la supprimer"
+brazilian_portuguese = "Defina uma saudação pelo nome exato do amigo. Deixe o texto em branco para apagá-la"
+portuguese = "Define uma saudação pelo nome exato do amigo. Deixa o texto em branco para a apagar"
+turkish = "Arkadaşının tam adına özel bir selam ayarla. Silmek için metni boş bırak"
+polish = "Ustaw powitanie dla dokładnego nicku znajomego. Pusty tekst usuwa powitanie"
+
+[[message]]
+key = "World lyrics height above center"
+[message.translations]
+simplified_chinese = "世界歌词距中心高度"
+traditional_chinese = "世界歌詞距中心高度"
+japanese = "ワールド内の歌詞の中心からの高さ"
+korean = "화면 중앙에서 월드 가사까지의 높이"
+russian = "Высота текста песни над центром"
+german = "Liedtext über der Bildmitte"
+spanish = "Altura de la letra sobre el centro"
+french = "Hauteur des paroles au-dessus du centre"
+brazilian_portuguese = "Altura da letra acima do centro"
+portuguese = "Altura da letra acima do centro"
+turkish = "Şarkı sözlerinin merkeze göre yüksekliği"
+polish = "Wysokość tekstu piosenki nad środkiem"
+
+[[message]]
+key = "World lyrics horizontal offset"
+[message.translations]
+simplified_chinese = "世界歌词水平偏移"
+traditional_chinese = "世界歌詞水平偏移"
+japanese = "ワールド内の歌詞の横位置"
+korean = "월드 가사 가로 위치"
+russian = "Смещение текста песни по горизонтали"
+german = "Liedtext horizontal verschieben"
+spanish = "Desplazamiento horizontal de la letra"
+french = "Décalage horizontal des paroles"
+brazilian_portuguese = "Deslocamento horizontal da letra"
+portuguese = "Deslocamento horizontal da letra"
+turkish = "Şarkı sözlerinin yatay kayması"
+polish = "Przesunięcie tekstu piosenki w poziomie"
+
+[[message]]
+key = "World lyrics player gap (0 = off)"
+[message.translations]
+simplified_chinese = "世界歌词与人物间距（0 关闭避让）"
+traditional_chinese = "世界歌詞與角色間距（0 關閉避讓）"
+japanese = "歌詞とプレイヤーの間隔（0 で無効）"
+korean = "월드 가사와 캐릭터 간격 (0이면 끔)"
+russian = "Отступ текста песни от игрока (0 — выкл.)"
+german = "Abstand zum Spieler (0 = aus)"
+spanish = "Distancia entre letra y jugador (0 = desactivado)"
+french = "Distance entre paroles et joueur (0 = désactivé)"
+brazilian_portuguese = "Distância entre letra e jogador (0 = desativado)"
+portuguese = "Distância entre letra e jogador (0 = desativado)"
+turkish = "Şarkı sözleriyle oyuncu arası mesafe (0 = kapalı)"
+polish = "Odstęp tekstu od gracza (0 = wył.)"
