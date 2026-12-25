@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == Auch den geschnittenen Replay speichern (.demo)
 
+Always
+== Immer
+
 Always show
 == Immer anzeigen
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Eigene Verbindungssymbolfarbe der Dynamic Island
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== Randleuchten der Dynamic Island. 0=Aus, 1=Bei Titelwechsel, Benachrichtigung oder Zieleinlauf, 2=Immer
+
 e.g. /Applications/Steam.app
 == z. B. /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == Text im Chat-Fenster ausgeben
+
+Edge glow
+== Randleuchten
 
 Edge margin
 == Randabstand
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == Treffer %d von %d
 
+Match album cover colors
+== Farben des Albumcovers übernehmen
+
 Match by
 == Abgleichen nach
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == Unter 0.6 können andere Clients und einige Serverlisten QmClient per CCID erkennen. Die Synchronisierung mit dem zentralen QmClient-Server bleibt unverändert.
+
+On events
+== Bei Ereignis
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Eine Taste kann mehrere Funktionen tragen, entferne einzelne Einträge unter Zugewiesene Funktionen, statt die Taste zu leeren.
@@ -15374,6 +15389,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == QmClient-Logo auf dem Titelhintergrund anzeigen
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== QmClient-Logo anzeigen, wenn die linke Seite der Dynamic Island leer ist
+
 Show the reason in name plates
 == Grund im Namensschild anzeigen
 
@@ -17512,6 +17530,9 @@ Timers
 
 Timestamp
 == Zeitstempel
+
+Tint the Dynamic Island glow with the album cover color during playback
+== Beim Abspielen das Leuchten der Dynamic Island mit der Hauptfarbe des Albumcovers tönen
 
 Tiny Tee Size
 == Winzige Tee-Größe

@@ -555,6 +555,8 @@ class CHud : public CComponent
 	void RenderAttachedIslands(const QmIslandMessages::SMessage &Message);
 	void RenderPracticeIsland(const SHudPracticeIslandText &Text, const CUIRect &Anchor, bool FollowWidth);
 	CQmBadgeGeometry m_QqIcon{EQmBadgeGeometry::QQ};
+	CHudIslandGlow m_IslandGlow;
+	SHudIslandGlow UpdateIslandGlow(int64_t Now, bool TrackChanged, uint64_t FinishId);
 	SQmIslandMessageMotion m_MessageMotion;
 	bool m_MessageSurfaceDrawn = false;
 	SQmLyricsIslandVisibility m_LyricsVisibility;

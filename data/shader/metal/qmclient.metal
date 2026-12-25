@@ -939,6 +939,23 @@ fragment float4 qmclient_media_island_sdf_fragment(SMetalVertexOut Input [[stage
 	}
 	else
 		MediaIslandComposite(PremulColor, Alpha, Background, ShapeCoverage);
+	// 从主岛上方顺时针着色。用液态融合后的距离裁边，倒计时环仍在最上层。
+	float4 Glow = Data[47];
+	if(Glow.y > 0.0 && ShapeDistance > -Glow.z - Feather && ShapeDistance < Glow.w + Feather)
+	{
+		float4 MainRect = Data[1];
+		float2 Local = (Point - MainRect.xy) / max(MainRect.zw, float2(0.0001)) - float2(0.5);
+		float Angle = dot(Local, Local) > 0.000001 ? atan2(Local.y, Local.x) / MEDIA_ISLAND_TAU : 0.0;
+		float Stop = fract(Angle + 0.25 - Glow.x) * 4.0;
+		int Index = min(int(Stop), 3);
+		float3 Start = Data[48 + Index].rgb;
+		float3 End = Data[48 + (Index + 1) % 4].rgb;
+		float3 Tint = mix(Start, End, smoothstep(0.0, 1.0, fract(Stop)));
+		float Rim = MediaIslandCoverage(abs(ShapeDistance) - Glow.z * 0.5, Feather);
+		float Halo = 1.0 - smoothstep(0.0, Glow.w, max(ShapeDistance, 0.0));
+		float Outside = smoothstep(-Feather, Feather, ShapeDistance);
+		MediaIslandComposite(PremulColor, Alpha, float4(Tint, Glow.y), Rim + (1.0 - Rim) * Outside * Halo * Halo * 0.36);
+	}
 	for(int i = 0; i < ItemCount; ++i)
 	{
 		const float4 ItemShape = Data[MEDIA_ISLAND_ITEM_BASE + i * MEDIA_ISLAND_ITEM_STRIDE];

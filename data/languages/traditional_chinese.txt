@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == 同時儲存裁剪後的重播（.demo）
 
+Always
+== 常駐
+
 Always show
 == 始終顯示
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 靈動島連線圖示自訂顏色
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== 靈動島邊緣流光，0=關閉，1=切歌、收到通知或通關時亮起，2=常駐
+
 e.g. /Applications/Steam.app
 == 例如 /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == 在聊天窗口輸出文本
+
+Edge glow
+== 邊緣流光
 
 Edge margin
 == 貼邊邊距
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == 匹配 %d/%d
 
+Match album cover colors
+== 跟隨專輯封面配色
+
 Match by
 == 匹配類型
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 在 0.6 伺服器上，其他用戶端和部分伺服器清單可透過 CCID 識別你使用的 QmClient。此開關不影響 QmClient 中心伺服器同步。
+
+On events
+== 事件觸發
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 一個鍵放多條命令時先確認順序，避免後一條覆蓋前一條的狀態；改鍵後到總覽裡檢查衝突。組合鍵不要和系統快捷鍵衝突。
@@ -15374,6 +15389,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == 在頭銜底圖上顯示 QmClient 標誌
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== 靈動島左側空白時顯示 QmClient 標誌
+
 Show the reason in name plates
 == 名牌上顯示敵意原因
 
@@ -17512,6 +17530,9 @@ Timers
 
 Timestamp
 == 時間戳
+
+Tint the Dynamic Island glow with the album cover color during playback
+== 播放音樂時，以專輯封面主色為靈動島流光著色
 
 Tiny Tee Size
 == 迷你 Tee 大小

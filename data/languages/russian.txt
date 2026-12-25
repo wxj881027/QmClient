@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == Сохранить также обрезанный повтор (.demo)
 
+Always
+== Всегда
+
 Always show
 == Всегда показывать
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Свой цвет значка подключения на острове
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== Свечение краёв Dynamic Island. 0=выкл., 1=при смене трека, уведомлении или финише, 2=всегда
+
 e.g. /Applications/Steam.app
 == напр. /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == Вывести текст в окно чата
+
+Edge glow
+== Свечение краёв
 
 Edge margin
 == Отступ от края
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == Результат %d из %d
 
+Match album cover colors
+== Цвета обложки альбома
+
 Match by
 == Сопоставление по
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == В 0.6 другие клиенты и некоторые списки серверов смогут распознать QmClient по CCID. На синхронизацию с центральным сервером QmClient это не влияет.
+
+On events
+== По событию
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == На одну клавишу можно повесить несколько команд, поэтому удаляйте отдельные записи в Назначенные действия, а не очищайте клавишу.
@@ -15374,6 +15389,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == Показывать логотип QmClient на фоне титула
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== Показывать логотип QmClient, если слева на Dynamic Island пусто
+
 Show the reason in name plates
 == Показывать причину в табличке с именем
 
@@ -17512,6 +17530,9 @@ Timers
 
 Timestamp
 == Временная метка
+
+Tint the Dynamic Island glow with the album cover color during playback
+== При воспроизведении окрашивать свечение Dynamic Island в основной цвет обложки альбома
 
 Tiny Tee Size
 == Размер мини-ти

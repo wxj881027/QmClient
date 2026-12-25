@@ -4274,6 +4274,7 @@ if(CLIENT)
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h
     components/qmclient/hud_weapon_bar_anim.h
+    components/qmclient/hud_island_glow.h
     components/qmclient/hud_island_soft_body.h
     components/qmclient/player_state_hud_bounds.h
     components/qmclient/modes.cpp

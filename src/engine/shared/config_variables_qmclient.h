@@ -860,6 +860,9 @@ MACRO_CONFIG_INT(QmHudIslandAlwaysShowTrackDetails, qm_hud_island_always_show_tr
 MACRO_CONFIG_INT(QmHudIslandSaveMessages, qm_hud_island_save_messages, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Save and restore notifications")
 MACRO_CONFIG_INT(QmHudIslandHighlights, qm_hud_island_highlights, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight save notifications")
 MACRO_CONFIG_INT(QmHudIslandQq, qm_hud_island_qq, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Read QQ messages from Windows notifications")
+MACRO_CONFIG_INT(QmHudIslandLogo, qm_hud_island_logo, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the QmClient logo when the left side of the Dynamic Island is empty")
+MACRO_CONFIG_INT(QmHudIslandGlow, qm_hud_island_glow, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always")
+MACRO_CONFIG_INT(QmHudIslandGlowAlbum, qm_hud_island_glow_album, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tint the Dynamic Island glow with the album cover color during playback")
 // 灵动岛默认底 #050b1380：HSL(0x98, 0x95, 0x0C) = RGB(5, 11, 19)，配 50% 透明。
 MACRO_CONFIG_COL(QmHudIslandBgColor, qm_hud_island_bg_color, 0x98950C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background color")
 MACRO_CONFIG_INT(QmHudIslandBgOpacity, qm_hud_island_bg_opacity, 50, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background alpha")

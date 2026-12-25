@@ -319,6 +319,7 @@ Already last
 Also apply to dummy
 Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
+Always
 Always show
 Always show chat
 Always show local time
@@ -1730,6 +1731,7 @@ Dynamic Island background alpha
 Dynamic Island background color
 Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color, 3=Custom
 Dynamic island connection icon custom color
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
 e.g. /Applications/Steam.app
 e.g. /usr/bin/steam
 E.g. @yourname
@@ -1742,6 +1744,7 @@ Echo command executed
 Echo the config value in chat window
 Echo the text
 Echo the text in chat window
+Edge glow
 Edge margin
 Edges
 Edit
@@ -3176,6 +3179,7 @@ Markers
 Markers are drawn on your screen only and never change the game itself.
 Master server URL to register
 Match %d of %d
+Match album cover colors
 Match by
 Match ghost by map version instead of map name
 Match lyrics island width to the main Dynamic Island, excluding satellites
@@ -3635,6 +3639,7 @@ Oldschool
 Omit the typing flag from both tees' outgoing input so other players do not see your typing bubble.
 On
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
+On events
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 One-key toggle
 Online
@@ -5240,6 +5245,7 @@ Show the pet
 Show the practice run timer in the HUD
 Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
+Show the QmClient logo when the left side of the Dynamic Island is empty
 Show the reason in name plates
 Show the screen center line
 Show the server rules
@@ -5970,6 +5976,7 @@ Timer is displayed in %s
 Timer isn't displayed.
 Timers
 Timestamp
+Tint the Dynamic Island glow with the album cover color during playback
 Tiny Tee Size
 Title
 Title backdrop shape

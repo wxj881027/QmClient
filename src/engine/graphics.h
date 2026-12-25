@@ -499,7 +499,9 @@ public:
 		static constexpr int DATA_BACKDROP_UV = DATA_ITEM_BASE + MEDIA_ISLAND_SDF_MAX_ITEMS * DATA_ITEM_STRIDE;
 		static constexpr int DATA_CARD_RECT = DATA_BACKDROP_UV + 1;
 		static constexpr int DATA_CARD_PARAMS = DATA_CARD_RECT + 1;
-		static constexpr int DATA_COUNT = DATA_CARD_PARAMS + 1;
+		static constexpr int DATA_GLOW = DATA_CARD_PARAMS + 1; // 相位、透明度、描边宽度、光晕范围
+		static constexpr int DATA_GLOW_COLORS = DATA_GLOW + 1;
+		static constexpr int DATA_COUNT = DATA_GLOW_COLORS + 4;
 
 		std::array<vec4, DATA_COUNT> m_aData{};
 

@@ -284,6 +284,38 @@ namespace ui_token::island_progress
 	inline constexpr ColorRGBA STAGE_FINISH{1.00f, 0.88f, 0.44f, 1.0f};
 }
 
+namespace ui_token::island_logo
+{
+	inline constexpr float ICON_SIZE = 9.0f;
+	inline constexpr float LABEL_GAP = 1.5f;
+	inline constexpr float MAX_WIDTH = 52.0f;
+	inline constexpr double BREATH_SECONDS = 3.8;
+	inline constexpr float BREATH_SCALE = 0.035f;
+	inline constexpr float OPACITY = 0.84f;
+	inline constexpr float BREATH_OPACITY = 0.08f;
+}
+
+namespace ui_token::island_glow
+{
+	inline constexpr double TURN_SECONDS = 1.8;
+	inline constexpr double IDLE_TURN_SECONDS = 6.0;
+	inline constexpr double MESSAGE_SECONDS = 0.95;
+	inline constexpr double FADE_IN_SECONDS = 0.12;
+	inline constexpr double FADE_OUT_SECONDS = 0.52;
+	inline constexpr float RIM_PIXELS = 1.35f;
+	inline constexpr float HALO_PIXELS = 6.0f;
+	inline constexpr float IDLE_ALPHA = 0.36f;
+	inline constexpr float TRACK_ALPHA = 0.82f;
+	inline constexpr float MESSAGE_ALPHA = 0.66f;
+	inline constexpr float FINISH_ALPHA = 1.0f;
+	inline constexpr ColorRGBA COLORS[] = {
+		{0.05f, 0.60f, 1.00f, 1.0f},
+		{0.79f, 0.35f, 0.87f, 1.0f},
+		{1.00f, 0.22f, 0.36f, 1.0f},
+		{1.00f, 0.60f, 0.07f, 1.0f},
+	};
+}
+
 namespace ui_token::lyrics_island
 {
 	inline constexpr float PAUSE_AUTO_HIDE_SECONDS = 10.0f;
