@@ -284,6 +284,17 @@ namespace ui_token::island_progress
 	inline constexpr ColorRGBA STAGE_FINISH{1.00f, 0.88f, 0.44f, 1.0f};
 }
 
+namespace ui_token::island_logo
+{
+	inline constexpr float ICON_SIZE = 9.0f;
+	inline constexpr float LABEL_GAP = 1.5f;
+	inline constexpr float MAX_WIDTH = 52.0f;
+	inline constexpr double BREATH_SECONDS = 3.8;
+	inline constexpr float BREATH_SCALE = 0.035f;
+	inline constexpr float OPACITY = 0.84f;
+	inline constexpr float BREATH_OPACITY = 0.08f;
+}
+
 namespace ui_token::island_glow
 {
 	inline constexpr double TURN_SECONDS = 1.8;

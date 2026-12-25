@@ -3515,8 +3515,11 @@ float CHud::GetTopIslandAvoidanceRight() const
 	else if(ShowRecordingStatus)
 		RightSlotWidth = StatusPaddingLeft + ConnectionSlot.m_Width + RawCollapsedStatusWidth;
 	QmHudMediaIslandEqualizeWingWidths(HasMediaState, TrackDetailsExpanded, TimerCapsule.m_Visible, LeftPlan.HasNonMediaLeftContent(), BaseWidth, RightSlotWidth);
-	const float RightSlotGap = RightSlotWidth > 0.0f && (TimerCapsule.m_Visible || BaseWidth > 0.0f) ? TimerToStatusGap : 0.0f;
 	const float MaxUnifiedWidth = std::max(0.0f, m_Width - ScreenPadding * 2.0f);
+	const float LogoWidth = QmHudMediaIslandLogoWidth(g_Config.m_QmHudIslandLogo, HasMediaState || LeftPlan.HasNonMediaLeftContent(),
+		TimerCapsule.m_Visible, TimerCapsule.m_BoxW, RightSlotWidth, MaxUnifiedWidth, GapToTimer);
+	BaseWidth = std::max(BaseWidth, LogoWidth);
+	const float RightSlotGap = RightSlotWidth > 0.0f && (TimerCapsule.m_Visible || BaseWidth > 0.0f) ? TimerToStatusGap : 0.0f;
 	const float MaxIslandWidth = TimerCapsule.m_Visible ?
 					     std::max(BaseWidth, MaxUnifiedWidth - GapToTimer - TimerCapsule.m_BoxW - RightSlotGap - RightSlotWidth) :
 					     BaseWidth + (ShowCover ? (Gap + MaxTitleWidth) : 0.0f);
@@ -4140,6 +4143,9 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	if(QmHudMediaIslandShouldReserveMainCapsule(HasMediaState, ShowTeam, AnimState.HasVisibleCountdownSatellite(), TimerCapsule.m_Visible))
 		BaseWidth = std::max(BaseWidth, BaseIslandHeight + TargetHeaderCornerInset);
 	QmHudMediaIslandEqualizeWingWidths(HasMediaState, TrackDetailsExpanded, TimerCapsule.m_Visible, LeftPlan.HasNonMediaLeftContent(), BaseWidth, PlannedStatusWidth);
+	const float LogoWidth = QmHudMediaIslandLogoWidth(g_Config.m_QmHudIslandLogo, HasMediaState || LeftPlan.HasNonMediaLeftContent(),
+		TimerCapsule.m_Visible, TimerCapsule.m_BoxW, PlannedStatusWidth, MaxUnifiedWidth, GapToTimer);
+	BaseWidth = std::max(BaseWidth, LogoWidth);
 	const float MaxIslandWidth = TimerCapsule.m_Visible ?
 					     std::max(BaseWidth, (MaxUnifiedWidth - TimerCapsule.m_BoxW) * 0.5f - GapToTimer) :
 					     BaseWidth + (ShowCover ? (Gap + MaxTitleWidth) : 0.0f);
@@ -4231,6 +4237,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	float EffectiveTargetHeight = TargetHeight;
 
 	const uint64_t CapsuleNode = HudMediaIslandNodeKey("capsule");
+	const uint64_t LogoNode = HudMediaIslandNodeKey("empty_left_logo");
+	const float LogoTarget = LogoWidth > 0.0f ? 1.0f : 0.0f;
 	const uint64_t TitleNode = HudMediaIslandNodeKey("title");
 	const uint64_t BottomNode = HudMediaIslandNodeKey("bottom");
 	const uint64_t CoverInNode = HudMediaIslandNodeKey("cover_in");
@@ -4271,6 +4279,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		SetUiPresentationStateValue(AnimRuntime, CapsuleNode, EUiAnimProperty::POS_X, TargetX);
 		SetUiPresentationStateValue(AnimRuntime, CapsuleNode, EUiAnimProperty::WIDTH, TargetWidth);
 		SetUiPresentationStateValue(AnimRuntime, CapsuleNode, EUiAnimProperty::HEIGHT, TargetHeight);
+		SetUiPresentationStateValue(AnimRuntime, LogoNode, EUiAnimProperty::ALPHA, LogoTarget);
 		SetUiPresentationStateValue(AnimRuntime, TimerSlotNode, EUiAnimProperty::WIDTH, TimerWidthTarget);
 		SetUiPresentationStateValue(AnimRuntime, TimerSlotNode, EUiAnimProperty::POS_X, TimerGapTarget);
 		SetUiPresentationStateValue(AnimRuntime, PanelExtraNode, EUiAnimProperty::WIDTH, 0.0f);
@@ -4410,6 +4419,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const float TimerGap = ResolveUiPresentationStateValue(AnimRuntime, TimerSlotNode, EUiAnimProperty::POS_X, TimerGapTarget, CapsuleSpring, 3, 0.01f);
 	const float TimerBoxX = IslandX + IslandWidth + TimerGap;
 	const float TimerBoxRight = TimerBoxX + TimerWidth;
+	const float LogoAlpha = std::clamp(ResolveUiPresentationStateValue(AnimRuntime, LogoNode, EUiAnimProperty::ALPHA, LogoTarget, ContentSpring, 2, 0.004f), 0.0f, 1.0f);
 	const float TitleAlpha = std::clamp(ResolveUiPresentationStateValue(AnimRuntime, TitleNode, EUiAnimProperty::ALPHA, AnimState.m_TargetTitleAlpha, TitleSpring, 2, 0.004f), 0.0f, 1.0f);
 	const float TitleOffset = ResolveUiPresentationStateValue(AnimRuntime, TitleNode, EUiAnimProperty::POS_X, AnimState.m_TargetTitleOffset, TitleSpring, 2, 0.01f);
 	const float BottomAlpha = std::clamp(ResolveUiPresentationStateValue(AnimRuntime, BottomNode, EUiAnimProperty::ALPHA, AnimState.m_TargetBottomAlpha, BottomSpring, 2, 0.004f), 0.0f, 1.0f);
@@ -4684,7 +4694,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		EditorVisibleRect.w = Right - Left;
 		EditorVisibleRect.h = std::max(EditorVisibleRect.h, FinishTargetRect.y + FinishTargetRect.h - IslandY);
 	}
-	const bool RenderLeftSection = ShowCover || LeftPlan.HasNonMediaLeftContent() || ShowWaveform;
+	const bool RenderLeftSection = ShowCover || LeftPlan.HasNonMediaLeftContent() || ShowWaveform || LogoWidth > 0.0f;
 	const bool ShowTimerSecondaryLine = Checkpoint > 0;
 	const SHudMediaIslandTimerRowLayout TimerRows = QmHudMediaIslandTimerRows(TimerCapsule.m_BoxY + HeaderCornerInset, TimerCapsule.m_BoxH, ShowTimerSecondaryLine);
 	const float TimerRaceFontSize = std::min(TimerCapsule.m_FontSize, TimerRows.m_RaceH);
@@ -5019,6 +5029,16 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		const auto LeftWing = QmHudMediaIslandLeftWingLayout(IslandX, LeftWingRight, DetailWidth, Gap, TeamWidth);
 		const float TeamX = HasMediaState ? RightMeta.m_TeamX : LeftWing.m_TeamX;
 
+		// 过渡中按当前宽度和目标宽度的较小值排版，防止收起时闪出一帧字样。
+		static constexpr char s_aWordmark[] = "QmClient";
+		SHudMediaIslandLogoLayout Logo;
+		if(LogoWidth > 0.0f && LogoAlpha > 0.001f)
+		{
+			const float SlotWidth = std::min(IslandWidth, TargetWidth + TargetHalfPanelExtra) - LeftPaddingX - RightPaddingX;
+			const CUIRect Slot{IslandX + LeftPaddingX, HeaderY, SlotWidth, BaseIslandHeight};
+			Logo = QmHudMediaIslandLogoLayout(Slot, TextRender()->TextWidth(MetaFontSize, s_aWordmark), Now / static_cast<double>(time_freq()), MotionLevel);
+		}
+
 		const CUIRect HeaderRect{IslandX, HeaderY, UnifiedWidth, BaseIslandHeight};
 		const float CompositeAlpha = EntranceContentAlpha;
 		const auto DrawHeaderLayer = [&](float LayerAlpha, float ClipHudX0, float ClipHudX1) {
@@ -5033,6 +5053,17 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			{
 				RenderTrackCover(AnimState.m_OutgoingTrack, CoverOutAlpha * EntranceContentAlpha, CoverOutScale);
 				RenderTrackCover(AnimState.m_CurrentTrack, CoverInAlpha * EntranceContentAlpha, CoverInScale);
+
+				if(Logo.m_Alpha > 0.0f)
+				{
+					const float Alpha = LogoAlpha * EntranceContentAlpha;
+					GameClient()->m_QmClient.TitleBadge().RenderLogo(Graphics(), Logo.m_Icon, ui_token::color::NEUTRAL_WHITE.WithAlpha(Logo.m_Alpha * Alpha));
+					if(Logo.m_ShowLabel)
+					{
+						TextRender()->TextColor(ui_token::color::NEUTRAL_WHITE.WithAlpha(ui_token::island_logo::OPACITY * Alpha));
+						TextRender()->Text(Logo.m_LabelX, MetaY, MetaFontSize, s_aWordmark, -1.0f);
+					}
+				}
 
 				if(LeftPlan.m_TeamOnLeft && (HasMediaState || LeftWing.m_ShowTeam))
 				{

@@ -15743,6 +15743,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == 在头衔底图上显示 QmClient 标志
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== 灵动岛左侧空闲时显示 QmClient 标识
+
 Show the reason in name plates
 == 名牌上显示敌意原因
 

@@ -15389,6 +15389,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == Unvan arka planında QmClient logosunu göster
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== Dinamik Ada'nın sol tarafı boşken QmClient logosunu göster
+
 Show the reason in name plates
 == İsim plakasında nedeni göster
 

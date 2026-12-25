@@ -177,6 +177,7 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 				DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
 			}
 			const auto &Metrics = CurrentSettingsContentMetrics();
+			DeclaredCheckbox(Content, LineHeight, ui_token::settings::RowGap(LineSpacing), &g_Config.m_QmHudIslandLogo, "Show the QmClient logo when the left side of the Dynamic Island is empty", Localize("Show the QmClient logo when the left side of the Dynamic Island is empty"), &g_Config.m_QmHudIslandLogo);
 			CUIRect GlowRow;
 			if(Flow.Control("hud-QmHudIslandGlow", LineHeight, GlowRow, ui_token::settings::RowGap(LineSpacing)))
 			{

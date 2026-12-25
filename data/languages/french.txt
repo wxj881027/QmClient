@@ -15389,6 +15389,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == Afficher le logo QmClient sur le fond du titre
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== Afficher le logo QmClient si la partie gauche de la Dynamic Island est vide
+
 Show the reason in name plates
 == Afficher la raison dans le panneau de nom
 

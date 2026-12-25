@@ -1802,6 +1802,45 @@ inline SHudMediaIslandLeftWingPlan QmHudMediaIslandPlanLeftWing(
 	return Plan;
 }
 
+// 左栏完全空闲时才补位。计时器固定在屏幕中心，左右两侧必须分别留在屏幕内。
+inline float QmHudMediaIslandLogoWidth(bool Enabled, bool HasLeftContent, bool HasTimer, float TimerWidth, float StatusWidth, float MaxWidth, float Gap)
+{
+	if(!Enabled || HasLeftContent || (!HasTimer && StatusWidth <= 0.0f))
+		return 0.0f;
+	constexpr float MinWidth = QmHudMediaIslandScaled(QmHudMediaIslandBaseHeight);
+	const float Available = (HasTimer ? (MaxWidth - TimerWidth) * 0.5f : MaxWidth - StatusWidth) - Gap;
+	if(Available < MinWidth)
+		return 0.0f;
+	// 只剩计时器时留一个图标位。存在右栏时按右栏宽度配平。
+	const float Preferred = std::clamp(StatusWidth, MinWidth, QmHudMediaIslandScaled(ui_token::island_logo::MAX_WIDTH));
+	return std::min(Preferred, Available);
+}
+
+struct SHudMediaIslandLogoLayout
+{
+	CUIRect m_Icon{};
+	float m_LabelX = 0.0f;
+	bool m_ShowLabel = false;
+	float m_Alpha = 0.0f;
+};
+
+inline SHudMediaIslandLogoLayout QmHudMediaIslandLogoLayout(const CUIRect &Slot, float LabelWidth, double Seconds, int MotionLevel)
+{
+	using namespace ui_token::island_logo;
+	constexpr float Icon = QmHudMediaIslandScaled(ICON_SIZE);
+	constexpr float Gap = QmHudMediaIslandScaled(LABEL_GAP);
+	constexpr float MaxIcon = Icon * (1.0f + BREATH_SCALE);
+	if(Slot.w < MaxIcon || Slot.h < MaxIcon)
+		return {};
+	const float Wave = MotionLevel >= 2 ? static_cast<float>(std::sin(2.0 * pi * std::fmod(Seconds, BREATH_SECONDS) / BREATH_SECONDS)) : 0.0f;
+	const float Size = Icon * (1.0f + BREATH_SCALE * Wave);
+	const bool ShowLabel = LabelWidth > 0.0f && MaxIcon + Gap + LabelWidth <= Slot.w;
+	const float TextSpace = ShowLabel ? Gap + LabelWidth : 0.0f;
+	const vec2 Center = Slot.Center() - vec2(TextSpace * 0.5f, 0.0f);
+	const CUIRect IconRect{Center.x - Size * 0.5f, Center.y - Size * 0.5f, Size, Size};
+	return {IconRect, Center.x + MaxIcon * 0.5f + Gap, ShowLabel, OPACITY + BREATH_OPACITY * Wave};
+}
+
 // 无媒体展开且左右翼宽度差在视觉容差内时，将较窄一翼轻度补齐至同宽，让居中计时器保持左右对称。
 inline void QmHudMediaIslandEqualizeWingWidths(
 	bool HasMediaState,

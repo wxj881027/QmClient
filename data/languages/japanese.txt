@@ -15389,6 +15389,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == 称号の背景に QmClient ロゴを表示
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== ダイナミックアイランドの左側が空いているときに QmClient ロゴを表示
+
 Show the reason in name plates
 == ネームプレートに理由を表示
 

@@ -15389,6 +15389,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == 칭호 배경에 QmClient 로고 표시
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== 다이나믹 아일랜드 왼쪽이 비어 있을 때 QmClient 로고 표시
+
 Show the reason in name plates
 == 네임플레이트에 사유 표시
 

@@ -5245,6 +5245,7 @@ Show the pet
 Show the practice run timer in the HUD
 Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
+Show the QmClient logo when the left side of the Dynamic Island is empty
 Show the reason in name plates
 Show the screen center line
 Show the server rules

@@ -46036,6 +46036,22 @@ turkish = "Unvan arka planında QmClient logosunu göster"
 polish = "Pokazuj logo QmClient na tle tytułu"
 
 [[message]]
+key = "Show the QmClient logo when the left side of the Dynamic Island is empty"
+[message.translations]
+simplified_chinese = "灵动岛左侧空闲时显示 QmClient 标识"
+traditional_chinese = "靈動島左側空白時顯示 QmClient 標誌"
+japanese = "ダイナミックアイランドの左側が空いているときに QmClient ロゴを表示"
+korean = "다이나믹 아일랜드 왼쪽이 비어 있을 때 QmClient 로고 표시"
+russian = "Показывать логотип QmClient, если слева на Dynamic Island пусто"
+german = "QmClient-Logo anzeigen, wenn die linke Seite der Dynamic Island leer ist"
+spanish = "Mostrar el logotipo de QmClient si el lado izquierdo de la isla dinámica está vacío"
+french = "Afficher le logo QmClient si la partie gauche de la Dynamic Island est vide"
+brazilian_portuguese = "Mostrar o logotipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
+portuguese = "Mostrar o logótipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
+turkish = "Dinamik Ada'nın sol tarafı boşken QmClient logosunu göster"
+polish = "Pokaż logo QmClient, gdy lewa strona Dynamic Island jest pusta"
+
+[[message]]
 key = "Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon"
 [message.translations]
 simplified_chinese = "头衔底图形状：0 = 圆润胶囊，1 = 无框星雾，2 = 星轨地平"
