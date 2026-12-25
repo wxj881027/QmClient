@@ -7,6 +7,7 @@
 
 #include <game/client/ui.h>
 
+#include <algorithm>
 #include <optional>
 
 namespace qm_settings_content
@@ -44,15 +45,16 @@ namespace qm_settings_content
 	};
 
 	// 普通卡片与模块卡片共用显式声明桥，弹层结果的 pending 信号由来源保留。
-	inline void UseDeclaredContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText)
+	inline void UseDeclaredContent(SSettingsCardDefinition &Out, CUi *pUi, ITextRender *pText, float DefaultRowSpacing = 0.0f)
 	{
 		const auto Content = Out.m_RenderMeasured;
-		Out.m_ResolveContentLayout = [Content, pText, pUi](CSettingsContentLayoutCache &Cache, float Width) {
+		Out.m_ResolveContentLayout = [Content, pText, pUi, DefaultRowSpacing](CSettingsContentLayoutCache &Cache, float Width) {
 			// 复用缓存持有的声明缓冲，避免每帧每卡新建 vector。
 			std::vector<SSettingsContentRowDeclaration> &vRows = Cache.ScratchDeclarations();
 			{
 				CContentDeclarationUiGuard Guard(pUi);
 				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+				Scope.m_DefaultRowSpacing = std::max(0.0f, DefaultRowSpacing);
 				CUIRect Rect{0, 0, Width, 0};
 				Content(Rect);
 			}

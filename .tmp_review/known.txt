@@ -1,0 +1,6 @@
+src/game\client\components\menus_settings_controls.cpp:75:	for(const SKnownBindAction &Action : s_aKnownBindActions)
+src/game\client\components\menus_settings_controls.cpp:342:						      m_vBindOptions.begin() + (pAction - s_aKnownBindActions.data()) :
+src/game\client\components\qmclient\bind_editor.cpp:95:		for(const SKnownBindAction &Action : s_aKnownBindActions)
+src/game\client\components\qmclient\bind_overview.h:178:inline constexpr auto s_aKnownBindActions = [] {
+src/game\client\components\qmclient\bind_overview.h:293:		for(const auto &Action : s_aKnownBindActions)
+src/game\client\components\qmclient\bind_overview.h:308:				return &s_aKnownBindActions[s_aKnownBindActions.size() - s_aCommands.size() + i];

@@ -91,7 +91,7 @@ float CMenus::LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuild
 	CUIRect Row;
 	const auto &ContentMetrics = Ctx.m_Metrics;
 	const float RadioHeight = ResolveSettingsRadioRowLayout(Content, 3, ContentMetrics).m_Height;
-	if(Flow.Control("tiny-tee-mode", RadioHeight, Row, RowSpacing))
+	if(Flow.Control("tiny-tee-mode", RadioHeight, Row))
 	{
 		int Value = g_Config.m_QmTinyTees ? (g_Config.m_QmTinyTeesOthers ? 2 : 1) : 0;
 		if(DoSettingsLine_RadioMenu(SETTINGS_TEE, TEE_TAB_EFFECTS, TEE_TAB_EFFECTS, Row, "tclient-smaller-tees-label", Localize("Smaller tees"), s_vTinyTeeModeButtons, {"tclient-smaller-tees-none", "tclient-smaller-tees-self", "tclient-smaller-tees-all"}, {Localize("None"), Localize("Self"), Localize("All")}, {0, 1, 2}, Value, ContentMetrics, nullptr, &g_Config.m_QmTinyTees, &g_Config.m_QmTinyTeesOthers))
@@ -106,12 +106,12 @@ float CMenus::LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuild
 	// 开关驱动的参数行：高度按进度长出来、下面的行跟着让位，开/关都不再硬跳。
 	if(const auto TinyTeeSizeRows = SettingsDependentRows::Reveal("tiny-tee-size", this, Flow, g_Config.m_QmTinyTees > 0))
 	{
-		if(Flow.Control("tiny-tee-size", LineSize, Row, RowSpacing))
+		if(Flow.Control("tiny-tee-size", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TEE, TEE_TAB_EFFECTS, TEE_TAB_EFFECTS, "tclient-tiny-tee-size", &g_Config.m_QmTinyTeeSize, &g_Config.m_QmTinyTeeSize, &Row, Localize("Tiny Tee Size"), 85, 115);
 		}
 	}
-	if(Flow.Control("fake-ctf-flags", RadioHeight, Row, RowSpacing))
+	if(Flow.Control("fake-ctf-flags", RadioHeight, Row))
 	{
 		static std::vector<CButtonContainer> s_vButtonContainers = {{}, {}, {}};
 		int Value = g_Config.m_QmFakeCtfFlags;
@@ -122,15 +122,15 @@ float CMenus::LayoutTClientVisualEffectsCard(const qm_card_catalog::SQmCardBuild
 		}
 	}
 	// Q 弹 Tee 开关放在基础项最后一行：平时只占一个开关，打开后直接展开三项细调，不再经过“个性调整”折叠。
-	if(Flow.Control("jelly-toggle", LineSize, Row, RowSpacing))
+	if(Flow.Control("jelly-toggle", LineSize, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmJellyTee, "tclient-enable-jelly-tee", Localize("Enable Jelly Tee"), &g_Config.m_QmJellyTee, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmJellyTee, "tclient-enable-jelly-tee", Localize("Enable Jelly Tee"), &g_Config.m_QmJellyTee, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
 	if(const auto JellyRows = SettingsDependentRows::Reveal("jelly-detail", this, Flow, g_Config.m_QmJellyTee != 0))
 	{
 		if(Flow.Control("jelly-others", LineSize, Row, ui_token::settings::row::SUB.m_Spacing))
 		{
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmJellyTeeOthers, "tclient-jelly-others", Localize("Jelly others"), &g_Config.m_QmJellyTeeOthers, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+			DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmJellyTeeOthers, "tclient-jelly-others", Localize("Jelly others"), &g_Config.m_QmJellyTeeOthers, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 		}
 		if(Flow.Control("jelly-strength", LineSize, Row, ui_token::settings::row::SUB.m_Spacing))
 		{
@@ -159,102 +159,102 @@ float CMenus::LayoutTClientPlayerIndicatorCard(const qm_card_catalog::SQmCardBui
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
-	if(Flow.Control("enabled", LineSize, Row, RowSpacing))
+	if(Flow.Control("enabled", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmPlayerIndicator, "tclient-player-indicator-enabled", Localize("Show any enabled Indicators"), &g_Config.m_QmPlayerIndicator, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmPlayerIndicator, "tclient-player-indicator-enabled", Localize("Show any enabled Indicators"), &g_Config.m_QmPlayerIndicator, &Row, LineSize);
 	}
-	if(Flow.Control("hide-visible", LineSize, Row, RowSpacing))
+	if(Flow.Control("hide-visible", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmIndicatorHideVisible, "tclient-indicator-hide-visible", Localize("Hide indicator for tees on your screen"), &g_Config.m_QmIndicatorHideVisible, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmIndicatorHideVisible, "tclient-indicator-hide-visible", Localize("Hide indicator for tees on your screen"), &g_Config.m_QmIndicatorHideVisible, &Row, LineSize);
 	}
-	if(Flow.Control("freeze-only", LineSize, Row, RowSpacing))
+	if(Flow.Control("freeze-only", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmPlayerIndicatorFreeze, "tclient-player-indicator-freeze-only", Localize("Show only freeze Players"), &g_Config.m_QmPlayerIndicatorFreeze, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmPlayerIndicatorFreeze, "tclient-player-indicator-freeze-only", Localize("Show only freeze Players"), &g_Config.m_QmPlayerIndicatorFreeze, &Row, LineSize);
 	}
-	if(Flow.Control("team-only", LineSize, Row, RowSpacing))
+	if(Flow.Control("team-only", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmIndicatorTeamOnly, "tclient-indicator-team-only", Localize("Only show after joining a team"), &g_Config.m_QmIndicatorTeamOnly, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmIndicatorTeamOnly, "tclient-indicator-team-only", Localize("Only show after joining a team"), &g_Config.m_QmIndicatorTeamOnly, &Row, LineSize);
 	}
-	if(Flow.Control("tees", LineSize, Row, RowSpacing))
+	if(Flow.Control("tees", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmIndicatorTees, "tclient-indicator-tees", Localize("Render tiny tees instead of circles"), &g_Config.m_QmIndicatorTees, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmIndicatorTees, "tclient-indicator-tees", Localize("Render tiny tees instead of circles"), &g_Config.m_QmIndicatorTees, &Row, LineSize);
 	}
-	if(Flow.Control("warlist", LineSize, Row, RowSpacing))
+	if(Flow.Control("warlist", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmWarListIndicator, "tclient-warlist-indicator", Localize("Use warlist groups for indicator"), &g_Config.m_QmWarListIndicator, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmWarListIndicator, "tclient-warlist-indicator", Localize("Use warlist groups for indicator"), &g_Config.m_QmWarListIndicator, &Row, LineSize);
 	}
 	float SectionReveal = 0.0f;
 	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "tclient:player-indicator", Ctx.m_Metrics, &SectionReveal, Ctx.m_ReadOnly))
 	{
 		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-		if(Flow.Control("radius", LineSize, Row, RowSpacing))
+		if(Flow.Control("radius", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-radius", &g_Config.m_QmIndicatorRadius, &g_Config.m_QmIndicatorRadius, &Row, Localize("Indicator size"), 1, 16);
 		}
-		if(Flow.Control("opacity", LineSize, Row, RowSpacing))
+		if(Flow.Control("opacity", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-opacity", &g_Config.m_QmIndicatorOpacity, &g_Config.m_QmIndicatorOpacity, &Row, Localize("Indicator opacity"), 0, 100);
 		}
-		if(Flow.Control("variable-distance", LineSize, Row, RowSpacing))
+		if(Flow.Control("variable-distance", LineSize, Row))
 		{
-			DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmIndicatorVariableDistance, "tclient-indicator-variable-distance", Localize("Change indicator offset based on distance to other tees"), &g_Config.m_QmIndicatorVariableDistance, &Row, LineSize);
+			DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmIndicatorVariableDistance, "tclient-indicator-variable-distance", Localize("Change indicator offset based on distance to other tees"), &g_Config.m_QmIndicatorVariableDistance, &Row, LineSize);
 		}
 		// 固定偏移与跟随距离共用同一个 offset 行：行 id、控件和取值范围都不变，只有文案随模式切换。
 		// 不能按 if/else 各声明一份——交叉过渡时同一个行 id 会出现两行、在同一位置叠起来；
 		// 跟随距离多出来的两个参数行走条件行展开，收起时整块不声明。
 		const bool IndicatorVariableDistance = g_Config.m_QmIndicatorVariableDistance != 0;
-		if(Flow.Control("offset", LineSize, Row, RowSpacing))
+		if(Flow.Control("offset", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-offset", &g_Config.m_QmIndicatorOffset, &g_Config.m_QmIndicatorOffset, &Row, IndicatorVariableDistance ? Localize("Indicator min offset") : Localize("Indicator offset"), 16, 200);
 		}
 		if(const auto IndicatorVariableDistanceRows = SettingsDependentRows::Reveal("indicator-variable-distance", this, Flow, IndicatorVariableDistance))
 		{
-			if(Flow.Control("max-offset", LineSize, Row, RowSpacing))
+			if(Flow.Control("max-offset", LineSize, Row))
 			{
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-offset-max", &g_Config.m_QmIndicatorOffsetMax, &g_Config.m_QmIndicatorOffsetMax, &Row, Localize("Indicator max offset"), 16, 200);
 			}
-			if(Flow.Control("max-distance", LineSize, Row, RowSpacing))
+			if(Flow.Control("max-distance", LineSize, Row))
 			{
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-indicator-max-distance", &g_Config.m_QmIndicatorMaxDistance, &g_Config.m_QmIndicatorMaxDistance, &Row, Localize("Indicator max distance"), 500, 7000);
 			}
 		}
 		if(const auto WarListIndicatorRows = SettingsDependentRows::Reveal("warlist-indicator", this, Flow, g_Config.m_QmWarListIndicator))
 		{
-			if(Flow.Control("warlist-colors", LineSize, Row, RowSpacing))
+			if(Flow.Control("warlist-colors", LineSize, Row))
 			{
-				DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorColors, "tclient-warlist-indicator-colors", Localize("Use warlist colors instead of regular colors"), &g_Config.m_QmWarListIndicatorColors, &Row, LineSize);
+				DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorColors, "tclient-warlist-indicator-colors", Localize("Use warlist colors instead of regular colors"), &g_Config.m_QmWarListIndicatorColors, &Row, LineSize);
 			}
-			if(Flow.Control("warlist-all", LineSize, Row, RowSpacing))
+			if(Flow.Control("warlist-all", LineSize, Row))
 			{
-				DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorAll, "tclient-warlist-indicator-all", Localize("Show all warlist groups"), &g_Config.m_QmWarListIndicatorAll, &Row, LineSize);
+				DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorAll, "tclient-warlist-indicator-all", Localize("Show all warlist groups"), &g_Config.m_QmWarListIndicatorAll, &Row, LineSize);
 			}
 			const auto &WarList = GameClient()->m_WarList;
 			if(const auto *pEnemy = PlacePlayerIndicatorWarGroupRow(Flow, Row, WarList, WARLIST_BUILTIN_GROUP_ENEMY, "warlist-enemy", LineSize, RowSpacing))
 			{
 				char aBuf[128];
 				str_format(aBuf, sizeof(aBuf), Localize("Show %s group"), pEnemy->m_aWarName);
-				DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorEnemy, "tclient-warlist-indicator-enemy", aBuf, &g_Config.m_QmWarListIndicatorEnemy, &Row, LineSize);
+				DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorEnemy, "tclient-warlist-indicator-enemy", aBuf, &g_Config.m_QmWarListIndicatorEnemy, &Row, LineSize);
 			}
 			if(const auto *pTeam = PlacePlayerIndicatorWarGroupRow(Flow, Row, WarList, WARLIST_BUILTIN_GROUP_TEAM, "warlist-team", LineSize, RowSpacing))
 			{
 				char aBuf[128];
 				str_format(aBuf, sizeof(aBuf), Localize("Show %s group"), pTeam->m_aWarName);
-				DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorTeam, "tclient-warlist-indicator-team", aBuf, &g_Config.m_QmWarListIndicatorTeam, &Row, LineSize);
+				DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmWarListIndicatorTeam, "tclient-warlist-indicator-team", aBuf, &g_Config.m_QmWarListIndicatorTeam, &Row, LineSize);
 			}
 		}
 		if(!g_Config.m_QmWarListIndicatorColors || !g_Config.m_QmWarListIndicator)
 		{
-			if(Flow.Control("alive-color", LineSize, Row, RowSpacing))
+			if(Flow.Control("alive-color", LineSize, Row))
 			{
 				static CButtonContainer s_IndicatorAliveColorId;
 				DoLine_ColorPicker(&s_IndicatorAliveColorId, CurrentSettingsContentMetrics(), &Row, Localize("Indicator alive color"), &g_Config.m_QmIndicatorAlive, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmIndicatorAlive)), false);
 			}
-			if(Flow.Control("freeze-color", LineSize, Row, RowSpacing))
+			if(Flow.Control("freeze-color", LineSize, Row))
 			{
 				static CButtonContainer s_IndicatorDeadColorId;
 				DoLine_ColorPicker(&s_IndicatorDeadColorId, CurrentSettingsContentMetrics(), &Row, Localize("Indicator in freeze color"), &g_Config.m_QmIndicatorFreeze, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmIndicatorFreeze)), false);
 			}
-			if(Flow.Control("saved-color", LineSize, Row, RowSpacing))
+			if(Flow.Control("saved-color", LineSize, Row))
 			{
 				static CButtonContainer s_IndicatorSavedColorId;
 				DoLine_ColorPicker(&s_IndicatorSavedColorId, CurrentSettingsContentMetrics(), &Row, Localize("Indicator safe color"), &g_Config.m_QmIndicatorSaved, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmIndicatorSaved)), false);
@@ -279,21 +279,21 @@ float CMenus::LayoutTClientTeeStatusBarCard(const qm_card_catalog::SQmCardBuildC
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
-	if(Flow.Control("show-frozen-hud", LineSize, Row, RowSpacing))
+	if(Flow.Control("show-frozen-hud", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowFrozenHud, "tclient-show-frozen-hud", Localize("Show tee status bar"), &g_Config.m_QmShowFrozenHud, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmShowFrozenHud, "tclient-show-frozen-hud", Localize("Show tee status bar"), &g_Config.m_QmShowFrozenHud, &Row, LineSize);
 	}
-	if(Flow.Control("frozen-hud-skins", LineSize, Row, RowSpacing))
+	if(Flow.Control("frozen-hud-skins", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowFrozenHudSkins, "tclient-frozen-hud-skins", Localize("Use custom skins instead of the ninja tee"), &g_Config.m_QmShowFrozenHudSkins, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmShowFrozenHudSkins, "tclient-frozen-hud-skins", Localize("Use custom skins instead of the ninja tee"), &g_Config.m_QmShowFrozenHudSkins, &Row, LineSize);
 	}
-	if(Flow.Control("frozen-hud-team-only", LineSize, Row, RowSpacing))
+	if(Flow.Control("frozen-hud-team-only", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmFrozenHudTeamOnly, "tclient-frozen-hud-team-only", Localize("Only show after joining a team"), &g_Config.m_QmFrozenHudTeamOnly, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmFrozenHudTeamOnly, "tclient-frozen-hud-team-only", Localize("Only show after joining a team"), &g_Config.m_QmFrozenHudTeamOnly, &Row, LineSize);
 	}
-	if(Flow.Control("show-frozen-text", LineSize, Row, RowSpacing))
+	if(Flow.Control("show-frozen-text", LineSize, Row))
 	{
-		if(DoTClientSettingsButton_CheckBox(&g_Config.m_QmShowFrozenText, "tclient-show-frozen-text", Localize("Show the number of tees still alive"), g_Config.m_QmShowFrozenText >= 1, &Row))
+		if(DoTClientSettingsButton_Toggle(&g_Config.m_QmShowFrozenText, "tclient-show-frozen-text", Localize("Show the number of tees still alive"), g_Config.m_QmShowFrozenText >= 1, &Row))
 		{
 			if(Flow.Input() && !Ui()->RenderOnly())
 				g_Config.m_QmShowFrozenText = g_Config.m_QmShowFrozenText >= 1 ? 0 : 1;
@@ -301,21 +301,21 @@ float CMenus::LayoutTClientTeeStatusBarCard(const qm_card_catalog::SQmCardBuildC
 	}
 	if(const auto ShowFrozenCountRows = SettingsDependentRows::Reveal("show-frozen-count", this, Flow, g_Config.m_QmShowFrozenText))
 	{
-		if(Flow.Control("show-frozen-count", LineSize, Row, RowSpacing))
+		if(Flow.Control("show-frozen-count", LineSize, Row))
 		{
 			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_CountFrozenText, &Row, &g_Config.m_QmShowFrozenText);
-			if(DoTClientSettingsButton_CheckBox(&s_CountFrozenText, "tclient-show-frozen-count-text", Localize("Show the number of frozen tees"), g_Config.m_QmShowFrozenText == 2, &Row))
+			if(DoTClientSettingsButton_Toggle(&s_CountFrozenText, "tclient-show-frozen-count-text", Localize("Show the number of frozen tees"), g_Config.m_QmShowFrozenText == 2, &Row))
 			{
 				if(Flow.Input() && !Ui()->RenderOnly())
 					g_Config.m_QmShowFrozenText = g_Config.m_QmShowFrozenText != 2 ? 2 : 1;
 			}
 		}
 	}
-	if(Flow.Control("frozen-max-rows", LineSize, Row, RowSpacing))
+	if(Flow.Control("frozen-max-rows", LineSize, Row))
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-frozen-max-rows", &g_Config.m_QmFrozenMaxRows, &g_Config.m_QmFrozenMaxRows, &Row, Localize("Maximum rows"), 1, 6);
 	}
-	if(Flow.Control("frozen-hud-tee-size", LineSize, Row, RowSpacing))
+	if(Flow.Control("frozen-hud-tee-size", LineSize, Row))
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-frozen-hud-tee-size", &g_Config.m_QmFrozenHudTeeSize, &g_Config.m_QmFrozenHudTeeSize, &Row, Localize("Tee size"), 8, 27);
 	}
@@ -341,20 +341,20 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	const float RowGapPx = Metrics.m_LineSpacing;
 	const float BodySize = Metrics.m_BodySize;
 	CUIRect Row;
-	if(Flow.Control("outline-enabled", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
+	if(Flow.Control("outline-enabled", RowHeight, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutline, "tclient-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &Row, RowHeight, 0.0f, BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutline, "tclient-outline-enabled", Localize("Show all enabled outlines"), &g_Config.m_QmOutline, &Row, RowHeight, 0.0f, BodySize);
 	}
-	if(Flow.Control("outline-entities", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
+	if(Flow.Control("outline-entities", RowHeight, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutlineEntities, "tclient-outline-entities", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &Row, RowHeight, 0.0f, BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_QmOutlineEntities, "tclient-outline-entities", Localize("Only show outlines in the entities layer"), &g_Config.m_QmOutlineEntities, &Row, RowHeight, 0.0f, BodySize);
 	}
 	// 全局透明度作用于所有类型，属于主行，不能和某个类型的具体参数混在一起。
-	if(Flow.Control("outline-opacity", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
+	if(Flow.Control("outline-opacity", RowHeight, Row))
 	{
 		DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, "tclient-outline-opacity", &g_Config.m_QmOutlineAlpha, &g_Config.m_QmOutlineAlpha, &Row, Localize("Outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
-	if(Flow.Control("outline-solid-opacity", RowHeight, Row, ui_token::settings::RowGap(RowGapPx)))
+	if(Flow.Control("outline-solid-opacity", RowHeight, Row))
 	{
 		DoSettingsScrollbarOption(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, "tclient-outline-solid-opacity", &g_Config.m_QmOutlineSolidAlpha, &g_Config.m_QmOutlineSolidAlpha, &Row, Localize("Solid tile outline opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
@@ -377,7 +377,7 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 			CUIRect Label = TypeLayout.m_LabelRect;
 			if(Checked)
 				Label.w = TypeLayout.m_ColorButtonRect.x + TypeLayout.m_ColorButtonRect.w - Label.x;
-			if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &Enabled, pId, pName, Checked, &Label) && CanEdit)
+			if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &Enabled, pId, pName, Checked, &Label) && CanEdit)
 				Enabled ^= 1;
 			if(!Checked)
 				DoButton_ColorPicker(&TypeLayout.m_ColorButtonRect, Palette.m_apColors[0], false);
@@ -464,36 +464,36 @@ float CMenus::LayoutTClientGhostToolsCard(const qm_card_catalog::SQmCardBuildCon
 	const bool Fng = GameClient()->IsFngServer();
 	if(Fng)
 		RenderFngDisabledRow(Flow, "show-others-ghosts", Localize("Show unpredicted ghosts for other players"), LineSize, RowSpacing);
-	else if(Flow.Control("show-others-ghosts", LineSize, Row, RowSpacing))
+	else if(Flow.Control("show-others-ghosts", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowOthersGhosts, "tclient-show-others-ghosts", Localize("Show unpredicted ghosts for other players"), &g_Config.m_QmShowOthersGhosts, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmShowOthersGhosts, "tclient-show-others-ghosts", Localize("Show unpredicted ghosts for other players"), &g_Config.m_QmShowOthersGhosts, &Row, LineSize);
 	}
-	if(!Fng && Flow.Control("swap-ghosts", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("swap-ghosts", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmSwapGhosts, "tclient-swap-ghosts", Localize("Swap ghosts with regular players"), &g_Config.m_QmSwapGhosts, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmSwapGhosts, "tclient-swap-ghosts", Localize("Swap ghosts with regular players"), &g_Config.m_QmSwapGhosts, &Row, LineSize);
 	}
-	if(!Fng && Flow.Control("hide-frozen-ghosts", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("hide-frozen-ghosts", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmHideFrozenGhosts, "tclient-hide-frozen-ghosts", Localize("Hide ghosts of frozen players"), &g_Config.m_QmHideFrozenGhosts, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmHideFrozenGhosts, "tclient-hide-frozen-ghosts", Localize("Hide ghosts of frozen players"), &g_Config.m_QmHideFrozenGhosts, &Row, LineSize);
 	}
-	if(Flow.Control("ghost-replay-feedback", LineSize, Row, RowSpacing))
+	if(Flow.Control("ghost-replay-feedback", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmGhostViewFeedback, "tclient-ghost-replay-feedback", Localize("Replay ghost sounds and effects"), &g_Config.m_QmGhostViewFeedback, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmGhostViewFeedback, "tclient-ghost-replay-feedback", Localize("Replay ghost sounds and effects"), &g_Config.m_QmGhostViewFeedback, &Row, LineSize);
 	}
-	if(!Fng && Flow.Control("render-ghost-as-circle", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("render-ghost-as-circle", LineSize, Row))
 	{
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmRenderGhostAsCircle, "tclient-render-ghost-as-circle", Localize("Render ghosts as circles"), &g_Config.m_QmRenderGhostAsCircle, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmRenderGhostAsCircle, "tclient-render-ghost-as-circle", Localize("Render ghosts as circles"), &g_Config.m_QmRenderGhostAsCircle, &Row, LineSize);
 	}
-	if(!Fng && Flow.Control("toggle-ghost-key", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("toggle-ghost-key", LineSize, Row))
 	{
 		static CButtonContainer s_ReaderButtonGhost, s_ClearButtonGhost;
 		DoLine_KeyReader(Row, s_ReaderButtonGhost, s_ClearButtonGhost, Localize("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1");
 	}
-	if(!Fng && Flow.Control("predicted-ghost-opacity", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("predicted-ghost-opacity", LineSize, Row))
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-predicted-ghost-opacity", &g_Config.m_QmPredGhostsAlpha, &g_Config.m_QmPredGhostsAlpha, &Row, Localize("Predicted ghost opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
-	if(!Fng && Flow.Control("unpredicted-ghost-opacity", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("unpredicted-ghost-opacity", LineSize, Row))
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-unpredicted-ghost-opacity", &g_Config.m_QmUnpredGhostsAlpha, &g_Config.m_QmUnpredGhostsAlpha, &Row, Localize("Unpredicted ghost opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
@@ -516,38 +516,38 @@ float CMenus::LayoutTClientRainbowCard(const qm_card_catalog::SQmCardBuildContex
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
 	// 总开关放在卡片最上方，子组件行按显隐进度跟随展开。
-	if(Flow.Control("rainbow-enabled", LineSize, Row, RowSpacing))
+	if(Flow.Control("rainbow-enabled", LineSize, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowEnabled, "tclient-rainbow-enabled", Localize("Enable rainbow"), &g_Config.m_QmRainbowEnabled, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowEnabled, "tclient-rainbow-enabled", Localize("Enable rainbow"), &g_Config.m_QmRainbowEnabled, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
 	if(const auto RainbowComponentRows = SettingsDependentRows::Reveal("rainbow-components", this, Flow, g_Config.m_QmRainbowEnabled != 0))
 	{
-		if(Flow.Control("rainbow-tees", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		if(Flow.Control("rainbow-tees", LineSize, Row))
 		{
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowTees, "tclient-rainbow-tees", Localize("Rainbow Tees"), &g_Config.m_QmRainbowTees, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+			DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowTees, "tclient-rainbow-tees", Localize("Rainbow Tees"), &g_Config.m_QmRainbowTees, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 		}
-		if(Flow.Control("rainbow-weapons", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		if(Flow.Control("rainbow-weapons", LineSize, Row))
 		{
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowWeapon, "tclient-rainbow-weapons", Localize("Rainbow weapons"), &g_Config.m_QmRainbowWeapon, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+			DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowWeapon, "tclient-rainbow-weapons", Localize("Rainbow weapons"), &g_Config.m_QmRainbowWeapon, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 		}
-		if(Flow.Control("rainbow-hook", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		if(Flow.Control("rainbow-hook", LineSize, Row))
 		{
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowHook, "tclient-rainbow-hook", Localize("Rainbow hook"), &g_Config.m_QmRainbowHook, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+			DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowHook, "tclient-rainbow-hook", Localize("Rainbow hook"), &g_Config.m_QmRainbowHook, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 		}
 	}
-	if(Flow.Control("old-team-colors", LineSize, Row, RowSpacing))
+	if(Flow.Control("old-team-colors", LineSize, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmOldTeamColors, "tclient-old-team-colors", Localize("Legacy team colors"), &g_Config.m_QmOldTeamColors, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmOldTeamColors, "tclient-old-team-colors", Localize("Legacy team colors"), &g_Config.m_QmOldTeamColors, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
-	if(Flow.Control("rainbow-others", LineSize, Row, RowSpacing))
+	if(Flow.Control("rainbow-others", LineSize, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowOthers, "tclient-rainbow-others", Localize("Rainbow others"), &g_Config.m_QmRainbowOthers, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmRainbowOthers, "tclient-rainbow-others", Localize("Rainbow others"), &g_Config.m_QmRainbowOthers, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
 	float SectionReveal = 0.0f;
 	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "tclient:rainbow", Ctx.m_Metrics, &SectionReveal, Ctx.m_ReadOnly))
 	{
 		const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
-		if(Flow.Control("rainbow-mode", LineSize, Row, RowSpacing))
+		if(Flow.Control("rainbow-mode", LineSize, Row))
 		{
 			const char *apNames[] = {Localize("Rainbow"), Localize("Pulse"), Localize("Black"), Localize("Random")};
 			static CUi::SDropDownState s_RainbowDropDownState;
@@ -561,13 +561,13 @@ float CMenus::LayoutTClientRainbowCard(const qm_card_catalog::SQmCardBuildContex
 			if(Flow.Input() && !Ui()->RenderOnly() && Old != New)
 				g_Config.m_QmRainbowMode = New + 1;
 		}
-		if(Flow.Control("rainbow-speed", LineSize, Row, RowSpacing))
+		if(Flow.Control("rainbow-speed", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TEE, -1, -1, "tclient-rainbow-speed", &g_Config.m_QmRainbowSpeed, &g_Config.m_QmRainbowSpeed, &Row, Localize("Rainbow speed"), 0, 5000, &CUi::ms_LogarithmicScrollbarScale, 0, "%");
 		}
-		if(Flow.Control("Cycle custom Tee hue", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
+		if(Flow.Control("Cycle custom Tee hue", LineSize, Row))
 		{
-			if(DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHue, "Cycle custom Tee hue", Localize("Cycle custom Tee hue"), &g_Config.m_QmCycleTeeHue, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize) && g_Config.m_QmCycleTeeHue != 0)
+			if(DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHue, "Cycle custom Tee hue", Localize("Cycle custom Tee hue"), &g_Config.m_QmCycleTeeHue, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize) && g_Config.m_QmCycleTeeHue != 0)
 				SetSettingsTeeDrownPreviewFrozen(false);
 			char aHueTooltip[512];
 			str_format(aHueTooltip, sizeof(aHueTooltip), "%s\n%s", Localize("Only affects custom Tee colors."), Localize("When TClient rainbow Tee is enabled, this feature has no effect."));
@@ -575,9 +575,9 @@ float CMenus::LayoutTClientRainbowCard(const qm_card_catalog::SQmCardBuildContex
 		}
 		if(const auto HueRows = SettingsDependentRows::Reveal("custom-tee-hue", this, Flow, g_Config.m_QmCycleTeeHue))
 		{
-			if(Flow.Control("Also apply to dummy", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
-				DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHueDummy, "Also apply to dummy", Localize("Also apply to dummy"), &g_Config.m_QmCycleTeeHueDummy, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize);
-			if(Flow.Control("qmclient-cycle-tee-hue-speed", LineSize, Row, ui_token::settings::SubRowGap(RowSpacing)))
+			if(Flow.Control("Also apply to dummy", LineSize, Row))
+				DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, TEE_TAB_EFFECTS, &g_Config.m_QmCycleTeeHueDummy, "Also apply to dummy", Localize("Also apply to dummy"), &g_Config.m_QmCycleTeeHueDummy, &Row, LineSize, 0.0f, Ctx.m_Metrics.m_BodySize);
+			if(Flow.Control("qmclient-cycle-tee-hue-speed", LineSize, Row))
 			{
 				CUIRect Label, Control;
 				SplitSettingsControlRow(Row, Ctx.m_Metrics, &Label, &Control);
@@ -606,13 +606,13 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
-	if(Flow.Control("tee-trail-enabled", LineSize, Row, RowSpacing))
+	if(Flow.Control("tee-trail-enabled", LineSize, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrail, "tclient-tee-trail-enabled", Localize("Enable tee trails"), &g_Config.m_QmTeeTrail, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrail, "tclient-tee-trail-enabled", Localize("Enable tee trails"), &g_Config.m_QmTeeTrail, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
-	if(Flow.Control("tee-trail-others", LineSize, Row, RowSpacing))
+	if(Flow.Control("tee-trail-others", LineSize, Row))
 	{
-		DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailOthers, "tclient-tee-trail-others", Localize("Show other tees' trails"), &g_Config.m_QmTeeTrailOthers, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+		DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailOthers, "tclient-tee-trail-others", Localize("Show other tees' trails"), &g_Config.m_QmTeeTrailOthers, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 	}
 	float SectionReveal = 0.0f;
 	if(qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "tclient:tee-trails", Ctx.m_Metrics, &SectionReveal, Ctx.m_ReadOnly))
@@ -625,7 +625,7 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 			ui_token::tclient::visual::TEE_TRAIL_PREVIEW_MIN_HEIGHT,
 			ui_token::tclient::visual::TEE_TRAIL_PREVIEW_MAX_HEIGHT);
 		CUIRect PreviewRect;
-		if(Flow.Control("tee-trail-preview", PreviewHeight, PreviewRect, ui_token::settings::RowGap(RowSpacing)))
+		if(Flow.Control("tee-trail-preview", PreviewHeight, PreviewRect))
 		{
 			if(Render && Flow.Drawing())
 			{
@@ -635,19 +635,19 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 					});
 			}
 		}
-		if(Flow.Control("tee-trail-fade", LineSize, Row, RowSpacing))
+		if(Flow.Control("tee-trail-fade", LineSize, Row))
 		{
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailFade, "tclient-tee-trail-fade", Localize("Fade trail alpha"), &g_Config.m_QmTeeTrailFade, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+			DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailFade, "tclient-tee-trail-fade", Localize("Fade trail alpha"), &g_Config.m_QmTeeTrailFade, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 		}
-		if(Flow.Control("tee-trail-taper", LineSize, Row, RowSpacing))
+		if(Flow.Control("tee-trail-taper", LineSize, Row))
 		{
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailTaper, "tclient-tee-trail-taper", Localize("Taper trail width"), &g_Config.m_QmTeeTrailTaper, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+			DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailTaper, "tclient-tee-trail-taper", Localize("Taper trail width"), &g_Config.m_QmTeeTrailTaper, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 		}
-		if(Flow.Control("tee-trail-style-colors", LineSize, Row, RowSpacing))
+		if(Flow.Control("tee-trail-style-colors", LineSize, Row))
 		{
-			DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailStyleColors, "tclient-tee-trail-style-colors", Localize("Use style colors"), &g_Config.m_QmTeeTrailStyleColors, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
+			DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TEE, -1, &g_Config.m_QmTeeTrailStyleColors, "tclient-tee-trail-style-colors", Localize("Use style colors"), &g_Config.m_QmTeeTrailStyleColors, &Row, LineSize, 0.0f, CurrentSettingsContentMetrics().m_BodySize);
 		}
-		if(Flow.Control("color-mode", LineSize, Row, RowSpacing))
+		if(Flow.Control("color-mode", LineSize, Row))
 		{
 			const char *apNames[] = {Localize("Solid"), Localize("Tee"), Localize("Rainbow"), Localize("Speed")};
 			CUIRect Label, Control;
@@ -662,13 +662,13 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 		// 纯色颜色行由「color-mode」控制，紧跟其后，不能排在 trail-style 行下面。
 		if(const auto TeeTrailSolidColorRows = SettingsDependentRows::Reveal("tee-trail-solid-color", this, Flow, g_Config.m_QmTeeTrailColorMode == CTrails::COLORMODE_SOLID))
 		{
-			if(Flow.Control("solid-color", LineSize, Row, RowSpacing))
+			if(Flow.Control("solid-color", LineSize, Row))
 			{
 				static CButtonContainer s_TeeTrailColor;
 				DoLine_ColorPicker(&s_TeeTrailColor, CurrentSettingsContentMetrics(), &Row, Localize("Tee trail color"), &g_Config.m_QmTeeTrailColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeeTrailColor)), false);
 			}
 		}
-		if(Flow.Control("trail-style", LineSize, Row, RowSpacing))
+		if(Flow.Control("trail-style", LineSize, Row))
 		{
 			const char *apNames[] = {
 				Localize("Original"),
@@ -707,15 +707,15 @@ float CMenus::LayoutTClientTeeTrailsCard(const qm_card_catalog::SQmCardBuildCont
 			if(Flow.Input() && !Ui()->RenderOnly() && New != Old && New >= 0 && New < int(std::size(aStyleIds)))
 				g_Config.m_QmTeeTrailStyle = aStyleIds[New];
 		}
-		if(Flow.Control("tee-trail-width", LineSize, Row, RowSpacing))
+		if(Flow.Control("tee-trail-width", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TEE, -1, -1, "tclient-tee-trail-width", &g_Config.m_QmTeeTrailWidth, &g_Config.m_QmTeeTrailWidth, &Row, Localize("Trail width"), 0, 20);
 		}
-		if(Flow.Control("tee-trail-length", LineSize, Row, RowSpacing))
+		if(Flow.Control("tee-trail-length", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TEE, -1, -1, "tclient-tee-trail-length", &g_Config.m_QmTeeTrailLength, &g_Config.m_QmTeeTrailLength, &Row, Localize("Trail length"), 0, 200);
 		}
-		if(Flow.Control("tee-trail-alpha", LineSize, Row, RowSpacing))
+		if(Flow.Control("tee-trail-alpha", LineSize, Row))
 		{
 			DoSettingsScrollbarOption(SETTINGS_TEE, -1, -1, "tclient-tee-trail-alpha", &g_Config.m_QmTeeTrailAlpha, &g_Config.m_QmTeeTrailAlpha, &Row, Localize("Trail alpha"), 0, 100);
 		}
@@ -738,24 +738,24 @@ float CMenus::LayoutTClientBackgroundDrawCard(const qm_card_catalog::SQmCardBuil
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
-	if(Flow.Control("draw-key", LineSize, Row, RowSpacing))
+	if(Flow.Control("draw-key", LineSize, Row))
 	{
 		static CButtonContainer s_ReaderButtonDraw, s_ClearButtonDraw;
 		DoLine_KeyReader(Row, s_ReaderButtonDraw, s_ClearButtonDraw, Localize("Draw where mouse is"), "+bg_draw");
 	}
-	if(Flow.Control("color", LineSize, Row, RowSpacing))
+	if(Flow.Control("color", LineSize, Row))
 	{
 		static CButtonContainer s_BgDrawColor;
 		DoLine_ColorPicker(&s_BgDrawColor, CurrentSettingsContentMetrics(), &Row, Localize("Color"), &g_Config.m_QmBgDrawColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmBgDrawColor)), false);
 	}
-	if(Flow.Control("fade-time", LineSize, Row, RowSpacing))
+	if(Flow.Control("fade-time", LineSize, Row))
 	{
 		if(g_Config.m_QmBgDrawFadeTime == 0)
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-bg-draw-fade-time", &g_Config.m_QmBgDrawFadeTime, &g_Config.m_QmBgDrawFadeTime, &Row, Localize("Stroke fade time"), 0, 600, &CUi::ms_LinearScrollbarScale, 0, Localize(" seconds (never)"));
 		else
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-bg-draw-fade-time", &g_Config.m_QmBgDrawFadeTime, &g_Config.m_QmBgDrawFadeTime, &Row, Localize("Stroke fade time"), 0, 600, &CUi::ms_LinearScrollbarScale, 0, Localize(" seconds"));
 	}
-	if(Flow.Control("width", LineSize, Row, RowSpacing))
+	if(Flow.Control("width", LineSize, Row))
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-bg-draw-width", &g_Config.m_QmBgDrawWidth, &g_Config.m_QmBgDrawWidth, &Row, Localize("Width"), 1, 50);
 	}

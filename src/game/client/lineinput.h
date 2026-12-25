@@ -4,6 +4,7 @@
 #define GAME_CLIENT_LINEINPUT_H
 
 #include "QmUi/QmLineInputMotion.h"
+#include "QmUi/QmTextSwapState.h"
 
 #include <base/vmath.h>
 
@@ -130,6 +131,7 @@ private:
 	float m_ScrollOffsetYChange = 0.0f;
 	vec2 m_CaretPosition;
 	CQmLineInputMotion m_InputMotion;
+	qm_text_swap::SState m_TextSwap;
 	SMouseSelection m_MouseSelection;
 	size_t m_LastCompositionCursorPos;
 
@@ -280,6 +282,7 @@ public:
 
 	const char *GetEmptyText() const { return m_pEmptyText; }
 	void SetEmptyText(const char *pText) { m_pEmptyText = pText; }
+	qm_text_swap::SState &TextSwapState() { return m_TextSwap; }
 
 	void SetClipboardLineCallback(const FClipboardLineCallback &pfnClipboardLineCallback) { m_pfnClipboardLineCallback = pfnClipboardLineCallback; }
 	// 多行输入由 DoEditBoxMultiLine 打开：回车写入换行，粘贴保留换行。

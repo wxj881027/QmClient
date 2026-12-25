@@ -1,0 +1,83 @@
+#ifndef GAME_CLIENT_QMUI_SETTINGSROW_H
+#define GAME_CLIENT_QMUI_SETTINGSROW_H
+
+#include "SettingsContentLayout.h"
+#include "SettingsPageLayout.h"
+#include "SettingsRowReveal.h"
+
+#include <algorithm>
+#include <string>
+#include <utility>
+
+// 设置页行级组件：把「声明行 + 行距 + 行内切分」收进一处。
+// 行距默认由 CSettingsContentLayoutFlow 的卡片默认行距给出，调用点不再手写 RowGap / 行后 Space。
+namespace qm_settings_row
+{
+	inline constexpr float AUTO_SPACING = CSettingsContentLayoutFlow::AUTO_SPACING;
+
+	class CSettingsRow
+	{
+		CUIRect m_Rect{};
+		bool m_HasRect = false;
+
+	public:
+		CSettingsRow(CSettingsContentLayoutFlow &Flow, const char *pId, float Height, float SpacingBefore = AUTO_SPACING) :
+			m_HasRect(Flow.Control(pId, Height, m_Rect, SpacingBefore)) {}
+
+		explicit operator bool() const { return m_HasRect; }
+		bool Visible() const { return m_HasRect; }
+		CUIRect &Get() { return m_Rect; }
+		const CUIRect &Get() const { return m_Rect; }
+
+		void Split(const SSettingsContentMetrics &Metrics, CUIRect &Label, CUIRect &Control, ESettingsControlWidth Width = ESettingsControlWidth::FILL) const
+		{
+			SplitSettingsControlRow(m_Rect, Metrics, &Label, &Control, Width);
+		}
+	};
+
+	// 小字说明/状态行：行前自动补默认行距，行尾间距交给下一行声明。
+	template<typename FMeasure, typename FDraw>
+	void NoteRow(CSettingsContentLayoutFlow &Flow, const char *pId, const char *pText, float Indent, float FontSize, FMeasure &&Measure, FDraw &&Draw, float MinimumHeight = 0.0f, float SpacingBefore = AUTO_SPACING)
+	{
+		Flow.Text(pId, pText, Indent, FontSize, std::forward<FMeasure>(Measure), std::forward<FDraw>(Draw), MinimumHeight, SpacingBefore);
+	}
+
+	// 两列说明行（标签列 / 值列）：行前自动补默认行距，行尾交给下一行。
+	template<typename FMeasure, typename FDraw>
+	void TextColumnsRow(CSettingsContentLayoutFlow &Flow, const char *pId, const char *pPrimary, const char *pSecondary, float FontSize, float MinimumHeight, float PrimaryFraction, float ColumnGap, FMeasure &&Measure, FDraw &&Draw, float SpacingBefore = AUTO_SPACING)
+	{
+		Flow.TextColumns(pId, pPrimary, pSecondary, FontSize, MinimumHeight, PrimaryFraction, ColumnGap, std::forward<FMeasure>(Measure), std::forward<FDraw>(Draw), SpacingBefore);
+	}
+
+	// 条件说明行的内容记忆：消失过程中继续显示上一份文本并随 reveal 淡出。
+	struct SFadeText
+	{
+		std::string m_LastText;
+	};
+
+	// 带默认显隐动画的说明行：Visible 变化时由 SettingsDependentRows 驱动行高与透明度；
+	// 消失时保留最后文本直到收起完成。卡片内直接传 CMenus* 即可复用当前页的动效参数。
+	template<typename FMeasure, typename FDraw>
+	bool RevealNoteRow(CSettingsContentLayoutFlow &Flow, CMenus *pMenus, const char *pId, bool Visible, const char *pText, SFadeText &State,
+		float Indent, float FontSize, FMeasure &&Measure, FDraw &&Draw, float MinimumHeight = 0.0f, float SpacingBefore = AUTO_SPACING,
+		float IndentOverride = 0.0f, float LineSpacing = -1.0f)
+	{
+		if(Visible && pText != nullptr && State.m_LastText != pText)
+			State.m_LastText = pText;
+		// 即使当前没有任何文本也要进入 Reveal：先把弹簧初始化在隐藏态，首次出现才有淡入。
+		const auto Reveal = SettingsDependentRows::Reveal(pId, pMenus, Flow, Visible, IndentOverride, LineSpacing);
+		if(!Reveal)
+		{
+			if(!Visible)
+				State.m_LastText.clear();
+			return false;
+		}
+		if(!Visible && State.m_LastText.empty())
+			return false;
+		NoteRow(Flow, pId, Visible && pText != nullptr ? pText : State.m_LastText.c_str(), Indent, FontSize,
+			std::forward<FMeasure>(Measure), std::forward<FDraw>(Draw), MinimumHeight, SpacingBefore);
+		return true;
+	}
+} // namespace qm_settings_row
+
+#endif

@@ -510,6 +510,8 @@ namespace ui_widget
 		// 文本切换过渡：只作用于输入文字与光标；外壳、图标和动作按钮保持原样。
 		float m_TextAlpha = 1.0f;
 		float m_TextOffsetY = 0.0f;
+		// 默认在空/非空切换（占位符 ↔ 输入文本）时淡入淡出；调用方自行管理换字过渡时关闭。
+		bool m_DefaultTextTransition = true;
 		// <0 保持单行输入框的默认胶囊半径；大号搜索条可显式传 PILL。
 		float m_ShellRadius = -1.0f;
 	};

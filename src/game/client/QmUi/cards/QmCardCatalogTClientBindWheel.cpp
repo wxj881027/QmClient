@@ -1455,7 +1455,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		};
 		const auto ProfileRow = [&](const char *pId, const char *pLabel, int Tee) {
 			CUIRect Row;
-			if(!Flow.Control(pId, Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+			if(!Flow.Control(pId, Metrics.m_ButtonHeight, Row))
 				return;
 			Row.x += EntryIndent;
 			Row.w = std::max(0.0f, Row.w - EntryIndent);
@@ -1500,7 +1500,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			char aId[64];
 			str_format(aId, sizeof(aId), "bind-menu-asset-%d", Index);
 			CUIRect Row;
-			if(!Flow.Control(aId, Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+			if(!Flow.Control(aId, Metrics.m_ButtonHeight, Row))
 				return;
 			Row.x += EntryIndent;
 			Row.w = std::max(0.0f, Row.w - EntryIndent);
@@ -1670,7 +1670,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		if(CanInput && s_WheelName.GetString()[0] != '\0' && str_comp(s_WheelName.GetString(), pWheelNameDisplay) != 0)
 			BindWheel.SetWheel(s_Wheel, s_WheelName.GetString(), Menu, WheelLayout);
 
-		if(Flow.Control("bind-menu-kind", Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+		if(Flow.Control("bind-menu-kind", Metrics.m_ButtonHeight, Row))
 		{
 			CUIRect Label, Control;
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
@@ -1686,7 +1686,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			}
 		}
 
-		if(Flow.Control("bind-menu-layout", Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+		if(Flow.Control("bind-menu-layout", Metrics.m_ButtonHeight, Row))
 		{
 			CUIRect Label, Control;
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
@@ -1697,7 +1697,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				BindWheel.SetWheel(s_Wheel, CurrentWheelName(), Menu, (EQmBindWheelLayout)NewLayout);
 		}
 
-		if(Flow.Control("bind-menu-key", Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+		if(Flow.Control("bind-menu-key", Metrics.m_ButtonHeight, Row))
 		{
 			char aTrigger[64];
 			str_format(aTrigger, sizeof(aTrigger), "+bindmenu %s", WheelId.c_str());
@@ -1748,7 +1748,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		OptionListOptions.m_pEmptyText = Localize("No entries yet");
 		OptionListOptions.m_pDeleteTooltip = Localize("Delete entry");
 		const float OptionsListHeight = qm_entry_list_editor::ResolveHeight(OptionMetrics, (int)vVisible.size(), OptionListOptions);
-		if(Flow.Control("bind-menu-options", OptionsListHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+		if(Flow.Control("bind-menu-options", OptionsListHeight, Row))
 		{
 			int SelectedVisible = -1;
 			for(int Index = 0; Index < (int)vVisible.size(); ++Index)
@@ -1822,7 +1822,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			{
 				const int EditedIndex = s_EntryEditMode == EEntryEditMode::EDIT ? s_EntryEditSource : -1;
 				if(BindWheel.HasDuplicateChatShortcut(s_EntryName.GetString(), EditedIndex) &&
-					Flow.Control("bind-menu-entry-title-warning", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+					Flow.Control("bind-menu-entry-title-warning", Metrics.m_LineHeight, Row))
 				{
 					Row.x += EntryIndent;
 					Row.w = std::max(0.0f, Row.w - EntryIndent);
@@ -1831,11 +1831,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				s_EntryChatText.SetEmptyText(Localize("Chat phrase"));
 				InputRow("bind-menu-entry-phrase", Localize("Phrase"), &s_EntryChatText,
 					ui_token::settings::RowGap(Metrics.m_LineSpacing), true, &s_EntryChatTextSwap, EntrySwapContentId);
-				if(Flow.Control("bind-menu-entry-team", Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("bind-menu-entry-team", Metrics.m_ButtonHeight, Row))
 				{
 					Row.x += EntryIndent;
 					Row.w = std::max(0.0f, Row.w - EntryIndent);
-					if(DoSettingsButton_CheckBox(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, TCLIENT_TAB_BINDWHEEL,
+					if(DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, TCLIENT_TAB_BINDWHEEL,
 						   &s_ChatTeam, "bind-menu-entry-team", Localize("Team chat"), s_ChatTeam, &Row) &&
 						CanInput)
 						s_ChatTeam ^= 1;
@@ -1952,11 +1952,11 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		CSettingsContentLayoutFlow Flow(Content);
 		CUIRect Row;
 
-		if(Flow.Control("practice-hud-trigger", Metrics.m_ButtonHeight, Row, RowGap))
+		if(Flow.Control("practice-hud-trigger", Metrics.m_ButtonHeight, Row))
 			DoLine_KeyReader(Row, s_PracticeReaderButton, s_PracticeClearButton, Localize("Trigger key"),
 				qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), BodySize);
 
-		if(Flow.Control("practice-hud-preview-mode", Metrics.m_ButtonHeight, Row, RowGap))
+		if(Flow.Control("practice-hud-preview-mode", Metrics.m_ButtonHeight, Row))
 		{
 			CUIRect Label, Control;
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
@@ -1993,7 +1993,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 			qm_bind_menu_preview::MeasurePanelHeight(CUIRect{0.0f, 0.0f, Content.w, 0.0f}, (int)vPreviewOptions.size(), UiScale,
 				false, qm_bind_menu::EMenu::PRACTICE, ppPreviewCategories));
 		CUIRect Preview;
-		if(Flow.Control("practice-hud-preview", PreviewHeight, Preview, RowGap) && !ReadOnly && Flow.Drawing())
+		if(Flow.Control("practice-hud-preview", PreviewHeight, Preview) && !ReadOnly && Flow.Drawing())
 		{
 			const auto Layout = qm_bind_menu_preview::BuildLayout(Preview, qm_bind_menu::ELayout::PANEL, (int)vPreviewOptions.size(), 0,
 				UiScale, false, qm_bind_menu::EMenu::PRACTICE, ppPreviewCategories);
@@ -2040,9 +2040,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 							const float *pChipWidths, SQmPieOptionPoolLayout &OutPool, bool InPool) {
 			char aHeadingId[96];
 			str_format(aHeadingId, sizeof(aHeadingId), "%s-heading", pPoolId);
-			if(Flow.Control(aHeadingId, BodySize, Row, RowGap))
+			if(Flow.Control(aHeadingId, BodySize, Row))
 				DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, aHeadingId, &Row, Localize(pHeading), BodySize, TEXTALIGN_ML);
-			if(Flow.Control(pPoolId, PoolHeight, Row, RowGap))
+			if(Flow.Control(pPoolId, PoolHeight, Row))
 			{
 				OutPool = QmResolvePieOptionPool(Row, Count, pChipWidths, LineHeight, BodySize);
 				if(Flow.Drawing())

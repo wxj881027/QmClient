@@ -1,0 +1,22 @@
+src/game/client/components/menus.cpp:2086:int CMenus::DoButton_CheckBox_Common(const void *pId, const char *pText, const char *pBoxText, const CUIRect *pRect, const unsigned Flags, const bool ProcessInput)
+src/game/client/components/menus.cpp:2088:	return DoButton_CheckBox_Common_WithLabelElement(pId, pText, pBoxText, pRect, Flags, nullptr, ProcessInput);
+src/game/client/components/menus.cpp:2120:int CMenus::DoButton_CheckBox_Common_WithLabelElement(const void *pId, const char *pText, const char *pBoxText, const CUIRect *pRect, const unsigned Flags, CUIElement *pLabelElement, const bool ProcessInput, const float LabelFontSize, const bool MarkedControl, const void *pConfigValue)
+src/game/client/components/menus.cpp:2126:	const bool HasCustomGlyph = MarkedControl || (pBoxText[0] != '\0' && pBoxText[0] != 'X');
+src/game/client/components/menus.cpp:2138:		ui_widget::DrawMarkedControl(Context, pId, pBoxText, Control, pRect);
+src/game/client/components/menus.cpp:2612:		if(DoButton_CheckBox(pToggleValue, pText, *pToggleValue, &Label, Metrics.m_BodySize))
+src/game/client/components/menus.cpp:2706:int CMenus::DoButton_CheckBox(const void *pId, const char *pText, int Checked, const CUIRect *pRect, const float BodySize)
+src/game/client/components/menus.cpp:2709:	// 不再绘制方框勾选；只有显式 MarkedControl/自定义字形才保留方框样式。
+src/game/client/components/menus.cpp:2710:	return DoButton_CheckBox_Common_WithLabelElement(pId, pText, Checked ? "X" : "", pRect, BUTTONFLAG_LEFT, nullptr, true, BodySize);
+src/game/client/components/menus.cpp:2713:int CMenus::DoButton_CheckBox_Number(const void *pId, const char *pText, int Checked, const CUIRect *pRect)
+src/game/client/components/menus.cpp:2717:	return DoButton_CheckBox_Common(pId, pText, aBuf, pRect, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT);
+src/game/client/components/menus.cpp:7535:		return DoButton_CheckBox(pId, pText, Checked, pRect);
+src/game/client/components/menus.cpp:7550:	const int Result = DoButton_CheckBox_Common_WithLabelElement(pId, "", Checked ? "X" : "", pRect, BUTTONFLAG_LEFT, nullptr);
+src/game/client/components/menus.cpp:10514:int CMenus::DoButton_CheckBox_Tristate(const void *pId, const char *pText, TRISTATE Checked, const CUIRect *pRect)
+src/game/client/components/menus.cpp:10519:		return DoButton_CheckBox_Common_WithLabelElement(pId, pText, "", pRect, BUTTONFLAG_LEFT, nullptr, true, -1.0f, true);
+src/game/client/components/menus.cpp:10521:		return DoButton_CheckBox_Common_WithLabelElement(pId, pText, "O", pRect, BUTTONFLAG_LEFT, nullptr, true, -1.0f, true);
+src/game/client/components/menus.cpp:10523:		return DoButton_CheckBox_Common_WithLabelElement(pId, pText, "X", pRect, BUTTONFLAG_LEFT, nullptr, true, -1.0f, true);
+src/game/client/components/menus.h:245:	int DoButton_CheckBox_Common(const void *pId, const char *pText, const char *pBoxText, const CUIRect *pRect, unsigned Flags, bool ProcessInput = true);
+src/game/client/components/menus.h:246:	int DoButton_CheckBox(const void *pId, const char *pText, int Checked, const CUIRect *pRect, float BodySize = -1.0f);
+src/game/client/components/menus.h:247:	int DoButton_CheckBox_Number(const void *pId, const char *pText, int Checked, const CUIRect *pRect);
+src/game/client/components/menus.h:283:	int DoButton_CheckBox_Common_WithLabelElement(const void *pId, const char *pText, const char *pBoxText, const CUIRect *pRect, unsigned Flags, CUIElement *pLabelElement, bool ProcessInput = true, float LabelFontSize = -1.0f, bool MarkedControl = false, const void *pConfigValue = nullptr);
+src/game/client/components/menus.h:2979:	int DoButton_CheckBox_Tristate(const void *pId, const char *pText, TRISTATE Checked, const CUIRect *pRect);

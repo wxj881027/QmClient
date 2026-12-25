@@ -58,10 +58,10 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	const float SmallSize = CurrentSettingsContentMetrics().m_SmallSize;
 	CUIRect Row, LabelCol, ControlCol;
 	IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_translate_text_inputs", BodySize / ui_token::font::BODY);
-	auto RenderCheckbox = [this, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float VMargin) {
-		CUIRect CheckBoxRect;
-		pRect->HSplitTop(VMargin, &CheckBoxRect, pRect);
-		return RenderQmFunctionCheckbox(pId, pTextId, pText, pValue, &CheckBoxRect, PrewarmOnly);
+	auto RenderToggle = [this, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float VMargin) {
+		CUIRect ToggleRect;
+		pRect->HSplitTop(VMargin, &ToggleRect, pRect);
+		return RenderQmFunctionToggle(pId, pTextId, pText, pValue, &ToggleRect, PrewarmOnly);
 	};
 	auto RenderLabel = [this](const char *pTextId, CUIRect *pRect, const char *pText, float FontSize, int TextAlign = TEXTALIGN_ML, const SLabelProperties &LabelProps = {}) {
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, pTextId, pRect, pText, FontSize, TextAlign, LabelProps, (int)pRect->w);
@@ -123,11 +123,11 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	};
 	if(Flow.Control("translate-row-1", LineHeight, Row))
 	{
-		RenderCheckbox(&g_Config.m_QmTranslateAuto, "Auto translate received messages", Localize("Auto translate received messages"), &g_Config.m_QmTranslateAuto, &Row, LineHeight);
+		RenderToggle(&g_Config.m_QmTranslateAuto, "Auto translate received messages", Localize("Auto translate received messages"), &g_Config.m_QmTranslateAuto, &Row, LineHeight);
 	}
 	if(const auto ReceiveModeRows = SettingsDependentRows::Reveal("translate-receive-mode", this, Flow, g_Config.m_QmTranslateAuto != 0))
 	{
-		if(Flow.Control("translate-row-12", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("translate-row-12", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			CUIElement &TargetLanguageLabel = SettingsTextElement(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-target-language");
@@ -139,7 +139,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			static CLineInput s_TranslateTarget(g_Config.m_QmTranslateTarget, sizeof(g_Config.m_QmTranslateTarget));
 			RenderLanguageDropDownWithCustomInput(Row, ControlCol, LangNames.data(), LangCodes.data(), LangCodes.size(), s_TargetLangDropDown, g_Config.m_QmTranslateTarget, sizeof(g_Config.m_QmTranslateTarget), s_TranslateTarget, "zh");
 		}
-		if(Flow.Control("translate-row-35", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("translate-row-35", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translate-receive-method", &LabelCol, Localize("Receive translation method"), BodySize);
@@ -155,13 +155,13 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		}
 	}
 
-	if(Flow.Control("translate-row-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("translate-row-2", LineHeight, Row))
 	{
-		RenderCheckbox(&g_Config.m_QmTranslateAutoOutgoing, "Auto translate sent messages", Localize("Auto translate sent messages"), &g_Config.m_QmTranslateAutoOutgoing, &Row, LineHeight);
+		RenderToggle(&g_Config.m_QmTranslateAutoOutgoing, "Auto translate sent messages", Localize("Auto translate sent messages"), &g_Config.m_QmTranslateAutoOutgoing, &Row, LineHeight);
 	}
 	if(const auto SendModeRows = SettingsDependentRows::Reveal("translate-send-mode", this, Flow, g_Config.m_QmTranslateAutoOutgoing != 0))
 	{
-		if(Flow.Control("translate-row-25", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("translate-row-25", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translate-send-target-language", &LabelCol, Localize("Translate outgoing messages to"), BodySize);
@@ -172,7 +172,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			static CLineInput s_TargetLang(g_Config.m_QmTranslateOutgoingTarget, sizeof(g_Config.m_QmTranslateOutgoingTarget));
 			RenderLanguageDropDownWithCustomInput(Row, ControlCol, OutTargetNames.data(), OutTargetCodes.data(), OutTargetCodes.size(), s_OutTargetLangDropDown, g_Config.m_QmTranslateOutgoingTarget, sizeof(g_Config.m_QmTranslateOutgoingTarget), s_TargetLang, "en");
 		}
-		if(Flow.Control("translate-row-36", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("translate-row-36", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translate-send-method", &LabelCol, Localize("Send translation method"), BodySize);
@@ -191,13 +191,13 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		g_Config.m_QmTranslateAuto, g_Config.m_QmTranslateAutoMode,
 		g_Config.m_QmTranslateAutoOutgoing, g_Config.m_QmTranslateAutoOutgoingMode);
 
-	if(Flow.Control("translate-row-3", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("translate-row-3", LineHeight, Row))
 	{
-		RenderCheckbox(&g_Config.m_QmTranslateOutgoingShowOriginal, "Show original text below translations", Localize("Show original text below translations"), &g_Config.m_QmTranslateOutgoingShowOriginal, &Row, LineHeight);
+		RenderToggle(&g_Config.m_QmTranslateOutgoingShowOriginal, "Show original text below translations", Localize("Show original text below translations"), &g_Config.m_QmTranslateOutgoingShowOriginal, &Row, LineHeight);
 	}
 	if(const auto SecondaryTextRows = SettingsDependentRows::Reveal("translate-secondary-text-size", this, Flow, g_Config.m_QmTranslateOutgoingShowOriginal != 0))
 	{
-		if(Flow.Control("translate-row-4", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("translate-row-4", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translation-text-size", &LabelCol, Localize("Translated/original text size"), BodySize);
@@ -214,7 +214,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 
 	const int BackendSelectedOld = NTranslateUi::BackendIndexForDisplay(g_Config.m_QmTranslateBackend);
 
-	if(Flow.Control("translate-row-5", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("translate-row-5", LineHeight, Row))
 	{
 		SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 		CUIElement &TranslationServiceLabel = SettingsTextElement(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-translation-service");
@@ -264,7 +264,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			static CLineInput s_TranslateBaiduAppId(g_Config.m_QmTranslateBaiduAppId, sizeof(g_Config.m_QmTranslateBaiduAppId));
 			RenderTextInput(&s_TranslateBaiduAppId, ControlCol, "", BodySize);
 		}
-		if(Flow.Control("translate-row-8", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("translate-row-8", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translate-baidu-key", &LabelCol, Localize("API key"), BodySize);
@@ -359,7 +359,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	{
 		if(Flow.Control("translate-row-11", LineHeight, Row))
 		{
-			RenderCheckbox(&g_Config.m_QmTranslateFtapiAutoEnable, "Enable FTAPI auto-translate (may overload the service)", Localize("Enable FTAPI auto-translate (may overload the service)"), &g_Config.m_QmTranslateFtapiAutoEnable, &Row, LineHeight);
+			RenderToggle(&g_Config.m_QmTranslateFtapiAutoEnable, "Enable FTAPI auto-translate (may overload the service)", Localize("Enable FTAPI auto-translate (may overload the service)"), &g_Config.m_QmTranslateFtapiAutoEnable, &Row, LineHeight);
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}
@@ -422,7 +422,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				RenderTextInput(&s_TranslateRegion, ControlCol, "ap-guangzhou", BodySize);
 			}
 
-			if(Flow.Control("translate-row-16", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("translate-row-16", LineHeight, Row))
 			{
 				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 				RenderLabel("qmclient-translate-secret-id", &LabelCol, Localize("SecretId"), BodySize);
@@ -431,7 +431,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				RenderTextInput(&s_TranslateSecretId, ControlCol, Localize("Tencent Cloud SecretId"), BodySize);
 			}
 
-			if(Flow.Control("translate-row-17", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("translate-row-17", LineHeight, Row))
 			{
 				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 				RenderLabel("qmclient-translate-secret-key", &LabelCol, Localize("SecretKey"), BodySize);
@@ -504,7 +504,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			}
 			const std::array<const char *, 4> ThinkingNames = {Localize("Use server defaults"), "thinking", "enable_thinking", "chat_template_kwargs"};
 			static CUi::SDropDownState s_LlmCustomThinking;
-			if(Flow.Control("translate-row-21", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("translate-row-21", LineHeight, Row))
 			{
 				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 				RenderLabel("qmclient-llm-thinking-parameters", &LabelCol, Localize("Thinking parameters"), BodySize);
@@ -513,9 +513,9 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				if(!PrewarmOnly && !Ui()->RenderOnly() && Thinking >= 0 && Thinking < 4)
 					g_Config.m_QmTranslateLlmCustomThinking = Thinking;
 			}
-			if(Flow.Control("translate-row-22", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("translate-row-22", LineHeight, Row))
 			{
-				RenderCheckbox(&g_Config.m_QmTranslateLlmCustomParameters, "Send sampling and token limit parameters", Localize("Send sampling and token limit parameters"), &g_Config.m_QmTranslateLlmCustomParameters, &Row, LineHeight);
+				RenderToggle(&g_Config.m_QmTranslateLlmCustomParameters, "Send sampling and token limit parameters", Localize("Send sampling and token limit parameters"), &g_Config.m_QmTranslateLlmCustomParameters, &Row, LineHeight);
 			}
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 		}
@@ -574,7 +574,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 			}
 
 			// 各 Provider 的模型配置
-			if(Flow.Control("translate-row-24", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("translate-row-24", LineHeight, Row))
 			{
 				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 				RenderLabel("qmclient-translate-llm-model", &LabelCol, Localize("Model"), BodySize);
@@ -675,7 +675,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	static CButtonContainer s_TranslateAdvancedFoldRowButton;
 	CUIRect TranslateAdvancedFoldRow;
 	// 折叠行就是普通一行，行前只留一档行距（不再画分割线）。
-	if(Flow.Control("translate-row-26", LineHeight, TranslateAdvancedFoldRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("translate-row-26", LineHeight, TranslateAdvancedFoldRow))
 	{
 		const SSettingsFoldRowStyle TranslateAdvancedFoldStyle = ResolveSettingsFoldRowStyle(
 			SettingsCardDeckVisualOptions().m_BorderColor,
@@ -688,7 +688,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	if(const auto TranslateAdvancedDetectRevealScope = SettingsDependentRows::Reveal("translate-advanced-detect", this, Flow, g_Config.m_QmTranslateShowAdvanced && UsesLocalDetection))
 	{
 		// 本地语言检测阈值：块首间距按 A 型规则由这一行自己声明（折叠行之后不再补 Space）。
-		if(Flow.Control("translate-row-27", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("translate-row-27", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translate-minimum-match-chars", &LabelCol, Localize("Minimum match chars"), BodySize);
@@ -697,7 +697,7 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				RenderSliderWithNumberInput(&s_LocalDetectMinCharsSelectorId, ControlCol, &g_Config.m_QmTranslateLocalDetectMinChars, 1, 12);
 			}
 		}
-		if(Flow.Control("translate-row-28", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("translate-row-28", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
 			RenderLabel("qmclient-translate-target-language-ratio", &LabelCol, Localize("Target language ratio"), BodySize);
@@ -789,9 +789,9 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		if(const auto ThinkingRows = SettingsDependentRows::Reveal("provider-thinking", this, Flow, !IsShengyanLlmProvider))
 		{
 			// 思考模式开关
-			if(Flow.Control("translate-row-32", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("translate-row-32", LineHeight, Row))
 			{
-				RenderCheckbox(&g_Config.m_QmTranslateLlmEnableThinking, "Enable thinking mode (slower)", Localize("Enable thinking mode (slower)"), &g_Config.m_QmTranslateLlmEnableThinking, &Row, LineHeight);
+				RenderToggle(&g_Config.m_QmTranslateLlmEnableThinking, "Enable thinking mode (slower)", Localize("Enable thinking mode (slower)"), &g_Config.m_QmTranslateLlmEnableThinking, &Row, LineHeight);
 			}
 			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 

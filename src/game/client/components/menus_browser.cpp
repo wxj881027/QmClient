@@ -3235,7 +3235,7 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 	DrawInfoRow(apLabels[2], aPingLabel, RowGap, PingLabelProps);
 	View.HSplitTop(RowGap, nullptr, &View);
 
-	// 「收藏」与「暴露 IP」两行都走设置卡片的开关行同一入口（DoSettingsButton_CheckBox
+	// 「收藏」与「暴露 IP」两行都走设置卡片的开关行同一入口（DoSettingsButton_Toggle
 	// → ui_widget::DrawToggle）：左侧标签 + 右侧 Toggle，点击整行或开关都能切。
 	// 行高直接取同一份度量的标准控件高度，不再为开关单独放大——开关轨道/滑块的
 	// 尺寸本来就由「行高 + 正文字号」推出，行高统一即开关统一。
@@ -3246,7 +3246,7 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 	View.HSplitTop(ToggleRowHeight, &Button, &View);
 	// 标签带上作用对象：「收藏服务器」，和相邻的「暴露 IP」同为「动作 + 对象」口径，
 	// 不再只有一个动作词。语义、配置项与提示文案都不变，只换显示文案。
-	if(DoSettingsButton_CheckBox(-1, -1, -1, &s_AddFavButton, "Favorite", Localize("Favorite server"), Favorite, &Button, SLabelProperties{}, !Ui()->RenderOnly(), Metrics.m_BodySize))
+	if(DoSettingsButton_Toggle(-1, -1, -1, &s_AddFavButton, "Favorite", Localize("Favorite server"), Favorite, &Button, SLabelProperties{}, !Ui()->RenderOnly(), Metrics.m_BodySize))
 	{
 		s_FavoriteIntent = !s_FavoriteIntent;
 		if(s_FavoriteIntent)
@@ -3288,7 +3288,7 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 			const CUIRect Clip = Button;
 			Ui()->ClipEnable(&Clip);
 			Button.h = Height;
-			if(DoSettingsButton_CheckBox(-1, -1, -1, &s_LeakIpButton, "Leak IP", Localize("Leak IP"), ExposeIp, &Button, SLabelProperties{}, !Ui()->RenderOnly(), Metrics.m_BodySize))
+			if(DoSettingsButton_Toggle(-1, -1, -1, &s_LeakIpButton, "Leak IP", Localize("Leak IP"), ExposeIp, &Button, SLabelProperties{}, !Ui()->RenderOnly(), Metrics.m_BodySize))
 			{
 				s_ExposeIpIntent = !s_ExposeIpIntent;
 				Favorites()->AllowPing(pSelectedServer->m_aAddresses, pSelectedServer->m_NumAddresses, s_ExposeIpIntent);
@@ -3299,7 +3299,7 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 				ConfigManager()->Save();
 				Client()->ServerBrowserUpdate();
 			}
-			// 行说明保持不变（它不是 g_Config 项，DoSettingsButton_CheckBox 内部的
+			// 行说明保持不变（它不是 g_Config 项，DoSettingsButton_Toggle 内部的
 			// 配置提示查不到它，这里显式挂一次）。
 			GameClient()->m_Tooltips.DoToolTip(&s_LeakIpButton, &Button, Localize("Leaks your IP address to this server by pinging it, also acquiring the latency in the process"));
 			Ui()->ClipDisable();

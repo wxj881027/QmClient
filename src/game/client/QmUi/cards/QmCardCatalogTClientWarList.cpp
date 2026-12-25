@@ -10,6 +10,7 @@
 
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/SettingsPersonalization.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -391,14 +392,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		if(Flow.Control("quick-title", Metrics.m_LineHeight, Row))
 			Heading(Row, Localize("Quick add"));
 		CWarType *pTarget = TargetGroup(WarList, s_pQuickGroup);
-		if(Flow.Control("quick-group", Metrics.m_ButtonHeight, Row, Gap))
+		if(Flow.Control("quick-group", Metrics.m_ButtonHeight, Row))
 		{
 			static CUi::SDropDownState s_DropDown;
 			pTarget = GroupDropdown(LabelledControl(Row, Localize("Target group")), s_DropDown, pTarget);
 			if(CanInput)
 				s_pQuickGroup = pTarget;
 		}
-		if(Flow.Control("quick-match", Metrics.m_ButtonHeight, Row, Gap))
+		if(Flow.Control("quick-match", Metrics.m_ButtonHeight, Row))
 		{
 			static CButtonContainer s_aMatchButtons[2];
 			const auto Match = MatchChoice(LabelledControl(Row, Localize("Add by")), s_aMatchButtons, s_QuickMatch, Localize("By player"), Localize("By clan"));
@@ -406,7 +407,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 				s_QuickMatch = Match;
 		}
 		const ESource PreviousSource = s_Source;
-		if(Flow.Control("quick-source", Metrics.m_ButtonHeight, Row, Gap))
+		if(Flow.Control("quick-source", Metrics.m_ButtonHeight, Row))
 		{
 			static CButtonContainer s_aSourceButtons[4];
 			const char *apSources[] = {Localize("Online"), Localize("Friends"), Localize("Self"), Localize("Dummy")};
@@ -414,7 +415,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 			if(CanInput && Source >= 0 && Source < 4)
 				s_Source = static_cast<ESource>(Source);
 		}
-		if(const auto Rows = SettingsDependentRows::Reveal("player-search", this, Flow, HasPlayerSearch(s_Source)); Rows && Flow.Control("quick-search", Metrics.m_InputHeight, Row, Gap))
+		if(const auto Rows = SettingsDependentRows::Reveal("player-search", this, Flow, HasPlayerSearch(s_Source)); Rows && Flow.Control("quick-search", Metrics.m_InputHeight, Row))
 			Input(s_PlayerSearchInput, Row, Localize("Search players or clans"), true);
 
 		static std::vector<SCandidate> s_vCandidates;
@@ -473,7 +474,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		}
 		const int Count = static_cast<int>(s_vCandidates.size());
 		const int Rows = std::clamp(Count, 1, PLAYER_ROWS);
-		if(!Flow.Control("quick-list", ListHeight(Count, Rows), Row, Gap))
+		if(!Flow.Control("quick-list", ListHeight(Count, Rows), Row))
 			return;
 		if(Count == 0)
 		{
@@ -657,12 +658,12 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		const bool Creating = s_GroupEdit == EGroupEdit::NEW;
 		{
 			const auto Reveal = SettingsDependentRows::Reveal("group-new", this, Flow, Creating);
-			if(Reveal && Flow.Control("groups-create", Metrics.m_InputHeight, Row, Gap))
+			if(Reveal && Flow.Control("groups-create", Metrics.m_InputHeight, Row))
 				RenderGroupName(Row, true, Creating);
 		}
 
 		const int Rows = std::clamp(Count, 1, GROUP_ROWS);
-		if(Flow.Control("groups-list", ListHeight(Count, Rows), Row, Gap))
+		if(Flow.Control("groups-list", ListHeight(Count, Rows), Row))
 		{
 			static SListBoxes s_Lists;
 			static std::unordered_map<const CWarType *, SGroupItem> s_Items;
@@ -757,14 +758,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		const bool Renaming = s_GroupEdit == EGroupEdit::RENAME && GroupIndex(WarList, s_pRenameGroup) > 0;
 		{
 			const auto Reveal = SettingsDependentRows::Reveal("group-rename", this, Flow, Renaming);
-			if(Reveal && Flow.Control("groups-rename", Metrics.m_InputHeight, Row, Gap))
+			if(Reveal && Flow.Control("groups-rename", Metrics.m_InputHeight, Row))
 				RenderGroupName(Row, false, Renaming);
 		}
 
 		const int SelectedGroup = GroupIndex(WarList, s_pGroupSelection);
 		const bool HasColor = SelectedGroup > 0 && s_pGroupSelection->m_Removable;
 		const auto Reveal = SettingsDependentRows::Reveal("group-color", this, Flow, HasColor);
-		if(Reveal && Flow.Control("groups-color", Metrics.m_ButtonHeight, Row, Gap))
+		if(Reveal && Flow.Control("groups-color", Metrics.m_ButtonHeight, Row))
 		{
 			static CButtonContainer s_ResetColor;
 			static unsigned s_PackedColor = color_cast<ColorHSLA>(NEW_GROUP_COLOR).Pack(false);
@@ -802,7 +803,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 				str_format(aTitle, sizeof(aTitle), "%s (%d)", Localize("War Entries"), Total);
 			Heading(Row, aTitle);
 		}
-		if(Flow.Control("entries-search", Metrics.m_InputHeight, Row, Gap))
+		if(Flow.Control("entries-search", Metrics.m_InputHeight, Row))
 		{
 			CUIRect Sort;
 			Row.VSplitRight(std::min(Metrics.m_ButtonHeight, Row.w), &Row, &Sort);
@@ -817,7 +818,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 				s_Reversed = !s_Reversed;
 			Tooltip(&s_Sort, Sort, Localize("Reverse order"));
 		}
-		if(Flow.Control("entries-filter", Metrics.m_ButtonHeight, Row, Gap))
+		if(Flow.Control("entries-filter", Metrics.m_ButtonHeight, Row))
 		{
 			static CUi::SDropDownState s_DropDown;
 			pFilter = GroupDropdown(LabelledControl(Row, Localize("Filter by group")), s_DropDown, pFilter, true);
@@ -827,7 +828,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		s_View.Prepare(WarList, s_EntriesFilterInput.GetString(), pFilter, s_Reversed);
 		const int Count = static_cast<int>(s_View.m_vRows.size());
 		const int Rows = std::clamp(Count, 1, ENTRY_ROWS);
-		if(!Flow.Control("entries-list", ListHeight(Count, Rows), Row, Gap))
+		if(!Flow.Control("entries-list", ListHeight(Count, Rows), Row))
 			return;
 		if(Count == 0)
 		{
@@ -921,7 +922,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 			else
 				Heading(Row, Localize("Add an entry manually"));
 		}
-		if(Flow.Control("editor-match", Metrics.m_ButtonHeight, Row, Gap))
+		if(Flow.Control("editor-match", Metrics.m_ButtonHeight, Row))
 		{
 			static CButtonContainer s_aButtons[2];
 			const auto Match = MatchChoice(LabelledControl(Row, Localize("Match by")), s_aButtons, s_Form.Match(), Localize("By player name"), Localize("By clan name"));
@@ -932,7 +933,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 			}
 		}
 		const bool ByClan = s_Form.Match() == EMatch::CLAN;
-		if(Flow.Control("editor-identity", Metrics.m_InputHeight, Row, Gap))
+		if(Flow.Control("editor-identity", Metrics.m_InputHeight, Row))
 		{
 			Input(ByClan ? static_cast<CLineInput &>(s_ClanInput) : static_cast<CLineInput &>(s_NameInput),
 				LabelledControl(Row, ByClan ? Localize("Clan name") : Localize("Player name")),
@@ -943,20 +944,20 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 				str_copy(s_Form.m_aClan, ByClan ? s_ClanInput.GetString() : "");
 			}
 		}
-		if(Flow.Control("editor-group", Metrics.m_ButtonHeight, Row, Gap))
+		if(Flow.Control("editor-group", Metrics.m_ButtonHeight, Row))
 		{
 			static CUi::SDropDownState s_DropDown;
 			auto *pGroup = GroupDropdown(LabelledControl(Row, Localize("Assigned group")), s_DropDown, TargetGroup(WarList, s_Form.m_pGroup));
 			if(CanInput && s_Form.m_pGroup != pGroup)
 				s_Form.m_pGroup = pGroup;
 		}
-		if(Flow.Control("editor-reason", Metrics.m_InputHeight, Row, Gap))
+		if(Flow.Control("editor-reason", Metrics.m_InputHeight, Row))
 		{
 			Input(s_ReasonInput, LabelledControl(Row, Localize("Reason")), Localize("Optional reason (can appear under the name plate)"));
 			if(CanInput)
 				str_copy(s_Form.m_aReason, s_ReasonInput.GetString());
 		}
-		if(Flow.Control("editor-actions", Metrics.m_ButtonHeight, Row, Gap))
+		if(Flow.Control("editor-actions", Metrics.m_ButtonHeight, Row))
 		{
 			static CButtonContainer s_Add, s_Save, s_Exit;
 			const bool Valid = s_Form.Identity().Valid();
@@ -991,17 +992,18 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		if(Flow.Control("rules-title", Metrics.m_LineHeight, Row))
 			Heading(Row, Localize("Display and blocking rules"));
 		const auto Toggle = [&](const char *pId, const char *pLabel, int &Value, bool Enabled) {
-			if(!Flow.Control(pId, Metrics.m_LineHeight, Row, Gap))
+			qm_settings_row::CSettingsRow SettingRow(Flow, pId, Metrics.m_LineHeight, Gap);
+			if(!SettingRow)
 				return;
 			{
 				const CUiScopedControlAlphaScale Alpha(Ui(), Enabled ? 1.0f : ui_token::color::TEXT_DISABLED.a);
-				if(DoSettingsButton_CheckBox(SETTINGS_TCLIENT, TCLIENT_TAB_WARLIST, TCLIENT_TAB_WARLIST,
-					   &Value, pId, pLabel, Value, &Row, SLabelProperties{}, CanInput && Enabled, Metrics.m_BodySize) &&
+				if(DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_WARLIST, TCLIENT_TAB_WARLIST,
+					   &Value, pId, pLabel, Value, &SettingRow.Get(), SLabelProperties{}, CanInput && Enabled, Metrics.m_BodySize) &&
 					CanInput && Enabled)
 					Value ^= 1;
 			}
 			if(!Enabled && g_Config.m_QmWarList == 0)
-				Tooltip(&Value, Row, Localize("Enable the war list to change this setting"));
+				Tooltip(&Value, SettingRow.Get(), Localize("Enable the war list to change this setting"));
 		};
 		Toggle("tclient-warlist-enable", Localize("Enable warlist"), g_Config.m_QmWarList, true);
 		float Progress = 0.0f;
@@ -1011,8 +1013,9 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 		const CSettingsContentRevealScope Reveal(Ui(), Flow, Progress);
 		const bool Enabled = g_Config.m_QmWarList != 0 && qm_card_catalog::SettingsPersonalizationExpanded(RULES_ID);
 		const auto Subheading = [&](const char *pId, const char *pLabel) {
-			if(Flow.Control(pId, Metrics.m_LineHeight, Row, Gap))
-				Label(Row, pLabel, Metrics.m_SmallSize, ui_token::color::TEXT_SECONDARY);
+			qm_settings_row::CSettingsRow HeadingRow(Flow, pId, Metrics.m_LineHeight, Gap);
+			if(HeadingRow)
+				Label(HeadingRow.Get(), pLabel, Metrics.m_SmallSize, ui_token::color::TEXT_SECONDARY);
 		};
 		Subheading("rules-display-caption", Localize("Display"));
 		Toggle("tclient-warlist-colors-chat", Localize("Show enemy colors in chat"), g_Config.m_QmWarListChat, Enabled);

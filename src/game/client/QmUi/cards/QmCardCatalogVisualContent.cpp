@@ -23,6 +23,7 @@
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -67,7 +68,7 @@ void CMenus::RenderQmVisualStreamerContent(CUIRect &Content, float LineHeight, f
 		Metrics);
 	// 组和下面的单词表文件行都改成「行自己声明行距」了：组尾不再补 Space，
 	// 单词表首行自己带行前距，这里不需要边界行距。
-	RenderQmWordFilterFileContent(Content, true, LineHeight, LineSpacing, Metrics.m_BodySize);
+	RenderQmWordFilterFileContent(Content, true, LineHeight, Metrics.m_BodySize);
 }
 
 void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
@@ -77,7 +78,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	const bool CanCommit = Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly();
 	auto RenderSlider = [&](const void *pInputId, int *pValue, const char *pTextId, const char *pTitle, int Min = 0, int Max = 100, const char *pSuffix = "%") {
 		CUIRect Row, LabelColumn, ControlColumn;
-		const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+		const bool HasRow = Flow.Control(pTextId, LineHeight, Row);
 		if(!HasRow)
 			return;
 		SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
@@ -87,9 +88,9 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	};
 	auto RenderToggle = [&](const void *pId, const char *pTextId, const char *pTitle, int *pValue) {
 		CUIRect Row;
-		if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(!Flow.Control(pTextId, LineHeight, Row))
 			return;
-		if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, pId, pTextId, pTitle, *pValue, &Row) && CanCommit)
+		if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, pId, pTextId, pTitle, *pValue, &Row) && CanCommit)
 			*pValue ^= 1;
 	};
 
@@ -108,7 +109,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	s_QmEntityMapEdgeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_QmEntityMapEdgeDropDownScrollRegion;
 
 	CUIRect StyleRow, StyleLabelColumn, StyleControlColumn;
-	if(Flow.Control("entity-render-style", LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("entity-render-style", LineHeight, StyleRow))
 	{
 		SplitSettingsControlRow(StyleRow, Metrics, &StyleLabelColumn, &StyleControlColumn);
 		Ui()->DoLabel(&StyleLabelColumn, Localize("Entity render style"), BodySize, TEXTALIGN_ML);
@@ -123,7 +124,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 			g_Config.m_QmEntityRenderStyle = NewStyle;
 	}
 	CUIRect MotionRow, MotionLabelColumn, MotionControlColumn;
-	if(Flow.Control("entity-motion-level", LineHeight, MotionRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("entity-motion-level", LineHeight, MotionRow))
 	{
 		SplitSettingsControlRow(MotionRow, Metrics, &MotionLabelColumn, &MotionControlColumn);
 		Ui()->DoLabel(&MotionLabelColumn, Localize("Entity motion"), BodySize, TEXTALIGN_ML);
@@ -140,7 +141,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	static CButtonContainer s_aEntityColorIds[9];
 	auto ColorRow = [&](CButtonContainer &Id, const char *pKey, const char *pTitle, unsigned int &Value, unsigned int Default) {
 		CUIRect Row;
-		if(Flow.Control(pKey, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control(pKey, LineHeight, Row))
 			DoLine_ColorPicker(&Id, Metrics, &Row, pTitle, &Value, color_cast<ColorRGBA>(ColorHSLA(Default)), false);
 	};
 	RenderToggle(&g_Config.m_QmEntityCustomColors, "entity-custom-colors", Localize("Custom colors"), &g_Config.m_QmEntityCustomColors);
@@ -237,7 +238,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 			char aKey[48];
 			str_format(aKey, sizeof(aKey), "entity-border-effect-%zu", Index);
 			CUIRect Row, LabelColumn, ControlColumn;
-			if(!Flow.Control(aKey, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(!Flow.Control(aKey, LineHeight, Row))
 				continue;
 			SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
 			Ui()->DoLabel(&LabelColumn, apEffectLabels[Index], BodySize, TEXTALIGN_ML);
@@ -248,7 +249,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		}
 	}
 	CUIRect MapEdgeRow, MapEdgeLabelColumn, MapEdgeControlColumn;
-	if(Flow.Control("entity-map-edge", LineHeight, MapEdgeRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("entity-map-edge", LineHeight, MapEdgeRow))
 	{
 		SplitSettingsControlRow(MapEdgeRow, Metrics, &MapEdgeLabelColumn, &MapEdgeControlColumn);
 		Ui()->DoLabel(&MapEdgeLabelColumn, Localize("Map edge handling"), BodySize, TEXTALIGN_ML);
@@ -264,14 +265,14 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	RenderSlider(&s_QmEntityWallAlphaInputId, &g_Config.m_QmEntityWallAlpha, "m_QmEntityWallAlpha", Localize("Wall fill opacity"));
 
 	CUIRect Row;
-	if(Flow.Control("text-entities", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("text-entities", LineHeight, Row))
 	{
-		if(DoSettingsButton_CheckBox(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
+		if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
 			g_Config.m_ClTextEntities ^= 1;
 	}
 	if(const auto TextEntitiesSizeRevealScope = SettingsDependentRows::Reveal("text-entities-size", this, Flow, g_Config.m_ClTextEntities))
 	{
-		if(Flow.Control("text-entities-size", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("text-entities-size", LineHeight, Row))
 		{
 			CUIRect LabelColumn, ControlColumn;
 			SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
@@ -293,19 +294,19 @@ void CMenus::RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeig
 	static int s_PreviewMode = 0;
 	static CButtonContainer s_BackgroundColorId;
 	CUIRect BackgroundRow;
-	if(Flow.Control("entity-preview-background-color", LineHeight, BackgroundRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("entity-preview-background-color", LineHeight, BackgroundRow))
 		DoLine_ColorPicker(&s_BackgroundColorId, Metrics, &BackgroundRow, Localize("Background color"), &g_Config.m_QmEntityPreviewBackgroundColor,
 			color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmEntityPreviewBackgroundColor)), false);
 
 	CUIRect ModeRow;
-	if(Flow.Control("entity-preview-mode", LineHeight, ModeRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("entity-preview-mode", LineHeight, ModeRow))
 	{
 		const char *apModes[] = {Localize("Tiles"), Localize("Map")};
 		s_PreviewMode = DoSegmentedChoice(s_aPreviewModeButtons.data(), apModes, (int)std::size(apModes), s_PreviewMode, ModeRow, ui_token::radius::BASE, nullptr, BodySize);
 	}
 
 	CUIRect Preview;
-	if(!Flow.Control("entity-layer-preview-samples", LineHeight * 8.0f, Preview, ui_token::settings::RowGap(LineSpacing)) ||
+	if(!Flow.Control("entity-layer-preview-samples", LineHeight * 8.0f, Preview) ||
 		!Flow.Drawing() || Ui()->DrawingSuppressed())
 		return;
 
@@ -689,7 +690,7 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 	auto RenderSlider = [&](const void *pInputId, int *pValue, const char *pTextId, const char *pTitle) {
 		CUIRect Row, LabelColumn, ControlColumn;
 		// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
-		const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+		const bool HasRow = Flow.Control(pTextId, LineHeight, Row);
 		if(!HasRow)
 			return;
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -718,7 +719,7 @@ void CMenus::RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeig
 	RenderSlider(&s_QmEntityOverlayFreezeAlphaInputId, &g_Config.m_QmEntityOverlayFreezeAlpha, "m_QmEntityOverlayFreezeAlpha", Localize("Freeze opacity"));
 	static CButtonContainer s_QmEntityOverlayFreezeColorId;
 	CUIRect FreezeColorRow;
-	if(Flow.Control("entity-freeze-color", LineHeight, FreezeColorRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("entity-freeze-color", LineHeight, FreezeColorRow))
 	{
 		DoLine_ColorPicker(&s_QmEntityOverlayFreezeColorId, CurrentSettingsContentMetrics(), &FreezeColorRow, Localize("Freeze tile color"), &g_Config.m_QmEntityOverlayFreezeColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmEntityOverlayFreezeColor)), false);
 	}
@@ -745,8 +746,8 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 	{
 		CUIRect Row;
 		// 行距由行自己声明，行后不再补 Space。
-		const bool HasRow = Flow.Control("qm-hitbox-enabled", LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
-		if(HasRow && DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmHitboxMode, "Enable collision hitboxes", Localize("Enable collision hitboxes"), HitboxModeEnabled, &Row))
+		const bool HasRow = Flow.Control("qm-hitbox-enabled", LineHeight, Row);
+		if(HasRow && DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmHitboxMode, "Enable collision hitboxes", Localize("Enable collision hitboxes"), HitboxModeEnabled, &Row))
 		{
 			HitboxModeEnabled ^= 1;
 			g_Config.m_QmHitboxMode = HitboxModeEnabled;
@@ -782,7 +783,7 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 	}
 
 	CUIRect Row, LabelColumn, ControlColumn;
-	if(!Fng && Flow.Control("qm-hitbox-scope", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(!Fng && Flow.Control("qm-hitbox-scope", LineHeight, Row))
 	{
 		static std::vector<const char *> s_HitboxScopeDropDownNames;
 		s_HitboxScopeDropDownNames = {Localize("Self only"), Localize("Self and dummy"), Localize("All players", "Collision hitbox")};
@@ -804,27 +805,27 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 
 	static CButtonContainer s_FreezeColorId;
 	CUIRect s_FreezeColorIdRow;
-	if(Flow.Control("s_FreezeColorId", LineHeight, s_FreezeColorIdRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("s_FreezeColorId", LineHeight, s_FreezeColorIdRow))
 	{
 		CUIRect ColorRow = s_FreezeColorIdRow;
 		DoLine_ColorPicker(&s_FreezeColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Freeze hitbox color"), &g_Config.m_QmHitboxColorFreeze, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHitboxColorFreeze)), false);
 	}
 	static CButtonContainer s_TeeColorId;
 	CUIRect s_TeeColorIdRow;
-	if(!Fng && Flow.Control("s_TeeColorId", LineHeight, s_TeeColorIdRow, ui_token::settings::RowGap(LineSpacing)))
+	if(!Fng && Flow.Control("s_TeeColorId", LineHeight, s_TeeColorIdRow))
 	{
 		CUIRect ColorRow = s_TeeColorIdRow;
 		DoLine_ColorPicker(&s_TeeColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Tee collision color"), &g_Config.m_QmHitboxColorTee, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHitboxColorTee)), false);
 	}
 	static CButtonContainer s_WeaponColorId;
 	CUIRect s_WeaponColorIdRow;
-	if(!Fng && Flow.Control("s_WeaponColorId", LineHeight, s_WeaponColorIdRow, ui_token::settings::RowGap(LineSpacing)))
+	if(!Fng && Flow.Control("s_WeaponColorId", LineHeight, s_WeaponColorIdRow))
 	{
 		CUIRect ColorRow = s_WeaponColorIdRow;
 		DoLine_ColorPicker(&s_WeaponColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Weapon range color"), &g_Config.m_QmHitboxColorWeapon, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHitboxColorWeapon)), false);
 	}
 
-	if(Flow.Control("qm-hitbox-opacity", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("qm-hitbox-opacity", LineHeight, Row))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, "Hitbox line opacity", &LabelColumn, Localize("Hitbox line opacity"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -837,8 +838,8 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, float ContentGap, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWeaponSwitchAnim, "Weapon switch animation", Localize("Weapon switch animation"), &g_Config.m_QmWeaponSwitchAnim);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWeaponReloadAnim, "Play a flip animation while reloading weapons", Localize("Play a flip animation while reloading weapons"), &g_Config.m_QmWeaponReloadAnim);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmWeaponSwitchAnim, "Weapon switch animation", Localize("Weapon switch animation"), &g_Config.m_QmWeaponSwitchAnim, LineHeight, SLabelProperties{}, true, BodySize);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmWeaponReloadAnim, "Play a flip animation while reloading weapons", Localize("Play a flip animation while reloading weapons"), &g_Config.m_QmWeaponReloadAnim, LineHeight, SLabelProperties{}, true, BodySize);
 
 	// 动画参数从属块紧跟两个父开关；不再提前 return，锤子模式独立于动画开关，始终渲染在最后。
 	if(const auto WeaponAnimationRows = SettingsDependentRows::Reveal("weapon-animation", this, Flow, g_Config.m_QmWeaponSwitchAnim || g_Config.m_QmWeaponReloadAnim))
@@ -850,7 +851,7 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 
 			CUIRect Row, LabelColumn, ControlColumn;
 			auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int Min, int Max, const char *pSuffix = "") {
-				const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+				const bool HasRow = Flow.Control(pTextId, LineHeight, Row);
 				if(!HasRow)
 					return;
 				SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -867,7 +868,7 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 
 			if(const auto WeaponSwitchRows = SettingsDependentRows::Reveal("weapon-switch", this, Flow, g_Config.m_QmWeaponSwitchAnim))
 			{
-				if(Flow.Control("qm-weapon-scope", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				if(Flow.Control("qm-weapon-scope", LineHeight, Row))
 				{
 					static std::vector<const char *> s_WeaponSwitchAnimScopeDropDownNames;
 					s_WeaponSwitchAnimScopeDropDownNames = {Localize("Self only"), Localize("Local"), Localize("All players")};
@@ -889,7 +890,7 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 				RenderValue("qmclient-weapon-switch-distance", "Weapon switch distance", &s_QmWeaponSwitchAnimDistanceInputId, &g_Config.m_QmWeaponSwitchAnimDistance, 0, 100);
 				RenderValue("qmclient-weapon-switch-rotation", "Weapon switch rotation", &s_QmWeaponSwitchAnimRotationInputId, &g_Config.m_QmWeaponSwitchAnimRotation, 0, 1440, "deg");
 
-				if(Flow.Control("qm-weapon-easing", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				if(Flow.Control("qm-weapon-easing", LineHeight, Row))
 				{
 					SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 					RenderQmVisualLabel("qmclient-weapon-switch-easing", &LabelColumn, Localize("Weapon switch easing"), BodySize);
@@ -912,7 +913,7 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 	// 不属于上方任何从属块，始终渲染。
 	{
 		CUIRect HammerRow, HammerLabel, HammerControl;
-		const bool HasHammerRow = Flow.Control("qm-weapon-hammer-mode", LineHeight, HammerRow, ui_token::settings::RowGap(LineSpacing));
+		const bool HasHammerRow = Flow.Control("qm-weapon-hammer-mode", LineHeight, HammerRow);
 		if(HasHammerRow)
 		{
 			SplitSettingsControlRow(HammerRow, CurrentSettingsContentMetrics(), &HammerLabel, &HammerControl);
@@ -933,14 +934,14 @@ void CMenus::RenderQmVisualWeaponAnimationContent(CUIRect &Content, float LineHe
 void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmChatBubble, "qmclient-chat-bubble-enable", Localize("Show chat bubbles above players"), &g_Config.m_QmChatBubble);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmChatBubble, "qmclient-chat-bubble-enable", Localize("Show chat bubbles above players"), &g_Config.m_QmChatBubble, LineHeight, SLabelProperties{}, true, BodySize);
 	const auto ChatBubbleRows = SettingsDependentRows::Reveal("chat-bubble", this, Flow, g_Config.m_QmChatBubble);
 	if(!ChatBubbleRows)
 		return;
 
 	CUIRect StyleRow, StyleLabel, StyleControl;
 	// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
-	if(Flow.Control("qm-chat-bubble-style", LineHeight, StyleRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("qm-chat-bubble-style", LineHeight, StyleRow))
 	{
 		SplitSettingsControlRow(StyleRow, CurrentSettingsContentMetrics(), &StyleLabel, &StyleControl);
 		RenderQmVisualLabel("qm-chat-bubble-style-label", &StyleLabel, Localize("Style"), BodySize);
@@ -954,7 +955,7 @@ void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight,
 	}
 
 	CUIRect PreviewRow;
-	if(Flow.Control("qm-chat-bubble-preview", LineHeight * 5.0f, PreviewRow, ui_token::settings::RowGap(LineSpacing)) && Flow.Drawing() && !Ui()->DrawingSuppressed())
+	if(Flow.Control("qm-chat-bubble-preview", LineHeight * 5.0f, PreviewRow) && Flow.Drawing() && !Ui()->DrawingSuppressed())
 	{
 		CUIRect PreviewLabel, Preview;
 		PreviewRow.HSplitTop(LineHeight, &PreviewLabel, &Preview);
@@ -1007,7 +1008,7 @@ void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight,
 
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int Min, int Max, const char *pSuffix = "") {
 		CUIRect Row, LabelColumn, ControlColumn;
-		const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+		const bool HasRow = Flow.Control(pTextId, LineHeight, Row);
 		if(!HasRow)
 			return;
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -1023,7 +1024,7 @@ void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight,
 	RenderValue("qmclient-chat-bubble-font-size", "Font size", &s_QmChatBubbleFontSizeInputId, &g_Config.m_QmChatBubbleFontSize, 8, 32);
 
 	CUIRect Row, LabelColumn, ControlColumn;
-	if(Flow.Control("qm-bubble-animation", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("qm-bubble-animation", LineHeight, Row))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		RenderQmVisualLabel("qmclient-chat-bubble-animation", &LabelColumn, Localize("Animation"), BodySize);
@@ -1043,7 +1044,7 @@ void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight,
 	}
 
 	// 下面这一行自己声明行距，这里不再补边界行距。
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmChatBubbleCustomColors, "qm-chat-bubble-custom-colors", Localize("Use custom colors"), &g_Config.m_QmChatBubbleCustomColors);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmChatBubbleCustomColors, "qm-chat-bubble-custom-colors", Localize("Use custom colors"), &g_Config.m_QmChatBubbleCustomColors, LineHeight, SLabelProperties{}, true, BodySize);
 	const auto BubbleColorsRows = SettingsDependentRows::Reveal("bubble-colors", this, Flow, g_Config.m_QmChatBubbleCustomColors);
 	if(!BubbleColorsRows)
 		return;
@@ -1051,14 +1052,14 @@ void CMenus::RenderQmVisualChatBubbleContent(CUIRect &Content, float LineHeight,
 	static CButtonContainer s_ChatBubbleBgColorId;
 	static CButtonContainer s_ChatBubbleTextColorId;
 	CUIRect s_ChatBubbleBgColorIdRow;
-	if(Flow.Control("s_ChatBubbleBgColorId", LineHeight, s_ChatBubbleBgColorIdRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("s_ChatBubbleBgColorId", LineHeight, s_ChatBubbleBgColorIdRow))
 	{
 		CUIRect ColorRow = s_ChatBubbleBgColorIdRow;
 		// 重置默认值直接取配置项自己的出厂值（CConfig::ms_*），不再手抄一份颜色字面量。
 		DoLine_ColorPicker(&s_ChatBubbleBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmChatBubbleBgColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmChatBubbleBgColor, true)), false, nullptr, true);
 	}
 	CUIRect s_ChatBubbleTextColorIdRow;
-	if(Flow.Control("s_ChatBubbleTextColorId", LineHeight, s_ChatBubbleTextColorIdRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("s_ChatBubbleTextColorId", LineHeight, s_ChatBubbleTextColorIdRow))
 	{
 		CUIRect ColorRow = s_ChatBubbleTextColorIdRow;
 		DoLine_ColorPicker(&s_ChatBubbleTextColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Text color"), &g_Config.m_QmChatBubbleTextColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmChatBubbleTextColor)), false);
@@ -1073,7 +1074,7 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 	Metrics.m_LineSpacing = LineSpacing;
 	const float SmallSize = Metrics.m_SmallSize;
 	static CButtonContainer s_ReaderButtonFocusToggle, s_ClearButtonFocusToggle;
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmFocusMode, "qmclient-focus-mode-enable", Localize("Enable Zen mode"), &g_Config.m_QmFocusMode);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmFocusMode, "qmclient-focus-mode-enable", Localize("Enable Zen mode"), &g_Config.m_QmFocusMode, LineHeight, SLabelProperties{}, true, BodySize);
 	CUIRect Row;
 	// 细调项直接作为「启用禅模式」的从属行：总开关关闭时整组收起，不再经过「个性调整」折叠。
 	if(const auto FocusModeRows = SettingsDependentRows::Reveal("focus-mode", this, Flow, g_Config.m_QmFocusMode != 0))
@@ -1137,7 +1138,7 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 			Metrics);
 	}
 	// 按键行始终可见，方便先绑定再开启禅模式；行距由它自己声明，开启/收起两种状态都和上方保持同一档间隔。
-	if(!Flow.Control("qmclient-focus-mode-key", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(!Flow.Control("qmclient-focus-mode-key", LineHeight, Row))
 		return;
 	CUIRect BindLabel, BindKey;
 	SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &BindLabel, &BindKey);
@@ -1151,12 +1152,12 @@ void CMenus::RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, 
 void CMenus::RenderQmVisualSpectatorModeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCinematicCamera, "qmclient-spectator-smoothing", Localize("Smooth free spectator camera"), &g_Config.m_QmCinematicCamera);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmCinematicCamera, "qmclient-spectator-smoothing", Localize("Smooth free spectator camera"), &g_Config.m_QmCinematicCamera, LineHeight, SLabelProperties{}, true, BodySize);
 	if(const auto CinematicCameraRevealScope = SettingsDependentRows::Reveal("cinematic-camera", this, Flow, g_Config.m_QmCinematicCamera))
 	{
 		static int s_SmoothnessInputId;
 		CUIRect Row, LabelColumn, ControlColumn;
-		const bool HasRow = Flow.Control("qm-spectator-smoothness", LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+		const bool HasRow = Flow.Control("qm-spectator-smoothness", LineHeight, Row);
 		if(!HasRow)
 			return;
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -1172,7 +1173,7 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "", unsigned Flags = 0u) {
 		CUIRect Row, LabelColumn, ControlColumn;
 		// 行距由行自己声明，行后不再补 Space。
-		const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+		const bool HasRow = Flow.Control(pTextId, LineHeight, Row);
 		if(!HasRow)
 			return;
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
@@ -1181,20 +1182,20 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		RenderQmSettingsSliderWithValueInput(pId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly, Flags);
 	};
 	// 各从属行紧跟各自父开关，不能统一堆到「Instant zoom reverse」后面。
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCameraDrift, "Enable camera drift", Localize("Enable camera drift"), &g_Config.m_QmCameraDrift);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmCameraDrift, "Enable camera drift", Localize("Enable camera drift"), &g_Config.m_QmCameraDrift, LineHeight, SLabelProperties{}, true, BodySize);
 	if(const auto DriftRows = SettingsDependentRows::Reveal("drift", this, Flow, g_Config.m_QmCameraDrift))
 	{
 		static int s_QmCameraDriftAmountInputId;
 		static int s_QmCameraDriftSmoothnessInputId;
 		RenderValue("qmclient-camera-drift-intensity", "Drift intensity", &s_QmCameraDriftAmountInputId, &g_Config.m_QmCameraDriftAmount, 0, 200);
 		RenderValue("qmclient-camera-drift-smoothness", "Drift smoothness", &s_QmCameraDriftSmoothnessInputId, &g_Config.m_QmCameraDriftSmoothness, 0, 100, "%");
-		RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCameraDriftReverse, "Drift direction", Localize("Drift direction"), &g_Config.m_QmCameraDriftReverse);
+		DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmCameraDriftReverse, "Drift direction", Localize("Drift direction"), &g_Config.m_QmCameraDriftReverse, LineHeight, SLabelProperties{}, true, BodySize);
 	}
 	const bool Fng = GameClient()->IsFngServer();
 	if(Fng)
 		RenderFngDisabledRow(Flow, "Enable dynamic FOV", Localize("Enable dynamic FOV"), LineHeight, ui_token::settings::RowGap(LineSpacing));
 	else
-		RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmDynamicFov, "Enable dynamic FOV", Localize("Enable dynamic FOV"), &g_Config.m_QmDynamicFov);
+		DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmDynamicFov, "Enable dynamic FOV", Localize("Enable dynamic FOV"), &g_Config.m_QmDynamicFov, LineHeight, SLabelProperties{}, true, BodySize);
 	if(const auto DynamicFovRows = SettingsDependentRows::Reveal("dynamic-fov", this, Flow, !Fng && g_Config.m_QmDynamicFov); !Fng && DynamicFovRows)
 	{
 		static int s_QmDynamicFovAmountInputId;
@@ -1202,13 +1203,13 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		RenderValue("qmclient-camera-dynamic-fov-intensity", "Dynamic FOV intensity", &s_QmDynamicFovAmountInputId, &g_Config.m_QmDynamicFovAmount, 0, 200);
 		RenderValue("qmclient-camera-dynamic-fov-smoothness", "Dynamic FOV smoothness", &s_QmDynamicFovSmoothnessInputId, &g_Config.m_QmDynamicFovSmoothness, 0, 100, "%");
 	}
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmZoomInstantReverse, "Instant zoom reverse", Localize("Instant zoom reverse"), &g_Config.m_QmZoomInstantReverse);
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmZoomInstantReverse, "Instant zoom reverse", Localize("Instant zoom reverse"), &g_Config.m_QmZoomInstantReverse, LineHeight, SLabelProperties{}, true, BodySize);
 	const char *apAspectPresetNames[] = {Localize("Off"), "5:4", "4:3", "3:2", "16:9", "21:9", Localize("Custom")};
 	static CUi::SDropDownState s_AspectPresetDropDownState;
 	static CScrollRegion s_AspectPresetDropDownScrollRegion;
 	s_AspectPresetDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_AspectPresetDropDownScrollRegion;
 	CUIRect Row, LabelColumn, ControlColumn;
-	const bool HasPresetRow = Flow.Control("qm-camera-aspect-preset", LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
+	const bool HasPresetRow = Flow.Control("qm-camera-aspect-preset", LineHeight, Row);
 	bool AspectChanged = false;
 	if(HasPresetRow)
 	{
@@ -1258,9 +1259,10 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		str_format(aAspectInfo, sizeof(aAspectInfo), "%s %.2f:1", Localize("Current aspect ratio:"), EffectiveAspectValue / 100.0f);
 	else
 		str_copy(aAspectInfo, Localize("Current aspect ratio: Show default"), sizeof(aAspectInfo));
-	// Flow.Text 只有行后间距、没有「行前间距」参数：这一行之上的一档仍由上一行补。
-	Flow.Space(ui_token::settings::RowGap(LineSpacing));
-	Flow.Text("qm-camera-effective-aspect", aAspectInfo, 0.0f, BodySize, ui_token::settings::RowGap(LineSpacing), [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, BodySize](const CUIRect &TextRow, const char *pValue) { SLabelProperties Props; Props.m_MaxWidth = TextRow.w; Ui()->DoLabel(&TextRow, pValue, BodySize, TEXTALIGN_ML, Props); });
+	qm_settings_row::NoteRow(Flow, "qm-camera-effective-aspect", aAspectInfo, 0.0f, BodySize, [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, BodySize](const CUIRect &TextRow, const char *pValue) {
+			SLabelProperties Props;
+			Props.m_MaxWidth = TextRow.w;
+			Ui()->DoLabel(&TextRow, pValue, BodySize, TEXTALIGN_ML, Props); });
 	if(AspectChanged && !PrewarmOnly && Flow.Input() && !Ui()->RenderOnly())
 		GameClient()->TClientComponent().QueueAspectApply();
 }

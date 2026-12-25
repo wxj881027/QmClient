@@ -41,7 +41,7 @@ namespace
 					if(Flow.Input())
 						m_Clicks += m_Ui.DoButtonLogic(&m_Button, 0, &Row, BUTTONFLAG_LEFT);
 				}
-				Flow.Text("description", "wrapped", 0, 10, 0, {}, [this](const CUIRect &Text, const char *) { m_Text = Text; });
+				Flow.Text("description", "wrapped", 0, 10, {}, [this](const CUIRect &Text, const char *) { m_Text = Text; });
 				Flow.MeasuredControl("editor", "multiline", 20, 10, 12, 1, 2, Row, {});
 			}
 			Flow.Control("below", 20, Row);

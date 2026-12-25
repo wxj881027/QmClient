@@ -20,7 +20,7 @@ void CMenusSettingsControls::RenderFastPracticeSettings(CSettingsContentLayoutFl
 	// 开练习那一刻。关掉它可以从画面里彻底去掉这个“另一个我”。
 	if(Flow.Control("fast-practice-show-main-world", m_CardMetrics.m_LineHeight, Row))
 	{
-		if(DoSettingsControlsCheckBox(&g_Config.m_QmFastPracticeShowMainWorld, "fast-practice-show-main-world", Localize("Show main-world ghost"), g_Config.m_QmFastPracticeShowMainWorld, &Row, !ReadOnly))
+		if(DoSettingsControlsToggle(&g_Config.m_QmFastPracticeShowMainWorld, "fast-practice-show-main-world", Localize("Show main-world ghost"), g_Config.m_QmFastPracticeShowMainWorld, &Row, !ReadOnly))
 			g_Config.m_QmFastPracticeShowMainWorld ^= 1;
 	}
 
@@ -30,7 +30,7 @@ void CMenusSettingsControls::RenderFastPracticeSettings(CSettingsContentLayoutFl
 	{
 		static int s_MainWorldAlphaInputId;
 		CUIRect LabelColumn, ControlColumn;
-		if(Flow.Control("fast-practice-main-world-alpha", m_CardMetrics.m_LineHeight, Row, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+		if(Flow.Control("fast-practice-main-world-alpha", m_CardMetrics.m_LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, m_CardMetrics, &LabelColumn, &ControlColumn);
 			DoSettingsControlsMenuLabel("fast-practice-main-world-alpha", &LabelColumn, Localize("Main-world ghost opacity"), m_CardMetrics.m_BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -41,15 +41,15 @@ void CMenusSettingsControls::RenderFastPracticeSettings(CSettingsContentLayoutFl
 
 	// 计时与 HUD 上那一行共用 qm_fast_practice_timer：卡片只管开关，时间本身由
 	// 分支世界推进的 tick 累计。
-	if(Flow.Control("fast-practice-timer", m_CardMetrics.m_LineHeight, Row, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("fast-practice-timer", m_CardMetrics.m_LineHeight, Row))
 	{
-		if(DoSettingsControlsCheckBox(&g_Config.m_QmFastPracticeTimer, "fast-practice-timer", Localize("Show practice timer"), g_Config.m_QmFastPracticeTimer, &Row, !ReadOnly))
+		if(DoSettingsControlsToggle(&g_Config.m_QmFastPracticeTimer, "fast-practice-timer", Localize("Show practice timer"), g_Config.m_QmFastPracticeTimer, &Row, !ReadOnly))
 			g_Config.m_QmFastPracticeTimer ^= 1;
 	}
 
-	if(Flow.Control("duo-practice-auto-rescue", m_CardMetrics.m_LineHeight, Row, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("duo-practice-auto-rescue", m_CardMetrics.m_LineHeight, Row))
 	{
-		if(DoSettingsControlsCheckBox(&g_Config.m_QmDuoPracticeAutoRescue, "duo-practice-auto-rescue", Localize("Auto /r when both tees are frozen for over 100 ticks"), g_Config.m_QmDuoPracticeAutoRescue, &Row, !ReadOnly))
+		if(DoSettingsControlsToggle(&g_Config.m_QmDuoPracticeAutoRescue, "duo-practice-auto-rescue", Localize("Auto /r when both tees are frozen for over 100 ticks"), g_Config.m_QmDuoPracticeAutoRescue, &Row, !ReadOnly))
 			g_Config.m_QmDuoPracticeAutoRescue ^= 1;
 	}
 }

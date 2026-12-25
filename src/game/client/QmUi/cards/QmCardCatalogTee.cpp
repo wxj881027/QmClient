@@ -602,26 +602,20 @@ void CMenus::RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMet
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	bool ShouldRefresh = false;
-	const auto Checkbox = [&](const char *pId, const char *pLabel, int *pValue, float Spacing) {
-		CUIRect Row;
-		if(!Flow.Control(pId, TeeMetrics.m_LineHeight, Row, Spacing))
-			return false;
-		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, pValue, pId, pLabel, *pValue, &Row);
-		if(!Changed || !Flow.Input() || Ui()->RenderOnly())
-			return false;
-		*pValue ^= 1;
-		return true;
+	const auto ToggleRow = [&](const char *pId, const char *pLabel, int *pValue, float Spacing) {
+		const bool Changed = DoSettingsFlowToggleRow(Flow, SETTINGS_TEE, -1, -1, pValue, pId, pLabel, pValue, TeeMetrics.m_LineHeight, SLabelProperties{}, true, -1.0f, nullptr, Spacing);
+		return Changed && Flow.Input() && !Ui()->RenderOnly();
 	};
-	ShouldRefresh = Checkbox("tee-download-skins", Localize("Download skins"), &g_Config.m_ClDownloadSkins, 0.0f);
-	ShouldRefresh = Checkbox("tee-download-community-skins", Localize("Download community skins"), &g_Config.m_ClDownloadCommunitySkins, TeeMetrics.m_LineSpacing) || ShouldRefresh;
+	ShouldRefresh = ToggleRow("tee-download-skins", Localize("Download skins"), &g_Config.m_ClDownloadSkins, 0.0f);
+	ShouldRefresh = ToggleRow("tee-download-community-skins", Localize("Download community skins"), &g_Config.m_ClDownloadCommunitySkins, TeeMetrics.m_LineSpacing) || ShouldRefresh;
 	CUIRect DdStatsRow;
-	if(Flow.Control("tee-download-ddstats-skins", TeeMetrics.m_LineHeight, DdStatsRow, TeeMetrics.m_LineSpacing))
+	if(Flow.Control("tee-download-ddstats-skins", TeeMetrics.m_LineHeight, DdStatsRow))
 	{
 		SLabelProperties DdStatsLabelProps;
 		DdStatsLabelProps.m_DisallowNewline = true;
 		DdStatsLabelProps.m_StopAtEnd = true;
 		DdStatsLabelProps.m_MinimumFontSize = 6.0f;
-		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins",
+		const bool Changed = DoSettingsButton_Toggle(SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins",
 			Localize("Download DDStats skins (including unapproved skins)"), g_Config.m_QmDownloadDdStatsSkins, &DdStatsRow, DdStatsLabelProps, true, TeeMetrics.m_SmallSize);
 		if(Changed && Flow.Input() && !Ui()->RenderOnly())
 		{
@@ -629,7 +623,7 @@ void CMenus::RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMet
 			ShouldRefresh = true;
 		}
 	}
-	Checkbox("tee-show-skin-metadata", Localize("Show skin date and author"), &g_Config.m_QmSkinShowMetadata, TeeMetrics.m_LineSpacing);
+	ToggleRow("tee-show-skin-metadata", Localize("Show skin date and author"), &g_Config.m_QmSkinShowMetadata, TeeMetrics.m_LineSpacing);
 	if(ShouldRefresh)
 		RefreshSettingsTeeSkins();
 }
@@ -1231,7 +1225,7 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		if(Target == g_Config.m_ClDummy)
 			GameClient()->m_Emoticon.EyeEmote(EmoteResult.m_Emote);
 	}
-	DoSettingsButton_CheckBox(SETTINGS_TEE, -1, pUseCustomColor, m_Dummy ? "tee-dummy-custom-colors" : "tee-player-custom-colors", Localize("Custom colors"), *pUseCustomColor, &Layout.m_CustomColors);
+	DoSettingsButton_Toggle(SETTINGS_TEE, -1, pUseCustomColor, m_Dummy ? "tee-dummy-custom-colors" : "tee-player-custom-colors", Localize("Custom colors"), *pUseCustomColor, &Layout.m_CustomColors);
 	static CSettingsRowReveal s_aRandomColorReveal[NUM_DUMMIES];
 	static CButtonContainer s_RandomColors;
 	auto &RandomReveal = s_aRandomColorReveal[Target];
@@ -2830,7 +2824,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_aQueueTargets[1], "tee-queue-target-dummy", Localize("Dummy"), QueueDummy == 1, &DummyTarget, TeeMetrics))
 		RequestedTarget = 1;
 	QueueSection.HSplitTop(TeeMetrics.m_LineHeight, &QueueHeader, &QueueSection);
-	if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &QueueEnabled, QueueDummy ? "tee-dummy-skin-queue-enabled" : "tee-player-skin-queue-enabled", Localize("Enable rotation"), QueueEnabled, &QueueHeader))
+	if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, &QueueEnabled, QueueDummy ? "tee-dummy-skin-queue-enabled" : "tee-player-skin-queue-enabled", Localize("Enable rotation"), QueueEnabled, &QueueHeader))
 	{
 		QueueEnabled ^= 1;
 	}
@@ -2896,7 +2890,7 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	// 进图随机起点开关
 	CUIRect RandomJoinRow;
 	QueueSection.HSplitTop(TeeMetrics.m_LineHeight, &RandomJoinRow, &QueueSection);
-	if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, -1, &QueueRandomJoin, QueueDummy ? "tee-dummy-skin-queue-random-join" : "tee-player-skin-queue-random-join", Localize("Random skin on map join"), QueueRandomJoin, &RandomJoinRow, QueueControlLabelProps))
+	if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, -1, &QueueRandomJoin, QueueDummy ? "tee-dummy-skin-queue-random-join" : "tee-player-skin-queue-random-join", Localize("Random skin on map join"), QueueRandomJoin, &RandomJoinRow, QueueControlLabelProps))
 	{
 		QueueRandomJoin ^= 1;
 	}
@@ -3628,7 +3622,7 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 	CUIRect TeeGlowRow;
 	if(Flow.Control("tee-team-glow", TeeMetrics.m_LineHeight, TeeGlowRow))
 	{
-		if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), g_Config.m_QmTeamTeeGlow, &TeeGlowRow) && Flow.Input() && !Ui()->RenderOnly())
+		if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), g_Config.m_QmTeamTeeGlow, &TeeGlowRow) && Flow.Input() && !Ui()->RenderOnly())
 			g_Config.m_QmTeamTeeGlow ^= 1;
 	}
 

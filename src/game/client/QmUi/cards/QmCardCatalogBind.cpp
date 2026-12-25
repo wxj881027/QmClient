@@ -9,6 +9,7 @@
 #include <game/client/QmUi/QmIconSwap.h>
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -280,7 +281,7 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 		State.m_Slot = Slot;
 		State.m_pError = nullptr;
 	}
-	CSettingsContentLayoutFlow Flow(Content);
+	CSettingsContentLayoutFlow Flow(Content, Metrics.m_LineSpacing);
 	CUIRect Selector;
 	bool OpenPicker = false;
 	if(Flow.Control("bind-command-selector", FieldHeight, Selector))
@@ -447,16 +448,15 @@ void CMenus::RenderQmBindCommandEditor(CUIRect &Content, const CBindSlot Slot, c
 		}
 	}
 	Flow.Space(FieldGap);
-	if(State.m_pError != nullptr)
-	{
-		Flow.Text("bind-command-error", Localize(State.m_pError), 0.0f, Metrics.m_SmallSize, ui_token::settings::RowGap(Metrics.m_LineSpacing), [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this, Metrics](const CUIRect &Error, const char *pText) {
-		SLabelProperties Props;
-		Props.m_MaxWidth = Error.w;
-		Props.m_EllipsisAtEnd = true;
-		TextRender()->TextColor(ColorRGBA(1.0f, 0.45f, 0.35f, 1.0f));
-		Ui()->DoLabel(&Error, pText, Metrics.m_SmallSize, TEXTALIGN_ML, Props);
-		TextRender()->TextColor(TextRender()->DefaultTextColor()); }, Metrics.m_RowStep * 2.0f);
-	}
+	static qm_settings_row::SFadeText s_ErrorFade;
+	const char *pError = State.m_pError != nullptr ? Localize(State.m_pError) : "";
+	qm_settings_row::RevealNoteRow(Flow, this, "bind-command-error", State.m_pError != nullptr, pError, s_ErrorFade, 0.0f, Metrics.m_SmallSize, [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this, Metrics](const CUIRect &Error, const char *pText) {
+			SLabelProperties Props;
+			Props.m_MaxWidth = Error.w;
+			Props.m_EllipsisAtEnd = true;
+			TextRender()->TextColor(ColorRGBA(1.0f, 0.45f, 0.35f, 1.0f));
+			Ui()->DoLabel(&Error, pText, Metrics.m_SmallSize, TEXTALIGN_ML, Props);
+			TextRender()->TextColor(TextRender()->DefaultTextColor()); }, Metrics.m_RowStep * 2.0f);
 }
 
 namespace
@@ -608,13 +608,13 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 		RebuildBindOverviewEntries(State, *pBinds);
 	RefreshBindOverviewFilter(State);
 
-	CSettingsContentLayoutFlow Flow(Content);
+	CSettingsContentLayoutFlow Flow(Content, Metrics.m_LineSpacing);
 
 	// 卡片里只说这两档标记的含义，它们都不是错误：一条绑定可以用分号串多个命令；
 	// 同一个命令也可能同时挂在别的键上（合法的双键位）。
 	// 说明行取小字档本身，不再在已解析的小字号上叠比例（测量与绘制共用这一档）。
 	const float HintSize = Metrics.m_SmallSize;
-	Flow.Text("bind-overview-occupancy-hint", Localize("Badges are informational: a bind can chain several commands, and one command can be bound to several keys."), 0.0f, HintSize, ui_token::settings::SubRowGap(Metrics.m_LineSpacing), [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width, FontSize * 1.45f).m_H; }, [this, HintSize](const CUIRect &Row, const char *pText) {
+	qm_settings_row::NoteRow(Flow, "bind-overview-occupancy-hint", Localize("Badges are informational: a bind can chain several commands, and one command can be bound to several keys."), 0.0f, HintSize, [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width, FontSize * 1.45f).m_H; }, [this, HintSize](const CUIRect &Row, const char *pText) {
 			SLabelProperties Props;
 			Props.m_MaxWidth = Row.w;
 			Props.m_EllipsisAtEnd = true;
@@ -706,7 +706,7 @@ void CMenus::RenderQmBindOverviewContent(CUIRect &Content, const bool ReadOnly, 
 	if(Content.w < ui_token::bind_studio::COMPACT_TOOLBAR_BREAKPOINT * Metrics.m_UiScale && State.m_MultiActionCount > 0)
 	{
 		CUIRect CompactConflictRow;
-		if(Flow.Control("bind-overview-compact-conflicts", Metrics.m_ButtonHeight, CompactConflictRow, ui_token::settings::SubRowGap(Metrics.m_LineSpacing)))
+		if(Flow.Control("bind-overview-compact-conflicts", Metrics.m_ButtonHeight, CompactConflictRow))
 		{
 			char aMultiLabel[96];
 			str_format(aMultiLabel, sizeof(aMultiLabel), "%s  ·%d", Localize("Only multi-action"), State.m_MultiActionCount);

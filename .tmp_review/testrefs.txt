@@ -1,0 +1,52 @@
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:32:	EXPECT_EQ(GroupForCommand("+bindmenu practice"), EBindOptionGroup::FAST_PRACTICE);
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:63:		if(str_comp(Entry.m_pCommand, "+bindmenu practice") == 0)
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:70:	EXPECT_EQ(GroupForCommand(qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE)), EBindOptionGroup::FAST_PRACTICE);
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:72:		return str_comp(Action.m_pCommand, qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE)) == 0;
+src/test\unit\qmclient\client\qm_bindwheel_state_test.cpp:19:TEST(QmBindMenu, ParsesAllMenuTypesAndBuildsTriggerCommands)
+src/test\unit\qmclient\client\qm_bindwheel_state_test.cpp:28:		EXPECT_STREQ(qm_bind_menu::TriggerCommand(Menu), qm_bind_menu::TriggerCommand(*Parsed));
+src/test\unit\qmclient\client\qm_bindwheel_state_test.cpp:503:		(int)qm_practice_menu::NUM_OPTIONS, 0, 1.0f, false, qm_bind_menu::EMenu::PRACTICE);
+src/test\unit\qmclient\client\qm_bindwheel_state_test.cpp:526:		(int)qm_practice_menu::NUM_OPTIONS, 0, 1.0f, false, qm_bind_menu::EMenu::PRACTICE, aCategories.data());
+src/test\unit\qmclient\client\qm_bindwheel_state_test.cpp:562:		(int)qm_practice_menu::NUM_OPTIONS, 1.0f, false, qm_bind_menu::EMenu::PRACTICE, aCategories.data());
+src/test\unit\qmclient\client\qm_bindwheel_state_test.cpp:565:		qm_bind_menu::EMenu::PRACTICE, aCategories.data());
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:12333:      "text": "Practice menu hidden entries bitmask",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:16253:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:16288:      "text": "Practice HUD",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:16820:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:24982:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:43805:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:47032:      "text": "Practice HUD",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:50308:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:62915:      "text": "Practice menu",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:73310:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:89307:      "text": "deck:controls-bind-menu",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:96062:      "text": "controls-bind-%d",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:191236:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:191936:      "text": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:236967:      "text": "+bindmenu practice",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:237002:      "text": "+bindmenu practice",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:279123:      "text": "+bindmenu practice 练习菜单 触发键",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:279130:      "text": "Practice menu",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:279137:      "text": "+bindmenu practice 练习菜单 绑定",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:283897:      "text": "+bindmenu practice",
+qmclient_scripts\languages_qmclient\extracted_audit_report.json:291982:      "text": "在「设置 → 控制 → 快速练习」卡片里可以关闭主世界影子、调整它的不透明度、打开练习计时，并为练习命令逐条绑定按键；同一卡片里的「练习菜单」行可绑定呼出练习菜单的按键。绑定行与练习快捷菜单共用同一份条目，按下绑定键即发送对应命令，不必打开聊天框。练习菜单会包含普通练习的常用条目，快速练习再额外加入分支世界专属动作。在 Bind Menus 页面的「Practice HUD」卡片里可以预览练习 HUD，并用选项池选择包含或隐藏哪些条目。计时以分支世界推进的 tick 累计，救援、传送和重开后从零开始。",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:7634:      "key": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:7641:      "key": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:7648:      "key": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:7655:      "key": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:7662:      "key": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:7669:      "key": "Bind Menus",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:51853:      "key": "Practice HUD",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:51860:      "key": "Practice HUD",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:51867:      "key": "Practice menu",
+qmclient_scripts\languages_qmclient\extracted_records_cache.json:51874:      "key": "Practice menu hidden entries bitmask",
+qmclient_scripts\languages_qmclient\extracted_strings.txt:638:Bind Menus
+qmclient_scripts\languages_qmclient\extracted_strings.txt:4081:Practice HUD
+qmclient_scripts\languages_qmclient\extracted_strings.txt:4082:Practice menu
+qmclient_scripts\languages_qmclient\extracted_strings.txt:4083:Practice menu hidden entries bitmask
+qmclient_scripts\languages_qmclient\tests\test_indirect_localization_contract.py:32:                "Bind Menus", "War List", "Status Bar",
+qmclient_scripts\languages_qmclient\tests\test_source_keys.py:198:            {"Bind Menus", "War List", "Status Bar"},
+qmclient_scripts\languages_qmclient\translations\i18n\misc.toml:21492:key = "Practice HUD"
+qmclient_scripts\languages_qmclient\translations\i18n\qmclient.toml:49358:key = "Practice menu"
+qmclient_scripts\languages_qmclient\translations\i18n\qmclient.toml:49374:key = "Practice menu hidden entries bitmask"
+qmclient_scripts\languages_qmclient\translations\i18n\qmclient.toml:49390:key = "Practice menu layout: 0 = radial wheel, 1 = compact panel"
+qmclient_scripts\languages_qmclient\translations\i18n\tclient.toml:1144:key = "Bind Menus"

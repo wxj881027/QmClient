@@ -34,7 +34,7 @@ void CMenus::RenderQmFunctionAutoReplyContent(CUIRect &Content, bool PrewarmOnly
 	};
 	const auto StatusReply = [&](const char *pToggleId, const char *pInputId, const char *pLabel, int &Enabled, CLineInput &Reply, const char *pHint) {
 		if(Flow.Control(pToggleId, Metrics.m_LineHeight, Row, RowGap))
-			RenderQmFunctionCheckbox(&Enabled, pToggleId, pLabel, &Enabled, &Row, PrewarmOnly);
+			RenderQmFunctionToggle(&Enabled, pToggleId, pLabel, &Enabled, &Row, PrewarmOnly);
 		if(const auto ReplyRows = SettingsDependentRows::Reveal(pToggleId, this, Flow, Enabled))
 			ReplyInput(pInputId, Reply, pHint);
 	};
@@ -44,14 +44,14 @@ void CMenus::RenderQmFunctionAutoReplyContent(CUIRect &Content, bool PrewarmOnly
 	StatusReply("tclient-auto-reply-minimized", "tclient-auto-reply-minimized-message", Localize("Automatically reply while the window is unfocused"), g_Config.m_QmAutoReplyMinimized, s_MinimizedReply, Localize("I am away from the game window"));
 
 	if(Flow.Control("qm-qiafen-enabled", Metrics.m_LineHeight, Row, RowGap))
-		RenderQmFunctionCheckbox(&g_Config.m_QmQiaFenEnabled, "qm-qiafen-enabled", Localize("Whisper the Qiafen inviter and append Qia to my name"), &g_Config.m_QmQiaFenEnabled, &Row, PrewarmOnly,
+		RenderQmFunctionToggle(&g_Config.m_QmQiaFenEnabled, "qm-qiafen-enabled", Localize("Whisper the Qiafen inviter and append Qia to my name"), &g_Config.m_QmQiaFenEnabled, &Row, PrewarmOnly,
 			Localize("Matches public invitations only. After sending a whisper, the sending account adds Qia once if its name has room. Both accounts share a 600-second cooldown."));
 	if(const auto QiaFenRows = SettingsDependentRows::Reveal("qm-qiafen-enabled", this, Flow, g_Config.m_QmQiaFenEnabled))
 	{
 		static CLineInput s_QiaFenReply(g_Config.m_QmQiaFenMessage, sizeof(g_Config.m_QmQiaFenMessage));
 		ReplyInput("qm-qiafen-message", s_QiaFenReply, Localize("Qiafen whisper text"));
 		if(Flow.Control("qm-qiafen-use-dummy", Metrics.m_LineHeight, Row, SubRowGap))
-			RenderQmFunctionCheckbox(&g_Config.m_QmQiaFenUseDummy, "qm-qiafen-use-dummy", Localize("Reply with dummy"), &g_Config.m_QmQiaFenUseDummy, &Row, PrewarmOnly);
+			RenderQmFunctionToggle(&g_Config.m_QmQiaFenUseDummy, "qm-qiafen-use-dummy", Localize("Reply with dummy"), &g_Config.m_QmQiaFenUseDummy, &Row, PrewarmOnly);
 	}
 
 	if(Flow.Control("qm-auto-reply-cooldown", Metrics.m_LineHeight, Row, RowGap))

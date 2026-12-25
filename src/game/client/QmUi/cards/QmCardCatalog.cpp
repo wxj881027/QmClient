@@ -19,11 +19,11 @@
 #include <optional>
 #include <utility>
 
-SettingsDependentRows SettingsDependentRows::Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible)
+SettingsDependentRows SettingsDependentRows::Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible, float IndentOverride, float LineSpacing)
 {
 	const auto *pRuntime = pMenus->GameClient()->UiRuntimeV2();
 	const SSettingsContentMetrics Metrics = pMenus->CurrentSettingsContentMetrics();
-	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, Metrics.m_UiScale, pRuntime->FrameClock().m_FrameId, ui_token::settings::SubRowIndent(Metrics.m_BodySize), Metrics.m_LineSpacing);
+	return Reveal(pId, pMenus->Ui(), Flow, Visible, pMenus->Ui()->RenderOnly() ? 0.0f : pRuntime->FrameDt(), g_Config.m_QmUiMotionLevel, Metrics.m_UiScale, pRuntime->FrameClock().m_FrameId, IndentOverride, LineSpacing >= 0.0f ? LineSpacing : Metrics.m_LineSpacing);
 }
 
 namespace qm_card_catalog
@@ -144,7 +144,7 @@ namespace qm_card_catalog
 	{
 		if(Ctx.m_pMenus == nullptr || !Out.m_RenderMeasured)
 			return;
-		qm_settings_content::UseDeclaredContent(Out, Ctx.m_UiContext.m_pUi, QmCardRenderHook::TextRenderer(Ctx.m_pMenus));
+		qm_settings_content::UseDeclaredContent(Out, Ctx.m_UiContext.m_pUi, QmCardRenderHook::TextRenderer(Ctx.m_pMenus), Ctx.m_Metrics.m_LineSpacing);
 	}
 	void MakeModuleCard(
 		const SQmCardBuildContext &Ctx,

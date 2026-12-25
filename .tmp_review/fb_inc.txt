@@ -1,0 +1,1 @@
+src\game\client\QmUi\cards\QmCardCatalogSearch.cpp:63:#include "QmCardSearch/QmCardCatalogFallback.inc"

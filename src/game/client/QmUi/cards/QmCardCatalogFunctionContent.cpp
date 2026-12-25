@@ -56,8 +56,8 @@ void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeigh
 	CUIRect Row;
 	// 旧配置中总开关和表情开关可能只有一个开启，不能替只发文字的玩家打开表情。
 	const bool Enabled = g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon;
-	if(Flow.Control("gores-actor-emoticon", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)) &&
-		DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY,
+	if(Flow.Control("gores-actor-emoticon", LineHeight, Row) &&
+		DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY,
 			&g_Config.m_QmFreezeChatEnabled, "qmclient-gores-actor-emoticon", Localize("Send emoticon in water"),
 			Enabled, &Row, {}, !PrewarmOnly && !Ui()->RenderOnly()))
 	{
@@ -66,11 +66,11 @@ void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeigh
 	}
 	if(const auto EmoticonRows = SettingsDependentRows::Reveal("gores-actor-emoticon", this, Flow, g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon))
 	{
-		if(Flow.Control("gores-actor-emoticon-id", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("gores-actor-emoticon-id", LineHeight, Row))
 			DoSettingsScrollbarOption(SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, "qmclient-gores-actor-emoticon-id", &g_Config.m_QmFreezeChatEmoticonId, &g_Config.m_QmFreezeChatEmoticonId, &Row, Localize("Emoticon ID"), 0, 15);
 	}
 	if(Flow.Control("qm-gores-rescue-enabled", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmFunctionCheckbox(&g_Config.m_QmGoresRescueEnabled, "qm-gores-rescue-enabled", Localize("Whisper the nearest unfrozen teammate in Gores"), &g_Config.m_QmGoresRescueEnabled, &Row, PrewarmOnly,
+		RenderQmFunctionToggle(&g_Config.m_QmGoresRescueEnabled, "qm-gores-rescue-enabled", Localize("Whisper the nearest unfrozen teammate in Gores"), &g_Config.m_QmGoresRescueEnabled, &Row, PrewarmOnly,
 			Localize("After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."));
 	if(const auto RescueRows = SettingsDependentRows::Reveal("qm-gores-rescue-enabled", this, Flow, g_Config.m_QmGoresRescueEnabled))
 	{
@@ -91,35 +91,35 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 	static CButtonContainer s_ReaderButtonGoresToggle, s_ClearButtonGoresToggle;
 	CUIRect Row, BindLabel, BindKey;
 	// 行距由每行自己声明（声明阶段记到上一行末尾），行后不再补 Space，卡底不会多留一档。
-	auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
+		if(Flow.Control(pTextId, LineHeight, Row))
+			RenderQmFunctionToggle(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
 	};
-	RenderCheckbox(&g_Config.m_QmGores, "qmclient-gores-enable", "Enable Gores mode", &g_Config.m_QmGores);
+	RenderToggle(&g_Config.m_QmGores, "qmclient-gores-enable", "Enable Gores mode", &g_Config.m_QmGores);
 	const bool Fng = GameClient()->IsFngServer();
 	if(Fng)
 		RenderFngDisabledRow(Flow, "qmclient-gores-auto-weapon-switch", Localize("Auto weapon switch"), LineHeight, ui_token::settings::RowGap(LineSpacing));
 	// Gores 选项从属于总开关，仅启用 Gores 模式时才展示，之后才轮到自动启用开关。
 	if(const auto GoresOptionsRows = SettingsDependentRows::Reveal("gores-options", this, Flow, g_Config.m_QmGores))
 	{
-		if(!Fng && Flow.Control("qmclient-gores-auto-weapon-switch", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmGoresAutoWeaponSwitch, "qmclient-gores-auto-weapon-switch", Localize("Auto weapon switch"), &g_Config.m_QmGoresAutoWeaponSwitch, &Row, PrewarmOnly);
-		if(Flow.Control("qmclient-gores-fast-input", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmGoresFastInput, "qmclient-gores-fast-input", Localize("Auto-toggle fast input"), &g_Config.m_QmGoresFastInput, &Row, PrewarmOnly);
-		if(Flow.Control("qmclient-gores-fast-input-others", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmGoresFastInputOthers, "qmclient-gores-fast-input-others", Localize("Auto-toggle fast input others"), &g_Config.m_QmGoresFastInputOthers, &Row, PrewarmOnly);
-		if(!Fng && Flow.Control("qmclient-gores-disable-if-weapons", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmGoresDisableIfWeapons, "qmclient-gores-disable-if-weapons", Localize("Disable after picking up other weapons"), &g_Config.m_QmGoresDisableIfWeapons, &Row, PrewarmOnly);
-		if(Flow.Control("qmclient-gores-disable-dummy-hammer", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmGoresDisableDummyHammer, "qmclient-gores-disable-dummy-hammer", Localize("Temporarily disable dummy hammering"), &g_Config.m_QmGoresDisableDummyHammer, &Row, PrewarmOnly);
-		if(Flow.Control("qmclient-gores-hide-guides", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmGoresHideGuides, "qmclient-gores-hide-guides", Localize("Hide guide lines"), &g_Config.m_QmGoresHideGuides, &Row, PrewarmOnly);
-		if(!Fng && Flow.Control("qmclient-gores-suppress-switch-anim", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmGoresSuppressSwitchAnim, "qmclient-gores-suppress-switch-anim", Localize("Skip switch animation when hammering"), &g_Config.m_QmGoresSuppressSwitchAnim, &Row, PrewarmOnly);
+		if(!Fng && Flow.Control("qmclient-gores-auto-weapon-switch", LineHeight, Row))
+			RenderQmFunctionToggle(&g_Config.m_QmGoresAutoWeaponSwitch, "qmclient-gores-auto-weapon-switch", Localize("Auto weapon switch"), &g_Config.m_QmGoresAutoWeaponSwitch, &Row, PrewarmOnly);
+		if(Flow.Control("qmclient-gores-fast-input", LineHeight, Row))
+			RenderQmFunctionToggle(&g_Config.m_QmGoresFastInput, "qmclient-gores-fast-input", Localize("Auto-toggle fast input"), &g_Config.m_QmGoresFastInput, &Row, PrewarmOnly);
+		if(Flow.Control("qmclient-gores-fast-input-others", LineHeight, Row))
+			RenderQmFunctionToggle(&g_Config.m_QmGoresFastInputOthers, "qmclient-gores-fast-input-others", Localize("Auto-toggle fast input others"), &g_Config.m_QmGoresFastInputOthers, &Row, PrewarmOnly);
+		if(!Fng && Flow.Control("qmclient-gores-disable-if-weapons", LineHeight, Row))
+			RenderQmFunctionToggle(&g_Config.m_QmGoresDisableIfWeapons, "qmclient-gores-disable-if-weapons", Localize("Disable after picking up other weapons"), &g_Config.m_QmGoresDisableIfWeapons, &Row, PrewarmOnly);
+		if(Flow.Control("qmclient-gores-disable-dummy-hammer", LineHeight, Row))
+			RenderQmFunctionToggle(&g_Config.m_QmGoresDisableDummyHammer, "qmclient-gores-disable-dummy-hammer", Localize("Temporarily disable dummy hammering"), &g_Config.m_QmGoresDisableDummyHammer, &Row, PrewarmOnly);
+		if(Flow.Control("qmclient-gores-hide-guides", LineHeight, Row))
+			RenderQmFunctionToggle(&g_Config.m_QmGoresHideGuides, "qmclient-gores-hide-guides", Localize("Hide guide lines"), &g_Config.m_QmGoresHideGuides, &Row, PrewarmOnly);
+		if(!Fng && Flow.Control("qmclient-gores-suppress-switch-anim", LineHeight, Row))
+			RenderQmFunctionToggle(&g_Config.m_QmGoresSuppressSwitchAnim, "qmclient-gores-suppress-switch-anim", Localize("Skip switch animation when hammering"), &g_Config.m_QmGoresSuppressSwitchAnim, &Row, PrewarmOnly);
 	}
-	RenderCheckbox(&g_Config.m_QmGoresAutoEnable, "qmclient-gores-auto-enable", "Auto enable in Gores mode", &g_Config.m_QmGoresAutoEnable);
+	RenderToggle(&g_Config.m_QmGoresAutoEnable, "qmclient-gores-auto-enable", "Auto enable in Gores mode", &g_Config.m_QmGoresAutoEnable);
 
-	if(!Flow.Control("qmclient-gores-mode-key", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(!Flow.Control("qmclient-gores-mode-key", LineHeight, Row))
 		return;
 	SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &BindLabel, &BindKey);
 	DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-gores-mode-key", &BindLabel, Localize("Gores mode key"), BodySize, TEXTALIGN_ML, {}, (int)BindLabel.w);
@@ -138,13 +138,13 @@ void CMenus::RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeigh
 	static ui_widget::SPasswordFieldState s_AxiomMainPasswordState, s_AxiomDummyPasswordState;
 	CUIRect Row, LabelColumn, ControlColumn;
 	// Axiom 服专属：移动方块/水预测、自动登录与官网入口都集中在这张卡。
-	auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
+		if(Flow.Control(pTextId, LineHeight, Row))
+			RenderQmFunctionToggle(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
 	};
-	RenderCheckbox(&g_Config.m_QmAxiomQuadPrediction, "qmclient-axiom-gores-quad-prediction", "Moving block and freeze prediction (experimental)", &g_Config.m_QmAxiomQuadPrediction);
-	RenderCheckbox(&g_Config.m_QmMovingTilesEntities, "qmclient-axiom-gores-moving-tiles-entities", "Show moving tiles in entities", &g_Config.m_QmMovingTilesEntities);
-	RenderCheckbox(&g_Config.m_QmAxiomAutoLogin, "qmclient-axiom-gores-auto-login", "Auto login Axiom server", &g_Config.m_QmAxiomAutoLogin);
+	RenderToggle(&g_Config.m_QmAxiomQuadPrediction, "qmclient-axiom-gores-quad-prediction", "Moving block and freeze prediction (experimental)", &g_Config.m_QmAxiomQuadPrediction);
+	RenderToggle(&g_Config.m_QmMovingTilesEntities, "qmclient-axiom-gores-moving-tiles-entities", "Show moving tiles in entities", &g_Config.m_QmMovingTilesEntities);
+	RenderToggle(&g_Config.m_QmAxiomAutoLogin, "qmclient-axiom-gores-auto-login", "Auto login Axiom server", &g_Config.m_QmAxiomAutoLogin);
 	const char *pAxiomHelp = Localize("Your account is your in-game name — register it on the Axiom website. Fill in the registered main and dummy passwords. This option does not register accounts.");
 	if(!Flow.Declaring())
 		GameClient()->m_Tooltips.DoToolTipForRect(&g_Config.m_QmAxiomAutoLogin, &Row, pAxiomHelp);
@@ -155,7 +155,7 @@ void CMenus::RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeigh
 	{
 		IUiContext TextInputCtx = SettingsUiContext("settings_qmclient_axiom_gores_text_inputs", BodySize / ui_token::font::BODY);
 		auto RenderPassword = [&](const char *pTextId, const char *pText, CLineInput &Input, ui_widget::SPasswordFieldState &State) {
-			if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+			if(!Flow.Control(pTextId, LineHeight, Row))
 				return;
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -172,7 +172,7 @@ void CMenus::RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeigh
 	}
 
 	// Axiom 官网入口：注册账号、找回密码都从这里进；按钮贴控制列右边缘。
-	if(Flow.Control("qmclient-axiom-gores-website", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("qmclient-axiom-gores-website", LineHeight, Row))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-axiom-gores-website", &LabelColumn, Localize("Axiom website"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -192,13 +192,13 @@ void CMenus::RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight
 	static CButtonContainer s_ReaderButtonSoloSplitLeave, s_ClearButtonSoloSplitLeave;
 	static const void *s_RestoreTeamInputId = &s_RestoreTeamInputId;
 	CUIRect Row, BindLabel, BindKey, LabelColumn, ControlColumn;
-	auto RenderCheckbox = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+	auto RenderToggle = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
+		if(Flow.Control(pTextId, LineHeight, Row))
+			RenderQmFunctionToggle(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
 	};
-	RenderCheckbox(&g_Config.m_QmSoloSplitLinkDummy, "qmclient-solo-split-link-dummy", "Auto-connect dummy", &g_Config.m_QmSoloSplitLinkDummy);
-	RenderCheckbox(&g_Config.m_QmSoloSplitAutoTeamLock, "qmclient-solo-split-auto-team-lock", "Lock team", &g_Config.m_QmSoloSplitAutoTeamLock);
-	if(Flow.Control("qmclient-solo-split-restore-team", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	RenderToggle(&g_Config.m_QmSoloSplitLinkDummy, "qmclient-solo-split-link-dummy", "Auto-connect dummy", &g_Config.m_QmSoloSplitLinkDummy);
+	RenderToggle(&g_Config.m_QmSoloSplitAutoTeamLock, "qmclient-solo-split-auto-team-lock", "Lock team", &g_Config.m_QmSoloSplitAutoTeamLock);
+	if(Flow.Control("qmclient-solo-split-restore-team", LineHeight, Row))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-solo-split-restore-team", &LabelColumn, Localize("Team when leaving solo split"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -206,7 +206,7 @@ void CMenus::RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight
 		RenderQmSettingsSliderWithValueInput(s_RestoreTeamInputId, ControlColumn, &g_Config.m_QmSoloSplitRestoreTeam, 0, 63, "", PrewarmOnly);
 	}
 
-	if(Flow.Control("qmclient-solo-split-key-mode", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("qmclient-solo-split-key-mode", LineHeight, Row))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn, ESettingsControlWidth::LONG_CHOICE);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-solo-split-key-mode", &LabelColumn, Localize("Solo split key"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -217,7 +217,7 @@ void CMenus::RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight
 			g_Config.m_QmSoloSplitKeyMode = Selected;
 	}
 	auto RenderBind = [&](const char *pCommand, const char *pTextId, const char *pText, CButtonContainer &Reader, CButtonContainer &Clear) {
-		if(!Flow.Control(pTextId, LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(!Flow.Control(pTextId, LineHeight, Row))
 			return;
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &BindLabel, &BindKey);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &BindLabel, pText, BodySize, TEXTALIGN_ML, {}, (int)BindLabel.w);
@@ -240,18 +240,18 @@ void CMenus::RenderQmFunctionJumpHintContent(CUIRect &Content, float LineHeight,
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row, LabelColumn, ControlColumn;
-	if(Flow.Control("RenderQmFunctionJumpHintContent-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("RenderQmFunctionJumpHintContent-1", LineHeight, Row))
 	{
-		RenderQmFunctionCheckbox(&g_Config.m_QmJumpHint, "Position jump hint", Localize("Position jump hint"), &g_Config.m_QmJumpHint, &Row, PrewarmOnly);
+		RenderQmFunctionToggle(&g_Config.m_QmJumpHint, "Position jump hint", Localize("Position jump hint"), &g_Config.m_QmJumpHint, &Row, PrewarmOnly);
 	}
 
 	static CButtonContainer s_QmJumpHintColorId;
 	// 色块行只按按钮高度占位、行距自己声明：ConsumedHeight 自带的那档行尾间距会和下一行叠成双倍。
-	if(Flow.Control("color", CurrentSettingsContentMetrics().m_ButtonHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("color", CurrentSettingsContentMetrics().m_ButtonHeight, Row))
 		DoLine_ColorPicker(&s_QmJumpHintColorId, CurrentSettingsContentMetrics(), &Row, Localize("Text color"), &g_Config.m_QmJumpHintColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmJumpHintColor)), false);
 
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control(pTextId, LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -289,13 +289,13 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 	if(Disabled || !TrajectoryOptionsRows)
 		return;
 
-	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-2", LineHeight, Row))
 	{
-		RenderQmFunctionCheckbox(&g_Config.m_QmWeaponTrajectoryGun, "qmclient-weapon-trajectory-gun", Localize("Pistol guide line"), &g_Config.m_QmWeaponTrajectoryGun, &Row, PrewarmOnly);
+		RenderQmFunctionToggle(&g_Config.m_QmWeaponTrajectoryGun, "qmclient-weapon-trajectory-gun", Localize("Pistol guide line"), &g_Config.m_QmWeaponTrajectoryGun, &Row, PrewarmOnly);
 	}
-	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-3", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-3", LineHeight, Row))
 	{
-		RenderQmFunctionCheckbox(&g_Config.m_QmWeaponTrajectoryNinja, "qmclient-weapon-trajectory-ninja", Localize("Predict ninja path"), &g_Config.m_QmWeaponTrajectoryNinja, &Row, PrewarmOnly);
+		RenderQmFunctionToggle(&g_Config.m_QmWeaponTrajectoryNinja, "qmclient-weapon-trajectory-ninja", Localize("Predict ninja path"), &g_Config.m_QmWeaponTrajectoryNinja, &Row, PrewarmOnly);
 	}
 
 	float SectionReveal = 0.0f;
@@ -305,10 +305,10 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 
 	static CButtonContainer s_WeaponTrajectoryColorId;
 	// 同上：行距由色块行自己声明，高度只占按钮本身。
-	if(Flow.Control("color", CurrentSettingsContentMetrics().m_ButtonHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("color", CurrentSettingsContentMetrics().m_ButtonHeight, Row))
 		DoLine_ColorPicker(&s_WeaponTrajectoryColorId, CurrentSettingsContentMetrics(), &Row, Localize("Guide line color"), &g_Config.m_QmWeaponTrajectoryColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmWeaponTrajectoryColor)), false);
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control(pTextId, LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -336,7 +336,7 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 	CUIRect Row, LabelColumn, ControlColumn;
 	// 行距由行自己声明，行后不再补 Space：组和普通行共用同一条规则。
 	auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control(pTextId, LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -345,7 +345,7 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 		}
 	};
 	auto RenderText = [&](const char *pTextId, const char *pText, CLineInput *pInput, const char *pPlaceholder) {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control(pTextId, LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pTextId, &LabelColumn, Localize(pText), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -355,8 +355,8 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 	};
 
 	auto RenderToggle = [&](const char *pTextId, const char *pText, int *pValue) {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(pValue, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+		if(Flow.Control(pTextId, LineHeight, Row))
+			RenderQmFunctionToggle(pValue, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
 	};
 
 	static int s_QmFriendAutoFollowDelayInputId;
@@ -439,13 +439,13 @@ void CMenus::RenderQmFunctionEmoticonsContent(CUIRect &Content, float LineHeight
 	static CButtonContainer s_ReaderButtonLaunchEmote;
 	static CButtonContainer s_ClearButtonLaunchEmote;
 	CUIRect Row;
-	if(Flow.Control("emoticon-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmFunctionCheckbox(&g_Config.m_QmShowOtherSuperEmotes, "Show other players' large emoticons", Localize("Show other players' large emoticons"), &g_Config.m_QmShowOtherSuperEmotes, &Row, false);
-	if(Flow.Control("emoticon-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmFunctionCheckbox(&g_Config.m_QmShowOtherLaunchEmotes, "Show other players' launched emoticons", Localize("Show other players' launched emoticons"), &g_Config.m_QmShowOtherLaunchEmotes, &Row, false);
-	if(Flow.Control("emoticon-shadow", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmFunctionCheckbox(&g_Config.m_QmEmoticonShadow, "Emoticon shadow", Localize("Emoticon shadow"), &g_Config.m_QmEmoticonShadow, &Row, false, Localize("Draw shadow behind emote"));
-	if(Flow.Control("qmclient-emoticon-projectile-duration", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("emoticon-1", LineHeight, Row))
+		RenderQmFunctionToggle(&g_Config.m_QmShowOtherSuperEmotes, "Show other players' large emoticons", Localize("Show other players' large emoticons"), &g_Config.m_QmShowOtherSuperEmotes, &Row, false);
+	if(Flow.Control("emoticon-2", LineHeight, Row))
+		RenderQmFunctionToggle(&g_Config.m_QmShowOtherLaunchEmotes, "Show other players' launched emoticons", Localize("Show other players' launched emoticons"), &g_Config.m_QmShowOtherLaunchEmotes, &Row, false);
+	if(Flow.Control("emoticon-shadow", LineHeight, Row))
+		RenderQmFunctionToggle(&g_Config.m_QmEmoticonShadow, "Emoticon shadow", Localize("Emoticon shadow"), &g_Config.m_QmEmoticonShadow, &Row, false, Localize("Draw shadow behind emote"));
+	if(Flow.Control("qmclient-emoticon-projectile-duration", LineHeight, Row))
 	{
 		CUIRect Label, Control;
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &Label, &Control);
@@ -454,7 +454,7 @@ void CMenus::RenderQmFunctionEmoticonsContent(CUIRect &Content, float LineHeight
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_ProjectileDurationId, &Row, &g_Config.m_QmEmoticonProjectileDuration, &Label);
 		RenderQmSettingsSliderWithValueInput(&s_ProjectileDurationId, Control, &g_Config.m_QmEmoticonProjectileDuration, 1, 10, " s", Ui()->RenderOnly());
 	}
-	if(Flow.Control("emoticon-launch-key", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("emoticon-launch-key", LineHeight, Row))
 		RenderQmHudKeyBindRow(Row, s_ReaderButtonLaunchEmote, s_ClearButtonLaunchEmote,
 			Localize("Launch emote key"), "toggle_emote_launcher", LineHeight, BodySize, 0, ResolveSettingsControlRowLayout(Row, CurrentSettingsContentMetrics()).m_ControlRect.x - Row.x);
 }

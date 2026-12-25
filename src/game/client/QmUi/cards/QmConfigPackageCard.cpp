@@ -12,6 +12,7 @@
 
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/chat.h>
@@ -192,24 +193,22 @@ bool qm_card_catalog::QmCardRenderHook::BuildConfigFilesCard(const SQmCardBuildC
 		const bool Interactive = AcceptsInput && !State.m_RestorePending;
 		const float RowHeight = Metrics.m_ButtonHeight;
 		const auto RowAction = [&](const char *pId, float Rows, auto &&Action) {
-			CUIRect Rect;
-			if(Flow.Control(pId, Rows * RowHeight + (Rows - 1.0f) * Metrics.m_LineSpacing, Rect))
-				Action(Rect);
-			Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+			qm_settings_row::CSettingsRow Row(Flow, pId, Rows * RowHeight + (Rows - 1.0f) * Metrics.m_LineSpacing);
+			if(Row)
+				Action(Row.Get());
 		};
 		// 列表行按胶囊行渲染：高度按整数行派生（PaddedRowsHeight），与 CListBox 的自适应上限
 		// 同源；行数取实际条目数，空列表不占高度（留一块没有背景的空面板没有意义），
 		// 所以容器内边距也一并随行数走：0 行时留白为 0，不会凭空多出一小块面板。
 		const auto ListRowAction = [&](const char *pId, int ItemCount, int MaxRows, auto &&Action) {
-			CUIRect Rect;
 			const int Rows = ui_token::list::VisibleRows(ItemCount, 1, 1, MaxRows);
 			const float Padding = Rows > 0 ? ui_token::list::ContainerPadding(RowHeight) : 0.0f;
-			if(Flow.Control(pId, ui_token::list::PaddedRowsHeight(Rows, RowHeight, ui_token::list::ROW_SPACING, Padding), Rect))
-				Action(Rect, Rows, Padding);
-			Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
+			qm_settings_row::CSettingsRow Row(Flow, pId, ui_token::list::PaddedRowsHeight(Rows, RowHeight, ui_token::list::ROW_SPACING, Padding));
+			if(Row)
+				Action(Row.Get(), Rows, Padding);
 		};
 		const auto Text = [&](const char *pId, const char *pValue, float Rows = 1) {
-			Flow.Text(pId, pValue, 0.0f, Metrics.m_BodySize, ui_token::settings::RowGap(Metrics.m_LineSpacing), [pMenus](const char *pText, float Width, float FontSize) { return pMenus->TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [pMenus, Metrics](const CUIRect &Rect, const char *pText) { pMenus->Ui()->DoLabel(&Rect, pText, Metrics.m_BodySize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w, .m_EnableWidthCheck = false}); }, Rows * RowHeight + (Rows - 1) * Metrics.m_LineSpacing);
+			qm_settings_row::NoteRow(Flow, pId, pValue, 0.0f, Metrics.m_BodySize, [pMenus](const char *pText, float Width, float FontSize) { return pMenus->TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [pMenus, Metrics](const CUIRect &Rect, const char *pText) { pMenus->Ui()->DoLabel(&Rect, pText, Metrics.m_BodySize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w, .m_EnableWidthCheck = false}); }, Rows * RowHeight + (Rows - 1) * Metrics.m_LineSpacing);
 		};
 		// 图标类动作：方形图标按钮 + 悬停气泡，与全仓刷新/复制按钮同一入口。
 		const auto IconAction = [pMenus, pTooltips, Interactive](CButtonContainer *pButton, const char *pId, const char *pTooltip, const CUIRect &Rect, EQmIcon Icon, const char *pFallback) {

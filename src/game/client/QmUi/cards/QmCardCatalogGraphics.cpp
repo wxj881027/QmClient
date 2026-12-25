@@ -30,6 +30,7 @@
 #include <game/client/QmUi/SettingsIconOptions.h>
 #include <game/client/QmUi/SettingsLabelMetadata.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -261,7 +262,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		}
 
 		}
-		if(Flow.Control("graphics-current-mode", GraphicsMetrics.m_LineHeight, ModeLabel, ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing)))
+		if(Flow.Control("graphics-current-mode", GraphicsMetrics.m_LineHeight, ModeLabel))
 		{
 			int G = std::gcd(g_Config.m_GfxScreenWidth, g_Config.m_GfxScreenHeight);
 			const int AspectGcd = G > 0 ? G : 1;
@@ -275,7 +276,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			Ui()->DoLabel(&CurrentValue, aBuf, FontSizeResListHeader, TEXTALIGN_ML);
 		}
 
-		if(Flow.Control("graphics-mode-list", std::max(0.0f, GraphicsModesTargetContentHeight - 2.0f * (GraphicsMetrics.m_LineHeight + GraphicsMetrics.m_LineSpacing)), ModeList, ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing)))
+		if(Flow.Control("graphics-mode-list", std::max(0.0f, GraphicsModesTargetContentHeight - 2.0f * (GraphicsMetrics.m_LineHeight + GraphicsMetrics.m_LineSpacing)), ModeList))
 		{
 			int SelectedOld = -1;
 			s_ListBox.SetActive(!Ui()->IsPopupOpen());
@@ -326,10 +327,9 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			char aBuf[128];
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const auto RowAction = [&](const char *pId, float Height, auto &&Action) {
-				CUIRect Row;
-				if(Flow.Control(pId, Height, Row))
-					Action(Row);
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
+				qm_settings_row::CSettingsRow Row(Flow, pId, Height);
+				if(Row)
+					Action(Row.Get());
 			};
 			if(Graphics()->GetNumScreens() > 1)
 			{
@@ -366,7 +366,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			RowAction("graphics-vsync", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
 				str_format(aBuf, sizeof(aBuf), "%s (%s)", Localize("V-Sync"), Localize("may cause delay"));
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_GfxVsync, "graphics-vsync-delay-warning", aBuf, g_Config.m_GfxVsync, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_GfxVsync, "graphics-vsync-delay-warning", aBuf, g_Config.m_GfxVsync, &Button))
 				{
 					Client()->QueueVSyncChange(!g_Config.m_GfxVsync);
 				}
@@ -408,7 +408,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			}
 
 			RowAction("graphics-show-fps", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_ClShowPerf, "graphics-show-fps", Localize("Show FPS"), g_Config.m_ClShowPerf, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_ClShowPerf, "graphics-show-fps", Localize("Show FPS"), g_Config.m_ClShowPerf, &Button))
 					g_Config.m_ClShowPerf ^= 1;
 			});
 			if(const auto PerfRows = SettingsDependentRows::Reveal("graphics-perf-content", this, Flow, g_Config.m_ClShowPerf != 0))
@@ -424,7 +424,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					});
 				}
 				CUIRect OpacityRow;
-				if(Flow.Control("graphics-perf-panel-opacity", GraphicsMetrics.m_LineHeight, OpacityRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				if(Flow.Control("graphics-perf-panel-opacity", GraphicsMetrics.m_LineHeight, OpacityRow))
 				{
 					CUIRect Label, Control;
 					SplitSettingsControlRow(OpacityRow, GraphicsMetrics, &Label, &Control);
@@ -473,7 +473,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 
 			RowAction("graphics-high-detail", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_GfxHighDetail, "High Detail", Localize("High Detail"), g_Config.m_GfxHighDetail, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_GfxHighDetail, "High Detail", Localize("High Detail"), g_Config.m_GfxHighDetail, &Button))
 					g_Config.m_GfxHighDetail ^= 1;
 			});
 
@@ -497,7 +497,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			RowAction("graphics-lower-update-rate", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
 				static int s_LowerUpdateRate;
 				Ui()->DoConfigTooltip(&s_LowerUpdateRate, &Button, &g_Config.m_ClRefreshRate);
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &s_LowerUpdateRate, "graphics-lower-update-rate", Localize("Cap update rate to save power"), g_Config.m_ClRefreshRate <= 480 && g_Config.m_ClRefreshRate != 0, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &s_LowerUpdateRate, "graphics-lower-update-rate", Localize("Cap update rate to save power"), g_Config.m_ClRefreshRate <= 480 && g_Config.m_ClRefreshRate != 0, &Button))
 					g_Config.m_ClRefreshRate = g_Config.m_ClRefreshRate > 480 || g_Config.m_ClRefreshRate == 0 ? 480 : 0;
 				if(const auto *pMetadata = SettingsLabelMetadata("graphics-lower-update-rate"))
 					GameClient()->m_Tooltips.DoToolTip(&s_LowerUpdateRate, &Button, Localize(pMetadata->m_pTip));
@@ -527,7 +527,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			if(const auto BackgroundRefreshLimitRows = SettingsDependentRows::Reveal("background-refresh-limit", this, Flow, g_Config.m_QmBackgroundRefreshMode == 1))
 			{
 				CUIRect BackgroundRefreshLimitRow;
-				if(Flow.Control("graphics-background-refresh-limit", GraphicsMetrics.m_LineHeight, BackgroundRefreshLimitRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				if(Flow.Control("graphics-background-refresh-limit", GraphicsMetrics.m_LineHeight, BackgroundRefreshLimitRow))
 				{
 					char aRefreshSuffix[32];
 					str_copy(aRefreshSuffix, " ");
@@ -536,8 +536,6 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClRefreshRateInactive, &BackgroundRefreshLimitRow, Localize("Updates per second while the window is inactive; 0 = unlimited"));
 				}
 			}
-			Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
-
 			if(ShowGraphicsMode)
 			{
 				RowAction("graphics-backend", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {
@@ -576,15 +574,14 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			const auto InfoLabel = [this, &Flow, GraphicsMetrics, BodySize](const char *pId, const char *pText) {
 				// 走和其它设置行同一条声明与绘制路径：行矩形、字号、左边缘都一致，
 				// 不会出现「图形模式」和「图形硬件详情」首个字差几个像素的问题。
-				CUIRect Row;
-				const bool HasRow = Flow.Control(pId, GraphicsMetrics.m_LineHeight, Row);
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
-				if(!HasRow)
+				qm_settings_row::CSettingsRow Row(Flow, pId, GraphicsMetrics.m_LineHeight);
+				if(!Row)
 					return;
+				CUIRect &Rect = Row.Get();
 				SLabelProperties Props;
-				Props.m_MaxWidth = Row.w;
+				Props.m_MaxWidth = Rect.w;
 				Props.m_MinimumFontSize = 9.0f;
-				DoSettingsMenuLabel(SETTINGS_GRAPHICS, -1, -1, pId, &Row, pText, BodySize, TEXTALIGN_ML, Props);
+				DoSettingsMenuLabel(SETTINGS_GRAPHICS, -1, -1, pId, &Rect, pText, BodySize, TEXTALIGN_ML, Props);
 			};
 			int Major = 0, Minor = 0, Patch = 0;
 			const char *pBackend = "";
@@ -654,16 +651,15 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		AddCard(CardEffectsSpec, [this, GraphicsMetrics](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const auto RowAction = [&](const char *pId, float Height, auto &&Action) {
-				CUIRect Row;
-				if(Flow.Control(pId, Height, Row))
-					Action(Row);
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
+				qm_settings_row::CSettingsRow Row(Flow, pId, Height);
+				if(Row)
+					Action(Row.Get());
 			};
 			SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
 			ColorMetrics.m_LineSpacing = 0.0f;
 
 			RowAction("graphics-card-borders", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiCardBorders, "show-settings-card-borders", Localize("Show settings card borders"), g_Config.m_QmUiCardBorders, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiCardBorders, "show-settings-card-borders", Localize("Show settings card borders"), g_Config.m_QmUiCardBorders, &Button))
 					g_Config.m_QmUiCardBorders ^= 1;
 			});
 
@@ -682,7 +678,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 
 			RowAction("graphics-rainbow-card-titles", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiCardRainbowTitles, "rainbow-card-titles", Localize("Rainbow card titles"), g_Config.m_QmUiCardRainbowTitles, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiCardRainbowTitles, "rainbow-card-titles", Localize("Rainbow card titles"), g_Config.m_QmUiCardRainbowTitles, &Button))
 					g_Config.m_QmUiCardRainbowTitles ^= 1;
 			});
 		});
@@ -692,10 +688,10 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		AddCard(ThemeSpec, [this, GraphicsMetrics, BodySize, DoGraphicsNumericField](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const auto RowAction = [&](const char *pId, float Height, auto &&Action, bool Dependent = false) {
-				CUIRect Row;
-				const float Gap = Dependent ? ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing) : ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing);
-				if(Flow.Control(pId, Height, Row, Gap))
-					Action(Row);
+				const float Gap = Dependent ? ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing) : qm_settings_row::AUTO_SPACING;
+				qm_settings_row::CSettingsRow Row(Flow, pId, Height, Gap);
+				if(Row)
+					Action(Row.Get());
 			};
 			const bool TextCustomColorVisible = g_Config.m_QmUiTextColorMode == 3;
 			SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
@@ -819,12 +815,12 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 间距全部由「主控行 -> 从属行」的 SubRowGap 与「从属行 -> 下一行」的 RowGap 给出，
 			// 否则 RowAction 的尾距叠加 SubRowGap 会出现双倍空隙（实测界面主题卡首屏）。
 			CUIRect BlurToggleRow;
-			if(Flow.Control("graphics-backdrop-blur", GraphicsMetrics.m_LineHeight, BlurToggleRow, ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing)))
+			if(Flow.Control("graphics-backdrop-blur", GraphicsMetrics.m_LineHeight, BlurToggleRow))
 			{
 				const bool BlurSupported = Graphics()->IsBackbufferCaptureSupported() && Graphics()->IsRenderTargetGaussianBlurSupported();
 				char aBlurLabel[192];
 				str_format(aBlurLabel, sizeof(aBlurLabel), "%s%s%s%s", Localize("Enable backdrop blur"), BlurSupported ? "" : " (", BlurSupported ? "" : Localize("Unavailable"), BlurSupported ? "" : ")");
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmGaussianBlur, "enable-backdrop-blur", aBlurLabel, g_Config.m_QmGaussianBlur, &BlurToggleRow))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmGaussianBlur, "enable-backdrop-blur", aBlurLabel, g_Config.m_QmGaussianBlur, &BlurToggleRow))
 					g_Config.m_QmGaussianBlur ^= 1;
 			}
 
@@ -878,12 +874,12 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 聚焦光晕与背景模糊同属「界面效果」，两行挨着放。光晕颜色取强调色，
 			// 这里只有开关，不额外给光晕开一条颜色配置（见 UI 视觉分组与自定义边界）。
 			RowAction("graphics-focus-glow", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFocusGlow, "enable-focus-glow", Localize("Enable focus glow"), g_Config.m_QmUiFocusGlow, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFocusGlow, "enable-focus-glow", Localize("Enable focus glow"), g_Config.m_QmUiFocusGlow, &Button))
 					g_Config.m_QmUiFocusGlow ^= 1;
 			});
 
 			RowAction("graphics-static-borders", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiBorderMode, "show-static-borders", Localize("Show static borders"), g_Config.m_QmUiBorderMode, &Button))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiBorderMode, "show-static-borders", Localize("Show static borders"), g_Config.m_QmUiBorderMode, &Button))
 					g_Config.m_QmUiBorderMode ^= 1;
 			});
 
@@ -935,7 +931,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			if(const auto Rows = SettingsDependentRows::Reveal("custom-text-color", this, Flow, TextCustomColorVisible))
 			{
 				CUIRect TextCustomColorRow;
-				if(Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow, ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing)))
+				if(Flow.Control("graphics-custom-text-color", GraphicsMetrics.m_ButtonHeight, TextCustomColorRow))
 				{
 					static CButtonContainer s_TextCustomColorResetId;
 					const unsigned PreviousTextColor = g_Config.m_QmUiTextCustomColor;
@@ -948,10 +944,9 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		AddCard(IconsSpec, [this, GraphicsMetrics, BodySize](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const auto RowAction = [&](const char *pId, float Height, auto &&Action) {
-				CUIRect Row;
-				if(Flow.Control(pId, Height, Row))
-					Action(Row);
-				Flow.Space(ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing));
+				qm_settings_row::CSettingsRow Row(Flow, pId, Height);
+				if(Row)
+					Action(Row.Get());
 			};
 			const bool CustomColor = qm_icon_settings::CustomColorEnabled(g_Config.m_QmUiIconColor, g_Config.m_QmUiIconCustomColorEnabled);
 			const auto DoIconChoiceRow = [this, GraphicsMetrics, BodySize](CUIRect Row, const char *pLabel, const char *const *ppLabels, int Count, int Current, CButtonContainer *pButtons, auto &&OnChanged) {
@@ -975,7 +970,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 
 			RowAction("graphics-icon-custom-toggle", GraphicsMetrics.m_LineHeight, [&](CUIRect CustomToggleRow) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiIconCustomColorEnabled, "graphics-custom-icon-color", Localize("Use custom UI icon color"), CustomColor, &CustomToggleRow))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiIconCustomColorEnabled, "graphics-custom-icon-color", Localize("Use custom UI icon color"), CustomColor, &CustomToggleRow))
 				{
 					qm_icon_settings::ToggleCustomColor(g_Config.m_QmUiIconColor, g_Config.m_QmUiIconCustomColorEnabled);
 					Client()->OnWindowResize();
@@ -1002,7 +997,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 
 			RowAction("graphics-friend-icon-filled", GraphicsMetrics.m_LineHeight, [&](CUIRect FriendFilledRow) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFriendIconFilled, "graphics-solid-friend-icon", Localize("Solid friend icon"), g_Config.m_QmUiFriendIconFilled, &FriendFilledRow))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFriendIconFilled, "graphics-solid-friend-icon", Localize("Solid friend icon"), g_Config.m_QmUiFriendIconFilled, &FriendFilledRow))
 					g_Config.m_QmUiFriendIconFilled ^= 1;
 			});
 
@@ -1011,7 +1006,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			});
 
 			RowAction("graphics-favorite-icon-filled", GraphicsMetrics.m_LineHeight, [&](CUIRect FavoriteFilledRow) {
-				if(DoSettingsButton_CheckBox(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFavoriteIconFilled, "graphics-solid-favorite-icon", Localize("Solid favorite icon"), g_Config.m_QmUiFavoriteIconFilled, &FavoriteFilledRow))
+				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFavoriteIconFilled, "graphics-solid-favorite-icon", Localize("Solid favorite icon"), g_Config.m_QmUiFavoriteIconFilled, &FavoriteFilledRow))
 					g_Config.m_QmUiFavoriteIconFilled ^= 1;
 			});
 
@@ -1048,10 +1043,10 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 		AddCard(InteractionSpec, [this, GraphicsMetrics, BodySize, DoGraphicsNumericField](CUIRect ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const auto RowAction = [&](const char *pId, float Height, auto &&Action, bool Dependent = false) {
-				const float Gap = Dependent ? ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing) : ui_token::settings::RowGap(GraphicsMetrics.m_LineSpacing);
-				CUIRect Row;
-				if(Flow.Control(pId, Height, Row, Gap))
-					Action(Row);
+				const float Gap = Dependent ? ui_token::settings::SubRowGap(GraphicsMetrics.m_LineSpacing) : qm_settings_row::AUTO_SPACING;
+				qm_settings_row::CSettingsRow Row(Flow, pId, Height, Gap);
+				if(Row)
+					Action(Row.Get());
 			};
 
 			RowAction("graphics-motion", GraphicsMetrics.m_LineHeight, [&](CUIRect MotionRow) {

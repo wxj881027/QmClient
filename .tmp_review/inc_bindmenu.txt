@@ -1,0 +1,3 @@
+src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogTClientBindWheel.inc:47:		aEntries[Index++] = {Localizable("Practice HUD"), nullptr, "练习 快速练习 练习模式 HUD 菜单"};
+src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogTClientBindWheel.inc:59:		aEntries[Index++] = {"Practice menu", qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "+bindmenu practice 练习菜单 触发键"};
+src/game/client/QmUi/cards/QmCardSearch/QmCardCatalogTClientBindWheel.inc:60:		aEntries[Index++] = {"Practice", qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "+bindmenu practice 练习菜单 绑定"};

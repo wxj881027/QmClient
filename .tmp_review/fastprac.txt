@@ -1,0 +1,3 @@
+src/game/client\QmUi\cards\QmCardCatalogControls.cpp:104:		RenderFastPracticeSettings(Flow, ReadOnly);
+src/game/client\QmUi\cards\QmCardCatalogFastPractice.cpp:15:void CMenusSettingsControls::RenderFastPracticeSettings(CSettingsContentLayoutFlow &Flow, bool ReadOnly)
+src/game/client\components\menus_settings_controls.h:110:	void RenderFastPracticeSettings(CSettingsContentLayoutFlow &Flow, bool ReadOnly);

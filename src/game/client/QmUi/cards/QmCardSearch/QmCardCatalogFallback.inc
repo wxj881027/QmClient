@@ -229,6 +229,7 @@ namespace
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_bind_menu[] = {
+		{Localizable("Practice HUD"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "练习 快速练习 练习菜单 触发键 绑定菜单"},
 		{Localizable("Identity"), "+bindmenu identity", "身份 绑定菜单"},
 		{Localizable("Chat"), "+bindmenu chat", "聊天 绑定菜单"},
 		{Localizable("Assets"), "+bindmenu assets", "资源 绑定菜单"},

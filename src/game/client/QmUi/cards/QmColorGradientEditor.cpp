@@ -63,16 +63,16 @@ bool CMenus::DoColorGradientPaletteRowInLayout(const SQmGradientPaletteRowLayout
 
 bool CMenus::DoColorGradientPalette(CUIRect *pView, unsigned *pBaseColor, char *pGradient, int GradientSize,
 	CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues,
-	const SSettingsContentMetrics &Metrics, bool CheckBoxSpacing, bool BaseHasAlpha, CUIRect *pPreview)
+	const SSettingsContentMetrics &Metrics, bool ToggleSpacing, bool BaseHasAlpha, CUIRect *pPreview)
 {
 	CSettingsContentLayoutFlow Flow(*pView);
 	const float ColorLineHeight = std::max(Metrics.m_LineHeight, Metrics.m_ButtonHeight);
 	const std::string Id = "gradient-palette-" + std::to_string(reinterpret_cast<std::uintptr_t>(pGradient));
 	CUIRect ColorLine;
 	// 调色板行自带行距：声明阶段记到上一行末尾，行后不再补 Space。
-	if(!Flow.Control(Id.c_str(), ColorLineHeight, ColorLine, Metrics.m_LineSpacing))
+	if(!Flow.Control(Id.c_str(), ColorLineHeight, ColorLine))
 		return false;
-	if(CheckBoxSpacing)
+	if(ToggleSpacing)
 		ColorLine.VSplitLeft(std::clamp(ColorLine.h + 5.0f, 0.0f, ColorLine.w), nullptr, &ColorLine);
 
 	const SQmGradientPaletteBinding Binding{pBaseColor, pGradient, GradientSize, BaseHasAlpha};
@@ -98,7 +98,7 @@ bool CMenus::DoColorGradientGeometry(CUIRect &Content, const SQmGradientGeometry
 	const auto NextRow = [&](const char *pId, const char *pText) {
 		const std::string Id = Prefix + pId;
 		// 行距同样由行自己声明，行后不再补 Space。
-		const bool HasRow = Flow.Control(Id.c_str(), RowHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
+		const bool HasRow = Flow.Control(Id.c_str(), RowHeight, Row);
 		if(!HasRow)
 			return false;
 		SplitSettingsControlRow(Row, Metrics, &Label, &Control);

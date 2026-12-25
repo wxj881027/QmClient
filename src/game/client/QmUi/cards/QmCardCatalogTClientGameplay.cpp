@@ -100,21 +100,21 @@ float CMenus::LayoutTClientInputCard(const qm_card_catalog::SQmCardBuildContext 
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Button;
 	CUIRect Row;
-	if(Flow.Control("fast-input", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmFastInput, "tclient-fast-input", Localize("Fast input (reduce visual latency)"), &g_Config.m_QmFastInput, &Row, LineSize);
-	if(Flow.Control("auto-margin", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmAutoMargin, "qm-auto-margin", Localize("Auto margin"), &g_Config.m_QmAutoMargin, &Row, LineSize);
-	if(Flow.Control("input-amount", LineSize, Button, RowSpacing))
+	if(Flow.Control("fast-input", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmFastInput, "tclient-fast-input", Localize("Fast input (reduce visual latency)"), &g_Config.m_QmFastInput, &Row, LineSize);
+	if(Flow.Control("auto-margin", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmAutoMargin, "qm-auto-margin", Localize("Auto margin"), &g_Config.m_QmAutoMargin, &Row, LineSize);
+	if(Flow.Control("input-amount", LineSize, Button))
 	{
 		const float BodySize = CurrentSettingsContentMetrics().m_BodySize;
 		const IUiContext InputCtx = SettingsUiContext("tclient_slider_input", BodySize / ui_token::font::BODY);
 		DoBoundedTClientNumericField(*this, InputCtx, m_TClientSettingsTab, nullptr, g_Config.m_QmFastInputAmount, Button, 1, 40,
 			{.m_pLabel = Localize("Amount"), .m_pSuffix = "ms", .m_FontSize = BodySize, .m_InputMin = 1, .m_InputMax = 100});
 	}
-	if(Flow.Control("fast-input-others", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmFastInputOthers, "tclient-fast-input-others", Localize("Fast input others"), &g_Config.m_QmFastInputOthers, &Row, LineSize);
-	if(Flow.Control("sub-tick", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClSubTickAiming, "tclient-sub-tick-aiming", Localize("Sub-Tick aiming"), &g_Config.m_ClSubTickAiming, &Row, LineSize);
+	if(Flow.Control("fast-input-others", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmFastInputOthers, "tclient-fast-input-others", Localize("Fast input others"), &g_Config.m_QmFastInputOthers, &Row, LineSize);
+	if(Flow.Control("sub-tick", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_ClSubTickAiming, "tclient-sub-tick-aiming", Localize("Sub-Tick aiming"), &g_Config.m_ClSubTickAiming, &Row, LineSize);
 	if(MeasureScope)
 	{
 		CSettingsContentLayoutCache Cache;
@@ -132,26 +132,33 @@ float CMenus::LayoutTClientAntiLatencyToolsCard(const qm_card_catalog::SQmCardBu
 	if(!Render && CSettingsContentLayoutScope::Current() == nullptr)
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row;
-	if(Flow.Control("remove-anti", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmRemoveAnti, "tclient-remove-anti-freeze", Localize("Reduce prediction while frozen"), &g_Config.m_QmRemoveAnti, &Row, LineSize);
+	CUIRect Button, Row;
+	if(Flow.Control("remove-anti", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmRemoveAnti, "tclient-remove-anti-freeze", Localize("Reduce prediction while frozen"), &g_Config.m_QmRemoveAnti, &Row, LineSize);
 	if(const auto RemoveAntiRevealScope = SettingsDependentRows::Reveal("remove-anti", this, Flow, g_Config.m_QmRemoveAnti))
 	{
 		CUIRect AmountButton, DelayButton;
 		if(Flow.Input() && !Ui()->RenderOnly() && g_Config.m_QmUnfreezeLagDelayTicks < g_Config.m_QmUnfreezeLagTicks)
 			g_Config.m_QmUnfreezeLagDelayTicks = g_Config.m_QmUnfreezeLagTicks;
-		if(Flow.Control("maximum-reduction", LineSize, AmountButton, RowSpacing))
+		if(Flow.Control("maximum-reduction", LineSize, AmountButton))
 		{
 			const float BodySize = CurrentSettingsContentMetrics().m_BodySize;
 			const IUiContext InputCtx = SettingsUiContext("tclient_slider_input", BodySize / ui_token::font::BODY);
 			DoBoundedTClientNumericField(*this, InputCtx, m_TClientSettingsTab, nullptr, g_Config.m_QmUnfreezeLagTicks, AmountButton, 100, 300,
 				{.m_pLabel = Localize("Maximum reduction"), .m_pSuffix = "ms", .m_FontSize = BodySize, .m_ValueMultiplier = 20, .m_InputMin = 0, .m_InputMax = 20});
 		}
-		if(Flow.Control("reduction-delay", LineSize, DelayButton, RowSpacing))
+		if(Flow.Control("reduction-delay", LineSize, DelayButton))
 			DoSliderWithScaledValue(&g_Config.m_QmUnfreezeLagDelayTicks, &g_Config.m_QmUnfreezeLagDelayTicks, &DelayButton, Localize("Delay before reduction"), 100, 3000, 20, &CUi::ms_LinearScrollbarScale, 0, "ms");
 	}
-	if(Flow.Control("unpred-others", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmUnpredOthersInFreeze, "tclient-unpred-others-in-freeze", Localize("Dont predict other players if you are frozen"), &g_Config.m_QmUnpredOthersInFreeze, &Row, LineSize);
+	if(Flow.Control("unpred-others", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmUnpredOthersInFreeze, "tclient-unpred-others-in-freeze", Localize("Dont predict other players if you are frozen"), &g_Config.m_QmUnpredOthersInFreeze, &Row, LineSize);
+	if(Flow.Control("frozen-margin-toggle", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmPredMarginInFreeze, "tclient-pred-margin-in-freeze", Localize("Use a fixed prediction margin while frozen"), &g_Config.m_QmPredMarginInFreeze, &Row, LineSize);
+	if(const auto PredMarginInFreezeRevealScope = SettingsDependentRows::Reveal("pred-margin-in-freeze", this, Flow, g_Config.m_QmPredMarginInFreeze))
+	{
+		if(Flow.Control("frozen-margin", LineSize, Button))
+			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-frozen-margin", &g_Config.m_QmPredMarginInFreezeAmount, &g_Config.m_QmPredMarginInFreezeAmount, &Button, Localize("Frozen prediction margin"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "ms");
+	}
 	if(MeasureScope)
 	{
 		CSettingsContentLayoutCache Cache;
@@ -171,22 +178,22 @@ float CMenus::LayoutTClientAntiPingSmoothingCard(const qm_card_catalog::SQmCardB
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Button;
 	CUIRect Row;
-	if(Flow.Control("new-smoothing", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmAntiPingImproved, "tclient-antiping-improved", Localize("Use new smoothing algorithm"), &g_Config.m_QmAntiPingImproved, &Row, LineSize);
-	if(Flow.Control("stable-direction", LineSize, Row, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmAntiPingStableDirection, "tclient-antiping-stable-direction", Localize("Optimistic prediction along stable direction"), &g_Config.m_QmAntiPingStableDirection, &Row, LineSize);
-	if(Flow.Control("negative-buffer", LineSize, Row, RowSpacing))
+	if(Flow.Control("new-smoothing", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmAntiPingImproved, "tclient-antiping-improved", Localize("Use new smoothing algorithm"), &g_Config.m_QmAntiPingImproved, &Row, LineSize);
+	if(Flow.Control("stable-direction", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmAntiPingStableDirection, "tclient-antiping-stable-direction", Localize("Optimistic prediction along stable direction"), &g_Config.m_QmAntiPingStableDirection, &Row, LineSize);
+	if(Flow.Control("negative-buffer", LineSize, Row))
 	{
 		// 行尾说明挂在开关左侧的标签列右端：整行右缘就是开关本身，贴过去会互相压住。
 		// 开关只画本行顶部 LineSize 那一档，且下面的按钮调用会消耗 Row，所以先量出这一列。
 		const CUIRect HintColumn = ui_widget::ResolveSwitchRowLabelColumn(CUIRect{Row.x, Row.y, Row.w, LineSize}, Ctx.m_Metrics.m_BodySize);
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmAntiPingNegativeBuffer, "tclient-antiping-negative-buffer", Localize("Negative stability buffer"), &g_Config.m_QmAntiPingNegativeBuffer, &Row, LineSize);
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmAntiPingNegativeBuffer, "tclient-antiping-negative-buffer", Localize("Negative stability buffer"), &g_Config.m_QmAntiPingNegativeBuffer, &Row, LineSize);
 		// 约定 B：原来的括号注解塞在标签里，改成同一行的行尾说明——标签只留正题，
 		// 注解常显、小一档字号、次要色，且不占独立行高。
 		if(Flow.Drawing())
 			DoSettingsInlineHint(Ui(), "negative-buffer", HintColumn, 0.0f, Localize("for Gores"), Ctx.m_Metrics.m_SmallSize);
 	}
-	if(Flow.Control("uncertainty", LineSize, Button, RowSpacing))
+	if(Flow.Control("uncertainty", LineSize, Button))
 	{
 		const float BodySize = CurrentSettingsContentMetrics().m_BodySize;
 		const IUiContext InputCtx = SettingsUiContext("settings_slider_input", BodySize / ui_token::font::BODY);
@@ -208,7 +215,7 @@ void CMenus::RenderDDNetJoinCommands(CSettingsContentLayoutFlow &Flow, const SSe
 	const float Gap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
 	const auto CommandRow = [&](const char *pId, const char *pLabel, CLineInput &Input, const char *pConfig, const char *pPlaceholder) {
 		CUIRect Row, Label, Control;
-		if(!Flow.Control(pId, Metrics.m_LineHeight, Row, Gap))
+		if(!Flow.Control(pId, Metrics.m_LineHeight, Row))
 			return;
 		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 		DoSettingsLabel(SETTINGS_DDNET, DDNET_TAB_GENERAL, pId, &Label, pLabel, Metrics.m_BodySize, TEXTALIGN_ML);
@@ -221,7 +228,7 @@ void CMenus::RenderDDNetJoinCommands(CSettingsContentLayoutFlow &Flow, const SSe
 	CommandRow("before-connect", Localize("Execute before connecting"), s_BeforeConnect, g_Config.m_QmExecuteOnConnect, Localize("Console command"));
 	CommandRow("on-connect", Localize("Execute on connect"), s_OnConnect, g_Config.m_QmExecuteOnJoin, Localize("Console command"));
 	CUIRect Row;
-	if(Flow.Control("join-delay", Metrics.m_LineHeight, Row, Gap))
+	if(Flow.Control("join-delay", Metrics.m_LineHeight, Row))
 		DoBoundedTClientNumericField(*this, InputCtx, DDNET_TAB_GENERAL, "join-delay", g_Config.m_QmExecuteOnJoinDelay, Row, 140, 2000,
 			{.m_pLabel = Localize("Delay"), .m_pSuffix = "ms", .m_FontSize = Metrics.m_BodySize, .m_ValueMultiplier = 20, .m_InputMin = 7, .m_InputMax = 50000}, SETTINGS_DDNET);
 	CommandRow("run-on-join-input", Localize("Run on join"), s_RunOnJoinInput, g_Config.m_ClRunOnJoin, Localize("Chat command (e.g. showall 1)"));
@@ -247,14 +254,14 @@ float CMenus::LayoutTClientVotingCard(const qm_card_catalog::SQmCardBuildContext
 	const SSettingsContentMetrics ContentMetrics = Ctx.m_Metrics;
 	const float AutoVoteHeight = ResolveSettingsRadioRowLayout(Content, 3, ContentMetrics).m_Height;
 	CUIRect Row;
-	if(Flow.Control("map-vote", AutoVoteHeight, Row, RowSpacing))
+	if(Flow.Control("map-vote", AutoVoteHeight, Row))
 	{
 		static std::vector<CButtonContainer> s_vAutoMapVoteButtons = {{}, {}, {}};
 		int AutoMapVote = std::clamp(g_Config.m_QmAutoVoteWhenFar, 0, 2);
 		if(DoSettingsLine_RadioMenu(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, Row, "tclient-auto-map-vote-label", Localize("Auto map vote"), s_vAutoMapVoteButtons, {"tclient-auto-map-vote-off", "tclient-auto-map-vote-agree", "tclient-auto-map-vote-reject"}, {Localize("Off"), Localize("Auto agree vote"), Localize("Auto reject vote")}, {0, 2, 1}, AutoMapVote, ContentMetrics, nullptr, &g_Config.m_QmAutoVoteWhenFar))
 			g_Config.m_QmAutoVoteWhenFar = AutoMapVote;
 	}
-	if(Flow.Control("min-time", LineSize, Button, RowSpacing))
+	if(Flow.Control("min-time", LineSize, Button))
 	{
 		const float BodySize = CurrentSettingsContentMetrics().m_BodySize;
 		const IUiContext InputCtx = SettingsUiContext("settings_slider_input", BodySize / ui_token::font::BODY);
@@ -262,7 +269,7 @@ float CMenus::LayoutTClientVotingCard(const qm_card_catalog::SQmCardBuildContext
 			{.m_pLabel = Localize("Minimum time"), .m_pSuffix = Localize(" min"), .m_FontSize = BodySize, .m_InputMin = 0, .m_InputMax = 20});
 	}
 
-	if(Flow.Control("vote-message", LineSize, VoteMessage, RowSpacing))
+	if(Flow.Control("vote-message", LineSize, VoteMessage))
 	{
 		VoteMessage.VSplitMid(&Label, &VoteMessage);
 		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Message to send in chat:"), FontSize, TEXTALIGN_ML);
@@ -295,11 +302,11 @@ float CMenus::LayoutTClientFinishNameCard(const qm_card_catalog::SQmCardBuildCon
 	TClientFinishNameTextInputCtx.m_ScopeHash = MakeUiScopeHash("settings_tclient_finish_name_text_inputs");
 	TClientFinishNameTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 	CUIRect ToggleRow;
-	if(Flow.Control("finish-name-toggle", LineSize, ToggleRow, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmChangeNameNearFinish, "tclient-change-name-near-finish", Localize("Attempt to change your name when near finish"), &g_Config.m_QmChangeNameNearFinish, &ToggleRow, LineSize);
+	if(Flow.Control("finish-name-toggle", LineSize, ToggleRow))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmChangeNameNearFinish, "tclient-change-name-near-finish", Localize("Attempt to change your name when near finish"), &g_Config.m_QmChangeNameNearFinish, &ToggleRow, LineSize);
 	if(const auto FinishNameRevealScope = SettingsDependentRows::Reveal("finish-name", this, Flow, g_Config.m_QmChangeNameNearFinish))
 	{
-		if(Flow.Control("finish-name", LineSize, FinishNameBox, RowSpacing))
+		if(Flow.Control("finish-name", LineSize, FinishNameBox))
 		{
 			FinishNameBox.VSplitMid(&Label, &Button);
 			DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Finish Name:"), FontSize, TEXTALIGN_ML);

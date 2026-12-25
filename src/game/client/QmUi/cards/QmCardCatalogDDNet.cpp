@@ -133,11 +133,11 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 		const SSettingsCardSpec BackgroundSpec{pBackgroundDefault->m_pStableId, Localize(pBackgroundDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pBackgroundDefault)};
 		const SSettingsCardSpec MiscellaneousSpec{pMiscellaneousDefault->m_pStableId, Localize(pMiscellaneousDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pMiscellaneousDefault)};
 		const SSettingsCardSpec PredictionSpec{pPredictionDefault->m_pStableId, Localize(pPredictionDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pPredictionDefault)};
-		const auto AddCard = [this, &vCards, RenderOnly](const SSettingsCardSpec &Spec, FSettingsCardRenderMeasured Render) {
+		const auto AddCard = [this, &vCards, RenderOnly, LineSpacing = Ctx.m_Metrics.m_LineSpacing](const SSettingsCardSpec &Spec, FSettingsCardRenderMeasured Render) {
 			SSettingsCardDefinition Definition;
 			Definition.m_Spec = Spec;
 			Definition.m_RenderMeasured = std::move(Render);
-			qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender());
+			qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender(), LineSpacing);
 			if(RenderOnly)
 				Definition.m_ContentLayoutInput = {};
 			vCards.push_back(std::move(Definition));
@@ -150,7 +150,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 
 			if(Flow.Control("replays", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClReplays, "Enable replays", Localize("Enable replays"), g_Config.m_ClReplays, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClReplays, "Enable replays", Localize("Enable replays"), g_Config.m_ClReplays, &Button) && CanCommit)
 				{
 					g_Config.m_ClReplays ^= 1;
 					if(Client()->State() == IClient::STATE_ONLINE)
@@ -166,7 +166,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				{
 					DoDDNetNumericField("ddnet-replay-default-length", &g_Config.m_ClReplayLength, &g_Config.m_ClReplayLength, Button, Localize("Default length"), 10, 600, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
 				}
-				if(Flow.Control("esc-replay-length", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("esc-replay-length", DDNetMetrics.m_LineHeight, Button))
 				{
 					DoDDNetNumericField("ddnet-esc-replay-minutes", &g_Config.m_ClEscReplayLengthMinutes, &g_Config.m_ClEscReplayLengthMinutes, Button, Localize("ESC replay minutes"), 1, 60, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
 				}
@@ -177,7 +177,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 
 			if(Flow.Control("race-ghost", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClRaceGhost, "Enable ghost", Localize("Enable ghost"), g_Config.m_ClRaceGhost, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceGhost, "Enable ghost", Localize("Enable ghost"), g_Config.m_ClRaceGhost, &Button) && CanCommit)
 				{
 					g_Config.m_ClRaceGhost ^= 1;
 				}
@@ -188,23 +188,23 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			{
 				if(Flow.Control("show-ghost", DDNetMetrics.m_LineHeight, Button))
 				{
-					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClRaceShowGhost, "Show ghost", Localize("Show ghost"), g_Config.m_ClRaceShowGhost, &Button) && CanCommit)
+					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceShowGhost, "Show ghost", Localize("Show ghost"), g_Config.m_ClRaceShowGhost, &Button) && CanCommit)
 					{
 						g_Config.m_ClRaceShowGhost ^= 1;
 					}
 				}
-				if(Flow.Control("ghost-opacity", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("ghost-opacity", DDNetMetrics.m_LineHeight, Button))
 				{
 					DoDDNetNumericField("ddnet-race-ghost-opacity", &g_Config.m_ClRaceGhostAlpha, &g_Config.m_ClRaceGhostAlpha, Button, Localize("Opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0u, "%");
 				}
-				if(Flow.Control("ghost-show-direction", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("ghost-show-direction", DDNetMetrics.m_LineHeight, Button))
 				{
-					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_QmRankGhostShowDirection, "Rank ghost direction", Localize("Show ghost direction"), g_Config.m_QmRankGhostShowDirection, &Button) && CanCommit)
+					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmRankGhostShowDirection, "Rank ghost direction", Localize("Show ghost direction"), g_Config.m_QmRankGhostShowDirection, &Button) && CanCommit)
 						g_Config.m_QmRankGhostShowDirection ^= 1;
 				}
-				if(Flow.Control("save-ghost", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("save-ghost", DDNetMetrics.m_LineHeight, Button))
 				{
-					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClRaceSaveGhost, "Save ghost", Localize("Save ghost"), g_Config.m_ClRaceSaveGhost, &Button) && CanCommit)
+					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceSaveGhost, "Save ghost", Localize("Save ghost"), g_Config.m_ClRaceSaveGhost, &Button) && CanCommit)
 					{
 						g_Config.m_ClRaceSaveGhost ^= 1;
 					}
@@ -215,7 +215,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				{
 					if(Flow.Control("ghost-save-best", DDNetMetrics.m_LineHeight, Button))
 					{
-						if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClRaceGhostSaveBest, "Only save improvements", Localize("Only save improvements"), g_Config.m_ClRaceGhostSaveBest, &Button) && CanCommit)
+						if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceGhostSaveBest, "Only save improvements", Localize("Only save improvements"), g_Config.m_ClRaceGhostSaveBest, &Button) && CanCommit)
 						{
 							g_Config.m_ClRaceGhostSaveBest ^= 1;
 						}
@@ -238,7 +238,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			// 显示其他玩家独占一行：它是主控行，影子不透明度是它的从属行。
 			if(Flow.Control("show-others", DDNetMetrics.m_LineHeight, GameplayRow))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClShowOthers, "Show others", Localize("Show others"), g_Config.m_ClShowOthers == SHOW_OTHERS_ON, &GameplayRow) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClShowOthers, "Show others", Localize("Show others"), g_Config.m_ClShowOthers == SHOW_OTHERS_ON, &GameplayRow) && CanCommit)
 					g_Config.m_ClShowOthers = g_Config.m_ClShowOthers != SHOW_OTHERS_ON ? SHOW_OTHERS_ON : SHOW_OTHERS_OFF;
 			}
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
@@ -262,7 +262,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				// 标签源串与上一行同源，缩略后的主标签就是同一个「Show others」→「显示其他玩家」，
 				// 同一张卡里两行同名，玩家分不清第三个开关到底管什么；整句「仅显示同队伍」才是正题。
 				// 搜索/高亮仍按 pTextId 定位，不受显示文案影响。
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, -1, &s_ShowOwnTeamId, "Show others (own team only)", Localize("Show others (own team only)"), g_Config.m_ClShowOthers == SHOW_OTHERS_ONLY_TEAM, &Button, SLabelProperties{}, true, -1.0f, false) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, -1, &s_ShowOwnTeamId, "Show others (own team only)", Localize("Show others (own team only)"), g_Config.m_ClShowOthers == SHOW_OTHERS_ONLY_TEAM, &Button, SLabelProperties{}, true, -1.0f, false) && CanCommit)
 				{
 					g_Config.m_ClShowOthers = g_Config.m_ClShowOthers != SHOW_OTHERS_ONLY_TEAM ? SHOW_OTHERS_ONLY_TEAM : SHOW_OTHERS_OFF;
 				}
@@ -271,7 +271,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				GameClient()->m_Tooltips.DoSmallToolTip(&s_ShowOwnTeamId, &Button, Localize("Show only players on your own team; other teams are hidden."), -1.0f);
 			}
 
-			if(Flow.Control("default-zoom", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("default-zoom", DDNetMetrics.m_LineHeight, Button))
 			{
 				const int PreviousZoom = g_Config.m_ClDefaultZoom;
 				DoDDNetNumericField("ddnet-default-zoom", &g_Config.m_ClDefaultZoom, &g_Config.m_ClDefaultZoom, Button, Localize("Default zoom"), 0, 20);
@@ -300,25 +300,25 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 
 			// 平滑预测余量：削弱 ping 抖动带来的修正跳变，默认关（与旧版本行为一致）。
-			if(Flow.Control("prediction-margin-smooth", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("prediction-margin-smooth", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_QmSmoothPredictionMargin, "Prediction margin smoothing", Localize("Smooth prediction margin"), g_Config.m_QmSmoothPredictionMargin, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmSmoothPredictionMargin, "Prediction margin smoothing", Localize("Smooth prediction margin"), g_Config.m_QmSmoothPredictionMargin, &Button) && CanCommit)
 					g_Config.m_QmSmoothPredictionMargin ^= 1;
 			}
 
 			// 主控行：延迟补偿。关掉时三个「延迟补偿：预测…」开关整组不存在（约定 A）。
 			// 这张卡没有分区标题，所有顶级行统一走 RowGap；行距只由行自己声明，
 			// 行尾不再补 Flow.Space。
-			if(Flow.Control("anti-ping", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("anti-ping", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPing, "AntiPing (latency compensation)", Localize("AntiPing (latency compensation)"), g_Config.m_ClAntiPing, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPing, "AntiPing (latency compensation)", Localize("AntiPing (latency compensation)"), g_Config.m_ClAntiPing, &Button) && CanCommit)
 				{
 					g_Config.m_ClAntiPing ^= 1;
 				}
 			}
 			if(const auto AntiPingRows = SettingsDependentRows::Reveal("anti-ping", this, Flow, g_Config.m_ClAntiPing != 0))
 			{
-				if(Flow.Control("anti-ping-players", AntiPingPlayersHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("anti-ping-players", AntiPingPlayersHeight, Button))
 				{
 					int Choice = QmAntiPingPlayersSettings::BaseChoice(g_Config.m_ClAntiPingPlayers);
 					if(DoSettingsLine_RadioMenu(SETTINGS_DDNET, -1, -1, Button, "anti-ping-players-label", Localize("AntiPing: predict other players"),
@@ -335,27 +335,27 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				// 冻结玩家是 Interact 档的从属行：选 Off / All 时不参与布局、不占高。
 				if(const auto AntiPingFrozenRows = SettingsDependentRows::Reveal("anti-ping-frozen", this, Flow, QmAntiPingPlayersSettings::ShowsFrozenOption(g_Config.m_ClAntiPingPlayers)))
 				{
-					if(Flow.Control("anti-ping-players-frozen", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
+					if(Flow.Control("anti-ping-players-frozen", DDNetMetrics.m_LineHeight, Button))
 					{
 						static CButtonContainer s_AntiPingFrozenId;
 						const bool FrozenOption = QmAntiPingPlayersSettings::FrozenOptionEnabled(g_Config.m_ClAntiPingPlayers);
 						Ui()->DoConfigTooltip(&s_AntiPingFrozenId, &Button, &g_Config.m_ClAntiPingPlayers);
-						if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &s_AntiPingFrozenId, "anti-ping-players-frozen", Localize("Always predict frozen players", "AntiPing: predict other players"), FrozenOption, &Button) && CanCommit)
+						if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &s_AntiPingFrozenId, "anti-ping-players-frozen", Localize("Always predict frozen players", "AntiPing: predict other players"), FrozenOption, &Button) && CanCommit)
 						{
 							g_Config.m_ClAntiPingPlayers = QmAntiPingPlayersSettings::ApplyFrozenOption(g_Config.m_ClAntiPingPlayers, !FrozenOption);
 						}
 					}
 				}
-				if(Flow.Control("anti-ping-weapons", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("anti-ping-weapons", DDNetMetrics.m_LineHeight, Button))
 				{
-					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingWeapons, "AntiPing: predict weapons", Localize("AntiPing: predict weapons"), g_Config.m_ClAntiPingWeapons, &Button) && CanCommit)
+					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingWeapons, "AntiPing: predict weapons", Localize("AntiPing: predict weapons"), g_Config.m_ClAntiPingWeapons, &Button) && CanCommit)
 					{
 						g_Config.m_ClAntiPingWeapons ^= 1;
 					}
 				}
-				if(Flow.Control("anti-ping-grenade", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("anti-ping-grenade", DDNetMetrics.m_LineHeight, Button))
 				{
-					if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingGrenade, "AntiPing: predict grenade path", Localize("AntiPing: predict grenade path"), g_Config.m_ClAntiPingGrenade, &Button) && CanCommit)
+					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingGrenade, "AntiPing: predict grenade path", Localize("AntiPing: predict grenade path"), g_Config.m_ClAntiPingGrenade, &Button) && CanCommit)
 					{
 						g_Config.m_ClAntiPingGrenade ^= 1;
 					}
@@ -363,9 +363,9 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 			// 预测事件：常显行 + 行尾说明（约定 B）。行尾说明是常显短提示，
 			// 完整解释仍走 tooltip/配置说明，不占独立行高。
-			if(Flow.Control("predict-events", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("predict-events", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClPredictEvents, "Predict events (experimental)", Localize("Predict events (experimental)"), g_Config.m_ClPredictEvents, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClPredictEvents, "Predict events (experimental)", Localize("Predict events (experimental)"), g_Config.m_ClPredictEvents, &Button) && CanCommit)
 				{
 					g_Config.m_ClPredictEvents ^= 1;
 				}
@@ -373,22 +373,22 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				if(Flow.Drawing())
 					DoSettingsInlineHint(Ui(), "predict-events", ui_widget::ResolveSwitchRowLabelColumn(Button, DDNetMetrics.m_BodySize), 0.0f, Localize("Sounds and particles"), DDNetMetrics.m_SmallSize);
 			}
-			if(Flow.Control("upstream-redundancy", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("upstream-redundancy", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_QmUpstreamRedundancy, "Upstream redundancy (experimental)", Localize("Upstream redundancy (experimental)"), g_Config.m_QmUpstreamRedundancy, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmUpstreamRedundancy, "Upstream redundancy (experimental)", Localize("Upstream redundancy (experimental)"), g_Config.m_QmUpstreamRedundancy, &Button) && CanCommit)
 					g_Config.m_QmUpstreamRedundancy ^= 1;
 			}
 			// 约定 A：最大包份数是上行冗余发送的从属行。
 			if(const auto UpstreamRedundancyRows = SettingsDependentRows::Reveal("upstream-redundancy", this, Flow, g_Config.m_QmUpstreamRedundancy != 0))
 			{
-				if(Flow.Control("upstream-redundancy-copies", DDNetMetrics.m_LineHeight, Button, ui_token::settings::SubRowGap(DDNetMetrics.m_LineSpacing)))
+				if(Flow.Control("upstream-redundancy-copies", DDNetMetrics.m_LineHeight, Button))
 					DoDDNetNumericField("ddnet-upstream-redundancy-copies", &g_Config.m_QmUpstreamRedundancyMaxCopies, &g_Config.m_QmUpstreamRedundancyMaxCopies, Button, Localize("Maximum packet copies"), 2, 3);
 			}
 			// 优先游戏流量：属于传输层，不参与预测，所以放在本卡末尾。
 			// 它只做 DSCP/802.1p 标记（Windows qWave），不预留带宽；路由器不认标记时没有效果。
-			if(Flow.Control("net-qos", DDNetMetrics.m_LineHeight, Button, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing)))
+			if(Flow.Control("net-qos", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_QmNetQos, "net-qos", Localize("Prioritize game traffic (QoS, Windows only)"), g_Config.m_QmNetQos, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmNetQos, "net-qos", Localize("Prioritize game traffic (QoS, Windows only)"), g_Config.m_QmNetQos, &Button) && CanCommit)
 					g_Config.m_QmNetQos ^= 1;
 				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmNetQos, &Button, Localize("Best-effort DSCP marking of the game connection; may be ignored by routers"));
 			}
@@ -416,9 +416,9 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 
 			CUIRect EditBox, ReloadButton, MapRowRect, CurrentMapRow, TileLayersRow, BackgroundQuadsRow;
 			const bool HasMapRow = Flow.Control("background-map", DDNetMetrics.m_LineHeight, MapRowRect);
-			const bool HasCurrentMapRow = Flow.Control("background-current-map", DDNetMetrics.m_LineHeight, CurrentMapRow, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
-			const bool HasTileLayersRow = Flow.Control("background-tile-layers", DDNetMetrics.m_LineHeight, TileLayersRow, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
-			const bool HasBackgroundQuadsRow = Flow.Control("background-quads", DDNetMetrics.m_LineHeight, BackgroundQuadsRow, ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
+			const bool HasCurrentMapRow = Flow.Control("background-current-map", DDNetMetrics.m_LineHeight, CurrentMapRow);
+			const bool HasTileLayersRow = Flow.Control("background-tile-layers", DDNetMetrics.m_LineHeight, TileLayersRow);
+			const bool HasBackgroundQuadsRow = Flow.Control("background-quads", DDNetMetrics.m_LineHeight, BackgroundQuadsRow);
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			if(Flow.Declaring())
 				return;
@@ -483,7 +483,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				static int s_UseCurrentMapId = 0;
 				Ui()->DoConfigTooltip(&s_UseCurrentMapId, &Button, &g_Config.m_ClBackgroundEntities);
 				GameClient()->m_Tooltips.DoToolTipForRect(&s_UseCurrentMapId, &Button, Localize("Check to set the background map name to %current%. Uncheck to clear the name."));
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &s_UseCurrentMapId, "Use current map as background", Localize("Use current map as background"), UseCurrentMap, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &s_UseCurrentMapId, "Use current map as background", Localize("Use current map as background"), UseCurrentMap, &Button) && CanCommit)
 				{
 					if(s_BackgroundEntitiesInput.IsActive())
 						Ui()->ReleaseActiveTextInput(&s_BackgroundEntitiesInput);
@@ -497,13 +497,13 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			if(HasTileLayersRow)
 			{
 				Button = TileLayersRow;
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClBackgroundShowTilesLayers, "Show tiles layers from BG map", Localize("Show tiles layers from BG map"), g_Config.m_ClBackgroundShowTilesLayers, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClBackgroundShowTilesLayers, "Show tiles layers from BG map", Localize("Show tiles layers from BG map"), g_Config.m_ClBackgroundShowTilesLayers, &Button) && CanCommit)
 					g_Config.m_ClBackgroundShowTilesLayers ^= 1;
 			}
 			if(HasBackgroundQuadsRow)
 			{
 				Button = BackgroundQuadsRow;
-				if(DoSettingsButton_CheckBox(SETTINGS_DDNET, -1, &g_Config.m_ClShowQuads, "Show background quads", Localize("Show background quads"), g_Config.m_ClShowQuads, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClShowQuads, "Show background quads", Localize("Show background quads"), g_Config.m_ClShowQuads, &Button) && CanCommit)
 					g_Config.m_ClShowQuads ^= 1;
 				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClShowQuads, &Button, Localize("Quads are used for background decoration"));
 			}

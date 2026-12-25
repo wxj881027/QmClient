@@ -240,7 +240,7 @@ bool CMenus::DoSettingsToggleGroup(int Page, int Tab, int Subtab, CUIRect &Conte
 				SLabelProperties Props;
 				if(!Enabled)
 					Props.SetColor(ui_token::color::TEXT_DISABLED);
-				return DoSettingsButton_CheckBox(Page, Tab, Subtab, pId, pRowId, Entry.m_pLabel, Checked, &Row, Props, Enabled, -1.0f, true, pConfigValue) != 0;
+				return DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pRowId, Entry.m_pLabel, Checked, &Row, Props, Enabled, -1.0f, true, pConfigValue) != 0;
 			});
 			Changed |= RowChanged;
 		}

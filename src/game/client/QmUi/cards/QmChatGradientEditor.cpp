@@ -27,7 +27,7 @@ bool CMenus::DoMessageGradientLine(CUIRect *pView, int Tab, const char *pLabelTe
 	CUIRect Row;
 	// 标签、色标、重置和增删同处一行：颜色行不是复选框的从属项，不能再为
 	// 复选框缩进预留空白，也不该把一个配置拆成上下两行。
-	const bool HasRow = Flow.Control(pLabelTextId, ResolvedButtonHeight, Row, ui_token::settings::RowGap(LineSpacing));
+	const bool HasRow = Flow.Control(pLabelTextId, ResolvedButtonHeight, Row);
 	const SQmGradientPaletteBinding Binding{pBaseColor, pGradient, GradientSize, false};
 	int NumColors = Binding.Load(pColorValues);
 	std::array<unsigned *, CMessageGradient::MAX_COLORS> apColors;
@@ -81,9 +81,9 @@ void CMenus::RenderQmChatGradientSettings(CUIRect &Content, const SSettingsConte
 	CUIRect Row, Label, Control;
 	// 每个可见行都在自己这一处声明行距，行后不再补 Space：
 	// 上一段的调色板行和下面的渐变几何行都是同一套规则，块与块之间只有一档行距。
-	if(Flow.Control("appearance-chat-gradient-title", Height, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+	if(Flow.Control("appearance-chat-gradient-title", Height, Row))
 		Ui()->DoLabel(&Row, Localize("Gradient settings"), Metrics.m_BodySize, TEXTALIGN_ML);
-	const bool HasRole = Flow.Control("appearance-chat-gradient-role", Height, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
+	const bool HasRole = Flow.Control("appearance-chat-gradient-role", Height, Row);
 	float LabelWidth = ResolveSettingsCardLabelWidth(Content.w, Metrics);
 	if(HasRole)
 	{

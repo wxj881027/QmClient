@@ -17,6 +17,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsControlsHistory.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -73,9 +74,9 @@ void CMenusSettingsControls::DoSettingsControlsMenuLabel(const char *pTextId, co
 	GameClient()->m_Menus.DoSettingsMenuLabel(CMenus::SETTINGS_CONTROLS, -1, -1, pTextId, pRect, pText, Size, Align, Props, MaxWidth);
 }
 
-int CMenusSettingsControls::DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const bool ProcessInput) const
+int CMenusSettingsControls::DoSettingsControlsToggle(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const bool ProcessInput) const
 {
-	return GameClient()->m_Menus.DoSettingsButton_CheckBox(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect, SLabelProperties{}, ProcessInput);
+	return GameClient()->m_Menus.DoSettingsButton_Toggle(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect, SLabelProperties{}, ProcessInput);
 }
 
 bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale, unsigned Flags, const char *pSuffix)
@@ -122,7 +123,7 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		const float Height = m_CardMetrics.m_LineHeight * Count + ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing) * (Count - 1) + 2.0f * Padding;
 		char aRowId[64];
 		str_format(aRowId, sizeof(aRowId), "controls-bind-%d", (int)(&BindOption - m_vBindOptions.data()));
-		if(!Flow.Control(aRowId, Height, KeyReaders, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+		if(!Flow.Control(aRowId, Height, KeyReaders))
 			continue;
 		if(!ReadOnly && m_pCardScrollRegion != nullptr && !m_pCardScrollRegion->AddRect(KeyReaders) && !m_SearchMatchReveal)
 		{
@@ -225,21 +226,21 @@ void CMenusSettingsControls::RenderSettingsMouse(CUIRect View)
 	if(Flow.Control("controls-ingame-mouse-sens-label", m_CardMetrics.m_LineHeight, Button))
 		DoSettingsControlsNumericField("controls-ingame-mouse-sens-label", &g_Config.m_InpMousesens, &g_Config.m_InpMousesens, Button, Localize("Ingame mouse sens."), 1, 500, &CUi::ms_LogarithmicScrollbarScale);
 
-	if(Flow.Control("controls-ingame-mouse-min-distance-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("controls-ingame-mouse-min-distance-label", m_CardMetrics.m_LineHeight, Button))
 		DoSettingsControlsNumericField("controls-ingame-mouse-min-distance-label", &g_Config.m_ClMouseMinDistance, &g_Config.m_ClMouseMinDistance, Button, Localize("Minimum cursor distance"), 0, 5000);
 
-	if(Flow.Control("controls-ingame-mouse-max-distance-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("controls-ingame-mouse-max-distance-label", m_CardMetrics.m_LineHeight, Button))
 		DoSettingsControlsNumericField("controls-ingame-mouse-max-distance-label", &g_Config.m_ClMouseMaxDistance, &g_Config.m_ClMouseMaxDistance, Button, Localize("Maximum cursor distance"), 0, 5000);
 
 	// 高分辨率下同样手感：最大光标距离按 1000 像素归一化。
-	if(Flow.Control("controls-scale-mouse-distance", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("controls-scale-mouse-distance", m_CardMetrics.m_LineHeight, Button))
 	{
-		if(DoSettingsControlsCheckBox(&g_Config.m_QmScaleMouseDistance, "controls-scale-mouse-distance", Localize("Scale cursor distance with resolution"), g_Config.m_QmScaleMouseDistance, &Button))
+		if(DoSettingsControlsToggle(&g_Config.m_QmScaleMouseDistance, "controls-scale-mouse-distance", Localize("Scale cursor distance with resolution"), g_Config.m_QmScaleMouseDistance, &Button))
 			g_Config.m_QmScaleMouseDistance ^= 1;
 		GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmScaleMouseDistance, &Button, Localize("Keep the feeling of the maximum cursor distance independent of resolution"));
 	}
 
-	if(Flow.Control("controls-limit-mouse", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("controls-limit-mouse", m_CardMetrics.m_LineHeight, Button))
 	{
 		CUIRect Label, DropDown;
 		SplitSettingsControlRow(Button, m_CardMetrics, &Label, &DropDown, ESettingsControlWidth::LONG_CHOICE);
@@ -254,12 +255,12 @@ void CMenusSettingsControls::RenderSettingsMouse(CUIRect View)
 			g_Config.m_QmLimitMouseToScreen = NewMode;
 	}
 
-	if(Flow.Control("controls-ui-mouse-sens-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("controls-ui-mouse-sens-label", m_CardMetrics.m_LineHeight, Button))
 		DoSettingsControlsNumericField("controls-ui-mouse-sens-label", &g_Config.m_UiMousesens, &g_Config.m_UiMousesens, Button, Localize("UI mouse sens."), 1, 500, &CUi::ms_LogarithmicScrollbarScale);
 
-	if(Flow.Control("tclient-cursor-scale", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("tclient-cursor-scale", m_CardMetrics.m_LineHeight, Button))
 		DoSettingsControlsNumericField("tclient-cursor-scale", &g_Config.m_QmCursorScale, &g_Config.m_QmCursorScale, Button, Localize("Ingame cursor scale"), 0, 500, &CUi::ms_LinearScrollbarScale, 0, "%");
-	if(Flow.Control("tclient-cursor-rotation", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+	if(Flow.Control("tclient-cursor-rotation", m_CardMetrics.m_LineHeight, Button))
 		DoSettingsControlsNumericField("tclient-cursor-rotation", &g_Config.m_QmCursorRotation, &g_Config.m_QmCursorRotation, Button, Localize("Ingame cursor rotation"), -720, 720, &CUi::ms_LinearScrollbarScale, 0, "deg/s");
 }
 
@@ -269,7 +270,7 @@ void CMenusSettingsControls::RenderMobileSpectator(CUIRect View, const bool Read
 	CUIRect Button;
 	if(!Flow.Control("controls-mobile-spectator-mode", m_CardMetrics.m_LineHeight, Button))
 		return;
-	if(DoSettingsControlsCheckBox(&g_Config.m_QmMobileSpectatorMode, "controls-mobile-spectator-mode", Localize("Treat this device as a spectator client"), g_Config.m_QmMobileSpectatorMode, &Button, !ReadOnly))
+	if(DoSettingsControlsToggle(&g_Config.m_QmMobileSpectatorMode, "controls-mobile-spectator-mode", Localize("Treat this device as a spectator client"), g_Config.m_QmMobileSpectatorMode, &Button, !ReadOnly))
 	{
 		g_Config.m_QmMobileSpectatorMode ^= 1;
 		// 热切换：立刻清掉触控与自动进观战的重试状态，下一帧按新值接管。
@@ -281,8 +282,8 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 {
 	CSettingsContentLayoutFlow Flow(View);
 	CUIRect Button;
-	const bool HasToggle = Flow.Control("controls-enable-controller", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing));
-	if(HasToggle && DoSettingsControlsCheckBox(&g_Config.m_InpControllerEnable, "controls-enable-controller", Localize("Enable controller"), g_Config.m_InpControllerEnable, &Button))
+	const bool HasToggle = Flow.Control("controls-enable-controller", m_CardMetrics.m_LineHeight, Button);
+	if(HasToggle && DoSettingsControlsToggle(&g_Config.m_InpControllerEnable, "controls-enable-controller", Localize("Enable controller"), g_Config.m_InpControllerEnable, &Button))
 	{
 		g_Config.m_InpControllerEnable ^= 1;
 	}
@@ -298,7 +299,7 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 		// show joystick device selection if more than one available or just the joystick name if there is only one
 		{
 			CUIRect JoystickDropDown;
-			if(Flow.Control("controls-device", m_CardMetrics.m_LineHeight, JoystickDropDown, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+			if(Flow.Control("controls-device", m_CardMetrics.m_LineHeight, JoystickDropDown))
 			{
 				if(NumJoysticks > 1)
 				{
@@ -334,7 +335,7 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 		}
 
 		CUIRect ModeRow;
-		if(Flow.Control("controls-mode", m_CardMetrics.m_LineHeight, ModeRow, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+		if(Flow.Control("controls-mode", m_CardMetrics.m_LineHeight, ModeRow))
 			GameClient()->m_Menus.DoSettingsLine_RadioMenu(CMenus::SETTINGS_CONTROLS, -1, -1, ModeRow, "controls-ingame-controller-mode-label", Localize("Ingame controller mode"),
 				m_vJoystickIngameModeButtonContainers,
 				{"controls-ingame-controller-mode-relative", "controls-ingame-controller-mode-absolute"},
@@ -345,20 +346,20 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 
 		if(const auto RelativeRows = SettingsDependentRows::Reveal("relative-sensitivity", &GameClient()->m_Menus, Flow, !g_Config.m_InpControllerAbsolute))
 		{
-			if(Flow.Control("controls-ingame-controller-sens-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+			if(Flow.Control("controls-ingame-controller-sens-label", m_CardMetrics.m_LineHeight, Button))
 				DoSettingsControlsNumericField("controls-ingame-controller-sens-label", &g_Config.m_InpControllerSens, &g_Config.m_InpControllerSens, Button, Localize("Ingame controller sens."), 1, 500,
 					&CUi::ms_LogarithmicScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
 		}
 
-		if(Flow.Control("controls-ui-controller-sens-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+		if(Flow.Control("controls-ui-controller-sens-label", m_CardMetrics.m_LineHeight, Button))
 			DoSettingsControlsNumericField("controls-ui-controller-sens-label", &g_Config.m_UiControllerSens, &g_Config.m_UiControllerSens, Button, Localize("UI controller sens."), 1, 500,
 				&CUi::ms_LogarithmicScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
 
-		if(Flow.Control("controls-controller-jitter-tolerance-label", m_CardMetrics.m_LineHeight, Button, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)))
+		if(Flow.Control("controls-controller-jitter-tolerance-label", m_CardMetrics.m_LineHeight, Button))
 			DoSettingsControlsNumericField("controls-controller-jitter-tolerance-label", &g_Config.m_InpControllerTolerance, &g_Config.m_InpControllerTolerance, Button, Localize("Controller jitter tolerance"), 0, 50);
 
 		CUIRect AxisPicker;
-		if(Flow.Control("controls-axis-picker", ResolveSettingsControllerAxisPickerHeight(Input()->GetActiveJoystick()->GetNumAxes(), NUM_JOYSTICK_AXES, m_CardMetrics.m_LineHeight, m_CardMetrics.m_LineSpacing), AxisPicker, ui_token::settings::RowGap(m_CardMetrics.m_LineSpacing)) && (ReadOnly || m_pCardScrollRegion == nullptr || m_pCardScrollRegion->AddRect(AxisPicker)))
+		if(Flow.Control("controls-axis-picker", ResolveSettingsControllerAxisPickerHeight(Input()->GetActiveJoystick()->GetNumAxes(), NUM_JOYSTICK_AXES, m_CardMetrics.m_LineHeight, m_CardMetrics.m_LineSpacing), AxisPicker) && (ReadOnly || m_pCardScrollRegion == nullptr || m_pCardScrollRegion->AddRect(AxisPicker)))
 		{
 			DrawRoundedSurface(Ui(), AxisPicker, ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f), ColorRGBA(), 5.0f);
 			RenderJoystickAxisPicker(AxisPicker, ReadOnly);
@@ -366,7 +367,9 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 	}
 	else
 	{
-		Flow.Text("controls-no-controller", Localize("No controller found. Plug in a controller."), 0.0f, m_CardMetrics.m_BodySize, 0.0f, [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this](const CUIRect &Row, const char *pText) { CUIRect LabelRect = Row; DoSettingsControlsLabel("controls-no-controller-label", &LabelRect, pText, m_CardMetrics.m_BodySize, TEXTALIGN_ML); }, m_CardMetrics.m_LineHeight);
+		qm_settings_row::NoteRow(Flow, "controls-no-controller", Localize("No controller found. Plug in a controller."), 0.0f, m_CardMetrics.m_BodySize, [this](const char *pText, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pText, -1, Width).m_H + FontSize * 0.25f; }, [this](const CUIRect &Row, const char *pText) {
+				CUIRect LabelRect = Row;
+				DoSettingsControlsLabel("controls-no-controller-label", &LabelRect, pText, m_CardMetrics.m_BodySize, TEXTALIGN_ML); }, m_CardMetrics.m_LineHeight);
 	}
 }
 
@@ -527,7 +530,7 @@ bool CMenusSettingsControls::BuildSettingsCard(const qm_card_catalog::SQmCardBui
 	const auto UseDeclared = [&] {
 		const auto Render = Out.m_Render;
 		Out.m_RenderMeasured = [Render](CUIRect &Rect) { Render(Rect); };
-		qm_settings_content::UseDeclaredContent(Out, Ui(), TextRender());
+		qm_settings_content::UseDeclaredContent(Out, Ui(), TextRender(), Ctx.m_Metrics.m_LineSpacing);
 	};
 	if(str_comp(pStableId, "qm:mobile_spectator_mode") == 0)
 	{

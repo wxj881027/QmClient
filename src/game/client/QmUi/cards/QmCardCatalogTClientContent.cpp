@@ -106,13 +106,13 @@ float CMenus::LayoutTClientPetCacheSection(CUIRect &CurrentColumn, bool)
 	const float SavedY = CurrentColumn.y;
 	CSettingsContentLayoutFlow Flow(CurrentColumn);
 	CUIRect ShowPetRow;
-	if(Flow.Control("tclient-show-pet", LineSize, ShowPetRow, RowSpacing))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmPetShow, "tclient-show-pet", Localize("Show the pet"), &g_Config.m_QmPetShow, &ShowPetRow, LineSize);
-	if(Flow.Control("tclient-pet-size", LineSize, Button, RowSpacing))
+	if(Flow.Control("tclient-show-pet", LineSize, ShowPetRow))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmPetShow, "tclient-show-pet", Localize("Show the pet"), &g_Config.m_QmPetShow, &ShowPetRow, LineSize);
+	if(Flow.Control("tclient-pet-size", LineSize, Button))
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, "tclient-pet-size", &g_Config.m_QmPetSize, &g_Config.m_QmPetSize, &Button, Localize("Pet size"), 10, 500, &CUi::ms_LinearScrollbarScale, 0, "%");
-	if(Flow.Control("tclient-pet-alpha", LineSize, Button, RowSpacing))
+	if(Flow.Control("tclient-pet-alpha", LineSize, Button))
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-pet-alpha", &g_Config.m_QmPetAlpha, &g_Config.m_QmPetAlpha, &Button, Localize("Pet alpha"), 10, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
-	if(Flow.Control("tclient-pet-skin", LineSize, PetSkinBox, RowSpacing))
+	if(Flow.Control("tclient-pet-skin", LineSize, PetSkinBox))
 	{
 		SplitSettingsControlRow(PetSkinBox, CurrentSettingsContentMetrics(), &Label, &Button);
 		DoSettingsMenuLabel(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, nullptr, &Label, Localize("Pet Skin:"), FontSize, TEXTALIGN_ML);
@@ -128,20 +128,20 @@ float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 	const float SavedY = CurrentColumn.y;
 	CSettingsContentLayoutFlow Flow(CurrentColumn);
 	CUIRect Row;
-	if(Flow.Control("tclient-mini-debug", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmMiniDebug, "tclient-mini-debug", Localize("Show position and angle (mini debug)"), &g_Config.m_QmMiniDebug, &Row, LineSize);
-	if(Flow.Control("tclient-show-center-line", LineSize, Row, ui_token::settings::RowGap(RowSpacing)))
-		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), &g_Config.m_QmShowCenter, &Row, LineSize);
+	if(Flow.Control("tclient-mini-debug", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmMiniDebug, "tclient-mini-debug", Localize("Show position and angle (mini debug)"), &g_Config.m_QmMiniDebug, &Row, LineSize);
+	if(Flow.Control("tclient-show-center-line", LineSize, Row))
+		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), &g_Config.m_QmShowCenter, &Row, LineSize);
 	if(const auto ShowCenterLineRevealScope = SettingsDependentRows::Reveal("show-center-line", this, Flow, g_Config.m_QmShowCenter))
 	{
 		CUIRect CenterColor;
-		if(Flow.Control("tclient-center-line-color", CurrentSettingsContentMetrics().m_ButtonHeight, CenterColor, ui_token::settings::SubRowGap(RowSpacing)))
+		if(Flow.Control("tclient-center-line-color", CurrentSettingsContentMetrics().m_ButtonHeight, CenterColor))
 		{
 			static CButtonContainer s_ShowCenterLineColor;
 			// 默认色必须按 HSL 打包解回色块：配置项存的是 HSLA 位模式，直接当 RGBA 用会得到另一种颜色。
 			DoLine_ColorPicker(&s_ShowCenterLineColor, CurrentSettingsContentMetrics(), &CenterColor, Localize("Screen center line color"), &g_Config.m_QmShowCenterColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmShowCenterColor, true)), false, nullptr, true);
 		}
-		if(Flow.Control("tclient-center-line-width", LineSize, Button, ui_token::settings::SubRowGap(RowSpacing)))
+		if(Flow.Control("tclient-center-line-width", LineSize, Button))
 			DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-center-line-width", &g_Config.m_QmShowCenterWidth, &g_Config.m_QmShowCenterWidth, &Button, Localize("Screen center line width"), 0, 20);
 	}
 	return CurrentColumn.y - SavedY;

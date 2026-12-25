@@ -145,9 +145,15 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.2 设置内容布局流（settings content flow）
 
-- 定义：卡片内容按「行」声明：高度、行前间距、ID；同一段代码在声明趟、测量趟、输入趟、绘制趟各跑一次，输出必须一致。
-- 唯一实现：`CSettingsContentLayoutFlow`（`src/game/client/QmUi/SettingsContentLayout.h`）：`Control(id, 高度, Rect, 行前间距)`、`Text(id, 文本, 缩进, FontSize, 行后间距, 测量, 绘制)`、`Space(间距)`、`AdvancedHeight()`、`PublishedText()`；趟次由 `ESettingsContentPass`（`SettingsCardContentBridge.h`）区分；`CSettingsContentLayoutScope` 提供绘制/测量上下文。
-- 禁止的反面写法：行后再补 `Flow.Space`（双计行距）；在 `if` 里跳过声明（高度瞬跳）；声明趟与绘制趟用不同高度；`Control` 的 ID 重复。
+- 定义：卡片内容按「行」声明：高度、行前间距、ID；同一段代码在声明趟、测量趟、输入趟、绘制趟各跑一次，输出必须一致。卡片默认行距由声明桥按页面 `LineSpacing` 注入，`Control` / `MeasuredControl` / `Text` / `TextColumns` 省略间距时自动取默认行距；显式传 `0` 才是紧凑行，显式间距只保证下限，不与已有尾距叠加。
+- 唯一实现：`CSettingsContentLayoutFlow`（`src/game/client/QmUi/SettingsContentLayout.h`）：`Control(id, 高度, Rect, 行前间距 = AUTO_SPACING)`、`MeasuredControl(..., 行前间距 = AUTO_SPACING)`、`Text(id, 文本, 缩进, FontSize, 测量, 绘制, 最小高度 = 0, 行前间距 = AUTO_SPACING)`、`TextColumns(id, 主文本, 次文本, FontSize, 最小高度, 主列比例, 列间距, 测量, 绘制, 行前间距 = AUTO_SPACING)`、`EnsureSpacing(间距)`、`Space(间距)`、`AdvancedHeight()`、`PublishedText()`；默认行距由 `UseDeclaredContent(..., DefaultRowSpacing)`（`SettingsCardContentBridge.h`）写入 `CSettingsContentLayoutScope::m_DefaultRowSpacing`；趟次由 `ESettingsContentPass`（`SettingsCardContentBridge.h`）区分。
+- 禁止的反面写法：行后再补 `Flow.Space`（双计行距）；在 `if` 里跳过声明（高度瞬跳）；声明趟与绘制趟用不同高度；`Control` 的 ID 重复；依赖上一行是否恰好出现来给条件行补间距。
+
+### 2.2a 设置页行级组件（settings row components）
+
+- 定义：把设置页一行的「声明行 + 自动行距 + 行内标签/控件切分」收进统一入口；说明行自动声明行前距并把行尾交给下一行，开关行自动完成声明、绘制与输入趟写回；条件说明行默认带淡入淡出与高度收放，消失时保留最后文本。
+- 唯一实现：`qm_settings_row::CSettingsRow` / `qm_settings_row::NoteRow` / `qm_settings_row::TextColumnsRow` / `qm_settings_row::RevealNoteRow` / `qm_settings_row::SFadeText`（`src/game/client/QmUi/SettingsRow.h`）与 `CMenus::DoSettingsFlowToggleRow`（`src/game/client/QmUi/SettingsMenuWidgets.cpp`，声明在 `src/game/client/components/menus.h`）。`CSettingsRow` 的 `Split` 复用 `SplitSettingsControlRow`，条件说明行复用 `SettingsDependentRows::Reveal`。
+- 禁止的反面写法：在卡片里重复写 `Flow.Control` + 手写行距/行后 `Flow.Space` 的开关行；在说明行前后各自手算行距；把配置写回逻辑复制到行组件外再拼一次间距；条件说明行用 `if` 直接增删导致凭空出现/消失。
 
 #### 卡片段落行（card paragraph row）
 
@@ -169,9 +175,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.4 行距档位（row gap tiers）
 
-- 定义：行距只有四档，由行自己声明：子行 0.5×、行间 1×、分区间 2×、卡尾 4×。一组行的高度按「N 行 + (N−1) 档行距」测量，末行之后不再补行距。
-- 唯一实现：`ui_token::settings::RowGap(行距)` / `SubRowGap` / `SectionGap` / `ActionGap`（`UiTokens.h`，`ui_token::settings`）；行类型旁路 `ui_token::settings::row::Of(EType)`（`PRIMARY/GROUP_HEADER/SUB/DIVIDER/FOLD/NOTE`，未缩放，仅已迁移调用点使用）。
-- 禁止的反面写法：上一行尾部补间距；用 `Space(2.0f)` 代替档位；用 `settings::row` 的数值冒充派生链档位；按 N × `m_RowStep` 测量一组行（把末行行距也算进去，组间距会变成「行距 + 分区间」两倍以上——「变色速度」上方那道断层就是这么来的）。
+- 定义：行距只有四档，由行自己声明：子行 0.5×、行间 1×、分区间 2×、卡尾 4×。一组行的高度按「N 行 + (N−1) 档行距」测量，末行之后不再补行距。行距默认由布局流自动补齐，显式覆盖走档位 token。
+- 唯一实现：`ui_token::settings::RowGap(行距)` / `SubRowGap` / `SectionGap` / `ActionGap`（`UiTokens.h`，`ui_token::settings`）；行类型旁路 `ui_token::settings::row::Of(EType)`（`PRIMARY/GROUP_HEADER/SUB/DIVIDER/FOLD/NOTE`，未缩放，仅已迁移调用点使用）；自动行距走 `CSettingsContentLayoutFlow` 的默认行距与 `EnsureSpacing`。
+- 禁止的反面写法：上一行尾部补间距；用 `Space(2.0f)` 代替档位；用 `settings::row` 的数值冒充派生链档位；按 N × `m_RowStep` 测量一组行（把末行行距也算进去，组间距会变成「行距 + 分区间」两倍以上——「变色速度」上方那道断层就是这么来的）；在条件 reveal 首行把行前距记到组标记上导致折叠时双倍空隙。
 
 ### 2.5 圆角与表面（rounded surface）
 
@@ -563,9 +569,9 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.9 输入框（Input field）
 
-- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。开启 `m_FullPill` 时单行外壳取完整半高圆角并将右端动作槽收为同心内嵌正圆。
-- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputInlineActionRect`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；`SInputFieldOptions::m_FullPill` 取完整半高圆角，`m_ShellRadius` 给出显式圆角上限；光晕 `ui_token::glow::*`。
-- 禁止的反面写法：直接用 `CLineInput` 自绘外壳；单行输入写成方角；聚焦描边跟随强调色之外的第四种颜色；给光晕再开一条颜色配置；用强调色不透明度冒充光晕开关。
+- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。开启 `m_FullPill` 时单行外壳取完整半高圆角并将右端动作槽收为同心内嵌正圆。输入框内部文本默认在占位符 ↔ 输入值切换时淡入淡出；同一非空状态逐字编辑原地更新，不逐键闪烁。
+- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputInlineActionRect`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；`SInputFieldOptions::m_FullPill` 取完整半高圆角，`m_ShellRadius` 给出显式圆角上限；默认文本过渡复用 `qm_text_swap` 与 `CLineInput::TextSwapState()`，调用方自定义换字时以 `m_DefaultTextTransition = false` 关闭；光晕 `ui_token::glow::*`。
+- 禁止的反面写法：直接用 `CLineInput` 自绘外壳；单行输入写成方角；聚焦描边跟随强调色之外的第四种颜色；给光晕再开一条颜色配置；用强调色不透明度冒充光晕开关；逐键触发文本切换动画；清空输入值时让旧文本瞬间消失。
 
 ### 3.9a 输入框同行动作（input actions row）
 
@@ -613,7 +619,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.10 开关（Toggle）
 
 - 定义：二值开关，轨道尺寸按字号派生，标签列由行级布局决定。圆形滑块关闭时较小、开启时较大，按下时沿圆心放大并出现一层随滑块移动的光晕。轨道填充随位移混合，关闭态内描边随开启进度淡出，关闭态悬停沿用按钮的白色描边。按住滑块横向拖动时滑块直接跟手，轨道颜色按拖动进度混合；松开后越过中点才提交新值，未移动的点击仍按二值切换。
-- 唯一实现：`ui_widget::ToggleInput` / `DrawToggle` / `ResolveToggleLayout` / `ResolveToggleDragProgress` / `ResolveToggleKnobHitRect` / `ResolveBooleanControlLayout` / `ResolveSwitchRowLabelColumn`（`UiForms.h`）、设置页包装 `DoSettingsButton_CheckBox`；尺寸与拖动阈值取 `ui_token::control::SwitchMinWidth` / `SwitchTrackAspect` / `SwitchKnobHitGrow` / `SwitchDragThreshold`；悬停描边走 `ResolveUiSecondaryButtonStyle` → `ui_token::feedback::HOVER_BORDER`。
+- 唯一实现：`ui_widget::ToggleInput` / `DrawToggle` / `ResolveToggleLayout` / `ResolveToggleDragProgress` / `ResolveToggleKnobHitRect` / `ResolveBooleanControlLayout` / `ResolveSwitchRowLabelColumn`（`UiForms.h`）、设置页包装 `DoSettingsButton_Toggle`；尺寸与拖动阈值取 `ui_token::control::SwitchMinWidth` / `SwitchTrackAspect` / `SwitchKnobHitGrow` / `SwitchDragThreshold`；悬停描边走 `ResolveUiSecondaryButtonStyle` → `ui_token::feedback::HOVER_BORDER`。
 - 禁止的反面写法：自绘轨道与滑块；开关行自己算右侧宽度（标签会压到开关）；为光晕扩大点击区域或用轨道轮廓裁光晕；描边取轨道的自动对比色；整行任意位置按下都进入拖拽；拖拽中让二值目标继续驱动弹簧而滑块不跟手。
 
 ### 3.10a 加载环（progress ring）

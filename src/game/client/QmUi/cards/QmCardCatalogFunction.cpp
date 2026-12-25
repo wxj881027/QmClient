@@ -4,6 +4,7 @@
 #include <engine/shared/config.h>
 
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/menus.h>
@@ -21,16 +22,16 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	// 行距由每行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
 	// 条件块是否声明由展开状态决定，所以块前那一档也由块内第一行自己带；
 	// 块收起时这一档改由块后面的行声明，两条路径都只有一档。
-	auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pText, int *pValue) {
-		if(Flow.Control(pText, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(pId, pText, Localize(pText), pValue, &Row, PrewarmOnly);
+	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pText, int *pValue) {
+		if(Flow.Control(pText, LineHeight, Row))
+			RenderQmFunctionToggle(pId, pText, Localize(pText), pValue, &Row, PrewarmOnly);
 	};
-	RenderCheckbox(&g_Config.m_QmBlockWordsShowConsole, Localizable("Show blocked words in console"), &g_Config.m_QmBlockWordsShowConsole);
+	RenderToggle(&g_Config.m_QmBlockWordsShowConsole, Localizable("Show blocked words in console"), &g_Config.m_QmBlockWordsShowConsole);
 	static CButtonContainer s_BlockWordsConsoleColorId;
 	// 色块行只按按钮高度占位、行距自己声明：ConsumedHeight 自带的那档行尾间距会和下一行叠成双倍。
-	if(Flow.Control("console-color", CurrentSettingsContentMetrics().m_ButtonHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("console-color", CurrentSettingsContentMetrics().m_ButtonHeight, Row))
 		DoLine_ColorPicker(&s_BlockWordsConsoleColorId, CurrentSettingsContentMetrics(), &Row, Localize("Console color"), &g_Config.m_QmBlockWordsConsoleColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmBlockWordsConsoleColor)), false);
-	RenderCheckbox(&g_Config.m_QmPublicBlockWords, Localizable("Use public word filter"), &g_Config.m_QmPublicBlockWords);
+	RenderToggle(&g_Config.m_QmPublicBlockWords, Localizable("Use public word filter"), &g_Config.m_QmPublicBlockWords);
 	// 公共词表的计数与状态说明：开关关掉就整块不声明，打开时按展开进度长高、下面的行让位。
 	if(const auto PublicWordFilterRevealScope = SettingsDependentRows::Reveal("public-word-filter", this, Flow, g_Config.m_QmPublicBlockWords))
 	{
@@ -45,17 +46,14 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 		const float HintSize = CurrentSettingsContentMetrics().m_SmallSize;
 		auto Measure = [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H; };
 		auto Render = [this, HintSize](const CUIRect &Rect, const char *pText) { Ui()->DoLabel(&Rect, pText, HintSize, TEXTALIGN_ML, {.m_MaxWidth = Rect.w}); };
-		// 块内第一行是 Flow.Text（没有行前间距参数），进块这一档只能由块内 Space 声明：
-		// 它跟着展开系数一起缩放，块收起时归零，空出来的位置由下一行自己的行前间距顶上。
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
-		Flow.Text("public-word-filter-count", aCount, 0.0f, HintSize, ui_token::settings::RowGap(LineSpacing), Measure, Render, LineHeight);
-		// 末行的行尾间距由下一行自己声明，这里置 0，避免同一处叠成双倍。
-		Flow.Text("public-word-filter-status", pStatus, 0.0f, HintSize, 0.0f, Measure, Render, LineHeight);
+		// 条件说明行走行级组件：行前距由组件声明并随展开系数缩放，行尾交给下一行。
+		qm_settings_row::NoteRow(Flow, "public-word-filter-count", aCount, 0.0f, HintSize, Measure, Render, LineHeight);
+		qm_settings_row::NoteRow(Flow, "public-word-filter-status", pStatus, 0.0f, HintSize, Measure, Render, LineHeight);
 	}
-	RenderCheckbox(&g_Config.m_QmBlockWordsEnabled, Localizable("Enable word filter list"), &g_Config.m_QmBlockWordsEnabled);
+	RenderToggle(&g_Config.m_QmBlockWordsEnabled, Localizable("Enable word filter list"), &g_Config.m_QmBlockWordsEnabled);
 
 	const int BlockWordsAction = g_Config.m_QmBlockWordsAction;
-	if(Flow.Control("qmclient-word-filter-action", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("qmclient-word-filter-action", LineHeight, Row))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-word-filter-action", &LabelColumn, Localize("Behavior"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -69,9 +67,9 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	// 块外再留一档会在块收起时叠成双倍。
 	if(const auto BlockWordsReplaceRevealScope = SettingsDependentRows::Reveal("block-words-replace", this, Flow, g_Config.m_QmBlockWordsAction == 0))
 	{
-		RenderCheckbox(&g_Config.m_QmBlockWordsMultiReplace, Localizable("Use multi-char replacement based on word length"), &g_Config.m_QmBlockWordsMultiReplace);
+		RenderToggle(&g_Config.m_QmBlockWordsMultiReplace, Localizable("Use multi-char replacement based on word length"), &g_Config.m_QmBlockWordsMultiReplace);
 
-		if(Flow.Control("qmclient-word-filter-replacement-chars", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("qmclient-word-filter-replacement-chars", LineHeight, Row))
 		{
 			static CLineInputBuffered<8> s_BlockWordsReplaceInput;
 			static bool s_BlockWordsReplaceInited = false;
@@ -98,7 +96,7 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 			}
 		}
 
-		if(Flow.Control("qmclient-word-filter-match-mode", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("qmclient-word-filter-match-mode", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-word-filter-match-mode", &LabelColumn, Localize("Mode"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -110,8 +108,8 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 		}
 	}
 
-	// 单词表文件 helper 的每一行自己声明行距（已改成 A 型），块后不再补边界行距。
-	RenderQmWordFilterFileContent(Content, false, LineHeight, LineSpacing, BodySize);
+	// 单词表文件 helper 与词表输入行都走布局流默认行距，末尾是否有状态行都不会贴行。
+	RenderQmWordFilterFileContent(Content, false, LineHeight, BodySize);
 	static CLineInputBuffered<QmWordFilterList::INLINE_CAPACITY> s_BlockWordsInput;
 	static bool s_BlockWordsInited = false;
 	if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && !s_BlockWordsInited)
@@ -163,20 +161,20 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 	CUIRect Row, LabelColumn, ControlColumn;
 	// 行距由行自己声明，行后不再补 Space：卡底和下一行的间距都由下一行自己给出。
 	// 从属行必须紧跟各自父开关声明，不能统一堆到卡底，否则会排在无关开关下面。
-	auto RenderCheckbox = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const char *pTextId, int *pValue) {
-		if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(pValue, pTextId, Localize(pTextId), pValue, &Row, PrewarmOnly);
+	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const char *pTextId, int *pValue) {
+		if(Flow.Control(pTextId, LineHeight, Row))
+			RenderQmFunctionToggle(pValue, pTextId, Localize(pTextId), pValue, &Row, PrewarmOnly);
 	};
-	RenderCheckbox(Localizable("Auto unspec on unfreeze"), &g_Config.m_QmAutoUnspecOnUnfreeze);
-	RenderCheckbox(Localizable("Auto unspec both tees when either is hammered awake"), &g_Config.m_QmAutoUnspecBothOnUnfreeze);
-	RenderCheckbox(Localizable("Auto switch to the tee that got unfrozen"), &g_Config.m_QmAutoSwitchOnUnfreeze);
-	RenderCheckbox(Localizable("Automatically close the current chat after waking from freeze"), &g_Config.m_QmAutoCloseChatOnUnfreeze);
-	RenderCheckbox(Localizable("Show wake-up popup on the other tee"), &g_Config.m_QmFreezeWakeupPopup);
-	RenderCheckbox(Localizable("Auto-lock after joining lockable team"), &g_Config.m_QmAutoTeamLock);
+	RenderToggle(Localizable("Auto unspec on unfreeze"), &g_Config.m_QmAutoUnspecOnUnfreeze);
+	RenderToggle(Localizable("Auto unspec both tees when either is hammered awake"), &g_Config.m_QmAutoUnspecBothOnUnfreeze);
+	RenderToggle(Localizable("Auto switch to the tee that got unfrozen"), &g_Config.m_QmAutoSwitchOnUnfreeze);
+	RenderToggle(Localizable("Automatically close the current chat after waking from freeze"), &g_Config.m_QmAutoCloseChatOnUnfreeze);
+	RenderToggle(Localizable("Show wake-up popup on the other tee"), &g_Config.m_QmFreezeWakeupPopup);
+	RenderToggle(Localizable("Auto-lock after joining lockable team"), &g_Config.m_QmAutoTeamLock);
 
 	if(const auto AutoTeamLockRevealScope = SettingsDependentRows::Reveal("auto-team-lock", this, Flow, g_Config.m_QmAutoTeamLock))
 	{
-		if(Flow.Control("hj-assist-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("hj-assist-1", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-hj-assist-lock-delay", &LabelColumn, Localize("Auto-lock delay (seconds)"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -184,10 +182,10 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 			RenderQmSettingsSliderWithValueInput(&s_QmAutoTeamLockDelayInputId, ControlColumn, &g_Config.m_QmAutoTeamLockDelay, 0, 30, "s", PrewarmOnly);
 		}
 	}
-	RenderCheckbox("Fade spectators in water", &g_Config.m_QmPausedSpectatorFade);
+	RenderToggle("Fade spectators in water", &g_Config.m_QmPausedSpectatorFade);
 	if(const auto PausedSpectatorFadeRevealScope = SettingsDependentRows::Reveal("paused-spectator-fade", this, Flow, g_Config.m_QmPausedSpectatorFade))
 	{
-		if(Flow.Control("hj-assist-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("hj-assist-2", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "qmclient-hj-assist-spectator-alpha", &LabelColumn, Localize("Spectator opacity"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -195,10 +193,10 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 			RenderQmSettingsSliderWithValueInput(&s_QmPausedSpectatorAlphaInputId, ControlColumn, &g_Config.m_QmPausedSpectatorAlpha, 0, 100, "%", PrewarmOnly);
 		}
 	}
-	RenderCheckbox(Localizable("Show dummy distance link"), &g_Config.m_QmDummyDistanceLink);
+	RenderToggle(Localizable("Show dummy distance link"), &g_Config.m_QmDummyDistanceLink);
 	if(const auto RevealScope = SettingsDependentRows::Reveal("distance-link", this, Flow, g_Config.m_QmDummyDistanceLink))
 	{
-		if(Flow.Control("hj-assist-link-style", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(Flow.Control("hj-assist-link-style", LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, "hj-assist-link-style", &LabelColumn, Localize("Link style"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
@@ -307,8 +305,8 @@ namespace qm_card_catalog
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect Row;
 				// 行距由行自己声明；这是本卡第一行，声明阶段会自动归零。
-				if(Flow.Control("spectator-friends-first", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-					QmCardRenderHook::RenderQmFunctionCheckboxRow(pMenus, Row, LineHeight, 0, &g_Config.m_QmSpectatorFriendsFirst, "List friends first in the spectator menu", Localize("List friends first in the spectator menu"), &g_Config.m_QmSpectatorFriendsFirst, PrewarmOnly);
+				if(Flow.Control("spectator-friends-first", LineHeight, Row))
+					QmCardRenderHook::RenderQmFunctionToggle(pMenus, &g_Config.m_QmSpectatorFriendsFirst, "List friends first in the spectator menu", Localize("List friends first in the spectator menu"), &g_Config.m_QmSpectatorFriendsFirst, &Row, PrewarmOnly);
 				QmCardRenderHook::RenderQmFunctionFriendNotifyContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, PrewarmOnly);
 			};
 			Add(Id, "qm:friend_notify", "Friend Notifications", "Friend online and join notifications",

@@ -1,0 +1,36 @@
+src/game\client\QmUi\cards\QmCardCatalogTClientBindWheel.cpp:1957:				qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), BodySize);
+src/game\client\QmUi\cards\QmCardCatalogTClientBindWheel.cpp:1994:				false, qm_bind_menu::EMenu::PRACTICE, ppPreviewCategories));
+src/game\client\QmUi\cards\QmCardCatalogTClientBindWheel.cpp:1999:				UiScale, false, qm_bind_menu::EMenu::PRACTICE, ppPreviewCategories);
+src/game\client\QmUi\cards\QmCardCatalogTClientBindWheel.cpp:2004:			qm_bind_menu_preview::Render(Ui(), GameClient(), Layout, qm_bind_menu::EMenu::PRACTICE, vPreviewOptions.data(),
+src/game\client\QmUi\cards\QmCardSearch\QmCardCatalogFallback.inc:232:		{Localizable("Practice HUD"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "练习 快速练习 练习菜单 触发键 绑定菜单"},
+src/game\client\QmUi\cards\QmCardSearch\QmCardCatalogTClientBindWheel.inc:59:		aEntries[Index++] = {"Practice menu", qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "+bindmenu practice 练习菜单 触发键"};
+src/game\client\QmUi\cards\QmCardSearch\QmCardCatalogTClientBindWheel.inc:60:		aEntries[Index++] = {"Practice", qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "+bindmenu practice 练习菜单 绑定"};
+src/game\client\components\menus_settings_controls.cpp:81:		qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),
+src/game\client\components\menus_settings_controls.cpp:328:	const char *pPracticeHudCommand = qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE);
+src/game\client\components\qmclient\bind_menu.h:40:		case EMenu::PRACTICE: return "practice";
+src/game\client\components\qmclient\bind_menu.h:53:		case EMenu::PRACTICE: return "Practice";
+src/game\client\components\qmclient\bind_menu.h:61:		return Menu == EMenu::CHAT || Menu == EMenu::ASSETS || Menu == EMenu::CUSTOM || Menu == EMenu::PRACTICE;
+src/game\client\components\qmclient\bind_menu.h:73:		if(Text == Name(EMenu::PRACTICE))
+src/game\client\components\qmclient\bind_menu.h:74:			return EMenu::PRACTICE;
+src/game\client\components\qmclient\bind_menu.h:86:		case EMenu::PRACTICE: return "+bindmenu practice";
+src/game\client\components\qmclient\bind_menu_layout.h:274:		const bool PracticeGrid = Menu == qm_bind_menu::EMenu::PRACTICE;
+src/game\client\components\qmclient\bind_menu_preview.cpp:455:			if(Menu == qm_bind_menu::EMenu::CUSTOM || Menu == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\qmclient\bind_menu_preview.cpp:618:				const bool PracticeWheel = Menu == qm_bind_menu::EMenu::PRACTICE;
+src/game\client\components\qmclient\bind_menu_preview.cpp:699:						if(Menu == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\qmclient\bind_menu_preview.cpp:739:					if(Menu == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\qmclient\bind_menu_preview.cpp:769:					if(Menu == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\qmclient\bind_menu_preview.cpp:805:		if(Menu == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\qmclient\bind_overview.h:166:	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Practice menu"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),
+src/game\client\components\tclient\bindwheel.cpp:70:			pThis->OpenMenu(qm_bind_menu::EMenu::PRACTICE);
+src/game\client\components\tclient\bindwheel.cpp:117:		pThis->OpenMenu(qm_bind_menu::EMenu::PRACTICE);
+src/game\client\components\tclient\bindwheel.cpp:172:	if(!ValidWheelId(pId) || !Type || *Type == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\tclient\bindwheel.cpp:432:		Type == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\tclient\bindwheel.cpp:681:	if(Menu == qm_bind_menu::EMenu::PRACTICE && !GameClient()->m_FastPractice.Enabled() && !InNormalPractice())
+src/game\client\components\tclient\bindwheel.cpp:683:	if(Menu != qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\tclient\bindwheel.cpp:697:	if(Menu == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\tclient\bindwheel.cpp:825:	if(m_State.Menu() == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\tclient\bindwheel.cpp:836:	return m_State.Menu() == qm_bind_menu::EMenu::PRACTICE ? m_vPracticeBinds : m_vBinds;
+src/game\client\components\tclient\bindwheel.cpp:848:	if(m_State.Menu() == qm_bind_menu::EMenu::PRACTICE)
+src/game\client\components\tclient\bindwheel.cpp:1042:	const bool PracticeMenu = m_State.Menu() == qm_bind_menu::EMenu::PRACTICE;
+src/game\client\components\tclient\bindwheel.cpp:1124:		const char *pCategory = Menu == qm_bind_menu::EMenu::PRACTICE && SourceIndex >= 0 &&
+src/game\client\components\tclient\bindwheel.cpp:1131:	const char *const *ppCategories = Menu == qm_bind_menu::EMenu::PRACTICE && !vOptionCategories.empty() ? vOptionCategories.data() : nullptr;

@@ -74,6 +74,12 @@ void CMenusSettingsControls::OnInterfacesInit(CGameClient *pClient)
 	// 预定义动作来自 bind_overview.h 的共享已知动作表（Bind 一览卡使用同一份表归类）。
 	for(const SKnownBindAction &Action : s_aKnownBindActions)
 		m_vBindOptions.push_back({Action.m_Group, Action.m_pLabel, Action.m_pCommand, Action.m_pDescription, Action.m_pLabelContext});
+	// 练习 HUD 触发键也应在「Bind Menus」卡片中可编辑；复用同一命令的真实绑定行，
+	// 独立于 Fast practice 分组里的同名动作，保持两处视图都可操作。
+	m_PracticeHudBindOptionIndex = m_vBindOptions.size();
+	m_vBindOptions.push_back({EBindOptionGroup::BIND_MENU, Localizable("Practice HUD"),
+		qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),
+		Localizable("Hold to open the practice menu. Fast practice is a superset of the common practice entries."), nullptr});
 	m_NumPredefinedBindOptions = m_vBindOptions.size();
 
 	// 此时配置文件尚未加载；持久状态在 Render 中同步，避免提前完成旧配置迁移。
@@ -289,10 +295,18 @@ void CMenusSettingsControls::Render(CUIRect MainView)
 
 void CMenusSettingsControls::UpdateBindOptions()
 {
-	// 重置或撤销可能一次移除多条自定义命令，按命令保留当前匹配项。
+	// 重置或撤销可能一次移除多条自定义命令，按分组和命令保留当前匹配项；
+	// 同一命令可同时出现在不同分组（如 Practice HUD 与练习菜单），不能只按命令回选。
+	bool HasSelectedOption = false;
+	EBindOptionGroup SelectedGroup = EBindOptionGroup::CUSTOM;
 	std::string SelectedCommand;
 	if(m_CurrentSearchMatch >= 0 && m_CurrentSearchMatch < (int)m_vSearchMatches.size())
-		SelectedCommand = m_vBindOptions[m_vSearchMatches[m_CurrentSearchMatch]].m_Command;
+	{
+		const CBindOption &SelectedOption = m_vBindOptions[m_vSearchMatches[m_CurrentSearchMatch]];
+		HasSelectedOption = true;
+		SelectedGroup = SelectedOption.m_Group;
+		SelectedCommand = SelectedOption.m_Command;
+	}
 
 	for(CBindOption &Option : m_vBindOptions)
 	{
@@ -305,6 +319,21 @@ void CMenusSettingsControls::UpdateBindOptions()
 		}
 	}
 
+	const auto AddBindToOption = [](CBindOption &Option, const CBindSlot &BindSlot) {
+		auto ExistingBindSlot = Option.GetBindSlotElement(BindSlot);
+		if(ExistingBindSlot == Option.m_vCurrentBinds.end())
+		{
+			CBindSlotUiElement BindSlotUiElement = {BindSlot};
+			Option.m_vCurrentBinds.insert(
+				std::upper_bound(Option.m_vCurrentBinds.begin(), Option.m_vCurrentBinds.end(), BindSlotUiElement),
+				BindSlotUiElement);
+		}
+		else
+		{
+			ExistingBindSlot->m_ToBeDeleted = false;
+		}
+	};
+	const char *pPracticeHudCommand = qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE);
 	for(int Mod = KeyModifier::NONE; Mod < KeyModifier::COMBINATION_COUNT; Mod++)
 	{
 		for(int KeyId = KEY_FIRST; KeyId < KEY_LAST; KeyId++)
@@ -332,18 +361,9 @@ void CMenusSettingsControls::UpdateBindOptions()
 					}),
 					std::move(NewOption));
 			}
-			auto ExistingBindSlot = ExistingOption->GetBindSlotElement(BindSlot);
-			if(ExistingBindSlot == ExistingOption->m_vCurrentBinds.end())
-			{
-				CBindSlotUiElement BindSlotUiElement = {BindSlot};
-				ExistingOption->m_vCurrentBinds.insert(
-					std::upper_bound(ExistingOption->m_vCurrentBinds.begin(), ExistingOption->m_vCurrentBinds.end(), BindSlotUiElement),
-					BindSlotUiElement);
-			}
-			else
-			{
-				ExistingBindSlot->m_ToBeDeleted = false;
-			}
+			AddBindToOption(*ExistingOption, BindSlot);
+			if(m_PracticeHudBindOptionIndex < m_vBindOptions.size() && str_comp(pBind, pPracticeHudCommand) == 0)
+				AddBindToOption(m_vBindOptions[m_PracticeHudBindOptionIndex], BindSlot);
 		}
 	}
 
@@ -355,11 +375,15 @@ void CMenusSettingsControls::UpdateBindOptions()
 	if(!m_FilterInput.IsEmpty() || !m_vSearchMatches.empty())
 	{
 		UpdateSearchMatches(false);
-		const auto Match = std::find_if(m_vSearchMatches.begin(), m_vSearchMatches.end(), [&](int Index) {
-			return m_vBindOptions[Index].m_Command == SelectedCommand;
-		});
-		if(Match != m_vSearchMatches.end())
-			m_CurrentSearchMatch = (int)(Match - m_vSearchMatches.begin());
+		if(HasSelectedOption)
+		{
+			const auto Match = std::find_if(m_vSearchMatches.begin(), m_vSearchMatches.end(), [&](int Index) {
+				const CBindOption &Option = m_vBindOptions[Index];
+				return Option.m_Group == SelectedGroup && Option.m_Command == SelectedCommand;
+			});
+			if(Match != m_vSearchMatches.end())
+				m_CurrentSearchMatch = (int)(Match - m_vSearchMatches.begin());
+		}
 	}
 	++m_BindLayoutRevision;
 }

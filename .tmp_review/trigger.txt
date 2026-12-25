@@ -1,0 +1,12 @@
+src/game\client\QmUi\cards\QmCardCatalogTClientBindWheel.cpp:1957:				qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), BodySize);
+src/game\client\QmUi\cards\QmCardSearch\QmCardCatalogFallback.inc:232:		{Localizable("Practice HUD"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "练习 快速练习 练习菜单 触发键 绑定菜单"},
+src/game\client\QmUi\cards\QmCardSearch\QmCardCatalogTClientBindWheel.inc:59:		aEntries[Index++] = {"Practice menu", qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "+bindmenu practice 练习菜单 触发键"};
+src/game\client\QmUi\cards\QmCardSearch\QmCardCatalogTClientBindWheel.inc:60:		aEntries[Index++] = {"Practice", qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), "+bindmenu practice 练习菜单 绑定"};
+src/game\client\components\menus_settings_controls.cpp:81:		qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),
+src/game\client\components\menus_settings_controls.cpp:328:	const char *pPracticeHudCommand = qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE);
+src/game\client\components\qmclient\bind_menu.h:78:	inline constexpr const char *TriggerCommand(EMenu Menu)
+src/game\client\components\qmclient\bind_overview.h:125:	{EBindOptionGroup::BIND_MENU, Localizable("Identity"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::IDENTITY)},
+src/game\client\components\qmclient\bind_overview.h:126:	{EBindOptionGroup::BIND_MENU, Localizable("Chat"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::CHAT)},
+src/game\client\components\qmclient\bind_overview.h:127:	{EBindOptionGroup::BIND_MENU, Localizable("Assets"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::ASSETS)},
+src/game\client\components\qmclient\bind_overview.h:128:	{EBindOptionGroup::BIND_MENU, Localizable("Custom"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::CUSTOM)},
+src/game\client\components\qmclient\bind_overview.h:166:	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Practice menu"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),

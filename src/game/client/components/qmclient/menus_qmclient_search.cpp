@@ -254,13 +254,13 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 		EmptyCard.m_Spec = {"deck:global-search-empty", Localize("Search"), qm_card_registry::ResolveLocalizedDescription("deck:global-search-results")};
 		EmptyCard.m_RenderMeasured = [this, SmallSize, LineHeight](CUIRect &Content) {
 			CSettingsContentLayoutFlow Flow(Content);
-			Flow.Text("search-empty", Localize("No matching features found. Try other keywords"), 0, SmallSize, 0, {}, [this, SmallSize](const CUIRect &Row, const char *pText) {
+			Flow.Text("search-empty", Localize("No matching features found. Try other keywords"), 0, SmallSize, {}, [this, SmallSize](const CUIRect &Row, const char *pText) {
 				SLabelProperties Props;
 				Props.m_MaxWidth = Row.w;
 				Props.m_EnableWidthCheck = false;
 				Ui()->DoLabel(&Row, pText, SmallSize, TEXTALIGN_ML, Props); }, LineHeight);
 		};
-		qm_settings_content::UseDeclaredContent(EmptyCard, Ui(), TextRender());
+		qm_settings_content::UseDeclaredContent(EmptyCard, Ui(), TextRender(), LineSpacing);
 		// 无匹配态已改为无卡片居中提示，保留模型条目维持缓存排序稳定，不在卡组内画空卡。
 		EmptyCard.m_IsVisible = [] {
 			return false;
@@ -281,12 +281,12 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 				Definition.m_RenderMeasured = [this, Description = Card.m_Description, pStableId = Card.m_pStableId, pOpenButton, ResultsReadOnly, LineHeight, LineSpacing, SmallSize, Metrics](CUIRect &Content) {
 					CSettingsContentLayoutFlow Flow(Content);
 					CUIRect Row;
-					Flow.Text("search-description", Description.c_str(), 0, SmallSize, LineSpacing * 0.65f, {}, [this, SmallSize](const CUIRect &DescriptionRow, const char *pText) {
+					Flow.Text("search-description", Description.c_str(), 0, SmallSize, {}, [this, SmallSize](const CUIRect &DescriptionRow, const char *pText) {
 						SLabelProperties Props;
 						Props.m_MaxWidth = DescriptionRow.w;
 						Props.m_EnableWidthCheck = false;
 						Ui()->DoLabel(&DescriptionRow, pText, SmallSize, TEXTALIGN_ML, Props); }, LineHeight);
-					if(!Flow.Control("search-locate", LineHeight, Row))
+					if(!Flow.Control("search-locate", LineHeight, Row, LineSpacing * 0.65f))
 						return;
 					const char *pLabel = Localize("Locate");
 					const CUIRect LocateButton = ResolveSettingsActionGroupLayout(Row, 1, Metrics, 0.0f).m_aButtons[0];
@@ -301,7 +301,7 @@ void CMenus::RenderSettingsGlobalSearchContent(CUIRect MainView, bool PrewarmOnl
 					ui_widget::DrawButtonSurface(ui_widget::ControlContext(Ui()), pOpenButton, LocateButton);
 					Ui()->DoLabel(&LocateButton, pLabel, SmallSize, TEXTALIGN_MC);
 				};
-				qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender());
+				qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender(), LineSpacing);
 				vCards.push_back(std::move(Definition));
 				continue;
 			}

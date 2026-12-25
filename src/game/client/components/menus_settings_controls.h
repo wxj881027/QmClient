@@ -90,6 +90,7 @@ private:
 	CButtonContainer m_aBindGroupExpandButtons[(int)EBindOptionGroup::NUM];
 	std::vector<CBindOption> m_vBindOptions;
 	size_t m_NumPredefinedBindOptions;
+	size_t m_PracticeHudBindOptionIndex = static_cast<size_t>(-1);
 	bool m_BindOptionsDirty = true;
 	uint64_t m_BindOptionsRevision = 0;
 	uint64_t m_BindLayoutRevision = 1;
@@ -122,7 +123,7 @@ private:
 
 	void DoSettingsControlsLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}) const;
 	void DoSettingsControlsMenuLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &Props = {}, int MaxWidth = -1) const;
-	int DoSettingsControlsCheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, bool ProcessInput = true) const;
+	int DoSettingsControlsToggle(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, bool ProcessInput = true) const;
 };
 
 #endif

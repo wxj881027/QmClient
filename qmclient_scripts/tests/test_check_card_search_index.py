@@ -108,7 +108,7 @@ class ParserTest(unittest.TestCase):
 	def test_detects_button_labels_but_not_checkbox_rows(self) -> None:
 		source = '''
 		if(DoButton_Menu(&id, Localize("Apply"), 0, &Button)) {}
-		if(DoSettingsButton_CheckBox(..., Localize("Save ghost"), ...)) {}
+		if(DoSettingsButton_Toggle(..., Localize("Save ghost"), ...)) {}
 		if(ui_widget::SecondaryButton(..., Localize("Reset"), ...)) {}
 		'''
 		self.assertEqual(checker.extract_button_labels([source]), {"Apply", "Reset"})

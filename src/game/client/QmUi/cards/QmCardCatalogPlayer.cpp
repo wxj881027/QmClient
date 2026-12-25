@@ -133,7 +133,7 @@ uint64_t CMenus::BuildPlayerSettingsCards(const qm_card_catalog::SQmCardBuildCon
 					if(ui_widget::InputField(PlayerIdentityTextInputCtx, &s_NameInput, Row, s_NameInput.GetEmptyText(), BodySize, nullptr, true))
 						SetNeedSendInfo(m_Dummy);
 				});
-			if(Flow.Control("player-clan", PlayerMetrics.m_LineHeight, ClanRow, ui_token::settings::RowGap(PlayerMetrics.m_LineSpacing)))
+			if(Flow.Control("player-clan", PlayerMetrics.m_LineHeight, ClanRow))
 				DrawAnimatedContent(ClanRow, [this, &Label, &PlayerIdentityTextInputCtx, &aBuf, PlayerMetrics, BodySize](CUIRect Row) {
 					SplitSettingsControlRow(Row, PlayerMetrics, &Label, &Row);
 					str_format(aBuf, sizeof(aBuf), "%s:", Localize("Clan"));

@@ -15,19 +15,9 @@ namespace
 
 // 卡片目录与菜单内容渲染之间的受控桥接：卡片模块是独立文件，
 // 这里把"卡片可以调用哪些渲染/输入助手"显式列出来（CMenus 只对本结构开放友元）。
-bool qm_card_catalog::QmCardRenderHook::RenderQmFunctionCheckbox(CMenus *pMenus, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly)
+bool qm_card_catalog::QmCardRenderHook::RenderQmFunctionToggle(CMenus *pMenus, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly)
 {
-	return pMenus->RenderQmFunctionCheckbox(pId, pTextId, pText, pValue, pRect, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
-}
-
-bool qm_card_catalog::QmCardRenderHook::RenderQmFunctionCheckboxRow(CMenus *pMenus, CUIRect &Content, const float LineHeight, const float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const bool PrewarmOnly, const char *pTooltip)
-{
-	return pMenus->RenderQmFunctionCheckboxRow(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly), pTooltip);
-}
-
-bool qm_card_catalog::QmCardRenderHook::RenderQmVisualCheckbox(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip)
-{
-	return pMenus->RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, pId, pTextId, pText, pValue, pTooltip);
+	return pMenus->RenderQmFunctionToggle(pId, pTextId, pText, pValue, pRect, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
 }
 
 void qm_card_catalog::QmCardRenderHook::RenderQmVisualStreamerContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing)
@@ -213,11 +203,6 @@ void qm_card_catalog::QmCardRenderHook::RenderQmHudBackground3DContent(CMenus *p
 void qm_card_catalog::QmCardRenderHook::RenderQmHudGoresDrownBoardContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	pMenus->RenderQmHudGoresDrownBoardContent(Content, LineHeight, BodySize, LineSpacing, LabelWidth, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
-}
-
-bool qm_card_catalog::QmCardRenderHook::HandleQmHudCheckboxInput(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, int *pValue)
-{
-	return pMenus->HandleQmHudCheckboxInput(Content, LineHeight, LineSpacing, pId, pValue);
 }
 
 bool qm_card_catalog::QmCardRenderHook::ToggleQmHudCountdownLocation(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, int *pValue)

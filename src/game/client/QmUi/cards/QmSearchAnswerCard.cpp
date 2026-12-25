@@ -11,6 +11,7 @@
 #include <game/client/QmUi/QmWikiDocs.h>
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/components/qmclient/search_answers.h>
@@ -105,7 +106,7 @@ void qm_card_catalog::BuildSearchAnswerCard(const SSearchAnswerContext &Ctx, con
 		CSettingsContentLayoutFlow Flow(Content);
 		const bool Interactive = Flow.Input() && !ReadOnly && !Ctx.m_pUi->RenderOnly() && !Ctx.m_pUi->MeasurementOnly() && !Ctx.m_pUi->BackgroundRender() && !Ctx.m_pUi->IsPopupOpen();
 		const auto Text = [&](const char *pId, const char *pText) {
-			Flow.Text(pId, pText, 0, Metrics.m_BodySize, ui_token::settings::RowGap(Metrics.m_LineSpacing), {}, DrawText, Metrics.m_LineHeight);
+			qm_settings_row::NoteRow(Flow, pId, pText, 0.0f, Metrics.m_BodySize, [](const char *, float, float) { return 0.0f; }, DrawText, Metrics.m_LineHeight);
 		};
 		const auto Button = [&](const char *pId, const char *pLabel, CButtonContainer &Id) {
 			CUIRect Row;
@@ -121,7 +122,6 @@ void qm_card_catalog::BuildSearchAnswerCard(const SSearchAnswerContext &Ctx, con
 					DrawText(Row, pLabel);
 				}
 			}
-			Flow.Space(ui_token::settings::RowGap(Metrics.m_LineSpacing));
 			return Clicked;
 		};
 
@@ -175,7 +175,7 @@ void qm_card_catalog::BuildSearchAnswerCard(const SSearchAnswerContext &Ctx, con
 		if(Buttons.m_pStatus[0] != '\0')
 			Text("answer-status", Buttons.m_pStatus);
 	};
-	qm_settings_content::UseDeclaredContent(Candidate, Ctx.m_pUi, Ctx.m_pTextRender);
+	qm_settings_content::UseDeclaredContent(Candidate, Ctx.m_pUi, Ctx.m_pTextRender, Metrics.m_LineSpacing);
 	static_assert(std::is_nothrow_move_assignable_v<SSettingsCardDefinition>);
 	Out = std::move(Candidate);
 }
@@ -198,7 +198,6 @@ void qm_card_catalog::BuildDdnetWikiSearchCard(const IUiContext &Ctx, const qm_w
 		static std::array<std::array<CButtonContainer, NUM_LANGUAGES>, NUM_DDNET_WIKI_ARTICLES> s_aOpenButtons{};
 		CSettingsContentLayoutFlow Flow(Content);
 		const bool Interactive = Flow.Input() && !ReadOnly && !Ctx.m_pUi->RenderOnly() && !Ctx.m_pUi->MeasurementOnly() && !Ctx.m_pUi->BackgroundRender() && !Ctx.m_pUi->IsPopupOpen();
-		const float Gap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
 		const auto &Wiki = DdnetWikiArticle(ArticleIndex);
 		const auto DrawText = [Ctx, Metrics](const CUIRect &Rect, const char *pText) {
 			SLabelProperties Props;
@@ -210,7 +209,7 @@ void qm_card_catalog::BuildDdnetWikiSearchCard(const IUiContext &Ctx, const qm_w
 		char aOpenId[64];
 		str_format(aExcerptId, sizeof(aExcerptId), "%s-excerpt", Wiki.m_pSlug);
 		str_format(aOpenId, sizeof(aOpenId), "%s-open", Wiki.m_pSlug);
-		Flow.Text(aExcerptId, ExcerptText.c_str(), 0, Metrics.m_BodySize, Gap, {}, DrawText, Metrics.m_LineHeight);
+		qm_settings_row::NoteRow(Flow, aExcerptId, ExcerptText.c_str(), 0.0f, Metrics.m_BodySize, CSettingsContentLayoutCache::FMeasureText{}, DrawText, Metrics.m_LineHeight);
 		CUIRect Row;
 		if(Flow.Control(aOpenId, Metrics.m_ButtonHeight, Row))
 		{
@@ -236,7 +235,6 @@ void qm_card_catalog::BuildDdnetWikiSearchCard(const IUiContext &Ctx, const qm_w
 				}
 			}
 		}
-		Flow.Space(Gap);
 	};
-	qm_settings_content::UseDeclaredContent(Out, Ctx.m_pUi, Ctx.m_pTextRender);
+	qm_settings_content::UseDeclaredContent(Out, Ctx.m_pUi, Ctx.m_pTextRender, Metrics.m_LineSpacing);
 }

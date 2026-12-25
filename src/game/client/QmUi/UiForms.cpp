@@ -5,6 +5,7 @@
 
 #include "QmIconSwap.h"
 #include "QmPasswordIcon.h"
+#include "QmTextSwap.h"
 #include "SettingsPageLayout.h"
 #include "UiButtons.h"
 #include "UiFormLogic.h"
@@ -419,6 +420,18 @@ namespace ui_widget
 		pInput->SetEmptyText(Options.m_pPlaceholder != nullptr ? Options.m_pPlaceholder : (Search ? Localize("Search") : nullptr));
 		if(!Options.m_ProcessInput && !RenderOnly)
 			pInput->Deactivate();
+		// 输入框内部文本的默认显隐过渡：占位符 ↔ 输入值切换时旧文本淡出、新文本淡入；
+		// 同一非空状态下逐字编辑原地更新，不逐键闪烁。
+		qm_text_swap::SBinding TextSwap;
+		const bool InputEmpty = pInput->IsEmpty();
+		if(Options.m_DefaultTextTransition && !Ctx.m_pUi->MeasurementOnly())
+		{
+			const char *pSwapText = pInput->GetDisplayedString();
+			if(InputEmpty && pInput->GetEmptyText() != nullptr)
+				pSwapText = pInput->GetEmptyText();
+			const uint64_t TextSwapKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x494E5054u, reinterpret_cast<uint64_t>(pInput));
+			TextSwap = qm_text_swap::Resolve(Ctx, pInput->TextSwapState(), TextSwapKey, InputEmpty ? 1ull : 2ull, pSwapText, ui_token::motion::TEXT_SWAP);
+		}
 
 		const ColorRGBA InputIconColor = ResolveUiSurfaceIconColor(PlateColor, Ctx.m_pUi->TextRender()->GetTextColor());
 		const char *pLeadingIcon = Options.m_pLeadingIcon != nullptr ? Options.m_pLeadingIcon : (Search ? FontIcons::FONT_ICON_MAGNIFYING_GLASS : nullptr);
@@ -432,8 +445,12 @@ namespace ui_widget
 		RenderOptions.m_DrawBackground = false;
 		RenderOptions.m_ProcessInput = ProcessInput;
 		RenderOptions.m_ReleaseFocusOnEnter = Options.m_ReleaseFocusOnEnter;
-		RenderOptions.m_TextAlpha = Options.m_TextAlpha;
-		RenderOptions.m_TextOffsetY = Options.m_TextOffsetY;
+		RenderOptions.m_TextAlpha = TextSwap.m_Active ? std::clamp(Options.m_TextAlpha * TextSwap.m_Progress, 0.0f, 1.0f) : Options.m_TextAlpha;
+		// 默认过渡复用关键词回复同一套文本切换轨道：旧文本上移淡出，新文本自下浮入。
+		const float DefaultSwapOffset = TextSwap.m_Active && Options.m_DefaultTextTransition && Options.m_Mode != EInputFieldMode::MULTILINE ?
+							qm_text_swap::ToOffsetY(TextSwap) :
+							0.0f;
+		RenderOptions.m_TextOffsetY = Options.m_TextOffsetY + DefaultSwapOffset;
 		// 带内联单位的是数值框：数字与单位都按各自最大字形居中，视觉中心一致。
 		RenderOptions.m_CenterVerticallyByInk = InlineTrailingText;
 		CUIRect InputHitRect = Layout.m_ShellRect;
@@ -466,6 +483,24 @@ namespace ui_widget
 		// 确认与失焦统一由 DoEditBox 的路由热键处理，避免 IME 已消费的原始按键再次生效。
 		if(RenderOnly)
 			pInput->SetEmptyText(pPreviousPlaceholder);
+		// 清空时旧值仍在场：叠画一份淡出的旧文本；占位符淡入由 m_TextAlpha 承担。
+		if(TextSwap.m_Active && InputEmpty && !InlineTrailingText && TextSwap.m_pFromText != nullptr &&
+			!Ctx.m_pUi->MeasurementOnly() && !Ctx.m_pUi->DrawingSuppressed())
+		{
+			if(Options.m_Mode == EInputFieldMode::MULTILINE)
+			{
+				CUIRect TextRect = Layout.m_ContentRect;
+				SLabelProperties Props;
+				Props.m_MaxWidth = std::max(1.0f, TextRect.w);
+				CUiScopedSurfaceText SurfaceText(Ctx.m_pUi->TextRender(), PlateColor);
+				CUiScopedControlAlphaScale Fade(Ctx.m_pUi, 1.0f - TextSwap.m_Progress);
+				Ctx.m_pUi->ClipEnable(&Layout.m_ShellRect);
+				Ctx.m_pUi->DoLabel(&TextRect, TextSwap.m_pFromText, FontSize, TEXTALIGN_TL, Props);
+				Ctx.m_pUi->ClipDisable();
+			}
+			else if(TextAlign == TEXTALIGN_ML)
+				qm_text_swap::DrawInputEcho(*Ctx.m_pUi, Layout, FontSize, TextSwap, false, true);
+		}
 
 		if(Layout.m_ClearRect.w > 0.0f && !Ctx.m_pUi->MeasurementOnly() && (ShowClear || ClearAlpha > 0.01f))
 		{

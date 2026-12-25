@@ -1,0 +1,30 @@
+src/game/client\component.cpp:7:void CComponentInterfaces::OnInterfacesInit(CGameClient *pClient)
+src/game/client\component.h:17:	virtual void OnInterfacesInit(CGameClient *pClient);
+src/game/client\components\background.cpp:1652:	m_pImages->OnInterfacesInit(GameClient());
+src/game/client\components\maplayers.cpp:81:	m_EnvEvaluator.OnInterfacesInit(GameClient());
+src/game/client\components\menu_background.cpp:214:void CMenuBackground::OnInterfacesInit(CGameClient *pClient)
+src/game/client\components\menu_background.cpp:216:	CComponentInterfaces::OnInterfacesInit(pClient);
+src/game/client\components\menu_background.cpp:217:	m_pImages->OnInterfacesInit(pClient);
+src/game/client\components\menu_background.cpp:218:	m_Camera.OnInterfacesInit(pClient);
+src/game/client\components\menu_background.cpp:367:				Candidate.m_pRenderer->OnInterfacesInit(GameClient());
+src/game/client\components\menu_background.cpp:368:				Candidate.m_pImages->OnInterfacesInit(GameClient());
+src/game/client\components\menu_background.h:148:	void OnInterfacesInit(CGameClient *pClient) override;
+src/game/client\components\menus.cpp:4535:void CMenus::OnInterfacesInit(CGameClient *pClient)
+src/game/client\components\menus.cpp:4537:	CComponentInterfaces::OnInterfacesInit(pClient);
+src/game/client\components\menus.cpp:4538:	m_MenusIngameTouchControls.OnInterfacesInit(pClient);
+src/game/client\components\menus.cpp:4539:	m_MenusSettingsControls.OnInterfacesInit(pClient);
+src/game/client\components\menus.cpp:4540:	m_MenusStart.OnInterfacesInit(pClient);
+src/game/client\components\menus.cpp:4541:	m_CommunityIcons.OnInterfacesInit(pClient);
+src/game/client\components\menus.h:2804:	void OnInterfacesInit(CGameClient *pClient) override;
+src/game/client\components\menus_settings_controls.cpp:70:void CMenusSettingsControls::OnInterfacesInit(CGameClient *pClient)
+src/game/client\components\menus_settings_controls.cpp:72:	CComponentInterfaces::OnInterfacesInit(pClient);
+src/game/client\components\menus_settings_controls.h:74:	void OnInterfacesInit(CGameClient *pClient) override;
+src/game/client\components\qmclient\entity_bg_map_preview.h:425:			m_pImages->OnInterfacesInit(m_pGameClient);
+src/game/client\components\qmclient\entity_bg_map_preview.h:477:			m_pRenderer->OnInterfacesInit(m_pGameClient);
+src/game/client\components\qmclient\map_preview_panel.cpp:422:			pImages->OnInterfacesInit(pGameClient);
+src/game/client\components\qmclient\map_preview_panel.cpp:467:		pRenderer->OnInterfacesInit(pGameClient);
+src/game/client\components\qmclient\scripting.cpp:226:		OnInterfacesInit(pClient);
+src/game/client\components\tclient\moving_tiles.cpp:207:	m_EnvEvaluator.OnInterfacesInit(GameClient());
+src/game/client\components\tooltips.cpp:24:		OnInterfacesInit(pClient);
+src/game/client\gameclient.cpp:836:		pComponent->OnInterfacesInit(this);
+src/game/client\gameclient.cpp:838:	m_LocalServer.OnInterfacesInit(this);

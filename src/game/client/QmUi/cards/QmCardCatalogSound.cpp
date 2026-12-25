@@ -194,13 +194,13 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 		const SSettingsCardSpec ToggleSpec{pToggleDefault->m_pStableId, Localize(pToggleDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pToggleDefault)};
 		const SSettingsCardSpec VolumeSpec{pVolumeDefault->m_pStableId, Localize(pVolumeDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pVolumeDefault)};
 		const SSettingsCardSpec AudioPackSpec{pAudioPackDefault->m_pStableId, Localize(pAudioPackDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pAudioPackDefault)};
-		const auto AddCard = [this, &vCards, RenderOnly](const SSettingsCardSpec &Spec, FSettingsCardRenderMeasured Render, std::function<bool()> IsVisible = {}, bool VisibilityController = false) {
+		const auto AddCard = [this, &vCards, RenderOnly, LineSpacing = Ctx.m_Metrics.m_LineSpacing](const SSettingsCardSpec &Spec, FSettingsCardRenderMeasured Render, std::function<bool()> IsVisible = {}, bool VisibilityController = false) {
 			SSettingsCardDefinition Definition;
 			Definition.m_Spec = Spec;
 			Definition.m_RenderMeasured = std::move(Render);
 			Definition.m_IsVisible = std::move(IsVisible);
 			Definition.m_VisibilityController = VisibilityController;
-			qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender());
+			qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender(), LineSpacing);
 			if(RenderOnly)
 				Definition.m_ContentLayoutInput = {};
 			vCards.push_back(std::move(Definition));
@@ -211,7 +211,7 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			CUIRect Button;
 			if(Flow.Control("sound-enabled", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, -1, &g_Config.m_SndEnable, "Use sounds", Localize("Use sounds"), g_Config.m_SndEnable, &Button, SLabelProperties{}, CanCommit) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, -1, &g_Config.m_SndEnable, "Use sounds", Localize("Use sounds"), g_Config.m_SndEnable, &Button, SLabelProperties{}, CanCommit) && CanCommit)
 				{
 					g_Config.m_SndEnable ^= 1;
 					UpdateMusicState();
@@ -223,29 +223,28 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			const auto SoundOptionsRows = SettingsDependentRows::Reveal("sound-options", this, Flow, g_Config.m_SndEnable);
 			if(!SoundOptionsRows)
 				return;
-			if(Flow.Control("SndMusic", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndMusic", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndMusic, "Play background music", Localize("Play background music"), g_Config.m_SndMusic, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndMusic, "Play background music", Localize("Play background music"), g_Config.m_SndMusic, &Button) && CanCommit)
 				{
 					g_Config.m_SndMusic ^= 1;
 					UpdateMusicState();
 				}
 			}
-			if(Flow.Control("SndNonactiveMute", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndNonactiveMute", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndNonactiveMute, "Mute when not active", Localize("Mute when not active"), g_Config.m_SndNonactiveMute, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndNonactiveMute, "Mute when not active", Localize("Mute when not active"), g_Config.m_SndNonactiveMute, &Button) && CanCommit)
 				{
 					g_Config.m_SndNonactiveMute ^= 1;
 				}
 			}
-			if(Flow.Control("SndGame", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndGame", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndGame, "Enable game sounds", Localize("Enable game sounds"), g_Config.m_SndGame, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndGame, "Enable game sounds", Localize("Enable game sounds"), g_Config.m_SndGame, &Button) && CanCommit)
 				{
 					g_Config.m_SndGame ^= 1;
 				}
 			}
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 			float SectionReveal = 0.0f;
 			if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ContentRect, "deck:sound-toggle", SoundMetrics, &SectionReveal, RenderOnly))
 				return;
@@ -253,42 +252,42 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 
 			if(Flow.Control("SndGun", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndGun, "Enable gun sound", Localize("Enable gun sound"), g_Config.m_SndGun, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndGun, "Enable gun sound", Localize("Enable gun sound"), g_Config.m_SndGun, &Button) && CanCommit)
 				{
 					g_Config.m_SndGun ^= 1;
 				}
 			}
-			if(Flow.Control("SndLongPain", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndLongPain", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndLongPain, "Enable shout when holding fire while in water", Localize("Enable shout when holding fire while in water"), g_Config.m_SndLongPain, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndLongPain, "Enable shout when holding fire while in water", Localize("Enable shout when holding fire while in water"), g_Config.m_SndLongPain, &Button) && CanCommit)
 				{
 					g_Config.m_SndLongPain ^= 1;
 				}
 			}
-			if(Flow.Control("SndServerMessage", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndServerMessage", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndServerMessage, "Enable server message sound", Localize("Enable server message sound"), g_Config.m_SndServerMessage, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndServerMessage, "Enable server message sound", Localize("Enable server message sound"), g_Config.m_SndServerMessage, &Button) && CanCommit)
 				{
 					g_Config.m_SndServerMessage ^= 1;
 				}
 			}
-			if(Flow.Control("SndChat", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndChat", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndChat, "Enable regular chat sound", Localize("Enable regular chat sound"), g_Config.m_SndChat, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndChat, "Enable regular chat sound", Localize("Enable regular chat sound"), g_Config.m_SndChat, &Button) && CanCommit)
 				{
 					g_Config.m_SndChat ^= 1;
 				}
 			}
-			if(Flow.Control("SndTeamChat", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndTeamChat", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndTeamChat, "Enable team chat sound", Localize("Enable team chat sound"), g_Config.m_SndTeamChat, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndTeamChat, "Enable team chat sound", Localize("Enable team chat sound"), g_Config.m_SndTeamChat, &Button) && CanCommit)
 				{
 					g_Config.m_SndTeamChat ^= 1;
 				}
 			}
-			if(Flow.Control("SndHighlight", LineHeight, Button, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("SndHighlight", LineHeight, Button))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_SOUND, -1, &g_Config.m_SndHighlight, "Enable highlighted chat sound", Localize("Enable highlighted chat sound"), g_Config.m_SndHighlight, &Button) && CanCommit)
+				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndHighlight, "Enable highlighted chat sound", Localize("Enable highlighted chat sound"), g_Config.m_SndHighlight, &Button) && CanCommit)
 				{
 					g_Config.m_SndHighlight ^= 1;
 				}
@@ -298,7 +297,6 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			CUIRect VolumeButton;
 			if(Flow.Control("sound-volume", LineHeight, VolumeButton))
 				DoSoundNumericField("sound-volume", &g_Config.m_SndVolume, &g_Config.m_SndVolume, VolumeButton, Localize("Sound volume"));
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 			float SectionReveal = 0.0f;
 			if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ContentRect, "deck:sound-volume", SoundMetrics, &SectionReveal, RenderOnly))
 				return;
@@ -306,11 +304,11 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 
 			if(Flow.Control("sound-game-volume", LineHeight, VolumeButton))
 				DoSoundNumericField("sound-game-volume", &g_Config.m_SndGameVolume, &g_Config.m_SndGameVolume, VolumeButton, Localize("Game sound volume"));
-			if(Flow.Control("sound-chat-volume", LineHeight, VolumeButton, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("sound-chat-volume", LineHeight, VolumeButton))
 				DoSoundNumericField("sound-chat-volume", &g_Config.m_SndChatVolume, &g_Config.m_SndChatVolume, VolumeButton, Localize("Chat sound volume"));
-			if(Flow.Control("sound-map-volume", LineHeight, VolumeButton, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("sound-map-volume", LineHeight, VolumeButton))
 				DoSoundNumericField("sound-map-volume", &g_Config.m_SndMapVolume, &g_Config.m_SndMapVolume, VolumeButton, Localize("Map sound volume"));
-			if(Flow.Control("sound-background-music-volume", LineHeight, VolumeButton, ui_token::settings::RowGap(LineSpacing)))
+			if(Flow.Control("sound-background-music-volume", LineHeight, VolumeButton))
 				DoSoundNumericField("sound-background-music-volume", &g_Config.m_SndBackgroundMusicVolume, &g_Config.m_SndBackgroundMusicVolume, VolumeButton, Localize("Background music volume")); }, [] { return g_Config.m_SndEnable != 0; });
 		AddCard(AudioPackSpec, [this, SoundMetrics, LineHeight, LineSpacing, BodySize, RenderOnly](CUIRect &ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
@@ -341,7 +339,7 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			const auto Geometry = ResolveSettingsSoundAudioPackGeometry(gs_vAudioPacks.size(), SoundMetrics);
 			CUIRect HeaderRow, ListRow;
 			const bool HasHeader = Flow.Control("audio-pack-actions", LineHeight + 2.0f, HeaderRow);
-			const bool HasList = Flow.Control("audio-pack-list", Geometry.m_ListViewportHeight + 14.0f, ListRow, ui_token::settings::RowGap(LineSpacing));
+			const bool HasList = Flow.Control("audio-pack-list", Geometry.m_ListViewportHeight + 14.0f, ListRow);
 			if(HasHeader)
 			{
 				HeaderRow.HSplitTop(2.0f, nullptr, &HeaderRow);

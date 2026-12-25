@@ -1,0 +1,8 @@
+src/test\contract\qmclient\monitoring\qmclient_monitoring_text_runtime_contract_test.cpp:76:						"int DoSettingsButton_Toggle(int Page, int Tab, int Subtab",
+src/test\integration\qmclient\settings\qm_catalog_search_test.cpp:209:		const auto *pGroupCard = qm_card_registry::FindByStableId(s_apBindGroupCardStableIds[(int)Action.m_Group]);
+src/test\support\qm_settings_card_menu_boundary.cpp:21:int CMenus::DoSettingsButton_Toggle(int, int, int, const void *, const char *, const char *, int, const CUIRect *, const SLabelProperties &, bool, float, bool, const void *)
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:28:	EXPECT_EQ(GroupForCommand("+bindmenu identity"), EBindOptionGroup::BIND_MENU);
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:29:	EXPECT_EQ(GroupForCommand("+bindmenu chat"), EBindOptionGroup::BIND_MENU);
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:30:	EXPECT_EQ(GroupForCommand("+bindmenu assets"), EBindOptionGroup::BIND_MENU);
+src/test\unit\qmclient\client\qm_bind_overview_test.cpp:31:	EXPECT_EQ(GroupForCommand("+bindmenu custom"), EBindOptionGroup::BIND_MENU);
+qmclient_scripts/tests\test_check_card_search_index.py:111:		if(DoSettingsButton_Toggle(..., Localize("Save ghost"), ...)) {}

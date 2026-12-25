@@ -9,6 +9,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsLabelMetadata.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -51,8 +52,8 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 	}
 	IUiContext Ctx = SettingsUiContext("settings_steam", Metrics.m_UiScale);
 	CUIRect Row;
-	if(Flow.Control("qm-steam-auto-launch", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
-		RenderQmFunctionCheckbox(&g_Config.m_QmSteamAutoLaunch, "qm-steam-auto-launch", Localize("Launch Steam automatically when starting externally"), &g_Config.m_QmSteamAutoLaunch, &Row, ReadOnly);
+	if(Flow.Control("qm-steam-auto-launch", Metrics.m_LineHeight, Row))
+		RenderQmFunctionToggle(&g_Config.m_QmSteamAutoLaunch, "qm-steam-auto-launch", Localize("Launch Steam automatically when starting externally"), &g_Config.m_QmSteamAutoLaunch, &Row, ReadOnly);
 	const char *pPathLabel = Localize("Steam client path (leave empty to detect automatically)");
 	// 输入框为空时给路径参考示例（占位文本），不再用单独一行说明文字重复交代。
 #if defined(CONF_FAMILY_WINDOWS)
@@ -64,7 +65,7 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 #endif
 	const auto PathPresentation = ResolveSettingsLabelPresentation("qm-steam-client-path", pPathLabel, [](const char *pKey) { return Localize(pKey); });
 	// 路径行压成一行：标签在左、输入框在右，重新检测收成输入框右侧的方形图标按钮，不再各占一行。
-	if(Flow.Control("qm-steam-client-path", Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+	if(Flow.Control("qm-steam-client-path", Metrics.m_LineHeight, Row))
 	{
 		CUIRect PathLabel, PathControls, PathInput, PathDetectButton;
 		SplitSettingsControlRow(Row, Metrics, &PathLabel, &PathControls);
@@ -98,7 +99,7 @@ void CMenus::RenderQmSteamSettings(CSettingsContentLayoutFlow &Flow, const SSett
 	// 状态（含手动路径无效时的提示）合成一行说明文本：小字 + 次级色，不再单开一行讲解。
 	if(s_Probe.HasResult() && Info.m_ManualPathRejected)
 		pStatus = Localize("Manual Steam path is invalid; using automatic detection");
-	Flow.Text("qm-steam-status", pStatus, 0.0f, Metrics.m_SmallSize, ui_token::settings::RowGap(Metrics.m_LineSpacing), [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, &Metrics](const CUIRect &TextRect, const char *pValue) {
+	qm_settings_row::NoteRow(Flow, "qm-steam-status", pStatus, 0.0f, Metrics.m_SmallSize, [this](const char *pValue, float Width, float FontSize) { return TextRender()->TextBoundingBox(FontSize, pValue, -1, Width).m_H + FontSize * 0.25f; }, [this, &Metrics](const CUIRect &TextRect, const char *pValue) {
 			SLabelProperties Props;
 			Props.m_MaxWidth = TextRect.w;
 			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), TextRect, pValue, Metrics.m_SmallSize, TEXTALIGN_ML, Props); }, Metrics.m_LineHeight);

@@ -42,7 +42,7 @@ namespace qm_card_catalog
 		if(ShowEnable)
 		{
 			if(Flow.Control("screenshot-watermark", Metrics.m_LineHeight, Row) &&
-				pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), g_Config.m_QmScreenshotWatermark, &Row, LabelProps, true, Metrics.m_BodySize))
+				pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), g_Config.m_QmScreenshotWatermark, &Row, LabelProps, true, Metrics.m_BodySize))
 				g_Config.m_QmScreenshotWatermark ^= 1;
 		}
 		// 从属行统一走公共显隐组件：关闭父项时平滑收起，下面的内容跟着让位。
@@ -50,7 +50,7 @@ namespace qm_card_catalog
 		{
 			const auto DoToggle = [&](int *pOption, const char *pId, const char *pText) {
 				if(Flow.Control(pId, Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pOption, pId, pText, *pOption, &Row, LabelProps, true, Metrics.m_BodySize))
+					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, pOption, pId, pText, *pOption, &Row, LabelProps, true, Metrics.m_BodySize))
 					*pOption ^= 1;
 			};
 			DoToggle(&g_Config.m_QmScreenshotWatermarkTimestamp, "screenshot-watermark-timestamp", Localize("Show timestamp on screenshots"));
@@ -127,7 +127,7 @@ namespace qm_card_catalog
 				if(Flow.Control("general-dynamic-camera", GeneralMetrics.m_LineHeight, Button))
 				{
 					const bool IsDyncam = g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0;
-					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncam, "general-dynamic-camera", Localize("Dynamic Camera"), IsDyncam, &Button))
+					if(pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncam, "general-dynamic-camera", Localize("Dynamic Camera"), IsDyncam, &Button))
 					{
 						g_Config.m_ClDyncam = IsDyncam ? 0 : 1;
 						if(IsDyncam)
@@ -136,7 +136,7 @@ namespace qm_card_catalog
 				}
 				if(const auto SmoothDynamicCameraRevealScope = SettingsDependentRows::Reveal("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
 				{
-					if(Flow.Control("general-smooth-dynamic-camera", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), g_Config.m_ClDyncamSmoothness, &Button))
+					if(Flow.Control("general-smooth-dynamic-camera", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), g_Config.m_ClDyncamSmoothness, &Button))
 					{
 						if(g_Config.m_ClDyncamSmoothness)
 							g_Config.m_ClDyncamSmoothness = 0;
@@ -147,11 +147,11 @@ namespace qm_card_catalog
 						}
 					}
 				}
-				if(Flow.Control("general-switch-weapon-pickup", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), g_Config.m_ClAutoswitchWeapons, &Button))
+				if(Flow.Control("general-switch-weapon-pickup", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), g_Config.m_ClAutoswitchWeapons, &Button))
 					g_Config.m_ClAutoswitchWeapons ^= 1;
-				if(Flow.Control("general-switch-weapon-out-of-ammo", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), g_Config.m_ClAutoswitchWeaponsOutOfAmmo, &Button))
+				if(Flow.Control("general-switch-weapon-out-of-ammo", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), g_Config.m_ClAutoswitchWeaponsOutOfAmmo, &Button))
 					g_Config.m_ClAutoswitchWeaponsOutOfAmmo ^= 1;
-				if(Flow.Control("general-spawn-weapon", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
+				if(Flow.Control("general-spawn-weapon", GeneralMetrics.m_LineHeight, Button))
 				{
 					CUIRect Label, Field;
 					SplitSettingsControlRow(Button, GeneralMetrics, &Label, &Field);
@@ -188,7 +188,7 @@ namespace qm_card_catalog
 				CUIRect Button;
 				if(Flow.Control("general-skip-main-menu", GeneralMetrics.m_LineHeight, Button))
 				{
-					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), g_Config.m_ClSkipStartMenu, &Button))
+					if(pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), g_Config.m_ClSkipStartMenu, &Button))
 						g_Config.m_ClSkipStartMenu ^= 1;
 				}
 				CUIRect ThemeList;
@@ -226,7 +226,7 @@ namespace qm_card_catalog
 					}
 				}
 				const float UpdateRowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
-				if(Flow.Control("general-update-source", GeneralMetrics.m_LineHeight, UpdateRow, UpdateRowGap))
+				if(Flow.Control("general-update-source", GeneralMetrics.m_LineHeight, UpdateRow))
 				{
 					CUIRect UpdateLabel, UpdateControl;
 					SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateControl);
@@ -243,8 +243,8 @@ namespace qm_card_catalog
 						Update.m_UpdateSources.SetMode(NewSource);
 					}
 				}
-				if(Flow.Control("general-update-proxy", GeneralMetrics.m_LineHeight, Button, UpdateRowGap) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), g_Config.m_QmUpdateUseProxy, &Button))
+				if(Flow.Control("general-update-proxy", GeneralMetrics.m_LineHeight, Button) &&
+					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), g_Config.m_QmUpdateUseProxy, &Button))
 					g_Config.m_QmUpdateUseProxy ^= 1;
 				if(const auto ProxyRows = SettingsDependentRows::Reveal("general-update-proxy-details", pMenus, Flow, g_Config.m_QmUpdateUseProxy != 0))
 				{
@@ -263,15 +263,15 @@ namespace qm_card_catalog
 						ui_widget::InputField(GeneralCardCtx, &s_UpdateProxyInput, UpdateField, InputOptions);
 					}
 				}
-				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), g_Config.m_QmUpdateAutoCheck, &Button))
+				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button) &&
+					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), g_Config.m_QmUpdateAutoCheck, &Button))
 				{
 					g_Config.m_QmUpdateAutoCheck ^= 1;
 					if(g_Config.m_QmUpdateAutoCheck)
 						Update.RequestQmClientUpdateCheck();
 				}
-				if(Flow.Control("general-update-auto-download", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoDownload, "general-update-auto-download", Localize("Download updates automatically"), g_Config.m_QmUpdateAutoDownload, &Button))
+				if(Flow.Control("general-update-auto-download", GeneralMetrics.m_LineHeight, Button) &&
+					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoDownload, "general-update-auto-download", Localize("Download updates automatically"), g_Config.m_QmUpdateAutoDownload, &Button))
 				{
 					g_Config.m_QmUpdateAutoDownload ^= 1;
 					if(g_Config.m_QmUpdateAutoDownload)
@@ -287,14 +287,14 @@ namespace qm_card_catalog
 							Update.RequestQmClientUpdateCheck();
 					}
 				}
-				if(Flow.Control("general-update-auto-restart", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoRestart, "general-update-auto-restart", Localize("Restart to update automatically"), g_Config.m_QmUpdateAutoRestart, &Button))
+				if(Flow.Control("general-update-auto-restart", GeneralMetrics.m_LineHeight, Button) &&
+					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoRestart, "general-update-auto-restart", Localize("Restart to update automatically"), g_Config.m_QmUpdateAutoRestart, &Button))
 					g_Config.m_QmUpdateAutoRestart ^= 1;
-				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), g_Config.m_QmUpdateInstallOnExit, &Button))
+				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button) &&
+					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), g_Config.m_QmUpdateInstallOnExit, &Button))
 					g_Config.m_QmUpdateInstallOnExit ^= 1;
 				CUIRect StatusRow, StatusLabel, UpdateButtonRect;
-				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
+				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow))
 				{
 					static CButtonContainer s_CheckUpdateButton;
 					static ui_widget::SSettingsActionGroupState s_UpdateStatusWidths;
@@ -330,7 +330,7 @@ namespace qm_card_catalog
 					qm_media_directory::Poll(pMenus);
 				const float RowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
 				const auto DrawToggle = [&](int *pEnabled, const char *pId, const char *pText, const CUIRect &Row) {
-					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Row))
+					if(pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Row))
 						*pEnabled ^= 1;
 				};
 				const auto DoToggle = [&](int *pEnabled, const char *pId, const char *pText, float LeadingGap) {
@@ -341,7 +341,7 @@ namespace qm_card_catalog
 						if(const auto AutoDemoRows = SettingsDependentRows::Reveal("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
 						{
 							if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
-								pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
+								pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
 								g_Config.m_ClAutoDemoOnConnect ^= 1;
 						}
 						DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap); });
@@ -350,7 +350,6 @@ namespace qm_card_catalog
 					DoToggle(&g_Config.m_QmScreenshotClipboard, "general-screenshot-clipboard", Localize("Automatically copy manual screenshots to clipboard"), RowGap);
 				}
 				DoToggle(&g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), RowGap);
-				Flow.Space(RowGap);
 				// 姿势截图的像素预算只影响「渲染 .poses」那一次抓帧，属于出图参数，
 				// 已放到合影渲染弹窗（输出格式 / 分辨率倍数 / 锐化 同一组），这里不再常驻一行。
 				if(qm_mobile_spectator::PlatformSupported())

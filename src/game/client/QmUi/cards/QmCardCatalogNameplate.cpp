@@ -46,7 +46,7 @@ namespace qm_card_catalog
 		// 行声明统一走卡片自己的 Flow（helper 不再各建一份）：条件行的展开动画是按 Flow 的
 		// 展开系数乘行高的，另建 Flow 的 helper 会让块内的行跳着出现、跳过应得的过渡。
 		const auto NextRow = [Metrics](CSettingsContentLayoutFlow &Flow, const char *pId, CUIRect &Row) {
-			return Flow.Control(pId, Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing));
+			return Flow.Control(pId, Metrics.m_LineHeight, Row);
 		};
 		const auto NumericField = [pMenus, Metrics, CardCtx, NextRow](CSettingsContentLayoutFlow &Flow, const char *pTextId, const char *pLabel, int *pValue, int Min, int Max) {
 			CUIRect Row;
@@ -60,10 +60,8 @@ namespace qm_card_catalog
 				return;
 			ui_widget::NumericField(CardCtx, pMenus->GetSettingsNumericFieldState(pValue), pValue, pValue, Min, Max, Row, Options);
 		};
-		const auto CheckBox = [pMenus, NextRow](CSettingsContentLayoutFlow &Flow, const char *pTextId, const char *pLabel, int *pValue) {
-			CUIRect Row;
-			if(NextRow(Flow, pTextId, Row) && pMenus->DoSettingsButton_CheckBox(Page, Tab, Tab, pValue, pTextId, pLabel, *pValue, &Row))
-				*pValue ^= 1;
+		const auto ToggleRow = [pMenus, Metrics](CSettingsContentLayoutFlow &Flow, const char *pTextId, const char *pLabel, int *pValue) {
+			pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_APPEARANCE, CMenus::APPEARANCE_TAB_NAME_PLATE, CMenus::APPEARANCE_TAB_NAME_PLATE, pValue, pTextId, pLabel, pValue, Metrics.m_LineHeight);
 		};
 		FSettingsCardRenderMeasured Render;
 		if(str_comp(pStableId, "deck:appearance-name-plate-settings") == 0)
@@ -73,16 +71,16 @@ namespace qm_card_catalog
 				const int *pOverrideSource = pMenus->TemporaryOverrideTooltip(&g_Config.m_QmNameplateShowScope) != nullptr ? &g_Config.m_QmNameplateShowScope : nullptr;
 				int ShowScope = std::clamp(g_Config.m_QmNameplateShowScope, 0, QM_NAMEPLATE_SHOW_SCOPE_COUNT - 1);
 				CUIRect RadioRow;
-				if(Flow.Control("nameplate-show", Metrics.m_LineHeight, RadioRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)) && pMenus->DoSettingsLine_RadioMenu(Page, Tab, Tab, RadioRow, "appearance-show-name-plates-label", Localize("Show name plates"),
-																				pMenus->m_vButtonContainersNamePlateShow,
-																				{"appearance-show-name-plates-none", "appearance-show-name-plates-current", "appearance-show-name-plates-local", "appearance-show-name-plates-others", "appearance-show-name-plates-others-local", "appearance-show-name-plates-all"},
-																				{Localize("None", "Show name plates"), Localize("Current", "Show name plates"), Localize("Own characters", "Show name plates"), Localize("Others", "Show name plates"), Localize("Others and own", "Show name plates"), Localize("All", "Show name plates")},
-																				{QM_NAMEPLATE_SHOW_SCOPE_OFF, QM_NAMEPLATE_SHOW_SCOPE_CURRENT, QM_NAMEPLATE_SHOW_SCOPE_LOCAL, QM_NAMEPLATE_SHOW_SCOPE_OTHERS, QM_NAMEPLATE_SHOW_SCOPE_OTHERS_LOCAL, QM_NAMEPLATE_SHOW_SCOPE_ALL},
-																				ShowScope, Metrics, pOverrideSource, &g_Config.m_QmNameplateShowScope))
+				if(Flow.Control("nameplate-show", Metrics.m_LineHeight, RadioRow) && pMenus->DoSettingsLine_RadioMenu(Page, Tab, Tab, RadioRow, "appearance-show-name-plates-label", Localize("Show name plates"),
+													     pMenus->m_vButtonContainersNamePlateShow,
+													     {"appearance-show-name-plates-none", "appearance-show-name-plates-current", "appearance-show-name-plates-local", "appearance-show-name-plates-others", "appearance-show-name-plates-others-local", "appearance-show-name-plates-all"},
+													     {Localize("None", "Show name plates"), Localize("Current", "Show name plates"), Localize("Own characters", "Show name plates"), Localize("Others", "Show name plates"), Localize("Others and own", "Show name plates"), Localize("All", "Show name plates")},
+													     {QM_NAMEPLATE_SHOW_SCOPE_OFF, QM_NAMEPLATE_SHOW_SCOPE_CURRENT, QM_NAMEPLATE_SHOW_SCOPE_LOCAL, QM_NAMEPLATE_SHOW_SCOPE_OTHERS, QM_NAMEPLATE_SHOW_SCOPE_OTHERS_LOCAL, QM_NAMEPLATE_SHOW_SCOPE_ALL},
+													     ShowScope, Metrics, pOverrideSource, &g_Config.m_QmNameplateShowScope))
 					g_Config.m_QmNameplateShowScope = ShowScope;
 
-				CheckBox(Flow, "cl_nameplates_always", Localize("Always show nameplates regardless of distance"), &g_Config.m_ClNamePlatesAlways);
-				CheckBox(Flow, "appearance-show-clan-above-name-plates", Localize("Show clan above name plates"), &g_Config.m_ClNamePlatesClan);
+				ToggleRow(Flow, "cl_nameplates_always", Localize("Always show nameplates regardless of distance"), &g_Config.m_ClNamePlatesAlways);
+				ToggleRow(Flow, "appearance-show-clan-above-name-plates", Localize("Show clan above name plates"), &g_Config.m_ClNamePlatesClan);
 				// 战队名尺寸只在上面的开关打开后出现：收起时整块不声明，展开按行长高。
 				if(const auto ClanPlatesSizeRevealScope = SettingsDependentRows::Reveal("clan-plates-size", pMenus, Flow, g_Config.m_ClNamePlatesClan))
 				{
@@ -94,20 +92,20 @@ namespace qm_card_catalog
 						{&g_Config.m_ClNamePlatesFriendMark, "appearance-show-friend-icon-name-plates", Localize("Show friend icon in name plates")},
 					},
 					Metrics, Flow.Input());
-				CheckBox(Flow, "appearance-show-client-ids-name-plates", Localize("Show client IDs in name plates"), &g_Config.m_ClNamePlatesIds);
+				ToggleRow(Flow, "appearance-show-client-ids-name-plates", Localize("Show client IDs in name plates"), &g_Config.m_ClNamePlatesIds);
 				// 客户端 ID 的两行随开关展开；内层「单独一行 → 字号」再套一层，两层各自动画，互不抢系数。
 				if(const auto ClientIdsRevealScope = SettingsDependentRows::Reveal("client-ids", pMenus, Flow, g_Config.m_ClNamePlatesIds))
 				{
-					CheckBox(Flow, "appearance-client-ids-separate-line", Localize("Show client IDs on a separate line"), &g_Config.m_ClNamePlatesIdsSeparateLine);
+					ToggleRow(Flow, "appearance-client-ids-separate-line", Localize("Show client IDs on a separate line"), &g_Config.m_ClNamePlatesIdsSeparateLine);
 					if(const auto ClientIdsSizeRevealScope = SettingsDependentRows::Reveal("client-ids-size", pMenus, Flow, g_Config.m_ClNamePlatesIdsSeparateLine))
 					{
 						NumericField(Flow, "appearance-client-ids-size", Localize("Client IDs size"), &g_Config.m_ClNamePlatesIdsSize, ConfigLimits::ClNamePlatesIdsSize.m_Min, ConfigLimits::ClNamePlatesIdsSize.m_Max);
 					}
 				}
 
-				CheckBox(Flow, "tclient-nameplate-ping-circle", Localize("Show ping colored circle in nameplates"), &g_Config.m_QmNameplatePingCircle);
-				CheckBox(Flow, "tclient-nameplate-country", Localize("Show country flags in nameplates"), &g_Config.m_QmNameplateCountry);
-				CheckBox(Flow, "tclient-nameplate-skins", Localize("Show skin names in nameplate"), &g_Config.m_QmNameplateSkins);
+				ToggleRow(Flow, "tclient-nameplate-ping-circle", Localize("Show ping colored circle in nameplates"), &g_Config.m_QmNameplatePingCircle);
+				ToggleRow(Flow, "tclient-nameplate-country", Localize("Show country flags in nameplates"), &g_Config.m_QmNameplateCountry);
+				ToggleRow(Flow, "tclient-nameplate-skins", Localize("Show skin names in nameplate"), &g_Config.m_QmNameplateSkins);
 
 				NumericField(Flow, "appearance-name-plates-size", Localize("Name plates size"), &g_Config.m_ClNamePlatesSize, -50, 100);
 				NumericField(Flow, "appearance-name-plates-offset", Localize("Name plates offset"), &g_Config.m_ClNamePlatesOffset, 10, 50);
@@ -119,7 +117,7 @@ namespace qm_card_catalog
 			Render = [=](CUIRect &Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				// 总开关只停绘制，不丢位掩码：关掉再打开，之前勾过的效果原样回来。
-				CheckBox(Flow, "appearance-nameplate-text-effects", Localize("Nameplate text effects"), &g_Config.m_QmNameplateTextEffectsEnabled);
+				ToggleRow(Flow, "appearance-nameplate-text-effects", Localize("Nameplate text effects"), &g_Config.m_QmNameplateTextEffectsEnabled);
 
 				float SectionReveal = 0.0f;
 				if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(pMenus, Content, "deck:appearance-name-plate-text", Metrics, &SectionReveal, pMenus->Ui()->RenderOnly()))
@@ -222,7 +220,7 @@ namespace qm_card_catalog
 
 				NumericField(Flow, "appearance-nameplate-text-border-range", Localize("Border range"), &g_Config.m_QmNameplateTextBorderRange, 1, 4);
 				NumericField(Flow, "appearance-nameplate-text-glow-range", Localize("Glow range"), &g_Config.m_QmNameplateTextGlowRange, 1, 12);
-				CheckBox(Flow, "appearance-nameplate-text-auto-lod", Localize("Automatic effect LOD when crowded"), &g_Config.m_QmNameplateEffectAutoLod);
+				ToggleRow(Flow, "appearance-nameplate-text-auto-lod", Localize("Automatic effect LOD when crowded"), &g_Config.m_QmNameplateEffectAutoLod);
 				// 阈值只在自动 LOD 打开后出现：收起时整块不声明（不占高、不收命中），
 				// 展开时按行展开动画长高，下面的颜色行跟着让位。
 				if(const auto NameplateAutoLodRevealScope = SettingsDependentRows::Reveal("nameplate-auto-lod", pMenus, Flow, g_Config.m_QmNameplateEffectAutoLod))
@@ -231,17 +229,17 @@ namespace qm_card_catalog
 				}
 				static CButtonContainer s_BorderColor, s_GradientColor, s_GlowColor;
 				CUIRect s_BorderColorRow;
-				if(Flow.Control("s_BorderColor", Metrics.m_LineHeight, s_BorderColorRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("s_BorderColor", Metrics.m_LineHeight, s_BorderColorRow))
 				{
 					pMenus->DoLine_ColorPicker(&s_BorderColor, Metrics, &s_BorderColorRow, Localize("Border color"), &g_Config.m_QmNameplateTextBorderColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmNameplateTextBorderColor, true)), false, nullptr, true);
 				}
 				CUIRect s_GradientColorRow;
-				if(Flow.Control("s_GradientColor", Metrics.m_LineHeight, s_GradientColorRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("s_GradientColor", Metrics.m_LineHeight, s_GradientColorRow))
 				{
 					pMenus->DoLine_ColorPicker(&s_GradientColor, Metrics, &s_GradientColorRow, Localize("Gradient color"), &g_Config.m_QmNameplateTextGradientColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmNameplateTextGradientColor, true)), false, nullptr, true);
 				}
 				CUIRect s_GlowColorRow;
-				if(Flow.Control("s_GlowColor", Metrics.m_LineHeight, s_GlowColorRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("s_GlowColor", Metrics.m_LineHeight, s_GlowColorRow))
 				{
 					pMenus->DoLine_ColorPicker(&s_GlowColor, Metrics, &s_GlowColorRow, Localize("Glow color"), &g_Config.m_QmNameplateTextGlowColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmNameplateTextGlowColor, true)), false, nullptr, true);
 				}
@@ -253,7 +251,7 @@ namespace qm_card_catalog
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect Row;
 				const bool HasToggle = NextRow(Flow, "hook-strength-enabled", Row);
-				if(HasToggle && pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, &g_Config.m_ClNamePlatesStrong, "appearance-show-hook-strength-icon", Localize("Show hook strength icon indicator"), g_Config.m_ClNamePlatesStrong, &Row, SingleLineProps))
+				if(HasToggle && pMenus->DoSettingsButton_Toggle(Page, Tab, -1, &g_Config.m_ClNamePlatesStrong, "appearance-show-hook-strength-icon", Localize("Show hook strength icon indicator"), g_Config.m_ClNamePlatesStrong, &Row, SingleLineProps))
 					g_Config.m_ClNamePlatesStrong = g_Config.m_ClNamePlatesStrong ? 0 : 1;
 				const auto HookStrengthRows = SettingsDependentRows::Reveal("hook-strength", pMenus, Flow, g_Config.m_ClNamePlatesStrong);
 				if(!HookStrengthRows)
@@ -262,11 +260,11 @@ namespace qm_card_catalog
 				if(NextRow(Flow, "hook-strength-number", Row))
 				{
 					pMenus->Ui()->DoConfigTooltip(&s_StrongNumberId, &Row, &g_Config.m_ClNamePlatesStrong);
-					if(pMenus->DoSettingsButton_CheckBox(Page, Tab, -1, &s_StrongNumberId, "appearance-show-hook-strength-number", Localize("Show hook strength number indicator"), g_Config.m_ClNamePlatesStrong == 2, &Row, SingleLineProps))
+					if(pMenus->DoSettingsButton_Toggle(Page, Tab, -1, &s_StrongNumberId, "appearance-show-hook-strength-number", Localize("Show hook strength number indicator"), g_Config.m_ClNamePlatesStrong == 2, &Row, SingleLineProps))
 						g_Config.m_ClNamePlatesStrong = g_Config.m_ClNamePlatesStrong != 2 ? 2 : 1;
 				}
 				CUIRect RadioRow;
-				if(Flow.Control("hook-strength-scope", Metrics.m_LineHeight, RadioRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("hook-strength-scope", Metrics.m_LineHeight, RadioRow))
 				{
 					pMenus->DoSettingsLine_RadioMenu(Page, Tab, Tab, RadioRow, "appearance-hook-strength-scope-label", Localize("Hook strength scope"),
 						pMenus->m_vButtonContainersNamePlateHookStrongWeakScope,
@@ -277,12 +275,12 @@ namespace qm_card_catalog
 				}
 				static CButtonContainer s_StrongColor, s_WeakColor;
 				CUIRect s_StrongColorRow;
-				if(Flow.Control("s_StrongColor", Metrics.m_LineHeight, s_StrongColorRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("s_StrongColor", Metrics.m_LineHeight, s_StrongColorRow))
 				{
 					pMenus->DoLine_ColorPicker(&s_StrongColor, Metrics, &s_StrongColorRow, Localize("Strong hook color"), &g_Config.m_QmNameplateStrongHookColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmNameplateStrongHookColor)), false);
 				}
 				CUIRect s_WeakColorRow;
-				if(Flow.Control("s_WeakColor", Metrics.m_LineHeight, s_WeakColorRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("s_WeakColor", Metrics.m_LineHeight, s_WeakColorRow))
 				{
 					pMenus->DoLine_ColorPicker(&s_WeakColor, Metrics, &s_WeakColorRow, Localize("Weak hook color"), &g_Config.m_QmNameplateWeakHookColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmNameplateWeakHookColor)), false);
 				}
@@ -294,7 +292,7 @@ namespace qm_card_catalog
 			Render = [=](CUIRect &Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect RadioRow;
-				if(Flow.Control("keypress-scope", Metrics.m_LineHeight, RadioRow, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+				if(Flow.Control("keypress-scope", Metrics.m_LineHeight, RadioRow))
 				{
 					pMenus->DoSettingsLine_RadioMenu(Page, Tab, Tab, RadioRow, "appearance-show-key-presses-label", Localize("Show players' key presses"),
 						pMenus->m_vButtonContainersNamePlateKeyPresses,

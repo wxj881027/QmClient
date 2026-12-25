@@ -73,7 +73,7 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 	if(Flow.Control("tee-drown-preview-title", LineHeight, PreviewTitle, 0.0f))
 		RenderQmVisualLabel("tee-drown-preview-title", &PreviewTitle, Localize("Preview"), BodySize);
 	CUIRect PreviewBox;
-	if(Flow.Control("tee-drown-preview", LineHeight * ui_token::tee_preview::HEIGHT_ROWS, PreviewBox, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("tee-drown-preview", LineHeight * ui_token::tee_preview::HEIGHT_ROWS, PreviewBox))
 	{
 		if(Flow.Input() && !Ui()->RenderOnly())
 			RenderSettingsTeeDrownPreview(PreviewBox, Metrics, true);
@@ -85,15 +85,15 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		}
 	}
 	CUIRect PreviewMode;
-	if(Flow.Control("tee-preview-mode", LineHeight, PreviewMode, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("tee-preview-mode", LineHeight, PreviewMode))
 		RenderSettingsTeePreviewMode(PreviewMode, Metrics);
-	const auto Checkbox = [&](const char *pId, const char *pLabel, int *pValue, const char *pTooltip = nullptr, bool RevealFreeze = false) {
-		const bool Changed = RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, pValue, pId, pLabel, pValue, pTooltip);
+	const auto ToggleRow = [&](const char *pId, const char *pLabel, int *pValue, const char *pTooltip = nullptr, bool RevealFreeze = false) {
+		const bool Changed = DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pValue, pId, pLabel, pValue, LineHeight, SLabelProperties{}, true, BodySize, pTooltip);
 		if(Changed && RevealFreeze && *pValue != 0)
 			SetSettingsTeeDrownPreviewFrozen(true);
 		return Changed;
 	};
-	Checkbox("tee-fat-skins", Localize("Fat skins (DDFat)"), &g_Config.m_ClFatSkins);
+	ToggleRow("tee-fat-skins", Localize("Fat skins (DDFat)"), &g_Config.m_ClFatSkins);
 
 	enum EPrefixMode
 	{
@@ -129,7 +129,7 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 			GameClient()->RefreshSkin(pNinjaInfo);
 	};
 	CUIRect PrefixRow;
-	if(Flow.Control("tee-skin-prefix-row", Metrics.m_InputHeight, PrefixRow, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("tee-skin-prefix-row", Metrics.m_InputHeight, PrefixRow))
 	{
 		CUIRect LabelColumn, Controls;
 		SplitSettingsControlRow(PrefixRow, Metrics, &LabelColumn, &Controls);
@@ -178,9 +178,9 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		}
 	}
 	CUIRect ShowNinja;
-	if(Flow.Control("tee-show-ninja", LineHeight, ShowNinja, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("tee-show-ninja", LineHeight, ShowNinja))
 	{
-		if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &g_Config.m_ClShowNinja, "tee-show-ninja", Localize("Show ninja skin"), g_Config.m_ClShowNinja, &ShowNinja) && Flow.Input() && !Ui()->RenderOnly())
+		if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, &g_Config.m_ClShowNinja, "tee-show-ninja", Localize("Show ninja skin"), g_Config.m_ClShowNinja, &ShowNinja) && Flow.Input() && !Ui()->RenderOnly())
 		{
 			g_Config.m_ClShowNinja ^= 1;
 			if(g_Config.m_ClShowNinja)
@@ -193,7 +193,7 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		CUIRect Row;
 		if(Flow.Control("tee-color-freeze", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 		{
-			if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, -1, &g_Config.m_QmColorFreeze, "tee-color-freeze", Localize("Use your own colors on the frozen ninja skin"), g_Config.m_QmColorFreeze, &Row, SLabelProperties{}, true, BodySize) &&
+			if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, -1, &g_Config.m_QmColorFreeze, "tee-color-freeze", Localize("Use your own colors on the frozen ninja skin"), g_Config.m_QmColorFreeze, &Row, SLabelProperties{}, true, BodySize) &&
 				g_Config.m_ClShowNinja && Flow.Input() && !Ui()->RenderOnly())
 			{
 				g_Config.m_QmColorFreeze ^= 1;
@@ -213,17 +213,17 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 				DoSettingsScrollbarOption(SETTINGS_TEE, -1, "tee-color-freeze-darken", &g_Config.m_QmColorFreezeDarken, &g_Config.m_QmColorFreezeDarken, &Row, Localize("Frozen color darkening"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 			if(Flow.Control("tee-color-freeze-feet", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
-				if(DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmColorFreezeFeet, "tee-color-freeze-feet", Localize("Use skin color for frozen feet"), g_Config.m_QmColorFreezeFeet, &Row, SLabelProperties{}, true, BodySize))
+				if(DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmColorFreezeFeet, "tee-color-freeze-feet", Localize("Use skin color for frozen feet"), g_Config.m_QmColorFreezeFeet, &Row, SLabelProperties{}, true, BodySize))
 					g_Config.m_QmColorFreezeFeet ^= 1;
 				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_QmColorFreezeFeet, &Row, &g_Config.m_QmColorFreezeFeet, &Row);
 			}
 		}
 	}
-	Checkbox("tee-freeze-katana", Localize("Show katana on frozen players"), &g_Config.m_QmFreezeKatana, nullptr, true);
+	ToggleRow("tee-freeze-katana", Localize("Show katana on frozen players"), &g_Config.m_QmFreezeKatana, nullptr, true);
 	// 描边总开关 + 从属参数：总开关同时控制自己/分身与其他玩家两条描边。
 	int OutlineMaster = (g_Config.m_QmSkinOutlineLocal || g_Config.m_QmSkinOutlineOthers) ? 1 : 0;
 	static int s_OutlineMasterId;
-	if(RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &s_OutlineMasterId, "Skin outline", Localize("Skin outline"), &OutlineMaster, Localize("Turns the Tee skin outline on or off.")) && Flow.Input() && !Ui()->RenderOnly())
+	if(DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &s_OutlineMasterId, "Skin outline", Localize("Skin outline"), &OutlineMaster, LineHeight, SLabelProperties{}, true, BodySize, Localize("Turns the Tee skin outline on or off.")) && Flow.Input() && !Ui()->RenderOnly())
 	{
 		g_Config.m_QmSkinOutlineLocal = OutlineMaster;
 		g_Config.m_QmSkinOutlineOthers = OutlineMaster;
@@ -231,16 +231,11 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 	if(const auto OutlineRows = SettingsDependentRows::Reveal("skin-outline", this, Flow, OutlineMaster != 0))
 	{
 		CUIRect Row, Label, Control;
-		const auto SubCheckbox = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
-			if(Flow.Control(pTextId, LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-			{
-				if(DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pId, pTextId, pText, *pValue, &Row, SLabelProperties{}, true, BodySize))
-					*pValue ^= 1;
-				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &Row, pValue, &Row);
-			}
+		const auto SubToggle = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
+			DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pId, pTextId, pText, pValue, LineHeight, SLabelProperties{}, true, BodySize, nullptr, ui_token::settings::row::SUB.m_Spacing);
 		};
-		SubCheckbox(&g_Config.m_QmSkinOutlineLocal, "qmclient-skin-outline-local", Localize("Skin outline for self and dummy"), &g_Config.m_QmSkinOutlineLocal);
-		SubCheckbox(&g_Config.m_QmSkinOutlineOthers, "qmclient-skin-outline-others", Localize("Skin outline for other players"), &g_Config.m_QmSkinOutlineOthers);
+		SubToggle(&g_Config.m_QmSkinOutlineLocal, "qmclient-skin-outline-local", Localize("Skin outline for self and dummy"), &g_Config.m_QmSkinOutlineLocal);
+		SubToggle(&g_Config.m_QmSkinOutlineOthers, "qmclient-skin-outline-others", Localize("Skin outline for other players"), &g_Config.m_QmSkinOutlineOthers);
 		static CButtonContainer s_OutlineColor;
 		if(Flow.Control("qmclient-skin-outline-color", Metrics.m_ButtonHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			DoLine_ColorPicker(&s_OutlineColor, Metrics, &Row, Localize("Skin outline color"), &g_Config.m_QmSkinOutlineColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmSkinOutlineColor)), false);
@@ -264,11 +259,11 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 
 	char aHammerTooltip[256];
 	str_format(aHammerTooltip, sizeof(aHammerTooltip), "%s\n%s", Localize("Hammer skin steal"), Localize("Hammering another player copies their corresponding skin"));
-	Checkbox("qmclient-hammer-skin-steal", Localize("Hammer skin steal"), &g_Config.m_QmHammerSwapSkin, aHammerTooltip);
-	Checkbox("tee-white-feet", Localize("Render all custom colored feet as white feet skin"), &g_Config.m_QmWhiteFeet);
+	ToggleRow("qmclient-hammer-skin-steal", Localize("Hammer skin steal"), &g_Config.m_QmHammerSwapSkin, aHammerTooltip);
+	ToggleRow("tee-white-feet", Localize("Render all custom colored feet as white feet skin"), &g_Config.m_QmWhiteFeet);
 
 	// 冻结相关 HUD 与 Tee 外观共用同一份预览，开关和从属参数放在这里才能立即看到效果。
-	if(RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_ClShowFreezeBars, "tee-freeze-bars", Localize("Show freeze bars"), &g_Config.m_ClShowFreezeBars,
+	if(DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_ClShowFreezeBars, "tee-freeze-bars", Localize("Show freeze bars"), &g_Config.m_ClShowFreezeBars, LineHeight, SLabelProperties{}, true, BodySize,
 		   Localize("Shows the unfreeze progress bar while the Tee is frozen.")) &&
 		g_Config.m_ClShowFreezeBars != 0 && Flow.Input() && !Ui()->RenderOnly())
 		SetSettingsTeeDrownPreviewFrozen(true);
@@ -292,7 +287,7 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 	};
 	RenderOpacity("freeze-bars", "tee-freeze-bars-opacity", g_Config.m_ClShowFreezeBars != 0, g_Config.m_ClFreezeBarsAlphaInsideFreeze, Localize("Opacity of freeze bars inside freeze"));
 
-	if(RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_ClFreezeStars, "tee-freeze-stars", Localize("Freeze stars"), &g_Config.m_ClFreezeStars) &&
+	if(DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_ClFreezeStars, "tee-freeze-stars", Localize("Freeze stars"), &g_Config.m_ClFreezeStars, LineHeight, SLabelProperties{}, true, BodySize) &&
 		g_Config.m_ClFreezeStars != 0 && Flow.Input() && !Ui()->RenderOnly())
 		SetSettingsTeeDrownPreviewFrozen(true);
 	RenderOpacity("freeze-stars", "tee-freeze-stars-opacity", g_Config.m_ClFreezeStars != 0, g_Config.m_QmFreezeStarsAlphaInsideFreeze, Localize("Opacity of freeze stars inside freeze"));
@@ -302,8 +297,8 @@ void CMenus::RenderQmVisualSkinTransitionContent(CUIRect &Content, float LineHei
 {
 	const SSettingsContentMetrics Metrics = CurrentSettingsContentMetrics();
 	CSettingsContentLayoutFlow Flow(Content);
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmSkinChangeTransition, "Skin transition animation", Localize("Skin transition animation"), &g_Config.m_QmSkinChangeTransition,
-		Localize("Plays an animation whenever your skin changes, including skins stolen with the hammer."));
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmSkinChangeTransition, "Skin transition animation", Localize("Skin transition animation"), &g_Config.m_QmSkinChangeTransition,
+		LineHeight, SLabelProperties{}, true, BodySize, Localize("Plays an animation whenever your skin changes, including skins stolen with the hammer."));
 	const auto TransitionRows = SettingsDependentRows::Reveal("skin-transition", this, Flow, g_Config.m_QmSkinChangeTransition != 0);
 	if(!TransitionRows)
 		return;

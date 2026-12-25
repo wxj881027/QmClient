@@ -20,6 +20,7 @@
 
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -55,8 +56,8 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 	// 单选项在正式绘制阶段提交，分支仍按本帧测量时的模式绘制。
 	const int ColorModeForLayout = g_Config.m_Qm3DParticlesColorMode;
 	CUIRect Row, LabelCol, ControlCol;
-	auto DoQmSettingsCheckboxAuto = [this](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
-		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, pRect, {}, true, -1.0f, true, pValue) != 0;
+	auto DoQmSettingsToggleAuto = [this](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
+		const bool Changed = DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, pRect, {}, true, -1.0f, true, pValue) != 0;
 		if(Changed)
 			*pValue ^= 1;
 		return Changed;
@@ -68,32 +69,29 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 		RenderQmSettingsSliderWithValueInput(pId, ControlColumn, pValue, MinValue, MaxValue, pSuffix, PrewarmOnly);
 	};
 
-	auto RenderIntOption = [&](const char *pTextId, const void *pId, const char *pLabel, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "", bool TrailingSpacing = true) {
-		if(Flow.Control(pTextId, CurrentSettingsContentMetrics().m_LineHeight, Row))
+	auto RenderIntOption = [&](const char *pTextId, const void *pId, const char *pLabel, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
+		qm_settings_row::CSettingsRow OptionRow(Flow, pTextId, CurrentSettingsContentMetrics().m_LineHeight);
+		if(!OptionRow)
+			return;
+		SplitSettingsControlRow(OptionRow.Get(), CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
+		Ui()->DoLabel(&LabelCol, pLabel, BodySize, TEXTALIGN_ML);
+		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &OptionRow.Get(), pValue, &LabelCol);
+		if(MinValue != MaxValue)
+			RenderSliderWithValueInput(pId, ControlCol, pValue, MinValue, MaxValue, pSuffix);
+		else if(Flow.Drawing())
 		{
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
-			Ui()->DoLabel(&LabelCol, pLabel, BodySize, TEXTALIGN_ML);
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &Row, pValue, &LabelCol);
-			if(MinValue != MaxValue)
-				RenderSliderWithValueInput(pId, ControlCol, pValue, MinValue, MaxValue, pSuffix);
-			else if(Flow.Drawing())
-			{
-				char aValue[32];
-				str_format(aValue, sizeof(aValue), "%d%s", MinValue, pSuffix);
-				DoSettingsInlineHint(Ui(), pTextId, ControlCol, 0.0f, aValue, Metrics.m_SmallSize);
-			}
+			char aValue[32];
+			str_format(aValue, sizeof(aValue), "%d%s", MinValue, pSuffix);
+			DoSettingsInlineHint(Ui(), pTextId, ControlCol, 0.0f, aValue, Metrics.m_SmallSize);
 		}
-		if(TrailingSpacing)
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	};
 
 	if(Flow.Control("Enable 3D background particles", CurrentSettingsContentMetrics().m_LineHeight, Row))
 	{
-		DoQmSettingsCheckboxAuto(&g_Config.m_Qm3DParticles, "Enable 3D background particles", Localize("Enable 3D background particles"), &g_Config.m_Qm3DParticles, &Row, LineHeight);
+		DoQmSettingsToggleAuto(&g_Config.m_Qm3DParticles, "Enable 3D background particles", Localize("Enable 3D background particles"), &g_Config.m_Qm3DParticles, &Row, LineHeight);
 	}
 	if(const auto ParticlesRows = SettingsDependentRows::Reveal("particles", this, Flow, g_Config.m_Qm3DParticles))
 	{
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 		if(Flow.Control("qmclient-3d-background-particle-type", CurrentSettingsContentMetrics().m_LineHeight, Row))
 		{
 			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelCol, &ControlCol);
@@ -126,7 +124,6 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 			if(NewTypeIndex >= 0 && NewTypeIndex < static_cast<int>(aQm3DParticleTypeValues.size()) && NewTypeIndex != TypeIndex)
 				g_Config.m_Qm3DParticlesType = aQm3DParticleTypeValues[NewTypeIndex];
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
 		float SectionReveal = 0.0f;
 		if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "qm:background_3d", Metrics, &SectionReveal, PrewarmOnly || Ui()->RenderOnly()))
@@ -156,9 +153,8 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 
 		if(Flow.Control("Particle collision", CurrentSettingsContentMetrics().m_LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_Qm3DParticlesCollide, "Particle collision", Localize("Particle collision"), &g_Config.m_Qm3DParticlesCollide, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_Qm3DParticlesCollide, "Particle collision", Localize("Particle collision"), &g_Config.m_Qm3DParticlesCollide, &Row, LineHeight);
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
 		static int s_Qm3DParticlePushRadiusInputId;
 		RenderIntOption("hud-Qm3DParticlesPushRadius", &s_Qm3DParticlePushRadiusInputId, Localize("Push radius"), &g_Config.m_Qm3DParticlesPushRadius, 0, 1000);
@@ -173,7 +169,6 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 			if(DoSettingsLine_RadioMenu(SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, RadioRow, "qmclient-3d-particle-color-mode-label", Localize("Particle color"), s_vQm3DParticleColorModeButtons, {"qmclient-3d-particle-color-custom", "qmclient-3d-particle-color-random"}, {Localize("Custom"), Localize("Random")}, {1, 2}, ColorMode, Metrics, nullptr, &g_Config.m_Qm3DParticlesColorMode))
 				g_Config.m_Qm3DParticlesColorMode = ColorMode;
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
 		if(ColorModeForLayout == 1)
 		{
@@ -184,15 +179,13 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 				{
 					DoLine_ColorPicker(&s_Qm3DParticleColorId, Metrics, &ColorRow, Localize("Particle color"), &g_Config.m_Qm3DParticlesColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_Qm3DParticlesColor, true)), false, nullptr, true);
 				}
-				Flow.Space(ui_token::settings::RowGap(CurrentSettingsContentMetrics().m_LineSpacing));
 			}
 		}
 
 		if(Flow.Control("Particle glow", CurrentSettingsContentMetrics().m_LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_Qm3DParticlesGlow, "Particle glow", Localize("Particle glow"), &g_Config.m_Qm3DParticlesGlow, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_Qm3DParticlesGlow, "Particle glow", Localize("Particle glow"), &g_Config.m_Qm3DParticlesGlow, &Row, LineHeight);
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
 		// 开关后的从属行统一走条件行展开（与其它设置卡同一套）：主控行本身不动，
 		// 只让从属行的显隐带淡入/收起动画，测高与 DRAW 趟同源，不再整块瞬变。
@@ -206,9 +199,8 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 
 		if(Flow.Control("Particle trail", CurrentSettingsContentMetrics().m_LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_Qm3DParticlesTrail, "Particle trail", Localize("Particle trail"), &g_Config.m_Qm3DParticlesTrail, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_Qm3DParticlesTrail, "Particle trail", Localize("Particle trail"), &g_Config.m_Qm3DParticlesTrail, &Row, LineHeight);
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
 		if(const auto TrailRevealScope = SettingsDependentRows::Reveal("particle-trail", this, Flow, g_Config.m_Qm3DParticlesTrail))
 		{
@@ -220,9 +212,8 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 
 		if(Flow.Control("Particle pulse", CurrentSettingsContentMetrics().m_LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_Qm3DParticlesPulse, "Particle pulse", Localize("Particle pulse"), &g_Config.m_Qm3DParticlesPulse, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_Qm3DParticlesPulse, "Particle pulse", Localize("Particle pulse"), &g_Config.m_Qm3DParticlesPulse, &Row, LineHeight);
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
 		if(const auto PulseRevealScope = SettingsDependentRows::Reveal("particle-pulse", this, Flow, g_Config.m_Qm3DParticlesPulse))
 		{
@@ -234,14 +225,13 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 
 		if(Flow.Control("Particle twinkle", CurrentSettingsContentMetrics().m_LineHeight, Row))
 		{
-			DoQmSettingsCheckboxAuto(&g_Config.m_Qm3DParticlesTwinkle, "Particle twinkle", Localize("Particle twinkle"), &g_Config.m_Qm3DParticlesTwinkle, &Row, LineHeight);
+			DoQmSettingsToggleAuto(&g_Config.m_Qm3DParticlesTwinkle, "Particle twinkle", Localize("Particle twinkle"), &g_Config.m_Qm3DParticlesTwinkle, &Row, LineHeight);
 		}
 		// 这一组只有一行，原本行前的缝就写在条件里：留在展开作用域内，收起时和行一起收。
 		if(const auto TwinkleRevealScope = SettingsDependentRows::Reveal("particle-twinkle", this, Flow, g_Config.m_Qm3DParticlesTwinkle))
 		{
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
 			static int s_Qm3DParticleTwinkleStrengthInputId;
-			RenderIntOption("hud-Qm3DParticlesTwinkleStrength", &s_Qm3DParticleTwinkleStrengthInputId, Localize("Twinkle strength"), &g_Config.m_Qm3DParticlesTwinkleStrength, 0, 100, "%", false);
+			RenderIntOption("hud-Qm3DParticlesTwinkleStrength", &s_Qm3DParticleTwinkleStrengthInputId, Localize("Twinkle strength"), &g_Config.m_Qm3DParticlesTwinkleStrength, 0, 100, "%");
 		}
 	}
 }

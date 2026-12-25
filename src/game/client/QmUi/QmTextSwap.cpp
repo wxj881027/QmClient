@@ -120,9 +120,9 @@ float qm_text_swap::ToOffsetY(const SBinding &Binding)
 }
 
 void qm_text_swap::DrawInputEcho(CUi &Ui, const ui_widget::SInputFieldLayout &Layout, const float BodySize,
-	const SBinding &Binding, const bool InputActive)
+	const SBinding &Binding, const bool InputActive, const bool AllowWhenActive)
 {
-	if(InputActive || !Binding.m_Active || Binding.m_pFromText == nullptr || Binding.m_pFromText[0] == '\0' ||
+	if((InputActive && !AllowWhenActive) || !Binding.m_Active || Binding.m_pFromText == nullptr || Binding.m_pFromText[0] == '\0' ||
 		Binding.m_Progress >= 0.999f)
 		return;
 
