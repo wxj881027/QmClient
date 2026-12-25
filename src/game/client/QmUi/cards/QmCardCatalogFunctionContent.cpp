@@ -1,4 +1,5 @@
 #include "QmCardCatalogInternal.h"
+#include "QmFriendGreetingEditor.h"
 
 #include <base/lock.h>
 #include <base/log.h>
@@ -315,6 +316,13 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 	RenderValue("qmclient-weapon-trajectory-opacity", "Opacity", &s_QmWeaponTrajectoryAlphaInputId, &g_Config.m_QmWeaponTrajectoryAlpha, 0, 100, "%");
 }
 
+struct SQmFriendGreetingUiState
+{
+	CQmFriendGreetingEditor m_Editor;
+	CLineInputBuffered<qm_friend_notify::CFriendGreetings::MAX_TEXT_SIZE> m_Input;
+	CUi::SDropDownState m_DropDown;
+};
+
 void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
@@ -357,7 +365,50 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 	if(const auto FriendGreetingRows = SettingsDependentRows::Reveal("friend-greeting", this, Flow, g_Config.m_QmFriendEnterAutoGreet))
 	{
 		static CLineInput s_FriendEnterGreetText(g_Config.m_QmFriendEnterGreetText, sizeof(g_Config.m_QmFriendEnterGreetText));
-		RenderText("qmclient-friend-notifications-greeting-text", "Greeting text", &s_FriendEnterGreetText, "Leave empty to disable");
+		RenderText("qmclient-friend-notifications-greeting-text", "Greeting text", &s_FriendEnterGreetText, "Only personal greetings");
+		if(!m_pFriendGreetingUiState)
+			m_pFriendGreetingUiState = std::make_shared<SQmFriendGreetingUiState>();
+		auto &State = *m_pFriendGreetingUiState;
+		auto &Editor = State.m_Editor;
+		auto &Greetings = GameClient()->TClientComponent().FriendGreetings();
+		const bool Interactive = Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && !Ui()->BackgroundRender() && g_Config.m_QmFriendEnterAutoGreet;
+		bool ChangedFriend = Interactive && Editor.Refresh(*GameClient()->Friends());
+		const auto &vpOptions = Editor.Options();
+		if(Flow.Control("friend-greeting-name", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "friend-greeting-name", &LabelColumn, Localize("Friend"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			CUi::SDropDownProperties Props;
+			Props.m_Searchable = true;
+			Props.m_Enabled = !vpOptions.empty() && g_Config.m_QmFriendEnterAutoGreet;
+			const char *pNone = Localize("None");
+			const int Selected = vpOptions.empty() ?
+						     DoSettingsDropDown(&ControlColumn, 0, &pNone, 1, State.m_DropDown, Props) :
+						     DoSettingsDropDown(&ControlColumn, Editor.Selected(), vpOptions.data(), static_cast<int>(vpOptions.size()), State.m_DropDown, Props);
+			if(Interactive)
+				ChangedFriend |= Editor.Select(Selected);
+		}
+		if(Flow.Control("friend-greeting-personal", LineHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		{
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "friend-greeting-personal", &LabelColumn, Localize("Personal greeting"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
+			auto &Input = State.m_Input;
+			if(ChangedFriend)
+			{
+				// 同样的文本也要清掉上一位好友的撤销历史和待处理输入。
+				Input.Clear();
+				Input.WasChanged();
+			}
+			if(Interactive && !Input.HasPendingChanges() && str_comp(Input.GetString(), Editor.Text(Greetings)) != 0)
+				Input.Set(Editor.Text(Greetings));
+			ui_widget::SInputFieldOptions Options;
+			Options.m_FontSize = BodySize;
+			Options.m_pPlaceholder = g_Config.m_QmFriendEnterGreetText[0] ? Localize("Default") : Localize("Off");
+			Options.m_ProcessInput = !vpOptions.empty() && g_Config.m_QmFriendEnterAutoGreet && !PrewarmOnly;
+			Options.m_Clearable = true;
+			if(ui_widget::InputField(TextInputCtx, &Input, ControlColumn, Options).m_Changed && Interactive && !Editor.Commit(Greetings, Input.GetString()))
+				Input.Set(Editor.Text(Greetings));
+		}
 	}
 	RenderToggle("Large text announcement for friend joining", "Large text announcement for friend joining", &g_Config.m_QmFriendEnterBroadcast);
 	if(const auto FriendAnnouncementRows = SettingsDependentRows::Reveal("friend-announcement", this, Flow, g_Config.m_QmFriendEnterBroadcast))

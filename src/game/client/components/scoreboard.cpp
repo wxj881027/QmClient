@@ -2664,68 +2664,45 @@ void CScoreboard::OnRender()
 			pTitle = Client()->GetCurrentMap();
 		}
 
-		CUIRect Title;
-		CUIRect ScoreboardContentBody = ScoreboardContent;
-		ScoreboardContentBody.HSplitTop(TitleHeight, &Title, &ScoreboardContentBody);
-		// 标题保持单行：地图名宽度不够时由 RenderTitle 自动缩字号，不再拆行。
-		CUIRect SortButton;
-		CUIRect ServerPlayers;
-		CUIRect ScrollButton;
-		CUIRect StatisticsButton;
-		const bool ShowScrollButton = !Teams && NumPlayers > 16;
+		const bool ShowScrollButton = NumPlayers > 16;
 		const char *pScrollLabel = g_Config.m_QmScoreboardScroll ? Localize("Scroll mode: On") : Localize("Scroll mode: Off");
-		const float ScrollButtonWidth = QmScoreboardHeaderButtonWidth(TextRender()->TextWidth(SortButtonFontSize, pScrollLabel));
+		const float ScrollButtonWidth = ShowScrollButton ? QmScoreboardHeaderButtonWidth(TextRender()->TextWidth(SortButtonFontSize, pScrollLabel)) : 0.0f;
+		const float TitleWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, pTitle);
+		float ScoreWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, TIME_WIDTH_TEXT);
+		const auto Score = scoreboard_score::ResolveTitleScore(ScoreColumn, false, GameClient()->m_Snap.m_pGameDataObj, TEAM_GAME);
+		if(Score.m_Source == scoreboard_score::ETitleSource::MAP_BEST)
 		{
-			CUiV2LayoutEngine LayoutEngine;
-			SUiStyle TitleSplitStyle;
-			TitleSplitStyle.m_Axis = EUiAxis::ROW;
-			TitleSplitStyle.m_AlignItems = EUiAlign::STRETCH;
-			TitleSplitStyle.m_JustifyContent = EUiAlign::START;
-			static thread_local std::vector<SUiLayoutChild> s_vTitleChildren;
-			std::vector<SUiLayoutChild> &vTitleChildren = s_vTitleChildren;
-			int ChildCount = 1;
-			if(ShowServerPlayers)
-				++ChildCount;
-			if(ShowScrollButton)
-				++ChildCount;
-			++ChildCount; // 排序按钮
-			++ChildCount; // 统计列切换按钮
-			vTitleChildren.assign(ChildCount, SUiLayoutChild{});
-			int ChildIndex = 0;
-			vTitleChildren[ChildIndex++].m_Style.m_Width = SUiLength::Flex(1.0f);
-			if(ShowServerPlayers)
-				vTitleChildren[ChildIndex++].m_Style.m_Width = SUiLength::Px(ServerPlayersWidth);
-			const int ScrollButtonIndex = ShowScrollButton ? ChildIndex++ : -1;
-			if(ShowScrollButton)
-				vTitleChildren[ScrollButtonIndex].m_Style.m_Width = SUiLength::Px(ScrollButtonWidth);
-			const int StatisticsButtonIndex = ChildIndex++;
-			vTitleChildren[StatisticsButtonIndex].m_Style.m_Width = SUiLength::Px(StatisticsButtonWidth);
-			const int SortButtonIndex = ChildIndex++;
-			vTitleChildren[SortButtonIndex].m_Style.m_Width = SUiLength::Px(SortButtonWidth);
-			LayoutEngine.ComputeChildren(TitleSplitStyle, CUiV2LegacyAdapter::FromCUIRect(Title), vTitleChildren);
-			int BoxIndex = 0;
-			Title = CUiV2LegacyAdapter::ToCUIRect(vTitleChildren[BoxIndex++].m_Box);
-			if(ShowServerPlayers)
-				ServerPlayers = CUiV2LegacyAdapter::ToCUIRect(vTitleChildren[BoxIndex++].m_Box);
-			if(ShowScrollButton)
-				ScrollButton = CUiV2LegacyAdapter::ToCUIRect(vTitleChildren[ScrollButtonIndex].m_Box);
-			StatisticsButton = CUiV2LegacyAdapter::ToCUIRect(vTitleChildren[StatisticsButtonIndex].m_Box);
-			SortButton = CUiV2LegacyAdapter::ToCUIRect(vTitleChildren[SortButtonIndex].m_Box);
+			const int Seconds = GameClient()->m_MapBestTimeSeconds;
+			if(Seconds == FinishTime::UNSET || Seconds == FinishTime::NOT_FINISHED_MILLIS)
+				ScoreWidth = 0.0f;
+			else
+			{
+				const bool Milliseconds = GameClient()->m_ReceivedDDNetPlayerFinishTimesMillis;
+				const float MinutesWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize, "00:00");
+				const float FractionWidth = TextRender()->TextWidth(QmScoreboardTitleFontSize * 0.7f, Milliseconds ? ".000" : ".00");
+				ScoreWidth = QmScoreboardTimeColumnWidth(ScoreWidth, MinutesWidth, FractionWidth, Milliseconds);
+			}
 		}
-		RenderTitleBar(Title, TEAM_GAME, pTitle, TitleSubpixel);
-		DoServerPlayers(ServerPlayers);
+		const auto Header = QmScoreboardResolveHeader(ScoreboardContent, TitleHeight, TitleWidth, std::ceil(ScoreWidth),
+			ServerPlayersWidth, ScrollButtonWidth, StatisticsButtonWidth, SortButtonWidth);
+		CUIRect ScoreboardContentBody = Header.m_Body;
+		if(Header.m_Title.w > 1.0f)
+			RenderTitle(Header.m_Title, TEAM_GAME, pTitle, QmScoreboardTitleFontSize, TitleSubpixel);
+		if(Header.m_Score.w >= ScoreWidth && ScoreWidth > 0.0f)
+			RenderTitleScore(Header.m_Score, TEAM_GAME, QmScoreboardTitleFontSize);
+		DoServerPlayers(Header.m_Players);
 		if(ShowScrollButton)
 		{
 			static CButtonContainer s_ScoreboardScrollButton;
 			const ColorRGBA ScrollButtonColor = g_Config.m_QmScoreboardScroll ? ScoreboardWithUiAlpha(ColorRGBA(0.25f, 0.55f, 0.8f, 0.6f), 1.0f) : ScoreboardUiColorSurface(1.0f, 0.18f);
-			if(DoHeaderButton(&s_ScoreboardScrollButton, pScrollLabel, ScrollButton, ScrollButtonColor, &g_Config.m_QmScoreboardScroll))
+			if(DoHeaderButton(&s_ScoreboardScrollButton, pScrollLabel, Header.m_Scroll, ScrollButtonColor, &g_Config.m_QmScoreboardScroll))
 			{
 				g_Config.m_QmScoreboardScroll ^= 1;
 				m_ScrollRegion.Reset();
 			}
 		}
-		DoStatisticsButton(StatisticsButton);
-		DoSortButton(SortButton);
+		DoStatisticsButton(Header.m_Statistics);
+		DoSortButton(Header.m_Sort);
 
 		if(ScrollMode)
 		{

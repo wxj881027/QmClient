@@ -137,6 +137,7 @@ namespace qm_island
 				return;
 
 			DrawIslandRect(pGraphics, State.m_MainRect, State.m_BackgroundColor, State.m_MainRadius, State.m_MainCorners);
+			DrawGlowGeometry(*pGraphics, State.m_MainRect, State.m_MainRadius, State.m_ScreenPixelSize, State.m_Glow, false);
 
 			for(int i = 0; i < State.m_ItemCount; ++i)
 			{
@@ -174,6 +175,60 @@ namespace qm_island
 				DrawIslandRect(pGraphics, State.m_RightCapsule.m_Rect, State.m_BackgroundColor, State.m_RightCapsule.m_Radius, IGraphics::CORNER_ALL);
 		}
 	} // namespace
+
+	void DrawGlowGeometry(IGraphics &Graphics, const CUIRect &Rect, float Radius, float PixelSize, const SHudIslandGlow &Glow, bool Inset)
+	{
+		if(Glow.m_Alpha <= 0.0f || PixelSize <= 0.0f || Rect.w <= 0.0f || Rect.h <= 0.0f)
+			return;
+
+		const float Limit = std::min(Rect.w, Rect.h) * 0.45f;
+		const float Rim = std::min(ui_token::island_glow::RIM_PIXELS * PixelSize, Limit);
+		const float Halo = ui_token::island_glow::HALO_PIXELS * PixelSize;
+		const float Inner = Inset ? -Rim : -Rim * 0.5f;
+		const float Outer = Inset ? 0.0f : Rim * 0.5f;
+		const float Edge = Inset ? -std::min(Halo, Limit) : Halo;
+		const int Segments = std::clamp(static_cast<int>(RoundedRectPerimeterLength(Rect, Radius) / (4.0f * PixelSize)), 48, MAX_OUTLINE_RING_SEGMENTS);
+		const auto Point = [&](float Offset, float Fraction) {
+			return RoundedRectPerimeterPoint(InflateIslandRect(Rect, Offset), Radius + Offset, Fraction);
+		};
+		const auto Tint = [&](vec2 Pos) {
+			const float Angle = std::atan2((Pos.y - Rect.y) / Rect.h - 0.5f, (Pos.x - Rect.x) / Rect.w - 0.5f) / (2.0f * pi);
+			const float Phase = Angle + 0.25f - Glow.m_Phase;
+			const float Stop = (Phase - std::floor(Phase)) * static_cast<float>(Glow.m_aColors.size());
+			const size_t Index = static_cast<size_t>(Stop) % Glow.m_aColors.size();
+			const auto &A = Glow.m_aColors[Index];
+			const auto &B = Glow.m_aColors[(Index + 1) % Glow.m_aColors.size()];
+			const float T = QmHudMediaIslandLiquidSmoothStep(Stop - std::floor(Stop));
+			return ColorRGBA(mix(A.r, B.r, T), mix(A.g, B.g, T), mix(A.b, B.b, T), Glow.m_Alpha);
+		};
+
+		Graphics.TextureClear();
+		Graphics.QuadsBegin();
+		vec2 OuterPoint = Point(Outer, 0.0f);
+		vec2 InnerPoint = Point(Inner, 0.0f);
+		vec2 HaloPoint = Point(Edge, 0.0f);
+		ColorRGBA Color = Tint(OuterPoint);
+		for(int i = 1; i <= Segments; ++i)
+		{
+			const float Fraction = static_cast<float>(i) / Segments;
+			const vec2 NextOuterPoint = Point(Outer, Fraction);
+			const vec2 NextInnerPoint = Point(Inner, Fraction);
+			const vec2 NextHaloPoint = Point(Edge, Fraction);
+			const ColorRGBA NextColor = Tint(NextOuterPoint);
+			const IGraphics::CFreeformItem Band(OuterPoint, NextOuterPoint, InnerPoint, NextInnerPoint);
+			Graphics.SetColor4(Color, NextColor, NextColor, Color);
+			Graphics.QuadsDrawFreeform(&Band, 1);
+
+			const IGraphics::CFreeformItem Fade(Inset ? InnerPoint : OuterPoint, Inset ? NextInnerPoint : NextOuterPoint, HaloPoint, NextHaloPoint);
+			Graphics.SetColor4(Color.WithMultipliedAlpha(0.30f), NextColor.WithMultipliedAlpha(0.30f), NextColor.WithAlpha(0.0f), Color.WithAlpha(0.0f));
+			Graphics.QuadsDrawFreeform(&Fade, 1);
+			OuterPoint = NextOuterPoint;
+			InnerPoint = NextInnerPoint;
+			HaloPoint = NextHaloPoint;
+			Color = NextColor;
+		}
+		Graphics.QuadsEnd();
+	}
 
 	bool Render(IGraphics *pGraphics, const SHudMediaIslandSdfRenderState &SdfState, IGraphics::CRenderTargetHandle Backdrop)
 	{

@@ -19,14 +19,13 @@ TEST(QmDemoBrowserMetadataOrder, KeepsReplaysWithLengthAheadOfItemsWithoutLength
 	Replay.m_InfosLoaded = true;
 	Replay.m_Valid = true;
 	str_copy(Replay.m_aFilename, "run.demo");
-	CTestDemoBrowserMenus::CDemoItem Invalid{};
-	Invalid.m_InfosLoaded = true;
-	str_copy(Invalid.m_aFilename, "broken.demo");
+	CTestDemoBrowserMenus::CDemoItem Photo{};
+	str_copy(Photo.m_aFilename, "group.poses");
 
 	for(bool Descending : {false, true})
 	{
-		EXPECT_TRUE(Replay.SortLess(Invalid, CTestDemoBrowserMenus::SORT_LENGTH, Descending));
-		EXPECT_FALSE(Invalid.SortLess(Replay, CTestDemoBrowserMenus::SORT_LENGTH, Descending));
+		EXPECT_TRUE(Replay.SortLess(Photo, CTestDemoBrowserMenus::SORT_LENGTH, Descending));
+		EXPECT_FALSE(Photo.SortLess(Replay, CTestDemoBrowserMenus::SORT_LENGTH, Descending));
 	}
 }
 

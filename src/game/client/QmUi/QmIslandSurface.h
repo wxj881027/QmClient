@@ -99,6 +99,9 @@ namespace qm_island
 		return vec2(CenterX - HorizontalHalf + Along, CenterY - HalfHeight);
 	}
 
+	// 无液态着色器时沿主岛轮廓绘制。离屏结算卡会裁去外侧像素，改用内侧光晕。
+	void DrawGlowGeometry(IGraphics &Graphics, const CUIRect &Rect, float Radius, float PixelSize, const SHudIslandGlow &Glow, bool Inset);
+
 	// 绘制一块灵动岛表面（调用方负责填好 SdfState，含 m_Rect）。
 	// 优先走实时 SDF（含液体融合、轮廓环/卫星环、可选外阴影）；
 	// 不支持时退回圆角矩形 + 环几何。

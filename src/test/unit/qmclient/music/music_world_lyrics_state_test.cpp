@@ -490,6 +490,65 @@ TEST(QmWorldLyrics, FollowingAbsorbsCameraMovementAndLeavesTheFadingAnchorBehind
 	EXPECT_EQ(State.Previous().m_Anchor, Settled);
 }
 
+TEST(QmWorldLyrics, ManualOffsetsRepositionTheCurrentLineWithoutRestartingOrFollowingTheCamera)
+{
+	CWorldLyricsState State;
+	SWorldLyricSettings Settings;
+	Settings.m_Offset = vec2(0, -140);
+	Settings.m_Zoom = 2.0f;
+	State.Update(true, 1, Source(), 0, vec2(100, 500), 1.0, Settings);
+	EXPECT_EQ(State.Current().m_Anchor, vec2(100, 220));
+	const auto Serial = State.Current().m_Serial;
+	Settings.m_Offset = vec2(-80, 45);
+	State.Update(true, 1, Source(), 0, vec2(100, 500), 1.1, Settings);
+	EXPECT_EQ(State.Current().m_Anchor, vec2(-60, 590));
+	EXPECT_EQ(State.Current().m_Serial, Serial);
+	Settings.m_Zoom = 1.0f;
+	State.Update(true, 1, Source(), 0, vec2(400, 300), 1.2, Settings);
+	EXPECT_EQ(State.Current().m_Anchor, vec2(-60, 590));
+}
+
+TEST(QmWorldLyrics, PlayerClearanceUsesWrappedHeightAndKeepsTheSameSideDuringDrift)
+{
+	CWorldLyricStack Stack;
+	const CWorldLyricStack::TBounds Initial{{{{100, 200}, {320, 80}, 3}, {{100, 212}, {180, 40}, 2}, {{360, 200}, {80, 40}, 1}}};
+	auto Bounds = Initial;
+	Stack.Update(Bounds, 1.0, {{100, 200}, 48});
+	EXPECT_FLOAT_EQ(Bounds[0].m_Center.y + 40, 152.0f);
+	EXPECT_FLOAT_EQ(Bounds[1].m_Center.y - 20, 248.0f);
+	EXPECT_EQ(Bounds[2].m_Center, Initial[2].m_Center);
+	Bounds = Initial;
+	Stack.Update(Bounds, 1.05, {{100, 198}, 48});
+	EXPECT_LE(Bounds[0].m_Center.y + 40, 150.0f);
+	Bounds = Initial;
+	Stack.Update(Bounds, 1.1, {{100, 200}, 0});
+	EXPECT_EQ(Bounds[0].m_Center, Initial[0].m_Center);
+}
+
+TEST(QmWorldLyrics, FadingLinesStackAboveEachOtherAfterAvoidingTheSamePlayer)
+{
+	CWorldLyricStack Stack;
+	const CWorldLyricStack::TBounds Initial{{{{100, 200}, {240, 40}, 2}, {{100, 200}, {200, 40}, 1}}};
+	auto Bounds = Initial;
+	Stack.Update(Bounds, 1.0, {{100, 200}, 48});
+	Bounds = Initial;
+	Stack.Update(Bounds, 1.8, {{100, 200}, 48});
+	EXPECT_LE(Bounds[0].m_Center.y + 20, 152.0f);
+	EXPECT_LT(Bounds[1].m_Center.y + 20, Bounds[0].m_Center.y - 20);
+}
+
+TEST(QmWorldLyrics, MovingPastTheEdgeReleasesTheMapPosition)
+{
+	CWorldLyricStack Stack;
+	const CWorldLyricStack::TBounds Initial{{{{100, 200}, {240, 40}, 1}}};
+	auto Bounds = Initial;
+	Stack.Update(Bounds, 1.0, {{230, 200}, 32});
+	EXPECT_LT(Bounds[0].m_Center.y + 20, 200.0f);
+	Bounds = Initial;
+	Stack.Update(Bounds, 1.1, {{260, 200}, 32});
+	EXPECT_EQ(Bounds[0].m_Center, Initial[0].m_Center);
+}
+
 TEST(QmWorldLyrics, NearbySpawnsAlternateTheirHorizontalOffset)
 {
 	CWorldLyricsState State;

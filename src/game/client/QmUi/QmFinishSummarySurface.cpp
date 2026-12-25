@@ -71,6 +71,9 @@ try
 		}
 		const float CoverAlpha = Style.m_MorphState.m_HeightReached ? Content.m_Presentation.CoverAlpha() * ContentAlpha * DrawAlpha : 0.0f;
 		RenderCover(Graphics, Rect, Style.m_CoverTexture, pTextScreen ? 0.0f : Style.m_Radius, CoverAlpha);
+		// 倾斜时跟卡面合成，避免封面盖住流光或外圈被离屏目标裁掉。
+		if(Style.m_DrawBackground)
+			qm_island::DrawGlowGeometry(Graphics, Rect, Style.m_Radius, Background.m_ScreenPixelSize, Style.m_Glow, pTextScreen != nullptr);
 		const bool Complete = qm_finish_summary::Render(Graphics, TextRender, RenderTools, Rect, Snapshot, pTeeRenderInfo, Content,
 			ContentAlpha * DrawAlpha, pTextScreen, &Style.m_MorphState);
 		if(!pTextScreen && Style.m_TopShade > 0.0f)

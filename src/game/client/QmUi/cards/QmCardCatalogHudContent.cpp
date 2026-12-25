@@ -176,6 +176,25 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 			{
 				DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
 			}
+			const auto &Metrics = CurrentSettingsContentMetrics();
+			DeclaredCheckbox(Content, LineHeight, ui_token::settings::RowGap(LineSpacing), &g_Config.m_QmHudIslandLogo, "Show the QmClient logo when the left side of the Dynamic Island is empty", Localize("Show the QmClient logo when the left side of the Dynamic Island is empty"), &g_Config.m_QmHudIslandLogo);
+			CUIRect GlowRow;
+			if(Flow.Control("hud-QmHudIslandGlow", LineHeight, GlowRow, ui_token::settings::RowGap(LineSpacing)))
+			{
+				CUIRect Label, Control;
+				SplitSettingsControlRow(GlowRow, Metrics, &Label, &Control);
+				RenderQmHudLabel("hud-QmHudIslandGlow", &Label, Localize("Edge glow"), Metrics.m_BodySize);
+				const char *apChoices[] = {Localize("Off"), Localize("On events"), Localize("Always")};
+				static CButtonContainer s_aChoices[std::size(apChoices)];
+				const int Current = g_Config.m_QmHudIslandGlow;
+				const int Selected = DoSegmentedChoice(s_aChoices, apChoices, std::size(apChoices), Current, Control, ui_token::radius::BASE, nullptr, Metrics.m_BodySize, &g_Config.m_QmHudIslandGlow);
+				if(Flow.Input() && !Ui()->RenderOnly() && Selected >= 0 && Selected != Current)
+					g_Config.m_QmHudIslandGlow = Selected;
+			}
+			if(const auto AlbumRows = SettingsDependentRows::Reveal("island-glow-album", this, Flow, g_Config.m_QmHudIslandGlow != 0))
+			{
+				DeclaredCheckbox(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmHudIslandGlowAlbum, "Match album cover colors", Localize("Match album cover colors"), &g_Config.m_QmHudIslandGlowAlbum);
+			}
 		}
 	}
 }
@@ -448,17 +467,21 @@ void CMenus::RenderQmHudLyricsContent(CUIRect &Content, float LineHeight, float 
 		Choice("qmclient-lyrics-language", Localize("Lyrics language"), g_Config.m_QmLyricsLanguage, s_Language, s_LanguageScroll, apLanguages);
 		Choice("qm-world-lyrics-style", Localize("World lyrics style"), g_Config.m_QmWorldLyricsStyle, s_Style, s_StyleScroll, apStyles);
 		Choice("qm-world-lyrics-color", Localize("World lyrics color"), g_Config.m_QmWorldLyricsColor, s_Color, s_ColorScroll, apColors);
-		CUIRect OpacityRow;
-		if(Flow.Control("qm-world-lyrics-opacity", CurrentSettingsContentMetrics().m_LineHeight, OpacityRow, ui_token::settings::RowGap(LineSpacing)))
-		{
+		const auto Slider = [&](const char *pId, const char *pLabel, int &Value, int Min, int Max, const char *pSuffix = "") {
+			CUIRect Row;
+			if(!Flow.Control(pId, CurrentSettingsContentMetrics().m_LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+				return;
 			CUIRect Label, Control;
-			SplitSettingsControlRow(OpacityRow, CurrentSettingsContentMetrics(), &Label, &Control);
-			RenderQmHudLabel("qm-world-lyrics-opacity", &Label, Localize("World lyrics opacity"), CurrentSettingsContentMetrics().m_BodySize);
-			static int s_WorldLyricsOpacityInputId;
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_WorldLyricsOpacityInputId, &OpacityRow, &g_Config.m_QmWorldLyricsOpacity, &Label);
-			RenderQmSettingsSliderWithValueInput(&s_WorldLyricsOpacityInputId, Control, &g_Config.m_QmWorldLyricsOpacity, 0, 100, "%", PrewarmOnly);
-		}
+			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &Label, &Control);
+			RenderQmHudLabel(pId, &Label, pLabel, CurrentSettingsContentMetrics().m_BodySize);
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Value, &Row, &Value, &Label);
+			RenderQmSettingsSliderWithValueInput(&Value, Control, &Value, Min, Max, pSuffix, PrewarmOnly);
+		};
+		Slider("qm-world-lyrics-opacity", Localize("World lyrics opacity"), g_Config.m_QmWorldLyricsOpacity, 0, 100, "%");
 		Choice("qm-world-lyrics-anchor", Localize("World lyrics anchor"), g_Config.m_QmWorldLyricsAnchor, s_Anchor, s_AnchorScroll, apAnchors);
+		Slider("qm-world-lyrics-offset-x", Localize("World lyrics horizontal offset"), g_Config.m_QmWorldLyricsOffsetX, -400, 400);
+		Slider("qm-world-lyrics-offset-y", Localize("World lyrics height above center"), g_Config.m_QmWorldLyricsOffsetY, -300, 300);
+		Slider("qm-world-lyrics-player-gap", Localize("World lyrics player gap (0 = off)"), g_Config.m_QmWorldLyricsPlayerGap, 0, 200);
 		Choice("qm-world-lyrics-layer", Localize("World lyrics layer"), g_Config.m_QmWorldLyricsLayer, s_Layer, s_LayerScroll, apLayers);
 		DeclaredCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmWorldLyricsEffects, "World lyrics atmosphere", Localize("World lyrics atmosphere"), &g_Config.m_QmWorldLyricsEffects);
 	}

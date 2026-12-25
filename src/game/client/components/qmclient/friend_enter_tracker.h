@@ -143,22 +143,28 @@ namespace qm_friend_notify
 			std::erase_if(m_vPending, [&](const SPending &Entry) { return Entry.m_Name == Name; });
 		}
 
-		template<typename F>
-		bool TrySend(CClock::time_point Now, F &&Send)
+		template<typename TResolve, typename TSend>
+		bool TrySend(CClock::time_point Now, const TResolve &Resolve, const TSend &Send)
 		{
-			auto End = m_vPending.begin();
-			while(End != m_vPending.end() && End->m_ReadyAt <= Now)
-				++End;
-			if(End == m_vPending.begin())
+			// 等待期间可能清空通用或专属文本。取消已无问候的名字，避免稍后补发。
+			std::erase_if(m_vPending, [&](const SPending &Entry) { return Resolve(Entry.m_Name).empty(); });
+			if(m_vPending.empty() || m_vPending.front().m_ReadyAt > Now)
 				return false;
-			std::string Names;
-			for(auto It = m_vPending.begin(); It != End; ++It)
+
+			// 按入服顺序每次只提交一条公聊。文本不同或整条放不下时留给下一次。
+			const std::string_view Text = Resolve(m_vPending.front().m_Name);
+			std::string Message = m_vPending.front().m_Name;
+			auto End = m_vPending.begin() + 1;
+			for(; End != m_vPending.end() && End->m_ReadyAt <= Now; ++End)
 			{
-				if(!Names.empty())
-					Names += ' ';
-				Names += It->m_Name;
+				if(Resolve(End->m_Name) != Text || Message.size() + 1 + End->m_Name.size() + 2 + Text.size() >= MAX_CHAT_LENGTH)
+					break;
+				Message += ' ';
+				Message += End->m_Name;
 			}
-			if(!Send(Names))
+			Message += ": ";
+			Message += Text;
+			if(!Send(Message))
 				return false;
 			m_vPending.erase(m_vPending.begin(), End);
 			return true;

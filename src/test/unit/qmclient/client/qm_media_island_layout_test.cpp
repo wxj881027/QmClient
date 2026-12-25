@@ -36,6 +36,53 @@ TEST(QmHudMediaIslandLayout, LeftWingKeepsTeamAndFrozenTogetherBeforePromotion)
 	EXPECT_FALSE(QmHudMediaIslandPlanLeftWing(true, false, true, true, true, true, true).HasNonMediaLeftContent());
 }
 
+TEST(QmHudMediaIslandLayout, LogoOnlyFillsAnEmptyLeftWingOfAnExistingHeader)
+{
+	const float Status = 23.0f;
+	EXPECT_FLOAT_EQ(QmHudMediaIslandLogoWidth(true, false, false, 0, Status, 100, 2), Status);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandLogoWidth(false, false, false, 0, Status, 100, 2), 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandLogoWidth(true, true, true, 34, Status, 100, 2), 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandLogoWidth(true, false, false, 0, 0, 100, 2), 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandLogoWidth(true, false, false, 0, Status, 28, 2), 0.0f);
+
+	const float Compact = QmHudMediaIslandLogoWidth(true, false, true, 34, 0, 100, 2);
+	ASSERT_GT(Compact, 0.0f);
+	const auto Anchor = QmHudMediaIslandAnchorTimer(50, 34, Compact, 2);
+	EXPECT_FLOAT_EQ(Anchor.m_TimerX + 17, 50.0f);
+	EXPECT_GE(Anchor.m_MainX, 0.0f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandLogoWidth(true, false, true, 34, 0, 50, 2), 0.0f);
+}
+
+TEST(QmHudMediaIslandLayout, BreathingLogoKeepsTextStillAndDropsItBeforeClipping)
+{
+	const CUIRect Wide{8, 4, 34, 11};
+	const double Quarter = ui_token::island_logo::BREATH_SECONDS * 0.25;
+	const auto Large = QmHudMediaIslandLogoLayout(Wide, 18, Quarter, 2);
+	const auto Small = QmHudMediaIslandLogoLayout(Wide, 18, 3 * Quarter, 2);
+	ASSERT_TRUE(Large.m_ShowLabel);
+	ASSERT_TRUE(Small.m_ShowLabel);
+	EXPECT_GT(Large.m_Icon.w, Small.m_Icon.w);
+	EXPECT_GT(Large.m_Alpha, Small.m_Alpha);
+	EXPECT_GE(Large.m_Icon.x, Wide.x);
+	EXPECT_LE(Large.m_Icon.x + Large.m_Icon.w, Large.m_LabelX);
+	EXPECT_LE(Large.m_LabelX + 18, Wide.x + Wide.w);
+	EXPECT_FLOAT_EQ(Large.m_LabelX, Small.m_LabelX);
+
+	const CUIRect Narrow{8, 4, 9, 11};
+	const auto Icon = QmHudMediaIslandLogoLayout(Narrow, 18, Quarter, 2);
+	EXPECT_FALSE(Icon.m_ShowLabel);
+	EXPECT_GT(Icon.m_Alpha, 0.0f);
+	EXPECT_NEAR(Icon.m_Icon.Center().x, Narrow.Center().x, 0.001f);
+	EXPECT_FLOAT_EQ(QmHudMediaIslandLogoLayout({0, 0, 4, 11}, 18, 0, 2).m_Alpha, 0.0f);
+	for(int Level : {0, 1})
+	{
+		const auto Still = QmHudMediaIslandLogoLayout(Wide, 18, Quarter, Level);
+		const auto Later = QmHudMediaIslandLogoLayout(Wide, 18, 3 * Quarter, Level);
+		EXPECT_FLOAT_EQ(Still.m_Icon.w, Later.m_Icon.w);
+		EXPECT_FLOAT_EQ(Still.m_Alpha, Later.m_Alpha);
+	}
+}
+
 TEST(QmHudMediaIslandLayout, EqualizationOnlyPadsComparableOccupiedWings)
 {
 	float Left = 12, Right = 20;

@@ -127,6 +127,26 @@ namespace
 	};
 }
 
+TEST_F(SettingsCardMeasureRevision, IslandAlbumRowChangesPageAndSearchHeightOnlyWhenGlowIsToggled)
+{
+	using namespace qm_card_catalog;
+	g_Config.m_QmHudIslandEnabled = 1;
+	g_Config.m_QmHudIslandGlow = 0;
+	const auto Island = qm_module::EQmModuleId::DynamicIsland;
+	const auto Off = MeasureModuleCardRevision(Island);
+	const auto SearchOff = MeasureModuleCardsRevision();
+	g_Config.m_QmHudIslandGlow = 1;
+	const auto Events = MeasureModuleCardRevision(Island);
+	EXPECT_NE(Off, Events);
+	EXPECT_NE(SearchOff, MeasureModuleCardsRevision());
+	g_Config.m_QmHudIslandGlow = 2;
+	EXPECT_EQ(Events, MeasureModuleCardRevision(Island));
+	g_Config.m_QmHudIslandEnabled = 0;
+	const auto Hidden = MeasureModuleCardRevision(Island);
+	g_Config.m_QmHudIslandGlow = 0;
+	EXPECT_EQ(Hidden, MeasureModuleCardRevision(Island));
+}
+
 TEST_F(SettingsCardMeasureRevision, TranslationAdvancedRowsInvalidatePageAndSearchMeasurements)
 {
 	using namespace qm_card_catalog;

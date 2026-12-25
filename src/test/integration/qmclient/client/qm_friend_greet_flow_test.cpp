@@ -12,6 +12,7 @@ using namespace std::chrono_literals;
 
 namespace
 {
+	constexpr auto GREETING = [](std::string_view) { return std::string_view("hi"); };
 	class CQmFriendGreetFlow : public testing::Test
 	{
 	protected:
@@ -45,13 +46,13 @@ TEST_F(CQmFriendGreetFlow, JoinIsReportedImmediatelyAndChatWaitsOneSecond)
 	const auto Join = Handle("'Alice' 已进入并加入了 game");
 	ASSERT_EQ(Join.m_Event, qm_friend_notify::EPresenceEvent::ENTER);
 	EXPECT_EQ(Join.m_Name, "Alice");
-	EXPECT_FALSE(m_Queue.TrySend(m_Now, [](const std::string &) { ADD_FAILURE(); return true; }));
-	EXPECT_TRUE(m_Queue.TrySend(m_Now + 1s, [](const std::string &Names) {
-		EXPECT_EQ(Names, "Alice");
+	EXPECT_FALSE(m_Queue.TrySend(m_Now, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_TRUE(m_Queue.TrySend(m_Now + 1s, GREETING, [](const std::string &Message) {
+		EXPECT_EQ(Message, "Alice: hi");
 		return true;
 	}));
 	EXPECT_EQ(Handle("'Alice' entered and joined the game").m_Event, qm_friend_notify::EPresenceEvent::NONE);
-	EXPECT_FALSE(m_Queue.TrySend(m_Now + 2s, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_FALSE(m_Queue.TrySend(m_Now + 2s, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
 }
 
 TEST_F(CQmFriendGreetFlow, ExactNicknameMatchesRegardlessOfSavedClanOrGlobalClanSetting)
@@ -78,8 +79,8 @@ TEST_F(CQmFriendGreetFlow, BusyChatRetainsGreetingUntilExistingAdmissionAllowsSe
 {
 	Handle("'Alice' entered and joined the game");
 	const auto TryChat = [&](int64_t NowMs) {
-		return m_Queue.TrySend(m_Now + std::chrono::milliseconds(NowMs), [&](const std::string &Names) {
-			EXPECT_EQ(Names, "Alice");
+		return m_Queue.TrySend(m_Now + std::chrono::milliseconds(NowMs), GREETING, [&](const std::string &Message) {
+			EXPECT_EQ(Message, "Alice: hi");
 			int PendingCount = 0;
 			return CPendingChatMessages::Reserve(500, NowMs, 1000, PendingCount) == CPendingChatMessages::EAdmission::SENT;
 		});
@@ -95,8 +96,8 @@ TEST_F(CQmFriendGreetFlow, ReentryStartsANewOneSecondDelay)
 	m_Now += 600ms;
 	Handle("'Alice' has left the game (Timeout)");
 	EXPECT_EQ(Handle("'Alice' entered and joined the game").m_Event, qm_friend_notify::EPresenceEvent::ENTER);
-	EXPECT_FALSE(m_Queue.TrySend(m_Now + 400ms, [](const std::string &) { ADD_FAILURE(); return true; }));
-	EXPECT_TRUE(m_Queue.TrySend(m_Now + 1s, [](const std::string &Names) { return Names == "Alice"; }));
+	EXPECT_FALSE(m_Queue.TrySend(m_Now + 400ms, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_TRUE(m_Queue.TrySend(m_Now + 1s, GREETING, [](const std::string &Message) { return Message == "Alice: hi"; }));
 }
 
 TEST_F(CQmFriendGreetFlow, ResetCancelsOldGreetingAndAcceptsTheNextJoinMessage)
@@ -104,7 +105,7 @@ TEST_F(CQmFriendGreetFlow, ResetCancelsOldGreetingAndAcceptsTheNextJoinMessage)
 	Handle("'Alice' entered and joined the game");
 	m_Tracker.Reset();
 	m_Queue.Reset();
-	EXPECT_FALSE(m_Queue.TrySend(m_Now + 1s, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_FALSE(m_Queue.TrySend(m_Now + 1s, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
 	EXPECT_EQ(Handle("'Alice' entered and joined the game").m_Event, qm_friend_notify::EPresenceEvent::ENTER);
 }
 
@@ -114,7 +115,7 @@ TEST_F(CQmFriendGreetFlow, RenamingCancelsOldGreetingAndReleasesTheOldNickname)
 	{
 		Handle("'Alice' entered and joined the game");
 		EXPECT_EQ(Handle(pText).m_Event, qm_friend_notify::EPresenceEvent::LEAVE);
-		EXPECT_FALSE(m_Queue.TrySend(m_Now + 1s, [](const std::string &) { ADD_FAILURE(); return true; }));
+		EXPECT_FALSE(m_Queue.TrySend(m_Now + 1s, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
 		EXPECT_EQ(Handle("'Alice' entered and joined the game").m_Event, qm_friend_notify::EPresenceEvent::ENTER);
 		m_Tracker.Reset();
 		m_Queue.Reset();

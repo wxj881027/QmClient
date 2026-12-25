@@ -821,6 +821,18 @@ Aim bind
 Air jump
 == Skok w powietrzu
 
+Alias of poses_close
+== Alias poses_close
+
+Alias of poses_open
+== Alias poses_open
+
+Alias of poses_render
+== Alias poses_render
+
+Alias of poses_video
+== Alias poses_video
+
 Alignment
 == Wyrównanie
 
@@ -934,6 +946,9 @@ Also download skins hosted on DDStats, including unapproved ones
 
 Also save the cut replay (.demo)
 == Zapisz również przyciętą powtórkę (.demo)
+
+Always
+== Zawsze
 
 Always show
 == Zawsze pokazuj
@@ -1307,8 +1322,8 @@ Auto greet friend text
 Auto greet friends entering map
 == Automatyczne witanie znajomych wchodzących na mapę
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== Po dołączeniu znajomego klient czeka 1 sekundę, a potem wysyła powitanie na czacie publicznym, gdy tylko będzie to możliwe. Na serwerach z surowymi zasadami pozostaw tekst powitania pusty.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== Po upływie 1 sekundy od dołączenia znajomego powitanie trafi na czat publiczny, gdy tylko będzie dostępny. Wybierz znajomego, aby ustawić własne powitanie. Pozostaw pole „Tekst powitania” puste, aby wysyłać tylko własne powitania.
 
 Auto login Axiom server
 == Automatyczne logowanie na serwer Axiom
@@ -5066,6 +5081,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Niestandardowy kolor ikony połączenia wyspy
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== Poświata krawędzi Dynamic Island. 0=Wyłączona, 1=Przy zmianie utworu, powiadomieniu lub ukończeniu mapy, 2=Zawsze
+
 e.g. /Applications/Steam.app
 == np. /Applications/Steam.app
 
@@ -5101,6 +5119,9 @@ Echo the text
 
 Echo the text in chat window
 == Wyświetl tekst w oknie czatu
+
+Edge glow
+== Poświata krawędzi
 
 Edge margin
 == Margines krawędzi
@@ -6379,6 +6400,9 @@ First finish
 
 First page in console
 == Pierwsza strona w konsoli
+
+Fit view
+== Dopasuj widok
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Na pełnych serwerach wiersze tabeli wyników mają stałą wysokość; przewijaj kółkiem myszy, aby zobaczyć pozostałych
@@ -8615,6 +8639,9 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Na zwykłych serwerach pozostaw wyłączone: automatyczna zmiana nadpisuje klawisze broni, więc wybór może się zmienić, zanim strzelisz.
 
+Leave preview
+== Wyjdź z podglądu
+
 Leave solo split mode
 == Wyjdź z trybu podziału solo
 
@@ -8626,6 +8653,9 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Zostaw ścieżkę pustą, aby wykryć automatycznie; wpisz ją tylko, gdy status mówi, że nie znaleziono Steam.
+
+Leave the pose session
+== Opuść sesję poz
 
 Left jump
 == Lewy skok
@@ -9164,6 +9194,9 @@ Map folders
 Map name
 == Nazwa mapy
 
+Map name or path:
+== Nazwa lub ścieżka mapy:
+
 Map not downloaded yet — join the server to preview it
 == Mapa nie została pobrana. Dołącz do serwera, aby ją podejrzeć
 
@@ -9289,6 +9322,9 @@ Master server URL to register
 
 Match %d of %d
 == Wynik %d z %d
+
+Match album cover colors
+== Używaj kolorów okładki albumu
 
 Match by
 == Dopasuj według
@@ -10166,6 +10202,9 @@ Ninja pickup
 No
 == Nie
 
+No .map files in this folder
+== W tym folderze nie ma plików .map
+
 No ammunition
 == Brak amunicji
 
@@ -10291,6 +10330,15 @@ No login required
 
 No Logo selected
 == Nie wybrano logo
+
+No map
+== Brak mapy
+
+No map matches the typed name
+== Żadna mapa nie pasuje do wpisanej nazwy
+
+No map named '%s' was found in maps/ or downloadedmaps/
+== Nie znaleziono mapy o nazwie „%s” w maps/ ani downloadedmaps/
 
 No map play history yet
 == Brak jeszcze historii gry na mapach
@@ -10598,9 +10646,6 @@ Ok
 Old chat style: no tee icons, no background
 == Stary styl czatu: brak ikon tee, brak tła
 
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
-== Po osiągnięciu limitu zapisu stare pliki są usuwane, więc skopiuj w inne miejsce każde demo, które chcesz zachować.
-
 Old single-segment hook collision line
 == Stara jednoodcinkowa linia kolizji haka
 
@@ -10615,6 +10660,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == W wersji 0.6 inne klienty i niektóre listy serwerów mogą rozpoznać QmClient po CCID. Nie wpływa to na synchronizację z centralnym serwerem QmClient.
+
+On events
+== Zdarzenia
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Jeden klawisz może mieć kilka komend, więc usuwaj pojedyncze wpisy w Przypisane funkcje zamiast czyścić cały klawisz.
@@ -10651,6 +10699,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 
 Only new QQ notifications appear in game
 == W grze widać tylko nowe powiadomienia QQ
+
+Only personal greetings
+== Tylko własne powitania
 
 Only save ghost if better than previous record
 == Zapisz ducha tylko jeśli jest lepszy od poprzedniego rekordu
@@ -10949,6 +11000,9 @@ Output switch
 Output voice debug log
 == Wyjście dziennika debugowania głosu
 
+Output:
+== Wyjście:
+
 Overall sponsor title badge color
 == Ogólny kolor odznaki tytułu sponsora
 
@@ -11171,6 +11225,9 @@ Personal best pending
 Personal best:
 == Rekord osobisty:
 
+Personal greeting
+== Własne powitanie
+
 Personal identities
 == Tożsamości osobiste (Profiles)
 
@@ -11299,6 +11356,9 @@ Pistol
 
 Pistol guide line
 == Linia pomocnicza pistoletu
+
+Pixel budget
+== Budżet pikseli
 
 Pixel: Layer Shift
 == Piksele: przesunięcie warstw
@@ -11680,6 +11740,30 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Port dla zewnętrznej konsoli.
+
+Pose capture pixel budget in megapixels (0 = unlimited)
+== Budżet pikseli przechwytywania poz w megapikselach (0 = bez limitu)
+
+Pose file
+== Plik póz
+
+Pose preview
+== Podgląd póz
+
+Pose render fills the background with the entity layer
+== Renderowanie poz wypełnia tło warstwą obiektów
+
+Pose render output format (0 = png, 1 = webp)
+== Format wyjściowy renderowania poz (0 = png, 1 = webp)
+
+Pose render supersampling scale (1-4)
+== Współczynnik supersamplingu renderowania poz (1-4)
+
+Pose render unsharp mask strength (0 = off)
+== Siła maski wyostrzającej renderowania poz (0 = wyłączone)
+
+Poses
+== Pozy
 
 Position
 == Pozycja
@@ -12659,6 +12743,9 @@ Reconnect as new player
 Reconnect in %d sec
 == Ponowne połączenie za %d s
 
+Record a MomentCap .poses scene to a video
+== Nagraj scenę MomentCap .poses jako wideo
+
 Record chat replays.
 == Nagrywaj powtórki czatu.
 
@@ -12953,6 +13040,12 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Automatycznie zmienia nazwę twojego Tee, gdy zbliżasz się do mety, dzięki czemu meta zostaje zapisana pod przygotowaną nazwą.
 
+Render
+== Renderuj
+
+Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
+== Renderuj plik MomentCap .poses jako zrzut ekranu (opcjonalnie supersampling 1-4x, nakładka obiektów, wyostrzanie 0-100)
+
 Render all custom colored feet as white feet skin
 == Renderuj wszystkie niestandardowe kolory stóp jako białą skórkę stóp
 
@@ -12985,6 +13078,9 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Renderuj grafikę gdy okno jest w tle
+
+Render pose file
+== Wyrenderuj plik póz
 
 Render preset
 == Preset renderowania
@@ -13243,6 +13339,9 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Reset natychmiast przywraca wartości domyślne, więc najpierw zapisz te, które chcesz zachować.
+
+Resolution:
+== Rozdzielczość:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Nadpisanie budżetu pamięci VRAM podglądu zasobów (MB, 0=automatyczny)
@@ -13667,6 +13766,9 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == Skaluj czas niepewności przez ping (100=1.0x)
 
+Scanning the map folders...
+== Skanowanie folderów z mapami...
+
 Score
 == Wynik
 
@@ -13838,6 +13940,9 @@ Search player name
 Search players or clans
 == Szukaj graczy lub klanów
 
+Search results
+== Wyniki wyszukiwania
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -13924,6 +14029,9 @@ Select export
 
 Select map
 == Wybierz mapę
+
+Select map for the pose file
+== Wybierz mapę dla pliku póz
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14165,6 +14273,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Ustaw interwał zmiany na 0, by wyłączyć zmianę czasową; kolejka zostanie do zmian ręcznych lub przy wejściu na mapę.
 
+Set a personal greeting by exact friend name, or clear it with empty text
+== Ustaw powitanie dla dokładnego nicku znajomego. Pusty tekst usuwa powitanie
+
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == Wpisz prywatną odpowiedź dla osoby zapraszającej. Jeśli wybrana kukła nie jest połączona, odpowie główne konto.
 
@@ -14324,6 +14435,9 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Udział podziału nazwa/mapa w przeglądarce serwerów dla kolumny nazwy (na tysiąc)
 
+Sharpen
+== Wyostrzanie
+
 Shield pickup range
 == Zasięg podnoszenia tarczy
 
@@ -14365,6 +14479,9 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Pokazuje ducha twojego najlepszego czasu po przekroczeniu linii startu
+
+Show a MomentCap .poses file in game (no export)
+== Pokaż plik MomentCap .poses w grze (bez eksportu)
 
 Show a per-character wave on text titles locally
 == Wyświetlaj falowanie poszczególnych liter tytułów tekstowych na moim ekranie
@@ -14617,6 +14734,9 @@ Show entities
 
 Show entities only (hide textures)
 == Pokaż tylko encje (ukryj tekstury)
+
+Show entity layer
+== Pokaż warstwę obiektów
 
 Show existing saves
 == Pokaż istniejące zapisy
@@ -15298,6 +15418,9 @@ Show the QmClient logo on the title
 
 Show the QmClient logo on the title backdrop
 == Pokazuj logo QmClient na tle tytułu
+
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== Pokaż logo QmClient, gdy lewa strona Dynamic Island jest pusta
 
 Show the reason in name plates
 == Pokazuj powód na tabliczce z nazwą
@@ -16568,6 +16691,9 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == Przejmuj nieznane wiadomości serwera
 
+Take photo
+== Zrób zdjęcie
+
 Taper trail ends
 == Zwężające się końce śladu
 
@@ -17225,6 +17351,9 @@ This is already the current directory
 This is the master switch for all interface animations
 == Główny przełącznik wszystkich animacji interfejsu
 
+This map path cannot be used.
+== Tej ścieżki mapy nie można użyć.
+
 This name cannot be used for files and folders
 == Ta nazwa nie może być używana dla plików i folderów
 
@@ -17239,6 +17368,9 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Ten gracz nie ma klanu. Przełącz na „Według gracza”, aby go dodać.
+
+This pose file does not record a map. Choose the map used for rendering.
+== Ten plik póz nie zawiera mapy. Wybierz mapę używaną do renderowania.
 
 This save exists, but you are not part of it. 
 == Ten zapis istnieje, ale nie jesteś jego częścią.
@@ -17428,6 +17560,9 @@ Timers
 
 Timestamp
 == Znacznik czasu
+
+Tint the Dynamic Island glow with the album cover color during playback
+== Podczas odtwarzania zabarw poświatę Dynamic Island dominującym kolorem okładki albumu
 
 Tiny Tee Size
 == Rozmiar małego tee
@@ -17992,6 +18127,12 @@ Type
 
 Type a folder path
 == Wpisz ścieżkę folderu
+
+Type a map name or choose one from the list.
+== Wpisz nazwę mapy lub wybierz ją z listy.
+
+Type a map name or pick one below
+== Wpisz nazwę mapy lub wybierz ją poniżej
 
 Type a word; results filter as you type across cards and config names.
 == Wpisz słowo; wyniki filtrują się na bieżąco po kartach i nazwach konfiguracji.
@@ -18728,6 +18869,9 @@ View the developers, contributors, and project links
 View the people supporting QmClient development
 == View the people supporting QmClient development
 
+View the selected pose file
+== Pokaż wybrany plik póz
+
 Violet gradient
 == Fioletowy gradient
 
@@ -19328,11 +19472,20 @@ World lyrics atmosphere
 World lyrics color
 == Kolor tekstu piosenki w świecie gry
 
+World lyrics height above center
+== Wysokość tekstu piosenki nad środkiem
+
+World lyrics horizontal offset
+== Przesunięcie tekstu piosenki w poziomie
+
 World lyrics layer
 == Warstwa tekstu piosenki w świecie gry
 
 World lyrics opacity
 == Krycie tekstu piosenki w świecie gry
+
+World lyrics player gap (0 = off)
+== Odstęp tekstu od gracza (0 = wył.)
 
 World lyrics style
 == Styl tekstu piosenki w świecie gry
@@ -19898,6 +20051,10 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == Podświetlaj przytrzymanie młotka i haka podczas zamrożenia
+
+[card-wiki]
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
+== Po osiągnięciu limitu stare pliki są usuwane, więc skopiuj dema, które chcesz zachować. Budżet pikseli zrzutu pozy nie jest tutaj: to opcja wyjściowa w oknie renderowania pliku .poses.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

@@ -386,7 +386,7 @@ void CGraphics_Threaded::MapScreen(float TopLeftX, float TopLeftY, float BottomR
 	// 注意：分块渲染不能靠这里平移投影。世界几何是「世界坐标 + 相机视图投影」
 	// 直接画进目标的，MapScreen 只作用于屏幕空间（UI/文字），所以在分块帧里改
 	// 这个矩形只会让界面错位，世界仍然按整幅相机视图重绘——四个块会各画一整幅。
-	// 真正的分块必须驱动相机，同时解决文字按整幅逻辑
+	// 真正的分块必须驱动相机（见 qm_pose::TileView），同时解决文字按整幅逻辑
 	// 尺寸光栅化与物理块目标之间的换算，否则文字会随块缩小。
 	m_State.m_ScreenTL.x = TopLeftX;
 	m_State.m_ScreenTL.y = TopLeftY;
@@ -2082,7 +2082,9 @@ void CGraphics_Threaded::ScreenshotDirect(bool *pSwapped)
 	if(!m_DoScreenshot)
 		return;
 	// 窗口没有输入焦点时（后台、最小化、被别的窗口盖住）不能立刻抓帧：
-	// 交换链可能没有刚画好的内容。保留截图请求，下一帧交换时重试，超时后报错。
+	// 此时交换链可能没有刚画好的内容。但不能像以前那样静默丢弃——那会让
+	// 「渲染成功却没图」变成一个无日志、无文件的谜（1 倍合影渲染与普通
+	// screenshot 都会中招）。这里保留请求，下一帧交换时再试，超时后才放弃并报错。
 	if(!WindowActive())
 	{
 		m_ScreenshotWaitFrames++;

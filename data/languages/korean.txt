@@ -821,6 +821,18 @@ Aim bind
 Air jump
 == 공중 점프
 
+Alias of poses_close
+== poses_close의 별칭
+
+Alias of poses_open
+== poses_open의 별칭
+
+Alias of poses_render
+== poses_render의 별칭
+
+Alias of poses_video
+== poses_video의 별칭
+
 Alignment
 == 정렬
 
@@ -934,6 +946,9 @@ Also download skins hosted on DDStats, including unapproved ones
 
 Also save the cut replay (.demo)
 == 편집한 리플레이도 저장 (.demo)
+
+Always
+== 항상
 
 Always show
 == 항상 표시
@@ -1307,8 +1322,8 @@ Auto greet friend text
 Auto greet friends entering map
 == 맵에 입장하는 친구에게 자동 인사
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== 친구가 입장하면 1초 기다린 뒤 채팅을 보낼 수 있을 때 전체 채팅으로 인사합니다. 자동 채팅을 제한하는 서버에서는 인사 문구를 비워 두세요.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== 친구가 입장하고 1초가 지나면 채팅이 가능할 때 전체 채팅으로 인사합니다. 친구를 선택하면 인사말을 따로 설정할 수 있습니다. ‘인사말 텍스트’를 비워 두면 개별 인사말만 보냅니다.
 
 Auto login Axiom server
 == Axiom 서버 자동 로그인
@@ -5066,6 +5081,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 다이내믹 아일랜드 연결 아이콘 사용자 지정 색상
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== 다이나믹 아일랜드 테두리 빛 효과. 0=끄기, 1=곡 변경, 알림 및 완주 시, 2=항상
+
 e.g. /Applications/Steam.app
 == 예: /Applications/Steam.app
 
@@ -5101,6 +5119,9 @@ Echo the text
 
 Echo the text in chat window
 == 채팅 창에 텍스트 출력
+
+Edge glow
+== 테두리 빛 효과
 
 Edge margin
 == 가장자리 여백
@@ -6379,6 +6400,9 @@ First finish
 
 First page in console
 == 콘솔 첫 페이지
+
+Fit view
+== 화면에 맞추기
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 많은 인원의 서버에서는 행 높이를 고정하고 마우스 휠로 스크롤하여 표시합니다
@@ -8615,6 +8639,9 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 일반 서버에서는 꺼 두세요. 자동 전환이 무기 키를 덮어써서 쏘기 전에 무기가 바뀔 수 있습니다.
 
+Leave preview
+== 미리보기 나가기
+
 Leave solo split mode
 == 솔로 스플릿 모드 종료
 
@@ -8626,6 +8653,9 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == 경로를 비워 두면 자동으로 찾습니다. 상태에 Steam을 찾을 수 없음이 표시될 때만 입력하세요.
+
+Leave the pose session
+== 포즈 세션 나가기
 
 Left jump
 == 왼쪽 점프
@@ -9164,6 +9194,9 @@ Map folders
 Map name
 == 맵 이름
 
+Map name or path:
+== 맵 이름 또는 경로:
+
 Map not downloaded yet — join the server to preview it
 == 아직 다운로드하지 않은 맵입니다. 서버에 접속하면 미리 볼 수 있습니다
 
@@ -9289,6 +9322,9 @@ Master server URL to register
 
 Match %d of %d
 == %d/%d 매치
+
+Match album cover colors
+== 앨범 표지 색상 사용
 
 Match by
 == 일치 기준
@@ -10166,6 +10202,9 @@ Ninja pickup
 No
 == 아니요
 
+No .map files in this folder
+== 이 폴더에 .map 파일이 없습니다
+
 No ammunition
 == 탄약 없음
 
@@ -10291,6 +10330,15 @@ No login required
 
 No Logo selected
 == 선택한 로고 없음
+
+No map
+== 맵 없음
+
+No map matches the typed name
+== 입력한 이름과 일치하는 맵이 없습니다
+
+No map named '%s' was found in maps/ or downloadedmaps/
+== maps/ 및 downloadedmaps/ 에서 '%s' 이름의 맵을 찾지 못했습니다
 
 No map play history yet
 == 아직 맵 플레이 기록이 없습니다
@@ -10598,9 +10646,6 @@ Ok
 Old chat style: no tee icons, no background
 == 이전 채팅 스타일: 티 아이콘 없음, 배경 없음
 
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
-== 저장 한도에 도달하면 오래된 파일이 삭제되니, 남기고 싶은 데모는 다른 곳에 복사해 두세요.
-
 Old single-segment hook collision line
 == 이전 단일 구간 갈고리 충돌선
 
@@ -10615,6 +10660,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 0.6에서는 다른 클라이언트와 일부 서버 목록이 CCID로 QmClient를 식별할 수 있습니다. QmClient 중앙 서버 동기화에는 영향을 주지 않습니다.
+
+On events
+== 이벤트 시
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 키 하나에 명령을 여러 개 둘 수 있으니, 키를 통째로 지우지 말고 지정된 기능에서 하나씩 삭제하세요.
@@ -10651,6 +10699,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 
 Only new QQ notifications appear in game
 == 게임 중에는 새 QQ 알림만 표시됩니다
+
+Only personal greetings
+== 개별 인사만 사용
 
 Only save ghost if better than previous record
 == 이전 기록보다 나은 경우에만 고스트 저장
@@ -10949,6 +11000,9 @@ Output switch
 Output voice debug log
 == 음성 디버그 로그 출력
 
+Output:
+== 출력:
+
 Overall sponsor title badge color
 == 후원자 칭호 전체 색상
 
@@ -11171,6 +11225,9 @@ Personal best pending
 Personal best:
 == 개인 최고 기록:
 
+Personal greeting
+== 개별 인사말
+
 Personal identities
 == 개인 정체성(Profiles)
 
@@ -11299,6 +11356,9 @@ Pistol
 
 Pistol guide line
 == 권총 보조선
+
+Pixel budget
+== 픽셀 예산
 
 Pixel: Layer Shift
 == 픽셀풍: 레이어 이동
@@ -11680,6 +11740,30 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 외부 콘솔 포트
+
+Pose capture pixel budget in megapixels (0 = unlimited)
+== 포즈 캡처 픽셀 예산(메가픽셀) (0 = 무제한)
+
+Pose file
+== 포즈 파일
+
+Pose preview
+== 포즈 미리보기
+
+Pose render fills the background with the entity layer
+== 포즈 렌더링은 엔티티 레이어로 배경을 채웁니다
+
+Pose render output format (0 = png, 1 = webp)
+== 포즈 렌더링 출력 형식 (0 = png, 1 = webp)
+
+Pose render supersampling scale (1-4)
+== 포즈 렌더링 슈퍼샘플링 배율 (1-4)
+
+Pose render unsharp mask strength (0 = off)
+== 포즈 렌더링 언샵 마스크 강도 (0 = 끔)
+
+Poses
+== 포즈
 
 Position
 == 위치
@@ -12659,6 +12743,9 @@ Reconnect as new player
 Reconnect in %d sec
 == %d 초 후 재접속
 
+Record a MomentCap .poses scene to a video
+== MomentCap .poses 장면을 영상으로 녹화합니다
+
 Record chat replays.
 == 채팅 리플레이 녹화
 
@@ -12953,6 +13040,12 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 결승점에 가까워지면 Tee 이름을 자동으로 바꿔서, 준비해 둔 이름으로 결승 기록이 남습니다.
 
+Render
+== 렌더링
+
+Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
+== MomentCap .poses 파일을 스크린샷으로 렌더링 (선택적 1-4배 슈퍼샘플링, 엔티티 오버레이, 샤픈 0-100)
+
 Render all custom colored feet as white feet skin
 == 모든 사용자 지정 발 색상을 흰색 발 스킨으로 렌더링
 
@@ -12985,6 +13078,9 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 창이 백그라운드에 있을 때 그래픽 렌더링
+
+Render pose file
+== 포즈 파일 렌더링
 
 Render preset
 == 렌더링 프리셋
@@ -13243,6 +13339,9 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == 초기화하면 곧바로 기본값으로 돌아가니, 유지할 값은 미리 적어 두세요.
+
+Resolution:
+== 해상도:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == 리소스 미리보기 VRAM 예산 오버라이드 (MB, 0=자동)
@@ -13667,6 +13766,9 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == 핑에 따라 불확실성 지속 시간 조정 (100=1.0배)
 
+Scanning the map folders...
+== 맵 폴더를 검색하는 중...
+
 Score
 == 점수
 
@@ -13838,6 +13940,9 @@ Search player name
 Search players or clans
 == 플레이어 또는 클랜 검색
 
+Search results
+== 검색 결과
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -13924,6 +14029,9 @@ Select export
 
 Select map
 == 맵 선택
+
+Select map for the pose file
+== 포즈 파일 맵 선택
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14165,6 +14273,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 전환 간격을 0으로 두면 시간에 따른 전환이 멈추고, 대기열은 수동 전환이나 맵 입장 시에만 쓰입니다.
 
+Set a personal greeting by exact friend name, or clear it with empty text
+== 친구의 정확한 이름으로 개별 인사말을 설정합니다. 비워 두면 삭제됩니다
+
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == 초대한 플레이어에게 보낼 귓속말을 설정하세요. 더미를 선택해도 연결되어 있지 않으면 본계정으로 답장합니다.
 
@@ -14324,6 +14435,9 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == 서버 브라우저 이름/맵 분할에서 이름 열에 할당할 비율(천분율)
 
+Sharpen
+== 샤픈
+
 Shield pickup range
 == 보호막 획득 범위
 
@@ -14365,6 +14479,9 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 시작선을 통과한 후 최고 기록의 고스트 표시
+
+Show a MomentCap .poses file in game (no export)
+== 게임 내에서 MomentCap .poses 파일 보기 (내보내기 없음)
 
 Show a per-character wave on text titles locally
 == 내 화면에서 텍스트 칭호의 글자를 하나씩 물결처럼 움직임
@@ -14617,6 +14734,9 @@ Show entities
 
 Show entities only (hide textures)
 == 엔티티만 표시 (텍스처 숨김)
+
+Show entity layer
+== 엔티티 레이어 표시
 
 Show existing saves
 == 저장된 팀 목록 보기
@@ -15298,6 +15418,9 @@ Show the QmClient logo on the title
 
 Show the QmClient logo on the title backdrop
 == 칭호 배경에 QmClient 로고 표시
+
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== 다이나믹 아일랜드 왼쪽이 비어 있을 때 QmClient 로고 표시
 
 Show the reason in name plates
 == 네임플레이트에 사유 표시
@@ -16568,6 +16691,9 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == 알 수 없는 서버 메시지 넘겨받기
 
+Take photo
+== 사진 찍기
+
 Taper trail ends
 == 궤적 끝부분 가늘게 하기
 
@@ -17225,6 +17351,9 @@ This is already the current directory
 This is the master switch for all interface animations
 == 모든 인터페이스 애니메이션의 총 스위치
 
+This map path cannot be used.
+== 이 맵 경로는 사용할 수 없습니다.
+
 This name cannot be used for files and folders
 == 이 이름은 파일 및 폴더에 사용할 수 없습니다
 
@@ -17239,6 +17368,9 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 이 플레이어에게는 클랜이 없습니다. '플레이어 기준'으로 전환해 추가하세요.
+
+This pose file does not record a map. Choose the map used for rendering.
+== 이 포즈 파일에는 맵이 기록되어 있지 않습니다. 렌더링에 사용할 맵을 선택하세요.
 
 This save exists, but you are not part of it. 
 == 이 저장 기록은 존재하지만 당신은 포함되어 있지 않습니다.
@@ -17428,6 +17560,9 @@ Timers
 
 Timestamp
 == 타임스탬프
+
+Tint the Dynamic Island glow with the album cover color during playback
+== 재생 중 앨범 표지의 대표 색상을 다이나믹 아일랜드 빛 효과에 적용
 
 Tiny Tee Size
 == 아주 작은 Tee 크기
@@ -17992,6 +18127,12 @@ Type
 
 Type a folder path
 == 폴더 경로 입력
+
+Type a map name or choose one from the list.
+== 맵 이름을 입력하거나 목록에서 선택하세요.
+
+Type a map name or pick one below
+== 맵 이름을 입력하거나 아래에서 선택하세요
 
 Type a word; results filter as you type across cards and config names.
 == 단어를 입력하면 카드와 설정 이름을 대상으로 입력하는 대로 결과가 걸러집니다.
@@ -18728,6 +18869,9 @@ View the developers, contributors, and project links
 View the people supporting QmClient development
 == View the people supporting QmClient development
 
+View the selected pose file
+== 선택한 포즈 파일 보기
+
 Violet gradient
 == 보라색 그라데이션
 
@@ -19328,11 +19472,20 @@ World lyrics atmosphere
 World lyrics color
 == 월드 가사 색상
 
+World lyrics height above center
+== 화면 중앙에서 월드 가사까지의 높이
+
+World lyrics horizontal offset
+== 월드 가사 가로 위치
+
 World lyrics layer
 == 월드 가사 레이어
 
 World lyrics opacity
 == 월드 가사 불투명도
+
+World lyrics player gap (0 = off)
+== 월드 가사와 캐릭터 간격 (0이면 끔)
 
 World lyrics style
 == 월드 가사 스타일
@@ -19898,6 +20051,10 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == 얼어 있는 동안 누른 해머와 갈고리 입력 강조
+
+[card-wiki]
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
+== 저장 한도에 도달하면 오래된 파일이 삭제되므로 보관할 데모는 다른 곳에 복사하세요. 포즈 스크린샷 픽셀 예산은 여기에 없고 .poses 파일 렌더링 창의 출력 옵션입니다.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

@@ -607,6 +607,22 @@ turkish = "0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient
 polish = "W wersji 0.6 inne klienty i niektóre listy serwerów mogą rozpoznać QmClient po CCID. Nie wpływa to na synchronizację z centralnym serwerem QmClient."
 
 [[message]]
+key = "On events"
+[message.translations]
+simplified_chinese = "事件触发"
+traditional_chinese = "事件觸發"
+japanese = "イベント時"
+korean = "이벤트 시"
+russian = "По событию"
+german = "Bei Ereignis"
+spanish = "En eventos"
+french = "Événements"
+brazilian_portuguese = "Em eventos"
+portuguese = "Em eventos"
+turkish = "Olaylarda"
+polish = "Zdarzenia"
+
+[[message]]
 key = "One-key toggle"
 [message.translations]
 simplified_chinese = "一键轮换"
@@ -1277,6 +1293,22 @@ brazilian_portuguese = "Também enviar o texto original ao traduzir mensagens en
 portuguese = "Enviar também o texto original ao traduzir mensagens enviadas"
 turkish = "Giden mesajları çevirirken orijinal metni de gönder"
 polish = "Przy tłumaczeniu wiadomości wysyłanych też wysyłaj oryginalny tekst"
+
+[[message]]
+key = "Always"
+[message.translations]
+simplified_chinese = "常驻"
+traditional_chinese = "常駐"
+japanese = "常時"
+korean = "항상"
+russian = "Всегда"
+german = "Immer"
+spanish = "Siempre"
+french = "Toujours"
+brazilian_portuguese = "Sempre"
+portuguese = "Sempre"
+turkish = "Her zaman"
+polish = "Zawsze"
 
 [[message]]
 key = "Always show"
@@ -9656,6 +9688,22 @@ turkish = "Dynamic Island özel bağlantı simge rengi"
 polish = "Niestandardowy kolor ikony połączenia wyspy"
 
 [[message]]
+key = "Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always"
+[message.translations]
+simplified_chinese = "灵动岛边缘流光，0=关闭，1=切歌、收到通知或通关时亮起，2=常驻"
+traditional_chinese = "靈動島邊緣流光，0=關閉，1=切歌、收到通知或通關時亮起，2=常駐"
+japanese = "ダイナミックアイランドの縁の光。0=オフ、1=曲の切り替え・通知・ゴール時、2=常時"
+korean = "다이나믹 아일랜드 테두리 빛 효과. 0=끄기, 1=곡 변경, 알림 및 완주 시, 2=항상"
+russian = "Свечение краёв Dynamic Island. 0=выкл., 1=при смене трека, уведомлении или финише, 2=всегда"
+german = "Randleuchten der Dynamic Island. 0=Aus, 1=Bei Titelwechsel, Benachrichtigung oder Zieleinlauf, 2=Immer"
+spanish = "Brillo del borde de la isla dinámica. 0=Desactivado, 1=Al cambiar de pista, recibir avisos o llegar a la meta, 2=Siempre"
+french = "Lueur du contour de la Dynamic Island. 0=Désactivée, 1=Changement de piste, notification ou arrivée, 2=Toujours"
+brazilian_portuguese = "Brilho da borda da Ilha Dinâmica. 0=Desligado, 1=Ao trocar de faixa, receber notificações ou chegar ao fim do mapa, 2=Sempre"
+portuguese = "Brilho do contorno da Ilha Dinâmica. 0=Desativado, 1=Ao mudar de faixa, receber notificações ou terminar o mapa, 2=Sempre"
+turkish = "Dinamik Ada kenar parıltısı. 0=Kapalı, 1=Parça değiştiğinde, bildirim geldiğinde veya harita bittiğinde, 2=Her zaman"
+polish = "Poświata krawędzi Dynamic Island. 0=Wyłączona, 1=Przy zmianie utworu, powiadomieniu lub ukończeniu mapy, 2=Zawsze"
+
+[[message]]
 key = "Dynamic Island HUD editor edge margin px"
 [message.translations]
 simplified_chinese = "灵动岛 HUD 编辑器贴边外边距 px"
@@ -9750,6 +9798,22 @@ brazilian_portuguese = "Cor do texto do Echo quando não herda a cor do chat"
 portuguese = "Cor do texto do Echo quando não herda a cor do chat"
 turkish = "Sohbet rengini devralmadığında Echo metin rengi"
 polish = "Kolor tekstu Echo, gdy nie dziedziczy koloru czatu"
+
+[[message]]
+key = "Edge glow"
+[message.translations]
+simplified_chinese = "边缘流光"
+traditional_chinese = "邊緣流光"
+japanese = "縁の光"
+korean = "테두리 빛 효과"
+russian = "Свечение краёв"
+german = "Randleuchten"
+spanish = "Brillo del borde"
+french = "Lueur du contour"
+brazilian_portuguese = "Brilho da borda"
+portuguese = "Brilho do contorno"
+turkish = "Kenar parıltısı"
+polish = "Poświata krawędzi"
 
 [[message]]
 key = "Edge margin"
@@ -20217,6 +20281,22 @@ turkish = "Şarkı sözü kayan yazı hızı"
 polish = "Szybkość paska tekstu"
 
 [[message]]
+key = "Match album cover colors"
+[message.translations]
+simplified_chinese = "跟随专辑封面配色"
+traditional_chinese = "跟隨專輯封面配色"
+japanese = "アルバムアートの色に合わせる"
+korean = "앨범 표지 색상 사용"
+russian = "Цвета обложки альбома"
+german = "Farben des Albumcovers übernehmen"
+spanish = "Usar los colores de la portada"
+french = "Reprendre les couleurs de la pochette"
+brazilian_portuguese = "Usar cores da capa do álbum"
+portuguese = "Usar as cores da capa do álbum"
+turkish = "Albüm kapağının renklerini kullan"
+polish = "Używaj kolorów okładki albumu"
+
+[[message]]
 key = "Match lyrics island width to the main Dynamic Island, excluding satellites"
 [message.translations]
 simplified_chinese = "让歌词岛始终与灵动岛主岛等宽，不包含眼睛等附岛"
@@ -25304,6 +25384,86 @@ brazilian_portuguese = "Desfoque de painéis flutuantes"
 portuguese = "Desfocagem dos painéis emergentes"
 turkish = "Açılır panel bulanıklığı"
 polish = "Rozmycie paneli podręcznych"
+
+[[message]]
+key = "Pose capture pixel budget in megapixels (0 = unlimited)"
+[message.translations]
+simplified_chinese = "姿态捕捉像素预算（百万像素）（0 = 不限）"
+traditional_chinese = "姿態擷取像素預算（百萬像素）（0 = 不限）"
+japanese = "ポーズキャプチャのピクセル予算（メガピクセル）（0 = 無制限）"
+korean = "포즈 캡처 픽셀 예산(메가픽셀) (0 = 무제한)"
+russian = "Бюджет пикселей захвата поз в мегапикселях (0 = без ограничений)"
+german = "Pixel-Budget der Posen-Aufnahme in Megapixeln (0 = unbegrenzt)"
+spanish = "Presupuesto de píxeles de la captura de poses en megapíxeles (0 = ilimitado)"
+french = "budget de pixels de la capture de poses en mégapixels (0 = illimité)"
+brazilian_portuguese = "Orçamento de pixels da captura de poses em megapixels (0 = ilimitado)"
+portuguese = "Orçamento de píxeis da captura de poses em megapixéis (0 = ilimitado)"
+turkish = "Poz yakalama piksel bütçesi (megapiksel) (0 = sınırsız)"
+polish = "Budżet pikseli przechwytywania poz w megapikselach (0 = bez limitu)"
+
+[[message]]
+key = "Pose render fills the background with the entity layer"
+[message.translations]
+simplified_chinese = "姿态渲染用实体层填充背景"
+traditional_chinese = "姿態渲染用實體層填充背景"
+japanese = "ポーズレンダリングはエンティティレイヤーで背景を埋めます"
+korean = "포즈 렌더링은 엔티티 레이어로 배경을 채웁니다"
+russian = "Рендер поз заполняет фон слоем сущностей"
+german = "Das Posen-Rendering füllt den Hintergrund mit der Entity-Ebene"
+spanish = "El renderizado de poses rellena el fondo con la capa de entidades"
+french = "le rendu des poses remplit l'arrière-plan avec la couche d'entités"
+brazilian_portuguese = "O render de poses preenche o fundo com a camada de entidades"
+portuguese = "A renderização de poses preenche o fundo com a camada de entidades"
+turkish = "Poz işleme, arka planı varlık katmanıyla doldurur"
+polish = "Renderowanie poz wypełnia tło warstwą obiektów"
+
+[[message]]
+key = "Pose render output format (0 = png, 1 = webp)"
+[message.translations]
+simplified_chinese = "姿态渲染输出格式（0 = png，1 = webp）"
+traditional_chinese = "姿態渲染輸出格式（0 = png，1 = webp）"
+japanese = "ポーズレンダリングの出力形式（0 = png、1 = webp）"
+korean = "포즈 렌더링 출력 형식 (0 = png, 1 = webp)"
+russian = "Формат вывода рендера поз (0 = png, 1 = webp)"
+german = "Ausgabeformat des Posen-Renderings (0 = png, 1 = webp)"
+spanish = "Formato de salida del renderizado de poses (0 = png, 1 = webp)"
+french = "format de sortie du rendu des poses (0 = png, 1 = webp)"
+brazilian_portuguese = "Formato de saída do render de poses (0 = png, 1 = webp)"
+portuguese = "Formato de saída da renderização de poses (0 = png, 1 = webp)"
+turkish = "Poz işleme çıktı biçimi (0 = png, 1 = webp)"
+polish = "Format wyjściowy renderowania poz (0 = png, 1 = webp)"
+
+[[message]]
+key = "Pose render supersampling scale (1-4)"
+[message.translations]
+simplified_chinese = "姿态渲染超采样倍率（1-4）"
+traditional_chinese = "姿態渲染超取樣倍率（1-4）"
+japanese = "ポーズレンダリングのスーパーサンプリング倍率（1-4）"
+korean = "포즈 렌더링 슈퍼샘플링 배율 (1-4)"
+russian = "Масштаб суперсэмплинга рендера поз (1-4)"
+german = "Supersampling-Faktor des Posen-Renderings (1-4)"
+spanish = "Factor de supersampling del renderizado de poses (1-4)"
+french = "facteur de surséchantillonnage du rendu des poses (1-4)"
+brazilian_portuguese = "Fator de supersampling do render de poses (1-4)"
+portuguese = "Fator de supersampling da renderização de poses (1-4)"
+turkish = "Poz işleme supersampling ölçeği (1-4)"
+polish = "Współczynnik supersamplingu renderowania poz (1-4)"
+
+[[message]]
+key = "Pose render unsharp mask strength (0 = off)"
+[message.translations]
+simplified_chinese = "姿态渲染锐化遮罩强度（0 = 关闭）"
+traditional_chinese = "姿態渲染銳利化遮罩強度（0 = 關閉）"
+japanese = "ポーズレンダリングのアンシャープマスク強度（0 = オフ）"
+korean = "포즈 렌더링 언샵 마스크 강도 (0 = 끔)"
+russian = "Сила маски нерезкости рендера поз (0 = выкл.)"
+german = "Unsharp-Mask-Stärke des Posen-Renderings (0 = aus)"
+spanish = "Intensidad de la máscara de enfoque del renderizado de poses (0 = desactivado)"
+french = "intensité du masque de netteté du rendu des poses (0 = désactivé)"
+brazilian_portuguese = "Intensidade da máscara de nitidez do render de poses (0 = desativado)"
+portuguese = "Intensidade da máscara de nitidez da renderização de poses (0 = desativado)"
+turkish = "Poz işleme unsharp mask gücü (0 = kapalı)"
+polish = "Siła maski wyostrzającej renderowania poz (0 = wyłączone)"
 
 [[message]]
 key = "Position jump hint"
@@ -37497,6 +37657,22 @@ turkish = "Zamanlayıcı görüntülenmiyor."
 polish = "Licznik czasu nie jest wyświetlany."
 
 [[message]]
+key = "Tint the Dynamic Island glow with the album cover color during playback"
+[message.translations]
+simplified_chinese = "播放音乐时，用专辑封面主色给灵动岛流光着色"
+traditional_chinese = "播放音樂時，以專輯封面主色為靈動島流光著色"
+japanese = "再生中はアルバムアートのメインカラーをダイナミックアイランドの光に反映する"
+korean = "재생 중 앨범 표지의 대표 색상을 다이나믹 아일랜드 빛 효과에 적용"
+russian = "При воспроизведении окрашивать свечение Dynamic Island в основной цвет обложки альбома"
+german = "Beim Abspielen das Leuchten der Dynamic Island mit der Hauptfarbe des Albumcovers tönen"
+spanish = "Teñir el brillo de la isla dinámica con el color principal de la portada durante la reproducción"
+french = "Pendant la lecture, teinter la lueur de la Dynamic Island avec la couleur dominante de la pochette"
+brazilian_portuguese = "Durante a reprodução, usar a cor predominante da capa do álbum no brilho da Ilha Dinâmica"
+portuguese = "Durante a reprodução, usar a cor dominante da capa do álbum no brilho da Ilha Dinâmica"
+turkish = "Çalma sırasında Dinamik Ada parıltısını albüm kapağının baskın rengiyle renklendir"
+polish = "Podczas odtwarzania zabarw poświatę Dynamic Island dominującym kolorem okładki albumu"
+
+[[message]]
 key = "Title above name"
 [message.translations]
 simplified_chinese = "名称上方的头衔"
@@ -45860,6 +46036,22 @@ turkish = "Unvan arka planında QmClient logosunu göster"
 polish = "Pokazuj logo QmClient na tle tytułu"
 
 [[message]]
+key = "Show the QmClient logo when the left side of the Dynamic Island is empty"
+[message.translations]
+simplified_chinese = "灵动岛左侧空闲时显示 QmClient 标识"
+traditional_chinese = "靈動島左側空白時顯示 QmClient 標誌"
+japanese = "ダイナミックアイランドの左側が空いているときに QmClient ロゴを表示"
+korean = "다이나믹 아일랜드 왼쪽이 비어 있을 때 QmClient 로고 표시"
+russian = "Показывать логотип QmClient, если слева на Dynamic Island пусто"
+german = "QmClient-Logo anzeigen, wenn die linke Seite der Dynamic Island leer ist"
+spanish = "Mostrar el logotipo de QmClient si el lado izquierdo de la isla dinámica está vacío"
+french = "Afficher le logo QmClient si la partie gauche de la Dynamic Island est vide"
+brazilian_portuguese = "Mostrar o logotipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
+portuguese = "Mostrar o logótipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
+turkish = "Dinamik Ada'nın sol tarafı boşken QmClient logosunu göster"
+polish = "Pokaż logo QmClient, gdy lewa strona Dynamic Island jest pusta"
+
+[[message]]
 key = "Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon"
 [message.translations]
 simplified_chinese = "头衔底图形状：0 = 圆润胶囊，1 = 无框星雾，2 = 星轨地平"
@@ -48713,3 +48905,67 @@ brazilian_portuguese = "Aguardando a reprodução de mídia do sistema"
 portuguese = "A aguardar a reprodução multimédia do sistema"
 turkish = "Sistemde medya oynatılması bekleniyor"
 polish = "Oczekiwanie na odtwarzanie multimediów w systemie"
+
+[[message]]
+key = "Set a personal greeting by exact friend name, or clear it with empty text"
+[message.translations]
+simplified_chinese = "按好友完整昵称设置专属问候语，留空即可清除"
+traditional_chinese = "依好友完整暱稱設定專屬問候語，留空即可清除"
+japanese = "フレンドの正確な名前を指定して挨拶を設定します。空欄で解除します"
+korean = "친구의 정확한 이름으로 개별 인사말을 설정합니다. 비워 두면 삭제됩니다"
+russian = "Задайте приветствие по точному имени друга. Оставьте текст пустым, чтобы удалить его"
+german = "Eigene Begrüßung für den exakten Namen eines Freundes festlegen. Zum Löschen leer lassen"
+spanish = "Define un saludo para el nombre exacto de un amigo. Deja el texto vacío para borrarlo"
+french = "Définir une salutation pour le nom exact d’un ami. Laisser le texte vide pour la supprimer"
+brazilian_portuguese = "Defina uma saudação pelo nome exato do amigo. Deixe o texto em branco para apagá-la"
+portuguese = "Define uma saudação pelo nome exato do amigo. Deixa o texto em branco para a apagar"
+turkish = "Arkadaşının tam adına özel bir selam ayarla. Silmek için metni boş bırak"
+polish = "Ustaw powitanie dla dokładnego nicku znajomego. Pusty tekst usuwa powitanie"
+
+[[message]]
+key = "World lyrics height above center"
+[message.translations]
+simplified_chinese = "世界歌词距中心高度"
+traditional_chinese = "世界歌詞距中心高度"
+japanese = "ワールド内の歌詞の中心からの高さ"
+korean = "화면 중앙에서 월드 가사까지의 높이"
+russian = "Высота текста песни над центром"
+german = "Liedtext über der Bildmitte"
+spanish = "Altura de la letra sobre el centro"
+french = "Hauteur des paroles au-dessus du centre"
+brazilian_portuguese = "Altura da letra acima do centro"
+portuguese = "Altura da letra acima do centro"
+turkish = "Şarkı sözlerinin merkeze göre yüksekliği"
+polish = "Wysokość tekstu piosenki nad środkiem"
+
+[[message]]
+key = "World lyrics horizontal offset"
+[message.translations]
+simplified_chinese = "世界歌词水平偏移"
+traditional_chinese = "世界歌詞水平偏移"
+japanese = "ワールド内の歌詞の横位置"
+korean = "월드 가사 가로 위치"
+russian = "Смещение текста песни по горизонтали"
+german = "Liedtext horizontal verschieben"
+spanish = "Desplazamiento horizontal de la letra"
+french = "Décalage horizontal des paroles"
+brazilian_portuguese = "Deslocamento horizontal da letra"
+portuguese = "Deslocamento horizontal da letra"
+turkish = "Şarkı sözlerinin yatay kayması"
+polish = "Przesunięcie tekstu piosenki w poziomie"
+
+[[message]]
+key = "World lyrics player gap (0 = off)"
+[message.translations]
+simplified_chinese = "世界歌词与人物间距（0 关闭避让）"
+traditional_chinese = "世界歌詞與角色間距（0 關閉避讓）"
+japanese = "歌詞とプレイヤーの間隔（0 で無効）"
+korean = "월드 가사와 캐릭터 간격 (0이면 끔)"
+russian = "Отступ текста песни от игрока (0 — выкл.)"
+german = "Abstand zum Spieler (0 = aus)"
+spanish = "Distancia entre letra y jugador (0 = desactivado)"
+french = "Distance entre paroles et joueur (0 = désactivé)"
+brazilian_portuguese = "Distância entre letra e jogador (0 = desativado)"
+portuguese = "Distância entre letra e jogador (0 = desativado)"
+turkish = "Şarkı sözleriyle oyuncu arası mesafe (0 = kapalı)"
+polish = "Odstęp tekstu od gracza (0 = wył.)"

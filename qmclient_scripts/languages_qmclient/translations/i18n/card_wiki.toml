@@ -895,20 +895,20 @@ turkish = "Otomatik selamlama, arkadaş girdikten birkaç saniye sonra genel soh
 polish = "Automatyczne powitanie pisze na publicznym czacie kilka sekund po wejściu; na surowych serwerach zostaw tekst powitania pusty."
 
 [[message]]
-key = "Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave \"Greeting text\" empty on strict servers."
+key = "Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave \"Greeting text\" empty to send only personal greetings."
 [message.translations]
-simplified_chinese = "刷新间隔保持几十秒，避免频繁请求；自动打招呼在严格服务器上可能被视为刷屏，建议留空。自动跟随只给固定队友开。"
-traditional_chinese = "重新整理間隔保持幾十秒，避免頻繁請求；自動打招呼在嚴格伺服器上可能被視為刷屏，建議留空。自動跟隨只給固定隊友開。"
-japanese = "フレンドが参加してから 1 秒待ち、チャットが送信可能になったら全体チャットであいさつします。自動発言を制限しているサーバーでは、あいさつ文を空欄にしておいてください。"
-korean = "친구가 입장하면 1초 기다린 뒤 채팅을 보낼 수 있을 때 전체 채팅으로 인사합니다. 자동 채팅을 제한하는 서버에서는 인사 문구를 비워 두세요."
-russian = "Через 1 секунду после входа друга клиент отправит приветствие в общий чат, как только можно будет писать. На серверах со строгими правилами оставьте текст приветствия пустым."
-german = "Nach dem Beitritt eines Freundes wartet der Client 1 Sekunde und grüßt im öffentlichen Chat, sobald er senden kann. Lass den Grußtext auf Servern mit strengen Regeln leer."
-spanish = "Cuando entra un amigo, el cliente espera 1 segundo y envía un saludo al chat público en cuanto puede. Deja el texto del saludo vacío en servidores con normas estrictas."
-french = "Quand un ami rejoint la partie, le client attend 1 seconde, puis le salue dans le chat public dès que l’envoi est possible. Sur les serveurs aux règles strictes, laisse le texte de salutation vide."
-brazilian_portuguese = "Quando um amigo entra, o cliente espera 1 segundo e envia uma saudação no chat público assim que pode. Em servidores com regras rígidas, deixe o texto da saudação em branco."
-portuguese = "Quando um amigo entra, o cliente espera 1 segundo e envia uma saudação no chat público assim que pode. Em servidores com regras rígidas, deixa o texto da saudação em branco."
-turkish = "Bir arkadaş katıldığında istemci 1 saniye bekler ve mesaj gönderebildiğinde genel sohbette selam verir. Kuralları katı olan sunucularda selamlama metnini boş bırak."
-polish = "Po dołączeniu znajomego klient czeka 1 sekundę, a potem wysyła powitanie na czacie publicznym, gdy tylko będzie to możliwe. Na serwerach z surowymi zasadami pozostaw tekst powitania pusty."
+simplified_chinese = "好友进图 1 秒后，聊天可用时会在公聊打招呼。选择好友可设置专属问候语。「打招呼文本」留空时，只向设置了专属问候语的好友打招呼。"
+traditional_chinese = "好友進入地圖 1 秒後，聊天可用時會在公開頻道打招呼。選擇好友可設定專屬問候語。「打招呼文本」留空時，只向設定了專屬問候語的好友打招呼。"
+japanese = "フレンドの参加から 1 秒後、送信可能になり次第、全体チャットで挨拶します。フレンドを選ぶと個別に設定できます。「挨拶テキスト」を空欄にすると、個別の挨拶だけを送ります。"
+korean = "친구가 입장하고 1초가 지나면 채팅이 가능할 때 전체 채팅으로 인사합니다. 친구를 선택하면 인사말을 따로 설정할 수 있습니다. ‘인사말 텍스트’를 비워 두면 개별 인사말만 보냅니다."
+russian = "Через 1 секунду после входа друга приветствие отправляется в общий чат, как только он доступен. Выберите друга, чтобы задать ему особое приветствие. Если поле «Текст приветствия» пустое, отправляются только особые приветствия."
+german = "1 Sekunde nach dem Beitritt eines Freundes wird die Begrüßung im öffentlichen Chat gesendet, sobald er verfügbar ist. Wähle einen Freund für eine eigene Begrüßung. Bleibt „Begrüßungstext“ leer, werden nur eigene Begrüßungen gesendet."
+spanish = "El saludo se envía al chat público 1 segundo después de que entre un amigo, en cuanto se pueda escribir. Selecciona un amigo para personalizar el saludo. Si dejas «Texto de saludo» vacío, solo se enviarán los saludos personalizados."
+french = "La salutation est envoyée dans le chat public 1 seconde après l’arrivée d’un ami, dès que le chat est disponible. Sélectionnez un ami pour personnaliser la salutation. Laissez « Texte de salutation » vide pour envoyer uniquement les salutations personnalisées."
+brazilian_portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Selecione um amigo para personalizar a saudação. Deixe “Texto de saudação” em branco para enviar só as saudações personalizadas."
+portuguese = "A saudação é enviada no chat público 1 segundo após a entrada do amigo, assim que o chat estiver disponível. Seleciona um amigo para personalizar a saudação. Deixa «Texto de saudação» em branco para enviar apenas as saudações personalizadas."
+turkish = "Arkadaşın katıldıktan 1 saniye sonra, sohbet kullanılabilir olduğunda genel sohbete selam gönderilir. Özel selam ayarlamak için bir arkadaş seç. Yalnızca özel selamlar göndermek için “Selamlama metni” alanını boş bırak."
+polish = "Po upływie 1 sekundy od dołączenia znajomego powitanie trafi na czat publiczny, gdy tylko będzie dostępny. Wybierz znajomego, aby ustawić własne powitanie. Pozostaw pole „Tekst powitania” puste, aby wysyłać tylko własne powitania."
 
 [[message]]
 key = "Automates what happens right after a hammer wakes your frozen tee: unspec, tee switch, chat close and a hint."
@@ -7571,6 +7571,23 @@ brazilian_portuguese = "Os limites de atualização e de quadros foram movidos p
 portuguese = "Os limites de atualização e de quadros foram movidos para a página de gráficos: pertencem às configurações de renderização, não aqui."
 turkish = "Güncelleme ve kare hızı sınırları Grafik sayfasına taşındı; işleme ayarlarının yanında olmalı, burada değil."
 polish = "Limity częstotliwości aktualizacji i klatek przeniesiono na stronę Grafiki; należą one do ustawień renderowania, nie tutaj."
+
+[[message]]
+key = "Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog."
+context = "card-wiki"
+[message.translations]
+simplified_chinese = "先设一个有限的保留数量，避免长期对局把磁盘写满；想留的 demo 及时复制到别处。水印只在分享截图时需要，日常截图可以关掉。"
+traditional_chinese = "先設一個有限的保留數量，避免長期對局把磁碟寫滿；想留的 demo 及時複製到別處。水印只在分享截圖時需要，日常截圖可以關掉。"
+japanese = "保存数の上限に達すると古いファイルが削除されます。残したいデモは別の場所へコピーしてください。ポーズスクリーンショットの画素予算はここではなく、.poses ファイルのレンダーダイアログにある出力和オプションです。"
+korean = "저장 한도에 도달하면 오래된 파일이 삭제되므로 보관할 데모는 다른 곳에 복사하세요. 포즈 스크린샷 픽셀 예산은 여기에 없고 .poses 파일 렌더링 창의 출력 옵션입니다."
+russian = "При достижении лимита старые файлы удаляются, поэтому скопируйте нужные демо в другое место. Бюджет пикселей для скриншота позы находится не здесь, а в окне рендеринга файла .poses."
+german = "Sobald das Speicherlimit erreicht ist, werden alte Dateien gelöscht; kopiere Demos, die du behalten willst. Das Pixelbudget für Pose-Screenshots steht nicht hier, sondern im Render-Dialog der .poses-Datei."
+spanish = "Al alcanzar el límite se borran los archivos antiguos, así que copia aparte las demos que quieras conservar. El presupuesto de píxeles para capturas de pose no está aquí: es una opción de salida en el diálogo de renderizado de .poses."
+french = "Une fois la limite atteinte, les anciens fichiers sont supprimés : copiez ailleurs les demos à conserver. Le budget de pixels des captures de pose n'est pas ici, c'est une option de rendu dans la fenêtre des fichiers .poses."
+brazilian_portuguese = "Ao atingir o limite, arquivos antigos são excluídos; copie as demos que quiser manter. O orçamento de pixels para capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses."
+portuguese = "Ao atingir o limite, os ficheiros antigos são eliminados; copie as demos que quiser guardar. O orçamento de píxeis das capturas de pose não fica aqui: é uma opção de saída na janela de renderização de .poses."
+turkish = "Kayıt sınırına ulaşıldığında eski dosyalar silinir; saklamak istediğiniz demoları başka yere kopyalayın. Poz ekran görüntüsü piksel bütçesi burada değil, .poses dosyası render penceresindeki bir çıktı seçeneğidir."
+polish = "Po osiągnięciu limitu stare pliki są usuwane, więc skopiuj dema, które chcesz zachować. Budżet pikseli zrzutu pozy nie jest tutaj: to opcja wyjściowa w oknie renderowania pliku .poses."
 
 [[message]]
 key = "Sets how much motion the interface plays (transitions, card entrance, reorder animations, scroll feel) and the shape of the text caret in every input field."

@@ -7,6 +7,7 @@
 #include <game/client/components/scoreboard.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 inline constexpr float QmScoreboardSoundMuteButtonSize = 28.0f;
@@ -106,6 +107,59 @@ inline float QmScoreboardTimeColumnWidth(float HoursWidth, float MinutesWidth, f
 	const float DotWidth = FractionWidth / (TrueMilliseconds ? 4.0f : 3.0f);
 	const float MinutesWithFractionWidth = MinutesWidth + (FractionWidth - DotWidth * FractionKern);
 	return std::max(HoursWidth, MinutesWithFractionWidth);
+}
+
+inline constexpr float QmScoreboardTitleFontSize = 20.0f;
+inline constexpr float QmScoreboardTitleGap = 5.0f;
+
+struct SQmScoreboardHeader
+{
+	CUIRect m_Title;
+	CUIRect m_Score;
+	CUIRect m_Players;
+	CUIRect m_Scroll;
+	CUIRect m_Statistics;
+	CUIRect m_Sort;
+	CUIRect m_Body;
+};
+
+// 滚动模式只有一栏宽。先保证地图名和成绩各有独立区域，放不下的按钮整行下移。
+inline SQmScoreboardHeader QmScoreboardResolveHeader(CUIRect Content, float RowHeight, float TitleWidth, float ScoreWidth,
+	float PlayersWidth, float ScrollWidth, float StatisticsWidth, float SortWidth)
+{
+	SQmScoreboardHeader Result{};
+	CUIRect Row;
+	Content.HSplitTop(RowHeight, &Row, &Result.m_Body);
+	const float ButtonsWidth = PlayersWidth + ScrollWidth + StatisticsWidth + SortWidth;
+	const float MinTitle = std::ceil(TitleWidth * (QmScoreboardMinTitleFontSize / QmScoreboardTitleFontSize)) + 1.0f;
+	const float Required = 2.0f * QmScoreboardRowInsetX + MinTitle + QmScoreboardTitleGap + ScoreWidth;
+	const bool Wrap = Row.w < Required + ButtonsWidth;
+	CUIRect Buttons;
+	if(Wrap)
+		Result.m_Body.HSplitTop(RowHeight, &Buttons, &Result.m_Body);
+	else
+		Row.VSplitRight(ButtonsWidth, &Row, &Buttons);
+
+	Row.VMargin(std::min(Row.w * 0.5f, QmScoreboardRowInsetX), &Row);
+	Row.VSplitRight(std::min(Row.w, ScoreWidth), &Result.m_Title, &Result.m_Score);
+	Result.m_Title.w = std::max(0.0f, Result.m_Title.w - QmScoreboardTitleGap);
+
+	// 长译文或窄视口下按完整按钮换行，每行居中，点击区与绘制共用矩形。
+	const std::array<float, 4> aWidths{PlayersWidth, ScrollWidth, StatisticsWidth, SortWidth};
+	const std::array<CUIRect *, 4> apSlots{&Result.m_Players, &Result.m_Scroll, &Result.m_Statistics, &Result.m_Sort};
+	for(size_t First = 0; First < aWidths.size();)
+	{
+		size_t End = First + 1;
+		float Width = aWidths[First];
+		while(End < aWidths.size() && Width + aWidths[End] <= Buttons.w)
+			Width += aWidths[End++];
+		Buttons.x += std::max(0.0f, Buttons.w - Width) * 0.5f;
+		for(; First < End; ++First)
+			Buttons.VSplitLeft(std::min(Buttons.w, aWidths[First]), apSlots[First], &Buttons);
+		if(End < aWidths.size())
+			Result.m_Body.HSplitTop(RowHeight, &Buttons, &Result.m_Body);
+	}
+	return Result;
 }
 
 struct SQmScoreboardMiddleColumns

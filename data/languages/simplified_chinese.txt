@@ -836,6 +836,18 @@ Aim bind
 Air jump
 == 空中跳跃
 
+Alias of poses_close
+== poses_close 的别名
+
+Alias of poses_open
+== poses_open 的别名
+
+Alias of poses_render
+== poses_render 的别名
+
+Alias of poses_video
+== poses_video 的别名
+
 Alignment
 == 对齐
 
@@ -952,6 +964,9 @@ Also download skins hosted on DDStats, including unapproved ones
 
 Also save the cut replay (.demo)
 == 同时保存裁剪后的回放（.demo）
+
+Always
+== 常驻
 
 Always show
 == 始终显示
@@ -1334,8 +1349,8 @@ Auto greet friend text
 Auto greet friends entering map
 == 自动问候进图的好友
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== 刷新间隔保持几十秒，避免频繁请求；自动打招呼在严格服务器上可能被视为刷屏，建议留空。自动跟随只给固定队友开。
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== 好友进图 1 秒后，聊天可用时会在公聊打招呼。选择好友可设置专属问候语。「打招呼文本」留空时，只向设置了专属问候语的好友打招呼。
 
 Auto hammer while firing; press again to cancel.
 == 按住开火时自动挥锤；再按一次取消。
@@ -5189,6 +5204,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 灵动岛连接图标自定义颜色
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== 灵动岛边缘流光，0=关闭，1=切歌、收到通知或通关时亮起，2=常驻
+
 e.g. /Applications/Steam.app
 == 例如 /Applications/Steam.app
 
@@ -5224,6 +5242,9 @@ Echo the text
 
 Echo the text in chat window
 == 在聊天框中输出文本
+
+Edge glow
+== 边缘流光
 
 Edge margin
 == 贴边边距
@@ -6532,6 +6553,9 @@ First finish
 
 First page in console
 == 控制台第一页
+
+Fit view
+== 适配取景
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 满人服务器改用固定行高计分板，滚轮翻看其余玩家
@@ -8819,6 +8843,9 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 只在 Gores 服务器开启，普通服务器保持关闭；自动换枪先配合「有额外武器时」使用，确认不会打断正常切枪。快速输入如果服务器报异常就关掉。
 
+Leave preview
+== 退出预览
+
 Leave solo split mode
 == 退出单刷模式
 
@@ -8830,6 +8857,9 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Steam 版或需要计时就开启；便携版可以关闭。自动探测失败时再手动填路径，换盘后重新探测。
+
+Leave the pose session
+== 离开姿态会话
 
 Left
 == 左
@@ -9395,6 +9425,9 @@ Map folders
 Map name
 == 地图名称
 
+Map name or path:
+== 地图名称或路径：
+
 Map not downloaded yet — join the server to preview it
 == 地图尚未下载，进入服务器下载后即可预览
 
@@ -9523,6 +9556,9 @@ Master server URL to register
 
 Match %d of %d
 == 匹配 %d/%d
+
+Match album cover colors
+== 跟随专辑封面配色
 
 Match by
 == 匹配类型
@@ -10418,6 +10454,9 @@ Ninja pickup
 No
 == 否
 
+No .map files in this folder
+== 这个文件夹里没有 .map 文件
+
 No ammunition
 == 弹药耗尽
 
@@ -10549,6 +10588,15 @@ No login required
 
 No Logo selected
 == 尚未选择 Logo
+
+No map
+== 无地图
+
+No map matches the typed name
+== 没有匹配输入的地图
+
+No map named '%s' was found in maps/ or downloadedmaps/
+== 在 maps/ 和 downloadedmaps/ 里没有找到名为“%s”的地图
 
 No map play history yet
 == 暂无地图游玩历史
@@ -10880,9 +10928,6 @@ Ok
 Old chat style: no tee icons, no background
 == 旧版聊天样式：不显示 Tee 图标，不显示背景
 
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
-== 达到保存上限后旧文件会被删掉，想留的回放记得另存一份。
-
 Old single-segment hook collision line
 == 旧版单段钩子辅助线
 
@@ -10897,6 +10942,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 在 0.6 服务器上，其他客户端和部分服务器列表可通过 CCID 识别你使用的 QmClient。此开关不影响 QmClient 中心服同步。
+
+On events
+== 事件触发
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 一个键放多条命令时先确认顺序，避免后一条覆盖前一条的状态；改键后到总览里检查冲突。组合键不要和系统快捷键冲突。
@@ -10939,6 +10987,9 @@ Only new QQ notifications appear in game
 
 Only one press event is allowed
 == 只能有一个按下事件
+
+Only personal greetings
+== 只发专属问候
 
 Only save ghost if better than previous record
 == 仅在成绩优于之前记录时保存幽灵
@@ -11237,6 +11288,9 @@ Output switch
 Output voice debug log
 == 输出语音调试日志
 
+Output:
+== 输出：
+
 Overall sponsor title badge color
 == 赞助头衔整体颜色
 
@@ -11468,6 +11522,9 @@ Personal best pending
 Personal best:
 == 个人最佳：
 
+Personal greeting
+== 专属问候语
+
 Personal identities
 == 个人身份（Profiles）
 
@@ -11596,6 +11653,9 @@ Pistol
 
 Pistol guide line
 == 手枪辅助线
+
+Pixel budget
+== 像素预算
 
 Pixel: Layer Shift
 == 像素风：层移
@@ -11980,6 +12040,30 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 用于外部控制台的端口
+
+Pose capture pixel budget in megapixels (0 = unlimited)
+== 姿态捕捉像素预算（百万像素）（0 = 不限）
+
+Pose file
+== 合影文件
+
+Pose preview
+== 合影预览
+
+Pose render fills the background with the entity layer
+== 姿态渲染用实体层填充背景
+
+Pose render output format (0 = png, 1 = webp)
+== 姿态渲染输出格式（0 = png，1 = webp）
+
+Pose render supersampling scale (1-4)
+== 姿态渲染超采样倍率（1-4）
+
+Pose render unsharp mask strength (0 = off)
+== 姿态渲染锐化遮罩强度（0 = 关闭）
+
+Poses
+== 姿态
 
 Position
 == 位置
@@ -12968,6 +13052,9 @@ Reconnect as new player
 Reconnect in %d sec
 == %d 秒后重新连接
 
+Record a MomentCap .poses scene to a video
+== 将 MomentCap .poses 场景录制为视频
+
 Record chat replays.
 == 录制聊天回放
 
@@ -13265,6 +13352,12 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 靠近终点时自动给你的 Tee 改名，让通关记录使用你预先准备的名字。
 
+Render
+== 渲染
+
+Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
+== 将 MomentCap .poses 文件渲染为截图（可选 1-4 倍超采样、实体层叠加、锐化 0-100）
+
 Render all custom colored feet as white feet skin
 == 将所有自定义脚部颜色渲染为白色
 
@@ -13297,6 +13390,9 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 窗口在后台时仍渲染画面
+
+Render pose file
+== 渲染合影文件
 
 Render preset
 == 渲染预设
@@ -13567,6 +13663,9 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == 重置前先导出配置或记下关键项；一次只重置确定不要的改动，尤其是画面、按键和网络相关变量，避免把整套手感清掉。
+
+Resolution:
+== 分辨率：
 
 Resource preview VRAM budget override (MB, 0=auto)
 == 资源预览显存预算覆盖（MB，0=自动）
@@ -14000,6 +14099,9 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == 按 ping 比例缩放不确定性时长（100=1.0 倍）
 
+Scanning the map folders...
+== 正在扫描地图目录……
+
 Score
 == 分数
 
@@ -14177,6 +14279,9 @@ Search players or clans
 Search presets
 == 搜索预设
 
+Search results
+== 搜索结果
+
 Search settings by title, feature, or keyword
 == 按标题、功能或关键字搜索设置
 
@@ -14263,6 +14368,9 @@ Select export
 
 Select map
 == 选择地图
+
+Select map for the pose file
+== 为合影文件选择地图
 
 Select the country flag for each player
 == 为每名玩家选择国旗
@@ -14513,6 +14621,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 间隔设在 30 秒以上，避免跑图中频繁换肤分散注意；只想手动换肤时把间隔设为 0，保留队列用于进图随机。
 
+Set a personal greeting by exact friend name, or clear it with empty text
+== 按好友完整昵称设置专属问候语，留空即可清除
+
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == 填写发给邀请人的私信内容。选用分身回复时，如果分身未连接，就由主号回复。
 
@@ -14672,6 +14783,9 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == 服务器浏览器名称/地图分栏中分配给名称列的千分比
 
+Sharpen
+== 锐化
+
 Shield pickup range
 == 护盾拾取范围
 
@@ -14713,6 +14827,9 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 越过起跑线后显示最佳成绩的残影
+
+Show a MomentCap .poses file in game (no export)
+== 在游戏中查看 MomentCap .poses 文件（不导出）
 
 Show a per-character wave on text titles locally
 == 在本机为文字头衔显示逐字波动
@@ -14968,6 +15085,9 @@ Show entities
 
 Show entities only (hide textures)
 == 使用实体层预览（隐藏贴图）
+
+Show entity layer
+== 显示实体层
 
 Show existing saves
 == 查看已有存档
@@ -15652,6 +15772,9 @@ Show the QmClient logo on the title
 
 Show the QmClient logo on the title backdrop
 == 在头衔底图上显示 QmClient 标志
+
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== 灵动岛左侧空闲时显示 QmClient 标识
 
 Show the reason in name plates
 == 名牌上显示敌意原因
@@ -16955,6 +17078,9 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == 接管未知服务器消息
 
+Take photo
+== 拍一张
+
 Taper trail ends
 == 轨迹末端渐细
 
@@ -17624,6 +17750,9 @@ This is already the current directory
 This is the master switch for all interface animations
 == 这是所有界面动画的总开关
 
+This map path cannot be used.
+== 这个地图路径不能使用。
+
 This name cannot be used for files and folders
 == 此名称不能用于文件和文件夹
 
@@ -17638,6 +17767,9 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 该玩家没有战队，请切换为「按玩家」添加
+
+This pose file does not record a map. Choose the map used for rendering.
+== 该合影文件没有记录地图，请选择用于渲染的地图。
 
 This preset has no built-in cfg
 == 这个预设没有内置 cfg。
@@ -17833,6 +17965,9 @@ Timers
 
 Timestamp
 == 时间戳
+
+Tint the Dynamic Island glow with the album cover color during playback
+== 播放音乐时，用专辑封面主色给灵动岛流光着色
 
 Tiny Tee Size
 == 迷你 Tee 大小
@@ -18406,6 +18541,12 @@ Type
 
 Type a folder path
 == 输入文件夹路径
+
+Type a map name or choose one from the list.
+== 请先填写地图名或从列表中选择。
+
+Type a map name or pick one below
+== 输入地图名，或在下方选择
 
 Type a word; results filter as you type across cards and config names.
 == 搜索框对卡片标题、功能名称、配置变量名和别名做实时匹配，输入即过滤结果；查询会忽略常见问句词，并支持按配置名直接定位。它不修改任何设置。
@@ -19178,6 +19319,9 @@ View the developers, contributors, and project links
 View the people supporting QmClient development
 == 查看支持 QmClient 开发的成员
 
+View the selected pose file
+== 查看选中的合影文件
+
 Violet gradient
 == 紫罗兰渐变
 
@@ -19790,11 +19934,20 @@ World lyrics atmosphere
 World lyrics color
 == 世界歌词配色
 
+World lyrics height above center
+== 世界歌词距中心高度
+
+World lyrics horizontal offset
+== 世界歌词水平偏移
+
 World lyrics layer
 == 世界歌词图层
 
 World lyrics opacity
 == 世界歌词不透明度
+
+World lyrics player gap (0 = off)
+== 世界歌词与人物间距（0 关闭避让）
 
 World lyrics style
 == 世界歌词风格
@@ -20366,6 +20519,10 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == 冻结时高亮你按住的锤子和钩子输入。
+
+[card-wiki]
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
+== 先设一个有限的保留数量，避免长期对局把磁盘写满；想留的 demo 及时复制到别处。水印只在分享截图时需要，日常截图可以关掉。
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

@@ -860,6 +860,9 @@ MACRO_CONFIG_INT(QmHudIslandAlwaysShowTrackDetails, qm_hud_island_always_show_tr
 MACRO_CONFIG_INT(QmHudIslandSaveMessages, qm_hud_island_save_messages, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Save and restore notifications")
 MACRO_CONFIG_INT(QmHudIslandHighlights, qm_hud_island_highlights, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight save notifications")
 MACRO_CONFIG_INT(QmHudIslandQq, qm_hud_island_qq, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Read QQ messages from Windows notifications")
+MACRO_CONFIG_INT(QmHudIslandLogo, qm_hud_island_logo, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the QmClient logo when the left side of the Dynamic Island is empty")
+MACRO_CONFIG_INT(QmHudIslandGlow, qm_hud_island_glow, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always")
+MACRO_CONFIG_INT(QmHudIslandGlowAlbum, qm_hud_island_glow_album, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tint the Dynamic Island glow with the album cover color during playback")
 // 灵动岛默认底 #050b1380：HSL(0x98, 0x95, 0x0C) = RGB(5, 11, 19)，配 50% 透明。
 MACRO_CONFIG_COL(QmHudIslandBgColor, qm_hud_island_bg_color, 0x98950C, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background color")
 MACRO_CONFIG_INT(QmHudIslandBgOpacity, qm_hud_island_bg_opacity, 50, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic Island background alpha")
@@ -1020,6 +1023,9 @@ MACRO_CONFIG_INT(QmWorldLyricsStyle, qm_world_lyrics_style, 0, 0, 2, CFGFLAG_CLI
 MACRO_CONFIG_INT(QmWorldLyricsColor, qm_world_lyrics_color, 0, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics color")
 MACRO_CONFIG_INT(QmWorldLyricsOpacity, qm_world_lyrics_opacity, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics opacity")
 MACRO_CONFIG_INT(QmWorldLyricsAnchor, qm_world_lyrics_anchor, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics anchor")
+MACRO_CONFIG_INT(QmWorldLyricsOffsetX, qm_world_lyrics_offset_x, 0, -400, 400, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics horizontal offset")
+MACRO_CONFIG_INT(QmWorldLyricsOffsetY, qm_world_lyrics_offset_y, 140, -300, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics height above center")
+MACRO_CONFIG_INT(QmWorldLyricsPlayerGap, qm_world_lyrics_player_gap, 32, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics player gap (0 = off)")
 MACRO_CONFIG_INT(QmWorldLyricsLayer, qm_world_lyrics_layer, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics layer")
 MACRO_CONFIG_INT(QmWorldLyricsEffects, qm_world_lyrics_effects, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "World lyrics atmosphere")
 MACRO_CONFIG_INT(QmLyricsInMediaIsland, qm_lyrics_in_media_island, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show lyrics in Dynamic Island")
@@ -1130,6 +1136,21 @@ MACRO_CONFIG_INT(QmJumpHintSize, qm_jump_hint_size, 10, 0, 50, CFGFLAG_CLIENT | 
 // Friends - 好友
 MACRO_CONFIG_INT(QmFriendAutoFollow, qm_friend_auto_follow, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Follow this friend across servers")
 MACRO_CONFIG_INT(QmFriendAutoFollowDelay, qm_friend_auto_follow_delay, 3, 0, 30, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-follow friend server switch delay (seconds)")
+
+// 合影渲染界面的选项记住上次选择：这三个值原本只存在内存里，重启就回到默认，
+// 玩家每次都要重选。0=png 1=webp / 1-4 倍 / 实体层开关。
+MACRO_CONFIG_INT(QmPoseOutput, qm_pose_output, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render output format (0 = png, 1 = webp)")
+MACRO_CONFIG_INT(QmPoseCaptureScale, qm_pose_capture_scale, 1, 1, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render supersampling scale (1-4)")
+MACRO_CONFIG_INT(QmPoseEntityLayer, qm_pose_entity_layer, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render fills the background with the entity layer")
+MACRO_CONFIG_INT(QmPoseSharpen, qm_pose_sharpen, 0, 0, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose render unsharp mask strength (0 = off)")
+
+// 合影超采样的像素预算（百万像素）。0 = 不限制。
+// 默认 40 MP：必须容得下 4K 窗口的 2 倍（3840x2160x2 = 33.2 MP）——
+// 早期写死 33 MP（3300 万，比 3318 万略小）会把 4K 用户的所有倍数都压成 1 倍，
+// 表现为「选 1 倍还是 4 倍都一样模糊」。
+// 4 倍 4K 是 133 MP（颜色+深度+读回各 530 MB，PNG 编码几十秒，实测会触发
+// 「客户端卡死」看门狗），需要显式调高，不给默认。
+MACRO_CONFIG_INT(QmPoseCaptureMaxMegapixels, qm_pose_capture_max_megapixels, 40, 0, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pose capture pixel budget in megapixels (0 = unlimited)")
 
 MACRO_CONFIG_INT(QmFreezeStarsAlphaInsideFreeze, qm_freeze_stars_alpha_inside_freeze, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Opacity of freeze stars inside freeze")
 

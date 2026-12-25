@@ -1,5 +1,5 @@
 uniform sampler2D gBackdropSampler;
-uniform vec4 gMediaIslandSdfData[47];
+uniform vec4 gMediaIslandSdfData[52];
 
 noperspective in vec2 texCoord;
 noperspective in vec4 vertColor;
@@ -210,6 +210,23 @@ void main()
 	}
 	else
 		Composite(PremulColor, Alpha, Background, ShapeCoverage);
+	// 从主岛上方顺时针着色。用液态融合后的距离裁边，倒计时环仍在最上层。
+	vec4 Glow = Data(47);
+	if(Glow.y > 0.0 && ShapeDistance > -Glow.z - Feather && ShapeDistance < Glow.w + Feather)
+	{
+		vec4 MainRect = Data(1);
+		vec2 Local = (Point - MainRect.xy) / max(MainRect.zw, vec2(0.0001)) - vec2(0.5);
+		float Angle = dot(Local, Local) > 0.000001 ? atan(Local.y, Local.x) / TAU : 0.0;
+		float Stop = fract(Angle + 0.25 - Glow.x) * 4.0;
+		int Index = min(int(Stop), 3);
+		vec3 Start = Data(48 + Index).rgb;
+		vec3 End = Data(48 + (Index + 1) % 4).rgb;
+		vec3 Tint = mix(Start, End, smoothstep(0.0, 1.0, fract(Stop)));
+		float Rim = Coverage(abs(ShapeDistance) - Glow.z * 0.5, Feather);
+		float Halo = 1.0 - smoothstep(0.0, Glow.w, max(ShapeDistance, 0.0));
+		float Outside = smoothstep(-Feather, Feather, ShapeDistance);
+		Composite(PremulColor, Alpha, vec4(Tint, Glow.y), Rim + (1.0 - Rim) * Outside * Halo * Halo * 0.36);
+	}
 	// 轮廓环：贴着主体外轮廓绕一圈的倒计时环（Data(7).z = 厚度，0 表示关闭；
 	// Data(7).w = 环中心线相对轮廓外扩的距离）。颜色、进度、淡入都取第 0 个 item，
 	// 与圆形环共用同一套参数语义，区别只在「环的形状由主体轮廓决定」。
