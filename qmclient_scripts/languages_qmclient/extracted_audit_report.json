@@ -1,9 +1,9 @@
 {
   "summary": {
-    "must_i18n": 12071,
-    "business_data": 14981,
-    "test_only": 10837,
-    "needs_review": 6059,
+    "must_i18n": 12089,
+    "business_data": 14982,
+    "test_only": 10843,
+    "needs_review": 6069,
     "violation": 0
   },
   "must_i18n": [
@@ -28261,518 +28261,553 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 389,
+      "line": 375,
+      "text": "NetEase Cloud Music",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 375,
+      "text": "QQ Music",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 379,
+      "text": "No data",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 381,
+      "text": "Updated %d s ago",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 396,
+      "text": "Waiting for a supported player to start playback",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 413,
       "text": "Paste sp_dc from Spotify web cookies",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 406,
+      "line": 430,
       "text": "Turn on LX Music open API",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 419,
+      "line": 443,
       "text": "Show lyrics in Dynamic Island",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 420,
+      "line": 444,
       "text": "Separate Dynamic Island",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 421,
+      "line": 445,
       "text": "Follow main island width",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 434,
+      "line": 458,
       "text": "Original and translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 434,
+      "line": 458,
       "text": "Original only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 434,
+      "line": 458,
       "text": "Translation only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 435,
+      "line": 459,
       "text": "Classic float",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 435,
+      "line": 459,
       "text": "Karaoke shimmer",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 435,
+      "line": 459,
       "text": "Soft reveal",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 436,
+      "line": 460,
       "text": "Bright orange gradient",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 436,
+      "line": 460,
       "text": "Cherry pink gradient",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 436,
+      "line": 460,
       "text": "Classic ice blue",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 437,
+      "line": 461,
       "text": "Mint green gradient",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 437,
+      "line": 461,
       "text": "Violet gradient",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 439,
+      "line": 463,
       "text": "Gently follow the camera",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 439,
+      "line": 463,
       "text": "Stay in the map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 440,
+      "line": 464,
       "text": "Above foreground",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 440,
+      "line": 464,
       "text": "Depth background",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 443,
+      "line": 467,
       "text": "Lyrics language",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 444,
+      "line": 468,
       "text": "World lyrics style",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 445,
+      "line": 469,
       "text": "World lyrics color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 456,
+      "line": 480,
       "text": "World lyrics opacity",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 457,
+      "line": 481,
       "text": "World lyrics anchor",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 458,
+      "line": 482,
       "text": "World lyrics horizontal offset",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 459,
+      "line": 483,
       "text": "World lyrics height above center",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 460,
+      "line": 484,
       "text": "World lyrics player gap (0 = off)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 461,
+      "line": 485,
       "text": "World lyrics layer",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 462,
+      "line": 486,
       "text": "World lyrics atmosphere",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 477,
+      "line": 501,
       "text": "Enable HUD notification bar",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 480,
+      "line": 504,
       "text": "Take over server information",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 487,
+      "line": 511,
       "text": "Take over important server prompts",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 488,
+      "line": 512,
       "text": "Take over unknown server messages",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 489,
+      "line": 513,
       "text": "Take over basic server information",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 490,
+      "line": 514,
       "text": "Take over server help and usage messages",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 494,
+      "line": 518,
       "text": "Take over Echo messages",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 508,
+      "line": 532,
       "text": "Notification background",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 515,
+      "line": 539,
       "text": "Popup animation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 516,
+      "line": 540,
       "text": "Fade and slide",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 516,
+      "line": 540,
       "text": "Fade only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 516,
+      "line": 540,
       "text": "No animation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 538,
+      "line": 562,
       "text": "Notification hold time",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 539,
+      "line": 563,
       "text": "Notification text size",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 540,
+      "line": 564,
       "text": "Max visible notifications",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 541,
+      "line": 565,
       "text": "Edge margin",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 578,
+      "line": 602,
       "text": "Show own coordinates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 583,
+      "line": 607,
       "text": "Show other players' coordinates",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 588,
+      "line": 612,
       "text": "Show X",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 593,
+      "line": 617,
       "text": "Show Y",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 598,
+      "line": 622,
       "text": "X alignment hint with me",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 603,
+      "line": 627,
       "text": "Speedup reverse hint",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 611,
+      "line": 635,
       "text": "Pass threshold",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 612,
+      "line": 636,
       "text": "Minimum",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 612,
+      "line": 636,
       "text": "Range",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 612,
+      "line": 636,
       "text": "Stable",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 622,
+      "line": 646,
       "text": "Live speedup label colors",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 628,
+      "line": 652,
       "text": "Speedup label opacity",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 642,
+      "line": 666,
       "text": "Strict mode",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 648,
+      "line": 672,
       "text": "Detection time",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 672,
+      "line": 696,
       "text": "X alignment color",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 696,
+      "line": 720,
       "text": "Show Gores drown board",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 699,
+      "line": 723,
       "text": "Include Team 0",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 702,
+      "line": 726,
       "text": "Players shown",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 703,
+      "line": 727,
       "text": "Card opacity",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 704,
+      "line": 728,
       "text": "Show player Tee",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 707,
+      "line": 731,
       "text": "Show ahead/behind Tees",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 713,
+      "line": 737,
       "text": "Display style",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 715,
+      "line": 739,
       "text": "Count",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 715,
+      "line": 739,
       "text": "Tee skins",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 725,
+      "line": 749,
       "text": "Tees per side",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 727,
+      "line": 751,
       "text": "Team only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 728,
+      "line": 752,
       "text": "Unfrozen Tees only",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 730,
+      "line": 754,
       "text": "Panel opacity",
       "category": "must_i18n",
       "reason": "active source key (indirect)"
@@ -69071,22 +69106,113 @@
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
-      "line": 31,
+      "line": 33,
       "text": "Double-tap the bound key within 400 ms to send the current lyric to public chat",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
-      "line": 176,
+      "line": 178,
       "text": "Chasing the morning light",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
-      "line": 182,
+      "line": 184,
       "text": "World lyrics",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 209,
+      "text": "Using community lyrics",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 215,
+      "text": "Waiting for system media playback",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 217,
+      "text": "No player data. Reconnecting…",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 224,
+      "text": "Could not read the lyrics file. Retrying…",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 226,
+      "text": "Lyrics request failed. Retrying…",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 228,
+      "text": "Empty lyrics received. Retrying…",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 230,
+      "text": "Waiting for system media playback",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 232,
+      "text": "Waiting for song ID",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 236,
+      "text": "No player data. Reconnecting…",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 241,
+      "text": "Waiting for song ID",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 243,
+      "text": "Waiting for playback position",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 245,
+      "text": "Waiting for lyrics",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 247,
+      "text": "Lyrics ready",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
@@ -97066,203 +97192,203 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 385,
+      "line": 409,
       "text": "spotify_ck",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 387,
+      "line": 411,
       "text": "settings_qmclient_lyrics_spotify_text_inputs",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 406,
+      "line": 430,
       "text": "qmclient-lyrics-lxmusic-enable-api",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 443,
+      "line": 467,
       "text": "qmclient-lyrics-language",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 444,
+      "line": 468,
       "text": "qm-world-lyrics-style",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 445,
+      "line": 469,
       "text": "qm-world-lyrics-color",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 446,
+      "line": 470,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 456,
+      "line": 480,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 456,
+      "line": 480,
       "text": "qm-world-lyrics-opacity",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 457,
+      "line": 481,
       "text": "qm-world-lyrics-anchor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 458,
+      "line": 482,
       "text": "qm-world-lyrics-offset-x",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 459,
+      "line": 483,
       "text": "qm-world-lyrics-offset-y",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 460,
+      "line": 484,
       "text": "qm-world-lyrics-player-gap",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 461,
+      "line": 485,
       "text": "qm-world-lyrics-layer",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 499,
+      "line": 523,
       "text": "qm:hud_notifications",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 515,
+      "line": 539,
       "text": "qmclient-notifications-popup-animation",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 525,
+      "line": 549,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 603,
+      "line": 627,
       "text": "qm-speedup-reverse-hint",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 611,
+      "line": 635,
       "text": "qm-speedup-reverse-mode",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 612,
+      "line": 636,
       "text": "Speedup reverse hint",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 622,
+      "line": 646,
       "text": "qm-speedup-reverse-live-color",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 628,
+      "line": 652,
       "text": "qm-speedup-reverse-alpha",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 631,
+      "line": 655,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 648,
+      "line": 672,
       "text": "qmclient-show-coordinates-detection-time",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 659,
+      "line": 683,
       "text": "qmclient_coord_x_align_hint_window",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 686,
+      "line": 710,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 703,
+      "line": 727,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 713,
+      "line": 737,
       "text": "qmclient-gores-relative-progress-mode",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 730,
+      "line": 754,
       "text": "%",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -151225,7 +151351,14 @@
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_integration.cpp",
-      "line": 197,
+      "line": 200,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_integration.cpp",
+      "line": 348,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -151288,28 +151421,28 @@
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
-      "line": 31,
+      "line": 33,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
-      "line": 31,
+      "line": 33,
       "text": "+qm_sing",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
-      "line": 141,
+      "line": 143,
       "text": "world_lyrics",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
-      "line": 183,
+      "line": 185,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -152156,35 +152289,35 @@
     },
     {
       "file": "src/game/client/components/qmclient/netease_hook/qm_netease_hook_provider.cpp",
-      "line": 57,
+      "line": 60,
       "text": "qm-nmt-helper.exe",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/netease_hook/qm_netease_hook_provider.cpp",
-      "line": 59,
+      "line": 62,
       "text": "qm-nmt-helper.exe",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/netease_hook/qm_netease_hook_provider.cpp",
-      "line": 77,
+      "line": 80,
       "text": "qm-nmt-hook64.dll",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/netease_hook/qm_netease_hook_provider.cpp",
-      "line": 79,
+      "line": 82,
       "text": "qm-nmt-hook64.dll",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/netease_hook/qm_netease_hook_provider.cpp",
-      "line": 388,
+      "line": 415,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -153920,7 +154053,7 @@
     },
     {
       "file": "src/game/client/components/qmclient/qm_music_hook_registry.h",
-      "line": 100,
+      "line": 102,
       "text": "toside.music.desktop",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -170300,119 +170433,119 @@
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 689,
+      "line": 690,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1927,
+      "line": 1931,
       "text": "netease_sync",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1927,
+      "line": 1931,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1956,
+      "line": 1960,
       "text": "netease_read",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1956,
+      "line": 1960,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1973,
+      "line": 1979,
       "text": "netease_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1973,
+      "line": 1979,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1985,
+      "line": 1991,
       "text": "backend_start",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1985,
+      "line": 1991,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1993,
+      "line": 1999,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 1993,
+      "line": 1999,
       "text": "runtime_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 2053,
+      "line": 2059,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 2053,
+      "line": 2059,
       "text": "shared_state_lock",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 2077,
+      "line": 2083,
       "text": "apply_shared_state",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 2077,
+      "line": 2083,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 2082,
+      "line": 2088,
       "text": "onupdate_total",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/system_media_controls.cpp",
-      "line": 2082,
+      "line": 2088,
       "text": "perf/system_media_controls",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -213351,6 +213484,13 @@
       "reason": "test fixture or assertion text"
     },
     {
+      "file": "src/test/integration/qmclient/client/qm_screenshot_save_test.cpp",
+      "line": 89,
+      "text": "callback path did not exist yet: ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
       "file": "src/test/integration/qmclient/client/qm_screenshot_watermark_job_test.cpp",
       "line": 55,
       "text": "previous export",
@@ -215214,21 +215354,21 @@
     },
     {
       "file": "src/test/integration/qmclient/music/music_lyrics_community_test.cpp",
-      "line": 494,
+      "line": 517,
       "text": "春风",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/music/music_lyrics_community_test.cpp",
-      "line": 500,
+      "line": 523,
       "text": "春风",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/integration/qmclient/music/music_lyrics_community_test.cpp",
-      "line": 519,
+      "line": 542,
       "text": "春风",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -254897,27 +255037,6 @@
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 34,
-      "text": "示例",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 45,
-      "text": "示例",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 49,
-      "text": "示例",
-      "category": "test_only",
-      "reason": "test fixture or assertion text"
-    },
-    {
-      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
       "line": 50,
       "text": "示例",
       "category": "test_only",
@@ -254925,175 +255044,196 @@
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 53,
+      "line": 61,
       "text": "示例",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 58,
+      "line": 65,
       "text": "示例",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 60,
+      "line": 66,
       "text": "示例",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 110,
+      "line": 69,
+      "text": "示例",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
+      "line": 74,
+      "text": "示例",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
+      "line": 76,
+      "text": "示例",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
+      "line": 126,
       "text": "新的译文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 115,
+      "line": 131,
       "text": "新的译文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 145,
+      "line": 161,
       "text": "译文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 157,
+      "line": 173,
       "text": "译文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 159,
+      "line": 175,
       "text": "示例",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 180,
+      "line": 196,
       "text": "你好世界",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 188,
+      "line": 204,
       "text": " \\t　",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 200,
+      "line": 216,
       "text": " \\t　",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 203,
+      "line": 219,
       "text": "你好世界",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 284,
+      "line": 300,
       "text": "作曲：Tomas",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 286,
+      "line": 302,
       "text": "歌词正文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 288,
+      "line": 304,
       "text": "歌词正文",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 296,
+      "line": 312,
       "text": "编曲 李四",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 299,
+      "line": 315,
       "text": "编曲 李四",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 321,
+      "line": 337,
       "text": "你好世界",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 351,
+      "line": 367,
       "text": "没有逐字时间",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 366,
+      "line": 382,
       "text": "你好世界",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 379,
+      "line": 395,
       "text": "你好",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 401,
+      "line": 417,
       "text": "A, B(x)",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 609,
+      "line": 625,
       "text": "月光",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 615,
+      "line": 631,
       "text": "歌手",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
     {
       "file": "src/test/unit/qmclient/music/music_world_lyrics_state_test.cpp",
-      "line": 620,
+      "line": 636,
       "text": "月光 · 歌手",
       "category": "test_only",
       "reason": "test fixture or assertion text"
@@ -255648,6 +255788,41 @@
       "file": "src/test/unit/qmclient/music/qm_media_smtc_recovery_test.cpp",
       "line": 123,
       "text": " Subtitle ",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/qm_music_app_watcher_test.cpp",
+      "line": 103,
+      "text": "QQ Music",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/qm_music_app_watcher_test.cpp",
+      "line": 104,
+      "text": "QQ音乐",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/qm_music_app_watcher_test.cpp",
+      "line": 107,
+      "text": "QQ音乐助手",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/qm_music_app_watcher_test.cpp",
+      "line": 108,
+      "text": "网易云音乐",
+      "category": "test_only",
+      "reason": "test fixture or assertion text"
+    },
+    {
+      "file": "src/test/unit/qmclient/music/qm_music_app_watcher_test.cpp",
+      "line": 109,
+      "text": "NetEase Cloud Music",
       "category": "test_only",
       "reason": "test fixture or assertion text"
     },
@@ -268297,42 +268472,49 @@
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 576,
+      "line": 383,
+      "text": "%s · %s",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
+      "line": 600,
       "text": "Show own coordinates",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 581,
+      "line": 605,
       "text": "Show other players' coordinates",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 586,
+      "line": 610,
       "text": "Show X",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 591,
+      "line": 615,
       "text": "Show Y",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 596,
+      "line": 620,
       "text": "X alignment hint with me",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/QmUi/cards/QmCardCatalogHudContent.cpp",
-      "line": 640,
+      "line": 664,
       "text": "Strict mode",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -286749,35 +286931,35 @@
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_integration.cpp",
-      "line": 342,
+      "line": 348,
       "text": "等待音乐应用的歌词采集器",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_integration.cpp",
-      "line": 356,
+      "line": 366,
       "text": "已连接，正在跟随歌词",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_integration.cpp",
-      "line": 357,
+      "line": 368,
       "text": "已连接，等待当前歌曲歌词",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_integration.cpp",
-      "line": 358,
+      "line": 370,
       "text": "等待音乐应用播放歌曲",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_integration.cpp",
-      "line": 519,
+      "line": 549,
       "text": "无法启动酷狗接入程序，请检查 qm-music-helper.exe",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -287210,6 +287392,41 @@
       "reason": "unclassified human-readable client string"
     },
     {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 225,
+      "text": "QQ Music lyrics are unavailable",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 227,
+      "text": "QQ Music returned empty lyrics",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 229,
+      "text": "Waiting for QQ Music",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 229,
+      "text": "Waiting for QQ Music playback",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_presentation.cpp",
+      "line": 231,
+      "text": "Waiting for QQ Music song identity",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
       "file": "src/game/client/components/qmclient/music_lyrics/music_lyrics_qrc.cpp",
       "line": 310,
       "text": "bad qrc magic",
@@ -287330,28 +287547,28 @@
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/qm_soda_hook_provider.cpp",
-      "line": 188,
+      "line": 189,
       "text": "歌词采集器启动失败（Windows 错误 %lu）",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/qm_soda_hook_provider.cpp",
-      "line": 214,
+      "line": 215,
       "text": "\" --kugou-restore",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/qm_soda_hook_provider.cpp",
-      "line": 214,
+      "line": 215,
       "text": "\" --kugou-setup",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/music_lyrics/qm_soda_hook_provider.cpp",
-      "line": 222,
+      "line": 223,
       "text": "无法启动酷狗接入程序（Windows 错误 %lu）",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -287414,14 +287631,14 @@
     },
     {
       "file": "src/game/client/components/qmclient/netease_hook/qm_netease_hook_provider.cpp",
-      "line": 80,
+      "line": 83,
       "text": "\" --parent-pid ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/netease_hook/qm_netease_hook_provider.cpp",
-      "line": 80,
+      "line": 83,
       "text": "\" --watch --hook \"",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -287535,6 +287752,34 @@
       "file": "src/game/client/components/qmclient/qm_chat_log_jobs.h",
       "line": 69,
       "text": "unknown exception",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_music_hook_registry.h",
+      "line": 100,
+      "text": "QQ Music",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_music_hook_registry.h",
+      "line": 100,
+      "text": "QQ音乐",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_music_hook_registry.h",
+      "line": 104,
+      "text": "NetEase Cloud Music",
+      "category": "needs_review",
+      "reason": "unclassified human-readable client string"
+    },
+    {
+      "file": "src/game/client/components/qmclient/qm_music_hook_registry.h",
+      "line": 104,
+      "text": "网易云音乐",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },

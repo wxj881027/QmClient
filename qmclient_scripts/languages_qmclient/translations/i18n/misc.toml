@@ -21457,6 +21457,70 @@ turkish = "Gores modunda donmamış en yakın takım arkadaşına özel mesaj g�
 polish = "W Gores szepnij do najbliższego niezamrożonego gracza z drużyny"
 
 [[message]]
+key = "NetEase Cloud Music"
+[message.translations]
+simplified_chinese = "网易云音乐"
+traditional_chinese = "網易雲音樂"
+japanese = "ネットイースクラウドミュージック"
+korean = "넷이즈 클라우드 뮤직"
+russian = "Плеер NetEase Cloud Music"
+german = "NetEase-Cloud-Music-Player"
+spanish = "Reproductor NetEase Cloud Music"
+french = "Lecteur NetEase Cloud Music"
+brazilian_portuguese = "Player do NetEase Cloud Music"
+portuguese = "Leitor NetEase Cloud Music"
+turkish = "NetEase Cloud Music oynatıcısı"
+polish = "Odtwarzacz NetEase Cloud Music"
+
+[[message]]
+key = "QQ Music"
+[message.translations]
+simplified_chinese = "QQ 音乐"
+traditional_chinese = "QQ 音樂"
+japanese = "QQミュージック"
+korean = "QQ 뮤직"
+russian = "Плеер QQ Music"
+german = "QQ-Music-Player"
+spanish = "Reproductor QQ Music"
+french = "Lecteur QQ Music"
+brazilian_portuguese = "Player do QQ Music"
+portuguese = "Leitor QQ Music"
+turkish = "QQ Music oynatıcısı"
+polish = "Odtwarzacz QQ Music"
+
+[[message]]
+key = "Updated %d s ago"
+[message.translations]
+simplified_chinese = "%d 秒前更新"
+traditional_chinese = "%d 秒前更新"
+japanese = "%d 秒前に更新"
+korean = "%d초 전에 업데이트됨"
+russian = "Обновлено %d с назад"
+german = "Vor %d s aktualisiert"
+spanish = "Actualizado hace %d s"
+french = "Mise à jour il y a %d s"
+brazilian_portuguese = "Atualizado há %d s"
+portuguese = "Atualizado há %d s"
+turkish = "%d sn önce güncellendi"
+polish = "Zaktualizowano %d s temu"
+
+[[message]]
+key = "Waiting for a supported player to start playback"
+[message.translations]
+simplified_chinese = "等待支持的播放器开始播放"
+traditional_chinese = "等待支援的播放器開始播放"
+japanese = "対応プレーヤーでの再生を待っています"
+korean = "지원되는 플레이어에서 재생을 시작하기를 기다리는 중"
+russian = "Ожидание воспроизведения в поддерживаемом плеере"
+german = "Warte auf Wiedergabe in einem unterstützten Player"
+spanish = "Esperando la reproducción en un reproductor compatible"
+french = "En attente de lecture sur un lecteur compatible"
+brazilian_portuguese = "Aguardando a reprodução em um player compatível"
+portuguese = "A aguardar a reprodução num leitor compatível"
+turkish = "Desteklenen bir oynatıcıda çalmanın başlaması bekleniyor"
+polish = "Oczekiwanie na odtwarzanie w obsługiwanym odtwarzaczu"
+
+[[message]]
 key = "Only personal greetings"
 [message.translations]
 simplified_chinese = "只发专属问候"

@@ -3635,6 +3635,9 @@ Could not read configuration files.
 Could not read configuration package.
 == 설정 패키지를 읽을 수 없습니다.
 
+Could not read the lyrics file. Retrying…
+== 가사 파일을 읽을 수 없습니다. 다시 시도하는 중…
+
 Could not read the map file.
 == 맵 파일을 읽을 수 없습니다.
 
@@ -5230,6 +5233,9 @@ Emoticon shadow
 
 Emoticons
 == 이모티콘
+
+Empty lyrics received. Retrying…
+== 빈 가사를 받았습니다. 다시 시도하는 중…
 
 Empty slots still take space, so clear the ones you no longer use.
 == 빈 슬롯도 자리를 차지하니, 더 쓰지 않는 슬롯은 비워 두세요.
@@ -9038,6 +9044,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == 가사는 Dynamic Island에 표시되므로 해당 옵션을 켜기 전에는 보이지 않습니다.
 
+Lyrics ready
+== 가사 준비 완료
+
+Lyrics request failed. Retrying…
+== 가사 요청에 실패했습니다. 다시 시도하는 중…
+
 Lyrics translation
 == 가사 번역
 
@@ -10067,6 +10079,9 @@ Negative stability buffer
 Net
 == 순 킬
 
+NetEase Cloud Music
+== 넷이즈 클라우드 뮤직
+
 Netease hook heartbeat timeout (milliseconds)
 == Netease Hook 하트비트 시간 초과(밀리초)
 
@@ -10372,6 +10387,9 @@ No password
 
 No peer
 == 상대 없음
+
+No player data. Reconnecting…
+== 플레이어 데이터가 없습니다. 다시 연결하는 중…
 
 No player nearby
 == 근처에 플레이어 없음
@@ -12373,6 +12391,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 
 QQ group: 1076765929 (click to copy)
 == QQ 그룹: 1076765929 (클릭하여 복사)
+
+QQ Music
+== QQ 뮤직
 
 QQ Music hook heartbeat timeout (milliseconds)
 == QQ Music Hook 하트비트 시간 초과(밀리초)
@@ -18491,6 +18512,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == 업데이트 서버를 일시적으로 사용할 수 없습니다
 
+Updated %d s ago
+== %d초 전에 업데이트됨
+
 Updates
 == 갱신 횟수
 
@@ -18721,6 +18745,9 @@ Use your own colors on the frozen ninja skin
 
 Uses the active action with the current aiming position.
 == 현재 조준 위치로 활성 작업을 사용합니다.
+
+Using community lyrics
+== 커뮤니티 가사 사용 중
 
 UTF-8 text, one word per line (max 2 MiB).
 == UTF-8 텍스트, 줄마다 단어 하나(최대 2 MiB).
@@ -19010,17 +19037,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == 자동 투표 트리거 전 대기 시간
 
+Waiting for a supported player to start playback
+== 지원되는 플레이어에서 재생을 시작하기를 기다리는 중
+
 Waiting for local server to start…
 == 로컬 서버가 시작되기를 기다리는 중…
 
 Waiting for local server to stop…
 == 로컬 서버가 중지되기를 기다리는 중…
 
+Waiting for lyrics
+== 가사 대기 중
+
 Waiting for notification access…
 == 알림 액세스 권한 대기 중…
 
+Waiting for playback position
+== 재생 위치 대기 중
+
 Waiting for snapshot
 == 스냅샷 대기 중
+
+Waiting for song ID
+== 곡 ID 확인 중
+
+Waiting for system media playback
+== 시스템 미디어 재생 대기 중
 
 Waiting for the voice WebSocket connection
 == 음성 WebSocket 연결 대기 중

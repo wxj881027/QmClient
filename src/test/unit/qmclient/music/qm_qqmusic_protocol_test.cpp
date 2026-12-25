@@ -170,6 +170,40 @@ TEST(QQMusicProtocol, AcceptedSongAllowsArtistToArriveLater)
 	EXPECT_TRUE(Identity.Update("title", "different artist", 180000, "id:1", 900).empty());
 }
 
+TEST(QQMusicProtocol, TemporaryMetadataDoesNotPermanentlyRejectTheConfirmedSong)
+{
+	CSongIdentity Identity;
+	Identity.Update("title", "artist", 180000, "id:1", 0);
+	ASSERT_EQ(Identity.Update("title", "artist", 180000, "id:1", 300), "id:1");
+	EXPECT_TRUE(Identity.Update("temporary", "other", 190000, "id:1", 400).empty());
+	EXPECT_TRUE(Identity.Update("temporary", "other", 190000, "id:1", 30000).empty());
+	EXPECT_TRUE(Identity.Update("title", "artist", 180000, "id:1", 30100).empty());
+	EXPECT_EQ(Identity.Update("title", "artist", 180000, "id:1", 30400), "id:1");
+}
+
+TEST(QQMusicProtocol, DurationRoundingKeepsTheSongButAnotherRecordingIsRejected)
+{
+	CSongIdentity Identity;
+	Identity.Update("title", "artist", 180000, "mid:one", 0);
+	ASSERT_EQ(Identity.Update("title", "artist", 180000, "mid:one", 300), "mid:one");
+	EXPECT_EQ(Identity.Update("title", "artist", 180700, "mid:one", 400), "mid:one");
+	EXPECT_TRUE(Identity.Update("title", "artist", 181400, "mid:one", 500).empty());
+	EXPECT_TRUE(Identity.Update("title", "artist", 181400, "mid:one", 5000).empty());
+	EXPECT_TRUE(Identity.Update("title", "artist", 181400, "mid:two", 5100).empty());
+	EXPECT_EQ(Identity.Update("title", "artist", 181400, "mid:two", 5400), "mid:two");
+}
+
+TEST(QQMusicProtocol, NewIdBeforeTitleWaitsForConsistentMetadata)
+{
+	CSongIdentity Identity;
+	Identity.Update("first", "artist", 180000, "id:1", 0);
+	ASSERT_EQ(Identity.Update("first", "artist", 180000, "id:1", 300), "id:1");
+	EXPECT_TRUE(Identity.Update("first", "artist", 180000, "id:2", 400).empty());
+	EXPECT_TRUE(Identity.Update("second", "artist", 180000, "id:2", 600).empty());
+	EXPECT_TRUE(Identity.Update("second", "artist", 180000, "id:2", 700).empty());
+	EXPECT_EQ(Identity.Update("second", "artist", 180000, "id:2", 900), "id:2");
+}
+
 TEST(QQMusicProtocol, SuspendedSongCanResumeWithTheSameIdentity)
 {
 	CSongIdentity Identity;

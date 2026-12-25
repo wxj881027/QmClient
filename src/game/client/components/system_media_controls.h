@@ -598,6 +598,7 @@ public:
 	bool GetStateSnapshot(SState &State) const;
 	// 读取网易云私有 v5 快照；不会把其字段合并到标准 SMTC 状态。
 	bool GetNeteaseSnapshot(QmNeteaseHook::SSnapshotV5 &Snapshot) const;
+	int NeteaseSnapshotAgeSeconds() const;
 	void Previous() noexcept;
 	void PlayPause() noexcept;
 	void Next() noexcept;
@@ -612,9 +613,11 @@ private:
 	std::unique_ptr<CQmNeteaseHookProvider> m_pNeteaseHook;
 	bool m_NeteaseHookConfigInitialized = false;
 	bool m_LastNeteaseHookEnabled = false;
+	int m_LastNeteaseHookTimeoutMs = 0;
 	std::string m_LastNeteaseHookHelperPath;
 	QmNeteaseHook::SSnapshotV5 m_NeteaseSnapshot{};
 	bool m_HasNeteaseSnapshot = false;
+	int64_t m_LastNeteaseSnapshotMs = -1;
 	int64_t m_LastNeteaseHookReadTime = 0;
 	bool m_NeteaseHookReadTimeInitialized = false;
 #if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED

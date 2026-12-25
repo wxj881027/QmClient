@@ -473,6 +473,29 @@ TEST_F(CommunityLyrics, SeekingUsesThePlayersPositionInBothDirectionsAndPreserve
 	EXPECT_TRUE(m_Http.m_vRequests.empty());
 }
 
+TEST_F(CommunityLyrics, CommunityGapPreservesOnlyTheCurrentPlayerLine)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteCache(LYRICS));
+	Update();
+	m_Engine.CompleteJobs();
+	Update(2000);
+	m_Source.m_PositionMs = 3500;
+	m_Source.m_LineStartMs = 3200;
+	m_Source.m_LineEndMs = 3700;
+	const auto Result = Apply();
+	EXPECT_EQ(Result.m_Original, m_Source.m_Original);
+	EXPECT_EQ(Result.m_Translation, m_Source.m_Translation);
+	EXPECT_EQ(Result.m_LineStartMs, 3200);
+	EXPECT_FALSE(Result.m_HasWordTiming);
+	m_Source.m_PositionMs = 3700;
+	EXPECT_TRUE(Apply().m_Original.empty());
+	m_Source.m_PositionMs = 3100;
+	EXPECT_TRUE(Apply().m_Original.empty());
+	m_Source.m_PositionMs = 3500;
+	m_Source.m_Active = false;
+	EXPECT_TRUE(Apply().m_Original.empty());
+}
+
 TEST_F(CommunityLyrics, MissingPlaybackPositionKeepsTheOriginalSnapshot)
 {
 	ASSERT_NO_FATAL_FAILURE(WriteCache(LYRICS));

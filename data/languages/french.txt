@@ -3635,6 +3635,9 @@ Could not read configuration files.
 Could not read configuration package.
 == Impossible de lire le paquet de configuration.
 
+Could not read the lyrics file. Retrying…
+== Paroles illisibles dans le fichier. Nouvel essai…
+
 Could not read the map file.
 == Impossible de lire le fichier de la carte.
 
@@ -5230,6 +5233,9 @@ Emoticon shadow
 
 Emoticons
 == Émoticônes
+
+Empty lyrics received. Retrying…
+== Paroles reçues vides. Nouvel essai…
 
 Empty slots still take space, so clear the ones you no longer use.
 == Les emplacements vides prennent quand même de la place : vide ceux que tu n'utilises plus.
@@ -9038,6 +9044,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == Les paroles s'affichent dans le Dynamic Island, donc elles restent invisibles tant que cette option est désactivée.
 
+Lyrics ready
+== Paroles prêtes
+
+Lyrics request failed. Retrying…
+== Paroles non récupérées. Nouvel essai…
+
 Lyrics translation
 == Traduction des paroles
 
@@ -10067,6 +10079,9 @@ Negative stability buffer
 Net
 == Net
 
+NetEase Cloud Music
+== Lecteur NetEase Cloud Music
+
 Netease hook heartbeat timeout (milliseconds)
 == Délai d'expiration du heartbeat de Netease Hook (millisecondes)
 
@@ -10372,6 +10387,9 @@ No password
 
 No peer
 == Aucun pair
+
+No player data. Reconnecting…
+== Aucune donnée du lecteur. Reconnexion…
 
 No player nearby
 == Aucun joueur à proximité
@@ -12373,6 +12391,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 
 QQ group: 1076765929 (click to copy)
 == Groupe QQ : 1076765929 (cliquez pour copier)
+
+QQ Music
+== Lecteur QQ Music
 
 QQ Music hook heartbeat timeout (milliseconds)
 == Délai d'expiration du heartbeat de QQ Music Hook (millisecondes)
@@ -18491,6 +18512,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == Les sources de mise à jour sont temporairement indisponibles
 
+Updated %d s ago
+== Mise à jour il y a %d s
+
 Updates
 == Mises à jour
 
@@ -18721,6 +18745,9 @@ Use your own colors on the frozen ninja skin
 
 Uses the active action with the current aiming position.
 == Utilise l’action active avec la position de visée actuelle.
+
+Using community lyrics
+== Paroles de la communauté
 
 UTF-8 text, one word per line (max 2 MiB).
 == Texte UTF-8, un mot par ligne (max. 2 MiB).
@@ -19010,17 +19037,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == Temps d'attente avant le déclenchement du vote automatique
 
+Waiting for a supported player to start playback
+== En attente de lecture sur un lecteur compatible
+
 Waiting for local server to start…
 == Attente du démarrage du serveur local…
 
 Waiting for local server to stop…
 == Attente de l'arrêt du serveur local…
 
+Waiting for lyrics
+== Paroles en attente
+
 Waiting for notification access…
 == En attente de l’accès aux notifications…
 
+Waiting for playback position
+== En attente de la position de lecture
+
 Waiting for snapshot
 == En attente d'instantané
+
+Waiting for song ID
+== En attente de l’ID du morceau
+
+Waiting for system media playback
+== En attente de la lecture multimédia du système
 
 Waiting for the voice WebSocket connection
 == En attente de la connexion WebSocket vocale

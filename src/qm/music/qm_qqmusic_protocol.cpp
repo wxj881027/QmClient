@@ -254,42 +254,44 @@ namespace QmMusicHook::QQMusic
 		return m_Playing;
 	}
 
+	bool CSongIdentity::SSong::Matches(std::string_view Title, std::string_view Artist, uint32_t DurationMs) const
+	{
+		const uint32_t DurationDelta = std::max(m_DurationMs, DurationMs) - std::min(m_DurationMs, DurationMs);
+		const bool ArtistConflict = !m_Artist.empty() && !Artist.empty() && m_Artist != Artist;
+		return m_Title == Title && !ArtistConflict && DurationDelta <= 1000;
+	}
+
 	std::string CSongIdentity::Update(std::string_view Title, std::string_view Artist, uint32_t DurationMs, std::string_view Key, int64_t NowMs)
 	{
-		const bool DifferentSong = m_Title != Title || m_DurationMs != DurationMs || (!m_Artist.empty() && !Artist.empty() && m_Artist != Artist);
-		if(DifferentSong)
-		{
-			// 切歌可能经历多帧临时标题/时长；只有确认新 ID 才能替换最后确认的旧 ID。
-			m_RejectedKey = m_LastConfirmedKey;
-			m_Title = Title;
-			m_Artist = Artist;
-			m_DurationMs = DurationMs;
-			Suspend();
-		}
-		else if(!Artist.empty())
-			m_Artist = Artist;
-		if(Key.empty() || Key == m_RejectedKey)
+		// 只用已确认的元数据校验旧 ID。播放器短暂发布占位标题时，不覆盖这份基线。
+		if(Key.empty() || (Key == m_Confirmed.m_Key && !m_Confirmed.Matches(Title, Artist, DurationMs)))
 		{
 			Suspend();
 			return {};
 		}
-		if(m_Candidate != Key)
+		// ID 和标题可能分帧到达。候选歌曲变化时重新等待，避免把旧标题和新 ID 配对。
+		if(m_Candidate.m_Key != Key || !m_Candidate.Matches(Title, Artist, DurationMs))
 		{
-			m_Candidate = Key;
+			m_Candidate.m_Key = Key;
+			m_Candidate.m_Title = Title;
+			m_Candidate.m_Artist = Artist;
+			m_Candidate.m_DurationMs = DurationMs;
 			m_CandidateSince = NowMs;
-			m_Accepted.clear();
+			return {};
 		}
-		if(NowMs - m_CandidateSince >= 250)
-		{
-			m_Accepted = Key;
-			m_LastConfirmedKey = Key;
-		}
-		return m_Accepted;
+		if(m_Candidate.m_Artist.empty() && !Artist.empty())
+			m_Candidate.m_Artist = Artist;
+		if(NowMs - m_CandidateSince < 250)
+			return {};
+		if(Key != m_Confirmed.m_Key)
+			m_Confirmed = m_Candidate;
+		else if(m_Confirmed.m_Artist.empty() && !m_Candidate.m_Artist.empty())
+			m_Confirmed.m_Artist = m_Candidate.m_Artist;
+		return m_Confirmed.m_Key;
 	}
 
 	void CSongIdentity::Suspend()
 	{
-		m_Accepted.clear();
-		m_Candidate.clear();
+		m_Candidate.m_Key.clear();
 	}
 }

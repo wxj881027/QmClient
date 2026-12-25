@@ -1240,6 +1240,7 @@ Could not preview this image
 Could not query points for %s
 Could not read configuration files.
 Could not read configuration package.
+Could not read the lyrics file. Retrying…
 Could not read the map file.
 Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
@@ -1784,6 +1785,7 @@ Emoticon projectile duration
 Emoticon shadow
 Emoticons
 Empty command
+Empty lyrics received. Retrying…
 Empty slots still take space, so clear the ones you no longer use.
 enable
 Enable "Map progress bar" and choose its location: Standalone, Player stats or Dynamic Island. Enable "Show player stats HUD" for the Player stats location.
@@ -3085,6 +3087,8 @@ Lyrics
 Lyrics language
 Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
+Lyrics ready
+Lyrics request failed. Retrying…
 Lyrics translation
 Magic: Spirit Script
 Mailbox
@@ -3434,6 +3438,7 @@ Need to have started the map to swap with a player.
 Needs cfg file - install writes it into your config folder
 Negative stability buffer
 Net
+NetEase Cloud Music
 Netease hook heartbeat timeout (milliseconds)
 Netease hook helper path (empty=beside QmClient)
 Netlimit: exponential moving average alpha
@@ -3542,6 +3547,7 @@ No obvious anomaly
 No output device available
 No password
 No peer
+No player data. Reconnecting…
 No player nearby
 No player with this name found.
 No players match
@@ -4224,6 +4230,7 @@ QmClient Website
 QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 QQ group: 1076765929 (click to copy)
+QQ Music
 QQ Music hook heartbeat timeout (milliseconds)
 QQ Music hook helper path (empty=beside QmClient)
 QQ received a new message
@@ -6304,6 +6311,7 @@ Update notice
 Update or add a specific war group
 Update ready to install
 Update sources are temporarily unavailable
+Updated %d s ago
 Updates
 Updates per second while the window is inactive; 0 = unlimited
 Updating preview…
@@ -6383,6 +6391,7 @@ Use your latest input in local prediction before the next tick so movement appea
 Use your own colors on the frozen ninja skin
 User
 Uses the active action with the current aiming position.
+Using community lyrics
 UTF-8 text, one word per line (max 2 MiB).
 Utility
 v = Velocity
@@ -6484,10 +6493,15 @@ Vulkan presentation mode: 0=auto, 1=immediate, 2=mailbox, 3=fifo
 Wait for current vote to end before calling a new one.
 Wait time before a player can rejoin after being voted to spectators (in minutes)
 Wait time before triggering auto vote
+Waiting for a supported player to start playback
 Waiting for local server to start…
 Waiting for local server to stop…
+Waiting for lyrics
 Waiting for notification access…
+Waiting for playback position
 Waiting for snapshot
+Waiting for song ID
+Waiting for system media playback
 Waiting for the voice WebSocket connection
 Waiting to open
 Waiting to open input device

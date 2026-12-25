@@ -48747,6 +48747,166 @@ turkish = "Qiafen davetini özel mesajla yanıtla ve adımın sonuna “恰” e
 polish = "Odpowiedz prywatnie na zaproszenie Qiafen i dodaj „恰” do mojego nicku"
 
 [[message]]
+key = "Could not read the lyrics file. Retrying…"
+[message.translations]
+simplified_chinese = "无法读取歌词文件，正在重试…"
+traditional_chinese = "無法讀取歌詞檔案，正在重試…"
+japanese = "歌詞ファイルを読み込めません。再試行中…"
+korean = "가사 파일을 읽을 수 없습니다. 다시 시도하는 중…"
+russian = "Текст песни не удалось прочитать из файла. Повторная попытка…"
+german = "Songtext konnte nicht gelesen werden. Erneuter Versuch…"
+spanish = "Letra ilegible en el archivo. Reintentando…"
+french = "Paroles illisibles dans le fichier. Nouvel essai…"
+brazilian_portuguese = "Letra ilegível no arquivo. Tentando novamente…"
+portuguese = "Letra ilegível no ficheiro. A tentar novamente…"
+turkish = "Şarkı sözleri dosyası okunamadı. Tekrar deneniyor…"
+polish = "Tekst utworu w pliku jest nieczytelny. Ponawianie…"
+
+[[message]]
+key = "Empty lyrics received. Retrying…"
+[message.translations]
+simplified_chinese = "返回的歌词为空，正在重试…"
+traditional_chinese = "傳回的歌詞為空，正在重試…"
+japanese = "歌詞が空でした。再試行中…"
+korean = "빈 가사를 받았습니다. 다시 시도하는 중…"
+russian = "Текст песни пуст. Повторная попытка…"
+german = "Leerer Songtext empfangen. Erneuter Versuch…"
+spanish = "Letra recibida vacía. Reintentando…"
+french = "Paroles reçues vides. Nouvel essai…"
+brazilian_portuguese = "Letra recebida em branco. Tentando novamente…"
+portuguese = "Letra recebida em branco. A tentar novamente…"
+turkish = "Şarkı sözleri boş geldi. Tekrar deneniyor…"
+polish = "Tekst utworu jest pusty. Ponawianie…"
+
+[[message]]
+key = "Lyrics ready"
+[message.translations]
+simplified_chinese = "歌词已就绪"
+traditional_chinese = "歌詞已就緒"
+japanese = "歌詞の準備完了"
+korean = "가사 준비 완료"
+russian = "Текст песни готов"
+german = "Songtext bereit"
+spanish = "Letra lista"
+french = "Paroles prêtes"
+brazilian_portuguese = "Letra disponível"
+portuguese = "Letra disponível"
+turkish = "Şarkı sözleri hazır"
+polish = "Tekst utworu gotowy"
+
+[[message]]
+key = "Lyrics request failed. Retrying…"
+[message.translations]
+simplified_chinese = "歌词请求失败，正在重试…"
+traditional_chinese = "歌詞請求失敗，正在重試…"
+japanese = "歌詞の取得に失敗しました。再試行中…"
+korean = "가사 요청에 실패했습니다. 다시 시도하는 중…"
+russian = "Текст песни не удалось получить. Повторная попытка…"
+german = "Songtext konnte nicht abgerufen werden. Erneuter Versuch…"
+spanish = "Letra no disponible. Reintentando…"
+french = "Paroles non récupérées. Nouvel essai…"
+brazilian_portuguese = "Letra indisponível. Tentando novamente…"
+portuguese = "Letra indisponível. A tentar novamente…"
+turkish = "Şarkı sözleri isteği başarısız oldu. Tekrar deneniyor…"
+polish = "Tekst utworu niedostępny. Ponawianie…"
+
+[[message]]
+key = "No player data. Reconnecting…"
+[message.translations]
+simplified_chinese = "未收到播放器数据，正在重连…"
+traditional_chinese = "未收到播放器資料，正在重新連線…"
+japanese = "プレーヤーのデータがありません。再接続中…"
+korean = "플레이어 데이터가 없습니다. 다시 연결하는 중…"
+russian = "Нет данных от плеера. Переподключение…"
+german = "Keine Playerdaten. Verbindung wird wiederhergestellt…"
+spanish = "Sin datos del reproductor. Reconectando…"
+french = "Aucune donnée du lecteur. Reconnexion…"
+brazilian_portuguese = "Sem dados do player. Reconectando…"
+portuguese = "Sem dados do leitor. A restabelecer ligação…"
+turkish = "Oynatıcıdan veri alınamadı. Yeniden bağlanılıyor…"
+polish = "Brak danych z odtwarzacza. Ponowne łączenie…"
+
+[[message]]
+key = "Using community lyrics"
+[message.translations]
+simplified_chinese = "正在使用社区歌词"
+traditional_chinese = "正在使用社群歌詞"
+japanese = "コミュニティの歌詞を使用中"
+korean = "커뮤니티 가사 사용 중"
+russian = "Текст песни от сообщества"
+german = "Songtext aus der Community"
+spanish = "Letra de la comunidad"
+french = "Paroles de la communauté"
+brazilian_portuguese = "Letra da comunidade"
+portuguese = "Letra da comunidade"
+turkish = "Şarkı sözleri topluluktan alındı"
+polish = "Tekst utworu od społeczności"
+
+[[message]]
+key = "Waiting for lyrics"
+[message.translations]
+simplified_chinese = "等待获取歌词"
+traditional_chinese = "等待取得歌詞"
+japanese = "歌詞を取得中"
+korean = "가사 대기 중"
+russian = "Текст песни загружается"
+german = "Warte auf Songtext"
+spanish = "Letra en espera"
+french = "Paroles en attente"
+brazilian_portuguese = "Letra em carregamento"
+portuguese = "Letra a carregar"
+turkish = "Şarkı sözleri bekleniyor"
+polish = "Tekst utworu w trakcie pobierania"
+
+[[message]]
+key = "Waiting for playback position"
+[message.translations]
+simplified_chinese = "等待播放进度"
+traditional_chinese = "等待播放進度"
+japanese = "再生位置を確認中"
+korean = "재생 위치 대기 중"
+russian = "Ожидание позиции воспроизведения"
+german = "Warte auf Wiedergabeposition"
+spanish = "Esperando la posición de reproducción"
+french = "En attente de la position de lecture"
+brazilian_portuguese = "Aguardando a posição de reprodução"
+portuguese = "A aguardar a posição de reprodução"
+turkish = "Çalma konumu bekleniyor"
+polish = "Oczekiwanie na pozycję odtwarzania"
+
+[[message]]
+key = "Waiting for song ID"
+[message.translations]
+simplified_chinese = "等待识别歌曲 ID"
+traditional_chinese = "等待辨識歌曲 ID"
+japanese = "楽曲 ID を確認中"
+korean = "곡 ID 확인 중"
+russian = "Ожидание ID трека"
+german = "Warte auf Titel-ID"
+spanish = "Esperando el ID de la canción"
+french = "En attente de l’ID du morceau"
+brazilian_portuguese = "Aguardando o ID da música"
+portuguese = "A aguardar o ID da música"
+turkish = "Şarkı kimliği bekleniyor"
+polish = "Oczekiwanie na ID utworu"
+
+[[message]]
+key = "Waiting for system media playback"
+[message.translations]
+simplified_chinese = "等待系统媒体开始播放"
+traditional_chinese = "等待系統媒體開始播放"
+japanese = "システムのメディア再生を待っています"
+korean = "시스템 미디어 재생 대기 중"
+russian = "Ожидание воспроизведения в системе"
+german = "Warte auf Medienwiedergabe im System"
+spanish = "Esperando la reproducción multimedia del sistema"
+french = "En attente de la lecture multimédia du système"
+brazilian_portuguese = "Aguardando a reprodução de mídia do sistema"
+portuguese = "A aguardar a reprodução multimédia do sistema"
+turkish = "Sistemde medya oynatılması bekleniyor"
+polish = "Oczekiwanie na odtwarzanie multimediów w systemie"
+
+[[message]]
 key = "Set a personal greeting by exact friend name, or clear it with empty text"
 [message.translations]
 simplified_chinese = "按好友完整昵称设置专属问候语，留空即可清除"

@@ -236,6 +236,11 @@ namespace QmMusicLyrics
 		if(Source.m_HasWordTiming || !m_pImpl->Matches(SourceId, Source) || !m_pImpl->m_Data.HasLyrics() || Source.m_PositionMs < 0)
 			return Source;
 		const auto Selected = NeteaseLyrics::SelectCurrentLine(m_pImpl->m_Data.m_Timeline, Source.m_PositionMs);
+		// 社区时间轴缺句时只保留仍有效的播放器原句，不把上一句带入间奏。
+		if((!Selected.m_pLine || IsBlankLyric(Selected.m_pLine->m_Text) || IsLyricCredit(Selected.m_pLine->m_Text)) &&
+			Source.m_Active && !IsBlankLyric(Source.m_Original) && !IsLyricCredit(Source.m_Original) &&
+			Source.m_LineStartMs <= Source.m_PositionMs && (Source.m_LineEndMs < 0 || Source.m_PositionMs < Source.m_LineEndMs))
+			return Source;
 		SSourceSnapshot Result = Source;
 		Result.m_Active = true;
 		Result.m_pData = &m_pImpl->m_Data;

@@ -443,8 +443,8 @@ namespace QmMusicHook
 			Out.m_TranslationLrc = Lyrics.m_Translation;
 			if(Key.empty())
 				Out.m_Error = "Waiting for QQ Music song identity";
-			else if(m_LyricRequest.Exhausted())
-				Out.m_Error = "QQ Music lyrics are unavailable";
+			else if(m_LyricRequest.WaitingToRetry())
+				Out.m_Error = m_LyricRequest.Exhausted() ? "QQ Music lyrics are unavailable" : "QQ Music returned empty lyrics";
 			return true;
 		}
 	};
