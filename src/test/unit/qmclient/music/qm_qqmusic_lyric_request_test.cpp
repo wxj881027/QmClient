@@ -147,14 +147,15 @@ TEST(QmQQMusicLyricRequest, ChangedSongReclaimsOldCompletionWithoutApplyingIt)
 	}
 }
 
-TEST(QmQQMusicLyricRequest, SuccessfulEmptyLyricsFinishLoadingWithoutRetry)
+TEST(QmQQMusicLyricRequest, EmptyResponseWaitsBeforeRetryingTheSameSong)
 {
 	CLyricRequest Request;
 	Request.Reset(100);
 	int Starts = 0;
 	const auto Start = [&] {
-		++Starts;
-		return Ready({true, {}});
+		if(++Starts == 1)
+			return Ready({true, {}});
+		return Ready({true, {"lrc", "[00:02.00]recovered", {}}});
 	};
 	Request.Update(100, true, Start);
 	Request.Update(200, true, Start);
@@ -163,4 +164,37 @@ TEST(QmQQMusicLyricRequest, SuccessfulEmptyLyricsFinishLoadingWithoutRetry)
 	EXPECT_FALSE(Request.Loading());
 	EXPECT_FALSE(Request.Exhausted());
 	EXPECT_TRUE(Request.Lyrics().m_Content.empty());
+	EXPECT_TRUE(Request.WaitingToRetry());
+	Request.Update(30199, true, Start);
+	EXPECT_EQ(Starts, 1);
+	Request.Update(30200, true, Start);
+	Request.Update(30400, true, Start);
+	EXPECT_EQ(Starts, 2);
+	EXPECT_EQ(Request.Lyrics().m_Content, "[00:02.00]recovered");
+	EXPECT_FALSE(Request.WaitingToRetry());
+}
+
+TEST(QmQQMusicLyricRequest, RepeatedFailuresUseSlowRetriesUntilPlaybackRecovers)
+{
+	CLyricRequest Request;
+	int Starts = 0;
+	const auto Start = [&] {
+		if(++Starts < 5)
+			return Ready({});
+		return Ready({true, {"lrc", "[00:01.00]back", {}}});
+	};
+	for(int Now : {0, 100, 2100, 2200, 6200, 6300, 36299})
+		Request.Update(Now, true, Start);
+	EXPECT_EQ(Starts, 3);
+	EXPECT_TRUE(Request.WaitingToRetry());
+	Request.Update(36300, false, Start);
+	EXPECT_EQ(Starts, 3);
+	Request.Update(36400, true, Start);
+	Request.Update(36500, true, Start);
+	Request.Update(66499, true, Start);
+	EXPECT_EQ(Starts, 4);
+	Request.Update(66500, true, Start);
+	Request.Update(66600, true, Start);
+	EXPECT_EQ(Starts, 5);
+	EXPECT_EQ(Request.Lyrics().m_Content, "[00:01.00]back");
 }

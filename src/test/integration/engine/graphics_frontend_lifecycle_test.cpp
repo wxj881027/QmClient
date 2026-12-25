@@ -941,11 +941,11 @@ TEST_F(CGraphicsFrontendTest, OffscreenSaveKeepsPendingWindowScreenshotPath)
 		WindowPath = pPath;
 	});
 
-	screenshot_save::COwnedImage Offscreen(MakePixel());
-	ASSERT_NE(Offscreen.Image().m_pData, nullptr);
-	ASSERT_TRUE(Graphics.TakeScreenshotFromImage(std::move(Offscreen.Image()), "offscreen", nullptr));
+	screenshot_save::COwnedImage Pose(MakePixel());
+	ASSERT_NE(Pose.Image().m_pData, nullptr);
+	ASSERT_TRUE(Graphics.TakeScreenshotFromImage(std::move(Pose.Image()), "pose", nullptr));
 
-	// 离屏截图先提交，窗口截图在同帧 Swap 时读取挂起的路径。
+	// 离屏合影先提交，窗口截图在同帧 Swap 时读取挂起的路径。
 	m_pGraphics->Swap();
 	EXPECT_TRUE(WindowPath.starts_with("screenshots/window_")) << WindowPath;
 	EXPECT_EQ(m_Engine.m_vJobs.size(), 2u);

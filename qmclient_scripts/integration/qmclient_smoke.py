@@ -60,34 +60,26 @@ def smoke_custom_media_directory_startup(env: SmokeEnvironment) -> None:
 
 
 def smoke_startup_console_commands(env: SmokeEnvironment) -> None:
-	"""启动脚本仍能控制回放，命令行拒绝旧合影入口。"""
+	"""启动脚本和命令行可执行依赖游戏接口的命令。"""
 	env.path("autoexec_client.cfg").write_text(
 		"dummy_disconnect\ndummy_reset\ncl_replays 0\nsave_replay\n",
 		encoding="utf-8",
 	)
-	removed_arguments = (
-		"poses_open", "posesopen", "poses_close", "posesclose",
-		"poses_render", "posesrender", "poses_video", "posesvideo",
-		"qm_pose_output", "qm_pose_capture_scale", "qm_pose_entity_layer",
-		"qm_pose_sharpen", "qm_pose_capture_max_megapixels",
-		"qmclient-startup-missing.poses",
-	)
 	client = env.start_client([
 		"cl_show_welcome 1",
-		*removed_arguments,
 		"qm_steam_auto_launch 0",
+		"poses_open qmclient-startup-missing.poses",
 	], connect=False)
 	client.wait_for(
 		lambda line: line == "replay: Feature is disabled. Please enable it via configuration.",
 		"disabled replay reported during startup",
 		15,
 	)
-	for argument in removed_arguments:
-		client.wait_for(
-			lambda line, name=argument: line == f"chatresp: No such command: {name}.",
-			f"unsupported startup argument {argument}",
-			15,
-		)
+	client.wait_for(
+		lambda line: line == "poses: could not open the .poses file",
+		"missing pose file reported during startup",
+		15,
+	)
 	client.command("quit")
 	code = client.wait_for_exit(15)
 	if code != 0:

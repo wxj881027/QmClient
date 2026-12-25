@@ -23,12 +23,14 @@ namespace QmMusicHook::QQMusic
 	{
 		static constexpr int MAX_ATTEMPTS = 3;
 		static constexpr int RETRY_STEP_MS = 2000;
+		static constexpr int SLOW_RETRY_MS = 30000;
 
 		std::future<SLyricFetchResult> m_Pending;
 		uint64_t m_Generation = 0;
 		uint64_t m_PendingGeneration = 0;
 		int m_Attempts = 0;
 		int64_t m_NextFetch = 0;
+		bool m_EmptyResponse = false;
 		SLyricFetchResult m_Result;
 
 		template<typename TStart>
@@ -39,7 +41,9 @@ namespace QmMusicHook::QQMusic
 			if(m_Pending.valid())
 			{
 				m_PendingGeneration = m_Generation;
-				++m_Attempts;
+				if(m_Attempts < MAX_ATTEMPTS)
+					++m_Attempts;
+				m_EmptyResponse = false;
 			}
 		}
 		catch(const std::bad_alloc &)
@@ -60,6 +64,7 @@ namespace QmMusicHook::QQMusic
 			// 切歌时保留原请求，待它结束后再启动新请求。
 			++m_Generation;
 			m_Attempts = 0;
+			m_EmptyResponse = false;
 			m_NextFetch = Now;
 			m_Result = {};
 		}
@@ -86,8 +91,12 @@ namespace QmMusicHook::QQMusic
 			catch(const std::length_error &)
 			{
 			}
-			if(Result.m_Success)
+			// 空结果可能是纯音乐，也可能是临时缺词。低频复查，不让单次空响应锁死整首歌。
+			m_EmptyResponse = Result.m_Success && Result.m_Lyrics.m_Content.empty();
+			if(Result.m_Success && !m_EmptyResponse)
 				m_Result = std::move(Result);
+			else if(m_EmptyResponse || m_Attempts >= MAX_ATTEMPTS)
+				m_NextFetch = Now + SLOW_RETRY_MS;
 			else
 				m_NextFetch = Now + RETRY_STEP_MS * m_Attempts;
 		}
@@ -96,12 +105,13 @@ namespace QmMusicHook::QQMusic
 		void Update(int64_t Now, bool HasIdentity, TStart &&Start)
 		{
 			ConsumeReady(Now);
-			if(HasIdentity && !m_Pending.valid() && !m_Result.m_Success && m_Attempts < MAX_ATTEMPTS && Now >= m_NextFetch)
+			if(HasIdentity && !m_Pending.valid() && !m_Result.m_Success && Now >= m_NextFetch)
 				StartRequest(Start);
 		}
 
-		bool Exhausted() const { return !m_Result.m_Success && m_Attempts >= MAX_ATTEMPTS && !m_Pending.valid(); }
-		bool Loading() const { return !m_Result.m_Success && !Exhausted(); }
+		bool Exhausted() const { return !m_EmptyResponse && !m_Result.m_Success && m_Attempts >= MAX_ATTEMPTS && !m_Pending.valid(); }
+		bool WaitingToRetry() const { return m_EmptyResponse || Exhausted(); }
+		bool Loading() const { return !m_Result.m_Success && !WaitingToRetry(); }
 		const SLyrics &Lyrics() const { return m_Result.m_Lyrics; }
 	};
 }

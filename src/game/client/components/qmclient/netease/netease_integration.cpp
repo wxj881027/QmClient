@@ -8,6 +8,7 @@
 #include <engine/shared/jobs.h>
 
 #include <game/client/components/qmclient/music_lyrics/music_lyrics_community_format.h>
+#include <game/client/components/qmclient/qm_music_hook_registry.h>
 #include <game/client/components/system_media_controls.h>
 #include <game/client/gameclient.h>
 
@@ -20,34 +21,6 @@
 
 namespace
 {
-	bool ContainsAsciiInsensitive(std::string_view Text, std::string_view Needle)
-	{
-		if(Needle.empty() || Text.size() < Needle.size())
-			return false;
-		for(size_t Offset = 0; Offset <= Text.size() - Needle.size(); ++Offset)
-		{
-			bool Match = true;
-			for(size_t Index = 0; Index < Needle.size(); ++Index)
-			{
-				const char TextChar = Text[Offset + Index] >= 'A' && Text[Offset + Index] <= 'Z' ? (char)(Text[Offset + Index] - 'A' + 'a') : Text[Offset + Index];
-				const char NeedleChar = Needle[Index] >= 'A' && Needle[Index] <= 'Z' ? (char)(Needle[Index] - 'A' + 'a') : Needle[Index];
-				if(TextChar != NeedleChar)
-				{
-					Match = false;
-					break;
-				}
-			}
-			if(Match)
-				return true;
-		}
-		return false;
-	}
-
-	bool IsNeteaseSourceAppId(std::string_view SourceAppId)
-	{
-		return ContainsAsciiInsensitive(SourceAppId, "cloudmusic") || ContainsAsciiInsensitive(SourceAppId, "netease");
-	}
-
 	uint64_t MonotonicTickMs()
 	{
 		return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -245,7 +218,7 @@ void CNeteaseIntegration::OnUpdate()
 		ClearForStaleMedia();
 		return;
 	}
-	if(MediaState.m_aSourceAppId[0] != '\0' && !IsNeteaseSourceAppId(MediaState.m_aSourceAppId))
+	if(MediaState.m_aSourceAppId[0] != '\0' && QmPlayingMusicSource(MediaState.m_aSourceAppId) != EQmMusicSource::NETEASE)
 	{
 		// 当前系统媒体会话属于其它播放器时，不能把网易云私有歌词
 		// 合并到它的标题、封面或播放状态上。
@@ -532,7 +505,9 @@ QmMusicLyrics::SSourceSnapshot CNeteaseIntegration::LyricsSnapshot() const
 			}
 		}
 	}
-	return {State.m_SongId, State.m_Generation, m_LastCloudMusicPid, m_ActiveLyrics, pData,
+	// 当前句标记短暂缺失时，同一进程、歌曲和代次的完整时间轴仍可按实际进度取词。
+	const bool Active = m_ActiveLyrics || (pData && m_LyricsPositionMs >= 0);
+	return {State.m_SongId, State.m_Generation, m_LastCloudMusicPid, Active, pData,
 		State.m_LyricValid ? std::string_view(State.m_CurrentLyric) : std::string_view(), Translation, State.m_LyricValid ? State.m_LineStartMs : -1, State.m_LineEndMs,
 		State.m_LyricValid ? State.m_PositionMs : m_LyricsPositionMs, {}, pData != nullptr && m_HasWordTiming};
 }

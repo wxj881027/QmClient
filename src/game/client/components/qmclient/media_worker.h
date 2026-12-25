@@ -27,6 +27,34 @@ public:
 	void Reset() noexcept { m_HasAttempt = false; }
 };
 
+// 采集助手的进程状态和数据状态分开处理。短暂读空只等待，不重复启动存活的进程。
+class CQmMediaHelperRecovery
+{
+	CQmMediaRetryClock m_LaunchClock;
+	int64_t m_MissingSince = -1;
+
+public:
+	bool ShouldStart(int64_t NowMs, bool Running)
+	{
+		return !Running && m_LaunchClock.Begin(NowMs, 5000);
+	}
+
+	bool ShouldReopen(int64_t NowMs, bool Fresh, int TimeoutMs)
+	{
+		if(Fresh)
+		{
+			m_MissingSince = -1;
+			return false;
+		}
+		if(m_MissingSince < 0 || NowMs < m_MissingSince)
+			m_MissingSince = NowMs;
+		if(NowMs - m_MissingSince < std::max<int>(1500, TimeoutMs))
+			return false;
+		m_MissingSince = NowMs;
+		return true;
+	}
+};
+
 // 启动和关闭由所属主线程串行调用；工作回调不能反向销毁自己的 owner。
 class CQmMediaWorker
 {

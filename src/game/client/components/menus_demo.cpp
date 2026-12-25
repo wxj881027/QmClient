@@ -7,6 +7,7 @@
 #include "qmclient/demo_ui.h"
 #include "qmclient/perf_logging.h"
 #include "qmclient/playback_shortcuts.h"
+#include "qmclient/pose_capture.h"
 #include "qmclient/rank_demo_manifest.h"
 
 #include <base/hash.h>
@@ -35,6 +36,7 @@
 #include <game/client/QmUi/SettingsCard.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
+#include <game/client/QmUi/UiDiscreteSlider.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiKeyHints.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -244,6 +246,14 @@ namespace
 		return true;
 	}
 
+	bool IsScreenshotBrowserFile(const char *pName)
+	{
+		return str_endswith_nocase(pName, ".png") != nullptr ||
+		       str_endswith_nocase(pName, ".jpg") != nullptr ||
+		       str_endswith_nocase(pName, ".jpeg") != nullptr ||
+		       str_endswith_nocase(pName, ".webp") != nullptr;
+	}
+
 	const char *DemoBrowserListColumnLabel(bool BrowsingScreenshots)
 	{
 		return BrowsingScreenshots ? Localize("Screenshot") : Localize("Demo");
@@ -409,7 +419,7 @@ IDemoPlayer *CMenus::PlaybackPlayer() const
 
 bool CMenus::PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting) const
 {
-	return !GameClient()->m_PieMenu.IsActive() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
+	return !Client()->PoseSessionActive() && !GameClient()->m_PieMenu.IsActive() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
 	       (IgnoreKeyboardShortcutSetting || g_Config.m_ClDemoKeyboardShortcuts) && CLineInput::GetActiveInput() == nullptr &&
 	       !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) &&
 	       !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
@@ -515,6 +525,12 @@ const char *CMenus::DemoBrowserBaseFolder() const
 bool CMenus::DemoBrowserBrowsingScreenshots() const
 {
 	return m_DemoBrowserSource == DEMO_BROWSER_SOURCE_SCREENSHOTS;
+}
+
+bool CMenus::DemoBrowserSupportedFile(const char *pName) const
+{
+	return DemoBrowserBrowsingScreenshots() ? IsScreenshotBrowserFile(pName) :
+						  (str_endswith_nocase(pName, ".demo") != nullptr || str_endswith_nocase(pName, ".poses") != nullptr);
 }
 
 void CMenus::SetDemoBrowserSource(EDemoBrowserSource Source)
@@ -1769,7 +1785,7 @@ void CMenus::DemolistApplyEntries(std::vector<qm_demo_list::SEntry> &&vEntries, 
 		const char *pName = Entry.m_Name.c_str();
 		if(str_comp(pName, ".") == 0 ||
 			(str_comp(pName, "..") == 0 && (m_aCurrentDemoFolder[0] == '\0' || (!m_DemolistMultipleStorages && str_comp(m_aCurrentDemoFolder, pBaseFolder) == 0))) ||
-			(!Entry.m_IsDir && !qm_demo_list::IsSupportedFile(pName, DemoBrowserBrowsingScreenshots())))
+			(!Entry.m_IsDir && !DemoBrowserSupportedFile(pName)))
 		{
 			continue;
 		}
@@ -2859,6 +2875,12 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 						IconType = EQmIcon::IMAGE;
 						pIconType = FONT_ICON_IMAGE;
 					}
+					else if(pItem->IsPoseFile())
+					{
+						// .poses 是合影数据，使用人物图标区别于可播放的录像胶片。
+						IconType = EQmIcon::USER;
+						pIconType = FONT_ICON_USER;
+					}
 					else
 					{
 						IconType = EQmIcon::FILM;
@@ -3060,6 +3082,8 @@ void CMenus::RenderDemoBrowserDetails(CUIRect DetailsView)
 		pHeaderLabel = Localize("Loading Demo");
 	else if(pItem->IsDemoFile() && !pItem->m_Valid)
 		pHeaderLabel = Localize("Invalid Demo");
+	else if(pItem->IsPoseFile())
+		pHeaderLabel = Localize("Pose file");
 	else if(DemoBrowserBrowsingScreenshots())
 		pHeaderLabel = Localize("Screenshot");
 	else
@@ -3329,6 +3353,10 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	CUIRect LeftGroup = MainRow;
 	CUIRect RightGroup;
 	int NumExportable = BrowsingScreenshots ? 0 : NumSelectedExportableDemos();
+	bool RenderPose = false;
+#if defined(CONF_VIDEORECORDER)
+	RenderPose = !BrowsingScreenshots && pSelectedItem && !pSelectedItem->m_IsDir && pSelectedItem->IsPoseFile();
+#endif
 	char aBatchLabel[96];
 	str_format(aBatchLabel, sizeof(aBatchLabel), Localize("Batch render (%d)"), NumExportable);
 #if !defined(CONF_VIDEORECORDER)
@@ -3349,7 +3377,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	if(BrowsingScreenshots && HasSingleSelection && pSelectedItem != nullptr && !pSelectedItem->m_IsDir &&
 		(str_endswith_nocase(pSelectedItem->m_aFilename, ".png") != nullptr || str_endswith_nocase(pSelectedItem->m_aFilename, ".webp") != nullptr))
 		NumRightButtons++;
-	if(NumExportable > 0)
+	if(NumExportable > 0 || RenderPose)
 		NumRightButtons++;
 	if(CanDownloadRankDemo)
 		NumRightButtons++;
@@ -3440,10 +3468,10 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			RightGroup.VSplitRight(TightSpacing, &RightGroup, nullptr);
 		SetIconMode(true);
 		static CButtonContainer s_PlayButton;
-		const EQmIcon OpenIcon = pSelectedItem->m_IsDir ? EQmIcon::FOLDER_OPEN : (BrowsingScreenshots ? EQmIcon::IMAGE : EQmIcon::PLAY);
-		const char *pOpenIcon = pSelectedItem->m_IsDir ? FONT_ICON_FOLDER_OPEN : (BrowsingScreenshots ? FONT_ICON_IMAGE : FONT_ICON_PLAY);
+		const EQmIcon OpenIcon = pSelectedItem->m_IsDir ? EQmIcon::FOLDER_OPEN : (BrowsingScreenshots ? EQmIcon::IMAGE : (pSelectedItem->IsPoseFile() ? EQmIcon::USER : EQmIcon::PLAY));
+		const char *pOpenIcon = pSelectedItem->m_IsDir ? FONT_ICON_FOLDER_OPEN : (BrowsingScreenshots ? FONT_ICON_IMAGE : (pSelectedItem->IsPoseFile() ? FONT_ICON_USER : FONT_ICON_PLAY));
 		// 提示文本在点击处理前取好：点击文件夹会在本帧重建列表，之后 pSelectedItem 可能已失效
-		const char *pPlayTooltip = pSelectedItem->m_IsDir ? Localize("Open the selected folder") : (BrowsingScreenshots ? Localize("Open the selected screenshot") : Localize("Play the selected demo"));
+		const char *pPlayTooltip = pSelectedItem->m_IsDir ? Localize("Open the selected folder") : (BrowsingScreenshots ? Localize("Open the selected screenshot") : (pSelectedItem->IsPoseFile() ? Localize("View the selected pose file") : Localize("Play the selected demo")));
 		if(DoButton_Menu_QmIcon(&s_PlayButton, OpenIcon, pOpenIcon, 0, &PlayButton) || WasListboxItemActivated || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER) || (!BrowsingScreenshots && Input()->KeyPress(KEY_P) && !GameClient()->m_GameConsole.IsActive() && !m_DemoSearchInput.IsActive()))
 		{
 			SetIconMode(false);
@@ -3458,6 +3486,14 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 				if(BrowsingScreenshots)
 				{
 					OpenDemoScreenshotViewer(*pSelectedItem);
+				}
+				else if(pSelectedItem->IsPoseFile())
+				{
+					// .poses 没有地图字段：已加载地图就直接打开，没有就先让玩家选一张。
+					char aPosesPath[IO_MAX_PATH_LENGTH];
+					str_format(aPosesPath, sizeof(aPosesPath), "%s/%s", m_aCurrentDemoFolder, pSelectedItem->m_aFilename);
+					QmStartPoseAction(aPosesPath, qm_pose_map::EAction::OPEN, nullptr);
+					return;
 				}
 				else if(Client()->State() == IClient::STATE_ONLINE)
 				{
@@ -3500,6 +3536,9 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 	pSelectedItem = HasSingleSelection ? m_vpFilteredDemos[m_DemolistSelectedIndex] : nullptr;
 	NumSelectedDeletable = NumSelectedDeletableDemos();
 	NumExportable = BrowsingScreenshots ? 0 : NumSelectedExportableDemos();
+#if defined(CONF_VIDEORECORDER)
+	RenderPose = !BrowsingScreenshots && pSelectedItem && !pSelectedItem->m_IsDir && pSelectedItem->IsPoseFile();
+#endif
 	if(CanViewOnline(pSelectedItem))
 	{
 		CUIRect ViewButton;
@@ -3631,7 +3670,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			SetIconMode(false);
 		}
 #endif
-		if(NumExportable > 0)
+		if(NumExportable > 0 || RenderPose)
 		{
 			CUIRect RenderButton;
 			RightGroup.VSplitRight(std::min(ExportWidth, RightGroup.w), &RightGroup, &RenderButton);
@@ -3646,10 +3685,23 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 						     DoButton_Menu_QmIcon(&s_RenderButton, EQmIcon::VIDEO, FONT_ICON_VIDEO, 0, &RenderButton) != 0;
 			if(Clicked)
 			{
+#if defined(CONF_VIDEORECORDER)
+				if(RenderPose)
+				{
+					char aBaseName[IO_MAX_PATH_LENGTH];
+					fs_split_file_extension(pSelectedItem->m_aFilename, aBaseName, sizeof(aBaseName));
+					char aPosesPath[IO_MAX_PATH_LENGTH];
+					str_format(aPosesPath, sizeof(aPosesPath), "%s/%s", m_aCurrentDemoFolder, pSelectedItem->m_aFilename);
+					QmStartPoseAction(aPosesPath, qm_pose_map::EAction::RENDER, aBaseName);
+					return;
+				}
+#endif
 				OpenBrowserDemoExport();
 				return;
 			}
-			GameClient()->m_Tooltips.DoToolTip(&s_RenderButton, &RenderButton, NumExportable > 1 ? aBatchLabel : Localize("Export replay"));
+			GameClient()->m_Tooltips.DoToolTip(&s_RenderButton, &RenderButton,
+				RenderPose ? Localize("Render pose file") : NumExportable > 1 ? aBatchLabel :
+												Localize("Export replay"));
 		}
 	}
 }
@@ -3683,6 +3735,785 @@ void CMenus::PopupConfirmPlayDemo()
 	{
 		Ui()->SetActiveItem(nullptr);
 		return;
+	}
+}
+
+void CMenus::QmRequestPoseMap(const char *pPosesPath, qm_pose_map::EAction Action, const char *pOutputName)
+{
+	// 界面按钮和引擎（Windows 双击 .poses）共用这一条入口：
+	// 先把这次请求记下来，再把玩家带回回放列表，弹窗只负责选择地图。
+	auto &State = m_QmPoseMap;
+	State.m_Selection.Begin(Action, pPosesPath, pOutputName);
+	State.m_IndexStarted = false;
+	State.m_Attempted = false;
+	State.m_aSelectedPath[0] = '\0';
+	State.m_aCachedQuery[0] = '\0';
+	State.m_Input.Clear();
+	State.m_vMatches.clear();
+	State.m_vKnownPaths.clear();
+	State.m_ListBox.ResetScroll();
+	State.m_FocusInput = true;
+	// 弹窗同时提供「预览」和「渲染」，输出选项常显：同一个框里两个动作，不再按入口切换形态。
+	State.m_RenderMode = true;
+	// 选项从配置回填：这三项是玩家的长期偏好，不该每次重选。
+	State.m_RenderOutput = g_Config.m_QmPoseOutput;
+	State.m_RenderScale = qm_pose::NormalizeCaptureScale(g_Config.m_QmPoseCaptureScale);
+	State.m_RenderEntityLayer = g_Config.m_QmPoseEntityLayer != 0;
+	State.m_RenderSharpen = g_Config.m_QmPoseSharpen;
+	if(State.m_RenderMode)
+	{
+		State.m_Selection.SetOutput(State.m_RenderOutput == 1 ? qm_pose_map::EOutput::WEBP : qm_pose_map::EOutput::PNG);
+		State.m_Selection.SetCaptureScale(State.m_RenderScale);
+		State.m_Selection.SetEntityLayer(State.m_RenderEntityLayer);
+	}
+	m_Popup = POPUP_QM_POSE_MAP;
+
+	SetShowStart(false);
+	SetMenuPage(PAGE_DEMOS);
+	// 弹窗要自己吃鼠标和键盘：把菜单切成活跃态，软件光标、输入捕获和热键才会走正常路径。
+	SetActive(true);
+	Ui()->SetActiveItem(nullptr);
+}
+
+void CMenus::QmStartPoseAction(const char *pPosesPath, qm_pose_map::EAction Action, const char *pOutputName)
+{
+	const qm_pose_map::SPlan Plan = qm_pose_map::PlanStart(Action, pPosesPath, pOutputName, Client()->GetCurrentMapPath());
+	// 没有地图就不要硬开：换弹窗让玩家选择，绝不退回 dm1。
+	// 渲染即使已经有地图也要问一句时长（输出是一段视频，不是一帧截图）。
+	if(Plan.m_NeedsSelection || Action == qm_pose_map::EAction::RENDER)
+	{
+		QmRequestPoseMap(pPosesPath, Action, pOutputName);
+		return;
+	}
+	Console()->ExecuteLine(Plan.m_Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED, false);
+	Ui()->SetActiveItem(nullptr);
+	if(Client()->PoseSessionActive())
+	{
+		SetActive(false);
+		// 预览没有时间轴：进来就把控制条叫出来，玩家才知道 Esc 能换取景、拍一张。
+		if(Action == qm_pose_map::EAction::OPEN)
+			m_QmPoseHud.m_Open = true;
+	}
+}
+
+void CMenus::QmConfirmPoseMap(qm_pose_map::EAction Action)
+{
+	auto &State = m_QmPoseMap;
+	State.m_Attempted = true;
+	State.m_Selection.SetAction(Action);
+	std::string Command;
+	// 列表点选过的地图优先用完整路径：输入框里放的是去掉指纹的可读名字，
+	// maps/ 与 downloadedmaps/ 里有同名地图时只看名字无法区分。
+	// 玩家改过输入框（和回填文本不一致）就按他敲的内容重新解析。
+	const char *pInput = State.m_Input.GetString();
+	if(State.m_aSelectedPath[0] != '\0' && str_comp(pInput, State.m_aProgrammaticInput) == 0)
+		pInput = State.m_aSelectedPath;
+	if(State.m_RenderMode)
+	{
+		State.m_Selection.SetOutput(State.m_RenderOutput == 1 ? qm_pose_map::EOutput::WEBP : qm_pose_map::EOutput::PNG);
+		State.m_Selection.SetCaptureScale(State.m_RenderScale);
+		State.m_Selection.SetEntityLayer(State.m_RenderEntityLayer);
+	}
+	// 失败时保持弹窗：输入、列表和当前选中都还在，错误显示在列表下方。
+	if(!State.m_Selection.Confirm(pInput, State.m_vKnownPaths, Command))
+		return;
+
+	m_Popup = POPUP_NONE;
+	State.m_Input.Clear();
+	State.m_vMatches.clear();
+	State.m_vKnownPaths.clear();
+	State.m_aSelectedPath[0] = '\0';
+	State.m_aCachedQuery[0] = '\0';
+	State.m_IndexStarted = false;
+	State.m_Attempted = false;
+	State.m_FocusInput = false;
+	Ui()->SetActiveItem(nullptr);
+	Console()->ExecuteLine(Command.c_str(), IConsole::CLIENT_ID_UNSPECIFIED, false);
+	// 会话真的建立起来了才关菜单：让合影画面/录制画面露出来，而不是继续看着回放列表。
+	if(Client()->PoseSessionActive())
+	{
+		SetActive(false);
+		if(Action == qm_pose_map::EAction::OPEN)
+		{
+			g_Config.m_ClOverlayEntities = State.m_RenderEntityLayer ? 100 : 0;
+			m_QmPoseHud.m_Open = true;
+		}
+	}
+}
+
+void CMenus::QmCancelPoseMap()
+{
+	auto &State = m_QmPoseMap;
+	// 取消必须彻底清空：下一次打开不能沿用这一次的选择。
+	State.m_Selection.Cancel();
+	State.m_Input.Clear();
+	State.m_vMatches.clear();
+	State.m_vKnownPaths.clear();
+	State.m_aSelectedPath[0] = '\0';
+	State.m_aCachedQuery[0] = '\0';
+	State.m_IndexStarted = false;
+	State.m_Attempted = false;
+	State.m_FocusInput = false;
+	m_Popup = POPUP_NONE;
+	Ui()->SetActiveItem(nullptr);
+}
+
+bool CMenus::QmPoseHudActive()
+{
+	// 会话还在、HUD 打开、菜单页没铺上来，三者同时成立才算 HUD 在吃输入。
+	// 弹窗（例如回头改渲染设置）盖在上面时，鼠标和键位让给弹窗；
+	// 抓帧的那几帧也要让位，否则软件光标会被一起拍进照片。
+	return m_QmPoseHud.m_Open && !IsActive() && !QmPoseMapPopupOpen() &&
+	       Client()->PoseSessionActive() && !Client()->PoseCaptureActive();
+}
+
+void CMenus::RenderQmPoseHud(CUIRect MainView)
+{
+	if(!QmPoseHudActive())
+		return;
+
+	auto &State = m_QmPoseHud;
+	auto &PoseMap = m_QmPoseMap;
+
+	// 版式照回放 HUD 的卡片：贴底居中、整张可拖、拖动范围夹在屏幕内。
+	// 高度固定：预览没有时间轴、倍速和切片条，只留名称、信息、取景、动作四行。
+	constexpr float CARD_HEIGHT = 8.0f + 18.0f + 4.0f + 14.0f + 6.0f + 24.0f + 6.0f + 24.0f + 8.0f;
+	const float Width = std::min(560.0f, std::max(0.0f, MainView.w - 24.0f));
+	const CUIRect Base = {MainView.x + (MainView.w - Width) * 0.5f, MainView.y + MainView.h - CARD_HEIGHT - 12.0f, Width, CARD_HEIGHT};
+	CUIRect Card = qm_demo_ui::DraggedPlayerRect(MainView, Base, State.m_PositionOffset.x, State.m_PositionOffset.y);
+	RenderDemoCard(Card);
+	CUiScopedGaussianBlurSuppression BlurSuppression(Ui());
+	State.m_CardRect = Card;
+
+	CUIRect Content = Card;
+	Content.Margin(8.0f, &Content);
+	CUIRect NameBar, InfoBar, ControlsBar, ActionBar;
+	Content.HSplitTop(18.0f, &NameBar, &Content);
+	const CUIRect DragRect = qm_demo_ui::PanelDragRect(Card, NameBar, Ui()->DirectTouchInput());
+	Content.HSplitTop(4.0f, nullptr, &Content);
+	Content.HSplitTop(14.0f, &InfoBar, &Content);
+	Content.HSplitTop(6.0f, nullptr, &Content);
+	Content.HSplitTop(24.0f, &ControlsBar, &Content);
+	Content.HSplitTop(6.0f, nullptr, &Content);
+	Content.HSplitTop(24.0f, &ActionBar, &Content);
+
+	// 拖动整张卡片：和回放 HUD 同一套操作，点空白处拖走，按钮仍然优先拿到点击。
+	{
+		enum EDragOperation
+		{
+			OP_NONE,
+			OP_DRAGGING,
+			OP_CLICKED
+		};
+		if(!QmPoseHudActive())
+			State.m_DragOperation = OP_NONE;
+
+		bool Clicked;
+		bool Abrupted;
+		if(int Result = Ui()->DoDraggableButtonLogic(&State.m_DragOperation, 8, &DragRect, &Clicked, &Abrupted))
+		{
+			if(State.m_DragOperation == OP_NONE && Result == 1)
+			{
+				State.m_DragInitialMouse = Ui()->MousePos();
+				State.m_DragOperation = OP_CLICKED;
+			}
+			if(Clicked || Abrupted)
+				State.m_DragOperation = OP_NONE;
+			if(State.m_DragOperation == OP_CLICKED && length(Ui()->MousePos() - State.m_DragInitialMouse) > 5.0f)
+			{
+				State.m_DragOperation = OP_DRAGGING;
+				State.m_DragInitialMouse -= State.m_PositionOffset;
+			}
+			if(State.m_DragOperation == OP_DRAGGING)
+			{
+				State.m_PositionOffset = Ui()->MousePos() - State.m_DragInitialMouse;
+				const CUIRect Dragged = qm_demo_ui::DraggedPlayerRect(MainView, Base, State.m_PositionOffset.x, State.m_PositionOffset.y);
+				State.m_PositionOffset = vec2(Dragged.x - Base.x, Dragged.y - Base.y);
+			}
+		}
+	}
+
+	// .poses 只带文件名：只取最后一段，标题上不铺一整条绝对路径。
+	const char *pSource = Client()->PoseSource();
+	const char *pSourceName = pSource;
+	for(const char *p = pSource; *p != '\0'; ++p)
+	{
+		if(*p == '/' || *p == '\\')
+			pSourceName = p + 1;
+	}
+
+	// 名称行：左边说明这是预览（不写盘），右边是文件名；X 只收起卡片，不退出会话。
+	CUIRect TitleBar = NameBar;
+	CUIRect CloseButton;
+	TitleBar.VSplitRight(18.0f, &TitleBar, &CloseButton);
+	{
+		static CButtonContainer s_PoseHudCloseButton;
+		if(Ui()->DoButton_QmIcon(&s_PoseHudCloseButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &CloseButton, BUTTONFLAG_LEFT))
+		{
+			State.m_Open = false;
+			State.m_DragOperation = 0;
+			Ui()->SetActiveItem(nullptr);
+		}
+	}
+	{
+		char aTitle[IO_MAX_PATH_LENGTH + 64];
+		str_format(aTitle, sizeof(aTitle), "%s · %s", Localize("Pose preview"), pSourceName[0] != '\0' ? pSourceName : Localize("Poses"));
+		CUIRect Title = TitleBar;
+		SLabelProperties TitleProps;
+		TitleProps.m_MaxWidth = (int)Title.w;
+		TitleProps.m_DisallowNewline = true;
+		TitleProps.m_EllipsisAtEnd = true;
+		TitleProps.m_EnableWidthCheck = false;
+		Ui()->DoLabel(&Title, aTitle, 12.0f, TEXTALIGN_ML, TitleProps);
+	}
+
+	// 信息行：一眼看到「哪张地图、出多大、什么格式」，右侧是当前放大倍数。
+	{
+		const char *pMapPath = Client()->GetCurrentMapPath();
+		const char *pMapName = pMapPath;
+		for(const char *p = pMapPath; *p != '\0'; ++p)
+		{
+			if(*p == '/' || *p == '\\')
+				pMapName = p + 1;
+		}
+		const qm_pose_map::EOutput Output = PoseMap.m_RenderOutput == 1 ? qm_pose_map::EOutput::WEBP : qm_pose_map::EOutput::PNG;
+		const std::string MapLabel = pMapName[0] != '\0' ? qm_pose_map::DisplayName(pMapName) : std::string(Localize("No map"));
+		// 目标尺寸和拍摄走同一份计算：超过像素预算时这里先显示降级后的真实倍数，
+		// 玩家不会以为选了 4x 就真出了 4 倍图。预算与抓帧共用 ConfiguredPixelBudget，
+		// 否则这里按旧的 8K 常量算、实际抓帧按配置算，显示和出图会对不上。
+		const qm_pose::SCaptureSize Captured = qm_pose::ComputeCaptureSize(
+			Graphics()->ScreenWidth(), Graphics()->ScreenHeight(), PoseMap.m_RenderScale,
+			qm_pose::MAX_CAPTURE_DIMENSION, qm_pose::ConfiguredPixelBudget(g_Config.m_QmPoseCaptureMaxMegapixels));
+		const int EffectiveScale = Captured.m_Width > 0 ? Captured.m_Scale : PoseMap.m_RenderScale;
+		const int OutputWidth = Captured.m_Width > 0 ? Captured.m_Width : Graphics()->ScreenWidth();
+		const int OutputHeight = Captured.m_Height > 0 ? Captured.m_Height : Graphics()->ScreenHeight();
+		char aInfo[IO_MAX_PATH_LENGTH + 128];
+		str_format(aInfo, sizeof(aInfo), "%s · %dx · %s · %dx%d", MapLabel.c_str(), EffectiveScale,
+			Output == qm_pose_map::EOutput::WEBP ? "WebP" : "PNG", OutputWidth, OutputHeight);
+
+		CUIRect InfoLeft = InfoBar;
+		CUIRect InfoRight;
+		InfoLeft.VSplitRight(56.0f, &InfoLeft, &InfoRight);
+		SLabelProperties InfoProps;
+		InfoProps.SetColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(0.62f));
+		InfoProps.m_MaxWidth = (int)InfoLeft.w;
+		InfoProps.m_DisallowNewline = true;
+		InfoProps.m_EllipsisAtEnd = true;
+		InfoProps.m_EnableWidthCheck = false;
+		Ui()->DoLabel(&InfoLeft, aInfo, 11.0f, TEXTALIGN_ML, InfoProps);
+
+		char aZoom[32];
+		str_format(aZoom, sizeof(aZoom), "%d%%", (int)(Client()->PoseCameraZoomLevel() * 100.0f + 0.5f));
+		Ui()->DoLabel(&InfoRight, aZoom, 11.0f, TEXTALIGN_MR, InfoProps);
+	}
+
+	// ui_widget 的开关要一份上下文（动画/树/作用域），每帧重建。
+	IUiContext ToggleCtx;
+	ToggleCtx.m_pUi = Ui();
+	ToggleCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
+	ToggleCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
+	ToggleCtx.m_ScopeHash = MakeUiScopeHash("qm_pose_hud");
+	ToggleCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+
+	// 取景行：− / 适配 / + 控制镜头，右侧是「是否显示实体层」的开关（所见即所拍）。
+	{
+		CUIRect Row = ControlsBar;
+		CUIRect EntityButton = {Row.x + Row.w - 158.0f, Row.y, 158.0f, Row.h};
+		CUIRect Left = Row;
+		Left.w = std::max(0.0f, EntityButton.x - 8.0f - Left.x);
+		CUIRect ZoomOut, ZoomIn, FitButton;
+		Left.VSplitLeft(28.0f, &ZoomOut, &Left);
+		Left.VSplitLeft(4.0f, nullptr, &Left);
+		Left.VSplitLeft(28.0f, &ZoomIn, &Left);
+		Left.VSplitLeft(8.0f, nullptr, &Left);
+		FitButton = Left;
+
+		static CButtonContainer s_PoseHudZoomOutButton;
+		static CButtonContainer s_PoseHudZoomInButton;
+		static CButtonContainer s_PoseHudFitButton;
+		if(DoButton_Menu(&s_PoseHudZoomOutButton, "-", 0, &ZoomOut))
+			Client()->PoseCameraZoomBy(1.0f / 1.25f);
+		if(DoButton_Menu(&s_PoseHudZoomInButton, "+", 0, &ZoomIn))
+			Client()->PoseCameraZoomBy(1.25f);
+		if(DoButton_Menu(&s_PoseHudFitButton, Localize("Fit view"), 0, &FitButton))
+			Client()->PoseCameraFit();
+		// 实体层用开关而不是按钮：文案直接问「是否显示实体层」，
+		// 改的就是拍摄时用的 cl_overlay_entities，预览里所见即所拍。
+		CUIRect EntityLabel = EntityButton;
+		CUIRect EntitySwitch;
+		EntityLabel.VSplitRight(36.0f, &EntityLabel, &EntitySwitch);
+		EntitySwitch.HMargin(3.0f, &EntitySwitch);
+		SLabelProperties EntityProps;
+		EntityProps.m_MaxWidth = EntityLabel.w - 4.0f;
+		EntityProps.m_DisallowNewline = true;
+		EntityProps.m_EllipsisAtEnd = true;
+		EntityProps.m_EnableWidthCheck = false;
+		Ui()->DoLabel(&EntityLabel, Localize("Show entity layer"), 11.5f, TEXTALIGN_ML, EntityProps);
+		// Toggle 写的是 0/1，而 cl_overlay_entities 的「开」是 100：用影子值中转。
+		static int s_PoseHudEntityValue = 0;
+		bool EntitiesOn = g_Config.m_ClOverlayEntities != 0;
+		s_PoseHudEntityValue = EntitiesOn ? 1 : 0;
+		if(ui_widget::Toggle(ToggleCtx, &s_PoseHudEntityValue, &EntitiesOn, EntitySwitch, true))
+		{
+			g_Config.m_ClOverlayEntities = EntitiesOn ? 100 : 0;
+			PoseMap.m_RenderEntityLayer = EntitiesOn;
+		}
+	}
+
+	// 动作行：拍一张（留在预览里）/ 渲染（出图即收尾）/ 退出预览。
+	{
+		CUIRect ShotButton, RenderButton, LeaveButton;
+		constexpr float GAP = 8.0f;
+		const float ButtonWidth = (ActionBar.w - GAP * 2.0f) / 3.0f;
+		CUIRect Row = ActionBar;
+		Row.VSplitLeft(ButtonWidth, &ShotButton, &Row);
+		Row.VSplitLeft(GAP, nullptr, &Row);
+		Row.VSplitLeft(ButtonWidth, &RenderButton, &Row);
+		Row.VSplitLeft(GAP, nullptr, &Row);
+		LeaveButton = Row;
+
+		// 输出文件名由会话自己的 .poses 派生：玩家不用再挑一次文件，也不会覆盖别人的图。
+		char aBase[IO_MAX_PATH_LENGTH];
+		str_copy(aBase, pSourceName);
+		char *pDot = nullptr;
+		for(char *p = aBase; *p != '\0'; ++p)
+		{
+			if(*p == '.')
+				pDot = p;
+		}
+		if(pDot != nullptr)
+			*pDot = '\0';
+		if(aBase[0] == '\0')
+			str_copy(aBase, "scene");
+		const qm_pose_map::EOutput Output = PoseMap.m_RenderOutput == 1 ? qm_pose_map::EOutput::WEBP : qm_pose_map::EOutput::PNG;
+		char aOutputName[IO_MAX_PATH_LENGTH];
+		str_format(aOutputName, sizeof(aOutputName), "poses_%s.%s", aBase, qm_pose_map::OutputExtension(Output));
+
+		static CButtonContainer s_PoseHudShotButton;
+		static CButtonContainer s_PoseHudRenderButton;
+		static CButtonContainer s_PoseHudLeaveButton;
+		if(DoButton_Menu(&s_PoseHudShotButton, Localize("Take photo"), 0, &ShotButton))
+			Client()->RequestPoseCapture(aOutputName, PoseMap.m_RenderScale, true, PoseMap.m_RenderSharpen, g_Config.m_ClOverlayEntities != 0);
+		if(DoButton_Menu(&s_PoseHudRenderButton, Localize("Render"), 0, &RenderButton))
+		{
+			State.m_Open = false;
+			Ui()->SetActiveItem(nullptr);
+			Client()->RequestPoseCapture(aOutputName, PoseMap.m_RenderScale, false, PoseMap.m_RenderSharpen, g_Config.m_ClOverlayEntities != 0);
+			return;
+		}
+		if(DoButton_Menu(&s_PoseHudLeaveButton, Localize("Leave preview"), 0, &LeaveButton))
+		{
+			State.m_Open = false;
+			State.m_DragOperation = 0;
+			Ui()->SetActiveItem(nullptr);
+			Console()->ExecuteLine("poses_close", IConsole::CLIENT_ID_UNSPECIFIED, false);
+			return;
+		}
+	}
+}
+
+int CMenus::QmPoseMapScan(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser)
+{
+	auto *pState = static_cast<SQmPoseMapState *>(pUser);
+	if(str_comp(pInfo->m_pName, ".") == 0 || str_comp(pInfo->m_pName, "..") == 0)
+		return 0;
+	if(!IsDir && !QmMapUpload::IsMapFilename(pInfo->m_pName))
+		return 0;
+	QmMapUpload::SMapFile File;
+	if(str_length(pState->m_aFolder) + str_length(pInfo->m_pName) + 2 > (int)sizeof(File.m_aPath))
+		return 0;
+	str_copy(File.m_aFilename, pInfo->m_pName);
+	str_format(File.m_aPath, sizeof(File.m_aPath), "%s/%s", pState->m_aFolder, pInfo->m_pName);
+	File.m_IsDirectory = IsDir != 0;
+	File.m_StorageType = StorageType;
+	pState->m_vEntries.push_back(File);
+	return 0;
+}
+
+void CMenus::PopulateQmPoseMapBrowser()
+{
+	auto &State = m_QmPoseMap;
+	State.m_vEntries.clear();
+	State.m_ListBox.ResetScroll();
+	if(State.m_aFolder[0] == '\0')
+	{
+		// 根列表：只放两个真实存在的目录入口，玩家一眼知道去哪找地图。
+		for(const char *pRoot : {"maps", "downloadedmaps"})
+		{
+			QmMapUpload::SMapFile Folder;
+			str_copy(Folder.m_aFilename, pRoot);
+			str_copy(Folder.m_aPath, pRoot);
+			Folder.m_IsDirectory = true;
+			Folder.m_StorageType = IStorage::TYPE_ALL;
+			State.m_vEntries.push_back(Folder);
+		}
+		return;
+	}
+	QmMapUpload::SMapFile Parent;
+	str_copy(Parent.m_aFilename, "..");
+	str_copy(Parent.m_aPath, State.m_aFolder);
+	Parent.m_IsDirectory = true;
+	Parent.m_StorageType = State.m_StorageType;
+	State.m_vEntries.push_back(Parent);
+	Storage()->ListDirectoryInfo(State.m_StorageType, State.m_aFolder, QmPoseMapScan, &State);
+	std::stable_sort(State.m_vEntries.begin() + 1, State.m_vEntries.end(), [](const QmMapUpload::SMapFile &Left, const QmMapUpload::SMapFile &Right) {
+		if(Left.m_IsDirectory != Right.m_IsDirectory)
+			return Left.m_IsDirectory;
+		const int NameOrder = str_comp_filenames(Left.m_aFilename, Right.m_aFilename);
+		return NameOrder != 0 ? NameOrder < 0 : Left.m_StorageType < Right.m_StorageType;
+	});
+}
+
+int CMenus::QmPoseMapRowCount()
+{
+	const bool Searching = m_QmPoseMap.m_SearchMode && !m_QmPoseMap.m_Input.IsEmpty();
+	return Searching ? (int)m_QmPoseMap.m_vMatches.size() : (int)m_QmPoseMap.m_vEntries.size();
+}
+
+void CMenus::RenderQmPoseMapPopup(CUIRect View)
+{
+	auto &State = m_QmPoseMap;
+	if(!State.m_Selection.Active())
+	{
+		// 请求已被外部结束（例如重复请求后取消）：收起空弹窗，避免留下一个没有内容的框。
+		m_Popup = POPUP_NONE;
+		return;
+	}
+
+	if(!State.m_IndexStarted)
+	{
+		State.m_IndexStarted = true;
+		State.m_Index.Reset(Storage()->NumPaths());
+		State.m_vMatches.clear();
+		State.m_vKnownPaths.clear();
+		State.m_aSelectedPath[0] = '\0';
+		State.m_aCachedQuery[0] = '\0';
+		State.m_aFolder[0] = '\0';
+		State.m_SearchMode = false;
+		State.m_ListBox.ResetScroll();
+		// 默认停在目录浏览：先看到 maps/ 与 downloadedmaps/，而不是一片空列表。
+		PopulateQmPoseMapBrowser();
+		// 当前已加载的地图先填进输入框：直接回车就等于沿用当前地图。
+		const char *pCurrentMap = Client()->GetCurrentMapPath();
+		State.m_Input.Set(pCurrentMap != nullptr ? pCurrentMap : "");
+		str_copy(State.m_aProgrammaticInput, State.m_Input.GetString());
+	}
+
+	// 每帧只扫一个目录：地图目录很大时也不会卡住界面。
+	const bool Scanned = State.m_Index.ScanNext(Storage());
+	const bool QueryChanged = str_comp(State.m_aCachedQuery, State.m_Input.GetString()) != 0;
+	// 玩家自己敲了字才切成跨目录搜索；程序回填（打开时沿用当前地图、点列表项）不算。
+	if(QueryChanged && str_comp(State.m_Input.GetString(), State.m_aProgrammaticInput) != 0)
+		State.m_SearchMode = true;
+	if(Scanned || QueryChanged)
+	{
+		str_copy(State.m_aCachedQuery, State.m_Input.GetString());
+		State.m_vMatches = State.m_Index.Find(State.m_Input.GetString());
+		State.m_vKnownPaths.clear();
+		for(const QmMapUpload::SMapFile &Known : State.m_Index.Find(""))
+			State.m_vKnownPaths.emplace_back(Known.m_aPath);
+	}
+
+	// 空输入永远回到目录浏览：清空输入框不该弹回「全库平铺」。
+	const bool Searching = State.m_SearchMode && !State.m_Input.IsEmpty();
+	// 纵向节奏在本地算一遍并「由可用高度反推列表高度」：
+	// 按钮永远贴在可用区底部、错误行在按钮上方、列表吃掉中间剩下的空间。
+	// 这样即使外壳给的高度比预期小（不同 UI 缩放/窗口尺寸），按钮也不会被挤出可视区。
+	constexpr float BUTTONS_HEIGHT = 26.0f;
+	constexpr float BUTTONS_GAP = 8.0f;
+	// 渲染模式多两行「输出格式 / 分辨率倍数」：盒子和列表一起下移，按钮仍然贴底。
+	const float RenderRowHeight = qm_demo_ui::PoseMapRenderRowsHeight(State.m_RenderMode ? qm_demo_ui::POSE_MAP_RENDER_ROWS : 0);
+	const float FixedAbove = qm_demo_ui::POSE_MAP_HINT_HEIGHT + qm_demo_ui::POSE_MAP_GAP + qm_demo_ui::POSE_MAP_ROW_HEIGHT + RenderRowHeight + qm_demo_ui::POSE_MAP_LIST_GAP;
+	const float FixedBelow = qm_demo_ui::POSE_MAP_ERROR_HEIGHT + qm_demo_ui::POSE_MAP_GAP + BUTTONS_GAP + BUTTONS_HEIGHT;
+	const float ListHeight = std::max(View.h - FixedAbove - FixedBelow, qm_demo_ui::POSE_MAP_ROW_HEIGHT);
+	const float RowTop = View.y + qm_demo_ui::POSE_MAP_HINT_HEIGHT + qm_demo_ui::POSE_MAP_GAP;
+	const float ListTop = RowTop + qm_demo_ui::POSE_MAP_ROW_HEIGHT + RenderRowHeight + qm_demo_ui::POSE_MAP_LIST_GAP;
+	const float ButtonsTop = View.y + View.h - BUTTONS_HEIGHT;
+	const float ErrorTop = ButtonsTop - BUTTONS_GAP - qm_demo_ui::POSE_MAP_ERROR_HEIGHT;
+
+	// 三个按钮并排：取消 / 预览 / 渲染。预览和渲染是两个动作，不再让同一个按钮按上下文改名。
+	CUIRect Buttons, Abort, Preview, Ok, Rest;
+	Buttons = {View.x + 40.0f, ButtonsTop, View.w - 80.0f, 26.0f};
+	const float ButtonSlot = (Buttons.w - 16.0f) / 3.0f;
+	Buttons.VSplitLeft(ButtonSlot, &Abort, &Rest);
+	Rest.VSplitLeft(8.0f, nullptr, &Rest);
+	Rest.VSplitLeft(ButtonSlot, &Preview, &Rest);
+	Rest.VSplitLeft(8.0f, nullptr, &Rest);
+	Ok = Rest;
+
+	// 先画按钮，再画输入框和列表：列表会设置裁剪区，放在后面容易被残留裁剪吃掉。
+	static CButtonContainer s_CancelPoseMapButton;
+	if(DoButton_Menu(&s_CancelPoseMapButton, Localize("Abort"), 0, &Abort) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+	{
+		QmCancelPoseMap();
+		return;
+	}
+	static CButtonContainer s_PreviewPoseMapButton;
+	if(DoButton_Menu(&s_PreviewPoseMapButton, Localize("Preview"), 0, &Preview))
+	{
+		QmConfirmPoseMap(qm_pose_map::EAction::OPEN);
+		return;
+	}
+	static CButtonContainer s_ConfirmPoseMapButton;
+	if(DoButton_Menu(&s_ConfirmPoseMapButton, Localize("Render"), 0, &Ok) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
+	{
+		QmConfirmPoseMap(qm_pose_map::EAction::RENDER);
+		return;
+	}
+
+	// 说明行保持单行：这里只交代「为什么会出现这个框」，不铺第二段文字。
+	CUIRect Hint = {View.x, View.y, View.w, qm_demo_ui::POSE_MAP_HINT_HEIGHT};
+	SLabelProperties HintProps;
+	HintProps.SetColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(0.7f));
+	HintProps.m_MaxWidth = (int)Hint.w;
+	HintProps.m_DisallowNewline = true;
+	HintProps.m_EllipsisAtEnd = true;
+	HintProps.m_EnableWidthCheck = false;
+	Ui()->DoLabel(&Hint, Localize("This pose file does not record a map. Choose the map used for rendering."), 12.0f, TEXTALIGN_ML, HintProps);
+	// 右侧常显当前位置：浏览时是目录，搜索时是搜索范围，玩家不用猜列表里是哪一层。
+	{
+		CUIRect Where = Hint;
+		SLabelProperties WhereProps;
+		WhereProps.SetColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(0.55f));
+		WhereProps.m_MaxWidth = (int)Hint.w * 4 / 10;
+		WhereProps.m_DisallowNewline = true;
+		WhereProps.m_EllipsisAtEnd = true;
+		WhereProps.m_EnableWidthCheck = false;
+		const char *pWhere = Searching ? Localize("Search results") : (State.m_aFolder[0] != '\0' ? State.m_aFolder : Localize("Map folders"));
+		Ui()->DoLabel(&Where, pWhere, 12.0f, TEXTALIGN_MR, WhereProps);
+	}
+
+	// 输入行：左侧固定标签列，右侧输入框与列表行同高，控件节奏跟渲染弹窗一致。
+	CUIRect LabelCol = {View.x, RowTop, 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+	CUIRect InputRect = {View.x + 110.0f, RowTop, View.w - 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+	Ui()->DoLabel(&LabelCol, Localize("Map name or path:"), 12.0f, TEXTALIGN_ML);
+
+	// 错误行常驻高度：报错时列表和按钮不跳动。
+	CUIRect ListArea = {View.x, ListTop, View.w, ListHeight};
+	CUIRect ErrorRow = {View.x, ErrorTop, View.w, qm_demo_ui::POSE_MAP_ERROR_HEIGHT};
+
+	IUiContext InputCtx;
+	InputCtx.m_pUi = Ui();
+	InputCtx.m_pAnim = &GameClient()->UiRuntimeV2()->AnimRuntime();
+	InputCtx.m_pTree = &GameClient()->UiRuntimeV2()->Tree();
+	InputCtx.m_ScopeHash = MakeUiScopeHash("qm_pose_map_input");
+	InputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
+	ui_widget::SInputFieldOptions InputOptions;
+	InputOptions.m_pPlaceholder = Localize("Type a map name or pick one below");
+	InputOptions.m_FontSize = 12.0f;
+	InputOptions.m_Clearable = true;
+	if(State.m_FocusInput)
+	{
+		Ui()->SetActiveItem(&State.m_Input);
+		State.m_FocusInput = false;
+	}
+	ui_widget::InputField(InputCtx, &State.m_Input, InputRect, InputOptions);
+
+	// 输出格式：合影就是一张照片，只做静帧，编码在 PNG / WebP 之间选。
+	if(State.m_RenderMode)
+	{
+		const float FormatTop = RowTop + qm_demo_ui::POSE_MAP_ROW_HEIGHT + qm_demo_ui::POSE_MAP_GAP;
+		CUIRect FormatLabel = {View.x, FormatTop, 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		Ui()->DoLabel(&FormatLabel, Localize("Output:"), 12.0f, TEXTALIGN_ML);
+		const float Gap = qm_demo_ui::POSE_MAP_GAP;
+		const float ButtonWidth = (View.w - 110.0f - Gap * 2.0f) / 3.0f;
+		CUIRect FormatRow = {View.x + 110.0f, FormatTop, View.w - 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		CUIRect PngButton, WebpButton, EntityButton;
+		FormatRow.VSplitLeft(ButtonWidth, &PngButton, &FormatRow);
+		FormatRow.VSplitLeft(Gap, nullptr, &FormatRow);
+		FormatRow.VSplitLeft(ButtonWidth, &WebpButton, &FormatRow);
+		FormatRow.VSplitLeft(Gap, nullptr, &FormatRow);
+		EntityButton = FormatRow;
+		static CButtonContainer s_PosePngButton;
+		static CButtonContainer s_PoseWebpButton;
+		static CButtonContainer s_PoseEntityButton;
+		if(DoButton_Menu(&s_PosePngButton, "PNG", State.m_RenderOutput == 0 ? 1 : 0, &PngButton))
+		{
+			State.m_RenderOutput = 0;
+			g_Config.m_QmPoseOutput = 0;
+		}
+		if(DoButton_Menu(&s_PoseWebpButton, "WebP", State.m_RenderOutput == 1 ? 1 : 0, &WebpButton))
+		{
+			State.m_RenderOutput = 1;
+			g_Config.m_QmPoseOutput = 1;
+		}
+		// 实体层：打开时用实体铺满背景（地图方块就不会出现在合照里）。
+		if(DoButton_Menu(&s_PoseEntityButton, Localize("Entities"), State.m_RenderEntityLayer ? 1 : 0, &EntityButton))
+		{
+			State.m_RenderEntityLayer = !State.m_RenderEntityLayer;
+			g_Config.m_QmPoseEntityLayer = State.m_RenderEntityLayer ? 1 : 0;
+		}
+
+		// 分辨率倍数：输出尺寸 = 窗口渲染尺寸 × 倍数，整幅画面按目标尺寸重新光栅化
+		// （不是把窗口截图放大），因此 Tee 与名字文字的像素量随倍数线性提升。
+		const float ScaleTop = FormatTop + qm_demo_ui::POSE_MAP_ROW_HEIGHT + qm_demo_ui::POSE_MAP_GAP;
+		CUIRect ScaleLabel = {View.x, ScaleTop, 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		Ui()->DoLabel(&ScaleLabel, Localize("Resolution:"), 12.0f, TEXTALIGN_ML);
+		CUIRect ScaleRow = {View.x + 110.0f, ScaleTop, View.w - 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		const float ScaleButtonWidth = (ScaleRow.w - Gap * 2.0f) / 3.0f;
+		static CButtonContainer s_PoseScale1Button;
+		static CButtonContainer s_PoseScale2Button;
+		static CButtonContainer s_PoseScale4Button;
+		static const int s_aPoseScales[] = {1, 2, 4};
+		static const char *const s_apPoseScaleLabels[] = {"1x", "2x", "4x"};
+		CButtonContainer *const apScaleButtons[] = {&s_PoseScale1Button, &s_PoseScale2Button, &s_PoseScale4Button};
+		for(int ScaleIndex = 0; ScaleIndex < 3; ++ScaleIndex)
+		{
+			CUIRect ScaleButton;
+			ScaleRow.VSplitLeft(ScaleButtonWidth, &ScaleButton, &ScaleRow);
+			ScaleRow.VSplitLeft(Gap, nullptr, &ScaleRow);
+			if(DoButton_Menu(apScaleButtons[ScaleIndex], s_apPoseScaleLabels[ScaleIndex], State.m_RenderScale == s_aPoseScales[ScaleIndex] ? 1 : 0, &ScaleButton))
+			{
+				State.m_RenderScale = s_aPoseScales[ScaleIndex];
+				g_Config.m_QmPoseCaptureScale = State.m_RenderScale;
+			}
+		}
+
+		// 锐化只影响出图，和输出格式/倍数同一类，所以放在这里而不是预览 HUD。
+		const float SharpenTop = ScaleTop + qm_demo_ui::POSE_MAP_ROW_HEIGHT + qm_demo_ui::POSE_MAP_GAP;
+		CUIRect SharpenLabel = {View.x, SharpenTop, 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		char aSharpenLabel[64];
+		str_format(aSharpenLabel, sizeof(aSharpenLabel), "%s: %d%%", Localize("Sharpen"), State.m_RenderSharpen);
+		Ui()->DoLabel(&SharpenLabel, aSharpenLabel, 12.0f, TEXTALIGN_ML);
+		CUIRect SharpenRow = {View.x + 110.0f, SharpenTop, View.w - 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		SharpenRow.HMargin(4.0f, &SharpenRow);
+		static ui_widget::SDiscreteSliderState s_PoseSharpenSliderState;
+		static const int s_PoseSharpenSliderId = 0;
+		const IUiContext SharpenCtx = ui_widget::ControlContext(Ui());
+		if(ui_widget::DiscreteSlider(SharpenCtx, &s_PoseSharpenSliderId, s_PoseSharpenSliderState, &State.m_RenderSharpen, 0, 60, SharpenRow))
+			g_Config.m_QmPoseSharpen = State.m_RenderSharpen;
+
+		// 像素预算：超采样撞到显存/编码上限时的降级阈值，只影响这一次出图。
+		// 和输出格式、倍数、锐化同属「出图」参数，所以跟着它们走，
+		// 不放在回放卡片的常驻行上（那个位置会让人以为它管普通截图）。
+		const float BudgetTop = SharpenTop + qm_demo_ui::POSE_MAP_ROW_HEIGHT + qm_demo_ui::POSE_MAP_GAP;
+		CUIRect BudgetLabel = {View.x, BudgetTop, 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		char aBudgetLabel[96];
+		if(g_Config.m_QmPoseCaptureMaxMegapixels > 0)
+			str_format(aBudgetLabel, sizeof(aBudgetLabel), "%s: %d MP", Localize("Pixel budget"), g_Config.m_QmPoseCaptureMaxMegapixels);
+		else
+			str_format(aBudgetLabel, sizeof(aBudgetLabel), "%s: %s", Localize("Pixel budget"), Localize("Unlimited"));
+		Ui()->DoLabel(&BudgetLabel, aBudgetLabel, 12.0f, TEXTALIGN_ML);
+		CUIRect BudgetRow = {View.x + 110.0f, BudgetTop, View.w - 110.0f, qm_demo_ui::POSE_MAP_ROW_HEIGHT};
+		BudgetRow.HMargin(4.0f, &BudgetRow);
+		static ui_widget::SDiscreteSliderState s_PoseBudgetSliderState;
+		static const int s_PoseBudgetSliderId = 0;
+		const IUiContext BudgetCtx = ui_widget::ControlContext(Ui());
+		ui_widget::DiscreteSlider(BudgetCtx, &s_PoseBudgetSliderId, s_PoseBudgetSliderState, &g_Config.m_QmPoseCaptureMaxMegapixels, 0, 300, BudgetRow);
+	}
+
+	const std::vector<QmMapUpload::SMapFile> &vRows = Searching ? State.m_vMatches : State.m_vEntries;
+	// 翻目录会重建列表，遍历结束后 vRows 可能失效：先把「有没有内容」记下来。
+	const bool NoRows = vRows.empty();
+	int SelectedIndex = -1;
+	for(size_t Index = 0; Index < vRows.size(); ++Index)
+	{
+		if(State.m_aSelectedPath[0] != '\0' && str_comp(vRows[Index].m_aPath, State.m_aSelectedPath) == 0)
+			SelectedIndex = (int)Index;
+	}
+
+	State.m_ListBox.SetActive(true);
+	State.m_ListBox.SetWheelOwnerPriority(EUiWheelOwnerPriority::POPUP);
+	State.m_ListBox.SetScrollProfile(EQmScrollProfile::POPUP_LIST);
+	const int VisibleRows = std::max((int)(ListHeight / qm_demo_ui::POSE_MAP_ROW_HEIGHT), 1);
+	State.m_ListBox.DoStart(qm_demo_ui::POSE_MAP_ROW_HEIGHT, (int)vRows.size(), 1, VisibleRows, SelectedIndex, &ListArea, true);
+	for(size_t Index = 0; Index < vRows.size(); ++Index)
+	{
+		const QmMapUpload::SMapFile &File = vRows[Index];
+		const CListboxItem Item = State.m_ListBox.DoNextItem(&File, (int)Index == SelectedIndex);
+		if(!Item.m_Visible)
+			continue;
+		CUIRect Row = Item.m_Rect;
+		Row.VMargin(6.0f, &Row);
+		// 图标列：文件夹与地图分开，.. 用树形图标，和回放列表的语言一致。
+		CUIRect IconRect;
+		Row.VSplitLeft(16.0f, &IconRect, &Row);
+		Row.VSplitLeft(4.0f, nullptr, &Row);
+		if(str_comp(File.m_aFilename, "..") == 0)
+			Ui()->DoLabel_QmIcon(&IconRect, EQmIcon::FOLDER_TREE, FONT_ICON_FOLDER_TREE, 12.0f, TEXTALIGN_ML);
+		else if(File.m_IsDirectory)
+			Ui()->DoLabel_QmIcon(&IconRect, EQmIcon::FOLDER, FONT_ICON_FOLDER, 12.0f, TEXTALIGN_ML);
+		else
+			Ui()->DoLabel_QmIcon(&IconRect, EQmIcon::MAP, FONT_ICON_MAP, 12.0f, TEXTALIGN_ML);
+		SLabelProperties RowProps;
+		RowProps.m_MaxWidth = (int)Row.w;
+		RowProps.m_DisallowNewline = true;
+		RowProps.m_EllipsisAtEnd = true;
+		RowProps.m_EnableWidthCheck = false;
+		// 只显示人能认出来的名字：downloadedmaps 的「名字_指纹.map」在这里退化成名字。
+		const std::string DisplayName = File.m_IsDirectory ? std::string(File.m_aFilename) : qm_pose_map::DisplayName(File.m_aFilename);
+		Ui()->DoLabel(&Row, DisplayName.c_str(), 12.0f, TEXTALIGN_ML, RowProps);
+	}
+	// 必须收尾：DoStart 打开了列表的裁剪区，不 End 的话后面画的东西（错误行、按钮、
+	// 甚至 OnRender 里的软件光标）都会被裁在列表矩形里——这正是「光标只在文件夹区域出现」的原因。
+	// DoEnd 的返回值才是本帧点中的行；DoNextItem 的 m_Selected 只表示调用方把这一行
+	// 标记为选中（它在本帧点击处理之前就算好了），拿它当点击判定会让整个列表都点不动。
+	const int ClickedRow = (int)State.m_ListBox.DoEnd();
+	if(ClickedRow >= 0 && ClickedRow < (int)vRows.size() && ClickedRow != SelectedIndex)
+	{
+		// 翻目录会重建列表，先按值拷一份，之后不能再碰 vRows。
+		const QmMapUpload::SMapFile Entry = vRows[ClickedRow];
+		if(Entry.m_IsDirectory)
+		{
+			if(str_comp(Entry.m_aFilename, "..") == 0)
+				str_copy(State.m_aFolder, qm_pose_map::BrowseParent(State.m_aFolder).c_str());
+			else
+			{
+				str_copy(State.m_aFolder, qm_pose_map::BrowseChild(State.m_aFolder, Entry.m_aFilename).c_str());
+				State.m_StorageType = Entry.m_StorageType;
+			}
+			State.m_SearchMode = false;
+			State.m_aSelectedPath[0] = '\0';
+			State.m_Attempted = false;
+			State.m_Input.Clear();
+			State.m_aProgrammaticInput[0] = '\0';
+			State.m_FocusInput = false;
+			PopulateQmPoseMapBrowser();
+		}
+		else
+		{
+			// 点选地图：记下完整相对路径（同名地图可能有两份），输入框回填人能认出的名字。
+			str_copy(State.m_aSelectedPath, Entry.m_aPath);
+			State.m_Input.Set(qm_pose_map::DisplayName(Entry.m_aFilename).c_str());
+			str_copy(State.m_aProgrammaticInput, State.m_Input.GetString());
+			State.m_Attempted = false;
+			State.m_FocusInput = false;
+		}
+	}
+
+	if(NoRows)
+	{
+		CUIRect Empty = ListArea;
+		Ui()->DoLabel(&Empty, Searching ? Localize("No map matches the typed name") : (State.m_Index.Busy() ? Localize("Scanning the map folders...") : Localize("No .map files in this folder")), 12.0f, TEXTALIGN_MC);
+	}
+
+	char aError[256] = "";
+	if(State.m_Attempted)
+	{
+		switch(State.m_Selection.Status())
+		{
+		case qm_pose_map::EStatus::EMPTY:
+			str_copy(aError, Localize("Type a map name or choose one from the list."));
+			break;
+		case qm_pose_map::EStatus::NOT_FOUND:
+			str_format(aError, sizeof(aError), Localize("No map named '%s' was found in maps/ or downloadedmaps/"), State.m_Input.GetString());
+			break;
+		case qm_pose_map::EStatus::INVALID:
+			str_copy(aError, Localize("This map path cannot be used."));
+			break;
+		case qm_pose_map::EStatus::OK:
+			break;
+		}
+	}
+	if(aError[0] != '\0')
+	{
+		SLabelProperties ErrorProps;
+		ErrorProps.SetColor(ui_token::color::DANGER);
+		ErrorProps.m_MaxWidth = (int)ErrorRow.w;
+		ErrorProps.m_DisallowNewline = true;
+		ErrorProps.m_EllipsisAtEnd = true;
+		ErrorProps.m_EnableWidthCheck = false;
+		Ui()->DoLabel(&ErrorRow, aError, 12.0f, TEXTALIGN_ML, ErrorProps);
 	}
 }
 

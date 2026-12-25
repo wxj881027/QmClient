@@ -98,6 +98,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：统一世界歌词在地图投影下的文字、配色、退场排布、跟随和氛围点缀参数。
 - 唯一实现：`UiTokens.h` 的 `ui_token::world_lyrics`。正文、译文和暗边分别使用 `TEXT`、`TRANSLATION`、`SHADOW`，经典冰蓝和四套双色渐变取 `PALETTES`，预设切换共用 `COLOR_SECONDS`，布局和动效使用同域尺寸、时长及阻尼参数。
+- 世界歌词位置由「歌词」卡片的 `qm_world_lyrics_offset_x` 和 `qm_world_lyrics_offset_y` 控制，默认水平居中、向上 140。`qm_world_lyrics_player_gap` 默认 32，设为 0 关闭避让。`CWorldLyricStack::Update` 使用实际排版边界避开本地或正在观战的人物，保留每句的地图锚点。
 - 禁止的反面写法：在卡片和渲染代理里分别维护世界歌词颜色、尺寸或过渡参数；在全局主题加世界歌词专属颜色开关。
 
 ### 2.1b TClient 页面 Token（TClient page token）
@@ -913,6 +914,18 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：尺寸令牌 `ui_token::cfg_editor::*`；控件高度与字号 `ResolveSettingsContentMetrics`；纯逻辑 `qm_cfg_editor::{CEditHistory, SplitLines, CollectBindRequests, Validate, IssueMessage, ParseKeySlot, CountLines, CaretLineColumn, BuildDocument, SanitizeCfgFileName, BuildCfgPath, IsOwnedCfgPath, ScanCfgTree, ExecRefCfgPath, ExecCommandForPath, RowStepFor, LineHeightFor, RowContentInsetFor, RowTopFor, ApplyQuotePair, CollectExecRefs, ExecsItself, AnalyzeLine, CompletionAt}`；落盘复用 `qm_bind_workshop::SaveCfgFile`；编辑入口 `qm_cfg_editor_ui::HandleInput` 与 `CMenus::RenderSettingsBindCfgEditor`；正文、行号与光标共用 `TextRender` 实测字高、可见墨迹边界和排版原点；双引号自动补对，引号内自由文本沿用命令补全语义；正文滚动走 `CScrollRegion` 覆盖式滚动条，滚轮由该容器独占，多行输入关闭内部滚轮；读文件保留 UTF-8 BOM，写回时原样恢复；保存前比较磁盘正文与 BOM，外部修改时要求先还原；应用通过 `QmConsoleSyntax` 校验后执行 `ExecCommandForPath`。
 
 - 禁止的反面写法：把保存与应用合并成一个动作；在保存失败、磁盘正文已变化或配置仍有诊断时继续执行；丢弃 BOM、撤销历史或已保存文档的编辑现场；为编辑器另写命令解析、补全、语法着色或字节/字形坐标换算；切换文档时静默丢弃未保存正文；给根目录加折叠箭头；无条件为文件行动作列预留宽度；在 UI 层直接写绑定表而绕过 `pApplyBind`；用名义字号推算行步进或让行号槽自行计算滚动；把包含行距的行步进当成光标字框高度；再给行号套一层独立垂直居中，导致数字、正文和光标基线分离；让正文与多行输入同时消费同一滚轮或反转滚动方向；引号内命令完成后仍按自由文本跳过自动空格；在 CFG 绘制期间临时关闭全局动效等级。
+
+### 灵动岛左侧标识（Dynamic island logo）
+
+- 定义：计时器或右侧状态仍在显示且左栏已空时，用轻微呼吸的 Qm 图标补位，宽度足够再显示 QmClient 字样。
+- 唯一实现：`QmHudMediaIslandLogoWidth` 统一计算避让和绘制所需的左栏宽度，`QmHudMediaIslandLogoLayout` 按当前可用宽度排版，使用 `ui_token::island_logo` 和 `CQmTitleBadge::RenderLogo`。
+- 禁止的反面写法：挤占已有信息、移动计时器，或单独为标识显示一个空岛。
+
+### 灵动岛边缘流光（Dynamic island edge glow）
+
+- 定义：主岛切歌、替换通知或展开通关结算时，沿液态外轮廓短暂亮起渐变细边。常驻模式空闲时缓慢转动，减少动效时只改变亮度。
+- 唯一实现：`CHudIslandGlow` 接收当前事件，使用 `UiTokens.h` 的 `ui_token::island_glow` 周期、色标与物理像素尺寸，主岛和结算卡共用同一帧参数。
+- 禁止的反面写法：逐帧按歌词、播放进度或封面加载重播流光，覆盖倒计时颜色，或让结算卡自行重启动画。
 
 ### 3.24 灵动岛换位切片与融合投票（Dynamic island swap slice and vote panel）
 

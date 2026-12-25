@@ -821,6 +821,18 @@ Aim bind
 Air jump
 == Havada zıplama
 
+Alias of poses_close
+== poses_close takma adı
+
+Alias of poses_open
+== poses_open takma adı
+
+Alias of poses_render
+== poses_render takma adı
+
+Alias of poses_video
+== poses_video takma adı
+
 Alignment
 == Hizalama
 
@@ -934,6 +946,9 @@ Also download skins hosted on DDStats, including unapproved ones
 
 Also save the cut replay (.demo)
 == Kırpılan tekrarı da kaydet (.demo)
+
+Always
+== Her zaman
 
 Always show
 == Her zaman göster
@@ -1307,8 +1322,8 @@ Auto greet friend text
 Auto greet friends entering map
 == Haritaya giren arkadaşları otomatik selamla
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== Bir arkadaş katıldığında istemci 1 saniye bekler ve mesaj gönderebildiğinde genel sohbette selam verir. Kuralları katı olan sunucularda selamlama metnini boş bırak.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== Arkadaşın katıldıktan 1 saniye sonra, sohbet kullanılabilir olduğunda genel sohbete selam gönderilir. Özel selam ayarlamak için bir arkadaş seç. Yalnızca özel selamlar göndermek için “Selamlama metni” alanını boş bırak.
 
 Auto login Axiom server
 == Axiom sunucusuna otomatik giriş
@@ -3620,6 +3635,9 @@ Could not read configuration files.
 Could not read configuration package.
 == Yapılandırma paketi okunamadı.
 
+Could not read the lyrics file. Retrying…
+== Şarkı sözleri dosyası okunamadı. Tekrar deneniyor…
+
 Could not read the map file.
 == Harita dosyası okunamadı.
 
@@ -5063,6 +5081,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Dynamic Island özel bağlantı simge rengi
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== Dinamik Ada kenar parıltısı. 0=Kapalı, 1=Parça değiştiğinde, bildirim geldiğinde veya harita bittiğinde, 2=Her zaman
+
 e.g. /Applications/Steam.app
 == örn. /Applications/Steam.app
 
@@ -5098,6 +5119,9 @@ Echo the text
 
 Echo the text in chat window
 == Metni sohbet penceresinde yankıla
+
+Edge glow
+== Kenar parıltısı
 
 Edge margin
 == Kenar boşluğu
@@ -5209,6 +5233,9 @@ Emoticon shadow
 
 Emoticons
 == İfadeler
+
+Empty lyrics received. Retrying…
+== Şarkı sözleri boş geldi. Tekrar deneniyor…
 
 Empty slots still take space, so clear the ones you no longer use.
 == Boş dilimler de yer kaplar; artık kullanmadıklarını temizle.
@@ -6373,6 +6400,9 @@ First finish
 
 First page in console
 == Konsolda ilk sayfa
+
+Fit view
+== Görünümü sığdır
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == Kalabalık sunucularda skor tablosu satırları sabit yükseklikte olur; kalanları görmek için fare tekerleğiyle kaydırın
@@ -8606,6 +8636,9 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == Normal sunucularda kapalı bırakın: otomatik değiştirme silah tuşlarınızı ezer, bu yüzden seçiminiz ateş etmeden değişebilir.
 
+Leave preview
+== Önizlemeden çık
+
 Leave solo split mode
 == Solo bölme modundan çık
 
@@ -8617,6 +8650,9 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Yolu boş bırakırsan otomatik bulunur; yalnızca durum Steam bulunamadı dediğinde doldur.
+
+Leave the pose session
+== Poz oturumundan ayrıl
 
 Left jump
 == Sol zıplama
@@ -9005,6 +9041,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == Şarkı sözleri Dynamic Island'da görünür; bu seçenek açılana kadar gizli kalır.
 
+Lyrics ready
+== Şarkı sözleri hazır
+
+Lyrics request failed. Retrying…
+== Şarkı sözleri isteği başarısız oldu. Tekrar deneniyor…
+
 Lyrics translation
 == Şarkı sözü çevirisi
 
@@ -9149,6 +9191,9 @@ Map folders
 Map name
 == Harita adı
 
+Map name or path:
+== Harita adı veya yolu:
+
 Map not downloaded yet — join the server to preview it
 == Harita henüz indirilmedi. Önizlemek için sunucuya katılın
 
@@ -9274,6 +9319,9 @@ Master server URL to register
 
 Match %d of %d
 == %d / %d eşleşmesi
+
+Match album cover colors
+== Albüm kapağının renklerini kullan
 
 Match by
 == Eşleştirme ölçütü
@@ -10028,6 +10076,9 @@ Negative stability buffer
 Net
 == Net
 
+NetEase Cloud Music
+== NetEase Cloud Music oynatıcısı
+
 Netease hook heartbeat timeout (milliseconds)
 == Netease Hook heartbeat zaman aşımı (milisaniye)
 
@@ -10147,6 +10198,9 @@ Ninja pickup
 
 No
 == Hayır
+
+No .map files in this folder
+== Bu klasörde .map dosyası yok
 
 No ammunition
 == Mermi yok
@@ -10274,6 +10328,15 @@ No login required
 No Logo selected
 == Logo seçilmedi
 
+No map
+== Harita yok
+
+No map matches the typed name
+== Yazılan adla eşleşen harita yok
+
+No map named '%s' was found in maps/ or downloadedmaps/
+== maps/ veya downloadedmaps/ içinde '%s' adlı harita bulunamadı
+
 No map play history yet
 == Henüz harita oynama geçmişi yok
 
@@ -10321,6 +10384,9 @@ No password
 
 No peer
 == Eş yok
+
+No player data. Reconnecting…
+== Oynatıcıdan veri alınamadı. Yeniden bağlanılıyor…
 
 No player nearby
 == Yakınlarda oyuncu yok
@@ -10577,9 +10643,6 @@ Ok
 Old chat style: no tee icons, no background
 == Eski sohbet stili: tee simgesi yok, arka plan yok
 
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
-== Kayıt sınırına ulaşınca eski dosyalar silinir; saklamak istediğin demoyu başka bir yere kopyala.
-
 Old single-segment hook collision line
 == Eski tek parçalı kanca çarpışma çizgisi
 
@@ -10594,6 +10657,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient’ı CCID ile tanıyabilir. QmClient merkez sunucusuyla eşitleme etkilenmez.
+
+On events
+== Olaylarda
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Bir tuş birden çok komut taşıyabilir; tuşu tümden temizlemek yerine Atanmış işlevler altından tek tek sil.
@@ -10630,6 +10696,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 
 Only new QQ notifications appear in game
 == Oyunda yalnızca yeni QQ bildirimleri gösterilir
+
+Only personal greetings
+== Yalnızca özel selamlar
 
 Only save ghost if better than previous record
 == Yalnızca önceki kayıttan daha iyiyse hayalet kaydet
@@ -10928,6 +10997,9 @@ Output switch
 Output voice debug log
 == Ses Hata Ayıklama Günlüğünü Çıktıla
 
+Output:
+== Çıktı:
+
 Overall sponsor title badge color
 == Destekçi unvanı rozetinin genel rengi
 
@@ -11150,6 +11222,9 @@ Personal best pending
 Personal best:
 == Kişisel en iyi:
 
+Personal greeting
+== Özel selam
+
 Personal identities
 == Kişisel kimlikler (Profiles)
 
@@ -11278,6 +11353,9 @@ Pistol
 
 Pistol guide line
 == Tabanca yardımcı çizgisi
+
+Pixel budget
+== Piksel bütçesi
 
 Pixel: Layer Shift
 == Piksel: katman kayması
@@ -11659,6 +11737,30 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == Harici konsol için port.
+
+Pose capture pixel budget in megapixels (0 = unlimited)
+== Poz yakalama piksel bütçesi (megapiksel) (0 = sınırsız)
+
+Pose file
+== Poz dosyası
+
+Pose preview
+== Poz önizlemesi
+
+Pose render fills the background with the entity layer
+== Poz işleme, arka planı varlık katmanıyla doldurur
+
+Pose render output format (0 = png, 1 = webp)
+== Poz işleme çıktı biçimi (0 = png, 1 = webp)
+
+Pose render supersampling scale (1-4)
+== Poz işleme supersampling ölçeği (1-4)
+
+Pose render unsharp mask strength (0 = off)
+== Poz işleme unsharp mask gücü (0 = kapalı)
+
+Poses
+== Pozlar
 
 Position
 == Konum
@@ -12287,6 +12389,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 QQ group: 1076765929 (click to copy)
 == QQ grubu: 1076765929 (kopyalamak için tıklayın)
 
+QQ Music
+== QQ Music oynatıcısı
+
 QQ Music hook heartbeat timeout (milliseconds)
 == QQ Music Hook heartbeat zaman aşımı (milisaniye)
 
@@ -12635,6 +12740,9 @@ Reconnect as new player
 Reconnect in %d sec
 == %d sn sonra yeniden bağlan
 
+Record a MomentCap .poses scene to a video
+== MomentCap .poses sahnesini videoya kaydet
+
 Record chat replays.
 == Sohbet tekrarlarını kaydet.
 
@@ -12929,6 +13037,12 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == Bitişe yaklaştığınızda Tee'nizin adını otomatik olarak değiştirir; böylece bitiş, hazırladığınız adla kaydedilir.
 
+Render
+== Oluştur
+
+Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
+== MomentCap .poses dosyasını ekran görüntüsü olarak işleyin (isteğe bağlı 1-4x supersampling, varlık katmanı, keskinleştirme 0-100)
+
 Render all custom colored feet as white feet skin
 == Tüm özel renkli ayakları beyaz ayak görünümü olarak işle
 
@@ -12961,6 +13075,9 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == Pencere arka plandayken grafikleri işle
+
+Render pose file
+== Poz dosyasını işle
 
 Render preset
 == Render ön ayarı
@@ -13219,6 +13336,9 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == Sıfırlama varsayılanları hemen geri yükler; saklamak istediğin değerleri önceden not al.
+
+Resolution:
+== Çözünürlük:
 
 Resource preview VRAM budget override (MB, 0=auto)
 == Kaynak Önizleme VRAM Bütçe Geçersiz Kılma (MB, 0=Otomatik)
@@ -13643,6 +13763,9 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == Belirsizlik süresini ping'e göre ölçekle (100=1.0x)
 
+Scanning the map folders...
+== Harita klasörleri taranıyor...
+
 Score
 == Skor
 
@@ -13814,6 +13937,9 @@ Search player name
 Search players or clans
 == Oyuncu veya klan ara
 
+Search results
+== Arama sonuçları
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -13900,6 +14026,9 @@ Select export
 
 Select map
 == Harita seç
+
+Select map for the pose file
+== Poz dosyası için harita seç
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14141,6 +14270,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Değiştirme aralığını 0 yapmak zamanlı değişimi durdurur; sıra yalnızca elle ya da haritaya girişte kullanılır.
 
+Set a personal greeting by exact friend name, or clear it with empty text
+== Arkadaşının tam adına özel bir selam ayarla. Silmek için metni boş bırak
+
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == Daveti gönderen oyuncuya verilecek özel yanıtı yaz. Seçtiğin dummy bağlı değilse ana hesabın yanıt verir.
 
@@ -14312,6 +14444,9 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == Sunucu tarayıcısı ad/harita bölünmesinden ad sütununa ayrılan oran (binde)
 
+Sharpen
+== Keskinleştirme
+
 Shield pickup range
 == Kalkan alma menzili
 
@@ -14353,6 +14488,9 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == Başlangıç çizgisini geçtikten sonra en iyi sürenin hayaletini göster
+
+Show a MomentCap .poses file in game (no export)
+== MomentCap .poses dosyasını oyun içinde göster (dışa aktarma yok)
 
 Show a per-character wave on text titles locally
 == Metin unvanlarının harflerini kendi ekranımda dalgalandır
@@ -14605,6 +14743,9 @@ Show entities
 
 Show entities only (hide textures)
 == Yalnızca varlıkları göster (dokuları gizle)
+
+Show entity layer
+== Varlık katmanını göster
 
 Show existing saves
 == Mevcut kayıtları göster
@@ -15286,6 +15427,9 @@ Show the QmClient logo on the title
 
 Show the QmClient logo on the title backdrop
 == Unvan arka planında QmClient logosunu göster
+
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== Dinamik Ada'nın sol tarafı boşken QmClient logosunu göster
 
 Show the reason in name plates
 == İsim plakasında nedeni göster
@@ -16556,6 +16700,9 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == Bilinmeyen sunucu mesajlarını devral
 
+Take photo
+== Fotoğraf çek
+
 Taper trail ends
 == İz uçlarını incelt
 
@@ -17213,6 +17360,9 @@ This is already the current directory
 This is the master switch for all interface animations
 == Tüm arayüz animasyonlarının ana anahtarı
 
+This map path cannot be used.
+== Bu harita yolu kullanılamaz.
+
 This name cannot be used for files and folders
 == Bu isim dosya ve klasörler için kullanılamaz
 
@@ -17227,6 +17377,9 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == Bu oyuncunun klanı yok. Eklemek için 'Oyuncuya göre' seçeneğine geçin.
+
+This pose file does not record a map. Choose the map used for rendering.
+== Bu poz dosyası bir harita kaydetmiyor. İşlemede kullanılacak haritayı seçin.
 
 This save exists, but you are not part of it. 
 == Bu kayıt var, ancak siz bu kaydın parçası değilsiniz.
@@ -17416,6 +17569,9 @@ Timers
 
 Timestamp
 == Zaman damgası
+
+Tint the Dynamic Island glow with the album cover color during playback
+== Çalma sırasında Dinamik Ada parıltısını albüm kapağının baskın rengiyle renklendir
 
 Tiny Tee Size
 == Minik Tee Boyutu
@@ -17981,6 +18137,12 @@ Type
 Type a folder path
 == Klasör yolu yazın
 
+Type a map name or choose one from the list.
+== Bir harita adı yazın veya listeden birini seçin.
+
+Type a map name or pick one below
+== Harita adı yazın veya aşağıdan seçin
+
 Type a word; results filter as you type across cards and config names.
 == Bir sözcük yazın; yazdıkça sonuçlar kartlar ve yapılandırma adları arasında filtrelenir.
 
@@ -18356,6 +18518,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == Güncelleme kaynakları geçici olarak kullanılamıyor
 
+Updated %d s ago
+== %d sn önce güncellendi
+
 Updates
 == Güncellemeler
 
@@ -18587,6 +18752,9 @@ Use your own colors on the frozen ninja skin
 Uses the active action with the current aiming position.
 == Mevcut nişan alma konumuyla etkin eylemi kullanır.
 
+Using community lyrics
+== Şarkı sözleri topluluktan alındı
+
 UTF-8 text, one word per line (max 2 MiB).
 == UTF-8 metni, satır başına bir kelime (en fazla 2 MiB).
 
@@ -18706,6 +18874,9 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
+
+View the selected pose file
+== Seçili poz dosyasını görüntüle
 
 Violet gradient
 == Mor renk geçişi
@@ -18872,17 +19043,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == Otomatik oylamayı tetiklemeden önce bekleme süresi
 
+Waiting for a supported player to start playback
+== Desteklenen bir oynatıcıda çalmanın başlaması bekleniyor
+
 Waiting for local server to start…
 == Yerel sunucunun başlaması bekleniyor…
 
 Waiting for local server to stop…
 == Yerel sunucunun durması bekleniyor…
 
+Waiting for lyrics
+== Şarkı sözleri bekleniyor
+
 Waiting for notification access…
 == Bildirimlere erişim izni bekleniyor…
 
+Waiting for playback position
+== Çalma konumu bekleniyor
+
 Waiting for snapshot
 == Anlık görüntü bekleniyor
+
+Waiting for song ID
+== Şarkı kimliği bekleniyor
+
+Waiting for system media playback
+== Sistemde medya oynatılması bekleniyor
 
 Waiting for the voice WebSocket connection
 == Ses WebSocket bağlantısı bekleniyor
@@ -19292,11 +19478,20 @@ World lyrics atmosphere
 World lyrics color
 == Dünyadaki şarkı sözlerinin rengi
 
+World lyrics height above center
+== Şarkı sözlerinin merkeze göre yüksekliği
+
+World lyrics horizontal offset
+== Şarkı sözlerinin yatay kayması
+
 World lyrics layer
 == Dünyadaki şarkı sözlerinin katmanı
 
 World lyrics opacity
 == Dünyadaki şarkı sözlerinin opaklığı
+
+World lyrics player gap (0 = off)
+== Şarkı sözleriyle oyuncu arası mesafe (0 = kapalı)
 
 World lyrics style
 == Dünyadaki şarkı sözlerinin stili
@@ -19862,6 +20057,10 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == Donmuşken basılı tutulan çekiç ve kanca girişlerini vurgula
+
+[card-wiki]
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
+== Kayıt sınırına ulaşıldığında eski dosyalar silinir; saklamak istediğiniz demoları başka yere kopyalayın. Poz ekran görüntüsü piksel bütçesi burada değil, .poses dosyası render penceresindeki bir çıktı seçeneğidir.
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

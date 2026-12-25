@@ -259,6 +259,33 @@ TEST_F(MusicWorldLyricsRenderer, HudScalingKeepsTheWorldAnchorAndReusesTextDurin
 	ExpectCallerState();
 }
 
+TEST_F(MusicWorldLyricsRenderer, PlayerClearanceMovesBothRowsAtDoubleHudScaleWithoutRebaking)
+{
+	using namespace QmMusicLyrics;
+	SetLine("Original", "Translation", 2);
+	SWorldLyricRenderPass Pass;
+	Pass.m_Scale = 2.0f;
+	const auto Measure = [&] {
+		SGraphicsHudCapture Capture;
+		Capture.m_Measure = true;
+		Device().SetHudCapture(&Capture);
+		Draw(EWorldLyricStyle::CLASSIC, false, Pass);
+		Device().SetHudCapture(nullptr);
+		return Capture;
+	};
+	const auto Before = Measure();
+	ASSERT_TRUE(Before.Visible());
+	const auto Containers = Device().m_Containers;
+	Pass.m_Player = {{40, 90}, 60};
+	const auto After = Measure();
+	ASSERT_TRUE(After.Visible());
+	EXPECT_LT(After.m_Max.y, Before.m_Min.y);
+	EXPECT_NEAR(After.m_Min.x, Before.m_Min.x, 0.01f);
+	EXPECT_EQ(Device().m_Containers, Containers);
+	EXPECT_EQ(m_State.Current().m_Anchor, vec2(40, 80));
+	ExpectCallerState();
+}
+
 TEST_F(MusicWorldLyricsRenderer, SettledHudScaleBakesOnceAtTheActualScreenDensity)
 {
 	using namespace QmMusicLyrics;

@@ -821,6 +821,18 @@ Aim bind
 Air jump
 == 空中二段跳
 
+Alias of poses_close
+== poses_close 的別名
+
+Alias of poses_open
+== poses_open 的別名
+
+Alias of poses_render
+== poses_render 的別名
+
+Alias of poses_video
+== poses_video 的別名
+
 Alignment
 == 對齊
 
@@ -934,6 +946,9 @@ Also download skins hosted on DDStats, including unapproved ones
 
 Also save the cut replay (.demo)
 == 同時儲存裁剪後的重播（.demo）
+
+Always
+== 常駐
 
 Always show
 == 始終顯示
@@ -1307,8 +1322,8 @@ Auto greet friend text
 Auto greet friends entering map
 == 自動問候進圖的好友
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== 重新整理間隔保持幾十秒，避免頻繁請求；自動打招呼在嚴格伺服器上可能被視為刷屏，建議留空。自動跟隨只給固定隊友開。
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== 好友進入地圖 1 秒後，聊天可用時會在公開頻道打招呼。選擇好友可設定專屬問候語。「打招呼文本」留空時，只向設定了專屬問候語的好友打招呼。
 
 Auto login Axiom server
 == 自動登入 Axiom 伺服器帳號
@@ -3620,6 +3635,9 @@ Could not read configuration files.
 Could not read configuration package.
 == 無法讀取配置包。
 
+Could not read the lyrics file. Retrying…
+== 無法讀取歌詞檔案，正在重試…
+
 Could not read the map file.
 == 無法讀取地圖檔案。
 
@@ -5063,6 +5081,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 靈動島連線圖示自訂顏色
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== 靈動島邊緣流光，0=關閉，1=切歌、收到通知或通關時亮起，2=常駐
+
 e.g. /Applications/Steam.app
 == 例如 /Applications/Steam.app
 
@@ -5098,6 +5119,9 @@ Echo the text
 
 Echo the text in chat window
 == 在聊天窗口輸出文本
+
+Edge glow
+== 邊緣流光
 
 Edge margin
 == 貼邊邊距
@@ -5209,6 +5233,9 @@ Emoticon shadow
 
 Emoticons
 == 表情
+
+Empty lyrics received. Retrying…
+== 傳回的歌詞為空，正在重試…
 
 Empty slots still take space, so clear the ones you no longer use.
 == 只保留常用動作，空槽位越少越容易盲選；標籤用兩三個字，命令寫完先在控制檯測試。佈局選自己習慣的方向順序，換佈局後重新記一遍位置。
@@ -6373,6 +6400,9 @@ First finish
 
 First page in console
 == 控制台第一頁
+
+Fit view
+== 適配取景
 
 Fixed-size scoreboard rows with mouse wheel scrolling for crowded servers
 == 滿人伺服器改用固定行高計分板，滾輪翻看其餘玩家
@@ -8606,6 +8636,9 @@ Leave empty to use default prompt
 Leave it off on normal servers: the auto switch overrides your weapon keys, so your pick can change before you shoot.
 == 只在 Gores 伺服器開啟，普通伺服器保持關閉；自動換槍先配合「有額外武器時」使用，確認不會打斷正常切槍。快速輸入如果伺服器報異常就關掉。
 
+Leave preview
+== 離開預覽
+
 Leave solo split mode
 == 退出單刷模式
 
@@ -8617,6 +8650,9 @@ Leave the old Tee and reconnect with a fresh port and temporary timeout codes
 
 Leave the path empty to auto-detect; fill it in only when the status says "Steam not found".
 == Steam 版或需要計時就開啟；便攜版可以關閉。自動探測失敗時再手動填路徑，換盤後重新探測。
+
+Leave the pose session
+== 離開姿態會話
 
 Left jump
 == 左跳
@@ -9005,6 +9041,12 @@ Lyrics language (0=Original, 1=Translation, 2=Original and translation)
 Lyrics live in the Dynamic Island, so they stay hidden until that option is on.
 == 只啟用實際使用的音樂源，減少後臺連線；歌詞島寬度跟隨主島時更適合窄屏。唱歌和哼唱在公共伺服器上容易刷屏，預設關閉。
 
+Lyrics ready
+== 歌詞已就緒
+
+Lyrics request failed. Retrying…
+== 歌詞請求失敗，正在重試…
+
 Lyrics translation
 == 歌詞譯文
 
@@ -9149,6 +9191,9 @@ Map folders
 Map name
 == 地圖名稱
 
+Map name or path:
+== 地圖名稱或路徑：
+
 Map not downloaded yet — join the server to preview it
 == 地圖尚未下載，進入伺服器下載後即可預覽
 
@@ -9274,6 +9319,9 @@ Master server URL to register
 
 Match %d of %d
 == 匹配 %d/%d
+
+Match album cover colors
+== 跟隨專輯封面配色
 
 Match by
 == 匹配類型
@@ -10028,6 +10076,9 @@ Negative stability buffer
 Net
 == 淨擊殺
 
+NetEase Cloud Music
+== 網易雲音樂
+
 Netease hook heartbeat timeout (milliseconds)
 == 網易雲音樂 Hook 心跳逾時時間（毫秒）
 
@@ -10147,6 +10198,9 @@ Ninja pickup
 
 No
 == 否
+
+No .map files in this folder
+== 這個資料夾裡沒有 .map 檔案
 
 No ammunition
 == 彈藥耗盡
@@ -10274,6 +10328,15 @@ No login required
 No Logo selected
 == 尚未選擇 Logo
 
+No map
+== 無地圖
+
+No map matches the typed name
+== 沒有符合輸入的地圖
+
+No map named '%s' was found in maps/ or downloadedmaps/
+== 在 maps/ 和 downloadedmaps/ 裡沒有找到名為「%s」的地圖
+
 No map play history yet
 == 暫無地圖遊玩歷史
 
@@ -10321,6 +10384,9 @@ No password
 
 No peer
 == 暫無對端
+
+No player data. Reconnecting…
+== 未收到播放器資料，正在重新連線…
 
 No player nearby
 == 沒有玩家在準心附近
@@ -10577,9 +10643,6 @@ Ok
 Old chat style: no tee icons, no background
 == 舊的聊天風格：無球座，無背景
 
-Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else.
-== 達到儲存上限後舊檔案會被刪掉，想留的回放記得另存一份。
-
 Old single-segment hook collision line
 == 舊版單段鉤索碰撞線
 
@@ -10594,6 +10657,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 在 0.6 伺服器上，其他用戶端和部分伺服器清單可透過 CCID 識別你使用的 QmClient。此開關不影響 QmClient 中心伺服器同步。
+
+On events
+== 事件觸發
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 一個鍵放多條命令時先確認順序，避免後一條覆蓋前一條的狀態；改鍵後到總覽裡檢查衝突。組合鍵不要和系統快捷鍵衝突。
@@ -10630,6 +10696,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 
 Only new QQ notifications appear in game
 == 遊戲中只顯示新收到的 QQ 通知
+
+Only personal greetings
+== 只發專屬問候
 
 Only save ghost if better than previous record
 == 只保存比之前記錄更好的鬼魂。
@@ -10928,6 +10997,9 @@ Output switch
 Output voice debug log
 == 輸出語音調試日誌
 
+Output:
+== 輸出：
+
 Overall sponsor title badge color
 == 贊助頭銜整體顏色
 
@@ -11150,6 +11222,9 @@ Personal best pending
 Personal best:
 == 個人最佳：
 
+Personal greeting
+== 專屬問候語
+
 Personal identities
 == 個人身分（Profiles）
 
@@ -11278,6 +11353,9 @@ Pistol
 
 Pistol guide line
 == 手槍輔助線
+
+Pixel budget
+== 像素預算
 
 Pixel: Layer Shift
 == 像素風：層移
@@ -11659,6 +11737,30 @@ Port for server info connection to server (0=random, >=1024 sets manual port)
 
 Port for the external console.
 == 用於外部控制台的端口
+
+Pose capture pixel budget in megapixels (0 = unlimited)
+== 姿態擷取像素預算（百萬像素）（0 = 不限）
+
+Pose file
+== 合影檔案
+
+Pose preview
+== 合影預覽
+
+Pose render fills the background with the entity layer
+== 姿態渲染用實體層填充背景
+
+Pose render output format (0 = png, 1 = webp)
+== 姿態渲染輸出格式（0 = png，1 = webp）
+
+Pose render supersampling scale (1-4)
+== 姿態渲染超取樣倍率（1-4）
+
+Pose render unsharp mask strength (0 = off)
+== 姿態渲染銳利化遮罩強度（0 = 關閉）
+
+Poses
+== 姿態
 
 Position
 == 位置
@@ -12287,6 +12389,9 @@ QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 QQ group: 1076765929 (click to copy)
 == QQ 群：1076765929（點擊複製）
 
+QQ Music
+== QQ 音樂
+
 QQ Music hook heartbeat timeout (milliseconds)
 == QQ 音樂 Hook 心跳逾時時間（毫秒）
 
@@ -12635,6 +12740,9 @@ Reconnect as new player
 Reconnect in %d sec
 == %d 秒後重新連接
 
+Record a MomentCap .poses scene to a video
+== 將 MomentCap .poses 場景錄製為影片
+
 Record chat replays.
 == 錄製聊天回放
 
@@ -12929,6 +13037,12 @@ Renamed
 Renames your Tee automatically when you get close to the finish, so the finish is recorded under the name you prepared.
 == 靠近終點時自動幫你的 Tee 改名，讓這次終點成績記在你事先準備好的名字下。
 
+Render
+== 渲染
+
+Render a MomentCap .poses file as a screenshot (optional 1-4x supersampling, entity overlay, sharpen 0-100)
+== 將 MomentCap .poses 檔案渲染為截圖（可選 1-4 倍超取樣、實體層疊加、銳利化 0-100）
+
 Render all custom colored feet as white feet skin
 == 將所有自定義腳部顏色渲染為白色
 
@@ -12961,6 +13075,9 @@ Render ghosts as circles instead of Tee
 
 Render graphics when window is in background
 == 視窗在背景時仍渲染畫面
+
+Render pose file
+== 算繪合影檔案
 
 Render preset
 == 渲染預設
@@ -13219,6 +13336,9 @@ Reset zone tuning in zone x or in all zones
 
 Resetting restores defaults immediately, so note down values you want to keep.
 == 重置前先匯出配置或記下關鍵項；一次只重置確定不要的改動，尤其是畫面、按鍵和網路相關變數，避免把整套手感清掉。
+
+Resolution:
+== 解析度：
 
 Resource preview VRAM budget override (MB, 0=auto)
 == 資源預覽顯存預算覆蓋（MB，0=自動）
@@ -13643,6 +13763,9 @@ Scale the existing faded opacity of paused tees and their nameplates in water or
 Scale uncertainty duration by ping (100=1.0x)
 == 按 ping 比例縮放不確定性時長（100=1.0 倍）
 
+Scanning the map folders...
+== 正在掃描地圖目錄……
+
 Score
 == 分數
 
@@ -13814,6 +13937,9 @@ Search player name
 Search players or clans
 == 搜尋玩家或戰隊
 
+Search results
+== 搜尋結果
+
 Search settings by title, feature, or keyword
 == Search settings by title, feature, or keyword
 
@@ -13900,6 +14026,9 @@ Select export
 
 Select map
 == 選擇地圖
+
+Select map for the pose file
+== 為合影檔案選擇地圖
 
 Select the country flag for each player
 == Select the country flag for each player
@@ -14141,6 +14270,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == 間隔設在 30 秒以上，避免跑圖中頻繁換膚分散注意；只想手動換膚時把間隔設為 0，保留佇列用於進圖隨機。
 
+Set a personal greeting by exact friend name, or clear it with empty text
+== 依好友完整暱稱設定專屬問候語，留空即可清除
+
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == 填寫傳給邀請人的私訊內容。選用分身回覆時，若分身未連線，就由主帳號回覆。
 
@@ -14312,6 +14444,9 @@ Share name plate offsets between own tee and dummy (0=separate)
 Share of the server browser name/map split given to the name column (per mille)
 == 伺服器瀏覽器名稱/地圖分欄中分配給名稱列的千分比
 
+Sharpen
+== 銳利化
+
 Shield pickup range
 == 護盾拾取範圍
 
@@ -14353,6 +14488,9 @@ Show a fixed HUD reference with fractional coordinates for takeoff and double ju
 
 Show a ghost of your best time after crossing the start line
 == 越過起跑線後顯示最佳成績的殘影
+
+Show a MomentCap .poses file in game (no export)
+== 在遊戲中檢視 MomentCap .poses 檔案（不匯出）
 
 Show a per-character wave on text titles locally
 == 在本機為文字頭銜顯示逐字波動
@@ -14605,6 +14743,9 @@ Show entities
 
 Show entities only (hide textures)
 == 使用實體層預覽（隱藏貼圖）
+
+Show entity layer
+== 顯示實體層
 
 Show existing saves
 == 查看已有存檔
@@ -15286,6 +15427,9 @@ Show the QmClient logo on the title
 
 Show the QmClient logo on the title backdrop
 == 在頭銜底圖上顯示 QmClient 標誌
+
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== 靈動島左側空白時顯示 QmClient 標誌
 
 Show the reason in name plates
 == 名牌上顯示敵意原因
@@ -16556,6 +16700,9 @@ Take over server messages not matching any known category (displayed as raw text
 Take over unknown server messages
 == 接管未知伺服器訊息
 
+Take photo
+== 拍一張
+
 Taper trail ends
 == 軌跡末端漸細
 
@@ -17213,6 +17360,9 @@ This is already the current directory
 This is the master switch for all interface animations
 == 這是所有介面動畫的總開關
 
+This map path cannot be used.
+== 這個地圖路徑不能使用。
+
 This name cannot be used for files and folders
 == 此名稱不能用於文件和文件夾
 
@@ -17227,6 +17377,9 @@ This person has disabled receiving whispers
 
 This player has no clan. Switch to By player to add them.
 == 該玩家沒有戰隊，請切換為「按玩家」新增
+
+This pose file does not record a map. Choose the map used for rendering.
+== 該合影檔案沒有記錄地圖，請選擇用於渲染的地圖。
 
 This save exists, but you are not part of it. 
 == 這個存檔存在，但你不在其中。
@@ -17416,6 +17569,9 @@ Timers
 
 Timestamp
 == 時間戳
+
+Tint the Dynamic Island glow with the album cover color during playback
+== 播放音樂時，以專輯封面主色為靈動島流光著色
 
 Tiny Tee Size
 == 迷你 Tee 大小
@@ -17981,6 +18137,12 @@ Type
 Type a folder path
 == 輸入資料夾路徑
 
+Type a map name or choose one from the list.
+== 請先填寫地圖名或從列表中選擇。
+
+Type a map name or pick one below
+== 輸入地圖名，或在下方選擇
+
 Type a word; results filter as you type across cards and config names.
 == 搜尋框對卡片標題、功能名稱、配置變數名和別名做實時匹配，輸入即過濾結果；查詢會忽略常見問句詞，並支援按配置名直接定位。它不修改任何設定。
 
@@ -18356,6 +18518,9 @@ Update ready to install
 Update sources are temporarily unavailable
 == 更新來源暫時無法使用
 
+Updated %d s ago
+== %d 秒前更新
+
 Updates
 == 更新次數
 
@@ -18587,6 +18752,9 @@ Use your own colors on the frozen ninja skin
 Uses the active action with the current aiming position.
 == 使用當前動作配合目前的瞄準位置。
 
+Using community lyrics
+== 正在使用社群歌詞
+
 UTF-8 text, one word per line (max 2 MiB).
 == UTF-8 文字，每行一個詞（最大 2 MiB）。
 
@@ -18706,6 +18874,9 @@ View the developers, contributors, and project links
 
 View the people supporting QmClient development
 == View the people supporting QmClient development
+
+View the selected pose file
+== 檢視選取的合影檔案
 
 Violet gradient
 == 紫羅蘭漸層
@@ -18872,17 +19043,32 @@ Wait time before a player can rejoin after being voted to spectators (in minutes
 Wait time before triggering auto vote
 == 觸發自動投票前的等待時間
 
+Waiting for a supported player to start playback
+== 等待支援的播放器開始播放
+
 Waiting for local server to start…
 == 正在等待本地伺服器啟動…
 
 Waiting for local server to stop…
 == 正在等待本地伺服器停止…
 
+Waiting for lyrics
+== 等待取得歌詞
+
 Waiting for notification access…
 == 正在等候通知存取授權…
 
+Waiting for playback position
+== 等待播放進度
+
 Waiting for snapshot
 == 等待快照
+
+Waiting for song ID
+== 等待辨識歌曲 ID
+
+Waiting for system media playback
+== 等待系統媒體開始播放
 
 Waiting for the voice WebSocket connection
 == 正在等待語音 WebSocket 連線
@@ -19292,11 +19478,20 @@ World lyrics atmosphere
 World lyrics color
 == 世界歌詞配色
 
+World lyrics height above center
+== 世界歌詞距中心高度
+
+World lyrics horizontal offset
+== 世界歌詞水平偏移
+
 World lyrics layer
 == 世界歌詞圖層
 
 World lyrics opacity
 == 世界歌詞透明度
+
+World lyrics player gap (0 = off)
+== 世界歌詞與角色間距（0 關閉避讓）
 
 World lyrics style
 == 世界歌詞風格
@@ -19862,6 +20057,10 @@ Enable a music source to display its lyrics.
 [card-wiki]
 Highlight held hammer and hook inputs while frozen
 == 凍結時高亮你按住的錘子和鉤子輸入。
+
+[card-wiki]
+Old files are deleted once the save limit is reached, so copy any demo you want to keep somewhere else. The pose screenshot pixel budget is not here: it is a render option in the .poses file dialog.
+== 先設一個有限的保留數量，避免長期對局把磁碟寫滿；想留的 demo 及時複製到別處。水印只在分享截圖時需要，日常截圖可以關掉。
 
 [card-wiki]
 Own includes your main tee and dummy. Other players must be on your team and require server preinput support.

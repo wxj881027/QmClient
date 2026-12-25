@@ -3,6 +3,7 @@
 #include "music_lyrics_display.h"
 
 #include <base/secure.h>
+#include <base/str.h>
 #include <base/time.h>
 
 #include <engine/client.h>
@@ -16,6 +17,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -121,8 +123,9 @@ void CQmLyricsPresentation::OnRender()
 		Settings.m_Title = pSong && !pSong->m_Title.empty() ? std::string_view(pSong->m_Title) : Media.m_aTitle;
 		Settings.m_Artist = pSong && !pSong->m_Artist.empty() ? std::string_view(pSong->m_Artist) : Media.m_aArtist;
 		const auto &Camera = GameClient()->m_Camera;
-		const vec2 Anchor = Camera.m_Center + vec2(0.0f, -ui_token::world_lyrics::ABOVE_CAMERA * Camera.m_Zoom);
-		m_WorldLyrics.Update(true, SourceId, Source, g_Config.m_QmLyricsLanguage, Anchor, Now, Settings);
+		Settings.m_Offset = vec2(g_Config.m_QmWorldLyricsOffsetX, -g_Config.m_QmWorldLyricsOffsetY);
+		Settings.m_Zoom = Camera.m_Zoom;
+		m_WorldLyrics.Update(true, SourceId, Source, g_Config.m_QmLyricsLanguage, Camera.m_Center, Now, Settings);
 	}
 	else
 		m_WorldLyrics.Update(false, 0, {}, 0, vec2(0.0f, 0.0f), Now);
@@ -138,8 +141,15 @@ void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer La
 		Client()->State() != IClient::STATE_ONLINE || static_cast<EWorldLyricLayer>(g_Config.m_QmWorldLyricsLayer) != Layer)
 		return;
 	const auto Capture = GameClient()->m_HudEditor.CaptureWorld("world_lyrics");
-	const SWorldLyricRenderPass Pass{Layer, Layer, true, nullptr, g_Config.m_QmWorldLyricsOpacity / 100.0f, Capture.Scale()};
+	SWorldLyricRenderPass Pass{Layer, Layer, true, nullptr, g_Config.m_QmWorldLyricsOpacity / 100.0f, Capture.Scale()};
 	const auto &Camera = GameClient()->m_Camera;
+	const auto &Snap = GameClient()->m_Snap;
+	const int Target = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
+	if(g_Config.m_QmWorldLyricsPlayerGap > 0 && Target >= 0 && Target < MAX_CLIENTS && Snap.m_aCharacters[Target].m_Active)
+	{
+		Pass.m_Player.m_Center = GameClient()->m_aClients[Target].m_RenderPos;
+		Pass.m_Player.m_Radius = CCharacterCore::PhysicalSize() * 0.5f + g_Config.m_QmWorldLyricsPlayerGap * Camera.m_Zoom;
+	}
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,
 		Camera.m_Center, Camera.m_Zoom, Camera.m_Zooming || GameClient()->m_HudEditor.IsActive(), time_get() / static_cast<double>(time_freq()),
 		static_cast<EWorldLyricStyle>(g_Config.m_QmWorldLyricsStyle), g_Config.m_QmWorldLyricsEffects != 0, Pass);
@@ -186,6 +196,59 @@ void CQmLyricsPresentation::OnStateChange(int NewState, int OldState)
 	OnReset();
 }
 
+void CQmLyricsPresentation::DescribeLyrics(char *pBuffer, size_t BufferSize) const
+{
+	int SourceId;
+	const auto Raw = RawSource(SourceId);
+	const auto Source = m_CommunityLyrics.Apply(SourceId, Raw);
+	const auto &Media = GameClient()->m_SystemMediaControls;
+	const auto &Integration = GameClient()->m_MusicLyricsIntegration;
+	const char *pStatus = nullptr;
+	char aDetail[512] = {};
+	if(Source.m_pData && Source.m_pData != Raw.m_pData)
+		pStatus = Localize("Using community lyrics");
+	else if(SourceId == static_cast<int>(EQmMusicSource::NETEASE))
+	{
+		CSystemMediaControls::SState State;
+		QmNeteaseHook::SSnapshotV5 Snapshot;
+		if(!Media.GetStateSnapshot(State) || !State.m_Playing)
+			pStatus = Localize("Waiting for system media playback");
+		else if(!Media.GetNeteaseSnapshot(Snapshot))
+			pStatus = Localize("No player data. Reconnecting…");
+	}
+	else if(SourceId == static_cast<int>(EQmMusicSource::QQMUSIC))
+	{
+		Integration.GetStatus(aDetail, sizeof(aDetail));
+		const std::string_view Detail(aDetail);
+		if(Integration.RetryingLyricFile())
+			pStatus = Localize("Could not read the lyrics file. Retrying…");
+		else if(Detail == "QQ Music lyrics are unavailable")
+			pStatus = Localize("Lyrics request failed. Retrying…");
+		else if(Detail == "QQ Music returned empty lyrics")
+			pStatus = Localize("Empty lyrics received. Retrying…");
+		else if(Detail == "Waiting for QQ Music" || Detail == "Waiting for QQ Music playback")
+			pStatus = Localize("Waiting for system media playback");
+		else if(Detail == "Waiting for QQ Music song identity" || Source.m_CatalogId.starts_with("qqmusic:pending:"))
+			pStatus = Localize("Waiting for song ID");
+		else if(!Detail.empty())
+			pStatus = aDetail;
+		else if(Integration.WaitingForSnapshot())
+			pStatus = Localize("No player data. Reconnecting…");
+	}
+	if(!pStatus)
+	{
+		if(!Source.m_SongId)
+			pStatus = Localize("Waiting for song ID");
+		else if(Source.m_PositionMs < 0 && Source.m_Original.empty())
+			pStatus = Localize("Waiting for playback position");
+		else if(!Source.m_Active || (!Source.m_pData && Source.m_Original.empty()))
+			pStatus = Localize("Waiting for lyrics");
+		else
+			pStatus = Localize("Lyrics ready");
+	}
+	str_copy(pBuffer, pStatus, BufferSize);
+}
+
 QmMusicLyrics::SSourceSnapshot CQmLyricsPresentation::RawSource(int &SourceId) const
 {
 	const auto Active = GameClient()->m_MusicAppWatcher.ActiveSource();
@@ -193,7 +256,7 @@ QmMusicLyrics::SSourceSnapshot CQmLyricsPresentation::RawSource(int &SourceId) c
 	switch(Active)
 	{
 	case EQmMusicSource::NETEASE:
-		return GameClient()->m_NeteaseIntegration.LyricsSnapshot();
+		return QmMusicLyrics::ResolveWorldLyric(GameClient()->m_NeteaseIntegration.LyricsSnapshot());
 	case EQmMusicSource::SODA:
 	case EQmMusicSource::KUGOU:
 	case EQmMusicSource::QQMUSIC:
@@ -252,8 +315,9 @@ void CQmLyricsPresentation::OnUpdate()
 	{
 		int SourceId;
 		const auto Raw = RawSource(SourceId);
+		// 预览只读当前结果，不启动或延长游戏内的取词任务。
 		const bool NeedsLyrics = (g_Config.m_QmWorldLyrics && g_Config.m_QmWorldLyricsOpacity) || g_Config.m_QmLyricsInMediaIsland ||
-					 g_Config.m_QmSinging || g_Config.m_QmHumming || m_LastPreviewTick != 0;
+					 g_Config.m_QmSinging || g_Config.m_QmHumming;
 		m_CommunityLyrics.Update(SourceId, Raw, NeedsLyrics,
 			time_get() / (time_freq() / 1000), Storage(), Engine(), Http());
 		const auto Source = m_CommunityLyrics.Apply(SourceId, Raw);

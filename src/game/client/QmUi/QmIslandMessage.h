@@ -41,6 +41,7 @@ struct SQmIslandMessageMotion
 {
 	SHudMediaIslandBlobSpring m_Spring;
 	int64_t m_VisibleSince = -1;
+	int64_t m_MessageStart = -1;
 	int64_t m_LastTick = -1;
 	bool m_Reduced = false;
 
@@ -51,6 +52,7 @@ struct SQmIslandMessageMotion
 			*this = {};
 			return;
 		}
+		m_MessageStart = Message.m_Start;
 		if(m_VisibleSince != Message.m_VisibleSince || Now < m_LastTick)
 		{
 			m_Spring = {};

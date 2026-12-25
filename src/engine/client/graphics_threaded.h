@@ -1474,7 +1474,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	std::shared_ptr<screenshot_save::CCompletionQueue> m_pScreenshotCompletions;
 	FScreenshotCallback m_pfnScreenshotCallback;
 	FScreenshotProcessor m_pfnScreenshotProcessor;
-	// 离屏帧状态：目标失效表示当前没有离屏帧在渲染。
+	// 合影超采样静帧的离屏帧状态：目标失效表示当前没有离屏帧在渲染。
 	CRenderTargetHandle m_OffscreenFrameTarget;
 	int m_OffscreenFrameWidth = 0;
 	int m_OffscreenFrameHeight = 0;

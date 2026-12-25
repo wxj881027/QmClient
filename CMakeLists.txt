@@ -4274,6 +4274,7 @@ if(CLIENT)
     components/qmclient/hud_map_progress.cpp
     components/qmclient/hud_map_progress.h
     components/qmclient/hud_weapon_bar_anim.h
+    components/qmclient/hud_island_glow.h
     components/qmclient/hud_island_soft_body.h
     components/qmclient/player_state_hud_bounds.h
     components/qmclient/modes.cpp
@@ -4548,6 +4549,10 @@ if(CLIENT)
     components/qmclient/statusbar_items.h
     components/qmclient/warlist_model.cpp
     components/qmclient/warlist_model.h
+    components/qmclient/pose_file.cpp
+    components/qmclient/pose_file.h
+    components/qmclient/pose_scene.cpp
+    components/qmclient/pose_scene.h
     components/qmclient/player_display_privacy.h
     components/qmclient/update_version.h
     components/qmclient/update_manifest.cpp
@@ -5834,7 +5839,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_rank_demo_cache_test.cpp
     src/test/integration/qmclient/music/netease_shared_memory_readonly_test.cpp
     src/test/integration/qmclient/client/qm_screenshot_image_job_test.cpp
-    src/test/integration/qmclient/client/qm_screenshot_save_test.cpp
+    src/test/integration/qmclient/client/qm_pose_capture_save_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_text_cache_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_layout_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_coordinates_test.cpp
@@ -6266,6 +6271,11 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_demo_display_test.cpp
     src/test/unit/qmclient/client/qm_demo_ui_test.cpp
     src/test/unit/client/qm_demo_browser_metadata_order_test.cpp
+    src/test/unit/qmclient/client/qm_pose_file_test.cpp
+    src/test/unit/qmclient/client/qm_pose_scene_test.cpp
+    src/test/unit/qmclient/client/qm_pose_map_test.cpp
+    src/test/unit/qmclient/client/qm_pose_capture_test.cpp
+    src/test/integration/qmclient/client/qm_pose_map_console_test.cpp
     src/test/integration/qmclient/client/qm_rank_ghost_legacy_cleanup_test.cpp
     src/test/unit/qmclient/client/qm_axiom_checkpoint_test.cpp
     src/test/unit/qmclient/client/qm_video_preset_labels_test.cpp
@@ -6960,6 +6970,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/tclient/map_history.cpp
     src/game/client/components/tclient/bg_draw_file.cpp
     src/game/client/components/qmclient/warlist_model.cpp
+    src/game/client/components/qmclient/pose_file.cpp
+    src/game/client/components/qmclient/pose_scene.cpp
     src/game/client/components/tclient/swap_countdown_message.cpp
     src/game/client/components/tclient/qm_tee_trail.cpp
     src/game/client/components/qmclient/tee_trail_styles.cpp
@@ -7807,6 +7819,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_map_progress_allocation_test.cpp
       src/test/unit/engine/net_client_allocation_test.cpp
       src/test/unit/engine/favorites_allocation_test.cpp
+      src/test/unit/qmclient/client/qm_pose_capture_allocation_test.cpp
       src/test/unit/qmclient/client/qm_public_word_filter_match_allocation_test.cpp
       src/test/integration/qmclient/client/qm_map_tags_write_completion_allocation_test.cpp
       src/test/unit/qmclient/client/qm_rank_demo_manifest_allocation_test.cpp

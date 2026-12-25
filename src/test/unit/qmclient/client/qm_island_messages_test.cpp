@@ -429,6 +429,9 @@ namespace
 		const auto Before = At(6870, 2);
 		Slot.Post(ALL, EKind::RESTORED, 6870);
 		const auto After = At(6870, 2);
+		// 替换时轮廓沿用原先的展开时刻，流光收到新通知的到达时刻。
+		EXPECT_EQ(Motion.m_VisibleSince, 0);
+		EXPECT_EQ(Motion.m_MessageStart, 6870);
 		EXPECT_FLOAT_EQ(Before.m_Rect.w, After.m_Rect.w);
 		EXPECT_FLOAT_EQ(Before.m_Rect.y, After.m_Rect.y);
 		EXPECT_GT(At(7100, 2).m_Rect.w, After.m_Rect.w);

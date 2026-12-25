@@ -108,6 +108,7 @@ struct CMusicLyricsIntegration::SImpl
 	std::string m_MediaId;
 	uint32_t m_SongProcessId = 0;
 	std::string m_Status;
+	bool m_WaitingForSnapshot = true;
 	std::string m_SetupError;
 	std::string m_LastHelperPath;
 	QmSodaHook::SSnapshot m_Snapshot{};
@@ -149,7 +150,9 @@ void CMusicLyricsIntegration::OnInit()
 	m_pImpl->m_Source = 0;
 	m_pImpl->m_MediaId.clear();
 	m_pImpl->m_Status.clear();
+	m_pImpl->m_WaitingForSnapshot = true;
 	m_pImpl->m_LastHelperPath.clear();
+	m_pImpl->m_LastReadTick = 0;
 	m_pImpl->m_HasSnapshot = false;
 	m_pImpl->m_Snapshot = {};
 	m_pImpl->m_HasLyrics = false;
@@ -208,9 +211,11 @@ try
 		ClearForStaleMedia();
 		m_pImpl->m_HookConfigInitialized = true;
 		m_pImpl->m_Source = Source;
+		m_pImpl->m_LastReadTick = 0;
 		if(PathChanged)
 			m_pImpl->m_LastHelperPath.swap(PreparedPath);
 		m_pImpl->m_Status.clear();
+		m_pImpl->m_WaitingForSnapshot = true;
 		m_pImpl->m_SetupError.clear();
 	}
 	m_pImpl->m_TimeoutMs = TimeoutMs;
@@ -336,10 +341,12 @@ void CMusicLyricsIntegration::OnUpdate()
 
 	QmSodaHook::SSnapshot Snapshot{};
 	const bool HasSnapshot = m_pImpl->m_Provider.Read(&Snapshot, m_pImpl->m_TimeoutMs);
+	m_pImpl->m_WaitingForSnapshot = !HasSnapshot;
 	if(!HasSnapshot)
 	{
 		char aError[256];
-		UpdateDiagnostic(m_pImpl->m_Status, m_pImpl->m_Provider.GetStatus(aError, sizeof(aError)) ? aError : "等待音乐应用的歌词采集器");
+		const char *pWaiting = m_pImpl->m_Source == 3 ? "" : "等待音乐应用的歌词采集器";
+		UpdateDiagnostic(m_pImpl->m_Status, m_pImpl->m_Provider.GetStatus(aError, sizeof(aError)) ? aError : pWaiting);
 		// 短暂读取失败保留有限窗口,避免闪烁;超时后清理。
 		if(m_pImpl->m_HasSnapshot)
 		{
@@ -352,10 +359,17 @@ void CMusicLyricsIntegration::OnUpdate()
 	}
 	if(!m_pImpl->m_HasSnapshot || m_pImpl->m_Snapshot.m_Sequence != Snapshot.m_Sequence)
 		m_pImpl->m_LastReadTick = MonotonicTickMs();
-	UpdateDiagnostic(m_pImpl->m_Status, Snapshot.m_aError[0] != '\0'                         ? Snapshot.m_aError :
-					    (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_LYRIC_FILE) ? "已连接，正在跟随歌词" :
-					    (Snapshot.m_Flags & QmSodaHook::FLAG_HAS_SONG)       ? "已连接，等待当前歌曲歌词" :
-												   "等待音乐应用播放歌曲");
+	const char *pStatus = Snapshot.m_aError;
+	if(m_pImpl->m_Source != 3 && !pStatus[0])
+	{
+		if(Snapshot.m_Flags & QmSodaHook::FLAG_HAS_LYRIC_FILE)
+			pStatus = "已连接，正在跟随歌词";
+		else if(Snapshot.m_Flags & QmSodaHook::FLAG_HAS_SONG)
+			pStatus = "已连接，等待当前歌曲歌词";
+		else
+			pStatus = "等待音乐应用播放歌曲";
+	}
+	UpdateDiagnostic(m_pImpl->m_Status, pStatus);
 	m_pImpl->m_Snapshot = Snapshot;
 	m_pImpl->m_HasSnapshot = true;
 
@@ -481,6 +495,22 @@ bool CMusicLyricsIntegration::HasActiveLyrics() const
 uint64_t CMusicLyricsIntegration::CurrentSongId() const
 {
 	return m_pImpl->m_SongId;
+}
+
+int CMusicLyricsIntegration::SnapshotAgeSeconds() const
+{
+	const uint64_t Now = MonotonicTickMs();
+	return m_pImpl->m_LastReadTick == 0 || Now < m_pImpl->m_LastReadTick ? -1 : (int)((Now - m_pImpl->m_LastReadTick) / 1000);
+}
+
+bool CMusicLyricsIntegration::RetryingLyricFile() const
+{
+	return m_pImpl->m_HasSong && !m_pImpl->m_HasLyrics && m_pImpl->m_NextLyricLoadRetryTick != 0;
+}
+
+bool CMusicLyricsIntegration::WaitingForSnapshot() const
+{
+	return m_pImpl->m_WaitingForSnapshot;
 }
 
 bool CMusicLyricsIntegration::GetStatus(char *pBuffer, size_t BufferSize) const

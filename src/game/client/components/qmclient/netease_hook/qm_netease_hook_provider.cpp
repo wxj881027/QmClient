@@ -1,5 +1,7 @@
 #include "qm_netease_hook_provider.h"
 
+#include <game/client/components/qmclient/media_worker.h>
+
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -11,6 +13,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -103,7 +106,7 @@ struct CQmNeteaseHookProvider::SImpl
 	uint32_t m_LastProducerPid = 0;
 	uint64_t m_LastValidTick = 0;
 	bool m_SawSequenceReset = false;
-	bool m_HelperStarted = false;
+	CQmMediaHelperRecovery m_Recovery;
 	HANDLE m_hHelperProcess = nullptr;
 	uint64_t m_LastV5Sequence = 0;
 	uint32_t m_LastV5Pid = 0;
@@ -114,10 +117,10 @@ struct CQmNeteaseHookProvider::SImpl
 	std::thread m_Worker;
 	bool m_StopRequested = false;
 	bool m_DesiredEnabled = false;
-	std::string m_DesiredHelperPath;
+	std::shared_ptr<const std::string> m_pDesiredHelperPath;
 	int m_DesiredTimeoutMs = 1500;
 	uint64_t m_ConfigGeneration = 0;
-	std::string m_ActiveHelperPath;
+	std::shared_ptr<const std::string> m_pActiveHelperPath;
 	bool m_PublishedV5Valid = false;
 	QmNeteaseHook::SSnapshotV5 m_PublishedV5{};
 	std::atomic_bool m_Running{false};
@@ -235,9 +238,11 @@ struct CQmNeteaseHookProvider::SImpl
 		}
 	}
 
-	void PublishV5(bool Valid, const QmNeteaseHook::SSnapshotV5 &Snapshot)
+	void PublishV5(bool Valid, const QmNeteaseHook::SSnapshotV5 &Snapshot, uint64_t Generation = 0)
 	{
 		std::scoped_lock Lock(m_Mutex);
+		if(Valid && (!m_DesiredEnabled || Generation != m_ConfigGeneration))
+			return;
 		m_PublishedV5Valid = Valid;
 		if(Valid)
 			m_PublishedV5 = Snapshot;
@@ -276,8 +281,8 @@ struct CQmNeteaseHookProvider::SImpl
 		m_LastProducerPid = 0;
 		m_LastValidTick = 0;
 		m_SawSequenceReset = false;
-		m_HelperStarted = false;
-		m_ActiveHelperPath.clear();
+		m_Recovery = {};
+		m_pActiveHelperPath.reset();
 		m_Running.store(false, std::memory_order_release);
 		PublishV5(false, {});
 	}
@@ -321,44 +326,66 @@ struct CQmNeteaseHookProvider::SImpl
 		for(;;)
 		{
 			bool Enabled;
-			std::string HelperPath;
+			std::shared_ptr<const std::string> pHelperPath;
 			int TimeoutMs;
 			uint64_t Generation;
 			{
 				std::scoped_lock Lock(m_Mutex);
 				Enabled = m_DesiredEnabled;
-				HelperPath = m_DesiredHelperPath;
+				pHelperPath = m_pDesiredHelperPath;
 				TimeoutMs = m_DesiredTimeoutMs;
 				Generation = m_ConfigGeneration;
 				if(m_StopRequested)
 					break;
 			}
 
-			if(!Enabled)
+			if(!Enabled || !pHelperPath)
 			{
-				if(m_HelperStarted || m_pView != nullptr || m_pViewV5 != nullptr)
+				if(m_hHelperProcess || m_pView != nullptr || m_pViewV5 != nullptr)
 					StopHelper();
 				else
+				{
+					m_Recovery = {};
 					PublishV5(false, {});
+				}
 			}
 			else
 			{
-				if(m_HelperStarted && m_ActiveHelperPath != HelperPath)
+				if(m_hHelperProcess && m_pActiveHelperPath != pHelperPath)
 					StopHelper();
-				if(!m_HelperStarted)
+				// 已退出的子进程只回收自己的句柄，不向仍在发布数据的播放器发送停止请求。
+				if(m_hHelperProcess && WaitForSingleObject(m_hHelperProcess, 0) == WAIT_OBJECT_0)
+				{
+					CloseHandle(m_hHelperProcess);
+					m_hHelperProcess = nullptr;
+					CloseMapping();
+					CloseV5();
+				}
+				const int64_t Now = (int64_t)GetTickCount64();
+				if(m_Recovery.ShouldStart(Now, m_hHelperProcess != nullptr))
 				{
 					// 建映射与 CreateProcessW 都可能被系统安全扫描拖到数百毫秒，
 					// 这里位于后台线程，不阻塞渲染与逻辑帧。
 					Resume();
-					m_hHelperProcess = LaunchHelper(HelperPath.c_str());
-					m_HelperStarted = true;
-					m_ActiveHelperPath = HelperPath;
+					try
+					{
+						m_hHelperProcess = LaunchHelper(pHelperPath->c_str());
+						if(m_hHelperProcess)
+							m_pActiveHelperPath = pHelperPath;
+					}
+					catch(const std::exception &)
+					{
+						// 构造路径或命令行失败也按启动间隔重试，不能让异常逃出工作线程。
+						m_hHelperProcess = nullptr;
+					}
 				}
 
 				QmNeteaseHook::SSnapshotV5 Snapshot{};
 				const bool ReadOk = ReadV5Direct(&Snapshot, TimeoutMs);
-				m_Running.store(m_pViewV5 != nullptr, std::memory_order_release);
-				PublishV5(ReadOk, Snapshot);
+				if(m_Recovery.ShouldReopen(Now, ReadOk, TimeoutMs))
+					CloseV5();
+				m_Running.store(ReadOk, std::memory_order_release);
+				PublishV5(ReadOk, Snapshot, Generation);
 			}
 
 			std::unique_lock Lock(m_Mutex);
@@ -384,23 +411,19 @@ void CQmNeteaseHookProvider::Start(const char *pHelperPath, int TimeoutMs)
 		return;
 	{
 		std::scoped_lock Lock(m_pImpl->m_Mutex);
+		// 路径只在配置改变时分配一次。仅调整超时不会重启现有的助手。
+		const char *pPath = pHelperPath != nullptr ? pHelperPath : "";
+		if(!m_pImpl->m_pDesiredHelperPath || *m_pImpl->m_pDesiredHelperPath != pPath)
+			m_pImpl->m_pDesiredHelperPath = std::make_shared<const std::string>(pPath);
 		m_pImpl->m_DesiredEnabled = true;
-		m_pImpl->m_DesiredHelperPath = pHelperPath != nullptr ? pHelperPath : "";
+		m_pImpl->m_PublishedV5Valid = false;
 		m_pImpl->m_DesiredTimeoutMs = TimeoutMs;
 		m_pImpl->m_StopRequested = false;
 		++m_pImpl->m_ConfigGeneration;
 	}
+	// 由 SyncNeteaseHookConfiguration 统一处理创建失败并按间隔重试。
 	if(!m_pImpl->m_Worker.joinable())
-	{
-		try
-		{
-			m_pImpl->m_Worker = std::thread([this] { m_pImpl->WorkerMain(); });
-		}
-		catch(...)
-		{
-			return;
-		}
-	}
+		m_pImpl->m_Worker = std::thread([this] { m_pImpl->WorkerMain(); });
 	m_pImpl->m_Wake.notify_all();
 }
 
@@ -411,6 +434,7 @@ void CQmNeteaseHookProvider::RequestStop()
 	{
 		std::scoped_lock Lock(m_pImpl->m_Mutex);
 		m_pImpl->m_DesiredEnabled = false;
+		m_pImpl->m_PublishedV5Valid = false;
 		++m_pImpl->m_ConfigGeneration;
 	}
 	m_pImpl->m_Wake.notify_all();
@@ -430,7 +454,7 @@ void CQmNeteaseHookProvider::Stop()
 	if(m_pImpl->m_Worker.joinable())
 		m_pImpl->m_Worker.join();
 	// 后台线程退出时已完成清理；这里只兜底处理线程从未启动的情况。
-	if(m_pImpl->m_HelperStarted || m_pImpl->m_pView != nullptr || m_pImpl->m_pViewV5 != nullptr)
+	if(m_pImpl->m_hHelperProcess || m_pImpl->m_pView != nullptr || m_pImpl->m_pViewV5 != nullptr)
 		m_pImpl->StopHelper();
 }
 
