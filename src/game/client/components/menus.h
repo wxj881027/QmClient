@@ -108,6 +108,7 @@ class IHttpRequest;
 class CChat;
 struct SSettingsTextPlanProgressView;
 struct SQmFriendCodeUiState;
+struct SQmFriendGreetingUiState;
 namespace qm_card_registry
 {
 	struct SCardNavigationTarget;
@@ -3634,6 +3635,7 @@ private:
 	qm_card_catalog::STClientCardResult RunTClientStatusBarCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientProfilesCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	std::shared_ptr<SQmFriendCodeUiState> m_pFriendCodeUiState;
+	std::shared_ptr<SQmFriendGreetingUiState> m_pFriendGreetingUiState;
 	qm_card_catalog::STClientCardResult RunTClientConfigsCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &CardContent, qm_card_catalog::ETClientCardPass Pass);
 	qm_card_catalog::STClientCardResult RunTClientMainCard(const qm_card_catalog::SQmCardBuildContext &Ctx, const char *pStableId, CUIRect &Content, qm_card_catalog::ETClientCardPass Pass);
 	void RenderSettingsCatalogPage(CUIRect MainView, const char *pTab, bool PrewarmOnly = false);

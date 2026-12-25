@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_FRIEND_ENTER_NOTIFY_H
 
 #include "friend_enter_tracker.h"
+#include "friend_greetings.h"
 
 #include <string>
 
@@ -13,8 +14,14 @@ namespace qm_friend_notify
 		struct CSettings
 		{
 			bool m_GreetEnabled = false;
-			bool m_GreetTextConfigured = false;
+			std::string_view m_DefaultText;
 			bool m_BroadcastEnabled = false;
+			const CFriendGreetings &m_Greetings;
+
+			std::string_view Greeting(std::string_view Name) const
+			{
+				return m_Greetings.Resolve(Name, m_DefaultText);
+			}
 		};
 
 	private:
@@ -27,7 +34,7 @@ namespace qm_friend_notify
 			m_Tracker.Reset();
 			m_Pending.Reset();
 		}
-		void CancelPending() noexcept { m_Pending.Reset(); }
+		bool HasPending() const { return !m_Pending.Empty(); }
 
 		// 只由当前服务端提示推进状态；准备失败保留旧状态，不重新引入名单轮询。
 		// Parse 只操作局部跟踪器，完整准备通知与问候后才发布；返回值表示接纳了一次入服。
@@ -39,8 +46,8 @@ namespace qm_friend_notify
 				Reset();
 				return false;
 			}
-			if(!Settings.m_GreetEnabled || !Settings.m_GreetTextConfigured)
-				CancelPending();
+			if(!Settings.m_GreetEnabled)
+				m_Pending.Reset();
 			try
 			{
 				CEnterNotifier Candidate = *this;
@@ -57,7 +64,7 @@ namespace qm_friend_notify
 				std::string BroadcastText;
 				if(Settings.m_BroadcastEnabled)
 					BroadcastText = PrepareBroadcast(Message.m_Name);
-				if(Settings.m_GreetEnabled && Settings.m_GreetTextConfigured)
+				if(Settings.m_GreetEnabled && !Settings.Greeting(Message.m_Name).empty())
 					Candidate.m_Pending.Add(Message.m_Name, Now);
 				m_Tracker.Swap(Candidate.m_Tracker);
 				m_Pending.Swap(Candidate.m_Pending);
@@ -84,14 +91,14 @@ namespace qm_friend_notify
 		template<typename TSend>
 		bool TrySend(const CSettings &Settings, CGreetQueue::CClock::time_point Now, const TSend &Send) noexcept
 		{
-			if(!Settings.m_GreetEnabled || !Settings.m_GreetTextConfigured)
+			if(!Settings.m_GreetEnabled)
 			{
-				CancelPending();
+				m_Pending.Reset();
 				return false;
 			}
 			try
 			{
-				return m_Pending.TrySend(Now, Send);
+				return m_Pending.TrySend(Now, [&](std::string_view Name) { return Settings.Greeting(Name); }, Send);
 			}
 			catch(...)
 			{
