@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == 편집한 리플레이도 저장 (.demo)
 
+Always
+== 항상
+
 Always show
 == 항상 표시
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == 다이내믹 아일랜드 연결 아이콘 사용자 지정 색상
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== 다이나믹 아일랜드 테두리 빛 효과. 0=끄기, 1=곡 변경, 알림 및 완주 시, 2=항상
+
 e.g. /Applications/Steam.app
 == 예: /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == 채팅 창에 텍스트 출력
+
+Edge glow
+== 테두리 빛 효과
 
 Edge margin
 == 가장자리 여백
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == %d/%d 매치
 
+Match album cover colors
+== 앨범 표지 색상 사용
+
 Match by
 == 일치 기준
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 0.6에서는 다른 클라이언트와 일부 서버 목록이 CCID로 QmClient를 식별할 수 있습니다. QmClient 중앙 서버 동기화에는 영향을 주지 않습니다.
+
+On events
+== 이벤트 시
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 키 하나에 명령을 여러 개 둘 수 있으니, 키를 통째로 지우지 말고 지정된 기능에서 하나씩 삭제하세요.
@@ -17512,6 +17527,9 @@ Timers
 
 Timestamp
 == 타임스탬프
+
+Tint the Dynamic Island glow with the album cover color during playback
+== 재생 중 앨범 표지의 대표 색상을 다이나믹 아일랜드 빛 효과에 적용
 
 Tiny Tee Size
 == 아주 작은 Tee 크기

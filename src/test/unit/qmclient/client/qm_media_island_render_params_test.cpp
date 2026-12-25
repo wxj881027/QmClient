@@ -186,13 +186,159 @@ TEST(QmHudMediaIslandSdfBounds, RipplePaddingAlsoContainsTheDisplacedShadow)
 	EXPECT_NEAR(Moving.h - Rest.h, 0.35f, 0.0001f);
 }
 
+TEST(QmHudIslandGlow, TrackChangeMakesOneTurnAndLateCoverDoesNotRestartIt)
+{
+	CHudIslandGlow Glow;
+	CHudIslandGlow::SInput Input;
+	Input.m_Mode = 1;
+	Input.m_MotionLevel = 2;
+	Input.m_Now = 1000000.0;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+	Input.m_TrackChanged = true;
+	Glow.Update(Input);
+	Input.m_TrackChanged = false;
+	Input.m_Now += 0.45;
+	const auto Quarter = Glow.Update(Input);
+	EXPECT_GT(Quarter.m_Alpha, 0.0f);
+	EXPECT_NEAR(Quarter.m_Phase, 0.25f, 0.0001f);
+	const ColorRGBA Album(1.0f, 0.05f, 0.05f, 1.0f);
+	Input.m_pAlbumColor = &Album;
+	Input.m_Now += 0.45;
+	const auto Half = Glow.Update(Input);
+	EXPECT_NEAR(Half.m_Phase, 0.5f, 0.0001f);
+	EXPECT_GT(Half.m_aColors[0].r, Quarter.m_aColors[0].r);
+	Input.m_Now += 0.91;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+}
+
+TEST(QmHudIslandGlow, ReplacementMessageExtendsPulseWithoutRestartingFromBlack)
+{
+	CHudIslandGlow Glow;
+	CHudIslandGlow::SInput Input;
+	Input.m_Mode = 1;
+	Input.m_MotionLevel = 2;
+	Input.m_MessageStart = 100;
+	Glow.Update(Input);
+	Input.m_Now = 0.6;
+	const auto First = Glow.Update(Input);
+	ASSERT_GT(First.m_Alpha, 0.0f);
+	Input.m_MessageStart = 700;
+	const auto Next = Glow.Update(Input);
+	EXPECT_FLOAT_EQ(Next.m_Alpha, First.m_Alpha);
+	EXPECT_FLOAT_EQ(Next.m_Phase, First.m_Phase);
+	Input.m_Now = 1.1;
+	EXPECT_GT(Glow.Update(Input).m_Alpha, 0.0f);
+	Input.m_Now = 1.6;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+	Input.m_MessageStart = 900;
+	Input.m_MessageAge = 1.4;
+	Glow.Update(Input);
+	Input.m_Now += 0.2;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+}
+
+TEST(QmHudIslandGlow, FinishKeepsFullPaletteAndIgnoresOverlappingEvents)
+{
+	CHudIslandGlow Glow;
+	CHudIslandGlow::SInput Input;
+	Input.m_Mode = 1;
+	Input.m_MotionLevel = 2;
+	Input.m_FinishId = 7;
+	const ColorRGBA Album(0, 0, 0, 1);
+	Input.m_pAlbumColor = &Album;
+	Glow.Update(Input);
+	Input.m_Now = 0.4;
+	const auto Finish = Glow.Update(Input);
+	EXPECT_FLOAT_EQ(Finish.m_Alpha, 1.0f);
+	EXPECT_FLOAT_EQ(Finish.m_aColors[0].b, ui_token::island_glow::COLORS[0].b);
+	Input.m_Now = 1.2;
+	Input.m_TrackChanged = true;
+	Input.m_MessageStart = 200;
+	Glow.Update(Input);
+	Input.m_Now = 1.9;
+	Input.m_TrackChanged = false;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+	Input.m_FinishId = 8;
+	Glow.Update(Input);
+	Input.m_Now = 2.1;
+	EXPECT_GT(Glow.Update(Input).m_Alpha, 0.0f);
+}
+
+TEST(QmHudIslandGlow, DisabledModesConsumeEventsAndReducedMotionStopsRotation)
+{
+	CHudIslandGlow Glow;
+	CHudIslandGlow::SInput Input;
+	Input.m_Mode = 2;
+	Input.m_MotionLevel = 2;
+	const auto Idle = Glow.Update(Input);
+	ASSERT_GT(Idle.m_Alpha, 0.0f);
+	Input.m_Now = 1.5;
+	const auto Moving = Glow.Update(Input);
+	EXPECT_NEAR(Moving.m_Phase, 0.25f, 0.0001f);
+	Input.m_MotionLevel = 1;
+	Input.m_Now = 1.9;
+	const auto Reduced = Glow.Update(Input);
+	EXPECT_FLOAT_EQ(Reduced.m_Phase, Moving.m_Phase);
+	EXPECT_LT(Reduced.m_Alpha, Moving.m_Alpha);
+	Input.m_MotionLevel = 0;
+	Input.m_FinishId = 2;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+	Input.m_MotionLevel = 2;
+	Input.m_Mode = 1;
+	Input.m_Now = 2.2;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+	Input.m_FinishId = 0;
+	Input.m_MessageStart = 11;
+	Input.m_Mode = 0;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+	Input.m_Mode = 1;
+	Input.m_Now += 0.3;
+	EXPECT_FLOAT_EQ(Glow.Update(Input).m_Alpha, 0.0f);
+}
+
+TEST(QmHudMediaIslandSdfGpuPacking, GlowExpandsFusedBoundsInPixelsAndLeavesCountdownIntact)
+{
+	SHudMediaIslandSdfRenderState State;
+	State.m_MainRect = {40, 4, 60, 20};
+	State.m_AttachedCard = {{22, 20, 100, 45}, 6, 8};
+	State.m_ItemCount = 1;
+	State.m_Items[0].m_CountdownProgress = 0.75f;
+	State.m_Items[0].m_RingColor = ColorRGBA(0.1f, 0.5f, 0.9f, 1.0f);
+	State.m_ShellRippleAmplitude = 0.3f;
+	State.m_ScreenPixelSize = 0.5f;
+	const auto Rest = QmHudMediaIslandSdfOuterRect(State);
+	State.m_Glow.m_Alpha = 0.7f;
+	State.m_Glow.m_Phase = 0.375f;
+	State.m_Glow.m_aColors[3] = ColorRGBA(1.0f, 0.4f, 0.2f, 1.0f);
+	State.m_Rect = QmHudMediaIslandSdfOuterRect(State);
+	EXPECT_NEAR(Rest.x - State.m_Rect.x, 3.0f, 0.001f);
+	EXPECT_NEAR(State.m_Rect.h - Rest.h, 6.0f, 0.001f);
+	using TParams = IGraphics::SMediaIslandSdfParams;
+	TParams Params;
+	ASSERT_TRUE(QmHudMediaIslandBuildGpuSdfParams(State, Params));
+	const auto &Glow = Params.m_aData[TParams::DATA_GLOW];
+	EXPECT_FLOAT_EQ(Glow.x, 0.375f);
+	EXPECT_FLOAT_EQ(Glow.y, 0.7f);
+	EXPECT_FLOAT_EQ(Glow.z, 0.675f);
+	EXPECT_FLOAT_EQ(Glow.w, 3.0f);
+	EXPECT_FLOAT_EQ(Params.m_aData[TParams::DATA_GLOW_COLORS + 3].y, 0.4f);
+	EXPECT_FLOAT_EQ(Params.Item(0, 1).w, 0.75f);
+	EXPECT_FLOAT_EQ(Params.Item(0, 2).z, 0.9f);
+	State.m_Glow = {};
+	ASSERT_TRUE(QmHudMediaIslandBuildGpuSdfParams(State, Params));
+	EXPECT_FLOAT_EQ(Params.m_aData[TParams::DATA_GLOW].y, 0.0f);
+	EXPECT_FLOAT_EQ(Params.m_aData[TParams::DATA_GLOW_COLORS + 3].y, 0.0f);
+}
+
 TEST(QmMediaIslandGpuSdfContract, UsesFixedStd140FriendlyParameterBlock)
 {
 	static_assert(IGraphics::MEDIA_ISLAND_SDF_MAX_ITEMS == 12);
 	static_assert(IGraphics::SMediaIslandSdfParams::DATA_RESERVED == 7);
 	static_assert(IGraphics::SMediaIslandSdfParams::DATA_ITEM_STRIDE == 3);
 	static_assert(IGraphics::SMediaIslandSdfParams::DATA_BACKDROP_UV == 44);
-	static_assert(IGraphics::SMediaIslandSdfParams::DATA_COUNT == 47);
+	static_assert(IGraphics::SMediaIslandSdfParams::DATA_GLOW == 47);
+	static_assert(IGraphics::SMediaIslandSdfParams::DATA_GLOW_COLORS == 48);
+	static_assert(IGraphics::SMediaIslandSdfParams::DATA_COUNT == 52);
 	static_assert(sizeof(vec4) == sizeof(float) * 4);
 	static_assert(sizeof(IGraphics::SMediaIslandSdfParams) == IGraphics::SMediaIslandSdfParams::DATA_COUNT * sizeof(vec4));
 

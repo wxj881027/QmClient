@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == Guardar também a gravação cortada (.demo)
 
+Always
+== Sempre
+
 Always show
 == Mostrar sempre
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Cor personalizada do ícone de ligação da ilha
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== Brilho do contorno da Ilha Dinâmica. 0=Desativado, 1=Ao mudar de faixa, receber notificações ou terminar o mapa, 2=Sempre
+
 e.g. /Applications/Steam.app
 == ex.: /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == Ecoar o texto na janela de chat
+
+Edge glow
+== Brilho do contorno
 
 Edge margin
 == Margem da borda
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == Correspondência %d de %d
 
+Match album cover colors
+== Usar as cores da capa do álbum
+
 Match by
 == Corresponder por
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == Na versão 0.6, outros clientes e algumas listas de servidores podem identificar o QmClient por CCID. A sincronização com o servidor central do QmClient não é afetada.
+
+On events
+== Em eventos
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Uma tecla pode ter vários comandos, por isso remove as entradas individuais em Funções atribuídas em vez de limpar a tecla.
@@ -17512,6 +17527,9 @@ Timers
 
 Timestamp
 == Marca temporal
+
+Tint the Dynamic Island glow with the album cover color during playback
+== Durante a reprodução, usar a cor dominante da capa do álbum no brilho da Ilha Dinâmica
 
 Tiny Tee Size
 == Tamanho do Tee Minúsculo

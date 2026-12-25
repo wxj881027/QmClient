@@ -24,6 +24,7 @@
 #include <game/client/QmUi/QmFinishSummary.h>
 #include <game/client/QmUi/QmHookCountdownRender.h>
 #include <game/client/QmUi/QmIslandMessage.h>
+#include <game/client/QmUi/QmIslandSurface.h>
 #include <game/client/QmUi/QmLayout.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTextRenderState.h>
@@ -779,6 +780,7 @@ namespace
 			return;
 		DrawMediaIslandOuterShadowFallback(pGraphics, State);
 		DrawSmoothRoundedRect(pGraphics, State.m_MainRect.x, State.m_MainRect.y, State.m_MainRect.w, State.m_MainRect.h, State.m_MainRadius, State.m_BackgroundColor, State.m_MainCorners);
+		qm_island::DrawGlowGeometry(*pGraphics, State.m_MainRect, State.m_MainRadius, State.m_ScreenPixelSize, State.m_Glow, false);
 		for(int i = 0; i < State.m_ItemCount; ++i)
 		{
 			const SHudMediaIslandSdfItem &Item = State.m_Items[i];
@@ -1130,6 +1132,7 @@ void CHud::OnReset()
 	m_FinishSummarySurface.Reset(*Graphics());
 	m_LyricsIslandAnchorValid = false;
 	m_LyricsIslandAnchor = {};
+	m_IslandGlow = {};
 	m_MessageMotion = {};
 	m_LyricsVisibility = {};
 	m_TimeCpDiff = 0.0f;
@@ -3600,6 +3603,23 @@ void CHud::UpdateIslandIdle(bool Unobstructed, bool MediaChanged)
 	State.m_IdleEgg.Update(Eligible, Active, ServerAfk, Dt, g_Config.m_QmUiMotionLevel, RandomRoll, RandomChoice);
 }
 
+SHudIslandGlow CHud::UpdateIslandGlow(int64_t Now, bool TrackChanged, uint64_t FinishId)
+{
+	CHudIslandGlow::SInput Glow;
+	Glow.m_Mode = g_Config.m_QmHudIslandGlow;
+	Glow.m_MotionLevel = g_Config.m_QmUiMotionLevel;
+	Glow.m_Now = Now / static_cast<double>(time_freq());
+	Glow.m_TrackChanged = TrackChanged;
+	Glow.m_MessageStart = m_MessageMotion.m_MessageStart;
+	if(Glow.m_MessageStart >= 0)
+		Glow.m_MessageAge = (Now - Glow.m_MessageStart) / static_cast<double>(time_freq());
+	Glow.m_FinishId = FinishId;
+	const auto &MediaState = m_MediaIslandFrameCache.m_MediaState;
+	if(g_Config.m_QmHudIslandGlowAlbum && m_MediaIslandFrameCache.m_HasMediaState && MediaState.m_Playing && MediaState.m_AlbumArtGradient.m_Valid)
+		Glow.m_pAlbumColor = &MediaState.m_AlbumArtGradient.m_DominantColor;
+	return m_IslandGlow.Update(Glow);
+}
+
 void CHud::RenderMediaIsland(bool HideLyrics)
 {
 	EnsureMediaIslandFrameCache();
@@ -4784,6 +4804,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		EntrancePose.m_BackgroundColor.g * (1.0f - BlackMix),
 		EntrancePose.m_BackgroundColor.b * (1.0f - BlackMix),
 		mix(EntrancePose.m_BackgroundColor.a, 1.0f, BlackMix));
+	CurrentSdfState.m_Glow = UpdateIslandGlow(Now, TrackUpdate == EHudMediaIslandTrackUpdate::TRACK_CHANGED, FinishOpening ? FinishId : 0);
+	CurrentSdfState.m_Glow.m_Alpha *= BaseEntranceContentAlpha;
 	CurrentSdfState.m_ScreenPixelSize = ScreenPixelSize;
 	CurrentSdfState.m_Rect = QmHudMediaIslandSdfOuterRect(CurrentSdfState);
 	const IGraphics::CRenderTargetHandle Backdrop = MediaIslandBlurBackdrop();
@@ -5282,6 +5304,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		Style.m_TiltY = UseFinish3DSurface ? AnimState.m_FinishSummaryMotion.TiltY() * FinishMorphPose.m_TiltBlend : 0.0f;
 		Style.m_Radius = FinishMorphPose.m_Radius;
 		Style.m_DrawBackground = UseFinish3DSurface;
+		Style.m_Glow = CurrentSdfState.m_Glow;
 		Style.m_Closing = false;
 		Style.m_MorphState.m_SeqTime = FinishMorphPose.m_SeqTime;
 		Style.m_MorphState.m_WidthExpandStarted = FinishMorphPose.m_WidthExpandStarted;
@@ -7262,6 +7285,8 @@ void CHud::OnRender()
 			RenderLocalTime((m_Width / 7) * 3);
 			RenderLegacyMediaInfo();
 		}
+		if(!g_Config.m_QmHudIslandEnabled || (!m_MediaIslandLastVisibleRectValid && !ShowMessage))
+			m_IslandGlow = {};
 		RenderLyricsIsland(ShowMessage);
 		RenderAttachedIslands(Message);
 		if(LocalCharacterHudVisible || GameClient()->ReplaySessionStatus().ViewMode())
@@ -8078,6 +8103,14 @@ void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)
 		const auto Capture = GameClient()->m_HudEditor.Capture("island_message");
 		const auto Capsule = m_MessageMotion.Layout(Anchor, m_Height);
 		QmRenderIslandMessage(*Graphics(), *TextRender(), *Ui(), Capsule, m_MessageSurfaceDrawn, Message, m_QqIcon);
+		// 关闭主岛的所有常驻内容后，通知仍能独立出现；有主岛时只绘制一次融合轮廓。
+		if(g_Config.m_QmHudIslandEnabled && !m_MediaIslandLastVisibleRectValid)
+		{
+			auto Glow = UpdateIslandGlow(time_get(), false, 0);
+			Glow.m_Alpha *= Capsule.m_ContentAlpha;
+			const float Pixel = QmHudMediaIslandScreenPixelSize(0.0f, 0.0f, m_Width, m_Height, Graphics()->ScreenWidth(), Graphics()->ScreenHeight());
+			qm_island::DrawGlowGeometry(*Graphics(), Capsule.m_Rect, Capsule.m_Radius, Pixel, Glow, false);
+		}
 		if(Capsule.m_Rect.h > 0.0f)
 			Anchor = QmIslandPracticeAnchor(Anchor, {Anchor.x, Capsule.m_Rect.y, Anchor.w, Capsule.m_Rect.h});
 	}

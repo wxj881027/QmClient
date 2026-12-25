@@ -176,6 +176,24 @@ void CMenus::RenderQmHudDynamicIslandContent(CUIRect &Content, float LineHeight,
 			{
 				DoLine_AlphaColorPicker(&s_DynamicIslandBgColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Background color"), &g_Config.m_QmHudIslandBgColor, &g_Config.m_QmHudIslandBgOpacity, CConfig::ms_QmHudIslandBgColor, CConfig::ms_QmHudIslandBgOpacity);
 			}
+			const auto &Metrics = CurrentSettingsContentMetrics();
+			CUIRect GlowRow;
+			if(Flow.Control("hud-QmHudIslandGlow", LineHeight, GlowRow, ui_token::settings::RowGap(LineSpacing)))
+			{
+				CUIRect Label, Control;
+				SplitSettingsControlRow(GlowRow, Metrics, &Label, &Control);
+				RenderQmHudLabel("hud-QmHudIslandGlow", &Label, Localize("Edge glow"), Metrics.m_BodySize);
+				const char *apChoices[] = {Localize("Off"), Localize("On events"), Localize("Always")};
+				static CButtonContainer s_aChoices[std::size(apChoices)];
+				const int Current = g_Config.m_QmHudIslandGlow;
+				const int Selected = DoSegmentedChoice(s_aChoices, apChoices, std::size(apChoices), Current, Control, ui_token::radius::BASE, nullptr, Metrics.m_BodySize, &g_Config.m_QmHudIslandGlow);
+				if(Flow.Input() && !Ui()->RenderOnly() && Selected >= 0 && Selected != Current)
+					g_Config.m_QmHudIslandGlow = Selected;
+			}
+			if(const auto AlbumRows = SettingsDependentRows::Reveal("island-glow-album", this, Flow, g_Config.m_QmHudIslandGlow != 0))
+			{
+				DeclaredCheckbox(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmHudIslandGlowAlbum, "Match album cover colors", Localize("Match album cover colors"), &g_Config.m_QmHudIslandGlowAlbum);
+			}
 		}
 	}
 }

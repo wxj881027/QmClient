@@ -5,6 +5,8 @@
 
 #include <engine/graphics.h>
 
+#include <game/client/components/qmclient/hud_island_glow.h>
+
 namespace qm_finish_summary
 {
 	struct SSurfaceStyle
@@ -19,6 +21,7 @@ namespace qm_finish_summary
 		bool m_DrawBackground = true;
 		bool m_Closing = false;
 		SMorphRenderState m_MorphState{};
+		SHudIslandGlow m_Glow{};
 		IGraphics::CTextureHandle m_CoverTexture;
 		IGraphics::CRenderTargetHandle m_Backdrop;
 		CUIRect m_ScreenRect{};

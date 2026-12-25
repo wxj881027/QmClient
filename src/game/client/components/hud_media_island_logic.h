@@ -12,6 +12,7 @@
 
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/components/qmclient/collision_position.h>
+#include <game/client/components/qmclient/hud_island_glow.h>
 #include <game/client/components/tclient/swap_countdown_message.h>
 #include <game/client/ui_rect.h>
 #include <game/teamscore.h>
@@ -1362,6 +1363,7 @@ struct SHudMediaIslandSdfRenderState
 	bool m_HasRightCapsule = false;
 	SHudMediaIslandSdfCapsule m_RightCapsule{};
 	SHudMediaIslandSdfCapsule m_AttachedCard{};
+	SHudIslandGlow m_Glow{};
 	float m_RingRadius = 0.0f;
 	float m_RingThickness = 0.0f;
 	ColorRGBA m_BackgroundColor{};
@@ -1390,7 +1392,8 @@ inline float QmHudMediaIslandSdfPadding(const SHudMediaIslandSdfRenderState &Sta
 	// SmoothUnion can move the zero contour outwards by Blend / 4. Keep the
 	// shader feather inside the quad as well, otherwise the liquid edge clips.
 	const float Feather = std::max(State.m_ScreenPixelSize, 0.0001f) * 0.9f;
-	const float ShapeOverflow = std::max(0.0f, MaxSmoothUnion) * 0.25f + Feather;
+	const float Halo = State.m_Glow.m_Alpha > 0.0f ? ui_token::island_glow::HALO_PIXELS * State.m_ScreenPixelSize : 0.0f;
+	const float ShapeOverflow = std::max(0.0f, MaxSmoothUnion) * 0.25f + Feather + Halo;
 	const float ShadowOverflow = std::max(0.0f, State.m_OuterShadowSize) + Feather;
 	// 轮廓环整条都在主体外侧：外沿 = 中心线外扩距离 + 半个厚度。
 	const float OutlineOverflow = std::max(0.0f, State.m_OutlineRingOffset) + std::max(0.0f, State.m_OutlineRingThickness) * 0.5f + Feather;
@@ -1466,6 +1469,18 @@ inline bool QmHudMediaIslandBuildGpuSdfParams(const SHudMediaIslandSdfRenderStat
 	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_CAPSULE_PARAMS] = vec4(State.m_RightCapsule.m_Radius, State.m_RightCapsule.m_SmoothUnion, std::max(0.0f, State.m_ShellRippleAmplitude), State.m_ShellRipplePhase);
 	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_RESERVED] = vec4(std::max(0.0f, State.m_OuterShadowSize), std::clamp(State.m_OuterShadowOpacity, 0.0f, 1.0f), std::max(0.0f, State.m_OutlineRingThickness), std::max(0.0f, State.m_OutlineRingOffset));
 	Params.m_aData[IGraphics::SMediaIslandSdfParams::DATA_BACKDROP_UV] = State.m_BackdropUv;
+	if(State.m_Glow.m_Alpha > 0.0f)
+	{
+		using TParams = IGraphics::SMediaIslandSdfParams;
+		const float Pixel = std::max(State.m_ScreenPixelSize, 0.0001f);
+		Params.m_aData[TParams::DATA_GLOW] = vec4(State.m_Glow.m_Phase, State.m_Glow.m_Alpha,
+			ui_token::island_glow::RIM_PIXELS * Pixel, ui_token::island_glow::HALO_PIXELS * Pixel);
+		for(size_t i = 0; i < State.m_Glow.m_aColors.size(); ++i)
+		{
+			const ColorRGBA &Color = State.m_Glow.m_aColors[i];
+			Params.m_aData[TParams::DATA_GLOW_COLORS + i] = vec4(Color.r, Color.g, Color.b, Color.a);
+		}
+	}
 
 	for(int i = 0; i < State.m_ItemCount; ++i)
 	{

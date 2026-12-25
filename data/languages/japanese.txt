@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == カット済みリプレイも保存（.demo）
 
+Always
+== 常時
+
 Always show
 == 常に表示
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == ダイナミックアイランド接続アイコンのカスタム色
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== ダイナミックアイランドの縁の光。0=オフ、1=曲の切り替え・通知・ゴール時、2=常時
+
 e.g. /Applications/Steam.app
 == 例: /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == チャットウィンドウにテキストを表示
+
+Edge glow
+== 縁の光
 
 Edge margin
 == エッジマージン
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == %d / %d の一致
 
+Match album cover colors
+== アルバムアートの色に合わせる
+
 Match by
 == 照合方法
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 0.6 では他のクライアントや一部のサーバーリストが CCID で QmClient を識別できます。QmClient の中央サーバーとの同期には影響しません。
+
+On events
+== イベント時
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == 1 つのキーに複数のコマンドを割り当てられるので、キーを丸ごと消さず割り当て済みの機能で個別に削除します。
@@ -17512,6 +17527,9 @@ Timers
 
 Timestamp
 == タイムスタンプ
+
+Tint the Dynamic Island glow with the album cover color during playback
+== 再生中はアルバムアートのメインカラーをダイナミックアイランドの光に反映する
 
 Tiny Tee Size
 == ミニ Tee のサイズ
