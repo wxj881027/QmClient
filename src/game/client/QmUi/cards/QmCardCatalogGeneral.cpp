@@ -14,6 +14,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowInput.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -47,7 +48,7 @@ namespace qm_card_catalog
 				g_Config.m_QmScreenshotWatermark ^= 1;
 		}
 		// 从属行统一走公共显隐组件：关闭父项时平滑收起，下面的内容跟着让位。
-		if(const auto WatermarkRows = SettingsDependentRows::Reveal("screenshot-watermark-details", pMenus, Flow, g_Config.m_QmScreenshotWatermark != 0))
+		if(const auto WatermarkRows = qm_settings_row::RevealGroup("screenshot-watermark-details", pMenus, Flow, g_Config.m_QmScreenshotWatermark != 0))
 		{
 			const auto DoToggle = [&](int *pOption, const char *pId, const char *pText) {
 				if(Flow.Control(pId, Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing) &&
@@ -56,17 +57,18 @@ namespace qm_card_catalog
 			};
 			DoToggle(&g_Config.m_QmScreenshotWatermarkTimestamp, "screenshot-watermark-timestamp", Localize("Show timestamp on screenshots"));
 			DoToggle(&g_Config.m_QmScreenshotWatermarkMap, "screenshot-watermark-map", Localize("Show map name on screenshots"));
-			if(Flow.Control("watermark-text", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
-				CUIRect LabelRect, FieldRect;
-				SplitSettingsControlRow(Row, Metrics, &LabelRect, &FieldRect);
-				pMenus->Ui()->DoLabel(&LabelRect, Localize("Custom watermark text"), Metrics.m_BodySize, TEXTALIGN_ML);
 				static CLineInput s_WatermarkTextInput(g_Config.m_QmScreenshotWatermarkText, sizeof(g_Config.m_QmScreenshotWatermarkText));
-				ui_widget::SInputFieldOptions InputOptions;
-				InputOptions.m_pPlaceholder = Localize("E.g. @yourname");
-				InputOptions.m_FontSize = Metrics.m_BodySize;
-				InputOptions.m_Clearable = true;
-				ui_widget::InputField(Ctx.m_UiContext, &s_WatermarkTextInput, FieldRect, InputOptions);
+				qm_settings_row::SSettingsInputRowOptions InputRowOptions;
+				InputRowOptions.m_Height = Metrics.m_LineHeight;
+				InputRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+				InputRowOptions.m_pLabel = Localize("Custom watermark text");
+				InputRowOptions.m_LabelFontSize = Metrics.m_BodySize;
+				InputRowOptions.m_UseMenuLabel = false;
+				InputRowOptions.m_Input.m_pPlaceholder = Localize("E.g. @yourname");
+				InputRowOptions.m_Input.m_FontSize = Metrics.m_BodySize;
+				InputRowOptions.m_Input.m_Clearable = true;
+				qm_settings_row::SettingsInputRow(pMenus, Ctx.m_UiContext, Flow, "watermark-text", &s_WatermarkTextInput, Metrics, InputRowOptions);
 			}
 			if(Flow.Control("watermark-position", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
@@ -135,7 +137,7 @@ namespace qm_card_catalog
 							g_Config.m_ClMouseFollowfactor = 0;
 					}
 				}
-				if(const auto SmoothDynamicCameraRevealScope = SettingsDependentRows::Reveal("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
+				if(const auto SmoothDynamicCameraRevealScope = qm_settings_row::RevealGroup("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
 				{
 					if(Flow.Control("general-smooth-dynamic-camera", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), g_Config.m_ClDyncamSmoothness, &Button))
 					{
@@ -239,20 +241,20 @@ namespace qm_card_catalog
 				}
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), &g_Config.m_QmUpdateUseProxy, GeneralMetrics.m_LineHeight);
 				qm_settings_row::RevealRow(pMenus, Flow, "general-update-proxy-details", g_Config.m_QmUpdateUseProxy != 0, [&](float) {
-					if(Flow.Control("general-update-proxy-url", GeneralMetrics.m_LineHeight, UpdateRow, ui_token::settings::row::SUB.m_Spacing))
-					{
-						CUIRect UpdateLabel, UpdateField;
-						SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateField);
-						SLabelProperties Props;
-						Props.m_MaxWidth = UpdateLabel.w;
-						pMenus->DoSettingsMenuLabel(CMenus::SETTINGS_GENERAL, -1, -1, "general-update-proxy-url", &UpdateLabel, Localize("Manual update proxy"), GeneralMetrics.m_BodySize, TEXTALIGN_ML, Props);
-						static CLineInput s_UpdateProxyInput(g_Config.m_QmUpdateProxy, sizeof(g_Config.m_QmUpdateProxy));
-						ui_widget::SInputFieldOptions InputOptions;
-						InputOptions.m_pPlaceholder = Localize("Empty uses system proxy; e.g. http://127.0.0.1:7890");
-						InputOptions.m_FontSize = GeneralMetrics.m_BodySize;
-						InputOptions.m_Clearable = true;
-						ui_widget::InputField(GeneralCardCtx, &s_UpdateProxyInput, UpdateField, InputOptions);
-					}
+					static CLineInput s_UpdateProxyInput(g_Config.m_QmUpdateProxy, sizeof(g_Config.m_QmUpdateProxy));
+					qm_settings_row::SSettingsInputRowOptions InputRowOptions;
+					InputRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+					InputRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+					InputRowOptions.m_Page = CMenus::SETTINGS_GENERAL;
+					InputRowOptions.m_Tab = -1;
+					InputRowOptions.m_Subtab = -1;
+					InputRowOptions.m_pTextId = "general-update-proxy-url";
+					InputRowOptions.m_pLabel = Localize("Manual update proxy");
+					InputRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+					InputRowOptions.m_Input.m_pPlaceholder = Localize("Empty uses system proxy; e.g. http://127.0.0.1:7890");
+					InputRowOptions.m_Input.m_FontSize = GeneralMetrics.m_BodySize;
+					InputRowOptions.m_Input.m_Clearable = true;
+					qm_settings_row::SettingsInputRow(pMenus, GeneralCardCtx, Flow, "general-update-proxy-url", &s_UpdateProxyInput, GeneralMetrics, InputRowOptions);
 				});
 				if(pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), &g_Config.m_QmUpdateAutoCheck, GeneralMetrics.m_LineHeight))
 				{
@@ -320,8 +322,8 @@ namespace qm_card_catalog
 					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, LeadingGap))
 						DrawToggle(pEnabled, pId, pText, Button);
 				};
-				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle, [&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) { DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE); }, [&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled); }, [&] {
-						if(const auto AutoDemoRows = SettingsDependentRows::Reveal("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
+				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle, [&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) { DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE); }, [&](const char *pId, bool Enabled) { return qm_settings_row::RevealGroup(pId, pMenus, Flow, Enabled); }, [&] {
+						if(const auto AutoDemoRows = qm_settings_row::RevealGroup("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
 						{
 							if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
 								pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))

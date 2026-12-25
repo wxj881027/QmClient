@@ -142,23 +142,29 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				Definition.m_ContentLayoutInput = {};
 			vCards.push_back(std::move(Definition));
 		};
+		const auto RawToggle = [this](CSettingsContentLayoutFlow &Flow, const char *pRowId, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, bool ProcessInput, const char *pTooltip = nullptr, CMenus::FSettingsFlowToggleCallback pfnToggle = nullptr, void *pUser = nullptr) {
+			CMenus::SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = *pValue != 0;
+			Spec.m_pFlipValue = pValue;
+			Spec.m_pConfigValue = pValue;
+			Spec.m_pOverrideValue = pValue;
+			Spec.m_pRowId = pRowId;
+			Spec.m_pTooltip = pTooltip;
+			Spec.m_pfnToggle = pfnToggle;
+			Spec.m_pUser = pUser;
+			Spec.m_ProcessInput = ProcessInput;
+			return DoSettingsFlowToggleRow(Flow, SETTINGS_DDNET, -1, -1, pId, pTextId, pText, Height, Spec);
+		};
 		AddCard(DemoSpec, [=, this](CUIRect &ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const bool CanCommit = Flow.Input() && !RenderOnly && !Ui()->RenderOnly();
 			CUIRect Button;
 			CPerfTimer DemoSectionTimer;
 
-			if(Flow.Control("replays", DDNetMetrics.m_LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClReplays, "Enable replays", Localize("Enable replays"), g_Config.m_ClReplays, &Button) && CanCommit)
-				{
-					g_Config.m_ClReplays ^= 1;
-					if(Client()->State() == IClient::STATE_ONLINE)
-					{
-						Client()->DemoRecorder_UpdateReplayRecorder();
-					}
-				}
-			}
+			RawToggle(Flow, "replays", &g_Config.m_ClReplays, "Enable replays", Localize("Enable replays"), &g_Config.m_ClReplays, DDNetMetrics.m_LineHeight, CanCommit, nullptr, [](void *pUser) {
+				auto *pMenus = static_cast<CMenus *>(pUser);
+				if(pMenus->Client()->State() == IClient::STATE_ONLINE)
+					pMenus->Client()->DemoRecorder_UpdateReplayRecorder(); }, this);
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			if(const auto ReplayOptionsRevealScope = SettingsDependentRows::Reveal("replay-options", this, Flow, g_Config.m_ClReplays))
 			{
@@ -175,51 +181,22 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 
 			// 回放与幽灵选项属于同一组，沿同一列排列，避免窄列截断中文标签。
 
-			if(Flow.Control("race-ghost", DDNetMetrics.m_LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceGhost, "Enable ghost", Localize("Enable ghost"), g_Config.m_ClRaceGhost, &Button) && CanCommit)
-				{
-					g_Config.m_ClRaceGhost ^= 1;
-				}
-				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClRaceGhost, &Button, Localize("Show a ghost of your best time after crossing the start line"));
-			}
+			RawToggle(Flow, "race-ghost", &g_Config.m_ClRaceGhost, "Enable ghost", Localize("Enable ghost"), &g_Config.m_ClRaceGhost, DDNetMetrics.m_LineHeight, CanCommit, Localize("Show a ghost of your best time after crossing the start line"));
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			if(const auto RaceGhostRevealScope = SettingsDependentRows::Reveal("race-ghost", this, Flow, g_Config.m_ClRaceGhost))
 			{
-				if(Flow.Control("show-ghost", DDNetMetrics.m_LineHeight, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceShowGhost, "Show ghost", Localize("Show ghost"), g_Config.m_ClRaceShowGhost, &Button) && CanCommit)
-					{
-						g_Config.m_ClRaceShowGhost ^= 1;
-					}
-				}
+				RawToggle(Flow, "show-ghost", &g_Config.m_ClRaceShowGhost, "Show ghost", Localize("Show ghost"), &g_Config.m_ClRaceShowGhost, DDNetMetrics.m_LineHeight, CanCommit);
 				if(Flow.Control("ghost-opacity", DDNetMetrics.m_LineHeight, Button))
 				{
 					DoDDNetNumericField("ddnet-race-ghost-opacity", &g_Config.m_ClRaceGhostAlpha, &g_Config.m_ClRaceGhostAlpha, Button, Localize("Opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0u, "%");
 				}
-				if(Flow.Control("ghost-show-direction", DDNetMetrics.m_LineHeight, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmRankGhostShowDirection, "Rank ghost direction", Localize("Show ghost direction"), g_Config.m_QmRankGhostShowDirection, &Button) && CanCommit)
-						g_Config.m_QmRankGhostShowDirection ^= 1;
-				}
-				if(Flow.Control("save-ghost", DDNetMetrics.m_LineHeight, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceSaveGhost, "Save ghost", Localize("Save ghost"), g_Config.m_ClRaceSaveGhost, &Button) && CanCommit)
-					{
-						g_Config.m_ClRaceSaveGhost ^= 1;
-					}
-				}
+				RawToggle(Flow, "ghost-show-direction", &g_Config.m_QmRankGhostShowDirection, "Rank ghost direction", Localize("Show ghost direction"), &g_Config.m_QmRankGhostShowDirection, DDNetMetrics.m_LineHeight, CanCommit);
+				RawToggle(Flow, "save-ghost", &g_Config.m_ClRaceSaveGhost, "Save ghost", Localize("Save ghost"), &g_Config.m_ClRaceSaveGhost, DDNetMetrics.m_LineHeight, CanCommit);
 				// 组边界这一档保持无条件声明（同文件其它开关块同写法）：收起时它照样占位，
 				// 展开那一帧不会先少一档再补回来；块内子选项关掉就整块不声明，打开时走行展开动画。
 				if(const auto RaceSaveGhostRevealScope = SettingsDependentRows::Reveal("race-save-ghost", this, Flow, g_Config.m_ClRaceSaveGhost))
 				{
-					if(Flow.Control("ghost-save-best", DDNetMetrics.m_LineHeight, Button))
-					{
-						if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClRaceGhostSaveBest, "Only save improvements", Localize("Only save improvements"), g_Config.m_ClRaceGhostSaveBest, &Button) && CanCommit)
-						{
-							g_Config.m_ClRaceGhostSaveBest ^= 1;
-						}
-					}
+					RawToggle(Flow, "ghost-save-best", &g_Config.m_ClRaceGhostSaveBest, "Only save improvements", Localize("Only save improvements"), &g_Config.m_ClRaceGhostSaveBest, DDNetMetrics.m_LineHeight, CanCommit);
 					Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 				}
 			}
@@ -233,13 +210,20 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			CUIRect Button;
 			CPerfTimer GameplaySectionTimer;
 
-			CUIRect GameplayRow;
-
 			// 显示其他玩家独占一行：它是主控行，影子不透明度是它的从属行。
-			if(Flow.Control("show-others", DDNetMetrics.m_LineHeight, GameplayRow))
 			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClShowOthers, "Show others", Localize("Show others"), g_Config.m_ClShowOthers == SHOW_OTHERS_ON, &GameplayRow) && CanCommit)
-					g_Config.m_ClShowOthers = g_Config.m_ClShowOthers != SHOW_OTHERS_ON ? SHOW_OTHERS_ON : SHOW_OTHERS_OFF;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_ClShowOthers == SHOW_OTHERS_ON;
+				Spec.m_pConfigValue = &g_Config.m_ClShowOthers;
+				Spec.m_pOverrideValue = &g_Config.m_ClShowOthers;
+				Spec.m_pRowId = "show-others";
+				Spec.m_pfnToggle = [](void *pUser) {
+					auto *pValue = static_cast<int *>(pUser);
+					*pValue = *pValue != SHOW_OTHERS_ON ? SHOW_OTHERS_ON : SHOW_OTHERS_OFF;
+				};
+				Spec.m_pUser = &g_Config.m_ClShowOthers;
+				Spec.m_ProcessInput = CanCommit;
+				DoSettingsFlowToggleRow(Flow, SETTINGS_DDNET, -1, -1, &g_Config.m_ClShowOthers, "Show others", Localize("Show others"), DDNetMetrics.m_LineHeight, Spec);
 			}
 			Flow.Space(ui_token::settings::RowGap(DDNetMetrics.m_LineSpacing));
 			// 影子不透明度只归属「显示其他玩家」这一主控行：仅显示同队伍时该行会关闭，
@@ -255,20 +239,26 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 			// 行距由上面那一档 Space 与从属行的收尾 Space 二选一给出（同回放卡写法），
 			// 这里不再声明行前间距，否则从属行隐藏/显示两个分支会各多出一档。
-			if(Flow.Control("own-team", DDNetMetrics.m_LineHeight, Button))
 			{
 				static int s_ShowOwnTeamId = 0;
 				// 本行显式退出「标签缩略」：既不进 SettingsLabelMetadata 的缩略表，也不做括号拆分。
 				// 标签源串与上一行同源，缩略后的主标签就是同一个「Show others」→「显示其他玩家」，
 				// 同一张卡里两行同名，玩家分不清第三个开关到底管什么；整句「仅显示同队伍」才是正题。
 				// 搜索/高亮仍按 pTextId 定位，不受显示文案影响。
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, -1, &s_ShowOwnTeamId, "Show others (own team only)", Localize("Show others (own team only)"), g_Config.m_ClShowOthers == SHOW_OTHERS_ONLY_TEAM, &Button, SLabelProperties{}, true, -1.0f, false) && CanCommit)
-				{
-					g_Config.m_ClShowOthers = g_Config.m_ClShowOthers != SHOW_OTHERS_ONLY_TEAM ? SHOW_OTHERS_ONLY_TEAM : SHOW_OTHERS_OFF;
-				}
-				// 这行和上一行共用 cl_showothers，但语义不同：不能复用配置变量自带的
-				// 「显示其他队伍的玩家（2 只显示自己队伍）」说明，否则悬浮提示与上一行一样。
-				GameClient()->m_Tooltips.DoSmallToolTip(&s_ShowOwnTeamId, &Button, Localize("Show only players on your own team; other teams are hidden."), -1.0f);
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_ClShowOthers == SHOW_OTHERS_ONLY_TEAM;
+				Spec.m_pOverrideValue = &g_Config.m_ClShowOthers;
+				Spec.m_pRowId = "own-team";
+				Spec.m_AllowHintSplit = false;
+				Spec.m_pTooltip = Localize("Show only players on your own team; other teams are hidden.");
+				Spec.m_ImmediateTooltip = true;
+				Spec.m_pfnToggle = [](void *pUser) {
+					auto *pValue = static_cast<int *>(pUser);
+					*pValue = *pValue != SHOW_OTHERS_ONLY_TEAM ? SHOW_OTHERS_ONLY_TEAM : SHOW_OTHERS_OFF;
+				};
+				Spec.m_pUser = &g_Config.m_ClShowOthers;
+				Spec.m_ProcessInput = CanCommit;
+				DoSettingsFlowToggleRow(Flow, SETTINGS_DDNET, -1, -1, &s_ShowOwnTeamId, "Show others (own team only)", Localize("Show others (own team only)"), DDNetMetrics.m_LineHeight, Spec);
 			}
 
 			if(Flow.Control("default-zoom", DDNetMetrics.m_LineHeight, Button))
@@ -300,22 +290,12 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 
 			// 平滑预测余量：削弱 ping 抖动带来的修正跳变，默认关（与旧版本行为一致）。
-			if(Flow.Control("prediction-margin-smooth", DDNetMetrics.m_LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmSmoothPredictionMargin, "Prediction margin smoothing", Localize("Smooth prediction margin"), g_Config.m_QmSmoothPredictionMargin, &Button) && CanCommit)
-					g_Config.m_QmSmoothPredictionMargin ^= 1;
-			}
+			RawToggle(Flow, "prediction-margin-smooth", &g_Config.m_QmSmoothPredictionMargin, "Prediction margin smoothing", Localize("Smooth prediction margin"), &g_Config.m_QmSmoothPredictionMargin, DDNetMetrics.m_LineHeight, CanCommit);
 
 			// 主控行：延迟补偿。关掉时三个「延迟补偿：预测…」开关整组不存在（约定 A）。
 			// 这张卡没有分区标题，所有顶级行统一走 RowGap；行距只由行自己声明，
 			// 行尾不再补 Flow.Space。
-			if(Flow.Control("anti-ping", DDNetMetrics.m_LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPing, "AntiPing (latency compensation)", Localize("AntiPing (latency compensation)"), g_Config.m_ClAntiPing, &Button) && CanCommit)
-				{
-					g_Config.m_ClAntiPing ^= 1;
-				}
-			}
+			RawToggle(Flow, "anti-ping", &g_Config.m_ClAntiPing, "AntiPing (latency compensation)", Localize("AntiPing (latency compensation)"), &g_Config.m_ClAntiPing, DDNetMetrics.m_LineHeight, CanCommit);
 			if(const auto AntiPingRows = SettingsDependentRows::Reveal("anti-ping", this, Flow, g_Config.m_ClAntiPing != 0))
 			{
 				if(Flow.Control("anti-ping-players", AntiPingPlayersHeight, Button))
@@ -335,49 +315,40 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				// 冻结玩家是 Interact 档的从属行：选 Off / All 时不参与布局、不占高。
 				if(const auto AntiPingFrozenRows = SettingsDependentRows::Reveal("anti-ping-frozen", this, Flow, QmAntiPingPlayersSettings::ShowsFrozenOption(g_Config.m_ClAntiPingPlayers)))
 				{
-					if(Flow.Control("anti-ping-players-frozen", DDNetMetrics.m_LineHeight, Button))
-					{
-						static CButtonContainer s_AntiPingFrozenId;
-						const bool FrozenOption = QmAntiPingPlayersSettings::FrozenOptionEnabled(g_Config.m_ClAntiPingPlayers);
-						Ui()->DoConfigTooltip(&s_AntiPingFrozenId, &Button, &g_Config.m_ClAntiPingPlayers);
-						if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &s_AntiPingFrozenId, "anti-ping-players-frozen", Localize("Always predict frozen players", "AntiPing: predict other players"), FrozenOption, &Button) && CanCommit)
-						{
-							g_Config.m_ClAntiPingPlayers = QmAntiPingPlayersSettings::ApplyFrozenOption(g_Config.m_ClAntiPingPlayers, !FrozenOption);
-						}
-					}
+					static CButtonContainer s_AntiPingFrozenId;
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = QmAntiPingPlayersSettings::FrozenOptionEnabled(g_Config.m_ClAntiPingPlayers);
+					Spec.m_pConfigValue = &g_Config.m_ClAntiPingPlayers;
+					Spec.m_pOverrideValue = &g_Config.m_ClAntiPingPlayers;
+					Spec.m_pRowId = "anti-ping-players-frozen";
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						const bool Frozen = QmAntiPingPlayersSettings::FrozenOptionEnabled(*pValue);
+						*pValue = QmAntiPingPlayersSettings::ApplyFrozenOption(*pValue, !Frozen);
+					};
+					Spec.m_pUser = &g_Config.m_ClAntiPingPlayers;
+					Spec.m_ProcessInput = CanCommit;
+					DoSettingsFlowToggleRow(Flow, SETTINGS_DDNET, -1, -1, &s_AntiPingFrozenId, "anti-ping-players-frozen", Localize("Always predict frozen players", "AntiPing: predict other players"), DDNetMetrics.m_LineHeight, Spec);
 				}
-				if(Flow.Control("anti-ping-weapons", DDNetMetrics.m_LineHeight, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingWeapons, "AntiPing: predict weapons", Localize("AntiPing: predict weapons"), g_Config.m_ClAntiPingWeapons, &Button) && CanCommit)
-					{
-						g_Config.m_ClAntiPingWeapons ^= 1;
-					}
-				}
-				if(Flow.Control("anti-ping-grenade", DDNetMetrics.m_LineHeight, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClAntiPingGrenade, "AntiPing: predict grenade path", Localize("AntiPing: predict grenade path"), g_Config.m_ClAntiPingGrenade, &Button) && CanCommit)
-					{
-						g_Config.m_ClAntiPingGrenade ^= 1;
-					}
-				}
+				RawToggle(Flow, "anti-ping-weapons", &g_Config.m_ClAntiPingWeapons, "AntiPing: predict weapons", Localize("AntiPing: predict weapons"), &g_Config.m_ClAntiPingWeapons, DDNetMetrics.m_LineHeight, CanCommit);
+				RawToggle(Flow, "anti-ping-grenade", &g_Config.m_ClAntiPingGrenade, "AntiPing: predict grenade path", Localize("AntiPing: predict grenade path"), &g_Config.m_ClAntiPingGrenade, DDNetMetrics.m_LineHeight, CanCommit);
 			}
 			// 预测事件：常显行 + 行尾说明（约定 B）。行尾说明是常显短提示，
 			// 完整解释仍走 tooltip/配置说明，不占独立行高。
 			if(Flow.Control("predict-events", DDNetMetrics.m_LineHeight, Button))
 			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClPredictEvents, "Predict events (experimental)", Localize("Predict events (experimental)"), g_Config.m_ClPredictEvents, &Button) && CanCommit)
-				{
-					g_Config.m_ClPredictEvents ^= 1;
-				}
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_ClPredictEvents != 0;
+				Spec.m_pFlipValue = &g_Config.m_ClPredictEvents;
+				Spec.m_pConfigValue = &g_Config.m_ClPredictEvents;
+				Spec.m_pOverrideValue = &g_Config.m_ClPredictEvents;
+				Spec.m_ProcessInput = CanCommit;
+				DoSettingsFlowToggleRect(Button, SETTINGS_DDNET, -1, -1, &g_Config.m_ClPredictEvents, "Predict events (experimental)", Localize("Predict events (experimental)"), Spec);
 				// 行尾说明贴标签列右端（开关左侧），不贴整行右缘——那正好是开关的位置。
 				if(Flow.Drawing())
 					DoSettingsInlineHint(Ui(), "predict-events", ui_widget::ResolveSwitchRowLabelColumn(Button, DDNetMetrics.m_BodySize), 0.0f, Localize("Sounds and particles"), DDNetMetrics.m_SmallSize);
 			}
-			if(Flow.Control("upstream-redundancy", DDNetMetrics.m_LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmUpstreamRedundancy, "Upstream redundancy (experimental)", Localize("Upstream redundancy (experimental)"), g_Config.m_QmUpstreamRedundancy, &Button) && CanCommit)
-					g_Config.m_QmUpstreamRedundancy ^= 1;
-			}
+			RawToggle(Flow, "upstream-redundancy", &g_Config.m_QmUpstreamRedundancy, "Upstream redundancy (experimental)", Localize("Upstream redundancy (experimental)"), &g_Config.m_QmUpstreamRedundancy, DDNetMetrics.m_LineHeight, CanCommit);
 			// 约定 A：最大包份数是上行冗余发送的从属行。
 			if(const auto UpstreamRedundancyRows = SettingsDependentRows::Reveal("upstream-redundancy", this, Flow, g_Config.m_QmUpstreamRedundancy != 0))
 			{
@@ -386,12 +357,7 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 			// 优先游戏流量：属于传输层，不参与预测，所以放在本卡末尾。
 			// 它只做 DSCP/802.1p 标记（Windows qWave），不预留带宽；路由器不认标记时没有效果。
-			if(Flow.Control("net-qos", DDNetMetrics.m_LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_QmNetQos, "net-qos", Localize("Prioritize game traffic (QoS, Windows only)"), g_Config.m_QmNetQos, &Button) && CanCommit)
-					g_Config.m_QmNetQos ^= 1;
-				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmNetQos, &Button, Localize("Best-effort DSCP marking of the game connection; may be ignored by routers"));
-			}
+			RawToggle(Flow, "net-qos", &g_Config.m_QmNetQos, "net-qos", Localize("Prioritize game traffic (QoS, Windows only)"), &g_Config.m_QmNetQos, DDNetMetrics.m_LineHeight, CanCommit, Localize("Best-effort DSCP marking of the game connection; may be ignored by routers"));
 			if(CanCommit)
 				LogPerfStage(Client(), "ddnet_prediction_section", PredictionSectionTimer.ElapsedMs(), false, "page=ddnet section=prediction");
 		});
@@ -478,34 +444,53 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			}
 			if(HasCurrentMapRow)
 			{
-				Button = CurrentMapRow;
 				const bool UseCurrentMap = IsCurrentMapBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities);
 				static int s_UseCurrentMapId = 0;
-				Ui()->DoConfigTooltip(&s_UseCurrentMapId, &Button, &g_Config.m_ClBackgroundEntities);
-				GameClient()->m_Tooltips.DoToolTipForRect(&s_UseCurrentMapId, &Button, Localize("Check to set the background map name to %current%. Uncheck to clear the name."));
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &s_UseCurrentMapId, "Use current map as background", Localize("Use current map as background"), UseCurrentMap, &Button) && CanCommit)
+				struct SUseCurrentMapContext
 				{
-					if(s_BackgroundEntitiesInput.IsActive())
-						Ui()->ReleaseActiveTextInput(&s_BackgroundEntitiesInput);
-					s_BackgroundEntitiesInput.Set(UseCurrentMap ? "" : CURRENT_MAP);
-					BackgroundChanged = true;
-				}
+					CUi *m_pUi;
+					CLineInput *m_pInput;
+					bool *m_pChanged;
+				} Context{Ui(), &s_BackgroundEntitiesInput, &BackgroundChanged};
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = UseCurrentMap;
+				Spec.m_pConfigValue = &g_Config.m_ClBackgroundEntities;
+				Spec.m_pTooltip = Localize("Check to set the background map name to %current%. Uncheck to clear the name.");
+				Spec.m_pfnToggle = [](void *pUser) {
+					auto *p = static_cast<SUseCurrentMapContext *>(pUser);
+					if(p->m_pInput->IsActive())
+						p->m_pUi->ReleaseActiveTextInput(p->m_pInput);
+					const bool UseCurrent = IsCurrentMapBackgroundEntitiesValue(g_Config.m_ClBackgroundEntities);
+					p->m_pInput->Set(UseCurrent ? "" : CURRENT_MAP);
+					*p->m_pChanged = true;
+				};
+				Spec.m_pUser = &Context;
+				Spec.m_ProcessInput = CanCommit;
+				DoSettingsFlowToggleRect(CurrentMapRow, SETTINGS_DDNET, -1, -1, &s_UseCurrentMapId, "Use current map as background", Localize("Use current map as background"), Spec);
 			}
 			if(CanCommit && BackgroundChanged)
 				GameClient()->m_Background.LoadBackground();
 
 			if(HasTileLayersRow)
 			{
-				Button = TileLayersRow;
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClBackgroundShowTilesLayers, "Show tiles layers from BG map", Localize("Show tiles layers from BG map"), g_Config.m_ClBackgroundShowTilesLayers, &Button) && CanCommit)
-					g_Config.m_ClBackgroundShowTilesLayers ^= 1;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_ClBackgroundShowTilesLayers != 0;
+				Spec.m_pFlipValue = &g_Config.m_ClBackgroundShowTilesLayers;
+				Spec.m_pConfigValue = &g_Config.m_ClBackgroundShowTilesLayers;
+				Spec.m_pOverrideValue = &g_Config.m_ClBackgroundShowTilesLayers;
+				Spec.m_ProcessInput = CanCommit;
+				DoSettingsFlowToggleRect(TileLayersRow, SETTINGS_DDNET, -1, -1, &g_Config.m_ClBackgroundShowTilesLayers, "Show tiles layers from BG map", Localize("Show tiles layers from BG map"), Spec);
 			}
 			if(HasBackgroundQuadsRow)
 			{
-				Button = BackgroundQuadsRow;
-				if(DoSettingsButton_Toggle(SETTINGS_DDNET, -1, &g_Config.m_ClShowQuads, "Show background quads", Localize("Show background quads"), g_Config.m_ClShowQuads, &Button) && CanCommit)
-					g_Config.m_ClShowQuads ^= 1;
-				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClShowQuads, &Button, Localize("Quads are used for background decoration"));
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_ClShowQuads != 0;
+				Spec.m_pFlipValue = &g_Config.m_ClShowQuads;
+				Spec.m_pConfigValue = &g_Config.m_ClShowQuads;
+				Spec.m_pOverrideValue = &g_Config.m_ClShowQuads;
+				Spec.m_pTooltip = Localize("Quads are used for background decoration");
+				Spec.m_ProcessInput = CanCommit;
+				DoSettingsFlowToggleRect(BackgroundQuadsRow, SETTINGS_DDNET, -1, -1, &g_Config.m_ClShowQuads, "Show background quads", Localize("Show background quads"), Spec);
 			}
 		});
 

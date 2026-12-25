@@ -97,6 +97,17 @@ namespace
 		// 配置值不在按钮序列里（例如仍是 Thin）：高亮 Light。
 		return 0;
 	}
+
+	bool QmGraphicsToggleRaw(CMenus *pMenus, CSettingsContentLayoutFlow &Flow, const char *pRowId, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height)
+	{
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		Spec.m_pRowId = pRowId;
+		return pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GRAPHICS, -1, -1, pId, pTextId, pText, Height, Spec);
+	}
 }
 
 uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildContext &Ctx, std::vector<SSettingsCardDefinition> *pCards)
@@ -221,7 +232,6 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 
 			vCards.push_back(std::move(Definition));
 		};
-
 		AddCard(ModesSpec, [this, GraphicsMetrics, OldWindowMode, GraphicsModesTargetContentHeight](CUIRect ContentRect) {
 		char aBuf[128];
 		CSettingsContentLayoutFlow Flow(ContentRect);
@@ -364,13 +374,17 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				});
 			}
 
-			RowAction("graphics-vsync", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				str_format(aBuf, sizeof(aBuf), "%s (%s)", Localize("V-Sync"), Localize("may cause delay"));
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_GfxVsync, "graphics-vsync-delay-warning", aBuf, g_Config.m_GfxVsync, &Button))
-				{
-					Client()->QueueVSyncChange(!g_Config.m_GfxVsync);
-				}
-			});
+			str_format(aBuf, sizeof(aBuf), "%s (%s)", Localize("V-Sync"), Localize("may cause delay"));
+			{
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_GfxVsync != 0;
+				Spec.m_pConfigValue = &g_Config.m_GfxVsync;
+				Spec.m_pOverrideValue = &g_Config.m_GfxVsync;
+				Spec.m_pRowId = "graphics-vsync";
+				Spec.m_pfnToggle = [](void *pUser) { static_cast<CMenus *>(pUser)->Client()->QueueVSyncChange(!g_Config.m_GfxVsync); };
+				Spec.m_pUser = this;
+				DoSettingsFlowToggleRow(Flow, SETTINGS_GRAPHICS, -1, -1, &g_Config.m_GfxVsync, "graphics-vsync-delay-warning", aBuf, GraphicsMetrics.m_LineHeight, Spec);
+			}
 
 			const auto DoGraphicsChoiceRow = [this, GraphicsMetrics](CUIRect Row, const char *pLabel, const char *pId, const char **ppNames, size_t Count, int Current, CUi::SDropDownState &State, CScrollRegion &ScrollRegion, const void *pConfigValue, auto &&OnChanged) {
 				if(ppNames == nullptr || Count == 0)
@@ -407,10 +421,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				});
 			}
 
-			RowAction("graphics-show-fps", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_ClShowPerf, "graphics-show-fps", Localize("Show FPS"), g_Config.m_ClShowPerf, &Button))
-					g_Config.m_ClShowPerf ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-show-fps", &g_Config.m_ClShowPerf, "graphics-show-fps", Localize("Show FPS"), &g_Config.m_ClShowPerf, GraphicsMetrics.m_LineHeight);
 			if(const auto PerfRows = SettingsDependentRows::Reveal("graphics-perf-content", this, Flow, g_Config.m_ClShowPerf != 0))
 			{
 				CUIRect Row;
@@ -472,10 +483,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				});
 			});
 
-			RowAction("graphics-high-detail", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_GfxHighDetail, "High Detail", Localize("High Detail"), g_Config.m_GfxHighDetail, &Button))
-					g_Config.m_GfxHighDetail ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-high-detail", &g_Config.m_GfxHighDetail, "High Detail", Localize("High Detail"), &g_Config.m_GfxHighDetail, GraphicsMetrics.m_LineHeight);
 
 			RowAction("graphics-refresh-rate", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
 				str_copy(aBuf, " ");
@@ -494,14 +502,22 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				GameClient()->m_Tooltips.DoToolTip(&g_Config.m_ClRefreshRate, &Button, Localize("Logic and input ticks per second; rendering follows this beat."));
 			});
 
-			RowAction("graphics-lower-update-rate", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
+			{
 				static int s_LowerUpdateRate;
-				Ui()->DoConfigTooltip(&s_LowerUpdateRate, &Button, &g_Config.m_ClRefreshRate);
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &s_LowerUpdateRate, "graphics-lower-update-rate", Localize("Cap update rate to save power"), g_Config.m_ClRefreshRate <= 480 && g_Config.m_ClRefreshRate != 0, &Button))
-					g_Config.m_ClRefreshRate = g_Config.m_ClRefreshRate > 480 || g_Config.m_ClRefreshRate == 0 ? 480 : 0;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_ClRefreshRate <= 480 && g_Config.m_ClRefreshRate != 0;
+				Spec.m_pConfigValue = &g_Config.m_ClRefreshRate;
+				Spec.m_pOverrideValue = &g_Config.m_ClRefreshRate;
+				Spec.m_pRowId = "graphics-lower-update-rate";
+				Spec.m_pfnToggle = [](void *pUser) {
+					auto *pValue = static_cast<int *>(pUser);
+					*pValue = *pValue > 480 || *pValue == 0 ? 480 : 0;
+				};
+				Spec.m_pUser = &g_Config.m_ClRefreshRate;
 				if(const auto *pMetadata = SettingsLabelMetadata("graphics-lower-update-rate"))
-					GameClient()->m_Tooltips.DoToolTip(&s_LowerUpdateRate, &Button, Localize(pMetadata->m_pTip));
-			});
+					Spec.m_pTooltip = Localize(pMetadata->m_pTip);
+				DoSettingsFlowToggleRow(Flow, SETTINGS_GRAPHICS, -1, -1, &s_LowerUpdateRate, "graphics-lower-update-rate", Localize("Cap update rate to save power"), GraphicsMetrics.m_LineHeight, Spec);
+			}
 
 			// 后台限帧：窗口失焦时主循环的节拍。跟随显示器每帧读 gfx_screen_refresh_rate，
 			// 换显示器或改刷新率后自动跟上；自定义沿用 cl_refresh_rate_inactive；不限关闭后台节流。
@@ -658,10 +674,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			SSettingsContentMetrics ColorMetrics = GraphicsMetrics;
 			ColorMetrics.m_LineSpacing = 0.0f;
 
-			RowAction("graphics-card-borders", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiCardBorders, "show-settings-card-borders", Localize("Show settings card borders"), g_Config.m_QmUiCardBorders, &Button))
-					g_Config.m_QmUiCardBorders ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-card-borders", &g_Config.m_QmUiCardBorders, "show-settings-card-borders", Localize("Show settings card borders"), &g_Config.m_QmUiCardBorders, GraphicsMetrics.m_LineHeight);
 
 			RowAction("graphics-card-surface", GraphicsMetrics.m_ButtonHeight, [&](CUIRect UiCardColorRow) {
 				static CButtonContainer s_UiCardColorResetId;
@@ -677,10 +690,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 					InvalidateSettingsRuntimeCaches(ESettingsInvalidationReason::CONFIG_HASH_CHANGED);
 			});
 
-			RowAction("graphics-rainbow-card-titles", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiCardRainbowTitles, "rainbow-card-titles", Localize("Rainbow card titles"), g_Config.m_QmUiCardRainbowTitles, &Button))
-					g_Config.m_QmUiCardRainbowTitles ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-rainbow-card-titles", &g_Config.m_QmUiCardRainbowTitles, "rainbow-card-titles", Localize("Rainbow card titles"), &g_Config.m_QmUiCardRainbowTitles, GraphicsMetrics.m_LineHeight);
 		});
 
 		// 「界面主题」：整块界面共用的颜色与文字。模糊开关与模式也在这里——它们决定的是
@@ -814,14 +824,11 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			// 主控行与从属行必须共用一条行距链：主控行不再自带行尾间距，
 			// 间距全部由「主控行 -> 从属行」的 SubRowGap 与「从属行 -> 下一行」的 RowGap 给出，
 			// 否则 RowAction 的尾距叠加 SubRowGap 会出现双倍空隙（实测界面主题卡首屏）。
-			CUIRect BlurToggleRow;
-			if(Flow.Control("graphics-backdrop-blur", GraphicsMetrics.m_LineHeight, BlurToggleRow))
 			{
 				const bool BlurSupported = Graphics()->IsBackbufferCaptureSupported() && Graphics()->IsRenderTargetGaussianBlurSupported();
 				char aBlurLabel[192];
 				str_format(aBlurLabel, sizeof(aBlurLabel), "%s%s%s%s", Localize("Enable backdrop blur"), BlurSupported ? "" : " (", BlurSupported ? "" : Localize("Unavailable"), BlurSupported ? "" : ")");
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmGaussianBlur, "enable-backdrop-blur", aBlurLabel, g_Config.m_QmGaussianBlur, &BlurToggleRow))
-					g_Config.m_QmGaussianBlur ^= 1;
+				QmGraphicsToggleRaw(this, Flow, "graphics-backdrop-blur", &g_Config.m_QmGaussianBlur, "enable-backdrop-blur", aBlurLabel, &g_Config.m_QmGaussianBlur, GraphicsMetrics.m_LineHeight);
 			}
 
 			// 「模糊模式」是「启用背景模糊」的从属行：缩进一档表明从属关系，关闭模糊时不出现，
@@ -873,15 +880,9 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 			}
 			// 聚焦光晕与背景模糊同属「界面效果」，两行挨着放。光晕颜色取强调色，
 			// 这里只有开关，不额外给光晕开一条颜色配置（见 UI 视觉分组与自定义边界）。
-			RowAction("graphics-focus-glow", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFocusGlow, "enable-focus-glow", Localize("Enable focus glow"), g_Config.m_QmUiFocusGlow, &Button))
-					g_Config.m_QmUiFocusGlow ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-focus-glow", &g_Config.m_QmUiFocusGlow, "enable-focus-glow", Localize("Enable focus glow"), &g_Config.m_QmUiFocusGlow, GraphicsMetrics.m_LineHeight);
 
-			RowAction("graphics-static-borders", GraphicsMetrics.m_LineHeight, [&](CUIRect Button) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiBorderMode, "show-static-borders", Localize("Show static borders"), g_Config.m_QmUiBorderMode, &Button))
-					g_Config.m_QmUiBorderMode ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-static-borders", &g_Config.m_QmUiBorderMode, "show-static-borders", Localize("Show static borders"), &g_Config.m_QmUiBorderMode, GraphicsMetrics.m_LineHeight);
 
 			RowAction("graphics-surface", GraphicsMetrics.m_ButtonHeight, [&](CUIRect UiColorRow) {
 				static CButtonContainer s_UiColorResetId;
@@ -969,13 +970,19 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				});
 			});
 
-			RowAction("graphics-icon-custom-toggle", GraphicsMetrics.m_LineHeight, [&](CUIRect CustomToggleRow) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiIconCustomColorEnabled, "graphics-custom-icon-color", Localize("Use custom UI icon color"), CustomColor, &CustomToggleRow))
-				{
+			{
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = CustomColor;
+				Spec.m_pConfigValue = &g_Config.m_QmUiIconCustomColorEnabled;
+				Spec.m_pOverrideValue = &g_Config.m_QmUiIconCustomColorEnabled;
+				Spec.m_pRowId = "graphics-icon-custom-toggle";
+				Spec.m_pfnToggle = [](void *pUser) {
 					qm_icon_settings::ToggleCustomColor(g_Config.m_QmUiIconColor, g_Config.m_QmUiIconCustomColorEnabled);
-					Client()->OnWindowResize();
-				}
-			});
+					static_cast<CMenus *>(pUser)->Client()->OnWindowResize();
+				};
+				Spec.m_pUser = this;
+				DoSettingsFlowToggleRow(Flow, SETTINGS_GRAPHICS, -1, -1, &g_Config.m_QmUiIconCustomColorEnabled, "graphics-custom-icon-color", Localize("Use custom UI icon color"), GraphicsMetrics.m_LineHeight, Spec);
+			}
 			float SectionReveal = 0.0f;
 			if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ContentRect, "deck:graphics-icons", GraphicsMetrics, &SectionReveal))
 				return;
@@ -996,19 +1003,13 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				DoLine_ColorPicker(&s_GraphicsFriendIconColorResetId, SemanticColorMetrics, &FriendColorRow, Localize("Friend icon color"), &g_Config.m_QmUiFriendIconColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmUiFriendIconColor)), false, nullptr, false, false);
 			});
 
-			RowAction("graphics-friend-icon-filled", GraphicsMetrics.m_LineHeight, [&](CUIRect FriendFilledRow) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFriendIconFilled, "graphics-solid-friend-icon", Localize("Solid friend icon"), g_Config.m_QmUiFriendIconFilled, &FriendFilledRow))
-					g_Config.m_QmUiFriendIconFilled ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-friend-icon-filled", &g_Config.m_QmUiFriendIconFilled, "graphics-solid-friend-icon", Localize("Solid friend icon"), &g_Config.m_QmUiFriendIconFilled, GraphicsMetrics.m_LineHeight);
 
 			RowAction("graphics-favorite-icon-color", GraphicsMetrics.m_ButtonHeight, [&](CUIRect FavoriteColorRow) {
 				DoLine_ColorPicker(&s_GraphicsFavoriteIconColorResetId, SemanticColorMetrics, &FavoriteColorRow, Localize("Favorite icon color"), &g_Config.m_QmUiFavoriteIconColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmUiFavoriteIconColor)), false, nullptr, false, false);
 			});
 
-			RowAction("graphics-favorite-icon-filled", GraphicsMetrics.m_LineHeight, [&](CUIRect FavoriteFilledRow) {
-				if(DoSettingsButton_Toggle(SETTINGS_GRAPHICS, -1, &g_Config.m_QmUiFavoriteIconFilled, "graphics-solid-favorite-icon", Localize("Solid favorite icon"), g_Config.m_QmUiFavoriteIconFilled, &FavoriteFilledRow))
-					g_Config.m_QmUiFavoriteIconFilled ^= 1;
-			});
+			QmGraphicsToggleRaw(this, Flow, "graphics-favorite-icon-filled", &g_Config.m_QmUiFavoriteIconFilled, "graphics-solid-favorite-icon", Localize("Solid favorite icon"), &g_Config.m_QmUiFavoriteIconFilled, GraphicsMetrics.m_LineHeight);
 
 			// 灵动岛连接质量图标独立颜色：档位语义色 / 跟随全局图标色 / 自定义色。
 			RowAction("graphics-signal-icon-color-mode", GraphicsMetrics.m_LineHeight, [&](CUIRect Row) {

@@ -3149,9 +3149,34 @@ public:
 	int DoSettingsButton_CapsuleSegment(int Page, int Tab, int Subtab, CButtonContainer *pBC, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize, const ColorRGBA *pLabelColor = nullptr, const ColorRGBA *pHoverColor = nullptr);
 	int DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect);
 	int DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps);
-	int DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, bool ProcessInput, float RequestedFontSize = -1.0f, bool AllowHintSplit = true, const void *pConfigValue = nullptr);
+	int DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, bool ProcessInput, float RequestedFontSize = -1.0f, bool AllowHintSplit = true, const void *pConfigValue = nullptr, bool LabelHints = false);
+	using FSettingsFlowToggleCallback = void (*)(void *pUser);
+	// 统一开关行状态：Checked 是当前显示态（可来自三态/计算值），
+	// m_pFlipValue 非空时组件先执行 ^=1，再调用 m_pfnToggle 承载非 0/1 写回与副作用；
+	// m_pOverrideValue 非空时参与临时接管灰化/禁点，m_pConfigValue 绑定配置说明。
+	struct SSettingsFlowToggleSpec
+	{
+		bool m_Checked = false;
+		int *m_pFlipValue = nullptr;
+		FSettingsFlowToggleCallback m_pfnToggle = nullptr;
+		void *m_pUser = nullptr;
+		const void *m_pConfigValue = nullptr;
+		const int *m_pOverrideValue = nullptr;
+		const char *m_pRowId = nullptr;
+		const char *m_pTooltip = nullptr;
+		SLabelProperties m_LabelProps{};
+		bool m_ProcessInput = true;
+		bool m_Disabled = false;
+		bool m_AllowHintSplit = true;
+		bool m_LabelHints = true;
+		bool m_ImmediateTooltip = false;
+		float m_FontSize = -1.0f;
+		float m_SpacingBefore = CSettingsContentLayoutFlow::AUTO_SPACING;
+	};
 	// 设置页开关行：自动声明行距、绘制开关并在输入趟写回 *pValue，调用点不再手写 Control/Space。
 	bool DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, const SLabelProperties &LabelProps = {}, bool ProcessInput = true, float RequestedFontSize = -1.0f, const char *pTooltip = nullptr, float SpacingBefore = CSettingsContentLayoutFlow::AUTO_SPACING);
+	bool DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, float Height, const SSettingsFlowToggleSpec &Spec);
+	bool DoSettingsFlowToggleRect(CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec);
 	bool DoSettingsScrollbarOption(int Page, int Tab, const char *pTextId, const void *pId, int *pOption, const CUIRect *pRect, const char *pStr, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "", const char *pMaxText = nullptr);
 	bool DoSettingsScrollbarOption(int Page, int Tab, int Subtab, const char *pTextId, const void *pId, int *pOption, const CUIRect *pRect, const char *pStr, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "", const char *pMaxText = nullptr);
 

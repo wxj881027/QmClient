@@ -421,10 +421,23 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 			qm_card_catalog::UseDeclaredModuleContent(Ctx, Definition);
 		};
 		// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space：卡底不会多留一档。
-		const auto DeclaredToggle = [this](int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pView, float Height, float Spacing, float FontSize) {
+		const auto DeclaredToggle = [this, RenderOnly](int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pView, float Height, float Spacing, float FontSize) {
 			CSettingsContentLayoutFlow Flow(*pView);
-			CUIRect Row;
-			return Flow.Control(pTextId, Height, Row, Spacing) && DoSettingsButton_ToggleAutoVMarginAndSet(Page, Tab, pId, pTextId, pText, pValue, &Row, Height, 0.0f, FontSize);
+			SLabelProperties RowProps;
+			RowProps.m_DisallowNewline = true;
+			RowProps.m_StopAtEnd = true;
+			RowProps.m_MinimumFontSize = 6.0f;
+			return DoSettingsFlowToggleRow(Flow, Page, Tab, -1, pId, pTextId, pText, pValue, Height, RowProps, !RenderOnly, FontSize, nullptr, Spacing);
+		};
+		const auto RawToggle = [this, RenderOnly](CSettingsContentLayoutFlow &Flow, int Tab, const char *pRowId, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, int Subtab = -1) {
+			CMenus::SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = *pValue != 0;
+			Spec.m_pFlipValue = pValue;
+			Spec.m_pConfigValue = pValue;
+			Spec.m_pOverrideValue = pValue;
+			Spec.m_pRowId = pRowId;
+			Spec.m_ProcessInput = !RenderOnly;
+			return DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, Tab, Subtab, pId, pTextId, pText, Height, Spec);
 		};
 		const auto AddCard = [&vCards, &CardSpec, &DeclareDefinition](size_t Index, float ContentHeight, FSettingsCardRender Render) {
 			const SSettingsCardSpec Spec = CardSpec(Index);
@@ -470,7 +483,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					RowProps.m_DisallowNewline = true;
 					RowProps.m_StopAtEnd = true;
 					RowProps.m_MinimumFontSize = 6.0f;
-					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, -1, pValue, pTextId, pText, pValue, LineSize, RowProps, true, AppearanceBodySize);
+					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, -1, pValue, pTextId, pText, pValue, LineSize, RowProps, !RenderOnly, AppearanceBodySize);
 				};
 				ToggleRow("appearance-show-health-shields-ammo", Localize("Show health, shields and ammo"), &g_Config.m_ClShowhudHealthAmmo);
 				ToggleRow("appearance-show-score", Localize("Show score"), &g_Config.m_ClShowhudScore);
@@ -500,7 +513,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					RowProps.m_DisallowNewline = true;
 					RowProps.m_StopAtEnd = true;
 					RowProps.m_MinimumFontSize = 6.0f;
-					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, -1, pId, pTextId, pText, pValue, LineSize, RowProps, true, AppearanceBodySize);
+					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, -1, pId, pTextId, pText, pValue, LineSize, RowProps, !RenderOnly, AppearanceBodySize);
 				};
 				ToggleRow(&g_Config.m_ClShowIds, "appearance-show-client-ids", Localize("Show client IDs"), &g_Config.m_ClShowIds);
 				ToggleRow(&g_Config.m_ClShowhudDDRace, "appearance-show-ddrace-hud", Localize("Show DDRace HUD"), &g_Config.m_ClShowhudDDRace);
@@ -566,21 +579,8 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CUIRect LeftView = ContentRect;
 				CSettingsContentLayoutFlow Flow(LeftView);
 
-				if(Flow.Control("appearance-show-kill-messages", LineSize, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, &g_Config.m_ClShowKillMessages, "appearance-show-kill-messages", Localize("Show kill messages"), g_Config.m_ClShowKillMessages, &Button))
-					{
-						g_Config.m_ClShowKillMessages ^= 1;
-					}
-				}
-
-				if(Flow.Control("appearance-show-finish-messages", LineSize, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HUD, &g_Config.m_ClShowFinishMessages, "appearance-show-finish-messages", Localize("Show finish messages"), g_Config.m_ClShowFinishMessages, &Button))
-					{
-						g_Config.m_ClShowFinishMessages ^= 1;
-					}
-				}
+				RawToggle(Flow, APPEARANCE_TAB_HUD, "appearance-show-kill-messages", &g_Config.m_ClShowKillMessages, "appearance-show-kill-messages", Localize("Show kill messages"), &g_Config.m_ClShowKillMessages, LineSize);
+				RawToggle(Flow, APPEARANCE_TAB_HUD, "appearance-show-finish-messages", &g_Config.m_ClShowFinishMessages, "appearance-show-finish-messages", Localize("Show finish messages"), &g_Config.m_ClShowFinishMessages, LineSize);
 
 				float SectionReveal = 0.0f;
 				if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, LeftView, "deck:appearance-info-messages", AppearanceMetrics, &SectionReveal, RenderOnly))
@@ -612,38 +612,46 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CSettingsContentLayoutFlow Flow(LeftView);
 
 				// General chat settings
-				if(Flow.Control("appearance-show-chat", LineSize, Button))
 				{
-					if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, &g_Config.m_ClShowChat, "appearance-show-chat", Localize("Show chat"), g_Config.m_ClShowChat, &Button))
-					{
-						g_Config.m_ClShowChat = g_Config.m_ClShowChat ? 0 : 1;
-					}
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClShowChat != 0;
+					Spec.m_pConfigValue = &g_Config.m_ClShowChat;
+					Spec.m_pOverrideValue = &g_Config.m_ClShowChat;
+					Spec.m_pRowId = "appearance-show-chat";
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue ? 0 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_ClShowChat;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, -1, &g_Config.m_ClShowChat, "appearance-show-chat", Localize("Show chat"), LineSize, Spec);
 				}
 
 				if(const auto AppearanceAlwaysShowChatRevealScope = SettingsDependentRows::Reveal("appearance-always-show-chat", this, Flow, g_Config.m_ClShowChat))
 				{
-					if(Flow.Control("appearance-always-show-chat", LineSize, Button))
-					{
-						Ui()->DoConfigTooltip(&s_AppearanceAlwaysShowChat, &Button, &g_Config.m_ClShowChat);
-						if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, &s_AppearanceAlwaysShowChat, "appearance-always-show-chat", Localize("Always show chat"), g_Config.m_ClShowChat == 2, &Button))
-							g_Config.m_ClShowChat = g_Config.m_ClShowChat != 2 ? 2 : 1;
-					}
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClShowChat == 2;
+					Spec.m_pConfigValue = &g_Config.m_ClShowChat;
+					Spec.m_pOverrideValue = &g_Config.m_ClShowChat;
+					Spec.m_pRowId = "appearance-always-show-chat";
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue != 2 ? 2 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_ClShowChat;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, -1, &s_AppearanceAlwaysShowChat, "appearance-always-show-chat", Localize("Always show chat"), LineSize, Spec);
 				}
-				DoSettingsToggleGroup(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, LeftView,
-					{
-						{&g_Config.m_ClChatTeamColors, "appearance-chat-team-colors", Localize("Show names in chat in team colors")},
-						{&g_Config.m_QmChatShowIds, "appearance-chat-show-ids", Localize("Show client IDs in chat")},
-						{&g_Config.m_ClShowChatFriends, "appearance-chat-friends-only", Localize("Show only chat messages from friends")},
-						{&g_Config.m_ClShowChatTeamMembersOnly, "appearance-chat-team-members-only", Localize("Show only chat messages from team members")},
-						{&g_Config.m_QmChatRelatedOnly, "appearance-chat-related-only", Localize("Only show messages related to me")},
-					},
-					AppearanceMetrics, !RenderOnly);
-				DoSettingsToggleGroup(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, APPEARANCE_TAB_CHAT, LeftView,
-					{
-						{&g_Config.m_QmChatSaveDraft, "appearance-chat-save-draft", Localize("Save unsent chat draft")},
-						{&g_Config.m_QmChatLogAutoSave, "appearance-chat-log-auto-save", Localize("Auto save chat log")},
-					},
-					AppearanceMetrics, !RenderOnly);
+				{
+					CSettingsContentLayoutFlow GroupFlow(LeftView, AppearanceMetrics.m_LineSpacing);
+					RawToggle(GroupFlow, APPEARANCE_TAB_CHAT, "appearance-chat-team-colors", &g_Config.m_ClChatTeamColors, "appearance-chat-team-colors", Localize("Show names in chat in team colors"), &g_Config.m_ClChatTeamColors, LineSize, APPEARANCE_TAB_CHAT);
+					RawToggle(GroupFlow, APPEARANCE_TAB_CHAT, "appearance-chat-show-ids", &g_Config.m_QmChatShowIds, "appearance-chat-show-ids", Localize("Show client IDs in chat"), &g_Config.m_QmChatShowIds, LineSize, APPEARANCE_TAB_CHAT);
+					RawToggle(GroupFlow, APPEARANCE_TAB_CHAT, "appearance-chat-friends-only", &g_Config.m_ClShowChatFriends, "appearance-chat-friends-only", Localize("Show only chat messages from friends"), &g_Config.m_ClShowChatFriends, LineSize, APPEARANCE_TAB_CHAT);
+					RawToggle(GroupFlow, APPEARANCE_TAB_CHAT, "appearance-chat-team-members-only", &g_Config.m_ClShowChatTeamMembersOnly, "appearance-chat-team-members-only", Localize("Show only chat messages from team members"), &g_Config.m_ClShowChatTeamMembersOnly, LineSize, APPEARANCE_TAB_CHAT);
+					RawToggle(GroupFlow, APPEARANCE_TAB_CHAT, "appearance-chat-related-only", &g_Config.m_QmChatRelatedOnly, "appearance-chat-related-only", Localize("Only show messages related to me"), &g_Config.m_QmChatRelatedOnly, LineSize, APPEARANCE_TAB_CHAT);
+					RawToggle(GroupFlow, APPEARANCE_TAB_CHAT, "appearance-chat-save-draft", &g_Config.m_QmChatSaveDraft, "appearance-chat-save-draft", Localize("Save unsent chat draft"), &g_Config.m_QmChatSaveDraft, LineSize, APPEARANCE_TAB_CHAT);
+					RawToggle(GroupFlow, APPEARANCE_TAB_CHAT, "appearance-chat-log-auto-save", &g_Config.m_QmChatLogAutoSave, "appearance-chat-log-auto-save", Localize("Auto save chat log"), &g_Config.m_QmChatLogAutoSave, LineSize, APPEARANCE_TAB_CHAT);
+				}
 				if(const auto AppearanceChatLogKeepDaysRevealScope = SettingsDependentRows::Reveal("appearance-chat-log-keep-days", this, Flow, g_Config.m_QmChatLogAutoSave))
 				{
 					if(Flow.Control("appearance-chat-log-keep-days", LineSize, Button))
@@ -693,13 +701,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 						DoLine_ColorPicker(&s_BackgroundColor, AppearanceMetrics, &ColorRow, Localize("Chat background color"), &g_Config.m_ClChatBackgroundColor, color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::ClChatBackgroundColor, true)), false, nullptr, true);
 				}
 
-				if(Flow.Control("appearance-chat-scrollbar", LineSize, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_CHAT, &g_Config.m_QmChatShowScrollbar, "appearance-chat-scrollbar", Localize("Show chat scrollbar"), g_Config.m_QmChatShowScrollbar, &Button))
-					{
-						g_Config.m_QmChatShowScrollbar ^= 1;
-					}
-				}
+				RawToggle(Flow, APPEARANCE_TAB_CHAT, "appearance-chat-scrollbar", &g_Config.m_QmChatShowScrollbar, "appearance-chat-scrollbar", Localize("Show chat scrollbar"), &g_Config.m_QmChatShowScrollbar, LineSize);
 				if(const auto ChatScrollbarRows = SettingsDependentRows::Reveal("appearance-chat-scrollbar-position", this, Flow, g_Config.m_QmChatShowScrollbar != 0))
 				{
 					if(Flow.Control("appearance-chat-scrollbar-position", LineSize, Button))
@@ -812,26 +814,72 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				};
 
 				NextPreviewControl(Button);
-				if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, &m_DummyNamePlatePreview, g_Config.m_ClDummy ? "appearance-preview-player-nameplate" : "appearance-preview-dummy-nameplate", g_Config.m_ClDummy ? Localize("Preview player nameplate") : Localize("Preview dummy nameplate"), m_DummyNamePlatePreview, &Button))
-					m_DummyNamePlatePreview = !m_DummyNamePlatePreview;
-
-				NextPreviewControl(Button);
-				const bool NameplateFreeMoveEnabled = g_Config.m_QmNameplateFreeMove != 0 || g_Config.m_QmNameplateFreeMoveX != 0 || g_Config.m_QmNameplateFreeMoveY != 0;
-				if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, &g_Config.m_QmNameplateFreeMove, "appearance-nameplate-free-move", Localize("Free move"), NameplateFreeMoveEnabled, &Button))
 				{
-					const int NewValue = NameplateFreeMoveEnabled ? 0 : 1;
-					g_Config.m_QmNameplateFreeMove = NewValue;
-					g_Config.m_QmNameplateFreeMoveX = 0;
-					g_Config.m_QmNameplateFreeMoveY = 0;
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = m_DummyNamePlatePreview;
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<bool *>(pUser);
+						*pValue = !*pValue;
+					};
+					Spec.m_pUser = &m_DummyNamePlatePreview;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRect(Button, SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, -1, &m_DummyNamePlatePreview, g_Config.m_ClDummy ? "appearance-preview-player-nameplate" : "appearance-preview-dummy-nameplate", g_Config.m_ClDummy ? Localize("Preview player nameplate") : Localize("Preview dummy nameplate"), Spec);
 				}
 
 				NextPreviewControl(Button);
-				if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, &g_Config.m_QmNameplateMultiSelect, "appearance-nameplate-multi-select", Localize("Multi-select move"), g_Config.m_QmNameplateMultiSelect, &Button))
-					g_Config.m_QmNameplateMultiSelect = g_Config.m_QmNameplateMultiSelect ? 0 : 1;
+				{
+					struct SFreeMoveContext
+					{
+						int *m_pEnabled;
+						int *m_pX;
+						int *m_pY;
+					} Context{&g_Config.m_QmNameplateFreeMove, &g_Config.m_QmNameplateFreeMoveX, &g_Config.m_QmNameplateFreeMoveY};
+					const bool NameplateFreeMoveEnabled = g_Config.m_QmNameplateFreeMove != 0 || g_Config.m_QmNameplateFreeMoveX != 0 || g_Config.m_QmNameplateFreeMoveY != 0;
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = NameplateFreeMoveEnabled;
+					Spec.m_pConfigValue = &g_Config.m_QmNameplateFreeMove;
+					Spec.m_pOverrideValue = &g_Config.m_QmNameplateFreeMove;
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *p = static_cast<SFreeMoveContext *>(pUser);
+						const bool Enabled = *p->m_pEnabled != 0 || *p->m_pX != 0 || *p->m_pY != 0;
+						*p->m_pEnabled = Enabled ? 0 : 1;
+						*p->m_pX = 0;
+						*p->m_pY = 0;
+					};
+					Spec.m_pUser = &Context;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRect(Button, SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, -1, &g_Config.m_QmNameplateFreeMove, "appearance-nameplate-free-move", Localize("Free move"), Spec);
+				}
 
 				NextPreviewControl(Button);
-				if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, &g_Config.m_QmNameplateOffsetsLinked, "appearance-nameplate-offsets-linked", Localize("Share layout with dummy"), g_Config.m_QmNameplateOffsetsLinked, &Button))
-					g_Config.m_QmNameplateOffsetsLinked = g_Config.m_QmNameplateOffsetsLinked ? 0 : 1;
+				{
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_QmNameplateMultiSelect != 0;
+					Spec.m_pConfigValue = &g_Config.m_QmNameplateMultiSelect;
+					Spec.m_pOverrideValue = &g_Config.m_QmNameplateMultiSelect;
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue ? 0 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_QmNameplateMultiSelect;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRect(Button, SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, -1, &g_Config.m_QmNameplateMultiSelect, "appearance-nameplate-multi-select", Localize("Multi-select move"), Spec);
+				}
+
+				NextPreviewControl(Button);
+				{
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_QmNameplateOffsetsLinked != 0;
+					Spec.m_pConfigValue = &g_Config.m_QmNameplateOffsetsLinked;
+					Spec.m_pOverrideValue = &g_Config.m_QmNameplateOffsetsLinked;
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue ? 0 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_QmNameplateOffsetsLinked;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRect(Button, SETTINGS_APPEARANCE, APPEARANCE_TAB_NAME_PLATE, -1, &g_Config.m_QmNameplateOffsetsLinked, "appearance-nameplate-offsets-linked", Localize("Share layout with dummy"), Spec);
+				}
 
 				Controls.HSplitTop(AppearanceMetrics.m_ButtonHeight, &Button, &Controls);
 				if(Controls.h > 0.0f)
@@ -903,21 +951,36 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				CSettingsContentLayoutFlow Flow(LeftView);
 
 				// General hookline settings
-				if(Flow.Control("appearance-show-own-hook-collision", LineSize, Button))
 				{
-					if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &g_Config.m_ClShowHookCollOwn, "appearance-show-own-hook-collision", Localize("Show own player's hook collision line"), g_Config.m_ClShowHookCollOwn, &Button))
-					{
-						g_Config.m_ClShowHookCollOwn = g_Config.m_ClShowHookCollOwn ? 0 : 1;
-					}
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClShowHookCollOwn != 0;
+					Spec.m_pConfigValue = &g_Config.m_ClShowHookCollOwn;
+					Spec.m_pOverrideValue = &g_Config.m_ClShowHookCollOwn;
+					Spec.m_pRowId = "appearance-show-own-hook-collision";
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue ? 0 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_ClShowHookCollOwn;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, -1, &g_Config.m_ClShowHookCollOwn, "appearance-show-own-hook-collision", Localize("Show own player's hook collision line"), LineSize, Spec);
 				}
 
 				if(const auto AppearanceHookCollOwnRevealScope = SettingsDependentRows::Reveal("appearance-hook-coll-own", this, Flow, g_Config.m_ClShowHookCollOwn))
 				{
-					if(Flow.Control("appearance-always-show-own-hook-collision", LineSize, Button))
 					{
-						Ui()->DoConfigTooltip(&s_AppearanceAlwaysShowHookCollOwn, &Button, &g_Config.m_ClShowHookCollOwn);
-						if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_AppearanceAlwaysShowHookCollOwn, "appearance-always-show-own-hook-collision", Localize("Always show own player's hook collision line"), g_Config.m_ClShowHookCollOwn == 2, &Button))
-							g_Config.m_ClShowHookCollOwn = g_Config.m_ClShowHookCollOwn != 2 ? 2 : 1;
+						CMenus::SSettingsFlowToggleSpec Spec;
+						Spec.m_Checked = g_Config.m_ClShowHookCollOwn == 2;
+						Spec.m_pConfigValue = &g_Config.m_ClShowHookCollOwn;
+						Spec.m_pOverrideValue = &g_Config.m_ClShowHookCollOwn;
+						Spec.m_pRowId = "appearance-always-show-own-hook-collision";
+						Spec.m_pfnToggle = [](void *pUser) {
+							auto *pValue = static_cast<int *>(pUser);
+							*pValue = *pValue != 2 ? 2 : 1;
+						};
+						Spec.m_pUser = &g_Config.m_ClShowHookCollOwn;
+						Spec.m_ProcessInput = !RenderOnly;
+						DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, -1, &s_AppearanceAlwaysShowHookCollOwn, "appearance-always-show-own-hook-collision", Localize("Always show own player's hook collision line"), LineSize, Spec);
 					}
 
 					if(Flow.Control("appearance-hook-collision-own-width", LineSize, Button))
@@ -931,21 +994,36 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				}
 
-				if(Flow.Control("appearance-show-other-hook-collision", LineSize, Button))
 				{
-					if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &g_Config.m_ClShowHookCollOther, "appearance-show-other-hook-collision", Localize("Show other players' hook collision lines"), g_Config.m_ClShowHookCollOther, &Button))
-					{
-						g_Config.m_ClShowHookCollOther = g_Config.m_ClShowHookCollOther >= 1 ? 0 : 1;
-					}
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClShowHookCollOther != 0;
+					Spec.m_pConfigValue = &g_Config.m_ClShowHookCollOther;
+					Spec.m_pOverrideValue = &g_Config.m_ClShowHookCollOther;
+					Spec.m_pRowId = "appearance-show-other-hook-collision";
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue >= 1 ? 0 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_ClShowHookCollOther;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, -1, &g_Config.m_ClShowHookCollOther, "appearance-show-other-hook-collision", Localize("Show other players' hook collision lines"), LineSize, Spec);
 				}
 
 				if(const auto AppearanceHookCollOtherRevealScope = SettingsDependentRows::Reveal("appearance-hook-coll-other", this, Flow, g_Config.m_ClShowHookCollOther))
 				{
-					if(Flow.Control("appearance-always-show-other-hook-collision", LineSize, Button))
 					{
-						Ui()->DoConfigTooltip(&s_AppearanceAlwaysShowHookCollOther, &Button, &g_Config.m_ClShowHookCollOther);
-						if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_AppearanceAlwaysShowHookCollOther, "appearance-always-show-other-hook-collision", Localize("Always show other players' hook collision lines"), g_Config.m_ClShowHookCollOther == 2, &Button))
-							g_Config.m_ClShowHookCollOther = g_Config.m_ClShowHookCollOther != 2 ? 2 : 1;
+						CMenus::SSettingsFlowToggleSpec Spec;
+						Spec.m_Checked = g_Config.m_ClShowHookCollOther == 2;
+						Spec.m_pConfigValue = &g_Config.m_ClShowHookCollOther;
+						Spec.m_pOverrideValue = &g_Config.m_ClShowHookCollOther;
+						Spec.m_pRowId = "appearance-always-show-other-hook-collision";
+						Spec.m_pfnToggle = [](void *pUser) {
+							auto *pValue = static_cast<int *>(pUser);
+							*pValue = *pValue != 2 ? 2 : 1;
+						};
+						Spec.m_pUser = &g_Config.m_ClShowHookCollOther;
+						Spec.m_ProcessInput = !RenderOnly;
+						DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, -1, &s_AppearanceAlwaysShowHookCollOther, "appearance-always-show-other-hook-collision", Localize("Always show other players' hook collision lines"), LineSize, Spec);
 					}
 
 					if(Flow.Control("appearance-hook-collision-other-width", LineSize, Button))
@@ -959,11 +1037,7 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 					}
 				}
 				// 旧版单段线：把分段提示线并回一条，恢复原版 DDNet 的观感。
-				if(Flow.Control("appearance-revert-hook-line", LineSize, Button))
-				{
-					if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &g_Config.m_QmRevertHookLine, "appearance-revert-hook-line", Localize("Old single-segment hook collision line"), g_Config.m_QmRevertHookLine, &Button))
-						g_Config.m_QmRevertHookLine ^= 1;
-				}
+				RawToggle(Flow, APPEARANCE_TAB_HOOK_COLLISION, "appearance-revert-hook-line", &g_Config.m_QmRevertHookLine, "appearance-revert-hook-line", Localize("Old single-segment hook collision line"), &g_Config.m_QmRevertHookLine, LineSize);
 
 				static CButtonContainer s_HookCollNoCollResetId, s_HookCollHookableCollResetId, s_HookCollTeeCollResetId, s_HookCollTipColorResetId, s_HookCollPressedNoCollResetId, s_HookCollPressedHookableResetId, s_HookCollPressedTeeResetId, s_HookCollPressedTipResetId;
 				static int s_HookCollToolTip;
@@ -999,13 +1073,18 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				}
 				{
 					// 自定义按下后颜色开关：关闭时按下态沿用自动反色
-					if(Flow.Control("appearance-hook-coll-pressed-custom", LineSize, Button))
-					{
-						if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &g_Config.m_QmHookCollPressedCustom, "appearance-hook-coll-pressed-custom", Localize("Custom pressed hook line colors"), g_Config.m_QmHookCollPressedCustom, &Button))
-						{
-							g_Config.m_QmHookCollPressedCustom = g_Config.m_QmHookCollPressedCustom ? 0 : 1;
-						}
-					}
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_QmHookCollPressedCustom != 0;
+					Spec.m_pConfigValue = &g_Config.m_QmHookCollPressedCustom;
+					Spec.m_pOverrideValue = &g_Config.m_QmHookCollPressedCustom;
+					Spec.m_pRowId = "appearance-hook-coll-pressed-custom";
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue ? 0 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_QmHookCollPressedCustom;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, -1, &g_Config.m_QmHookCollPressedCustom, "appearance-hook-coll-pressed-custom", Localize("Custom pressed hook line colors"), LineSize, Spec);
 				}
 				// 按下后四行取色器仅在"自定义按下后颜色"开启时渲染；关闭时不占用布局，
 				// 高度过渡由设置卡片外壳按测量变化自动承载。
@@ -1068,8 +1147,17 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 
 				static bool s_HookCollPressed = false;
 				RightView.HSplitTop(LineSize, &Button, &RightView);
-				if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, &s_HookCollPressed, "appearance-preview-hook-collisions-pressed", Localize("Preview 'Hook collisions' being pressed"), s_HookCollPressed, &Button))
-					s_HookCollPressed = !s_HookCollPressed;
+				{
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = s_HookCollPressed;
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<bool *>(pUser);
+						*pValue = !*pValue;
+					};
+					Spec.m_pUser = &s_HookCollPressed;
+					Spec.m_ProcessInput = !RenderOnly;
+					DoSettingsFlowToggleRect(Button, SETTINGS_APPEARANCE, APPEARANCE_TAB_HOOK_COLLISION, -1, &s_HookCollPressed, "appearance-preview-hook-collisions-pressed", Localize("Preview 'Hook collisions' being pressed"), Spec);
+				}
 				if(Ui()->DrawingSuppressed())
 					return;
 

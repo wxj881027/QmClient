@@ -87,55 +87,77 @@ const char *CMenus::TemporaryOverrideTooltip(const int *pValue) const
 	return QmTemporaryOverrideTooltip(ConfigManager() != nullptr ? ConfigManager()->SaveValueOverrideOwner(pValue) : nullptr);
 }
 
-bool CMenus::DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, const SLabelProperties &LabelProps, bool ProcessInput, float RequestedFontSize, const char *pTooltip, float SpacingBefore)
+bool CMenus::DoSettingsFlowToggleRect(CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec)
 {
-	CUIRect Row;
-	if(!Flow.Control(pTextId, Height, Row, SpacingBefore))
-		return false;
-	// 与旧开关行一致：被禅模式/Gores 临时接管的项灰化、拒绝点击并提示接管来源。
-	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-	SLabelProperties Props = LabelProps;
-	if(pOverrideTooltip != nullptr)
+	const int *pOverrideValue = Spec.m_pOverrideValue != nullptr ? Spec.m_pOverrideValue : Spec.m_pFlipValue;
+	const char *pOverrideTooltip = TemporaryOverrideTooltip(pOverrideValue);
+	const bool Disabled = Spec.m_Disabled || pOverrideTooltip != nullptr;
+	SLabelProperties Props = Spec.m_LabelProps;
+	if(Disabled)
 		Props.SetColor(ui_token::color::TEXT_DISABLED);
-	if(pOverrideTooltip != nullptr && Flow.Input() && !Ui()->RenderOnly())
+	const bool InputPass = Spec.m_ProcessInput && !Ui()->RenderOnly();
+	if(pOverrideTooltip != nullptr && InputPass && !m_MenuTextPlanCollecting)
 	{
 		Ui()->DoButtonLogic(pId, 0, &Row, BUTTONFLAG_NONE);
 		GameClient()->m_Tooltips.DoToolTip(pId, &Row, pOverrideTooltip);
 	}
-	const bool AllowInput = ProcessInput && Flow.Input() && !Ui()->RenderOnly() && pOverrideTooltip == nullptr;
-	const bool Changed = DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, *pValue, &Row, Props, AllowInput, RequestedFontSize, true, pValue) != 0;
+	const bool AllowInput = Spec.m_ProcessInput && !Spec.m_Disabled && !Ui()->RenderOnly() && pOverrideTooltip == nullptr;
+	const void *pConfigValue = Spec.m_pConfigValue != nullptr ? Spec.m_pConfigValue : pId;
+	const bool Changed = DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, Spec.m_Checked ? 1 : 0, &Row, Props, AllowInput, Spec.m_FontSize, Spec.m_AllowHintSplit, pConfigValue, Spec.m_LabelHints) != 0;
 	if(Changed && AllowInput)
-		*pValue ^= 1;
-	if(pTooltip != nullptr && pOverrideTooltip == nullptr && Flow.Input() && !Ui()->RenderOnly())
-		GameClient()->m_Tooltips.DoToolTip(pId, &Row, pTooltip);
+	{
+		if(Spec.m_pFlipValue != nullptr)
+			*Spec.m_pFlipValue ^= 1;
+		if(Spec.m_pfnToggle != nullptr)
+			Spec.m_pfnToggle(Spec.m_pUser);
+	}
+	if(Spec.m_pTooltip != nullptr && pOverrideTooltip == nullptr && InputPass && !m_MenuTextPlanCollecting)
+	{
+		if(Spec.m_ImmediateTooltip)
+			GameClient()->m_Tooltips.DoSmallToolTip(pId, &Row, Spec.m_pTooltip, -1.0f);
+		else
+			GameClient()->m_Tooltips.DoToolTip(pId, &Row, Spec.m_pTooltip);
+	}
 	return Changed;
+}
+
+bool CMenus::DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, const SLabelProperties &LabelProps, bool ProcessInput, float RequestedFontSize, const char *pTooltip, float SpacingBefore)
+{
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = *pValue != 0;
+	Spec.m_pFlipValue = pValue;
+	Spec.m_pConfigValue = pValue;
+	Spec.m_pOverrideValue = pValue;
+	Spec.m_pTooltip = pTooltip;
+	Spec.m_LabelProps = LabelProps;
+	Spec.m_ProcessInput = ProcessInput;
+	Spec.m_FontSize = RequestedFontSize;
+	Spec.m_SpacingBefore = SpacingBefore;
+	return DoSettingsFlowToggleRow(Flow, Page, Tab, Subtab, pId, pTextId, pText, Height, Spec);
+}
+
+bool CMenus::DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, float Height, const SSettingsFlowToggleSpec &Spec)
+{
+	CUIRect Row;
+	const char *pRowId = Spec.m_pRowId != nullptr ? Spec.m_pRowId : pTextId;
+	if(!Flow.Control(pRowId, Height, Row, Spec.m_SpacingBefore))
+		return false;
+	SSettingsFlowToggleSpec Effective = Spec;
+	// 布局声明/绘制趟不允许写入配置，只有 INPUT 趟且调用方允许输入时才提交。
+	Effective.m_ProcessInput = Spec.m_ProcessInput && Flow.Input();
+	return DoSettingsFlowToggleRect(Row, Page, Tab, Subtab, pId, pTextId, pText, Effective);
 }
 
 bool CMenus::RenderQmFunctionToggle(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly, const char *pTooltip)
 {
-	const int OriginalValue = *pValue;
-	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-	SLabelProperties LabelProps;
-	if(pOverrideTooltip != nullptr)
-	{
-		LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		// 灰化行用 ProcessInput=false 绘制，不会自己占 hover；补一次只读的按钮逻辑
-		// 让 HotItem 指向本行，CTooltips 才会激活提示（返回值丢弃，不写值）。
-		if(!PrewarmOnly && !Ui()->RenderOnly())
-		{
-			Ui()->DoButtonLogic(pId, 0, pRect, BUTTONFLAG_NONE);
-			GameClient()->m_Tooltips.DoToolTip(pId, pRect, pOverrideTooltip);
-		}
-	}
-	// 被临时接管的项灰化并停止响应点击：接管期间用户改它会被接管逻辑覆盖。
-	const bool Changed = DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, pTextId, pText, *pValue, pRect, LabelProps, pOverrideTooltip == nullptr, -1.0f, true, pValue) != 0;
-	if(Changed)
-		*pValue ^= 1;
-	if(pTooltip != nullptr && pOverrideTooltip == nullptr)
-		GameClient()->m_Tooltips.DoToolTip(pId, pRect, pTooltip);
-	if(PrewarmOnly || Ui()->RenderOnly())
-		*pValue = OriginalValue;
-	return Changed;
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = *pValue != 0;
+	Spec.m_pFlipValue = pValue;
+	Spec.m_pConfigValue = pValue;
+	Spec.m_pOverrideValue = pValue;
+	Spec.m_pTooltip = pTooltip;
+	Spec.m_ProcessInput = !PrewarmOnly;
+	return DoSettingsFlowToggleRect(*pRect, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, pTextId, pText, Spec);
 }
 
 void CMenus::RenderFngDisabledRow(CSettingsContentLayoutFlow &Flow, const char *pId, const char *pLabel, float Height, float Spacing)
@@ -200,9 +222,11 @@ bool CMenus::RenderQmHudToggle(CUIRect &Content, float LineHeight, float LineSpa
 {
 	CUIRect Row;
 	Content.HSplitTop(LineHeight, &Row, &Content);
-	const bool Changed = DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, &Row) != 0;
-	if(Changed)
-		*pValue ^= 1;
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = *pValue != 0;
+	Spec.m_pFlipValue = pValue;
+	Spec.m_pOverrideValue = pValue;
+	const bool Changed = DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, Spec);
 	Content.HSplitTop(LineSpacing, nullptr, &Content);
 	return Changed;
 }
@@ -243,7 +267,12 @@ int CMenus::DoTClientSettingsButton_Toggle(const void *pId, const char *pTextId,
 {
 	// TClient 页控件与设置页其它控件同字号：省参数时取当前设置页正文，不再自带 11.2。
 	const float ResolvedBodySize = BodySize > 0.0f ? BodySize : CurrentSettingsContentMetrics().m_BodySize;
-	return DoSettingsButton_Toggle(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, pId, pTextId, pText, Checked, pRect, TClientFixedLabelProperties(ResolvedBodySize, pRect->w), true, ResolvedBodySize);
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = Checked != 0;
+	Spec.m_LabelProps = TClientFixedLabelProperties(ResolvedBodySize, pRect->w);
+	Spec.m_FontSize = ResolvedBodySize;
+	CUIRect Row = *pRect;
+	return DoSettingsFlowToggleRect(Row, SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, pId, pTextId, pText, Spec) ? 1 : 0;
 }
 
 int CMenus::DoTClientSettingsButton_Menu(CButtonContainer *pButtonContainer, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize, int Flags, int Corners, float Rounding)
@@ -257,7 +286,18 @@ int CMenus::DoTClientSettingsButton_ToggleAutoVMarginAndSet(const void *pId, con
 {
 	// 行高由调用方给，字号统一从这里取，避免“宽度用卡片度量、字号用卡片外变量”。
 	const float ResolvedBodySize = BodySize > 0.0f ? BodySize : CurrentSettingsContentMetrics().m_BodySize;
-	return DoSettingsButton_ToggleAutoVMarginAndSet(SETTINGS_TCLIENT, m_TClientSettingsTab, pId, pTextId, pText, pValue, pRect, VMargin, 0.0f, ResolvedBodySize);
+	CUIRect CheckBoxRect;
+	pRect->HSplitTop(VMargin, &CheckBoxRect, pRect);
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = *pValue != 0;
+	Spec.m_pFlipValue = pValue;
+	Spec.m_pConfigValue = pValue;
+	Spec.m_pOverrideValue = pValue;
+	Spec.m_LabelProps.m_DisallowNewline = true;
+	Spec.m_LabelProps.m_StopAtEnd = true;
+	Spec.m_LabelProps.m_MinimumFontSize = 6.0f;
+	Spec.m_FontSize = ResolvedBodySize;
+	return DoSettingsFlowToggleRect(CheckBoxRect, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, pId, pTextId, pText, Spec) ? 1 : 0;
 }
 
 bool CMenus::DoLine_KeyReader(CUIRect &View, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pName, const char *pCommand, float BodySize)

@@ -5,6 +5,7 @@
 
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowInput.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/menus.h>
@@ -33,7 +34,7 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 		DoLine_ColorPicker(&s_BlockWordsConsoleColorId, CurrentSettingsContentMetrics(), &Row, Localize("Console color"), &g_Config.m_QmBlockWordsConsoleColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmBlockWordsConsoleColor)), false);
 	RenderToggle(&g_Config.m_QmPublicBlockWords, Localizable("Use public word filter"), &g_Config.m_QmPublicBlockWords);
 	// 公共词表的计数与状态说明：开关关掉就整块不声明，打开时按展开进度长高、下面的行让位。
-	if(const auto PublicWordFilterRevealScope = SettingsDependentRows::Reveal("public-word-filter", this, Flow, g_Config.m_QmPublicBlockWords))
+	if(const auto PublicWordFilterRevealScope = qm_settings_row::RevealGroup("public-word-filter", this, Flow, g_Config.m_QmPublicBlockWords))
 	{
 		const auto &PublicWords = GameClient()->m_Chat.PublicWordFilter();
 		char aCount[128];
@@ -63,28 +64,39 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	}
 	// 块前这一档改由块内第一行自己声明：文件行 helper 也自带行距了，
 	// 块外再留一档会在块收起时叠成双倍。
-	if(const auto BlockWordsReplaceRevealScope = SettingsDependentRows::Reveal("block-words-replace", this, Flow, g_Config.m_QmBlockWordsAction == 0))
+	if(const auto BlockWordsReplaceRevealScope = qm_settings_row::RevealGroup("block-words-replace", this, Flow, g_Config.m_QmBlockWordsAction == 0))
 	{
 		RenderToggle(&g_Config.m_QmBlockWordsMultiReplace, Localizable("Use multi-char replacement based on word length"), &g_Config.m_QmBlockWordsMultiReplace);
 
-		if(Flow.Control("qmclient-word-filter-replacement-chars", LineHeight, Row))
 		{
 			static CLineInputBuffered<8> s_BlockWordsReplaceInput;
 			static bool s_BlockWordsReplaceInited = false;
-			if(!s_BlockWordsReplaceInited)
+			// 声明趟只登记行，不提前同步输入框状态。
+			if(!Flow.Declaring())
 			{
-				s_BlockWordsReplaceInput.Set(g_Config.m_QmBlockWordsReplacementChar);
-				s_BlockWordsReplaceInited = true;
+				if(!s_BlockWordsReplaceInited)
+				{
+					s_BlockWordsReplaceInput.Set(g_Config.m_QmBlockWordsReplacementChar);
+					s_BlockWordsReplaceInited = true;
+				}
+				else if(!s_BlockWordsReplaceInput.IsActive() && str_comp(s_BlockWordsReplaceInput.GetString(), g_Config.m_QmBlockWordsReplacementChar) != 0)
+				{
+					s_BlockWordsReplaceInput.Set(g_Config.m_QmBlockWordsReplacementChar);
+				}
 			}
-			else if(!s_BlockWordsReplaceInput.IsActive() && str_comp(s_BlockWordsReplaceInput.GetString(), g_Config.m_QmBlockWordsReplacementChar) != 0)
-			{
-				s_BlockWordsReplaceInput.Set(g_Config.m_QmBlockWordsReplacementChar);
-			}
-			s_BlockWordsReplaceInput.SetEmptyText("*");
 			IUiContext ReplacementInputCtx = SettingsUiContext("settings_qmclient_block_words_text_inputs", UiScale);
-			SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, "qmclient-word-filter-replacement-chars", &LabelColumn, Localize("Replacement chars"), BodySize, TEXTALIGN_ML, {}, (int)LabelColumn.w);
-			if(ui_widget::InputField(ReplacementInputCtx, &s_BlockWordsReplaceInput, ControlColumn, "*", BodySize))
+			qm_settings_row::SSettingsInputRowOptions InputRowOptions;
+			InputRowOptions.m_Height = LineHeight;
+			InputRowOptions.m_Page = SETTINGS_QMCLIENT;
+			InputRowOptions.m_Tab = QMCLIENT_SETTINGS_TAB_SOCIAL;
+			InputRowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_SOCIAL;
+			InputRowOptions.m_pTextId = "qmclient-word-filter-replacement-chars";
+			InputRowOptions.m_pLabel = Localize("Replacement chars");
+			InputRowOptions.m_LabelFontSize = BodySize;
+			InputRowOptions.m_Input.m_pPlaceholder = "*";
+			InputRowOptions.m_Input.m_FontSize = BodySize;
+			const auto InputRow = qm_settings_row::SettingsInputRow(this, ReplacementInputCtx, Flow, "qmclient-word-filter-replacement-chars", &s_BlockWordsReplaceInput, CurrentSettingsContentMetrics(), InputRowOptions);
+			if(InputRow.m_Field.m_Changed)
 			{
 				char aReplacement[8];
 				str_utf8_truncate(aReplacement, sizeof(aReplacement), s_BlockWordsReplaceInput.GetString(), 1);
@@ -170,7 +182,7 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 	RenderToggle(Localizable("Show wake-up popup on the other tee"), &g_Config.m_QmFreezeWakeupPopup);
 	RenderToggle(Localizable("Auto-lock after joining lockable team"), &g_Config.m_QmAutoTeamLock);
 
-	if(const auto AutoTeamLockRevealScope = SettingsDependentRows::Reveal("auto-team-lock", this, Flow, g_Config.m_QmAutoTeamLock))
+	if(const auto AutoTeamLockRevealScope = qm_settings_row::RevealGroup("auto-team-lock", this, Flow, g_Config.m_QmAutoTeamLock))
 	{
 		if(Flow.Control("hj-assist-1", LineHeight, Row))
 		{
@@ -181,7 +193,7 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 		}
 	}
 	RenderToggle("Fade spectators in water", &g_Config.m_QmPausedSpectatorFade);
-	if(const auto PausedSpectatorFadeRevealScope = SettingsDependentRows::Reveal("paused-spectator-fade", this, Flow, g_Config.m_QmPausedSpectatorFade))
+	if(const auto PausedSpectatorFadeRevealScope = qm_settings_row::RevealGroup("paused-spectator-fade", this, Flow, g_Config.m_QmPausedSpectatorFade))
 	{
 		if(Flow.Control("hj-assist-2", LineHeight, Row))
 		{
@@ -192,7 +204,7 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 		}
 	}
 	RenderToggle(Localizable("Show dummy distance link"), &g_Config.m_QmDummyDistanceLink);
-	if(const auto RevealScope = SettingsDependentRows::Reveal("distance-link", this, Flow, g_Config.m_QmDummyDistanceLink))
+	if(const auto RevealScope = qm_settings_row::RevealGroup("distance-link", this, Flow, g_Config.m_QmDummyDistanceLink))
 	{
 		if(Flow.Control("hj-assist-link-style", LineHeight, Row))
 		{

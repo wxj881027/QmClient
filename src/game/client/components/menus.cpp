@@ -2178,7 +2178,7 @@ int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *p
 	return DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, Checked, pRect, LabelProps, true);
 }
 
-int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, const bool ProcessInput, const float RequestedFontSize, const bool AllowHintSplit, const void *pConfigValue)
+int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, const bool ProcessInput, const float RequestedFontSize, const bool AllowHintSplit, const void *pConfigValue, const bool LabelHints)
 {
 	pConfigValue = pConfigValue != nullptr ? pConfigValue : pId;
 	const float BodySize = RequestedFontSize > 0.0f ? RequestedFontSize : CurrentSettingsContentMetrics().m_BodySize;
@@ -2191,9 +2191,11 @@ int CMenus::DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *p
 	const CUIRect &ToggleRect = Layout.m_ControlRect;
 	SLabelProperties Props = LabelProps;
 	Props.m_MaxWidth = Label.w;
+	// 标签的提示拆分/元数据展示与输入能力分离：DRAW/只读趟仍需按完整标签生成短标签与 tooltip。
+	const bool LabelInteractive = ProcessInput || LabelHints;
 	// 这里的 true 是「允许命中高亮」：合并后高亮由 CScopedLabelColor 染色承担，
 	// 不再有底色块可关；传 false 会让搜索命中的开关行整行都不高亮。
-	const char *pLabel = DoSettingsMenuLabel(Page, Tab, Subtab, pTextId, &Label, pText, BodySize, TEXTALIGN_ML, Props, -1, true, AllowHintSplit && ProcessInput, ProcessInput);
+	const char *pLabel = DoSettingsMenuLabel(Page, Tab, Subtab, pTextId, &Label, pText, BodySize, TEXTALIGN_ML, Props, -1, true, AllowHintSplit && LabelInteractive, LabelInteractive);
 	if(!m_MenuTextPlanCollecting)
 	{
 		if(IsSettingsPageActive())

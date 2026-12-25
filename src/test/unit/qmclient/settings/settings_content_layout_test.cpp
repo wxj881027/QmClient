@@ -739,3 +739,47 @@ TEST(SettingsContentLayout, ReducedMotionOpensFasterThanFullMotion)
 	EXPECT_GT(Reduced.Fade(1), Full.Fade(2));
 	EXPECT_LT(Reduced.Fade(1), 1.0f);
 }
+
+TEST(SettingsContentLayout, SettingsInputRowDeclaresStandardRowAndSplitsControl)
+{
+	constexpr float DefaultGap = 6.0f;
+	const SSettingsContentMetrics Metrics = ResolveSettingsContentMetrics(1200.0f);
+	constexpr float RowHeight = 28.0f;
+	constexpr ESettingsControlWidth ControlWidth = ESettingsControlWidth::NUMBER;
+	std::vector<SSettingsContentRowDeclaration> vRows;
+	CUIRect Content{0, 0, 320, 0}, Row;
+	{
+		CSettingsContentLayoutScope Scope(vRows);
+		Scope.m_DefaultRowSpacing = DefaultGap;
+		CSettingsContentLayoutFlow Flow(Content);
+		Flow.Control("before", 20, Row);
+		const auto Declared = qm_settings_row::DeclareSettingsInputRow(Flow, "input-row", Metrics, RowHeight, qm_settings_row::AUTO_SPACING, ControlWidth);
+		EXPECT_FALSE(static_cast<bool>(Declared));
+		Flow.Control("after", 20, Row);
+	}
+
+	CSettingsContentLayoutCache Cache;
+	const auto pLayout = Cache.Resolve(vRows, 320.0f, 1, {});
+	const auto *pBefore = pLayout->Find("before");
+	const auto *pInput = pLayout->Find("input-row");
+	const auto *pAfter = pLayout->Find("after");
+	ASSERT_NE(pBefore, nullptr);
+	ASSERT_NE(pInput, nullptr);
+	ASSERT_NE(pAfter, nullptr);
+	EXPECT_FLOAT_EQ(pInput->m_Rect.h, RowHeight);
+	EXPECT_FLOAT_EQ(pInput->m_Rect.y - (pBefore->m_Rect.y + pBefore->m_Rect.h), DefaultGap);
+	EXPECT_FLOAT_EQ(pAfter->m_Rect.y - (pInput->m_Rect.y + pInput->m_Rect.h), DefaultGap);
+
+	CUIRect DrawContent{0, pInput->m_Rect.y, 320, pInput->m_Rect.h};
+	CSettingsContentLayoutScope DrawScope(*pLayout, ESettingsContentPass::DRAW);
+	CSettingsContentLayoutFlow DrawFlow(DrawContent);
+	const auto Drawn = qm_settings_row::DeclareSettingsInputRow(DrawFlow, "input-row", Metrics, RowHeight, qm_settings_row::AUTO_SPACING, ControlWidth);
+	ASSERT_TRUE(static_cast<bool>(Drawn));
+	EXPECT_FLOAT_EQ(Drawn.m_Row.w, pInput->m_Rect.w);
+	const auto Expected = ResolveSettingsControlRowLayout(Drawn.m_Row, Metrics, ControlWidth, 0.0f);
+	EXPECT_FLOAT_EQ(Drawn.m_LabelRect.x, Expected.m_LabelRect.x);
+	EXPECT_FLOAT_EQ(Drawn.m_LabelRect.w, Expected.m_LabelRect.w);
+	EXPECT_FLOAT_EQ(Drawn.m_ControlRect.x, Expected.m_ControlRect.x);
+	EXPECT_FLOAT_EQ(Drawn.m_ControlRect.w, Expected.m_ControlRect.w);
+	EXPECT_LT(Drawn.m_ControlRect.w, Drawn.m_Row.w);
+}

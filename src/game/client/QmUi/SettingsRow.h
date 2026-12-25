@@ -68,12 +68,45 @@ namespace qm_settings_row
 				QmDrawSettingsSecondaryLabel(Ui, TextRender, Row, pValue, FontSize, TEXTALIGN_ML, Props); }, MinimumHeight, SpacingBefore);
 	}
 
+	// 设置输入行的纯布局部分：声明行并切分标签/控件列，不依赖 UI 渲染。
+	struct SSettingsInputRowLayout
+	{
+		bool m_Visible = false;
+		CUIRect m_Row{};
+		CUIRect m_LabelRect{};
+		CUIRect m_ControlRect{};
+
+		explicit operator bool() const { return m_Visible; }
+	};
+
+	inline SSettingsInputRowLayout DeclareSettingsInputRow(CSettingsContentLayoutFlow &Flow, const char *pId, const SSettingsContentMetrics &Metrics, float Height, float SpacingBefore = AUTO_SPACING, ESettingsControlWidth ControlWidth = ESettingsControlWidth::FILL, float MeasuredWidth = 0.0f)
+	{
+		SSettingsInputRowLayout Layout;
+		if(!Flow.Control(pId, Height, Layout.m_Row, SpacingBefore))
+			return Layout;
+		Layout.m_Visible = true;
+		SplitSettingsControlRow(Layout.m_Row, Metrics, &Layout.m_LabelRect, &Layout.m_ControlRect, ControlWidth, MeasuredWidth);
+		return Layout;
+	}
+
+	// 条件控制块 reveal：透传当前页动效、从属缩进和行距；默认缩进沿用 SettingsDependentRows
+	// 的 SubRowIndent，不把 IndentOverride 缺省成 0。
+	inline SettingsDependentRows RevealGroup(const char *pId, CUi *pUi, CSettingsContentLayoutFlow &Flow, bool Visible, float DeltaTime, int MotionLevel, float UiScale, uint64_t Frame = UINT64_MAX, float IndentOverride = -1.0f, float LineSpacing = -1.0f)
+	{
+		return SettingsDependentRows::Reveal(pId, pUi, Flow, Visible, DeltaTime, MotionLevel, UiScale, Frame, IndentOverride, LineSpacing);
+	}
+
+	inline SettingsDependentRows RevealGroup(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible, float IndentOverride = -1.0f, float LineSpacing = -1.0f)
+	{
+		return SettingsDependentRows::Reveal(pId, pMenus, Flow, Visible, IndentOverride, LineSpacing);
+	}
+
 	// 条件行/整组 reveal 的统一入口：自动带入当前页动效参数和从属缩进，
 	// 卡片只需在回调里声明行内容，不再手工拼 SettingsDependentRows::Reveal。
 	template<typename FRow>
 	bool RevealRow(CMenus *pMenus, CSettingsContentLayoutFlow &Flow, const char *pId, bool Visible, FRow &&Row, float IndentOverride = -1.0f, float LineSpacing = -1.0f)
 	{
-		const auto Reveal = SettingsDependentRows::Reveal(pId, pMenus, Flow, Visible, IndentOverride, LineSpacing);
+		const auto Reveal = RevealGroup(pId, pMenus, Flow, Visible, IndentOverride, LineSpacing);
 		if(!Reveal)
 			return false;
 		if constexpr(std::is_void_v<std::invoke_result_t<FRow, float>>)
@@ -96,7 +129,7 @@ namespace qm_settings_row
 	template<typename FMeasure, typename FDraw>
 	bool RevealNoteRow(CSettingsContentLayoutFlow &Flow, CMenus *pMenus, const char *pId, bool Visible, const char *pText, SFadeText &State,
 		float Indent, float FontSize, FMeasure &&Measure, FDraw &&Draw, float MinimumHeight = 0.0f, float SpacingBefore = AUTO_SPACING,
-		float IndentOverride = 0.0f, float LineSpacing = -1.0f)
+		float IndentOverride = -1.0f, float LineSpacing = -1.0f)
 	{
 		if(Visible && pText != nullptr && State.m_LastText != pText)
 			State.m_LastText = pText;

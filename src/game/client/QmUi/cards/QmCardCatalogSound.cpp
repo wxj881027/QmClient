@@ -208,90 +208,39 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 		AddCard(ToggleSpec, [this, SoundMetrics, LineHeight, LineSpacing, RenderOnly](CUIRect &ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const bool CanCommit = Flow.Input() && !RenderOnly && !Ui()->RenderOnly();
-			CUIRect Button;
-			if(Flow.Control("sound-enabled", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, -1, &g_Config.m_SndEnable, "Use sounds", Localize("Use sounds"), g_Config.m_SndEnable, &Button, SLabelProperties{}, CanCommit) && CanCommit)
-				{
-					g_Config.m_SndEnable ^= 1;
-					UpdateMusicState();
-				}
-			}
+			const auto Toggle = [&](const char *pRowId, const void *pId, const char *pTextId, const char *pText, int *pValue, CMenus::FSettingsFlowToggleCallback pfnToggle = nullptr) {
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = *pValue != 0;
+				Spec.m_pFlipValue = pValue;
+				Spec.m_pConfigValue = pValue;
+				Spec.m_pOverrideValue = pValue;
+				Spec.m_pRowId = pRowId;
+				Spec.m_pfnToggle = pfnToggle;
+				Spec.m_pUser = this;
+				Spec.m_ProcessInput = CanCommit;
+				return DoSettingsFlowToggleRow(Flow, SETTINGS_SOUND, -1, -1, pId, pTextId, pText, LineHeight, Spec);
+			};
+			Toggle("sound-enabled", &g_Config.m_SndEnable, "Use sounds", Localize("Use sounds"), &g_Config.m_SndEnable, [](void *pUser) { static_cast<CMenus *>(pUser)->UpdateMusicState(); });
 			if(CanCommit)
 				m_NeedRestartSound = (g_Config.m_SndEnable && !Sound()->IsSoundEnabled()) ||
 						     (!GameClient()->m_Sounds.IsReloading() && str_comp(g_Config.m_SndPack, GameClient()->m_Sounds.LoadedSoundPack()) != 0);
 			const auto SoundOptionsRows = SettingsDependentRows::Reveal("sound-options", this, Flow, g_Config.m_SndEnable);
 			if(!SoundOptionsRows)
 				return;
-			if(Flow.Control("SndMusic", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndMusic, "Play background music", Localize("Play background music"), g_Config.m_SndMusic, &Button) && CanCommit)
-				{
-					g_Config.m_SndMusic ^= 1;
-					UpdateMusicState();
-				}
-			}
-			if(Flow.Control("SndNonactiveMute", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndNonactiveMute, "Mute when not active", Localize("Mute when not active"), g_Config.m_SndNonactiveMute, &Button) && CanCommit)
-				{
-					g_Config.m_SndNonactiveMute ^= 1;
-				}
-			}
-			if(Flow.Control("SndGame", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndGame, "Enable game sounds", Localize("Enable game sounds"), g_Config.m_SndGame, &Button) && CanCommit)
-				{
-					g_Config.m_SndGame ^= 1;
-				}
-			}
+			Toggle("SndMusic", &g_Config.m_SndMusic, "Play background music", Localize("Play background music"), &g_Config.m_SndMusic, [](void *pUser) { static_cast<CMenus *>(pUser)->UpdateMusicState(); });
+			Toggle("SndNonactiveMute", &g_Config.m_SndNonactiveMute, "Mute when not active", Localize("Mute when not active"), &g_Config.m_SndNonactiveMute);
+			Toggle("SndGame", &g_Config.m_SndGame, "Enable game sounds", Localize("Enable game sounds"), &g_Config.m_SndGame);
 			float SectionReveal = 0.0f;
 			if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, ContentRect, "deck:sound-toggle", SoundMetrics, &SectionReveal, RenderOnly))
 				return;
 			const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 
-			if(Flow.Control("SndGun", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndGun, "Enable gun sound", Localize("Enable gun sound"), g_Config.m_SndGun, &Button) && CanCommit)
-				{
-					g_Config.m_SndGun ^= 1;
-				}
-			}
-			if(Flow.Control("SndLongPain", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndLongPain, "Enable shout when holding fire while in water", Localize("Enable shout when holding fire while in water"), g_Config.m_SndLongPain, &Button) && CanCommit)
-				{
-					g_Config.m_SndLongPain ^= 1;
-				}
-			}
-			if(Flow.Control("SndServerMessage", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndServerMessage, "Enable server message sound", Localize("Enable server message sound"), g_Config.m_SndServerMessage, &Button) && CanCommit)
-				{
-					g_Config.m_SndServerMessage ^= 1;
-				}
-			}
-			if(Flow.Control("SndChat", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndChat, "Enable regular chat sound", Localize("Enable regular chat sound"), g_Config.m_SndChat, &Button) && CanCommit)
-				{
-					g_Config.m_SndChat ^= 1;
-				}
-			}
-			if(Flow.Control("SndTeamChat", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndTeamChat, "Enable team chat sound", Localize("Enable team chat sound"), g_Config.m_SndTeamChat, &Button) && CanCommit)
-				{
-					g_Config.m_SndTeamChat ^= 1;
-				}
-			}
-			if(Flow.Control("SndHighlight", LineHeight, Button))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_SOUND, -1, &g_Config.m_SndHighlight, "Enable highlighted chat sound", Localize("Enable highlighted chat sound"), g_Config.m_SndHighlight, &Button) && CanCommit)
-				{
-					g_Config.m_SndHighlight ^= 1;
-				}
-			} }, {}, true);
+			Toggle("SndGun", &g_Config.m_SndGun, "Enable gun sound", Localize("Enable gun sound"), &g_Config.m_SndGun);
+			Toggle("SndLongPain", &g_Config.m_SndLongPain, "Enable shout when holding fire while in water", Localize("Enable shout when holding fire while in water"), &g_Config.m_SndLongPain);
+			Toggle("SndServerMessage", &g_Config.m_SndServerMessage, "Enable server message sound", Localize("Enable server message sound"), &g_Config.m_SndServerMessage);
+			Toggle("SndChat", &g_Config.m_SndChat, "Enable regular chat sound", Localize("Enable regular chat sound"), &g_Config.m_SndChat);
+			Toggle("SndTeamChat", &g_Config.m_SndTeamChat, "Enable team chat sound", Localize("Enable team chat sound"), &g_Config.m_SndTeamChat);
+			Toggle("SndHighlight", &g_Config.m_SndHighlight, "Enable highlighted chat sound", Localize("Enable highlighted chat sound"), &g_Config.m_SndHighlight); }, {}, true);
 		AddCard(VolumeSpec, [this, SoundMetrics, DoSoundNumericField, LineHeight, LineSpacing, RenderOnly](CUIRect &ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			CUIRect VolumeButton;
