@@ -82,3 +82,15 @@ def run(results: ResultCollector, changed: list[str], dry_run: bool = False) -> 
 		results.add("FAIL", "设置页 UI 字面量预算", out)
 		return
 	results.add("PASS", "设置页 UI 字面量预算", "裸字面量未超出预算")
+
+	# 搜索索引与卡片声明一致：别名卡片必须能解析到有搜索表的父卡片，索引标签不能漂移。
+	code, out = runner.run_python(
+		str(REPO_ROOT / "qmclient_scripts" / "check_card_search_index.py"),
+		"--strict",
+		title="设置搜索索引一致性",
+		check=False,
+	)
+	if code != 0:
+		results.add("FAIL", "设置搜索索引一致性", out)
+		return
+	results.add("PASS", "设置搜索索引一致性", "搜索表、注册表别名与索引标签一致")

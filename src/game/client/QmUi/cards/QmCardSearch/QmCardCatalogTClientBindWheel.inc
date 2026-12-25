@@ -22,8 +22,6 @@ namespace
 		{Localizable("Migrate legacy"), nullptr, "迁移旧版"},
 		{Localizable("Add entry"), nullptr, "添加项目 添加条目 添加命令"},
 		{Localizable("Delete selected"), nullptr, "删除选中项"},
-		{Localizable("Save"), nullptr, "保存"},
-		{Localizable("Cancel"), nullptr, "取消"},
 		{Localizable("Team chat"), nullptr, "队伍聊天"},
 		{Localizable("No entries yet"), nullptr, "暂无条目"},
 		{nullptr, "qm_bindwheel_layout", nullptr},

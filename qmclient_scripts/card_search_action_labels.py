@@ -45,8 +45,6 @@ ACTION_BUTTON_LABELS = frozenset({
 	"Export configuration package",
 	"Import and restart",
 	"Load",
-	"Move left",
-	"Move right",
 	"New preset",
 	"New random timeout code",
 	"Next",

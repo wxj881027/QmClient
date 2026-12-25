@@ -31,7 +31,6 @@ namespace
 		{Localizable("Download updates automatically"), "qm_update_auto_download", "自动下载更新 下载更新"},
 		{Localizable("Restart to update automatically"), "qm_update_auto_restart", "自动重启更新 自动重启"},
 		{Localizable("Install downloaded updates when quitting"), "qm_update_install_on_exit", "退出时自动更新 退出安装更新"},
-		{Localizable("Check for updates"), nullptr, "检查更新"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:general-update", deck_general_update);
 }
@@ -119,7 +118,6 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tclient_info_files[] = {
 		{Localizable("Configuration packages"), nullptr, "配置包 打包 qmconfig"},
-		{Localizable("Export configuration package"), nullptr, "导出配置包"},
 		{Localizable("Import configuration package"), nullptr, "导入 配置 恢复 bind cfg"},
 		{Localizable("Bind Menus"), nullptr, "绑定菜单"},
 		{Localizable("Settings file"), nullptr, "设置文件"},

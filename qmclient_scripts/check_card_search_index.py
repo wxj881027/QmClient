@@ -194,6 +194,23 @@ def parse_metadata(text: str) -> dict[str, str]:
 	return {match.group(1): match.group(2) for match in METADATA_RE.finditer(text)}
 
 
+def parse_default_navigation_aliases(text: str) -> dict[str, str]:
+	"""读取注册表默认项最后一项：嵌套/别名卡片跳转到的父卡片稳定 ID。"""
+	aliases: dict[str, str] = {}
+	start = text.find("DefaultsTable()")
+	end = text.find("return s_aDefaults;", start) if start >= 0 else -1
+	if start < 0 or end <= start:
+		return aliases
+	for line in text[start:end].splitlines():
+		match = re.match(r'\s*\{"((?:qm|deck|tclient):[^"]+)"', line)
+		if match is None:
+			continue
+		target = re.search(r',\s*"((?:qm|deck|tclient):[^"]+)"\s*\}\s*,?\s*$', line)
+		if target is not None:
+			aliases[match.group(1)] = target.group(1)
+	return aliases
+
+
 DECLARATION_RE = re.compile(r'QM_CARD_SEARCH_TABLE\(\s*"((?:qm|deck|tclient):[^"]+)"\s*,\s*(\w+)\s*,')
 ARRAY_RE = re.compile(r"constexpr qm_card_registry::SCardSettingSearch (s_aQmSearch_\w+)\[\] = \{")
 LAMBDA_ARRAY_RE = re.compile(r"constexpr auto (s_aQmSearch_\w+)\s*=\s*\[\]\s*\{")
@@ -474,18 +491,30 @@ def analyze(root: Path) -> dict:
 			declaration_problems.append({"kind": "missing_declaration_file", "symbol": name, "source": str(decl_dir.relative_to(root) / name)})
 
 	defaults: set[str] | None = None
+	navigation_aliases: dict[str, str] = {}
 	registry_path = root / "src/game/client/QmUi/QmCardRegistry.cpp"
 	if registry_path.exists():
 		registry_text = registry_path.read_text(encoding="utf-8")
+		navigation_aliases = parse_default_navigation_aliases(registry_text)
 		start = registry_text.find("DefaultsTable()")
 		end = registry_text.find("return s_aDefaults;", start)
 		if start >= 0 and end > start:
 			defaults = set(re.findall(r'\{"((?:qm|deck|tclient):[^"]+)"\s*,', registry_text[start:end]))
+
+	def has_search_index(stable_id: str) -> bool:
+		return stable_id in declared or (stable_id in metadata and metadata[stable_id] in tables)
+
+	navigation_alias_cards: set[str] = set()
 	if defaults is not None:
 		for stable_id in sorted(declared.keys() - defaults):
 			declaration_problems.append({"kind": "unknown_card", "stable_id": stable_id})
 		known_cards = set(declared) | set(metadata)
 		for stable_id in sorted(defaults - known_cards - CARDS_WITHOUT_SEARCH_TABLE):
+			# 嵌套/别名卡片的搜索行由注册表指定的父卡片承担；父卡片必须有搜索表。
+			target = navigation_aliases.get(stable_id)
+			if target is not None and has_search_index(target):
+				navigation_alias_cards.add(stable_id)
+				continue
 			declaration_problems.append({"kind": "unregistered_default_card", "stable_id": stable_id})
 
 	detected_button_labels = sorted(extract_button_labels(list(card_sources.values())) - NON_ACTION_BUTTON_LABELS)
@@ -588,6 +617,7 @@ def analyze(root: Path) -> dict:
 		"unregistered_tables": sorted(set(tables) - registered_tables),
 		"missing_tables": sorted(missing_tables),
 		"declaration_problems": declaration_problems,
+		"navigation_alias_cards": sorted(navigation_alias_cards),
 		"index_labels": len(all_index_labels),
 		"drifted_labels": drifted,
 		"mapped_cards": exact_cards,

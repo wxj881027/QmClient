@@ -13,6 +13,7 @@
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -147,10 +148,8 @@ namespace qm_card_catalog
 						}
 					}
 				}
-				if(Flow.Control("general-switch-weapon-pickup", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), g_Config.m_ClAutoswitchWeapons, &Button))
-					g_Config.m_ClAutoswitchWeapons ^= 1;
-				if(Flow.Control("general-switch-weapon-out-of-ammo", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), g_Config.m_ClAutoswitchWeaponsOutOfAmmo, &Button))
-					g_Config.m_ClAutoswitchWeaponsOutOfAmmo ^= 1;
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), &g_Config.m_ClAutoswitchWeapons, GeneralMetrics.m_LineHeight);
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, GeneralMetrics.m_LineHeight);
 				if(Flow.Control("general-spawn-weapon", GeneralMetrics.m_LineHeight, Button))
 				{
 					CUIRect Label, Field;
@@ -186,11 +185,7 @@ namespace qm_card_catalog
 			Out.m_Render = [pMenus, GeneralMetrics, GeneralThemeListHeight](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect Button;
-				if(Flow.Control("general-skip-main-menu", GeneralMetrics.m_LineHeight, Button))
-				{
-					if(pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), g_Config.m_ClSkipStartMenu, &Button))
-						g_Config.m_ClSkipStartMenu ^= 1;
-				}
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), &g_Config.m_ClSkipStartMenu, GeneralMetrics.m_LineHeight);
 				CUIRect ThemeList;
 				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 					pMenus->RenderThemeSelection(ThemeList, &GeneralMetrics);
@@ -225,7 +220,6 @@ namespace qm_card_catalog
 						Update.RequestQmClientUpdateCheck();
 					}
 				}
-				const float UpdateRowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
 				if(Flow.Control("general-update-source", GeneralMetrics.m_LineHeight, UpdateRow))
 				{
 					CUIRect UpdateLabel, UpdateControl;
@@ -243,11 +237,8 @@ namespace qm_card_catalog
 						Update.m_UpdateSources.SetMode(NewSource);
 					}
 				}
-				if(Flow.Control("general-update-proxy", GeneralMetrics.m_LineHeight, Button) &&
-					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), g_Config.m_QmUpdateUseProxy, &Button))
-					g_Config.m_QmUpdateUseProxy ^= 1;
-				if(const auto ProxyRows = SettingsDependentRows::Reveal("general-update-proxy-details", pMenus, Flow, g_Config.m_QmUpdateUseProxy != 0))
-				{
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), &g_Config.m_QmUpdateUseProxy, GeneralMetrics.m_LineHeight);
+				qm_settings_row::RevealRow(pMenus, Flow, "general-update-proxy-details", g_Config.m_QmUpdateUseProxy != 0, [&](float) {
 					if(Flow.Control("general-update-proxy-url", GeneralMetrics.m_LineHeight, UpdateRow, ui_token::settings::row::SUB.m_Spacing))
 					{
 						CUIRect UpdateLabel, UpdateField;
@@ -262,18 +253,14 @@ namespace qm_card_catalog
 						InputOptions.m_Clearable = true;
 						ui_widget::InputField(GeneralCardCtx, &s_UpdateProxyInput, UpdateField, InputOptions);
 					}
-				}
-				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button) &&
-					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), g_Config.m_QmUpdateAutoCheck, &Button))
+				});
+				if(pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), &g_Config.m_QmUpdateAutoCheck, GeneralMetrics.m_LineHeight))
 				{
-					g_Config.m_QmUpdateAutoCheck ^= 1;
 					if(g_Config.m_QmUpdateAutoCheck)
 						Update.RequestQmClientUpdateCheck();
 				}
-				if(Flow.Control("general-update-auto-download", GeneralMetrics.m_LineHeight, Button) &&
-					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoDownload, "general-update-auto-download", Localize("Download updates automatically"), g_Config.m_QmUpdateAutoDownload, &Button))
+				if(pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateAutoDownload, "general-update-auto-download", Localize("Download updates automatically"), &g_Config.m_QmUpdateAutoDownload, GeneralMetrics.m_LineHeight))
 				{
-					g_Config.m_QmUpdateAutoDownload ^= 1;
 					if(g_Config.m_QmUpdateAutoDownload)
 					{
 						// 自动下载依赖检查：打开自动下载时若后台检查关闭则一并打开，
@@ -287,12 +274,8 @@ namespace qm_card_catalog
 							Update.RequestQmClientUpdateCheck();
 					}
 				}
-				if(Flow.Control("general-update-auto-restart", GeneralMetrics.m_LineHeight, Button) &&
-					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoRestart, "general-update-auto-restart", Localize("Restart to update automatically"), g_Config.m_QmUpdateAutoRestart, &Button))
-					g_Config.m_QmUpdateAutoRestart ^= 1;
-				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button) &&
-					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), g_Config.m_QmUpdateInstallOnExit, &Button))
-					g_Config.m_QmUpdateInstallOnExit ^= 1;
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateAutoRestart, "general-update-auto-restart", Localize("Restart to update automatically"), &g_Config.m_QmUpdateAutoRestart, GeneralMetrics.m_LineHeight);
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), &g_Config.m_QmUpdateInstallOnExit, GeneralMetrics.m_LineHeight);
 				CUIRect StatusRow, StatusLabel, UpdateButtonRect;
 				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow))
 				{

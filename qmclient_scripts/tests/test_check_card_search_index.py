@@ -244,6 +244,74 @@ void CMenus::RenderButtons(CUIRect &Content)
 		self.assertEqual(report["mapped_cards"], 0)
 		self.assertEqual(report["unindexed_labels"], ["Alpha label", "Beta", "Delta", "Gamma", "ShouldNotBeCollected"])
 
+	def test_parses_default_navigation_aliases(self) -> None:
+		text = """static const std::vector<SCardDefault> &DefaultsTable()
+{
+	static const std::vector<SCardDefault> s_aDefaults = [] {
+		std::vector<SCardDefault> Cards = {
+			{"qm:alias", "visual", false, "Alias", "alias", "desc", nullptr, "qm:alpha"},
+			{"qm:alpha", "visual", true, "Alpha", "alpha", "desc"},
+		};
+		return Cards;
+	}();
+	return s_aDefaults;
+}
+"""
+		self.assertEqual(checker.parse_default_navigation_aliases(text), {"qm:alias": "qm:alpha"})
+
+	def test_accepts_navigation_alias_with_registered_parent(self) -> None:
+		defaults = """static const std::vector<SCardDefault> &DefaultsTable()
+{
+	static const std::vector<SCardDefault> s_aDefaults = [] {
+		std::vector<SCardDefault> Cards = {
+			{"qm:alias", "visual", false, "Alias", "alias", "desc", nullptr, "qm:alpha"},
+			{"qm:alpha", "visual", true, "Alpha", "alpha", "desc"},
+		};
+		return Cards;
+	}();
+	return s_aDefaults;
+}
+"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			self._write_declaration_repo(root, '#include "QmCardSearch/Ghost.inc"\n', """namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_alpha[] = {
+		{Localizable("Alpha label"), nullptr, "别名"},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:alpha", qm_alpha);
+}
+""", defaults)
+			report = checker.analyze(root)
+		self.assertEqual(report["declaration_problems"], [])
+		self.assertEqual(report["navigation_alias_cards"], ["qm:alias"])
+
+	def test_reports_dangling_navigation_alias(self) -> None:
+		defaults = """static const std::vector<SCardDefault> &DefaultsTable()
+{
+	static const std::vector<SCardDefault> s_aDefaults = [] {
+		std::vector<SCardDefault> Cards = {
+			{"qm:alias", "visual", false, "Alias", "alias", "desc", nullptr, "qm:missing"},
+			{"qm:alpha", "visual", true, "Alpha", "alpha", "desc"},
+		};
+		return Cards;
+	}();
+	return s_aDefaults;
+}
+"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			self._write_declaration_repo(root, '#include "QmCardSearch/Ghost.inc"\n', """namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_alpha[] = {
+		{Localizable("Alpha label"), nullptr, "别名"},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:alpha", qm_alpha);
+}
+""", defaults)
+			report = checker.analyze(root)
+		self.assertIn({"kind": "unregistered_default_card", "stable_id": "qm:alias"}, report["declaration_problems"])
+
 	def test_reads_declared_tables_from_card_sources(self) -> None:
 		report = self._analyze("", DECLARED_SOURCE)
 		self.assertEqual(report["tables"], 1)

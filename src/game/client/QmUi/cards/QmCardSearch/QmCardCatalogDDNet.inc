@@ -165,7 +165,6 @@ namespace
 		{Localizable("Predict other tees and projectiles locally to show movement sooner. Their positions may shift when server updates arrive."), nullptr, "尝试预测其他实体来降低高延迟带来的卡顿感"},
 		{Localizable("Upstream redundancy (experimental)"), nullptr, "上行冗余发送（实验性）"},
 		{Localizable("Maximum packet copies"), nullptr, "最大包份数"},
-		{Localizable("Experimental: with PingEx support, use main connection probe reply statistics to add copies to subsequent outgoing UDP packets. Upload traffic may triple; download loss and late duplicates can still cause problems."), nullptr, "按主连接探测回复统计为后续 UDP 包添加副本，上传流量可能翻三倍"},
 		{Localizable("Prioritize game traffic (QoS, Windows only)"), nullptr, "优先游戏流量（QoS，仅 Windows）"},
 		{Localizable("Best-effort DSCP marking of the game connection; may be ignored by routers"), nullptr, "尽力而为的 DSCP 标记；路由器可能不识别"},
 		{nullptr, "cl_antiping", nullptr},
@@ -177,7 +176,6 @@ namespace
 		{nullptr, "qm_prediction_margin_smooth", nullptr},
 		{nullptr, "qm_upstream_redundancy", nullptr},
 		{nullptr, "qm_upstream_redundancy_max_copies", nullptr},
-		{Localizable("Base prediction margin"), nullptr, "基础预测量"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-prediction", deck_ddnet_prediction);
 }
@@ -191,8 +189,6 @@ namespace
 		{Localizable("Delay"), "qm_execute_on_join_delay", "延迟"},
 		{Localizable("Execute before connecting"), "qm_execute_on_connect", "连接前执行"},
 		{Localizable("Execute on connect"), "qm_execute_on_join", "连接时执行"},
-		{Localizable("New random timeout code"), nullptr, "生成随机超时码"},
-		{Localizable("Unregister protocol and file extensions"), nullptr, "取消注册协议与文件扩展名"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:ddnet-miscellaneous", deck_ddnet_miscellaneous);
 }

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 // 设置页行级组件：把「声明行 + 行距 + 行内切分」收进一处。
@@ -70,12 +71,18 @@ namespace qm_settings_row
 	// 条件行/整组 reveal 的统一入口：自动带入当前页动效参数和从属缩进，
 	// 卡片只需在回调里声明行内容，不再手工拼 SettingsDependentRows::Reveal。
 	template<typename FRow>
-	bool RevealRow(CMenus *pMenus, CSettingsContentLayoutFlow &Flow, const char *pId, bool Visible, FRow &&Row, float IndentOverride = 0.0f, float LineSpacing = -1.0f)
+	bool RevealRow(CMenus *pMenus, CSettingsContentLayoutFlow &Flow, const char *pId, bool Visible, FRow &&Row, float IndentOverride = -1.0f, float LineSpacing = -1.0f)
 	{
 		const auto Reveal = SettingsDependentRows::Reveal(pId, pMenus, Flow, Visible, IndentOverride, LineSpacing);
 		if(!Reveal)
 			return false;
-		return Row(Reveal.Progress());
+		if constexpr(std::is_void_v<std::invoke_result_t<FRow, float>>)
+		{
+			Row(Reveal.Progress());
+			return true;
+		}
+		else
+			return static_cast<bool>(Row(Reveal.Progress()));
 	}
 
 	// 条件说明行的内容记忆：消失过程中继续显示上一份文本并随 reveal 淡出。
