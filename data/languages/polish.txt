@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == Zapisz również przyciętą powtórkę (.demo)
 
+Always
+== Zawsze
+
 Always show
 == Zawsze pokazuj
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Niestandardowy kolor ikony połączenia wyspy
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== Poświata krawędzi Dynamic Island. 0=Wyłączona, 1=Przy zmianie utworu, powiadomieniu lub ukończeniu mapy, 2=Zawsze
+
 e.g. /Applications/Steam.app
 == np. /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == Wyświetl tekst w oknie czatu
+
+Edge glow
+== Poświata krawędzi
 
 Edge margin
 == Margines krawędzi
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == Wynik %d z %d
 
+Match album cover colors
+== Używaj kolorów okładki albumu
+
 Match by
 == Dopasuj według
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == W wersji 0.6 inne klienty i niektóre listy serwerów mogą rozpoznać QmClient po CCID. Nie wpływa to na synchronizację z centralnym serwerem QmClient.
+
+On events
+== Zdarzenia
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Jeden klawisz może mieć kilka komend, więc usuwaj pojedyncze wpisy w Przypisane funkcje zamiast czyścić cały klawisz.
@@ -15383,6 +15398,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == Pokazuj logo QmClient na tle tytułu
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== Pokaż logo QmClient, gdy lewa strona Dynamic Island jest pusta
+
 Show the reason in name plates
 == Pokazuj powód na tabliczce z nazwą
 
@@ -17521,6 +17539,9 @@ Timers
 
 Timestamp
 == Znacznik czasu
+
+Tint the Dynamic Island glow with the album cover color during playback
+== Podczas odtwarzania zabarw poświatę Dynamic Island dominującym kolorem okładki albumu
 
 Tiny Tee Size
 == Rozmiar małego tee

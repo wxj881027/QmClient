@@ -92,6 +92,8 @@ namespace qm_card_catalog
 				Revision |= (g_Config.m_QmNotifyWhenLast ? 2u : 0u) | (g_Config.m_QmHudIslandQq ? 4u : 0u);
 			if(g_Config.m_QmSmtcEnable)
 				Revision |= 8u;
+			if(DynamicIslandEnabled && g_Config.m_QmHudIslandGlow)
+				Revision |= 32u;
 			if(DynamicIslandEnabled && g_Config.m_QmSmtcEnable && g_Config.m_QmSmtcShowHud)
 				Revision |= 16u;
 			return Revision;

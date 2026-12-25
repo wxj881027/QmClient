@@ -607,6 +607,22 @@ turkish = "0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient
 polish = "W wersji 0.6 inne klienty i niektóre listy serwerów mogą rozpoznać QmClient po CCID. Nie wpływa to na synchronizację z centralnym serwerem QmClient."
 
 [[message]]
+key = "On events"
+[message.translations]
+simplified_chinese = "事件触发"
+traditional_chinese = "事件觸發"
+japanese = "イベント時"
+korean = "이벤트 시"
+russian = "По событию"
+german = "Bei Ereignis"
+spanish = "En eventos"
+french = "Événements"
+brazilian_portuguese = "Em eventos"
+portuguese = "Em eventos"
+turkish = "Olaylarda"
+polish = "Zdarzenia"
+
+[[message]]
 key = "One-key toggle"
 [message.translations]
 simplified_chinese = "一键轮换"
@@ -1277,6 +1293,22 @@ brazilian_portuguese = "Também enviar o texto original ao traduzir mensagens en
 portuguese = "Enviar também o texto original ao traduzir mensagens enviadas"
 turkish = "Giden mesajları çevirirken orijinal metni de gönder"
 polish = "Przy tłumaczeniu wiadomości wysyłanych też wysyłaj oryginalny tekst"
+
+[[message]]
+key = "Always"
+[message.translations]
+simplified_chinese = "常驻"
+traditional_chinese = "常駐"
+japanese = "常時"
+korean = "항상"
+russian = "Всегда"
+german = "Immer"
+spanish = "Siempre"
+french = "Toujours"
+brazilian_portuguese = "Sempre"
+portuguese = "Sempre"
+turkish = "Her zaman"
+polish = "Zawsze"
 
 [[message]]
 key = "Always show"
@@ -9656,6 +9688,22 @@ turkish = "Dynamic Island özel bağlantı simge rengi"
 polish = "Niestandardowy kolor ikony połączenia wyspy"
 
 [[message]]
+key = "Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always"
+[message.translations]
+simplified_chinese = "灵动岛边缘流光，0=关闭，1=切歌、收到通知或通关时亮起，2=常驻"
+traditional_chinese = "靈動島邊緣流光，0=關閉，1=切歌、收到通知或通關時亮起，2=常駐"
+japanese = "ダイナミックアイランドの縁の光。0=オフ、1=曲の切り替え・通知・ゴール時、2=常時"
+korean = "다이나믹 아일랜드 테두리 빛 효과. 0=끄기, 1=곡 변경, 알림 및 완주 시, 2=항상"
+russian = "Свечение краёв Dynamic Island. 0=выкл., 1=при смене трека, уведомлении или финише, 2=всегда"
+german = "Randleuchten der Dynamic Island. 0=Aus, 1=Bei Titelwechsel, Benachrichtigung oder Zieleinlauf, 2=Immer"
+spanish = "Brillo del borde de la isla dinámica. 0=Desactivado, 1=Al cambiar de pista, recibir avisos o llegar a la meta, 2=Siempre"
+french = "Lueur du contour de la Dynamic Island. 0=Désactivée, 1=Changement de piste, notification ou arrivée, 2=Toujours"
+brazilian_portuguese = "Brilho da borda da Ilha Dinâmica. 0=Desligado, 1=Ao trocar de faixa, receber notificações ou chegar ao fim do mapa, 2=Sempre"
+portuguese = "Brilho do contorno da Ilha Dinâmica. 0=Desativado, 1=Ao mudar de faixa, receber notificações ou terminar o mapa, 2=Sempre"
+turkish = "Dinamik Ada kenar parıltısı. 0=Kapalı, 1=Parça değiştiğinde, bildirim geldiğinde veya harita bittiğinde, 2=Her zaman"
+polish = "Poświata krawędzi Dynamic Island. 0=Wyłączona, 1=Przy zmianie utworu, powiadomieniu lub ukończeniu mapy, 2=Zawsze"
+
+[[message]]
 key = "Dynamic Island HUD editor edge margin px"
 [message.translations]
 simplified_chinese = "灵动岛 HUD 编辑器贴边外边距 px"
@@ -9750,6 +9798,22 @@ brazilian_portuguese = "Cor do texto do Echo quando não herda a cor do chat"
 portuguese = "Cor do texto do Echo quando não herda a cor do chat"
 turkish = "Sohbet rengini devralmadığında Echo metin rengi"
 polish = "Kolor tekstu Echo, gdy nie dziedziczy koloru czatu"
+
+[[message]]
+key = "Edge glow"
+[message.translations]
+simplified_chinese = "边缘流光"
+traditional_chinese = "邊緣流光"
+japanese = "縁の光"
+korean = "테두리 빛 효과"
+russian = "Свечение краёв"
+german = "Randleuchten"
+spanish = "Brillo del borde"
+french = "Lueur du contour"
+brazilian_portuguese = "Brilho da borda"
+portuguese = "Brilho do contorno"
+turkish = "Kenar parıltısı"
+polish = "Poświata krawędzi"
 
 [[message]]
 key = "Edge margin"
@@ -20215,6 +20279,22 @@ brazilian_portuguese = "Velocidade do letreiro"
 portuguese = "Velocidade do letreiro"
 turkish = "Şarkı sözü kayan yazı hızı"
 polish = "Szybkość paska tekstu"
+
+[[message]]
+key = "Match album cover colors"
+[message.translations]
+simplified_chinese = "跟随专辑封面配色"
+traditional_chinese = "跟隨專輯封面配色"
+japanese = "アルバムアートの色に合わせる"
+korean = "앨범 표지 색상 사용"
+russian = "Цвета обложки альбома"
+german = "Farben des Albumcovers übernehmen"
+spanish = "Usar los colores de la portada"
+french = "Reprendre les couleurs de la pochette"
+brazilian_portuguese = "Usar cores da capa do álbum"
+portuguese = "Usar as cores da capa do álbum"
+turkish = "Albüm kapağının renklerini kullan"
+polish = "Używaj kolorów okładki albumu"
 
 [[message]]
 key = "Match lyrics island width to the main Dynamic Island, excluding satellites"
@@ -37577,6 +37657,22 @@ turkish = "Zamanlayıcı görüntülenmiyor."
 polish = "Licznik czasu nie jest wyświetlany."
 
 [[message]]
+key = "Tint the Dynamic Island glow with the album cover color during playback"
+[message.translations]
+simplified_chinese = "播放音乐时，用专辑封面主色给灵动岛流光着色"
+traditional_chinese = "播放音樂時，以專輯封面主色為靈動島流光著色"
+japanese = "再生中はアルバムアートのメインカラーをダイナミックアイランドの光に反映する"
+korean = "재생 중 앨범 표지의 대표 색상을 다이나믹 아일랜드 빛 효과에 적용"
+russian = "При воспроизведении окрашивать свечение Dynamic Island в основной цвет обложки альбома"
+german = "Beim Abspielen das Leuchten der Dynamic Island mit der Hauptfarbe des Albumcovers tönen"
+spanish = "Teñir el brillo de la isla dinámica con el color principal de la portada durante la reproducción"
+french = "Pendant la lecture, teinter la lueur de la Dynamic Island avec la couleur dominante de la pochette"
+brazilian_portuguese = "Durante a reprodução, usar a cor predominante da capa do álbum no brilho da Ilha Dinâmica"
+portuguese = "Durante a reprodução, usar a cor dominante da capa do álbum no brilho da Ilha Dinâmica"
+turkish = "Çalma sırasında Dinamik Ada parıltısını albüm kapağının baskın rengiyle renklendir"
+polish = "Podczas odtwarzania zabarw poświatę Dynamic Island dominującym kolorem okładki albumu"
+
+[[message]]
 key = "Title above name"
 [message.translations]
 simplified_chinese = "名称上方的头衔"
@@ -45938,6 +46034,22 @@ brazilian_portuguese = "Exibir o logotipo do QmClient no fundo do título"
 portuguese = "Mostrar o logótipo do QmClient no fundo do título"
 turkish = "Unvan arka planında QmClient logosunu göster"
 polish = "Pokazuj logo QmClient na tle tytułu"
+
+[[message]]
+key = "Show the QmClient logo when the left side of the Dynamic Island is empty"
+[message.translations]
+simplified_chinese = "灵动岛左侧空闲时显示 QmClient 标识"
+traditional_chinese = "靈動島左側空白時顯示 QmClient 標誌"
+japanese = "ダイナミックアイランドの左側が空いているときに QmClient ロゴを表示"
+korean = "다이나믹 아일랜드 왼쪽이 비어 있을 때 QmClient 로고 표시"
+russian = "Показывать логотип QmClient, если слева на Dynamic Island пусто"
+german = "QmClient-Logo anzeigen, wenn die linke Seite der Dynamic Island leer ist"
+spanish = "Mostrar el logotipo de QmClient si el lado izquierdo de la isla dinámica está vacío"
+french = "Afficher le logo QmClient si la partie gauche de la Dynamic Island est vide"
+brazilian_portuguese = "Mostrar o logotipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
+portuguese = "Mostrar o logótipo do QmClient quando o lado esquerdo da Ilha Dinâmica estiver vazio"
+turkish = "Dinamik Ada'nın sol tarafı boşken QmClient logosunu göster"
+polish = "Pokaż logo QmClient, gdy lewa strona Dynamic Island jest pusta"
 
 [[message]]
 key = "Title backdrop shape: 0 = pill, 1 = aura, 2 = horizon"

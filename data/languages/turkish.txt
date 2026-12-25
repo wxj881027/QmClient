@@ -947,6 +947,9 @@ Also download skins hosted on DDStats, including unapproved ones
 Also save the cut replay (.demo)
 == Kırpılan tekrarı da kaydet (.demo)
 
+Always
+== Her zaman
+
 Always show
 == Her zaman göster
 
@@ -5075,6 +5078,9 @@ Dynamic island connection icon color: 1=Quality tier, 2=Follow global icon color
 Dynamic island connection icon custom color
 == Dynamic Island özel bağlantı simge rengi
 
+Dynamic Island edge glow: 0=Off, 1=Track changes, notifications and finishes, 2=Always
+== Dinamik Ada kenar parıltısı. 0=Kapalı, 1=Parça değiştiğinde, bildirim geldiğinde veya harita bittiğinde, 2=Her zaman
+
 e.g. /Applications/Steam.app
 == örn. /Applications/Steam.app
 
@@ -5110,6 +5116,9 @@ Echo the text
 
 Echo the text in chat window
 == Metni sohbet penceresinde yankıla
+
+Edge glow
+== Kenar parıltısı
 
 Edge margin
 == Kenar boşluğu
@@ -9302,6 +9311,9 @@ Master server URL to register
 Match %d of %d
 == %d / %d eşleşmesi
 
+Match album cover colors
+== Albüm kapağının renklerini kullan
+
 Match by
 == Eşleştirme ölçütü
 
@@ -10630,6 +10642,9 @@ On
 
 On 0.6, other clients and some server lists can identify QmClient via CCID. This does not affect QmClient server sync.
 == 0.6 sürümünde diğer istemciler ve bazı sunucu listeleri QmClient’ı CCID ile tanıyabilir. QmClient merkez sunucusuyla eşitleme etkilenmez.
+
+On events
+== Olaylarda
 
 One key can hold several commands, so remove single entries under "Bound functions" instead of clearing the key.
 == Bir tuş birden çok komut taşıyabilir; tuşu tümden temizlemek yerine Atanmış işlevler altından tek tek sil.
@@ -15383,6 +15398,9 @@ Show the QmClient logo on the title
 Show the QmClient logo on the title backdrop
 == Unvan arka planında QmClient logosunu göster
 
+Show the QmClient logo when the left side of the Dynamic Island is empty
+== Dinamik Ada'nın sol tarafı boşken QmClient logosunu göster
+
 Show the reason in name plates
 == İsim plakasında nedeni göster
 
@@ -17521,6 +17539,9 @@ Timers
 
 Timestamp
 == Zaman damgası
+
+Tint the Dynamic Island glow with the album cover color during playback
+== Çalma sırasında Dinamik Ada parıltısını albüm kapağının baskın rengiyle renklendir
 
 Tiny Tee Size
 == Minik Tee Boyutu
