@@ -63,12 +63,28 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 	{
 		CUIRect ToggleRow;
 		if(Flow.Control("Auto manage IME while typing", RowHeight, ToggleRow))
-			RenderQmFunctionToggle(&g_Config.m_QmImeAutoManage, "Auto manage IME while typing", Localize("Auto manage IME while typing"), &g_Config.m_QmImeAutoManage, &ToggleRow, ReadOnly);
+		{
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmImeAutoManage != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmImeAutoManage;
+			Spec.m_pConfigValue = &g_Config.m_QmImeAutoManage;
+			Spec.m_pOverrideValue = &g_Config.m_QmImeAutoManage;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRect(ToggleRow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmImeAutoManage, "Auto manage IME while typing", Localize("Auto manage IME while typing"), Spec);
+		}
 	}
 	{
 		CUIRect ToggleRow;
 		if(Flow.Control("New IME", RowHeight, ToggleRow))
-			RenderQmFunctionToggle(&g_Config.m_QmNewIme, "New IME", Localize("New IME"), &g_Config.m_QmNewIme, &ToggleRow, ReadOnly);
+		{
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmNewIme != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmNewIme;
+			Spec.m_pConfigValue = &g_Config.m_QmNewIme;
+			Spec.m_pOverrideValue = &g_Config.m_QmNewIme;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRect(ToggleRow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmNewIme, "New IME", Localize("New IME"), Spec);
+		}
 	}
 	// IME 外观全部归入「个性调整」折叠区，收起时这些行不声明也不占位。
 	float SectionReveal = 0.0f;
@@ -137,7 +153,15 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 	{
 		CUIRect ToggleRow;
 		if(Flow.Control("Enable IME border", RowHeight, ToggleRow))
-			RenderQmFunctionToggle(&g_Config.m_QmImeBorder, "Enable IME border", Localize("Enable IME border"), &g_Config.m_QmImeBorder, &ToggleRow, ReadOnly);
+		{
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmImeBorder != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmImeBorder;
+			Spec.m_pConfigValue = &g_Config.m_QmImeBorder;
+			Spec.m_pOverrideValue = &g_Config.m_QmImeBorder;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRect(ToggleRow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmImeBorder, "Enable IME border", Localize("Enable IME border"), Spec);
+		}
 	}
 	if(const auto BorderColorRows = SettingsDependentRows::Reveal("ime-border-color-group", this, Flow, g_Config.m_QmImeBorder != 0))
 	{

@@ -57,10 +57,14 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 	const int ColorModeForLayout = g_Config.m_Qm3DParticlesColorMode;
 	CUIRect Row, LabelCol, ControlCol;
 	auto DoQmSettingsToggleAuto = [this](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
-		const bool Changed = DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, pRect, {}, true, -1.0f, true, pValue) != 0;
-		if(Changed)
-			*pValue ^= 1;
-		return Changed;
+		if(pRect == nullptr)
+			return false;
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		return DoSettingsFlowToggleRect(*pRect, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, Spec);
 	};
 	auto DoQmSettingsLabel = [this](const char *pTextId, CUIRect *pRect, const char *pText, float FontSize) {
 		RenderQmHudLabel(pTextId, pRect, pText, FontSize);

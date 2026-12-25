@@ -107,10 +107,15 @@ void CMenus::RenderQmHudVoiceContent(CUIRect &Content, const SSettingsContentMet
 	CUIRect Row, LabelCol, ControlCol;
 	auto DoQmSettingsToggleAuto = [this, &Flow, ReadOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
 		Ui()->DoConfigTooltip(pId, pRect, pValue);
-		const bool Changed = DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, pRect) != 0;
-		if(Changed && Flow.Input() && !ReadOnly)
-			*pValue ^= 1;
-		return Changed;
+		if(pRect == nullptr)
+			return false;
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		Spec.m_ProcessInput = Flow.Input() && !ReadOnly;
+		return DoSettingsFlowToggleRect(*pRect, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, Spec);
 	};
 	auto DoQmSettingsLabel = [this](const char *pTextId, CUIRect *pRect, const char *pText, float FontSize) {
 		RenderQmHudLabel(pTextId, pRect, pText, FontSize);

@@ -29,6 +29,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsFontSelection.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
@@ -1127,7 +1128,7 @@ float CMenus::LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render
 	// 英文可变字重滑杆行：仅当前英文族为可变字体时新增，卡片高度过渡由设置
 	// 卡片外壳按测量变化自动承载。拖动实时预览（节流推进渲染层，渲染层坐标
 	// 真变才清图集），停手稳定后归一配置为族名并做布局收尾。
-	if(const auto Rows = SettingsDependentRows::Reveal("latin-weight", this, Flow, LatinVariable); Rows && Flow.Control("tclient-latin-weight", LineSize, Button))
+	if(const auto Rows = qm_settings_row::RevealGroup("latin-weight", this, Flow, LatinVariable); Rows && Flow.Control("tclient-latin-weight", LineSize, Button))
 	{
 		SplitSettingsControlRow(Button, CurrentSettingsContentMetrics(), &Label, &Button, ESettingsControlWidth::LONG_CHOICE);
 		CUIElement &LatinWeightElement = SettingsTextElement(SETTINGS_TCLIENT, m_TClientSettingsTab, "tclient-latin-weight-label");
@@ -1277,7 +1278,7 @@ float CMenus::LayoutTClientThemeCacheSection(CUIRect &CurrentColumn, bool Render
 	}
 	// CJK 可变字重滑杆行：仅当前 CJK 族为可变字体时新增（CJK 未设置不出现）。
 	// 拖动实时预览与停手收尾逻辑与英文滑杆行一致。
-	if(const auto Rows = SettingsDependentRows::Reveal("cjk-weight", this, Flow, CjkVariable); Rows && Flow.Control("tclient-cjk-weight", LineSize, Button))
+	if(const auto Rows = qm_settings_row::RevealGroup("cjk-weight", this, Flow, CjkVariable); Rows && Flow.Control("tclient-cjk-weight", LineSize, Button))
 	{
 		SplitSettingsControlRow(Button, CurrentSettingsContentMetrics(), &Label, &Button, ESettingsControlWidth::LONG_CHOICE);
 		CUIElement &CjkWeightElement = SettingsTextElement(SETTINGS_TCLIENT, m_TClientSettingsTab, "tclient-cjk-weight-label");

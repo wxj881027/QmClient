@@ -61,7 +61,13 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	auto RenderToggle = [this, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float VMargin) {
 		CUIRect ToggleRect;
 		pRect->HSplitTop(VMargin, &ToggleRect, pRect);
-		return RenderQmFunctionToggle(pId, pTextId, pText, pValue, &ToggleRect, PrewarmOnly);
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		Spec.m_ProcessInput = !Ui()->MeasurementOnly() && (!PrewarmOnly || Ui()->BackgroundRender());
+		return DoSettingsFlowToggleRect(ToggleRect, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, pTextId, pText, Spec);
 	};
 	auto RenderLabel = [this](const char *pTextId, CUIRect *pRect, const char *pText, float FontSize, int TextAlign = TEXTALIGN_ML, const SLabelProperties &LabelProps = {}) {
 		DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_SOCIAL, QMCLIENT_SETTINGS_TAB_SOCIAL, pTextId, pRect, pText, FontSize, TextAlign, LabelProps, (int)pRect->w);

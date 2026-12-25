@@ -459,8 +459,13 @@ bool qm_card_catalog::QmCardRenderHook::BuildTitleCard(const SQmCardBuildContext
 			Toggle(&g_Config.m_QmTitleTextWave, "qm-title-text-wave", Localize("Show per-character title waves locally"));
 
 			RowAction("title-local-chat-effects", [&](CUIRect Row) {
-				if(pMenus->DoSettingsButton_Toggle(Page, Tab, -1, &g_Config.m_QmSponsorChatEffects, "qm-sponsor-chat-effects", Localize("Show sponsor chat effects locally"), g_Config.m_QmSponsorChatEffects, &Row) && !ReadOnly)
-					g_Config.m_QmSponsorChatEffects ^= 1;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_QmSponsorChatEffects != 0;
+				Spec.m_pFlipValue = &g_Config.m_QmSponsorChatEffects;
+				Spec.m_pConfigValue = &g_Config.m_QmSponsorChatEffects;
+				Spec.m_pOverrideValue = &g_Config.m_QmSponsorChatEffects;
+				Spec.m_ProcessInput = !ReadOnly;
+				pMenus->DoSettingsFlowToggleRect(Row, Page, Tab, -1, &g_Config.m_QmSponsorChatEffects, "qm-sponsor-chat-effects", Localize("Show sponsor chat effects locally"), Spec);
 				Hint(&g_Config.m_QmSponsorChatEffects, Row, Localize("Turning this off only changes your display."));
 			});
 			RowAction("title-nameplate-scale", [&](CUIRect Row) {

@@ -180,12 +180,14 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 	CUIRect ShowNinja;
 	if(Flow.Control("tee-show-ninja", LineHeight, ShowNinja))
 	{
-		if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, &g_Config.m_ClShowNinja, "tee-show-ninja", Localize("Show ninja skin"), g_Config.m_ClShowNinja, &ShowNinja) && Flow.Input() && !Ui()->RenderOnly())
-		{
-			g_Config.m_ClShowNinja ^= 1;
-			if(g_Config.m_ClShowNinja)
-				SetSettingsTeeDrownPreviewFrozen(true);
-		}
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_ClShowNinja != 0;
+		Spec.m_pFlipValue = &g_Config.m_ClShowNinja;
+		Spec.m_pConfigValue = &g_Config.m_ClShowNinja;
+		Spec.m_pOverrideValue = &g_Config.m_ClShowNinja;
+		Spec.m_ProcessInput = Flow.Input();
+		if(DoSettingsFlowToggleRect(ShowNinja, SETTINGS_TEE, -1, -1, &g_Config.m_ClShowNinja, "tee-show-ninja", Localize("Show ninja skin"), Spec) && g_Config.m_ClShowNinja)
+			SetSettingsTeeDrownPreviewFrozen(true);
 		GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_ClShowNinja, &ShowNinja, &g_Config.m_ClShowNinja, &ShowNinja);
 	}
 	if(const auto NinjaRows = SettingsDependentRows::Reveal("ninja", this, Flow, g_Config.m_ClShowNinja != 0))
@@ -193,7 +195,13 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 		CUIRect Row;
 		if(Flow.Control("tee-color-freeze", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 		{
-			if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, -1, &g_Config.m_QmColorFreeze, "tee-color-freeze", Localize("Use your own colors on the frozen ninja skin"), g_Config.m_QmColorFreeze, &Row, SLabelProperties{}, true, BodySize) &&
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmColorFreeze != 0;
+			Spec.m_pConfigValue = &g_Config.m_QmColorFreeze;
+			Spec.m_pOverrideValue = &g_Config.m_QmColorFreeze;
+			Spec.m_FontSize = BodySize;
+			Spec.m_ProcessInput = Flow.Input();
+			if(DoSettingsFlowToggleRect(Row, SETTINGS_TEE, -1, -1, &g_Config.m_QmColorFreeze, "tee-color-freeze", Localize("Use your own colors on the frozen ninja skin"), Spec) &&
 				g_Config.m_ClShowNinja && Flow.Input() && !Ui()->RenderOnly())
 			{
 				g_Config.m_QmColorFreeze ^= 1;
@@ -213,8 +221,14 @@ void CMenus::RenderQmVisualSkinAppearanceContent(CUIRect &Content, float LineHei
 				DoSettingsScrollbarOption(SETTINGS_TEE, -1, "tee-color-freeze-darken", &g_Config.m_QmColorFreezeDarken, &g_Config.m_QmColorFreezeDarken, &Row, Localize("Frozen color darkening"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 			if(Flow.Control("tee-color-freeze-feet", LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
-				if(DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmColorFreezeFeet, "tee-color-freeze-feet", Localize("Use skin color for frozen feet"), g_Config.m_QmColorFreezeFeet, &Row, SLabelProperties{}, true, BodySize))
-					g_Config.m_QmColorFreezeFeet ^= 1;
+				SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_QmColorFreezeFeet != 0;
+				Spec.m_pFlipValue = &g_Config.m_QmColorFreezeFeet;
+				Spec.m_pConfigValue = &g_Config.m_QmColorFreezeFeet;
+				Spec.m_pOverrideValue = &g_Config.m_QmColorFreezeFeet;
+				Spec.m_FontSize = BodySize;
+				Spec.m_ProcessInput = Flow.Input();
+				DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmColorFreezeFeet, "tee-color-freeze-feet", Localize("Use skin color for frozen feet"), Spec);
 				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&g_Config.m_QmColorFreezeFeet, &Row, &g_Config.m_QmColorFreezeFeet, &Row);
 			}
 		}

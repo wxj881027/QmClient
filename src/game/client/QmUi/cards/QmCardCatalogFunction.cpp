@@ -23,9 +23,8 @@ void CMenus::RenderQmFunctionBlockWordsContent(CUIRect &Content, float UiScale, 
 	// 行距由每行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
 	// 条件块是否声明由展开状态决定，所以块前那一档也由块内第一行自己带；
 	// 块收起时这一档改由块后面的行声明，两条路径都只有一档。
-	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pText, int *pValue) {
-		if(Flow.Control(pText, LineHeight, Row))
-			RenderQmFunctionToggle(pId, pText, Localize(pText), pValue, &Row, PrewarmOnly);
+	auto RenderToggle = [this, &Flow, LineHeight, PrewarmOnly](const void *pId, const char *pText, int *pValue) {
+		DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, pText, Localize(pText), pValue, LineHeight, SLabelProperties{}, !PrewarmOnly);
 	};
 	RenderToggle(&g_Config.m_QmBlockWordsShowConsole, Localizable("Show blocked words in console"), &g_Config.m_QmBlockWordsShowConsole);
 	static CButtonContainer s_BlockWordsConsoleColorId;
@@ -171,9 +170,8 @@ void CMenus::RenderQmFunctionHJAssistContent(CUIRect &Content, float LineHeight,
 	CUIRect Row, LabelColumn, ControlColumn;
 	// 行距由行自己声明，行后不再补 Space：卡底和下一行的间距都由下一行自己给出。
 	// 从属行必须紧跟各自父开关声明，不能统一堆到卡底，否则会排在无关开关下面。
-	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const char *pTextId, int *pValue) {
-		if(Flow.Control(pTextId, LineHeight, Row))
-			RenderQmFunctionToggle(pValue, pTextId, Localize(pTextId), pValue, &Row, PrewarmOnly);
+	auto RenderToggle = [this, &Flow, LineHeight, PrewarmOnly](const char *pTextId, int *pValue) {
+		DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pValue, pTextId, Localize(pTextId), pValue, LineHeight, SLabelProperties{}, !PrewarmOnly);
 	};
 	RenderToggle(Localizable("Auto unspec on unfreeze"), &g_Config.m_QmAutoUnspecOnUnfreeze);
 	RenderToggle(Localizable("Auto unspec both tees when either is hammered awake"), &g_Config.m_QmAutoUnspecBothOnUnfreeze);
@@ -313,10 +311,15 @@ namespace qm_card_catalog
 		{
 			const auto RenderFriendNotify = [pMenus, LineHeight, BodySize, LineSpacing, LabelWidth](CUIRect &Content, const bool PrewarmOnly) {
 				CSettingsContentLayoutFlow Flow(Content);
-				CUIRect Row;
 				// 行距由行自己声明；这是本卡第一行，声明阶段会自动归零。
-				if(Flow.Control("spectator-friends-first", LineHeight, Row))
-					QmCardRenderHook::RenderQmFunctionToggle(pMenus, &g_Config.m_QmSpectatorFriendsFirst, "List friends first in the spectator menu", Localize("List friends first in the spectator menu"), &g_Config.m_QmSpectatorFriendsFirst, &Row, PrewarmOnly);
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = g_Config.m_QmSpectatorFriendsFirst != 0;
+				Spec.m_pFlipValue = &g_Config.m_QmSpectatorFriendsFirst;
+				Spec.m_pConfigValue = &g_Config.m_QmSpectatorFriendsFirst;
+				Spec.m_pOverrideValue = &g_Config.m_QmSpectatorFriendsFirst;
+				Spec.m_pRowId = "spectator-friends-first";
+				Spec.m_ProcessInput = !PrewarmOnly;
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmSpectatorFriendsFirst, "List friends first in the spectator menu", Localize("List friends first in the spectator menu"), LineHeight, Spec);
 				QmCardRenderHook::RenderQmFunctionFriendNotifyContent(pMenus, Content, LineHeight, BodySize, LineSpacing, LabelWidth, PrewarmOnly);
 			};
 			Add(Id, "qm:friend_notify", "Friend Notifications", "Friend online and join notifications",

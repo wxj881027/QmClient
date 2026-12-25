@@ -87,7 +87,7 @@ const char *CMenus::TemporaryOverrideTooltip(const int *pValue) const
 	return QmTemporaryOverrideTooltip(ConfigManager() != nullptr ? ConfigManager()->SaveValueOverrideOwner(pValue) : nullptr);
 }
 
-bool CMenus::DoSettingsFlowToggleRect(CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec)
+bool CMenus::DoSettingsFlowToggleRect(const CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec)
 {
 	const int *pOverrideValue = Spec.m_pOverrideValue != nullptr ? Spec.m_pOverrideValue : Spec.m_pFlipValue;
 	const char *pOverrideTooltip = TemporaryOverrideTooltip(pOverrideValue);
@@ -148,18 +148,6 @@ bool CMenus::DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page,
 	return DoSettingsFlowToggleRect(Row, Page, Tab, Subtab, pId, pTextId, pText, Effective);
 }
 
-bool CMenus::RenderQmFunctionToggle(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly, const char *pTooltip)
-{
-	SSettingsFlowToggleSpec Spec;
-	Spec.m_Checked = *pValue != 0;
-	Spec.m_pFlipValue = pValue;
-	Spec.m_pConfigValue = pValue;
-	Spec.m_pOverrideValue = pValue;
-	Spec.m_pTooltip = pTooltip;
-	Spec.m_ProcessInput = !PrewarmOnly;
-	return DoSettingsFlowToggleRect(*pRect, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, pTextId, pText, Spec);
-}
-
 void CMenus::RenderFngDisabledRow(CSettingsContentLayoutFlow &Flow, const char *pId, const char *pLabel, float Height, float Spacing)
 {
 	CUIRect Row;
@@ -178,41 +166,6 @@ void CMenus::RenderFngDisabledRow(CSettingsContentLayoutFlow &Flow, const char *
 	QmDrawSettingsLabel(*Ui(), *TextRender(), LabelColumn, pLabel, Metrics.m_BodySize, TEXTALIGN_ML, Props, ui_token::color::TEXT_DISABLED);
 	DoSettingsInlineHint(Ui(), pId, ControlColumn, 0.0f, aStatus, Metrics.m_SmallSize);
 }
-
-bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip)
-{
-	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row;
-	// 行距由本行自己声明：声明阶段记到上一行末尾，行后不再补 Space，
-	// 卡底和下一行都不会再凭空多留一档，调用方也不用为此补边界间距。
-	const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
-	if(!HasRow)
-		return false;
-	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-	SLabelProperties LabelProps;
-	if(pOverrideTooltip != nullptr)
-	{
-		LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		// 灰化行不占 hover，补一次只读的按钮逻辑让提示能激活（返回值丢弃，不写值）。
-		if(!Ui()->RenderOnly())
-		{
-			Ui()->DoButtonLogic(pId, 0, &Row, BUTTONFLAG_NONE);
-			GameClient()->m_Tooltips.DoToolTip(pId, &Row, pOverrideTooltip);
-		}
-	}
-	const bool Changed = DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pId, pTextId, pText, *pValue, &Row, LabelProps, pOverrideTooltip == nullptr, -1.0f, true, pValue) != 0;
-	if(Changed)
-		*pValue ^= 1;
-	if(pOverrideTooltip == nullptr)
-	{
-		if(pTooltip != nullptr)
-			GameClient()->m_Tooltips.DoToolTip(pId, &Row, pTooltip);
-		else
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &Row, pValue, &Row);
-	}
-	return Changed;
-}
-
 void CMenus::RenderQmVisualLabel(const char *pTextId, CUIRect *pRect, const char *pText, float LabelSize, int TextAlign, const SLabelProperties &LabelProps)
 {
 	DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pTextId, pRect, pText, LabelSize, TextAlign, LabelProps, (int)pRect->w);

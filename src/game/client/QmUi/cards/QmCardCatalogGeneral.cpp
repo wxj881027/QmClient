@@ -43,17 +43,29 @@ namespace qm_card_catalog
 		const float ParentGap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
 		if(ShowEnable)
 		{
-			if(Flow.Control("screenshot-watermark", Metrics.m_LineHeight, Row) &&
-				pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), g_Config.m_QmScreenshotWatermark, &Row, LabelProps, true, Metrics.m_BodySize))
-				g_Config.m_QmScreenshotWatermark ^= 1;
+			CMenus::SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmScreenshotWatermark != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmScreenshotWatermark;
+			Spec.m_pConfigValue = &g_Config.m_QmScreenshotWatermark;
+			Spec.m_pOverrideValue = &g_Config.m_QmScreenshotWatermark;
+			Spec.m_LabelProps = LabelProps;
+			Spec.m_FontSize = Metrics.m_BodySize;
+			pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), Metrics.m_LineHeight, Spec);
 		}
 		// 从属行统一走公共显隐组件：关闭父项时平滑收起，下面的内容跟着让位。
 		if(const auto WatermarkRows = qm_settings_row::RevealGroup("screenshot-watermark-details", pMenus, Flow, g_Config.m_QmScreenshotWatermark != 0))
 		{
 			const auto DoToggle = [&](int *pOption, const char *pId, const char *pText) {
-				if(Flow.Control(pId, Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing) &&
-					pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, pOption, pId, pText, *pOption, &Row, LabelProps, true, Metrics.m_BodySize))
-					*pOption ^= 1;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = *pOption != 0;
+				Spec.m_pFlipValue = pOption;
+				Spec.m_pConfigValue = pOption;
+				Spec.m_pOverrideValue = pOption;
+				Spec.m_pRowId = pId;
+				Spec.m_LabelProps = LabelProps;
+				Spec.m_FontSize = Metrics.m_BodySize;
+				Spec.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, pOption, pId, pText, Metrics.m_LineHeight, Spec);
 			};
 			DoToggle(&g_Config.m_QmScreenshotWatermarkTimestamp, "screenshot-watermark-timestamp", Localize("Show timestamp on screenshots"));
 			DoToggle(&g_Config.m_QmScreenshotWatermarkMap, "screenshot-watermark-map", Localize("Show map name on screenshots"));
@@ -127,20 +139,29 @@ namespace qm_card_catalog
 			Out.m_Render = [pMenus, GeneralMetrics](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect Button;
-				if(Flow.Control("general-dynamic-camera", GeneralMetrics.m_LineHeight, Button))
 				{
-					const bool IsDyncam = g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0;
-					if(pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncam, "general-dynamic-camera", Localize("Dynamic Camera"), IsDyncam, &Button))
-					{
-						g_Config.m_ClDyncam = IsDyncam ? 0 : 1;
-						if(IsDyncam)
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0;
+					Spec.m_pConfigValue = &g_Config.m_ClDyncam;
+					Spec.m_pOverrideValue = &g_Config.m_ClDyncam;
+					Spec.m_pfnToggle = [](void *) {
+						if(g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0)
+						{
+							g_Config.m_ClDyncam = 0;
 							g_Config.m_ClMouseFollowfactor = 0;
-					}
+						}
+						else
+							g_Config.m_ClDyncam = 1;
+					};
+					pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClDyncam, "general-dynamic-camera", Localize("Dynamic Camera"), GeneralMetrics.m_LineHeight, Spec);
 				}
 				if(const auto SmoothDynamicCameraRevealScope = qm_settings_row::RevealGroup("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
 				{
-					if(Flow.Control("general-smooth-dynamic-camera", GeneralMetrics.m_LineHeight, Button) && pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), g_Config.m_ClDyncamSmoothness, &Button))
-					{
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClDyncamSmoothness != 0;
+					Spec.m_pConfigValue = &g_Config.m_ClDyncamSmoothness;
+					Spec.m_pOverrideValue = &g_Config.m_ClDyncamSmoothness;
+					Spec.m_pfnToggle = [](void *) {
 						if(g_Config.m_ClDyncamSmoothness)
 							g_Config.m_ClDyncamSmoothness = 0;
 						else
@@ -148,7 +169,8 @@ namespace qm_card_catalog
 							g_Config.m_ClDyncamSmoothness = 50;
 							g_Config.m_ClDyncamStabilizing = 50;
 						}
-					}
+					};
+					pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), GeneralMetrics.m_LineHeight, Spec);
 				}
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), &g_Config.m_ClAutoswitchWeapons, GeneralMetrics.m_LineHeight);
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, GeneralMetrics.m_LineHeight);
@@ -315,8 +337,14 @@ namespace qm_card_catalog
 					qm_media_directory::Poll(pMenus);
 				const float RowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
 				const auto DrawToggle = [&](int *pEnabled, const char *pId, const char *pText, const CUIRect &Row) {
-					if(pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Row))
-						*pEnabled ^= 1;
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = *pEnabled != 0;
+					Spec.m_pFlipValue = pEnabled;
+					Spec.m_pConfigValue = pEnabled;
+					Spec.m_pOverrideValue = pEnabled;
+					Spec.m_pRowId = pId;
+					Spec.m_ProcessInput = Flow.Input();
+					pMenus->DoSettingsFlowToggleRect(Row, CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, Spec);
 				};
 				const auto DoToggle = [&](int *pEnabled, const char *pId, const char *pText, float LeadingGap) {
 					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, LeadingGap))
@@ -325,9 +353,15 @@ namespace qm_card_catalog
 				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle, [&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) { DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE); }, [&](const char *pId, bool Enabled) { return qm_settings_row::RevealGroup(pId, pMenus, Flow, Enabled); }, [&] {
 						if(const auto AutoDemoRows = qm_settings_row::RevealGroup("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
 						{
-							if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
-								pMenus->DoSettingsButton_Toggle(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
-								g_Config.m_ClAutoDemoOnConnect ^= 1;
+							{
+								CMenus::SSettingsFlowToggleSpec Spec;
+								Spec.m_Checked = g_Config.m_ClAutoDemoOnConnect != 0;
+								Spec.m_pFlipValue = &g_Config.m_ClAutoDemoOnConnect;
+								Spec.m_pConfigValue = &g_Config.m_ClAutoDemoOnConnect;
+								Spec.m_pOverrideValue = &g_Config.m_ClAutoDemoOnConnect;
+								Spec.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+								pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), GeneralMetrics.m_LineHeight, Spec);
+							}
 						}
 						DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap); });
 				if(qm_screenshot_clipboard::Supported())

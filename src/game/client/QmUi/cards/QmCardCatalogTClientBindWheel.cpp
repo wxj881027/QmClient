@@ -1835,10 +1835,13 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 				{
 					Row.x += EntryIndent;
 					Row.w = std::max(0.0f, Row.w - EntryIndent);
-					if(DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, TCLIENT_TAB_BINDWHEEL,
-						   &s_ChatTeam, "bind-menu-entry-team", Localize("Team chat"), s_ChatTeam, &Row) &&
-						CanInput)
-						s_ChatTeam ^= 1;
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = s_ChatTeam != 0;
+					Spec.m_pFlipValue = &s_ChatTeam;
+					Spec.m_pConfigValue = &s_ChatTeam;
+					Spec.m_pOverrideValue = &s_ChatTeam;
+					Spec.m_ProcessInput = CanInput;
+					DoSettingsFlowToggleRect(Row, SETTINGS_TCLIENT, TCLIENT_TAB_BINDWHEEL, TCLIENT_TAB_BINDWHEEL, &s_ChatTeam, "bind-menu-entry-team", Localize("Team chat"), Spec);
 				}
 			}
 			else if(Menu == qm_bind_menu::EMenu::ASSETS)

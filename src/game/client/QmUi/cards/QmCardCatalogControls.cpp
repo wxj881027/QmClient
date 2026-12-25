@@ -76,7 +76,12 @@ void CMenusSettingsControls::DoSettingsControlsMenuLabel(const char *pTextId, co
 
 int CMenusSettingsControls::DoSettingsControlsToggle(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const bool ProcessInput) const
 {
-	return GameClient()->m_Menus.DoSettingsButton_Toggle(CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Checked, pRect, SLabelProperties{}, ProcessInput);
+	if(pRect == nullptr)
+		return 0;
+	CMenus::SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = Checked != 0;
+	Spec.m_ProcessInput = ProcessInput;
+	return GameClient()->m_Menus.DoSettingsFlowToggleRect(*pRect, CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Spec) ? 1 : 0;
 }
 
 bool CMenusSettingsControls::DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale, unsigned Flags, const char *pSuffix)

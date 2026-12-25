@@ -15,11 +15,6 @@ namespace
 
 // 卡片目录与菜单内容渲染之间的受控桥接：卡片模块是独立文件，
 // 这里把"卡片可以调用哪些渲染/输入助手"显式列出来（CMenus 只对本结构开放友元）。
-bool qm_card_catalog::QmCardRenderHook::RenderQmFunctionToggle(CMenus *pMenus, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly)
-{
-	return pMenus->RenderQmFunctionToggle(pId, pTextId, pText, pValue, pRect, ResolvePrewarmOnly(pMenus->Ui(), PrewarmOnly));
-}
-
 void qm_card_catalog::QmCardRenderHook::RenderQmVisualStreamerContent(CMenus *pMenus, CUIRect &Content, float LineHeight, float LineSpacing)
 {
 	pMenus->RenderQmVisualStreamerContent(Content, LineHeight, LineSpacing);

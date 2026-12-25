@@ -50,27 +50,46 @@
 
 using namespace FontIcons;
 
+namespace
+{
+	void RenderFunctionToggleRow(CMenus *pMenus, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect &Row, bool PrewarmOnly, const char *pTooltip = nullptr)
+	{
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		Spec.m_pTooltip = pTooltip;
+		Spec.m_ProcessInput = !PrewarmOnly;
+		pMenus->DoSettingsFlowToggleRect(Row, CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, pTextId, pText, Spec);
+	}
+} // namespace
+
 void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float LineSpacing, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
 	// 旧配置中总开关和表情开关可能只有一个开启，不能替只发文字的玩家打开表情。
 	const bool Enabled = g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon;
-	if(Flow.Control("gores-actor-emoticon", LineHeight, Row) &&
-		DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY,
-			&g_Config.m_QmFreezeChatEnabled, "qmclient-gores-actor-emoticon", Localize("Send emoticon in water"),
-			Enabled, &Row, {}, !PrewarmOnly && !Ui()->RenderOnly()))
-	{
-		g_Config.m_QmFreezeChatEnabled = !Enabled;
+	SSettingsFlowToggleSpec ActorSpec;
+	ActorSpec.m_Checked = Enabled;
+	ActorSpec.m_pfnToggle = [](void *) {
+		const bool ActorEnabled = g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon;
+		g_Config.m_QmFreezeChatEnabled = !ActorEnabled;
 		g_Config.m_QmFreezeChatEmoticon = 1;
-	}
+	};
+	ActorSpec.m_pConfigValue = &g_Config.m_QmFreezeChatEnabled;
+	ActorSpec.m_pOverrideValue = &g_Config.m_QmFreezeChatEnabled;
+	ActorSpec.m_pRowId = "gores-actor-emoticon";
+	ActorSpec.m_ProcessInput = !PrewarmOnly;
+	DoSettingsFlowToggleRow(Flow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmFreezeChatEnabled, "qmclient-gores-actor-emoticon", Localize("Send emoticon in water"), LineHeight, ActorSpec);
 	if(const auto EmoticonRows = SettingsDependentRows::Reveal("gores-actor-emoticon", this, Flow, g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon))
 	{
 		if(Flow.Control("gores-actor-emoticon-id", LineHeight, Row))
 			DoSettingsScrollbarOption(SETTINGS_QMCLIENT, m_QmClientSettingsTab, m_QmClientSettingsTab, "qmclient-gores-actor-emoticon-id", &g_Config.m_QmFreezeChatEmoticonId, &g_Config.m_QmFreezeChatEmoticonId, &Row, Localize("Emoticon ID"), 0, 15);
 	}
 	if(Flow.Control("qm-gores-rescue-enabled", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
-		RenderQmFunctionToggle(&g_Config.m_QmGoresRescueEnabled, "qm-gores-rescue-enabled", Localize("Whisper the nearest unfrozen teammate in Gores"), &g_Config.m_QmGoresRescueEnabled, &Row, PrewarmOnly,
+		RenderFunctionToggleRow(this, &g_Config.m_QmGoresRescueEnabled, "qm-gores-rescue-enabled", Localize("Whisper the nearest unfrozen teammate in Gores"), &g_Config.m_QmGoresRescueEnabled, Row, PrewarmOnly,
 			Localize("After 3 seconds frozen, ask once for help. Both accounts share a 30-second cooldown. No public message is sent."));
 	if(const auto RescueRows = SettingsDependentRows::Reveal("qm-gores-rescue-enabled", this, Flow, g_Config.m_QmGoresRescueEnabled))
 	{
@@ -93,7 +112,7 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 	// 行距由每行自己声明（声明阶段记到上一行末尾），行后不再补 Space，卡底不会多留一档。
 	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
 		if(Flow.Control(pTextId, LineHeight, Row))
-			RenderQmFunctionToggle(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, pId, pTextId, Localize(pText), pValue, Row, PrewarmOnly);
 	};
 	RenderToggle(&g_Config.m_QmGores, "qmclient-gores-enable", "Enable Gores mode", &g_Config.m_QmGores);
 	const bool Fng = GameClient()->IsFngServer();
@@ -103,19 +122,19 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 	if(const auto GoresOptionsRows = SettingsDependentRows::Reveal("gores-options", this, Flow, g_Config.m_QmGores))
 	{
 		if(!Fng && Flow.Control("qmclient-gores-auto-weapon-switch", LineHeight, Row))
-			RenderQmFunctionToggle(&g_Config.m_QmGoresAutoWeaponSwitch, "qmclient-gores-auto-weapon-switch", Localize("Auto weapon switch"), &g_Config.m_QmGoresAutoWeaponSwitch, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, &g_Config.m_QmGoresAutoWeaponSwitch, "qmclient-gores-auto-weapon-switch", Localize("Auto weapon switch"), &g_Config.m_QmGoresAutoWeaponSwitch, Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-fast-input", LineHeight, Row))
-			RenderQmFunctionToggle(&g_Config.m_QmGoresFastInput, "qmclient-gores-fast-input", Localize("Auto-toggle fast input"), &g_Config.m_QmGoresFastInput, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, &g_Config.m_QmGoresFastInput, "qmclient-gores-fast-input", Localize("Auto-toggle fast input"), &g_Config.m_QmGoresFastInput, Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-fast-input-others", LineHeight, Row))
-			RenderQmFunctionToggle(&g_Config.m_QmGoresFastInputOthers, "qmclient-gores-fast-input-others", Localize("Auto-toggle fast input others"), &g_Config.m_QmGoresFastInputOthers, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, &g_Config.m_QmGoresFastInputOthers, "qmclient-gores-fast-input-others", Localize("Auto-toggle fast input others"), &g_Config.m_QmGoresFastInputOthers, Row, PrewarmOnly);
 		if(!Fng && Flow.Control("qmclient-gores-disable-if-weapons", LineHeight, Row))
-			RenderQmFunctionToggle(&g_Config.m_QmGoresDisableIfWeapons, "qmclient-gores-disable-if-weapons", Localize("Disable after picking up other weapons"), &g_Config.m_QmGoresDisableIfWeapons, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, &g_Config.m_QmGoresDisableIfWeapons, "qmclient-gores-disable-if-weapons", Localize("Disable after picking up other weapons"), &g_Config.m_QmGoresDisableIfWeapons, Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-disable-dummy-hammer", LineHeight, Row))
-			RenderQmFunctionToggle(&g_Config.m_QmGoresDisableDummyHammer, "qmclient-gores-disable-dummy-hammer", Localize("Temporarily disable dummy hammering"), &g_Config.m_QmGoresDisableDummyHammer, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, &g_Config.m_QmGoresDisableDummyHammer, "qmclient-gores-disable-dummy-hammer", Localize("Temporarily disable dummy hammering"), &g_Config.m_QmGoresDisableDummyHammer, Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-hide-guides", LineHeight, Row))
-			RenderQmFunctionToggle(&g_Config.m_QmGoresHideGuides, "qmclient-gores-hide-guides", Localize("Hide guide lines"), &g_Config.m_QmGoresHideGuides, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, &g_Config.m_QmGoresHideGuides, "qmclient-gores-hide-guides", Localize("Hide guide lines"), &g_Config.m_QmGoresHideGuides, Row, PrewarmOnly);
 		if(!Fng && Flow.Control("qmclient-gores-suppress-switch-anim", LineHeight, Row))
-			RenderQmFunctionToggle(&g_Config.m_QmGoresSuppressSwitchAnim, "qmclient-gores-suppress-switch-anim", Localize("Skip switch animation when hammering"), &g_Config.m_QmGoresSuppressSwitchAnim, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, &g_Config.m_QmGoresSuppressSwitchAnim, "qmclient-gores-suppress-switch-anim", Localize("Skip switch animation when hammering"), &g_Config.m_QmGoresSuppressSwitchAnim, Row, PrewarmOnly);
 	}
 	RenderToggle(&g_Config.m_QmGoresAutoEnable, "qmclient-gores-auto-enable", "Auto enable in Gores mode", &g_Config.m_QmGoresAutoEnable);
 
@@ -140,7 +159,7 @@ void CMenus::RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeigh
 	// Axiom 服专属：移动方块/水预测、自动登录与官网入口都集中在这张卡。
 	auto RenderToggle = [this, &Flow, &Row, LineHeight, LineSpacing, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue) {
 		if(Flow.Control(pTextId, LineHeight, Row))
-			RenderQmFunctionToggle(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, pId, pTextId, Localize(pText), pValue, Row, PrewarmOnly);
 	};
 	RenderToggle(&g_Config.m_QmAxiomQuadPrediction, "qmclient-axiom-gores-quad-prediction", "Moving block and freeze prediction (experimental)", &g_Config.m_QmAxiomQuadPrediction);
 	RenderToggle(&g_Config.m_QmMovingTilesEntities, "qmclient-axiom-gores-moving-tiles-entities", "Show moving tiles in entities", &g_Config.m_QmMovingTilesEntities);
@@ -194,7 +213,7 @@ void CMenus::RenderQmFunctionSoloSplitContent(CUIRect &Content, float LineHeight
 	CUIRect Row, BindLabel, BindKey, LabelColumn, ControlColumn;
 	auto RenderToggle = [&](const void *pId, const char *pTextId, const char *pText, int *pValue) {
 		if(Flow.Control(pTextId, LineHeight, Row))
-			RenderQmFunctionToggle(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, pId, pTextId, Localize(pText), pValue, Row, PrewarmOnly);
 	};
 	RenderToggle(&g_Config.m_QmSoloSplitLinkDummy, "qmclient-solo-split-link-dummy", "Auto-connect dummy", &g_Config.m_QmSoloSplitLinkDummy);
 	RenderToggle(&g_Config.m_QmSoloSplitAutoTeamLock, "qmclient-solo-split-auto-team-lock", "Lock team", &g_Config.m_QmSoloSplitAutoTeamLock);
@@ -242,7 +261,7 @@ void CMenus::RenderQmFunctionJumpHintContent(CUIRect &Content, float LineHeight,
 	CUIRect Row, LabelColumn, ControlColumn;
 	if(Flow.Control("RenderQmFunctionJumpHintContent-1", LineHeight, Row))
 	{
-		RenderQmFunctionToggle(&g_Config.m_QmJumpHint, "Position jump hint", Localize("Position jump hint"), &g_Config.m_QmJumpHint, &Row, PrewarmOnly);
+		RenderFunctionToggleRow(this, &g_Config.m_QmJumpHint, "Position jump hint", Localize("Position jump hint"), &g_Config.m_QmJumpHint, Row, PrewarmOnly);
 	}
 
 	static CButtonContainer s_QmJumpHintColorId;
@@ -291,11 +310,11 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 
 	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-2", LineHeight, Row))
 	{
-		RenderQmFunctionToggle(&g_Config.m_QmWeaponTrajectoryGun, "qmclient-weapon-trajectory-gun", Localize("Pistol guide line"), &g_Config.m_QmWeaponTrajectoryGun, &Row, PrewarmOnly);
+		RenderFunctionToggleRow(this, &g_Config.m_QmWeaponTrajectoryGun, "qmclient-weapon-trajectory-gun", Localize("Pistol guide line"), &g_Config.m_QmWeaponTrajectoryGun, Row, PrewarmOnly);
 	}
 	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-3", LineHeight, Row))
 	{
-		RenderQmFunctionToggle(&g_Config.m_QmWeaponTrajectoryNinja, "qmclient-weapon-trajectory-ninja", Localize("Predict ninja path"), &g_Config.m_QmWeaponTrajectoryNinja, &Row, PrewarmOnly);
+		RenderFunctionToggleRow(this, &g_Config.m_QmWeaponTrajectoryNinja, "qmclient-weapon-trajectory-ninja", Localize("Predict ninja path"), &g_Config.m_QmWeaponTrajectoryNinja, Row, PrewarmOnly);
 	}
 
 	float SectionReveal = 0.0f;
@@ -356,7 +375,7 @@ void CMenus::RenderQmFunctionFriendNotifyContent(CUIRect &Content, float LineHei
 
 	auto RenderToggle = [&](const char *pTextId, const char *pText, int *pValue) {
 		if(Flow.Control(pTextId, LineHeight, Row))
-			RenderQmFunctionToggle(pValue, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
+			RenderFunctionToggleRow(this, pValue, pTextId, Localize(pText), pValue, Row, PrewarmOnly);
 	};
 
 	static int s_QmFriendAutoFollowDelayInputId;
@@ -440,11 +459,11 @@ void CMenus::RenderQmFunctionEmoticonsContent(CUIRect &Content, float LineHeight
 	static CButtonContainer s_ClearButtonLaunchEmote;
 	CUIRect Row;
 	if(Flow.Control("emoticon-1", LineHeight, Row))
-		RenderQmFunctionToggle(&g_Config.m_QmShowOtherSuperEmotes, "Show other players' large emoticons", Localize("Show other players' large emoticons"), &g_Config.m_QmShowOtherSuperEmotes, &Row, false);
+		RenderFunctionToggleRow(this, &g_Config.m_QmShowOtherSuperEmotes, "Show other players' large emoticons", Localize("Show other players' large emoticons"), &g_Config.m_QmShowOtherSuperEmotes, Row, false);
 	if(Flow.Control("emoticon-2", LineHeight, Row))
-		RenderQmFunctionToggle(&g_Config.m_QmShowOtherLaunchEmotes, "Show other players' launched emoticons", Localize("Show other players' launched emoticons"), &g_Config.m_QmShowOtherLaunchEmotes, &Row, false);
+		RenderFunctionToggleRow(this, &g_Config.m_QmShowOtherLaunchEmotes, "Show other players' launched emoticons", Localize("Show other players' launched emoticons"), &g_Config.m_QmShowOtherLaunchEmotes, Row, false);
 	if(Flow.Control("emoticon-shadow", LineHeight, Row))
-		RenderQmFunctionToggle(&g_Config.m_QmEmoticonShadow, "Emoticon shadow", Localize("Emoticon shadow"), &g_Config.m_QmEmoticonShadow, &Row, false, Localize("Draw shadow behind emote"));
+		RenderFunctionToggleRow(this, &g_Config.m_QmEmoticonShadow, "Emoticon shadow", Localize("Emoticon shadow"), &g_Config.m_QmEmoticonShadow, Row, false, Localize("Draw shadow behind emote"));
 	if(Flow.Control("qmclient-emoticon-projectile-duration", LineHeight, Row))
 	{
 		CUIRect Label, Control;

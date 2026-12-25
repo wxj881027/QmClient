@@ -568,24 +568,14 @@ void CMenus::RenderQmHudCoordsContent(CUIRect &Content, const SSettingsContentMe
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
 	CUIRect Row, LabelCol, ControlCol;
-	auto DoQmSettingsToggleAuto = [this](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
-		Ui()->DoConfigTooltip(pId, pRect, pValue);
-		const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-		SLabelProperties LabelProps;
-		if(pOverrideTooltip != nullptr)
-		{
-			LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-			// 灰化行不占 hover，补一次只读的按钮逻辑让提示能激活（返回值丢弃，不写值）。
-			if(!Ui()->RenderOnly())
-			{
-				Ui()->DoButtonLogic(pId, 0, pRect, BUTTONFLAG_NONE);
-				GameClient()->m_Tooltips.DoToolTip(pId, pRect, pOverrideTooltip);
-			}
-		}
-		const bool Changed = DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, pRect, LabelProps, pOverrideTooltip == nullptr) != 0;
-		if(Changed)
-			*pValue ^= 1;
-		return Changed;
+	const auto DoQmSettingsToggleAuto = [this, PrewarmOnly](const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float) {
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = *pValue != 0;
+		Spec.m_pFlipValue = pValue;
+		Spec.m_pConfigValue = pValue;
+		Spec.m_pOverrideValue = pValue;
+		Spec.m_ProcessInput = !PrewarmOnly;
+		return DoSettingsFlowToggleRect(*pRect, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, Spec);
 	};
 	auto DoQmSettingsLabel = [this](const char *pTextId, CUIRect *pRect, const char *pText, float FontSize) {
 		RenderQmHudLabel(pTextId, pRect, pText, FontSize);

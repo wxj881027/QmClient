@@ -87,11 +87,7 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 		RenderQmSettingsSliderWithValueInput(pInputId, ControlColumn, pValue, Min, Max, pSuffix, PrewarmOnly);
 	};
 	auto RenderToggle = [&](const void *pId, const char *pTextId, const char *pTitle, int *pValue) {
-		CUIRect Row;
-		if(!Flow.Control(pTextId, LineHeight, Row))
-			return;
-		if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, pId, pTextId, pTitle, *pValue, &Row) && CanCommit)
-			*pValue ^= 1;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, -1, pId, pTextId, pTitle, pValue, LineHeight, SLabelProperties{}, CanCommit);
 	};
 
 	static CUi::SDropDownState s_QmEntityRenderStyleDropDownState;
@@ -265,10 +261,15 @@ void CMenus::RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeigh
 	RenderSlider(&s_QmEntityWallAlphaInputId, &g_Config.m_QmEntityWallAlpha, "m_QmEntityWallAlpha", Localize("Wall fill opacity"));
 
 	CUIRect Row;
-	if(Flow.Control("text-entities", LineHeight, Row))
 	{
-		if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), g_Config.m_ClTextEntities, &Row) && CanCommit)
-			g_Config.m_ClTextEntities ^= 1;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_ClTextEntities != 0;
+		Spec.m_pFlipValue = &g_Config.m_ClTextEntities;
+		Spec.m_pConfigValue = &g_Config.m_ClTextEntities;
+		Spec.m_pOverrideValue = &g_Config.m_ClTextEntities;
+		Spec.m_pRowId = "text-entities";
+		Spec.m_ProcessInput = CanCommit;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, -1, &g_Config.m_ClTextEntities, "Show text entities", Localize("Show text entities"), LineHeight, Spec);
 	}
 	if(const auto TextEntitiesSizeRevealScope = SettingsDependentRows::Reveal("text-entities-size", this, Flow, g_Config.m_ClTextEntities))
 	{
@@ -746,12 +747,19 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 	{
 		CUIRect Row;
 		// 行距由行自己声明，行后不再补 Space。
-		const bool HasRow = Flow.Control("qm-hitbox-enabled", LineHeight, Row);
-		if(HasRow && DoSettingsButton_Toggle(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmHitboxMode, "Enable collision hitboxes", Localize("Enable collision hitboxes"), HitboxModeEnabled, &Row))
+		if(Flow.Control("qm-hitbox-enabled", LineHeight, Row))
 		{
-			HitboxModeEnabled ^= 1;
-			g_Config.m_QmHitboxMode = HitboxModeEnabled;
-			g_Config.m_QmShowCollisionHitbox = 0;
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = HitboxModeEnabled != 0;
+			Spec.m_pConfigValue = &g_Config.m_QmHitboxMode;
+			Spec.m_pOverrideValue = &g_Config.m_QmHitboxMode;
+			Spec.m_ProcessInput = !PrewarmOnly;
+			if(DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, &g_Config.m_QmHitboxMode, "Enable collision hitboxes", Localize("Enable collision hitboxes"), Spec))
+			{
+				HitboxModeEnabled ^= 1;
+				g_Config.m_QmHitboxMode = HitboxModeEnabled;
+				g_Config.m_QmShowCollisionHitbox = 0;
+			}
 		}
 	}
 	const auto HitboxRows = SettingsDependentRows::Reveal("hitbox", this, Flow, HitboxModeEnabled);

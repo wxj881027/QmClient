@@ -608,20 +608,26 @@ void CMenus::RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMet
 	};
 	ShouldRefresh = ToggleRow("tee-download-skins", Localize("Download skins"), &g_Config.m_ClDownloadSkins, 0.0f);
 	ShouldRefresh = ToggleRow("tee-download-community-skins", Localize("Download community skins"), &g_Config.m_ClDownloadCommunitySkins, TeeMetrics.m_LineSpacing) || ShouldRefresh;
-	CUIRect DdStatsRow;
-	if(Flow.Control("tee-download-ddstats-skins", TeeMetrics.m_LineHeight, DdStatsRow))
 	{
 		SLabelProperties DdStatsLabelProps;
 		DdStatsLabelProps.m_DisallowNewline = true;
 		DdStatsLabelProps.m_StopAtEnd = true;
 		DdStatsLabelProps.m_MinimumFontSize = 6.0f;
-		const bool Changed = DoSettingsButton_Toggle(SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins",
-			Localize("Download DDStats skins (including unapproved skins)"), g_Config.m_QmDownloadDdStatsSkins, &DdStatsRow, DdStatsLabelProps, true, TeeMetrics.m_SmallSize);
-		if(Changed && Flow.Input() && !Ui()->RenderOnly())
+		struct SDdStatsToggleUser
 		{
-			g_Config.m_QmDownloadDdStatsSkins ^= 1;
-			ShouldRefresh = true;
-		}
+			bool *m_pShouldRefresh;
+		};
+		SDdStatsToggleUser ToggleUser{&ShouldRefresh};
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmDownloadDdStatsSkins != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmDownloadDdStatsSkins;
+		Spec.m_pConfigValue = &g_Config.m_QmDownloadDdStatsSkins;
+		Spec.m_pOverrideValue = &g_Config.m_QmDownloadDdStatsSkins;
+		Spec.m_LabelProps = DdStatsLabelProps;
+		Spec.m_FontSize = TeeMetrics.m_SmallSize;
+		Spec.m_pfnToggle = [](void *pUser) { *static_cast<SDdStatsToggleUser *>(pUser)->m_pShouldRefresh = true; };
+		Spec.m_pUser = &ToggleUser;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins", Localize("Download DDStats skins (including unapproved skins)"), TeeMetrics.m_LineHeight, Spec);
 	}
 	ToggleRow("tee-show-skin-metadata", Localize("Show skin date and author"), &g_Config.m_QmSkinShowMetadata, TeeMetrics.m_LineSpacing);
 	if(ShouldRefresh)
@@ -1225,7 +1231,10 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		if(Target == g_Config.m_ClDummy)
 			GameClient()->m_Emoticon.EyeEmote(EmoteResult.m_Emote);
 	}
-	DoSettingsButton_Toggle(SETTINGS_TEE, -1, pUseCustomColor, m_Dummy ? "tee-dummy-custom-colors" : "tee-player-custom-colors", Localize("Custom colors"), *pUseCustomColor, &Layout.m_CustomColors);
+	SSettingsFlowToggleSpec CustomColorSpec;
+	CustomColorSpec.m_Checked = *pUseCustomColor != 0;
+	CustomColorSpec.m_pConfigValue = pUseCustomColor;
+	DoSettingsFlowToggleRect(Layout.m_CustomColors, SETTINGS_TEE, -1, -1, pUseCustomColor, m_Dummy ? "tee-dummy-custom-colors" : "tee-player-custom-colors", Localize("Custom colors"), CustomColorSpec);
 	static CSettingsRowReveal s_aRandomColorReveal[NUM_DUMMIES];
 	static CButtonContainer s_RandomColors;
 	auto &RandomReveal = s_aRandomColorReveal[Target];
@@ -2824,9 +2833,13 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_aQueueTargets[1], "tee-queue-target-dummy", Localize("Dummy"), QueueDummy == 1, &DummyTarget, TeeMetrics))
 		RequestedTarget = 1;
 	QueueSection.HSplitTop(TeeMetrics.m_LineHeight, &QueueHeader, &QueueSection);
-	if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, &QueueEnabled, QueueDummy ? "tee-dummy-skin-queue-enabled" : "tee-player-skin-queue-enabled", Localize("Enable rotation"), QueueEnabled, &QueueHeader))
 	{
-		QueueEnabled ^= 1;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = QueueEnabled != 0;
+		Spec.m_pFlipValue = &QueueEnabled;
+		Spec.m_pConfigValue = &QueueEnabled;
+		Spec.m_pOverrideValue = &QueueEnabled;
+		DoSettingsFlowToggleRect(QueueHeader, SETTINGS_TEE, -1, -1, &QueueEnabled, QueueDummy ? "tee-dummy-skin-queue-enabled" : "tee-player-skin-queue-enabled", Localize("Enable rotation"), Spec);
 	}
 	char aCurrentQueueLabel[128];
 	const int DisplayedPresetIndex = PreviewPreset ? SelectedPresetIndex : AppliedPresetIndex;
@@ -2890,9 +2903,14 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	// 进图随机起点开关
 	CUIRect RandomJoinRow;
 	QueueSection.HSplitTop(TeeMetrics.m_LineHeight, &RandomJoinRow, &QueueSection);
-	if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, -1, &QueueRandomJoin, QueueDummy ? "tee-dummy-skin-queue-random-join" : "tee-player-skin-queue-random-join", Localize("Random skin on map join"), QueueRandomJoin, &RandomJoinRow, QueueControlLabelProps))
 	{
-		QueueRandomJoin ^= 1;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = QueueRandomJoin != 0;
+		Spec.m_pFlipValue = &QueueRandomJoin;
+		Spec.m_pConfigValue = &QueueRandomJoin;
+		Spec.m_pOverrideValue = &QueueRandomJoin;
+		Spec.m_LabelProps = QueueControlLabelProps;
+		DoSettingsFlowToggleRect(RandomJoinRow, SETTINGS_TEE, -1, -1, &QueueRandomJoin, QueueDummy ? "tee-dummy-skin-queue-random-join" : "tee-player-skin-queue-random-join", Localize("Random skin on map join"), Spec);
 	}
 	GameClient()->m_Tooltips.DoToolTip(&QueueRandomJoin, &RandomJoinRow, Localize("Start at a random queue position on every map join"));
 
@@ -3620,11 +3638,7 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 	const float BodySize = TeeMetrics.m_BodySize;
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect TeeGlowRow;
-	if(Flow.Control("tee-team-glow", TeeMetrics.m_LineHeight, TeeGlowRow))
-	{
-		if(DoSettingsButton_Toggle(SETTINGS_TEE, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), g_Config.m_QmTeamTeeGlow, &TeeGlowRow) && Flow.Input() && !Ui()->RenderOnly())
-			g_Config.m_QmTeamTeeGlow ^= 1;
-	}
+	DoSettingsFlowToggleRow(Flow, SETTINGS_TEE, -1, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), &g_Config.m_QmTeamTeeGlow, TeeMetrics.m_LineHeight, SLabelProperties{}, true);
 
 	// 关闭总开关时整组从属预览与参数行收起并立即挂起输入，不再裸露无效控件或把未组队颜色藏进二级折叠。
 	const auto GlowOptionsScope = SettingsDependentRows::Reveal("team-tee-glow-options", this, Flow, g_Config.m_QmTeamTeeGlow != 0);

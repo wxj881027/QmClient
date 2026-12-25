@@ -51,7 +51,13 @@ void CMenus::RenderQmSelfKillProtectionContent(CUIRect &Content, float LineHeigh
 				~SRestoreDefault() { g_Config.m_QmSelfKillEnabled = m_Value; }
 			} RestoreDefault;
 			g_Config.m_QmSelfKillEnabled = GameClient()->m_QmSelfKillProtection.Enabled() ? 1 : 0;
-			Changed = RenderQmFunctionToggle(s_EnabledToggleId, "self-kill-protection-enabled", Localize("Enable self-kill protection"), &g_Config.m_QmSelfKillEnabled, &Row, PrewarmOnly);
+			CMenus::SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmSelfKillEnabled != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmSelfKillEnabled;
+			Spec.m_pConfigValue = &g_Config.m_QmSelfKillEnabled;
+			Spec.m_pOverrideValue = &g_Config.m_QmSelfKillEnabled;
+			Spec.m_ProcessInput = !Ui()->MeasurementOnly() && (!PrewarmOnly || Ui()->BackgroundRender());
+			Changed = DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, s_EnabledToggleId, "self-kill-protection-enabled", Localize("Enable self-kill protection"), Spec);
 			Enabled = g_Config.m_QmSelfKillEnabled != 0;
 		}
 		if(Changed)

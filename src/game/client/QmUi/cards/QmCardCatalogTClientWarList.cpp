@@ -997,10 +997,15 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientWarListCard(const qm_card_
 				return;
 			{
 				const CUiScopedControlAlphaScale Alpha(Ui(), Enabled ? 1.0f : ui_token::color::TEXT_DISABLED.a);
-				if(DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_WARLIST, TCLIENT_TAB_WARLIST,
-					   &Value, pId, pLabel, Value, &SettingRow.Get(), SLabelProperties{}, CanInput && Enabled, Metrics.m_BodySize) &&
-					CanInput && Enabled)
-					Value ^= 1;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = Value != 0;
+				Spec.m_pFlipValue = &Value;
+				Spec.m_pConfigValue = &Value;
+				Spec.m_pOverrideValue = &Value;
+				Spec.m_ProcessInput = CanInput;
+				Spec.m_Disabled = !Enabled;
+				Spec.m_FontSize = Metrics.m_BodySize;
+				DoSettingsFlowToggleRect(SettingRow.Get(), SETTINGS_TCLIENT, TCLIENT_TAB_WARLIST, TCLIENT_TAB_WARLIST, &Value, pId, pLabel, Spec);
 			}
 			if(!Enabled && g_Config.m_QmWarList == 0)
 				Tooltip(&Value, SettingRow.Get(), Localize("Enable the war list to change this setting"));

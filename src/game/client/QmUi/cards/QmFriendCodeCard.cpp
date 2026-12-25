@@ -101,7 +101,15 @@ void qm_card_catalog::QmCardRenderHook::RenderFriendCodeControls(CMenus *pMenus,
 		State.m_pStatus = State.m_HasPreview ? nullptr : Localizable("Invalid, damaged or unsupported friend code.");
 	}
 	if(Flow.Control("friend-code-replace", Metrics.m_LineHeight, Row))
-		pMenus->RenderQmFunctionToggle(&State.m_Replace, "friend-code-replace", Localize("Replace all friends"), &State.m_Replace, &Row, !Interactive || State.m_ConfirmPending);
+	{
+		CMenus::SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = State.m_Replace != 0;
+		Spec.m_pFlipValue = &State.m_Replace;
+		Spec.m_pConfigValue = &State.m_Replace;
+		Spec.m_pOverrideValue = &State.m_Replace;
+		Spec.m_ProcessInput = !pMenus->Ui()->MeasurementOnly() && ((Interactive && !State.m_ConfirmPending) || pMenus->Ui()->BackgroundRender());
+		pMenus->DoSettingsFlowToggleRect(Row, CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, &State.m_Replace, "friend-code-replace", Localize("Replace all friends"), Spec);
+	}
 	if(Button(2, "friend-code-import", Localize("Import friend code")))
 	{
 		if(!State.m_HasPreview)

@@ -184,34 +184,19 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 
 	const auto RenderSettings = [this, ReadOnly, &DoStatusHeading](CUIRect &View) {
 		CPerfTimer SectionsTimer;
-		CUIRect ToggleRect, Button, Label;
+		CUIRect Button, Label;
 		CSettingsContentLayoutFlow Flow(View);
-		if(Flow.Control("tclient-statusbar-show", LineSize, ToggleRect))
 		{
-			// 禅模式接管状态栏时：灰化、拒绝点击并提示接管来源。
-			const char *pStatusBarOverrideTooltip = TemporaryOverrideTooltip(&g_Config.m_QmStatusBar);
-			SLabelProperties StatusBarLabelProps;
-			if(pStatusBarOverrideTooltip != nullptr)
-			{
-				StatusBarLabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-				if(!m_MenuTextPlanCollecting)
-				{
-					// 接管时该行只画标签、没有控件占 hover，先补一次只读按钮逻辑让提示能激活。
-					Ui()->DoButtonLogic(&g_Config.m_QmStatusBar, 0, &ToggleRect, BUTTONFLAG_LEFT);
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmStatusBar, &ToggleRect, pStatusBarOverrideTooltip);
-				}
-			}
-			if(pStatusBarOverrideTooltip == nullptr && DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar, "tclient-statusbar-show", Localize("Show status bar"), g_Config.m_QmStatusBar, &ToggleRect) && !ReadOnly && !Ui()->RenderOnly())
-				g_Config.m_QmStatusBar ^= 1;
-			else if(pStatusBarOverrideTooltip != nullptr)
-				DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, "tclient-statusbar-show", &ToggleRect, Localize("Show status bar"), FontSize, TEXTALIGN_ML, StatusBarLabelProps, true, true, false);
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmStatusBar != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmStatusBar;
+			Spec.m_pConfigValue = &g_Config.m_QmStatusBar;
+			Spec.m_pOverrideValue = &g_Config.m_QmStatusBar;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar, "tclient-statusbar-show", Localize("Show status bar"), LineSize, Spec);
 		}
 		{
-			if(Flow.Control("tclient-statusbar-show-labels", LineSize, ToggleRect))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLabels, "tclient-statusbar-show-labels", Localize("Show labels on status bar items"), g_Config.m_QmStatusBarLabels, &ToggleRect) && !ReadOnly && !Ui()->RenderOnly())
-					g_Config.m_QmStatusBarLabels ^= 1;
-			}
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLabels, "tclient-statusbar-show-labels", Localize("Show labels on status bar items"), &g_Config.m_QmStatusBarLabels, LineSize, SLabelProperties{}, !ReadOnly);
 			if(Flow.Control("tclient-statusbar-height", LineSize, Button))
 			{
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, "tclient-statusbar-height", &g_Config.m_QmStatusBarHeight, &g_Config.m_QmStatusBarHeight, &Button, Localize("Status bar height"), 1, 16);
@@ -220,16 +205,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 			{
 				DoStatusHeading("tclient-statusbar-local-time-title", Label, Localize("Local Time"));
 			}
-			if(Flow.Control("tclient-statusbar-12-hour-clock", LineSize, ToggleRect))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar12HourClock, "tclient-statusbar-12-hour-clock", Localize("Use 12 hour clock"), g_Config.m_QmStatusBar12HourClock, &ToggleRect) && !ReadOnly && !Ui()->RenderOnly())
-					g_Config.m_QmStatusBar12HourClock ^= 1;
-			}
-			if(Flow.Control("tclient-statusbar-seconds", LineSize, ToggleRect))
-			{
-				if(DoSettingsButton_Toggle(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLocalTimeSeconds, "tclient-statusbar-seconds", Localize("Show seconds on clock"), g_Config.m_QmStatusBarLocalTimeSeconds, &ToggleRect) && !ReadOnly && !Ui()->RenderOnly())
-					g_Config.m_QmStatusBarLocalTimeSeconds ^= 1;
-			}
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar12HourClock, "tclient-statusbar-12-hour-clock", Localize("Use 12 hour clock"), &g_Config.m_QmStatusBar12HourClock, LineSize, SLabelProperties{}, !ReadOnly);
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLocalTimeSeconds, "tclient-statusbar-seconds", Localize("Show seconds on clock"), &g_Config.m_QmStatusBarLocalTimeSeconds, LineSize, SLabelProperties{}, !ReadOnly);
 			if(Flow.Control("tclient-statusbar-colors-title", HeadlineHeight, Label, ui_token::settings::SectionGap(RowSpacing)))
 			{
 				DoStatusHeading("tclient-statusbar-colors-title", Label, Localize("Colors"));

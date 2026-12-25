@@ -3246,7 +3246,11 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 	View.HSplitTop(ToggleRowHeight, &Button, &View);
 	// 标签带上作用对象：「收藏服务器」，和相邻的「暴露 IP」同为「动作 + 对象」口径，
 	// 不再只有一个动作词。语义、配置项与提示文案都不变，只换显示文案。
-	if(DoSettingsButton_Toggle(-1, -1, -1, &s_AddFavButton, "Favorite", Localize("Favorite server"), Favorite, &Button, SLabelProperties{}, !Ui()->RenderOnly(), Metrics.m_BodySize))
+	CMenus::SSettingsFlowToggleSpec FavoriteSpec;
+	FavoriteSpec.m_Checked = Favorite != 0;
+	FavoriteSpec.m_ProcessInput = !Ui()->RenderOnly();
+	FavoriteSpec.m_FontSize = Metrics.m_BodySize;
+	if(DoSettingsFlowToggleRect(Button, -1, -1, -1, &s_AddFavButton, "Favorite", Localize("Favorite server"), FavoriteSpec))
 	{
 		s_FavoriteIntent = !s_FavoriteIntent;
 		if(s_FavoriteIntent)
@@ -3288,7 +3292,11 @@ void CMenus::RenderServerbrowserInfo(CUIRect View)
 			const CUIRect Clip = Button;
 			Ui()->ClipEnable(&Clip);
 			Button.h = Height;
-			if(DoSettingsButton_Toggle(-1, -1, -1, &s_LeakIpButton, "Leak IP", Localize("Leak IP"), ExposeIp, &Button, SLabelProperties{}, !Ui()->RenderOnly(), Metrics.m_BodySize))
+			CMenus::SSettingsFlowToggleSpec LeakIpSpec;
+			LeakIpSpec.m_Checked = ExposeIp != 0;
+			LeakIpSpec.m_ProcessInput = !Ui()->RenderOnly();
+			LeakIpSpec.m_FontSize = Metrics.m_BodySize;
+			if(DoSettingsFlowToggleRect(Button, -1, -1, -1, &s_LeakIpButton, "Leak IP", Localize("Leak IP"), LeakIpSpec))
 			{
 				s_ExposeIpIntent = !s_ExposeIpIntent;
 				Favorites()->AllowPing(pSelectedServer->m_aAddresses, pSelectedServer->m_NumAddresses, s_ExposeIpIntent);

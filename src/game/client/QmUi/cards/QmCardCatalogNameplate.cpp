@@ -250,9 +250,20 @@ namespace qm_card_catalog
 			Render = [=](CUIRect &Content) {
 				CSettingsContentLayoutFlow Flow(Content);
 				CUIRect Row;
-				const bool HasToggle = NextRow(Flow, "hook-strength-enabled", Row);
-				if(HasToggle && pMenus->DoSettingsButton_Toggle(Page, Tab, -1, &g_Config.m_ClNamePlatesStrong, "appearance-show-hook-strength-icon", Localize("Show hook strength icon indicator"), g_Config.m_ClNamePlatesStrong, &Row, SingleLineProps))
-					g_Config.m_ClNamePlatesStrong = g_Config.m_ClNamePlatesStrong ? 0 : 1;
+				{
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClNamePlatesStrong != 0;
+					Spec.m_pConfigValue = &g_Config.m_ClNamePlatesStrong;
+					Spec.m_pOverrideValue = &g_Config.m_ClNamePlatesStrong;
+					Spec.m_pRowId = "hook-strength-enabled";
+					Spec.m_LabelProps = SingleLineProps;
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue ? 0 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_ClNamePlatesStrong;
+					pMenus->DoSettingsFlowToggleRow(Flow, Page, Tab, -1, &g_Config.m_ClNamePlatesStrong, "appearance-show-hook-strength-icon", Localize("Show hook strength icon indicator"), Metrics.m_LineHeight, Spec);
+				}
 				const auto HookStrengthRows = SettingsDependentRows::Reveal("hook-strength", pMenus, Flow, g_Config.m_ClNamePlatesStrong);
 				if(!HookStrengthRows)
 					return;
@@ -260,8 +271,16 @@ namespace qm_card_catalog
 				if(NextRow(Flow, "hook-strength-number", Row))
 				{
 					pMenus->Ui()->DoConfigTooltip(&s_StrongNumberId, &Row, &g_Config.m_ClNamePlatesStrong);
-					if(pMenus->DoSettingsButton_Toggle(Page, Tab, -1, &s_StrongNumberId, "appearance-show-hook-strength-number", Localize("Show hook strength number indicator"), g_Config.m_ClNamePlatesStrong == 2, &Row, SingleLineProps))
-						g_Config.m_ClNamePlatesStrong = g_Config.m_ClNamePlatesStrong != 2 ? 2 : 1;
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClNamePlatesStrong == 2;
+					Spec.m_pOverrideValue = &g_Config.m_ClNamePlatesStrong;
+					Spec.m_LabelProps = SingleLineProps;
+					Spec.m_pfnToggle = [](void *pUser) {
+						auto *pValue = static_cast<int *>(pUser);
+						*pValue = *pValue != 2 ? 2 : 1;
+					};
+					Spec.m_pUser = &g_Config.m_ClNamePlatesStrong;
+					pMenus->DoSettingsFlowToggleRect(Row, Page, Tab, -1, &s_StrongNumberId, "appearance-show-hook-strength-number", Localize("Show hook strength number indicator"), Spec);
 				}
 				CUIRect RadioRow;
 				if(Flow.Control("hook-strength-scope", Metrics.m_LineHeight, RadioRow))

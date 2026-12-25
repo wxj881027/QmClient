@@ -28,6 +28,7 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsFontSelection.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiNavigation.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -132,7 +133,7 @@ float CMenus::LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool)
 		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmMiniDebug, "tclient-mini-debug", Localize("Show position and angle (mini debug)"), &g_Config.m_QmMiniDebug, &Row, LineSize);
 	if(Flow.Control("tclient-show-center-line", LineSize, Row))
 		DoTClientSettingsButton_ToggleAutoVMarginAndSet(&g_Config.m_QmShowCenter, "tclient-show-center-line", Localize("Show the screen center line"), &g_Config.m_QmShowCenter, &Row, LineSize);
-	if(const auto ShowCenterLineRevealScope = SettingsDependentRows::Reveal("show-center-line", this, Flow, g_Config.m_QmShowCenter))
+	if(const auto ShowCenterLineRevealScope = qm_settings_row::RevealGroup("show-center-line", this, Flow, g_Config.m_QmShowCenter))
 	{
 		CUIRect CenterColor;
 		if(Flow.Control("tclient-center-line-color", CurrentSettingsContentMetrics().m_ButtonHeight, CenterColor))

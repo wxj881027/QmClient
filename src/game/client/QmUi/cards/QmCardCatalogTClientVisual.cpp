@@ -377,8 +377,13 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 			CUIRect Label = TypeLayout.m_LabelRect;
 			if(Checked)
 				Label.w = TypeLayout.m_ColorButtonRect.x + TypeLayout.m_ColorButtonRect.w - Label.x;
-			if(DoSettingsButton_Toggle(SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, &Enabled, pId, pName, Checked, &Label) && CanEdit)
-				Enabled ^= 1;
+			CMenus::SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = Checked != 0;
+			Spec.m_pFlipValue = &Enabled;
+			Spec.m_pConfigValue = &Enabled;
+			Spec.m_pOverrideValue = &Enabled;
+			Spec.m_ProcessInput = CanEdit;
+			DoSettingsFlowToggleRect(Label, SETTINGS_APPEARANCE, APPEARANCE_TAB_ENTITY, -1, &Enabled, pId, pName, Spec);
 			if(!Checked)
 				DoButton_ColorPicker(&TypeLayout.m_ColorButtonRect, Palette.m_apColors[0], false);
 			if(Ui()->DoButton_QmIcon(&s_aOutlineResetButtons[Index], EQmIcon::ARROW_ROTATE_RIGHT, FONT_ICON_ARROW_ROTATE_RIGHT, 0, &TypeLayout.m_ResetButtonRect, IGraphics::CORNER_ALL) && CanEdit)

@@ -6,6 +6,8 @@
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/SettingsPreview.h>
+#include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowInput.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/components/hud_media_island_logic.h>
@@ -134,7 +136,7 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	const float BodySize = Metrics.m_BodySize;
 	const float LineSpacing = Metrics.m_LineSpacing;
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlay, "Show inputs", Localize("Show inputs"), &g_Config.m_QmInputOverlay);
-	const auto InputOverlayRows = SettingsDependentRows::Reveal("input-overlay", this, Flow, g_Config.m_QmInputOverlay);
+	const auto InputOverlayRows = qm_settings_row::RevealGroup("input-overlay", this, Flow, g_Config.m_QmInputOverlay);
 	if(!InputOverlayRows)
 		return;
 
@@ -149,19 +151,24 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	}
 
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayBongo, "Bongo Tee", Localize("Bongo Tee"), &g_Config.m_QmInputOverlayBongo);
-	if(const auto BongoOptions = SettingsDependentRows::Reveal("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
+	if(const auto BongoOptions = qm_settings_row::RevealGroup("input-overlay-bongo-skin", this, Flow, g_Config.m_QmInputOverlayBongo))
 	{
 		DeclaredToggle(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoHideSpec, "Hide while spectating", Localize("Hide while spectating"), &g_Config.m_QmInputOverlayBongoHideSpec);
 		DeclaredToggle(Content, LineHeight, ui_token::settings::SubRowGap(LineSpacing), &g_Config.m_QmInputOverlayBongoAutoKeys, "Follow key bindings", Localize("Follow key bindings"), &g_Config.m_QmInputOverlayBongoAutoKeys);
-		CUIRect SkinRow, Label, Field;
-		if(Flow.Control("qmclient-input-overlay-bongo-skin", LineHeight, SkinRow))
-		{
-			SplitSettingsControlRow(SkinRow, Metrics, &Label, &Field);
-			RenderQmHudLabel("qmclient-input-overlay-bongo-skin", &Label, Localize("Skin"), BodySize);
-			static CLineInput s_BongoSkin(g_Config.m_QmInputOverlayBongoSkin, sizeof(g_Config.m_QmInputOverlayBongoSkin));
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_BongoSkin, &SkinRow, g_Config.m_QmInputOverlayBongoSkin, &Label);
-			ui_widget::InputField(SettingsUiContext("settings_input_overlay_bongo_skin", Metrics.m_UiScale), &s_BongoSkin, Field, Localize("Follow Tee"), BodySize, nullptr, true);
-		}
+		static CLineInput s_BongoSkin(g_Config.m_QmInputOverlayBongoSkin, sizeof(g_Config.m_QmInputOverlayBongoSkin));
+		qm_settings_row::SSettingsInputRowOptions SkinOptions;
+		SkinOptions.m_Height = LineHeight;
+		SkinOptions.m_Page = SETTINGS_QMCLIENT;
+		SkinOptions.m_Tab = QMCLIENT_SETTINGS_TAB_HUD;
+		SkinOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_HUD;
+		SkinOptions.m_pLabel = Localize("Skin");
+		SkinOptions.m_LabelFontSize = BodySize;
+		SkinOptions.m_Input.m_pPlaceholder = Localize("Follow Tee");
+		SkinOptions.m_Input.m_FontSize = BodySize;
+		SkinOptions.m_Input.m_Clearable = true;
+		const auto SkinRow = qm_settings_row::SettingsInputRow(this, SettingsUiContext("settings_input_overlay_bongo_skin", Metrics.m_UiScale), Flow, "qmclient-input-overlay-bongo-skin", &s_BongoSkin, Metrics, SkinOptions);
+		if(SkinRow)
+			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&s_BongoSkin, &SkinRow.m_Row, g_Config.m_QmInputOverlayBongoSkin, &SkinRow.m_LabelRect);
 	}
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmInputOverlayKeyCounts, "Show key press counts", Localize("Show key press counts"), &g_Config.m_QmInputOverlayKeyCounts);
 	CUIRect ResetRow;
@@ -189,12 +196,12 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 	static int s_QmInputOverlayScaleInputId;
 	static int s_QmInputOverlayMouseScaleInputId;
 	static int s_QmInputOverlayOpacityInputId;
-	if(const auto BongoRows = SettingsDependentRows::Reveal("input-overlay-bongo", this, Flow, g_Config.m_QmInputOverlayBongo))
+	if(const auto BongoRows = qm_settings_row::RevealGroup("input-overlay-bongo", this, Flow, g_Config.m_QmInputOverlayBongo))
 	{
 		static int s_BongoScaleInputId;
 		RenderValue("qmclient-input-overlay-bongo-size", Localizable("Size"), &s_BongoScaleInputId, &g_Config.m_QmInputOverlayBongoScale, 1, 200);
 	}
-	if(const auto LayoutRows = SettingsDependentRows::Reveal("input-overlay-layout", this, Flow, !g_Config.m_QmInputOverlayBongo))
+	if(const auto LayoutRows = qm_settings_row::RevealGroup("input-overlay-layout", this, Flow, !g_Config.m_QmInputOverlayBongo))
 	{
 		RenderValue("qmclient-input-overlay-keyboard-size", Localizable("Keyboard size"), &s_QmInputOverlayScaleInputId, &g_Config.m_QmInputOverlayScale, 1, 200);
 		RenderValue("qmclient-input-overlay-mouse-size", Localizable("Mouse size"), &s_QmInputOverlayMouseScaleInputId, &g_Config.m_QmInputOverlayMouseScale, 1, 200);
@@ -212,12 +219,20 @@ void CMenus::RenderQmHudInputOverlayContent(CUIRect &Content, const SSettingsCon
 				color_cast<ColorRGBA>(ColorHSLA(DefaultConfig::QmInputOverlayCountColor, true)), false, nullptr, true, false);
 		}
 	}
-	if(Flow.Control("qmclient-input-overlay-count-label", CurrentSettingsContentMetrics().m_LineHeight, Row))
 	{
-		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
-		RenderQmHudLabel("qmclient-input-overlay-count-label", &LabelColumn, Localize("Key press count label"), BodySize);
+		const auto &CountLabelMetrics = CurrentSettingsContentMetrics();
 		static CLineInput s_CountLabel(g_Config.m_QmInputOverlayCountLabel, sizeof(g_Config.m_QmInputOverlayCountLabel));
-		ui_widget::InputField(SettingsUiContext("settings_input_overlay_count_label", Metrics.m_UiScale), &s_CountLabel, ControlColumn, "", BodySize, nullptr, true);
+		qm_settings_row::SSettingsInputRowOptions CountLabelOptions;
+		CountLabelOptions.m_Height = CountLabelMetrics.m_LineHeight;
+		CountLabelOptions.m_Page = SETTINGS_QMCLIENT;
+		CountLabelOptions.m_Tab = QMCLIENT_SETTINGS_TAB_HUD;
+		CountLabelOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_HUD;
+		CountLabelOptions.m_pLabel = Localize("Key press count label");
+		CountLabelOptions.m_LabelFontSize = BodySize;
+		CountLabelOptions.m_Input.m_pPlaceholder = "";
+		CountLabelOptions.m_Input.m_FontSize = BodySize;
+		CountLabelOptions.m_Input.m_Clearable = true;
+		qm_settings_row::SettingsInputRow(this, SettingsUiContext("settings_input_overlay_count_label", Metrics.m_UiScale), Flow, "qmclient-input-overlay-count-label", &s_CountLabel, CountLabelMetrics, CountLabelOptions);
 	}
 	if(Flow.Control("hud-input-overlay-reset-appearance", Metrics.m_LineHeight, Row, ui_token::settings::ActionGap(LineSpacing)))
 	{
@@ -240,7 +255,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsHud, "Show player stats HUD", Localize("Show player stats HUD"), &g_Config.m_QmPlayerStatsHud);
 	DeclaredToggle(Content, LineHeight, LineSpacing, &g_Config.m_QmPlayerStatsMapProgress, "Map progress bar", Localize("Map progress bar"), &g_Config.m_QmPlayerStatsMapProgress);
 	// 地图进度条的从属设置紧跟其父开关，不能排在「Reset stats」等无关开关之后。
-	if(const auto PlayerStatsMapProgressRevealScope = SettingsDependentRows::Reveal("player-stats-map-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgress))
+	if(const auto PlayerStatsMapProgressRevealScope = qm_settings_row::RevealGroup("player-stats-map-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgress))
 	{
 		CUIRect LocationRow, LocationLabel, LocationControl;
 		if(Flow.Control("qmclient-map-progress-location", LineHeight, LocationRow))
@@ -257,7 +272,7 @@ void CMenus::RenderQmHudPlayerStatsContent(CUIRect &Content, float LineHeight, f
 				g_Config.m_QmPlayerStatsMapProgressStyle = Selection;
 		}
 		// 独立进度条的尺寸参数紧跟「Progress bar location」父行，颜色行在从属块之后。
-		if(const auto StandaloneProgressRows = SettingsDependentRows::Reveal("standalone-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgressStyle == 0))
+		if(const auto StandaloneProgressRows = qm_settings_row::RevealGroup("standalone-progress", this, Flow, g_Config.m_QmPlayerStatsMapProgressStyle == 0))
 		{
 			CUIRect Row, LabelColumn, ControlColumn;
 			auto RenderValue = [&](const char *pTextId, const char *pText, const void *pInputId, int *pValue, int MinValue, int MaxValue, const char *pSuffix = "") {
