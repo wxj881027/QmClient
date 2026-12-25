@@ -545,12 +545,14 @@ class CTClient : public CComponent
 	int m_FriendAutoRefreshPrevSeconds = -1;
 	void CheckFriendOnline();
 	// 本服进服通知与问候由服务端出入提示驱动，共享事务状态。
+	qm_friend_notify::CFriendGreetings m_FriendGreetings;
 	qm_friend_notify::CEnterNotifier m_FriendEnterNotifier;
 	int m_FriendEnterPrevEnabled = -1;
 	int m_FriendEnterPrevDummy = -1;
 	uint64_t m_FriendEnterPrevRevision = 0;
 	void ResetFriendEnter();
 	bool SyncFriendEnterSettings();
+	qm_friend_notify::CEnterNotifier::CSettings FriendEnterSettings() const;
 	void CheckFriendEnterGreet();
 
 	bool m_QmAspectApplyPending = false;
@@ -579,6 +581,7 @@ public:
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	void OnChatMessage(const CNetMsg_Sv_Chat *pMsg, int Connection);
 	void HandleFriendEnterMessage(int Sender, int Team, const char *pMessage);
+	qm_friend_notify::CFriendGreetings &FriendGreetings() { return m_FriendGreetings; }
 	void OnConsoleInit() override;
 	void OnUpdate() override;
 	void OnRender() override;

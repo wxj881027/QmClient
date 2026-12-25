@@ -509,7 +509,6 @@ namespace ui_token::world_lyrics
 	inline constexpr float REVEAL_SWEEP_ALPHA = 0.12f;
 	inline constexpr float GLOW_OFFSET = 1.5f;
 	inline constexpr float TRANSLATION_GLOW = 0.55f;
-	inline constexpr float ABOVE_CAMERA = 140.0f;
 	inline constexpr float LINE_WIDTH = 420.0f;
 	inline constexpr float MAIN_SIZE = 22.0f;
 	inline constexpr float TRANSLATION_SIZE = 16.0f;

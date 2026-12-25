@@ -21455,3 +21455,35 @@ brazilian_portuguese = "Enviar mensagem privada ao colega não congelado mais pr
 portuguese = "Enviar mensagem privada ao colega não congelado mais próximo em Gores"
 turkish = "Gores modunda donmamış en yakın takım arkadaşına özel mesaj gönder"
 polish = "W Gores szepnij do najbliższego niezamrożonego gracza z drużyny"
+
+[[message]]
+key = "Only personal greetings"
+[message.translations]
+simplified_chinese = "只发专属问候"
+traditional_chinese = "只發專屬問候"
+japanese = "個別の挨拶のみ"
+korean = "개별 인사만 사용"
+russian = "Только личные приветствия"
+german = "Nur eigene Begrüßungen"
+spanish = "Solo saludos personalizados"
+french = "Salutations personnalisées uniquement"
+brazilian_portuguese = "Só saudações personalizadas"
+portuguese = "Só saudações personalizadas"
+turkish = "Yalnızca özel selamlar"
+polish = "Tylko własne powitania"
+
+[[message]]
+key = "Personal greeting"
+[message.translations]
+simplified_chinese = "专属问候语"
+traditional_chinese = "專屬問候語"
+japanese = "個別の挨拶"
+korean = "개별 인사말"
+russian = "Особое приветствие"
+german = "Eigene Begrüßung"
+spanish = "Saludo personalizado"
+french = "Salutation personnalisée"
+brazilian_portuguese = "Saudação personalizada"
+portuguese = "Saudação personalizada"
+turkish = "Özel selam"
+polish = "Własne powitanie"

@@ -1,6 +1,7 @@
 #include <engine/client/friends.h>
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/cards/QmFriendGreetingEditor.h>
 #include <game/client/components/qmclient/friend_enter_notify.h>
 
 #include <gtest/gtest.h>
@@ -33,10 +34,10 @@ namespace
 		std::unique_ptr<CFriends> m_pFriends = std::make_unique<CFriends>();
 		qm_friend_notify::CEnterNotifier m_Notifier;
 		qm_friend_notify::CGreetQueue::CClock::time_point m_Now{};
-		qm_friend_notify::CEnterNotifier::CSettings m_Settings{true, true, true};
+		qm_friend_notify::CFriendGreetings m_Greetings;
+		qm_friend_notify::CEnterNotifier::CSettings m_Settings{true, "hi", true, m_Greetings};
 		std::vector<std::string> m_vBroadcasts;
 		std::vector<std::string> m_vGreets;
-		std::string m_GreetText = ": hi";
 		std::string m_MainName = "Main";
 		std::string m_DummyName = "Dummy";
 		int m_Preparations = 0;
@@ -57,12 +58,12 @@ namespace
 		void TearDown() override { g_Config.m_ClFriendsIgnoreClan = m_PreviousIgnoreClan; }
 		bool Retry()
 		{
-			return m_Notifier.TrySend(m_Settings, m_Now, [&](const std::string &Names) {
+			return m_Notifier.TrySend(m_Settings, m_Now, [&](const std::string &Message) {
 				++m_GreetAttempts;
 				FailIfRequested(m_GreetFailure);
 				if(!m_GreetAccepted)
 					return false;
-				m_vGreets.push_back(Names + m_GreetText);
+				m_vGreets.push_back(Message);
 				return true;
 			});
 		}
@@ -163,9 +164,9 @@ TEST_F(QmFriendEnterNotifyIntegration, GreetOnlyDoesNotPrepareBroadcast)
 
 TEST_F(QmFriendEnterNotifyIntegration, EmptyTextDoesNotQueueOldNamesForLaterEnable)
 {
-	m_Settings.m_GreetTextConfigured = false;
+	m_Settings.m_DefaultText = "";
 	ASSERT_TRUE(Step("'Alice' entered and joined the game"));
-	m_Settings.m_GreetTextConfigured = true;
+	m_Settings.m_DefaultText = "hi";
 	EXPECT_FALSE(Step("'Alice' entered and joined the game"));
 	ASSERT_TRUE(Step("'Bob' entered and joined the game"));
 	EXPECT_EQ(m_vGreets, std::vector<std::string>{"Bob: hi"});
@@ -175,9 +176,9 @@ TEST_F(QmFriendEnterNotifyIntegration, ClearingTextCancelsDeniedNames)
 {
 	m_GreetAccepted = false;
 	ASSERT_TRUE(Step("'Alice' entered and joined the game"));
-	m_Settings.m_GreetTextConfigured = false;
+	m_Settings.m_DefaultText = "";
 	EXPECT_FALSE(Retry());
-	m_Settings.m_GreetTextConfigured = true;
+	m_Settings.m_DefaultText = "hi";
 	m_GreetAccepted = true;
 	EXPECT_FALSE(Retry());
 	EXPECT_TRUE(m_vGreets.empty());
@@ -187,10 +188,116 @@ TEST_F(QmFriendEnterNotifyIntegration, RetriedGreetUsesCurrentText)
 {
 	m_GreetAccepted = false;
 	ASSERT_TRUE(Step("'Alice' entered and joined the game"));
-	m_GreetText = ": changed";
+	m_Settings.m_DefaultText = "changed";
 	m_GreetAccepted = true;
 	EXPECT_TRUE(Retry());
 	EXPECT_EQ(m_vGreets, std::vector<std::string>{"Alice: changed"});
+}
+
+TEST_F(QmFriendEnterNotifyIntegration, PersonalAndDefaultGreetingsNeverShareTheWrongPrefixOnRetry)
+{
+	ASSERT_TRUE(m_Greetings.Set("Alice", "一起跑吗？"));
+	m_GreetAccepted = false;
+	ASSERT_TRUE(Step("'Alice' joined the game"));
+	ASSERT_TRUE(Step("'Bob' joined the game"));
+	m_GreetAccepted = true;
+	ASSERT_TRUE(Retry());
+	EXPECT_EQ(m_vGreets, std::vector<std::string>{"Alice: 一起跑吗？"});
+	ASSERT_TRUE(Retry());
+	EXPECT_EQ(m_vGreets, (std::vector<std::string>{"Alice: 一起跑吗？", "Bob: hi"}));
+	EXPECT_FALSE(Retry());
+}
+
+TEST_F(QmFriendEnterNotifyIntegration, EmptyDefaultGreetsOnlyExactNamesButStillAnnouncesEveryone)
+{
+	m_Settings.m_DefaultText = "";
+	m_pFriends->AddFriend("alice", "");
+	ASSERT_TRUE(m_Greetings.Set("Alice", "欢迎！"));
+	ASSERT_TRUE(Step("'alice' joined the game"));
+	ASSERT_TRUE(Step("'Bob' joined the game"));
+	ASSERT_TRUE(Step("'Alice' joined the game"));
+	EXPECT_EQ(m_vGreets, std::vector<std::string>{"Alice: 欢迎！"});
+	EXPECT_EQ(m_vBroadcasts.size(), 3u);
+	EXPECT_FALSE(m_Notifier.HasPending());
+}
+
+TEST_F(QmFriendEnterNotifyIntegration, RemovingTheOverrideBeforeRetryRestoresTheDefault)
+{
+	ASSERT_TRUE(m_Greetings.Set("Alice", "hello"));
+	m_GreetAccepted = false;
+	ASSERT_TRUE(Step("'Alice' joined the game"));
+	ASSERT_TRUE(m_Greetings.Set("Alice", ""));
+	m_GreetAccepted = true;
+	ASSERT_TRUE(Retry());
+	EXPECT_EQ(m_vGreets, std::vector<std::string>{"Alice: hi"});
+}
+
+TEST_F(QmFriendEnterNotifyIntegration, ClearingDefaultWhileBusyCancelsOnlyUnconfiguredNames)
+{
+	ASSERT_TRUE(m_Greetings.Set("Bob", "old"));
+	m_GreetAccepted = false;
+	ASSERT_TRUE(Step("'Alice' joined the game"));
+	ASSERT_TRUE(Step("'Bob' joined the game"));
+	m_Settings.m_DefaultText = "";
+	ASSERT_TRUE(m_Greetings.Set("Bob", "new"));
+	m_GreetAccepted = true;
+	ASSERT_TRUE(Retry());
+	EXPECT_EQ(m_vGreets, std::vector<std::string>{"Bob: new"});
+	m_Settings.m_DefaultText = "hi";
+	EXPECT_FALSE(Retry());
+}
+
+TEST_F(QmFriendEnterNotifyIntegration, SwitchingFriendsAndRefreshingTheListKeepsTextBoundToTheSelectedName)
+{
+	CQmFriendGreetingEditor Editor;
+	m_pFriends->AddFriend("", "Clan");
+	m_pFriends->AddFriend("Alice", "OtherClan");
+	ASSERT_TRUE(Editor.Refresh(*m_pFriends));
+	ASSERT_EQ(Editor.Options().size(), 2u);
+	ASSERT_STREQ(Editor.Name(), "Alice");
+	ASSERT_TRUE(Editor.Commit(m_Greetings, "A"));
+	ASSERT_TRUE(Editor.Select(1));
+	EXPECT_STREQ(Editor.Text(m_Greetings), "");
+	ASSERT_TRUE(Editor.Commit(m_Greetings, "B"));
+	m_pFriends->AddFriend("Aaron", "");
+	EXPECT_FALSE(Editor.Refresh(*m_pFriends));
+	EXPECT_STREQ(Editor.Name(), "Bob");
+	EXPECT_STREQ(Editor.Text(m_Greetings), "B");
+	ASSERT_TRUE(Editor.Select(1));
+	EXPECT_STREQ(Editor.Text(m_Greetings), "A");
+	ASSERT_TRUE(Editor.Commit(m_Greetings, ""));
+	ASSERT_TRUE(Step("'Alice' joined the game"));
+	ASSERT_TRUE(Step("'Bob' joined the game"));
+	EXPECT_EQ(m_vGreets, (std::vector<std::string>{"Alice: hi", "Bob: B"}));
+}
+
+TEST_F(QmFriendEnterNotifyIntegration, SavedGreetingsRoundTripQuotedNamesAndTextThroughTheConsole)
+{
+	ASSERT_TRUE(m_Greetings.Set("A \"B\"", "你好; \"C\" \\ %s"));
+	ASSERT_TRUE(m_Greetings.Set("Bob", "gone"));
+	ASSERT_TRUE(m_Greetings.Set("Bob", ""));
+	qm_friend_notify::CFriendGreetings Restored;
+	auto pConsole = CreateConsole(CFGFLAG_CLIENT);
+	Restored.Register(*pConsole);
+	m_Greetings.Save([&](const char *pLine) { pConsole->ExecuteLine(pLine, IConsole::CLIENT_ID_UNSPECIFIED); });
+	EXPECT_STREQ(Restored.Personal("A \"B\""), "你好; \"C\" \\ %s");
+	EXPECT_STREQ(Restored.Personal("Bob"), "");
+}
+
+TEST_F(QmFriendEnterNotifyIntegration, RemovingTheSelectedFriendDoesNotApplyTheirTextToTheNextFriend)
+{
+	CQmFriendGreetingEditor Editor;
+	ASSERT_TRUE(Editor.Refresh(*m_pFriends));
+	ASSERT_TRUE(Editor.Commit(m_Greetings, "Alice only"));
+	m_pFriends->RemoveFriend("Alice", "SavedClan");
+	ASSERT_TRUE(Editor.Refresh(*m_pFriends));
+	EXPECT_STREQ(Editor.Name(), "Bob");
+	EXPECT_STREQ(Editor.Text(m_Greetings), "");
+	EXPECT_FALSE(Step("'Alice' joined the game"));
+	m_pFriends->RemoveFriend("Bob", "OtherClan");
+	EXPECT_TRUE(Editor.Refresh(*m_pFriends));
+	EXPECT_TRUE(Editor.Options().empty());
+	EXPECT_FALSE(Editor.Commit(m_Greetings, "no target"));
 }
 
 TEST_F(QmFriendEnterNotifyIntegration, ParserFailureCannotCommitPartiallyObservedPresence)

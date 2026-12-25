@@ -98,6 +98,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 - 定义：统一世界歌词在地图投影下的文字、配色、退场排布、跟随和氛围点缀参数。
 - 唯一实现：`UiTokens.h` 的 `ui_token::world_lyrics`。正文、译文和暗边分别使用 `TEXT`、`TRANSLATION`、`SHADOW`，经典冰蓝和四套双色渐变取 `PALETTES`，预设切换共用 `COLOR_SECONDS`，布局和动效使用同域尺寸、时长及阻尼参数。
+- 世界歌词位置由「歌词」卡片的 `qm_world_lyrics_offset_x` 和 `qm_world_lyrics_offset_y` 控制，默认水平居中、向上 140。`qm_world_lyrics_player_gap` 默认 32，设为 0 关闭避让。`CWorldLyricStack::Update` 使用实际排版边界避开本地或正在观战的人物，保留每句的地图锚点。
 - 禁止的反面写法：在卡片和渲染代理里分别维护世界歌词颜色、尺寸或过渡参数；在全局主题加世界歌词专属颜色开关。
 
 ### 2.1b TClient 页面 Token（TClient page token）

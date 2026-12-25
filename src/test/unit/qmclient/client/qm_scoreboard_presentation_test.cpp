@@ -39,6 +39,44 @@ TEST(QmScoreboardPresentation, HeaderButtonsKeepEqualHeightsAndUnshrunkLabelSpac
 	}
 }
 
+TEST(QmScoreboardPresentation, ScrollHeaderMovesTheControlsBelowMapAndTimeForTwoAndThreeDigitPlayerCounts)
+{
+	for(const float CountWidth : {93.0f, 101.0f})
+	{
+		const auto Header = QmScoreboardResolveHeader({12, 40, 420, 430}, 30, 104, 90, CountWidth, 86, 94, 82);
+		EXPECT_GE(Header.m_Title.w, 104.0f);
+		EXPECT_LE(Header.m_Title.x + Header.m_Title.w + QmScoreboardTitleGap, Header.m_Score.x);
+		EXPECT_FLOAT_EQ(Header.m_Score.w, 90.0f);
+		EXPECT_GE(Header.m_Players.y, Header.m_Score.y + Header.m_Score.h);
+		EXPECT_FLOAT_EQ(Header.m_Players.w, CountWidth);
+		EXPECT_LE(Header.m_Players.x + Header.m_Players.w, Header.m_Scroll.x);
+		EXPECT_LE(Header.m_Scroll.x + Header.m_Scroll.w, Header.m_Statistics.x);
+		EXPECT_LE(Header.m_Statistics.x + Header.m_Statistics.w, Header.m_Sort.x);
+		EXPECT_FLOAT_EQ(Header.m_Sort.y + Header.m_Sort.h, Header.m_Body.y);
+		EXPECT_FLOAT_EQ(Header.m_Body.y + Header.m_Body.h, 470.0f);
+	}
+}
+
+TEST(QmScoreboardPresentation, WideHeaderKeepsOneRowAndDoesNotReserveMissingControls)
+{
+	const auto Header = QmScoreboardResolveHeader({0, 0, 800, 430}, 30, 100, 90, 0, 0, 94, 82);
+	EXPECT_FLOAT_EQ(Header.m_Players.w, 0.0f);
+	EXPECT_FLOAT_EQ(Header.m_Scroll.w, 0.0f);
+	EXPECT_FLOAT_EQ(Header.m_Sort.y, Header.m_Title.y);
+	EXPECT_LE(Header.m_Score.x + Header.m_Score.w, Header.m_Statistics.x);
+	EXPECT_FLOAT_EQ(Header.m_Sort.x + Header.m_Sort.w, 800.0f);
+	EXPECT_FLOAT_EQ(Header.m_Body.y, 30.0f);
+}
+
+TEST(QmScoreboardPresentation, LongButtonTranslationsWrapBeforeReachingThePlayerRows)
+{
+	const auto Header = QmScoreboardResolveHeader({0, 0, 320, 400}, 30, 600, 85, 130, 145, 150, 140);
+	EXPECT_LE(Header.m_Title.x + Header.m_Title.w, Header.m_Score.x);
+	EXPECT_LE(Header.m_Scroll.y + Header.m_Scroll.h, Header.m_Statistics.y);
+	EXPECT_LE(Header.m_Sort.x + Header.m_Sort.w, 320.0f);
+	EXPECT_LE(Header.m_Sort.y + Header.m_Sort.h, Header.m_Body.y);
+}
+
 TEST(QmScoreboardPresentation, PlayerCountCentersTheIconAndMeasuredLabelAsOneGroup)
 {
 	for(const float Width : {31.25f, 66.7f, 136.0f})

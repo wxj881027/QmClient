@@ -1065,6 +1065,11 @@ void CTClient::OnConsoleInit()
 
 	// 注册保存回调
 	ConfigManager()->RegisterCallback(ConfigSaveFavoriteMaps, this);
+	m_FriendGreetings.Register(*Console());
+	ConfigManager()->RegisterCallback([](IConfigManager *pConfig, void *pUser) {
+		static_cast<qm_friend_notify::CFriendGreetings *>(pUser)->Save([&](const char *pLine) { pConfig->WriteLine(pLine); });
+	},
+		&m_FriendGreetings);
 
 	Console()->Chain(
 		"qm_allow_any_res", [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
@@ -1823,21 +1828,23 @@ bool CTClient::SyncFriendEnterSettings()
 		ResetFriendEnter();
 		return false;
 	}
-	if(!AutoGreetEnabled || g_Config.m_QmFriendEnterGreetText[0] == '\0')
-		m_FriendEnterNotifier.CancelPending();
 	return true;
+}
+
+qm_friend_notify::CEnterNotifier::CSettings CTClient::FriendEnterSettings() const
+{
+	const char *pDefault = g_Config.m_QmFriendEnterGreetText;
+	if(*pDefault)
+		pDefault = ResolveFriendEnterLocalizeText(pDefault, s_pFriendEnterGreetDefaultText);
+	return {g_Config.m_QmFriendEnterAutoGreet != 0, pDefault, g_Config.m_QmFriendEnterBroadcast != 0, m_FriendGreetings};
 }
 
 void CTClient::CheckFriendEnterGreet()
 {
-	if(!SyncFriendEnterSettings())
+	if(!SyncFriendEnterSettings() || !m_FriendEnterNotifier.HasPending())
 		return;
-	const qm_friend_notify::CEnterNotifier::CSettings Settings{g_Config.m_QmFriendEnterAutoGreet != 0, g_Config.m_QmFriendEnterGreetText[0] != '\0', g_Config.m_QmFriendEnterBroadcast != 0};
-	m_FriendEnterNotifier.TrySend(Settings, qm_friend_notify::CGreetQueue::CClock::now(), [&](const std::string &Names) {
-		char aMessage[256];
-		str_format(aMessage, sizeof(aMessage), "%s: %s", Names.c_str(),
-			ResolveFriendEnterLocalizeText(g_Config.m_QmFriendEnterGreetText, s_pFriendEnterGreetDefaultText));
-		return GameClient()->m_Chat.SendAutomaticChat(g_Config.m_ClDummy, aMessage);
+	m_FriendEnterNotifier.TrySend(FriendEnterSettings(), qm_friend_notify::CGreetQueue::CClock::now(), [&](const std::string &Message) {
+		return GameClient()->m_Chat.SendAutomaticChat(g_Config.m_ClDummy, Message.c_str());
 	});
 }
 
@@ -1854,8 +1861,7 @@ void CTClient::HandleFriendEnterMessage(int Sender, int Team, const char *pMessa
 			return GameClient()->m_aClients[LocalId].m_aName;
 		return Connection == IClient::CONN_MAIN ? g_Config.m_PlayerName : g_Config.m_ClDummyName;
 	};
-	const qm_friend_notify::CEnterNotifier::CSettings Settings{g_Config.m_QmFriendEnterAutoGreet != 0, g_Config.m_QmFriendEnterGreetText[0] != '\0', g_Config.m_QmFriendEnterBroadcast != 0};
-	m_FriendEnterNotifier.OnMessage(Settings, qm_friend_notify::CGreetQueue::CClock::now(), [&](qm_friend_notify::CEnterTracker &Tracker) { return Tracker.OnMessage(Sender, Team, pMessage, *GameClient()->Friends(), LocalName(IClient::CONN_MAIN), LocalName(IClient::CONN_DUMMY)); }, [&](const std::string &Name) { return BuildFriendEnterBroadcastText(ResolveFriendEnterLocalizeText(g_Config.m_QmFriendEnterBroadcastText, s_pFriendEnterBroadcastDefaultText), Name); }, [&](const std::string &Text) { GameClient()->m_Broadcast.DoBroadcast(Text.c_str()); });
+	m_FriendEnterNotifier.OnMessage(FriendEnterSettings(), qm_friend_notify::CGreetQueue::CClock::now(), [&](qm_friend_notify::CEnterTracker &Tracker) { return Tracker.OnMessage(Sender, Team, pMessage, *GameClient()->Friends(), LocalName(IClient::CONN_MAIN), LocalName(IClient::CONN_DUMMY)); }, [&](const std::string &Name) { return BuildFriendEnterBroadcastText(ResolveFriendEnterLocalizeText(g_Config.m_QmFriendEnterBroadcastText, s_pFriendEnterBroadcastDefaultText), Name); }, [&](const std::string &Text) { GameClient()->m_Broadcast.DoBroadcast(Text.c_str()); });
 }
 
 void CTClient::QueueAspectApply()

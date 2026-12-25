@@ -1322,8 +1322,8 @@ Auto greet friend text
 Auto greet friends entering map
 == Haritaya giren arkadaşları otomatik selamla
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== Bir arkadaş katıldığında istemci 1 saniye bekler ve mesaj gönderebildiğinde genel sohbette selam verir. Kuralları katı olan sunucularda selamlama metnini boş bırak.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== Arkadaşın katıldıktan 1 saniye sonra, sohbet kullanılabilir olduğunda genel sohbete selam gönderilir. Özel selam ayarlamak için bir arkadaş seç. Yalnızca özel selamlar göndermek için “Selamlama metni” alanını boş bırak.
 
 Auto login Axiom server
 == Axiom sunucusuna otomatik giriş
@@ -10682,6 +10682,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 Only new QQ notifications appear in game
 == Oyunda yalnızca yeni QQ bildirimleri gösterilir
 
+Only personal greetings
+== Yalnızca özel selamlar
+
 Only save ghost if better than previous record
 == Yalnızca önceki kayıttan daha iyiyse hayalet kaydet
 
@@ -11203,6 +11206,9 @@ Personal best pending
 
 Personal best:
 == Kişisel en iyi:
+
+Personal greeting
+== Özel selam
 
 Personal identities
 == Kişisel kimlikler (Profiles)
@@ -14245,6 +14251,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Değiştirme aralığını 0 yapmak zamanlı değişimi durdurur; sıra yalnızca elle ya da haritaya girişte kullanılır.
+
+Set a personal greeting by exact friend name, or clear it with empty text
+== Arkadaşının tam adına özel bir selam ayarla. Silmek için metni boş bırak
 
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == Daveti gönderen oyuncuya verilecek özel yanıtı yaz. Seçtiğin dummy bağlı değilse ana hesabın yanıt verir.
@@ -19421,11 +19430,20 @@ World lyrics atmosphere
 World lyrics color
 == Dünyadaki şarkı sözlerinin rengi
 
+World lyrics height above center
+== Şarkı sözlerinin merkeze göre yüksekliği
+
+World lyrics horizontal offset
+== Şarkı sözlerinin yatay kayması
+
 World lyrics layer
 == Dünyadaki şarkı sözlerinin katmanı
 
 World lyrics opacity
 == Dünyadaki şarkı sözlerinin opaklığı
+
+World lyrics player gap (0 = off)
+== Şarkı sözleriyle oyuncu arası mesafe (0 = kapalı)
 
 World lyrics style
 == Dünyadaki şarkı sözlerinin stili

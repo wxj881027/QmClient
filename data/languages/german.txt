@@ -1322,8 +1322,8 @@ Auto greet friend text
 Auto greet friends entering map
 == Freunde beim Karteneintritt automatisch grüßen
 
-Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Leave "Greeting text" empty on strict servers.
-== Nach dem Beitritt eines Freundes wartet der Client 1 Sekunde und grüßt im öffentlichen Chat, sobald er senden kann. Lass den Grußtext auf Servern mit strengen Regeln leer.
+Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave "Greeting text" empty to send only personal greetings.
+== 1 Sekunde nach dem Beitritt eines Freundes wird die Begrüßung im öffentlichen Chat gesendet, sobald er verfügbar ist. Wähle einen Freund für eine eigene Begrüßung. Bleibt „Begrüßungstext“ leer, werden nur eigene Begrüßungen gesendet.
 
 Auto login Axiom server
 == Automatischer Login auf Axiom-Server
@@ -10682,6 +10682,9 @@ Only free spectating is affected, not normal play; set "Cinematic smoothness" to
 Only new QQ notifications appear in game
 == Im Spiel erscheinen nur neue QQ-Benachrichtigungen
 
+Only personal greetings
+== Nur eigene Begrüßungen
+
 Only save ghost if better than previous record
 == Geist nur speichern, wenn besser als vorheriger Rekord
 
@@ -11203,6 +11206,9 @@ Personal best pending
 
 Personal best:
 == Persönliche Bestzeit:
+
+Personal greeting
+== Eigene Begrüßung
 
 Personal identities
 == Persönliche Identitäten (Profiles)
@@ -14245,6 +14251,9 @@ Set "Prediction margin" in milliseconds, tick "AntiPing (latency compensation)" 
 
 Set "Switch interval" to 0 to stop timed switching and keep the queue for manual or map-join changes.
 == Setze Wechselintervall auf 0, um das zeitgesteuerte Wechseln zu stoppen; die Warteschlange bleibt für manuelle Wechsel oder den Kartenbeitritt.
+
+Set a personal greeting by exact friend name, or clear it with empty text
+== Eigene Begrüßung für den exakten Namen eines Freundes festlegen. Zum Löschen leer lassen
 
 Set a private reply to the inviter. If you select your dummy, your main account replies when the dummy is disconnected.
 == Lege die private Antwort an die einladende Person fest. Wenn der ausgewählte Dummy nicht verbunden ist, antwortet dein Hauptkonto.
@@ -19421,11 +19430,20 @@ World lyrics atmosphere
 World lyrics color
 == Farbe der Liedtexte in der Spielwelt
 
+World lyrics height above center
+== Liedtext über der Bildmitte
+
+World lyrics horizontal offset
+== Liedtext horizontal verschieben
+
 World lyrics layer
 == Ebene der Liedtexte in der Spielwelt
 
 World lyrics opacity
 == Deckkraft der Liedtexte in der Spielwelt
+
+World lyrics player gap (0 = off)
+== Abstand zum Spieler (0 = aus)
 
 World lyrics style
 == Stil der Liedtexte in der Spielwelt

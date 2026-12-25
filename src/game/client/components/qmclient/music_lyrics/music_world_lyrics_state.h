@@ -111,6 +111,8 @@ namespace QmMusicLyrics
 	struct SWorldLyricSettings
 	{
 		bool m_Follow = false;
+		vec2 m_Offset = vec2(0.0f, 0.0f);
+		float m_Zoom = 1.0f;
 		bool m_Effects = false;
 		// 设置页预览：歌曲名常显在预览框左上角，不随题头计时退场。
 		bool m_Preview = false;
@@ -260,6 +262,7 @@ namespace QmMusicLyrics
 		uint64_t m_Serial = 0;
 		uint64_t m_Epoch = 0;
 		vec2 m_FollowVelocity = vec2(0.0f, 0.0f);
+		vec2 m_LastOffset = vec2(0.0f, 0.0f);
 		SWorldLyricPalette m_StartPalette;
 		SWorldLyricPalette m_TargetPalette;
 		double m_PaletteAt = 0.0;
@@ -361,7 +364,7 @@ namespace QmMusicLyrics
 			return world_lyrics::TITLE_ALPHA * Enter * Exit;
 		}
 
-		void Update(bool Available, int SourceId, const SSourceSnapshot &Input, int Language, vec2 Anchor, double Now, const SWorldLyricSettings &Settings = {})
+		void Update(bool Available, int SourceId, const SSourceSnapshot &Input, int Language, vec2 Center, double Now, const SWorldLyricSettings &Settings = {})
 		{
 			if(!Available || Input.m_SongId == 0)
 			{
@@ -369,6 +372,7 @@ namespace QmMusicLyrics
 					Reset();
 				return;
 			}
+			const vec2 Anchor = Center + Settings.m_Offset * Settings.m_Zoom;
 			const auto Source = ResolveWorldLyric(Input);
 			const SIdentity Identity{SourceId, Source.m_SongId, Source.m_Generation, Source.m_ProducerPid};
 			const bool ResetIdentity = !m_HasIdentity || !(m_Identity == Identity) || Now < m_LastNow;
@@ -470,7 +474,13 @@ namespace QmMusicLyrics
 				}
 				else
 					UpdateVisibleCharacters(Current, Source, Language);
-				if(Settings.m_Follow)
+				// 手动调位置时当前句立即重定位，单纯移动镜头或缩放仍遵循原锚点模式。
+				if(Settings.m_Offset != m_LastOffset)
+				{
+					Current.m_Anchor = Anchor;
+					m_FollowVelocity = vec2(0.0f, 0.0f);
+				}
+				else if(Settings.m_Follow)
 				{
 					static constexpr auto s_Follow = SUiSpringConfig::FromResponse(world_lyrics::FOLLOW_RESPONSE, world_lyrics::SPRING_DAMPING);
 					QmSpringAdvance(Current.m_Anchor.x, m_FollowVelocity.x, Anchor.x, s_Follow, Dt);
@@ -481,6 +491,7 @@ namespace QmMusicLyrics
 			}
 			if((Settings.m_Preview || (Settings.m_Effects && Now - m_TitleAt < world_lyrics::TITLE_SECONDS)) && m_aTitle[0] == '\0')
 				UpdateTitle(Source, Settings);
+			m_LastOffset = Settings.m_Offset;
 			m_Language = Language;
 		}
 	};

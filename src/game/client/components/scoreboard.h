@@ -124,6 +124,8 @@ constexpr ColorRGBA ScoreboardTitleTimeColor(float ContentAlpha)
 	return ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f).WithMultipliedAlpha(ContentAlpha);
 }
 
+inline constexpr float QmScoreboardMinTitleFontSize = 10.0f;
+
 struct SScoreboardTitleFit
 {
 	float m_FontSize;
@@ -156,12 +158,14 @@ inline SScoreboardTitleLabelStyle ResolveScoreboardTitleLabelStyle(const SScoreb
 
 inline void DrawScoreboardTitleLabel(CUi &Ui, const CUIRect &Label, const char *pTitle, float FontSize, int Align, bool Subpixel)
 {
+	if(Label.w <= 1.0f || Label.h <= 0.0f)
+		return;
 	const CUiScopedFloatFontSize FloatFontSize(Ui.TextRender(), Subpixel);
 	const CUiScopedSubpixelText SubpixelText(Ui.TextRender(), Subpixel);
 	// 给整像素字号留一点宽度余量，避免停止排版时裁掉最后一字。
 	constexpr float FIT_MARGIN = 1.0f;
 	const float FitWidth = std::max(0.0f, Label.w - FIT_MARGIN);
-	const SScoreboardTitleFit Fit = ResolveScoreboardTitleFit(FontSize, 10.0f, Ui.TextRender()->TextWidth(FontSize, pTitle), FitWidth);
+	const SScoreboardTitleFit Fit = ResolveScoreboardTitleFit(FontSize, QmScoreboardMinTitleFontSize, Ui.TextRender()->TextWidth(FontSize, pTitle), FitWidth);
 	const SScoreboardTitleLabelStyle Style = ResolveScoreboardTitleLabelStyle(Fit);
 	SLabelProperties Props;
 	Props.m_MaxWidth = Label.w;

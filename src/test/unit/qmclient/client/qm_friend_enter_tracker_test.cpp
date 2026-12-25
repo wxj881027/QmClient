@@ -1,4 +1,5 @@
 #include <game/client/components/qmclient/friend_enter_tracker.h>
+#include <game/client/components/qmclient/friend_greetings.h>
 #include <game/client/components/qmclient/friend_online_tracker.h>
 
 #include <gtest/gtest.h>
@@ -10,6 +11,7 @@ using namespace std::chrono_literals;
 
 namespace
 {
+	constexpr auto GREETING = [](std::string_view) { return std::string_view("hi"); };
 	constexpr qm_friend_notify::CGreetQueue::CClock::time_point JOIN_TIME{};
 }
 
@@ -69,17 +71,29 @@ TEST(QmFriendPresenceMessage, LeaveMessagesWithOptionalReasonsExtractTheName)
 	EXPECT_EQ(qm_friend_notify::ParsePresenceMessage(-1, 0, "'Alice' has left the game soon").m_Event, qm_friend_notify::EPresenceEvent::NONE);
 }
 
+TEST(QmFriendGreetings, InvalidEditsCannotOverwriteTheSavedGreeting)
+{
+	qm_friend_notify::CFriendGreetings Greetings;
+	ASSERT_TRUE(Greetings.Set("Alice", "welcome"));
+	EXPECT_FALSE(Greetings.Set("", "message"));
+	EXPECT_FALSE(Greetings.Set("Alice", "a\nb"));
+	EXPECT_FALSE(Greetings.Set("Alice", std::string(qm_friend_notify::CFriendGreetings::MAX_TEXT_SIZE, 'a').c_str()));
+	EXPECT_FALSE(Greetings.Set(std::string(MAX_NAME_LENGTH, 'A').c_str(), "hi"));
+	EXPECT_EQ(Greetings.Resolve("Alice", "hi"), "welcome");
+	EXPECT_EQ(Greetings.Resolve("alice", "hi"), "hi");
+}
+
 TEST(QmFriendGreetQueue, DuplicateJoinDoesNotPostponeTheOneSecondDeadline)
 {
 	qm_friend_notify::CGreetQueue Queue;
 	Queue.Add("Friend", JOIN_TIME);
 	Queue.Add("Friend", JOIN_TIME + 500ms);
-	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 999ms, [](const std::string &) { ADD_FAILURE(); return true; }));
-	EXPECT_TRUE(Queue.TrySend(JOIN_TIME + 1s, [](const std::string &Names) {
-		EXPECT_EQ(Names, "Friend");
+	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 999ms, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_TRUE(Queue.TrySend(JOIN_TIME + 1s, GREETING, [](const std::string &Message) {
+		EXPECT_EQ(Message, "Friend: hi");
 		return true;
 	}));
-	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 2s, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 2s, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
 }
 
 TEST(QmFriendGreetQueue, RetryBatchesOnlyFriendsWhoseOwnDelayHasElapsed)
@@ -87,17 +101,17 @@ TEST(QmFriendGreetQueue, RetryBatchesOnlyFriendsWhoseOwnDelayHasElapsed)
 	qm_friend_notify::CGreetQueue Queue;
 	Queue.Add("Alice", JOIN_TIME);
 	Queue.Add("Bob", JOIN_TIME + 200ms);
-	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 1s, [](const std::string &Names) {
-		EXPECT_EQ(Names, "Alice");
+	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 1s, GREETING, [](const std::string &Message) {
+		EXPECT_EQ(Message, "Alice: hi");
 		return false;
 	}));
 	Queue.Add("Carol", JOIN_TIME + 1100ms);
-	EXPECT_TRUE(Queue.TrySend(JOIN_TIME + 1200ms, [](const std::string &Names) {
-		EXPECT_EQ(Names, "Alice Bob");
+	EXPECT_TRUE(Queue.TrySend(JOIN_TIME + 1200ms, GREETING, [](const std::string &Message) {
+		EXPECT_EQ(Message, "Alice Bob: hi");
 		return true;
 	}));
-	EXPECT_TRUE(Queue.TrySend(JOIN_TIME + 2100ms, [](const std::string &Names) {
-		EXPECT_EQ(Names, "Carol");
+	EXPECT_TRUE(Queue.TrySend(JOIN_TIME + 2100ms, GREETING, [](const std::string &Message) {
+		EXPECT_EQ(Message, "Carol: hi");
 		return true;
 	}));
 }
@@ -107,7 +121,7 @@ TEST(QmFriendGreetQueue, FriendLeavingBeforeSendIsDiscarded)
 	qm_friend_notify::CGreetQueue Queue;
 	Queue.Add("Alice", JOIN_TIME);
 	Queue.Remove("Alice");
-	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 1s, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 1s, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
 }
 
 TEST(QmFriendGreetQueue, DisablingOrChangingConnectionCancelsPendingGreeting)
@@ -115,7 +129,7 @@ TEST(QmFriendGreetQueue, DisablingOrChangingConnectionCancelsPendingGreeting)
 	qm_friend_notify::CGreetQueue Queue;
 	Queue.Add("Alice", JOIN_TIME);
 	Queue.Reset();
-	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 1s, [](const std::string &) { ADD_FAILURE(); return true; }));
+	EXPECT_FALSE(Queue.TrySend(JOIN_TIME + 1s, GREETING, [](const std::string &) { ADD_FAILURE(); return true; }));
 }
 
 TEST(QmFriendOnlineScan, InitialAndNewlyCompletedServersAreSilentUntilTheirNextSnapshot)
