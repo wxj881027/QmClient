@@ -1033,6 +1033,8 @@ public:
 	void OnConnectionResourceUpdate() override;
 	bool ConnectionResourcePreparationFailed() const override { return m_ConnectionResourcePreparation.Failed(); }
 	void OnMapLoadStart() override;
+	bool IsPreparingDemoMap() const;
+	void PrepareDemoMapResources(const std::function<bool(CMapLoadTask::TClock::time_point)> &Advance);
 	void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) override;
 	void OnRender() override;
 	void OnUpdate() override;

@@ -1,12 +1,14 @@
 #include <engine/shared/datafile.h>
 #include <engine/shared/map.h>
 
+#include <game/client/components/qmclient/connection_resource_preparation.h>
 #include <game/map/render_layer.h>
 
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
 #include <test/test.h>
 
+#include <chrono>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -148,6 +150,33 @@ namespace
 			Task.Finish();
 		}
 	};
+}
+
+TEST_P(MapLayerBufferOwnershipIntegration, DemoLoadingYieldsBeforeUploadAndCreatesOneBufferPair)
+{
+	auto Task = m_pLayer->Prepare();
+	int Slices = 0;
+	bool RenderedBeforeUpload = false;
+	const auto Advance = [&](auto Deadline) {
+		if(++Slices > 32)
+		{
+			ADD_FAILURE() << "Layer preparation did not finish";
+			return true;
+		}
+		return Task.RunUntil(Deadline);
+	};
+	// 零预算让协程每次只推进到下一个暂停点，不依赖机器速度或真实等待。
+	FinishDemoMapPreparation(std::chrono::nanoseconds::zero(), Advance, [&] {
+		EXPECT_FALSE(Task.Done());
+		RenderedBeforeUpload |= m_Graphics.m_ObjectCreates == 0;
+	});
+	EXPECT_TRUE(RenderedBeforeUpload);
+	ASSERT_TRUE(Task.Done());
+	EXPECT_EQ(m_Graphics.m_ObjectCreates, 1);
+	EXPECT_EQ(m_Graphics.m_ContainerCreates, 1);
+	m_pLayer->Unload();
+	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
+	EXPECT_TRUE(m_Graphics.m_Containers.empty());
 }
 
 TEST_P(MapLayerBufferOwnershipIntegration, ContainerAllocationFailureKeepsTheCreatedObjectForUnload)
