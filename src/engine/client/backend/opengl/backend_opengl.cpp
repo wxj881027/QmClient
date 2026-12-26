@@ -2205,25 +2205,25 @@ void CCommandProcessorFragment_OpenGL2::Cmd_RenderTileLayer(const CCommandBuffer
 		return;
 	SBufferObject &BufferObject = m_vBufferObjectIndices[BufferIndex];
 
-	if(pCommand->m_IndicesDrawNum == 0)
-	{
-		return; // nothing to draw
-	}
+	const auto Ranges = pCommand->Ranges();
+	if(Ranges.empty())
+		return;
 
-	CGLSLTileProgram *pProgram = NULL;
+	CGLSLTileProgram *pProgram;
 	if(IsTexturedState(pCommand->m_State))
-	{
-		pProgram = m_pTileProgramTextured;
-	}
+		pProgram = pCommand->m_Repeated ? m_pBorderTileProgramTextured : m_pTileProgramTextured;
 	else
-	{
-		pProgram = m_pTileProgram;
-	}
-
+		pProgram = pCommand->m_Repeated ? m_pBorderTileProgram : m_pTileProgram;
 	UseProgram(pProgram);
-
 	SetState(pCommand->m_State, pProgram, true);
-	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, (float *)&pCommand->m_Color);
+	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, &pCommand->m_Color.r);
+	if(pCommand->m_Repeated)
+	{
+		const vec2 Offset(0.0f, 0.0f);
+		const vec2 Scale(1.0f, 1.0f);
+		pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, &Offset.x);
+		pProgram->SetUniformVec2(pProgram->m_LocScale, 1, &Scale.x);
+	}
 
 	bool IsTextured = BufferContainer.m_ContainerInfo.m_vAttributes.size() == 2;
 
@@ -2237,12 +2237,8 @@ void CCommandProcessorFragment_OpenGL2::Cmd_RenderTileLayer(const CCommandBuffer
 		glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, BufferContainer.m_ContainerInfo.m_Stride, BufferContainer.m_ContainerInfo.m_vAttributes[1].m_pOffset);
 	}
 
-	for(int i = 0; i < pCommand->m_IndicesDrawNum; ++i)
-	{
-		size_t RealDrawCount = (pCommand->m_pDrawCount[i] / 6) * 4;
-		GLint RealOffset = (GLint)((((size_t)(uintptr_t)(pCommand->m_pIndicesOffsets[i])) / (6 * sizeof(unsigned int))) * 4);
-		glDrawArrays(GL_QUADS, RealOffset, RealDrawCount);
-	}
+	for(const auto &Range : Ranges)
+		glDrawArrays(GL_QUADS, static_cast<GLint>(Range.m_FirstQuad * 4u), static_cast<GLsizei>(Range.m_QuadCount * 4u));
 
 	glDisableVertexAttribArray(0);
 	if(IsTextured)

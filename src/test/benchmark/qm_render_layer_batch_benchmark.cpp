@@ -20,55 +20,41 @@ namespace
 	constexpr int LAYER_WIDTH = 2000;
 	constexpr int LAYER_HEIGHT = 2000;
 	constexpr int VISIBLE_ROWS = 40;
-	constexpr uintptr_t INDICES_PER_TILE = 6;
-	constexpr uintptr_t BYTES_PER_INDEX = sizeof(uint32_t);
 
-	struct STileLayerData
-	{
-		std::vector<offset_ptr> m_vOffsets;
-		std::vector<uint8_t> m_vDrawn;
-	};
+	using TBlockOffsets = std::vector<offset_ptr32>;
 
-	// 平铺层：每 1/DRAWN_EVERY 个 tile 未绘制，其余绘制，偏移按绘制顺序连续增长。
-	STileLayerData BuildTileLayerData(int DrawnEvery)
+	// 一个非空块提供一个四边形，末尾哨兵与实际图层上传布局一致。
+	TBlockOffsets BuildTileLayerData(int DrawnEvery)
 	{
-		STileLayerData Data;
-		Data.m_vOffsets.resize((size_t)LAYER_WIDTH * LAYER_HEIGHT);
-		Data.m_vDrawn.resize((size_t)LAYER_WIDTH * LAYER_HEIGHT);
-		offset_ptr Offset = 0;
-		for(size_t i = 0; i < Data.m_vOffsets.size(); ++i)
+		TBlockOffsets vOffsets(static_cast<size_t>(LAYER_WIDTH) * LAYER_HEIGHT + 1);
+		for(size_t i = 0; i + 1 < vOffsets.size(); ++i)
 		{
-			const bool Drawn = DrawnEvery <= 1 || (i % (size_t)DrawnEvery) != 0;
-			Data.m_vOffsets[i] = Offset;
-			Data.m_vDrawn[i] = Drawn ? 1 : 0;
-			if(Drawn)
-				Offset += INDICES_PER_TILE * BYTES_PER_INDEX;
+			const bool Drawn = DrawnEvery <= 1 || (i % static_cast<size_t>(DrawnEvery)) != 0;
+			vOffsets[i + 1] = vOffsets[i] + (Drawn ? 1u : 0u);
 		}
-		return Data;
+		return vOffsets;
 	}
 
-	const STileLayerData &DenseLayer()
+	const TBlockOffsets &DenseLayer()
 	{
-		static const STileLayerData s_Layer = BuildTileLayerData(1);
+		static const TBlockOffsets s_Layer = BuildTileLayerData(1);
 		return s_Layer;
 	}
 
-	const STileLayerData &SparseLayer()
+	const TBlockOffsets &SparseLayer()
 	{
-		static const STileLayerData s_Layer = BuildTileLayerData(3);
+		static const TBlockOffsets s_Layer = BuildTileLayerData(3);
 		return s_Layer;
 	}
 
-	void RunCase(benchmark::State &State, const STileLayerData &Layer, int X0, int X1)
+	void RunCase(benchmark::State &State, const TBlockOffsets &vOffsets, int X0, int X1)
 	{
 		std::vector<STileLayerDrawRange> vRanges;
 		vRanges.reserve((size_t)VISIBLE_ROWS + 1);
-		auto OffsetAt = [&Layer](size_t Index) { return Layer.m_vOffsets[Index]; };
-		auto DrawAt = [&Layer](size_t Index) { return Layer.m_vDrawn[Index] != 0; };
 
 		for(auto _ : State)
 		{
-			QmBuildTileLayerDrawRanges(LAYER_WIDTH, X0, X1, 0, VISIBLE_ROWS, OffsetAt, DrawAt, vRanges);
+			QmBuildTileLayerDrawRanges(LAYER_WIDTH, X0, X1, 0, VISIBLE_ROWS, vOffsets, vRanges);
 			benchmark::DoNotOptimize(vRanges.data());
 			benchmark::ClobberMemory();
 		}

@@ -22,62 +22,41 @@ using offset_ptr32 = unsigned int;
 #include <game/mapitems_ex.h>
 
 #include <functional>
-#include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
-// 一次 RenderTileLayer 提交：起始索引偏移与索引数量。
-struct STileLayerDrawRange
-{
-	offset_ptr m_Offset;
-	unsigned int m_Count;
-};
-
-// 把可见行区间折算成提交段：整层左右边界都在可见区时所有可见行连续，只有一段；
-// 否则逐行合并相邻行。与渲染后端无关，可单独测量。
-template<typename TOffsetAt, typename TQuadCountAt>
-void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, TOffsetAt OffsetAt, TQuadCountAt QuadCountAt, std::vector<STileLayerDrawRange> &vRanges)
+// Offsets 是按块排列的四边形前缀和，最后一个值指向图内数据的末尾。
+inline void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, std::span<const offset_ptr32> Offsets, std::vector<STileLayerDrawRange> &vRanges)
 {
 	vRanges.clear();
-	if(Width <= 0 || X0 < 0 || X0 >= X1 || X1 > Width || Y0 < 0 || Y0 >= Y1)
+	if(Width <= 0 || X0 < 0 || X0 >= X1 || X1 > Width || Y0 < 0 || Y0 >= Y1 ||
+		Offsets.empty() || static_cast<size_t>(Y1) > (Offsets.size() - 1) / Width)
 		return;
 
 	if(X0 == 0 && X1 == Width)
 	{
-		const size_t StartIndex = (size_t)Y0 * (size_t)Width;
-		const size_t EndIndex = (size_t)Y1 * (size_t)Width - 1;
-		const offset_ptr Start = OffsetAt(StartIndex);
-		const offset_ptr End = OffsetAt(EndIndex);
+		const auto Start = Offsets[static_cast<size_t>(Y0) * Width];
+		const auto End = Offsets[static_cast<size_t>(Y1) * Width];
 		dbg_assert(End >= Start, "Tile offsets are not monotone.");
-		const unsigned int Count = (unsigned int)((End - Start) / sizeof(unsigned int)) + 6u * QuadCountAt(EndIndex);
-		if(Count != 0)
-			vRanges.push_back({Start, Count});
+		if(End > Start)
+			vRanges.push_back({Start, End - Start});
 		return;
 	}
 
-	const int XR = X1 - 1;
 	for(int y = Y0; y < Y1; ++y)
 	{
-		const size_t StartIndex = (size_t)y * (size_t)Width + (size_t)X0;
-		const size_t EndIndex = (size_t)y * (size_t)Width + (size_t)XR;
-		const offset_ptr RowStart = OffsetAt(StartIndex);
-		const offset_ptr RowEnd = OffsetAt(EndIndex);
-		dbg_assert(RowEnd >= RowStart, "Tile offsets are not monotone.");
-		const unsigned int Count = (unsigned int)((RowEnd - RowStart) / sizeof(unsigned int)) + 6u * QuadCountAt(EndIndex);
-		if(Count == 0)
+		const size_t Row = static_cast<size_t>(y) * Width;
+		const auto Start = Offsets[Row + X0];
+		const auto End = Offsets[Row + X1];
+		dbg_assert(End >= Start, "Tile offsets are not monotone.");
+		if(End == Start)
 			continue;
-		if(!vRanges.empty())
-		{
-			STileLayerDrawRange &Last = vRanges.back();
-			if(Last.m_Offset + (offset_ptr)Last.m_Count * sizeof(unsigned int) == RowStart &&
-				std::numeric_limits<unsigned int>::max() - Last.m_Count >= Count)
-			{
-				Last.m_Count += Count;
-				continue;
-			}
-		}
-		vRanges.push_back({RowStart, Count});
+		if(!vRanges.empty() && vRanges.back().m_FirstQuad + vRanges.back().m_QuadCount == Start)
+			vRanges.back().m_QuadCount = End - vRanges.back().m_FirstQuad;
+		else
+			vRanges.push_back({Start, End - Start});
 	}
 }
 
@@ -270,6 +249,8 @@ protected:
 
 		// 图内每个块记录首个四边形，末尾哨兵指向边框数据之前。
 		std::vector<offset_ptr32> m_vBlockOffsets;
+		std::array<int, 4> m_aVisibleBlocks{};
+		std::vector<STileLayerDrawRange> m_vDrawRanges;
 		bool m_HasRepeatedTiles = false;
 
 		CTileVisual m_BorderTopLeft;
@@ -301,10 +282,6 @@ protected:
 	void RenderTileLayer(const ColorRGBA &Color, const CRenderLayerParams &Params, CTileLayerVisuals *pTileLayerVisuals = nullptr);
 	void RenderTileBorder(const ColorRGBA &Color, int BorderX0, int BorderY0, int BorderX1, int BorderY1, CTileLayerVisuals *pTileLayerVisuals);
 	void RenderKillTileBorder(const ColorRGBA &Color);
-
-	std::vector<char *> m_vpRenderTileLayerIndexOffsets;
-	std::vector<unsigned int> m_vRenderTileLayerDrawCounts;
-	std::vector<STileLayerDrawRange> m_vRenderTileLayerRanges;
 
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTiles;
 	const CMapItemLayerTilemap *m_pLayerTilemap;

@@ -4348,7 +4348,7 @@ protected:
 		ExecBufferFillDynamicStates(State, ExecBuffer);
 	}
 
-	[[nodiscard]] bool RenderTileLayer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SState &State, bool IsBorder, const GL_SColorf &Color, const vec2 &Scale, const vec2 &Off, size_t IndicesDrawNum, char *const *pIndicesOffsets, const unsigned int *pDrawCount)
+	[[nodiscard]] bool RenderTileLayer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SState &State, bool IsBorder, const GL_SColorf &Color, const vec2 &Scale, const vec2 &Off, std::span<const STileLayerDrawRange> Ranges)
 	{
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(State, m);
@@ -4393,29 +4393,10 @@ protected:
 		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &VertexPushConstants);
 		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign), FragPushConstantSize, &FragPushConstants);
 
-		size_t DrawCount = IndicesDrawNum;
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-		for(size_t i = 0; i < DrawCount;)
-		{
-			ptrdiff_t IndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[i];
-			unsigned int MergedDrawCount = pDrawCount[i];
-			size_t MergeIndex = i + 1;
-			while(MergeIndex < DrawCount)
-			{
-				const ptrdiff_t NextIndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[MergeIndex];
-				const ptrdiff_t CurrentEndOffsetBytes = IndexOffsetBytes + (ptrdiff_t)MergedDrawCount * sizeof(uint32_t);
-				if(NextIndexOffsetBytes != CurrentEndOffsetBytes)
-					break;
-				if(std::numeric_limits<unsigned int>::max() - MergedDrawCount < pDrawCount[MergeIndex])
-					break;
-				MergedDrawCount += pDrawCount[MergeIndex];
-				++MergeIndex;
-			}
-
-			VkDeviceSize IndexOffset = (VkDeviceSize)(IndexOffsetBytes / sizeof(uint32_t));
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(MergedDrawCount), 1, IndexOffset, 0, 0);
-			i = MergeIndex;
-		}
+		// 连续区间已在图层可见块变化时合并。
+		for(const auto &Range : Ranges)
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, Range.IndexCount(), 1, Range.FirstIndex(), 0, 0);
 
 		return true;
 	}
@@ -9473,14 +9454,12 @@ public:
 
 	void Cmd_RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
 	{
-		RenderTileLayer_FillExecuteBuffer(ExecBuffer, pCommand->m_IndicesDrawNum, pCommand->m_State, pCommand->m_BufferContainerIndex);
+		RenderTileLayer_FillExecuteBuffer(ExecBuffer, pCommand->m_RangeCount, pCommand->m_State, pCommand->m_BufferContainerIndex);
 	}
 
 	[[nodiscard]] bool Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		vec2 Scale{};
-		vec2 Off{};
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, false, pCommand->m_Color, Scale, Off, (size_t)pCommand->m_IndicesDrawNum, pCommand->m_pIndicesOffsets, pCommand->m_pDrawCount);
+		return RenderTileLayer(ExecBuffer, pCommand->m_State, pCommand->m_Repeated, pCommand->m_Color, vec2(1.0f, 1.0f), vec2(0.0f, 0.0f), pCommand->Ranges());
 	}
 
 	void Cmd_RenderBorderTile_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderBorderTile *pCommand)
@@ -9490,10 +9469,9 @@ public:
 
 	[[nodiscard]] bool Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		vec2 Scale = pCommand->m_Scale;
-		vec2 Off = pCommand->m_Offset;
-		unsigned int DrawNum = pCommand->m_DrawNum * 6;
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, true, pCommand->m_Color, Scale, Off, 1, &pCommand->m_pIndicesOffset, &DrawNum);
+		const auto FirstQuad = reinterpret_cast<uintptr_t>(pCommand->m_pIndicesOffset) / (6 * sizeof(uint32_t));
+		const STileLayerDrawRange Range{static_cast<uint32_t>(FirstQuad), pCommand->m_DrawNum};
+		return RenderTileLayer(ExecBuffer, pCommand->m_State, true, pCommand->m_Color, pCommand->m_Scale, pCommand->m_Offset, {&Range, 1});
 	}
 
 	void Cmd_RenderQuadLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderQuadLayer *pCommand)

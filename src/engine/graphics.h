@@ -400,6 +400,17 @@ struct SGraphicsHudCapture
 	}
 };
 
+// 图层按四边形传递连续区间。只有使用字节偏移的后端需要展开为指针宽度。
+struct STileLayerDrawRange
+{
+	uint32_t m_FirstQuad;
+	uint32_t m_QuadCount;
+
+	uint32_t FirstIndex() const { return m_FirstQuad * 6u; }
+	uint32_t IndexCount() const { return m_QuadCount * 6u; }
+	uintptr_t IndexBufferByteOffset() const { return static_cast<uintptr_t>(m_FirstQuad) * 6 * sizeof(uint32_t); }
+};
+
 class IGraphics : public IInterface
 {
 	MACRO_INTERFACE("graphics")
@@ -988,7 +999,7 @@ public:
 	virtual void FlushVerticesTex3D() = 0;
 
 	// specific render functions
-	virtual void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) = 0;
+	virtual void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated) = 0;
 	virtual void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) = 0;
 	virtual void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) = 0;
 	// 保留完整纹理句柄，前端校验代数后才生成后端编号命令。

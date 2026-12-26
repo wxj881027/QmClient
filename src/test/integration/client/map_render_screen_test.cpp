@@ -31,12 +31,12 @@ namespace
 		// 立即瓦片按自由 UV 提交贴图角点，计数只关心最终四边形数量。
 		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}
 		void QuadsDrawTL(const CQuadItem *pArray, int Num) override { m_ImmediateDraws += Num; }
-		void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pCounts, size_t Count) override
+		void RenderTileLayer(int, const ColorRGBA &, std::span<const STileLayerDrawRange> Ranges, bool) override
 		{
-			for(size_t i = 0; i < Count; ++i)
+			for(const auto &Range : Ranges)
 			{
-				m_LastBufferOffset = reinterpret_cast<offset_ptr>(pOffsets[i]);
-				m_BufferVertices += pCounts[i];
+				m_LastBufferOffset = Range.IndexBufferByteOffset();
+				m_BufferVertices += Range.IndexCount();
 			}
 		}
 		void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) override { ++m_Borders; }
@@ -68,7 +68,7 @@ namespace
 		}
 		void KillBorder() { RenderKillTileBorder(ColorRGBA(1, 1, 1, 1)); }
 		void EmptyClip() { m_LayerClip = CClipRegion(0, 0, 0, 32); }
-		size_t PreparedRowCapacity() const { return m_vpRenderTileLayerIndexOffsets.capacity(); }
+		size_t PreparedRowCapacity() const { return m_VisualTiles->m_vDrawRanges.capacity(); }
 	};
 }
 
@@ -215,6 +215,8 @@ namespace
 		bool m_Textured = true;
 		unsigned m_RequiredIndices = 0;
 		unsigned m_RepeatedQuads = 0;
+		unsigned m_RepeatedBatches = 0;
+		std::vector<uint32_t> m_vFirstQuads;
 		bool IsTileBufferingEnabled() override { return true; }
 		CTextureHandle Atlas() { return m_Textured ? CreateTextureHandle(1) : CTextureHandle{}; }
 		void IndicesNumRequiredNotify(unsigned int Count) override { m_RequiredIndices = Count; }
@@ -233,12 +235,18 @@ namespace
 			}
 			return CScreenGraphics::CreateBufferObject(Size, pData, Flags, Moved);
 		}
-		void RenderBorderTiles(int Container, const ColorRGBA &Color, char *pOffset, const vec2 &Offset, const vec2 &Scale, uint32_t Quads) override
+		void RenderTileLayer(int Container, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated) override
 		{
-			EXPECT_EQ(Offset, vec2(0.0f, 0.0f));
-			EXPECT_EQ(Scale, vec2(1.0f, 1.0f));
-			m_LastBufferOffset = reinterpret_cast<offset_ptr>(pOffset);
-			m_RepeatedQuads += Quads;
+			CScreenGraphics::RenderTileLayer(Container, Color, Ranges, Repeated);
+			if(!Repeated)
+				return;
+			++m_RepeatedBatches;
+			m_vFirstQuads.clear();
+			for(const auto &Range : Ranges)
+			{
+				m_vFirstQuads.push_back(Range.m_FirstQuad);
+				m_RepeatedQuads += Range.m_QuadCount;
+			}
 		}
 	};
 
@@ -359,6 +367,43 @@ TEST(MapRenderScreenIntegration, TileRunsRepeatAtlasCoordinatesAndBreakAtGapsAnd
 	EXPECT_EQ(v[9].m_Uv.x, 0);
 	EXPECT_EQ(v[13].m_Uv.x, 2);
 	EXPECT_EQ(v[16].m_Uv.z, 7);
+}
+
+TEST(MapRenderScreenIntegration, RepeatedTileRangesStayInOneSubmissionAndFollowTheBlockWindow)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 64;
+	Item.m_Height = 40;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	for(int Y : {1, 17, 33})
+		for(int X : {1, 2, 34, 35})
+			vTiles[Y * Item.m_Width + X].m_Index = 3;
+	CTileUploadGraphics Graphics;
+	Graphics.m_X1 = 8 * 32.0f;
+	Graphics.m_Y1 = Item.m_Height * 32.0f;
+	CUploadedTileLayer Layer(Graphics, Item, vTiles.data());
+	Layer.Draw();
+	EXPECT_EQ(Graphics.m_RepeatedBatches, 1u);
+	EXPECT_EQ(Graphics.m_RepeatedQuads, 3u);
+	EXPECT_EQ(Graphics.m_vFirstQuads, (std::vector<uint32_t>{0, 2, 4}));
+
+	Graphics.m_X0 = 1.5f * 32.0f;
+	Layer.Draw();
+	EXPECT_EQ(Graphics.m_RepeatedBatches, 2u);
+	EXPECT_EQ(Graphics.m_vFirstQuads, (std::vector<uint32_t>{0, 2, 4}));
+
+	Graphics.m_X0 = 33 * 32.0f;
+	Graphics.m_X1 = 40 * 32.0f;
+	Layer.Draw();
+	EXPECT_EQ(Graphics.m_RepeatedBatches, 3u);
+	EXPECT_EQ(Graphics.m_vFirstQuads, (std::vector<uint32_t>{1, 3, 5}));
+
+	Graphics.m_X0 = 0;
+	Layer.Draw();
+	EXPECT_EQ(Graphics.m_RepeatedBatches, 4u);
+	EXPECT_EQ(Graphics.m_vFirstQuads, (std::vector<uint32_t>{0}));
+	EXPECT_EQ(Graphics.m_RepeatedQuads, 15u);
+	EXPECT_EQ(Graphics.m_Borders, 0);
 }
 
 TEST(MapRenderScreenIntegration, PartialBlockAtMapEdgeDrawsWithoutResubmittingEarlierBlocks)

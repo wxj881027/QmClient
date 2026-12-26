@@ -1092,25 +1092,25 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	if(pCommand->m_IndicesDrawNum == 0)
-	{
-		return; // nothing to draw
-	}
+	const auto Ranges = pCommand->Ranges();
+	if(Ranges.empty())
+		return;
 
-	CGLSLTileProgram *pProgram = NULL;
+	CGLSLTileProgram *pProgram;
 	if(IsTexturedState(pCommand->m_State))
-	{
-		pProgram = m_pTileProgramTextured;
-	}
+		pProgram = pCommand->m_Repeated ? m_pBorderTileProgramTextured : m_pTileProgramTextured;
 	else
-	{
-		pProgram = m_pTileProgram;
-	}
-
+		pProgram = pCommand->m_Repeated ? m_pBorderTileProgram : m_pTileProgram;
 	UseProgram(pProgram);
-
 	SetState(pCommand->m_State, pProgram, true);
-	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, (float *)&pCommand->m_Color);
+	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, &pCommand->m_Color.r);
+	if(pCommand->m_Repeated)
+	{
+		const vec2 Offset(0.0f, 0.0f);
+		const vec2 Scale(1.0f, 1.0f);
+		pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, &Offset.x);
+		pProgram->SetUniformVec2(pProgram->m_LocScale, 1, &Scale.x);
+	}
 
 	glBindVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
@@ -1118,10 +1118,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
-	for(int i = 0; i < pCommand->m_IndicesDrawNum; ++i)
-	{
-		glDrawElements(GL_TRIANGLES, pCommand->m_pDrawCount[i], GL_UNSIGNED_INT, pCommand->m_pIndicesOffsets[i]);
-	}
+	for(const auto &Range : Ranges)
+		glDrawElements(GL_TRIANGLES, Range.IndexCount(), GL_UNSIGNED_INT, reinterpret_cast<const void *>(Range.IndexBufferByteOffset()));
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer *pCommand, bool Grouped)

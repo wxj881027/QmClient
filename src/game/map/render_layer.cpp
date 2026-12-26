@@ -259,6 +259,10 @@ bool CRenderLayerTile::CTileLayerVisuals::Init(unsigned int Width, unsigned int 
 		if(Width >= std::numeric_limits<std::ptrdiff_t>::max() || Height >= std::numeric_limits<std::ptrdiff_t>::max())
 			return false;
 
+	m_aVisibleBlocks = {};
+	m_vDrawRanges.clear();
+	m_vBlockOffsets.clear();
+	m_HasRepeatedTiles = false;
 	m_vBlockOffsets.reserve((size_t)TileBlockCount(Height) * TileBlockCount(Width) + 1);
 
 	m_vBorderTop.resize(Width);
@@ -403,59 +407,41 @@ void CRenderLayerTile::RenderTileLayer(const ColorRGBA &Color, const CRenderLaye
 	const auto ScreenRectRange = MapRenderScreen::TileRange(ScreenX0, ScreenY0, ScreenX1, ScreenY1, 32.0f, MapRenderScreen::ETileRangeMode::BUFFERED);
 	if(!ScreenRectRange)
 		return;
-	int ScreenRectY0 = ScreenRectRange->m_Y0;
-	int ScreenRectX0 = ScreenRectRange->m_X0;
-	int ScreenRectY1 = ScreenRectRange->m_Y1;
-	int ScreenRectX1 = ScreenRectRange->m_X1;
+	const int ScreenRectY0 = ScreenRectRange->m_Y0;
+	const int ScreenRectX0 = ScreenRectRange->m_X0;
+	const int ScreenRectY1 = ScreenRectRange->m_Y1;
+	const int ScreenRectX1 = ScreenRectRange->m_X1;
 
-	if(IsVisibleInClipRegion(m_LayerClip))
+	auto VisibleRectRange = ScreenRectRange;
+	if(m_LayerClip)
 	{
-		float VisibleX0 = ScreenX0;
-		float VisibleY0 = ScreenY0;
-		float VisibleX1 = ScreenX1;
-		float VisibleY1 = ScreenY1;
-		if(m_LayerClip.has_value())
+		const auto &Clip = *m_LayerClip;
+		const float Right = Clip.m_X + Clip.m_Width;
+		const float Bottom = Clip.m_Y + Clip.m_Height;
+		if(!(Right > ScreenX0 && Clip.m_X < ScreenX1 && Bottom > ScreenY0 && Clip.m_Y < ScreenY1))
+			VisibleRectRange.reset();
+		else if(Clip.m_X > ScreenX0 || Clip.m_Y > ScreenY0 || Right < ScreenX1 || Bottom < ScreenY1)
+			VisibleRectRange = MapRenderScreen::TileRange(std::max(ScreenX0, Clip.m_X), std::max(ScreenY0, Clip.m_Y),
+				std::min(ScreenX1, Right), std::min(ScreenY1, Bottom), 32.0f, MapRenderScreen::ETileRangeMode::BUFFERED);
+	}
+	if(VisibleRectRange)
+	{
+		const int X0 = std::max(VisibleRectRange->m_X0, 0);
+		const int X1 = std::min(VisibleRectRange->m_X1, (int)Visuals.m_Width);
+		const int Y0 = std::max(VisibleRectRange->m_Y0, 0);
+		const int Y1 = std::min(VisibleRectRange->m_Y1, (int)Visuals.m_Height);
+		if(X0 < X1 && Y0 < Y1)
 		{
-			const CClipRegion &Clip = QmCheckedOptional(m_LayerClip);
-			VisibleX0 = std::max(VisibleX0, Clip.m_X);
-			VisibleY0 = std::max(VisibleY0, Clip.m_Y);
-			VisibleX1 = std::min(VisibleX1, Clip.m_X + Clip.m_Width);
-			VisibleY1 = std::min(VisibleY1, Clip.m_Y + Clip.m_Height);
-		}
-
-		// create the indice buffers we want to draw -- reuse them
-		m_vpRenderTileLayerIndexOffsets.clear();
-		m_vRenderTileLayerDrawCounts.clear();
-
-		const auto VisibleRectRange = MapRenderScreen::TileRange(VisibleX0, VisibleY0, VisibleX1, VisibleY1, 32.0f, MapRenderScreen::ETileRangeMode::BUFFERED);
-		if(VisibleRectRange)
-		{
-			const int X0 = std::max(VisibleRectRange->m_X0, 0);
-			const int X1 = std::min(VisibleRectRange->m_X1, (int)Visuals.m_Width);
-			const int Y0 = std::max(VisibleRectRange->m_Y0, 0);
-			const int Y1 = std::min(VisibleRectRange->m_Y1, (int)Visuals.m_Height);
-			if(X0 < X1 && Y0 < Y1)
+			// 同一个可见块窗口只重用区间，颜色、投影和边框仍按当前帧提交。
+			const std::array<int, 4> aBlocks{X0 / TILE_BLOCK_SIZE, TileBlockCount(X1), Y0 / TILE_BLOCK_SIZE, TileBlockCount(Y1)};
+			if(aBlocks != Visuals.m_aVisibleBlocks)
 			{
-				const auto &vOffsets = Visuals.m_vBlockOffsets;
-				QmBuildTileLayerDrawRanges(TileBlockCount(Visuals.m_Width), X0 / TILE_BLOCK_SIZE, TileBlockCount(X1), Y0 / TILE_BLOCK_SIZE, TileBlockCount(Y1), [&](size_t Index) { return static_cast<offset_ptr>(vOffsets[Index]) * 6 * sizeof(uint32_t); }, [&](size_t Index) { return vOffsets[Index + 1] - vOffsets[Index]; }, m_vRenderTileLayerRanges);
-				if(Visuals.m_HasRepeatedTiles)
-				{
-					// 边框着色器支持重复 UV 和正确的纹理梯度，这里保持世界坐标与缩放不变。
-					for(const auto &Range : m_vRenderTileLayerRanges)
-						Graphics()->RenderBorderTiles(Visuals.m_BufferContainerIndex, Color, (offset_ptr_size)Range.m_Offset, vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), Range.m_Count / 6);
-				}
-				else if(!m_vRenderTileLayerRanges.empty())
-				{
-					m_vpRenderTileLayerIndexOffsets.resize(m_vRenderTileLayerRanges.size());
-					m_vRenderTileLayerDrawCounts.resize(m_vRenderTileLayerRanges.size());
-					for(size_t i = 0; i < m_vRenderTileLayerRanges.size(); ++i)
-					{
-						m_vpRenderTileLayerIndexOffsets[i] = (offset_ptr_size)m_vRenderTileLayerRanges[i].m_Offset;
-						m_vRenderTileLayerDrawCounts[i] = m_vRenderTileLayerRanges[i].m_Count;
-					}
-					Graphics()->RenderTileLayer(Visuals.m_BufferContainerIndex, Color, m_vpRenderTileLayerIndexOffsets.data(), m_vRenderTileLayerDrawCounts.data(), m_vpRenderTileLayerIndexOffsets.size());
-				}
+				Visuals.m_aVisibleBlocks = {};
+				QmBuildTileLayerDrawRanges(TileBlockCount(Visuals.m_Width), aBlocks[0], aBlocks[1], aBlocks[2], aBlocks[3], Visuals.m_vBlockOffsets, Visuals.m_vDrawRanges);
+				Visuals.m_aVisibleBlocks = aBlocks;
 			}
+			if(!Visuals.m_vDrawRanges.empty())
+				Graphics()->RenderTileLayer(Visuals.m_BufferContainerIndex, Color, Visuals.m_vDrawRanges, Visuals.m_HasRepeatedTiles);
 		}
 	}
 
@@ -875,7 +861,7 @@ CMapLoadTask CRenderLayerTile::UploadTileData(std::optional<CTileLayerVisuals> &
 			Visuals.m_BorderKillTile.Draw(true);
 	}
 
-	// CTileVisual 的第 28 位存储绘制标记，索引的字节偏移也必须能用 offset_ptr 表示。
+	// 保持图层四边形数量上限，索引的字节偏移也必须能用 offset_ptr 表示。
 	constexpr uint64_t MaxTileOffset = std::min<uint64_t>(0x0fffffff, std::numeric_limits<offset_ptr>::max() / (6 * sizeof(uint32_t)));
 	const uint64_t TotalTiles = static_cast<uint64_t>(Tiles.Size()) + Corners.Size() +
 				    TopTiles.Size() + BottomTiles.Size() + LeftTiles.Size() + RightTiles.Size();

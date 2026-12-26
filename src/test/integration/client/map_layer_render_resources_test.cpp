@@ -56,7 +56,7 @@ namespace
 			return Container;
 		}
 		void RenderQuadLayer(int Container, SQuadRenderInfo *, size_t, int, bool) override { RecordDraw(Container); }
-		void RenderTileLayer(int Container, const ColorRGBA &, char **, unsigned int *, size_t) override { RecordDraw(Container); }
+		void RenderTileLayer(int Container, const ColorRGBA &, std::span<const STileLayerDrawRange>, bool) override { RecordDraw(Container); }
 		void TrianglesBegin() override {}
 		void TrianglesEnd() override {}
 		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}

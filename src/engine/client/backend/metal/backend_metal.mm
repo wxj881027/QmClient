@@ -3269,7 +3269,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	bool DrawTileLayer(const CCommandBuffer::SCommand_RenderTileLayer &Command, bool Border, const vec2 &Offset, const vec2 &Scale)
 	{
-		if(Command.m_IndicesDrawNum <= 0 || Command.m_pIndicesOffsets == nullptr || Command.m_pDrawCount == nullptr)
+		const auto Ranges = Command.Ranges();
+		if(Ranges.empty())
 			return true;
 		const bool Textured = Command.m_State.m_Texture >= 0;
 		if(Textured && (static_cast<size_t>(Command.m_State.m_Texture) >= m_vTextureSlots.size() || !m_vTextureSlots[Command.m_State.m_Texture].m_Allocated || m_vTextureSlots[Command.m_State.m_Texture].m_TextureArray == nil))
@@ -3280,16 +3281,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		// 先完成整个 tile 批次的索引范围校验和扩容，再开始编码。
 		// 否则批次中途发现容量不足会留下半帧绘制，随后上层看到黑屏/闪烁。
+		const size_t QuadCapacity = pBuffer->m_DataBytes / static_cast<size_t>(pContainer->m_Stride) / 4;
 		size_t MaxQuadEnd = 0;
-		for(int Index = 0; Index < Command.m_IndicesDrawNum; ++Index)
+		for(const auto &Range : Ranges)
 		{
-			size_t QuadOffset = 0;
-			size_t QuadCount = 0;
-			if(!DecodeQuadIndexRange(Command.m_pIndicesOffsets[Index], Command.m_pDrawCount[Index], QuadOffset, QuadCount) || QuadCount == 0 || QuadOffset > std::numeric_limits<size_t>::max() - QuadCount || QuadOffset > std::numeric_limits<size_t>::max() / 4 || QuadCount > std::numeric_limits<size_t>::max() / 4 || QuadOffset * 4 > pBuffer->m_DataBytes / static_cast<size_t>(pContainer->m_Stride) || QuadCount * 4 > pBuffer->m_DataBytes / static_cast<size_t>(pContainer->m_Stride) - QuadOffset * 4 || QuadOffset + QuadCount > std::numeric_limits<size_t>::max() / 6)
+			const size_t First = Range.m_FirstQuad;
+			if(Range.m_QuadCount == 0 || First > QuadCapacity || Range.m_QuadCount > QuadCapacity - First)
 				return false;
-			MaxQuadEnd = std::max(MaxQuadEnd, QuadOffset + QuadCount);
+			MaxQuadEnd = std::max(MaxQuadEnd, First + Range.m_QuadCount);
 		}
-		if(MaxQuadEnd == 0 || MaxQuadEnd > std::numeric_limits<size_t>::max() / 6 || !EnsureQuadIndexCapacity(MaxQuadEnd * 6))
+		if(MaxQuadEnd > std::numeric_limits<size_t>::max() / (6 * sizeof(uint32_t)) || !EnsureQuadIndexCapacity(MaxQuadEnd * 6))
 			return false;
 		SMetalTileUniforms Uniforms;
 		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
@@ -3311,13 +3312,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_TextureArray atIndex:0];
 			[m_CurrentRenderEncoder setFragmentSamplerState:Command.m_State.m_WrapMode == EWrapMode::CLAMP ? m_TileClampSampler : m_TileRepeatSampler atIndex:0];
 		}
-		for(int Index = 0; Index < Command.m_IndicesDrawNum; ++Index)
+		for(const auto &Range : Ranges)
 		{
-			size_t QuadOffset = 0;
-			size_t QuadCount = 0;
-			if(!DecodeQuadIndexRange(Command.m_pIndicesOffsets[Index], Command.m_pDrawCount[Index], QuadOffset, QuadCount) || QuadCount == 0 || QuadOffset > std::numeric_limits<size_t>::max() / 4 || QuadCount > std::numeric_limits<size_t>::max() / 4 || QuadOffset * 4 > pBuffer->m_DataBytes / static_cast<size_t>(pContainer->m_Stride) || QuadCount * 4 > pBuffer->m_DataBytes / static_cast<size_t>(pContainer->m_Stride) - QuadOffset * 4 || QuadOffset > std::numeric_limits<size_t>::max() - QuadCount || QuadOffset + QuadCount > std::numeric_limits<size_t>::max() / 6 || (QuadOffset + QuadCount) * 6 > m_QuadIndexCount)
-				return false;
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(QuadCount * 6) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:QuadOffset * 6 * sizeof(uint32_t)];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Range.m_QuadCount) * 6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:Range.IndexBufferByteOffset()];
 		}
 		return true;
 	}
@@ -3326,13 +3323,15 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	{
 		if(Command.m_DrawNum > std::numeric_limits<unsigned int>::max() / 6)
 			return false;
+		size_t QuadOffset = 0;
+		size_t QuadCount = 0;
+		if(!DecodeQuadIndexRange(Command.m_pIndicesOffset, Command.m_DrawNum * 6, QuadOffset, QuadCount) || QuadOffset > std::numeric_limits<uint32_t>::max())
+			return false;
 		CCommandBuffer::SCommand_RenderTileLayer Tile;
-		unsigned int DrawCount = Command.m_DrawNum * 6;
 		Tile.m_State = Command.m_State;
 		Tile.m_Color = Command.m_Color;
-		Tile.m_pIndicesOffsets = const_cast<char **>(&Command.m_pIndicesOffset);
-		Tile.m_pDrawCount = &DrawCount;
-		Tile.m_IndicesDrawNum = 1;
+		Tile.m_InlineRange = {static_cast<uint32_t>(QuadOffset), static_cast<uint32_t>(QuadCount)};
+		Tile.m_RangeCount = 1;
 		Tile.m_BufferContainerIndex = Command.m_BufferContainerIndex;
 		return DrawTileLayer(Tile, true, Command.m_Offset, Command.m_Scale);
 	}
@@ -4890,7 +4889,8 @@ public:
 			}
 			case CCommandBuffer::CMD_RENDER_TILE_LAYER:
 			{
-				const bool Success = DrawTileLayer(*static_cast<const CCommandBuffer::SCommand_RenderTileLayer *>(pBaseCommand), false, {}, {});
+				const auto &Tile = *static_cast<const CCommandBuffer::SCommand_RenderTileLayer *>(pBaseCommand);
+				const bool Success = DrawTileLayer(Tile, Tile.m_Repeated, vec2(0.0f, 0.0f), vec2(1.0f, 1.0f));
 				if(!Success)
 					SetUnsupportedCommandError(pBaseCommand);
 				return Success ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;

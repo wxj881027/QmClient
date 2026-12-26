@@ -615,12 +615,21 @@ public:
 		SState m_State;
 		SColorf m_Color; // the color of the whole tilelayer -- already enveloped
 
-		// the char offset of all indices that should be rendered, and the amount of renders
-		char **m_pIndicesOffsets;
-		unsigned int *m_pDrawCount;
-
-		int m_IndicesDrawNum;
 		int m_BufferContainerIndex;
+		bool m_Repeated = false;
+		unsigned int m_RangeCount = 0;
+		STileLayerDrawRange m_InlineRange{};
+		const STileLayerDrawRange *m_pRanges = nullptr;
+
+		std::span<const STileLayerDrawRange> Ranges() const
+		{
+			// 命令会被复制进缓冲区，单段的地址只能在读取时取得。
+			if(m_RangeCount == 1)
+				return {&m_InlineRange, 1};
+			if(!m_pRanges)
+				return {};
+			return {m_pRanges, m_RangeCount};
+		}
 	};
 
 	struct SCommand_RenderBorderTile : public SCommand
@@ -1999,7 +2008,7 @@ public:
 	void FlushVertices(bool KeepVertices = false) override;
 	void FlushVerticesTex3D() override;
 
-	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) override;
+	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated) override;
 	void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) override;
 	void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) override;
 	void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) override;

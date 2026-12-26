@@ -884,6 +884,73 @@ TEST_F(CGraphicsFrontendTest, PackedQuadsSurviveVertexBufferRolloverAfterAnImmed
 	}
 }
 
+TEST_F(CGraphicsFrontendTest, TileLayerCommandsOwnSingleAndDisjointRangesAfterTheSourceChanges)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	const ColorRGBA Color(0.2f, 0.4f, 0.6f, 0.8f);
+	STileLayerDrawRange aRanges[] = {{7, 3}, {51, 5}, {89, 2}};
+	m_pGraphics->MapScreen(10, 20, 300, 400);
+	m_pGraphics->RenderTileLayer(1, Color, {}, true);
+	m_pGraphics->RenderTileLayer(2, Color, {aRanges, 1}, false);
+	m_pGraphics->MapScreen(30, 40, 500, 600);
+	m_pGraphics->RenderTileLayer(3, Color, aRanges, true);
+	for(auto &Range : aRanges)
+		Range = {};
+	m_pGraphics->Swap();
+
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	std::vector<const CCommandBuffer::SCommand_RenderTileLayer *> vpDraws;
+	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		if(pCmd->m_Cmd == CCommandBuffer::CMD_RENDER_TILE_LAYER)
+			vpDraws.push_back(static_cast<const CCommandBuffer::SCommand_RenderTileLayer *>(pCmd));
+	ASSERT_EQ(vpDraws.size(), 2u);
+	EXPECT_FALSE(vpDraws[0]->m_Repeated);
+	EXPECT_EQ(vpDraws[0]->m_BufferContainerIndex, 2);
+	EXPECT_EQ(vpDraws[0]->m_State.m_ScreenTL, vec2(10, 20));
+	const auto Single = vpDraws[0]->Ranges();
+	ASSERT_EQ(Single.size(), 1u);
+	EXPECT_EQ(Single[0].FirstIndex(), 42u);
+	EXPECT_EQ(Single[0].IndexCount(), 18u);
+	EXPECT_TRUE(vpDraws[1]->m_Repeated);
+	EXPECT_EQ(vpDraws[1]->m_BufferContainerIndex, 3);
+	EXPECT_EQ(vpDraws[1]->m_State.m_ScreenTL, vec2(30, 40));
+	EXPECT_EQ(vpDraws[1]->m_Color, Color);
+	const auto Multiple = vpDraws[1]->Ranges();
+	ASSERT_EQ(Multiple.size(), 3u);
+	EXPECT_EQ(Multiple[0].m_FirstQuad, 7u);
+	EXPECT_EQ(Multiple[1].IndexBufferByteOffset(), 51u * 6 * sizeof(uint32_t));
+	EXPECT_EQ(Multiple[1].IndexCount(), 30u);
+	EXPECT_EQ(Multiple[2].m_FirstQuad, 89u);
+	EXPECT_EQ(Multiple[2].m_QuadCount, 2u);
+}
+
+TEST_F(CGraphicsFrontendTest, TileLayerSpanningTwoDataBuffersKeepsBothEndsInOrder)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	constexpr size_t BatchSize = CMD_BUFFER_DATA_BUFFER_SIZE / sizeof(STileLayerDrawRange);
+	std::vector<STileLayerDrawRange> vRanges(BatchSize + 2);
+	for(size_t i = 0; i < vRanges.size(); ++i)
+		vRanges[i] = {static_cast<uint32_t>(i * 2), 1};
+	m_pGraphics->RenderTileLayer(3, ColorRGBA(1, 1, 1, 1), vRanges, true);
+
+	const auto SubmittedRanges = [&]() -> std::span<const STileLayerDrawRange> {
+		if(m_Probe.m_pSubmitted)
+			for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+				if(pCmd->m_Cmd == CCommandBuffer::CMD_RENDER_TILE_LAYER)
+					return static_cast<const CCommandBuffer::SCommand_RenderTileLayer *>(pCmd)->Ranges();
+		return {};
+	};
+	const auto First = SubmittedRanges();
+	ASSERT_EQ(First.size(), BatchSize);
+	EXPECT_EQ(First.front().m_FirstQuad, 0u);
+	EXPECT_EQ(First.back().m_FirstQuad, (BatchSize - 1) * 2);
+	m_pGraphics->Swap();
+	const auto Last = SubmittedRanges();
+	ASSERT_EQ(Last.size(), 2u);
+	EXPECT_EQ(Last.front().m_FirstQuad, BatchSize * 2);
+	EXPECT_EQ(Last.back().m_FirstQuad, (BatchSize + 1) * 2);
+}
+
 TEST_F(CGraphicsFrontendTest, OversizedProceduralEntityBatchPreservesQuadOrderAcrossCommands)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);

@@ -3088,48 +3088,38 @@ void CGraphics_Threaded::DrawCircle(float CenterX, float CenterY, float Radius, 
 		QuadsDrawFreeform(aItems, NumItems);
 }
 
-void CGraphics_Threaded::RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset)
+void CGraphics_Threaded::RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated)
 {
-	if(NumIndicesOffset == 0)
-		return;
-
-	// add the VertexArrays and draw
-	CCommandBuffer::SCommand_RenderTileLayer Cmd;
-	Cmd.m_State = m_State;
-	Cmd.m_IndicesDrawNum = NumIndicesOffset;
-	Cmd.m_BufferContainerIndex = BufferContainerIndex;
-	Cmd.m_Color = Color;
-
-	void *pData = m_pCommandBuffer->AllocData((sizeof(char *) + sizeof(unsigned int)) * NumIndicesOffset);
-	if(pData == nullptr)
+	constexpr size_t MaxRanges = CMD_BUFFER_DATA_BUFFER_SIZE / sizeof(STileLayerDrawRange);
+	while(!Ranges.empty())
 	{
-		// kick command buffer and try again
-		KickCommandBuffer();
-
-		pData = m_pCommandBuffer->AllocData((sizeof(char *) + sizeof(unsigned int)) * NumIndicesOffset);
-		if(pData == nullptr)
+		const auto Batch = Ranges.first(std::min(Ranges.size(), MaxRanges));
+		CCommandBuffer::SCommand_RenderTileLayer Cmd;
+		Cmd.m_State = m_State;
+		Cmd.m_BufferContainerIndex = BufferContainerIndex;
+		Cmd.m_Color = Color;
+		Cmd.m_Repeated = Repeated;
+		Cmd.m_RangeCount = static_cast<unsigned int>(Batch.size());
+		if(Batch.size() == 1)
 		{
-			log_error("graphics", "Failed to allocate data for tile layer vertices. NumIndicesOffset=%" PRIzu, NumIndicesOffset);
-			return;
+			Cmd.m_InlineRange = Batch.front();
+			AddCmd(Cmd);
 		}
+		else
+		{
+			void *pData = AllocCommandBufferData(Batch.size_bytes());
+			Cmd.m_pRanges = static_cast<const STileLayerDrawRange *>(pData);
+			AddCmd(Cmd, [&] {
+				pData = m_pCommandBuffer->AllocData(Batch.size_bytes());
+				Cmd.m_pRanges = static_cast<const STileLayerDrawRange *>(pData);
+				return pData != nullptr;
+			});
+			// 命令缓冲区满时 AddCmd 会切换数据区，必须写入最终的分配。
+			mem_copy(pData, Batch.data(), Batch.size_bytes());
+		}
+		m_pCommandBuffer->AddRenderCalls(Batch.size());
+		Ranges = Ranges.subspan(Batch.size());
 	}
-	Cmd.m_pIndicesOffsets = (char **)pData;
-	Cmd.m_pDrawCount = (unsigned int *)(((char *)pData) + (sizeof(char *) * NumIndicesOffset));
-
-	AddCmd(Cmd, [&] {
-		pData = m_pCommandBuffer->AllocData((sizeof(char *) + sizeof(unsigned int)) * NumIndicesOffset);
-		if(pData == nullptr)
-			return false;
-		Cmd.m_pIndicesOffsets = (char **)pData;
-		Cmd.m_pDrawCount = (unsigned int *)(((char *)pData) + (sizeof(char *) * NumIndicesOffset));
-		return true;
-	});
-
-	mem_copy(Cmd.m_pIndicesOffsets, pOffsets, sizeof(char *) * NumIndicesOffset);
-	mem_copy(Cmd.m_pDrawCount, pIndicedVertexDrawNum, sizeof(unsigned int) * NumIndicesOffset);
-
-	m_pCommandBuffer->AddRenderCalls(NumIndicesOffset);
-	// todo max indices group check!!
 }
 
 void CGraphics_Threaded::RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum)
