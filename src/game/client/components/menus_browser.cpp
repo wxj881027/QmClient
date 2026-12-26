@@ -5608,17 +5608,6 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			str_copy(pOut, Localize("Unknown"), OutSize);
 	};
 
-	auto HasLocalSaveForMap = [&](const char *pMapName) {
-		if(!SaveFileExists || !pMapName || pMapName[0] == '\0')
-			return false;
-		for(const qm_local_saves::SLocalSaveDisplayEntry &Entry : vSaveEntries)
-		{
-			if(!Entry.m_Map.empty() && str_comp(Entry.m_Map.c_str(), pMapName) == 0)
-				return true;
-		}
-		return false;
-	};
-
 	auto DoFavoriteMapColumnLabel = [this](CUIRect Rect, const char *pText, float FontSize, int Align = TEXTALIGN_ML) {
 		Rect.VMargin(4.0f, &Rect);
 		SLabelProperties Props;
@@ -5745,7 +5734,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 					char aDifficulty[32];
 					GetFavoriteMapDifficulty(MapName.c_str(), aDifficulty, sizeof(aDifficulty));
 					const char *pNote = TClient.GetMapNote(MapName.c_str());
-					const char *pSaved = !m_LocalSaveDisplay.Ready() ? Localize("Loading") : (HasLocalSaveForMap(MapName.c_str()) ? Localize("Yes") : Localize("No"));
+					const char *pSaved = !m_LocalSaveDisplay.Ready() ? Localize("Loading") : (m_LocalSaveDisplay.HasMap(MapName) ? Localize("Yes") : Localize("No"));
 
 					if(Ui()->DoButtonLogic(&RowState.m_NameId, 0, &MapColumn, BUTTONFLAG_LEFT))
 					{
@@ -6061,19 +6050,21 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	s_vSaveItemIds.resize(NumSaveEntries);
 	static int s_LastSavesEntrySeq = -1;
 	static uint64_t s_LastSavesSignature = 0;
-	// 存档条目重载后重放整列淡入。
-	uint64_t SavesSignature = QmListContentSignatureSeed();
-	QmListContentSignatureAdd(SavesSignature, (uint64_t)vSaveEntries.size());
-	for(const qm_local_saves::SLocalSaveDisplayEntry &Entry : vSaveEntries)
+	static uint64_t s_LastSavesRevision = ~0ull;
+	// 仅在后台发布新结果或重新进入时检查列表内容，重复读取同一文件不重播淡入。
+	if(s_LastSavesEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || s_LastSavesRevision != m_LocalSaveDisplay.Revision())
 	{
-		QmListContentSignatureAddText(SavesSignature, Entry.m_Map.c_str());
-		QmListContentSignatureAddText(SavesSignature, Entry.m_Time.c_str());
-	}
-	const bool SavesSetChanged = s_LastSavesSignature != SavesSignature;
-	s_LastSavesSignature = SavesSignature;
-	if(s_LastSavesEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || SavesSetChanged)
-	{
-		s_SavesListBox.RestartEntryAnimation();
+		uint64_t SavesSignature = QmListContentSignatureSeed();
+		QmListContentSignatureAdd(SavesSignature, (uint64_t)vSaveEntries.size());
+		for(const qm_local_saves::SLocalSaveDisplayEntry &Entry : vSaveEntries)
+		{
+			QmListContentSignatureAddText(SavesSignature, Entry.m_Map.c_str());
+			QmListContentSignatureAddText(SavesSignature, Entry.m_Time.c_str());
+		}
+		if(s_LastSavesEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || s_LastSavesSignature != SavesSignature)
+			s_SavesListBox.RestartEntryAnimation();
+		s_LastSavesSignature = SavesSignature;
+		s_LastSavesRevision = m_LocalSaveDisplay.Revision();
 		s_LastSavesEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;
 	}
 	s_SavesListBox.DoStart(42.0f, NumSaveEntries, 1, 3, -1, &SavesPanel, false, IGraphics::CORNER_NONE);

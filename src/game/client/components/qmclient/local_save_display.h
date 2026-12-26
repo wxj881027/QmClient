@@ -5,11 +5,15 @@
 
 #include <engine/shared/jobs.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <new>
+#include <numeric>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -26,8 +30,11 @@ namespace qm_local_saves
 
 	inline void TrimDisplayField(std::string &Field)
 	{
-		while(!Field.empty() && str_isspace(Field.front()))
-			Field.erase(Field.begin());
+		size_t First = 0;
+		while(First < Field.size() && str_isspace(Field[First]))
+			++First;
+		if(First != 0)
+			Field.erase(0, First);
 		while(!Field.empty() && str_isspace(Field.back()))
 			Field.pop_back();
 	}
@@ -88,10 +95,10 @@ namespace qm_local_saves
 
 			std::array<std::string, 4> aFields = ParseSaveCsvFields(aLine);
 			SLocalSaveDisplayEntry Entry;
-			Entry.m_Time = aFields[0];
-			Entry.m_Players = aFields[1];
-			Entry.m_Map = aFields[2];
-			Entry.m_Code = aFields[3];
+			Entry.m_Time = std::move(aFields[0]);
+			Entry.m_Players = std::move(aFields[1]);
+			Entry.m_Map = std::move(aFields[2]);
+			Entry.m_Code = std::move(aFields[3]);
 			Entry.m_RawLine = aLine;
 			vEntries.push_back(std::move(Entry));
 		}
@@ -163,12 +170,29 @@ public:
 		{
 			qm_local_saves::CDisplayFileOperations Operations;
 			m_Succeeded = qm_local_saves::ReadDisplayEntries(Operations, m_Path.c_str(), m_vEntries, m_FileExists);
+			if(!m_Succeeded || m_vEntries.empty())
+				return;
+
+			// 收藏页按原名检索，存档页仍按文件顺序显示。索引失败不影响本次读取。
+			try
+			{
+				m_vMapIndices.resize(m_vEntries.size());
+				std::iota(m_vMapIndices.begin(), m_vMapIndices.end(), size_t{0});
+				std::sort(m_vMapIndices.begin(), m_vMapIndices.end(), [this](size_t A, size_t B) {
+					return m_vEntries[A].m_Map < m_vEntries[B].m_Map;
+				});
+			}
+			catch(const std::bad_alloc &)
+			{
+				m_vMapIndices.clear();
+			}
 		}
 
 	public:
 		bool m_Succeeded = false;
 		bool m_FileExists = false;
 		std::vector<qm_local_saves::SLocalSaveDisplayEntry> m_vEntries;
+		std::vector<size_t> m_vMapIndices;
 		explicit CLoadJob(const char *pPath) :
 			m_Path(pPath) {}
 	};
@@ -176,6 +200,8 @@ public:
 private:
 	std::shared_ptr<CLoadJob> m_pJob;
 	std::vector<qm_local_saves::SLocalSaveDisplayEntry> m_vEntries;
+	std::vector<size_t> m_vMapIndices;
+	uint64_t m_Revision = 0;
 	int64_t m_LastRequest = 0;
 	bool m_Requested = false;
 	bool m_Ready = false;
@@ -195,6 +221,8 @@ public:
 			if(State == IJob::STATE_DONE && m_pJob->m_Succeeded)
 			{
 				m_vEntries.swap(m_pJob->m_vEntries);
+				m_vMapIndices.swap(m_pJob->m_vMapIndices);
+				++m_Revision;
 				m_FileExists = m_pJob->m_FileExists;
 				m_Ready = true;
 			}
@@ -231,11 +259,26 @@ public:
 
 	bool Ready() const { return m_Ready; }
 	bool FileExists() const { return m_FileExists; }
+	uint64_t Revision() const { return m_Revision; }
 	const std::vector<qm_local_saves::SLocalSaveDisplayEntry> &Entries() const { return m_vEntries; }
+	bool HasMap(std::string_view Name) const
+	{
+		if(!m_FileExists || Name.empty())
+			return false;
+		if(m_vMapIndices.empty())
+			return std::any_of(m_vEntries.begin(), m_vEntries.end(), [&](const auto &Entry) { return Entry.m_Map == Name; });
+		const auto It = std::lower_bound(m_vMapIndices.begin(), m_vMapIndices.end(), Name, [this](size_t Index, std::string_view Key) {
+			return m_vEntries[Index].m_Map < Key;
+		});
+		return It != m_vMapIndices.end() && m_vEntries[*It].m_Map == Name;
+	}
+
 	void Reset()
 	{
 		m_pJob.reset();
 		m_vEntries.clear();
+		m_vMapIndices.clear();
+		++m_Revision;
 		m_LastRequest = 0;
 		m_Requested = false;
 		m_Ready = false;
