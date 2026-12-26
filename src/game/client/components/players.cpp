@@ -763,8 +763,9 @@ void CPlayers::RenderHook(
 		(Pos.y > ScreenRect.m_BottomRight.y && HookPos.y > ScreenRect.m_BottomRight.y))
 		return;
 
-	float d = distance(Pos, HookPos);
-	vec2 Dir = normalize(Pos - HookPos);
+	const float HookLength = distance(Pos, HookPos);
+	const float InvLength = HookLength == 0.0f ? 0.0f : 1.0f / HookLength;
+	const vec2 Dir = HookLength == 0.0f ? vec2(0.0f, 0.0f) : (Pos - HookPos) * InvLength;
 
 	Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHookHead);
 	const float HookAngle = angle(Dir) + pi;
@@ -783,16 +784,9 @@ void CPlayers::RenderHook(
 
 	// render chain
 	++QuadOffset;
-	static IGraphics::SRenderSpriteInfo s_aHookChainRenderInfo[1024];
-	int HookChainCount = 0;
-	for(int Chain = 1; Chain * 24 < d && HookChainCount < 1024; ++Chain, ++HookChainCount)
-	{
-		vec2 p = HookPos + Dir * (float)(Chain * 24);
-		s_aHookChainRenderInfo[HookChainCount].m_Pos[0] = p.x;
-		s_aHookChainRenderInfo[HookChainCount].m_Pos[1] = p.y;
-		s_aHookChainRenderInfo[HookChainCount].m_Scale = 1;
-		s_aHookChainRenderInfo[HookChainCount].m_Rotation = HookAngle;
-	}
+	static IGraphics::SRenderSpriteInfo s_aHookChainRenderInfo[SQmHookChain::MAX_LINKS];
+	const SQmHookChain Chain{HookPos, Dir, HookLength, HookAngle};
+	const int HookChainCount = Chain.WriteVisible(ScreenRect, s_aHookChainRenderInfo);
 	Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHookChain);
 	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, QuadOffset, HookChainCount, s_aHookChainRenderInfo);
 
@@ -805,7 +799,8 @@ void CPlayers::RenderHook(
 	CQmTeeRenderOverride Hand(pRenderInfo);
 	if(pRenderInfo->m_Size != 64.0f)
 		Hand.Edit().m_Size = 64.0f;
-	RenderHand(Hand.Get(), Position, normalize(HookPos - Pos), -pi / 2, vec2(20, 0), Alpha);
+	const vec2 HandDir = HookLength == 0.0f ? vec2(0.0f, 0.0f) : (HookPos - Pos) * InvLength;
+	RenderHand(Hand.Get(), Position, HandDir, -pi / 2, vec2(20, 0), Alpha);
 }
 
 float CPlayers::PlayerRenderAlpha(int ClientId) const
