@@ -1,5 +1,6 @@
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/rank_ghost_parse.h>
 #include <game/client/components/qmclient/rank_view_timeline.h>
 
 #include <gtest/gtest.h>
@@ -230,4 +231,84 @@ TEST(RankViewTimeline, PracticeStyleTimelineWithEmptyMessageSectionRoundTrips)
 	EXPECT_EQ(Read.m_vEvents[0].m_Type, NETEVENTTYPE_EXPLOSION);
 	EXPECT_TRUE(Read.m_vSwitchStates.empty());
 	EXPECT_TRUE(Read.m_vMessages.empty());
+}
+
+TEST(RankViewTimeline, MovingWaterFollowsSourceRoundAcrossSeeksWithoutChangingCache)
+{
+	CViewRoundStarts Starts;
+	EXPECT_EQ(Starts.At(101, 90), 90);
+	Starts.Record(100, 80);
+	const auto InitialBytes = Starts.Bytes();
+	Starts.Record(110, 80);
+	EXPECT_EQ(Starts.Bytes(), InitialBytes);
+	Starts.Record(120, 120);
+	EXPECT_EQ(Starts.At(120, 0), 120);
+	EXPECT_EQ(Starts.At(180, 0), 120);
+	EXPECT_EQ(Starts.At(119, 0), 80);
+	EXPECT_EQ(Starts.At(99, 50), 50);
+}
+
+TEST(RankViewTimeline, CachedReplayProbesItsOwnStartWithoutChangingSourceBounds)
+{
+	IDemoPlayer::CInfo Info{};
+	Info.m_FirstTick = 100;
+	Info.m_LastTick = 900;
+	Info.m_NumTimelineMarkers = 2;
+	Info.m_aTimelineMarkers[0] = 250;
+	Info.m_aTimelineMarkers[1] = 750;
+	SReplayMetadata Official(Info, false);
+	EXPECT_EQ(Official.FirstTick(), 250);
+	EXPECT_EQ(Official.RoundProbeTick(), 251);
+	EXPECT_EQ(Official.m_Source.m_FirstTick, 100);
+	EXPECT_EQ(Official.m_Source.m_LastTick, 900);
+	Official.RecordRoundStart(245, 115, true);
+	Official.RecordRoundStart(251, 251, true);
+	EXPECT_EQ(Official.m_RoundStarts.At(260, 0), 115);
+
+	SReplayMetadata Imported(Info, true);
+	EXPECT_EQ(Imported.FirstTick(), 100);
+	EXPECT_EQ(Imported.RoundProbeTick(), 101);
+	EXPECT_EQ(Imported.m_RoundStarts.At(260, 0), 0);
+	Imported.RecordRoundStart(100, 85, false);
+	Imported.RecordRoundStart(251, 251, false);
+	EXPECT_EQ(Imported.m_RoundStarts.At(260, 0), 251);
+	EXPECT_EQ(Imported.m_RoundStarts.At(250, 0), 85);
+}
+
+TEST(RankViewTimeline, CachedReplaySkipsUnseekableStartAndUsesWholeDemoWithoutMarkers)
+{
+	IDemoPlayer::CInfo Info{};
+	Info.m_FirstTick = 42;
+	Info.m_LastTick = 120;
+	EXPECT_EQ(SReplayMetadata(Info, false).RoundProbeTick(), 43);
+	Info.m_NumTimelineMarkers = 2;
+	Info.m_aTimelineMarkers[0] = -1;
+	EXPECT_FALSE(SReplayMetadata(Info, false).RoundProbeTick());
+	Info.m_aTimelineMarkers[0] = Info.m_LastTick;
+	EXPECT_FALSE(SReplayMetadata(Info, false).RoundProbeTick());
+}
+
+TEST(RankViewTimeline, MovingWaterReadsRoundStartsFromBothDemoProtocols)
+{
+	CSnapshotBuilder Builder;
+	CSnapshotBuffer Buffer;
+	CNetObj_GameInfo Info{};
+	Info.m_RoundStartTick = 135;
+	Builder.Init();
+	ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_GAMEINFO, 0, &Info, sizeof(Info)));
+	ASSERT_GT(Builder.Finish(&Buffer), 0);
+	EXPECT_EQ(QmReplayRoundStart(*Buffer.AsSnapshot(), false), 135);
+
+	protocol7::CNetObj_GameData Data{};
+	Data.m_GameStartTick = 420;
+	Builder.Init();
+	ASSERT_TRUE(Builder.NewItem(protocol7::NETOBJTYPE_GAMEDATA, 0, &Data, sizeof(Data)));
+	ASSERT_GT(Builder.Finish(&Buffer), 0);
+	EXPECT_EQ(QmReplayRoundStart(*Buffer.AsSnapshot(), true), 420);
+
+	Builder.Init();
+	ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_GAMEINFO, 0, &Info, sizeof(int)));
+	ASSERT_GT(Builder.Finish(&Buffer), 0);
+	EXPECT_FALSE(QmReplayRoundStart(*Buffer.AsSnapshot(), false));
+	EXPECT_FALSE(QmReplayRoundStart(*CSnapshot::EmptySnapshot(), true));
 }

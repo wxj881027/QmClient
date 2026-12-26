@@ -39,14 +39,6 @@ void CEnvelopeState::EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, Color
 	EvalAtTime(EnvelopeIndex, Result, Channels, Time);
 }
 
-void CEnvelopeState::EnvelopeEvalAtTick(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
-	int Tick, float IntraTick) const
-{
-	const auto Time = EnvelopeStateTime::OnlineSampleTime(-1, Tick, Tick, IntraTick, true, TimeOffsetMillis);
-	if(Time)
-		EvalAtTime(EnvelopeIndex, Result, Channels, *Time);
-}
-
 void CEnvelopeState::EvalAtTime(int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
 	std::chrono::nanoseconds Time) const
 {

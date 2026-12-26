@@ -8,6 +8,7 @@
 #include <game/client/QmUi/QmScroll.h>
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
+#include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -111,6 +112,25 @@ bool CMenus::RenderQmFunctionCheckbox(const void *pId, const char *pTextId, cons
 	if(PrewarmOnly || Ui()->RenderOnly())
 		*pValue = OriginalValue;
 	return Changed;
+}
+
+void CMenus::RenderFngDisabledRow(CSettingsContentLayoutFlow &Flow, const char *pId, const char *pLabel, float Height, float Spacing)
+{
+	CUIRect Row;
+	if(!Flow.Control(pId, Height, Row, Spacing) || !Flow.Drawing())
+		return;
+
+	const auto &Metrics = CurrentSettingsContentMetrics();
+	char aStatus[128];
+	str_format(aStatus, sizeof(aStatus), "FNG · %s", Localize("Disabled"));
+	CUIRect LabelColumn, ControlColumn;
+	SplitSettingsControlRow(Row, Metrics, &LabelColumn, &ControlColumn);
+	SLabelProperties Props;
+	Props.m_MaxWidth = LabelColumn.w;
+	Props.m_DisallowNewline = true;
+	Props.m_EllipsisAtEnd = true;
+	QmDrawSettingsLabel(*Ui(), *TextRender(), LabelColumn, pLabel, Metrics.m_BodySize, TEXTALIGN_ML, Props, ui_token::color::TEXT_DISABLED);
+	DoSettingsInlineHint(Ui(), pId, ControlColumn, 0.0f, aStatus, Metrics.m_SmallSize);
 }
 
 bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip)

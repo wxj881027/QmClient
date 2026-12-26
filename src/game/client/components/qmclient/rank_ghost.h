@@ -46,6 +46,37 @@ class CGameWorld;
 
 namespace qmclient::rank_ghost
 {
+	// 元数据与回合记录一起交接，切换场次或等待地图时不借用上一次回放的时钟。
+	struct SReplayMetadata
+	{
+		IDemoPlayer::CInfo m_Source;
+		bool m_HasRunMarkers;
+		CViewRoundStarts m_RoundStarts;
+
+		SReplayMetadata(const IDemoPlayer::CInfo &Source, bool Imported) :
+			m_Source(Source), m_HasRunMarkers(!Imported && Source.m_NumTimelineMarkers >= 2)
+		{
+		}
+
+		int FirstTick() const { return m_HasRunMarkers ? m_Source.m_aTimelineMarkers[0] : m_Source.m_FirstTick; }
+
+		std::optional<int> RoundProbeTick() const
+		{
+			const int Start = FirstTick();
+			if(Start < 0 || Start >= m_Source.m_LastTick)
+				return std::nullopt;
+			// SetPos 要求传入目标快照的下一刻。
+			return Start + 1;
+		}
+
+		void RecordRoundStart(int Tick, int Start, bool MetadataOnly)
+		{
+			// 缓存只取起跑时的相位，跳转预读到的后续回合不能覆盖它。
+			if(!MetadataOnly || Tick <= FirstTick())
+				m_RoundStarts.Record(Tick, Start);
+		}
+	};
+
 	// 旧版多轨影子放在直属子目录里。清理范围必须留在旧缓存目录内。
 	inline void CleanupLegacyGhosts(IStorage &Storage, const char *pDir)
 	{
@@ -343,8 +374,8 @@ private:
 	char m_aGhostStoragePath[IO_MAX_PATH_LENGTH] = "";
 	EStage m_Stage = EStage::IDLE;
 	std::shared_ptr<SParseState> m_pParse;
-	std::optional<IDemoPlayer::CInfo> m_PreparedMetadata;
-	std::optional<IDemoPlayer::CInfo> m_LoadedMetadata;
+	std::optional<qmclient::rank_ghost::SReplayMetadata> m_PreparedMetadata;
+	std::optional<qmclient::rank_ghost::SReplayMetadata> m_LoadedMetadata;
 
 	// 已加载的 ghost 槽位与对应存储路径（多轨回放为多条）
 	std::vector<int> m_vLoadedSlots;

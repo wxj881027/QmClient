@@ -492,10 +492,18 @@ void CRankGhost::SParseState::Run()
 		m_Result = EResult::LOAD_FAILED;
 		return;
 	}
-	m_Metadata = *Parse.m_pPlayer->BaseInfo();
-	if(m_MetadataOnly || State() == STATE_ABORTED)
+	if(State() == STATE_ABORTED)
 		return;
+	m_Metadata.emplace(*Parse.m_pPlayer->BaseInfo(), m_pSourceOwner != nullptr);
 	Parse.m_pPlayer->SetListener(this);
+	if(m_MetadataOnly)
+	{
+		// 旧缓存未保存回合起点，后台只读取起跑附近的快照，不重建轨迹或改写缓存。
+		const auto Tick = m_Metadata->RoundProbeTick();
+		if(Tick && !Parse.m_pPlayer->SetPos(*Tick))
+			m_Metadata->m_RoundStarts = {};
+		return;
+	}
 	Decode();
 	if(m_Result == EResult::SUCCESS && State() != STATE_ABORTED)
 		PrepareTimeline();
@@ -507,10 +515,10 @@ void CRankGhost::SParseState::Decode()
 	const IDemoPlayer::CInfo *pInfo = Parse.m_pPlayer->BaseInfo();
 	if(pInfo->m_FirstTick < 0 || pInfo->m_LastTick <= pInfo->m_FirstTick || pInfo->m_LastTick == std::numeric_limits<int>::max())
 		return;
-	Parse.m_HasRunMarkers = !m_pSourceOwner && pInfo->m_NumTimelineMarkers >= 2;
+	Parse.m_HasRunMarkers = m_Metadata->m_HasRunMarkers;
 	if(Parse.m_HasRunMarkers)
 	{
-		Parse.m_RunStart = pInfo->m_aTimelineMarkers[0];
+		Parse.m_RunStart = m_Metadata->FirstTick();
 		Parse.m_RunEnd = pInfo->m_aTimelineMarkers[1];
 		if(Parse.m_RunStart < 0 || Parse.m_RunEnd <= Parse.m_RunStart)
 			return;
@@ -685,7 +693,7 @@ void CRankGhost::UpdateParseStage()
 	}
 	if(m_pParse->m_MetadataOnly)
 	{
-		m_PreparedMetadata = m_pParse->m_Metadata;
+		m_PreparedMetadata = std::move(m_pParse->m_Metadata);
 		m_pParse.reset();
 		m_Stage = EStage::IDLE;
 		LoadCachedGhost();
@@ -736,7 +744,11 @@ void CRankGhost::FinishParse()
 		m_EventRebuildOnly = false;
 		PublishTimeline();
 		if(m_LoadedRun && m_LoadedRun->m_Demo == m_ActiveEntry.m_Demo)
+		{
+			if(pState->m_Metadata && pState->m_Metadata->m_RoundStarts.Bytes() > 0)
+				m_LoadedMetadata = std::move(pState->m_Metadata);
 			AdoptTimeline(*pState);
+		}
 		return;
 	}
 	for(size_t i = 0; i < pState->m_vpOutputs.size(); ++i)
@@ -756,7 +768,7 @@ void CRankGhost::FinishParse()
 	const char *pBase = pState->m_GroupDir.empty() ? m_aGhostStoragePath : pState->m_GroupDir.c_str();
 	if(!WriteGhostTeamMetadataForTracks(Storage(), pBase, vpTracks.size() > 1, vpTracks, Parse))
 		log_error("rank_ghost", "failed to write ghost team metadata for '%s'", m_aGhostStoragePath);
-	m_PreparedMetadata = pState->m_Metadata;
+	m_PreparedMetadata = std::move(pState->m_Metadata);
 	// 查看模式时间线随影子一起缓存到 sidecar 文件
 	PublishTimeline();
 
@@ -856,6 +868,11 @@ void CRankGhost::SParseState::OnDemoPlayerSnapshot(void *pData, int Size)
 	const CSnapshot *pSnapshot = (const CSnapshot *)pData;
 	const int Tick = Parse.m_pPlayer->Info()->m_Info.m_CurrentTick;
 
+	if(const auto Start = QmReplayRoundStart(*pSnapshot, Parse.m_pPlayer->IsSixup()))
+		m_Metadata->RecordRoundStart(Tick, *Start, m_MetadataOnly);
+	if(m_MetadataOnly)
+		return;
+
 	// 皮肤/名字可能在 run 开始前就已出现，尽早抓取
 	ExtractClientInfo(Parse, pSnapshot, Parse.m_Cid, Parse.m_Tracks[Parse.m_Cid]);
 
@@ -889,7 +906,7 @@ void CRankGhost::SParseState::OnDemoPlayerMessage(void *pData, int Size)
 {
 	// 轨迹来自 snapshot，但终点成绩/差值、检查点差值与全局音效只存在于消息流里。
 	// 这里按消息类型挑出这几类记进查看时间线，其余消息一律忽略。
-	if(State() == STATE_ABORTED || m_Context.m_LimitExceeded)
+	if(m_MetadataOnly || State() == STATE_ABORTED || m_Context.m_LimitExceeded)
 		return;
 	SParseContext &Parse = m_Context;
 

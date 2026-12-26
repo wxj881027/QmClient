@@ -77,6 +77,7 @@ namespace qm_card_catalog
 		uint64_t m_BlockWordsRevision = 1;
 		bool m_CrossServerFollowActive = false;
 		uint64_t m_LyricsSourceRevision = 0;
+		bool m_FngServer = false;
 	};
 
 	void FillLyricsLayoutState(SQmFunctionCardLayoutState &State, const CGameClient &GameClient);

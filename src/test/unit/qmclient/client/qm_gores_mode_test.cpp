@@ -32,6 +32,16 @@ TEST(QmGoresMode, MovingWaterTilesRequireAxiomOrGoresContext)
 	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles(nullptr, nullptr, nullptr, nullptr));
 }
 
+TEST(QmGoresMode, DirectAxiomConnectionRequiresAnExplicitGameTypeWithoutCommunity)
+{
+	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("AXRace", "", nullptr, nullptr));
+	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("", "axiom", "", ""));
+	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("AXRace", "", "ddnet", "DDNet"));
+	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("Race", "Other AXRace", nullptr, nullptr));
+	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("NotGores", "", "notaxiom", ""));
+	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("DDNet [GORES]", "", "", ""));
+}
+
 TEST(QmGoresMode, LinkedFastInputTemporarilyOverridesAndRestoresThePreviousValue)
 {
 	SQmFocusConfigOverrideState State;
@@ -290,4 +300,14 @@ TEST(QmGoresMode, BudgetedWorkDoesNotAdvanceWithoutPositiveBudget)
 	EXPECT_TRUE(ConsumeQmBudgetedWork(Cursor, 5, -4));
 	EXPECT_EQ(Cursor, 2);
 	EXPECT_FALSE(ConsumeQmBudgetedWork(Cursor, 2, 10));
+}
+
+TEST(QmGoresMode, FngBlocksBothAutomaticWeaponCyclesEvenWithManualGoresEnabled)
+{
+	using Cycle = EQmGoresWeaponCycle;
+	EXPECT_EQ(QmResolveGoresWeaponCycle(false, false, true), Cycle::RETURN_TO_GUN);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(true, false, true), Cycle::OFF);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(true, true, true), Cycle::OFF);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(false, true, true), Cycle::HAMMER_PULSE);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(false, true, false), Cycle::OFF);
 }

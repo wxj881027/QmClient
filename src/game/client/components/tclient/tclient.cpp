@@ -2380,13 +2380,6 @@ bool CTClient::ShouldHideGoresGuides(bool ManualGuideVisible) const
 	return ShouldHideGoresGuide(IsGoresModuleEnabled(), g_Config.m_QmGoresHideGuides != 0, ManualGuideVisible);
 }
 
-bool CTClient::HasBlockingGoresWeapon() const
-{
-	if(!g_Config.m_QmGoresDisableIfWeapons)
-		return false;
-	return HasExtraGoresWeapon();
-}
-
 bool CTClient::HasExtraGoresWeapon() const
 {
 	if(Client()->State() != IClient::STATE_ONLINE || !GameClient()->m_Snap.m_pLocalCharacter)
@@ -2398,26 +2391,25 @@ bool CTClient::HasExtraGoresWeapon() const
 	       Core.m_aWeapons[WEAPON_NINJA].m_Got;
 }
 
-bool CTClient::ShouldAppendGoresPrevWeapon() const
-{
-	return Client()->State() == IClient::STATE_ONLINE &&
-	       !GameClient()->m_Snap.m_SpecInfo.m_Active &&
-	       GameClient()->m_Snap.m_pLocalCharacter != nullptr &&
-	       IsGoresModuleEnabled() &&
-	       g_Config.m_QmGoresAutoWeaponSwitch != 0 &&
-	       !HasExtraGoresWeapon();
-}
-
-bool CTClient::IsGoresWeaponCycleActive() const
+EQmGoresWeaponCycle CTClient::GoresWeaponCycle() const
 {
 	if(Client()->State() != IClient::STATE_ONLINE ||
 		GameClient()->m_Snap.m_SpecInfo.m_Active ||
 		GameClient()->m_Snap.m_pLocalCharacter == nullptr ||
 		!IsGoresModuleEnabled() ||
 		g_Config.m_QmGoresAutoWeaponSwitch == 0)
-		return false;
-	// 没有额外武器时走"锤后自动切回"，拿到额外武器时只有允许禁用才走脉冲模式。
-	return !HasExtraGoresWeapon() || g_Config.m_QmGoresDisableIfWeapons != 0;
+		return EQmGoresWeaponCycle::OFF;
+	return QmResolveGoresWeaponCycle(GameClient()->IsFngServer(), HasExtraGoresWeapon(), g_Config.m_QmGoresDisableIfWeapons != 0);
+}
+
+bool CTClient::ShouldAppendGoresPrevWeapon() const
+{
+	return GoresWeaponCycle() == EQmGoresWeaponCycle::RETURN_TO_GUN;
+}
+
+bool CTClient::IsGoresWeaponCycleActive() const
+{
+	return GoresWeaponCycle() != EQmGoresWeaponCycle::OFF;
 }
 
 bool CTClient::ShouldSkipGoresHammerSwitchAnimation(int ClientId, int PreviousWeapon, int CurrentWeapon) const
@@ -2439,8 +2431,9 @@ void CTClient::UpdateGoresWeaponCycle()
 		Input.m_Fire = QmGoresHammerWakeupReleaseFireState(Input.m_Fire);
 	m_aGoresHammerWakeupFirePendingRelease[Dummy] = false;
 
-	const bool GoresCycleActive = ShouldAppendGoresPrevWeapon();
-	const bool MultiWeaponPulseActive = IsGoresWeaponCycleActive() && !GoresCycleActive;
+	const auto Cycle = GoresWeaponCycle();
+	const bool GoresCycleActive = Cycle == EQmGoresWeaponCycle::RETURN_TO_GUN;
+	const bool MultiWeaponPulseActive = Cycle == EQmGoresWeaponCycle::HAMMER_PULSE;
 	if(!GoresCycleActive && !MultiWeaponPulseActive)
 	{
 		for(bool &WasInFreeze : m_aWasInFreezeForGoresHammer)
@@ -2514,12 +2507,12 @@ void CTClient::UpdateGoresWeaponCycle()
 
 bool CTClient::IsGoresMapProgressEnabled() const
 {
-	return IsGoresMapProgressMap() && g_Config.m_QmPlayerStatsMapProgress;
+	return g_Config.m_QmPlayerStatsMapProgress && IsGoresMapProgressMap();
 }
 
 bool CTClient::IsGoresRelativeProgressEnabled() const
 {
-	return IsGoresDrownBoardMode() && g_Config.m_QmGoresRelativeProgress != 0;
+	return g_Config.m_QmGoresRelativeProgress != 0 && IsGoresDrownBoardMode();
 }
 
 bool CTClient::HasGoresDistanceField() const

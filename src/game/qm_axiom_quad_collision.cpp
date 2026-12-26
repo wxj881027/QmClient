@@ -11,11 +11,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
-#include <map>
 #include <new>
 #include <stdexcept>
-#include <tuple>
 
 namespace
 {
@@ -47,6 +46,26 @@ namespace
 	bool Solid(int Tile)
 	{
 		return Tile == TILE_SOLID || Tile == TILE_NOHOOK;
+	}
+
+	bool FreezeLayer(int Tile)
+	{
+		return Tile == TILE_FREEZE || Tile == TILE_UNFREEZE || Tile == TILE_DFREEZE ||
+		       Tile == TILE_DUNFREEZE || Tile == TILE_LFREEZE || Tile == TILE_LUNFREEZE;
+	}
+
+	bool InsideTriangle(vec2 Point, vec2 A, vec2 B, vec2 C)
+	{
+		const vec2 AC = C - A, AB = B - A, AP = Point - A;
+		const float CC = dot(AC, AC), CB = dot(AC, AB), BB = dot(AB, AB);
+		const float CP = dot(AC, AP), BP = dot(AB, AP);
+		const float Denominator = CC * BB - CB * CB;
+		if(!(Denominator > 0))
+			return false;
+		const float Inverse = 1.0f / Denominator;
+		const float U = (BB * CP - CB * BP) * Inverse;
+		const float V = (CC * BP - CB * CP) * Inverse;
+		return U >= 0 && V >= 0 && U + V < 1;
 	}
 
 	int LayerTile(const char *pName)
@@ -102,8 +121,41 @@ namespace
 	}
 } // namespace
 
-void CQmAxiomQuadCollision::LoadEnvelopes(CLayers *pLayers)
+int qm_axiom::DisplayTile(const char *pName)
 {
+	// TClient 的两个旧名只参与补画，不向预测引入额外的死亡区或实心块。
+	if(str_comp_nocase(pName, "QDeath") == 0)
+		return TILE_DEATH;
+	if(str_comp_nocase(pName, "QUnHook") == 0)
+		return TILE_NOHOOK;
+	return LayerTile(pName);
+}
+
+std::array<int, 4> qm_axiom::DrawOrder(int Tile)
+{
+	// Freeform 沿 0、3 切分。旋转提交次序后，两个三角形恰好共用冻结判定的 1、2 边。
+	return FreezeLayer(Tile) ? std::array{1, 3, 0, 2} : std::array{0, 1, 2, 3};
+}
+
+bool qm_axiom::UseEntityColor(const CQuad &Quad)
+{
+	// 顶点全透明常用于隐藏判定层，真正控制判定开关的是颜色包络。
+	return std::all_of(std::begin(Quad.m_aColors), std::end(Quad.m_aColors), [](const CColor &Color) { return Color.a <= 0; });
+}
+
+bool qm_axiom::UsesClipping(const CMapItemGroup &Group, int ItemSize)
+{
+	// v2 组已经有完整裁剪矩形，但还没有末尾的组名。
+	return Group.m_Version >= 2 && ItemSize >= static_cast<int>(sizeof(CMapItemGroup) - sizeof(Group.m_aName)) && Group.m_UseClipping;
+}
+
+void qm_axiom::CQuadAnimation::Init(CLayers *pLayers)
+{
+	m_vEnvelopes.clear();
+	m_vEnvelopeSamples.clear();
+	m_Time = 0;
+	if(!pLayers || !pLayers->Map())
+		return;
 	IMap *pMap = pLayers->Map();
 	int Start, Num;
 	pMap->GetType(MAPITEMTYPE_ENVELOPE, &Start, &Num);
@@ -122,11 +174,12 @@ void CQmAxiomQuadCollision::LoadEnvelopes(CLayers *pLayers)
 	if(PointsNum == 0)
 		return;
 	const void *pPoints = pMap->GetItem(PointsStart);
-	const int NumPoints = pMap->GetItemSize(PointsStart) / (UpstreamBezier ? sizeof(CEnvPointBezier_upstream) : sizeof(CEnvPoint));
+	const int PointSize = UpstreamBezier ? sizeof(CEnvPointBezier_upstream) : sizeof(CEnvPoint);
+	const int NumPoints = pMap->GetItemSize(PointsStart) / PointSize;
 	int BezierStart, BezierNum;
 	pMap->GetType(MAPITEMTYPE_ENVPOINTS_BEZIER, &BezierStart, &BezierNum);
 	const auto *pBezier = BezierNum > 0 && pMap->GetItemSize(BezierStart) / (int)sizeof(CEnvPointBezier) == NumPoints ? static_cast<CEnvPointBezier *>(pMap->GetItem(BezierStart)) : nullptr;
-	if(!pPoints)
+	if(!pPoints || NumPoints <= 0)
 		return;
 	for(int i = 0; i < Num; ++i)
 	{
@@ -137,83 +190,88 @@ void CQmAxiomQuadCollision::LoadEnvelopes(CLayers *pLayers)
 			continue;
 		CEnvelope &Env = m_vEnvelopes[i];
 		Env.m_Channels = pEnv->m_Channels;
-		for(int j = 0; j < pEnv->m_NumPoints; ++j)
+		const size_t Count = pEnv->m_NumPoints;
+		const int First = pEnv->m_StartPoint;
+		if(UpstreamBezier)
+			Env.m_Upstream = {static_cast<const CEnvPointBezier_upstream *>(pPoints) + First, Count};
+		else
 		{
-			const int Index = pEnv->m_StartPoint + j;
-			if(UpstreamBezier)
-			{
-				const auto &Point = static_cast<const CEnvPointBezier_upstream *>(pPoints)[Index];
-				Env.m_vPoints.push_back(Point);
-				Env.m_vBezier.push_back(Point.m_Bezier);
-			}
-			else
-			{
-				Env.m_vPoints.push_back(static_cast<const CEnvPoint *>(pPoints)[Index]);
-				if(pBezier)
-					Env.m_vBezier.push_back(pBezier[Index]);
-			}
+			Env.m_Points = {static_cast<const CEnvPoint *>(pPoints) + First, Count};
+			if(pBezier)
+				Env.m_Bezier = {pBezier + First, Count};
 		}
 		// 无效范围和逆序包络不参与求值。
-		if(!std::is_sorted(Env.m_vPoints.begin(), Env.m_vPoints.end()))
-		{
-			Env.m_vPoints.clear();
-			Env.m_vBezier.clear();
-		}
+		if(!std::is_sorted(Env.m_Points.begin(), Env.m_Points.end()) || !std::is_sorted(Env.m_Upstream.begin(), Env.m_Upstream.end()))
+			Env = {};
 	}
 }
 
-void CQmAxiomQuadCollision::EvalEnvelope(int Index, double Seconds, float *pValues, int Channels) const
+void qm_axiom::CQuadAnimation::EvalEnvelope(int Index, double Seconds, float *pValues, int Channels) const
 {
 	if(Index < 0 || Index >= (int)m_vEnvelopes.size())
 		return;
 	const CEnvelope &Env = m_vEnvelopes[Index];
-	if(Env.m_vPoints.empty())
+	if(Env.Size() == 0)
 		return;
 	Channels = std::min(Channels, Env.m_Channels);
 	const auto Copy = [&](const CEnvPoint &Point) {
 		for(int c = 0; c < Channels; ++c)
 			pValues[c] = fx2f(Point.m_aValues[c]);
 	};
-	if(Env.m_vPoints.size() == 1)
+	if(Env.Size() == 1)
 	{
-		Copy(Env.m_vPoints.front());
+		Copy(Env.Point(0));
 		return;
 	}
-	const double Duration = Env.m_vPoints.back().m_Time.GetInternal();
-	double Time = Duration > 0 ? std::fmod(Seconds, Duration / 1000.0) * 1000.0 : 0;
-	if(Time < 0)
-		Time += Duration;
-	// 预测会回退到旧 tick，每次按时间二分定位包络区间。
-	const auto SegmentEnd = std::upper_bound(Env.m_vPoints.begin(), Env.m_vPoints.end(), Time,
-		[](double Value, const CEnvPoint &Point) { return Value < Point.m_Time.GetInternal(); });
-	if(SegmentEnd == Env.m_vPoints.begin() || SegmentEnd == Env.m_vPoints.end())
+	// Axiom 保留 fmod 的负余数；没有命中区间时取末帧。STEP 在分界点仍取前一段。
+	const float Duration = Env.Point(Env.Size() - 1).m_Time.AsSeconds();
+	const float Time = Duration > 0 ? std::fmod(static_cast<float>(Seconds), Duration) * 1000.0f : 0;
+	const auto SegmentEnd = [Time](const auto &Points) {
+		const auto End = std::lower_bound(Points.begin() + 1, Points.end(), Time,
+			[](const CEnvPoint &Point, float Value) { return Point.m_Time.GetInternal() < Value; });
+		return End - Points.begin();
+	};
+	const size_t EndIndex = Env.m_Upstream.empty() ? SegmentEnd(Env.m_Points) : SegmentEnd(Env.m_Upstream);
+	if(EndIndex == Env.Size() || Time < Env.Point(0).m_Time.GetInternal())
 	{
-		Copy(Env.m_vPoints.back());
+		Copy(Env.Point(Env.Size() - 1));
 		return;
 	}
-	const size_t Segment = SegmentEnd - Env.m_vPoints.begin() - 1;
-	for(size_t i = Segment; i + 1 < Env.m_vPoints.size(); ++i)
+	const size_t Segment = EndIndex - 1;
+	for(size_t i = Segment; i + 1 < Env.Size(); ++i)
 	{
-		const CEnvPoint &A = Env.m_vPoints[i], &B = Env.m_vPoints[i + 1];
+		const CEnvPoint &A = Env.Point(i), &B = Env.Point(i + 1);
 		const double Start = A.m_Time.GetInternal(), End = B.m_Time.GetInternal();
-		if(Time < Start || Time >= End)
+		if(Time < Start)
+			break;
+		if(End <= Start)
 			continue;
+		// 精确命中端点时不要让贝塞尔二分的残差把零透明度变成微小正值。
+		if(Time == Start || A.m_Curvetype == CURVETYPE_STEP)
+		{
+			Copy(A);
+			return;
+		}
+		if(Time == End)
+		{
+			Copy(B);
+			return;
+		}
 		float Fraction = (Time - Start) / (End - Start);
 		switch(A.m_Curvetype)
 		{
-		case CURVETYPE_STEP: Fraction = 0; break;
 		case CURVETYPE_SLOW: Fraction = Fraction * Fraction * Fraction; break;
 		case CURVETYPE_FAST: Fraction = 1 - (1 - Fraction) * (1 - Fraction) * (1 - Fraction); break;
-		case CURVETYPE_SMOOTH: Fraction = Fraction * Fraction * (3 - 2 * Fraction); break;
+		case CURVETYPE_SMOOTH: Fraction = -2.0f * Fraction * Fraction * Fraction + 3.0f * Fraction * Fraction; break;
 		default: break;
 		}
 		for(int c = 0; c < Channels; ++c)
 		{
 			const float V0 = fx2f(A.m_aValues[c]), V3 = fx2f(B.m_aValues[c]);
-			if(A.m_Curvetype == CURVETYPE_BEZIER && Env.m_vBezier.size() == Env.m_vPoints.size())
+			if(A.m_Curvetype == CURVETYPE_BEZIER && (!Env.m_Upstream.empty() || !Env.m_Bezier.empty()))
 			{
-				const float X1 = std::clamp(float(Start + Env.m_vBezier[i].m_aOutTangentDeltaX[c].GetInternal()), float(Start), float(End));
-				const float X2 = std::clamp(float(End + Env.m_vBezier[i + 1].m_aInTangentDeltaX[c].GetInternal()), float(Start), float(End));
+				const float X1 = std::clamp(float(Start + Env.Bezier(i).m_aOutTangentDeltaX[c].GetInternal()), float(Start), float(End));
+				const float X2 = std::clamp(float(End + Env.Bezier(i + 1).m_aInTangentDeltaX[c].GetInternal()), float(Start), float(End));
 				float Low = 0, High = 1;
 				for(int Iteration = 0; Iteration < 24; ++Iteration)
 				{
@@ -223,29 +281,26 @@ void CQmAxiomQuadCollision::EvalEnvelope(int Index, double Seconds, float *pValu
 					else
 						High = Mid;
 				}
-				pValues[c] = Cubic(V0, V0 + fx2f(Env.m_vBezier[i].m_aOutTangentDeltaY[c]), V3 + fx2f(Env.m_vBezier[i + 1].m_aInTangentDeltaY[c]), V3, (Low + High) * 0.5f);
+				pValues[c] = Cubic(V0, V0 + fx2f(Env.Bezier(i).m_aOutTangentDeltaY[c]), V3 + fx2f(Env.Bezier(i + 1).m_aInTangentDeltaY[c]), V3, (Low + High) * 0.5f);
 			}
 			else
-				pValues[c] = mix(V0, V3, Fraction);
+				pValues[c] = V0 + (V3 - V0) * Fraction;
 		}
 		return;
 	}
-	Copy(Env.m_vPoints.back());
+	Copy(Env.Point(Env.Size() - 1));
 }
 
 void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 {
 	m_vQuads.clear();
-	m_vEnvelopes.clear();
-	m_vEnvelopeSamples.clear();
+	m_Animation.Init(pLayers);
 	m_vAnimatedQuads.clear();
 	m_Grid.clear();
 	m_vLargeQuads.clear();
-	m_Time = -1;
 	if(!pLayers || !pLayers->Map())
 		return;
 	IMap *pMap = pLayers->Map();
-	LoadEnvelopes(pLayers);
 	int LayerStart, LayerNum;
 	pMap->GetType(MAPITEMTYPE_LAYER, &LayerStart, &LayerNum);
 	int GroupStart, GroupNum;
@@ -258,7 +313,7 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 		if(!pGroup || pGroup->m_StartLayer < 0 || pGroup->m_StartLayer > LayerNum || pGroup->m_NumLayers < 0 || pGroup->m_NumLayers > LayerNum - pGroup->m_StartLayer)
 			continue;
 		// Axiom 使用四边形原坐标判定碰撞，组偏移与视差不参与服务端物理。
-		const bool Clip = pGroup->m_Version >= 2 && pMap->GetItemSize(GroupStart + g) >= (int)sizeof(CMapItemGroup) && pGroup->m_UseClipping;
+		const bool Clip = qm_axiom::UsesClipping(*pGroup, pMap->GetItemSize(GroupStart + g));
 		for(int l = 0; l < pGroup->m_NumLayers; ++l)
 		{
 			const int LayerIndex = pGroup->m_StartLayer + l;
@@ -288,7 +343,23 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 		}
 	}
 	// 相同包络与时间偏移共用采样，避免逐四边形重复求值。
-	std::map<std::tuple<int, int, int>, int> Samples;
+	qm_axiom::CQuadAnimation::TSampleIndex Samples;
+	for(size_t Index = 0; Index < m_vQuads.size(); ++Index)
+	{
+		auto &Quad = m_vQuads[Index];
+		const bool ClipPolygonNeeded = Quad.m_Clipped && !FreezeLayer(Quad.m_Tile);
+		Quad.m_vPolygon.reserve(ClipPolygonNeeded ? 8 : 4);
+		if(ClipPolygonNeeded)
+			Quad.m_vClipScratch.reserve(8);
+		Quad.m_Tracks = m_Animation.Register(Quad.m_Quad, Samples);
+		if(m_Animation.Animated(Quad.m_Tracks))
+			m_vAnimatedQuads.push_back(Index);
+		UpdateQuad(Index);
+	}
+}
+
+qm_axiom::CQuadAnimation::STracks qm_axiom::CQuadAnimation::Register(const CQuad &Quad, TSampleIndex &Samples)
+{
 	const auto Sample = [&](int Envelope, int Offset, int Channels) {
 		const auto Key = std::make_tuple(Envelope, Offset, Channels);
 		const auto Existing = Samples.find(Key);
@@ -298,37 +369,62 @@ void CQmAxiomQuadCollision::Init(CLayers *pLayers)
 		CEnvelopeSample Entry{Envelope, Offset, Channels, false, {0, 0, 0, 0}};
 		if(Channels == 4)
 			Entry.m_aValues.fill(1.0f);
-		Entry.m_Animated = Envelope >= 0 && Envelope < (int)m_vEnvelopes.size() && m_vEnvelopes[Envelope].m_vPoints.size() > 1;
-		EvalEnvelope(Envelope, Offset / 1000.0, Entry.m_aValues.data(), Channels);
+		Entry.m_Animated = Envelope >= 0 && Envelope < (int)m_vEnvelopes.size() && m_vEnvelopes[Envelope].Size() > 1;
+		EvalEnvelope(Envelope, m_Time + Offset / 1000.0, Entry.m_aValues.data(), Channels);
 		Samples.emplace(Key, Index);
 		m_vEnvelopeSamples.push_back(Entry);
 		return Index;
 	};
-	for(size_t Index = 0; Index < m_vQuads.size(); ++Index)
-	{
-		auto &Quad = m_vQuads[Index];
-		Quad.m_vPolygon.reserve(Quad.m_Clipped ? 8 : 4);
-		if(Quad.m_Clipped)
-			Quad.m_vClipScratch.reserve(8);
-		Quad.m_PositionSample = Sample(Quad.m_Quad.m_PosEnv, Quad.m_Quad.m_PosEnvOffset, 3);
-		Quad.m_ColorSample = Sample(Quad.m_Quad.m_ColorEnv, Quad.m_Quad.m_ColorEnvOffset, 4);
-		if(m_vEnvelopeSamples[Quad.m_PositionSample].m_Animated || m_vEnvelopeSamples[Quad.m_ColorSample].m_Animated)
-			m_vAnimatedQuads.push_back(Index);
-		UpdateQuad(Index);
-	}
-	m_Time = 0;
+	return {Sample(Quad.m_PosEnv, Quad.m_PosEnvOffset, 3), Sample(Quad.m_ColorEnv, Quad.m_ColorEnvOffset, 4)};
 }
 
-void CQmAxiomQuadCollision::SetTime(double Seconds)
+bool qm_axiom::CQuadAnimation::Animated(STracks Tracks) const
 {
-	if(!std::isfinite(Seconds) || Seconds == m_Time)
-		return;
+	return m_vEnvelopeSamples[Tracks.m_Position].m_Animated || m_vEnvelopeSamples[Tracks.m_Color].m_Animated;
+}
+
+bool qm_axiom::CQuadAnimation::SetTime(double Seconds)
+{
+	if(!std::isfinite(Seconds) || std::abs(Seconds) > std::numeric_limits<float>::max() || Seconds == m_Time)
+		return false;
 	m_Time = Seconds;
 	for(auto &Sample : m_vEnvelopeSamples)
 	{
 		if(Sample.m_Animated)
 			EvalEnvelope(Sample.m_Envelope, Seconds + Sample.m_Offset / 1000.0, Sample.m_aValues.data(), Sample.m_Channels);
 	}
+	return true;
+}
+
+qm_axiom::CQuadAnimation::SFrame qm_axiom::CQuadAnimation::Frame(STracks Tracks) const
+{
+	const auto &Position = m_vEnvelopeSamples[Tracks.m_Position].m_aValues;
+	return {vec2(Position[0], Position[1]), Position[2] / 360.0f * pi * 2.0f, m_vEnvelopeSamples[Tracks.m_Color].m_aValues};
+}
+
+bool qm_axiom::CQuadAnimation::SFrame::Visible() const
+{
+	return m_aColor[3] > 0 && std::isfinite(m_Angle) && FinitePoint(m_Offset);
+}
+
+std::array<vec2, 4> qm_axiom::CQuadAnimation::SFrame::Corners(const CQuad &Quad) const
+{
+	const vec2 Pivot(fx2f(Quad.m_aPoints[4].x), fx2f(Quad.m_aPoints[4].y));
+	const float C = std::cos(m_Angle), S = std::sin(m_Angle);
+	std::array<vec2, 4> aCorners;
+	for(size_t i = 0; i < aCorners.size(); ++i)
+	{
+		const vec2 Point(fx2f(Quad.m_aPoints[i].x), fx2f(Quad.m_aPoints[i].y));
+		const vec2 Local = Point - Pivot;
+		aCorners[i] = (m_Angle == 0 ? Point : Pivot + vec2(Local.x * C - Local.y * S, Local.x * S + Local.y * C)) + m_Offset;
+	}
+	return aCorners;
+}
+
+void CQmAxiomQuadCollision::SetTime(double Seconds)
+{
+	if(!m_Animation.SetTime(Seconds))
+		return;
 	for(int Index : m_vAnimatedQuads)
 		UpdateQuad(Index);
 }
@@ -336,11 +432,10 @@ void CQmAxiomQuadCollision::SetTime(double Seconds)
 void CQmAxiomQuadCollision::UpdateQuad(int Index)
 {
 	auto &Quad = m_vQuads[Index];
-	const auto &Position = m_vEnvelopeSamples[Quad.m_PositionSample].m_aValues;
-	const auto &Color = m_vEnvelopeSamples[Quad.m_ColorSample].m_aValues;
-	const vec2 Offset(Position[0], Position[1]);
-	const float Angle = Position[2] * pi / 180.0f;
-	const bool Visible = Color[3] > 0 && std::isfinite(Angle) && std::isfinite(Offset.x) && std::isfinite(Offset.y);
+	const auto Frame = m_Animation.Frame(Quad.m_Tracks);
+	const vec2 Offset = Frame.m_Offset;
+	const float Angle = Frame.m_Angle;
+	const bool Visible = Frame.Visible();
 	if(Quad.m_GeometryInitialized && Offset == Quad.m_Position && Angle == Quad.m_Angle && Visible == Quad.m_Visible)
 		return;
 	Quad.m_GeometryInitialized = true;
@@ -351,22 +446,26 @@ void CQmAxiomQuadCollision::UpdateQuad(int Index)
 	Quad.m_Active = Visible;
 	if(Visible)
 	{
-		const vec2 Pivot(fx2f(Quad.m_Quad.m_aPoints[4].x), fx2f(Quad.m_Quad.m_aPoints[4].y));
-		const float C = std::cos(Angle), S = std::sin(Angle);
-		// CQuad 按三角带存储，碰撞多边形改用轮廓顺序。
-		for(int Corner : {0, 1, 3, 2})
+		const auto aCorners = Frame.Corners(Quad.m_Quad);
+		// 冻结检测保留三角带顺序，裁剪只限制查询点，不能改变三角形的边界归属。
+		if(FreezeLayer(Quad.m_Tile))
 		{
-			const auto &Point = Quad.m_Quad.m_aPoints[Corner];
-			const vec2 Local = vec2(fx2f(Point.x), fx2f(Point.y)) - Pivot;
-			Quad.m_vPolygon.push_back(Pivot + vec2(Local.x * C - Local.y * S, Local.x * S + Local.y * C) + Offset);
+			Quad.m_vPolygon.assign(aCorners.begin(), aCorners.end());
+			Quad.m_Active = std::fabs(Cross(aCorners[1] - aCorners[0], aCorners[2] - aCorners[0])) > EPSILON ||
+					std::fabs(Cross(aCorners[2] - aCorners[1], aCorners[3] - aCorners[1])) > EPSILON;
 		}
-		if(Quad.m_Clipped)
-			ClipPolygon(Quad.m_vPolygon, Quad.m_vClipScratch, Quad.m_ClipMin, Quad.m_ClipMax);
-		float Area = 0;
-		// 以首顶点为原点，避免远离地图原点的小方块因大数相减被误判为退化。
-		for(size_t i = 1; i + 1 < Quad.m_vPolygon.size(); ++i)
-			Area += Cross(Quad.m_vPolygon[i] - Quad.m_vPolygon.front(), Quad.m_vPolygon[i + 1] - Quad.m_vPolygon.front());
-		Quad.m_Active = Quad.m_vPolygon.size() >= 3 && std::fabs(Area) > EPSILON;
+		else
+		{
+			for(int Corner : {0, 1, 3, 2})
+				Quad.m_vPolygon.push_back(aCorners[Corner]);
+			if(Quad.m_Clipped)
+				ClipPolygon(Quad.m_vPolygon, Quad.m_vClipScratch, Quad.m_ClipMin, Quad.m_ClipMax);
+			float Area = 0;
+			// 以首顶点为原点，避免远离地图原点的小方块因大数相减被误判为退化。
+			for(size_t i = 1; i + 1 < Quad.m_vPolygon.size(); ++i)
+				Area += Cross(Quad.m_vPolygon[i] - Quad.m_vPolygon.front(), Quad.m_vPolygon[i + 1] - Quad.m_vPolygon.front());
+			Quad.m_Active = Quad.m_vPolygon.size() >= 3 && std::fabs(Area) > EPSILON;
+		}
 		if(Quad.m_Active)
 		{
 			Quad.m_Min = Quad.m_Max = Quad.m_vPolygon.front();
@@ -376,6 +475,14 @@ void CQmAxiomQuadCollision::UpdateQuad(int Index)
 				Quad.m_Min.y = std::min(Quad.m_Min.y, Point.y);
 				Quad.m_Max.x = std::max(Quad.m_Max.x, Point.x);
 				Quad.m_Max.y = std::max(Quad.m_Max.y, Point.y);
+			}
+			if(Quad.m_Clipped && FreezeLayer(Quad.m_Tile))
+			{
+				Quad.m_Min.x = std::max(Quad.m_Min.x, Quad.m_ClipMin.x);
+				Quad.m_Min.y = std::max(Quad.m_Min.y, Quad.m_ClipMin.y);
+				Quad.m_Max.x = std::min(Quad.m_Max.x, Quad.m_ClipMax.x);
+				Quad.m_Max.y = std::min(Quad.m_Max.y, Quad.m_ClipMax.y);
+				Quad.m_Active = Quad.m_Min.x <= Quad.m_Max.x && Quad.m_Min.y <= Quad.m_Max.y;
 			}
 		}
 	}
@@ -517,13 +624,36 @@ bool CQmAxiomQuadCollision::PointInside(vec2 Pos, const std::vector<vec2> &vPoly
 	return Inside;
 }
 
+bool CQmAxiomQuadCollision::Contains(const CCollisionQuad &Quad, vec2 Pos)
+{
+	if(!BoundsOverlap(Quad, Pos, Pos))
+		return false;
+	const auto &vCorners = Quad.m_vPolygon;
+	if(!FreezeLayer(Quad.m_Tile))
+		return PointInside(Pos, vCorners);
+	return InsideTriangle(Pos, vCorners[0], vCorners[1], vCorners[2]) || InsideTriangle(Pos, vCorners[1], vCorners[2], vCorners[3]);
+}
+
+bool CQmAxiomQuadCollision::HasPenalty(vec2 Pos) const
+{
+	std::vector<int> vIndices;
+	for(int Index : QueryPoint(Pos, vIndices))
+	{
+		const auto &Quad = m_vQuads[Index];
+		const int Tile = Quad.m_Tile;
+		if((Tile == TILE_DEATH || Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE) && Contains(Quad, Pos))
+			return true;
+	}
+	return false;
+}
+
 int CQmAxiomQuadCollision::TileAt(vec2 Pos, bool SolidOnly) const
 {
 	std::vector<int> vIndices;
 	for(int Index : QueryPoint(Pos, vIndices))
 	{
 		const auto &Quad = m_vQuads[Index];
-		if((!SolidOnly || Solid(Quad.m_Tile)) && BoundsOverlap(Quad, Pos, Pos) && PointInside(Pos, Quad.m_vPolygon))
+		if((!SolidOnly || Solid(Quad.m_Tile)) && Contains(Quad, Pos))
 			return Quad.m_Tile;
 	}
 	return 0;
@@ -533,7 +663,7 @@ bool CQmAxiomQuadCollision::HasTile(vec2 Pos, int Tile) const
 {
 	std::vector<int> vIndices;
 	for(int Index : QueryPoint(Pos, vIndices))
-		if(m_vQuads[Index].m_Tile == Tile && BoundsOverlap(m_vQuads[Index], Pos, Pos) && PointInside(Pos, m_vQuads[Index].m_vPolygon))
+		if(m_vQuads[Index].m_Tile == Tile && Contains(m_vQuads[Index], Pos))
 			return true;
 	return false;
 }
@@ -543,7 +673,7 @@ try
 {
 	std::vector<int> vIndices, vTiles;
 	for(int Index : QueryPoint(Pos, vIndices))
-		if(BoundsOverlap(m_vQuads[Index], Pos, Pos) && PointInside(Pos, m_vQuads[Index].m_vPolygon))
+		if(Contains(m_vQuads[Index], Pos))
 			vTiles.push_back(m_vQuads[Index].m_Tile);
 	return vTiles;
 }
@@ -562,7 +692,7 @@ int CQmAxiomQuadCollision::TuneZoneAt(vec2 Pos) const
 	for(int Index : QueryPoint(Pos, vIndices))
 	{
 		const auto &Quad = m_vQuads[Index];
-		if(Quad.m_Tile == TILE_TUNE && BoundsOverlap(Quad, Pos, Pos) && PointInside(Pos, Quad.m_vPolygon))
+		if(Quad.m_Tile == TILE_TUNE && Contains(Quad, Pos))
 			return Quad.m_Quad.m_ColorEnvOffset;
 	}
 	return 0;

@@ -46,6 +46,11 @@ inline bool QmWeaponTrajectoryUsesLineStyle(int Weapon)
 	return Weapon == WEAPON_GUN || Weapon == WEAPON_SHOTGUN || Weapon == WEAPON_LASER;
 }
 
+inline bool QmWeaponTrajectoryVisible(bool Fng, int Mode, bool KeyHeld)
+{
+	return !Fng && (Mode == 2 || (Mode == 1 && KeyHeld));
+}
+
 inline bool QmWeaponTrajectoryEnabledForWeapon(int Weapon, bool PistolGuideEnabled)
 {
 	if(Weapon == WEAPON_GUN)

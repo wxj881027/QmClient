@@ -360,3 +360,47 @@ TEST(QmGoresDrownTracker, MovingBetweenTeamZeroAndNonZeroStartsNewBaseline)
 	Observe(Tracker, 1, true, false, TEAM_FLOCK);
 	EXPECT_EQ(Tracker.Count(1), 1);
 }
+
+TEST(QmGoresDrownTracker, VisibleRowsKeepHighestCountsAndBreakTiesByClientId)
+{
+	CQmGoresDrownTracker::CBoardRanking Ranking;
+	CQmGoresDrownTracker::SEntry aEntries[] = {{3, 1}, {7, 4}, {2, 4}, {1, 2}, {4, 6}};
+	auto Rows = Ranking.Visible(aEntries, 2);
+	ASSERT_EQ(Rows.size(), 2u);
+	EXPECT_EQ(Rows[0].m_ClientId, 4);
+	EXPECT_EQ(Rows[1].m_ClientId, 2);
+	Rows = Ranking.Visible(aEntries, 9);
+	ASSERT_EQ(Rows.size(), 5u);
+	EXPECT_EQ(Rows[2].m_ClientId, 7);
+	EXPECT_TRUE(Ranking.Visible({}, 4).empty());
+}
+
+TEST(QmGoresDrownTracker, VisibleRowsRespectBoardLimits)
+{
+	CQmGoresDrownTracker::CBoardRanking Ranking;
+	CQmGoresDrownTracker::SEntry aEntries[17];
+	for(int Id = 0; Id < 17; ++Id)
+		aEntries[Id] = {Id, Id};
+	EXPECT_EQ(Ranking.Visible(aEntries, 0).size(), 1u);
+	const auto Rows = Ranking.Visible(aEntries, 17);
+	ASSERT_EQ(Rows.size(), 16u);
+	EXPECT_EQ(Rows.front().m_ClientId, 16);
+	EXPECT_EQ(Rows.back().m_ClientId, 1);
+}
+
+TEST(QmGoresDrownTracker, RankingRefreshesWhenScoresOrTeammatesChange)
+{
+	CQmGoresDrownTracker::CBoardRanking Ranking;
+	CQmGoresDrownTracker::SEntry aEntries[] = {{1, 3}, {2, 2}};
+	auto CheckLeader = [&](int ExpectedClientId) {
+		const auto Rows = Ranking.Visible(aEntries, 1);
+		ASSERT_EQ(Rows.size(), 1u);
+		EXPECT_EQ(Rows[0].m_ClientId, ExpectedClientId);
+	};
+	CheckLeader(1);
+	CheckLeader(1);
+	aEntries[1].m_Count = 4;
+	CheckLeader(2);
+	aEntries[1].m_ClientId = 3;
+	CheckLeader(3);
+}

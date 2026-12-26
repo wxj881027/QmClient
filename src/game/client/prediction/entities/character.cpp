@@ -1240,8 +1240,7 @@ void CCharacter::DDRaceTick()
 			break;
 		}
 	}
-	for(int Tile : Collision()->GetQmAxiomQuadTiles(m_Pos))
-		m_Core.m_IsInFreeze |= Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE || Tile == TILE_DEATH;
+	m_Core.m_IsInFreeze |= Collision()->HasQmAxiomQuadPenalty(m_Pos);
 	if(m_Core.m_IsInFreeze && IsGrounded())
 	{
 		m_FreezeAccumulation = std::min(m_FreezeAccumulation + 1, g_Config.m_QmUnfreezeLagDelayTicks);

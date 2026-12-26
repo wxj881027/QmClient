@@ -26,6 +26,7 @@
 
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/components/effects.h>
+#include <game/client/components/envelope_state.h>
 #include <game/client/components/ghost.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/map_mechanism_builder.h>
@@ -121,14 +122,13 @@ try
 	IDemoPlayer::CInfo Info{};
 	bool HaveMetadata = false;
 	int SourceFirstTick = -1, SourceLastTick = -1;
-	// 只使用后台读取的源回放信息。练习组或源文件缺失时按轨迹范围播放。
+	// 源录像与移动水的回合起点由同一个后台任务提供，练习组仍按轨迹范围播放。
 	if(m_aLoadedReplayFilename[0] != '\0' && m_LoadedMetadata)
 	{
-		Info = *m_LoadedMetadata;
+		Info = m_LoadedMetadata->m_Source;
 		SourceFirstTick = Info.m_FirstTick;
 		SourceLastTick = Info.m_LastTick;
-		if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
-			Info.m_FirstTick = Info.m_aTimelineMarkers[0];
+		Info.m_FirstTick = m_LoadedMetadata->FirstTick();
 		HaveMetadata = true;
 	}
 	COnlineReplayMembers Members;
@@ -321,7 +321,6 @@ void CRankGhost::EndViewSessionState()
 	m_vViewPlasmas.clear();
 	m_ViewGunTick = -1;
 	GameClient()->m_MovingTilesBackground.ClearViewPlaybackTime();
-	GameClient()->m_MovingTilesForeground.ClearViewPlaybackTime();
 	m_ViewSelected = 0;
 	m_ViewCameraMode = EViewCameraMode::MEMBER;
 	m_ViewFreeCameraValid = false;
@@ -533,12 +532,10 @@ void CRankGhost::UpdateViewTimeline()
 {
 	CGhost *pGhost = &GameClient()->m_Ghost;
 	const int CurTick = pGhost->ManualPlaybackTick();
-	// 回放时间轴是相对轨迹起点的；地图机关包络和静态光相位使用绝对 tick。
-	// 统一换成 demo 时间轴后再求值，避免从非零起点进入回放时机关相位错位。
+	// 静态机关沿用绝对 tick，移动水单独减去录像自身的回合起点。
 	const int MechanismTick = m_ViewPlaybackMetadata.m_FirstTick + CurTick;
-	// 移动方块的包络按回放播放头求值，暂停时随播放头冻结。
-	GameClient()->m_MovingTilesBackground.SetViewPlaybackTime(MechanismTick, pGhost->ManualRenderIntra());
-	GameClient()->m_MovingTilesForeground.SetViewPlaybackTime(MechanismTick, pGhost->ManualRenderIntra());
+	const int RoundStart = m_LoadedMetadata ? m_LoadedMetadata->m_RoundStarts.At(MechanismTick, 0) : 0;
+	GameClient()->m_MovingTilesBackground.SetViewPlaybackTime(EnvelopeStateTime::GhostQuadSeconds(RoundStart, MechanismTick, pGhost->ManualRenderIntra()));
 	if(CurTick < m_ViewLastTick)
 	{
 		// 播放头后退（拖进度条）：重置游标，重放这段的特效与状态

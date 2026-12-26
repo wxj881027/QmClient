@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_CONNECTION_RESOURCE_PREPARATION_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_CONNECTION_RESOURCE_PREPARATION_H
 
+#include <chrono>
 #include <new>
 #include <stdexcept>
 #include <utility>
@@ -61,5 +62,13 @@ public:
 		return true;
 	}
 };
+
+// 回放必须在首个 tick 前完成地图准备。每次让出后先处理加载帧，再为下一段重新计时。
+template<typename TAdvance, typename TRender>
+void FinishDemoMapPreparation(std::chrono::nanoseconds Budget, TAdvance &&Advance, TRender &&RenderLoading)
+{
+	while(!Advance(std::chrono::steady_clock::now() + Budget))
+		RenderLoading();
+}
 
 #endif // GAME_CLIENT_COMPONENTS_QMCLIENT_CONNECTION_RESOURCE_PREPARATION_H

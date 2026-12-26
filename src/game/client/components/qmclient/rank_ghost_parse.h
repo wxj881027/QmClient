@@ -1,11 +1,12 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_RANK_GHOST_PARSE_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_RANK_GHOST_PARSE_H
 
-// 后台任务独占播放器、协议处理器和临时文件，完成后由主线程接收轨迹和时间线。
+// 后台任务独占播放器、协议处理器和临时文件，完成后由主线程接收轨迹、回合起点和时间线。
 
 #include "rank_ghost.h"
 
 #include <base/hash.h>
+#include <base/mem.h>
 
 #include <engine/client/ghost.h>
 #include <engine/shared/demo.h>
@@ -23,7 +24,31 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
+
+// 源录像的回合起点与当前在线服务器无关。只读取布局完整的游戏状态对象。
+inline std::optional<int> QmReplayRoundStart(const CSnapshot &Snapshot, bool Sixup)
+{
+	const int Type = Sixup ? static_cast<int>(protocol7::NETOBJTYPE_GAMEDATA) : static_cast<int>(NETOBJTYPE_GAMEINFO);
+	const int Index = Snapshot.GetItemIndex(Type << 16);
+	if(Index < 0)
+		return std::nullopt;
+	const int Size = Snapshot.GetItemSize(Index);
+	if(Sixup && Size == sizeof(protocol7::CNetObj_GameData))
+	{
+		protocol7::CNetObj_GameData Data;
+		mem_copy(&Data, Snapshot.GetItem(Index)->Data(), sizeof(Data));
+		return Data.m_GameStartTick;
+	}
+	if(!Sixup && Size == sizeof(CNetObj_GameInfo))
+	{
+		CNetObj_GameInfo Info;
+		mem_copy(&Info, Snapshot.GetItem(Index)->Data(), sizeof(Info));
+		return Info.m_RoundStartTick;
+	}
+	return std::nullopt;
+}
 
 // 单个参与者的轨迹与外观（主选手与多轨模式下的其他 Tee 共用）
 struct STrackContext
@@ -100,7 +125,7 @@ struct CRankGhost::SParseState final : public IJob, private CDemoPlayer::IListen
 	bool m_RebuildOnly = false;
 	std::atomic<int> m_Percent{0};
 	EResult m_Result = EResult::INVALID;
-	std::optional<IDemoPlayer::CInfo> m_Metadata;
+	std::optional<qmclient::rank_ghost::SReplayMetadata> m_Metadata;
 
 	SParseState() { Abortable(true); }
 	void Run() override;

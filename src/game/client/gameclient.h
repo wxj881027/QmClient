@@ -99,6 +99,7 @@
 #include "components/qmclient/island_messages/island_messages.h"
 #include "components/qmclient/map_covers.h"
 #include "components/qmclient/mobile_spectator.h"
+#include "components/qmclient/modes.h"
 #include "components/qmclient/monitoring/monitoring.h"
 #include "components/qmclient/music_app_watcher.h"
 #include "components/qmclient/music_lyrics/music_lyrics_integration.h"
@@ -380,6 +381,7 @@ public:
 	CInputOverlay m_InputOverlay;
 	CMovingTiles m_MovingTilesBackground = CMovingTiles{false};
 	CMovingTiles m_MovingTilesForeground = CMovingTiles{true};
+	double QmMovingQuadTime(const CNetObj_GameInfo *pInfo);
 
 	// 回放会话的统一查询入口：HUD、相机、菜单只读这一个状态，
 	// 避免各自组合 CGhost::ManualModeActive 与 CRankGhost::IsViewModeActive。
@@ -1033,6 +1035,8 @@ public:
 	void OnConnectionResourceUpdate() override;
 	bool ConnectionResourcePreparationFailed() const override { return m_ConnectionResourcePreparation.Failed(); }
 	void OnMapLoadStart() override;
+	bool IsPreparingDemoMap() const;
+	void PrepareDemoMapResources(const std::function<bool(CMapLoadTask::TClock::time_point)> &Advance);
 	void SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision) override;
 	void OnRender() override;
 	void OnUpdate() override;
@@ -1200,6 +1204,11 @@ public:
 	int CurrentRaceTime() const;
 
 	bool IsTeamPlay() const;
+	bool IsFngServer() const { return Client() && Client()->State() == IClient::STATE_ONLINE && m_Snap.m_ScoreMode.m_Fng; }
+	SQmPlayerGhostSettings PlayerGhostSettings() const
+	{
+		return SQmPlayerGhostSettings::Resolve(IsFngServer(), g_Config.m_QmShowOthersGhosts != 0, g_Config.m_QmSwapGhosts != 0);
+	}
 	int MinTeamSize() const;
 	int MaxTeamSize() const;
 	bool IsWorldPaused() const;

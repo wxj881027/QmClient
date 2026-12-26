@@ -31,18 +31,19 @@ struct SQmCollisionHitboxVisibility
 	}
 };
 
-inline SQmCollisionHitboxVisibility ResolveQmCollisionHitboxVisibility(const CConfig &Config, bool ReplayView)
+inline SQmCollisionHitboxVisibility ResolveQmCollisionHitboxVisibility(const CConfig &Config, bool ReplayView, bool Fng = false)
 {
 	const bool Enabled = Config.m_QmHitboxMode != 0;
 	const bool Legacy = !Enabled && Config.m_QmShowCollisionHitbox != 0;
+	const bool PlayerHitboxes = !ReplayView && !Fng;
 	return {
 		Legacy || (Enabled && Config.m_QmHitboxShowMap),
-		!ReplayView && Enabled && Config.m_QmHitboxShowTeeCollision,
-		!ReplayView && (Legacy || (Enabled && Config.m_QmHitboxShowTeeFreeze)),
+		PlayerHitboxes && Enabled && Config.m_QmHitboxShowTeeCollision,
+		PlayerHitboxes && (Legacy || (Enabled && Config.m_QmHitboxShowTeeFreeze)),
 		Legacy || (Enabled && Config.m_QmHitboxShowPickups),
-		!ReplayView && Enabled && Config.m_QmHitboxShowHammer,
-		Enabled && Config.m_QmHitboxShowProjectiles,
-		Enabled && Config.m_QmHitboxShowFreezeProjectiles,
+		PlayerHitboxes && Enabled && Config.m_QmHitboxShowHammer,
+		!Fng && Enabled && Config.m_QmHitboxShowProjectiles,
+		!Fng && Enabled && Config.m_QmHitboxShowFreezeProjectiles,
 	};
 }
 

@@ -23,6 +23,7 @@
 #include <engine/client.h>
 #include <engine/client/enums.h>
 #include <engine/client/updater.h>
+#include <engine/console.h>
 #include <engine/engine.h>
 #include <engine/external/regex.h>
 #include <engine/external/tinyexpr.h>
@@ -555,6 +556,35 @@ static bool IsValidQmClientPlaytimeId(const char *pClientId)
 		return false;
 	}
 	return true;
+}
+
+void CQmClient::OnConsoleInit()
+{
+	// toggle 和 reset 也通过配置命令写入。禁用期间仍允许查询原值。
+	const auto GuardSetting = [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
+		if(pResult->NumArguments() == 0 || !static_cast<CGameClient *>(pUserData)->IsFngServer())
+			pfnCallback(pResult, pCallbackUserData);
+	};
+	static constexpr const char *apSettings[] = {
+		"qm_weapon_trajectory", "qm_weapon_trajectory_gun", "qm_weapon_trajectory_ninja",
+		"qm_weapon_trajectory_color", "qm_weapon_trajectory_width", "qm_weapon_trajectory_alpha",
+		"qm_hitbox_show_tees", "qm_hitbox_show_weapons", "qm_hitbox_show_tee_collision", "qm_hitbox_show_tee_freeze",
+		"qm_hitbox_show_hammer", "qm_hitbox_show_projectiles", "qm_hitbox_show_freeze_projectiles",
+		"qm_hitbox_player_scope", "qm_hitbox_color_tee", "qm_hitbox_color_weapon", "qm_show_player_hit_boxes",
+		"qm_dynamic_fov", "qm_dynamic_fov_amount", "qm_dynamic_fov_smoothness",
+		"qm_show_others_ghosts", "qm_swap_ghosts", "qm_hide_frozen_ghosts", "qm_render_ghost_as_circle",
+		"qm_pred_ghosts_alpha", "qm_unpred_ghosts_alpha",
+		"qm_gores_auto_weapon_switch", "qm_gores_disable_if_weapons", "qm_gores_suppress_switch_anim",
+	};
+	for(const char *pName : apSettings)
+		Console()->Chain(pName, GuardSetting, GameClient());
+
+	// 始终传递松键，避免切换模式后残留按下状态。
+	const auto GuardKey = [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
+		if(pResult->GetInteger(0) == 0 || !static_cast<CGameClient *>(pUserData)->IsFngServer())
+			pfnCallback(pResult, pCallbackUserData);
+	};
+	Console()->Chain("+showweapontrajectory", GuardKey, GameClient());
 }
 
 void CQmClient::OnInit()

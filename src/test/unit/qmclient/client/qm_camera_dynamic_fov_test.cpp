@@ -157,3 +157,17 @@ TEST(QmDynamicFovZoom, PreexistingInvalidBaseIsNotReplacedByOlderState)
 			EXPECT_EQ(Effective, Base);
 	}
 }
+
+TEST(QmDynamicFovZoom, EnteringFngDropsSmoothedZoomImmediatelyAndKeepsTheBase)
+{
+	CDynamicFovZoom Zoom;
+	const float Base = 1.25f;
+	const float Previous = Zoom.Apply(Base, 2.0f);
+	const float Factor = QmCameraEffects::UpdateDynamicFovFactor(2.0f, 1.0f, 0.0f, 100, true);
+	EXPECT_FLOAT_EQ(Factor, 1.0f);
+	const float FngZoom = Zoom.Apply(Zoom.Remove(Previous), Factor);
+	EXPECT_FLOAT_EQ(FngZoom, Base);
+	EXPECT_FALSE(Zoom.Active());
+	EXPECT_FLOAT_EQ(QmCameraEffects::UpdateDynamicFovFactor(Factor, 3.0f, 0.1f, 0, true), 1.0f);
+	EXPECT_FLOAT_EQ(QmCameraEffects::UpdateDynamicFovFactor(Factor, 3.0f, 0.1f, 50, false), 2.0f);
+}

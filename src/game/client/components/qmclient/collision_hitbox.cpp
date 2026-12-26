@@ -785,7 +785,10 @@ void CCollisionHitbox::OnRender()
 		return;
 	}
 
-	const auto Visibility = ResolveQmCollisionHitboxVisibility(g_Config, GameClient()->ReplaySessionStatus().ViewMode());
+	const bool Fng = GameClient()->IsFngServer();
+	const auto Visibility = ResolveQmCollisionHitboxVisibility(g_Config, GameClient()->ReplaySessionStatus().ViewMode(), Fng);
+	if(Fng && !Visibility.m_MapBorders && !Visibility.m_ShieldPickups)
+		return;
 	const bool MapBordersReady = Visibility.m_MapBorders &&
 				     m_MapPreparation.Advance(Graphics()->ScreenRefreshRate(), [this] { return PrepareMap(); });
 	float SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1;

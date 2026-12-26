@@ -2,6 +2,7 @@
 
 #include <engine/map.h>
 
+#include <game/client/components/qmclient/water_hammer_indicator_logic.h>
 #include <game/collision.h>
 #include <game/gamecore.h>
 #include <game/layers.h>
@@ -50,6 +51,12 @@ namespace
 				std::memcpy(vWords.data(), vData.data(), vData.size() * sizeof(T));
 			m_vData.push_back(std::move(vWords));
 			return static_cast<int>(m_vData.size()) - 1;
+		}
+		void AddGroupV2(const CMapItemGroup &Group)
+		{
+			AddItem(MAPITEMTYPE_GROUP, 1, Group);
+			auto &vWords = m_vItems.back().m_vWords;
+			vWords.resize(vWords.size() - std::size(Group.m_aName));
 		}
 		void AddPoints(const std::vector<CEnvPoint> &vPoints)
 		{
@@ -166,7 +173,10 @@ namespace
 			m_Map.AddItem(MAPITEMTYPE_GROUP, 0, GameGroup);
 			m_QuadGroup.m_StartLayer = 1;
 			m_QuadGroup.m_NumLayers = static_cast<int>(m_vLayers.size());
-			m_Map.AddItem(MAPITEMTYPE_GROUP, 1, m_QuadGroup);
+			if(m_QuadGroup.m_Version == 2)
+				m_Map.AddGroupV2(m_QuadGroup);
+			else
+				m_Map.AddItem(MAPITEMTYPE_GROUP, 1, m_QuadGroup);
 			CMapItemLayerTilemap Game{};
 			Game.m_Version = 3;
 			Game.m_Layer.m_Type = LAYERTYPE_TILES;
@@ -491,14 +501,15 @@ TEST(QmAxiomQuadCollision, OutOfRangeQuadTuneZoneFallsBackToGlobalTuning)
 	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTuneZone(vec2(48, 48)), 0);
 }
 
-TEST(QmAxiomQuadCollision, NegativeEnvelopeTimeWrapsToSameGeometry)
+TEST(QmAxiomQuadCollision, NegativeTimeOutsideAnySegmentUsesLastKey)
 {
 	SQuadFixture F;
 	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {200, 0, 0, 0})});
 	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(0, 32), vec2(20, 64), Env)}});
 	F.Init();
 	F.m_Collision.SetQmAxiomQuadTime(-0.25);
-	EXPECT_TRUE(F.m_Collision.CheckPoint(160, 48));
+	EXPECT_TRUE(F.m_Collision.CheckPoint(210, 48));
+	EXPECT_FALSE(F.m_Collision.CheckPoint(160, 48));
 	F.m_Collision.SetQmAxiomQuadTime(0.75);
 	EXPECT_TRUE(F.m_Collision.CheckPoint(160, 48));
 }
@@ -522,4 +533,126 @@ TEST(QmAxiomQuadCollision, EnvelopeCurvesPositionCollisionAtQuarterCycle)
 		EXPECT_TRUE(F.m_Collision.CheckPoint(Curve.m_Offset + 1, 48));
 		EXPECT_FALSE(F.m_Collision.CheckPoint(Curve.m_Offset + 5, 48));
 	}
+}
+
+TEST(QmAxiomQuadCollision, ExplicitLayersShareNamesAndLegacyAliasesAreDisplayOnly)
+{
+	SQuadFixture F;
+	F.m_vLayers = {{"QDeath", {MakeQuad()}}, {"QUnHook", {MakeQuad()}}, {"DarkWater", {MakeQuad()}}, {"qLiVeFr", {MakeQuad()}}};
+	F.Init();
+	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTiles(vec2(48, 48)), std::vector<int>{TILE_LFREEZE});
+	EXPECT_EQ(qm_axiom::DisplayTile("qLiVeFr"), TILE_LFREEZE);
+	EXPECT_EQ(qm_axiom::DisplayTile("QUnLiveFr"), TILE_LUNFREEZE);
+	EXPECT_EQ(qm_axiom::DisplayTile("QDeep"), TILE_DFREEZE);
+	EXPECT_EQ(qm_axiom::DisplayTile("QUnDeep"), TILE_DUNFREEZE);
+	EXPECT_EQ(qm_axiom::DisplayTile("QKill"), TILE_DEATH);
+	EXPECT_EQ(qm_axiom::DisplayTile("QDeath"), TILE_DEATH);
+	EXPECT_EQ(qm_axiom::DisplayTile("QUnHook"), TILE_NOHOOK);
+	EXPECT_EQ(qm_axiom::DisplayTile("DarkWater"), 0);
+	EXPECT_EQ(qm_axiom::DisplayTile("QFr_water"), 0);
+}
+
+TEST(QmAxiomQuadCollision, FreezeUsesAxiomTriangleEdgesBeforeGroupClipping)
+{
+	SQuadFixture F;
+	F.m_QuadGroup.m_Version = 2;
+	F.m_QuadGroup.m_UseClipping = 1;
+	F.m_QuadGroup.m_ClipX = 40;
+	F.m_QuadGroup.m_ClipY = 32;
+	F.m_QuadGroup.m_ClipW = 24;
+	F.m_QuadGroup.m_ClipH = 32;
+	F.m_vLayers = {{"QFr", {MakeQuad()}}, {"QUnDeep", {MakeQuad()}}, {"QLiveFr", {MakeQuad()}}};
+	F.Init();
+	EXPECT_FALSE(F.m_Collision.HasQmAxiomQuadTile(vec2(39, 48), TILE_FREEZE));
+	EXPECT_TRUE(F.m_Collision.HasQmAxiomQuadTile(vec2(40, 48), TILE_FREEZE));
+	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTiles(vec2(48, 48)).size(), 3u);
+	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTile(vec2(64, 48)), TILE_FREEZE);
+	EXPECT_TRUE(F.m_Collision.GetQmAxiomQuadTiles(vec2(48, 64)).empty());
+	EXPECT_FALSE(F.m_Collision.HasQmAxiomQuadTile(vec2(48, 64), TILE_LFREEZE));
+	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTile(vec2(48, 64)), 0);
+}
+
+TEST(QmAxiomQuadCollision, StepAlphaIncludesEndKeyAndRewindsWithDisplay)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(4, {MakePoint(0, {1, 1, 1, 1}, CURVETYPE_STEP), MakePoint(500, {1, 1, 1, 0}, CURVETYPE_STEP), MakePoint(1000, {1, 1, 1, 0})});
+	CQuad Quad = MakeQuad();
+	Quad.m_ColorEnv = Env;
+	Quad.m_ColorEnvOffset = -100;
+	EXPECT_FALSE(qm_axiom::UseEntityColor(Quad));
+	for(auto &Color : Quad.m_aColors)
+		Color.a = 0;
+	EXPECT_TRUE(qm_axiom::UseEntityColor(Quad));
+	F.m_vLayers.push_back({"QFr", {Quad}});
+	F.Init();
+	qm_axiom::CQuadAnimation Display;
+	Display.Init(&F.m_Layers);
+	qm_axiom::CQuadAnimation::TSampleIndex Index;
+	const auto Tracks = Display.Register(Quad, Index);
+	const auto Check = [&](double Time, bool Active) {
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		Display.SetTime(Time);
+		EXPECT_EQ(F.m_Collision.HasQmAxiomQuadTile(vec2(48, 48), TILE_FREEZE), Active);
+		EXPECT_EQ(Display.Frame(Tracks).Visible(), Active);
+	};
+	Check(0.0, false);
+	Check(0.1, true);
+	Check(0.6, true);
+	Check(0.601, false);
+	Check(0.6, true);
+}
+
+TEST(QmAxiomQuadCollision, PenaltySamplingFindsMovingWaterUnderOtherQuadsOnlyWhileEnabled)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {200, 0, 0, 0})});
+	F.m_vLayers = {{"QFinish", {MakeQuad()}}, {"QDeep", {MakeQuad(vec2(32, 32), vec2(64, 64), Env)}}};
+	F.Init(false);
+	EXPECT_FALSE(QmIsWaterHammerPenaltyArea(F.m_Collision, vec2(48, 48)));
+	F.m_Collision.SetQmAxiomQuadCollision(true);
+	EXPECT_TRUE(QmIsWaterHammerPenaltyArea(F.m_Collision, vec2(48, 48)));
+	F.m_Collision.SetQmAxiomQuadTime(0.5);
+	EXPECT_FALSE(QmIsWaterHammerPenaltyArea(F.m_Collision, vec2(48, 48)));
+	EXPECT_TRUE(QmIsWaterHammerPenaltyAt(F.m_Collision, vec2(148, 48)));
+	F.m_Collision.SetQmAxiomQuadCollision(false);
+	EXPECT_FALSE(QmIsWaterHammerPenaltyAt(F.m_Collision, vec2(148, 48)));
+}
+
+TEST(QmAxiomQuadCollision, ConcaveWaterKeepsTheSameDiagonalForDrawingAndPrediction)
+{
+	SQuadFixture F;
+	auto Quad = MakeQuad();
+	Quad.m_aPoints[3] = ivec2(f2fx(40), f2fx(40));
+	F.m_vLayers.push_back({"QFr", {Quad}});
+	F.Init();
+	const auto aOrder = qm_axiom::DrawOrder(TILE_FREEZE);
+	// 图形接口的两个三角形共用提交的第一个和第四个点。
+	EXPECT_EQ(aOrder[0], 1);
+	EXPECT_EQ(aOrder[3], 2);
+	EXPECT_TRUE(F.m_Collision.HasQmAxiomQuadTile(vec2(46, 46), TILE_FREEZE));
+	EXPECT_FALSE(F.m_Collision.HasQmAxiomQuadTile(vec2(50, 50), TILE_FREEZE));
+}
+
+TEST(QmAxiomQuadCollision, InterleavedBezierAlphaReachesZeroAtTheKey)
+{
+	SQuadFixture F;
+	CMapItemEnvelope Envelope{};
+	Envelope.m_Version = CMapItemEnvelope::VERSION_TEEWORLDS_BEZIER;
+	Envelope.m_Channels = 4;
+	Envelope.m_NumPoints = 3;
+	F.m_vEnvelopes.push_back(Envelope);
+	std::array<CEnvPointBezier_upstream, 3> aPoints{};
+	static_cast<CEnvPoint &>(aPoints[0]) = MakePoint(0, {1, 1, 1, 1}, CURVETYPE_BEZIER);
+	static_cast<CEnvPoint &>(aPoints[1]) = MakePoint(500, {1, 1, 1, 0}, CURVETYPE_STEP);
+	static_cast<CEnvPoint &>(aPoints[2]) = MakePoint(1000, {1, 1, 1, 1});
+	aPoints[1].m_Bezier.m_aInTangentDeltaY[3] = f2fx(0.5f);
+	F.m_Map.AddItem(MAPITEMTYPE_ENVPOINTS, 0, aPoints);
+	F.m_vLayers.push_back({"QFr", {MakeQuad(vec2(32, 32), vec2(64, 64), -1, 0)}});
+	F.Init();
+	F.m_Collision.SetQmAxiomQuadTime(0.49);
+	EXPECT_TRUE(F.m_Collision.HasQmAxiomQuadTile(vec2(48, 48), TILE_FREEZE));
+	F.m_Collision.SetQmAxiomQuadTime(0.5);
+	EXPECT_FALSE(F.m_Collision.HasQmAxiomQuadTile(vec2(48, 48), TILE_FREEZE));
+	F.m_Collision.SetQmAxiomQuadTime(1.0);
+	EXPECT_TRUE(F.m_Collision.HasQmAxiomQuadTile(vec2(48, 48), TILE_FREEZE));
 }

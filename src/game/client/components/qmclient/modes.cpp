@@ -304,10 +304,27 @@ bool ShouldRenderGoresDebugRoute(bool Online, bool DebugRouteEnabled, bool Gores
 
 bool ShouldEnableQmMovingWaterTiles(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName)
 {
-	return QmTextContainsNoCase(pGameInfoGameType, "gores") ||
-	       QmTextContainsNoCase(pServerInfoGameType, "gores") ||
-	       QmTextContainsNoCase(pCommunityId, "axiom") ||
-	       QmTextContainsNoCase(pCommunityName, "axiom");
+	// 允许 DDNet Gores、axiom-cn 等修饰名，忽略其他单词里碰巧出现的子串。
+	const auto HasWord = [](const char *pText, const char *pWord) {
+		if(!pText)
+			return false;
+		const auto IsLetter = [](char C) { return (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z'); };
+		const int Length = str_length(pWord);
+		for(const char *pFound = str_find_nocase(pText, pWord); pFound; pFound = str_find_nocase(pFound + Length, pWord))
+		{
+			if((pFound == pText || !IsLetter(pFound[-1])) && !IsLetter(pFound[Length]))
+				return true;
+		}
+		return false;
+	};
+	// 直连时社区列表可能尚未就绪，只有明确的 Axiom 玩法名可以补足来源。
+	const bool MissingCommunity = (!pCommunityId || !pCommunityId[0]) && (!pCommunityName || !pCommunityName[0]);
+	const auto AxiomType = [](const char *pType) { return QmTextEqualsNoCase(pType, "AXRace") || QmTextEqualsNoCase(pType, "Axiom"); };
+	return (MissingCommunity && (AxiomType(pGameInfoGameType) || AxiomType(pServerInfoGameType))) ||
+	       HasWord(pGameInfoGameType, "gores") ||
+	       HasWord(pServerInfoGameType, "gores") ||
+	       HasWord(pCommunityId, "axiom") ||
+	       HasWord(pCommunityName, "axiom");
 }
 
 bool ServerPrefersTeeMenuSkin(const char *pGameInfoGameType, const char *pServerInfoGameType, const char *pCommunityId, const char *pCommunityName)

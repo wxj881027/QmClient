@@ -564,7 +564,7 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 		}
 		pMap->UnloadData(ImageItem->m_ImageName);
 		ShowWarning = ShowWarning || m_aTextures[i].IsNullTexture();
-		if(Live)
+		if(Live || CMapLoadTask::SliceExpired())
 			co_await std::suspend_always{};
 	}
 	if(ShowWarning)
@@ -593,7 +593,9 @@ void CMapImages::OnMapLoad()
 	PrewarmEntities();
 	const bool Live = Client()->State() == IClient::STATE_LOADING;
 	m_ImageLoad = LoadMapImages(pLayers, pMap, Live, Client()->GetCurrentMapPath());
-	if(!Live)
+	if(GameClient()->IsPreparingDemoMap())
+		GameClient()->PrepareDemoMapResources([this](auto Deadline) { return m_ImageLoad.RunUntil(Deadline); });
+	else if(!Live)
 		m_ImageLoad.Finish();
 }
 

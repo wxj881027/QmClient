@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <new>
 #include <stdexcept>
 
@@ -102,4 +103,38 @@ TEST(ConnectionResourcePreparation, NonConnectionPreparationKeepsExceptionBehavi
 	EXPECT_THROW(Preparation.TryPrepare([] { throw std::bad_alloc(); }, false), std::bad_alloc);
 	EXPECT_FALSE(Preparation.Failed());
 	EXPECT_FALSE(Preparation.NeedsCleanup());
+}
+
+TEST(DemoMapPreparation, IncompleteSlicesRenderBeforeResumingWithAFiniteDeadline)
+{
+	using TClock = std::chrono::steady_clock;
+	int Steps = 0;
+	int Frames = 0;
+	const auto Advance = [&](TClock::time_point Deadline) {
+		EXPECT_LT(Deadline, TClock::time_point::max());
+		EXPECT_EQ(Frames, Steps);
+		return ++Steps >= 3;
+	};
+	FinishDemoMapPreparation(std::chrono::milliseconds(2), Advance, [&] { ++Frames; });
+	EXPECT_EQ(Steps, 3);
+	EXPECT_EQ(Frames, 2);
+}
+
+TEST(DemoMapPreparation, ReadyOnFirstSliceNeedsNoExtraFrame)
+{
+	FinishDemoMapPreparation(std::chrono::milliseconds(2), [](auto) { return true; }, [] { ADD_FAILURE() << "Unexpected loading frame"; });
+}
+
+TEST(DemoMapPreparation, FailureStopsWorkWithoutRetryingOrPublishingAnotherFrame)
+{
+	int Steps = 0;
+	int Frames = 0;
+	const auto Advance = [&](auto) {
+		if(++Steps == 2)
+			throw std::bad_alloc();
+		return Steps > 2;
+	};
+	EXPECT_THROW(FinishDemoMapPreparation(std::chrono::milliseconds(2), Advance, [&] { ++Frames; }), std::bad_alloc);
+	EXPECT_EQ(Steps, 2);
+	EXPECT_EQ(Frames, 1);
 }
