@@ -399,61 +399,10 @@ void CPlayers::RenderHookCollLine(
 	const CScreenRect &ScreenRect,
 	const CNetObj_Character *pPrevChar,
 	const CNetObj_Character *pPlayerChar,
-	int ClientId)
+	int ClientId, bool PressedHookColl)
 {
-	if(GetQmFocusModeDecisions().m_HideGuideLines)
-		return;
-
-	const bool ManualHookCollVisible = GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] != 0;
-	if(GameClient()->m_TClient.ShouldHideGoresGuides(ManualHookCollVisible))
-		return;
-
-	// TClient
-	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsVolleyBall)
-		return;
-
 	dbg_assert(in_range(ClientId, MAX_CLIENTS - 1), "invalid client id (%d)", ClientId);
-
-	if(!GameClient()->m_GameInfo.m_AllowHookColl)
-		return;
-
-	bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
-
-#if defined(CONF_VIDEORECORDER)
-	if(IVideo::Current() && !g_Config.m_ClVideoShowHookCollOther && !Local)
-		return;
-#endif
-
-	bool Aim = (pPlayerChar->m_PlayerFlags & PLAYERFLAG_AIM);
-	if(!Client()->ServerCapAnyPlayerFlag())
-	{
-		for(int i = 0; i < NUM_DUMMIES; i++)
-		{
-			if(ClientId == GameClient()->m_aLocalIds[i])
-			{
-				Aim = GameClient()->m_Controls.m_aShowHookColl[i];
-				break;
-			}
-		}
-	}
-
-	if(GameClient()->PredictDummy() && g_Config.m_ClDummyCopyMoves && GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId)
-		Aim = false; // don't use unpredicted with copy moves
-
-	bool AlwaysRenderHookColl = (Local ? g_Config.m_ClShowHookCollOwn : g_Config.m_ClShowHookCollOther) == 2;
-	bool RenderHookCollPlayer = Aim && (Local ? g_Config.m_ClShowHookCollOwn : g_Config.m_ClShowHookCollOther) > 0;
-	if(Local && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-		RenderHookCollPlayer = GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] && g_Config.m_ClShowHookCollOwn > 0;
-
-	if(GameClient()->PredictDummy() && g_Config.m_ClDummyCopyMoves &&
-		GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] &&
-		Client()->State() != IClient::STATE_DEMOPLAYBACK)
-	{
-		RenderHookCollPlayer = g_Config.m_ClShowHookCollOther > 0;
-	}
-
-	if(!AlwaysRenderHookColl && !RenderHookCollPlayer)
-		return;
+	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 
 	// 完全透明的提示线无需执行后面的钩子模拟。
 	float Alpha = 1.0f;
@@ -669,7 +618,6 @@ void CPlayers::RenderHookCollLine(
 		   // add a line from the player to the start position to prevent a visual gap
 		   vLineSegments.emplace_back(Position, Position + StartOffset);
 
-		   const bool PressedHookColl = AlwaysRenderHookColl && RenderHookCollPlayer;
 		   if(PressedHookColl)
 		   {
 			   // 按下 +showhookcoll 时的辅助线颜色：
@@ -868,13 +816,12 @@ void CPlayers::RenderPlayer(
 	const CNetObj_Character *pPrevChar,
 	const CNetObj_Character *pPlayerChar,
 	CQmTeeRenderOverride &Tee,
+	const SQmFocusModeDecisions &Focus,
 	int ClientId,
 	float Intra,
 	std::optional<float> AttackTimeOverride,
 	bool PredictWeaponsForOverride)
 {
-	// 禅模式判定只取一次，避免在逐玩家渲染路径里重复解析配置。
-	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 	CNetObj_Character Prev;
 	CNetObj_Character Player;
 	Prev = *pPrevChar;
@@ -1450,13 +1397,12 @@ void CPlayers::RenderPlayerGhost(
 	const CNetObj_Character *pPrevChar,
 	const CNetObj_Character *pPlayerChar,
 	const CTeeRenderInfo *pRenderInfo,
+	const SQmFocusModeDecisions &Focus,
 	int ClientId,
 	float Intra,
 	std::optional<float> AttackTimeOverride,
 	bool PredictWeaponsForOverride)
 {
-	// 禅模式判定只取一次，避免在逐玩家渲染路径里重复解析配置。
-	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 	CNetObj_Character Prev;
 	CNetObj_Character Player;
 	Prev = *pPrevChar;
@@ -1995,17 +1941,70 @@ void CPlayers::OnRender()
 					      GameClient()->m_FastPractice.PracticeIntraTick() / TickSpeed);
 	};
 
-	// 只检查一次快照和练习角色。钩子与正身共用本帧结果，空槽无需构造皮肤。
+	const CScreenRect ScreenRect = Graphics()->GetScreen();
+	CScreenRect PlayerScreenRect = ScreenRect;
+	// 保留高速移动和镜头滚动时用的边缘余量。
+	PlayerScreenRect.Expand(100.0f);
+	const int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
+	const auto &SpecInfo = GameClient()->m_Snap.m_SpecInfo;
+	const bool FollowingPlayer = SpecInfo.m_Active && SpecInfo.m_SpectatorId != SPEC_FREEVIEW;
+	const int RenderLastId = FollowingPlayer ? SpecInfo.m_SpectatorId : LocalClientId;
+	CQmPlayerRenderList Draws(LocalClientId, RenderLastId, g_Config.m_QmShowOthersGhosts && g_Config.m_QmSwapGhosts);
+
+	const auto Focus = GetQmFocusModeDecisions();
+	const bool DemoPlayback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	SQmHookCollDisplay Guides;
+	Guides.m_LocalId = LocalClientId;
+	Guides.m_Manual = GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] != 0;
+	Guides.m_DemoPlayback = DemoPlayback;
+	if(GameClient()->m_GameInfo.m_AllowHookColl && !Focus.m_HideGuideLines &&
+		!GameClient()->m_TClient.ShouldHideGoresGuides(Guides.m_Manual))
+	{
+		Guides.m_Own = g_Config.m_ClShowHookCollOwn;
+		Guides.m_Other = g_Config.m_ClShowHookCollOther;
+#if defined(CONF_VIDEORECORDER)
+		if(IVideo::Current() && !g_Config.m_ClVideoShowHookCollOther)
+			Guides.m_Other = 0;
+#endif
+		if(g_Config.m_ClDummyCopyMoves && GameClient()->PredictDummy())
+			Guides.m_CopyMovesId = GameClient()->m_aLocalIds[!g_Config.m_ClDummy];
+	}
+	const bool ShowGuides = Guides.m_Own || Guides.m_Other;
+	const bool HasPlayerFlags = ShowGuides && Client()->ServerCapAnyPlayerFlag();
+	const auto GuideFor = [&](int ClientId, const CGameClient::CClientData &ClientData) {
+		if(!ShowGuides || ClientData.m_IsVolleyBall)
+			return EQmHookGuide::HIDDEN;
+		bool Aim = (ClientData.m_RenderCur.m_PlayerFlags & PLAYERFLAG_AIM) != 0;
+		if(!HasPlayerFlags)
+		{
+			for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
+			{
+				if(GameClient()->m_aLocalIds[Dummy] == ClientId)
+				{
+					Aim = GameClient()->m_Controls.m_aShowHookColl[Dummy] != 0;
+					break;
+				}
+			}
+		}
+		return Guides.Resolve(ClientId, Aim);
+	};
+
+	// 暂停旁观者不一定有活跃角色，先收集可见位置，再检查角色可用性。
+	int aSpectators[MAX_CLIENTS];
+	int NumSpectators = 0;
 	CNetObj_Character aRenderCurForTee[MAX_CLIENTS];
 	const bool IsTeamPlay = GameClient()->IsTeamPlay();
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
-		if(!IsRenderableClient(i))
-		{
-			m_aRenderInfo[i].SetSource(nullptr);
-			continue;
-		}
 		const auto &ClientData = GameClient()->m_aClients[i];
+		if(ClientData.m_SpecCharPresent && ScreenRect.Inside(ClientData.m_SpecChar))
+			aSpectators[NumSpectators++] = i;
+		if(!IsRenderableClient(i))
+			continue;
+		if(!Draws.Add(i, ClientData.m_RenderCur.m_HookState, PlayerScreenRect.Inside(ClientData.m_RenderPos), GuideFor(i, ClientData)))
+			continue;
+
+		// 只为这次绘制需要的角色绑定皮肤，后续只访问列表中的正身和钩子。
 		m_aRenderInfo[i].SetSource(&ClientData.m_RenderInfo);
 		int Flags = 0;
 		aRenderCurForTee[i] = ClientData.m_RenderCur;
@@ -2076,32 +2075,16 @@ void CPlayers::OnRender()
 		}
 	}
 
-	// get screen edges to avoid rendering offscreen
-	const CScreenRect ScreenRect = Graphics()->GetScreen();
-	// 扩展 Tee 的可见区域，避免高速移动或镜头滚动时在屏幕边缘突然弹出。
-	constexpr float BorderBuffer = 100.0f;
-	CScreenRect PlayerScreenRect = ScreenRect;
-	PlayerScreenRect.Expand(BorderBuffer);
-
-	// render everyone else's hook, then our own
-	const int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
+	for(const int ClientId : Draws.Hooks())
 	{
-		if(ClientId == LocalClientId || !m_aRenderInfo[ClientId].Get())
-		{
-			continue;
-		}
-		RenderHook(ScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &GameClient()->m_aClients[ClientId].m_RenderCur, m_aRenderInfo[ClientId].Get(), ClientId);
+		const auto &ClientData = GameClient()->m_aClients[ClientId];
+		RenderHook(ScreenRect, &ClientData.m_RenderPrev, &ClientData.m_RenderCur, m_aRenderInfo[ClientId].Get(), ClientId);
 	}
-	if(in_range(LocalClientId, MAX_CLIENTS - 1) && m_aRenderInfo[LocalClientId].Get())
+	if(Draws.LocalHook())
 	{
-		const CGameClient::CClientData *pLocalClientData = &GameClient()->m_aClients[LocalClientId];
-		RenderHook(ScreenRect, &pLocalClientData->m_RenderPrev, &pLocalClientData->m_RenderCur, m_aRenderInfo[LocalClientId].Get(), LocalClientId);
+		const auto &ClientData = GameClient()->m_aClients[LocalClientId];
+		RenderHook(ScreenRect, &ClientData.m_RenderPrev, &ClientData.m_RenderCur, m_aRenderInfo[LocalClientId].Get(), LocalClientId);
 	}
-
-	// Render everyone else's tee, then either our own or the tee we are spectating.
-	const bool FollowingPlayer = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW && GameClient()->m_Snap.m_SpecInfo.m_Active;
-	const int RenderLastId = FollowingPlayer ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : LocalClientId;
 
 	// 旁观/暂停玩家自身的 Tee 不随快照下发，用 x_spec 幽灵画在其旁观位置上，
 	// 否则玩家进入旁观后在世界里完全不可见。皮肤与渲染信息本帧内不变。
@@ -2111,20 +2094,15 @@ void CPlayers::OnRender()
 		SpectatorTeeRenderInfo()->TeeRenderInfo().Valid();
 	if(SpectatorTeeRenderable)
 	{
-		// render spectating players
-		for(const auto &Client : GameClient()->m_aClients)
+		for(int Index = 0; Index < NumSpectators; ++Index)
 		{
-			if(!Client.m_SpecCharPresent)
-				continue;
-
+			const auto &Client = GameClient()->m_aClients[aSpectators[Index]];
 			const int ClientId = Client.ClientId();
 			float Alpha = (GameClient()->IsOtherTeam(ClientId) || ClientId < 0) ? g_Config.m_ClShowOthersAlpha / 100.f : 1.f;
 			if(ClientId == -2) // ghost
 			{
 				Alpha = g_Config.m_ClRaceGhostAlpha / 100.f;
 			}
-			if(!ScreenRect.Inside(Client.m_SpecChar))
-				continue;
 			// 只在开启功能时查询水域，透明度与名牌保持一致。
 			Alpha = ResolveQmPausedSpectatorAlpha(
 				g_Config.m_QmPausedSpectatorFade != 0,
@@ -2136,48 +2114,31 @@ void CPlayers::OnRender()
 		}
 	}
 
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
+	const bool ShowGhosts = g_Config.m_QmShowOthersGhosts && !SpecInfo.m_Active && !DemoPlayback &&
+				!(g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen);
+	const bool HideFrozenGhosts = g_Config.m_QmHideFrozenGhosts && !g_Config.m_QmSwapGhosts;
+	for(const auto &Draw : Draws.Players())
 	{
-		if(ClientId == RenderLastId || !m_aRenderInfo[ClientId].Get())
-		{
+		const int ClientId = Draw.m_ClientId;
+		const auto &ClientData = GameClient()->m_aClients[ClientId];
+		if(Draw.m_Guide != EQmHookGuide::HIDDEN)
+			RenderHookCollLine(ScreenRect, &ClientData.m_RenderPrev, &ClientData.m_RenderCur, ClientId, Draw.m_Guide == EQmHookGuide::PRESSED);
+		if(!Draw.m_Tee)
 			continue;
-		}
 
-		RenderHookCollLine(ScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &GameClient()->m_aClients[ClientId].m_RenderCur, ClientId);
-
-		if(!PlayerScreenRect.Inside(GameClient()->m_aClients[ClientId].m_RenderPos))
-		{
-			if(!(g_Config.m_QmShowOthersGhosts && g_Config.m_QmSwapGhosts))
-				continue;
-		}
-
-		bool Frozen = (GameClient()->m_aClients[ClientId].m_FreezeEnd > 0) && g_Config.m_QmHideFrozenGhosts;
-		bool RenderGhost = true;
-		if(g_Config.m_QmHideFrozenGhosts && Frozen && g_Config.m_QmShowOthersGhosts)
-		{
-			if(!g_Config.m_QmSwapGhosts)
-				RenderGhost = false;
-		}
-		if(g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen && g_Config.m_QmShowOthersGhosts)
-		{
-			RenderGhost = false;
-		}
-
-		bool Spec = GameClient()->m_Snap.m_SpecInfo.m_Active;
-
-		// If we are frozen and hiding frozen ghosts and not swapping render only the regular player
 		const auto AttackTime = PracticeAttackTime(ClientId);
-		if(RenderGhost && g_Config.m_QmShowOthersGhosts && !Spec && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-			RenderPlayerGhost(&GameClient()->m_aClients[ClientId].m_RenderPrev, &aRenderCurForTee[ClientId], m_aRenderInfo[ClientId].Get(), ClientId, 0.0f, AttackTime, true);
+		if(ShowGhosts && !(HideFrozenGhosts && ClientData.m_FreezeEnd > 0))
+			RenderPlayerGhost(&ClientData.m_RenderPrev, &aRenderCurForTee[ClientId], m_aRenderInfo[ClientId].Get(), Focus, ClientId, 0.0f, AttackTime, true);
 
-		RenderPlayer(PlayerScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &aRenderCurForTee[ClientId], m_aRenderInfo[ClientId], ClientId, 0.0f, AttackTime, true);
+		RenderPlayer(PlayerScreenRect, &ClientData.m_RenderPrev, &aRenderCurForTee[ClientId], m_aRenderInfo[ClientId], Focus, ClientId, 0.0f, AttackTime, true);
 	}
-	if(in_range(RenderLastId, MAX_CLIENTS - 1) && m_aRenderInfo[RenderLastId].Get())
+	if(const auto &Last = Draws.LastPlayer())
 	{
 		const CGameClient::CClientData *pClientData = &GameClient()->m_aClients[RenderLastId];
-		RenderHookCollLine(ScreenRect, &pClientData->m_RenderPrev, &pClientData->m_RenderCur, RenderLastId);
+		if(Last->m_Guide != EQmHookGuide::HIDDEN)
+			RenderHookCollLine(ScreenRect, &pClientData->m_RenderPrev, &pClientData->m_RenderCur, RenderLastId, Last->m_Guide == EQmHookGuide::PRESSED);
 		RenderWeaponTrajectory(&pClientData->m_RenderPrev, &pClientData->m_RenderCur, RenderLastId);
-		RenderPlayer(PlayerScreenRect, &pClientData->m_RenderPrev, &aRenderCurForTee[RenderLastId], m_aRenderInfo[RenderLastId], RenderLastId, 0.0f, PracticeAttackTime(RenderLastId), true);
+		RenderPlayer(PlayerScreenRect, &pClientData->m_RenderPrev, &aRenderCurForTee[RenderLastId], m_aRenderInfo[RenderLastId], Focus, RenderLastId, 0.0f, PracticeAttackTime(RenderLastId), true);
 	}
 }
 

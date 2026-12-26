@@ -221,6 +221,44 @@ TEST(QmHookCollIntersection, EmptyAndZeroLengthSegmentsLeaveOutputsUntouched)
 	EXPECT_EQ(PositionReads, 0);
 }
 
+TEST(QmHookCollVisibility, ManualLocalAndRemoteAimKeepSeparatePressedColors)
+{
+	SQmHookCollDisplay Display;
+	Display.m_LocalId = 3;
+	Display.m_Own = 1;
+	Display.m_Other = 2;
+	EXPECT_EQ(Display.Resolve(3, true), EQmHookGuide::HIDDEN);
+	EXPECT_EQ(Display.Resolve(4, true), EQmHookGuide::PRESSED);
+	EXPECT_EQ(Display.Resolve(4, false), EQmHookGuide::NORMAL);
+	Display.m_Manual = true;
+	EXPECT_EQ(Display.Resolve(3, false), EQmHookGuide::NORMAL);
+	Display.m_Own = 2;
+	Display.m_Other = 0;
+	EXPECT_EQ(Display.Resolve(3, false), EQmHookGuide::PRESSED);
+	EXPECT_EQ(Display.Resolve(4, true), EQmHookGuide::HIDDEN);
+	Display.m_DemoPlayback = true;
+	EXPECT_EQ(Display.Resolve(3, false), EQmHookGuide::NORMAL);
+	EXPECT_EQ(Display.Resolve(3, true), EQmHookGuide::PRESSED);
+}
+
+TEST(QmHookCollVisibility, CopyMovesUsesManualGuideOnlyDuringLivePlay)
+{
+	SQmHookCollDisplay Display;
+	Display.m_LocalId = 0;
+	Display.m_CopyMovesId = 1;
+	Display.m_Other = 1;
+	EXPECT_EQ(Display.Resolve(1, true), EQmHookGuide::HIDDEN);
+	EXPECT_EQ(Display.Resolve(2, true), EQmHookGuide::NORMAL);
+	Display.m_Manual = true;
+	EXPECT_EQ(Display.Resolve(1, false), EQmHookGuide::NORMAL);
+	Display.m_Other = 2;
+	EXPECT_EQ(Display.Resolve(1, false), EQmHookGuide::PRESSED);
+	Display.m_DemoPlayback = true;
+	EXPECT_EQ(Display.Resolve(1, true), EQmHookGuide::NORMAL);
+	Display.m_Other = 1;
+	EXPECT_EQ(Display.Resolve(1, true), EQmHookGuide::HIDDEN);
+}
+
 TEST(QmHookCollVisibility, TracksHookAndLegacyTeleportInputsAcrossMaps)
 {
 	CQmHookCollVisibility Visibility;

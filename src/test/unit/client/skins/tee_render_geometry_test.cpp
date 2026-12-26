@@ -53,6 +53,56 @@ namespace
 	};
 }
 
+TEST(PlayerRenderList, OffscreenHookNeedsAHandButAnIncomingGuideNeedsNoSkin)
+{
+	CQmPlayerRenderList List(1, 1, false);
+	EXPECT_FALSE(List.Add(0, 0, false, EQmHookGuide::HIDDEN));
+	EXPECT_TRUE(List.Add(2, 1, false, EQmHookGuide::HIDDEN));
+	EXPECT_FALSE(List.Add(3, -1, false, EQmHookGuide::PRESSED));
+	ASSERT_EQ(List.Hooks().size(), 1u);
+	EXPECT_EQ(List.Hooks()[0], 2);
+	EXPECT_FALSE(List.LocalHook());
+	ASSERT_EQ(List.Players().size(), 1u);
+	EXPECT_EQ(List.Players()[0].m_ClientId, 3);
+	EXPECT_EQ(List.Players()[0].m_Guide, EQmHookGuide::PRESSED);
+	EXPECT_FALSE(List.Players()[0].m_Tee);
+	EXPECT_FALSE(List.LastPlayer());
+}
+
+TEST(PlayerRenderList, HooksEndWithLocalAndBodiesEndWithSpectatedPlayer)
+{
+	CQmPlayerRenderList List(1, 2, false);
+	EXPECT_TRUE(List.Add(0, 1, true, EQmHookGuide::NORMAL));
+	EXPECT_TRUE(List.Add(1, 1, true, EQmHookGuide::HIDDEN));
+	EXPECT_TRUE(List.Add(2, 1, false, EQmHookGuide::PRESSED));
+	EXPECT_TRUE(List.Add(3, 0, true, EQmHookGuide::HIDDEN));
+	ASSERT_EQ(List.Hooks().size(), 2u);
+	EXPECT_EQ(List.Hooks()[0], 0);
+	EXPECT_EQ(List.Hooks()[1], 2);
+	EXPECT_TRUE(List.LocalHook());
+	ASSERT_EQ(List.Players().size(), 3u);
+	EXPECT_EQ(List.Players()[0].m_ClientId, 0);
+	EXPECT_EQ(List.Players()[1].m_ClientId, 1);
+	EXPECT_EQ(List.Players()[2].m_ClientId, 3);
+	ASSERT_TRUE(List.LastPlayer());
+	EXPECT_EQ(List.LastPlayer()->m_ClientId, 2);
+	EXPECT_TRUE(List.LastPlayer()->m_Tee);
+	EXPECT_EQ(List.LastPlayer()->m_Guide, EQmHookGuide::PRESSED);
+}
+
+TEST(PlayerRenderList, SwappedGhostsKeepAllOffscreenBodiesEvenInFreeview)
+{
+	CQmPlayerRenderList List(-1, -1, true);
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		ASSERT_TRUE(List.Add(Id, 1, false, EQmHookGuide::HIDDEN));
+	ASSERT_EQ(List.Players().size(), static_cast<size_t>(MAX_CLIENTS));
+	ASSERT_EQ(List.Hooks().size(), static_cast<size_t>(MAX_CLIENTS));
+	EXPECT_EQ(List.Hooks().back(), MAX_CLIENTS - 1);
+	EXPECT_TRUE(List.Players().back().m_Tee);
+	EXPECT_FALSE(List.LocalHook());
+	EXPECT_FALSE(List.LastPlayer());
+}
+
 TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
 {
 	CQmTeeRenderOverride Tee;
