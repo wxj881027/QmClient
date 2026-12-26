@@ -2970,7 +2970,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	const bool CanHideBlockWordsMessage = ShouldHideBlockWordsMessage(BlockWordsAction, true, ClientId, IsLocalBlockWordsClient, Team);
 	ReloadWordFilterFile(false, false);
 	ReloadWordFilterFile(true, false);
-	const bool UsePublicWords = g_Config.m_QmPublicBlockWords && !m_PublicWords.State().Words().empty() &&
+	const bool UsePublicWords = g_Config.m_QmPublicBlockWords && m_PublicWords.State().HasWords() &&
 				    QmPublicWordFilter::IsIncomingPlayerChat(ClientId, IsLocalBlockWordsClient, Team == TEAM_WHISPER_SEND, Client()->State() == IClient::STATE_DEMOPLAYBACK);
 	if((UsePublicWords || (g_Config.m_QmBlockWordsEnabled && (g_Config.m_QmBlockWordsList[0] != '\0' || !m_BlockWordsFile.Words().empty()))) &&
 		(BlockWordsAction == EBlockWordsAction::REPLACE || CanHideBlockWordsMessage))
