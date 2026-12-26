@@ -737,6 +737,95 @@ TEST_F(MapCoversPipeline, FailedComposeKeepsTheCacheUntilCooldownPreparationSucc
 	Reset(Covers);
 }
 
+TEST_F(MapCoversPipeline, QueuedDownloadingAndCoolingUrlsDoNotAllocateOnAnotherLookup)
+{
+	using ERole = CQmMapCovers::ERole;
+	CQmMapCovers Covers(CreateResponse);
+	const auto Candidate = Url("repeated_lookup", 0);
+	CQmMapCovers::SImage Image;
+	const auto ExpectPending = [&](ERole Role) {
+		bool Found;
+		bool Allocated;
+		{
+			CPredictionAllocationFailure Failure;
+			Found = Covers.Get(Candidate.c_str(), Role, &Image);
+			Allocated = Failure.Triggered();
+		}
+		EXPECT_FALSE(Found);
+		EXPECT_FALSE(Allocated);
+	};
+	ASSERT_FALSE(Get(Covers, Candidate, Image));
+	ExpectPending(ERole::ROW);
+	Update(Covers);
+	ASSERT_EQ(m_Http.m_Count, 1u);
+	ExpectPending(ERole::ROW);
+	ExpectPending(ERole::SUMMARY);
+	ASSERT_NO_FATAL_FAILURE(m_Http.m_apRequests[0]->Finish(m_Png, false));
+	Update(Covers);
+	ASSERT_FALSE(Covers.Loading());
+	ExpectPending(ERole::DETAILS);
+	Update(Covers, 122.0f);
+	EXPECT_FALSE(Get(Covers, Candidate, Image));
+	EXPECT_TRUE(Covers.Loading());
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, ReadyCoverCanBeReusedWithoutAllocatingAKey)
+{
+	CQmMapCovers Covers(CreateResponse);
+	const auto Candidate = Url("cached_cover", 1);
+	ASSERT_NO_FATAL_FAILURE(MakeReady(Covers, Candidate));
+	CQmMapCovers::SImage First, Next;
+	ASSERT_TRUE(Get(Covers, Candidate, First));
+	bool Found;
+	bool Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Found = Get(Covers, Candidate, Next);
+		Allocated = Failure.Triggered();
+	}
+	EXPECT_TRUE(Found);
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(Next.m_Texture.Id(), First.m_Texture.Id());
+	EXPECT_FALSE(Covers.Loading());
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	Reset(Covers);
+}
+
+TEST_F(MapCoversPipeline, SummaryEvictionRetriesIndependentlyAndKeepsTheRowForTheSameUrl)
+{
+	CQmMapCovers Covers(CreateResponse);
+	const auto FirstUrl = Url("summary", 0);
+	ASSERT_NO_FATAL_FAILURE(MakeReady(Covers, FirstUrl));
+	CQmMapCovers::SImage Row, Image;
+	ASSERT_TRUE(Get(Covers, FirstUrl, Row));
+	for(size_t Index = 0; Index < 3; ++Index)
+	{
+		const auto Candidate = Url("summary", Index);
+		ASSERT_NO_FATAL_FAILURE(WriteCache(Candidate));
+		ASSERT_FALSE(Covers.Get(Candidate.c_str(), CQmMapCovers::ERole::SUMMARY, &Image));
+		Update(Covers);
+		m_Engine.CompleteJobs();
+		m_Graphics.m_RefuseUnload = Index == 2;
+		Update(Covers);
+		ASSERT_TRUE(Covers.Get(Candidate.c_str(), CQmMapCovers::ERole::SUMMARY, &Image));
+		EXPECT_NE(Image.m_Texture.Id(), Row.m_Texture.Id());
+	}
+	EXPECT_TRUE(Covers.Loading());
+	m_Graphics.m_RefuseUnload = false;
+	Update(Covers);
+	EXPECT_FALSE(Covers.Loading());
+	EXPECT_EQ(m_Graphics.m_Unloads, 1);
+	EXPECT_EQ(m_Graphics.m_Uploads, 4u);
+	ASSERT_TRUE(Get(Covers, FirstUrl, Image));
+	EXPECT_EQ(Image.m_Texture.Id(), Row.m_Texture.Id());
+	EXPECT_FALSE(Covers.Get(FirstUrl.c_str(), CQmMapCovers::ERole::SUMMARY, &Image));
+	Covers.Shutdown(&m_Graphics);
+	EXPECT_EQ(m_Graphics.m_Unloads, 4);
+	EXPECT_FALSE(Covers.Loading());
+	Reset(Covers);
+}
+
 TEST_F(MapCoversPipeline, ExistingDownloadJobAndUploadBudgetsRemainInForce)
 {
 	CQmMapCovers Covers(CreateResponse);

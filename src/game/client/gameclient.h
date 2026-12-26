@@ -1175,10 +1175,8 @@ public:
 
 	// 钩子碰撞线模拟会以「每 tick 一次」的频率调用 IntersectCharacter，而它每次都要遍历
 	// MAX_CLIENTS 个客户端并读取 m_aClients[i]（CClientData 步长上万字节，几乎每次迭代都会
-	// cache miss）。这些数据在两次渲染之间不会变化，因此在 CPlayers::OnRender 开头预处理成
-	// 紧凑数组，让热循环变成对连续内存的线性扫描。取值与直接读原始字段逐位一致。
-	// 调用约定：IntersectCharacter 只能由 CPlayers::OnRender 路径调用（当前唯一调用点），
-	// 以保证缓存已在本帧被刷新。
+	// cache miss）。CPlayers::OnRender 开头失效名单，第一次 IntersectCharacter 查询才把
+	// 本轮绘制所需的目标整理成紧凑数组，后续玩家和线段共享。
 	struct SHookCollTarget
 	{
 		vec2 m_Pos;

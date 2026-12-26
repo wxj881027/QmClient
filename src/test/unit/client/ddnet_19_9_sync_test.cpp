@@ -10,28 +10,48 @@
 
 #include <algorithm>
 #include <array>
+#include <new>
 #include <string>
 
 TEST(QmHookCollCandidates, ReusesTargetsForEverySimulatedSegmentAndPreservesOrder)
 {
 	CQmHookCollCandidates Cache;
+	int Preparations = 0;
+	const auto Prepare = [&] { ++Preparations; };
 	int Checks = 0;
 	const auto Eligible = [&](int Id) {
 		++Checks;
 		return Id == 1 || Id == 3 || Id == 7;
 	};
 	const std::vector<int> Expected = {1, 7};
-	EXPECT_EQ(Cache.Get(3, Eligible), Expected);
+	Cache.Reset();
+	Cache.Reset();
+	EXPECT_EQ(Preparations, 0);
+	EXPECT_EQ(Cache.Get(3, Prepare, Eligible), Expected);
 	const int FirstChecks = Checks;
 	for(int Tick = 0; Tick < 250; ++Tick)
-		EXPECT_EQ(Cache.Get(3, Eligible), Expected);
+		EXPECT_EQ(Cache.Get(3, Prepare, Eligible), Expected);
 	EXPECT_EQ(Checks, FirstChecks);
-	EXPECT_EQ(Cache.Get(1, Eligible), (std::vector<int>{3, 7}));
+	EXPECT_EQ(Cache.Get(1, Prepare, Eligible), (std::vector<int>{3, 7}));
 	EXPECT_GT(Checks, FirstChecks);
+	EXPECT_EQ(Preparations, 1);
 	Cache.Reset();
-	EXPECT_EQ(Cache.Get(3, [](int Id) { return Id == 8; }), (std::vector<int>{8}));
+	EXPECT_EQ(Cache.Get(3, Prepare, [](int Id) { return Id == 8; }), (std::vector<int>{8}));
+	EXPECT_EQ(Preparations, 2);
 	Cache.Reset();
-	EXPECT_TRUE(Cache.Get(3, [](int) { return false; }).empty());
+	EXPECT_TRUE(Cache.Get(3, Prepare, [](int) { return false; }).empty());
+	EXPECT_EQ(Preparations, 3);
+}
+
+TEST(QmHookCollCandidates, InterruptedFramePreparationDoesNotPublishThePreviousTargets)
+{
+	CQmHookCollCandidates Cache;
+	int Target = 2;
+	const auto Eligible = [&](int Id) { return Id == Target; };
+	EXPECT_EQ(Cache.Get(0, [] {}, Eligible), (std::vector<int>{2}));
+	Cache.Reset();
+	EXPECT_THROW(Cache.Get(0, [] { throw std::bad_alloc(); }, Eligible), std::bad_alloc);
+	EXPECT_EQ(Cache.Get(0, [&] { Target = 4; }, Eligible), (std::vector<int>{4}));
 }
 
 TEST(QmHookCollGeometry, ReusedScratchPreservesSegmentAndCornerOrder)
@@ -199,6 +219,44 @@ TEST(QmHookCollIntersection, EmptyAndZeroLengthSegmentsLeaveOutputsUntouched)
 	EXPECT_EQ(Hit, vec2(10, 20));
 	EXPECT_EQ(Player, vec2(30, 40));
 	EXPECT_EQ(PositionReads, 0);
+}
+
+TEST(QmHookCollVisibility, ManualLocalAndRemoteAimKeepSeparatePressedColors)
+{
+	SQmHookCollDisplay Display;
+	Display.m_LocalId = 3;
+	Display.m_Own = 1;
+	Display.m_Other = 2;
+	EXPECT_EQ(Display.Resolve(3, true), EQmHookGuide::HIDDEN);
+	EXPECT_EQ(Display.Resolve(4, true), EQmHookGuide::PRESSED);
+	EXPECT_EQ(Display.Resolve(4, false), EQmHookGuide::NORMAL);
+	Display.m_Manual = true;
+	EXPECT_EQ(Display.Resolve(3, false), EQmHookGuide::NORMAL);
+	Display.m_Own = 2;
+	Display.m_Other = 0;
+	EXPECT_EQ(Display.Resolve(3, false), EQmHookGuide::PRESSED);
+	EXPECT_EQ(Display.Resolve(4, true), EQmHookGuide::HIDDEN);
+	Display.m_DemoPlayback = true;
+	EXPECT_EQ(Display.Resolve(3, false), EQmHookGuide::NORMAL);
+	EXPECT_EQ(Display.Resolve(3, true), EQmHookGuide::PRESSED);
+}
+
+TEST(QmHookCollVisibility, CopyMovesUsesManualGuideOnlyDuringLivePlay)
+{
+	SQmHookCollDisplay Display;
+	Display.m_LocalId = 0;
+	Display.m_CopyMovesId = 1;
+	Display.m_Other = 1;
+	EXPECT_EQ(Display.Resolve(1, true), EQmHookGuide::HIDDEN);
+	EXPECT_EQ(Display.Resolve(2, true), EQmHookGuide::NORMAL);
+	Display.m_Manual = true;
+	EXPECT_EQ(Display.Resolve(1, false), EQmHookGuide::NORMAL);
+	Display.m_Other = 2;
+	EXPECT_EQ(Display.Resolve(1, false), EQmHookGuide::PRESSED);
+	Display.m_DemoPlayback = true;
+	EXPECT_EQ(Display.Resolve(1, true), EQmHookGuide::NORMAL);
+	Display.m_Other = 1;
+	EXPECT_EQ(Display.Resolve(1, true), EQmHookGuide::HIDDEN);
 }
 
 TEST(QmHookCollVisibility, TracksHookAndLegacyTeleportInputsAcrossMaps)

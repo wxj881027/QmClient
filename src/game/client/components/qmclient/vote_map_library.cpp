@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <string_view>
@@ -483,15 +484,65 @@ QmVoteMaps::EVoteResult QmVoteMaps::ServerVoteResult(int ClientId, int Team, con
 
 std::vector<QmVoteMaps::SMap> QmVoteMaps::MergeCatalog(const std::vector<SMap> &vCatalog, const CVoteOptionClient *pFirst)
 {
-	std::vector<SMap> vResult = vCatalog;
+	std::vector<SMap> vOptions;
 	for(const CVoteOptionClient *pOption = pFirst; pOption; pOption = pOption->m_pNext)
 	{
 		SMap Map;
 		if(ParseVoteMap(pOption->m_aDescription, Map))
-			vResult.push_back(std::move(Map));
+			vOptions.push_back(std::move(Map));
 	}
-	SortCatalog(vResult);
+	SortCatalog(vOptions);
+	if(vCatalog.empty())
+		return vOptions;
+
+	// ParseCatalog 已排好序并去重，只需归并本次服务器选项。相同原名始终保留官网条目。
+	std::vector<SMap> vResult;
+	vResult.reserve(vCatalog.size() + vOptions.size());
+	const auto Unordered = std::adjacent_find(vCatalog.begin(), vCatalog.end(), [](const SMap &A, const SMap &B) {
+		return !NameLess(A, B);
+	});
+	if(Unordered == vCatalog.end())
+	{
+		std::set_union(vCatalog.begin(), vCatalog.end(), std::make_move_iterator(vOptions.begin()), std::make_move_iterator(vOptions.end()),
+			std::back_inserter(vResult), NameLess);
+	}
+	else
+	{
+		// 兼容直接传入的乱序或含重复名称的目录。
+		vResult.insert(vResult.end(), vCatalog.begin(), vCatalog.end());
+		vResult.insert(vResult.end(), std::make_move_iterator(vOptions.begin()), std::make_move_iterator(vOptions.end()));
+		SortCatalog(vResult);
+	}
 	return vResult;
+}
+
+const QmVoteMaps::SMap *QmVoteMaps::FindPreviewMap(const std::vector<SMap> &vMaps, const char *pName, bool Axiom)
+{
+	if(pName == nullptr || pName[0] == '\0')
+		return nullptr;
+	if(Axiom)
+	{
+		const auto It = std::find_if(vMaps.begin(), vMaps.end(), [&](const SMap &Map) { return Map.m_Name == pName; });
+		return It == vMaps.end() ? nullptr : &*It;
+	}
+
+	const auto It = std::lower_bound(vMaps.begin(), vMaps.end(), pName, [](const SMap &Map, const char *pKey) {
+		const int Order = str_comp_nocase(Map.m_Name.c_str(), pKey);
+		return Order != 0 ? Order < 0 : Map.m_Name < pKey;
+	});
+	return It != vMaps.end() && It->m_Name == pName ? &*It : nullptr;
+}
+
+int QmVoteMaps::FindSelectedRow(const std::vector<SMap> &vMaps, const std::vector<int> &vIndices, const std::string &Name)
+{
+	if(!Name.empty())
+	{
+		// 同名选项沿用原列表最后一次命中的行号。
+		for(size_t Row = vIndices.size(); Row > 0; --Row)
+			if(vMaps[vIndices[Row - 1]].m_Name == Name)
+				return static_cast<int>(Row - 1);
+	}
+	return -1;
 }
 
 const char *QmVoteMaps::CategoryKey(const char *pType)
@@ -578,7 +629,7 @@ bool QmVoteMaps::Matches(const SMap &Map, const SFilter &Filter, bool Favorite, 
 
 void QmVoteMaps::Sort(std::vector<int> &vIndices, const std::vector<SMap> &vMaps, ESort SortMode)
 {
-	std::stable_sort(vIndices.begin(), vIndices.end(), [&](int Left, int Right) {
+	const auto Less = [&](int Left, int Right) {
 		const SMap &A = vMaps[Left];
 		const SMap &B = vMaps[Right];
 		if(SortMode == ESort::DIFFICULTY && A.m_Stars != B.m_Stars)
@@ -586,7 +637,10 @@ void QmVoteMaps::Sort(std::vector<int> &vIndices, const std::vector<SMap> &vMaps
 		if(SortMode == ESort::NEWEST && A.m_Release != B.m_Release)
 			return A.m_Release > B.m_Release;
 		return NameLess(A, B);
-	});
+	};
+	// 按名称筛选已排序目录时，保留原顺序即可。
+	if(!std::is_sorted(vIndices.begin(), vIndices.end(), Less))
+		std::stable_sort(vIndices.begin(), vIndices.end(), Less);
 }
 
 int QmVoteMaps::Pick(const std::vector<int> &vIndices, unsigned Ticket)

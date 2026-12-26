@@ -522,6 +522,7 @@ public:
 		}
 		void AddState(CSkinContainer::EState State) { ++StateCount(State); }
 
+		bool HasQueuedRequests() const { return m_NumPending != 0 || m_NumBackgroundRequested != 0; }
 		bool ShouldFinishLoading(bool RefreshUploadPending) const { return m_NumLoading != 0 || RefreshUploadPending; }
 		CSkinContainer::EState FinishLoadingFailure(CSkinContainer::EState State, bool HasPublishedSkin, bool NotFound)
 		{
@@ -704,7 +705,7 @@ public:
 	uint64_t SettingsSourceLoadsCompleted() const { return m_SettingsSourceLoadsCompleted; }
 	const SSettingsSourceAdmissionTelemetry &SettingsSourceAdmissionTelemetry() const { return m_SettingsSourceAdmissionTelemetry; }
 	void SetSettingsTeeVisibleSnapshot(const SSettingsTeeVisibleSnapshot &Snapshot) { m_SettingsTeeVisibleSnapshot = Snapshot; }
-	void SetSettingsVisibleSkinLoads(std::vector<std::string> Names, bool MeasurementOnly = false);
+	void SetSettingsVisibleSkinLoads(std::vector<std::string> &vNames, bool MeasurementOnly = false);
 	void PrepareSettingsThroughputForFrame();
 	void UpdateForSettingsWarmup();
 	int SettingsGpuUploadLimiterUnitsForFrame() const { return m_SettingsThroughputControllerOutput.m_GpuUploadLimitUnits; }
@@ -1339,6 +1340,7 @@ private:
 	std::optional<std::chrono::nanoseconds> m_SkinListRefreshDirtyAt;
 	std::chrono::nanoseconds m_SettingsFinalizeTimeBudget = std::chrono::milliseconds(1);
 	std::vector<std::string> m_vSettingsSkinNameSnapshot;
+	std::vector<uint8_t> m_vSettingsSkinLoadRanks;
 
 	/**
 	 * Maximum number of skins to process per frame in UpdateFinishLoading.

@@ -8,8 +8,10 @@
 #include <engine/shared/datafile.h>
 #include <engine/shared/map.h>
 
+#include <game/map/map_render_items.h>
 #include <game/mapitems_ex.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -108,6 +110,45 @@ CMapBasedEnvelopePointAccess::CMapBasedEnvelopePointAccess(CDataFileReader *pRea
 CMapBasedEnvelopePointAccess::CMapBasedEnvelopePointAccess(IMap *pMap) :
 	CMapBasedEnvelopePointAccess(static_cast<CMap *>(pMap)->GetReader())
 {
+}
+
+CMapEnvelopeSampler::CMapEnvelopeSampler(IMap &Map) :
+	m_Map(Map), m_Points(&Map)
+{
+	m_Map.GetType(MAPITEMTYPE_ENVELOPE, &m_EnvelopeStart, &m_EnvelopeCount);
+}
+
+void CMapEnvelopeSampler::Eval(int EnvelopeIndex, std::chrono::nanoseconds Time, ColorRGBA &Result, size_t Channels)
+{
+	if(Channels == 0 || EnvelopeIndex < 0 || EnvelopeIndex >= m_EnvelopeCount)
+		return;
+
+	auto &Entry = m_aEntries[static_cast<size_t>(EnvelopeIndex) % m_aEntries.size()];
+	if(Entry.m_Index != EnvelopeIndex)
+	{
+		const auto Item = MapRenderItems::ReadEnvelope(m_Map, m_EnvelopeStart + EnvelopeIndex);
+		if(!Item || Item->m_Channels <= 0)
+			return;
+		Entry.m_Index = EnvelopeIndex;
+		Entry.m_StartPoint = Item->m_StartPoint;
+		Entry.m_NumPoints = Item->m_NumPoints;
+		Entry.m_Channels = std::min<size_t>(Item->m_Channels, CEnvPoint::MAX_CHANNELS);
+		Entry.m_SampledChannels = 0;
+	}
+
+	Channels = std::min(Channels, Entry.m_Channels);
+	if(Entry.m_Time != Time || Entry.m_SampledChannels < Channels)
+	{
+		m_Points.SetPointsRange(Entry.m_StartPoint, Entry.m_NumPoints);
+		if(m_Points.NumPoints() == 0)
+			return;
+		CRenderMap::RenderEvalEnvelope(&m_Points, Time, Entry.m_Value, Channels);
+		Entry.m_Time = Time;
+		Entry.m_SampledChannels = Channels;
+	}
+	// 通道不足的包络保留调用方给出的其余分量，尤其是颜色透明度。
+	for(size_t Channel = 0; Channel < Channels; ++Channel)
+		Result[Channel] = Entry.m_Value[Channel];
 }
 
 void CMapBasedEnvelopePointAccess::SetPointsRange(int StartPoint, int NumPoints)

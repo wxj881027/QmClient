@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 #include <test/test.h>
 
+#include <cstdint>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -49,10 +50,11 @@ TEST(SettingsResourceJobsSkinPlan, CurrentViewportRequestsPrecedeOldVisibleAndPr
 	const std::vector<int> Requests{0, 1, 2, 3, 4};
 	const std::array<ESettingsResourcePriority, 5> Priorities{ESettingsResourcePriority::PREFETCH, ESettingsResourcePriority::VISIBLE, ESettingsResourcePriority::BACKGROUND, ESettingsResourcePriority::VISIBLE, ESettingsResourcePriority::VISIBLE};
 	std::vector<int> Visited;
-	SettingsVisitSkinLoadRequests(Requests, [&](int Index) { return Priorities[Index]; }, [](int Index) { return Index == 3 || Index == 4; }, [&](int Index) { Visited.push_back(Index); });
+	std::vector<uint8_t> vRanks;
+	SettingsVisitSkinLoadRequests(Requests, vRanks, [&](int Index) { return Priorities[Index]; }, [](int Index) { return Index == 3 || Index == 4; }, [&](int Index) { Visited.push_back(Index); });
 	EXPECT_EQ(Visited, (std::vector<int>{3, 4, 1, 0, 2}));
 	Visited.clear();
-	SettingsVisitSkinLoadRequests(Requests, [&](int Index) { return Priorities[Index]; }, [](int Index) { return Index == 1; }, [&](int Index) { Visited.push_back(Index); });
+	SettingsVisitSkinLoadRequests(Requests, vRanks, [&](int Index) { return Priorities[Index]; }, [](int Index) { return Index == 1; }, [&](int Index) { Visited.push_back(Index); });
 	EXPECT_EQ(Visited, (std::vector<int>{1, 3, 4, 0, 2}));
 }
 
@@ -60,7 +62,8 @@ TEST(SettingsResourceJobsSkinPlan, BlockedPrefetchDoesNotEndRequestBatch)
 {
 	const std::vector<ESettingsResourcePriority> Requests{ESettingsResourcePriority::PREFETCH, ESettingsResourcePriority::VISIBLE};
 	std::vector<ESettingsResourcePriority> Started;
-	SettingsVisitSkinLoadRequests(Requests, [](auto Priority) { return Priority; }, [](auto) { return false; }, [&](auto Priority) {
+	std::vector<uint8_t> vRanks;
+	SettingsVisitSkinLoadRequests(Requests, vRanks, [](auto Priority) { return Priority; }, [](auto) { return false; }, [&](auto Priority) {
 		const auto Admission = SettingsSkinSourceAdmissionDecision({false, Priority, false, 2, 2, 4});
 		if(Admission.m_PromoteAllowed)
 			Started.push_back(Priority); });
@@ -72,7 +75,8 @@ TEST(SettingsResourceJobsSkinPlan, RequestBatchClassificationSurvivesVisitorChan
 	const std::vector<int> Requests{0, 1};
 	std::array<ESettingsResourcePriority, 2> Priorities{ESettingsResourcePriority::VISIBLE, ESettingsResourcePriority::PREFETCH};
 	std::vector<int> Visited;
-	SettingsVisitSkinLoadRequests(Requests, [&](int Index) { return Priorities[Index]; }, [](int) { return false; }, [&](int Index) {
+	std::vector<uint8_t> vRanks;
+	SettingsVisitSkinLoadRequests(Requests, vRanks, [&](int Index) { return Priorities[Index]; }, [](int) { return false; }, [&](int Index) {
 		Visited.push_back(Index);
 		Priorities[Index] = ESettingsResourcePriority::BACKGROUND; });
 	EXPECT_EQ(Visited, (std::vector<int>{0, 1}));
@@ -83,7 +87,8 @@ TEST(SettingsResourceJobsSkinPlan, RejectedRequestDoesNotSkipLaterRequestOfSameR
 	const std::vector<int> Requests{0, 1, 2};
 	std::vector<int> Attempted;
 	std::vector<int> Started;
-	SettingsVisitSkinLoadRequests(Requests, [](int) { return ESettingsResourcePriority::VISIBLE; }, [](int) { return true; }, [&](int Index) {
+	std::vector<uint8_t> vRanks;
+	SettingsVisitSkinLoadRequests(Requests, vRanks, [](int) { return ESettingsResourcePriority::VISIBLE; }, [](int) { return true; }, [&](int Index) {
 		Attempted.push_back(Index);
 		if(Index == 0)
 			return false;

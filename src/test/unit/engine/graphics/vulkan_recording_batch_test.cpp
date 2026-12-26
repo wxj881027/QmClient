@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <future>
 #include <mutex>
@@ -10,6 +11,10 @@
 
 namespace
 {
+	using TDrawConstants = CVulkanDrawConstants<unsigned, unsigned>;
+	constexpr uint32_t VERTEX = 1;
+	constexpr uint32_t FRAGMENT = 16;
+
 	class VulkanRecordingBatch : public ::testing::Test
 	{
 	protected:
@@ -43,6 +48,107 @@ namespace
 			});
 		}
 	};
+}
+
+TEST(VulkanSpritePush, ShortBatchesRetainEveryTransformAndClearUnusedInstances)
+{
+	SVulkanSpritePush Push;
+	const std::array<float, 8> aProjection{1, 2, 3, 4, 5, 6, 7, 8};
+	const vec2 Center(3, -2);
+	const IGraphics::SRenderSpriteInfo aSprites[] = {
+		{vec2(8, 5), 1.0f, 0.0f},
+		{vec2(18, 5), 0.75f, 1.5f},
+		{vec2(-2, 5), 0.55f, -1.5f},
+		{vec2(8, 15), 0.25f, 5.0f},
+		{vec2(8, -5), 1.5f, 3.0f},
+	};
+	for(size_t Count : {4u, 1u, 3u, 2u})
+	{
+		ASSERT_TRUE(Push.TryPack(aProjection, Center, {aSprites, Count}));
+		EXPECT_EQ(Push.m_aPos, aProjection);
+		EXPECT_EQ(Push.m_Center, Center);
+		EXPECT_EQ(Push.m_Padding, vec2(0, 0));
+		for(size_t i = 0; i < Count; ++i)
+		{
+			EXPECT_EQ(Push.m_aSprites[i].m_Pos, aSprites[i].m_Pos);
+			EXPECT_EQ(Push.m_aSprites[i].m_Scale, aSprites[i].m_Scale);
+			EXPECT_EQ(Push.m_aSprites[i].m_Rotation, aSprites[i].m_Rotation);
+		}
+		for(size_t i = Count; i < Push.m_aSprites.size(); ++i)
+		{
+			EXPECT_EQ(Push.m_aSprites[i].m_Pos, vec2(0, 0));
+			EXPECT_EQ(Push.m_aSprites[i].m_Scale, 0.0f);
+			EXPECT_EQ(Push.m_aSprites[i].m_Rotation, 0.0f);
+		}
+	}
+	EXPECT_FALSE(Push.TryPack(aProjection, Center, {}));
+	EXPECT_FALSE(Push.TryPack(aProjection, Center, aSprites));
+}
+
+TEST(VulkanDrawConstants, SpriteDataPreservesAdjacentColorButInvalidatesAnOverlappingRange)
+{
+	TDrawConstants Cache;
+	SVulkanSpritePush Push{};
+	const ColorRGBA Color(0.1f, 0.2f, 0.3f, 0.4f);
+	const auto Vertex = [&] { return Cache.NeedsPush(1, 3, VERTEX, 0, sizeof(Push), &Push); };
+	const auto Fragment = [&](uint32_t Offset) { return Cache.NeedsPush(1, 3, FRAGMENT, Offset, sizeof(Color), &Color); };
+	EXPECT_TRUE(Fragment(112));
+	EXPECT_TRUE(Vertex());
+	EXPECT_FALSE(Fragment(112));
+	EXPECT_TRUE(Fragment(96));
+	EXPECT_TRUE(Vertex());
+	EXPECT_TRUE(Fragment(96));
+}
+
+TEST(VulkanDrawConstants, ChangingProjectionKeepsTheSeparateColorUntilItsBytesChange)
+{
+	TDrawConstants Cache;
+	std::array<float, 12> aMatrix{};
+	std::array<uint32_t, 4> aColor{};
+	const auto Projection = [&] { return Cache.NeedsPush(1, 3, VERTEX, 0, sizeof(aMatrix), aMatrix.data()); };
+	const auto Color = [&] { return Cache.NeedsPush(1, 3, FRAGMENT, 48, sizeof(aColor), aColor.data()); };
+	EXPECT_TRUE(Projection());
+	EXPECT_TRUE(Color());
+	EXPECT_FALSE(Projection());
+	EXPECT_FALSE(Color());
+	aMatrix[11] = 1.0f;
+	EXPECT_TRUE(Projection());
+	EXPECT_FALSE(Color());
+	aColor[3] = 0x80000000u;
+	EXPECT_TRUE(Color());
+	EXPECT_FALSE(Projection());
+}
+
+TEST(VulkanDrawConstants, PartialQuadOffsetAndLargerWritesInvalidateOverlappingData)
+{
+	TDrawConstants Cache;
+	std::array<uint32_t, 10> aQuad{};
+	const auto Quad = [&] { return Cache.NeedsPush(1, 2, VERTEX | FRAGMENT, 0, sizeof(aQuad), aQuad.data()); };
+	const uint32_t Offset = 32;
+	EXPECT_TRUE(Quad());
+	EXPECT_FALSE(Quad());
+	EXPECT_TRUE(Cache.NeedsPush(1, 2, VERTEX, 32, sizeof(Offset), &Offset));
+	EXPECT_TRUE(Quad());
+	EXPECT_TRUE(Cache.NeedsPush(1, 2, VERTEX, 32, sizeof(Offset), &Offset));
+	std::array<uint32_t, 16> aInstances{};
+	for(int i = 0; i < 2; ++i)
+		EXPECT_TRUE(Cache.NeedsPush(1, 2, VERTEX, 0, sizeof(aInstances), aInstances.data()));
+	EXPECT_TRUE(Cache.NeedsPush(1, 2, VERTEX, 32, sizeof(Offset), &Offset));
+}
+
+TEST(VulkanDrawConstants, ReusedHandlesStartFreshAfterRecordingReset)
+{
+	TDrawConstants Main, Worker;
+	const uint32_t Value = 1;
+	EXPECT_TRUE(Main.NeedsPush(1, 3, VERTEX, 0, 4, &Value));
+	EXPECT_TRUE(Worker.NeedsPush(2, 3, VERTEX, 0, 4, &Value));
+	EXPECT_FALSE(Main.NeedsPush(1, 3, VERTEX, 0, 4, &Value));
+	EXPECT_TRUE(Main.NeedsPush(1, 3, FRAGMENT, 0, 4, &Value));
+	EXPECT_TRUE(Main.NeedsPush(1, 4, FRAGMENT, 0, 4, &Value));
+	EXPECT_TRUE(Main.NeedsPush(5, 4, FRAGMENT, 0, 4, &Value));
+	EXPECT_FALSE(Worker.NeedsPush(2, 3, VERTEX, 0, 4, &Value));
+	Worker = {};
+	EXPECT_TRUE(Worker.NeedsPush(2, 3, VERTEX, 0, 4, &Value));
 }
 
 TEST_F(VulkanRecordingBatch, SuccessfulCommandsAreRecordedInOrderAndFinishedOnce)

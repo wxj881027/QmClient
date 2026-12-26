@@ -341,7 +341,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CComman
 	SetState(pCommand->m_State, pProgram);
 	pProgram->SetUniformVec4(pProgram->m_LocData, (int)(sizeof(pCommand->m_Params) / sizeof(vec4)), (const float *)&pCommand->m_Params);
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	BindDrawVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
 	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
@@ -360,7 +360,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralRing(const CComman
 	SetState(pCommand->m_State, m_pProceduralRingProgram);
 	m_pProceduralRingProgram->SetUniformVec4(m_pProceduralRingProgram->m_LocParams, 1, (const float *)&pCommand->m_RingParams);
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	BindDrawVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
 	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
@@ -379,7 +379,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralEntityBatch(const 
 	SetState(pCommand->m_State, m_pProceduralEntityProgram);
 	m_pProceduralEntityProgram->SetUniformVec4(m_pProceduralEntityProgram->m_LocParams, 15, (const float *)&pCommand->m_Params);
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	BindDrawVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
 	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);

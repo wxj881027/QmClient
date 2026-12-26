@@ -15,6 +15,35 @@ namespace
 	const std::vector<SQuad> gs_vQuads = {{{0, 1, 2, 3}}, {{10, 11, 12, 13}}, {{20, 21, 22, 23}}, {{30, 31, 32, 33}}, {{40, 41, 42, 43}}};
 }
 
+TEST(GraphicsSpriteSelection, MirroringDoesNotChangeTheStoredRegionOrScale)
+{
+	CGraphicsSpriteCache Cache;
+	const CGraphicsSpriteCache::SRegion Region{1, 2, 3, 4, 8, 8};
+	const auto Normal = Cache.Select(Region, false, false);
+	EXPECT_FLOAT_EQ(Normal.m_Scale.x, 0.6f);
+	EXPECT_FLOAT_EQ(Normal.m_Scale.y, 0.8f);
+	EXPECT_EQ(Normal.m_TopLeft, vec2(0.126953125f, 0.251953125f));
+	EXPECT_EQ(Normal.m_BottomRight, vec2(0.498046875f, 0.748046875f));
+	const auto Mirror = Cache.Select(Region, true, true);
+	EXPECT_EQ(Mirror.m_TopLeft, Normal.m_BottomRight);
+	EXPECT_EQ(Mirror.m_BottomRight, Normal.m_TopLeft);
+	EXPECT_EQ(Mirror.m_Scale, Normal.m_Scale);
+	EXPECT_EQ(Cache.Select(Region, false, false).m_TopLeft, Normal.m_TopLeft);
+}
+
+TEST(GraphicsSpriteSelection, SameOriginWithDifferentAtlasOrExtentDoesNotAlias)
+{
+	CGraphicsSpriteCache Cache;
+	const auto Body = Cache.Select({0, 0, 1, 1, 2, 2}, true, false);
+	const auto Foot = Cache.Select({0, 0, 1, 1, 2, 1}, false, true);
+	EXPECT_EQ(Body.m_TopLeft, vec2(0.4921875f, 0.0078125f));
+	EXPECT_EQ(Foot.m_TopLeft, vec2(0.0078125f, 0.984375f));
+	const auto Both = Cache.Select({0, 0, 2, 1, 2, 2}, false, false);
+	EXPECT_FLOAT_EQ(Both.m_BottomRight.x, 0.9921875f);
+	EXPECT_NE(Both.m_Scale, Body.m_Scale);
+	EXPECT_EQ(Cache.Select({0, 0, 1, 1, 2, 2}, true, false).m_TopLeft, Body.m_TopLeft);
+}
+
 TEST(QuadContainerRange, NegativeAppendCountIsRejected)
 {
 	EXPECT_FALSE(GraphicsCanAppendQuads(0, -1));

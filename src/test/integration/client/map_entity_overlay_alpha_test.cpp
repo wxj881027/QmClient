@@ -88,12 +88,14 @@ namespace
 			m_AttributeCounts.emplace(Container, pInfo->m_vAttributes.size());
 			return Container;
 		}
-		void RenderTileLayer(int, const ColorRGBA &Color, char **, unsigned int *pDrawCounts, size_t NumOffsets) override
+		void RenderTileLayer(int, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated) override
 		{
 			unsigned NumIndices = 0;
-			for(size_t i = 0; i < NumOffsets; ++i)
-				NumIndices += pDrawCounts[i];
-			if(NumIndices > 0)
+			for(const auto &Range : Ranges)
+				NumIndices += Range.IndexCount();
+			if(Repeated)
+				m_BufferedBorderTiles += NumIndices / 6;
+			else if(NumIndices > 0)
 				m_vDraws.push_back({Color, NumIndices});
 		}
 		void RenderBorderTiles(int, const ColorRGBA &, char *, const vec2 &, const vec2 &, uint32_t DrawNum) override
@@ -565,6 +567,7 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 	ASSERT_NO_FATAL_FAILURE(PrepareTele(true, true));
 	g_Config.m_QmEntityRenderStyle = 1;
 	g_Config.m_QmEntityOverlayTeleAlpha = 100;
+	g_Config.m_QmEntityOverlayTeleCheckpointAlpha = 100;
 	g_Config.m_QmEntityRoundedCorners = 1;
 	g_Config.m_QmEntitySurfaceOutline = 1;
 	CRenderLayerParams Params{};
@@ -572,6 +575,7 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 	m_pTeleLayer->Render(Params);
 
 	ASSERT_EQ(m_Graphics.m_vTeleRects.size(), 2u);
+	EXPECT_EQ(m_Images.m_EntityTextureRequests, 0);
 	ASSERT_FALSE(m_Graphics.m_vTeleBorders.empty());
 	bool LeftFillTouchesJoin = false;
 	bool RightFillTouchesJoin = false;

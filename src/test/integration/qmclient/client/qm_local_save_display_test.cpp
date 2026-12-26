@@ -92,6 +92,49 @@ TEST_F(QmLocalSaveDisplayJobs, KeepsSnapshotUntilFinishedResultIsPublished)
 	ExpectCode("new");
 }
 
+TEST_F(QmLocalSaveDisplayJobs, MapLookupKeepsFileOrderAndChangesTogetherWithThePublishedRows)
+{
+	ASSERT_TRUE(Write("date,user,  Zulu  ,1\ndate,user,\"Alpha, East\",2\ndate,user,Zulu,3\ndate,user,   ,4\n"));
+	ASSERT_TRUE(Refresh(100));
+	EXPECT_FALSE(m_Cache.HasMap("Zulu"));
+	ASSERT_TRUE(Complete(101));
+	const auto Revision = m_Cache.Revision();
+	ASSERT_EQ(m_Cache.Entries().size(), 4u);
+	EXPECT_EQ(m_Cache.Entries()[0].m_Map, "Zulu");
+	EXPECT_EQ(m_Cache.Entries()[1].m_Map, "Alpha, East");
+	EXPECT_EQ(m_Cache.Entries()[2].m_Code, "3");
+	EXPECT_TRUE(m_Cache.HasMap("Zulu"));
+	EXPECT_TRUE(m_Cache.HasMap("Alpha, East"));
+	EXPECT_FALSE(m_Cache.HasMap("zulu"));
+	EXPECT_FALSE(m_Cache.HasMap("Alpha"));
+	EXPECT_FALSE(m_Cache.HasMap(""));
+	ASSERT_TRUE(Write("new,user,Other,5\n"));
+	ASSERT_TRUE(Refresh(121));
+	EXPECT_EQ(m_Cache.Revision(), Revision);
+	EXPECT_TRUE(m_Cache.HasMap("Zulu"));
+	EXPECT_FALSE(m_Cache.HasMap("Other"));
+	ASSERT_TRUE(Complete(122));
+	EXPECT_NE(m_Cache.Revision(), Revision);
+	EXPECT_FALSE(m_Cache.HasMap("Zulu"));
+	EXPECT_TRUE(m_Cache.HasMap("Other"));
+	m_Cache.Reset();
+	EXPECT_FALSE(m_Cache.HasMap("Other"));
+	EXPECT_FALSE(m_Cache.Ready());
+}
+
+TEST_F(QmLocalSaveDisplayJobs, PublishedRowsRemainSearchableWithoutAnOptionalMapIndex)
+{
+	ASSERT_TRUE(Refresh(100));
+	ASSERT_TRUE(WaitForJobDone(*m_pLastJob));
+	auto pLoaded = std::static_pointer_cast<CQmLocalSaveDisplayCache::CLoadJob>(m_pLastJob);
+	ASSERT_TRUE(pLoaded->m_Succeeded);
+	pLoaded->m_vMapIndices.clear();
+	ASSERT_FALSE(Refresh(101));
+	EXPECT_TRUE(m_Cache.HasMap("map"));
+	EXPECT_FALSE(m_Cache.HasMap("Map"));
+	ExpectCode("old");
+}
+
 TEST_F(QmLocalSaveDisplayJobs, MissingFilePublishesSuccessfulAbsence)
 {
 	ASSERT_TRUE(Refresh(100));
@@ -103,6 +146,7 @@ TEST_F(QmLocalSaveDisplayJobs, MissingFilePublishesSuccessfulAbsence)
 	EXPECT_TRUE(m_Cache.Ready());
 	EXPECT_FALSE(m_Cache.FileExists());
 	EXPECT_TRUE(m_Cache.Entries().empty());
+	EXPECT_FALSE(m_Cache.HasMap("map"));
 }
 
 TEST_F(QmLocalSaveDisplayJobs, EmptyFileRemainsDistinctFromMissing)
@@ -119,11 +163,14 @@ TEST_F(QmLocalSaveDisplayJobs, MalformedReadKeepsOldSnapshotAndLaterValidFileRec
 {
 	ASSERT_TRUE(Refresh(100));
 	ASSERT_TRUE(Complete(101));
+	const auto Revision = m_Cache.Revision();
 	const char aCorrupt[] = "date,player,map,broken\0suffix\n";
 	ASSERT_TRUE(Write(std::string_view(aCorrupt, sizeof(aCorrupt) - 1)));
 	ASSERT_TRUE(Refresh(121));
 	ASSERT_TRUE(Complete(122));
 	ExpectCode("old");
+	EXPECT_EQ(m_Cache.Revision(), Revision);
+	EXPECT_TRUE(m_Cache.HasMap("map"));
 	ASSERT_TRUE(Write("date,player,map,recovered\n"));
 	ASSERT_TRUE(Refresh(142));
 	ASSERT_TRUE(Complete(143));

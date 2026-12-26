@@ -3,7 +3,10 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace
@@ -17,6 +20,69 @@ namespace
 			vCategories.push_back(Category);
 		return vCategories;
 	}
+}
+
+TEST(QmEntityTilePass, EqualSwitchColorsShareOnePassWithoutAddingStartOrFinishTiles)
+{
+	int PassCount = 0;
+	const ColorRGBA Base(1, 1, 1, 0.5f);
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SWITCH, Base, 50,
+		[](CPlan::ECategory) { return 100; }, [&](SQmEntityTilePass &Pass) {
+			++PassCount;
+			EXPECT_EQ(Pass.m_Color, Base);
+			for(const int Tile : {TILE_SWITCHOPEN, TILE_SWITCHTIMEDOPEN, TILE_DEATH, TILE_FREEZE, TILE_LFREEZE, TILE_UNFREEZE, TILE_LUNFREEZE, TILE_DFREEZE, TILE_DUNFREEZE})
+				EXPECT_TRUE(SQmEntityTilePass::Filter(Tile, &Pass)) << Tile;
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_START, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_FINISH, &Pass));
+		});
+	EXPECT_EQ(PassCount, 1);
+}
+
+TEST(QmEntityTilePass, SpecialLayersKeepDistinctTintsAndSkipHiddenGroupsInOrder)
+{
+	const ColorRGBA Base(0.8f, 0.9f, 1, 0.5f);
+	const std::array<int, 5> aAlpha{50, 100, 100, 0, 50};
+	std::vector<SQmEntityTilePass> vPasses;
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SPECIAL, Base, 50,
+		[&](CPlan::ECategory Category) { return aAlpha.at(Category); },
+		[&](const SQmEntityTilePass &Pass) { vPasses.push_back(Pass); });
+	ASSERT_EQ(vPasses.size(), 4u);
+	EXPECT_EQ(vPasses[0].m_Color, ColorRGBA(1, 1, 1, 0.25f));
+	EXPECT_EQ(vPasses[1].m_Color, ColorRGBA(1, 1, 1, 0.5f));
+	EXPECT_EQ(vPasses[2].m_Color, vPasses[0].m_Color);
+	EXPECT_EQ(vPasses[3].m_Color, Base);
+	const std::array<std::vector<int>, 4> aExpected{{
+		{TILE_DEATH},
+		{TILE_FREEZE, TILE_UNFREEZE, TILE_LFREEZE, TILE_LUNFREEZE},
+		{TILE_DUNFREEZE},
+		{TILE_START, TILE_FINISH},
+	}};
+	for(size_t i = 0; i < vPasses.size(); ++i)
+	{
+		std::vector<int> vMatches;
+		for(int Tile = 0; Tile <= 255; ++Tile)
+		{
+			if(SQmEntityTilePass::Filter(static_cast<unsigned char>(Tile), &vPasses[i]))
+				vMatches.push_back(Tile);
+		}
+		EXPECT_EQ(vMatches, aExpected[i]);
+	}
+}
+
+TEST(QmEntityTilePass, HiddenSwitchBaseDoesNotHideIndependentFreezeTiles)
+{
+	int PassCount = 0;
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SWITCH, ColorRGBA(1, 1, 1, 0), 100,
+		[](CPlan::ECategory Category) { return Category == CPlan::FREEZE ? 75 : 0; },
+		[&](SQmEntityTilePass &Pass) {
+			++PassCount;
+			EXPECT_FLOAT_EQ(Pass.m_Color.a, 0.75f);
+			EXPECT_TRUE(SQmEntityTilePass::Filter(TILE_LFREEZE, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_DEATH, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_SWITCHOPEN, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_UNFREEZE, &Pass));
+		});
+	EXPECT_EQ(PassCount, 1);
 }
 
 TEST(QmEntityOverlayBuildPlan, EmptyAndOrdinaryTilesDoNotScheduleSpecialLayers)
@@ -73,6 +139,7 @@ TEST(QmEntityOverlayBuildPlan, FreezeCategoriesDoNotScheduleDeathOrOrdinaryTiles
 TEST(QmEntityOverlayBuildPlan, SurfaceEdgeCacheClipsToViewAndKeepsOwnedFillets)
 {
 	CQmEntitySurfaceEdges Edges;
+	ASSERT_TRUE(Edges.Begin(4, 3));
 	Edges.Add(2, 0, {0});
 	Edges.Add(0, 1, {0});
 	Edges.Add(1, 1, {QM_ENTITY_INTERIOR_NEIGHBORS});
@@ -91,6 +158,52 @@ TEST(QmEntityOverlayBuildPlan, SurfaceEdgeCacheClipsToViewAndKeepsOwnedFillets)
 	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {2, 1}}));
 }
 
+TEST(QmEntityOverlayBuildPlan, SparseViewportKeepsTheOriginalTeleCellIndices)
+{
+	CQmEntitySurfaceEdges Cells;
+	ASSERT_TRUE(Cells.Begin(9, 6));
+	Cells.Add(3, 0, {});
+	Cells.Add(0, 1, {});
+	Cells.Add(4, 1, {});
+	Cells.Add(7, 1, {});
+	Cells.Add(2, 4, {});
+	Cells.Add(3, 4, {});
+	Cells.Add(1, 5, {});
+	Cells.Finish();
+
+	std::vector<ivec2> vVisible;
+	std::vector<size_t> vIndices;
+	Cells.ForEachIndexed(2, 1, 7, 5, [&](int X, int Y, std::optional<size_t> Index) {
+		ASSERT_TRUE(Index.has_value());
+		vVisible.emplace_back(X, Y);
+		vIndices.push_back(*Index);
+	});
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{4, 1}, {2, 4}, {3, 4}}));
+	EXPECT_EQ(vIndices, (std::vector<size_t>{2, 4, 5}));
+
+	ASSERT_TRUE(Cells.Begin(1, 2));
+	Cells.Add(0, 1, {});
+	Cells.Finish();
+	vVisible.clear();
+	Cells.ForEach(-3, -1, 3, 8, [&](int X, int Y) { vVisible.emplace_back(X, Y); });
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{0, 1}}));
+}
+
+TEST(QmEntityOverlayBuildPlan, OversizedSurfaceCacheFallsBackWithoutPublishingPartialIndices)
+{
+	CQmEntitySurfaceEdges Cells;
+	ASSERT_TRUE(Cells.Begin(4, 4));
+	Cells.Add(1, 1, {});
+	Cells.Finish();
+	EXPECT_FALSE(Cells.Begin(65536, 65536));
+	std::vector<ivec2> vVisible;
+	Cells.ForEachIndexed(1, 1, 3, 2, [&](int X, int Y, std::optional<size_t> Index) {
+		EXPECT_FALSE(Index.has_value());
+		vVisible.emplace_back(X, Y);
+	});
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {2, 1}}));
+}
+
 TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
 {
 	for(const int Style : {0, 1, 2})
@@ -106,11 +219,44 @@ TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
 	EXPECT_TRUE(QmEntityProceduralFillReplacesCategory(99, CPlan::FREEZE));
 }
 
+TEST(QmEntityOverlayBuildPlan, ProceduralGridKeepsBothWallMaterialsAndLiveFreezeAliases)
+{
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_AIR), QM_ENTITY_GRID_NONE);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_SWITCHTIMEDOPEN), QM_ENTITY_GRID_NONE);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_SOLID), QM_ENTITY_GRID_WALL_SOLID);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_NOHOOK), QM_ENTITY_GRID_WALL_NOHOOK);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_LFREEZE), CPlan::FREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_LUNFREEZE), CPlan::UNFREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_DFREEZE), CPlan::DEEP_FREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_DUNFREEZE), CPlan::DEEP_UNFREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_DEATH), CPlan::DEATH + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_START), CPlan::START_LINE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_FINISH), CPlan::FINISH + 1);
+}
+
+TEST(QmEntityOverlayBuildPlan, RepeatedWallsAndEmptyGapsDoNotShareNeighbors)
+{
+	constexpr int Width = 14;
+	std::array<unsigned, Width> aTopology{};
+	QmBuildEntitySurfaceTopology(Width, 1, aTopology, [](int X, int) {
+		return X < 5 || X > 8 ? QM_ENTITY_GRID_WALL_SOLID : QM_ENTITY_GRID_NONE;
+	});
+	for(const int Offset : {0, 9})
+	{
+		EXPECT_EQ(aTopology[Offset], QM_ENTITY_NEIGHBOR_RIGHT);
+		for(int X = 1; X < 4; ++X)
+			EXPECT_EQ(aTopology[Offset + X], QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT);
+		EXPECT_EQ(aTopology[Offset + 4], QM_ENTITY_NEIGHBOR_LEFT);
+	}
+	for(int X = 5; X <= 8; ++X)
+		EXPECT_EQ(aTopology[X], 0u);
+}
+
 TEST(QmEntityOverlayBuildPlan, WallRunsClipToViewAndKeepMaterialAndBoundaryChanges)
 {
 	constexpr unsigned Interior = QM_ENTITY_INTERIOR_NEIGHBORS;
 	constexpr unsigned Boundary = Interior & ~QM_ENTITY_NEIGHBOR_TOP;
-	const int aGrid[] = {8, 8, 8, 8, 9, 9, 0, 8, 8, 8, 8, 8, 8, 8};
+	const uint8_t aGrid[] = {8, 8, 8, 8, 9, 9, 0, 8, 8, 8, 8, 8, 8, 8};
 	const uint32_t aSurface[] = {Interior, Interior, Interior, Boundary, Interior, Interior, 0,
 		Interior, Interior, Interior, Interior, Interior, Interior, Interior};
 	CQmEntityWallRuns Runs;

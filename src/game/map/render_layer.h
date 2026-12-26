@@ -1,6 +1,7 @@
 #ifndef GAME_MAP_RENDER_LAYER_H
 #define GAME_MAP_RENDER_LAYER_H
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -22,62 +23,92 @@ using offset_ptr32 = unsigned int;
 #include <game/mapitems_ex.h>
 
 #include <functional>
-#include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
-// 一次 RenderTileLayer 提交：起始索引偏移与索引数量。
-struct STileLayerDrawRange
-{
-	offset_ptr m_Offset;
-	unsigned int m_Count;
-};
+// 同块的几何连续存放，上传、视口裁剪和程序化编号共用分块边界。
+inline constexpr int QM_TILE_BLOCK_SIZE = 16;
 
-// 把可见行区间折算成提交段：整层左右边界都在可见区时所有可见行连续，只有一段；
-// 否则逐行合并相邻行。与渲染后端无关，可单独测量。
-template<typename TOffsetAt, typename TQuadCountAt>
-void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, TOffsetAt OffsetAt, TQuadCountAt QuadCountAt, std::vector<STileLayerDrawRange> &vRanges)
+inline constexpr int QmTileBlockCount(int Size)
+{
+	return Size / QM_TILE_BLOCK_SIZE + (Size % QM_TILE_BLOCK_SIZE != 0);
+}
+
+// 两张数字图层可能只存在一张。按行访问有编号或延迟的块，缺少有效索引时逐格回退。
+template<typename TVisit>
+void QmVisitTileNumberBlocks(int Width, int X0, int X1, int Y0, int Y1, std::span<const offset_ptr32> Top, std::span<const offset_ptr32> Bottom, TVisit Visit)
+{
+	if(Width <= 0 || X0 < 0 || X0 >= X1 || X1 > Width || Y0 < 0 || Y0 >= Y1)
+		return;
+	const int Columns = QmTileBlockCount(Width);
+	const int Rows = QmTileBlockCount(Y1);
+	const auto Complete = [&](std::span<const offset_ptr32> Offsets) {
+		return Offsets.empty() || static_cast<size_t>(Rows) <= (Offsets.size() - 1) / Columns;
+	};
+	if((Top.empty() && Bottom.empty()) || !Complete(Top) || !Complete(Bottom))
+	{
+		for(int Y = Y0; Y < Y1; ++Y)
+			Visit(Y, X0, X1);
+		return;
+	}
+	const auto Occupied = [&](size_t First, size_t End) {
+		return (!Top.empty() && Top[First] != Top[End]) || (!Bottom.empty() && Bottom[First] != Bottom[End]);
+	};
+	const int FirstColumn = X0 / QM_TILE_BLOCK_SIZE;
+	const int EndColumn = QmTileBlockCount(X1);
+	for(int Y = Y0; Y < Y1;)
+	{
+		const size_t Row = static_cast<size_t>(Y / QM_TILE_BLOCK_SIZE) * Columns;
+		const int EndY = Y + std::min(QM_TILE_BLOCK_SIZE - Y % QM_TILE_BLOCK_SIZE, Y1 - Y);
+		if(Occupied(Row + FirstColumn, Row + EndColumn))
+		{
+			for(int Line = Y; Line < EndY; ++Line)
+			{
+				for(int Block = FirstColumn; Block < EndColumn; ++Block)
+				{
+					if(!Occupied(Row + Block, Row + Block + 1))
+						continue;
+					const int Left = Block * QM_TILE_BLOCK_SIZE;
+					Visit(Line, std::max(X0, Left), Left + std::min(QM_TILE_BLOCK_SIZE, X1 - Left));
+				}
+			}
+		}
+		Y = EndY;
+	}
+}
+
+// Offsets 是按块排列的四边形前缀和，最后一个值指向图内数据的末尾。
+inline void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, std::span<const offset_ptr32> Offsets, std::vector<STileLayerDrawRange> &vRanges)
 {
 	vRanges.clear();
-	if(Width <= 0 || X0 < 0 || X0 >= X1 || X1 > Width || Y0 < 0 || Y0 >= Y1)
+	if(Width <= 0 || X0 < 0 || X0 >= X1 || X1 > Width || Y0 < 0 || Y0 >= Y1 ||
+		Offsets.empty() || static_cast<size_t>(Y1) > (Offsets.size() - 1) / Width)
 		return;
 
 	if(X0 == 0 && X1 == Width)
 	{
-		const size_t StartIndex = (size_t)Y0 * (size_t)Width;
-		const size_t EndIndex = (size_t)Y1 * (size_t)Width - 1;
-		const offset_ptr Start = OffsetAt(StartIndex);
-		const offset_ptr End = OffsetAt(EndIndex);
+		const auto Start = Offsets[static_cast<size_t>(Y0) * Width];
+		const auto End = Offsets[static_cast<size_t>(Y1) * Width];
 		dbg_assert(End >= Start, "Tile offsets are not monotone.");
-		const unsigned int Count = (unsigned int)((End - Start) / sizeof(unsigned int)) + 6u * QuadCountAt(EndIndex);
-		if(Count != 0)
-			vRanges.push_back({Start, Count});
+		if(End > Start)
+			vRanges.push_back({Start, End - Start});
 		return;
 	}
 
-	const int XR = X1 - 1;
 	for(int y = Y0; y < Y1; ++y)
 	{
-		const size_t StartIndex = (size_t)y * (size_t)Width + (size_t)X0;
-		const size_t EndIndex = (size_t)y * (size_t)Width + (size_t)XR;
-		const offset_ptr RowStart = OffsetAt(StartIndex);
-		const offset_ptr RowEnd = OffsetAt(EndIndex);
-		dbg_assert(RowEnd >= RowStart, "Tile offsets are not monotone.");
-		const unsigned int Count = (unsigned int)((RowEnd - RowStart) / sizeof(unsigned int)) + 6u * QuadCountAt(EndIndex);
-		if(Count == 0)
+		const size_t Row = static_cast<size_t>(y) * Width;
+		const auto Start = Offsets[Row + X0];
+		const auto End = Offsets[Row + X1];
+		dbg_assert(End >= Start, "Tile offsets are not monotone.");
+		if(End == Start)
 			continue;
-		if(!vRanges.empty())
-		{
-			STileLayerDrawRange &Last = vRanges.back();
-			if(Last.m_Offset + (offset_ptr)Last.m_Count * sizeof(unsigned int) == RowStart &&
-				std::numeric_limits<unsigned int>::max() - Last.m_Count >= Count)
-			{
-				Last.m_Count += Count;
-				continue;
-			}
-		}
-		vRanges.push_back({RowStart, Count});
+		if(!vRanges.empty() && vRanges.back().m_FirstQuad + vRanges.back().m_QuadCount == Start)
+			vRanges.back().m_QuadCount = End - vRanges.back().m_FirstQuad;
+		else
+			vRanges.push_back({Start, End - Start});
 	}
 }
 
@@ -95,6 +126,12 @@ public:
 	CClipRegion() = default;
 	CClipRegion(float X, float Y, float Width, float Height) :
 		m_X(X), m_Y(Y), m_Width(Width), m_Height(Height) {}
+
+	bool Intersects(const CScreenRect &Screen) const
+	{
+		return m_X + m_Width >= Screen.m_TopLeft.x && m_X <= Screen.m_BottomRight.x &&
+		       m_Y + m_Height >= Screen.m_TopLeft.y && m_Y <= Screen.m_BottomRight.y;
+	}
 
 	float m_X;
 	float m_Y;
@@ -270,6 +307,8 @@ protected:
 
 		// 图内每个块记录首个四边形，末尾哨兵指向边框数据之前。
 		std::vector<offset_ptr32> m_vBlockOffsets;
+		std::array<int, 4> m_aVisibleBlocks{};
+		std::vector<STileLayerDrawRange> m_vDrawRanges;
 		bool m_HasRepeatedTiles = false;
 
 		CTileVisual m_BorderTopLeft;
@@ -302,10 +341,6 @@ protected:
 	void RenderTileBorder(const ColorRGBA &Color, int BorderX0, int BorderY0, int BorderX1, int BorderY1, CTileLayerVisuals *pTileLayerVisuals);
 	void RenderKillTileBorder(const ColorRGBA &Color);
 
-	std::vector<char *> m_vpRenderTileLayerIndexOffsets;
-	std::vector<unsigned int> m_vRenderTileLayerDrawCounts;
-	std::vector<STileLayerDrawRange> m_vRenderTileLayerRanges;
-
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTiles;
 	const CMapItemLayerTilemap *m_pLayerTilemap;
 	ColorRGBA m_Color;
@@ -333,6 +368,8 @@ protected:
 		void Unload();
 
 		int m_QuadNum;
+		// 非分组批次在提交时复制数据，整层只需保留最大一批的暂存空间。
+		std::vector<SQuadRenderInfo> m_vQuadRenderInfo;
 		int m_BufferContainerIndex;
 		// container 创建失败时仍保留 BO，只有删除返回后才清除身份。
 		int m_BufferObjectIndex;
@@ -359,11 +396,12 @@ protected:
 		int m_ColorEnv;
 		int m_ColorEnvOffset;
 
-		std::vector<SQuadRenderInfo> m_vQuadRenderInfo;
+		// 大型静态组保留分段的原始坐标边界，可以剔除完全在视口外的首尾段。
+		std::vector<CScreenRect> m_vStaticBounds;
 		std::optional<CClipRegion> m_ClipRegion;
 	};
 	CMapLoadTask CalculateClipping(CQuadCluster &QuadCluster);
-	CMapLoadTask CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
+	CMapLoadTask CalculateQuadClipping(CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
 
 	std::vector<CQuadCluster> m_vQuadClusters;
 	const CQuad *m_pQuads = nullptr;
@@ -429,7 +467,7 @@ protected:
 	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
 	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
 
-	std::vector<int> m_vProceduralGrid;
+	std::vector<uint8_t> m_vProceduralGrid;
 	qm_outline::CRegions m_GradientRegions;
 	std::vector<uint32_t> m_vProceduralSurfaceTopology;
 	CQmEntitySurfaceEdges m_ProceduralSurfaceEdges;

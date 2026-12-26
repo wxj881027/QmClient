@@ -4,8 +4,32 @@
 
 #include <cstdint>
 #include <limits>
+#include <string>
+#include <vector>
 
 class CConfig;
+
+struct SQmClientLocalModeStats
+{
+	std::string m_GameMode;
+	std::string m_CommunityId;
+	bool m_IsAxiom = false;
+	int m_Maps = 0;
+	int64_t m_Score = 0;
+	int64_t m_PlaytimeSeconds = 0;
+};
+
+// 文件恢复、完图与游玩计时共用同一个键。只在新增记录时更新后台查询条件。
+class CQmLocalModeStats
+{
+	std::vector<SQmClientLocalModeStats> m_vEntries;
+	bool m_HasAxiomGores = false;
+
+public:
+	bool Add(const char *pGameMode, const char *pCommunityId, bool IsAxiom, int Maps, int64_t Score, int64_t PlaytimeSeconds);
+	const std::vector<SQmClientLocalModeStats> &Entries() const { return m_vEntries; }
+	bool HasAxiomGores() const { return m_HasAxiomGores; }
+};
 
 struct SQmStatisticsModeDisplay
 {

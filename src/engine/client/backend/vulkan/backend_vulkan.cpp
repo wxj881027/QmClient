@@ -838,13 +838,21 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		float m_Dither;
 	};
 
+	void PushDrawConstants(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, VkShaderStageFlags Stages, uint32_t Offset, uint32_t Size, const void *pValues)
+	{
+		if(RenderThreadIndex < m_vDrawCommandStates.size() &&
+			!m_vDrawCommandStates[RenderThreadIndex].m_Constants.NeedsPush(CommandBuffer, PipeLayout, Stages, Offset, Size, pValues))
+			return;
+		vkCmdPushConstants(CommandBuffer, PipeLayout, Stages, Offset, Size, pValues);
+	}
+
 	// 统一补零并推送 gPos + 抖动开关，避免各个调用点漏写新增成员或越界读取旧数组。
-	static void PushGPosConstants(VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, VkShaderStageFlags Stages, const float *pPos, float Dither)
+	void PushGPosConstants(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkPipelineLayout PipeLayout, VkShaderStageFlags Stages, const float *pPos, float Dither)
 	{
 		SUniformGPos Push{};
 		mem_copy(Push.m_aPos, pPos, sizeof(Push.m_aPos));
 		Push.m_Dither = Dither;
-		vkCmdPushConstants(CommandBuffer, PipeLayout, Stages, 0, sizeof(Push), &Push);
+		PushDrawConstants(RenderThreadIndex, CommandBuffer, PipeLayout, Stages, 0, sizeof(Push), &Push);
 	}
 
 	struct SUniformGaussianBlur
@@ -924,20 +932,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	{
 		float m_aPad[(48 - 40) / 4];
 	};
-
-	struct SUniformSpriteMultiPushGPosBase
-	{
-		float m_aPos[4 * 2];
-		vec2 m_Center;
-		vec2 m_Padding;
-	};
-
-	struct SUniformSpriteMultiPushGPos : public SUniformSpriteMultiPushGPosBase
-	{
-		vec4 m_aPSR[1];
-	};
-
-	typedef ColorRGBA SUniformSpriteMultiPushGVertColor;
 
 	struct SUniformQuadGPosBase
 	{
@@ -1260,6 +1254,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		bool m_HasDynamicViewportScissor = false;
 		VkViewport m_Viewport = {};
 		VkRect2D m_Scissor = {};
+		CVulkanDrawConstants<VkCommandBuffer, VkPipelineLayout> m_Constants;
 	};
 
 	SFrameProfileStats m_FrameProfileStats;
@@ -4348,7 +4343,7 @@ protected:
 		ExecBufferFillDynamicStates(State, ExecBuffer);
 	}
 
-	[[nodiscard]] bool RenderTileLayer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SState &State, bool IsBorder, const GL_SColorf &Color, const vec2 &Scale, const vec2 &Off, size_t IndicesDrawNum, char *const *pIndicesOffsets, const unsigned int *pDrawCount)
+	[[nodiscard]] bool RenderTileLayer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SState &State, bool IsBorder, const GL_SColorf &Color, const vec2 &Scale, const vec2 &Off, std::span<const STileLayerDrawRange> Ranges)
 	{
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(State, m);
@@ -4390,32 +4385,13 @@ protected:
 			VertexPushConstantSize = sizeof(SUniformTileGPosBorder);
 		}
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &VertexPushConstants);
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign), FragPushConstantSize, &FragPushConstants);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &VertexPushConstants);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign), FragPushConstantSize, &FragPushConstants);
 
-		size_t DrawCount = IndicesDrawNum;
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-		for(size_t i = 0; i < DrawCount;)
-		{
-			ptrdiff_t IndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[i];
-			unsigned int MergedDrawCount = pDrawCount[i];
-			size_t MergeIndex = i + 1;
-			while(MergeIndex < DrawCount)
-			{
-				const ptrdiff_t NextIndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[MergeIndex];
-				const ptrdiff_t CurrentEndOffsetBytes = IndexOffsetBytes + (ptrdiff_t)MergedDrawCount * sizeof(uint32_t);
-				if(NextIndexOffsetBytes != CurrentEndOffsetBytes)
-					break;
-				if(std::numeric_limits<unsigned int>::max() - MergedDrawCount < pDrawCount[MergeIndex])
-					break;
-				MergedDrawCount += pDrawCount[MergeIndex];
-				++MergeIndex;
-			}
-
-			VkDeviceSize IndexOffset = (VkDeviceSize)(IndexOffsetBytes / sizeof(uint32_t));
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(MergedDrawCount), 1, IndexOffset, 0, 0);
-			i = MergeIndex;
-		}
+		// 连续区间已在图层可见块变化时合并。
+		for(const auto &Range : Ranges)
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, Range.IndexCount(), 1, Range.FirstIndex(), 0, 0);
 
 		return true;
 	}
@@ -4471,7 +4447,7 @@ protected:
 			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
 		}
 
-		PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
+		PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
 
 		if(IsIndexed)
 			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(PrimitiveCount * 6), 1, 0, 0, 0);
@@ -6570,12 +6546,9 @@ public:
 		std::array<VkDescriptorSetLayout, 1> aSetLayouts;
 		aSetLayouts[0] = m_StandardTexturedDescriptorSetLayout;
 
-		uint32_t VertPushConstantSize = sizeof(SUniformSpriteMultiPushGPos);
-		uint32_t FragPushConstantSize = sizeof(SUniformSpriteMultiPushGVertColor);
-
 		std::array<VkPushConstantRange, 2> aPushConstants{};
-		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, VertPushConstantSize};
-		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiPushGPos), FragPushConstantSize};
+		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SVulkanSpritePush)};
+		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SVulkanSpritePush), sizeof(ColorRGBA)};
 
 		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * (2 + 2) + sizeof(uint8_t) * 4, aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
@@ -9473,14 +9446,12 @@ public:
 
 	void Cmd_RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
 	{
-		RenderTileLayer_FillExecuteBuffer(ExecBuffer, pCommand->m_IndicesDrawNum, pCommand->m_State, pCommand->m_BufferContainerIndex);
+		RenderTileLayer_FillExecuteBuffer(ExecBuffer, pCommand->m_RangeCount, pCommand->m_State, pCommand->m_BufferContainerIndex);
 	}
 
 	[[nodiscard]] bool Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		vec2 Scale{};
-		vec2 Off{};
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, false, pCommand->m_Color, Scale, Off, (size_t)pCommand->m_IndicesDrawNum, pCommand->m_pIndicesOffsets, pCommand->m_pDrawCount);
+		return RenderTileLayer(ExecBuffer, pCommand->m_State, pCommand->m_Repeated, pCommand->m_Color, vec2(1.0f, 1.0f), vec2(0.0f, 0.0f), pCommand->Ranges());
 	}
 
 	void Cmd_RenderBorderTile_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderBorderTile *pCommand)
@@ -9490,10 +9461,9 @@ public:
 
 	[[nodiscard]] bool Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
-		vec2 Scale = pCommand->m_Scale;
-		vec2 Off = pCommand->m_Offset;
-		unsigned int DrawNum = pCommand->m_DrawNum * 6;
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, true, pCommand->m_Color, Scale, Off, 1, &pCommand->m_pIndicesOffset, &DrawNum);
+		const auto FirstQuad = reinterpret_cast<uintptr_t>(pCommand->m_pIndicesOffset) / (6 * sizeof(uint32_t));
+		const STileLayerDrawRange Range{static_cast<uint32_t>(FirstQuad), pCommand->m_DrawNum};
+		return RenderTileLayer(ExecBuffer, pCommand->m_State, true, pCommand->m_Color, pCommand->m_Scale, pCommand->m_Offset, {&Range, 1});
 	}
 
 	void Cmd_RenderQuadLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderQuadLayer *pCommand)
@@ -9559,7 +9529,7 @@ public:
 
 			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
 			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformQuadGroupedGPos), &PushConstantVertex);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformQuadGroupedGPos), &PushConstantVertex);
 
 			VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)(pCommand->m_QuadOffset) * 6);
 			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(DrawCount * 6), 1, IndexOffset, 0, 0);
@@ -9571,7 +9541,7 @@ public:
 			PushConstantVertex.m_QuadOffset = pCommand->m_QuadOffset;
 			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
 
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
 
 			size_t RenderOffset = 0;
 			while(DrawCount > 0)
@@ -9588,7 +9558,7 @@ public:
 				if(RenderOffset > 0)
 				{
 					int32_t QuadOffset = pCommand->m_QuadOffset + RenderOffset;
-					vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, offsetof(SUniformQuadGPos, m_QuadOffset), sizeof(int32_t), &QuadOffset);
+					PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, offsetof(SUniformQuadGPos, m_QuadOffset), sizeof(int32_t), &QuadOffset);
 				}
 
 				DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(RealDrawCount * 6), 1, IndexOffset, 0, 0);
@@ -9704,13 +9674,13 @@ public:
 		mem_copy(PosTexSizeConstant.m_aPos, m.data(), m.size() * sizeof(float));
 		PosTexSizeConstant.m_TextureSize = pCommand->m_TextureSize;
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGTextPos), &PosTexSizeConstant);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGTextPos), &PosTexSizeConstant);
 
 		SUniformTextFragment FragmentConstants;
 
 		FragmentConstants.m_Constants.m_TextColor = pCommand->m_TextColor;
 		FragmentConstants.m_Constants.m_TextOutlineColor = pCommand->m_TextOutlineColor;
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGTextPos) + sizeof(SUniformTextGFragmentOffset), sizeof(SUniformTextFragment), &FragmentConstants);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformGTextPos) + sizeof(SUniformTextGFragmentOffset), sizeof(SUniformTextFragment), &FragmentConstants);
 
 		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
 
@@ -9773,7 +9743,7 @@ public:
 			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
 		}
 
-		PushGPosConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
+		PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
 
 		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
 
@@ -9832,8 +9802,8 @@ public:
 			VertexPushConstantSize = sizeof(SUniformPrimExGPosRotationless);
 		}
 
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &PushConstantVertex);
-		vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign), sizeof(PushConstantColor), &PushConstantColor);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &PushConstantVertex);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign), sizeof(PushConstantColor), &PushConstantColor);
 
 		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
 
@@ -9850,7 +9820,8 @@ public:
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(pCommand->m_State, m);
 
-		bool CanBePushed = pCommand->m_DrawCount <= 1;
+		SVulkanSpritePush Sprites;
+		const bool CanBePushed = Sprites.TryPack(m, pCommand->m_Center, {pCommand->m_pRenderInfo, pCommand->m_DrawCount});
 
 		bool IsTextured;
 		size_t BlendModeIndex;
@@ -9875,33 +9846,17 @@ public:
 
 		if(CanBePushed)
 		{
-			SUniformSpriteMultiPushGVertColor PushConstantColor;
-			SUniformSpriteMultiPushGPos PushConstantVertex;
-
-			PushConstantColor = pCommand->m_VertexColor;
-
-			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
-			PushConstantVertex.m_Center = pCommand->m_Center;
-
-			for(size_t i = 0; i < pCommand->m_DrawCount; ++i)
-				PushConstantVertex.m_aPSR[i] = vec4(pCommand->m_pRenderInfo[i].m_Pos.x, pCommand->m_pRenderInfo[i].m_Pos.y, pCommand->m_pRenderInfo[i].m_Scale, pCommand->m_pRenderInfo[i].m_Rotation);
-
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformSpriteMultiPushGPosBase) + sizeof(vec4) * pCommand->m_DrawCount, &PushConstantVertex);
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiPushGPos), sizeof(PushConstantColor), &PushConstantColor);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Sprites), &Sprites);
+			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(Sprites), sizeof(pCommand->m_VertexColor), &pCommand->m_VertexColor);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_DrawNum, pCommand->m_DrawCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+			return true;
 		}
-		else
-		{
-			SUniformSpriteMultiGVertColor PushConstantColor;
-			SUniformSpriteMultiGPos PushConstantVertex;
 
-			PushConstantColor = pCommand->m_VertexColor;
-
-			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
-			PushConstantVertex.m_Center = pCommand->m_Center;
-
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
-			vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiGPos) + sizeof(SUniformSpriteMultiGVertColorAlign), sizeof(PushConstantColor), &PushConstantColor);
-		}
+		SUniformSpriteMultiGPos PushConstantVertex;
+		mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
+		PushConstantVertex.m_Center = pCommand->m_Center;
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(PushConstantVertex), &PushConstantVertex);
+		PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformSpriteMultiGPos) + sizeof(SUniformSpriteMultiGVertColorAlign), sizeof(pCommand->m_VertexColor), &pCommand->m_VertexColor);
 
 		const int RSPCount = 512;
 		int DrawCount = pCommand->m_DrawCount;
@@ -9911,15 +9866,10 @@ public:
 		{
 			int UniformCount = (DrawCount > RSPCount ? RSPCount : DrawCount);
 
-			if(!CanBePushed)
-			{
-				// create uniform buffer
-				SDeviceDescriptorSet UniDescrSet;
-				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, UniDescrSet, UniformCount, (const float *)(pCommand->m_pRenderInfo + RenderOffset), UniformCount * sizeof(IGraphics::SRenderSpriteInfo)))
-					return false;
-
-				BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 1, UniDescrSet);
-			}
+			SDeviceDescriptorSet UniDescrSet;
+			if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, UniDescrSet, UniformCount, (const float *)(pCommand->m_pRenderInfo + RenderOffset), UniformCount * sizeof(IGraphics::SRenderSpriteInfo)))
+				return false;
+			BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 1, UniDescrSet);
 
 			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), UniformCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
 

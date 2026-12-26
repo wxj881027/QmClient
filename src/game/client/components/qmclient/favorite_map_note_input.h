@@ -20,7 +20,7 @@ public:
 	bool IsEditing() const { return m_Editor.IsEditing(); }
 	bool IsEditing(std::string_view Map) const { return m_Editor.IsEditing(Map); }
 	void ResetClicks() { m_Editor.ResetClicks(); }
-	void PruneIfRemoved(CUi &Ui, const std::set<std::string> &FavoriteMaps);
+	void PruneIfRemoved(CUi &Ui, const std::set<std::string, std::less<>> &FavoriteMaps);
 	bool CancelOnEscape(CUi &Ui);
 	void Cancel(CUi &Ui);
 	std::optional<SQmFavoriteMapNoteChange> Commit(CUi &Ui);

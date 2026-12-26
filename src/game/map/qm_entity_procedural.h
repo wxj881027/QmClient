@@ -8,9 +8,12 @@
 #include <game/map/qm_entity_surface_topology.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -30,8 +33,8 @@ enum
 	QM_ENTITY_CORNER_BOTTOM_LEFT = QM_ENTITY_SURFACE_CORNER_BOTTOM_LEFT,
 };
 
-// 程序化网格的低 4 位保存类型编号：1..7 对应实体分类，8/9 对应
-// 可钩 / 不可钩墙体。墙体沿用同一套邻域缓存，轮廓与填充不会各算一套。
+// 网格只存类型编号，1..7 对应实体分类，8/9 对应可钩和不可钩墙体。
+// 轮廓、填充和墙体合批共用按实际可见材质生成的表面拓扑。
 enum
 {
 	QM_ENTITY_GRID_NONE = QM_ENTITY_SURFACE_GRID_NONE,
@@ -39,6 +42,18 @@ enum
 	QM_ENTITY_GRID_WALL_NOHOOK = QM_ENTITY_SURFACE_GRID_WALL_NOHOOK,
 	QM_ENTITY_SURFACE_TELE_ENTRANCE = QM_ENTITY_SURFACE_GRID_TELE_ENTRANCE,
 };
+
+inline uint8_t QmEntityGridTypeForTile(int Index)
+{
+	if(Index == TILE_SOLID)
+		return QM_ENTITY_GRID_WALL_SOLID;
+	if(Index == TILE_NOHOOK)
+		return QM_ENTITY_GRID_WALL_NOHOOK;
+	const auto Category = CQmEntityOverlayBuildPlan::Classify(Index);
+	if(Category == CQmEntityOverlayBuildPlan::NUM_CATEGORIES)
+		return QM_ENTITY_GRID_NONE;
+	return static_cast<uint8_t>(Category + 1);
+}
 
 inline bool QmEntityVisibleTeleEntrance(int Type, bool TeleVisible, bool CheckpointVisible)
 {
@@ -422,14 +437,23 @@ void QmAccumulateEntitySurfaceTopologyRow(int Width, int Height, int Y, std::spa
 	};
 	int TopLeft = SampleMaterial(-1, Y - 1);
 	int BottomLeft = SampleMaterial(-1, Y);
+	std::array<int, 4> aLastMaterials{};
+	SQmEntitySurfaceVertex Vertex;
 	for(int X = 0; X <= Width; ++X)
 	{
 		const int TopRight = SampleMaterial(X, Y - 1);
 		const int BottomRight = SampleMaterial(X, Y);
-		const int aMaterials[] = {TopLeft, TopRight, BottomRight, BottomLeft};
+		const std::array<int, 4> aMaterials{TopLeft, TopRight, BottomRight, BottomLeft};
 		TopLeft = TopRight;
 		BottomLeft = BottomRight;
-		const SQmEntitySurfaceVertex Vertex = QmResolveEntitySurfaceVertex({aMaterials[0], aMaterials[1], aMaterials[2], aMaterials[3]});
+		if((aMaterials[0] | aMaterials[1] | aMaterials[2] | aMaterials[3]) == 0)
+			continue;
+		// 相邻顶点的四格材质完全一致时，邻边、圆角和接缝也相同。
+		if(aMaterials != aLastMaterials)
+		{
+			Vertex = QmResolveEntitySurfaceVertex(aMaterials);
+			aLastMaterials = aMaterials;
+		}
 
 		const int aCellX[] = {X - 1, X, X, X - 1};
 		const int aCellY[] = {Y - 1, Y - 1, Y, Y};
@@ -550,13 +574,6 @@ void QmForEachEntityMapEdgeExtension(int Width, int Height, int ViewX0, int View
 	}
 }
 
-constexpr int QM_ENTITY_TOPOLOGY_SHIFT = 13;
-
-inline SQmEntityCellTopology QmCachedEntityCellTopology(int Cell)
-{
-	return {static_cast<unsigned>(Cell) >> QM_ENTITY_TOPOLOGY_SHIFT};
-}
-
 inline constexpr int QM_ENTITY_INTERIOR_NEIGHBORS = QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT | QM_ENTITY_NEIGHBOR_TOP | QM_ENTITY_NEIGHBOR_BOTTOM;
 
 inline bool QmEntityCanJoinHorizontalRun(unsigned Neighbors)
@@ -567,55 +584,73 @@ inline bool QmEntityCanJoinHorizontalRun(unsigned Neighbors)
 
 class CQmEntitySurfaceEdges
 {
-	std::vector<ivec2> m_vCells;
+	// 按行收集一维下标，每行只解码一次纵坐标。
+	std::vector<uint32_t> m_vCells;
+	int m_Width = 0;
 	bool m_Valid = false;
 
 public:
 	void Clear()
 	{
 		m_vCells.clear();
+		m_Width = 0;
 		m_Valid = false;
+	}
+
+	bool Begin(int Width, int Height)
+	{
+		Clear();
+		if(Width <= 0 || Height <= 0 || static_cast<uint64_t>(Width) * Height > std::numeric_limits<uint32_t>::max())
+			return false;
+		m_Width = Width;
+		return true;
 	}
 
 	void Add(int X, int Y, SQmEntityCellTopology Topology)
 	{
 		if(Topology.Neighbors() != QM_ENTITY_INTERIOR_NEIGHBORS || Topology.OwnedFillets() != 0 || Topology.MaterialSeams() != 0)
-			m_vCells.emplace_back(X, Y);
+			m_vCells.push_back(static_cast<uint32_t>(Y) * m_Width + X);
 	}
 
-	void Finish() { m_Valid = true; }
+	void Finish() { m_Valid = m_Width > 0; }
 
 	template<typename F>
 	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	{
+		ForEachIndexed(StartX, StartY, EndX, EndY, [&](int X, int Y, std::optional<size_t>) { Visit(X, Y); });
+	}
+
+	// 下标按整层收集顺序给出，视口裁剪不重新编号。缓存不可用时逐格回退，没有缓存下标。
+	template<typename F>
+	void ForEachIndexed(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
 	{
 		if(!m_Valid)
 		{
 			for(int Y = StartY; Y < EndY; ++Y)
 				for(int X = StartX; X < EndX; ++X)
-					Visit(X, Y);
+					Visit(X, Y, std::nullopt);
 			return;
 		}
-		auto Cell = std::lower_bound(m_vCells.begin(), m_vCells.end(), StartY, [](ivec2 Position, int Row) { return Position.y < Row; });
-		while(Cell != m_vCells.end() && Cell->y < EndY)
+		StartX = std::max(StartX, 0);
+		StartY = std::max(StartY, 0);
+		EndX = std::min(EndX, m_Width);
+		if(StartX >= EndX || StartY >= EndY)
+			return;
+		auto Cell = std::lower_bound(m_vCells.begin(), m_vCells.end(), static_cast<uint64_t>(StartY) * m_Width);
+		const auto End = std::lower_bound(Cell, m_vCells.end(), static_cast<uint64_t>(EndY) * m_Width);
+		while(Cell != End)
 		{
-			const int Row = Cell->y;
-			const auto RowEnd = std::partition_point(Cell, m_vCells.end(), [Row](ivec2 Position) { return Position.y == Row; });
-			Cell = std::lower_bound(Cell, RowEnd, StartX, [](ivec2 Position, int Column) { return Position.x < Column; });
-			for(; Cell != RowEnd && Cell->x < EndX; ++Cell)
-				Visit(Cell->x, Cell->y);
+			const int Y = static_cast<int>(*Cell / m_Width);
+			const uint32_t Row = static_cast<uint32_t>(Y) * m_Width;
+			const auto RowEnd = std::lower_bound(Cell, End, Row + m_Width);
+			if(StartX > 0)
+				Cell = std::lower_bound(Cell, RowEnd, Row + StartX);
+			for(; Cell != RowEnd && *Cell < Row + EndX; ++Cell)
+				Visit(static_cast<int>(*Cell - Row), Y, static_cast<size_t>(Cell - m_vCells.begin()));
 			Cell = RowEnd;
 		}
 	}
 };
-
-inline int QmEntityInteriorRunEnd(const int *pRow, int Start, int End)
-{
-	const int Key = pRow[Start] & (15 | (15 << QM_ENTITY_TOPOLOGY_SHIFT));
-	int Next = Start + 1;
-	while(Next < End && (pRow[Next] & (15 | (15 << QM_ENTITY_TOPOLOGY_SHIFT))) == Key)
-		++Next;
-	return Next;
-}
 
 class CQmEntityWallRuns
 {
@@ -636,18 +671,18 @@ public:
 	}
 
 	template<typename F>
-	static bool ScanRow(std::span<const int> Grid, std::span<const uint32_t> Surface, int StartX, int EndX, F &&Visit)
+	static bool ScanRow(std::span<const uint8_t> Grid, std::span<const uint32_t> Surface, int StartX, int EndX, F &&Visit)
 	{
 		for(int X = StartX; X < EndX;)
 		{
 			const int Start = X++;
-			const int Type = Grid[Start] & 15;
+			const int Type = Grid[Start];
 			if(!QmEntityGridIsWallType(Type))
 				continue;
 			const unsigned Neighbors = SQmEntityCellTopology{Surface[Start]}.Neighbors();
 			if(QmEntityCanJoinHorizontalRun(Neighbors) && SQmEntityCellTopology{Surface[Start]}.CellSeams() == 0)
 			{
-				while(X < EndX && (Grid[X] & 15) == Type &&
+				while(X < EndX && Grid[X] == Type &&
 					Surface[X] == Surface[Start])
 					++X;
 			}
@@ -657,12 +692,12 @@ public:
 		return true;
 	}
 
-	void Build(int Width, int Height, std::span<const int> Grid, std::span<const uint32_t> Surface)
+	void Build(int Width, int Height, std::span<const uint8_t> Grid, std::span<const uint32_t> Surface)
 	{
 		BuildSliced(Width, Height, Grid, Surface).Finish();
 	}
 
-	CMapLoadTask BuildSliced(int Width, int Height, std::span<const int> Grid, std::span<const uint32_t> Surface)
+	CMapLoadTask BuildSliced(int Width, int Height, std::span<const uint8_t> Grid, std::span<const uint32_t> Surface)
 	{
 		Clear();
 		if(Width <= 0 || Height <= 0 || Grid.size() / Width != static_cast<size_t>(Height) ||

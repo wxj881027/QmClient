@@ -161,7 +161,7 @@ public:
 	bool IsSpriteTextureFullyTransparent(const CImageInfo &FromImageInfo, const struct CDataSprite *pSprite) override { throw std::logic_error("unexpected graphics boundary: IsSpriteTextureFullyTransparent"); }
 	void FlushVertices(bool KeepVertices = false) override {}
 	void FlushVerticesTex3D() override { throw std::logic_error("unexpected graphics boundary: FlushVerticesTex3D"); }
-	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) override { throw std::logic_error("unexpected graphics boundary: RenderTileLayer"); }
+	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated) override { throw std::logic_error("unexpected graphics boundary: RenderTileLayer"); }
 	void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) override { throw std::logic_error("unexpected graphics boundary: RenderBorderTiles"); }
 	void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) override { throw std::logic_error("unexpected graphics boundary: RenderQuadLayer"); }
 	void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) override

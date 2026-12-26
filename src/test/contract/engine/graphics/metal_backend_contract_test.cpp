@@ -74,7 +74,8 @@ TEST(MetalBackendContract, BufferedTextAndQuadContainerCommandsUseValidatedResou
 	EXPECT_NE(Shader.find("qmclient_quad_container_ex_vertex"), std::string::npos);
 	EXPECT_NE(Shader.find("qmclient_quad_container_ex_textured_fragment"), std::string::npos);
 	EXPECT_NE(Shader.find("qmclient_sprite_multiple_vertex"), std::string::npos);
-	EXPECT_NE(Shader.find("Uniforms.m_aRenderInfo[InstanceId]"), std::string::npos);
+	EXPECT_NE(Shader.find("device const float4 *pRenderInfo [[buffer(2)]]"), std::string::npos);
+	EXPECT_NE(Shader.find("device const SMetalQuadInstance *pInstances [[buffer(2)]]"), std::string::npos);
 }
 
 TEST(MetalBackendContract, VSyncMirrorsTheExplicitGraphicsSetting)

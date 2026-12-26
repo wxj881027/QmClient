@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <limits>
 #include <new>
 
@@ -16,6 +17,58 @@ namespace
 		EXPECT_FALSE(Scratch.m_TipLine);
 		EXPECT_FALSE(Scratch.m_TipQuad);
 	}
+}
+
+TEST(HookChain, ExactLengthExcludesThePlayerCenter)
+{
+	const CScreenRect Screen(-100, -100, 200, 200);
+	std::array<IGraphics::SRenderSpriteInfo, 4> aLinks;
+	SQmHookChain Chain{{0, 0}, {1, 0}, 24, 3.0f};
+	EXPECT_EQ(Chain.WriteVisible(Screen, aLinks), 0);
+	Chain.m_Length = 48.0f;
+	ASSERT_EQ(Chain.WriteVisible(Screen, aLinks), 1);
+	EXPECT_EQ(aLinks[0].m_Pos, vec2(24, 0));
+	Chain.m_Length = std::nextafter(48.0f, 49.0f);
+	ASSERT_EQ(Chain.WriteVisible(Screen, aLinks), 2);
+	EXPECT_EQ(aLinks[1].m_Pos, vec2(48, 0));
+	EXPECT_FLOAT_EQ(aLinks[1].m_Rotation, 3.0f);
+	EXPECT_FLOAT_EQ(aLinks[1].m_Scale, 1.0f);
+}
+
+TEST(HookChain, BothEndpointsOutsideKeepOriginalSpacingAndRotatedEdgeLinks)
+{
+	const CScreenRect Screen(0, 0, 64, 64);
+	std::array<IGraphics::SRenderSpriteInfo, 16> aLinks;
+	const SQmHookChain Right{{-1000, 32}, {1, 0}, 2000, 0};
+	ASSERT_EQ(Right.WriteVisible(Screen, aLinks), 5);
+	EXPECT_EQ(aLinks[0].m_Pos, vec2(-16, 32));
+	EXPECT_EQ(aLinks[4].m_Pos, vec2(80, 32));
+	const SQmHookChain Up{{32, 1064}, {0, -1}, 2000, -1.0f};
+	ASSERT_EQ(Up.WriteVisible(Screen, aLinks), 5);
+	EXPECT_EQ(aLinks[0].m_Pos, vec2(32, 80));
+	EXPECT_EQ(aLinks[4].m_Pos, vec2(32, -16));
+}
+
+TEST(HookChain, DiagonalMissAndParallelOutsideDoNotPublishInstances)
+{
+	const CScreenRect Screen(0, 0, 64, 64);
+	std::array<IGraphics::SRenderSpriteInfo, 16> aLinks;
+	const SQmHookChain Diagonal{{-200, 0}, normalize(vec2(1, 1)), 480, 0};
+	const SQmHookChain Parallel{{81, 120}, {0, -1}, 300, 0};
+	EXPECT_EQ(Diagonal.WriteVisible(Screen, aLinks), 0);
+	EXPECT_EQ(Parallel.WriteVisible(Screen, aLinks), 0);
+}
+
+TEST(HookChain, ClipBeforeWritingAndKeepTheWorldLimit)
+{
+	const SQmHookChain Chain{{0, 0}, {1, 0}, 40000, 0};
+	std::array<IGraphics::SRenderSpriteInfo, 2> aLinks;
+	ASSERT_EQ(Chain.WriteVisible(CScreenRect(24000, -10, 500, 20), aLinks), 2);
+	EXPECT_EQ(aLinks[0].m_Pos, vec2(24000, 0));
+	EXPECT_EQ(aLinks[1].m_Pos, vec2(24024, 0));
+	ASSERT_EQ(Chain.WriteVisible(CScreenRect(24576, -10, 500, 20), aLinks), 1);
+	EXPECT_EQ(aLinks[0].m_Pos, vec2(24576, 0));
+	EXPECT_EQ(Chain.WriteVisible(CScreenRect(25000, -10, 500, 20), aLinks), 0);
 }
 
 TEST(QmHookCollColor, AutomaticInversionKeepsOpaqueMainLineVisible)

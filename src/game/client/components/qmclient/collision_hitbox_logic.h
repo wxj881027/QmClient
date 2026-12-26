@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -45,6 +46,61 @@ inline SQmCollisionHitboxVisibility ResolveQmCollisionHitboxVisibility(const CCo
 		Enabled && Config.m_QmHitboxShowFreezeProjectiles,
 	};
 }
+
+// 值的顺序也是游戏层与前景层重叠时的显示优先级。
+enum ECollisionHitboxType : uint8_t
+{
+	HITBOX_NONE = 0,
+	HITBOX_SOLID,
+	HITBOX_FREEZE,
+	HITBOX_DFREEZE,
+	HITBOX_DEATH,
+};
+
+// 低四位保存类型，高四位保存外边。按行生成时只需和左、上两格各比较一次。
+class CQmHitboxTile
+{
+	uint8_t m_Data;
+
+public:
+	enum
+	{
+		TOP = 1 << 4,
+		BOTTOM = 1 << 5,
+		LEFT = 1 << 6,
+		RIGHT = 1 << 7,
+		ALL_EDGES = TOP | BOTTOM | LEFT | RIGHT,
+	};
+
+	explicit CQmHitboxTile(ECollisionHitboxType Type) :
+		m_Data(Type)
+	{
+		if(Type == HITBOX_FREEZE || Type == HITBOX_DFREEZE || Type == HITBOX_DEATH)
+			m_Data |= ALL_EDGES;
+	}
+
+	ECollisionHitboxType Type() const { return static_cast<ECollisionHitboxType>(m_Data & ~ALL_EDGES); }
+	int Edges() const { return m_Data & ALL_EDGES; }
+
+	static void Append(std::vector<CQmHitboxTile> &vTiles, size_t Width, ECollisionHitboxType Type)
+	{
+		dbg_assert(Width > 0, "Invalid hitbox display width");
+		const size_t Index = vTiles.size();
+		auto &Tile = vTiles.emplace_back(Type);
+		if(!Tile.Edges())
+			return;
+		if(Index % Width != 0 && vTiles[Index - 1].Type() == Type)
+		{
+			Tile.m_Data &= ~LEFT;
+			vTiles[Index - 1].m_Data &= ~RIGHT;
+		}
+		if(Index >= Width && vTiles[Index - Width].Type() == Type)
+		{
+			Tile.m_Data &= ~TOP;
+			vTiles[Index - Width].m_Data &= ~BOTTOM;
+		}
+	}
+};
 
 struct SQmHitboxTileRange
 {

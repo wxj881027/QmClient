@@ -237,6 +237,34 @@ TEST(StrUtf8, Utf8FindNocase)
 	EXPECT_EQ(pEnd, pStr + str_length("ANTİ"));
 }
 
+TEST(StrUtf8, FindOverlappingPrefixWithDifferentUtf8Widths)
+{
+	const char *pText = "aAİ中B";
+	const char *pEnd = nullptr;
+	EXPECT_EQ(str_utf8_find_nocase(pText, "ai中", &pEnd), pText + 1);
+	EXPECT_EQ(pEnd, pText + str_length("aAİ中"));
+	EXPECT_EQ(str_utf8_find_nocase(pText, "aai中bc", &pEnd), nullptr);
+	EXPECT_EQ(pEnd, nullptr);
+
+	pText = "kKelvin";
+	EXPECT_EQ(str_utf8_find_nocase(pText, "KELVIN", &pEnd), pText + 1);
+	EXPECT_EQ(pEnd, pText + str_length(pText));
+}
+
+TEST(StrUtf8, FindEmptyAndMalformedInputPreservesByteBoundaries)
+{
+	const char *pText = "\xe4\xb8" "Ab";
+	const char *pEnd = nullptr;
+	EXPECT_EQ(str_utf8_find_nocase(pText, "", &pEnd), pText);
+	EXPECT_EQ(pEnd, pText);
+	EXPECT_EQ(str_utf8_find_nocase("", "", &pEnd), nullptr);
+	EXPECT_EQ(pEnd, nullptr);
+	EXPECT_EQ(str_utf8_find_nocase(pText, "aB", &pEnd), pText + 2);
+	EXPECT_EQ(pEnd, pText + 4);
+	EXPECT_EQ(str_utf8_find_nocase(pText, "\xff" "a", &pEnd), pText);
+	EXPECT_EQ(pEnd, pText + 3);
+}
+
 TEST(StrUtf8, Utf8FixTruncation)
 {
 	char aaBuf[][32] = {

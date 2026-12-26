@@ -19,7 +19,7 @@
 
 class IStorage;
 class CLayers;
-class CMapBasedEnvelopePointAccess;
+class CMapEnvelopeSampler;
 
 namespace MapPreview
 {
@@ -97,8 +97,7 @@ namespace MapPreview
 		void EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const override;
 
 	private:
-		std::shared_ptr<CMapBasedEnvelopePointAccess> m_pEnvelopePoints;
-		IMap *m_pMap = nullptr;
+		std::shared_ptr<CMapEnvelopeSampler> m_pSampler;
 		std::chrono::nanoseconds m_TimeNanos;
 	};
 

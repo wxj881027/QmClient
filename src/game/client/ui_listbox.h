@@ -400,6 +400,13 @@ public:
 	float RowHeight() const { return m_ListBoxRowHeight; }
 	float ScrollOffsetY() const { return -m_ScrollRegion.ContentScrollOffsetY(); }
 	float ViewHeight() const { return m_ScrollRegion.ClipRect()->h; }
+	struct SItemRange
+	{
+		int m_First;
+		int m_End;
+	};
+	// DoStart 后用于等高行。首尾各多保留一行，区间外用 SkipItems 维持滚动几何。
+	SItemRange VisibleItemRange() const;
 	// DoStart 之后的实际行区宽度：多列网格溢出时这里已经扣掉滚动条让位列，
 	// 与 DoNextItem 返回的 Item.m_Rect 同源。预取卡片内容必须用它，不能再用
 	// ClipRect().w 估算，否则会落到另一个预览缓存 key。

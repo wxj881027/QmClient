@@ -1101,30 +1101,6 @@ bool CSkins::PrepareSkinData(const char *pName, CSkinLoadData &Data)
 	const size_t BodyWidth = Body.m_W * (Data.m_Info.m_Width / Body.m_GridX);
 	const size_t BodyHeight = Body.m_H * (Data.m_Info.m_Height / Body.m_GridY);
 
-	const size_t PixelStep = Data.m_Info.PixelSize();
-	const size_t Pitch = Data.m_Info.m_Width * PixelStep;
-
-	// dig out blood color
-	{
-		int64_t aColors[3] = {0};
-		for(size_t y = 0; y < BodyHeight; y++)
-		{
-			for(size_t x = 0; x < BodyWidth; x++)
-			{
-				const size_t Offset = y * Pitch + x * PixelStep;
-				if(Data.m_Info.m_pData[Offset + 3] > 128)
-				{
-					for(size_t c = 0; c < 3; c++)
-					{
-						aColors[c] += Data.m_Info.m_pData[Offset + c];
-					}
-				}
-			}
-		}
-		const vec3 NormalizedColor = normalize(vec3(aColors[0], aColors[1], aColors[2]));
-		Data.m_BloodColor = ColorRGBA(NormalizedColor.x, NormalizedColor.y, NormalizedColor.z);
-	}
-
 	Data.m_Metrics.Reset();
 	Data.m_Metrics.m_Body.m_Width = Plan.m_Body.m_Width;
 	Data.m_Metrics.m_Body.m_Height = Plan.m_Body.m_Height;
@@ -1139,78 +1115,12 @@ bool CSkins::PrepareSkinData(const char *pName, CSkinLoadData &Data)
 	Data.m_Metrics.m_Feet.m_MaxWidth = Plan.m_Feet.m_MaxWidth;
 	Data.m_Metrics.m_Feet.m_MaxHeight = Plan.m_Feet.m_MaxHeight;
 
-	Data.m_InfoGrayscale = Data.m_Info.DeepCopy();
-	if(Data.m_InfoGrayscale.m_pData == nullptr)
+	if(!Data.PrepareSprites(g_pData->m_aSprites, BodyWidth, BodyHeight))
 	{
-		log_error("skins", "Failed to allocate grayscale skin: %s", pName);
+		log_error("skins", "Failed to prepare skin sprites: %s", pName);
 		return false;
 	}
-	ConvertToGrayscale(Data.m_InfoGrayscale);
-
-	int aFreq[256] = {0};
-	uint8_t OrgWeight = 1;
-	uint8_t NewWeight = 192;
-
-	// find most common non-zero frequency
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			if(Data.m_InfoGrayscale.m_pData[Offset + 3] > 128)
-			{
-				aFreq[Data.m_InfoGrayscale.m_pData[Offset]]++;
-			}
-		}
-	}
-
-	for(int i = 1; i < 256; i++)
-	{
-		if(aFreq[OrgWeight] < aFreq[i])
-		{
-			OrgWeight = i;
-		}
-	}
-
-	// reorder
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			uint8_t v = Data.m_InfoGrayscale.m_pData[Offset];
-			if(v <= OrgWeight)
-			{
-				v = (uint8_t)((v / (float)OrgWeight) * NewWeight);
-			}
-			else
-			{
-				v = (uint8_t)(((v - OrgWeight) / (float)(255 - OrgWeight)) * (255 - NewWeight) + NewWeight);
-			}
-			Data.m_InfoGrayscale.m_pData[Offset] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 1] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 2] = v;
-		}
-	}
-
-	// 在作业线程备好 CPU 侧素材（轮廓、聊天头像、逐精灵像素），
-	// 主线程 LoadSkinFinish 只做纹理上传与共享指针接管，不再重复提取精灵。
-	Data.m_PreparedVisuals = QmPrepareSkinVisuals(Data.m_Info, Data.m_InfoGrayscale, g_pData->m_aSprites);
-	Data.m_pPreparedTextures = QmPrepareSkinTextures(Data.m_Info, Data.m_InfoGrayscale, g_pData->m_aSprites);
 	Data.m_Metrics.m_Hand = MeasureHand(Data.m_pPreparedTextures->Image(0, 4), Data.m_pPreparedTextures->Image(0, 5));
-	Data.m_SourceWidth = Data.m_Info.m_Width;
-	Data.m_SourceHeight = Data.m_Info.m_Height;
-	// 缺失精灵仍需原图供 LoadSpriteTexture 执行本地空白素材回退。
-	bool NeedsSourceFallback = false;
-	for(size_t Variant = 0; Variant < 2; ++Variant)
-		for(size_t Index = 0; Index < SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS / 2; ++Index)
-			NeedsSourceFallback |= !Data.m_pPreparedTextures->Available(Variant, Index);
-	if(!NeedsSourceFallback)
-	{
-		Data.m_Info.Free();
-		Data.m_InfoGrayscale.Free();
-	}
-
 	return true;
 }
 
@@ -1631,7 +1541,7 @@ void CSkins::OnUpdate()
 
 	// Only update skins periodically to reduce FPS impact
 	const bool TeeRequestsPending = ActiveSettingsTeePage(GameClient()) &&
-					(m_LoadingStats.m_NumPending > 0 || m_LoadingStats.m_NumBackgroundRequested > 0 || !m_vSkinDownloadNames.empty());
+					(m_LoadingStats.HasQueuedRequests() || !m_vSkinDownloadNames.empty());
 	const auto MaxTime = QmSkinContainerUpdateInterval(std::chrono::milliseconds(std::clamp(round_to_int(Client()->RenderFrameTime() * 50000.0f), 25, 500)), TeeRequestsPending);
 	if(m_ContainerUpdateTime.has_value() && Now - m_ContainerUpdateTime.value() < MaxTime)
 	{
@@ -1899,12 +1809,12 @@ void CSkins::ReleaseSettingsSkinLoadRequests()
 		ReleaseSettingsSkinRequest(SkinName.c_str());
 }
 
-void CSkins::SetSettingsVisibleSkinLoads(std::vector<std::string> Names, bool MeasurementOnly)
+void CSkins::SetSettingsVisibleSkinLoads(std::vector<std::string> &vNames, bool MeasurementOnly)
 {
-	const std::vector<std::string> vPreviousNames = m_SettingsLoadViewport.PublishedNames();
-	if(!m_SettingsLoadViewport.Publish(std::move(Names), MeasurementOnly))
+	if(!m_SettingsLoadViewport.Publish(vNames, MeasurementOnly))
 		return;
-	for(const std::string &SkinName : vPreviousNames)
+	// Publish 已将上一次的可见名单换回 vNames。
+	for(const std::string &SkinName : vNames)
 	{
 		if(!m_SettingsLoadViewport.Contains(SkinName))
 			ReleaseSettingsSkinRequest(SkinName.c_str());
@@ -2265,17 +2175,8 @@ bool CSkins::ReclaimBackgroundSkinForPriorityRequest(const char *pRequesterName,
 	if(CountFuseLimit <= 0 || m_SkinsBackgroundList.empty())
 		return false;
 
-	size_t NumPendingLoading = 0;
-	for(const auto &[_, pSkinContainer] : m_Skins)
-	{
-		if(pSkinContainer->m_State == CSkinContainer::EState::PENDING ||
-			pSkinContainer->m_State == CSkinContainer::EState::LOADING)
-		{
-			if(++NumPendingLoading >= (size_t)CountFuseLimit)
-				break;
-		}
-	}
-	if(NumPendingLoading < (size_t)CountFuseLimit)
+	// SetState 同步维护待加载和加载中计数，回收时直接读取最新状态。
+	if(m_LoadingStats.RealInflight() < (size_t)CountFuseLimit)
 		return false;
 
 	std::vector<std::string> vBackgroundSnapshot;
@@ -2558,7 +2459,7 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 	};
 
 	const std::vector<std::string> &vPrioritizedSkinNames = SettingsSkinNameSnapshot(m_SkinsUsageList);
-	SettingsVisitSkinLoadRequests(vPrioritizedSkinNames, [this](const std::string &Name) {
+	SettingsVisitSkinLoadRequests(vPrioritizedSkinNames, m_vSettingsSkinLoadRanks, [this](const std::string &Name) {
 			const auto It = m_Skins.find(Name);
 			return It != m_Skins.end() ? It->second->m_LoadPriority : ESettingsResourcePriority::BACKGROUND; }, [this, TeeSettingsActive](const std::string &Name) { return TeeSettingsActive && m_SettingsLoadViewport.Contains(Name); }, [&](const std::string &SkinName) {
 		auto It = m_Skins.find(SkinName);
@@ -2601,7 +2502,7 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 	int FallbackSkipped = 0;
 	const auto FallbackStartTime = time_get_nanoseconds();
 	const char *pFallbackReason = "fallback_sweep";
-	if(SettingsSkinFallbackSweepShouldRun(!m_SkinsUsageList.empty(), !m_SkinsBackgroundList.empty()))
+	if(m_LoadingStats.HasQueuedRequests() && SettingsSkinFallbackSweepShouldRun(!m_SkinsUsageList.empty(), !m_SkinsBackgroundList.empty()))
 	{
 		// Always-loaded (built-in/vanilla) skins never join the request queues and follow no
 		// list. They are the only entries this implicit sweep can still help; ordinary
@@ -2769,12 +2670,10 @@ void CSkins::FlushSkinSourcesSave(std::chrono::nanoseconds Now)
 
 const std::vector<std::string> &CSkins::SettingsSkinNameSnapshot(const std::list<std::string> &Names, bool Reverse)
 {
-	m_vSettingsSkinNameSnapshot.clear();
-	m_vSettingsSkinNameSnapshot.reserve(Names.size());
 	if(Reverse)
-		m_vSettingsSkinNameSnapshot.insert(m_vSettingsSkinNameSnapshot.end(), Names.rbegin(), Names.rend());
+		m_vSettingsSkinNameSnapshot.assign(Names.rbegin(), Names.rend());
 	else
-		m_vSettingsSkinNameSnapshot.insert(m_vSettingsSkinNameSnapshot.end(), Names.begin(), Names.end());
+		m_vSettingsSkinNameSnapshot.assign(Names.begin(), Names.end());
 	return m_vSettingsSkinNameSnapshot;
 }
 
@@ -2968,17 +2867,13 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 		}
 	}
 
-	if(SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame))
+	if(!Stats.ShouldFinishLoading(RefreshUploadPending) ||
+		SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame))
 	{
 		return;
 	}
 
-	std::vector<std::string> vBackgroundSnapshot;
-	vBackgroundSnapshot.reserve(m_SkinsBackgroundList.size());
-	for(const std::string &SkinName : m_SkinsBackgroundList)
-	{
-		vBackgroundSnapshot.push_back(SkinName);
-	}
+	const std::vector<std::string> &vBackgroundSnapshot = SettingsSkinNameSnapshot(m_SkinsBackgroundList);
 	for(const std::string &SkinName : vBackgroundSnapshot)
 	{
 		if(Stats.m_NumLoading == 0 && !RefreshUploadPending)

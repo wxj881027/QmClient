@@ -266,6 +266,7 @@ namespace
 		bool m_SkinListScrollActiveLastFrame = false;
 		int m_SkinListScrollCooldownFrames = 0;
 		int m_SkinListPostScrollRecoveryFrames = 0;
+		std::vector<std::string> m_vVisibleSkinNamesScratch;
 		size_t m_BackgroundRequestCursor = 0;
 		int m_LastLoggedVisibleCount = -1;
 		int m_LastLoggedVisibleReadyCount = -1;
@@ -1475,7 +1476,8 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	if(s_vVisibleSkinIndices.capacity() < 32)
 		s_vVisibleSkinIndices.reserve(32);
 	std::vector<size_t> &vVisibleSkinIndices = s_vVisibleSkinIndices;
-	std::vector<std::string> vCurrentVisibleSkinNames;
+	auto &vCurrentVisibleSkinNames = gs_TeeSettingsPageState.m_vVisibleSkinNamesScratch;
+	size_t NumVisibleSkinNames = 0;
 	SSettingsAdaptiveBudgetInput TeeBudgetInput;
 	TeeBudgetInput.m_FrameId = Client()->PerfFrame();
 	str_copy(TeeBudgetInput.m_aOperation, SettingsPerfActiveOperation(), sizeof(TeeBudgetInput.m_aOperation));
@@ -1738,7 +1740,13 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 
 		vVisibleSkinIndices.push_back(Slot);
 		if(CSettingsSkinLoadViewport::RowVisible(Ui()->MeasurementOnly(), Item.m_Rect, Ui()->IsClipped() ? Ui()->ClipArea() : nullptr))
-			vCurrentVisibleSkinNames.emplace_back(pRowName);
+		{
+			if(NumVisibleSkinNames == vCurrentVisibleSkinNames.size())
+				vCurrentVisibleSkinNames.emplace_back(pRowName);
+			else
+				vCurrentVisibleSkinNames[NumVisibleSkinNames] = pRowName;
+			++NumVisibleSkinNames;
+		}
 
 		// 皮肤格是列表卡片的「左右分栏」形态：左侧 60 宽 tee 预览、右侧名称与动作图标。
 		// 几何由 qm_list_card 统一切分（与资源卡、工坊预设卡同一条路径）。
@@ -2037,7 +2045,11 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 	const int TailItems = (int)vSkinList.size() - VisibleRange.m_EndItem;
 	if(TailItems > 0)
 		s_ListBox.SkipItems(TailItems);
-	GameClient()->m_Skins.SetSettingsVisibleSkinLoads(std::move(vCurrentVisibleSkinNames), Ui()->MeasurementOnly());
+	if(!Ui()->MeasurementOnly())
+	{
+		vCurrentVisibleSkinNames.resize(NumVisibleSkinNames);
+		GameClient()->m_Skins.SetSettingsVisibleSkinLoads(vCurrentVisibleSkinNames);
+	}
 	for(auto It = vVisibleSkinIndices.rbegin(); It != vVisibleSkinIndices.rend(); ++It)
 	{
 		if(!Ui()->MeasurementOnly())

@@ -59,12 +59,12 @@ TEST(MapHistoryUi, NarrowControlsStackRelativeToControlHeight)
 TEST(MapHistory, RepeatedVisitsAggregateByStableMapId)
 {
 	CMapHistory History;
-	SMapHistoryRecord &First = History.RecordVisit("Kobra", "sha256:a", 100, "2026-07-01");
-	First.m_DeathCount = 3;
+	const SMapHistoryRecord &First = History.RecordVisit("Kobra", "sha256:a", 100, "2026-07-01");
+	ASSERT_TRUE(History.AddDeath("sha256:a", 3));
 	History.UpdatePlayTime("sha256:a", 12000);
 	History.MarkFinished("sha256:a", 10000, 15000);
 
-	SMapHistoryRecord &Second = History.RecordVisit("Kobra", "sha256:a", 200, "2026-07-02");
+	const SMapHistoryRecord &Second = History.RecordVisit("Kobra", "sha256:a", 200, "2026-07-02");
 	EXPECT_EQ(History.Size(), 1u);
 	EXPECT_EQ(&First, &Second);
 	EXPECT_EQ(Second.m_LastEnteredAt, 200);

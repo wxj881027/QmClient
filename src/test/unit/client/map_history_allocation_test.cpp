@@ -150,6 +150,38 @@ TEST(MapHistoryAllocation, ExistingVisitCanReadDateFromTheNameItReplaces)
 	EXPECT_EQ(Record.m_MapName, "Replacement name longer than small string capacity");
 }
 
+TEST(MapHistoryAllocation, BulkLimitPreservesFileOrderAndTieRulesEvenWithoutScratchSpace)
+{
+	for(bool FailAllocation : {false, true})
+	{
+		SCOPED_TRACE(FailAllocation);
+		CMapHistory History;
+		History.RecordVisit("Same", "earlier", 100, "");
+		History.RecordVisit("Recent", "recent", 900, "");
+		History.RecordVisit("Finished", "finished", 999, "");
+		ASSERT_TRUE(History.MarkFinished("finished", 10, 20));
+		History.RecordVisit("Same", "later", 100, "");
+		History.RecordVisit("Alpha", "alpha", 100, "");
+		History.RecordVisit("Zulu", "zulu", 100, "");
+		if(FailAllocation)
+		{
+			bool Triggered;
+			{
+				CPredictionAllocationFailure Failure;
+				History.ApplyLimit(3);
+				Triggered = Failure.Triggered();
+			}
+			EXPECT_TRUE(Triggered);
+		}
+		else
+			History.ApplyLimit(3);
+		ASSERT_EQ(History.Size(), 3u);
+		EXPECT_EQ(History.Entries()[0].m_MapId, "recent");
+		EXPECT_EQ(History.Entries()[1].m_MapId, "later");
+		EXPECT_EQ(History.Entries()[2].m_MapId, "zulu");
+	}
+}
+
 TEST(MapHistoryAllocation, RemovalCanConsumeTheErasedRecordsBorrowedIdentityWithoutAllocation)
 {
 	constexpr const char *ID = "path:maps/a-map-identity-longer-than-small-string-capacity.map";

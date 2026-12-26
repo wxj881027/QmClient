@@ -251,6 +251,55 @@ TEST(VoteMapLibrary, MergePreservesCatalogMetadataAndServerOnlyMaps)
 	EXPECT_EQ(MergeCatalog({}, aOptions).size(), 2u);
 }
 
+TEST(VoteMapLibrary, MergingServerOptionsKeepsTheFirstCatalogEntryForEachExactName)
+{
+	CVoteOptionClient aOptions[4]{};
+	str_copy(aOptions[0].m_aDescription, "Map: Zero");
+	str_copy(aOptions[1].m_aDescription, "Map: Key");
+	str_copy(aOptions[2].m_aDescription, "Map: Alpha");
+	str_copy(aOptions[3].m_aDescription, "Map: Zero");
+	for(int i = 0; i < 3; ++i)
+		aOptions[i].m_pNext = &aOptions[i + 1];
+
+	const auto ExpectMaps = [&](const std::vector<SMap> &vCatalog) {
+		const auto vResult = MergeCatalog(vCatalog, aOptions);
+		ASSERT_EQ(vResult.size(), 4u);
+		EXPECT_EQ(vResult[0].m_Name, "Alpha");
+		EXPECT_EQ(vResult[1].m_Name, "Key");
+		EXPECT_EQ(vResult[1].m_Mapper, "First");
+		EXPECT_EQ(vResult[2].m_Name, "key");
+		EXPECT_EQ(vResult[2].m_Mapper, "Other");
+		EXPECT_EQ(vResult[3].m_Name, "Zero");
+	};
+	ExpectMaps({{"Key", "First"}, {"key", "Other"}});
+	ExpectMaps({{"key", "Other"}, {"Key", "First"}, {"Key", "Second"}});
+}
+
+TEST(VoteMapLibrary, PreviewReadsExactCatalogNameAndKeepsFirstServerMatch)
+{
+	const auto vCatalog = MergeCatalog({{"Key", "A"}, {"key", "B"}, {"Alpha"}, {"Zero"}}, nullptr);
+	const auto *pMap = FindPreviewMap(vCatalog, "key", false);
+	ASSERT_NE(pMap, nullptr);
+	EXPECT_EQ(pMap->m_Mapper, "B");
+	EXPECT_EQ(FindPreviewMap(vCatalog, "KEY", false), nullptr);
+	EXPECT_EQ(FindPreviewMap(vCatalog, "Unknown", false), nullptr);
+	const std::vector<SMap> vServer{{"Zero"}, {"Key", "First"}, {"Alpha"}, {"Key", "Last"}};
+	EXPECT_EQ(FindPreviewMap(vServer, "Key", true), &vServer[1]);
+	EXPECT_EQ(FindPreviewMap(vServer, "key", true), nullptr);
+}
+
+TEST(VoteMapLibrary, SelectionTracksTheLastVisibleExactNameAfterFilteringAndSorting)
+{
+	const std::vector<SMap> vMaps{{"Zero"}, {"Key"}, {"Alpha"}, {"Key"}, {"key"}};
+	std::vector<int> vRows{0, 1, 2, 3, 4};
+	EXPECT_EQ(FindSelectedRow(vMaps, vRows, "Key"), 3);
+	Sort(vRows, vMaps, ESort::NAME);
+	EXPECT_EQ(vRows, (std::vector<int>{2, 1, 3, 4, 0}));
+	EXPECT_EQ(FindSelectedRow(vMaps, vRows, "Key"), 2);
+	EXPECT_EQ(FindSelectedRow(vMaps, {4, 0}, "Key"), -1);
+	EXPECT_EQ(FindSelectedRow(vMaps, {}, "Key"), -1);
+}
+
 TEST(VoteMapLibrary, CombinesCategoryStarsFavoritesSearchAndCompletion)
 {
 	const SMap Map{"森林", "作者", "Novice", "", "", 2, 3};

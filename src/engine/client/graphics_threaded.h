@@ -11,6 +11,7 @@
 #include <engine/client/graphics_upload_data.h>
 #include <engine/client/graphics_vertex_budget.h>
 #include <engine/client/optional_backdrop.h>
+#include <engine/client/quad_container_render.h>
 #include <engine/client/quad_rotation_cache.h>
 #include <engine/client/render_target_pool.h>
 #include <engine/client/render_target_readback_queue.h>
@@ -615,12 +616,21 @@ public:
 		SState m_State;
 		SColorf m_Color; // the color of the whole tilelayer -- already enveloped
 
-		// the char offset of all indices that should be rendered, and the amount of renders
-		char **m_pIndicesOffsets;
-		unsigned int *m_pDrawCount;
-
-		int m_IndicesDrawNum;
 		int m_BufferContainerIndex;
+		bool m_Repeated = false;
+		unsigned int m_RangeCount = 0;
+		STileLayerDrawRange m_InlineRange{};
+		const STileLayerDrawRange *m_pRanges = nullptr;
+
+		std::span<const STileLayerDrawRange> Ranges() const
+		{
+			// 命令会被复制进缓冲区，单段的地址只能在读取时取得。
+			if(m_RangeCount == 1)
+				return {&m_InlineRange, 1};
+			if(!m_pRanges)
+				return {};
+			return {m_pRanges, m_RangeCount};
+		}
 	};
 
 	struct SCommand_RenderBorderTile : public SCommand
@@ -890,6 +900,16 @@ public:
 		return m_DataBuffer.Alloc(WantedSize);
 	}
 
+	template<typename TVertex>
+	TVertex *AllocVertices(size_t Count)
+	{
+		static_assert(std::is_same_v<TVertex, SVertex> || std::is_same_v<TVertex, SVertexTex3DStream>);
+		if(Count > MAX_VERTICES)
+			return nullptr;
+		// 相邻短线与三角形之间无需填充到资源数据的对齐边界。
+		return static_cast<TVertex *>(m_DataBuffer.Alloc(Count * sizeof(TVertex), alignof(TVertex)));
+	}
+
 	template<class T>
 	bool AddCommandUnsafe(const T &Command)
 	{
@@ -999,11 +1019,14 @@ public:
 	const SCommand *Head() const { return m_pCmdBufferHead; }
 	SCommand *Head() { return m_pCmdBufferHead; }
 
-	bool TryMergeRenderCommand(const SCommand_Render &Command)
+	template<typename TCommand>
+	bool TryMergeRenderCommand(const TCommand &Command)
 	{
-		if(Command.m_Cmd != CMD_RENDER || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER)
+		static_assert(std::is_same_v<TCommand, SCommand_Render> || std::is_same_v<TCommand, SCommand_RenderTex3D>);
+		constexpr auto CommandId = std::is_same_v<TCommand, SCommand_Render> ? CMD_RENDER : CMD_RENDER_TEX3D;
+		if(Command.m_Cmd != CommandId || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CommandId)
 			return false;
-		auto *pPrevious = static_cast<SCommand_Render *>(m_pCmdBufferTail);
+		auto *pPrevious = static_cast<TCommand *>(m_pCmdBufferTail);
 		if(pPrevious->m_PrimType != Command.m_PrimType || !pPrevious->m_pVertices || !Command.m_pVertices ||
 			pPrevious->m_PrimCount == 0 || Command.m_PrimCount == 0)
 			return false;
@@ -1031,7 +1054,7 @@ public:
 
 		// 只延长当前命令缓冲中连续的尾批次，不改变图元顺序。
 		const auto *pPreviousEnd = reinterpret_cast<const unsigned char *>(pPrevious->m_pVertices) +
-					   static_cast<size_t>(pPrevious->m_PrimCount) * VerticesPerPrimitive * sizeof(SVertex);
+					   static_cast<size_t>(pPrevious->m_PrimCount) * VerticesPerPrimitive * sizeof(*pPrevious->m_pVertices);
 		if(pPreviousEnd != reinterpret_cast<const unsigned char *>(Command.m_pVertices))
 			return false;
 		pPrevious->m_PrimCount += Command.m_PrimCount;
@@ -1385,7 +1408,9 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 
 	CCommandBuffer::SState m_State;
 	void IncludeHudBounds(vec2 Min, vec2 Max) override;
-	void IncludeHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation = 0.0f, vec2 Center = vec2(0, 0));
+	void IncludeHudBounds(const CCommandBuffer::SState &State, vec2 Min, vec2 Max);
+	SGraphicsHudCapture::SBounds MeasureHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center);
+	void IncludeHudVertices(const CCommandBuffer::SState &State, const GL_SVertex *pVertices, size_t Count, float Rotation = 0.0f, vec2 Center = vec2(0, 0));
 	void ApplyHudProjection(CCommandBuffer::SState &State) const;
 	CCommandBuffer::SState m_RenderTargetSavedState;
 	// 必须先置空：Init() 的重复初始化分支会用 nullptr 判断，未初始化垃圾指针会直接虚调用崩溃。
@@ -1574,23 +1599,30 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	uint32_t m_GraphicsResourcesResetVersion = 0;
 
 	void *AllocCommandBufferData(size_t AllocSize);
+	bool ExpandQuadsToTriangles() const { return g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad; }
+	void ScaleAndRotateQuad(GL_SVertex *pVertices, int Count, vec2 Scale);
 
+	template<typename TCommand>
+	void ReserveRenderVertices(TCommand &Command, EDrawing Drawing, unsigned NumVerts);
+	template<typename TCommand, typename TVertex>
+	void FlushVerticesImpl(bool KeepVertices, const TVertex *pVertices);
 	void AddVertices(int Count);
 	void AddVertices(int Count, CCommandBuffer::SVertex *pVertices);
 	void AddVertices(int Count, CCommandBuffer::SVertexTex3DStream *pVertices);
+
+	static vec2 RotatePoint(vec2 Point, vec2 Center, vec2 Direction)
+	{
+		const vec2 Offset = Point - Center;
+		return vec2(Offset.x * Direction.x - Offset.y * Direction.y + Center.x,
+			Offset.x * Direction.y + Offset.y * Direction.x + Center.y);
+	}
 
 	template<typename TName>
 	void Rotate(const CCommandBuffer::SPoint &Center, TName *pPoints, size_t NumPoints)
 	{
 		const vec2 Direction = m_QuadRotationCache.Get(m_Rotation);
-		const float Cos = Direction.x;
-		const float Sin = Direction.y;
 		for(size_t i = 0; i < NumPoints; i++)
-		{
-			const vec2 Offset = pPoints[i].m_Pos - Center;
-			pPoints[i].m_Pos.x = Offset.x * Cos - Offset.y * Sin + Center.x;
-			pPoints[i].m_Pos.y = Offset.x * Sin + Offset.y * Cos + Center.y;
-		}
+			pPoints[i].m_Pos = RotatePoint(pPoints[i].m_Pos, Center, Direction);
 	}
 
 	template<typename TName, typename TFailFunc = bool (*)()>
@@ -1768,13 +1800,13 @@ private:
 
 		if constexpr(std::is_same_v<TName, CCommandBuffer::SVertexTex3DStream>)
 		{
-			const int VerticesPerItem = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
+			const int VerticesPerItem = ExpandQuadsToTriangles() ? 6 : 4;
 			const float CurIndex = Uses2DTextureArrays() ? m_CurIndex : (m_CurIndex + 0.5f) / 256.0f;
 			for(int i = 0; i < Num * VerticesPerItem; ++i)
 				pVertices[m_NumVertices + i].m_Tex.w = CurIndex;
 		}
 
-		if(g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad)
+		if(ExpandQuadsToTriangles())
 		{
 			for(int i = 0; i < Num; ++i)
 			{
@@ -1864,7 +1896,7 @@ public:
 	{
 		if(Num <= 0 || pArray == nullptr)
 			return;
-		const int VerticesPerItem = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
+		const int VerticesPerItem = ExpandQuadsToTriangles() ? 6 : 4;
 		const auto Write = [&](size_t Offset, int Batch) {
 			QuadsDrawTLBatch(pVertices, pArray + Offset, Batch);
 		};
@@ -1914,6 +1946,7 @@ private:
 	void SetColor4Raw(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight);
 
 	vec2 m_SpriteScale = vec2(-1.0f, -1.0f);
+	CGraphicsSpriteCache m_SpriteCache;
 
 protected:
 	void SelectSprite(const CDataSprite *pSprite, int Flags);
@@ -1934,72 +1967,10 @@ public:
 	int QuadContainerAddSprite(int QuadContainerIndex, float Width, float Height) override;
 	int QuadContainerAddSprite(int QuadContainerIndex, float X, float Y, float Width, float Height) override;
 
-	template<typename TName>
-	void FlushVerticesImpl(bool KeepVertices, EPrimitiveType &PrimType, size_t &PrimCount, size_t &NumVerts, TName &Command, size_t VertSize)
-	{
-		Command.m_pVertices = nullptr;
-		if(m_NumVertices == 0)
-			return;
-
-		NumVerts = m_NumVertices;
-
-		if(!KeepVertices)
-			m_NumVertices = 0;
-
-		if(m_Drawing == EDrawing::QUADS)
-		{
-			if(g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad)
-			{
-				PrimType = EPrimitiveType::TRIANGLES;
-				PrimCount = NumVerts / 3;
-			}
-			else
-			{
-				PrimType = EPrimitiveType::QUADS;
-				PrimCount = NumVerts / 4;
-			}
-		}
-		else if(m_Drawing == EDrawing::LINES)
-		{
-			PrimType = EPrimitiveType::LINES;
-			PrimCount = NumVerts / 2;
-		}
-		else if(m_Drawing == EDrawing::TRIANGLES)
-		{
-			PrimType = EPrimitiveType::TRIANGLES;
-			PrimCount = NumVerts / 3;
-		}
-		else
-		{
-			return;
-		}
-
-		Command.m_pVertices = (decltype(Command.m_pVertices))AllocCommandBufferData(VertSize * NumVerts);
-		Command.m_State = m_State;
-		if(m_pHudCapture)
-			ApplyHudProjection(Command.m_State);
-
-		Command.m_PrimType = PrimType;
-		Command.m_PrimCount = PrimCount;
-
-		if constexpr(std::is_same_v<TName, CCommandBuffer::SCommand_Render>)
-		{
-			if(m_pCommandBuffer->TryMergeRenderCommand(Command))
-				return;
-		}
-
-		AddCmd(Command, [&] {
-			Command.m_pVertices = (decltype(Command.m_pVertices))m_pCommandBuffer->AllocData(VertSize * NumVerts);
-			return Command.m_pVertices != nullptr;
-		});
-
-		m_pCommandBuffer->AddRenderCalls(1);
-	}
-
 	void FlushVertices(bool KeepVertices = false) override;
 	void FlushVerticesTex3D() override;
 
-	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) override;
+	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated) override;
 	void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) override;
 	void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) override;
 	void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) override;

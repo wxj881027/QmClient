@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <new>
+#include <numeric>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -103,7 +104,7 @@ namespace QmMapHistory
 
 	} // namespace
 
-	SMapHistoryRecord *CMapHistory::Find(std::string_view MapId)
+	SMapHistoryRecord *CMapHistory::FindMutable(std::string_view MapId)
 	{
 		for(SMapHistoryRecord &Record : m_vEntries)
 		{
@@ -123,14 +124,16 @@ namespace QmMapHistory
 		return nullptr;
 	}
 
-	SMapHistoryRecord &CMapHistory::RecordVisit(std::string_view MapName, std::string_view MapId, int64_t NowUnix, std::string_view Date)
+	const SMapHistoryRecord &CMapHistory::RecordVisit(std::string_view MapName, std::string_view MapId, int64_t NowUnix, std::string_view Date)
 	{
-		const std::string StableId = MapId.empty() ? std::string(MapName) : std::string(MapId);
-		if(SMapHistoryRecord *pRecord = Find(StableId))
+		const std::string_view StableId = MapId.empty() ? MapName : MapId;
+		if(SMapHistoryRecord *pRecord = FindMutable(StableId))
 		{
 			// 字符串都准备成功后再发布，也允许输入借用旧记录自身。
 			std::string NewName(MapName);
 			std::string NewDate(Date);
+			if(pRecord->m_Finished || pRecord->m_LastEnteredAt != NowUnix || pRecord->m_MapName != NewName)
+				++m_ListRevision;
 			pRecord->m_MapName.swap(NewName);
 			pRecord->m_LastPlayedDate.swap(NewDate);
 			pRecord->m_LastEnteredAt = NowUnix;
@@ -146,12 +149,13 @@ namespace QmMapHistory
 		Record.m_LastEnteredAt = NowUnix;
 		Record.m_LastPlayedDate = std::string(Date);
 		m_vEntries.push_back(std::move(Record));
+		++m_ListRevision;
 		return m_vEntries.back();
 	}
 
 	bool CMapHistory::UpdatePlayTime(std::string_view MapId, int64_t PlayTimeMs)
 	{
-		SMapHistoryRecord *pRecord = Find(MapId);
+		SMapHistoryRecord *pRecord = FindMutable(MapId);
 		if(pRecord == nullptr)
 			return false;
 		pRecord->m_PlayTimeMs = std::max<int64_t>(0, PlayTimeMs);
@@ -162,7 +166,7 @@ namespace QmMapHistory
 
 	bool CMapHistory::AddDeath(std::string_view MapId, int Count)
 	{
-		SMapHistoryRecord *pRecord = Find(MapId);
+		SMapHistoryRecord *pRecord = FindMutable(MapId);
 		if(pRecord == nullptr || Count <= 0)
 			return false;
 		const int64_t CurrentDeaths = std::max<int64_t>(0, pRecord->m_DeathCount);
@@ -173,9 +177,11 @@ namespace QmMapHistory
 
 	bool CMapHistory::MarkFinished(std::string_view MapId, int64_t FinishTimeMs, int64_t PlayTimeMs)
 	{
-		SMapHistoryRecord *pRecord = Find(MapId);
+		SMapHistoryRecord *pRecord = FindMutable(MapId);
 		if(pRecord == nullptr)
 			return false;
+		if(!pRecord->m_Finished)
+			++m_ListRevision;
 		pRecord->m_Finished = true;
 		pRecord->m_FinishTimeMs = std::max<int64_t>(0, FinishTimeMs);
 		pRecord->m_PlayTimeMs = std::max<int64_t>(0, PlayTimeMs);
@@ -190,6 +196,7 @@ namespace QmMapHistory
 		if(It == m_vEntries.end())
 			return false;
 		m_vEntries.erase(It);
+		++m_ListRevision;
 		return true;
 	}
 
@@ -200,31 +207,67 @@ namespace QmMapHistory
 			return Record.m_Finished;
 		}),
 			m_vEntries.end());
+		if(OldSize != m_vEntries.size())
+			++m_ListRevision;
 		return (int)(OldSize - m_vEntries.size());
 	}
 
 	void CMapHistory::ApplyLimit(int MaxEntries)
 	{
-		if(MaxEntries <= 0)
+		if(MaxEntries <= 0 || m_vEntries.size() <= static_cast<size_t>(MaxEntries))
 			return;
 
-		while((int)m_vEntries.size() > MaxEntries)
+		const size_t Limit = static_cast<size_t>(MaxEntries);
+		++m_ListRevision;
+		if(m_vEntries.size() - Limit > 1)
 		{
-			auto RemoveIt = m_vEntries.end();
-			for(auto It = m_vEntries.begin(); It != m_vEntries.end(); ++It)
+			// 大幅调低上限或载入超量历史时，堆顶始终是候选中最先淘汰的一项。
+			std::vector<size_t> vKeep;
+			try
 			{
-				if(!It->m_Finished)
-					continue;
-				if(RemoveIt == m_vEntries.end() || IsOlderRecord(*It, *RemoveIt))
-					RemoveIt = It;
+				vKeep.resize(Limit);
 			}
-			if(RemoveIt == m_vEntries.end())
+			catch(const std::bad_alloc &)
 			{
-				RemoveIt = std::min_element(m_vEntries.begin(), m_vEntries.end(), IsOlderRecord);
+				// 无法准备索引时仍按原顺序逐项淘汰。
 			}
-			if(RemoveIt == m_vEntries.end())
-				break;
-			m_vEntries.erase(RemoveIt);
+			if(!vKeep.empty())
+			{
+				const auto KeepFirst = [this](size_t A, size_t B) {
+					const auto &Left = m_vEntries[A];
+					const auto &Right = m_vEntries[B];
+					if(Left.m_Finished != Right.m_Finished)
+						return !Left.m_Finished;
+					if(Left.m_LastEnteredAt == Right.m_LastEnteredAt && Left.m_MapName == Right.m_MapName)
+						return A > B;
+					return IsOlderRecord(Right, Left);
+				};
+				std::iota(vKeep.begin(), vKeep.end(), size_t{0});
+				std::make_heap(vKeep.begin(), vKeep.end(), KeepFirst);
+				for(size_t Index = Limit; Index < m_vEntries.size(); ++Index)
+				{
+					if(!KeepFirst(Index, vKeep.front()))
+						continue;
+					std::pop_heap(vKeep.begin(), vKeep.end(), KeepFirst);
+					vKeep.back() = Index;
+					std::push_heap(vKeep.begin(), vKeep.end(), KeepFirst);
+				}
+				// 按文件原有顺序压紧，保留完全同名同时间时先淘汰前一条的规则。
+				std::sort(vKeep.begin(), vKeep.end());
+				for(size_t Index = 0; Index < Limit; ++Index)
+					if(Index != vKeep[Index])
+						m_vEntries[Index] = std::move(m_vEntries[vKeep[Index]]);
+				m_vEntries.resize(Limit);
+				return;
+			}
+		}
+
+		while(m_vEntries.size() > Limit)
+		{
+			const auto Oldest = std::min_element(m_vEntries.begin(), m_vEntries.end(), [](const auto &A, const auto &B) {
+				return A.m_Finished != B.m_Finished ? A.m_Finished : IsOlderRecord(A, B);
+			});
+			m_vEntries.erase(Oldest);
 		}
 	}
 
@@ -378,6 +421,7 @@ namespace QmMapHistory
 				}
 			}
 			m_vEntries.swap(Loaded.m_vEntries);
+			++m_ListRevision;
 			return true;
 		}
 		catch(const std::bad_alloc &)

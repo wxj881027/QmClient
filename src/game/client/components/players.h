@@ -17,7 +17,10 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
+
+struct SQmFocusModeDecisions;
 
 template<typename TResolveTargetPosition>
 std::optional<vec2> QmRenderedHookPosition(const CNetObj_Character &Prev, const CNetObj_Character &Cur, float Intra, const TResolveTargetPosition &ResolveTargetPosition)
@@ -42,6 +45,58 @@ vec2 QmNinjaMuzzleMotion(const CNetObj_Character &RenderPrev, const CNetObj_Char
 	}
 	return vec2(pCur->m_X, pCur->m_Y) - vec2(pPrev->m_X, pPrev->m_Y);
 }
+
+// 只存本帧需要的绘制项。实际钩子可从视口外伸入，辅助线也能经过传送门。
+class CQmPlayerRenderList
+{
+public:
+	struct SPlayer
+	{
+		int m_ClientId;
+		bool m_Tee;
+		EQmHookGuide m_Guide;
+	};
+
+private:
+	int m_aHooks[MAX_CLIENTS];
+	SPlayer m_aPlayers[MAX_CLIENTS];
+	size_t m_HookCount = 0;
+	size_t m_PlayerCount = 0;
+	const int m_LocalId;
+	const int m_LastId;
+	const bool m_SwapGhosts;
+	bool m_LocalHook = false;
+	std::optional<SPlayer> m_LastPlayer;
+
+public:
+	CQmPlayerRenderList(int LocalId, int LastId, bool SwapGhosts) :
+		m_LocalId(LocalId), m_LastId(LastId), m_SwapGhosts(SwapGhosts) {}
+
+	// 按客户端编号依次加入可用玩家。返回值决定是否需要准备角色和皮肤。
+	bool Add(int ClientId, int HookState, bool Inside, EQmHookGuide Guide)
+	{
+		dbg_assert(ClientId >= 0 && ClientId < MAX_CLIENTS && m_HookCount < MAX_CLIENTS && m_PlayerCount < MAX_CLIENTS, "Invalid player render entry (%d)", ClientId);
+		const bool Hook = HookState > 0;
+		const bool Tee = ClientId == m_LastId || Inside || m_SwapGhosts;
+		if(Hook)
+		{
+			if(ClientId == m_LocalId)
+				m_LocalHook = true;
+			else
+				m_aHooks[m_HookCount++] = ClientId;
+		}
+		if(ClientId == m_LastId)
+			m_LastPlayer = SPlayer{ClientId, true, Guide};
+		else if(Tee || Guide != EQmHookGuide::HIDDEN)
+			m_aPlayers[m_PlayerCount++] = {ClientId, Tee, Guide};
+		return Tee || Hook;
+	}
+
+	std::span<const int> Hooks() const { return {m_aHooks, m_HookCount}; }
+	bool LocalHook() const { return m_LocalHook; }
+	std::span<const SPlayer> Players() const { return {m_aPlayers, m_PlayerCount}; }
+	const std::optional<SPlayer> &LastPlayer() const { return m_LastPlayer; }
+};
 
 // 每帧重新绑定借用的皮肤。冻结、换色和描边首次需要修改时再复制，
 // 同一角色叠加多种效果时沿用这份副本，不回写玩家或换肤前的皮肤。
@@ -74,6 +129,18 @@ public:
 		if(Get()->m_TeeRenderFlags != Flags)
 			Edit().m_TeeRenderFlags = Flags;
 	}
+
+	void SetPlayerPose(bool GotAirJump, bool FeetFlipped)
+	{
+		const CTeeRenderInfo *pInfo = Get();
+		dbg_assert(pInfo != nullptr, "Missing tee render info");
+		if(pInfo->m_Size == 64.0f && pInfo->m_GotAirJump == GotAirJump && pInfo->m_FeetFlipped == FeetFlipped)
+			return;
+		auto &Info = Edit();
+		Info.m_Size = 64.0f;
+		Info.m_GotAirJump = GotAirJump;
+		Info.m_FeetFlipped = FeetFlipped;
+	}
 };
 
 class CPlayers : public CComponent
@@ -95,6 +162,7 @@ class CPlayers : public CComponent
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,
 		CQmTeeRenderOverride &Tee,
+		const SQmFocusModeDecisions &Focus,
 		int ClientId,
 		float Intra = 0.f,
 		std::optional<float> AttackTimeOverride = std::nullopt,
@@ -103,6 +171,7 @@ class CPlayers : public CComponent
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,
 		const CTeeRenderInfo *pRenderInfo,
+		const SQmFocusModeDecisions &Focus,
 		int ClientId,
 		float Intra = 0.f,
 		std::optional<float> AttackTimeOverride = std::nullopt,
@@ -119,7 +188,7 @@ class CPlayers : public CComponent
 		const CScreenRect &ScreenRect,
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,
-		int ClientId);
+		int ClientId, bool PressedHookColl);
 	void RenderWeaponTrajectory(
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,

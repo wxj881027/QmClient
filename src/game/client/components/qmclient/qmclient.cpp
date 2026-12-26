@@ -76,9 +76,6 @@
 [[maybe_unused]] static constexpr const char *TCLIENT_INFO_URL = "http://42.194.185.210:8080/client/version";
 [[maybe_unused]] static constexpr const char *TCLIENT_UPDATE_EXE_URL = "https://github.com/wxj881027/QmClient/releases/latest/download/DDNet.exe";
 [[maybe_unused]] static constexpr int64_t MAP_CATEGORY_CACHE_SAVE_DELAY_SEC = 5;
-// 本地统计文件的条目上限：异常服务器可能用任意 gametype 制造新条目，
-// 限制文件与内存的增长；达到上限后只更新已有条目，不再新建。
-static constexpr int QMCLIENT_MAX_LOCAL_MODE_STATS = 256;
 static constexpr int QMCLIENT_REALTIME_PROTOCOL_VERSION = 2;
 
 static void LogQmWebSocketEvent(const char *pChannel, const char *pStage)
@@ -142,15 +139,6 @@ static bool ParseStrictInt64(const char *pText, int64_t &Out)
 	char aCanonical[64];
 	str_format(aCanonical, sizeof(aCanonical), "%" PRId64, Out);
 	return str_comp(aCanonical, pText) == 0;
-}
-
-static int64_t SaturatingAddInt64(int64_t Base, int64_t Add)
-{
-	if(Add > 0 && Base > std::numeric_limits<int64_t>::max() - Add)
-		return std::numeric_limits<int64_t>::max();
-	if(Add < 0 && Base < std::numeric_limits<int64_t>::min() - Add)
-		return std::numeric_limits<int64_t>::min();
-	return Base + Add;
 }
 
 [[maybe_unused]] static bool TextContainsAny(const char *pText, const std::initializer_list<const char *> &Tokens)
@@ -578,7 +566,7 @@ void CQmClient::OnInit()
 void CQmClient::LoadQmClientLocalModeStats() noexcept
 try
 {
-	std::vector<SQmClientLocalModeStats> vLocalModes;
+	CQmLocalModeStats LocalModes;
 	std::vector<SQmClientDdnetPlayerStats> vPlayers;
 	std::string PrimaryPlayer;
 	int64_t ServerPlaytimeSeconds = -1;
@@ -591,7 +579,7 @@ try
 	const json_value *pRoot = Root.get();
 	if(LoadResult == EQmStatisticsFileLoadResult::NOT_FOUND)
 	{
-		m_vQmClientLocalModeStats.clear();
+		m_LocalModeStats = {};
 		m_vQmClientDdnetPlayerStats.clear();
 		m_QmDdnetPrimaryPlayerName.clear();
 		m_QmClientServerPlaytimeSeconds = -1;
@@ -638,39 +626,24 @@ try
 			}
 			else
 				continue;
-			SQmClientLocalModeStats Stats;
-			Stats.m_GameMode = pModeName;
+			const char *pCommunityId = "";
 			if(qm_json::Text(pCommunity) && static_cast<size_t>(str_length(json_string_get(pCommunity))) <= 128 && str_utf8_check(json_string_get(pCommunity)))
-				Stats.m_CommunityId = json_string_get(pCommunity);
-			Stats.m_IsAxiom = pAxiom->type == json_boolean && json_boolean_get(pAxiom);
-			Stats.m_Maps = (int)Maps;
-			Stats.m_Score = Score;
+				pCommunityId = json_string_get(pCommunity);
+			const bool IsAxiom = pAxiom->type == json_boolean && json_boolean_get(pAxiom);
+			int64_t Playtime = 0;
 			if(pPlaytime)
 			{
 				if(pPlaytime->type == json_integer && pPlaytime->u.integer >= 0)
-					Stats.m_PlaytimeSeconds = pPlaytime->u.integer;
+					Playtime = pPlaytime->u.integer;
 				else if(pPlaytime->type == json_string)
 				{
 					const char *pPlaytimeText = json_string_get(pPlaytime);
 					int64_t ParsedPlaytime = 0;
 					if(qm_json::Text(pPlaytime, false) && ParseStrictInt64(pPlaytimeText, ParsedPlaytime) && ParsedPlaytime >= 0)
-						Stats.m_PlaytimeSeconds = ParsedPlaytime;
+						Playtime = ParsedPlaytime;
 				}
 			}
-			auto Existing = std::find_if(vLocalModes.begin(), vLocalModes.end(), [&Stats](const SQmClientLocalModeStats &Entry) {
-				return str_comp_nocase(Entry.m_GameMode.c_str(), Stats.m_GameMode.c_str()) == 0 && Entry.m_CommunityId == Stats.m_CommunityId && Entry.m_IsAxiom == Stats.m_IsAxiom;
-			});
-			if(Existing == vLocalModes.end())
-			{
-				// 文件被手工改成超量条目时截断，保证内存与后续保存有界。
-				if((int)vLocalModes.size() >= QMCLIENT_MAX_LOCAL_MODE_STATS)
-					continue;
-				vLocalModes.push_back(std::move(Stats));
-				continue;
-			}
-			Existing->m_Maps = (int)std::min<int64_t>(std::numeric_limits<int>::max(), SaturatingAddInt64(Existing->m_Maps, Stats.m_Maps));
-			Existing->m_Score = SaturatingAddInt64(Existing->m_Score, Stats.m_Score);
-			Existing->m_PlaytimeSeconds = SaturatingAddInt64(Existing->m_PlaytimeSeconds, Stats.m_PlaytimeSeconds);
+			LocalModes.Add(pModeName, pCommunityId, IsAxiom, static_cast<int>(Maps), Score, Playtime);
 		}
 	}
 	const json_value *pQmClient = JsonObjectField(pRemote, "qmclient");
@@ -727,7 +700,7 @@ try
 		}
 	}
 	// 所有可分配候选均准备完成后，再以不分配的交换发布统计。
-	m_vQmClientLocalModeStats.swap(vLocalModes);
+	m_LocalModeStats = std::move(LocalModes);
 	m_vQmClientDdnetPlayerStats.swap(vPlayers);
 	m_QmDdnetPrimaryPlayerName.swap(PrimaryPlayer);
 	m_QmClientServerPlaytimeSeconds = ServerPlaytimeSeconds;
@@ -757,7 +730,7 @@ std::string CQmClient::SerializeQmClientStatistics() const
 	Writer.BeginObject();
 	Writer.WriteAttribute("modes");
 	Writer.BeginArray();
-	for(const SQmClientLocalModeStats &Stats : m_vQmClientLocalModeStats)
+	for(const SQmClientLocalModeStats &Stats : m_LocalModeStats.Entries())
 	{
 		Writer.BeginObject();
 		Writer.WriteAttribute("mode");
@@ -987,31 +960,12 @@ void CQmClient::RecordQmClientLocalMapFinish(const char *pGameMode, int Score)
 	if(!pGameMode || pGameMode[0] == '\0' || static_cast<size_t>(str_length(pGameMode)) > 128 || !str_utf8_check(pGameMode))
 		return;
 	const bool IsAxiom = Client()->State() == IClient::STATE_ONLINE && GameClient() != nullptr && GameClient()->m_QmAxiomAutoLogin.IsAxiomCommunity();
-	const std::string CommunityId = Client()->State() == IClient::STATE_ONLINE ? Client()->ServerInfo().m_aCommunityId : "";
-	if(CommunityId.size() > 128 || !str_utf8_check(CommunityId.c_str()))
+	const char *pCommunityId = Client()->State() == IClient::STATE_ONLINE ? Client()->ServerInfo().m_aCommunityId : "";
+	if(str_length(pCommunityId) > 128 || !str_utf8_check(pCommunityId))
 		return;
 	AccumulateQmClientLocalModePlaytime(time_get());
-	for(SQmClientLocalModeStats &Stats : m_vQmClientLocalModeStats)
-	{
-		if(str_comp_nocase(Stats.m_GameMode.c_str(), pGameMode) == 0 && Stats.m_CommunityId == CommunityId && Stats.m_IsAxiom == IsAxiom)
-		{
-			if(Stats.m_Maps < std::numeric_limits<int>::max())
-				++Stats.m_Maps;
-			Stats.m_Score = SaturatingAddInt64(Stats.m_Score, Score);
-			m_QmStatisticsLocalStatsDirty = true;
-			return;
-		}
-	}
-	if((int)m_vQmClientLocalModeStats.size() >= QMCLIENT_MAX_LOCAL_MODE_STATS)
-		return;
-	SQmClientLocalModeStats Stats;
-	Stats.m_GameMode = pGameMode;
-	Stats.m_CommunityId = CommunityId;
-	Stats.m_IsAxiom = IsAxiom;
-	Stats.m_Maps = 1;
-	Stats.m_Score = Score;
-	m_vQmClientLocalModeStats.push_back(std::move(Stats));
-	m_QmStatisticsLocalStatsDirty = true;
+	if(m_LocalModeStats.Add(pGameMode, pCommunityId, IsAxiom, 1, Score, 0))
+		m_QmStatisticsLocalStatsDirty = true;
 }
 
 void CQmClient::OnMessage(int MsgType, void *pRawMsg)
@@ -1078,24 +1032,8 @@ void CQmClient::AccumulateQmClientLocalModePlaytime(int64_t Now)
 	m_QmClientLocalModeTickRemainder %= time_freq();
 	if(Seconds <= 0)
 		return;
-	for(SQmClientLocalModeStats &Stats : m_vQmClientLocalModeStats)
-	{
-		if(str_comp_nocase(Stats.m_GameMode.c_str(), m_QmClientActiveLocalMode.c_str()) == 0 && Stats.m_CommunityId == m_QmClientActiveLocalCommunityId && Stats.m_IsAxiom == m_QmClientActiveLocalIsAxiom)
-		{
-			Stats.m_PlaytimeSeconds = SaturatingAddInt64(Stats.m_PlaytimeSeconds, Seconds);
-			m_QmStatisticsLocalStatsDirty = true;
-			return;
-		}
-	}
-	if((int)m_vQmClientLocalModeStats.size() >= QMCLIENT_MAX_LOCAL_MODE_STATS)
-		return;
-	SQmClientLocalModeStats Stats;
-	Stats.m_GameMode = m_QmClientActiveLocalMode;
-	Stats.m_CommunityId = m_QmClientActiveLocalCommunityId;
-	Stats.m_IsAxiom = m_QmClientActiveLocalIsAxiom;
-	Stats.m_PlaytimeSeconds = Seconds;
-	m_vQmClientLocalModeStats.push_back(std::move(Stats));
-	m_QmStatisticsLocalStatsDirty = true;
+	if(m_LocalModeStats.Add(m_QmClientActiveLocalMode.c_str(), m_QmClientActiveLocalCommunityId.c_str(), m_QmClientActiveLocalIsAxiom, 0, 0, Seconds))
+		m_QmStatisticsLocalStatsDirty = true;
 }
 
 void CQmClient::UpdateQmClientLocalModePlaytime()
@@ -1242,17 +1180,12 @@ void CQmClient::OnUpdate()
 	}
 
 	// Axiom 分数在后台按缓存 TTL 查询，统计页面只负责展示，不应成为唯一触发点。
-	bool HasAxiomGoresStats = false;
-	for(const SQmClientLocalModeStats &Stats : m_vQmClientLocalModeStats)
+	if(m_aQmDdnetPlayerName[0] != '\0' && GameClient() != nullptr)
 	{
-		if(Stats.m_IsAxiom && str_find_nocase(Stats.m_GameMode.c_str(), "gores") != nullptr)
-		{
-			HasAxiomGoresStats = true;
-			break;
-		}
+		// 在线状态已在本轮计时更新中解析；连接期间仍需按目标服务器判断。
+		if(m_LocalModeStats.HasAxiomGores() || (Client()->State() == IClient::STATE_ONLINE ? m_QmClientActiveLocalIsAxiom : GameClient()->m_QmAxiomAutoLogin.IsAxiomCommunity()))
+			GameClient()->m_QmAxiomScores.EnsureQueried(m_aQmDdnetPlayerName);
 	}
-	if((HasAxiomGoresStats || (GameClient() != nullptr && GameClient()->m_QmAxiomAutoLogin.IsAxiomCommunity())) && m_aQmDdnetPlayerName[0] != '\0')
-		GameClient()->m_QmAxiomScores.EnsureQueried(m_aQmDdnetPlayerName);
 }
 
 void CQmClient::ApplyQmRealtimeServiceData(const SQmRealtimeMessage &Message)

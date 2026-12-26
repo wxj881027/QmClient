@@ -1956,7 +1956,15 @@ void CNamePlates::UpdateCoordXAlignFrameState()
 	}
 }
 
-void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool TrackCoordXAlign)
+struct CNamePlates::SNameplateFrame
+{
+	const qm_demo_display::SSettings &m_DisplaySettings;
+	bool m_DemoPlayback;
+	int m_NameplateScope;
+	std::array<float, 4> m_aWorld;
+};
+
+void CNamePlates::RenderNamePlateGame(const SNameplateFrame &Frame, vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool TrackCoordXAlign)
 {
 	if(!pPlayerInfo)
 		return;
@@ -1965,15 +1973,9 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return;
 
-	// Get screen edges to avoid rendering offscreen
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
-	// Assume that the name plate fits into a 800x800 box placed directly above the tee
-	ScreenX0 -= 400;
-	ScreenX1 += 400;
-	ScreenY1 += 800;
-	if(!(in_range(Position.x, ScreenX0, ScreenX1) && in_range(Position.y, ScreenY0, ScreenY1)))
+	// 名牌最多占用角色上方 800 × 800 的区域。
+	const auto &[ScreenX0, ScreenY0, ScreenX1, ScreenY1] = Frame.m_aWorld;
+	if(!(in_range(Position.x, ScreenX0 - 400, ScreenX1 + 400) && in_range(Position.y, ScreenY0, ScreenY1 + 800)))
 	{
 		if(TrackCoordXAlign)
 			m_pData->m_aCoordXAlign[ClientId] = SCoordXAlignState();
@@ -1994,11 +1996,10 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	// 昵称显示范围取代旧的 cl_nameplates / cl_nameplates_own 两开关：六档互斥，
 	// 按「当前操控角色 / 本机分身 / 其他玩家」三类玩家决定。仍走 NameplateRenderValue，
 	// 让禅模式接管时录像里的预览能读到接管前的真实值。
-	const int NameplateScope = NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateShowScope);
-	Data.m_ShowName = ShouldShowQmNameplateName(NameplateScope, pPlayerInfo->m_Local, GameClient()->IsLocalClientId(ClientId));
+	Data.m_ShowName = ShouldShowQmNameplateName(Frame.m_NameplateScope, pPlayerInfo->m_Local, IsAnyLocalClient);
 	GameClient()->FormatStreamerName(ClientId, Data.m_aName, sizeof(Data.m_aName));
 	SetNameplateTitle(*GameClient(), Data, ClientId);
-	const bool DemoPlayback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	const bool DemoPlayback = Frame.m_DemoPlayback;
 	const bool Spectating = !DemoPlayback && GameClient()->m_Snap.m_SpecInfo.m_Active;
 	const bool SpectateTarget = GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == ClientId;
 	const bool TextEffectsMasterEnabled = g_Config.m_QmNameplateTextEffectsEnabled != 0;
@@ -2089,12 +2090,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_Color.a = Alpha;
 
 	// 按键与强弱钩统一读取回放选项，预览和视频导出保持一致。
-#if defined(CONF_VIDEORECORDER)
-	const bool VideoRendering = IVideo::Current() != nullptr;
-#else
-	const bool VideoRendering = false;
-#endif
-	const auto DisplaySettings = qm_demo_display::Resolve(g_Config, Client()->State() == IClient::STATE_DEMOPLAYBACK, VideoRendering);
+	const auto &DisplaySettings = Frame.m_DisplaySettings;
 	const int ShowDirectionConfig = DisplaySettings.m_Direction;
 	Data.m_WaterIcons = GameClient()->QmWaterHammerIndicator().VisibleIcons(ClientId);
 	Data.m_DirLeft = Data.m_DirJump = Data.m_DirRight = false;
@@ -2183,7 +2179,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 
 	CNamePlate *pLayoutReference = nullptr;
 	// 「部分隐藏」= 六档里没有选到全体：自由移动时给这类名牌补一个完整预览框。
-	const bool NameplatePartiallyHidden = NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateShowScope) != QM_NAMEPLATE_SHOW_SCOPE_ALL;
+	const bool NameplatePartiallyHidden = Frame.m_NameplateScope != QM_NAMEPLATE_SHOW_SCOPE_ALL;
 	if(Alpha > 0.0f && NameplateFreeMoveEnabled() && NameplatePartiallyHidden)
 	{
 		CNamePlateData FrameData = Data;
@@ -2759,23 +2755,8 @@ void CNamePlates::ResetChatBubbleAnimState(int ClientId, bool IsDestructing)
 	});
 }
 
-void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
+void CNamePlates::RenderChatBubble(const SNameplateFrame &Nameplates, vec2 Position, int ClientId)
 {
-	if(!std::isfinite(Alpha) || Alpha < 0.0f)
-		return;
-	// Check if chat bubbles are enabled
-	if(!g_Config.m_QmChatBubble)
-		return;
-	if(FocusModeHidesChat())
-		return;
-	// 快速练习是独立时间线：聊天框照常显示，但头顶气泡属于主世界/参照物，
-	// 不跟随分支 Tee，留在画面上只会误导位置。
-	if(GameClient()->m_FastPractice.Enabled())
-		return;
-
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return;
-
 	CQmChatBubbleFrame Frame;
 	Frame.Run([&] {
 		auto &ClientData = GameClient()->m_aClients[ClientId];
@@ -2784,7 +2765,7 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		// Determine what text to show
 		const char *pBubbleText = nullptr;
 		bool IsTyping = false;
-		int64_t Now = time();
+		int64_t Now = 0;
 
 		// Check if this is local player who is currently typing
 		const bool IsLocalPlayer = (GameClient()->m_Snap.m_LocalClientId == ClientId);
@@ -2799,23 +2780,25 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		}
 
 		// If not typing, check for existing chat bubble
-		if(!pBubbleText)
+		if(!pBubbleText && ClientData.m_aChatBubbleText[0] != '\0')
 		{
-			if(ClientData.m_aChatBubbleText[0] != '\0' && Now < ClientData.m_ChatBubbleExpireTick)
+			Now = time();
+			if(Now < ClientData.m_ChatBubbleExpireTick)
 				pBubbleText = ClientData.m_aChatBubbleText;
 		}
 
-		const bool HasSourceText = pBubbleText && pBubbleText[0] != '\0';
+		const bool HasSourceText = pBubbleText != nullptr;
+		if(!AnimState.NeedsFrame(HasSourceText))
+			return;
+		const float Alpha = GameClient()->OtherTeamAlpha(ClientId);
+		if(!std::isfinite(Alpha) || Alpha < 0.0f)
+			return;
 		CUiV2AnimationRuntime &AnimRuntime = GameClient()->UiRuntimeV2()->AnimRuntime();
 		const uint64_t NodeKey = ChatBubbleAnimNodeKey(ClientId);
 		const auto AnimationReady = [&] { return AnimRuntime.GetValue(NodeKey, EUiAnimProperty::ALPHA, -1.0f) >= -0.5f; };
 		if(!AnimState.PrepareAnimation(*TextRender(), HasSourceText, AnimationReady, [&] { ResetChatBubbleTracks(AnimRuntime, NodeKey); }))
 			return;
-		if(HasSourceText)
-		{
-			str_copy(AnimState.m_aCachedText, pBubbleText);
-			AnimState.m_CachedEmojiMessage = IsTyping ? QmDescribeChatEmojis(pBubbleText) : ClientData.m_ChatBubbleEmojiMessage;
-		}
+		const size_t RenderCharCountSize = AnimState.PrepareMessage(pBubbleText, IsTyping, ClientData.m_ChatBubbleEmojiMessage);
 
 		const auto BubbleStyle = qm_chat_bubble::StyleFromConfig(g_Config.m_QmChatBubbleStyle);
 		const bool IsCloud = BubbleStyle == qm_chat_bubble::EStyle::CLOUD;
@@ -2885,10 +2868,6 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		aAnimatedText[0] = '\0';
 		const char *pDisplayText = pRenderText;
 
-		size_t RenderBytes = 0;
-		size_t RenderCharCountSize = 0;
-		str_utf8_stats(pRenderText, std::numeric_limits<size_t>::max(), std::numeric_limits<size_t>::max(), &RenderBytes, &RenderCharCountSize);
-		(void)RenderBytes;
 		if(RenderCharCountSize > static_cast<size_t>(std::numeric_limits<int>::max()))
 			return;
 		const int RenderCharCount = static_cast<int>(RenderCharCountSize);
@@ -2934,9 +2913,7 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 			return;
 		}
 
-		// Get current screen bounds (world coordinates with current zoom)
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+		const auto &[ScreenX0, ScreenY0, ScreenX1, ScreenY1] = Nameplates.m_aWorld;
 
 		// Check if position is on screen
 		if(!(in_range(Position.x, ScreenX0 - 400, ScreenX1 + 400) && in_range(Position.y, ScreenY0 - 400, ScreenY1 + 400)))
@@ -2963,10 +2940,10 @@ void CNamePlates::RenderChatBubble(vec2 Position, int ClientId, float Alpha)
 		if(NamePlate.IsInitialized())
 		{
 			const CNamePlate &Reference = m_pData->m_aNamePlateFrameReferences[ClientId];
-			const bool UseFrame = NameplateFreeMoveEnabled() && NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateShowScope) != QM_NAMEPLATE_SHOW_SCOPE_ALL && Reference.IsInitialized();
+			const bool UseFrame = NameplateFreeMoveEnabled() && Nameplates.m_NameplateScope != QM_NAMEPLATE_SHOW_SCOPE_ALL && Reference.IsInitialized();
 			NameplateTopWorldY = NamePlate.TopY(NameplateBottomMiddleWorld, UseFrame ? &Reference : nullptr);
 		}
-		const auto Anchor = QmChatBubbleProjectAnchor({ScreenX0, ScreenY0, ScreenX1, ScreenY1},
+		const auto Anchor = QmChatBubbleProjectAnchor(Nameplates.m_aWorld,
 			{InterfaceX0, InterfaceY0, InterfaceX1, InterfaceY1}, vec2(Position.x, NameplateTopWorldY));
 		if(!Anchor || (!RenderChatEmoji && !QmChatBubbleTextSizeSafe(FontSize, InterfaceHeight, Graphics()->ScreenHeight())))
 			return;
@@ -3099,7 +3076,8 @@ void CNamePlates::OnRender()
 	const bool ShowCoordXAlignHint = g_Config.m_QmNameplateCoordXAlignHint || g_Config.m_QmNameplateCoordXAlignHintStrict;
 	const bool ShowCoords = (NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateCoords) || NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateCoordsOwn)) &&
 				(NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateCoordX) || NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateCoordY));
-	const bool RenderNames = NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateShowScope) != QM_NAMEPLATE_SHOW_SCOPE_OFF;
+	const int NameplateScope = NameplateRenderValue(ConfigManager(), &g_Config.m_QmNameplateShowScope);
+	const bool RenderNames = NameplateScope != QM_NAMEPLATE_SHOW_SCOPE_OFF;
 	const bool RenderClan = g_Config.m_ClNamePlatesClan || (g_Config.m_QmWarList && g_Config.m_QmWarListShowClan);
 	const bool RenderClientIds = g_Config.m_Debug || g_Config.m_ClNamePlatesIds;
 	// 回放的强弱钩改成独立档位；调试模式下回放不强行显示（避免导出画面被调试标记污染）。
@@ -3110,6 +3088,7 @@ void CNamePlates::OnRender()
 	const bool RenderRegularNameplates = RenderNames || RenderClan || RenderClientIds || RenderStrongWeak || RenderTClientExtras || RenderDirection || RenderWaterIcons || ShowCoords || ShowCoordXAlignHint;
 	const bool RenderSpeedupHint = GameClient()->m_QmSpeedupReverseHint.Active() && !GetQmFocusModeDecisions().m_HideNameplates;
 	const bool RenderNameplates = RenderRegularNameplates || RenderSpeedupHint;
+	// 快速练习的分支角色不展示主世界的头顶气泡。
 	const bool RenderChatBubbles = g_Config.m_QmChatBubble != 0 && !FocusModeHidesChat() && !GameClient()->m_FastPractice.Enabled();
 	const bool RenderFreezeWakeupPopups = GameClient()->HasFreezeWakeupPopups();
 	// 自适应特效档位每帧开场算一次，同帧内所有名牌共用，避免同屏不同玩家效果不一致。
@@ -3123,6 +3102,9 @@ void CNamePlates::OnRender()
 		if(RenderNameplates)
 			UpdateCoordXAlignFrameState();
 
+		SNameplateFrame Frame{DisplaySettings, DemoPlayback, NameplateScope, {}};
+		auto &aWorld = Frame.m_aWorld;
+		Graphics()->GetScreen(&aWorld[0], &aWorld[1], &aWorld[2], &aWorld[3]);
 		for(int i = 0; i < MAX_CLIENTS; i++)
 		{
 			const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apPlayerInfos[i];
@@ -3150,7 +3132,7 @@ void CNamePlates::OnRender()
 					GameClient()->m_aClients[i].m_SpecCharPresent,
 					g_Config.m_QmPausedSpectatorFade && GameClient()->QmWaterHammerIndicator().IsInPenaltyArea(RenderPos),
 					1.0f);
-				RenderNamePlateGame(RenderPos, pInfo, 0.4f * SpecCharAlpha, false);
+				RenderNamePlateGame(Frame, RenderPos, pInfo, 0.4f * SpecCharAlpha, false);
 			}
 			// Only render name plates for active characters
 			if(GameClient()->m_Snap.m_aCharacters[i].m_Active && !GameClient()->m_aClients[i].m_PredictedDead)
@@ -3163,11 +3145,11 @@ void CNamePlates::OnRender()
 				const vec2 RenderPos = GameClient()->m_aClients[i].m_RenderPos;
 				const bool RenderPlayerNameplate = RenderRegularNameplates || (RenderSpeedupHint && GameClient()->m_QmSpeedupReverseHint.IsTrackedCharacter(i));
 				if(RenderPlayerNameplate || RenderChatBubbles)
-					RenderNamePlateGame(RenderPos, pInfo, RenderPlayerNameplate ? 1.0f : 0.0f);
+					RenderNamePlateGame(Frame, RenderPos, pInfo, RenderPlayerNameplate ? 1.0f : 0.0f);
 
 				// Render chat bubble above player
 				if(RenderChatBubbles)
-					RenderChatBubble(RenderPos, i, GameClient()->OtherTeamAlpha(i));
+					RenderChatBubble(Frame, RenderPos, i);
 			}
 		}
 	}

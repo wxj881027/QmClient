@@ -132,10 +132,7 @@ bool ConvertToRgba(CImageInfo &Image)
 
 static inline void ConvertToGrayscalePixel(const CImageInfo &Image, size_t PixelIndex, size_t Step)
 {
-	const uint8_t R = Image.m_pData[PixelIndex * Step];
-	const uint8_t G = Image.m_pData[PixelIndex * Step + 1];
-	const uint8_t B = Image.m_pData[PixelIndex * Step + 2];
-	const uint8_t Luma = (uint8_t)(0.2126f * R + 0.7152f * G + 0.0722f * B);
+	const uint8_t Luma = RgbToGrayscale(Image.m_pData + PixelIndex * Step);
 
 	Image.m_pData[PixelIndex * Step] = Luma;
 	Image.m_pData[PixelIndex * Step + 1] = Luma;

@@ -5,10 +5,13 @@
 #include <base/color.h>
 #include <base/vmath.h>
 
+#include <engine/graphics.h>
+
 #include <game/client/component.h>
 #include <game/client/components/qmclient/collision_position.h>
 
 #include <cmath>
+#include <cstddef>
 
 // particles
 struct CParticle
@@ -26,6 +29,14 @@ struct CParticle
 			!std::isfinite(NextPos.x) || !std::isfinite(NextPos.y))
 			return false;
 		return !m_Collides || (CanCollideAt(m_Pos) && CanCollideAt(NextPos));
+	}
+
+	ColorRGBA RenderColor(float LifeFraction) const
+	{
+		ColorRGBA Color = m_Color;
+		if(m_UseAlphaFading)
+			Color.a = mix(m_StartAlpha, m_EndAlpha, LifeFraction);
+		return Color;
 	}
 
 	void SetDefault()
@@ -79,6 +90,48 @@ struct CParticle
 	int m_NextPart;
 };
 
+// 只合并相邻、贴图和最终顶点颜色相同的粒子。提交回调同步消费实例。
+class CParticleRenderBatch
+{
+public:
+	using TInstances = IGraphics::SRenderSpriteInfo[gs_GraphicsMaxParticlesRenderCount];
+
+private:
+	TInstances &m_aInstances;
+	size_t m_Count = 0;
+	int m_Sprite = -1;
+	ColorRGBA m_Color;
+
+public:
+	explicit CParticleRenderBatch(TInstances &aInstances) :
+		m_aInstances(aInstances) {}
+
+	bool Empty() const { return m_Count == 0; }
+
+	template<typename TSubmit>
+	void Flush(const TSubmit &Submit)
+	{
+		if(Empty())
+			return;
+		Submit(m_Sprite, m_Color, m_aInstances, static_cast<int>(m_Count));
+		m_Count = 0;
+	}
+
+	template<typename TSubmit>
+	void Add(int Sprite, ColorRGBA Color, const IGraphics::SRenderSpriteInfo &Instance, const TSubmit &Submit)
+	{
+		if(!Empty() && (m_Count == gs_GraphicsMaxParticlesRenderCount || Sprite != m_Sprite ||
+				       (Color != m_Color && IGraphics::NormalizeColor(Color) != IGraphics::NormalizeColor(m_Color))))
+			Flush(Submit);
+		if(Empty())
+		{
+			m_Sprite = Sprite;
+			m_Color = Color;
+		}
+		m_aInstances[m_Count++] = Instance;
+	}
+};
+
 class CParticles : public CComponent
 {
 	friend class CGameClient;
@@ -112,6 +165,7 @@ public:
 private:
 	int m_ParticleQuadContainerIndex;
 	int m_ExtraParticleQuadContainerIndex;
+	CParticleRenderBatch::TInstances m_aRenderInstances;
 
 	enum
 	{

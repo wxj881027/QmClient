@@ -23,6 +23,8 @@ enum
 	OVERLAYRENDERFLAG_NO_ARROW = 4,
 };
 
+class IMap;
+
 class IEnvelopePointAccess
 {
 public:
@@ -44,13 +46,39 @@ class CMapBasedEnvelopePointAccess : public IEnvelopePointAccess
 
 public:
 	CMapBasedEnvelopePointAccess(class CDataFileReader *pReader);
-	CMapBasedEnvelopePointAccess(class IMap *pMap);
+	CMapBasedEnvelopePointAccess(IMap *pMap);
 	void SetPointsRange(int StartPoint, int NumPoints);
 	int StartPoint() const;
 	int NumPoints() const override;
 	int NumPointsMax() const;
 	const CEnvPoint *GetPoint(int Index) const override;
 	const CEnvPointBezier *GetBezier(int Index) const override;
+};
+
+// 每个渲染求值器随地图创建，借用的点数据和采样结果都不能跨地图复用。
+class CMapEnvelopeSampler
+{
+	struct SEntry
+	{
+		int m_Index = -1;
+		int m_StartPoint = 0;
+		int m_NumPoints = 0;
+		size_t m_Channels = 0;
+		size_t m_SampledChannels = 0;
+		std::chrono::nanoseconds m_Time{};
+		ColorRGBA m_Value{};
+	};
+
+	IMap &m_Map;
+	CMapBasedEnvelopePointAccess m_Points;
+	int m_EnvelopeStart = 0;
+	int m_EnvelopeCount = 0;
+	// 固定容量，编号冲突时替换，避免在绘制时扩容或按地图中的编号分配。
+	std::array<SEntry, 64> m_aEntries;
+
+public:
+	explicit CMapEnvelopeSampler(IMap &Map);
+	void Eval(int EnvelopeIndex, std::chrono::nanoseconds Time, ColorRGBA &Result, size_t Channels);
 };
 
 class IGraphics;
@@ -114,6 +142,7 @@ public:
 	static void RenderEvalEnvelope(const IEnvelopePointAccess *pPoints, std::chrono::nanoseconds TimeNanos, ColorRGBA &Result, size_t Channels);
 	void ForceRenderQuads(const CQuad *pQuads, int NumQuads, const IEnvelopeEval *pEnvEval, float Alpha);
 	void RenderTile(int x, int y, unsigned char Index, float Scale, ColorRGBA Color);
+	void RenderTilemapPasses(const CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int TileFlags, FTileRenderFilter pFilter = nullptr, void *pFilterUser = nullptr);
 	void RenderTilemap(const CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int RenderFlags, FTileRenderFilter pFilter = nullptr, void *pFilterUser = nullptr);
 
 	// render a rectangle made of IndexIn tiles, over a background made of IndexOut tiles
@@ -121,6 +150,14 @@ public:
 	void RenderTileRectangle(int RectX, int RectY, int RectW, int RectH, unsigned char IndexIn, unsigned char IndexOut, float Scale, ColorRGBA Color, int RenderFlags);
 
 	// DDRace
+	static unsigned char SwitchNumber(const CSwitchTile &Tile)
+	{
+		return Tile.m_Number && IsSwitchTileNumberUsed(Tile.m_Type) ? Tile.m_Number : 0;
+	}
+	static unsigned char SwitchDelay(const CSwitchTile &Tile)
+	{
+		return Tile.m_Delay && IsSwitchTileDelayUsed(Tile.m_Type) ? Tile.m_Delay : 0;
+	}
 	void RenderTeleOverlay(const CTeleTile *pTele, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f, FTileRenderFilter pFilter = nullptr, void *pFilterUser = nullptr);
 	void RenderSpeedupOverlay(const CSpeedupTile *pSpeedup, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);
 	void RenderSwitchOverlay(const CSwitchTile *pSwitch, int w, int h, float Scale, int OverlayRenderFlags, float Alpha = 1.0f);

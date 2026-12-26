@@ -21,6 +21,7 @@
 #include <game/client/components/qmclient/ghost_team_metadata.h>
 #include <game/client/components/qmclient/ghost_timeline.h>
 #include <game/client/components/qmclient/media_paths.h>
+#include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/practice_timeline.h>
 #include <game/client/components/qmclient/race_timing.h>
 #include <game/client/components/qmclient/rank_view_timeline.h>
@@ -684,6 +685,7 @@ void CGhost::OnRender()
 			break;
 	}
 
+	const auto FocusMode = GetQmFocusModeDecisions();
 	// 每帧解析该虚影实际使用的渲染信息（冻结换肤时用本帧副本，否则用共享信息）
 	auto ResolveRenderInfo = [](const SGhostDrawData &Draw) {
 		return Draw.m_UseOwnRenderInfo ? &Draw.m_OwnRenderInfo : Draw.m_pSharedRenderInfo;
@@ -697,7 +699,7 @@ void CGhost::OnRender()
 			const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
 			CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
 			GameClient()->m_Players.RenderHook(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee.Get(), -2, Draw.m_IntraTick);
-			GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick);
+			GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, FocusMode, -2, Draw.m_IntraTick);
 		}
 		return;
 	}
@@ -712,7 +714,7 @@ void CGhost::OnRender()
 	{
 		const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
 		CQmTeeRenderOverride Tee(ResolveRenderInfo(Draw));
-		GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, -2, Draw.m_IntraTick, Draw.m_AttackTimeOverride);
+		GameClient()->m_Players.RenderPlayer(ScreenRect, &Draw.m_Prev, &Draw.m_Player, Tee, FocusMode, -2, Draw.m_IntraTick, Draw.m_AttackTimeOverride);
 	}
 	int PrimaryStrongWeakId = -1;
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)

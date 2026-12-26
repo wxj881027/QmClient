@@ -164,30 +164,43 @@ static CVideoMode g_aFakeModes[] = {
 
 void CGraphics_Threaded::IncludeHudBounds(vec2 Min, vec2 Max)
 {
-	if(!m_pHudCapture || !m_pHudCapture->m_Measure)
+	IncludeHudBounds(m_State, Min, Max);
+}
+
+void CGraphics_Threaded::IncludeHudBounds(const CCommandBuffer::SState &State, vec2 Min, vec2 Max)
+{
+	if(!MeasuringHud())
 		return;
-	const CScreenRect Screen(m_State.m_ScreenTL, m_State.m_ScreenBR);
-	if(!m_State.m_ClipEnable)
+	const CScreenRect Screen(State.m_ScreenTL, State.m_ScreenBR);
+	if(!State.m_ClipEnable)
 	{
 		m_pHudCapture->Include(Screen, Min, Max);
 		return;
 	}
 	const vec2 Size(ScreenWidth(), ScreenHeight());
-	const vec2 Start(m_State.m_ClipX, ScreenHeight() - m_State.m_ClipY - m_State.m_ClipH);
-	m_pHudCapture->Include(Screen, Min, Max, Start / Size, (Start + vec2(m_State.m_ClipW, m_State.m_ClipH)) / Size);
+	const vec2 Start(State.m_ClipX, ScreenHeight() - State.m_ClipY - State.m_ClipH);
+	m_pHudCapture->Include(Screen, Min, Max, Start / Size, (Start + vec2(State.m_ClipW, State.m_ClipH)) / Size);
 }
 
-void CGraphics_Threaded::IncludeHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center)
+SGraphicsHudCapture::SBounds CGraphics_Threaded::MeasureHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center)
 {
-	SGraphicsHudCapture::SBounds Bounds;
+	SGraphicsHudCapture::SBounds Bounds{};
+	// HUD 与绘制命令都用弧度，整批顶点复用同一组正弦和余弦。
+	const vec2 Direction = Rotation == 0.0f ? vec2(1, 0) : m_QuadRotationCache.Get(Rotation);
 	for(size_t i = 0; i < Count; ++i)
 	{
 		const auto &Vertex = pVertices[i];
 		if(Vertex.m_Color.a)
-			Bounds.Add(Rotation == 0.0f ? Vertex.m_Pos : Center + rotate(Vertex.m_Pos - Center, Rotation));
+			Bounds.Add(Rotation == 0.0f ? Vertex.m_Pos : RotatePoint(Vertex.m_Pos, Center, Direction));
 	}
+	return Bounds;
+}
+
+void CGraphics_Threaded::IncludeHudVertices(const CCommandBuffer::SState &State, const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center)
+{
+	const auto Bounds = MeasureHudVertices(pVertices, Count, Rotation, Center);
 	if(Bounds.m_Valid)
-		IncludeHudBounds(Bounds.m_Min, Bounds.m_Max);
+		IncludeHudBounds(State, Bounds.m_Min, Bounds.m_Max);
 }
 
 void CGraphics_Threaded::ApplyHudProjection(CCommandBuffer::SState &State) const
@@ -214,32 +227,75 @@ void CGraphics_Threaded::ApplyHudProjection(CCommandBuffer::SState &State) const
 	}
 }
 
-void CGraphics_Threaded::FlushVertices(bool KeepVertices)
+template<typename TCommand>
+void CGraphics_Threaded::ReserveRenderVertices(TCommand &Command, EDrawing Drawing, unsigned NumVerts)
 {
-	CCommandBuffer::SCommand_Render Cmd;
-	EPrimitiveType PrimType;
-	size_t PrimCount, NumVerts;
-	FlushVerticesImpl(KeepVertices, PrimType, PrimCount, NumVerts, Cmd, sizeof(CCommandBuffer::SVertex));
+	using TVertex = std::remove_pointer_t<decltype(Command.m_pVertices)>;
+	if(Drawing == EDrawing::QUADS && !ExpandQuadsToTriangles())
+	{
+		Command.m_PrimType = EPrimitiveType::QUADS;
+		Command.m_PrimCount = NumVerts / 4;
+	}
+	else if(Drawing == EDrawing::LINES)
+	{
+		Command.m_PrimType = EPrimitiveType::LINES;
+		Command.m_PrimCount = NumVerts / 2;
+	}
+	else
+	{
+		dbg_assert(Drawing == EDrawing::TRIANGLES || Drawing == EDrawing::QUADS, "graphics: missing primitive type");
+		Command.m_PrimType = EPrimitiveType::TRIANGLES;
+		Command.m_PrimCount = NumVerts / 3;
+	}
 
-	if(Cmd.m_pVertices != nullptr)
+	// 两种缓冲都可能在这里切换，调用方只向最终命令的顶点地址写入。
+	const auto Allocate = [&] {
+		Command.m_pVertices = m_pCommandBuffer->AllocVertices<TVertex>(NumVerts);
+		return Command.m_pVertices != nullptr;
+	};
+	if(!Allocate())
+	{
+		KickCommandBuffer();
+		dbg_assert(Allocate(), "graphics: failed to allocate %u vertices for command buffer", NumVerts);
+	}
+
+	Command.m_State = m_State;
+	if(m_pHudCapture)
+		ApplyHudProjection(Command.m_State);
+	if(!m_pCommandBuffer->TryMergeRenderCommand(Command))
+	{
+		AddCmd(Command, Allocate);
+		m_pCommandBuffer->AddRenderCalls(1);
+	}
+}
+
+template<typename TCommand, typename TVertex>
+void CGraphics_Threaded::FlushVerticesImpl(bool KeepVertices, const TVertex *pVertices)
+{
+	const unsigned NumVerts = m_NumVertices;
+	if(!KeepVertices)
+		m_NumVertices = 0;
+	if(NumVerts == 0 || m_Drawing == EDrawing::NONE)
+		return;
+
+	TCommand Command;
+	ReserveRenderVertices(Command, m_Drawing, NumVerts);
+	if constexpr(std::is_same_v<TVertex, CCommandBuffer::SVertex>)
 	{
 		if(MeasuringHud())
-			IncludeHudVertices(m_aVertices, NumVerts);
-		mem_copy(Cmd.m_pVertices, m_aVertices, sizeof(CCommandBuffer::SVertex) * NumVerts);
+			IncludeHudVertices(m_State, pVertices, NumVerts);
 	}
+	mem_copy(Command.m_pVertices, pVertices, sizeof(TVertex) * NumVerts);
+}
+
+void CGraphics_Threaded::FlushVertices(bool KeepVertices)
+{
+	FlushVerticesImpl<CCommandBuffer::SCommand_Render>(KeepVertices, m_aVertices);
 }
 
 void CGraphics_Threaded::FlushVerticesTex3D()
 {
-	CCommandBuffer::SCommand_RenderTex3D Cmd;
-	EPrimitiveType PrimType;
-	size_t PrimCount, NumVerts;
-	FlushVerticesImpl(false, PrimType, PrimCount, NumVerts, Cmd, sizeof(CCommandBuffer::SVertexTex3DStream));
-
-	if(Cmd.m_pVertices != nullptr)
-	{
-		mem_copy(Cmd.m_pVertices, m_aVerticesTex3D, sizeof(CCommandBuffer::SVertexTex3DStream) * NumVerts);
-	}
+	FlushVerticesImpl<CCommandBuffer::SCommand_RenderTex3D>(false, m_aVerticesTex3D);
 }
 
 void CGraphics_Threaded::AddVertices(int Count)
@@ -2269,7 +2325,7 @@ void CGraphics_Threaded::SetColor4(ColorRGBA TopLeft, ColorRGBA TopRight, ColorR
 void CGraphics_Threaded::ChangeColorOfQuadVertices(size_t QuadOffset, unsigned char r, unsigned char g, unsigned char b, unsigned char a)
 {
 	const CCommandBuffer::SColor Color(r, g, b, a);
-	const size_t VertNum = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
+	const size_t VertNum = ExpandQuadsToTriangles() ? 6 : 4;
 	if(!GraphicsCanRecolorQuad(QuadOffset, m_NumVertices, VertNum))
 		return;
 	for(size_t i = 0; i < VertNum; ++i)
@@ -2335,10 +2391,10 @@ void CGraphics_Threaded::QuadsDrawFreeform(const CFreeformItem *pArray, int Num)
 
 	if(Num <= 0 || pArray == nullptr)
 		return;
-	const int VerticesPerItem = ((g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad) || m_Drawing == EDrawing::TRIANGLES) ? 6 : 4;
+	const int VerticesPerItem = (ExpandQuadsToTriangles() || m_Drawing == EDrawing::TRIANGLES) ? 6 : 4;
 	const auto Write = [&](size_t Offset, int Batch) {
 		const CFreeformItem *pItems = pArray + Offset;
-		if((g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad) || m_Drawing == EDrawing::TRIANGLES)
+		if(ExpandQuadsToTriangles() || m_Drawing == EDrawing::TRIANGLES)
 		{
 			for(int i = 0; i < Batch; ++i)
 			{
@@ -2409,7 +2465,7 @@ void CGraphics_Threaded::QuadsDrawFreeform(const CFreeformItem *pArray, int Num)
 void CGraphics_Threaded::QuadsDrawVertices(std::span<const TQuadVertices> Quads)
 {
 	dbg_assert(m_Drawing == EDrawing::QUADS, "called Graphics()->QuadsDrawVertices without QuadsBegin");
-	const bool Triangles = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad;
+	const bool Triangles = ExpandQuadsToTriangles();
 	const int VerticesPerQuad = Triangles ? 6 : 4;
 	const auto Write = [&](size_t Offset, int Batch) {
 		auto *pDst = m_aVertices + m_NumVertices;
@@ -3088,48 +3144,38 @@ void CGraphics_Threaded::DrawCircle(float CenterX, float CenterY, float Radius, 
 		QuadsDrawFreeform(aItems, NumItems);
 }
 
-void CGraphics_Threaded::RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset)
+void CGraphics_Threaded::RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, std::span<const STileLayerDrawRange> Ranges, bool Repeated)
 {
-	if(NumIndicesOffset == 0)
-		return;
-
-	// add the VertexArrays and draw
-	CCommandBuffer::SCommand_RenderTileLayer Cmd;
-	Cmd.m_State = m_State;
-	Cmd.m_IndicesDrawNum = NumIndicesOffset;
-	Cmd.m_BufferContainerIndex = BufferContainerIndex;
-	Cmd.m_Color = Color;
-
-	void *pData = m_pCommandBuffer->AllocData((sizeof(char *) + sizeof(unsigned int)) * NumIndicesOffset);
-	if(pData == nullptr)
+	constexpr size_t MaxRanges = CMD_BUFFER_DATA_BUFFER_SIZE / sizeof(STileLayerDrawRange);
+	while(!Ranges.empty())
 	{
-		// kick command buffer and try again
-		KickCommandBuffer();
-
-		pData = m_pCommandBuffer->AllocData((sizeof(char *) + sizeof(unsigned int)) * NumIndicesOffset);
-		if(pData == nullptr)
+		const auto Batch = Ranges.first(std::min(Ranges.size(), MaxRanges));
+		CCommandBuffer::SCommand_RenderTileLayer Cmd;
+		Cmd.m_State = m_State;
+		Cmd.m_BufferContainerIndex = BufferContainerIndex;
+		Cmd.m_Color = Color;
+		Cmd.m_Repeated = Repeated;
+		Cmd.m_RangeCount = static_cast<unsigned int>(Batch.size());
+		if(Batch.size() == 1)
 		{
-			log_error("graphics", "Failed to allocate data for tile layer vertices. NumIndicesOffset=%" PRIzu, NumIndicesOffset);
-			return;
+			Cmd.m_InlineRange = Batch.front();
+			AddCmd(Cmd);
 		}
+		else
+		{
+			void *pData = AllocCommandBufferData(Batch.size_bytes());
+			Cmd.m_pRanges = static_cast<const STileLayerDrawRange *>(pData);
+			AddCmd(Cmd, [&] {
+				pData = m_pCommandBuffer->AllocData(Batch.size_bytes());
+				Cmd.m_pRanges = static_cast<const STileLayerDrawRange *>(pData);
+				return pData != nullptr;
+			});
+			// 命令缓冲区满时 AddCmd 会切换数据区，必须写入最终的分配。
+			mem_copy(pData, Batch.data(), Batch.size_bytes());
+		}
+		m_pCommandBuffer->AddRenderCalls(Batch.size());
+		Ranges = Ranges.subspan(Batch.size());
 	}
-	Cmd.m_pIndicesOffsets = (char **)pData;
-	Cmd.m_pDrawCount = (unsigned int *)(((char *)pData) + (sizeof(char *) * NumIndicesOffset));
-
-	AddCmd(Cmd, [&] {
-		pData = m_pCommandBuffer->AllocData((sizeof(char *) + sizeof(unsigned int)) * NumIndicesOffset);
-		if(pData == nullptr)
-			return false;
-		Cmd.m_pIndicesOffsets = (char **)pData;
-		Cmd.m_pDrawCount = (unsigned int *)(((char *)pData) + (sizeof(char *) * NumIndicesOffset));
-		return true;
-	});
-
-	mem_copy(Cmd.m_pIndicesOffsets, pOffsets, sizeof(char *) * NumIndicesOffset);
-	mem_copy(Cmd.m_pDrawCount, pIndicedVertexDrawNum, sizeof(unsigned int) * NumIndicesOffset);
-
-	m_pCommandBuffer->AddRenderCalls(NumIndicesOffset);
-	// todo max indices group check!!
 }
 
 void CGraphics_Threaded::RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum)
@@ -3828,16 +3874,15 @@ void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadOffset,
 		if(RequiredIndices != 0)
 			IndicesNumRequiredNotify(RequiredIndices);
 
-		if(ChangeWrapMode)
-			WrapClamp();
-
 		CCommandBuffer::SCommand_RenderQuadContainer Cmd;
 		Cmd.m_State = m_State;
+		if(ChangeWrapMode)
+			Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 		if(m_pHudCapture)
 		{
 			if(m_pHudCapture->m_Measure)
 				for(int i = 0; i < QuadDrawNum; ++i)
-					IncludeHudVertices(Container.m_vQuads[QuadOffset + i].m_aVertices, 4);
+					IncludeHudVertices(Cmd.m_State, Container.m_vQuads[QuadOffset + i].m_aVertices, 4);
 			ApplyHudProjection(Cmd.m_State);
 		}
 		Cmd.m_DrawNum = (unsigned int)QuadDrawNum * 6;
@@ -3858,9 +3903,27 @@ void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadOffset,
 			FlushVertices(false);
 			m_Drawing = EDrawing::NONE;
 		};
-		StreamGraphicsQuads(Container.m_vQuads, QuadOffset, QuadDrawNum, g_Config.m_GfxQuadAsTriangle, m_aVertices, [](auto *, int) {}, Submit);
+		StreamGraphicsQuads(Container.m_vQuads, QuadOffset, QuadDrawNum, ExpandQuadsToTriangles(), m_aVertices, [](auto *, int) {}, Submit);
 	}
 	WrapNormal();
+}
+
+static vec2 QuadRotationCenter(const GL_SVertex *pVertices)
+{
+	const vec2 Origin = pVertices[0].m_Pos;
+	return vec2(Origin.x + (pVertices[1].m_Pos.x - Origin.x) / 2.0f,
+		Origin.y + (pVertices[2].m_Pos.y - Origin.y) / 2.0f);
+}
+
+void CGraphics_Threaded::ScaleAndRotateQuad(GL_SVertex *pVertices, int Count, vec2 Scale)
+{
+	for(int n = 0; n < Count; ++n)
+	{
+		pVertices[n].m_Pos *= Scale;
+		pVertices[n].m_Color = m_aColor[0];
+	}
+	if(m_Rotation != 0.0f)
+		Rotate(QuadRotationCenter(pVertices), pVertices, Count);
 }
 
 void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffset, int QuadDrawNum, float X, float Y, float ScaleX, float ScaleY)
@@ -3882,41 +3945,32 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 		if(RequiredIndices != 0)
 			IndicesNumRequiredNotify(RequiredIndices);
 
-		SQuadContainer::SQuad &Quad = Container.m_vQuads[QuadOffset];
 		CCommandBuffer::SCommand_RenderQuadContainerEx Cmd;
+		Cmd.m_Center = QuadRotationCenter(Container.m_vQuads[QuadOffset].m_aVertices);
 
-		WrapClamp();
-
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		MapScreen((ScreenX0 - X) / ScaleX, (ScreenY0 - Y) / ScaleY, (ScreenX1 - X) / ScaleX, (ScreenY1 - Y) / ScaleY);
+		// 精灵变换只影响本次提交，HUD 测量也从这份投影计算边界。
+		const vec2 Position(X, Y);
+		const vec2 Scale(ScaleX, ScaleY);
 		Cmd.m_State = m_State;
+		Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
+		Cmd.m_State.m_ScreenTL = (m_State.m_ScreenTL - Position) / Scale;
+		Cmd.m_State.m_ScreenBR = (m_State.m_ScreenBR - Position) / Scale;
 		if(m_pHudCapture)
 		{
 			if(m_pHudCapture->m_Measure && m_aColor[0].a)
 			{
-				const vec2 Center = (Quad.m_aVertices[0].m_Pos + Quad.m_aVertices[2].m_Pos) * 0.5f;
 				for(int i = 0; i < QuadDrawNum; ++i)
-					IncludeHudVertices(Container.m_vQuads[QuadOffset + i].m_aVertices, 4, m_Rotation, Center);
+					IncludeHudVertices(Cmd.m_State, Container.m_vQuads[QuadOffset + i].m_aVertices, 4, m_Rotation, Cmd.m_Center);
 			}
 			ApplyHudProjection(Cmd.m_State);
 		}
-		MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-
 		Cmd.m_DrawNum = static_cast<unsigned int>(QuadDrawNum) * 6;
 		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
-		Cmd.m_VertexColor.r = (float)m_aColor[0].r / 255.f;
-		Cmd.m_VertexColor.g = (float)m_aColor[0].g / 255.f;
-		Cmd.m_VertexColor.b = (float)m_aColor[0].b / 255.f;
-		Cmd.m_VertexColor.a = (float)m_aColor[0].a / 255.f;
+		Cmd.m_VertexColor = CommandColorToColorRGBA(m_aColor[0]);
 
 		Cmd.m_Rotation = m_Rotation;
-
-		// rotate before positioning
-		Cmd.m_Center.x = Quad.m_aVertices[0].m_Pos.x + (Quad.m_aVertices[1].m_Pos.x - Quad.m_aVertices[0].m_Pos.x) / 2.f;
-		Cmd.m_Center.y = Quad.m_aVertices[0].m_Pos.y + (Quad.m_aVertices[2].m_Pos.y - Quad.m_aVertices[0].m_Pos.y) / 2.f;
 
 		AddCmd(Cmd);
 		m_pCommandBuffer->AddRenderCalls(1);
@@ -3925,24 +3979,9 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 	{
 		FlushVertices(false);
 		const auto Transform = [&](auto *pVertices, int VertexCount) {
+			ScaleAndRotateQuad(pVertices, VertexCount, vec2(ScaleX, ScaleY));
 			for(int n = 0; n < VertexCount; ++n)
-			{
-				pVertices[n].m_Pos.x *= ScaleX;
-				pVertices[n].m_Pos.y *= ScaleY;
-				pVertices[n].m_Color = m_aColor[0];
-			}
-			if(m_Rotation != 0)
-			{
-				CCommandBuffer::SPoint Center;
-				Center.x = pVertices[0].m_Pos.x + (pVertices[1].m_Pos.x - pVertices[0].m_Pos.x) / 2.f;
-				Center.y = pVertices[0].m_Pos.y + (pVertices[2].m_Pos.y - pVertices[0].m_Pos.y) / 2.f;
-				Rotate(Center, pVertices, VertexCount);
-			}
-			for(int n = 0; n < VertexCount; ++n)
-			{
-				pVertices[n].m_Pos.x += X;
-				pVertices[n].m_Pos.y += Y;
-			}
+				pVertices[n].m_Pos += vec2(X, Y);
 		};
 		const auto Submit = [&](int VertexCount) {
 			m_NumVertices = VertexCount;
@@ -3951,7 +3990,7 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 			FlushVertices(false);
 			m_Drawing = EDrawing::NONE;
 		};
-		StreamGraphicsQuads(Container.m_vQuads, QuadOffset, QuadDrawNum, g_Config.m_GfxQuadAsTriangle, m_aVertices, Transform, Submit);
+		StreamGraphicsQuads(Container.m_vQuads, QuadOffset, QuadDrawNum, ExpandQuadsToTriangles(), m_aVertices, Transform, Submit);
 	}
 	WrapNormal();
 }
@@ -3983,79 +4022,100 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 		if(RequiredIndices != 0)
 			IndicesNumRequiredNotify(RequiredIndices);
 
-		WrapClamp();
-		SQuadContainer::SQuad &Quad = Container.m_vQuads[0];
+		const auto &aVertices = Container.m_vQuads[QuadOffset].m_aVertices;
 		CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple Cmd;
+		Cmd.m_Center = QuadRotationCenter(aVertices);
 
 		Cmd.m_State = m_State;
+		Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
 		if(m_pHudCapture)
 		{
 			if(m_pHudCapture->m_Measure && m_aColor[0].a)
 			{
-				const auto &aVertices = Container.m_vQuads[QuadOffset].m_aVertices;
-				const vec2 Center = (aVertices[0].m_Pos + aVertices[2].m_Pos) * 0.5f;
+				// 同角度实例共用局部边界。按实例缩放、平移和裁剪，镜像由 Include 归一化。
+				SGraphicsHudCapture::SBounds Bounds{};
 				for(int i = 0; i < DrawCount; ++i)
 				{
 					const auto &Sprite = pRenderInfo[i];
-					GL_SVertex aScaled[4];
-					for(size_t j = 0; j < 4; ++j)
-					{
-						aScaled[j] = aVertices[j];
-						aScaled[j].m_Pos = Sprite.m_Pos + aVertices[j].m_Pos * Sprite.m_Scale;
-					}
-					IncludeHudVertices(aScaled, 4, Sprite.m_Rotation, Sprite.m_Pos + Center * Sprite.m_Scale);
+					if(i == 0 || Sprite.m_Rotation != pRenderInfo[i - 1].m_Rotation)
+						Bounds = MeasureHudVertices(aVertices, 4, Sprite.m_Rotation, Cmd.m_Center);
+					if(Bounds.m_Valid)
+						IncludeHudBounds(Cmd.m_State, Sprite.m_Pos + Bounds.m_Min * Sprite.m_Scale, Sprite.m_Pos + Bounds.m_Max * Sprite.m_Scale);
 				}
 			}
 			ApplyHudProjection(Cmd.m_State);
 		}
 
 		Cmd.m_DrawNum = 1 * 6;
-		Cmd.m_DrawCount = DrawCount;
 		Cmd.m_pOffset = GraphicsQuadIndexOffset(QuadOffset);
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
-		Cmd.m_VertexColor.r = (float)m_aColor[0].r / 255.f;
-		Cmd.m_VertexColor.g = (float)m_aColor[0].g / 255.f;
-		Cmd.m_VertexColor.b = (float)m_aColor[0].b / 255.f;
-		Cmd.m_VertexColor.a = (float)m_aColor[0].a / 255.f;
+		Cmd.m_VertexColor = CommandColorToColorRGBA(m_aColor[0]);
 
-		// rotate before positioning
-		Cmd.m_Center.x = Quad.m_aVertices[0].m_Pos.x + (Quad.m_aVertices[1].m_Pos.x - Quad.m_aVertices[0].m_Pos.x) / 2.f;
-		Cmd.m_Center.y = Quad.m_aVertices[0].m_Pos.y + (Quad.m_aVertices[2].m_Pos.y - Quad.m_aVertices[0].m_Pos.y) / 2.f;
-
-		Cmd.m_pRenderInfo = (IGraphics::SRenderSpriteInfo *)m_pCommandBuffer->AllocData(sizeof(IGraphics::SRenderSpriteInfo) * DrawCount);
-		if(Cmd.m_pRenderInfo == nullptr)
+		constexpr int MaxSprites = CMD_BUFFER_DATA_BUFFER_SIZE / sizeof(SRenderSpriteInfo);
+		static_assert(MaxSprites % gs_GraphicsMaxParticlesRenderCount == 0);
+		for(int Done = 0; Done < DrawCount;)
 		{
-			// kick command buffer and try again
-			KickCommandBuffer();
-
-			Cmd.m_pRenderInfo = (IGraphics::SRenderSpriteInfo *)m_pCommandBuffer->AllocData(sizeof(IGraphics::SRenderSpriteInfo) * DrawCount);
-			if(Cmd.m_pRenderInfo == nullptr)
-			{
-				log_error("graphics", "Failed to allocate data for quad container render info. DrawCount=%d", DrawCount);
-				return;
-			}
+			const int Batch = std::min(DrawCount - Done, MaxSprites);
+			const size_t Bytes = Batch * sizeof(SRenderSpriteInfo);
+			Cmd.m_DrawCount = Batch;
+			Cmd.m_pRenderInfo = static_cast<SRenderSpriteInfo *>(AllocCommandBufferData(Bytes));
+			AddCmd(Cmd, [&] {
+				Cmd.m_pRenderInfo = static_cast<SRenderSpriteInfo *>(m_pCommandBuffer->AllocData(Bytes));
+				return Cmd.m_pRenderInfo != nullptr;
+			});
+			mem_copy(Cmd.m_pRenderInfo, pRenderInfo + Done, Bytes);
+			m_pCommandBuffer->AddRenderCalls((Batch - 1) / gs_GraphicsMaxParticlesRenderCount + 1);
+			Done += Batch;
 		}
-
-		AddCmd(Cmd, [&] {
-			Cmd.m_pRenderInfo = (IGraphics::SRenderSpriteInfo *)m_pCommandBuffer->AllocData(sizeof(IGraphics::SRenderSpriteInfo) * DrawCount);
-			return Cmd.m_pRenderInfo != nullptr;
-		});
-
-		mem_copy(Cmd.m_pRenderInfo, pRenderInfo, sizeof(IGraphics::SRenderSpriteInfo) * DrawCount);
-
-		m_pCommandBuffer->AddRenderCalls(((DrawCount - 1) / gs_GraphicsMaxParticlesRenderCount) + 1);
-
-		WrapNormal();
 	}
 	else
 	{
-		for(int i = 0; i < DrawCount; ++i)
+		FlushVertices(false);
+		const auto &Quad = Container.m_vQuads[QuadOffset];
+		const bool Triangles = ExpandQuadsToTriangles();
+		const int VerticesPerQuad = Triangles ? 6 : 4;
+		const int MaxBatch = CCommandBuffer::MAX_VERTICES / VerticesPerQuad;
+		const bool Measure = MeasuringHud();
+		GL_SVertex aLocal[4];
+		WrapClamp();
+		for(int Done = 0; Done < DrawCount;)
 		{
-			QuadsSetRotation(pRenderInfo[i].m_Rotation);
-			RenderQuadContainerAsSprite(ContainerIndex, QuadOffset, pRenderInfo[i].m_Pos.x, pRenderInfo[i].m_Pos.y, pRenderInfo[i].m_Scale, pRenderInfo[i].m_Scale);
+			const int Batch = std::min(DrawCount - Done, MaxBatch);
+			CCommandBuffer::SCommand_Render Cmd;
+			ReserveRenderVertices(Cmd, EDrawing::QUADS, Batch * VerticesPerQuad);
+			for(int i = 0; i < Batch; ++i)
+			{
+				const int Index = Done + i;
+				const auto &Sprite = pRenderInfo[Index];
+				// 钩链各节只有位置不同。局部顶点不借用命令缓冲，可跨批次复用。
+				if(Index == 0 || Sprite.m_Scale != pRenderInfo[Index - 1].m_Scale || Sprite.m_Rotation != pRenderInfo[Index - 1].m_Rotation)
+				{
+					std::copy_n(Quad.m_aVertices, 4, aLocal);
+					QuadsSetRotation(Sprite.m_Rotation);
+					ScaleAndRotateQuad(aLocal, 4, vec2(Sprite.m_Scale, Sprite.m_Scale));
+				}
+				auto *pDst = Cmd.m_pVertices + i * VerticesPerQuad;
+				for(int v = 0; v < 4; ++v)
+				{
+					pDst[v] = aLocal[v];
+					pDst[v].m_Pos += Sprite.m_Pos;
+				}
+				// HUD 逐个裁剪，避免把两侧屏外精灵之间的空白算作可见范围。
+				if(Measure)
+					IncludeHudVertices(m_State, pDst, 4);
+				if(Triangles)
+				{
+					pDst[5] = pDst[3];
+					pDst[4] = pDst[2];
+					pDst[3] = pDst[0];
+				}
+			}
+			Done += Batch;
 		}
+		m_Drawing = EDrawing::NONE;
 	}
+	WrapNormal();
 }
 
 void *CGraphics_Threaded::AllocCommandBufferData(size_t AllocSize)

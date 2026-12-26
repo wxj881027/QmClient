@@ -5,7 +5,7 @@ layout (set = 0, binding = 0) uniform sampler2D gTextureSampler;
 
 layout(push_constant) uniform SVertexColorBO {
 #ifdef TW_PUSH_CONST
-	layout(offset = 64) vec4 gVerticesColor;
+	layout(offset = 112) vec4 gVerticesColor;
 #else
 	layout(offset = 48) vec4 gVerticesColor;
 #endif

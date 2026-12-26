@@ -245,6 +245,51 @@ TEST_F(QmTextGlyphWorker, BackgroundSubmissionStaysBoundedWhenJobsAreHeld)
 	m_Engine.DropHeldJobs();
 }
 
+TEST_F(QmTextGlyphWorker, AppendingDuringPartialSubmissionKeepsBothBatches)
+{
+	m_Engine.SetHoldJobs(true);
+	char aText[192 * 4 + 1];
+	char *pEnd = aText;
+	for(int Chr = 0x4E00; Chr < 0x4E00 + 192; ++Chr)
+		pEnd += str_utf8_encode(pEnd, Chr);
+	*pEnd = '\0';
+	ASSERT_FALSE(m_pText->QmQueueTextGlyphsForPrewarm(aText, 18, 256));
+	const int Pending = m_pText->QmGlyphWorkerPendingCount();
+	ASSERT_GT(Pending, 128);
+	m_pText->QmTextFrameEnd();
+	ASSERT_EQ(m_Engine.HeldJobCount(), 2u);
+	ASSERT_FALSE(m_pText->QmQueueTextGlyphsForPrewarm("XYZ", 23, 64));
+	EXPECT_EQ(m_pText->QmGlyphWorkerPendingCount(), Pending + 3);
+
+	m_Engine.RunHeldJobs();
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while(m_pText->QmGlyphWorkerPendingCount() > 0 && std::chrono::steady_clock::now() < Deadline)
+	{
+		m_pText->QmTextFrameEnd();
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	ASSERT_EQ(m_pText->QmGlyphWorkerPendingCount(), 0);
+	EXPECT_TRUE(m_pText->QmQueueTextGlyphsForPrewarm(aText, 18, 256));
+	EXPECT_TRUE(m_pText->QmQueueTextGlyphsForPrewarm("XYZ", 23, 64));
+}
+
+TEST_F(QmTextGlyphWorker, GraphicsResetDiscardsTheUnsubmittedTailBeforeASecondBatch)
+{
+	m_Engine.SetHoldJobs(true);
+	for(int Size = 10; Size < 60; ++Size)
+		ASSERT_FALSE(m_pText->QmQueueTextGlyphsForPrewarm("abcd", Size, 64));
+	m_pText->QmTextFrameEnd();
+	ASSERT_EQ(m_Engine.HeldJobCount(), 2u);
+	ASSERT_TRUE(m_pText->OnGraphicsResourcesReset());
+	ASSERT_EQ(m_pText->QmGlyphWorkerPendingCount(), 0);
+	m_Engine.DropHeldJobs();
+	ASSERT_FALSE(m_pText->QmQueueTextGlyphsForPrewarm("W", 31, 64));
+	m_pText->QmTextFrameEnd();
+	EXPECT_EQ(m_Engine.HeldJobCount(), 1u);
+	m_Engine.RunHeldJobs();
+	EXPECT_TRUE(WaitForPrewarm("W", 31));
+}
+
 // 待处理队列满时不能继续推进最近字形游标，否则被拒绝的条目会被永久跳过，
 // 下次可见文本仍会在主线程同步光栅化。这里用 2048 个不同字号制造超容量输入。
 TEST_F(QmTextGlyphWorker, RecentPrewarmStopsAtPendingCapacityWithoutSkippingEntries)

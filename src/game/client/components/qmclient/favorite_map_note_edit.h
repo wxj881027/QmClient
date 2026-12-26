@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_FAVORITE_MAP_NOTE_EDIT_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_FAVORITE_MAP_NOTE_EDIT_H
 
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -63,7 +64,7 @@ public:
 		m_PendingFocus = false;
 	}
 
-	bool PruneIfRemoved(const std::set<std::string> &FavoriteMaps)
+	bool PruneIfRemoved(const std::set<std::string, std::less<>> &FavoriteMaps)
 	{
 		if(!m_LastClickedNoteMap.empty() && !FavoriteMaps.contains(m_LastClickedNoteMap))
 			ResetClicks();

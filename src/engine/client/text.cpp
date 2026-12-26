@@ -184,11 +184,54 @@ struct SQmGlyphWorkerResult
 
 using FontDataMap = std::unordered_map<FT_Face, std::pair<const FT_Byte *, FT_Long>>;
 
+// 字形任务与结果按批从队首取出。只在已消费过半时收拢尾部，避免每批搬移整个积压队列。
+template<typename T>
+class CQmGlyphBatchQueue
+{
+	std::vector<T> m_vItems;
+	size_t m_First = 0;
+
+public:
+	size_t Size() const { return m_vItems.size() - m_First; }
+
+	void Clear()
+	{
+		m_vItems.clear();
+		m_First = 0;
+	}
+
+	void Push(T &&Item) { m_vItems.push_back(std::move(Item)); }
+
+	void Append(std::vector<T> &vBatch, size_t Start)
+	{
+		m_vItems.insert(m_vItems.end(), std::make_move_iterator(vBatch.begin() + Start), std::make_move_iterator(vBatch.end()));
+	}
+
+	void Take(std::vector<T> &vBatch, size_t MaxCount)
+	{
+		const size_t Count = std::min(MaxCount, Size());
+		if(Count == 0)
+			return;
+		// 先完成可能失败的分配，保留队首供下一次提交重试。
+		vBatch.reserve(vBatch.size() + Count);
+		const auto Begin = m_vItems.begin() + m_First;
+		vBatch.insert(vBatch.end(), std::make_move_iterator(Begin), std::make_move_iterator(Begin + Count));
+		m_First += Count;
+		if(m_First == m_vItems.size())
+			Clear();
+		else if(m_First >= Size())
+		{
+			m_vItems.erase(m_vItems.begin(), m_vItems.begin() + m_First);
+			m_First = 0;
+		}
+	}
+};
+
 struct SQmGlyphWorkerState
 {
 	mutable std::mutex m_Mutex;
 	std::condition_variable m_Idle;
-	std::vector<SQmGlyphWorkerResult> m_vResults;
+	CQmGlyphBatchQueue<SQmGlyphWorkerResult> m_Results;
 	int m_ActiveJobs = 0;
 	std::atomic<bool> m_Cancelled{false};
 	// worker 结果容器分配失败时置位；主线程据此丢弃代际内的 pending 任务，
@@ -227,7 +270,7 @@ struct SQmGlyphWorkerState
 		try
 		{
 			const std::lock_guard<std::mutex> Lock(m_Mutex);
-			m_vResults.push_back(std::move(Result));
+			m_Results.Push(std::move(Result));
 		}
 		catch(...)
 		{
@@ -243,41 +286,31 @@ struct SQmGlyphWorkerState
 	void DiscardResults() noexcept
 	{
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		m_vResults.clear();
+		m_Results.Clear();
 	}
 
 	void TakeResults(std::vector<SQmGlyphWorkerResult> &vOutput, size_t MaxCount)
 	{
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		const size_t Count = std::min(MaxCount, m_vResults.size());
 		try
 		{
-			vOutput.insert(vOutput.end(), std::make_move_iterator(m_vResults.begin()), std::make_move_iterator(m_vResults.begin() + Count));
+			m_Results.Take(vOutput, MaxCount);
 		}
 		catch(...)
 		{
 			m_ResultOverflow.store(true, std::memory_order_release);
 			throw;
 		}
-		m_vResults.erase(m_vResults.begin(), m_vResults.begin() + Count);
-	}
-
-	void RequeueResults(std::vector<SQmGlyphWorkerResult> &vResults) noexcept
-	{
-		RequeueResults(vResults, 0);
 	}
 
 	void RequeueResults(std::vector<SQmGlyphWorkerResult> &vResults, size_t Start) noexcept
 	{
 		if(Start >= vResults.size())
 			return;
-		if(vResults.empty())
-			return;
 		try
 		{
 			const std::lock_guard<std::mutex> Lock(m_Mutex);
-			m_vResults.insert(m_vResults.end(), std::make_move_iterator(vResults.begin() + Start), std::make_move_iterator(vResults.end()));
-			vResults.clear();
+			m_Results.Append(vResults, Start);
 		}
 		catch(...)
 		{
@@ -290,7 +323,7 @@ struct SQmGlyphWorkerState
 	{
 		m_Cancelled.store(true, std::memory_order_relaxed);
 		const std::lock_guard<std::mutex> Lock(m_Mutex);
-		m_vResults.clear();
+		m_Results.Clear();
 	}
 
 	void WaitIdle()
@@ -522,7 +555,7 @@ private:
 	bool m_QmGlyphPrewarmBurst = false;
 	std::shared_ptr<SQmGlyphWorkerState> m_pQmGlyphWorkerState = std::make_shared<SQmGlyphWorkerState>();
 	std::unordered_map<std::tuple<FT_Face, int, int, bool>, uint64_t, SGlyphKeyHash, SGlyphKeyEquals> m_QmPendingGlyphTasks;
-	std::vector<SQmGlyphWorkerTask> m_vQmPendingGlyphTasks;
+	CQmGlyphBatchQueue<SQmGlyphWorkerTask> m_QmGlyphSubmitQueue;
 	uint64_t m_QmGlyphGeneration = 1;
 	int m_QmPerfGlyphWorkerQueued = 0;
 	int m_QmPerfGlyphWorkerCompleted = 0;
@@ -1235,7 +1268,7 @@ public:
 				It->second.m_State = SGlyph::EState::RETRY;
 		}
 		m_QmPendingGlyphTasks.clear();
-		m_vQmPendingGlyphTasks.clear();
+		m_QmGlyphSubmitQueue.Clear();
 		if(m_pQmGlyphWorkerState != nullptr)
 			m_pQmGlyphWorkerState->DiscardResults();
 		DiscardPendingGlyphUploads();
@@ -1646,7 +1679,7 @@ public:
 		m_QmTraceFirstCjkGlyph = true;
 		++m_QmGlyphGeneration;
 		m_QmPendingGlyphTasks.clear();
-		m_vQmPendingGlyphTasks.clear();
+		m_QmGlyphSubmitQueue.Clear();
 		m_Glyphs.clear();
 		// 字体/语言/图集代际变化后旧热力图不再代表当前字形集合。
 		m_QmGlyphMissHeat.clear();
@@ -1920,7 +1953,7 @@ public:
 				return EQmGlyphPrewarmResult::QUEUED;
 			try
 			{
-				m_vQmPendingGlyphTasks.push_back(std::move(Task));
+				m_QmGlyphSubmitQueue.Push(std::move(Task));
 			}
 			catch(...)
 			{
@@ -2018,34 +2051,32 @@ public:
 	// 一次制造上千个 shared_ptr/job 对象，也避免挤占文件与网络任务。
 	void SubmitQmGlyphTasks()
 	{
+		if(m_QmGlyphSubmitQueue.Size() == 0)
+			return;
 		const int MaxSubmitBatches = m_QmGlyphPrewarmBurst ? 8 : QM_MAX_GLYPH_SUBMIT_BATCHES_PER_FRAME;
 		const int MaxActiveJobs = m_QmGlyphPrewarmBurst ?
 						  std::clamp<int>(static_cast<int>(std::thread::hardware_concurrency()) - 1, QM_MAX_ACTIVE_GLYPH_JOBS, 8) :
 						  QM_MAX_ACTIVE_GLYPH_JOBS;
 		const size_t JobBatch = m_QmGlyphPrewarmBurst ? 64 : QM_GLYPH_JOB_BATCH;
 		int SubmittedBatches = 0;
-		while(!m_vQmPendingGlyphTasks.empty() && SubmittedBatches < MaxSubmitBatches)
+		while(m_QmGlyphSubmitQueue.Size() != 0 && SubmittedBatches < MaxSubmitBatches)
 		{
 			if(m_pQmGlyphWorkerState->ActiveJobs() >= MaxActiveJobs)
 				break;
-			const size_t BatchCount = std::min(JobBatch, m_vQmPendingGlyphTasks.size());
+			const size_t BatchCount = std::min(JobBatch, m_QmGlyphSubmitQueue.Size());
 			std::vector<SQmGlyphWorkerTask> vBatch;
 			std::vector<std::tuple<FT_Face, int, int, bool>> vKeys;
 			try
 			{
-				vBatch.reserve(BatchCount);
 				vKeys.reserve(BatchCount);
+				m_QmGlyphSubmitQueue.Take(vBatch, BatchCount);
 			}
 			catch(const std::bad_alloc &)
 			{
 				break;
 			}
-			for(size_t Index = 0; Index < BatchCount; ++Index)
-			{
-				vKeys.push_back(m_vQmPendingGlyphTasks[Index].m_Key);
-				vBatch.push_back(std::move(m_vQmPendingGlyphTasks[Index]));
-			}
-			m_vQmPendingGlyphTasks.erase(m_vQmPendingGlyphTasks.begin(), m_vQmPendingGlyphTasks.begin() + BatchCount);
+			for(const auto &Task : vBatch)
+				vKeys.push_back(Task.m_Key);
 			const auto FailBatch = [&]() {
 				for(const auto &Key : vKeys)
 				{
@@ -2219,7 +2250,7 @@ public:
 			const SQmFaceWeightState &WeightState = QmEnsureFaceWeightState(Face);
 			Task.m_vVarCoords = WeightState.m_vAppliedCoords;
 			Glyph.m_State = SGlyph::EState::QUEUED;
-			m_vQmPendingGlyphTasks.push_back(std::move(Task));
+			m_QmGlyphSubmitQueue.Push(std::move(Task));
 			++m_QmPerfGpuFallbacks;
 		}
 		catch(const std::bad_alloc &)
@@ -2688,7 +2719,7 @@ public:
 				It->second.m_State = SGlyph::EState::RETRY;
 		}
 		m_QmPendingGlyphTasks.clear();
-		m_vQmPendingGlyphTasks.clear();
+		m_QmGlyphSubmitQueue.Clear();
 		m_vQmGpuPreparedGlyphs.clear();
 		m_pQmGlyphWorkerState->DiscardResults();
 		++m_QmPerfGlyphWorkerOverflows;
@@ -3058,6 +3089,8 @@ public:
 		if(pOut == nullptr || OutSize == 0)
 			return;
 		pOut[0] = '\0';
+		if(m_QmPerfSyncRasterSizes.empty())
+			return;
 		std::vector<std::pair<int, int>> vSizes(m_QmPerfSyncRasterSizes.begin(), m_QmPerfSyncRasterSizes.end());
 		std::sort(vSizes.begin(), vSizes.end(), [](const auto &Left, const auto &Right) { return Left.second > Right.second; });
 		for(size_t i = 0; i < vSizes.size() && i < 6; ++i)
@@ -3249,6 +3282,7 @@ class CTextRender : public IEngineTextRender
 		uint64_t m_AtlasRevision;
 		float m_FontSize;
 		float m_LineWidth;
+		float m_LineSpacing;
 		int m_Flags;
 		bool m_Visual;
 
@@ -3257,29 +3291,26 @@ class CTextRender : public IEngineTextRender
 
 	struct SMeasuredSize
 	{
-		float m_Width;
-		float m_Height;
+		STextBoundingBox m_Box;
 		float m_AlignedFontSize;
-		float m_MaxCharacterHeight;
 		float m_VisualTop;
 		float m_VisualBottom;
-		int m_LineCount;
 
 		float Write(const STextSizeProperties &Props) const
 		{
 			if(Props.m_pHeight)
-				*Props.m_pHeight = m_Height;
+				*Props.m_pHeight = m_Box.m_H;
 			if(Props.m_pAlignedFontSize)
 				*Props.m_pAlignedFontSize = m_AlignedFontSize;
 			if(Props.m_pMaxCharacterHeightInLine)
-				*Props.m_pMaxCharacterHeightInLine = m_MaxCharacterHeight;
+				*Props.m_pMaxCharacterHeightInLine = m_Box.m_MaxCharacterHeight;
 			if(Props.m_pVisualTop)
 				*Props.m_pVisualTop = m_VisualTop;
 			if(Props.m_pVisualBottom)
 				*Props.m_pVisualBottom = m_VisualBottom;
 			if(Props.m_pLineCount)
-				*Props.m_pLineCount = m_LineCount;
-			return m_Width;
+				*Props.m_pLineCount = m_Box.m_LineCount;
+			return m_Box.m_W;
 		}
 	};
 
@@ -3507,8 +3538,17 @@ class CTextRender : public IEngineTextRender
 	SQmEndedFrameGlyphStats m_QmEndedFrameGlyphStats;
 
 	// TClient
-	std::vector<std::string> m_CustomFontFaces;
-	std::vector<std::string> m_CustomFontStyles;
+	CQmFontFamilyList m_QmFontFamilies;
+	bool m_QmFontFamiliesNeedRebuild = false;
+	struct SFontStyles
+	{
+		char m_aFamily[FONT_NAME_SIZE] = "";
+		bool m_ShowSystem = false;
+		size_t m_FaceCount = 0;
+		std::vector<std::string> m_vStyles;
+	};
+	// 设置页交替查询西文和中文字体，保留最近两个结果。
+	SFontStyles m_aFontStyles[2];
 	// 字体商店预览缓存：已通过 QmEnsurePreviewFace 加载过的文件路径（face 池内
 	// 的预览面与 face 同生命周期，会话内不卸载，避免字形图集残留悬空 face 指针）。
 	std::vector<std::string> m_vQmPreviewLoadedPaths;
@@ -4261,6 +4301,10 @@ public:
 		m_QmFontFaceData.clear();
 		m_QmFontContentFaces.clear();
 		m_QmSystemFontFaces.clear();
+		m_QmFontFamilies.Clear();
+		m_QmFontFamiliesNeedRebuild = false;
+		for(auto &Styles : m_aFontStyles)
+			Styles = {};
 		m_vpFontCollections.clear();
 		if(m_FTLibrary != nullptr)
 			FT_Done_FreeType(m_FTLibrary);
@@ -4324,46 +4368,34 @@ public:
 	}
 
 	// TClient
-	void UpdateCustomFontList()
+	void UpdateCustomFontList(bool Append = false)
 	{
+		const auto Family = [this](FT_Face Face) -> const char * {
+			// 商店预览和没有 Unicode 字符表的符号字体不作为正文字体候选。
+			if(m_pGlyphMap->QmIsPreviewFace(Face) || !QmFontFaceHasUnicodeCharmap(Face))
+				return nullptr;
+			if(!g_Config.m_QmShowSystemFonts && m_QmSystemFontFaces.count(Face))
+				return nullptr;
+			return m_pGlyphMap->FamilyName(Face);
+		};
 		try
 		{
-			std::vector<std::string> vAllFaces;
-			for(const auto &CurrentFace : *m_pGlyphMap->GetFaces())
+			if(Append && !m_QmFontFamiliesNeedRebuild)
+				m_QmFontFamilies.Append(*m_pGlyphMap->GetFaces(), Family);
+			else
 			{
-				// 商店预览 face（未安装字体的临时加载面）不是已安装字体，
-				// 不得进入字体族选择列表；用户真正安装后其文件会从字体目录
-				// 加载出独立 face，正常出现在列表中。
-				if(m_pGlyphMap->QmIsPreviewFace(CurrentFace))
-					continue;
-				// 符号字体没有 Unicode 字符表，字体名会被自己的符号面画成方框。
-				if(!QmFontFaceHasUnicodeCharmap(CurrentFace))
-					continue;
-				if(!g_Config.m_QmShowSystemFonts && m_QmSystemFontFaces.count(CurrentFace))
-					continue;
-				// 字体族直接展示解码后的 family；Book 等样式由样式选择管理。
-				char aFamily[256];
-				str_copy(aFamily, m_pGlyphMap->FamilyName(CurrentFace));
-				ReplaceHyphensWithSpaces(aFamily);
-				std::string DisplayName = aFamily;
-				if(DisplayName.empty())
-					continue;
-				vAllFaces.emplace_back(DisplayName);
+				// 目录重载可把已注册的系统字体变成普通字体，即使面数不变也要失效。
+				for(auto &Styles : m_aFontStyles)
+					Styles.m_aFamily[0] = '\0';
+				CQmFontFamilyList Families;
+				Families.Append(*m_pGlyphMap->GetFaces(), Family);
+				m_QmFontFamilies = std::move(Families);
 			}
-
-			std::vector<std::string> vCustomFontFaces;
-			for(const auto &Face : vAllFaces)
-			{
-				// 图标字体不作为正文字体候选。
-				if(str_find_nocase(Face.c_str(), "Phosphor") != nullptr)
-					continue;
-				if(std::find_if(vCustomFontFaces.begin(), vCustomFontFaces.end(), [&Face](const std::string &Existing) { return str_comp_nocase(Existing.c_str(), Face.c_str()) == 0; }) == vCustomFontFaces.end())
-					vCustomFontFaces.push_back(Face);
-			}
-			m_CustomFontFaces.swap(vCustomFontFaces);
+			m_QmFontFamiliesNeedRebuild = false;
 		}
 		catch(const std::exception &Error)
 		{
+			m_QmFontFamiliesNeedRebuild = true;
 			log_error("textrender", "Failed to update font families: %s", Error.what());
 		}
 	}
@@ -4374,14 +4406,27 @@ public:
 		{
 			if(pFamily == nullptr || pFamily[0] == '\0')
 			{
-				m_CustomFontStyles.clear();
+				m_aFontStyles[0] = {};
 				return;
 			}
-			std::vector<std::string> vCustomFontStyles;
-			char aTargetFamily[FONT_NAME_SIZE];
-			str_copy(aTargetFamily, pFamily);
-			ReplaceHyphensWithSpaces(aTargetFamily);
-			for(const auto &CurrentFace : *m_pGlyphMap->GetFaces())
+			const auto &vFaces = *m_pGlyphMap->GetFaces();
+			SFontStyles Next;
+			str_copy(Next.m_aFamily, pFamily);
+			ReplaceHyphensWithSpaces(Next.m_aFamily);
+			Next.m_FaceCount = vFaces.size();
+			Next.m_ShowSystem = g_Config.m_QmShowSystemFonts != 0;
+			for(auto &Styles : m_aFontStyles)
+			{
+				if(Styles.m_aFamily[0] != '\0' && Styles.m_ShowSystem == Next.m_ShowSystem &&
+					Styles.m_FaceCount == Next.m_FaceCount && QmFontNamesEqual(Styles.m_aFamily, Next.m_aFamily))
+				{
+					if(&Styles != &m_aFontStyles[0])
+						std::swap(m_aFontStyles[0], m_aFontStyles[1]);
+					return;
+				}
+			}
+			auto &vCustomFontStyles = Next.m_vStyles;
+			for(const auto &CurrentFace : vFaces)
 			{
 				if(!QmFontFaceHasUnicodeCharmap(CurrentFace))
 					continue;
@@ -4390,7 +4435,7 @@ public:
 				char aNormalizedFamily[FONT_NAME_SIZE];
 				str_copy(aNormalizedFamily, m_pGlyphMap->FamilyName(CurrentFace));
 				ReplaceHyphensWithSpaces(aNormalizedFamily);
-				if(!QmFontNamesEqual(aNormalizedFamily, aTargetFamily))
+				if(!QmFontNamesEqual(aNormalizedFamily, Next.m_aFamily))
 					continue;
 				char aName[FONT_NAME_SIZE];
 				str_format(aName, sizeof(aName), "%s %s", m_pGlyphMap->FamilyName(CurrentFace), m_pGlyphMap->StyleName(CurrentFace) != nullptr ? m_pGlyphMap->StyleName(CurrentFace) : "Regular");
@@ -4399,12 +4444,13 @@ public:
 					vCustomFontStyles.emplace_back(aName);
 			}
 			std::sort(vCustomFontStyles.begin(), vCustomFontStyles.end());
-			m_CustomFontStyles.swap(vCustomFontStyles);
+			m_aFontStyles[1] = std::move(m_aFontStyles[0]);
+			m_aFontStyles[0] = std::move(Next);
 		}
 		catch(const std::exception &Error)
 		{
 			// 不把旧字体族的样式提供给当前选择。
-			m_CustomFontStyles.clear();
+			m_aFontStyles[0] = {};
 			log_error("textrender", "Failed to update font styles: %s", Error.what());
 		}
 	}
@@ -4582,7 +4628,7 @@ public:
 		if(g_Config.m_QmGraphicsTrace < 1 || pThis->m_pGlyphMap == nullptr)
 			return;
 		pThis->LoadCustomFonts();
-		for(const std::string &Family : pThis->m_CustomFontFaces)
+		for(const std::string &Family : pThis->m_QmFontFamilies.Names())
 			log_info("textrender/font", "event=font_family family='%s'", Family.c_str());
 		const char *pRequested = pResult->GetString(0);
 		std::string SelectionFamily, SelectionStyle;
@@ -4597,13 +4643,13 @@ public:
 		for(const std::string &Style : *pThis->GetCustomFontStyles(pRequested))
 			log_info("textrender/font", "event=font_family_style request='%s' face='%s'", pRequested, Style.c_str());
 		pThis->UpdateCustomFontStyles(SelectionResolved ? SelectionFamily.c_str() : pRequested);
-		for(const std::string &Style : pThis->m_CustomFontStyles)
+		for(const std::string &Style : pThis->m_aFontStyles[0].m_vStyles)
 			log_info("textrender/font", "event=font_style request='%s' face='%s'", pRequested, Style.c_str());
 		FT_Face Face = pThis->m_pGlyphMap->QmDiagnosticFace(pRequested);
 		const int Codepoint = pResult->GetInteger(1);
 		if(Face == nullptr || Codepoint < 0 || Codepoint > 0x10FFFF)
 		{
-			log_info("textrender/font", "event=font_diagnostics request='%s' resolved=0 codepoint=%d families=%zu faces=%zu", pRequested, Codepoint, pThis->m_CustomFontFaces.size(), pThis->m_pGlyphMap->GetFaces()->size());
+			log_info("textrender/font", "event=font_diagnostics request='%s' resolved=0 codepoint=%d families=%zu faces=%zu", pRequested, Codepoint, pThis->m_QmFontFamilies.Names().size(), pThis->m_pGlyphMap->GetFaces()->size());
 			return;
 		}
 		const FT_UInt GlyphIndex = FT_Get_Char_Index(Face, static_cast<FT_ULong>(Codepoint));
@@ -4619,7 +4665,7 @@ public:
 				Advance = Probe->glyph->advance.x;
 			FT_Done_Face(Probe);
 		}
-		log_info("textrender/font", "event=font_diagnostics request='%s' resolved=1 family='%s' style='%s' codepoint=%d glyph=%u load_error=%d advance=%ld families=%zu faces=%zu", pRequested, pThis->m_pGlyphMap->FamilyName(Face), pThis->m_pGlyphMap->StyleName(Face), Codepoint, GlyphIndex, LoadError, static_cast<long>(Advance), pThis->m_CustomFontFaces.size(), pThis->m_pGlyphMap->GetFaces()->size());
+		log_info("textrender/font", "event=font_diagnostics request='%s' resolved=1 family='%s' style='%s' codepoint=%d glyph=%u load_error=%d advance=%ld families=%zu faces=%zu", pRequested, pThis->m_pGlyphMap->FamilyName(Face), pThis->m_pGlyphMap->StyleName(Face), Codepoint, GlyphIndex, LoadError, static_cast<long>(Advance), pThis->m_QmFontFamilies.Names().size(), pThis->m_pGlyphMap->GetFaces()->size());
 	}
 
 	// TClient
@@ -4631,7 +4677,9 @@ public:
 			UpdateCustomFontList();
 			RequestSystemFontScan();
 		}
-		return &m_CustomFontFaces;
+		else if(m_QmFontFamiliesNeedRebuild)
+			UpdateCustomFontList();
+		return &m_QmFontFamilies.Names();
 	}
 
 	void PublishSystemFont(CQmFontScanJob::SFile &File)
@@ -4653,7 +4701,7 @@ public:
 					Options.m_LogLoadedFaces = false;
 					if(LoadFontCollection(File.m_Path.c_str(), std::move(File.m_pData), File.m_Size, Options))
 					{
-						UpdateCustomFontList();
+						UpdateCustomFontList(true);
 					}
 				}
 			}
@@ -4712,14 +4760,14 @@ public:
 			m_QmSystemFontsScanned = true;
 			m_pQmSystemFontScan.reset();
 			if(QmPerfEnabled())
-				log_info("perf/font", "event=system_font_scan_complete families=%zu", m_CustomFontFaces.size());
+				log_info("perf/font", "event=system_font_scan_complete families=%zu", m_QmFontFamilies.Names().size());
 		}
 	}
 
 	std::vector<std::string> *GetCustomFontStyles(const char *pFamily) override
 	{
 		UpdateCustomFontStyles(pFamily);
-		return &m_CustomFontStyles;
+		return &m_aFontStyles[0].m_vStyles;
 	}
 	bool QmResolveCustomFont(const char *pName, std::string &Family, std::string &Style) override
 	{
@@ -5139,9 +5187,8 @@ public:
 		TextEx(&Cursor, pText, -1);
 	}
 
-	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
+	SMeasuredSize MeasureText(float FontSize, const char *pText, int StrLength, float LineWidth, float LineSpacing, int Flags, bool Visual)
 	{
-		const bool Visual = TextSizeProps.m_pVisualTop || TextSizeProps.m_pVisualBottom;
 		SMeasuredText *pEntry = nullptr;
 		SMeasureKey Key{};
 		std::string_view Text;
@@ -5151,11 +5198,12 @@ public:
 			Text = std::string_view(pText, QmTextLayoutByteLength(pText, StrLength));
 			if(Text.size() <= 192)
 			{
-				Key = {GetTextContainerLayout(), Graphics()->GetScreen().m_TopLeft, m_pGlyphMap->PreviewFace(), GlyphAtlasRevision(), FontSize, LineWidth, Flags, Visual};
-				const size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(FontSize)) * 31 + std::hash<float>{}(LineWidth);
+				Key = {GetTextContainerLayout(), Graphics()->GetScreen().m_TopLeft, m_pGlyphMap->PreviewFace(), GlyphAtlasRevision(), FontSize, LineWidth, LineSpacing, Flags, Visual};
+				size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(FontSize)) * 31 + std::hash<float>{}(LineWidth);
+				Hash = (Hash * 31 + std::hash<float>{}(LineSpacing)) * 31 + Visual;
 				pEntry = &m_aMeasuredText[Hash % m_aMeasuredText.size()];
 				if(pEntry->m_Key == Key && pEntry->m_Text == Text)
-					return pEntry->m_Size.Write(TextSizeProps);
+					return pEntry->m_Size;
 				Before = m_pGlyphMap->UnsettledMeasurements();
 			}
 		}
@@ -5164,11 +5212,12 @@ public:
 		Cursor.m_FontSize = FontSize;
 		Cursor.m_Flags = Flags;
 		Cursor.m_LineWidth = LineWidth;
+		Cursor.m_LineSpacing = LineSpacing;
 		Cursor.m_CalculateVisualBoundingBox = Visual;
 		TextEx(&Cursor, pText, StrLength);
-		const SMeasuredSize Size{Cursor.m_LongestLineWidth, Cursor.Height(), Cursor.m_AlignedFontSize, Cursor.m_MaxCharacterHeight,
+		const SMeasuredSize Size{Cursor.BoundingBox(), Cursor.m_AlignedFontSize,
 			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualTop - Cursor.m_StartY : 0.0f,
-			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height(), Cursor.m_LineCount};
+			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height()};
 		// 冷字形只有度量值，真正绘制后边界仍可能改变。替换字形和加载失败也需允许重试。
 		if(pEntry && m_pGlyphMap->UnsettledMeasurements() == Before && Key.m_AtlasRevision == GlyphAtlasRevision())
 		{
@@ -5176,18 +5225,18 @@ public:
 			pEntry->m_Key = Key;
 			pEntry->m_Size = Size;
 		}
-		return Size.Write(TextSizeProps);
+		return Size;
+	}
+
+	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
+	{
+		const bool Visual = TextSizeProps.m_pVisualTop || TextSizeProps.m_pVisualBottom;
+		return MeasureText(FontSize, pText, StrLength, LineWidth, 0.0f, Flags, Visual).Write(TextSizeProps);
 	}
 
 	STextBoundingBox TextBoundingBox(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, float LineSpacing = 0.0f, int Flags = 0) override
 	{
-		CTextCursor Cursor;
-		Cursor.m_FontSize = FontSize;
-		Cursor.m_Flags = Flags;
-		Cursor.m_LineWidth = LineWidth;
-		Cursor.m_LineSpacing = LineSpacing;
-		TextEx(&Cursor, pText, StrLength);
-		return Cursor.BoundingBox();
+		return MeasureText(FontSize, pText, StrLength, LineWidth, LineSpacing, Flags, false).m_Box;
 	}
 
 	void TextColor(float r, float g, float b, float a) override

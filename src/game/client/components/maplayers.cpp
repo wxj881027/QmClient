@@ -178,6 +178,7 @@ bool CMapLayers::AdvanceMapLoad(int MaxLayers, CMapLoadTask::TClock::time_point 
 void CMapLayers::UnloadMap()
 {
 	m_MapRenderer.Clear();
+	m_EnvEvaluator = {};
 	m_MapLoaded = false;
 	m_MapLoadInProgress = false;
 }

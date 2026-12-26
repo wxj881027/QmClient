@@ -93,7 +93,9 @@ namespace
 			return false;
 		Data.m_SourceWidth = Data.m_Info.m_Width;
 		Data.m_SourceHeight = Data.m_Info.m_Height;
-		Data.m_pPreparedTextures = QmPrepareSkinTextures(Data.m_Info, Data.m_Info, g_pData->m_aSprites);
+		Data.m_pPreparedTextures = std::make_unique<CQmPreparedSkinTextures>();
+		Data.m_pPreparedTextures->ExtractVariant(0, Data.m_Info, g_pData->m_aSprites);
+		Data.m_pPreparedTextures->ExtractVariant(1, Data.m_Info, g_pData->m_aSprites);
 		return s_pPrepareBarrier == nullptr || s_pPrepareBarrier->Enter();
 	}
 

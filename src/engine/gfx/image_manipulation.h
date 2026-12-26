@@ -14,6 +14,11 @@ bool ConvertToRgbaAlloc(uint8_t *&pDest, const CImageInfo &SourceImage);
 // Replaces existing image data with RGBA data (unless already RGBA)
 bool ConvertToRgba(CImageInfo &Image);
 
+inline uint8_t RgbToGrayscale(const uint8_t *pRgb)
+{
+	return static_cast<uint8_t>(0.2126f * pRgb[0] + 0.7152f * pRgb[1] + 0.0722f * pRgb[2]);
+}
+
 // Changes the image data (not the format)
 void ConvertToGrayscale(const CImageInfo &Image);
 void ConvertToGrayscaleRect(const CImageInfo &Image, size_t StartX, size_t StartY, size_t Width, size_t Height);

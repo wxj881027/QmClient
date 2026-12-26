@@ -40,6 +40,12 @@ static constexpr GLenum BUFFER_INIT_VERTEX_TARGET = GL_COPY_WRITE_BUFFER;
 #endif
 
 // ------------ CCommandProcessorFragment_OpenGL3_3
+void CCommandProcessorFragment_OpenGL3_3::BindDrawVertexArray(TWGLuint Id)
+{
+	if(m_DrawBindings.ChangeVertexArray(Id))
+		glBindVertexArray(Id);
+}
+
 void CCommandProcessorFragment_OpenGL3_3::UseProgram(CGLSLTWProgram *pProgram)
 {
 	if(m_LastProgramId != pProgram->GetProgramId())
@@ -772,7 +778,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
 
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	BindDrawVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
 
 	switch(pCommand->m_PrimType)
 	{
@@ -808,7 +814,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTex3D(const CCommandBuffer::
 
 	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertexTex3DStream), pCommand->m_PrimCount, true);
 
-	glBindVertexArray(m_PrimitiveDrawVertexIdTex3D);
+	BindDrawVertexArray(m_PrimitiveDrawVertexIdTex3D);
 
 	switch(pCommand->m_PrimType)
 	{
@@ -1072,7 +1078,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderBorderTile(const CCommandBuf
 	pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, (float *)&pCommand->m_Offset);
 	pProgram->SetUniformVec2(pProgram->m_LocScale, 1, (float *)&pCommand->m_Scale);
 
-	glBindVertexArray(BufferContainer.m_VertArrayId);
+	BindDrawVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
@@ -1092,36 +1098,43 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	if(pCommand->m_IndicesDrawNum == 0)
-	{
-		return; // nothing to draw
-	}
+	const auto Ranges = pCommand->Ranges();
+	if(Ranges.empty())
+		return;
 
-	CGLSLTileProgram *pProgram = NULL;
+	CGLSLTileProgram *pProgram;
 	if(IsTexturedState(pCommand->m_State))
-	{
-		pProgram = m_pTileProgramTextured;
-	}
+		pProgram = pCommand->m_Repeated ? m_pBorderTileProgramTextured : m_pTileProgramTextured;
 	else
+		pProgram = pCommand->m_Repeated ? m_pBorderTileProgram : m_pTileProgram;
+	UseProgram(pProgram);
+	SetState(pCommand->m_State, pProgram, true);
+	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, &pCommand->m_Color.r);
+	if(pCommand->m_Repeated)
 	{
-		pProgram = m_pTileProgram;
+		const vec2 Offset(0.0f, 0.0f);
+		const vec2 Scale(1.0f, 1.0f);
+		pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, &Offset.x);
+		pProgram->SetUniformVec2(pProgram->m_LocScale, 1, &Scale.x);
 	}
 
-	UseProgram(pProgram);
-
-	SetState(pCommand->m_State, pProgram, true);
-	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, (float *)&pCommand->m_Color);
-
-	glBindVertexArray(BufferContainer.m_VertArrayId);
+	BindDrawVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
-	for(int i = 0; i < pCommand->m_IndicesDrawNum; ++i)
+#if !defined(BACKEND_AS_OPENGL_ES) && !defined(CONF_PLATFORM_EMSCRIPTEN)
+	if(Ranges.size() > 1 && !m_IsOpenGLES && glMultiDrawElements != nullptr)
 	{
-		glDrawElements(GL_TRIANGLES, pCommand->m_pDrawCount[i], GL_UNSIGNED_INT, pCommand->m_pIndicesOffsets[i]);
+		opengl_tile_draw::SubmitBatches<true>(Ranges, [](const void **ppOffsets, const GLsizei *pCounts, GLsizei Count) {
+			glMultiDrawElements(GL_TRIANGLES, pCounts, GL_UNSIGNED_INT, ppOffsets, Count);
+		});
+		return;
 	}
+#endif
+	for(const auto &Range : Ranges)
+		glDrawElements(GL_TRIANGLES, Range.IndexCount(), GL_UNSIGNED_INT, reinterpret_cast<const void *>(Range.IndexBufferByteOffset()));
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer *pCommand, bool Grouped)
@@ -1169,7 +1182,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuff
 	if(pProgram->m_LocDither >= 0)
 		pProgram->SetUniform(pProgram->m_LocDither, pCommand->m_DitherBand ? 1.0f : 0.0f);
 
-	glBindVertexArray(BufferContainer.m_VertArrayId);
+	BindDrawVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
@@ -1231,12 +1244,16 @@ void CCommandProcessorFragment_OpenGL3_3::RenderText(const CCommandBuffer::SStat
 
 	int SlotText = 0;
 	int SlotTextOutline = 1;
-	glBindTexture(GL_TEXTURE_2D, m_vTextures[TextTextureIndex].m_Tex);
-	glBindSampler(SlotText, m_vTextures[TextTextureIndex].m_Sampler);
-	glActiveTexture(GL_TEXTURE1);
-	glBindTexture(GL_TEXTURE_2D, m_vTextures[TextOutlineTextureIndex].m_Tex);
-	glBindSampler(SlotTextOutline, m_vTextures[TextOutlineTextureIndex].m_Sampler);
-	glActiveTexture(GL_TEXTURE0);
+	const auto &Text = m_vTextures[TextTextureIndex];
+	const auto &Outline = m_vTextures[TextOutlineTextureIndex];
+	BindDrawTexture(GL_TEXTURE_2D, Text.m_Tex, Text.m_Sampler);
+	if(m_DrawBindings.ChangeTexture(SlotTextOutline, GL_TEXTURE_2D, Outline.m_Tex, Outline.m_Sampler))
+	{
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, Outline.m_Tex);
+		glBindSampler(SlotTextOutline, Outline.m_Sampler);
+		glActiveTexture(GL_TEXTURE0);
+	}
 
 	if(m_pTextProgram->m_LastTextSampler != SlotText)
 	{
@@ -1284,7 +1301,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	glBindVertexArray(BufferContainer.m_VertArrayId);
+	BindDrawVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
@@ -1310,7 +1327,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainer(const CCommand
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	glBindVertexArray(BufferContainer.m_VertArrayId);
+	BindDrawVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
@@ -1344,7 +1361,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainerEx(const CComma
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	glBindVertexArray(BufferContainer.m_VertArrayId);
+	BindDrawVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
@@ -1405,7 +1422,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainerAsSpriteMultipl
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	glBindVertexArray(BufferContainer.m_VertArrayId);
+	BindDrawVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);

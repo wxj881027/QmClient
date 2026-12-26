@@ -7,6 +7,40 @@
 
 #include <cstddef>
 
+enum class EQmHookGuide
+{
+	HIDDEN,
+	NORMAL,
+	PRESSED,
+};
+
+// 一次玩家绘制共用同一份显示设置。Aim 来自快照或无玩家标记支持时的本地输入。
+struct SQmHookCollDisplay
+{
+	int m_LocalId = -1;
+	int m_CopyMovesId = -1;
+	int m_Own = 0;
+	int m_Other = 0;
+	bool m_Manual = false;
+	bool m_DemoPlayback = false;
+
+	EQmHookGuide Resolve(int ClientId, bool Aim) const
+	{
+		const bool Local = ClientId == m_LocalId;
+		const int Mode = Local ? m_Own : m_Other;
+		// 复制操作的分身忽略服务端瞄准标记，回放时也不读取当前按键。
+		if(ClientId == m_CopyMovesId)
+			Aim = false;
+		bool Active = Mode > 0 && (Local && !m_DemoPlayback ? m_Manual : Aim);
+		if(ClientId == m_CopyMovesId && !m_DemoPlayback && m_Manual)
+			Active = m_Other > 0;
+		// 只有常驻模式区分按下色。按键显示模式仍使用普通颜色。
+		if(Mode == 2)
+			return Active ? EQmHookGuide::PRESSED : EQmHookGuide::NORMAL;
+		return Active ? EQmHookGuide::NORMAL : EQmHookGuide::HIDDEN;
+	}
+};
+
 // 只跳过不可能进入当前视口的提示线，不裁剪真实钩子或预测。
 class CQmHookCollVisibility
 {

@@ -23,7 +23,7 @@ namespace
 			Command.m_PrimType = PrimType;
 			Command.m_PrimCount = PrimCount;
 			const unsigned VerticesPerPrimitive = PrimType == EPrimitiveType::QUADS ? 4 : (PrimType == EPrimitiveType::TRIANGLES ? 3 : 2);
-			Command.m_pVertices = static_cast<CCommandBuffer::SVertex *>(m_Buffer.AllocData(PrimCount * VerticesPerPrimitive * sizeof(CCommandBuffer::SVertex)));
+			Command.m_pVertices = m_Buffer.AllocVertices<CCommandBuffer::SVertex>(PrimCount * VerticesPerPrimitive);
 			return Command;
 		}
 
@@ -116,11 +116,49 @@ TEST_F(CGraphicsCommandBatchTest, TriangleAndLineBatchesRespectVertexLayout)
 	for(const auto Primitive : {EPrimitiveType::TRIANGLES, EPrimitiveType::LINES})
 	{
 		m_Buffer.Reset();
-		// 四个图元使下一次分配无需填充对齐字节。
 		AddInitial(MakeCommand(4, Primitive));
 		EXPECT_TRUE(m_Buffer.TryMergeRenderCommand(MakeCommand(4, Primitive)));
 		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Render *>(m_Buffer.Head())->m_PrimCount, 8u);
+		m_Buffer.Reset();
+		AddInitial(MakeCommand(1, Primitive));
+		EXPECT_TRUE(m_Buffer.TryMergeRenderCommand(MakeCommand(1, Primitive)));
+		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Render *>(m_Buffer.Head())->m_PrimCount, 2u);
 	}
+}
+
+TEST_F(CGraphicsCommandBatchTest, ArrayTexturesKeepTheirOwnStrideAndRespectRenderBoundaries)
+{
+	CCommandBuffer::SCommand_RenderTex3D First;
+	First.m_PrimType = EPrimitiveType::QUADS;
+	First.m_PrimCount = 1;
+	First.m_State.m_Texture = 7;
+	First.m_pVertices = m_Buffer.AllocVertices<CCommandBuffer::SVertexTex3DStream>(4);
+	ASSERT_NE(First.m_pVertices, nullptr);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(First));
+
+	auto Second = First;
+	Second.m_pVertices = m_Buffer.AllocVertices<CCommandBuffer::SVertexTex3DStream>(4);
+	ASSERT_NE(Second.m_pVertices, nullptr);
+	auto Changed = Second;
+	Changed.m_State.m_Texture = 8;
+	EXPECT_FALSE(m_Buffer.TryMergeRenderCommand(Changed));
+	Changed = Second;
+	Changed.m_State.m_ClipEnable = true;
+	EXPECT_FALSE(m_Buffer.TryMergeRenderCommand(Changed));
+	Changed = Second;
+	Changed.m_State.m_BlendMode = EBlendMode::ALPHA;
+	EXPECT_FALSE(m_Buffer.TryMergeRenderCommand(Changed));
+	ASSERT_TRUE(m_Buffer.TryMergeRenderCommand(Second));
+	EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_RenderTex3D *>(m_Buffer.Head())->m_PrimCount, 2u);
+
+	auto Flat = MakeCommand();
+	Flat.m_State = First.m_State;
+	EXPECT_FALSE(m_Buffer.TryMergeRenderCommand(Flat));
+	AddInitial(Flat);
+	Second.m_pVertices = m_Buffer.AllocVertices<CCommandBuffer::SVertexTex3DStream>(4);
+	ASSERT_NE(Second.m_pVertices, nullptr);
+	EXPECT_FALSE(m_Buffer.TryMergeRenderCommand(Second));
+	EXPECT_EQ(m_Buffer.m_CommandCount, 2u);
 }
 
 TEST_F(CGraphicsCommandBatchTest, VertexLimitAllowsExactFitAndRejectsOverflow)

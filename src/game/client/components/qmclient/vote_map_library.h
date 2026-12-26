@@ -90,6 +90,9 @@ namespace QmVoteMaps
 	int FindOption(const CVoteOptionClient *pFirst, const char *pMapName);
 	EVoteResult ServerVoteResult(int ClientId, int Team, const char *pMessage);
 	std::vector<SMap> MergeCatalog(const std::vector<SMap> &vCatalog, const CVoteOptionClient *pFirst);
+	// DDNet 使用合并后按名称排序的目录。Axiom 保留服务端顺序和同名选项。
+	const SMap *FindPreviewMap(const std::vector<SMap> &vMaps, const char *pName, bool Axiom);
+	int FindSelectedRow(const std::vector<SMap> &vMaps, const std::vector<int> &vIndices, const std::string &Name);
 	bool Matches(const SMap &Map, const SFilter &Filter, bool Favorite, ECompletion Completion);
 	// ddnet.org 目录把 DDmaX 子类写成 DDmaX.Next 等点号形式，界面与侧栏用空格写法；
 	// 归一化只用于比较和展示，SMap::m_Category 仍保存接口原文，避免详情接口校验失配。

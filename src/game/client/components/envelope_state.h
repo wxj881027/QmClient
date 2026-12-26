@@ -40,8 +40,7 @@ namespace EnvelopeStateTime
 class CEnvelopeState : public CComponent, public IEnvelopeEval
 {
 public:
-	CEnvelopeState() :
-		m_pEnvelopePoints(nullptr), m_pMap(nullptr) {}
+	CEnvelopeState() = default;
 	CEnvelopeState(IMap *pMap, bool OnlineOnly);
 	void EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const override;
 	// 用调用方给出的 tick 代替客户端当前时钟。影子回放必须按播放头求值，
@@ -52,10 +51,7 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 
 private:
-	void EvalAtTime(int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
-		std::chrono::nanoseconds Time) const;
-	std::shared_ptr<CMapBasedEnvelopePointAccess> m_pEnvelopePoints;
-	IMap *m_pMap = nullptr;
+	std::shared_ptr<CMapEnvelopeSampler> m_pSampler;
 	bool m_OnlineOnly = false;
 };
 

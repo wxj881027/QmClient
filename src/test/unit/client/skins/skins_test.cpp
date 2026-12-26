@@ -1022,33 +1022,110 @@ TEST(Skins, UnresolvedNotificationIsTriggeredOnlyByNewFailures)
 	EXPECT_TRUE(Scan.Consume());
 }
 
-TEST(Skins, PreparedTexturesKeepValidSpritesWhenOneSpriteIsOutOfBounds)
+namespace
 {
-	CImageInfo Source = MakeTestSkinImage(4, 4);
-	SetTestPixel(Source, 0, 0, 23, 45, 67, 255);
-	CDataSpriteset Set{};
-	Set.m_Gridx = 2;
-	Set.m_Gridy = 2;
-	std::array<CDataSprite, SPRITE_TEE_EYE_SURPRISE + 1> aSprites{};
-	for(CDataSprite &Sprite : aSprites)
+	class SkinSprites : public ::testing::Test
 	{
-		Sprite.m_pSet = &Set;
-		Sprite.m_pName = "prepared_test";
-		Sprite.m_W = 1;
-		Sprite.m_H = 1;
-	}
-	aSprites[SPRITE_TEE_EYE_SURPRISE].m_X = 2;
+	protected:
+		SQmSkinSourceData m_Data;
+		CDataSpriteset m_Set{};
+		std::array<CDataSprite, SPRITE_TEE_EYE_SURPRISE + 1> m_aSprites{};
 
-	auto pPrepared = QmPrepareSkinTextures(Source, Source, aSprites.data());
+		void SetUp() override
+		{
+			m_Data.m_Info = MakeTestSkinImage(4, 4);
+			ASSERT_NE(m_Data.m_Info.m_pData, nullptr);
+			m_Set.m_Gridx = 2;
+			m_Set.m_Gridy = 2;
+			for(CDataSprite &Sprite : m_aSprites)
+			{
+				Sprite.m_pSet = &m_Set;
+				Sprite.m_pName = "prepared_test";
+				Sprite.m_W = 1;
+				Sprite.m_H = 1;
+			}
+			m_aSprites[SPRITE_TEE_BODY_OUTLINE].m_X = 1;
+			m_aSprites[SPRITE_TEE_FOOT].m_Y = 1;
+		}
+	};
+}
+
+TEST_F(SkinSprites, PreparedTexturesKeepValidSpritesWhenOneSpriteIsOutOfBounds)
+{
+	SetTestPixel(m_Data.m_Info, 0, 0, 23, 45, 67, 255);
+	m_aSprites[SPRITE_TEE_EYE_SURPRISE].m_X = 2;
+
+	ASSERT_TRUE(m_Data.PrepareSprites(m_aSprites.data(), 2, 2));
+	const auto &pPrepared = m_Data.m_pPreparedTextures;
 	ASSERT_NE(pPrepared, nullptr);
-	EXPECT_TRUE(pPrepared->Available(0, 0));
-	EXPECT_TRUE(pPrepared->Available(1, 0));
+	ASSERT_TRUE(pPrepared->Available(0, 0));
+	ASSERT_TRUE(pPrepared->Available(1, 0));
 	EXPECT_EQ(pPrepared->Image(0, 0).m_Width, 2u);
 	EXPECT_EQ(pPrepared->Image(0, 0).m_pData[0], 23);
 	EXPECT_FALSE(pPrepared->Available(0, 11));
 	EXPECT_FALSE(pPrepared->Available(1, 11));
 	EXPECT_EQ(pPrepared->Image(0, 11).m_pData, nullptr);
-	Source.Free();
+	ASSERT_NE(m_Data.m_Info.m_pData, nullptr);
+	ASSERT_NE(m_Data.m_InfoGrayscale.m_pData, nullptr);
+	EXPECT_EQ(m_Data.m_Info.m_pData[0], 23);
+	EXPECT_EQ(m_Data.m_InfoGrayscale.m_pData[0], 192);
+}
+
+TEST_F(SkinSprites, CompleteSpritesAndAvatarsOutliveBothAtlases)
+{
+	SetTestPixel(m_Data.m_Info, 0, 0, 255, 0, 0, 255);
+	SetTestPixel(m_Data.m_Info, 1, 0, 255, 0, 0, 129);
+	SetTestPixel(m_Data.m_Info, 0, 1, 0, 0, 255, 128);
+	SetTestPixel(m_Data.m_Info, 1, 1, 0, 0, 255, 0);
+	SetTestPixel(m_Data.m_Info, 2, 0, 0, 255, 0, 255);
+	SetTestPixel(m_Data.m_Info, 0, 2, 255, 0, 0, 240);
+
+	ASSERT_TRUE(m_Data.PrepareSprites(m_aSprites.data(), 2, 2));
+	ASSERT_NE(m_Data.m_pPreparedTextures, nullptr);
+	EXPECT_EQ(m_Data.m_Info.m_pData, nullptr);
+	EXPECT_EQ(m_Data.m_InfoGrayscale.m_pData, nullptr);
+	EXPECT_EQ(m_Data.m_SourceWidth, 4u);
+	EXPECT_EQ(m_Data.m_SourceHeight, 4u);
+	EXPECT_FLOAT_EQ(m_Data.m_BloodColor.r, 1.0f);
+	EXPECT_FLOAT_EQ(m_Data.m_BloodColor.b, 0.0f);
+	auto &Textures = *m_Data.m_pPreparedTextures;
+	for(size_t Index = 0; Index < 3; ++Index)
+	{
+		ASSERT_TRUE(Textures.Available(0, Index));
+		ASSERT_TRUE(Textures.Available(1, Index));
+	}
+	const uint8_t *pBody = Textures.Image(1, 0).m_pData;
+	EXPECT_EQ(Textures.Image(0, 0).m_pData[0], 255);
+	EXPECT_EQ(pBody[0], 192);
+	EXPECT_EQ(pBody[7], 129);
+	EXPECT_EQ(pBody[8], 64);
+	EXPECT_EQ(pBody[11], 128);
+	EXPECT_EQ(pBody[15], 0);
+	EXPECT_EQ(Textures.Image(1, 1).m_pData[0], 182);
+	EXPECT_EQ(Textures.Image(1, 2).m_pData[0], 54);
+	EXPECT_EQ(Textures.Image(1, 2).m_pData[3], 240);
+	const auto &Visuals = m_Data.m_PreparedVisuals;
+	ASSERT_NE(Visuals.m_pOriginalAvatar, nullptr);
+	ASSERT_NE(Visuals.m_pColorableAvatar, nullptr);
+	ASSERT_FALSE(Visuals.m_pOriginalAvatar->m_aSprites[0].m_vRgba.empty());
+	ASSERT_FALSE(Visuals.m_pColorableAvatar->m_aSprites[0].m_vRgba.empty());
+	EXPECT_EQ(Visuals.m_pOriginalAvatar->m_aSprites[0].m_vRgba[0], 255);
+	EXPECT_EQ(Visuals.m_pColorableAvatar->m_aSprites[0].m_vRgba[0], 192);
+}
+
+TEST_F(SkinSprites, MostFrequentGrayIgnoresBlackAndBreaksTiesTowardTheDarkerShade)
+{
+	SetTestPixel(m_Data.m_Info, 0, 0, 255, 0, 0, 255);
+	SetTestPixel(m_Data.m_Info, 1, 0, 0, 0, 255, 255);
+	SetTestPixel(m_Data.m_Info, 0, 1, 0, 0, 0, 255);
+	SetTestPixel(m_Data.m_Info, 1, 1, 0, 0, 0, 255);
+	ASSERT_TRUE(m_Data.PrepareSprites(m_aSprites.data(), 2, 2));
+	ASSERT_NE(m_Data.m_pPreparedTextures, nullptr);
+	ASSERT_TRUE(m_Data.m_pPreparedTextures->Available(1, 0));
+	const uint8_t *pBody = m_Data.m_pPreparedTextures->Image(1, 0).m_pData;
+	EXPECT_EQ(pBody[0], 201);
+	EXPECT_EQ(pBody[4], 192);
+	EXPECT_EQ(pBody[8], 0);
 }
 
 TEST(Skins, LoadedRefreshCanFinalizeWithoutInitialLoads)
@@ -1092,6 +1169,24 @@ TEST(Skins, LocalSourceReplacementStillRespectsVanillaRestriction)
 	const SQmSkinSourceIdentity Local{false, IStorage::TYPE_SAVE, 101};
 	EXPECT_EQ(CSkins::CSkinContainer::SourceRefreshState(Downloaded, Local, EState::NOT_FOUND, false, false, false), EState::NOT_FOUND);
 	EXPECT_EQ(CSkins::CSkinContainer::InitialStateForSource(CSkins::CSkinContainer::EType::LOCAL, true, false, false), EState::PENDING);
+}
+
+TEST(Skins, OnlyPendingAndBackgroundRequestsNeedAStartPass)
+{
+	using EState = CSkins::CSkinContainer::EState;
+	CSkins::CSkinLoadingStats Stats;
+	EXPECT_FALSE(Stats.HasQueuedRequests());
+	for(const auto State : {EState::LOADING, EState::LOADED, EState::UNLOADED, EState::ERROR, EState::NOT_FOUND})
+		Stats.AddState(State);
+	EXPECT_FALSE(Stats.HasQueuedRequests());
+	EXPECT_EQ(Stats.RealInflight(), 1u);
+	Stats.AddState(EState::BACKGROUND_REQUESTED);
+	EXPECT_TRUE(Stats.HasQueuedRequests());
+	EXPECT_EQ(Stats.RealInflight(), 1u);
+	--Stats.StateCount(EState::BACKGROUND_REQUESTED);
+	Stats.AddState(EState::PENDING);
+	EXPECT_TRUE(Stats.HasQueuedRequests());
+	EXPECT_EQ(Stats.RealInflight(), 2u);
 }
 
 TEST(Skins, ReloadErrorRestoresPublishedSkinAndCountsItOnce)

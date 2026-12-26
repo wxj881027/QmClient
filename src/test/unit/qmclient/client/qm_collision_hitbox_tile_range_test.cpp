@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <limits>
 #include <optional>
+#include <vector>
 
 namespace
 {
@@ -15,6 +16,53 @@ namespace
 		EXPECT_EQ(Range->m_Begin, Begin);
 		EXPECT_EQ(Range->m_End, End);
 	}
+}
+
+TEST(QmHitboxTileOutline, SolidFreezeBlockKeepsOnlyTheOutsideAndDoesNotJoinAcrossRows)
+{
+	using T = CQmHitboxTile;
+	std::vector<T> vTiles;
+	for(int i = 0; i < 9; ++i)
+		T::Append(vTiles, 3, HITBOX_FREEZE);
+	ASSERT_EQ(vTiles.size(), 9u);
+	EXPECT_EQ(vTiles[0].Edges(), T::TOP | T::LEFT);
+	EXPECT_EQ(vTiles[1].Edges(), T::TOP);
+	EXPECT_EQ(vTiles[2].Edges(), T::TOP | T::RIGHT);
+	EXPECT_EQ(vTiles[3].Edges(), T::LEFT);
+	EXPECT_EQ(vTiles[4].Edges(), 0);
+	EXPECT_EQ(vTiles[4].Type(), HITBOX_FREEZE);
+	EXPECT_EQ(vTiles[5].Edges(), T::RIGHT);
+	EXPECT_EQ(vTiles[6].Edges(), T::BOTTOM | T::LEFT);
+	EXPECT_EQ(vTiles[7].Edges(), T::BOTTOM);
+	EXPECT_EQ(vTiles[8].Edges(), T::BOTTOM | T::RIGHT);
+}
+
+TEST(QmHitboxTileOutline, AdjacentFreezeTypesKeepSeparateEdgesEvenWhenColorsMatch)
+{
+	using T = CQmHitboxTile;
+	std::vector<T> vTiles;
+	for(const auto Type : {HITBOX_FREEZE, HITBOX_DFREEZE, HITBOX_DEATH, HITBOX_SOLID, HITBOX_NONE, HITBOX_DEATH})
+		T::Append(vTiles, 3, Type);
+	ASSERT_EQ(vTiles.size(), 6u);
+	EXPECT_EQ(vTiles[0].Edges(), T::ALL_EDGES);
+	EXPECT_EQ(vTiles[1].Edges(), T::ALL_EDGES);
+	EXPECT_EQ(vTiles[2].Edges(), T::TOP | T::LEFT | T::RIGHT);
+	EXPECT_EQ(vTiles[3].Edges(), 0);
+	EXPECT_EQ(vTiles[4].Edges(), 0);
+	EXPECT_EQ(vTiles[5].Edges(), T::BOTTOM | T::LEFT | T::RIGHT);
+}
+
+TEST(QmHitboxTileOutline, SingleColumnResumesWithoutLosingThePreviousBorder)
+{
+	using T = CQmHitboxTile;
+	std::vector<T> vTiles;
+	T::Append(vTiles, 1, HITBOX_DFREEZE);
+	EXPECT_EQ(vTiles.front().Edges(), T::ALL_EDGES);
+	T::Append(vTiles, 1, HITBOX_DFREEZE);
+	T::Append(vTiles, 1, HITBOX_FREEZE);
+	EXPECT_EQ(vTiles[0].Edges(), T::TOP | T::LEFT | T::RIGHT);
+	EXPECT_EQ(vTiles[1].Edges(), T::BOTTOM | T::LEFT | T::RIGHT);
+	EXPECT_EQ(vTiles[2].Edges(), T::ALL_EDGES);
 }
 
 TEST(QmHitboxTileRange, OrdinaryViewportKeepsOneTilePadding)

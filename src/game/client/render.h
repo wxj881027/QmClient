@@ -90,7 +90,8 @@ public:
 
 	static bool IsLiveDrawableTexture(const IGraphics *pGraphics, const IGraphics::CTextureHandle &Texture)
 	{
-		return IsLiveDrawableTextureState(Texture.IsValid(), Texture.IsNullTexture(), pGraphics == nullptr || pGraphics->IsTextureHandleAllocated(Texture));
+		const bool Allocated = pGraphics == nullptr || (IsDrawableTexture(Texture) && pGraphics->IsTextureHandleAllocated(Texture));
+		return IsLiveDrawableTextureState(Texture.IsValid(), Texture.IsNullTexture(), Allocated);
 	}
 
 	static bool AreTextureVariantsDrawableState(const bool OriginalValid, const bool OriginalNullTexture, const bool ColorableValid, const bool ColorableNullTexture)
@@ -650,6 +651,38 @@ inline bool HasTeePreviewLayer(int TeeRenderFlags, int PreviewLayer)
 	return (ResolveTeePreviewLayers(TeeRenderFlags) & PreviewLayer) != 0;
 }
 
+// 只借用本次绘制的皮肤。预览可以替换图层，不复制贴图、头像与描边资源。
+class CTeeRenderLayers
+{
+	int m_Flags;
+
+public:
+	const CTeeRenderInfo &m_Info;
+
+	explicit CTeeRenderLayers(const CTeeRenderInfo &Info) :
+		CTeeRenderLayers(Info, Info.m_TeeRenderFlags) {}
+	CTeeRenderLayers(const CTeeRenderInfo &Info, int Flags) :
+		m_Flags((Info.m_TeeRenderFlags & ~TEE_PREVIEW_LAYER_ALL) | Flags | ResolveTeePreviewLayers(Flags)),
+		m_Info(Info) {}
+
+	bool Has(int Layer) const { return (m_Flags & Layer) != 0; }
+	ColorRGBA OutlineColor(ColorRGBA Default, float Alpha) const
+	{
+		return (Has(TEE_CUSTOM_OUTLINE_COLOR) ? m_Info.m_OutlineColor : Default).WithAlpha(Alpha);
+	}
+
+	struct SFeet
+	{
+		IGraphics::CTextureHandle m_Outline;
+		IGraphics::CTextureHandle m_Fill;
+		bool m_White = false;
+	};
+
+	SFeet ResolveFeet6(const IGraphics *pGraphics, bool WhiteFeet) const;
+	SFeet ResolveFeet7(const IGraphics *pGraphics, int SixupIndex, bool WhiteFeet) const;
+	void RenderBody7(IGraphics *pGraphics, int SixupIndex, const IGraphics::CQuadItem &Body, float Rotation, float Alpha, bool Outline) const;
+};
+
 enum
 {
 	QM_TEXT_EFFECT_BORDER = 1 << 0,
@@ -693,8 +726,9 @@ class CRenderTools
 	static void GetRenderTeeBodyBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AnimScale, float &MinX, float &MinY, float &MaxX, float &MaxY);
 	static void ExpandRenderTeeFeetBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AssumedScale, float AnimScale, float &MinX, float &MaxX, float &MaxY);
 
-	void RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
-	void RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;
+	void RenderTeeLayers(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
+	void RenderTee6(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
+	void RenderTee7(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
 
 public:
 	class IGraphics *Graphics() const { return m_pGraphics; }

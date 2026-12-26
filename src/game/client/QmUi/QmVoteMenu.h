@@ -18,7 +18,6 @@ class CGameClient;
 #include <cstdint>
 #include <limits>
 #include <new>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -48,6 +47,7 @@ struct SQmVoteMenuState
 	QmVoteMaps::SFilter m_Filter;
 	QmVoteMaps::ESort m_Sort = QmVoteMaps::ESort::NAME;
 	std::string m_SelectedName;
+	int m_SelectedRow = -1;
 	uint64_t m_OptionsRevision = std::numeric_limits<uint64_t>::max();
 	uint64_t m_CatalogRevision = std::numeric_limits<uint64_t>::max();
 	uint64_t m_RatingsRevision = 0;
@@ -64,7 +64,7 @@ struct SQmVoteMenuState
 	bool m_Dirty = true;
 	int m_FinishedCount = -1;
 	std::string m_RankPlayer;
-	std::set<std::string> m_Favorites;
+	uint64_t m_FavoritesRevision = 0;
 };
 
 inline bool QmTryPrepareDdnetVoteMaps(const std::vector<QmVoteMaps::SMap> &vCatalog, const CVoteOptionClient *pFirst, std::vector<QmVoteMaps::SMap> &vCandidate, const CQmMapDifficultyCatalog *pRatings = nullptr)

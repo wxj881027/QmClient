@@ -1,21 +1,21 @@
 #include "envelope_state.h"
 
 #include <game/client/gameclient.h>
-#include <game/map/map_render_items.h>
 
 #include <chrono>
 
 CEnvelopeState::CEnvelopeState(IMap *pMap, bool OnlineOnly) :
-	m_pMap(pMap)
+	m_pSampler(pMap ? std::make_shared<CMapEnvelopeSampler>(*pMap) : nullptr),
+	m_OnlineOnly(OnlineOnly)
 {
-	m_pEnvelopePoints = std::make_shared<CMapBasedEnvelopePointAccess>(m_pMap);
-	m_OnlineOnly = OnlineOnly;
 }
 
 void CEnvelopeState::EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const
 {
 	using namespace std::chrono;
 
+	if(!m_pSampler || EnvelopeIndex < 0)
+		return;
 	nanoseconds Time = milliseconds(TimeOffsetMillis);
 	if(!m_OnlineOnly)
 	{
@@ -36,36 +36,13 @@ void CEnvelopeState::EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, Color
 		Time = *SampleTime;
 	}
 
-	EvalAtTime(EnvelopeIndex, Result, Channels, Time);
+	m_pSampler->Eval(EnvelopeIndex, Time, Result, Channels);
 }
 
 void CEnvelopeState::EnvelopeEvalAtTick(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
 	int Tick, float IntraTick) const
 {
 	const auto Time = EnvelopeStateTime::OnlineSampleTime(-1, Tick, Tick, IntraTick, true, TimeOffsetMillis);
-	if(Time)
-		EvalAtTime(EnvelopeIndex, Result, Channels, *Time);
-}
-
-void CEnvelopeState::EvalAtTime(int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
-	std::chrono::nanoseconds Time) const
-{
-	if(!m_pMap || !m_pEnvelopePoints)
-		return;
-
-	int EnvelopeStart, EnvelopeNum;
-	m_pMap->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
-	if(EnvelopeIndex < 0 || EnvelopeIndex >= EnvelopeNum)
-		return;
-
-	const auto Item = MapRenderItems::ReadEnvelope(*m_pMap, EnvelopeStart + EnvelopeIndex);
-	if(!Item || Item->m_Channels <= 0)
-		return;
-	Channels = std::min<size_t>({Channels, static_cast<size_t>(Item->m_Channels), CEnvPoint::MAX_CHANNELS});
-
-	m_pEnvelopePoints->SetPointsRange(Item->m_StartPoint, Item->m_NumPoints);
-	if(m_pEnvelopePoints->NumPoints() == 0)
-		return;
-
-	CRenderMap::RenderEvalEnvelope(m_pEnvelopePoints.get(), Time, Result, Channels);
+	if(Time && m_pSampler)
+		m_pSampler->Eval(EnvelopeIndex, *Time, Result, Channels);
 }

@@ -29,6 +29,8 @@ struct SQmChatBubbleMetadata
 	float m_CachedFontSize = -INFINITY;
 	float m_CachedLineWidth = -INFINITY;
 	char m_aCachedText[256] = "";
+	size_t m_CachedCharCount = 0;
+	bool m_CachedTyping = false;
 	SQmChatEmojiMessage m_CachedEmojiMessage;
 	char m_aLayoutText[256] = "";
 };
@@ -44,6 +46,35 @@ class CQmChatBubbleState : public SQmChatBubbleMetadata
 public:
 	STextContainerIndex m_TextContainerIndex;
 	bool HasTextResources() const { return m_TextContainerIndex.m_Index >= 0 || m_Build.HasPendingCleanup(); }
+
+	bool NeedsFrame(bool HasSourceText) const
+	{
+		return HasSourceText || m_aCachedText[0] != '\0' || m_LastVisible || m_LastTyping || m_Build.HasPendingCleanup();
+	}
+
+	// 输入框和收到的消息可能同文，但收到的表情信息由聊天模块决定。淡出继续沿用最后一条。
+	size_t PrepareMessage(const char *pText, bool IsTyping, const SQmChatEmojiMessage &Received)
+	{
+		const bool Changed = pText && str_comp(pText, m_aCachedText) != 0;
+		if(pText)
+		{
+			if(!IsTyping)
+				m_CachedEmojiMessage = Received;
+			else if(Changed || !m_CachedTyping || m_CachedCharCount == 0)
+				m_CachedEmojiMessage = QmDescribeChatEmojis(pText);
+			m_CachedTyping = IsTyping;
+			if(Changed)
+				str_copy(m_aCachedText, pText);
+		}
+		if(!Changed && m_CachedCharCount != 0)
+			return m_CachedCharCount;
+
+		size_t Bytes, Chars;
+		str_utf8_stats(pText ? pText : m_aCachedText, std::numeric_limits<size_t>::max(), std::numeric_limits<size_t>::max(), &Bytes, &Chars);
+		// 超长输入淡出时只剩截断后的缓存，不能复用完整输入的字符数。
+		m_CachedCharCount = Bytes < sizeof(m_aCachedText) ? Chars : 0;
+		return Chars;
+	}
 
 	template<typename TText>
 	void Cleanup(TText &Text)

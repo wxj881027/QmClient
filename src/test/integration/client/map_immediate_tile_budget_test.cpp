@@ -9,6 +9,12 @@
 
 namespace
 {
+	enum class ETileBlend
+	{
+		NONE,
+		NORMAL,
+	};
+
 	class CImmediateTileGraphics : public CIconBenchmarkGraphics
 	{
 	public:
@@ -16,6 +22,7 @@ namespace
 		float m_Max = 32.0f;
 		int m_Begins = 0;
 		int m_Ends = 0;
+		std::vector<ETileBlend> m_vBlends;
 		std::vector<CQuadItem> m_vDraws;
 
 		bool HasTextureArraysSupport() const override { return false; }
@@ -27,8 +34,8 @@ namespace
 		void QuadsBegin() override { ++m_Begins; }
 		void QuadsEnd() override { ++m_Ends; }
 		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}
-		void BlendNone() override {}
-		void BlendNormal() override {}
+		void BlendNone() override { m_vBlends.push_back(ETileBlend::NONE); }
+		void BlendNormal() override { m_vBlends.push_back(ETileBlend::NORMAL); }
 		void QuadsDrawTL(const CQuadItem *pArray, int Num) override
 		{
 			// 回归时在第一次异常密集的提交里结束测试，避免测试自身卡住。
@@ -137,6 +144,44 @@ TEST_P(MapImmediateTilemapBudgetIntegration, NormalViewportStillRepeatsTheEdges)
 }
 
 INSTANTIATE_TEST_SUITE_P(Tilemaps, MapImmediateTilemapBudgetIntegration, ::testing::Values(ETilemap::DESIGN, ETilemap::TELE, ETilemap::SWITCH, ETilemap::TUNE));
+
+TEST(MapImmediateTileBudgetIntegration, LayerAlphaControlsWhetherOpaqueTilesNeedASeparatePass)
+{
+	CTile aTiles[2]{};
+	aTiles[0].m_Index = TILE_FREEZE;
+	aTiles[1].m_Index = TILE_SOLID;
+	aTiles[1].m_Flags = TILEFLAG_OPAQUE;
+	for(const float Alpha : {0.5f, 254.0f / 255.0f, 1.0f})
+	{
+		CImmediateTileGraphics Graphics;
+		Graphics.m_Max = 64.0f;
+		CRenderMap Map;
+		Map.Init(&Graphics, nullptr);
+		int Visited = 0;
+		Map.RenderTilemapPasses(aTiles, 2, 1, 32.0f, ColorRGBA(1, 1, 1, Alpha), 0, [](unsigned char, void *pUser) {
+			++*static_cast<int *>(pUser);
+			return true;
+		}, &Visited);
+		ASSERT_EQ(Graphics.m_vDraws.size(), 2u);
+		EXPECT_EQ(Graphics.m_Ends, Graphics.m_Begins);
+		if(Alpha == 1.0f)
+		{
+			EXPECT_EQ(Visited, 4);
+			EXPECT_EQ(Graphics.m_Begins, 2);
+			EXPECT_EQ(Graphics.m_vBlends, (std::vector<ETileBlend>{ETileBlend::NONE, ETileBlend::NORMAL}));
+			EXPECT_FLOAT_EQ(Graphics.m_vDraws[0].m_X, 32.0f);
+			EXPECT_FLOAT_EQ(Graphics.m_vDraws[1].m_X, 0.0f);
+		}
+		else
+		{
+			EXPECT_EQ(Visited, 2);
+			EXPECT_EQ(Graphics.m_Begins, 1);
+			EXPECT_EQ(Graphics.m_vBlends, (std::vector<ETileBlend>{ETileBlend::NORMAL}));
+			EXPECT_FLOAT_EQ(Graphics.m_vDraws[0].m_X, 0.0f);
+			EXPECT_FLOAT_EQ(Graphics.m_vDraws[1].m_X, 32.0f);
+		}
+	}
+}
 
 TEST(MapImmediateTileBudgetIntegration, LargeDesignLayerOnlyUsesTheBudgetForInteractiveDrawing)
 {

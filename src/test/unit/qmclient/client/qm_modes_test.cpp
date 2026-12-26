@@ -65,6 +65,45 @@ TEST(QmServerSkinProtocol, SixConnectionAlwaysUsesSixPartsRegardlessOfServerWhit
 	EXPECT_EQ(ResolveServerSkinProtocol(false, false, true), EServerSkinProtocol::SIX);
 }
 
+TEST(QmLocalModeStats, CombinesFinishAndPlaytimeButKeepsCommunitiesAndSourcesSeparate)
+{
+	CQmLocalModeStats Stats;
+	ASSERT_TRUE(Stats.Add("Gores", "test", false, 1, 3, 10));
+	ASSERT_TRUE(Stats.Add("GORES", "test", false, 0, 0, 7));
+	ASSERT_TRUE(Stats.Add("gores", "test", false, 1, -1, 0));
+	ASSERT_TRUE(Stats.Add("gores", "Test", false, 1, 8, 0));
+	ASSERT_TRUE(Stats.Add("Race", "test", true, 1, 1, 0));
+	EXPECT_FALSE(Stats.HasAxiomGores());
+	ASSERT_TRUE(Stats.Add("Gores", "test", true, 1, 1, 0));
+	ASSERT_EQ(Stats.Entries().size(), 4u);
+	const auto &First = Stats.Entries().front();
+	EXPECT_EQ(First.m_GameMode, "Gores");
+	EXPECT_EQ(First.m_Maps, 2);
+	EXPECT_EQ(First.m_Score, 2);
+	EXPECT_EQ(First.m_PlaytimeSeconds, 17);
+	EXPECT_TRUE(Stats.HasAxiomGores());
+	Stats = {};
+	EXPECT_FALSE(Stats.HasAxiomGores());
+	EXPECT_TRUE(Stats.Entries().empty());
+}
+
+TEST(QmLocalModeStats, FullHistoryStillAccumulatesExistingEntriesWithoutOverflow)
+{
+	CQmLocalModeStats Stats;
+	const auto Max = std::numeric_limits<int64_t>::max();
+	const auto Min = std::numeric_limits<int64_t>::min();
+	ASSERT_TRUE(Stats.Add("Race", "", false, std::numeric_limits<int>::max(), Min, Max));
+	for(int i = 1; i < 256; ++i)
+		ASSERT_TRUE(Stats.Add("Race", std::to_string(i).c_str(), false, 1, 1, 0));
+	EXPECT_FALSE(Stats.Add("Gores", "test", true, 1, 2, 0));
+	EXPECT_FALSE(Stats.HasAxiomGores());
+	ASSERT_TRUE(Stats.Add("race", "", false, 1, -1, 1));
+	ASSERT_EQ(Stats.Entries().size(), 256u);
+	EXPECT_EQ(Stats.Entries()[0].m_Maps, std::numeric_limits<int>::max());
+	EXPECT_EQ(Stats.Entries()[0].m_Score, Min);
+	EXPECT_EQ(Stats.Entries()[0].m_PlaytimeSeconds, Max);
+}
+
 TEST(QmStatisticsModeDisplay, UsesAxiomCompletedMapsAndPlaytimeForAxiomGores)
 {
 	const SQmStatisticsModeDisplay Display = ResolveQmStatisticsModeDisplay(0, 1054, true, true, 347, 7200, false, -1);

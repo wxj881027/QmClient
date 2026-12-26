@@ -165,19 +165,14 @@ void CMenus::RenderServerControl(CUIRect MainView)
 	// 传空串给 TargetName 让它回落到当前地图，避免在别的子页预览到上次选中的图。
 	const bool PreviewSelection = State.m_Page == EQmVoteMenuPage::OPTIONS && State.m_Mode.UseMapLibrary();
 	const char *pPreviewName = qm_vote_map_preview::TargetName(PreviewSelection ? State.m_SelectedName.c_str() : "", Client()->GetCurrentMap());
-	// 元数据每帧重建：目录与详情是异步到达的，只比名字会让面板长期停在「只有名字、
-	// 说明全是破折号」，直到换图才补齐。目录里能查到就补齐作者 / 难度 / 分数。
+	// 每帧从当前目录读取元数据，异步更新后不保留旧条目的地址。
 	qm_vote_map_preview::SInfo Info;
 	const auto &vPreviewMaps = Axiom ? State.m_AxiomMenu.m_vMaps : State.m_vMaps;
-	for(const auto &Candidate : vPreviewMaps)
+	if(const auto *pMap = QmVoteMaps::FindPreviewMap(vPreviewMaps, pPreviewName, Axiom))
 	{
-		if(Candidate.m_Name == pPreviewName)
-		{
-			Info.m_Mapper = Candidate.m_Mapper;
-			Info.m_Stars = Candidate.m_Stars;
-			Info.m_Points = Candidate.m_Points;
-			break;
-		}
+		Info.m_Mapper = pMap->m_Mapper;
+		Info.m_Stars = pMap->m_Stars;
+		Info.m_Points = pMap->m_Points;
 	}
 	char aCaption[192];
 	qm_vote_map_preview::FormatCaption(Info, aCaption, sizeof(aCaption));
@@ -241,10 +236,11 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		State.m_Dirty = true;
 	}
 	const auto &vMaps = Axiom ? State.m_AxiomMenu.m_vMaps : State.m_vMaps;
-	if(State.m_Favorites != GameClient()->m_TClient.GetFavoriteMaps())
+	const auto &TClient = GameClient()->m_TClient;
+	if(State.m_FavoritesRevision != TClient.FavoriteMapsRevision())
 	{
-		State.m_Favorites = GameClient()->m_TClient.GetFavoriteMaps();
-		State.m_Dirty = true;
+		State.m_FavoritesRevision = TClient.FavoriteMapsRevision();
+		State.m_Dirty |= State.m_Filter.m_FavoritesOnly;
 	}
 	const int FinishedCount = pCommunity != nullptr && g_Config.m_BrIndicateFinished && pCommunity->HasRanks() ? pCommunity->NumFinishedMaps() : -1;
 	if(State.m_FinishedCount != FinishedCount || State.m_RankPlayer != Client()->PlayerName())
@@ -515,10 +511,13 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	{
 		const bool Prepared = QmTryRebuildVoteMapRows(vMaps, State.m_Filter, State.m_Sort, Axiom, AvailableStars, State.m_vVisible,
 			[&](const QmVoteMaps::SMap &Map, const QmVoteMaps::SFilter &Filter) {
-				return QmVoteMaps::Matches(Map, Filter, GameClient()->m_TClient.IsFavoriteMap(Map.m_Name.c_str()), CompletionFor(pCommunity, Map.m_Name.c_str()));
+				const bool Favorite = Filter.m_FavoritesOnly && TClient.GetFavoriteMaps().contains(Map.m_Name);
+				const auto Completion = Filter.m_Completion == QmVoteMaps::ECompletion::UNKNOWN ? QmVoteMaps::ECompletion::UNKNOWN : CompletionFor(pCommunity, Map.m_Name.c_str());
+				return QmVoteMaps::Matches(Map, Filter, Favorite, Completion);
 			});
 		if(!Prepared)
 			return;
+		State.m_SelectedRow = QmVoteMaps::FindSelectedRow(vMaps, State.m_vVisible, State.m_SelectedName);
 		State.m_Dirty = false;
 	}
 	CUIRect Count, Random;
@@ -541,7 +540,10 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	{
 		const int Index = QmVoteMaps::Pick(State.m_vVisible, secure_rand_below((int)State.m_vVisible.size()));
 		if(Index >= 0)
+		{
 			State.m_SelectedName = vMaps[Index].m_Name;
+			State.m_SelectedRow = QmVoteMaps::FindSelectedRow(vMaps, State.m_vVisible, State.m_SelectedName);
+		}
 		ScrollToSelection = true;
 	}
 	List.HSplitTop(4.0f, nullptr, &List);
@@ -587,10 +589,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		Label(aHead[3], Localize("Points"), 12.0f, TEXTALIGN_ML, true);
 		Label(aHead[4], Localize("Release date"), 12.0f, TEXTALIGN_ML, true);
 	}
-	int Selected = -1;
-	for(size_t i = 0; i < State.m_vVisible.size(); ++i)
-		if(vMaps[State.m_vVisible[i]].m_Name == State.m_SelectedName)
-			Selected = (int)i;
+	int Selected = State.m_SelectedRow;
 	// 行的选中/悬停底色改由下面自己画：封面背景必须压在底色之上、文字之下。
 	s_Maps.SetItemColors(ui_token::color::COLOR_TRANSPARENT, ui_token::color::COLOR_TRANSPARENT, ui_token::color::COLOR_TRANSPARENT);
 	s_Maps.SetActive(!Ui()->IsPopupOpen() && !m_FilterInput.IsActive() && !m_ExcludeInput.IsActive());
@@ -598,9 +597,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		s_Maps.ScrollToSelected();
 	s_Maps.DoStart(RowPitch, (int)State.m_vVisible.size(), 1, 3, Selected, &List, false);
 	const int ItemCount = (int)State.m_vVisible.size();
-	const float ScrollY = std::max(0.0f, s_Maps.ScrollOffsetY());
-	const int FirstVisible = ScrollToSelection ? 0 : std::clamp((int)std::floor(ScrollY / RowPitch) - 1, 0, ItemCount);
-	const int EndVisible = ScrollToSelection ? ItemCount : std::clamp((int)std::ceil((ScrollY + s_Maps.ViewHeight()) / RowPitch) + 1, FirstVisible, ItemCount);
+	const auto [FirstVisible, EndVisible] = ScrollToSelection ? CListBox::SItemRange{0, ItemCount} : s_Maps.VisibleItemRange();
 	// 全目录仍参与滚动几何，只给可见行做命中测试和文字布局。
 	s_Maps.SkipItems(FirstVisible);
 	for(int Row = FirstVisible; Row < EndVisible; ++Row)
@@ -628,7 +625,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		CUIRect MapLabel = aRow[0];
 		CUIRect Marker;
 		MapLabel.VSplitLeft(20.0f, &Marker, &MapLabel);
-		const bool Favorite = GameClient()->m_TClient.IsFavoriteMap(Map.m_Name.c_str());
+		const bool Favorite = TClient.GetFavoriteMaps().contains(Map.m_Name);
 		const auto MapCompletion = CompletionFor(pCommunity, Map.m_Name.c_str());
 		const ColorRGBA PreviousText = TextRender()->GetTextColor();
 		const CQmIconSemanticColorScope SemanticColor;
@@ -641,7 +638,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 				GameClient()->m_TClient.RemoveFavoriteMap(Map.m_Name.c_str());
 			else
 				GameClient()->m_TClient.AddFavoriteMap(Map.m_Name.c_str());
-			State.m_Dirty = true;
+			State.m_Dirty |= State.m_Filter.m_FavoritesOnly;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&Map.m_Points, &Marker, Localize("Favorite map"));
 		// 无论是否完成都保留状态列，地图名沿同一条基线排列。
@@ -686,6 +683,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 	if(State.m_SelectedName != pNewSelectedName)
 	{
 		State.m_SelectedName = pNewSelectedName;
+		State.m_SelectedRow = QmVoteMaps::FindSelectedRow(vMaps, State.m_vVisible, State.m_SelectedName);
 	}
 	State.m_Loader.Select(pSelected, Client()->LocalTime());
 	if(State.m_vVisible.empty())

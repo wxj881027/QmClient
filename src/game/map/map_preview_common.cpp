@@ -9,6 +9,7 @@
 #include <game/layers.h>
 #include <game/map/map_render_items.h>
 #include <game/map/map_renderer.h>
+#include <game/map/render_map.h>
 #include <game/mapitems.h>
 
 #include <algorithm>
@@ -532,32 +533,14 @@ namespace MapPreview
 
 	void CPreviewEnvelopeEvalBase::Init(IMap *pMap, std::chrono::nanoseconds TimeNanos)
 	{
-		m_pMap = pMap;
-		m_pEnvelopePoints = std::make_shared<CMapBasedEnvelopePointAccess>(pMap);
+		m_pSampler = pMap ? std::make_shared<CMapEnvelopeSampler>(*pMap) : nullptr;
 		m_TimeNanos = TimeNanos;
 	}
 
 	void CPreviewEnvelopeEvalBase::EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const
 	{
-		if(!m_pMap || !m_pEnvelopePoints)
-			return;
-
-		int EnvelopeStart = 0;
-		int EnvelopeNum = 0;
-		m_pMap->GetType(MAPITEMTYPE_ENVELOPE, &EnvelopeStart, &EnvelopeNum);
-		if(EnvelopeIndex < 0 || EnvelopeIndex >= EnvelopeNum)
-			return;
-
-		const auto Item = MapRenderItems::ReadEnvelope(*m_pMap, EnvelopeStart + EnvelopeIndex);
-		if(!Item || Item->m_Channels <= 0)
-			return;
-
-		Channels = std::min<size_t>({Channels, static_cast<size_t>(Item->m_Channels), CEnvPoint::MAX_CHANNELS});
-		m_pEnvelopePoints->SetPointsRange(Item->m_StartPoint, Item->m_NumPoints);
-		if(m_pEnvelopePoints->NumPoints() == 0)
-			return;
-
-		CRenderMap::RenderEvalEnvelope(m_pEnvelopePoints.get(), m_TimeNanos + std::chrono::milliseconds(TimeOffsetMillis), Result, Channels);
+		if(m_pSampler)
+			m_pSampler->Eval(EnvelopeIndex, m_TimeNanos + std::chrono::milliseconds(TimeOffsetMillis), Result, Channels);
 	}
 
 } // namespace MapPreview

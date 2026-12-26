@@ -3,7 +3,7 @@
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/ui.h>
 
-void CQmFavoriteMapNoteInput::PruneIfRemoved(CUi &Ui, const std::set<std::string> &FavoriteMaps)
+void CQmFavoriteMapNoteInput::PruneIfRemoved(CUi &Ui, const std::set<std::string, std::less<>> &FavoriteMaps)
 {
 	if(m_Editor.PruneIfRemoved(FavoriteMaps))
 		Ui.ReleaseActiveTextInput(&m_Input);

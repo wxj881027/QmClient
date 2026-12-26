@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <vector>
 
 static constexpr size_t MAX_HITBOX_MAP_TILES = 4096 * 4096;
@@ -282,7 +283,7 @@ void CCollisionHitbox::OnMapLoad()
 {
 	m_MapPreparation.Reset();
 	m_MapDataSize = {0, 0};
-	std::vector<int>().swap(m_vMapData);
+	std::vector<CQmHitboxTile>().swap(m_vMapData);
 }
 
 CMapLoadTask CCollisionHitbox::PrepareMap()
@@ -316,14 +317,15 @@ CMapLoadTask CCollisionHitbox::PrepareMap()
 			if(Index % 256 == 0 && SliceBudget.Expired())
 				co_await std::suspend_always{};
 			const auto GameType = HitboxTileType(pGameTiles[Index].m_Index);
-			m_vMapData.push_back(pFrontTiles ? std::max(GameType, HitboxTileType(pFrontTiles[Index].m_Index)) : GameType);
+			const auto Type = pFrontTiles ? std::max(GameType, HitboxTileType(pFrontTiles[Index].m_Index)) : GameType;
+			CQmHitboxTile::Append(m_vMapData, MapSize.x, Type);
 		}
 		m_MapDataSize = MapSize;
 	}
 	catch(...)
 	{
 		// 可选缓存准备失败时释放存储，连接继续初始化。
-		std::vector<int>().swap(m_vMapData);
+		std::vector<CQmHitboxTile>().swap(m_vMapData);
 	}
 }
 
@@ -348,76 +350,57 @@ void CCollisionHitbox::RenderTileHitboxes()
 	const int EndY = Range->m_End.y;
 	const int EndX = Range->m_End.x;
 
-	auto GetTile = [&](int x, int y) -> int {
-		if(x < 0 || x >= m_MapDataSize.x || y < 0 || y >= m_MapDataSize.y)
-			return HITBOX_NONE;
-		return m_vMapData[y * m_MapDataSize.x + x];
+	const ColorRGBA Frozen = FreezeColor(Alpha);
+	const ColorRGBA Death(0.0f, 0.0f, 0.0f, Alpha);
+	ECollisionHitboxType LastColorType = HITBOX_NONE;
+	IGraphics::CLineItem aLines[128];
+	size_t NumLines = 0;
+	const auto Flush = [&] {
+		if(NumLines)
+		{
+			Graphics()->LinesDraw(aLines, NumLines);
+			NumLines = 0;
+		}
 	};
 
 	Graphics()->TextureClear();
 	Graphics()->LinesBegin();
-
 	for(int y = StartY; y < EndY; y++)
 	{
+		const auto *pRow = m_vMapData.data() + y * m_MapDataSize.x;
 		for(int x = StartX; x < EndX; x++)
 		{
-			const int Type = GetTile(x, y);
-			if(Type == HITBOX_NONE)
+			const auto Type = pRow[x].Type();
+			if(Type == HITBOX_NONE || Type == HITBOX_SOLID)
 				continue;
 
-			// 只检查freeze与death类型
-			ColorRGBA RgbaColor;
-
-			if(Type == HITBOX_FREEZE || Type == HITBOX_DFREEZE)
+			// 普通冻结和深冻保留各自的边界，但使用相同颜色。只合并相邻同色线段的提交。
+			const auto ColorType = Type == HITBOX_DEATH ? HITBOX_DEATH : HITBOX_FREEZE;
+			if(ColorType != LastColorType)
 			{
-				RgbaColor = FreezeColor(Alpha);
-			}
-			else if(Type == HITBOX_DEATH)
-			{
-				RgbaColor = ColorRGBA(0.0f, 0.0f, 0.0f, Alpha);
-			}
-			else
-			{
-				continue; // 跳过其他类型
+				Flush();
+				Graphics()->SetColor(ColorType == HITBOX_DEATH ? Death : Frozen);
+				LastColorType = ColorType;
 			}
 
-			// 设置颜色
-			Graphics()->SetColor(RgbaColor);
-
-			// 计算tile边界
-			float TileX = x * Scale;
-			float TileY = y * Scale;
-
-			// 检查邻居 - 只有当邻居不是相同类型时才绘制边界
-			// 这样就能绘制出最外层的线，表示碰撞发生的边界
-			bool LeftNeighbor = (GetTile(x - 1, y) == Type);
-			bool RightNeighbor = (GetTile(x + 1, y) == Type);
-			bool TopNeighbor = (GetTile(x, y - 1) == Type);
-			bool BottomNeighbor = (GetTile(x, y + 1) == Type);
-
-			// 绘制边框线（只绘制最外层边界）
-			// 当Tee的圆形碰撞体积与这些边界相交时，就会触发效果
-			IGraphics::CLineItem aLines[4];
-			int NumLines = 0;
-
-			// 上边 - Tee从上方接触此边界时会被freeze
-			if(!TopNeighbor)
+			const int Edges = pRow[x].Edges();
+			if(!Edges)
+				continue;
+			if(NumLines + 4 > std::size(aLines))
+				Flush();
+			const float TileX = x * Scale;
+			const float TileY = y * Scale;
+			if(Edges & CQmHitboxTile::TOP)
 				aLines[NumLines++] = IGraphics::CLineItem(TileX, TileY, TileX + Scale, TileY);
-			// 下边 - Tee从下方接触此边界时会被freeze
-			if(!BottomNeighbor)
+			if(Edges & CQmHitboxTile::BOTTOM)
 				aLines[NumLines++] = IGraphics::CLineItem(TileX, TileY + Scale, TileX + Scale, TileY + Scale);
-			// 左边 - Tee从左侧接触此边界时会被freeze
-			if(!LeftNeighbor)
+			if(Edges & CQmHitboxTile::LEFT)
 				aLines[NumLines++] = IGraphics::CLineItem(TileX, TileY, TileX, TileY + Scale);
-			// 右边 - Tee从右侧接触此边界时会被freeze
-			if(!RightNeighbor)
+			if(Edges & CQmHitboxTile::RIGHT)
 				aLines[NumLines++] = IGraphics::CLineItem(TileX + Scale, TileY, TileX + Scale, TileY + Scale);
-
-			if(NumLines > 0)
-				Graphics()->LinesDraw(aLines, NumLines);
 		}
 	}
-
+	Flush();
 	Graphics()->LinesEnd();
 }
 

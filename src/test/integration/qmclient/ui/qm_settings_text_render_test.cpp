@@ -97,6 +97,39 @@ TEST_F(QmSettingsTextRender, ChangedTextColorRebuildsAndFailedUploadCanRetry)
 	EXPECT_EQ(UiGraphics()->m_BufferBytes, Retried);
 }
 
+TEST_F(QmSettingsTextRender, CachedBoundingBoxesKeepLineSpacingAndShareUnspacedSizes)
+{
+	auto &Text = *m_Ui.TextRender();
+	m_Ui.MapScreen();
+	constexpr char aLabel[] = "Server\nPlayer";
+	constexpr float Size = 14.0f;
+	Text.Text(0, 0, Size, aLabel);
+	const auto Plain = Text.TextBoundingBox(Size, aLabel);
+	const auto Spaced = Text.TextBoundingBox(Size, aLabel, -1, -1.0f, 4.0f);
+	ASSERT_EQ(Plain.m_LineCount, 2);
+	ASSERT_GT(Spaced.m_H, Plain.m_H);
+
+	const ITextRender::CScopedDrawCache Cache(Text);
+	for(int i = 0; i < 2; ++i)
+	{
+		const auto Box = Text.TextBoundingBox(Size, aLabel, -1, -1.0f, 4.0f);
+		EXPECT_EQ(Box.m_X, Spaced.m_X);
+		EXPECT_EQ(Box.m_Y, Spaced.m_Y);
+		EXPECT_EQ(Box.m_W, Spaced.m_W);
+		EXPECT_EQ(Box.m_H, Spaced.m_H);
+		EXPECT_EQ(Box.m_LineCount, Spaced.m_LineCount);
+		EXPECT_EQ(Text.TextBoundingBox(Size, aLabel).m_H, Plain.m_H);
+		float Height = 0.0f;
+		float MaxHeight = 0.0f;
+		int Lines = 0;
+		const STextSizeProperties Props{&Height, nullptr, &MaxHeight, nullptr, nullptr, &Lines};
+		EXPECT_EQ(Text.TextWidth(Size, aLabel, -1, -1.0f, 0, Props), Plain.m_W);
+		EXPECT_EQ(Height, Plain.m_H);
+		EXPECT_EQ(MaxHeight, Plain.m_MaxCharacterHeight);
+		EXPECT_EQ(Lines, Plain.m_LineCount);
+	}
+}
+
 TEST_F(QmSettingsTextRender, RepeatedLabelSizesFollowTextWrapAndFontChanges)
 {
 	auto &Text = *m_Ui.TextRender();
