@@ -23,6 +23,7 @@
 #include <game/client/component.h>
 #include <game/client/components/hud_frozen_tee_state.h>
 #include <game/client/components/hud_media_island_logic.h>
+#include <game/client/components/qmclient/gores_drown_tracker.h>
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/hud_island_soft_body.h>
 #include <game/client/components/qmclient/hud_map_progress.h>
@@ -627,6 +628,7 @@ public:
 private:
 	void RenderRecord();
 	void RenderDDRaceEffects();
+	CQmGoresDrownTracker::CBoardRanking m_GoresBoardRanking;
 	void RenderGoresDrownBoard();
 	void RenderGoresRelativeProgress();
 	float m_TimeCpDiff;

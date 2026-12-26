@@ -7582,7 +7582,10 @@ void CHud::RenderDDRaceEffects()
 void CHud::RenderGoresDrownBoard()
 try
 {
-	if(!g_Config.m_QmGoresDrownBoard || !GameClient()->m_TClient.IsGoresDrownBoardMode())
+	if(!g_Config.m_QmGoresDrownBoard)
+		return;
+	const bool Gores = GameClient()->m_TClient.IsGoresDrownBoardMode();
+	if(!Gores)
 		return;
 
 	const bool Preview = GameClient()->m_HudEditor.IsActive();
@@ -7597,15 +7600,10 @@ try
 	const bool HasLocalClient = LocalId >= 0 && LocalId < MAX_CLIENTS && GameClient()->m_aClients[LocalId].m_Active && GameClient()->m_Snap.m_apPlayerInfos[LocalId] != nullptr;
 	const int LocalTeam = HasLocalClient ? GameClient()->m_Teams.Team(LocalId) : -1;
 	const bool IncludeTeamZero = g_Config.m_QmGoresDrownBoardIncludeTeam0 != 0;
-	if(!Preview && !CQmGoresDrownTracker::IsBoardVisible(GameClient()->m_TClient.IsGoresDrownBoardMode(), HasLocalClient, LocalTeam, IncludeTeamZero))
+	if(!Preview && !CQmGoresDrownTracker::IsBoardVisible(Gores, HasLocalClient, LocalTeam, IncludeTeamZero))
 		return;
 
-	struct SEntry
-	{
-		int m_ClientId;
-		int m_Count;
-	};
-	std::array<SEntry, MAX_CLIENTS> aEntries{};
+	std::array<CQmGoresDrownTracker::SEntry, MAX_CLIENTS> aPlayers{};
 	int EntriesCount = 0;
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
 	{
@@ -7613,21 +7611,15 @@ try
 			!GameClient()->m_Snap.m_apPlayerInfos[ClientId] ||
 			!CQmGoresDrownTracker::IsSameTrackedTeam(LocalTeam, GameClient()->m_Teams.Team(ClientId), IncludeTeamZero))
 			continue;
-		aEntries[EntriesCount++] = {ClientId, GameClient()->m_TClient.GetGoresDrownCount(ClientId)};
+		aPlayers[EntriesCount++] = {ClientId, GameClient()->m_TClient.GetGoresDrownCount(ClientId)};
 	}
 	if(EntriesCount == 0 && Preview)
-		aEntries[EntriesCount++] = {-1, 0};
+		aPlayers[EntriesCount++] = {-1, 0};
 	if(EntriesCount == 0)
 		return;
 
-	std::sort(aEntries.begin(), aEntries.begin() + EntriesCount, [](const SEntry &Left, const SEntry &Right) {
-		if(Left.m_Count != Right.m_Count)
-			return Left.m_Count > Right.m_Count;
-		return Left.m_ClientId < Right.m_ClientId;
-	});
-
-	const int MaxRows = std::clamp(g_Config.m_QmGoresDrownBoardMaxPlayers, 1, 16);
-	const int RowCount = std::min(EntriesCount, MaxRows);
+	const auto aEntries = m_GoresBoardRanking.Visible({aPlayers.data(), (size_t)EntriesCount}, g_Config.m_QmGoresDrownBoardMaxPlayers);
+	const int RowCount = (int)aEntries.size();
 	const bool HasMoreRows = EntriesCount > RowCount;
 	const bool ShowTee = g_Config.m_QmGoresDrownBoardShowTee != 0;
 	const char *pTitle = Localize("Drown deaths");
@@ -7644,16 +7636,26 @@ try
 	constexpr float CountGap = 4.0f;
 	const float TeeColumnWidth = ShowTee ? TeeSize + TeeGap : 0.0f;
 
-	float BoardWidth = TextRender()->TextWidth(TitleFontSize, pTitle);
+	struct SRow
+	{
+		char m_aCount[16];
+		float m_CountWidth;
+		const char *m_pName;
+	};
+	SRow aRows[CQmGoresDrownTracker::CBoardRanking::MAX_ROWS];
+	const float TitleWidth = TextRender()->TextWidth(TitleFontSize, pTitle);
+	float BoardWidth = TitleWidth;
 	for(int Index = 0; Index < RowCount; ++Index)
 	{
-		char aCount[16];
-		const char *pName = aEntries[Index].m_ClientId >= 0 ? GameClient()->m_aClients[aEntries[Index].m_ClientId].m_aName : Localize("Teammate");
-		str_format(aCount, sizeof(aCount), "%d", aEntries[Index].m_Count);
-		BoardWidth = std::max(BoardWidth, TeeColumnWidth + TextRender()->TextWidth(RowFontSize, pName) + CountGap + TextRender()->TextWidth(RowFontSize, aCount));
+		auto &Row = aRows[Index];
+		Row.m_pName = aEntries[Index].m_ClientId >= 0 ? GameClient()->m_aClients[aEntries[Index].m_ClientId].m_aName : Localize("Teammate");
+		str_format(Row.m_aCount, sizeof(Row.m_aCount), "%d", aEntries[Index].m_Count);
+		Row.m_CountWidth = TextRender()->TextWidth(RowFontSize, Row.m_aCount);
+		BoardWidth = std::max(BoardWidth, TeeColumnWidth + TextRender()->TextWidth(RowFontSize, Row.m_pName) + CountGap + Row.m_CountWidth);
 	}
-	if(HasMoreRows)
-		BoardWidth = std::max(BoardWidth, TextRender()->TextWidth(MoreFontSize, Localize("More teammates...")));
+	const char *pMore = HasMoreRows ? Localize("More teammates...") : "";
+	const float MoreWidth = HasMoreRows ? TextRender()->TextWidth(MoreFontSize, pMore) : 0.0f;
+	BoardWidth = std::max(BoardWidth, MoreWidth);
 
 	BoardWidth = std::max(BoardWidth + PaddingX * 2.0f, 64.0f) + 2.0f;
 	const float BoardHeight = PaddingY * 2.0f + TitleHeight + RowCount * RowHeight + (HasMoreRows ? MoreHeight : 0.0f);
@@ -7683,20 +7685,17 @@ try
 	const float ContentCenterX = BoardX + BoardWidth / 2.0f;
 	const float RowLeft = BoardX + PaddingX;
 	const float RowRight = BoardX + BoardWidth - PaddingX;
-	TextRender()->Text(ContentCenterX - TextRender()->TextWidth(TitleFontSize, pTitle) / 2.0f, BoardY + PaddingY, TitleFontSize, pTitle);
+	TextRender()->Text(ContentCenterX - TitleWidth / 2.0f, BoardY + PaddingY, TitleFontSize, pTitle);
 	for(int Index = 0; Index < RowCount; ++Index)
 	{
-		char aCount[16];
+		const auto &Row = aRows[Index];
 		const int ClientId = aEntries[Index].m_ClientId;
-		const char *pName = ClientId >= 0 ? GameClient()->m_aClients[ClientId].m_aName : Localize("Teammate");
-		str_format(aCount, sizeof(aCount), "%d", aEntries[Index].m_Count);
 		const float Y = BoardY + PaddingY + TitleHeight + Index * RowHeight;
-		const float CountWidth = TextRender()->TextWidth(RowFontSize, aCount);
 		CTextCursor NameCursor;
 		NameCursor.SetPosition(vec2(RowLeft + TeeColumnWidth, Y));
 		NameCursor.m_FontSize = RowFontSize;
 		NameCursor.m_CalculateVisualBoundingBox = ShowTee && ClientId >= 0;
-		TextRender()->TextEx(&NameCursor, pName);
+		TextRender()->TextEx(&NameCursor, Row.m_pName);
 		if(ShowTee && ClientId >= 0)
 		{
 			CTeeRenderInfo TeeInfo = GameClient()->m_aClients[ClientId].m_RenderInfo;
@@ -7719,13 +7718,12 @@ try
 			const float TextBottom = NameCursor.m_HasVisualBoundingBox ? NameCursor.m_VisualBottom : Y + RowFontSize;
 			RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(RowLeft + TeeSize / 2.0f, TextBottom - FeetBottom), RenderAlpha);
 		}
-		TextRender()->Text(RowRight - CountWidth, Y, RowFontSize, aCount);
+		TextRender()->Text(RowRight - Row.m_CountWidth, Y, RowFontSize, Row.m_aCount);
 	}
 	if(HasMoreRows)
 	{
-		const char *pMore = Localize("More teammates...");
 		TextRender()->TextColor(BoardTextColor.WithMultipliedAlpha(0.65f));
-		TextRender()->Text(ContentCenterX - TextRender()->TextWidth(MoreFontSize, pMore) / 2.0f, BoardY + PaddingY + TitleHeight + RowCount * RowHeight, MoreFontSize, pMore);
+		TextRender()->Text(ContentCenterX - MoreWidth / 2.0f, BoardY + PaddingY + TitleHeight + RowCount * RowHeight, MoreFontSize, pMore);
 	}
 }
 catch(const std::bad_alloc &)
@@ -7783,6 +7781,8 @@ try
 		return std::nullopt;
 	};
 
+	const auto DisplayMode = QmGoresRelativeProgress::ResolveDisplayMode(g_Config.m_QmGoresRelativeProgressMode);
+	const int MaxTees = std::clamp(g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
 	QmGoresRelativeProgress::SSummary Summary;
 	bool HasLiveData = false;
 	if(HasRefClient && IsGoresMode && GameClient()->m_TClient.HasGoresDistanceField())
@@ -7792,6 +7792,10 @@ try
 			const int RefDist = GameClient()->m_TClient.QueryGoresDistanceToFinish(*RefPos);
 			if(QmGoresRelativeProgress::IsValidDistance(RefDist))
 			{
+				QmGoresRelativeProgress::SFilter Filter;
+				Filter.m_TeamOnly = TeamOnly;
+				Filter.m_UnfrozenOnly = g_Config.m_QmGoresRelativeProgressUnfrozenOnly != 0;
+				const bool ShowTees = DisplayMode == QmGoresRelativeProgress::EDisplayMode::TEES;
 				std::array<QmGoresRelativeProgress::SPlayerSample, MAX_CLIENTS> aSamples{};
 				int SampleCount = 0;
 				for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
@@ -7799,7 +7803,12 @@ try
 					if(ClientId == RefId || !GameClient()->m_aClients[ClientId].m_Active)
 						continue;
 					const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apPlayerInfos[ClientId];
-					if(!pInfo || pInfo->m_Team == TEAM_SPECTATORS)
+					if(!pInfo || pInfo->m_Team == TEAM_SPECTATORS || GameClient()->m_Teams.Team(ClientId) != RefTeam)
+						continue;
+					const auto &Player = GameClient()->m_aClients[ClientId];
+					const bool Frozen = (Filter.m_UnfrozenOnly || ShowTees) &&
+							    QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
+					if(Filter.m_UnfrozenOnly && Frozen)
 						continue;
 					const auto Pos = ResolveClientPosition(ClientId, false);
 					if(!Pos)
@@ -7807,16 +7816,9 @@ try
 					const int Dist = GameClient()->m_TClient.QueryGoresDistanceToFinish(*Pos);
 					if(!QmGoresRelativeProgress::IsValidDistance(Dist))
 						continue;
-					const bool Frozen = QmHudTeeIsFrozen(
-						GameClient()->m_aClients[ClientId].m_HudFrozenTeeState,
-						GameClient()->m_aClients[ClientId].m_FreezeEnd,
-						GameClient()->m_aClients[ClientId].m_DeepFrozen);
-					aSamples[SampleCount++] = {ClientId, GameClient()->m_Teams.Team(ClientId), Dist, Frozen};
+					aSamples[SampleCount++] = {ClientId, RefTeam, Dist, Frozen};
 				}
-				QmGoresRelativeProgress::SFilter Filter;
-				Filter.m_TeamOnly = TeamOnly;
-				Filter.m_UnfrozenOnly = g_Config.m_QmGoresRelativeProgressUnfrozenOnly != 0;
-				Summary = QmGoresRelativeProgress::BuildSummary(RefId, RefTeam, RefDist, {aSamples.data(), (size_t)SampleCount}, Filter);
+				Summary = QmGoresRelativeProgress::BuildSummary(RefId, RefTeam, RefDist, {aSamples.data(), (size_t)SampleCount}, Filter, ShowTees ? MaxTees : 0);
 				HasLiveData = true;
 			}
 		}
@@ -7836,7 +7838,6 @@ try
 		Summary.m_BehindCount = 3;
 	}
 
-	const auto DisplayMode = QmGoresRelativeProgress::ResolveDisplayMode(g_Config.m_QmGoresRelativeProgressMode);
 	const char *pAheadLabel = Localize("Ahead");
 	const char *pBehindLabel = Localize("Behind");
 	const ColorRGBA AheadAccent(0.45f, 0.94f, 0.72f, 1.0f);
@@ -7854,7 +7855,6 @@ try
 	str_format(aAheadCount, sizeof(aAheadCount), "%d", Summary.m_AheadCount);
 	str_format(aBehindCount, sizeof(aBehindCount), "%d", Summary.m_BehindCount);
 
-	const int MaxTees = std::clamp(g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
 	constexpr float TeeSize = 10.0f;
 	constexpr float TeeStep = 9.0f;
 	constexpr float RowHeight = 12.0f;

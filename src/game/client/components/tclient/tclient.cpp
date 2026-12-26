@@ -2514,12 +2514,12 @@ void CTClient::UpdateGoresWeaponCycle()
 
 bool CTClient::IsGoresMapProgressEnabled() const
 {
-	return IsGoresMapProgressMap() && g_Config.m_QmPlayerStatsMapProgress;
+	return g_Config.m_QmPlayerStatsMapProgress && IsGoresMapProgressMap();
 }
 
 bool CTClient::IsGoresRelativeProgressEnabled() const
 {
-	return IsGoresDrownBoardMode() && g_Config.m_QmGoresRelativeProgress != 0;
+	return g_Config.m_QmGoresRelativeProgress != 0 && IsGoresDrownBoardMode();
 }
 
 bool CTClient::HasGoresDistanceField() const
