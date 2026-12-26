@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
 
+#include <string>
+
 namespace
 {
 	struct SText
@@ -39,6 +41,38 @@ namespace
 	};
 }
 
+TEST(QmChatBubbleState, TypingAndReceivedMessagesCanShareTextButHaveDifferentEmojis)
+{
+	CQmChatBubbleState State;
+	EXPECT_FALSE(State.NeedsFrame(false));
+	EXPECT_TRUE(State.NeedsFrame(true));
+	EXPECT_EQ(State.PrepareMessage(":ax", true, {}), 3u);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Single, EQmChatEmoji::LOVE);
+	EXPECT_EQ(State.PrepareMessage(":ax", false, {}), 3u);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Single, EQmChatEmoji::NONE);
+	EXPECT_EQ(State.PrepareMessage(":ax", true, {}), 3u);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Single, EQmChatEmoji::LOVE);
+	EXPECT_TRUE(State.NeedsFrame(false));
+	EXPECT_EQ(State.PrepareMessage(nullptr, false, {}), 3u);
+	EXPECT_EQ(State.m_CachedEmojiMessage.m_Single, EQmChatEmoji::LOVE);
+}
+
+TEST(QmChatBubbleState, InputChangesAndFadeUseTheDisplayedUtf8Length)
+{
+	CQmChatBubbleState State;
+	EXPECT_EQ(State.PrepareMessage("栖梦", true, {}), 2u);
+	EXPECT_EQ(State.PrepareMessage("栖梦", true, {}), 2u);
+	EXPECT_EQ(State.PrepareMessage("栖梦!", true, {}), 3u);
+	EXPECT_EQ(State.PrepareMessage(nullptr, false, {}), 3u);
+	const std::string LongText(sizeof(State.m_aCachedText) + 5, 'x');
+	EXPECT_EQ(State.PrepareMessage(LongText.c_str(), true, {}), LongText.size());
+	EXPECT_EQ(State.PrepareMessage(nullptr, false, {}), sizeof(State.m_aCachedText) - 1);
+	SText Text;
+	State.Reset(Text);
+	EXPECT_FALSE(State.NeedsFrame(false));
+	EXPECT_EQ(State.PrepareMessage("a", true, {}), 1u);
+}
+
 TEST(QmChatBubbleState, InvalidInitialMetricsRemainOwnedAndRetryable)
 {
 	SLayoutText Text;
@@ -47,6 +81,7 @@ TEST(QmChatBubbleState, InvalidInitialMetricsRemainOwnedAndRetryable)
 	EXPECT_THROW(State.PrepareLayout(Text, 14, 230, "message"), std::length_error);
 	EXPECT_FALSE(State.m_TextContainerIndex.Valid());
 	EXPECT_TRUE(State.HasTextResources());
+	EXPECT_TRUE(State.NeedsFrame(false));
 	EXPECT_STREQ(State.m_aLayoutText, "");
 	EXPECT_EQ(State.m_CachedTextWidth, 0);
 	Text.m_Size = vec2(40, 10);
