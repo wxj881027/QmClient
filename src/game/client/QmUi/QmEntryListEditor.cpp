@@ -128,18 +128,15 @@ namespace qm_entry_list_editor
 				Options.m_RowRenderer(Ctx, Content, Entry, Index, Item.m_Selected);
 			else
 			{
-				const float TitleHeight = std::min(Content.h, Metrics.m_BodySize * 1.35f);
-				const float SubtitleHeight = std::min(std::max(0.0f, Content.h - TitleHeight), Metrics.m_SmallSize * 1.35f);
-				const float TextHeight = TitleHeight + SubtitleHeight;
-				const float TextTop = Content.y + std::max(0.0f, (Content.h - TextHeight) * 0.5f);
-				CUIRect TitleRect{Content.x, TextTop, Content.w, TitleHeight};
-				CUIRect SubtitleRect{Content.x, TextTop + TitleHeight, Content.w, SubtitleHeight};
+				const bool HasSubtitle = Entry.m_pSubtitle != nullptr && Entry.m_pSubtitle[0] != '\0';
+				CUIRect TitleRect, SubtitleRect;
+				ResolveRowTextRects(Content, Metrics, HasSubtitle, &TitleRect, &SubtitleRect);
 
 				SLabelProperties TitlePropsRow;
 				TitlePropsRow.m_MaxWidth = std::max(1.0f, TitleRect.w);
 				TitlePropsRow.m_EllipsisAtEnd = true;
 				pUi->DoLabel(&TitleRect, Entry.m_pTitle != nullptr ? Entry.m_pTitle : "", Metrics.m_BodySize, TEXTALIGN_ML, TitlePropsRow);
-				if(Entry.m_pSubtitle != nullptr && Entry.m_pSubtitle[0] != '\0')
+				if(HasSubtitle)
 				{
 					SLabelProperties SubtitleProps;
 					SubtitleProps.m_MaxWidth = std::max(1.0f, SubtitleRect.w);

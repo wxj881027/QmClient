@@ -204,7 +204,7 @@ void CMenus::RenderQmHudKeyBindRow(CUIRect &Content, CButtonContainer &ReaderBut
 	BindRow.VSplitLeft(LabelWidth, &BindLabel, &BindKey);
 	Ui()->DoLabel(&BindLabel, pLabel, BodySize, TEXTALIGN_ML);
 
-	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &BindKey, Bind, false);
+	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &BindKey, Bind, false, -1.0f, pCommand);
 	if(Result.m_Bind != Bind)
 		GameClient()->m_Binds.Rebind(Bind, Result.m_Bind, pCommand);
 	Content.HSplitTop(LineSpacing, nullptr, &Content);
@@ -257,22 +257,16 @@ int CMenus::DoTClientSettingsButton_ToggleAutoVMarginAndSet(const void *pId, con
 	return DoSettingsFlowToggleRect(CheckBoxRect, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, pId, pTextId, pText, Spec) ? 1 : 0;
 }
 
-bool CMenus::DoLine_KeyReader(CUIRect &View, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pName, const char *pCommand, float BodySize)
+bool CMenus::DoLine_KeyReader(const CUIRect &View, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pName, const char *pCommand, const SSettingsContentMetrics &Metrics)
 {
-	const float ResolvedBodySize = BodySize > 0.0f ? BodySize : CurrentSettingsContentMetrics().m_BodySize;
 	const CBindSlot Bind = QmLookupCommandBind(GameClient()->m_Binds, pCommand);
 
-	CUIRect KeyButton, KeyLabel;
-	View.HSplitTop(LineSize, &KeyButton, &View);
-	KeyButton.VSplitMid(&KeyLabel, &KeyButton);
+	// 与同页其它设置行共用同一标签列与控件列，键位胶囊不再按半行切分而短一截。
+	CUIRect LabelRect, KeyButton;
+	SplitSettingsControlRow(View, Metrics, &LabelRect, &KeyButton);
+	DoTClientLabel(Ui(), &LabelRect, pName, Metrics.m_BodySize, TEXTALIGN_ML);
 
-	char aBuf[128];
-	str_format(aBuf, sizeof(aBuf), "%s:", pName);
-	DoTClientLabel(Ui(), &KeyLabel, aBuf, ResolvedBodySize, TEXTALIGN_ML);
-
-	View.HSplitTop(MarginExtraSmall, nullptr, &View);
-
-	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &KeyButton, Bind, false, ResolvedBodySize);
+	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &KeyButton, Bind, false, Metrics.m_BodySize, pCommand);
 	return Result.m_Bind != Bind && GameClient()->m_Binds.Rebind(Bind, Result.m_Bind, pCommand);
 }
 

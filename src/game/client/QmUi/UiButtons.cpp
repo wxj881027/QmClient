@@ -284,12 +284,11 @@ namespace ui_widget
 		const ColorRGBA PreferredIconColor = pUi->TextRender()->GetTextColor();
 		const ColorRGBA IconColor = ResolveUiSurfaceIconColor(RowSurface, PreferredIconColor);
 		const bool Hovered = Enabled && pUi->VisualSurfaceHovered(&ButtonRect);
-		const std::optional<ColorRGBA> BorderColor = Hovered ?
-								     std::optional<ColorRGBA>(ResolveUiSurfaceForeground(RowSurface).WithAlpha(ui_token::feedback::ICON_BORDER_ALPHA)) :
-								     std::nullopt;
+		// 描边走公共活动态白色 HOVER_BORDER，不按行底色自动取黑白：选中行是浅灰底，
+		// 自动前景会描成黑色，与同页所有按钮的白色悬浮描边割裂。
 		return DoIconButton(Ctx, pId, Icon, pFallbackIcon, 0, ButtonRect, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled,
 			       std::nullopt, true, nullptr, nullptr, ButtonRect.h * 0.5f, Hovered,
-			       ui_token::list::TrailingActionIconSize(BodySize), IconColor, BorderColor) != 0;
+			       ui_token::list::TrailingActionIconSize(BodySize), IconColor, std::nullopt) != 0;
 	}
 
 	namespace

@@ -11,6 +11,7 @@
 #include <game/client/components/qmclient/practice_menu.h>
 #include <game/client/components/qmclient/wheel_presets.h>
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -89,6 +90,10 @@ public:
 	std::vector<CBind> m_vBinds;
 	std::vector<CWheel> m_vWheels;
 
+private:
+	uint64_t m_WheelsRevision = 1;
+
+public:
 	CBindWheel();
 	int Sizeof() const override { return sizeof(*this); }
 
@@ -118,6 +123,8 @@ public:
 	const qm_wheel_presets::SPreset *FindChatShortcut(const char *pTitle, int IgnoreIndex = -1);
 	bool HasDuplicateChatShortcut(const char *pTitle, int IgnoreIndex);
 	const char *WheelIdForBind(int Index) const;
+	// 预设栏（轮盘列表）每次增删改都递增，控制页绑定菜单卡片据此实时重建行与名称。
+	uint64_t WheelsRevision() const { return m_WheelsRevision; }
 	std::optional<qm_bind_menu::EMenu> ClassifyCommand(const char *pCommand);
 	std::optional<std::string> ReadExecConfig(const char *pPath);
 

@@ -11,6 +11,7 @@
 
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/QmScroll.h>
+#include <game/client/QmUi/QmToast.h>
 #include <game/client/QmUi/SettingsCardCollapseState.h>
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsCardDeck.h>
@@ -163,8 +164,8 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		{
 			LabelProps.SetColor(ColorRGBA(0.4f, 0.4f, 0.9f, 1.0f));
 		}
-		const char *pBindLabel = BindOption.m_Group == EBindOptionGroup::CUSTOM ? BindOption.m_Command.c_str() : Localize(BindOption.m_pLabel, BindOption.m_pLabelContext ? BindOption.m_pLabelContext : "");
-		const char *pBindTextId = BindOption.m_Group == EBindOptionGroup::CUSTOM ? BindOption.m_Command.c_str() : BindOption.m_pLabel;
+		const char *pBindLabel = BindOption.LabelText();
+		const char *pBindTextId = BindOption.m_Group == EBindOptionGroup::CUSTOM || !BindOption.m_LabelOverride.empty() ? BindOption.m_Command.c_str() : BindOption.m_pLabel;
 		std::string PresetCommand = BindOption.m_Command;
 		if(BindOption.m_Group == EBindOptionGroup::COMMON)
 		{
@@ -186,6 +187,13 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 		}
 		else
 			Tooltips.DoToolTipForRect(&BindOption.m_TooltipButtonId, &Label, PresetCommand.c_str());
+		// 点左侧说明文本直接复制该行命令（与悬浮提示里的命令串一致，不带 bind 键名）。
+		if(Interactive && !KeyBinder.HasPendingKeyReader() && !PresetCommand.empty() &&
+			Ui()->DoButtonLogic(&BindOption.m_CopyCommandButton, 0, &Label, BUTTONFLAG_LEFT) != 0)
+		{
+			GameClient()->Input()->SetClipboardText(PresetCommand.c_str());
+			qm_ui::Toast(EQmToastKind::SUCCESS, Localize("Copied"));
+		}
 
 		if(Ui()->DoButton_QmIcon(&BindOption.m_AddBindButtonContainer, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &AddButton, BUTTONFLAG_LEFT) &&
 			Interactive && !KeyBinder.HasPendingKeyReader())
@@ -210,9 +218,8 @@ void CMenusSettingsControls::RenderSettingsBinds(EBindOptionGroup Group, CUIRect
 			KeyReaders.HSplitTop(m_CardMetrics.m_LineSpacing, nullptr, &KeyReaders);
 			const CBindSlot Old = CurrentBind.m_Bind;
 			const char *pCommand = Old == EMPTY_BIND_SLOT ? PresetCommand.c_str() : Binds.Get(Old);
-			Tooltips.DoToolTipForRect(&CurrentBind.m_KeyReaderButton, &KeyReader, pCommand);
 			const auto Result = KeyBinder.DoKeyReader(&CurrentBind.m_KeyReaderButton, &CurrentBind.m_KeyResetButton,
-				&KeyReader, Old, false, m_CardMetrics.m_BodySize);
+				&KeyReader, Old, false, m_CardMetrics.m_BodySize, pCommand);
 			if(!Interactive || Result.m_Aborted || Result.m_Bind == Old)
 				continue;
 			// 同一动作已占用的键可能附带另一套表情或提示，重复录入不能改写它。
@@ -492,7 +499,8 @@ void CMenusSettingsControls::PrepareSettingsCards(const SSettingsContentMetrics 
 		DropDown.m_DropDownState.Reset();
 		DropDown.m_SelectionPopupContext.Reset();
 	}
-	if(!ReadOnly && (m_BindOptionsDirty || m_BindOptionsRevision != GameClient()->m_Binds.Revision()))
+	if(!ReadOnly && (m_BindOptionsDirty || m_BindOptionsRevision != GameClient()->m_Binds.Revision() ||
+				m_BindWheelRevision != GameClient()->m_BindWheel.WheelsRevision()))
 	{
 		UpdateBindOptions();
 		m_BindOptionsDirty = false;

@@ -61,6 +61,19 @@ namespace qm_entry_list_editor
 		FRowRenderer m_RowRenderer = nullptr;
 	};
 
+	// 默认行文本布局：只有副标题真的存在时才为它留高度，单行条目垂直居中。
+	inline void ResolveRowTextRects(const CUIRect &Content, const SMetrics &Metrics, const bool HasSubtitle, CUIRect *pTitle, CUIRect *pSubtitle)
+	{
+		const float TitleHeight = std::min(Content.h, Metrics.m_BodySize * 1.35f);
+		const float SubtitleHeight = HasSubtitle ? std::min(std::max(0.0f, Content.h - TitleHeight), Metrics.m_SmallSize * 1.35f) : 0.0f;
+		const float TextHeight = TitleHeight + SubtitleHeight;
+		const float TextTop = Content.y + std::max(0.0f, (Content.h - TextHeight) * 0.5f);
+		if(pTitle != nullptr)
+			*pTitle = {Content.x, TextTop, Content.w, TitleHeight};
+		if(pSubtitle != nullptr)
+			*pSubtitle = {Content.x, TextTop + TitleHeight, Content.w, SubtitleHeight};
+	}
+
 	struct SLayout
 	{
 		CUIRect m_Header;

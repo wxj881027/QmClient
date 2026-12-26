@@ -27,6 +27,7 @@
 #include <game/client/components/assets_resource_registry.h>
 #include <game/client/components/binds.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/components/qmclient/bind_menu.h>
 #include <game/client/components/qmclient/bind_menu_preview.h>
 #include <game/client/components/qmclient/practice_menu.h>
@@ -983,8 +984,9 @@ CUi::EPopupMenuFunctionResult CMenus::PopupQmMigrateLegacyWheels(void *pContext,
 				const char *pReason = Issue.m_Reason == SLegacyMigrationIssue::EReason::UNREADABLE ? Localize("cfg not found or unreadable") :
 						      Issue.m_Reason == SLegacyMigrationIssue::EReason::INCOMPLETE ? Localize("cfg is not a legacy wheel script") :
 														     Localize("cfg has no bindwheel entries");
+				const std::string DisplayKeyName = qm_bind_editor::FormatStandardBindKeyName(Issue.m_Slot.m_Key, Issue.m_Slot.m_ModifierMask, Issue.m_KeyName.c_str());
 				char aText[512];
-				str_format(aText, sizeof(aText), "%s  ·  %s  ·  %s", Issue.m_KeyName.c_str(), Issue.m_Path.c_str(), pReason);
+				str_format(aText, sizeof(aText), "%s  ·  %s  ·  %s", DisplayKeyName.c_str(), Issue.m_Path.c_str(), pReason);
 				SLabelProperties IssueProps;
 				IssueProps.m_MaxWidth = Row.w;
 				IssueProps.m_EllipsisAtEnd = true;
@@ -1024,11 +1026,14 @@ CUi::EPopupMenuFunctionResult CMenus::PopupQmMigrateLegacyWheels(void *pContext,
 			const auto &Candidate = State.m_vCandidates[Index];
 			char aLabel[256];
 			const int KeyCount = (int)Candidate.m_vSlots.size();
+			const CBindSlot FirstSlot = Candidate.m_vSlots.empty() ? EMPTY_BIND_SLOT : Candidate.m_vSlots[0];
+			const std::string FirstKeyName = qm_bind_editor::FormatStandardBindKeyName(FirstSlot.m_Key, FirstSlot.m_ModifierMask,
+				Candidate.m_vKeyNames.empty() ? nullptr : Candidate.m_vKeyNames[0].c_str());
 			if(KeyCount > 1)
-				str_format(aLabel, sizeof(aLabel), "%s +%d  ·  %s  ·  %d", Candidate.m_vKeyNames[0].c_str(), KeyCount - 1,
+				str_format(aLabel, sizeof(aLabel), "%s +%d  ·  %s  ·  %d", FirstKeyName.c_str(), KeyCount - 1,
 					Candidate.m_Name.c_str(), (int)Candidate.m_vBinds.size());
 			else
-				str_format(aLabel, sizeof(aLabel), "%s  ·  %s  ·  %d", Candidate.m_vKeyNames[0].c_str(),
+				str_format(aLabel, sizeof(aLabel), "%s  ·  %s  ·  %d", FirstKeyName.c_str(),
 					Candidate.m_Name.c_str(), (int)Candidate.m_vBinds.size());
 			pUi->DoLabel(&OptionRect, aLabel, Metrics.m_BodySize, TEXTALIGN_ML);
 		}
@@ -1701,7 +1706,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 		{
 			char aTrigger[64];
 			str_format(aTrigger, sizeof(aTrigger), "+bindmenu %s", WheelId.c_str());
-			DoLine_KeyReader(Row, s_ReaderButton, s_ClearButton, Localize("Trigger key"), aTrigger, Metrics.m_BodySize);
+			DoLine_KeyReader(Row, s_ReaderButton, s_ClearButton, Localize("Trigger key"), aTrigger, Metrics);
 		}
 
 		if(Flow.Control("bind-menu-options-title", Metrics.m_ButtonHeight, Row, ui_token::settings::SectionGap(Metrics.m_LineSpacing)))
@@ -1957,7 +1962,7 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 
 		if(Flow.Control("practice-hud-trigger", Metrics.m_ButtonHeight, Row))
 			DoLine_KeyReader(Row, s_PracticeReaderButton, s_PracticeClearButton, Localize("Trigger key"),
-				qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), BodySize);
+				qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE), Metrics);
 
 		if(Flow.Control("practice-hud-preview-mode", Metrics.m_ButtonHeight, Row))
 		{

@@ -806,8 +806,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 ### 3.16 模态与轻提示（Modal / Toast）
 
 - 定义：模态需要用户确认，轻提示不需要；两者都走统一的出现/消失过渡与层级。
-- 唯一实现：模态走 `CUi::DoPopupMenu` + `ui_widget::SecondaryPanelProperties` / `CSecondaryPanel`（`SecondaryPanel.h`）或既有 `CUi::ShowPopupConfirm` / `CUi::ShowPopupMessage` 链路（`src/game/client/ui_popups.cpp`）；轻提示只走 `qm_ui::Toast` / `qm_ui::RenderToasts`（`QmToast.h`、`QmToastRender.cpp`），由 `CToastQueue` 按条目年龄计算透明度、位移和缩放，`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。尺寸取 `ui_token::confirm_dialog::*` / `ui_token::toast::*`；动效取 `ui_token::motion::MODAL_FADE_SCALE` 与 `QmToast.cpp` 的位移参数。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。模态与 Toast 不绘制投影，层次只由表面色与静态描边表达；调用点不得再补阴影（本客户端 UI 无阴影风格）。
-- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；按页签或「实体层预览」开关隐藏资源放大预览入口（开关只决定实体层材质的预览内容），或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
+- 唯一实现：模态走 `CUi::DoPopupMenu` + `ui_widget::SecondaryPanelProperties` / `CSecondaryPanel`（`SecondaryPanel.h`）或既有 `CUi::ShowPopupConfirm` / `CUi::ShowPopupMessage` 链路（`src/game/client/ui_popups.cpp`）；轻提示只走 `qm_ui::Toast` / `qm_ui::RenderToasts`（`QmToast.h`、`QmToastRender.cpp`），由 `CToastQueue` 按条目年龄计算透明度、位移和缩放，`qm_ui::RenderToasts` 围绕每条通知的中心缩放，堆叠间距固定。胶囊宽度由 `qm_ui::ToastWidth` 按正文、动作与图标宽度自适应（只受 `ui_token::toast::MAX_WIDTH` 与屏幕宽度约束，不设固定最小宽度）；`EQmToastKind::SUCCESS` 统一由 `qm_ui::ToastShowsCheck` 判定并在左侧绘制绿色勾选图标（`ui_token::toast::ICON_SIZE/ICON_GAP`），其余类型保持纯文本。尺寸取 `ui_token::confirm_dialog::*` / `ui_token::toast::*`；动效取 `ui_token::motion::MODAL_FADE_SCALE` 与 `QmToast.cpp` 的位移参数。整屏自绘模态（如资源大图预览）必须用 `m_CenterInViewport + m_BlockUnderlyingPointerInput + m_TransparentShell` 注册 `DoPopupMenu`，以阻断底层指针、滚动、悬停外观与提示气泡，再在回调内自绘遮罩和共享元素。模态与 Toast 不绘制投影，层次只由表面色与静态描边表达；调用点不得再补阴影（本客户端 UI 无阴影风格）。
+- 禁止的反面写法：用 toast 承载需要确认的破坏性操作；模态自己写淡入；确认框宽度写死；toast 宽度写死或成功提示省略左侧勾选图标；按页签或「实体层预览」开关隐藏资源放大预览入口（开关只决定实体层材质的预览内容），或把实体层图集直接当整张场景拉伸而不走 7×7 瓦片布局。
 
 ### 3.16a 气泡确认（Popconfirm）
 

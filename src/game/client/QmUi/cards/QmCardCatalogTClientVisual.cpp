@@ -462,7 +462,7 @@ float CMenus::LayoutTClientGhostToolsCard(const qm_card_catalog::SQmCardBuildCon
 	if(!Fng && Flow.Control("toggle-ghost-key", LineSize, Row))
 	{
 		static CButtonContainer s_ReaderButtonGhost, s_ClearButtonGhost;
-		DoLine_KeyReader(Row, s_ReaderButtonGhost, s_ClearButtonGhost, Localize("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1");
+		DoLine_KeyReader(Row, s_ReaderButtonGhost, s_ClearButtonGhost, Localize("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1", CurrentSettingsContentMetrics());
 	}
 	if(!Fng)
 		qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "predicted-ghost-opacity", "tclient-predicted-ghost-opacity", Localize("Predicted ghost opacity"), &g_Config.m_QmPredGhostsAlpha, LineSize, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
@@ -696,7 +696,7 @@ float CMenus::LayoutTClientBackgroundDrawCard(const qm_card_catalog::SQmCardBuil
 	if(Flow.Control("draw-key", LineSize, Row))
 	{
 		static CButtonContainer s_ReaderButtonDraw, s_ClearButtonDraw;
-		DoLine_KeyReader(Row, s_ReaderButtonDraw, s_ClearButtonDraw, Localize("Draw where mouse is"), "+bg_draw");
+		DoLine_KeyReader(Row, s_ReaderButtonDraw, s_ClearButtonDraw, Localize("Draw where mouse is"), "+bg_draw", CurrentSettingsContentMetrics());
 	}
 	static CButtonContainer s_BgDrawColor;
 	qm_settings_row::SettingsColorRow(this, Flow, &s_BgDrawColor, "color", CurrentSettingsContentMetrics(), Localize("Color"), &g_Config.m_QmBgDrawColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmBgDrawColor)), LineSize, qm_settings_row::AUTO_SPACING, false, nullptr, false, true);

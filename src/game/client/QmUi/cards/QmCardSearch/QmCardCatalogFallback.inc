@@ -187,6 +187,7 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_controls_dummy[] = {
 		{Localizable("Toggle dummy"), "toggle cl_dummy 0 1", "切换分身"},
+		{Localizable("Connect dummy"), "dummy_connect", "连接分身"},
 		{Localizable("Dummy jump"), "+toggle_restore cl_dummy_jump 1", "分身跳"},
 		{Localizable("Dummy fire"), "+toggle_restore cl_dummy_fire 1", "分身开火"},
 		{Localizable("Dummy hook"), "+toggle_restore cl_dummy_hook 1", "分身钩"},
@@ -215,7 +216,6 @@ namespace
 		{Localizable("Scoreboard"), "+scoreboard", "计分板"},
 		{Localizable("Scoreboard cursor"), "toggle_scoreboard_cursor", "计分板光标"},
 		{Localizable("Statboard"), "+statboard", "统计板"},
-		{Localizable("Pie menu"), "+pie_menu", "饼菜单"},
 		{Localizable("Lock team"), "say /lock", "锁定队伍"},
 		{Localizable("Show entities"), "toggle cl_overlay_entities 0 100", "实体层显示开关"},
 		{Localizable("Show HUD"), "toggle cl_showhud 0 1", "HUD 开关"},
@@ -258,6 +258,7 @@ namespace
 		{Localizable("Protection off key"), "qm_self_kill_off", "关闭保护 防自杀"},
 		{Localizable("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1", "切换影子 影子键"},
 		{Localizable("Draw where mouse is"), "+bg_draw", "绘制鼠标所在位置 鼠标绘制"},
+		{Localizable("Pie menu"), "+pie_menu", "饼菜单"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:controls-qm-modes", deck_controls_qm_modes);
 }

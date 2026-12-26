@@ -47,13 +47,18 @@ public:
 	// 放在 m_Command 之后，避免打乱已有的 {Group, Label, Command} 聚合初始化。
 	const char *m_pDescription = nullptr;
 	const char *m_pLabelContext = nullptr;
+	// 动态分组（绑定菜单预设）的行名：来自预设栏轮盘名，随轮盘改名重建。
+	std::string m_LabelOverride;
 	std::vector<CBindSlotUiElement> m_vCurrentBinds;
 	CButtonContainer m_AddBindButtonContainer;
+	// 左侧说明文本：点击把该行命令复制到剪贴板。
+	CButtonContainer m_CopyCommandButton;
 	char m_TooltipButtonId;
 	// 新增键由独立的空槽录入，列表排序、扩容时录入控件的地址也保持稳定。
 	std::unique_ptr<CBindSlotUiElement> m_pEmptyBind = std::make_unique<CBindSlotUiElement>(EMPTY_BIND_SLOT);
 
 	std::vector<CBindSlotUiElement>::iterator GetBindSlotElement(const CBindSlot &BindSlot);
+	const char *LabelText() const;
 	bool MatchesSearch(const char *pSearch) const;
 };
 
@@ -89,12 +94,15 @@ private:
 	bool m_aBindGroupExpanded[(int)EBindOptionGroup::NUM];
 	CButtonContainer m_aBindGroupExpandButtons[(int)EBindOptionGroup::NUM];
 	std::vector<CBindOption> m_vBindOptions;
-	size_t m_NumPredefinedBindOptions;
+	size_t m_NumPredefinedBindOptions = 0;
 	size_t m_PracticeHudBindOptionIndex = static_cast<size_t>(-1);
 	bool m_BindOptionsDirty = true;
 	uint64_t m_BindOptionsRevision = 0;
+	uint64_t m_BindWheelRevision = 0;
 	uint64_t m_BindLayoutRevision = 1;
 	void UpdateBindOptions();
+	// 绑定菜单卡片行跟随预设栏轮盘：重建静态动作之后的动态段（轮盘 + 练习 HUD）。
+	void RebuildDynamicBindOptions();
 
 	CScrollRegion m_SettingsScrollRegion;
 	CButtonContainer m_UndoButton;

@@ -957,9 +957,10 @@ namespace ui_token::toast
 	inline constexpr float PADDING_X = 16.0f;
 	inline constexpr float GAP = 6.0f;
 	inline constexpr float BOTTOM_MARGIN = 24.0f;
-	inline constexpr float MIN_WIDTH = 180.0f;
 	inline constexpr float MAX_WIDTH = 460.0f;
 	inline constexpr float ACTION_HEIGHT = 24.0f;
+	inline constexpr float ICON_SIZE = 18.0f;
+	inline constexpr float ICON_GAP = 8.0f;
 	// Toast 只比界面底色深一小档：它仍是界面的一部分，不是独立黑色浮层。
 	inline constexpr float SURFACE_DARKEN = 0.92f;
 	inline constexpr float SURFACE_ALPHA = 0.94f;

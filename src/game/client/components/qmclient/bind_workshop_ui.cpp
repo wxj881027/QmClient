@@ -1239,13 +1239,14 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 				break;
 			char aKeyName[64] = {};
 			GameClient()->m_Binds.GetKeyBindName(Entry.m_Slot.m_Key, Entry.m_Slot.m_ModifierMask, aKeyName, sizeof(aKeyName));
+			const std::string DisplayKeyName = qm_bind_editor::FormatStandardBindKeyName(Entry.m_Slot.m_Key, Entry.m_Slot.m_ModifierMask, aKeyName);
 			std::string Line;
 			if(pPendingPreset != nullptr && IsActionSet(*pPendingPreset) && Entry.m_Variant < pPendingPreset->m_vVariants.size())
 			{
 				Line += Localize(pPendingPreset->m_vVariants[Entry.m_Variant].m_Label.c_str());
 				Line += "  ";
 			}
-			Line += aKeyName;
+			Line += DisplayKeyName;
 			Line += Entry.m_Overwrite ? ": " : ": + ";
 			if(Entry.m_Overwrite)
 				Line += Entry.m_Previous + " -> ";

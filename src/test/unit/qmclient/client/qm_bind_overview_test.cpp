@@ -21,6 +21,7 @@ TEST(QmBindOverview, KnownCommandsMapToTheirGroups)
 	EXPECT_EQ(GroupForCommand("+show_chat; chat all"), EBindOptionGroup::CHAT);
 	EXPECT_EQ(GroupForCommand("+qm_voice_ptt"), EBindOptionGroup::CHAT);
 	EXPECT_EQ(GroupForCommand("toggle cl_dummy 0 1"), EBindOptionGroup::DUMMY);
+	EXPECT_EQ(GroupForCommand("dummy_connect"), EBindOptionGroup::DUMMY);
 	EXPECT_EQ(GroupForCommand("+toggle_restore cl_dummy_hook 1"), EBindOptionGroup::DUMMY);
 	EXPECT_EQ(GroupForCommand("screenshot"), EBindOptionGroup::MISCELLANEOUS);
 	EXPECT_EQ(GroupForCommand("toggle_emote_launcher"), EBindOptionGroup::MISCELLANEOUS);
@@ -29,6 +30,8 @@ TEST(QmBindOverview, KnownCommandsMapToTheirGroups)
 	EXPECT_EQ(GroupForCommand("+bindmenu chat"), EBindOptionGroup::BIND_MENU);
 	EXPECT_EQ(GroupForCommand("+bindmenu assets"), EBindOptionGroup::BIND_MENU);
 	EXPECT_EQ(GroupForCommand("+bindmenu custom"), EBindOptionGroup::BIND_MENU);
+	EXPECT_EQ(GroupForCommand("+bindmenu custom-2"), EBindOptionGroup::BIND_MENU);
+	EXPECT_EQ(GroupForCommand("+pie_menu"), EBindOptionGroup::QM_MODES);
 	EXPECT_EQ(GroupForCommand("+bindmenu practice"), EBindOptionGroup::FAST_PRACTICE);
 	EXPECT_EQ(GroupForCommand("qm_solo_split"), EBindOptionGroup::QM_MODES);
 	EXPECT_EQ(GroupForCommand("qm_solo_split_enter"), EBindOptionGroup::QM_MODES);

@@ -178,14 +178,15 @@ void CBindWheel::ConAddBindwheelMenu(IConsole::IResult *pResult, void *pUserData
 	{
 		if(pThis->m_vWheels.size() >= BINDWHEEL_MAX_MENUS)
 			return;
-		pThis->m_State.TryChangeBinds([&] {
-			CWheel Wheel;
-			str_copy(Wheel.m_aId, pId);
-			str_copy(Wheel.m_aName, pName[0] ? pName : pId);
-			Wheel.m_Type = *Type;
-			Wheel.m_Layout = Layout;
-			pThis->m_vWheels.push_back(Wheel);
-		});
+		if(pThis->m_State.TryChangeBinds([&] {
+			   CWheel Wheel;
+			   str_copy(Wheel.m_aId, pId);
+			   str_copy(Wheel.m_aName, pName[0] ? pName : pId);
+			   Wheel.m_Type = *Type;
+			   Wheel.m_Layout = Layout;
+			   pThis->m_vWheels.push_back(Wheel);
+		   }))
+			++pThis->m_WheelsRevision;
 		return;
 	}
 	pThis->SetWheel(Index, pName[0] ? pName : pId, *Type, Layout);
@@ -379,6 +380,7 @@ void CBindWheel::EnsureDefaultWheels()
 		Wheel.m_Type = Type;
 		Wheel.m_Layout = EQmBindWheelLayout::LIST;
 		m_vWheels.push_back(Wheel);
+		++m_WheelsRevision;
 	}
 }
 
@@ -423,6 +425,7 @@ int CBindWheel::AddWheel(const char *pName, qm_bind_menu::EMenu Type, EQmBindWhe
 	Wheel.m_Layout = Layout;
 	if(!m_State.TryChangeBinds([&] { m_vWheels.push_back(Wheel); }))
 		return -1;
+	++m_WheelsRevision;
 	return static_cast<int>(m_vWheels.size()) - 1;
 }
 
@@ -431,12 +434,15 @@ bool CBindWheel::SetWheel(int Index, const char *pName, qm_bind_menu::EMenu Type
 	if(Index < 0 || Index >= static_cast<int>(m_vWheels.size()) || pName[0] == '\0' ||
 		Type == qm_bind_menu::EMenu::PRACTICE)
 		return false;
-	return m_State.TryChangeBinds([&] {
+	const bool Changed = m_State.TryChangeBinds([&] {
 		str_copy(m_vWheels[Index].m_aName, pName);
 		m_vWheels[Index].m_Type = Type;
 		m_vWheels[Index].m_Layout = Layout;
 		m_ResolvedBinds.clear();
 	});
+	if(Changed)
+		++m_WheelsRevision;
+	return Changed;
 }
 
 bool CBindWheel::IsBuiltinWheel(int Index) const
@@ -486,7 +492,10 @@ bool CBindWheel::RemoveWheel(int Index)
 		m_ResolvedBinds.clear();
 	});
 	if(Changed)
+	{
+		++m_WheelsRevision;
 		UnbindWheelTrigger(WheelId.c_str());
+	}
 	return Changed;
 }
 
