@@ -142,6 +142,7 @@ public:
 	static void RenderEvalEnvelope(const IEnvelopePointAccess *pPoints, std::chrono::nanoseconds TimeNanos, ColorRGBA &Result, size_t Channels);
 	void ForceRenderQuads(const CQuad *pQuads, int NumQuads, const IEnvelopeEval *pEnvEval, float Alpha);
 	void RenderTile(int x, int y, unsigned char Index, float Scale, ColorRGBA Color);
+	void RenderTilemapPasses(const CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int TileFlags, FTileRenderFilter pFilter = nullptr, void *pFilterUser = nullptr);
 	void RenderTilemap(const CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int RenderFlags, FTileRenderFilter pFilter = nullptr, void *pFilterUser = nullptr);
 
 	// render a rectangle made of IndexIn tiles, over a background made of IndexOut tiles

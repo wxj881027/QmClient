@@ -326,6 +326,23 @@ void CRenderMap::RenderTile(int x, int y, unsigned char Index, float Scale, Colo
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
+static bool TileColorIsOpaque(ColorRGBA Color)
+{
+	return Color.a > 254.0f / 255.0f;
+}
+
+void CRenderMap::RenderTilemapPasses(const CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int TileFlags, FTileRenderFilter pFilter, void *pFilterUser)
+{
+	// 图层自身半透明时，带 TILEFLAG_OPAQUE 的格子也只会进入透明批次。
+	if(TileColorIsOpaque(Color))
+	{
+		Graphics()->BlendNone();
+		RenderTilemap(pTiles, w, h, Scale, Color, TileFlags | LAYERRENDERFLAG_OPAQUE, pFilter, pFilterUser);
+	}
+	Graphics()->BlendNormal();
+	RenderTilemap(pTiles, w, h, Scale, Color, TileFlags | LAYERRENDERFLAG_TRANSPARENT, pFilter, pFilterUser);
+}
+
 void CRenderMap::RenderTilemap(const CTile *pTiles, int w, int h, float Scale, ColorRGBA Color, int RenderFlags, FTileRenderFilter pFilter, void *pFilterUser)
 {
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
@@ -336,7 +353,7 @@ void CRenderMap::RenderTilemap(const CTile *pTiles, int w, int h, float Scale, C
 		return;
 
 	CImmediateTileBatch Batch(Graphics(), Scale, ScreenX1 - ScreenX0, Color);
-	const bool ColorOpaque = Color.a > 254.0f / 255.0f;
+	const bool ColorOpaque = TileColorIsOpaque(Color);
 	for(int y = Range->m_Y0; y < Range->m_Y1; ++y)
 	{
 		const size_t Row = static_cast<size_t>(ExtendTiles ? std::clamp(y, 0, h - 1) : y) * w;
