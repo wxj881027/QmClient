@@ -28,6 +28,8 @@
 #include <game/client/components/tclient/fast_practice.h>
 #include <game/client/gameclient.h>
 #include <game/client/race.h>
+#include <game/collision.h>
+#include <game/mapitems.h>
 
 #include <algorithm>
 #include <ctime>
@@ -944,9 +946,26 @@ void CGhost::StopRender()
 	std::fill(std::begin(m_aManualRenderPosValid), std::end(m_aManualRenderPosValid), false);
 	for(auto &vSpans : m_aManualFreezeSpans)
 		vSpans.clear();
+	m_aManualIndices = {};
 }
 
-bool CGhost::BuildManualFreezeSpans(const std::array<bool, MAX_ACTIVE_GHOSTS> &aSlots, TManualFreezeSpans &aFreezeSpans) const
+namespace
+{
+	int CheckpointAt(const CCollision &Collision, int X, int Y, int Previous)
+	{
+		if(X < 0 || Y < 0 || X / 32 >= Collision.GetWidth() || Y / 32 >= Collision.GetHeight() || !Collision.GameLayer())
+			return Previous;
+		const int Index = Y / 32 * Collision.GetWidth() + X / 32;
+		const int Checkpoint = std::max(Collision.IsTimeCheckpoint(Index), Collision.IsFrontTimeCheckpoint(Index));
+		if(Checkpoint >= 0)
+			return Checkpoint;
+		if(Collision.GetTileIndex(Index) == TILE_START || Collision.GetFrontTileIndex(Index) == TILE_START)
+			return -1;
+		return Previous;
+	}
+}
+
+bool CGhost::BuildManualIndices(const std::array<bool, MAX_ACTIVE_GHOSTS> &aSlots, TManualFreezeSpans &aFreezeSpans, TManualIndices &aIndices) const
 try
 {
 	for(int Slot = 0; Slot < MAX_ACTIVE_GHOSTS; ++Slot)
@@ -963,9 +982,13 @@ try
 		std::vector<unsigned char> vFrozen;
 		vRelativeTicks.reserve(Ghost.m_Path.Size());
 		vFrozen.reserve(Ghost.m_Path.Size());
+		int Checkpoint = -1;
+		const auto &Collision = *GameClient()->Collision();
 		for(int Index = 0; Index < Ghost.m_Path.Size(); ++Index)
 		{
 			const CGhostCharacter *pFrame = Ghost.m_Path.Get(Index);
+			aIndices[Slot].Append(Index, pFrame->m_X, pFrame->m_Y, Checkpoint);
+			Checkpoint = CheckpointAt(Collision, pFrame->m_X, pFrame->m_Y, Checkpoint);
 			const int64_t RelativeTick = static_cast<int64_t>(pFrame->m_Tick) - Ghost.m_StartTick;
 			if(!qm_ghost_timeline::FitsInt(RelativeTick))
 				return false;
@@ -1019,13 +1042,15 @@ bool CGhost::StartRenderManual(const std::vector<int> &vSlots, int FirstTick)
 	if(!Candidate.Prepare(vSlots, [this](int Slot) { return &m_aActiveGhosts[Slot]; }, FirstTick))
 		return false;
 	TManualFreezeSpans aFreezeSpans;
-	if(!BuildManualFreezeSpans(Candidate.m_aSlots, aFreezeSpans))
+	TManualIndices aIndices;
+	if(!BuildManualIndices(Candidate.m_aSlots, aFreezeSpans, aIndices))
 		return false;
 	// 所有分配和时间映射检查完成后，才替换播放状态。
 	static_assert(std::is_nothrow_move_assignable_v<decltype(m_ManualPlan)>);
 	StopRender();
 	m_ManualPlan = std::move(Candidate);
 	m_aManualFreezeSpans = std::move(aFreezeSpans);
+	m_aManualIndices = std::move(aIndices);
 	m_ManualFocusSlot = m_ManualPlan.m_PrimarySlot;
 	for(size_t Slot = 0; Slot < m_ManualPlan.m_aSlots.size(); ++Slot)
 		if(m_ManualPlan.m_aSlots[Slot] && !m_aActiveGhosts[Slot].Empty())
@@ -1088,24 +1113,50 @@ void CGhost::ManualSetPlaying(bool Playing)
 		m_ManualClock.SetPlaying(Playing, Client()->LocalTime());
 }
 
-int CGhost::ClosestManualTick(int Slot, vec2 Position, float &BestDistance) const
+void CGhost::MatchManualTrack(int Slot, int Member, const qmclient::rank_ghost::CSeekRegion &Region, bool SameName, int Checkpoint, qmclient::rank_ghost::SSeekMatch &Match) const
+{
+	if(!m_ManualMode || Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || !m_ManualPlan.m_aSlots[Slot])
+		return;
+	const auto &Ghost = m_aActiveGhosts[Slot];
+	const auto &Collision = *GameClient()->Collision();
+	constexpr int BlockSize = qmclient::rank_ghost::CTrackIndex::BLOCK_SIZE;
+	int First = 0;
+	for(const auto &Block : m_aManualIndices[Slot].Blocks())
+	{
+		if(Block.Overlaps(Region))
+		{
+			int Current = Block.m_Checkpoint;
+			const int End = First + std::min(BlockSize, Ghost.m_Path.Size() - First);
+			for(int i = First; i < End; ++i)
+			{
+				const auto *pFrame = Ghost.m_Path.Get(i);
+				if(Checkpoint >= 0)
+					Current = CheckpointAt(Collision, pFrame->m_X, pFrame->m_Y, Current);
+				const int Tick = static_cast<int>(std::clamp<int64_t>((int64_t)pFrame->m_Tick - Ghost.m_StartTick, 0, ManualEndTick()));
+				Match.Consider(Region, pFrame->m_X, pFrame->m_Y, Member, Tick, SameName, Checkpoint, Current);
+			}
+		}
+		First += std::min(BlockSize, Ghost.m_Path.Size() - First);
+	}
+}
+
+int CGhost::ManualCheckpoint(int Slot) const
 {
 	if(!m_ManualMode || Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || !m_ManualPlan.m_aSlots[Slot])
 		return -1;
 	const auto &Ghost = m_aActiveGhosts[Slot];
-	int BestTick = -1;
-	for(int i = 0; i < Ghost.m_Path.Size(); ++i)
+	const int Last = qm_ghost_manual::SeekIndex(Ghost.m_Path, static_cast<int64_t>(Ghost.m_StartTick) + ManualPlaybackTick());
+	constexpr int BlockSize = qmclient::rank_ghost::CTrackIndex::BLOCK_SIZE;
+	const auto &vBlocks = m_aManualIndices[Slot].Blocks();
+	if(Last < 0 || static_cast<size_t>(Last / BlockSize) >= vBlocks.size())
+		return -1;
+	int Checkpoint = vBlocks[Last / BlockSize].m_Checkpoint;
+	for(int i = Last - Last % BlockSize; i <= Last; ++i)
 	{
 		const auto *pFrame = Ghost.m_Path.Get(i);
-		const vec2 Delta = vec2(pFrame->m_X, pFrame->m_Y) - Position;
-		const float Distance = dot(Delta, Delta);
-		if(Distance < BestDistance)
-		{
-			BestDistance = Distance;
-			BestTick = (int)std::clamp<int64_t>((int64_t)pFrame->m_Tick - Ghost.m_StartTick, 0, ManualEndTick());
-		}
+		Checkpoint = CheckpointAt(*GameClient()->Collision(), pFrame->m_X, pFrame->m_Y, Checkpoint);
 	}
-	return BestTick;
+	return Checkpoint;
 }
 
 void CGhost::ManualSeek(int RelativeTick)
@@ -1114,22 +1165,14 @@ void CGhost::ManualSeek(int RelativeTick)
 		return;
 	m_ManualClock.Seek(RelativeTick, Client()->LocalTime());
 
-	// 快照游标只前进，seek 后必须重扫定位
 	const int PlaybackTick = ManualPlaybackTick();
-	for(auto &Ghost : m_aActiveGhosts)
+	for(int Slot = 0; Slot < MAX_ACTIVE_GHOSTS; ++Slot)
 	{
-		if(Ghost.Empty())
+		auto &Ghost = m_aActiveGhosts[Slot];
+		if(!m_ManualPlan.m_aSlots[Slot] || Ghost.Empty())
 			continue;
 		const int64_t TargetTick = qm_ghost_timeline::OffsetTick(Ghost.m_StartTick, PlaybackTick, 0);
-		const int Size = Ghost.m_Path.Size();
-		int Pos = 0;
-		int Last = 0;
-		while(Pos < Size && Ghost.m_Path.Get(Pos)->m_Tick <= TargetTick)
-		{
-			Last = Pos;
-			++Pos;
-		}
-		Ghost.m_PlaybackPos = Pos >= Size ? Size - 1 : Last;
+		Ghost.m_PlaybackPos = qm_ghost_manual::SeekIndex(Ghost.m_Path, TargetTick);
 	}
 }
 
@@ -1141,6 +1184,20 @@ int CGhost::Load(const char *pFilename)
 	const auto *pMap = GameClient()->Map();
 	if(!ReadTrack(*GhostLoader(), pFilename, Client()->GetCurrentMap(), pMap->Sha256(), pMap->Crc(), Candidate))
 		return -1;
+	return PublishTrack(Candidate);
+}
+
+int CGhost::LoadPrepared(const char *pFilename, const char *pOwner, const CGhostSkin &Skin, int StartTick, CGhostPath &&Path)
+{
+	// 复用原加载器的头部、地图名和严格哈希校验。轨迹已在解析任务中验证。
+	if(!CanLoad(pFilename) || !Path.Size())
+		return -1;
+	CGhostItem Candidate;
+	Candidate.m_Path = std::move(Path);
+	Candidate.m_StartTick = StartTick;
+	Candidate.m_Skin = Skin;
+	str_copy(Candidate.m_aPlayer, pOwner);
+	str_copy(Candidate.m_aFilename, pFilename);
 	return PublishTrack(Candidate);
 }
 

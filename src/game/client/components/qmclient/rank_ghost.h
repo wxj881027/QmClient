@@ -12,6 +12,7 @@
 
 #include "online_replay_player.h"
 #include "rank_demo_manifest.h"
+#include "rank_list_controller.h"
 #include "rank_view_timeline.h"
 
 #include <base/str.h>
@@ -33,6 +34,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -44,6 +46,37 @@ class CGameWorld;
 
 namespace qmclient::rank_ghost
 {
+	// 元数据与回合记录一起交接，切换场次或等待地图时不借用上一次回放的时钟。
+	struct SReplayMetadata
+	{
+		IDemoPlayer::CInfo m_Source;
+		bool m_HasRunMarkers;
+		CViewRoundStarts m_RoundStarts;
+
+		SReplayMetadata(const IDemoPlayer::CInfo &Source, bool Imported) :
+			m_Source(Source), m_HasRunMarkers(!Imported && Source.m_NumTimelineMarkers >= 2)
+		{
+		}
+
+		int FirstTick() const { return m_HasRunMarkers ? m_Source.m_aTimelineMarkers[0] : m_Source.m_FirstTick; }
+
+		std::optional<int> RoundProbeTick() const
+		{
+			const int Start = FirstTick();
+			if(Start < 0 || Start >= m_Source.m_LastTick)
+				return std::nullopt;
+			// SetPos 要求传入目标快照的下一刻。
+			return Start + 1;
+		}
+
+		void RecordRoundStart(int Tick, int Start, bool MetadataOnly)
+		{
+			// 缓存只取起跑时的相位，跳转预读到的后续回合不能覆盖它。
+			if(!MetadataOnly || Tick <= FirstTick())
+				m_RoundStarts.Record(Tick, Start);
+		}
+	};
+
 	// 旧版多轨影子放在直属子目录里。清理范围必须留在旧缓存目录内。
 	inline void CleanupLegacyGhosts(IStorage &Storage, const char *pDir)
 	{
@@ -81,7 +114,7 @@ namespace qmclient::rank_ghost
 	}
 }
 
-class CRankGhost : public CComponent, private CDemoPlayer::IListener, private COnlineReplayPlayer::ISource
+class CRankGhost : public CComponent, private COnlineReplayPlayer::ISource
 {
 public:
 	// 查看模式状态快照（供计分板控制条等 UI 读取）
@@ -123,7 +156,13 @@ public:
 	// 供菜单按钮调用：请求当前地图的官方 rank 影子
 	void RequestCurrentMapGhost(int Rank = 1);
 
-	// ===== Rank 1 页面接口 =====
+	// ===== 地图回放页面接口 =====
+	const qmclient::rank_demo::SListSnapshot &ReplayList(const char *pMap, const char *pQuery, const qmclient::rank_demo::SSortState &Sort, const qmclient::rank_demo::SListSelection &Selection);
+	const qmclient::rank_demo::SEntry *ViewedRun() const { return IsViewModeActive() && m_LoadedRun ? &*m_LoadedRun : nullptr; }
+	bool HasAdjacentRun() const { return ViewedRun() && !m_NextRun.empty(); }
+	void SwitchRun(int Direction);
+	void LocateView();
+
 	// 清单加载状态（页面据此显示加载中/失败）
 	enum class EManifestState
 	{
@@ -251,7 +290,7 @@ public:
 	int LoadedGhostCountForEntry(const qmclient::rank_demo::SEntry &Entry) const;
 	// 条目缓存状态查询（路径出参返回可读缓存路径）
 	bool IsEntryDemoCached(const qmclient::rank_demo::SEntry &Entry, char *pDemoPath, size_t DemoPathSize) const;
-	bool IsEntryGhostCached(const qmclient::rank_demo::SEntry &Entry, char *pGhostPath, size_t GhostPathSize) const;
+	qmclient::rank_demo::SReplayFiles ReplayFiles(int Index);
 	// 该条目的影子是否已加载激活
 	bool IsEntryGhostActive(const qmclient::rank_demo::SEntry &Entry) const;
 	// 删除该条目的 demo 与 ghost 缓存（激活中的影子会先卸载）
@@ -292,14 +331,12 @@ private:
 	// 解析期间的状态，定义在 cpp（避免头文件依赖 ghost/snapshot 数据结构）
 	struct SParseState;
 	struct SDemoImport;
-	std::unique_ptr<SDemoImport> m_pImport;
+	std::shared_ptr<SDemoImport> m_pImport;
 	std::shared_ptr<SDemoImport> m_pLoadedImport;
 	void UpdateImport();
 
 	static constexpr const char *MANIFEST_URL = "https://ddnet.org/watch/watchable.jsonl";
 	static constexpr const char *DEMO_URL_PREFIX = "https://ddnet.org/watch/demos";
-	// 每帧最多推进的 demo tick 数，避免长时间阻塞渲染
-	static constexpr int PARSE_TICKS_PER_FRAME = 2500;
 
 	// 本次请求
 	std::string m_PendingMap;
@@ -319,6 +356,12 @@ private:
 	// 索引
 	std::vector<SEntry> m_vEntries;
 	bool m_ManifestLoaded = false;
+	uint64_t m_ManifestGeneration = 0;
+	qmclient::rank_demo::CListCache m_ListCache;
+	std::optional<SEntry> m_LoadedRun;
+	std::string m_PreviousRun;
+	std::string m_NextRun;
+	void UpdateRunNeighbors();
 	int64_t m_ManifestLoadedAt = 0;
 	bool m_ManifestFailed = false;
 	int64_t m_ManifestFailedAt = 0;
@@ -329,11 +372,10 @@ private:
 	std::shared_ptr<IHttpRequest> m_pDemoRequest;
 	char m_aDemoStoragePath[IO_MAX_PATH_LENGTH] = "";
 	char m_aGhostStoragePath[IO_MAX_PATH_LENGTH] = "";
-	// 多轨写出时的当前轨迹文件路径（临时缓冲）
-	char m_aGhostWritePath[IO_MAX_PATH_LENGTH] = "";
-
 	EStage m_Stage = EStage::IDLE;
-	std::unique_ptr<SParseState> m_pParse;
+	std::shared_ptr<SParseState> m_pParse;
+	std::optional<qmclient::rank_ghost::SReplayMetadata> m_PreparedMetadata;
+	std::optional<qmclient::rank_ghost::SReplayMetadata> m_LoadedMetadata;
 
 	// 已加载的 ghost 槽位与对应存储路径（多轨回放为多条）
 	std::vector<int> m_vLoadedSlots;
@@ -354,7 +396,6 @@ private:
 	// 查看模式
 	COnlineReplayPlayer m_ViewPlayer{*this};
 	IDemoPlayer::CInfo m_ViewPlaybackMetadata{};
-	int m_ViewQuadRoundStart = 0;
 	std::optional<SDemoSliceSegment> m_ViewDemoBounds;
 	uint64_t m_ViewGeneration = 0;
 	char m_aViewPlaybackFilename[IO_MAX_PATH_LENGTH] = "";
@@ -394,6 +435,19 @@ private:
 	static constexpr float VIEW_ZOOM_PERSONAL_LIMIT = 10.0f;
 	// 加载完成后自动进入查看模式（Rank 1 页“画面内回放”）
 	bool m_PendingView = false;
+	struct SRunSwitch
+	{
+		vec2 m_Position{};
+		int m_Checkpoint = -1;
+		char m_aName[MAX_NAME_LENGTH] = "";
+		float m_Speed = 1.0f;
+		float m_Zoom = 0.0f;
+		bool m_Playing = false;
+		EViewCameraMode m_Camera = EViewCameraMode::MEMBER;
+	};
+	std::optional<SRunSwitch> m_RunSwitch;
+	void CancelRunSwitch();
+	bool LocateTrack(vec2 Position, const char *pName, int Checkpoint, bool LeadIn);
 
 	// ===== 查看模式时间线：demo 交互事件与地图开关状态 =====
 	// 影子只存了轨迹，demo 浏览器里的交互反馈（锤击/爆炸/伤害指示/世界音效）
@@ -416,12 +470,10 @@ private:
 			int m_Tick;
 			size_t m_FirstItem;
 		};
-		qmclient::rank_ghost::CViewRoundStarts m_RoundStarts;
 		std::vector<SFrame> m_vFrames;
 		std::vector<SRecordedItem> m_vItems;
 	};
 	SRecordedWorld m_RecordedWorld;
-	void RecordViewItems(const CSnapshot &Snapshot, int Tick);
 	// 消息播放游标：全局音效只播一次，状态类消息只保留最后一条
 	size_t m_ViewMessageCursor = 0;
 
@@ -451,23 +503,32 @@ private:
 	STaskProgress TaskProgress() const;
 
 	void StartManifestFetch();
-	void StartDemoFetch();
+	void StartDemoFetch(bool TryBrowser = true);
+	enum class EDemoSource
+	{
+		CACHE,
+		BROWSER,
+		DOWNLOAD,
+	};
+	struct SPrepareJob;
+	struct SManifestJob;
+	std::shared_ptr<SPrepareJob> m_pPrepareJob;
+	std::shared_ptr<SManifestJob> m_pManifestJob;
+	void AbortFetchJobs();
+	void PrepareDemo(const char *pPath, EDemoSource Source);
+	void UpdatePreparedDemo();
 	// 仅下载请求：确保选中场次的 demo 落到精确缓存路径，不经过影子缓存/解析
 	void EnsureDemoOnlyReady();
-	// demo 下载完成后的公共收尾：校验并按请求模式收尾（仅下载 → 提示；影子 → 解析）
-	void FinishDemoFetch(const char *pCandidate);
-	void StartParse();
+	void StartParse(bool MetadataOnly = false);
 	void FinishParse();
+	void LoadCachedGhost();
 
 	// ===== 查看模式时间线：录制 / 缓存 / 回放 =====
-	// 解析时从快照收集交互事件与开关状态
-	void RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int SwitchTeam);
-	// 解析时从 demo 消息流收集终点/检查点成绩与全局音效
-	void RecordViewMessage(int RelTick, EViewMessageType Type, const int *pData, int NumInts);
+
 	// 最近一条不晚于 RelTick 的成绩类消息（终点/检查点）；无则返回 nullptr
 	const SViewMessage *FindLatestViewMessage(EViewMessageType Type, int RelTick) const;
 	// 时间线随影子缓存到 sidecar 文件（.qmevt），重看无需重新解析
-	void WriteViewTimeline();
+	void AdoptTimeline(SParseState &Prepared);
 	bool LoadViewTimeline();
 	bool ViewTimelinePath(char *pBuf, size_t BufSize) const;
 	// 旧缓存缺时间线时后台重放一次回放补齐（不重写影子，不打断查看）
@@ -482,12 +543,11 @@ private:
 	void UpdateDemoStage();
 	void UpdateParseStage();
 
-	bool ParseManifest(const unsigned char *pData, size_t DataSize);
-
 	// 按条目加载缓存：多轨目录优先，其次单文件
-	bool LoadGhostTarget(bool *pHaveTimeline = nullptr);
-	bool LoadGhostFile(const char *pStoragePath);
-	bool LoadGhostGroup(const char *pDir);
+	bool LoadGhostTarget(bool *pHaveTimeline = nullptr, SParseState *pPrepared = nullptr);
+	bool LoadGhostFile(const char *pStoragePath, SParseState *pPrepared = nullptr);
+	bool LoadGhostGroup(const char *pDir, SParseState *pPrepared = nullptr);
+	int LoadTrack(const char *pPath, SParseState *pPrepared);
 	void RegisterLoadedGhost(const char *pStoragePath, int Slot);
 	void UnloadGhost();
 	// 加载成功后的公共收尾：按需进入查看模式
@@ -510,10 +570,6 @@ private:
 	// 请求到达终态（成功/失败/等待地图）后清空目标，避免清单刷新时重放上次请求
 	void ClearPendingRequest();
 	void Echo(const char *pMessage) const;
-
-	// CDemoPlayer::IListener
-	void OnDemoPlayerSnapshot(void *pData, int Size) override;
-	void OnDemoPlayerMessage(void *pData, int Size) override;
 };
 
 #endif

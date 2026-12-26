@@ -7,10 +7,12 @@
 
 #include <game/client/components/qmclient/rank_demo_cache.h>
 #include <game/client/components/qmclient/rank_demo_manifest.h>
+#include <game/client/components/qmclient/rank_ghost_fetch.h>
 
 #include <gtest/gtest.h>
 #include <test/test.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -122,4 +124,77 @@ TEST_F(CQmRankDemoCache, MatchesFileNameCaseInsensitively)
 	WriteDemo(Name);
 
 	EXPECT_TRUE(Find(Entry, nullptr));
+}
+
+namespace
+{
+	class CQmRankDemoGzip : public ::testing::Test
+	{
+	protected:
+		const std::string m_Demo = std::string(150000, 'a') + "end";
+		std::string m_Gzip;
+		std::string m_Output;
+
+		void SetUp() override
+		{
+			z_stream Stream{};
+			ASSERT_EQ(deflateInit2(&Stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, MAX_WBITS + 16, 8, Z_DEFAULT_STRATEGY), Z_OK);
+			std::unique_ptr<z_stream, decltype(&deflateEnd)> pEnd(&Stream, deflateEnd);
+			std::string Input = m_Demo;
+			m_Gzip.resize(deflateBound(&Stream, static_cast<uLong>(Input.size())));
+			Stream.next_in = reinterpret_cast<Bytef *>(Input.data());
+			Stream.avail_in = static_cast<uInt>(Input.size());
+			Stream.next_out = reinterpret_cast<Bytef *>(m_Gzip.data());
+			Stream.avail_out = static_cast<uInt>(m_Gzip.size());
+			ASSERT_EQ(deflate(&Stream, Z_FINISH), Z_STREAM_END);
+			m_Gzip.resize(Stream.total_out);
+		}
+
+		bool Unpack(size_t Limit, bool CancelAfterWrite = false)
+		{
+			size_t Offset = 0;
+			const auto Read = [&](unsigned char *pData, unsigned Size) {
+				const size_t Bytes = std::min<size_t>({Size, 17, m_Gzip.size() - Offset});
+				mem_copy(pData, m_Gzip.data() + Offset, Bytes);
+				Offset += Bytes;
+				return static_cast<unsigned>(Bytes);
+			};
+			const auto Write = [&](const unsigned char *pData, unsigned Size) {
+				m_Output.append(reinterpret_cast<const char *>(pData), Size);
+				return true;
+			};
+			return rank_ghost_fetch::UnpackDemo(Read, Write, [&] { return CancelAfterWrite && !m_Output.empty(); }, Limit);
+		}
+	};
+}
+
+TEST_F(CQmRankDemoGzip, ReassemblesShortReadsAtExactSizeLimit)
+{
+	ASSERT_TRUE(Unpack(m_Demo.size()));
+	EXPECT_EQ(m_Output, m_Demo);
+}
+
+TEST_F(CQmRankDemoGzip, NeverWritesBeyondLimit)
+{
+	EXPECT_FALSE(Unpack(m_Demo.size() - 1));
+	EXPECT_LT(m_Output.size(), m_Demo.size());
+}
+
+TEST_F(CQmRankDemoGzip, RejectsMissingTrailer)
+{
+	m_Gzip.pop_back();
+	EXPECT_FALSE(Unpack(m_Demo.size()));
+}
+
+TEST_F(CQmRankDemoGzip, RejectsTrailingBytes)
+{
+	m_Gzip.push_back('x');
+	EXPECT_FALSE(Unpack(m_Demo.size()));
+}
+
+TEST_F(CQmRankDemoGzip, CancellationStopsBeforeNextWrite)
+{
+	EXPECT_FALSE(Unpack(m_Demo.size(), true));
+	EXPECT_FALSE(m_Output.empty());
+	EXPECT_LT(m_Output.size(), m_Demo.size());
 }

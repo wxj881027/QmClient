@@ -1,3 +1,4 @@
+#include <game/client/components/qmclient/rank_replay_seek.h>
 #include <game/client/components/qmclient/rank_view_camera.h>
 
 #include <gtest/gtest.h>
@@ -103,4 +104,43 @@ TEST(QmRankViewCamera, AlreadyInvalidCenterIsRejectedWithoutRepairingOtherState)
 	EXPECT_FALSE(PanFreeCamera(Center, vec2(1.0f, 2.0f), 1000.0f, 1000));
 	EXPECT_TRUE(std::isnan(Center.x));
 	EXPECT_EQ(Center.y, 256.0f);
+}
+
+TEST(QmRankReplaySeek, WallSeparatesAdjacentRoutesAndOutsideMapIsIgnored)
+{
+	qmclient::rank_ghost::CSeekRegion Region({48, 48}, 8, 8, [](int X, int) { return X != 2; });
+	EXPECT_EQ(Region.Steps(48, 48), 0);
+	EXPECT_EQ(Region.Steps(48, 144), 3);
+	EXPECT_LT(Region.Steps(112, 48), 0);
+	EXPECT_LT(Region.Steps(-1, 48), 0);
+	EXPECT_LT(Region.Steps(48, 256), 0);
+}
+
+TEST(QmRankReplaySeek, CheckpointDisambiguatesRepeatedPassesAndNameOnlyWinsReachableMatches)
+{
+	using namespace qmclient::rank_ghost;
+	CSeekRegion Region({48, 48}, 8, 8, [](int X, int) { return X != 2; });
+	SSeekMatch Match;
+	Match.Consider(Region, 48, 48, 0, 100, false, 2, 1);
+	Match.Consider(Region, 50, 48, 0, 300, false, 2, 2);
+	Match.Consider(Region, 112, 48, 1, 400, true, 2, 2);
+	EXPECT_EQ(Match.m_Tick, 300);
+	EXPECT_EQ(Match.m_Member, 0);
+	Match.Consider(Region, 48, 80, 1, 500, true, 2, 2);
+	EXPECT_EQ(Match.m_Member, 1);
+	EXPECT_EQ(Match.m_Tick, 500);
+}
+
+TEST(QmRankReplaySeek, BlockBoundariesSkipDistantSamplesWithoutLosingCheckpoint)
+{
+	using namespace qmclient::rank_ghost;
+	CSeekRegion Region({48, 48}, 500, 500, [](int, int) { return true; });
+	CTrackIndex Index;
+	for(int i = 0; i < CTrackIndex::BLOCK_SIZE; ++i)
+		Index.Append(i, 5000, 5000, 4);
+	Index.Append(CTrackIndex::BLOCK_SIZE, 48, 48, 4);
+	ASSERT_EQ(Index.Blocks().size(), 2u);
+	EXPECT_FALSE(Index.Blocks()[0].Overlaps(Region));
+	EXPECT_TRUE(Index.Blocks()[1].Overlaps(Region));
+	EXPECT_EQ(Index.Blocks()[1].m_Checkpoint, 4);
 }

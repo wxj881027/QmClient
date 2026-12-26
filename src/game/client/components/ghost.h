@@ -16,6 +16,7 @@
 #include <game/client/components/qmclient/ghost_render.h>
 #include <game/client/components/qmclient/local_world.h>
 #include <game/client/components/qmclient/online_replay_player.h>
+#include <game/client/components/qmclient/rank_replay_seek.h>
 #include <game/client/render.h>
 
 #include <array>
@@ -140,7 +141,9 @@ private:
 	// CFreezeBars::RenderBarAt 负责。
 	using TManualFreezeSpans = std::array<std::vector<SGhostFreezeSpan>, MAX_ACTIVE_GHOSTS>;
 	TManualFreezeSpans m_aManualFreezeSpans;
-	bool BuildManualFreezeSpans(const std::array<bool, MAX_ACTIVE_GHOSTS> &aSlots, TManualFreezeSpans &aFreezeSpans) const;
+	using TManualIndices = std::array<qmclient::rank_ghost::CTrackIndex, MAX_ACTIVE_GHOSTS>;
+	TManualIndices m_aManualIndices;
+	bool BuildManualIndices(const std::array<bool, MAX_ACTIVE_GHOSTS> &aSlots, TManualFreezeSpans &aFreezeSpans, TManualIndices &aIndices) const;
 
 	char m_aTmpFilename[IO_MAX_PATH_LENGTH] = "";
 
@@ -251,7 +254,8 @@ public:
 	// 任意回放 tick 的轨迹位置（线性插值）。影子机关按射击时刻查询目标，
 	// 不能只拿当前帧位置反推过去。
 	bool GetManualRenderPosAtTick(int Slot, int Tick, vec2 *pOut) const;
-	int ClosestManualTick(int Slot, vec2 Position, float &BestDistance) const;
+	void MatchManualTrack(int Slot, int Member, const qmclient::rank_ghost::CSeekRegion &Region, bool SameName, int Checkpoint, qmclient::rank_ghost::SSeekMatch &Match) const;
+	int ManualCheckpoint(int Slot) const;
 	// 槽位虚影的所有者名字（ghost 文件头）
 	bool GetGhostPlayer(int Slot, char *pBuf, size_t BufSize) const
 	{
@@ -280,6 +284,7 @@ public:
 	// 只校验文件头、地图和 CRC，不占用槽位，也不改动当前已加载影子。
 	bool CanLoad(const char *pFilename);
 	int Load(const char *pFilename);
+	int LoadPrepared(const char *pFilename, const char *pOwner, const CGhostSkin &Skin, int StartTick, CGhostPath &&Path);
 	int Load(const CMenus::CGhostItem &Item);
 	void RestoreUnsavedBest(std::vector<CMenus::CGhostItem> &vRows) const { m_PersonalBest.RestoreRow(vRows); }
 	bool IsUnsavedBest(const CMenus::CGhostItem &Item) const;

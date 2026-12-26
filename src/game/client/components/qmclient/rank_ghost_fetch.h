@@ -1,16 +1,43 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_RANK_GHOST_FETCH_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_RANK_GHOST_FETCH_H
 
-// rank_ghost 拉取阶段的内部接口。
-// demo 校验同时被拉取收尾与“仅下载回放”路径使用，因此单独暴露。
-// 只被 rank_ghost.cpp 与 rank_ghost_fetch.cpp 使用，不进入公开头文件。
+#include <zlib.h>
 
-class IStorage;
+#include <array>
+#include <cstddef>
+#include <memory>
 
 namespace rank_ghost_fetch
 {
-	// 校验缓存文件是否为有效 demo。文件是 gzip 时，会在原路径解包为 demo。
-	bool ValidateOrUnpackDemo(IStorage *pStorage, const char *pStoragePath);
+	// 固定缓冲区保证内存占用与回放长度无关。只接受完整的单个 gzip 流。
+	template<typename TRead, typename TWrite, typename TCancelled>
+	bool UnpackDemo(TRead Read, TWrite Write, TCancelled Cancelled, size_t Limit)
+	{
+		std::array<unsigned char, 64 * 1024> aInput;
+		std::array<unsigned char, 64 * 1024> aOutput;
+		z_stream Stream{};
+		if(inflateInit2(&Stream, MAX_WBITS + 16) != Z_OK)
+			return false;
+		std::unique_ptr<z_stream, decltype(&inflateEnd)> pEnd(&Stream, inflateEnd);
+		while(!Cancelled())
+		{
+			if(!Stream.avail_in)
+			{
+				Stream.avail_in = Read(aInput.data(), static_cast<unsigned>(aInput.size()));
+				Stream.next_in = aInput.data();
+			}
+			Stream.next_out = aOutput.data();
+			Stream.avail_out = static_cast<unsigned>(aOutput.size());
+			const int Status = inflate(&Stream, Z_NO_FLUSH);
+			const auto Bytes = static_cast<unsigned>(aOutput.size()) - Stream.avail_out;
+			if((Status != Z_OK && Status != Z_STREAM_END) || Bytes > Limit || (Bytes && !Write(aOutput.data(), Bytes)))
+				return false;
+			Limit -= Bytes;
+			if(Status == Z_STREAM_END)
+				return Stream.total_out > 0 && !Stream.avail_in && Read(aInput.data(), 1) == 0;
+		}
+		return false;
+	}
 }
 
 #endif

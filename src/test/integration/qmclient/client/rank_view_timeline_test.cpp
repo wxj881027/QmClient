@@ -248,6 +248,46 @@ TEST(RankViewTimeline, MovingWaterFollowsSourceRoundAcrossSeeksWithoutChangingCa
 	EXPECT_EQ(Starts.At(99, 50), 50);
 }
 
+TEST(RankViewTimeline, CachedReplayProbesItsOwnStartWithoutChangingSourceBounds)
+{
+	IDemoPlayer::CInfo Info{};
+	Info.m_FirstTick = 100;
+	Info.m_LastTick = 900;
+	Info.m_NumTimelineMarkers = 2;
+	Info.m_aTimelineMarkers[0] = 250;
+	Info.m_aTimelineMarkers[1] = 750;
+	SReplayMetadata Official(Info, false);
+	EXPECT_EQ(Official.FirstTick(), 250);
+	EXPECT_EQ(Official.RoundProbeTick(), 251);
+	EXPECT_EQ(Official.m_Source.m_FirstTick, 100);
+	EXPECT_EQ(Official.m_Source.m_LastTick, 900);
+	Official.RecordRoundStart(245, 115, true);
+	Official.RecordRoundStart(251, 251, true);
+	EXPECT_EQ(Official.m_RoundStarts.At(260, 0), 115);
+
+	SReplayMetadata Imported(Info, true);
+	EXPECT_EQ(Imported.FirstTick(), 100);
+	EXPECT_EQ(Imported.RoundProbeTick(), 101);
+	EXPECT_EQ(Imported.m_RoundStarts.At(260, 0), 0);
+	Imported.RecordRoundStart(100, 85, false);
+	Imported.RecordRoundStart(251, 251, false);
+	EXPECT_EQ(Imported.m_RoundStarts.At(260, 0), 251);
+	EXPECT_EQ(Imported.m_RoundStarts.At(250, 0), 85);
+}
+
+TEST(RankViewTimeline, CachedReplaySkipsUnseekableStartAndUsesWholeDemoWithoutMarkers)
+{
+	IDemoPlayer::CInfo Info{};
+	Info.m_FirstTick = 42;
+	Info.m_LastTick = 120;
+	EXPECT_EQ(SReplayMetadata(Info, false).RoundProbeTick(), 43);
+	Info.m_NumTimelineMarkers = 2;
+	Info.m_aTimelineMarkers[0] = -1;
+	EXPECT_FALSE(SReplayMetadata(Info, false).RoundProbeTick());
+	Info.m_aTimelineMarkers[0] = Info.m_LastTick;
+	EXPECT_FALSE(SReplayMetadata(Info, false).RoundProbeTick());
+}
+
 TEST(RankViewTimeline, MovingWaterReadsRoundStartsFromBothDemoProtocols)
 {
 	CSnapshotBuilder Builder;

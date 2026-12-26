@@ -246,3 +246,14 @@ TEST(QmRankDemoManifest, TeamRecordMergeRetainsSimilarMembersAndSkipsExactDuplic
 	EXPECT_EQ(Collected[0].m_Ts, 30);
 	EXPECT_EQ(Collected[0].m_Demo, "team.demo.gz");
 }
+
+TEST(QmRankDemoManifest, IdentifiesKeptRunsWithoutMarkingOlderManifestsAsHistory)
+{
+	const std::string Manifest = R"({"status":"ok","map":"Map","rank":2,"kept":true,"demo":"history.demo.gz"}
+{"status":"ok","map":"Map","rank":2,"demo":"current.demo.gz"})";
+	std::vector<qmclient::rank_demo::SEntry> vEntries;
+	ASSERT_TRUE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Manifest.data()), Manifest.size(), vEntries));
+	ASSERT_EQ(vEntries.size(), 2u);
+	EXPECT_TRUE(vEntries[0].m_Kept);
+	EXPECT_FALSE(vEntries[1].m_Kept);
+}

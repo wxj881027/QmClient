@@ -35,6 +35,7 @@
 #include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/collision.h>
 #include <game/gamecore.h>
 #include <game/localization.h>
 #include <game/mapitems.h>
@@ -51,35 +52,6 @@
 namespace
 {
 	using qmclient::rank_demo::ListCacheFiles;
-
-	// 已有缓存不含回合起点。只在查看入口读一次起跑标记附近的快照。
-	class CQuadRoundListener final : public CDemoPlayer::IListener
-	{
-		CDemoPlayer &m_Player;
-		int m_StartTick;
-
-	public:
-		int m_RoundStart = 0;
-
-		CQuadRoundListener(CDemoPlayer &Player, int StartTick) :
-			m_Player(Player), m_StartTick(StartTick)
-		{
-			m_Player.SetListener(this);
-		}
-		~CQuadRoundListener() override
-		{
-			m_Player.SetListener(nullptr);
-			m_Player.Stop();
-		}
-		void OnDemoPlayerMessage(void *, int) override {}
-		void OnDemoPlayerSnapshot(void *pData, int) override
-		{
-			if(m_Player.BaseInfo()->m_CurrentTick > m_StartTick)
-				return;
-			if(const auto Start = QmReplayRoundStart(*static_cast<const CSnapshot *>(pData), m_Player.IsSixup()))
-				m_RoundStart = *Start;
-		}
-	};
 }
 
 bool CRankGhost::ViewGhostFile(const char *pFilename)
@@ -150,27 +122,14 @@ try
 	IDemoPlayer::CInfo Info{};
 	bool HaveMetadata = false;
 	int SourceFirstTick = -1, SourceLastTick = -1;
-	m_ViewQuadRoundStart = 0;
-	// /pg 没有源录像，继续使用轨迹时间。独立播放器不改在线快照和全局帧时钟。
-	if(m_aLoadedReplayFilename[0] != '\0')
+	// 源录像与移动水的回合起点由同一个后台任务提供，练习组仍按轨迹范围播放。
+	if(m_aLoadedReplayFilename[0] != '\0' && m_LoadedMetadata)
 	{
-		auto pContext = std::make_unique<SParseContext>();
-		auto pMetadata = std::make_unique<CDemoPlayer>(&pContext->m_Delta, &pContext->m_DeltaSixup, false, nullptr, CDemoPlayer::ETimeMode::UNCACHED);
-		if(pMetadata->Load(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, false) != -1)
-		{
-			Info = *pMetadata->BaseInfo();
-			SourceFirstTick = Info.m_FirstTick;
-			SourceLastTick = Info.m_LastTick;
-			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
-				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
-			HaveMetadata = true;
-			CQuadRoundListener Listener(*pMetadata, Info.m_FirstTick);
-			if(Info.m_FirstTick >= 0 && Info.m_FirstTick < Info.m_LastTick && m_RecordedWorld.m_RoundStarts.Bytes() == 0)
-			{
-				if(pMetadata->SetPos(Info.m_FirstTick + 1))
-					m_ViewQuadRoundStart = Listener.m_RoundStart;
-			}
-		}
+		Info = m_LoadedMetadata->m_Source;
+		SourceFirstTick = Info.m_FirstTick;
+		SourceLastTick = Info.m_LastTick;
+		Info.m_FirstTick = m_LoadedMetadata->FirstTick();
+		HaveMetadata = true;
 	}
 	COnlineReplayMembers Members;
 	Members.Reset(m_vLoadedSlots.size());
@@ -232,37 +191,26 @@ try
 	m_vViewGuns = std::move(vGuns);
 	m_vViewPlasmas = std::move(vPlasmas);
 	m_ViewGunTick = -1;
-	// 只在父集登记会话状态；播放链（CGhost 独立时钟 + CRankGhost 事件派发）
-	// 保持原样，Rank 1 与练习组回放的观感完全一致。
-	if(Client()->State() == IClient::STATE_ONLINE)
+	// 首次查看按服务器位置提前一秒。切换场次时使用点击时的回放镜头，不套用服务器时钟。
+	if(m_RunSwitch)
 	{
-		const auto &Snap = GameClient()->m_Snap;
-		const int Focus = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
-		const bool Follow = Focus >= 0 && Focus < MAX_CLIENTS && Snap.m_aCharacters[Focus].m_Active;
-		const vec2 Position = Follow ? GameClient()->m_aClients[Focus].m_RenderPos : GameClient()->m_Camera.m_Center;
-		float BestDistance = std::numeric_limits<float>::max();
-		bool FoundName = false;
-		int BestTick = 0;
-		int BestMember = 0;
-		for(int i = 0; i < (int)m_vLoadedSlots.size(); ++i)
+		const auto Switch = *m_RunSwitch;
+		m_RunSwitch.reset();
+		if(!LocateTrack(Switch.m_Position, Switch.m_aName, Switch.m_Checkpoint, false))
+			ViewSelectMember(0);
+		Ghost.ManualSetSpeed(Switch.m_Speed);
+		Ghost.ManualSetPlaying(Switch.m_Playing);
+		ViewSetZoomPersonal(Switch.m_Zoom);
+		if(Switch.m_Camera == EViewCameraMode::ALL_MEMBERS)
+			ViewSetCameraMode(Switch.m_Camera);
+		else if(Switch.m_Camera == EViewCameraMode::FREE)
 		{
-			char aName[MAX_NAME_LENGTH];
-			const bool SameName = Follow && Ghost.GetGhostPlayer(m_vLoadedSlots[i], aName, sizeof(aName)) && str_comp(aName, GameClient()->m_aClients[Focus].m_aName) == 0;
-			if(FoundName && !SameName)
-				continue;
-			if(SameName && !FoundName)
-				BestDistance = std::numeric_limits<float>::max();
-			const int Tick = Ghost.ClosestManualTick(m_vLoadedSlots[i], Position, BestDistance);
-			if(Tick >= 0)
-			{
-				FoundName = SameName;
-				BestTick = Tick;
-				BestMember = i;
-			}
+			ViewSetCameraMode(Switch.m_Camera);
+			m_ViewFreeCameraCenter = Switch.m_Position;
 		}
-		ViewSelectMember(BestMember);
-		Ghost.ManualSeek(std::max(0, BestTick - Client()->GameTickSpeed()));
 	}
+	else
+		LocateView();
 	GameClient()->m_LocalWorld.BeginViewSession((int)m_vLoadedSlots.size());
 	GameClient()->m_Spectator.OnReset();
 	// 快捷键与回放面板都要求菜单关闭：从“查看回放”按钮进来时菜单还开着，
@@ -384,6 +332,7 @@ void CRankGhost::EndViewSessionState()
 
 void CRankGhost::ViewStop()
 {
+	CancelRunSwitch();
 	m_PendingView = false;
 	if(m_pLoadedImport)
 	{
@@ -401,13 +350,13 @@ void CRankGhost::ViewStop()
 // ===== 查看模式时间线：录制 / 缓存 / 回放 =====
 
 // 从解析中的快照收集交互事件与开关状态（run 区间内，tick 已转为相对值）
-void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int SwitchTeam)
+void CRankGhost::SParseState::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int SwitchTeam)
 {
 	const int NumItems = pSnapshot->NumItems();
 	for(int i = 0; i < NumItems; i++)
 	{
 		int Type = pSnapshot->GetItemType(i);
-		if(m_pParse->m_Context.m_pPlayer->IsSixup())
+		if(m_Context.m_pPlayer->IsSixup())
 		{
 			switch(Type)
 			{
@@ -452,15 +401,15 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 				if(((unsigned)pState->m_aStatus[j / 32] >> (j % 32)) & 1)
 					Record.m_aStatus[j / 32] |= 1u << (j % 32);
 			}
-			if(!m_pParse->m_vSwitchStates.empty())
+			if(!m_vSwitchStates.empty())
 			{
-				const SViewSwitchState &Last = m_pParse->m_vSwitchStates.back();
+				const SViewSwitchState &Last = m_vSwitchStates.back();
 				if(Last.m_HighestSwitchNumber == Record.m_HighestSwitchNumber &&
 					Last.m_Team == Record.m_Team &&
 					mem_comp(Last.m_aStatus, Record.m_aStatus, sizeof(Record.m_aStatus)) == 0)
 					continue;
 			}
-			m_pParse->m_vSwitchStates.push_back(Record);
+			m_vSwitchStates.push_back(Record);
 			continue;
 		}
 
@@ -471,7 +420,7 @@ void CRankGhost::RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int
 		Event.m_Type = Type;
 		mem_zero(Event.m_aData, sizeof(Event.m_aData));
 		mem_copy(Event.m_aData, pItem->Data(), NumInts * sizeof(int));
-		m_pParse->m_vEvents.push_back(Event);
+		m_vEvents.push_back(Event);
 	}
 }
 
@@ -495,36 +444,34 @@ bool CRankGhost::ViewTimelinePath(char *pBuf, size_t BufSize) const
 	return false;
 }
 
-void CRankGhost::WriteViewTimeline()
+void CRankGhost::SParseState::PrepareTimeline()
 try
 {
-	if(m_vViewEvents.empty() && m_vViewSwitchStates.empty() && m_vViewMessages.empty())
+	auto pOutput = std::make_unique<demo_output::CTransaction>();
+	if(!pOutput->Prepare(*m_pStorage, m_TimelinePath.c_str()))
 		return;
-	char aPath[IO_MAX_PATH_LENGTH];
-	demo_output::CTransaction Output;
-	if(!ViewTimelinePath(aPath, sizeof(aPath)) || !Output.Prepare(*Storage(), aPath))
-		return;
-	std::unique_ptr<void, decltype(&io_close)> pFile(io_open(Output.Filename(), IOFLAG_WRITE), io_close);
+	std::unique_ptr<void, decltype(&io_close)> pFile(io_open(pOutput->Filename(), IOFLAG_WRITE), io_close);
 	if(!pFile)
-	{
-		log_error("rank_ghost", "failed to open view timeline '%s'", aPath);
 		return;
-	}
-
-	const bool Written = qmclient::rank_ghost::WriteViewTimeline(pFile.get(), m_vViewEvents, m_vViewSwitchStates, m_vViewMessages) &&
+	const bool Written = qmclient::rank_ghost::WriteViewTimeline(pFile.get(), m_vEvents, m_vSwitchStates, m_vMessages) &&
 			     io_flush(pFile.get()) == 0 && io_error(pFile.get()) == 0;
 	const bool Closed = io_close(pFile.release()) == 0;
-	if(!Written || !Closed || !Output.Publish())
-	{
-		log_error("rank_ghost", "failed to publish view timeline '%s'", aPath);
-		return;
-	}
-	log_info("rank_ghost", "view timeline written: %d events, %d switch states, %d messages ('%s')",
-		(int)m_vViewEvents.size(), (int)m_vViewSwitchStates.size(), (int)m_vViewMessages.size(), aPath);
+	if(Written && Closed)
+		m_pTimeline = std::move(pOutput);
 }
 catch(const std::exception &Exception)
 {
-	log_error("rank_ghost", "failed to publish view timeline: %s", Exception.what());
+	log_error("rank_ghost", "failed to prepare view timeline: %s", Exception.what());
+}
+
+void CRankGhost::AdoptTimeline(SParseState &Prepared)
+{
+	m_vViewEvents = std::move(Prepared.m_vEvents);
+	m_vViewSwitchStates = std::move(Prepared.m_vSwitchStates);
+	m_vViewMessages = std::move(Prepared.m_vMessages);
+	m_ViewLastTick = -1;
+	m_ViewMessageCursor = m_ViewEventCursor = 0;
+	m_ViewAppliedSwitch = -1;
 }
 
 bool CRankGhost::LoadViewTimeline()
@@ -587,7 +534,7 @@ void CRankGhost::UpdateViewTimeline()
 	const int CurTick = pGhost->ManualPlaybackTick();
 	// 静态机关沿用绝对 tick，移动水单独减去录像自身的回合起点。
 	const int MechanismTick = m_ViewPlaybackMetadata.m_FirstTick + CurTick;
-	const int RoundStart = m_RecordedWorld.m_RoundStarts.At(MechanismTick, m_ViewQuadRoundStart);
+	const int RoundStart = m_LoadedMetadata ? m_LoadedMetadata->m_RoundStarts.At(MechanismTick, 0) : 0;
 	GameClient()->m_MovingTilesBackground.SetViewPlaybackTime(EnvelopeStateTime::GhostQuadSeconds(RoundStart, MechanismTick, pGhost->ManualRenderIntra()));
 	if(CurTick < m_ViewLastTick)
 	{
@@ -953,4 +900,101 @@ bool CRankGhost::ViewFocus(vec2 *pOut) const
 		return false;
 	const int Idx = std::clamp(m_ViewSelected, 0, (int)m_vLoadedSlots.size() - 1);
 	return GameClient()->m_Ghost.GetManualRenderPos(m_vLoadedSlots[Idx], pOut);
+}
+
+void CRankGhost::UpdateRunNeighbors()
+{
+	m_NextRun.clear();
+	m_PreviousRun.clear();
+	if(!m_LoadedRun)
+		return;
+	std::vector<SEntry> vRuns;
+	qmclient::rank_demo::CollectRankEntries(m_vEntries, m_LoadedRun->m_Map.c_str(), 1, vRuns, qmclient::rank_demo::TOP_RANK);
+	m_PreviousRun = qmclient::rank_demo::AdjacentRun(vRuns, m_LoadedRun->m_Demo, -1);
+	m_NextRun = qmclient::rank_demo::AdjacentRun(vRuns, m_LoadedRun->m_Demo, 1);
+}
+
+void CRankGhost::CancelRunSwitch()
+{
+	if(m_RunSwitch)
+		AbortTask();
+}
+
+void CRankGhost::SwitchRun(int Direction)
+{
+	if(!HasAdjacentRun() || IsBusy() || m_RunSwitch || m_UnloadPending || Client()->State() != IClient::STATE_ONLINE)
+		return;
+	const auto &Ghost = GameClient()->m_Ghost;
+	if(Ghost.FreeSlots() == 0)
+	{
+		Echo(Localize("Rank ghost: some tees were not loaded (not enough ghost slots)"));
+		return;
+	}
+	SRunSwitch Switch;
+	Switch.m_Speed = Ghost.ManualSpeed();
+	Switch.m_Playing = Ghost.ManualPlaying();
+	Switch.m_Camera = m_ViewCameraMode;
+	Switch.m_Zoom = m_ViewZoomPersonal;
+	if(!ViewFreeCameraCenter(&Switch.m_Position) && !ViewFocus(&Switch.m_Position))
+		Switch.m_Position = GameClient()->m_Camera.m_Center;
+	if(m_ViewCameraMode == EViewCameraMode::MEMBER && m_ViewSelected >= 0 && m_ViewSelected < (int)m_vLoadedSlots.size())
+	{
+		Switch.m_Checkpoint = Ghost.ManualCheckpoint(m_vLoadedSlots[m_ViewSelected]);
+		ViewMemberName(m_ViewSelected, Switch.m_aName, sizeof(Switch.m_aName));
+	}
+
+	// 方向按钮显式请求切换。列表里的普通下载仍需玩家再次点查看。
+	StartPendingLookup((Direction < 0 ? m_PreviousRun : m_NextRun).c_str(), EPendingMode::GHOST);
+	if(m_StartPending)
+	{
+		m_PendingView = true;
+		m_RunSwitch = Switch;
+	}
+}
+
+void CRankGhost::LocateView()
+{
+	if(!IsViewModeActive() || Client()->State() != IClient::STATE_ONLINE || m_RunSwitch)
+		return;
+	const auto &Snap = GameClient()->m_Snap;
+	const int Focus = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
+	const bool Follow = Focus >= 0 && Focus < MAX_CLIENTS && Snap.m_aCharacters[Focus].m_Active;
+	const vec2 Position = Follow ? GameClient()->m_aClients[Focus].m_RenderPos : GameClient()->m_Camera.m_Center;
+	LocateTrack(Position, Follow ? GameClient()->m_aClients[Focus].m_aName : "", -1, true);
+}
+
+bool CRankGhost::LocateTrack(vec2 Position, const char *pName, int Checkpoint, bool LeadIn)
+{
+	const auto &Collision = *GameClient()->Collision();
+	if(!Collision.GameLayer())
+		return false;
+	const auto Passable = [&](int X, int Y) {
+		const int Index = Y * Collision.GetWidth() + X;
+		const int Tile = Collision.GetTileIndex(Index);
+		const int Front = Collision.GetFrontTileIndex(Index);
+		if(Tile == TILE_SOLID || Tile == TILE_NOHOOK || Tile == TILE_DEATH || Front == TILE_DEATH || Tile == TILE_STOPA || Front == TILE_STOPA)
+			return false;
+		const auto *pTele = Collision.TeleLayer();
+		const int Type = pTele ? pTele[Index].m_Type : TILE_AIR;
+		return Type != TILE_TELEIN && Type != TILE_TELEINEVIL && Type != TILE_TELECHECKIN && Type != TILE_TELECHECKINEVIL;
+	};
+	const qmclient::rank_ghost::CSeekRegion Region(Position, Collision.GetWidth(), Collision.GetHeight(), Passable);
+	if(Checkpoint < 0 && Position.x >= 0 && Position.y >= 0 && Position.x < Collision.GetWidth() * 32.0f && Position.y < Collision.GetHeight() * 32.0f)
+	{
+		const int Tile = Collision.GetPureMapIndex(Position);
+		Checkpoint = std::max(Collision.IsTimeCheckpoint(Tile), Collision.IsFrontTimeCheckpoint(Tile));
+	}
+	qmclient::rank_ghost::SSeekMatch Match;
+	auto &Ghost = GameClient()->m_Ghost;
+	for(int i = 0; i < (int)m_vLoadedSlots.size(); ++i)
+	{
+		char aName[MAX_NAME_LENGTH];
+		const bool SameName = *pName && Ghost.GetGhostPlayer(m_vLoadedSlots[i], aName, sizeof(aName)) && str_comp(aName, pName) == 0;
+		Ghost.MatchManualTrack(m_vLoadedSlots[i], i, Region, SameName, Checkpoint, Match);
+	}
+	if(Match.m_Tick < 0)
+		return false;
+	ViewSelectMember(Match.m_Member);
+	Ghost.ManualSeek(std::max(0, Match.m_Tick - (LeadIn ? Client()->GameTickSpeed() : 0)));
+	return true;
 }

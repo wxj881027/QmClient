@@ -3095,7 +3095,7 @@ static void FormatRankTimeHms(float Seconds, char *pBuf, size_t BufSize)
 		str_format(pBuf, BufSize, "%dm%02ds", Minutes, Secs);
 }
 
-// Rank 1 页面：列出当前地图的官方预生成回放（solo / team rank 1），
+// 地图回放页面：展示官方清单里的个人和团队前五名，
 // 每条可下载回放、一键转影子对照跑图，或在确认断线后播放回放。
 void CMenus::RenderRankDemo(CUIRect MainView)
 {
@@ -3133,7 +3133,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	static CButtonContainer s_RefreshButton;
 	static CButtonContainer s_DirectoryButton;
 	ui_widget::SListToolbarOptions ToolbarOptions;
-	ToolbarOptions.m_pPlaceholder = Localize("Search maps for Rank 1 replays ...");
+	ToolbarOptions.m_pPlaceholder = Localize("Search");
 	ToolbarOptions.m_pRefreshButton = &s_RefreshButton;
 	ToolbarOptions.m_pFolderButton = &s_DirectoryButton;
 	const ui_widget::SListToolbarResult Toolbar = ui_widget::ListToolbar(ui_widget::ControlContext(Ui()), &m_RankSearchInput, View, ToolbarOptions);
@@ -3243,13 +3243,9 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 
 	View.Draw(ColorRGBA(0, 0, 0, 0.15f), 0, 0);
 
-	constexpr int RANK_SEARCH_DISPLAY_LIMIT = 100;
 	const char *pMapName = Client()->GetCurrentMap();
 	const bool Searching = m_RankSearchInput.GetString()[0] != '\0';
-	std::vector<qmclient::rank_demo::SEntry> vCollected = Searching ? RankGhost.CollectSearchEntries(m_RankSearchInput.GetString(), 1) : RankGhost.CollectRankEntries(pMapName, 1);
-	// 排序作用于全部匹配项，搜索截断只限制最终展示条数；选中项按 demo 身份回填。
-	const qmclient::rank_demo::SListSnapshot Snapshot = qmclient::rank_demo::BuildRankListSnapshot(
-		std::move(vCollected), s_SortState, Searching ? RANK_SEARCH_DISPLAY_LIMIT : 0, s_Selection);
+	const auto &Snapshot = RankGhost.ReplayList(pMapName, m_RankSearchInput.GetString(), s_SortState, s_Selection);
 	const std::vector<qmclient::rank_demo::SEntry> &vEntries = Snapshot.m_vEntries;
 	const int NumEntries = (int)vEntries.size();
 	// 行距只留半档；视口按可用高度收敛到整数行（同影子列表），不随条目数收高度。
@@ -3262,13 +3258,13 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	for(int i = 0; i < NumEntries; i++)
 	{
 		const qmclient::rank_demo::SEntry *pEntry = &vEntries[i];
-		// 行 ID 必须逐帧稳定：vEntries 每帧重建、元素地址会漂移，用指针作 ID
-		// 会让悬停高亮闪烁，这里改用序号。
+		// 排序或刷新会替换条目数组，交互 ID 使用行号。
 		const CListboxItem Item = s_ListBox.DoNextItem((const void *)(size_t)(i + 1));
 		if(!Item.m_Visible)
 			continue;
 
-		const bool Active = RankGhost.IsEntryGhostActive(*pEntry);
+		const int LoadedCount = RankGhost.LoadedGhostCountForEntry(*pEntry);
+		const bool Active = LoadedCount > 0;
 		const bool TeamEntry = qmclient::rank_demo::IsTeamEntry(*pEntry);
 
 		// 行配色与影子列表统一：激活金色、队伍浅蓝、单人默认白
@@ -3312,14 +3308,10 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 				SLabelProperties Props;
 				Props.m_MaxWidth = Cell.w;
 				Props.m_EllipsisAtEnd = true;
-				// 搜索模式：结果来自不同地图，前置地图名便于区分
-				if(Searching)
-				{
-					str_format(aBuf, sizeof(aBuf), "[%s] %s", pEntry->m_Map.c_str(), pEntry->m_Names.c_str());
-					Ui()->DoLabel(&Cell, aBuf, ui_token::font::BODY, TEXTALIGN_ML, Props);
-				}
-				else
-					Ui()->DoLabel(&Cell, pEntry->m_Names.c_str(), ui_token::font::BODY, TEXTALIGN_ML, Props);
+				const char *pHistory = pEntry->m_Kept ? Localize("History") : "";
+				str_format(aBuf, sizeof(aBuf), "%s%s#%d  %s%s%s%s", pHistory, pEntry->m_Kept ? " " : "", pEntry->m_Rank,
+					Searching ? "[" : "", Searching ? pEntry->m_Map.c_str() : "", Searching ? "] " : "", pEntry->m_Names.c_str());
+				Ui()->DoLabel(&Cell, aBuf, ui_token::font::BODY, TEXTALIGN_ML, Props);
 			}
 			else if(Id == COL_TIME)
 			{
@@ -3363,21 +3355,24 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 					const char *pState = Localize("Not downloaded");
 					if(Active)
 					{
-						const int Count = RankGhost.LoadedGhostCountForEntry(*pEntry);
-						if(Count > 1)
+						if(LoadedCount > 1)
 						{
-							str_format(aBuf, sizeof(aBuf), Localize("Ghost active (%d)"), Count);
+							str_format(aBuf, sizeof(aBuf), Localize("Ghost active (%d)"), LoadedCount);
 							pState = aBuf;
 						}
 						else
 							pState = Localize("Ghost active");
 					}
-					else if(RankGhost.IsEntryGhostCached(*pEntry, aBuf, sizeof(aBuf)))
-						pState = Localize("Ghost ready");
-					else if(RankGhost.IsEntryDemoCached(*pEntry, aBuf, sizeof(aBuf)))
-						pState = Localize("Replay downloaded");
-					else if(RankGhost.IsDemoDownloadQueued(pEntry->m_Demo.c_str()))
-						pState = Localize("Task running ...");
+					else
+					{
+						const auto Files = RankGhost.ReplayFiles(i);
+						if(Files.m_Ghost)
+							pState = Localize("Ghost ready");
+						else if(Files.m_Demo)
+							pState = Localize("Replay downloaded");
+						else if(RankGhost.IsDemoDownloadQueued(pEntry->m_Demo.c_str()))
+							pState = Localize("Task running ...");
+					}
 					SLabelProperties StateProps;
 					StateProps.m_MaxWidth = Cell.w;
 					StateProps.m_EllipsisAtEnd = true;
@@ -3406,7 +3401,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		else if(ManifestState == CRankGhost::EManifestState::FAILED)
 			pStatusText = Localize("Replay list: failed to load, press Refresh to retry");
 		else if(ManifestState == CRankGhost::EManifestState::READY)
-			pStatusText = Busy ? Localize("Task running ...") : (Searching ? Localize("No matching Rank 1 replay") : Localize("No Rank 1 replay for the current map (not generated by the official service yet)"));
+			pStatusText = Busy ? Localize("Task running ...") : Localize("No results");
 		char aTaskBuf[128];
 		if(RankGhost.DescribeTask(aTaskBuf, sizeof(aTaskBuf)))
 			pStatusText = aTaskBuf;
@@ -3429,7 +3424,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		const qmclient::rank_demo::SEntry &Entry = vEntries[SelectedIndex];
 
 		char aDemoPath[IO_MAX_PATH_LENGTH];
-		const bool DemoCached = RankGhost.IsEntryDemoCached(Entry, aDemoPath, sizeof(aDemoPath));
+		const bool DemoCached = RankGhost.ReplayFiles(SelectedIndex).m_Demo;
 		const bool GhostActive = RankGhost.IsEntryGhostActive(Entry);
 		CRankGhost::EEntryTaskPhase EntryTaskPhase = CRankGhost::EEntryTaskPhase::NONE;
 		int EntryTaskPercent = 0;
@@ -3486,7 +3481,8 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		static CButtonContainer s_PlayButton;
 		{
 			const CUIRect Button = NextIngameActionButton(Status, Localize("Play replay"));
-			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || !DemoCached))
+			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || !DemoCached) &&
+				RankGhost.IsEntryDemoCached(Entry, aDemoPath, sizeof(aDemoPath)))
 			{
 				str_copy(m_aPendingRankDemoPlayPath, aDemoPath, sizeof(m_aPendingRankDemoPlayPath));
 				// 播放回放必然断开服务器：Cancel/OK + 危险色。
