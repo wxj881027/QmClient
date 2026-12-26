@@ -4018,6 +4018,23 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 		if(Container.m_QuadBufferContainerIndex == -1)
 			return;
 
+		// 多实例精灵管线需要贴图。加载期间的无贴图预览沿用普通精灵绘制。
+		if(m_State.m_Texture == -1)
+		{
+			const float Rotation = m_Rotation;
+			for(int i = 0; i < DrawCount; ++i)
+			{
+				const auto &Sprite = pRenderInfo[i];
+				if(Sprite.m_Scale == 0.0f)
+					continue;
+				QuadsSetRotation(Sprite.m_Rotation);
+				RenderQuadContainerAsSprite(ContainerIndex, QuadOffset, Sprite.m_Pos.x, Sprite.m_Pos.y, Sprite.m_Scale, Sprite.m_Scale);
+			}
+			QuadsSetRotation(Rotation);
+			WrapNormal();
+			return;
+		}
+
 		const unsigned int RequiredIndices = GraphicsQuadIndicesToNotify(static_cast<size_t>(QuadOffset) + 1, CCommandBuffer::MAX_VERTICES / 4);
 		if(RequiredIndices != 0)
 			IndicesNumRequiredNotify(RequiredIndices);
