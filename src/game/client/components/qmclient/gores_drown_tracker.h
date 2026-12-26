@@ -3,8 +3,10 @@
 
 #include <game/teamscore.h>
 
+#include <algorithm>
 #include <array>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -26,6 +28,47 @@ class CQmGoresDrownTracker
 	std::array<SPlayer, MAX_CLIENTS> m_aPlayers{};
 
 public:
+	struct SEntry
+	{
+		int m_ClientId;
+		int m_Count;
+
+		bool operator==(const SEntry &) const = default;
+	};
+
+	class CBoardRanking
+	{
+		std::array<SEntry, MAX_CLIENTS> m_aPrevious{};
+		int m_PreviousCount = 0;
+		int m_Rows = 0;
+
+	public:
+		static constexpr int MAX_ROWS = 16;
+
+	private:
+		std::array<SEntry, MAX_ROWS> m_aVisible{};
+
+	public:
+		std::span<const SEntry> Visible(std::span<const SEntry> Entries, int MaxRows)
+		{
+			// 输入按玩家编号排列，只有成员、落水次数或可见行数变化时才重排名次。
+			Entries = Entries.first(std::min(Entries.size(), m_aPrevious.size()));
+			const int Rows = std::min((int)Entries.size(), std::clamp(MaxRows, 1, MAX_ROWS));
+			if(Rows != m_Rows || (int)Entries.size() != m_PreviousCount || !std::equal(Entries.begin(), Entries.end(), m_aPrevious.begin()))
+			{
+				std::copy(Entries.begin(), Entries.end(), m_aPrevious.begin());
+				m_PreviousCount = (int)Entries.size();
+				m_Rows = Rows;
+				std::partial_sort_copy(Entries.begin(), Entries.end(), m_aVisible.begin(), m_aVisible.begin() + Rows, [](const SEntry &Left, const SEntry &Right) {
+					if(Left.m_Count != Right.m_Count)
+						return Left.m_Count > Right.m_Count;
+					return Left.m_ClientId < Right.m_ClientId;
+				});
+			}
+			return {m_aVisible.data(), (size_t)m_Rows};
+		}
+	};
+
 	// 榜单只支持服务器声明的 Gores 模式，Team0 的统计与显示共用过滤策略。
 	static bool IsTrackedTeam(int Team, bool IncludeTeamZero)
 	{

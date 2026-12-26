@@ -752,7 +752,7 @@ std::optional<vec2> CPlayers::GetHookRenderPosition(const CNetObj_Character &Pre
 		if(!GameClient()->m_Snap.m_aCharacters[HookedPlayer].m_Active &&
 			GameClient()->m_FastPractice.ResolvePracticeCharacter(HookedPlayer) == nullptr)
 			return std::nullopt;
-		if(g_Config.m_QmSwapGhosts && !GameClient()->SpectatorInterpolationActive() && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
+		if(GameClient()->PlayerGhostSettings().m_Swap && !GameClient()->SpectatorInterpolationActive() && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			return GameClient()->GetSmoothPos(HookedPlayer);
 		return GameClient()->m_aClients[HookedPlayer].m_RenderPos;
 	});
@@ -851,13 +851,14 @@ float CPlayers::PlayerRenderAlpha(int ClientId) const
 	const bool OtherTeam = GameClient()->IsOtherTeam(ClientId);
 	const bool Spec = GameClient()->m_Snap.m_SpecInfo.m_Active;
 
+	const auto Ghosts = GameClient()->PlayerGhostSettings();
 	float Alpha = 1.0f;
 	if(OtherTeam || ClientId < 0)
 		Alpha = g_Config.m_ClShowOthersAlpha / 100.0f;
-	else if(g_Config.m_QmShowOthersGhosts && !Local && !Spec)
+	else if(Ghosts.m_ShowOthers && !Local && !Spec)
 		Alpha = g_Config.m_QmPredGhostsAlpha / 100.0f;
 
-	if(!OtherTeam && g_Config.m_QmShowOthersGhosts && !Local && g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen && !Spec)
+	if(!OtherTeam && Ghosts.m_ShowOthers && !Local && g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen && !Spec)
 		Alpha = 1.0f;
 
 	if(ClientId == -2)
@@ -948,7 +949,8 @@ void CPlayers::RenderPlayer(
 	vec2 Vel = mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), Intra);
 
 	// TClient
-	if(g_Config.m_QmSwapGhosts && g_Config.m_QmShowOthersGhosts && !GameClient()->SpectatorInterpolationActive() && !Local && Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId >= 0)
+	const auto Ghosts = GameClient()->PlayerGhostSettings();
+	if(Ghosts.m_Swap && Ghosts.m_ShowOthers && !GameClient()->SpectatorInterpolationActive() && !Local && Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId >= 0)
 		Position = mix(
 			vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y),
 			vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),
@@ -1476,7 +1478,8 @@ void CPlayers::RenderPlayerGhost(
 
 	RenderTools()->m_LocalTeeRender = Local; // TClient
 
-	bool FrozenSwappingHide = (GameClient()->m_aClients[ClientId].m_FreezeEnd > 0) && g_Config.m_QmHideFrozenGhosts && g_Config.m_QmSwapGhosts;
+	const auto Ghosts = GameClient()->PlayerGhostSettings();
+	bool FrozenSwappingHide = (GameClient()->m_aClients[ClientId].m_FreezeEnd > 0) && g_Config.m_QmHideFrozenGhosts && Ghosts.m_Swap;
 
 	if(OtherTeam || ClientId < 0)
 		Alpha = g_Config.m_ClShowOthersAlpha / 100.0f;
@@ -1554,7 +1557,7 @@ void CPlayers::RenderPlayerGhost(
 	else
 		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), IntraTick);
 
-	if(g_Config.m_QmSwapGhosts)
+	if(Ghosts.m_Swap)
 	{
 		Position = GameClient()->GetSmoothPos(ClientId);
 	}
@@ -2142,6 +2145,7 @@ void CPlayers::OnRender()
 		}
 	}
 
+	const auto Ghosts = GameClient()->PlayerGhostSettings();
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 	{
 		if(ClientId == RenderLastId || !m_aRenderInfo[ClientId].Get())
@@ -2151,29 +2155,13 @@ void CPlayers::OnRender()
 
 		RenderHookCollLine(ScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &GameClient()->m_aClients[ClientId].m_RenderCur, ClientId);
 
-		if(!PlayerScreenRect.Inside(GameClient()->m_aClients[ClientId].m_RenderPos))
-		{
-			if(!(g_Config.m_QmShowOthersGhosts && g_Config.m_QmSwapGhosts))
-				continue;
-		}
+		if(!PlayerScreenRect.Inside(GameClient()->m_aClients[ClientId].m_RenderPos) && !(Ghosts.m_ShowOthers && Ghosts.m_Swap))
+			continue;
 
-		bool Frozen = (GameClient()->m_aClients[ClientId].m_FreezeEnd > 0) && g_Config.m_QmHideFrozenGhosts;
-		bool RenderGhost = true;
-		if(g_Config.m_QmHideFrozenGhosts && Frozen && g_Config.m_QmShowOthersGhosts)
-		{
-			if(!g_Config.m_QmSwapGhosts)
-				RenderGhost = false;
-		}
-		if(g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen && g_Config.m_QmShowOthersGhosts)
-		{
-			RenderGhost = false;
-		}
-
-		bool Spec = GameClient()->m_Snap.m_SpecInfo.m_Active;
-
-		// If we are frozen and hiding frozen ghosts and not swapping render only the regular player
 		const auto AttackTime = PracticeAttackTime(ClientId);
-		if(RenderGhost && g_Config.m_QmShowOthersGhosts && !Spec && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		const bool HideFrozenGhost = !Ghosts.m_Swap && g_Config.m_QmHideFrozenGhosts && GameClient()->m_aClients[ClientId].m_FreezeEnd > 0;
+		const bool UnpredictedInFreeze = g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen;
+		if(Ghosts.m_ShowOthers && !HideFrozenGhost && !UnpredictedInFreeze && !GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 			RenderPlayerGhost(&GameClient()->m_aClients[ClientId].m_RenderPrev, &aRenderCurForTee[ClientId], m_aRenderInfo[ClientId].Get(), ClientId, 0.0f, AttackTime, true);
 
 		RenderPlayer(PlayerScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &aRenderCurForTee[ClientId], m_aRenderInfo[ClientId], ClientId, 0.0f, AttackTime, true);

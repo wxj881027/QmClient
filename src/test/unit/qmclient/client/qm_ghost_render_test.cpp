@@ -1,4 +1,5 @@
 #include <game/client/components/qmclient/ghost_render.h>
+#include <game/client/components/qmclient/modes.h>
 
 #include <gtest/gtest.h>
 
@@ -200,4 +201,17 @@ TEST(QmGhostFrameCache, ZeroCapacityRejectsEntriesWithoutTakingResources)
 	EXPECT_FALSE(Cache.Add(std::move(Pending)));
 	EXPECT_NE(Pending.m_pResource, nullptr);
 	EXPECT_EQ(Cache.Size(), 0u);
+}
+
+TEST(QmPlayerGhostSettings, FngDisablesBothShadowAndPositionSwap)
+{
+	const auto Fng = SQmPlayerGhostSettings::Resolve(true, true, true);
+	EXPECT_FALSE(Fng.m_ShowOthers);
+	EXPECT_FALSE(Fng.m_Swap);
+	EXPECT_FALSE(SQmPlayerGhostSettings::Resolve(true, false, true).m_Swap);
+
+	const auto Restored = SQmPlayerGhostSettings::Resolve(false, true, true);
+	EXPECT_TRUE(Restored.m_ShowOthers);
+	EXPECT_TRUE(Restored.m_Swap);
+	EXPECT_FALSE(SQmPlayerGhostSettings::Resolve(false, true, false).m_Swap);
 }

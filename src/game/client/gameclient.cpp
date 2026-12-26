@@ -8211,6 +8211,7 @@ float CGameClient::CharacterIntraTick(int ClientId) const
 
 void CGameClient::UpdateRenderedCharacters()
 {
+	const auto Ghosts = PlayerGhostSettings();
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		// 练习参与者不随服务器世界失活：快照里的死亡、暂停或短暂离线只描述主世界，
@@ -8313,7 +8314,7 @@ void CGameClient::UpdateRenderedCharacters()
 				else if(m_TClient.IsFastInputActive() && EffectiveFastInputOthers(this) && !g_Config.m_QmAntiPingImproved)
 					Pos = GetFastInputPos(i);
 
-				if(g_Config.m_QmShowOthersGhosts && g_Config.m_QmSwapGhosts && !(m_aClients[i].m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts))
+				if(Ghosts.m_ShowOthers && Ghosts.m_Swap && !(m_aClients[i].m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts))
 					Pos = UnpredPos;
 
 				if(g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen)

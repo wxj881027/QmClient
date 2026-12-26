@@ -125,6 +125,17 @@ namespace QmCameraEffects
 		return AppliedFactor > 0.0f ? EffectiveZoom / AppliedFactor : EffectiveZoom;
 	}
 
+	inline float UpdateDynamicFovFactor(float Current, float Target, float DeltaTime, int Smoothness, bool Fng)
+	{
+		// 进 FNG 时立即清除上一帧倍率，避免平滑过渡继续扩大视野。
+		if(Fng)
+			return 1.0f;
+		if(Smoothness <= 0)
+			return std::max(1.0f, Target);
+		const float SmoothFactor = std::max(0.1f, (1.0f - (Smoothness / 100.0f)) * 10.0f);
+		return std::max(1.0f, Current + (Target - Current) * std::min(DeltaTime * SmoothFactor, 1.0f));
+	}
+
 	// 输入为已移除上一帧效果的 base；普通范围保持原 float 乘除。
 	class CDynamicFovZoom
 	{

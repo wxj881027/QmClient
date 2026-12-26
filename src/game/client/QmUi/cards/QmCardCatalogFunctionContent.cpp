@@ -96,22 +96,25 @@ void CMenus::RenderQmFunctionGoresContent(CUIRect &Content, float LineHeight, fl
 			RenderQmFunctionCheckbox(pId, pTextId, Localize(pText), pValue, &Row, PrewarmOnly);
 	};
 	RenderCheckbox(&g_Config.m_QmGores, "qmclient-gores-enable", "Enable Gores mode", &g_Config.m_QmGores);
+	const bool Fng = GameClient()->IsFngServer();
+	if(Fng)
+		RenderFngDisabledRow(Flow, "qmclient-gores-auto-weapon-switch", Localize("Auto weapon switch"), LineHeight, ui_token::settings::RowGap(LineSpacing));
 	// Gores 选项从属于总开关，仅启用 Gores 模式时才展示，之后才轮到自动启用开关。
 	if(const auto GoresOptionsRows = SettingsDependentRows::Reveal("gores-options", this, Flow, g_Config.m_QmGores))
 	{
-		if(Flow.Control("qmclient-gores-auto-weapon-switch", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(!Fng && Flow.Control("qmclient-gores-auto-weapon-switch", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(&g_Config.m_QmGoresAutoWeaponSwitch, "qmclient-gores-auto-weapon-switch", Localize("Auto weapon switch"), &g_Config.m_QmGoresAutoWeaponSwitch, &Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-fast-input", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(&g_Config.m_QmGoresFastInput, "qmclient-gores-fast-input", Localize("Auto-toggle fast input"), &g_Config.m_QmGoresFastInput, &Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-fast-input-others", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(&g_Config.m_QmGoresFastInputOthers, "qmclient-gores-fast-input-others", Localize("Auto-toggle fast input others"), &g_Config.m_QmGoresFastInputOthers, &Row, PrewarmOnly);
-		if(Flow.Control("qmclient-gores-disable-if-weapons", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(!Fng && Flow.Control("qmclient-gores-disable-if-weapons", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(&g_Config.m_QmGoresDisableIfWeapons, "qmclient-gores-disable-if-weapons", Localize("Disable after picking up other weapons"), &g_Config.m_QmGoresDisableIfWeapons, &Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-disable-dummy-hammer", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(&g_Config.m_QmGoresDisableDummyHammer, "qmclient-gores-disable-dummy-hammer", Localize("Temporarily disable dummy hammering"), &g_Config.m_QmGoresDisableDummyHammer, &Row, PrewarmOnly);
 		if(Flow.Control("qmclient-gores-hide-guides", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(&g_Config.m_QmGoresHideGuides, "qmclient-gores-hide-guides", Localize("Hide guide lines"), &g_Config.m_QmGoresHideGuides, &Row, PrewarmOnly);
-		if(Flow.Control("qmclient-gores-suppress-switch-anim", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+		if(!Fng && Flow.Control("qmclient-gores-suppress-switch-anim", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 			RenderQmFunctionCheckbox(&g_Config.m_QmGoresSuppressSwitchAnim, "qmclient-gores-suppress-switch-anim", Localize("Skip switch animation when hammering"), &g_Config.m_QmGoresSuppressSwitchAnim, &Row, PrewarmOnly);
 	}
 	RenderCheckbox(&g_Config.m_QmGoresAutoEnable, "qmclient-gores-auto-enable", "Auto enable in Gores mode", &g_Config.m_QmGoresAutoEnable);
@@ -268,7 +271,10 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row, LabelColumn, ControlColumn;
-	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	const bool Disabled = GameClient()->IsFngServer();
+	if(Disabled)
+		RenderFngDisabledRow(Flow, "qmclient-weapon-trajectory-disabled", Localize("Display mode"), LineHeight, ui_token::settings::RowGap(LineSpacing));
+	else if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		CUIElement &DisplayModeLabel = SettingsTextElement(SETTINGS_QMCLIENT, m_QmClientSettingsTab, "qmclient-display-mode");
@@ -279,8 +285,8 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && WeaponTrajectoryModeNew >= 0 && g_Config.m_QmWeaponTrajectory != WeaponTrajectoryModeNew)
 			g_Config.m_QmWeaponTrajectory = WeaponTrajectoryModeNew;
 	}
-	const auto TrajectoryOptionsRows = SettingsDependentRows::Reveal("trajectory-options", this, Flow, g_Config.m_QmWeaponTrajectory != 0);
-	if(!TrajectoryOptionsRows)
+	const auto TrajectoryOptionsRows = SettingsDependentRows::Reveal("trajectory-options", this, Flow, !Disabled && g_Config.m_QmWeaponTrajectory != 0);
+	if(Disabled || !TrajectoryOptionsRows)
 		return;
 
 	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))

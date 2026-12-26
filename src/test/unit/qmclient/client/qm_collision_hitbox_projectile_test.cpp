@@ -174,3 +174,45 @@ TEST(QmCollisionHitboxVisibility, TeeCircleStaysVisibleWhenCheckPointsAreTurnedO
 	EXPECT_FALSE(Visibility.m_TeeCheckPoints);
 	EXPECT_TRUE(Visibility.m_TeeCircle);
 }
+
+TEST(QmCollisionHitboxVisibility, FngKeepsOnlyMapAndPickupOverlaysUntilLeaving)
+{
+	CConfig Config{};
+	Config.m_QmHitboxMode = 1;
+	Config.m_QmHitboxShowMap = 1;
+	Config.m_QmHitboxShowPickups = 1;
+	Config.m_QmHitboxShowTeeCollision = 1;
+	Config.m_QmHitboxShowTeeFreeze = 1;
+	Config.m_QmHitboxShowHammer = 1;
+	Config.m_QmHitboxShowProjectiles = 1;
+	Config.m_QmHitboxShowFreezeProjectiles = 1;
+
+	const auto Fng = ResolveQmCollisionHitboxVisibility(Config, false, true);
+	EXPECT_TRUE(Fng.m_MapBorders);
+	EXPECT_TRUE(Fng.m_ShieldPickups);
+	EXPECT_FALSE(Fng.m_TeeCircle);
+	EXPECT_FALSE(Fng.m_TeeCheckPoints);
+	EXPECT_FALSE(Fng.m_HammerAndHook);
+	EXPECT_FALSE(Fng.m_ProjectilesAndLasers);
+	EXPECT_FALSE(Fng.m_FreezeProjectilesAndLasers);
+	EXPECT_FALSE(Fng.ShowLaser(true));
+	EXPECT_FALSE(Fng.ShowLaser(false));
+
+	const auto Restored = ResolveQmCollisionHitboxVisibility(Config, false, false);
+	EXPECT_TRUE(Restored.m_TeeCircle);
+	EXPECT_TRUE(Restored.m_TeeCheckPoints);
+	EXPECT_TRUE(Restored.m_HammerAndHook);
+	EXPECT_TRUE(Restored.ShowLaser(true));
+	EXPECT_TRUE(Restored.ShowLaser(false));
+}
+
+TEST(QmCollisionHitboxVisibility, LegacyToggleCannotShowTeeCheckPointsOnFng)
+{
+	CConfig Config{};
+	Config.m_QmShowCollisionHitbox = 1;
+	EXPECT_TRUE(ResolveQmCollisionHitboxVisibility(Config, false, false).m_TeeCheckPoints);
+	const auto Fng = ResolveQmCollisionHitboxVisibility(Config, false, true);
+	EXPECT_FALSE(Fng.m_TeeCheckPoints);
+	EXPECT_TRUE(Fng.m_MapBorders);
+	EXPECT_TRUE(Fng.m_ShieldPickups);
+}

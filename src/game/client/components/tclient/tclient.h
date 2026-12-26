@@ -438,7 +438,7 @@ class CTClient : public CComponent
 	bool m_aPrevFireForGores[NUM_DUMMIES] = {false, false};
 	bool IsGoresMapProgressMap() const;
 	bool IsGoresModuleEnabled() const;
-	bool HasBlockingGoresWeapon() const;
+	EQmGoresWeaponCycle GoresWeaponCycle() const;
 	bool HasExtraGoresWeapon() const;
 	void UpdateGoresWeaponCycle();
 	void InvalidateGoresDistanceField();

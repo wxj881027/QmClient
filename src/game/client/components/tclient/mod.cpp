@@ -70,7 +70,7 @@ void CMod::OnRender()
 	}
 
 	// Hitboxes
-	if(g_Config.m_QmShowPlayerHitBoxes > 0)
+	if(g_Config.m_QmShowPlayerHitBoxes > 0 && !GameClient()->IsFngServer())
 	{
 		auto RenderHitbox = [&](vec2 Position, float Alpha) {
 			if(Alpha <= 0.0f)

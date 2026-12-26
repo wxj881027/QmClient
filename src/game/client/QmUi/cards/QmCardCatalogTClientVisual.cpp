@@ -461,15 +461,18 @@ float CMenus::LayoutTClientGhostToolsCard(const qm_card_catalog::SQmCardBuildCon
 		MeasureScope.emplace(vRows);
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row;
-	if(Flow.Control("show-others-ghosts", LineSize, Row, RowSpacing))
+	const bool Fng = GameClient()->IsFngServer();
+	if(Fng)
+		RenderFngDisabledRow(Flow, "show-others-ghosts", Localize("Show unpredicted ghosts for other players"), LineSize, RowSpacing);
+	else if(Flow.Control("show-others-ghosts", LineSize, Row, RowSpacing))
 	{
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmShowOthersGhosts, "tclient-show-others-ghosts", Localize("Show unpredicted ghosts for other players"), &g_Config.m_QmShowOthersGhosts, &Row, LineSize);
 	}
-	if(Flow.Control("swap-ghosts", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("swap-ghosts", LineSize, Row, RowSpacing))
 	{
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmSwapGhosts, "tclient-swap-ghosts", Localize("Swap ghosts with regular players"), &g_Config.m_QmSwapGhosts, &Row, LineSize);
 	}
-	if(Flow.Control("hide-frozen-ghosts", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("hide-frozen-ghosts", LineSize, Row, RowSpacing))
 	{
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmHideFrozenGhosts, "tclient-hide-frozen-ghosts", Localize("Hide ghosts of frozen players"), &g_Config.m_QmHideFrozenGhosts, &Row, LineSize);
 	}
@@ -477,20 +480,20 @@ float CMenus::LayoutTClientGhostToolsCard(const qm_card_catalog::SQmCardBuildCon
 	{
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmGhostViewFeedback, "tclient-ghost-replay-feedback", Localize("Replay ghost sounds and effects"), &g_Config.m_QmGhostViewFeedback, &Row, LineSize);
 	}
-	if(Flow.Control("render-ghost-as-circle", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("render-ghost-as-circle", LineSize, Row, RowSpacing))
 	{
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmRenderGhostAsCircle, "tclient-render-ghost-as-circle", Localize("Render ghosts as circles"), &g_Config.m_QmRenderGhostAsCircle, &Row, LineSize);
 	}
-	if(Flow.Control("toggle-ghost-key", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("toggle-ghost-key", LineSize, Row, RowSpacing))
 	{
 		static CButtonContainer s_ReaderButtonGhost, s_ClearButtonGhost;
 		DoLine_KeyReader(Row, s_ReaderButtonGhost, s_ClearButtonGhost, Localize("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1");
 	}
-	if(Flow.Control("predicted-ghost-opacity", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("predicted-ghost-opacity", LineSize, Row, RowSpacing))
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-predicted-ghost-opacity", &g_Config.m_QmPredGhostsAlpha, &g_Config.m_QmPredGhostsAlpha, &Row, Localize("Predicted ghost opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}
-	if(Flow.Control("unpredicted-ghost-opacity", LineSize, Row, RowSpacing))
+	if(!Fng && Flow.Control("unpredicted-ghost-opacity", LineSize, Row, RowSpacing))
 	{
 		DoSettingsScrollbarOption(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, "tclient-unpredicted-ghost-opacity", &g_Config.m_QmUnpredGhostsAlpha, &g_Config.m_QmUnpredGhostsAlpha, &Row, Localize("Unpredicted ghost opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 	}

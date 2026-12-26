@@ -7,6 +7,34 @@
 
 class CConfig;
 
+struct SQmPlayerGhostSettings
+{
+	bool m_ShowOthers;
+	bool m_Swap;
+
+	static SQmPlayerGhostSettings Resolve(bool Fng, bool ShowOthers, bool Swap)
+	{
+		// 实体位置、透明度、钩链和拖尾共用同一份残影开关。
+		return {!Fng && ShowOthers, !Fng && Swap};
+	}
+};
+
+enum class EQmGoresWeaponCycle
+{
+	OFF,
+	RETURN_TO_GUN,
+	HAMMER_PULSE,
+};
+
+inline EQmGoresWeaponCycle QmResolveGoresWeaponCycle(bool Fng, bool HasExtraWeapon, bool AllowHammerPulse)
+{
+	if(Fng)
+		return EQmGoresWeaponCycle::OFF;
+	if(!HasExtraWeapon)
+		return EQmGoresWeaponCycle::RETURN_TO_GUN;
+	return AllowHammerPulse ? EQmGoresWeaponCycle::HAMMER_PULSE : EQmGoresWeaponCycle::OFF;
+}
+
 struct SQmStatisticsModeDisplay
 {
 	int m_Maps = 0;

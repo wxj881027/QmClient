@@ -316,6 +316,7 @@ public:
 	bool PopQmRealtimeEmoticon(SQmRealtimeMessage &Message);
 	void SendQmAnonymousEmoticon(int Emoticon, int PlayerId, bool LaunchMode, bool SuperLaunch);
 	int Sizeof() const override { return sizeof(*this); }
+	void OnConsoleInit() override;
 	void OnInit() override;
 	void OnShutdown() override;
 	void OnUpdate() override;
