@@ -160,15 +160,36 @@ static void BuildQmJellyExtraImpulse(const CGameClient *pGameClient, const CColl
 	}
 }
 
-// 描边参数统一在渲染前写进 render info；绘制本身由 CRenderTools::RenderTee6 / RenderTee7 按
-// 部件完成，避免每个调用点各写一份内联描边逻辑。
-static void ConfigureSkinOutline(CGameClient *pGameClient, int ClientId, CTeeRenderInfo &RenderInfo)
+static void ConfigureSkinOutline(CGameClient *pGameClient, int ClientId, CQmTeeRenderOverride &Tee)
 {
-	const bool Enabled = !pGameClient->IsRenderingDummyMiniMap() && QmShouldDrawSkinOutline(ClientId,
-										pGameClient->m_aLocalIds[0], pGameClient->m_aLocalIds[1], g_Config.m_QmSkinOutlineLocal != 0, g_Config.m_QmSkinOutlineOthers != 0);
-	RenderInfo.m_QmSkinOutlineWidth = Enabled ? g_Config.m_QmSkinOutlineWidth : 0;
+	const bool Enabled = (g_Config.m_QmSkinOutlineLocal || g_Config.m_QmSkinOutlineOthers) && !pGameClient->IsRenderingDummyMiniMap() &&
+			     QmShouldDrawSkinOutline(ClientId, pGameClient->m_aLocalIds[0], pGameClient->m_aLocalIds[1], g_Config.m_QmSkinOutlineLocal != 0, g_Config.m_QmSkinOutlineOthers != 0);
+	if(!Enabled)
+	{
+		if(Tee.Get()->m_QmSkinOutlineWidth != 0)
+			Tee.Edit().m_QmSkinOutlineWidth = 0;
+		return;
+	}
+	auto &RenderInfo = Tee.Edit();
+	RenderInfo.m_QmSkinOutlineWidth = g_Config.m_QmSkinOutlineWidth;
 	RenderInfo.m_QmSkinOutlineColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmSkinOutlineColor)).WithAlpha(g_Config.m_QmSkinOutlineAlpha / 100.0f);
 }
+
+static void RenderTeeEffects(CGameClient *pGameClient, const CAnimState &State, const CTeeRenderInfo &RenderInfo, vec2 Position, float Alpha)
+{
+	const int Flags = RenderInfo.m_TeeRenderFlags;
+	if(!(Flags & (TEE_EFFECT_FROZEN | TEE_EFFECT_SPARKLE)))
+		return;
+
+	float TeeAnimScale, TeeBaseSize;
+	CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&RenderInfo, TeeAnimScale, TeeBaseSize);
+	const vec2 BodyPos = Position + vec2(State.GetBody()->m_X, State.GetBody()->m_Y) * TeeAnimScale;
+	if(Flags & TEE_EFFECT_FROZEN)
+		pGameClient->m_Effects.FreezingFlakes(BodyPos, vec2(32, 32), Alpha);
+	if(Flags & TEE_EFFECT_SPARKLE)
+		pGameClient->m_Effects.SparkleTrail(BodyPos, Alpha);
+}
+
 static bool GetWarListTeeGlowColor(CGameClient *pGameClient, int ClientId, ColorRGBA &Color)
 {
 	if(!g_Config.m_QmWarList || ClientId < 0 || ClientId >= MAX_CLIENTS)
@@ -938,13 +959,6 @@ void CPlayers::RenderPlayer(
 	if(g_Config.m_QmFakeCtfFlags > 0)
 		GameClient()->m_TClient.RenderCtfFlag(Position, Alpha);
 
-	// 钩子和残影已经用完该角色的基础外观，正身直接复用本帧的可写副本。
-	CTeeRenderInfo &RenderInfo = Tee.Edit();
-	RenderInfo.m_Size = 64.0f;
-	RenderInfo.m_GotAirJump = Player.m_Jumped & 2 ? false : true;
-
-	RenderInfo.m_FeetFlipped = false;
-
 	bool Stationary = Player.m_VelX <= 1 && Player.m_VelX >= -1;
 	const auto GroundSample = QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
 	bool InAir = !GroundSample || !IsSolidAt(Collision(), *GroundSample);
@@ -975,6 +989,8 @@ void CPlayers::RenderPlayer(
 	if(RunTime < 0.0f)
 		RunTime += 1.0f;
 
+	const bool IsSit = Inactive && !InAir && Stationary;
+	Tee.SetPlayerPose((Player.m_Jumped & 2) == 0, IsSit);
 	CAnimState State;
 	State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.0f);
 
@@ -987,7 +1003,6 @@ void CPlayers::RenderPlayer(
 		if(Inactive)
 		{
 			State.Add(Direction.x < 0.0f ? &g_pData->m_aAnimations[ANIM_SIT_LEFT] : &g_pData->m_aAnimations[ANIM_SIT_RIGHT], 0.0f, 1.0f); // TODO: some sort of time here
-			RenderInfo.m_FeetFlipped = true;
 		}
 		else
 		{
@@ -1014,7 +1029,7 @@ void CPlayers::RenderPlayer(
 		vec2 NinjaEndPosition;
 		if(GameClient()->m_QmWeaponTrajectory.PredictNinjaEndPosition(Position, Direction, NinjaEndPosition))
 		{
-			RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, NinjaEndPosition, 0.5f,
+			RenderTools()->RenderTee(&State, Tee.Get(), Player.m_Emote, Direction, NinjaEndPosition, 0.5f,
 				JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 		}
 	}
@@ -1026,7 +1041,7 @@ void CPlayers::RenderPlayer(
 	// draw gun
 	if(Player.m_Weapon >= 0)
 	{
-		if(!(RenderInfo.m_TeeRenderFlags & TEE_NO_WEAPON))
+		if(!(Tee.Get()->m_TeeRenderFlags & TEE_NO_WEAPON))
 		{
 			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 
@@ -1042,7 +1057,6 @@ void CPlayers::RenderPlayer(
 
 			float Recoil = 0.0f;
 			vec2 WeaponPosition;
-			bool IsSit = Inactive && !InAir && Stationary;
 			const auto [WeaponSwitchOffset, WeaponSwitchAngle] = ResolveWeaponAnimation(ClientId, Prev, Player, Direction, LastAttackTime, PredictLocalWeapons);
 
 			if(Player.m_Weapon == WEAPON_HAMMER)
@@ -1110,7 +1124,7 @@ void CPlayers::RenderPlayer(
 
 					Graphics()->QuadsSetRotation(Angle + 2 * pi + WeaponSwitchAngle);
 					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
-					RenderHand(&RenderInfo,
+					RenderHand(Tee.Get(),
 						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
 						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
 					break;
@@ -1247,37 +1261,44 @@ void CPlayers::RenderPlayer(
 		// 影子开关约束：整组隐藏时不该只剩这一圈残影。
 		const float ShadowAlpha = g_Config.m_ClUnpredictedShadowAlpha / 100.f * GameClient()->m_FastPractice.ServerTeeShadowAlpha(ClientId, GameClient()->OtherTeamAlpha(ClientId));
 		if(ShadowAlpha > 0.0f)
-			RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, ShadowAlpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
+			RenderTools()->RenderTee(&State, Tee.Get(), Player.m_Emote, Direction, ShadowPosition, ShadowAlpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}
 
-	const std::chrono::nanoseconds Now = time_get_nanoseconds();
-	CQmTeeRenderOverride PreviousSkin(ClientId >= 0 ? GameClient()->m_aClients[ClientId].SkinChangePreviousRenderInfo(Now) : nullptr);
-	const float SkinTransitionProgress = ClientId >= 0 ? GameClient()->m_aClients[ClientId].SkinChangeTransitionProgress(Now) : 1.0f;
-	const int LocalDummy = LocalDummyIndexForClient(GameClient(), ClientId);
-	const bool IsDummy = LocalDummy == 1;
-	const bool LocalDummyHueAllowed = LocalDummy == 0 || g_Config.m_QmCycleTeeHueDummy != 0;
-	const bool LocalDummyCustomColorEnabled = LocalDummy != 0 ? g_Config.m_ClDummyUseCustomColor != 0 : g_Config.m_ClPlayerUseCustomColor != 0;
-	const bool UseCustomColors = LocalDummyCustomColorEnabled;
-	const bool UseCustomColors7 = IsDummy ? (g_Config.m_ClDummy7UseCustomColorBody != 0 || g_Config.m_ClDummy7UseCustomColorFeet != 0) : (g_Config.m_ClPlayer7UseCustomColorBody != 0 || g_Config.m_ClPlayer7UseCustomColorFeet != 0);
-	const SQmLocalTeeHueCycleEligibility HueEligibility{
-		LocalDummy >= 0,
-		IsDummy,
-		LocalDummyHueAllowed,
-		UseCustomColors,
-		UseCustomColors7,
-	};
-	if(QmShouldApplyLocalTeeHueCycle(HueEligibility))
+	const int LocalDummy = g_Config.m_QmCycleTeeHue ? LocalDummyIndexForClient(GameClient(), ClientId) : -1;
+	const bool CheckTransition = ClientId >= 0 && g_Config.m_QmSkinChangeTransition && GameClient()->m_aClients[ClientId].m_SkinTransitionStart.has_value();
+	const auto Now = CheckTransition || LocalDummy >= 0 ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
+	CQmTeeRenderOverride PreviousSkin(CheckTransition ? GameClient()->m_aClients[ClientId].SkinChangePreviousRenderInfo(Now) : nullptr);
+	const float SkinTransitionProgress = PreviousSkin.Get() ? GameClient()->m_aClients[ClientId].SkinChangeTransitionProgress(Now) : 1.0f;
+	if(LocalDummy >= 0)
 	{
+		const bool IsDummy = LocalDummy == 1;
+		const SQmLocalTeeHueCycleEligibility Eligibility{
+			true,
+			IsDummy,
+			LocalDummy == 0 || g_Config.m_QmCycleTeeHueDummy != 0,
+			LocalDummy != 0 ? g_Config.m_ClDummyUseCustomColor != 0 : g_Config.m_ClPlayerUseCustomColor != 0,
+			IsDummy ? (g_Config.m_ClDummy7UseCustomColorBody != 0 || g_Config.m_ClDummy7UseCustomColorFeet != 0) :
+				  (g_Config.m_ClPlayer7UseCustomColorBody != 0 || g_Config.m_ClPlayer7UseCustomColorFeet != 0),
+		};
 		SQmTeeHueCycleConfig HueCycleConfig;
-		HueCycleConfig.m_Enabled = g_Config.m_QmCycleTeeHue != 0;
+		HueCycleConfig.m_Enabled = QmShouldApplyLocalTeeHueCycle(Eligibility);
 		HueCycleConfig.m_PlayerUsesCustomColors = true;
 		HueCycleConfig.m_TClientRainbowTees = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowTees != 0;
 		HueCycleConfig.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
 		HueCycleConfig.m_TimeSeconds = Now.count() / 1000000000.0;
 		HueCycleConfig.m_SixupIndex = g_Config.m_ClDummy;
-		if(QmApplyTeeHueCycle(RenderInfo, HueCycleConfig) && PreviousSkin.Get())
-			QmApplyTeeHueCycle(PreviousSkin.Edit(), HueCycleConfig);
+		if(QmShouldCycleTeeHue(*Tee.Get(), HueCycleConfig))
+		{
+			QmApplyTeeHueCycle(Tee.Edit(), HueCycleConfig);
+			if(PreviousSkin.Get() && QmShouldCycleTeeHue(*PreviousSkin.Get(), HueCycleConfig))
+				QmApplyTeeHueCycle(PreviousSkin.Edit(), HueCycleConfig);
+		}
 	}
+
+	ConfigureSkinOutline(GameClient(), ClientId, Tee);
+	const CTeeRenderInfo &RenderInfo = *Tee.Get();
+	if(PreviousSkin.Get() && RenderInfo.m_QmSkinOutlineWidth > 0)
+		ConfigureSkinOutline(GameClient(), ClientId, PreviousSkin);
 
 	ColorRGBA WarListGlowColor, TeamGlowColor;
 	if(GetWarListTeeGlowColor(GameClient(), ClientId, WarListGlowColor))
@@ -1288,25 +1309,11 @@ void CPlayers::RenderPlayer(
 	{
 		RenderTeeGlow(RenderTools(), &State, RenderInfo, Player.m_Emote, Direction, Position, Alpha, JellyDeform, TeamGlowColor, true);
 	}
-	ConfigureSkinOutline(GameClient(), ClientId, RenderInfo);
-	if(PreviousSkin.Get() && RenderInfo.m_QmSkinOutlineWidth > 0)
-		ConfigureSkinOutline(GameClient(), ClientId, PreviousSkin.Edit());
 
 	RenderTools()->RenderTeeWithSkinChangeTransition(&State, PreviousSkin.Get(), &RenderInfo, Player.m_Emote, Direction, Position, SkinTransitionProgress, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 
-	float TeeAnimScale, TeeBaseSize;
-	CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&RenderInfo, TeeAnimScale, TeeBaseSize);
-	vec2 BodyPos = Position + vec2(State.GetBody()->m_X, State.GetBody()->m_Y) * TeeAnimScale;
-	if(RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN)
-	{
-		if(AllowEffects)
-			GameClient()->m_Effects.FreezingFlakes(BodyPos, vec2(32, 32), Alpha);
-	}
-	if(RenderInfo.m_TeeRenderFlags & TEE_EFFECT_SPARKLE)
-	{
-		if(AllowEffects)
-			GameClient()->m_Effects.SparkleTrail(BodyPos, Alpha);
-	}
+	if(AllowEffects)
+		RenderTeeEffects(GameClient(), State, RenderInfo, Position, Alpha);
 
 	if(ClientId < 0)
 		return;
@@ -1517,17 +1524,11 @@ void CPlayers::RenderPlayerGhost(
 		return;
 	}
 
-	CTeeRenderInfo RenderInfo = *pRenderInfo;
-	RenderInfo.m_Size = 64.0f;
 	vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
 	vec2 Vel = mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), IntraTick);
 
 	if(AllowEffects)
 		GameClient()->m_Flow.Add(Position, Vel * 100.0f, 10.0f);
-
-	RenderInfo.m_GotAirJump = Player.m_Jumped & 2 ? false : true;
-
-	RenderInfo.m_FeetFlipped = false;
 
 	bool Stationary = Player.m_VelX <= 1 && Player.m_VelX >= -1;
 	const auto GroundSample = QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
@@ -1557,6 +1558,9 @@ void CPlayers::RenderPlayerGhost(
 	if(RunTime < 0)
 		RunTime += 1;
 
+	CQmTeeRenderOverride Tee(pRenderInfo);
+	const bool IsSit = Inactive && !InAir && Stationary;
+	Tee.SetPlayerPose((Player.m_Jumped & 2) == 0, IsSit);
 	CAnimState State;
 	State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0);
 
@@ -1569,7 +1573,6 @@ void CPlayers::RenderPlayerGhost(
 		if(Inactive)
 		{
 			State.Add(Direction.x < 0 ? &g_pData->m_aAnimations[ANIM_SIT_LEFT] : &g_pData->m_aAnimations[ANIM_SIT_RIGHT], 0, 1.0f);
-			RenderInfo.m_FeetFlipped = true;
 		}
 		else
 		{
@@ -1596,7 +1599,7 @@ void CPlayers::RenderPlayerGhost(
 
 	// draw gun
 	{
-		if(!(RenderInfo.m_TeeRenderFlags & TEE_NO_WEAPON))
+		if(!(Tee.Get()->m_TeeRenderFlags & TEE_NO_WEAPON))
 		{
 			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 			Graphics()->QuadsSetRotation(State.GetAttach()->m_Angle * pi * 2 + Angle);
@@ -1616,7 +1619,6 @@ void CPlayers::RenderPlayerGhost(
 
 			float Recoil = 0.0f;
 			vec2 WeaponPosition;
-			bool IsSit = Inactive && !InAir && Stationary;
 			const auto [WeaponSwitchOffset, WeaponSwitchAngle] = ResolveWeaponAnimation(ClientId, Prev, Player, Direction, LastAttackTime, PredictLocalWeapons);
 
 			if(Player.m_Weapon == WEAPON_HAMMER)
@@ -1683,7 +1685,7 @@ void CPlayers::RenderPlayerGhost(
 
 					Graphics()->QuadsSetRotation(Angle + 2 * pi + WeaponSwitchAngle);
 					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
-					RenderHand(&RenderInfo,
+					RenderHand(Tee.Get(),
 						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
 						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
 					break;
@@ -1816,25 +1818,15 @@ void CPlayers::RenderPlayerGhost(
 				vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),
 				Client()->IntraGameTick(g_Config.m_ClDummy));
 
-		RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, 0.5f, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
+		RenderTools()->RenderTee(&State, Tee.Get(), Player.m_Emote, Direction, ShadowPosition, 0.5f, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}
 
-	ConfigureSkinOutline(GameClient(), ClientId, RenderInfo);
+	ConfigureSkinOutline(GameClient(), ClientId, Tee);
+	const CTeeRenderInfo &RenderInfo = *Tee.Get();
 	RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, Position, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 
-	float TeeAnimScale, TeeBaseSize;
-	CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&RenderInfo, TeeAnimScale, TeeBaseSize);
-	vec2 BodyPos = Position + vec2(State.GetBody()->m_X, State.GetBody()->m_Y) * TeeAnimScale;
-	if(RenderInfo.m_TeeRenderFlags & TEE_EFFECT_FROZEN)
-	{
-		if(AllowEffects)
-			GameClient()->m_Effects.FreezingFlakes(BodyPos, vec2(32, 32), Alpha);
-	}
-	if(RenderInfo.m_TeeRenderFlags & TEE_EFFECT_SPARKLE)
-	{
-		if(AllowEffects)
-			GameClient()->m_Effects.SparkleTrail(BodyPos, Alpha);
-	}
+	if(AllowEffects)
+		RenderTeeEffects(GameClient(), State, RenderInfo, Position, Alpha);
 
 	if(ClientId < 0)
 		return;

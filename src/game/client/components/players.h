@@ -129,6 +129,18 @@ public:
 		if(Get()->m_TeeRenderFlags != Flags)
 			Edit().m_TeeRenderFlags = Flags;
 	}
+
+	void SetPlayerPose(bool GotAirJump, bool FeetFlipped)
+	{
+		const CTeeRenderInfo *pInfo = Get();
+		dbg_assert(pInfo != nullptr, "Missing tee render info");
+		if(pInfo->m_Size == 64.0f && pInfo->m_GotAirJump == GotAirJump && pInfo->m_FeetFlipped == FeetFlipped)
+			return;
+		auto &Info = Edit();
+		Info.m_Size = 64.0f;
+		Info.m_GotAirJump = GotAirJump;
+		Info.m_FeetFlipped = FeetFlipped;
+	}
 };
 
 class CPlayers : public CComponent

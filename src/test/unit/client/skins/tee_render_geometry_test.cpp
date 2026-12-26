@@ -122,6 +122,44 @@ TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
 	EXPECT_EQ(Tee.Get(), nullptr);
 }
 
+TEST(TeeRenderOverride, StandingAndGhostPosesBorrowTheSkinUntilTheyDiffer)
+{
+	CTeeRenderInfo Original = MakeInfo();
+	Original.m_OriginalRenderSkin.m_QmChatAvatar = std::make_shared<QmChatAvatar::SSource>();
+	CQmTeeRenderOverride Tee(&Original);
+	Tee.SetPlayerPose(true, false);
+	CQmTeeRenderOverride Ghost(Tee.Get());
+	Ghost.SetPlayerPose(true, false);
+	EXPECT_EQ(Ghost.Get(), &Original);
+	EXPECT_EQ(Original.m_OriginalRenderSkin.m_QmChatAvatar.use_count(), 1);
+
+	Ghost.SetPlayerPose(false, false);
+	EXPECT_FALSE(Ghost.Get()->m_GotAirJump);
+	EXPECT_TRUE(Tee.Get()->m_GotAirJump);
+	Tee.SetPlayerPose(true, true);
+	EXPECT_TRUE(Tee.Get()->m_FeetFlipped);
+	EXPECT_FALSE(Ghost.Get()->m_FeetFlipped);
+	EXPECT_FALSE(Original.m_FeetFlipped);
+}
+
+TEST(TeeRenderOverride, PlayerPoseRestoresWorldScaleAndKeepsExistingEffects)
+{
+	CTeeRenderInfo Original = MakeInfo();
+	Original.m_Size = 24.0f;
+	CQmTeeRenderOverride Tee(&Original);
+	Tee.SetPlayerPose(true, false);
+	const auto *pWorld = Tee.Get();
+	EXPECT_FLOAT_EQ(pWorld->m_Size, 64.0f);
+	EXPECT_FLOAT_EQ(Original.m_Size, 24.0f);
+	Tee.SetFlags(TEE_EFFECT_FROZEN);
+	Tee.SetPlayerPose(false, true);
+	Tee.SetPlayerPose(true, false);
+	EXPECT_EQ(Tee.Get(), pWorld);
+	EXPECT_TRUE(pWorld->m_GotAirJump);
+	EXPECT_FALSE(pWorld->m_FeetFlipped);
+	EXPECT_EQ(pWorld->m_TeeRenderFlags, TEE_EFFECT_FROZEN);
+}
+
 TEST(TeeRenderOverride, UnbindingAnOffscreenPlayerReleasesTheLastAvatarReference)
 {
 	CTeeRenderInfo Original = MakeInfo();
