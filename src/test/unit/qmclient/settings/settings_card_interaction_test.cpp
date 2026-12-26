@@ -221,6 +221,27 @@ TEST_F(SettingsCardMeasureRevision, DynamicHudTogglesInvalidatePageAndSearchMeas
 	}
 }
 
+TEST_F(SettingsCardMeasureRevision, FngLocksTrajectoryLayoutInSettingsAndSearchUntilLeaving)
+{
+	using namespace qm_card_catalog;
+	const auto Id = qm_module::EQmModuleId::WeaponTrajectory;
+	SQmFunctionCardLayoutState Layout;
+	g_Config.m_QmWeaponTrajectory = 2;
+	const auto Expanded = MeasureModuleCardRevision(Id, Layout);
+	const auto SearchExpanded = MeasureModuleCardsRevision(Layout);
+
+	Layout.m_WeaponTrajectoryDisabled = true;
+	const auto Disabled = MeasureModuleCardRevision(Id, Layout);
+	const auto SearchDisabled = MeasureModuleCardsRevision(Layout);
+	EXPECT_NE(Expanded, Disabled);
+	EXPECT_NE(SearchExpanded, SearchDisabled);
+	EXPECT_EQ(g_Config.m_QmWeaponTrajectory, 2);
+
+	Layout.m_WeaponTrajectoryDisabled = false;
+	EXPECT_EQ(Expanded, MeasureModuleCardRevision(Id, Layout));
+	EXPECT_EQ(SearchExpanded, MeasureModuleCardsRevision(Layout));
+}
+
 TEST_F(SettingsCardMeasureRevision, DetectedLyricsSourceAndSetupChangePageAndSearchHeight)
 {
 	using namespace qm_card_catalog;

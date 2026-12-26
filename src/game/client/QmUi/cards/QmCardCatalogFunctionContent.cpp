@@ -268,19 +268,32 @@ void CMenus::RenderQmFunctionWeaponTrajectoryContent(CUIRect &Content, float Lin
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Row, LabelColumn, ControlColumn;
+	const bool Disabled = GameClient()->m_QmWeaponTrajectory.IsDisabled();
 	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-1", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
 		SplitSettingsControlRow(Row, CurrentSettingsContentMetrics(), &LabelColumn, &ControlColumn);
 		CUIElement &DisplayModeLabel = SettingsTextElement(SETTINGS_QMCLIENT, m_QmClientSettingsTab, "qmclient-display-mode");
 		DoSettingsLabelStreamed(DisplayModeLabel, &LabelColumn, Localize("Display mode"), BodySize, TEXTALIGN_ML);
-		static CButtonContainer s_aWeaponTrajectoryModeButtons[3];
-		const char *apModes[] = {Localize("Off"), Localize("Show on key"), Localize("Always show")};
-		const int WeaponTrajectoryModeNew = DoSegmentedChoice(s_aWeaponTrajectoryModeButtons, apModes, std::size(apModes), std::clamp(g_Config.m_QmWeaponTrajectory, 0, 2), ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmWeaponTrajectory);
-		if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && WeaponTrajectoryModeNew >= 0 && g_Config.m_QmWeaponTrajectory != WeaponTrajectoryModeNew)
-			g_Config.m_QmWeaponTrajectory = WeaponTrajectoryModeNew;
+		if(Disabled)
+		{
+			if(Flow.Drawing())
+			{
+				char aStatus[128];
+				str_format(aStatus, sizeof(aStatus), "FNG · %s", Localize("Disabled"));
+				DoSettingsInlineHint(Ui(), "qmclient-weapon-trajectory-disabled", ControlColumn, 0.0f, aStatus, CurrentSettingsContentMetrics().m_SmallSize);
+			}
+		}
+		else
+		{
+			static CButtonContainer s_aWeaponTrajectoryModeButtons[3];
+			const char *apModes[] = {Localize("Off"), Localize("Show on key"), Localize("Always show")};
+			const int WeaponTrajectoryModeNew = DoSegmentedChoice(s_aWeaponTrajectoryModeButtons, apModes, std::size(apModes), std::clamp(g_Config.m_QmWeaponTrajectory, 0, 2), ControlColumn, ui_token::radius::BASE, nullptr, BodySize, &g_Config.m_QmWeaponTrajectory);
+			if(Flow.Input() && !PrewarmOnly && !Ui()->RenderOnly() && WeaponTrajectoryModeNew >= 0 && g_Config.m_QmWeaponTrajectory != WeaponTrajectoryModeNew)
+				g_Config.m_QmWeaponTrajectory = WeaponTrajectoryModeNew;
+		}
 	}
-	const auto TrajectoryOptionsRows = SettingsDependentRows::Reveal("trajectory-options", this, Flow, g_Config.m_QmWeaponTrajectory != 0);
-	if(!TrajectoryOptionsRows)
+	const auto TrajectoryOptionsRows = SettingsDependentRows::Reveal("trajectory-options", this, Flow, !Disabled && g_Config.m_QmWeaponTrajectory != 0);
+	if(Disabled || !TrajectoryOptionsRows)
 		return;
 
 	if(Flow.Control("RenderQmFunctionWeaponTrajectoryContent-2", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))

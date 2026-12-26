@@ -46,6 +46,11 @@ inline bool QmWeaponTrajectoryUsesLineStyle(int Weapon)
 	return Weapon == WEAPON_GUN || Weapon == WEAPON_SHOTGUN || Weapon == WEAPON_LASER;
 }
 
+inline bool QmWeaponTrajectoryVisible(bool Fng, int Mode, bool KeyHeld)
+{
+	return !Fng && (Mode == 2 || (Mode == 1 && KeyHeld));
+}
+
 inline bool QmWeaponTrajectoryEnabledForWeapon(int Weapon, bool PistolGuideEnabled)
 {
 	if(Weapon == WEAPON_GUN)
@@ -126,6 +131,8 @@ class CQmWeaponTrajectory : public CComponent
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
+	void OnConsoleInit() override;
+	bool IsDisabled() const;
 	bool IsVisible() const;
 	bool PredictNinjaEndPosition(vec2 Position, vec2 Direction, vec2 &OutPosition) const;
 	void Render(const CNetObj_Character *pPrevChar, const CNetObj_Character *pPlayerChar, int ClientId);

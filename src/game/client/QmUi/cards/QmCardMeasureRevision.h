@@ -29,7 +29,8 @@ namespace qm_card_catalog
 		case EQmModuleId::Emoticons:
 			return (g_Config.m_QmShowOtherSuperEmotes ? 1u : 0u) |
 			       (g_Config.m_QmShowOtherLaunchEmotes ? 2u : 0u);
-		case EQmModuleId::WeaponTrajectory: return g_Config.m_QmWeaponTrajectory != 0 ? 1u : 0u;
+		case EQmModuleId::WeaponTrajectory:
+			return Layout.m_WeaponTrajectoryDisabled ? 2u : (g_Config.m_QmWeaponTrajectory != 0 ? 1u : 0u);
 		case EQmModuleId::FriendNotify:
 			return (g_Config.m_QmFriendOnlineAutoRefresh ? 1u : 0u) |
 			       (g_Config.m_QmFriendEnterBroadcast ? 2u : 0u) |
