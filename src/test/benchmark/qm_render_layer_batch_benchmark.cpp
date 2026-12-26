@@ -106,23 +106,25 @@ static void BM_ProceduralEntityInteriorRuns(benchmark::State &State)
 {
 	constexpr int Width = 4096;
 	const int RunLength = static_cast<int>(State.range(0));
-	std::vector<int> vRow(Width);
+	std::vector<uint8_t> vRow(Width);
+	std::vector<uint32_t> vSurface(Width, QM_ENTITY_INTERIOR_NEIGHBORS);
 	for(int X = 0; X < Width; ++X)
+		vRow[X] = (X / RunLength) % 2 == 0 ? QM_ENTITY_GRID_WALL_SOLID : QM_ENTITY_GRID_WALL_NOHOOK;
+	const auto CountRuns = [&] {
+		int Runs = 0;
+		CQmEntityWallRuns::ScanRow(vRow, vSurface, 0, Width, [&](int, int, int, unsigned) {
+			++Runs;
+			return true;
+		});
+		return Runs;
+	};
+	if(CountRuns() != Width / RunLength)
 	{
-		const int Type = (X / RunLength) % 2 == 0 ? QM_ENTITY_GRID_WALL_SOLID : QM_ENTITY_GRID_WALL_NOHOOK;
-		vRow[X] = Type | (QM_ENTITY_INTERIOR_NEIGHBORS << QM_ENTITY_TOPOLOGY_SHIFT);
+		State.SkipWithError("Unexpected number of interior wall runs");
+		return;
 	}
 	for(auto _ : State)
-	{
-		int Start = 0;
-		int Runs = 0;
-		while(Start < Width)
-		{
-			Start = QmEntityInteriorRunEnd(vRow.data(), Start, Width);
-			++Runs;
-		}
-		benchmark::DoNotOptimize(Runs);
-	}
+		benchmark::DoNotOptimize(CountRuns());
 	State.SetItemsProcessed(State.iterations() * Width);
 }
 BENCHMARK(BM_ProceduralEntityInteriorRuns)->Arg(1)->Arg(64)->Arg(4096)->Unit(benchmark::kMicrosecond);
@@ -133,6 +135,8 @@ static void BM_ProceduralEntitySurfaceEdgeTraversal(benchmark::State &State)
 	constexpr unsigned Boundary = QM_ENTITY_INTERIOR_NEIGHBORS & ~QM_ENTITY_NEIGHBOR_TOP;
 	std::vector<SQmEntityCellTopology> vTopology(Size * Size, {QM_ENTITY_INTERIOR_NEIGHBORS});
 	CQmEntitySurfaceEdges Edges;
+	if(State.range(0) != 0)
+		Edges.Begin(Size, Size);
 	for(int Y = 0; Y < Size; ++Y)
 	{
 		for(int X = 0; X < Size; ++X)
@@ -171,7 +175,7 @@ BENCHMARK(BM_ProceduralEntitySurfaceEdgeTraversal)->ArgName("cached")->Arg(0)->A
 static void BM_ProceduralWallVisibleRuns(benchmark::State &State)
 {
 	constexpr int Size = 1024;
-	std::vector<int> vGrid(Size * Size);
+	std::vector<uint8_t> vGrid(Size * Size);
 	std::vector<uint32_t> vTopology(Size * Size, QM_ENTITY_INTERIOR_NEIGHBORS);
 	for(int Y = 0; Y < Size; ++Y)
 	{

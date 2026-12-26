@@ -429,7 +429,7 @@ protected:
 	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
 	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
 
-	std::vector<int> m_vProceduralGrid;
+	std::vector<uint8_t> m_vProceduralGrid;
 	qm_outline::CRegions m_GradientRegions;
 	std::vector<uint32_t> m_vProceduralSurfaceTopology;
 	CQmEntitySurfaceEdges m_ProceduralSurfaceEdges;

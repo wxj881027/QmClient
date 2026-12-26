@@ -6,6 +6,7 @@
 
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace
@@ -210,14 +211,26 @@ namespace
 			ubvec4 m_Uv;
 		};
 		std::vector<SVertex> m_vVertices;
+		std::vector<CGraphicTile> m_vPlainTiles;
+		bool m_Textured = true;
+		unsigned m_RequiredIndices = 0;
 		unsigned m_RepeatedQuads = 0;
 		bool IsTileBufferingEnabled() override { return true; }
-		CTextureHandle Atlas() { return CreateTextureHandle(1); }
+		CTextureHandle Atlas() { return m_Textured ? CreateTextureHandle(1) : CTextureHandle{}; }
+		void IndicesNumRequiredNotify(unsigned int Count) override { m_RequiredIndices = Count; }
 		int CreateBufferObject(size_t Size, void *pData, int Flags, bool Moved) override
 		{
 			static_assert(sizeof(SVertex) == sizeof(vec2) + sizeof(ubvec4));
-			m_vVertices.resize(Size / sizeof(SVertex));
-			std::memcpy(m_vVertices.data(), pData, m_vVertices.size() * sizeof(SVertex));
+			if(m_Textured)
+			{
+				m_vVertices.resize(Size / sizeof(SVertex));
+				std::memcpy(m_vVertices.data(), pData, m_vVertices.size() * sizeof(SVertex));
+			}
+			else
+			{
+				m_vPlainTiles.resize(Size / sizeof(CGraphicTile));
+				std::memcpy(m_vPlainTiles.data(), pData, m_vPlainTiles.size() * sizeof(CGraphicTile));
+			}
 			return CScreenGraphics::CreateBufferObject(Size, pData, Flags, Moved);
 		}
 		void RenderBorderTiles(int Container, const ColorRGBA &Color, char *pOffset, const vec2 &Offset, const vec2 &Scale, uint32_t Quads) override
@@ -232,20 +245,92 @@ namespace
 	class CUploadedTileLayer : public CRenderLayerTile
 	{
 		IGraphics::CTextureHandle m_Atlas;
+		std::optional<int> m_SpeedupAngle;
 		IGraphics::CTextureHandle GetTexture() const override { return m_Atlas; }
+		void GetTileData(unsigned char *pIndex, unsigned char *pFlags, int *pAngle, unsigned int X, unsigned int Y, int Overlay) const override
+		{
+			CRenderLayerTile::GetTileData(pIndex, pFlags, pAngle, X, Y, Overlay);
+			if(m_SpeedupAngle)
+				*pAngle = *m_SpeedupAngle;
+		}
 
 	public:
-		CUploadedTileLayer(CTileUploadGraphics &Graphics, CMapItemLayerTilemap &Item, CTile *pTiles) :
-			CRenderLayerTile(0, 0, 0, &Item), m_Atlas(Graphics.Atlas())
+		CUploadedTileLayer(CTileUploadGraphics &Graphics, CMapItemLayerTilemap &Item, CTile *pTiles, bool GameLayer = false, std::optional<int> SpeedupAngle = std::nullopt) :
+			CRenderLayerTile(0, 0, 0, &Item), m_Atlas(Graphics.Atlas()), m_SpeedupAngle(SpeedupAngle)
 		{
 			CRenderComponent::OnInit(&Graphics, nullptr, nullptr);
 			m_pTiles = pTiles;
 			m_LayerClip = CClipRegion(0, 0, Item.m_Width * 32.0f, Item.m_Height * 32.0f);
-			UploadTileData(m_VisualTiles, 0, false).Finish();
+			UploadTileData(m_VisualTiles, 0, m_SpeedupAngle.has_value(), GameLayer).Finish();
 		}
 		~CUploadedTileLayer() override { Unload(); }
 		void Draw() { RenderTileLayer(ColorRGBA(1, 1, 1, 1), CRenderLayerParams{}); }
 	};
+}
+
+TEST(MapRenderScreenIntegration, GameLayerUploadsKillCornersAndEdgesAfterInterior)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = Item.m_Height = 2;
+	CTile aTiles[4]{};
+	for(int i = 0; i < 4; ++i)
+		aTiles[i].m_Index = i + 1;
+	CTileUploadGraphics Graphics;
+	CUploadedTileLayer Layer(Graphics, Item, aTiles, true);
+	const auto &v = Graphics.m_vVertices;
+	ASSERT_EQ(v.size(), 17u * 4);
+	EXPECT_EQ(Graphics.m_RequiredIndices, 17u * 6);
+	EXPECT_EQ(v[4 * 4].m_Uv.z, TILE_DEATH);
+	EXPECT_EQ(v[5 * 4].m_Pos, vec2(-32, -32));
+	EXPECT_EQ(v[6 * 4].m_Pos, vec2(0, -32));
+	EXPECT_EQ(v[7 * 4].m_Pos, vec2(-32, 0));
+	EXPECT_EQ(v[8 * 4].m_Pos, vec2(0, 0));
+	EXPECT_EQ(v[10 * 4].m_Pos, vec2(32, -32));
+	EXPECT_EQ(v[11 * 4].m_Uv.z, 3);
+	EXPECT_EQ(v[14 * 4].m_Pos, vec2(-32, 32));
+	EXPECT_EQ(v[15 * 4].m_Uv.z, 2);
+	EXPECT_EQ(v[16 * 4].m_Pos, vec2(0, 32));
+}
+
+TEST(MapRenderScreenIntegration, PlainTileUploadKeepsLastBlockAndRightBorderAcrossChunks)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = Item.m_Height = 66;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	for(int Y = 1; Y <= 64; ++Y)
+		for(int X = 1; X <= 64; ++X)
+		{
+			auto &Tile = vTiles[Y * Item.m_Width + X];
+			Tile.m_Index = 3;
+			Tile.m_Flags = TILEFLAG_XFLIP;
+		}
+	vTiles[64 * Item.m_Width + 65].m_Index = 7;
+	CTileUploadGraphics Graphics;
+	Graphics.m_Textured = false;
+	CUploadedTileLayer Layer(Graphics, Item, vTiles.data());
+	const auto &v = Graphics.m_vPlainTiles;
+	ASSERT_EQ(v.size(), 4098u);
+	EXPECT_EQ(Graphics.m_RequiredIndices, 4098u * 6);
+	EXPECT_EQ(v[4095].m_TopLeft, vec2(2048, 2048));
+	EXPECT_EQ(v[4096].m_BottomRight, vec2(2112, 2080));
+	EXPECT_EQ(v.back().m_TopLeft, vec2(0, 2048));
+}
+
+TEST(MapRenderScreenIntegration, SpeedupTilesKeepIndependentVerticesAndQuarterTurnAtlasCoordinates)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 4;
+	Item.m_Height = 3;
+	CTile aTiles[12]{};
+	aTiles[5].m_Index = aTiles[6].m_Index = TILE_SPEED_BOOST;
+	CTileUploadGraphics Graphics;
+	CUploadedTileLayer Layer(Graphics, Item, aTiles, false, 90);
+	const auto &v = Graphics.m_vVertices;
+	ASSERT_EQ(v.size(), 8u);
+	EXPECT_EQ(v[0].m_Uv, ubvec4(0, 1, 0, 1));
+	EXPECT_EQ(v[1].m_Uv, ubvec4(0, 0, 0, 1));
+	EXPECT_EQ(v[4].m_Pos, vec2(64, 32));
+	EXPECT_EQ(v[4].m_Uv, v[0].m_Uv);
 }
 
 TEST(MapRenderScreenIntegration, TileRunsRepeatAtlasCoordinatesAndBreakAtGapsAndFlips)

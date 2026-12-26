@@ -3,7 +3,10 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace
@@ -73,6 +76,7 @@ TEST(QmEntityOverlayBuildPlan, FreezeCategoriesDoNotScheduleDeathOrOrdinaryTiles
 TEST(QmEntityOverlayBuildPlan, SurfaceEdgeCacheClipsToViewAndKeepsOwnedFillets)
 {
 	CQmEntitySurfaceEdges Edges;
+	ASSERT_TRUE(Edges.Begin(4, 3));
 	Edges.Add(2, 0, {0});
 	Edges.Add(0, 1, {0});
 	Edges.Add(1, 1, {QM_ENTITY_INTERIOR_NEIGHBORS});
@@ -91,6 +95,52 @@ TEST(QmEntityOverlayBuildPlan, SurfaceEdgeCacheClipsToViewAndKeepsOwnedFillets)
 	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {2, 1}}));
 }
 
+TEST(QmEntityOverlayBuildPlan, SparseViewportKeepsTheOriginalTeleCellIndices)
+{
+	CQmEntitySurfaceEdges Cells;
+	ASSERT_TRUE(Cells.Begin(9, 6));
+	Cells.Add(3, 0, {});
+	Cells.Add(0, 1, {});
+	Cells.Add(4, 1, {});
+	Cells.Add(7, 1, {});
+	Cells.Add(2, 4, {});
+	Cells.Add(3, 4, {});
+	Cells.Add(1, 5, {});
+	Cells.Finish();
+
+	std::vector<ivec2> vVisible;
+	std::vector<size_t> vIndices;
+	Cells.ForEachIndexed(2, 1, 7, 5, [&](int X, int Y, std::optional<size_t> Index) {
+		ASSERT_TRUE(Index.has_value());
+		vVisible.emplace_back(X, Y);
+		vIndices.push_back(*Index);
+	});
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{4, 1}, {2, 4}, {3, 4}}));
+	EXPECT_EQ(vIndices, (std::vector<size_t>{2, 4, 5}));
+
+	ASSERT_TRUE(Cells.Begin(1, 2));
+	Cells.Add(0, 1, {});
+	Cells.Finish();
+	vVisible.clear();
+	Cells.ForEach(-3, -1, 3, 8, [&](int X, int Y) { vVisible.emplace_back(X, Y); });
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{0, 1}}));
+}
+
+TEST(QmEntityOverlayBuildPlan, OversizedSurfaceCacheFallsBackWithoutPublishingPartialIndices)
+{
+	CQmEntitySurfaceEdges Cells;
+	ASSERT_TRUE(Cells.Begin(4, 4));
+	Cells.Add(1, 1, {});
+	Cells.Finish();
+	EXPECT_FALSE(Cells.Begin(65536, 65536));
+	std::vector<ivec2> vVisible;
+	Cells.ForEachIndexed(1, 1, 3, 2, [&](int X, int Y, std::optional<size_t> Index) {
+		EXPECT_FALSE(Index.has_value());
+		vVisible.emplace_back(X, Y);
+	});
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {2, 1}}));
+}
+
 TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
 {
 	for(const int Style : {0, 1, 2})
@@ -106,11 +156,44 @@ TEST(QmEntityOverlayBuildPlan, ProceduralFillReplacesEverySupportedCategory)
 	EXPECT_TRUE(QmEntityProceduralFillReplacesCategory(99, CPlan::FREEZE));
 }
 
+TEST(QmEntityOverlayBuildPlan, ProceduralGridKeepsBothWallMaterialsAndLiveFreezeAliases)
+{
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_AIR), QM_ENTITY_GRID_NONE);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_SWITCHTIMEDOPEN), QM_ENTITY_GRID_NONE);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_SOLID), QM_ENTITY_GRID_WALL_SOLID);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_NOHOOK), QM_ENTITY_GRID_WALL_NOHOOK);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_LFREEZE), CPlan::FREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_LUNFREEZE), CPlan::UNFREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_DFREEZE), CPlan::DEEP_FREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_DUNFREEZE), CPlan::DEEP_UNFREEZE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_DEATH), CPlan::DEATH + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_START), CPlan::START_LINE + 1);
+	EXPECT_EQ(QmEntityGridTypeForTile(TILE_FINISH), CPlan::FINISH + 1);
+}
+
+TEST(QmEntityOverlayBuildPlan, RepeatedWallsAndEmptyGapsDoNotShareNeighbors)
+{
+	constexpr int Width = 14;
+	std::array<unsigned, Width> aTopology{};
+	QmBuildEntitySurfaceTopology(Width, 1, aTopology, [](int X, int) {
+		return X < 5 || X > 8 ? QM_ENTITY_GRID_WALL_SOLID : QM_ENTITY_GRID_NONE;
+	});
+	for(const int Offset : {0, 9})
+	{
+		EXPECT_EQ(aTopology[Offset], QM_ENTITY_NEIGHBOR_RIGHT);
+		for(int X = 1; X < 4; ++X)
+			EXPECT_EQ(aTopology[Offset + X], QM_ENTITY_NEIGHBOR_LEFT | QM_ENTITY_NEIGHBOR_RIGHT);
+		EXPECT_EQ(aTopology[Offset + 4], QM_ENTITY_NEIGHBOR_LEFT);
+	}
+	for(int X = 5; X <= 8; ++X)
+		EXPECT_EQ(aTopology[X], 0u);
+}
+
 TEST(QmEntityOverlayBuildPlan, WallRunsClipToViewAndKeepMaterialAndBoundaryChanges)
 {
 	constexpr unsigned Interior = QM_ENTITY_INTERIOR_NEIGHBORS;
 	constexpr unsigned Boundary = Interior & ~QM_ENTITY_NEIGHBOR_TOP;
-	const int aGrid[] = {8, 8, 8, 8, 9, 9, 0, 8, 8, 8, 8, 8, 8, 8};
+	const uint8_t aGrid[] = {8, 8, 8, 8, 9, 9, 0, 8, 8, 8, 8, 8, 8, 8};
 	const uint32_t aSurface[] = {Interior, Interior, Interior, Boundary, Interior, Interior, 0,
 		Interior, Interior, Interior, Interior, Interior, Interior, Interior};
 	CQmEntityWallRuns Runs;

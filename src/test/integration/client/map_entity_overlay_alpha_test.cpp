@@ -565,6 +565,7 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 	ASSERT_NO_FATAL_FAILURE(PrepareTele(true, true));
 	g_Config.m_QmEntityRenderStyle = 1;
 	g_Config.m_QmEntityOverlayTeleAlpha = 100;
+	g_Config.m_QmEntityOverlayTeleCheckpointAlpha = 100;
 	g_Config.m_QmEntityRoundedCorners = 1;
 	g_Config.m_QmEntitySurfaceOutline = 1;
 	CRenderLayerParams Params{};
@@ -572,6 +573,7 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 	m_pTeleLayer->Render(Params);
 
 	ASSERT_EQ(m_Graphics.m_vTeleRects.size(), 2u);
+	EXPECT_EQ(m_Images.m_EntityTextureRequests, 0);
 	ASSERT_FALSE(m_Graphics.m_vTeleBorders.empty());
 	bool LeftFillTouchesJoin = false;
 	bool RightFillTouchesJoin = false;
