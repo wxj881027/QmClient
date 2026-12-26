@@ -2237,8 +2237,19 @@ void CCommandProcessorFragment_OpenGL2::Cmd_RenderTileLayer(const CCommandBuffer
 		glVertexAttribIPointer(1, 4, GL_UNSIGNED_BYTE, BufferContainer.m_ContainerInfo.m_Stride, BufferContainer.m_ContainerInfo.m_vAttributes[1].m_pOffset);
 	}
 
-	for(const auto &Range : Ranges)
-		glDrawArrays(GL_QUADS, static_cast<GLint>(Range.m_FirstQuad * 4u), static_cast<GLsizei>(Range.m_QuadCount * 4u));
+#if !defined(BACKEND_AS_OPENGL_ES) && !defined(CONF_PLATFORM_EMSCRIPTEN)
+	if(Ranges.size() > 1 && !m_IsOpenGLES && glMultiDrawArrays != nullptr)
+	{
+		opengl_tile_draw::SubmitBatches<false>(Ranges, [](const GLint *pFirst, const GLsizei *pCounts, GLsizei Count) {
+			glMultiDrawArrays(GL_QUADS, pFirst, pCounts, Count);
+		});
+	}
+	else
+#endif
+	{
+		for(const auto &Range : Ranges)
+			glDrawArrays(GL_QUADS, static_cast<GLint>(Range.m_FirstQuad * 4u), static_cast<GLsizei>(Range.m_QuadCount * 4u));
+	}
 
 	glDisableVertexAttribArray(0);
 	if(IsTextured)

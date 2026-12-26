@@ -7,6 +7,53 @@
 #include <new>
 #include <utility>
 
+TEST(OpenGLTileDraw, IndexedBatchesKeepElementByteOffsetsAndPartialTail)
+{
+	std::array<STileLayerDrawRange, opengl_tile_draw::BATCH_SIZE + 2> aRanges{};
+	for(size_t i = 0; i < aRanges.size(); ++i)
+		aRanges[i] = {static_cast<uint32_t>(i * 8), 2};
+	aRanges.back() = {3, 7};
+
+	int Calls = 0;
+	opengl_tile_draw::SubmitBatches<true>(aRanges, [&](const void *const *ppOffsets, const int *pCounts, int Count) {
+		if(Calls++ == 0)
+		{
+			ASSERT_EQ(Count, static_cast<int>(opengl_tile_draw::BATCH_SIZE));
+			EXPECT_EQ(ppOffsets[0], nullptr);
+			EXPECT_EQ(reinterpret_cast<uintptr_t>(ppOffsets[1]), 192u);
+			EXPECT_EQ(pCounts[Count - 1], 12);
+		}
+		else
+		{
+			ASSERT_EQ(Count, 2);
+			EXPECT_EQ(reinterpret_cast<uintptr_t>(ppOffsets[0]), opengl_tile_draw::BATCH_SIZE * 192);
+			EXPECT_EQ(reinterpret_cast<uintptr_t>(ppOffsets[1]), 72u);
+			EXPECT_EQ(pCounts[1], 42);
+		}
+	});
+	EXPECT_EQ(Calls, 2);
+}
+
+TEST(OpenGLTileDraw, LegacyArraysUseVertexUnitsAndSkipEmptyLists)
+{
+	const STileLayerDrawRange aRanges[] = {{5, 2}, {12, 1}, {19, 4}};
+	int Calls = 0;
+	const auto Submit = [&](const int *pFirst, const int *pCounts, int Count) {
+		++Calls;
+		ASSERT_EQ(Count, 3);
+		EXPECT_EQ(pFirst[0], 20);
+		EXPECT_EQ(pCounts[0], 8);
+		EXPECT_EQ(pFirst[1], 48);
+		EXPECT_EQ(pCounts[1], 4);
+		EXPECT_EQ(pFirst[2], 76);
+		EXPECT_EQ(pCounts[2], 16);
+	};
+	opengl_tile_draw::SubmitBatches<false>({}, Submit);
+	EXPECT_EQ(Calls, 0);
+	opengl_tile_draw::SubmitBatches<false>(aRanges, Submit);
+	EXPECT_EQ(Calls, 1);
+}
+
 TEST(OpenGLBufferData, NewStorageHasNoReadableBytes)
 {
 	COpenGLBufferData Data;

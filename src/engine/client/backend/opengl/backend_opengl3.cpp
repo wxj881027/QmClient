@@ -1118,6 +1118,15 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
+#if !defined(BACKEND_AS_OPENGL_ES) && !defined(CONF_PLATFORM_EMSCRIPTEN)
+	if(Ranges.size() > 1 && !m_IsOpenGLES && glMultiDrawElements != nullptr)
+	{
+		opengl_tile_draw::SubmitBatches<true>(Ranges, [](const void **ppOffsets, const GLsizei *pCounts, GLsizei Count) {
+			glMultiDrawElements(GL_TRIANGLES, pCounts, GL_UNSIGNED_INT, ppOffsets, Count);
+		});
+		return;
+	}
+#endif
 	for(const auto &Range : Ranges)
 		glDrawElements(GL_TRIANGLES, Range.IndexCount(), GL_UNSIGNED_INT, reinterpret_cast<const void *>(Range.IndexBufferByteOffset()));
 }
