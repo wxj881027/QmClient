@@ -269,6 +269,85 @@ namespace
 		}
 	}
 
+	TEST_F(QmListBoxRowSpacing, VisibleRangeIncludesEveryClippedEdgeAndPreservesTheFinalPartialRow)
+	{
+		const CUIRect View{20.0f, 20.0f, 300.0f, 82.0f};
+		std::array<int, 103> aIds{};
+		constexpr int Count = (int)aIds.size();
+		for(const int Columns : {1, 3})
+		{
+			SCOPED_TRACE(Columns);
+			CListBox List;
+			List.DoAutoSpacing(2.5f);
+			List.SetActive(false);
+			List.ScrollToSelected();
+			BeginFrame();
+			List.DoStart(18.0f, Count, Columns, 1, Count - 1, &View, false);
+			const auto First = List.VisibleItemRange();
+			EXPECT_EQ(First.m_First, 0);
+			EXPECT_LT(First.m_End, Count);
+			EXPECT_EQ(First.m_End % Columns, 0);
+			for(int i = 0; i < First.m_End; ++i)
+				List.DoNextItem(&aIds[i]);
+			List.SkipItems(Count - First.m_End);
+			EXPECT_EQ(List.DoEnd(), Count - 1);
+
+			BeginFrame();
+			List.DoStart(18.0f, Count, Columns, 1, Count - 1, &View, false);
+			const auto Last = List.VisibleItemRange();
+			EXPECT_GT(Last.m_First, 0);
+			EXPECT_EQ(Last.m_First % Columns, 0);
+			EXPECT_EQ(Last.m_End, Count);
+			CUIRect LastRect{};
+			for(int i = 0; i < Count; ++i)
+			{
+				const auto Item = List.DoNextItem(&aIds[i]);
+				if(Item.m_Visible)
+					EXPECT_TRUE(i >= Last.m_First && i < Last.m_End);
+				if(i == Count - 1)
+				{
+					EXPECT_TRUE(Item.m_Visible);
+					LastRect = Item.m_Rect;
+				}
+			}
+			List.DoEnd();
+
+			BeginFrame();
+			List.DoStart(18.0f, Count, Columns, 1, Count - 1, &View, false);
+			const auto Range = List.VisibleItemRange();
+			List.SkipItems(Range.m_First);
+			for(int i = Range.m_First; i < Range.m_End; ++i)
+			{
+				const auto Item = List.DoNextItem(&aIds[i]);
+				if(i == Count - 1)
+				{
+					EXPECT_TRUE(Item.m_Visible);
+					EXPECT_FLOAT_EQ(Item.m_Rect.y, LastRect.y);
+				}
+			}
+			List.SkipItems(Count - Range.m_End);
+			EXPECT_EQ(List.ItemIndex(), Count);
+			List.DoEnd();
+		}
+	}
+
+	TEST_F(QmListBoxRowSpacing, VisibleRangeResetsWhenTheListBecomesEmpty)
+	{
+		const CUIRect View{20.0f, 20.0f, 300.0f, 82.0f};
+		CListBox List;
+		BeginFrame();
+		List.DoStart(18.0f, 3, 4, 1, -1, &View, false);
+		EXPECT_EQ(List.VisibleItemRange().m_End, 3);
+		List.SkipItems(3);
+		List.DoEnd();
+		BeginFrame();
+		List.DoStart(18.0f, 0, 4, 1, -1, &View, false);
+		const auto Range = List.VisibleItemRange();
+		EXPECT_EQ(Range.m_First, 0);
+		EXPECT_EQ(Range.m_End, 0);
+		List.DoEnd();
+	}
+
 	TEST_F(QmListBoxRowSpacing, LargeGridSkipKeepsColumnAndRowAfterPartialRow)
 	{
 		CListBox List;

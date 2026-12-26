@@ -597,9 +597,7 @@ void CMenus::RenderVoteMapLibrary(CUIRect MainView)
 		s_Maps.ScrollToSelected();
 	s_Maps.DoStart(RowPitch, (int)State.m_vVisible.size(), 1, 3, Selected, &List, false);
 	const int ItemCount = (int)State.m_vVisible.size();
-	const float ScrollY = std::max(0.0f, s_Maps.ScrollOffsetY());
-	const int FirstVisible = ScrollToSelection ? 0 : std::clamp((int)std::floor(ScrollY / RowPitch) - 1, 0, ItemCount);
-	const int EndVisible = ScrollToSelection ? ItemCount : std::clamp((int)std::ceil((ScrollY + s_Maps.ViewHeight()) / RowPitch) + 1, FirstVisible, ItemCount);
+	const auto [FirstVisible, EndVisible] = ScrollToSelection ? CListBox::SItemRange{0, ItemCount} : s_Maps.VisibleItemRange();
 	// 全目录仍参与滚动几何，只给可见行做命中测试和文字布局。
 	s_Maps.SkipItems(FirstVisible);
 	for(int Row = FirstVisible; Row < EndVisible; ++Row)

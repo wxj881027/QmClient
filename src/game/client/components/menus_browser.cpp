@@ -5647,14 +5647,18 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			int m_NoteId = 0;
 			CButtonContainer m_RemoveButton;
 		};
-		static std::map<std::string, SFavoriteMapRow> s_MapRows;
+		using TFavoriteRows = std::map<std::string, SFavoriteMapRow>;
+		static TFavoriteRows s_MapRows;
+		static std::vector<TFavoriteRows::value_type *> s_vpRows;
 		static std::string s_LastClickedMap;
 		static uint64_t s_MapRowsRevision = ~0ull;
 		static uint64_t s_FavoriteSignature = 0;
 		static int s_MapRowsEntrySeq = -1;
-		if(s_MapRowsRevision != TClient.FavoriteMapsRevision() || s_MapRowsEntrySeq != s_FavoriteMapsWorkspaceEntrySeq)
+		if(s_MapRowsRevision != TClient.FavoriteMapsRevision() || s_MapRowsEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || s_vpRows.size() != FavoriteMaps.size())
 		{
 			// 行对象保留控件地址，成员变化或重新进入时才同步。集合和行表都按原名排序。
+			s_vpRows.clear();
+			s_vpRows.reserve(FavoriteMaps.size());
 			std::erase_if(s_MapRows, [&](const auto &Entry) { return !FavoriteMaps.contains(Entry.first); });
 			if(!FavoriteMaps.contains(s_LastClickedMap))
 				s_LastClickedMap.clear();
@@ -5662,7 +5666,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			QmListContentSignatureAdd(s_FavoriteSignature, (uint64_t)FavoriteMaps.size());
 			for(const std::string &MapName : FavoriteMaps)
 			{
-				s_MapRows.try_emplace(MapName);
+				s_vpRows.push_back(&*s_MapRows.try_emplace(MapName).first);
 				QmListContentSignatureAddText(s_FavoriteSignature, MapName.c_str());
 			}
 			s_MapRowsRevision = TClient.FavoriteMapsRevision();
@@ -5717,8 +5721,12 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			}
 			s_FavoriteMapsListBox.DoStart(34.0f, NumFavoriteMaps, 1, 3, -1, &FavoritePanel, false, IGraphics::CORNER_NONE);
 
-			for(auto &[MapName, RowState] : s_MapRows)
+			// 备注滚出视口时仍由原行负责提交，编辑期间保留逐行处理。
+			const auto Range = s_FavoriteMapNoteInput.IsEditing() ? CListBox::SItemRange{0, NumFavoriteMaps} : s_FavoriteMapsListBox.VisibleItemRange();
+			s_FavoriteMapsListBox.SkipItems(Range.m_First);
+			for(int Index = Range.m_First; Index < Range.m_End; ++Index)
 			{
+				auto &[MapName, RowState] = *s_vpRows[Index];
 				const CListboxItem Item = s_FavoriteMapsListBox.DoNextItem(&RowState.m_RowId, false, -1.0f, WorkspaceRowOffset);
 				if(Item.m_Visible)
 				{
@@ -5805,6 +5813,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 				else if(!Ui()->RenderOnly() && s_FavoriteMapNoteInput.IsEditing(MapName))
 					SaveFavoriteMapNote(TClient, s_FavoriteMapNoteInput.Commit(*Ui()));
 			}
+			s_FavoriteMapsListBox.SkipItems(NumFavoriteMaps - Range.m_End);
 			s_FavoriteMapsListBox.DoEnd();
 			// 遍历完成后再删除，避免使收藏集合的迭代器失效。
 			if(!RemoveMapName.empty())
@@ -5950,7 +5959,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 
 			// 仅借用到列表结束后的同步删除；删除入口已保证erase后不再读取目标ID。
 			const std::string *pRemoveMapId = nullptr;
-			for(size_t HistoryIndex = 0; HistoryIndex < s_vHistoryRecordIndices.size(); ++HistoryIndex)
+			const auto Range = s_MapHistoryListBox.VisibleItemRange();
+			s_MapHistoryListBox.SkipItems(Range.m_First);
+			for(int HistoryIndex = Range.m_First; HistoryIndex < Range.m_End; ++HistoryIndex)
 			{
 				const QmMapHistory::SMapHistoryRecord &Record = HistoryEntries[s_vHistoryRecordIndices[HistoryIndex]];
 				const CListboxItem Item = s_MapHistoryListBox.DoNextItem(&s_vMapHistoryItemIds[HistoryIndex], false, -1.0f, WorkspaceRowOffset);
@@ -6023,6 +6034,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 				if(Ui()->HotItem() == &s_vMapHistoryRemoveButtons[HistoryIndex])
 					GameClient()->m_Tooltips.DoToolTip(&s_vMapHistoryRemoveButtons[HistoryIndex], &RemoveButton, Localize("Remove from history"));
 			}
+			s_MapHistoryListBox.SkipItems((int)s_vHistoryRecordIndices.size() - Range.m_End);
 			s_MapHistoryListBox.DoEnd();
 			if(pRemoveMapId && !pRemoveMapId->empty())
 				GameClient()->m_TClient.RemoveMapHistoryRecord(pRemoveMapId->c_str());
@@ -6069,7 +6081,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	}
 	s_SavesListBox.DoStart(42.0f, NumSaveEntries, 1, 3, -1, &SavesPanel, false, IGraphics::CORNER_NONE);
 
-	for(size_t SaveIndex = 0; SaveIndex < vSaveEntries.size(); ++SaveIndex)
+	const auto Range = s_SavesListBox.VisibleItemRange();
+	s_SavesListBox.SkipItems(Range.m_First);
+	for(int SaveIndex = Range.m_First; SaveIndex < Range.m_End; ++SaveIndex)
 	{
 		const qm_local_saves::SLocalSaveDisplayEntry &Entry = vSaveEntries[SaveIndex];
 		const CListboxItem Item = s_SavesListBox.DoNextItem(&s_vSaveItemIds[SaveIndex], false, -1.0f, WorkspaceRowOffset);
@@ -6098,6 +6112,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		Ui()->DoLabel(&BottomLine, aDetail, 10.0f, TEXTALIGN_ML, Props);
 		Ui()->DoLabel(&TimeLabel, Entry.m_Time.empty() ? "-" : Entry.m_Time.c_str(), 9.0f, TEXTALIGN_MR);
 	}
+	s_SavesListBox.SkipItems(NumSaveEntries - Range.m_End);
 	s_SavesListBox.DoEnd();
 }
 

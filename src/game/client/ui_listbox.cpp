@@ -13,6 +13,8 @@
 #include <game/client/ui_scrollregion.h>
 #include <game/localization.h>
 
+#include <cmath>
+
 CListBox::CListBox()
 {
 	Reset();
@@ -617,6 +619,22 @@ void CListBox::DrawItemFeedback(int Index, const CUIRect &Rect, float CornerRadi
 		const ColorRGBA HoverBorder = m_RowFeedbackBorder ? ui_token::feedback::HOVER_BORDER.WithMultipliedAlpha(EntryAlpha) : ColorRGBA();
 		DrawRoundedSurface(Ui(), HoverRect, m_HoveredItemColor.WithMultipliedAlpha(HoverAlpha), HoverBorder, CornerRadius, m_RowFeedbackBorder ? ui_token::feedback::ICON_BORDER_WIDTH : 0.0f);
 	}
+}
+
+CListBox::SItemRange CListBox::VisibleItemRange() const
+{
+	const int Count = std::max(0, m_ListBoxNumItems);
+	const double Pitch = m_ListBoxRowHeight + m_AutoSpacing;
+	const double Top = ScrollOffsetY();
+	const double Bottom = Top + ViewHeight();
+	if(m_AutoSpacing < 0.0f || !(Pitch > 0.0) || !std::isfinite(Top) || !std::isfinite(Bottom) || Bottom < Top)
+		return {0, Count};
+
+	// 按整行裁剪，最后一行可能未填满。先截到条目上限，再转换为索引。
+	const auto RowStart = [&](double Row) {
+		return static_cast<int>(std::clamp(Row * m_ListBoxItemsPerRow, 0.0, static_cast<double>(Count)));
+	};
+	return {RowStart(std::floor(Top / Pitch) - 1), RowStart(std::ceil(Bottom / Pitch) + 1)};
 }
 
 void CListBox::SkipItems(int Count)
