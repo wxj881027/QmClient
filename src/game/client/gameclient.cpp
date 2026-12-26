@@ -2217,6 +2217,21 @@ void CGameClient::OnMapLoadStart()
 	Layers()->Unload();
 }
 
+bool CGameClient::IsPreparingDemoMap() const
+{
+	// 独立合影也使用回放状态。只有打开了 Demo 且尚未读入首个 tick 才显示加载帧。
+	return Client()->State() == IClient::STATE_DEMOPLAYBACK &&
+	       DemoPlayer()->IsPlaying() && DemoPlayer()->BaseInfo()->m_CurrentTick == -1;
+}
+
+void CGameClient::PrepareDemoMapResources(const std::function<bool(CMapLoadTask::TClock::time_point)> &Advance)
+{
+	const auto Budget = QmLoadingFrameBudget(Graphics()->ScreenRefreshRate()).m_Resources;
+	FinishDemoMapPreparation(Budget, Advance, [this] {
+		m_Menus.RenderLoading(Localize("Preparing demo playback"), Client()->GetCurrentMap(), 0);
+	});
+}
+
 void CGameClient::OnConnected()
 {
 	const bool PerfEnabled = QmPerfEnabled();
@@ -2236,10 +2251,19 @@ void CGameClient::OnConnected()
 	// 实体纹理预热；OnMapLoad 不再取消它，资源准备帧可以继续复用。
 	m_MapImages.PrewarmEntities();
 	const bool Live = Client()->State() == IClient::STATE_LOADING;
+	const bool Demo = IsPreparingDemoMap();
 	const auto PrepareMapLogic = [&] {
-		m_Layers.Init(Kernel()->RequestInterface<IMap>(), false, !m_pPreparedMapCollision, Live);
+		m_Layers.Init(Kernel()->RequestInterface<IMap>(), false, !m_pPreparedMapCollision && !Demo, Live);
 		if(Live)
 			m_DesignTileSkips = m_Layers.PrepareDesignTileSkips();
+		else if(Demo)
+		{
+			auto GameSkips = m_Layers.PrepareGameTileSkips();
+			auto DesignSkips = m_Layers.PrepareDesignTileSkips();
+			PrepareDemoMapResources([&](auto Deadline) {
+				return GameSkips.RunUntil(Deadline) && DesignSkips.RunUntil(Deadline);
+			});
+		}
 		LogConnectStage("layers_init");
 		if(m_pPreparedMapCollision)
 		{

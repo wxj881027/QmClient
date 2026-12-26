@@ -79,16 +79,24 @@ void CMapLayers::OnMapLoad()
 
 	m_EnvEvaluator = CEnvelopeState(pMap, m_OnlineOnly);
 	m_EnvEvaluator.OnInterfacesInit(GameClient());
-	if(m_OnlineOnly && !LiveConnection)
+	const bool DemoMap = m_OnlineOnly && m_pLayers == Layers() && GameClient()->IsPreparingDemoMap();
+	if(m_OnlineOnly && !LiveConnection && !DemoMap)
 	{
 		m_MapRenderer.Load(m_Type, m_pLayers, m_pImages, &m_EnvEvaluator, std::nullopt, true);
 		m_MapLoaded = true;
 	}
 	else
 	{
-		// 由正常渲染帧驱动连接和菜单背景的图层准备。
 		m_MapRenderer.BeginLoad(m_Type, m_pLayers, m_pImages, &m_EnvEvaluator);
 		m_MapLoadInProgress = true;
+		if(DemoMap)
+		{
+			// 联机和菜单由主循环推进。回放在这里等到图层就绪，单个大图层也能中途让出。
+			GameClient()->PrepareDemoMapResources([this](auto Deadline) {
+				AdvanceMapLoad(1, Deadline);
+				return !m_MapLoadInProgress;
+			});
+		}
 	}
 }
 
