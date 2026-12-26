@@ -225,6 +225,25 @@ TEST_F(ServerBrowserSortRecovery, SuccessfulResortReusesValidFriendResults)
 	EXPECT_EQ(m_Browser.Get(0)->m_QuickSearchHit, IServerBrowser::QUICK_PLAYER);
 }
 
+TEST_F(ServerBrowserSortRecovery, SearchCombinesServerMapAndPlayerHighlightsAcrossTokens)
+{
+	auto Alpha = Server("Alpha", 8301, 2);
+	str_copy(Alpha.m_vClients[1].m_aClan, "小队");
+	Publish({Alpha, Server("Beta", 8302)});
+	str_copy(g_Config.m_BrFilterString, "小队; Player1; \"Alpha\"; map; alpha");
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 2);
+	EXPECT_EQ(m_Browser.Get(0)->m_QuickSearchHit, IServerBrowser::QUICK_SERVERNAME | IServerBrowser::QUICK_PLAYER | IServerBrowser::QUICK_MAPNAME);
+	EXPECT_EQ(m_Browser.Get(1)->m_QuickSearchHit, IServerBrowser::QUICK_MAPNAME);
+
+	str_copy(g_Config.m_BrFilterString, "\"alpha\"; 小队");
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	EXPECT_EQ(m_Browser.SortedGet(0)->m_QuickSearchHit, IServerBrowser::QUICK_PLAYER);
+}
+
 TEST_F(ServerBrowserSortRecovery, FailedResortRestoresCommunityCountsAndResourceIdentity)
 {
 	ASSERT_NO_FATAL_FAILURE(LoadCommunities());

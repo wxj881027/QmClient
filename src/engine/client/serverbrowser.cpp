@@ -886,18 +886,18 @@ void CServerBrowser::Filter()
 					const auto MatchesFn = Token.m_pfnMatches;
 					const char *pFilterStr = Token.m_Text.c_str();
 
-					// match against server name
-					if(MatchesFn(Info.m_aName, pFilterStr))
+					// 多个关键词合并高亮，已命中的类别不必反复扫描。
+					if(!(Info.m_QuickSearchHit & IServerBrowser::QUICK_SERVERNAME) && MatchesFn(Info.m_aName, pFilterStr))
 					{
 						Info.m_QuickSearchHit |= IServerBrowser::QUICK_SERVERNAME;
 					}
 
-					// match against players
-					for(const auto &Client : Info.m_vClients)
+					if(!(Info.m_QuickSearchHit & IServerBrowser::QUICK_PLAYER))
 					{
-						if(MatchesFn(Client.m_aName, pFilterStr) ||
-							MatchesFn(Client.m_aClan, pFilterStr))
+						for(const auto &Client : Info.m_vClients)
 						{
+							if(!MatchesFn(Client.m_aName, pFilterStr) && !MatchesFn(Client.m_aClan, pFilterStr))
+								continue;
 							if(g_Config.m_BrFilterConnectingPlayers &&
 								str_comp(Client.m_aName, "(connecting)") == 0 &&
 								Client.m_aClan[0] == '\0')
@@ -909,11 +909,12 @@ void CServerBrowser::Filter()
 						}
 					}
 
-					// match against map
-					if(MatchesFn(Info.m_aMap, pFilterStr))
+					if(!(Info.m_QuickSearchHit & IServerBrowser::QUICK_MAPNAME) && MatchesFn(Info.m_aMap, pFilterStr))
 					{
 						Info.m_QuickSearchHit |= IServerBrowser::QUICK_MAPNAME;
 					}
+					if(Info.m_QuickSearchHit == (IServerBrowser::QUICK_SERVERNAME | IServerBrowser::QUICK_PLAYER | IServerBrowser::QUICK_MAPNAME))
+						break;
 				}
 
 				if(!Info.m_QuickSearchHit)

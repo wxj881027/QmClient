@@ -1159,24 +1159,36 @@ int str_utf8_rewind(const char *str, int cursor)
 
 const char *str_utf8_find_nocase(const char *haystack, const char *needle, const char **end)
 {
-	while(*haystack) /* native implementation */
+	if(!*haystack || !*needle)
 	{
+		const char *result = *haystack ? haystack : nullptr;
+		if(end != nullptr)
+			*end = result;
+		return result;
+	}
+
+	// 首字符只解码一次。前缀匹配失败时从下一个码点重试，保留重叠匹配。
+	const int first = str_utf8_tolower_codepoint(str_utf8_decode(&needle));
+	while(*haystack)
+	{
+		const char *start = haystack;
+		if(str_utf8_tolower_codepoint(str_utf8_decode(&haystack)) != first)
+			continue;
 		const char *a = haystack;
 		const char *b = needle;
-		const char *a_next = a;
-		const char *b_next = b;
-		while(*a && *b && str_utf8_tolower_codepoint(str_utf8_decode(&a_next)) == str_utf8_tolower_codepoint(str_utf8_decode(&b_next)))
+		while(*a && *b)
 		{
-			a = a_next;
-			b = b_next;
+			const char *next = b;
+			if(str_utf8_tolower_codepoint(str_utf8_decode(&a)) != str_utf8_tolower_codepoint(str_utf8_decode(&next)))
+				break;
+			b = next;
 		}
-		if(!(*b))
+		if(!*b)
 		{
 			if(end != nullptr)
-				*end = a_next;
-			return haystack;
+				*end = a;
+			return start;
 		}
-		str_utf8_decode(&haystack);
 	}
 
 	if(end != nullptr)
