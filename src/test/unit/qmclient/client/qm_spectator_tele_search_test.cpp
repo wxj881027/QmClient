@@ -16,44 +16,101 @@ namespace
 	}
 } // namespace
 
-TEST(QmSpectatorTeleSearch, DigitFromKeyAcceptsTopRowAndKeypad)
+TEST(QmSpectatorTeleSearch, GridListsOnlySearchableNumbersOnceInAscendingOrder)
 {
-	// 键值按 SDL 扫描码排布，KEY_0 在 KEY_9 之后，故逐位列出而不是做算术。
-	const int aTopRow[] = {KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};
-	const int aKeypad[] = {KEY_KP_0, KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9};
-	for(int Digit = 0; Digit <= 9; ++Digit)
-	{
-		EXPECT_EQ(qm_spectator_tele::DigitFromKey(aTopRow[Digit]), Digit);
-		EXPECT_EQ(qm_spectator_tele::DigitFromKey(aKeypad[Digit]), Digit);
-	}
-
-	// 非数字键不能产生编号输入。
-	EXPECT_EQ(qm_spectator_tele::DigitFromKey(KEY_A), -1);
-	EXPECT_EQ(qm_spectator_tele::DigitFromKey(KEY_ESCAPE), -1);
+	const CTeleTile aTiles[] = {
+		MakeTele(255, TILE_TELECHECKOUT), MakeTele(3, TILE_TELEIN), MakeTele(3, TILE_TELEOUT),
+		MakeTele(1, TILE_TELECHECK), MakeTele(0, TILE_TELEIN), MakeTele(2, TILE_AIR),
+		MakeTele(42, TILE_TELECHECKIN), MakeTele(43, TILE_TELECHECKINEVIL)};
+	qm_spectator_tele::CNumberGrid Grid;
+	Grid.Load(aTiles, 4, 2);
+	ASSERT_EQ(Grid.Count(), 3);
+	EXPECT_EQ(Grid.PageCount(), 1);
+	EXPECT_EQ(Grid.NumberAt(0), 1);
+	EXPECT_EQ(Grid.NumberAt(1), 3);
+	EXPECT_EQ(Grid.NumberAt(2), 255);
+	EXPECT_EQ(Grid.NumberAt(3), 0);
+	EXPECT_EQ(Grid.Select(2, aTiles, 4, 2), 0);
+	EXPECT_EQ(Grid.SelectedNumber(), 255);
+	EXPECT_FALSE(Grid.ShowCycleHint());
 }
 
-TEST(QmSpectatorTeleSearch, ParseNumberRejectsNonDigitsAndOutOfRangeNumbers)
+TEST(QmSpectatorTeleSearch, RepeatedClicksCycleAndChangingNumberRestartsAtFirstLocation)
 {
-	EXPECT_EQ(qm_spectator_tele::ParseNumber("7"), 7);
-	EXPECT_EQ(qm_spectator_tele::ParseNumber("255"), 255);
-
-	// 空输入、含非数字、超出 tele 编号上限都视为未指定。
-	EXPECT_EQ(qm_spectator_tele::ParseNumber(""), 0);
-	EXPECT_EQ(qm_spectator_tele::ParseNumber("0"), 0);
-	EXPECT_EQ(qm_spectator_tele::ParseNumber("256"), 0);
-	EXPECT_EQ(qm_spectator_tele::ParseNumber("12a"), 0);
+	std::vector<CTeleTile> vTiles(12, MakeTele(0, TILE_AIR));
+	vTiles[0] = MakeTele(17, TILE_TELEIN);
+	vTiles[1] = MakeTele(17, TILE_TELEIN);
+	vTiles[10] = MakeTele(17, TILE_TELEOUT);
+	vTiles[11] = MakeTele(42, TILE_TELECHECK);
+	qm_spectator_tele::CNumberGrid Grid;
+	Grid.Load(vTiles.data(), 12, 1);
+	EXPECT_EQ(Grid.Select(0, vTiles.data(), 12, 1), 0);
+	EXPECT_TRUE(Grid.ShowCycleHint());
+	EXPECT_EQ(Grid.Select(0, vTiles.data(), 12, 1), 10);
+	EXPECT_EQ(Grid.Select(0, vTiles.data(), 12, 1), 0);
+	EXPECT_EQ(Grid.Select(1, vTiles.data(), 12, 1), 11);
+	EXPECT_EQ(Grid.SelectedNumber(), 42);
+	EXPECT_FALSE(Grid.ShowCycleHint());
+	EXPECT_EQ(Grid.Select(0, vTiles.data(), 12, 1), 0);
 }
 
-TEST(QmSpectatorTeleSearch, StepNumberWrapsInsideOneTo255)
+TEST(QmSpectatorTeleSearch, PagingReaches255AndEmptyLastSlotDoesNotChangeSelection)
 {
-	EXPECT_EQ(qm_spectator_tele::StepNumber(5, 1), 6);
-	EXPECT_EQ(qm_spectator_tele::StepNumber(5, -1), 4);
-	EXPECT_EQ(qm_spectator_tele::StepNumber(255, 1), 1);
-	EXPECT_EQ(qm_spectator_tele::StepNumber(1, -1), 255);
+	std::vector<CTeleTile> vTiles;
+	for(int Number = 1; Number <= 255; ++Number)
+		vTiles.push_back(MakeTele(Number, TILE_TELEIN));
+	qm_spectator_tele::CNumberGrid Grid;
+	Grid.Load(vTiles.data(), 255, 1);
+	EXPECT_EQ(Grid.PageCount(), 16);
+	Grid.ChangePage(-1);
+	EXPECT_EQ(Grid.Page(), 15);
+	EXPECT_EQ(Grid.Select(14, vTiles.data(), 255, 1), 254);
+	EXPECT_EQ(Grid.Select(15, vTiles.data(), 255, 1), -1);
+	EXPECT_EQ(Grid.SelectedNumber(), 255);
+	Grid.ChangePage(1);
+	EXPECT_EQ(Grid.Page(), 0);
+	EXPECT_EQ(Grid.NumberAt(0), 1);
+	EXPECT_EQ(Grid.NumberAt(16), 0);
+	EXPECT_EQ(Grid.SelectedNumber(), 255);
+}
 
-	// 尚未输入有效编号时，按方向回到该方向的端点，而不是停在 0。
-	EXPECT_EQ(qm_spectator_tele::StepNumber(0, 1), 1);
-	EXPECT_EQ(qm_spectator_tele::StepNumber(0, -1), 255);
+TEST(QmSpectatorTeleSearch, PagingAwayHidesTheHintAndReturningContinuesAtNextLocation)
+{
+	std::vector<CTeleTile> vTiles;
+	for(int Number = 1; Number <= 17; ++Number)
+		vTiles.push_back(MakeTele(Number, TILE_TELEIN));
+	vTiles.push_back(MakeTele(1, TILE_TELEOUT));
+	qm_spectator_tele::CNumberGrid Grid;
+	Grid.Load(vTiles.data(), 18, 1);
+	ASSERT_EQ(Grid.Select(0, vTiles.data(), 18, 1), 0);
+	EXPECT_TRUE(Grid.ShowCycleHint());
+	Grid.ChangePage(1);
+	EXPECT_FALSE(Grid.ShowCycleHint());
+	Grid.ChangePage(-1);
+	EXPECT_TRUE(Grid.ShowCycleHint());
+	EXPECT_EQ(Grid.Select(0, vTiles.data(), 18, 1), 17);
+}
+
+TEST(QmSpectatorTeleSearch, ReloadDropsPageAndSelectionEvenWithoutATeleLayer)
+{
+	std::vector<CTeleTile> vTiles;
+	for(int Number = 1; Number <= 17; ++Number)
+		vTiles.push_back(MakeTele(Number, TILE_TELEOUT));
+	qm_spectator_tele::CNumberGrid Grid;
+	Grid.Load(vTiles.data(), 17, 1);
+	Grid.ChangePage(1);
+	ASSERT_EQ(Grid.Select(0, vTiles.data(), 17, 1), 16);
+	Grid.Load(nullptr, 17, 1);
+	Grid.ChangePage(-1);
+	EXPECT_EQ(Grid.Count(), 0);
+	EXPECT_EQ(Grid.PageCount(), 0);
+	EXPECT_EQ(Grid.Page(), 0);
+	EXPECT_EQ(Grid.SelectedNumber(), 0);
+	EXPECT_EQ(Grid.Select(0, nullptr, 17, 1), -1);
+	const CTeleTile Tile = MakeTele(88, TILE_TELEINHOOK);
+	Grid.Load(&Tile, 1, 1);
+	EXPECT_EQ(Grid.NumberAt(0), 88);
+	EXPECT_EQ(Grid.NumberAt(1), 0);
 }
 
 TEST(QmSpectatorTeleSearch, FindNextSkipsNearbySameNumbersAndWrapsAround)

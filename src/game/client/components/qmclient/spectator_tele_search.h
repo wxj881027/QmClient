@@ -3,62 +3,48 @@
 
 #include <base/vmath.h>
 
-#include <engine/keys.h>
-
 #include <game/mapitems.h>
+
+#include <array>
+#include <limits>
 
 namespace qm_spectator_tele
 {
-	inline int DigitFromKey(int Key)
+	constexpr int GRID_COLUMNS = 8;
+	constexpr int NUMBERS_PER_PAGE = GRID_COLUMNS * 2;
+
+	inline bool Searchable(const CTeleTile &Tile)
 	{
-		if(Key == KEY_0 || Key == KEY_KP_0)
-			return 0;
-		if(Key >= KEY_1 && Key <= KEY_9)
-			return Key - KEY_1 + 1;
-		if(Key >= KEY_KP_1 && Key <= KEY_KP_9)
-			return Key - KEY_KP_1 + 1;
-		return -1;
+		return Tile.m_Number != 0 && IsValidTeleTile(Tile.m_Type) && IsTeleTileNumberUsedAny(Tile.m_Type);
 	}
 
-	inline int ParseNumber(const char *pText)
+	inline int TileCount(int Width, int Height)
 	{
-		int Number = 0;
-		for(; *pText; ++pText)
-		{
-			if(*pText < '0' || *pText > '9')
-				return 0;
-			Number = Number * 10 + *pText - '0';
-			if(Number > 255)
-				return 0;
-		}
-		return Number;
+		return Width > 0 && Height > 0 && Width <= std::numeric_limits<int>::max() / Height ? Width * Height : 0;
 	}
 
-	inline int StepNumber(int Number, int Direction)
+	// 沿用编辑器的距离规则，跳过上一个目标附近的同编号格子。
+	inline bool SeparateLocation(int First, int Second, int Width)
 	{
-		if(Number < 1 || Number > 255)
-			return Direction < 0 ? 255 : 1;
-		return (Number - 1 + Direction + 255) % 255 + 1;
+		return distance(vec2(First % Width, First / Width), vec2(Second % Width, Second / Width)) >= 10.0f;
 	}
 
 	inline int FindNext(const CTeleTile *pTiles, int Width, int Height, int Number, int LastIndex)
 	{
-		if(pTiles == nullptr || Width <= 0 || Height <= 0 || Number < 1 || Number > 255)
+		const int Count = TileCount(Width, Height);
+		if(!pTiles || Count == 0 || Number < 1 || Number > 255)
 			return -1;
-		const int TileCount = Width * Height;
-		if(LastIndex < 0 || LastIndex >= TileCount)
+		if(LastIndex < 0 || LastIndex >= Count)
 			LastIndex = -1;
 		const auto Matches = [&](int Index) {
 			const CTeleTile &Tile = pTiles[Index];
-			return Tile.m_Number == Number && IsValidTeleTile(Tile.m_Type) && IsTeleTileNumberUsedAny(Tile.m_Type);
+			return Tile.m_Number == Number && Searchable(Tile);
 		};
-		const vec2 LastPos(LastIndex % Width, LastIndex / Width);
-		for(int Index = LastIndex + 1; Index < TileCount; ++Index)
+		for(int Index = LastIndex + 1; Index < Count; ++Index)
 		{
 			if(!Matches(Index))
 				continue;
-			// 沿用编辑器的距离规则，跳过上一个目标附近的同编号格子。
-			if(LastIndex == -1 || distance(LastPos, vec2(Index % Width, Index / Width)) >= 10.0f)
+			if(LastIndex == -1 || SeparateLocation(LastIndex, Index, Width))
 				return Index;
 		}
 		// 到末尾后从地图起点重新查找；只有一处时仍定位到该处。
@@ -69,6 +55,80 @@ namespace qm_spectator_tele
 		}
 		return -1;
 	}
+
+	class CNumberGrid
+	{
+		std::array<unsigned char, 255> m_aNumbers{};
+		std::array<int, 256> m_aFirstIndex{};
+		std::array<bool, 256> m_aCanCycle{};
+		int m_Count = 0;
+		int m_Page = 0;
+		int m_Selected = -1;
+		int m_LastIndex = -1;
+
+	public:
+		void Load(const CTeleTile *pTiles, int Width, int Height)
+		{
+			*this = {};
+			if(!pTiles)
+				return;
+
+			// 只在第一次打开面板时收集编号，不持有跨地图的图层指针。
+			m_aFirstIndex.fill(-1);
+			const int Count = TileCount(Width, Height);
+			for(int Index = 0; Index < Count; ++Index)
+			{
+				const CTeleTile &Tile = pTiles[Index];
+				const int Number = Tile.m_Number;
+				if(m_aCanCycle[Number] || !Searchable(Tile))
+					continue;
+				if(m_aFirstIndex[Number] == -1)
+					m_aFirstIndex[Number] = Index;
+				else if(SeparateLocation(m_aFirstIndex[Number], Index, Width))
+					m_aCanCycle[Number] = true;
+			}
+			for(int Number = 1; Number <= 255; ++Number)
+				if(m_aFirstIndex[Number] >= 0)
+					m_aNumbers[m_Count++] = static_cast<unsigned char>(Number);
+		}
+
+		int Count() const { return m_Count; }
+		int Page() const { return m_Page; }
+		int PageCount() const { return (m_Count + NUMBERS_PER_PAGE - 1) / NUMBERS_PER_PAGE; }
+		int SelectedNumber() const { return m_Selected < 0 ? 0 : m_aNumbers[m_Selected]; }
+		bool ShowCycleHint() const { return m_Selected >= 0 && m_Selected / NUMBERS_PER_PAGE == m_Page && m_aCanCycle[SelectedNumber()]; }
+
+		void ChangePage(int Direction)
+		{
+			if(Direction != 0 && PageCount() > 1)
+				m_Page = (m_Page + (Direction < 0 ? PageCount() - 1 : 1)) % PageCount();
+		}
+
+		int NumberAt(int Slot) const
+		{
+			if(Slot < 0 || Slot >= NUMBERS_PER_PAGE)
+				return 0;
+			const int Index = m_Page * NUMBERS_PER_PAGE + Slot;
+			return Index < m_Count ? m_aNumbers[Index] : 0;
+		}
+
+		int Select(int Slot, const CTeleTile *pTiles, int Width, int Height)
+		{
+			const int Number = NumberAt(Slot);
+			if(!Number || !pTiles || m_aFirstIndex[Number] >= TileCount(Width, Height))
+				return -1;
+			// 首次点选直接使用缓存位置，仅连续点击有多处落点的编号时继续查找。
+			int Index = m_aFirstIndex[Number];
+			if(Number == SelectedNumber() && m_aCanCycle[Number])
+				Index = FindNext(pTiles, Width, Height, Number, m_LastIndex);
+			if(Index >= 0)
+			{
+				m_Selected = m_Page * NUMBERS_PER_PAGE + Slot;
+				m_LastIndex = Index;
+			}
+			return Index;
+		}
+	};
 }
 
 #endif

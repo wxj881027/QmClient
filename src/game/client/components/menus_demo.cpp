@@ -419,7 +419,7 @@ IDemoPlayer *CMenus::PlaybackPlayer() const
 
 bool CMenus::PlaybackShortcutsActive(bool IgnoreKeyboardShortcutSetting) const
 {
-	return !Client()->PoseSessionActive() && !GameClient()->m_PieMenu.IsActive() && !GameClient()->m_GameConsole.IsActive() && !GameClient()->m_Spectator.IsEditingTeleNumber() && m_Popup == POPUP_NONE &&
+	return !Client()->PoseSessionActive() && !GameClient()->m_PieMenu.IsActive() && !GameClient()->m_GameConsole.IsActive() && m_Popup == POPUP_NONE &&
 	       (IgnoreKeyboardShortcutSetting || g_Config.m_ClDemoKeyboardShortcuts) && CLineInput::GetActiveInput() == nullptr &&
 	       !Ui()->IsPopupOpen() && !GameClient()->m_Chat.IsActive() && (!GameClient()->ReplaySessionStatus().ViewMode() || !m_MenuActive) &&
 	       !GameClient()->m_Spectator.IsActive() && !GameClient()->m_HudEditor.IsActive();
