@@ -1,5 +1,7 @@
 #include <engine/shared/config.h>
 
+#include <generated/client_data.h>
+
 #include <game/client/animstate.h>
 #include <game/client/components/players.h>
 #include <game/client/components/qmclient/qm_chat_avatar.h>
@@ -261,6 +263,67 @@ TEST(TeeNinjaAppearance, OriginalSkinUsesBloodColorAndTeamModeKeepsTeamColors)
 	EXPECT_TRUE(Info.m_CustomColoredSkin);
 	EXPECT_EQ(Info.m_ColorBody, ColorRGBA(1, 0, 0, 1));
 	EXPECT_EQ(Info.m_ColorFeet, ColorRGBA(0, 0, 1, 1));
+}
+
+namespace
+{
+	void ExpectPose(const CAnimState &State, int Animation, float Time)
+	{
+		CAnimState Reference;
+		Reference.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.0f);
+		if(Animation != ANIM_BASE)
+			Reference.Add(&g_pData->m_aAnimations[Animation], Time, 1.0f);
+		for(auto Part : {&CAnimState::GetBody, &CAnimState::GetBackFoot, &CAnimState::GetFrontFoot, &CAnimState::GetAttach})
+		{
+			const auto *pExpected = (Reference.*Part)();
+			const auto *pActual = (State.*Part)();
+			EXPECT_FLOAT_EQ(pActual->m_Time, pExpected->m_Time);
+			EXPECT_FLOAT_EQ(pActual->m_X, pExpected->m_X);
+			EXPECT_FLOAT_EQ(pActual->m_Y, pExpected->m_Y);
+			EXPECT_FLOAT_EQ(pActual->m_Angle, pExpected->m_Angle);
+		}
+	}
+}
+
+TEST(PlayerAnimation, LandingAndTurningSelectTheSameBaseAndIdlePoses)
+{
+	CAnimState State;
+	State.SetPlayerMovement({17.0f, 1, -1.0f, true, true, false});
+	ExpectPose(State, ANIM_INAIR, 0.0f);
+	State.SetPlayerMovement({17.0f, 1, -1.0f, false, true, false});
+	ExpectPose(State, ANIM_SIT_LEFT, 0.0f);
+	State.SetPlayerMovement({17.0f, -1, 0.0f, false, true, false});
+	ExpectPose(State, ANIM_SIT_RIGHT, 0.0f);
+	State.SetPlayerMovement({17.0f, 0, 1.0f, false, false, true});
+	ExpectPose(State, ANIM_IDLE, 0.0f);
+	State.SetPlayerMovement({17.0f, 2, 1.0f, false, false, true});
+	ExpectPose(State, ANIM_BASE, 0.0f);
+}
+
+TEST(PlayerAnimation, WalkAndRunWrapOnTheLeftOfTheMap)
+{
+	CAnimState State;
+	State.SetPlayerMovement({-125.0f, 4999, 1.0f, false, false, false});
+	ExpectPose(State, ANIM_WALK, 0.75f);
+	State.SetPlayerMovement({-125.0f, -5000, 1.0f, false, false, false});
+	ExpectPose(State, ANIM_RUN_LEFT, 0.375f);
+	State.SetPlayerMovement({275.0f, 5000, -1.0f, false, false, false});
+	ExpectPose(State, ANIM_RUN_RIGHT, 0.375f);
+}
+
+TEST(PlayerAnimation, SwingOnlyChangesAttachmentAndNeverLeaksIntoNextPlayer)
+{
+	const CAnimState::SPlayerMotion Standing{42.0f, 0, 1.0f, false, false, false};
+	CAnimState State;
+	State.SetPlayerMovement(Standing);
+	State.Add(&g_pData->m_aAnimations[ANIM_HAMMER_SWING], 0.4f, 0.5f);
+	EXPECT_FLOAT_EQ(State.GetAttach()->m_Angle, 0.15f);
+	EXPECT_FLOAT_EQ(State.GetBody()->m_Y, -4.0f);
+	EXPECT_FLOAT_EQ(State.GetBackFoot()->m_X, -7.0f);
+	EXPECT_FLOAT_EQ(State.GetFrontFoot()->m_X, 7.0f);
+	State.SetPlayerMovement(Standing);
+	ExpectPose(State, ANIM_IDLE, 0.0f);
+	EXPECT_FLOAT_EQ(CAnimState::GetIdle()->GetAttach()->m_Angle, 0.0f);
 }
 
 TEST(TeeRenderGeometry, BaseSizeAndAnimationScaleFollowRequestedSize)

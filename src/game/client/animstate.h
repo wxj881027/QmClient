@@ -12,15 +12,27 @@ class CAnimState
 	CAnimKeyframe m_FrontFoot;
 	CAnimKeyframe m_Attach;
 
-	void AnimAdd(CAnimState *pState, const CAnimState *pAdded, float Amount);
-
 public:
+	struct SPlayerMotion
+	{
+		float m_PositionX;
+		int m_VelocityX;
+		float m_DirectionX;
+		bool m_InAir;
+		bool m_Inactive;
+		bool m_WantOtherDir;
+
+		bool Stationary() const { return m_VelocityX >= -1 && m_VelocityX <= 1; }
+		bool Sitting() const { return m_Inactive && !m_InAir && Stationary(); }
+	};
+
 	const CAnimKeyframe *GetBody() const { return &m_Body; }
 	const CAnimKeyframe *GetBackFoot() const { return &m_BackFoot; }
 	const CAnimKeyframe *GetFrontFoot() const { return &m_FrontFoot; }
 	const CAnimKeyframe *GetAttach() const { return &m_Attach; }
 	void Set(const CAnimation *pAnim, float Time);
 	void Add(const CAnimation *pAnim, float Time, float Amount);
+	void SetPlayerMovement(const SPlayerMotion &Motion);
 
 	const static CAnimState *GetIdle();
 };

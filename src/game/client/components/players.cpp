@@ -959,12 +959,10 @@ void CPlayers::RenderPlayer(
 	if(g_Config.m_QmFakeCtfFlags > 0)
 		GameClient()->m_TClient.RenderCtfFlag(Position, Alpha);
 
-	bool Stationary = Player.m_VelX <= 1 && Player.m_VelX >= -1;
 	const auto GroundSample = QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
 	bool InAir = !GroundSample || !IsSolidAt(Collision(), *GroundSample);
 	if(g_Config.m_QmAntiPingImproved && !Local)
 		InAir = !IsSolidAt(Collision(), Position + vec2(0, 16));
-	bool Running = Player.m_VelX >= 5000 || Player.m_VelX <= -5000;
 	bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
 	bool Inactive = ClientId >= 0 && (Afk || GameClient()->m_aClients[ClientId].m_Paused);
 	SQmJellyDeform JellyDeform;
@@ -979,43 +977,11 @@ void CPlayers::RenderPlayer(
 		}
 	}
 
-	// evaluate animation
-	float WalkTime = std::fmod(Position.x, 100.0f) / 100.0f;
-	float RunTime = std::fmod(Position.x, 200.0f) / 200.0f;
-
-	// Don't do a moon walk outside the left border
-	if(WalkTime < 0.0f)
-		WalkTime += 1.0f;
-	if(RunTime < 0.0f)
-		RunTime += 1.0f;
-
-	const bool IsSit = Inactive && !InAir && Stationary;
+	const CAnimState::SPlayerMotion Motion{Position.x, Player.m_VelX, Direction.x, InAir, Inactive, WantOtherDir};
+	const bool IsSit = Motion.Sitting();
 	Tee.SetPlayerPose((Player.m_Jumped & 2) == 0, IsSit);
 	CAnimState State;
-	State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.0f);
-
-	if(InAir)
-	{
-		State.Add(&g_pData->m_aAnimations[ANIM_INAIR], 0.0f, 1.0f); // TODO: some sort of time here
-	}
-	else if(Stationary)
-	{
-		if(Inactive)
-		{
-			State.Add(Direction.x < 0.0f ? &g_pData->m_aAnimations[ANIM_SIT_LEFT] : &g_pData->m_aAnimations[ANIM_SIT_RIGHT], 0.0f, 1.0f); // TODO: some sort of time here
-		}
-		else
-		{
-			State.Add(&g_pData->m_aAnimations[ANIM_IDLE], 0.0f, 1.0f); // TODO: some sort of time here
-		}
-	}
-	else if(!WantOtherDir)
-	{
-		if(Running)
-			State.Add(Player.m_VelX < 0 ? &g_pData->m_aAnimations[ANIM_RUN_LEFT] : &g_pData->m_aAnimations[ANIM_RUN_RIGHT], RunTime, 1.0f);
-		else
-			State.Add(&g_pData->m_aAnimations[ANIM_WALK], WalkTime, 1.0f);
-	}
+	State.SetPlayerMovement(Motion);
 
 	const float HammerAnimationTimeScale = 5.0f;
 	if(Player.m_Weapon == WEAPON_HAMMER)
@@ -1530,10 +1496,8 @@ void CPlayers::RenderPlayerGhost(
 	if(AllowEffects)
 		GameClient()->m_Flow.Add(Position, Vel * 100.0f, 10.0f);
 
-	bool Stationary = Player.m_VelX <= 1 && Player.m_VelX >= -1;
 	const auto GroundSample = QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
 	bool InAir = !GroundSample || !IsSolidAt(Collision(), *GroundSample);
-	bool Running = Player.m_VelX >= 5000 || Player.m_VelX <= -5000;
 	bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
 	bool Inactive = Afk || GameClient()->m_aClients[ClientId].m_Paused;
 	SQmJellyDeform JellyDeform;
@@ -1548,44 +1512,12 @@ void CPlayers::RenderPlayerGhost(
 		}
 	}
 
-	// evaluate animation
-	float WalkTime = std::fmod(Position.x, 100.0f) / 100.0f;
-	float RunTime = std::fmod(Position.x, 200.0f) / 200.0f;
-
-	// Don't do a moon walk outside the left border
-	if(WalkTime < 0)
-		WalkTime += 1;
-	if(RunTime < 0)
-		RunTime += 1;
-
 	CQmTeeRenderOverride Tee(pRenderInfo);
-	const bool IsSit = Inactive && !InAir && Stationary;
+	const CAnimState::SPlayerMotion Motion{Position.x, Player.m_VelX, Direction.x, InAir, Inactive, WantOtherDir};
+	const bool IsSit = Motion.Sitting();
 	Tee.SetPlayerPose((Player.m_Jumped & 2) == 0, IsSit);
 	CAnimState State;
-	State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0);
-
-	if(InAir)
-	{
-		State.Add(&g_pData->m_aAnimations[ANIM_INAIR], 0, 1.0f);
-	}
-	else if(Stationary)
-	{
-		if(Inactive)
-		{
-			State.Add(Direction.x < 0 ? &g_pData->m_aAnimations[ANIM_SIT_LEFT] : &g_pData->m_aAnimations[ANIM_SIT_RIGHT], 0, 1.0f);
-		}
-		else
-		{
-			State.Add(&g_pData->m_aAnimations[ANIM_IDLE], 0, 1.0f);
-		}
-	}
-	else if(!WantOtherDir)
-	{
-		if(Running)
-			State.Add(Player.m_VelX < 0 ? &g_pData->m_aAnimations[ANIM_RUN_LEFT] : &g_pData->m_aAnimations[ANIM_RUN_RIGHT], RunTime, 1.0f);
-		else
-			State.Add(&g_pData->m_aAnimations[ANIM_WALK], WalkTime, 1.0f);
-	}
+	State.SetPlayerMovement(Motion);
 
 	const float HammerAnimationTimeScale = 5.0f;
 	if(Player.m_Weapon == WEAPON_HAMMER)

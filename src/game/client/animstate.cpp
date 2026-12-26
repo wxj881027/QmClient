@@ -7,6 +7,8 @@
 
 #include <generated/client_data.h>
 
+#include <cmath>
+
 static void AnimSeqEval(const CAnimSequence *pSeq, float Time, CAnimKeyframe *pFrame)
 {
 	if(pSeq->m_NumFrames == 0)
@@ -48,21 +50,17 @@ static void AnimSeqEval(const CAnimSequence *pSeq, float Time, CAnimKeyframe *pF
 	}
 }
 
-static void AnimAddKeyframe(CAnimKeyframe *pSeq, const CAnimKeyframe *pAdded, float Amount)
+static void AnimAddSequence(CAnimKeyframe &Frame, const CAnimSequence &Sequence, float Time, float Amount)
 {
-	// AnimSeqEval fills m_X for any case, clang-analyzer assumes going into the
-	// final else branch with pSeq->m_NumFrames < 2, which is impossible.
-	pSeq->m_X += pAdded->m_X * Amount; // NOLINT(clang-analyzer-core.UndefinedBinaryOperatorResult)
-	pSeq->m_Y += pAdded->m_Y * Amount;
-	pSeq->m_Angle += pAdded->m_Angle * Amount;
-}
+	// 挥锤和忍者攻击只有武器关键帧，空通道沿用当前姿态。
+	if(Sequence.m_NumFrames == 0)
+		return;
 
-void CAnimState::AnimAdd(CAnimState *pState, const CAnimState *pAdded, float Amount)
-{
-	AnimAddKeyframe(&pState->m_Body, pAdded->GetBody(), Amount);
-	AnimAddKeyframe(&pState->m_BackFoot, pAdded->GetBackFoot(), Amount);
-	AnimAddKeyframe(&pState->m_FrontFoot, pAdded->GetFrontFoot(), Amount);
-	AnimAddKeyframe(&pState->m_Attach, pAdded->GetAttach(), Amount);
+	CAnimKeyframe Added{};
+	AnimSeqEval(&Sequence, Time, &Added);
+	Frame.m_X += Added.m_X * Amount;
+	Frame.m_Y += Added.m_Y * Amount;
+	Frame.m_Angle += Added.m_Angle * Amount;
 }
 
 void CAnimState::Set(const CAnimation *pAnim, float Time)
@@ -75,22 +73,59 @@ void CAnimState::Set(const CAnimation *pAnim, float Time)
 
 void CAnimState::Add(const CAnimation *pAnim, float Time, float Amount)
 {
-	CAnimState Add;
-	Add.Set(pAnim, Time);
-	AnimAdd(this, &Add, Amount);
+	AnimAddSequence(m_Body, pAnim->m_Body, Time, Amount);
+	AnimAddSequence(m_BackFoot, pAnim->m_BackFoot, Time, Amount);
+	AnimAddSequence(m_FrontFoot, pAnim->m_FrontFoot, Time, Amount);
+	AnimAddSequence(m_Attach, pAnim->m_Attach, Time, Amount);
+}
+
+static CAnimState MakeStaticPose(int Animation)
+{
+	CAnimState State;
+	State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.0f);
+	if(Animation != ANIM_BASE)
+		State.Add(&g_pData->m_aAnimations[Animation], 0.0f, 1.0f);
+	return State;
 }
 
 const CAnimState *CAnimState::GetIdle()
 {
-	static CAnimState s_State;
-	static bool s_Init = true;
+	static const CAnimState s_Idle = MakeStaticPose(ANIM_IDLE);
+	return &s_Idle;
+}
 
-	if(s_Init)
+void CAnimState::SetPlayerMovement(const SPlayerMotion &Motion)
+{
+	// 生成的动画数据固定，攻击只叠加到本次绘制的副本上。
+	if(Motion.m_InAir)
 	{
-		s_State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.0f);
-		s_State.Add(&g_pData->m_aAnimations[ANIM_IDLE], 0.0f, 1.0f);
-		s_Init = false;
+		static const CAnimState s_InAir = MakeStaticPose(ANIM_INAIR);
+		*this = s_InAir;
+		return;
+	}
+	if(Motion.Stationary())
+	{
+		if(Motion.m_Inactive)
+		{
+			static const CAnimState s_SitLeft = MakeStaticPose(ANIM_SIT_LEFT);
+			static const CAnimState s_SitRight = MakeStaticPose(ANIM_SIT_RIGHT);
+			*this = Motion.m_DirectionX < 0.0f ? s_SitLeft : s_SitRight;
+		}
+		else
+			*this = *GetIdle();
+		return;
 	}
 
-	return &s_State;
+	static const CAnimState s_Base = MakeStaticPose(ANIM_BASE);
+	*this = s_Base;
+	if(Motion.m_WantOtherDir)
+		return;
+
+	const bool Running = Motion.m_VelocityX >= 5000 || Motion.m_VelocityX <= -5000;
+	const float Period = Running ? 200.0f : 100.0f;
+	float Time = std::fmod(Motion.m_PositionX, Period) / Period;
+	if(Time < 0.0f)
+		Time += 1.0f;
+	const int Animation = Running ? (Motion.m_VelocityX < 0 ? ANIM_RUN_LEFT : ANIM_RUN_RIGHT) : ANIM_WALK;
+	Add(&g_pData->m_aAnimations[Animation], Time, 1.0f);
 }
