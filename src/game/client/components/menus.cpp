@@ -3453,37 +3453,8 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	std::optional<CUiScopedControlAlphaScale> StatisticsExitAlpha;
 	if(StatisticsExitActive && StatisticsExitRemain < 0.999f)
 		StatisticsExitAlpha.emplace(Ui(), StatisticsExitRemain);
-	const auto &vLocalModeStats = GameClient()->m_QmClient.QmClientLocalModeStats();
-	std::vector<SQmClientLocalModeStats> vModeStats;
-	std::vector<int64_t> vDominantPlaytimes;
-	std::vector<int> vDominantMaps;
-	for(const SQmClientLocalModeStats &Stats : vLocalModeStats)
-	{
-		auto It = std::find_if(vModeStats.begin(), vModeStats.end(), [&Stats](const SQmClientLocalModeStats &Existing) {
-			return str_comp_nocase(Existing.m_GameMode.c_str(), Stats.m_GameMode.c_str()) == 0 &&
-			       Existing.m_CommunityId == Stats.m_CommunityId && Existing.m_IsAxiom == Stats.m_IsAxiom;
-		});
-		if(It == vModeStats.end())
-		{
-			vModeStats.push_back(Stats);
-			vDominantPlaytimes.push_back(std::max<int64_t>(0, Stats.m_PlaytimeSeconds));
-			vDominantMaps.push_back(std::max(0, Stats.m_Maps));
-			continue;
-		}
-		const size_t Index = static_cast<size_t>(It - vModeStats.begin());
-		It->m_Maps = SaturatingAdd(It->m_Maps, Stats.m_Maps);
-		It->m_Score = SaturatingAdd(It->m_Score, Stats.m_Score);
-		It->m_PlaytimeSeconds = SaturatingAdd(It->m_PlaytimeSeconds, Stats.m_PlaytimeSeconds);
-		const int64_t CandidatePlaytime = std::max<int64_t>(0, Stats.m_PlaytimeSeconds);
-		const int CandidateMaps = std::max(0, Stats.m_Maps);
-		if(CandidatePlaytime > vDominantPlaytimes[Index] || (CandidatePlaytime == vDominantPlaytimes[Index] && CandidateMaps > vDominantMaps[Index]))
-		{
-			It->m_CommunityId = Stats.m_CommunityId;
-			It->m_IsAxiom = Stats.m_IsAxiom;
-			vDominantPlaytimes[Index] = CandidatePlaytime;
-			vDominantMaps[Index] = CandidateMaps;
-		}
-	}
+	// 本地统计在写入时已按模式、社区和 Axiom 来源合并。页面只需要一份可叠加远端结果的副本。
+	auto vModeStats = GameClient()->m_QmClient.QmClientLocalModeStats();
 
 	const int FinishedMaps = GameClient()->m_QmClient.QmDdnetTotalFinishes();
 	const char *pPlayerName = GameClient()->m_QmClient.QmDdnetPlayerName();
@@ -3643,26 +3614,25 @@ void CMenus::RenderStatistics(CUIRect MainView)
 		vDisplayModeStats = std::move(vSortedModeStats);
 	else
 	{
-		std::vector<bool> Selected(vSortedModeStats.size(), false);
-		for(size_t Index = 0; Index < 4; ++Index)
-			Selected[Index] = true;
+		size_t Fourth = 3;
 		for(size_t Index = 4; Index < vSortedModeStats.size(); ++Index)
 		{
-			if(!IsStatsGoresMode(vSortedModeStats[Index].m_GameMode))
-				continue;
-			Selected[3] = false;
-			Selected[Index] = true;
-			break;
+			if(IsStatsGoresMode(vSortedModeStats[Index].m_GameMode))
+			{
+				Fourth = Index;
+				break;
+			}
 		}
-		for(size_t Index = 0; Index < vSortedModeStats.size(); ++Index)
-			if(Selected[Index])
-				vDisplayModeStats.push_back(vSortedModeStats[Index]);
+		vDisplayModeStats.reserve(5);
 		SQmClientLocalModeStats Other;
 		Other.m_GameMode = "__other__";
 		for(size_t Index = 0; Index < vSortedModeStats.size(); ++Index)
 		{
-			if(Selected[Index])
+			if(Index < 3 || Index == Fourth)
+			{
+				vDisplayModeStats.push_back(std::move(vSortedModeStats[Index]));
 				continue;
+			}
 			Other.m_Maps = SaturatingAdd(Other.m_Maps, std::max(0, vSortedModeStats[Index].m_Maps));
 			Other.m_PlaytimeSeconds = SaturatingAdd(Other.m_PlaytimeSeconds, std::max<int64_t>(0, vSortedModeStats[Index].m_PlaytimeSeconds));
 		}

@@ -5,6 +5,7 @@
 #include "ddnet_player_stats_state.h"
 #include "map_tags.h"
 #include "markdown_cache_writer.h"
+#include "modes.h"
 #include "qm_developer_badge.h"
 #include "qm_markdown_broadcast.h"
 #include "qm_markdown_broadcast_payload.h"
@@ -29,16 +30,6 @@
 
 class IJob;
 class CQmStatisticsSaveJob;
-
-struct SQmClientLocalModeStats
-{
-	std::string m_GameMode;
-	std::string m_CommunityId;
-	bool m_IsAxiom = false;
-	int m_Maps = 0;
-	int64_t m_Score = 0;
-	int64_t m_PlaytimeSeconds = 0;
-};
 
 struct SQmClientDdnetPlayerStats
 {
@@ -197,7 +188,7 @@ class CQmClient : public CComponent
 	bool m_QmClientPlaytimeManualRefreshActive = false;
 	bool m_QmClientPlaytimeManualRefreshFailed = false;
 	SQmClientDistributionSnapshot m_QmClientDistribution;
-	std::vector<SQmClientLocalModeStats> m_vQmClientLocalModeStats;
+	CQmLocalModeStats m_LocalModeStats;
 	std::vector<SQmClientDdnetPlayerStats> m_vQmClientDdnetPlayerStats;
 	std::string m_QmDdnetPrimaryPlayerName;
 	std::string m_QmClientActiveLocalMode;
@@ -350,7 +341,7 @@ public:
 	bool QmStatisticsIsFetching() const { return m_QmDdnetPlayerState.IsFetching() || m_QmClientPlaytimeManualRefreshActive; }
 	bool QmStatisticsLastRequestFailed() const { return m_QmDdnetPlayerState.LastRequestFailed() || m_QmClientPlaytimeManualRefreshFailed; }
 	int64_t QmStatisticsLastSuccessfulSyncTimestamp() const;
-	const std::vector<SQmClientLocalModeStats> &QmClientLocalModeStats() const { return m_vQmClientLocalModeStats; }
+	const std::vector<SQmClientLocalModeStats> &QmClientLocalModeStats() const { return m_LocalModeStats.Entries(); }
 	const std::vector<SQmClientDdnetPlayerStats> &QmClientDdnetPlayerStats() const { return m_vQmClientDdnetPlayerStats; }
 	bool SaveQmClientStatistics() const noexcept;
 	void RecordQmClientLocalMapFinish(const char *pGameMode, int Score);

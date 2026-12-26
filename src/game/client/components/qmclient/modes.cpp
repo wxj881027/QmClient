@@ -361,6 +361,27 @@ bool ConsumeQmBudgetedWork(int &Cursor, int Total, int Budget)
 	return Cursor < Total;
 }
 
+bool CQmLocalModeStats::Add(const char *pGameMode, const char *pCommunityId, bool IsAxiom, int Maps, int64_t Score, int64_t PlaytimeSeconds)
+{
+	for(auto &Entry : m_vEntries)
+	{
+		if(Entry.m_IsAxiom != IsAxiom || Entry.m_CommunityId != pCommunityId || str_comp_nocase(Entry.m_GameMode.c_str(), pGameMode) != 0)
+			continue;
+		Entry.m_Maps = QmSaturatingAddStats(Entry.m_Maps, Maps);
+		Entry.m_Score = QmSaturatingAddStats(Entry.m_Score, Score);
+		Entry.m_PlaytimeSeconds = QmSaturatingAddStats(Entry.m_PlaytimeSeconds, PlaytimeSeconds);
+		return true;
+	}
+	// 服务器可提供任意模式名。达到本地文件上限后仍允许更新已有记录。
+	constexpr size_t MAX_LOCAL_MODE_STATS = 256;
+	if(m_vEntries.size() >= MAX_LOCAL_MODE_STATS)
+		return false;
+	m_vEntries.push_back({pGameMode, pCommunityId, IsAxiom, Maps, Score, PlaytimeSeconds});
+	if(IsAxiom && QmTextContainsNoCase(m_vEntries.back().m_GameMode.c_str(), "gores"))
+		m_HasAxiomGores = true;
+	return true;
+}
+
 bool QmStatisticsShouldShowAxiomGores(bool HasLocalAxiomGores, bool IsCurrentAxiomCommunity, bool HasAxiomResult)
 {
 	return HasLocalAxiomGores || IsCurrentAxiomCommunity || HasAxiomResult;
