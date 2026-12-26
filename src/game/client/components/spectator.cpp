@@ -14,6 +14,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/QmUi/QmAnimResolve.h>
+#include <game/client/QmUi/UiButtonStyle.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/animstate.h>
@@ -171,10 +172,7 @@ void CSpectator::ConKeySpectator(IConsole::IResult *pResult, void *pUserData)
 	if(pSelf->GameClient()->m_Scoreboard.IsActive())
 	{
 		if(pResult->GetInteger(0) == 0)
-		{
 			pSelf->m_Active = false;
-			pSelf->m_TeleNumberInput.Deactivate();
-		}
 		return;
 	}
 
@@ -184,8 +182,6 @@ void CSpectator::ConKeySpectator(IConsole::IResult *pResult, void *pUserData)
 		pSelf->m_Active = pResult->GetInteger(0) != 0;
 	else
 		pSelf->m_Active = false;
-	if(!pSelf->m_Active)
-		pSelf->m_TeleNumberInput.Deactivate();
 }
 
 void CSpectator::ConSpectate(IConsole::IResult *pResult, void *pUserData)
@@ -339,45 +335,12 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 	{
 		m_SelectedSpectatorId = NO_SELECTION;
 		m_Active = false;
-		m_TeleNumberInput.Deactivate();
 		return true;
 	}
 
-	// 截图等组合键继续交给绑定系统，不被 CP 输入框吞掉；普通 Ctrl+C 仍可复制输入内容。
+	// 截图等组合键继续交给绑定系统。
 	if((Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) && CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())))
 		return false;
-
-	// QmClient：编号输入行激活时独占数字按键，回车直接查找。
-	if(IsActive() && m_TeleNumberInput.IsActive())
-	{
-		if((Event.m_Flags & IInput::FLAG_PRESS) && (Event.m_Key == KEY_RETURN || Event.m_Key == KEY_KP_ENTER))
-			FindTele();
-		else
-		{
-			const int Digit = qm_spectator_tele::DigitFromKey(Event.m_Key);
-			if((Event.m_Flags & IInput::FLAG_TEXT) && m_IgnoreTeleNumberTextEvent)
-				m_IgnoreTeleNumberTextEvent = false;
-			else if((Event.m_Flags & IInput::FLAG_PRESS) && Digit >= 0 && !Input()->ModifierIsPressed() && !Input()->ShiftIsPressed())
-			{
-				// 默认按住 Shift 用于 HUD/其它语义，此时直接写入数字，避免录入符号或重复文本。
-				const char aDigit[] = {static_cast<char>('0' + Digit), '\0'};
-				m_TeleNumberInput.SetRange(aDigit, m_TeleNumberInput.GetSelectionStart(), m_TeleNumberInput.GetSelectionEnd());
-				m_IgnoreTeleNumberTextEvent = true;
-			}
-			else
-			{
-				if(Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE))
-					m_IgnoreTeleNumberTextEvent = false;
-				m_TeleNumberInput.ProcessInput(Event);
-			}
-			if(m_TeleNumberInput.WasChanged())
-			{
-				m_TeleSearchStatus = ETeleSearchStatus::IDLE;
-				m_LastTeleNumber = 0;
-			}
-		}
-		return true;
-	}
 
 	// 控制卡显示时，点击卡外只负责收起卡；下一次点击才恢复成员点选，
 	// 避免“想关面板”顺手切走了镜头。
@@ -477,7 +440,6 @@ void CSpectator::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
-		m_TeleNumberInput.Deactivate();
 		m_TeleSearchPending = false;
 		return;
 	}
@@ -487,7 +449,6 @@ void CSpectator::OnRender()
 	{
 		m_Active = false;
 		m_SelectedSpectatorId = NO_SELECTION;
-		m_TeleNumberInput.Deactivate();
 	}
 	const auto SelectedId = [&]() {
 		if(ViewModeActive)
@@ -527,7 +488,6 @@ void CSpectator::OnRender()
 
 	if(!m_Active)
 	{
-		m_TeleNumberInput.Deactivate();
 		// closing the spectator menu
 		if(m_WasActive)
 		{
@@ -566,7 +526,6 @@ void CSpectator::OnRender()
 	{
 		m_Active = false;
 		m_WasActive = false;
-		m_TeleNumberInput.Deactivate();
 		if(!ExtraAnimations)
 		{
 			return;
@@ -640,8 +599,8 @@ void CSpectator::OnRender()
 	const int GhostStartOrder = DisplayCount - GhostCount;
 
 	// draw background
-	float Width = 400 * 3.0f * Graphics()->ScreenAspect();
-	float Height = 400 * 3.0f;
+	constexpr float Height = qm_spectator_layout::SELECTOR_SCREEN_HEIGHT;
+	const float Width = Height * Graphics()->ScreenAspect();
 	const auto Density = qm_spectator_layout::Density(DisplayCount);
 	float ObjWidth = Density.m_HalfWidth;
 	float FontSize = Density.m_FontSize;
@@ -687,7 +646,10 @@ void CSpectator::OnRender()
 	const float NormalColumnHeight = qm_spectator_friends::MaxColumnHeight(NormalPlayerCount, FriendCount, PerLine, LineHeight, TitleBlockHeight);
 	const float GhostColumnHeight = GhostCount > 0 ? TitleBlockHeight + std::min(GhostCount, PerLine) * LineHeight : 0.0f;
 	const float PlayersBottom = StartY + BoxMove + std::max(NormalColumnHeight, GhostColumnHeight);
-	const auto SelectorLayout = qm_spectator_layout::Build(ScreenCenter, ObjWidth, !ViewModeActive, PlayersBottom, 300.0f * LayoutScale);
+	if(!ViewModeActive && !m_TeleGrid)
+		m_TeleGrid.emplace().Load(Collision()->TeleLayer(), Collision()->GetWidth(), Collision()->GetHeight());
+	const int TeleCount = ViewModeActive ? 0 : m_TeleGrid->Count();
+	const auto SelectorLayout = qm_spectator_layout::Build(ScreenCenter, ObjWidth, TeleCount, PlayersBottom, LayoutScale);
 	const CUIRect &SpectatorRect = SelectorLayout.m_Panel;
 	const CUIRect &SpectatorMouseRect = SelectorLayout.m_Mouse;
 	const float ContentY = SelectorLayout.m_ContentCenter.y;
@@ -1133,9 +1095,8 @@ void CSpectator::OnRender()
 	}
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 
-	// QmClient：按编号查找传送点的输入行（与远程一致，画在选择器内容之上、光标之下）。
-	if(!ViewModeActive)
-		RenderTeleSearch(ScreenCenter, SelectorLayout.m_SearchRow, SelectorLayout.m_Status, ContentAlpha, MousePressed);
+	if(TeleCount > 0)
+		RenderTeleSearch(Mouse, SelectorLayout, ContentAlpha, MousePressed);
 	// 手机是手指直接点，不画鼠标箭头；桌面上高亮框仍跟着光标走。
 	if(!QmUiMobilePlatform())
 		RenderTools()->RenderCursor(Mouse, 48.0f, ContentAlpha);
@@ -1143,115 +1104,105 @@ void CSpectator::OnRender()
 		OnRelease();
 }
 
-void CSpectator::FindTele()
+void CSpectator::FindTele(int Slot)
 {
 	if(!m_Active || (!GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK))
 		return;
 
-	m_TeleSearchPending = false;
-	const int Number = qm_spectator_tele::ParseNumber(m_TeleNumberInput.GetString());
-	if(Number == 0)
-	{
-		m_TeleSearchStatus = ETeleSearchStatus::INVALID_NUMBER;
-		return;
-	}
 	const int Width = Collision()->GetWidth();
-	// 同编号重复查找时从上次位置继续，从而在多个同编号传送点之间循环。
-	const int Index = qm_spectator_tele::FindNext(Collision()->TeleLayer(), Width, Collision()->GetHeight(), Number, Number == m_LastTeleNumber ? m_LastTeleIndex : -1);
-	if(Index == -1)
-	{
-		m_TeleSearchStatus = ETeleSearchStatus::NOT_FOUND;
+	const int Index = m_TeleGrid->Select(Slot, Collision()->TeleLayer(), Width, Collision()->GetHeight());
+	if(Index < 0)
 		return;
-	}
 
 	GameClient()->m_MultiView.SetActivated(false);
 	m_MultiViewActivateDelay = 0.0f;
 	Spectate(SPEC_FREEVIEW);
 	m_SelectedSpectatorId = NO_SELECTION;
-	m_LastTeleNumber = Number;
-	m_LastTeleIndex = Index;
-	m_TeleSearchStatus = ETeleSearchStatus::FOUND;
 	m_TeleSearchPosition = vec2((Index % Width) * 32.0f + 16.0f, (Index / Width) * 32.0f + 16.0f);
 	m_TeleSearchPending = true;
 }
 
-void CSpectator::RenderTeleSearch(vec2 Center, const CUIRect &RowRect, const CUIRect &StatusRect, float Alpha, bool MousePressed)
+void CSpectator::RenderTeleSearch(vec2 Mouse, const qm_spectator_layout::SSelectorLayout &Layout, float Alpha, bool MousePressed)
 {
-	const vec2 Mouse = Center + m_SelectorMouse;
-	CUIRect Row = RowRect;
-	CUIRect Label, Minus, Number, Plus, Find;
-	Row.VSplitLeft(std::clamp(TextRender()->TextWidth(20.0f, Localize("Find CP")) + 16.0f, 100.0f, Row.w * 0.4f), &Label, &Row);
-	Row.VSplitLeft(40.0f, &Minus, &Row);
-	Row.VSplitLeft(8.0f, nullptr, &Row);
-	Row.VSplitLeft(80.0f, &Number, &Row);
-	Row.VSplitLeft(8.0f, nullptr, &Row);
-	Row.VSplitLeft(40.0f, &Plus, &Row);
-	Row.VSplitLeft(12.0f, nullptr, &Find);
-
-	const auto Button = [&](const CUIRect &Rect, const char *pText) {
-		const bool Hovered = m_Active && Rect.Inside(Mouse);
-		Rect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, (Hovered ? 0.25f : 0.1f) * Alpha), IGraphics::CORNER_ALL, 8.0f);
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, (Hovered ? 1.0f : 0.8f) * Alpha);
-		Ui()->DoLabel(&Rect, pText, 20.0f, TEXTALIGN_MC);
-		return Hovered && MousePressed;
-	};
-	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 0.8f * Alpha);
-	Ui()->DoLabel(&Label, Localize("Find CP"), 20.0f, TEXTALIGN_ML);
-	const bool Decrease = Button(Minus, "-");
-	const bool Increase = Button(Plus, "+");
-	if(Decrease || Increase)
-	{
-		char aNumber[4];
-		str_format(aNumber, sizeof(aNumber), "%d", qm_spectator_tele::StepNumber(qm_spectator_tele::ParseNumber(m_TeleNumberInput.GetString()), Decrease ? -1 : 1));
-		m_TeleNumberInput.Set(aNumber);
-	}
+	auto &Grid = *m_TeleGrid;
+	const bool Paged = Grid.PageCount() > 1;
 	if(MousePressed)
 	{
-		if(Number.Inside(Mouse))
-		{
-			m_TeleNumberInput.Activate(EInputPriority::UI);
-			if(m_TeleNumberInput.IsActive())
-			{
-				// 与共享 UI 的输入焦点同步，避免 Demo 控件更新时释放此输入框。
-				Ui()->SetActiveItem(&m_TeleNumberInput);
-				Ui()->SetActiveItem(nullptr);
-			}
-			m_TeleNumberInput.SelectAll();
-			m_IgnoreTeleNumberTextEvent = false;
-		}
-		else
-			m_TeleNumberInput.Deactivate();
+		const int HoveredSlot = Layout.TeleSlotAt(Mouse);
+		if(Paged && Layout.m_PreviousPage.Inside(Mouse))
+			Grid.ChangePage(-1);
+		else if(Paged && Layout.m_NextPage.Inside(Mouse))
+			Grid.ChangePage(1);
+		else if(Grid.NumberAt(HoveredSlot) != 0)
+			FindTele(HoveredSlot);
 	}
-	const bool Changed = m_TeleNumberInput.WasChanged();
-	const bool CursorChanged = m_TeleNumberInput.WasCursorChanged();
-	if(Changed)
-	{
-		m_TeleSearchStatus = ETeleSearchStatus::IDLE;
-		m_LastTeleNumber = 0;
-	}
-	Number.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, (m_TeleNumberInput.IsActive() ? 0.25f : 0.1f) * Alpha), IGraphics::CORNER_ALL, 8.0f);
-	TextRender()->TextColor(1.0f, 1.0f, 1.0f, Alpha);
-	m_TeleNumberInput.Render(&Number, 20.0f, TEXTALIGN_MC, Changed || CursorChanged, -1.0f, 0.0f);
-	if(Button(Find, Localize("Find / Next")))
-		FindTele();
 
-	const char *pStatus = Localize("Enter a CP number from 1 to 255.");
-	if(m_TeleSearchStatus == ETeleSearchStatus::FOUND)
-		pStatus = Localize("Click again to find the next location.");
-	else if(m_TeleSearchStatus == ETeleSearchStatus::NOT_FOUND)
-		pStatus = Localize("There is no teleporter with that index on the map.");
-	const bool Error = m_TeleSearchStatus == ETeleSearchStatus::INVALID_NUMBER || m_TeleSearchStatus == ETeleSearchStatus::NOT_FOUND;
-	TextRender()->TextColor(Error ? ColorRGBA(1.0f, 0.5f, 0.5f, Alpha) : ColorRGBA(1.0f, 1.0f, 1.0f, 0.6f * Alpha));
-	SLabelProperties StatusProps;
-	StatusProps.m_MaxWidth = StatusRect.w;
-	StatusProps.m_DisallowNewline = true;
-	Ui()->DoLabel(&StatusRect, pStatus, 16.0f, TEXTALIGN_ML, StatusProps);
-	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
+	const float FontSize = Layout.m_SearchRow.h;
+	const float SmallSize = FontSize * ui_token::control::SUFFIX_RATIO;
+	CUIRect Header = Layout.m_SearchRow;
+	if(Paged)
+	{
+		char aPage[16];
+		str_format(aPage, sizeof(aPage), "%d / %d", Grid.Page() + 1, Grid.PageCount());
+		CUIRect Page;
+		Header.VSplitRight(TextRender()->TextWidth(SmallSize, aPage) + ui_token::control::LabelControlGap(FontSize), &Header, &Page);
+		TextRender()->TextColor(ui_token::color::TEXT_SECONDARY.WithMultipliedAlpha(Alpha));
+		Ui()->DoLabel(&Page, aPage, SmallSize, TEXTALIGN_MR);
+	}
+	const char *pTitle = Localize("Find CP");
+	const float TitleWidth = std::min(Header.w * 0.5f, TextRender()->TextWidth(FontSize, pTitle) + ui_token::control::LabelControlGap(FontSize));
+	CUIRect Title;
+	Header.VSplitLeft(TitleWidth, &Title, &Header);
+	SLabelProperties Props;
+	Props.m_DisallowNewline = true;
+	Props.m_MaxWidth = Title.w;
+	TextRender()->TextColor(ui_token::color::TEXT_PRIMARY.WithMultipliedAlpha(Alpha));
+	Ui()->DoLabel(&Title, pTitle, FontSize, TEXTALIGN_ML, Props);
+	if(Grid.ShowCycleHint())
+	{
+		Props.m_MaxWidth = Header.w;
+		TextRender()->TextColor(ui_token::color::TEXT_SECONDARY.WithMultipliedAlpha(Alpha));
+		Ui()->DoLabel(&Header, Localize("Click again to find the next location."), SmallSize, TEXTALIGN_ML, Props);
+	}
+
+	// 观战选择器使用独立光标和坐标系，按钮沿用通用主题及悬停、选中反馈。
+	const auto Theme = ResolveInputFallbackTheme();
+	const ColorRGBA Surface = ResolveConfiguredControlSurface();
+	const auto Button = [&](const CUIRect &Rect, bool Selected) {
+		const bool Hovered = m_Active && Rect.Inside(Mouse);
+		const SUiButtonState State{true, Hovered, Hovered && MousePressed, Selected};
+		const auto Style = ResolveUiButtonStyle(EUiButtonRole::SECONDARY, Surface, ui_token::color::SURFACE_BACKDROP, Theme, State);
+		DrawRoundedSurface(Ui(), Rect, Style.m_Fill.WithMultipliedAlpha(Alpha), Style.m_Border.WithMultipliedAlpha(Alpha), ResolveUiSurfaceRadius(Rect), 1.0f);
+		return ResolveUiSurfaceForeground(Style.m_Fill).WithMultipliedAlpha(Alpha);
+	};
+	if(Paged)
+	{
+		const auto Arrow = [&](const CUIRect &Rect, EQmIcon Icon, const char *pFallback) {
+			const float Size = ui_token::control::IconBox(FontSize);
+			const vec2 Pos = Rect.Center() - vec2(Size, Size) * 0.5f;
+			Ui()->DrawQmIconAt(Pos.x, Pos.y, Size, Icon, pFallback, Button(Rect, false));
+		};
+		Arrow(Layout.m_PreviousPage, EQmIcon::CHEVRON_LEFT, FontIcons::FONT_ICON_CHEVRON_LEFT);
+		Arrow(Layout.m_NextPage, EQmIcon::CHEVRON_RIGHT, FontIcons::FONT_ICON_CHEVRON_RIGHT);
+	}
+	for(int Slot = 0; Slot < qm_spectator_tele::NUMBERS_PER_PAGE; ++Slot)
+	{
+		const int Number = Grid.NumberAt(Slot);
+		if(Number == 0)
+			break;
+		const CUIRect &Cell = Layout.m_aTeleCells[Slot];
+		char aNumber[4];
+		str_format(aNumber, sizeof(aNumber), "%d", Number);
+		TextRender()->TextColor(Button(Cell, Number == Grid.SelectedNumber()));
+		Ui()->DoLabel(&Cell, aNumber, FontSize, TEXTALIGN_MC);
+	}
+	TextRender()->TextColor(ui_token::color::TEXT_PRIMARY);
 }
 
 void CSpectator::OnReset()
 {
 	OnRelease();
+	m_TeleGrid.reset();
 	m_ReplayUi.ClosePanel();
 }
 
@@ -1264,12 +1215,6 @@ void CSpectator::OnRelease()
 	m_SelectedSpectatorId = NO_SELECTION;
 	m_MultiViewActivateDelay = 0.0f;
 	m_TouchState = {};
-	m_TeleNumberInput.Deactivate();
-	m_TeleNumberInput.Set("1");
-	m_IgnoreTeleNumberTextEvent = false;
-	m_TeleSearchStatus = ETeleSearchStatus::IDLE;
-	m_LastTeleNumber = 0;
-	m_LastTeleIndex = -1;
 	m_TeleSearchPending = false;
 	m_TeleSearchPosition = vec2(0.0f, 0.0f);
 }

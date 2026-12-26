@@ -14,53 +14,91 @@ namespace
 	}
 }
 
-TEST(QmSpectatorSelectorLayout, BackgroundContainsSearchRowAndEveryStatus)
+TEST(QmSpectatorSelectorLayout, BackgroundContainsHeadingAndNumberGrid)
 {
 	for(float HalfWidth : {300.0f, 600.0f})
 		for(float Offset : {-10.0f, 0.0f})
 		{
 			SCOPED_TRACE(HalfWidth);
 			SCOPED_TRACE(Offset);
-			const auto Layout = qm_spectator_layout::Build(vec2(800.0f, 600.0f + Offset), HalfWidth, true);
+			const auto Layout = qm_spectator_layout::Build(vec2(800.0f, 600.0f + Offset), HalfWidth, 255);
 			EXPECT_FLOAT_EQ(Layout.m_Panel.y + Layout.m_Panel.h * 0.5f, 600.0f + Offset);
 			ExpectContains(Layout.m_Panel, Layout.m_SearchRow);
-			ExpectContains(Layout.m_Panel, Layout.m_Status);
+			ExpectContains(Layout.m_Panel, Layout.m_TeleGrid);
 			ExpectContains(Layout.m_Mouse, Layout.m_SearchRow);
-			ExpectContains(Layout.m_Mouse, Layout.m_Status);
-			EXPECT_LT(Layout.m_SearchRow.y + Layout.m_SearchRow.h, Layout.m_Status.y);
-			EXPECT_GT(Layout.m_Panel.y + Layout.m_Panel.h, Layout.m_Status.y + Layout.m_Status.h);
+			ExpectContains(Layout.m_Mouse, Layout.m_TeleGrid);
+			EXPECT_LT(Layout.m_SearchRow.y + Layout.m_SearchRow.h, Layout.m_TeleGrid.y);
+			EXPECT_GT(Layout.m_Panel.y + Layout.m_Panel.h, Layout.m_TeleGrid.y + Layout.m_TeleGrid.h);
 		}
 }
 
-TEST(QmSpectatorSelectorLayout, MouseCanReachSearchControlsWithoutLeavingPanel)
+TEST(QmSpectatorSelectorLayout, MouseAndTouchReachEveryCellAndBothPageButtonsDuringOpening)
+{
+	const vec2 ScreenSize(1920.0f, 1200.0f);
+	const vec2 Center(960.0f, 590.0f);
+	for(float Scale : {1.0f, 1.35f})
+	{
+		SCOPED_TRACE(Scale);
+		const auto Layout = qm_spectator_layout::Build(Center, 300.0f * Scale, 255, 460.0f * Scale, Scale);
+		EXPECT_GE(Layout.m_Panel.y, 0.0f);
+		const auto Touch = [&](vec2 Point) {
+			const vec2 Relative = qm_spectator_layout::TouchPosition(Point / ScreenSize, ScreenSize, Center);
+			return Center + qm_spectator_layout::ClampMouse(Layout, Center, Relative);
+		};
+		for(int Slot = 0; Slot < 16; ++Slot)
+		{
+			const auto &Cell = Layout.m_aTeleCells[Slot];
+			ExpectContains(Layout.m_TeleGrid, Cell);
+			ExpectContains(Layout.m_Mouse, Cell);
+			EXPECT_GT(Cell.w, Cell.h * 0.75f);
+			EXPECT_EQ(Layout.TeleSlotAt(Cell.Center()), Slot);
+			EXPECT_EQ(Layout.TeleSlotAt(Touch(Cell.Center())), Slot);
+			EXPECT_LT(Layout.m_PreviousPage.x + Layout.m_PreviousPage.w, Cell.x);
+			EXPECT_LT(Cell.x + Cell.w, Layout.m_NextPage.x);
+		}
+		for(const auto &Arrow : {Layout.m_PreviousPage, Layout.m_NextPage})
+		{
+			ExpectContains(Layout.m_Mouse, Arrow);
+			EXPECT_TRUE(Arrow.Inside(Touch(Arrow.Center())));
+			EXPECT_EQ(Layout.TeleSlotAt(Arrow.Center()), -1);
+		}
+		EXPECT_EQ(Layout.TeleSlotAt(Layout.m_SearchRow.Center()), -1);
+		const vec2 Gap = (Layout.m_aTeleCells[0].Center() + Layout.m_aTeleCells[1].Center()) * 0.5f;
+		EXPECT_EQ(Layout.TeleSlotAt(Gap), -1);
+	}
+}
+
+TEST(QmSpectatorSelectorLayout, ShortListsOnlyShowUsedRowsAndPagesKeepTheSameHeight)
 {
 	const vec2 Center(800.0f, 600.0f);
-	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, true);
-	const vec2 ButtonCenter(Layout.m_SearchRow.x + Layout.m_SearchRow.w - 10.0f, Layout.m_SearchRow.y + Layout.m_SearchRow.h * 0.5f);
-	const vec2 ScreenSize(1600.0f, 1200.0f);
-	const vec2 Touch = qm_spectator_layout::TouchPosition(ButtonCenter / ScreenSize, ScreenSize, Center);
-	const vec2 Clamped = qm_spectator_layout::ClampMouse(Layout, Center, Touch) + Center;
-	EXPECT_FLOAT_EQ(Clamped.x, ButtonCenter.x);
-	EXPECT_FLOAT_EQ(Clamped.y, ButtonCenter.y);
-	EXPECT_TRUE(Layout.m_SearchRow.Inside(Clamped));
-	EXPECT_TRUE(Layout.m_Panel.Inside(Clamped));
+	const auto Single = qm_spectator_layout::Build(Center, 300.0f, 8);
+	const auto Double = qm_spectator_layout::Build(Center, 300.0f, 16);
+	const auto Paged = qm_spectator_layout::Build(Center, 300.0f, 17);
+	EXPECT_LT(Single.m_Panel.h, Double.m_Panel.h);
+	EXPECT_FLOAT_EQ(Single.m_aTeleCells[8].w, 0.0f);
+	EXPECT_FLOAT_EQ(Double.m_NextPage.w, 0.0f);
+	EXPECT_FLOAT_EQ(Double.m_PreviousPage.w, 0.0f);
+	EXPECT_GT(Paged.m_NextPage.w, 0.0f);
+	EXPECT_GT(Paged.m_PreviousPage.w, 0.0f);
+	EXPECT_FLOAT_EQ(Double.m_Panel.h, Paged.m_Panel.h);
+	EXPECT_FLOAT_EQ(Paged.m_Panel.h, qm_spectator_layout::Build(Center, 300.0f, 255).m_Panel.h);
 }
 
 TEST(QmSpectatorSelectorLayout, TallPlayerListPushesSearchBelowThePlayers)
 {
 	const vec2 Center(800.0f, 600.0f);
 	constexpr float PlayersBottom = 310.0f;
-	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, true, PlayersBottom);
+	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, 16, PlayersBottom);
 	EXPECT_FLOAT_EQ(Layout.m_SearchRow.y - (Layout.m_ContentCenter.y + PlayersBottom), 20.0f);
 	ExpectContains(Layout.m_Panel, Layout.m_SearchRow);
 	ExpectContains(Layout.m_Mouse, Layout.m_SearchRow);
-	ExpectContains(Layout.m_Mouse, Layout.m_Status);
+	ExpectContains(Layout.m_Mouse, Layout.m_TeleGrid);
 }
 
 TEST(QmSpectatorSelectorLayout, OutOfBoundsMouseStopsInsidePaddedPanel)
 {
 	const vec2 Center(800.0f, 600.0f);
-	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, true);
+	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, 16);
 	EXPECT_EQ(qm_spectator_layout::ClampMouse(Layout, Center, vec2(0.0f, 0.0f)), vec2(0.0f, 0.0f));
 	for(vec2 Mouse : {vec2(-10000.0f, -10000.0f), vec2(10000.0f, 10000.0f)})
 	{
@@ -74,12 +112,12 @@ TEST(QmSpectatorSelectorLayout, OutOfBoundsMouseStopsInsidePaddedPanel)
 TEST(QmSpectatorSelectorLayout, ReplayWithoutSearchKeepsOriginalPlayerArea)
 {
 	const vec2 Center(800.0f, 600.0f);
-	const auto Layout = qm_spectator_layout::Build(Center, 600.0f, false);
+	const auto Layout = qm_spectator_layout::Build(Center, 600.0f, 0);
 	EXPECT_FLOAT_EQ(Layout.m_Panel.h, 600.0f);
 	EXPECT_FLOAT_EQ(Layout.m_Panel.y, 300.0f);
 	EXPECT_EQ(Layout.m_ContentCenter, Center);
 	EXPECT_FLOAT_EQ(Layout.m_SearchRow.w, 0.0f);
-	EXPECT_FLOAT_EQ(Layout.m_Status.w, 0.0f);
+	EXPECT_FLOAT_EQ(Layout.m_TeleGrid.w, 0.0f);
 	const vec2 Clamped = qm_spectator_layout::ClampMouse(Layout, Center, vec2(0.0f, 1000.0f));
 	EXPECT_FLOAT_EQ(Clamped.y, 280.0f);
 }
@@ -100,8 +138,8 @@ TEST(QmSpectatorSelectorLayout, MouseAndTouchHitEachShiftedViewTab)
 {
 	const vec2 ScreenSize(1600.0f, 1200.0f);
 	const vec2 Center(800.0f, 590.0f);
-	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, true);
-	const auto Unshifted = qm_spectator_layout::Build(Center, 300.0f, false);
+	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, 16);
+	const auto Unshifted = qm_spectator_layout::Build(Center, 300.0f, 0);
 	for(int Index = 0; Index < 3; ++Index)
 	{
 		SCOPED_TRACE(Index);
@@ -152,13 +190,13 @@ TEST(QmSpectatorSelectorLayout, BackgroundAndMouseContainTallPlayersWithoutSearc
 {
 	const vec2 Center(800.0f, 600.0f);
 	constexpr float PlayersBottom = 370.0f;
-	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, false, PlayersBottom);
+	const auto Layout = qm_spectator_layout::Build(Center, 300.0f, 0, PlayersBottom);
 	EXPECT_FLOAT_EQ(Layout.m_Panel.y + Layout.m_Panel.h * 0.5f, Center.y);
 	const CUIRect LastPlayer{Center.x - 270.0f, Layout.m_ContentCenter.y + PlayersBottom - 60.0f, 270.0f, 60.0f};
 	ExpectContains(Layout.m_Panel, LastPlayer);
 	ExpectContains(Layout.m_Mouse, LastPlayer);
 	EXPECT_FLOAT_EQ(Layout.m_SearchRow.h, 0.0f);
-	EXPECT_FLOAT_EQ(Layout.m_Status.h, 0.0f);
+	EXPECT_FLOAT_EQ(Layout.m_TeleGrid.h, 0.0f);
 }
 
 TEST(QmSpectatorSelectorLayout, EveryDensityCentersAndContainsGroupedRows)
@@ -166,11 +204,11 @@ TEST(QmSpectatorSelectorLayout, EveryDensityCentersAndContainsGroupedRows)
 	const vec2 Center(1066.0f, 600.0f);
 	for(float Scale : {1.0f, 1.35f})
 		for(int Count = 1; Count <= 256; ++Count)
-			for(bool HasTeleSearch : {false, true})
+			for(int TeleCount : {0, 8, 255})
 			{
 				SCOPED_TRACE(Scale);
 				SCOPED_TRACE(Count);
-				SCOPED_TRACE(HasTeleSearch);
+				SCOPED_TRACE(TeleCount);
 				const auto Density = qm_spectator_layout::Density(Count);
 				const float RowHeight = Density.m_RowHeight * Scale;
 				const float RowWidth = (270.0f - Density.m_BoxOffset) * Scale;
@@ -178,7 +216,7 @@ TEST(QmSpectatorSelectorLayout, EveryDensityCentersAndContainsGroupedRows)
 				const float TitleBlock = qm_spectator_layout::GroupTitle({}, RowWidth, TitleHeight, Scale).m_Height;
 				const float PlayersTop = qm_spectator_layout::PlayerListStart(Scale) + Density.m_BoxMove * Scale;
 				const float ColumnHeight = qm_spectator_friends::MaxColumnHeight(Count, 1, Density.m_RowsPerColumn, RowHeight, TitleBlock);
-				const auto Layout = qm_spectator_layout::Build(Center, Density.m_HalfWidth * Scale, HasTeleSearch, PlayersTop + ColumnHeight, 300.0f * Scale);
+				const auto Layout = qm_spectator_layout::Build(Center, Density.m_HalfWidth * Scale, TeleCount, PlayersTop + ColumnHeight, Scale);
 				const CUIRect Players{Layout.m_Panel.x + 25.0f * Scale, Layout.m_ContentCenter.y + PlayersTop, RowWidth, ColumnHeight};
 				const float PanelBottom = Layout.m_Panel.y + Layout.m_Panel.h;
 				EXPECT_FLOAT_EQ(Layout.m_Panel.y + Layout.m_Panel.h * 0.5f, Center.y);
@@ -195,13 +233,13 @@ TEST(QmSpectatorSelectorLayout, EveryDensityCentersAndContainsGroupedRows)
 					ExpectContains(Layout.m_Mouse, Tab);
 					EXPECT_LT(Tab.y + Tab.h, Players.y);
 				}
-				if(HasTeleSearch)
+				if(TeleCount > 0)
 				{
 					EXPECT_PRED_FORMAT2(::testing::FloatLE, Players.y + Players.h + 20.0f, Layout.m_SearchRow.y);
 					ExpectContains(Layout.m_Panel, Layout.m_SearchRow);
-					ExpectContains(Layout.m_Panel, Layout.m_Status);
+					ExpectContains(Layout.m_Panel, Layout.m_TeleGrid);
 					ExpectContains(Layout.m_Mouse, Layout.m_SearchRow);
-					ExpectContains(Layout.m_Mouse, Layout.m_Status);
+					ExpectContains(Layout.m_Mouse, Layout.m_TeleGrid);
 				}
 			}
 }

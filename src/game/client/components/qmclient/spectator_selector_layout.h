@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_SELECTOR_LAYOUT_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_SELECTOR_LAYOUT_H
 
+#include "spectator_tele_search.h"
+
 #include <engine/shared/config.h>
 
 #include <game/client/QmUi/UiTokens.h>
@@ -9,6 +11,7 @@
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
+#include <array>
 
 namespace qm_spectator_layout
 {
@@ -82,7 +85,18 @@ namespace qm_spectator_layout
 		CUIRect m_Panel;
 		CUIRect m_Mouse;
 		CUIRect m_SearchRow;
-		CUIRect m_Status;
+		CUIRect m_TeleGrid;
+		CUIRect m_PreviousPage;
+		CUIRect m_NextPage;
+		std::array<CUIRect, qm_spectator_tele::NUMBERS_PER_PAGE> m_aTeleCells{};
+
+		int TeleSlotAt(vec2 Mouse) const
+		{
+			for(int Slot = 0; Slot < qm_spectator_tele::NUMBERS_PER_PAGE; ++Slot)
+				if(m_aTeleCells[Slot].Inside(Mouse))
+					return Slot;
+			return -1;
+		}
 	};
 
 	struct SGroupTitleLayout
@@ -114,26 +128,47 @@ namespace qm_spectator_layout
 		return End;
 	}
 
-	// HalfHeight 默认 300（桌面 600 高的面板）；手机放大整块时传入按比例加高的半高。
-	inline SSelectorLayout Build(vec2 Center, float HalfWidth, bool HasTeleSearch, float PlayersBottom = 0.0f, float HalfHeight = 300.0f)
+	constexpr float SELECTOR_SCREEN_HEIGHT = 1200.0f;
+
+	inline SSelectorLayout Build(vec2 Center, float HalfWidth, int TeleCount, float PlayersBottom = 0.0f, float Scale = 1.0f)
 	{
 		constexpr float Padding = 20.0f;
-		constexpr float SearchHeight = 40.0f;
-		constexpr float StatusGap = 10.0f;
-		constexpr float StatusHeight = 20.0f;
+		const float HalfHeight = 300.0f * Scale;
 		const float PanelWidth = HalfWidth * 2.0f;
-		const float SearchTop = std::max(310.0f, PlayersBottom + Padding);
-		const float PanelBottom = HasTeleSearch ? SearchTop + SearchHeight + StatusGap + StatusHeight + Padding : std::max(HalfHeight, PlayersBottom + Padding);
+		const float SearchTop = std::max(310.0f * Scale, PlayersBottom + Padding);
+		const float HeaderHeight = Padding * Scale;
+		const float Gap = ui_token::spacing::SM * Scale;
+		const int Rows = TeleCount > qm_spectator_tele::GRID_COLUMNS ? 2 : 1;
+		// 末页也保留整页高度，翻页时玩家列表和按钮不会在光标下移动。
+		// 高密度手机布局为面板进出动画留出上下余量。
+		const float Available = SELECTOR_SCREEN_HEIGHT - 2.0f * Padding - HalfHeight - SearchTop - HeaderHeight - Rows * Gap;
+		const float CellHeight = std::clamp(Available / Rows, HeaderHeight, HeaderHeight * 2.0f);
+		const float PanelBottom = TeleCount > 0 ? SearchTop + HeaderHeight + Rows * (CellHeight + Gap) + Padding : std::max(HalfHeight, PlayersBottom + Padding);
 		const float PanelHeight = HalfHeight + PanelBottom;
 		SSelectorLayout Layout{};
 		Layout.m_Panel = {Center.x - HalfWidth, Center.y - PanelHeight * 0.5f, PanelWidth, PanelHeight};
 		Layout.m_ContentCenter = {Center.x, Layout.m_Panel.y + HalfHeight};
 		Layout.m_Panel.Margin(Padding, &Layout.m_Mouse);
-		if(HasTeleSearch)
+		if(TeleCount <= 0)
+			return Layout;
+
+		const float SearchWidth = std::max(0.0f, std::min(560.0f * Scale, PanelWidth - Padding * 2.0f));
+		Layout.m_SearchRow = {Center.x - SearchWidth * 0.5f, Layout.m_ContentCenter.y + SearchTop, SearchWidth, HeaderHeight};
+		Layout.m_TeleGrid = {Layout.m_SearchRow.x, Layout.m_SearchRow.y + HeaderHeight + Gap, SearchWidth, Rows * (CellHeight + Gap) - Gap};
+		CUIRect Cells = Layout.m_TeleGrid;
+		if(TeleCount > qm_spectator_tele::NUMBERS_PER_PAGE)
 		{
-			const float SearchWidth = std::max(0.0f, std::min(560.0f, PanelWidth - Padding * 2.0f));
-			Layout.m_SearchRow = {Center.x - SearchWidth * 0.5f, Layout.m_ContentCenter.y + SearchTop, SearchWidth, SearchHeight};
-			Layout.m_Status = {Layout.m_SearchRow.x, Layout.m_SearchRow.y + SearchHeight + StatusGap, SearchWidth, StatusHeight};
+			const float ArrowWidth = HeaderHeight * 2.0f;
+			Cells.VSplitLeft(ArrowWidth, &Layout.m_PreviousPage, &Cells);
+			Cells.VSplitRight(ArrowWidth, &Cells, &Layout.m_NextPage);
+			Cells.VMargin(Gap, &Cells);
+		}
+		constexpr int Columns = qm_spectator_tele::GRID_COLUMNS;
+		const float CellWidth = (Cells.w - (Columns - 1) * Gap) / Columns;
+		for(int Slot = 0; Slot < std::min(TeleCount, qm_spectator_tele::NUMBERS_PER_PAGE); ++Slot)
+		{
+			Layout.m_aTeleCells[Slot] = {Cells.x + (Slot % Columns) * (CellWidth + Gap),
+				Cells.y + (Slot / Columns) * (CellHeight + Gap), CellWidth, CellHeight};
 		}
 		return Layout;
 	}
