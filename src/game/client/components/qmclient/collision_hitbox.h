@@ -14,23 +14,13 @@
 class CTile;
 class CTeleTile;
 
-// 碰撞体积类型枚举
-enum ECollisionHitboxType
-{
-	HITBOX_NONE = 0,
-	HITBOX_SOLID,
-	HITBOX_FREEZE,
-	HITBOX_DFREEZE,
-	HITBOX_DEATH,
-};
-
 class CCollisionHitbox : public CComponent
 {
 private:
 	COptionalMapPreparation m_MapPreparation;
 	CMapLoadTask PrepareMap();
 	ivec2 m_MapDataSize;
-	std::vector<int> m_vMapData;
+	std::vector<CQmHitboxTile> m_vMapData;
 
 	// 单位圆方向按分段数预计算并复用，避免每次绘制重复三角运算。
 	CQmHitboxCircleDirections m_CircleDirections;
