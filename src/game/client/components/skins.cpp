@@ -1631,7 +1631,7 @@ void CSkins::OnUpdate()
 
 	// Only update skins periodically to reduce FPS impact
 	const bool TeeRequestsPending = ActiveSettingsTeePage(GameClient()) &&
-					(m_LoadingStats.m_NumPending > 0 || m_LoadingStats.m_NumBackgroundRequested > 0 || !m_vSkinDownloadNames.empty());
+					(m_LoadingStats.HasQueuedRequests() || !m_vSkinDownloadNames.empty());
 	const auto MaxTime = QmSkinContainerUpdateInterval(std::chrono::milliseconds(std::clamp(round_to_int(Client()->RenderFrameTime() * 50000.0f), 25, 500)), TeeRequestsPending);
 	if(m_ContainerUpdateTime.has_value() && Now - m_ContainerUpdateTime.value() < MaxTime)
 	{
@@ -1899,12 +1899,12 @@ void CSkins::ReleaseSettingsSkinLoadRequests()
 		ReleaseSettingsSkinRequest(SkinName.c_str());
 }
 
-void CSkins::SetSettingsVisibleSkinLoads(std::vector<std::string> Names, bool MeasurementOnly)
+void CSkins::SetSettingsVisibleSkinLoads(std::vector<std::string> &vNames, bool MeasurementOnly)
 {
-	const std::vector<std::string> vPreviousNames = m_SettingsLoadViewport.PublishedNames();
-	if(!m_SettingsLoadViewport.Publish(std::move(Names), MeasurementOnly))
+	if(!m_SettingsLoadViewport.Publish(vNames, MeasurementOnly))
 		return;
-	for(const std::string &SkinName : vPreviousNames)
+	// Publish 已将上一次的可见名单换回 vNames。
+	for(const std::string &SkinName : vNames)
 	{
 		if(!m_SettingsLoadViewport.Contains(SkinName))
 			ReleaseSettingsSkinRequest(SkinName.c_str());
@@ -2265,17 +2265,8 @@ bool CSkins::ReclaimBackgroundSkinForPriorityRequest(const char *pRequesterName,
 	if(CountFuseLimit <= 0 || m_SkinsBackgroundList.empty())
 		return false;
 
-	size_t NumPendingLoading = 0;
-	for(const auto &[_, pSkinContainer] : m_Skins)
-	{
-		if(pSkinContainer->m_State == CSkinContainer::EState::PENDING ||
-			pSkinContainer->m_State == CSkinContainer::EState::LOADING)
-		{
-			if(++NumPendingLoading >= (size_t)CountFuseLimit)
-				break;
-		}
-	}
-	if(NumPendingLoading < (size_t)CountFuseLimit)
+	// SetState 同步维护待加载和加载中计数，回收时直接读取最新状态。
+	if(m_LoadingStats.RealInflight() < (size_t)CountFuseLimit)
 		return false;
 
 	std::vector<std::string> vBackgroundSnapshot;
@@ -2558,7 +2549,7 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 	};
 
 	const std::vector<std::string> &vPrioritizedSkinNames = SettingsSkinNameSnapshot(m_SkinsUsageList);
-	SettingsVisitSkinLoadRequests(vPrioritizedSkinNames, [this](const std::string &Name) {
+	SettingsVisitSkinLoadRequests(vPrioritizedSkinNames, m_vSettingsSkinLoadRanks, [this](const std::string &Name) {
 			const auto It = m_Skins.find(Name);
 			return It != m_Skins.end() ? It->second->m_LoadPriority : ESettingsResourcePriority::BACKGROUND; }, [this, TeeSettingsActive](const std::string &Name) { return TeeSettingsActive && m_SettingsLoadViewport.Contains(Name); }, [&](const std::string &SkinName) {
 		auto It = m_Skins.find(SkinName);
@@ -2601,7 +2592,7 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 	int FallbackSkipped = 0;
 	const auto FallbackStartTime = time_get_nanoseconds();
 	const char *pFallbackReason = "fallback_sweep";
-	if(SettingsSkinFallbackSweepShouldRun(!m_SkinsUsageList.empty(), !m_SkinsBackgroundList.empty()))
+	if(m_LoadingStats.HasQueuedRequests() && SettingsSkinFallbackSweepShouldRun(!m_SkinsUsageList.empty(), !m_SkinsBackgroundList.empty()))
 	{
 		// Always-loaded (built-in/vanilla) skins never join the request queues and follow no
 		// list. They are the only entries this implicit sweep can still help; ordinary
@@ -2769,12 +2760,10 @@ void CSkins::FlushSkinSourcesSave(std::chrono::nanoseconds Now)
 
 const std::vector<std::string> &CSkins::SettingsSkinNameSnapshot(const std::list<std::string> &Names, bool Reverse)
 {
-	m_vSettingsSkinNameSnapshot.clear();
-	m_vSettingsSkinNameSnapshot.reserve(Names.size());
 	if(Reverse)
-		m_vSettingsSkinNameSnapshot.insert(m_vSettingsSkinNameSnapshot.end(), Names.rbegin(), Names.rend());
+		m_vSettingsSkinNameSnapshot.assign(Names.rbegin(), Names.rend());
 	else
-		m_vSettingsSkinNameSnapshot.insert(m_vSettingsSkinNameSnapshot.end(), Names.begin(), Names.end());
+		m_vSettingsSkinNameSnapshot.assign(Names.begin(), Names.end());
 	return m_vSettingsSkinNameSnapshot;
 }
 
@@ -2968,17 +2957,13 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 		}
 	}
 
-	if(SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame))
+	if(!Stats.ShouldFinishLoading(RefreshUploadPending) ||
+		SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame))
 	{
 		return;
 	}
 
-	std::vector<std::string> vBackgroundSnapshot;
-	vBackgroundSnapshot.reserve(m_SkinsBackgroundList.size());
-	for(const std::string &SkinName : m_SkinsBackgroundList)
-	{
-		vBackgroundSnapshot.push_back(SkinName);
-	}
+	const std::vector<std::string> &vBackgroundSnapshot = SettingsSkinNameSnapshot(m_SkinsBackgroundList);
 	for(const std::string &SkinName : vBackgroundSnapshot)
 	{
 		if(Stats.m_NumLoading == 0 && !RefreshUploadPending)

@@ -105,7 +105,8 @@ class CSettingsSkinLoadViewport
 
 public:
 	void BeginFrame() { ++m_Frame; }
-	bool Publish(std::vector<std::string> &&Names, bool MeasurementOnly = false)
+	// 发布成功时把上次的名单交换给调用方，用于释放离屏请求。未变更、测量和分配失败均保留输入。
+	bool Publish(std::vector<std::string> &Names, bool MeasurementOnly = false)
 	{
 		if(MeasurementOnly)
 			return false;
@@ -135,6 +136,7 @@ public:
 		m_PublishedFrame = m_Frame;
 		return Changed;
 	}
+	bool Publish(std::vector<std::string> &&Names, bool MeasurementOnly = false) { return Publish(Names, MeasurementOnly); }
 	const std::vector<std::string> &PublishedNames() const { return m_vNames; }
 	bool Contains(const std::string &Name) const { return m_PublishedFrame == m_Frame && m_Names.contains(Name); }
 	static bool RowVisible(bool MeasurementOnly, const CUIRect &Row, const CUIRect *pClip)
@@ -146,9 +148,9 @@ public:
 
 // 当前视窗先于其他可见需求，其次预取和后台；单项被拒绝不阻断后续请求。
 template<typename T, typename FPriority, typename FVisible, typename FVisit>
-void SettingsVisitSkinLoadRequests(const std::vector<T> &Requests, FPriority Priority, FVisible CurrentVisible, FVisit Visit)
+void SettingsVisitSkinLoadRequests(const std::vector<T> &Requests, std::vector<uint8_t> &vRanks, FPriority Priority, FVisible CurrentVisible, FVisit Visit)
 {
-	std::vector<int> vRanks;
+	vRanks.clear();
 	// 优先级快照建立失败时保留这批请求，等后续加载轮次再处理。
 	try
 	{
@@ -162,15 +164,24 @@ void SettingsVisitSkinLoadRequests(const std::vector<T> &Requests, FPriority Pri
 	{
 		return;
 	}
+	unsigned UsedRanks = 0;
 	for(const auto &Request : Requests)
 	{
 		const auto RequestPriority = Priority(Request);
-		vRanks.push_back(CurrentVisible(Request) ? 0 : RequestPriority == ESettingsResourcePriority::VISIBLE ? 1 :
-						       RequestPriority == ESettingsResourcePriority::PREFETCH        ? 2 :
-														       3);
+		uint8_t Rank = 3;
+		if(CurrentVisible(Request))
+			Rank = 0;
+		else if(RequestPriority == ESettingsResourcePriority::VISIBLE)
+			Rank = 1;
+		else if(RequestPriority == ESettingsResourcePriority::PREFETCH)
+			Rank = 2;
+		vRanks.push_back(Rank);
+		UsedRanks |= 1u << Rank;
 	}
-	for(int Rank = 0; Rank < 4; ++Rank)
+	for(uint8_t Rank = 0; Rank < 4; ++Rank)
 	{
+		if((UsedRanks & (1u << Rank)) == 0)
+			continue;
 		for(size_t Index = 0; Index < Requests.size(); ++Index)
 		{
 			if(vRanks[Index] == Rank)

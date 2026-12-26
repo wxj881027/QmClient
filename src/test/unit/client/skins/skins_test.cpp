@@ -1094,6 +1094,24 @@ TEST(Skins, LocalSourceReplacementStillRespectsVanillaRestriction)
 	EXPECT_EQ(CSkins::CSkinContainer::InitialStateForSource(CSkins::CSkinContainer::EType::LOCAL, true, false, false), EState::PENDING);
 }
 
+TEST(Skins, OnlyPendingAndBackgroundRequestsNeedAStartPass)
+{
+	using EState = CSkins::CSkinContainer::EState;
+	CSkins::CSkinLoadingStats Stats;
+	EXPECT_FALSE(Stats.HasQueuedRequests());
+	for(const auto State : {EState::LOADING, EState::LOADED, EState::UNLOADED, EState::ERROR, EState::NOT_FOUND})
+		Stats.AddState(State);
+	EXPECT_FALSE(Stats.HasQueuedRequests());
+	EXPECT_EQ(Stats.RealInflight(), 1u);
+	Stats.AddState(EState::BACKGROUND_REQUESTED);
+	EXPECT_TRUE(Stats.HasQueuedRequests());
+	EXPECT_EQ(Stats.RealInflight(), 1u);
+	--Stats.StateCount(EState::BACKGROUND_REQUESTED);
+	Stats.AddState(EState::PENDING);
+	EXPECT_TRUE(Stats.HasQueuedRequests());
+	EXPECT_EQ(Stats.RealInflight(), 2u);
+}
+
 TEST(Skins, ReloadErrorRestoresPublishedSkinAndCountsItOnce)
 {
 	using EState = CSkins::CSkinContainer::EState;

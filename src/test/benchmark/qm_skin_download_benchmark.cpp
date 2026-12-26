@@ -5,6 +5,7 @@
 
 #include <benchmark/benchmark.h>
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -59,16 +60,17 @@ namespace
 }
 BENCHMARK(BM_QmSkinDownloadPendingPoll)->Arg(1)->Arg(32)->Arg(128);
 
-// 每轮处理完整的混合优先级快照；准备在计时外，分类与遍历分配包含在计时内。
+// 每轮处理完整的混合优先级快照，跨轮次复用分类存储，和皮肤加载队列一致。
 static void BM_QmSkinLoadRequestPriority(benchmark::State &State)
 {
 	std::vector<int> Requests;
+	std::vector<uint8_t> vRanks;
 	for(int i = 0; i < State.range(0); ++i)
 		Requests.push_back(i);
 	for(auto _ : State)
 	{
 		int Visited = 0;
-		SettingsVisitSkinLoadRequests(Requests, [](int Index) { return static_cast<ESettingsResourcePriority>(Index % 3); }, [](int Index) { return Index < 32; }, [&](int Index) { benchmark::DoNotOptimize(Index); ++Visited; });
+		SettingsVisitSkinLoadRequests(Requests, vRanks, [](int Index) { return static_cast<ESettingsResourcePriority>(Index % 3); }, [](int Index) { return Index < 32; }, [&](int Index) { benchmark::DoNotOptimize(Index); ++Visited; });
 		benchmark::DoNotOptimize(Visited);
 	}
 	State.SetItemsProcessed(State.iterations() * State.range(0));
