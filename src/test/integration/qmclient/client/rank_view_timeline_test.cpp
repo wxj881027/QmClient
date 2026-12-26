@@ -1,5 +1,6 @@
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/rank_ghost_parse.h>
 #include <game/client/components/qmclient/rank_view_timeline.h>
 
 #include <gtest/gtest.h>
@@ -230,4 +231,44 @@ TEST(RankViewTimeline, PracticeStyleTimelineWithEmptyMessageSectionRoundTrips)
 	EXPECT_EQ(Read.m_vEvents[0].m_Type, NETEVENTTYPE_EXPLOSION);
 	EXPECT_TRUE(Read.m_vSwitchStates.empty());
 	EXPECT_TRUE(Read.m_vMessages.empty());
+}
+
+TEST(RankViewTimeline, MovingWaterFollowsSourceRoundAcrossSeeksWithoutChangingCache)
+{
+	CViewRoundStarts Starts;
+	EXPECT_EQ(Starts.At(101, 90), 90);
+	Starts.Record(100, 80);
+	const auto InitialBytes = Starts.Bytes();
+	Starts.Record(110, 80);
+	EXPECT_EQ(Starts.Bytes(), InitialBytes);
+	Starts.Record(120, 120);
+	EXPECT_EQ(Starts.At(120, 0), 120);
+	EXPECT_EQ(Starts.At(180, 0), 120);
+	EXPECT_EQ(Starts.At(119, 0), 80);
+	EXPECT_EQ(Starts.At(99, 50), 50);
+}
+
+TEST(RankViewTimeline, MovingWaterReadsRoundStartsFromBothDemoProtocols)
+{
+	CSnapshotBuilder Builder;
+	CSnapshotBuffer Buffer;
+	CNetObj_GameInfo Info{};
+	Info.m_RoundStartTick = 135;
+	Builder.Init();
+	ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_GAMEINFO, 0, &Info, sizeof(Info)));
+	ASSERT_GT(Builder.Finish(&Buffer), 0);
+	EXPECT_EQ(QmReplayRoundStart(*Buffer.AsSnapshot(), false), 135);
+
+	protocol7::CNetObj_GameData Data{};
+	Data.m_GameStartTick = 420;
+	Builder.Init();
+	ASSERT_TRUE(Builder.NewItem(protocol7::NETOBJTYPE_GAMEDATA, 0, &Data, sizeof(Data)));
+	ASSERT_GT(Builder.Finish(&Buffer), 0);
+	EXPECT_EQ(QmReplayRoundStart(*Buffer.AsSnapshot(), true), 420);
+
+	Builder.Init();
+	ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_GAMEINFO, 0, &Info, sizeof(int)));
+	ASSERT_GT(Builder.Finish(&Buffer), 0);
+	EXPECT_FALSE(QmReplayRoundStart(*Buffer.AsSnapshot(), false));
+	EXPECT_FALSE(QmReplayRoundStart(*CSnapshot::EmptySnapshot(), true));
 }

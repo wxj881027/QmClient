@@ -354,6 +354,7 @@ private:
 	// 查看模式
 	COnlineReplayPlayer m_ViewPlayer{*this};
 	IDemoPlayer::CInfo m_ViewPlaybackMetadata{};
+	int m_ViewQuadRoundStart = 0;
 	std::optional<SDemoSliceSegment> m_ViewDemoBounds;
 	uint64_t m_ViewGeneration = 0;
 	char m_aViewPlaybackFilename[IO_MAX_PATH_LENGTH] = "";
@@ -415,6 +416,7 @@ private:
 			int m_Tick;
 			size_t m_FirstItem;
 		};
+		qmclient::rank_ghost::CViewRoundStarts m_RoundStarts;
 		std::vector<SFrame> m_vFrames;
 		std::vector<SRecordedItem> m_vItems;
 	};

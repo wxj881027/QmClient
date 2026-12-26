@@ -660,6 +660,7 @@ void CRankGhost::FinishParse()
 			log_error("rank_ghost", "view timeline rebuild failed: invalid run range");
 			return;
 		}
+		m_RecordedWorld.m_RoundStarts = std::move(pState->m_RecordedWorld.m_RoundStarts);
 		PublishTimeline();
 		return;
 	}
@@ -857,6 +858,9 @@ void CRankGhost::OnDemoPlayerSnapshot(void *pData, int Size)
 	SParseContext &Parse = m_pParse->m_Context;
 	const CSnapshot *pSnapshot = (const CSnapshot *)pData;
 	const int Tick = Parse.m_pPlayer->Info()->m_Info.m_CurrentTick;
+
+	if(const auto Start = QmReplayRoundStart(*pSnapshot, Parse.m_pPlayer->IsSixup()))
+		m_pParse->m_RecordedWorld.m_RoundStarts.Record(Tick, *Start);
 
 	// 皮肤/名字可能在 run 开始前就已出现，尽早抓取
 	ExtractClientInfo(Parse, pSnapshot, Parse.m_Cid, Parse.m_Tracks[Parse.m_Cid]);

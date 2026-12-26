@@ -1,66 +1,41 @@
 #ifndef GAME_CLIENT_COMPONENTS_TCLIENT_MOVING_TILES_H
 #define GAME_CLIENT_COMPONENTS_TCLIENT_MOVING_TILES_H
 
-#include <base/vmath.h>
-
 #include <game/client/component.h>
 #include <game/map/map_load_task.h>
-#include <game/client/components/envelope_state.h>
-#include <game/mapitems.h>
+#include <game/qm_axiom_quad_collision.h>
 
+#include <optional>
 #include <vector>
-
-class CQuad;
-class CMapItemGroup;
-class CMapItemLayerQuads;
-
-enum class EQType
-{
-	NONE = -1,
-	FREEZE,
-	UNFREEZE,
-	DEATH,
-	STOPA,
-	CFRM,
-	HOOKABLE,
-	UNHOOKABLE,
-	NUM
-};
-
-static constexpr char gs_aValidMovingTileQuadNames[][30] = {
-	"QFr",
-	"QUnFr",
-	"QDeath",
-	"QStopa",
-	"QCfrm",
-	"QHook",
-	"QUnHook"};
-
-class CQuadData : CMapItemLayerQuads
-{
-public:
-	CQuad *m_pQuad = nullptr;
-	CMapItemGroup *m_pGroup = nullptr;
-	CMapItemLayerQuads *m_pLayer = nullptr;
-	EQType m_Type = EQType::NONE;
-	bool m_RequiresAxiomOrGores = false;
-	vec2 m_Pos[5] = {vec2(0, 0)};
-	float m_Angle = 0.0f;
-};
 
 class CMovingTiles : public CComponent
 {
+	struct SQuad
+	{
+		const CQuad *m_pQuad;
+		qm_axiom::CQuadAnimation::STracks m_Tracks;
+		bool m_UseEntityColor;
+	};
+	struct SLayer
+	{
+		const CMapItemGroup *m_pClipGroup;
+		int m_Image;
+		int m_Tile;
+		std::vector<SQuad> m_vQuads;
+	};
+
 	void Reset();
-	bool ShouldRenderMovingWater() const;
-	COptionalMapPreparation m_MapPreparation;
 	CMapLoadTask PrepareMap();
-	std::vector<CQuadData> m_vQuads;
-	bool m_HasAxiomOrGoresOnlyQuads = false;
+	void Render(const std::vector<SLayer> &vLayers);
+
+	// 两个渲染位置共用背景组件的地图缓存，只遍历一次地图。
+	COptionalMapPreparation m_MapPreparation;
+	bool m_Ready = false;
+	std::vector<SLayer> m_vBackground;
+	std::vector<SLayer> m_vForeground;
+	qm_axiom::CQuadAnimation m_Animation;
 	bool m_RenderAbove;
-	CEnvelopeState m_EnvEvaluator;
-	// 影子回放时由 CRankGhost 写入播放头；-1 表示继续使用主世界时钟。
-	int m_ViewTick = -1;
-	float m_ViewIntraTick = 0.0f;
+	std::optional<double> m_ViewSeconds;
 
 public:
 	explicit CMovingTiles(bool Above) :
@@ -71,12 +46,8 @@ public:
 	void OnStateChange(int NewState, int OldState) override;
 	void OnMapLoad() override;
 	void OnRender() override;
-	void SetViewPlaybackTime(int Tick, float IntraTick)
-	{
-		m_ViewTick = Tick;
-		m_ViewIntraTick = IntraTick;
-	}
-	void ClearViewPlaybackTime() { m_ViewTick = -1; }
+	void SetViewPlaybackTime(double Seconds) { m_ViewSeconds = Seconds; }
+	void ClearViewPlaybackTime() { m_ViewSeconds.reset(); }
 
 	int Sizeof() const override { return sizeof(*this); }
 };

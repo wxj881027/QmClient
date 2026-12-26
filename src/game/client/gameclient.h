@@ -380,6 +380,7 @@ public:
 	CInputOverlay m_InputOverlay;
 	CMovingTiles m_MovingTilesBackground = CMovingTiles{false};
 	CMovingTiles m_MovingTilesForeground = CMovingTiles{true};
+	double QmMovingQuadTime(const CNetObj_GameInfo *pInfo);
 
 	// 回放会话的统一查询入口：HUD、相机、菜单只读这一个状态，
 	// 避免各自组合 CGhost::ManualModeActive 与 CRankGhost::IsViewModeActive。

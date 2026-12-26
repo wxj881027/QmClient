@@ -26,6 +26,7 @@
 
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/components/effects.h>
+#include <game/client/components/envelope_state.h>
 #include <game/client/components/ghost.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/map_mechanism_builder.h>
@@ -50,6 +51,35 @@
 namespace
 {
 	using qmclient::rank_demo::ListCacheFiles;
+
+	// 已有缓存不含回合起点。只在查看入口读一次起跑标记附近的快照。
+	class CQuadRoundListener final : public CDemoPlayer::IListener
+	{
+		CDemoPlayer &m_Player;
+		int m_StartTick;
+
+	public:
+		int m_RoundStart = 0;
+
+		CQuadRoundListener(CDemoPlayer &Player, int StartTick) :
+			m_Player(Player), m_StartTick(StartTick)
+		{
+			m_Player.SetListener(this);
+		}
+		~CQuadRoundListener() override
+		{
+			m_Player.SetListener(nullptr);
+			m_Player.Stop();
+		}
+		void OnDemoPlayerMessage(void *, int) override {}
+		void OnDemoPlayerSnapshot(void *pData, int) override
+		{
+			if(m_Player.BaseInfo()->m_CurrentTick > m_StartTick)
+				return;
+			if(const auto Start = QmReplayRoundStart(*static_cast<const CSnapshot *>(pData), m_Player.IsSixup()))
+				m_RoundStart = *Start;
+		}
+	};
 }
 
 bool CRankGhost::ViewGhostFile(const char *pFilename)
@@ -120,11 +150,12 @@ try
 	IDemoPlayer::CInfo Info{};
 	bool HaveMetadata = false;
 	int SourceFirstTick = -1, SourceLastTick = -1;
-	// 练习 /pg 组没有源 demo，跳过元数据扫描；其余情况只读 tick 与标记，
-	// 不播放快照，不改变在线服务器状态。
+	m_ViewQuadRoundStart = 0;
+	// /pg 没有源录像，继续使用轨迹时间。独立播放器不改在线快照和全局帧时钟。
 	if(m_aLoadedReplayFilename[0] != '\0')
 	{
-		auto pMetadata = std::make_unique<CDemoPlayer>(nullptr, nullptr, false);
+		auto pContext = std::make_unique<SParseContext>();
+		auto pMetadata = std::make_unique<CDemoPlayer>(&pContext->m_Delta, &pContext->m_DeltaSixup, false, nullptr, CDemoPlayer::ETimeMode::UNCACHED);
 		if(pMetadata->Load(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, false) != -1)
 		{
 			Info = *pMetadata->BaseInfo();
@@ -133,7 +164,12 @@ try
 			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
 				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
 			HaveMetadata = true;
-			pMetadata->Stop();
+			CQuadRoundListener Listener(*pMetadata, Info.m_FirstTick);
+			if(Info.m_FirstTick >= 0 && Info.m_FirstTick < Info.m_LastTick && m_RecordedWorld.m_RoundStarts.Bytes() == 0)
+			{
+				if(pMetadata->SetPos(Info.m_FirstTick + 1))
+					m_ViewQuadRoundStart = Listener.m_RoundStart;
+			}
 		}
 	}
 	COnlineReplayMembers Members;
@@ -337,7 +373,6 @@ void CRankGhost::EndViewSessionState()
 	m_vViewPlasmas.clear();
 	m_ViewGunTick = -1;
 	GameClient()->m_MovingTilesBackground.ClearViewPlaybackTime();
-	GameClient()->m_MovingTilesForeground.ClearViewPlaybackTime();
 	m_ViewSelected = 0;
 	m_ViewCameraMode = EViewCameraMode::MEMBER;
 	m_ViewFreeCameraValid = false;
@@ -550,12 +585,10 @@ void CRankGhost::UpdateViewTimeline()
 {
 	CGhost *pGhost = &GameClient()->m_Ghost;
 	const int CurTick = pGhost->ManualPlaybackTick();
-	// 回放时间轴是相对轨迹起点的；地图机关包络和静态光相位使用绝对 tick。
-	// 统一换成 demo 时间轴后再求值，避免从非零起点进入回放时机关相位错位。
+	// 静态机关沿用绝对 tick，移动水单独减去录像自身的回合起点。
 	const int MechanismTick = m_ViewPlaybackMetadata.m_FirstTick + CurTick;
-	// 移动方块的包络按回放播放头求值，暂停时随播放头冻结。
-	GameClient()->m_MovingTilesBackground.SetViewPlaybackTime(MechanismTick, pGhost->ManualRenderIntra());
-	GameClient()->m_MovingTilesForeground.SetViewPlaybackTime(MechanismTick, pGhost->ManualRenderIntra());
+	const int RoundStart = m_RecordedWorld.m_RoundStarts.At(MechanismTick, m_ViewQuadRoundStart);
+	GameClient()->m_MovingTilesBackground.SetViewPlaybackTime(EnvelopeStateTime::GhostQuadSeconds(RoundStart, MechanismTick, pGhost->ManualRenderIntra()));
 	if(CurTick < m_ViewLastTick)
 	{
 		// 播放头后退（拖进度条）：重置游标，重放这段的特效与状态

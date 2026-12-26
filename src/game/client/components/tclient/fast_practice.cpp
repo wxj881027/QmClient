@@ -3037,10 +3037,7 @@ void CFastPractice::TrackSafeRescuePosition(int ClientId, CCharacter *pChar)
 	// 不是冻结 tile，但碰撞盒已经和水体重叠。此时继续刷新会把 /r 落到水边。
 	const bool InPenaltyVolume = QmPracticeBoxTouchesPenaltyVolume(pCore->m_Pos, CCharacterCore::PhysicalSize(),
 		[this](vec2 Sample) {
-			const int MapIndex = Collision()->GetPureMapIndex(Sample);
-			return QmIsWaterHammerPenaltyTile(Collision()->GetTileIndex(MapIndex)) ||
-			       QmIsWaterHammerPenaltyTile(Collision()->GetFrontTileIndex(MapIndex)) ||
-			       QmIsWaterHammerPenaltyTile(Collision()->GetSwitchType(MapIndex));
+			return QmIsWaterHammerPenaltyAt(*Collision(), Sample);
 		});
 	const bool SafeGround = QmPracticeCanRefreshRescuePoint(IsFrozenState(pChar) || InPenaltyVolume, pCore->m_IsInFreeze,
 		pCore->m_DeepFrozen, pChar->IsGrounded(), IsInFreezePickupRange(pChar));

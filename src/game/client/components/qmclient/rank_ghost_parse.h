@@ -2,13 +2,12 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_RANK_GHOST_PARSE_H
 
 // rank_ghost 解析阶段的内部状态。
-// 只被 rank_ghost.cpp 与 rank_ghost_parse.cpp 使用，不进入公开头文件。
-// SParseContext 持有 demo 播放器与协议处理器，定义放这里是为了让两个
-// 翻译单元都能看到完整类型；解析函数与助手仍留在 rank_ghost_parse.cpp。
+// 解析和查看模式读取录像时共用协议对象布局，不进入客户端公开接口。
 
 #include "rank_ghost.h"
 
 #include <base/hash.h>
+#include <base/mem.h>
 
 #include <engine/client/ghost.h>
 #include <engine/shared/demo.h>
@@ -23,7 +22,31 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
+
+// 源录像的回合起点与当前在线服务器无关。只读取布局完整的游戏状态对象。
+inline std::optional<int> QmReplayRoundStart(const CSnapshot &Snapshot, bool Sixup)
+{
+	const int Type = Sixup ? static_cast<int>(protocol7::NETOBJTYPE_GAMEDATA) : static_cast<int>(NETOBJTYPE_GAMEINFO);
+	const int Index = Snapshot.GetItemIndex(Type << 16);
+	if(Index < 0)
+		return std::nullopt;
+	const int Size = Snapshot.GetItemSize(Index);
+	if(Sixup && Size == sizeof(protocol7::CNetObj_GameData))
+	{
+		protocol7::CNetObj_GameData Data;
+		mem_copy(&Data, Snapshot.GetItem(Index)->Data(), sizeof(Data));
+		return Data.m_GameStartTick;
+	}
+	if(!Sixup && Size == sizeof(CNetObj_GameInfo))
+	{
+		CNetObj_GameInfo Info;
+		mem_copy(&Info, Snapshot.GetItem(Index)->Data(), sizeof(Info));
+		return Info.m_RoundStartTick;
+	}
+	return std::nullopt;
+}
 
 // 单个参与者的轨迹与外观（主选手与多轨模式下的其他 Tee 共用）
 struct STrackContext

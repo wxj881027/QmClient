@@ -137,13 +137,19 @@ inline bool QmSampleWaterHammerPenaltyArea(vec2 Position, F &&IsPenaltyAt)
 	return false;
 }
 
+inline bool QmIsWaterHammerPenaltyAt(const CCollision &Collision, vec2 Sample)
+{
+	const int MapIndex = Collision.GetPureMapIndex(Sample);
+	return QmIsWaterHammerPenaltyTile(Collision.GetTileIndex(MapIndex)) ||
+	       QmIsWaterHammerPenaltyTile(Collision.GetFrontTileIndex(MapIndex)) ||
+	       QmIsWaterHammerPenaltyTile(Collision.GetSwitchType(MapIndex)) ||
+	       Collision.HasQmAxiomQuadPenalty(Sample);
+}
+
 inline bool QmIsWaterHammerPenaltyArea(const CCollision &Collision, vec2 Position)
 {
 	return QmSampleWaterHammerPenaltyArea(Position, [&Collision](vec2 Sample) {
-		const int MapIndex = Collision.GetPureMapIndex(Sample);
-		return QmIsWaterHammerPenaltyTile(Collision.GetTileIndex(MapIndex)) ||
-		       QmIsWaterHammerPenaltyTile(Collision.GetFrontTileIndex(MapIndex)) ||
-		       QmIsWaterHammerPenaltyTile(Collision.GetSwitchType(MapIndex));
+		return QmIsWaterHammerPenaltyAt(Collision, Sample);
 	});
 }
 

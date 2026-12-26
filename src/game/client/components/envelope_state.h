@@ -35,6 +35,19 @@ namespace EnvelopeStateTime
 			return std::nullopt;
 		return nanoseconds(WholeNanos + FractionalNanos);
 	}
+
+	// 快速输入只外推预测角色。旁观和 demo 仍在两份实际快照之间插值。
+	inline double MovingQuadSeconds(int RoundStartTick, int CurrentTick, int PrevTick, double IntraTick, bool Predicted, int FastInputMillis)
+	{
+		const auto Time = OnlineSampleTime(RoundStartTick, CurrentTick, PrevTick, IntraTick, Predicted, Predicted ? FastInputMillis : 0);
+		return Time ? std::chrono::duration<double>(*Time).count() : 0.0;
+	}
+
+	inline double GhostQuadSeconds(int RoundStartTick, int Tick, double IntraTick)
+	{
+		// 影子的播放头指向本帧起点，预测 tick 则指向终点。
+		return (static_cast<double>(Tick) - RoundStartTick + IntraTick) / SERVER_TICK_SPEED;
+	}
 } // namespace EnvelopeStateTime
 
 class CEnvelopeState : public CComponent, public IEnvelopeEval
@@ -44,10 +57,6 @@ public:
 		m_pEnvelopePoints(nullptr), m_pMap(nullptr) {}
 	CEnvelopeState(IMap *pMap, bool OnlineOnly);
 	void EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const override;
-	// 用调用方给出的 tick 代替客户端当前时钟。影子回放必须按播放头求值，
-	// 不能继续读主世界的预测 tick。
-	void EnvelopeEvalAtTick(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
-		int Tick, float IntraTick) const;
 
 	int Sizeof() const override { return sizeof(*this); }
 
