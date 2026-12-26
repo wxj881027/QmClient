@@ -21,13 +21,14 @@ namespace
 		CTranslateBackendAuto(IHttp &Http, const char *pText, const char *pTarget, const char *pSource, FTranslateRequestFactory pCreateRequest, const char *pProvider = nullptr) :
 			m_pProvider(pProvider)
 		{
-			// 中心服负责上游认证，客户端只发送文本、语言和可选的提供商名称。
+			// 中心服负责上游认证；LLM 链路沿用客户端统一提示词（内置 DDNet 词表或用户自定义）。
 			// 自动链路固定使用 Shengyan 公益中转，用户无需配置密钥。
 			m_pRequest = pCreateRequest("https://qmclient.icu/api/v1/translate");
 			m_pRequest->FailOnErrorStatus(false);
 			m_pRequest->LogProgress(HTTPLOG::FAILURE);
 			m_pRequest->MaxResponseSize(64 * 1024);
 			m_pRequest->Timeout(m_pProvider ? CTimeout{5000, 22000, 500, 10} : CTimeout{5000, 11000, 500, 5});
+			const std::string Prompt = BuildTranslateSystemPrompt(EncodeTarget(pTarget), pSource, pText);
 			CJsonStringWriter Writer;
 			Writer.BeginObject();
 			Writer.WriteAttribute("text");
@@ -36,6 +37,8 @@ namespace
 			Writer.WriteStrValue(NormalizeTranslateSource(pSource));
 			Writer.WriteAttribute("target");
 			Writer.WriteStrValue(pTarget);
+			Writer.WriteAttribute("prompt");
+			Writer.WriteStrValue(Prompt.c_str());
 			if(m_pProvider)
 			{
 				Writer.WriteAttribute("provider");
