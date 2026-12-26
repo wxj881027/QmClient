@@ -3282,6 +3282,7 @@ class CTextRender : public IEngineTextRender
 		uint64_t m_AtlasRevision;
 		float m_FontSize;
 		float m_LineWidth;
+		float m_LineSpacing;
 		int m_Flags;
 		bool m_Visual;
 
@@ -3290,29 +3291,26 @@ class CTextRender : public IEngineTextRender
 
 	struct SMeasuredSize
 	{
-		float m_Width;
-		float m_Height;
+		STextBoundingBox m_Box;
 		float m_AlignedFontSize;
-		float m_MaxCharacterHeight;
 		float m_VisualTop;
 		float m_VisualBottom;
-		int m_LineCount;
 
 		float Write(const STextSizeProperties &Props) const
 		{
 			if(Props.m_pHeight)
-				*Props.m_pHeight = m_Height;
+				*Props.m_pHeight = m_Box.m_H;
 			if(Props.m_pAlignedFontSize)
 				*Props.m_pAlignedFontSize = m_AlignedFontSize;
 			if(Props.m_pMaxCharacterHeightInLine)
-				*Props.m_pMaxCharacterHeightInLine = m_MaxCharacterHeight;
+				*Props.m_pMaxCharacterHeightInLine = m_Box.m_MaxCharacterHeight;
 			if(Props.m_pVisualTop)
 				*Props.m_pVisualTop = m_VisualTop;
 			if(Props.m_pVisualBottom)
 				*Props.m_pVisualBottom = m_VisualBottom;
 			if(Props.m_pLineCount)
-				*Props.m_pLineCount = m_LineCount;
-			return m_Width;
+				*Props.m_pLineCount = m_Box.m_LineCount;
+			return m_Box.m_W;
 		}
 	};
 
@@ -5189,9 +5187,8 @@ public:
 		TextEx(&Cursor, pText, -1);
 	}
 
-	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
+	SMeasuredSize MeasureText(float FontSize, const char *pText, int StrLength, float LineWidth, float LineSpacing, int Flags, bool Visual)
 	{
-		const bool Visual = TextSizeProps.m_pVisualTop || TextSizeProps.m_pVisualBottom;
 		SMeasuredText *pEntry = nullptr;
 		SMeasureKey Key{};
 		std::string_view Text;
@@ -5201,11 +5198,12 @@ public:
 			Text = std::string_view(pText, QmTextLayoutByteLength(pText, StrLength));
 			if(Text.size() <= 192)
 			{
-				Key = {GetTextContainerLayout(), Graphics()->GetScreen().m_TopLeft, m_pGlyphMap->PreviewFace(), GlyphAtlasRevision(), FontSize, LineWidth, Flags, Visual};
-				const size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(FontSize)) * 31 + std::hash<float>{}(LineWidth);
+				Key = {GetTextContainerLayout(), Graphics()->GetScreen().m_TopLeft, m_pGlyphMap->PreviewFace(), GlyphAtlasRevision(), FontSize, LineWidth, LineSpacing, Flags, Visual};
+				size_t Hash = (std::hash<std::string_view>{}(Text) * 31 + std::hash<float>{}(FontSize)) * 31 + std::hash<float>{}(LineWidth);
+				Hash = (Hash * 31 + std::hash<float>{}(LineSpacing)) * 31 + Visual;
 				pEntry = &m_aMeasuredText[Hash % m_aMeasuredText.size()];
 				if(pEntry->m_Key == Key && pEntry->m_Text == Text)
-					return pEntry->m_Size.Write(TextSizeProps);
+					return pEntry->m_Size;
 				Before = m_pGlyphMap->UnsettledMeasurements();
 			}
 		}
@@ -5214,11 +5212,12 @@ public:
 		Cursor.m_FontSize = FontSize;
 		Cursor.m_Flags = Flags;
 		Cursor.m_LineWidth = LineWidth;
+		Cursor.m_LineSpacing = LineSpacing;
 		Cursor.m_CalculateVisualBoundingBox = Visual;
 		TextEx(&Cursor, pText, StrLength);
-		const SMeasuredSize Size{Cursor.m_LongestLineWidth, Cursor.Height(), Cursor.m_AlignedFontSize, Cursor.m_MaxCharacterHeight,
+		const SMeasuredSize Size{Cursor.BoundingBox(), Cursor.m_AlignedFontSize,
 			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualTop - Cursor.m_StartY : 0.0f,
-			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height(), Cursor.m_LineCount};
+			Cursor.m_HasVisualBoundingBox ? Cursor.m_VisualBottom - Cursor.m_StartY : Cursor.Height()};
 		// 冷字形只有度量值，真正绘制后边界仍可能改变。替换字形和加载失败也需允许重试。
 		if(pEntry && m_pGlyphMap->UnsettledMeasurements() == Before && Key.m_AtlasRevision == GlyphAtlasRevision())
 		{
@@ -5226,18 +5225,18 @@ public:
 			pEntry->m_Key = Key;
 			pEntry->m_Size = Size;
 		}
-		return Size.Write(TextSizeProps);
+		return Size;
+	}
+
+	float TextWidth(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, int Flags = 0, const STextSizeProperties &TextSizeProps = {}) override
+	{
+		const bool Visual = TextSizeProps.m_pVisualTop || TextSizeProps.m_pVisualBottom;
+		return MeasureText(FontSize, pText, StrLength, LineWidth, 0.0f, Flags, Visual).Write(TextSizeProps);
 	}
 
 	STextBoundingBox TextBoundingBox(float FontSize, const char *pText, int StrLength = -1, float LineWidth = -1.0f, float LineSpacing = 0.0f, int Flags = 0) override
 	{
-		CTextCursor Cursor;
-		Cursor.m_FontSize = FontSize;
-		Cursor.m_Flags = Flags;
-		Cursor.m_LineWidth = LineWidth;
-		Cursor.m_LineSpacing = LineSpacing;
-		TextEx(&Cursor, pText, StrLength);
-		return Cursor.BoundingBox();
+		return MeasureText(FontSize, pText, StrLength, LineWidth, LineSpacing, Flags, false).m_Box;
 	}
 
 	void TextColor(float r, float g, float b, float a) override
