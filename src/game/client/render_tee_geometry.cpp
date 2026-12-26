@@ -5,6 +5,101 @@
 
 #include <engine/shared/config.h>
 
+#include <generated/client_data7.h>
+
+CTeeRenderLayers::SFeet CTeeRenderLayers::ResolveFeet6(const IGraphics *pGraphics, bool WhiteFeet) const
+{
+	SFeet Feet;
+	const bool DrawOutline = Has(TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE | TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE);
+	if(!DrawOutline && !Has(TEE_PREVIEW_LAYER_FEET))
+		return Feet;
+
+	const auto &Colorable = m_Info.m_ColorableRenderSkin;
+	const auto &Skin = m_Info.m_CustomColoredSkin ? Colorable : m_Info.m_OriginalRenderSkin;
+	const bool UseColorable = WhiteFeet && !m_Info.m_CustomColoredSkin && CTeeRenderInfo::IsLiveDrawableTexture(pGraphics, Colorable.m_Feet);
+	Feet.m_White = WhiteFeet && (m_Info.m_CustomColoredSkin || UseColorable);
+	if(Has(TEE_PREVIEW_LAYER_FEET))
+	{
+		if(UseColorable)
+			Feet.m_Fill = Colorable.m_Feet;
+		else if(CTeeRenderInfo::IsLiveDrawableTexture(pGraphics, Skin.m_Feet))
+			Feet.m_Fill = Skin.m_Feet;
+	}
+	if(DrawOutline)
+	{
+		// 白脚的填充和轮廓可能分别失效，保留原皮肤轮廓的独立回退。
+		if(UseColorable && CTeeRenderInfo::IsLiveDrawableTexture(pGraphics, Colorable.m_FeetOutline))
+			Feet.m_Outline = Colorable.m_FeetOutline;
+		else if(CTeeRenderInfo::IsLiveDrawableTexture(pGraphics, Skin.m_FeetOutline))
+			Feet.m_Outline = Skin.m_FeetOutline;
+	}
+	return Feet;
+}
+
+CTeeRenderLayers::SFeet CTeeRenderLayers::ResolveFeet7(const IGraphics *pGraphics, int SixupIndex, bool WhiteFeet) const
+{
+	SFeet Feet;
+	if(!Has(TEE_PREVIEW_LAYER_FEET | TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE | TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE))
+		return Feet;
+
+	const auto &Sixup = m_Info.m_aSixup[SixupIndex];
+	constexpr int Part = protocol7::SKINPART_FEET;
+	const auto &Colorable = Sixup.m_aColorableTextures[Part];
+	const bool UseColorable = WhiteFeet && !Sixup.m_aUseCustomColors[Part] && CTeeRenderInfo::IsLiveDrawableTexture(pGraphics, Colorable);
+	Feet.m_White = WhiteFeet && (m_Info.m_CustomColoredSkin || Sixup.m_aUseCustomColors[Part] || UseColorable);
+	if(UseColorable)
+		Feet.m_Fill = Colorable;
+	else if(CTeeRenderInfo::IsLiveDrawableTexture(pGraphics, Sixup.PartTexture(Part)))
+		Feet.m_Fill = Sixup.PartTexture(Part);
+	Feet.m_Outline = Feet.m_Fill;
+	return Feet;
+}
+
+void CTeeRenderLayers::RenderBody7(IGraphics *pGraphics, int SixupIndex, const IGraphics::CQuadItem &Body, float Rotation, float Alpha, bool Outline) const
+{
+	const auto &Sixup = m_Info.m_aSixup[SixupIndex];
+	const auto &BodyTexture = Sixup.PartTexture(protocol7::SKINPART_BODY);
+	const IGraphics::CQuadItem Bounds(Body.m_X - Body.m_Width / 2, Body.m_Y - Body.m_Height / 2, Body.m_Width, Body.m_Height);
+	const auto Begin = [&](IGraphics::CTextureHandle Texture) {
+		pGraphics->TextureSet(Texture);
+		pGraphics->QuadsBegin();
+		pGraphics->QuadsSetRotation(Rotation);
+	};
+	const auto Draw = [&](int Sprite) {
+		pGraphics->SelectSprite7(Sprite);
+		pGraphics->QuadsDrawTL(&Bounds, 1);
+	};
+
+	Begin(BodyTexture);
+	if(Outline)
+	{
+		pGraphics->SetColor(OutlineColor(ColorRGBA(1.0f, 1.0f, 1.0f), Alpha));
+		Draw(client_data7::SPRITE_TEE_BODY_OUTLINE);
+		pGraphics->QuadsEnd();
+		return;
+	}
+
+	pGraphics->SetColor(Sixup.m_aColors[protocol7::SKINPART_BODY].WithAlpha(Alpha));
+	Draw(client_data7::SPRITE_TEE_BODY);
+
+	// 花纹夹在身体与阴影之间，只有实际绘制花纹时才需切换批次。
+	const auto &MarkingTexture = Sixup.PartTexture(protocol7::SKINPART_MARKING);
+	if(CTeeRenderInfo::IsLiveDrawableTexture(pGraphics, MarkingTexture))
+	{
+		pGraphics->QuadsEnd();
+		Begin(MarkingTexture);
+		const ColorRGBA Color = Sixup.m_aColors[protocol7::SKINPART_MARKING];
+		pGraphics->SetColor(ColorRGBA(Color.r * Color.a, Color.g * Color.a, Color.b * Color.a, Color.a * Alpha));
+		Draw(client_data7::SPRITE_TEE_MARKING);
+		pGraphics->QuadsEnd();
+		Begin(BodyTexture);
+	}
+	pGraphics->SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, Alpha));
+	Draw(client_data7::SPRITE_TEE_BODY_SHADOW);
+	Draw(client_data7::SPRITE_TEE_BODY_UPPER_OUTLINE);
+	pGraphics->QuadsEnd();
+}
+
 void CRenderTools::GetRenderTeeAnimScaleAndBaseSize(const CTeeRenderInfo *pInfo, float &AnimScale, float &BaseSize)
 {
 	AnimScale = pInfo->m_Size * 1.0f / 64.0f;

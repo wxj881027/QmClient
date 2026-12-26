@@ -1,6 +1,7 @@
 #include <engine/shared/config.h>
 
 #include <generated/client_data.h>
+#include <generated/client_data7.h>
 
 #include <game/client/animstate.h>
 #include <game/client/components/players.h>
@@ -11,6 +12,7 @@
 #include <test/support/icon_benchmark_graphics.h>
 
 #include <memory>
+#include <vector>
 
 namespace
 {
@@ -50,12 +52,195 @@ namespace
 		return Info;
 	}
 
-	// 只提供纹理句柄，不创建图形设备或替换几何计算。
+	// 模拟设备重新分配贴图槽位，不创建图形设备或替换几何计算。
 	class CGeometryTextureFactory : public CIconBenchmarkGraphics
 	{
 	public:
+		mutable int m_Checks = 0;
+		uint32_t m_Generation = 1;
 		CTextureHandle BodyTexture() { return CreateTextureHandle(1, 1); }
+		CTextureHandle Texture(int Id) { return CreateTextureHandle(Id, m_Generation); }
+		bool IsTextureHandleAllocated(CTextureHandle Handle) const override
+		{
+			++m_Checks;
+			return Handle.IsValid() && Handle.Generation() == m_Generation;
+		}
 	};
+
+	class CSixupBodyGraphics final : public CGeometryTextureFactory
+	{
+	public:
+		using CGeometryTextureFactory::SetColor;
+		struct SLayer
+		{
+			int m_Texture;
+			int m_Sprite;
+			float m_Rotation;
+			ColorRGBA m_Color;
+			CQuadItem m_Bounds;
+		};
+
+		SLayer m_Current{};
+		std::vector<SLayer> m_vLayers;
+		int m_Begins = 0;
+		int m_Ends = 0;
+
+		void TextureSet(CTextureHandle Handle) override
+		{
+			EXPECT_EQ(m_Begins, m_Ends);
+			m_Current.m_Texture = Handle.Id();
+		}
+		void QuadsBegin() override
+		{
+			++m_Begins;
+			m_Current.m_Rotation = 0.0f;
+		}
+		void QuadsEnd() override { ++m_Ends; }
+		void QuadsSetRotation(float Angle) override { m_Current.m_Rotation = Angle; }
+		void SetColor(ColorRGBA Color) override { m_Current.m_Color = Color; }
+		void SelectSprite7(int Id, int) override { m_Current.m_Sprite = Id; }
+		void QuadsDrawTL(const CQuadItem *pItems, int Count) override
+		{
+			ASSERT_EQ(m_Begins, m_Ends + 1);
+			ASSERT_EQ(Count, 1);
+			m_Current.m_Bounds = pItems[0];
+			m_vLayers.push_back(m_Current);
+		}
+	};
+}
+
+TEST(TeeRenderLayers, MissingOrExpiredMarkingKeepsBodyShadowAndRimTogether)
+{
+	for(bool Expired : {false, true})
+	{
+		CSixupBodyGraphics Graphics;
+		CTeeRenderInfo Info = MakeInfo();
+		auto &Sixup = Info.m_aSixup[0];
+		if(Expired)
+			Sixup.m_aOriginalTextures[protocol7::SKINPART_MARKING] = Graphics.Texture(4);
+		++Graphics.m_Generation;
+		Sixup.m_aOriginalTextures[protocol7::SKINPART_BODY] = Graphics.Texture(5);
+		Sixup.m_aColors[protocol7::SKINPART_BODY] = ColorRGBA(1, 0, 0, 1);
+		CTeeRenderLayers(Info).RenderBody7(&Graphics, 0, {4, 8, 40, 16}, 0.3f, 0.5f, false);
+		EXPECT_EQ(Graphics.m_Begins, 1);
+		EXPECT_EQ(Graphics.m_Ends, 1);
+		ASSERT_EQ(Graphics.m_vLayers.size(), 3u);
+		EXPECT_EQ(Graphics.m_vLayers[0].m_Sprite, client_data7::SPRITE_TEE_BODY);
+		EXPECT_EQ(Graphics.m_vLayers[1].m_Sprite, client_data7::SPRITE_TEE_BODY_SHADOW);
+		EXPECT_EQ(Graphics.m_vLayers[2].m_Sprite, client_data7::SPRITE_TEE_BODY_UPPER_OUTLINE);
+		EXPECT_EQ(Graphics.m_vLayers[0].m_Color, ColorRGBA(1, 0, 0, 0.5f));
+		EXPECT_EQ(Graphics.m_vLayers[1].m_Color, ColorRGBA(1, 1, 1, 0.5f));
+		for(const auto &Layer : Graphics.m_vLayers)
+		{
+			EXPECT_EQ(Layer.m_Texture, 5);
+			EXPECT_EQ(Layer.m_Bounds, IGraphics::CQuadItem(-16, 0, 40, 16));
+			EXPECT_FLOAT_EQ(Layer.m_Rotation, 0.3f);
+		}
+	}
+}
+
+TEST(TeeRenderLayers, TranslucentMarkingStaysBetweenTheBodyAndShadow)
+{
+	CSixupBodyGraphics Graphics;
+	auto Info = MakeInfo();
+	auto &Sixup = Info.m_aSixup[1];
+	Sixup.m_aOriginalTextures[protocol7::SKINPART_BODY] = Graphics.Texture(7);
+	Sixup.m_aOriginalTextures[protocol7::SKINPART_MARKING] = Graphics.Texture(8);
+	Sixup.m_aColors[protocol7::SKINPART_MARKING] = ColorRGBA(1, 0, 0.5f, 0.5f);
+	CTeeRenderLayers(Info).RenderBody7(&Graphics, 1, {0, 0, 32, 32}, -0.2f, 0.25f, false);
+	EXPECT_EQ(Graphics.m_Begins, 3);
+	EXPECT_EQ(Graphics.m_Ends, 3);
+	const auto &vLayers = Graphics.m_vLayers;
+	ASSERT_EQ(vLayers.size(), 4u);
+	EXPECT_EQ(vLayers[0].m_Texture, 7);
+	EXPECT_EQ(vLayers[1].m_Texture, 8);
+	EXPECT_EQ(vLayers[1].m_Sprite, client_data7::SPRITE_TEE_MARKING);
+	EXPECT_EQ(vLayers[1].m_Color, ColorRGBA(0.5f, 0, 0.25f, 0.125f));
+	EXPECT_EQ(vLayers[2].m_Texture, 7);
+	EXPECT_EQ(vLayers[2].m_Sprite, client_data7::SPRITE_TEE_BODY_SHADOW);
+	EXPECT_EQ(vLayers[3].m_Texture, 7);
+	EXPECT_EQ(vLayers[3].m_Sprite, client_data7::SPRITE_TEE_BODY_UPPER_OUTLINE);
+	for(const auto &Layer : vLayers)
+		EXPECT_FLOAT_EQ(Layer.m_Rotation, -0.2f);
+}
+
+TEST(TeeRenderLayers, BodyOutlineSkipsMarkingAndUsesPreviewTint)
+{
+	CSixupBodyGraphics Graphics;
+	auto Info = MakeInfo();
+	Info.m_aSixup[0].m_aOriginalTextures[protocol7::SKINPART_BODY] = Graphics.Texture(1);
+	Info.m_aSixup[0].m_aOriginalTextures[protocol7::SKINPART_MARKING] = Graphics.Texture(2);
+	Info.m_OutlineColor = ColorRGBA(0, 1, 0, 1);
+	const CTeeRenderLayers Layers(Info, TEE_PREVIEW_LAYER_BODY_OUTLINE | TEE_CUSTOM_OUTLINE_COLOR);
+	Layers.RenderBody7(&Graphics, 0, {0, 0, 64, 64}, 0.0f, 0.25f, true);
+	ASSERT_EQ(Graphics.m_vLayers.size(), 1u);
+	EXPECT_EQ(Graphics.m_vLayers[0].m_Sprite, client_data7::SPRITE_TEE_BODY_OUTLINE);
+	EXPECT_EQ(Graphics.m_vLayers[0].m_Color, ColorRGBA(0, 1, 0, 0.25f));
+	EXPECT_EQ(Graphics.m_Checks, 0);
+}
+
+TEST(TeeRenderLayers, EyePreviewPreservesCustomOutlineAndDoesNotResolveFeet)
+{
+	CGeometryTextureFactory Graphics;
+	CTeeRenderInfo Info = MakeInfo();
+	Info.m_OriginalRenderSkin.m_Feet = Graphics.Texture(1);
+	Info.m_aSixup[0].m_aOriginalTextures[protocol7::SKINPART_FEET] = Graphics.Texture(2);
+	Info.m_TeeRenderFlags = TEE_CUSTOM_OUTLINE_COLOR | TEE_PREVIEW_LAYER_BODY;
+	Info.m_OutlineColor = ColorRGBA(1, 0, 0, 1);
+	const CTeeRenderLayers Layers(Info, TEE_PREVIEW_LAYER_EYES);
+	EXPECT_TRUE(Layers.Has(TEE_PREVIEW_LAYER_EYES));
+	EXPECT_FALSE(Layers.Has(TEE_PREVIEW_LAYER_BODY));
+	EXPECT_EQ(Layers.OutlineColor(ColorRGBA(0, 1, 0, 1), 0.5f), ColorRGBA(1, 0, 0, 0.5f));
+	EXPECT_FALSE(Layers.ResolveFeet6(&Graphics, true).m_Fill.IsValid());
+	EXPECT_FALSE(Layers.ResolveFeet7(&Graphics, 0, true).m_Fill.IsValid());
+	EXPECT_EQ(Graphics.m_Checks, 0);
+	EXPECT_EQ(Info.m_TeeRenderFlags, TEE_CUSTOM_OUTLINE_COLOR | TEE_PREVIEW_LAYER_BODY);
+	EXPECT_TRUE(CTeeRenderLayers(Info, 0).Has(TEE_PREVIEW_LAYER_FEET));
+}
+
+TEST(TeeRenderLayers, ClassicWhiteFeetRecoverTheOriginalOutlineIndependently)
+{
+	CGeometryTextureFactory Graphics;
+	CTeeRenderInfo Info = MakeInfo();
+	Info.m_ColorableRenderSkin.m_FeetOutline = Graphics.Texture(2);
+	++Graphics.m_Generation;
+	Info.m_ColorableRenderSkin.m_Feet = Graphics.Texture(3);
+	Info.m_OriginalRenderSkin.m_FeetOutline = Graphics.Texture(4);
+	Info.m_OriginalRenderSkin.m_Feet = Graphics.Texture(5);
+	const CTeeRenderLayers Layers(Info);
+	const auto White = Layers.ResolveFeet6(&Graphics, true);
+	EXPECT_EQ(White.m_Fill.Id(), 3);
+	EXPECT_EQ(White.m_Outline.Id(), 4);
+	EXPECT_TRUE(White.m_White);
+
+	++Graphics.m_Generation;
+	Info.m_OriginalRenderSkin.m_Feet = Graphics.Texture(5);
+	const auto Reloaded = Layers.ResolveFeet6(&Graphics, true);
+	EXPECT_EQ(Reloaded.m_Fill.Id(), 5);
+	EXPECT_FALSE(Reloaded.m_Outline.IsValid());
+	EXPECT_FALSE(Reloaded.m_White);
+}
+
+TEST(TeeRenderLayers, SixupSharesOneLiveTextureBetweenBothPassesAndRespectsTheConnection)
+{
+	CGeometryTextureFactory Graphics;
+	CTeeRenderInfo Info = MakeInfo();
+	constexpr int Part = protocol7::SKINPART_FEET;
+	Info.m_aSixup[0].m_aOriginalTextures[Part] = Graphics.Texture(1);
+	Info.m_aSixup[1].m_aOriginalTextures[Part] = Graphics.Texture(2);
+	Info.m_aSixup[1].m_aColorableTextures[Part] = Graphics.Texture(3);
+	const CTeeRenderLayers Layers(Info);
+	const auto White = Layers.ResolveFeet7(&Graphics, 1, true);
+	EXPECT_EQ(White.m_Fill.Id(), 3);
+	EXPECT_EQ(White.m_Outline.Id(), 3);
+	EXPECT_TRUE(White.m_White);
+	EXPECT_EQ(Graphics.m_Checks, 1);
+	EXPECT_EQ(Layers.ResolveFeet7(&Graphics, 0, true).m_Fill.Id(), 1);
+	EXPECT_EQ(Layers.ResolveFeet7(&Graphics, 1, false).m_Fill.Id(), 2);
+	Info.m_aSixup[1].m_aUseCustomColors[Part] = true;
+	++Graphics.m_Generation;
+	Info.m_aSixup[1].m_aOriginalTextures[Part] = Graphics.Texture(2);
+	EXPECT_FALSE(Layers.ResolveFeet7(&Graphics, 1, false).m_Fill.IsValid());
 }
 
 TEST(PlayerRenderList, OffscreenHookNeedsAHandButAnIncomingGuideNeedsNoSkin)
