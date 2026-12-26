@@ -447,6 +447,9 @@ namespace QmConsoleSyntax
 					}
 					const bool Rest = Param.m_Type == 'r';
 					const auto Arg = ReadArgument(Layer, At, End, Rest);
+					if(Index == 0 && Head == "bind" && Domain == EDomain::LOCAL && Layer.m_Depth == 0 &&
+						AtCursor(Layer, Start, End) && (!Arg.m_Quoted || Arg.m_Closed))
+						m_Result.m_BindKey = Arg.m_Value;
 					EditingLastArgument = Argument(Layer, Domain, Arg, Head, Index, Param, Config, Semantic && (HasParam || !Info));
 					if(Index == 0 && IsToggle(Head) && m_Sources.m_FindConfig && Semantic)
 						TargetConfig = m_Sources.m_FindConfig(Domain, Arg.m_Value);

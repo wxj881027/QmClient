@@ -361,6 +361,28 @@ TEST(QmConsoleUiLayout, HintReserveStopsAtThreeRows)
 	EXPECT_FLOAT_EQ(QmConsoleUi::ResolveConsoleHintReserve(8.0f, 99), 36.0f);
 }
 
+TEST(QmConsoleUiLayout, OccupiedKeyKeepsCandidatesAndErrorsWithinThreeRows)
+{
+	const auto Rows = QmConsoleUi::ResolveCommandHintRows(true, true, true, true);
+	EXPECT_EQ(Rows.m_FixedLines, 3);
+	EXPECT_FALSE(Rows.m_ShowUsage);
+	EXPECT_EQ(Rows.m_MaxHelpLines, 0);
+	EXPECT_FLOAT_EQ(QmConsoleUi::ResolveConsoleHintReserve(10.0f, Rows.m_FixedLines), 42.0f);
+}
+
+TEST(QmConsoleUiLayout, BindWarningOnlyDisplacesTheHelpThatDoesNotFit)
+{
+	const auto Occupied = QmConsoleUi::ResolveCommandHintRows(false, false, true, true);
+	EXPECT_TRUE(Occupied.m_ShowUsage);
+	EXPECT_EQ(Occupied.m_FixedLines, 2);
+	EXPECT_EQ(Occupied.m_MaxHelpLines, 1);
+
+	const auto Free = QmConsoleUi::ResolveCommandHintRows(false, false, false, true);
+	EXPECT_TRUE(Free.m_ShowUsage);
+	EXPECT_EQ(Free.m_FixedLines, 1);
+	EXPECT_EQ(Free.m_MaxHelpLines, 2);
+}
+
 TEST(QmConsoleUiLayout, StartMenuToggleOnlyCommitsOnInsideRelease)
 {
 	QmConsoleUi::CStartMenuTogglePress Press;

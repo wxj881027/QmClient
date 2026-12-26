@@ -11,6 +11,7 @@
 #include <game/client/QmUi/QmConsoleScroll.h>
 #include <game/client/QmUi/QmConsoleUi.h>
 #include <game/client/component.h>
+#include <game/client/components/binds.h>
 #include <game/client/components/qm_console_log_filter.h>
 #include <game/client/components/qmclient/console_completion.h>
 #include <game/client/components/qmclient/console_language.h>
@@ -182,6 +183,7 @@ private:
 		CQmConsoleScrollRuntime m_Scroll;
 
 		QmConsoleSyntax::SAnalysis m_Analysis;
+		CBindSlot m_BindHintSlot = EMPTY_BIND_SLOT;
 		QmConsoleSyntax::CCompletionCycle m_CompletionCycle;
 		std::string m_AnalyzedText;
 		size_t m_AnalyzedCursor = 0;

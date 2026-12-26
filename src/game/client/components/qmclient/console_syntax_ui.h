@@ -5,12 +5,29 @@
 #include "console_syntax.h"
 #include "console_text.h"
 
+#include <game/client/components/binds.h>
+#include <game/localization.h>
+
 #include <string_view>
 #include <utility>
 
 namespace QmConsoleSyntaxUi
 {
 	using namespace QmConsoleSyntax;
+
+	template<int N>
+	void FormatBindWarning(char (&aBuffer)[N], const CBindStorage &Binds, CBindSlot Slot, const char *pKey)
+	{
+		aBuffer[0] = '\0';
+		if(Slot.m_Key == KEY_UNKNOWN)
+			return;
+		const char *pBound = Binds.Get(Slot.m_Key, Slot.m_ModifierMask);
+		if(!pBound[0])
+			return;
+
+		str_format(aBuffer, N, "%s · %s %s · ", Localize("Warning"), pKey, Localize("occupied"));
+		str_append(aBuffer, pBound);
+	}
 
 	inline ColorRGBA TokenColor(const SToken &Token, const QmConsoleAppearance::SPalette &Palette)
 	{

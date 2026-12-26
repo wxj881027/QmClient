@@ -31,6 +31,7 @@
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiProgressRing.h>
+#include <game/client/QmUi/UiTheme.h>
 #include <game/client/components/qmclient/colored_parts.h>
 #include <game/client/components/qmclient/console_scroll.h>
 #include <game/client/components/qmclient/console_slide.h>
@@ -646,6 +647,8 @@ try
 	m_AnalyzedCursor = Cursor;
 	m_AnalyzedRemoteReady = Ready;
 	m_AnalyzedTempCommands = Temp;
+	// 键名查找随输入分析缓存，绑定内容在绘制时读取，避免跨帧持有可能失效的命令指针。
+	m_BindHintSlot = Analysis->m_BindKey.empty() ? EMPTY_BIND_SLOT : m_pGameConsole->GameClient()->m_Binds.GetBindSlot(Analysis->m_BindKey.c_str());
 	m_Analysis = std::move(*Analysis);
 	m_CompletionDirty = false;
 	return true;
@@ -1852,18 +1855,21 @@ void CGameConsole::OnRender()
 		const bool ShowCandidates = AnalysisReady && !pConsole->m_Input.HasSelection() &&
 					    !Input()->HasComposition() && !Completion.m_vCandidates.empty();
 		std::string DiagnosticText;
+		char aBindWarning[1024];
 		char aCommandHelpText[1024] = "";
 		char aCommandUsageText[1024] = "";
 		int HelpLines = 0;
-		int HintLines = ShowSearchMatchInfo || ShowCandidates ? 1 : 0;
+		int HintLines = ShowSearchMatchInfo ? 1 : 0;
 		if(AnalysisReady)
 		{
 			if(const auto *pDiagnostic = QmConsoleSyntax::PreferredDiagnostic(pConsole->m_Analysis.m_vDiagnostics, pConsole->m_Input.GetCursorOffset()))
-			{
 				DiagnosticText = QmConsoleLanguage::DiagnosticText(*pDiagnostic);
-				++HintLines;
-			}
-			if(pConsole->m_CommandHint)
+			QmConsoleSyntaxUi::FormatBindWarning(aBindWarning, GameClient()->m_Binds.Storage(),
+				pConsole->m_BindHintSlot, pConsole->m_Analysis.m_BindKey.c_str());
+			if(aBindWarning[0])
+				QmStreamerWordFilter::Filter(aBindWarning, g_Config.m_QmStreamerFilterWords);
+			const auto Rows = QmConsoleUi::ResolveCommandHintRows(ShowCandidates, !DiagnosticText.empty(), aBindWarning[0] != '\0', pConsole->m_CommandHint.has_value());
+			if(Rows.m_ShowUsage)
 			{
 				const auto &Hint = *pConsole->m_CommandHint;
 				char aLocalizedConfigHelp[1024];
@@ -1879,14 +1885,14 @@ void CGameConsole::OnRender()
 					if(Hint.m_Params.empty())
 						str_copy(aCommandUsageText, aCommandHelpText);
 				}
-				else if(!Hint.m_Help.empty())
+				else if(Rows.m_MaxHelpLines > 0 && !Hint.m_Help.empty())
 				{
 					const float Width = std::max(1.0f, Screen.w - x - 10.0f);
 					const float Height = TextRender()->TextBoundingBox(FontSize, aCommandHelpText, -1, Width, ConsoleLineSpacing(FontSize)).m_H;
-					HelpLines = std::clamp((int)std::ceil(Height / std::max(1.0f, LineHeight)), 1, 2 - HintLines);
+					HelpLines = std::clamp((int)std::ceil(Height / std::max(1.0f, LineHeight)), 1, Rows.m_MaxHelpLines);
 				}
-				HintLines += HelpLines + 1;
 			}
+			HintLines = Rows.m_FixedLines + HelpLines;
 		}
 		const float SuggestionHeight = QmConsoleUi::ResolveConsoleHintReserve(FontSize, HintLines);
 		float y = ConsoleHeight - FontSize * 2.0f - 18.0f - FooterHeight - SuggestionHeight;
@@ -2168,6 +2174,8 @@ void CGameConsole::OnRender()
 				TextRender()->TextEx(&HintCursor, pText);
 				HintTop += Lines * HintStep;
 			};
+			if(aBindWarning[0])
+				DrawHint(aBindWarning, ResolveUiSurfaceIconColor(Palette.m_aColors[QmConsoleAppearance::BACKGROUND], ui_token::color::WARNING), 1);
 			if(!DiagnosticText.empty())
 				DrawHint(DiagnosticText.c_str(), Palette.m_Error, 1);
 			if(HelpLines > 0)

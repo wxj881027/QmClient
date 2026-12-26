@@ -352,14 +352,31 @@ namespace QmConsoleUi
 		return SeparatorY - std::max(3.0f, FontSize * 0.35f);
 	}
 
-	// 输入行下方提示区只在真的有提示时占位：空输入不预留，
-	// 搜索匹配占一行；候选、诊断及命令说明共用三行预算。
+	inline constexpr int MAX_HINT_LINES = 3;
+
+	struct SCommandHintRows
+	{
+		int m_FixedLines;
+		bool m_ShowUsage;
+		int m_MaxHelpLines;
+	};
+
+	// 优先保留候选、语法诊断和按键占用警告。剩余空间先放用法，再放可换行的帮助。
+	inline SCommandHintRows ResolveCommandHintRows(bool Candidates, bool Diagnostic, bool BindWarning, bool HasCommand)
+	{
+		const int StatusLines = Candidates + Diagnostic + BindWarning;
+		const bool ShowUsage = HasCommand && StatusLines < MAX_HINT_LINES;
+		const int FixedLines = StatusLines + ShowUsage;
+		return {FixedLines, ShowUsage, ShowUsage && !Candidates ? MAX_HINT_LINES - FixedLines : 0};
+	}
+
+	// 输入行下方提示区只在真的有提示时占位，搜索匹配占一行。
 	// 返回 0 时日志区可以一直延伸到输入行上方，不再留下一条永久空白。
 	inline float ResolveConsoleHintReserve(float FontSize, int Lines)
 	{
 		if(FontSize <= 0.0f || Lines <= 0)
 			return 0.0f;
-		return (FontSize + 4.0f) * std::clamp(Lines, 0, 3);
+		return (FontSize + 4.0f) * std::clamp(Lines, 0, MAX_HINT_LINES);
 	}
 
 	// 主页右下角终端按钮在控制台开合动画期间仍要能点按：
