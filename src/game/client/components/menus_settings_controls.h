@@ -118,7 +118,6 @@ private:
 	void RenderSettingsJoystick(CUIRect View, bool ReadOnly);
 	void RenderMobileSpectator(CUIRect View, bool ReadOnly);
 	void RenderJoystickAxisPicker(CUIRect View, bool ReadOnly);
-	void RenderJoystickBar(const CUIRect *pRect, float Current, float Tolerance, bool Active);
 	bool DoSettingsControlsNumericField(const char *pTextId, const void *pId, int *pOption, const CUIRect &Rect, const char *pLabel, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "");
 
 	void DoSettingsControlsLabel(const char *pTextId, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps = {}) const;

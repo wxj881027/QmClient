@@ -45,6 +45,7 @@ using namespace FontIcons;
 namespace
 {
 	constexpr float BIND_REVEAL_MARGIN = 10.0f;
+	constexpr int CONTROLLER_PREVIEW_AXES = 6;
 }
 
 void CMenusSettingsControls::SyncBindGroupExpanded(bool *pExpanded)
@@ -307,7 +308,8 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 	}
 
 	const int NumJoysticks = Input()->NumJoysticks();
-	if(NumJoysticks > 0 && Input()->GetActiveJoystick() != nullptr)
+	IInput::IJoystick *pJoystick = NumJoysticks > 0 ? Input()->GetActiveJoystick() : nullptr;
+	if(pJoystick != nullptr)
 	{
 		// show joystick device selection if more than one available or just the joystick name if there is only one
 		{
@@ -371,12 +373,6 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 		if(Flow.Control("controls-controller-jitter-tolerance-label", m_CardMetrics.m_LineHeight, Button))
 			DoSettingsControlsNumericField("controls-controller-jitter-tolerance-label", &g_Config.m_InpControllerTolerance, &g_Config.m_InpControllerTolerance, Button, Localize("Controller jitter tolerance"), 0, 50);
 
-		CUIRect AxisPicker;
-		if(Flow.Control("controls-axis-picker", ResolveSettingsControllerAxisPickerHeight(Input()->GetActiveJoystick()->GetNumAxes(), NUM_JOYSTICK_AXES, m_CardMetrics.m_LineHeight, m_CardMetrics.m_LineSpacing), AxisPicker) && (ReadOnly || m_pCardScrollRegion == nullptr || m_pCardScrollRegion->AddRect(AxisPicker)))
-		{
-			DrawRoundedSurface(Ui(), AxisPicker, ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f), ColorRGBA(), 5.0f);
-			RenderJoystickAxisPicker(AxisPicker, ReadOnly);
-		}
 	}
 	else
 	{
@@ -384,18 +380,38 @@ void CMenusSettingsControls::RenderSettingsJoystick(CUIRect View, bool ReadOnly)
 				CUIRect LabelRect = Row;
 				DoSettingsControlsLabel("controls-no-controller-label", &LabelRect, pText, m_CardMetrics.m_BodySize, TEXTALIGN_ML); }, m_CardMetrics.m_LineHeight);
 	}
+	// 无控制器时也渲染标准轴布局预览，便于在接入手柄前检查排版与预设 X/Y 绑定。
+	const int PickerAxes = pJoystick != nullptr ? std::min<int>(pJoystick->GetNumAxes(), NUM_JOYSTICK_AXES) : CONTROLLER_PREVIEW_AXES;
+	const float AxisRowHeight = m_CardMetrics.m_LineHeight + ui_token::spacing::SM;
+	const float AxisPickerHeight = ResolveSettingsControllerAxisPickerHeight(PickerAxes, NUM_JOYSTICK_AXES, m_CardMetrics.m_LineHeight, m_CardMetrics.m_LineSpacing) +
+				       PickerAxes * (AxisRowHeight - m_CardMetrics.m_LineHeight) + ui_token::spacing::SM;
+	CUIRect AxisPicker;
+	if(Flow.Control("controls-axis-picker", AxisPickerHeight, AxisPicker) && (ReadOnly || m_pCardScrollRegion == nullptr || m_pCardScrollRegion->AddRect(AxisPicker)))
+	{
+		DrawRoundedSurface(Ui(), AxisPicker, ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f), ColorRGBA(), ui_token::radius::MENU);
+		RenderJoystickAxisPicker(AxisPicker, ReadOnly);
+	}
 }
 
 void CMenusSettingsControls::RenderJoystickAxisPicker(CUIRect View, bool ReadOnly)
 {
-	const float AxisWidth = 0.2f * View.w;
-	const float StatusWidth = 0.4f * View.w;
-	const float AimBindWidth = 90.0f;
-	const float SpacingV = (View.w - AxisWidth - StatusWidth - AimBindWidth) / 2.0f;
+	const float RowOuterInsetX = ui_token::spacing::SM;
+	const float RowPaddingX = ui_token::spacing::SM;
+	const float RowContentInsetX = RowOuterInsetX + RowPaddingX;
+	const float InnerWidth = std::max(0.0f, View.w - 2.0f * RowContentInsetX);
+	const float AxisWidth = 0.2f * InnerWidth;
+	const float StatusWidth = 0.4f * InnerWidth;
+	const float AimBindWidth = std::min(120.0f, std::max(0.0f, InnerWidth - AxisWidth - StatusWidth));
+	const float SpacingV = std::max(0.0f, (InnerWidth - AxisWidth - StatusWidth - AimBindWidth) / 2.0f);
+	const float AxisToggleWidth = std::max(ui_token::control::SwitchMinWidth(m_CardMetrics.m_BodySize), m_CardMetrics.m_LineHeight * ui_token::control::SwitchTrackAspect());
+	const float AxisLabelWidth = ui_token::control::ResolveTextMaxWidth(std::max(
+		TextRender()->TextWidth(m_CardMetrics.m_BodySize, "X"), TextRender()->TextWidth(m_CardMetrics.m_BodySize, "Y")));
+	const float AxisGroupWidth = std::min(AimBindWidth * 0.5f, AxisLabelWidth + ui_token::control::LabelControlGap(m_CardMetrics.m_BodySize) + AxisToggleWidth);
 
 	CUIRect Row, Axis, Status, AimBind;
 	View.HSplitTop(m_CardMetrics.m_LineSpacing, nullptr, &View);
 	ConsumeSettingsControlRow(View, m_CardMetrics, &Row);
+	Row.VMargin(RowContentInsetX, &Row);
 	Row.VSplitLeft(AxisWidth, &Axis, &Row);
 	Row.VSplitLeft(SpacingV, nullptr, &Row);
 	Row.VSplitLeft(StatusWidth, &Status, &Row);
@@ -407,15 +423,24 @@ void CMenusSettingsControls::RenderJoystickAxisPicker(CUIRect View, bool ReadOnl
 	DoSettingsControlsLabel("controls-axis-aim-bind-header", &AimBind, Localize("Aim bind"), m_CardMetrics.m_BodySize, TEXTALIGN_MC);
 
 	IInput::IJoystick *pJoystick = Input()->GetActiveJoystick();
-	for(int i = 0; i < std::min<int>(pJoystick->GetNumAxes(), NUM_JOYSTICK_AXES); i++)
+	const bool Preview = pJoystick == nullptr;
+	const int AxisCount = Preview ? CONTROLLER_PREVIEW_AXES : std::min<int>(pJoystick->GetNumAxes(), NUM_JOYSTICK_AXES);
+	const float AxisRowHeight = m_CardMetrics.m_LineHeight + ui_token::spacing::SM;
+	const float ToggleInset = (AxisRowHeight - m_CardMetrics.m_LineHeight) * 0.5f;
+	static char s_aAxisStatusIds[NUM_JOYSTICK_AXES];
+	for(int i = 0; i < AxisCount; i++)
 	{
 		View.HSplitTop(m_CardMetrics.m_LineSpacing, nullptr, &View);
-		ConsumeSettingsControlRow(View, m_CardMetrics, &Row);
+		ConsumeSettingsMeasuredRow(View, AxisRowHeight, &Row);
 		if(!ReadOnly && m_pCardScrollRegion != nullptr && !m_pCardScrollRegion->AddRect(Row))
 		{
 			continue;
 		}
-		DrawRoundedSurface(Ui(), Row, ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f), ColorRGBA(), 5.0f);
+		CUIRect RowBackground = Row;
+		RowBackground.VMargin(RowOuterInsetX, &RowBackground);
+		DrawRoundedSurface(Ui(), RowBackground, ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f), ColorRGBA(), ui_token::radius::BASE);
+		Row = RowBackground;
+		Row.VMargin(RowPaddingX, &Row);
 		Row.VSplitLeft(AxisWidth, &Axis, &Row);
 		Row.VSplitLeft(SpacingV, nullptr, &Row);
 		Row.VSplitLeft(StatusWidth, &Status, &Row);
@@ -436,46 +461,48 @@ void CMenusSettingsControls::RenderJoystickAxisPicker(CUIRect View, bool ReadOnl
 		}
 		DoSettingsControlsLabel(aLabelId, &Axis, aLabel, m_CardMetrics.m_BodySize, TEXTALIGN_MC, LabelProps);
 
-		// Axis status
-		Status.HMargin(7.0f, &Status);
-		RenderJoystickBar(&Status, (pJoystick->GetAxisValue(i) + 1.0f) / 2.0f, g_Config.m_InpControllerTolerance / 50.0f, Active);
+		// Axis status：未连接时只画空轨道，不伪造居中轴值；连接后使用统一横向滚动条组件。
+		Status.HMargin(ToggleInset, &Status);
+		if(Preview)
+			ui_widget::RenderHorizontalSlider(ui_widget::ControlContext(Ui()), &s_aAxisStatusIds[i], Status, 0.0f, nullptr, true, false);
+		else
+			ui_widget::RenderHorizontalSlider(ui_widget::ControlContext(Ui()), &s_aAxisStatusIds[i], Status, (pJoystick->GetAxisValue(i) + 1.0f) / 2.0f);
 
-		// Bind to X/Y
-		CUIRect AimBindX, AimBindY;
-		AimBind.VSplitMid(&AimBindX, &AimBindY);
-		Ui()->DoConfigTooltip(&m_aaJoystickAxisCheckboxIds[i][0], &AimBindX, &g_Config.m_InpControllerX);
-		Ui()->DoConfigTooltip(&m_aaJoystickAxisCheckboxIds[i][1], &AimBindY, &g_Config.m_InpControllerY);
-		if(GameClient()->m_Menus.DoButton_CheckBox(&m_aaJoystickAxisCheckboxIds[i][0], "X", g_Config.m_InpControllerX == i, &AimBindX, m_CardMetrics.m_BodySize))
+		// Bind to X/Y：使用统一开关组件，按标签自然宽度紧凑排布，避免标签与开关被拉伸拆开。
+		if(AxisGroupWidth > 0.0f)
 		{
-			if(g_Config.m_InpControllerY == i)
-				g_Config.m_InpControllerY = g_Config.m_InpControllerX;
-			g_Config.m_InpControllerX = i;
-		}
-		if(GameClient()->m_Menus.DoButton_CheckBox(&m_aaJoystickAxisCheckboxIds[i][1], "Y", g_Config.m_InpControllerY == i, &AimBindY, m_CardMetrics.m_BodySize))
-		{
-			if(g_Config.m_InpControllerX == i)
-				g_Config.m_InpControllerX = g_Config.m_InpControllerY;
-			g_Config.m_InpControllerY = i;
+			CUIRect AimBindX = AimBind;
+			AimBindX.w = AxisGroupWidth;
+			AimBindX.HMargin(ToggleInset, &AimBindX);
+			CUIRect AimBindY = AimBind;
+			AimBindY.x = AimBind.x + AimBind.w - AxisGroupWidth;
+			AimBindY.w = AxisGroupWidth;
+			AimBindY.HMargin(ToggleInset, &AimBindY);
+			const auto BindToggle = [&](CUIRect &Cell, const void *pId, const char *pTextId, const char *pText, bool Checked, int *pConfigValue) {
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = Checked;
+				Spec.m_ProcessInput = !ReadOnly;
+				Spec.m_FontSize = m_CardMetrics.m_BodySize;
+				Spec.m_pConfigValue = pConfigValue;
+				return GameClient()->m_Menus.DoSettingsFlowToggleRect(Cell, CMenus::SETTINGS_CONTROLS, -1, -1, pId, pTextId, pText, Spec);
+			};
+			char aXTextId[48], aYTextId[48];
+			str_format(aXTextId, sizeof(aXTextId), "controls-axis-%d-bind-x", i + 1);
+			str_format(aYTextId, sizeof(aYTextId), "controls-axis-%d-bind-y", i + 1);
+			if(BindToggle(AimBindX, &m_aaJoystickAxisCheckboxIds[i][0], aXTextId, "X", g_Config.m_InpControllerX == i, &g_Config.m_InpControllerX))
+			{
+				if(g_Config.m_InpControllerY == i)
+					g_Config.m_InpControllerY = g_Config.m_InpControllerX;
+				g_Config.m_InpControllerX = i;
+			}
+			if(BindToggle(AimBindY, &m_aaJoystickAxisCheckboxIds[i][1], aYTextId, "Y", g_Config.m_InpControllerY == i, &g_Config.m_InpControllerY))
+			{
+				if(g_Config.m_InpControllerX == i)
+					g_Config.m_InpControllerX = g_Config.m_InpControllerY;
+				g_Config.m_InpControllerY = i;
+			}
 		}
 	}
-}
-
-void CMenusSettingsControls::RenderJoystickBar(const CUIRect *pRect, float Current, float Tolerance, bool Active)
-{
-	CUIRect Handle;
-	pRect->VSplitLeft(pRect->h, &Handle, nullptr); // Slider size
-	Handle.x += (pRect->w - Handle.w) * Current;
-
-	pRect->Draw(ColorRGBA(1.0f, 1.0f, 1.0f, Active ? 0.25f : 0.125f), IGraphics::CORNER_ALL, pRect->h / 2.0f);
-
-	CUIRect ToleranceArea = *pRect;
-	ToleranceArea.w *= Tolerance;
-	ToleranceArea.x += (pRect->w - ToleranceArea.w) / 2.0f;
-	const ColorRGBA ToleranceColor = Active ? ColorRGBA(0.8f, 0.35f, 0.35f, 1.0f) : ColorRGBA(0.7f, 0.5f, 0.5f, 1.0f);
-	ToleranceArea.Draw(ToleranceColor, IGraphics::CORNER_ALL, ToleranceArea.h / 2.0f);
-
-	const ColorRGBA SliderColor = Active ? ColorRGBA(0.95f, 0.95f, 0.95f, 1.0f) : ColorRGBA(0.8f, 0.8f, 0.8f, 1.0f);
-	Handle.Draw(SliderColor, IGraphics::CORNER_ALL, Handle.h / 2.0f);
 }
 
 void CMenusSettingsControls::PrepareSettingsCards(const SSettingsContentMetrics &Metrics, bool ReadOnly, CScrollRegion *pScrollRegion)
