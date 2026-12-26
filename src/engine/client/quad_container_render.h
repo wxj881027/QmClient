@@ -1,12 +1,64 @@
 #ifndef ENGINE_CLIENT_QUAD_CONTAINER_RENDER_H
 #define ENGINE_CLIENT_QUAD_CONTAINER_RENDER_H
 
+#include <base/vmath.h>
+
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <type_traits>
 #include <vector>
+
+class CGraphicsSpriteCache
+{
+public:
+	struct SRegion
+	{
+		int m_X, m_Y, m_Width, m_Height;
+		int m_GridX, m_GridY;
+		bool operator==(const SRegion &) const = default;
+	};
+	struct SSelection
+	{
+		vec2 m_Scale;
+		vec2 m_TopLeft;
+		vec2 m_BottomRight;
+	};
+
+	SSelection Select(SRegion Region, bool FlipX, bool FlipY)
+	{
+		// 网格和矩形共同决定 UV，不保留精灵或皮肤指针。槽位冲突只触发重算。
+		const unsigned Slot = Region.m_X + 5u * Region.m_Y + 7u * Region.m_GridX + 11u * Region.m_GridY;
+		auto &Entry = m_aEntries[Slot % m_aEntries.size()];
+		if(Entry.m_Region != Region)
+		{
+			const vec2 Size(Region.m_Width, Region.m_Height);
+			const float Length = length(Size);
+			const float HalfU = 0.5f / (Region.m_GridX * 32);
+			const float HalfV = 0.5f / (Region.m_GridY * 32);
+			Entry.m_Selection.m_Scale = vec2(Size.x / Length, Size.y / Length);
+			Entry.m_Selection.m_TopLeft = vec2(Region.m_X / (float)Region.m_GridX + HalfU, Region.m_Y / (float)Region.m_GridY + HalfV);
+			Entry.m_Selection.m_BottomRight = vec2((Region.m_X + Region.m_Width) / (float)Region.m_GridX - HalfU, (Region.m_Y + Region.m_Height) / (float)Region.m_GridY - HalfV);
+			Entry.m_Region = Region;
+		}
+		auto Selection = Entry.m_Selection;
+		if(FlipX)
+			std::swap(Selection.m_TopLeft.x, Selection.m_BottomRight.x);
+		if(FlipY)
+			std::swap(Selection.m_TopLeft.y, Selection.m_BottomRight.y);
+		return Selection;
+	}
+
+private:
+	struct SEntry
+	{
+		SRegion m_Region{-1, -1, 0, 0, 0, 0};
+		SSelection m_Selection{};
+	};
+	std::array<SEntry, 32> m_aEntries;
+};
 
 // 六个索引的后端有符号绘制计数及字节偏移都必须可表示；这不是一次CPU暂存的容量。
 inline constexpr size_t GRAPHICS_MAX_CONTAINER_QUADS = std::min(

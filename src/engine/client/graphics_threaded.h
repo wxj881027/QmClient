@@ -11,6 +11,7 @@
 #include <engine/client/graphics_upload_data.h>
 #include <engine/client/graphics_vertex_budget.h>
 #include <engine/client/optional_backdrop.h>
+#include <engine/client/quad_container_render.h>
 #include <engine/client/quad_rotation_cache.h>
 #include <engine/client/render_target_pool.h>
 #include <engine/client/render_target_readback_queue.h>
@@ -1925,6 +1926,7 @@ private:
 	void SetColor4Raw(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight);
 
 	vec2 m_SpriteScale = vec2(-1.0f, -1.0f);
+	CGraphicsSpriteCache m_SpriteCache;
 
 protected:
 	void SelectSprite(const CDataSprite *pSprite, int Flags);
