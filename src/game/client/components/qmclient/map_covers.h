@@ -6,10 +6,13 @@
 
 #include <engine/graphics.h>
 
+#include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -33,6 +36,7 @@ public:
 		ROW,
 		DETAILS,
 		SUMMARY,
+		COUNT,
 	};
 
 	// 借用缓存拥有的纹理；列表与详情含拖尾，结算卡使用完整图片。
@@ -89,7 +93,6 @@ private:
 	{
 		SKey m_Key;
 		std::string m_CachePath;
-		std::string m_PendingKey;
 	};
 
 	struct SDownload
@@ -119,7 +122,13 @@ private:
 	inline static constexpr float FAILURE_RETRY_SECONDS = 120.0f;
 	inline static constexpr int MAX_RESPONSE_BYTES = 512 * 1024;
 
-	static std::string MakeKeyString(const SKey &Key);
+	struct SUrlHash
+	{
+		using is_transparent = void;
+		size_t operator()(std::string_view Url) const noexcept { return std::hash<std::string_view>{}(Url); }
+	};
+	using TUrlSet = std::unordered_set<std::string, SUrlHash, std::equal_to<>>;
+	TUrlSet &PendingUrls(ERole Role) { return m_aPendingUrls[static_cast<size_t>(Role)]; }
 	static QmMapCover::SArt StyleForUrl(const char *pUrl, ERole Role);
 	static void ComposeSize(ERole Role, int *pWidth, int *pHeight);
 
@@ -137,9 +146,8 @@ private:
 	bool StartComposeJob(const STask &Task, const unsigned char *pPngData, size_t PngSize);
 	bool AddTexture(SJob &Job);
 	void EvictTextures();
-	SEntry *FindEntry(const SKey &Key);
-	SJob *FindJob(const SKey &Key);
-	bool IsDownloading(const std::string &Url) const;
+	std::vector<SEntry> &Entries(ERole Role) { return Role == ERole::SUMMARY ? m_vSummaryEntries : m_vEntries; }
+	bool HasJob(std::string_view Url, ERole Role) const;
 
 	IHttp *m_pHttp = nullptr;
 	IEngine *m_pEngine = nullptr;
@@ -152,12 +160,13 @@ private:
 	bool m_ShutdownPending = false;
 
 	std::vector<SEntry> m_vEntries;
+	std::vector<SEntry> m_vSummaryEntries;
 	std::deque<STask> m_vQueue;
 	std::vector<SJob> m_vJobs;
 	std::vector<SDownload> m_vDownloads;
-	std::unordered_set<std::string> m_PendingKeys;
-	std::unordered_set<std::string> m_DownloadingUrls;
-	std::unordered_map<std::string, float> m_vFailedUntil;
+	std::array<TUrlSet, static_cast<size_t>(ERole::COUNT)> m_aPendingUrls;
+	TUrlSet m_DownloadingUrls;
+	std::unordered_map<std::string, float, SUrlHash, std::equal_to<>> m_vFailedUntil;
 };
 
 #endif
