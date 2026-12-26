@@ -4,6 +4,47 @@
 
 #include <new>
 
+TEST(QmFontFamilyList, AppendedFacesKeepTheFirstSpellingAndRegistrationOrder)
+{
+	FT_FaceRec aFaces[6]{};
+	std::vector<FT_Face> vFaces{&aFaces[0], &aFaces[1]};
+	CQmFontFamilyList List;
+	const char *apNames[] = {"Zed-Sans", "Alpha", "zed sans", "Phosphor Icons", nullptr, "宋体"};
+	int Reads = 0;
+	const auto Family = [&](FT_Face Face) {
+		++Reads;
+		return apNames[Face - aFaces];
+	};
+	List.Append(vFaces, Family);
+	EXPECT_EQ(List.Names(), (std::vector<std::string>{"Zed Sans", "Alpha"}));
+	vFaces.insert(vFaces.end(), {&aFaces[2], &aFaces[3], &aFaces[4], &aFaces[5]});
+	List.Append(vFaces, Family);
+	List.Append(vFaces, Family);
+	EXPECT_EQ(Reads, 6);
+	EXPECT_EQ(List.Names(), (std::vector<std::string>{"Zed Sans", "Alpha", "宋体"}));
+	List.Clear();
+	vFaces = {&aFaces[2], &aFaces[0]};
+	List.Append(vFaces, Family);
+	EXPECT_EQ(List.Names(), (std::vector<std::string>{"zed sans"}));
+}
+
+TEST(QmFontFamilyList, InterruptedBatchCanBeRetriedWithoutPublishingHalfACollection)
+{
+	FT_FaceRec aFaces[3]{};
+	std::vector<FT_Face> vFaces{&aFaces[0]};
+	CQmFontFamilyList List;
+	List.Append(vFaces, [](FT_Face) { return "Existing"; });
+	vFaces.insert(vFaces.end(), {&aFaces[1], &aFaces[2]});
+	EXPECT_THROW(List.Append(vFaces, [&](FT_Face Face) {
+		if(Face == &aFaces[2])
+			throw std::bad_alloc();
+		return "First";
+	}), std::bad_alloc);
+	EXPECT_EQ(List.Names(), (std::vector<std::string>{"Existing"}));
+	List.Append(vFaces, [&](FT_Face Face) { return Face == &aFaces[1] ? "First" : "Second"; });
+	EXPECT_EQ(List.Names(), (std::vector<std::string>{"Existing", "First", "Second"}));
+}
+
 TEST(QmFontFaceRegistry, PublishesNamesAndPreviewFlagsWithEveryFace)
 {
 	FT_FaceRec aFaces[2]{};

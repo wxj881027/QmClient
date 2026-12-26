@@ -27,6 +27,18 @@ TEST_F(QmFontLoading, InvalidPreviewKeepsInstalledFontsAndExistingTextUsable)
 	EXPECT_FLOAT_EQ(pText->TextWidth(16.0f, "Font lifetime"), Width);
 }
 
+TEST_F(QmFontLoading, AlternatingFamiliesNeverReuseAnotherSelectionOrMissingStyles)
+{
+	auto *pText = m_Ui.TextRender();
+	const auto vStyles = *pText->GetCustomFontStyles("DejaVu Sans");
+	ASSERT_FALSE(vStyles.empty());
+	EXPECT_TRUE(pText->GetCustomFontStyles("Unavailable font family for test")->empty());
+	EXPECT_EQ(*pText->GetCustomFontStyles("dejavu-sans"), vStyles);
+	EXPECT_TRUE(pText->GetCustomFontStyles("Unavailable font family for test")->empty());
+	EXPECT_TRUE(pText->GetCustomFontStyles(nullptr)->empty());
+	EXPECT_EQ(*pText->GetCustomFontStyles("DejaVu Sans"), vStyles);
+}
+
 TEST_F(QmFontLoading, RepeatedReloadPreservesFamilyAndStyleLists)
 {
 	auto *pText = m_Ui.TextRender();

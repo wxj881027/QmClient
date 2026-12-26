@@ -1,9 +1,52 @@
 // 固定字体列表，分别计量输入变化时过滤和查询未变时的缓存路径；不读系统目录。
+#include <engine/client/qm_font_face_registry.h>
 #include <engine/client/qm_font_scan_job.h>
 
 #include <game/client/QmUi/QmDropdown.h>
 
 #include <benchmark/benchmark.h>
+
+#include <string>
+#include <vector>
+
+// 每轮从空目录开始逐个发布字体面，包含目录构建和销毁。每四个面同族，文件枚举与解码不计时。
+static void FontFamiliesIncrementalPublish(benchmark::State &State)
+{
+	const auto Count = static_cast<size_t>(State.range(0));
+	std::vector<FT_FaceRec> vStorage(Count);
+	std::vector<std::string> vFamilies(Count);
+	std::vector<FT_Face> vFaces;
+	vFaces.reserve(Count);
+	for(size_t i = 0; i < Count; ++i)
+		vFamilies[i] = "Benchmark-Family-" + std::to_string(i / 4);
+	const auto Family = [&](FT_Face Face) { return vFamilies[Face - vStorage.data()].c_str(); };
+	const auto Publish = [&](CQmFontFamilyList &List) {
+		vFaces.clear();
+		for(auto &Face : vStorage)
+		{
+			vFaces.push_back(&Face);
+			List.Append(vFaces, Family);
+		}
+	};
+	{
+		CQmFontFamilyList List;
+		Publish(List);
+		if(List.Names().size() != Count / 4 || List.Names().front() != "Benchmark Family 0")
+		{
+			State.SkipWithError("Font family publication precheck failed");
+			return;
+		}
+	}
+	for(auto _ : State)
+	{
+		CQmFontFamilyList List;
+		Publish(List);
+		benchmark::DoNotOptimize(List.Names().data());
+		benchmark::DoNotOptimize(List.Names().size());
+	}
+	State.SetItemsProcessed(State.iterations() * State.range(0));
+}
+BENCHMARK(FontFamiliesIncrementalPublish)->Arg(32)->Arg(512)->Arg(2048);
 
 static void FontSearchFilter(benchmark::State &State)
 {

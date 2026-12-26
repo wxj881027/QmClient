@@ -4,7 +4,9 @@
 #include "qm_font_names.h"
 
 #include <algorithm>
+#include <set>
 #include <stdexcept>
+#include <utility>
 
 // 只借用 collection 持有的字体面；名称与预览标记必须和 face 列表一起发布。
 class CQmFontFaceRegistry
@@ -66,6 +68,65 @@ public:
 	void AddCollection(const std::vector<FT_Face> &vNewFaces, bool Preview)
 	{
 		AddCollection(vNewFaces, Preview, QmFontFaceNames);
+	}
+};
+
+// 字体面按加载顺序追加。展示沿用首个拼写和原顺序，查重采用与旧列表相同的大小写规则。
+class CQmFontFamilyList
+{
+	struct SLess
+	{
+		bool operator()(const std::string &A, const std::string &B) const
+		{
+			return str_comp_nocase(A.c_str(), B.c_str()) < 0;
+		}
+	};
+	std::set<std::string, SLess> m_Seen;
+	std::vector<std::string> m_vNames;
+	size_t m_Processed = 0;
+
+public:
+	std::vector<std::string> &Names() { return m_vNames; }
+
+	void Clear()
+	{
+		m_Seen.clear();
+		m_vNames.clear();
+		m_Processed = 0;
+	}
+
+	template<typename TFamily>
+	void Append(const std::vector<FT_Face> &vFaces, TFamily &&Family)
+	{
+		const size_t OldSize = m_vNames.size();
+		try
+		{
+			for(size_t i = m_Processed; i < vFaces.size(); ++i)
+			{
+				const char *pFamily = Family(vFaces[i]);
+				if(!pFamily || !pFamily[0])
+					continue;
+				char aFamily[256];
+				str_copy(aFamily, pFamily);
+				std::string Name = aFamily;
+				std::replace(Name.begin(), Name.end(), '-', ' ');
+				if(Name.empty() || str_find_nocase(Name.c_str(), "Phosphor") || m_Seen.contains(Name))
+					continue;
+				m_vNames.push_back(std::move(Name));
+				m_Seen.insert(m_vNames.back());
+			}
+			m_Processed = vFaces.size();
+		}
+		catch(...)
+		{
+			// 本批未完整发布，下次仍从原位置重试。
+			while(m_vNames.size() > OldSize)
+			{
+				m_Seen.erase(m_vNames.back());
+				m_vNames.pop_back();
+			}
+			throw;
+		}
 	}
 };
 
