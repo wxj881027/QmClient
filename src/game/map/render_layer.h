@@ -1,6 +1,7 @@
 #ifndef GAME_MAP_RENDER_LAYER_H
 #define GAME_MAP_RENDER_LAYER_H
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -26,6 +27,57 @@ using offset_ptr32 = unsigned int;
 #include <optional>
 #include <span>
 #include <vector>
+
+// 同块的几何连续存放，上传、视口裁剪和程序化编号共用分块边界。
+inline constexpr int QM_TILE_BLOCK_SIZE = 16;
+
+inline constexpr int QmTileBlockCount(int Size)
+{
+	return Size / QM_TILE_BLOCK_SIZE + (Size % QM_TILE_BLOCK_SIZE != 0);
+}
+
+// 两张数字图层可能只存在一张。按行访问有编号或延迟的块，缺少有效索引时逐格回退。
+template<typename TVisit>
+void QmVisitTileNumberBlocks(int Width, int X0, int X1, int Y0, int Y1, std::span<const offset_ptr32> Top, std::span<const offset_ptr32> Bottom, TVisit Visit)
+{
+	if(Width <= 0 || X0 < 0 || X0 >= X1 || X1 > Width || Y0 < 0 || Y0 >= Y1)
+		return;
+	const int Columns = QmTileBlockCount(Width);
+	const int Rows = QmTileBlockCount(Y1);
+	const auto Complete = [&](std::span<const offset_ptr32> Offsets) {
+		return Offsets.empty() || static_cast<size_t>(Rows) <= (Offsets.size() - 1) / Columns;
+	};
+	if((Top.empty() && Bottom.empty()) || !Complete(Top) || !Complete(Bottom))
+	{
+		for(int Y = Y0; Y < Y1; ++Y)
+			Visit(Y, X0, X1);
+		return;
+	}
+	const auto Occupied = [&](size_t First, size_t End) {
+		return (!Top.empty() && Top[First] != Top[End]) || (!Bottom.empty() && Bottom[First] != Bottom[End]);
+	};
+	const int FirstColumn = X0 / QM_TILE_BLOCK_SIZE;
+	const int EndColumn = QmTileBlockCount(X1);
+	for(int Y = Y0; Y < Y1;)
+	{
+		const size_t Row = static_cast<size_t>(Y / QM_TILE_BLOCK_SIZE) * Columns;
+		const int EndY = Y + std::min(QM_TILE_BLOCK_SIZE - Y % QM_TILE_BLOCK_SIZE, Y1 - Y);
+		if(Occupied(Row + FirstColumn, Row + EndColumn))
+		{
+			for(int Line = Y; Line < EndY; ++Line)
+			{
+				for(int Block = FirstColumn; Block < EndColumn; ++Block)
+				{
+					if(!Occupied(Row + Block, Row + Block + 1))
+						continue;
+					const int Left = Block * QM_TILE_BLOCK_SIZE;
+					Visit(Line, std::max(X0, Left), Left + std::min(QM_TILE_BLOCK_SIZE, X1 - Left));
+				}
+			}
+		}
+		Y = EndY;
+	}
+}
 
 // Offsets 是按块排列的四边形前缀和，最后一个值指向图内数据的末尾。
 inline void QmBuildTileLayerDrawRanges(int Width, int X0, int X1, int Y0, int Y1, std::span<const offset_ptr32> Offsets, std::vector<STileLayerDrawRange> &vRanges)

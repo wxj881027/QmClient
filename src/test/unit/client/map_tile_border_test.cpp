@@ -6,6 +6,24 @@
 #include <array>
 #include <vector>
 
+TEST(MapSwitchLabels, NumberAndDelayAreIndependentAndRespectTileType)
+{
+	CSwitchTile Tile{};
+	Tile.m_Type = TILE_SWITCHTIMEDOPEN;
+	EXPECT_EQ(CRenderMap::SwitchNumber(Tile), 0);
+	EXPECT_EQ(CRenderMap::SwitchDelay(Tile), 0);
+	Tile.m_Number = 255;
+	Tile.m_Delay = 23;
+	EXPECT_EQ(CRenderMap::SwitchNumber(Tile), 255);
+	EXPECT_EQ(CRenderMap::SwitchDelay(Tile), 23);
+	Tile.m_Type = TILE_JUMP;
+	EXPECT_EQ(CRenderMap::SwitchNumber(Tile), 0);
+	EXPECT_EQ(CRenderMap::SwitchDelay(Tile), 23);
+	Tile.m_Type = TILE_DFREEZE;
+	EXPECT_EQ(CRenderMap::SwitchNumber(Tile), 255);
+	EXPECT_EQ(CRenderMap::SwitchDelay(Tile), 0);
+}
+
 namespace
 {
 	// 只记录设备收到的四边形和纹理坐标，边界延伸仍由生产渲染器执行。

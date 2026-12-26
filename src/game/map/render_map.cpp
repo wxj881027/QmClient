@@ -549,15 +549,13 @@ void CRenderMap::RenderSwitchOverlay(const CSwitchTile *pSwitch, int w, int h, f
 		{
 			int c = x + y * w;
 
-			unsigned char Index = pSwitch[c].m_Number;
-			if(Index && IsSwitchTileNumberUsed(pSwitch[c].m_Type))
+			if(const unsigned char Index = SwitchNumber(pSwitch[c]))
 			{
 				str_format(aBuf, sizeof(aBuf), "%d", Index);
 				TextRender()->Text(x * Scale, (y + ToCenterOffset / 2) * Scale, Size * Scale / 2.f, aBuf);
 			}
 
-			unsigned char Delay = pSwitch[c].m_Delay;
-			if(Delay && IsSwitchTileDelayUsed(pSwitch[c].m_Type))
+			if(const unsigned char Delay = SwitchDelay(pSwitch[c]))
 			{
 				str_format(aBuf, sizeof(aBuf), "%d", Delay);
 				TextRender()->Text(x * Scale, (y + 0.5f + ToCenterOffset / 2) * Scale, Size * Scale / 2.f, aBuf);

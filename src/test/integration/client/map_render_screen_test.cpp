@@ -4,9 +4,11 @@
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
 
+#include <array>
 #include <cstring>
 #include <limits>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace
@@ -272,8 +274,64 @@ namespace
 			UploadTileData(m_VisualTiles, 0, m_SpeedupAngle.has_value(), GameLayer).Finish();
 		}
 		~CUploadedTileLayer() override { Unload(); }
+		std::span<const offset_ptr32> BlockOffsets() const { return m_VisualTiles.value().m_vBlockOffsets; }
 		void Draw() { RenderTileLayer(ColorRGBA(1, 1, 1, 1), CRenderLayerParams{}); }
 	};
+}
+
+TEST(MapRenderScreenIntegration, NumberAndDelayUploadsSkipEmptyBlocksInRowOrder)
+{
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 35;
+	Item.m_Height = 18;
+	std::vector<CTile> vTop(Item.m_Width * Item.m_Height);
+	std::vector<CTile> vBottom(vTop.size());
+	vTop[15 * Item.m_Width + 14].m_Index = 7;
+	vTop[15 * Item.m_Width + 33].m_Index = 8;
+	vBottom[15 * Item.m_Width + 33].m_Index = 9;
+	vBottom[16 * Item.m_Width + 19].m_Index = 10;
+	vBottom[17 * Item.m_Width + 34].m_Index = 11;
+	CTileUploadGraphics TopGraphics, BottomGraphics;
+	CUploadedTileLayer Top(TopGraphics, Item, vTop.data());
+	CUploadedTileLayer Bottom(BottomGraphics, Item, vBottom.data());
+
+	std::vector<int> vLabels;
+	int Visits = 0;
+	QmVisitTileNumberBlocks(Item.m_Width, 14, 35, 14, 18, Top.BlockOffsets(), Bottom.BlockOffsets(), [&](int Y, int Left, int Right) {
+		for(int X = Left; X < Right; ++X)
+		{
+			++Visits;
+			const int Index = Y * Item.m_Width + X;
+			if(vTop.at(Index).m_Index)
+				vLabels.push_back(vTop[Index].m_Index);
+			if(vBottom.at(Index).m_Index)
+				vLabels.push_back(vBottom[Index].m_Index);
+		}
+	});
+	EXPECT_EQ(Visits, 48);
+	EXPECT_EQ(vLabels, (std::vector<int>{7, 8, 9, 10, 11}));
+
+	Visits = 0;
+	QmVisitTileNumberBlocks(Item.m_Width, 14, 35, 16, 18, Top.BlockOffsets(), {}, [&](int, int Left, int Right) { Visits += Right - Left; });
+	EXPECT_EQ(Visits, 0);
+	QmVisitTileNumberBlocks(Item.m_Width, 14, 35, 16, 18, {}, Bottom.BlockOffsets(), [&](int, int Left, int Right) { Visits += Right - Left; });
+	EXPECT_EQ(Visits, 38);
+}
+
+TEST(MapRenderScreenIntegration, IncompleteNumberIndexFallsBackToTheClippedRows)
+{
+	constexpr std::array<offset_ptr32, 2> aPartial{0, 0};
+	constexpr std::array<offset_ptr32, 3> aEmpty{0, 0, 0};
+	int Visits = 0;
+	const auto Visit = [&](int Y, int Left, int Right) {
+		EXPECT_EQ(Y, 2);
+		EXPECT_EQ(Left, 8);
+		EXPECT_EQ(Right, 23);
+		Visits += Right - Left;
+	};
+	QmVisitTileNumberBlocks(32, 8, 23, 2, 3, aPartial, aEmpty, Visit);
+	QmVisitTileNumberBlocks(32, 8, 23, 2, 3, {}, {}, Visit);
+	EXPECT_EQ(Visits, 30);
 }
 
 TEST(MapRenderScreenIntegration, GameLayerUploadsKillCornersAndEdgesAfterInterior)
