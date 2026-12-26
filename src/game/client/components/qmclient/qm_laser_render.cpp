@@ -9,6 +9,7 @@
 #include <game/client/components/qmclient/trail_band_geometry.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <span>
@@ -20,6 +21,48 @@ namespace qm_laser
 		constexpr float MIN_ALPHA = 0.002f;
 		constexpr float MIN_LENGTH = 0.01f;
 		constexpr ColorRGBA WHITE(1, 1, 1, 1);
+
+		class CLaserQuadBatch
+		{
+			IGraphics &m_Graphics;
+			std::array<IGraphics::TQuadVertices, 48> m_aBatch;
+			std::array<ColorRGBA, 4> m_aColors;
+			size_t m_Count = 0;
+
+			void Flush()
+			{
+				m_Graphics.QuadsDrawVertices({m_aBatch.data(), m_Count});
+				m_Count = 0;
+			}
+
+		public:
+			explicit CLaserQuadBatch(IGraphics &Graphics) :
+				m_Graphics(Graphics) {}
+
+			void Add(const SQuad &Quad)
+			{
+				if(m_Count == m_aBatch.size())
+					Flush();
+				for(size_t i = 0; i < m_aColors.size(); ++i)
+					m_aColors[i] = Quad.m_Color.WithMultipliedAlpha(Quad.m_aAlphaFactors[i]);
+
+				// 自由四边形按 0、1、3、2 的顺序读取位置、纹理坐标与颜色。
+				auto &Vertices = m_aBatch[m_Count++];
+				Vertices[0] = {Quad.m_aPositions[0], {0, 0}, IGraphics::NormalizeColor(m_aColors[0])};
+				Vertices[1] = {Quad.m_aPositions[1], {1, 0}, IGraphics::NormalizeColor(m_aColors[1])};
+				Vertices[2] = {Quad.m_aPositions[3], {0, 1}, IGraphics::NormalizeColor(m_aColors[3])};
+				Vertices[3] = {Quad.m_aPositions[2], {1, 1}, IGraphics::NormalizeColor(m_aColors[2])};
+			}
+
+			void Finish()
+			{
+				if(m_Count == 0)
+					return;
+				Flush();
+				// 批量顶点不改变绘制状态，保留原来最后一个四边形的四角颜色。
+				m_Graphics.SetColor4(m_aColors[0], m_aColors[1], m_aColors[3], m_aColors[2]);
+			}
+		};
 
 		bool IsFinite(ColorRGBA Color)
 		{
@@ -536,15 +579,11 @@ namespace qm_laser
 			Graphics.BlendAdditive();
 		Graphics.TextureClear();
 		Graphics.QuadsBegin();
-		const SQuadSink Sink{&Graphics, [](void *pContext, const SQuad &Quad) {
-					     auto &Renderer = *static_cast<IGraphics *>(pContext);
-					     const auto Alpha = [&Quad](size_t Index) { return Quad.m_Color.WithMultipliedAlpha(Quad.m_aAlphaFactors[Index]); };
-					     // 自由四边形按 0、1、3、2 取顶点，SetColor4 按左下、右下接收底边颜色。
-					     Renderer.SetColor4(Alpha(0), Alpha(1), Alpha(3), Alpha(2));
-					     const IGraphics::CFreeformItem Item(Quad.m_aPositions[0], Quad.m_aPositions[1], Quad.m_aPositions[2], Quad.m_aPositions[3]);
-					     Renderer.QuadsDrawFreeform(&Item, 1);
-				     }};
-		BuildLaserPass(Laser, Pass, Sink);
+		CLaserQuadBatch Batch(Graphics);
+		BuildLaserPass(Laser, Pass, {&Batch, [](void *pContext, const SQuad &Quad) {
+						     static_cast<CLaserQuadBatch *>(pContext)->Add(Quad);
+					     }});
+		Batch.Finish();
 		Graphics.QuadsEnd();
 	}
 }

@@ -6,40 +6,33 @@
 #include <test/support/icon_benchmark_graphics.h>
 
 #include <array>
+#include <span>
 #include <vector>
 
 namespace
 {
 	class CLaserGraphics : public CIconBenchmarkGraphics
 	{
-		std::array<float, 4> m_aAlpha{};
-
 	public:
-		struct SVertex
-		{
-			vec2 m_Pos;
-			float m_Alpha;
-		};
-
 		bool m_Additive = false;
-		std::vector<SVertex> m_vVertices;
+		int m_Batches = 0;
+		int m_ColorChanges = 0;
+		std::array<ColorRGBA, 4> m_aColors{};
+		std::vector<TQuadVertices> m_vQuads;
 
+		void BlendNormal() override { m_Additive = false; }
 		void BlendAdditive() override { m_Additive = true; }
 		void SetColor4(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight) override
 		{
-			m_aAlpha = {TopLeft.a, TopRight.a, BottomRight.a, BottomLeft.a};
+			++m_ColorChanges;
+			m_aColors = {TopLeft, TopRight, BottomRight, BottomLeft};
 		}
 
-		void QuadsDrawFreeform(const CFreeformItem *pItems, int Count) override
+		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
 		{
-			for(int i = 0; i < Count; ++i)
-			{
-				const CFreeformItem &Item = pItems[i];
-				m_vVertices.push_back({vec2(Item.m_X0, Item.m_Y0), m_aAlpha[0]});
-				m_vVertices.push_back({vec2(Item.m_X1, Item.m_Y1), m_aAlpha[1]});
-				m_vVertices.push_back({vec2(Item.m_X2, Item.m_Y2), m_aAlpha[2]});
-				m_vVertices.push_back({vec2(Item.m_X3, Item.m_Y3), m_aAlpha[3]});
-			}
+			EXPECT_FALSE(Quads.empty());
+			++m_Batches;
+			m_vQuads.insert(m_vQuads.end(), Quads.begin(), Quads.end());
 		}
 	};
 }
@@ -56,12 +49,73 @@ TEST(QmLaserGraphics, AdditiveStarHasTransparentTipsAtBothEndsOfEachRay)
 	CLaserGraphics Graphics;
 	qm_laser::DrawLaserPass(Graphics, *Laser, qm_laser::EPass::ADDITIVE);
 	EXPECT_TRUE(Graphics.m_Additive);
-	ASSERT_EQ(Graphics.m_vVertices.size(), 8u);
-	for(const auto &Vertex : Graphics.m_vVertices)
+	ASSERT_EQ(Graphics.m_vQuads.size(), 2u);
+	for(const auto &Quad : Graphics.m_vQuads)
 	{
-		if(distance(Vertex.m_Pos, Impact) > 2.0f)
-			EXPECT_FLOAT_EQ(Vertex.m_Alpha, 0.0f);
-		else
-			EXPECT_GT(Vertex.m_Alpha, 0.0f);
+		for(const auto &Vertex : Quad)
+		{
+			if(distance(Vertex.m_Pos, Impact) > 2.0f)
+				EXPECT_EQ(Vertex.m_Color.a, 0);
+			else
+				EXPECT_GT(Vertex.m_Color.a, 0);
+		}
 	}
+}
+
+TEST(QmLaserGraphics, BatchesPreserveContourOrderGradientsAndFinalColorAcrossStyles)
+{
+	using namespace qm_laser;
+	for(const auto Style : {EStyle::OPTICAL, EStyle::PULSE, EStyle::PLASMA, EStyle::PRISM})
+	{
+		const auto Laser = PrepareLaser(vec2(-320, 20), vec2(700, -213), ColorRGBA(0.3f, 0.2f, 0.1f, 0.5f),
+			ColorRGBA(0.9f, 0.8f, 0.7f, 0.75f), 1.0f, 18.0f, 50, 0.9f, LASERTYPE_RIFLE,
+			{Style, 1.0f, 1.0f, 0.8f, 1.0f, 0.4f, true});
+		ASSERT_TRUE(Laser);
+		for(const auto Pass : {EPass::NORMAL, EPass::ADDITIVE})
+		{
+			std::vector<SQuad> vGeometry;
+			BuildLaserPass(*Laser, Pass, {&vGeometry, [](void *pContext, const SQuad &Quad) {
+							     static_cast<std::vector<SQuad> *>(pContext)->push_back(Quad);
+						     }});
+			ASSERT_FALSE(vGeometry.empty());
+			CLaserGraphics Graphics;
+			Graphics.m_Additive = Pass == EPass::NORMAL;
+			DrawLaserPass(Graphics, *Laser, Pass);
+			EXPECT_EQ(Graphics.m_Additive, Pass == EPass::ADDITIVE);
+			ASSERT_EQ(Graphics.m_vQuads.size(), vGeometry.size());
+			EXPECT_LT(Graphics.m_Batches, static_cast<int>(vGeometry.size()));
+			if(Pass == EPass::ADDITIVE && Style == EStyle::PLASMA)
+				EXPECT_GT(Graphics.m_Batches, 1);
+			EXPECT_EQ(Graphics.m_ColorChanges, 1);
+			constexpr std::array<size_t, 4> aOrder{0, 1, 3, 2};
+			constexpr std::array<vec2, 4> aTex{vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 1)};
+			for(size_t i = 0; i < vGeometry.size(); ++i)
+			{
+				const auto &Expected = vGeometry[i];
+				for(size_t j = 0; j < aOrder.size(); ++j)
+				{
+					const size_t Corner = aOrder[j];
+					const auto &Vertex = Graphics.m_vQuads[i][j];
+					const auto Color = Expected.m_Color.WithMultipliedAlpha(Expected.m_aAlphaFactors[Corner]);
+					EXPECT_EQ(Vertex.m_Pos, Expected.m_aPositions[Corner]);
+					EXPECT_EQ(Vertex.m_Tex, aTex[j]);
+					EXPECT_EQ(Vertex.m_Color, IGraphics::NormalizeColor(Color));
+					if(i + 1 == vGeometry.size())
+						EXPECT_EQ(Graphics.m_aColors[Corner], Color);
+				}
+			}
+		}
+	}
+}
+
+TEST(QmLaserGraphics, EmptyBodyDoesNotSubmitVerticesOrOverrideColor)
+{
+	using namespace qm_laser;
+	const auto Laser = PrepareLaser(vec2(0, 0), vec2(0, 0), ColorRGBA(1, 0, 0), ColorRGBA(1, 1, 1),
+		0.0f, 1.0f, 50, 1.0f, LASERTYPE_RIFLE, {EStyle::OPTICAL, 1.0f, 1.0f, 1.0f, 1.0f, 0.4f, true});
+	ASSERT_TRUE(Laser);
+	CLaserGraphics Graphics;
+	DrawLaserPass(Graphics, *Laser, EPass::NORMAL);
+	EXPECT_EQ(Graphics.m_Batches, 0);
+	EXPECT_EQ(Graphics.m_ColorChanges, 0);
 }
