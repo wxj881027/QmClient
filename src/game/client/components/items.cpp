@@ -480,25 +480,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	else if(Type == LASERTYPE_DRAGGER)
 	{
 		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpritePulley);
-		for(int Inner = 0; Inner < 2; ++Inner)
-		{
-			Graphics()->SetColor(Inner ? InnerColor : OuterColor);
-			float Size = Inner ? 4.0f / 5.0f : 1.0f;
-			if(Len > 0.0f)
-			{
-				Graphics()->QuadsSetRotation(0.0f);
-				Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_PulleyHeadOffset, From.x, From.y, Size, Size);
-			}
-
-			Size = Inner ? 0.75f - 1.0f / 5.0f : 0.75f;
-			for(int Orb = 0; Orb < 3; ++Orb)
-			{
-				vec2 Offset(10.0f, 0.0f);
-				Offset = rotate(Offset, Orb * 120.0f + TicksHead);
-				Graphics()->QuadsSetRotation(TicksHead + Orb * pi * 2.0f / 3.0f);
-				Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_PulleyHeadOffset, From.x + Offset.x, From.y + Offset.y, Size, Size);
-			}
-		}
+		qm_laser::DrawDraggerHead(*Graphics(), m_ItemsQuadContainerIndex, m_PulleyHeadOffset, From, Len > 0.0f, TicksHead, OuterColor, InnerColor);
 	}
 	else if(Type == LASERTYPE_FREEZE)
 	{

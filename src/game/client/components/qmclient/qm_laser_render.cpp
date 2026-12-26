@@ -586,4 +586,27 @@ namespace qm_laser
 		Batch.Finish();
 		Graphics.QuadsEnd();
 	}
+
+	void DrawDraggerHead(IGraphics &Graphics, int ContainerIndex, int PulleyOffset, vec2 From, bool DrawPulley, float TicksHead, ColorRGBA OuterColor, ColorRGBA InnerColor)
+	{
+		// 滑轮在三个光球之前绘制。光球公转按度数计算，自转沿用弧度。
+		std::array<IGraphics::SRenderSpriteInfo, 4> aSprites;
+		aSprites[0] = {From, 1.0f, 0.0f};
+		for(int Orb = 0; Orb < 3; ++Orb)
+		{
+			const vec2 Offset = rotate(vec2(10.0f, 0.0f), Orb * 120.0f + TicksHead);
+			aSprites[Orb + 1] = {From + Offset, 0.75f, TicksHead + Orb * pi * 2.0f / 3.0f};
+		}
+
+		const int First = DrawPulley ? 0 : 1;
+		const int Count = static_cast<int>(aSprites.size()) - First;
+		Graphics.SetColor(OuterColor);
+		Graphics.RenderQuadContainerAsSpriteMultiple(ContainerIndex, PulleyOffset, Count, aSprites.data() + First);
+		aSprites[0].m_Scale = 4.0f / 5.0f;
+		for(size_t i = 1; i < aSprites.size(); ++i)
+			aSprites[i].m_Scale = 0.75f - 1.0f / 5.0f;
+		Graphics.SetColor(InnerColor);
+		Graphics.RenderQuadContainerAsSpriteMultiple(ContainerIndex, PulleyOffset, Count, aSprites.data() + First);
+		Graphics.QuadsSetRotation(aSprites.back().m_Rotation);
+	}
 }

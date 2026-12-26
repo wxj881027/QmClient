@@ -83,6 +83,7 @@ namespace qm_laser
 
 	void BuildLaserPass(const SLaser &Laser, EPass Pass, const SQuadSink &Sink);
 	void DrawLaserPass(IGraphics &Graphics, const SLaser &Laser, EPass Pass);
+	void DrawDraggerHead(IGraphics &Graphics, int ContainerIndex, int PulleyOffset, vec2 From, bool DrawPulley, float TicksHead, ColorRGBA OuterColor, ColorRGBA InnerColor);
 }
 
 #endif

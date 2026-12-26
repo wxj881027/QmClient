@@ -35,6 +35,69 @@ namespace
 			m_vQuads.insert(m_vQuads.end(), Quads.begin(), Quads.end());
 		}
 	};
+
+	class CDraggerGraphics : public CIconBenchmarkGraphics
+	{
+		ColorRGBA m_Color;
+
+	public:
+		struct SLayer
+		{
+			int m_Container;
+			int m_Offset;
+			ColorRGBA m_Color;
+			std::vector<SRenderSpriteInfo> m_vSprites;
+		};
+		std::vector<SLayer> m_vLayers;
+		float m_Rotation = 0.0f;
+
+		using CIconBenchmarkGraphics::SetColor;
+		void SetColor(ColorRGBA Color) override { m_Color = Color; }
+		void QuadsSetRotation(float Angle) override { m_Rotation = Angle; }
+		void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) override
+		{
+			m_vLayers.push_back({ContainerIndex, QuadOffset, m_Color, {pRenderInfo, pRenderInfo + DrawCount}});
+		}
+	};
+}
+
+TEST(QmLaserGraphics, DraggerKeepsPulleyBeforeOrbsAndReusesTheirPoseForBothLayers)
+{
+	const vec2 From(63, -118);
+	const ColorRGBA Outer(0.2f, 0.4f, 0.1f, 0.7f);
+	const ColorRGBA Inner(0.7f, 0.8f, 0.4f, 0.9f);
+	for(const bool DrawPulley : {true, false})
+	{
+		CDraggerGraphics Graphics;
+		qm_laser::DrawDraggerHead(Graphics, 7, 15, From, DrawPulley, -90.0f, Outer, Inner);
+		ASSERT_EQ(Graphics.m_vLayers.size(), 2u);
+		const size_t FirstOrb = DrawPulley ? 1 : 0;
+		const std::array<vec2, 3> aOffsets{vec2(0, -10), vec2(8.660254f, 5), vec2(-8.660254f, 5)};
+		for(size_t i = 0; i < Graphics.m_vLayers.size(); ++i)
+		{
+			const auto &Layer = Graphics.m_vLayers[i];
+			EXPECT_EQ(Layer.m_Container, 7);
+			EXPECT_EQ(Layer.m_Offset, 15);
+			EXPECT_EQ(Layer.m_Color, i == 0 ? Outer : Inner);
+			ASSERT_EQ(Layer.m_vSprites.size(), FirstOrb + 3);
+			if(DrawPulley)
+			{
+				const auto &Pulley = Layer.m_vSprites.front();
+				EXPECT_EQ(Pulley.m_Pos, From);
+				EXPECT_FLOAT_EQ(Pulley.m_Scale, i == 0 ? 1.0f : 0.8f);
+				EXPECT_FLOAT_EQ(Pulley.m_Rotation, 0.0f);
+			}
+			for(size_t j = 0; j < aOffsets.size(); ++j)
+			{
+				const auto &Orb = Layer.m_vSprites[FirstOrb + j];
+				EXPECT_NEAR(Orb.m_Pos.x, From.x + aOffsets[j].x, 0.0001f);
+				EXPECT_NEAR(Orb.m_Pos.y, From.y + aOffsets[j].y, 0.0001f);
+				EXPECT_FLOAT_EQ(Orb.m_Scale, i == 0 ? 0.75f : 0.55f);
+				EXPECT_FLOAT_EQ(Orb.m_Rotation, -90.0f + static_cast<float>(j) * (2.0f * pi / 3.0f));
+			}
+		}
+		EXPECT_FLOAT_EQ(Graphics.m_Rotation, Graphics.m_vLayers.back().m_vSprites.back().m_Rotation);
+	}
 }
 
 TEST(QmLaserGraphics, AdditiveStarHasTransparentTipsAtBothEndsOfEachRay)
