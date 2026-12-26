@@ -7,6 +7,7 @@
 #include <game/gamecore.h>
 #include <game/map/envelope_extrema.h>
 #include <game/map/envelope_manager.h>
+#include <game/map/render_map.h>
 #include <game/mapitems_ex.h>
 
 #include <gtest/gtest.h>
@@ -125,6 +126,85 @@ namespace
 			ASSERT_TRUE(m_pMap->Load("envelopes.map", IStorage::TYPE_SAVE));
 		}
 	};
+}
+
+TEST_F(MapEnvelopeItems, SamplerRespectsChangingChannelCountsAtTheSameTime)
+{
+	SItems Items;
+	Items.m_vPoints[0].m_Curvetype = CURVETYPE_LINEAR;
+	Items.m_vPoints[0].m_aValues[1] = i2fx(4);
+	Items.m_vPoints[1].m_aValues[1] = i2fx(8);
+	Items.m_vPoints[1].m_aValues[2] = i2fx(90);
+	ASSERT_NO_FATAL_FAILURE(Load(Items));
+	CMapEnvelopeSampler Sampler(*m_pMap);
+	const auto Time = std::chrono::milliseconds(500);
+	ColorRGBA Value(0, -1, -2, -3);
+	Sampler.Eval(0, Time, Value, 1);
+	EXPECT_EQ(Value, ColorRGBA(1.5f, -1, -2, -3));
+	Sampler.Eval(0, Time, Value, 4);
+	EXPECT_EQ(Value, ColorRGBA(1.5f, 6, 45, -3));
+	Value = ColorRGBA(0, 7, 8, 9);
+	Sampler.Eval(0, Time, Value, 2);
+	EXPECT_EQ(Value, ColorRGBA(1.5f, 6, 8, 9));
+}
+
+TEST_F(MapEnvelopeItems, SamplerDistinguishesSubmillisecondMotionRewindAndWrap)
+{
+	SItems Items;
+	Items.m_vPoints[0].m_Curvetype = CURVETYPE_LINEAR;
+	ASSERT_NO_FATAL_FAILURE(Load(Items));
+	CMapEnvelopeSampler Sampler(*m_pMap);
+	ColorRGBA Value(0, 0, 0, 0);
+	Sampler.Eval(0, std::chrono::microseconds(500000), Value, 1);
+	EXPECT_FLOAT_EQ(Value.r, 1.5f);
+	Sampler.Eval(0, std::chrono::microseconds(500250), Value, 1);
+	EXPECT_FLOAT_EQ(Value.r, 1.50025f);
+	Sampler.Eval(0, std::chrono::milliseconds(250), Value, 1);
+	EXPECT_FLOAT_EQ(Value.r, 1.25f);
+	Sampler.Eval(0, std::chrono::seconds(1), Value, 1);
+	EXPECT_FLOAT_EQ(Value.r, 1.0f);
+}
+
+TEST_F(MapEnvelopeItems, SamplerKeepsSameTimeEnvelopesSeparateAndInvalidRequestsUntouched)
+{
+	SItems Items;
+	Items.m_vEnvelopes.resize(65);
+	auto &Last = Items.m_vEnvelopes.back().m_Item;
+	Last.m_StartPoint = 1;
+	Last.m_NumPoints = 1;
+	ASSERT_NO_FATAL_FAILURE(Load(Items));
+	CMapEnvelopeSampler Sampler(*m_pMap);
+	const auto Time = std::chrono::nanoseconds::zero();
+	ColorRGBA Value(0, 2, 3, 4);
+	Sampler.Eval(0, Time, Value, 1);
+	EXPECT_EQ(Value, ColorRGBA(1, 2, 3, 4));
+	Sampler.Eval(64, Time, Value, 1);
+	EXPECT_EQ(Value, ColorRGBA(2, 2, 3, 4));
+	Sampler.Eval(0, Time, Value, 1);
+	EXPECT_EQ(Value, ColorRGBA(1, 2, 3, 4));
+	Sampler.Eval(-1, Time, Value, 4);
+	Sampler.Eval(65, Time, Value, 4);
+	Sampler.Eval(64, Time, Value, 0);
+	EXPECT_EQ(Value, ColorRGBA(1, 2, 3, 4));
+}
+
+TEST_F(MapEnvelopeItems, SamplerIsScopedToLoadedMapEvenAtIdenticalIndexAndTime)
+{
+	SItems Items;
+	ASSERT_NO_FATAL_FAILURE(Load(Items));
+	ColorRGBA Value(0, 0, 0, 1);
+	const auto Time = std::chrono::nanoseconds::zero();
+	{
+		CMapEnvelopeSampler Sampler(*m_pMap);
+		Sampler.Eval(0, Time, Value, 1);
+		EXPECT_FLOAT_EQ(Value.r, 1.0f);
+	}
+	m_pMap->Unload();
+	Items.m_vPoints[0].m_aValues[0] = i2fx(12);
+	ASSERT_NO_FATAL_FAILURE(Load(Items));
+	CMapEnvelopeSampler Replacement(*m_pMap);
+	Replacement.Eval(0, Time, Value, 1);
+	EXPECT_FLOAT_EQ(Value.r, 12.0f);
 }
 
 TEST_F(MapEnvelopeItems, UnloadedCandidateCannotValidateEnvelopes)

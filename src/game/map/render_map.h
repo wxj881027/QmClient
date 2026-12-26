@@ -23,6 +23,8 @@ enum
 	OVERLAYRENDERFLAG_NO_ARROW = 4,
 };
 
+class IMap;
+
 class IEnvelopePointAccess
 {
 public:
@@ -44,13 +46,39 @@ class CMapBasedEnvelopePointAccess : public IEnvelopePointAccess
 
 public:
 	CMapBasedEnvelopePointAccess(class CDataFileReader *pReader);
-	CMapBasedEnvelopePointAccess(class IMap *pMap);
+	CMapBasedEnvelopePointAccess(IMap *pMap);
 	void SetPointsRange(int StartPoint, int NumPoints);
 	int StartPoint() const;
 	int NumPoints() const override;
 	int NumPointsMax() const;
 	const CEnvPoint *GetPoint(int Index) const override;
 	const CEnvPointBezier *GetBezier(int Index) const override;
+};
+
+// 每个渲染求值器随地图创建，借用的点数据和采样结果都不能跨地图复用。
+class CMapEnvelopeSampler
+{
+	struct SEntry
+	{
+		int m_Index = -1;
+		int m_StartPoint = 0;
+		int m_NumPoints = 0;
+		size_t m_Channels = 0;
+		size_t m_SampledChannels = 0;
+		std::chrono::nanoseconds m_Time{};
+		ColorRGBA m_Value{};
+	};
+
+	IMap &m_Map;
+	CMapBasedEnvelopePointAccess m_Points;
+	int m_EnvelopeStart = 0;
+	int m_EnvelopeCount = 0;
+	// 固定容量，编号冲突时替换，避免在绘制时扩容或按地图中的编号分配。
+	std::array<SEntry, 64> m_aEntries;
+
+public:
+	explicit CMapEnvelopeSampler(IMap &Map);
+	void Eval(int EnvelopeIndex, std::chrono::nanoseconds Time, ColorRGBA &Result, size_t Channels);
 };
 
 class IGraphics;
