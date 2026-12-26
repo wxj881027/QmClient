@@ -101,6 +101,7 @@ protected:
 	bool m_HasShaders;
 	EBlendMode m_LastBlendMode; // avoid all possible opengl state changes
 	bool m_LastClipEnable;
+	COpenGLDrawBindings m_DrawBindings;
 
 	int m_OpenGLTextureLodBIAS;
 
@@ -202,6 +203,7 @@ public:
 	CCommandProcessorFragment_OpenGL();
 	~CCommandProcessorFragment_OpenGL() override { AbortReadbacks(); }
 
+	void StartCommands(size_t, size_t) override { m_DrawBindings.BeginCommand(false); }
 	ERunCommandReturnTypes RunCommand(const CCommandBuffer::SCommand *pBaseCommand) override;
 };
 
@@ -276,6 +278,7 @@ protected:
 	}
 #endif
 
+	void BindDrawTexture(TWGLenum Target, TWGLuint Texture, TWGLuint Sampler);
 	void SetState(const CCommandBuffer::SState &State, CGLSLTWProgram *pProgram, bool Use2DArrayTextures = false);
 	bool InitTileProgram(CGLSLTileProgram *pProgram, CGLSLCompiler &Compiler, IStorage *pStorage, bool Textured, bool Border);
 

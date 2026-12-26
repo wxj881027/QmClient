@@ -1168,6 +1168,29 @@ CCommandProcessorFragment_OpenGL::CCommandProcessorFragment_OpenGL()
 
 ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CCommandBuffer::SCommand *pBaseCommand)
 {
+	// 只对使用统一绑定入口的绘制命令保留状态。其他命令（包括交给 SDL 的命令）一律断开。
+	switch(pBaseCommand->m_Cmd)
+	{
+	case CCommandBuffer::CMD_RENDER:
+	case CCommandBuffer::CMD_RENDER_TEX3D:
+	case CCommandBuffer::CMD_RENDER_ROUNDED_RECT_SDF:
+	case CCommandBuffer::CMD_RENDER_PROCEDURAL_RING:
+	case CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH:
+	case CCommandBuffer::CMD_RENDER_TILE_LAYER:
+	case CCommandBuffer::CMD_RENDER_BORDER_TILE:
+	case CCommandBuffer::CMD_RENDER_QUAD_LAYER:
+	case CCommandBuffer::CMD_RENDER_QUAD_LAYER_GROUPED:
+	case CCommandBuffer::CMD_RENDER_TEXT:
+	case CCommandBuffer::CMD_RENDER_QUAD_CONTAINER:
+	case CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_EX:
+	case CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_SPRITE_MULTIPLE:
+		m_DrawBindings.BeginCommand(IsNewApi());
+		break;
+	default:
+		m_DrawBindings.BeginCommand(false);
+		break;
+	}
+
 	switch(pBaseCommand->m_Cmd)
 	{
 	case CCommandProcessorFragment_OpenGL::CMD_INIT:
@@ -1301,6 +1324,15 @@ void CCommandProcessorFragment_OpenGL2::UseProgram(CGLSLTWProgram *pProgram)
 	pProgram->UseProgram();
 }
 
+void CCommandProcessorFragment_OpenGL2::BindDrawTexture(TWGLenum Target, TWGLuint Texture, TWGLuint Sampler)
+{
+	if(!m_DrawBindings.ChangeTexture(0, Target, Texture, Sampler))
+		return;
+	glBindTexture(Target, Texture);
+	if(IsNewApi())
+		glBindSampler(0, Sampler);
+}
+
 void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &State, CGLSLTWProgram *pProgram, bool Use2DArrayTextures)
 {
 	if(State.m_BlendMode != m_LastBlendMode)
@@ -1329,13 +1361,16 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 	// clip
 	if(State.m_ClipEnable)
 	{
-		SetClipRect(State);
-		glEnable(GL_SCISSOR_TEST);
-		m_LastClipEnable = true;
+		if(m_DrawBindings.ChangeClip(State.m_ClipX, State.m_ClipY, State.m_ClipW, State.m_ClipH) || !m_LastClipEnable)
+		{
+			SetClipRect(State);
+			glEnable(GL_SCISSOR_TEST);
+			m_LastClipEnable = true;
+		}
 	}
 	else if(m_LastClipEnable)
 	{
-		// Don't disable it always
+		m_DrawBindings.DisableClip();
 		glDisable(GL_SCISSOR_TEST);
 		m_LastClipEnable = false;
 	}
@@ -1357,34 +1392,15 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 	// texture
 	if(IsTexturedState(State))
 	{
-		int Slot = 0;
-		if(!Use2DArrayTextures)
-		{
-			if(!IsNewApi() && !m_HasShaders)
-				glEnable(GL_TEXTURE_2D);
-			glBindTexture(GL_TEXTURE_2D, m_vTextures[State.m_Texture].m_Tex);
-			if(IsNewApi())
-				glBindSampler(Slot, m_vTextures[State.m_Texture].m_Sampler);
-		}
+		const int Slot = 0;
+		const auto &Texture = m_vTextures[State.m_Texture];
+		const TWGLenum Target = Use2DArrayTextures ? (m_Has2DArrayTextures ? m_2DArrayTarget : GL_TEXTURE_3D) : GL_TEXTURE_2D;
+		if(!IsNewApi() && !m_HasShaders)
+			glEnable(Target);
+		if(Use2DArrayTextures)
+			BindDrawTexture(Target, Texture.m_Tex2DArray, Texture.m_Sampler2DArray);
 		else
-		{
-			if(!m_Has2DArrayTextures)
-			{
-				if(!IsNewApi() && !m_HasShaders)
-					glEnable(GL_TEXTURE_3D);
-				glBindTexture(GL_TEXTURE_3D, m_vTextures[State.m_Texture].m_Tex2DArray);
-				if(IsNewApi())
-					glBindSampler(Slot, m_vTextures[State.m_Texture].m_Sampler2DArray);
-			}
-			else
-			{
-				if(!IsNewApi() && !m_HasShaders)
-					glEnable(m_2DArrayTarget);
-				glBindTexture(m_2DArrayTarget, m_vTextures[State.m_Texture].m_Tex2DArray);
-				if(IsNewApi())
-					glBindSampler(Slot, m_vTextures[State.m_Texture].m_Sampler2DArray);
-			}
-		}
+			BindDrawTexture(Target, Texture.m_Tex, Texture.m_Sampler);
 
 		if(pProgram->m_LastTextureSampler != Slot)
 		{

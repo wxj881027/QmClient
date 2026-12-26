@@ -11,6 +11,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -46,6 +47,58 @@ namespace opengl_tile_draw
 		}
 	}
 }
+
+// 仅在连续的普通绘制命令之间复用状态。上传、离屏切换和其他命令可能直接调用驱动。
+class COpenGLDrawBindings
+{
+	struct STexture
+	{
+		uint32_t m_Target;
+		uint32_t m_Texture;
+		uint32_t m_Sampler;
+		bool operator==(const STexture &) const = default;
+	};
+
+	bool m_Tracking = false;
+	std::optional<uint32_t> m_VertexArray;
+	std::array<std::optional<STexture>, 2> m_aTextures;
+	std::optional<std::array<int, 4>> m_Clip;
+
+	template<typename T>
+	bool Change(std::optional<T> &Current, T Next)
+	{
+		if(!m_Tracking)
+			return true;
+		if(Current && *Current == Next)
+			return false;
+		Current = Next;
+		return true;
+	}
+
+public:
+	void BeginCommand(bool Track)
+	{
+		if(!Track && m_Tracking)
+		{
+			m_VertexArray.reset();
+			for(auto &Texture : m_aTextures)
+				Texture.reset();
+			m_Clip.reset();
+		}
+		m_Tracking = Track;
+	}
+
+	bool ChangeVertexArray(uint32_t Id) { return Change(m_VertexArray, Id); }
+	bool ChangeTexture(size_t Unit, uint32_t Target, uint32_t Texture, uint32_t Sampler)
+	{
+		return Unit >= m_aTextures.size() || Change(m_aTextures[Unit], STexture{Target, Texture, Sampler});
+	}
+	bool ChangeClip(int X, int Y, int W, int H)
+	{
+		return Change(m_Clip, std::array<int, 4>{X, Y, W, H});
+	}
+	void DisableClip() { m_Clip.reset(); }
+};
 
 // 兼容后端保留的 CPU 数据副本；候选分配失败时保留现有内容。
 class COpenGLBufferData

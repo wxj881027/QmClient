@@ -7,6 +7,53 @@
 #include <new>
 #include <utility>
 
+TEST(OpenGLDrawBindings, TextAndOutlineKeepIndependentTextureUnits)
+{
+	COpenGLDrawBindings State;
+	State.BeginCommand(true);
+	EXPECT_TRUE(State.ChangeTexture(0, 1, 7, 12));
+	EXPECT_TRUE(State.ChangeTexture(1, 1, 8, 13));
+	State.BeginCommand(true);
+	EXPECT_FALSE(State.ChangeTexture(0, 1, 7, 12));
+	EXPECT_FALSE(State.ChangeTexture(1, 1, 8, 13));
+	EXPECT_TRUE(State.ChangeTexture(0, 2, 7, 12));
+	EXPECT_TRUE(State.ChangeTexture(0, 2, 7, 14));
+	EXPECT_TRUE(State.ChangeTexture(0, 2, 9, 14));
+	EXPECT_FALSE(State.ChangeTexture(1, 1, 8, 13));
+	EXPECT_TRUE(State.ChangeTexture(2, 1, 8, 13));
+	EXPECT_TRUE(State.ChangeTexture(2, 1, 8, 13));
+}
+
+TEST(OpenGLDrawBindings, ResourceCommandsInvalidateIdsEvenWhenTheDriverReusesThem)
+{
+	COpenGLDrawBindings State;
+	State.BeginCommand(true);
+	EXPECT_TRUE(State.ChangeVertexArray(6));
+	EXPECT_TRUE(State.ChangeTexture(0, 1, 42, 1));
+	EXPECT_TRUE(State.ChangeClip(0, 1, 40, 40));
+	EXPECT_FALSE(State.ChangeVertexArray(6));
+	EXPECT_FALSE(State.ChangeClip(0, 1, 40, 40));
+	State.BeginCommand(false);
+	EXPECT_TRUE(State.ChangeVertexArray(6));
+	EXPECT_TRUE(State.ChangeVertexArray(6));
+	EXPECT_TRUE(State.ChangeTexture(0, 1, 42, 1));
+	State.BeginCommand(true);
+	EXPECT_TRUE(State.ChangeVertexArray(6));
+	EXPECT_TRUE(State.ChangeTexture(0, 1, 42, 1));
+	EXPECT_TRUE(State.ChangeClip(0, 1, 40, 40));
+}
+
+TEST(OpenGLDrawBindings, ReenablingTheSameClipAlwaysRestoresTheScissor)
+{
+	COpenGLDrawBindings State;
+	State.BeginCommand(true);
+	EXPECT_TRUE(State.ChangeClip(2, 3, 4, 5));
+	EXPECT_FALSE(State.ChangeClip(2, 3, 4, 5));
+	EXPECT_TRUE(State.ChangeClip(2, 3, 4, 6));
+	State.DisableClip();
+	EXPECT_TRUE(State.ChangeClip(2, 3, 4, 6));
+}
+
 TEST(OpenGLTileDraw, IndexedBatchesKeepElementByteOffsetsAndPartialTail)
 {
 	std::array<STileLayerDrawRange, opengl_tile_draw::BATCH_SIZE + 2> aRanges{};
