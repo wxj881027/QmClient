@@ -1432,11 +1432,43 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 	}
 
-	// demo name
-	char aDemoName[IO_MAX_PATH_LENGTH];
-	PlaybackPlayer()->GetDemoName(aDemoName, sizeof(aDemoName));
 	char aBuf[IO_MAX_PATH_LENGTH + 128];
-	qm_demo_ui::DemoDisplayFilename(aDemoName, aBuf, sizeof(aBuf));
+	auto &Viewer = GameClient()->m_RankGhost;
+	if(const auto *pRun = Viewer.ViewedRun())
+	{
+		str_format(aBuf, sizeof(aBuf), "%s %s%s#%d  %s  %ss", qmclient::rank_demo::IsTeamEntry(*pRun) ? Localize("Team") : Localize("Solo"),
+			pRun->m_Kept ? Localize("History") : "", pRun->m_Kept ? " " : "", pRun->m_Rank, pRun->m_Names.c_str(), pRun->m_Time.c_str());
+		char aTask[128];
+		if(Viewer.IsBusy() && Viewer.DescribeTask(aTask, sizeof(aTask)))
+			str_copy(aBuf, aTask);
+	}
+	else
+	{
+		char aDemoName[IO_MAX_PATH_LENGTH];
+		PlaybackPlayer()->GetDemoName(aDemoName, sizeof(aDemoName));
+		qm_demo_ui::DemoDisplayFilename(aDemoName, aBuf, sizeof(aBuf));
+	}
+	if(OnlineReplay && NameBar.w >= 2.0f * (NameBarHeight + Margins))
+	{
+		const bool Enabled = CutControlsEnabled && !Viewer.IsBusy();
+		const auto Action = [&](CButtonContainer &Id, EQmIcon Icon, const char *pIcon, const char *pHint) {
+			NameBar.VSplitRight(NameBarHeight, &NameBar, &Button);
+			NameBar.VSplitRight(Margins, &NameBar, nullptr);
+			const bool Clicked = Ui()->DoButton_QmIcon(&Id, Icon, pIcon, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, Enabled);
+			GameClient()->m_Tooltips.DoToolTip(&Id, &Button, pHint);
+			return Enabled && Clicked;
+		};
+		static CButtonContainer s_Locate, s_Previous, s_Next;
+		if(Viewer.HasAdjacentRun() && NameBar.w >= 3.0f * (NameBarHeight + Margins))
+		{
+			if(Action(s_Next, EQmIcon::CHEVRON_RIGHT, FONT_ICON_CHEVRON_RIGHT, Localize("Next replay")))
+				Viewer.SwitchRun(1);
+			if(Action(s_Previous, EQmIcon::CHEVRON_LEFT, FONT_ICON_CHEVRON_LEFT, Localize("Previous replay")))
+				Viewer.SwitchRun(-1);
+		}
+		if(NameBar.w >= 2.0f * (NameBarHeight + Margins) && Action(s_Locate, EQmIcon::MAP, FONT_ICON_MAP, Localize("Go to current position")))
+			Viewer.LocateView();
+	}
 	SLabelProperties Props;
 	Props.m_MaxWidth = NameBar.w;
 	Props.m_EllipsisAtEnd = true;
@@ -1830,7 +1862,7 @@ void CMenus::DemolistApplyEntries(std::vector<qm_demo_list::SEntry> &&vEntries, 
 	{
 		CDemoItem Item;
 		str_copy(Item.m_aFilename, CRankGhost::DEMO_CACHE_DIR);
-		str_copy(Item.m_aName, Localize("Rank 1 replays"));
+		str_copy(Item.m_aName, Localize("Map replays"));
 		Item.m_Date = 0;
 		Item.m_DateLoaded = true;
 		Item.m_DateValid = false;
@@ -2535,7 +2567,7 @@ void CMenus::UpdateRankDemoDownload()
 		if(GameClient()->m_RankGhost.IsEntryDemoCached(Entry, aCachedRankDemo, sizeof(aCachedRankDemo)))
 		{
 			char aMessage[IO_MAX_PATH_LENGTH + 128];
-			str_format(aMessage, sizeof(aMessage), Localize("Rank 1 demo already cached under 'Rank 1 replays': %s"), aCachedRankDemo);
+			str_format(aMessage, sizeof(aMessage), "%s  %s  %s", Localize("The rank 1 demo is already downloaded"), Localize("Map replays"), aCachedRankDemo);
 			FinishRankDemoDownload(true, aMessage);
 			return;
 		}
@@ -2946,7 +2978,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 			if(HintItem.m_Visible)
 			{
 				TextRender()->TextColor(0.55f, 0.55f, 0.55f, 1.0f);
-				Ui()->DoLabel(&HintItem.m_ContentRect, Localize("No Rank 1 replays cached yet. Search and download from the Rank 1 page."), 12.0f, TEXTALIGN_ML);
+				Ui()->DoLabel(&HintItem.m_ContentRect, Localize("No cached replays. Search and download from Map replays."), 12.0f, TEXTALIGN_ML);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 		}
@@ -3258,7 +3290,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			{
 				str_copy(m_aCurrentDemoFolder, pBaseFolder);
 				m_DemolistStorageType = fs_is_relative_path(pBaseFolder) ? IStorage::TYPE_ALL : IStorage::TYPE_ABSOLUTE;
-				str_copy(m_aCurrentDemoSelectionName, Localize("Rank 1 replays"));
+				str_copy(m_aCurrentDemoSelectionName, Localize("Map replays"));
 			}
 			else
 			{

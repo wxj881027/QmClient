@@ -1,10 +1,9 @@
 /* Copyright © 2026 BestProject Team */
-// Rank 1 回放的拉取阶段：清单请求、demo 下载与下载后校验。
+// 地图回放的拉取阶段：清单请求、demo 下载与下载后校验。
 // 与集合查询、缓存加载、查看模式分开，网络与文件校验只在这里维护。
 
 #include "rank_ghost_fetch.h"
 
-#include "bounded_file_reader.h"
 #include "rank_demo_cache.h"
 #include "rank_demo_manifest.h"
 #include "rank_ghost.h"
@@ -14,16 +13,16 @@
 #include <base/system.h>
 
 #include <engine/client.h>
+#include <engine/engine.h>
 #include <engine/http_response_validation.h>
 #include <engine/shared/config.h>
 #include <engine/shared/demo_output.h>
+#include <engine/shared/jobs.h>
 #include <engine/storage.h>
 
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
-
-#include <zlib.h>
 
 #include <algorithm>
 #include <atomic>
@@ -31,7 +30,6 @@
 #include <vector>
 
 using qmclient::rank_demo::FindBrowserDownloadedDemo;
-using rank_ghost_fetch::ValidateOrUnpackDemo;
 
 namespace
 {
@@ -52,7 +50,7 @@ namespace
 
 	bool ValidateDemoTimeline(IStorage *pStorage, const char *pPath, int StorageType)
 	{
-		auto pMetadata = std::make_unique<CDemoPlayer>(nullptr, nullptr, false);
+		auto pMetadata = std::make_unique<CDemoPlayer>(nullptr, nullptr, false, nullptr, CDemoPlayer::ETimeMode::UNCACHED);
 		if(pMetadata->Load(pStorage, pPath, StorageType, false) != 0)
 			return false;
 		const auto &Info = *pMetadata->BaseInfo();
@@ -60,134 +58,125 @@ namespace
 		pMetadata->Stop();
 		return Valid;
 	}
+}
 
-	template<typename TWrite, typename TValidate>
-	bool WriteRankCache(IStorage &Storage, const char *pPath, const TWrite &Write, const TValidate &Validate)
-	try
+struct CRankGhost::SManifestJob final : public IJob
+{
+	std::shared_ptr<IHttpRequest> m_pRequest;
+	std::vector<SEntry> m_vEntries;
+	bool m_Ok = false;
+
+	explicit SManifestJob(std::shared_ptr<IHttpRequest> pRequest) :
+		m_pRequest(std::move(pRequest))
 	{
-		demo_output::CTransaction Transaction;
-		if(!Transaction.Prepare(Storage, pPath))
-			return false;
-		std::unique_ptr<void, decltype(&io_close)> pFile(io_open(Transaction.Filename(), IOFLAG_WRITE), io_close);
-		if(!pFile)
-			return false;
-		const bool Written = Write(pFile.get()) && io_flush(pFile.get()) == 0 && io_error(pFile.get()) == 0;
-		const bool Closed = io_close(pFile.release()) == 0;
-		return Written && Closed && Validate(Transaction.Filename()) && Transaction.Publish();
-	}
-	catch(const std::bad_alloc &)
-	{
-		return false;
-	}
-	catch(const std::length_error &)
-	{
-		return false;
-	}
-	catch(const std::filesystem::filesystem_error &)
-	{
-		return false;
+		Abortable(true);
 	}
 
-	// 流式复制浏览器里的回放，保留源文件；失败时上层继续走下载。
-	bool CopyStorageFile(IStorage *pStorage, const char *pFrom, const char *pTo)
-	try
+	void Run() override
 	{
-		if(str_comp(pFrom, pTo) == 0)
-			return false;
-		std::string From;
-		if(!demo_output::Resolve(*pStorage, pFrom, From))
-			return false;
-		std::unique_ptr<void, decltype(&io_close)> pInput(io_open_read_regular_checked(From.c_str(), nullptr), io_close);
+		unsigned char *pData = nullptr;
+		size_t Length = 0;
+		m_pRequest->Result(&pData, &Length);
+		m_Ok = pData && Length && qmclient::rank_demo::ParseManifest(pData, Length, m_vEntries);
+	}
+};
+
+// 浏览器原件和已有缓存只读，下载候选由任务独占。只有主线程能发布最终文件。
+struct CRankGhost::SPrepareJob final : public IJob
+{
+	IStorage &m_Storage;
+	const std::string m_Path;
+	const std::string m_Destination;
+	const EDemoSource m_Source;
+	demo_output::CTransaction m_Output;
+	bool m_HasOutput = false;
+	bool m_Valid = false;
+
+	SPrepareJob(IStorage &Storage, const char *pPath, const char *pDestination, EDemoSource Source) :
+		m_Storage(Storage), m_Path(pPath), m_Destination(pDestination), m_Source(Source)
+	{
+		Abortable(true);
+	}
+
+	~SPrepareJob() override
+	{
+		if(m_Source == EDemoSource::DOWNLOAD)
+			m_Storage.RemoveFile(m_Path.c_str(), IStorage::TYPE_SAVE);
+	}
+
+	void Run() override
+	{
+		std::string Absolute;
+		if(!demo_output::Resolve(m_Storage, m_Path.c_str(), Absolute))
+			return;
+		std::unique_ptr<void, decltype(&io_close)> pInput(io_open_read_regular_checked(Absolute.c_str(), nullptr), io_close);
 		if(!pInput)
-			return false;
+			return;
 		const int64_t Length = io_length(pInput.get());
-		if(Length <= 0 || Length > static_cast<int64_t>(MAX_UNPACKED_DEMO_BYTES))
-			return false;
-
-		constexpr unsigned BUFFER_SIZE = 4 * 1024 * 1024;
-		const std::unique_ptr<unsigned char[]> pBuffer(new(std::nothrow) unsigned char[BUFFER_SIZE]);
-		if(!pBuffer)
-			return false;
-		return WriteRankCache(*pStorage, pTo, [&](IOHANDLE Output) {
+		unsigned char aMagic[7];
+		if(Length < 7 || Length > static_cast<int64_t>(MAX_UNPACKED_DEMO_BYTES) ||
+			io_read(pInput.get(), aMagic, sizeof(aMagic)) != sizeof(aMagic) || io_seek(pInput.get(), 0, IOSEEK_START) != 0)
+			return;
+		const bool Gzip = IsGzipData(aMagic, sizeof(aMagic));
+		if(!Gzip && !HasDemoMagic(aMagic, sizeof(aMagic)))
+			return;
+		if(!Gzip && m_Source != EDemoSource::BROWSER)
+		{
+			pInput.reset();
+			m_Valid = ValidateDemoTimeline(&m_Storage, m_Path.c_str(), IStorage::TYPE_SAVE);
+			return;
+		}
+		if(!m_Output.Prepare(m_Storage, m_Destination.c_str()))
+			return;
+		std::unique_ptr<void, decltype(&io_close)> pOutput(io_open(m_Output.Filename(), IOFLAG_WRITE), io_close);
+		if(!pOutput)
+			return;
+		const auto Read = [&](unsigned char *pData, unsigned Bytes) { return io_read(pInput.get(), pData, Bytes); };
+		const auto Write = [&](const unsigned char *pData, unsigned Bytes) { return io_write(pOutput.get(), pData, Bytes) == Bytes; };
+		const auto Cancelled = [this] { return State() == STATE_ABORTED; };
+		if(Gzip)
+		{
+			if(!rank_ghost_fetch::UnpackDemo(Read, Write, Cancelled, MAX_UNPACKED_DEMO_BYTES))
+				return;
+		}
+		else
+		{
+			unsigned char aBuffer[64 * 1024];
 			for(int64_t Remaining = Length; Remaining > 0;)
 			{
-				const auto Bytes = static_cast<unsigned>(std::min<int64_t>(Remaining, BUFFER_SIZE));
-				if(io_read(pInput.get(), pBuffer.get(), Bytes) != Bytes || io_write(Output, pBuffer.get(), Bytes) != Bytes)
-					return false;
+				const auto Bytes = static_cast<unsigned>(std::min<int64_t>(Remaining, sizeof(aBuffer)));
+				if(Cancelled() || Read(aBuffer, Bytes) != Bytes || !Write(aBuffer, Bytes))
+					return;
 				Remaining -= Bytes;
 			}
-			unsigned char Extra;
-			if(io_read(pInput.get(), &Extra, 1) != 0 || io_error(pInput.get()) != 0)
-				return false;
-			return io_close(pInput.release()) == 0; }, [](const char *) { return true; });
-	}
-	catch(const std::bad_alloc &)
-	{
-		return false;
-	}
-	catch(const std::length_error &)
-	{
-		return false;
-	}
-	catch(const std::filesystem::filesystem_error &)
-	{
-		return false;
-	}
-
-} // namespace
-
-bool rank_ghost_fetch::ValidateOrUnpackDemo(IStorage *pStorage, const char *pStoragePath)
-try
-{
-	CQmCheckedFileData Input;
-	if(!Input.Read(*pStorage, pStoragePath, IStorage::TYPE_SAVE, MAX_UNPACKED_DEMO_BYTES))
-		return false;
-	const auto *pData = static_cast<const unsigned char *>(Input.Data());
-	if(!IsGzipData(pData, Input.Size()))
-	{
-		if(!HasDemoMagic(pData, Input.Size()))
-			return false;
-		Input = {};
-		return ValidateDemoTimeline(pStorage, pStoragePath, IStorage::TYPE_SAVE);
-	}
-
-	z_stream Stream = {};
-	Stream.next_in = const_cast<Bytef *>(pData);
-	Stream.avail_in = Input.Size();
-	if(inflateInit2(&Stream, 15 + 32) != Z_OK)
-		return false;
-	std::unique_ptr<z_stream, decltype(&inflateEnd)> pInflate(&Stream, inflateEnd);
-
-	std::vector<unsigned char> vOutput(std::min(std::max<size_t>(static_cast<size_t>(Input.Size()) * 4, 1024 * 1024), MAX_UNPACKED_DEMO_BYTES));
-	size_t OutputLength = 0;
-	int Result = Z_OK;
-	while(Result == Z_OK)
-	{
-		if(OutputLength == vOutput.size())
-		{
-			if(vOutput.size() >= MAX_UNPACKED_DEMO_BYTES)
-				return false;
-			vOutput.resize(std::min(vOutput.size() * 2, MAX_UNPACKED_DEMO_BYTES));
+			if(Read(aBuffer, 1) != 0)
+				return;
 		}
-		Stream.next_out = vOutput.data() + OutputLength;
-		Stream.avail_out = static_cast<uInt>(vOutput.size() - OutputLength);
-		Result = inflate(&Stream, Z_NO_FLUSH);
-		OutputLength = vOutput.size() - Stream.avail_out;
+		if(Cancelled() || io_error(pInput.get()) || io_flush(pOutput.get()) != 0 || io_error(pOutput.get()) ||
+			io_close(pOutput.release()) != 0 || io_close(pInput.release()) != 0)
+			return;
+		m_HasOutput = true;
+		m_Valid = ValidateDemoTimeline(&m_Storage, m_Output.Filename(), IStorage::TYPE_ABSOLUTE);
 	}
-	if(Result != Z_STREAM_END || Stream.avail_in != 0 || !HasDemoMagic(vOutput.data(), OutputLength))
-		return false;
-	pInflate.reset();
-	Input = {};
 
-	return WriteRankCache(*pStorage, pStoragePath, [&](IOHANDLE File) { return io_write(File, vOutput.data(), static_cast<unsigned>(OutputLength)) == OutputLength; }, [&](const char *pFilename) { return ValidateDemoTimeline(pStorage, pFilename, IStorage::TYPE_ABSOLUTE); });
-}
-catch(const std::bad_alloc &)
+	bool Publish()
+	{
+		if(State() != STATE_DONE || !m_Valid)
+			return false;
+		if(m_HasOutput)
+			return m_Output.Publish();
+		return m_Source == EDemoSource::CACHE || m_Storage.RenameFile(m_Path.c_str(), m_Destination.c_str(), IStorage::TYPE_SAVE, false);
+	}
+};
+
+void CRankGhost::AbortFetchJobs()
 {
-	return false;
-}
-catch(const std::length_error &)
-{
-	return false;
+	if(m_pPrepareJob)
+		m_pPrepareJob->Abort();
+	m_pPrepareJob.reset();
+	if(m_pManifestJob)
+		m_pManifestJob->Abort();
+	m_pManifestJob.reset();
 }
 
 void CRankGhost::StartManifestFetch()
@@ -213,29 +202,25 @@ void CRankGhost::StartManifestFetch()
 
 void CRankGhost::UpdateManifestStage()
 {
-	if(!m_pManifestRequest || !m_pManifestRequest->Done())
-		return;
-
-	const bool Ok = m_pManifestRequest->State() == EHttpState::DONE && m_pManifestRequest->StatusCode() == 200;
-	unsigned char *pResult = nullptr;
-	size_t ResultLength = 0;
-	if(Ok)
-		m_pManifestRequest->Result(&pResult, &ResultLength);
-
-	if(!Ok || pResult == nullptr || ResultLength == 0)
+	if(!m_pManifestJob)
 	{
-		m_pManifestRequest = nullptr;
+		if(!m_pManifestRequest || !m_pManifestRequest->Done())
+			return;
+		if(m_pManifestRequest->State() == EHttpState::DONE && m_pManifestRequest->StatusCode() == 200)
+		{
+			m_pManifestJob = std::make_shared<SManifestJob>(std::move(m_pManifestRequest));
+			if(Engine()->TryAddJob(m_pManifestJob))
+				return;
+		}
 		m_ManifestFailed = true;
 		m_ManifestFailedAt = time_get();
-		Fail(Localize("Failed to fetch the replay list"), Localize("Rank ghost: failed to fetch the replay list"));
+		Fail(Localize("Failed to fetch the replay list"));
 		return;
 	}
-
-	// 响应缓冲区由请求对象持有，必须等解析完成后再释放请求
-	const bool Parsed = ParseManifest(pResult, ResultLength);
-	m_pManifestRequest = nullptr;
-
-	if(!Parsed)
+	if(!m_pManifestJob->Done())
+		return;
+	auto pJob = std::move(m_pManifestJob);
+	if(pJob->State() != IJob::STATE_DONE || !pJob->m_Ok)
 	{
 		m_ManifestFailed = true;
 		m_ManifestFailedAt = time_get();
@@ -243,6 +228,9 @@ void CRankGhost::UpdateManifestStage()
 		return;
 	}
 
+	m_vEntries = std::move(pJob->m_vEntries);
+	++m_ManifestGeneration;
+	UpdateRunNeighbors();
 	m_ManifestLoaded = true;
 	m_ManifestFailed = false;
 	m_ManifestLoadedAt = time_get();
@@ -250,7 +238,8 @@ void CRankGhost::UpdateManifestStage()
 	log_info("rank_ghost", "manifest loaded: %d entries", (int)m_vEntries.size());
 	LookupInManifest();
 }
-void CRankGhost::StartDemoFetch()
+
+void CRankGhost::StartDemoFetch(bool TryBrowser)
 {
 	if(Http() == nullptr)
 	{
@@ -263,22 +252,17 @@ void CRankGhost::StartDemoFetch()
 		DEMO_CACHE_DIR, static_cast<unsigned>(pid()), static_cast<unsigned long long>(s_NextCandidate.fetch_add(1, std::memory_order_relaxed)));
 	if(CandidateLength < 0 || static_cast<size_t>(CandidateLength) >= sizeof(aCandidate))
 	{
-		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
+		Fail(Localize("Rank ghost: failed to download the replay"));
 		return;
 	}
 
 	// QmClient：demo 浏览器目录已有同一场次回放时复用，避免重复下载。
 	// 无论下载还是影子转换都复制到自己的缓存路径，页面状态才有可观察的文件。
 	char aBrowserDemo[IO_MAX_PATH_LENGTH];
-	if(FindBrowserDownloadedDemo(Storage(), g_Config, m_ActiveEntry, aBrowserDemo, sizeof(aBrowserDemo)))
+	if(TryBrowser && FindBrowserDownloadedDemo(Storage(), g_Config, m_ActiveEntry, aBrowserDemo, sizeof(aBrowserDemo)))
 	{
-		if(CopyStorageFile(Storage(), aBrowserDemo, aCandidate))
-		{
-			log_info("rank_ghost", "reusing demo downloaded by demo browser: '%s'", aBrowserDemo);
-			FinishDemoFetch(aCandidate);
-			return;
-		}
-		log_info("rank_ghost", "failed to reuse demo '%s', falling back to download", aBrowserDemo);
+		PrepareDemo(aBrowserDemo, EDemoSource::BROWSER);
+		return;
 	}
 
 	char aUrl[1024];
@@ -288,7 +272,7 @@ void CRankGhost::StartDemoFetch()
 	if(!demo_output::Resolve(*Storage(), aCandidate, AbsoluteCandidate) ||
 		AbsoluteCandidate.size() + 16 >= IO_MAX_PATH_LENGTH)
 	{
-		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
+		Fail(Localize("Rank ghost: failed to download the replay"));
 		return;
 	}
 	m_pDemoRequest = HttpGetFile(aUrl, Storage(), aCandidate, IStorage::TYPE_SAVE);
@@ -304,64 +288,75 @@ void CRankGhost::StartDemoFetch()
 	m_Stage = EStage::FETCH_DEMO;
 	log_info("rank_ghost", "downloading demo from '%s'", aUrl);
 	if(m_PendingMode == EPendingMode::DEMO_ONLY)
-		qm_ui::Toast(EQmToastKind::INFO, Localize("Downloading rank 1 demo"));
+		qm_ui::Toast(EQmToastKind::INFO, Localize("Rank ghost: downloading the replay ..."));
 	else
 		Echo(Localize("Rank ghost: downloading the replay ..."));
 }
 
 void CRankGhost::UpdateDemoStage()
 {
+	if(m_pPrepareJob)
+	{
+		UpdatePreparedDemo();
+		return;
+	}
 	if(!m_pDemoRequest || !m_pDemoRequest->Done())
 		return;
 
 	const auto pRequest = std::move(m_pDemoRequest);
 	if(pRequest->State() != EHttpState::DONE)
 	{
-		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
+		Fail(Localize("Rank ghost: failed to download the replay"));
 		return;
 	}
 	CHttpResponseValidation Validation(*pRequest);
 	if(pRequest->StatusCode() != 200 || !Validation.Commit())
 	{
-		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
+		Fail(Localize("Rank ghost: failed to download the replay"));
 		return;
 	}
 
-	FinishDemoFetch(pRequest->Dest());
+	PrepareDemo(pRequest->Dest(), EDemoSource::DOWNLOAD);
 }
 
-// demo 下载（或本地复用）后的公共收尾：校验并按请求模式处理
-void CRankGhost::FinishDemoFetch(const char *pCandidate)
+void CRankGhost::EnsureDemoOnlyReady()
 {
-	const auto RemoveCandidate = [this](const char *pPath) noexcept {
-		try
-		{
-			Storage()->RemoveFile(pPath, IStorage::TYPE_SAVE);
-		}
-		catch(...)
-		{
-		}
-	};
-	std::unique_ptr<const char, decltype(RemoveCandidate)> pCleanup(pCandidate, RemoveCandidate);
-	if(!pCandidate || !ValidateOrUnpackDemo(Storage(), pCandidate))
-	{
-		Fail(Localize("The downloaded file is not a valid demo"), Localize("Rank ghost: the downloaded replay is not a valid demo"));
-		return;
-	}
-	if(!Storage()->RenameFile(pCandidate, m_aDemoStoragePath, IStorage::TYPE_SAVE, false))
-	{
-		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
-		return;
-	}
-	pCleanup.release();
+	if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
+		PrepareDemo(m_aDemoStoragePath, EDemoSource::CACHE);
+	else
+		StartDemoFetch();
+}
 
-	// 仅下载请求到此结束（Rank 1 页面的“下载回放”），不解析成影子
+void CRankGhost::PrepareDemo(const char *pPath, EDemoSource Source)
+{
+	m_pPrepareJob = std::make_shared<SPrepareJob>(*Storage(), pPath, m_aDemoStoragePath, Source);
+	m_Stage = m_PendingMode == EPendingMode::DEMO_ONLY ? EStage::FETCH_DEMO_ONLY : EStage::FETCH_DEMO;
+	if(!Engine()->TryAddJob(m_pPrepareJob))
+		Fail(Localize("Error playing demo"));
+}
+
+void CRankGhost::UpdatePreparedDemo()
+{
+	if(!m_pPrepareJob->Done())
+		return;
+	auto pJob = std::move(m_pPrepareJob);
+	if(!pJob->Publish())
+	{
+		if(pJob->m_Source == EDemoSource::DOWNLOAD)
+			Fail(Localize("The downloaded file is not a valid demo"), Localize("Rank ghost: the downloaded replay is not a valid demo"));
+		else
+			StartDemoFetch(pJob->m_Source == EDemoSource::CACHE);
+		return;
+	}
+
+	m_ListCache.InvalidateFiles();
+	// 仅下载请求到此结束，不解析成影子。
 	if(m_PendingMode == EPendingMode::DEMO_ONLY)
 	{
 		m_Stage = EStage::IDLE;
 		ClearPendingRequest();
 		char aBuf[IO_MAX_PATH_LENGTH + 64];
-		str_format(aBuf, sizeof(aBuf), Localize("Rank 1 demo downloaded to '%s'"), m_aDemoStoragePath);
+		str_format(aBuf, sizeof(aBuf), "%s  %s", Localize("Replay downloaded"), m_aDemoStoragePath);
 		Echo(aBuf);
 		qm_ui::Toast(EQmToastKind::SUCCESS, aBuf);
 		log_info("rank_ghost", "demo cached: '%s'", m_aDemoStoragePath);

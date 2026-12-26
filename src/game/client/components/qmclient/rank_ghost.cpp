@@ -4,7 +4,6 @@
 #include "media_paths.h"
 #include "rank_demo_cache.h"
 #include "rank_demo_manifest.h"
-#include "rank_ghost_fetch.h"
 #include "rank_ghost_parse.h"
 
 #include <base/log.h>
@@ -57,8 +56,6 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-
-using rank_ghost_fetch::ValidateOrUnpackDemo;
 
 namespace
 {
@@ -321,7 +318,7 @@ void CRankGhost::ImportDemo(const char *pFilename, int StorageType)
 		Echo(Localize("Error playing demo"));
 		return;
 	}
-	auto pImport = std::make_unique<SDemoImport>();
+	auto pImport = std::make_shared<SDemoImport>();
 	if(!pImport->Prepare(*Storage(), *Client(), pFilename, StorageType))
 	{
 		char aError[IO_MAX_PATH_LENGTH + 128];
@@ -362,9 +359,9 @@ CRankGhost::CRankGhost() = default;
 
 CRankGhost::~CRankGhost()
 {
-	// 兜底：OnShutdown 未走到时也不能让 CDemoPlayer 带着打开的文件析构
-	if(m_pParse && m_pParse->m_Context.m_pPlayer)
-		m_pParse->m_Context.m_pPlayer->Stop();
+	AbortFetchJobs();
+	if(m_pParse)
+		m_pParse->Abort();
 }
 
 void CRankGhost::RequestCurrentMapGhost(int Rank)
@@ -405,7 +402,7 @@ void CRankGhost::ConRankGhostView(IConsole::IResult *pResult, void *pUserData)
 	else if(!pSelf->m_vLoadedSlots.empty())
 		pSelf->EnterViewMode();
 	else
-		pSelf->Echo(Localize("Rank ghost: load a ghost first (Rank 1 page or qm_rank_ghost)"));
+		pSelf->Echo(Localize("Rank ghost: load a ghost first (Map replays or qm_rank_ghost)"));
 }
 
 void CRankGhost::Echo(const char *pMessage) const
@@ -424,11 +421,11 @@ void CRankGhost::Fail(const char *pMessage)
 {
 	log_error("rank_ghost", "%s", pMessage != nullptr ? pMessage : "unknown error");
 	Echo(pMessage);
-	// Rank 1 页的“下载回放”在菜单内触发，聊天区被菜单挡住；失败必须同时给出可见提示。
+	// 地图回放页的“下载回放”在菜单内触发，聊天区被菜单挡住；失败必须同时给出可见提示。
 	// 只有确实有待执行目标时才提示：后台清单预热沿用了上一次请求的模式，不能弹给玩家。
 	const bool UserFacingDownload = m_PendingMode == EPendingMode::DEMO_ONLY &&
 					(!m_PendingMap.empty() || !m_PendingDemo.empty());
-	if((UserFacingDownload || m_pImport) && pMessage != nullptr)
+	if((UserFacingDownload || m_pImport || m_RunSwitch) && pMessage != nullptr)
 		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
 	// 任务失败后不应再自动进入查看模式
 	m_PendingView = false;
@@ -438,6 +435,15 @@ void CRankGhost::Fail(const char *pMessage)
 
 void CRankGhost::AbortTask()
 {
+	if(m_RunSwitch)
+	{
+		m_RunSwitch.reset();
+		m_StartPending = false;
+		m_PendingView = false;
+		m_RetryLoadPending = false;
+		ClearPendingRequest();
+	}
+	AbortFetchJobs();
 	if(m_pManifestRequest)
 	{
 		m_pManifestRequest->Abort();
@@ -448,9 +454,10 @@ void CRankGhost::AbortTask()
 		m_pDemoRequest->Abort();
 		m_pDemoRequest = nullptr;
 	}
-	if(m_pParse && m_pParse->m_Context.m_pPlayer)
-		m_pParse->m_Context.m_pPlayer->Stop();
+	if(m_pParse)
+		m_pParse->Abort();
 	m_pParse.reset();
+	m_PreparedMetadata.reset();
 	m_pImport.reset();
 	m_Stage = EStage::IDLE;
 	// 时间线补齐被中断时必须清掉标记，否则下一次正常解析会误跳过影子写出
@@ -481,7 +488,7 @@ void CRankGhost::OnUpdate()
 		m_RetryLoadDeadline = 0;
 		m_RetryLoadNextAttempt = 0;
 		const bool LocalReplay = m_pImport || m_pLoadedImport;
-		if(m_Stage != EStage::IDLE)
+		if(m_Stage != EStage::IDLE || m_RunSwitch)
 			AbortTask();
 		UnloadGhost();
 		if(!LocalReplay)
@@ -575,6 +582,9 @@ void CRankGhost::OnMapLoad()
 
 void CRankGhost::OnReset()
 {
+	CancelRunSwitch();
+	m_LoadedRun.reset();
+	m_LoadedMetadata.reset();
 	// 换图/断线走的是这条路径而不是 ViewStop：查看会话、独立时钟与回放开关画布
 	// 必须一起收尾，否则会留下残余会话（诊断 dump 里能看到 ViewSessionActive=1）。
 	if(GameClient() != nullptr)
@@ -612,7 +622,7 @@ void CRankGhost::OnReset()
 
 void CRankGhost::OnShutdown()
 {
-	// 下载/解析未收尾时必须先停掉 CDemoPlayer，否则析构断言会在 Release 下 abort
+	// 停止接收后台结果。任务退出时自行关闭播放器并清理未发布的文件。
 	if(m_StartPending || m_Stage != EStage::IDLE)
 		AbortTask();
 	m_StartPending = false;
@@ -721,6 +731,7 @@ void CRankGhost::EnsureManifest()
 
 void CRankGhost::RefreshManifest()
 {
+	CancelRunSwitch();
 	if(m_Stage != EStage::IDLE)
 		AbortTask();
 	m_ManifestLoaded = false;
@@ -742,6 +753,14 @@ std::vector<qmclient::rank_demo::SEntry> CRankGhost::CollectSearchEntries(const 
 	if(m_ManifestLoaded)
 		qmclient::rank_demo::CollectSearchEntries(m_vEntries, pQuery, Rank, Out);
 	return Out;
+}
+
+const qmclient::rank_demo::SListSnapshot &CRankGhost::ReplayList(const char *pMap, const char *pQuery, const qmclient::rank_demo::SSortState &Sort, const qmclient::rank_demo::SListSelection &Selection)
+{
+	static const qmclient::rank_demo::SListSnapshot Empty;
+	if(!m_ManifestLoaded)
+		return Empty;
+	return m_ListCache.Get(m_vEntries, m_ManifestGeneration, pMap, pQuery, Sort, Selection);
 }
 
 void CRankGhost::EnsureFolders(IStorage *pStorage)
@@ -836,18 +855,14 @@ CRankGhost::STaskProgress CRankGhost::TaskProgress() const
 	{
 	case EStage::FETCH_DEMO:
 	case EStage::FETCH_DEMO_ONLY:
-		if(m_pDemoRequest)
+		if(m_pPrepareJob)
+			Progress.m_Percent = 100;
+		else if(m_pDemoRequest)
 			Progress.m_Percent = std::clamp(m_pDemoRequest->Progress(), 0, 100);
 		break;
 	case EStage::PARSE:
-		if(m_pParse && m_pParse->m_Context.m_pPlayer)
-		{
-			const SParseContext &Parse = m_pParse->m_Context;
-			const int Cur = Parse.m_pPlayer->Info()->m_Info.m_CurrentTick;
-			const int64_t RunTicks = static_cast<int64_t>(Parse.m_RunEnd) - Parse.m_RunStart;
-			const int64_t Elapsed = static_cast<int64_t>(Cur) - Parse.m_RunStart;
-			Progress.m_Percent = RunTicks > 0 ? static_cast<int>(std::clamp<int64_t>(Elapsed * 100 / RunTicks, 0, 100)) : 0;
-		}
+		if(m_pParse)
+			Progress.m_Percent = m_pParse->m_Percent.load(std::memory_order_relaxed);
 		break;
 	default:
 		break;
@@ -894,7 +909,7 @@ bool CRankGhost::DescribeTask(char *pBuf, size_t BufSize) const
 		return true;
 	case EStage::FETCH_DEMO:
 	case EStage::FETCH_DEMO_ONLY:
-		if(m_pDemoRequest == nullptr)
+		if(!m_pDemoRequest && !m_pPrepareJob)
 			return false;
 		if(Progress.m_Percent > 0)
 			str_format(pBuf, BufSize, Localize("Rank ghost: downloading the replay (%d%%)"), Progress.m_Percent);
@@ -902,7 +917,7 @@ bool CRankGhost::DescribeTask(char *pBuf, size_t BufSize) const
 			str_copy(pBuf, Localize("Rank ghost: downloading the replay ..."), BufSize);
 		return true;
 	case EStage::PARSE:
-		if(m_pParse == nullptr || m_pParse->m_Context.m_pPlayer == nullptr)
+		if(!m_pParse)
 			return false;
 		if(m_pImport)
 			str_format(pBuf, BufSize, "%s (%d%%)", Localize("Loading Demo"), Progress.m_Percent);
@@ -946,11 +961,14 @@ bool CRankGhost::IsEntryDemoCached(const SEntry &Entry, char *pDemoPath, size_t 
 	return Storage()->FileExists(pDemoPath, IStorage::TYPE_SAVE);
 }
 
-bool CRankGhost::IsEntryGhostCached(const SEntry &Entry, char *pGhostPath, size_t GhostPathSize) const
+qmclient::rank_demo::SReplayFiles CRankGhost::ReplayFiles(int Index)
 {
-	char aDemoPath[IO_MAX_PATH_LENGTH];
-	BuildEntryCachePaths(Entry, aDemoPath, sizeof(aDemoPath), pGhostPath, GhostPathSize);
-	return GhostCacheExists(Storage(), pGhostPath);
+	return m_ListCache.Files(Index, time_get(), time_freq() / 2, [this](const SEntry &Entry) {
+		char aDemoPath[IO_MAX_PATH_LENGTH];
+		char aGhostPath[IO_MAX_PATH_LENGTH];
+		BuildEntryCachePaths(Entry, aDemoPath, sizeof(aDemoPath), aGhostPath, sizeof(aGhostPath));
+		return qmclient::rank_demo::SReplayFiles{Storage()->FileExists(aDemoPath, IStorage::TYPE_SAVE), GhostCacheExists(Storage(), aGhostPath)};
+	});
 }
 
 bool CRankGhost::IsEntryGhostActive(const SEntry &Entry) const
@@ -960,6 +978,8 @@ bool CRankGhost::IsEntryGhostActive(const SEntry &Entry) const
 
 int CRankGhost::LoadedGhostCountForEntry(const SEntry &Entry) const
 {
+	if(m_LoadedRun)
+		return m_LoadedRun->m_Demo == Entry.m_Demo ? static_cast<int>(m_vLoadedGhostPaths.size()) : 0;
 	if(m_vLoadedGhostPaths.empty())
 		return 0;
 	char aDemoPath[IO_MAX_PATH_LENGTH];
@@ -1003,35 +1023,25 @@ void CRankGhost::DeleteEntryCache(const SEntry &Entry)
 	}
 	Storage()->RemoveFile(aDemoPath, IStorage::TYPE_SAVE);
 	RemoveGhostCacheFiles(Storage(), aGhostPath);
-}
-
-bool CRankGhost::ParseManifest(const unsigned char *pData, size_t DataSize)
-{
-	std::vector<SEntry> ParsedEntries;
-	if(!qmclient::rank_demo::ParseManifest(pData, DataSize, ParsedEntries))
-	{
-		m_vEntries.clear();
-		return false;
-	}
-	m_vEntries = std::move(ParsedEntries);
-	return true;
+	m_ListCache.InvalidateFiles();
 }
 
 void CRankGhost::LookupInManifest()
 {
+	m_PreparedMetadata.reset();
 	// 目录准备与旧影子清理：无论当前地图是否有官方回放都执行，
 	// 保证“回放目录”按钮与迁移逻辑不依赖具体条目
 	EnsureFolders(Storage());
 	qmclient::rank_ghost::CleanupLegacyGhosts(*Storage(), LEGACY_GHOST_DIR);
 
-	// 仅预热清单的浏览请求（Rank 1 页面 EnsureManifest）没有待执行目标
+	// 仅预热清单的浏览请求（地图回放页 EnsureManifest）没有待执行目标
 	if(m_PendingMap.empty() && m_PendingDemo.empty())
 	{
 		m_Stage = EStage::IDLE;
 		return;
 	}
 
-	// 精确匹配：Rank 1 页面按 manifest 的 demo 名发起（同一 demo 可能有
+	// 精确匹配：地图回放页按 manifest 的 demo 名发起（同一 demo 可能有
 	// 多条成员记录，任取其一即可，缓存路径与内容都相同）
 	const SEntry *pEntry = nullptr;
 	if(!m_PendingDemo.empty())
@@ -1048,7 +1058,7 @@ void CRankGhost::LookupInManifest()
 		{
 			char aBuf[256];
 			str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: no official replay found for '%s'"), m_PendingDemo.c_str());
-			Fail(Localize("No rank 1 replay was found for this map"), aBuf);
+			Fail(aBuf);
 			return;
 		}
 	}
@@ -1062,7 +1072,7 @@ void CRankGhost::LookupInManifest()
 		char aBuf[256];
 		str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: no official replay for '%s' rank %d"),
 			m_PendingMap.c_str(), m_PendingRank);
-		Fail(Localize("No rank 1 replay was found for this map"), aBuf);
+		Fail(aBuf);
 		return;
 	}
 
@@ -1119,33 +1129,10 @@ void CRankGhost::LookupInManifest()
 		const bool HasFile = Storage()->FileExists(aGhostPathProbe, IStorage::TYPE_SAVE);
 		if(HasGroup || HasFile)
 		{
-			bool HaveTimeline = false;
-			if(LoadGhostTarget(&HaveTimeline))
-			{
-				NotifyLoaded(m_ActiveEntry.m_Names.c_str(), m_ActiveEntry.m_Time.c_str());
-				// 旧版本缓存没有查看时间线：后台重放一次回放补齐
-				if(!HaveTimeline)
-					KickViewTimelineRebuild();
-				return;
-			}
-			if(Client()->GetCurrentMap()[0] != '\0' && str_comp_nocase(Client()->GetCurrentMap(), m_ActiveEntry.m_Map.c_str()) == 0)
-			{
-				// 地图已加载仍加载失败：缓存损坏，删掉后从回放重建
-				RemoveGhostCacheFiles(Storage(), m_aGhostStoragePath);
-				if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
-					StartParse();
-				else
-					StartDemoFetch();
-			}
+			if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
+				StartParse(true);
 			else
-			{
-				m_RetryLoadPending = true;
-				m_RetryLoadDeadline = time_get() + time_freq() * 30;
-				m_RetryLoadNextAttempt = time_get() + time_freq() / 2;
-				// 等待地图属于终态：后续重试按 m_ActiveEntry 的地图名匹配
-				ClearPendingRequest();
-				m_PendingNotify = Localize("Rank ghost: replay converted, waiting for the map to load ...");
-			}
+				LoadCachedGhost();
 			return;
 		}
 	}
@@ -1160,32 +1147,11 @@ void CRankGhost::LookupInManifest()
 	StartDemoFetch();
 }
 
-// 仅下载回放：把选中的这一场 demo 确保到条目的精确缓存路径。
-// 不走影子加载/解析，也不复用其它 uuid 的同图回放，保证页面状态与实际文件一致。
-void CRankGhost::EnsureDemoOnlyReady()
-{
-	if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
-	{
-		// 缓存可能来自被中断的下载或旧版本缺陷：无效文件按未缓存处理，重新下载。
-		// 只判断存在就报成功，会让页面显示已下载、点播放却读不出回放。
-		if(ValidateOrUnpackDemo(Storage(), m_aDemoStoragePath))
-		{
-			m_Stage = EStage::IDLE;
-			ClearPendingRequest();
-			char aBuf[IO_MAX_PATH_LENGTH + 128];
-			str_format(aBuf, sizeof(aBuf), Localize("Rank 1 demo already cached under 'Rank 1 replays': %s"), m_aDemoStoragePath);
-			Echo(aBuf);
-			qm_ui::Toast(EQmToastKind::SUCCESS, aBuf);
-			log_info("rank_ghost", "demo already cached: '%s'", m_aDemoStoragePath);
-			return;
-		}
-		log_info("rank_ghost", "cached demo is not a valid demo, re-downloading: '%s'", m_aDemoStoragePath);
-	}
-	StartDemoFetch();
-}
-
 void CRankGhost::OnGhostsUnloaded()
 {
+	CancelRunSwitch();
+	m_LoadedRun.reset();
+	m_LoadedMetadata.reset();
 	// 引擎侧已清空全部槽位，这里只同步本地记录
 	m_pLoadedImport.reset();
 	m_RecordedWorld = {};
@@ -1214,6 +1180,7 @@ void CRankGhost::OnGhostLoaded(const char *pStoragePath, int Slot)
 	if(std::find(m_vLoadedSlots.begin(), m_vLoadedSlots.end(), Slot) != m_vLoadedSlots.end())
 		return;
 	RegisterLoadedGhost(pStoragePath, Slot);
+	RefreshGhostList();
 }
 
 void CRankGhost::OnGhostUnloaded(int Slot)
@@ -1239,7 +1206,7 @@ void CRankGhost::OnGhostUnloaded(int Slot)
 }
 
 // 按条目加载缓存：多轨目录（<base>/）优先，其次单文件（<base>.gho）
-bool CRankGhost::LoadGhostTarget(bool *pHaveTimeline)
+bool CRankGhost::LoadGhostTarget(bool *pHaveTimeline, SParseState *pPrepared)
 {
 	char aGroupDir[IO_MAX_PATH_LENGTH];
 	str_copy(aGroupDir, m_aGhostStoragePath, sizeof(aGroupDir));
@@ -1249,27 +1216,52 @@ bool CRankGhost::LoadGhostTarget(bool *pHaveTimeline)
 
 	if(Storage()->FolderExists(aGroupDir, IStorage::TYPE_SAVE) && !ListCacheFiles(Storage(), aGroupDir, ".gho").empty())
 	{
-		if(!LoadGhostGroup(aGroupDir))
+		if(!LoadGhostGroup(aGroupDir, pPrepared))
 			return false;
 	}
 	else if(Storage()->FileExists(m_aGhostStoragePath, IStorage::TYPE_SAVE))
 	{
-		if(!LoadGhostFile(m_aGhostStoragePath))
+		if(!LoadGhostFile(m_aGhostStoragePath, pPrepared))
 			return false;
 	}
 	else
 		return false;
 
 	// 查看模式时间线（事件/开关状态）与影子一起加载
+	if(pPrepared)
+	{
+		AdoptTimeline(*pPrepared);
+		return true;
+	}
 	const bool HaveTimeline = LoadViewTimeline();
 	if(pHaveTimeline)
 		*pHaveTimeline = HaveTimeline;
 	return true;
 }
 
-bool CRankGhost::LoadGhostFile(const char *pStoragePath)
+int CRankGhost::LoadTrack(const char *pPath, SParseState *pPrepared)
 {
-	UnloadGhost();
+	auto &Ghost = GameClient()->m_Ghost;
+	if(!pPrepared)
+		return Ghost.Load(pPath);
+	for(auto *pTrack : pPrepared->m_vpTracks)
+	{
+		if(pTrack->m_Filename == pPath)
+			return Ghost.LoadPrepared(pPath, pTrack->m_aOwner, pTrack->m_Skin, pPrepared->m_Context.m_RunStart, std::move(pTrack->m_Path));
+	}
+	return -1;
+}
+
+bool CRankGhost::LoadGhostFile(const char *pStoragePath, SParseState *pPrepared)
+{
+	// 切换前先读出新轨迹，缓存损坏时当前播放仍然可用。
+	if(!m_RunSwitch)
+		UnloadGhost();
+	const int Slot = LoadTrack(pStoragePath, pPrepared);
+	if(Slot < 0)
+		return false;
+	if(m_RunSwitch)
+		UnloadGhost();
 	m_aLoadingGroupPrefix[0] = '\0';
 	m_GhostTeamsByFile.clear();
 	{
@@ -1279,15 +1271,12 @@ bool CRankGhost::LoadGhostFile(const char *pStoragePath)
 			for(const SGhostTeamEntry &Entry : vEntries)
 				m_GhostTeamsByFile[Entry.m_Filename] = Entry.m_Team;
 	}
-	const int Slot = GameClient()->m_Ghost.Load(pStoragePath);
-	if(Slot < 0)
-		return false;
 	RegisterLoadedGhost(pStoragePath, Slot);
 	AfterGhostLoaded();
 	return true;
 }
 
-bool CRankGhost::LoadGhostGroup(const char *pDir)
+bool CRankGhost::LoadGhostGroup(const char *pDir, SParseState *pPrepared)
 {
 	std::vector<SCacheNameTime> vFiles = ListCacheFiles(Storage(), pDir, ".gho");
 	std::sort(vFiles.begin(), vFiles.end(), [](const SCacheNameTime &A, const SCacheNameTime &B) {
@@ -1300,7 +1289,7 @@ bool CRankGhost::LoadGhostGroup(const char *pDir)
 	{
 		char aPath[IO_MAX_PATH_LENGTH];
 		str_format(aPath, sizeof(aPath), "%s/%s", pDir, File.m_Name.c_str());
-		if(GameClient()->m_Ghost.CanLoad(aPath))
+		if(pPrepared || GameClient()->m_Ghost.CanLoad(aPath))
 			vValidFiles.emplace_back(aPath);
 		else
 			Failed++;
@@ -1316,7 +1305,24 @@ bool CRankGhost::LoadGhostGroup(const char *pDir)
 		return false;
 	}
 
-	UnloadGhost();
+	if(!m_RunSwitch)
+		UnloadGhost();
+	const int FreeSlots = GameClient()->m_Ghost.FreeSlots();
+	const bool Truncated = (int)vValidFiles.size() > FreeSlots;
+	std::vector<std::pair<size_t, int>> vLoaded;
+	vLoaded.reserve(std::min(vValidFiles.size(), static_cast<size_t>(FreeSlots)));
+	for(size_t i = 0; i < vValidFiles.size() && (int)vLoaded.size() < FreeSlots; ++i)
+	{
+		const int Slot = LoadTrack(vValidFiles[i].c_str(), pPrepared);
+		if(Slot >= 0)
+			vLoaded.emplace_back(i, Slot);
+		else
+			++Failed;
+	}
+	if(vLoaded.empty())
+		return false;
+	if(m_RunSwitch)
+		UnloadGhost();
 	str_format(m_aLoadingGroupPrefix, sizeof(m_aLoadingGroupPrefix), "%s/", pDir);
 	m_GhostTeamsByFile.clear();
 	{
@@ -1328,28 +1334,9 @@ bool CRankGhost::LoadGhostGroup(const char *pDir)
 				m_GhostTeamsByFile[Entry.m_Filename] = Entry.m_Team;
 	}
 
-	const int FreeSlots = GameClient()->m_Ghost.FreeSlots();
-	int Loaded = 0;
-	const bool Truncated = (int)vValidFiles.size() > FreeSlots;
-	for(const std::string &Path : vValidFiles)
-	{
-		if(Loaded >= FreeSlots)
-			break;
-		const int Slot = GameClient()->m_Ghost.Load(Path.c_str());
-		if(Slot < 0)
-		{
-			Failed++;
-			continue;
-		}
-		RegisterLoadedGhost(Path.c_str(), Slot);
-		Loaded++;
-	}
-	if(Loaded == 0)
-	{
-		m_aLoadingGroupPrefix[0] = '\0';
-		m_GhostTeamsByFile.clear();
-		return false;
-	}
+	for(const auto &[Index, Slot] : vLoaded)
+		RegisterLoadedGhost(vValidFiles[Index].c_str(), Slot);
+	const int Loaded = static_cast<int>(vLoaded.size());
 	if(Truncated)
 		Echo(Localize("Rank ghost: some tees were not loaded (not enough ghost slots)"));
 	if(Failed > 0)
@@ -1371,18 +1358,24 @@ void CRankGhost::RegisterLoadedGhost(const char *pStoragePath, int Slot)
 	m_vLoadedGhostTeams.push_back(TeamIt != m_GhostTeamsByFile.end() ? TeamIt->second : -1);
 	// 新加载的影子需要在之后的帧里按玩家当前进度重新对齐
 	m_LastAlignedRaceTick = -1;
-	RefreshGhostList();
 }
 
 // 加载成功后的公共收尾：按需进入查看模式
 void CRankGhost::AfterGhostLoaded()
 {
+	m_ListCache.InvalidateFiles();
+	RefreshGhostList();
 	m_pLoadedImport = std::move(m_pImport);
+	m_LoadedMetadata = std::exchange(m_PreparedMetadata, std::nullopt);
+	if(!m_pLoadedImport && m_aDemoStoragePath[0] && !m_ActiveEntry.m_Demo.empty())
+		m_LoadedRun = m_ActiveEntry;
+	UpdateRunNeighbors();
 	str_copy(m_aLoadedReplayFilename, m_aDemoStoragePath);
 	if(m_PendingView)
 	{
 		m_PendingView = false;
 		EnterViewMode();
+		m_RunSwitch.reset();
 	}
 }
 
@@ -1446,6 +1439,8 @@ bool CRankGhost::ViewMemberPosition(int Index, vec2 *pPosition) const
 
 void CRankGhost::UnloadGhost()
 {
+	m_LoadedRun.reset();
+	m_LoadedMetadata.reset();
 	m_LastAlignedRaceTick = -1;
 	EndViewSessionState();
 	// 注意：这里不能清 m_PendingView —— 加载管线（LoadGhostFile/LoadGhostGroup）
@@ -1545,7 +1540,7 @@ void CRankGhost::NotifyLoaded(const char *pOwner, const char *pTimeText)
 	ClearPendingRequest();
 }
 
-void CRankGhost::RecordViewMessage(int RelTick, EViewMessageType Type, const int *pData, int NumInts)
+void CRankGhost::SParseState::RecordViewMessage(int RelTick, EViewMessageType Type, const int *pData, int NumInts)
 {
 	SViewMessage Message;
 	Message.m_RelTick = RelTick;
@@ -1553,12 +1548,12 @@ void CRankGhost::RecordViewMessage(int RelTick, EViewMessageType Type, const int
 	mem_zero(Message.m_aData, sizeof(Message.m_aData));
 	if(NumInts > 0)
 		mem_copy(Message.m_aData, pData, (size_t)std::min(NumInts, (int)std::size(Message.m_aData)) * sizeof(int));
-	if(m_pParse->m_vMessages.size() >= qmclient::rank_ghost::MAX_TIMELINE_BYTES / sizeof(Message))
+	if(m_vMessages.size() >= qmclient::rank_ghost::MAX_TIMELINE_BYTES / sizeof(Message))
 	{
-		m_pParse->m_Context.m_LimitExceeded = true;
+		m_Context.m_LimitExceeded = true;
 		return;
 	}
-	m_pParse->m_vMessages.push_back(Message);
+	m_vMessages.push_back(Message);
 }
 
 const CRankGhost::SViewMessage *CRankGhost::FindLatestViewMessage(EViewMessageType Type, int RelTick) const
@@ -1572,4 +1567,40 @@ const CRankGhost::SViewMessage *CRankGhost::FindLatestViewMessage(EViewMessageTy
 			return &*It;
 	}
 	return nullptr;
+}
+
+void CRankGhost::LoadCachedGhost()
+{
+	if(m_RunSwitch && GameClient()->m_Ghost.FreeSlots() == 0)
+	{
+		Fail(Localize("Rank ghost: some tees were not loaded (not enough ghost slots)"));
+		return;
+	}
+	bool HaveTimeline = false;
+	if(LoadGhostTarget(&HaveTimeline))
+	{
+		NotifyLoaded(m_ActiveEntry.m_Names.c_str(), m_ActiveEntry.m_Time.c_str());
+		// 旧版本缓存没有查看时间线：后台重放一次回放补齐
+		if(!HaveTimeline)
+			KickViewTimelineRebuild();
+		return;
+	}
+	if(Client()->GetCurrentMap()[0] != '\0' && str_comp_nocase(Client()->GetCurrentMap(), m_ActiveEntry.m_Map.c_str()) == 0)
+	{
+		// 地图已加载仍加载失败：缓存损坏，删掉后从回放重建
+		RemoveGhostCacheFiles(Storage(), m_aGhostStoragePath);
+		if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
+			StartParse();
+		else
+			StartDemoFetch();
+	}
+	else
+	{
+		m_RetryLoadPending = true;
+		m_RetryLoadDeadline = time_get() + time_freq() * 30;
+		m_RetryLoadNextAttempt = time_get() + time_freq() / 2;
+		// 等待地图属于终态：后续重试按 m_ActiveEntry 的地图名匹配
+		ClearPendingRequest();
+		m_PendingNotify = Localize("Rank ghost: replay converted, waiting for the map to load ...");
+	}
 }

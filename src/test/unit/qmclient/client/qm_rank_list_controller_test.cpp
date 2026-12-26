@@ -191,3 +191,92 @@ TEST(QmRankListController, RowActivationQueuesUncachedDownloadWhileTaskIsRunning
 	EXPECT_EQ(qmclient::rank_demo::ResolveRowActivation(true, false, true), qmclient::rank_demo::ERowActivation::NONE);
 	EXPECT_EQ(qmclient::rank_demo::ResolveRowActivation(true, true, true), qmclient::rank_demo::ERowActivation::NONE);
 }
+
+TEST(QmRankListController, TopRunsKeepHistoryAndGroupMembersWithoutMixingMaps)
+{
+	using namespace qmclient::rank_demo;
+	auto First = MakeEntry("a", "A", "12", 1);
+	auto Second = MakeEntry("b", "B", "13", 2);
+	Second.m_Rank = 2;
+	auto Other = Second;
+	Other.m_Demo = "c";
+	Other.m_Map = "Another";
+	auto Sixth = Second;
+	Sixth.m_Rank = 6;
+	Sixth.m_Demo = "d";
+	auto Old = First;
+	Old.m_Kept = true;
+	Old.m_Demo = "old";
+	std::vector<SEntry> vEntries{Other, Old, Second, First, Sixth, Second};
+	std::vector<SEntry> vRuns;
+	CollectRankEntries(vEntries, "Map", 1, vRuns, TOP_RANK);
+	ASSERT_EQ(vRuns.size(), 3u);
+	EXPECT_EQ(vRuns[0].m_Demo, "a");
+	EXPECT_EQ(vRuns[1].m_Demo, "b");
+	EXPECT_EQ(vRuns[2].m_Demo, "old");
+	CollectSearchEntries(vEntries, "Map", 1, vRuns, TOP_RANK);
+	EXPECT_EQ(vRuns.size(), 3u);
+}
+
+TEST(QmRankListController, ComparisonWrapsAndSkipsUnavailableReplays)
+{
+	using namespace qmclient::rank_demo;
+	auto A = MakeEntry("a", "A", "12", 1);
+	auto B = MakeEntry("b", "B", "13", 2);
+	auto C = MakeEntry("c", "C", "14", 3, "team");
+	B.m_HasGhosts = true;
+	std::vector<SEntry> vRuns{A, B, C};
+	EXPECT_EQ(AdjacentRun(vRuns, "a", 1), "c");
+	EXPECT_EQ(AdjacentRun(vRuns, "a", -1), "c");
+	EXPECT_EQ(AdjacentRun(vRuns, "c", 1), "a");
+	EXPECT_TRUE(AdjacentRun(vRuns, "missing", 1).empty());
+	vRuns.pop_back();
+	EXPECT_TRUE(AdjacentRun(vRuns, "a", 1).empty());
+}
+
+TEST(QmRankListController, CacheReusesEntriesUntilManifestQueryOrSortChanges)
+{
+	using namespace qmclient::rank_demo;
+	CListCache Cache;
+	SSortState Sort;
+	SListSelection Selection;
+	std::vector<SEntry> vSource{MakeEntry("a", "A", "12", 1), MakeEntry("b", "B", "13", 2)};
+	const auto &First = Cache.Get(vSource, 1, "Map", "", Sort, Selection);
+	ASSERT_EQ(First.m_vEntries.size(), 2u);
+	const auto *pRows = First.m_vEntries.data();
+	CommitListSelection(Selection, First.m_vEntries, 1);
+	const auto &Again = Cache.Get(vSource, 1, "Map", "", Sort, Selection);
+	EXPECT_EQ(Again.m_vEntries.data(), pRows);
+	EXPECT_EQ(Again.m_SelectedIndex, 1);
+	ToggleSort(Sort, ESortColumn::TIME);
+	EXPECT_EQ(Cache.Get(vSource, 1, "Map", "", Sort, Selection).m_SelectedIndex, 0);
+	EXPECT_TRUE(Cache.Get(vSource, 1, "Map", "elsewhere", Sort, Selection).m_vEntries.empty());
+	vSource.clear();
+	EXPECT_TRUE(Cache.Get(vSource, 2, "Map", "", Sort, Selection).m_vEntries.empty());
+}
+
+TEST(QmRankListController, FileStatusExpiresAndCannotLeakToAnotherMap)
+{
+	using namespace qmclient::rank_demo;
+	CListCache Cache;
+	std::vector<SEntry> vSource{MakeEntry("a", "A", "12", 1), MakeEntry("b", "B", "13", 2)};
+	vSource[1].m_Map = "Other";
+	Cache.Get(vSource, 1, "Map", "", {}, {});
+	int Reads = 0;
+	bool Cached = true;
+	const auto Probe = [&](const SEntry &Entry) {
+		++Reads;
+		return SReplayFiles{Cached, Entry.m_Demo == "a"};
+	};
+	EXPECT_TRUE(Cache.Files(0, 10, 5, Probe).m_Demo);
+	Cached = false;
+	EXPECT_TRUE(Cache.Files(0, 14, 5, Probe).m_Demo);
+	EXPECT_EQ(Reads, 1);
+	EXPECT_FALSE(Cache.Files(0, 15, 5, Probe).m_Demo);
+	Cached = true;
+	Cache.InvalidateFiles();
+	EXPECT_TRUE(Cache.Files(0, 16, 5, Probe).m_Demo);
+	Cache.Get(vSource, 1, "Other", "", {}, {});
+	EXPECT_FALSE(Cache.Files(0, 17, 5, Probe).m_Ghost);
+	EXPECT_EQ(Reads, 4);
+}

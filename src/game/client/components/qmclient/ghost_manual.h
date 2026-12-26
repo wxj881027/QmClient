@@ -12,6 +12,25 @@
 
 namespace qm_ghost_manual
 {
+	// 轨迹已经过时间线校验。取最后一个不晚于目标的样本，保留同 tick 多帧的顺序。
+	template<typename TPath>
+	int SeekIndex(const TPath &Path, int64_t Tick)
+	{
+		int First = 0;
+		int Last = Path.Size();
+		if(!Last)
+			return -1;
+		while(First < Last)
+		{
+			const int Middle = First + (Last - First) / 2;
+			if(Path.Get(Middle)->m_Tick <= Tick)
+				First = Middle + 1;
+			else
+				Last = Middle;
+		}
+		return First > 0 ? First - 1 : 0;
+	}
+
 	// 选择、时长和主轨采样先作为候选准备；分配失败不改动已发布的播放计划。
 	template<size_t Capacity, typename TAllocator = std::allocator<int>>
 	class CPlan

@@ -38,6 +38,7 @@ namespace qmclient::rank_demo
 		std::vector<int> m_vGhosts;
 		std::string m_Uuid;
 		std::string m_Rev;
+		bool m_Kept = false;
 	};
 
 	// 条目是否为 team 模式记录
@@ -126,6 +127,8 @@ namespace qmclient::rank_demo
 		if(!ReadInt(pRoot, "rank", Value) || Value <= 0 || Value > 9999)
 			return false;
 		Entry.m_Rank = static_cast<int>(Value);
+		const auto *pKept = Field(pRoot, "kept");
+		Entry.m_Kept = pKept && pKept->type == json_boolean && pKept->u.boolean;
 		if(ReadTime(pRoot, "time", Entry.m_Time) == false)
 			Entry.m_Time.clear();
 		if(ReadInt(pRoot, "cid", Value) && Value >= 0 && Value <= 63)
@@ -314,7 +317,9 @@ namespace qmclient::rank_demo
 	// （成员名并集、时间取最新），solo 在前、team 在后，各自按时间倒序。
 	// 同一地图经常同时存在 solo rank1 与 team rank1，且 team 成绩的每个
 	// 成员各有一条指向同一 demo 的记录。
-	inline void CollectRankEntries(const std::vector<SEntry> &Entries, const char *pMap, int Rank, std::vector<SEntry> &Out)
+	inline constexpr int TOP_RANK = 5;
+
+	inline void CollectRankEntries(const std::vector<SEntry> &Entries, const char *pMap, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
 	try
 	{
 		Out.clear();
@@ -324,7 +329,7 @@ namespace qmclient::rank_demo
 		std::map<std::string, size_t> DemoToIndex;
 		for(const SEntry &Entry : Entries)
 		{
-			if(Entry.m_Rank != Rank || str_comp_nocase(Entry.m_Map.c_str(), pMap) != 0)
+			if(Entry.m_Rank < Rank || Entry.m_Rank > std::max(Rank, LastRank) || str_comp_nocase(Entry.m_Map.c_str(), pMap) != 0)
 				continue;
 
 			auto It = DemoToIndex.find(Entry.m_Demo);
@@ -362,6 +367,10 @@ namespace qmclient::rank_demo
 			const bool RightTeam = IsTeamEntry(Right);
 			if(LeftTeam != RightTeam)
 				return !LeftTeam; // solo 在前
+			if(Left.m_Kept != Right.m_Kept)
+				return !Left.m_Kept;
+			if(Left.m_Rank != Right.m_Rank)
+				return Left.m_Rank < Right.m_Rank;
 			return Right.m_Ts < Left.m_Ts;
 		});
 	}
@@ -373,7 +382,7 @@ namespace qmclient::rank_demo
 	// 全清单搜索：按地图名子串（大小写不敏感）匹配指定名次的条目，按 demo 去重。
 	// 不在这里按展示条数提前退出：先收集全部匹配项，调用方排序后再截断，
 	// 否则表头排序只是清单前 N 条的局部排序。
-	inline void CollectSearchEntries(const std::vector<SEntry> &Entries, const char *pQuery, int Rank, std::vector<SEntry> &Out)
+	inline void CollectSearchEntries(const std::vector<SEntry> &Entries, const char *pQuery, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
 	try
 	{
 		Out.clear();
@@ -382,7 +391,7 @@ namespace qmclient::rank_demo
 		std::set<std::string> SeenDemos;
 		for(const SEntry &Entry : Entries)
 		{
-			if(Entry.m_Rank != Rank)
+			if(Entry.m_Rank < Rank || Entry.m_Rank > std::max(Rank, LastRank))
 				continue;
 			if(str_find_nocase(Entry.m_Map.c_str(), pQuery) == nullptr)
 				continue;

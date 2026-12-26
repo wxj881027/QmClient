@@ -1,10 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_RANK_GHOST_PARSE_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_RANK_GHOST_PARSE_H
 
-// rank_ghost 解析阶段的内部状态。
-// 只被 rank_ghost.cpp 与 rank_ghost_parse.cpp 使用，不进入公开头文件。
-// SParseContext 持有 demo 播放器与协议处理器，定义放这里是为了让两个
-// 翻译单元都能看到完整类型；解析函数与助手仍留在 rank_ghost_parse.cpp。
+// 后台任务独占播放器、协议处理器和临时文件，完成后由主线程接收轨迹和时间线。
 
 #include "rank_ghost.h"
 
@@ -12,6 +9,8 @@
 
 #include <engine/client/ghost.h>
 #include <engine/shared/demo.h>
+#include <engine/shared/demo_output.h>
+#include <engine/shared/jobs.h>
 #include <engine/shared/network.h>
 #include <engine/shared/protocol.h>
 #include <engine/shared/snapshot.h>
@@ -21,6 +20,7 @@
 
 #include <game/client/components/ghost.h>
 
+#include <atomic>
 #include <map>
 #include <memory>
 #include <vector>
@@ -28,7 +28,8 @@
 // 单个参与者的轨迹与外观（主选手与多轨模式下的其他 Tee 共用）
 struct STrackContext
 {
-	std::vector<CGhostCharacter> m_vPath;
+	qm_ghost_path::CChunkedPath<CGhostCharacter> m_Path;
+	std::string m_Filename;
 	CGhostSkin m_Skin{};
 	char m_aOwner[MAX_NAME_LENGTH] = "";
 	int m_Cid = -1;
@@ -75,8 +76,49 @@ struct SParseContext
 };
 
 // 头文件中前向声明的解析状态
-struct CRankGhost::SParseState
+struct CRankGhost::SParseState final : public IJob, private CDemoPlayer::IListener
 {
+	enum class EResult
+	{
+		INVALID,
+		LOAD_FAILED,
+		WRONG_MAP,
+		NO_TRACKS,
+		WRITE_FAILED,
+		SUCCESS,
+	};
+
+	IStorage *m_pStorage = nullptr;
+	std::shared_ptr<SDemoImport> m_pSourceOwner;
+	std::string m_Filename;
+	std::string m_GhostFilename;
+	std::string m_Owner;
+	std::string m_Map;
+	SHA256_DIGEST m_MapSha{};
+	unsigned m_MapCrc = 0;
+	bool m_MetadataOnly = false;
+	bool m_RebuildOnly = false;
+	std::atomic<int> m_Percent{0};
+	EResult m_Result = EResult::INVALID;
+	std::optional<IDemoPlayer::CInfo> m_Metadata;
+
+	SParseState() { Abortable(true); }
+	void Run() override;
+	void Decode();
+	void PrepareTracks();
+	void PrepareTimeline();
+	std::unique_ptr<demo_output::CTransaction> m_pTimeline;
+	std::string m_TimelinePath;
+	void OnDemoPlayerSnapshot(void *pData, int Size) override;
+	void OnDemoPlayerMessage(void *pData, int Size) override;
+	void RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int SwitchTeam);
+	void RecordViewMessage(int RelTick, EViewMessageType Type, const int *pData, int NumInts);
+	void RecordViewItems(const CSnapshot &Snapshot, int Tick);
+
+	std::vector<STrackContext *> m_vpTracks;
+	std::vector<std::unique_ptr<demo_output::CTransaction>> m_vpOutputs;
+	std::string m_GroupDir;
+	int m_TimeMs = 0;
 	SParseContext m_Context;
 	SRecordedWorld m_RecordedWorld;
 	std::vector<SViewEvent> m_vEvents;

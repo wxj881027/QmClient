@@ -268,3 +268,14 @@ TEST(QmGhostManualLifetime, DestroyingThePlanReleasesPublishedSamples)
 	}
 	EXPECT_EQ(Heap.m_Live, 0);
 }
+
+TEST(QmGhostManualSeek, KeepsLastEqualFrameAndClampsSparseEndpoints)
+{
+	STrack::SPath Path{{{10}, {20}, {20}, {40}}};
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(Path, -1), 0);
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(Path, 19), 0);
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(Path, 20), 2);
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(Path, 39), 2);
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(Path, std::numeric_limits<int64_t>::max()), 3);
+	EXPECT_EQ(qm_ghost_manual::SeekIndex(STrack::SPath{}, 0), -1);
+}

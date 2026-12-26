@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// Rank 1 列表每帧的交互状态：清单重排、搜索过滤、展示截断与选中项身份。
+// 地图回放列表的交互状态：清单重排、搜索过滤、展示截断与选中项身份。
 // 这些规则原先内联在菜单渲染函数里，无法脱离 CUi 验证；抽成纯模块后，
 // “排序后双击哪一条”“过滤后选中项跑到哪里”都能直接对照断言。
 
@@ -15,7 +15,7 @@ namespace qmclient::rank_demo
 {
 	struct SListSelection
 	{
-		// 选中项的身份：每帧重建后按 demo 名重新定位，而不是记住行号。
+		// 选中项的身份：列表重建后按 demo 名重新定位，而不是记住行号。
 		std::string m_Demo;
 		int m_Index = 0;
 	};
@@ -76,6 +76,92 @@ namespace qmclient::rank_demo
 		}
 		Selection.m_Demo = vEntries[SelectedIndex].m_Demo;
 		Selection.m_Index = SelectedIndex;
+	}
+
+	struct SReplayFiles
+	{
+		bool m_Demo = false;
+		bool m_Ghost = false;
+	};
+
+	// 只在可见集合或顺序变化时复制清单。普通选中变化只更新行号。
+	class CListCache
+	{
+		struct SRow
+		{
+			SReplayFiles m_Files;
+			int64_t m_Expires = 0;
+		};
+		std::vector<SRow> m_vRows;
+		SListSnapshot m_Snapshot;
+		uint64_t m_Generation = 0;
+		std::string m_Map;
+		std::string m_Query;
+		SSortState m_Sort;
+		bool m_Valid = false;
+
+	public:
+		const SListSnapshot &Get(const std::vector<SEntry> &vSource, uint64_t Generation, const char *pMap, const char *pQuery, const SSortState &Sort, const SListSelection &Selection)
+		{
+			if(m_Valid && m_Generation == Generation && m_Map == pMap && m_Query == pQuery &&
+				m_Sort.m_Column == Sort.m_Column && m_Sort.m_Descending == Sort.m_Descending)
+			{
+				m_Snapshot.m_SelectedIndex = std::clamp(Selection.m_Index, 0, std::max(0, (int)m_Snapshot.m_vEntries.size() - 1));
+				return m_Snapshot;
+			}
+			std::vector<SEntry> vRows;
+			if(*pQuery)
+				CollectSearchEntries(vSource, pQuery, 1, vRows, TOP_RANK);
+			else
+				CollectRankEntries(vSource, pMap, 1, vRows, TOP_RANK);
+			m_Snapshot = BuildRankListSnapshot(std::move(vRows), Sort, *pQuery ? 100 : 0, Selection);
+			m_vRows.assign(m_Snapshot.m_vEntries.size(), SRow{});
+			m_Generation = Generation;
+			m_Map = pMap;
+			m_Query = pQuery;
+			m_Sort = Sort;
+			m_Valid = true;
+			return m_Snapshot;
+		}
+
+		// 状态列与操作栏共用同一行的磁盘检查。刷新、排序或筛选会替换所有行。
+		template<typename TRead>
+		SReplayFiles Files(int Index, int64_t Now, int64_t Lifetime, TRead Read)
+		{
+			if(Index < 0 || static_cast<size_t>(Index) >= m_vRows.size())
+				return {};
+			auto &Row = m_vRows[Index];
+			if(Now >= Row.m_Expires)
+			{
+				Row.m_Files = Read(m_Snapshot.m_vEntries[Index]);
+				Row.m_Expires = Now + Lifetime;
+			}
+			return Row.m_Files;
+		}
+
+		void InvalidateFiles()
+		{
+			for(auto &Row : m_vRows)
+				Row.m_Expires = 0;
+		}
+	};
+
+	// 同图列表已按 demo 去重。跳过只能下载、没有可播放角色的记录。
+	inline std::string AdjacentRun(const std::vector<SEntry> &vRuns, const std::string &Current, int Direction)
+	{
+		const auto It = std::find_if(vRuns.begin(), vRuns.end(), [&](const SEntry &Entry) { return Entry.m_Demo == Current; });
+		if(It == vRuns.end())
+			return {};
+		const int Count = static_cast<int>(vRuns.size());
+		int Index = static_cast<int>(It - vRuns.begin());
+		for(int i = 1; i < Count; ++i)
+		{
+			Index = (Index + (Direction < 0 ? Count - 1 : 1)) % Count;
+			const auto &Run = vRuns[Index];
+			if(!Run.m_HasGhosts || !Run.m_vGhosts.empty())
+				return Run.m_Demo;
+		}
+		return {};
 	}
 
 	enum class ERowActivation
