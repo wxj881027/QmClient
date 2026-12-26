@@ -11,15 +11,27 @@ class CQmHookCollCandidates
 {
 	std::array<std::vector<int>, MAX_CLIENTS> m_aCandidates;
 	std::array<bool, MAX_CLIENTS> m_aReady = {};
+	bool m_TargetsReady = false;
 
 public:
-	void Reset() { m_aReady.fill(false); }
-	template<typename F>
-	const std::vector<int> &Get(int OwnId, F &&Eligible)
+	void Reset()
+	{
+		m_aReady.fill(false);
+		m_TargetsReady = false;
+	}
+
+	template<typename P, typename F>
+	const std::vector<int> &Get(int OwnId, P &&PrepareTargets, F &&Eligible)
 	{
 		auto &vCandidates = m_aCandidates[OwnId];
 		if(!m_aReady[OwnId])
 		{
+			// 一帧里可能没有任何提示线进入角色求交。首次查询时才准备所有人的位置。
+			if(!m_TargetsReady)
+			{
+				PrepareTargets();
+				m_TargetsReady = true;
+			}
 			vCandidates.clear();
 			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
 			{

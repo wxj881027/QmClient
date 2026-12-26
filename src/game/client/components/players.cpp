@@ -412,11 +412,6 @@ void CPlayers::RenderHookCollLine(
 	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsVolleyBall)
 		return;
 
-	CNetObj_Character Prev;
-	CNetObj_Character Player;
-	Prev = *pPrevChar;
-	Player = *pPlayerChar;
-
 	dbg_assert(in_range(ClientId, MAX_CLIENTS - 1), "invalid client id (%d)", ClientId);
 
 	if(!GameClient()->m_GameInfo.m_AllowHookColl)
@@ -429,7 +424,7 @@ void CPlayers::RenderHookCollLine(
 		return;
 #endif
 
-	bool Aim = (Player.m_PlayerFlags & PLAYERFLAG_AIM);
+	bool Aim = (pPlayerChar->m_PlayerFlags & PLAYERFLAG_AIM);
 	if(!Client()->ServerCapAnyPlayerFlag())
 	{
 		for(int i = 0; i < NUM_DUMMIES; i++)
@@ -469,10 +464,6 @@ void CPlayers::RenderHookCollLine(
 	if(Alpha <= 0.0f)
 		return;
 
-	float Intra = GameClient()->CharacterIntraTick(ClientId);
-	float Angle = GetPlayerTargetAngle(&Prev, &Player, ClientId, Intra);
-
-	vec2 Direction = direction(Angle);
 	vec2 Position = GameClient()->m_aClients[ClientId].m_RenderPos;
 
 	static constexpr float HOOK_START_DISTANCE = CCharacterCore::PhysicalSize() * 1.5f;
@@ -494,6 +485,9 @@ void CPlayers::RenderHookCollLine(
 	if(!m_HookCollVisibility.MayReachView(Position, HookLength, HookFireSpeed, ScreenRect.m_TopLeft, ScreenRect.m_BottomRight, LinePadding, g_Config.m_SvOldTeleportHook != 0))
 		return;
 
+	const float Intra = GameClient()->CharacterIntraTick(ClientId);
+	const float Angle = GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
+	const vec2 Direction = direction(Angle);
 	vec2 QuantizedDirection = Direction;
 	vec2 StartOffset = Direction * HOOK_START_DISTANCE;
 	vec2 BasePos = Position;
@@ -1975,18 +1969,18 @@ void CPlayers::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	// 刷新钩子碰撞线的目标缓存：IntersectCharacter 会被每秒模拟循环调用上万次，
-	// 必须在任何 RenderHookCollLine 之前完成（本帧内数据不变）。
-	GameClient()->UpdateHookCollTargets();
+	// 只失效本帧的提示线缓存，进入角色求交时再读取玩家数据。
+	GameClient()->m_HookCollCandidates.Reset();
 
 	// 练习参与者可能不在当前服务器快照里（服务器侧死亡、暂停或短暂离线），
 	// 但分支世界仍在模拟它。可用性以分支角色为准，否则画面上人会消失、碰撞体还在。
+	const bool PracticeWorld = GameClient()->m_FastPractice.PracticeWorldClockActive();
 	const auto IsRenderableClient = [&](int ClientId) {
 		return IsPlayerInfoAvailable(ClientId) ||
-		       GameClient()->m_FastPractice.ResolvePracticeCharacter(ClientId) != nullptr;
+		       (PracticeWorld && GameClient()->m_FastPractice.ResolvePracticeCharacter(ClientId) != nullptr);
 	};
 	const auto PracticeAttackTime = [&](int ClientId) -> std::optional<float> {
-		if(!GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
+		if(!PracticeWorld || !GameClient()->m_FastPractice.IsPracticeParticipant(ClientId))
 			return std::nullopt;
 		CCharacter *pPracticeChar = GameClient()->m_FastPractice.ResolvePracticeCharacter(ClientId);
 		const CCharacterCore *pPracticeCore = nullptr;

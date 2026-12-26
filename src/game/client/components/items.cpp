@@ -32,6 +32,7 @@
 #include <game/mapitems.h>
 
 #include <cmath>
+#include <optional>
 
 void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const CScreenRect &ScreenRect, int ViewTick)
 {
@@ -575,7 +576,7 @@ void CItems::OnRender()
 	// 练习期间拾取物以分支世界为唯一绘制源，避免“能捡到但看不见”。
 	// 抛射物与玩家激光同理：主世界 Tee 被隐藏后，快照里的散弹烟雾/爆炸与
 	// 激光仍会留在画面上，必须整组改由分支世界绘制。
-	const bool PracticeBranchWorld = !RenderingMini && GameClient()->m_FastPractice.PracticeWorldClockActive();
+	CGameWorld *pPracticeWorld = RenderingMini ? nullptr : GameClient()->m_FastPractice.PracticeLightWorld();
 	// 主世界/练习分支只读可玩画布；影子开关由 DrawMechanismWorld()
 	// 使用 m_RankGhost.ViewSwitchers() 和只读机关世界另行叠加。
 	auto &aPlayableSwitchers = GameClient()->PlayableSwitchers();
@@ -642,7 +643,7 @@ void CItems::OnRender()
 				continue;
 			RenderLaser(&Data, true);
 		}
-		if(!PracticeBranchWorld)
+		if(!pPracticeWorld)
 		{
 			CGameWorld::CEntityIterator PickupIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_PICKUP);
 			while(CPickup *pPickup = static_cast<CPickup *>(PickupIterator.Next()))
@@ -664,17 +665,16 @@ void CItems::OnRender()
 		}
 	}
 
-	// 旁观时 Predict() 为假，预测世界不属于练习分支；这里直接遍历分支世界
-	// 补画抛射物与参与者发射的激光，否则 Q 之后练习里的散弹会突然消失。
-	if(PracticeBranchWorld && !UsePredicted)
+	int PracticeTeam = PlayableSwitcherTeam;
+	if(pPracticeWorld)
 	{
-		if(CGameWorld *pPracticeWorld = GameClient()->m_FastPractice.PracticeLightWorld())
+		const int Team = GameClient()->m_FastPractice.PracticeSwitchTeam();
+		if(Team >= 0)
+			PracticeTeam = Team;
+		const auto &SwitcherStates = pPracticeWorld->Switchers();
+		// 旁观时 Predict() 为假，抛射物和参与者的激光直接从练习世界绘制。
+		if(!UsePredicted)
 		{
-			std::vector<SSwitchers> *pPracticeSwitchers = GameClient()->m_FastPractice.PracticeSwitchers();
-			const int PracticeTeam = GameClient()->m_FastPractice.PracticeSwitchTeam() >= 0 ?
-							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
-							 PlayableSwitcherTeam;
-			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
 			CGameWorld::CEntityIterator ProjectileIterator(pPracticeWorld, CGameWorld::ENTTYPE_PROJECTILE);
 			while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
 			{
@@ -696,39 +696,25 @@ void CItems::OnRender()
 				RenderLaser(&Data, true);
 			}
 		}
-	}
 
-	if(PracticeBranchWorld)
-	{
-		if(CGameWorld *pPracticeWorld = GameClient()->m_FastPractice.PracticeLightWorld())
+		CGameWorld::CEntityIterator PickupIterator(pPracticeWorld, CGameWorld::ENTTYPE_PICKUP);
+		while(CEntity *pEnt = PickupIterator.Next())
 		{
-			std::vector<SSwitchers> *pPracticeSwitchers = GameClient()->m_FastPractice.PracticeSwitchers();
-			const int PracticeTeam = GameClient()->m_FastPractice.PracticeSwitchTeam() >= 0 ?
-							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
-							 PlayableSwitcherTeam;
-			const std::vector<SSwitchers> &SwitcherStates = pPracticeSwitchers ? *pPracticeSwitchers : aPlayableSwitchers;
-			CGameWorld::CEntityIterator PickupIterator(pPracticeWorld, CGameWorld::ENTTYPE_PICKUP);
-			while(CEntity *pEnt = PickupIterator.Next())
-			{
-				auto *pPickup = (CPickup *)pEnt;
-				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pPickup->m_Number].m_aStatus[PracticeTeam] && BlinkingPickup)
-					continue;
+			auto *pPickup = (CPickup *)pEnt;
+			if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)SwitcherStates.size() && !SwitcherStates[pPickup->m_Number].m_aStatus[PracticeTeam] && BlinkingPickup)
+				continue;
 
-				CNetObj_Pickup Data{};
-				if(!pPickup->FillInfo(&Data))
-					continue;
-				if(!ScreenRectPickup.Inside(vec2(Data.m_X, Data.m_Y)))
-					continue;
-				RenderPickup(&Data, &Data, true, pPickup->Flags());
-			}
+			CNetObj_Pickup Data{};
+			if(!pPickup->FillInfo(&Data))
+				continue;
+			if(!ScreenRectPickup.Inside(vec2(Data.m_X, Data.m_Y)))
+				continue;
+			RenderPickup(&Data, &Data, true, pPickup->Flags());
 		}
 	}
 
 	// 练习分支重建的静态激光没有对应的服务器快照，必须由分支世界自己绘制，
 	// 否则走出网络裁剪范围后会出现看不见、却仍在冻结的机关。
-	std::vector<vec2> vPracticeLightHubs;
-	std::vector<vec2> vPracticeDoorHubs;
-	std::vector<vec2> vPracticeDraggerHubs;
 	// 机制视觉跟分支世界走，而不是跟预测开关走：旁观或服务器暂停时 Predict()
 	// 为假，但分支仍在推进碰撞，少画一束激光就会出现“看不见却被冻住”。
 	if(!RenderingMini)
@@ -738,19 +724,12 @@ void CItems::OnRender()
 				return;
 			const int ViewTick = IsViewWorld ? GameClient()->m_Ghost.ManualPlaybackTick() : -1;
 			const float Alpha = IsViewWorld ? 0.55f : 1.0f;
-			vPracticeLightHubs.reserve(64);
-			vPracticeDoorHubs.reserve(64);
-			vPracticeDraggerHubs.reserve(64);
 			CGameWorld::CEntityIterator LightIterator(pWorld, CGameWorld::ENTTYPE_LIGHT);
 			while(CEntity *pEnt = LightIterator.Next())
 			{
 				auto *pLight = dynamic_cast<CPracticeLight *>(pEnt);
 				if(pLight == nullptr)
 					continue;
-				// 查看世界是半透明叠加，不能登记到主世界/练习机关的去重表；
-				// 否则回放中关闭的机关会把仍在碰撞的实时机关一并从画面压掉。
-				if(!IsViewWorld)
-					vPracticeLightHubs.push_back(pLight->m_Pos);
 				const std::optional<CLaserData> Data = pLight->RenderData(Team);
 				if(!Data.has_value() || !IsLaserInside(*Data))
 					continue;
@@ -762,8 +741,6 @@ void CItems::OnRender()
 				auto *pDoor = dynamic_cast<CDoor *>(pEnt);
 				if(pDoor == nullptr)
 					continue;
-				if(!IsViewWorld)
-					vPracticeDoorHubs.push_back(pDoor->m_Pos);
 				const CLaserData Data = pDoor->RenderData(Team);
 				if(!IsLaserInside(Data))
 					continue;
@@ -775,8 +752,6 @@ void CItems::OnRender()
 				auto *pDragger = dynamic_cast<CDragger *>(pEnt);
 				if(pDragger == nullptr)
 					continue;
-				if(!IsViewWorld)
-					vPracticeDraggerHubs.push_back(pDragger->m_Pos);
 				std::optional<CLaserData> Data = pDragger->RenderData(Team);
 				if(!Data.has_value() || !IsLaserInside(*Data))
 					continue;
@@ -831,20 +806,21 @@ void CItems::OnRender()
 						     PlayableSwitcherTeam;
 			DrawMechanismWorld(pViewWorld, true, ViewTeam);
 		}
-		if(CGameWorld *pPracticeWorld = GameClient()->m_FastPractice.PracticeLightWorld())
-		{
-			const int PracticeTeam = GameClient()->m_FastPractice.PracticeSwitchTeam() >= 0 ?
-							 GameClient()->m_FastPractice.PracticeSwitchTeam() :
-							 PlayableSwitcherTeam;
+		if(pPracticeWorld)
 			DrawMechanismWorld(pPracticeWorld, false, PracticeTeam);
-		}
 	}
 
-	// showall 下同一帧可能包含数百个投射物。仅给当前绘制的世界建索引，
-	// 不跨预测、分身或小窗复用实体指针。少量物件仍走原有的线性查找。
+	// 练习分支已绘制全部拾取物、投射物和激光，主世界快照没有需要再比较或补画的物件。
+	if(pPracticeWorld)
+	{
+		RenderFlags();
+		return;
+	}
+
+	// 只有实际查找预测投射物时才建立本次绘制的索引。小窗和其他世界不共享实体指针。
 	auto &World = GameClient()->m_GameWorld;
 	const auto &vEntities = GameClient()->SnapEntities();
-	const CGameWorld::CProjectileIndex Projectiles(World, UsePredicted && !PracticeBranchWorld ? vEntities.size() : 0);
+	std::optional<CGameWorld::CProjectileIndex> Projectiles;
 
 	for(const CSnapEntities &Ent : vEntities)
 	{
@@ -854,9 +830,6 @@ void CItems::OnRender()
 
 		if(Item.m_Type == NETOBJTYPE_PROJECTILE || Item.m_Type == NETOBJTYPE_DDRACEPROJECTILE || Item.m_Type == NETOBJTYPE_DDNETPROJECTILE)
 		{
-			// 练习分支的抛射物由分支世界唯一绘制，快照抛射物属于主世界。
-			if(PracticeBranchWorld)
-				continue;
 			CProjectileData Data = ExtractProjectileInfo(Item.m_Type, pData, &GameClient()->m_GameWorld, pEntEx);
 			if(!Data.HasValidStart())
 				continue;
@@ -865,7 +838,9 @@ void CItems::OnRender()
 				continue;
 			if(UsePredicted)
 			{
-				if(auto *pProj = static_cast<CProjectile *>(World.FindMatch(Item.m_Id, Item.m_Type, pData, &Projectiles)))
+				if(!Projectiles)
+					Projectiles.emplace(World, vEntities.size());
+				if(auto *pProj = static_cast<CProjectile *>(World.FindMatch(Item.m_Id, Item.m_Type, pData, &*Projectiles)))
 				{
 					bool IsOtherTeam = GameClient()->IsOtherTeam(pProj->GetOwner());
 					if(pProj->m_LastRenderTick <= 0 && (pProj->m_Type != WEAPON_SHOTGUN || (!pProj->m_Freeze && !pProj->m_Explosive)) // skip ddrace shotgun bullets
@@ -884,8 +859,6 @@ void CItems::OnRender()
 		}
 		else if(Item.m_Type == NETOBJTYPE_PICKUP || Item.m_Type == NETOBJTYPE_DDNETPICKUP)
 		{
-			if(PracticeBranchWorld)
-				continue;
 			CPickupData Data = ExtractPickupInfo(Item.m_Type, pData, pEntEx);
 			if(!Data.HasValidPosition())
 				continue;
@@ -907,9 +880,6 @@ void CItems::OnRender()
 		}
 		else if(Item.m_Type == NETOBJTYPE_LASER || Item.m_Type == NETOBJTYPE_DDNETLASER)
 		{
-			// 主世界玩家发射的激光不能漏进分支画面。
-			if(PracticeBranchWorld)
-				continue;
 			CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, &World, pEntEx);
 			if(!IsLaserInside(Data))
 				continue;
@@ -962,44 +932,6 @@ void CItems::OnRender()
 			{
 				Data.m_StartTick = EntStartTick;
 			}
-
-			// 同一束静态激光已经由分支世界绘制，跳过快照副本避免双重曝光与相位错位。
-			bool PracticeDuplicate = false;
-			if(Data.m_Type == LASERTYPE_FREEZE && Data.m_Owner < 0)
-			{
-				for(const vec2 &Hub : vPracticeLightHubs)
-				{
-					if(QmPracticeLaserHubMatches(Data.m_To, Hub))
-					{
-						PracticeDuplicate = true;
-						break;
-					}
-				}
-			}
-			else if(Data.m_Type == LASERTYPE_DOOR && Data.m_Owner < 0)
-			{
-				for(const vec2 &Hub : vPracticeDoorHubs)
-				{
-					if(QmPracticeLaserHubMatches(Data.m_To, Hub))
-					{
-						PracticeDuplicate = true;
-						break;
-					}
-				}
-			}
-			else if(Data.m_Type == LASERTYPE_DRAGGER)
-			{
-				for(const vec2 &Hub : vPracticeDraggerHubs)
-				{
-					if(QmPracticeLaserHubMatches(Data.m_From, Hub))
-					{
-						PracticeDuplicate = true;
-						break;
-					}
-				}
-			}
-			if(PracticeDuplicate)
-				continue;
 
 			RenderLaser(&Data);
 		}

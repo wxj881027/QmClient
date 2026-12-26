@@ -7719,40 +7719,25 @@ vec2 CGameClient::HookCollTargetPosition(int ClientId, float Intra) const
 
 void CGameClient::UpdateHookCollTargets()
 {
-	m_HookCollCandidates.Reset();
 	m_HookCollSpatialIndex.Reset();
-	// 每渲染帧刷新一次：这些取值在两次 OnRender 之间不会变化，而模拟循环会重复读取上万次。
+	const bool PracticeWorld = m_FastPractice.PracticeWorldClockActive();
 	const float Intra = Client()->IntraGameTick(g_Config.m_ClDummy);
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		const CClientData &Data = m_aClients[i];
 		SHookCollTarget &Target = m_aHookCollTargets[i];
-		Target.m_Valid = Data.m_Active && m_Snap.m_aCharacters[i].m_Active;
 		Target.m_Super = Data.m_Super;
 		Target.m_Solo = Data.m_Solo;
 		Target.m_HookHitDisabled = Data.m_HookHitDisabled;
-		// 练习参与者不在服务器快照时间线上：位置取分支世界的渲染坐标，
-		// solo 取分支队伍状态。否则辅助线对着另一条时间线的位置做碰撞，
-		// 会从画面里紧挨着的分身身上直接穿过去，颜色也不会切到 Tee 命中色。
-		vec2 PracticePos;
-		bool PracticeSuper;
-		bool PracticeHookHitDisabled;
-		if(m_FastPractice.ResolvePracticeHookCollTarget(i, PracticePos, Target.m_Solo, PracticeSuper, PracticeHookHitDisabled))
+		if(PracticeWorld)
 		{
-			Target.m_Valid = true;
-			Target.m_Pos = PracticePos;
-			Target.m_Super = PracticeSuper;
-			Target.m_HookHitDisabled = PracticeHookHitDisabled;
+			// 练习只使用分支角色的渲染位置与队伍状态，不能回落到被裁掉的服务器角色。
+			Target.m_Valid = m_FastPractice.ResolvePracticeHookCollTarget(i, Target.m_Pos, Target.m_Solo, Target.m_Super, Target.m_HookHitDisabled);
 			continue;
 		}
-		// 分支世界裁剪了其他玩家：主世界快照里的 Tee 不在这条时间线上，
-		// 辅助线不能把它们当作可钩目标，否则会对着看不见/已裁掉的人停线变色。
-		if(m_FastPractice.PracticeWorldClockActive())
-		{
-			Target.m_Valid = false;
-			continue;
-		}
-		Target.m_Pos = HookCollTargetPosition(i, Intra);
+		Target.m_Valid = Data.m_Active && m_Snap.m_aCharacters[i].m_Active;
+		if(Target.m_Valid)
+			Target.m_Pos = HookCollTargetPosition(i, Intra);
 	}
 }
 
@@ -7760,7 +7745,7 @@ int CGameClient::IntersectCharacter(vec2 HookPos, vec2 NewPos, vec2 &NewPos2, in
 {
 	const SHookCollTarget &OwnTarget = m_aHookCollTargets[OwnId];
 
-	const auto &vCandidates = m_HookCollCandidates.Get(OwnId, [&](int Id) {
+	const auto &vCandidates = m_HookCollCandidates.Get(OwnId, [this] { UpdateHookCollTargets(); }, [&](int Id) {
 		const SHookCollTarget &Target = m_aHookCollTargets[Id];
 		if(!Target.m_Valid)
 			return false;
