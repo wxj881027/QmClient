@@ -18,9 +18,11 @@
 #include <game/mapitems.h>
 #include <game/mapitems_ex.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 
 using namespace std::chrono_literals;
 
@@ -122,6 +124,102 @@ namespace
 		Range.m_Y1 = std::min(Height, Range.m_Y1);
 		return !LimitWork || CanDrawImmediateTileRange(Range);
 	}
+
+	// 兼容渲染按原遍历顺序累积相同的采样区域。固定容量不随视口或地图放大。
+	class CImmediateTileBatch
+	{
+		IGraphics *m_pGraphics;
+		float m_Scale;
+		bool m_TextureArrays;
+		float m_Frac = 0.0f;
+		float m_Nudge = 0.0f;
+		int m_Index = -1;
+		int m_Flags = 0;
+		IGraphics::CQuadItem m_aQuads[128];
+		int m_Count = 0;
+
+		void Flush()
+		{
+			if(!m_Count)
+				return;
+			if(m_TextureArrays)
+				m_pGraphics->QuadsTex3DDrawTL(m_aQuads, m_Count);
+			else
+				m_pGraphics->QuadsDrawTL(m_aQuads, m_Count);
+			m_Count = 0;
+		}
+
+		void Select(int Index, int Flags)
+		{
+			Flush();
+			m_Index = Index;
+			m_Flags = Flags;
+			float U0 = 0.0f, V0 = 0.0f, U1 = 1.0f, V1 = 1.0f;
+			if(!m_TextureArrays)
+			{
+				// 旧图集保留像素边界与缩放相关的 mipmap 修正。
+				const int X = (Index % 16) * 64;
+				const int Y = (Index / 16) * 64;
+				U0 = m_Nudge + X / 1024.0f + m_Frac;
+				V0 = m_Nudge + Y / 1024.0f + m_Frac;
+				U1 = m_Nudge + (X + 63) / 1024.0f - m_Frac;
+				V1 = m_Nudge + (Y + 63) / 1024.0f - m_Frac;
+			}
+			if(Flags & TILEFLAG_XFLIP)
+				std::swap(U0, U1);
+			if(Flags & TILEFLAG_YFLIP)
+				std::swap(V0, V1);
+			const int Layer = m_TextureArrays ? Index : -1;
+			if(Flags & TILEFLAG_ROTATE)
+				m_pGraphics->QuadsSetSubsetFree(U0, V1, U0, V0, U1, V0, U1, V1, Layer);
+			else
+				m_pGraphics->QuadsSetSubsetFree(U0, V0, U1, V0, U1, V1, U0, V1, Layer);
+		}
+
+	public:
+		CImmediateTileBatch(IGraphics *pGraphics, float Scale, float ViewWidth, ColorRGBA Color) :
+			m_pGraphics(pGraphics),
+			m_Scale(Scale),
+			m_TextureArrays(pGraphics->HasTextureArraysSupport())
+		{
+			if(m_TextureArrays)
+				m_pGraphics->QuadsTex3DBegin();
+			else
+			{
+				const float FinalTileSize = Scale / ViewWidth * m_pGraphics->ScreenWidth();
+				const float FinalTilesetScale = FinalTileSize / (1024 / 32.0f);
+				m_Frac = (1.25f / 1024.0f) * (1 / FinalTilesetScale);
+				m_Nudge = (0.5f / 1024.0f) * (1 / FinalTilesetScale);
+				m_pGraphics->QuadsBegin();
+			}
+			m_pGraphics->SetColor(Color);
+		}
+
+		void SetColor(ColorRGBA Color)
+		{
+			Flush();
+			m_pGraphics->SetColor(Color);
+		}
+
+		void Add(int X, int Y, int Index, int Flags = 0)
+		{
+			Flags &= TILEFLAG_XFLIP | TILEFLAG_YFLIP | TILEFLAG_ROTATE;
+			if(Index != m_Index || Flags != m_Flags)
+				Select(Index, Flags);
+			m_aQuads[m_Count++] = IGraphics::CQuadItem(X * m_Scale, Y * m_Scale, m_Scale, m_Scale);
+			if(m_Count == (int)std::size(m_aQuads))
+				Flush();
+		}
+
+		void End()
+		{
+			Flush();
+			if(m_TextureArrays)
+				m_pGraphics->QuadsTex3DEnd();
+			else
+				m_pGraphics->QuadsEnd();
+		}
+	};
 }
 
 void CRenderMap::RenderTileRectangle(int RectX, int RectY, int RectW, int RectH,
@@ -134,89 +232,30 @@ void CRenderMap::RenderTileRectangle(int RectX, int RectY, int RectW, int RectH,
 	if(!Range || ((RenderFlags & TILERENDERFLAG_LIMIT_IMMEDIATE_WORK) && !CanDrawImmediateTileRange(*Range)))
 		return;
 
-	// calculate the final pixelsize for the tiles
-	float TilePixelSize = 1024 / 32.0f;
-	float FinalTileSize = Scale / (ScreenX1 - ScreenX0) * Graphics()->ScreenWidth();
-	float FinalTilesetScale = FinalTileSize / TilePixelSize;
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DBegin();
-	else
-		Graphics()->QuadsBegin();
-	Graphics()->SetColor(Color);
-
-	int StartY = Range->m_Y0;
-	int StartX = Range->m_X0;
-	int EndY = Range->m_Y1;
-	int EndX = Range->m_X1;
-
-	// adjust the texture shift according to mipmap level
-	float TexSize = 1024.0f;
-	float Frac = (1.25f / TexSize) * (1 / FinalTilesetScale);
-	float Nudge = (0.5f / TexSize) * (1 / FinalTilesetScale);
-
-	for(int y = StartY; y < EndY; y++)
+	CImmediateTileBatch Batch(Graphics(), Scale, ScreenX1 - ScreenX0, Color);
+	if(RenderFlags & LAYERRENDERFLAG_TRANSPARENT)
 	{
-		for(int x = StartX; x < EndX; x++)
+		const int InsideStart = std::clamp(RectX, Range->m_X0, Range->m_X1);
+		const int InsideEnd = (int)std::clamp<int64_t>((int64_t)RectX + RectW, InsideStart, Range->m_X1);
+		const auto DrawSpan = [&](int Start, int End, int Y, unsigned char Index) {
+			if(Index == 0)
+				return;
+			for(int x = Start; x < End; ++x)
+				Batch.Add(x, Y, Index);
+		};
+		for(int y = Range->m_Y0; y < Range->m_Y1; ++y)
 		{
-			unsigned char Index = (x >= RectX && x < RectX + RectW && y >= RectY && y < RectY + RectH) ? IndexIn : IndexOut;
-			if(Index)
+			if(y < RectY || y >= (int64_t)RectY + RectH || InsideStart == InsideEnd)
 			{
-				bool Render = false;
-				if(RenderFlags & LAYERRENDERFLAG_TRANSPARENT)
-					Render = true;
-
-				if(Render)
-				{
-					int tx = Index % 16;
-					int ty = Index / 16;
-					int Px0 = tx * (1024 / 16);
-					int Py0 = ty * (1024 / 16);
-					int Px1 = Px0 + (1024 / 16) - 1;
-					int Py1 = Py0 + (1024 / 16) - 1;
-
-					float x0 = Nudge + Px0 / TexSize + Frac;
-					float y0 = Nudge + Py0 / TexSize + Frac;
-					float x1 = Nudge + Px1 / TexSize - Frac;
-					float y1 = Nudge + Py0 / TexSize + Frac;
-					float x2 = Nudge + Px1 / TexSize - Frac;
-					float y2 = Nudge + Py1 / TexSize - Frac;
-					float x3 = Nudge + Px0 / TexSize + Frac;
-					float y3 = Nudge + Py1 / TexSize - Frac;
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						x0 = 0;
-						y0 = 0;
-						x1 = x0 + 1;
-						y1 = y0;
-						x2 = x0 + 1;
-						y2 = y0 + 1;
-						x3 = x0;
-						y3 = y0 + 1;
-					}
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3, Index);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsTex3DDrawTL(&QuadItem, 1);
-					}
-					else
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsDrawTL(&QuadItem, 1);
-					}
-				}
+				DrawSpan(Range->m_X0, Range->m_X1, y, IndexOut);
+				continue;
 			}
+			DrawSpan(Range->m_X0, InsideStart, y, IndexOut);
+			DrawSpan(InsideStart, InsideEnd, y, IndexIn);
+			DrawSpan(InsideEnd, Range->m_X1, y, IndexOut);
 		}
 	}
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DEnd();
-	else
-		Graphics()->QuadsEnd();
+	Batch.End();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
@@ -296,150 +335,27 @@ void CRenderMap::RenderTilemap(const CTile *pTiles, int w, int h, float Scale, C
 	if(!Range || !PrepareImmediateTilemapRange(*Range, w, h, RenderFlags))
 		return;
 
-	// calculate the final pixelsize for the tiles
-	float TilePixelSize = 1024 / 32.0f;
-	float FinalTileSize = Scale / (ScreenX1 - ScreenX0) * Graphics()->ScreenWidth();
-	float FinalTilesetScale = FinalTileSize / TilePixelSize;
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DBegin();
-	else
-		Graphics()->QuadsBegin();
-	Graphics()->SetColor(Color);
+	CImmediateTileBatch Batch(Graphics(), Scale, ScreenX1 - ScreenX0, Color);
 	const bool ColorOpaque = Color.a > 254.0f / 255.0f;
-
-	const int StartY = Range->m_Y0;
-	const int StartX = Range->m_X0;
-	const int EndY = Range->m_Y1;
-	const int EndX = Range->m_X1;
-
-	// adjust the texture shift according to mipmap level
-	float TexSize = 1024.0f;
-	float Frac = (1.25f / TexSize) * (1 / FinalTilesetScale);
-	float Nudge = (0.5f / TexSize) * (1 / FinalTilesetScale);
-
-	for(int y = StartY; y < EndY; y++)
+	for(int y = Range->m_Y0; y < Range->m_Y1; ++y)
 	{
-		for(int x = StartX; x < EndX; x++)
+		const size_t Row = static_cast<size_t>(ExtendTiles ? std::clamp(y, 0, h - 1) : y) * w;
+		for(int x = Range->m_X0; x < Range->m_X1; ++x)
 		{
-			int mx = x;
-			int my = y;
-
-			if(ExtendTiles)
+			const int MapX = ExtendTiles ? std::clamp(x, 0, w - 1) : x;
+			const auto &Tile = pTiles[Row + MapX];
+			if(Tile.m_Index)
 			{
-				if(mx < 0)
-					mx = 0;
-				if(mx >= w)
-					mx = w - 1;
-				if(my < 0)
-					my = 0;
-				if(my >= h)
-					my = h - 1;
-			}
-
-			int c = mx + my * w;
-
-			unsigned char Index = pTiles[c].m_Index;
-			if(Index)
-			{
-				if(pFilter && !pFilter(Index, pFilterUser))
+				if(pFilter && !pFilter(Tile.m_Index, pFilterUser))
 					continue;
-				unsigned char Flags = pTiles[c].m_Flags;
-
-				bool Render = false;
-				if(ColorOpaque && Flags & TILEFLAG_OPAQUE)
-				{
-					if(RenderFlags & LAYERRENDERFLAG_OPAQUE)
-						Render = true;
-				}
-				else
-				{
-					if(RenderFlags & LAYERRENDERFLAG_TRANSPARENT)
-						Render = true;
-				}
-
-				if(Render)
-				{
-					int tx = Index % 16;
-					int ty = Index / 16;
-					int Px0 = tx * (1024 / 16);
-					int Py0 = ty * (1024 / 16);
-					int Px1 = Px0 + (1024 / 16) - 1;
-					int Py1 = Py0 + (1024 / 16) - 1;
-
-					float x0 = Nudge + Px0 / TexSize + Frac;
-					float y0 = Nudge + Py0 / TexSize + Frac;
-					float x1 = Nudge + Px1 / TexSize - Frac;
-					float y1 = Nudge + Py0 / TexSize + Frac;
-					float x2 = Nudge + Px1 / TexSize - Frac;
-					float y2 = Nudge + Py1 / TexSize - Frac;
-					float x3 = Nudge + Px0 / TexSize + Frac;
-					float y3 = Nudge + Py1 / TexSize - Frac;
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						x0 = 0;
-						y0 = 0;
-						x1 = x0 + 1;
-						y1 = y0;
-						x2 = x0 + 1;
-						y2 = y0 + 1;
-						x3 = x0;
-						y3 = y0 + 1;
-					}
-
-					if(Flags & TILEFLAG_XFLIP)
-					{
-						x0 = x2;
-						x1 = x3;
-						x2 = x3;
-						x3 = x0;
-					}
-
-					if(Flags & TILEFLAG_YFLIP)
-					{
-						y0 = y3;
-						y2 = y1;
-						y3 = y1;
-						y1 = y0;
-					}
-
-					if(Flags & TILEFLAG_ROTATE)
-					{
-						float Tmp = x0;
-						x0 = x3;
-						x3 = x2;
-						x2 = x1;
-						x1 = Tmp;
-						Tmp = y0;
-						y0 = y3;
-						y3 = y2;
-						y2 = y1;
-						y1 = Tmp;
-					}
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3, Index);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsTex3DDrawTL(&QuadItem, 1);
-					}
-					else
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsDrawTL(&QuadItem, 1);
-					}
-				}
+				const bool Opaque = ColorOpaque && (Tile.m_Flags & TILEFLAG_OPAQUE);
+				if(RenderFlags & (Opaque ? LAYERRENDERFLAG_OPAQUE : LAYERRENDERFLAG_TRANSPARENT))
+					Batch.Add(x, y, Tile.m_Index, Tile.m_Flags);
 			}
-			x += std::min<int>(pTiles[c].m_Skip, EndX - x - 1);
+			x += std::min<int>(Tile.m_Skip, Range->m_X1 - x - 1);
 		}
 	}
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DEnd();
-	else
-		Graphics()->QuadsEnd();
+	Batch.End();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
@@ -695,106 +611,21 @@ void CRenderMap::RenderTelemap(const CTeleTile *pTele, int w, int h, float Scale
 	if(!Range || !PrepareImmediateTilemapRange(*Range, w, h, RenderFlags))
 		return;
 
-	// calculate the final pixelsize for the tiles
-	float TilePixelSize = 1024 / 32.0f;
-	float FinalTileSize = Scale / (ScreenX1 - ScreenX0) * Graphics()->ScreenWidth();
-	float FinalTilesetScale = FinalTileSize / TilePixelSize;
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DBegin();
-	else
-		Graphics()->QuadsBegin();
-	Graphics()->SetColor(Color);
-
-	const int StartY = Range->m_Y0;
-	const int StartX = Range->m_X0;
-	const int EndY = Range->m_Y1;
-	const int EndX = Range->m_X1;
-
-	// adjust the texture shift according to mipmap level
-	float TexSize = 1024.0f;
-	float Frac = (1.25f / TexSize) * (1 / FinalTilesetScale);
-	float Nudge = (0.5f / TexSize) * (1 / FinalTilesetScale);
-
-	for(int y = StartY; y < EndY; y++)
-		for(int x = StartX; x < EndX; x++)
+	CImmediateTileBatch Batch(Graphics(), Scale, ScreenX1 - ScreenX0, Color);
+	for(int y = Range->m_Y0; y < Range->m_Y1; ++y)
+	{
+		const size_t Row = static_cast<size_t>(ExtendTiles ? std::clamp(y, 0, h - 1) : y) * w;
+		for(int x = Range->m_X0; x < Range->m_X1; ++x)
 		{
-			int mx = x;
-			int my = y;
-
-			if(ExtendTiles)
-			{
-				if(mx < 0)
-					mx = 0;
-				if(mx >= w)
-					mx = w - 1;
-				if(my < 0)
-					my = 0;
-				if(my >= h)
-					my = h - 1;
-			}
-
-			int c = mx + my * w;
-
-			unsigned char Index = pTele[c].m_Type;
-			if(Index)
-			{
-				if(pFilter && !pFilter(Index, pFilterUser))
-					continue;
-				bool Render = false;
-				if(RenderFlags & LAYERRENDERFLAG_TRANSPARENT)
-					Render = true;
-
-				if(Render)
-				{
-					int tx = Index % 16;
-					int ty = Index / 16;
-					int Px0 = tx * (1024 / 16);
-					int Py0 = ty * (1024 / 16);
-					int Px1 = Px0 + (1024 / 16) - 1;
-					int Py1 = Py0 + (1024 / 16) - 1;
-
-					float x0 = Nudge + Px0 / TexSize + Frac;
-					float y0 = Nudge + Py0 / TexSize + Frac;
-					float x1 = Nudge + Px1 / TexSize - Frac;
-					float y1 = Nudge + Py0 / TexSize + Frac;
-					float x2 = Nudge + Px1 / TexSize - Frac;
-					float y2 = Nudge + Py1 / TexSize - Frac;
-					float x3 = Nudge + Px0 / TexSize + Frac;
-					float y3 = Nudge + Py1 / TexSize - Frac;
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						x0 = 0;
-						y0 = 0;
-						x1 = x0 + 1;
-						y1 = y0;
-						x2 = x0 + 1;
-						y2 = y0 + 1;
-						x3 = x0;
-						y3 = y0 + 1;
-					}
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3, Index);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsTex3DDrawTL(&QuadItem, 1);
-					}
-					else
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsDrawTL(&QuadItem, 1);
-					}
-				}
-			}
+			const int MapX = ExtendTiles ? std::clamp(x, 0, w - 1) : x;
+			const auto &Tile = pTele[Row + MapX];
+			if(!Tile.m_Type || (pFilter && !pFilter(Tile.m_Type, pFilterUser)))
+				continue;
+			if(RenderFlags & LAYERRENDERFLAG_TRANSPARENT)
+				Batch.Add(x, y, Tile.m_Type);
 		}
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DEnd();
-	else
-		Graphics()->QuadsEnd();
+	}
+	Batch.End();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
@@ -807,149 +638,22 @@ void CRenderMap::RenderSwitchmap(const CSwitchTile *pSwitchTile, int w, int h, f
 	if(!Range || !PrepareImmediateTilemapRange(*Range, w, h, RenderFlags))
 		return;
 
-	// calculate the final pixelsize for the tiles
-	float TilePixelSize = 1024 / 32.0f;
-	float FinalTileSize = Scale / (ScreenX1 - ScreenX0) * Graphics()->ScreenWidth();
-	float FinalTilesetScale = FinalTileSize / TilePixelSize;
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DBegin();
-	else
-		Graphics()->QuadsBegin();
-	Graphics()->SetColor(Color);
-
-	const int StartY = Range->m_Y0;
-	const int StartX = Range->m_X0;
-	const int EndY = Range->m_Y1;
-	const int EndX = Range->m_X1;
-
-	// adjust the texture shift according to mipmap level
-	float TexSize = 1024.0f;
-	float Frac = (1.25f / TexSize) * (1 / FinalTilesetScale);
-	float Nudge = (0.5f / TexSize) * (1 / FinalTilesetScale);
-
-	for(int y = StartY; y < EndY; y++)
-		for(int x = StartX; x < EndX; x++)
+	CImmediateTileBatch Batch(Graphics(), Scale, ScreenX1 - ScreenX0, Color);
+	for(int y = Range->m_Y0; y < Range->m_Y1; ++y)
+	{
+		const size_t Row = static_cast<size_t>(ExtendTiles ? std::clamp(y, 0, h - 1) : y) * w;
+		for(int x = Range->m_X0; x < Range->m_X1; ++x)
 		{
-			int mx = x;
-			int my = y;
-
-			if(ExtendTiles)
-			{
-				if(mx < 0)
-					mx = 0;
-				if(mx >= w)
-					mx = w - 1;
-				if(my < 0)
-					my = 0;
-				if(my >= h)
-					my = h - 1;
-			}
-
-			int c = mx + my * w;
-
-			unsigned char Index = pSwitchTile[c].m_Type;
-			if(Index)
-			{
-				if(pFilter && !pFilter(Index, pFilterUser))
-					continue;
-				if(Index == TILE_SWITCHTIMEDOPEN)
-					Index = 8;
-
-				unsigned char Flags = pSwitchTile[c].m_Flags;
-
-				bool Render = false;
-				if(Flags & TILEFLAG_OPAQUE)
-				{
-					if(RenderFlags & LAYERRENDERFLAG_OPAQUE)
-						Render = true;
-				}
-				else
-				{
-					if(RenderFlags & LAYERRENDERFLAG_TRANSPARENT)
-						Render = true;
-				}
-
-				if(Render)
-				{
-					int tx = Index % 16;
-					int ty = Index / 16;
-					int Px0 = tx * (1024 / 16);
-					int Py0 = ty * (1024 / 16);
-					int Px1 = Px0 + (1024 / 16) - 1;
-					int Py1 = Py0 + (1024 / 16) - 1;
-
-					float x0 = Nudge + Px0 / TexSize + Frac;
-					float y0 = Nudge + Py0 / TexSize + Frac;
-					float x1 = Nudge + Px1 / TexSize - Frac;
-					float y1 = Nudge + Py0 / TexSize + Frac;
-					float x2 = Nudge + Px1 / TexSize - Frac;
-					float y2 = Nudge + Py1 / TexSize - Frac;
-					float x3 = Nudge + Px0 / TexSize + Frac;
-					float y3 = Nudge + Py1 / TexSize - Frac;
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						x0 = 0;
-						y0 = 0;
-						x1 = x0 + 1;
-						y1 = y0;
-						x2 = x0 + 1;
-						y2 = y0 + 1;
-						x3 = x0;
-						y3 = y0 + 1;
-					}
-
-					if(Flags & TILEFLAG_XFLIP)
-					{
-						x0 = x2;
-						x1 = x3;
-						x2 = x3;
-						x3 = x0;
-					}
-
-					if(Flags & TILEFLAG_YFLIP)
-					{
-						y0 = y3;
-						y2 = y1;
-						y3 = y1;
-						y1 = y0;
-					}
-
-					if(Flags & TILEFLAG_ROTATE)
-					{
-						float Tmp = x0;
-						x0 = x3;
-						x3 = x2;
-						x2 = x1;
-						x1 = Tmp;
-						Tmp = y0;
-						y0 = y3;
-						y3 = y2;
-						y2 = y1;
-						y1 = Tmp;
-					}
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3, Index);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsTex3DDrawTL(&QuadItem, 1);
-					}
-					else
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsDrawTL(&QuadItem, 1);
-					}
-				}
-			}
+			const int MapX = ExtendTiles ? std::clamp(x, 0, w - 1) : x;
+			const auto &Tile = pSwitchTile[Row + MapX];
+			if(!Tile.m_Type || (pFilter && !pFilter(Tile.m_Type, pFilterUser)))
+				continue;
+			const bool Opaque = (Tile.m_Flags & TILEFLAG_OPAQUE) != 0;
+			if(RenderFlags & (Opaque ? LAYERRENDERFLAG_OPAQUE : LAYERRENDERFLAG_TRANSPARENT))
+				Batch.Add(x, y, Tile.m_Type == TILE_SWITCHTIMEDOPEN ? 8 : Tile.m_Type, Tile.m_Flags);
 		}
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DEnd();
-	else
-		Graphics()->QuadsEnd();
+	}
+	Batch.End();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
@@ -962,113 +666,32 @@ void CRenderMap::RenderTunemap(const CTuneTile *pTune, int w, int h, float Scale
 	if(!Range || !PrepareImmediateTilemapRange(*Range, w, h, RenderFlags))
 		return;
 
-	// calculate the final pixelsize for the tiles
-	float TilePixelSize = 1024 / 32.0f;
-	float FinalTileSize = Scale / (ScreenX1 - ScreenX0) * Graphics()->ScreenWidth();
-	float FinalTilesetScale = FinalTileSize / TilePixelSize;
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DBegin();
-	else
-		Graphics()->QuadsBegin();
-	Graphics()->SetColor(Color);
-
-	const int StartY = Range->m_Y0;
-	const int StartX = Range->m_X0;
-	const int EndY = Range->m_Y1;
-	const int EndX = Range->m_X1;
-
-	// adjust the texture shift according to mipmap level
-	float TexSize = 1024.0f;
-	float Frac = (1.25f / TexSize) * (1 / FinalTilesetScale);
-	float Nudge = (0.5f / TexSize) * (1 / FinalTilesetScale);
-
-	for(int y = StartY; y < EndY; y++)
-		for(int x = StartX; x < EndX; x++)
+	CImmediateTileBatch Batch(Graphics(), Scale, ScreenX1 - ScreenX0, Color);
+	uint8_t Number = 0;
+	for(int y = Range->m_Y0; y < Range->m_Y1; ++y)
+	{
+		const size_t Row = static_cast<size_t>(ExtendTiles ? std::clamp(y, 0, h - 1) : y) * w;
+		for(int x = Range->m_X0; x < Range->m_X1; ++x)
 		{
-			int mx = x;
-			int my = y;
-
-			if(ExtendTiles)
+			const int MapX = ExtendTiles ? std::clamp(x, 0, w - 1) : x;
+			const auto &Tile = pTune[Row + MapX];
+			if(!Tile.m_Type || !(RenderFlags & LAYERRENDERFLAG_TRANSPARENT))
+				continue;
+			if(pTuneColorMapper && Number != Tile.m_Number)
 			{
-				if(mx < 0)
-					mx = 0;
-				if(mx >= w)
-					mx = w - 1;
-				if(my < 0)
-					my = 0;
-				if(my >= h)
-					my = h - 1;
-			}
-
-			int c = mx + my * w;
-
-			const unsigned char Index = pTune[c].m_Type;
-			if(Index)
-			{
-				bool Render = false;
-				if(RenderFlags & LAYERRENDERFLAG_TRANSPARENT)
-					Render = true;
-
-				if(Render)
+				Number = Tile.m_Number;
+				if(Number == 0)
+					Batch.SetColor(Color);
+				else
 				{
-					const unsigned char Number = pTune[c].m_Number;
-					if(Number == 0 || pTuneColorMapper == nullptr)
-						Graphics()->SetColor(Color);
-					else
-					{
-						const uint8_t ColorIndex = pTuneColorMapper->TuneNumberToColorIndex(Number);
-						Graphics()->SetColor(pTuneColorMapper->TuneColorIndexToColor(ColorIndex).Multiply(Color));
-					}
-
-					int tx = Index % 16;
-					int ty = Index / 16;
-					int Px0 = tx * (1024 / 16);
-					int Py0 = ty * (1024 / 16);
-					int Px1 = Px0 + (1024 / 16) - 1;
-					int Py1 = Py0 + (1024 / 16) - 1;
-
-					float x0 = Nudge + Px0 / TexSize + Frac;
-					float y0 = Nudge + Py0 / TexSize + Frac;
-					float x1 = Nudge + Px1 / TexSize - Frac;
-					float y1 = Nudge + Py0 / TexSize + Frac;
-					float x2 = Nudge + Px1 / TexSize - Frac;
-					float y2 = Nudge + Py1 / TexSize - Frac;
-					float x3 = Nudge + Px0 / TexSize + Frac;
-					float y3 = Nudge + Py1 / TexSize - Frac;
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						x0 = 0;
-						y0 = 0;
-						x1 = x0 + 1;
-						y1 = y0;
-						x2 = x0 + 1;
-						y2 = y0 + 1;
-						x3 = x0;
-						y3 = y0 + 1;
-					}
-
-					if(Graphics()->HasTextureArraysSupport())
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3, Index);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsTex3DDrawTL(&QuadItem, 1);
-					}
-					else
-					{
-						Graphics()->QuadsSetSubsetFree(x0, y0, x1, y1, x2, y2, x3, y3);
-						IGraphics::CQuadItem QuadItem(x * Scale, y * Scale, Scale, Scale);
-						Graphics()->QuadsDrawTL(&QuadItem, 1);
-					}
+					const uint8_t ColorIndex = pTuneColorMapper->TuneNumberToColorIndex(Number);
+					Batch.SetColor(pTuneColorMapper->TuneColorIndexToColor(ColorIndex).Multiply(Color));
 				}
 			}
+			Batch.Add(x, y, Tile.m_Type);
 		}
-
-	if(Graphics()->HasTextureArraysSupport())
-		Graphics()->QuadsTex3DEnd();
-	else
-		Graphics()->QuadsEnd();
+	}
+	Batch.End();
 	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
 }
 
