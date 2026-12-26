@@ -985,6 +985,11 @@ TEST_F(CGraphicsFrontendTest, BufferedSpritesMeasureRadiansAroundTheSelectedQuad
 	m_Probe.m_HasQuadContainers = true;
 	ASSERT_EQ(m_pGraphics->Init(), 0);
 	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	screenshot_save::COwnedImage Image(MakePixel());
+	ASSERT_NE(Image.Image().m_pData, nullptr);
+	auto Texture = Graphics.LoadTextureRaw(Image.Image(), 0);
+	ASSERT_TRUE(Texture.IsValid());
+	Graphics.TextureSet(Texture);
 	Graphics.MapScreen(0, 0, 128, 128);
 	Graphics.SetColor(1, 1, 1, 1);
 	Graphics.QuadsSetSubset(0, 0, 1, 1);
@@ -1026,7 +1031,53 @@ TEST_F(CGraphicsFrontendTest, BufferedSpritesMeasureRadiansAroundTheSelectedQuad
 	pCmd = pCmd->m_pNext;
 	ASSERT_NE(pCmd, nullptr);
 	ASSERT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_SPRITE_MULTIPLE);
-	EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple *>(pCmd)->m_Center, vec2(6, 6));
+	const auto *pBatch = static_cast<const CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple *>(pCmd);
+	EXPECT_EQ(pBatch->m_Center, vec2(6, 6));
+	EXPECT_EQ(pBatch->m_State.m_Texture, Texture.Id());
+	EXPECT_EQ(pBatch->m_DrawCount, 3u);
+	Graphics.TextureClear();
+	Graphics.UnloadTexture(&Texture);
+	Graphics.DeleteQuadContainer(Container);
+}
+
+TEST_F(CGraphicsFrontendTest, BufferedSpritesWithoutTextureKeepTransformsAndRestoreRotation)
+{
+	m_Probe.m_HasQuadContainers = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.MapScreen(0, 0, 128, 128);
+	Graphics.SetColor(1, 1, 1, 1);
+	Graphics.QuadsSetSubset(0, 0, 1, 1);
+	int Container = Graphics.CreateQuadContainer();
+	const IGraphics::CQuadItem Item(-4, -2, 8, 4);
+	ASSERT_EQ(Graphics.QuadContainerAddQuads(Container, &Item, 1), 0);
+	m_pGraphics->Swap();
+
+	// 启动时激光预览可能先于滑轮贴图就绪。零缩放实例不产生可见图元。
+	Graphics.TextureClear();
+	Graphics.QuadsSetRotation(0.25f);
+	IGraphics::SRenderSpriteInfo aSprites[] = {
+		{{16, 24}, 1, 0}, {{20, 20}, 0, 1}, {{48, 64}, -2, pi / 2}};
+	Graphics.RenderQuadContainerAsSpriteMultiple(Container, 0, 3, aSprites);
+	Graphics.RenderQuadContainerAsSprite(Container, 0, 0, 0);
+	m_pGraphics->Swap();
+
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	const auto *pCmd = m_Probe.m_pSubmitted->Head();
+	const vec2 aOrigins[] = {{-16, -24}, {24, 32}, {0, 0}};
+	const float aAngles[] = {0, pi / 2, 0.25f};
+	for(size_t i = 0; i < std::size(aOrigins); ++i)
+	{
+		ASSERT_NE(pCmd, nullptr);
+		ASSERT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_EX);
+		const auto *pDraw = static_cast<const CCommandBuffer::SCommand_RenderQuadContainerEx *>(pCmd);
+		EXPECT_EQ(pDraw->m_State.m_Texture, -1);
+		EXPECT_EQ(pDraw->m_State.m_ScreenTL, aOrigins[i]);
+		EXPECT_EQ(pDraw->m_Rotation, aAngles[i]);
+		pCmd = pCmd->m_pNext;
+	}
+	ASSERT_NE(pCmd, nullptr);
+	EXPECT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_SWAP);
 	Graphics.DeleteQuadContainer(Container);
 }
 
