@@ -32,6 +32,16 @@ TEST(QmGoresMode, MovingWaterTilesRequireAxiomOrGoresContext)
 	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles(nullptr, nullptr, nullptr, nullptr));
 }
 
+TEST(QmGoresMode, DirectAxiomConnectionRequiresAnExplicitGameTypeWithoutCommunity)
+{
+	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("AXRace", "", nullptr, nullptr));
+	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("", "axiom", "", ""));
+	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("AXRace", "", "ddnet", "DDNet"));
+	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("Race", "Other AXRace", nullptr, nullptr));
+	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("NotGores", "", "notaxiom", ""));
+	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("DDNet [GORES]", "", "", ""));
+}
+
 TEST(QmGoresMode, LinkedFastInputTemporarilyOverridesAndRestoresThePreviousValue)
 {
 	SQmFocusConfigOverrideState State;

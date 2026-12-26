@@ -70,6 +70,7 @@ public:
 	double QmAxiomQuadTime() const { return m_QmAxiomQuadTime; }
 	int GetQmAxiomQuadTile(vec2 Pos) const;
 	bool HasQmAxiomQuadTile(vec2 Pos, int Tile) const;
+	bool HasQmAxiomQuadPenalty(vec2 Pos) const;
 	std::vector<int> GetQmAxiomQuadTiles(vec2 Pos) const;
 	int GetQmAxiomQuadTuneZone(vec2 Pos) const;
 	bool FindQmAxiomHookAnchor(vec2 Pos, int *pQuadIndex, vec2 *pLocalPos) const;

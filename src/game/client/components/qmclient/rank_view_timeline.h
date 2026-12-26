@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -24,6 +25,36 @@ namespace qmclient::rank_ghost
 	// 缺失队伍按 -1 处理，回放时回落到查看者当前队伍（旧行为）。
 	inline constexpr char LEGACY_VIEW_TIMELINE_MAGIC[8] = {'Q', 'M', 'G', 'H', 'E', 'V', 'T', '2'};
 	inline constexpr int64_t MAX_TIMELINE_BYTES = 128 * 1024 * 1024;
+
+	// 只保存源录像里发生过的回合变化，不改已有时间线缓存的磁盘布局。
+	class CViewRoundStarts
+	{
+		struct SChange
+		{
+			int m_Tick;
+			int m_RoundStart;
+		};
+		std::vector<SChange> m_vChanges;
+
+	public:
+		void Record(int Tick, int RoundStart)
+		{
+			// 异常录像可能逐帧变更起点。可选的水域记录达到上限后不影响原有回放。
+			if(Bytes() >= MAX_TIMELINE_BYTES)
+				return;
+			if(m_vChanges.empty() || (Tick > m_vChanges.back().m_Tick && RoundStart != m_vChanges.back().m_RoundStart))
+				m_vChanges.push_back({Tick, RoundStart});
+		}
+
+		int At(int Tick, int Fallback) const
+		{
+			const auto Next = std::upper_bound(m_vChanges.begin(), m_vChanges.end(), Tick,
+				[](int Target, const SChange &Change) { return Target < Change.m_Tick; });
+			return Next == m_vChanges.begin() ? Fallback : std::prev(Next)->m_RoundStart;
+		}
+
+		size_t Bytes() const { return m_vChanges.size() * sizeof(SChange); }
+	};
 
 	struct SViewEvent
 	{

@@ -44,3 +44,17 @@ TEST(EnvelopeStateTime, OutOfRangeNanosecondSumDoesNotProduceASample)
 {
 	EXPECT_FALSE(EnvelopeStateTime::OnlineSampleTime(std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), std::numeric_limits<int>::max() - 1, 4.6e11, false, 0));
 }
+
+TEST(EnvelopeStateTime, MovingWaterTracksFractionalFastInputOnlyOnPredictedTicks)
+{
+	EXPECT_NEAR(EnvelopeStateTime::MovingQuadSeconds(100, 112, 108, 0.25, true, 15), 0.240, 1e-9);
+	EXPECT_NEAR(EnvelopeStateTime::MovingQuadSeconds(100, 112, 108, 0.25, false, 15), 0.180, 1e-9);
+	EXPECT_NEAR(EnvelopeStateTime::MovingQuadSeconds(100, 108, 0, 0.5, true, 0), 0.150, 1e-9);
+}
+
+TEST(EnvelopeStateTime, GhostWaterUsesSourceRoundAndStartOfPlaybackTick)
+{
+	EXPECT_DOUBLE_EQ(EnvelopeStateTime::GhostQuadSeconds(32000, 32011, 0.25), 0.225);
+	EXPECT_DOUBLE_EQ(EnvelopeStateTime::GhostQuadSeconds(32000, 32000, 0.0), 0.0);
+	EXPECT_DOUBLE_EQ(EnvelopeStateTime::GhostQuadSeconds(0, 100, 0.5), 2.01);
+}

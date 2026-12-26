@@ -307,6 +307,11 @@ bool CCollision::HasQmAxiomQuadTile(vec2 Pos, int Tile) const
 	return m_pQmAxiomQuads && m_pQmAxiomQuads->HasTile(Pos, Tile);
 }
 
+bool CCollision::HasQmAxiomQuadPenalty(vec2 Pos) const
+{
+	return m_pQmAxiomQuads && m_pQmAxiomQuads->HasPenalty(Pos);
+}
+
 std::vector<int> CCollision::GetQmAxiomQuadTiles(vec2 Pos) const
 {
 	return m_pQmAxiomQuads ? m_pQmAxiomQuads->TilesAt(Pos) : std::vector<int>{};
