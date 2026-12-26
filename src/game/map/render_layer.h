@@ -75,6 +75,12 @@ public:
 	CClipRegion(float X, float Y, float Width, float Height) :
 		m_X(X), m_Y(Y), m_Width(Width), m_Height(Height) {}
 
+	bool Intersects(const CScreenRect &Screen) const
+	{
+		return m_X + m_Width >= Screen.m_TopLeft.x && m_X <= Screen.m_BottomRight.x &&
+		       m_Y + m_Height >= Screen.m_TopLeft.y && m_Y <= Screen.m_BottomRight.y;
+	}
+
 	float m_X;
 	float m_Y;
 	float m_Width;
@@ -310,6 +316,8 @@ protected:
 		void Unload();
 
 		int m_QuadNum;
+		// 非分组批次在提交时复制数据，整层只需保留最大一批的暂存空间。
+		std::vector<SQuadRenderInfo> m_vQuadRenderInfo;
 		int m_BufferContainerIndex;
 		// container 创建失败时仍保留 BO，只有删除返回后才清除身份。
 		int m_BufferObjectIndex;
@@ -336,11 +344,12 @@ protected:
 		int m_ColorEnv;
 		int m_ColorEnvOffset;
 
-		std::vector<SQuadRenderInfo> m_vQuadRenderInfo;
+		// 大型静态组保留分段的原始坐标边界，可以剔除完全在视口外的首尾段。
+		std::vector<CScreenRect> m_vStaticBounds;
 		std::optional<CClipRegion> m_ClipRegion;
 	};
 	CMapLoadTask CalculateClipping(CQuadCluster &QuadCluster);
-	CMapLoadTask CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
+	CMapLoadTask CalculateQuadClipping(CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
 
 	std::vector<CQuadCluster> m_vQuadClusters;
 	const CQuad *m_pQuads = nullptr;

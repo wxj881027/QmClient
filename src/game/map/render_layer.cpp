@@ -299,18 +299,7 @@ void CRenderLayer::UseTexture(IGraphics::CTextureHandle TextureHandle)
 
 bool CRenderLayer::IsVisibleInClipRegion(const std::optional<CClipRegion> &ClipRegion) const
 {
-	// always show unclipped regions
-	if(!ClipRegion.has_value())
-		return true;
-
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	float Left = ClipRegion->m_X;
-	float Top = ClipRegion->m_Y;
-	float Right = ClipRegion->m_X + ClipRegion->m_Width;
-	float Bottom = ClipRegion->m_Y + ClipRegion->m_Height;
-
-	return Right >= ScreenX0 && Left <= ScreenX1 && Bottom >= ScreenY0 && Top <= ScreenY1;
+	return !ClipRegion || ClipRegion->Intersects(Graphics()->GetScreen());
 }
 
 /**************
@@ -1115,10 +1104,15 @@ void CRenderLayerQuads::RenderQuadLayer(float Alpha, const CRenderLayerParams &P
 	if(Visuals.m_BufferContainerIndex == -1)
 		return; // no visuals were created
 
+	const CScreenRect Screen = Graphics()->GetScreen();
+	const auto Visible = [&](const CScreenRect &Bounds) {
+		return Bounds.m_BottomRight.x >= Screen.m_TopLeft.x && Bounds.m_TopLeft.x <= Screen.m_BottomRight.x &&
+		       Bounds.m_BottomRight.y >= Screen.m_TopLeft.y && Bounds.m_TopLeft.y <= Screen.m_BottomRight.y;
+	};
 	std::optional<std::span<const CQuad>> Quads;
-	for(auto &QuadCluster : m_vQuadClusters)
+	for(const auto &QuadCluster : m_vQuadClusters)
 	{
-		if(!IsVisibleInClipRegion(QuadCluster.m_ClipRegion))
+		if(QuadCluster.m_ClipRegion && !QuadCluster.m_ClipRegion->Intersects(Screen))
 			continue;
 
 		if(!QuadCluster.m_Grouped)
@@ -1141,13 +1135,17 @@ void CRenderLayerQuads::RenderQuadLayer(float Alpha, const CRenderLayerParams &P
 				}
 				Color.a *= Alpha;
 
-				SQuadRenderInfo &QInfo = QuadCluster.m_vQuadRenderInfo[QuadClusterId];
+				SQuadRenderInfo &QInfo = Visuals.m_vQuadRenderInfo[QuadClusterId];
+				QInfo.m_Offsets = vec2(0.0f, 0.0f);
+				QInfo.m_Rotation = 0.0f;
 				if(Color.a < 0.0f)
 					Color.a = 0.0f;
 				QInfo.m_Color = Color;
 				if(Color.a > 0.0f)
 				{
 					AnyVisible = true;
+					if(pQuad->m_PosEnv < 0)
+						continue;
 					ColorRGBA Position = ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
 					m_pEnvelopeManager->EnvelopeEval()->EnvelopeEval(pQuad->m_PosEnvOffset, pQuad->m_PosEnv, Position, 3);
 					QInfo.m_Offsets.x = Position.r;
@@ -1156,11 +1154,29 @@ void CRenderLayerQuads::RenderQuadLayer(float Alpha, const CRenderLayerParams &P
 				}
 			}
 			if(AnyVisible)
-				Graphics()->RenderQuadLayer(Visuals.m_BufferContainerIndex, QuadCluster.m_vQuadRenderInfo.data(), QuadCluster.m_NumQuads, QuadCluster.m_StartIndex);
+				Graphics()->RenderQuadLayer(Visuals.m_BufferContainerIndex, Visuals.m_vQuadRenderInfo.data(), QuadCluster.m_NumQuads, QuadCluster.m_StartIndex);
 		}
 		else
 		{
-			SQuadRenderInfo &QInfo = QuadCluster.m_vQuadRenderInfo[0];
+			int First = QuadCluster.m_StartIndex;
+			size_t Count = QuadCluster.m_NumQuads;
+			const auto &vBounds = QuadCluster.m_vStaticBounds;
+			if(!vBounds.empty())
+			{
+				// 只裁掉首尾连续的不可见段，保留单次绘制和原有的透明混合顺序。
+				size_t Begin = 0;
+				size_t End = vBounds.size();
+				while(Begin < End && !Visible(vBounds[Begin]))
+					++Begin;
+				if(Begin == End)
+					continue;
+				while(End > Begin + 1 && !Visible(vBounds[End - 1]))
+					--End;
+				const size_t Skip = Begin * gs_GraphicsMaxQuadsRenderCount;
+				First += static_cast<int>(Skip);
+				Count = std::min(Count, End * gs_GraphicsMaxQuadsRenderCount) - Skip;
+			}
+			SQuadRenderInfo QInfo{};
 
 			ColorRGBA Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 			if(QuadCluster.m_ColorEnv >= 0)
@@ -1182,15 +1198,15 @@ void CRenderLayerQuads::RenderQuadLayer(float Alpha, const CRenderLayerParams &P
 				QInfo.m_Offsets.y = Position.g;
 				QInfo.m_Rotation = Position.b / 180.0f * pi;
 			}
-			Graphics()->RenderQuadLayer(Visuals.m_BufferContainerIndex, &QInfo, (size_t)QuadCluster.m_NumQuads, QuadCluster.m_StartIndex, true);
+			Graphics()->RenderQuadLayer(Visuals.m_BufferContainerIndex, &QInfo, Count, First, true);
 		}
 	}
 
 	if(Params.m_DebugRenderClusterClips)
 	{
-		for(auto &QuadCluster : m_vQuadClusters)
+		for(const auto &QuadCluster : m_vQuadClusters)
 		{
-			if(!IsVisibleInClipRegion(QuadCluster.m_ClipRegion) || !QuadCluster.m_ClipRegion.has_value())
+			if(!QuadCluster.m_ClipRegion || !QuadCluster.m_ClipRegion->Intersects(Screen))
 				continue;
 
 			char aDebugText[64];
@@ -1209,6 +1225,8 @@ void CRenderLayerQuads::OnInit(IGraphics *pGraphics, ITextRender *pTextRender, C
 CMapLoadTask CRenderLayerQuads::Init()
 {
 	m_LayerClip.reset();
+	m_vQuadClusters.clear();
+	m_OpaqueChecked = false;
 	if(m_pLayerQuads->m_Image >= 0 && m_pLayerQuads->m_Image < m_pMapImages->Num())
 		m_TextureHandle = m_pMapImages->Get(m_pLayerQuads->m_Image);
 	else
@@ -1258,18 +1276,8 @@ CMapLoadTask CRenderLayerQuads::Init()
 	auto *pQuads = static_cast<CTmpQuad *>(pUploadData.get());
 	auto *pQuadsTextured = static_cast<CTmpQuadTextured *>(pUploadData.get());
 
-	auto SetQuadRenderInfo = [&](SQuadRenderInfo &QInfo, int QuadId, bool InitInfo) {
+	const auto WriteQuad = [&](int QuadId) {
 		const CQuad *pQuad = &m_pQuads[QuadId];
-
-		// init for envelopeless quad layers
-		if(InitInfo)
-		{
-			QInfo.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-			QInfo.m_Offsets.x = 0;
-			QInfo.m_Offsets.y = 0;
-			QInfo.m_Rotation = 0;
-		}
-
 		for(int j = 0; j < 4; ++j)
 		{
 			int QuadIdX = j;
@@ -1306,10 +1314,9 @@ CMapLoadTask CRenderLayerQuads::Init()
 		}
 	};
 
-	m_vQuadClusters.clear();
-
 	// create quad clusters
 	bool AllClustersBounded = true;
+	int MaxQuadInfos = 0;
 	int QuadStart = 0;
 	while(QuadStart < m_pLayerQuads->m_NumQuads)
 	{
@@ -1341,27 +1348,13 @@ CMapLoadTask CRenderLayerQuads::Init()
 		}
 		QuadCluster.m_NumQuads = QuadOffset;
 
-		// fill cluster info
-		if(QuadCluster.m_Grouped)
+		if(!QuadCluster.m_Grouped)
+			MaxQuadInfos = std::max(MaxQuadInfos, QuadCluster.m_NumQuads);
+		for(int QuadClusterId = 0; QuadClusterId < QuadCluster.m_NumQuads; ++QuadClusterId)
 		{
-			// grouped quads only need one render info, because all their envs and env offsets are equal
-			QuadCluster.m_vQuadRenderInfo.resize(1);
-			for(int QuadClusterId = 0; QuadClusterId < QuadCluster.m_NumQuads; ++QuadClusterId)
-			{
-				if(QuadClusterId != 0 && QuadClusterId % 256 == 0 && SliceBudget.Expired())
-					co_await std::suspend_always{};
-				SetQuadRenderInfo(QuadCluster.m_vQuadRenderInfo[0], QuadCluster.m_StartIndex + QuadClusterId, QuadClusterId == 0);
-			}
-		}
-		else
-		{
-			QuadCluster.m_vQuadRenderInfo.resize(QuadCluster.m_NumQuads);
-			for(int QuadClusterId = 0; QuadClusterId < QuadCluster.m_NumQuads; ++QuadClusterId)
-			{
-				if(QuadClusterId != 0 && QuadClusterId % 256 == 0 && SliceBudget.Expired())
-					co_await std::suspend_always{};
-				SetQuadRenderInfo(QuadCluster.m_vQuadRenderInfo[QuadClusterId], QuadCluster.m_StartIndex + QuadClusterId, true);
-			}
+			if(QuadClusterId != 0 && QuadClusterId % 256 == 0 && SliceBudget.Expired())
+				co_await std::suspend_always{};
+			WriteQuad(QuadCluster.m_StartIndex + QuadClusterId);
 		}
 
 		co_await CalculateClipping(QuadCluster);
@@ -1373,6 +1366,7 @@ CMapLoadTask CRenderLayerQuads::Init()
 	}
 	if(!AllClustersBounded)
 		m_LayerClip.reset();
+	pQLayerVisuals->m_vQuadRenderInfo.resize(MaxQuadInfos);
 
 	co_await std::suspend_always{};
 
@@ -1419,6 +1413,7 @@ void CRenderLayerQuads::Unload()
 		m_VisualQuad->Unload();
 		m_VisualQuad = std::nullopt;
 	}
+	m_vQuadClusters.clear();
 }
 
 void CRenderLayerQuads::CQuadLayerVisuals::Unload()
@@ -1426,7 +1421,7 @@ void CRenderLayerQuads::CQuadLayerVisuals::Unload()
 	DeleteGraphicsBufferPair(Graphics(), m_BufferContainerIndex, m_BufferObjectIndex);
 }
 
-CMapLoadTask CRenderLayerQuads::CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const
+CMapLoadTask CRenderLayerQuads::CalculateQuadClipping(CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const
 {
 	CMapLoadSliceBudget SliceBudget;
 	// check if the grouped clipping is available for early exit
@@ -1437,12 +1432,19 @@ CMapLoadTask CRenderLayerQuads::CalculateQuadClipping(const CQuadCluster &QuadCl
 			co_return;
 	}
 
-	// calculate quad position offsets
-	for(int Channel = 0; Channel < 2; ++Channel)
-	{
-		aQuadOffsetMin[Channel] = std::numeric_limits<float>::max(); // minimum of channel
-		aQuadOffsetMax[Channel] = std::numeric_limits<float>::lowest(); // maximum of channel
-	}
+	constexpr int BlockSize = static_cast<int>(gs_GraphicsMaxQuadsRenderCount);
+	const bool StaticBlocks = QuadCluster.m_Grouped && QuadCluster.m_PosEnv == -1 && QuadCluster.m_NumQuads > BlockSize;
+	if(StaticBlocks)
+		QuadCluster.m_vStaticBounds.reserve(1 + (QuadCluster.m_NumQuads - 1) / BlockSize);
+
+	const auto ResetBounds = [&] {
+		for(int Channel = 0; Channel < 2; ++Channel)
+		{
+			aQuadOffsetMin[Channel] = std::numeric_limits<float>::max();
+			aQuadOffsetMax[Channel] = std::numeric_limits<float>::lowest();
+		}
+	};
+	ResetBounds();
 
 	for(int QuadId = QuadCluster.m_StartIndex; QuadId < QuadCluster.m_StartIndex + QuadCluster.m_NumQuads; ++QuadId)
 	{
@@ -1500,6 +1502,23 @@ CMapLoadTask CRenderLayerQuads::CalculateQuadClipping(const CQuadCluster &QuadCl
 				aQuadOffsetMin[Channel] = std::min(aQuadOffsetMin[Channel], OffsetMinimum);
 				aQuadOffsetMax[Channel] = std::max(aQuadOffsetMax[Channel], OffsetMaximum);
 			}
+		}
+
+		const int Count = QuadId - QuadCluster.m_StartIndex + 1;
+		if(StaticBlocks && (Count % BlockSize == 0 || Count == QuadCluster.m_NumQuads))
+		{
+			QuadCluster.m_vStaticBounds.emplace_back(vec2(aQuadOffsetMin[0], aQuadOffsetMin[1]), vec2(aQuadOffsetMax[0], aQuadOffsetMax[1]));
+			ResetBounds();
+		}
+	}
+
+	// 汇总分段边界，仍用整组的原始范围做图层剔除和调试显示。
+	for(const auto &Bounds : QuadCluster.m_vStaticBounds)
+	{
+		for(int Channel = 0; Channel < 2; ++Channel)
+		{
+			aQuadOffsetMin[Channel] = std::min(aQuadOffsetMin[Channel], Bounds.m_TopLeft[Channel]);
+			aQuadOffsetMax[Channel] = std::max(aQuadOffsetMax[Channel], Bounds.m_BottomRight[Channel]);
 		}
 	}
 
