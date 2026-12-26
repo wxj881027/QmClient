@@ -8,6 +8,52 @@ namespace
 	using TPresence = std::array<bool, NUM_DDRACE_TEAMS>;
 }
 
+TEST(QmScoreboardRows, DeadPlayersKeepTheirSourceTeamNeighborsAcrossSkippedSlots)
+{
+	std::array<CNetObj_PlayerInfo, 4> aPlayers{};
+	std::array<SQmScoreboardPlayerRow, MAX_CLIENTS> aRows{};
+	const int Count = QmCollectScoreboardRows(aRows, [&](int Index) -> SQmScoreboardPlayerRow {
+		switch(Index)
+		{
+		case 0: return {&aPlayers[0], 2, true};
+		case 2: return {&aPlayers[1], 2, false};
+		case 4: return {&aPlayers[2], 4, true};
+		case MAX_CLIENTS - 1: return {&aPlayers[3], 5, false};
+		default: return {};
+		}
+	});
+	ASSERT_EQ(Count, 4);
+	EXPECT_EQ(aRows[0].m_pInfo, &aPlayers[1]);
+	EXPECT_EQ(aRows[1].m_pInfo, &aPlayers[3]);
+	EXPECT_EQ(aRows[2].m_pInfo, &aPlayers[0]);
+	EXPECT_EQ(aRows[3].m_pInfo, &aPlayers[2]);
+	EXPECT_EQ(aRows[0].m_NextSourceDDTeam, 4);
+	EXPECT_EQ(aRows[1].m_NextSourceDDTeam, TEAM_FLOCK);
+	EXPECT_EQ(aRows[2].m_NextSourceDDTeam, 2);
+	EXPECT_EQ(aRows[3].m_NextSourceDDTeam, 5);
+}
+
+TEST(QmScoreboardRows, PackedDeadRowsKeepOrderAtCapacityAndAfterDepartures)
+{
+	std::array<CNetObj_PlayerInfo, MAX_CLIENTS> aPlayers{};
+	std::array<SQmScoreboardPlayerRow, MAX_CLIENTS> aRows{};
+	for(const int Present : {int(MAX_CLIENTS), MAX_CLIENTS - 1, 1, 0})
+	{
+		const int Count = QmCollectScoreboardRows(aRows, [&](int Index) -> SQmScoreboardPlayerRow {
+			if(Index >= Present)
+				return {};
+			return {&aPlayers[Index], 3, true};
+		});
+		ASSERT_EQ(Count, Present);
+		for(int Index = 0; Index < Count; ++Index)
+		{
+			EXPECT_EQ(aRows[Index].m_pInfo, &aPlayers[Index]);
+			EXPECT_TRUE(aRows[Index].m_Dead);
+			EXPECT_EQ(aRows[Index].m_NextSourceDDTeam, Index + 1 < Count ? 3 : TEAM_FLOCK);
+		}
+	}
+}
+
 TEST(QmScoreboardTeamModeLifecycle, DisbandThenTeamIdReuseDoesNotRestoreOldIcons)
 {
 	constexpr int Team = 3;

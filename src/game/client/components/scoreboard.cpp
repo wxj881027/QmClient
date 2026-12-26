@@ -424,8 +424,7 @@ void CScoreboard::UpdateQmAxiomScoreMode()
 	if(Client()->State() != IClient::STATE_ONLINE)
 		return;
 
-	CServerInfo ServerInfo;
-	Client()->GetServerInfo(&ServerInfo);
+	const CServerInfo &ServerInfo = Client()->ServerInfo();
 	// 社区分类优先（Axiom 的 Gores / Other 两分类正好对应两个积分模式），
 	// 分类拿不到时再看服务器名是否带 AXRace。
 	m_QmAxiomScoreModeFrame = QmResolveAxiomModeFromServerContext({ServerInfo.m_aCommunityType, ServerInfo.m_aName});
@@ -1348,61 +1347,28 @@ void CScoreboard::UpdateTeamModeCache()
 
 void CScoreboard::BuildPlayerRowPlan(int Team, CScoreboardPlayerRowPlan &Plan)
 {
-	Plan.m_Count = 0;
 	Plan.m_aTeamModes = {};
 	Plan.m_aTeamHasPlayer = {};
-	std::array<int, MAX_CLIENTS> aPreviousSourceDDTeam{};
-	std::array<int, MAX_CLIENTS> aNextSourceDDTeam{};
 	const bool IsTeamPlay = GameClient()->IsTeamPlay();
-	auto &&IsInScoreboardTeam = [&](const CNetObj_PlayerInfo *pInfo) {
-		if(pInfo == nullptr)
-			return false;
-		return QmScoreboardEffectivePlayerTeam(pInfo->m_Team, GameClient()->m_aClients[pInfo->m_ClientId].m_Spec, IsTeamPlay) == Team;
-	};
+	const auto &Snap = GameClient()->m_Snap;
+	const auto &aClients7 = Client()->m_TranslationContext.m_aClients;
+	Plan.m_Count = QmCollectScoreboardRows(Plan.m_aRows, [&](int i) -> SQmScoreboardPlayerRow {
+		const CNetObj_PlayerInfo *pInfo = Snap.m_apInfoByDDTeamScore[i];
+		if(!pInfo)
+			return {};
+		const int Id = pInfo->m_ClientId;
+		if(QmScoreboardEffectivePlayerTeam(pInfo->m_Team, GameClient()->m_aClients[Id].m_Spec, IsTeamPlay) != Team)
+			return {};
 
-	int PreviousDDTeam = -1;
-	for(int i = 0; i < MAX_CLIENTS; ++i)
-	{
-		aPreviousSourceDDTeam[i] = PreviousDDTeam;
-		const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apInfoByDDTeamScore[i];
-		if(IsInScoreboardTeam(pInfo))
-			PreviousDDTeam = GameClient()->m_Teams.Team(pInfo->m_ClientId);
-	}
-
-	int NextDDTeam = 0;
-	for(int i = MAX_CLIENTS - 1; i >= 0; --i)
-	{
-		aNextSourceDDTeam[i] = NextDDTeam;
-		const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apInfoByDDTeamScore[i];
-		if(IsInScoreboardTeam(pInfo))
-			NextDDTeam = GameClient()->m_Teams.Team(pInfo->m_ClientId);
-	}
-
-	for(int RenderDead = 0; RenderDead < 2; ++RenderDead)
-	{
-		for(int i = 0; i < MAX_CLIENTS; ++i)
+		const int DDTeam = GameClient()->m_Teams.Team(Id);
+		if(DDTeam >= TEAM_FLOCK && DDTeam < NUM_DDRACE_TEAMS)
 		{
-			const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apInfoByDDTeamScore[i];
-			if(!IsInScoreboardTeam(pInfo))
-				continue;
-			const bool IsDead = (Client()->m_TranslationContext.m_aClients[pInfo->m_ClientId].m_PlayerFlags7 & protocol7::PLAYERFLAG_DEAD) != 0;
-			if(IsDead != (RenderDead != 0))
-				continue;
-
-			CScoreboardPlayerRow &Row = Plan.m_aRows[Plan.m_Count++];
-			Row.m_pInfo = pInfo;
-			Row.m_DDTeam = GameClient()->m_Teams.Team(pInfo->m_ClientId);
-			if(Row.m_DDTeam >= TEAM_FLOCK && Row.m_DDTeam < NUM_DDRACE_TEAMS)
-			{
-				Plan.m_aTeamHasPlayer[Row.m_DDTeam] = true;
-				const auto &Character = GameClient()->m_Snap.m_aCharacters[pInfo->m_ClientId];
-				AccumulateQmScoreboardTeamModeState(Plan.m_aTeamModes[Row.m_DDTeam], Character.m_HasExtendedDisplayInfo, Character.m_ExtendedData.m_Flags);
-			}
-			Row.m_PreviousSourceDDTeam = aPreviousSourceDDTeam[i];
-			Row.m_NextSourceDDTeam = aNextSourceDDTeam[i];
-			Row.m_Dead = IsDead;
+			Plan.m_aTeamHasPlayer[DDTeam] = true;
+			const auto &Character = Snap.m_aCharacters[Id];
+			AccumulateQmScoreboardTeamModeState(Plan.m_aTeamModes[DDTeam], Character.m_HasExtendedDisplayInfo, Character.m_ExtendedData.m_Flags);
 		}
-	}
+		return {pInfo, DDTeam, (aClients7[Id].m_PlayerFlags7 & protocol7::PLAYERFLAG_DEAD) != 0};
+	});
 	for(int DDTeam = TEAM_FLOCK; DDTeam < NUM_DDRACE_TEAMS; ++DDTeam)
 		ApplyQmScoreboardTeamLockHint(Plan.m_aTeamModes[DDTeam], GameClient()->TClientComponent().IsSoloSplitTeamLocked(DDTeam));
 	CacheAndRestoreQmScoreboardTeamModes(Plan.m_aTeamModes, Plan.m_aTeamHasPlayer, m_aCachedTeamModes);
@@ -1486,7 +1452,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 	int NumTeamModeLabels = 0;
 	for(int RowIndex = FirstRow; RowIndex < EndRow; ++RowIndex)
 	{
-		const CScoreboardPlayerRow &PlannedRow = Plan.m_aRows[RowIndex];
+		const auto &PlannedRow = Plan.m_aRows[RowIndex];
 		if(PlannedRow.m_DDTeam != TEAM_FLOCK && PlannedRow.m_NextSourceDDTeam != PlannedRow.m_DDTeam)
 		{
 			++NumTeamLabels;
@@ -1541,6 +1507,10 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 
 	const SScoreboardRowRenderDetail RowDetail = ResolveScoreboardRowRenderDetail();
 	const bool ShowClientBrand = RowDetail.m_ShowClientBrand && g_Config.m_QmClientShowBadge;
+	// 面板和末行淡入完成后才保留绘制容器，避免滚动和动画期间挤掉静止标签。
+	const bool RowsSettled = ContentAlpha == 1.0f && (!Scroll || (!m_ScrollRegion.Animating() && !m_MobileRowDragScroll)) &&
+				 ScoreboardTextEntryFade(m_TextEntryElapsedSec, std::max(0, EndRow - FirstRow - 1), g_Config.m_QmUiMotionLevel, EndRow - FirstRow) == 1.0f;
+	const ITextRender::CScopedDrawCache RowText(*TextRender(), RowsSettled);
 	const float ClientBrandLength = ShowClientBrand ? State.MarkerColumnWidth(TextRender(), FontSize) : 0.0f;
 	const float ClientBrandOffset = Scoreboard.x + QmScoreboardRowInsetX;
 	const float ScoreOffset = ClientBrandOffset + ClientBrandLength;
@@ -1666,7 +1636,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 
 	for(int RowIndex = FirstRow; RowIndex < EndRow; ++RowIndex)
 	{
-		const CScoreboardPlayerRow &PlannedRow = Plan.m_aRows[RowIndex];
+		const auto &PlannedRow = Plan.m_aRows[RowIndex];
 		const CNetObj_PlayerInfo *pInfo = PlannedRow.m_pInfo;
 		const bool RenderDead = PlannedRow.m_Dead;
 		const int DDTeam = PlannedRow.m_DDTeam;

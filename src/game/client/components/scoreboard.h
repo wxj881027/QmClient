@@ -233,17 +233,9 @@ inline CUIRect ScoreboardSoundInfoRect(const CUIRect &Screen, const CUIRect &Anc
 class CScoreboard : public CComponent
 {
 	struct CScoreboardRenderState;
-	struct CScoreboardPlayerRow
-	{
-		const CNetObj_PlayerInfo *m_pInfo = nullptr;
-		int m_DDTeam = 0;
-		int m_PreviousSourceDDTeam = -1;
-		int m_NextSourceDDTeam = 0;
-		bool m_Dead = false;
-	};
 	struct CScoreboardPlayerRowPlan
 	{
-		std::array<CScoreboardPlayerRow, MAX_CLIENTS> m_aRows{};
+		std::array<SQmScoreboardPlayerRow, MAX_CLIENTS> m_aRows{};
 		std::array<SQmScoreboardTeamModeState, NUM_DDRACE_TEAMS> m_aTeamModes{};
 		std::array<bool, NUM_DDRACE_TEAMS> m_aTeamHasPlayer{};
 		int m_Count = 0;

@@ -6,6 +6,7 @@
 
 #include <game/teamscore.h>
 
+#include <algorithm>
 #include <array>
 
 constexpr int QM_SCOREBOARD_TEAM_MODE_MASK = CHARACTERFLAG_PRACTICE_MODE | CHARACTERFLAG_TEAM0_MODE | CHARACTERFLAG_LOCK_MODE;
@@ -41,6 +42,42 @@ inline void ApplyQmScoreboardTeamLockHint(SQmScoreboardTeamModeState &State, boo
 constexpr int QmScoreboardEffectivePlayerTeam(int PlayerTeam, bool IsSpec, bool IsTeamPlay)
 {
 	return !IsTeamPlay && IsSpec && PlayerTeam == TEAM_SPECTATORS ? TEAM_GAME : PlayerTeam;
+}
+
+struct SQmScoreboardPlayerRow
+{
+	const CNetObj_PlayerInfo *m_pInfo = nullptr;
+	int m_DDTeam = TEAM_FLOCK;
+	bool m_Dead = false;
+	int m_NextSourceDDTeam = TEAM_FLOCK;
+};
+
+// 队伍标签按筛选后的原始相邻关系显示，阵亡行移到末尾时仍保留该关系。
+template<typename TGetRow>
+int QmCollectScoreboardRows(std::array<SQmScoreboardPlayerRow, MAX_CLIENTS> &aRows, TGetRow GetRow)
+{
+	int Alive = 0;
+	int DeadBegin = MAX_CLIENTS;
+	SQmScoreboardPlayerRow *pPrevious = nullptr;
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		const auto Row = GetRow(i);
+		if(!Row.m_pInfo)
+			continue;
+		if(pPrevious)
+			pPrevious->m_NextSourceDDTeam = Row.m_DDTeam;
+		auto &Stored = aRows[Row.m_Dead ? --DeadBegin : Alive++];
+		Stored = Row;
+		pPrevious = &Stored;
+	}
+	if(DeadBegin != MAX_CLIENTS)
+	{
+		// 从两端写入同一块行缓冲，最后恢复阵亡行的原顺序并去掉中间空位。
+		std::reverse(aRows.begin() + DeadBegin, aRows.end());
+		if(Alive < DeadBegin)
+			std::copy(aRows.begin() + DeadBegin, aRows.end(), aRows.begin() + Alive);
+	}
+	return Alive + (MAX_CLIENTS - DeadBegin);
 }
 
 // 筛选后的行计划只读取缓存，不能用未显示的成员或局部标记覆盖完整快照缓存。
