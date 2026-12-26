@@ -69,6 +69,56 @@ private:
 	std::array<bool, NUM_CATEGORIES> m_aPresent{};
 };
 
+// 即时绘制中每格只归入一个类别。只合并相邻且颜色完全相同的可见类别。
+struct SQmEntityTilePass
+{
+	using CPlan = CQmEntityOverlayBuildPlan;
+	enum class ELayer
+	{
+		SPECIAL,
+		SWITCH,
+	};
+
+	ColorRGBA m_Color;
+	unsigned m_Categories = 0;
+
+	static bool Filter(unsigned char Index, void *pContext)
+	{
+		const auto &Pass = *static_cast<const SQmEntityTilePass *>(pContext);
+		return (Pass.m_Categories & (1u << CPlan::Classify(Index))) != 0;
+	}
+
+	template<typename TCategoryAlpha, typename TDraw>
+	static void ForEach(ELayer Layer, ColorRGBA BaseColor, int OverlayPercent, TCategoryAlpha CategoryAlpha, TDraw Draw)
+	{
+		SQmEntityTilePass Pass;
+		const bool Switch = Layer == ELayer::SWITCH;
+		const int End = Switch ? CPlan::START_LINE : CPlan::NUM_CATEGORIES;
+		for(int i = CPlan::DEATH; i < End; ++i)
+		{
+			// 开关基础层包括普通格和死亡格，起终点只属于游戏层和前景层。
+			const bool SwitchBase = Switch && i == CPlan::DEATH;
+			const auto Category = static_cast<CPlan::ECategory>(i);
+			const ColorRGBA Color = SwitchBase || i >= CPlan::START_LINE ?
+							BaseColor :
+							ColorRGBA(1, 1, 1, QmComposeEntityOverlayAlpha(OverlayPercent, CategoryAlpha(Category)));
+			if(Color.a <= 0.0f)
+				continue;
+			if(Pass.m_Categories && Pass.m_Color != Color)
+			{
+				Draw(Pass);
+				Pass.m_Categories = 0;
+			}
+			Pass.m_Color = Color;
+			Pass.m_Categories |= 1u << i;
+			if(SwitchBase)
+				Pass.m_Categories |= 1u << CPlan::NUM_CATEGORIES;
+		}
+		if(Pass.m_Categories)
+			Draw(Pass);
+	}
+};
+
 enum EQmEntityRenderStyle
 {
 	QM_ENTITY_STYLE_SKIN,

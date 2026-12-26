@@ -22,6 +22,69 @@ namespace
 	}
 }
 
+TEST(QmEntityTilePass, EqualSwitchColorsShareOnePassWithoutAddingStartOrFinishTiles)
+{
+	int PassCount = 0;
+	const ColorRGBA Base(1, 1, 1, 0.5f);
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SWITCH, Base, 50,
+		[](CPlan::ECategory) { return 100; }, [&](SQmEntityTilePass &Pass) {
+			++PassCount;
+			EXPECT_EQ(Pass.m_Color, Base);
+			for(const int Tile : {TILE_SWITCHOPEN, TILE_SWITCHTIMEDOPEN, TILE_DEATH, TILE_FREEZE, TILE_LFREEZE, TILE_UNFREEZE, TILE_LUNFREEZE, TILE_DFREEZE, TILE_DUNFREEZE})
+				EXPECT_TRUE(SQmEntityTilePass::Filter(Tile, &Pass)) << Tile;
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_START, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_FINISH, &Pass));
+		});
+	EXPECT_EQ(PassCount, 1);
+}
+
+TEST(QmEntityTilePass, SpecialLayersKeepDistinctTintsAndSkipHiddenGroupsInOrder)
+{
+	const ColorRGBA Base(0.8f, 0.9f, 1, 0.5f);
+	const std::array<int, 5> aAlpha{50, 100, 100, 0, 50};
+	std::vector<SQmEntityTilePass> vPasses;
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SPECIAL, Base, 50,
+		[&](CPlan::ECategory Category) { return aAlpha.at(Category); },
+		[&](const SQmEntityTilePass &Pass) { vPasses.push_back(Pass); });
+	ASSERT_EQ(vPasses.size(), 4u);
+	EXPECT_EQ(vPasses[0].m_Color, ColorRGBA(1, 1, 1, 0.25f));
+	EXPECT_EQ(vPasses[1].m_Color, ColorRGBA(1, 1, 1, 0.5f));
+	EXPECT_EQ(vPasses[2].m_Color, vPasses[0].m_Color);
+	EXPECT_EQ(vPasses[3].m_Color, Base);
+	const std::array<std::vector<int>, 4> aExpected{{
+		{TILE_DEATH},
+		{TILE_FREEZE, TILE_UNFREEZE, TILE_LFREEZE, TILE_LUNFREEZE},
+		{TILE_DUNFREEZE},
+		{TILE_START, TILE_FINISH},
+	}};
+	for(size_t i = 0; i < vPasses.size(); ++i)
+	{
+		std::vector<int> vMatches;
+		for(int Tile = 0; Tile <= 255; ++Tile)
+		{
+			if(SQmEntityTilePass::Filter(static_cast<unsigned char>(Tile), &vPasses[i]))
+				vMatches.push_back(Tile);
+		}
+		EXPECT_EQ(vMatches, aExpected[i]);
+	}
+}
+
+TEST(QmEntityTilePass, HiddenSwitchBaseDoesNotHideIndependentFreezeTiles)
+{
+	int PassCount = 0;
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SWITCH, ColorRGBA(1, 1, 1, 0), 100,
+		[](CPlan::ECategory Category) { return Category == CPlan::FREEZE ? 75 : 0; },
+		[&](SQmEntityTilePass &Pass) {
+			++PassCount;
+			EXPECT_FLOAT_EQ(Pass.m_Color.a, 0.75f);
+			EXPECT_TRUE(SQmEntityTilePass::Filter(TILE_LFREEZE, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_DEATH, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_SWITCHOPEN, &Pass));
+			EXPECT_FALSE(SQmEntityTilePass::Filter(TILE_UNFREEZE, &Pass));
+		});
+	EXPECT_EQ(PassCount, 1);
+}
+
 TEST(QmEntityOverlayBuildPlan, EmptyAndOrdinaryTilesDoNotScheduleSpecialLayers)
 {
 	CPlan Plan;

@@ -1664,36 +1664,6 @@ bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)
 /****************
  * Entity Layer *
  ****************/
-static bool IsFreezeAlphaTile(int Index)
-{
-	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::FREEZE;
-}
-
-static bool IsUnfreezeAlphaTile(int Index)
-{
-	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::UNFREEZE;
-}
-
-static bool IsDeepFreezeAlphaTile(int Index)
-{
-	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::DEEP_FREEZE;
-}
-
-static bool IsDeepUnfreezeAlphaTile(int Index)
-{
-	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::DEEP_UNFREEZE;
-}
-
-static bool IsStartAlphaTile(int Index)
-{
-	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::START_LINE;
-}
-
-static bool IsFinishAlphaTile(int Index)
-{
-	return CQmEntityOverlayBuildPlan::Classify(Index) == CQmEntityOverlayBuildPlan::FINISH;
-}
-
 static bool IsSpecialEntityAlphaTile(int Index)
 {
 	return CQmEntityOverlayBuildPlan::Classify(Index) != CQmEntityOverlayBuildPlan::NUM_CATEGORIES;
@@ -2419,48 +2389,6 @@ static bool FilterBaseEntityAlphaTileNoMarkers(unsigned char Index, void *pUser)
 	return FilterBaseEntityAlphaTile(Index, pUser) && !QmEntityIsProceduralMarker(Index);
 }
 
-static bool FilterDeathAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return Index == TILE_DEATH;
-}
-
-static bool FilterFreezeAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return IsFreezeAlphaTile(Index);
-}
-
-static bool FilterUnfreezeAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return IsUnfreezeAlphaTile(Index);
-}
-
-static bool FilterDeepFreezeAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return IsDeepFreezeAlphaTile(Index);
-}
-
-static bool FilterDeepUnfreezeAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return IsDeepUnfreezeAlphaTile(Index);
-}
-
-static bool FilterStartAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return IsStartAlphaTile(Index);
-}
-
-static bool FilterFinishAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return IsFinishAlphaTile(Index);
-}
-
 static bool IsTeleCheckpointAlphaTile(int Index)
 {
 	return IsTeleTileCheckpoint(Index);
@@ -2476,12 +2404,6 @@ static bool FilterCheckpointTeleAlphaTile(unsigned char Index, void *pUser)
 {
 	(void)pUser;
 	return IsTeleCheckpointAlphaTile(Index);
-}
-
-static bool FilterBaseSwitchAlphaTile(unsigned char Index, void *pUser)
-{
-	(void)pUser;
-	return !IsSpecialSwitchAlphaTile(Index);
 }
 
 // BASE
@@ -3581,32 +3503,10 @@ void CRenderLayerEntityBase::RenderSpecialEntityTilemap(const CRenderLayerParams
 		return;
 	}
 
-	auto RenderFiltered = [&](ColorRGBA GroupColor, CRenderMap::FTileRenderFilter Filter) {
-		if(GroupColor.a <= 0.0f)
-			return;
-		UseTexture(GetTexture());
-		RenderMap()->RenderTilemapPasses(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags, Filter);
-	};
-
-	const int Alpha = g_Config.m_QmEntityOverlayDeathAlpha;
-	const ColorRGBA SpecialColor(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, Alpha));
-	// 七类图块占用互不重叠的格子；颜色相同时共用一对不透明和透明 pass。
-	if(SpecialColor == BaseColor && Alpha == g_Config.m_QmEntityOverlayFreezeAlpha && Alpha == g_Config.m_QmEntityOverlayUnfreezeAlpha &&
-		Alpha == g_Config.m_QmEntityOverlayDeepFreezeAlpha && Alpha == g_Config.m_QmEntityOverlayDeepUnfreezeAlpha)
-	{
-		RenderFiltered(BaseColor, [](unsigned char Index, void *) { return IsSpecialEntityAlphaTile(Index); });
-	}
-	else
-	{
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeathAlpha)), FilterDeathAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayFreezeAlpha)), FilterFreezeAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayUnfreezeAlpha)), FilterUnfreezeAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepFreezeAlpha)), FilterDeepFreezeAlphaTile);
-		RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepUnfreezeAlpha)), FilterDeepUnfreezeAlphaTile);
-		RenderFiltered(BaseColor, FilterStartAlphaTile);
-		RenderFiltered(BaseColor, FilterFinishAlphaTile);
-	}
 	UseTexture(GetTexture());
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SPECIAL, BaseColor, Params.m_EntityOverlayVal, QmEntityProceduralFillAlpha, [&](SQmEntityTilePass &Pass) {
+		RenderMap()->RenderTilemapPasses(m_pTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, Pass.m_Color, TileRenderFlags, SQmEntityTilePass::Filter, &Pass);
+	});
 }
 
 // GAME
@@ -4606,8 +4506,14 @@ void CRenderLayerEntityTele::RenderTileLayerNoTileBuffer(const ColorRGBA &Color,
 		RenderMap()->RenderTelemap(m_pTeleTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_TRANSPARENT, Filter);
 	};
 
-	RenderFiltered(TeleColor, FilterBaseTeleAlphaTile);
-	RenderFiltered(CheckpointColor, FilterCheckpointTeleAlphaTile);
+	// 普通传送和检查点互斥且覆盖整层。编号仍按原顺序绘制，避免相邻文字描边互相覆盖。
+	if(TeleColor == CheckpointColor)
+		RenderFiltered(TeleColor, nullptr);
+	else
+	{
+		RenderFiltered(TeleColor, FilterBaseTeleAlphaTile);
+		RenderFiltered(CheckpointColor, FilterCheckpointTeleAlphaTile);
+	}
 
 	int OverlayRenderFlags = (Params.m_RenderText ? OVERLAYRENDERFLAG_TEXT : 0) | (Params.m_RenderInvalidTiles ? OVERLAYRENDERFLAG_EDITOR : 0);
 	if(TeleAlpha > 0.0f)
@@ -5011,21 +4917,11 @@ void CRenderLayerEntitySwitch::RenderTileLayerNoTileBuffer(const ColorRGBA &Colo
 
 	const int TileRenderFlags = ImmediateTileRenderFlags(Params, m_TileAndQuadBuffering);
 
-	auto RenderFiltered = [&](ColorRGBA GroupColor, CRenderMap::FTileRenderFilter Filter) {
-		if(GroupColor.a <= 0.0f)
-			return;
-		RenderMap()->RenderSwitchmap(m_pSwitchTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, GroupColor, TileRenderFlags | LAYERRENDERFLAG_TRANSPARENT, Filter);
-	};
-
 	const float SwitchAlpha = QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlaySwitchAlpha);
 	const ColorRGBA SwitchColor(1.0f, 1.0f, 1.0f, SwitchAlpha);
-	if(SwitchAlpha > 0.0f)
-		RenderFiltered(SwitchColor, FilterBaseSwitchAlphaTile);
-
-	RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayFreezeAlpha)), FilterFreezeAlphaTile);
-	RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayUnfreezeAlpha)), FilterUnfreezeAlphaTile);
-	RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepFreezeAlpha)), FilterDeepFreezeAlphaTile);
-	RenderFiltered(ColorRGBA(1.0f, 1.0f, 1.0f, QmComposeEntityOverlayAlpha(Params.m_EntityOverlayVal, g_Config.m_QmEntityOverlayDeepUnfreezeAlpha)), FilterDeepUnfreezeAlphaTile);
+	SQmEntityTilePass::ForEach(SQmEntityTilePass::ELayer::SWITCH, SwitchColor, Params.m_EntityOverlayVal, QmEntityProceduralFillAlpha, [&](SQmEntityTilePass &Pass) {
+		RenderMap()->RenderSwitchmap(m_pSwitchTiles, m_pLayerTilemap->m_Width, m_pLayerTilemap->m_Height, 32.0f, Pass.m_Color, TileRenderFlags | LAYERRENDERFLAG_TRANSPARENT, SQmEntityTilePass::Filter, &Pass);
+	});
 
 	if(SwitchAlpha > 0.0f && Params.m_RenderText)
 	{
