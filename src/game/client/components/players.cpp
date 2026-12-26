@@ -1999,13 +1999,13 @@ void CPlayers::OnRender()
 		const auto &ClientData = GameClient()->m_aClients[i];
 		if(ClientData.m_SpecCharPresent && ScreenRect.Inside(ClientData.m_SpecChar))
 			aSpectators[NumSpectators++] = i;
-		if(!IsRenderableClient(i))
-			continue;
-		if(!Draws.Add(i, ClientData.m_RenderCur.m_HookState, PlayerScreenRect.Inside(ClientData.m_RenderPos), GuideFor(i, ClientData)))
+		const bool Prepare = IsRenderableClient(i) &&
+				     Draws.Add(i, ClientData.m_RenderCur.m_HookState, PlayerScreenRect.Inside(ClientData.m_RenderPos), GuideFor(i, ClientData));
+		// 离开视野或退出的玩家也要释放上帧换色副本持有的头像和轮廓。
+		m_aRenderInfo[i].SetSource(Prepare ? &ClientData.m_RenderInfo : nullptr);
+		if(!Prepare)
 			continue;
 
-		// 只为这次绘制需要的角色绑定皮肤，后续只访问列表中的正身和钩子。
-		m_aRenderInfo[i].SetSource(&ClientData.m_RenderInfo);
 		int Flags = 0;
 		aRenderCurForTee[i] = ClientData.m_RenderCur;
 		if(GameClient()->m_Emoticon.ShouldRenderLocalBlink(i))

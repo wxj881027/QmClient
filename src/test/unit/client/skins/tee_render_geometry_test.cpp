@@ -2,10 +2,13 @@
 
 #include <game/client/animstate.h>
 #include <game/client/components/players.h>
+#include <game/client/components/qmclient/qm_chat_avatar.h>
 #include <game/client/render.h>
 
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
+
+#include <memory>
 
 namespace
 {
@@ -117,6 +120,19 @@ TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
 	EXPECT_EQ(Original.m_TeeRenderFlags, 0);
 	Tee.SetSource(nullptr);
 	EXPECT_EQ(Tee.Get(), nullptr);
+}
+
+TEST(TeeRenderOverride, UnbindingAnOffscreenPlayerReleasesTheLastAvatarReference)
+{
+	CTeeRenderInfo Original = MakeInfo();
+	Original.m_OriginalRenderSkin.m_QmChatAvatar = std::make_shared<QmChatAvatar::SSource>();
+	const std::weak_ptr<const QmChatAvatar::SSource> Avatar = Original.m_OriginalRenderSkin.m_QmChatAvatar;
+	CQmTeeRenderOverride Tee(&Original);
+	Tee.Edit().m_QmSkinOutlineWidth = 2;
+	Original.m_OriginalRenderSkin.m_QmChatAvatar.reset();
+	ASSERT_FALSE(Avatar.expired());
+	Tee.SetSource(nullptr);
+	EXPECT_TRUE(Avatar.expired());
 }
 
 TEST(TeeRenderOverride, SameSlotDropsLastFramesEffectsWhenTheSkinSourceIsReused)
