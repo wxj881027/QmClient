@@ -253,90 +253,29 @@ void CParticles::RenderGroup(int Group)
 	// 使用下方的顶点颜色批处理，保留粒子顺序并合并相邻同贴图的绘制。
 	if(Graphics()->IsQuadContainerBufferingEnabled() && Group != GROUP_TRAIL_EXTRA)
 	{
-		int i = m_aFirstPart[Group];
-
-		static IGraphics::SRenderSpriteInfo s_aParticleRenderInfo[MAX_PARTICLES];
-
-		int CurParticleRenderCount = 0;
-
-		// batching makes sense for stuff like ninja particles
-		ColorRGBA LastColor;
-		int LastQuadOffset = 0;
-
-		if(i != -1)
+		CParticleRenderBatch Batch(m_aRenderInstances);
+		const auto Submit = [&](int Sprite, ColorRGBA Color, IGraphics::SRenderSpriteInfo *pInstances, int Count) {
+			dbg_assert(Sprite >= FirstParticleOffset, "Invalid particle offsets: %d < %d", Sprite, FirstParticleOffset);
+			Graphics()->SetColor(Color);
+			Graphics()->TextureSet(aParticles[Sprite - FirstParticleOffset]);
+			Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, Sprite - FirstParticleOffset, Count, pInstances);
+		};
+		for(int i = m_aFirstPart[Group]; i != -1; i = m_aParticles[i].m_NextPart)
 		{
-			float Alpha = m_aParticles[i].m_Color.a;
-			if(m_aParticles[i].m_UseAlphaFading)
-			{
-				float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-				Alpha = mix(m_aParticles[i].m_StartAlpha, m_aParticles[i].m_EndAlpha, a);
-			}
-			LastColor.r = m_aParticles[i].m_Color.r;
-			LastColor.g = m_aParticles[i].m_Color.g;
-			LastColor.b = m_aParticles[i].m_Color.b;
-			LastColor.a = Alpha;
-
-			Graphics()->SetColor(
-				m_aParticles[i].m_Color.r,
-				m_aParticles[i].m_Color.g,
-				m_aParticles[i].m_Color.b,
-				Alpha);
-
-			LastQuadOffset = m_aParticles[i].m_Spr;
+			const auto &Particle = m_aParticles[i];
+			const float LifeFraction = Particle.m_Life / Particle.m_LifeSpan;
+			const float Size = mix(Particle.m_StartSize, Particle.m_EndSize, LifeFraction);
+			if(ParticleIsVisibleOnScreen(Particle.m_Pos, Size))
+				Batch.Add(Particle.m_Spr, Particle.RenderColor(LifeFraction), {Particle.m_Pos, Size, Particle.m_Rot}, Submit);
 		}
-
-		while(i != -1)
+		if(Batch.Empty())
 		{
-			int QuadOffset = m_aParticles[i].m_Spr;
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize, a);
-			float Alpha = m_aParticles[i].m_Color.a;
-			if(m_aParticles[i].m_UseAlphaFading)
-			{
-				Alpha = mix(m_aParticles[i].m_StartAlpha, m_aParticles[i].m_EndAlpha, a);
-			}
-
-			// the current position, respecting the size, is inside the viewport, render it, else ignore
-			if(ParticleIsVisibleOnScreen(p, Size))
-			{
-				if((size_t)CurParticleRenderCount == gs_GraphicsMaxParticlesRenderCount || LastColor.r != m_aParticles[i].m_Color.r || LastColor.g != m_aParticles[i].m_Color.g || LastColor.b != m_aParticles[i].m_Color.b || LastColor.a != Alpha || LastQuadOffset != QuadOffset)
-				{
-					dbg_assert(LastQuadOffset >= FirstParticleOffset, "Invalid particle offsets: %d < %d", LastQuadOffset, FirstParticleOffset);
-					Graphics()->TextureSet(aParticles[LastQuadOffset - FirstParticleOffset]);
-					Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, LastQuadOffset - FirstParticleOffset, CurParticleRenderCount, s_aParticleRenderInfo);
-					CurParticleRenderCount = 0;
-					LastQuadOffset = QuadOffset;
-
-					Graphics()->SetColor(
-						m_aParticles[i].m_Color.r,
-						m_aParticles[i].m_Color.g,
-						m_aParticles[i].m_Color.b,
-						Alpha);
-
-					LastColor.r = m_aParticles[i].m_Color.r;
-					LastColor.g = m_aParticles[i].m_Color.g;
-					LastColor.b = m_aParticles[i].m_Color.b;
-					LastColor.a = Alpha;
-				}
-
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Pos[0] = p.x;
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Pos[1] = p.y;
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Scale = Size;
-				s_aParticleRenderInfo[CurParticleRenderCount].m_Rotation = m_aParticles[i].m_Rot;
-
-				++CurParticleRenderCount;
-			}
-
-			i = m_aParticles[i].m_NextPart;
+			// 整组都在屏外时仍保留原先首颗粒子留下的前端颜色。
+			const auto &First = m_aParticles[m_aFirstPart[Group]];
+			Graphics()->SetColor(First.RenderColor(First.m_UseAlphaFading ? First.m_Life / First.m_LifeSpan : 0.0f));
 		}
-
-		if(CurParticleRenderCount > 0)
-		{
-			dbg_assert(LastQuadOffset >= FirstParticleOffset, "Invalid particle offsets: %d < %d", LastQuadOffset, FirstParticleOffset);
-			Graphics()->TextureSet(aParticles[LastQuadOffset - FirstParticleOffset]);
-			Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, LastQuadOffset - FirstParticleOffset, CurParticleRenderCount, s_aParticleRenderInfo);
-		}
+		else
+			Batch.Flush(Submit);
 	}
 	else
 	{
@@ -350,11 +289,6 @@ void CParticles::RenderGroup(int Group)
 			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
 			vec2 p = m_aParticles[i].m_Pos;
 			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize, a);
-			float Alpha = m_aParticles[i].m_Color.a;
-			if(m_aParticles[i].m_UseAlphaFading)
-			{
-				Alpha = mix(m_aParticles[i].m_StartAlpha, m_aParticles[i].m_EndAlpha, a);
-			}
 
 			// the current position, respecting the size, is inside the viewport, render it, else ignore
 			if(ParticleIsVisibleOnScreen(p, Size))
@@ -371,11 +305,7 @@ void CParticles::RenderGroup(int Group)
 
 				Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
 
-				Graphics()->SetColor(
-					m_aParticles[i].m_Color.r,
-					m_aParticles[i].m_Color.g,
-					m_aParticles[i].m_Color.b,
-					Alpha);
+				Graphics()->SetColor(m_aParticles[i].RenderColor(a));
 
 				IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
 				Graphics()->QuadsDraw(&QuadItem, 1);
