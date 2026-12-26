@@ -63,6 +63,7 @@ namespace
 		bool m_HasRenderTargetDepth = true;
 		bool m_HasRender3D = true;
 		bool m_HasQuadContainers = false;
+		bool m_UseTrianglesAsQuad = false;
 	};
 
 	thread_local SFrameProbe *gs_pFrameProbe = nullptr;
@@ -98,6 +99,7 @@ namespace
 		bool HasRenderTargetDepth() override { return m_Probe.m_HasRenderTargetDepth; }
 		bool HasRender3D() override { return m_Probe.m_HasRender3D; }
 		bool HasQuadContainerBuffering() override { return m_Probe.m_HasQuadContainers; }
+		bool UseTrianglesAsQuad() override { return m_Probe.m_UseTrianglesAsQuad; }
 		int WindowActive() override { return 1; }
 
 		bool SupportsSplitFrame() const override
@@ -1039,7 +1041,13 @@ TEST_F(CGraphicsFrontendTest, UnbufferedSpriteBatchMatchesIndividualRotatedDraws
 	int Container = Graphics.CreateQuadContainer();
 	const IGraphics::CQuadItem aItems[] = {{0, 0, 2, 3}, {-4, -2, 8, 4}};
 	ASSERT_EQ(Graphics.QuadContainerAddQuads(Container, aItems, 2), 0);
-	IGraphics::SRenderSpriteInfo aSprites[] = {{{12, 30}, 1, 0}, {{40, 50}, -2, 1.5f}, {{75, 60}, 0.5f, -0.25f}};
+	IGraphics::SRenderSpriteInfo aSprites[] = {
+		{{12, 30}, 1, 0},
+		{{40, 50}, -2, 1.5f},
+		{{45, 59}, -2, 1.5f},
+		{{50, 64}, 0.5f, 1.5f},
+		{{75, 60}, 0.5f, -0.25f},
+		{{79, 41}, 0.5f, -0.25f}};
 	Graphics.SetColor(0.2f, 0.4f, 0.6f, 0.5f);
 	m_pGraphics->Swap();
 	const auto ReadVertices = [&]() {
@@ -1066,8 +1074,8 @@ TEST_F(CGraphicsFrontendTest, UnbufferedSpriteBatchMatchesIndividualRotatedDraws
 			Graphics.RenderQuadContainerAsSprite(Container, 1, Sprite.m_Pos.x, Sprite.m_Pos.y, Sprite.m_Scale, Sprite.m_Scale);
 		}
 		const auto vExpected = ReadVertices();
-		ASSERT_EQ(vExpected.size(), Triangles ? 18u : 12u);
-		Graphics.RenderQuadContainerAsSpriteMultiple(Container, 1, 3, aSprites);
+		ASSERT_EQ(vExpected.size(), std::size(aSprites) * (Triangles ? 6u : 4u));
+		Graphics.RenderQuadContainerAsSpriteMultiple(Container, 1, static_cast<int>(std::size(aSprites)), aSprites);
 		const auto vActual = ReadVertices();
 		ASSERT_EQ(vActual.size(), vExpected.size());
 		for(size_t i = 0; i < vExpected.size(); ++i)
@@ -1090,32 +1098,75 @@ TEST_F(CGraphicsFrontendTest, UnbufferedSpriteBatchContinuesAtTheNextWholeQuad)
 	int Container = Graphics.CreateQuadContainer();
 	const IGraphics::CQuadItem Item(0, 0, 4, 4);
 	ASSERT_EQ(Graphics.QuadContainerAddQuads(Container, &Item, 1), 0);
-	constexpr int Count = CCommandBuffer::MAX_VERTICES / 6 + 3;
+	// 同一组精灵跨越顶点上限和实际命令数据缓冲的边界。
+	constexpr int Count = CMD_BUFFER_DATA_BUFFER_SIZE / (6 * sizeof(GL_SVertex)) + 3;
 	std::vector<IGraphics::SRenderSpriteInfo> vSprites(Count);
 	for(int i = 0; i < Count; ++i)
 		vSprites[i] = {vec2(static_cast<float>(i), 12), 1, 0};
 	m_pGraphics->Swap();
+	m_pGraphics->WaitForIdle();
 	Graphics.RenderQuadContainerAsSpriteMultiple(Container, 0, Count, vSprites.data());
+	unsigned int Seen = 0;
+	const auto CheckSubmitted = [&]()
+	{
+		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		{
+			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
+				continue;
+			const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+			ASSERT_EQ(pRender->m_PrimType, EPrimitiveType::TRIANGLES);
+			ASSERT_EQ(pRender->m_PrimCount % 2, 0u);
+			ASSERT_LE(pRender->m_PrimCount, CCommandBuffer::MAX_VERTICES / 3u);
+			for(unsigned int n = 0; n < pRender->m_PrimCount / 2; ++n)
+			{
+				ASSERT_LT(Seen, vSprites.size());
+				ASSERT_EQ(pRender->m_pVertices[n * 6].m_Pos, vSprites[Seen].m_Pos);
+				++Seen;
+			}
+		}
+	};
+	CheckSubmitted();
+	ASSERT_GT(Seen, 0u);
+	ASSERT_LT(Seen, static_cast<unsigned int>(Count));
+	m_pGraphics->Swap();
+	CheckSubmitted();
+	EXPECT_EQ(Seen, static_cast<unsigned int>(Count));
+	Graphics.DeleteQuadContainer(Container);
+}
+
+TEST_F(CGraphicsFrontendTest, BackendQuadExpansionKeepsFourVerticesPerUnbufferedSprite)
+{
+	g_Config.m_GfxQuadAsTriangle = 1;
+	m_Probe.m_UseTrianglesAsQuad = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.SetColor(1, 1, 1, 1);
+	Graphics.QuadsSetRotation(0);
+	Graphics.QuadsSetSubset(0, 0, 1, 1);
+	int Container = Graphics.CreateQuadContainer();
+	const IGraphics::CQuadItem aItems[] = {{0, 0, 4, 4}, {4, 0, 4, 4}};
+	ASSERT_EQ(Graphics.QuadContainerAddQuads(Container, aItems, 2), 0);
 	m_pGraphics->Swap();
 
+	Graphics.RenderQuadContainer(Container, 0, 2, true);
+	Graphics.RenderQuadContainerAsSprite(Container, 1, 4, 0, 1, 1);
+	IGraphics::SRenderSpriteInfo aSprites[] = {{{12, 0}, 1, 0}, {{16, 0}, 1, 0}};
+	Graphics.RenderQuadContainerAsSpriteMultiple(Container, 0, 2, aSprites);
+	m_pGraphics->Swap();
 	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
-	unsigned int Seen = 0;
-	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+	const auto *pCmd = m_Probe.m_pSubmitted->Head();
+	ASSERT_NE(pCmd, nullptr);
+	ASSERT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_RENDER);
+	const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+	ASSERT_EQ(pRender->m_PrimType, EPrimitiveType::QUADS);
+	ASSERT_EQ(pRender->m_PrimCount, 5u);
+	ASSERT_NE(pRender->m_pVertices, nullptr);
+	for(int i = 0; i < 5; ++i)
 	{
-		if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
-			continue;
-		const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
-		ASSERT_EQ(pRender->m_PrimType, EPrimitiveType::TRIANGLES);
-		ASSERT_EQ(pRender->m_PrimCount % 2, 0u);
-		ASSERT_LE(pRender->m_PrimCount, CCommandBuffer::MAX_VERTICES / 3u);
-		for(unsigned int n = 0; n < pRender->m_PrimCount / 2; ++n)
-		{
-			ASSERT_LT(Seen, vSprites.size());
-			ASSERT_EQ(pRender->m_pVertices[n * 6].m_Pos, vSprites[Seen].m_Pos);
-			++Seen;
-		}
+		EXPECT_EQ(pRender->m_pVertices[i * 4].m_Pos, vec2(i * 4, 0));
+		EXPECT_EQ(pRender->m_pVertices[i * 4 + 3].m_Pos, vec2(i * 4, 4));
 	}
-	EXPECT_EQ(Seen, static_cast<unsigned int>(Count));
 	Graphics.DeleteQuadContainer(Container);
 }
 

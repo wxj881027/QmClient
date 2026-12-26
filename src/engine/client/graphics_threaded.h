@@ -1599,8 +1599,11 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	uint32_t m_GraphicsResourcesResetVersion = 0;
 
 	void *AllocCommandBufferData(size_t AllocSize);
-	void TransformQuadVertices(GL_SVertex *pVertices, int Count, vec2 Position, vec2 Scale);
+	bool ExpandQuadsToTriangles() const { return g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad; }
+	void ScaleAndRotateQuad(GL_SVertex *pVertices, int Count, vec2 Scale);
 
+	template<typename TCommand>
+	void ReserveRenderVertices(TCommand &Command, EDrawing Drawing, unsigned NumVerts);
 	template<typename TCommand, typename TVertex>
 	void FlushVerticesImpl(bool KeepVertices, const TVertex *pVertices);
 	void AddVertices(int Count);
@@ -1797,13 +1800,13 @@ private:
 
 		if constexpr(std::is_same_v<TName, CCommandBuffer::SVertexTex3DStream>)
 		{
-			const int VerticesPerItem = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
+			const int VerticesPerItem = ExpandQuadsToTriangles() ? 6 : 4;
 			const float CurIndex = Uses2DTextureArrays() ? m_CurIndex : (m_CurIndex + 0.5f) / 256.0f;
 			for(int i = 0; i < Num * VerticesPerItem; ++i)
 				pVertices[m_NumVertices + i].m_Tex.w = CurIndex;
 		}
 
-		if(g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad)
+		if(ExpandQuadsToTriangles())
 		{
 			for(int i = 0; i < Num; ++i)
 			{
@@ -1893,7 +1896,7 @@ public:
 	{
 		if(Num <= 0 || pArray == nullptr)
 			return;
-		const int VerticesPerItem = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
+		const int VerticesPerItem = ExpandQuadsToTriangles() ? 6 : 4;
 		const auto Write = [&](size_t Offset, int Batch) {
 			QuadsDrawTLBatch(pVertices, pArray + Offset, Batch);
 		};
