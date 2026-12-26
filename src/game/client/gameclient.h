@@ -99,6 +99,7 @@
 #include "components/qmclient/island_messages/island_messages.h"
 #include "components/qmclient/map_covers.h"
 #include "components/qmclient/mobile_spectator.h"
+#include "components/qmclient/modes.h"
 #include "components/qmclient/monitoring/monitoring.h"
 #include "components/qmclient/music_app_watcher.h"
 #include "components/qmclient/music_lyrics/music_lyrics_integration.h"
@@ -1200,6 +1201,11 @@ public:
 	int CurrentRaceTime() const;
 
 	bool IsTeamPlay() const;
+	bool IsFngServer() const { return Client() && Client()->State() == IClient::STATE_ONLINE && m_Snap.m_ScoreMode.m_Fng; }
+	SQmPlayerGhostSettings PlayerGhostSettings() const
+	{
+		return SQmPlayerGhostSettings::Resolve(IsFngServer(), g_Config.m_QmShowOthersGhosts != 0, g_Config.m_QmSwapGhosts != 0);
+	}
 	int MinTeamSize() const;
 	int MaxTeamSize() const;
 	bool IsWorldPaused() const;

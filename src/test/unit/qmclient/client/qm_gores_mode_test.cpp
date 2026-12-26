@@ -291,3 +291,13 @@ TEST(QmGoresMode, BudgetedWorkDoesNotAdvanceWithoutPositiveBudget)
 	EXPECT_EQ(Cursor, 2);
 	EXPECT_FALSE(ConsumeQmBudgetedWork(Cursor, 2, 10));
 }
+
+TEST(QmGoresMode, FngBlocksBothAutomaticWeaponCyclesEvenWithManualGoresEnabled)
+{
+	using Cycle = EQmGoresWeaponCycle;
+	EXPECT_EQ(QmResolveGoresWeaponCycle(false, false, true), Cycle::RETURN_TO_GUN);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(true, false, true), Cycle::OFF);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(true, true, true), Cycle::OFF);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(false, true, true), Cycle::HAMMER_PULSE);
+	EXPECT_EQ(QmResolveGoresWeaponCycle(false, true, false), Cycle::OFF);
+}

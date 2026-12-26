@@ -421,8 +421,9 @@ void CCamera::UpdateCamera()
 		m_DriftCurrentOffset = m_DriftTargetOffset;
 	}
 
+	const bool Fng = GameClient()->IsFngServer();
 	m_DynamicFovTarget = 1.0f;
-	if(CanApplyLocalCameraEffects && g_Config.m_QmDynamicFov)
+	if(!Fng && CanApplyLocalCameraEffects && g_Config.m_QmDynamicFov)
 	{
 		const float VelocityFactor = length(PlayerVel);
 		const float DynamicFovMultiplier = 1.0f + (VelocityFactor / 10.0f);
@@ -430,17 +431,7 @@ void CCamera::UpdateCamera()
 		m_DynamicFovTarget = std::clamp(1.0f + DynamicFovAmount / 500.0f, 1.0f, 5.0f);
 	}
 
-	if(g_Config.m_QmDynamicFovSmoothness > 0)
-	{
-		const float SmoothFactor = std::max(0.1f, (1.0f - (g_Config.m_QmDynamicFovSmoothness / 100.0f)) * 10.0f);
-		m_DynamicFovCurrent += (m_DynamicFovTarget - m_DynamicFovCurrent) * std::min(DeltaTime * SmoothFactor, 1.0f);
-	}
-	else
-	{
-		m_DynamicFovCurrent = m_DynamicFovTarget;
-	}
-
-	m_DynamicFovCurrent = std::max(1.0f, m_DynamicFovCurrent);
+	m_DynamicFovCurrent = QmCameraEffects::UpdateDynamicFovFactor(m_DynamicFovCurrent, m_DynamicFovTarget, DeltaTime, g_Config.m_QmDynamicFovSmoothness, Fng);
 	m_Zoom = m_DynamicFovZoom.Apply(m_Zoom, m_DynamicFovCurrent);
 }
 

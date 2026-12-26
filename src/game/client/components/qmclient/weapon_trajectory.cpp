@@ -4,7 +4,6 @@
 #include <base/color.h>
 
 #include <engine/client/enums.h>
-#include <engine/console.h>
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
 
@@ -23,32 +22,6 @@
 #include <cmath>
 #include <vector>
 
-void CQmWeaponTrajectory::OnConsoleInit()
-{
-	// toggle 和 reset 也通过配置命令写入。禁用期间仍允许查询原值。
-	const auto GuardSetting = [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
-		if(pResult->NumArguments() == 0 || !static_cast<CQmWeaponTrajectory *>(pUserData)->IsDisabled())
-			pfnCallback(pResult, pCallbackUserData);
-	};
-	static constexpr const char *apSettings[] = {
-		"qm_weapon_trajectory", "qm_weapon_trajectory_gun", "qm_weapon_trajectory_ninja",
-		"qm_weapon_trajectory_color", "qm_weapon_trajectory_width", "qm_weapon_trajectory_alpha"};
-	for(const char *pName : apSettings)
-		Console()->Chain(pName, GuardSetting, this);
-
-	// 始终传递松键，避免切换模式后残留按下状态。
-	const auto GuardKey = [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
-		if(pResult->GetInteger(0) == 0 || !static_cast<CQmWeaponTrajectory *>(pUserData)->IsDisabled())
-			pfnCallback(pResult, pCallbackUserData);
-	};
-	Console()->Chain("+showweapontrajectory", GuardKey, this);
-}
-
-bool CQmWeaponTrajectory::IsDisabled() const
-{
-	return Client()->State() == IClient::STATE_ONLINE && GameClient()->m_Snap.m_ScoreMode.m_Fng;
-}
-
 bool CQmWeaponTrajectory::IsVisible() const
 {
 	if(GetQmFocusModeDecisions().m_HideGuideLines)
@@ -56,7 +29,7 @@ bool CQmWeaponTrajectory::IsVisible() const
 
 	const int TrajectoryMode = std::clamp(g_Config.m_QmWeaponTrajectory, 0, 2);
 	const bool ManualTrajectoryVisible = GameClient()->m_Controls.m_aShowWeaponTrajectory[g_Config.m_ClDummy] != 0;
-	const bool TrajectoryVisible = QmWeaponTrajectoryVisible(IsDisabled(), TrajectoryMode, ManualTrajectoryVisible);
+	const bool TrajectoryVisible = QmWeaponTrajectoryVisible(GameClient()->IsFngServer(), TrajectoryMode, ManualTrajectoryVisible);
 	if(!TrajectoryVisible || ShouldHideFocusGuideLines(g_Config.m_QmFocusMode != 0, g_Config.m_QmFocusModeHideGuideLines != 0))
 		return false;
 	return !GameClient()->m_TClient.ShouldHideGoresGuides(TrajectoryVisible);

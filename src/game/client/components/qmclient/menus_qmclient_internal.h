@@ -15,7 +15,7 @@ namespace qm_settings_menu
 			State.m_BlockWordsRevision = qm_card_catalog::BlockWordsLayoutRevision();
 			State.m_CrossServerFollowActive = GameClient.m_CrossServerFollow.IsActive();
 		}
-		State.m_WeaponTrajectoryDisabled = GameClient.m_QmWeaponTrajectory.IsDisabled();
+		State.m_FngServer = GameClient.IsFngServer();
 		qm_card_catalog::FillLyricsLayoutState(State, GameClient);
 		return State;
 	}

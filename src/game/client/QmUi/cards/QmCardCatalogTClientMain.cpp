@@ -82,6 +82,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientMainCard(const qm_card_cat
 	uint64_t Revision = HashTClientSettingsCardLayout(pStableId);
 	if(str_comp(pStableId, "tclient:font") == 0)
 		Revision = HashValueFnv1a64(Revision, TextRender()->GetCustomFaces()->size());
+	if(str_comp(pStableId, "tclient:ghost-tools") == 0)
+		Revision = HashValueFnv1a64(Revision, GameClient()->IsFngServer());
 	if(Pass == qm_card_catalog::ETClientCardPass::REVISION)
 		return {0.0f, Revision};
 	const CTClientCardMetricsScope CardMetrics(Ctx.m_Metrics);

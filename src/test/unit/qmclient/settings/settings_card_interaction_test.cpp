@@ -221,25 +221,28 @@ TEST_F(SettingsCardMeasureRevision, DynamicHudTogglesInvalidatePageAndSearchMeas
 	}
 }
 
-TEST_F(SettingsCardMeasureRevision, FngLocksTrajectoryLayoutInSettingsAndSearchUntilLeaving)
+TEST_F(SettingsCardMeasureRevision, FngChangesRestrictedCardsInSettingsAndSearchUntilLeaving)
 {
 	using namespace qm_card_catalog;
-	const auto Id = qm_module::EQmModuleId::WeaponTrajectory;
-	SQmFunctionCardLayoutState Layout;
+	using qm_module::EQmModuleId;
 	g_Config.m_QmWeaponTrajectory = 2;
-	const auto Expanded = MeasureModuleCardRevision(Id, Layout);
-	const auto SearchExpanded = MeasureModuleCardsRevision(Layout);
-
-	Layout.m_WeaponTrajectoryDisabled = true;
-	const auto Disabled = MeasureModuleCardRevision(Id, Layout);
-	const auto SearchDisabled = MeasureModuleCardsRevision(Layout);
-	EXPECT_NE(Expanded, Disabled);
-	EXPECT_NE(SearchExpanded, SearchDisabled);
+	g_Config.m_QmGores = 1;
+	g_Config.m_QmDynamicFov = 1;
+	g_Config.m_QmHitboxMode = 1;
+	SQmFunctionCardLayoutState Layout;
+	const auto Search = MeasureModuleCardsRevision(Layout);
+	for(const auto Id : {EQmModuleId::WeaponTrajectory, EQmModuleId::Gores, EQmModuleId::CameraView, EQmModuleId::CollisionHitbox})
+	{
+		const auto Expanded = MeasureModuleCardRevision(Id, Layout);
+		Layout.m_FngServer = true;
+		EXPECT_NE(Expanded, MeasureModuleCardRevision(Id, Layout));
+		EXPECT_NE(Search, MeasureModuleCardsRevision(Layout));
+		Layout.m_FngServer = false;
+		EXPECT_EQ(Expanded, MeasureModuleCardRevision(Id, Layout));
+		EXPECT_EQ(Search, MeasureModuleCardsRevision(Layout));
+	}
 	EXPECT_EQ(g_Config.m_QmWeaponTrajectory, 2);
-
-	Layout.m_WeaponTrajectoryDisabled = false;
-	EXPECT_EQ(Expanded, MeasureModuleCardRevision(Id, Layout));
-	EXPECT_EQ(SearchExpanded, MeasureModuleCardsRevision(Layout));
+	EXPECT_EQ(g_Config.m_QmDynamicFov, 1);
 }
 
 TEST_F(SettingsCardMeasureRevision, DetectedLyricsSourceAndSetupChangePageAndSearchHeight)

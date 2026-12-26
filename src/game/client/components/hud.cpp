@@ -2892,7 +2892,7 @@ void CHud::UpdateHookCountdownTracker()
 		Input.m_SourcePosition = Local.m_RenderPos;
 		Input.m_TargetPosition = GameClient()->m_aClients[HookedPlayer].m_RenderPos;
 		// 与 CPlayers::RenderHook 共用位置来源，平滑幽灵模式下也贴住可见钩链。
-		if(g_Config.m_QmSwapGhosts && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
+		if(GameClient()->PlayerGhostSettings().m_Swap && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			Input.m_TargetPosition = GameClient()->GetSmoothPos(HookedPlayer);
 		const float Intra = Local.m_IsPredicted ? Client()->PredIntraGameTick(Connection) : Client()->IntraGameTick(Connection);
 		const bool SameGrab = Previous.m_HookState == HOOK_GRABBED && Previous.m_HookedPlayer == HookedPlayer;

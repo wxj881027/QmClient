@@ -734,6 +734,13 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 {
 	CSettingsContentLayoutFlow Flow(Content);
 
+	const bool Fng = GameClient()->IsFngServer();
+	if(Fng)
+	{
+		char aLabel[128];
+		str_format(aLabel, sizeof(aLabel), "%s / %s", Localize("Players"), Localize("Weapons"));
+		RenderFngDisabledRow(Flow, "qm-hitbox-players-weapons", aLabel, LineHeight, ui_token::settings::RowGap(LineSpacing));
+	}
 	int HitboxModeEnabled = g_Config.m_QmHitboxMode || g_Config.m_QmShowCollisionHitbox;
 	{
 		CUIRect Row;
@@ -750,20 +757,32 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 	if(!HitboxRows)
 		return;
 
-	DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, Content,
-		{
-			{&g_Config.m_QmHitboxShowMap, "Freeze and death borders", Localize("Freeze and death borders")},
-			{&g_Config.m_QmHitboxShowFreezeProjectiles, "Freeze projectiles and lasers", Localize("Freeze projectiles and lasers")},
-			{&g_Config.m_QmHitboxShowTeeCollision, "Tee collision circle", Localize("Tee collision circle")},
-			{&g_Config.m_QmHitboxShowTeeFreeze, "Freeze and death check points", Localize("Freeze and death check points")},
-			{&g_Config.m_QmHitboxShowPickups, "Shield pickup range", Localize("Shield pickup range")},
-			{&g_Config.m_QmHitboxShowHammer, "Hammer and hook range", Localize("Hammer and hook range")},
-			{&g_Config.m_QmHitboxShowProjectiles, "Projectiles, explosions and regular lasers", Localize("Projectiles, explosions and regular lasers")},
-		},
-		CurrentSettingsContentMetrics(), !PrewarmOnly);
+	if(Fng)
+	{
+		DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, Content,
+			{
+				{&g_Config.m_QmHitboxShowMap, "Freeze and death borders", Localize("Freeze and death borders")},
+				{&g_Config.m_QmHitboxShowPickups, "Shield pickup range", Localize("Shield pickup range")},
+			},
+			CurrentSettingsContentMetrics(), !PrewarmOnly);
+	}
+	else
+	{
+		DoSettingsToggleGroup(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, Content,
+			{
+				{&g_Config.m_QmHitboxShowMap, "Freeze and death borders", Localize("Freeze and death borders")},
+				{&g_Config.m_QmHitboxShowFreezeProjectiles, "Freeze projectiles and lasers", Localize("Freeze projectiles and lasers")},
+				{&g_Config.m_QmHitboxShowTeeCollision, "Tee collision circle", Localize("Tee collision circle")},
+				{&g_Config.m_QmHitboxShowTeeFreeze, "Freeze and death check points", Localize("Freeze and death check points")},
+				{&g_Config.m_QmHitboxShowPickups, "Shield pickup range", Localize("Shield pickup range")},
+				{&g_Config.m_QmHitboxShowHammer, "Hammer and hook range", Localize("Hammer and hook range")},
+				{&g_Config.m_QmHitboxShowProjectiles, "Projectiles, explosions and regular lasers", Localize("Projectiles, explosions and regular lasers")},
+			},
+			CurrentSettingsContentMetrics(), !PrewarmOnly);
+	}
 
 	CUIRect Row, LabelColumn, ControlColumn;
-	if(Flow.Control("qm-hitbox-scope", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(!Fng && Flow.Control("qm-hitbox-scope", LineHeight, Row, ui_token::settings::RowGap(LineSpacing)))
 	{
 		static std::vector<const char *> s_HitboxScopeDropDownNames;
 		s_HitboxScopeDropDownNames = {Localize("Self only"), Localize("Self and dummy"), Localize("All players", "Collision hitbox")};
@@ -792,14 +811,14 @@ void CMenus::RenderQmVisualCollisionHitboxContent(CUIRect &Content, float LineHe
 	}
 	static CButtonContainer s_TeeColorId;
 	CUIRect s_TeeColorIdRow;
-	if(Flow.Control("s_TeeColorId", LineHeight, s_TeeColorIdRow, ui_token::settings::RowGap(LineSpacing)))
+	if(!Fng && Flow.Control("s_TeeColorId", LineHeight, s_TeeColorIdRow, ui_token::settings::RowGap(LineSpacing)))
 	{
 		CUIRect ColorRow = s_TeeColorIdRow;
 		DoLine_ColorPicker(&s_TeeColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Tee collision color"), &g_Config.m_QmHitboxColorTee, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHitboxColorTee)), false);
 	}
 	static CButtonContainer s_WeaponColorId;
 	CUIRect s_WeaponColorIdRow;
-	if(Flow.Control("s_WeaponColorId", LineHeight, s_WeaponColorIdRow, ui_token::settings::RowGap(LineSpacing)))
+	if(!Fng && Flow.Control("s_WeaponColorId", LineHeight, s_WeaponColorIdRow, ui_token::settings::RowGap(LineSpacing)))
 	{
 		CUIRect ColorRow = s_WeaponColorIdRow;
 		DoLine_ColorPicker(&s_WeaponColorId, CurrentSettingsContentMetrics(), &ColorRow, Localize("Weapon range color"), &g_Config.m_QmHitboxColorWeapon, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmHitboxColorWeapon)), false);
@@ -1171,8 +1190,12 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		RenderValue("qmclient-camera-drift-smoothness", "Drift smoothness", &s_QmCameraDriftSmoothnessInputId, &g_Config.m_QmCameraDriftSmoothness, 0, 100, "%");
 		RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmCameraDriftReverse, "Drift direction", Localize("Drift direction"), &g_Config.m_QmCameraDriftReverse);
 	}
-	RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmDynamicFov, "Enable dynamic FOV", Localize("Enable dynamic FOV"), &g_Config.m_QmDynamicFov);
-	if(const auto DynamicFovRows = SettingsDependentRows::Reveal("dynamic-fov", this, Flow, g_Config.m_QmDynamicFov))
+	const bool Fng = GameClient()->IsFngServer();
+	if(Fng)
+		RenderFngDisabledRow(Flow, "Enable dynamic FOV", Localize("Enable dynamic FOV"), LineHeight, ui_token::settings::RowGap(LineSpacing));
+	else
+		RenderQmVisualCheckbox(Content, LineHeight, LineSpacing, &g_Config.m_QmDynamicFov, "Enable dynamic FOV", Localize("Enable dynamic FOV"), &g_Config.m_QmDynamicFov);
+	if(const auto DynamicFovRows = SettingsDependentRows::Reveal("dynamic-fov", this, Flow, !Fng && g_Config.m_QmDynamicFov); !Fng && DynamicFovRows)
 	{
 		static int s_QmDynamicFovAmountInputId;
 		static int s_QmDynamicFovSmoothnessInputId;

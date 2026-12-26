@@ -23,14 +23,14 @@ namespace qm_card_catalog
 			return (g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon ? 1u : 0u) |
 			       (g_Config.m_QmGoresRescueEnabled ? 2u : 0u);
 		case EQmModuleId::Gores:
-			return (g_Config.m_QmGores || g_Config.m_QmGoresAutoEnable) ? 1u : 0u;
+			return (g_Config.m_QmGores ? 1u : 0u) | (Layout.m_FngServer ? 2u : 0u);
 		case EQmModuleId::AxiomGores:
 			return g_Config.m_QmAxiomAutoLogin ? 1u : 0u;
 		case EQmModuleId::Emoticons:
 			return (g_Config.m_QmShowOtherSuperEmotes ? 1u : 0u) |
 			       (g_Config.m_QmShowOtherLaunchEmotes ? 2u : 0u);
 		case EQmModuleId::WeaponTrajectory:
-			return Layout.m_WeaponTrajectoryDisabled ? 2u : (g_Config.m_QmWeaponTrajectory != 0 ? 1u : 0u);
+			return Layout.m_FngServer ? 2u : (g_Config.m_QmWeaponTrajectory != 0 ? 1u : 0u);
 		case EQmModuleId::FriendNotify:
 			return (g_Config.m_QmFriendOnlineAutoRefresh ? 1u : 0u) |
 			       (g_Config.m_QmFriendEnterBroadcast ? 2u : 0u) |
@@ -70,13 +70,14 @@ namespace qm_card_catalog
 		case EQmModuleId::ChatBubble: return (g_Config.m_QmChatBubble ? 1u : 0u) | (g_Config.m_QmChatBubbleCustomColors ? 2u : 0u);
 		case EQmModuleId::CameraView:
 			return (g_Config.m_QmCameraDrift ? 1u : 0u) |
-			       (g_Config.m_QmDynamicFov ? 2u : 0u) |
+			       (Layout.m_FngServer ? 8u : (g_Config.m_QmDynamicFov ? 2u : 0u)) |
 			       (g_Config.m_QmAspectPreset == 6 ? 4u : 0u);
 		case EQmModuleId::SpectatorMode: return g_Config.m_QmCinematicCamera ? 1u : 0u;
 		case EQmModuleId::WeaponAnimation:
 			return (g_Config.m_QmWeaponSwitchAnim ? 1u : 0u) |
 			       (g_Config.m_QmWeaponReloadAnim ? 2u : 0u);
-		case EQmModuleId::CollisionHitbox: return g_Config.m_QmHitboxMode || g_Config.m_QmShowCollisionHitbox ? 1u : 0u;
+		case EQmModuleId::CollisionHitbox:
+			return (g_Config.m_QmHitboxMode || g_Config.m_QmShowCollisionHitbox ? 1u : 0u) | (Layout.m_FngServer ? 2u : 0u);
 		case EQmModuleId::DummyMiniView: return DummyMiniViewExpanded ? 1u : 0u;
 		case EQmModuleId::Coords: return g_Config.m_QmSpeedupReverseHint ? 1u : 0u;
 		case EQmModuleId::Ime: return (g_Config.m_QmNewIme != 0 ? 1u : 0u) | (g_Config.m_QmImeAutoManage != 0 ? 2u : 0u);
