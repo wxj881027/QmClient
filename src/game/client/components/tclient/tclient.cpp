@@ -2338,6 +2338,11 @@ bool CTClient::IsGoresDrownBoardMode() const
 	return IsGoresGameMode();
 }
 
+SQmModeDisplay CTClient::ModeDisplay() const
+{
+	return QmModeDisplay(Client()->State() == IClient::STATE_ONLINE ? GameClient()->m_QmGameMode : EQmGameMode::OTHER, g_Config);
+}
+
 bool CTClient::IsGoresGameMode() const
 {
 	const char *pGameType = GameClient()->m_GameInfo.m_aGameType;
@@ -2514,12 +2519,12 @@ void CTClient::UpdateGoresWeaponCycle()
 
 bool CTClient::IsGoresMapProgressEnabled() const
 {
-	return IsGoresMapProgressMap() && g_Config.m_QmPlayerStatsMapProgress;
+	return ModeDisplay().m_MapProgress && IsGoresMapProgressMap();
 }
 
 bool CTClient::IsGoresRelativeProgressEnabled() const
 {
-	return IsGoresDrownBoardMode() && g_Config.m_QmGoresRelativeProgress != 0;
+	return ModeDisplay().m_RelativeProgress && IsGoresDrownBoardMode();
 }
 
 bool CTClient::HasGoresDistanceField() const

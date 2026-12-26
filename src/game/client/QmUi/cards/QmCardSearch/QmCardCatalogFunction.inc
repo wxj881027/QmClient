@@ -136,6 +136,23 @@ namespace
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
 namespace
 {
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_mode_profiles[] = {
+		{Localizable("Game mode profiles"), "qm_mode_profiles", "模式适配 按模式自动切换"},
+		{Localizable("Enable game mode profiles"), nullptr, "开启游戏模式适配"},
+		{Localizable("Show frozen players per team"), "qm_fng_frozen_counts", "FNG 冻结人数 红蓝队"},
+		{Localizable("Freeze sound"), "qm_fng_freeze_sound", "FNG 冰裂 冻结音效 碎甲"},
+		{Localizable("Spike streak sounds"), "qm_fng_spree_sound", "FNG 连杀 击败音效 插刺"},
+		{Localizable("Victory sound"), "qm_fng_win_sound", "FNG 胜利音效 结算"},
+		{Localizable("Gores drown board"), "qm_mode_gores_board", "Gores 落水榜"},
+		{Localizable("Highlight frozen teammates on the board"), "qm_gores_highlight_frozen", "突出落水队友"},
+		{Localizable("Show ahead/behind Tees"), "qm_mode_gores_relative", "Gores 前后人数"},
+		{Localizable("Map progress bar"), "qm_mode_gores_progress", "Gores 地图进度"},
+		{Localizable("Map progress bar"), "qm_mode_ddrace_progress", "DDRace AXRace 地图进度"},
+		{Localizable("CP guide"), "qm_mode_ddrace_guide", "DDRace AXRace 检查点引导"},
+		{Localizable("Show elapsed time with checkpoint differences"), "qm_ddrace_checkpoint_time", "分段累计用时 检查点差值"},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:mode_profiles", qm_mode_profiles);
+
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_axiom_gores[] = {
 		{Localizable("Moving block and freeze prediction (experimental)"), nullptr, "移动方块预测 移动水预测 延迟补偿"},
 		{Localizable("Show moving tiles in entities"), nullptr, "在实体层显示移动方块 移动水"},

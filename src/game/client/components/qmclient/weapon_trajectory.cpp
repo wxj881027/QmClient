@@ -24,15 +24,13 @@
 
 bool CQmWeaponTrajectory::IsVisible() const
 {
-	if(GetQmFocusModeDecisions().m_HideGuideLines)
-		return false;
-
-	const int TrajectoryMode = std::clamp(g_Config.m_QmWeaponTrajectory, 0, 2);
 	const bool ManualTrajectoryVisible = GameClient()->m_Controls.m_aShowWeaponTrajectory[g_Config.m_ClDummy] != 0;
-	const bool TrajectoryVisible = TrajectoryMode == 2 || (TrajectoryMode == 1 && ManualTrajectoryVisible);
+	const bool TrajectoryVisible = QmWeaponTrajectoryVisible(GameClient()->m_QmGameMode == EQmGameMode::FNG, g_Config.m_QmWeaponTrajectory, ManualTrajectoryVisible);
+	if(!TrajectoryVisible || GetQmFocusModeDecisions().m_HideGuideLines)
+		return false;
 	if(ShouldHideFocusGuideLines(g_Config.m_QmFocusMode != 0, g_Config.m_QmFocusModeHideGuideLines != 0))
 		return false;
-	return TrajectoryVisible && !GameClient()->m_TClient.ShouldHideGoresGuides(TrajectoryVisible);
+	return !GameClient()->m_TClient.ShouldHideGoresGuides(TrajectoryVisible);
 }
 
 bool CQmWeaponTrajectory::PredictNinjaEndPosition(vec2 Position, vec2 Direction, vec2 &OutPosition) const

@@ -692,3 +692,17 @@ TEST(QmMapProgress, SparseScanKeepsDefaultAirAcrossUnwrittenRowsAndRestarts)
 	EXPECT_EQ(vRoute.size(), (size_t)Width - 4);
 	EXPECT_EQ(vRoute.back(), 4);
 }
+
+TEST(QmGoresRelativeProgress, LimitedAvatarRowsKeepFullCountsAndNearestPlayers)
+{
+	const QmGoresRelativeProgress::SPlayerSample aSamples[] = {
+		{1, 2, 20}, {2, 2, 48}, {3, 2, 60}, {4, 2, 52}, {5, 1, 51}};
+	const auto Counts = QmGoresRelativeProgress::BuildSummary(0, 2, 50, aSamples, {}, 0);
+	EXPECT_EQ(Counts.m_AheadCount, 2);
+	EXPECT_EQ(Counts.m_BehindCount, 2);
+	const auto Avatars = QmGoresRelativeProgress::BuildSummary(0, 2, 50, aSamples, {}, 1);
+	EXPECT_EQ(Avatars.m_AheadCount, 2);
+	EXPECT_EQ(Avatars.m_BehindCount, 2);
+	EXPECT_EQ(Avatars.m_aAhead[0].m_ClientId, 2);
+	EXPECT_EQ(Avatars.m_aBehind[0].m_ClientId, 4);
+}

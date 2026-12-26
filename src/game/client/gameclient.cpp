@@ -738,6 +738,7 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_LyricsPresentation.m_RenderWorldLyricsForeground, "lyrics_world_foreground");
 	AddComponent(&m_CollisionHitbox, "collision_hitbox");
 	AddComponent(&m_QmCheckpointGuide, "checkpoint_guide");
+	AddComponent(&m_QmFngSounds, "fng_sounds");
 	AddComponent(&m_QmSpeedupReverseHint, "speedup_reverse_hint");
 	AddComponent(&m_Pet, "pet");
 	AddComponent(&m_Particles.m_RenderExplosions, "particles_explosions");
@@ -3868,6 +3869,8 @@ void CGameClient::OnStartRound()
 	// and it would be a mistake to reset stats after or during the pause
 	m_Statboard.OnReset();
 
+	m_QmFngSounds.OnReset();
+
 	// Restart automatic race demo recording
 	m_RaceDemo.OnReset();
 }
@@ -4458,6 +4461,7 @@ void CGameClient::InvalidateSnapshot()
 {
 	// clear all pointers
 	mem_zero(&m_Snap, sizeof(m_Snap));
+	m_QmGameMode = EQmGameMode::OTHER;
 	m_Snap.m_SpecInfo.m_Zoom = 1.0f;
 	m_Snap.m_LocalClientId = -1;
 	m_vSnapEntities.clear();
@@ -5029,6 +5033,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 
 	const bool Race7 = Client()->IsSixup() && m_Snap.m_pGameInfoObj && (m_Snap.m_pGameInfoObj->m_GameFlags & protocol7::GAMEFLAG_RACE);
 	m_Snap.m_ScoreMode = m_GameInfo.ScoreboardMode(Race7, ServerInfo.m_aGameType);
+	m_QmGameMode = QmResolveGameMode(ServerInfo.m_aGameType, m_Snap.m_ScoreMode.m_Fng);
 	const bool UseFinishFields = m_Snap.m_ScoreMode.UseFinishFields(m_ReceivedDDNetPlayer, m_ReceivedDDNetPlayerFinishTimes);
 	bool HasTime = false;
 	bool HasPoints = false;

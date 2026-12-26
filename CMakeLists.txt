@@ -2501,6 +2501,13 @@ set(EXPECTED_DATA
   particles.png
   qmclient/water_hammer.png
   qmclient/water_hook.png
+  qmclient/audio/fng-freeze.opus
+  qmclient/audio/fng-spike-1.opus
+  qmclient/audio/fng-spike-2.opus
+  qmclient/audio/fng-spike-3.opus
+  qmclient/audio/fng-spike-4.opus
+  qmclient/audio/fng-spike-5.opus
+  qmclient/audio/fng-win.opus
   qmclient/builtinscripts/sayemoticon.chai
   qmclient/friendlinks/ddnet.webp
   qmclient/friendlinks/ddrace.webp
@@ -4114,6 +4121,9 @@ if(CLIENT)
     components/qmclient/finish_summary_data.cpp
     components/qmclient/finish_summary_data.h
     components/qmclient/finish_summary_state.h
+    components/qmclient/fng.h
+    components/qmclient/fng_sounds.cpp
+    components/qmclient/fng_sounds.h
     components/qmclient/friend_last_seen.cpp
     components/qmclient/friend_last_seen.h
     components/qmclient/friend_last_seen_service.cpp
@@ -6262,6 +6272,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/settings/tclient_config_source_test.cpp
     src/test/contract/qmclient/client/qm_chat_contract_test.cpp
     src/test/contract/qmclient/client/qm_chat_message_merge_contract_test.cpp
+    src/test/unit/qmclient/client/qm_fng_test.cpp
     src/test/unit/qmclient/client/qm_gores_mode_test.cpp
     src/test/unit/qmclient/client/qm_hammer_hit_detection_test.cpp
     src/test/unit/qmclient/client/qm_hammer_hit_boundaries_test.cpp

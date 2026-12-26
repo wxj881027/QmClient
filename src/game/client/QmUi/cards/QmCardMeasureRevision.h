@@ -19,6 +19,8 @@ namespace qm_card_catalog
 		const bool DynamicIslandEnabled = g_Config.m_QmHudIslandEnabled != 0;
 		switch(Id)
 		{
+		case EQmModuleId::ModeProfiles:
+			return g_Config.m_QmModeProfiles ? 1u : 0u;
 		case EQmModuleId::GoresActor:
 			return (g_Config.m_QmFreezeChatEnabled && g_Config.m_QmFreezeChatEmoticon ? 1u : 0u) |
 			       (g_Config.m_QmGoresRescueEnabled ? 2u : 0u);

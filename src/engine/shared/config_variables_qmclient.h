@@ -773,6 +773,20 @@ MACRO_CONFIG_INT(QmNameplateDummyWaterHammerOffsetY, qm_nameplate_dummy_water_ha
 MACRO_CONFIG_INT(QmNameplateDummyWaterHookOffsetX, qm_nameplate_dummy_water_hook_offset_x, 0, -300, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dummy name plate hook icon X offset")
 MACRO_CONFIG_INT(QmNameplateDummyWaterHookOffsetY, qm_nameplate_dummy_water_hook_offset_y, 0, -300, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dummy name plate hook icon Y offset")
 
+// 模式适配只覆盖显示决策，三态选项依次为跟随全局、关闭、开启。
+MACRO_CONFIG_INT(QmModeProfiles, qm_mode_profiles, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use separate display preferences for FNG, Gores and DDRace")
+MACRO_CONFIG_INT(QmFngFrozenCounts, qm_fng_frozen_counts, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show known frozen players per team in the FNG score HUD")
+MACRO_CONFIG_INT(QmFngFreezeSound, qm_fng_freeze_sound, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play an ice crack when you freeze an opponent in FNG")
+MACRO_CONFIG_INT(QmFngSpreeSound, qm_fng_spree_sound, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Raise the pitch for consecutive spike kills in one life in FNG")
+MACRO_CONFIG_INT(QmFngWinSound, qm_fng_win_sound, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play a victory sound when you win an FNG match")
+MACRO_CONFIG_INT(QmModeGoresBoard, qm_mode_gores_board, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores drown board (0=Global, 1=Off, 2=On)")
+MACRO_CONFIG_INT(QmModeGoresRelative, qm_mode_gores_relative, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores ahead/behind panel (0=Global, 1=Off, 2=On)")
+MACRO_CONFIG_INT(QmModeGoresProgress, qm_mode_gores_progress, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Gores map progress (0=Global, 1=Off, 2=On)")
+MACRO_CONFIG_INT(QmGoresHighlightFrozen, qm_gores_highlight_frozen, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight frozen teammates on the Gores drown board")
+MACRO_CONFIG_INT(QmModeDdraceProgress, qm_mode_ddrace_progress, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "DDRace and AXRace map progress (0=Global, 1=Off, 2=On)")
+MACRO_CONFIG_INT(QmModeDdraceGuide, qm_mode_ddrace_guide, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "DDRace and AXRace checkpoint guide (0=Global, 1=Off, 2=On)")
+MACRO_CONFIG_INT(QmDdraceCheckpointTime, qm_ddrace_checkpoint_time, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show elapsed time alongside checkpoint differences in DDRace and AXRace")
+
 // Gores Mode - Gores 模式
 MACRO_CONFIG_INT(QmGores, qm_gores, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable the selected Gores helpers, such as hammer switching and fast input, while this mode is active.")
 MACRO_CONFIG_INT(QmGoresAutoWeaponSwitch, qm_gores_auto_weapon_switch, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "With only hammer and pistol in Gores mode, return to the pistol after switching to the hammer.")

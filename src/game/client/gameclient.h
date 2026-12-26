@@ -29,6 +29,7 @@
 #include <game/client/components/qmclient/connection_resource_preparation.h>
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/qmclient/local_world.h>
+#include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/scoreboard_client_marker.h>
 #include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/self_kill_protection.h>
@@ -92,6 +93,7 @@
 #include "components/qmclient/demo_camera.h"
 #include "components/qmclient/dummy_distance_link.h"
 #include "components/qmclient/finish_summary.h"
+#include "components/qmclient/fng_sounds.h"
 #include "components/qmclient/friend_last_seen.h"
 #include "components/qmclient/hammer_hit_detection.h"
 #include "components/qmclient/hud_notifications/hud_notifications.h"
@@ -351,6 +353,7 @@ public:
 	CQmFriendLastSeen m_QmFriendLastSeen;
 	CQmChatEmoji m_QmChatEmoji;
 	CQmCheckpointGuide m_QmCheckpointGuide;
+	CQmFngSounds m_QmFngSounds;
 	qm_dummy_link::CView m_QmDummyDistanceLink;
 	CQmMonitoring m_QmMonitoring;
 	CQmMobileSpectator m_QmMobileSpectator;
@@ -670,6 +673,7 @@ public:
 	};
 	int m_ServerMode;
 	CGameInfo m_GameInfo;
+	EQmGameMode m_QmGameMode = EQmGameMode::OTHER;
 
 	int m_DemoSpecId;
 

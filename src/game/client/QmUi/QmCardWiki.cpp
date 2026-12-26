@@ -547,6 +547,12 @@ namespace
 			Localizable("Auto greet waits 1 second after a friend joins, then sends a public greeting when chat is available. Select a friend to override the greeting. Leave \"Greeting text\" empty to send only personal greetings."),
 		},
 		{
+			"qm:mode_profiles",
+			Localizable("Switch HUD preferences when joining FNG, Gores, DDRace or AXRace servers."),
+			Localizable("Global follows your current settings. Off and On apply only in the selected mode. AXRace uses DDRace settings. The FNG score shows frozen players among known characters on each team. Freeze, spike and victory sounds are independent. Spike sounds rise through five levels and reset on death."),
+			Localizable("Enable checkpoint differences to see elapsed times when the server sends a comparison."),
+		},
+		{
 			"qm:gores",
 			Localizable("Hammer and gun switching made for Gores (KOG) servers, with optional Axiom login and fast input."),
 			Localizable("Turn on \"Enable Gores mode\" or let \"Auto enable in Gores mode\" do it, pick options like \"Auto weapon switch\", and bind \"Gores mode key\"."),
@@ -714,7 +720,7 @@ namespace
 			"qm:weapon_trajectory",
 			Localizable("Draws a guide line from a weapon to where a shot would go, and can preview the ninja flight path."),
 			Localizable("Set \"Display mode\" to \"Show on key\" or \"Always show\", then pick \"Pistol guide line\" and \"Predict ninja path\", plus color, \"Line width\" and \"Opacity\"."),
-			Localizable("\"Show on key\" needs a key bound to +showweapontrajectory; if nothing appears, switch to \"Always show\"."),
+			Localizable("Bind +showweapontrajectory for the on-key preview. FNG always hides weapon trajectories, including the ninja path."),
 		},
 		{
 			"tclient:anti-latency-tools",

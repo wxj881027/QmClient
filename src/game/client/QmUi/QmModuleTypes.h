@@ -68,6 +68,7 @@ namespace qm_module
 		Timers,
 		// Axiom（Gores）服务器辅助卡：从 Gores 模式拆出移动水/方块、自动登录与官网入口。
 		AxiomGores,
+		ModeProfiles,
 		Count,
 	};
 

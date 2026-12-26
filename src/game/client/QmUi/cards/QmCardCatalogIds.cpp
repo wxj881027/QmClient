@@ -28,6 +28,7 @@ namespace qm_card_catalog
 		};
 
 		const std::vector<const char *> s_vFunctionCards = {
+			"qm:mode_profiles",
 			"qm:gores_actor",
 			"qm:gores",
 			"qm:axiom_gores",

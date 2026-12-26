@@ -93,3 +93,14 @@ TEST(QmWeaponTrajectory, AppliesSwitchLayerWeaponDelay)
 	EXPECT_FALSE(QmWeaponTrajectoryIsTeleGunWall(WEAPON_LASER, 0, TILE_ALLOW_TELE_GUN, 1));
 	EXPECT_FALSE(QmWeaponTrajectoryIsTeleGunWall(WEAPON_SHOTGUN, 0, TILE_ALLOW_TELE_GUN, 0));
 }
+
+TEST(QmWeaponTrajectory, FngBlocksBothKeyAndAlwaysUntilLeaving)
+{
+	EXPECT_TRUE(QmWeaponTrajectoryVisible(false, 2, false));
+	EXPECT_FALSE(QmWeaponTrajectoryVisible(true, 2, false));
+	EXPECT_FALSE(QmWeaponTrajectoryVisible(true, 2, true));
+	EXPECT_FALSE(QmWeaponTrajectoryVisible(true, 1, true));
+	EXPECT_TRUE(QmWeaponTrajectoryVisible(false, 1, true));
+	EXPECT_FALSE(QmWeaponTrajectoryVisible(false, 1, false));
+	EXPECT_FALSE(QmWeaponTrajectoryVisible(false, 0, true));
+}

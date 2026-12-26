@@ -260,6 +260,9 @@ namespace qm_card_catalog
 			Add(Id, "qm:voice", "Voice", "Voice chat settings and diagnostics", [pMenus, Metrics, LabelWidth, ReadOnly](CUIRect &Content) { QmCardRenderHook::RenderQmHudVoiceContent(pMenus, Content, Metrics, LabelWidth, ReadOnly); });
 			Out.m_HasPendingPreLayoutInput = VoiceHasPendingInput;
 			return true;
+		case EQmModuleId::ModeProfiles:
+			Add(Id, "qm:mode_profiles", "Game mode profiles", "Use separate display preferences for FNG, Gores and DDRace", [pMenus, Metrics, ReadOnly](CUIRect &Content) { QmCardRenderHook::RenderModeProfiles(pMenus, Content, Metrics, ReadOnly); });
+			return true;
 		case EQmModuleId::GoresActor:
 			Add(Id, "qm:gores_actor", "Gores rescue and emoticons", "Whisper the nearest unfrozen teammate in Gores", [pMenus, LineHeight, LineSpacing, ReadOnly](CUIRect &Content) { qm_card_catalog::QmCardRenderHook::RenderQmFunctionGoresActorContent(pMenus, Content, LineHeight, LineSpacing, ReadOnly); });
 			return true;

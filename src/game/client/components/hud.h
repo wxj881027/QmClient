@@ -23,6 +23,8 @@
 #include <game/client/component.h>
 #include <game/client/components/hud_frozen_tee_state.h>
 #include <game/client/components/hud_media_island_logic.h>
+#include <game/client/components/qmclient/fng.h>
+#include <game/client/components/qmclient/gores_drown_tracker.h>
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/hud_island_soft_body.h>
 #include <game/client/components/qmclient/hud_map_progress.h>
@@ -121,7 +123,7 @@ struct SScoreInfo
 	STextContainerIndex m_TextScoreContainerIndex;
 	float m_ScoreTextWidth;
 	float m_RankTextWidth;
-	char m_aScoreText[16];
+	char m_aScoreText[96];
 	char m_aRankText[16];
 	char m_aPlayerNameText[MAX_NAME_LENGTH];
 	int m_RoundRectQuadContainerIndex;
@@ -138,6 +140,7 @@ class CHud : public CComponent
 	CUIRect m_FrozenHudRect{};
 
 	int m_HudQuadContainerIndex;
+	QmFng::SFrozenCounts m_FngFrozenCounts;
 	SScoreInfo m_aScoreInfo[2];
 	STextContainerIndex m_DDRaceEffectsTextContainerIndex;
 	STextContainerIndex m_PlayerAngleTextContainerIndex;
@@ -627,6 +630,7 @@ public:
 private:
 	void RenderRecord();
 	void RenderDDRaceEffects();
+	CQmGoresDrownTracker::CBoardRanking m_GoresBoardRanking;
 	void RenderGoresDrownBoard();
 	void RenderGoresRelativeProgress();
 	float m_TimeCpDiff;

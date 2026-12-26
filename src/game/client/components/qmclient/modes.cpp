@@ -4,6 +4,7 @@
 #include "hud_map_progress.h"
 
 #include <base/str.h>
+#include <base/time.h>
 
 #include <engine/shared/config.h>
 #include <engine/shared/video.h>
@@ -21,6 +22,65 @@ static bool QmTextContainsNoCase(const char *pText, const char *pNeedle)
 static bool QmTextEqualsNoCase(const char *pText, const char *pExpected)
 {
 	return pText && pExpected && str_comp_nocase(pText, pExpected) == 0;
+}
+
+EQmGameMode QmResolveGameMode(const char *pGameType, bool Fng)
+{
+	// FNG 沿用计分板对协议标志与变种名称的识别。Axiom 多个玩法共用 DDRace 标志。
+	if(Fng)
+		return EQmGameMode::FNG;
+	if(QmTextContainsNoCase(pGameType, "gores"))
+		return EQmGameMode::GORES;
+	if(QmTextContainsNoCase(pGameType, "ddrace") || QmTextContainsNoCase(pGameType, "ddnet") ||
+		QmTextContainsNoCase(pGameType, "mkrace") || QmTextEqualsNoCase(pGameType, "AXRace") || QmTextEqualsNoCase(pGameType, "TestAXRace"))
+		return EQmGameMode::DDRACE;
+	return EQmGameMode::OTHER;
+}
+
+SQmModeDisplay QmModeDisplay(EQmGameMode Mode, const CConfig &Config)
+{
+	// 只在读取时合并，切服、关闭和在线修改全局值都无需保存或回写旧配置。
+	SQmModeDisplay Display{Config.m_QmPlayerStatsMapProgress != 0, Config.m_QmCheckpointGuide != 0,
+		Config.m_QmGoresDrownBoard != 0, Config.m_QmGoresRelativeProgress != 0};
+	if(!Config.m_QmModeProfiles)
+		return Display;
+
+	const auto Override = [](int Choice, bool Global) { return Choice == 1 || Choice == 2 ? Choice == 2 : Global; };
+	switch(Mode)
+	{
+	case EQmGameMode::FNG:
+		Display.m_FngFrozenCounts = Config.m_QmFngFrozenCounts != 0;
+		break;
+	case EQmGameMode::GORES:
+		Display.m_DrownBoard = Override(Config.m_QmModeGoresBoard, Display.m_DrownBoard);
+		Display.m_RelativeProgress = Override(Config.m_QmModeGoresRelative, Display.m_RelativeProgress);
+		Display.m_MapProgress = Override(Config.m_QmModeGoresProgress, Display.m_MapProgress);
+		Display.m_HighlightFrozen = Display.m_DrownBoard && Config.m_QmGoresHighlightFrozen != 0;
+		break;
+	case EQmGameMode::DDRACE:
+		Display.m_MapProgress = Override(Config.m_QmModeDdraceProgress, Display.m_MapProgress);
+		Display.m_CheckpointGuide = Override(Config.m_QmModeDdraceGuide, Display.m_CheckpointGuide);
+		Display.m_CheckpointTime = Config.m_QmDdraceCheckpointTime != 0;
+		break;
+	case EQmGameMode::OTHER:
+		break;
+	}
+	return Display;
+}
+
+void QmFormatCheckpointTime(char *pBuffer, int Size, int ElapsedCentis, float Difference, bool ShowElapsed)
+{
+	char aDiff[32];
+	const char *pSign = Difference < 0.0f ? "-" : "+";
+	str_time_float(Difference < 0.0f ? -Difference : Difference, TIME_HOURS_CENTISECS, aDiff, sizeof(aDiff));
+	if(ShowElapsed && ElapsedCentis > 0)
+	{
+		char aTime[32];
+		str_time(ElapsedCentis, TIME_HOURS_CENTISECS, aTime, sizeof(aTime));
+		str_format(pBuffer, Size, "%s  (%s%s)", aTime, pSign, aDiff);
+	}
+	else
+		str_format(pBuffer, Size, "%s%s", pSign, aDiff);
 }
 
 int ApplyQmFocusConfigOverride(SQmFocusConfigOverrideState &State, bool HideActive, int CurrentValue, int HiddenValue, bool &Changed)

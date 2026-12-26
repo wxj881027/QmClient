@@ -143,6 +143,7 @@ namespace qm_module
 		case EQmModuleId::ChatCompletion: return "qm:chat_completion";
 		case EQmModuleId::Timers: return "qm:timers";
 		case EQmModuleId::AxiomGores: return "qm:axiom_gores";
+		case EQmModuleId::ModeProfiles: return "qm:mode_profiles";
 		case EQmModuleId::Count: break;
 		}
 		return nullptr;

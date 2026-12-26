@@ -81,7 +81,7 @@ namespace QmGoresRelativeProgress
 		return true;
 	}
 
-	inline SSummary BuildSummary(int ReferenceClientId, int ReferenceTeam, int ReferenceDistance, std::span<const SPlayerSample> Samples, const SFilter &Filter)
+	inline SSummary BuildSummary(int ReferenceClientId, int ReferenceTeam, int ReferenceDistance, std::span<const SPlayerSample> Samples, const SFilter &Filter, int VisibleTees = MAX_CLIENTS)
 	{
 		SSummary Result;
 		if(!IsValidDistance(ReferenceDistance) || !IsTrackedTeam(ReferenceTeam, Filter.m_TeamOnly))
@@ -111,8 +111,15 @@ namespace QmGoresRelativeProgress
 				return Left.m_DistanceDelta < Right.m_DistanceDelta;
 			return Left.m_ClientId < Right.m_ClientId;
 		};
-		std::sort(Result.m_aAhead.begin(), Result.m_aAhead.begin() + Result.m_AheadCount, OrderByDeltaAsc);
-		std::sort(Result.m_aBehind.begin(), Result.m_aBehind.begin() + Result.m_BehindCount, OrderByDeltaAsc);
+		// 纯人数模式不需要排序，头像模式只保证可见部分按距离排列。
+		if(VisibleTees > 0)
+		{
+			const auto Rank = [&](auto &aEntries, int Count) {
+				std::partial_sort(aEntries.begin(), aEntries.begin() + std::min(VisibleTees, Count), aEntries.begin() + Count, OrderByDeltaAsc);
+			};
+			Rank(Result.m_aAhead, Result.m_AheadCount);
+			Rank(Result.m_aBehind, Result.m_BehindCount);
+		}
 		return Result;
 	}
 } // namespace QmGoresRelativeProgress

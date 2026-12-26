@@ -7,6 +7,29 @@
 
 class CConfig;
 
+enum class EQmGameMode
+{
+	OTHER,
+	FNG,
+	GORES,
+	DDRACE,
+};
+
+struct SQmModeDisplay
+{
+	bool m_MapProgress;
+	bool m_CheckpointGuide;
+	bool m_DrownBoard;
+	bool m_RelativeProgress;
+	bool m_FngFrozenCounts = false;
+	bool m_HighlightFrozen = false;
+	bool m_CheckpointTime = false;
+};
+
+EQmGameMode QmResolveGameMode(const char *pGameType, bool Fng);
+SQmModeDisplay QmModeDisplay(EQmGameMode Mode, const CConfig &Config);
+void QmFormatCheckpointTime(char *pBuffer, int Size, int ElapsedCentis, float Difference, bool ShowElapsed);
+
 struct SQmStatisticsModeDisplay
 {
 	int m_Maps = 0;

@@ -50,6 +50,51 @@
 
 using namespace FontIcons;
 
+void qm_card_catalog::QmCardRenderHook::RenderModeProfiles(CMenus *pMenus, CUIRect &Content, const SSettingsContentMetrics &Metrics, bool PrewarmOnly)
+{
+	CSettingsContentLayoutFlow Flow(Content);
+	CUIRect Row;
+	const float Gap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
+	const auto Toggle = [&](const char *pId, const char *pLabel, int &Value) {
+		if(Flow.Control(pId, Metrics.m_LineHeight, Row, Gap))
+			RenderQmFunctionCheckbox(pMenus, &Value, pId, pLabel, &Value, &Row, PrewarmOnly);
+	};
+	Toggle("mode-profiles", Localize("Enable game mode profiles"), g_Config.m_QmModeProfiles);
+	if(const auto ProfileRows = SettingsDependentRows::Reveal("mode-profile-options", pMenus, Flow, g_Config.m_QmModeProfiles))
+	{
+		const char *apLabels[] = {Localize("Global"), Localize("Off"), Localize("On")};
+		const auto Choice = [&](const char *pId, const char *pLabel, int &Value, CButtonContainer *pButtons) {
+			if(!Flow.Control(pId, Metrics.m_LineHeight, Row, Gap))
+				return;
+			CUIRect Label, Control;
+			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+			pMenus->DoSettingsMenuLabel(CMenus::SETTINGS_QMCLIENT, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, CMenus::QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, &Label, pLabel, Metrics.m_BodySize, TEXTALIGN_ML, {}, (int)Label.w);
+			const int Selected = pMenus->DoSegmentedChoice(pButtons, apLabels, std::size(apLabels), Value, Control, ui_token::radius::BASE, nullptr, Metrics.m_BodySize, &Value);
+			if(Flow.Input() && !PrewarmOnly && !pMenus->Ui()->RenderOnly() && Selected >= 0)
+				Value = Selected;
+		};
+
+		DoSettingsSectionHeading(pMenus->Ui(), Flow, "mode-fng", "FNG", Metrics);
+		Toggle("mode-fng-frozen", Localize("Show frozen players per team"), g_Config.m_QmFngFrozenCounts);
+		Toggle("mode-fng-freeze-sound", Localize("Freeze sound"), g_Config.m_QmFngFreezeSound);
+		Toggle("mode-fng-spree-sound", Localize("Spike streak sounds"), g_Config.m_QmFngSpreeSound);
+		Toggle("mode-fng-win-sound", Localize("Victory sound"), g_Config.m_QmFngWinSound);
+
+		DoSettingsSectionHeading(pMenus->Ui(), Flow, "mode-gores", "Gores", Metrics);
+		static CButtonContainer s_aBoard[3], s_aRelative[3], s_aGoresProgress[3];
+		Choice("mode-gores-board", Localize("Gores drown board"), g_Config.m_QmModeGoresBoard, s_aBoard);
+		Toggle("mode-gores-highlight", Localize("Highlight frozen teammates on the board"), g_Config.m_QmGoresHighlightFrozen);
+		Choice("mode-gores-relative", Localize("Show ahead/behind Tees"), g_Config.m_QmModeGoresRelative, s_aRelative);
+		Choice("mode-gores-progress", Localize("Map progress bar"), g_Config.m_QmModeGoresProgress, s_aGoresProgress);
+
+		DoSettingsSectionHeading(pMenus->Ui(), Flow, "mode-ddrace", "DDRace / AXRace", Metrics);
+		static CButtonContainer s_aDdraceProgress[3], s_aGuide[3];
+		Choice("mode-ddrace-progress", Localize("Map progress bar"), g_Config.m_QmModeDdraceProgress, s_aDdraceProgress);
+		Choice("mode-ddrace-guide", Localize("CP guide"), g_Config.m_QmModeDdraceGuide, s_aGuide);
+		Toggle("mode-ddrace-time", Localize("Show elapsed time with checkpoint differences"), g_Config.m_QmDdraceCheckpointTime);
+	}
+}
+
 void CMenus::RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float LineSpacing, bool PrewarmOnly)
 {
 	CSettingsContentLayoutFlow Flow(Content);

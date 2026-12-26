@@ -1149,3 +1149,83 @@ TEST(QmStatisticsRingGeometry, TrianglesCoverSectorWithoutCrossingForEveryQuadra
 		EXPECT_FLOAT_EQ(Quad.m_Y3, Next.m_Y2);
 	}
 }
+
+TEST(QmModeProfiles, ResolvesAxiomGameTypesBeforeGenericRaceNames)
+{
+	EXPECT_EQ(QmResolveGameMode("DDNet Gores", false), EQmGameMode::GORES);
+	EXPECT_EQ(QmResolveGameMode("Gores", false), EQmGameMode::GORES);
+	EXPECT_EQ(QmResolveGameMode("AXRace", false), EQmGameMode::DDRACE);
+	EXPECT_EQ(QmResolveGameMode("TestAXrace", false), EQmGameMode::DDRACE);
+	EXPECT_EQ(QmResolveGameMode("DDraceNetwork", false), EQmGameMode::DDRACE);
+	EXPECT_EQ(QmResolveGameMode("DDNet", true), EQmGameMode::FNG);
+	EXPECT_EQ(QmResolveGameMode("DDChat", false), EQmGameMode::OTHER);
+	EXPECT_EQ(QmResolveGameMode(nullptr, false), EQmGameMode::OTHER);
+}
+
+TEST(QmModeProfiles, SwitchingModesDoesNotWriteBackOverrides)
+{
+	CConfig Config{};
+	Config.m_QmModeProfiles = 1;
+	Config.m_QmModeGoresProgress = 2;
+	Config.m_QmModeDdraceProgress = 1;
+	Config.m_QmModeGoresBoard = 1;
+	Config.m_QmGoresDrownBoard = 1;
+	Config.m_QmGoresHighlightFrozen = 1;
+	Config.m_QmModeGoresRelative = 2;
+	Config.m_QmModeDdraceGuide = 2;
+	Config.m_QmDdraceCheckpointTime = 1;
+	Config.m_QmFngFrozenCounts = 1;
+
+	const auto Gores = QmModeDisplay(EQmGameMode::GORES, Config);
+	EXPECT_TRUE(Gores.m_MapProgress);
+	EXPECT_TRUE(Gores.m_RelativeProgress);
+	EXPECT_FALSE(Gores.m_DrownBoard);
+	EXPECT_FALSE(Gores.m_HighlightFrozen);
+	EXPECT_FALSE(Gores.m_CheckpointGuide);
+	EXPECT_FALSE(Gores.m_CheckpointTime);
+	EXPECT_FALSE(Gores.m_FngFrozenCounts);
+
+	Config.m_QmPlayerStatsMapProgress = 1;
+	const auto Race = QmModeDisplay(EQmGameMode::DDRACE, Config);
+	EXPECT_FALSE(Race.m_MapProgress);
+	EXPECT_TRUE(Race.m_CheckpointGuide);
+	EXPECT_TRUE(Race.m_CheckpointTime);
+	EXPECT_FALSE(Race.m_RelativeProgress);
+	EXPECT_TRUE(QmModeDisplay(EQmGameMode::FNG, Config).m_FngFrozenCounts);
+
+	const auto Other = QmModeDisplay(EQmGameMode::OTHER, Config);
+	EXPECT_TRUE(Other.m_MapProgress);
+	EXPECT_TRUE(Other.m_DrownBoard);
+	EXPECT_FALSE(Other.m_CheckpointGuide);
+	EXPECT_FALSE(Other.m_FngFrozenCounts);
+	Config.m_QmModeProfiles = 0;
+	EXPECT_FALSE(QmModeDisplay(EQmGameMode::FNG, Config).m_FngFrozenCounts);
+	EXPECT_TRUE(QmModeDisplay(EQmGameMode::DDRACE, Config).m_MapProgress);
+	EXPECT_FALSE(QmModeDisplay(EQmGameMode::GORES, Config).m_RelativeProgress);
+}
+
+TEST(QmModeProfiles, GlobalFollowsLiveChangesAndInvalidChoicesFallBack)
+{
+	EXPECT_EQ(DefaultConfig::QmModeProfiles, 0);
+	CConfig Config{};
+	Config.m_QmModeProfiles = 1;
+	Config.m_QmGoresHighlightFrozen = 1;
+	EXPECT_FALSE(QmModeDisplay(EQmGameMode::GORES, Config).m_HighlightFrozen);
+	Config.m_QmGoresDrownBoard = 1;
+	EXPECT_TRUE(QmModeDisplay(EQmGameMode::GORES, Config).m_HighlightFrozen);
+	Config.m_QmModeGoresBoard = 9;
+	EXPECT_TRUE(QmModeDisplay(EQmGameMode::GORES, Config).m_DrownBoard);
+}
+
+TEST(QmModeProfiles, CheckpointTimeKeepsSignedDifferenceAndNeedsElapsedTime)
+{
+	char aText[64];
+	QmFormatCheckpointTime(aText, sizeof(aText), 6234, -1.25f, true);
+	EXPECT_STREQ(aText, "01:02.34  (-01.25)");
+	QmFormatCheckpointTime(aText, sizeof(aText), 6234, 0.0f, true);
+	EXPECT_STREQ(aText, "01:02.34  (+00.00)");
+	QmFormatCheckpointTime(aText, sizeof(aText), 6234, 1.5f, false);
+	EXPECT_STREQ(aText, "+01.50");
+	QmFormatCheckpointTime(aText, sizeof(aText), 0, -1.25f, true);
+	EXPECT_STREQ(aText, "-01.25");
+}

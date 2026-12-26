@@ -109,6 +109,7 @@ static std::vector<SQmModuleEntry> MakeAllDefaults()
 		{EQmModuleId::ChatCompletion, EQmModuleColumn::Left, 21, "chat_completion"},
 		{EQmModuleId::Timers, EQmModuleColumn::Right, 25, "timers"},
 		{EQmModuleId::AxiomGores, EQmModuleColumn::Left, 22, "axiom_gores"},
+		{EQmModuleId::ModeProfiles, EQmModuleColumn::Left, 23, "mode_profiles"},
 	};
 }
 

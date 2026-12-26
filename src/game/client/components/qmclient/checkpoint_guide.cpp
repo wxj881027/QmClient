@@ -117,7 +117,7 @@ void CQmCheckpointGuide::OnMessage(int MsgType, void *pRawMsg)
 
 void CQmCheckpointGuide::OnRender()
 {
-	if(!g_Config.m_QmCheckpointGuide)
+	if(!GameClient()->m_TClient.ModeDisplay().m_CheckpointGuide)
 	{
 		m_WasEnabled = false;
 		return;
