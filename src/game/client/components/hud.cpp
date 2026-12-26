@@ -3,6 +3,7 @@
 #include "hud.h"
 
 #include "binds.h"
+#include "binds_deepfly_mode.h"
 #include "camera.h"
 #include "controls.h"
 #include "jump_hint_utils.h"
@@ -6029,7 +6030,8 @@ namespace
 			case 0: return EQmBindStatusTone::OK;
 			case 1: return EQmBindStatusTone::DANGER;
 			case 2:
-			case 3: return EQmBindStatusTone::WARNING;
+			case 3:
+			case 4: return EQmBindStatusTone::WARNING;
 			default: return EQmBindStatusTone::NONE;
 			}
 		case EQmBindStatusLine::DUMMY_CONTROL:
@@ -6117,6 +6119,8 @@ namespace
 				pHammerState = Localize("HDF");
 			else if(DeepflyMode == 3)
 				pHammerState = Localize("Custom");
+			else if(DeepflyMode == DEEPFLY_MODE_PF)
+				pHammerState = Localize("PF");
 			str_format(Lines.m_aHammerLine, sizeof(Lines.m_aHammerLine), Localize("Hammer: %s"), pHammerState);
 		}
 

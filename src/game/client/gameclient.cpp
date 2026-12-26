@@ -1956,18 +1956,24 @@ void CGameClient::RefreshPredictionAfterConfigChange()
 int CGameClient::PackDemoHudState(int DummyResetOnSwitch, int DeepflyMode, bool DummyControl, bool DummyCopyMoves)
 {
 	const int ClampedDummyResetOnSwitch = std::clamp(DummyResetOnSwitch, 0, 3);
-	const int ClampedDeepflyMode = std::clamp(DeepflyMode, 0, 3);
+	int ClampedDeepflyMode = std::clamp(DeepflyMode, 0, 4);
+	// PF 用最高位单独记录，2 位旧字段保持 0..3，旧 demo 的取值不受影响。
+	const bool DeepflyPf = ClampedDeepflyMode == DEEPFLY_MODE_PF;
+	if(DeepflyPf)
+		ClampedDeepflyMode = 0;
 	return ClampedDummyResetOnSwitch |
 	       (ClampedDeepflyMode << 2) |
 	       ((DummyControl ? 1 : 0) << 4) |
-	       ((DummyCopyMoves ? 1 : 0) << 5);
+	       ((DummyCopyMoves ? 1 : 0) << 5) |
+	       ((DeepflyPf ? 1 : 0) << 6);
 }
 
 void CGameClient::UnpackDemoHudState(int PackedState)
 {
 	m_DemoHudPlaybackState.m_Valid = true;
 	m_DemoHudPlaybackState.m_DummyResetOnSwitch = PackedState & 0x3;
-	m_DemoHudPlaybackState.m_DeepflyMode = (PackedState >> 2) & 0x3;
+	const bool DeepflyPf = ((PackedState >> 6) & 0x1) != 0;
+	m_DemoHudPlaybackState.m_DeepflyMode = DeepflyPf ? DEEPFLY_MODE_PF : ((PackedState >> 2) & 0x3);
 	m_DemoHudPlaybackState.m_DummyControl = ((PackedState >> 4) & 0x1) != 0;
 	m_DemoHudPlaybackState.m_DummyCopyMoves = ((PackedState >> 5) & 0x1) != 0;
 }

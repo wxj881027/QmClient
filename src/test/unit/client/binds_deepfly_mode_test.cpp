@@ -1,7 +1,10 @@
 #include <game/client/components/binds_deepfly_mode.h>
 
+#include <engine/keys.h>
+
 #include <gtest/gtest.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -35,4 +38,65 @@ TEST(TopLevelBindCommand, KeepsLongArgumentsAndContinuesAfterSeparator)
 		vCommands.emplace_back(pCommand);
 	});
 	EXPECT_EQ(vCommands, (std::vector<std::string>{LongCommand, "+fire"}));
+}
+
+static bool ResolveTestExecFile(void *pUserData, const char *pFilename, std::string &OutContent)
+{
+	const auto &Files = *static_cast<const std::map<std::string, std::string> *>(pUserData);
+	const auto It = Files.find(pFilename);
+	if(It == Files.end())
+		return false;
+	OutContent = It->second;
+	return true;
+}
+
+TEST(DeepflyBindMode, ResolvesLeafExecScriptsAsInlinedInputCommands)
+{
+	std::map<std::string, std::string> Files = {
+		{"Bind\\切飞不卡锤\\fire.cfg", "+fire\n"},
+		{"Bind\\DF.cfg", "echo DF 模式\r\nbind mouse2 \"+fire; +toggle cl_dummy_hammer 1 0\"\r\nbind mouse1 +hook\r\n"},
+	};
+	EXPECT_EQ(DetectDeepflyModeFromBindCommand("exec Bind\\切飞不卡锤\\fire.cfg; +toggle cl_dummy_hammer 1 0", ResolveTestExecFile, &Files), DEEPFLY_MODE_DF);
+	EXPECT_EQ(DetectDeepflyModeFromBindCommand("exec Bind\\切飞不卡锤\\fire.cfg; +toggle cl_dummy_hammer 1 0; exec Echo.cfg", ResolveTestExecFile, &Files), DEEPFLY_MODE_CUSTOM);
+	EXPECT_EQ(DetectDeepflyModeFromBindCommand("exec Bind\\DF.cfg", ResolveTestExecFile, &Files), DEEPFLY_MODE_NONE);
+	EXPECT_EQ(DetectDeepflyModeFromBindCommand("+fire; +toggle cl_dummy_hammer 1 0; exec Bind\\DF.cfg", ResolveTestExecFile, &Files), DEEPFLY_MODE_CUSTOM);
+}
+
+TEST(DeepflyBindMode, PrimaryMouseFireBindingsDecideTheMode)
+{
+	const SDeepflyBinding aNormalWithSpareDf[] = {
+		{KEY_I, "+fire; +toggle cl_dummy_hammer 1 0"},
+		{KEY_MOUSE_1, "+hook"},
+		{KEY_MOUSE_2, "+fire"},
+	};
+	EXPECT_EQ(DetectDeepflyModeFromBindings(aNormalWithSpareDf, std::size(aNormalWithSpareDf)), DEEPFLY_MODE_NORMAL);
+
+	const SDeepflyBinding aDfWithExecFire[] = {
+		{KEY_I, "+fire; +toggle cl_dummy_hammer 1 0"},
+		{KEY_MOUSE_1, "+hook"},
+		{KEY_MOUSE_2, "exec Bind\\切飞不卡锤\\fire.cfg; +toggle cl_dummy_hammer 1 0"},
+	};
+	std::map<std::string, std::string> Files = {{"Bind\\切飞不卡锤\\fire.cfg", "+fire\n"}};
+	EXPECT_EQ(DetectDeepflyModeFromBindings(aDfWithExecFire, std::size(aDfWithExecFire), ResolveTestExecFile, &Files), DEEPFLY_MODE_DF);
+
+	const SDeepflyBinding aKeyboardFire[] = {
+		{KEY_MOUSE_1, "+hook"},
+		{KEY_MOUSE_2, "+hook"},
+		{KEY_I, "+fire; +toggle cl_dummy_hammer 1 0"},
+	};
+	EXPECT_EQ(DetectDeepflyModeFromBindings(aKeyboardFire, std::size(aKeyboardFire)), DEEPFLY_MODE_DF);
+}
+
+TEST(DeepflyBindMode, DetectsPfFromHookAndDummyHammerToggle)
+{
+	EXPECT_EQ(DetectDeepflyModeFromBindCommand("+hook; +toggle cl_dummy_hammer 1 0"), DEEPFLY_MODE_PF);
+	EXPECT_EQ(DetectDeepflyModeFromBindCommand("+toggle cl_dummy_hammer 1 0; +hook; +emote"), DEEPFLY_MODE_PF);
+	EXPECT_EQ(DetectDeepflyModeFromBindCommand("+hook; +toggle cl_dummy_hammer 1 0; +left"), DEEPFLY_MODE_CUSTOM);
+
+	// 鼠标左右键互换：mouse1 出钩带分身锤，mouse2 开火 → PF。
+	const SDeepflyBinding aSwappedPf[] = {
+		{KEY_MOUSE_1, "+hook; +toggle cl_dummy_hammer 1 0"},
+		{KEY_MOUSE_2, "+fire"},
+	};
+	EXPECT_EQ(DetectDeepflyModeFromBindings(aSwappedPf, std::size(aSwappedPf)), DEEPFLY_MODE_PF);
 }
