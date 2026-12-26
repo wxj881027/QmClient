@@ -50,6 +50,56 @@ namespace
 	};
 }
 
+TEST(VulkanSpritePush, ShortBatchesRetainEveryTransformAndClearUnusedInstances)
+{
+	SVulkanSpritePush Push;
+	const std::array<float, 8> aProjection{1, 2, 3, 4, 5, 6, 7, 8};
+	const vec2 Center(3, -2);
+	const IGraphics::SRenderSpriteInfo aSprites[] = {
+		{vec2(8, 5), 1.0f, 0.0f},
+		{vec2(18, 5), 0.75f, 1.5f},
+		{vec2(-2, 5), 0.55f, -1.5f},
+		{vec2(8, 15), 0.25f, 5.0f},
+		{vec2(8, -5), 1.5f, 3.0f},
+	};
+	for(size_t Count : {4u, 1u, 3u, 2u})
+	{
+		ASSERT_TRUE(Push.TryPack(aProjection, Center, {aSprites, Count}));
+		EXPECT_EQ(Push.m_aPos, aProjection);
+		EXPECT_EQ(Push.m_Center, Center);
+		EXPECT_EQ(Push.m_Padding, vec2(0, 0));
+		for(size_t i = 0; i < Count; ++i)
+		{
+			EXPECT_EQ(Push.m_aSprites[i].m_Pos, aSprites[i].m_Pos);
+			EXPECT_EQ(Push.m_aSprites[i].m_Scale, aSprites[i].m_Scale);
+			EXPECT_EQ(Push.m_aSprites[i].m_Rotation, aSprites[i].m_Rotation);
+		}
+		for(size_t i = Count; i < Push.m_aSprites.size(); ++i)
+		{
+			EXPECT_EQ(Push.m_aSprites[i].m_Pos, vec2(0, 0));
+			EXPECT_EQ(Push.m_aSprites[i].m_Scale, 0.0f);
+			EXPECT_EQ(Push.m_aSprites[i].m_Rotation, 0.0f);
+		}
+	}
+	EXPECT_FALSE(Push.TryPack(aProjection, Center, {}));
+	EXPECT_FALSE(Push.TryPack(aProjection, Center, aSprites));
+}
+
+TEST(VulkanDrawConstants, SpriteDataPreservesAdjacentColorButInvalidatesAnOverlappingRange)
+{
+	TDrawConstants Cache;
+	SVulkanSpritePush Push{};
+	const ColorRGBA Color(0.1f, 0.2f, 0.3f, 0.4f);
+	const auto Vertex = [&] { return Cache.NeedsPush(1, 3, VERTEX, 0, sizeof(Push), &Push); };
+	const auto Fragment = [&](uint32_t Offset) { return Cache.NeedsPush(1, 3, FRAGMENT, Offset, sizeof(Color), &Color); };
+	EXPECT_TRUE(Fragment(112));
+	EXPECT_TRUE(Vertex());
+	EXPECT_FALSE(Fragment(112));
+	EXPECT_TRUE(Fragment(96));
+	EXPECT_TRUE(Vertex());
+	EXPECT_TRUE(Fragment(96));
+}
+
 TEST(VulkanDrawConstants, ChangingProjectionKeepsTheSeparateColorUntilItsBytesChange)
 {
 	TDrawConstants Cache;

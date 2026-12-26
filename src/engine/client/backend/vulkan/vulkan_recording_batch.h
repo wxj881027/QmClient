@@ -1,13 +1,48 @@
 #ifndef ENGINE_CLIENT_BACKEND_VULKAN_VULKAN_RECORDING_BATCH_H
 #define ENGINE_CLIENT_BACKEND_VULKAN_VULKAN_RECORDING_BATCH_H
 
+#include <engine/graphics.h>
+
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <span>
 #include <type_traits>
 #include <vector>
+
+// spritemulti 的顶点参数占前 112 字节，最后 16 字节留给片段颜色。
+struct SVulkanSpritePush
+{
+	std::array<float, 8> m_aPos;
+	vec2 m_Center;
+	vec2 m_Padding;
+	std::array<IGraphics::SRenderSpriteInfo, 4> m_aSprites;
+
+	[[nodiscard]] bool TryPack(const std::array<float, 8> &Projection, vec2 Center, std::span<const IGraphics::SRenderSpriteInfo> Sprites)
+	{
+		if(Sprites.empty() || Sprites.size() > m_aSprites.size())
+			return false;
+		m_aPos = Projection;
+		m_Center = Center;
+		m_Padding = vec2(0, 0);
+		const auto End = std::copy(Sprites.begin(), Sprites.end(), m_aSprites.begin());
+		std::fill(End, m_aSprites.end(), IGraphics::SRenderSpriteInfo{vec2(0, 0), 0.0f, 0.0f});
+		return true;
+	}
+};
+
+static_assert(std::is_trivially_copyable_v<SVulkanSpritePush>);
+static_assert(offsetof(SVulkanSpritePush, m_Center) == 32);
+static_assert(offsetof(SVulkanSpritePush, m_aSprites) == 48);
+static_assert(offsetof(IGraphics::SRenderSpriteInfo, m_Scale) == 8);
+static_assert(offsetof(IGraphics::SRenderSpriteInfo, m_Rotation) == 12);
+static_assert(sizeof(IGraphics::SRenderSpriteInfo) == 16);
+static_assert(sizeof(SVulkanSpritePush) == 112);
+static_assert(sizeof(SVulkanSpritePush) + sizeof(ColorRGBA) == 128);
 
 // 每个录制线程在当前命令缓冲内保留两段常量，分别对应投影和非零偏移的颜色。
 // 只保存实际写入的字节，局部覆盖和布局变化都不能沿用原值。
@@ -39,7 +74,10 @@ public:
 		// 较大的实例数组直接交给驱动，不在热路径额外复制。
 		if(Size == 0 || Size > m_Base.m_aData.size())
 		{
-			m_Base.m_Size = m_Extra.m_Size = 0;
+			if(Offset == 0 || Offset < m_Base.m_Size)
+				m_Base.m_Size = 0;
+			if(Offset != 0 || Size > m_Extra.m_Offset)
+				m_Extra.m_Size = 0;
 			return true;
 		}
 		SRange &Range = Offset == 0 ? m_Base : m_Extra;
