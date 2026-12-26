@@ -182,15 +182,23 @@ void CGraphics_Threaded::IncludeHudBounds(const CCommandBuffer::SState &State, v
 	m_pHudCapture->Include(Screen, Min, Max, Start / Size, (Start + vec2(State.m_ClipW, State.m_ClipH)) / Size);
 }
 
-void CGraphics_Threaded::IncludeHudVertices(const CCommandBuffer::SState &State, const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center)
+SGraphicsHudCapture::SBounds CGraphics_Threaded::MeasureHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center)
 {
-	SGraphicsHudCapture::SBounds Bounds;
+	SGraphicsHudCapture::SBounds Bounds{};
+	// HUD 与绘制命令都用弧度，整批顶点复用同一组正弦和余弦。
+	const vec2 Direction = Rotation == 0.0f ? vec2(1, 0) : m_QuadRotationCache.Get(Rotation);
 	for(size_t i = 0; i < Count; ++i)
 	{
 		const auto &Vertex = pVertices[i];
 		if(Vertex.m_Color.a)
-			Bounds.Add(Rotation == 0.0f ? Vertex.m_Pos : Center + rotate(Vertex.m_Pos - Center, Rotation));
+			Bounds.Add(Rotation == 0.0f ? Vertex.m_Pos : RotatePoint(Vertex.m_Pos, Center, Direction));
 	}
+	return Bounds;
+}
+
+void CGraphics_Threaded::IncludeHudVertices(const CCommandBuffer::SState &State, const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center)
+{
+	const auto Bounds = MeasureHudVertices(pVertices, Count, Rotation, Center);
 	if(Bounds.m_Valid)
 		IncludeHudBounds(State, Bounds.m_Min, Bounds.m_Max);
 }
@@ -3895,6 +3903,13 @@ void CGraphics_Threaded::RenderQuadContainer(int ContainerIndex, int QuadOffset,
 	WrapNormal();
 }
 
+static vec2 QuadRotationCenter(const GL_SVertex *pVertices)
+{
+	const vec2 Origin = pVertices[0].m_Pos;
+	return vec2(Origin.x + (pVertices[1].m_Pos.x - Origin.x) / 2.0f,
+		Origin.y + (pVertices[2].m_Pos.y - Origin.y) / 2.0f);
+}
+
 void CGraphics_Threaded::TransformQuadVertices(GL_SVertex *pVertices, int Count, vec2 Position, vec2 Scale)
 {
 	for(int n = 0; n < Count; ++n)
@@ -3903,12 +3918,7 @@ void CGraphics_Threaded::TransformQuadVertices(GL_SVertex *pVertices, int Count,
 		pVertices[n].m_Color = m_aColor[0];
 	}
 	if(m_Rotation != 0.0f)
-	{
-		vec2 Center;
-		Center.x = pVertices[0].m_Pos.x + (pVertices[1].m_Pos.x - pVertices[0].m_Pos.x) / 2.0f;
-		Center.y = pVertices[0].m_Pos.y + (pVertices[2].m_Pos.y - pVertices[0].m_Pos.y) / 2.0f;
-		Rotate(Center, pVertices, Count);
-	}
+		Rotate(QuadRotationCenter(pVertices), pVertices, Count);
 	for(int n = 0; n < Count; ++n)
 		pVertices[n].m_Pos += Position;
 }
@@ -3932,8 +3942,8 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 		if(RequiredIndices != 0)
 			IndicesNumRequiredNotify(RequiredIndices);
 
-		SQuadContainer::SQuad &Quad = Container.m_vQuads[QuadOffset];
 		CCommandBuffer::SCommand_RenderQuadContainerEx Cmd;
+		Cmd.m_Center = QuadRotationCenter(Container.m_vQuads[QuadOffset].m_aVertices);
 
 		// 精灵变换只影响本次提交，HUD 测量也从这份投影计算边界。
 		const vec2 Position(X, Y);
@@ -3946,9 +3956,8 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 		{
 			if(m_pHudCapture->m_Measure && m_aColor[0].a)
 			{
-				const vec2 Center = (Quad.m_aVertices[0].m_Pos + Quad.m_aVertices[2].m_Pos) * 0.5f;
 				for(int i = 0; i < QuadDrawNum; ++i)
-					IncludeHudVertices(Cmd.m_State, Container.m_vQuads[QuadOffset + i].m_aVertices, 4, m_Rotation, Center);
+					IncludeHudVertices(Cmd.m_State, Container.m_vQuads[QuadOffset + i].m_aVertices, 4, m_Rotation, Cmd.m_Center);
 			}
 			ApplyHudProjection(Cmd.m_State);
 		}
@@ -3959,10 +3968,6 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 		Cmd.m_VertexColor = CommandColorToColorRGBA(m_aColor[0]);
 
 		Cmd.m_Rotation = m_Rotation;
-
-		// rotate before positioning
-		Cmd.m_Center.x = Quad.m_aVertices[0].m_Pos.x + (Quad.m_aVertices[1].m_Pos.x - Quad.m_aVertices[0].m_Pos.x) / 2.f;
-		Cmd.m_Center.y = Quad.m_aVertices[0].m_Pos.y + (Quad.m_aVertices[2].m_Pos.y - Quad.m_aVertices[0].m_Pos.y) / 2.f;
 
 		AddCmd(Cmd);
 		m_pCommandBuffer->AddRenderCalls(1);
@@ -4012,8 +4017,9 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 		if(RequiredIndices != 0)
 			IndicesNumRequiredNotify(RequiredIndices);
 
-		SQuadContainer::SQuad &Quad = Container.m_vQuads[0];
+		const auto &aVertices = Container.m_vQuads[QuadOffset].m_aVertices;
 		CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple Cmd;
+		Cmd.m_Center = QuadRotationCenter(aVertices);
 
 		Cmd.m_State = m_State;
 		Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
@@ -4021,18 +4027,15 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 		{
 			if(m_pHudCapture->m_Measure && m_aColor[0].a)
 			{
-				const auto &aVertices = Container.m_vQuads[QuadOffset].m_aVertices;
-				const vec2 Center = (aVertices[0].m_Pos + aVertices[2].m_Pos) * 0.5f;
+				// 同角度实例共用局部边界。按实例缩放、平移和裁剪，镜像由 Include 归一化。
+				SGraphicsHudCapture::SBounds Bounds{};
 				for(int i = 0; i < DrawCount; ++i)
 				{
 					const auto &Sprite = pRenderInfo[i];
-					GL_SVertex aScaled[4];
-					for(size_t j = 0; j < 4; ++j)
-					{
-						aScaled[j] = aVertices[j];
-						aScaled[j].m_Pos = Sprite.m_Pos + aVertices[j].m_Pos * Sprite.m_Scale;
-					}
-					IncludeHudVertices(Cmd.m_State, aScaled, 4, Sprite.m_Rotation, Sprite.m_Pos + Center * Sprite.m_Scale);
+					if(i == 0 || Sprite.m_Rotation != pRenderInfo[i - 1].m_Rotation)
+						Bounds = MeasureHudVertices(aVertices, 4, Sprite.m_Rotation, Cmd.m_Center);
+					if(Bounds.m_Valid)
+						IncludeHudBounds(Cmd.m_State, Sprite.m_Pos + Bounds.m_Min * Sprite.m_Scale, Sprite.m_Pos + Bounds.m_Max * Sprite.m_Scale);
 				}
 			}
 			ApplyHudProjection(Cmd.m_State);
@@ -4043,10 +4046,6 @@ void CGraphics_Threaded::RenderQuadContainerAsSpriteMultiple(int ContainerIndex,
 		Cmd.m_BufferContainerIndex = Container.m_QuadBufferContainerIndex;
 
 		Cmd.m_VertexColor = CommandColorToColorRGBA(m_aColor[0]);
-
-		// rotate before positioning
-		Cmd.m_Center.x = Quad.m_aVertices[0].m_Pos.x + (Quad.m_aVertices[1].m_Pos.x - Quad.m_aVertices[0].m_Pos.x) / 2.f;
-		Cmd.m_Center.y = Quad.m_aVertices[0].m_Pos.y + (Quad.m_aVertices[2].m_Pos.y - Quad.m_aVertices[0].m_Pos.y) / 2.f;
 
 		constexpr int MaxSprites = CMD_BUFFER_DATA_BUFFER_SIZE / sizeof(SRenderSpriteInfo);
 		static_assert(MaxSprites % gs_GraphicsMaxParticlesRenderCount == 0);

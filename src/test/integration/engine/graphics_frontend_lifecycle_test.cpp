@@ -978,6 +978,56 @@ TEST_F(CGraphicsFrontendTest, MirroredSpriteMeasuresItsOwnProjectionWithoutChang
 	Graphics.DeleteQuadContainer(Container);
 }
 
+TEST_F(CGraphicsFrontendTest, BufferedSpritesMeasureRadiansAroundTheSelectedQuad)
+{
+	m_Probe.m_HasQuadContainers = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.MapScreen(0, 0, 128, 128);
+	Graphics.SetColor(1, 1, 1, 1);
+	Graphics.QuadsSetSubset(0, 0, 1, 1);
+	Graphics.QuadsSetRotation(0);
+	int Container = Graphics.CreateQuadContainer();
+	const IGraphics::CQuadItem aItems[] = {{-1, -1, 2, 2}, {2, 4, 8, 4}};
+	ASSERT_EQ(Graphics.QuadContainerAddQuads(Container, aItems, 2), 0);
+	m_pGraphics->Swap();
+
+	// 第二个图块绕 (6, 6) 转四分之一圈后，局部范围为 (4, 2) 到 (8, 10)。
+	SGraphicsHudCapture Single;
+	Single.m_Measure = true;
+	Graphics.SetHudCapture(&Single);
+	Graphics.QuadsSetRotation(pi / 2);
+	Graphics.RenderQuadContainerAsSprite(Container, 1, 10, 20, 2, 2);
+	Graphics.SetHudCapture(nullptr);
+	EXPECT_NEAR(Single.m_Min.x * 128, 18, 0.0001f);
+	EXPECT_NEAR(Single.m_Min.y * 128, 24, 0.0001f);
+	EXPECT_NEAR(Single.m_Max.x * 128, 26, 0.0001f);
+	EXPECT_NEAR(Single.m_Max.y * 128, 40, 0.0001f);
+
+	SGraphicsHudCapture Multiple;
+	Multiple.m_Measure = true;
+	IGraphics::SRenderSpriteInfo aSprites[] = {{{10, 20}, 2, pi / 2}, {{60, 60}, -1, pi / 2}, {{25, 74}, 1, 0}};
+	Graphics.SetHudCapture(&Multiple);
+	Graphics.RenderQuadContainerAsSpriteMultiple(Container, 1, 3, aSprites);
+	Graphics.SetHudCapture(nullptr);
+	EXPECT_NEAR(Multiple.m_Min.x * 128, 18, 0.0001f);
+	EXPECT_NEAR(Multiple.m_Min.y * 128, 24, 0.0001f);
+	EXPECT_NEAR(Multiple.m_Max.x * 128, 56, 0.0001f);
+	EXPECT_NEAR(Multiple.m_Max.y * 128, 82, 0.0001f);
+
+	m_pGraphics->Swap();
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	const auto *pCmd = m_Probe.m_pSubmitted->Head();
+	ASSERT_NE(pCmd, nullptr);
+	ASSERT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_EX);
+	EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_RenderQuadContainerEx *>(pCmd)->m_Center, vec2(6, 6));
+	pCmd = pCmd->m_pNext;
+	ASSERT_NE(pCmd, nullptr);
+	ASSERT_EQ(pCmd->m_Cmd, CCommandBuffer::CMD_RENDER_QUAD_CONTAINER_SPRITE_MULTIPLE);
+	EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple *>(pCmd)->m_Center, vec2(6, 6));
+	Graphics.DeleteQuadContainer(Container);
+}
+
 TEST_F(CGraphicsFrontendTest, UnbufferedSpriteBatchMatchesIndividualRotatedDrawsInBothPrimitiveModes)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);

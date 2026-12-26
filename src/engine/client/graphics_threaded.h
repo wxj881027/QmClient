@@ -1409,6 +1409,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	CCommandBuffer::SState m_State;
 	void IncludeHudBounds(vec2 Min, vec2 Max) override;
 	void IncludeHudBounds(const CCommandBuffer::SState &State, vec2 Min, vec2 Max);
+	SGraphicsHudCapture::SBounds MeasureHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation, vec2 Center);
 	void IncludeHudVertices(const CCommandBuffer::SState &State, const GL_SVertex *pVertices, size_t Count, float Rotation = 0.0f, vec2 Center = vec2(0, 0));
 	void ApplyHudProjection(CCommandBuffer::SState &State) const;
 	CCommandBuffer::SState m_RenderTargetSavedState;
@@ -1606,18 +1607,19 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	void AddVertices(int Count, CCommandBuffer::SVertex *pVertices);
 	void AddVertices(int Count, CCommandBuffer::SVertexTex3DStream *pVertices);
 
+	static vec2 RotatePoint(vec2 Point, vec2 Center, vec2 Direction)
+	{
+		const vec2 Offset = Point - Center;
+		return vec2(Offset.x * Direction.x - Offset.y * Direction.y + Center.x,
+			Offset.x * Direction.y + Offset.y * Direction.x + Center.y);
+	}
+
 	template<typename TName>
 	void Rotate(const CCommandBuffer::SPoint &Center, TName *pPoints, size_t NumPoints)
 	{
 		const vec2 Direction = m_QuadRotationCache.Get(m_Rotation);
-		const float Cos = Direction.x;
-		const float Sin = Direction.y;
 		for(size_t i = 0; i < NumPoints; i++)
-		{
-			const vec2 Offset = pPoints[i].m_Pos - Center;
-			pPoints[i].m_Pos.x = Offset.x * Cos - Offset.y * Sin + Center.x;
-			pPoints[i].m_Pos.y = Offset.x * Sin + Offset.y * Cos + Center.y;
-		}
+			pPoints[i].m_Pos = RotatePoint(pPoints[i].m_Pos, Center, Direction);
 	}
 
 	template<typename TName, typename TFailFunc = bool (*)()>
