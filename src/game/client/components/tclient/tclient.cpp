@@ -3883,7 +3883,7 @@ bool CTClient::IsFavoriteMap(const char *pMapName) const
 {
 	if(!pMapName || pMapName[0] == '\0')
 		return false;
-	return m_FavoriteMaps.contains(std::string(pMapName));
+	return m_FavoriteMaps.Names().contains(std::string_view(pMapName));
 }
 
 void CTClient::AddFavoriteMap(const char *pMapName)
@@ -3896,7 +3896,7 @@ void CTClient::AddFavoriteMap(const char *pMapName)
 		log_warn("qmclient", "Map name could not be saved as a favorite map command");
 		return;
 	}
-	m_FavoriteMaps.insert(std::string(pMapName));
+	m_FavoriteMaps.Add(pMapName);
 	// 启动恢复收藏会复用本方法，成功路径不打 info 避免启动期刷屏。
 	log_debug("qmclient", "Added favorite map: %s", pMapName);
 }
@@ -3905,13 +3905,13 @@ void CTClient::RemoveFavoriteMap(const char *pMapName)
 {
 	if(!pMapName || pMapName[0] == '\0')
 		return;
-	m_FavoriteMaps.erase(std::string(pMapName));
+	m_FavoriteMaps.Remove(pMapName);
 	log_debug("qmclient", "Removed favorite map: %s", pMapName);
 }
 
 void CTClient::ClearFavoriteMaps()
 {
-	m_FavoriteMaps.clear();
+	m_FavoriteMaps.Clear();
 	log_info("qmclient", "Cleared all favorite maps");
 }
 
@@ -3937,7 +3937,7 @@ void CTClient::ConfigSaveFavoriteMaps(IConfigManager *pConfigManager, void *pUse
 {
 	CTClient *pThis = static_cast<CTClient *>(pUserData);
 	char aBuf[IConsole::CMDLINE_LENGTH];
-	for(const auto &Map : pThis->m_FavoriteMaps)
+	for(const auto &Map : pThis->GetFavoriteMaps())
 	{
 		if(!qm_tclient_map_data::FormatFavoriteCommand(Map.c_str(), aBuf))
 		{

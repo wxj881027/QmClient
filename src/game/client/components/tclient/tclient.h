@@ -45,11 +45,14 @@
 #include <game/client/components/tclient/swap_countdown_message.h>
 
 #include <array>
+#include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <queue>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -72,6 +75,40 @@ namespace qm_tclient_map_data
 
 	inline constexpr SFile NOTES{qm_storage::MAP_NOTES_FILE, "notes"};
 	inline constexpr SFile CATEGORIES{qm_storage::MAP_CATEGORIES_FILE, "maps"};
+
+	class CFavoriteMaps
+	{
+		std::set<std::string, std::less<>> m_Names;
+		uint64_t m_Revision = 0;
+
+	public:
+		const auto &Names() const { return m_Names; }
+		uint64_t Revision() const { return m_Revision; }
+
+		// 浏览器和投票页共用版本号，重复命令无需重建可见行。
+		void Add(const char *pMapName)
+		{
+			if(m_Names.emplace(pMapName).second)
+				++m_Revision;
+		}
+
+		void Remove(std::string_view Name)
+		{
+			const auto It = m_Names.find(Name);
+			if(It == m_Names.end())
+				return;
+			m_Names.erase(It);
+			++m_Revision;
+		}
+
+		void Clear()
+		{
+			if(m_Names.empty())
+				return;
+			m_Names.clear();
+			++m_Revision;
+		}
+	};
 
 	inline bool FormatFavoriteCommand(const char *pMapName, char (&aLine)[IConsole::CMDLINE_LENGTH])
 	{
@@ -464,7 +501,7 @@ class CTClient : public CComponent
 	void RenderGoresDebugRoute();
 
 	// 收藏地图功能
-	std::set<std::string> m_FavoriteMaps;
+	qm_tclient_map_data::CFavoriteMaps m_FavoriteMaps;
 	static void ConAddFavoriteMap(IConsole::IResult *pResult, void *pUserData);
 	static void ConRemoveFavoriteMap(IConsole::IResult *pResult, void *pUserData);
 	static void ConClearFavoriteMaps(IConsole::IResult *pResult, void *pUserData);
@@ -696,7 +733,8 @@ public:
 	void AddFavoriteMap(const char *pMapName);
 	void RemoveFavoriteMap(const char *pMapName);
 	void ClearFavoriteMaps();
-	const std::set<std::string> &GetFavoriteMaps() const { return m_FavoriteMaps; }
+	const auto &GetFavoriteMaps() const { return m_FavoriteMaps.Names(); }
+	uint64_t FavoriteMapsRevision() const { return m_FavoriteMaps.Revision(); }
 
 	const char *GetCachedMapCategoryKey(const char *pMapName) const;
 	void UpdateMapCategoryCache(const char *pMapName, const char *pCategoryKey);
