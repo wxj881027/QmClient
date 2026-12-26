@@ -34,12 +34,20 @@ namespace QmMapHistory
 	public:
 		const std::vector<SMapHistoryRecord> &Entries() const { return m_vEntries; }
 		size_t Size() const { return m_vEntries.size(); }
-		void Clear() { m_vEntries.clear(); }
+		// 仅跟踪列表的成员、排序及筛选条件。死亡次数和时长由可见行直接读取。
+		uint64_t ListRevision() const { return m_ListRevision; }
+		void Clear()
+		{
+			if(!m_vEntries.empty())
+			{
+				m_vEntries.clear();
+				++m_ListRevision;
+			}
+		}
 
-		SMapHistoryRecord *Find(std::string_view MapId);
 		const SMapHistoryRecord *Find(std::string_view MapId) const;
 
-		SMapHistoryRecord &RecordVisit(std::string_view MapName, std::string_view MapId, int64_t NowUnix, std::string_view Date);
+		const SMapHistoryRecord &RecordVisit(std::string_view MapName, std::string_view MapId, int64_t NowUnix, std::string_view Date);
 		bool UpdatePlayTime(std::string_view MapId, int64_t PlayTimeMs);
 		bool AddDeath(std::string_view MapId, int Count = 1);
 		bool MarkFinished(std::string_view MapId, int64_t FinishTimeMs, int64_t PlayTimeMs);
@@ -54,7 +62,9 @@ namespace QmMapHistory
 		bool FromJson(std::string_view Json, char *pErr = nullptr, size_t ErrSize = 0);
 
 	private:
+		SMapHistoryRecord *FindMutable(std::string_view MapId);
 		std::vector<SMapHistoryRecord> m_vEntries;
+		uint64_t m_ListRevision = 0;
 	};
 
 } // namespace QmMapHistory

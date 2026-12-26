@@ -5434,7 +5434,8 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 	Storage()->GetCompletePath(IStorage::TYPE_SAVE, SAVES_FILE, aSavesPath, sizeof(aSavesPath));
 	CTClient &TClient = GameClient()->m_TClient;
 	const auto &FavoriteMaps = TClient.GetFavoriteMaps();
-	const std::vector<QmMapHistory::SMapHistoryRecord> &HistoryEntries = GameClient()->m_TClient.GetMapHistory().Entries();
+	const auto &History = TClient.GetMapHistory();
+	const auto &HistoryEntries = History.Entries();
 
 	// 页签字体与设置页胶囊页签同档：DoNavigationTabs 不传字号时按行高反推，
 	// 反推值比设置页大一档，两页并排看得出差别。
@@ -5852,15 +5853,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			FilterArea.VSplitRight(Layout.m_SectionGap, &FilterArea, nullptr);
 		}
 
-		int UnfinishedCount = 0;
-		int FinishedCount = 0;
-		for(const QmMapHistory::SMapHistoryRecord &Record : HistoryEntries)
-		{
-			if(Record.m_Finished)
-				++FinishedCount;
-			else
-				++UnfinishedCount;
-		}
+		static QmMapHistoryUi::CRowCache s_HistoryRows;
+		const int FinishedCount = s_HistoryRows.FinishedCount(History, s_FavoriteMapsWorkspaceEntrySeq);
+		const int UnfinishedCount = (int)HistoryEntries.size() - FinishedCount;
 		char aaFilterLabels[3][64];
 		str_format(aaFilterLabels[0], sizeof(aaFilterLabels[0]), "%s (%d)", Localize("Unfinished"), UnfinishedCount);
 		str_format(aaFilterLabels[1], sizeof(aaFilterLabels[1]), "%s (%d)", Localize("Finished"), FinishedCount);
@@ -5913,16 +5908,13 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			Filter = QmMapHistory::EMapHistoryFilter::FINISHED;
 		else if(s_MapHistoryFilter == 2)
 			Filter = QmMapHistory::EMapHistoryFilter::RECENT;
-		static std::vector<size_t> s_vHistoryRecordIndices;
-		static std::vector<int> s_vMapHistoryItemIds;
-		static std::vector<CButtonContainer> s_vMapHistoryRemoveButtons;
-		const bool RowsReady = QmMapHistoryUi::PrepareRows(GameClient()->m_TClient.GetMapHistory(), Filter,
-			s_vHistoryRecordIndices, s_vMapHistoryItemIds, s_vMapHistoryRemoveButtons);
-		if(!RowsReady)
+		const auto Rows = s_HistoryRows.Prepare(History, Filter, s_FavoriteMapsWorkspaceEntrySeq);
+		const auto &vHistoryIndices = s_HistoryRows.Indices();
+		if(Rows == QmMapHistoryUi::CRowCache::EResult::FAILED)
 		{
 			Ui()->DoLabel(&HistoryPanel, Localize("Loading"), 13.0f, TEXTALIGN_MC);
 		}
-		else if(s_vHistoryRecordIndices.empty())
+		else if(vHistoryIndices.empty())
 		{
 			Ui()->DoLabel(&HistoryPanel, HistoryEntries.empty() ? Localize("No map play history yet") : Localize("No results"), 13.0f, TEXTALIGN_MC);
 		}
@@ -5935,19 +5927,23 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			static int s_LastHistoryEntrySeq = -1;
 			static uint64_t s_LastHistorySignature = 0;
 			// 新增记录、删除或切换筛选后重放整列淡入（在入位前先算签名）。
-			uint64_t HistorySignature = QmListContentSignatureSeed();
-			QmListContentSignatureAdd(HistorySignature, (uint64_t)s_MapHistoryFilter);
-			QmListContentSignatureAdd(HistorySignature, (uint64_t)s_vHistoryRecordIndices.size());
-			for(const size_t RecordIndex : s_vHistoryRecordIndices)
-				QmListContentSignatureAddText(HistorySignature, HistoryEntries[RecordIndex].m_MapId.c_str());
-			const bool HistorySetChanged = s_LastHistorySignature != HistorySignature;
-			s_LastHistorySignature = HistorySignature;
+			bool HistorySetChanged = false;
+			if(Rows == QmMapHistoryUi::CRowCache::EResult::REBUILT)
+			{
+				uint64_t HistorySignature = QmListContentSignatureSeed();
+				QmListContentSignatureAdd(HistorySignature, (uint64_t)s_MapHistoryFilter);
+				QmListContentSignatureAdd(HistorySignature, (uint64_t)vHistoryIndices.size());
+				for(const size_t RecordIndex : vHistoryIndices)
+					QmListContentSignatureAddText(HistorySignature, HistoryEntries[RecordIndex].m_MapId.c_str());
+				HistorySetChanged = s_LastHistorySignature != HistorySignature;
+				s_LastHistorySignature = HistorySignature;
+			}
 			if(s_LastHistoryEntrySeq != s_FavoriteMapsWorkspaceEntrySeq || HistorySetChanged)
 			{
 				s_MapHistoryListBox.RestartEntryAnimation();
 				s_LastHistoryEntrySeq = s_FavoriteMapsWorkspaceEntrySeq;
 			}
-			s_MapHistoryListBox.DoStart(CardRowHeight, (int)s_vHistoryRecordIndices.size(), HistoryGridColumns, 1, -1, &HistoryPanel, false, IGraphics::CORNER_NONE);
+			s_MapHistoryListBox.DoStart(CardRowHeight, (int)vHistoryIndices.size(), HistoryGridColumns, 1, -1, &HistoryPanel, false, IGraphics::CORNER_NONE);
 
 			auto DoHistoryCardLabel = [this](CUIRect Rect, const char *pText, float FontSize, int Align) {
 				SLabelProperties Props;
@@ -5963,8 +5959,8 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			s_MapHistoryListBox.SkipItems(Range.m_First);
 			for(int HistoryIndex = Range.m_First; HistoryIndex < Range.m_End; ++HistoryIndex)
 			{
-				const QmMapHistory::SMapHistoryRecord &Record = HistoryEntries[s_vHistoryRecordIndices[HistoryIndex]];
-				const CListboxItem Item = s_MapHistoryListBox.DoNextItem(&s_vMapHistoryItemIds[HistoryIndex], false, -1.0f, WorkspaceRowOffset);
+				const QmMapHistory::SMapHistoryRecord &Record = HistoryEntries[vHistoryIndices[HistoryIndex]];
+				const CListboxItem Item = s_MapHistoryListBox.DoNextItem(s_HistoryRows.ItemId(HistoryIndex), false, -1.0f, WorkspaceRowOffset);
 				if(!Item.m_Visible)
 					continue;
 				auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -6029,12 +6025,13 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 				RenderMetric(DeathMetric, Localize("Deaths"), aDeaths, TEXTALIGN_MC);
 				RenderMetric(LastEnteredMetric, Localize("Last entered"), aLastEntered, TEXTALIGN_MR);
 
-				if(Ui()->DoButton_QmIcon(&s_vMapHistoryRemoveButtons[HistoryIndex], EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &RemoveButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
+				auto *pRemoveButton = s_HistoryRows.RemoveButton(HistoryIndex);
+				if(Ui()->DoButton_QmIcon(pRemoveButton, EQmIcon::CLOSE, FONT_ICON_XMARK, 0, &RemoveButton, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL))
 					pRemoveMapId = &Record.m_MapId;
-				if(Ui()->HotItem() == &s_vMapHistoryRemoveButtons[HistoryIndex])
-					GameClient()->m_Tooltips.DoToolTip(&s_vMapHistoryRemoveButtons[HistoryIndex], &RemoveButton, Localize("Remove from history"));
+				if(Ui()->HotItem() == pRemoveButton)
+					GameClient()->m_Tooltips.DoToolTip(pRemoveButton, &RemoveButton, Localize("Remove from history"));
 			}
-			s_MapHistoryListBox.SkipItems((int)s_vHistoryRecordIndices.size() - Range.m_End);
+			s_MapHistoryListBox.SkipItems((int)vHistoryIndices.size() - Range.m_End);
 			s_MapHistoryListBox.DoEnd();
 			if(pRemoveMapId && !pRemoveMapId->empty())
 				GameClient()->m_TClient.RemoveMapHistoryRecord(pRemoveMapId->c_str());

@@ -69,6 +69,65 @@ TEST_F(CQmMapHistoryRowsTest, RemovalRebuildsIndicesAgainstTheCurrentCollection)
 	EXPECT_EQ(m_vButtons.size(), 2u);
 }
 
+TEST_F(CQmMapHistoryRowsTest, RowCacheKeepsLiveMetricsWithoutResortingUntilMembershipOrOrderChanges)
+{
+	using CCache = QmMapHistoryUi::CRowCache;
+	using EFilter = QmMapHistory::EMapHistoryFilter;
+	using EResult = CCache::EResult;
+	CCache Cache;
+	EXPECT_EQ(Cache.FinishedCount(m_History, 1), 1);
+	ASSERT_EQ(Cache.Prepare(m_History, EFilter::RECENT, 1), EResult::REBUILT);
+	ASSERT_EQ(Cache.Indices(), (std::vector<size_t>{2, 0, 1}));
+	const auto *pId = Cache.ItemId(0);
+	ASSERT_TRUE(m_History.AddDeath("a"));
+	ASSERT_TRUE(m_History.UpdatePlayTime("a", 765));
+	EXPECT_EQ(Cache.Prepare(m_History, EFilter::RECENT, 1), EResult::UNCHANGED);
+	EXPECT_EQ(Cache.ItemId(0), pId);
+	EXPECT_EQ(m_History.Entries()[Cache.Indices()[0]].m_DeathCount, 1);
+	EXPECT_EQ(m_History.Entries()[Cache.Indices()[0]].m_PlayTimeMs, 765);
+	ASSERT_TRUE(m_History.MarkFinished("a", 900, 910));
+	EXPECT_EQ(Cache.FinishedCount(m_History, 1), 2);
+	ASSERT_EQ(Cache.Prepare(m_History, EFilter::FINISHED, 1), EResult::REBUILT);
+	EXPECT_EQ(Cache.Indices(), (std::vector<size_t>{2, 0}));
+	m_History.RecordVisit("Zulu", "z", 500, "");
+	ASSERT_EQ(Cache.Prepare(m_History, EFilter::FINISHED, 1), EResult::REBUILT);
+	EXPECT_EQ(Cache.Indices(), (std::vector<size_t>{2}));
+	ASSERT_EQ(Cache.Prepare(m_History, EFilter::RECENT, 1), EResult::REBUILT);
+	EXPECT_EQ(Cache.Indices(), (std::vector<size_t>{0, 2, 1}));
+	m_History.RecordVisit("Old", "old", 600, "");
+	ASSERT_EQ(Cache.Prepare(m_History, EFilter::RECENT, 1), EResult::REBUILT);
+	EXPECT_EQ(Cache.Indices(), (std::vector<size_t>{1, 0, 2}));
+	EXPECT_EQ(Cache.Prepare(m_History, EFilter::RECENT, 2), EResult::REBUILT);
+}
+
+TEST_F(CQmMapHistoryRowsTest, RowCacheRechecksClearsAndPublishesOnlySuccessfulReloads)
+{
+	using CCache = QmMapHistoryUi::CRowCache;
+	using EResult = CCache::EResult;
+	CCache Cache;
+	const auto Refresh = [&] { return Cache.Prepare(m_History, QmMapHistory::EMapHistoryFilter::RECENT, 1); };
+	const auto Original = m_History.ToJson();
+	ASSERT_EQ(Refresh(), EResult::REBUILT);
+	EXPECT_EQ(Cache.FinishedCount(m_History, 1), 1);
+	ASSERT_EQ(m_History.ClearFinished(), 1);
+	ASSERT_EQ(Refresh(), EResult::REBUILT);
+	EXPECT_EQ(Cache.Indices(), (std::vector<size_t>{1, 0}));
+	ASSERT_FALSE(m_History.FromJson("{"));
+	EXPECT_EQ(Refresh(), EResult::UNCHANGED);
+	ASSERT_TRUE(m_History.FromJson(Original));
+	ASSERT_EQ(Refresh(), EResult::REBUILT);
+	EXPECT_EQ(Cache.Indices(), (std::vector<size_t>{2, 0, 1}));
+	m_History.ApplyLimit(2);
+	EXPECT_EQ(Refresh(), EResult::REBUILT);
+	EXPECT_EQ(Cache.FinishedCount(m_History, 1), 0);
+	ASSERT_TRUE(m_History.Remove("old"));
+	EXPECT_EQ(Refresh(), EResult::REBUILT);
+	EXPECT_EQ(Cache.Indices(), (std::vector<size_t>{0}));
+	m_History.Clear();
+	EXPECT_EQ(Refresh(), EResult::REBUILT);
+	EXPECT_TRUE(Cache.Indices().empty());
+}
+
 TEST_F(CQmMapHistoryRowsTest, EmptyModelOrFilterKeepsTheExistingUnusedIdStorage)
 {
 	ASSERT_TRUE(Prepare());

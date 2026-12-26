@@ -86,6 +86,30 @@ TEST(MapHistoryRowsAllocation, GrowthFailuresDiscardPreviouslyPreparedIndicesAnd
 	ExpectEveryPreparationFailureAndRetry(true);
 }
 
+TEST(MapHistoryRowsAllocation, CacheRetriesAfterFailedRebuildInsteadOfPublishingOldIndices)
+{
+	using CCache = QmMapHistoryUi::CRowCache;
+	using EResult = CCache::EResult;
+	CCache Cache;
+	QmMapHistory::CMapHistory History;
+	const auto Refresh = [&] { return Cache.Prepare(History, QmMapHistory::EMapHistoryFilter::RECENT, 1); };
+	History.RecordVisit("A", "a", 1, "");
+	ASSERT_EQ(Refresh(), EResult::REBUILT);
+	for(int i = 0; i < 32; ++i)
+		History.RecordVisit("Other", std::to_string(i), 10 + i, "");
+	EResult Result;
+	{
+		CPredictionAllocationFailure Failure;
+		Result = Refresh();
+	}
+	EXPECT_EQ(Result, EResult::FAILED);
+	EXPECT_TRUE(Cache.Indices().empty());
+	ASSERT_EQ(Refresh(), EResult::REBUILT);
+	ASSERT_EQ(Cache.Indices().size(), History.Size());
+	EXPECT_EQ(History.Entries()[Cache.Indices().front()].m_MapId, "31");
+	EXPECT_EQ(Refresh(), EResult::UNCHANGED);
+}
+
 TEST(MapHistoryRowsAllocation, ReadyCapacityRequiresNoAllocationOnTheNextFrame)
 {
 	SRows Rows;
