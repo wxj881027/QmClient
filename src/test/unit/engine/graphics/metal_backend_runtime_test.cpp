@@ -1,5 +1,6 @@
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/metal/backend_metal.h>
+#include <engine/client/backend/metal/metal_types.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/graphics.h>
 #include <engine/storage.h>
@@ -409,14 +410,17 @@ namespace
 		ASSERT_EQ(Image.m_Width, 32);
 		ASSERT_EQ(Image.m_Height, 32);
 		ASSERT_EQ(Image.m_Format, CImageInfo::FORMAT_RGBA);
-		const auto Red = Image.PixelColor(8, 16);
-		const auto Green = Image.PixelColor(24, 16);
-		EXPECT_FLOAT_EQ(Red.r, 1.0f);
-		EXPECT_FLOAT_EQ(Red.g, 0.0f);
-		EXPECT_FLOAT_EQ(Red.b, 0.0f);
-		EXPECT_FLOAT_EQ(Green.r, 0.0f);
-		EXPECT_FLOAT_EQ(Green.g, 1.0f);
-		EXPECT_FLOAT_EQ(Green.b, 0.0f);
+		for(int Y : {8, 16, 24})
+		{
+			const auto Red = Image.PixelColor(8, Y);
+			const auto Green = Image.PixelColor(24, Y);
+			EXPECT_FLOAT_EQ(Red.r, 1.0f);
+			EXPECT_FLOAT_EQ(Red.g, 0.0f);
+			EXPECT_FLOAT_EQ(Red.b, 0.0f);
+			EXPECT_FLOAT_EQ(Green.r, 0.0f);
+			EXPECT_FLOAT_EQ(Green.g, 1.0f);
+			EXPECT_FLOAT_EQ(Green.b, 0.0f);
+		}
 	}
 } // namespace
 
@@ -994,6 +998,98 @@ TEST(MetalBackendRuntime, QuadContainerExBindsFragmentUniforms)
 	EXPECT_GE(pPixels[2], 250);
 	EXPECT_GE(pPixels[3], 250);
 	Image.Free();
+}
+
+TEST(MetalBackendRuntime, LastSpriteBatchUsesItsOwnColorAndInstanceOffset)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	pBackend->StartCommands(8, 3);
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+	ASSERT_TRUE(RenderQuadContainerEx(pBackend, 32.0f, 32.0f, {1.0f, 0.0f, 0.0f, 1.0f}));
+
+	// 首批末尾和下一批开头各画一个绿色方块，共同覆盖红色背景的右半边。
+	std::array<IGraphics::SRenderSpriteInfo, METAL_MAX_SPRITES + 1> aSprites;
+	aSprites.fill({vec2(-64, 0), 1.0f, 0.0f});
+	aSprites[METAL_MAX_SPRITES - 1] = {vec2(16, 0), 0.5f, 0.0f};
+	aSprites.back() = {vec2(16, 16), 0.5f, 0.0f};
+	CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple Render;
+	Render.m_State.m_BlendMode = EBlendMode::NONE;
+	Render.m_State.m_Texture = -1;
+	Render.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Render.m_State.m_ClipEnable = false;
+	Render.m_State.m_ScreenTL = {0.0f, 0.0f};
+	Render.m_State.m_ScreenBR = {32.0f, 32.0f};
+	Render.m_BufferContainerIndex = 0;
+	Render.m_Center = {16.0f, 16.0f};
+	Render.m_VertexColor = {0.0f, 1.0f, 0.0f, 1.0f};
+	Render.m_DrawNum = 6;
+	Render.m_pOffset = nullptr;
+	Render.m_DrawCount = aSprites.size();
+	Render.m_pRenderInfo = aSprites.data();
+	ASSERT_TRUE(RunCommand(pBackend, &Render));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, QuadBatchesSwitchBetweenSharedAndIndividualTransformsAtNonzeroOffset)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	pBackend->StartCommands(8, 2);
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+	struct SVertex
+	{
+		vec2 m_Position;
+		vec2 m_Center;
+		GL_SColor m_Color;
+	};
+	constexpr std::array<vec2, 4> aCorners{vec2(0, 0), vec2(16, 0), vec2(16, 32), vec2(0, 32)};
+	std::array<SVertex, 12> aVertices;
+	for(size_t i = 0; i < aVertices.size(); ++i)
+		aVertices[i] = {aCorners[i % 4], vec2(8, 16), {255, 255, 255, 255}};
+	CCommandBuffer::SCommand_CreateBufferObject Buffer;
+	Buffer.m_BufferIndex = 0;
+	Buffer.m_DeletePointer = false;
+	Buffer.m_pUploadData = aVertices.data();
+	Buffer.m_DataSize = sizeof(aVertices);
+	Buffer.m_Flags = IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT;
+	ASSERT_TRUE(RunCommand(pBackend, &Buffer));
+
+	std::array<SBufferContainerInfo::SAttribute, 2> aAttributes{};
+	aAttributes[0] = {4, GRAPHICS_TYPE_FLOAT, false, nullptr, 0};
+	aAttributes[1] = {4, GRAPHICS_TYPE_UNSIGNED_BYTE, true, reinterpret_cast<void *>(offsetof(SVertex, m_Color)), 0};
+	CCommandBuffer::SCommand_CreateBufferContainer Container;
+	Container.m_BufferContainerIndex = 0;
+	Container.m_Stride = sizeof(SVertex);
+	Container.m_VertBufferBindingIndex = 0;
+	Container.m_AttrCount = aAttributes.size();
+	Container.m_pAttributes = aAttributes.data();
+	ASSERT_TRUE(RunCommand(pBackend, &Container));
+
+	SQuadRenderInfo Shared{ColorRGBA(1, 0, 0), vec2(0, 0), 0.0f, 0.0f};
+	SQuadRenderInfo aIndividual[] = {
+		{ColorRGBA(0, 0, 1), vec2(-64, 0), 0.0f, 0.0f},
+		{ColorRGBA(0, 1, 0), vec2(16, 0), 0.0f, 0.0f},
+	};
+	for(bool Grouped : {true, false})
+	{
+		CCommandBuffer::SCommand_RenderQuadLayer Render(Grouped);
+		Render.m_State.m_BlendMode = EBlendMode::NONE;
+		Render.m_State.m_Texture = -1;
+		Render.m_State.m_WrapMode = EWrapMode::CLAMP;
+		Render.m_State.m_ClipEnable = false;
+		Render.m_State.m_ScreenTL = {0.0f, 0.0f};
+		Render.m_State.m_ScreenBR = {32.0f, 32.0f};
+		Render.m_BufferContainerIndex = 0;
+		Render.m_QuadOffset = 1;
+		Render.m_QuadNum = 2;
+		Render.m_pQuadInfo = Grouped ? &Shared : aIndividual;
+		Render.m_DitherBand = false;
+		ASSERT_TRUE(RunCommand(pBackend, &Render));
+	}
+	ExpectRedAndGreenHalves(pBackend);
 }
 
 TEST(MetalBackendRuntime, UnavailableDrawableAllowsSwapAndNextFrameReadback)

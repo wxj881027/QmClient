@@ -1180,12 +1180,12 @@ struct SMetalQuadVertexOut
 	float2 m_TexCoord;
 };
 
-SMetalQuadVertexOut QuadVertexImpl(SMetalQuadVertex Vertex, device const SMetalQuadUniforms &Uniforms, uint VertexId, bool Grouped)
+SMetalQuadVertexOut QuadVertexImpl(SMetalQuadVertex Vertex, device const SMetalQuadUniforms &Uniforms, device const SMetalQuadInstance *pInstances, uint VertexId, bool Grouped)
 {
 	SMetalQuadVertexOut Out;
 	uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
 	float2 Position = Vertex.m_PositionCenter.xy;
-	const float Rotation = Uniforms.m_aOffsetsRotations[QuadIndex].z;
+	const float Rotation = pInstances[QuadIndex].m_OffsetRotation.z;
 	if(Rotation != 0.0)
 	{
 		const float2 Relative = Position - Vertex.m_PositionCenter.zw;
@@ -1193,29 +1193,29 @@ SMetalQuadVertexOut QuadVertexImpl(SMetalQuadVertex Vertex, device const SMetalQ
 		const float CosRotation = cos(Rotation);
 		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + Vertex.m_PositionCenter.zw;
 	}
-	Position += Uniforms.m_aOffsetsRotations[QuadIndex].xy;
+	Position += pInstances[QuadIndex].m_OffsetRotation.xy;
 	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
-	Out.m_Color = float4(Vertex.m_Color) * Uniforms.m_aColors[QuadIndex];
+	Out.m_Color = float4(Vertex.m_Color) * pInstances[QuadIndex].m_Color;
 	Out.m_TexCoord = Vertex.m_TexCoord;
 	return Out;
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_vertex_grouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_vertex_grouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInstance *pInstances [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadVertexImpl(Vertex, Uniforms, VertexId, true);
+	return QuadVertexImpl(Vertex, Uniforms, pInstances, VertexId, true);
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_vertex_ungrouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_vertex_ungrouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInstance *pInstances [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadVertexImpl(Vertex, Uniforms, VertexId, false);
+	return QuadVertexImpl(Vertex, Uniforms, pInstances, VertexId, false);
 }
 
-SMetalQuadVertexOut QuadPlainVertexImpl(SMetalQuadPlainVertex Vertex, device const SMetalQuadUniforms &Uniforms, uint VertexId, bool Grouped)
+SMetalQuadVertexOut QuadPlainVertexImpl(SMetalQuadPlainVertex Vertex, device const SMetalQuadUniforms &Uniforms, device const SMetalQuadInstance *pInstances, uint VertexId, bool Grouped)
 {
 	SMetalQuadVertexOut Out;
 	uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
 	float2 Position = Vertex.m_PositionCenter.xy;
-	const float Rotation = Uniforms.m_aOffsetsRotations[QuadIndex].z;
+	const float Rotation = pInstances[QuadIndex].m_OffsetRotation.z;
 	if(Rotation != 0.0)
 	{
 		const float2 Relative = Position - Vertex.m_PositionCenter.zw;
@@ -1223,21 +1223,21 @@ SMetalQuadVertexOut QuadPlainVertexImpl(SMetalQuadPlainVertex Vertex, device con
 		const float CosRotation = cos(Rotation);
 		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + Vertex.m_PositionCenter.zw;
 	}
-	Position += Uniforms.m_aOffsetsRotations[QuadIndex].xy;
+	Position += pInstances[QuadIndex].m_OffsetRotation.xy;
 	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
-	Out.m_Color = float4(Vertex.m_Color) * Uniforms.m_aColors[QuadIndex];
+	Out.m_Color = float4(Vertex.m_Color) * pInstances[QuadIndex].m_Color;
 	Out.m_TexCoord = float2(0.0);
 	return Out;
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_grouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_grouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInstance *pInstances [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadPlainVertexImpl(Vertex, Uniforms, VertexId, true);
+	return QuadPlainVertexImpl(Vertex, Uniforms, pInstances, VertexId, true);
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_ungrouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_ungrouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInstance *pInstances [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadPlainVertexImpl(Vertex, Uniforms, VertexId, false);
+	return QuadPlainVertexImpl(Vertex, Uniforms, pInstances, VertexId, false);
 }
 
 fragment float4 qmclient_quad_fragment(SMetalQuadVertexOut Input [[stage_in]], constant SMetalQuadUniforms &Uniforms [[buffer(1)]])
@@ -1283,10 +1283,10 @@ fragment float4 qmclient_quad_container_ex_textured_fragment(SMetalVertexOut Inp
 	return Texture.sample(Sampler, Input.m_TexCoord) * Input.m_Color * Uniforms.m_VertexColor;
 }
 
-vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[stage_in]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]], uint InstanceId [[instance_id]])
+vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[stage_in]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]], device const float4 *pRenderInfo [[buffer(2)]], uint InstanceId [[instance_id]])
 {
 	SMetalVertexOut Out;
-	const float4 RenderInfo = Uniforms.m_aRenderInfo[InstanceId];
+	const float4 RenderInfo = pRenderInfo[InstanceId];
 	float2 Position = Vertex.m_Position;
 	const float Rotation = RenderInfo.w;
 	if(Rotation != 0.0)

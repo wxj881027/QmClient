@@ -20,13 +20,47 @@ TEST(MetalTypes, UniformsMatchTheMSLBufferLayout)
 	EXPECT_EQ(offsetof(SMetalTextUniforms, m_Params), 96U);
 	EXPECT_EQ(sizeof(SMetalTileUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalTileUniforms, m_Transform), 80U);
-	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_QuadOffset), 64U + METAL_MAX_QUADS * 32U);
-	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_Dither), 64U + METAL_MAX_QUADS * 32U + 4U);
+	EXPECT_EQ(sizeof(SMetalQuadUniforms), 80U);
+	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_QuadOffset), 64U);
+	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_Dither), 68U);
+	EXPECT_EQ(sizeof(SMetalQuadInstance), 32U);
+	EXPECT_EQ(offsetof(SMetalQuadInstance, m_Color), 0U);
+	EXPECT_EQ(offsetof(SMetalQuadInstance, m_OffsetRotation), 16U);
 	EXPECT_EQ(sizeof(SMetalQuadContainerUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_CenterRotation), 64U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_VertexColor), 80U);
-	EXPECT_EQ(sizeof(SMetalSpriteMultipleUniforms), 64U + 16U + 16U + METAL_MAX_SPRITES * 16U);
-	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_aRenderInfo), 96U);
+	EXPECT_EQ(sizeof(SMetalSpriteMultipleUniforms), 96U);
+	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_Center), 64U);
+	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_VertexColor), 80U);
+}
+
+TEST(MetalTypes, BatchesOnlyReserveTheActiveInstancesAndAlignEachBinding)
+{
+	SMetalBatchLayout Sprites;
+	ASSERT_TRUE(MetalBatchLayout(0, 800, 4 * sizeof(SMetalFloat4), Sprites));
+	EXPECT_EQ(Sprites.m_UniformOffset, 0u);
+	EXPECT_EQ(Sprites.m_InstanceOffset, 256u);
+	EXPECT_EQ(Sprites.m_End, 320u);
+	SMetalBatchLayout Grouped;
+	ASSERT_TRUE(MetalBatchLayout(Sprites.m_End, 800, sizeof(SMetalQuadInstance), Grouped));
+	EXPECT_EQ(Grouped.m_UniformOffset, 512u);
+	EXPECT_EQ(Grouped.m_InstanceOffset, 768u);
+	EXPECT_EQ(Grouped.m_End, 800u);
+}
+
+TEST(MetalTypes, BatchRejectsOverflowOrInsufficientTailRoomBeforeWriting)
+{
+	SMetalBatchLayout Layout;
+	constexpr size_t Max = std::numeric_limits<size_t>::max();
+	ASSERT_TRUE(MetalBatchLayout(0, 8448, METAL_MAX_QUADS * sizeof(SMetalQuadInstance), Layout));
+	EXPECT_EQ(Layout.m_End, 8448u);
+	EXPECT_FALSE(MetalBatchLayout(320, 799, sizeof(SMetalQuadInstance), Layout));
+	EXPECT_EQ(Layout.m_End, 0u);
+	EXPECT_FALSE(MetalBatchLayout(0, 256, 0, Layout));
+	EXPECT_FALSE(MetalBatchLayout(1, 512, 16, Layout));
+	EXPECT_FALSE(MetalBatchLayout(Max, Max, 16, Layout));
+	EXPECT_FALSE(MetalBatchLayout(Max - 256, Max, 16, Layout));
+	EXPECT_FALSE(MetalBatchLayout(0, Max, Max, Layout));
 }
 
 TEST(MetalTypes, ComputesRgbaAndTextLayouts)

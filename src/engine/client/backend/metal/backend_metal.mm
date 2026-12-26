@@ -35,6 +35,7 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -3253,7 +3254,26 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		[m_CurrentRenderEncoder setVertexBuffer:Buffer.m_Buffer offset:0 atIndex:0];
 		Buffer.m_aLastUsedFrameIds[m_CurrentFrameSlot] = m_aFrameSlots[m_CurrentFrameSlot].m_FrameId;
 		[m_CurrentRenderEncoder setVertexBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
+		[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
 		SetScissor(State);
+		return true;
+	}
+
+	template<typename TUniforms>
+	bool PrepareContainerBatch(const CCommandBuffer::SState &State, size_t Pipeline, SBufferSlot &Buffer, const TUniforms &Uniforms, const void *pInstances, size_t InstanceBytes)
+	{
+		static_assert(sizeof(TUniforms) <= METAL_BATCH_ALIGNMENT);
+		SFrameSlot &Frame = m_aFrameSlots[m_CurrentFrameSlot];
+		SMetalBatchLayout Layout;
+		if(!MetalBatchLayout(Frame.m_VertexOffset, gs_StreamBufferSize, InstanceBytes, Layout))
+			return false;
+		auto *pData = static_cast<uint8_t *>(Frame.m_VertexBuffer.contents);
+		mem_copy(pData + Layout.m_UniformOffset, &Uniforms, sizeof(Uniforms));
+		mem_copy(pData + Layout.m_InstanceOffset, pInstances, InstanceBytes);
+		if(!PrepareContainerPipeline(State, Pipeline, Buffer, Layout.m_UniformOffset))
+			return false;
+		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:Layout.m_InstanceOffset atIndex:2];
+		Frame.m_VertexOffset = Layout.m_End;
 		return true;
 	}
 
@@ -3306,7 +3326,6 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		if(!PrepareContainerPipeline(Command.m_State, TilePipelineIndex(Textured, Border, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
 			return false;
-		[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
 		if(Textured)
 		{
 			[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_TextureArray atIndex:0];
@@ -3352,27 +3371,24 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
 			return false;
-		const size_t MaxQuads = Grouped ? Command.m_QuadNum : std::min(Command.m_QuadNum, static_cast<size_t>(METAL_MAX_QUADS));
-		for(size_t RenderOffset = 0; RenderOffset < Command.m_QuadNum; RenderOffset += Grouped ? Command.m_QuadNum : MaxQuads)
+		static_assert(std::is_trivially_copyable_v<SQuadRenderInfo>);
+		static_assert(sizeof(SQuadRenderInfo) == sizeof(SMetalQuadInstance));
+		static_assert(offsetof(SQuadRenderInfo, m_Color) == offsetof(SMetalQuadInstance, m_Color));
+		static_assert(offsetof(SQuadRenderInfo, m_Offsets) == offsetof(SMetalQuadInstance, m_OffsetRotation));
+		static_assert(offsetof(SQuadRenderInfo, m_Rotation) == 24);
+		SMetalQuadUniforms Uniforms{};
+		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
+			return false;
+		// 仅无贴图纯顶点色 Quad（主题天空渐变等）需要抖动。
+		Uniforms.m_Dither = !Textured && Command.m_DitherBand ? 1.0f : 0.0f;
+		const size_t Pipeline = QuadPipelineIndex(Textured, Grouped, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode));
+		for(size_t RenderOffset = 0; RenderOffset < Command.m_QuadNum;)
 		{
-			const size_t RenderCount = Grouped ? Command.m_QuadNum : std::min(MaxQuads, Command.m_QuadNum - RenderOffset);
-			SMetalQuadUniforms Uniforms;
-			if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
-				return false;
-			const size_t InfoIndex = Grouped ? 0 : RenderOffset;
-			for(size_t Index = 0; Index < (Grouped ? 1 : RenderCount); ++Index)
-			{
-				const SQuadRenderInfo &Info = Command.m_pQuadInfo[InfoIndex + Index];
-				Uniforms.m_aColors[Index] = {{Info.m_Color.r, Info.m_Color.g, Info.m_Color.b, Info.m_Color.a}};
-				Uniforms.m_aOffsetsRotations[Index] = {{Info.m_Offsets.x, Info.m_Offsets.y, Info.m_Rotation, 0.0f}};
-			}
+			const size_t RenderCount = Grouped ? Command.m_QuadNum : std::min(METAL_MAX_QUADS, Command.m_QuadNum - RenderOffset);
+			const size_t InfoCount = Grouped ? 1 : RenderCount;
 			Uniforms.m_QuadOffset = static_cast<int>(QuadOffset + RenderOffset);
-			// 仅无贴图纯顶点色 Quad 的 fragment 读取该开关；带贴图变体不使用它。
-			Uniforms.m_Dither = Textured ? 0.0f : (Command.m_DitherBand ? 1.0f : 0.0f);
-			size_t UniformOffset = 0;
-			if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, QuadPipelineIndex(Textured, Grouped, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
+			if(!PrepareContainerBatch(Command.m_State, Pipeline, *pBuffer, Uniforms, Command.m_pQuadInfo + RenderOffset, InfoCount * sizeof(SQuadRenderInfo)))
 				return false;
-			[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
 			if(Textured)
 			{
 				[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_Texture atIndex:0];
@@ -3381,8 +3397,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			if((QuadOffset + RenderOffset + RenderCount) * 6 > m_QuadIndexCount)
 				return false;
 			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(RenderCount * 6) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:(QuadOffset + RenderOffset) * 6 * sizeof(uint32_t)];
-			if(Grouped)
-				break;
+			RenderOffset += RenderCount;
 		}
 		return true;
 	}
@@ -3457,7 +3472,6 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		size_t UniformOffset = 0;
 		if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, PipelineIndex(true, true, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
 			return false;
-		[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_TextTextureIndex].m_Texture atIndex:0];
 		[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_TextOutlineTextureIndex].m_Texture atIndex:1];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
@@ -3490,7 +3504,6 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		size_t UniformOffset = 0;
 		if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, QuadContainerExPipelineIndex(Textured, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
 			return false;
-		[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
 		if(Textured)
 		{
 			[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_Texture atIndex:0];
@@ -3524,16 +3537,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		Uniforms.m_Center = {{Command.m_Center.x, Command.m_Center.y, 0.0f, 0.0f}};
 		Uniforms.m_VertexColor = {{Command.m_VertexColor.r, Command.m_VertexColor.g, Command.m_VertexColor.b, Command.m_VertexColor.a}};
+		static_assert(std::is_trivially_copyable_v<IGraphics::SRenderSpriteInfo>);
+		static_assert(sizeof(IGraphics::SRenderSpriteInfo) == sizeof(SMetalFloat4));
+		static_assert(offsetof(IGraphics::SRenderSpriteInfo, m_Pos) == 0);
+		static_assert(offsetof(IGraphics::SRenderSpriteInfo, m_Scale) == 8);
+		static_assert(offsetof(IGraphics::SRenderSpriteInfo, m_Rotation) == 12);
+		const size_t Pipeline = SpriteMultiplePipelineIndex(Textured, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode));
 		for(unsigned int RenderOffset = 0; RenderOffset < Command.m_DrawCount;)
 		{
 			const unsigned int RenderCount = std::min(Command.m_DrawCount - RenderOffset, static_cast<unsigned int>(METAL_MAX_SPRITES));
-			for(unsigned int Index = 0; Index < RenderCount; ++Index)
-			{
-				const IGraphics::SRenderSpriteInfo &Info = Command.m_pRenderInfo[RenderOffset + Index];
-				Uniforms.m_aRenderInfo[Index] = {{Info.m_Pos.x, Info.m_Pos.y, Info.m_Scale, Info.m_Rotation}};
-			}
-			size_t UniformOffset = 0;
-			if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, SpriteMultiplePipelineIndex(Textured, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
+			if(!PrepareContainerBatch(Command.m_State, Pipeline, *pBuffer, Uniforms, Command.m_pRenderInfo + RenderOffset, RenderCount * sizeof(IGraphics::SRenderSpriteInfo)))
 				return false;
 			if(Textured)
 			{

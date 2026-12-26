@@ -194,6 +194,32 @@ inline bool MetalValidateBufferRange(size_t BufferBytes, size_t Offset, size_t C
 	return CopyBytes > 0 && Offset <= BufferBytes && CopyBytes <= BufferBytes - Offset;
 }
 
+// 参数头和实例数组分别绑定到两个槽位，先确认整批都能写入再推进帧缓冲。
+static constexpr size_t METAL_BATCH_ALIGNMENT = 256;
+
+struct SMetalBatchLayout
+{
+	size_t m_UniformOffset = 0;
+	size_t m_InstanceOffset = 0;
+	size_t m_End = 0;
+};
+
+inline bool MetalBatchLayout(size_t Used, size_t Capacity, size_t InstanceBytes, SMetalBatchLayout &Layout)
+{
+	Layout = {};
+	if(!MetalValidateBufferRange(Capacity, Used, METAL_BATCH_ALIGNMENT))
+		return false;
+	const size_t Mask = METAL_BATCH_ALIGNMENT - 1;
+	const size_t UniformOffset = (Used + Mask) & ~Mask;
+	if(!MetalValidateBufferRange(Capacity, UniformOffset, METAL_BATCH_ALIGNMENT))
+		return false;
+	const size_t InstanceOffset = UniformOffset + METAL_BATCH_ALIGNMENT;
+	if(!MetalValidateBufferRange(Capacity, InstanceOffset, InstanceBytes))
+		return false;
+	Layout = {UniformOffset, InstanceOffset, InstanceOffset + InstanceBytes};
+	return true;
+}
+
 enum : uint32_t
 {
 	METAL_GRAPHICS_TYPE_UNSIGNED_BYTE = 0x1401,
@@ -304,12 +330,16 @@ struct alignas(16) SMetalQuadUniforms
 #endif
 {
 	SMetalFloat4x4 m_MVP;
-	SMetalFloat4 m_aColors[METAL_MAX_QUADS];
-	SMetalFloat4 m_aOffsetsRotations[METAL_MAX_QUADS];
 	int m_QuadOffset;
 	// 无贴图纯顶点色 Quad（主题天空渐变等）写入 8-bit 帧缓冲前的静态 IGN 抖动开关（0/1）。
 	float m_Dither;
 	int m_Padding[2];
+};
+
+struct SMetalQuadInstance
+{
+	SMetalFloat4 m_Color;
+	SMetalFloat4 m_OffsetRotation;
 };
 
 #if defined(__METAL_VERSION__)
@@ -332,7 +362,6 @@ struct alignas(16) SMetalSpriteMultipleUniforms
 	SMetalFloat4x4 m_MVP;
 	SMetalFloat4 m_Center;
 	SMetalFloat4 m_VertexColor;
-	SMetalFloat4 m_aRenderInfo[METAL_MAX_SPRITES];
 };
 
 #if defined(__METAL_VERSION__)
@@ -361,10 +390,14 @@ static_assert(offsetof(SMetalTextUniforms, m_OutlineColor) == 80);
 static_assert(offsetof(SMetalTextUniforms, m_Params) == 96);
 static_assert(sizeof(SMetalTileUniforms) == 96);
 static_assert(offsetof(SMetalTileUniforms, m_Transform) == 80);
-static_assert(offsetof(SMetalQuadUniforms, m_QuadOffset) == 64 + METAL_MAX_QUADS * 32);
-static_assert(offsetof(SMetalQuadUniforms, m_Dither) == 64 + METAL_MAX_QUADS * 32 + 4);
+static_assert(sizeof(SMetalQuadUniforms) == 80);
+static_assert(offsetof(SMetalQuadUniforms, m_QuadOffset) == 64);
+static_assert(offsetof(SMetalQuadUniforms, m_Dither) == 68);
+static_assert(sizeof(SMetalQuadInstance) == 32);
+static_assert(offsetof(SMetalQuadInstance, m_OffsetRotation) == 16);
 static_assert(sizeof(SMetalQuadContainerUniforms) == 96);
-static_assert(sizeof(SMetalSpriteMultipleUniforms) == 64 + 16 + 16 + METAL_MAX_SPRITES * 16);
+static_assert(sizeof(SMetalSpriteMultipleUniforms) == 96);
+static_assert(offsetof(SMetalSpriteMultipleUniforms, m_VertexColor) == 80);
 static_assert(sizeof(SMetalGaussianBlurUniforms) == 64);
 static_assert(offsetof(SMetalGaussianBlurUniforms, m_TexelOffsetRadius) == 0);
 static_assert(offsetof(SMetalGaussianBlurUniforms, m_Weights0) == 16);
