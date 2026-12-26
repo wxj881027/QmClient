@@ -900,6 +900,16 @@ public:
 		return m_DataBuffer.Alloc(WantedSize);
 	}
 
+	template<typename TVertex>
+	TVertex *AllocVertices(size_t Count)
+	{
+		static_assert(std::is_same_v<TVertex, SVertex> || std::is_same_v<TVertex, SVertexTex3DStream>);
+		if(Count > MAX_VERTICES)
+			return nullptr;
+		// 相邻短线与三角形之间无需填充到资源数据的对齐边界。
+		return static_cast<TVertex *>(m_DataBuffer.Alloc(Count * sizeof(TVertex), alignof(TVertex)));
+	}
+
 	template<class T>
 	bool AddCommandUnsafe(const T &Command)
 	{
@@ -1009,11 +1019,14 @@ public:
 	const SCommand *Head() const { return m_pCmdBufferHead; }
 	SCommand *Head() { return m_pCmdBufferHead; }
 
-	bool TryMergeRenderCommand(const SCommand_Render &Command)
+	template<typename TCommand>
+	bool TryMergeRenderCommand(const TCommand &Command)
 	{
-		if(Command.m_Cmd != CMD_RENDER || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER)
+		static_assert(std::is_same_v<TCommand, SCommand_Render> || std::is_same_v<TCommand, SCommand_RenderTex3D>);
+		constexpr auto CommandId = std::is_same_v<TCommand, SCommand_Render> ? CMD_RENDER : CMD_RENDER_TEX3D;
+		if(Command.m_Cmd != CommandId || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CommandId)
 			return false;
-		auto *pPrevious = static_cast<SCommand_Render *>(m_pCmdBufferTail);
+		auto *pPrevious = static_cast<TCommand *>(m_pCmdBufferTail);
 		if(pPrevious->m_PrimType != Command.m_PrimType || !pPrevious->m_pVertices || !Command.m_pVertices ||
 			pPrevious->m_PrimCount == 0 || Command.m_PrimCount == 0)
 			return false;
@@ -1041,7 +1054,7 @@ public:
 
 		// 只延长当前命令缓冲中连续的尾批次，不改变图元顺序。
 		const auto *pPreviousEnd = reinterpret_cast<const unsigned char *>(pPrevious->m_pVertices) +
-					   static_cast<size_t>(pPrevious->m_PrimCount) * VerticesPerPrimitive * sizeof(SVertex);
+					   static_cast<size_t>(pPrevious->m_PrimCount) * VerticesPerPrimitive * sizeof(*pPrevious->m_pVertices);
 		if(pPreviousEnd != reinterpret_cast<const unsigned char *>(Command.m_pVertices))
 			return false;
 		pPrevious->m_PrimCount += Command.m_PrimCount;
@@ -1587,6 +1600,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	void *AllocCommandBufferData(size_t AllocSize);
 	void TransformQuadVertices(GL_SVertex *pVertices, int Count, vec2 Position, vec2 Scale);
 
+	template<typename TCommand, typename TVertex>
+	void FlushVerticesImpl(bool KeepVertices, const TVertex *pVertices);
 	void AddVertices(int Count);
 	void AddVertices(int Count, CCommandBuffer::SVertex *pVertices);
 	void AddVertices(int Count, CCommandBuffer::SVertexTex3DStream *pVertices);
@@ -1946,68 +1961,6 @@ public:
 	int QuadContainerAddSprite(int QuadContainerIndex, float Size) override;
 	int QuadContainerAddSprite(int QuadContainerIndex, float Width, float Height) override;
 	int QuadContainerAddSprite(int QuadContainerIndex, float X, float Y, float Width, float Height) override;
-
-	template<typename TName>
-	void FlushVerticesImpl(bool KeepVertices, EPrimitiveType &PrimType, size_t &PrimCount, size_t &NumVerts, TName &Command, size_t VertSize)
-	{
-		Command.m_pVertices = nullptr;
-		if(m_NumVertices == 0)
-			return;
-
-		NumVerts = m_NumVertices;
-
-		if(!KeepVertices)
-			m_NumVertices = 0;
-
-		if(m_Drawing == EDrawing::QUADS)
-		{
-			if(g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad)
-			{
-				PrimType = EPrimitiveType::TRIANGLES;
-				PrimCount = NumVerts / 3;
-			}
-			else
-			{
-				PrimType = EPrimitiveType::QUADS;
-				PrimCount = NumVerts / 4;
-			}
-		}
-		else if(m_Drawing == EDrawing::LINES)
-		{
-			PrimType = EPrimitiveType::LINES;
-			PrimCount = NumVerts / 2;
-		}
-		else if(m_Drawing == EDrawing::TRIANGLES)
-		{
-			PrimType = EPrimitiveType::TRIANGLES;
-			PrimCount = NumVerts / 3;
-		}
-		else
-		{
-			return;
-		}
-
-		Command.m_pVertices = (decltype(Command.m_pVertices))AllocCommandBufferData(VertSize * NumVerts);
-		Command.m_State = m_State;
-		if(m_pHudCapture)
-			ApplyHudProjection(Command.m_State);
-
-		Command.m_PrimType = PrimType;
-		Command.m_PrimCount = PrimCount;
-
-		if constexpr(std::is_same_v<TName, CCommandBuffer::SCommand_Render>)
-		{
-			if(m_pCommandBuffer->TryMergeRenderCommand(Command))
-				return;
-		}
-
-		AddCmd(Command, [&] {
-			Command.m_pVertices = (decltype(Command.m_pVertices))m_pCommandBuffer->AllocData(VertSize * NumVerts);
-			return Command.m_pVertices != nullptr;
-		});
-
-		m_pCommandBuffer->AddRenderCalls(1);
-	}
 
 	void FlushVertices(bool KeepVertices = false) override;
 	void FlushVerticesTex3D() override;

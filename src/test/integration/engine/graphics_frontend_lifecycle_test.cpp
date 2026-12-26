@@ -338,6 +338,54 @@ TEST_F(CGraphicsFrontendTest, ReinitializationPreservesFirstSubmittedFrame)
 	EXPECT_TRUE(HasSwap);
 }
 
+TEST_F(CGraphicsFrontendTest, AdjacentTileLayersAndSingleLinesKeepVertexOrderAcrossFlushes)
+{
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	m_pGraphics->WaitForIdle();
+	for(int Layer : {3, 9})
+	{
+		const IGraphics::CQuadItem Tile(32 * Layer, 0, 32, 32);
+		m_pGraphics->QuadsTex3DBegin();
+		m_pGraphics->QuadsSetSubsetFree(0, 0, 1, 0, 1, 1, 0, 1, Layer);
+		m_pGraphics->QuadsTex3DDrawTL(&Tile, 1);
+		m_pGraphics->QuadsTex3DEnd();
+	}
+	for(int Y : {6, 12, 18})
+	{
+		const IGraphics::CLineItem Line(0, Y, 16, Y);
+		m_pGraphics->LinesBegin();
+		m_pGraphics->LinesDraw(&Line, 1);
+		m_pGraphics->LinesEnd();
+	}
+	m_pGraphics->Swap();
+
+	const auto *pBuffer = m_Probe.m_pSubmitted;
+	ASSERT_NE(pBuffer, nullptr);
+	ASSERT_NE(pBuffer->Head(), nullptr);
+	ASSERT_EQ(pBuffer->Head()->m_Cmd, CCommandBuffer::CMD_RENDER_TEX3D);
+	const auto *pTiles = static_cast<const CCommandBuffer::SCommand_RenderTex3D *>(pBuffer->Head());
+	ASSERT_EQ(pTiles->m_PrimType, EPrimitiveType::QUADS);
+	ASSERT_EQ(pTiles->m_PrimCount, 2u);
+	ASSERT_NE(pTiles->m_pVertices, nullptr);
+	for(int i = 0; i < 8; ++i)
+	{
+		const float Layer = i < 4 ? 3.0f : 9.0f;
+		EXPECT_FLOAT_EQ(pTiles->m_pVertices[i].m_Tex.w, m_pGraphics->Uses2DTextureArrays() ? Layer : (Layer + 0.5f) / 256.0f);
+	}
+	ASSERT_NE(pTiles->m_pNext, nullptr);
+	ASSERT_EQ(pTiles->m_pNext->m_Cmd, CCommandBuffer::CMD_RENDER);
+	const auto *pLines = static_cast<const CCommandBuffer::SCommand_Render *>(pTiles->m_pNext);
+	ASSERT_EQ(pLines->m_PrimType, EPrimitiveType::LINES);
+	ASSERT_EQ(pLines->m_PrimCount, 3u);
+	ASSERT_NE(pLines->m_pVertices, nullptr);
+	EXPECT_EQ(pLines->m_pVertices[0].m_Pos, vec2(0, 6));
+	EXPECT_EQ(pLines->m_pVertices[3].m_Pos, vec2(16, 12));
+	EXPECT_EQ(pLines->m_pVertices[5].m_Pos, vec2(16, 18));
+	EXPECT_EQ(pBuffer->m_RenderCallCount, 2u);
+}
+
 TEST_F(CGraphicsFrontendTest, ZeroRadiusRectanglesSubmitOnlyTheirVisibleQuads)
 {
 	g_Config.m_GfxQuadAsTriangle = 0;

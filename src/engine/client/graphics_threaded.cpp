@@ -219,32 +219,70 @@ void CGraphics_Threaded::ApplyHudProjection(CCommandBuffer::SState &State) const
 	}
 }
 
-void CGraphics_Threaded::FlushVertices(bool KeepVertices)
+template<typename TCommand, typename TVertex>
+void CGraphics_Threaded::FlushVerticesImpl(bool KeepVertices, const TVertex *pVertices)
 {
-	CCommandBuffer::SCommand_Render Cmd;
-	EPrimitiveType PrimType;
-	size_t PrimCount, NumVerts;
-	FlushVerticesImpl(KeepVertices, PrimType, PrimCount, NumVerts, Cmd, sizeof(CCommandBuffer::SVertex));
+	if(m_NumVertices == 0)
+		return;
 
-	if(Cmd.m_pVertices != nullptr)
+	const unsigned NumVerts = m_NumVertices;
+	if(!KeepVertices)
+		m_NumVertices = 0;
+
+	TCommand Command;
+	if(m_Drawing == EDrawing::QUADS && (!g_Config.m_GfxQuadAsTriangle || m_GLUseTrianglesAsQuad))
+	{
+		Command.m_PrimType = EPrimitiveType::QUADS;
+		Command.m_PrimCount = NumVerts / 4;
+	}
+	else if(m_Drawing == EDrawing::LINES)
+	{
+		Command.m_PrimType = EPrimitiveType::LINES;
+		Command.m_PrimCount = NumVerts / 2;
+	}
+	else if(m_Drawing == EDrawing::TRIANGLES || m_Drawing == EDrawing::QUADS)
+	{
+		Command.m_PrimType = EPrimitiveType::TRIANGLES;
+		Command.m_PrimCount = NumVerts / 3;
+	}
+	else
+		return;
+
+	const auto Allocate = [&] {
+		Command.m_pVertices = m_pCommandBuffer->AllocVertices<TVertex>(NumVerts);
+		return Command.m_pVertices != nullptr;
+	};
+	if(!Allocate())
+	{
+		KickCommandBuffer();
+		dbg_assert(Allocate(), "graphics: failed to allocate %u vertices for command buffer", NumVerts);
+	}
+
+	Command.m_State = m_State;
+	if(m_pHudCapture)
+		ApplyHudProjection(Command.m_State);
+	if(!m_pCommandBuffer->TryMergeRenderCommand(Command))
+	{
+		AddCmd(Command, Allocate);
+		m_pCommandBuffer->AddRenderCalls(1);
+	}
+
+	if constexpr(std::is_same_v<TVertex, CCommandBuffer::SVertex>)
 	{
 		if(MeasuringHud())
-			IncludeHudVertices(m_State, m_aVertices, NumVerts);
-		mem_copy(Cmd.m_pVertices, m_aVertices, sizeof(CCommandBuffer::SVertex) * NumVerts);
+			IncludeHudVertices(m_State, pVertices, NumVerts);
 	}
+	mem_copy(Command.m_pVertices, pVertices, sizeof(TVertex) * NumVerts);
+}
+
+void CGraphics_Threaded::FlushVertices(bool KeepVertices)
+{
+	FlushVerticesImpl<CCommandBuffer::SCommand_Render>(KeepVertices, m_aVertices);
 }
 
 void CGraphics_Threaded::FlushVerticesTex3D()
 {
-	CCommandBuffer::SCommand_RenderTex3D Cmd;
-	EPrimitiveType PrimType;
-	size_t PrimCount, NumVerts;
-	FlushVerticesImpl(false, PrimType, PrimCount, NumVerts, Cmd, sizeof(CCommandBuffer::SVertexTex3DStream));
-
-	if(Cmd.m_pVertices != nullptr)
-	{
-		mem_copy(Cmd.m_pVertices, m_aVerticesTex3D, sizeof(CCommandBuffer::SVertexTex3DStream) * NumVerts);
-	}
+	FlushVerticesImpl<CCommandBuffer::SCommand_RenderTex3D>(false, m_aVerticesTex3D);
 }
 
 void CGraphics_Threaded::AddVertices(int Count)
