@@ -1394,7 +1394,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 
 	CCommandBuffer::SState m_State;
 	void IncludeHudBounds(vec2 Min, vec2 Max) override;
-	void IncludeHudVertices(const GL_SVertex *pVertices, size_t Count, float Rotation = 0.0f, vec2 Center = vec2(0, 0));
+	void IncludeHudBounds(const CCommandBuffer::SState &State, vec2 Min, vec2 Max);
+	void IncludeHudVertices(const CCommandBuffer::SState &State, const GL_SVertex *pVertices, size_t Count, float Rotation = 0.0f, vec2 Center = vec2(0, 0));
 	void ApplyHudProjection(CCommandBuffer::SState &State) const;
 	CCommandBuffer::SState m_RenderTargetSavedState;
 	// 必须先置空：Init() 的重复初始化分支会用 nullptr 判断，未初始化垃圾指针会直接虚调用崩溃。
@@ -1583,6 +1584,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	uint32_t m_GraphicsResourcesResetVersion = 0;
 
 	void *AllocCommandBufferData(size_t AllocSize);
+	void TransformQuadVertices(GL_SVertex *pVertices, int Count, vec2 Position, vec2 Scale);
 
 	void AddVertices(int Count);
 	void AddVertices(int Count, CCommandBuffer::SVertex *pVertices);
