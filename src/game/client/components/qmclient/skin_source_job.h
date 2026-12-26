@@ -30,6 +30,7 @@ struct SQmSkinSourceData
 	std::optional<time_t> m_LastModified;
 
 	void ReadLastModified(IStorage *pStorage, const char *pPath, int StorageType);
+	bool PrepareSprites(const CDataSprite *pSprites, size_t BodyWidth, size_t BodyHeight);
 
 	SQmSkinSourceData() = default;
 	SQmSkinSourceData(SQmSkinSourceData &&) = default;

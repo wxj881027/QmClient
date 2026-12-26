@@ -1101,30 +1101,6 @@ bool CSkins::PrepareSkinData(const char *pName, CSkinLoadData &Data)
 	const size_t BodyWidth = Body.m_W * (Data.m_Info.m_Width / Body.m_GridX);
 	const size_t BodyHeight = Body.m_H * (Data.m_Info.m_Height / Body.m_GridY);
 
-	const size_t PixelStep = Data.m_Info.PixelSize();
-	const size_t Pitch = Data.m_Info.m_Width * PixelStep;
-
-	// dig out blood color
-	{
-		int64_t aColors[3] = {0};
-		for(size_t y = 0; y < BodyHeight; y++)
-		{
-			for(size_t x = 0; x < BodyWidth; x++)
-			{
-				const size_t Offset = y * Pitch + x * PixelStep;
-				if(Data.m_Info.m_pData[Offset + 3] > 128)
-				{
-					for(size_t c = 0; c < 3; c++)
-					{
-						aColors[c] += Data.m_Info.m_pData[Offset + c];
-					}
-				}
-			}
-		}
-		const vec3 NormalizedColor = normalize(vec3(aColors[0], aColors[1], aColors[2]));
-		Data.m_BloodColor = ColorRGBA(NormalizedColor.x, NormalizedColor.y, NormalizedColor.z);
-	}
-
 	Data.m_Metrics.Reset();
 	Data.m_Metrics.m_Body.m_Width = Plan.m_Body.m_Width;
 	Data.m_Metrics.m_Body.m_Height = Plan.m_Body.m_Height;
@@ -1139,78 +1115,12 @@ bool CSkins::PrepareSkinData(const char *pName, CSkinLoadData &Data)
 	Data.m_Metrics.m_Feet.m_MaxWidth = Plan.m_Feet.m_MaxWidth;
 	Data.m_Metrics.m_Feet.m_MaxHeight = Plan.m_Feet.m_MaxHeight;
 
-	Data.m_InfoGrayscale = Data.m_Info.DeepCopy();
-	if(Data.m_InfoGrayscale.m_pData == nullptr)
+	if(!Data.PrepareSprites(g_pData->m_aSprites, BodyWidth, BodyHeight))
 	{
-		log_error("skins", "Failed to allocate grayscale skin: %s", pName);
+		log_error("skins", "Failed to prepare skin sprites: %s", pName);
 		return false;
 	}
-	ConvertToGrayscale(Data.m_InfoGrayscale);
-
-	int aFreq[256] = {0};
-	uint8_t OrgWeight = 1;
-	uint8_t NewWeight = 192;
-
-	// find most common non-zero frequency
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			if(Data.m_InfoGrayscale.m_pData[Offset + 3] > 128)
-			{
-				aFreq[Data.m_InfoGrayscale.m_pData[Offset]]++;
-			}
-		}
-	}
-
-	for(int i = 1; i < 256; i++)
-	{
-		if(aFreq[OrgWeight] < aFreq[i])
-		{
-			OrgWeight = i;
-		}
-	}
-
-	// reorder
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			uint8_t v = Data.m_InfoGrayscale.m_pData[Offset];
-			if(v <= OrgWeight)
-			{
-				v = (uint8_t)((v / (float)OrgWeight) * NewWeight);
-			}
-			else
-			{
-				v = (uint8_t)(((v - OrgWeight) / (float)(255 - OrgWeight)) * (255 - NewWeight) + NewWeight);
-			}
-			Data.m_InfoGrayscale.m_pData[Offset] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 1] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 2] = v;
-		}
-	}
-
-	// 在作业线程备好 CPU 侧素材（轮廓、聊天头像、逐精灵像素），
-	// 主线程 LoadSkinFinish 只做纹理上传与共享指针接管，不再重复提取精灵。
-	Data.m_PreparedVisuals = QmPrepareSkinVisuals(Data.m_Info, Data.m_InfoGrayscale, g_pData->m_aSprites);
-	Data.m_pPreparedTextures = QmPrepareSkinTextures(Data.m_Info, Data.m_InfoGrayscale, g_pData->m_aSprites);
 	Data.m_Metrics.m_Hand = MeasureHand(Data.m_pPreparedTextures->Image(0, 4), Data.m_pPreparedTextures->Image(0, 5));
-	Data.m_SourceWidth = Data.m_Info.m_Width;
-	Data.m_SourceHeight = Data.m_Info.m_Height;
-	// 缺失精灵仍需原图供 LoadSpriteTexture 执行本地空白素材回退。
-	bool NeedsSourceFallback = false;
-	for(size_t Variant = 0; Variant < 2; ++Variant)
-		for(size_t Index = 0; Index < SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS / 2; ++Index)
-			NeedsSourceFallback |= !Data.m_pPreparedTextures->Available(Variant, Index);
-	if(!NeedsSourceFallback)
-	{
-		Data.m_Info.Free();
-		Data.m_InfoGrayscale.Free();
-	}
-
 	return true;
 }
 

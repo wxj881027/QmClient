@@ -6,7 +6,6 @@
 #include <generated/client_data.h>
 
 #include <array>
-#include <memory>
 
 // 未上传的像素由任务持有；上传后 CImageInfo 被移空，析构只回收剩余 CPU 数据。
 // 与远程的差别：越界精灵在本地是**预期情形**（空白材质包只做了图集的部分区域），
@@ -38,19 +37,18 @@ public:
 	}
 	CImageInfo &Image(size_t Variant, size_t Index) { return m_aaImages[Variant][Index]; }
 	bool Available(size_t Variant, size_t Index) const { return m_aaAvailable[Variant][Index]; }
-	void SetAvailable(size_t Variant, size_t Index, bool Available) { m_aaAvailable[Variant][Index] = Available; }
-};
 
-inline std::unique_ptr<CQmPreparedSkinTextures> QmPrepareSkinTextures(const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites)
-{
-	auto pResult = std::make_unique<CQmPreparedSkinTextures>();
-	for(size_t Variant = 0; Variant < 2; ++Variant)
+	// 即使一项失败也继续提取，其余精灵仍能直接上传。
+	bool ExtractVariant(size_t Variant, const CImageInfo &Source, const CDataSprite *pSprites)
 	{
-		const CImageInfo &Source = Variant == 0 ? Original : Colorable;
-		for(size_t Index = 0; Index < 12; ++Index)
-			pResult->SetAvailable(Variant, Index, ExtractSpriteImage(Source, &pSprites[CQmPreparedSkinTextures::SpriteId(Index)], pResult->Image(Variant, Index)));
+		bool Complete = true;
+		for(size_t Index = 0; Index < m_aaImages[Variant].size(); ++Index)
+		{
+			m_aaAvailable[Variant][Index] = ExtractSpriteImage(Source, &pSprites[SpriteId(Index)], Image(Variant, Index));
+			Complete &= Available(Variant, Index);
+		}
+		return Complete;
 	}
-	return pResult;
-}
+};
 
 #endif

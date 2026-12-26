@@ -37,11 +37,11 @@ inline std::shared_ptr<const QmChatAvatar::SSource> QmPrepareSkinChatAvatar(cons
 	return pSource;
 }
 
-inline SQmPreparedSkinVisuals QmPrepareSkinVisuals(const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites)
+inline SQmPreparedSkinVisuals QmPrepareOriginalSkinVisuals(const CImageInfo &Original, const CDataSprite *pSprites)
 {
 	return {
 		QmPrepareSkinChatAvatar(Original, pSprites),
-		QmPrepareSkinChatAvatar(Colorable, pSprites),
+		nullptr,
 		QmCreateSkinOutline(Original, pSprites[SPRITE_TEE_BODY], pSprites[SPRITE_TEE_BODY_OUTLINE], vec2(64, 64)),
 		QmCreateSkinOutline(Original, pSprites[SPRITE_TEE_FOOT], pSprites[SPRITE_TEE_FOOT_OUTLINE], vec2(64, 32)),
 	};
