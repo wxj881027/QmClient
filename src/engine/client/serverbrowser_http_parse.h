@@ -8,6 +8,7 @@
 #include <engine/shared/json.h>
 #include <engine/shared/serverinfo.h>
 
+#include <utility>
 #include <vector>
 
 // 纯解析层：先构建完整的新列表，输入无效时保留调用方旧列表。
@@ -60,7 +61,7 @@ inline bool ServerBrowserParseHttpList(json_value *pJson, std::vector<CServerInf
 		if(Parsed.m_NumAddresses > 0)
 		{
 			ServerBrowserFormatAddresses(Parsed.m_aAddress, sizeof(Parsed.m_aAddress), Parsed.m_aAddresses, Parsed.m_NumAddresses);
-			vServers.push_back(Parsed);
+			vServers.push_back(std::move(Parsed));
 		}
 	}
 	*pvServers = std::move(vServers);

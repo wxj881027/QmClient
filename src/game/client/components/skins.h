@@ -523,7 +523,10 @@ public:
 		void AddState(CSkinContainer::EState State) { ++StateCount(State); }
 
 		bool HasQueuedRequests() const { return m_NumPending != 0 || m_NumBackgroundRequested != 0; }
-		bool ShouldFinishLoading(bool RefreshUploadPending) const { return m_NumLoading != 0 || RefreshUploadPending; }
+		bool ShouldFinishLoading(bool RefreshUploadPending, size_t WaitingDownloads = 0) const
+		{
+			return m_NumLoading > WaitingDownloads || RefreshUploadPending;
+		}
 		CSkinContainer::EState FinishLoadingFailure(CSkinContainer::EState State, bool HasPublishedSkin, bool NotFound)
 		{
 			using EState = CSkinContainer::EState;
@@ -543,6 +546,85 @@ public:
 			return CountFuseLimit >= 0 && RealInflight() > (size_t)CountFuseLimit;
 		}
 	};
+
+	enum class ESkinProcessResult
+	{
+		CONTINUE,
+		BREAK_GPU_LIMIT,
+		BREAK_TIME_EXCEEDED,
+		BREAK_UPLOAD,
+	};
+
+	// 处理单个皮肤时可能提升其他皮肤的优先级。每段开始时才复制当前队列，共用同一份计数和暂存区。
+	template<typename TSkinMap, typename TProcess, typename TWait>
+	static void FinalizeSkinQueues(const CSkinLoadingStats &Stats, bool RefreshUploadPending, int MaxSkinsPerFrame,
+		TSkinMap &Skins, std::list<std::string> &Usage, const std::list<std::string> &Background,
+		std::vector<std::string> &vNames, const TProcess &Process, const TWait &Wait)
+	{
+		using EState = CSkinContainer::EState;
+		int Processed = 0;
+		size_t TrackedLoading = 0;
+		bool ProcessedHighPrioritySkin = false;
+		const auto VisitQueue = [&](const std::list<std::string> &Names, bool HighPriority) {
+			// 前一段已用尽本帧额度，只报告下一项，避免复制整份后台列表。
+			if(Processed >= MaxSkinsPerFrame)
+			{
+				if(!Names.empty() && Stats.ShouldFinishLoading(RefreshUploadPending))
+					Wait(Names.front().c_str(), "max_per_frame");
+				return true;
+			}
+			vNames.assign(Names.begin(), Names.end());
+			for(const std::string &Name : vNames)
+			{
+				if(!Stats.ShouldFinishLoading(RefreshUploadPending))
+					return false;
+				if(Processed >= MaxSkinsPerFrame)
+				{
+					Wait(Name.c_str(), "max_per_frame");
+					break;
+				}
+
+				const auto It = Skins.find(Name);
+				auto *pSkin = It == Skins.end() ? nullptr : It->second.get();
+				if(HighPriority && CSkinContainer::ShouldDiscardUsageEntryBeforeUnload(pSkin != nullptr,
+							   pSkin ? pSkin->m_State : EState::UNLOADED, pSkin && pSkin->m_AlwaysLoaded))
+				{
+					if(pSkin && pSkin->m_UsageEntryIterator)
+						pSkin->ClearUsage();
+					else
+						Usage.remove(Name);
+					continue;
+				}
+				if(!pSkin || (!HighPriority && pSkin->m_UsageEntryIterator))
+					continue;
+				if(Process(pSkin, Processed) != ESkinProcessResult::CONTINUE)
+					return false;
+				if(pSkin->m_State == EState::LOADING)
+					++TrackedLoading;
+				if(HighPriority && pSkin->m_State == EState::LOADED)
+					ProcessedHighPrioritySkin = true;
+			}
+			return true;
+		};
+
+		if(!VisitQueue(Usage, true) || !Stats.ShouldFinishLoading(RefreshUploadPending) ||
+			SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, Processed, MaxSkinsPerFrame))
+			return;
+		if(!VisitQueue(Background, false) || Processed >= MaxSkinsPerFrame ||
+			(Stats.m_NumLoading <= TrackedLoading && !RefreshUploadPending))
+			return;
+
+		// 直接加载的皮肤可能不在任一队列，剩余额度只处理这些容器。
+		for(auto &[_, pSkin] : Skins)
+		{
+			if(!Stats.ShouldFinishLoading(RefreshUploadPending) || Processed >= MaxSkinsPerFrame)
+				break;
+			if(pSkin->m_UsageEntryIterator || pSkin->m_BackgroundEntryIterator)
+				continue;
+			if(Process(pSkin.get(), Processed) != ESkinProcessResult::CONTINUE)
+				break;
+		}
+	}
 
 	// 每个精灵同时受设置页共享额度和全局上传限制约束，成功后才提交全局计数。
 	class CSkinPreviewUploadBudget
@@ -1221,7 +1303,7 @@ private:
 	void ProcessSkinCatalogRequests();
 	void RefreshSkinCatalogSourceMasks();
 	void ProcessPendingSkinCatalogEntries();
-	ESkinSourceMask CatalogSourcesForName(const char *pName, bool RequestSources) const;
+	qm_skin_catalog::SSourceMasks CatalogSourcesForKey(const std::string &Key) const;
 	void ApplyCatalogSources(CSkinContainer *pSkinContainer) const;
 	bool SkinListSourcesPending() const;
 	bool SkinListFilterCurrent() const;
@@ -1348,14 +1430,6 @@ private:
 	 * Each skin requires approximately 14 texture uploads (7 original + 7 colorable).
 	 */
 	static constexpr int MAX_SKINS_PER_FRAME = 12;
-
-	enum class ESkinProcessResult
-	{
-		CONTINUE,
-		BREAK_GPU_LIMIT,
-		BREAK_TIME_EXCEEDED,
-		BREAK_UPLOAD,
-	};
 
 	ESkinProcessResult ProcessSkinContainer(CSkinContainer *pSkinContainer, CSkinLoadingStats &Stats,
 		int &SkinsProcessedThisFrame, std::chrono::nanoseconds StartTime,

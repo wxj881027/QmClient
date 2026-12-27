@@ -31,6 +31,23 @@ namespace qm_skin_catalog
 
 	using TEntryMap = std::unordered_map<std::string, SEntry, SSkinNameHash, SSkinNameEqual>;
 
+	struct SSourceMasks
+	{
+		ESkinSourceMask m_DisplaySources = ESkinSourceMask::NONE;
+		ESkinSourceMask m_RequestSources = ESkinSourceMask::NONE;
+
+		void Include(const TEntryMap &Entries, const std::string &Key)
+		{
+			const auto Entry = Entries.find(Key);
+			if(Entry == Entries.end())
+				return;
+			m_DisplaySources |= Entry->second.m_DisplaySources;
+			m_RequestSources |= Entry->second.m_RequestSources;
+		}
+
+		bool Empty() const { return m_DisplaySources == ESkinSourceMask::NONE && m_RequestSources == ESkinSourceMask::NONE; }
+	};
+
 	inline void MergeEntry(TEntryMap &Entries, SEntry &&Entry)
 	{
 		const std::string Key = CSkinNameIndex::Key(Entry.m_Name.c_str());

@@ -61,6 +61,15 @@ namespace
 		return str_comp(a, b) == 0;
 	}
 
+	int QmClientCountForServer(const CServerInfo &Info, const std::unordered_map<std::string, int> &Counts, std::string &Endpoint)
+	{
+		if(Counts.empty() || Info.m_NumAddresses <= 0)
+			return 0;
+		ServerBrowserFirstEndpoint(Info.m_aAddress, Endpoint);
+		const auto It = Counts.find(Endpoint);
+		return It == Counts.end() ? 0 : It->second;
+	}
+
 	struct SServerFilterToken
 	{
 		std::string m_Text;
@@ -667,8 +676,8 @@ bool CServerBrowser::SortCompareQmClients(int Index1, int Index2) const
 
 bool CServerBrowser::SortCompareDifficulty(int Index1, int Index2, bool Descending) const
 {
-	const SQmMapDifficultySortKey Key1 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index1]->m_Info) : SQmMapDifficultySortKey{};
-	const SQmMapDifficultySortKey Key2 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index2]->m_Info) : SQmMapDifficultySortKey{};
+	const auto &Key1 = m_vDifficultySortKeys[Index1];
+	const auto &Key2 = m_vDifficultySortKeys[Index2];
 	// 未收录/无难度始终排在最后，不随升/降序翻转。
 	const bool Known1 = Key1.m_Stars >= 0;
 	const bool Known2 = Key2.m_Stars >= 0;
@@ -697,19 +706,9 @@ bool CServerBrowser::SetQmClientServerCounts(const std::unordered_map<std::strin
 		auto Candidate = Counts;
 		std::vector<int> vCounts;
 		vCounts.reserve(m_vpServerlist.size());
+		std::string Endpoint;
 		for(const CServerEntry *pEntry : m_vpServerlist)
-		{
-			int Count = 0;
-			if(!Candidate.empty() && pEntry->m_Info.m_NumAddresses > 0)
-			{
-				char aAddress[NETADDR_MAXSTRSIZE];
-				net_addr_str(&pEntry->m_Info.m_aAddresses[0], aAddress, sizeof(aAddress), true);
-				const auto It = Candidate.find(aAddress);
-				if(It != Candidate.end())
-					Count = It->second;
-			}
-			vCounts.push_back(Count);
-		}
+			vCounts.push_back(QmClientCountForServer(pEntry->m_Info, Candidate, Endpoint));
 		// 地址查找也可能分配；全部准备成功后才更换索引与现有条目。
 		m_QmClientServerCounts.swap(Candidate);
 		for(size_t i = 0; i < m_vpServerlist.size(); ++i)
@@ -722,16 +721,6 @@ bool CServerBrowser::SetQmClientServerCounts(const std::unordered_map<std::strin
 	{
 		return false;
 	}
-}
-
-int CServerBrowser::QmClientCountForServer(const CServerInfo &Info) const
-{
-	if(m_QmClientServerCounts.empty() || Info.m_NumAddresses <= 0)
-		return 0;
-	char aAddress[NETADDR_MAXSTRSIZE];
-	net_addr_str(&Info.m_aAddresses[0], aAddress, sizeof(aAddress), true);
-	const auto It = m_QmClientServerCounts.find(aAddress);
-	return It == m_QmClientServerCounts.end() ? 0 : It->second;
 }
 
 const CCommunity *CServerBrowser::CurrentFavoriteCommunity() const
@@ -1155,10 +1144,16 @@ void CServerBrowser::Sort()
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareFavoritesNumPlayersAndPing, Descending));
 	else if(SortColumn == IServerBrowser::SORT_QM_CLIENTS)
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareQmClients, Descending));
-	else if(SortColumn == IServerBrowser::SORT_DIFFICULTY)
+	else if(SortColumn == IServerBrowser::SORT_DIFFICULTY && m_MapDifficultySortKeyFunction && m_vSortedServerlist.size() > 1)
+	{
+		// 地图目录查询包含分类匹配和二分查找，同一轮排序中每个命中条目只查一次。
+		m_vDifficultySortKeys.resize(m_vpServerlist.size());
+		for(const int Index : m_vSortedServerlist)
+			m_vDifficultySortKeys[Index] = m_MapDifficultySortKeyFunction(&m_vpServerlist[Index]->m_Info);
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), [this, Descending](int Index1, int Index2) {
 			return SortCompareDifficulty(Index1, Index2, Descending);
 		});
+	}
 
 	m_Sorthash = SortHash();
 	// 服务器筛选和排序完成后再整理社区，最后的资源交换不分配内存。
@@ -1265,7 +1260,8 @@ void CServerBrowser::SetInfo(CServerEntry *pEntry, const CServerInfo &Info)
 		Candidate.m_QmClientCount = Previous.m_QmClientCount;
 		mem_copy(Candidate.m_aAddresses, Previous.m_aAddresses, sizeof(Candidate.m_aAddresses));
 		Candidate.m_NumAddresses = Previous.m_NumAddresses;
-		ServerBrowserFormatAddresses(Candidate.m_aAddress, sizeof(Candidate.m_aAddress), Candidate.m_aAddresses, Candidate.m_NumAddresses);
+		// Add 和 ReplaceEntry 已按本地地址生成连接串，信息回复不改变地址或协议。
+		str_copy(Candidate.m_aAddress, Previous.m_aAddress);
 		str_copy(Candidate.m_aCommunityId, Previous.m_aCommunityId);
 		str_copy(Candidate.m_aCommunityCountry, Previous.m_aCommunityCountry);
 		str_copy(Candidate.m_aCommunityType, Previous.m_aCommunityType);
@@ -1392,10 +1388,11 @@ void CServerBrowser::SetLatency(NETADDR Addr, int Latency)
 
 void CServerBrowser::PrepareEntryInfo(CServerInfo &Info) const
 {
-	Info.m_QmClientCount = QmClientCountForServer(Info);
 	Info.m_Latency = 999;
 	Info.m_HasRank = CServerInfo::RANK_UNAVAILABLE;
 	ServerBrowserFormatAddresses(Info.m_aAddress, sizeof(Info.m_aAddress), Info.m_aAddresses, Info.m_NumAddresses);
+	std::string Endpoint;
+	Info.m_QmClientCount = QmClientCountForServer(Info, m_QmClientServerCounts, Endpoint);
 	UpdateServerCommunity(&Info);
 	str_copy(Info.m_aName, Info.m_aAddress);
 	Info.m_Favorite = m_pFavorites->IsFavorite(Info.m_aAddresses, Info.m_NumAddresses);
@@ -1885,6 +1882,8 @@ void CServerBrowser::UpdateFromHttp(const CCommunity *pWantedCommunity)
 
 	int NumServers = m_pHttp->NumServers();
 	m_vpServerlist.reserve(NumServers);
+	if(m_ServerlistType == IServerBrowser::TYPE_INTERNET)
+		m_ByAddr.reserve(NumServers);
 	std::function<bool(const NETADDR *, int)> Want = [](const NETADDR *pAddrs, int NumAddrs) { return true; };
 	if(m_ServerlistType == IServerBrowser::TYPE_FAVORITES)
 	{

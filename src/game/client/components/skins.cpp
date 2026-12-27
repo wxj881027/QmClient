@@ -2805,136 +2805,39 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 
 void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseconds StartTime, std::chrono::nanoseconds MaxTime)
 {
-	const bool RefreshUploadPending = std::any_of(m_vSkinDownloadNames.begin(), m_vSkinDownloadNames.end(), [this](const std::string &Name) {
+	size_t WaitingDownloads = 0;
+	bool RefreshUploadPending = false;
+	for(const std::string &Name : m_vSkinDownloadNames)
+	{
 		const auto It = m_Skins.find(Name);
-		return It != m_Skins.end() && It->second->m_State == CSkinContainer::EState::LOADED && It->second->m_pLoadJob != nullptr;
-	});
-	if(!Stats.ShouldFinishLoading(RefreshUploadPending))
-		return;
-	int SkinsProcessedThisFrame = 0;
-	int TrackedLoading = 0;
-	const int MaxSkinsPerFrame = SettingsSkinMaxPerFrame(GameClient());
-	LogSettingsSkinFrameCapEvent(GameClient());
-	bool ProcessedHighPrioritySkin = false;
-	const std::vector<std::string> &vUsageSnapshot = SettingsSkinNameSnapshot(m_SkinsUsageList);
-
-	// First, try to process skins from the usage list (most recently used first)
-	// This prioritizes visible/commonly used skins for better perceived performance
-	for(const std::string &SkinName : vUsageSnapshot)
-	{
-		if(Stats.m_NumLoading == 0 && !RefreshUploadPending)
-		{
-			break;
-		}
-		if(SkinsProcessedThisFrame >= MaxSkinsPerFrame)
-		{
-			LogSettingsSkinSourceWaitEvent(SkinName.c_str(), "max_per_frame",
-				GameClient()->GpuUploadLimiter()->RemainingUploads(),
-				GameClient()->GpuUploadLimiter()->MaxUploadsPerFrame());
-			break;
-		}
-
-		auto It = m_Skins.find(SkinName);
-		if(CSkinContainer::ShouldDiscardUsageEntryBeforeUnload(It != m_Skins.end(),
-			   It != m_Skins.end() ? It->second->m_State : CSkinContainer::EState::UNLOADED,
-			   It != m_Skins.end() && It->second->m_AlwaysLoaded))
-		{
-			if(It != m_Skins.end() && It->second->m_UsageEntryIterator.has_value())
-			{
-				It->second->ClearUsage();
-			}
-			else
-			{
-				m_SkinsUsageList.remove(SkinName);
-			}
-			continue;
-		}
 		if(It == m_Skins.end())
-		{
 			continue;
-		}
-
-		ESkinProcessResult Result = ProcessSkinContainer(It->second.get(), Stats, SkinsProcessedThisFrame, StartTime, MaxTime);
-		if(Result == ESkinProcessResult::BREAK_GPU_LIMIT || Result == ESkinProcessResult::BREAK_TIME_EXCEEDED || Result == ESkinProcessResult::BREAK_UPLOAD)
+		const CSkinContainer &Skin = *It->second;
+		if(Skin.m_State == CSkinContainer::EState::LOADED && Skin.m_pLoadJob)
 		{
-			return;
-		}
-		if(It->second->m_State == CSkinContainer::EState::LOADING)
-			++TrackedLoading;
-		if(Result == ESkinProcessResult::CONTINUE && It->second->m_State == CSkinContainer::EState::LOADED)
-		{
-			ProcessedHighPrioritySkin = true;
-		}
-	}
-
-	if(!Stats.ShouldFinishLoading(RefreshUploadPending) ||
-		SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame))
-	{
-		return;
-	}
-
-	const std::vector<std::string> &vBackgroundSnapshot = SettingsSkinNameSnapshot(m_SkinsBackgroundList);
-	for(const std::string &SkinName : vBackgroundSnapshot)
-	{
-		if(Stats.m_NumLoading == 0 && !RefreshUploadPending)
-		{
+			RefreshUploadPending = true;
 			break;
 		}
-		if(SkinsProcessedThisFrame >= MaxSkinsPerFrame)
-		{
-			LogSettingsSkinSourceWaitEvent(SkinName.c_str(), "max_per_frame",
-				GameClient()->GpuUploadLimiter()->RemainingUploads(),
-				GameClient()->GpuUploadLimiter()->MaxUploadsPerFrame());
-			break;
-		}
-
-		auto It = m_Skins.find(SkinName);
-		if(It == m_Skins.end())
-		{
-			continue;
-		}
-		if(It->second->m_UsageEntryIterator.has_value())
-		{
-			continue;
-		}
-
-		ESkinProcessResult Result = ProcessSkinContainer(It->second.get(), Stats, SkinsProcessedThisFrame, StartTime, MaxTime);
-		if(It->second->m_State == CSkinContainer::EState::LOADING)
-			++TrackedLoading;
-		if(Result == ESkinProcessResult::BREAK_GPU_LIMIT || Result == ESkinProcessResult::BREAK_TIME_EXCEEDED || Result == ESkinProcessResult::BREAK_UPLOAD)
-		{
-			return;
-		}
+		// 下载登记按原名去重，只统计与当前容器同名且尚未交接作业的会话。
+		if(Skin.m_State == CSkinContainer::EState::LOADING && Skin.m_pDownloadSession && !Skin.m_pLoadJob && Name == Skin.Name())
+			++WaitingDownloads;
 	}
-
-	if(Stats.m_NumLoading <= (size_t)TrackedLoading && !RefreshUploadPending)
+	if(Stats.ShouldFinishLoading(RefreshUploadPending))
+		LogSettingsSkinFrameCapEvent(GameClient());
+	// 只有主线程的 UpdateSkinDownloads 能交接下载结果。全在等待时无需逐帧复制和扫描两份列表。
+	if(!Stats.ShouldFinishLoading(RefreshUploadPending, WaitingDownloads))
 		return;
 
-	// Process remaining loading skins that are not tracked by either priority queue.
-	// This ensures legacy and direct-load paths can still finish.
-	for(auto &[_, pSkinContainer] : m_Skins)
-	{
-		if((Stats.m_NumLoading == 0 && !RefreshUploadPending) || SkinsProcessedThisFrame >= MaxSkinsPerFrame)
-		{
-			break;
-		}
-
-		// Skip skins that were already processed (those in usage list)
-		if(pSkinContainer->m_UsageEntryIterator.has_value())
-		{
-			continue;
-		}
-		if(pSkinContainer->m_BackgroundEntryIterator.has_value())
-		{
-			continue;
-		}
-
-		ESkinProcessResult Result = ProcessSkinContainer(pSkinContainer.get(), Stats, SkinsProcessedThisFrame, StartTime, MaxTime);
-		if(Result == ESkinProcessResult::BREAK_GPU_LIMIT || Result == ESkinProcessResult::BREAK_TIME_EXCEEDED || Result == ESkinProcessResult::BREAK_UPLOAD)
-		{
-			break;
-		}
-	}
+	const auto Process = [&](CSkinContainer *pSkin, int &Processed) {
+		return ProcessSkinContainer(pSkin, Stats, Processed, StartTime, MaxTime);
+	};
+	const auto Wait = [this](const char *pName, const char *pReason) {
+		LogSettingsSkinSourceWaitEvent(pName, pReason,
+			GameClient()->GpuUploadLimiter()->RemainingUploads(),
+			GameClient()->GpuUploadLimiter()->MaxUploadsPerFrame());
+	};
+	FinalizeSkinQueues(Stats, RefreshUploadPending, SettingsSkinMaxPerFrame(GameClient()),
+		m_Skins, m_SkinsUsageList, m_SkinsBackgroundList, m_vSettingsSkinNameSnapshot, Process, Wait);
 }
 
 void CSkins::RefreshEventSkins()
@@ -3727,9 +3630,9 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapsh
 	if(Catalog.m_Snapshot.m_Loaded)
 	{
 		vRemovedNames.reserve(Catalog.m_Snapshot.m_Entries.size());
-		for(const auto &[_, Entry] : Catalog.m_Snapshot.m_Entries)
+		for(const auto &[Key, Entry] : Catalog.m_Snapshot.m_Entries)
 		{
-			if(!Snapshot.m_Entries.contains(CSkinNameIndex::Key(Entry.m_Name.c_str())))
+			if(!Snapshot.m_Entries.contains(Key))
 				vRemovedNames.push_back(Entry.m_Name);
 		}
 	}
@@ -3750,10 +3653,8 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapsh
 		m_vPendingSkinCatalogEntries.erase(std::remove_if(
 							   m_vPendingSkinCatalogEntries.begin(), m_vPendingSkinCatalogEntries.end(),
 							   [&](const qm_skin_catalog::SEntry &Entry) {
-								   if(!RemovedKeys.contains(CSkinNameIndex::Key(Entry.m_Name.c_str())))
-									   return false;
-								   return CatalogSourcesForName(Entry.m_Name.c_str(), false) == ESkinSourceMask::NONE &&
-									  CatalogSourcesForName(Entry.m_Name.c_str(), true) == ESkinSourceMask::NONE;
+								   const std::string Key = CSkinNameIndex::Key(Entry.m_Name.c_str());
+								   return RemovedKeys.contains(Key) && CatalogSourcesForKey(Key).Empty();
 							   }),
 			m_vPendingSkinCatalogEntries.end());
 		if(m_vPendingSkinCatalogEntries.size() != PendingBefore)
@@ -3768,16 +3669,13 @@ void CSkins::PublishSkinCatalog(SSkinCatalogRuntime &Catalog, SSkinCatalogSnapsh
 		std::vector<std::string> vRemoveContainers;
 		for(const std::string &Name : vRemovedNames)
 		{
-			if(CatalogSourcesForName(Name.c_str(), false) != ESkinSourceMask::NONE ||
-				CatalogSourcesForName(Name.c_str(), true) != ESkinSourceMask::NONE)
+			const bool InAnyCatalog = !CatalogSourcesForKey(CSkinNameIndex::Key(Name.c_str())).Empty();
+			if(InAnyCatalog)
 				continue;
 			const auto It = m_Skins.find(Name);
 			if(It == m_Skins.end())
 				continue;
 			const CSkinContainer *pSkinContainer = It->second.get();
-			const bool InAnyCatalog =
-				CatalogSourcesForName(Name.c_str(), false) != ESkinSourceMask::NONE ||
-				CatalogSourcesForName(Name.c_str(), true) != ESkinSourceMask::NONE;
 			if(!ShouldRemoveStaleCatalogOnly(
 				   pSkinContainer->IsCatalogOnly(), pSkinContainer->m_pSkin != nullptr,
 				   pSkinContainer->m_SkinSource, CatalogOnlySkinReferenced(pSkinContainer), InAnyCatalog))
@@ -3854,19 +3752,11 @@ void CSkins::RemoveSkinContainer(const char *pSkinName)
 	m_Skins.erase(It);
 }
 
-ESkinSourceMask CSkins::CatalogSourcesForName(const char *pName, bool RequestSources) const
+qm_skin_catalog::SSourceMasks CSkins::CatalogSourcesForKey(const std::string &Key) const
 {
-	ESkinSourceMask Sources = ESkinSourceMask::NONE;
-	if(pName == nullptr)
-		return Sources;
-	const std::string Key = CSkinNameIndex::Key(pName);
+	qm_skin_catalog::SSourceMasks Sources;
 	for(const SSkinCatalogRuntime &Catalog : m_vSkinCatalogs)
-	{
-		const auto Entry = Catalog.m_Snapshot.m_Entries.find(Key);
-		if(Entry == Catalog.m_Snapshot.m_Entries.end())
-			continue;
-		Sources |= RequestSources ? Entry->second.m_RequestSources : Entry->second.m_DisplaySources;
-	}
+		Sources.Include(Catalog.m_Snapshot.m_Entries, Key);
 	return Sources;
 }
 
@@ -3875,9 +3765,8 @@ void CSkins::ApplyCatalogSources(CSkinContainer *pSkinContainer) const
 	// 每个容器的名称固定。目录重建或发布新快照时才需要重查两套来源。
 	if(pSkinContainer == nullptr || pSkinContainer->m_CatalogRevision == m_CatalogRevision)
 		return;
-	pSkinContainer->SetCatalogSources(
-		CatalogSourcesForName(pSkinContainer->Name(), false),
-		CatalogSourcesForName(pSkinContainer->Name(), true));
+	const auto Sources = CatalogSourcesForKey(CSkinNameIndex::Key(pSkinContainer->Name()));
+	pSkinContainer->SetCatalogSources(Sources.m_DisplaySources, Sources.m_RequestSources);
 	pSkinContainer->m_CatalogRevision = m_CatalogRevision;
 }
 

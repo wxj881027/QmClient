@@ -473,6 +473,35 @@ TEST(SkinCatalog, SameNameKeepsEveryCatalogMembership)
 	EXPECT_EQ(Entry.m_OfficialCreator, "Bob");
 }
 
+TEST(SkinCatalog, CombiningCatalogsKeepsDisplayAndRequestSourcesSeparate)
+{
+	qm_skin_catalog::TEntryMap Official, Mirror;
+	qm_skin_catalog::MergeEntry(Official, {"SharedSkin", ESkinSourceMask::OFFICIAL, ESkinSourceMask::OFFICIAL, 0, ""});
+	qm_skin_catalog::MergeEntry(Mirror, {"sharedskin", ESkinSourceMask::CUSTOM, ESkinSourceMask::COMMUNITY, 0, ""});
+	qm_skin_catalog::MergeEntry(Mirror, {"other", ESkinSourceMask::DDSTATS, ESkinSourceMask::DDSTATS, 0, ""});
+
+	const std::string Key = CSkinNameIndex::Key("SHAREDSKIN");
+	qm_skin_catalog::SSourceMasks Sources;
+	Sources.Include(Official, Key);
+	Sources.Include(Mirror, Key);
+	EXPECT_EQ(Sources.m_DisplaySources, ESkinSourceMask::OFFICIAL | ESkinSourceMask::CUSTOM);
+	EXPECT_EQ(Sources.m_RequestSources, ESkinSourceMask::OFFICIAL | ESkinSourceMask::COMMUNITY);
+}
+
+TEST(SkinCatalog, RemovingOneSourceKeepsNamesWithEitherKindOfMembership)
+{
+	qm_skin_catalog::TEntryMap Remaining;
+	qm_skin_catalog::MergeEntry(Remaining, {"display", ESkinSourceMask::CUSTOM, ESkinSourceMask::NONE, 0, ""});
+	qm_skin_catalog::MergeEntry(Remaining, {"request", ESkinSourceMask::NONE, ESkinSourceMask::COMMUNITY, 0, ""});
+	qm_skin_catalog::SSourceMasks Display, Request, Removed;
+	Display.Include(Remaining, "display");
+	Request.Include(Remaining, "request");
+	Removed.Include(Remaining, "removed");
+	EXPECT_FALSE(Display.Empty());
+	EXPECT_FALSE(Request.Empty());
+	EXPECT_TRUE(Removed.Empty());
+}
+
 TEST(Skins, SettingsResourcePriorityOnlyUpgradesTowardVisible)
 {
 	EXPECT_TRUE(CSkins::CSkinContainer::SettingsResourcePriorityCanUpgrade(ESettingsResourcePriority::PREFETCH, ESettingsResourcePriority::BACKGROUND));
@@ -1139,6 +1168,29 @@ TEST(Skins, LoadedRefreshCanFinalizeWithoutInitialLoads)
 	EXPECT_EQ(Stats.m_NumLoaded, 1u);
 	Stats.AddState(CSkins::CSkinContainer::EState::LOADING);
 	EXPECT_TRUE(Stats.ShouldFinishLoading(false));
+}
+
+TEST(SkinUploadBudget, WaitingDownloadsSkipTheScanUntilAJobIsHandedOff)
+{
+	using EState = CSkins::CSkinContainer::EState;
+	CSkins::CSkinLoadingStats Stats;
+	Stats.AddState(EState::LOADING);
+	Stats.AddState(EState::LOADING);
+	Stats.AddState(EState::PENDING);
+	EXPECT_FALSE(Stats.ShouldFinishLoading(false, 2));
+	EXPECT_TRUE(Stats.ShouldFinishLoading(false, 1));
+	EXPECT_EQ(Stats.m_NumLoading, 2u);
+}
+
+TEST(SkinUploadBudget, WaitingDownloadsDoNotBlockLocalJobsOrLoadedRefreshes)
+{
+	using EState = CSkins::CSkinContainer::EState;
+	CSkins::CSkinLoadingStats Stats;
+	Stats.AddState(EState::LOADING);
+	Stats.AddState(EState::LOADED);
+	EXPECT_TRUE(Stats.ShouldFinishLoading(true, 1));
+	Stats.AddState(EState::LOADING);
+	EXPECT_TRUE(Stats.ShouldFinishLoading(false, 1));
 }
 
 TEST(Skins, DisabledDownloadCanBeReplacedByLocalSourceInOneRefresh)

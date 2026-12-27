@@ -225,6 +225,59 @@ TEST_F(ServerBrowserSortRecovery, SuccessfulResortReusesValidFriendResults)
 	EXPECT_EQ(m_Browser.Get(0)->m_QuickSearchHit, IServerBrowser::QUICK_PLAYER);
 }
 
+TEST_F(ServerBrowserSortRecovery, DifficultyLooksUpEachMatchingServerOnceAndRefreshesKeysOnResort)
+{
+	int Calls = 0;
+	int AlphaPoints = 30;
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, [&](const CServerInfo *pInfo) {
+		++Calls;
+		EXPECT_STRNE(pInfo->m_aName, "Excluded");
+		return SQmMapDifficultySortKey{2, str_comp(pInfo->m_aName, "Alpha") == 0 ? AlphaPoints : 10};
+	});
+	str_copy(g_Config.m_BrExcludeString, "Excluded");
+	g_Config.m_BrSort = IServerBrowser::SORT_DIFFICULTY;
+	Publish({Server("Alpha", 8301), Server("Excluded", 8302), Server("Gamma", 8303), Server("Beta", 8304)});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 3);
+	EXPECT_EQ(Calls, 3);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Gamma");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Beta");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aName, "Alpha");
+
+	AlphaPoints = 0;
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	EXPECT_EQ(Calls, 6);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Alpha");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Gamma");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aName, "Beta");
+}
+
+TEST_F(ServerBrowserSortRecovery, FailedDifficultyLookupRestoresOrderAndRetriesWithFreshKeys)
+{
+	Publish({Server("Beta", 8301), Server("Alpha", 8302), Server("Gamma", 8303)});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 3);
+	const auto Revision = m_Browser.FriendListRevision();
+	int Calls = 0;
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, [&](const CServerInfo *pInfo) {
+		if(++Calls == 2)
+			throw std::bad_alloc();
+		return SQmMapDifficultySortKey{1, Calls == 1 ? 99 : pInfo->m_ServerIndex + 1};
+	});
+	g_Config.m_BrSort = IServerBrowser::SORT_DIFFICULTY;
+	g_Config.m_BrSortOrder = 1;
+	EXPECT_NO_THROW(m_Browser.Update());
+	EXPECT_TRUE(m_Browser.IsServerlistError());
+	EXPECT_EQ(m_Browser.FriendListRevision(), Revision);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Alpha");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Beta");
+	Retry();
+	EXPECT_FALSE(m_Browser.IsServerlistError());
+	EXPECT_EQ(Calls, 5);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Gamma");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Alpha");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aName, "Beta");
+}
+
 TEST_F(ServerBrowserSortRecovery, SearchCombinesServerMapAndPlayerHighlightsAcrossTokens)
 {
 	auto Alpha = Server("Alpha", 8301, 2);

@@ -44,6 +44,23 @@ TEST(ServerBrowserAddresses, InsufficientSpaceOmitsWholeTrailingAddress)
 	EXPECT_STREQ(aBuffer, "127.0.0.1:8303");
 }
 
+TEST(ServerBrowserAddresses, TrailingProtocolAndSeparatorCountTowardsExactCapacity)
+{
+	NETADDR aAddresses[2];
+	ASSERT_EQ(net_addr_from_str(&aAddresses[0], "127.0.0.1:8303"), 0);
+	ASSERT_EQ(net_addr_from_str(&aAddresses[1], "[2001:db8::1]:8304"), 0);
+	aAddresses[1].type |= NETTYPE_TW7;
+	constexpr char aExpected[] = "127.0.0.1:8303,tw-0.7+udp://[2001:db8::1]:8304";
+	std::array<char, sizeof(aExpected) + 1> aBuffer;
+	aBuffer.fill('#');
+	ServerBrowserFormatAddresses(aBuffer.data(), sizeof(aExpected) - 1, aAddresses, 2);
+	EXPECT_STREQ(aBuffer.data(), "127.0.0.1:8303");
+	EXPECT_EQ(aBuffer[sizeof(aExpected) - 1], '#');
+	ServerBrowserFormatAddresses(aBuffer.data(), sizeof(aExpected), aAddresses, 2);
+	EXPECT_STREQ(aBuffer.data(), aExpected);
+	EXPECT_EQ(aBuffer.back(), '#');
+}
+
 TEST(ServerBrowserAddresses, ShortFirstAddressDoesNotPublishPartialTarget)
 {
 	NETADDR Address;

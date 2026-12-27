@@ -425,6 +425,8 @@ private:
 	std::deque<CServerEntry> m_ServerlistStorage;
 	std::vector<CServerEntry *> m_vpServerlist;
 	std::vector<int> m_vSortedServerlist;
+	// 仅复用存储空间。每次难度排序都按服务器原始索引重填本次参与比较的键。
+	std::vector<SQmMapDifficultySortKey> m_vDifficultySortKeys;
 	std::unordered_map<NETADDR, int> m_ByAddr;
 	// 可见行补测延迟：IP（去端口）→ 最近一次探测时间。同一 IP 的多个端口实例
 	// 共用一个测量结果，短窗口只用于避免同 IP 并发重复探测；探测失败由条目自身
@@ -477,7 +479,6 @@ private:
 	int GenerateToken(const NETADDR &Addr) const;
 	static int GetBasicToken(int Token);
 	static int GetExtraToken(int Token);
-	int QmClientCountForServer(const CServerInfo &Info) const;
 
 	// sorting criteria
 	bool SortCompareName(int Index1, int Index2) const;
