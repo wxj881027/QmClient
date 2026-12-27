@@ -344,6 +344,36 @@ TEST(QmWaterHeldColor, ColorChangesApplyWhileInputRemainsHeld)
 	EXPECT_EQ(Held.HighlightColor(0x0000ff, 0x000000), ColorRGBA(1.0f, 1.0f, 1.0f));
 }
 
+TEST(QmWaterHammerIndicator, ThawUsesSnapshotAndRefreezeRestoresHeldInputWithoutAnotherMessage)
+{
+	CNetMsg_Sv_PreInput Message{};
+	Message.m_IntendedTick = 100;
+	Message.m_Direction = -1;
+	Message.m_Jump = 1;
+	Message.m_Fire = 1;
+	Message.m_Hook = 1;
+	SQmWaterHammerInputState Input;
+	Input.Update(Message);
+
+	ASSERT_TRUE(QmShouldMarkWaterHammer(200, false, WEAPON_HAMMER, Input, nullptr));
+	ASSERT_TRUE(QmShouldMarkWaterHook(200, false, Input, nullptr));
+	ASSERT_TRUE(QmResolveWaterDirection(200, false, 1, 2, Input).m_Left);
+
+	const auto Thawed = QmResolveWaterDirection(0, false, 1, 2, Input);
+	EXPECT_TRUE(Thawed.m_Right);
+	EXPECT_FALSE(Thawed.m_Left);
+	EXPECT_FALSE(Thawed.m_Jump);
+	EXPECT_FALSE(QmShouldMarkWaterHammer(0, false, WEAPON_HAMMER, Input, nullptr));
+	EXPECT_FALSE(QmShouldMarkWaterHook(0, false, Input, nullptr));
+
+	const auto Frozen = QmResolveWaterDirection(0, true, 1, 2, Input);
+	EXPECT_TRUE(Frozen.m_Left);
+	EXPECT_TRUE(Frozen.m_Jump);
+	EXPECT_FALSE(Frozen.m_Right);
+	EXPECT_TRUE(QmShouldMarkWaterHammer(0, true, WEAPON_HAMMER, Input, nullptr));
+	EXPECT_TRUE(QmShouldMarkWaterHook(0, true, Input, nullptr));
+}
+
 TEST(QmWaterHammerIndicator, FrozenDirectionUsesReceivedLeftAndJumpInsteadOfClearedSnapshot)
 {
 	CNetMsg_Sv_PreInput Message{};

@@ -261,19 +261,21 @@ static ColorRGBA LerpColor(const ColorRGBA &From, const ColorRGBA &To, float Amo
 		From.a + (To.a - From.a) * Amount);
 }
 
-static bool ColorEquals(const ColorRGBA &A, const ColorRGBA &B)
+static SQmNameplateGradient NameplateGradient(bool UseTextEffects, ColorRGBA Color)
 {
-	return A.r == B.r && A.g == B.g && A.b == B.b && A.a == B.a;
+	const bool Enabled = UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
+	return SQmNameplateGradient::Resolve(Enabled, Color, g_Config.m_QmNameplateTextGradientColor);
 }
 
-static void AddNameplateGradientSplits(CTextCursor &Cursor, const char *pText, const ColorRGBA &BaseColor, unsigned GradientColor)
+static void AddNameplateGradientSplits(CTextCursor &Cursor, const char *pText, const SQmNameplateGradient &Gradient)
 {
+	if(!Gradient.m_Enabled)
+		return;
 	const int NumChars = CountUtf8Chars(pText);
 	if(NumChars <= 1)
 		return;
 
-	const ColorRGBA GradientBaseColor = BaseColor.WithAlpha(1.0f);
-	const ColorRGBA TargetColor = color_cast<ColorRGBA>(ColorHSLA(GradientColor, true)).WithAlpha(1.0f);
+	const ColorRGBA TargetColor = color_cast<ColorRGBA>(ColorHSLA(Gradient.m_TargetColor));
 	const int StartChar = Cursor.m_CharCount;
 	const float Denominator = (float)(NumChars - 1);
 	Cursor.m_vColorSplits.reserve(Cursor.m_vColorSplits.size() + NumChars);
@@ -287,7 +289,7 @@ static void AddNameplateGradientSplits(CTextCursor &Cursor, const char *pText, c
 			break;
 
 		const float Amount = (float)CharIndex / Denominator;
-		Cursor.m_vColorSplits.emplace_back(StartChar + CharIndex, 1, LerpColor(GradientBaseColor, TargetColor, Amount));
+		Cursor.m_vColorSplits.emplace_back(StartChar + CharIndex, 1, LerpColor(Gradient.m_BaseColor, TargetColor, Amount));
 		pCurrent = pNext;
 		++CharIndex;
 	}
@@ -371,8 +373,6 @@ static int *NameplateCoreRowOffsetY(ENameplateCoreRow Row, bool Dummy)
 
 static vec2 NameplateCoreRowOffset(ENameplateCoreRow Row, bool Dummy)
 {
-	if(!NameplateFreeMoveEnabled())
-		return vec2(0.0f, 0.0f);
 	int *pOffsetX = NameplateCoreRowOffsetX(Row, Dummy);
 	int *pOffsetY = NameplateCoreRowOffsetY(Row, Dummy);
 	const float OffsetX = pOffsetX != nullptr ? (float)*pOffsetX : 0.0f;
@@ -442,11 +442,12 @@ public:
 static void SetNameplateTitle(CGameClient &This, CNamePlateData &Data, int ClientId)
 {
 	// 先测量完整头衔，绘制时再按隐私状态隐藏并保留占位。
-	const bool ShowTitle = Data.m_ShowName && This.m_QmClient.ShouldShowPlayerTitle(ClientId);
+	const bool ShowTitle = Data.m_ShowName && g_Config.m_QmShowNameplateTitle && This.m_QmClient.ShouldShowPlayerTitle(ClientId);
 	str_copy(Data.m_aQmTitle, ShowTitle ? This.m_QmClient.PlayerTitle(ClientId, true) : "");
-	Data.m_TitleAppearance = This.m_QmClient.PlayerTitleAppearance(ClientId, true);
-	Data.m_DeveloperBadge = ShowTitle && QmUseDeveloperBadgeFallback(Data.m_aQmTitle,
-						     This.m_QmClient.PlayerHasDeveloperBadge(ClientId, true), This.m_QmClient.DeveloperBadge().Available());
+	const bool HasTitle = Data.m_aQmTitle[0] != '\0';
+	Data.m_TitleAppearance = HasTitle ? This.m_QmClient.PlayerTitleAppearance(ClientId, true) : SQmTitleAppearance{};
+	Data.m_DeveloperBadge = ShowTitle && !HasTitle &&
+				QmUseDeveloperBadgeFallback(Data.m_aQmTitle, This.m_QmClient.PlayerHasDeveloperBadge(ClientId, true), This.m_QmClient.DeveloperBadge().Available());
 }
 
 static ColorRGBA NameplateTextColor(const CGameClient &This, int ClientId)
@@ -500,7 +501,7 @@ using PartsVector = std::vector<std::unique_ptr<CNamePlatePart>>;
 class CNamePlatePartText : public CNamePlatePart
 {
 protected:
-	STextContainerIndex m_TextContainerIndex;
+	std::optional<STextContainerIndex> m_TextContainerIndex;
 	// 空文字也可能渲染出无效容器，故「是否已算过」必须用显式标志记录，
 	// 不能拿容器是否存在来推断（否则空文字部件每帧重跑整条文字更新路径）。
 	CQmNameplateTextCache m_TextCache;
@@ -515,28 +516,29 @@ protected:
 	virtual ColorRGBA GetRenderTextColor() const { return m_Color; }
 	virtual ColorRGBA GetRenderOutlineColor(const ColorRGBA &) const { return s_OutlineColor; }
 
+	bool HasTextContainer() const { return m_TextContainerIndex && m_TextContainerIndex->Valid(); }
+
 	CNamePlatePartText(CGameClient &This) :
-		CNamePlatePart(This)
-	{
-		Reset(This);
-	}
+		CNamePlatePart(This) {}
 
 public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	try
 	{
-		m_TextBuild.Cleanup(*This.TextRender());
-		// 字体或字重设置可能清空字体图集：旧索引仍有效，但 UV 已指向其他字形。
-		// 图集代际变化先释放旧容器；单纯密度换代则在下面完成候选容器交换。
-		if(m_TextCache.ResourcesChanged(This.TextRender()->GlyphAtlasRevision()))
-			Reset(This);
+		if(m_TextContainerIndex)
+		{
+			m_TextBuild.Cleanup(*This.TextRender());
+			// 即使本帧隐藏，也要归还图集失效留下的旧槽位。密度换代则在下面交换候选容器。
+			if(m_TextCache.ResourcesChanged(This.TextRender()->GlyphAtlasRevision()))
+				Reset(This);
+		}
 		const bool TextDataChanged = UpdateNeeded(This, Data);
 		const float BakeDensity = Data.m_BakeDensity;
 		const bool DensityChanged = m_BakedDensityRevision != Data.m_DensityRevision;
 		const bool NeedsTextUpdate = TextDataChanged || DensityChanged;
 		// 以显式「已算过」标志判断是否需要更新，而不是容器是否存在：
 		// 空文字会渲染出无效容器，用 Valid() 判断会让该部件每帧重跑下面的整条更新路径。
-		if(!m_TextCache.NeedsUpdate(m_Visible, NeedsTextUpdate))
+		if(!m_TextCache.BeginUpdate(m_TextContainerIndex, m_Visible, NeedsTextUpdate))
 		{
 			if(!m_Visible)
 				return;
@@ -558,16 +560,16 @@ public:
 		const bool MapBakedScreen = Data.m_InGame && BakeDensity > 0.0f;
 		CQmNameplateTextContext Context(*This.TextRender(), *This.Graphics(), MapBakedScreen);
 		// 密度换代时先在旧容器旁边创建候选容器，成功后再交换，避免玩家看到空帧。
-		const bool KeepPreviousContainer = DensityChanged && m_TextContainerIndex.Valid();
+		const bool KeepPreviousContainer = DensityChanged && m_TextContainerIndex->Valid();
 		Context.Apply(Flags, [&] { This.Graphics()->MapScreenToGameInterface(This.m_Camera.m_Center.x, This.m_Camera.m_Center.y, 1.0f / BakeDensity); });
-		const bool Completed = m_TextBuild.Run(*This.TextRender(), m_TextContainerIndex, m_ReuseTextContainer, KeepPreviousContainer, m_TextCache, [&] {
+		const bool Completed = m_TextBuild.Run(*This.TextRender(), *m_TextContainerIndex, m_ReuseTextContainer, KeepPreviousContainer, m_TextCache, [&] {
 			UpdateText(This, Data);
 			Context.Finish();
 		});
 		if(!Completed)
 			return;
 
-		if(!m_TextContainerIndex.Valid())
+		if(!m_TextContainerIndex->Valid())
 		{
 			// 本次已尝试并得到「无容器」这一有效结果，同样要记入缓存，
 			// 否则下一帧仍会被判为待更新，退化成逐帧重建。
@@ -577,7 +579,7 @@ public:
 			return;
 		}
 
-		const STextBoundingBox Container = This.TextRender()->GetBoundingBoxTextContainer(m_TextContainerIndex);
+		const STextBoundingBox Container = This.TextRender()->GetBoundingBoxTextContainer(*m_TextContainerIndex);
 		m_RenderSize = vec2(Container.m_W, Container.m_H);
 		const float EffectPadding = m_UseTextEffects ? QmNameplateTextEffectPadding(g_Config.m_QmNameplateTextEffects, g_Config.m_QmNameplateTextBorderRange, g_Config.m_QmNameplateTextGlowRange) : 0.0f;
 		m_Size = m_RenderSize + vec2(EffectPadding * 2.0f, EffectPadding * 2.0f);
@@ -591,21 +593,22 @@ public:
 		m_TextCache.Reset();
 		throw;
 	}
-	int TextRebuildCost() const override { return m_Visible && m_TextContainerIndex.Valid() ? 1 : 0; }
+	int TextRebuildCost() const override { return m_Visible && HasTextContainer() ? 1 : 0; }
 	void Reset(CGameClient &This) override
 	{
 		m_TextCache.Reset();
 		m_BakedDensityRevision = 0;
-		m_TextBuild.Reset(*This.TextRender(), m_TextContainerIndex);
+		if(m_TextContainerIndex)
+			m_TextBuild.Reset(*This.TextRender(), *m_TextContainerIndex);
 	}
 	void Render(CGameClient &This, vec2 Pos) const override
 	{
-		if(!m_TextContainerIndex.Valid())
+		if(!HasTextContainer())
 			return;
 
 		SQmTextEffectRenderStyle Style = BuildQmNameplateTextStyle(This, GetRenderTextColor(), m_UseTextEffects);
 		Style.m_OutlineColor = GetRenderOutlineColor(Style.m_TextColor);
-		This.RenderTools()->RenderTextContainerWithEffects(m_TextContainerIndex, Style, Pos.x - m_RenderSize.x / 2.0f, Pos.y - m_RenderSize.y / 2.0f);
+		This.RenderTools()->RenderTextContainerWithEffects(*m_TextContainerIndex, Style, Pos.x - m_RenderSize.x / 2.0f, Pos.y - m_RenderSize.y / 2.0f);
 	}
 };
 
@@ -733,6 +736,8 @@ public:
 	{
 		m_Texture = g_pData->m_aImages[m_Hammer ? IMAGE_QM_WATER_HAMMER : IMAGE_QM_WATER_HOOK].m_Id;
 		m_Visible = m_Texture.IsValid() && (m_Hammer ? Data.m_WaterIcons.m_Hammer : Data.m_WaterIcons.m_Hook);
+		if(!m_Visible)
+			return;
 		m_Size = vec2(Data.m_FontSizeDirection, Data.m_FontSizeDirection);
 		// 高亮方块与强弱钩同尺寸（图标 + 5px 留白），相邻键位拼起来时边框正好相接。
 		const float BlockSide = Data.m_FontSizeHookStrongWeak + DEFAULT_PADDING;
@@ -770,7 +775,7 @@ protected:
 			str_format(m_aText, sizeof(m_aText), "%d:", m_ClientId);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
+		This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, m_aText);
 	}
 
 public:
@@ -803,7 +808,7 @@ protected:
 		// 字形在创建文本容器时就被解析，所以预设必须在 CreateOrAppendTextContainer 之前切换。
 		This.TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 		Cursor.m_FontSize = m_FontSize;
-		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, QM_FRIEND_HEART_ICON);
+		This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, QM_FRIEND_HEART_ICON);
 		This.TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 	}
 
@@ -827,6 +832,8 @@ public:
 	{
 		m_Visible = Data.m_DeveloperBadge && g_Config.m_QmShowNameplateTitle != 0;
 		m_HiddenForPrivacy = Data.m_HideIdentity;
+		if(!m_Visible)
+			return;
 		const float Height = QmNameplateTitleHeight(Data.m_FontSize, g_Config.m_QmNameplateTitleScale);
 		m_Size = vec2(QmDeveloperNameplateBadge(vec2(0.0f, 0.0f), Height).w, Height);
 		m_Alpha = Data.m_Color.a;
@@ -885,7 +892,7 @@ protected:
 		m_TextFrame = Frame;
 		m_Wave = Wave;
 		m_SweepSeed = Data.m_InGame ? static_cast<uint32_t>(Data.m_ClientId + 1) : 0;
-		m_ReuseTextContainer = m_TextContainerIndex.Valid() && SameFontSize;
+		m_ReuseTextContainer = HasTextContainer() && SameFontSize;
 		return Changed;
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
@@ -896,7 +903,7 @@ protected:
 		Cursor.m_CalculateVisualBoundingBox = true;
 		QmPrepareTitleTextCursor(Cursor, m_DisplayText.c_str(), m_Appearance, m_Wave, std::max(0, m_TextFrame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
 		QmWithNameplateTextColor(*This.TextRender(), ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), [&] {
-			QmUpdateNameplateTextContainer(This.TextRender(), m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
+			QmUpdateNameplateTextContainer(This.TextRender(), *m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
 		});
 		m_TextVisualBounds = QmTitleBadgeVisualBounds(Cursor);
 	}
@@ -915,14 +922,14 @@ public:
 
 	void Render(CGameClient &This, vec2 Pos) const override
 	{
-		if(!m_TextContainerIndex.Valid() || QmTitleOpacity(m_Appearance, m_Alpha) <= 0.0f)
+		if(!HasTextContainer() || QmTitleOpacity(m_Appearance, m_Alpha) <= 0.0f)
 			return;
 		const vec2 Size = BadgeSize();
 		const CUIRect Rect{Pos.x - Size.x * 0.5f, Pos.y - Size.y * 0.5f, Size.x, Size.y};
 		const double Time = This.m_QmClient.TitleAnimationTime();
 		const auto &Badge = This.m_QmClient.TitleBadge();
 		Badge.RenderSurface(This.Graphics(), Rect, m_Appearance, m_Alpha, Time);
-		QmRenderTitleText(*This.TextRender(), m_TextContainerIndex, Rect, m_TextVisualBounds, m_Appearance, m_Alpha);
+		QmRenderTitleText(*This.TextRender(), *m_TextContainerIndex, Rect, m_TextVisualBounds, m_Appearance, m_Alpha);
 		Badge.RenderSweepOverlay(This.Graphics(), Rect, m_Appearance, m_Alpha, Time, m_SweepSeed);
 	}
 
@@ -941,16 +948,12 @@ private:
 	float m_FontSize = -INFINITY;
 	bool m_IsLocal = false;
 	float m_Alpha = 1.0f;
-	bool m_GradientEnabled = false;
-	unsigned m_GradientColor = 0;
-	ColorRGBA m_GradientBaseColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	SQmNameplateGradient m_Gradient;
 
 protected:
 	ColorRGBA GetRenderTextColor() const override
 	{
-		if(m_GradientEnabled)
-			return ColorRGBA(1.0f, 1.0f, 1.0f, m_Color.a);
-		return m_Color;
+		return m_Gradient.RenderColor(m_Color);
 	}
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
@@ -987,11 +990,9 @@ protected:
 			else if(This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan)
 				m_Color = This.m_WarList.GetClanColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
 		}
-		const bool GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
 		return m_FontSize != Data.m_FontSize ||
 		       str_comp(m_aText, Data.m_aName) != 0 ||
-		       m_GradientEnabled != GradientEnabled ||
-		       (GradientEnabled && (!ColorEquals(m_GradientBaseColor, m_Color) || m_GradientColor != g_Config.m_QmNameplateTextGradientColor));
+		       m_Gradient != NameplateGradient(m_UseTextEffects, m_Color);
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
@@ -999,14 +1000,9 @@ protected:
 		str_copy(m_aText, Data.m_aName);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		m_GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
-		m_GradientColor = g_Config.m_QmNameplateTextGradientColor;
-		if(m_GradientEnabled)
-		{
-			m_GradientBaseColor = m_Color;
-			AddNameplateGradientSplits(Cursor, m_aText, m_Color, m_GradientColor);
-		}
-		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
+		m_Gradient = NameplateGradient(m_UseTextEffects, m_Color);
+		AddNameplateGradientSplits(Cursor, m_aText, m_Gradient);
+		This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, m_aText);
 	}
 
 public:
@@ -1019,16 +1015,12 @@ class CNamePlatePartClan : public CNamePlatePartText
 private:
 	char m_aText[std::max<size_t>(MAX_CLAN_LENGTH, protocol7::MAX_CLAN_ARRAY_SIZE)] = "";
 	float m_FontSize = -INFINITY;
-	bool m_GradientEnabled = false;
-	unsigned m_GradientColor = 0;
-	ColorRGBA m_GradientBaseColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	SQmNameplateGradient m_Gradient;
 
 protected:
 	ColorRGBA GetRenderTextColor() const override
 	{
-		if(m_GradientEnabled)
-			return ColorRGBA(1.0f, 1.0f, 1.0f, m_Color.a);
-		return m_Color;
+		return m_Gradient.RenderColor(m_Color);
 	}
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
@@ -1041,11 +1033,9 @@ protected:
 		// TClient
 		if(This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan)
 			m_Color = This.m_WarList.GetClanColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
-		const bool GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
 		return m_FontSize != Data.m_FontSizeClan ||
 		       str_comp(m_aText, Data.m_aClan[0] != '\0' ? Data.m_aClan : " ") != 0 ||
-		       m_GradientEnabled != GradientEnabled ||
-		       (GradientEnabled && (!ColorEquals(m_GradientBaseColor, m_Color) || m_GradientColor != g_Config.m_QmNameplateTextGradientColor));
+		       m_Gradient != NameplateGradient(m_UseTextEffects, m_Color);
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
@@ -1053,14 +1043,9 @@ protected:
 		str_copy(m_aText, Data.m_aClan[0] != '\0' ? Data.m_aClan : " ");
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		m_GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
-		m_GradientColor = g_Config.m_QmNameplateTextGradientColor;
-		if(m_GradientEnabled)
-		{
-			m_GradientBaseColor = m_Color;
-			AddNameplateGradientSplits(Cursor, m_aText, m_Color, m_GradientColor);
-		}
-		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
+		m_Gradient = NameplateGradient(m_UseTextEffects, m_Color);
+		AddNameplateGradientSplits(Cursor, m_aText, m_Gradient);
+		This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, m_aText);
 	}
 
 public:
@@ -1147,7 +1132,7 @@ protected:
 		str_format(m_aText, sizeof(m_aText), "%d", m_StrongWeakId);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
+		This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, m_aText);
 	}
 
 public:
@@ -1235,14 +1220,14 @@ public:
 			If in preview
 				Show ping if ping circle and name enabled
 		*/
-		m_Radius = Data.m_FontSize / 3.0f;
-		m_Size = vec2(m_Radius, m_Radius) * 1.5f;
 		m_Visible = Data.m_InGame ? (
 						    (g_Config.m_QmNameplatePingCircle > 0 ||
 							    (This.m_Scoreboard.IsActive() && pInfo && !pInfo->m_Local))) :
 					    (g_Config.m_QmNameplatePingCircle > 0);
 		if(!m_Visible)
 			return;
+		m_Radius = Data.m_FontSize / 3.0f;
+		m_Size = vec2(m_Radius, m_Radius) * 1.5f;
 		int Ping = Data.m_InGame && pInfo ? pInfo->m_Latency : (1 + Data.m_ClientId) * 25;
 		m_Color = color_cast<ColorRGBA>(ColorHSLA((float)(300 - std::clamp(Ping, 0, 300)) / 1000.0f, 1.0f, 0.5f, Data.m_Color.a));
 	}
@@ -1283,7 +1268,7 @@ protected:
 		str_copy(m_aText, pSkin);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
+		This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, m_aText);
 	}
 
 public:
@@ -1334,7 +1319,7 @@ protected:
 
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		QmUpdateNameplateTextContainer(This.TextRender(), m_TextContainerIndex, &Cursor, m_aText);
+		QmUpdateNameplateTextContainer(This.TextRender(), *m_TextContainerIndex, &Cursor, m_aText);
 	}
 
 public:
@@ -1368,7 +1353,7 @@ protected:
 		m_Text = Localize("Go!");
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		QmUpdateNameplateTextContainer(This.TextRender(), m_TextContainerIndex, &Cursor, m_Text.c_str());
+		QmUpdateNameplateTextContainer(This.TextRender(), *m_TextContainerIndex, &Cursor, m_Text.c_str());
 	}
 
 public:
@@ -1403,7 +1388,7 @@ protected:
 		str_copy(m_aText, pReason);
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
-		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
+		This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, m_aText);
 	}
 
 public:
@@ -1434,7 +1419,7 @@ protected:
 		CTextCursor Cursor;
 		Cursor.m_FontSize = m_FontSize;
 		QmWithNameplateFontPreset(*This.TextRender(), EFontPreset::ICON_FONT, [&] {
-			This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, FontIcons::FONT_ICON_COMMENT_SLASH);
+			This.TextRender()->CreateOrAppendTextContainer(*m_TextContainerIndex, &Cursor, FontIcons::FONT_ICON_COMMENT_SLASH);
 		});
 	}
 
@@ -1469,7 +1454,7 @@ private:
 	std::array<vec2, kNameplateCoreRowCount> CoreRowPositions(const CNamePlate *pLayoutReference, bool ApplyOffsets = true) const
 	{
 		std::array<vec2, kNameplateCoreRowCount> aOffsets{};
-		if(ApplyOffsets)
+		if(ApplyOffsets && NameplateFreeMoveEnabled())
 		{
 			for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
 				aOffsets[static_cast<size_t>(Row)] = NameplateCoreRowOffset(Row, m_Dummy);
@@ -1686,8 +1671,9 @@ public:
 			Part->Reset(This);
 		m_Density.Reset();
 	}
-	bool Update(CGameClient &This, const CNamePlateData &Data)
+	bool Update(CGameClient &This, const CNamePlateData &Data, const SQmNameplateDensityFrame *pFrame = nullptr)
 	{
+		dbg_assert(Data.m_InGame == (pFrame != nullptr), "Game nameplates require a world viewport");
 		return m_Update.Run([&] {
 			Init(This);
 			if(m_InGame != Data.m_InGame)
@@ -1695,33 +1681,23 @@ public:
 			m_InGame = Data.m_InGame;
 			m_Dummy = Data.m_Dummy;
 			CNamePlateData BakeData = Data;
-			if(Data.m_InGame)
+			if(pFrame)
 			{
-				float X0, Y0, X1, Y1, RefWidth, RefHeight;
-				This.Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
-				This.Graphics()->CalcScreenParams(This.Graphics()->GameScreenAspect(), 1.0f, &RefWidth, &RefHeight);
-				if(Y1 > Y0 && RefHeight > 0.0f)
+				int Cost = 0;
+				const auto TextRebuildCost = [&] {
+					for(const auto &Part : m_vpParts)
+						Cost += Part->TextRebuildCost();
+					return Cost;
+				};
+				const bool DensityChanged = pFrame->Update(m_Density, QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, TextRebuildCost,
+					NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget);
+				if(DensityChanged && QmPerfEnabled())
 				{
-					int Cost = 0;
-					const auto TextRebuildCost = [&] {
-						for(const auto &Part : m_vpParts)
-							Cost += Part->TextRebuildCost();
-						return Cost;
-					};
-					// 小像素姓名只增加有限采样密度，整块名牌继续共用档位、滞回和重建预算。
-					const float SamplingScale = QmNameplateSmallTextSamplingScale(Data.m_FontSize, This.Graphics()->ScreenHeight() / (Y1 - Y0));
-					const bool MultiView = This.m_Snap.m_SpecInfo.m_Active && This.m_MultiView.IsActivated();
-					const bool DensityChanged = m_Density.UpdateWithDeferredCost(SamplingScale * RefHeight / (Y1 - Y0), This.Graphics()->ScreenHeight() / RefHeight,
-						QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, This.m_Camera.m_Zooming, TextRebuildCost,
-						NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget, RefHeight / (Y1 - Y0), MultiView);
-					if(DensityChanged && QmPerfEnabled())
-					{
-						char aPayload[256];
-						str_format(aPayload, sizeof(aPayload), "event=nameplate_density_commit client_id=%d requested_density=%.6f bake_density=%.6f text_parts=%d budget_remaining=%d zooming=%d",
-							Data.m_ClientId, This.Graphics()->ScreenHeight() / (Y1 - Y0), m_Density.Ratio() * This.Graphics()->ScreenHeight() / RefHeight,
-							Cost, s_NameplateTextRebuildBudget, int(This.m_Camera.m_Zooming));
-						QmPerfLogPayload("perf/nameplates", aPayload, This.Client());
-					}
+					char aPayload[256];
+					str_format(aPayload, sizeof(aPayload), "event=nameplate_density_commit client_id=%d requested_density=%.6f bake_density=%.6f text_parts=%d budget_remaining=%d zooming=%d",
+						Data.m_ClientId, pFrame->m_PixelsPerUnit, m_Density.Ratio() * pFrame->m_ScreenHeight / pFrame->m_ReferenceHeight,
+						Cost, s_NameplateTextRebuildBudget, int(pFrame->m_Zooming));
+					QmPerfLogPayload("perf/nameplates", aPayload, This.Client());
 				}
 				BakeData.m_BakeDensity = m_Density.Ratio();
 				BakeData.m_DensityRevision = m_Density.Revision();
@@ -1962,6 +1938,7 @@ struct CNamePlates::SNameplateFrame
 	bool m_DemoPlayback;
 	int m_NameplateScope;
 	std::array<float, 4> m_aWorld;
+	SQmNameplateDensityFrame m_Density;
 };
 
 void CNamePlates::RenderNamePlateGame(const SNameplateFrame &Frame, vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool TrackCoordXAlign)
@@ -1991,7 +1968,7 @@ void CNamePlates::RenderNamePlateGame(const SNameplateFrame &Frame, vec2 Positio
 
 	const bool HideIdentity = GameClient()->ShouldHideStreamerIdentity(ClientId);
 	Data.m_HideIdentity = HideIdentity;
-	Data.m_HideSkin = GameClient()->ShouldHideStreamerSkin(ClientId);
+	Data.m_HideSkin = g_Config.m_QmNameplateSkins != 0 && GameClient()->ShouldHideStreamerSkin(ClientId);
 
 	// 昵称显示范围取代旧的 cl_nameplates / cl_nameplates_own 两开关：六档互斥，
 	// 按「当前操控角色 / 本机分身 / 其他玩家」三类玩家决定。仍走 NameplateRenderValue，
@@ -2017,22 +1994,16 @@ void CNamePlates::RenderNamePlateGame(const SNameplateFrame &Frame, vec2 Positio
 	Data.m_UseTextEffects = TextEffectsMasterEnabled && TextEffectsInScope;
 	Data.m_ShowFriendMark = Data.m_ShowName && g_Config.m_ClNamePlatesFriendMark && GameClient()->m_aClients[ClientId].m_Friend;
 	Data.m_ShowClientId = Data.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
-	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_FontSize = Frame.m_Density.m_FontSize;
 
 	Data.m_ClientId = ClientId;
 	Data.m_ClientIdSeparateLine = g_Config.m_ClNamePlatesIdsSeparateLine;
 	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (18.0f + 20.0f * g_Config.m_ClNamePlatesIdsSize / 100.0f) : Data.m_FontSize;
 
-	Data.m_ShowClan = Data.m_ShowName && g_Config.m_ClNamePlatesClan;
-	if(HideIdentity)
-		str_copy(Data.m_aClan, GameClient()->m_aClients[ClientId].m_aClan);
-	else
-		GameClient()->FormatStreamerClan(ClientId, Data.m_aClan, sizeof(Data.m_aClan));
 	Data.m_FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
 
 	Data.m_CoordXAlignHint = g_Config.m_QmNameplateCoordXAlignHint != 0;
 	Data.m_CoordXAlignHintStrict = g_Config.m_QmNameplateCoordXAlignHintStrict != 0;
-	Data.m_CoordXAlignColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateCoordXAlignHintColor));
 
 	SCoordXAlignState &CoordXAlignState = m_pData->m_aCoordXAlign[ClientId];
 	const bool CoordXAlignHintEnabled =
@@ -2084,7 +2055,11 @@ void CNamePlates::RenderNamePlateGame(const SNameplateFrame &Frame, vec2 Positio
 		Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
 	// 名牌跟着服务器侧 Tee 走：影子整组隐藏时名牌也一起消失。
 	Alpha = GameClient()->m_FastPractice.ServerTeeAlpha(pPlayerInfo->m_ClientId, Alpha);
-	Data.m_CoordXAlignColor.a *= Alpha;
+	if(Data.m_CoordXAligned && Data.m_ShowCoordX)
+	{
+		Data.m_CoordXAlignColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateCoordXAlignHintColor));
+		Data.m_CoordXAlignColor.a *= Alpha;
+	}
 
 	Data.m_Color = NameplateTextColor(*GameClient(), ClientId);
 	Data.m_Color.a = Alpha;
@@ -2170,36 +2145,43 @@ void CNamePlates::RenderNamePlateGame(const SNameplateFrame &Frame, vec2 Positio
 		}
 	}
 
-	// TClient
-	if(Data.m_ShowName && g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan)
-		Data.m_ShowClan = true;
 	Data.m_Local = pPlayerInfo->m_Local;
 	// 分身与本体是两台不同的本机角色：分离偏移时各自记一套拖动结果。
 	Data.m_Dummy = ClientId == GameClient()->m_aLocalIds[1] && ClientId != GameClient()->m_aLocalIds[0];
 
-	CNamePlate *pLayoutReference = nullptr;
 	// 「部分隐藏」= 六档里没有选到全体：自由移动时给这类名牌补一个完整预览框。
 	const bool NameplatePartiallyHidden = Frame.m_NameplateScope != QM_NAMEPLATE_SHOW_SCOPE_ALL;
-	if(Alpha > 0.0f && NameplateFreeMoveEnabled() && NameplatePartiallyHidden)
+	const bool UseLayoutReference = Alpha > 0.0f && NameplateFreeMoveEnabled() && NameplatePartiallyHidden;
+	const bool ForceWarClan = g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && !g_Config.m_ClNamePlatesClan &&
+				  (Data.m_ShowName || UseLayoutReference) && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan;
+	const auto ClanText = QmNameplateClanText(Data.m_ShowName, UseLayoutReference, g_Config.m_ClNamePlatesClan != 0, ForceWarClan, HideIdentity);
+	Data.m_ShowClan = Data.m_ShowName && ClanText != EQmNameplateClanText::NONE;
+	if(ClanText == EQmNameplateClanText::PRIVACY_PLACEHOLDER)
+		str_copy(Data.m_aClan, GameClient()->m_aClients[ClientId].m_aClan);
+	else if(ClanText == EQmNameplateClanText::FILTERED)
+		GameClient()->FormatStreamerClan(ClientId, Data.m_aClan, sizeof(Data.m_aClan));
+	else
+		Data.m_aClan[0] = '\0';
+
+	CNamePlate *pLayoutReference = nullptr;
+	if(UseLayoutReference)
 	{
 		CNamePlateData FrameData = Data;
 		FrameData.m_ShowName = true;
 		FrameData.m_ShowFriendMark = FrameData.m_ShowName && g_Config.m_ClNamePlatesFriendMark && GameClient()->m_aClients[ClientId].m_Friend;
 		SetNameplateTitle(*GameClient(), FrameData, ClientId);
 		FrameData.m_ShowClientId = FrameData.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
-		FrameData.m_ShowClan = FrameData.m_ShowName && g_Config.m_ClNamePlatesClan;
-		if(FrameData.m_ShowName && g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan)
-			FrameData.m_ShowClan = true;
+		FrameData.m_ShowClan = ClanText != EQmNameplateClanText::NONE;
 
 		CNamePlate &FrameNamePlate = m_pData->m_aNamePlateFrameReferences[ClientId];
-		if(!FrameNamePlate.Update(*GameClient(), FrameData))
+		if(!FrameNamePlate.Update(*GameClient(), FrameData, &Frame.m_Density))
 			return;
 		pLayoutReference = &FrameNamePlate;
 	}
 
 	// Check if the nameplate is actually on screen
 	CNamePlate &NamePlate = m_pData->m_aNamePlates[ClientId];
-	if(!NamePlate.Update(*GameClient(), Data))
+	if(!NamePlate.Update(*GameClient(), Data, &Frame.m_Density))
 		return;
 	if(Alpha > 0.0f)
 	{
@@ -3102,9 +3084,14 @@ void CNamePlates::OnRender()
 		if(RenderNameplates)
 			UpdateCoordXAlignFrameState();
 
-		SNameplateFrame Frame{DisplaySettings, DemoPlayback, NameplateScope, {}};
-		auto &aWorld = Frame.m_aWorld;
+		std::array<float, 4> aWorld;
 		Graphics()->GetScreen(&aWorld[0], &aWorld[1], &aWorld[2], &aWorld[3]);
+		float RefWidth, RefHeight;
+		Graphics()->CalcScreenParams(Graphics()->GameScreenAspect(), 1.0f, &RefWidth, &RefHeight);
+		const float FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+		const bool MultiView = GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_MultiView.IsActivated();
+		const SNameplateFrame Frame{DisplaySettings, DemoPlayback, NameplateScope, aWorld,
+			{FontSize, aWorld[3] - aWorld[1], Graphics()->ScreenHeight(), RefHeight, GameClient()->m_Camera.m_Zooming, MultiView}};
 		for(int i = 0; i < MAX_CLIENTS; i++)
 		{
 			const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apPlayerInfos[i];

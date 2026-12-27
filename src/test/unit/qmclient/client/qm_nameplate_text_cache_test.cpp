@@ -2,6 +2,69 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
+
+TEST(QmNameplateTextCache, ClanTextIsSkippedOnlyWhenNeitherLayoutUsesIt)
+{
+	EXPECT_EQ(QmNameplateClanText(true, true, false, false, false), EQmNameplateClanText::NONE);
+	EXPECT_EQ(QmNameplateClanText(false, false, true, false, false), EQmNameplateClanText::NONE);
+	EXPECT_EQ(QmNameplateClanText(false, true, true, false, false), EQmNameplateClanText::FILTERED);
+	EXPECT_EQ(QmNameplateClanText(true, false, true, false, false), EQmNameplateClanText::FILTERED);
+}
+
+TEST(QmNameplateTextCache, ForcedWarClanKeepsThePrivacyPlaceholderForBothLayouts)
+{
+	EXPECT_EQ(QmNameplateClanText(true, false, false, true, false), EQmNameplateClanText::FILTERED);
+	EXPECT_EQ(QmNameplateClanText(true, false, false, true, true), EQmNameplateClanText::PRIVACY_PLACEHOLDER);
+	EXPECT_EQ(QmNameplateClanText(false, true, false, true, true), EQmNameplateClanText::PRIVACY_PLACEHOLDER);
+	EXPECT_EQ(QmNameplateClanText(false, false, false, true, true), EQmNameplateClanText::NONE);
+}
+
+TEST(QmNameplateTextCache, HiddenRowsAcquireAnIndexOnlyOnTheirFirstVisibleUpdate)
+{
+	CQmNameplateTextCache Cache;
+	std::optional<STextContainerIndex> Index;
+	EXPECT_FALSE(Cache.BeginUpdate(Index, false, true));
+	EXPECT_FALSE(Index.has_value());
+
+	ASSERT_TRUE(Cache.BeginUpdate(Index, true, false));
+	ASSERT_TRUE(Index.has_value());
+	const auto pUsage = Index->m_UseCount;
+	ASSERT_NE(pUsage, nullptr);
+	Index->m_Index = 7;
+	Cache.OnUpdate(1);
+	EXPECT_FALSE(Cache.BeginUpdate(Index, false, true));
+	EXPECT_FALSE(Cache.BeginUpdate(Index, true, false));
+	ASSERT_TRUE(Cache.BeginUpdate(Index, true, true));
+	EXPECT_EQ(Index->m_UseCount, pUsage);
+	EXPECT_EQ(Index->m_Index, 7);
+}
+
+TEST(QmNameplateTextCache, GradientFadeUpdatesTheDrawTintWithoutRebakingText)
+{
+	const ColorRGBA Base(0.25f, 0.5f, 0.75f);
+	const auto Gradient = SQmNameplateGradient::Resolve(true, Base, 0xff2080c0u);
+	for(const float Alpha : {0.0f, 0.15f, 0.4f, 1.0f})
+	{
+		const ColorRGBA Faded = Base.WithAlpha(Alpha);
+		EXPECT_EQ(SQmNameplateGradient::Resolve(true, Faded, 0x002080c0u), Gradient);
+		EXPECT_EQ(Gradient.RenderColor(Faded), ColorRGBA(1.0f, 1.0f, 1.0f, Alpha));
+	}
+}
+
+TEST(QmNameplateTextCache, GradientChangesTrackBothBakedColorsAndTheEffectSwitch)
+{
+	const ColorRGBA Team(0.7f, 0.7f, 1.0f, 0.4f);
+	const ColorRGBA Enemy(1.0f, 0.5f, 0.5f, 0.4f);
+	const auto Gradient = SQmNameplateGradient::Resolve(true, Team, 0xff2080c0u);
+	EXPECT_NE(Gradient, SQmNameplateGradient::Resolve(true, Enemy, 0xff2080c0u));
+	EXPECT_NE(Gradient, SQmNameplateGradient::Resolve(true, Team, 0xff20a0c0u));
+	const auto Solid = SQmNameplateGradient::Resolve(false, Team, 0xff2080c0u);
+	EXPECT_NE(Gradient, Solid);
+	EXPECT_EQ(Solid, SQmNameplateGradient::Resolve(false, Enemy, 0xff20a0c0u));
+	EXPECT_EQ(Solid.RenderColor(Enemy), Enemy);
+}
+
 TEST(QmNameplateTextCache, HiddenAndEmptyRowsDoNotRebuildEveryFrame)
 {
 	CQmNameplateTextCache Cache;

@@ -95,6 +95,23 @@ TEST(QmNameplatePartLayout, InactiveDirectionKeepsHorizontalAndVerticalSpace)
 	EXPECT_EQ(Part.LayoutSize(), vec2(85.0f, 33.0f));
 }
 
+TEST(QmNameplatePartLayout, DisabledIconDropsOldSizeAndBubbleTopUntilItReturns)
+{
+	CPartLayout Icon;
+	Icon.SetSize(vec2(24.0f, 24.0f));
+	ASSERT_EQ(Icon.LayoutSize(), vec2(29.0f, 29.0f));
+
+	Icon.SetEnabled(false);
+	EXPECT_EQ(Icon.LayoutSize(), vec2(0.0f, 0.0f));
+	EXPECT_FALSE(Icon.ShiftOnInvis());
+	EXPECT_EQ(Icon.BubbleTop(100.0f, 0.0f), std::numeric_limits<float>::infinity());
+
+	Icon.SetEnabled(true);
+	Icon.SetSize(vec2(38.0f, 38.0f));
+	EXPECT_EQ(Icon.LayoutSize(), vec2(43.0f, 43.0f));
+	EXPECT_FLOAT_EQ(Icon.BubbleTop(100.0f, 43.0f), 59.5f);
+}
+
 TEST(QmNameplatePartLayout, HookPlaceholderReservesOnlyVerticalSpace)
 {
 	CPartLayout Part;

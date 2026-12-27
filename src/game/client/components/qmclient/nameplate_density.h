@@ -74,4 +74,37 @@ public:
 	}
 };
 
+// 同一世界视口下，角色名牌与自由移动参考框共用物理采样输入。
+// 每张名牌仍独立判断滞回、消耗预算并提交密度代际。
+struct SQmNameplateDensityFrame
+{
+	float m_FontSize;
+	int m_ScreenHeight;
+	float m_ReferenceHeight;
+	bool m_Zooming;
+	bool m_MultiView;
+	float m_PixelsPerUnit = 0.0f;
+	float m_ReferencePixels = 0.0f;
+	float m_MinimumRatio = 0.0f;
+	float m_RequestedRatio = 0.0f;
+
+	SQmNameplateDensityFrame(float FontSize, float WorldHeight, int ScreenHeight, float ReferenceHeight, bool Zooming, bool MultiView) :
+		m_FontSize(FontSize), m_ScreenHeight(ScreenHeight), m_ReferenceHeight(ReferenceHeight), m_Zooming(Zooming), m_MultiView(MultiView)
+	{
+		if(WorldHeight > 0.0f && ReferenceHeight > 0.0f)
+		{
+			m_PixelsPerUnit = ScreenHeight / WorldHeight;
+			m_ReferencePixels = ScreenHeight / ReferenceHeight;
+			m_MinimumRatio = ReferenceHeight / WorldHeight;
+			// 保留先乘后除的顺序，避免在采样档位边界改变舍入。
+			m_RequestedRatio = QmNameplateSmallTextSamplingScale(FontSize, m_PixelsPerUnit) * ReferenceHeight / WorldHeight;
+		}
+	}
+
+	bool Update(CQmNameplateDensity &Density, float Grid, const auto &GetCost, int FrameBudget, int &Budget) const
+	{
+		return Density.UpdateWithDeferredCost(m_RequestedRatio, m_ReferencePixels, Grid, m_Zooming, GetCost, FrameBudget, Budget, m_MinimumRatio, m_MultiView);
+	}
+};
+
 #endif

@@ -98,6 +98,11 @@ struct SQmWaterHammerInputState
 	}
 };
 
+inline bool QmWaterInputFrozen(const int FreezeEnd, const bool LiveFrozen)
+{
+	return FreezeEnd != 0 || LiveFrozen;
+}
+
 struct SQmWaterDirectionState
 {
 	bool m_Left = false;
@@ -108,7 +113,7 @@ struct SQmWaterDirectionState
 // 冻结会清零角色快照中的移动输入，仅此时用收到的原始按键补全箭头。
 inline SQmWaterDirectionState QmResolveWaterDirection(const int FreezeEnd, const bool LiveFrozen, const int SnapshotDirection, const int SnapshotJumped, const SQmWaterHammerInputState &PreInput)
 {
-	if((FreezeEnd != 0 || LiveFrozen) && PreInput.m_Received)
+	if(QmWaterInputFrozen(FreezeEnd, LiveFrozen) && PreInput.m_Received)
 		return {PreInput.m_Direction == -1, PreInput.m_Jump != 0, PreInput.m_Direction == 1};
 	return {SnapshotDirection == -1, (SnapshotJumped & 1) != 0, SnapshotDirection == 1};
 }
@@ -150,8 +155,7 @@ inline bool QmIsWaterHammerPenaltyArea(const CCollision &Collision, vec2 Positio
 // 按角色实际冻结状态判断，避免仅接触水域边缘时提前高亮。
 inline bool QmShouldMarkWaterHammer(const int FreezeEnd, const bool LiveFrozen, const bool HammerRequested, const bool FireHeld)
 {
-	const bool Frozen = FreezeEnd != 0 || LiveFrozen;
-	return Frozen && HammerRequested && FireHeld;
+	return QmWaterInputFrozen(FreezeEnd, LiveFrozen) && HammerRequested && FireHeld;
 }
 
 inline bool QmShouldMarkWaterHammer(const int FreezeEnd, const bool LiveFrozen, const int CurrentWeapon, const SQmWaterHammerInputState &PreInput, const CNetObj_PlayerInput *pLocalInput)
@@ -173,7 +177,7 @@ inline bool QmShouldMarkWaterHook(const int FreezeEnd, const bool LiveFrozen, co
 		return false;
 
 	const int Hook = pLocalInput ? pLocalInput->m_Hook : PreInput.m_Hook;
-	return (FreezeEnd != 0 || LiveFrozen) && Hook != 0;
+	return QmWaterInputFrozen(FreezeEnd, LiveFrozen) && Hook != 0;
 }
 
 #endif // GAME_CLIENT_COMPONENTS_QMCLIENT_WATER_HAMMER_INDICATOR_LOGIC_H

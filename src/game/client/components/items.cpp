@@ -40,7 +40,6 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 		return;
 	int CurWeapon = std::clamp(pCurrent->m_Type, 0, NUM_WEAPONS - 1);
 	const bool AllowEffects = ViewTick < 0 && !GameClient()->IsRenderingDummyMiniMap();
-	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
 	// get positions
 	float Curvature = 0;
@@ -73,8 +72,6 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 
 	bool IsOtherTeam = (ViewTick < 0 && pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
 
-	int PredictionTick = Client()->GetPredictionTick();
-
 	const auto &Practice = GameClient()->m_FastPractice;
 	float Ct;
 	if(ViewTick >= 0)
@@ -82,7 +79,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	else if(!GameClient()->IsRenderingDummyMiniMap() && Practice.PracticeWorldClockActive())
 		Ct = (QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick, -1) + Practice.PracticeIntraTick()) / (float)Client()->GameTickSpeed();
 	else if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
-		Ct = (QmItemTickDelta(PredictionTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
+		Ct = (QmItemTickDelta(Client()->GetPredictionTick(), pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
 	else
 		Ct = QmItemTickDelta(Client()->PrevGameTick(g_Config.m_ClDummy), pCurrent->m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
 	if(Ct < 0)
@@ -127,7 +124,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	// don't check for validity of the projectile for the current weapon here, so particle effects are rendered for mod compatibility
 	if(CurWeapon == WEAPON_GRENADE)
 	{
-		if(AllowEffects && !Focus.m_HideExplosionEffects)
+		if(AllowEffects && !GetQmFocusModeDecisions().m_HideExplosionEffects)
 			GameClient()->m_Effects.SmokeTrail(Pos, Vel * -1, Alpha, 0.0f);
 		static float s_Time = 0.0f;
 		static float s_LastLocalTime = LocalTime();
@@ -389,8 +386,8 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 
 void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type, float GlowIntensity) const
 {
-	const float Len = distance(Pos, From);
-	if(!std::isfinite(Len) || !std::isfinite(TicksBody) || !std::isfinite(TicksHead))
+	const qm_laser::SBeam Beam{From, Pos, OuterColor, InnerColor, TicksHead, Type};
+	if(!std::isfinite(Beam.m_Length) || !std::isfinite(TicksBody) || !std::isfinite(TicksHead))
 		return;
 
 	const bool Weapon = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN;
@@ -398,141 +395,70 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	const float Delay = Weapon ? GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay : CTuningParams::DEFAULT.m_LaserBounceDelay;
 	const int TickSpeed = std::max(1, Client()->GameTickSpeed());
 	const float Ia = 1.0f - QmLaserFadeProgress(TicksBody, TickSpeed, Delay);
-	const ColorRGBA CoreColor(1.0f, 1.0f, 1.0f, InnerColor.a);
 	const bool UseEnhancedLaser = g_Config.m_QmLaserEnhanced && GlowIntensity >= 0.0f;
 	std::optional<qm_laser::SLaser> Optics;
 	if(UseEnhancedLaser)
 	{
-		Optics = qm_laser::PrepareLaser(From, Pos, OuterColor, InnerColor, TicksBody, TicksHead, TickSpeed, Ia, Type, {
-																      static_cast<qm_laser::EStyle>(g_Config.m_QmLaserStyle),
-																      GlowIntensity / 100.0f,
-																      g_Config.m_QmLaserSize / 100.0f,
-																      g_Config.m_QmLaserAlpha / 100.0f,
-																      g_Config.m_QmLaserPulseSpeed / 100.0f,
-																      g_Config.m_QmLaserPulseAmplitude / 100.0f,
-																      g_Config.m_QmLaserRoundCaps != 0,
-															      });
+		Optics = qm_laser::PrepareLaser(Beam, TicksBody, TickSpeed, Ia, {
+											static_cast<qm_laser::EStyle>(g_Config.m_QmLaserStyle),
+											GlowIntensity / 100.0f,
+											g_Config.m_QmLaserSize / 100.0f,
+											g_Config.m_QmLaserAlpha / 100.0f,
+											g_Config.m_QmLaserPulseSpeed / 100.0f,
+											g_Config.m_QmLaserPulseAmplitude / 100.0f,
+											g_Config.m_QmLaserRoundCaps != 0,
+										});
 		if(!Optics)
 			return;
 	}
 
-	Graphics()->BlendNormal();
+	IGraphics &Gfx = *Graphics();
 	if(Optics)
-		qm_laser::DrawLaserPass(*Graphics(), *Optics, qm_laser::EPass::NORMAL);
-	else if(Len > 0.0f)
+		qm_laser::DrawLaserPass(Gfx, *Optics, qm_laser::EPass::NORMAL);
+	else
+		Gfx.BlendNormal();
+	if(!Optics && Beam.m_Length > 0.0f)
 	{
-		const vec2 Dir = normalize_pre_length(Pos - From, Len);
+		const vec2 Dir = normalize_pre_length(Pos - From, Beam.m_Length);
 
-		Graphics()->TextureClear();
-		Graphics()->QuadsBegin();
+		Gfx.TextureClear();
+		Gfx.QuadsBegin();
 
 		// do outline
-		Graphics()->SetColor(OuterColor);
+		Gfx.SetColor(OuterColor);
 		vec2 Out = vec2(Dir.y, -Dir.x) * (7.0f * Ia);
 
 		IGraphics::CFreeformItem Freeform(
 			From - Out, From + Out,
 			Pos - Out, Pos + Out);
-		Graphics()->QuadsDrawFreeform(&Freeform, 1);
+		Gfx.QuadsDrawFreeform(&Freeform, 1);
 
 		// do inner
 		Out = vec2(Dir.y, -Dir.x) * (5.0f * Ia);
 		vec2 ExtraOutlinePos = Dir;
 		vec2 ExtraOutlineFrom = Type == LASERTYPE_DOOR ? vec2(0, 0) : Dir;
-		Graphics()->SetColor(InnerColor); // center
+		Gfx.SetColor(InnerColor); // center
 
 		Freeform = IGraphics::CFreeformItem(
 			From - Out + ExtraOutlineFrom, From + Out + ExtraOutlineFrom,
 			Pos - Out - ExtraOutlinePos,
 			Pos + Out - ExtraOutlinePos);
-		Graphics()->QuadsDrawFreeform(&Freeform, 1);
+		Gfx.QuadsDrawFreeform(&Freeform, 1);
 
 		// 未开启增强时，圆角端点仍可独立使用。
 		if(g_Config.m_QmLaserRoundCaps)
 		{
-			const float OutlineWidth = 7.0f * Ia;
-			const float InnerWidth = 5.0f * Ia;
-			Graphics()->SetColor(OuterColor);
-			Graphics()->DrawCircle(From.x, From.y, OutlineWidth, 16);
-			Graphics()->DrawCircle(Pos.x, Pos.y, OutlineWidth, 16);
-			Graphics()->SetColor(InnerColor);
-			Graphics()->DrawCircle(From.x, From.y, InnerWidth, 16);
-			Graphics()->DrawCircle(Pos.x, Pos.y, InnerWidth, 16);
+			qm_laser::DrawRoundCaps(Gfx, From, Pos, 7.0f * Ia, OuterColor);
+			qm_laser::DrawRoundCaps(Gfx, From, Pos, 5.0f * Ia, InnerColor);
 		}
 
-		Graphics()->QuadsEnd();
+		Gfx.QuadsEnd();
 	}
 
-	// DDNet entity beams reuse the laser rendering path, but their endpoints are
-	// not normal laser impact splats. Keep these branches aligned with upstream:
-	// door draws the blocker at Pos, dragger draws the pulley/orbs at From, and
-	// freeze draws the hectagon/snowflake at Pos. The generic splat below is only
-	// for weapon lasers and other non-entity laser types.
-	if(Type == LASERTYPE_DOOR)
-	{
-		Graphics()->TextureClear();
-		Graphics()->QuadsSetRotation(0.0f);
-		Graphics()->SetColor(OuterColor);
-		Graphics()->RenderQuadContainerEx(m_ItemsQuadContainerIndex, m_DoorHeadOffset, 1, Pos.x - 8.0f, Pos.y - 8.0f);
-		Graphics()->SetColor(InnerColor);
-		Graphics()->RenderQuadContainerEx(m_ItemsQuadContainerIndex, m_DoorHeadOffset, 1, Pos.x - 6.0f, Pos.y - 6.0f, 6.0f / 8.0f, 6.0f / 8.0f);
-	}
-	else if(Type == LASERTYPE_DRAGGER)
-	{
-		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpritePulley);
-		qm_laser::DrawDraggerHead(*Graphics(), m_ItemsQuadContainerIndex, m_PulleyHeadOffset, From, Len > 0.0f, TicksHead, OuterColor, InnerColor);
-	}
-	else if(Type == LASERTYPE_FREEZE)
-	{
-		const float Pulsation = qm_laser::FreezePulsation(TicksHead);
-		const float Angle = angle(Pos - From);
-		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpriteHectagon);
-		Graphics()->QuadsSetRotation(Angle);
-		Graphics()->SetColor(OuterColor);
-		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_FreezeHeadOffset, Pos.x, Pos.y, 6.0f / 5.0f * Pulsation, 6.0f / 5.0f * Pulsation);
-		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpriteParticleSnowflake);
-		Graphics()->SetColor(CoreColor);
-		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_FreezeHeadOffset, Pos.x, Pos.y, Pulsation, Pulsation);
-	}
-	else
-	{
-		const SQmLaserSplatFrame SplatFrame = QmLaserSplatFrame(TicksHead);
-		const int CurParticle = SplatFrame.m_Index;
-
-		if(Optics)
-		{
-			qm_laser::DrawLaserPass(*Graphics(), *Optics, qm_laser::EPass::ADDITIVE);
-			const float Opacity = Optics->m_Settings.m_Opacity;
-			if(Opacity > 0.0f)
-			{
-				Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle]);
-				Graphics()->QuadsSetRotation(SplatFrame.m_Rotation);
-
-				const float OuterScale = (22.0f / 24.0f) * Optics->m_ImpactScale;
-				Graphics()->SetColor(Optics->m_Palette.m_Halo.WithMultipliedAlpha(0.42f * Opacity));
-				Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, OuterScale, OuterScale);
-
-				const float InnerScale = (15.0f / 24.0f) * Optics->m_ImpactScale;
-				Graphics()->SetColor(Optics->m_Palette.m_HotCore.WithMultipliedAlpha(0.86f * Opacity));
-				Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, InnerScale, InnerScale);
-			}
-		}
-		else
-		{
-			Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle]);
-			Graphics()->QuadsSetRotation(SplatFrame.m_Rotation);
-			Graphics()->SetColor(OuterColor);
-			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y);
-			Graphics()->SetColor(InnerColor);
-			Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aParticleSplatOffset[CurParticle], Pos.x, Pos.y, 20.f / 24.f, 20.f / 24.f);
-		}
-	}
-
-	if(Optics && (Type == LASERTYPE_DOOR || Type == LASERTYPE_DRAGGER || Type == LASERTYPE_FREEZE))
-		qm_laser::DrawLaserPass(*Graphics(), *Optics, qm_laser::EPass::ADDITIVE);
-	Graphics()->BlendNormal();
-	Graphics()->QuadsSetRotation(0.0f);
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+	m_LaserEndpoints.Draw(Gfx, m_ItemsQuadContainerIndex, GameClient()->m_ExtrasSkin, GameClient()->m_ParticlesSkin, Beam, Optics);
+	Gfx.BlendNormal();
+	Gfx.QuadsSetRotation(0.0f);
+	Gfx.SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 void CItems::OnRender()
@@ -627,22 +553,27 @@ void CItems::OnRender()
 		}
 		if(!pPracticeWorld)
 		{
+			CQmPickupRenderIds EarlierPickups;
 			CGameWorld::CEntityIterator PickupIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_PICKUP);
 			while(CPickup *pPickup = static_cast<CPickup *>(PickupIterator.Next()))
 			{
+				// 前一个位置也从当前遍历的世界取。即使前面的物件闪烁隐藏，也可能是该 ID 的首项。
+				const bool MayHaveEarlier = EarlierPickups.MayContain(pPickup->GetId());
+				EarlierPickups.Add(pPickup->GetId());
 				if(!IsSuper && pPickup->m_Layer == LAYER_SWITCH && pPickup->m_Number > 0 && pPickup->m_Number < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[pPickup->m_Number].m_aStatus[PlayableSwitcherTeam] && BlinkingPickup)
 					continue;
 
-				if(pPickup->InDDNetTile())
+				CNetObj_Pickup Data;
+				if(!pPickup->InDDNetTile() || !pPickup->FillInfo(&Data))
+					continue;
+				CNetObj_Pickup Prev = Data;
+				if(MayHaveEarlier)
 				{
-					if(auto *pPrev = (CPickup *)GameClient()->m_PrevPredictedWorld.GetEntity(pPickup->GetId(), CGameWorld::ENTTYPE_PICKUP))
-					{
-						CNetObj_Pickup Data, Prev;
-						if(!pPickup->FillInfo(&Data) || !pPrev->FillInfo(&Prev))
-							continue;
-						RenderPickup(&Prev, &Data, true, pPickup->Flags());
-					}
+					auto *pPrev = static_cast<CPickup *>(GameClient()->m_PrevPredictedWorld.GetEntity(pPickup->GetId(), CGameWorld::ENTTYPE_PICKUP));
+					if(!pPrev || !pPrev->FillInfo(&Prev))
+						continue;
 				}
+				RenderPickup(&Prev, &Data, true, pPickup->Flags());
 			}
 		}
 	}
@@ -803,6 +734,7 @@ void CItems::OnRender()
 	auto &World = GameClient()->m_GameWorld;
 	const auto &vEntities = GameClient()->SnapEntities();
 	std::optional<CGameWorld::CProjectileIndex> Projectiles;
+	std::optional<CQmPickupRenderIds> MovingPickups;
 
 	for(const CSnapEntities &Ent : vEntities)
 	{
@@ -852,9 +784,21 @@ void CItems::OnRender()
 				continue;
 			if(UsePredicted)
 			{
-				auto *pPickup = (CPickup *)GameClient()->m_GameWorld.FindMatch(Item.m_Id, Item.m_Type, pData);
-				if(pPickup && pPickup->InDDNetTile())
-					continue;
+				// 只有移动中的预测拾取物才可能替代快照绘制，静止物件无需逐个匹配。
+				if(!MovingPickups)
+				{
+					MovingPickups.emplace();
+					CGameWorld::CEntityIterator PickupIterator(&World, CGameWorld::ENTTYPE_PICKUP);
+					while(auto *pPickup = static_cast<CPickup *>(PickupIterator.Next()))
+						if(pPickup->InDDNetTile())
+							MovingPickups->Add(pPickup->GetId());
+				}
+				if(MovingPickups->MayContain(Item.m_Id))
+				{
+					auto *pPickup = static_cast<CPickup *>(World.FindMatch(Item.m_Id, Item.m_Type, pData));
+					if(pPickup && pPickup->InDDNetTile())
+						continue;
+				}
 			}
 			const void *pPrev = Client()->SnapFindItem(IClient::SNAP_PREV, Item.m_Type, Item.m_Id);
 			if(pPrev)
@@ -862,10 +806,11 @@ void CItems::OnRender()
 		}
 		else if(Item.m_Type == NETOBJTYPE_LASER || Item.m_Type == NETOBJTYPE_DDNETLASER)
 		{
-			CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, &World, pEntEx);
+			// 绘制只在武器光束实际可见时查询调参区，见 RenderLaser。
+			CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, nullptr, pEntEx);
 			if(!IsLaserInside(Data))
 				continue;
-			if(UsePredicted)
+			if(UsePredicted && qm_laser::CanMatchPredictedWeapon(Item.m_Type, pData))
 			{
 				auto *pLaser = dynamic_cast<CLaser *>(World.FindMatch(Item.m_Id, Item.m_Type, pData));
 				if(pLaser && pLaser->GetOwner() >= 0 && GameClient()->m_aClients[pLaser->GetOwner()].m_IsPredictedLocal)
@@ -971,7 +916,7 @@ void CItems::OnInit()
 		ProjectileOffset = Graphics()->QuadContainerAddSprite(m_ItemsQuadContainerIndex, 32.f);
 	}
 
-	for(int &ParticleSplatOffset : m_aParticleSplatOffset)
+	for(int &ParticleSplatOffset : m_LaserEndpoints.m_aParticleSplatOffset)
 	{
 		Graphics()->QuadsSetSubset(0, 0, 1, 1);
 		ParticleSplatOffset = Graphics()->QuadContainerAddSprite(m_ItemsQuadContainerIndex, 24.f);
@@ -979,14 +924,14 @@ void CItems::OnInit()
 
 	Graphics()->GetSpriteScale(SPRITE_PART_PULLEY, ScaleX, ScaleY);
 	Graphics()->QuadsSetSubset(0, 0, 1, 1);
-	m_PulleyHeadOffset = Graphics()->QuadContainerAddSprite(m_ItemsQuadContainerIndex, 20.f * ScaleX);
+	m_LaserEndpoints.m_PulleyHeadOffset = Graphics()->QuadContainerAddSprite(m_ItemsQuadContainerIndex, 20.f * ScaleX);
 
 	Graphics()->GetSpriteScale(SPRITE_PART_HECTAGON, ScaleX, ScaleY);
 	Graphics()->QuadsSetSubset(0, 0, 1, 1);
-	m_FreezeHeadOffset = Graphics()->QuadContainerAddSprite(m_ItemsQuadContainerIndex, 20.f * ScaleX);
+	m_LaserEndpoints.m_FreezeHeadOffset = Graphics()->QuadContainerAddSprite(m_ItemsQuadContainerIndex, 20.f * ScaleX);
 
 	IGraphics::CQuadItem Brick(0, 0, 16.0f, 16.0f);
-	m_DoorHeadOffset = Graphics()->QuadContainerAddQuads(m_ItemsQuadContainerIndex, &Brick, 1);
+	m_LaserEndpoints.m_DoorHeadOffset = Graphics()->QuadContainerAddQuads(m_ItemsQuadContainerIndex, &Brick, 1);
 
 	Graphics()->QuadContainerUpload(m_ItemsQuadContainerIndex);
 }
@@ -1006,7 +951,6 @@ void CItems::ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyT
 		return;
 
 	int PredictionTick = Client()->GetPredictionTick();
-	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
 	if(PredictionTick == pCurrent->m_StartTick)
 		return;
@@ -1051,17 +995,19 @@ void CItems::ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyT
 
 	float MinTrailSpan = 0.4f * ((pCurrent->m_Type == WEAPON_GRENADE) ? 0.5f : 0.25f);
 	float Step = std::max(Client()->FrameTimeAverage(), (pCurrent->m_Type == WEAPON_GRENADE) ? 0.02f : 0.01f);
+	const bool Smoke = pCurrent->m_Type == WEAPON_GRENADE && !GetQmFocusModeDecisions().m_HideExplosionEffects;
 	QmForEachItemTrailSample(QmItemTrailRange(Gt, T, Step), [&](int64_t Index) {
 		float t = Step * static_cast<float>(Index) + 0.4f * Step * random_float(-0.5f, 0.5f);
 		vec2 Pos = CalcPos(pCurrent->m_StartPos, pCurrent->m_StartVel, Curvature, Speed, t);
-		vec2 PrevPos = CalcPos(pCurrent->m_StartPos, pCurrent->m_StartVel, Curvature, Speed, t - 0.001f);
-		vec2 Vel = Pos - PrevPos;
 		float TimePassed = Pt - t;
 		if(Pt - MinTrailSpan > 0.01f)
 			TimePassed = std::min(TimePassed, (TimePassed - MinTrailSpan) / (Pt - MinTrailSpan) * (MinTrailSpan * 0.5f) + MinTrailSpan);
 		// add particle for this projectile
-		if(pCurrent->m_Type == WEAPON_GRENADE && !Focus.m_HideExplosionEffects)
-			return GameClient()->m_Effects.SmokeTrail(Pos, Vel * -1, Alpha, TimePassed);
+		if(Smoke)
+		{
+			const vec2 PrevPos = CalcPos(pCurrent->m_StartPos, pCurrent->m_StartVel, Curvature, Speed, t - 0.001f);
+			return GameClient()->m_Effects.SmokeTrail(Pos, (Pos - PrevPos) * -1, Alpha, TimePassed);
+		}
 		return GameClient()->m_Effects.BulletTrail(Pos, Alpha, TimePassed);
 	});
 }

@@ -211,6 +211,18 @@ namespace
 		CTmpQuadVertexTextured m_aVertices[4];
 	};
 
+	bool IsOpaqueQuad(const CQuad &Quad)
+	{
+		if(Quad.m_ColorEnv >= 0)
+			return false;
+		for(const auto &Color : Quad.m_aColors)
+		{
+			if(Color.a != 255)
+				return false;
+		}
+		return true;
+	}
+
 	int ImmediateTileRenderFlags(const CRenderLayerParams &Params, bool TileAndQuadBuffering)
 	{
 		int Flags = Params.m_RenderTileBorder ? TILERENDERFLAG_EXTEND : 0;
@@ -1215,7 +1227,7 @@ CMapLoadTask CRenderLayerQuads::Init()
 {
 	m_LayerClip.reset();
 	m_vQuadClusters.clear();
-	m_OpaqueChecked = false;
+	m_AllQuadsOpaqueNoTexture.reset();
 	if(m_pLayerQuads->m_Image >= 0 && m_pLayerQuads->m_Image < m_pMapImages->Num())
 		m_TextureHandle = m_pMapImages->Get(m_pLayerQuads->m_Image);
 	else
@@ -1265,8 +1277,13 @@ CMapLoadTask CRenderLayerQuads::Init()
 	auto *pQuads = static_cast<CTmpQuad *>(pUploadData.get());
 	auto *pQuadsTextured = static_cast<CTmpQuadTextured *>(pUploadData.get());
 
+	// 分片写入顶点时一并判定，避免首次进入视口时重新读取并扫描整层。
+	// 即使纹理加载失败，声明了图像的层也沿用正常混合。
+	bool AllQuadsOpaqueNoTexture = m_pLayerQuads->m_Image < 0 && !Textured;
 	const auto WriteQuad = [&](int QuadId) {
 		const CQuad *pQuad = &m_pQuads[QuadId];
+		if(AllQuadsOpaqueNoTexture && !IsOpaqueQuad(*pQuad))
+			AllQuadsOpaqueNoTexture = false;
 		for(int j = 0; j < 4; ++j)
 		{
 			int QuadIdX = j;
@@ -1393,6 +1410,8 @@ CMapLoadTask CRenderLayerQuads::Init()
 	pQLayerVisuals->m_BufferContainerIndex = Graphics()->CreateBufferContainer(&ContainerInfo);
 	// and finally inform the backend how many indices are required
 	Graphics()->IndicesNumRequiredNotify(m_pLayerQuads->m_NumQuads * 6);
+	if(pQLayerVisuals->m_BufferObjectIndex >= 0 && pQLayerVisuals->m_BufferContainerIndex >= 0)
+		m_AllQuadsOpaqueNoTexture = AllQuadsOpaqueNoTexture;
 }
 
 void CRenderLayerQuads::Unload()
@@ -1403,6 +1422,7 @@ void CRenderLayerQuads::Unload()
 		m_VisualQuad = std::nullopt;
 	}
 	m_vQuadClusters.clear();
+	m_AllQuadsOpaqueNoTexture.reset();
 }
 
 void CRenderLayerQuads::CQuadLayerVisuals::Unload()
@@ -1572,21 +1592,23 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 
 	bool Force = Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE || Params.m_RenderType == ERenderType::RENDERTYPE_FULL_DESIGN;
 	float Alpha = Force ? 1.f : (100 - Params.m_EntityOverlayVal) / 100.0f;
-	// 第二刀阶段 B：无纹理且顶点全不透明、无颜色包络的 Quad 层在 Alpha==1 时可关混合
-	//（混合结果恒等替换，画质零损）；仅限常规背景/前景通道，预览与强制通道保持原样。
-	const bool DisableBlend = g_Config.m_QmQuadBlendOff != 0 && Alpha == 1.0f && !Force && !Params.m_PreviewOnly && AllQuadsOpaqueNoTexture();
+	const bool AllowBlendOff = g_Config.m_QmQuadBlendOff != 0 && Alpha == 1.0f && !Force && !Params.m_PreviewOnly;
+	const bool Buffered = Graphics()->IsQuadBufferingEnabled() && m_TileAndQuadBuffering;
+	std::span<const CQuad> Quads;
+	if(!Buffered)
+	{
+		// 无缓冲绘制始终重新借用地图数据，首次判定可以共用本次借用。
+		Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
+		if(AllowBlendOff && !m_AllQuadsOpaqueNoTexture.has_value())
+			m_AllQuadsOpaqueNoTexture = m_pLayerQuads->m_Image < 0 && !Quads.empty() && std::all_of(Quads.begin(), Quads.end(), IsOpaqueQuad);
+	}
+	const bool DisableBlend = AllowBlendOff && m_AllQuadsOpaqueNoTexture.value_or(false);
 	if(DisableBlend)
 		Graphics()->BlendNone();
-	if(!Graphics()->IsQuadBufferingEnabled() || !m_TileAndQuadBuffering)
-	{
-		const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
-		if(!Quads.empty())
-			RenderMap()->ForceRenderQuads(Quads.data(), m_pLayerQuads->m_NumQuads, m_pEnvelopeManager->EnvelopeEval(), Alpha);
-	}
-	else
-	{
+	if(Buffered)
 		RenderQuadLayer(Alpha, Params);
-	}
+	else if(!Quads.empty())
+		RenderMap()->ForceRenderQuads(Quads.data(), m_pLayerQuads->m_NumQuads, m_pEnvelopeManager->EnvelopeEval(), Alpha);
 	if(DisableBlend)
 		Graphics()->BlendNormal();
 
@@ -1598,39 +1620,6 @@ void CRenderLayerQuads::Render(const CRenderLayerParams &Params)
 		RenderMap()->RenderDebugClip(LayerClip.m_X, LayerClip.m_Y, LayerClip.m_Width, LayerClip.m_Height, ColorRGBA(1.0f, 0.0f, 0.5f, 1.0f), Params.m_Zoom, aDebugText);
 	}
 	Graphics()->TracyGpuMarker(Params.m_RenderType == ERenderType::RENDERTYPE_FOREGROUND ? "GpuZoneFgQuad" : "GpuZoneBgQuad", false);
-}
-
-bool CRenderLayerQuads::AllQuadsOpaqueNoTexture()
-{
-	if(m_OpaqueChecked)
-		return m_AllQuadsOpaque;
-	m_OpaqueChecked = true;
-	m_AllQuadsOpaque = false;
-	// 有纹理的层不参与：纹理 Alpha 未经逐像素核验，关混合可能改变透明纹素结果。
-	if(m_pLayerQuads->m_Image >= 0)
-		return false;
-	if(m_VisualQuad.has_value() && QmCheckedOptional(m_VisualQuad).m_IsTextured)
-		return false;
-	for(const auto &QuadCluster : m_vQuadClusters)
-	{
-		if(QuadCluster.m_Grouped && QuadCluster.m_ColorEnv >= 0)
-			return false;
-	}
-	const auto Quads = MapRenderItems::QuadData(*m_pMap, *m_pLayerQuads);
-	if(Quads.empty())
-		return false;
-	for(const CQuad &Quad : Quads)
-	{
-		if(Quad.m_ColorEnv >= 0)
-			return false;
-		for(const auto &Color : Quad.m_aColors)
-		{
-			if(Color.a != 255)
-				return false;
-		}
-	}
-	m_AllQuadsOpaque = true;
-	return true;
 }
 
 bool CRenderLayerQuads::DoRender(const CRenderLayerParams &Params)

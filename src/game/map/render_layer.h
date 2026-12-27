@@ -364,7 +364,7 @@ protected:
 	{
 	public:
 		CQuadLayerVisuals() :
-			m_QuadNum(0), m_BufferContainerIndex(-1), m_BufferObjectIndex(-1), m_IsTextured(false) {}
+			m_QuadNum(0), m_BufferContainerIndex(-1), m_BufferObjectIndex(-1) {}
 		void Unload();
 
 		int m_QuadNum;
@@ -373,16 +373,13 @@ protected:
 		int m_BufferContainerIndex;
 		// container 创建失败时仍保留 BO，只有删除返回后才清除身份。
 		int m_BufferObjectIndex;
-		bool m_IsTextured;
 	};
 	void RenderQuadLayer(float Alpha, const CRenderLayerParams &Params);
-	bool AllQuadsOpaqueNoTexture();
 
 	std::optional<CRenderLayerQuads::CQuadLayerVisuals> m_VisualQuad;
 	const CMapItemLayerQuads *m_pLayerQuads;
-	// 第二刀阶段 B：全 Quad 不透明且无纹理判定缓存（渲染时懒计算一次）。
-	bool m_OpaqueChecked = false;
-	bool m_AllQuadsOpaque = false;
+	// 缓冲层在上传成功后记录，无缓冲层在首次需要时判定。
+	std::optional<bool> m_AllQuadsOpaqueNoTexture;
 
 	class CQuadCluster
 	{

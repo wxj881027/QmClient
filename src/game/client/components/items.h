@@ -10,6 +10,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/qm_laser_render.h>
 
 class CProjectileData;
 class CLaserData;
@@ -45,10 +46,7 @@ private:
 	int m_PickupNinjaOffset;
 	int m_aPickupWeaponArmorOffset[4];
 	int m_aProjectileOffset[NUM_WEAPONS];
-	int m_aParticleSplatOffset[3];
-	int m_DoorHeadOffset;
-	int m_PulleyHeadOffset;
-	int m_FreezeHeadOffset;
+	qm_laser::SEndpointQuads m_LaserEndpoints;
 
 	friend class CTClient;
 };

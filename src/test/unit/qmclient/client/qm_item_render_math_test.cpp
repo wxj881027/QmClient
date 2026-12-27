@@ -6,6 +6,32 @@
 #include <limits>
 #include <vector>
 
+TEST(QmPickupRenderIds, CollisionsAndDuplicatesNeverExcludeAnEarlierPickup)
+{
+	CQmPickupRenderIds Earlier;
+	EXPECT_FALSE(Earlier.MayContain(37));
+	Earlier.Add(37);
+	EXPECT_TRUE(Earlier.MayContain(37));
+	Earlier.Add(37);
+	Earlier.Add(2085);
+	Earlier.Add(-1);
+	Earlier.Add(65535);
+	for(const int Id : {37, 2085, -1, 65535})
+		EXPECT_TRUE(Earlier.MayContain(Id));
+	EXPECT_FALSE(Earlier.MayContain(38));
+}
+
+TEST(QmPickupRenderIds, EachViewStartsWithoutAnotherWorldsCandidates)
+{
+	CQmPickupRenderIds Predicted;
+	Predicted.Add(74);
+	CQmPickupRenderIds Snapshot;
+	EXPECT_FALSE(Snapshot.MayContain(74));
+	Snapshot.Add(75);
+	EXPECT_FALSE(Predicted.MayContain(75));
+	EXPECT_TRUE(Predicted.MayContain(74));
+}
+
 TEST(QmLaserFade, PositiveDelayKeepsExistingTimeConversion)
 {
 	EXPECT_FLOAT_EQ(QmLaserFadeProgress(0.0f, 50, 150.0f), 0.0f);

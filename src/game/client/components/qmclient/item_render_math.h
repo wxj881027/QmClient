@@ -2,9 +2,23 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_ITEM_RENDER_MATH_H
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+
+// 只在一次绘制中排除不可能的拾取物 ID。同槽或重复 ID 必须回到世界链表按原顺序查找。
+class CQmPickupRenderIds
+{
+	static constexpr std::size_t NUM_SLOTS = 2048;
+	std::bitset<NUM_SLOTS> m_Slots;
+	static std::size_t Slot(int Id) { return static_cast<unsigned>(Id) % NUM_SLOTS; }
+
+public:
+	bool MayContain(int Id) const { return m_Slots[Slot(Id)]; }
+	void Add(int Id) { m_Slots[Slot(Id)] = true; }
+};
 
 inline float QmItemTickDelta(int Tick, int StartTick, int Offset = 0) noexcept
 {

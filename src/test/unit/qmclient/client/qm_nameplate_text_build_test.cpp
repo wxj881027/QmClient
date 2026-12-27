@@ -5,6 +5,7 @@
 
 #include <array>
 #include <new>
+#include <optional>
 
 namespace
 {
@@ -83,6 +84,23 @@ protected:
 		EXPECT_EQ(m_Graphics.m_Screen, (std::array<float, 4>{1, 2, 3, 4}));
 	}
 };
+
+TEST(QmNameplateTextIndex, FirstAllocationFailureCanRetryWithUnchangedText)
+{
+	CQmNameplateTextCache Cache;
+	std::optional<STextContainerIndex> Index;
+	const auto FirstUpdate = [&] {
+		CPredictionAllocationFailure Fault;
+		Cache.BeginUpdate(Index, true, true);
+	};
+	EXPECT_THROW(FirstUpdate(), std::bad_alloc);
+	EXPECT_FALSE(Index.has_value());
+	ASSERT_TRUE(Cache.BeginUpdate(Index, true, false));
+	ASSERT_TRUE(Index.has_value());
+	EXPECT_FALSE(Index->Valid());
+	Cache.OnUpdate(1);
+	EXPECT_FALSE(Cache.BeginUpdate(Index, true, false));
+}
 
 TEST_F(QmNameplateTextBuild, SuccessfulContextRestoresScreenAndFlagsOnlyOnce)
 {

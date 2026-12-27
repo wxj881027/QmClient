@@ -55,9 +55,11 @@ SQmWaterDirectionState CQmWaterHammerIndicator::DirectionInputs(const int Client
 	const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
 	const auto &ClientData = GameClient()->m_aClients[ClientId];
 	// 方向箭头沿用“显示按键”设置，不受卡锤、卡钩高亮开关影响。
+	const auto &Input = m_aInputs[ClientId];
+	const bool UsePreInput = QmWaterInputFrozen(ClientData.m_FreezeEnd, ClientData.m_LiveFrozen) && Input.m_Received && CanUseRemoteInput(ClientId);
 	return QmResolveWaterDirection(ClientData.m_FreezeEnd, ClientData.m_LiveFrozen,
 		Character.m_Cur.m_Direction, Character.m_Cur.m_Jumped,
-		CanUseRemoteInput(ClientId) ? m_aInputs[ClientId] : SQmWaterHammerInputState{});
+		UsePreInput ? Input : SQmWaterHammerInputState{});
 }
 
 bool CQmWaterHammerIndicator::IsInPenaltyArea(const vec2 Position) const
@@ -77,6 +79,8 @@ SQmWaterHeldState CQmWaterHammerIndicator::MarkedInputs(const int ClientId) cons
 	const CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
 	if(!ClientData.m_Active || ClientData.m_Spec || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
 		return {};
+	if(!QmWaterInputFrozen(ClientData.m_FreezeEnd, ClientData.m_LiveFrozen))
+		return {};
 
 	const bool IsCurrent = ClientId == LocalClientId;
 	const bool IsOtherLocal = Client()->DummyConnected() && ClientId == GameClient()->m_aLocalIds[!g_Config.m_ClDummy];
@@ -88,7 +92,7 @@ SQmWaterHeldState CQmWaterHammerIndicator::MarkedInputs(const int ClientId) cons
 		pLocalInput = &GameClient()->m_Controls.m_aInputData[g_Config.m_ClDummy];
 	else if(IsOtherLocal)
 		pLocalInput = g_Config.m_ClDummyHammer ? &GameClient()->m_HammerInput : &GameClient()->m_DummyInput;
-	else if(!CanUseRemoteInput(ClientId))
+	else if(!m_aInputs[ClientId].m_Received || !CanUseRemoteInput(ClientId))
 		return {};
 
 	return {

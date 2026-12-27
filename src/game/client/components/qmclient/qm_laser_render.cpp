@@ -268,10 +268,15 @@ namespace qm_laser
 				Laser.m_Normal * HalfWidth, Circle<8>(), 0.45f, 0.45f, Color);
 		}
 
-		void PlasmaStroke(const SQuadSink &Sink, const SLaser &Laser, const SPlasmaArc &Arc, float Width, ColorRGBA Color)
+		void PlasmaStrokes(const SQuadSink &Sink, const SLaser &Laser, const SPlasmaArc &Arc, bool Main, float Alpha)
 		{
-			if(Color.a <= MIN_ALPHA)
+			const ColorRGBA Halo = Laser.m_Palette.m_Halo.WithMultipliedAlpha(Alpha * (Main ? 0.42f : 0.28f));
+			const ColorRGBA Core = Laser.m_Palette.m_HotCore.WithMultipliedAlpha(Alpha * (Main ? 0.78f : 0.52f));
+			if(Halo.a <= MIN_ALPHA && Core.a <= MIN_ALPHA)
 				return;
+			const float HaloWidth = std::max(1.4f, Laser.m_OuterRadius * (Main ? 0.82f : 0.56f));
+			const float CoreWidth = std::max(0.75f, Laser.m_OuterRadius * (Main ? 0.30f : 0.20f));
+			// 两层都沿同一条电弧对称展开。连接算法独立限宽，左右两个槽分别存光晕和亮芯的半宽。
 			struct SBandPoint
 			{
 				vec2 m_Pos;
@@ -281,16 +286,24 @@ namespace qm_laser
 			std::array<SBandPoint, MaxPoints> aBand;
 			std::array<vec2, MaxPoints> aNormals;
 			for(int i = 0; i < Arc.m_Count; ++i)
-				aBand[i] = {Arc.m_aPoints[i], Width * 0.5f, Width * 0.5f};
+				aBand[i] = {Arc.m_aPoints[i], HaloWidth * 0.5f, CoreWidth * 0.5f};
 			QmPrepareTrailBandJoins(aBand.data(), Arc.m_Count, aNormals.data());
 			aNormals.front() = aNormals[Arc.m_Count - 1] = Laser.m_Normal;
-			for(int i = 1; i < Arc.m_Count; ++i)
-			{
-				const auto &A = aBand[i - 1];
-				const auto &B = aBand[i];
-				Quad(Sink, A.m_Pos - aNormals[i - 1] * A.m_Left, B.m_Pos - aNormals[i] * B.m_Left,
-					A.m_Pos + aNormals[i - 1] * A.m_Right, B.m_Pos + aNormals[i] * B.m_Right, Color);
-			}
+			const auto Draw = [&](bool DrawHalo, ColorRGBA Color) {
+				if(Color.a <= MIN_ALPHA)
+					return;
+				vec2 Previous = aNormals.front() * (DrawHalo ? aBand.front().m_Left : aBand.front().m_Right);
+				for(int i = 1; i < Arc.m_Count; ++i)
+				{
+					const vec2 Offset = aNormals[i] * (DrawHalo ? aBand[i].m_Left : aBand[i].m_Right);
+					const vec2 From = aBand[i - 1].m_Pos;
+					const vec2 To = aBand[i].m_Pos;
+					Quad(Sink, From - Previous, To - Offset, From + Previous, To + Offset, Color);
+					Previous = Offset;
+				}
+			};
+			Draw(true, Halo);
+			Draw(false, Core);
 		}
 
 		void StyleEmission(const SQuadSink &Sink, const SLaser &Laser)
@@ -337,9 +350,7 @@ namespace qm_laser
 					const auto Arc = BuildPlasmaArc(Laser, Strand);
 					if(Arc.m_Count < 2)
 						break;
-					const bool Main = Strand == 0;
-					PlasmaStroke(Sink, Laser, Arc, std::max(1.4f, Laser.m_OuterRadius * (Main ? 0.82f : 0.56f)), Palette.m_Halo.WithMultipliedAlpha(Alpha * (Main ? 0.42f : 0.28f)));
-					PlasmaStroke(Sink, Laser, Arc, std::max(0.75f, Laser.m_OuterRadius * (Main ? 0.30f : 0.20f)), Palette.m_HotCore.WithMultipliedAlpha(Alpha * (Main ? 0.78f : 0.52f)));
+					PlasmaStrokes(Sink, Laser, Arc, Strand == 0, Alpha);
 				}
 				break;
 			}
@@ -414,7 +425,7 @@ namespace qm_laser
 			case LASERTYPE_FREEZE:
 				if(Glow > 0.02f)
 				{
-					const float Pulsation = FreezePulsation(Laser.m_TicksHead);
+					const float Pulsation = Laser.m_FreezePulsation;
 					const float StarScale = Pulsation * (0.7f + 0.4f * Glow);
 					RadialGlow(Sink, Pos, 14.0f + 10.0f * Glow * Pulsation * 0.85f, Palette.m_Halo.WithMultipliedAlpha(0.38f * GlowOpacity));
 					DiamondStar(Sink, Pos, 13.0f * StarScale, 10.0f * StarScale, 1.6f, angle(Laser.m_Direction) + pi * 0.25f, Palette.m_HotCore.WithMultipliedAlpha(0.42f * GlowOpacity), 2);
@@ -446,6 +457,13 @@ namespace qm_laser
 		}
 	}
 
+	bool CanMatchPredictedWeapon(int NetObjType, const void *pData)
+	{
+		// FindMatch 不读取 EntityEx，只有原始 DDNet 武器激光可能返回 CLaser。
+		// 机关匹配即使命中也不能用于武器去重，省去逐束遍历同类实体链表。
+		return NetObjType == NETOBJTYPE_DDNETLASER && IsWeapon(static_cast<const CNetObj_DDNetLaser *>(pData)->m_Type);
+	}
+
 	SOpticalPalette DeriveOpticalPalette(ColorRGBA Outer, ColorRGBA Inner)
 	{
 		const float OuterMax = std::max({Outer.r, Outer.g, Outer.b});
@@ -470,10 +488,9 @@ namespace qm_laser
 		};
 	}
 
-	std::optional<SLaser> PrepareLaser(vec2 From, vec2 Pos, ColorRGBA Outer, ColorRGBA Inner, float TicksBody, float TicksHead, int TickSpeed, float VisibleFraction, int Type, SSettings Settings)
+	std::optional<SLaser> PrepareLaser(const SBeam &Beam, float TicksBody, int TickSpeed, float VisibleFraction, SSettings Settings)
 	{
-		const vec2 Delta = Pos - From;
-		const float Length = length(Delta);
+		const auto &[From, Pos, Outer, Inner, TicksHead, Type, Length] = Beam;
 		if(!std::isfinite(Length) || !IsFinite(Outer) || !IsFinite(Inner) ||
 			!std::isfinite(TicksBody) || !std::isfinite(TicksHead) || !std::isfinite(VisibleFraction) ||
 			!std::isfinite(Settings.m_Glow) || !std::isfinite(Settings.m_Size) || !std::isfinite(Settings.m_Opacity) ||
@@ -487,7 +504,7 @@ namespace qm_laser
 		Settings.m_PulseAmplitude = std::clamp(Settings.m_PulseAmplitude, 0.0f, 1.0f);
 		TicksBody = std::max(TicksBody, 0.0f);
 		VisibleFraction = std::clamp(VisibleFraction, 0.0f, 1.0f);
-		const vec2 Direction = Length > MIN_LENGTH ? Delta / Length : vec2(1, 0);
+		const vec2 Direction = Length > MIN_LENGTH ? (Pos - From) / Length : vec2(1, 0);
 		const double Time = TicksHead / std::max(1.0, static_cast<double>(TickSpeed));
 		const float Breath = 0.5f + 0.5f * static_cast<float>(std::sin(Time * 2.0 * pi * Settings.m_PulseSpeed));
 		const float WidthScale = VisibleFraction * Settings.m_Size * (1.0f + Settings.m_PulseAmplitude * 0.06f * (Breath - 0.5f));
@@ -502,7 +519,7 @@ namespace qm_laser
 			Length,
 			VisibleFraction,
 			TicksBody,
-			TicksHead,
+			Type == LASERTYPE_FREEZE ? FreezePulsation(TicksHead) : 1.0f,
 			Time,
 			std::max(0.8f, (Prism ? 5.6f : 6.0f) * WidthScale),
 			std::max(0.5f, (Prism ? 3.4f : 3.8f) * WidthScale),
@@ -585,6 +602,33 @@ namespace qm_laser
 					     }});
 		Batch.Finish();
 		Graphics.QuadsEnd();
+	}
+
+	void DrawRoundCaps(IGraphics &Graphics, vec2 From, vec2 Pos, float Radius, ColorRGBA Color)
+	{
+		constexpr int SEGMENTS = 16;
+		// 对齐 DrawCircle 的采样角和顶点顺序，末点也保留原始 2π 的浮点结果。
+		static const auto s_aDirections = [] {
+			std::array<vec2, SEGMENTS + 1> aDirections;
+			constexpr float Step = 2 * pi / SEGMENTS;
+			for(int i = 0; i <= SEGMENTS; ++i)
+				aDirections[i] = direction(i * Step);
+			return aDirections;
+		}();
+
+		// 同色两端共用径向偏移，先起点后终点，每个自由四边形覆盖两个扇区。
+		std::array<IGraphics::CFreeformItem, SEGMENTS> aCaps;
+		vec2 Previous = s_aDirections.front() * Radius;
+		for(int i = 0; i < SEGMENTS / 2; ++i)
+		{
+			const vec2 Middle = s_aDirections[2 * i + 1] * Radius;
+			const vec2 Next = s_aDirections[2 * i + 2] * Radius;
+			aCaps[i] = {From, From + Previous, From + Next, From + Middle};
+			aCaps[SEGMENTS / 2 + i] = {Pos, Pos + Previous, Pos + Next, Pos + Middle};
+			Previous = Next;
+		}
+		Graphics.SetColor(Color);
+		Graphics.QuadsDrawFreeform(aCaps.data(), SEGMENTS);
 	}
 
 	void DrawDraggerHead(IGraphics &Graphics, int ContainerIndex, int PulleyOffset, vec2 From, bool DrawPulley, float TicksHead, ColorRGBA OuterColor, ColorRGBA InnerColor)

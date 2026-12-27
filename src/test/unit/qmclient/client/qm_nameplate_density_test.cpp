@@ -28,6 +28,59 @@ TEST_F(CNameplateDensityTest, FirstContentAppearsEvenWithExhaustedBudget)
 	EXPECT_EQ(m_Density.Revision(), 1u);
 }
 
+TEST(QmNameplateDensityFrame, SmallTextCompensationKeepsTheNativeSamplingFloor)
+{
+	const SQmNameplateDensityFrame Frame(20.0f, 1600.0f, 800, 800.0f, false, false);
+	EXPECT_FLOAT_EQ(Frame.m_PixelsPerUnit, 0.5f);
+	EXPECT_FLOAT_EQ(Frame.m_ReferencePixels, 1.0f);
+	EXPECT_FLOAT_EQ(Frame.m_MinimumRatio, 0.5f);
+	EXPECT_FLOAT_EQ(Frame.m_RequestedRatio, 0.5625f);
+	const SQmNameplateDensityFrame LargerFont(24.0f, 1600.0f, 800, 800.0f, false, false);
+	EXPECT_FLOAT_EQ(LargerFont.m_RequestedRatio, 0.5f);
+}
+
+TEST(QmNameplateDensityFrame, SharedViewportKeepsSeparateRevisionsAndRecountsDeferredRows)
+{
+	CQmNameplateDensity First, Second;
+	int Budget = 0;
+	const auto Cost = [] { return 2; };
+	const SQmNameplateDensityFrame Far(24.0f, 2000.0f, 1000, 1000.0f, false, false);
+	ASSERT_TRUE(Far.Update(First, GRID, Cost, 1, Budget));
+	ASSERT_TRUE(Far.Update(Second, GRID, Cost, 1, Budget));
+	Budget = 1;
+	const SQmNameplateDensityFrame Zooming(24.0f, 1000.0f, 1000, 1000.0f, true, false);
+	EXPECT_FALSE(Zooming.Update(First, GRID, Cost, 1, Budget));
+	EXPECT_EQ(Budget, 1);
+	const SQmNameplateDensityFrame Near(24.0f, 1000.0f, 1000, 1000.0f, true, true);
+	ASSERT_TRUE(Near.Update(First, GRID, Cost, 1, Budget));
+	EXPECT_EQ(Budget, 0);
+	EXPECT_FALSE(Near.Update(Second, GRID, Cost, 1, Budget));
+	EXPECT_EQ(First.Revision(), 2u);
+	EXPECT_EQ(Second.Revision(), 1u);
+	// 待重建名牌本次已没有可见文字，允许零成本换档。
+	EXPECT_TRUE(Near.Update(Second, GRID, [] { return 0; }, 1, Budget));
+	EXPECT_EQ(Second.Ratio(), First.Ratio());
+	EXPECT_EQ(Second.Revision(), 2u);
+}
+
+TEST(QmNameplateDensityFrame, InvalidViewportPreservesThePreviousDensityAndBudget)
+{
+	CQmNameplateDensity Density;
+	int Budget = 1;
+	const SQmNameplateDensityFrame Initial(24.0f, 1000.0f, 1000, 1000.0f, false, false);
+	ASSERT_TRUE(Initial.Update(Density, GRID, [] { return 0; }, 1, Budget));
+	const float Ratio = Density.Ratio();
+	for(const auto &Frame : {SQmNameplateDensityFrame(24.0f, 0.0f, 1000, 1000.0f, false, false),
+		    SQmNameplateDensityFrame(24.0f, 500.0f, 1000, 0.0f, false, false),
+		    SQmNameplateDensityFrame(24.0f, 500.0f, 0, 1000.0f, false, false)})
+	{
+		EXPECT_FALSE(Frame.Update(Density, GRID, [] { return 1; }, 1, Budget));
+		EXPECT_EQ(Density.Ratio(), Ratio);
+		EXPECT_EQ(Density.Revision(), 1u);
+		EXPECT_EQ(Budget, 1);
+	}
+}
+
 TEST_F(CNameplateDensityTest, AnimationWithinSamplingHeadroomRetainsAllPartsAndStopCommitsOneRevision)
 {
 	ASSERT_TRUE(Update(1.0f));
