@@ -11,6 +11,7 @@
 #include <engine/demo.h>
 #include <engine/shared/protocol.h>
 
+#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -50,6 +51,8 @@ private:
 	// 借用操作对象，须覆盖记录器的使用期；nullptr 使用进程内默认操作。
 	CFileOperations *m_pFileOperations = nullptr;
 	bool m_WriteError = false;
+	// 只在预录过期时创建。下一次 Start/Reset 不继承上一次后台封口的错误。
+	std::shared_ptr<std::atomic<bool>> m_pDetachedWriteError;
 
 	IOHANDLE m_File = nullptr;
 	char m_aCurrentFilename[IO_MAX_PATH_LENGTH] = "";
@@ -88,6 +91,7 @@ public:
 	void Reset(CSnapshotDelta *pSnapshotDelta, bool NoMapData = false);
 
 	int Start(class IStorage *pStorage, const char *pFilename, const char *pNetversion, const char *pMap, const SHA256_DIGEST &Sha256, unsigned MapCrc, const char *pType, unsigned MapSize, unsigned char *pMapData, IOHANDLE MapFile, DEMOFUNC_FILTER pfnFilter, void *pUser);
+	std::unique_ptr<IDetachedStop> DetachExpiredPreparation(const char *pExpectedFilename) noexcept override;
 	int Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilename = "") override;
 
 	bool HasMarkers() const { return m_NumTimelineMarkers > 0; }
@@ -101,7 +105,7 @@ public:
 
 	bool IsRecording() const override { return m_File != nullptr; }
 	bool FlushForPlayback() override;
-	bool HasWriteError() const override { return m_WriteError; }
+	bool HasWriteError() const override { return m_WriteError || (m_pDetachedWriteError && m_pDetachedWriteError->load(std::memory_order_acquire)); }
 	const char *CurrentFilename() const override { return m_aCurrentFilename; }
 
 	int Length() const override { return (m_LastTickMarker - m_FirstTick) / SERVER_TICK_SPEED; }

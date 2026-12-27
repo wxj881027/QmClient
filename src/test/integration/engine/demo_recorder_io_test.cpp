@@ -519,6 +519,17 @@ TEST_F(DemoRecorderIoIntegration, StreamErrorAfterFullWriteRejectsStart)
 	ExpectClosedFailure();
 }
 
+TEST_F(DemoRecorderIoIntegration, ExpiredStopDoesNotRetainBorrowedFileOperations)
+{
+	ASSERT_EQ(Start(), 0);
+	EXPECT_FALSE(m_Recorder.DetachExpiredPreparation(SOURCE));
+	EXPECT_TRUE(m_Recorder.IsRecording());
+	m_Operations.Fail(COperations::CLOSE);
+	EXPECT_EQ(m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE), -1);
+	ExpectClosedFailure();
+	EXPECT_TRUE(m_pStorage->FileExists(SOURCE, IStorage::TYPE_SAVE));
+}
+
 TEST_F(DemoRecorderIoIntegration, CloseFailureCannotRenameToSuccessFile)
 {
 	ASSERT_EQ(Start(), 0);

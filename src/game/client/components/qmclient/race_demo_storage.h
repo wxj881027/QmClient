@@ -6,6 +6,7 @@
 #include <base/fs.h>
 #include <base/fs_path.h>
 
+#include <engine/demo.h>
 #include <engine/engine.h>
 #include <engine/shared/jobs.h>
 
@@ -22,34 +23,60 @@
 
 namespace qm_race_demo
 {
-	// 任务只持有已关闭的临时文件路径，不借用客户端、存储对象或录像器。
+	// 任务持有已核实的临时路径和可选的独占封口对象，不借用客户端、存储或原录像器。
 	class CExpiredRemovalJob final : public IJob
 	{
 		const std::string m_Path;
+		std::unique_ptr<IDemoRecorder::IDetachedStop> m_pStop;
 		std::once_flag m_Once;
-		bool m_Removed = false;
+		using EResult = IDemoRecorder::IDetachedStop::EResult;
+		EResult m_Result = EResult::FAILED;
 
-		void Run() override { Finish(); }
+		void Run() override { Finish(true); }
 
 	public:
 		explicit CExpiredRemovalJob(std::string Path) :
 			m_Path(std::move(Path)) {}
 
-		bool Finish()
+		// 只在任务入队前执行，成功后封口和删除由同一次 Finish 独占。
+		bool TryDetach(IDemoRecorder &Recorder, const char *pSource) noexcept
 		{
-			// 重进同图和退出可以接手还没调度的任务。队列稍后执行时不能再删除同名新录像。
-			std::call_once(m_Once, [this] {
+			m_pStop = Recorder.DetachExpiredPreparation(pSource);
+			return m_pStop != nullptr;
+		}
+
+		bool Detached() const { return m_pStop != nullptr; }
+
+		EResult Finish(bool AllowRetry = false)
+		{
+			// 主线程和工作线程只允许一个接手。返回时两边都已能读到本次结果。
+			std::call_once(m_Once, [this, AllowRetry] {
 				try
 				{
-					m_Removed = fs_remove(m_Path.c_str()) == 0;
+					if(m_pStop)
+						m_Result = m_pStop->FinishAndRemove(m_Path.c_str(), AllowRetry);
+					else if(fs_remove(m_Path.c_str()) == 0)
+						m_Result = EResult::REMOVED;
 				}
 				catch(...)
 				{
-					// 由主线程沿用原来的失败提示和重试间隔。
-					m_Removed = false;
+					m_Result = EResult::FAILED;
 				}
 			});
-			return m_Removed;
+			return m_Result;
+		}
+
+		// 仅在 Finish 返回 RETRY 后由主线程调用。新任务分配成功后再移交句柄。
+		std::shared_ptr<CExpiredRemovalJob> TakeRetry()
+		{
+			auto pRetry = std::make_shared<CExpiredRemovalJob>(m_Path);
+			pRetry->m_pStop = std::move(m_pStop);
+			return pRetry;
+		}
+
+		EResult FinishLastAttempt() noexcept
+		{
+			return m_pStop->FinishAndRemove(m_Path.c_str(), false);
 		}
 	};
 
@@ -164,6 +191,7 @@ namespace qm_race_demo
 		bool m_Busy = false;
 		bool m_ReportedFailure = false;
 		bool m_InvalidRecording = false;
+		unsigned m_TemporarySequence = 0;
 		std::chrono::nanoseconds m_NextAttempt{0};
 
 		template<typename TNotify>
@@ -211,6 +239,16 @@ namespace qm_race_demo
 		bool RemovingExpiredPreparation() const { return m_pExpiredRemoval && !m_Busy; }
 		bool CanStartCapture() const { return !m_Pending && !m_Busy; }
 
+		std::string TemporaryPath(const std::string &Directory, const char *pMap, int ProcessId) const
+		{
+			char aSuffix[64];
+			if(m_TemporarySequence == 0)
+				str_format(aSuffix, sizeof(aSuffix), "_tmp_%d.demo", ProcessId);
+			else
+				str_format(aSuffix, sizeof(aSuffix), "_tmp_%d_%u.demo", ProcessId, m_TemporarySequence);
+			return qmclient::media_paths::Join(Directory, std::string(pMap) + aSuffix);
+		}
+
 		// 首次停止时固定文件与命名上下文；复位或后续失败不能改写待处理录像。
 		bool Queue(const char *pSource, const char *pMap, const char *pPlayer, bool WithPlayer, int Time) noexcept
 		{
@@ -231,7 +269,7 @@ namespace qm_race_demo
 		}
 
 		template<typename TOperations, typename TStop, typename TProgress, typename TNotify>
-		EOutcome Try(std::chrono::nanoseconds Now, TOperations &Operations, const TStop &Stop, const TProgress &Progress, const TNotify &Notify, EAttempt Attempt = EAttempt::NORMAL, IEngine *pEngine = nullptr) noexcept
+		EOutcome Try(std::chrono::nanoseconds Now, TOperations &Operations, const TStop &Stop, const TProgress &Progress, const TNotify &Notify, EAttempt Attempt = EAttempt::NORMAL, IEngine *pEngine = nullptr, IDemoRecorder *pExpiringRecorder = nullptr) noexcept
 		{
 			if(!m_Pending)
 				return EOutcome::IDLE;
@@ -250,9 +288,43 @@ namespace qm_race_demo
 			try
 			{
 				const int Type = qmclient::media_paths::StorageType(Request.m_aSource);
+				const auto ScheduleNextAttempt = [&] {
+					const auto Interval = std::chrono::seconds(1);
+					m_NextAttempt = Now > std::chrono::nanoseconds::max() - Interval ? std::chrono::nanoseconds::max() : Now + Interval;
+				};
 				const auto FinishRemoval = [&] {
-					const bool Removed = m_pExpiredRemoval->Finish();
+					using EResult = IDemoRecorder::IDetachedStop::EResult;
+					auto Result = m_pExpiredRemoval->Finish();
+					if(Result == EResult::RETRY && Attempt == EAttempt::NORMAL && pEngine)
+					{
+						if(Now < m_NextAttempt)
+							return EOutcome::DEFERRED;
+						ScheduleNextAttempt();
+						try
+						{
+							m_pExpiredRemoval = m_pExpiredRemoval->TakeRetry();
+							if(pEngine->TryAddJob(m_pExpiredRemoval))
+								return EOutcome::DEFERRED;
+						}
+						catch(...)
+						{
+							// 分配失败时旧任务还持有句柄。入队后抛出时与工作线程共用新任务。
+						}
+						Result = m_pExpiredRemoval->Finish();
+					}
+					if(Result == EResult::RETRY)
+						Result = m_pExpiredRemoval->FinishLastAttempt();
+					const bool Removed = Result == EResult::REMOVED;
+					const bool HadRecorder = m_pExpiredRemoval->Detached();
 					m_pExpiredRemoval.reset();
+					if(HadRecorder && !Removed)
+					{
+						// 封口后不能再核对文件身份。保留原文件，本进程后续录制换用新临时名。
+						++m_TemporarySequence;
+						m_Pending = false;
+						ReportOnce(Notify, true);
+						return EOutcome::DISCARDED_CLEANUP_FAILED;
+					}
 					if(Removed || Operations.DestinationAvailable(Request.m_aSource, Type))
 					{
 						m_Pending = false;
@@ -264,34 +336,50 @@ namespace qm_race_demo
 				if(m_pExpiredRemoval)
 				{
 					const EOutcome Result = FinishRemoval();
-					if(Result == EOutcome::DISCARDED || (!Force && Now < m_NextAttempt))
+					if(Result != EOutcome::RETRY || (!Force && Now < m_NextAttempt))
 						return Result;
 				}
-				const auto Interval = std::chrono::seconds(1);
-				m_NextAttempt = Now > std::chrono::nanoseconds::max() - Interval ? std::chrono::nanoseconds::max() : Now + Interval;
-				const CStopResult StopResult = Stop();
-				m_InvalidRecording |= !StopResult.m_ValidRecording;
-				if(!StopResult.m_Stopped)
+				ScheduleNextAttempt();
+				std::shared_ptr<CExpiredRemovalJob> pRemoval;
+				if(Attempt == EAttempt::EXPIRED_PREPARATION && Request.m_Time <= 0 && pEngine)
 				{
-					ReportOnce(Notify, false);
-					return EOutcome::RETRY;
+					try
+					{
+						pRemoval = Operations.PrepareExpiredRemoval(Request.m_aSource, Type);
+					}
+					catch(...)
+					{
+						// 路径检查或任务分配失败，录像器仍拥有文件。
+					}
+				}
+
+				const bool Detached = pRemoval && Request.m_Time == -1 && pExpiringRecorder &&
+						      pRemoval->TryDetach(*pExpiringRecorder, Request.m_aSource);
+				if(!Detached)
+				{
+					const CStopResult StopResult = Stop();
+					m_InvalidRecording |= !StopResult.m_ValidRecording;
+					if(!StopResult.m_Stopped)
+					{
+						ReportOnce(Notify, false);
+						return EOutcome::RETRY;
+					}
 				}
 				if(Request.m_Time <= 0)
 				{
-					if(Attempt == EAttempt::EXPIRED_PREPARATION && pEngine)
+					if(pRemoval)
 					{
+						m_pExpiredRemoval = std::move(pRemoval);
 						try
 						{
-							m_pExpiredRemoval = Operations.PrepareExpiredRemoval(Request.m_aSource, Type);
-							if(m_pExpiredRemoval && pEngine->TryAddJob(m_pExpiredRemoval))
+							if(pEngine->TryAddJob(m_pExpiredRemoval))
 								return EOutcome::DEFERRED;
 						}
 						catch(...)
 						{
 							// 可能已入队，接手同一任务，不能另开一次删除。
 						}
-						if(m_pExpiredRemoval)
-							return FinishRemoval();
+						return FinishRemoval();
 					}
 					if(!Operations.Remove(Request.m_aSource, Type))
 					{

@@ -1,6 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include <base/bytes.h>
+#include <base/fs.h>
 #include <base/fs_path.h>
 #include <base/log.h>
 #include <base/math.h>
@@ -114,6 +115,7 @@ void CDemoRecorder::Reset(CSnapshotDelta *pSnapshotDelta, bool NoMapData)
 	dbg_assert(!m_File, "Demo recorder must be stopped before resetting");
 	m_pStorage = nullptr;
 	m_WriteError = false;
+	m_pDetachedWriteError.reset();
 	m_aCurrentFilename[0] = '\0';
 	m_LastTickMarker = -1;
 	m_LastKeyFrame = -1;
@@ -140,6 +142,7 @@ try
 	auto pBuffers = std::make_unique<CRecordingBuffers>();
 	m_pStorage = pStorage;
 	m_WriteError = false;
+	m_pDetachedWriteError.reset();
 
 	if(!str_valid_filename(fs_filename(pFilename)))
 	{
@@ -591,6 +594,95 @@ demo_output::CCapturedSource::~CCapturedSource() noexcept
 	catch(...)
 	{
 	}
+}
+
+std::unique_ptr<IDemoRecorder::IDetachedStop> CDemoRecorder::DetachExpiredPreparation(const char *pExpectedFilename) noexcept
+{
+	// 外部文件操作对象只借用到当前录像器，不能交给后台任务。
+	if(!m_File || m_pFileOperations || !pExpectedFilename || str_comp(m_aCurrentFilename, pExpectedFilename) != 0)
+		return nullptr;
+
+	class CDetachedStop final : public IDetachedStop
+	{
+	public:
+		CDemoRecorder m_Recorder;
+		std::shared_ptr<std::atomic<bool>> m_pError = std::make_shared<std::atomic<bool>>(false);
+
+		~CDetachedStop() override { Close(); }
+
+		EResult FinishAndRemove(const char *pAbsolutePath, bool AllowRetry) noexcept override
+		{
+			if(!m_Recorder.IsRecording())
+				return EResult::FAILED;
+
+			// 接管前若只是暂时无法改名，仍可用原句柄复核。接管后不再按原名重试。
+			demo_output::CCapturedSource Source;
+			try
+			{
+				const bool ValidPath = pAbsolutePath && pAbsolutePath[0] && !fs_is_relative_path(pAbsolutePath);
+				const bool Claimed = ValidPath && Source.Claim(m_Recorder.m_File, pAbsolutePath);
+				if(!Claimed && ValidPath && AllowRetry && IsCapturedFile(m_Recorder.m_File, pAbsolutePath))
+				{
+					// 清理仍沿用每秒重试的节奏。保留原句柄用于核实身份，释放后续不会用到的编码缓存。
+					m_Recorder.m_pBuffers.reset();
+					return EResult::RETRY;
+				}
+				Close();
+				if(!Claimed || fs_remove(Source.Filename()) != 0)
+					return EResult::FAILED;
+				Source.Removed();
+				return EResult::REMOVED;
+			}
+			catch(...)
+			{
+				Close();
+				return EResult::FAILED;
+			}
+		}
+
+	private:
+		void Close() noexcept
+		{
+			if(!m_Recorder.IsRecording())
+				return;
+			try
+			{
+				// 空目标只回写原有文件头、时间线并关闭，不访问存储层或发布文件。
+				m_Recorder.Stop(IDemoRecorder::EStopMode::KEEP_FILE);
+			}
+			catch(...)
+			{
+				if(m_Recorder.IsRecording())
+				{
+					io_close(std::exchange(m_Recorder.m_File, nullptr));
+					m_Recorder.MarkWriteError();
+				}
+			}
+			m_pError->store(m_Recorder.HasWriteError(), std::memory_order_release);
+		}
+	};
+
+	std::unique_ptr<CDetachedStop> pStop;
+	try
+	{
+		pStop = std::make_unique<CDetachedStop>();
+	}
+	catch(...)
+	{
+		return nullptr;
+	}
+	// 分配完成后只转移封口所需的录制状态，不转移客户端、地图或回调的借用指针。
+	auto &Recorder = pStop->m_Recorder;
+	Recorder.m_FirstTick = m_FirstTick;
+	Recorder.m_LastTickMarker = m_LastTickMarker;
+	Recorder.m_NumTimelineMarkers = m_NumTimelineMarkers;
+	std::copy_n(m_aTimelineMarkers, m_NumTimelineMarkers, Recorder.m_aTimelineMarkers);
+	str_copy(Recorder.m_aCurrentFilename, m_aCurrentFilename);
+	Recorder.m_WriteError = m_WriteError;
+	m_pDetachedWriteError = pStop->m_pError;
+	Recorder.m_pBuffers = std::move(m_pBuffers);
+	Recorder.m_File = std::exchange(m_File, nullptr);
+	return pStop;
 }
 
 int CDemoRecorder::Stop(IDemoRecorder::EStopMode Mode, const char *pTargetFilename)

@@ -31,9 +31,7 @@ void CRaceDemo::GetPath(char *pBuf, int Size) const
 {
 	const char *pMap = Client()->GetCurrentMap();
 	const std::string Directory = qmclient::media_paths::Resolve(Storage(), g_Config, ms_pRaceDemoDir);
-	char aName[IO_MAX_PATH_LENGTH];
-	str_format(aName, sizeof(aName), "%s_tmp_%d.demo", pMap, pid());
-	const std::string Path = qmclient::media_paths::Join(Directory, aName);
+	const std::string Path = m_Finalizer.TemporaryPath(Directory, pMap, pid());
 	str_copy(pBuf, Path.size() < static_cast<size_t>(Size) ? Path.c_str() : "", Size);
 }
 
@@ -258,7 +256,9 @@ void CRaceDemo::FinishPending(EAttempt Attempt) noexcept
 			GameClient()->m_Menus.RenderLoading(Localize("Loading race demo files"), "", 0);
 	};
 	const auto Notify = [this](bool AfterCommit) { ReportSaveFailure(AfterCommit); };
-	m_Finalizer.Try(StartedAt, Operations, Stop, Progress, Notify, Attempt, Attempt == EAttempt::EXPIRED_PREPARATION ? Engine() : nullptr);
+	const bool Expired = Attempt == EAttempt::EXPIRED_PREPARATION;
+	const bool QueueRemoval = Expired || (Attempt == EAttempt::NORMAL && m_Finalizer.RemovingExpiredPreparation());
+	m_Finalizer.Try(StartedAt, Operations, Stop, Progress, Notify, Attempt, QueueRemoval ? Engine() : nullptr, Expired ? m_pRecorder : nullptr);
 	if(!m_Finalizer.Pending())
 		m_pRecorder = nullptr;
 }
