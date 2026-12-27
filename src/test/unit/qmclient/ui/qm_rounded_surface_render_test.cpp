@@ -505,8 +505,9 @@ TEST(QmRoundedSurfaceRender, AnimatedSurfaceKeepsSubpixelMotionInBothBackends)
 		}
 		else
 		{
-			// 右直边处于两个物理像素之间，羽化覆盖率随距离连续变化。
-			EXPECT_NEAR(Graphics.Sample(vec2(30.55f, 10)).a, 0.75f, 0.001f);
+			// 几何回退的圆角过渡带与 SDF 同口径：以边界为中心、宽 0.75 物理像素。
+			// 右直边在 30.3，采样点 30.55 位于外侧 0.25px，覆盖率约 0.17。
+			EXPECT_NEAR(Graphics.Sample(vec2(30.55f, 10)).a, 1.0f - (0.25f + 0.375f) / 0.75f, 0.001f);
 			EXPECT_EQ(Graphics.m_AntialiasDraws, 0);
 		}
 	}
@@ -519,5 +520,5 @@ TEST_F(CQmRoundedSurfaceRender, SubpixelFallbackKeepsTranslucentFillSeparateFrom
 	const ColorRGBA Border(0.9f, 0.1f, 0.2f, 0.6f);
 	DrawRoundedSurface(&m_Graphics, {0.1f, 0.1f, 30.2f, 20.2f}, Fill, Border, m_Params);
 	ExpectColor(m_Graphics.Sample(vec2(8, 9)), Fill);
-	ExpectColor(m_Graphics.Sample(vec2(30, 9)), Border);
+	ExpectColor(m_Graphics.Sample(vec2(29, 9)), Border);
 }

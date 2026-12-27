@@ -50,11 +50,15 @@ inline float QmEffectiveCapsuleSeam()
 
 // 普通 UI 圆角必须走 DrawRoundedSurface / CUIRect::Draw 公共路径。
 // 旧直绘路径仅允许用于高频 HUD/聊天/名牌/观战/统计板渲染。
+// 圆角边缘覆盖率过渡带宽度（物理像素）：线性近似 SDF smoothstep 的等效宽度，
+// 且保证像素中心落在过渡带内满覆盖区域，避免贴边行缺模糊。
+inline constexpr float ROUNDED_SURFACE_EDGE_FEATHER = 0.75f;
 struct SRoundedSurfaceParams
 {
 	float m_Radius = 0.0f;
 	float m_BorderWidth = 0.0f;
-	float m_PixelSize = 0.0001f;
+	// 未显式给像素尺寸时按当前屏幕映射求物理像素大小；0.0001f 只作为最终下限兜底。
+	float m_PixelSize = 0.0f;
 	int m_Corners = IGraphics::CORNER_ALL;
 	// SDF 边框默认取单色 BorderColor；置位后边框改为沿用填充的渐变，
 	// 用于彩虹描边这类需要沿边框逐像素取色的效果。几何回退路径忽略此项。

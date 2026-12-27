@@ -1455,7 +1455,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	struct SMaskKey
 	{
 		vec2 m_Position, m_Size, m_TexTL, m_TexBR;
-		float m_Inset, m_CornerAmount, m_EdgeFeather;
+		float m_Inset, m_CornerAmount, m_EdgeFeather, m_CornerSeam;
+		bool m_EdgeFeatherCentered;
 		int m_CornerCurve;
 		uint8_t m_Alpha;
 

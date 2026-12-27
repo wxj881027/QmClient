@@ -1096,7 +1096,6 @@ void CHud::ResetHudContainers()
 		TextRender()->DeleteTextContainer(ScoreInfo.m_OptionalNameTextContainerIndex);
 		TextRender()->DeleteTextContainer(ScoreInfo.m_TextRankContainerIndex);
 		TextRender()->DeleteTextContainer(ScoreInfo.m_TextScoreContainerIndex);
-		Graphics()->DeleteQuadContainer(ScoreInfo.m_RoundRectQuadContainerIndex);
 
 		ScoreInfo.Reset();
 	}
@@ -1409,8 +1408,6 @@ void CHud::RenderScoreHud()
 			bool RecreateRect = ForceScoreInfoInit;
 			for(int t = 0; t < 2; t++)
 			{
-				if(m_aScoreInfo[t].m_RoundRectCorners != ScoreHudCorners)
-					RecreateRect = true;
 				aRecreateTeamScore[t] = str_comp(aScoreTeam[t], m_aScoreInfo[t].m_aScoreText) != 0 ||
 							SScoreInfo::NeedsTextContainer(m_aScoreInfo[t].m_TextScoreContainerIndex, aScoreTeam[t]);
 				if(aRecreateTeamScore[t])
@@ -1430,24 +1427,9 @@ void CHud::RenderScoreHud()
 			{
 				const CUIRect TeamBox = QmScoreHudTeamBoxRect(m_Width, StartY + t * 20, ScoreWidthMax, ImageSize, ScoreSingleBoxHeight);
 				// draw box
-				if(RecreateRect)
-				{
-					Graphics()->DeleteQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex);
-
-					if(t == 0)
-						Graphics()->SetColor(0.975f, 0.17f, 0.17f, 0.3f);
-					else
-						Graphics()->SetColor(0.17f, 0.46f, 0.975f, 0.3f);
-					m_aScoreInfo[t].m_RoundRectQuadContainerIndex = Graphics()->CreateRectQuadContainer(TeamBox.x, TeamBox.y, TeamBox.w, TeamBox.h, 5.0f, ScoreHudCorners);
-					m_aScoreInfo[t].m_RoundRectCorners = ScoreHudCorners;
-				}
-				if(m_aScoreInfo[t].m_RoundRectQuadContainerIndex != -1)
-				{
-					Ui()->RenderGaussianBlur({TeamBox.x, TeamBox.y, TeamBox.w, TeamBox.h}, 1.0f, ScoreHudCorners, 5.0f);
-					Graphics()->TextureClear();
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-					Graphics()->RenderQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex, -1);
-				}
+				const ColorRGBA TeamBoxColor = t == 0 ? ColorRGBA(0.975f, 0.17f, 0.17f, 0.3f) : ColorRGBA(0.17f, 0.46f, 0.975f, 0.3f);
+				Ui()->RenderGaussianBlur({TeamBox.x, TeamBox.y, TeamBox.w, TeamBox.h}, 1.0f, ScoreHudCorners, 5.0f);
+				DrawRoundedSurface(Ui(), TeamBox, TeamBoxColor, ColorRGBA(), 5.0f, 0.0f, ScoreHudCorners);
 
 				// draw score
 				if(aRecreateTeamScore[t])
@@ -1564,8 +1546,6 @@ void CHud::RenderScoreHud()
 			bool RecreateRect = ForceScoreInfoInit;
 			for(int t = 0; t < 2; t++)
 			{
-				if(m_aScoreInfo[t].m_RoundRectCorners != ScoreHudCorners)
-					RecreateRect = true;
 				if(RecreateScores)
 				{
 					m_aScoreInfo[t].m_ScoreTextWidth = TextRender()->TextWidth(14.0f, aScore[t], -1, -1.0f);
@@ -1611,24 +1591,10 @@ void CHud::RenderScoreHud()
 			for(int t = 0; t < 2; t++)
 			{
 				// draw box
-				if(RecreateRect)
-				{
-					Graphics()->DeleteQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex);
-
-					if(t == Local)
-						Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.25f);
-					else
-						Graphics()->SetColor(0.0f, 0.0f, 0.0f, 0.25f);
-					m_aScoreInfo[t].m_RoundRectQuadContainerIndex = Graphics()->CreateRectQuadContainer(ScoreLayout.m_BoxLeft, StartY + t * 20, ScoreLayout.m_BoxWidth, ScoreSingleBoxHeight, 5.0f, ScoreHudCorners);
-					m_aScoreInfo[t].m_RoundRectCorners = ScoreHudCorners;
-				}
-				if(m_aScoreInfo[t].m_RoundRectQuadContainerIndex != -1)
-				{
-					Ui()->RenderGaussianBlur({ScoreLayout.m_BoxLeft, StartY + t * 20, ScoreLayout.m_BoxWidth, ScoreSingleBoxHeight}, 1.0f, ScoreHudCorners, 5.0f);
-					Graphics()->TextureClear();
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-					Graphics()->RenderQuadContainer(m_aScoreInfo[t].m_RoundRectQuadContainerIndex, -1);
-				}
+				const CUIRect ScoreBox{ScoreLayout.m_BoxLeft, StartY + t * 20, ScoreLayout.m_BoxWidth, ScoreSingleBoxHeight};
+				const ColorRGBA ScoreBoxColor = t == Local ? ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f) : ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f);
+				Ui()->RenderGaussianBlur(ScoreBox, 1.0f, ScoreHudCorners, 5.0f);
+				DrawRoundedSurface(Ui(), ScoreBox, ScoreBoxColor, ColorRGBA(), 5.0f, 0.0f, ScoreHudCorners);
 
 				if(RecreateScores)
 				{
@@ -6473,7 +6439,7 @@ void CHud::RenderMovementInformation()
 	// 世界背景直接透过文字，和旁边已经模糊过的 HUD 面板不是同一种玻璃。整块先模糊再铺底：
 	// 岛内所有行共用同一个矩形，避免上半模糊、下半清晰的分缝。
 	Ui()->RenderGaussianBlur({StartX, StartY, BoxWidth, BoxHeight}, 1.0f, HudEditorScope.m_Corners, ui_token::radius::BASE);
-	Graphics()->DrawRect(StartX, StartY, BoxWidth, BoxHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), HudEditorScope.m_Corners, ui_token::radius::BASE);
+	DrawRoundedSurface(Ui(), CUIRect{StartX, StartY, BoxWidth, BoxHeight}, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), ColorRGBA(), ui_token::radius::BASE, 0.0f, HudEditorScope.m_Corners);
 
 	// 标签和按键状态通常会连续多帧保持不变。拖动与彩虹变色时不缓存逐帧不同的文字。
 	const ITextRender::CScopedDrawCache MovementTextCache(*TextRender(), !GameClient()->m_HudEditor.IsActive() && !(g_Config.m_ClHudRainbowColors && (ShowStats || ShowKeyStatus)));

@@ -1029,15 +1029,17 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		return;
 	}
 	Graphics()->EndRenderTarget();
+	// 与预览底板共用同一份像素对齐几何，避免 target floor/ceil 与底板 round 相差最多 1px。
+	const SRoundedRectGeometry Geometry = ResolveRoundedRectGeometry(Rect.x, Rect.y, Rect.w, Rect.h, Radius, PixelSize);
 	IGraphics::SRenderTargetDrawParams Draw;
-	// 与目标像素尺寸一一对应地贴齐屏幕像素，向左上取整覆盖布局框；外层公共裁剪负责收边。
-	Draw.m_X = std::floor(Rect.x / PixelSize) * PixelSize;
-	Draw.m_Y = std::floor(Rect.y / PixelSize) * PixelSize;
-	Draw.m_W = float(std::max(1, m_TeeDrownTargetWidth)) * PixelSize;
-	Draw.m_H = float(std::max(1, m_TeeDrownTargetHeight)) * PixelSize;
-	Draw.m_Rounding = Radius;
+	Draw.m_X = Geometry.m_X;
+	Draw.m_Y = Geometry.m_Y;
+	Draw.m_W = Geometry.m_W;
+	Draw.m_H = Geometry.m_H;
+	Draw.m_Rounding = Geometry.m_Rounding;
 	Draw.m_Corners = IGraphics::CORNER_ALL;
-	Draw.m_EdgeFeather = PixelSize * 1.25f;
+	Draw.m_EdgeFeather = PixelSize * ROUNDED_SURFACE_EDGE_FEATHER;
+	Draw.m_EdgeFeatherCentered = true;
 	Draw.m_NativeTextureCoordinates = true;
 	Draw.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 	Draw.m_CornerCurve = static_cast<float>(g_Config.m_QmUiCornerCurve);

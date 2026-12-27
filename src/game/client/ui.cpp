@@ -302,7 +302,6 @@ void CUIElement::SUIElementRect::Draw(const CUIRect *pRect, ColorRGBA Color, int
 		SRoundedSurfaceParams Params;
 		Params.m_Radius = Rounding;
 		Params.m_Corners = Corners;
-		Params.m_PixelSize = 0.0001f;
 		DrawRoundedSurface(m_pParent->Ui(), *pRect, Color, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), Params);
 		return;
 	}
@@ -1060,6 +1059,12 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	// 面板盖住的模糊背景（看起来像一条细白线，且随亚像素位置在上/下边之间跳）。
 	const float MaskPixelSize = std::max(std::abs(MappedWidth) / std::max((float)Graphics()->ScreenWidth(), 1.0f), 0.0001f);
 	const SRoundedRectGeometry MaskGeometry = ResolveRoundedRectGeometry(Rect.x, Rect.y, Rect.w, Rect.h, Rounding, MaskPixelSize);
+	// 掩码是硬边多边形，而面板走 SDF 抗锯齿。半透明表面在圆角边缘的覆盖率小于 1 时，
+	// 硬掩码会把模糊背景整块铺出来，盖住本应渐隐的填充，形成一圈亮白/毛边。
+	// 圆形/圆角掩码接管羽化时，把羽化带以 SDF 边缘为中心；无圆角或零圆角掩码不进入
+	// 羽化分支，保持原几何，否则硬边掩码会比面板大一圈。裁剪仍保持原矩形，模糊不会溢出。
+	const bool UseEdgeFeather = Corners != IGraphics::CORNER_NONE && MaskGeometry.m_Rounding > 0.0f;
+	const float MaskFeather = UseEdgeFeather ? MaskPixelSize * ROUNDED_SURFACE_EDGE_FEATHER : 0.0f;
 	const CUIRect MaskRect{MaskGeometry.m_X, MaskGeometry.m_Y, MaskGeometry.m_W, MaskGeometry.m_H};
 	IGraphics::SRenderTargetDrawParams DrawParams;
 	DrawParams.m_X = MaskRect.x;
@@ -1069,10 +1074,8 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	DrawParams.m_Alpha = std::clamp(Alpha, 0.0f, 1.0f);
 	DrawParams.m_Corners = Corners;
 	DrawParams.m_Rounding = MaskGeometry.m_Rounding;
-	// 掩码是硬边多边形，而面板走 SDF 抗锯齿。半透明表面在圆角边缘的覆盖率小于 1 时，
-	// 硬掩码会把模糊背景整块铺出来，盖住本应渐隐的填充，形成一圈亮白/毛边；向内羽化
-	// 一物理像素让掩码边缘同步淡出，和离屏卡片贴回时的边缘羽化保持同一口径。
-	DrawParams.m_EdgeFeather = MaskPixelSize * 1.25f;
+	DrawParams.m_EdgeFeather = MaskFeather;
+	DrawParams.m_EdgeFeatherCentered = UseEdgeFeather;
 	// 模糊掩码跟着面板用的是同一条圆角曲线，否则角上会漏出没模糊的边。
 	DrawParams.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 	DrawParams.m_CornerCurve = (float)g_Config.m_QmUiCornerCurve;
