@@ -207,6 +207,16 @@
 			"note": "图像→视觉效果的主题下拉（默认/自定义）就地维护，不绑定标准配置行"
 		},
 		{
+			"name": "qm_motion_probe",
+			"category": "console-only",
+			"note": "运动与呈现诊断，默认关闭，仅本次进程采样"
+		},
+		{
+			"name": "qm_input_latency_probe",
+			"category": "console-only",
+			"note": "输入到呈现诊断，默认关闭，仅本次进程采样"
+		},
+		{
 			"name": "qm_tracy",
 			"category": "console-only",
 			"note": "Tracy 标记运行时开关（构建期 QMCLIENT_ENABLE_TRACY 决定链接），按设计无设置页入口，只通过控制台修改"

@@ -1,0 +1,179 @@
+#include "smoothness_probe.h"
+
+#include <base/log.h>
+#include <base/system.h>
+
+#include <engine/client.h>
+#include <engine/graphics.h>
+
+#include <SDL3/SDL_timer.h>
+
+#include <fstream>
+#include <iomanip>
+#include <locale>
+
+namespace qm_smoothness
+{
+	namespace
+	{
+		struct STee
+		{
+			int m_Id = -1;
+			int m_Path = 0;
+			vec2 m_Pos = vec2(0, 0);
+			vec2 m_Vel = vec2(0, 0);
+			bool m_Ground = false;
+		};
+
+		struct SFrame
+		{
+			uint64_t m_Frame;
+			int64_t m_RenderNs;
+			int64_t m_RenderRealNs;
+			uint64_t m_RenderCounter;
+			int64_t m_SwapNs;
+			SPresent m_Present;
+			int m_State;
+			bool m_Focused;
+			bool m_Motion;
+			bool m_Input;
+			int m_Dummy;
+			int m_GameTick;
+			int m_PredTick;
+			float m_Intra;
+			float m_PredIntra;
+			float m_SincePrev;
+			float m_FrameTime;
+			vec2 m_Center = vec2(0, 0);
+			vec2 m_Origin = vec2(0, 0);
+			vec2 m_Scale = vec2(0, 0);
+			STee m_Local;
+			STee m_Other;
+			int m_Direction;
+			int64_t m_KeyNs;
+			int64_t m_MouseNs;
+		};
+
+		using CFrames = CRing<SFrame, 131072>;
+		std::unique_ptr<CFrames> s_pFrames;
+		SFrame *s_pFrame = nullptr;
+		uint64_t s_Frequency = 0;
+	}
+
+	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, bool Input)
+	{
+		if(!s_pFrames)
+		{
+			s_pFrames = std::make_unique<CFrames>();
+			s_Frequency = SDL_GetPerformanceFrequency();
+			log_info("qm/probe", "physical=%dx%d refresh=%d counter_hz=%llu", Graphics.ScreenWidth(), Graphics.ScreenHeight(), Graphics.ScreenRefreshRate(), (unsigned long long)s_Frequency);
+		}
+		SFrame &Row = s_pFrames->Append();
+		s_pFrame = &Row;
+		Row.m_Frame = s_pFrames->Written();
+		Row.m_RenderNs = time_get();
+		Row.m_RenderRealNs = time_get_impl();
+		Row.m_RenderCounter = SDL_GetPerformanceCounter();
+		Row.m_State = Client.State();
+		Row.m_Focused = Graphics.WindowActive() != 0;
+		Row.m_Motion = Motion;
+		Row.m_Input = Input;
+		Row.m_Dummy = Dummy;
+		Row.m_GameTick = Client.GameTick(Dummy);
+		Row.m_PredTick = Client.PredGameTick(Dummy);
+		Row.m_Intra = Client.IntraGameTick(Dummy);
+		Row.m_PredIntra = Client.PredIntraGameTick(Dummy);
+		Row.m_SincePrev = Client.IntraGameTickSincePrev(Dummy);
+		Row.m_FrameTime = Client.RenderFrameTime();
+		if(!Input || !Row.m_Focused || Row.m_State != IClient::STATE_ONLINE)
+			g_Input.Reset();
+	}
+
+	void Camera(vec2 Center)
+	{
+		if(s_pFrame && s_pFrame->m_Motion)
+			s_pFrame->m_Center = Center;
+	}
+
+	void Player(IGraphics &Graphics, int Id, bool Local, bool Predicted, bool Snapshot, vec2 Position, vec2 Velocity, bool Ground, int Direction)
+	{
+		if(!s_pFrame)
+			return;
+		SFrame &Row = *s_pFrame;
+		if(Local && Row.m_Input && Row.m_Focused && Row.m_State == IClient::STATE_ONLINE)
+		{
+			Row.m_Direction = Direction;
+			Row.m_KeyNs = g_Input.DrawPlayer(Row.m_Dummy, Direction, time_get_impl());
+		}
+		if(!Row.m_Motion || (!Local && Row.m_Other.m_Id >= 0 && (Row.m_Other.m_Path == 1 || !Snapshot)))
+			return;
+		const CScreenRect Screen = Graphics.GetScreen();
+		if(!Screen.Inside(Position) || Screen.Width() <= 0 || Screen.Height() <= 0)
+			return;
+		Row.m_Origin = Screen.m_TopLeft;
+		Row.m_Scale = vec2(Graphics.ScreenWidth() / Screen.Width(), Graphics.ScreenHeight() / Screen.Height());
+		// 1 为快照插值，2 为预测，3 为其他路径（如旁观插值），空槽用 -1 标识。
+		(Local ? Row.m_Local : Row.m_Other) = {Id, Snapshot ? 1 : Predicted ? 2 :
+										      3,
+			Position, Velocity, Ground};
+	}
+
+	void Cursor(int Dummy)
+	{
+		if(s_pFrame && s_pFrame->m_Input)
+			s_pFrame->m_MouseNs = g_Input.DrawCursor(Dummy);
+	}
+
+	void ArmSwap()
+	{
+		g_pPresent = &s_pFrame->m_Present;
+	}
+
+	void End()
+	{
+		s_pFrame->m_SwapNs = time_get_impl();
+		g_Input.Mouse(-1, 0);
+		s_pFrame = nullptr;
+		g_pPresent = nullptr;
+	}
+
+	void Flush()
+	{
+		// 此时图形线程已经退出。两个命令缓冲和帧尾缓冲只借用在途帧的固定槽位。
+		if(!s_pFrames)
+			return;
+		const auto pFrames = std::move(s_pFrames);
+		char aPath[128];
+		str_format(aPath, sizeof(aPath), "tmp/qm_smoothness_%llu.csv", (unsigned long long)pFrames->At(0).m_RenderCounter);
+		if(fs_makedir("tmp") < 0)
+		{
+			log_error("qm/probe", "Cannot create tmp/");
+			return;
+		}
+		std::ofstream File(aPath);
+		File.imbue(std::locale::classic());
+		File << std::setprecision(9)
+		     << "frame,render_ns,render_real_ns,render_qpc,swap_ns,present_begin_qpc,present_end_qpc,present_ns,present_ok,counter_hz,state,focused,motion,input,dummy,"
+			"game_tick,pred_tick,intra,pred_intra,intra_since_prev,render_frame_s,camera_x,camera_y,origin_x,origin_y,scale_x,scale_y,"
+			"local_id,local_path,local_x,local_y,local_vx,local_vy,local_ground,other_id,other_path,other_x,other_y,other_vx,other_vy,other_ground,"
+			"direction,key_ns,mouse_read_ns\n";
+		for(size_t i = 0; i < pFrames->Size(); ++i)
+		{
+			const auto &R = pFrames->At(i);
+			const auto &P = R.m_Present;
+			File << R.m_Frame << ',' << R.m_RenderNs << ',' << R.m_RenderRealNs << ',' << R.m_RenderCounter << ',' << R.m_SwapNs << ','
+			     << P.m_BeginCounter << ',' << P.m_EndCounter << ',' << P.m_ReturnNs << ',' << P.m_Success << ',' << s_Frequency << ','
+			     << R.m_State << ',' << R.m_Focused << ',' << R.m_Motion << ',' << R.m_Input << ',' << R.m_Dummy << ','
+			     << R.m_GameTick << ',' << R.m_PredTick << ',' << R.m_Intra << ',' << R.m_PredIntra << ',' << R.m_SincePrev << ',' << R.m_FrameTime << ','
+			     << R.m_Center.x << ',' << R.m_Center.y << ',' << R.m_Origin.x << ',' << R.m_Origin.y << ',' << R.m_Scale.x << ',' << R.m_Scale.y;
+			for(const STee *pTee : {&R.m_Local, &R.m_Other})
+				File << ',' << pTee->m_Id << ',' << pTee->m_Path << ',' << pTee->m_Pos.x << ',' << pTee->m_Pos.y << ',' << pTee->m_Vel.x << ',' << pTee->m_Vel.y << ',' << pTee->m_Ground;
+			File << ',' << R.m_Direction << ',' << R.m_KeyNs << ',' << R.m_MouseNs << '\n';
+		}
+		File.close();
+		if(!File)
+			log_error("qm/probe", "Failed writing %s", aPath);
+		else
+			log_info("qm/probe", "%s frames=%d overwritten=%llu", aPath, (int)pFrames->Size(), (unsigned long long)(pFrames->Written() - pFrames->Size()));
+	}
+}

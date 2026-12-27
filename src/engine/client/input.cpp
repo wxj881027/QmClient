@@ -19,6 +19,7 @@
 #include <engine/shared/qm_ime_policy.h>
 
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/qmclient/smoothness_probe.h>
 
 #include <SDL3/SDL.h>
 
@@ -833,6 +834,14 @@ int CInput::Update()
 	const auto &&AddKeyEventChecked = [&](int Key, int Flags) {
 		if(Key != KEY_UNKNOWN && !IgnoreKeys && (!(Flags & IInput::FLAG_PRESS) || !QmImeShouldSuppressPress(Key, HasComposition())))
 		{
+			if(g_Config.m_QmInputLatencyProbe && (Event.type == SDL_EVENT_KEY_DOWN || Event.type == SDL_EVENT_KEY_UP) && !(Flags & IInput::FLAG_REPEAT))
+			{
+				// SDL 事件使用 SDL_GetTicksNS 的时间基准，先减去队列等待时间。
+				const uint64_t Now = SDL_GetTicksNS();
+				const uint64_t Stamp = Event.key.timestamp;
+				const int64_t Time = Stamp && Stamp <= Now ? time_get_impl() - (int64_t)(Now - Stamp) : 0;
+				qm_smoothness::g_Input.Key(m_InputCounter, Key, Event.type == SDL_EVENT_KEY_DOWN, Time);
+			}
 			// SDL3 合并了两个静音扫描码，两个旧键名必须成组提交。
 			const SSdlKeyEvent aKeys[] = {{Key, Flags}, {KEY_AUDIOMUTE, Flags}};
 			AppendSdlKeyEvents(m_vInputEvents, aKeys, Key == KEY_MUTE ? 2 : 1, m_InputCounter, m_aCurrentKeyStates, m_aFrameKeyStates);
@@ -1026,6 +1035,8 @@ int CInput::Update()
 			IgnoreKeys = true;
 			break;
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			if(g_Config.m_QmInputLatencyProbe)
+				qm_smoothness::g_Input.Reset();
 			m_Composition.CancelBackspace();
 			if(g_Config.m_QmGraphicsTrace > 0)
 				dbg_msg("input/focus", "event=focus_lost tab=%d left_shift=%d right_shift=%d left_ctrl=%d right_ctrl=%d queued_events=%zu", m_aCurrentKeyStates[KEY_TAB], m_aCurrentKeyStates[KEY_LSHIFT], m_aCurrentKeyStates[KEY_RSHIFT], m_aCurrentKeyStates[KEY_LCTRL], m_aCurrentKeyStates[KEY_RCTRL], m_vInputEvents.size());

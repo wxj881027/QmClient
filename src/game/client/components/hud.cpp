@@ -45,6 +45,7 @@
 #include <game/client/components/qmclient/race_timing.h>
 #include <game/client/components/qmclient/rank_ghost.h>
 #include <game/client/components/qmclient/score_hud_layout.h>
+#include <game/client/components/qmclient/smoothness_probe.h>
 #include <game/client/components/qmclient/spectator_hud_layout.h>
 #include <game/client/components/qmclient/spectator_hud_text.h>
 #include <game/client/components/qmclient/voting_hud.h>
@@ -3023,6 +3024,8 @@ void CHud::RenderCursor()
 	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], TargetPos.x, TargetPos.y, Scale, Scale);
 	if(QmPerfEnabled() && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_Snap.m_pLocalCharacter)
 		QmPerfMouse().Cursor(g_Config.m_ClDummy, time_get_nanoseconds().count());
+	if(g_Config.m_QmInputLatencyProbe && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_Snap.m_pLocalCharacter)
+		qm_smoothness::Cursor(g_Config.m_ClDummy);
 	if(Rotating)
 		Graphics()->QuadsSetRotation(0.0f);
 }

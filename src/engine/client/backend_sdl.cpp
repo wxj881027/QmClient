@@ -18,6 +18,8 @@
 #include <engine/shared/config.h>
 #include <engine/shared/localization.h>
 
+#include <game/client/components/qmclient/smoothness_probe.h>
+
 #if defined(CONF_PLATFORM_IOS)
 #include <ios/ios_main.h>
 #endif
@@ -106,7 +108,11 @@ void CCommandProcessorFragment_SDL::Cmd_Swap(const CCommandBuffer::SCommand_Swap
 		else if(g_Config.m_QmGraphicsTrace == 0)
 			s_MetadataLogged = false;
 		const auto SwapStart = g_Config.m_QmGraphicsTrace >= 2 ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
-		SDL_GL_SwapWindow(m_pWindow);
+		if(pCommand->m_pProbe)
+			pCommand->m_pProbe->m_BeginCounter = SDL_GetPerformanceCounter();
+		const bool Swapped = SDL_GL_SwapWindow(m_pWindow);
+		if(pCommand->m_pProbe)
+			pCommand->m_pProbe->Finish(SDL_GetPerformanceCounter(), Swapped);
 		if(g_Config.m_QmGraphicsTrace >= 2)
 		{
 			const double SwapMs = std::chrono::duration<double, std::milli>(time_get_nanoseconds() - SwapStart).count();
