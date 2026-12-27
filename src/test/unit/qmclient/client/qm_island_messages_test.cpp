@@ -9,6 +9,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -51,13 +52,63 @@ namespace
 
 	TEST(QmIslandMessages, OnlyTheLastUnfrozenLocalPlayerQualifies)
 	{
-		EXPECT_TRUE(IsLastPlayer(true, false, 2, 1));
-		EXPECT_TRUE(IsLastPlayer(true, false, 5, 4));
-		EXPECT_FALSE(IsLastPlayer(true, true, 5, 4));
-		EXPECT_FALSE(IsLastPlayer(false, false, 5, 4));
-		EXPECT_FALSE(IsLastPlayer(true, false, 1, 0));
-		EXPECT_FALSE(IsLastPlayer(true, false, 3, 1));
-		EXPECT_FALSE(IsLastPlayer(true, false, 3, 3));
+		// A 未冻结，F 已冻结，- 不在场或不属于本队。
+		const auto Last = [](std::string_view Team, int Local) {
+			return IsLastPlayer(Local, static_cast<int>(Team.size()), [&](int Id) { return Team[Id] != '-'; }, [&](int Id) { return Team[Id] == 'F'; });
+		};
+		EXPECT_TRUE(Last("AF", 0));
+		EXPECT_TRUE(Last("F-FFA-F", 4));
+		EXPECT_FALSE(Last("FFFFA", 0));
+		EXPECT_FALSE(Last("FF-FF", 2));
+		EXPECT_FALSE(Last("--A-", 2));
+		EXPECT_FALSE(Last("AFA", 0));
+		EXPECT_FALSE(Last("FFF", 2));
+	}
+
+	TEST(QmIslandMessages, FrozenLocalAndFirstOtherActivePlayerStopFurtherLookups)
+	{
+		int Lookups = 0;
+		const auto InTeam = [&](int) {
+			++Lookups;
+			return true;
+		};
+		EXPECT_FALSE(IsLastPlayer(-1, 64, InTeam, [](int) { return false; }));
+		EXPECT_FALSE(IsLastPlayer(64, 64, InTeam, [](int) { return false; }));
+		EXPECT_EQ(Lookups, 0);
+		EXPECT_FALSE(IsLastPlayer(7, 64, InTeam, [](int Id) { return Id == 7; }));
+		EXPECT_EQ(Lookups, 1);
+		Lookups = 0;
+		EXPECT_FALSE(IsLastPlayer(7, 64, InTeam, [](int) { return false; }));
+		EXPECT_EQ(Lookups, 2);
+	}
+
+	TEST(QmIslandMessages, EmptySlotStillObservesLastUntilTheAlertIsRearmed)
+	{
+		CSlot Slot;
+		ASSERT_NE(Slot.IdleMessage(), nullptr);
+		EXPECT_EQ(Slot.IdleMessage()->m_Kind, EKind::NONE);
+		ASSERT_TRUE(Slot.ObserveLast(ALL, true, 10));
+		EXPECT_EQ(Slot.IdleMessage(), nullptr);
+		EXPECT_EQ(Slot.Current(ALL, 7010, FREQUENCY).m_Kind, EKind::NONE);
+		EXPECT_EQ(Slot.IdleMessage(), nullptr);
+		EXPECT_FALSE(Slot.ObserveLast(ALL, true, 7011));
+
+		auto Disabled = ALL;
+		Disabled.m_Last = false;
+		Slot.Current(Disabled, 7012, FREQUENCY);
+		EXPECT_NE(Slot.IdleMessage(), nullptr);
+		EXPECT_TRUE(Slot.ObserveLast(ALL, true, 7013));
+	}
+
+	TEST(QmIslandMessages, NewPrivateDetailImmediatelyLeavesIdleAndExpiresWithoutResidue)
+	{
+		CSlot Slot;
+		ASSERT_TRUE(Slot.Post(ALL, EKind::SAVED, 10, 0, "private"));
+		EXPECT_EQ(Slot.IdleMessage(), nullptr);
+		EXPECT_STREQ(Slot.Current(ALL, 10, FREQUENCY).m_aDetail, "private");
+		Slot.Current(ALL, 7010, FREQUENCY);
+		ASSERT_NE(Slot.IdleMessage(), nullptr);
+		EXPECT_STREQ(Slot.IdleMessage()->m_aDetail, "");
 	}
 
 	TEST(QmIslandMessages, LeavingGoresClearsOnlyTheLastPlayerAlertAndRearmsItsEdge)
@@ -203,19 +254,32 @@ namespace
 	{
 		SToastCursor Cursor;
 		Cursor.Start(100);
+		int IdReads = 0;
+		const auto ReadId = [&] { ++IdReads; return 2u; };
 		int Lookups = 0;
 		const auto IsQq = [&] { ++Lookups; return true; };
-		EXPECT_FALSE(ConsiderQqToast(Cursor, 99, 7, IsQq));
-		EXPECT_FALSE(ConsiderQqToast(Cursor, 100, 8, IsQq));
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 99, ReadId, IsQq));
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 100, ReadId, IsQq));
+		EXPECT_EQ(IdReads, 0);
 		EXPECT_EQ(Lookups, 0);
-		EXPECT_FALSE(ConsiderQqToast(Cursor, 105, 1, [] { return false; }));
-		EXPECT_THROW(ConsiderQqToast(Cursor, 106, 1, []() -> bool { throw std::runtime_error("unavailable"); }), std::runtime_error);
-		EXPECT_TRUE(ConsiderQqToast(Cursor, 104, 2, IsQq));
-		EXPECT_FALSE(ConsiderQqToast(Cursor, 104, 2, IsQq));
-		EXPECT_TRUE(ConsiderQqToast(Cursor, 104, 3, IsQq));
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 105, ReadId, [] { return false; }));
+		EXPECT_THROW(ConsiderQqToast(Cursor, 106, ReadId, []() -> bool { throw std::runtime_error("unavailable"); }), std::runtime_error);
+		EXPECT_TRUE(ConsiderQqToast(Cursor, 104, ReadId, IsQq));
+		EXPECT_FALSE(ConsiderQqToast(Cursor, 104, ReadId, IsQq));
+		EXPECT_TRUE(ConsiderQqToast(Cursor, 104, [] { return 3u; }, IsQq));
+		EXPECT_EQ(IdReads, 4);
 		EXPECT_EQ(Lookups, 2);
 		EXPECT_EQ(Cursor.m_Created, 104);
 		EXPECT_EQ(Cursor.m_Id, 3u);
+	}
+
+	TEST(QmIslandQq, FailedIdReadKeepsTheCursorAvailableForTheNextNotification)
+	{
+		SToastCursor Cursor;
+		Cursor.Start(100);
+		const auto Unavailable = []() -> uint32_t { throw std::runtime_error("revoked"); };
+		EXPECT_THROW(ConsiderQqToast(Cursor, 103, Unavailable, [] { return true; }), std::runtime_error);
+		EXPECT_TRUE(ConsiderQqToast(Cursor, 102, [] { return 7u; }, [] { return true; }));
 	}
 
 	TEST(QmIslandQq, SlowPollingIsBoundedFromDispatchAndFastReadsRecover)

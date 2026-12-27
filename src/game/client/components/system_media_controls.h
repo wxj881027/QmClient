@@ -575,6 +575,40 @@ public:
 		int m_AlbumArtHeight = 0;
 	};
 
+	// 只有 NeedsRead 可以在锁外调用。快照与封面始终由 SShared 的同一把锁保护。
+	class CPlaybackHandoff
+	{
+		SPlayback m_State{};
+		bool m_HasMedia = false;
+		std::atomic_bool m_Pending{false};
+
+	public:
+		bool NeedsRead(bool BackendChanged) const
+		{
+			// 快速关开时主线程已清空状态，后台可能还没有发布下一次更新。
+			return BackendChanged || m_Pending.load(std::memory_order_acquire);
+		}
+
+		void Publish(const SPlayback &State, bool HasMedia)
+		{
+			// 先标记再复制，正在发布时主线程仍等待同一把锁并在当帧取走结果。
+			m_Pending.store(true, std::memory_order_release);
+			m_State = State;
+			m_HasMedia = HasMedia;
+		}
+
+		bool Read(SPlayback &State, bool ArtPending)
+		{
+			if(m_HasMedia)
+				State = m_State;
+			m_Pending.store(ArtPending, std::memory_order_release);
+			return m_HasMedia;
+		}
+
+		const SPlayback &State() const { return m_State; }
+		bool HasMedia() const { return m_HasMedia; }
+	};
+
 #if SYSTEM_MEDIA_CONTROLS_WINRT_ENABLED
 	struct SWinrt;
 #endif

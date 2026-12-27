@@ -6,7 +6,9 @@
 #include <chrono>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace
@@ -39,6 +41,97 @@ namespace
 				});
 		}
 	};
+}
+
+TEST(QmMediaPlaybackHandoff, AFrameConsumesOnlyTheLatestPublicationAndKeepsLocalTextures)
+{
+	CHandleFactory Graphics;
+	CSystemMediaControls::CPlaybackHandoff Handoff;
+	CSystemMediaControls::SPlayback Playback;
+	CSystemMediaControls::SState Main;
+	Main.m_AlbumArtGeneration = 17;
+	Main.m_AlbumArt = Graphics.CreateTextureHandle(3, 1);
+	EXPECT_FALSE(Handoff.NeedsRead(false));
+	Playback.m_PositionMs = 30;
+	Handoff.Publish(Playback, true);
+	Playback.m_PositionMs = 50;
+	Handoff.Publish(Playback, true);
+	Playback.m_PositionMs = 70;
+	ASSERT_TRUE(Handoff.NeedsRead(false));
+	ASSERT_TRUE(Handoff.Read(Main, false));
+	EXPECT_EQ(Main.m_PositionMs, 50);
+	EXPECT_EQ(Main.m_AlbumArtGeneration, 17u);
+	EXPECT_EQ(Main.m_AlbumArt.Id(), 3);
+	EXPECT_FALSE(Handoff.NeedsRead(false));
+}
+
+TEST(QmMediaPlaybackHandoff, WorkerPublicationNotifiesTheReaderBeforeItAcquiresTheSharedLock)
+{
+	CSystemMediaControls::CPlaybackHandoff Handoff;
+	std::mutex Mutex;
+	std::thread Worker([&] {
+		CSystemMediaControls::SPlayback Playback;
+		Playback.m_SessionGeneration = 6;
+		Playback.m_PositionMs = 100;
+		const std::scoped_lock Lock(Mutex);
+		Handoff.Publish(Playback, true);
+	});
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while(!Handoff.NeedsRead(false) && std::chrono::steady_clock::now() < Deadline)
+		std::this_thread::yield();
+	const bool Notified = Handoff.NeedsRead(false);
+	CSystemMediaControls::SPlayback Main;
+	bool HasMedia;
+	{
+		const std::scoped_lock Lock(Mutex);
+		HasMedia = Handoff.Read(Main, false);
+	}
+	Worker.join();
+	EXPECT_TRUE(Notified);
+	ASSERT_TRUE(HasMedia);
+	EXPECT_EQ(Main.m_SessionGeneration, 6u);
+	EXPECT_EQ(Main.m_PositionMs, 100);
+	EXPECT_FALSE(Handoff.NeedsRead(false));
+}
+
+TEST(QmMediaPlaybackHandoff, PendingCoverRemainsReadableUntilGraphicsCanTakeIt)
+{
+	CSystemMediaControls::CPlaybackHandoff Handoff;
+	CSystemMediaControls::SPlayback Main;
+	Handoff.Publish({}, true);
+	ASSERT_TRUE(Handoff.Read(Main, true));
+	EXPECT_TRUE(Handoff.NeedsRead(false));
+	EXPECT_TRUE(Handoff.Read(Main, false));
+	EXPECT_FALSE(Handoff.NeedsRead(false));
+}
+
+TEST(QmMediaPlaybackHandoff, QuickReenableRestoresTheLastPublishedStateWithoutWaitingForTheWorker)
+{
+	CSystemMediaControls::CPlaybackHandoff Handoff;
+	CSystemMediaControls::SPlayback Playback;
+	Playback.m_VolumeGeneration = 12;
+	Handoff.Publish(Playback, true);
+	CSystemMediaControls::SPlayback Main;
+	ASSERT_TRUE(Handoff.Read(Main, false));
+	Main = {};
+	EXPECT_FALSE(Handoff.NeedsRead(false));
+	ASSERT_TRUE(Handoff.NeedsRead(true));
+	EXPECT_TRUE(Handoff.Read(Main, false));
+	EXPECT_EQ(Main.m_VolumeGeneration, 12u);
+}
+
+TEST(QmMediaPlaybackHandoff, ResetSupersedesAnUnreadPublicationAndAllowsRecovery)
+{
+	CSystemMediaControls::CPlaybackHandoff Handoff;
+	CSystemMediaControls::SPlayback Main;
+	Handoff.Publish({}, true);
+	Handoff.Publish({}, false);
+	ASSERT_TRUE(Handoff.NeedsRead(false));
+	EXPECT_FALSE(Handoff.Read(Main, false));
+	EXPECT_FALSE(Handoff.NeedsRead(false));
+	Handoff.Publish({}, true);
+	ASSERT_TRUE(Handoff.NeedsRead(false));
+	EXPECT_TRUE(Handoff.Read(Main, false));
 }
 
 TEST(QmMediaSmtcRecovery, PendingRequestReturnsWhenTheBudgetExpires)

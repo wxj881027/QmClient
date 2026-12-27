@@ -5,8 +5,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -240,6 +242,27 @@ TEST(QmChatPresentation, RecalledRowDiscardsCachedYWhenItFirstOccupiesLayout)
 	EXPECT_TRUE(Presentation.m_RenderYInitialized);
 }
 
+TEST(QmChatPresentation, RepeatDuringHistoryRecallResumesTheOriginalEntryProgress)
+{
+	CChat::SPresentationState Presentation;
+	const int64_t Start = TestTicks(42.0f);
+	const int64_t Open = Start + TestTicks(0.20f);
+	CChat::BeginLinePresentation(Presentation, Start, false);
+	CChat::UpdateLinePresentation(Presentation, Start, Open, 0.01f, true, false, Open, 0.05f);
+	ASSERT_EQ(Presentation.m_RenderAlpha, 0.0f);
+	ASSERT_GT(Presentation.m_EntryProgress, 0.8f);
+	ASSERT_LT(Presentation.m_EntryProgress, 1.0f);
+	const float Progress = Presentation.m_EntryProgress;
+
+	CChat::BeginLinePresentation(Presentation, Open, true);
+	EXPECT_EQ(Presentation.m_EntryProgress, Progress);
+	EXPECT_GT(Presentation.m_RenderAlpha, 0.9f);
+	CChat::UpdateLinePresentation(Presentation, Open, Open + TestTicks(0.04f), 0.01f, true, false, Open, 0.0f);
+	EXPECT_EQ(Presentation.m_State, CChat::EPresentationState::VISIBLE);
+	EXPECT_EQ(Presentation.m_RenderOffsetX, 0.0f);
+	EXPECT_EQ(Presentation.m_RenderAlpha, 1.0f);
+}
+
 TEST(QmChatPresentation, InputKeepsOldLineOpaque)
 {
 	CChat::SPresentationState Presentation;
@@ -356,6 +379,44 @@ TEST(QmChatPrefix, RefreshPreservesPlayerAndMergedNames)
 		CChat::RefreshMessageNamePrefix(ClientId, aName, sizeof(aName), false);
 		EXPECT_STREQ(aName, "Alice,Bob");
 	}
+}
+
+TEST(QmChatPrefix, MergedNamesUseUtf8CharacterOffsetsAndExcludeSeparatorsFromColors)
+{
+	struct SAuthor
+	{
+		const char *m_aName;
+		ColorRGBA m_NameColor;
+	};
+	const std::array<SAuthor, 3> aAuthors = {{{"栖梦", {1, 0, 0}}, {"Tee", {0, 1, 0}}, {"鸭🦆", {0, 0, 1}}}};
+	char aChat[64];
+	char aConsole[64];
+	CChat::FormatMergedAuthorNames(aChat, aAuthors);
+	std::vector<std::string> vNames;
+	CChat::FormatMergedAuthorNames(aConsole, aAuthors, [&](int Start, int Length, ColorRGBA Color) {
+		ASSERT_LT(vNames.size(), aAuthors.size());
+		EXPECT_EQ(Color, aAuthors[vNames.size()].m_NameColor);
+		const size_t Begin = str_utf8_offset_chars_to_bytes(aConsole, Start);
+		const size_t End = str_utf8_offset_chars_to_bytes(aConsole, Start + Length);
+		vNames.emplace_back(aConsole + Begin, End - Begin);
+	});
+	EXPECT_STREQ(aChat, "栖梦,Tee,鸭🦆");
+	EXPECT_STREQ(aConsole, aChat);
+	EXPECT_EQ(vNames, (std::vector<std::string>{"栖梦", "Tee", "鸭🦆"}));
+}
+
+TEST(QmChatPrefix, TruncatedMergedNameKeepsCompleteCharactersAndEmptyListClearsThePrefix)
+{
+	struct SAuthor
+	{
+		const char *m_aName;
+	};
+	char aPrefix[8] = "old";
+	const std::array<SAuthor, 2> aAuthors = {{{"A"}, {"栖梦"}}};
+	CChat::FormatMergedAuthorNames(aPrefix, aAuthors);
+	EXPECT_STREQ(aPrefix, "A,栖");
+	CChat::FormatMergedAuthorNames(aPrefix, std::array<SAuthor, 0>{});
+	EXPECT_STREQ(aPrefix, "");
 }
 
 TEST(QmChatPresentation, ClientEchoExpiresRegardlessOfForceVisibilityAndAnimationSetting)

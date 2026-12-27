@@ -55,7 +55,7 @@ namespace
 		DrawIcon(pUi, Rect, Icon, ResolveUiSurfaceIconColor(Background, Color));
 	}
 
-	void DrawWave(IGraphics *pGraphics, const VoiceUtils::SVoiceOverlayEntry &Row, float X, float CenterY, float Scale, float Pixel, ColorRGBA Color)
+	void DrawWave(IGraphics *pGraphics, const VoiceUtils::TVoiceWave &aWave, float X, float CenterY, float Scale, float Pixel, ColorRGBA Color)
 	{
 		const float Width = Hud::BAR_WIDTH * Scale;
 		const float Range = (Hud::BAR_HEIGHT - Hud::BAR_WIDTH) * Scale * (g_Config.m_QmUiMotionLevel == 1 ? Hud::REDUCED_RANGE : 1.0f);
@@ -65,8 +65,7 @@ namespace
 		Bar.m_AlignToPixel = false;
 		for(int Index = 0; Index < VoiceUtils::VOICE_WAVE_BARS; ++Index)
 		{
-			const float Level = g_Config.m_QmUiMotionLevel == 0 ? 0.0f : Row.m_aWave[Index];
-			const float Height = Width + Level * Range;
+			const float Height = Width + aWave[Index] * Range;
 			const CUIRect Rect = {X + Index * Hud::BAR_STEP * Scale, CenterY - Height * 0.5f, Width, Height};
 			DrawRoundedSurface(pGraphics, Rect, Color, ui_token::color::COLOR_TRANSPARENT, Bar);
 		}
@@ -82,11 +81,16 @@ namespace
 		auto &Local = Frame.m_aEntries[0];
 		str_copy(Local.m_aName, "You");
 		Local.m_Active = true;
-		Local.m_aWave = {0.1f, 0.3f, 0.7f, 0.2f, 0.4f, 0.95f, 0.6f, 0.2f, 0.65f, 0.4f, 0.1f};
 		auto &Peer = Frame.m_aEntries[1];
 		str_copy(Peer.m_aName, "Teammate");
 		Peer.m_Active = true;
-		Peer.m_aWave = {0.3f, 0.7f, 0.5f, 0.2f, 0.55f, 0.3f, 0.2f, 0.7f, 0.85f, 0.3f, 0.15f};
+	}
+
+	VoiceUtils::TVoiceWave PreviewWave(bool Local)
+	{
+		if(Local)
+			return {0.1f, 0.3f, 0.7f, 0.2f, 0.4f, 0.95f, 0.6f, 0.2f, 0.65f, 0.4f, 0.1f};
+		return {0.3f, 0.7f, 0.5f, 0.2f, 0.55f, 0.3f, 0.2f, 0.7f, 0.85f, 0.3f, 0.15f};
 	}
 } // namespace
 
@@ -193,7 +197,8 @@ void CVoiceComponent::RenderOverlay()
 	VoiceUtils::SVoiceOverlayFrame Frame;
 	m_Voice.ExportOverlayState(Frame);
 	auto &Editor = GameClient()->m_HudEditor;
-	if(Editor.IsActive() && Frame.m_Count <= 1)
+	const bool Preview = Editor.IsActive() && Frame.m_Count <= 1;
+	if(Preview)
 		PreviewVoice(Frame);
 	if(Frame.m_Count == 0)
 		return;
@@ -259,7 +264,10 @@ void CVoiceComponent::RenderOverlay()
 		{
 			const ColorRGBA Signal = Local ? Hud::TRANSMIT : Hud::RECEIVE;
 			const ColorRGBA Color = Row.m_Active ? ResolveUiSurfaceIconColor(Background, Signal) : Foreground.WithAlpha(Hud::IDLE_ALPHA);
-			DrawWave(Graphics(), Row, WaveX, CenterY, Scale, Pixel, Color);
+			VoiceUtils::TVoiceWave aWave = {};
+			if(g_Config.m_QmUiMotionLevel != 0)
+				aWave = Preview ? PreviewWave(Local) : Row.Wave();
+			DrawWave(Graphics(), aWave, WaveX, CenterY, Scale, Pixel, Color);
 		}
 	}
 

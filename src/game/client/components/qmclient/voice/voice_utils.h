@@ -299,13 +299,17 @@ namespace VoiceUtils
 
 	// 每列是 40 ms 内的真实峰值，一次采样可覆盖两个 Opus 帧。
 	constexpr int VOICE_WAVE_BARS = 11;
+	using TVoiceWave = std::array<float, VOICE_WAVE_BARS>;
 	struct SVoiceOverlayEntry
 	{
 		int m_ClientId = -1;
+		int m_AgeMs = 0;
 		int64_t m_StartMs = 0;
 		bool m_Active = false;
 		char m_aName[MAX_NAME_LENGTH] = {};
-		std::array<float, VOICE_WAVE_BARS> m_aWave = {};
+		TVoiceWave m_aPeaks = {};
+
+		TVoiceWave Wave() const;
 	};
 
 	struct SVoiceOverlayFrame
@@ -326,9 +330,15 @@ namespace VoiceUtils
 		{
 			int64_t m_StartMs = 0;
 			int64_t m_LastMs = -1;
-			std::array<float, VOICE_WAVE_BARS> m_aPeaks = {};
+			TVoiceWave m_aPeaks = {};
 		};
 		std::array<SChannel, MAX_CLIENTS> m_aChannels;
+		// 只记录收到过采样的槽位。过期仍按时间判断，换人或换房间时清掉记录。
+		static constexpr int WORD_BITS = 64;
+		static constexpr int WORDS = (MAX_CLIENTS + WORD_BITS - 1) / WORD_BITS;
+		std::array<uint64_t, WORDS> m_aObserved = {};
+
+		void ForEachObserved(auto &&Visit) const;
 
 	public:
 		using TNames = std::array<std::array<char, MAX_NAME_LENGTH>, MAX_CLIENTS>;

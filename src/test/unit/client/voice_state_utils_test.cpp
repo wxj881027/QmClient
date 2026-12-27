@@ -674,12 +674,12 @@ TEST_F(VoiceHud, OnlyTransmittedPeaksDriveLocalWaveAndMuteStopsItImmediately)
 	m_State.Observe(5, 80, 0.64f);
 	Collect(90, true);
 	EXPECT_TRUE(m_Frame.m_aEntries[0].m_Active);
-	EXPECT_GT(m_Frame.m_aEntries[0].m_aWave.back(), 0.0f);
+	EXPECT_GT(m_Frame.m_aEntries[0].Wave().back(), 0.0f);
 	EXPECT_FALSE(m_Frame.m_Playing);
 	m_Frame.m_Devices.m_MicMuted = true;
 	Collect(91, true);
 	EXPECT_FALSE(m_Frame.m_aEntries[0].m_Active);
-	EXPECT_EQ(m_Frame.m_aEntries[0].m_aWave.back(), 0.0f);
+	EXPECT_EQ(m_Frame.m_aEntries[0].Wave().back(), 0.0f);
 	m_Frame.m_Devices.m_MicMuted = false;
 	Collect(92);
 	EXPECT_FALSE(m_Frame.m_aEntries[0].m_Active);
@@ -691,19 +691,20 @@ TEST_F(VoiceHud, SamplesRealPeaksIndependentlyOfDrawFrequency)
 	m_State.Observe(2, 100, 0.2f);
 	Collect(100);
 	ASSERT_EQ(m_Frame.m_Count, 2);
-	const auto First = m_Frame.m_aEntries[1].m_aWave;
+	const auto First = m_Frame.m_aEntries[1].Wave();
 	EXPECT_EQ(First.back(), 1.0f);
 	Collect(110);
-	EXPECT_EQ(First, m_Frame.m_aEntries[1].m_aWave);
+	EXPECT_EQ(First, m_Frame.m_aEntries[1].Wave());
 	m_State.Observe(2, 120, 0.04f);
 	Collect(120);
-	const auto &Wave = m_Frame.m_aEntries[1].m_aWave;
+	const auto Wave = m_Frame.m_aEntries[1].Wave();
 	EXPECT_EQ(Wave[Wave.size() - 2], 1.0f);
 	EXPECT_GT(Wave.back(), 0.0f);
 	EXPECT_LT(Wave.back(), 1.0f);
 	Collect(220);
-	EXPECT_GT(Wave[Wave.size() - 2], 0.0f);
-	EXPECT_LT(Wave[Wave.size() - 2], 1.0f);
+	const auto Fading = m_Frame.m_aEntries[1].Wave();
+	EXPECT_GT(Fading[Fading.size() - 2], 0.0f);
+	EXPECT_LT(Fading[Fading.size() - 2], 1.0f);
 }
 
 TEST_F(VoiceHud, PeerReturnsToSilenceBeforeNameExpires)
@@ -714,7 +715,7 @@ TEST_F(VoiceHud, PeerReturnsToSilenceBeforeNameExpires)
 	Collect(260);
 	ASSERT_EQ(m_Frame.m_Count, 2);
 	EXPECT_FALSE(m_Frame.m_Playing);
-	for(float Sample : m_Frame.m_aEntries[1].m_aWave)
+	for(float Sample : m_Frame.m_aEntries[1].Wave())
 		EXPECT_EQ(Sample, 0.0f);
 	Collect(7099);
 	EXPECT_EQ(m_Frame.m_Count, 2);
@@ -760,6 +761,54 @@ TEST_F(VoiceHud, KeepsFirstSpeakerOrderUntilActiveRowsNeedSpace)
 	ASSERT_EQ(m_Frame.m_Count, 2);
 	EXPECT_EQ(m_Frame.m_aEntries[0].m_ClientId, 5);
 	EXPECT_EQ(m_Frame.m_aEntries[1].m_ClientId, 2);
+}
+
+TEST_F(VoiceHud, CrowdedRowsBreakTiesByIdAndKeepTheCapturedWave)
+{
+	str_copy(m_aaNames[63].data(), "North", MAX_NAME_LENGTH);
+	str_copy(m_aaNames[64].data(), "South", MAX_NAME_LENGTH);
+	str_copy(m_aaNames[MAX_CLIENTS - 1].data(), "West", MAX_NAME_LENGTH);
+	m_State.Observe(3, 0, 1.0f);
+	m_State.Observe(MAX_CLIENTS - 1, 400, 1.0f);
+	m_State.Observe(64, 400, 0.0625f);
+	m_State.Observe(63, 400, 0.25f);
+	m_State.Observe(2, 401, 1.0f);
+	Collect(500, false, 3);
+	ASSERT_EQ(m_Frame.m_Count, 3);
+	EXPECT_STREQ(m_Frame.m_aEntries[1].m_aName, "North");
+	EXPECT_STREQ(m_Frame.m_aEntries[2].m_aName, "South");
+
+	// 收集结束后音频线程可以继续写入，本帧绘制仍使用收集时的峰值与衰减。
+	m_State.Observe(63, 501, 1.0f);
+	m_State.Forget(64);
+	EXPECT_FLOAT_EQ(m_Frame.m_aEntries[1].Wave().back(), 0.25f);
+	EXPECT_FLOAT_EQ(m_Frame.m_aEntries[2].Wave().back(), 0.125f);
+	Collect(501, false, 3);
+	ASSERT_EQ(m_Frame.m_Count, 3);
+	EXPECT_FLOAT_EQ(m_Frame.m_aEntries[1].Wave().back(), 1.0f);
+	EXPECT_STREQ(m_Frame.m_aEntries[2].m_aName, "West");
+}
+
+TEST_F(VoiceHud, HiddenPeerStillLightsSpeakerAndReusedSlotStartsFresh)
+{
+	const int LastId = MAX_CLIENTS - 1;
+	str_copy(m_aaNames[LastId].data(), "First", MAX_NAME_LENGTH);
+	m_State.Observe(LastId, 0, 1.0f);
+	m_State.Observe(LastId, 10, 0.25f);
+	Collect(10, false, 1);
+	ASSERT_EQ(m_Frame.m_Count, 1);
+	EXPECT_TRUE(m_Frame.m_Playing);
+	EXPECT_EQ(m_State.RecentPeers(3010, {5, 1}), 1);
+	EXPECT_EQ(m_State.RecentPeers(3011, {5, 1}), 0);
+
+	m_State.Forget(LastId);
+	EXPECT_EQ(m_State.RecentPeers(20, {5, 1}), 0);
+	str_copy(m_aaNames[LastId].data(), "Next", MAX_NAME_LENGTH);
+	m_State.Observe(LastId, 20, 0.25f);
+	Collect(20);
+	ASSERT_EQ(m_Frame.m_Count, 2);
+	EXPECT_STREQ(m_Frame.m_aEntries[1].m_aName, "Next");
+	EXPECT_FLOAT_EQ(m_Frame.m_aEntries[1].Wave().back(), 0.5f);
 }
 
 TEST_F(VoiceHud, InvalidSamplesCannotLightUpAPlayer)

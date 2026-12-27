@@ -2767,18 +2767,7 @@ void CChat::AddMergedAuthor(CLine &Line, int ClientId)
 	}
 	Author.m_NameColor = PlayerNameColor(ClientId, NameColor, false);
 	Line.m_vMergedAuthors.push_back(Author);
-	RebuildMergedAuthorName(Line);
-}
-
-void CChat::RebuildMergedAuthorName(CLine &Line)
-{
-	Line.m_aName[0] = '\0';
-	for(size_t i = 0; i < Line.m_vMergedAuthors.size(); ++i)
-	{
-		if(i > 0)
-			str_append(Line.m_aName, ",", sizeof(Line.m_aName));
-		str_append(Line.m_aName, Line.m_vMergedAuthors[i].m_aName, sizeof(Line.m_aName));
-	}
+	FormatMergedAuthorNames(Line.m_aName, Line.m_vMergedAuthors);
 }
 
 void CChat::PrintLineToConsole(const CLine &Line) const
@@ -2823,17 +2812,9 @@ void CChat::PrintLineToConsole(const CLine &Line) const
 
 	std::vector<CGameConsole::SColorSpan> vColorSpans;
 	vColorSpans.reserve(Line.m_vMergedAuthors.size());
-	for(size_t i = 0; i < Line.m_vMergedAuthors.size(); ++i)
-	{
-		if(i > 0)
-			str_append(aBuf, ",", sizeof(aBuf));
-		const size_t StartByte = str_length(aBuf);
-		str_append(aBuf, Line.m_vMergedAuthors[i].m_aName, sizeof(aBuf));
-		const size_t EndByte = str_length(aBuf);
-		const int StartChar = (int)str_utf8_offset_bytes_to_chars(aBuf, StartByte);
-		const int EndChar = (int)str_utf8_offset_bytes_to_chars(aBuf, EndByte);
-		vColorSpans.push_back({StartChar, EndChar - StartChar, Line.m_vMergedAuthors[i].m_NameColor});
-	}
+	FormatMergedAuthorNames(aBuf, Line.m_vMergedAuthors, [&](int Start, int Length, ColorRGBA Color) {
+		vColorSpans.push_back({Start, Length, Color});
+	});
 	char aCount[16];
 	str_format(aCount, sizeof(aCount), " [%d]: ", Line.m_TimesRepeated + 1);
 	str_append(aBuf, aCount, sizeof(aBuf));
@@ -3090,12 +3071,17 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 			PreviousLine.m_pManagedTeeRenderInfo = nullptr;
 			if(PreviousLine.m_pExportMetadata)
 			{
-				auto pMetadata = std::make_shared<QmChatExport::SMetadata>(*PreviousLine.m_pExportMetadata);
-				pMetadata->m_pAvatar.reset();
-				pMetadata->m_Local = std::all_of(PreviousLine.m_vMergedAuthors.begin(), PreviousLine.m_vMergedAuthors.end(), [this](const SMergedAuthor &Author) {
+				const bool AllLocal = std::all_of(PreviousLine.m_vMergedAuthors.begin(), PreviousLine.m_vMergedAuthors.end(), [this](const SMergedAuthor &Author) {
 					return GameClient()->IsLocalClientId(Author.m_ClientId);
 				});
-				PreviousLine.m_pExportMetadata = std::move(pMetadata);
+				// 多人合并后没有单人头像，仅在导出身份变化时复制快照。
+				if(PreviousLine.m_pExportMetadata->m_pAvatar || PreviousLine.m_pExportMetadata->m_Local != AllLocal)
+				{
+					auto pMetadata = std::make_shared<QmChatExport::SMetadata>(*PreviousLine.m_pExportMetadata);
+					pMetadata->m_pAvatar.reset();
+					pMetadata->m_Local = AllLocal;
+					PreviousLine.m_pExportMetadata = std::move(pMetadata);
+				}
 			}
 		}
 		PreviousLine.m_ConsoleSuppressed |= BlockWordsConsolePrinted;
@@ -4061,36 +4047,37 @@ void CChat::OnRender()
 	float y = 300.0f - (20.0f * FontSize() / 6.0f + (g_Config.m_QmStatusBar ? g_Config.m_QmStatusBarHeight : 0.0f));
 	// float y = 300.0f - 20.0f * FontSize() / 6.0f;
 
-	float ScaledFontSize = FontSize() * (8.0f / 6.0f);
-	const float CommandPreviewFontSize = ScaledFontSize * 0.5f;
-	const float InputLineWidth = std::max(Width - 190.0f, 190.0f);
-	const char *pInputModeLabel = ChatTargetLabel();
-	// 手机：前缀拆成两个按钮——模式（全体/队伍）与发送对象列表（▾）。
-	const float InputModeLabelWidth = TextRender()->TextWidth(ScaledFontSize, pInputModeLabel);
-	constexpr float InputChannelChipWidth = 14.0f;
-	// 只有手机拆成两个按钮；桌面保持「全体: 」原样。
-	const bool MobileChannelChips = QmUiMobilePlatform();
-	const float InputPrefixWidth = MobileChannelChips ? InputModeLabelWidth + InputChannelChipWidth + 8.0f : InputModeLabelWidth + TextRender()->TextWidth(ScaledFontSize, ": ");
-	// 翻译按钮在输入行最左侧，行宽先扣除按钮区，再扣除「全体」等前缀。
-	const bool ShowEmojiButton = g_Config.m_QmChatEmojiCompletion != 0;
-	const float CommandPreviewMaxWidth = QmChatInputMessageWidth(InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
-	char aCommandPreview[MAX_LINE_LENGTH];
-	const char *pChatInput = m_Input.GetString();
-	// 用法提示从原始正文取参数，输入被遮挡时也要隐藏提示。
-	const bool HasCommandPreview = m_Mode != MODE_NONE && !ShouldCensorChatInput(pChatInput) && BuildCommandUsagePreview(pChatInput, aCommandPreview, sizeof(aCommandPreview));
+	const float ScaledFontSize = FontSize() * (8.0f / 6.0f);
 	CUIRect InputBlockRect = {};
 	bool InputBlockRectValid = false;
-	if(HasCommandPreview)
-	{
-		// 提示显示在输入行下方，先把输入行整体上移，避免与底部历史消息重叠
-		const STextBoundingBox PreviewBoundingBox = TextRender()->TextBoundingBox(CommandPreviewFontSize, aCommandPreview, -1, CommandPreviewMaxWidth);
-		y -= PreviewBoundingBox.m_H + 4.0f;
-	}
 
 	// HUD 编辑器里也画输入行外壳（翻译按钮 + 「全体:」前缀），
 	// 这样预览的底边和真正打开聊天框时的最低一行一致；但不激活输入框。
 	if(InputActive || HudEditorPreview)
 	{
+		const float CommandPreviewFontSize = ScaledFontSize * 0.5f;
+		const float InputLineWidth = std::max(Width - 190.0f, 190.0f);
+		const char *pInputModeLabel = ChatTargetLabel();
+		// 手机：前缀拆成两个按钮——模式（全体/队伍）与发送对象列表（▾）。
+		const float InputModeLabelWidth = TextRender()->TextWidth(ScaledFontSize, pInputModeLabel);
+		constexpr float InputChannelChipWidth = 14.0f;
+		// 只有手机拆成两个按钮；桌面保持「全体: 」原样。
+		const bool MobileChannelChips = QmUiMobilePlatform();
+		const float InputPrefixWidth = MobileChannelChips ? InputModeLabelWidth + InputChannelChipWidth + 8.0f : InputModeLabelWidth + TextRender()->TextWidth(ScaledFontSize, ": ");
+		// 翻译按钮在输入行最左侧，行宽先扣除按钮区，再扣除「全体」等前缀。
+		const bool ShowEmojiButton = g_Config.m_QmChatEmojiCompletion != 0;
+		char aCommandPreview[MAX_LINE_LENGTH];
+		const char *pChatInput = m_Input.GetString();
+		// 用法提示从原始正文取参数，输入被遮挡时也要隐藏提示。
+		const bool HasCommandPreview = InputActive && !ShouldCensorChatInput(pChatInput) && BuildCommandUsagePreview(pChatInput, aCommandPreview, sizeof(aCommandPreview));
+		if(HasCommandPreview)
+		{
+			// 提示显示在输入行下方，先把输入行整体上移，避免与底部历史消息重叠
+			const float CommandPreviewMaxWidth = QmChatInputMessageWidth(InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
+			const STextBoundingBox PreviewBoundingBox = TextRender()->TextBoundingBox(CommandPreviewFontSize, aCommandPreview, -1, CommandPreviewMaxWidth);
+			y -= PreviewBoundingBox.m_H + 4.0f;
+		}
+
 		const SQmChatInputLayout InputLayout = QmChatResolveInputLayout(x, y, InputLineWidth, ScaledFontSize, InputPrefixWidth, ShowEmojiButton);
 		ChatContentRight = std::max(ChatContentRight, InputLayout.m_TextStartX + InputPrefixWidth);
 
