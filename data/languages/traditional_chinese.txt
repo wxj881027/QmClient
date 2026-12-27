@@ -4022,6 +4022,9 @@ DDStats
 DDStats shows UTC dates, updates daily and matches players by name only.
 == DDStats 的日期使用 UTC，每天更新，且僅按玩家名稱比對。
 
+DDStats skin downloads are disabled. Some skins cannot be previewed.
+== DDStats 皮膚下載已關閉，部分皮膚無法預覽。
+
 ddstats.tw ID stats
 == ddstats.tw ID 統計
 
@@ -5347,6 +5350,9 @@ Enable Discord RPC (requires restart)
 
 Enable DNSBL (DNS-based Blackhole List)
 == 啟用 DNSBL（基於 DNS 的黑洞列表）
+
+Enable downloads
+== 開啟下載
 
 Enable dummy skin queue rotation
 == 啟用分身皮膚佇列輪換

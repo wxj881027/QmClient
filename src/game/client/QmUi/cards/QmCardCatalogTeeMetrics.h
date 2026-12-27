@@ -232,7 +232,31 @@ struct SSettingsTeeToolbarLayout
 	CUIRect m_Filter;
 	CUIRect m_SortLabel;
 	CUIRect m_Sort;
+	CUIRect m_DdStatsHint{};
+	CUIRect m_EnableDdStats{};
 	float m_Height = 0.0f;
+
+	void AddDdStatsHint(const CUIRect &View, const SSettingsContentMetrics &Metrics, vec2 TextSize, float ButtonTextWidth)
+	{
+		const float Gap = Metrics.m_LineSpacing;
+		const float ButtonWidth = ResolveSettingsControlWidth(View.w, Metrics, ESettingsControlWidth::ACTION,
+			ButtonTextWidth + 2.0f * ui_token::control::PadX(Metrics.m_BodySize));
+		const float TextHeight = std::max(Metrics.m_LineHeight, TextSize.y + Metrics.m_SmallSize * 0.25f);
+		const float Top = View.y + m_Height;
+		// 长译文或窄卡片让按钮另起一行，提示使用整行宽度换行。
+		if(TextSize.x + Gap + ButtonWidth > View.w || TextHeight > Metrics.m_LineHeight)
+		{
+			m_DdStatsHint = {View.x, Top, View.w, TextHeight};
+			m_EnableDdStats = {View.x, Top + TextHeight + Gap, View.w, Metrics.m_ButtonHeight};
+			m_Height += TextHeight + Gap + Metrics.m_ButtonHeight + Gap;
+		}
+		else
+		{
+			m_DdStatsHint = {View.x, Top, View.w - ButtonWidth - Gap, Metrics.m_LineHeight};
+			m_EnableDdStats = {View.x + View.w - ButtonWidth, Top, ButtonWidth, Metrics.m_ButtonHeight};
+			m_Height += std::max(Metrics.m_LineHeight, Metrics.m_ButtonHeight) + Gap;
+		}
+	}
 };
 
 inline SSettingsTeeToolbarLayout ResolveSettingsTeeToolbarLayout(const CUIRect &View, const SSettingsContentMetrics &Metrics)

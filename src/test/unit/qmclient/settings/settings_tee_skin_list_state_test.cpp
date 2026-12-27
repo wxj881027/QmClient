@@ -4,6 +4,41 @@
 
 #include <string>
 
+TEST(SettingsTeeSkinListState, DdStatsHintEnablesOnlyItsSourceAndRequestsOneRefresh)
+{
+	CConfig Config{};
+	Config.m_QmSkinListFilter = static_cast<int>(ESkinListFilter::DDSTATS);
+	Config.m_ClDownloadCommunitySkins = 1;
+	ASSERT_TRUE(SettingsTeeShowDdStatsHint(Config));
+	EXPECT_EQ(Config.m_QmDownloadDdStatsSkins, 0);
+
+	EXPECT_TRUE(SettingsTeeEnableDdStatsFromHint(Config));
+	EXPECT_EQ(Config.m_QmDownloadDdStatsSkins, 1);
+	EXPECT_EQ(Config.m_QmSkinListFilter, static_cast<int>(ESkinListFilter::DDSTATS));
+	EXPECT_EQ(Config.m_ClDownloadSkins, 0);
+	EXPECT_EQ(Config.m_ClDownloadCommunitySkins, 1);
+	EXPECT_FALSE(SettingsTeeShowDdStatsHint(Config));
+	EXPECT_FALSE(SettingsTeeEnableDdStatsFromHint(Config));
+	EXPECT_EQ(Config.m_QmDownloadDdStatsSkins, 1);
+
+	Config.m_QmDownloadDdStatsSkins = 0;
+	EXPECT_TRUE(SettingsTeeShowDdStatsHint(Config));
+}
+
+TEST(SettingsTeeSkinListState, SwitchingAwayFromDdStatsHidesHintAndIgnoresStaleClick)
+{
+	CConfig Config{};
+	Config.m_QmSkinListFilter = static_cast<int>(ESkinListFilter::DDSTATS);
+	ASSERT_TRUE(SettingsTeeShowDdStatsHint(Config));
+	for(const auto Filter : {ESkinListFilter::ALL, ESkinListFilter::OFFICIAL, ESkinListFilter::COMMUNITY, ESkinListFilter::CUSTOM, ESkinListFilter::VANILLA})
+	{
+		Config.m_QmSkinListFilter = static_cast<int>(Filter);
+		EXPECT_FALSE(SettingsTeeShowDdStatsHint(Config));
+		EXPECT_FALSE(SettingsTeeEnableDdStatsFromHint(Config));
+		EXPECT_EQ(Config.m_QmDownloadDdStatsSkins, 0);
+	}
+}
+
 TEST(SettingsTeeSkinListState, RebuiltRowsKeepTheirInteractionAndAnimationIds)
 {
 	CSettingsTeeSkinListState State;

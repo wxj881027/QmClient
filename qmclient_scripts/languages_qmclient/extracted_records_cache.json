@@ -1244,7 +1244,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2861
+      "line": 2893
     },
     {
       "key": "0 disables timed rotation; skins only switch on random start events",
@@ -1958,7 +1958,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3419
+      "line": 3451
     },
     {
       "key": "A radial menu that opens near a player and offers quick actions such as whisper, spectate or copy skin.",
@@ -2861,7 +2861,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2014
+      "line": 2046
     },
     {
       "key": "Add to war list",
@@ -3421,14 +3421,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1371
+      "line": 1386
     },
     {
       "key": "All",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1388
+      "line": 1403
     },
     {
       "key": "All",
@@ -4226,7 +4226,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 492
+      "line": 507
     },
     {
       "key": "Angular gradient",
@@ -4639,7 +4639,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3058
+      "line": 3090
     },
     {
       "key": "Apply a random skin from the queue",
@@ -4660,7 +4660,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3330
+      "line": 3362
     },
     {
       "key": "Apply bind",
@@ -4716,14 +4716,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3355
+      "line": 3387
     },
     {
       "key": "Apply to dummy",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3363
+      "line": 3395
     },
     {
       "key": "Apply to dummy tee",
@@ -4765,14 +4765,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3355
+      "line": 3387
     },
     {
       "key": "Apply to player",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3361
+      "line": 3393
     },
     {
       "key": "Applying overwrites your font, UI scale, animation and panel colors at once, so note the values you like first.",
@@ -7922,7 +7922,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 493
+      "line": 508
     },
     {
       "key": "Blink the active local tee",
@@ -8139,14 +8139,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1249
+      "line": 1264
     },
     {
       "key": "Body",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1901
+      "line": 1933
     },
     {
       "key": "Body",
@@ -9021,7 +9021,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3435
+      "line": 3467
     },
     {
       "key": "Cancel",
@@ -11198,7 +11198,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1212
+      "line": 1227
     },
     {
       "key": "Choose default eyes when joining a server",
@@ -11793,7 +11793,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3075
+      "line": 3107
     },
     {
       "key": "Clear finished",
@@ -11835,7 +11835,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1423
+      "line": 1438
     },
     {
       "key": "Clear remote console",
@@ -13074,7 +13074,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1390
+      "line": 1405
     },
     {
       "key": "Community",
@@ -14950,14 +14950,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1195
+      "line": 1210
     },
     {
       "key": "Copy skin from player",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1195
+      "line": 1210
     },
     {
       "key": "Copy skin ID",
@@ -15580,7 +15580,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1191
+      "line": 1206
     },
     {
       "key": "Create a random skin",
@@ -15615,7 +15615,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3333
+      "line": 3365
     },
     {
       "key": "Create Quadart",
@@ -16084,14 +16084,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1392
+      "line": 1407
     },
     {
       "key": "Custom",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2813
+      "line": 2845
     },
     {
       "key": "Custom",
@@ -16273,7 +16273,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3674
+      "line": 3706
     },
     {
       "key": "Custom color",
@@ -16294,7 +16294,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1219
+      "line": 1234
     },
     {
       "key": "Custom colors",
@@ -16784,7 +16784,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1385
+      "line": 1400
     },
     {
       "key": "Data source",
@@ -17141,7 +17141,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1391
+      "line": 1406
     },
     {
       "key": "DDStats",
@@ -17156,6 +17156,13 @@
       "source": "src/game/client/components/menus_browser.cpp",
       "context": "",
       "line": 4169
+    },
+    {
+      "key": "DDStats skin downloads are disabled. Some skins cannot be previewed.",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
+      "context": "",
+      "line": 158
     },
     {
       "key": "ddstats.tw ID stats",
@@ -17421,7 +17428,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 708
+      "line": 723
     },
     {
       "key": "Deep freeze",
@@ -17981,7 +17988,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1210
+      "line": 1225
     },
     {
       "key": "Default input open failed",
@@ -18030,14 +18037,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2779
+      "line": 2811
     },
     {
       "key": "Default preset",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3486
+      "line": 3518
     },
     {
       "key": "Default preset",
@@ -18597,7 +18604,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3501
+      "line": 3533
     },
     {
       "key": "Delete this tag",
@@ -20081,7 +20088,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 601
+      "line": 616
     },
     {
       "key": "Download community skins",
@@ -20095,7 +20102,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 610
+      "line": 625
     },
     {
       "key": "Download DDStats skins (including unapproved skins)",
@@ -20151,7 +20158,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 600
+      "line": 615
     },
     {
       "key": "Download skins",
@@ -20907,28 +20914,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 865
+      "line": 880
     },
     {
       "key": "Dummy",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1079
+      "line": 1094
     },
     {
       "key": "Dummy",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2790
+      "line": 2822
     },
     {
       "key": "Dummy",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2798
+      "line": 2830
     },
     {
       "key": "Dummy",
@@ -22188,7 +22195,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2523
+      "line": 2555
     },
     {
       "key": "Edit skin texture",
@@ -23017,6 +23024,13 @@
       "line": 530
     },
     {
+      "key": "Enable downloads",
+      "category": "localize_or_localizable",
+      "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
+      "context": "",
+      "line": 159
+    },
+    {
       "key": "Enable dummy skin queue rotation",
       "category": "indirect",
       "source": "src/engine/shared/config_variables_qmclient.h",
@@ -23665,7 +23679,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2801
+      "line": 2833
     },
     {
       "key": "Enable rotation",
@@ -24449,7 +24463,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3417
+      "line": 3449
     },
     {
       "key": "Enter a room code to join a collaboration room.",
@@ -27333,7 +27347,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1371
+      "line": 1386
     },
     {
       "key": "Favorites",
@@ -27396,14 +27410,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1249
+      "line": 1264
     },
     {
       "key": "Feet",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1902
+      "line": 1934
     },
     {
       "key": "Feet",
@@ -28992,7 +29006,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 708
+      "line": 723
     },
     {
       "key": "Freeze",
@@ -31631,7 +31645,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 490
+      "line": 505
     },
     {
       "key": "Hard",
@@ -38232,7 +38246,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2899
+      "line": 2931
     },
     {
       "key": "List all commands that are available in practice mode",
@@ -39065,14 +39079,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1470
+      "line": 1502
     },
     {
       "key": "Loading…",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2487
+      "line": 2519
     },
     {
       "key": "Loading…",
@@ -42873,7 +42887,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1430
+      "line": 1445
     },
     {
       "key": "Name",
@@ -43783,7 +43797,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3413
+      "line": 3445
     },
     {
       "key": "New quad in layer %d of group %d",
@@ -43895,7 +43909,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2965
+      "line": 2997
     },
     {
       "key": "Next",
@@ -44875,7 +44889,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3368
+      "line": 3400
     },
     {
       "key": "No presets yet",
@@ -44938,7 +44952,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2498
+      "line": 2530
     },
     {
       "key": "No recently used skins",
@@ -45134,7 +45148,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2498
+      "line": 2530
     },
     {
       "key": "No skins match your filter criteria",
@@ -45456,21 +45470,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 488
+      "line": 503
     },
     {
       "key": "Normal",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 494
+      "line": 509
     },
     {
       "key": "Normal",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 708
+      "line": 723
     },
     {
       "key": "Normal",
@@ -46149,7 +46163,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3674
+      "line": 3706
     },
     {
       "key": "Off",
@@ -46296,7 +46310,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1389
+      "line": 1404
     },
     {
       "key": "Official",
@@ -47143,7 +47157,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2532
+      "line": 2564
     },
     {
       "key": "Open the directory to add custom skins",
@@ -47577,7 +47591,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 867
+      "line": 882
     },
     {
       "key": "Other",
@@ -48228,7 +48242,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 489
+      "line": 504
     },
     {
       "key": "Pan",
@@ -49985,28 +49999,28 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 862
+      "line": 877
     },
     {
       "key": "Player",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1079
+      "line": 1094
     },
     {
       "key": "Player",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2790
+      "line": 2822
     },
     {
       "key": "Player",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2796
+      "line": 2828
     },
     {
       "key": "Player",
@@ -51623,7 +51637,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3308
+      "line": 3340
     },
     {
       "key": "Preset bar",
@@ -51637,21 +51651,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 331
+      "line": 346
     },
     {
       "key": "Preset limit reached",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3421
+      "line": 3453
     },
     {
       "key": "Preset limit reached",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3577
+      "line": 3609
     },
     {
       "key": "Preset when encoding video with libx264, default 5 (medium), 0 is ultrafast, 9 is placebo (slowest, not recommended)",
@@ -52036,7 +52050,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2899
+      "line": 2931
     },
     {
       "key": "Preview",
@@ -52197,7 +52211,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 704
+      "line": 719
     },
     {
       "key": "Preview mode",
@@ -52379,7 +52393,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2964
+      "line": 2996
     },
     {
       "key": "Previous page in console",
@@ -53814,14 +53828,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2907
+      "line": 2939
     },
     {
       "key": "Queue is empty",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3102
+      "line": 3134
     },
     {
       "key": "Queue is empty",
@@ -53835,14 +53849,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2809
+      "line": 2841
     },
     {
       "key": "Queue preset: %s",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2813
+      "line": 2845
     },
     {
       "key": "Queue preset: %s",
@@ -54094,7 +54108,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3674
+      "line": 3706
     },
     {
       "key": "Rainbow",
@@ -54290,7 +54304,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1238
+      "line": 1253
     },
     {
       "key": "Random emote when hit by hammer/grenade",
@@ -54353,7 +54367,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2867
+      "line": 2899
     },
     {
       "key": "Random skin on map join",
@@ -54962,14 +54976,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1371
+      "line": 1386
     },
     {
       "key": "Recent",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1414
+      "line": 1429
     },
     {
       "key": "Recent",
@@ -55354,7 +55368,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2542
+      "line": 2574
     },
     {
       "key": "Refresh",
@@ -56033,14 +56047,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2014
+      "line": 2046
     },
     {
       "key": "Remove from queue",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3198
+      "line": 3230
     },
     {
       "key": "Remove game tiles that aren't based on a layer.",
@@ -56292,7 +56306,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3339
+      "line": 3371
     },
     {
       "key": "Rename",
@@ -57391,7 +57405,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2501
+      "line": 2533
     },
     {
       "key": "Reset filter",
@@ -58182,7 +58196,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3482
+      "line": 3514
     },
     {
       "key": "Rotate all server player skins",
@@ -58637,7 +58651,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3415
+      "line": 3447
     },
     {
       "key": "Save",
@@ -58889,7 +58903,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3330
+      "line": 3362
     },
     {
       "key": "Save changes?",
@@ -60478,7 +60492,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3490
+      "line": 3522
     },
     {
       "key": "Select a preset, then apply it to player or dummy",
@@ -61500,7 +61514,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2781
+      "line": 2813
     },
     {
       "key": "Server preset",
@@ -65588,7 +65602,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 617
+      "line": 632
     },
     {
       "key": "Show skin date and author",
@@ -66778,7 +66792,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3067
+      "line": 3099
     },
     {
       "key": "Shut down",
@@ -67086,21 +67100,21 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1168
+      "line": 1183
     },
     {
       "key": "Skin",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1467
+      "line": 1499
     },
     {
       "key": "Skin",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1470
+      "line": 1502
     },
     {
       "key": "Skin",
@@ -67135,14 +67149,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1160
+      "line": 1175
     },
     {
       "key": "Skin could not be found.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1355
+      "line": 1370
     },
     {
       "key": "Skin could not be found.",
@@ -67163,14 +67177,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1161
+      "line": 1176
     },
     {
       "key": "Skin could not be loaded due to an error. Check the local console for details.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1355
+      "line": 1370
     },
     {
       "key": "Skin could not be loaded due to an error. Check the local console for details.",
@@ -67191,7 +67205,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2518
+      "line": 2550
     },
     {
       "key": "Skin Database",
@@ -67212,14 +67226,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1154
+      "line": 1169
     },
     {
       "key": "Skin is loading.",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1342
+      "line": 1357
     },
     {
       "key": "Skin is loading.",
@@ -67387,7 +67401,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 329
+      "line": 344
     },
     {
       "key": "Skin queue switch interval (ms, 0=no timed rotation, random start only)",
@@ -67408,7 +67422,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1427
+      "line": 1442
     },
     {
       "key": "Skin sort",
@@ -69620,7 +69634,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2871
+      "line": 2903
     },
     {
       "key": "Start at a random queue position on every map join",
@@ -70691,14 +70705,14 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 491
+      "line": 506
     },
     {
       "key": "Swap",
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1195
+      "line": 1210
     },
     {
       "key": "Swap",
@@ -70845,7 +70859,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 2821
+      "line": 2853
     },
     {
       "key": "Switch interval",
@@ -71783,7 +71797,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3635
+      "line": 3667
     },
     {
       "key": "Team %d",
@@ -71832,7 +71846,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3636
+      "line": 3668
     },
     {
       "key": "Team 0",
@@ -71853,7 +71867,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3673
+      "line": 3705
     },
     {
       "key": "Team 0 glow",
@@ -71867,7 +71881,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3688
+      "line": 3720
     },
     {
       "key": "Team 0 glow color",
@@ -72287,7 +72301,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3599
+      "line": 3631
     },
     {
       "key": "Team tee glow",
@@ -72301,7 +72315,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3697
+      "line": 3729
     },
     {
       "key": "Team tee glow halo size",
@@ -72322,7 +72336,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3696
+      "line": 3728
     },
     {
       "key": "Team tee glow intensity",
@@ -72546,7 +72560,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 3674
+      "line": 3706
     },
     {
       "key": "Tee color",
@@ -74674,7 +74688,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1160
+      "line": 1175
     },
     {
       "key": "This skin name cannot be used.",
@@ -74996,7 +75010,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1430
+      "line": 1445
     },
     {
       "key": "Time",
@@ -80204,7 +80218,7 @@
       "category": "localize_or_localizable",
       "source": "src/game/client/QmUi/cards/QmCardCatalogTee.cpp",
       "context": "",
-      "line": 1393
+      "line": 1408
     },
     {
       "key": "Vanilla skins only",
