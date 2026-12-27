@@ -79,6 +79,56 @@ namespace qm_ghost_timeline
 		return static_cast<int64_t>(Base) + Tick - Origin;
 	}
 
+	// 已通过 Prepare 的轨迹允许重复 tick。普通前进取首个不早于目标的采样。
+	template<typename TPath>
+	int FirstAtOrAfter(const TPath &Path, int64_t Tick, int Begin = 0) noexcept
+	{
+		int End = Path.Size();
+		while(Begin < End)
+		{
+			const int Mid = Begin + (End - Begin) / 2;
+			if(Path.Get(Mid)->m_Tick < Tick)
+				Begin = Mid + 1;
+			else
+				End = Mid;
+		}
+		return Begin;
+	}
+
+	// 跳转取最后一个不晚于目标的采样；内存中直接发布的个人最佳未经校验，沿用顺序查找。
+	template<typename TPath>
+	int SeekPosition(const TPath &Path, int64_t Tick, bool Validated) noexcept
+	{
+		if(Path.Size() == 0 || Tick >= std::numeric_limits<int>::max())
+			return Path.Size() - 1;
+		if(Validated)
+			return std::max(0, FirstAtOrAfter(Path, Tick + 1) - 1);
+		int Pos = 0;
+		while(Pos < Path.Size() && Path.Get(Pos)->m_Tick <= Tick)
+			++Pos;
+		return std::max(0, Pos - 1);
+	}
+
+	// 连续播放和小幅加速优先读取相邻采样。中途启用长轨迹时再二分定位。
+	template<typename TPath>
+	int AdvancePosition(const TPath &Path, int Pos, int64_t Tick, bool Validated) noexcept
+	{
+		if(Pos < 0)
+			return -1;
+		constexpr int LOCAL_SAMPLES = 4;
+		const int Begin = Pos;
+		while(Pos < Path.Size() && Path.Get(Pos)->m_Tick < Tick)
+		{
+			++Pos;
+			if(Validated && Pos - Begin == LOCAL_SAMPLES)
+			{
+				Pos = FirstAtOrAfter(Path, Tick, Pos);
+				break;
+			}
+		}
+		return Pos < Path.Size() ? Pos : -1;
+	}
+
 	// 玩家渲染器还会做PrevTick-AttackTick，两个结果都须可表示。
 	inline bool MapAttack(int AttackTick, int64_t GhostTick, int CurrentTick, int PrevTick, int &Result) noexcept
 	{

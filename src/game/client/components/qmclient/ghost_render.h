@@ -48,11 +48,11 @@ namespace qm_ghost_render
 		return true;
 	}
 
-	// 槽位数量已固定；帧条目移动不抛异常，缓存本身不做动态分配。
+	// 槽位数量已固定；在最终位置构造帧条目，无需搬运整份皮肤数据。
 	template<typename T, size_t Capacity>
 	class CFrameCache
 	{
-		static_assert(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_destructible_v<T>);
+		static_assert(std::is_nothrow_destructible_v<T>);
 		std::array<std::optional<T>, Capacity> m_aValues{};
 		size_t m_Size = 0;
 
@@ -66,15 +66,18 @@ namespace qm_ghost_render
 				m_aValues[i].reset();
 			m_Size = 0;
 		}
-		bool Add(T &&Value) noexcept
+		template<typename... TArgs>
+		T *Emplace(TArgs &&...Args) noexcept
 		{
+			static_assert(std::is_nothrow_constructible_v<T, TArgs...>);
 			if(m_Size == Capacity)
-				return false;
-			m_aValues[m_Size].emplace(std::move(Value));
+				return nullptr;
+			T &Value = m_aValues[m_Size].emplace(std::forward<TArgs>(Args)...);
 			++m_Size;
-			return true;
+			return &Value;
 		}
 		size_t Size() const noexcept { return m_Size; }
+		T *Get(size_t Index) noexcept { return Index < m_Size ? &*m_aValues[Index] : nullptr; }
 		const T *Get(size_t Index) const noexcept { return Index < m_Size ? &*m_aValues[Index] : nullptr; }
 	};
 }

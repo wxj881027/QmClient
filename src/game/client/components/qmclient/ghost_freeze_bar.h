@@ -60,51 +60,42 @@ struct SGhostFreezeSpan
 	int m_EndTick = 0;
 };
 
-// vRelativeTicks 与 vFrozen 逐帧给出相对于影子起始 tick 的帧位置和冻结标记
-// （0 = 未冻结）。连续冻结帧合成一个区间；单帧冻结也保留（渲染侧判定
-// 时长不足时不画）。
-inline void QmCollectGhostFreezeSpans(const std::vector<int> &vRelativeTicks, const std::vector<unsigned char> &vFrozen, std::vector<SGhostFreezeSpan> &vOut)
+// 直接合并连续冻结帧，省去整条轨迹的临时 tick 和冻结标记数组。
+class CGhostFreezeSpanBuilder
 {
-	vOut.clear();
-	const int Count = std::min((int)vRelativeTicks.size(), (int)vFrozen.size());
-	bool InSpan = false;
-	for(int Index = 0; Index < Count; Index++)
+	std::vector<SGhostFreezeSpan> &m_vSpans;
+	bool m_InSpan = false;
+
+public:
+	explicit CGhostFreezeSpanBuilder(std::vector<SGhostFreezeSpan> &vSpans) :
+		m_vSpans(vSpans)
 	{
-		const bool Frozen = vFrozen[Index] != 0;
-		if(Frozen && !InSpan)
-		{
-			SGhostFreezeSpan Span;
-			Span.m_StartTick = vRelativeTicks[Index];
-			Span.m_EndTick = vRelativeTicks[Index];
-			vOut.push_back(Span);
-			InSpan = true;
-		}
-		else if(Frozen)
-		{
-			vOut.back().m_EndTick = vRelativeTicks[Index];
-		}
-		else
-		{
-			InSpan = false;
-		}
+		m_vSpans.clear();
 	}
-}
+
+	void AddFrame(int RelativeTick, bool Frozen)
+	{
+		if(Frozen && !m_InSpan)
+			m_vSpans.push_back({RelativeTick, RelativeTick});
+		else if(Frozen)
+			m_vSpans.back().m_EndTick = RelativeTick;
+		m_InSpan = Frozen;
+	}
+};
 
 // 播放头在冻结区间内返回剩余比例（1 → 0）；不在冻结段、或区间没有可信时长
 // （单帧冻结）时返回 -1，调用方据此跳过绘制。
-inline float QmGhostFreezeProgress(const std::vector<SGhostFreezeSpan> &vSpans, const int Tick)
+inline float QmGhostFreezeProgress(const std::vector<SGhostFreezeSpan> &vSpans, const int Tick, bool TimelineValidated = true)
 {
-	for(const SGhostFreezeSpan &Span : vSpans)
-	{
-		if(Tick < Span.m_StartTick || Tick > Span.m_EndTick)
-			continue;
-		if(Span.m_EndTick <= Span.m_StartTick)
-			return -1.0f;
-		const float Progress = static_cast<float>(static_cast<int64_t>(Span.m_EndTick) - Tick) /
-				       static_cast<float>(static_cast<int64_t>(Span.m_EndTick) - Span.m_StartTick);
-		return std::clamp(Progress, 0.0f, 1.0f);
-	}
-	return -1.0f;
+	// 多段在同一 tick 交界时，仍以最早命中的段为准。
+	const auto It = TimelineValidated ?
+				std::lower_bound(vSpans.begin(), vSpans.end(), Tick, [](const SGhostFreezeSpan &Span, int Target) { return Span.m_EndTick < Target; }) :
+				std::find_if(vSpans.begin(), vSpans.end(), [Tick](const SGhostFreezeSpan &Span) { return Span.m_StartTick <= Tick && Tick <= Span.m_EndTick; });
+	if(It == vSpans.end() || Tick < It->m_StartTick || It->m_EndTick <= It->m_StartTick)
+		return -1.0f;
+	const float Progress = static_cast<float>(static_cast<int64_t>(It->m_EndTick) - Tick) /
+			       static_cast<float>(static_cast<int64_t>(It->m_EndTick) - It->m_StartTick);
+	return std::clamp(Progress, 0.0f, 1.0f);
 }
 
 #endif

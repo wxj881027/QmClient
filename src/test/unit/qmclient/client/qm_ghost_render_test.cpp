@@ -137,21 +137,42 @@ TEST(QmGhostFrameCache, EmptyAndOutOfRangeLookupsDoNotExposeEntries)
 TEST(QmGhostFrameCache, AppendingKeepsOrderAndPreviouslyBorrowedAddresses)
 {
 	qm_ghost_render::CFrameCache<SDraw, 2> Cache;
-	ASSERT_TRUE(Cache.Add(SDraw{1, {}}));
+	ASSERT_TRUE(Cache.Emplace(SDraw{1, {}}));
 	const SDraw *pFirst = Cache.Get(0);
-	ASSERT_TRUE(Cache.Add(SDraw{2, {}}));
+	ASSERT_TRUE(Cache.Emplace(SDraw{2, {}}));
 	EXPECT_EQ(Cache.Get(0), pFirst);
 	ASSERT_NE(Cache.Get(1), nullptr);
 	EXPECT_EQ(Cache.Get(1)->m_Id, 2);
 }
 
+TEST(QmGhostFrameCache, ConstructsAnImmovableDrawDirectlyInItsFrameSlot)
+{
+	struct SDrawInPlace
+	{
+		int m_Slot;
+		explicit SDrawInPlace(int Slot) noexcept :
+			m_Slot(Slot) {}
+		SDrawInPlace(const SDrawInPlace &) = delete;
+		SDrawInPlace(SDrawInPlace &&) = delete;
+	};
+	qm_ghost_render::CFrameCache<SDrawInPlace, 1> Cache;
+	auto *pDraw = Cache.Emplace(17);
+	ASSERT_NE(pDraw, nullptr);
+	EXPECT_EQ(Cache.Get(0), pDraw);
+	EXPECT_EQ(pDraw->m_Slot, 17);
+	EXPECT_EQ(Cache.Emplace(19), nullptr);
+	Cache.Clear();
+	ASSERT_NE(Cache.Emplace(26), nullptr);
+	EXPECT_EQ(Cache.Get(0)->m_Slot, 26);
+}
+
 TEST(QmGhostFrameCache, FullCacheRejectsWithoutTakingTheInputResource)
 {
 	qm_ghost_render::CFrameCache<SDraw, 1> Cache;
-	ASSERT_TRUE(Cache.Add(SDraw{1, {}}));
+	ASSERT_TRUE(Cache.Emplace(SDraw{1, {}}));
 	SDraw Pending{2, std::make_shared<int>(7)};
 	const auto pResource = Pending.m_pResource;
-	EXPECT_FALSE(Cache.Add(std::move(Pending)));
+	EXPECT_FALSE(Cache.Emplace(std::move(Pending)));
 	EXPECT_EQ(Cache.Size(), 1u);
 	EXPECT_EQ(Pending.m_pResource, pResource);
 }
@@ -161,12 +182,12 @@ TEST(QmGhostFrameCache, ClearReleasesFrameResourcesAndCanStartAnotherFrame)
 	qm_ghost_render::CFrameCache<SDraw, 2> Cache;
 	auto pResource = std::make_shared<int>(7);
 	std::weak_ptr<int> Weak = pResource;
-	ASSERT_TRUE(Cache.Add(SDraw{1, std::move(pResource)}));
+	ASSERT_TRUE(Cache.Emplace(SDraw{1, std::move(pResource)}));
 	EXPECT_FALSE(Weak.expired());
 	Cache.Clear();
 	EXPECT_TRUE(Weak.expired());
 	EXPECT_EQ(Cache.Get(0), nullptr);
-	ASSERT_TRUE(Cache.Add(SDraw{2, {}}));
+	ASSERT_TRUE(Cache.Emplace(SDraw{2, {}}));
 	EXPECT_EQ(Cache.Size(), 1u);
 	EXPECT_EQ(Cache.Get(0)->m_Id, 2);
 }
@@ -178,7 +199,7 @@ TEST(QmGhostFrameCache, DestructionReleasesTheLastFrameResources)
 		qm_ghost_render::CFrameCache<SDraw, 1> Cache;
 		auto pResource = std::make_shared<int>(7);
 		Weak = pResource;
-		ASSERT_TRUE(Cache.Add(SDraw{1, std::move(pResource)}));
+		ASSERT_TRUE(Cache.Emplace(SDraw{1, std::move(pResource)}));
 	}
 	EXPECT_TRUE(Weak.expired());
 }
@@ -186,7 +207,7 @@ TEST(QmGhostFrameCache, DestructionReleasesTheLastFrameResources)
 TEST(QmGhostFrameCache, RepeatedClearKeepsTheCacheEmpty)
 {
 	qm_ghost_render::CFrameCache<SDraw, 2> Cache;
-	ASSERT_TRUE(Cache.Add(SDraw{1, {}}));
+	ASSERT_TRUE(Cache.Emplace(SDraw{1, {}}));
 	Cache.Clear();
 	Cache.Clear();
 	EXPECT_EQ(Cache.Size(), 0u);
@@ -197,7 +218,7 @@ TEST(QmGhostFrameCache, ZeroCapacityRejectsEntriesWithoutTakingResources)
 {
 	qm_ghost_render::CFrameCache<SDraw, 0> Cache;
 	SDraw Pending{1, std::make_shared<int>(7)};
-	EXPECT_FALSE(Cache.Add(std::move(Pending)));
+	EXPECT_FALSE(Cache.Emplace(std::move(Pending)));
 	EXPECT_NE(Pending.m_pResource, nullptr);
 	EXPECT_EQ(Cache.Size(), 0u);
 }
