@@ -26,10 +26,10 @@ TEST(QmClientUpdateVersion, SupportsCompactAndFourPartVersions)
 
 TEST(QmClientUpdateVersion, DevelopmentBuildCanUpdateToMatchingStableBaseline)
 {
-	EXPECT_TRUE(IsQmClientRemoteVersionNewer("v3", "3", true));
-	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.1", "3", true));
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("v3", "3", true, EQmClientUpdateBuild::DEVELOPMENT));
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.1", "3", true, EQmClientUpdateBuild::DEVELOPMENT));
 	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3", "3", false));
-	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3", "3.1", true));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3", "3.1", true, EQmClientUpdateBuild::DEVELOPMENT));
 }
 
 TEST(QmClientUpdateVersion, IgnoresInvalidOrOverflowingRemoteVersions)
@@ -60,11 +60,20 @@ TEST(QmClientUpdateVersion, FormalReleaseFollowsEveryPreviewOfTheSameVersion)
 
 TEST(QmClientUpdateVersion, CandidateCanPromoteToMatchingStableButDoesNotRepeatItself)
 {
-	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, true, false));
-	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, true, true));
-	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, false, true));
-	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.5", "3.4", false, true, true));
-	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4-preview.1", "3.4", false, true, false));
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, EQmClientUpdateBuild::CANDIDATE, false));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, EQmClientUpdateBuild::CANDIDATE, true));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4", "3.4", false, EQmClientUpdateBuild::STABLE, true));
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("3.5", "3.4", false, EQmClientUpdateBuild::CANDIDATE, true));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("3.4-preview.1", "3.4", false, EQmClientUpdateBuild::CANDIDATE, false));
+}
+
+TEST(QmClientUpdateVersion, PreviewSubscriptionDoesNotChangeInstalledBuild)
+{
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("v4.0", "4.0", true));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("4.0", "4.0", true, EQmClientUpdateBuild::STABLE, true));
+	EXPECT_FALSE(IsQmClientRemoteVersionNewer("4.0", "4.0", true, EQmClientUpdateBuild::CANDIDATE, true));
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("4.0", "4.0", true, EQmClientUpdateBuild::CANDIDATE));
+	EXPECT_TRUE(IsQmClientRemoteVersionNewer("4.1-preview.1", "4.0", true));
 }
 
 TEST(QmClientUpdateVersion, RejectsMalformedPreviewVersions)

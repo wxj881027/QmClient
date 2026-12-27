@@ -72,13 +72,13 @@ bool ParseQmClientVersion(const char *pVersion, SQmClientVersion &Version)
 	return ParseNumber(pPreview, Version.m_Preview) && *pPreview == '\0';
 }
 
-bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocalVersion, bool LocalIsDevelopmentBuild, bool LocalIsCandidateBuild, bool RemoteIsCandidate)
+bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocalVersion, bool PreviewChannel, EQmClientUpdateBuild LocalBuild, bool RemoteIsCandidate)
 {
 	SQmClientVersion Remote;
 	SQmClientVersion Local;
 	if(!ParseQmClientVersion(pRemoteVersion, Remote) || !ParseQmClientVersion(pLocalVersion, Local))
 		return false;
-	if(Remote.m_Preview && !Local.m_Preview && !LocalIsDevelopmentBuild)
+	if(Remote.m_Preview && !Local.m_Preview && !PreviewChannel)
 		return false;
 	for(int Index = 0; Index < 4; ++Index)
 	{
@@ -91,5 +91,6 @@ bool IsQmClientRemoteVersionNewer(const char *pRemoteVersion, const char *pLocal
 			return true;
 		return Local.m_Preview != 0 && Remote.m_Preview > Local.m_Preview;
 	}
-	return (LocalIsDevelopmentBuild && Local.m_Preview == 0) || (LocalIsCandidateBuild && !RemoteIsCandidate);
+	// 同版本仅允许候选包或旧版无预览批次的开发包转正式包。
+	return !RemoteIsCandidate && Local.m_Preview == 0 && LocalBuild != EQmClientUpdateBuild::STABLE;
 }

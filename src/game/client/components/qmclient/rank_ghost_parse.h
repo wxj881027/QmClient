@@ -20,7 +20,9 @@
 #include <generated/protocol7.h>
 
 #include <game/client/components/ghost.h>
+#include <game/teamscore.h>
 
+#include <array>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -59,7 +61,65 @@ struct STrackContext
 	char m_aOwner[MAX_NAME_LENGTH] = "";
 	int m_Cid = -1;
 	bool m_FoundClientInfo = false;
-	bool m_FoundCharacter = false;
+	bool m_SawDeepFreeze = false;
+
+	bool AddFrame(const CGhostCharacter &Frame, const CNetObj_DDNetCharacter *pCharacter)
+	{
+		if(!m_Path.Add(Frame))
+			return false;
+		if(pCharacter && pCharacter->m_FreezeEnd == -1)
+			m_SawDeepFreeze = true;
+		return true;
+	}
+};
+
+class CReplayRoster
+{
+	std::array<bool, MAX_CLIENTS> m_aListed{};
+	bool m_AllowTeammates = false;
+
+public:
+	void Init(const qmclient::rank_demo::SEntry &Entry)
+	{
+		m_aListed.fill(!Entry.m_HasGhosts);
+		m_AllowTeammates = Entry.m_HasGhosts && !Entry.m_vGhosts.empty();
+		for(int Cid : Entry.m_vGhosts)
+			if(Cid >= 0 && Cid < MAX_CLIENTS)
+				m_aListed[Cid] = true;
+	}
+
+	bool IsListed(int Cid) const
+	{
+		return Cid >= 0 && Cid < MAX_CLIENTS && m_aListed[Cid];
+	}
+
+	// 官方名单可能只有完赛者。名单外只暂存与主选手同属非公共队伍的轨迹，
+	// 直到确认深冻再用于回放，保留分身进入深冻前的位置。
+	bool CanRecord(int Cid, int PrimaryTeam, int Team) const
+	{
+		return IsListed(Cid) || (m_AllowTeammates && PrimaryTeam > TEAM_FLOCK && PrimaryTeam < TEAM_SUPER && Team == PrimaryTeam);
+	}
+
+	bool IsPlayable(const STrackContext &Track) const
+	{
+		constexpr int MIN_PATH_TICKS = 25;
+		return Track.m_Path.Size() >= MIN_PATH_TICKS && (IsListed(Track.m_Cid) || (m_AllowTeammates && Track.m_SawDeepFreeze));
+	}
+
+	// 额外轨迹不能挤占原名单的采样预算。到达上限时退回只回放名单内的角色。
+	size_t KeepListedOnly(std::map<int, STrackContext> &Tracks)
+	{
+		m_AllowTeammates = false;
+		size_t Remaining = 0;
+		for(auto &[Cid, Track] : Tracks)
+		{
+			if(IsListed(Cid))
+				Remaining += Track.m_Path.Size();
+			else
+				Track.m_Path.Reset();
+		}
+		return Remaining;
+	}
 };
 
 // demo 解析期间的状态，独立于主客户端，避免打断正常游戏
@@ -86,8 +146,7 @@ struct SParseContext
 	// 无标记时的实际结束 tick（解析过程中观察到的最大 tick）
 	int m_LastSeenTick = 0;
 	int m_Cid = 0;
-	bool m_RestrictGhosts = false;
-	std::vector<int> m_vAllowedGhosts;
+	CReplayRoster m_Roster;
 	int m_aTeams[MAX_CLIENTS] = {};
 	// 观战者判定缓存（cid → 是否观战）
 	std::map<int, bool> m_aSpectatorCache;

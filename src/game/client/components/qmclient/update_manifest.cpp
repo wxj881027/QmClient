@@ -52,7 +52,7 @@ namespace
 		return true;
 	}
 
-	bool ParseReleaseObject(const json_value *pRoot, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly, bool Arm64Build, bool LocalIsCandidateBuild)
+	bool ParseReleaseObject(const json_value *pRoot, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool PreviewChannel, bool PortableBuild, bool InfoOnly, bool Arm64Build, EQmClientUpdateBuild LocalBuild)
 	{
 		if(!pRoot || pRoot->type != json_object)
 			return false;
@@ -70,14 +70,14 @@ namespace
 		const bool Candidate = !Nightly && pPrerelease->u.boolean != 0;
 		// nightly 必须带 -preview.N 且为 prerelease；正式 tag + prerelease 是人工候选版，
 		// 只允许预览通道或候选构建接收。正式通道仍只读取 releases/latest。
-		if((Nightly && !pPrerelease->u.boolean) || (Candidate && !LocalIsDevelopmentBuild && !LocalIsCandidateBuild))
+		if((Nightly && !pPrerelease->u.boolean) || (Candidate && !PreviewChannel && LocalBuild != EQmClientUpdateBuild::CANDIDATE))
 			return false;
 		Release.m_Candidate = Candidate;
 
 		SQmClientVersion LocalVersion;
-		if(!ParseQmClientVersion(pCurrentVersion, LocalVersion) || (Nightly && LocalVersion.m_Preview == 0 && !LocalIsDevelopmentBuild))
+		if(!ParseQmClientVersion(pCurrentVersion, LocalVersion) || (Nightly && LocalVersion.m_Preview == 0 && !PreviewChannel))
 			return false;
-		Release.m_NewVersion = IsQmClientRemoteVersionNewer(Release.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild, LocalIsCandidateBuild, Candidate);
+		Release.m_NewVersion = IsQmClientRemoteVersionNewer(Release.m_aVersion, pCurrentVersion, PreviewChannel, LocalBuild, Candidate);
 		const json_value *pBody = json_object_get(pRoot, "body");
 		if(pBody && pBody->type != json_none && pBody->type != json_null && pBody->type != json_string)
 			return false;
@@ -174,7 +174,7 @@ namespace
 	}
 }
 
-static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool InfoOnly, bool Arm64Build, bool LocalIsCandidateBuild)
+static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool PreviewChannel, bool PortableBuild, bool InfoOnly, bool Arm64Build, EQmClientUpdateBuild LocalBuild)
 {
 	Release = {};
 	SetError(pError, ErrorSize, "Invalid GitHub release metadata");
@@ -184,7 +184,7 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	if(!Root)
 		return false;
 	if(Root->type == json_object)
-		return ParseReleaseObject(Root.get(), pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, InfoOnly, Arm64Build, LocalIsCandidateBuild);
+		return ParseReleaseObject(Root.get(), pCurrentVersion, Release, pError, ErrorSize, PreviewChannel, PortableBuild, InfoOnly, Arm64Build, LocalBuild);
 	if(Root->type != json_array)
 		return false;
 
@@ -194,8 +194,8 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	{
 		SQmClientUpdateRelease Candidate;
 		char aCandidateError[256] = "Invalid GitHub release metadata";
-		if(ParseReleaseObject(json_array_get(Root.get(), Index), pCurrentVersion, Candidate, aCandidateError, sizeof(aCandidateError), LocalIsDevelopmentBuild, PortableBuild, InfoOnly, Arm64Build, LocalIsCandidateBuild) &&
-			(Release.m_aVersion[0] == '\0' || IsQmClientRemoteVersionNewer(Candidate.m_aVersion, Release.m_aVersion, LocalIsDevelopmentBuild, Release.m_Candidate, Candidate.m_Candidate)))
+		if(ParseReleaseObject(json_array_get(Root.get(), Index), pCurrentVersion, Candidate, aCandidateError, sizeof(aCandidateError), PreviewChannel, PortableBuild, InfoOnly, Arm64Build, LocalBuild) &&
+			(Release.m_aVersion[0] == '\0' || IsQmClientRemoteVersionNewer(Candidate.m_aVersion, Release.m_aVersion, PreviewChannel, Release.m_Candidate ? EQmClientUpdateBuild::CANDIDATE : EQmClientUpdateBuild::STABLE, Candidate.m_Candidate)))
 			Release = Candidate;
 		ValidOlderRelease |= str_comp(aCandidateError, "GitHub release version is not newer") == 0;
 	}
@@ -204,17 +204,17 @@ static bool ParseReleaseDocument(const char *pJson, size_t JsonSize, const char 
 	return Found;
 }
 
-bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool Arm64Build, bool LocalIsCandidateBuild)
+bool ParseQmClientReleaseInfo(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool PreviewChannel, bool PortableBuild, bool Arm64Build, EQmClientUpdateBuild LocalBuild)
 {
-	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, true, Arm64Build, LocalIsCandidateBuild);
+	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, PreviewChannel, PortableBuild, true, Arm64Build, LocalBuild);
 }
 
-bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool PortableBuild, bool Arm64Build, bool LocalIsCandidateBuild)
+bool ParseQmClientUpdateRelease(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateRelease &Release, char *pError, size_t ErrorSize, bool PreviewChannel, bool PortableBuild, bool Arm64Build, EQmClientUpdateBuild LocalBuild)
 {
-	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, LocalIsDevelopmentBuild, PortableBuild, false, Arm64Build, LocalIsCandidateBuild);
+	return ParseReleaseDocument(pJson, JsonSize, pCurrentVersion, Release, pError, ErrorSize, PreviewChannel, PortableBuild, false, Arm64Build, LocalBuild);
 }
 
-bool ValidateQmClientUpdateManifest(const char *pVersion, const char *pPackageName, uint64_t PackageSize, const uint8_t *pPackageSha256, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build, bool LocalIsCandidateBuild)
+bool ValidateQmClientUpdateManifest(const char *pVersion, const char *pPackageName, uint64_t PackageSize, const uint8_t *pPackageSha256, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool PreviewChannel, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build, EQmClientUpdateBuild LocalBuild)
 {
 	Manifest = {};
 	SetError(pError, ErrorSize, "Invalid update manifest");
@@ -222,7 +222,7 @@ bool ValidateQmClientUpdateManifest(const char *pVersion, const char *pPackageNa
 		return false;
 	SQmClientVersion Version;
 	if(!NormalizeVersion(pVersion, Manifest.m_aVersion, sizeof(Manifest.m_aVersion), Version) ||
-		!IsQmClientRemoteVersionNewer(Manifest.m_aVersion, pCurrentVersion, LocalIsDevelopmentBuild, LocalIsCandidateBuild))
+		!IsQmClientRemoteVersionNewer(Manifest.m_aVersion, pCurrentVersion, PreviewChannel, LocalBuild))
 	{
 		SetError(pError, ErrorSize, "Update manifest version is not newer");
 		return false;
@@ -239,7 +239,7 @@ bool ValidateQmClientUpdateManifest(const char *pVersion, const char *pPackageNa
 	return true;
 }
 
-bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool LocalIsDevelopmentBuild, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build, bool LocalIsCandidateBuild)
+bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char *pCurrentVersion, SQmClientUpdateManifest &Manifest, char *pError, size_t ErrorSize, bool PreviewChannel, bool SetupPackage, bool PortableBuild, bool SevenZipPackage, bool Arm64Build, EQmClientUpdateBuild LocalBuild)
 {
 	Manifest = {};
 	SetError(pError, ErrorSize, "Invalid update manifest");
@@ -267,5 +267,5 @@ bool ParseQmClientUpdateManifest(const char *pJson, size_t JsonSize, const char 
 		return false;
 	}
 	const uint64_t PackageSize = pSize->u.integer > 0 ? static_cast<uint64_t>(pSize->u.integer) : 0;
-	return ValidateQmClientUpdateManifest(json_string_get(pVersion), json_string_get(pName), PackageSize, PackageSha256.data, pCurrentVersion, Manifest, pError, ErrorSize, LocalIsDevelopmentBuild, SetupPackage, PortableBuild, SevenZipPackage, Arm64Build, LocalIsCandidateBuild);
+	return ValidateQmClientUpdateManifest(json_string_get(pVersion), json_string_get(pName), PackageSize, PackageSha256.data, pCurrentVersion, Manifest, pError, ErrorSize, PreviewChannel, SetupPackage, PortableBuild, SevenZipPackage, Arm64Build, LocalBuild);
 }

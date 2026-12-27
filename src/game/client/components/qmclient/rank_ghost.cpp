@@ -947,11 +947,11 @@ void CRankGhost::BuildEntryCachePaths(const SEntry &Entry, char *pDemoPath, size
 	str_format(pDemoPath, DemoPathSize, "%s/%s_rank%d_%s_%ss_%s.demo",
 		DEMO_CACHE_DIR, aSafeMap, Entry.m_Rank,
 		IsTeamEntry(Entry) ? "team" : "solo", aSafeTime, aSafeDemo);
-	// ghost 缓存版本只影响派生轨迹，不影响 demo 缓存身份。旧缓存没有强弱钩
-	// 与冻结标记时不会被误当成新数据；保留的 demo 会被直接重新解析。
-	str_format(pGhostPath, GhostPathSize, "%s/%s/%s_rank%d_%s_%ss_%s_v2.gho",
+	// 旧版按名单截掉了深冻分身。只更新受名单限制的影子缓存，复用原 demo 重新分轨。
+	const int GhostVersion = Entry.m_HasGhosts ? 3 : 2;
+	str_format(pGhostPath, GhostPathSize, "%s/%s/%s_rank%d_%s_%ss_%s_v%d.gho",
 		RANK1_ROOT, GHOST_SUBDIR, aSafeMap, Entry.m_Rank,
-		IsTeamEntry(Entry) ? "team" : "solo", aSafeTime, aSafeDemo);
+		IsTeamEntry(Entry) ? "team" : "solo", aSafeTime, aSafeDemo, GhostVersion);
 }
 
 bool CRankGhost::IsEntryDemoCached(const SEntry &Entry, char *pDemoPath, size_t DemoPathSize) const

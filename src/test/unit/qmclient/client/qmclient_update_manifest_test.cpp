@@ -147,7 +147,7 @@ TEST(QmClientUpdateManifest, DevelopmentBuildCanInstallMatchingFormalVersion)
 	const char *pJson = R"({"schema":1,"version":"3","package":{"name":"QmClient-windows.zip","size":123,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},"files":[]})";
 	SQmClientUpdateManifest Manifest;
 	char aError[256];
-	ASSERT_TRUE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3", Manifest, aError, sizeof(aError), true)) << aError;
+	ASSERT_TRUE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3", Manifest, aError, sizeof(aError), true, false, false, false, false, EQmClientUpdateBuild::DEVELOPMENT)) << aError;
 	EXPECT_STREQ(Manifest.m_aVersion, "3");
 }
 
@@ -157,7 +157,8 @@ TEST(QmClientUpdateManifest, CandidateCanInstallMatchingStableManifest)
 	SQmClientUpdateManifest Manifest;
 	char aError[256];
 	EXPECT_FALSE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3.4", Manifest, aError, sizeof(aError)));
-	ASSERT_TRUE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3.4", Manifest, aError, sizeof(aError), false, false, false, false, false, true)) << aError;
+	EXPECT_FALSE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3.4", Manifest, aError, sizeof(aError), true));
+	ASSERT_TRUE(ParseQmClientUpdateManifest(pJson, str_length(pJson), "3.4", Manifest, aError, sizeof(aError), false, false, false, false, false, EQmClientUpdateBuild::CANDIDATE)) << aError;
 	EXPECT_STREQ(Manifest.m_aVersion, "3.4");
 }
 
@@ -176,7 +177,7 @@ TEST(QmClientUpdateRelease, AcceptsMajorOnlyFormalReleaseForDevelopmentBuild)
 	const char *pJson = R"({"tag_name":"v3","draft":false,"prerelease":false,"assets":[{"name":"QmClient-windows.zip","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v3/QmClient-windows.zip"},{"name":"QmClient-windows.zip.sig","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v3/QmClient-windows.zip.sig"},{"name":"QmClient-windows-update.json","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v3/QmClient-windows-update.json"},{"name":"QmClient-windows-update.json.sig","browser_download_url":"https://github.com/wxj881027/QmClient/releases/download/v3/QmClient-windows-update.json.sig"}]})";
 	SQmClientUpdateRelease Release;
 	char aError[256];
-	ASSERT_TRUE(ParseQmClientUpdateRelease(pJson, str_length(pJson), "3", Release, aError, sizeof(aError), true)) << aError;
+	ASSERT_TRUE(ParseQmClientUpdateRelease(pJson, str_length(pJson), "3", Release, aError, sizeof(aError), true, false, false, EQmClientUpdateBuild::DEVELOPMENT)) << aError;
 	EXPECT_STREQ(Release.m_aVersion, "3");
 }
 
@@ -252,7 +253,7 @@ TEST(QmClientUpdateRelease, CandidateDoesNotRepeatButCanPromoteToMatchingStable)
 	const std::string CandidateJson = Writer.GetOutputString();
 	SQmClientUpdateRelease Release;
 	char aError[256];
-	ASSERT_TRUE(ParseQmClientReleaseInfo(CandidateJson.c_str(), CandidateJson.size(), "3.4", Release, aError, sizeof(aError), false, false, false, true)) << aError;
+	ASSERT_TRUE(ParseQmClientReleaseInfo(CandidateJson.c_str(), CandidateJson.size(), "3.4", Release, aError, sizeof(aError), false, false, false, EQmClientUpdateBuild::CANDIDATE)) << aError;
 	EXPECT_STREQ(Release.m_aVersion, "3.4");
 	EXPECT_TRUE(Release.m_Candidate);
 	EXPECT_FALSE(Release.m_NewVersion);
@@ -264,10 +265,49 @@ TEST(QmClientUpdateRelease, CandidateDoesNotRepeatButCanPromoteToMatchingStable)
 	WriteRelease(PromotedWriter, "v3.4", false);
 	PromotedWriter.EndArray();
 	const std::string PromotedJson = PromotedWriter.GetOutputString();
-	ASSERT_TRUE(ParseQmClientUpdateRelease(PromotedJson.c_str(), PromotedJson.size(), "3.4", Release, aError, sizeof(aError), false, false, false, true)) << aError;
+	ASSERT_TRUE(ParseQmClientUpdateRelease(PromotedJson.c_str(), PromotedJson.size(), "3.4", Release, aError, sizeof(aError), false, false, false, EQmClientUpdateBuild::CANDIDATE)) << aError;
 	EXPECT_STREQ(Release.m_aVersion, "3.4");
 	EXPECT_FALSE(Release.m_Candidate);
 	EXPECT_TRUE(Release.m_NewVersion);
+}
+
+TEST(QmClientUpdateRelease, PreviewChannelDoesNotOfferTheInstalledPackageAgain)
+{
+	for(const bool Candidate : {false, true})
+	{
+		CJsonStringWriter Writer;
+		Writer.BeginArray();
+		WriteRelease(Writer, "v4.0", Candidate);
+		WriteRelease(Writer, "v4.0-preview.206", true);
+		Writer.EndArray();
+		const std::string Json = Writer.GetOutputString();
+		const auto Build = Candidate ? EQmClientUpdateBuild::CANDIDATE : EQmClientUpdateBuild::STABLE;
+		SQmClientUpdateRelease Release;
+		char aError[256];
+		ASSERT_TRUE(ParseQmClientReleaseInfo(Json.c_str(), Json.size(), "4.0", Release, aError, sizeof(aError), true, false, false, Build)) << aError;
+		EXPECT_STREQ(Release.m_aVersion, "4.0");
+		EXPECT_FALSE(Release.m_NewVersion);
+		EXPECT_FALSE(CanDownloadQmClientRelease(Release, false, false));
+		EXPECT_FALSE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "4.0", Release, aError, sizeof(aError), true, false, false, Build));
+	}
+}
+
+TEST(QmClientUpdateRelease, CandidatePromotionStopsAfterInstallingStableOnPreviewChannel)
+{
+	CJsonStringWriter Writer;
+	Writer.BeginArray();
+	WriteRelease(Writer, "v4.0", false);
+	WriteRelease(Writer, "v4.0", true);
+	Writer.EndArray();
+	const std::string Json = Writer.GetOutputString();
+	SQmClientUpdateRelease Release;
+	char aError[256];
+	ASSERT_TRUE(ParseQmClientReleaseInfo(Json.c_str(), Json.size(), "4.0", Release, aError, sizeof(aError), true, false, false, EQmClientUpdateBuild::CANDIDATE)) << aError;
+	EXPECT_FALSE(Release.m_Candidate);
+	EXPECT_TRUE(Release.m_NewVersion);
+	ASSERT_TRUE(ParseQmClientReleaseInfo(Json.c_str(), Json.size(), "4.0", Release, aError, sizeof(aError), true)) << aError;
+	EXPECT_FALSE(Release.m_Candidate);
+	EXPECT_FALSE(Release.m_NewVersion);
 }
 
 TEST(QmClientUpdateRelease, MatchingFormalReleaseTakesPriorityOverItsPreviewBuilds)
@@ -304,7 +344,7 @@ TEST(QmClientUpdateRelease, CandidateRequiresPreviewChannelOrCandidateIdentity)
 	EXPECT_FALSE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), false));
 	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), true)) << aError;
 	EXPECT_TRUE(Release.m_Candidate);
-	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), false, false, false, true)) << aError;
+	ASSERT_TRUE(ParseQmClientUpdateRelease(Json.c_str(), Json.size(), "3.3", Release, aError, sizeof(aError), false, false, false, EQmClientUpdateBuild::CANDIDATE)) << aError;
 	EXPECT_TRUE(Release.m_Candidate);
 }
 
