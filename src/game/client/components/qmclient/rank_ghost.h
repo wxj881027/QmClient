@@ -13,6 +13,7 @@
 #include "online_replay_player.h"
 #include "rank_demo_manifest.h"
 #include "rank_list_controller.h"
+#include "rank_replay_seek.h"
 #include "rank_view_timeline.h"
 
 #include <base/str.h>
@@ -438,7 +439,7 @@ private:
 	struct SRunSwitch
 	{
 		vec2 m_Position{};
-		int m_Checkpoint = -1;
+		qmclient::rank_ghost::SSeekSource m_Source;
 		char m_aName[MAX_NAME_LENGTH] = "";
 		float m_Speed = 1.0f;
 		float m_Zoom = 0.0f;
@@ -447,7 +448,7 @@ private:
 	};
 	std::optional<SRunSwitch> m_RunSwitch;
 	void CancelRunSwitch();
-	bool LocateTrack(vec2 Position, const char *pName, int Checkpoint, bool LeadIn);
+	bool LocateTrack(vec2 Position, const char *pName, int Checkpoint, bool LeadIn, const qmclient::rank_ghost::SSeekContext &Context = {});
 
 	// ===== 查看模式时间线：demo 交互事件与地图开关状态 =====
 	// 影子只存了轨迹，demo 浏览器里的交互反馈（锤击/爆炸/伤害指示/世界音效）

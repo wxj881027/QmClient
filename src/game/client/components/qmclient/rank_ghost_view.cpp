@@ -196,7 +196,7 @@ try
 	{
 		const auto Switch = *m_RunSwitch;
 		m_RunSwitch.reset();
-		if(!LocateTrack(Switch.m_Position, Switch.m_aName, Switch.m_Checkpoint, false))
+		if(!LocateTrack(Switch.m_Position, Switch.m_aName, Switch.m_Source.m_Checkpoint, false, Switch.m_Source.m_Context))
 			ViewSelectMember(0);
 		Ghost.ManualSetSpeed(Switch.m_Speed);
 		Ghost.ManualSetPlaying(Switch.m_Playing);
@@ -935,11 +935,12 @@ void CRankGhost::SwitchRun(int Direction)
 	Switch.m_Playing = Ghost.ManualPlaying();
 	Switch.m_Camera = m_ViewCameraMode;
 	Switch.m_Zoom = m_ViewZoomPersonal;
-	if(!ViewFreeCameraCenter(&Switch.m_Position) && !ViewFocus(&Switch.m_Position))
+	const bool HasPosition = ViewFreeCameraCenter(&Switch.m_Position) || ViewFocus(&Switch.m_Position);
+	if(!HasPosition)
 		Switch.m_Position = GameClient()->m_Camera.m_Center;
 	if(m_ViewCameraMode == EViewCameraMode::MEMBER && m_ViewSelected >= 0 && m_ViewSelected < (int)m_vLoadedSlots.size())
 	{
-		Switch.m_Checkpoint = Ghost.ManualCheckpoint(m_vLoadedSlots[m_ViewSelected]);
+		Switch.m_Source = Ghost.CaptureManualSource(m_vLoadedSlots[m_ViewSelected], HasPosition ? std::optional{Switch.m_Position} : std::nullopt);
 		ViewMemberName(m_ViewSelected, Switch.m_aName, sizeof(Switch.m_aName));
 	}
 
@@ -963,7 +964,7 @@ void CRankGhost::LocateView()
 	LocateTrack(Position, Follow ? GameClient()->m_aClients[Focus].m_aName : "", -1, true);
 }
 
-bool CRankGhost::LocateTrack(vec2 Position, const char *pName, int Checkpoint, bool LeadIn)
+bool CRankGhost::LocateTrack(vec2 Position, const char *pName, int Checkpoint, bool LeadIn, const qmclient::rank_ghost::SSeekContext &Context)
 {
 	const auto &Collision = *GameClient()->Collision();
 	if(!Collision.GameLayer())
@@ -984,17 +985,12 @@ bool CRankGhost::LocateTrack(vec2 Position, const char *pName, int Checkpoint, b
 		const int Tile = Collision.GetPureMapIndex(Position);
 		Checkpoint = std::max(Collision.IsTimeCheckpoint(Tile), Collision.IsFrontTimeCheckpoint(Tile));
 	}
-	qmclient::rank_ghost::SSeekMatch Match;
 	auto &Ghost = GameClient()->m_Ghost;
-	for(int i = 0; i < (int)m_vLoadedSlots.size(); ++i)
-	{
-		char aName[MAX_NAME_LENGTH];
-		const bool SameName = *pName && Ghost.GetGhostPlayer(m_vLoadedSlots[i], aName, sizeof(aName)) && str_comp(aName, pName) == 0;
-		Ghost.MatchManualTrack(m_vLoadedSlots[i], i, Region, SameName, Checkpoint, Match);
-	}
-	if(Match.m_Tick < 0)
+	qmclient::rank_ghost::CSeekSearch Search(Region, Checkpoint, Ghost.ManualEndTick(), Context);
+	const int Tick = Ghost.MatchManualTracks(m_vLoadedSlots, pName, Search);
+	if(Tick < 0)
 		return false;
-	ViewSelectMember(Match.m_Member);
-	Ghost.ManualSeek(std::max(0, Match.m_Tick - (LeadIn ? Client()->GameTickSpeed() : 0)));
+	ViewSelectMember(Search.Best().m_Member);
+	Ghost.ManualSeek(std::max(0, Tick - (LeadIn ? Client()->GameTickSpeed() : 0)));
 	return true;
 }
