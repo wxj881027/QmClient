@@ -4909,7 +4909,11 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		RenderTextEye(FontIcons::FONT_ICON_EYE, SpectatorIconPose.m_OpenScaleX, SpectatorIconPose.m_OpenScaleY, SpectatorIconPose.m_OpenAlpha);
 		if(CountAlpha > 0.001f)
 		{
-			TextRender()->TextColor(0.98f, 0.99f, 1.0f, 0.86f * SpectatorLiquidCapsule.m_ContentAlpha * EntranceContentAlpha * CountAlpha);
+			// 旁观计数还会随胶囊内容与数字显隐淡出，描边必须跟正文走同一系数，
+			// 不能继续沿用只乘入场透明度的全局描边。
+			const float CountFade = SpectatorLiquidCapsule.m_ContentAlpha * CountAlpha;
+			TextRender()->TextColor(0.98f, 0.99f, 1.0f, 0.86f * EntranceContentAlpha);
+			const CUiScopedControlAlphaScale Fade(Ui(), CountFade);
 			TextRender()->Text(Layout.m_CountVisualX + SpectatorIconPose.m_CountOffsetX * ContentScale, SatelliteCenterY - SpectatorInkCenterY(*TextRender(), FontSize, aSpectatorBuf), FontSize, aSpectatorBuf, -1.0f);
 		}
 	}
