@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -29,6 +30,25 @@ namespace QmMusicHook::QQMusic
 	};
 	const SOffsets *FindOffsets(int Major, int Minor);
 
+	// 相对于本次加载的 QQMusic.dll，不能跨进程或跨版本复用。
+	struct SPlayerLayout
+	{
+		uint32_t m_PlayingIdRva;
+		uint32_t m_SessionRva;
+	};
+
+	std::optional<SPlayerLayout> FindPlayerLayout(std::span<const uint8_t> Code, uint32_t ModuleBase, uint32_t DataRva, uint32_t DataSize);
+
+	struct SPlayerSession
+	{
+		uint32_t m_SongId;
+		uint32_t m_Reserved;
+		uint32_t m_DurationMs;
+		uint32_t m_PositionMs;
+	};
+
+	bool IsCurrentSession(uint64_t PlayingId, const SPlayerSession &Session);
+
 	enum class EAttachProbe
 	{
 		UNAVAILABLE,
@@ -40,10 +60,11 @@ namespace QmMusicHook::QQMusic
 	{
 		const SOffsets *m_pOffsets;
 		std::string m_Error;
+		std::optional<SPlayerLayout> m_Layout;
 	};
 
 	// 仅返回可接纳的状态。读取失败时不保留进程，等下一次轮询重新接入。
-	std::optional<SAttachment> ResolveAttachment(EAttachProbe Probe, uint32_t ModuleSize, int Major, int Minor);
+	std::optional<SAttachment> ResolveAttachment(EAttachProbe Probe, uint32_t ModuleSize, int Major, int Minor, std::optional<SPlayerLayout> Layout = std::nullopt);
 
 	std::string ExtractSongMid(std::string_view StreamUrl, std::string_view Parameters);
 

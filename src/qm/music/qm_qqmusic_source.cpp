@@ -64,12 +64,12 @@ namespace QmMusicHook
 			return Address >= 0x10000 && ReadProcessMemory(Process, reinterpret_cast<const void *>(Address), pOut, Size, &ReadSize) && ReadSize == Size;
 		}
 
-		QQMusic::EAttachProbe ProbeImage(HANDLE Process, uintptr_t Module, DWORD ModuleSize)
+		QQMusic::EAttachProbe ProbeImage(HANDLE Process, uintptr_t Module, DWORD ModuleSize, std::optional<QQMusic::SPlayerLayout> &Layout)
 		{
 			using QQMusic::EAttachProbe;
 			IMAGE_DOS_HEADER Dos{};
 			IMAGE_NT_HEADERS32 Pe{};
-			if(ModuleSize < sizeof(Pe))
+			if(ModuleSize < sizeof(Pe) || Module > UINT32_MAX - ModuleSize)
 				return EAttachProbe::UNSUPPORTED;
 			if(!ReadProcessBytes(Process, Module, &Dos, sizeof(Dos)))
 				return EAttachProbe::UNAVAILABLE;
@@ -77,7 +77,51 @@ namespace QmMusicHook
 				return EAttachProbe::UNSUPPORTED;
 			if(!ReadProcessBytes(Process, Module + Dos.e_lfanew, &Pe, sizeof(Pe)))
 				return EAttachProbe::UNAVAILABLE;
-			return Pe.Signature == IMAGE_NT_SIGNATURE && Pe.FileHeader.Machine == IMAGE_FILE_MACHINE_I386 ? EAttachProbe::IDENTIFIED : EAttachProbe::UNSUPPORTED;
+			if(Pe.Signature != IMAGE_NT_SIGNATURE || Pe.FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
+				Pe.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC || Pe.OptionalHeader.SizeOfImage != ModuleSize ||
+				Pe.FileHeader.SizeOfOptionalHeader != sizeof(IMAGE_OPTIONAL_HEADER32))
+				return EAttachProbe::UNSUPPORTED;
+
+			// 只在接入时读取已加载的 QQMusic.dll 代码段，里面的地址已经由系统重定位。
+			const size_t SectionOffset = static_cast<size_t>(Dos.e_lfanew) + sizeof(Pe);
+			const size_t Count = Pe.FileHeader.NumberOfSections;
+			if(!Count || Count > 96 || Count > (ModuleSize - SectionOffset) / sizeof(IMAGE_SECTION_HEADER))
+				return EAttachProbe::UNSUPPORTED;
+			std::vector<IMAGE_SECTION_HEADER> vSections(Count);
+			if(!ReadProcessBytes(Process, Module + SectionOffset, vSections.data(), Count * sizeof(IMAGE_SECTION_HEADER)))
+				return EAttachProbe::UNAVAILABLE;
+			const IMAGE_SECTION_HEADER *pText = nullptr;
+			const IMAGE_SECTION_HEADER *pData = nullptr;
+			for(const auto &Section : vSections)
+			{
+				if(std::memcmp(Section.Name, ".text", 6) == 0)
+				{
+					if(pText || !(Section.Characteristics & IMAGE_SCN_MEM_EXECUTE))
+						return EAttachProbe::UNSUPPORTED;
+					pText = &Section;
+				}
+				else if(std::memcmp(Section.Name, ".data", 6) == 0)
+				{
+					if(pData || !(Section.Characteristics & IMAGE_SCN_MEM_WRITE))
+						return EAttachProbe::UNSUPPORTED;
+					pData = &Section;
+				}
+				else
+					continue;
+				if(!Section.Misc.VirtualSize || Section.VirtualAddress < Pe.OptionalHeader.SizeOfHeaders ||
+					Section.VirtualAddress >= ModuleSize || Section.Misc.VirtualSize > ModuleSize - Section.VirtualAddress)
+					return EAttachProbe::UNSUPPORTED;
+			}
+			if(!pText || !pData || pText->Misc.VirtualSize > 32 * 1024 * 1024)
+				return EAttachProbe::IDENTIFIED;
+			if(pText->VirtualAddress < pData->VirtualAddress + pData->Misc.VirtualSize &&
+				pData->VirtualAddress < pText->VirtualAddress + pText->Misc.VirtualSize)
+				return EAttachProbe::UNSUPPORTED;
+			std::vector<uint8_t> vCode(pText->Misc.VirtualSize);
+			if(!ReadProcessBytes(Process, Module + pText->VirtualAddress, vCode.data(), vCode.size()))
+				return EAttachProbe::UNAVAILABLE;
+			Layout = QQMusic::FindPlayerLayout(vCode, static_cast<uint32_t>(Module), pData->VirtualAddress, pData->Misc.VirtualSize);
+			return EAttachProbe::IDENTIFIED;
 		}
 
 		QQMusic::EAttachProbe ProbeVersion(HANDLE Process, int &Major, int &Minor)
@@ -191,6 +235,7 @@ namespace QmMusicHook
 		CHandle m_Process;
 		DWORD m_ProcessId = 0;
 		uintptr_t m_Module = 0;
+		std::optional<QQMusic::SPlayerLayout> m_Layout;
 		const QQMusic::SOffsets *m_pOffsets = nullptr;
 		std::string m_AttachError;
 		int64_t m_NextAttach = 0;
@@ -258,6 +303,7 @@ namespace QmMusicHook
 			m_Process.Reset();
 			m_ProcessId = 0;
 			m_Module = 0;
+			m_Layout.reset();
 			m_pOffsets = nullptr;
 			m_AttachError.clear();
 			m_CurrentIdentity.clear();
@@ -301,17 +347,24 @@ namespace QmMusicHook
 				if(!ModuleAddress)
 					continue;
 
-				auto Probe = ProbeImage(Process.m_Value, ModuleAddress, ModuleSize);
+				std::optional<QQMusic::SPlayerLayout> Layout;
+				auto Probe = ProbeImage(Process.m_Value, ModuleAddress, ModuleSize, Layout);
 				int Major = 0, Minor = 0;
 				if(Probe == QQMusic::EAttachProbe::IDENTIFIED)
-					Probe = ProbeVersion(Process.m_Value, Major, Minor);
-				auto Attachment = QQMusic::ResolveAttachment(Probe, ModuleSize, Major, Minor);
+				{
+					// 版本号只用于旧版兼容，缺少版本资源不影响已识别的会话。
+					const auto Version = ProbeVersion(Process.m_Value, Major, Minor);
+					if(!Layout)
+						Probe = Version;
+				}
+				auto Attachment = QQMusic::ResolveAttachment(Probe, ModuleSize, Major, Minor, Layout);
 				if(!Attachment)
 					continue;
 
 				// 进程和版本状态全部备齐后才接管句柄。读取失败由原轮询间隔重试。
 				m_AttachError.swap(Attachment->m_Error);
 				m_Module = ModuleAddress;
+				m_Layout = Attachment->m_Layout;
 				m_pOffsets = Attachment->m_pOffsets;
 				m_ProcessId = Entry.th32ProcessID;
 				std::swap(m_Process.m_Value, Process.m_Value);
@@ -328,7 +381,7 @@ namespace QmMusicHook
 			Disconnect(Now);
 		}
 
-		bool ReadSample(SSample &Out) const
+		bool ReadLegacySample(SSample &Out) const
 		{
 			Out = {};
 			const auto &Offsets = *m_pOffsets;
@@ -372,6 +425,35 @@ namespace QmMusicHook
 			return !Out.m_Title.empty() && Out.m_Title != "QQ音乐" && Out.m_Title.find("QQ音乐 听我想听") != 0 && Out.m_Duration > 0 && Out.m_Duration <= 86400000 && Out.m_Progress <= Out.m_Duration + 2000;
 		}
 
+		bool ReadSample(SSample &Out) const
+		{
+			if(!m_Layout || (m_pOffsets && m_pOffsets->m_DurationSeconds))
+				return m_pOffsets && ReadLegacySample(Out);
+
+			uint64_t PlayingId;
+			QQMusic::SPlayerSession Session;
+			if(!Read(m_Module + m_Layout->m_PlayingIdRva, &PlayingId, sizeof(PlayingId)) ||
+				!Read(m_Module + m_Layout->m_SessionRva, &Session, sizeof(Session)))
+				return m_pOffsets && ReadLegacySample(Out);
+
+			// 已适配的播放器仍可提供曲名、歌手及更精细的计时。切歌过渡时不拼接两首歌的数据。
+			if(m_pOffsets)
+			{
+				if(!ReadLegacySample(Out) || Out.m_Duration != Session.m_DurationMs || Out.m_SongId != Session.m_SongId)
+					return false;
+				Session.m_PositionMs = Out.m_Progress;
+				return QQMusic::IsCurrentSession(PlayingId, Session);
+			}
+
+			if(!QQMusic::IsCurrentSession(PlayingId, Session))
+				return false;
+			Out = {};
+			Out.m_SongId = Session.m_SongId;
+			Out.m_Duration = Session.m_DurationMs;
+			Out.m_Progress = Session.m_PositionMs;
+			return true;
+		}
+
 	public:
 		bool Poll(SPlayback &Out)
 		{
@@ -395,7 +477,7 @@ namespace QmMusicHook
 				return false;
 			}
 			Out.m_ProcessId = m_ProcessId;
-			if(!m_pOffsets)
+			if(!m_Layout && !m_pOffsets)
 			{
 				m_LyricRequest.ConsumeReady(Now);
 				Out.m_Error = m_AttachError;
