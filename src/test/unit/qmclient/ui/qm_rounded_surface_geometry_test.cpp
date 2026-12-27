@@ -326,6 +326,62 @@ TEST(QmRoundedSurface, FallbackOutlineUsesTheConfiguredCornerCurve)
 	}
 }
 
+TEST(QmRoundedSurface, EachCornerKeepsItsOwnCurveWhenAdjacentRadiiDiffer)
+{
+	const CUIRect Rect{0.25f, 0.75f, 187.5f, 60.0f};
+	SRoundedSurfaceParams Params;
+	Params.m_Radius = 30.0f;
+	Params.m_AlignToPixel = false;
+	Params.m_CornerRadiusScale = vec4(1.0f, 0.2f, 0.75f, 0.5f);
+	const auto Plan = ResolveRoundedSurfacePlan(Rect, Params, false);
+	constexpr int CORNER_POINTS = ROUNDED_SURFACE_CORNER_SEGMENTS + 1;
+	for(int Curve = ROUNDED_CORNER_CURVE_CLASSIC; Curve <= ROUNDED_CORNER_CURVE_APPLE; ++Curve)
+	{
+		SCOPED_TRACE(Curve);
+		const auto aMixed = ResolveRoundedSurfaceOutline(Plan, IGraphics::CORNER_T | IGraphics::CORNER_BR, Curve, 1.0f, 1.5f);
+		// 左上为胶囊，右上可完整展开，右下受短边限制，左下由角掩码压成直角。
+		const float aRadii[] = {30.0f, 6.0f, 22.5f, 0.0f};
+		for(int Corner = 0; Corner < 4; ++Corner)
+		{
+			SCOPED_TRACE(Corner);
+			SRoundedSurfaceParams Uniform;
+			Uniform.m_Radius = aRadii[Corner];
+			Uniform.m_AlignToPixel = false;
+			const auto UniformPlan = ResolveRoundedSurfacePlan(Rect, Uniform, false);
+			const auto aUniform = ResolveRoundedSurfaceOutline(UniformPlan, IGraphics::CORNER_ALL, Curve, 1.0f, 1.5f);
+			for(int i = Corner * CORNER_POINTS; i < (Corner + 1) * CORNER_POINTS; ++i)
+				EXPECT_EQ(aMixed[i], aUniform[i]) << i;
+		}
+	}
+}
+
+TEST(QmRoundedSurface, EqualCornersMirrorAllVerticesAlongTheClockwiseOutline)
+{
+	SRoundedSurfaceParams Params;
+	Params.m_Radius = 12.0f;
+	Params.m_PixelSize = 0.5f;
+	const auto Plan = ResolveRoundedSurfacePlan({3.5f, 2.5f, 120.0f, 90.0f}, Params, false);
+	constexpr int CORNER_POINTS = ROUNDED_SURFACE_CORNER_SEGMENTS + 1;
+	for(int Curve = ROUNDED_CORNER_CURVE_CLASSIC; Curve <= ROUNDED_CORNER_CURVE_APPLE; ++Curve)
+	{
+		SCOPED_TRACE(Curve);
+		const auto aOutline = ResolveRoundedSurfaceOutline(Plan, IGraphics::CORNER_ALL, Curve, 0.8f, 0.0f);
+		for(int i = 0; i < CORNER_POINTS; ++i)
+		{
+			const vec2 TopLeft = aOutline[i];
+			const vec2 TopRight = aOutline[2 * CORNER_POINTS - 1 - i];
+			const vec2 BottomRight = aOutline[2 * CORNER_POINTS + i];
+			const vec2 BottomLeft = aOutline[4 * CORNER_POINTS - 1 - i];
+			EXPECT_NEAR(TopLeft.x + TopRight.x, 127.0f, 0.0001f);
+			EXPECT_NEAR(TopLeft.y + BottomLeft.y, 95.0f, 0.0001f);
+			EXPECT_FLOAT_EQ(TopLeft.y, TopRight.y);
+			EXPECT_FLOAT_EQ(TopLeft.x, BottomLeft.x);
+			EXPECT_FLOAT_EQ(TopRight.x, BottomRight.x);
+			EXPECT_FLOAT_EQ(BottomLeft.y, BottomRight.y);
+		}
+	}
+}
+
 TEST(QmRoundedSurface, AppleCurveMatchesMeasuredContinuousCorner)
 {
 	// 满强度就是 UIBezierPath(roundedRect:) 实测的三段三次贝塞尔：单侧足迹 1.528665 r、
