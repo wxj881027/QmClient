@@ -651,18 +651,22 @@ inline bool HasTeePreviewLayer(int TeeRenderFlags, int PreviewLayer)
 	return (ResolveTeePreviewLayers(TeeRenderFlags) & PreviewLayer) != 0;
 }
 
-// 只借用本次绘制的皮肤。预览可以替换图层，不复制贴图、头像与描边资源。
+// 只借用本次绘制的皮肤。预览可以替换图层和尺寸，不复制贴图、头像与描边资源。
 class CTeeRenderLayers
 {
 	int m_Flags;
 
 public:
+	const float m_Size;
 	const CTeeRenderInfo &m_Info;
 
 	explicit CTeeRenderLayers(const CTeeRenderInfo &Info) :
 		CTeeRenderLayers(Info, Info.m_TeeRenderFlags) {}
 	CTeeRenderLayers(const CTeeRenderInfo &Info, int Flags) :
+		CTeeRenderLayers(Info, Flags, Info.m_Size) {}
+	CTeeRenderLayers(const CTeeRenderInfo &Info, int Flags, float Size) :
 		m_Flags((Info.m_TeeRenderFlags & ~TEE_PREVIEW_LAYER_ALL) | Flags | ResolveTeePreviewLayers(Flags)),
+		m_Size(Size),
 		m_Info(Info) {}
 
 	bool Has(int Layer) const { return (m_Flags & Layer) != 0; }
@@ -678,6 +682,16 @@ public:
 		bool m_White = false;
 	};
 
+	struct SSize6
+	{
+		float m_BaseSize;
+		float m_AnimScale;
+		float m_FootAnimScale;
+		vec2 m_FootSize;
+		float m_FootOutlineSize;
+	};
+
+	SSize6 ResolveSize6(bool TinyTee, float SizeMultiplier, vec2 FeetScale) const;
 	SFeet ResolveFeet6(const IGraphics *pGraphics, bool WhiteFeet) const;
 	SFeet ResolveFeet7(const IGraphics *pGraphics, int SixupIndex, bool WhiteFeet) const;
 	void RenderBody7(IGraphics *pGraphics, int SixupIndex, const IGraphics::CQuadItem &Body, float Rotation, float Alpha, bool Outline) const;
@@ -723,8 +737,10 @@ class CRenderTools
 	int m_TeeQuadContainerIndex;
 
 	static void GetRenderTeeFeetScale(float BaseSize, float &FeetScaleWidth, float &FeetScaleHeight);
-	static void GetRenderTeeBodyBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AnimScale, float &MinX, float &MinY, float &MaxX, float &MaxY);
-	static void ExpandRenderTeeFeetBounds(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, float AssumedScale, float AnimScale, float &MinX, float &MaxX, float &MaxY);
+	static void GetRenderTeeBodySize(const CTeeRenderLayers &Layers, vec2 &BodyOffset, float &Width, float &Height);
+	static void GetRenderTeeFeetSize(const CTeeRenderLayers &Layers, vec2 &FeetOffset, float &Width, float &Height);
+	static void GetRenderTeeBodyBounds(const CAnimState *pAnim, const CTeeRenderLayers &Layers, float AnimScale, float &MinX, float &MinY, float &MaxX, float &MaxY);
+	static void ExpandRenderTeeFeetBounds(const CAnimState *pAnim, const CTeeRenderLayers &Layers, float AssumedScale, float AnimScale, float &MinX, float &MaxX, float &MaxY);
 
 	void RenderTeeLayers(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
 	void RenderTee6(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
@@ -754,11 +770,14 @@ public:
 
 	// returns the offset to use, to render the tee with @see RenderTee exactly in the mid
 	static void GetRenderTeeOffsetToRenderedTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, vec2 &TeeOffsetToMid);
+	static void GetRenderTeeOffsetToRenderedTee(const CAnimState *pAnim, const CTeeRenderLayers &Layers, vec2 &TeeOffsetToMid);
 	// object render methods
 	void RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f) const;
+	void RenderTee(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha = 1.0f) const;
 	// 使用待机姿态绘制 Tee，并以 Draw Center 的画面中心作为视觉中心。
 	static ColorRGBA GetPingTextColor(int Latency);
 	void RenderIdleTeeAtCenter(const CTeeRenderInfo *pInfo, vec2 Center, int Emote = EMOTE_NORMAL, vec2 Dir = vec2(1.0f, 0.0f), float Alpha = 1.0f) const;
+	void RenderIdleTeeAtCenter(const CTeeRenderLayers &Layers, vec2 Center, int Emote = EMOTE_NORMAL, vec2 Dir = vec2(1.0f, 0.0f), float Alpha = 1.0f) const;
 	void RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, int TeeRenderFlags, float Alpha = 1.0f) const;
 	void RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const;
 	void RenderTeeGlow(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, vec2 Dir, vec2 Pos, ColorRGBA GlowColor, int GlowRadius, float Alpha = 1.0f, vec2 BodyScale = vec2(1.0f, 1.0f), vec2 FeetScale = vec2(1.0f, 1.0f), float BodyAngle = 0.0f, float FeetAngle = 0.0f) const;

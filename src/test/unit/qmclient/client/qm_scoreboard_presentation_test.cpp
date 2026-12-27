@@ -112,6 +112,22 @@ TEST(QmScoreboardPresentation, AdjacentTeamsOnlyRoundOuterEnds)
 	EXPECT_EQ(Last.m_CornerRadii, vec4(0.0f, 0.0f, 8.0f, 8.0f));
 }
 
+TEST(QmScoreboardPresentation, ScrolledTeamBandsKeepPartialRowsAndAntialiasedEdges)
+{
+	const CUIRect Viewport{50.0f, 120.0f, 400.0f, 320.0f};
+	for(float PixelSize : {0.5f, 1.0f, 2.0f})
+	{
+		SCOPED_TRACE(PixelSize);
+		EXPECT_FALSE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 100.0f, PixelSize));
+		EXPECT_FALSE(QmScoreboardTeamBandVisible(Viewport, 460.0f, 500.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 120.0f - PixelSize, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 440.0f + PixelSize, 500.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 130.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 430.0f, 500.0f, PixelSize));
+		EXPECT_TRUE(QmScoreboardTeamBandVisible(Viewport, 20.0f, 500.0f, PixelSize));
+	}
+}
+
 TEST(QmScoreboardPresentation, BottomPaddingIsReservedOnlyWhenColumnEndsWithATeam)
 {
 	const float Padding = QmScoreboardTeamBottomPadding(100);

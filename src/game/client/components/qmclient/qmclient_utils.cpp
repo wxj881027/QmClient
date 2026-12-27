@@ -288,6 +288,54 @@ bool IsQmClientUsersSnapshotForContext(const json_value *pRoot, const char *pCur
 	       str_comp(pAddress->u.string.ptr, pCurrentServerAddress) == 0;
 }
 
+void CQmClientBrandLookup::SNameIndex::Insert(int Id, const char *pName)
+{
+	int &First = m_aFirst[Bucket(pName)];
+	m_aNext[Id] = First;
+	First = Id;
+}
+
+void CQmClientBrandLookup::SetServerBrands(const char (&aaNames)[MAX_CLIENTS][MAX_NAME_LENGTH], const EClientBrand (&aBrands)[MAX_CLIENTS], int Count)
+{
+	if(Count < 0 || Count > MAX_CLIENTS)
+		return;
+
+	ClearServerBrands();
+	// 解包时已合并同名记录。超长名称截断后仍可能相同，保持原表首项优先。
+	for(int Id = Count - 1; Id >= 0; --Id)
+	{
+		if(aBrands[Id] == EClientBrand::NONE)
+			continue;
+		str_copy(m_aaServerNames[Id], aaNames[Id]);
+		m_aServerBrands[Id] = aBrands[Id];
+		m_Server.Insert(Id, m_aaServerNames[Id]);
+	}
+}
+
+void CQmClientBrandLookup::ClearSyncMarks()
+{
+	std::fill(std::begin(m_aSyncUntil), std::end(m_aSyncUntil), 0);
+	m_LastSyncExpiry = 0;
+	m_SyncReady = false;
+}
+
+bool CQmClientBrandLookup::MarkSyncClient(int ClientId, int64_t ExpireTick, EClientBrand Brand)
+{
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || ExpireTick <= 0)
+		return false;
+
+	m_aSyncUntil[ClientId] = std::max(m_aSyncUntil[ClientId], ExpireTick);
+	m_aSyncBrands[ClientId] = Brand == EClientBrand::NONE ? EClientBrand::QM : Brand;
+	m_LastSyncExpiry = std::max(m_LastSyncExpiry, ExpireTick);
+	m_SyncReady = false;
+	return true;
+}
+
+bool CQmClientBrandLookup::IsRecognized(int ClientId, int64_t Now) const
+{
+	return ClientId >= 0 && ClientId < MAX_CLIENTS && m_aSyncUntil[ClientId] > Now;
+}
+
 bool ParseQmClientUsersJson(const json_value *pRoot, const char *pServerAddress, SQmClientUsersParseResult &OutResult)
 {
 	OutResult = SQmClientUsersParseResult();

@@ -223,6 +223,13 @@ inline SRoundedSurfaceParams QmScoreboardTeamBandSurface(int PreviousTeam, int N
 	return Surface;
 }
 
+inline bool QmScoreboardTeamBandVisible(const CUIRect &Viewport, float BandTop, float BandBottom, float PixelSize)
+{
+	// 裁剪框和圆角表面各自对齐像素，另给外缘抗锯齿保留两个像素。
+	const float Margin = 4.0f * PixelSize;
+	return BandBottom >= Viewport.y - Margin && BandTop <= Viewport.y + Viewport.h + Margin;
+}
+
 inline CUIRect QmScoreboardSelectedRowRect(CUIRect Row, bool HasTeamBand)
 {
 	if(HasTeamBand)

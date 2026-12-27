@@ -8,10 +8,12 @@
 #include <base/color.h>
 
 #include <engine/shared/client_brand.h>
+#include <engine/shared/protocol.h>
 #include <engine/shared/qm_storage_layout.h>
 
 #include <game/client/QmUi/UiTokens.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -81,6 +83,80 @@ struct SQmClientRecognitionMark
 	bool m_VoiceSupported = false;
 	EClientBrand m_ClientBrand = EClientBrand::QM;
 	std::string m_Qid;
+};
+
+class CQmClientBrandLookup
+{
+	// 只索引槽位。哈希冲突和重名都沿链逐个核对，不保存玩家对象指针。
+	struct SNameIndex
+	{
+		std::array<int, MAX_CLIENTS * 2> m_aFirst;
+		int m_aNext[MAX_CLIENTS] = {};
+
+		SNameIndex() { Clear(); }
+		void Clear() { m_aFirst.fill(-1); }
+		size_t Bucket(const char *pName) const { return str_quickhash(pName) % m_aFirst.size(); }
+		void Insert(int Id, const char *pName);
+	};
+
+	SNameIndex m_Server;
+	char m_aaServerNames[MAX_CLIENTS][MAX_NAME_LENGTH] = {};
+	EClientBrand m_aServerBrands[MAX_CLIENTS] = {};
+
+	int64_t m_aSyncUntil[MAX_CLIENTS] = {};
+	EClientBrand m_aSyncBrands[MAX_CLIENTS] = {};
+	int64_t m_LastSyncExpiry = 0;
+	mutable SNameIndex m_Sync;
+	mutable bool m_SyncReady = false;
+
+public:
+	void SetServerBrands(const char (&aaNames)[MAX_CLIENTS][MAX_NAME_LENGTH], const EClientBrand (&aBrands)[MAX_CLIENTS], int Count);
+	void ClearServerBrands() { m_Server.Clear(); }
+	void ClearSyncMarks();
+	bool MarkSyncClient(int ClientId, int64_t ExpireTick, EClientBrand Brand);
+	bool IsRecognized(int ClientId, int64_t Now) const;
+	void BeginFrame() { m_SyncReady = false; }
+
+	template<typename TClient, size_t NumLocalIds>
+	EClientBrand Find(const char *pName, const TClient (&aClients)[MAX_CLIENTS], const int (&aLocalIds)[NumLocalIds], int64_t Now) const
+	{
+		if(!pName || !pName[0])
+			return EClientBrand::NONE;
+
+		const size_t Bucket = m_Server.Bucket(pName);
+		for(int Id = m_Server.m_aFirst[Bucket]; Id >= 0; Id = m_Server.m_aNext[Id])
+		{
+			if(str_comp(m_aaServerNames[Id], pName) == 0)
+				return m_aServerBrands[Id];
+		}
+
+		if(m_LastSyncExpiry > Now)
+		{
+			if(!m_SyncReady)
+			{
+				m_Sync.Clear();
+				// 每帧首次需要同步名单时才读当前玩家名。逆序头插使重名时小编号优先。
+				for(int Id = MAX_CLIENTS - 1; Id >= 0; --Id)
+				{
+					if(m_aSyncUntil[Id] > Now && aClients[Id].m_Active)
+						m_Sync.Insert(Id, aClients[Id].m_aName);
+				}
+				m_SyncReady = true;
+			}
+			for(int Id = m_Sync.m_aFirst[Bucket]; Id >= 0; Id = m_Sync.m_aNext[Id])
+			{
+				if(m_aSyncUntil[Id] > Now && aClients[Id].m_Active && str_comp(aClients[Id].m_aName, pName) == 0)
+					return m_aSyncBrands[Id];
+			}
+		}
+
+		for(int Id : aLocalIds)
+		{
+			if(Id >= 0 && Id < MAX_CLIENTS && aClients[Id].m_Active && str_comp(aClients[Id].m_aName, pName) == 0)
+				return EClientBrand::QM;
+		}
+		return EClientBrand::NONE;
+	}
 };
 
 struct SQmClientUsersParseResult

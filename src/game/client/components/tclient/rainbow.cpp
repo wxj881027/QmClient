@@ -71,6 +71,9 @@ void CRainbow::OnRender()
 		// check if rainbow is enabled
 		if(g_Config.m_QmRainbowEnabled && (Local ? g_Config.m_QmRainbowTees : (g_Config.m_QmRainbowTees && g_Config.m_QmRainbowOthers)))
 		{
+			// 回放复用外观时，下一次快照仍需覆盖彩虹写入的颜色。
+			if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+				GameClient()->m_aClients[i].m_AppliedRemoteSixSkin = false;
 			RenderInfo->m_BloodColor = Col;
 			RenderInfo->m_ColorBody = Col;
 			RenderInfo->m_ColorFeet = Col;

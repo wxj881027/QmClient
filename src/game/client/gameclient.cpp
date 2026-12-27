@@ -2454,7 +2454,7 @@ void CGameClient::OnReset()
 	std::fill(std::begin(m_aShowOthers), std::end(m_aShowOthers), SHOW_OTHERS_NOT_SET);
 	std::fill(std::begin(m_aEnableSpectatorCount), std::end(m_aEnableSpectatorCount), -1);
 	std::fill(std::begin(m_aLastUpdateTick), std::end(m_aLastUpdateTick), 0);
-	std::fill(std::begin(m_aQ1menGSyncMarkUntil), std::end(m_aQ1menGSyncMarkUntil), 0);
+	m_ClientBrandLookup.ClearSyncMarks();
 	std::fill(std::begin(m_aQ1menGSyncFootParticlesEnabled), std::end(m_aQ1menGSyncFootParticlesEnabled), false);
 	std::fill(std::begin(m_aQ1menGSyncRemoteParticlesEnabled), std::end(m_aQ1menGSyncRemoteParticlesEnabled), false);
 	std::fill(std::begin(m_aQmVoiceSyncMarkUntil), std::end(m_aQmVoiceSyncMarkUntil), 0);
@@ -2697,6 +2697,7 @@ void CGameClient::OnRender()
 	}
 
 	// render all systems
+	m_ClientBrandLookup.BeginFrame();
 	CPerfTimer ComponentsTimer(PerfEnabled);
 	bool BackgroundBoundaryReached = false;
 	const auto ReachBackgroundBoundary = [&]() {
@@ -2734,8 +2735,9 @@ void CGameClient::OnRender()
 				pGpuZone = "GpuZoneOther";
 			Graphics()->TracyGpuMarker(pGpuZone, true);
 		}
-		// 打开 ESC 后仍在绘制同一局。先提交世界绘制，菜单布局可与后端录制并行。
-		if(pComponent == &m_NamePlates && !TraceGpuZones && Client()->State() == IClient::STATE_ONLINE)
+		// 在线对局（含 ESC 菜单）和前台回放先提交世界绘制，让名牌和 HUD 的准备与后端录制并行。
+		if(pComponent == &m_NamePlates && !TraceGpuZones &&
+			(Client()->State() == IClient::STATE_ONLINE || Client()->IsForegroundDemoPlayback()))
 			Graphics()->SubmitWorldCommands();
 		if(pComponent == &m_Hud)
 		{
@@ -3676,8 +3678,7 @@ void CGameClient::OnClientBrandsMessage(CUnpacker *pUnpacker)
 		++NumValidEntries;
 	}
 
-	mem_copy(m_aaClientBrandNames, aaClientBrandNames, sizeof(m_aaClientBrandNames));
-	mem_copy(m_aClientBrands, aClientBrands, sizeof(m_aClientBrands));
+	m_ClientBrandLookup.SetServerBrands(aaClientBrandNames, aClientBrands, NumValidEntries);
 }
 
 void CGameClient::OnDemoClipPoint(bool In, int Tick)
@@ -6567,11 +6568,10 @@ void CGameClient::CClientData::UpdateSkinInfo()
 		return;
 	}
 
-	// 只复用已完整应用的远端 0.6 外观。本地配置、队伍色、隐私替换和过渡仍逐次处理。
+	// 只复用已完整应用的快照外观。本地配置、队伍色、隐私替换和过渡仍逐次处理。
 	const int LocalDummy = LocalSkinConfigIndex();
-	const bool DirectRemoteSkin = SkinDescriptor.m_Flags == CSkinDescriptor::FLAG_SIX && LocalDummy < 0 &&
-				      m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE && !m_pGameClient->IsTeamPlay() &&
-				      !m_pGameClient->ShouldHideStreamerSkin(m_ClientId);
+	const bool DirectRemoteSkin = MayReuseSnapshotSixSkin(m_pGameClient->m_pClient->State(), SkinDescriptor.m_Flags, LocalDummy) &&
+				      !m_pGameClient->IsTeamPlay() && !m_pGameClient->ShouldHideStreamerSkin(m_ClientId);
 	const auto &Key = m_LastSkinTransitionKey;
 	if(DirectRemoteSkin && m_AppliedRemoteSixSkin && m_pSkinInfo && m_pSkinInfo->DescriptorRenderInfoReady() &&
 		m_pSkinInfo->SkinDescriptor() == SkinDescriptor && m_HasSkinTransitionKey && !m_SkinTransitionStart &&
@@ -7743,16 +7743,7 @@ void CGameClient::UpdateHookCollTargets()
 
 int CGameClient::IntersectCharacter(vec2 HookPos, vec2 NewPos, vec2 &NewPos2, int OwnId, vec2 *pPlayerPosition)
 {
-	const SHookCollTarget &OwnTarget = m_aHookCollTargets[OwnId];
-
-	const auto &vCandidates = m_HookCollCandidates.Get(OwnId, [this] { UpdateHookCollTargets(); }, [&](int Id) {
-		const SHookCollTarget &Target = m_aHookCollTargets[Id];
-		if(!Target.m_Valid)
-			return false;
-		const bool IsOneSuper = Target.m_Super || OwnTarget.m_Super;
-		const bool IsOneSolo = Target.m_Solo || OwnTarget.m_Solo;
-		return IsOneSuper || (m_Teams.SameTeam(Id, OwnId) && !IsOneSolo && !OwnTarget.m_HookHitDisabled);
-	});
+	const auto &vCandidates = m_HookCollCandidates.GetShared(OwnId, [this] { UpdateHookCollTargets(); }, m_aHookCollTargets, m_Teams);
 	const float Radius = QmHookCollTargetRadius;
 	const auto PositionOf = [&](int Id) { return m_aHookCollTargets[Id].m_Pos; };
 	const SQmHookCollSegment Segment(HookPos, NewPos, Radius);
@@ -9403,37 +9394,26 @@ void CGameClient::SetConnectInfo(const NETADDR *pAddress)
 // Q1menG Client Recognition Functions
 void CGameClient::ClearQ1menGSyncMarks()
 {
-	std::fill(std::begin(m_aQ1menGSyncMarkUntil), std::end(m_aQ1menGSyncMarkUntil), 0);
+	m_ClientBrandLookup.ClearSyncMarks();
 	std::fill(std::begin(m_aQ1menGSyncFootParticlesEnabled), std::end(m_aQ1menGSyncFootParticlesEnabled), false);
 	std::fill(std::begin(m_aQ1menGSyncRemoteParticlesEnabled), std::end(m_aQ1menGSyncRemoteParticlesEnabled), false);
-	std::fill(std::begin(m_aQ1menGSyncClientBrands), std::end(m_aQ1menGSyncClientBrands), EClientBrand::NONE);
 	for(auto &aQid : m_aaQ1menGSyncQid)
 		aQid[0] = '\0';
 }
 
 void CGameClient::MarkQ1menGSyncClient(int ClientId, int64_t ExpireTick, bool FootParticlesEnabled, bool RemoteParticlesEnabled, const char *pQid, EClientBrand ClientBrand)
 {
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+	if(!m_ClientBrandLookup.MarkSyncClient(ClientId, ExpireTick, ClientBrand))
 		return;
-	if(ExpireTick <= 0)
-		return;
-	m_aQ1menGSyncMarkUntil[ClientId] = std::max(m_aQ1menGSyncMarkUntil[ClientId], ExpireTick);
 	m_aQ1menGSyncFootParticlesEnabled[ClientId] = FootParticlesEnabled;
 	m_aQ1menGSyncRemoteParticlesEnabled[ClientId] = RemoteParticlesEnabled;
-	m_aQ1menGSyncClientBrands[ClientId] = ClientBrand == EClientBrand::NONE ? EClientBrand::QM : ClientBrand;
 	if(pQid && pQid[0] != '\0')
 		str_copy(m_aaQ1menGSyncQid[ClientId], pQid, sizeof(m_aaQ1menGSyncQid[ClientId]));
 }
 
 bool CGameClient::IsQ1menGClientRecognized(int ClientId) const
 {
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return false;
-
-	const int64_t Now = time_get();
-	if(m_aQ1menGSyncMarkUntil[ClientId] > Now)
-		return true;
-	return false;
+	return m_ClientBrandLookup.IsRecognized(ClientId, time_get());
 }
 
 const char *CGameClient::GetQ1menGClientQid(int ClientId) const
@@ -9507,31 +9487,10 @@ bool CGameClient::IsQmDeveloperRainbow(int ClientId) const
 
 void CGameClient::ClearClientBrands()
 {
-	for(auto &aName : m_aaClientBrandNames)
-		aName[0] = '\0';
-	std::fill(std::begin(m_aClientBrands), std::end(m_aClientBrands), EClientBrand::NONE);
+	m_ClientBrandLookup.ClearServerBrands();
 }
 
 EClientBrand CGameClient::ClientBrand(const char *pName) const
 {
-	if(!pName || pName[0] == '\0')
-		return EClientBrand::NONE;
-	for(int Entry = 0; Entry < MAX_CLIENTS; ++Entry)
-	{
-		if(m_aClientBrands[Entry] != EClientBrand::NONE && str_comp(m_aaClientBrandNames[Entry], pName) == 0)
-			return m_aClientBrands[Entry];
-	}
-	const int64_t Now = time_get();
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-	{
-		if(m_aQ1menGSyncMarkUntil[ClientId] > Now && m_aQ1menGSyncClientBrands[ClientId] != EClientBrand::NONE && m_aClients[ClientId].m_Active && str_comp(m_aClients[ClientId].m_aName, pName) == 0)
-			return m_aQ1menGSyncClientBrands[ClientId];
-	}
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		const int ClientId = m_aLocalIds[Dummy];
-		if(ClientId >= 0 && ClientId < MAX_CLIENTS && m_aClients[ClientId].m_Active && str_comp(m_aClients[ClientId].m_aName, pName) == 0)
-			return EClientBrand::QM;
-	}
-	return EClientBrand::NONE;
+	return m_ClientBrandLookup.Find(pName, m_aClients, m_aLocalIds, time_get());
 }

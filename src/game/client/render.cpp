@@ -264,20 +264,30 @@ void CRenderTools::RenderTitleContainerWithCalamityEffects(const STextContainerI
 
 void CRenderTools::RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha) const
 {
-	RenderTee(pAnim, pInfo, Emote, Dir, Pos, Alpha, vec2(1.0f, 1.0f), vec2(1.0f, 1.0f), 0.0f, 0.0f);
+	RenderTee(pAnim, CTeeRenderLayers(*pInfo), Emote, Dir, Pos, Alpha);
+}
+
+void CRenderTools::RenderTee(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha) const
+{
+	RenderTeeLayers(pAnim, Layers, Emote, Dir, Pos, Alpha, vec2(1.0f, 1.0f), vec2(1.0f, 1.0f), 0.0f, 0.0f);
 }
 
 void CRenderTools::RenderIdleTeeAtCenter(const CTeeRenderInfo *pInfo, vec2 Center, int Emote, vec2 Dir, float Alpha) const
 {
+	RenderIdleTeeAtCenter(CTeeRenderLayers(*pInfo), Center, Emote, Dir, Alpha);
+}
+
+void CRenderTools::RenderIdleTeeAtCenter(const CTeeRenderLayers &Layers, vec2 Center, int Emote, vec2 Dir, float Alpha) const
+{
 	const CAnimState *pIdleState = CAnimState::GetIdle();
 	vec2 OffsetToMid;
-	GetRenderTeeOffsetToRenderedTee(pIdleState, pInfo, OffsetToMid);
-	RenderTee(pIdleState, pInfo, Emote, Dir, Center + vec2(0.0f, OffsetToMid.y), Alpha);
+	GetRenderTeeOffsetToRenderedTee(pIdleState, Layers, OffsetToMid);
+	RenderTee(pIdleState, Layers, Emote, Dir, Center + vec2(0.0f, OffsetToMid.y), Alpha);
 }
 
 void CRenderTools::RenderTee(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, int TeeRenderFlags, float Alpha) const
 {
-	RenderTeeLayers(pAnim, CTeeRenderLayers(*pInfo, TeeRenderFlags), Emote, Dir, Pos, Alpha, vec2(1.0f, 1.0f), vec2(1.0f, 1.0f), 0.0f, 0.0f);
+	RenderTee(pAnim, CTeeRenderLayers(*pInfo, TeeRenderFlags), Emote, Dir, Pos, Alpha);
 }
 
 void CRenderTools::RenderTeeWithSkinChangeTransition(const CAnimState *pAnim, const CTeeRenderInfo *pPreviousInfo, const CTeeRenderInfo *pCurrentInfo, int Emote, vec2 Dir, vec2 Pos, float Progress, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
@@ -477,7 +487,7 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderLayers &L
 	const CTeeRenderInfo *pInfo = &Layers.m_Info;
 	const auto &Sixup = pInfo->m_aSixup[g_Config.m_ClDummy];
 	const bool IsBot = IsDrawableTextureAlive(Graphics(), Sixup.m_BotTexture);
-	const float BaseSize = pInfo->m_Size;
+	const float BaseSize = Layers.m_Size;
 	const float AnimScale = BaseSize / 64.0f;
 	const vec2 BodyPos = Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale;
 	const float BodyRotation = pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle;
@@ -504,7 +514,7 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderLayers &L
 			{
 				if(Sixup.m_apQmSkinOutlines[Part])
 					Sixup.m_apQmSkinOutlines[Part]->Render(Graphics(), BodyPos,
-						BodyScale * pInfo->m_Size, BodyRotation, OutlineColor, pInfo->m_QmSkinOutlineWidth);
+						BodyScale * BaseSize, BodyRotation, OutlineColor, pInfo->m_QmSkinOutlineWidth);
 			}
 		}
 		if(Sixup.m_apQmSkinOutlines[protocol7::SKINPART_FEET])
@@ -666,37 +676,20 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderLayers &L
 void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderLayers &Layers, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
 {
 	const CTeeRenderInfo *pInfo = &Layers.m_Info;
-	const float TinyBodyScale = 0.7f;
-	const float TinyFeetScale = 0.85f;
 	const float SizeMultiplier = g_Config.m_QmTinyTeeSize / 100.0f;
 	const bool TinyTee = g_Config.m_QmTinyTees && (m_LocalTeeRender || g_Config.m_QmTinyTeesOthers);
 	const CSkin::CSkinTextures *pSkinTextures = pInfo->m_CustomColoredSkin ? &pInfo->m_ColorableRenderSkin : &pInfo->m_OriginalRenderSkin;
 	const auto Feet = Layers.ResolveFeet6(Graphics(), g_Config.m_QmWhiteFeet != 0);
-	float AnimScale, BaseSize;
-	GetRenderTeeAnimScaleAndBaseSize(pInfo, AnimScale, BaseSize);
-	if(TinyTee)
-	{
-		BaseSize *= TinyBodyScale * SizeMultiplier;
-		AnimScale *= TinyBodyScale * SizeMultiplier;
-	}
+	const auto Size = Layers.ResolveSize6(TinyTee, SizeMultiplier, FeetScale);
+	const float BaseSize = Size.m_BaseSize;
 	float RenderBodyScale;
 	GetRenderTeeBodyScale(BaseSize, RenderBodyScale);
-	const vec2 BodyPos = Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale;
+	const vec2 BodyPos = Pos + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * Size.m_AnimScale;
 	const float BodyRotation = pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle;
 
-	// 保留迷你 Tee 先缩放再还原的计算顺序，轮廓和填充共用同一组脚部坐标。
-	const float FootBaseSize = TinyTee ? BaseSize / (TinyBodyScale * SizeMultiplier) : BaseSize;
-	const float FootAnimScale = TinyTee ? AnimScale / (TinyBodyScale * SizeMultiplier) : AnimScale;
-	float Width = FootBaseSize * FeetScale.x;
-	float Height = (FootBaseSize / 2) * FeetScale.y;
-	if(TinyTee)
-	{
-		Width *= TinyFeetScale * SizeMultiplier;
-		Height *= TinyFeetScale * SizeMultiplier;
-	}
 	const STeeFootPose aFeet[] = {
-		{pAnim->GetBackFoot(), Pos, FootAnimScale, FeetAngle},
-		{pAnim->GetFrontFoot(), Pos, FootAnimScale, FeetAngle},
+		{pAnim->GetBackFoot(), Pos, Size.m_FootAnimScale, FeetAngle},
+		{pAnim->GetFrontFoot(), Pos, Size.m_FootAnimScale, FeetAngle},
 	};
 	const int FeetOffset = Dir.x < 0 && pInfo->m_FeetFlipped ? 9 : 7;
 	const float ColorScale = !pInfo->m_GotAirJump && g_Config.m_ClAirjumpindicator ? 0.5f : 1.0f;
@@ -714,13 +707,13 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderLayers &L
 		const auto &pFeetOutline = pInfo->m_OriginalRenderSkin.m_QmFeetOutline;
 		if(pFeetOutline)
 		{
-			const float FeetSize = pInfo->m_Size * (TinyTee ? TinyFeetScale * SizeMultiplier : 1.0f);
+			const float FeetSize = Size.m_FootOutlineSize;
 			for(int Front = 0; Front < 2; ++Front)
 			{
 				if(!Layers.Has(Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE))
 					continue;
 				const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
-				pFeetOutline->Render(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * (pInfo->m_Size / 64.0f),
+				pFeetOutline->Render(Graphics(), Pos + vec2(pFoot->m_X, pFoot->m_Y) * (Layers.m_Size / 64.0f),
 					vec2(FeetSize * FeetScale.x, FeetSize * 0.5f * FeetScale.y), pFoot->m_Angle * pi * 2 + FeetAngle, Color, pInfo->m_QmSkinOutlineWidth, Dir.x < 0 && pInfo->m_FeetFlipped);
 			}
 		}
@@ -806,7 +799,7 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderLayers &L
 			if(!Texture.IsValid())
 				continue;
 			Graphics()->TextureSet(Texture);
-			Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, FeetOffset + Pass, Foot.m_Pos.x, Foot.m_Pos.y, Width / 64.f, Height / 32.f);
+			Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, FeetOffset + Pass, Foot.m_Pos.x, Foot.m_Pos.y, Size.m_FootSize.x / 64.f, Size.m_FootSize.y / 32.f);
 		}
 	}
 }

@@ -1,4 +1,6 @@
 // 请抬头享受阳光｜日子很好 我很我---------致咩子
+#include <game/client/components/qmclient/modes.h>
+#include <game/client/gameclient.h>
 #include <game/client/render.h>
 
 #include <gtest/gtest.h>
@@ -55,6 +57,40 @@ TEST(SkinTransition, DemoPlaybackDoesNotRunLiveSkinChangeTransition)
 {
 	EXPECT_FALSE(ShouldRunLiveSkinChangeTransition(true));
 	EXPECT_TRUE(ShouldRunLiveSkinChangeTransition(false));
+}
+
+TEST(SkinTransition, RecordedPlayersUseSnapshotSkinsRegardlessOfLocalIds)
+{
+	using CClientData = CGameClient::CClientData;
+	for(const int ClientId : {3, 7, 12})
+	{
+		const int Dummy = ResolveLocalSkinConfigIndex(true, ClientId, 3, 7);
+		EXPECT_TRUE(CClientData::MayReuseSnapshotSixSkin(IClient::STATE_DEMOPLAYBACK, CSkinDescriptor::FLAG_SIX, Dummy));
+	}
+}
+
+TEST(SkinTransition, OnlineLocalSkinsStayOutOfSnapshotReuse)
+{
+	using CClientData = CGameClient::CClientData;
+	for(const int ClientId : {3, 7})
+	{
+		const int Dummy = ResolveLocalSkinConfigIndex(false, ClientId, 3, 7);
+		EXPECT_FALSE(CClientData::MayReuseSnapshotSixSkin(IClient::STATE_ONLINE, CSkinDescriptor::FLAG_SIX, Dummy));
+	}
+	EXPECT_TRUE(CClientData::MayReuseSnapshotSixSkin(IClient::STATE_ONLINE, CSkinDescriptor::FLAG_SIX, -1));
+}
+
+TEST(SkinTransition, SnapshotReuseExcludesOtherProtocolsAndDisconnectedStates)
+{
+	using CClientData = CGameClient::CClientData;
+	for(const auto State : {IClient::STATE_ONLINE, IClient::STATE_DEMOPLAYBACK})
+	{
+		EXPECT_FALSE(CClientData::MayReuseSnapshotSixSkin(State, 0, -1));
+		EXPECT_FALSE(CClientData::MayReuseSnapshotSixSkin(State, CSkinDescriptor::FLAG_SEVEN, -1));
+		EXPECT_FALSE(CClientData::MayReuseSnapshotSixSkin(State, CSkinDescriptor::FLAG_SIX | CSkinDescriptor::FLAG_SEVEN, -1));
+	}
+	for(const auto State : {IClient::STATE_OFFLINE, IClient::STATE_CONNECTING, IClient::STATE_LOADING})
+		EXPECT_FALSE(CClientData::MayReuseSnapshotSixSkin(State, CSkinDescriptor::FLAG_SIX, -1));
 }
 
 TEST(SkinTransition, BlendAtStartShowsCurrentSkinImmediately)

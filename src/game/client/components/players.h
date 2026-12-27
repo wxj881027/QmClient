@@ -9,6 +9,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/collision_position.h>
 #include <game/client/components/qmclient/qm_hook_coll_geometry.h>
 #include <game/client/components/qmclient/qm_hook_coll_visibility.h>
 #include <game/client/components/qmclient/weapon_animation.h>
@@ -97,6 +98,32 @@ public:
 	std::span<const SPlayer> Players() const { return {m_aPlayers, m_PlayerCount}; }
 	const std::optional<SPlayer> &LastPlayer() const { return m_LastPlayer; }
 };
+
+// 钩子和弹道始终使用原始样本。只有眨眼或冻结切刀改变外观时，实体和残影才共用一份临时副本。
+struct SQmTeeRenderAppearance
+{
+	int m_Weapon;
+	int m_Emote;
+
+	const CNetObj_Character &Resolve(const CNetObj_Character &Current, CNetObj_Character &Scratch) const
+	{
+		if(Current.m_Weapon == m_Weapon && Current.m_Emote == m_Emote)
+			return Current;
+		Scratch = Current;
+		Scratch.m_Weapon = m_Weapon;
+		Scratch.m_Emote = m_Emote;
+		return Scratch;
+	}
+};
+
+// 改进抗延迟的远端实体只采样渲染位置。残影及其他角色沿用快照的整数偏移和边界检查。
+inline std::optional<vec2> QmTeeGroundSample(const CNetObj_Character &Player, const vec2 *pRenderPosition = nullptr)
+{
+	if(pRenderPosition == nullptr)
+		return QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
+	const vec2 Sample = *pRenderPosition + vec2(0, 16);
+	return QmCollision::CanRoundPosition(Sample) ? std::optional<vec2>(Sample) : std::nullopt;
+}
 
 // 每帧重新绑定借用的皮肤。冻结、换色和描边首次需要修改时再复制，
 // 同一角色叠加多种效果时沿用这份副本，不回写玩家或换肤前的皮肤。

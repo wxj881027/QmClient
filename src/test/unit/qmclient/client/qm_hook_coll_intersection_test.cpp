@@ -1,14 +1,43 @@
+#include <game/client/components/qmclient/qm_hook_coll_candidates.h>
 #include <game/client/components/qmclient/qm_hook_coll_intersection.h>
 #include <game/client/components/qmclient/qm_hook_coll_spatial_index.h>
+#include <game/teamscore.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <new>
 #include <vector>
 
 namespace
 {
 
 	constexpr float HOOK_RADIUS = 30.0f;
+
+	struct SHookTarget
+	{
+		bool m_Valid = false;
+		bool m_Super = false;
+		bool m_Solo = false;
+		bool m_HookHitDisabled = false;
+	};
+
+	struct SMeasuredTargets
+	{
+		std::array<SHookTarget, MAX_CLIENTS> m_aTargets{};
+		mutable int m_Reads = 0;
+		int m_FailAt = -1;
+
+		const SHookTarget &operator[](int Id) const
+		{
+			++m_Reads;
+			if(m_FailAt == Id)
+				throw std::bad_alloc();
+			return m_aTargets[Id];
+		}
+	};
 
 	std::vector<int> AllowedOf(std::initializer_list<int> Ids)
 	{
@@ -168,4 +197,144 @@ TEST(QmHookCollSpatialIndex, ResetDropsTheCachedIndexAndResamplesPositions)
 	for(int Query = 0; Query < 40; ++Query)
 		Index.GetCandidates(Segment, vAllowed, PositionOf, Valid);
 	EXPECT_TRUE(Index.GetCandidates(Segment, vAllowed, PositionOf, Valid).empty());
+}
+
+TEST(QmHookCollCandidates, SameTeamScansTargetsOnceAndKeepsOwnersOutOfTheOrderedList)
+{
+	CQmHookCollCandidates Cache;
+	CTeamsCore Teams;
+	SMeasuredTargets Targets;
+	constexpr int Players = 111;
+	int Preparations = 0;
+	const auto Prepare = [&] {
+		++Preparations;
+		for(int Id = 0; Id < Players; ++Id)
+		{
+			Teams.Team(Id, 3);
+			Targets.m_aTargets[Id].m_Valid = true;
+		}
+	};
+	Cache.Reset();
+	EXPECT_EQ(Preparations, 0);
+	for(int Own = 0; Own < Players; ++Own)
+	{
+		const auto &vAllowed = Cache.GetShared(Own, Prepare, Targets, Teams);
+		ASSERT_EQ(vAllowed.size(), Players - 1u);
+		EXPECT_TRUE(std::is_sorted(vAllowed.begin(), vAllowed.end()));
+		EXPECT_EQ(std::adjacent_find(vAllowed.begin(), vAllowed.end()), vAllowed.end());
+		EXPECT_FALSE(std::binary_search(vAllowed.begin(), vAllowed.end(), Own));
+		EXPECT_LT(vAllowed.back(), Players);
+		const int Reads = Targets.m_Reads;
+		for(int Segment = 0; Segment < 5; ++Segment)
+			EXPECT_EQ(&Cache.GetShared(Own, Prepare, Targets, Teams), &vAllowed);
+		EXPECT_EQ(Targets.m_Reads, Reads);
+	}
+	EXPECT_EQ(Preparations, 1);
+	EXPECT_LE(Targets.m_Reads, MAX_CLIENTS + Players);
+	const auto &vAgain = Cache.GetShared(0, Prepare, Targets, Teams);
+	ASSERT_FALSE(vAgain.empty());
+	EXPECT_EQ(vAgain.front(), 1);
+}
+
+TEST(QmHookCollCandidates, DynamicSuperTeamDoesNotBypassSoloOrHookRestrictions)
+{
+	CQmHookCollCandidates Cache;
+	CTeamsCore Teams;
+	std::array<SHookTarget, MAX_CLIENTS> aTargets{};
+	for(int Id = 0; Id <= 8; ++Id)
+	{
+		aTargets[Id].m_Valid = Id < 7;
+		Teams.Team(Id, 1);
+	}
+	Teams.Team(2, 2);
+	aTargets[4].m_Super = true;
+	aTargets[4].m_Solo = true;
+	aTargets[4].m_HookHitDisabled = true;
+	aTargets[5].m_Solo = true;
+	aTargets[6].m_HookHitDisabled = true;
+	aTargets[7].m_Super = true;
+	const int aCounts[] = {VANILLA_MAX_CLIENTS + 1, 49, LEGACY_MAX_CLIENTS + 1, NUM_DDRACE_TEAMS, 0};
+	for(const int Count : aCounts)
+	{
+		SCOPED_TRACE(Count);
+		Cache.Reset();
+		Teams.m_NumDDRaceTeams = Count;
+		Teams.Team(3, Teams.TeamSuper());
+		const auto Allowed = [&](int Own) -> const std::vector<int> & {
+			return Cache.GetShared(Own, [] {}, aTargets, Teams);
+		};
+		EXPECT_EQ(Allowed(0), AllowedOf({1, 3, 4, 6}));
+		EXPECT_EQ(Allowed(1), AllowedOf({0, 3, 4, 6}));
+		EXPECT_EQ(Allowed(2), AllowedOf({3, 4}));
+		EXPECT_EQ(Allowed(3), AllowedOf({0, 1, 2, 4, 6}));
+		EXPECT_EQ(Allowed(4), AllowedOf({0, 1, 2, 3, 5, 6}));
+		EXPECT_EQ(Allowed(5), AllowedOf({4}));
+		EXPECT_EQ(Allowed(6), AllowedOf({4}));
+		EXPECT_EQ(Allowed(7), AllowedOf({0, 1, 2, 3, 4, 5, 6}));
+		EXPECT_EQ(Allowed(8), AllowedOf({0, 1, 3, 4, 6}));
+	}
+}
+
+TEST(QmHookCollCandidates, ResetAndInterruptedPreparationDiscardUnfinishedLists)
+{
+	CQmHookCollCandidates Cache;
+	CTeamsCore Teams;
+	SMeasuredTargets Targets;
+	for(int Id = 0; Id < 5; ++Id)
+	{
+		Teams.Team(Id, 0);
+		Targets.m_aTargets[Id].m_Valid = true;
+	}
+	const auto Allowed = [&](int Own) -> const std::vector<int> & {
+		return Cache.GetShared(Own, [] {}, Targets, Teams);
+	};
+	EXPECT_EQ(Allowed(0), AllowedOf({1, 2, 3, 4}));
+	Cache.Reset();
+	Cache.Reset();
+	EXPECT_TRUE(Cache.GetShared(0, [&] { Cache.Reset(); }, Targets, Teams).empty());
+	EXPECT_THROW(Cache.GetShared(0, [] { throw std::bad_alloc(); }, Targets, Teams), std::bad_alloc);
+	Targets.m_aTargets[2].m_Valid = false;
+	Targets.m_FailAt = 3;
+	EXPECT_THROW(Allowed(0), std::bad_alloc);
+	Targets.m_FailAt = -1;
+	EXPECT_EQ(Allowed(1), AllowedOf({0, 3, 4}));
+	EXPECT_EQ(Allowed(0), AllowedOf({1, 3, 4}));
+	Cache.Reset();
+	Targets.m_aTargets[0].m_Solo = true;
+	EXPECT_TRUE(Allowed(0).empty());
+}
+
+TEST(QmHookCollCandidates, DirectAndIndexedQueriesKeepTheSameFiniteHitAndTieOrder)
+{
+	CQmHookCollCandidates Cache;
+	CTeamsCore Teams;
+	std::array<SHookTarget, MAX_CLIENTS> aTargets{};
+	std::array<vec2, MAX_CLIENTS> aPositions;
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+	{
+		Teams.Team(Id, 0);
+		aTargets[Id].m_Valid = true;
+		aPositions[Id] = vec2(5000.0f + (float)Id, 5000.0f);
+	}
+	aPositions[0] = vec2(0, 0);
+	aPositions[1] = vec2(std::numeric_limits<float>::quiet_NaN(), 0);
+	aPositions[2] = vec2(40, 5);
+	aPositions[3] = vec2(40, -5);
+	CQmHookCollSpatialIndex Index;
+	const SQmHookCollSegment Segment(vec2(0, 0), vec2(100, 0), HOOK_RADIUS);
+	const auto PositionOf = [&](int Id) { return aPositions[Id]; };
+	Cache.GetShared(2, [] {}, aTargets, Teams);
+	const auto &vAllowed = Cache.GetShared(0, [] {}, aTargets, Teams);
+	for(int Query = 0; Query < 16; ++Query)
+	{
+		const auto &vNearby = Index.GetCandidates(Segment, vAllowed, PositionOf, [](int) { return true; });
+		if(Query == 0)
+			EXPECT_EQ(&vNearby, &vAllowed);
+		if(Query == 15)
+			EXPECT_EQ(vNearby, AllowedOf({2, 3}));
+		vec2 Hit, PlayerPosition;
+		ASSERT_EQ(QmIntersectHookCollTargets(Segment, Hit, vNearby, PositionOf, HOOK_RADIUS, &PlayerPosition), 2);
+		EXPECT_EQ(Hit, vec2(40, 0));
+		EXPECT_EQ(PlayerPosition, aPositions[2]);
+	}
 }

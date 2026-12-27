@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
 
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -198,6 +199,47 @@ TEST(TeeRenderLayers, EyePreviewPreservesCustomOutlineAndDoesNotResolveFeet)
 	EXPECT_TRUE(CTeeRenderLayers(Info, 0).Has(TEE_PREVIEW_LAYER_FEET));
 }
 
+TEST(TeeRenderLayers, SizedBodyPreviewBorrowsTheSkinAndKeepsTheWorldPose)
+{
+	auto Info = MakeInfo();
+	Info.m_TeeRenderFlags = TEE_CUSTOM_OUTLINE_COLOR | TEE_PREVIEW_LAYER_EYES;
+	Info.m_OutlineColor = ColorRGBA(0, 1, 0, 1);
+	Info.m_OriginalRenderSkin.m_QmChatAvatar = std::make_shared<QmChatAvatar::SSource>();
+	const CTeeRenderLayers World(Info);
+	const CTeeRenderLayers Preview(Info, TEE_PREVIEW_LAYER_BODY, 18.75f);
+	EXPECT_EQ(&Preview.m_Info, &Info);
+	EXPECT_EQ(Info.m_OriginalRenderSkin.m_QmChatAvatar.use_count(), 1);
+	EXPECT_TRUE(Preview.Has(TEE_PREVIEW_LAYER_BODY));
+	EXPECT_FALSE(Preview.Has(TEE_PREVIEW_LAYER_EYES));
+	EXPECT_EQ(Preview.OutlineColor(ColorRGBA(1, 0, 0, 1), 0.25f), ColorRGBA(0, 1, 0, 0.25f));
+	const auto Size = Preview.ResolveSize6(false, 1.15f, vec2(1.0f, 1.0f));
+	EXPECT_FLOAT_EQ(Size.m_BaseSize, 18.75f);
+	EXPECT_EQ(Size.m_FootSize, vec2(18.75f, 9.375f));
+	EXPECT_FLOAT_EQ(Size.m_FootOutlineSize, 18.75f);
+	EXPECT_FLOAT_EQ(World.ResolveSize6(false, 1.0f, vec2(1.0f, 1.0f)).m_BaseSize, 64.0f);
+	EXPECT_TRUE(World.Has(TEE_PREVIEW_LAYER_EYES));
+	EXPECT_FALSE(World.Has(TEE_PREVIEW_LAYER_BODY));
+	EXPECT_FLOAT_EQ(Info.m_Size, 64.0f);
+}
+
+TEST(TeeRenderLayers, TinyClassicUsesThePreviewSizeForBodyFeetAndOutlines)
+{
+	const CScopedGeometryConfig Config;
+	const auto Info = MakeInfo();
+	const CTeeRenderLayers Layers(Info, Info.m_TeeRenderFlags, 32.0f);
+	const auto Size = Layers.ResolveSize6(true, 1.1f, vec2(1.25f, 0.75f));
+	EXPECT_FLOAT_EQ(Size.m_BaseSize, 24.64f);
+	EXPECT_FLOAT_EQ(Size.m_AnimScale, 0.385f);
+	EXPECT_FLOAT_EQ(Size.m_FootAnimScale, 0.5f);
+	EXPECT_FLOAT_EQ(Size.m_FootSize.x, 37.4f);
+	EXPECT_FLOAT_EQ(Size.m_FootSize.y, 11.22f);
+	EXPECT_FLOAT_EQ(Size.m_FootOutlineSize, 29.92f);
+	g_Config.m_ClFatSkins = 1;
+	float BodyScale;
+	CRenderTools::GetRenderTeeBodyScale(Size.m_BaseSize, BodyScale);
+	EXPECT_FLOAT_EQ(BodyScale, 0.5005f);
+}
+
 TEST(TeeRenderLayers, ClassicWhiteFeetRecoverTheOriginalOutlineIndependently)
 {
 	CGeometryTextureFactory Graphics;
@@ -291,6 +333,74 @@ TEST(PlayerRenderList, SwappedGhostsKeepAllOffscreenBodiesEvenInFreeview)
 	EXPECT_TRUE(List.Players().back().m_Tee);
 	EXPECT_FALSE(List.LocalHook());
 	EXPECT_FALSE(List.LastPlayer());
+}
+
+TEST(TeeRenderAppearance, UnchangedWeaponAndEmoteBorrowTheCurrentCharacter)
+{
+	CNetObj_Character Current{};
+	Current.m_Weapon = WEAPON_GUN;
+	Current.m_Emote = EMOTE_NORMAL;
+	CNetObj_Character Scratch{};
+	Scratch.m_X = 123;
+	const SQmTeeRenderAppearance Appearance{Current.m_Weapon, Current.m_Emote};
+	EXPECT_EQ(&Appearance.Resolve(Current, Scratch), &Current);
+	EXPECT_EQ(Scratch.m_X, 123);
+}
+
+TEST(TeeRenderAppearance, FrozenKatanaAndBlinkLeaveTheSourceAndOtherFieldsUntouched)
+{
+	CNetObj_Character Current{};
+	Current.m_Weapon = WEAPON_HAMMER;
+	Current.m_Emote = EMOTE_HAPPY;
+	Current.m_AttackTick = 72;
+	Current.m_Angle = 48;
+	Current.m_HookedPlayer = 5;
+	CNetObj_Character Scratch{};
+	constexpr SQmTeeRenderAppearance aAppearances[] = {
+		{WEAPON_HAMMER, EMOTE_BLINK},
+		{WEAPON_NINJA, EMOTE_HAPPY},
+		{WEAPON_NINJA, EMOTE_BLINK},
+	};
+	for(const auto &Appearance : aAppearances)
+	{
+		SCOPED_TRACE(::testing::Message() << "weapon=" << Appearance.m_Weapon << " emote=" << Appearance.m_Emote);
+		const auto &Tee = Appearance.Resolve(Current, Scratch);
+		EXPECT_EQ(&Tee, &Scratch);
+		EXPECT_EQ(Tee.m_Weapon, Appearance.m_Weapon);
+		EXPECT_EQ(Tee.m_Emote, Appearance.m_Emote);
+		EXPECT_EQ(Tee.m_AttackTick, 72);
+		EXPECT_EQ(Tee.m_Angle, 48);
+		EXPECT_EQ(Tee.m_HookedPlayer, 5);
+		EXPECT_EQ(Current.m_Weapon, WEAPON_HAMMER);
+		EXPECT_EQ(Current.m_Emote, EMOTE_HAPPY);
+	}
+}
+
+TEST(TeeGroundSample, RenderingOverrideKeepsFractionalPositionAndLeavesTheGhostOnItsSnapshot)
+{
+	CNetObj_Character Current{};
+	Current.m_X = 32;
+	Current.m_Y = -16;
+	const vec2 Position(51.5f, 3.25f);
+	const auto Body = QmTeeGroundSample(Current, &Position);
+	const auto Ghost = QmTeeGroundSample(Current);
+	ASSERT_TRUE(Body);
+	ASSERT_TRUE(Ghost);
+	EXPECT_EQ(*Body, vec2(51.5f, 19.25f));
+	EXPECT_EQ(*Ghost, vec2(32, 0));
+}
+
+TEST(TeeGroundSample, InvalidCoordinatesNeverFallBackToTheOtherPosition)
+{
+	CNetObj_Character Current{};
+	const vec2 Invalid(std::numeric_limits<float>::infinity(), 0);
+	EXPECT_FALSE(QmTeeGroundSample(Current, &Invalid));
+	Current.m_Y = std::numeric_limits<int>::max();
+	EXPECT_FALSE(QmTeeGroundSample(Current));
+	const vec2 Valid(6, 8);
+	const auto Sample = QmTeeGroundSample(Current, &Valid);
+	ASSERT_TRUE(Sample);
+	EXPECT_EQ(*Sample, vec2(6, 24));
 }
 
 TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
@@ -623,6 +733,37 @@ TEST(TeeRenderGeometry, SixupBodyOffsetUsesSelectedConnection)
 	g_Config.m_ClDummy = 0;
 	CRenderTools::GetRenderTeeOffsetToRenderedTee(&Animation, &Info, Offset);
 	EXPECT_EQ(Offset, vec2(0, 12));
+}
+
+TEST(TeeRenderGeometry, BorrowedSizeMatchesResizedIdleSkinOnBothConnections)
+{
+	const CScopedGeometryConfig Config;
+	auto Info = MakeInfo();
+	CGeometryTextureFactory Textures;
+	Info.m_aSixup[1].m_aOriginalTextures[protocol7::SKINPART_BODY] = Textures.BodyTexture();
+	const CAnimState *pIdle = CAnimState::GetIdle();
+	for(int Dummy : {0, 1})
+	{
+		SCOPED_TRACE(Dummy);
+		g_Config.m_ClDummy = Dummy;
+		for(int Fat : {0, 1})
+		{
+			SCOPED_TRACE(Fat);
+			g_Config.m_ClFatSkins = Fat;
+			for(float Size : {0.0f, 11.37f, 16.0f, 32.125f, 80.0f})
+			{
+				SCOPED_TRACE(Size);
+				auto Resized = Info;
+				Resized.m_Size = Size;
+				vec2 Expected, Actual;
+				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, &Resized, Expected);
+				const CTeeRenderLayers Layers(Info, Info.m_TeeRenderFlags, Size);
+				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, Layers, Actual);
+				EXPECT_EQ(Actual, Expected);
+			}
+		}
+	}
+	EXPECT_FLOAT_EQ(Info.m_Size, 64.0f);
 }
 
 TEST(Skins, RenderedTeeOffsetKeepsGlobalHorizontalOffsetStable)

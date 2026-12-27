@@ -1,6 +1,70 @@
+#include <base/str.h>
+
 #include <game/client/components/qmclient/scoreboard_footer.h>
 
 #include <gtest/gtest.h>
+
+TEST(QmScoreboardSpectators, KeepsNameOrderAndDistinguishesPausedPlayersByGameMode)
+{
+	CNetObj_PlayerInfo aPlayers[4]{};
+	const CNetObj_PlayerInfo *apByName[MAX_CLIENTS]{};
+	for(int Id = 0; Id < 4; ++Id)
+	{
+		aPlayers[Id].m_ClientId = Id;
+		aPlayers[Id].m_Team = Id == 1 ? TEAM_GAME : TEAM_SPECTATORS;
+	}
+	apByName[0] = &aPlayers[3];
+	apByName[1] = &aPlayers[1];
+	apByName[4] = &aPlayers[2];
+	apByName[MAX_CLIENTS - 1] = &aPlayers[0];
+	const auto IsSpec = [](int Id) { return Id == 2; };
+	const auto Prepare = [](int Id, CQmScoreboardSpectators::SLabel &Label) {
+		str_format(Label.m_aName, sizeof(Label.m_aName), "Player %d", Id);
+	};
+
+	CQmScoreboardSpectators Race(apByName, false, IsSpec);
+	ASSERT_EQ(Race.Count(), 2);
+	EXPECT_STREQ(Race.Label(0, Prepare).m_aName, "Player 3");
+	EXPECT_STREQ(Race.Label(1, Prepare).m_aName, "Player 0");
+
+	CQmScoreboardSpectators TeamPlay(apByName, true, IsSpec);
+	ASSERT_EQ(TeamPlay.Count(), 3);
+	EXPECT_STREQ(TeamPlay.Label(1, Prepare).m_aName, "Player 2");
+}
+
+TEST(QmScoreboardSpectators, TwoPassesOnlyFormatReachedPlayersAndNeverReusePreviousFrameIdentity)
+{
+	CNetObj_PlayerInfo aPlayers[MAX_CLIENTS]{};
+	const CNetObj_PlayerInfo *apByName[MAX_CLIENTS]{};
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+	{
+		aPlayers[Id].m_ClientId = Id;
+		aPlayers[Id].m_Team = TEAM_SPECTATORS;
+		apByName[Id] = &aPlayers[Id];
+	}
+	const auto IsSpec = [](int) { return false; };
+	int Prepared = 0;
+	const auto Prepare = [&](int Id, CQmScoreboardSpectators::SLabel &Label) {
+		++Prepared;
+		str_format(Label.m_aId, sizeof(Label.m_aId), "%d: ", Id);
+		str_copy(Label.m_aName, "Alice");
+		str_copy(Label.m_aClan, "Clan");
+	};
+	CQmScoreboardSpectators Frame(apByName, false, IsSpec);
+	ASSERT_EQ(Frame.Count(), MAX_CLIENTS);
+	EXPECT_STREQ(Frame.Label(0, Prepare).m_aName, "Alice");
+	EXPECT_STREQ(Frame.Label(0, Prepare).m_aId, "0: ");
+	EXPECT_STREQ(Frame.Label(1, Prepare).m_aId, "1: ");
+	EXPECT_EQ(Prepared, 2);
+
+	CQmScoreboardSpectators NextFrame(apByName, false, IsSpec);
+	const auto &Hidden = NextFrame.Label(0, [](int, CQmScoreboardSpectators::SLabel &Label) {
+		str_copy(Label.m_aName, "0");
+	});
+	EXPECT_STREQ(Hidden.m_aName, "0");
+	EXPECT_STREQ(Hidden.m_aId, "");
+	EXPECT_STREQ(Hidden.m_aClan, "");
+}
 
 TEST(QmScoreboardFooter, BlocksShrinkToContentAndCenter)
 {

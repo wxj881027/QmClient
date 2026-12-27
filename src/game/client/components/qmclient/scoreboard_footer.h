@@ -1,7 +1,67 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SCOREBOARD_FOOTER_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SCOREBOARD_FOOTER_H
 
+#include "scoreboard_team_modes.h"
+
 #include <game/client/ui_rect.h>
+
+#include <array>
+
+// 同帧内先按快照姓名顺序筛选，再按需准备文本。测量和绘制的换行点可能不同，
+// 因此两次都独立处理截断，只复用确实排到的观众标签。
+class CQmScoreboardSpectators
+{
+public:
+	struct SLabel
+	{
+		char m_aId[16];
+		char m_aName[MAX_NAME_LENGTH];
+		char m_aClan[MAX_CLAN_LENGTH];
+		bool m_SameClan;
+		bool m_Authed;
+	};
+
+private:
+	struct SEntry
+	{
+		int m_ClientId;
+		bool m_Prepared;
+		SLabel m_Label;
+	};
+	std::array<SEntry, MAX_CLIENTS> m_aEntries;
+	int m_Count = 0;
+
+public:
+	template<typename TIsSpec>
+	CQmScoreboardSpectators(const CNetObj_PlayerInfo *const (&apInfoByName)[MAX_CLIENTS], bool IsTeamPlay, TIsSpec IsSpec)
+	{
+		for(const auto *pInfo : apInfoByName)
+		{
+			if(!pInfo || pInfo->m_Team != TEAM_SPECTATORS)
+				continue;
+			if(QmScoreboardEffectivePlayerTeam(pInfo->m_Team, IsSpec(pInfo->m_ClientId), IsTeamPlay) != TEAM_SPECTATORS)
+				continue;
+			auto &Entry = m_aEntries[m_Count++];
+			Entry.m_ClientId = pInfo->m_ClientId;
+			Entry.m_Prepared = false;
+		}
+	}
+
+	int Count() const { return m_Count; }
+
+	template<typename TPrepare>
+	const SLabel &Label(int Index, TPrepare Prepare)
+	{
+		auto &Entry = m_aEntries[Index];
+		if(!Entry.m_Prepared)
+		{
+			Entry.m_Label = {};
+			Prepare(Entry.m_ClientId, Entry.m_Label);
+			Entry.m_Prepared = true;
+		}
+		return Entry.m_Label;
+	}
+};
 
 // 默认主面板向下增加 30，保留底栏 100、面板间隙 5 和屏幕底边 5。
 inline float QmScoreboardPanelHeight(float ScreenHeight, float PanelTop)

@@ -2,6 +2,7 @@
 
 #include <game/client/components/qmclient/qm_realtime.h>
 #include <game/client/components/qmclient/qm_realtime_users.h>
+#include <game/client/components/qmclient/qmclient_utils.h>
 
 #include <gtest/gtest.h>
 #include <zlib.h>
@@ -891,4 +892,134 @@ TEST(QmRealtimeUsersPublication, InitialPublicationRejectionLeavesStateEmptyUnti
 	EXPECT_EQ(ApplyAndPublish(State, FULL, [](SQmClientUsersParseResult, int) { return true; }), EResult::APPLIED);
 	EXPECT_EQ(State.Revision(), 1);
 	EXPECT_FALSE(State.NeedsFull());
+}
+
+namespace
+{
+	class QmClientBrandLookup : public ::testing::Test
+	{
+	protected:
+		struct SClient
+		{
+			char m_aName[MAX_NAME_LENGTH];
+			bool m_Active;
+		};
+
+		CQmClientBrandLookup m_Lookup;
+		SClient m_aClients[MAX_CLIENTS] = {};
+		int m_aLocalIds[2] = {-1, -1};
+
+		EClientBrand Find(const char *pName, int64_t Now = 10) const
+		{
+			return m_Lookup.Find(pName, m_aClients, m_aLocalIds, Now);
+		}
+	};
+}
+
+TEST_F(QmClientBrandLookup, ServerListWinsUntilReplacedAndLocalIsLastFallback)
+{
+	m_aClients[3] = {"玩家", true};
+	m_aLocalIds[0] = 3;
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(3, 20, EClientBrand::ARG));
+	char aaNames[MAX_CLIENTS][MAX_NAME_LENGTH] = {"玩家", "Else"};
+	EClientBrand aBrands[MAX_CLIENTS] = {EClientBrand::QM, EClientBrand::ARG};
+	m_Lookup.SetServerBrands(aaNames, aBrands, 2);
+	EXPECT_EQ(Find("玩家"), EClientBrand::QM);
+	EXPECT_EQ(Find("Else"), EClientBrand::ARG);
+
+	str_copy(aaNames[0], "New");
+	m_Lookup.SetServerBrands(aaNames, aBrands, 1);
+	EXPECT_EQ(Find("玩家"), EClientBrand::ARG);
+	EXPECT_EQ(Find("Else"), EClientBrand::NONE);
+	EXPECT_EQ(Find("玩家", 20), EClientBrand::QM);
+	m_Lookup.ClearServerBrands();
+	EXPECT_EQ(Find("New"), EClientBrand::NONE);
+}
+
+TEST_F(QmClientBrandLookup, FullListPreservesExactNamesAndFirstTruncatedMatch)
+{
+	// Az 和 BY 的 str_quickhash 相同，必须继续匹配原名。
+	char aaNames[MAX_CLIENTS][MAX_NAME_LENGTH] = {"Az", "BY", "123456789012345"};
+	EClientBrand aBrands[MAX_CLIENTS] = {EClientBrand::QM, EClientBrand::ARG, EClientBrand::ARG};
+	for(int Id = 3; Id < MAX_CLIENTS; ++Id)
+	{
+		str_format(aaNames[Id], sizeof(aaNames[Id]), "Player%d", Id);
+		aBrands[Id] = EClientBrand::QM;
+	}
+	str_copy(aaNames[MAX_CLIENTS - 2], "123456789012345");
+	m_Lookup.SetServerBrands(aaNames, aBrands, MAX_CLIENTS);
+	EXPECT_EQ(Find("Az"), EClientBrand::QM);
+	EXPECT_EQ(Find("BY"), EClientBrand::ARG);
+	EXPECT_EQ(Find("by"), EClientBrand::NONE);
+	EXPECT_EQ(Find("123456789012345"), EClientBrand::ARG);
+	EXPECT_EQ(Find(aaNames[MAX_CLIENTS - 1]), EClientBrand::QM);
+	EXPECT_EQ(Find(nullptr), EClientBrand::NONE);
+	EXPECT_EQ(Find(""), EClientBrand::NONE);
+}
+
+TEST_F(QmClientBrandLookup, LowestLiveDuplicateWinsUntilItsOwnExpiry)
+{
+	m_aClients[0] = {"Tee", false};
+	m_aClients[2] = {"Tee", true};
+	m_aClients[MAX_CLIENTS - 1] = {"Tee", true};
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(MAX_CLIENTS - 1, 50, EClientBrand::QM));
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(0, 100, EClientBrand::QM));
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(2, 40, EClientBrand::ARG));
+	EXPECT_EQ(Find("Tee", 39), EClientBrand::ARG);
+	EXPECT_EQ(Find("Tee", 40), EClientBrand::QM);
+	EXPECT_EQ(Find("Tee", 50), EClientBrand::NONE);
+}
+
+TEST_F(QmClientBrandLookup, SyncReplacementIsVisibleWithinFrameAndKeepsLongestLease)
+{
+	m_aClients[2] = {"Az", true};
+	m_aClients[4] = {"BY", true};
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(2, 70, EClientBrand::ARG));
+	EXPECT_EQ(Find("Az"), EClientBrand::ARG);
+	EXPECT_EQ(Find("BY"), EClientBrand::NONE);
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(4, 80, EClientBrand::ARG));
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(2, 20, EClientBrand::NONE));
+	EXPECT_EQ(Find("Az", 69), EClientBrand::QM);
+	EXPECT_EQ(Find("BY", 69), EClientBrand::ARG);
+	EXPECT_TRUE(m_Lookup.IsRecognized(2, 69));
+	EXPECT_FALSE(m_Lookup.IsRecognized(2, 70));
+	m_Lookup.ClearSyncMarks();
+	EXPECT_EQ(Find("BY", 70), EClientBrand::NONE);
+	EXPECT_FALSE(m_Lookup.IsRecognized(4, 70));
+}
+
+TEST_F(QmClientBrandLookup, NextFrameReadsCurrentSlotAfterRenameDisconnectAndReuse)
+{
+	m_aClients[7] = {"Old", true};
+	ASSERT_TRUE(m_Lookup.MarkSyncClient(7, 80, EClientBrand::ARG));
+	EXPECT_EQ(Find("Old"), EClientBrand::ARG);
+	m_aClients[7] = {"Renamed", true};
+	m_Lookup.BeginFrame();
+	EXPECT_EQ(Find("Old"), EClientBrand::NONE);
+	EXPECT_EQ(Find("Renamed"), EClientBrand::ARG);
+	m_aClients[7].m_Active = false;
+	m_Lookup.BeginFrame();
+	EXPECT_EQ(Find("Renamed"), EClientBrand::NONE);
+	m_aClients[7] = {"New", true};
+	m_Lookup.BeginFrame();
+	EXPECT_EQ(Find("New"), EClientBrand::ARG);
+	m_Lookup.ClearSyncMarks();
+	m_Lookup.BeginFrame();
+	EXPECT_EQ(Find("New"), EClientBrand::NONE);
+}
+
+TEST_F(QmClientBrandLookup, MainAndDummyUseCurrentActiveSlotsWithoutCachedMatches)
+{
+	m_aClients[0] = {"Main", true};
+	m_aClients[1] = {"Dummy", true};
+	m_aLocalIds[0] = 0;
+	m_aLocalIds[1] = 1;
+	EXPECT_EQ(Find("Main"), EClientBrand::QM);
+	EXPECT_EQ(Find("Dummy"), EClientBrand::QM);
+	std::swap(m_aLocalIds[0], m_aLocalIds[1]);
+	m_aLocalIds[1] = -1;
+	EXPECT_EQ(Find("Main"), EClientBrand::NONE);
+	EXPECT_EQ(Find("Dummy"), EClientBrand::QM);
+	m_aClients[1].m_Active = false;
+	EXPECT_EQ(Find("Dummy"), EClientBrand::NONE);
 }
