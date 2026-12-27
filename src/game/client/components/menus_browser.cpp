@@ -1426,7 +1426,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	const uint64_t VisibleRevision = ServerBrowser()->FriendListRevision();
 	const uint64_t CatalogRevision = m_MapDifficultyCatalog.Revision();
 	const bool FavoriteOnly = g_Config.m_QmMapBrowserFavoriteOnly != 0;
-	const std::set<std::string> &FavoriteMaps = GameClient()->m_TClient.GetFavoriteMaps();
+	const std::set<std::string> &FavoriteMaps = GameClient()->m_QmMapLibrary.GetFavoriteMaps();
 	const int VisibleSortedCount = ServerBrowser()->NumSortedServers();
 	const bool StaleRevision = s_VisibleSortedRevision != VisibleRevision;
 	const bool StaleCatalog = s_VisibleCatalogRevision != CatalogRevision;
@@ -1460,7 +1460,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			const CQmMapDifficultyCatalog::SEntry *pDifficulty = m_MapDifficultyCatalog.FindForServer(*pServer, MapCategoryHintFromServer(pServer));
 			const int Stars = pDifficulty != nullptr ? pDifficulty->m_Stars : -1;
 			// 收藏只参与“只看收藏”分支；关闭时跳过集合查找，避免逐服务器构造字符串。
-			const bool IsFavorite = FavoriteOnly && GameClient()->m_TClient.IsFavoriteMap(pServer->m_aMap);
+			const bool IsFavorite = FavoriteOnly && GameClient()->m_QmMapLibrary.IsFavoriteMap(pServer->m_aMap);
 			// 星级筛选会隐藏未知地图，需在过滤前补查，否则这些图永远无法进入可见行。
 			if(NeedDifficultyForList && !pDifficulty && (!g_Config.m_QmMapBrowserEmptyOnly || !pServer->m_NumFilteredPlayers) &&
 				(!FavoriteOnly || IsFavorite))
@@ -1980,7 +1980,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				if(Button.w > 0.0f)
 				{
 					// 检查是否是收藏地图
-					const bool IsFavoriteMap = GameClient()->m_TClient.IsFavoriteMap(pItem->m_aMap);
+					const bool IsFavoriteMap = GameClient()->m_QmMapLibrary.IsFavoriteMap(pItem->m_aMap);
 					if(IsFavoriteMap)
 						SetRowTextColor(ui_token::color::FAVORITE);
 					SLabelProperties Props;
@@ -2001,7 +2001,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					if(!Printed)
 						Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_MAP_1), &Button, pItem->m_aMap, FontSize, TEXTALIGN_ML, Props);
 
-					const char *pMapNote = GameClient()->m_TClient.GetMapNote(pItem->m_aMap);
+					const char *pMapNote = GameClient()->m_QmMapLibrary.GetMapNote(pItem->m_aMap);
 					if(pMapNote && pMapNote[0] != '\0' && Ui()->MouseHovered(&Button))
 					{
 						static char s_aMapNoteTooltip[512];
@@ -5334,22 +5334,22 @@ namespace
 	CQmFavoriteMapNoteInput s_FavoriteMapNoteInput;
 	bool s_FavoriteMapNotesRendered = false;
 
-	void SaveFavoriteMapNote(CTClient &TClient, const std::optional<SQmFavoriteMapNoteChange> &Change)
+	void SaveFavoriteMapNote(CQmMapLibrary &MapLibrary, const std::optional<SQmFavoriteMapNoteChange> &Change)
 	{
 		if(Change)
-			TClient.SetMapNote(Change->m_Map.c_str(), Change->m_Note.c_str());
+			MapLibrary.SetMapNote(Change->m_Map.c_str(), Change->m_Note.c_str());
 	}
 }
 
-void QmFinishFavoriteMapNoteFrame(CUi &Ui, CTClient &TClient)
+void QmFinishFavoriteMapNoteFrame(CUi &Ui, CQmMapLibrary &MapLibrary)
 {
 	if(std::exchange(s_FavoriteMapNotesRendered, false))
 		return;
 	s_FavoriteMapNoteInput.ResetClicks();
 	if(s_FavoriteMapNoteInput.IsEditing())
 	{
-		s_FavoriteMapNoteInput.PruneIfRemoved(Ui, TClient.GetFavoriteMaps());
-		SaveFavoriteMapNote(TClient, s_FavoriteMapNoteInput.Commit(Ui));
+		s_FavoriteMapNoteInput.PruneIfRemoved(Ui, MapLibrary.GetFavoriteMaps());
+		SaveFavoriteMapNote(MapLibrary, s_FavoriteMapNoteInput.Commit(Ui));
 	}
 }
 
@@ -5362,8 +5362,8 @@ int CMenus::DoMapWorkspaceTabs(const CUIRect &Segments, float Rounding, int Curr
 		[this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); });
 
 	char aaTabLabels[QmBrowserWorkspace::TAB_COUNT][128];
-	str_format(aaTabLabels[QmBrowserWorkspace::TAB_FAVORITES], sizeof(aaTabLabels[0]), "%s (%d)", Localize("Favorite map"), (int)GameClient()->m_TClient.GetFavoriteMaps().size());
-	str_format(aaTabLabels[QmBrowserWorkspace::TAB_HISTORY], sizeof(aaTabLabels[0]), "%s (%d)", Localize("Map play history"), (int)GameClient()->m_TClient.GetMapHistory().Entries().size());
+	str_format(aaTabLabels[QmBrowserWorkspace::TAB_FAVORITES], sizeof(aaTabLabels[0]), "%s (%d)", Localize("Favorite map"), (int)GameClient()->m_QmMapLibrary.GetFavoriteMaps().size());
+	str_format(aaTabLabels[QmBrowserWorkspace::TAB_HISTORY], sizeof(aaTabLabels[0]), "%s (%d)", Localize("Map play history"), (int)GameClient()->m_QmMapLibrary.GetMapHistory().Entries().size());
 	str_format(aaTabLabels[QmBrowserWorkspace::TAB_SAVES], sizeof(aaTabLabels[0]), "%s (%d)", Localize("Local saves"), (int)m_LocalSaveDisplay.Entries().size());
 	str_format(aaTabLabels[QmBrowserWorkspace::TAB_STATISTICS], sizeof(aaTabLabels[0]), "%s", Localize("Statistics"));
 	const char *apTabLabels[QmBrowserWorkspace::TAB_COUNT] = {aaTabLabels[0], aaTabLabels[1], aaTabLabels[2], aaTabLabels[3]};
@@ -5441,9 +5441,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 
 	char aSavesPath[IO_MAX_PATH_LENGTH];
 	Storage()->GetCompletePath(IStorage::TYPE_SAVE, SAVES_FILE, aSavesPath, sizeof(aSavesPath));
-	CTClient &TClient = GameClient()->m_TClient;
+	CQmMapLibrary &TClient = GameClient()->m_QmMapLibrary;
 	const std::set<std::string> &FavoriteMaps = TClient.GetFavoriteMaps();
-	const std::vector<QmMapHistory::SMapHistoryRecord> &HistoryEntries = GameClient()->m_TClient.GetMapHistory().Entries();
+	const std::vector<QmMapHistory::SMapHistoryRecord> &HistoryEntries = GameClient()->m_QmMapLibrary.GetMapHistory().Entries();
 
 	// 页签字体与设置页胶囊页签同档：DoNavigationTabs 不传字号时按行高反推，
 	// 反推值比设置页大一档，两页并排看得出差别。
@@ -5586,7 +5586,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			if(It == s_MapCategories.end() || It->second != pCategoryKey)
 			{
 				s_MapCategories[pInfo->m_aMap] = pCategoryKey;
-				GameClient()->m_TClient.UpdateMapCategoryCache(pInfo->m_aMap, pCategoryKey);
+				GameClient()->m_QmMapLibrary.UpdateMapCategoryCache(pInfo->m_aMap, pCategoryKey);
 			}
 		}
 		if(s_MapCategoryScanIndex >= NumServers)
@@ -5602,7 +5602,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		const auto It = s_MapCategories.find(pMapName);
 		if(It != s_MapCategories.end() && !It->second.empty())
 			return FavoriteMapCategoryDisplayName(It->second.c_str());
-		const char *pCachedCategory = GameClient()->m_TClient.GetCachedMapCategoryKey(pMapName);
+		const char *pCachedCategory = GameClient()->m_QmMapLibrary.GetCachedMapCategoryKey(pMapName);
 		if(pCachedCategory)
 			return FavoriteMapCategoryDisplayName(pCachedCategory);
 		return Localize("Unknown");
@@ -5872,7 +5872,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		{
 			if(ConfirmFinished)
 			{
-				GameClient()->m_TClient.ClearFinishedMapHistory();
+				GameClient()->m_QmMapLibrary.ClearFinishedMapHistory();
 				s_ClearHistoryConfirmMode = 0;
 			}
 			else
@@ -5885,7 +5885,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		{
 			if(ConfirmAll)
 			{
-				GameClient()->m_TClient.ClearAllMapHistory();
+				GameClient()->m_QmMapLibrary.ClearAllMapHistory();
 				s_ClearHistoryConfirmMode = 0;
 			}
 			else
@@ -5905,7 +5905,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 		static std::vector<size_t> s_vHistoryRecordIndices;
 		static std::vector<int> s_vMapHistoryItemIds;
 		static std::vector<CButtonContainer> s_vMapHistoryRemoveButtons;
-		const bool RowsReady = QmMapHistoryUi::PrepareRows(GameClient()->m_TClient.GetMapHistory(), Filter,
+		const bool RowsReady = QmMapHistoryUi::PrepareRows(GameClient()->m_QmMapLibrary.GetMapHistory(), Filter,
 			s_vHistoryRecordIndices, s_vMapHistoryItemIds, s_vMapHistoryRemoveButtons);
 		if(!RowsReady)
 		{
@@ -6023,7 +6023,7 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			}
 			s_MapHistoryListBox.DoEnd();
 			if(pRemoveMapId && !pRemoveMapId->empty())
-				GameClient()->m_TClient.RemoveMapHistoryRecord(pRemoveMapId->c_str());
+				GameClient()->m_QmMapLibrary.RemoveMapHistoryRecord(pRemoveMapId->c_str());
 		}
 		return;
 	}

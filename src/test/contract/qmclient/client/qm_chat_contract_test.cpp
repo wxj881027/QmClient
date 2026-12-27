@@ -10,8 +10,8 @@
 
 TEST(QmLocalSaveJoinHint, UsesExpiringEchoMessages)
 {
-	const std::string Source = ReadTestSourceFile("src/game/client/components/tclient/tclient.cpp");
-	const std::string Body = SourceFunctionBody(Source, "void CTClient::MaybeShowLocalSaveJoinHint()");
+	const std::string Source = ReadTestSourceFile("src/game/client/components/qmclient/local_saves_component.cpp");
+	const std::string Body = SourceFunctionBody(Source, "void CQmLocalSaves::MaybeShowLocalSaveJoinHint()");
 
 	EXPECT_NE(Body.find("GameClient()->Echo(aMessage);"), std::string::npos);
 	EXPECT_NE(Body.find("GameClient()->Echo(PlayersLine.c_str());"), std::string::npos);

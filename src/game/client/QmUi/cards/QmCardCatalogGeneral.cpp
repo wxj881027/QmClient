@@ -226,7 +226,7 @@ namespace qm_card_catalog
 		{
 			Out.m_Render = [pMenus, GeneralMetrics, GeneralCardCtx](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
-				auto &Update = pMenus->GameClient()->m_TClient;
+				auto &Update = pMenus->GameClient()->m_QmUpdateClient;
 				qm_settings_row::SSettingsControlRowOptions ChannelRowOptions;
 				ChannelRowOptions.m_Height = GeneralMetrics.m_LineHeight;
 				ChannelRowOptions.m_SpacingBefore = ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing);
@@ -262,7 +262,7 @@ namespace qm_card_catalog
 					if(NewSource >= 0 && NewSource != CurrentSource && !Update.IsUpdateDownloading())
 					{
 						g_Config.m_QmUpdateSourceMode = NewSource;
-						Update.m_UpdateSources.SetMode(NewSource);
+						Update.UpdateSources().SetMode(NewSource);
 					}
 				});
 				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), &g_Config.m_QmUpdateUseProxy, GeneralMetrics.m_LineHeight);
@@ -296,9 +296,9 @@ namespace qm_card_catalog
 						const bool AutoCheckWasOff = g_Config.m_QmUpdateAutoCheck == 0;
 						if(AutoCheckWasOff)
 							g_Config.m_QmUpdateAutoCheck = 1;
-						if(Update.CanDownloadQmClientUpdate() && !Update.m_UpdateReady && !Update.IsUpdateDownloading())
+						if(Update.CanDownloadQmClientUpdate() && !Update.UpdateReady() && !Update.IsUpdateDownloading())
 							Update.RequestQmClientUpdateDownload();
-						else if((AutoCheckWasOff || !Update.m_FetchedQmClientUpdateInfo) && !Update.IsUpdateChecking() && !Update.IsUpdateDownloading() && !Update.m_UpdateReady)
+						else if((AutoCheckWasOff || !Update.FetchedUpdateInfo()) && !Update.IsUpdateChecking() && !Update.IsUpdateDownloading() && !Update.UpdateReady())
 							Update.RequestQmClientUpdateCheck();
 					}
 				}

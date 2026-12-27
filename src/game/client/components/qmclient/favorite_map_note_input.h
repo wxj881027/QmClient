@@ -5,7 +5,7 @@
 
 #include <game/client/lineinput.h>
 
-class CTClient;
+class CQmMapLibrary;
 class CUi;
 class CUIRect;
 struct IUiContext;
@@ -28,6 +28,6 @@ public:
 	bool Render(const IUiContext &Context, const CUIRect &Rect, const void *pRemoveId, const char *pPlaceholder);
 };
 
-void QmFinishFavoriteMapNoteFrame(CUi &Ui, CTClient &TClient);
+void QmFinishFavoriteMapNoteFrame(CUi &Ui, CQmMapLibrary &MapLibrary);
 
 #endif

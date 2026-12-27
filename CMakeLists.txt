@@ -4571,6 +4571,22 @@ if(CLIENT)
     components/qmclient/update_proxy.h
     components/qmclient/update_proxy.cpp
     components/qmclient/update_client.cpp
+    components/qmclient/solo_split_component.cpp
+    components/qmclient/solo_split_component.h
+    components/qmclient/player_stats_component.cpp
+    components/qmclient/player_stats_component.h
+    components/qmclient/swap_countdown_component.cpp
+    components/qmclient/swap_countdown_component.h
+    components/qmclient/friend_notify_component.cpp
+    components/qmclient/friend_notify_component.h
+    components/qmclient/map_library_component.cpp
+    components/qmclient/map_library_component.h
+    components/qmclient/local_saves_component.cpp
+    components/qmclient/local_saves_component.h
+    components/qmclient/freeze_wakeup_component.cpp
+    components/qmclient/freeze_wakeup_component.h
+    components/qmclient/finish_rename_component.cpp
+    components/qmclient/finish_rename_component.h
     components/qmclient/voice/voice_capture_pipeline.cpp
     components/qmclient/voice/voice_capture_pipeline.h
     components/qmclient/voice/voice_component.cpp

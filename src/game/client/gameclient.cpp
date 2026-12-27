@@ -734,6 +734,15 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_Translate, "translate");
 	AddComponent(&m_Ghost, "ghost");
 	AddComponent(&m_QmClient, "qmclient");
+	AddComponent(&m_QmUpdateClient, "qm_update_client");
+	AddComponent(&m_QmSoloSplit, "solo_split");
+	AddComponent(&m_QmPlayerStats, "player_stats");
+	AddComponent(&m_QmSwapCountdown, "swap_countdown");
+	AddComponent(&m_QmFriendNotify, "friend_notify");
+	AddComponent(&m_QmMapLibrary, "map_library");
+	AddComponent(&m_QmLocalSaves, "local_saves");
+	AddComponent(&m_QmFreezeWakeup, "freeze_wakeup");
+	AddComponent(&m_QmFinishRename, "finish_rename");
 	AddComponent(&m_FinishSummary, "finish_summary");
 	AddComponent(&m_IslandMessages, "island_messages");
 	AddComponent(&m_QmAxiomAutoLogin, "axiom_auto_login");
@@ -2686,12 +2695,12 @@ void CGameClient::OnRender()
 		vComponentRenderMs.assign(m_vpAll.size(), 0.0);
 
 	m_pFrameScheduler->BeginFrame(Client()->PerfFrame());
-	if(m_TClient.IsPreparingUpdateForShutdown())
+	if(m_QmUpdateClient.IsPreparingUpdateForShutdown())
 	{
 		Graphics()->Clear(0.0f, 0.0f, 0.0f);
 		Ui()->MapScreen();
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		Ui()->DoLabel(Ui()->Screen(), m_TClient.UpdateShutdownMessage(), 16.0f, TEXTALIGN_MC);
+		Ui()->DoLabel(Ui()->Screen(), m_QmUpdateClient.UpdateShutdownMessage(), 16.0f, TEXTALIGN_MC);
 		Input()->Clear();
 		m_pFrameScheduler->EndFrame();
 		return;
@@ -2925,7 +2934,7 @@ void CGameClient::OnRender()
 	// resend player and dummy info if it was filtered by server
 	if(m_aLocalIds[0] >= 0 && Client()->State() == IClient::STATE_ONLINE && !m_Menus.IsActive() && WasNewTick)
 	{
-		if(m_aCheckInfo[0] == 0 && !m_TClient.IsFinishRenamePending(0))
+		if(m_aCheckInfo[0] == 0 && !m_QmFinishRename.IsFinishRenamePending(0))
 		{
 			if(m_pClient->IsSixup())
 			{
@@ -2957,7 +2966,7 @@ void CGameClient::OnRender()
 
 		if(m_aLocalIds[1] >= 0)
 		{
-			if(m_aCheckInfo[1] == 0 && !m_TClient.IsFinishRenamePending(1))
+			if(m_aCheckInfo[1] == 0 && !m_QmFinishRename.IsFinishRenamePending(1))
 			{
 				if(m_pClient->IsSixup())
 				{
@@ -3035,7 +3044,7 @@ void CGameClient::OnDummyDisconnect()
 	// 断开时取消该连接的译文与附注，重连即使复用玩家编号也不能继承旧任务。
 	m_Translate.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
 	m_Chat.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
-	TClientComponent().CancelSoloSplit();
+	m_QmSoloSplit.CancelSoloSplit();
 	m_aLocalIds[1] = -1;
 	m_aNextChangeInfo[1] = -1;
 	m_aCcidAnnouncements[1] = {};
@@ -3558,8 +3567,8 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 		m_TClient.OnChatMessage(pMsg, Conn);
 		if(pMsg->m_ClientId < 0 && pMsg->m_pMessage != nullptr)
 		{
-			m_TClient.HandleLocalSaveMessage(pMsg, Conn);
-			m_TClient.HandleSwapCountdownMessage(pMsg->m_pMessage, Conn);
+			m_QmLocalSaves.HandleLocalSaveMessage(pMsg, Conn);
+			m_QmSwapCountdown.HandleSwapCountdownMessage(pMsg->m_pMessage, Conn);
 			m_Hud.HandleSpamProtectionMessage(pMsg->m_pMessage);
 		}
 	}
@@ -4034,7 +4043,7 @@ void CGameClient::RenderShutdownMessage()
 
 bool CGameClient::PrepareForShutdown(bool Force)
 {
-	return m_TClient.PrepareForShutdown(Force);
+	return m_QmUpdateClient.PrepareForShutdown(Force);
 }
 
 void CGameClient::ProcessDemoSnapshot(CSnapshot *pSnap)
@@ -5476,7 +5485,7 @@ void CGameClient::UpdateAutoTeamLock()
 	std::array<int, NUM_DUMMIES> aTeams{};
 	std::array<int, NUM_DUMMIES> aTeamSupers{};
 	std::array<int64_t, NUM_DUMMIES> aGameTicks{};
-	const bool SuppressSoloTeams = g_Config.m_QmSoloSplitAutoTeamLock != 0 && m_TClient.IsSoloSplitPending();
+	const bool SuppressSoloTeams = g_Config.m_QmSoloSplitAutoTeamLock != 0 && m_QmSoloSplit.IsSoloSplitPending();
 	for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
 	{
 		const int ClientId = m_aLocalIds[Connection];
@@ -7417,7 +7426,7 @@ void CGameClient::UpdateCcidAnnouncements()
 
 void CGameClient::SendInfo(bool Start)
 {
-	if(!Start && m_TClient.IsFinishRenamePending(0))
+	if(!Start && m_QmFinishRename.IsFinishRenamePending(0))
 		return;
 
 	UpdateLocalSkinInfo(0);
@@ -7464,7 +7473,7 @@ void CGameClient::SendInfo(bool Start)
 
 void CGameClient::SendDummyInfo(bool Start)
 {
-	if(!Start && m_TClient.IsFinishRenamePending(1))
+	if(!Start && m_QmFinishRename.IsFinishRenamePending(1))
 		return;
 	UpdateLocalSkinInfo(1);
 

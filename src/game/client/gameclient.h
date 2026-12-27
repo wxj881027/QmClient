@@ -91,13 +91,18 @@
 #include "components/qmclient/ddnet_player_search.h"
 #include "components/qmclient/demo_camera.h"
 #include "components/qmclient/dummy_distance_link.h"
+#include "components/qmclient/finish_rename_component.h"
 #include "components/qmclient/finish_summary.h"
+#include "components/qmclient/freeze_wakeup_component.h"
 #include "components/qmclient/friend_last_seen.h"
+#include "components/qmclient/friend_notify_component.h"
 #include "components/qmclient/hammer_hit_detection.h"
 #include "components/qmclient/hud_notifications/hud_notifications.h"
 #include "components/qmclient/input_overlay.h"
 #include "components/qmclient/island_messages/island_messages.h"
+#include "components/qmclient/local_saves_component.h"
 #include "components/qmclient/map_covers.h"
+#include "components/qmclient/map_library_component.h"
 #include "components/qmclient/mobile_spectator.h"
 #include "components/qmclient/modes.h"
 #include "components/qmclient/monitoring/monitoring.h"
@@ -108,15 +113,19 @@
 #include "components/qmclient/music_lyrics/qm_spotify_integration.h"
 #include "components/qmclient/netease/netease_integration.h"
 #include "components/qmclient/pending_hammer_hits.h"
+#include "components/qmclient/player_stats_component.h"
 #include "components/qmclient/qm_hook_coll_candidates.h"
 #include "components/qmclient/qm_hook_coll_spatial_index.h"
 #include "components/qmclient/qmclient.h"
 #include "components/qmclient/rank_ghost.h"
 #include "components/qmclient/replay_session.h"
 #include "components/qmclient/scripting.h"
+#include "components/qmclient/solo_split_component.h"
 #include "components/qmclient/speedup_reverse_hint.h"
 #include "components/qmclient/stutter_capture.h"
+#include "components/qmclient/swap_countdown_component.h"
 #include "components/qmclient/translate/translate.h"
+#include "components/qmclient/update_client.h"
 #include "components/qmclient/voice/voice_component.h"
 #include "components/qmclient/water_hammer_indicator.h"
 #include "components/qmclient/qm_glint.h"
@@ -268,6 +277,7 @@ public:
 	};
 
 	friend class CTClient;
+	friend class CQmFinishRename;
 	friend class CFastPractice;
 	friend class CCollisionHitbox;
 
@@ -345,6 +355,15 @@ public:
 	CBindWheel m_BindWheel;
 	CBgDraw m_BgDraw;
 	CQmClient m_QmClient;
+	CQmUpdateClient m_QmUpdateClient;
+	CQmSoloSplit m_QmSoloSplit;
+	CQmPlayerStats m_QmPlayerStats;
+	CQmSwapCountdown m_QmSwapCountdown;
+	CQmFriendNotify m_QmFriendNotify;
+	CQmMapLibrary m_QmMapLibrary;
+	CQmLocalSaves m_QmLocalSaves;
+	CQmFreezeWakeup m_QmFreezeWakeup;
+	CQmFinishRename m_QmFinishRename;
 	CQmFinishSummary m_FinishSummary;
 	CQmMapCovers m_MapCovers;
 	CQmAxiomAutoLogin m_QmAxiomAutoLogin;
@@ -644,8 +663,8 @@ public:
 	const CTClient &TClientComponent() const { return m_TClient; }
 	CQmWaterHammerIndicator &QmWaterHammerIndicator() { return m_QmWaterHammerIndicator; }
 	const CQmWaterHammerIndicator &QmWaterHammerIndicator() const { return m_QmWaterHammerIndicator; }
-	bool HasFreezeWakeupPopups() const { return m_TClient.HasFreezeWakeupPopups(); }
-	void RenderFreezeWakeupPopups() { m_TClient.RenderFreezeWakeupPopups(); }
+	bool HasFreezeWakeupPopups() const { return m_QmFreezeWakeup.HasFreezeWakeupPopups(); }
+	void RenderFreezeWakeupPopups() { m_QmFreezeWakeup.RenderFreezeWakeupPopups(); }
 
 	/**
 	 * Get the global GPU upload limiter for texture upload throttling.

@@ -1342,7 +1342,7 @@ void CScoreboard::UpdateTeamModeCache()
 		AccumulateQmScoreboardTeamModeState(aTeamModes[DDTeam], Character.m_HasExtendedDisplayInfo, Character.m_ExtendedData.m_Flags);
 	}
 	for(int Team = TEAM_FLOCK; Team < NUM_DDRACE_TEAMS; ++Team)
-		ApplyQmScoreboardTeamLockHint(aTeamModes[Team], GameClient()->TClientComponent().IsSoloSplitTeamLocked(Team));
+		ApplyQmScoreboardTeamLockHint(aTeamModes[Team], GameClient()->m_QmSoloSplit.IsSoloSplitTeamLocked(Team));
 	CacheAndRestoreQmScoreboardTeamModes(aTeamModes, aTeamHasPlayer, m_aCachedTeamModes);
 }
 
@@ -1404,7 +1404,7 @@ void CScoreboard::BuildPlayerRowPlan(int Team, CScoreboardPlayerRowPlan &Plan)
 		}
 	}
 	for(int DDTeam = TEAM_FLOCK; DDTeam < NUM_DDRACE_TEAMS; ++DDTeam)
-		ApplyQmScoreboardTeamLockHint(Plan.m_aTeamModes[DDTeam], GameClient()->TClientComponent().IsSoloSplitTeamLocked(DDTeam));
+		ApplyQmScoreboardTeamLockHint(Plan.m_aTeamModes[DDTeam], GameClient()->m_QmSoloSplit.IsSoloSplitTeamLocked(DDTeam));
 	CacheAndRestoreQmScoreboardTeamModes(Plan.m_aTeamModes, Plan.m_aTeamHasPlayer, m_aCachedTeamModes);
 }
 

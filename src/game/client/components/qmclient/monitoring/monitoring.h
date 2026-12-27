@@ -108,6 +108,16 @@ struct SQmPerformanceMetrics
 	SGraphicsMemoryStats m_GraphicsMemory;
 };
 
+inline constexpr int QM_GPU_TOP_PROCESS_COUNT = 3;
+inline constexpr int QM_GPU_PROCESS_NAME_LENGTH = 48;
+
+struct SQmGpuProcessUsage
+{
+	uint32_t m_Pid = 0;
+	float m_UtilPct = -1.0f;
+	char m_aName[QM_GPU_PROCESS_NAME_LENGTH] = {};
+};
+
 struct SQmDevicePerfSample
 {
 	float m_CpuUsagePct = -1.0f;
@@ -121,6 +131,10 @@ struct SQmDevicePerfSample
 	float m_GpuAdapterDedicatedTotalMiB = -1.0f;
 	float m_GpuAdapterDedicatedHeadroomMiB = -1.0f;
 	float m_DiskReadMbPerSec = -1.0f;
+	// GPU 争用排障：按进程汇总 GPU Engine 利用率 Top N，并记录本进程 pid 便于对照。
+	uint32_t m_SelfPid = 0;
+	int m_GpuTopProcessCount = 0;
+	SQmGpuProcessUsage m_aGpuTopProcesses[QM_GPU_TOP_PROCESS_COUNT];
 	bool m_Available = false;
 };
 

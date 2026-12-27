@@ -756,7 +756,7 @@ void CMenus::RenderQmNewFeaturesPopup(CUIRect Screen)
 
 void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 {
-	auto &Update = GameClient()->m_TClient;
+	auto &Update = GameClient()->m_QmUpdateClient;
 	const int State = static_cast<int>(Update.QmClientUpdateStatus());
 	if(State != m_QmUpdatePopupState)
 	{
@@ -779,7 +779,7 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	ui_widget::CSecondaryPanel PanelHeader(Ctx, Panel, !Ui()->RenderOnly(), PanelMetrics, {});
 	if(PanelHeader.Header(s_Title, s_HeaderClose, Localize("Update")))
 	{
-		Update.m_UpdatePopupRequested = false;
+		Update.ClearUpdatePopupRequested();
 		m_Popup = POPUP_NONE;
 		return;
 	}
@@ -828,7 +828,7 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 					vHighlightKeys.emplace_back("general-update-auto-check");
 				if(NavigateToSettingsCard(Target, "deck:general-update", vHighlightKeys))
 				{
-					Update.m_UpdatePopupRequested = false;
+					Update.ClearUpdatePopupRequested();
 					m_Popup = POPUP_NONE;
 					SetShowStart(false);
 					SetMenuPage(PAGE_SETTINGS);
@@ -864,8 +864,8 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 			str_format(aVersionLine, sizeof(aVersionLine), Localize("%s · Up to date"), CLIENT_RELEASE_VERSION);
 		else if(State == static_cast<int>(EQmClientUpdateStatus::IDLE))
 			str_copy(aVersionLine, CLIENT_RELEASE_VERSION, sizeof(aVersionLine));
-		else if(Update.m_UpdateRelease.m_aVersion[0] != '\0')
-			str_format(aVersionLine, sizeof(aVersionLine), "%s → %s · %s", CLIENT_RELEASE_VERSION, Update.m_UpdateRelease.m_aVersion, Update.QmClientUpdateStatusText());
+		else if(Update.UpdateRelease().m_aVersion[0] != '\0')
+			str_format(aVersionLine, sizeof(aVersionLine), "%s → %s · %s", CLIENT_RELEASE_VERSION, Update.UpdateRelease().m_aVersion, Update.QmClientUpdateStatusText());
 		else
 			str_format(aVersionLine, sizeof(aVersionLine), "%s · %s", CLIENT_RELEASE_VERSION, Update.QmClientUpdateStatusText());
 		const float TitleWidth = TextRender()->TextWidth(PanelMetrics.m_TitleFontSize, Localize("Update"));
@@ -907,9 +907,9 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 		Content.HSplitBottom(Gap, &Content, nullptr);
 	}
 	// 下载进度固定在说明滚动区外，长发布说明不会遮住下载结果。
-	if(Update.IsUpdateDownloading() && Update.m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE))
+	if(Update.IsUpdateDownloading() && Update.UpdateDownloadTasks().Get(qm_update::CDownloadTasks::PACKAGE))
 	{
-		const auto &Task = Update.m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE);
+		const auto &Task = Update.UpdateDownloadTasks().Get(qm_update::CDownloadTasks::PACKAGE);
 		char aProgress[128];
 		char aSpeed[32];
 		const bool KnownSize = Task->Size() > 0;
@@ -959,26 +959,26 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 		Props.m_LineSpacing = LineSpacing;
 		Ui()->DoLabel(&Rect, pText, FontSize, Alignment, Props);
 	};
-	if(Update.m_UpdateReady)
+	if(Update.UpdateReady())
 	{
 		const char *pReady = Localize("Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.");
 		Content.HSplitTop(QmWrappedLineCount(TextRender(), BodySize, pReady, std::max(1.0f, Content.w)) * BodySize * 1.6f + Gap, &Row, &Content);
 		Label(Row, pReady, BodySize, TEXTALIGN_TL);
 	}
-	const auto *pSource = Update.IsUpdateChecking() ? Update.m_UpdateMetadataRequest.Source() : Update.m_UpdateDownloadAttempt.Current();
+	const auto *pSource = Update.IsUpdateChecking() ? Update.UpdateMetadataRequest().Source() : Update.UpdateDownloadAttempt().Current();
 	if(pSource && (Update.IsUpdateChecking() || Update.IsUpdateDownloading()))
 	{
 		const char *pSourceText = pSource->m_Prefix.empty() ? "GitHub" : pSource->m_Prefix.c_str();
 		Content.HSplitTop(QmWrappedLineCount(TextRender(), BodySize, pSourceText, std::max(1.0f, Content.w)) * BodySize * 1.6f + Gap, &Row, &Content);
 		Label(Row, pSourceText, BodySize, TEXTALIGN_TL);
 	}
-	if(Update.m_UpdateCheckFailed && Update.m_aUpdateError[0])
+	if(Update.UpdateCheckFailed() && Update.UpdateError()[0])
 	{
-		const char *pErrorText = Localize(Update.m_aUpdateError);
+		const char *pErrorText = Localize(Update.UpdateError());
 		Content.HSplitTop(QmWrappedLineCount(TextRender(), BodySize, pErrorText, std::max(1.0f, Content.w)) * BodySize * 1.6f + Gap, &Row, &Content);
 		Label(Row, pErrorText, BodySize, TEXTALIGN_TL);
 	}
-	if(Update.m_FetchedQmClientUpdateInfo)
+	if(Update.FetchedUpdateInfo())
 	{
 		// 按元数据/字体/宽度版本缓存段落和测量；每帧只绘制滚动区域内的段落。
 		struct SNoteParagraph
@@ -1000,10 +1000,10 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 		static std::vector<SNoteParagraph> s_vNotes;
 		static uint64_t s_NotesRevision = UINT64_MAX, s_FontRevision = UINT64_MAX;
 		static float s_NotesWidth = -1, s_NotesSize = -1;
-		const uint64_t NotesRevision = Update.m_UpdateInfoRevision;
+		const uint64_t NotesRevision = Update.UpdateInfoRevision();
 		if(s_NotesRevision != NotesRevision)
 		{
-			const bool Prepared = TryPrepareQmPopupMarkdown(Update.m_UpdateRelease.m_Notes.c_str(), s_vNotes, [](const qm_md::SBlock &Block, auto &vPrepared) {
+			const bool Prepared = TryPrepareQmPopupMarkdown(Update.UpdateRelease().m_Notes.c_str(), s_vNotes, [](const qm_md::SBlock &Block, auto &vPrepared) {
 				SNoteParagraph Paragraph;
 				Paragraph.m_Kind = Block.m_Kind;
 				if(Block.m_Kind == qm_md::EBlockKind::BULLET)
@@ -1105,21 +1105,21 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 	static CButtonContainer s_Action, s_Recheck;
 	const bool Busy = Update.IsUpdateChecking() || Update.IsUpdateDownloading();
 	// 缺包时仍可重新检查发布者后补的附件；下载能力由生产包选择器阻断。
-	const EQmClientUpdateAction UpdateAction = ResolveQmClientUpdateAction(Busy, Update.m_UpdateReady, Update.m_FetchedQmClientUpdateInfo, Update.m_UpdateCheckFailed, Update.CanDownloadQmClientUpdate());
+	const EQmClientUpdateAction UpdateAction = ResolveQmClientUpdateAction(Busy, Update.UpdateReady(), Update.FetchedUpdateInfo(), Update.UpdateCheckFailed(), Update.CanDownloadQmClientUpdate());
 	const char *pAction = UpdateAction == EQmClientUpdateAction::CANCEL   ? Localize("Cancel") :
 			      UpdateAction == EQmClientUpdateAction::INSTALL  ? Localize("Exit and install") :
 			      UpdateAction == EQmClientUpdateAction::DOWNLOAD ? Localize("Download update") :
 			      UpdateAction == EQmClientUpdateAction::RETRY    ? Localize("Retry") :
 										Localize("Check for updates");
 	const bool ShowRecheck = UpdateAction == EQmClientUpdateAction::DOWNLOAD;
-	const char *pRecheck = Update.m_UpdateReady ? Localize("Discard update") : ShowRecheck ? Localize("Check again") :
+	const char *pRecheck = Update.UpdateReady() ? Localize("Discard update") : ShowRecheck ? Localize("Check again") :
 												 Localize("New features");
 	static ui_widget::SSettingsActionGroupState s_UpdateActionWidths;
 	const char *apActions[] = {pAction, pRecheck};
 	const auto ActionLayout = ui_widget::PrepareSettingsActionGroup(*Ui(), s_UpdateActionWidths, Buttons, apActions, 2, ResolveSettingsContentMetrics(Buttons.w));
 	Action = ActionLayout.m_aButtons[0];
 	Recheck = ActionLayout.m_aButtons[1];
-	if(ui_widget::PrimaryButton(Ctx, &s_Action, pAction, Action, Update.m_UpdateInstallerStarted))
+	if(ui_widget::PrimaryButton(Ctx, &s_Action, pAction, Action, Update.UpdateInstallerStarted()))
 	{
 		if(UpdateAction == EQmClientUpdateAction::CANCEL)
 		{
@@ -1133,9 +1133,9 @@ void CMenus::RenderQmUpdatePopup(CUIRect Screen)
 		else
 			Update.RequestQmClientUpdateCheck();
 	}
-	if(ui_widget::SecondaryButton(Ctx, &s_Recheck, pRecheck, Recheck, Update.m_UpdateInstallerStarted))
+	if(ui_widget::SecondaryButton(Ctx, &s_Recheck, pRecheck, Recheck, Update.UpdateInstallerStarted()))
 	{
-		if(Update.m_UpdateReady)
+		if(Update.UpdateReady())
 			Update.CancelQmClientUpdate();
 		else if(ShowRecheck)
 			Update.RequestQmClientUpdateCheck();

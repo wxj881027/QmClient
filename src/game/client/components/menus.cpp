@@ -3170,7 +3170,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 	}
 	else if(PressedRight == SlotQuit)
 	{
-		if(GameClient()->Editor()->HasUnsavedData() || GameClient()->m_TClient.QmClientUpdateInstallsOnExit() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
+		if(GameClient()->Editor()->HasUnsavedData() || GameClient()->m_QmUpdateClient.QmClientUpdateInstallsOnExit() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0) || m_MenusIngameTouchControls.UnsavedChanges() || GameClient()->m_TouchControls.HasEditingChanges())
 			ShowQuitPopup();
 		else
 			Client()->Quit();
@@ -4903,7 +4903,7 @@ void CMenus::Render()
 					if(m_Popup == RequestedPopup)
 						m_Popup = POPUP_NONE;
 					if(RequestedPopup == POPUP_QM_UPDATE)
-						GameClient()->m_TClient.m_UpdatePopupRequested = false;
+						GameClient()->m_QmUpdateClient.ClearUpdatePopupRequested();
 				};
 				const float Scale = std::clamp(QmUiScaleFactor(g_Config.m_QmUiScale), 0.5f, 2.0f);
 				const auto Kind = RequestedPopup == POPUP_QM_NEW_FEATURES ? ESettingsSecondaryPanelKind::NEWS : ESettingsSecondaryPanelKind::UPDATE;
@@ -5451,7 +5451,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 		// 更新已就绪时，退出会顺手安装：先把这件事讲清楚，别让用户以为是普通退出。
 		// 显式「退出并安装」同样走这里，所以文案对两种情况都成立。
 		const bool InstallsUpdate = m_QuitInstallsUpdate ||
-					    GameClient()->m_TClient.QmClientUpdateInstallsOnExit();
+					    GameClient()->m_QmUpdateClient.QmClientUpdateInstallsOnExit();
 		if(InstallsUpdate)
 			pExtraText = Localize("An update is ready. Quitting now installs it; the client will restart when the installer finishes.");
 		else
@@ -5618,7 +5618,7 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 				m_QuitInstallsUpdate = false;
 				m_Popup = POPUP_NONE;
 				if(InstallUpdate)
-					GameClient()->m_TClient.RequestQmClientUpdateInstallOnExit();
+					GameClient()->m_QmUpdateClient.RequestQmClientUpdateInstallOnExit();
 				Client()->Quit();
 			}
 		}
@@ -6563,7 +6563,7 @@ void CMenus::SetActive(bool Active)
 	if(Active != m_MenuActive)
 	{
 		if(!Active)
-			QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_TClient);
+			QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_QmMapLibrary);
 		Ui()->CancelTouchInput();
 		if(Active)
 		{
@@ -10144,9 +10144,9 @@ void CMenus::OnRender()
 		}
 	}
 	m_TranslateProbe.AdvanceFrame();
-	if(GameClient()->m_TClient.m_UpdatePopupRequested && m_MenuActive && m_Popup == POPUP_NONE)
+	if(GameClient()->m_QmUpdateClient.UpdatePopupRequested() && m_MenuActive && m_Popup == POPUP_NONE)
 	{
-		GameClient()->m_TClient.m_UpdatePopupRequested = false;
+		GameClient()->m_QmUpdateClient.ClearUpdatePopupRequested();
 		ShowQmUpdatePopup();
 	}
 	CPerfTimer FrameTimer;
@@ -10242,7 +10242,7 @@ void CMenus::OnRender()
 	{
 		CPerfTimer StageTimer;
 		Render();
-		QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_TClient);
+		QmFinishFavoriteMapNoteFrame(*Ui(), GameClient()->m_QmMapLibrary);
 		LogPerfStage(Client(), "render_body", StageTimer.ElapsedMs());
 	}
 
@@ -10771,7 +10771,7 @@ void CMenus::ShowQuitPopup(bool InstallUpdate)
 {
 	// 显式「退出并安装」和普通退出共用同一个确认框（未保存地图、触控编辑都要照常拦），
 	// 但确认后要绕过 qm_update_install_on_exit 直接安装，所以意图跟着弹窗走。
-	m_QuitInstallsUpdate = InstallUpdate && GameClient()->m_TClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY;
+	m_QuitInstallsUpdate = InstallUpdate && GameClient()->m_QmUpdateClient.QmClientUpdateStatus() == EQmClientUpdateStatus::READY;
 	m_Popup = POPUP_QUIT;
 }
 
@@ -10780,8 +10780,8 @@ void CMenus::ShowQmUpdatePopup()
 	MarkMenuInteraction();
 	m_QmUpdateScrollReset = true;
 	m_QmUpdatePopupState = -1;
-	auto &Update = GameClient()->m_TClient;
-	if(ShouldStartQmClientUpdateCheckOnOpen(Update.m_QmClientUpdateCheckAttempted, Update.IsUpdateChecking() || Update.IsUpdateDownloading(), Update.m_UpdateReady, Update.m_UpdateInstallerStarted))
+	auto &Update = GameClient()->m_QmUpdateClient;
+	if(ShouldStartQmClientUpdateCheckOnOpen(Update.QmClientUpdateCheckAttempted(), Update.IsUpdateChecking() || Update.IsUpdateDownloading(), Update.UpdateReady(), Update.UpdateInstallerStarted()))
 		Update.RequestQmClientUpdateCheck();
 	m_Popup = POPUP_QM_UPDATE;
 }

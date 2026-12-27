@@ -338,9 +338,9 @@ void CQmMonitoring::UpdatePerformanceMetrics(SQmPerformanceMetrics &Perf)
 
 		if(NewDeviceSample)
 		{
-			char aPayload[640];
+			char aPayload[1024];
 			str_format(aPayload, sizeof(aPayload),
-				"event=sample gpu_util_percent=%.3f gpu_memory_scope=process gpu_process_local_memory_mib=%.3f gpu_process_local_budget_mib=%.3f gpu_process_nonlocal_memory_mib=%.3f gpu_adapter_dedicated_used_mib=%.3f gpu_adapter_dedicated_total_mib=%.3f gpu_adapter_dedicated_headroom_mib=%.3f cpu_process_percent=%.3f cpu_total_percent=%.3f memory_process_mb=%.3f disk_read_mb_s=%.3f sample_available=%d",
+				"event=sample gpu_util_percent=%.3f gpu_memory_scope=process gpu_process_local_memory_mib=%.3f gpu_process_local_budget_mib=%.3f gpu_process_nonlocal_memory_mib=%.3f gpu_adapter_dedicated_used_mib=%.3f gpu_adapter_dedicated_total_mib=%.3f gpu_adapter_dedicated_headroom_mib=%.3f cpu_process_percent=%.3f cpu_total_percent=%.3f memory_process_mb=%.3f disk_read_mb_s=%.3f sample_available=%d gpu_self_pid=%u",
 				Perf.m_GpuUtilPct,
 				Perf.m_GpuDedicatedVramMb,
 				Perf.m_GpuDedicatedVramBudgetMb,
@@ -352,7 +352,17 @@ void CQmMonitoring::UpdatePerformanceMetrics(SQmPerformanceMetrics &Perf)
 				Perf.m_TotalCpuUsagePct,
 				Perf.m_MemoryUsageMb,
 				Perf.m_DiskReadMbPerSec,
-				Perf.m_DeviceSampleAvailable ? 1 : 0);
+				Perf.m_DeviceSampleAvailable ? 1 : 0,
+				static_cast<unsigned>(DeviceSample.m_SelfPid));
+			// 按进程的 GPU Engine 利用率 Top N：争用簇复发时直接从日志点名抢占进程。
+			for(int i = 0; i < DeviceSample.m_GpuTopProcessCount && i < QM_GPU_TOP_PROCESS_COUNT; ++i)
+			{
+				const SQmGpuProcessUsage &Usage = DeviceSample.m_aGpuTopProcesses[i];
+				char aTop[160];
+				str_format(aTop, sizeof(aTop), " gpu_top%d_pid=%u gpu_top%d_name=\"%s\" gpu_top%d_pct=%.1f",
+					i + 1, static_cast<unsigned>(Usage.m_Pid), i + 1, Usage.m_aName, i + 1, Usage.m_UtilPct);
+				str_append(aPayload, aTop, sizeof(aPayload));
+			}
 			QmPerfLogPayload("perf/device", aPayload, Client());
 		}
 	}

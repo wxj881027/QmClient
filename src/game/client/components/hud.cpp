@@ -974,7 +974,7 @@ namespace
 		{
 			if(!QmHudMediaIslandSwapVisibleForConnection(Dummy, g_Config.m_ClDummy))
 				continue;
-			for(const SSwapCountdownState &State : GameClient.m_TClient.GetSwapCountdowns(Dummy))
+			for(const SSwapCountdownState &State : GameClient.m_QmSwapCountdown.GetSwapCountdowns(Dummy))
 			{
 				if(Out.m_Count < (int)Out.m_aInfos.size() && BuildSwapCountdownInfo(GameClient, Client, Dummy, State, Out.m_aInfos[Out.m_Count]))
 					++Out.m_Count;
@@ -3296,7 +3296,7 @@ void CHud::EnsureMediaIslandFrameCache() const
 	}
 
 	const int Dummy = g_Config.m_ClDummy;
-	const auto &vSwaps = GameClient()->m_TClient.GetSwapCountdowns(Dummy);
+	const auto &vSwaps = GameClient()->m_QmSwapCountdown.GetSwapCountdowns(Dummy);
 	if(std::any_of(vSwaps.begin(), vSwaps.end(), [&](const SSwapCountdownState &Swap) {
 		   return QmHudMediaIslandVisibleSwap(Swap, Dummy, Client()->GameTick(Dummy), Client()->GameTickSpeed()).has_value();
 	   }))
@@ -3362,7 +3362,7 @@ bool CHud::HasIncomingSwapSlice() const
 			continue;
 		const int CurTick = Client()->GameTick(Dummy);
 		const double ExactTick = static_cast<double>(CurTick) + std::clamp(static_cast<double>(Client()->IntraGameTick(Dummy)), 0.0, 1.0);
-		for(const auto &Swap : GameClient()->m_TClient.GetSwapCountdowns(Dummy))
+		for(const auto &Swap : GameClient()->m_QmSwapCountdown.GetSwapCountdowns(Dummy))
 		{
 			const auto Lifecycle = QmHudMediaIslandSwapLifecycle(Swap.m_StartTick, CurTick, TickSpeed);
 			if(!Swap.m_Outgoing && Lifecycle.m_Visible && !Lifecycle.m_Completed && static_cast<double>(Lifecycle.m_EndTick) - ExactTick <= 10.0 * static_cast<double>(TickSpeed))
@@ -3681,7 +3681,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		static_cast<float>(static_cast<double>(Now) / static_cast<double>(time_freq())));
 	const int TickSpeed = Client()->GameTickSpeed();
 	const int SwapDummy = g_Config.m_ClDummy;
-	const auto &vSwaps = GameClient()->m_TClient.GetSwapCountdowns(SwapDummy);
+	const auto &vSwaps = GameClient()->m_QmSwapCountdown.GetSwapCountdowns(SwapDummy);
 	std::array<SHudMediaIslandCountdownInput, SHudMediaIslandAnimState::SATELLITE_LIVE_MAX_ITEMS> aCountdownInputs{};
 	SHudMediaIslandSwapSelection Swaps;
 	if(!vSwaps.empty())
@@ -6585,7 +6585,7 @@ void CHud::RenderMovementInformation()
 			// 玩家统计HUD显示
 			if(ShowStats)
 			{
-				const auto &Stats = GameClient()->m_TClient.GetPlayerStats(g_Config.m_ClDummy);
+				const auto &Stats = GameClient()->m_QmPlayerStats.GetPlayerStats(g_Config.m_ClDummy);
 				int TickSpeed = Client()->GameTickSpeed();
 				char aBuf[128];
 

@@ -1,4 +1,4 @@
-// 更新检查、下载、验签和退出安装的 CTClient 适配层；策略由独立更新模块负责。
+// 更新检查、下载、验签和退出安装的 CQmUpdateClient 适配层；策略由独立更新模块负责。
 #include <base/fs.h>
 #include <base/fs_path.h>
 #include <base/hash.h>
@@ -13,9 +13,10 @@
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/qmclient/update_client.h>
 #include <game/client/components/qmclient/update_package.h>
 #include <game/client/components/qmclient/update_version.h>
-#include <game/client/components/tclient/tclient.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 #include <game/version.h>
@@ -55,7 +56,28 @@ static constexpr bool IsQmClientArmUpdateBuild()
 #endif
 }
 
-bool CTClient::UsePreviewUpdateChannel() const
+void CQmUpdateClient::OnInit()
+{
+	CleanupStaleUpdateDirectories();
+	LoadUpdateMirrorCatalog();
+}
+
+void CQmUpdateClient::OnShutdown()
+{
+	ShutdownUpdateLifecycle();
+}
+
+void CQmUpdateClient::OnConsoleInit()
+{
+	RegisterUpdateCommands();
+}
+
+void CQmUpdateClient::OnUpdate()
+{
+	TickUpdateLifecycle();
+}
+
+bool CQmUpdateClient::UsePreviewUpdateChannel() const
 {
 	// -1 跟随安装包：nightly 与人工候选包默认预览通道，正式包默认正式通道。
 	if(g_Config.m_QmUpdatePreviewChannel >= 0)
@@ -63,23 +85,23 @@ bool CTClient::UsePreviewUpdateChannel() const
 	return QMCLIENT_UPDATE_BUILD != EQmClientUpdateBuild::STABLE;
 }
 
-void CTClient::ShutdownUpdateLifecycle()
+void CQmUpdateClient::ShutdownUpdateLifecycle()
 {
 	m_UpdateMirrorCatalog.Abort();
 	ResetUpdateTasks();
 	RemoveUpdateTempFiles();
 }
 
-void CTClient::LoadUpdateMirrorCatalog()
+void CQmUpdateClient::LoadUpdateMirrorCatalog()
 {
 	m_UpdateMirrorCatalog.LoadCache(*Storage());
 	m_UpdateSources.SetRemoteSources(m_UpdateMirrorCatalog.Sources());
 }
 
-void CTClient::RegisterUpdateCommands()
+void CQmUpdateClient::RegisterUpdateCommands()
 {
 	Console()->Register("qm_update", "?s[action]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
-		auto *pSelf = static_cast<CTClient *>(pUserData);
+		auto *pSelf = static_cast<CQmUpdateClient *>(pUserData);
 		const char *pAction = pResult->NumArguments() > 0 ? pResult->GetString(0) : "check";
 		if(str_comp(pAction, "cancel") == 0)
 			pSelf->CancelQmClientUpdate();
@@ -97,30 +119,78 @@ void CTClient::RegisterUpdateCommands()
 		} }, this, "Update");
 }
 
-void CTClient::TickUpdateLifecycle()
+void CQmUpdateClient::TickUpdateLifecycle()
 {
+	// 仅在性能日志开启时细分各阶段，用于定位慢更新落在哪一段（常态零开销）。
+	const bool PerfEnabled = QmPerfEnabled();
+	const int64_t PerfStartNs = PerfEnabled ? time_get_nanoseconds().count() : 0;
+	int64_t PerfLastNs = PerfStartNs;
+	double StageStartCheckMs = 0.0;
+	double StageMirrorCatalogMs = 0.0;
+	double StagePollProxyMs = 0.0;
+	double StagePollRequestsMs = 0.0;
+	double StageFinishDownloadsMs = 0.0;
+	double StageMetadataPollMs = 0.0;
+	double StageFinishInfoMs = 0.0;
+	double StageSuspendDownloadMs = 0.0;
+	double StageDownloadPendingMs = 0.0;
+	double StageSurveyMs = 0.0;
+	double StageShutdownMs = 0.0;
+	const auto StageDone = [&](double &OutMs) {
+		if(!PerfEnabled)
+			return;
+		const int64_t NowNs = time_get_nanoseconds().count();
+		OutMs = static_cast<double>(NowNs - PerfLastNs) / 1000000.0;
+		PerfLastNs = NowNs;
+	};
+	const auto LogPhases = [&]() {
+		if(!PerfEnabled)
+			return;
+		const double TotalMs = static_cast<double>(time_get_nanoseconds().count() - PerfStartNs) / 1000000.0;
+		if(TotalMs < 4.0)
+			return;
+		const double AccountedMs = StageStartCheckMs + StageMirrorCatalogMs + StagePollProxyMs + StagePollRequestsMs + StageFinishDownloadsMs +
+					   StageMetadataPollMs + StageFinishInfoMs + StageSuspendDownloadMs + StageDownloadPendingMs + StageSurveyMs + StageShutdownMs;
+		char aPayload[1024];
+		str_format(aPayload, sizeof(aPayload),
+			"event=qm_update_lifecycle_phase total_ms=%.3f start_check_ms=%.3f mirror_catalog_ms=%.3f poll_proxy_ms=%.3f poll_requests_ms=%.3f finish_downloads_ms=%.3f metadata_poll_ms=%.3f finish_info_ms=%.3f suspend_download_ms=%.3f download_pending_ms=%.3f survey_ms=%.3f shutdown_ms=%.3f other_ms=%.3f",
+			TotalMs, StageStartCheckMs, StageMirrorCatalogMs, StagePollProxyMs, StagePollRequestsMs, StageFinishDownloadsMs,
+			StageMetadataPollMs, StageFinishInfoMs, StageSuspendDownloadMs, StageDownloadPendingMs, StageSurveyMs, StageShutdownMs, std::max(0.0, TotalMs - AccountedMs));
+		QmPerfLogPayload("perf/gameclient", aPayload, Client());
+	};
+
 	StartUpdateCheckIfDue();
+	StageDone(StageStartCheckMs);
 
 	if(m_UpdateMirrorCatalog.Poll(*Storage()))
 	{
 		m_UpdateSources.SetRemoteSources(m_UpdateMirrorCatalog.Sources());
 	}
+	StageDone(StageMirrorCatalogMs);
 
 	PollUpdateProxyRequests();
+	StageDone(StagePollProxyMs);
 	PollUpdateRequests();
+	StageDone(StagePollRequestsMs);
 	// 下载线程可能已经完成全部附件但还没合并/验签；必须先在主线程完成收尾，
 	// 否则用户恰在此时离开离线菜单会把完整安装包当作未完成下载清理掉。
 	if(m_UpdateDownloadTasks.AllDone() && !m_UpdateReady && !m_UpdateCheckFailed)
 		FinishUpdateDownloads();
+	StageDone(StageFinishDownloadsMs);
 
 	// 对局/编辑器/连接中不做更新下载，避免带宽与磁盘抢占造成卡顿；回到离线菜单后继续。
 	if(IsUpdateDownloading() && !CanDownloadQmClientUpdateNow())
 		SuspendUpdateDownload();
+	StageDone(StageSuspendDownloadMs);
 
-	if(m_pQmClientUpdateInfoTask)
+	// 更新元数据响应在主线程解析（预览通道一次可达数百 KB，解析约 10–20ms）。
+	// 对局中不消费响应，等回到离线菜单再处理，避免给游戏内制造单帧卡顿。
+	const bool InActiveGameplay = Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Menus.IsActive();
+	if(m_pQmClientUpdateInfoTask && !InActiveGameplay)
 	{
 		const auto State = m_UpdateMetadataRequest.Poll(time_get() / static_cast<double>(time_freq()));
 		m_pQmClientUpdateInfoTask = m_UpdateMetadataRequest.Request();
+		StageDone(StageMetadataPollMs);
 		if(State == qm_update::CUpdateRequest::EState::SUCCEEDED)
 		{
 			str_copy(g_Config.m_QmUpdateRecentSource, m_UpdateSources.Recent().c_str());
@@ -141,6 +211,7 @@ void CTClient::TickUpdateLifecycle()
 				// 状态和重试已经完成，诊断异常不重新启动本次检查。
 			}
 		}
+		StageDone(StageFinishInfoMs);
 	}
 
 	if(m_UpdateDownloadPending && !IsUpdateChecking() && !IsUpdateDownloading() && !m_UpdateReady && !m_UpdateCheckFailed && CanDownloadQmClientUpdateNow() &&
@@ -155,6 +226,7 @@ void CTClient::TickUpdateLifecycle()
 			StartUpdateSourceSurvey();
 		}
 	}
+	StageDone(StageDownloadPendingMs);
 	if(m_UpdateSurvey.Running() && m_UpdateSurvey.Poll(m_UpdateSources, time_get() / static_cast<double>(time_freq())))
 	{
 		if(m_UpdateSurvey.LocalError())
@@ -162,6 +234,7 @@ void CTClient::TickUpdateLifecycle()
 		else
 			StartUpdateDownload();
 	}
+	StageDone(StageSurveyMs);
 	if(m_UpdateReady && g_Config.m_QmUpdateAutoRestart && !m_UpdateShutdownRequested && !m_UpdateInstallerStarted && CanAutoRestartForUpdate())
 	{
 		m_UpdateShutdownRequested = true;
@@ -188,13 +261,15 @@ void CTClient::TickUpdateLifecycle()
 				RemoveUpdateTempFiles();
 				m_UpdatePopupRequested = true;
 				log_error("qm-update", "Failed to launch the update installer");
-				// 自动重启只是便捷开关，安装器启动失败时撤销退出，避免客户端直接关掉却没更新。
+				// 自动重启只是便捷入口，安装器启动失败时撤销退出，避免客户端直接关掉却没更新。
 				if(m_UpdateAutoRestartRequested)
 				{
 					m_UpdateShutdownRequested = false;
 					m_UpdateAutoRestartRequested = false;
 					m_UpdateInstallOnExitRequested = false;
 					m_UpdateFailureExitAt = 0;
+					StageDone(StageShutdownMs);
+					LogPhases();
 					return;
 				}
 			}
@@ -208,24 +283,26 @@ void CTClient::TickUpdateLifecycle()
 			Client()->Quit();
 		}
 	}
+	StageDone(StageShutdownMs);
+	LogPhases();
 }
 
-void CTClient::RequestQmClientUpdateCheckAndUpdate()
+void CQmUpdateClient::RequestQmClientUpdateCheckAndUpdate()
 {
 	RequestQmClientUpdateCheck(true);
 }
 
-bool CTClient::CanDownloadQmClientUpdate() const
+bool CQmUpdateClient::CanDownloadQmClientUpdate() const
 {
 	return m_FetchedQmClientUpdateInfo && m_UpdateRelease.m_NewVersion && (m_UpdateRelease.m_PackageAvailable || m_UpdateUseSetup);
 }
 
-bool CTClient::CanDownloadQmClientUpdateNow() const
+bool CQmUpdateClient::CanDownloadQmClientUpdateNow() const
 {
 	return CanRunQmClientUpdateDownload(Client()->State() == IClient::STATE_OFFLINE, GameClient()->m_Menus.IsActive());
 }
 
-void CTClient::SuspendUpdateDownload()
+void CQmUpdateClient::SuspendUpdateDownload()
 {
 	if(!IsUpdateDownloading())
 		return;
@@ -240,7 +317,7 @@ void CTClient::SuspendUpdateDownload()
 	log_info("qm-update", "Update download suspended outside idle menu; it will resume later");
 }
 
-EQmClientUpdateStatus CTClient::QmClientUpdateStatus() const
+EQmClientUpdateStatus CQmUpdateClient::QmClientUpdateStatus() const
 {
 	const auto &PackageTask = m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE);
 	return ResolveQmClientUpdateStatus(IsUpdateChecking(), IsUpdateDownloading(), PackageTask != nullptr,
@@ -248,7 +325,7 @@ EQmClientUpdateStatus CTClient::QmClientUpdateStatus() const
 		m_UpdateReady, m_UpdateInstallerStarted, m_UpdateCheckFailed, m_FetchedQmClientUpdateInfo, m_UpdateRelease.m_NewVersion);
 }
 
-const char *CTClient::QmClientUpdateStatusText() const
+const char *CQmUpdateClient::QmClientUpdateStatusText() const
 {
 	switch(QmClientUpdateStatus())
 	{
@@ -266,7 +343,7 @@ const char *CTClient::QmClientUpdateStatusText() const
 	return Localize("Check for updates");
 }
 
-void CTClient::RequestQmClientUpdateDownload()
+void CQmUpdateClient::RequestQmClientUpdateDownload()
 {
 	if(IsUpdateChecking() || IsUpdateDownloading() || m_UpdateReady || m_UpdateInstallerStarted || !CanDownloadQmClientUpdate())
 		return;
@@ -278,7 +355,7 @@ void CTClient::RequestQmClientUpdateDownload()
 	StartUpdateSourceSurvey();
 }
 
-void CTClient::RequestQmClientUpdateCheck(const bool UpdateAfterCheck)
+void CQmUpdateClient::RequestQmClientUpdateCheck(const bool UpdateAfterCheck)
 {
 	if(IsUpdateChecking())
 	{
@@ -294,7 +371,7 @@ void CTClient::RequestQmClientUpdateCheck(const bool UpdateAfterCheck)
 	FetchQmClientUpdateInfo();
 }
 
-void CTClient::StartUpdateSourceSurvey()
+void CQmUpdateClient::StartUpdateSourceSurvey()
 try
 {
 #if defined(CONF_FAMILY_WINDOWS)
@@ -434,14 +511,14 @@ static bool CreateUpdateAssetDirectory(IStorage &Storage, uint64_t &Session, cha
 }
 #endif
 
-void CTClient::CleanupStaleUpdateDirectories()
+void CQmUpdateClient::CleanupStaleUpdateDirectories()
 {
 #if defined(CONF_FAMILY_WINDOWS)
 	CleanupStaleUpdateAssetDirectories(*Storage());
 #endif
 }
 
-void CTClient::StartUpdateDownload(bool NextSource)
+void CQmUpdateClient::StartUpdateDownload(bool NextSource)
 try
 {
 #if !defined(CONF_FAMILY_WINDOWS)
@@ -559,7 +636,7 @@ catch(...)
 	FailUpdateDownloadPreparation();
 }
 
-void CTClient::FailUpdateDownloadPreparation() noexcept
+void CQmUpdateClient::FailUpdateDownloadPreparation() noexcept
 {
 	// 先完成可见失败状态；清理分配失败不能重新逃到调用它的主循环或输入命令。
 	m_UpdateReady = false;
@@ -579,14 +656,14 @@ void CTClient::FailUpdateDownloadPreparation() noexcept
 	RemoveUpdateTempFiles();
 }
 
-void CTClient::ResetUpdateDownloadTasks()
+void CQmUpdateClient::ResetUpdateDownloadTasks()
 {
 	m_UpdateDownloadTasks.Reset();
 	m_pUpdatePackageDownload.reset();
 	m_UpdateSpeedTracker.Reset();
 }
 
-void CTClient::RemoveUpdateTempFiles()
+void CQmUpdateClient::RemoveUpdateTempFiles()
 {
 	if(m_UpdateInstallerStarted)
 		return;
@@ -633,7 +710,7 @@ void CTClient::RemoveUpdateTempFiles()
 	}
 }
 
-void CTClient::ResetUpdateTasks()
+void CQmUpdateClient::ResetUpdateTasks()
 {
 	for(auto &Pending : m_vUpdateProxyRequests)
 		Pending.m_pRequest->Abort();
@@ -648,9 +725,10 @@ void CTClient::ResetUpdateTasks()
 	ResetUpdateDownloadTasks();
 }
 
-void CTClient::ResetQmClientUpdateInfoTask() noexcept
+void CQmUpdateClient::ResetQmClientUpdateInfoTask() noexcept
 {
 	auto Request = std::move(m_pQmClientUpdateInfoTask);
+	m_UpdateMetadataPrevalidated = {};
 	m_UpdateMetadataRequest.Cancel();
 	try
 	{
@@ -663,7 +741,7 @@ void CTClient::ResetQmClientUpdateInfoTask() noexcept
 	}
 }
 
-void CTClient::FailUpdateMetadataCheck(const char *pMessage, bool NetworkError) noexcept
+void CQmUpdateClient::FailUpdateMetadataCheck(const char *pMessage, bool NetworkError) noexcept
 {
 	m_UpdateCheckFailed = true;
 	m_UpdateNetworkError = NetworkError;
@@ -677,7 +755,7 @@ void CTClient::FailUpdateMetadataCheck(const char *pMessage, bool NetworkError) 
 	ResetQmClientUpdateInfoTask();
 }
 
-std::shared_ptr<IHttpRequest> CTClient::CreateUpdateInfoRequest(const std::string &Url, bool Direct)
+std::shared_ptr<IHttpRequest> CQmUpdateClient::CreateUpdateInfoRequest(const std::string &Url, bool Direct)
 {
 	log_info("qm-update", "Checking approved metadata source: %s%s", Url.c_str(), Direct ? " (direct fallback)" : "");
 	std::shared_ptr<IHttpRequest> Request = HttpGet(Url.c_str());
@@ -703,7 +781,7 @@ std::shared_ptr<IHttpRequest> CTClient::CreateUpdateInfoRequest(const std::strin
 	return Request;
 }
 
-void CTClient::FetchQmClientUpdateInfo()
+void CQmUpdateClient::FetchQmClientUpdateInfo()
 try
 {
 	m_QmClientUpdateCheckAttempted = true;
@@ -720,18 +798,22 @@ try
 	m_aUpdateError[0] = '\0';
 	m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_CHECK_INTERVAL;
 	m_UpdateRelease = {};
+	m_UpdateMetadataPrevalidated = {};
 	m_UpdateSources.SetRecent(g_Config.m_QmUpdateRecentSource);
 	m_UpdateSources.SetMode(g_Config.m_QmUpdateSourceMode);
 	m_UpdateMirrorCatalog.FetchIfDue(*Http(), time_get() / static_cast<double>(time_freq()), [this](const std::shared_ptr<IHttpRequest> &pRequest) { RunUpdateHttp(pRequest); });
 	const bool PreviewChannel = UsePreviewUpdateChannel();
 	const bool ArmUpdateBuild = IsQmClientArmUpdateBuild();
-	m_UpdateMetadataRequest.Begin(m_UpdateSources, PreviewChannel ? QMCLIENT_PREVIEW_INFO_URL : QMCLIENT_INFO_URL, qm_update::API, time_get() / static_cast<double>(time_freq()), [this](const std::string &Url) -> std::shared_ptr<IHttpRequest> { return CreateUpdateInfoRequest(Url); }, [PreviewChannel, ArmUpdateBuild](const IHttpRequest &Request) {
+	m_UpdateMetadataRequest.Begin(m_UpdateSources, PreviewChannel ? QMCLIENT_PREVIEW_INFO_URL : QMCLIENT_INFO_URL, qm_update::API, time_get() / static_cast<double>(time_freq()), [this](const std::string &Url) -> std::shared_ptr<IHttpRequest> { return CreateUpdateInfoRequest(Url); }, [this, PreviewChannel, ArmUpdateBuild](const IHttpRequest &Request) {
 			unsigned char *pResult = nullptr;
 			size_t Size = 0;
 			Request.Result(&pResult, &Size);
 			SQmClientUpdateRelease Release;
 			char aError[256];
-			return ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), PreviewChannel, IsQmClientPortableBuild(), ArmUpdateBuild, QMCLIENT_UPDATE_BUILD); }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
+			if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), PreviewChannel, IsQmClientPortableBuild(), ArmUpdateBuild, QMCLIENT_UPDATE_BUILD))
+				return false;
+			m_UpdateMetadataPrevalidated = Release;
+			return true; }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
 	m_pQmClientUpdateInfoTask = m_UpdateMetadataRequest.Request();
 	if(m_UpdateMetadataRequest.State() == qm_update::CUpdateRequest::EState::FAILED || !m_pQmClientUpdateInfoTask)
 	{
@@ -746,7 +828,7 @@ catch(...)
 	FailUpdateMetadataCheck("Failed to check for updates", false);
 }
 
-void CTClient::CancelQmClientUpdate()
+void CQmUpdateClient::CancelQmClientUpdate()
 {
 	if(m_UpdateInstallerStarted)
 		return;
@@ -763,7 +845,7 @@ void CTClient::CancelQmClientUpdate()
 	m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_CHECK_INTERVAL;
 }
 
-void CTClient::RunUpdateHttp(const std::shared_ptr<IHttpRequest> &pRequest)
+void CQmUpdateClient::RunUpdateHttp(const std::shared_ptr<IHttpRequest> &pRequest)
 {
 	const std::string Url = pRequest->Url();
 	// 镜像固定直连，显式空代理同时屏蔽 curl 的环境代理和系统代理。
@@ -817,7 +899,7 @@ void CTClient::RunUpdateHttp(const std::shared_ptr<IHttpRequest> &pRequest)
 	Http()->Run(pRequest);
 }
 
-void CTClient::RunProxyResolvedUpdateRequest(const std::shared_ptr<IHttpRequest> &pRequest, const char *pProxy, double Now)
+void CQmUpdateClient::RunProxyResolvedUpdateRequest(const std::shared_ptr<IHttpRequest> &pRequest, const char *pProxy, double Now)
 {
 	pRequest->Proxy(pProxy != nullptr ? pProxy : "");
 	m_UpdateSurvey.BeginTransfer(pRequest, Now);
@@ -834,7 +916,7 @@ void CTClient::RunProxyResolvedUpdateRequest(const std::shared_ptr<IHttpRequest>
 	Http()->Run(pRequest);
 }
 
-void CTClient::PollUpdateProxyRequests()
+void CQmUpdateClient::PollUpdateProxyRequests()
 {
 	const double Now = time_get() / static_cast<double>(time_freq());
 	for(auto It = m_vUpdateProxyRequests.begin(); It != m_vUpdateProxyRequests.end();)
@@ -869,7 +951,7 @@ void CTClient::PollUpdateProxyRequests()
 	}
 }
 
-void CTClient::PollUpdateRequests()
+void CQmUpdateClient::PollUpdateRequests()
 {
 	const double Now = time_get() / static_cast<double>(time_freq());
 	const auto &PackageTask = m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE);
@@ -910,24 +992,11 @@ void CTClient::PollUpdateRequests()
 	}
 }
 
-void CTClient::FinishQmClientUpdateInfo()
+void CQmUpdateClient::FinishQmClientUpdateInfo()
 {
-	unsigned char *pResult = nullptr;
-	size_t ResultSize = 0;
-	m_pQmClientUpdateInfoTask->Result(&pResult, &ResultSize);
-	char aError[256];
-	SQmClientUpdateRelease Release;
-	if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), ResultSize, QMCLIENT_VERSION, Release, aError, sizeof(aError), UsePreviewUpdateChannel(), IsQmClientPortableBuild(), IsQmClientArmUpdateBuild(), QMCLIENT_UPDATE_BUILD))
-	{
-		m_FetchedQmClientUpdateInfo = false;
-		m_UpdateCheckFailed = true;
-		m_UpdateNetworkError = false;
-		m_UpdateDownloadPending = false;
-		m_UpdateNextCheck = time_get() + time_freq() * QMCLIENT_UPDATE_RETRY_INTERVAL;
-		str_copy(m_aUpdateError, aError, sizeof(m_aUpdateError));
-		log_error("qm-update", "release metadata rejected: %s", m_aUpdateError);
-		return;
-	}
+	// 解析已由 m_UpdateMetadataRequest 的校验器完成，这里只消费缓存结果。
+	const SQmClientUpdateRelease Release = m_UpdateMetadataPrevalidated;
+	m_UpdateMetadataPrevalidated = {};
 	m_UpdateRelease = Release;
 	char aSetupMarker[IO_MAX_PATH_LENGTH];
 	Storage()->GetBinaryPath("QmClient-Setup.ini", aSetupMarker, sizeof(aSetupMarker));
@@ -954,7 +1023,7 @@ void CTClient::FinishQmClientUpdateInfo()
 	}
 }
 
-void CTClient::StartUpdateCheckIfDue()
+void CQmUpdateClient::StartUpdateCheckIfDue()
 {
 #if defined(CONF_FAMILY_WINDOWS) && (defined(CONF_ARCH_AMD64) || defined(CONF_ARCH_ARM64)) && !defined(CONF_QMCLIENT_TEST_STORAGE)
 	if(m_UpdateInstallerStarted || m_UpdateShutdownRequested || m_UpdateReady || IsUpdateChecking() || IsUpdateDownloading())
@@ -967,7 +1036,7 @@ void CTClient::StartUpdateCheckIfDue()
 #endif
 }
 
-void CTClient::FinishUpdateDownloads()
+void CQmUpdateClient::FinishUpdateDownloads()
 {
 #if !defined(CONF_FAMILY_WINDOWS)
 	return;
@@ -1165,7 +1234,7 @@ void CTClient::FinishUpdateDownloads()
 #endif
 }
 
-bool CTClient::LaunchUpdateInstaller()
+bool CQmUpdateClient::LaunchUpdateInstaller()
 try
 {
 #if !defined(CONF_FAMILY_WINDOWS)
@@ -1233,7 +1302,7 @@ catch(...)
 	return false;
 }
 
-bool CTClient::CanAutoRestartForUpdate() const
+bool CQmUpdateClient::CanAutoRestartForUpdate() const
 {
 #if defined(CONF_FAMILY_WINDOWS)
 	return CanAutoRestartQmClientUpdate(Client()->State() == IClient::STATE_OFFLINE, GameClient()->m_Menus.IsActive(), GameClient()->Editor()->HasUnsavedData(), GameClient()->m_TouchControls.HasEditingChanges(), GameClient()->m_Menus.HasUnsavedTouchControlChanges());
@@ -1242,17 +1311,17 @@ bool CTClient::CanAutoRestartForUpdate() const
 #endif
 }
 
-bool CTClient::QmClientUpdateInstallOnExitEnabled() const
+bool CQmUpdateClient::QmClientUpdateInstallOnExitEnabled() const
 {
 	return g_Config.m_QmUpdateInstallOnExit != 0 || g_Config.m_QmUpdateAutoRestart != 0 || m_UpdateInstallOnExitRequested;
 }
 
-bool CTClient::QmClientUpdateInstallsOnExit() const
+bool CQmUpdateClient::QmClientUpdateInstallsOnExit() const
 {
 	return m_UpdateReady && QmClientUpdateInstallOnExitEnabled();
 }
 
-bool CTClient::PrepareForShutdown(bool Force)
+bool CQmUpdateClient::PrepareForShutdown(bool Force)
 {
 #if defined(CONF_FAMILY_WINDOWS)
 	if(m_UpdateInstallerStarted)
@@ -1280,7 +1349,7 @@ bool CTClient::PrepareForShutdown(bool Force)
 	return false;
 }
 
-const char *CTClient::UpdateShutdownMessage() const
+const char *CQmUpdateClient::UpdateShutdownMessage() const
 {
 	if(m_UpdateCheckFailed)
 		return Localize("Update failed. Please try again");

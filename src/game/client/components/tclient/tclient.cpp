@@ -31,10 +31,11 @@
 #include <game/client/components/qmclient/auto_vote.h>
 #include <game/client/components/qmclient/chat_message_filter.h>
 #include <game/client/components/qmclient/data_version.h>
+#include <game/client/components/qmclient/freeze_wakeup_component.h>
 #include <game/client/components/qmclient/gores_drown_observation.h>
 #include <game/client/components/qmclient/map_history_storage.h>
 #include <game/client/components/qmclient/modes.h>
-#include <game/client/components/qmclient/scoreboard_client_marker.h>
+#include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/weapon_animation.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
@@ -68,144 +69,12 @@
 #include <windows.h>
 #endif
 
-static constexpr int64_t MAP_CATEGORY_CACHE_SAVE_DELAY_SEC = 5;
-static constexpr int64_t MAP_NOTES_SAVE_DELAY_SEC = 5;
-static constexpr const char *QMCLIENT_FREEZE_WAKEUP_TEXT = "快醒醒!";
-static constexpr int LOCAL_SAVE_JOIN_HINT_MAX_ITEMS = 12;
 static constexpr int GORES_DISTANCE_FIELD_TILE_SCAN_BUDGET = 4096;
 static constexpr int GORES_DISTANCE_FIELD_VISUAL_TILE_BUDGET = 4096;
 static constexpr int TERRAIN_SCAN_BUDGET = 16384;
 static constexpr int GORES_DISTANCE_FIELD_QUEUE_INIT_BUDGET = 4096;
 static constexpr int GORES_DISTANCE_FIELD_DIJKSTRA_BUDGET = 2048;
 static constexpr int GORES_DISTANCE_FIELD_REACHABLE_SCAN_BUDGET = 4096;
-
-static constexpr float QMCLIENT_FREEZE_WAKEUP_POPUP_DURATION = 2.0f;
-static constexpr float QMCLIENT_TEXT_POPUP_FONT_SIZE = 30.0f;
-static constexpr vec2 QMCLIENT_FREEZE_WAKEUP_POPUP_OFFSET = vec2(34.0f, -78.0f);
-static constexpr vec2 QMCLIENT_FREEZE_WAKEUP_POPUP_DRIFT = vec2(18.0f, -16.0f);
-static constexpr ColorRGBA QMCLIENT_POPUP_ROLL_COLOR_FROM = ColorRGBA(0.0f, 1.0f, 1.0f, 1.0f);
-static constexpr ColorRGBA QMCLIENT_POPUP_ROLL_COLOR_TO = ColorRGBA(1.0f, 0.0f, 1.0f, 1.0f);
-// 好友进服默认文案：英文 source key（extract 靠下方 Localize 字面量收录）
-static constexpr const char *s_pFriendEnterBroadcastDefaultText = "%s joined this server";
-static constexpr const char *s_pFriendEnterGreetDefaultText = "Hi!";
-
-// 配置为空或仍是出厂默认时走 Localize(字面量)；用户自定义文案再 Localize（无译文则回退原文）
-// 兼容旧版中文默认：映射到英文 source 后再 Localize，避免英文界面锁死中文
-static const char *ResolveFriendEnterLocalizeText(const char *pConfigText, const char *pDefaultEnglish)
-{
-	if(pConfigText != nullptr)
-	{
-		if(str_comp(pConfigText, "%s好友进入本服") == 0)
-			pConfigText = s_pFriendEnterBroadcastDefaultText;
-		else if(str_comp(pConfigText, "你好啊!") == 0)
-			pConfigText = s_pFriendEnterGreetDefaultText;
-	}
-
-	const bool UseDefault = pConfigText == nullptr || pConfigText[0] == '\0' || str_comp(pConfigText, pDefaultEnglish) == 0;
-	if(UseDefault)
-	{
-		if(pDefaultEnglish == s_pFriendEnterBroadcastDefaultText || str_comp(pDefaultEnglish, s_pFriendEnterBroadcastDefaultText) == 0)
-			return Localize("%s joined this server");
-		if(pDefaultEnglish == s_pFriendEnterGreetDefaultText || str_comp(pDefaultEnglish, s_pFriendEnterGreetDefaultText) == 0)
-			return Localize("Hi!");
-		return Localize(pDefaultEnglish);
-	}
-	return Localize(pConfigText);
-}
-
-namespace
-{
-	enum class ETextPopupType
-	{
-		FREEZE_WAKEUP = 0,
-		NUM_TYPES,
-	};
-
-	struct STextPopupDefinition
-	{
-		const char *m_pText;
-	};
-
-	static constexpr std::array<STextPopupDefinition, (int)ETextPopupType::NUM_TYPES> s_aTextPopupDefinitions = {{
-		{QMCLIENT_FREEZE_WAKEUP_TEXT},
-	}};
-
-	enum class EFreezeWakeupType
-	{
-		NONE,
-		LOCAL_HAMMER,
-		EXTERNAL_HAMMER,
-	};
-
-	float TextPopupDuration(int TextType)
-	{
-		(void)TextType;
-		return QMCLIENT_FREEZE_WAKEUP_POPUP_DURATION;
-	}
-
-	EFreezeWakeupType DetectFreezeWakeupType(CGameClient *pGameClient, int ClientId, int SnapshotTick)
-	{
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-			return EFreezeWakeupType::NONE;
-		SQmHammerHitRecord aHits[MAX_CLIENTS];
-		const int NumHits = pGameClient->HammerHitTracker().FindTargetHitsAtTick(
-			ClientId,
-			SnapshotTick,
-			aHits,
-			std::size(aHits),
-			pGameClient->HammerHitConnectionFilter());
-		bool LocalHammer = false;
-		for(int HitIndex = 0; HitIndex < NumHits; ++HitIndex)
-		{
-			const SQmHammerHitRecord &Hit = aHits[HitIndex];
-			if(!Hit.m_TargetWoke)
-				continue;
-			const EQmHammerHitRelation Relation = QmClassifyHammerHitRelation(&Hit, ClientId, pGameClient->m_aLocalIds[0], pGameClient->m_aLocalIds[1]);
-			if(Relation == EQmHammerHitRelation::EXTERNAL)
-				return EFreezeWakeupType::EXTERNAL_HAMMER;
-			if(Relation == EQmHammerHitRelation::SELF || Relation == EQmHammerHitRelation::COUNTERPART)
-				LocalHammer = true;
-		}
-		return LocalHammer ? EFreezeWakeupType::LOCAL_HAMMER : EFreezeWakeupType::NONE;
-	}
-}
-
-static std::string BuildFriendEnterBroadcastText(const char *pTemplate, std::string_view FriendNames)
-{
-	const char *pFormat = pTemplate != nullptr && pTemplate[0] != '\0' ? pTemplate : s_pFriendEnterBroadcastDefaultText;
-	std::string Result;
-	Result.reserve(str_length(pFormat) + FriendNames.size() + 8);
-
-	const std::string_view Placeholder = "%s";
-	const std::string_view FormatView = pFormat;
-	size_t Pos = 0;
-	bool Replaced = false;
-	while(true)
-	{
-		const size_t Match = FormatView.find(Placeholder, Pos);
-		if(Match == std::string_view::npos)
-		{
-			Result.append(FormatView.substr(Pos));
-			break;
-		}
-
-		Result.append(FormatView.substr(Pos, Match - Pos));
-		Result.append(FriendNames);
-		Pos = Match + Placeholder.size();
-		Replaced = true;
-	}
-
-	if(!Replaced)
-	{
-		// Backward compatibility: if users remove '%s', keep friend names visible.
-		Result.clear();
-		Result.reserve(FriendNames.size() + FormatView.size());
-		Result.append(FriendNames);
-		Result.append(FormatView);
-	}
-
-	return Result;
-}
 
 static bool HasGoresTeeClearance(const CCollision *pCollision, const CTile *pGame, const CTile *pFront, int Index)
 {
@@ -334,8 +203,6 @@ void CTClient::ConchainRandomColor(IConsole::IResult *pResult, void *pUserData, 
 
 void CTClient::OnInit()
 {
-	CleanupStaleUpdateDirectories();
-	LoadUpdateMirrorCatalog();
 	// 字体配置已在 LoadFonts 中应用，不能等本组件初始化时才切换加载页字体。
 	m_pGraphics = Kernel()->RequestInterface<IEngineGraphics>();
 
@@ -361,28 +228,12 @@ void CTClient::OnInit()
 			Client()->AddWarning(Warning);
 		}
 	}
-	LoadMapCategoryCache();
-	LoadMapNotes();
-	LoadMapHistory();
 }
 
 void CTClient::OnShutdown()
 {
 	InvalidateGoresDistanceField();
-	ShutdownUpdateLifecycle();
 	ResetGoresConfigOverrides();
-	EndMapHistorySession(true);
-	if(m_MapHistoryDirty)
-		SaveMapHistory();
-	if(m_MapNotesDirty)
-		SaveMapNotes();
-	UnloadTextPopupCaches();
-	ClearFreezeWakeupPopups();
-}
-
-void CTClient::OnWindowResize()
-{
-	UnloadTextPopupCaches();
 }
 
 bool CTClient::SendNonDuplicateMessage(int Team, const char *pLine)
@@ -406,25 +257,6 @@ try
 catch(const std::bad_alloc &)
 {
 	return false;
-}
-
-const char *CTClient::CurrentCommunityIdForFinishCheck() const
-{
-	IServerBrowser *pServerBrowser = ServerBrowser();
-	if(!pServerBrowser)
-		return nullptr;
-
-	const char *pCommunityId = nullptr;
-	const NETADDR *pServerAddr = Client()->ServerAddress();
-	const IServerBrowser::CServerEntry *pEntry = pServerAddr ? pServerBrowser->Find(*pServerAddr) : nullptr;
-	if(pEntry)
-		pCommunityId = pEntry->m_Info.m_aCommunityId;
-	else if(GameClient()->m_ConnectServerInfo)
-		pCommunityId = GameClient()->m_ConnectServerInfo->m_aCommunityId;
-
-	if(!pCommunityId || pCommunityId[0] == '\0')
-		return nullptr;
-	return pCommunityId;
 }
 
 bool CTClient::TryHandleRedPacketAutoClaim(const CNetMsg_Sv_Chat *pMsg)
@@ -453,18 +285,7 @@ bool CTClient::TryHandleRedPacketAutoClaim(const CNetMsg_Sv_Chat *pMsg)
 void CTClient::OnChatMessage(const CNetMsg_Sv_Chat *pMsg, int Connection)
 try
 {
-	if(Client()->State() == IClient::STATE_ONLINE && pMsg != nullptr && pMsg->m_pMessage != nullptr &&
-		Connection >= 0 && Connection < NUM_DUMMIES)
-	{
-		const char *pLocalName = Connection == IClient::CONN_MAIN ? Client()->PlayerName() : Client()->DummyName();
-		const SQmSoloSplitTeamLockMessage LockMessage = QmParseSoloSplitTeamLockMessage(pMsg->m_pMessage, pLocalName);
-		if(LockMessage.m_Recognized && m_SoloSplitLockHints.ApplyConfirmation(Connection, LockMessage.m_Locked))
-		{
-			log_debug("qm_solo_split", "lock confirmation conn=%d locked=%d", Connection, LockMessage.m_Locked);
-			m_aSoloSplitLockRetryAt[Connection] = 0;
-			m_aSoloSplitLockRetryAttempts[Connection] = 0;
-		}
-	}
+	GameClient()->m_QmSoloSplit.OnChatMessage(pMsg, Connection);
 
 	if(Client()->State() != IClient::STATE_ONLINE || pMsg == nullptr || pMsg->m_pMessage == nullptr ||
 		pMsg->m_ClientId < 0 || pMsg->m_ClientId >= MAX_CLIENTS)
@@ -533,22 +354,6 @@ void CTClient::OnMessage(int MsgType, void *pRawMsg)
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	if(MsgType == NETMSGTYPE_SV_KILLMSG)
-	{
-		CNetMsg_Sv_KillMsg *pMsg = (CNetMsg_Sv_KillMsg *)pRawMsg;
-		HandleMapHistoryDeath(pMsg->m_Victim);
-	}
-	else if(MsgType == NETMSGTYPE_SV_KILLMSGTEAM)
-	{
-		CNetMsg_Sv_KillMsgTeam *pMsg = (CNetMsg_Sv_KillMsgTeam *)pRawMsg;
-		HandleMapHistoryTeamDeath(pMsg->m_Team);
-	}
-	else if(MsgType == NETMSGTYPE_SV_RACEFINISH)
-	{
-		CNetMsg_Sv_RaceFinish *pMsg = (CNetMsg_Sv_RaceFinish *)pRawMsg;
-		HandleMapHistoryFinish(pMsg->m_ClientId, pMsg->m_Time);
-	}
-
 	if(MsgType == NETMSGTYPE_SV_CHAT)
 	{
 		CNetMsg_Sv_Chat *pMsg = (CNetMsg_Sv_Chat *)pRawMsg;
@@ -557,7 +362,7 @@ void CTClient::OnMessage(int MsgType, void *pRawMsg)
 
 		if(ClientId < 0)
 		{
-			HandleFriendEnterMessage(ClientId, pMsg->m_Team, pMsg->m_pMessage);
+			GameClient()->m_QmFriendNotify.HandleFriendEnterMessage(ClientId, pMsg->m_Team, pMsg->m_pMessage);
 			return;
 		}
 
@@ -665,81 +470,6 @@ void CTClient::OnMessage(int MsgType, void *pRawMsg)
 	}
 }
 
-void CTClient::HandleSwapCountdownMessage(const char *pText, int Dummy)
-{
-	if(Dummy < 0 || Dummy >= NUM_DUMMIES || pText == nullptr)
-		return;
-
-	ESwapCountdownMessageAction Action = ESwapCountdownMessageAction::None;
-	ESwapCountdownMessageDirection Direction = ESwapCountdownMessageDirection::Incoming;
-	char aCounterpart[MAX_NAME_LENGTH] = "";
-	if(!ParseSwapCountdownMessage(pText, Action, Direction, aCounterpart, sizeof(aCounterpart)))
-		return;
-
-	if(Action == ESwapCountdownMessageAction::Start)
-		StartSwapCountdown(Dummy, aCounterpart, Direction == ESwapCountdownMessageDirection::Outgoing);
-	else if(Action == ESwapCountdownMessageAction::Cancel)
-		m_aSwapCountdownTrackers[Dummy].Cancel(aCounterpart, Direction == ESwapCountdownMessageDirection::Outgoing);
-	else if(Action == ESwapCountdownMessageAction::Complete)
-	{
-		char aFirst[MAX_NAME_LENGTH];
-		char aSecond[MAX_NAME_LENGTH];
-		if(!ParseSwapCompletionMessage(pText, aFirst, sizeof(aFirst), aSecond, sizeof(aSecond)))
-			return;
-
-		const int LocalClientId = GameClient()->m_aLocalIds[Dummy];
-		const char *pLocalName = LocalClientId >= 0 && LocalClientId < MAX_CLIENTS ? GameClient()->m_aClients[LocalClientId].m_aName :
-											     (Dummy == 0 ? g_Config.m_PlayerName : g_Config.m_ClDummyName);
-		if(str_comp_nocase(aFirst, pLocalName) == 0)
-			m_aSwapCountdownTrackers[Dummy].Remove(aSecond);
-		else if(str_comp_nocase(aSecond, pLocalName) == 0)
-			m_aSwapCountdownTrackers[Dummy].Remove(aFirst);
-	}
-}
-
-void CTClient::StartSwapCountdown(int Dummy, const char *pCounterpart, bool Outgoing)
-{
-	if(Dummy < 0 || Dummy >= NUM_DUMMIES)
-		return;
-
-	m_aSwapCountdownTrackers[Dummy].Start(pCounterpart, Outgoing, Client()->GameTick(Dummy));
-}
-
-void CTClient::ClearSwapCountdown(int Dummy)
-{
-	if(Dummy < 0)
-	{
-		for(int i = 0; i < NUM_DUMMIES; ++i)
-			ClearSwapCountdown(i);
-		return;
-	}
-	if(Dummy >= NUM_DUMMIES)
-		return;
-
-	m_aSwapCountdownTrackers[Dummy].Clear();
-}
-
-bool CTClient::HasSwapCountdown(int Dummy) const
-{
-	if(Dummy >= 0 && Dummy < NUM_DUMMIES)
-		return !m_aSwapCountdownTrackers[Dummy].Entries().empty();
-
-	for(int i = 0; i < NUM_DUMMIES; ++i)
-	{
-		if(!m_aSwapCountdownTrackers[i].Entries().empty())
-			return true;
-	}
-	return false;
-}
-
-const std::vector<SSwapCountdownState> &CTClient::GetSwapCountdowns(int Dummy) const
-{
-	static const std::vector<SSwapCountdownState> s_Empty;
-	if(Dummy >= 0 && Dummy < NUM_DUMMIES)
-		return m_aSwapCountdownTrackers[Dummy].Entries();
-	return s_Empty;
-}
-
 void CTClient::ConSpecId(IConsole::IResult *pResult, void *pUserData)
 {
 	((CTClient *)pUserData)->SpecId(pResult->GetInteger(0));
@@ -783,183 +513,6 @@ void CTClient::SpecId(int ClientId)
 	str_escape(&pDst, Player.m_aName, aBuf + sizeof(aBuf));
 	str_append(aBuf, "\"");
 	GameClient()->m_Chat.SendChat(0, aBuf);
-}
-
-void CTClient::ConSoloSplit(IConsole::IResult *pResult, void *pUserData)
-{
-	((CTClient *)pUserData)->SoloSplitToggle();
-}
-
-void CTClient::ConSoloSplitEnter(IConsole::IResult *pResult, void *pUserData)
-{
-	((CTClient *)pUserData)->SoloSplitEnter();
-}
-
-void CTClient::ConSoloSplitLeave(IConsole::IResult *pResult, void *pUserData)
-{
-	((CTClient *)pUserData)->SoloSplitLeave();
-}
-
-void CTClient::SoloSplitToggle()
-{
-	if(m_SoloSplit.Pending())
-		return;
-	if(Client()->State() != IClient::STATE_ONLINE)
-		return;
-	if(Client()->DummyConnected())
-	{
-		const int MainId = GameClient()->m_aLocalIds[0];
-		const int DummyId = GameClient()->m_aLocalIds[1];
-		const CTeamsCore &MainTeams = GameClient()->m_aConnectionTeams[IClient::CONN_MAIN];
-		const CTeamsCore &DummyTeams = GameClient()->m_aConnectionTeams[IClient::CONN_DUMMY];
-		if(MainId >= 0 && DummyId >= 0 && MainTeams.Team(MainId) > 0 && DummyTeams.Team(DummyId) > 0 && MainTeams.Team(MainId) != DummyTeams.Team(DummyId))
-		{
-			SoloSplitLeave();
-			return;
-		}
-	}
-	SoloSplitEnter();
-}
-
-void CTClient::SoloSplitEnter()
-{
-	SoloSplitStart(1);
-}
-
-void CTClient::SoloSplitLeave()
-{
-	SoloSplitStart(2);
-}
-
-void CTClient::SoloSplitStart(int Action)
-{
-	if(m_SoloSplit.Pending() || Client()->State() != IClient::STATE_ONLINE)
-		return;
-	ResetSoloSplitLockRetries();
-	if(!Client()->DummyConnected())
-	{
-		if(Action != 1 || !g_Config.m_QmSoloSplitLinkDummy)
-			return;
-		m_SoloSplit.WaitForPlayers(Action, time_get(), time_freq());
-		Client()->DummyConnect();
-		return;
-	}
-
-	const int MainId = GameClient()->m_aLocalIds[0];
-	const int DummyId = GameClient()->m_aLocalIds[1];
-	if(MainId < 0 || DummyId < 0)
-	{
-		m_SoloSplit.WaitForPlayers(Action, time_get(), time_freq());
-		return;
-	}
-
-	const CTeamsCore &MainTeams = GameClient()->m_aConnectionTeams[IClient::CONN_MAIN];
-	const CTeamsCore &DummyTeams = GameClient()->m_aConnectionTeams[IClient::CONN_DUMMY];
-	const int MainTeam = MainTeams.Team(MainId);
-	const int DummyTeam = DummyTeams.Team(DummyId);
-	const int TeamSuper = std::min(MainTeams.TeamSuper(), DummyTeams.TeamSuper());
-	const int RestoreTeam = g_Config.m_QmSoloSplitRestoreTeam;
-	if(RestoreTeam < 0 || RestoreTeam >= TeamSuper)
-	{
-		return;
-	}
-	std::array<int, 2> aTargetTeams;
-	if(Action == 2)
-	{
-		aTargetTeams = {RestoreTeam, RestoreTeam};
-	}
-	else
-	{
-		// 进队时找两个未被其他玩家占用的合法 team。主号和分身自己的旧队伍
-		// 不能算作占用：否则已经分好的 1/2 队会被跳过，反而把两人挤到后续队伍。
-		std::array<bool, NUM_DDRACE_TEAMS> aTeamUsed{};
-		for(int i = 0; i < MAX_CLIENTS; ++i)
-		{
-			if(!GameClient()->m_aClients[i].m_Active)
-				continue;
-			if(i == MainId || i == DummyId)
-				continue;
-			const int Team = MainTeams.Team(i);
-			if(Team > 0 && Team < TeamSuper && Team < NUM_DDRACE_TEAMS)
-				aTeamUsed[Team] = true;
-		}
-
-		const SQmSoloSplitTeamSelection Selection = QmSelectSoloSplitTeams(MainTeam, DummyTeam, TeamSuper, aTeamUsed);
-		if(!Selection.Valid())
-			return;
-		aTargetTeams = {Selection.m_Main, Selection.m_Dummy};
-	}
-	m_SoloSplit.StartTeams(Action, {MainTeam, DummyTeam}, aTargetTeams, time_get());
-	SoloSplitUpdate();
-}
-
-void CTClient::ResetSoloSplitLockRetries()
-{
-	m_aSoloSplitLockRetryAt.fill(0);
-	m_aSoloSplitLockRetryAttempts.fill(0);
-	m_SoloSplitLockHints.Reset();
-}
-
-void CTClient::ScheduleSoloSplitLockRetry(int Connection, int Team)
-{
-	if(Connection < 0 || Connection >= NUM_DUMMIES || !g_Config.m_QmSoloSplitAutoTeamLock)
-		return;
-	// 同帧 mc; 命令已经尝试锁队；这里只处理服务端聊天冷却把主连接 /lock
-	// 静默丢弃的情况。正常连接会在补发前就显示锁图标，补发是幂等操作。
-	m_SoloSplitLockHints.ExpectLock(Connection, Team);
-	m_aSoloSplitLockRetryAt[Connection] = time_get() + time_freq() * 11 / 10;
-	m_aSoloSplitLockRetryAttempts[Connection] = 1;
-}
-
-void CTClient::UpdateSoloSplitLockRetries()
-{
-	if(Client()->State() != IClient::STATE_ONLINE || !Client()->DummyConnected() || !g_Config.m_QmSoloSplitAutoTeamLock)
-	{
-		ResetSoloSplitLockRetries();
-		return;
-	}
-
-	const int64_t Now = time_get();
-	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
-	{
-		if(m_aSoloSplitLockRetryAttempts[Conn] <= 0 || Now < m_aSoloSplitLockRetryAt[Conn])
-			continue;
-		if(GameClient()->m_Chat.SendChatOnConn(Conn, 0, "/lock 1"))
-		{
-			--m_aSoloSplitLockRetryAttempts[Conn];
-			if(m_aSoloSplitLockRetryAttempts[Conn] > 0)
-				m_aSoloSplitLockRetryAt[Conn] = Now + time_freq() * 11 / 10;
-		}
-		else
-		{
-			m_aSoloSplitLockRetryAt[Conn] = Now + time_freq() / 4;
-		}
-	}
-}
-
-void CTClient::SoloSplitUpdate()
-{
-	const int MainId = GameClient()->m_aLocalIds[0];
-	const int DummyId = GameClient()->m_aLocalIds[1];
-	const bool PlayerIdsValid = MainId >= 0 && DummyId >= 0;
-	const CTeamsCore &MainTeams = GameClient()->m_aConnectionTeams[IClient::CONN_MAIN];
-	const CTeamsCore &DummyTeams = GameClient()->m_aConnectionTeams[IClient::CONN_DUMMY];
-	const std::array<int, 2> aCurrentTeams = PlayerIdsValid ? std::array<int, 2>{MainTeams.Team(MainId), DummyTeams.Team(DummyId)} : std::array<int, 2>{};
-	const auto Teams = m_SoloSplit.UpdateTeams(Client()->State() == IClient::STATE_ONLINE, Client()->DummyConnected(), PlayerIdsValid, aCurrentTeams, time_get(), time_freq());
-	if(Teams.has_value())
-	{
-		const bool LockAfterJoin = g_Config.m_QmSoloSplitAutoTeamLock && m_SoloSplit.LocksEnteredTeams();
-		for(int Conn : {IClient::CONN_MAIN, IClient::CONN_DUMMY})
-		{
-			char aCmd[64];
-			if(QmBuildSoloSplitTeamCommand(aCmd, sizeof(aCmd), (*Teams)[Conn], LockAfterJoin))
-			{
-				const bool Sent = GameClient()->m_Chat.SendChatOnConn(Conn, 0, aCmd);
-				if(Sent && LockAfterJoin)
-					ScheduleSoloSplitLockRetry(Conn, (*Teams)[Conn]);
-			}
-		}
-	}
 }
 
 void CTClient::ConEmoteCycle(IConsole::IResult *pResult, void *pUserData)
@@ -1036,7 +589,6 @@ void CTClient::ConCalc(IConsole::IResult *pResult, void *pUserData)
 
 void CTClient::OnConsoleInit()
 {
-	RegisterUpdateCommands();
 	Console()->Register("calc", "r[expression]", CFGFLAG_CLIENT, ConCalc, this, "Evaluate an expression");
 	Console()->Register("airrescue", "", CFGFLAG_CLIENT, ConAirRescue, this, "Rescue to a nearby air tile");
 
@@ -1045,33 +597,10 @@ void CTClient::OnConsoleInit()
 
 	Console()->Register("spec_id", "v[id]", CFGFLAG_CLIENT, ConSpecId, this, "Spectate a player by Id");
 
-	// 单刷模式：一键分队（本体/分身各进一个空闲 team），再按恢复 team 0
-	Console()->Register("qm_solo_split", "", CFGFLAG_CLIENT, ConSoloSplit, this, "Toggle solo split mode");
-	Console()->Register("qm_solo_split_enter", "", CFGFLAG_CLIENT, ConSoloSplitEnter, this, "Enter solo split mode");
-	Console()->Register("qm_solo_split_leave", "", CFGFLAG_CLIENT, ConSoloSplitLeave, this, "Leave solo split mode");
-
 	Console()->Register("emote_cycle", "", CFGFLAG_CLIENT, ConEmoteCycle, this, "Cycle through emotes");
 
 	// 复读功能命令
 	Console()->Register("+qm_repeat", "", CFGFLAG_CLIENT, ConRepeat, this, "Repeat the latest chat message");
-
-	// 收藏地图命令
-	Console()->Register("add_favorite_map", "s[map_name]", CFGFLAG_CLIENT, ConAddFavoriteMap, this, "Add a map to favorites");
-	Console()->Register("remove_favorite_map", "s[map_name]", CFGFLAG_CLIENT, ConRemoveFavoriteMap, this, "Remove a map from favorites");
-	Console()->Register("clear_favorite_maps", "", CFGFLAG_CLIENT, ConClearFavoriteMaps, this, "Clear all favorite maps");
-
-	// 本地存档列表命令
-	Console()->Register("savelist", "?s[map]", CFGFLAG_CLIENT, ConSaveList, this, "List local saves for current map (or specified map)");
-	// 打开独立按键绑定工作区
-	Console()->Register("qm_bind_editor", "", CFGFLAG_CLIENT, ConBindEditor, this, "Bind editor");
-
-	// 注册保存回调
-	ConfigManager()->RegisterCallback(ConfigSaveFavoriteMaps, this);
-	m_FriendGreetings.Register(*Console());
-	ConfigManager()->RegisterCallback([](IConfigManager *pConfig, void *pUser) {
-		static_cast<qm_friend_notify::CFriendGreetings *>(pUser)->Save([&](const char *pLine) { pConfig->WriteLine(pLine); });
-	},
-		&m_FriendGreetings);
 
 	Console()->Chain(
 		"qm_allow_any_res", [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
@@ -1148,146 +677,6 @@ void CTClient::RandomFlag(void *pUserData)
 	});
 }
 
-void CTClient::ResetFinishRenameState(int Dummy)
-{
-	const int First = Dummy < 0 ? 0 : Dummy;
-	const int Last = Dummy < 0 ? NUM_DUMMIES : Dummy + 1;
-	for(int i = First; i < Last; ++i)
-	{
-		m_aFinishRenamePending[i] = false;
-		m_aFinishRenameAttempts[i] = 0;
-		m_aFinishRenamePendingSince[i] = 0;
-		m_aaFinishRenameTarget[i][0] = '\0';
-	}
-}
-
-void CTClient::DoFinishCheck()
-{
-	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-	{
-		ResetFinishRenameState();
-		return;
-	}
-	if(g_Config.m_QmChangeNameNearFinish <= 0)
-	{
-		m_FinishTextTimeout = 0.0f;
-		ResetFinishRenameState();
-		return;
-	}
-	m_FinishTextTimeout -= Client()->RenderFrameTime();
-	if(m_FinishTextTimeout > 0.0f)
-		return;
-	m_FinishTextTimeout = 1.0f;
-	static constexpr int FinishTileRadius = 10;
-	static const std::array<float, FinishTileRadius * 2 + 1> s_aFinishArcHeights = []() {
-		std::array<float, FinishTileRadius * 2 + 1> aHeights{};
-		// 两端的高度为零，避免浮点 sin(pi) 略小于零。
-		for(int i = 1; i < FinishTileRadius * 2; ++i)
-		{
-			aHeights[i] = std::ceil(std::pow(std::sin((float)i * pi / 2.0f / (float)FinishTileRadius), 0.5f) * pi / 2.0f * (float)FinishTileRadius);
-		}
-		return aHeights;
-	}();
-
-	// Check for finish tile.
-	const auto &NearFinishTile = [this](vec2 Pos, int Tile) -> bool {
-		const CCollision *pCollision = GameClient()->Collision();
-		if(!pCollision)
-			return false;
-		for(int i = 0; i <= FinishTileRadius * 2; ++i)
-		{
-			const float h = s_aFinishArcHeights[i];
-			const vec2 Pos1 = vec2(Pos.x + (float)(i - FinishTileRadius) * 32.0f, Pos.y - h);
-			const vec2 Pos2 = vec2(Pos.x + (float)(i - FinishTileRadius) * 32.0f, Pos.y + h);
-			std::vector<int> vIndices = pCollision->GetMapIndices(Pos1, Pos2);
-			if(vIndices.empty())
-				vIndices.push_back(pCollision->GetPureMapIndex(Pos1));
-			for(const int Index : vIndices)
-			{
-				if(Index < 0)
-					continue;
-				if(pCollision->GetTileIndex(Index) == Tile)
-					return true;
-				if(pCollision->GetFrontTileIndex(Index) == Tile)
-					return true;
-			}
-		}
-		return false;
-	};
-	const auto &SendUrgentRename = [this](int Conn, const char *pNewName) {
-		CNetMsg_Cl_ChangeInfo Msg;
-		Msg.m_pName = pNewName;
-		Msg.m_pClan = Conn == 0 ? g_Config.m_PlayerClan : g_Config.m_ClDummyClan;
-		Msg.m_Country = Conn == 0 ? g_Config.m_PlayerCountry : g_Config.m_ClDummyCountry;
-		Msg.m_pSkin = Conn == 0 ? g_Config.m_ClPlayerSkin : g_Config.m_ClDummySkin;
-		Msg.m_UseCustomColor = Conn == 0 ? g_Config.m_ClPlayerUseCustomColor : g_Config.m_ClDummyUseCustomColor;
-		Msg.m_ColorBody = Conn == 0 ? g_Config.m_ClPlayerColorBody : g_Config.m_ClDummyColorBody;
-		Msg.m_ColorFeet = Conn == 0 ? g_Config.m_ClPlayerColorFeet : g_Config.m_ClDummyColorFeet;
-		if(!Client()->IsSixup())
-			scoreboard_client_marker::ApplyColors06(Msg, Msg.m_ColorBody, Msg.m_ColorFeet, g_Config.m_QmClientAnnounceCcid);
-		if(Client()->SendPackMsg(Conn, &Msg, MSGFLAG_VITAL) != 0)
-			return false;
-		if(!Client()->IsSixup())
-			GameClient()->m_aCcidAnnouncements[Conn].Sent(g_Config.m_QmClientAnnounceCcid, false, time_get_nanoseconds());
-		// 终点临时改名由本组件自己的 pending/超时状态管理，不能进入通用
-		// SendInfo 重发路径，否则会被配置名字覆盖并重复弹通知。
-		GameClient()->m_aCheckInfo[Conn] = -1;
-		return true;
-	};
-
-	const int Dummy = std::clamp(g_Config.m_ClDummy, 0, NUM_DUMMIES - 1);
-	const int LocalId = GameClient()->m_aLocalIds[Dummy];
-	if(LocalId < 0 || LocalId >= MAX_CLIENTS)
-	{
-		ResetFinishRenameState(Dummy);
-		return;
-	}
-	const auto &Player = GameClient()->m_aClients[LocalId];
-	if(!Player.m_Active)
-	{
-		ResetFinishRenameState(Dummy);
-		return;
-	}
-	const char *pNewName = g_Config.m_QmFinishName;
-	if(!pNewName || pNewName[0] == '\0')
-	{
-		ResetFinishRenameState(Dummy);
-		return;
-	}
-	if(str_comp(m_aaFinishRenameTarget[Dummy], pNewName) != 0)
-	{
-		str_copy(m_aaFinishRenameTarget[Dummy], pNewName, sizeof(m_aaFinishRenameTarget[Dummy]));
-		m_aFinishRenamePending[Dummy] = false;
-		m_aFinishRenameAttempts[Dummy] = 0;
-	}
-	if(str_comp(Player.m_aName, pNewName) == 0)
-	{
-		m_aFinishRenamePending[Dummy] = false;
-		m_aFinishRenameAttempts[Dummy] = 0;
-		return;
-	}
-	if(!NearFinishTile(Player.m_RenderPos, TILE_FINISH))
-	{
-		m_aFinishRenamePending[Dummy] = false;
-		m_aFinishRenameAttempts[Dummy] = 0;
-		return;
-	}
-	if(m_aFinishRenamePending[Dummy])
-	{
-		if(time_get() - m_aFinishRenamePendingSince[Dummy] < 8 * time_freq())
-			return;
-		m_aFinishRenamePending[Dummy] = false;
-	}
-	if(m_aFinishRenameAttempts[Dummy] >= 3 || !SendUrgentRename(Dummy, pNewName))
-		return;
-	char aBuf[64];
-	str_format(aBuf, sizeof(aBuf), Localize("Changing name to %s near finish"), pNewName);
-	GameClient()->Echo(aBuf);
-	m_aFinishRenamePending[Dummy] = true;
-	m_aFinishRenamePendingSince[Dummy] = time_get();
-	m_aFinishRenameAttempts[Dummy]++;
-}
-
 bool CTClient::ServerCommandExists(const char *pCommand)
 {
 	for(const auto &Command : GameClient()->m_Chat.m_vServerCommands)
@@ -1298,26 +687,34 @@ bool CTClient::ServerCommandExists(const char *pCommand)
 
 void CTClient::OnUpdate()
 {
+	// 仅在性能日志开启时细分各阶段，用于定位慢更新到底落在哪一块（常态零开销）。
+	const bool PerfEnabled = QmPerfEnabled();
+	const int64_t PerfStartNs = PerfEnabled ? time_get_nanoseconds().count() : 0;
+	int64_t PerfLastNs = PerfStartNs;
+	double StageHousekeepingMs = 0.0;
+	double StageAutoReplyMs = 0.0;
+	double StageAspectMs = 0.0;
+	double StageGameplayMs = 0.0;
+	double StageFocusModeMs = 0.0;
+	double StageGoresLinkMs = 0.0;
+	const auto StageDone = [&](double &OutMs) {
+		if(!PerfEnabled)
+			return;
+		const int64_t NowNs = time_get_nanoseconds().count();
+		OutMs = static_cast<double>(NowNs - PerfLastNs) / 1000000.0;
+		PerfLastNs = NowNs;
+	};
+
 	m_AutoReplySendState.UpdateStatus(g_Config.m_QmAutoReplyMuted != 0, g_Config.m_QmAutoReplyMinimized && m_pGraphics && !m_pGraphics->WindowActive());
-	const bool PlayerIdsValid = GameClient()->m_aLocalIds[0] >= 0 && GameClient()->m_aLocalIds[1] >= 0;
-	const int SoloSplitAction = m_SoloSplit.TakeReadyAction(Client()->State() == IClient::STATE_ONLINE, Client()->DummyConnected(), PlayerIdsValid, time_get());
-	if(SoloSplitAction != 0)
-		SoloSplitStart(SoloSplitAction);
-	else if(m_SoloSplit.Pending() && !m_SoloSplit.WaitingForPlayers())
-		SoloSplitUpdate();
-	UpdateSoloSplitLockRetries();
-	UpdateLocalSaveRestore();
-	TickUpdateLifecycle();
+	StageDone(StageAutoReplyMs);
 
 	if(m_QmAspectApplyPending)
 	{
 		m_QmAspectApplyPending = false;
 		SetForcedAspect();
 	}
-
-	DoFinishCheck();
-	CheckFriendOnline();
-	CheckFriendEnterGreet();
+	StageDone(StageAspectMs);
+	StageHousekeepingMs = StageAutoReplyMs + StageAspectMs;
 
 	bool RunGameplayTickChecks = false;
 	if(Client()->State() == IClient::STATE_ONLINE)
@@ -1343,329 +740,37 @@ void CTClient::OnUpdate()
 
 	if(RunGameplayTickChecks)
 	{
-		CheckFreeze();
 		CheckWaterFall();
-		UpdatePlayerStats(); // 更新玩家统计
 		UpdateGoresDrownCounts();
 		UpdateGoresWeaponCycle(); // Gores 锤枪自动切换
 		UpdateGoresMapProgress(); // 更新 Gores 地图路径进度
 	}
+	StageDone(StageGameplayMs);
 
-	UpdateMapHistorySession();
-	MaybeSaveMapCategoryCache();
-	MaybeSaveMapNotes();
 	ApplyFocusModeEffects();
+	StageDone(StageFocusModeMs);
 	ApplyGoresFastInputLink();
+	StageDone(StageGoresLinkMs);
+
+	if(PerfEnabled)
+	{
+		const double TotalMs = static_cast<double>(time_get_nanoseconds().count() - PerfStartNs) / 1000000.0;
+		if(TotalMs >= 4.0)
+		{
+			char aPayload[1024];
+			str_format(aPayload, sizeof(aPayload),
+				"event=tclient_update_phase total_ms=%.3f housekeeping_ms=%.3f autoreply_ms=%.3f aspect_ms=%.3f gameplay_ms=%.3f focus_mode_ms=%.3f gores_link_ms=%.3f state=%d",
+				TotalMs, StageHousekeepingMs, StageAutoReplyMs, StageAspectMs,
+				StageGameplayMs,
+				StageFocusModeMs, StageGoresLinkMs, Client()->State());
+			QmPerfLogPayload("perf/gameclient", aPayload, Client());
+		}
+	}
 }
 
 void CTClient::OnRender()
 {
 	RenderGoresDebugRoute();
-}
-
-void CTClient::CheckFreeze()
-{
-	if(Client()->State() != IClient::STATE_ONLINE)
-		return;
-	if(!g_Config.m_QmFreezeChatEnabled || !g_Config.m_QmFreezeChatEmoticon)
-		return;
-
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		// Only check for active dummy
-		if(Dummy == 1 && !Client()->DummyConnected())
-			continue;
-
-		const int ClientId = GameClient()->m_aLocalIds[Dummy];
-		if(ClientId < 0)
-			continue;
-
-		const auto &Client = GameClient()->m_aClients[ClientId];
-		if(!Client.m_Active)
-			continue;
-
-		// Check if player is currently frozen
-		bool IsInFreeze = Client.m_FreezeEnd != 0;
-
-		// Detect entering freeze (transition from not frozen to frozen)
-		if(IsInFreeze && !m_aWasInFreeze[Dummy])
-		{
-			int64_t Now = time_get();
-			int64_t FreqMs = time_freq() / 1000;
-
-			// Send emoticon (with 3 second cooldown)
-			if(Now - m_aLastFreezeEmoteTime[Dummy] > 3000 * FreqMs)
-			{
-				GameClient()->m_Emoticon.Emote(g_Config.m_QmFreezeChatEmoticonId);
-				m_aLastFreezeEmoteTime[Dummy] = Now;
-			}
-		}
-
-		m_aWasInFreeze[Dummy] = IsInFreeze;
-	}
-}
-
-bool CTClient::EnsureTextPopupCache(int TextType)
-{
-	if(TextType < 0 || TextType >= (int)std::size(s_aTextPopupDefinitions))
-		return false;
-
-	const bool FontChanged = str_comp(m_aTextPopupFont, g_Config.m_QmCustomFont) != 0;
-	if(FontChanged)
-		UnloadTextPopupCaches();
-
-	auto &PopupCache = m_aTextPopupCaches[TextType];
-	if(PopupCache.m_TextContainerIndex.Valid())
-		return true;
-
-	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-	TextRender()->SetCustomFace(g_Config.m_QmCustomFont);
-
-	const auto &Definition = s_aTextPopupDefinitions[TextType];
-	const char *pPopupText = Localize(Definition.m_pText);
-	CTextCursor Cursor;
-	Cursor.SetPosition(vec2(0.0f, 0.0f));
-	Cursor.m_FontSize = QMCLIENT_TEXT_POPUP_FONT_SIZE;
-	if(!TextRender()->CreateTextContainer(PopupCache.m_TextContainerIndex, &Cursor, pPopupText))
-		return false;
-
-	if(PopupCache.m_TextContainerIndex.Valid())
-	{
-		const STextBoundingBox BoundingBox = TextRender()->GetBoundingBoxTextContainer(PopupCache.m_TextContainerIndex);
-		PopupCache.m_TextSize = vec2(BoundingBox.m_W, BoundingBox.m_H);
-		str_copy(m_aTextPopupFont, g_Config.m_QmCustomFont, sizeof(m_aTextPopupFont));
-	}
-	return PopupCache.m_TextContainerIndex.Valid();
-}
-
-void CTClient::UnloadTextPopupCaches()
-{
-	for(auto &PopupCache : m_aTextPopupCaches)
-	{
-		TextRender()->DeleteTextContainer(PopupCache.m_TextContainerIndex);
-		PopupCache.m_TextSize = vec2(0.0f, 0.0f);
-	}
-	m_aTextPopupFont[0] = '\0';
-}
-
-void CTClient::ClearFreezeWakeupPopups()
-{
-	for(auto &Popup : m_aFreezeWakeupPopups)
-		Popup = {};
-}
-
-bool CTClient::AddTextPopup(int AnchorClientId, int TextType, bool UseRollingColor, ColorRGBA Color)
-{
-	if(AnchorClientId < 0 || AnchorClientId >= MAX_CLIENTS)
-		return false;
-
-	if(!GameClient()->m_aClients[AnchorClientId].m_Active || !GameClient()->m_Snap.m_aCharacters[AnchorClientId].m_Active)
-		return false;
-
-	if(!EnsureTextPopupCache(TextType))
-		return false;
-
-	const float Now = LocalTime();
-	int PopupIndex = -1;
-	float OldestStartTime = Now;
-	for(int i = 0; i < FREEZE_WAKEUP_POPUP_MAX; ++i)
-	{
-		const auto &Popup = m_aFreezeWakeupPopups[i];
-		if(!Popup.m_Active || Now - Popup.m_StartTime >= TextPopupDuration(Popup.m_TextType))
-		{
-			PopupIndex = i;
-			break;
-		}
-
-		if(PopupIndex < 0 || Popup.m_StartTime < OldestStartTime)
-		{
-			PopupIndex = i;
-			OldestStartTime = Popup.m_StartTime;
-		}
-	}
-
-	if(PopupIndex < 0)
-		return false;
-
-	auto &Popup = m_aFreezeWakeupPopups[PopupIndex];
-	Popup = {};
-	Popup.m_Active = true;
-	Popup.m_AnchorClientId = AnchorClientId;
-	Popup.m_TextType = TextType;
-	Popup.m_StartTime = Now;
-	Popup.m_HorizontalSign = std::rand() % 2 == 0 ? -1.0f : 1.0f;
-	Popup.m_ColorPhase = ((float)std::rand() / (float)RAND_MAX) * 2.0f * pi;
-	Popup.m_UseRollingColor = UseRollingColor;
-	Popup.m_Color = Color;
-	return true;
-}
-
-void CTClient::AddFreezeWakeupPopup(int WokenDummy)
-{
-	const int AnchorDummy = WokenDummy ^ 1;
-	const int AnchorClientId = GameClient()->m_aLocalIds[AnchorDummy];
-	AddTextPopup(AnchorClientId, (int)ETextPopupType::FREEZE_WAKEUP, true, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
-}
-
-void CTClient::CheckHammerWakeupActions()
-{
-	if(Client()->State() != IClient::STATE_ONLINE)
-		return;
-
-	if(!g_Config.m_QmFreezeWakeupPopup)
-	{
-		for(auto &Popup : m_aFreezeWakeupPopups)
-		{
-			if(Popup.m_Active && Popup.m_TextType == (int)ETextPopupType::FREEZE_WAKEUP)
-				Popup.m_Active = false;
-		}
-	}
-
-	SQmHammerWakeupDecisionInput Input;
-	Input.m_ActiveConnection = g_Config.m_ClDummy;
-	Input.m_ChatActive = GameClient()->m_Chat.IsActive();
-	Input.m_ShowPopup = g_Config.m_QmFreezeWakeupPopup != 0;
-	Input.m_AutoUnspec = g_Config.m_QmAutoUnspecOnUnfreeze != 0;
-	Input.m_AutoUnspecBoth = g_Config.m_QmAutoUnspecBothOnUnfreeze != 0;
-	Input.m_AutoSwitch = g_Config.m_QmAutoSwitchOnUnfreeze != 0 && Client()->DummyConnected();
-	Input.m_AutoCloseChat = g_Config.m_QmAutoCloseChatOnUnfreeze != 0;
-	const int SnapshotTick = Client()->GameTick(Input.m_ActiveConnection);
-
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		if(Dummy == 1 && !Client()->DummyConnected())
-			continue;
-
-		const int ClientId = GameClient()->m_aLocalIds[Dummy];
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-			continue;
-		const auto &ClientData = GameClient()->m_aClients[ClientId];
-		Input.m_aSpectating[Dummy] = ClientData.m_Paused || ClientData.m_Spec ||
-					     (Dummy == Input.m_ActiveConnection && GameClient()->m_Snap.m_SpecInfo.m_Active);
-		const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
-		if(!Character.m_HasExtendedData || Character.m_pPrevExtendedData == nullptr)
-			continue;
-		Input.m_aWasInFreeze[Dummy] = Character.m_pPrevExtendedData->m_FreezeEnd != 0;
-		Input.m_aInFreeze[Dummy] = Character.m_ExtendedData.m_FreezeEnd != 0;
-		Input.m_aExternalHammerWakeup[Dummy] = Input.m_aWasInFreeze[Dummy] && !Input.m_aInFreeze[Dummy] &&
-						       DetectFreezeWakeupType(GameClient(), ClientId, SnapshotTick) == EFreezeWakeupType::EXTERNAL_HAMMER;
-	}
-
-	const SQmHammerWakeupDecision Decision = m_HammerWakeupActionTracker.Decide(Input, SnapshotTick);
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		if(Decision.m_aShowPopup[Dummy])
-			AddFreezeWakeupPopup(Dummy);
-	}
-
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		if(!Decision.m_aUnspec[Dummy])
-			continue;
-		if(Client()->IsSixup())
-		{
-			protocol7::CNetMsg_Cl_Say Msg;
-			Msg.m_Mode = protocol7::CHAT_ALL;
-			Msg.m_Target = -1;
-			Msg.m_pMessage = "/spec";
-			Client()->SendPackMsg(Dummy, &Msg, MSGFLAG_VITAL, true);
-		}
-		else
-		{
-			CNetMsg_Cl_Say Msg;
-			Msg.m_Team = 0;
-			Msg.m_pMessage = "/spec";
-			Client()->SendPackMsg(Dummy, &Msg, MSGFLAG_VITAL);
-		}
-	}
-
-	if(Decision.m_CloseChat)
-	{
-		GameClient()->m_Chat.SaveDraft();
-		GameClient()->m_Chat.DisableMode();
-	}
-
-	if(Decision.m_SwitchToConnection >= 0)
-	{
-		char aCommand[16];
-		str_format(aCommand, sizeof(aCommand), "cl_dummy %d", Decision.m_SwitchToConnection);
-		Console()->ExecuteLine(aCommand);
-	}
-}
-
-bool CTClient::HasFreezeWakeupPopups() const
-{
-	const float Now = LocalTime();
-	for(const auto &Popup : m_aFreezeWakeupPopups)
-	{
-		if(Popup.m_Active && Now - Popup.m_StartTime < TextPopupDuration(Popup.m_TextType))
-			return true;
-	}
-	return false;
-}
-
-void CTClient::RenderFreezeWakeupPopups()
-{
-	if(!HasFreezeWakeupPopups())
-		return;
-
-	const float Now = LocalTime();
-	for(auto &Popup : m_aFreezeWakeupPopups)
-	{
-		if(!Popup.m_Active)
-			continue;
-
-		const float Elapsed = Now - Popup.m_StartTime;
-		const float PopupDuration = TextPopupDuration(Popup.m_TextType);
-		if(Elapsed >= PopupDuration)
-		{
-			Popup.m_Active = false;
-			continue;
-		}
-
-		if(Popup.m_AnchorClientId < 0 || Popup.m_AnchorClientId >= MAX_CLIENTS ||
-			!GameClient()->m_aClients[Popup.m_AnchorClientId].m_Active ||
-			!GameClient()->m_Snap.m_aCharacters[Popup.m_AnchorClientId].m_Active)
-		{
-			Popup.m_Active = false;
-			continue;
-		}
-
-		if(!EnsureTextPopupCache(Popup.m_TextType))
-		{
-			Popup.m_Active = false;
-			continue;
-		}
-
-		const auto &PopupCache = m_aTextPopupCaches[Popup.m_TextType];
-		const float Progress = std::clamp(Elapsed / PopupDuration, 0.0f, 1.0f);
-		const float PopIn = std::clamp(Elapsed / 0.12f, 0.0f, 1.0f);
-		const float FadeOut = (1.0f - std::clamp((Progress - 0.7f) / 0.3f, 0.0f, 1.0f)) * GameClient()->OtherTeamAlpha(Popup.m_AnchorClientId);
-		const float Rise = (1.0f - PopIn) * 6.0f;
-		const vec2 AnchorPos = GameClient()->m_aClients[Popup.m_AnchorClientId].m_RenderPos +
-				       vec2(QMCLIENT_FREEZE_WAKEUP_POPUP_OFFSET.x * Popup.m_HorizontalSign, QMCLIENT_FREEZE_WAKEUP_POPUP_OFFSET.y) +
-				       vec2(QMCLIENT_FREEZE_WAKEUP_POPUP_DRIFT.x * Popup.m_HorizontalSign, QMCLIENT_FREEZE_WAKEUP_POPUP_DRIFT.y) * Progress;
-		const vec2 Pos =
-			Popup.m_HorizontalSign < 0.0f ?
-				vec2(AnchorPos.x - PopupCache.m_TextSize.x, AnchorPos.y - Rise) :
-				vec2(AnchorPos.x, AnchorPos.y - Rise);
-
-		ColorRGBA PopupColor = Popup.m_Color;
-		if(Popup.m_UseRollingColor)
-		{
-			const float RollAmount = 0.5f + 0.5f * std::sin(Elapsed * 6.0f + Popup.m_ColorPhase);
-			PopupColor = ColorRGBA(
-				QMCLIENT_POPUP_ROLL_COLOR_FROM.r + (QMCLIENT_POPUP_ROLL_COLOR_TO.r - QMCLIENT_POPUP_ROLL_COLOR_FROM.r) * RollAmount,
-				QMCLIENT_POPUP_ROLL_COLOR_FROM.g + (QMCLIENT_POPUP_ROLL_COLOR_TO.g - QMCLIENT_POPUP_ROLL_COLOR_FROM.g) * RollAmount,
-				QMCLIENT_POPUP_ROLL_COLOR_FROM.b + (QMCLIENT_POPUP_ROLL_COLOR_TO.b - QMCLIENT_POPUP_ROLL_COLOR_FROM.b) * RollAmount,
-				1.0f);
-		}
-
-		ColorRGBA OutlineColor = TextRender()->DefaultTextOutlineColor();
-		OutlineColor.a *= FadeOut;
-		TextRender()->RenderTextContainer(PopupCache.m_TextContainerIndex, ColorRGBA(0.0f, 0.0f, 0.0f, 0.32f * FadeOut), ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), Pos.x + 2.0f, Pos.y + 2.0f);
-		TextRender()->RenderTextContainer(PopupCache.m_TextContainerIndex, PopupColor.WithAlpha(FadeOut), OutlineColor, Pos.x, Pos.y);
-	}
 }
 
 void CTClient::CheckWaterFall()
@@ -1711,159 +816,6 @@ void CTClient::CheckWaterFall()
 
 		m_aWasInDeath[Dummy] = IsInDeath;
 	}
-}
-
-void CTClient::CheckFriendOnline()
-{
-	if(Client()->State() == IClient::STATE_CONNECTING || Client()->State() == IClient::STATE_LOADING)
-		return;
-	const int Enabled = g_Config.m_QmFriendOnlineNotify;
-	const int IgnoreClanSetting = g_Config.m_ClFriendsIgnoreClan;
-	const uint64_t FriendRevision = GameClient()->Friends()->Revision();
-	if(m_FriendNotifyPrevEnabled != Enabled || m_FriendNotifyPrevIgnoreClan != IgnoreClanSetting || m_FriendNotifyPrevRevision != FriendRevision)
-	{
-		m_FriendNotifyPrevEnabled = Enabled;
-		m_FriendNotifyPrevIgnoreClan = IgnoreClanSetting;
-		m_FriendNotifyPrevRevision = FriendRevision;
-		m_FriendNotifyNextCheck = 0.0f;
-		m_FriendOnlineNotifier.Reset();
-		m_FriendOnlineScanner.Reset();
-		m_FriendAutoRefreshNext = 0.0f;
-	}
-
-	if(!Enabled)
-		return;
-
-	IServerBrowser *pServerBrowser = ServerBrowser();
-	if(!pServerBrowser)
-		return;
-
-	const float Now = LocalTime();
-	if(g_Config.m_QmFriendOnlineAutoRefresh != m_FriendAutoRefreshPrevEnabled ||
-		g_Config.m_QmFriendOnlineRefreshSeconds != m_FriendAutoRefreshPrevSeconds)
-	{
-		m_FriendAutoRefreshPrevEnabled = g_Config.m_QmFriendOnlineAutoRefresh;
-		m_FriendAutoRefreshPrevSeconds = g_Config.m_QmFriendOnlineRefreshSeconds;
-		m_FriendAutoRefreshNext = 0.0f;
-	}
-
-	const float RefreshInterval = std::max(5.0f, (float)g_Config.m_QmFriendOnlineRefreshSeconds);
-	if(Now >= m_FriendAutoRefreshNext && !pServerBrowser->IsGettingServerlist())
-	{
-		const int CurrentType = pServerBrowser->GetCurrentType();
-		// LAN 标签不消费主服务器列表；自动刷新关闭时跳过后台 HTTP 刷新，避免好友扫描在局域网页面触发主服务器请求
-		const bool AutoRefresh = g_Config.m_QmFriendOnlineAutoRefresh != 0;
-		if(!(CurrentType == IServerBrowser::TYPE_LAN && !AutoRefresh))
-		{
-			if(AutoRefresh && CurrentType != IServerBrowser::TYPE_LAN)
-				pServerBrowser->Refresh(CurrentType, false);
-			else
-				pServerBrowser->RefreshHttpServerList();
-		}
-		m_FriendAutoRefreshNext = Now + RefreshInterval;
-	}
-
-	if(GameClient()->Friends()->NumFriends() <= 0)
-	{
-		m_FriendOnlineNotifier.Reset();
-		m_FriendOnlineScanner.Reset();
-		return;
-	}
-
-	m_FriendOnlineNotifier.Prune(Now);
-
-	const bool IgnoreClan = IgnoreClanSetting != 0;
-	if(pServerBrowser->IsGettingServerlist() || pServerBrowser->IsServerlistError())
-	{
-		m_FriendOnlineScanner.Reset();
-		return;
-	}
-	if(!m_FriendOnlineScanner.Running() && Now < m_FriendNotifyNextCheck)
-		return;
-
-	const auto *pSnapshot = m_FriendOnlineScanner.Step(*GameClient()->Friends(), *pServerBrowser, IgnoreClan);
-	if(pSnapshot == nullptr)
-	{
-		if(!m_FriendOnlineScanner.Running())
-			m_FriendNotifyNextCheck = Now + 1.0f;
-		return;
-	}
-	// 仅在同一来源的整轮扫描后提交快照，首次看到某服务器时只建立静默基线。
-	m_FriendOnlineNotifier.Update(pSnapshot->m_vFriends, pSnapshot->m_AvailableServers, Now, [&](const qm_friend_notify::CFriend &Friend) {
-		char aBuf[256];
-		const char *pMap = Friend.m_Map.empty() ? Localize("Unknown") : Friend.m_Map.c_str();
-		str_format(aBuf, sizeof(aBuf), Localize("Your friend %s is online and currently on map %s!"), Friend.m_Name.c_str(), pMap);
-		GameClient()->m_Chat.Echo(aBuf);
-	});
-	m_FriendOnlineScanner.Reset();
-	m_FriendNotifyNextCheck = Now + 1.0f;
-}
-
-void CTClient::ResetFriendEnter()
-{
-	m_FriendEnterNotifier.Reset();
-}
-
-bool CTClient::SyncFriendEnterSettings()
-{
-	if(Client()->State() != IClient::STATE_ONLINE)
-	{
-		ResetFriendEnter();
-		return false;
-	}
-
-	const bool AutoGreetEnabled = g_Config.m_QmFriendEnterAutoGreet != 0;
-	const bool BroadcastEnabled = g_Config.m_QmFriendEnterBroadcast != 0;
-	const int EnabledMask = (AutoGreetEnabled ? 1 : 0) | (BroadcastEnabled ? 2 : 0);
-	const uint64_t FriendRevision = GameClient()->Friends()->Revision();
-	if(m_FriendEnterPrevEnabled != EnabledMask || m_FriendEnterPrevDummy != g_Config.m_ClDummy ||
-		m_FriendEnterPrevRevision != FriendRevision)
-	{
-		m_FriendEnterPrevEnabled = EnabledMask;
-		m_FriendEnterPrevDummy = g_Config.m_ClDummy;
-		m_FriendEnterPrevRevision = FriendRevision;
-		ResetFriendEnter();
-	}
-
-	if((!AutoGreetEnabled && !BroadcastEnabled) || GameClient()->Friends()->NumFriends() <= 0)
-	{
-		ResetFriendEnter();
-		return false;
-	}
-	return true;
-}
-
-qm_friend_notify::CEnterNotifier::CSettings CTClient::FriendEnterSettings() const
-{
-	const char *pDefault = g_Config.m_QmFriendEnterGreetText;
-	if(*pDefault)
-		pDefault = ResolveFriendEnterLocalizeText(pDefault, s_pFriendEnterGreetDefaultText);
-	return {g_Config.m_QmFriendEnterAutoGreet != 0, pDefault, g_Config.m_QmFriendEnterBroadcast != 0, m_FriendGreetings};
-}
-
-void CTClient::CheckFriendEnterGreet()
-{
-	if(!SyncFriendEnterSettings() || !m_FriendEnterNotifier.HasPending())
-		return;
-	m_FriendEnterNotifier.TrySend(FriendEnterSettings(), qm_friend_notify::CGreetQueue::CClock::now(), [&](const std::string &Message) {
-		return GameClient()->m_Chat.SendAutomaticChat(g_Config.m_ClDummy, Message.c_str());
-	});
-}
-
-void CTClient::HandleFriendEnterMessage(int Sender, int Team, const char *pMessage)
-{
-	if(Sender != -1 || Team != 0 || pMessage == nullptr || !SyncFriendEnterSettings())
-		return;
-
-	const auto LocalName = [&](int Connection) -> const char * {
-		if(Connection == IClient::CONN_DUMMY && !Client()->DummyConnected())
-			return "";
-		const int LocalId = GameClient()->m_aLocalIds[Connection];
-		if(LocalId >= 0 && LocalId < MAX_CLIENTS && GameClient()->m_aClients[LocalId].m_Active)
-			return GameClient()->m_aClients[LocalId].m_aName;
-		return Connection == IClient::CONN_MAIN ? g_Config.m_PlayerName : g_Config.m_ClDummyName;
-	};
-	m_FriendEnterNotifier.OnMessage(FriendEnterSettings(), qm_friend_notify::CGreetQueue::CClock::now(), [&](qm_friend_notify::CEnterTracker &Tracker) { return Tracker.OnMessage(Sender, Team, pMessage, *GameClient()->Friends(), LocalName(IClient::CONN_MAIN), LocalName(IClient::CONN_DUMMY)); }, [&](const std::string &Name) { return BuildFriendEnterBroadcastText(ResolveFriendEnterLocalizeText(g_Config.m_QmFriendEnterBroadcastText, s_pFriendEnterBroadcastDefaultText), Name); }, [&](const std::string &Text) { GameClient()->m_Broadcast.DoBroadcast(Text.c_str()); });
 }
 
 void CTClient::QueueAspectApply()
@@ -1916,26 +868,15 @@ void CTClient::OnStateChange(int NewState, int OldState)
 	ResetGoresDrownCounts();
 	if(NewState != IClient::STATE_ONLINE)
 	{
-		CancelSoloSplit();
 		ResetGoresConfigOverrides();
-		m_LocalSaveRestore.Reset();
-		m_LocalSaveConfirmation.Reset();
-		m_vLocalSaveCandidates.clear();
-		m_LocalSavePromptActive = false;
-		ResetFinishRenameState();
-		EndMapHistorySession(true);
-		m_MapHistorySuppressedMapId.clear();
 	}
 	for(auto &AirRescuePositions : m_aAirRescuePositions)
 		AirRescuePositions = {};
-	ClearFreezeWakeupPopups();
-	m_HammerWakeupActionTracker.Reset();
 
 	if(NewState != IClient::STATE_ONLINE)
 	{
 		m_GoresModeStateKnown = false;
 		m_PrevGoresModeActive = false;
-		ClearSwapCountdown();
 		m_aLastChatMessage[0] = '\0';
 		m_LastChatTeam = 0;
 		m_LastRepeatTime = 0;
@@ -1946,24 +887,16 @@ void CTClient::OnStateChange(int NewState, int OldState)
 		m_ServerDuoRescue.Reset();
 		m_PreviousOwnMessage[0] = '\0';
 		m_RedPacketAutoClaim.Reset();
-		m_FinishTextTimeout = 0.0f;
 		for(int i = 0; i < NUM_DUMMIES; ++i)
 		{
 			m_aWasInDeath[i] = false;
 			m_aLastWaterHeartTime[i] = 0;
-			m_aWasInFreeze[i] = false;
-			m_aLastFreezeEmoteTime[i] = 0;
 			m_aWasInFreezeForSwitch[i] = false;
 			m_aWasInFreezeForGoresHammer[i] = false;
 			m_aGoresHammerWakeupFirePendingRelease[i] = false;
 			m_aWasInFreezeForChatClose[i] = false;
 		}
 		InvalidateGoresDistanceField();
-		m_FriendOnlineNotifier.Reset();
-		m_FriendOnlineScanner.Reset();
-		m_FriendNotifyNextCheck = 0.0f;
-		ResetFriendEnter();
-		m_aLastLocalSaveHintMap[0] = '\0';
 	}
 	m_aLastGameplayLogicTick[0] = -1;
 	m_aLastGameplayLogicTick[1] = -1;
@@ -1972,12 +905,6 @@ void CTClient::OnStateChange(int NewState, int OldState)
 	{
 		m_GoresModeStateKnown = false;
 		m_PrevGoresModeActive = IsGoresModuleEnabled();
-	}
-
-	// 进入服务器时重置统计数据
-	if(NewState == IClient::STATE_ONLINE && g_Config.m_QmPlayerStatsResetOnJoin)
-	{
-		ResetPlayerStats(-1);
 	}
 }
 
@@ -2067,11 +994,9 @@ void CTClient::OnNewSnapshot()
 {
 	CheckGoresRescue();
 	CheckDuoPracticeRescue();
-	CheckHammerWakeupActions();
 	// snapshot 处理期间不能同步触发全局 resize，延迟到下一次常规更新处理。
 	QueueAspectApply();
 	ApplyGoresFastInputLink();
-	MaybeShowLocalSaveJoinHint();
 	// Update volleyball
 	bool IsVolleyBall = false;
 	if(g_Config.m_QmVolleyBallBetterBall > 0 && g_Config.m_QmVolleyBallBetterBallSkin[0] != '\0')
@@ -2175,94 +1100,6 @@ void CTClient::RenderCtfFlag(vec2 Pos, float Alpha, float Scale)
 	Graphics()->RenderQuadContainerAsSprite(GameClient()->m_Items.m_ItemsQuadContainerIndex, QuadOffset, Pos.x, Pos.y - Size * 0.75f, Scale, Scale);
 }
 
-void CTClient::ResetPlayerStats(int Dummy)
-{
-	if(Dummy < 0)
-	{
-		// 重置所有
-		for(auto &Stats : m_aPlayerStats)
-			Stats.Reset();
-	}
-	else if(Dummy < NUM_DUMMIES)
-	{
-		m_aPlayerStats[Dummy].Reset();
-	}
-}
-
-void CTClient::UpdatePlayerStats()
-{
-	if(Client()->State() != IClient::STATE_ONLINE)
-		return;
-
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		// Only check for active dummy
-		if(Dummy == 1 && !Client()->DummyConnected())
-			continue;
-
-		const int ClientId = GameClient()->m_aLocalIds[Dummy];
-		if(ClientId < 0)
-			continue;
-
-		const auto &ClientData = GameClient()->m_aClients[ClientId];
-		if(!ClientData.m_Active)
-			continue;
-
-		const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-		if(!Char.m_Active)
-			continue;
-
-		SPlayerStats &Stats = m_aPlayerStats[Dummy];
-		float CurrentX = (float)Char.m_Cur.m_X;
-		float CurrentY = (float)Char.m_Cur.m_Y;
-
-		// 检测 freeze 状态变化（用于存活时长统计）
-		bool IsInFreeze = ClientData.m_FreezeEnd != 0;
-
-		if(!IsInFreeze && !Stats.m_IsAlive)
-		{
-			// 刚解冻，开始计时
-			Stats.m_IsAlive = true;
-			Stats.m_CurrentAliveStart = Client()->GameTick(Dummy);
-
-			// 检查位置是否变化很大（重生了），如果是则不算被救醒
-			float Dist = 0.0f;
-			if(Stats.m_FreezeX != 0.0f || Stats.m_FreezeY != 0.0f)
-			{
-				float Dx = CurrentX - Stats.m_FreezeX;
-				float Dy = CurrentY - Stats.m_FreezeY;
-				Dist = std::sqrt(Dx * Dx + Dy * Dy);
-			}
-
-			// 如果位置变化小于200单位，说明是原地解冻，算被救醒
-			const float RespawnThreshold = 200.0f;
-			if(Dist < RespawnThreshold && (Stats.m_FreezeX != 0.0f || Stats.m_FreezeY != 0.0f))
-			{
-				Stats.m_RescueCount++;
-			}
-		}
-		else if(IsInFreeze && Stats.m_IsAlive)
-		{
-			// 刚被冻结，结束计时，落水次数+1，记录冻结位置
-			Stats.m_IsAlive = false;
-			Stats.m_FreezeCount++;
-			Stats.m_FreezeX = CurrentX;
-			Stats.m_FreezeY = CurrentY;
-			int AliveTime = Client()->GameTick(Dummy) - Stats.m_CurrentAliveStart;
-			if(AliveTime > 0)
-			{
-				Stats.m_TotalAliveTime += AliveTime;
-				Stats.m_AliveCount++;
-				if(AliveTime > Stats.m_MaxAliveTime)
-					Stats.m_MaxAliveTime = AliveTime;
-			}
-		}
-
-		// 跟踪出钩方向
-		TrackHookDirection(Dummy);
-	}
-}
-
 void CTClient::ResetGoresDrownCounts()
 {
 	m_GoresDrownTracker.Reset();
@@ -2304,34 +1141,6 @@ void CTClient::UpdateGoresDrownCounts()
 			Character.m_Active, Player.m_FreezeEnd != 0, Hooking, vec2(static_cast<float>(Character.m_Cur.m_X), static_cast<float>(Character.m_Cur.m_Y)),
 			g_Config.m_QmGoresDrownBoardIncludeTeam0 != 0);
 	}
-}
-
-void CTClient::TrackHookDirection(int Dummy)
-{
-	const int ClientId = GameClient()->m_aLocalIds[Dummy];
-	if(ClientId < 0)
-		return;
-
-	const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-	if(!Char.m_Active)
-		return;
-
-	SPlayerStats &Stats = m_aPlayerStats[Dummy];
-
-	// 检测 hook 状态
-	bool IsHooking = Char.m_Cur.m_HookState > 0;
-
-	// 检测开始出钩的瞬间
-	if(IsHooking && !Stats.m_WasHooking)
-	{
-		// 使用钩子位置相对于玩家位置来判断方向
-		if(Char.m_Cur.m_HookX < Char.m_Cur.m_X)
-			Stats.m_HookLeftCount++;
-		else if(Char.m_Cur.m_HookX > Char.m_Cur.m_X)
-			Stats.m_HookRightCount++;
-	}
-
-	Stats.m_WasHooking = IsHooking;
 }
 
 bool CTClient::IsGoresDrownBoardMode() const
@@ -3870,984 +2679,6 @@ void CTClient::UpdateGoresMapProgress()
 			m_aGoresMapProgress[Dummy] = std::clamp((StartDistanceToFinish - CurrentDistanceToFinish) / (float)StartDistanceToFinish, 0.0f, 1.0f);
 		m_aGoresMapProgressValid[Dummy] = true;
 	}
-}
-
-// ========== 收藏地图功能实现 ==========
-
-bool CTClient::IsFavoriteMap(const char *pMapName) const
-{
-	if(!pMapName || pMapName[0] == '\0')
-		return false;
-	return m_FavoriteMaps.contains(std::string(pMapName));
-}
-
-void CTClient::AddFavoriteMap(const char *pMapName)
-{
-	if(!pMapName || pMapName[0] == '\0')
-		return;
-	char aCommand[IConsole::CMDLINE_LENGTH];
-	if(!qm_tclient_map_data::FormatFavoriteCommand(pMapName, aCommand))
-	{
-		log_warn("qmclient", "Map name could not be saved as a favorite map command");
-		return;
-	}
-	m_FavoriteMaps.insert(std::string(pMapName));
-	// 启动恢复收藏会复用本方法，成功路径不打 info 避免启动期刷屏。
-	log_debug("qmclient", "Added favorite map: %s", pMapName);
-}
-
-void CTClient::RemoveFavoriteMap(const char *pMapName)
-{
-	if(!pMapName || pMapName[0] == '\0')
-		return;
-	m_FavoriteMaps.erase(std::string(pMapName));
-	log_debug("qmclient", "Removed favorite map: %s", pMapName);
-}
-
-void CTClient::ClearFavoriteMaps()
-{
-	m_FavoriteMaps.clear();
-	log_info("qmclient", "Cleared all favorite maps");
-}
-
-void CTClient::ConAddFavoriteMap(IConsole::IResult *pResult, void *pUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	pThis->AddFavoriteMap(pResult->GetString(0));
-}
-
-void CTClient::ConRemoveFavoriteMap(IConsole::IResult *pResult, void *pUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	pThis->RemoveFavoriteMap(pResult->GetString(0));
-}
-
-void CTClient::ConClearFavoriteMaps(IConsole::IResult *pResult, void *pUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	pThis->ClearFavoriteMaps();
-}
-
-void CTClient::ConfigSaveFavoriteMaps(IConfigManager *pConfigManager, void *pUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	char aBuf[IConsole::CMDLINE_LENGTH];
-	for(const auto &Map : pThis->m_FavoriteMaps)
-	{
-		if(!qm_tclient_map_data::FormatFavoriteCommand(Map.c_str(), aBuf))
-		{
-			pConfigManager->MarkSaveFailed();
-			return;
-		}
-		pConfigManager->WriteLine(aBuf);
-	}
-}
-
-// ==================== Map category cache ====================
-
-void CTClient::LoadMapCategoryCache()
-{
-	void *pFileData = nullptr;
-	unsigned FileSize = 0;
-	if(!Storage()->ReadFile(qm_tclient_map_data::CATEGORIES.m_pPath, IStorage::TYPE_SAVE, &pFileData, &FileSize))
-		return;
-
-	json_settings JsonSettings{};
-	char aError[256];
-	json_value *pJson = JsonParseEx(&JsonSettings, static_cast<json_char *>(pFileData), FileSize, aError);
-	free(pFileData);
-
-	if(pJson == nullptr)
-	{
-		log_error("qmclient", "map category cache json parse error: %s", aError);
-		return;
-	}
-
-	if(pJson->type != json_object)
-	{
-		json_value_free(pJson);
-		return;
-	}
-
-	const json_value *pMaps = json_object_get(pJson, qm_tclient_map_data::CATEGORIES.m_pKey);
-	const json_value *pMapObject = (pMaps && pMaps->type == json_object) ? pMaps : pJson;
-	if(pMapObject->type == json_object)
-	{
-		m_MapCategoryCache.clear();
-		for(unsigned i = 0; i < pMapObject->u.object.length; ++i)
-		{
-			const char *pMapName = pMapObject->u.object.values[i].name;
-			const json_value *pCategoryValue = pMapObject->u.object.values[i].value;
-			if(!pMapName || !pCategoryValue || pCategoryValue->type != json_string)
-				continue;
-			if(pMapObject == pJson && str_comp(pMapName, "version") == 0)
-				continue;
-			const char *pCategoryKey = json_string_get(pCategoryValue);
-			if(!pCategoryKey || pCategoryKey[0] == '\0')
-				continue;
-			m_MapCategoryCache.emplace(pMapName, pCategoryKey);
-		}
-	}
-
-	json_value_free(pJson);
-	m_MapCategoryCacheDirty = false;
-	m_MapCategoryCacheNextSave = 0;
-}
-
-void CTClient::SaveMapCategoryCache()
-{
-	if(!qm_tclient_map_data::Save(*Storage(), qm_tclient_map_data::CATEGORIES, m_MapCategoryCache, m_MapCategoryCacheDirty))
-	{
-		log_error("qmclient", "map category cache save failed; previous cache and pending changes retained");
-		m_MapCategoryCacheNextSave = time_get() + time_freq() * MAP_CATEGORY_CACHE_SAVE_DELAY_SEC;
-		return;
-	}
-	m_MapCategoryCacheNextSave = 0;
-}
-
-void CTClient::MaybeSaveMapCategoryCache()
-{
-	if(!m_MapCategoryCacheDirty)
-		return;
-
-	// Avoid synchronous disk writes during active gameplay frames.
-	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Menus.IsActive())
-		return;
-
-	if(m_MapCategoryCacheNextSave == 0)
-		m_MapCategoryCacheNextSave = time_get() + time_freq() * MAP_CATEGORY_CACHE_SAVE_DELAY_SEC;
-	if(time_get() >= m_MapCategoryCacheNextSave)
-		SaveMapCategoryCache();
-}
-
-const char *CTClient::GetCachedMapCategoryKey(const char *pMapName) const
-{
-	if(!pMapName || pMapName[0] == '\0')
-		return nullptr;
-	const auto It = m_MapCategoryCache.find(pMapName);
-	if(It == m_MapCategoryCache.end() || It->second.empty())
-		return nullptr;
-	return It->second.c_str();
-}
-
-void CTClient::UpdateMapCategoryCache(const char *pMapName, const char *pCategoryKey)
-{
-	if(!pMapName || pMapName[0] == '\0' || !pCategoryKey || pCategoryKey[0] == '\0')
-		return;
-
-	bool Updated = false;
-	auto It = m_MapCategoryCache.find(pMapName);
-	if(It == m_MapCategoryCache.end())
-	{
-		m_MapCategoryCache.emplace(pMapName, pCategoryKey);
-		Updated = true;
-	}
-	else if(It->second != pCategoryKey)
-	{
-		It->second = pCategoryKey;
-		Updated = true;
-	}
-
-	if(Updated && !m_MapCategoryCacheDirty)
-	{
-		m_MapCategoryCacheDirty = true;
-		m_MapCategoryCacheNextSave = time_get() + time_freq() * MAP_CATEGORY_CACHE_SAVE_DELAY_SEC;
-	}
-}
-
-void CTClient::LoadMapNotes()
-{
-	void *pFileData = nullptr;
-	unsigned FileSize = 0;
-	if(!Storage()->ReadFile(qm_tclient_map_data::NOTES.m_pPath, IStorage::TYPE_SAVE, &pFileData, &FileSize))
-		return;
-
-	json_settings JsonSettings{};
-	char aError[256];
-	json_value *pJson = JsonParseEx(&JsonSettings, static_cast<json_char *>(pFileData), FileSize, aError);
-	free(pFileData);
-
-	if(pJson == nullptr)
-	{
-		log_error("qmclient", "map notes json parse error: %s", aError);
-		return;
-	}
-
-	if(pJson->type != json_object)
-	{
-		json_value_free(pJson);
-		return;
-	}
-
-	const json_value *pNotes = json_object_get(pJson, qm_tclient_map_data::NOTES.m_pKey);
-	const json_value *pNotesObject = (pNotes && pNotes->type == json_object) ? pNotes : pJson;
-	if(pNotesObject->type == json_object)
-	{
-		m_MapNotes.clear();
-		for(unsigned i = 0; i < pNotesObject->u.object.length; ++i)
-		{
-			const char *pMapName = pNotesObject->u.object.values[i].name;
-			const json_value *pNoteValue = pNotesObject->u.object.values[i].value;
-			if(!pMapName || !pNoteValue || pNoteValue->type != json_string)
-				continue;
-			if(pNotesObject == pJson && str_comp(pMapName, "version") == 0)
-				continue;
-			const char *pNote = json_string_get(pNoteValue);
-			if(!pNote || pNote[0] == '\0')
-				continue;
-			m_MapNotes.emplace(pMapName, pNote);
-		}
-	}
-
-	json_value_free(pJson);
-	m_MapNotesDirty = false;
-	m_MapNotesNextSave = 0;
-}
-
-void CTClient::SaveMapNotes()
-{
-	if(!qm_tclient_map_data::Save(*Storage(), qm_tclient_map_data::NOTES, m_MapNotes, m_MapNotesDirty))
-	{
-		log_error("qmclient", "map notes save failed; previous notes and pending changes retained");
-		m_MapNotesNextSave = time_get() + time_freq() * MAP_NOTES_SAVE_DELAY_SEC;
-		return;
-	}
-	m_MapNotesNextSave = 0;
-}
-
-void CTClient::MaybeSaveMapNotes()
-{
-	if(!m_MapNotesDirty)
-		return;
-
-	// Avoid synchronous disk writes during active gameplay frames.
-	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Menus.IsActive())
-		return;
-
-	if(m_MapNotesNextSave == 0)
-		m_MapNotesNextSave = time_get() + time_freq() * MAP_NOTES_SAVE_DELAY_SEC;
-	if(time_get() >= m_MapNotesNextSave)
-		SaveMapNotes();
-}
-
-const char *CTClient::GetMapNote(const char *pMapName) const
-{
-	if(!pMapName || pMapName[0] == '\0')
-		return nullptr;
-	const auto It = m_MapNotes.find(pMapName);
-	if(It == m_MapNotes.end() || It->second.empty())
-		return nullptr;
-	return It->second.c_str();
-}
-
-void CTClient::SetMapNote(const char *pMapName, const char *pNote)
-{
-	if(!pMapName || pMapName[0] == '\0')
-		return;
-
-	bool Updated = false;
-	const bool HasNote = pNote && pNote[0] != '\0';
-	auto It = m_MapNotes.find(pMapName);
-	if(!HasNote)
-	{
-		if(It != m_MapNotes.end())
-		{
-			m_MapNotes.erase(It);
-			Updated = true;
-		}
-	}
-	else if(It == m_MapNotes.end())
-	{
-		m_MapNotes.emplace(pMapName, pNote);
-		Updated = true;
-	}
-	else if(It->second != pNote)
-	{
-		It->second = pNote;
-		Updated = true;
-	}
-
-	if(Updated && !m_MapNotesDirty)
-	{
-		m_MapNotesDirty = true;
-		m_MapNotesNextSave = time_get() + time_freq() * MAP_NOTES_SAVE_DELAY_SEC;
-	}
-}
-
-void CTClient::LoadMapHistory()
-{
-	char aError[256] = "";
-	switch(qm_map_history_storage::Load(Storage(), m_MapHistory, g_Config.m_QmAutoSaveHistoryCount, m_MapHistoryDirty, aError, sizeof(aError)))
-	{
-	case qm_map_history_storage::ELoadResult::READ_FAILED:
-		log_error("qmclient", "map history read failed; previous history retained");
-		break;
-	case qm_map_history_storage::ELoadResult::PARSE_FAILED:
-		log_error("qmclient", "map history json parse error: %s", aError);
-		break;
-	default:
-		break;
-	}
-}
-
-void CTClient::SaveMapHistory()
-{
-	if(!qm_map_history_storage::Save(Storage(), m_MapHistory, m_MapHistoryDirty))
-		log_error("qmclient", "map history save failed; previous history and pending changes retained");
-}
-void CTClient::MarkMapHistoryDirty()
-{
-	const size_t OldSize = m_MapHistory.Size();
-	m_MapHistory.ApplyLimit(g_Config.m_QmAutoSaveHistoryCount);
-	m_MapHistoryDirty = true;
-	if(m_MapHistory.Size() != OldSize)
-		log_info("qmclient", "Trimmed map history to %d entries", g_Config.m_QmAutoSaveHistoryCount);
-}
-
-bool CTClient::TryCurrentMapHistoryId(std::string &Output) const
-{
-	const char *pMapName = Client()->GetCurrentMap();
-	const char *pMapPath = pMapName && pMapName[0] ? Client()->GetCurrentMapPath() : nullptr;
-	return QmMapHistory::TrySessionMapId(pMapName, pMapPath, Output);
-}
-
-int64_t CTClient::CurrentMapHistoryPlayTimeMs() const
-{
-	if(!m_MapHistorySession.Active() || m_MapHistorySession.StartTime() <= 0)
-		return 0;
-	const int64_t Elapsed = time_get() - m_MapHistorySession.StartTime();
-	if(Elapsed <= 0)
-		return 0;
-	// 时间源固定为纳秒，先约去换算因子，避免长期会话先乘1000溢出。
-	return Elapsed / (time_freq() / 1000);
-}
-
-void CTClient::TouchMapHistoryPlayTime()
-{
-	if(!m_MapHistorySession.Active() || m_MapHistorySession.MapId().empty())
-		return;
-	m_MapHistory.UpdatePlayTime(m_MapHistorySession.MapId(), CurrentMapHistoryPlayTimeMs());
-}
-
-void CTClient::EndMapHistorySession(bool SaveNow)
-{
-	if(!m_MapHistorySession.Active())
-		return;
-	TouchMapHistoryPlayTime();
-	m_MapHistorySession.Reset();
-	MarkMapHistoryDirty();
-	if(SaveNow)
-		SaveMapHistory();
-}
-
-void CTClient::UpdateMapHistorySession()
-{
-	if(g_Config.m_QmAutoSaveHistoryCount <= 0 || Client()->State() != IClient::STATE_ONLINE)
-	{
-		EndMapHistorySession(true);
-		return;
-	}
-
-	const char *pMapName = Client()->GetCurrentMap();
-	if(!pMapName || !pMapName[0])
-	{
-		EndMapHistorySession(true);
-		return;
-	}
-	const char *pMapPath = Client()->GetCurrentMapPath();
-	const auto Current = QmMapHistory::SessionMapIdView(pMapName, pMapPath);
-	if(!m_MapHistorySuppressedMapId.empty() && Current.Matches(m_MapHistorySuppressedMapId))
-		return;
-	if(m_MapHistorySession.Active() && Current.Matches(m_MapHistorySession.MapId()))
-	{
-		if(!m_MapHistorySuppressedMapId.empty())
-			m_MapHistorySuppressedMapId.clear();
-		TouchMapHistoryPlayTime();
-		return;
-	}
-
-	std::string MapId;
-	if(!QmMapHistory::TrySessionMapId(pMapName, pMapPath, MapId))
-	{
-		EndMapHistorySession(true);
-		return;
-	}
-	m_MapHistorySuppressedMapId.clear();
-	EndMapHistorySession(true);
-
-	char aDate[32];
-	str_timestamp_format(aDate, sizeof(aDate), "%Y-%m-%d");
-	if(m_MapHistorySession.TryStart(m_MapHistory, pMapName, std::move(MapId), time_timestamp(), aDate, []() noexcept { return time_get(); }))
-		MarkMapHistoryDirty();
-}
-
-void CTClient::HandleMapHistoryDeath(int ClientId)
-{
-	if(g_Config.m_QmAutoSaveHistoryCount <= 0 || !m_MapHistorySession.Active() || ClientId < 0)
-		return;
-
-	const bool OwnMain = ClientId == GameClient()->m_aLocalIds[0];
-	const bool OwnDummy = Client()->DummyConnected() && ClientId == GameClient()->m_aLocalIds[1];
-	if(!OwnMain && !OwnDummy)
-		return;
-
-	if(m_MapHistory.AddDeath(m_MapHistorySession.MapId()))
-		MarkMapHistoryDirty();
-}
-
-void CTClient::HandleMapHistoryTeamDeath(int Team)
-{
-	if(g_Config.m_QmAutoSaveHistoryCount <= 0 || !m_MapHistorySession.Active())
-		return;
-
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		if(Dummy == 1 && !Client()->DummyConnected())
-			continue;
-		const int ClientId = GameClient()->m_aLocalIds[Dummy];
-		if(ClientId >= 0 && GameClient()->m_Teams.Team(ClientId) == Team)
-		{
-			if(m_MapHistory.AddDeath(m_MapHistorySession.MapId()))
-				MarkMapHistoryDirty();
-			return;
-		}
-	}
-}
-
-void CTClient::HandleMapHistoryFinish(int ClientId, int FinishTimeMs)
-{
-	if(g_Config.m_QmAutoSaveHistoryCount <= 0 || !m_MapHistorySession.Active() || ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return;
-
-	bool OwnFinish = false;
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		if(Dummy == 1 && !Client()->DummyConnected())
-			continue;
-		const int LocalId = GameClient()->m_aLocalIds[Dummy];
-		if(LocalId < 0)
-			continue;
-		if(ClientId == LocalId)
-		{
-			OwnFinish = true;
-			break;
-		}
-		const int LocalTeam = GameClient()->m_Teams.Team(LocalId);
-		if(GameClient()->m_GameInfo.m_DDRaceTeam && LocalTeam > TEAM_FLOCK && GameClient()->m_Teams.Team(ClientId) == LocalTeam)
-		{
-			OwnFinish = true;
-			break;
-		}
-	}
-
-	if(!OwnFinish)
-		return;
-
-	m_MapHistory.MarkFinished(m_MapHistorySession.MapId(), FinishTimeMs, CurrentMapHistoryPlayTimeMs());
-	MarkMapHistoryDirty();
-	SaveMapHistory();
-}
-
-void CTClient::RemoveMapHistoryRecord(const char *pMapId)
-{
-	if(pMapId == nullptr || pMapId[0] == '\0')
-		return;
-	std::string CurrentMapId;
-	if(Client()->State() == IClient::STATE_ONLINE && !TryCurrentMapHistoryId(CurrentMapId))
-		return;
-	// pMapId可能借用待删除的记录，删除后不再读取它。
-	const bool SuppressCurrent = !CurrentMapId.empty() && CurrentMapId == pMapId;
-	const bool EndSession = m_MapHistorySession.MapId() == pMapId;
-	if(m_MapHistory.Remove(pMapId))
-	{
-		if(SuppressCurrent)
-			m_MapHistorySuppressedMapId.swap(CurrentMapId);
-		if(EndSession)
-			m_MapHistorySession.Reset();
-		m_MapHistoryDirty = true;
-		SaveMapHistory();
-	}
-}
-
-void CTClient::ClearFinishedMapHistory()
-{
-	if(m_MapHistory.ClearFinished() > 0)
-	{
-		m_MapHistoryDirty = true;
-		SaveMapHistory();
-	}
-}
-
-void CTClient::ClearAllMapHistory()
-{
-	std::string SuppressedMapId;
-	if(Client()->State() == IClient::STATE_ONLINE && !TryCurrentMapHistoryId(SuppressedMapId))
-		return;
-	m_MapHistory.Clear();
-	m_MapHistorySession.Reset();
-	m_MapHistorySuppressedMapId.swap(SuppressedMapId);
-	m_MapHistoryDirty = true;
-	SaveMapHistory();
-}
-
-bool CTClient::LoadLocalSaveEntries(std::vector<SLocalSaveEntry> &vEntries, bool *pFileExists) const
-{
-	if(pFileExists)
-		*pFileExists = false;
-	vEntries.clear();
-	IOHANDLE File = Storage()->OpenFile(SAVES_FILE, IOFLAG_READ, IStorage::TYPE_SAVE);
-	if(!File)
-		return false;
-	if(pFileExists)
-		*pFileExists = true;
-	std::unique_ptr<char, decltype(&free)> pContent(io_read_all_str(File), free);
-	io_close(File);
-	if(!pContent)
-		return false;
-	vEntries = QmLocalSaves::ParseEntries(pContent.get());
-	return true;
-}
-
-bool CTClient::RemoveLocalSaveByCode(const char *pMap, const char *pCode)
-{
-	try
-	{
-		IOHANDLE File = Storage()->OpenFile(SAVES_FILE, IOFLAG_READ, IStorage::TYPE_SAVE);
-		if(!File)
-			return false;
-		std::unique_ptr<char, decltype(&free)> pContent(io_read_all_str(File), free);
-		io_close(File);
-		if(!pContent)
-			return false;
-		const std::string_view Original(pContent.get());
-		if(Original.size() > std::numeric_limits<unsigned>::max())
-			return false;
-		std::string Updated;
-		if(!QmLocalSaves::RemoveEntries(Original, pMap, pCode, Updated))
-			return false;
-
-		// 先完整写入临时文件，再替换存档列表，避免写入中断损坏其他记录。
-		char aTempFile[IO_MAX_PATH_LENGTH];
-		str_format(aTempFile, sizeof(aTempFile), "%s.%d.%" PRId64 ".tmp", SAVES_FILE, pid(), time_get_impl());
-		File = Storage()->OpenFile(aTempFile, IOFLAG_WRITE | IOFLAG_EXCLUSIVE, IStorage::TYPE_SAVE);
-		if(!File)
-			return false;
-		const bool Written = io_write(File, Updated.data(), (unsigned)Updated.size()) == Updated.size() && io_flush(File) == 0 && io_error(File) == 0;
-		const int CloseResult = io_close(File);
-		if(!Written || CloseResult != 0)
-		{
-			Storage()->RemoveFile(aTempFile, IStorage::TYPE_SAVE);
-			return false;
-		}
-		char aBackupFile[IO_MAX_PATH_LENGTH];
-		if(IStorage::ReplaceFileSafely(Storage(), aTempFile, SAVES_FILE, aBackupFile, sizeof(aBackupFile)))
-			return true;
-
-		// 替换失败时保留临时文件与备份，便于恢复其他存档记录。
-		log_error("saves", "Failed to replace saves file; remaining records are in %s, backup %s", aTempFile, aBackupFile);
-		return false;
-	}
-	catch(...)
-	{
-		return false;
-	}
-}
-
-QmLocalSaves::CRestore::SWorld CTClient::LocalSaveWorld() const
-{
-	QmLocalSaves::CRestore::SWorld World;
-	World.m_Online = Client()->State() == IClient::STATE_ONLINE;
-	World.m_Map = Client()->GetCurrentMap();
-	World.m_DummyConnected = Client()->DummyConnected();
-	World.m_DummyConnecting = Client()->DummyConnecting() || Client()->DummyConnectingDelayed();
-	World.m_PlayersReady = World.m_DummyConnected;
-	World.m_CharactersReady = true;
-	for(int Conn = 0; Conn < 2; ++Conn)
-	{
-		const int Id = GameClient()->m_aLocalIds[Conn];
-		if(Id < 0 || Id >= MAX_CLIENTS || !GameClient()->m_aClients[Id].m_Active)
-		{
-			World.m_PlayersReady = false;
-			World.m_CharactersReady = false;
-			continue;
-		}
-		World.m_aNames[Conn] = GameClient()->m_aClients[Id].m_aName;
-		World.m_aTeams[Conn] = GameClient()->m_Teams.Team(Id);
-		World.m_CharactersReady &= GameClient()->m_Snap.m_aCharacters[Id].m_Active;
-	}
-	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-	{
-		const int Team = GameClient()->m_Teams.Team(Id);
-		if(GameClient()->m_aClients[Id].m_Active && Team >= 0 && Team < NUM_DDRACE_TEAMS)
-			++World.m_aTeamSizes[Team];
-	}
-	const CNetObj_GameInfo *pInfo = GameClient()->m_Snap.m_pGameInfoObj;
-	World.m_Racing = pInfo && !GameClient()->m_Snap.m_SpecInfo.m_Active && (pInfo->m_GameStateFlags & GAMESTATEFLAG_RACETIME);
-	return World;
-}
-
-void CTClient::TrackLocalSaveLoadCommand(int Conn, const char *pLine)
-{
-	QmLocalSaves::TrackAfterSend(m_LocalSaveConfirmation, m_LocalSaveRestore, [&] {
-		const std::string Code = QmLocalSaves::LoadCode(pLine);
-		if(Code.empty() || Client()->State() != IClient::STATE_ONLINE || Conn < 0 || Conn > 1)
-			return;
-		const int Id = GameClient()->m_aLocalIds[Conn];
-		if(Id < 0 || Id >= MAX_CLIENTS || !GameClient()->m_aClients[Id].m_Active)
-			return;
-		const int64_t Now = time_get();
-		if(m_LocalSaveConfirmation.Active() && Now > m_LocalSaveConfirmation.Request().m_Deadline)
-			m_LocalSaveConfirmation.Reset();
-		const char *pMap = Client()->GetCurrentMap();
-		std::vector<SLocalSaveEntry> vEntries;
-		LoadLocalSaveEntries(vEntries);
-		const bool KnownCode = std::any_of(vEntries.begin(), vEntries.end(), [&](const SLocalSaveEntry &Entry) {
-			return Entry.m_Code == Code && str_comp_nocase(Entry.m_Map.c_str(), pMap) == 0;
-		});
-		if(!KnownCode && !m_LocalSaveConfirmation.Active())
-			return;
-		const auto World = LocalSaveWorld();
-		const int Team = GameClient()->m_Teams.Team(Id);
-		const bool CanObserveClock = GameClient()->m_Snap.m_pGameInfoObj && GameClient()->m_Snap.m_pLocalCharacter &&
-					     World.m_aTeams[g_Config.m_ClDummy] == Team && !GameClient()->m_Snap.m_SpecInfo.m_Active;
-		m_LocalSaveConfirmation.Track({pMap, Code, Conn, Team, Client()->GameTick(Conn), World.m_Racing || !CanObserveClock, Now + 30 * time_freq()});
-		if(m_LocalSaveRestore.Active() && m_LocalSaveRestore.Entry().m_Code != Code)
-			m_LocalSaveRestore.Reset();
-	});
-}
-
-void CTClient::CompleteLocalSaveLoad(bool Success)
-{
-	if(!m_LocalSaveConfirmation.Active())
-		return;
-	const auto Request = m_LocalSaveConfirmation.TakeRequest();
-	const bool Automatic = m_LocalSaveRestore.Active();
-	m_LocalSaveRestore.Reset();
-	GameClient()->m_IslandMessages.Post(Success ? QmIslandMessages::EKind::RESTORED : QmIslandMessages::EKind::RESTORE_FAILED);
-	if(Success)
-	{
-		const bool Removed = RemoveLocalSaveByCode(Request.m_Map.c_str(), Request.m_Code.c_str());
-		GameClient()->Echo(Removed ? Localize("Save loaded; local record removed.") : Localize("Save loaded; the local record could not be removed."));
-		m_LocalSavePromptActive = false;
-		m_vLocalSaveCandidates.clear();
-	}
-	else if(Automatic)
-		GameClient()->Echo(Localize("Save restore stopped without confirming success. The local record was kept."));
-}
-
-void CTClient::HandleLocalSaveMessage(const CNetMsg_Sv_Chat *pMsg, int Conn)
-{
-	if(Client()->State() != IClient::STATE_ONLINE || Conn < 0 || Conn > 1)
-		return;
-	const int Id = GameClient()->m_aLocalIds[Conn];
-	if(Id < 0 || Id >= MAX_CLIENTS)
-		return;
-	const auto Result = m_LocalSaveConfirmation.Message(Conn, pMsg->m_ClientId, pMsg->m_pMessage, Client()->GetCurrentMap(), GameClient()->m_Teams.Team(Id), time_get());
-	if(Result != QmLocalSaves::EResult::NONE)
-		CompleteLocalSaveLoad(Result == QmLocalSaves::EResult::SUCCESS);
-}
-
-bool CTClient::TryHandleLocalSaveReply(const char *pLine)
-{
-	const auto Reply = QmLocalSaves::ParseReply(pLine);
-	if(Reply.m_Kind == QmLocalSaves::EReply::NONE)
-		return false;
-	if(Reply.m_Kind == QmLocalSaves::EReply::INVALID)
-	{
-		GameClient()->Echo(Localize("Use /qm Yes [number] to restore a save, or /qm No to dismiss."));
-		return true;
-	}
-	if(Reply.m_Kind == QmLocalSaves::EReply::NO)
-	{
-		if(m_LocalSavePromptActive || m_LocalSaveRestore.Active())
-			GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::DISMISSED);
-		m_LocalSavePromptActive = false;
-		m_LocalSaveRestore.Reset();
-		GameClient()->Echo(Localize("Save restore dismissed."));
-		return true;
-	}
-	if(m_LocalSaveRestore.Active() || m_LocalSaveConfirmation.Active())
-	{
-		GameClient()->Echo(Localize("A save is already being restored. Please wait."));
-		return true;
-	}
-	if(!m_LocalSavePromptActive || Client()->State() != IClient::STATE_ONLINE || str_comp(m_aLastLocalSaveHintMap, Client()->GetCurrentMap()) != 0)
-	{
-		GameClient()->Echo(Localize("There is no pending save restore prompt."));
-		return true;
-	}
-	if(Reply.m_Index < 1 || (size_t)Reply.m_Index > m_vLocalSaveCandidates.size())
-	{
-		GameClient()->Echo(Localize("Invalid save number. Use a number from the save list."));
-		return true;
-	}
-	const SLocalSaveEntry &Entry = m_vLocalSaveCandidates[Reply.m_Index - 1];
-	std::vector<SLocalSaveEntry> vEntries;
-	LoadLocalSaveEntries(vEntries);
-	if(std::none_of(vEntries.begin(), vEntries.end(), [&](const SLocalSaveEntry &Current) {
-		   return Current.m_Map == Entry.m_Map && Current.m_Code == Entry.m_Code && Current.m_Players == Entry.m_Players;
-	   }))
-	{
-		GameClient()->Echo(Localize("This save is no longer in the local save file."));
-		return true;
-	}
-	auto World = LocalSaveWorld();
-	if(World.m_aNames[1].empty())
-		World.m_aNames[1] = Client()->DummyName();
-	std::array<std::string, 2> Names;
-	if(!QmLocalSaves::ParseNames(Entry.m_Players, Names))
-		return true;
-	Names = QmLocalSaves::AssignNames(Names, World.m_aNames);
-	if(Client()->IsSixup() && (World.m_aNames[0] != Names[0] || (World.m_DummyConnected && World.m_aNames[1] != Names[1])))
-	{
-		GameClient()->Echo(Localize("This connection cannot change names while connected. Reconnect with the saved names first."));
-		return true;
-	}
-	if(World.m_Racing)
-	{
-		GameClient()->Echo(Localize("Finish or reset the current race before restoring a save."));
-		return true;
-	}
-	m_LocalSaveRestore.Begin(Entry, Names, time_get(), time_freq());
-	GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::RESTORING, Reply.m_Index);
-	char aMessage[512];
-	if(CQmIslandMessages::PrivateMode())
-		str_format(aMessage, sizeof(aMessage), Localize("Restoring save %d…"), Reply.m_Index);
-	else
-		str_format(aMessage, sizeof(aMessage), Localize("Restoring save %d: main '%s', dummy '%s'."), Reply.m_Index, Names[0].c_str(), Names[1].c_str());
-	GameClient()->Echo(aMessage);
-	return true;
-}
-
-void CTClient::UpdateLocalSaveRestore()
-{
-	if(!m_LocalSaveRestore.Active() && !m_LocalSaveConfirmation.Active())
-		return;
-	const int64_t Now = time_get();
-	const auto World = LocalSaveWorld();
-	if(m_LocalSaveConfirmation.Active())
-	{
-		const auto &Request = m_LocalSaveConfirmation.Request();
-		const int Id = GameClient()->m_aLocalIds[Request.m_Conn];
-		if(!World.m_Online || str_comp_nocase(World.m_Map.c_str(), Request.m_Map.c_str()) != 0 || Now > Request.m_Deadline ||
-			Id < 0 || Id >= MAX_CLIENTS || GameClient()->m_Teams.Team(Id) != Request.m_Team)
-			CompleteLocalSaveLoad(false);
-		else
-		{
-			const CNetObj_GameInfo *pInfo = GameClient()->m_Snap.m_pGameInfoObj;
-			if(pInfo && World.m_Racing && GameClient()->m_Snap.m_pLocalCharacter &&
-				m_LocalSaveConfirmation.RestoredRaceFromWarmupTimer(World.m_Map.c_str(), World.m_aTeams[g_Config.m_ClDummy], Client()->GameTick(g_Config.m_ClDummy), pInfo->m_WarmupTimer, Client()->GameTickSpeed(), Now))
-				CompleteLocalSaveLoad(true);
-		}
-	}
-
-	const auto Action = m_LocalSaveRestore.Update(World, Now, time_freq());
-	const auto &Names = m_LocalSaveRestore.Names();
-	switch(Action)
-	{
-	case QmLocalSaves::EAction::CONNECT:
-		str_copy(g_Config.m_ClDummyName, Names[1].c_str());
-		Client()->DummyConnect();
-		break;
-	case QmLocalSaves::EAction::RENAME:
-		if(Client()->IsSixup())
-		{
-			m_LocalSaveRestore.Reset();
-			GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::RESTORE_FAILED);
-			GameClient()->Echo(Localize("This connection cannot change names while connected. Reconnect with the saved names first."));
-			break;
-		}
-		if(World.m_aNames[0] != Names[0])
-		{
-			str_copy(g_Config.m_PlayerName, Names[0].c_str());
-			GameClient()->SendInfo(false);
-		}
-		if(World.m_aNames[1] != Names[1])
-		{
-			str_copy(g_Config.m_ClDummyName, Names[1].c_str());
-			GameClient()->SendDummyInfo(false);
-		}
-		break;
-	case QmLocalSaves::EAction::JOIN_MAIN:
-	case QmLocalSaves::EAction::JOIN_DUMMY:
-	{
-		char aCommand[32];
-		str_format(aCommand, sizeof(aCommand), "/team %d", m_LocalSaveRestore.Team());
-		GameClient()->m_Chat.SendChatOnConn(Action == QmLocalSaves::EAction::JOIN_MAIN ? IClient::CONN_MAIN : IClient::CONN_DUMMY, 0, aCommand);
-		break;
-	}
-	case QmLocalSaves::EAction::INVITE:
-	{
-		// 邀请分身可兼容用户已有的自动锁队设置。
-		const std::string Command = "/invite " + QmLocalSaves::QuotedArgument(Names[1]);
-		GameClient()->m_Chat.SendChatOnConn(IClient::CONN_MAIN, 0, Command.c_str());
-		break;
-	}
-	case QmLocalSaves::EAction::LOAD:
-	{
-		const std::string Command = QmLocalSaves::LoadCommand(m_LocalSaveRestore.Entry().m_Code);
-		GameClient()->m_Chat.SendChatOnConn(IClient::CONN_MAIN, 0, Command.c_str());
-		break;
-	}
-	case QmLocalSaves::EAction::FAILED:
-		m_LocalSaveRestore.Reset();
-		GameClient()->m_IslandMessages.Post(QmIslandMessages::EKind::RESTORE_FAILED);
-		GameClient()->Echo(Localize("Save restore stopped: connection, names or team were not ready. The local record was kept."));
-		break;
-	case QmLocalSaves::EAction::WAIT:
-		break;
-	}
-}
-
-void CTClient::MaybeShowLocalSaveJoinHint()
-{
-	if(Client()->State() != IClient::STATE_ONLINE || GameClient()->m_aLocalIds[0] < 0)
-		return;
-
-	const char *pCurrentMap = Client()->GetCurrentMap();
-	if(!pCurrentMap || pCurrentMap[0] == '\0')
-		return;
-	if(str_comp(m_aLastLocalSaveHintMap, pCurrentMap) == 0)
-		return;
-
-	std::vector<SLocalSaveEntry> vEntries;
-	bool FileExists = false;
-	if(!LoadLocalSaveEntries(vEntries, &FileExists))
-	{
-		str_copy(m_aLastLocalSaveHintMap, pCurrentMap, sizeof(m_aLastLocalSaveHintMap));
-		return;
-	}
-
-	std::vector<const SLocalSaveEntry *> vMatchedEntries;
-	for(const SLocalSaveEntry &Entry : vEntries)
-	{
-		if(!Entry.m_Map.empty() && str_comp_nocase(Entry.m_Map.c_str(), pCurrentMap) == 0)
-			vMatchedEntries.push_back(&Entry);
-	}
-
-	if(vMatchedEntries.empty())
-	{
-		str_copy(m_aLastLocalSaveHintMap, pCurrentMap, sizeof(m_aLastLocalSaveHintMap));
-		return;
-	}
-
-	char aMessage[1024];
-	str_format(aMessage, sizeof(aMessage), Localize("- You have %d saves on this map!"), (int)vMatchedEntries.size());
-	GameClient()->Echo(aMessage);
-
-	const bool Private = CQmIslandMessages::PrivateMode();
-	if(!Private)
-	{
-		std::string PlayersLine = Localize("- Save owners in order:");
-		std::string CodesLine = Localize("- Save codes in order:");
-		const int DisplayCount = std::min((int)vMatchedEntries.size(), LOCAL_SAVE_JOIN_HINT_MAX_ITEMS);
-		for(int EntryIndex = 0; EntryIndex < DisplayCount; ++EntryIndex)
-		{
-			const SLocalSaveEntry *pEntry = vMatchedEntries[EntryIndex];
-			if(EntryIndex > 0)
-			{
-				PlayersLine += ",";
-				CodesLine += ",";
-			}
-			PlayersLine += pEntry->m_Players.empty() ? Localize("Unknown") : pEntry->m_Players;
-			CodesLine += pEntry->m_Code.empty() ? Localize("No code") : pEntry->m_Code;
-		}
-		if(DisplayCount < (int)vMatchedEntries.size())
-		{
-			PlayersLine += ",...";
-			CodesLine += ",...";
-		}
-		GameClient()->Echo(PlayersLine.c_str());
-		GameClient()->Echo(CodesLine.c_str());
-	}
-
-	m_vLocalSaveCandidates = QmLocalSaves::Candidates(vEntries, pCurrentMap);
-	m_LocalSavePromptActive = !m_vLocalSaveCandidates.empty();
-	GameClient()->m_IslandMessages.Post(m_LocalSavePromptActive ? QmIslandMessages::EKind::RESTORABLE : QmIslandMessages::EKind::MAP_SAVES, (int)vMatchedEntries.size());
-	if(m_LocalSavePromptActive)
-	{
-		auto World = LocalSaveWorld();
-		if(World.m_aNames[1].empty())
-			World.m_aNames[1] = Client()->DummyName();
-		GameClient()->Echo(Localize("Restore a two-player save? /qm Yes uses the newest; /qm Yes number selects another. /qm No dismisses."));
-		for(size_t Index = 0; Index < m_vLocalSaveCandidates.size(); ++Index)
-		{
-			const auto &Entry = m_vLocalSaveCandidates[Index];
-			if(Private)
-			{
-				str_format(aMessage, sizeof(aMessage), "%d. %s", (int)Index + 1, Entry.m_Time.c_str());
-				GameClient()->Echo(aMessage);
-				continue;
-			}
-			std::array<std::string, 2> Names;
-			QmLocalSaves::ParseNames(Entry.m_Players, Names);
-			Names = QmLocalSaves::AssignNames(Names, World.m_aNames);
-			str_format(aMessage, sizeof(aMessage), Localize("%d. %s | main: %s | dummy: %s"), (int)Index + 1, Entry.m_Time.c_str(), Names[0].c_str(), Names[1].c_str());
-			GameClient()->Echo(aMessage);
-		}
-	}
-
-	str_copy(m_aLastLocalSaveHintMap, pCurrentMap, sizeof(m_aLastLocalSaveHintMap));
-}
-
-void CTClient::ConBindEditor(IConsole::IResult *pResult, void *pUserData)
-{
-	(void)pResult;
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	pThis->GameClient()->m_Menus.OpenBindEditorWorkspace();
-}
-
-void CTClient::ConSaveList(IConsole::IResult *pResult, void *pUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	// 如果用户指定了地图名，使用指定的；否则使用当前地图
-	const char *pFilterMap = pResult->NumArguments() > 0 ? pResult->GetString(0) : pThis->Client()->GetCurrentMap();
-
-	std::vector<SLocalSaveEntry> vEntries;
-	bool FileExists = false;
-	if(!pThis->LoadLocalSaveEntries(vEntries, &FileExists))
-	{
-		pThis->GameClient()->Echo(FileExists ? Localize("Failed to read saves file") : Localize("No local saves file found (ddnet-saves.txt)"));
-		return;
-	}
-
-	int Count = 0;
-
-	// 显示标题
-	char aTitle[256];
-	if(pFilterMap && pFilterMap[0] != '\0')
-		str_format(aTitle, sizeof(aTitle), Localize("=== Saves for '%s' ==="), pFilterMap);
-	else
-		str_copy(aTitle, Localize("=== All Local Saves ==="));
-	pThis->GameClient()->Echo(aTitle);
-
-	const bool Private = CQmIslandMessages::PrivateMode();
-	for(const SLocalSaveEntry &Entry : vEntries)
-	{
-		// 过滤地图
-		if(pFilterMap && pFilterMap[0] != '\0')
-		{
-			// 精确匹配地图名（不区分大小写）
-			if(str_comp_nocase(Entry.m_Map.c_str(), pFilterMap) != 0)
-				continue;
-		}
-
-		// 输出格式: [玩家名] 密码 (地图: xxx, 保存时间: xxx)
-		char aOutput[512];
-		const char *pPlayers = Entry.m_Players.empty() ? Localize("Unknown") : Entry.m_Players.c_str();
-		const char *pCode = Entry.m_Code.empty() ? Localize("No code") : Entry.m_Code.c_str();
-		str_format(aOutput, sizeof(aOutput), Localize("[%s] %s (Map: %s, Time: %s)"),
-			Private ? "***" : pPlayers,
-			Private ? "***" : pCode,
-			Entry.m_Map.empty() ? Localize("Unknown") : Entry.m_Map.c_str(),
-			Entry.m_Time.empty() ? Localize("Unknown") : Entry.m_Time.c_str());
-		pThis->GameClient()->Echo(aOutput);
-		Count++;
-	}
-
-	char aCountMsg[128];
-	str_format(aCountMsg, sizeof(aCountMsg), Localize("Total: %d save(s)"), Count);
-	pThis->GameClient()->Echo(aCountMsg);
 }
 
 // ========== 复读功能 ==========

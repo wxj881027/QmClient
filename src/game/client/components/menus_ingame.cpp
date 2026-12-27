@@ -1877,7 +1877,7 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 
 	// 收藏状态先读出来：开关按新排版画在右列地图备注下方。
 	const TRISTATE IsFavorite = Favorites()->IsFavorite(CurrentServerInfo.m_aAddresses, CurrentServerInfo.m_NumAddresses);
-	const bool IsMapFavorite = GameClient()->m_TClient.IsFavoriteMap(CurrentServerInfo.m_aMap);
+	const bool IsMapFavorite = GameClient()->m_QmMapLibrary.IsFavoriteMap(CurrentServerInfo.m_aMap);
 
 	if(!m_MenuTextPlanCollecting)
 		Ui()->ClipDisable();
@@ -1987,7 +1987,7 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 		static char s_aMapNoteInputMap[MAX_MAP_LENGTH] = "";
 		if(str_comp(s_aMapNoteInputMap, CurrentServerInfo.m_aMap) != 0)
 		{
-			const char *pNote = GameClient()->m_TClient.GetMapNote(CurrentServerInfo.m_aMap);
+			const char *pNote = GameClient()->m_QmMapLibrary.GetMapNote(CurrentServerInfo.m_aMap);
 			s_MapNoteInput.Set(pNote ? pNote : "");
 			str_copy(s_aMapNoteInputMap, CurrentServerInfo.m_aMap);
 		}
@@ -2007,7 +2007,7 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 		MapNoteInputOptions.m_FontSize = FontSizeBody * 0.85f;
 		MapNoteInputOptions.m_Clearable = true;
 		if(ui_widget::InputField(ServerInfoTextInputCtx, &s_MapNoteInput, NoteInput, MapNoteInputOptions).m_Changed)
-			GameClient()->m_TClient.SetMapNote(CurrentServerInfo.m_aMap, s_MapNoteInput.GetString());
+			GameClient()->m_QmMapLibrary.SetMapNote(CurrentServerInfo.m_aMap, s_MapNoteInput.GetString());
 	}
 
 	// 收藏开关排在右列地图备注下方，排版与其它字段完全一致：
@@ -2044,9 +2044,9 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 		if(DoFavoriteToggle("ingame-server-info-favorite-map", Localize("Favorite map"), &s_AddFavMapButton, IsMapFavorite))
 		{
 			if(IsMapFavorite)
-				GameClient()->m_TClient.RemoveFavoriteMap(CurrentServerInfo.m_aMap);
+				GameClient()->m_QmMapLibrary.RemoveFavoriteMap(CurrentServerInfo.m_aMap);
 			else
-				GameClient()->m_TClient.AddFavoriteMap(CurrentServerInfo.m_aMap);
+				GameClient()->m_QmMapLibrary.AddFavoriteMap(CurrentServerInfo.m_aMap);
 		}
 	}
 
@@ -2311,13 +2311,13 @@ void CMenus::RenderUnfinishedMaps(CUIRect MainView)
 		if(Ui()->HotItem() == &s_PickedCopyId)
 			GameClient()->m_Tooltips.DoToolTip(&s_PickedCopyId, &RowLabel, Localize("Click to copy map name"));
 
-		const bool IsFavorite = GameClient()->m_TClient.IsFavoriteMap(s_aPickedMap);
+		const bool IsFavorite = GameClient()->m_QmMapLibrary.IsFavoriteMap(s_aPickedMap);
 		if(DoIngameMenuCheckBox(PAGE_CALLVOTE, "ingame-unfinished-favorite-map", &s_PickedFavButton, Localize("Favorite map"), IsFavorite, &RowFav))
 		{
 			if(IsFavorite)
-				GameClient()->m_TClient.RemoveFavoriteMap(s_aPickedMap);
+				GameClient()->m_QmMapLibrary.RemoveFavoriteMap(s_aPickedMap);
 			else
-				GameClient()->m_TClient.AddFavoriteMap(s_aPickedMap);
+				GameClient()->m_QmMapLibrary.AddFavoriteMap(s_aPickedMap);
 		}
 	}
 
