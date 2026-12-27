@@ -83,39 +83,77 @@ namespace
 		}
 		bool Draw(bool Title) { return Title ? DrawTitle() : DrawIcon(); }
 
+		void PrepareNativeProbe(bool Title)
+		{
+			if(Title)
+			{
+				// UI 重置会清掉图标容器，标题的即时句柄则能跨帧复用。让一次提交失败，
+				// 帧末回收待删除的容器，下一帧重新申请句柄，同时保留已预热的字形。
+				PrepareCallerState();
+				m_PreviewGraphics.m_NextFailure = CPiePreviewGraphics::EFailure::ALLOCATION;
+				ASSERT_FALSE(DrawTitle());
+				ASSERT_EQ(m_PreviewGraphics.m_NextFailure, CPiePreviewGraphics::EFailure::NONE);
+				ExpectCallerState();
+				m_Ui.TextRender()->QmTextFrameEnd();
+			}
+			m_Ui.OnElementsReset();
+			PrepareCallerState();
+		}
+
 		void CheckNativeFailures(bool Title)
 		{
 			// 原生钩子只观察生产分配，设备替身的记账容器不参与故障矩阵。
 			m_PreviewGraphics.m_RecordText = false;
 			m_PreviewGraphics.m_ValidateLifecycle = false;
 			PrepareCallerState();
+			const auto InitialQuads = m_PreviewGraphics.m_Quads;
 			ASSERT_TRUE(Draw(Title));
-			m_Ui.OnElementsReset();
-			PrepareCallerState();
+			const auto LabelQuads = m_PreviewGraphics.m_Quads - InitialQuads;
+			ASSERT_GT(LabelQuads, 0u);
+			const auto CountDraw = [&](size_t &Attempts) {
+				const int Calls = m_PreviewGraphics.m_TextDrawCalls;
+				const auto Quads = m_PreviewGraphics.m_Quads;
+				bool Completed = false;
+				{
+					CPredictionAllocationFailure Count(std::numeric_limits<size_t>::max());
+					Completed = Draw(Title);
+					Attempts = Count.Attempts();
+				}
+				ASSERT_TRUE(Completed);
+				ASSERT_EQ(m_PreviewGraphics.m_TextDrawCalls, Calls + 1);
+				ASSERT_EQ(m_PreviewGraphics.m_Quads - Quads, LabelQuads);
+				ExpectCallerState(Title);
+			};
+
+			ASSERT_NO_FATAL_FAILURE(PrepareNativeProbe(Title));
 			size_t Allocations = 0;
-			bool Completed = false;
-			{
-				CPredictionAllocationFailure Count(std::numeric_limits<size_t>::max());
-				Completed = Draw(Title);
-				Allocations = Count.Attempts();
-			}
-			ASSERT_TRUE(Completed);
+			ASSERT_NO_FATAL_FAILURE(CountDraw(Allocations));
 			ASSERT_GT(Allocations, 0u);
 			ASSERT_LE(Allocations, 4096u);
-			ExpectCallerState(Title);
+			if(Title)
+			{
+				m_Ui.TextRender()->QmTextFrameEnd();
+				m_Ui.OnElementsReset();
+				PrepareCallerState();
+				size_t ReusedAllocations = 0;
+				ASSERT_NO_FATAL_FAILURE(CountDraw(ReusedAllocations));
+				EXPECT_LT(ReusedAllocations, Allocations);
+			}
 			size_t Skipped = 0;
 			for(size_t Budget = 0; Budget < Allocations; ++Budget)
 			{
 				SCOPED_TRACE(Budget);
 				m_Ui.TextRender()->QmTextFrameEnd();
-				m_Ui.OnElementsReset();
-				PrepareCallerState();
+				ASSERT_NO_FATAL_FAILURE(PrepareNativeProbe(Title));
+				bool Completed = false;
 				bool Triggered = false;
 				{
 					CPredictionAllocationFailure Fault(Budget);
 					Completed = Draw(Title);
 					Triggered = Fault.Triggered();
 				}
+				if(Title)
+					EXPECT_TRUE(Triggered);
 				if(Triggered && !Completed)
 					++Skipped;
 				ExpectCallerState(Title && Completed);
@@ -123,8 +161,10 @@ namespace
 				m_Ui.OnElementsReset();
 				PrepareCallerState();
 				const int Calls = m_PreviewGraphics.m_TextDrawCalls;
+				const auto Quads = m_PreviewGraphics.m_Quads;
 				ASSERT_TRUE(Draw(Title));
-				EXPECT_GT(m_PreviewGraphics.m_TextDrawCalls, Calls);
+				EXPECT_EQ(m_PreviewGraphics.m_TextDrawCalls, Calls + 1);
+				EXPECT_EQ(m_PreviewGraphics.m_Quads - Quads, LabelQuads);
 				ExpectCallerState(Title);
 			}
 			EXPECT_GT(Skipped, 0u);

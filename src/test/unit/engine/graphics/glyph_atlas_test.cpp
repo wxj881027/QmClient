@@ -93,8 +93,10 @@ TEST(GlyphAtlas, EveryAllocationFailureBeforeSplitPreservesOriginalFreeSection)
 			++FailureCount;
 			EXPECT_EQ(X, -1);
 			EXPECT_EQ(Y, -1);
+			EXPECT_EQ(Atlas.FreeArea(), 64u * 64u);
 			// 整块仍可取出，不能只剩下已经切出的部分。
 			ASSERT_TRUE(Atlas.Add(64, 64, X, Y));
+			EXPECT_EQ(Atlas.FreeArea(), 0u);
 			EXPECT_EQ(X, 0);
 			EXPECT_EQ(Y, 0);
 			EXPECT_FALSE(Atlas.Add(8, 8, X, Y));
@@ -117,7 +119,9 @@ TEST(GlyphAtlas, AllocationFailureWhileSplittingMappedSectionPreservesThatSectio
 	EXPECT_THROW(Atlas.Add(32, 16, X, Y), std::bad_alloc);
 	EXPECT_EQ(X, -1);
 	EXPECT_EQ(Y, -1);
+	EXPECT_EQ(Atlas.FreeArea(), 32u * 48u);
 	ASSERT_TRUE(Atlas.Add(32, 48, X, Y));
+	EXPECT_EQ(Atlas.FreeArea(), 0u);
 	EXPECT_EQ(X, 32);
 	EXPECT_EQ(Y, 16);
 }
@@ -193,6 +197,7 @@ TEST(GlyphAtlas, ClearDiscardsPreviousAllocationsAndSize)
 	ASSERT_TRUE(Atlas.Add(32, 64, X, Y));
 	ASSERT_TRUE(Atlas.Add(32, 16, X, Y));
 	Atlas.Clear(128);
+	EXPECT_EQ(Atlas.FreeArea(), 128u * 128u);
 	ASSERT_TRUE(Atlas.Add(128, 128, X, Y));
 	EXPECT_EQ(X, 0);
 	EXPECT_EQ(Y, 0);
@@ -212,6 +217,69 @@ TEST(GlyphAtlas, FreeAreaTracksLargeAndMappedFreeSections)
 	EXPECT_EQ(Atlas.FreeArea(), 32u * 56u);
 	ASSERT_TRUE(Atlas.Add(32, 56, X, Y));
 	EXPECT_EQ(Atlas.FreeArea(), 0u);
+}
+
+TEST(GlyphAtlas, FreeAreaExcludesStripsTooNarrowToReuse)
+{
+	CGlyphAtlas<> Atlas;
+	int X = -1, Y = -1;
+	Atlas.Clear(64);
+	ASSERT_TRUE(Atlas.Add(63, 52, X, Y));
+	EXPECT_EQ(Atlas.FreeArea(), 64u * 12u);
+	ASSERT_TRUE(Atlas.Add(61, 12, X, Y));
+	EXPECT_EQ(Atlas.FreeArea(), 0u);
+
+	Atlas.Clear(64);
+	ASSERT_TRUE(Atlas.Add(52, 63, X, Y));
+	EXPECT_EQ(Atlas.FreeArea(), 12u * 64u);
+	ASSERT_TRUE(Atlas.Add(12, 61, X, Y));
+	EXPECT_EQ(Atlas.FreeArea(), 0u);
+}
+
+TEST(GlyphAtlas, GrowingCopyPreservesBothCutsAndLeavesOriginalUnchanged)
+{
+	CGlyphAtlas<> Atlas;
+	Atlas.Clear(64);
+	int X = -1, Y = -1;
+	ASSERT_TRUE(Atlas.Add(16, 16, X, Y));
+	constexpr size_t Remaining = 64u * 64u - 16u * 16u;
+	EXPECT_EQ(Atlas.FreeArea(), Remaining);
+	auto Grown = Atlas;
+	Grown.IncreaseDimension(128);
+	EXPECT_EQ(Grown.FreeArea(), Remaining + 3u * 64u * 64u);
+	ASSERT_TRUE(Grown.Add(48, 16, X, Y));
+	EXPECT_EQ(Grown.FreeArea(), 64u * 48u + 3u * 64u * 64u);
+	EXPECT_EQ(Atlas.FreeArea(), Remaining);
+}
+
+TEST(GlyphAtlas, FailedGrowthPreservesFreeAreaForRetry)
+{
+	bool Retried = false;
+	for(int FailAfter = 0; FailAfter < 4; ++FailAfter)
+	{
+		SCOPED_TRACE(FailAfter);
+		CFailingMemory Memory;
+		CGlyphAtlas<CFailingAllocator<std::byte>> Atlas{CFailingAllocator<std::byte>(&Memory)};
+		Atlas.Clear(64);
+		int X = -1, Y = -1;
+		ASSERT_TRUE(Atlas.Add(63, 52, X, Y));
+		Memory.FailAfter(FailAfter);
+		try
+		{
+			Atlas.IncreaseDimension(128);
+		}
+		catch(const std::bad_alloc &)
+		{
+			EXPECT_EQ(Atlas.FreeArea(), 64u * 12u);
+			Memory.FailAfter(-1);
+			Atlas.IncreaseDimension(128);
+			Retried = true;
+		}
+		EXPECT_EQ(Atlas.FreeArea(), 64u * 12u + 3u * 64u * 64u);
+		ASSERT_TRUE(Atlas.Add(64, 12, X, Y));
+		EXPECT_EQ(Atlas.FreeArea(), 3u * 64u * 64u);
+	}
+	EXPECT_TRUE(Retried);
 }
 
 TEST(GlyphAtlas, ReplacingLargeSectionWithOneCutReusesExistingCapacity)
