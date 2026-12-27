@@ -33,6 +33,9 @@
 
 static constexpr int64_t QMCLIENT_UPDATE_RETRY_INTERVAL = 15 * 60;
 static constexpr int64_t QMCLIENT_UPDATE_CHECK_INTERVAL = 6 * 60 * 60;
+static constexpr EQmClientUpdateBuild QMCLIENT_UPDATE_BUILD = QMCLIENT_CANDIDATE_BUILD      ? EQmClientUpdateBuild::CANDIDATE :
+							      QMCLIENT_IS_DEVELOPMENT_BUILD ? EQmClientUpdateBuild::DEVELOPMENT :
+											      EQmClientUpdateBuild::STABLE;
 #if defined(CONF_FAMILY_WINDOWS)
 static constexpr int64_t QMCLIENT_UPDATE_MAX_PACKAGE_SIZE = 5LL * 1024 * 1024 * 1024;
 static constexpr const char *QMCLIENT_INFO_URL = "https://api.github.com/repos/wxj881027/QmClient/releases/latest";
@@ -56,7 +59,7 @@ bool CTClient::UsePreviewUpdateChannel() const
 	// -1 跟随安装包：nightly 与人工候选包默认预览通道，正式包默认正式通道。
 	if(g_Config.m_QmUpdatePreviewChannel >= 0)
 		return g_Config.m_QmUpdatePreviewChannel != 0;
-	return QMCLIENT_IS_DEVELOPMENT_BUILD != 0 || QMCLIENT_CANDIDATE_BUILD != 0;
+	return QMCLIENT_UPDATE_BUILD != EQmClientUpdateBuild::STABLE;
 }
 
 void CTClient::ShutdownUpdateLifecycle()
@@ -544,7 +547,7 @@ try
 			Request.Result(&pResult, &Size);
 			SQmClientUpdateRelease Release;
 			char aError[256];
-			return ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), PreviewChannel, IsQmClientPortableBuild(), ArmUpdateBuild, QMCLIENT_CANDIDATE_BUILD != 0); }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
+			return ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), Size, QMCLIENT_VERSION, Release, aError, sizeof(aError), PreviewChannel, IsQmClientPortableBuild(), ArmUpdateBuild, QMCLIENT_UPDATE_BUILD); }, [this](const std::string &Url) { return CreateUpdateInfoRequest(Url, true); });
 	m_pQmClientUpdateInfoTask = m_UpdateMetadataRequest.Request();
 	if(m_UpdateMetadataRequest.State() == qm_update::CUpdateRequest::EState::FAILED || !m_pQmClientUpdateInfoTask)
 	{
@@ -672,7 +675,7 @@ void CTClient::FinishQmClientUpdateInfo()
 	m_pQmClientUpdateInfoTask->Result(&pResult, &ResultSize);
 	char aError[256];
 	SQmClientUpdateRelease Release;
-	if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), ResultSize, QMCLIENT_VERSION, Release, aError, sizeof(aError), UsePreviewUpdateChannel(), IsQmClientPortableBuild(), IsQmClientArmUpdateBuild(), QMCLIENT_CANDIDATE_BUILD != 0))
+	if(!ParseQmClientReleaseInfo(reinterpret_cast<const char *>(pResult), ResultSize, QMCLIENT_VERSION, Release, aError, sizeof(aError), UsePreviewUpdateChannel(), IsQmClientPortableBuild(), IsQmClientArmUpdateBuild(), QMCLIENT_UPDATE_BUILD))
 	{
 		m_FetchedQmClientUpdateInfo = false;
 		m_UpdateCheckFailed = true;
@@ -805,7 +808,7 @@ void CTClient::FinishUpdateDownloads()
 
 	SQmClientUpdateManifest Manifest;
 	if(!ValidateQmClientUpdateManifest(aManifestVersion, aManifestPackageName, SignedPackageSize, aSignedPackageDigest,
-		   QMCLIENT_VERSION, Manifest, aError, sizeof(aError), UsePreviewUpdateChannel(), m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip, IsQmClientArmUpdateBuild(), QMCLIENT_CANDIDATE_BUILD != 0) ||
+		   QMCLIENT_VERSION, Manifest, aError, sizeof(aError), UsePreviewUpdateChannel(), m_UpdateUseSetup, IsQmClientPortableBuild(), m_UpdateRelease.m_SevenZip, IsQmClientArmUpdateBuild(), QMCLIENT_UPDATE_BUILD) ||
 		str_comp(Manifest.m_aVersion, m_UpdateRelease.m_aVersion) != 0)
 	{
 		Fail(aError[0] != '\0' ? aError : "Update manifest does not match the selected release");
