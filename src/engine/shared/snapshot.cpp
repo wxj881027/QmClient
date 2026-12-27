@@ -524,6 +524,62 @@ int CSnapshotDelta::DebugDumpDelta(const void *pSrcData, int DataSize)
 	return 0;
 }
 
+namespace
+{
+	// 仅用于一次增量还原。链中存下标加一，所有 32 位键（包括 0xffffffff）都能参与查找。
+	class CUnpackItemIndex
+	{
+		static_assert(CSnapshot::MAX_ITEMS <= std::numeric_limits<uint16_t>::max());
+		uint16_t m_aHeads[CSnapshot::MAX_ITEMS];
+		uint16_t m_aNext[CSnapshot::MAX_ITEMS];
+
+		static unsigned Bucket(int Key)
+		{
+			// 错开相邻类型常见的 0 至 127 号玩家，冲突时仍比较完整键。
+			const unsigned Bits = static_cast<unsigned>(Key);
+			return (Bits + (Bits >> 16) * 131u) % CSnapshot::MAX_ITEMS;
+		}
+
+	public:
+		void Add(int Key, int Index)
+		{
+			auto &Head = m_aHeads[Bucket(Key)];
+			m_aNext[Index] = Head;
+			Head = static_cast<uint16_t>(Index + 1);
+		}
+
+		template<typename T>
+		void Build(T &Items, int Count)
+		{
+			mem_zero(m_aHeads, sizeof(m_aHeads));
+			// 倒序插入，重复键和线性扫描一样取首项。只有入链时写过的 Next 会被读取。
+			for(int i = Count; i > 0; --i)
+				Add(Items.GetItem(i - 1)->Key(), i - 1);
+		}
+
+		template<typename T>
+		std::optional<int> Find(T &Items, int Key) const
+		{
+			for(uint16_t Link = m_aHeads[Bucket(Key)]; Link != 0; Link = m_aNext[Link - 1])
+			{
+				if(Items.GetItem(Link - 1)->Key() == Key)
+					return Link - 1;
+			}
+			return std::nullopt;
+		}
+	};
+
+	struct SUnpackScratch
+	{
+		CSnapshotBuilder m_Builder;
+		CUnpackItemIndex m_From;
+		CUnpackItemIndex m_To;
+
+		// Init 重置计数，NewItemRaw 写入每项的键、偏移和数据，未用空间无需预先清零。
+		SUnpackScratch() { m_Builder.Init(); }
+	};
+}
+
 int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, const void *pSrcData, int DataSize)
 {
 	// 头部固定是「删除数、更新数、临时数」三个 int，先确认够长再读字段，
@@ -535,9 +591,9 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 	int *pData = (int *)pDelta->m_aData;
 	int *pEnd = (int *)(((char *)pSrcData + DataSize));
 
-	auto pBuilder = std::make_unique<CSnapshotBuilder>();
-	pBuilder->Init();
-	CSnapshotBuilder &Builder = *pBuilder;
+	auto pScratch = std::make_unique<SUnpackScratch>();
+	CSnapshotBuilder &Builder = pScratch->m_Builder;
+	int NumBuilt = 0;
 
 	// unpack deleted stuff
 	int *pDeleted = pData;
@@ -572,12 +628,22 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 			{
 				return -301;
 			}
+			++NumBuilt;
 		}
 	}
 
 	// 负计数不会被 for 循环执行，若不提前拒绝会被当成零次更新而静默成功。
 	if(pDelta->m_NumUpdateItems < 0 || pDelta->m_NumTempItems < 0)
 		return -208;
+
+	// 少量更新仍直接查询。源表包含被删除的项，它们重新出现时仍以旧值为差量基准。
+	const bool UseIndex = pDelta->m_NumUpdateItems >= 8 && pFrom->NumItems() <= CSnapshot::MAX_ITEMS;
+	if(UseIndex)
+	{
+		pScratch->m_From.Build(*pFrom, pFrom->NumItems());
+		pScratch->m_To.Build(Builder, NumBuilt);
+	}
+
 	// unpack updated stuff
 	for(int i = 0; i < pDelta->m_NumUpdateItems; i++)
 	{
@@ -615,7 +681,7 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 		const int Key = static_cast<int>((static_cast<unsigned>(Type) << 16) | static_cast<unsigned>(Id));
 
 		// create the item if needed
-		std::optional<int> ExistingIndex = Builder.FindItemIndexByKey(Key);
+		const auto ExistingIndex = UseIndex ? pScratch->m_To.Find(Builder, Key) : Builder.FindItemIndexByKey(Key);
 		int *pNewData;
 		if(ExistingIndex)
 		{
@@ -633,7 +699,11 @@ int CSnapshotDelta::UnpackDelta(const CSnapshot *pFrom, CSnapshotBuffer *pTo, co
 		if(!pNewData)
 			return -302;
 
-		const int FromIndex = pFrom->GetItemIndex(Key);
+		// 传入的都是快照内部类型，每次成功新增只占一个槽。同一份增量的后续更新复用该槽。
+		if(UseIndex && !ExistingIndex)
+			pScratch->m_To.Add(Key, NumBuilt++);
+
+		const int FromIndex = UseIndex ? pScratch->m_From.Find(*pFrom, Key).value_or(-1) : pFrom->GetItemIndex(Key);
 		if(FromIndex != -1)
 		{
 			if(pFrom->GetItemSize(FromIndex) != ItemSize)
