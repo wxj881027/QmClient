@@ -3,6 +3,7 @@
 
 #include "qm_qqmusic_protocol.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <future>
@@ -24,14 +25,24 @@ namespace QmMusicHook::QQMusic
 		static constexpr int MAX_ATTEMPTS = 3;
 		static constexpr int RETRY_STEP_MS = 2000;
 		static constexpr int SLOW_RETRY_MS = 30000;
+		static constexpr int INITIAL_LAUNCH_RETRY_MS = 1000;
+		static constexpr int MAX_LAUNCH_RETRY_MS = 30000;
 
 		std::future<SLyricFetchResult> m_Pending;
 		uint64_t m_Generation = 0;
 		uint64_t m_PendingGeneration = 0;
 		int m_Attempts = 0;
 		int64_t m_NextFetch = 0;
+		int64_t m_NextLaunch = 0;
+		int m_LaunchRetryMs = INITIAL_LAUNCH_RETRY_MS;
 		bool m_EmptyResponse = false;
 		SLyricFetchResult m_Result;
+
+		void ResetLaunchBackoff(int64_t Now) noexcept
+		{
+			m_NextLaunch = Now;
+			m_LaunchRetryMs = INITIAL_LAUNCH_RETRY_MS;
+		}
 
 		template<typename TStart>
 		void StartRequest(TStart &Start)
@@ -66,6 +77,7 @@ namespace QmMusicHook::QQMusic
 			m_Attempts = 0;
 			m_EmptyResponse = false;
 			m_NextFetch = Now;
+			ResetLaunchBackoff(Now);
 			m_Result = {};
 		}
 
@@ -105,8 +117,18 @@ namespace QmMusicHook::QQMusic
 		void Update(int64_t Now, bool HasIdentity, TStart &&Start)
 		{
 			ConsumeReady(Now);
-			if(HasIdentity && !m_Pending.valid() && !m_Result.m_Success && Now >= m_NextFetch)
-				StartRequest(Start);
+			if(!HasIdentity || m_Pending.valid() || m_Result.m_Success || Now < m_NextFetch || Now < m_NextLaunch)
+				return;
+
+			StartRequest(Start);
+			if(m_Pending.valid())
+				ResetLaunchBackoff(Now);
+			else
+			{
+				// 启动被拒时只推迟下次启动，保留上次响应的诊断和请求额度。
+				m_NextLaunch = Now + m_LaunchRetryMs;
+				m_LaunchRetryMs = std::min(m_LaunchRetryMs * 2, MAX_LAUNCH_RETRY_MS);
+			}
 		}
 
 		bool Exhausted() const { return !m_EmptyResponse && !m_Result.m_Success && m_Attempts >= MAX_ATTEMPTS && !m_Pending.valid(); }
