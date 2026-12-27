@@ -115,7 +115,7 @@ namespace
 	float EffectiveFastInputOffsetTicks(const CGameClient *pGameClient)
 	{
 		SQmFastInputSettings Settings;
-		Settings.m_Enabled = pGameClient->TClientComponent().IsFastInputActive();
+		Settings.m_Enabled = pGameClient->m_QmGores.IsFastInputActive();
 		Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 		return QmEffectiveFastInputOffsetTicks(Settings);
 	}
@@ -127,7 +127,7 @@ namespace
 
 	bool EffectiveFastInputOthers(const CGameClient *pGameClient)
 	{
-		return QmEffectiveFastInputOthers(pGameClient->TClientComponent().IsFastInputActive(), g_Config.m_QmFastInputOthers != 0);
+		return QmEffectiveFastInputOthers(pGameClient->m_QmGores.IsFastInputActive(), g_Config.m_QmFastInputOthers != 0);
 	}
 
 	bool IsFrozenState(const CCharacter *pChar)

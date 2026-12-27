@@ -40,7 +40,7 @@ static constexpr LOG_COLOR BIND_PRINT_COLOR{255, 255, 204};
 
 static bool ShouldAppendGoresPrevWeapon(const CGameClient *pGameClient)
 {
-	return pGameClient != nullptr && pGameClient->m_TClient.ShouldAppendGoresPrevWeapon();
+	return pGameClient != nullptr && pGameClient->m_QmGores.ShouldAppendGoresPrevWeapon();
 }
 
 static bool IsExactDebugGraphToggleCommand(const char *pCommand)

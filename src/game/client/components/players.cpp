@@ -419,7 +419,7 @@ void CPlayers::RenderHookCollLine(
 		return;
 
 	const bool ManualHookCollVisible = GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] != 0;
-	if(GameClient()->m_TClient.ShouldHideGoresGuides(ManualHookCollVisible))
+	if(GameClient()->m_QmGores.ShouldHideGoresGuides(ManualHookCollVisible))
 		return;
 
 	// TClient
@@ -1043,7 +1043,7 @@ void CPlayers::RenderPlayer(
 		return;
 	}
 	if(g_Config.m_QmFakeCtfFlags > 0)
-		GameClient()->m_TClient.RenderCtfFlag(Position, Alpha);
+		GameClient()->m_QmRenderHelpers.RenderCtfFlag(Position, Alpha);
 
 	// 钩子和残影已经用完该角色的基础外观，正身直接复用本帧的可写副本。
 	CTeeRenderInfo &RenderInfo = Tee.Edit();
@@ -2025,7 +2025,7 @@ CPlayers::SWeaponAnimationPose CPlayers::ResolveWeaponAnimation(int ClientId, co
 	const bool EnabledForPlayer = ShouldRenderWeaponAnimation(ClientId);
 	SQmWeaponAnimationState &State = m_aWeaponAnimationStates[ClientId];
 	const bool AnimateSwitch = EnabledForPlayer && g_Config.m_QmWeaponSwitchAnim &&
-				   !GameClient()->m_TClient.ShouldSkipGoresHammerSwitchAnimation(ClientId, State.m_LastWeapon, Player.m_Weapon);
+				   !GameClient()->m_QmGores.ShouldSkipGoresHammerSwitchAnimation(ClientId, State.m_LastWeapon, Player.m_Weapon);
 	if(State.Observe({Player.m_Weapon, Prev.m_AttackTick, Player.m_AttackTick, Clock, Paused, Predicted, AnimateSwitch}))
 	{
 		const int Probability = g_Config.m_QmWeaponReloadAnimProbability;
@@ -2122,7 +2122,7 @@ void CPlayers::OnRender()
 			WeaponFrozen = Predicted.m_FreezeEnd != 0;
 			Frozen = WeaponFrozen || Predicted.m_LiveFrozen;
 			// TClient
-			if(GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
+			if(GameClient()->m_QmGores.IsFastInputActive() && GameClient()->Predict())
 			{
 				const CCharacterCore &RegularPredicted = ClientData.m_RegularPredicted;
 				WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;

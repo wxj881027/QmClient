@@ -4587,6 +4587,28 @@ if(CLIENT)
     components/qmclient/freeze_wakeup_component.h
     components/qmclient/finish_rename_component.cpp
     components/qmclient/finish_rename_component.h
+    components/qmclient/chat_automation_component.cpp
+    components/qmclient/chat_automation_component.h
+    components/qmclient/client_commands_component.cpp
+    components/qmclient/client_commands_component.h
+    components/qmclient/aspect_component.cpp
+    components/qmclient/aspect_component.h
+    components/qmclient/waterfall_component.cpp
+    components/qmclient/waterfall_component.h
+    components/qmclient/practice_rescue_component.cpp
+    components/qmclient/practice_rescue_component.h
+    components/qmclient/focus_mode_component.cpp
+    components/qmclient/focus_mode_component.h
+    components/qmclient/render_helpers_component.cpp
+    components/qmclient/render_helpers_component.h
+    components/qmclient/gores_component.cpp
+    components/qmclient/gores_component.h
+    components/qmclient/vote_automation_component.cpp
+    components/qmclient/vote_automation_component.h
+    components/qmclient/client_runtime_component.cpp
+    components/qmclient/client_runtime_component.h
+    components/qmclient/volleyball_component.cpp
+    components/qmclient/volleyball_component.h
     components/qmclient/voice/voice_capture_pipeline.cpp
     components/qmclient/voice/voice_capture_pipeline.h
     components/qmclient/voice/voice_component.cpp
@@ -4680,8 +4702,6 @@ if(CLIENT)
     components/tclient/statusbar.h
     components/tclient/swap_countdown_message.cpp
     components/tclient/swap_countdown_message.h
-    components/tclient/tclient.cpp
-    components/tclient/tclient.h
     components/tclient/qm_tee_trail.cpp
     components/tclient/qm_tee_trail.h
     components/tclient/trails.cpp

@@ -3236,7 +3236,7 @@ void CHud::PreparePlayerStateQuads()
 QmHudMapProgress::ESurface CHud::MapProgressSurface() const
 {
 	const bool Enabled = GameClient()->m_HudEditor.IsActive() ||
-			     (GameClient()->m_TClient.IsGoresMapProgressEnabled() && !GetQmFocusModeDecisions().m_HideMapProgress);
+			     (GameClient()->m_QmGores.IsGoresMapProgressEnabled() && !GetQmFocusModeDecisions().m_HideMapProgress);
 	return QmHudMapProgress::ResolveSurface(Enabled, g_Config.m_QmPlayerStatsMapProgressStyle,
 		g_Config.m_QmPlayerStatsHud != 0, g_Config.m_QmHudIslandEnabled);
 }
@@ -5002,9 +5002,9 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 		const ITextRender::CScopedDrawCache IslandTextCache(*TextRender(), EntranceContentAlpha >= 0.999f && !RenderFinishActive && !GameClient()->m_HudEditor.IsActive());
 		const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
 		const bool Preview = GameClient()->m_HudEditor.IsActive();
-		const bool HasProgress = ShowMapProgress && (Preview || GameClient()->m_TClient.HasGoresMapProgress(DummyIndex));
-		const float TargetProgress = Preview ? 0.426f : (HasProgress ? GameClient()->m_TClient.GetGoresMapProgress(DummyIndex) : 0.0f);
-		const int ProgressClientId = HasProgress && !Preview ? GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex) : -1;
+		const bool HasProgress = ShowMapProgress && (Preview || GameClient()->m_QmGores.HasGoresMapProgress(DummyIndex));
+		const float TargetProgress = Preview ? 0.426f : (HasProgress ? GameClient()->m_QmGores.GetGoresMapProgress(DummyIndex) : 0.0f);
+		const int ProgressClientId = HasProgress && !Preview ? GameClient()->m_QmGores.GetGoresMapProgressClientId(DummyIndex) : -1;
 		const float Progress = ShowMapProgress ? m_aIslandMapProgress[DummyIndex].Update(HasProgress, TargetProgress, GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, ProgressClientId) : 0.0f;
 		const ColorRGBA ProgressColor = QmHudMapProgress::ResolveProgressColor(Progress);
 		float WaveSampleTime = 0.0f;
@@ -6634,8 +6634,8 @@ void CHud::RenderMovementInformation()
 				if(MapProgressSurface() == QmHudMapProgress::ESurface::PLAYER_STATS)
 				{
 					const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
-					const bool HasProgress = GameClient()->m_TClient.HasGoresMapProgress(DummyIndex);
-					const float Progress = HasProgress ? GameClient()->m_TClient.GetGoresMapProgress(DummyIndex) : 0.0f;
+					const bool HasProgress = GameClient()->m_QmGores.HasGoresMapProgress(DummyIndex);
+					const float Progress = HasProgress ? GameClient()->m_QmGores.GetGoresMapProgress(DummyIndex) : 0.0f;
 
 					if(HasProgress)
 						str_format(aBuf, sizeof(aBuf), Localize("Map Progress: %.1f%%"), Progress * 100.0f);
@@ -6791,9 +6791,9 @@ void CHud::RenderMapProgressBar()
 		return;
 
 	const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
-	const bool HasProgress = Preview || GameClient()->m_TClient.HasGoresMapProgress(DummyIndex);
-	const float TargetProgress = Preview ? 0.426f : (HasProgress ? std::clamp(GameClient()->m_TClient.GetGoresMapProgress(DummyIndex), 0.0f, 1.0f) : 0.0f);
-	const int ProgressClientId = Preview ? -1 : GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex);
+	const bool HasProgress = Preview || GameClient()->m_QmGores.HasGoresMapProgress(DummyIndex);
+	const float TargetProgress = Preview ? 0.426f : (HasProgress ? std::clamp(GameClient()->m_QmGores.GetGoresMapProgress(DummyIndex), 0.0f, 1.0f) : 0.0f);
+	const int ProgressClientId = Preview ? -1 : GameClient()->m_QmGores.GetGoresMapProgressClientId(DummyIndex);
 	auto &ProgressState = m_aMapProgress[DummyIndex];
 	const bool ProgressWasInitialized = ProgressState.IsTracking(ProgressClientId);
 	const float PreviousDisplayedProgress = ProgressState.Displayed();
@@ -7326,7 +7326,7 @@ void CHud::OnRender()
 		RenderFrozenHud();
 		RenderDummyMiniMap();
 		RenderTextInfo();
-		GameClient()->m_TClient.RenderCenterLines();
+		GameClient()->m_QmRenderHelpers.RenderCenterLines();
 		RenderFollowSwitchCountdowns();
 		RenderFollowHookCountdown();
 		// 同一帧只读一次消息槽，让内嵌歌词、歌词附岛与通知同时切换。
@@ -7609,7 +7609,7 @@ try
 {
 	if(!g_Config.m_QmGoresDrownBoard)
 		return;
-	const bool Gores = GameClient()->m_TClient.IsGoresDrownBoardMode();
+	const bool Gores = GameClient()->m_QmGores.IsGoresDrownBoardMode();
 	if(!Gores)
 		return;
 
@@ -7636,7 +7636,7 @@ try
 			!GameClient()->m_Snap.m_apPlayerInfos[ClientId] ||
 			!CQmGoresDrownTracker::IsSameTrackedTeam(LocalTeam, GameClient()->m_Teams.Team(ClientId), IncludeTeamZero))
 			continue;
-		aPlayers[EntriesCount++] = {ClientId, GameClient()->m_TClient.GetGoresDrownCount(ClientId)};
+		aPlayers[EntriesCount++] = {ClientId, GameClient()->m_QmGores.GetGoresDrownCount(ClientId)};
 	}
 	if(EntriesCount == 0 && Preview)
 		aPlayers[EntriesCount++] = {-1, 0};
@@ -7768,7 +7768,7 @@ try
 		return;
 
 	const bool Preview = GameClient()->m_HudEditor.IsActive();
-	const bool IsGoresMode = GameClient()->m_TClient.IsGoresDrownBoardMode();
+	const bool IsGoresMode = GameClient()->m_QmGores.IsGoresDrownBoardMode();
 	if(!Preview && !IsGoresMode)
 		return;
 
@@ -7778,7 +7778,7 @@ try
 	const float RenderAlpha = Preview ? std::max(PanelAlpha, 0.55f) : PanelAlpha;
 
 	const int DummyIndex = g_Config.m_ClDummy ? 1 : 0;
-	int RefId = GameClient()->m_TClient.GetGoresMapProgressClientId(DummyIndex);
+	int RefId = GameClient()->m_QmGores.GetGoresMapProgressClientId(DummyIndex);
 	if(RefId < 0 || RefId >= MAX_CLIENTS)
 		RefId = GameClient()->m_aLocalIds[DummyIndex] >= 0 ? GameClient()->m_aLocalIds[DummyIndex] : GameClient()->m_Snap.m_LocalClientId;
 
@@ -7810,11 +7810,11 @@ try
 	const int MaxTees = std::clamp(g_Config.m_QmGoresRelativeProgressMaxTees, 1, 16);
 	QmGoresRelativeProgress::SSummary Summary;
 	bool HasLiveData = false;
-	if(HasRefClient && IsGoresMode && GameClient()->m_TClient.HasGoresDistanceField())
+	if(HasRefClient && IsGoresMode && GameClient()->m_QmGores.HasGoresDistanceField())
 	{
 		if(const auto RefPos = ResolveClientPosition(RefId, true))
 		{
-			const int RefDist = GameClient()->m_TClient.QueryGoresDistanceToFinish(*RefPos);
+			const int RefDist = GameClient()->m_QmGores.QueryGoresDistanceToFinish(*RefPos);
 			if(QmGoresRelativeProgress::IsValidDistance(RefDist))
 			{
 				QmGoresRelativeProgress::SFilter Filter;
@@ -7838,7 +7838,7 @@ try
 					const auto Pos = ResolveClientPosition(ClientId, false);
 					if(!Pos)
 						continue;
-					const int Dist = GameClient()->m_TClient.QueryGoresDistanceToFinish(*Pos);
+					const int Dist = GameClient()->m_QmGores.QueryGoresDistanceToFinish(*Pos);
 					if(!QmGoresRelativeProgress::IsValidDistance(Dist))
 						continue;
 					aSamples[SampleCount++] = {ClientId, RefTeam, Dist, Frozen};

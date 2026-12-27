@@ -27,7 +27,7 @@ public:
 	void CancelSoloSplit();
 	bool IsSoloSplitPending() const { return m_SoloSplit.Pending(); }
 	bool IsSoloSplitTeamLocked(int Team) const { return m_SoloSplitLockHints.IsTeamLocked(Team); }
-	// 由聊天消息确认 /lock 是否被服务端接受；保持原由 CTClient 聊天入口按原顺序调用。
+	// 由聊天消息确认 /lock 是否被服务端接受；保持原聊天入口调用顺序。
 	void OnChatMessage(const CNetMsg_Sv_Chat *pMsg, int Connection);
 
 private:

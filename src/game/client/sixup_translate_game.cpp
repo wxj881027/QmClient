@@ -421,7 +421,7 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 
 		const bool ApplyVoteState = CVoting::CanApplySixupVoteState(Conn == g_Config.m_ClDummy, Client()->State() == IClient::STATE_DEMOPLAYBACK);
 		if(ApplyVoteState)
-			m_TClient.SetVoteCallerId(pMsg7->m_Timeout ? pMsg7->m_ClientId : -1);
+			m_QmVoteAutomation.SetVoteCallerId(pMsg7->m_Timeout ? pMsg7->m_ClientId : -1);
 		pMsg->m_Timeout = pMsg7->m_Timeout;
 		pMsg->m_pDescription = pMsg7->m_pDescription;
 		pMsg->m_pReason = pMsg7->m_pReason;

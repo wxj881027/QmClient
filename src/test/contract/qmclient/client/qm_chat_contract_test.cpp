@@ -23,9 +23,9 @@ TEST(QmLocalSaveJoinHint, UsesExpiringEchoMessages)
 
 TEST(QmChatRepeat, TeamMessagesKeepTheirSendChannel)
 {
-	const std::string TClient = ReadTestSourceFile("src/game/client/components/tclient/tclient.cpp");
-	const std::string OnMessage = SourceFunctionBody(TClient, "void CTClient::OnMessage(");
-	const std::string RepeatLastMessage = SourceFunctionBody(TClient, "void CTClient::RepeatLastMessage()");
+	const std::string ChatAutomation = ReadTestSourceFile("src/game/client/components/qmclient/chat_automation_component.cpp");
+	const std::string OnMessage = SourceFunctionBody(ChatAutomation, "void CQmChatAutomation::OnMessage(");
+	const std::string RepeatLastMessage = SourceFunctionBody(ChatAutomation, "void CQmChatAutomation::RepeatLastMessage()");
 
 	EXPECT_NE(OnMessage.find("const bool IsRepeatChatChannel = pMsg->m_Team == 0 || pMsg->m_Team == 1;"), std::string::npos);
 	EXPECT_NE(OnMessage.find("IsRepeatChatChannel && pMsg->m_pMessage != nullptr"), std::string::npos);
@@ -50,9 +50,9 @@ TEST(QmChatInteractions, VisibleTranslationCollectsCandidatesBeforeStartingJobs)
 
 TEST(QmRedPacketAutoClaim, ServerMessageIntegrationUsesMainConnectionBeforeNegativeClientReturn)
 {
-	const std::string TClient = ReadTestSourceFile("src/game/client/components/tclient/tclient.cpp");
-	const std::string OnMessage = SourceFunctionBody(TClient, "void CTClient::OnMessage(");
-	const std::string Handler = SourceFunctionBody(TClient, "bool CTClient::TryHandleRedPacketAutoClaim(");
+	const std::string ChatAutomation = ReadTestSourceFile("src/game/client/components/qmclient/chat_automation_component.cpp");
+	const std::string OnMessage = SourceFunctionBody(ChatAutomation, "void CQmChatAutomation::OnMessage(");
+	const std::string Handler = SourceFunctionBody(ChatAutomation, "bool CQmChatAutomation::TryHandleRedPacketAutoClaim(");
 
 	const size_t HandlerCall = OnMessage.find("TryHandleRedPacketAutoClaim(pMsg);");
 	const size_t NegativeClientReturn = OnMessage.find("if(ClientId < 0)");

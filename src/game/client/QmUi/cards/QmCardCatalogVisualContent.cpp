@@ -1335,5 +1335,5 @@ void CMenus::RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight,
 		str_copy(aAspectInfo, Localize("Current aspect ratio: Show default"), sizeof(aAspectInfo));
 	qm_settings_row::TextNoteRow(Flow, *Ui(), *TextRender(), "qm-camera-effective-aspect", aAspectInfo, 0.0f, BodySize);
 	if(AspectChanged && !PrewarmOnly && Flow.Input() && !Ui()->RenderOnly())
-		GameClient()->TClientComponent().QueueAspectApply();
+		GameClient()->m_QmAspect.QueueAspectApply();
 }

@@ -1725,7 +1725,7 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 		}
 		else if(Shortcut.m_LegacyHandled)
 			; // 旧绑定已执行。
-		else if(GameClient()->m_TClient.ChatDoSpecId(m_Input.GetString()))
+		else if(GameClient()->m_QmClientCommands.ChatDoSpecId(m_Input.GetString()))
 			; // Do nothing as specid was executed
 		else if(m_Mode != MODE_TEAM && TryHandleWhisperCommand(m_Input.GetString()))
 			SelectedWhisperTarget = true;
@@ -2371,7 +2371,7 @@ void CChat::OnMessage(int MsgType, void *pRawMsg, int SourceConnection)
 			IsSensitiveChatCommand(pMsg->m_pMessage))
 			return;
 
-		auto &Re = GameClient()->m_TClient.m_RegexChatIgnore;
+		auto &Re = GameClient()->m_QmChatAutomation.RegexChatIgnore();
 		if(Re.error().empty() && Re.test(pMsg->m_pMessage))
 			return;
 

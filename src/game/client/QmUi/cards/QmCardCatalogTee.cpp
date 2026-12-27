@@ -974,7 +974,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			Deform = pJelly->GetPreviewDeform(SampleIndex, JellyEnabled, Clicked, Direction, GameClient()->UiRuntimeV2()->FrameDt());
 		}
 		if(g_Config.m_QmFakeCtfFlags > 0)
-			GameClient()->m_TClient.RenderCtfFlag(TeePos, 1.0f, TeeInfo.m_Size / 64.0f);
+			GameClient()->m_QmRenderHelpers.RenderCtfFlag(TeePos, 1.0f, TeeInfo.m_Size / 64.0f);
 		// 与 RenderPlayer 一致：武器先画，Tee 身体后画，刀身中段会被身体遮住。
 		if(ShowKatana)
 		{

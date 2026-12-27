@@ -58,14 +58,18 @@ TEST(QmNewUiMenuRenderEngineContract, QmClientLanguageReadmeDescribesChineseSour
 
 TEST(QmNewUiMenuRenderEngineContract, TClientQueuesAspectRefreshFromSnapshots)
 {
-	const std::string TClientSource = ReadTextFile("src/game/client/components/tclient/tclient.cpp");
-	const std::string SnapshotBody = FunctionBody(TClientSource, "void CTClient::OnNewSnapshot()");
-	const std::string UpdateBody = FunctionBody(TClientSource, "void CTClient::OnUpdate()");
+	const std::string RuntimeSource = ReadTextFile("src/game/client/components/qmclient/client_runtime_component.cpp");
+	const std::string AspectSource = ReadTextFile("src/game/client/components/qmclient/aspect_component.cpp");
+	const std::string SnapshotBody = FunctionBody(RuntimeSource, "void CQmClientRuntime::OnNewSnapshot()");
+	const std::string UpdateBody = FunctionBody(RuntimeSource, "void CQmClientRuntime::OnUpdate()");
+	const std::string ApplyBody = FunctionBody(AspectSource, "void CQmAspect::ApplyPendingAspect()");
 
 	ASSERT_FALSE(SnapshotBody.empty());
 	ASSERT_FALSE(UpdateBody.empty());
-	EXPECT_NE(SnapshotBody.find("QueueAspectApply();"), std::string::npos);
+	ASSERT_FALSE(ApplyBody.empty());
+	EXPECT_NE(SnapshotBody.find("m_QmAspect.QueueAspectApply();"), std::string::npos);
 	EXPECT_EQ(SnapshotBody.find("SetForcedAspect();"), std::string::npos);
-	EXPECT_NE(UpdateBody.find("if(m_QmAspectApplyPending)"), std::string::npos);
-	EXPECT_NE(UpdateBody.find("SetForcedAspect();"), std::string::npos);
+	EXPECT_NE(UpdateBody.find("m_QmAspect.ApplyPendingAspect();"), std::string::npos);
+	EXPECT_NE(ApplyBody.find("if(m_QmAspectApplyPending)"), std::string::npos);
+	EXPECT_NE(ApplyBody.find("SetForcedAspect();"), std::string::npos);
 }

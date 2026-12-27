@@ -18,7 +18,7 @@ public:
 	void OnUpdate() override;
 	void OnStateChange(int NewState, int OldState) override;
 
-	// 由聊天消息驱动本服好友进服提示；保持原由 CTClient 聊天入口按原顺序调用。
+	// 由聊天消息驱动本服好友进服提示；保持原聊天入口调用顺序。
 	void HandleFriendEnterMessage(int Sender, int Team, const char *pMessage);
 
 private:

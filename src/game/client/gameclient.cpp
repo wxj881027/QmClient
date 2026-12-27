@@ -594,7 +594,7 @@ namespace
 	float EffectiveFastInputOffsetTicks(const CGameClient *pGameClient)
 	{
 		SQmFastInputSettings Settings;
-		Settings.m_Enabled = pGameClient->TClientComponent().IsFastInputActive();
+		Settings.m_Enabled = pGameClient->m_QmGores.IsFastInputActive();
 		Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 		return QmEffectiveFastInputOffsetTicks(Settings);
 	}
@@ -606,7 +606,7 @@ namespace
 
 	bool EffectiveFastInputOthers(const CGameClient *pGameClient)
 	{
-		return QmEffectiveFastInputOthers(pGameClient->TClientComponent().IsFastInputActive(), g_Config.m_QmFastInputOthers != 0);
+		return QmEffectiveFastInputOthers(pGameClient->m_QmGores.IsFastInputActive(), g_Config.m_QmFastInputOthers != 0);
 	}
 
 } // namespace
@@ -743,6 +743,13 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_QmLocalSaves, "local_saves");
 	AddComponent(&m_QmFreezeWakeup, "freeze_wakeup");
 	AddComponent(&m_QmFinishRename, "finish_rename");
+	AddComponent(&m_QmChatAutomation, "chat_automation");
+	AddComponent(&m_QmClientCommands, "client_commands");
+	AddComponent(&m_QmAspect, "aspect");
+	AddComponent(&m_QmWaterFall, "waterfall");
+	AddComponent(&m_QmPracticeRescue, "practice_rescue");
+	AddComponent(&m_QmFocusMode, "focus_mode");
+	AddComponent(&m_QmRenderHelpers, "render_helpers");
 	AddComponent(&m_FinishSummary, "finish_summary");
 	AddComponent(&m_IslandMessages, "island_messages");
 	AddComponent(&m_QmAxiomAutoLogin, "axiom_auto_login");
@@ -754,7 +761,10 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_QmWaterHammerIndicator, "water_hammer_indicator");
 	AddComponent(&m_QmWeaponTrajectory, "weapon_trajectory");
 	AddComponent(&m_RankGhost, "rank_ghost");
-	AddComponent(&m_TClient, "tclient");
+	AddComponent(&m_QmGores, "gores");
+	AddComponent(&m_QmVoteAutomation, "vote_automation");
+	AddComponent(&m_QmClientRuntime, "client_runtime");
+	AddComponent(&m_QmVolleyball, "volleyball");
 	AddComponent(&m_FastPractice, "fast_practice");
 	AddComponent(&m_Voice, "voice");
 	AddComponent(&m_MusicAppWatcher, "music_app_watcher");
@@ -835,7 +845,6 @@ void CGameClient::OnConsoleInit()
 						  &m_Menus,
 						  &m_PieMenu,
 						  &m_HudEditor,
-						  &m_TClient, // TClient repeat message
 						  &m_Controls,
 						  &m_QmMobileSpectator,
 						  &m_TouchControls,
@@ -3564,7 +3573,7 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 	if(MsgId == NETMSGTYPE_SV_CHAT)
 	{
 		CNetMsg_Sv_Chat *pMsg = (CNetMsg_Sv_Chat *)pRawMsg;
-		m_TClient.OnChatMessage(pMsg, Conn);
+		m_QmChatAutomation.OnChatMessage(pMsg, Conn);
 		if(pMsg->m_ClientId < 0 && pMsg->m_pMessage != nullptr)
 		{
 			m_QmLocalSaves.HandleLocalSaveMessage(pMsg, Conn);
@@ -6014,7 +6023,7 @@ void CGameClient::OnPredict()
 
 		// 快速练习旁观期间，这里预测的是主世界。外推也要沿用输入环里的
 		// 锁定输入，不能把练习分支的开火计数交给主世界角色。
-		if(m_TClient.IsFastInputActive() && Tick > FinalTickRegular && !m_FastPractice.Enabled())
+		if(m_QmGores.IsFastInputActive() && Tick > FinalTickRegular && !m_FastPractice.Enabled())
 		{
 			pInputData = &m_Controls.m_aFastInput[LocalTee];
 			if(GetDummyFastInput(DummyFastInput, pDummyInputData, pDummyChar, LocalTee, DummyTee))
@@ -8345,14 +8354,14 @@ void CGameClient::UpdateRenderedCharacters()
 
 			if(IsPracticeParticipant)
 			{
-				if(m_TClient.IsFastInputActive() && (i == m_Snap.m_LocalClientId || EffectiveFastInputOthers(this)))
+				if(m_QmGores.IsFastInputActive() && (i == m_Snap.m_LocalClientId || EffectiveFastInputOthers(this)))
 					Pos = m_FastPractice.FastInputPosition(i, Pos);
 			}
 			else if(g_Config.m_QmRemoveAnti)
 			{
 				Pos = GetFreezePos(i);
 			}
-			else if(m_TClient.IsFastInputActive() && (i == m_Snap.m_LocalClientId || (PredictDummy() && i == m_aLocalIds[!g_Config.m_ClDummy])))
+			else if(m_QmGores.IsFastInputActive() && (i == m_Snap.m_LocalClientId || (PredictDummy() && i == m_aLocalIds[!g_Config.m_ClDummy])))
 			{
 				Pos = GetFastInputPos(i);
 			}
@@ -8381,7 +8390,7 @@ void CGameClient::UpdateRenderedCharacters()
 
 				if(g_Config.m_QmRemoveAnti && m_pClient->m_IsLocalFrozen)
 					Pos = GetFreezePos(i);
-				else if(m_TClient.IsFastInputActive() && EffectiveFastInputOthers(this) && !g_Config.m_QmAntiPingImproved)
+				else if(m_QmGores.IsFastInputActive() && EffectiveFastInputOthers(this) && !g_Config.m_QmAntiPingImproved)
 					Pos = GetFastInputPos(i);
 
 				if(Ghosts.m_ShowOthers && Ghosts.m_Swap && !(m_aClients[i].m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts))
@@ -8575,7 +8584,7 @@ vec2 CGameClient::GetSmoothPos(int ClientId)
 		return m_aClients[ClientId].m_RenderPos;
 
 	SQmFastInputSettings Settings;
-	Settings.m_Enabled = m_TClient.IsFastInputActive();
+	Settings.m_Enabled = m_QmGores.IsFastInputActive();
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 	const float FastInputOffsetTicks = QmEffectiveFastInputOffsetTicks(Settings);
 	const int FastInputTicks = QmFastInputPredictionTicks(FastInputOffsetTicks);
@@ -8609,7 +8618,7 @@ vec2 CGameClient::GetSmoothPos(int ClientId)
 
 int CGameClient::GetFastInputPredictionAmountMs()
 {
-	if(!m_TClient.IsFastInputActive())
+	if(!m_QmGores.IsFastInputActive())
 		return 0;
 	return std::max(0, g_Config.m_QmFastInputAmount);
 }
@@ -8632,7 +8641,7 @@ vec2 CGameClient::GetFastInputPos(int ClientId)
 	vec2 Pos = mix(m_aClients[ClientId].m_PrevPredicted.m_Pos, m_aClients[ClientId].m_Predicted.m_Pos, PredIntraTick);
 
 	SQmFastInputSettings Settings;
-	Settings.m_Enabled = m_TClient.IsFastInputActive();
+	Settings.m_Enabled = m_QmGores.IsFastInputActive();
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 	const float FastInputOffsetTicks = QmEffectiveFastInputOffsetTicks(Settings);
 	const int FastInputTicks = QmFastInputPredictionTicks(FastInputOffsetTicks);
@@ -8690,7 +8699,7 @@ vec2 CGameClient::GetFreezePos(int ClientId)
 	m_SmoothIntraTick = SmoothIntra;
 
 	SQmFastInputSettings Settings;
-	Settings.m_Enabled = m_TClient.IsFastInputActive();
+	Settings.m_Enabled = m_QmGores.IsFastInputActive();
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 	const float FastInputOffsetTicks = QmEffectiveFastInputOffsetTicks(Settings);
 	const int FastInputTicks = QmFastInputPredictionTicks(FastInputOffsetTicks);
@@ -8698,7 +8707,7 @@ vec2 CGameClient::GetFreezePos(int ClientId)
 	const int FastInputTicksOthers = FastInputOthers ? FastInputTicks : 0;
 
 	const bool IsLocal = ClientId == m_Snap.m_LocalClientId || (PredictDummy() && ClientId == m_aLocalIds[!g_Config.m_ClDummy]);
-	if(IsLocal && m_TClient.IsFastInputActive())
+	if(IsLocal && m_QmGores.IsFastInputActive())
 	{
 		QmApplyFastInputOffset(FastInputOffsetTicks, SmoothTick, SmoothIntra);
 	}
@@ -9498,7 +9507,7 @@ bool CGameClient::CheckNewInput()
 
 bool CGameClient::IsFastInputActive() const
 {
-	return m_TClient.IsFastInputActive();
+	return m_QmGores.IsFastInputActive();
 }
 
 void CGameClient::SetConnectInfo(const NETADDR *pAddress)

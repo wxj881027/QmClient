@@ -2,6 +2,7 @@
 #include "qmclient.h"
 
 #include "bounded_file_reader.h"
+#include "data_version.h"
 #include "ddnet_activity.h"
 #include "qm_identity_file.h"
 #include "qm_json_fields.h"
@@ -603,6 +604,29 @@ void CQmClient::OnInit()
 	m_DeveloperBadge.Init(Graphics());
 	InitQmDeveloperAuthentication();
 	InitTitleAuthentication();
+
+	// 先在 qmclient/ 目录找，找不到再返回上一级目录找
+	const bool MissingQmClientFolder = !Storage()->FolderExists("qmclient", IStorage::TYPE_ALL);
+	const bool MissingGuiLogo =
+		!Storage()->FileExists("qmclient/gui_logo.png", IStorage::TYPE_ALL) &&
+		!Storage()->FileExists("gui_logo.png", IStorage::TYPE_ALL);
+
+	char aError[512] = "";
+	if(MissingQmClientFolder || MissingGuiLogo)
+	{
+		str_format(aError, sizeof(aError), Localize("%s not found", DATA_VERSION_PATH), "data/qmclient/gui_logo.png");
+		SWarning Warning(aError, Localize("You may have replaced only DDNet.exe and skipped QmClient.zip.\nPlease install the full QmClient package.", "data_version.h"));
+		Client()->AddWarning(Warning);
+	}
+	else
+	{
+		CheckDataVersion(aError, sizeof(aError), Storage()->OpenFile(DATA_VERSION_PATH, IOFLAG_READ, IStorage::TYPE_ALL));
+		if(aError[0] != '\0')
+		{
+			SWarning Warning(aError, Localize("You may have installed only DDNet.exe. Please use the full QmClient folder.", "data_version.h"));
+			Client()->AddWarning(Warning);
+		}
+	}
 }
 
 void CQmClient::LoadQmClientLocalModeStats() noexcept

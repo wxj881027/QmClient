@@ -50,7 +50,7 @@ private:
 	int m_PulleyHeadOffset;
 	int m_FreezeHeadOffset;
 
-	friend class CTClient;
+	friend class CQmRenderHelpers;
 };
 
 #endif

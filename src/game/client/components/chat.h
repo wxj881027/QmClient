@@ -481,7 +481,8 @@ private:
 
 	friend class CBindChat;
 	friend class CTranslate;
-	friend class CTClient;
+	friend class CQmChatAutomation;
+	friend class CQmClientCommands;
 	friend class CPieMenu;
 
 	// 翻译按钮状态

@@ -88,7 +88,7 @@ void CTrails::RenderTeeTrails()
 			const bool SwappedGhostPosition = Data.m_IsPredicted && !Data.m_IsPredictedLocal && !UnpredictedInFreeze &&
 							  Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Data.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
 			const int Source = int(Data.m_IsPredicted) | (g_Config.m_QmRemoveAnti << 1) | (int(UnpredictedInFreeze) << 2) |
-					   (int(Ghosts.m_Swap) << 3) | (int(GameClient()->m_TClient.IsFastInputActive()) << 4) | (int(SwappedGhostPosition) << 5);
+					   (int(Ghosts.m_Swap) << 3) | (int(GameClient()->m_QmGores.IsFastInputActive()) << 4) | (int(SwappedGhostPosition) << 5);
 			const bool SourceChanged = m_aPositionSources[ClientId] != Source;
 			m_aPositionSources[ClientId] = Source;
 			// 拦截传送端点的插值窗口，否则远端 Tee 会在几帧内沿传送直线留下假轨迹。

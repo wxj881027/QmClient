@@ -32,7 +32,7 @@ bool CQmWeaponTrajectory::IsVisible() const
 	const bool TrajectoryVisible = QmWeaponTrajectoryVisible(GameClient()->IsFngServer(), TrajectoryMode, ManualTrajectoryVisible);
 	if(!TrajectoryVisible || ShouldHideFocusGuideLines(g_Config.m_QmFocusMode != 0, g_Config.m_QmFocusModeHideGuideLines != 0))
 		return false;
-	return !GameClient()->m_TClient.ShouldHideGoresGuides(TrajectoryVisible);
+	return TrajectoryVisible && !GameClient()->m_QmGores.ShouldHideGoresGuides(TrajectoryVisible);
 }
 
 bool CQmWeaponTrajectory::PredictNinjaEndPosition(vec2 Position, vec2 Direction, vec2 &OutPosition) const

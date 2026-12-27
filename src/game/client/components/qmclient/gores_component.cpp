@@ -1,6 +1,4 @@
-#include "tclient.h"
-
-#include "swap_countdown_message.h"
+#include "gores_component.h"
 
 #include <base/hash.h>
 #include <base/log.h>
@@ -127,987 +125,57 @@ static bool IsGoresWaterImage(const char *pImageName)
 	return pImageName && !str_find_nocase(pImageName, "sun") && str_find_nocase(pImageName, "water");
 }
 
-CTClient::CTClient()
-{
-	OnReset();
-}
-
-void CTClient::ConRandomTee(IConsole::IResult *pResult, void *pUserData) {}
-
-void CTClient::ConchainRandomColor(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	// Resolve type to randomize
-	// Check length of type (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag)
-	bool RandomizeBody = false;
-	bool RandomizeFeet = false;
-	bool RandomizeSkin = false;
-	bool RandomizeFlag = false;
-
-	if(pResult->NumArguments() == 0)
-	{
-		RandomizeBody = true;
-		RandomizeFeet = true;
-		RandomizeSkin = true;
-		RandomizeFlag = true;
-	}
-	else if(pResult->NumArguments() == 1)
-	{
-		const char *Type = pResult->GetString(0);
-		int Length = Type ? str_length(Type) : 0;
-		if(Length == 1 && Type[0] == '0')
-		{ // Randomize all
-			RandomizeBody = true;
-			RandomizeFeet = true;
-			RandomizeSkin = true;
-			RandomizeFlag = true;
-		}
-		else if(Length == 1)
-		{
-			// Randomize body
-			RandomizeBody = Type[0] == '1';
-		}
-		else if(Length == 2)
-		{
-			// Check for body and feet
-			RandomizeBody = Type[0] == '1';
-			RandomizeFeet = Type[1] == '1';
-		}
-		else if(Length == 3)
-		{
-			// Check for body, feet and skin
-			RandomizeBody = Type[0] == '1';
-			RandomizeFeet = Type[1] == '1';
-			RandomizeSkin = Type[2] == '1';
-		}
-		else if(Length == 4)
-		{
-			// Check for body, feet, skin and flag
-			RandomizeBody = Type[0] == '1';
-			RandomizeFeet = Type[1] == '1';
-			RandomizeSkin = Type[2] == '1';
-			RandomizeFlag = Type[3] == '1';
-		}
-	}
-
-	if(RandomizeBody)
-		RandomBodyColor();
-	if(RandomizeFeet)
-		RandomFeetColor();
-	if(RandomizeSkin)
-		RandomSkin(pUserData);
-	if(RandomizeFlag)
-		RandomFlag(pUserData);
-	pThis->GameClient()->SendInfo(false);
-}
-
-void CTClient::OnInit()
-{
-	// 字体配置已在 LoadFonts 中应用，不能等本组件初始化时才切换加载页字体。
-	m_pGraphics = Kernel()->RequestInterface<IEngineGraphics>();
-
-	// 先在 qmclient/ 目录找，找不到再返回上一级目录找
-	const bool MissingQmClientFolder = !Storage()->FolderExists("qmclient", IStorage::TYPE_ALL);
-	const bool MissingGuiLogo =
-		!Storage()->FileExists("qmclient/gui_logo.png", IStorage::TYPE_ALL) &&
-		!Storage()->FileExists("gui_logo.png", IStorage::TYPE_ALL);
-
-	char aError[512] = "";
-	if(MissingQmClientFolder || MissingGuiLogo)
-	{
-		str_format(aError, sizeof(aError), Localize("%s not found", DATA_VERSION_PATH), "data/qmclient/gui_logo.png");
-		SWarning Warning(aError, Localize("You may have replaced only DDNet.exe and skipped QmClient.zip.\nPlease install the full QmClient package.", "data_version.h"));
-		Client()->AddWarning(Warning);
-	}
-	else
-	{
-		CheckDataVersion(aError, sizeof(aError), Storage()->OpenFile(DATA_VERSION_PATH, IOFLAG_READ, IStorage::TYPE_ALL));
-		if(aError[0] != '\0')
-		{
-			SWarning Warning(aError, Localize("You may have installed only DDNet.exe. Please use the full QmClient folder.", "data_version.h"));
-			Client()->AddWarning(Warning);
-		}
-	}
-}
-
-void CTClient::OnShutdown()
+void CQmGores::OnShutdown()
 {
 	InvalidateGoresDistanceField();
 	ResetGoresConfigOverrides();
 }
 
-bool CTClient::SendNonDuplicateMessage(int Team, const char *pLine)
+void CQmGores::OnConsoleInit()
 {
-	if(str_comp(pLine, m_PreviousOwnMessage) == 0 || !GameClient()->m_Chat.SendChat(Team, pLine))
-		return false;
-	str_copy(m_PreviousOwnMessage, pLine);
-	return true;
-}
-
-bool CTClient::SendAutomaticWhisper(int Connection, const char *pName, const char *pMessage)
-try
-{
-	auto &Chat = GameClient()->m_Chat;
-	if(!Chat.ServerSupportsWhisperCommand())
-		return false;
-	const bool LongCommand = Chat.m_ServerSupportsCommandInfo && !Chat.FindServerCommand("w");
-	const std::string Text = qm_auto_reply::Whisper(pName, pMessage, LongCommand);
-	return !Text.empty() && Chat.SendAutomaticChat(Connection, Text.c_str());
-}
-catch(const std::bad_alloc &)
-{
-	return false;
-}
-
-bool CTClient::TryHandleRedPacketAutoClaim(const CNetMsg_Sv_Chat *pMsg)
-{
-	if(pMsg == nullptr || pMsg->m_ClientId != -1 || pMsg->m_pMessage == nullptr)
-		return false;
-
-	const int MainClientId = GameClient()->m_aLocalIds[0];
-	if(MainClientId < 0 || MainClientId >= MAX_CLIENTS || !GameClient()->m_aClients[MainClientId].m_Active)
-		return false;
-
-	const NETADDR *pServerAddress = Client()->ServerAddress();
-	if(pServerAddress == nullptr)
-		return false;
-	char aServerAddress[NETADDR_MAXSTRSIZE];
-	net_addr_str(pServerAddress, aServerAddress, sizeof(aServerAddress), true);
-
-	std::string Password;
-	if(!m_RedPacketAutoClaim.TryPrepare(aServerAddress, GameClient()->m_aClients[MainClientId].m_aName, pMsg->m_pMessage, Password))
-		return false;
-
-	GameClient()->m_Chat.SendChatOnConn(IClient::CONN_MAIN, 0, Password.c_str(), true, false);
-	return true;
-}
-
-void CTClient::OnChatMessage(const CNetMsg_Sv_Chat *pMsg, int Connection)
-try
-{
-	GameClient()->m_QmSoloSplit.OnChatMessage(pMsg, Connection);
-
-	if(Client()->State() != IClient::STATE_ONLINE || pMsg == nullptr || pMsg->m_pMessage == nullptr ||
-		pMsg->m_ClientId < 0 || pMsg->m_ClientId >= MAX_CLIENTS)
-		return;
-	const int Sender = pMsg->m_ClientId;
-	const bool OwnMessage = GameClient()->IsLocalClientId(Sender);
-	if(!qm_auto_reply::ShouldHandle(Connection, g_Config.m_ClDummy, pMsg->m_Team, OwnMessage))
-		return;
-	const auto &Player = GameClient()->m_aClients[Sender];
-	if(!Player.m_Active)
-		return;
-	const bool MutedEnabled = g_Config.m_QmAutoReplyMuted != 0;
-	const bool Away = g_Config.m_QmAutoReplyMinimized && m_pGraphics && !m_pGraphics->WindowActive();
-	m_AutoReplySendState.UpdateStatus(MutedEnabled, Away);
-	const bool QiaFen = g_Config.m_QmQiaFenEnabled && qm_auto_reply::IsQiaFenInvitation(pMsg->m_Team, pMsg->m_pMessage);
-	if(!MutedEnabled && !Away && !QiaFen)
-		return;
-	const int64_t Now = time_get();
-	const int64_t Cooldown = (int64_t)std::max(0, g_Config.m_QmAutoReplyCooldown) * time_freq();
-	if(QiaFen)
-	{
-		const bool UseDummy = g_Config.m_QmQiaFenUseDummy && Client()->DummyConnected();
-		const int Target = UseDummy ? IClient::CONN_DUMMY : IClient::CONN_MAIN;
-		if(m_AutoReplySendState.TryQiaFen(Now, Cooldown, [&] {
-			   return SendAutomaticWhisper(Target, Player.m_aName, g_Config.m_QmQiaFenMessage);
-		   }))
-		{
-			if(UseDummy && qm_auto_reply::AppendQia(g_Config.m_ClDummyName))
-				GameClient()->SendDummyInfo(false);
-			else if(!UseDummy && qm_auto_reply::AppendQia(g_Config.m_PlayerName))
-				GameClient()->SendInfo(false);
-		}
-		return;
-	}
-	if(!m_AutoReplySendState.Ready(Now, Cooldown))
-		return;
-
-	bool Ping = pMsg->m_Team == TEAM_WHISPER_RECV;
-	for(int LocalConnection = 0; LocalConnection < NUM_DUMMIES; ++LocalConnection)
-	{
-		const int LocalId = GameClient()->m_aLocalIds[LocalConnection];
-		if(LocalId >= 0 && LocalId < MAX_CLIENTS && (LocalConnection == 0 || Client()->DummyConnected()))
-			Ping |= QmChatMessageFilter::MentionsName(pMsg->m_pMessage, GameClient()->m_aClients[LocalId].m_aName);
-	}
-	if(!Ping)
-		return;
-	const bool Muted = MutedEnabled && (Player.m_Foe || Player.m_ChatIgnore);
-	const char *pReply = Muted ? g_Config.m_QmAutoReplyMutedMessage : g_Config.m_QmAutoReplyMinimizedMessage;
-	if((!Muted && !Away) || *str_utf8_skip_whitespaces(pReply) == '\0')
-		return;
-	const std::string Text = pMsg->m_Team == TEAM_WHISPER_RECV || ServerCommandExists("w") ?
-					 qm_auto_reply::Whisper(Player.m_aName, pReply) :
-					 std::string(Player.m_aName) + ": " + pReply;
-	const std::string Identity = std::string(Player.m_aName) + "\t" + Player.m_aClan;
-	m_AutoReplySendState.TrySend(Connection, Sender, Identity, Muted ? qm_auto_reply::EKind::MUTED : qm_auto_reply::EKind::AWAY, Text, Now, Cooldown, [&] {
-		return GameClient()->m_Chat.SendAutomaticChat(Connection, Text.c_str());
-	});
-}
-catch(const std::bad_alloc &)
-{
-	// 状态回复构造失败时放弃本条消息，不消耗冷却。
-}
-
-void CTClient::OnMessage(int MsgType, void *pRawMsg)
-{
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
-		return;
-
-	if(MsgType == NETMSGTYPE_SV_CHAT)
-	{
-		CNetMsg_Sv_Chat *pMsg = (CNetMsg_Sv_Chat *)pRawMsg;
-		int ClientId = pMsg->m_ClientId;
-		TryHandleRedPacketAutoClaim(pMsg);
-
-		if(ClientId < 0)
-		{
-			GameClient()->m_QmFriendNotify.HandleFriendEnterMessage(ClientId, pMsg->m_Team, pMsg->m_pMessage);
-			return;
-		}
-
-		if(ClientId >= MAX_CLIENTS)
-			return;
-		int LocalId = GameClient()->m_Snap.m_LocalClientId;
-		const auto IsOwnClientId = [&](int Id) {
-			if(Id < 0)
-				return false;
-			if(Id == GameClient()->m_aLocalIds[0])
-				return true;
-			return Client()->DummyConnected() && Id == GameClient()->m_aLocalIds[1];
-		};
-		const bool IsOwnMessage = IsOwnClientId(ClientId);
-		if(ClientId == LocalId && pMsg->m_pMessage != nullptr)
-			str_copy(m_PreviousOwnMessage, pMsg->m_pMessage);
-
-		// === 复读功能: 保存最新的公屏或队伍消息 ===
-		const bool IsRepeatChatChannel = pMsg->m_Team == 0 || pMsg->m_Team == 1;
-		if(ClientId >= 0 && ClientId < MAX_CLIENTS && IsRepeatChatChannel && pMsg->m_pMessage != nullptr)
-		{
-			const char *pMessage = pMsg->m_pMessage;
-			const bool IsValidCandidate = pMessage[0] != '\0' && pMessage[0] != '/';
-			const bool SenderIsActiveClient = GameClient()->m_aClients[ClientId].m_Active;
-			const bool IsRepeatCandidate = !IsOwnMessage && SenderIsActiveClient && IsValidCandidate;
-			// 保存最新的公屏或队伍消息（不是自己发的）
-			if(IsRepeatCandidate)
-			{
-				str_copy(m_aLastChatMessage, pMessage, sizeof(m_aLastChatMessage));
-				m_LastChatTeam = pMsg->m_Team;
-			}
-		}
-	}
-
-	if(MsgType == NETMSGTYPE_SV_VOTESET)
-	{
-		const int LocalId = GameClient()->m_aLocalIds[g_Config.m_ClDummy]; // Do not care about spec behaviour
-		const bool Afk = LocalId >= 0 && GameClient()->m_aClients[LocalId].m_Afk; // TODO Depends on server afk time
-		CNetMsg_Sv_VoteSet *pMsg = (CNetMsg_Sv_VoteSet *)pRawMsg;
-		if(pMsg->m_Timeout && !Afk)
-		{
-			char aDescription[VOTE_DESC_LENGTH];
-			char aReason[VOTE_REASON_LENGTH];
-			str_copy(aDescription, pMsg->m_pDescription);
-			str_copy(aReason, pMsg->m_pReason);
-			bool KickVote = str_startswith(aDescription, "Kick ") != 0 ? true : false;
-			bool SpecVote = str_startswith(aDescription, "Pause ") != 0 ? true : false;
-			bool SettingVote = !KickVote && !SpecVote;
-			bool RandomMapVote = SettingVote && str_find_nocase(aDescription, "random");
-			bool MapCoolDown = SettingVote && (str_find_nocase(aDescription, "change map") || str_find_nocase(aDescription, "no not change map"));
-			bool CategoryVote = SettingVote && (str_find_nocase(aDescription, "☐") || str_find_nocase(aDescription, "☒"));
-			bool FunVote = SettingVote && str_find_nocase(aDescription, "funvote");
-			bool MapVote = SettingVote && !RandomMapVote && !MapCoolDown && !CategoryVote && !FunVote && (str_find_nocase(aDescription, "Map:") || str_find_nocase(aDescription, "★") || str_find_nocase(aDescription, "✰"));
-
-			const int AutoMapVote = std::clamp(g_Config.m_QmAutoVoteWhenFar, 0, 2);
-			if(AutoMapVote != 0 && (MapVote || RandomMapVote))
-			{
-				int64_t RaceTime = 0;
-				if(GameClient()->m_Snap.m_pGameInfoObj && GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_RACETIME)
-					RaceTime = ((int64_t)Client()->GameTick(g_Config.m_ClDummy) + GameClient()->m_Snap.m_pGameInfoObj->m_WarmupTimer) / Client()->GameTickSpeed();
-
-				if(RaceTime / 60 >= g_Config.m_QmAutoVoteWhenFarTime)
-				{
-					// 0.6 投票描述不含可靠发起人；0.7 使用翻译消息携带的 ID。
-					const int CallerId = Client()->IsSixup() && m_VoteCallerId >= 0 && m_VoteCallerId < MAX_CLIENTS && GameClient()->m_aClients[m_VoteCallerId].m_Active ? m_VoteCallerId : -1;
-					const int LocalTeam = LocalId >= 0 ? GameClient()->m_Teams.Team(LocalId) : 0;
-					const int CallerTeam = CallerId >= 0 ? GameClient()->m_Teams.Team(CallerId) : 0;
-					const bool Friend = CallerId >= 0 && GameClient()->m_aClients[CallerId].m_Friend;
-					const int Choice = QmAutoVoteChoice(AutoMapVote, CallerId, LocalId, Friend, LocalTeam, CallerTeam);
-					if(Choice != 0)
-					{
-						GameClient()->m_Voting.Vote(Choice);
-						if(g_Config.m_QmAutoVoteWhenFarMessage[0] != '\0')
-							SendNonDuplicateMessage(0, g_Config.m_QmAutoVoteWhenFarMessage);
-					}
-				}
-			}
-		}
-	}
-
-	auto &vServerCommands = GameClient()->m_Chat.m_vServerCommands;
-	auto AddSpecId = [&](bool Enable) {
-		static const CChat::CCommand SpecId("specid", "v[id]", "Spectate a player");
-		vServerCommands.erase(std::remove_if(vServerCommands.begin(), vServerCommands.end(), [](const CChat::CCommand &Command) { return Command == SpecId; }), vServerCommands.end());
-		if(Enable)
-			vServerCommands.push_back(SpecId);
-	};
-	if(MsgType == NETMSGTYPE_SV_COMMANDINFO)
-	{
-		CNetMsg_Sv_CommandInfo *pMsg = (CNetMsg_Sv_CommandInfo *)pRawMsg;
-		if(str_comp_nocase(pMsg->m_pName, "spec") == 0)
-			AddSpecId(!ServerCommandExists("specid"));
-		else if(str_comp_nocase(pMsg->m_pName, "specid") == 0)
-			AddSpecId(false);
-		return;
-	}
-	if(MsgType == NETMSGTYPE_SV_COMMANDINFOREMOVE)
-	{
-		CNetMsg_Sv_CommandInfoRemove *pMsg = (CNetMsg_Sv_CommandInfoRemove *)pRawMsg;
-		if(str_comp_nocase(pMsg->m_pName, "spec") == 0)
-			AddSpecId(false);
-		else if(str_comp_nocase(pMsg->m_pName, "specid") == 0)
-			AddSpecId(ServerCommandExists("spec"));
-		return;
-	}
-}
-
-void CTClient::ConSpecId(IConsole::IResult *pResult, void *pUserData)
-{
-	((CTClient *)pUserData)->SpecId(pResult->GetInteger(0));
-}
-
-bool CTClient::ChatDoSpecId(const char *pInput)
-{
-	const char *pNumber = str_startswith_nocase(pInput, "/specid ");
-	if(!pNumber)
-		return false;
-
-	QmAppendChatHistory(GameClient()->m_Chat.m_History, 0, pInput);
-
-	int ClientId = 0;
-	if(!str_toint(pNumber, &ClientId))
-		return true;
-
-	SpecId(ClientId);
-	return true;
-}
-
-void CTClient::SpecId(int ClientId)
-{
-	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-		return;
-
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->m_Snap.m_SpecInfo.m_Active)
-	{
-		GameClient()->m_Spectator.Spectate(ClientId);
-		return;
-	}
-
-	if(ClientId < 0 || ClientId >= (int)std::size(GameClient()->m_aClients))
-		return;
-	const auto &Player = GameClient()->m_aClients[ClientId];
-	if(!Player.m_Active)
-		return;
-	char aBuf[256];
-	str_copy(aBuf, "/spec \"");
-	char *pDst = aBuf + strlen(aBuf);
-	str_escape(&pDst, Player.m_aName, aBuf + sizeof(aBuf));
-	str_append(aBuf, "\"");
-	GameClient()->m_Chat.SendChat(0, aBuf);
-}
-
-void CTClient::ConEmoteCycle(IConsole::IResult *pResult, void *pUserData)
-{
-	CTClient &This = *(CTClient *)pUserData;
-	This.m_EmoteCycle += 1;
-	if(This.m_EmoteCycle > 15)
-		This.m_EmoteCycle = 0;
-	This.GameClient()->m_Emoticon.Emote(This.m_EmoteCycle);
-}
-
-void CTClient::AirRescue()
-{
-	if(Client()->State() != IClient::STATE_ONLINE)
-		return;
-	const int ClientId = GameClient()->m_Snap.m_LocalClientId;
-	if(ClientId < 0 || !GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-		return;
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && (GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_PRACTICE_MODE) == 0)
-	{
-		GameClient()->Echo(Localize("You are not in practice"));
-		return;
-	}
-
-	auto IsIndexAirLike = [&](int Index) {
-		const auto Tile = Collision()->GetTileIndex(Index);
-		return Tile == TILE_AIR || Tile == TILE_UNFREEZE || Tile == TILE_DUNFREEZE;
-	};
-	auto IsPosAirLike = [&](vec2 Pos) {
-		const int Index = Collision()->GetPureMapIndex(Pos);
-		return IsIndexAirLike(Index);
-	};
-	auto IsRadiusAirLike = [&](vec2 Pos, int Radius) {
-		for(int y = -Radius; y <= Radius; ++y)
-			for(int x = -Radius; x <= Radius; ++x)
-				if(!IsPosAirLike(Pos + vec2(x, y) * 32.0f))
-					return false;
-		return true;
-	};
-
-	auto &AirRescuePositions = m_aAirRescuePositions[g_Config.m_ClDummy];
-	while(!AirRescuePositions.empty())
-	{
-		// Get latest pos from positions
-		const vec2 NewPos = AirRescuePositions.front();
-		AirRescuePositions.pop_front();
-		// Check for safety
-		if(!IsRadiusAirLike(NewPos, 2))
-			continue;
-		// Do it
-		char aBuf[256];
-		str_format(aBuf, sizeof(aBuf), "/tpxy %f %f", NewPos.x / 32.0f, NewPos.y / 32.0f);
-		GameClient()->m_Chat.SendChat(0, aBuf);
-		return;
-	}
-
-	GameClient()->Echo(Localize("No safe position found"));
-}
-
-void CTClient::ConAirRescue(IConsole::IResult *pResult, void *pUserData)
-{
-	((CTClient *)pUserData)->AirRescue();
-}
-
-void CTClient::ConCalc(IConsole::IResult *pResult, void *pUserData)
-{
-	int Error = 0;
-	double Out = te_interp(pResult->GetString(0), &Error);
-	if(Out == NAN || Error != 0)
-		log_info("qmclient", "Calc error: %d", Error);
-	else
-		log_info("qmclient", "Calc result: %lf", Out);
-}
-
-void CTClient::OnConsoleInit()
-{
-	Console()->Register("calc", "r[expression]", CFGFLAG_CLIENT, ConCalc, this, "Evaluate an expression");
-	Console()->Register("airrescue", "", CFGFLAG_CLIENT, ConAirRescue, this, "Rescue to a nearby air tile");
-
-	Console()->Register("tc_random_player", "s[type]", CFGFLAG_CLIENT, ConRandomTee, this, "Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]");
-	Console()->Chain("tc_random_player", ConchainRandomColor, this);
-
-	Console()->Register("spec_id", "v[id]", CFGFLAG_CLIENT, ConSpecId, this, "Spectate a player by Id");
-
-	Console()->Register("emote_cycle", "", CFGFLAG_CLIENT, ConEmoteCycle, this, "Cycle through emotes");
-
-	// 复读功能命令
-	Console()->Register("+qm_repeat", "", CFGFLAG_CLIENT, ConRepeat, this, "Repeat the latest chat message");
-
-	Console()->Chain(
-		"qm_allow_any_res", [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
-			pfnCallback(pResult, pCallbackUserData);
-			((CTClient *)pUserData)->QueueAspectApply();
-		},
-		this);
-
-	auto AspectConchain = [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
-		pfnCallback(pResult, pCallbackUserData);
-		((CTClient *)pUserData)->QueueAspectApply();
-	};
-	Console()->Chain("qm_aspect_preset", AspectConchain, this);
-	Console()->Chain("qm_aspect_ratio", AspectConchain, this);
-
 	Console()->Chain(
 		"qm_gores", [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
 			pfnCallback(pResult, pCallbackUserData);
-			((CTClient *)pUserData)->ApplyGoresFastInputLink();
-		},
-		this);
-
-	// 启动时按已保存的配置重建一次；控制台链只在运行期赋值，
-	// 缺了这一步重启后过滤规则会静默失效。
-	ApplyRegexChatIgnore(g_Config.m_QmRegexChatIgnore);
-	Console()->Chain(
-		"qm_regex_chat_ignore", [](IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData) {
-			if(pResult->NumArguments() == 1)
-				((CTClient *)pUserData)->ApplyRegexChatIgnore(pResult->GetString(0));
-			pfnCallback(pResult, pCallbackUserData);
+			((CQmGores *)pUserData)->ApplyGoresFastInputLink();
 		},
 		this);
 }
 
-void CTClient::ApplyRegexChatIgnore(const char *pPattern)
-{
-	// 空字符串表示「不过滤」：Regex("") 会匹配任意消息，必须显式清空。
-	if(pPattern == nullptr || pPattern[0] == '\0')
-	{
-		m_RegexChatIgnore = Regex();
-		return;
-	}
-	auto Re = Regex(pPattern);
-	if(!Re.error().empty())
-	{
-		log_error("qmclient", "Invalid regex in qm_regex_chat_ignore: %s", Re.error().c_str());
-		return;
-	}
-	m_RegexChatIgnore = std::move(Re);
-}
-
-void CTClient::RandomBodyColor()
-{
-	g_Config.m_ClPlayerColorBody = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1.0f).Pack(false);
-}
-
-void CTClient::RandomFeetColor()
-{
-	g_Config.m_ClPlayerColorFeet = ColorHSLA((std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, (std::rand() % 100) / 100.0f, 1.0f).Pack(false);
-}
-
-void CTClient::RandomSkin(void *pUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	pThis->GameClient()->m_Skins.RandomizeSkin(0);
-}
-
-void CTClient::RandomFlag(void *pUserData)
-{
-	auto &CountryFlags = static_cast<CTClient *>(pUserData)->GameClient()->m_CountryFlags;
-	// 启动配置先于国旗索引加载，索引为空时保留当前选择。
-	QmApplyRandomFlag(g_Config.m_PlayerCountry, CountryFlags.Num(), [&](size_t FlagCount) {
-		return CountryFlags.GetByIndex(std::rand() % FlagCount).m_CountryCode;
-	});
-}
-
-bool CTClient::ServerCommandExists(const char *pCommand)
-{
-	for(const auto &Command : GameClient()->m_Chat.m_vServerCommands)
-		if(str_comp_nocase(pCommand, Command.m_aName) == 0)
-			return true;
-	return false;
-}
-
-void CTClient::OnUpdate()
-{
-	// 仅在性能日志开启时细分各阶段，用于定位慢更新到底落在哪一块（常态零开销）。
-	const bool PerfEnabled = QmPerfEnabled();
-	const int64_t PerfStartNs = PerfEnabled ? time_get_nanoseconds().count() : 0;
-	int64_t PerfLastNs = PerfStartNs;
-	double StageHousekeepingMs = 0.0;
-	double StageAutoReplyMs = 0.0;
-	double StageAspectMs = 0.0;
-	double StageGameplayMs = 0.0;
-	double StageFocusModeMs = 0.0;
-	double StageGoresLinkMs = 0.0;
-	const auto StageDone = [&](double &OutMs) {
-		if(!PerfEnabled)
-			return;
-		const int64_t NowNs = time_get_nanoseconds().count();
-		OutMs = static_cast<double>(NowNs - PerfLastNs) / 1000000.0;
-		PerfLastNs = NowNs;
-	};
-
-	m_AutoReplySendState.UpdateStatus(g_Config.m_QmAutoReplyMuted != 0, g_Config.m_QmAutoReplyMinimized && m_pGraphics && !m_pGraphics->WindowActive());
-	StageDone(StageAutoReplyMs);
-
-	if(m_QmAspectApplyPending)
-	{
-		m_QmAspectApplyPending = false;
-		SetForcedAspect();
-	}
-	StageDone(StageAspectMs);
-	StageHousekeepingMs = StageAutoReplyMs + StageAspectMs;
-
-	bool RunGameplayTickChecks = false;
-	if(Client()->State() == IClient::STATE_ONLINE)
-	{
-		for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-		{
-			if(Dummy == 1 && !Client()->DummyConnected())
-				continue;
-
-			const int Tick = Client()->GameTick(Dummy);
-			if(m_aLastGameplayLogicTick[Dummy] != Tick)
-			{
-				m_aLastGameplayLogicTick[Dummy] = Tick;
-				RunGameplayTickChecks = true;
-			}
-		}
-	}
-	else
-	{
-		m_aLastGameplayLogicTick[0] = -1;
-		m_aLastGameplayLogicTick[1] = -1;
-	}
-
-	if(RunGameplayTickChecks)
-	{
-		CheckWaterFall();
-		UpdateGoresDrownCounts();
-		UpdateGoresWeaponCycle(); // Gores 锤枪自动切换
-		UpdateGoresMapProgress(); // 更新 Gores 地图路径进度
-	}
-	StageDone(StageGameplayMs);
-
-	ApplyFocusModeEffects();
-	StageDone(StageFocusModeMs);
-	ApplyGoresFastInputLink();
-	StageDone(StageGoresLinkMs);
-
-	if(PerfEnabled)
-	{
-		const double TotalMs = static_cast<double>(time_get_nanoseconds().count() - PerfStartNs) / 1000000.0;
-		if(TotalMs >= 4.0)
-		{
-			char aPayload[1024];
-			str_format(aPayload, sizeof(aPayload),
-				"event=tclient_update_phase total_ms=%.3f housekeeping_ms=%.3f autoreply_ms=%.3f aspect_ms=%.3f gameplay_ms=%.3f focus_mode_ms=%.3f gores_link_ms=%.3f state=%d",
-				TotalMs, StageHousekeepingMs, StageAutoReplyMs, StageAspectMs,
-				StageGameplayMs,
-				StageFocusModeMs, StageGoresLinkMs, Client()->State());
-			QmPerfLogPayload("perf/gameclient", aPayload, Client());
-		}
-	}
-}
-
-void CTClient::OnRender()
+void CQmGores::OnRender()
 {
 	RenderGoresDebugRoute();
 }
 
-void CTClient::CheckWaterFall()
+void CQmGores::OnStateChange(int NewState, int OldState)
 {
-	if(Client()->State() != IClient::STATE_ONLINE)
-		return;
-	if(!g_Config.m_QmFreezeChatEnabled || !g_Config.m_QmFreezeChatEmoticon)
-		return;
-
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		// Only check for active dummy
-		if(Dummy == 1 && !Client()->DummyConnected())
-			continue;
-
-		const int ClientId = GameClient()->m_aLocalIds[Dummy];
-		if(ClientId < 0)
-			continue;
-
-		const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-		if(!Char.m_Active)
-			continue;
-
-		// Check if player is in death tile
-		vec2 Pos = vec2(Char.m_Cur.m_X, Char.m_Cur.m_Y);
-		int Index = Collision()->GetPureMapIndex(Pos);
-		int TileIndex = Collision()->GetTileIndex(Index);
-		bool IsInDeath = TileIndex == TILE_DEATH;
-
-		// Detect entering death (transition from not in death to in death)
-		if(IsInDeath && !m_aWasInDeath[Dummy])
-		{
-			int64_t Now = time_get();
-			int64_t FreqMs = time_freq() / 1000;
-
-			// Send emoticon (with 3 second cooldown)
-			if(Now - m_aLastWaterHeartTime[Dummy] > 3000 * FreqMs)
-			{
-				GameClient()->m_Emoticon.Emote(g_Config.m_QmFreezeChatEmoticonId);
-				m_aLastWaterHeartTime[Dummy] = Now;
-			}
-		}
-
-		m_aWasInDeath[Dummy] = IsInDeath;
-	}
-}
-
-void CTClient::QueueAspectApply()
-{
-	m_QmAspectApplyPending = true;
-}
-
-void CTClient::SetForcedAspect()
-{
-	m_QmAspectApplyPending = false;
-
-	// TODO: Fix flashing on windows
-	int State = Client()->State();
-	bool Force = true;
-	float GameScreenAspectOverride = 0.0f;
-	if(g_Config.m_QmAllowAnyRes == 0)
-		;
-	else if(State == CClient::EClientState::STATE_DEMOPLAYBACK)
-		Force = false;
-	else if(State == CClient::EClientState::STATE_ONLINE && GameClient()->m_GameInfo.m_AllowZoom && !GameClient()->m_Menus.IsActive())
-		Force = false;
-
-	if(g_Config.m_QmAspectPreset != 0)
-	{
-		int AspectRatio = 0;
-		switch(g_Config.m_QmAspectPreset)
-		{
-		case 1: AspectRatio = 125; break;
-		case 2: AspectRatio = 133; break;
-		case 3: AspectRatio = 150; break;
-		case 4: AspectRatio = 178; break;
-		case 5: AspectRatio = 233; break;
-		case 6: AspectRatio = std::clamp(g_Config.m_QmAspectRatio, 100, 300); break;
-		default: AspectRatio = 0; break;
-		}
-
-		if(AspectRatio > 0)
-			GameScreenAspectOverride = AspectRatio / 100.0f;
-	}
-
-	if(const float ReplayAspect = GameClient()->m_DemoCamera.AspectOverride(); ReplayAspect > 0.0f)
-		GameScreenAspectOverride = ReplayAspect;
-	Graphics()->SetGameScreenAspectOverride(GameScreenAspectOverride);
-	Graphics()->SetForcedAspect(Force);
-}
-
-void CTClient::OnStateChange(int NewState, int OldState)
-{
-	SetForcedAspect();
 	ResetGoresDrownCounts();
 	if(NewState != IClient::STATE_ONLINE)
 	{
 		ResetGoresConfigOverrides();
-	}
-	for(auto &AirRescuePositions : m_aAirRescuePositions)
-		AirRescuePositions = {};
-
-	if(NewState != IClient::STATE_ONLINE)
-	{
 		m_GoresModeStateKnown = false;
 		m_PrevGoresModeActive = false;
-		m_aLastChatMessage[0] = '\0';
-		m_LastChatTeam = 0;
-		m_LastRepeatTime = 0;
-		m_LastRepeatKeyPressTime = 0;
-		m_RepeatKeyDown = false;
-		m_AutoReplySendState.ResetSession();
 		m_GoresRescue.ResetSession();
-		m_ServerDuoRescue.Reset();
-		m_PreviousOwnMessage[0] = '\0';
-		m_RedPacketAutoClaim.Reset();
 		for(int i = 0; i < NUM_DUMMIES; ++i)
 		{
-			m_aWasInDeath[i] = false;
-			m_aLastWaterHeartTime[i] = 0;
-			m_aWasInFreezeForSwitch[i] = false;
 			m_aWasInFreezeForGoresHammer[i] = false;
 			m_aGoresHammerWakeupFirePendingRelease[i] = false;
-			m_aWasInFreezeForChatClose[i] = false;
 		}
 		InvalidateGoresDistanceField();
 	}
-	m_aLastGameplayLogicTick[0] = -1;
-	m_aLastGameplayLogicTick[1] = -1;
-
 	if(NewState == IClient::STATE_ONLINE)
 	{
 		m_GoresModeStateKnown = false;
 		m_PrevGoresModeActive = IsGoresModuleEnabled();
 	}
 }
-
-void CTClient::CheckDuoPracticeRescue()
-{
-	if(Client()->State() != IClient::STATE_ONLINE ||
-		GameClient()->m_FastPractice.Enabled() || !Client()->DummyConnected())
-	{
-		m_ServerDuoRescue.Reset();
-		return;
-	}
-
-	const auto &Snap = GameClient()->m_Snap;
-	const int MainId = GameClient()->m_aLocalIds[IClient::CONN_MAIN];
-	const int DummyId = GameClient()->m_aLocalIds[IClient::CONN_DUMMY];
-	const auto CanObserve = [&](int Id) {
-		if(Id < 0 || Id >= MAX_CLIENTS)
-			return false;
-		const auto &Player = GameClient()->m_aClients[Id];
-		const auto &Character = Snap.m_aCharacters[Id];
-		return !Player.m_Paused && !Player.m_Spec && Character.m_Active && Character.m_HasExtendedData;
-	};
-	if(Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj ||
-		(Snap.m_pGameInfoObj->m_GameStateFlags & (GAMESTATEFLAG_PAUSED | GAMESTATEFLAG_GAMEOVER)) ||
-		!CanObserve(MainId) || !CanObserve(DummyId))
-	{
-		m_ServerDuoRescue.Suspend();
-		return;
-	}
-	const bool BothFrozen = QmIsFrozenPracticeTee(Snap.m_aCharacters[MainId].m_ExtendedData) &&
-				QmIsFrozenPracticeTee(Snap.m_aCharacters[DummyId].m_ExtendedData);
-	if(BothFrozen && !QmIsDuoPracticeTeam(GameClient()->m_Teams, Snap.m_apPlayerInfos, MainId, DummyId))
-	{
-		m_ServerDuoRescue.Suspend();
-		return;
-	}
-	// 关闭自动救援时仍观察冻结状态：暂停计时并保留已触发标记，真正解冻后才允许下次触发。
-	if(!m_ServerDuoRescue.Observe(Client()->GameTick(g_Config.m_ClDummy), BothFrozen, g_Config.m_QmDuoPracticeAutoRescue != 0))
-		return;
-
-	// /r 只救援发起连接。分别发送，不依赖当前操控角色或分身复制设置。
-	for(int Conn : {IClient::CONN_MAIN, IClient::CONN_DUMMY})
-		GameClient()->m_Chat.SendChatOnConn(Conn, 0, "/r");
-}
-
-void CTClient::CheckGoresRescue()
-{
-	const auto &Snap = GameClient()->m_Snap;
-	if(!g_Config.m_QmGoresRescueEnabled || Client()->State() != IClient::STATE_ONLINE || !IsGoresGameMode() ||
-		Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj ||
-		(Snap.m_pGameInfoObj->m_GameStateFlags & (GAMESTATEFLAG_PAUSED | GAMESTATEFLAG_GAMEOVER)))
-	{
-		m_GoresRescue.Suspend();
-		return;
-	}
-
-	const auto PlayerAt = [&](int Id) -> qm_gores_rescue::SPlayer {
-		if(Id < 0 || Id >= MAX_CLIENTS)
-			return {};
-		const auto &Player = GameClient()->m_aClients[Id];
-		const auto &Character = Snap.m_aCharacters[Id];
-		if(!Player.m_Active || !Snap.m_apPlayerInfos[Id] || Player.m_Team == TEAM_SPECTATORS || Player.m_Paused ||
-			Player.m_Spec || !Player.m_aName[0] || !Character.m_Active || !Character.m_HasExtendedData)
-			return {};
-		const bool Local = GameClient()->IsLocalClientId(Id);
-		const int Flags = Character.m_ExtendedData.m_Flags;
-		// 自己必须真的被冻结，候选队友还要排除身在水中但暂时免冻的角色。
-		const bool Frozen = Character.m_ExtendedData.m_FreezeEnd != 0 || (Flags & CHARACTERFLAG_MOVEMENTS_DISABLED) ||
-				    (!Local && (Flags & CHARACTERFLAG_IN_FREEZE));
-		return {GameClient()->m_Teams.Team(Id), vec2((float)Character.m_Cur.m_X, (float)Character.m_Cur.m_Y),
-			true, Local, Frozen};
-	};
-
-	const int64_t Now = time_get();
-	for(int Conn : {IClient::CONN_MAIN, IClient::CONN_DUMMY})
-	{
-		const int Id = Conn == IClient::CONN_DUMMY && !Client()->DummyConnected() ? -1 : GameClient()->m_aLocalIds[Conn];
-		const auto Local = PlayerAt(Id);
-		m_GoresRescue.Observe(Conn, Id, Local.m_Playing && Local.m_Frozen, Conn == g_Config.m_ClDummy, Now, [&] {
-			const int Rescuer = qm_gores_rescue::NearestTeammate(Local, PlayerAt);
-			return Rescuer >= 0 && SendAutomaticWhisper(Conn, GameClient()->m_aClients[Rescuer].m_aName, g_Config.m_QmGoresRescueMessage);
-		});
-	}
-}
-
-void CTClient::OnNewSnapshot()
-{
-	CheckGoresRescue();
-	CheckDuoPracticeRescue();
-	// snapshot 处理期间不能同步触发全局 resize，延迟到下一次常规更新处理。
-	QueueAspectApply();
-	ApplyGoresFastInputLink();
-	// Update volleyball
-	bool IsVolleyBall = false;
-	if(g_Config.m_QmVolleyBallBetterBall > 0 && g_Config.m_QmVolleyBallBetterBallSkin[0] != '\0')
-	{
-		if(g_Config.m_QmVolleyBallBetterBall > 1)
-			IsVolleyBall = true;
-		else
-			IsVolleyBall = str_startswith_nocase(Client()->GetCurrentMap(), "volleyball");
-	};
-	for(auto &Client : GameClient()->m_aClients)
-	{
-		Client.m_IsVolleyBall = IsVolleyBall && Client.m_DeepFrozen;
-	}
-	// Update air rescue
-	if(Client()->State() != IClient::STATE_DEMOPLAYBACK)
-	{
-		for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-		{
-			const int ClientId = GameClient()->m_aLocalIds[Dummy];
-			if(ClientId == -1)
-				continue;
-			const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-			if(!Char.m_Active)
-				continue;
-			if(Client()->GameTick(Dummy) % 10 != 0) // Works for both 25tps and 50tps
-				continue;
-			const auto &Client = GameClient()->m_aClients[ClientId];
-			if(Client.m_FreezeEnd == -1) // You aren't safe when frozen
-				continue;
-			const vec2 NewPos = vec2(Char.m_Cur.m_X, Char.m_Cur.m_Y);
-			// If new pos is under 2 tiles from old pos, don't record a new position
-			if(!m_aAirRescuePositions[Dummy].empty())
-			{
-				const vec2 OldPos = m_aAirRescuePositions[Dummy].front();
-				if(distance(NewPos, OldPos) < 64.0f)
-					continue;
-			}
-			if(m_aAirRescuePositions[Dummy].size() >= 256)
-				m_aAirRescuePositions[Dummy].pop_back();
-			m_aAirRescuePositions[Dummy].push_front(NewPos);
-		}
-	}
-}
-
-void CTClient::RenderCenterLines()
-{
-	if(g_Config.m_QmShowCenter <= 0)
-		return;
-
-	if(GameClient()->m_Scoreboard.IsActive())
-		return;
-
-	Graphics()->TextureClear();
-
-	float X0, Y0, X1, Y1;
-	Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
-	const float XMid = (X0 + X1) / 2.0f;
-	const float YMid = (Y0 + Y1) / 2.0f;
-
-	if(g_Config.m_QmShowCenterWidth == 0)
-	{
-		Graphics()->LinesBegin();
-		IGraphics::CLineItem aLines[2] = {
-			{XMid, Y0, XMid, Y1},
-			{X0, YMid, X1, YMid}};
-		Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmShowCenterColor, true)));
-		Graphics()->LinesDraw(aLines, std::size(aLines));
-		Graphics()->LinesEnd();
-	}
-	else
-	{
-		const float W = g_Config.m_QmShowCenterWidth;
-		Graphics()->QuadsBegin();
-		IGraphics::CQuadItem aQuads[3] = {
-			{XMid, mix(Y0, Y1, 0.25f) - W / 4.0f, W, (Y1 - Y0 - W) / 2.0f},
-			{XMid, mix(Y0, Y1, 0.75f) + W / 4.0f, W, (Y1 - Y0 - W) / 2.0f},
-			{XMid, YMid, X1 - X0, W}};
-		Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmShowCenterColor, true)));
-		Graphics()->QuadsDraw(aQuads, std::size(aQuads));
-		Graphics()->QuadsEnd();
-	}
-}
-
-void CTClient::RenderCtfFlag(vec2 Pos, float Alpha, float Scale)
-{
-	// from CItems::RenderFlag
-	const float Size = 42.0f * Scale;
-	int QuadOffset;
-	if(g_Config.m_QmFakeCtfFlags == 1)
-	{
-		Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteFlagRed);
-		QuadOffset = GameClient()->m_Items.m_RedFlagOffset;
-	}
-	else
-	{
-		Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteFlagBlue);
-		QuadOffset = GameClient()->m_Items.m_BlueFlagOffset;
-	}
-	Graphics()->QuadsSetRotation(0.0f);
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-	Graphics()->RenderQuadContainerAsSprite(GameClient()->m_Items.m_ItemsQuadContainerIndex, QuadOffset, Pos.x, Pos.y - Size * 0.75f, Scale, Scale);
-}
-
-void CTClient::ResetGoresDrownCounts()
+void CQmGores::ResetGoresDrownCounts()
 {
 	m_GoresDrownTracker.Reset();
 	m_GoresDrownModeActive = false;
 	m_aGoresDrownMap[0] = '\0';
 }
 
-void CTClient::UpdateGoresDrownCounts()
+void CQmGores::UpdateGoresDrownCounts()
 {
 	if(Client()->State() != IClient::STATE_ONLINE)
 		return;
@@ -1143,19 +211,59 @@ void CTClient::UpdateGoresDrownCounts()
 	}
 }
 
-bool CTClient::IsGoresDrownBoardMode() const
+bool CQmGores::IsGoresDrownBoardMode() const
 {
 	// 落水榜仅采用服务器模式判定，不让手动 Gores 工具开关扩大支持范围。
 	return IsGoresGameMode();
 }
 
-bool CTClient::IsGoresGameMode() const
+void CQmGores::CheckGoresRescue()
+{
+	const auto &Snap = GameClient()->m_Snap;
+	if(!g_Config.m_QmGoresRescueEnabled || Client()->State() != IClient::STATE_ONLINE || !IsGoresGameMode() ||
+		Snap.m_SpecInfo.m_Active || !Snap.m_pGameInfoObj ||
+		(Snap.m_pGameInfoObj->m_GameStateFlags & (GAMESTATEFLAG_PAUSED | GAMESTATEFLAG_GAMEOVER)))
+	{
+		m_GoresRescue.Suspend();
+		return;
+	}
+
+	const auto PlayerAt = [&](int Id) -> qm_gores_rescue::SPlayer {
+		if(Id < 0 || Id >= MAX_CLIENTS)
+			return {};
+		const auto &Player = GameClient()->m_aClients[Id];
+		const auto &Character = Snap.m_aCharacters[Id];
+		if(!Player.m_Active || !Snap.m_apPlayerInfos[Id] || Player.m_Team == TEAM_SPECTATORS || Player.m_Paused ||
+			Player.m_Spec || !Player.m_aName[0] || !Character.m_Active || !Character.m_HasExtendedData)
+			return {};
+		const bool Local = GameClient()->IsLocalClientId(Id);
+		const int Flags = Character.m_ExtendedData.m_Flags;
+		// 自己必须真的被冻结，候选队友还要排除身在水中但暂时免冻的角色。
+		const bool Frozen = Character.m_ExtendedData.m_FreezeEnd != 0 || (Flags & CHARACTERFLAG_MOVEMENTS_DISABLED) ||
+				    (!Local && (Flags & CHARACTERFLAG_IN_FREEZE));
+		return {GameClient()->m_Teams.Team(Id), vec2((float)Character.m_Cur.m_X, (float)Character.m_Cur.m_Y),
+			true, Local, Frozen};
+	};
+
+	const int64_t Now = time_get();
+	for(int Conn : {IClient::CONN_MAIN, IClient::CONN_DUMMY})
+	{
+		const int Id = Conn == IClient::CONN_DUMMY && !Client()->DummyConnected() ? -1 : GameClient()->m_aLocalIds[Conn];
+		const auto Local = PlayerAt(Id);
+		m_GoresRescue.Observe(Conn, Id, Local.m_Playing && Local.m_Frozen, Conn == g_Config.m_ClDummy, Now, [&] {
+			const int Rescuer = qm_gores_rescue::NearestTeammate(Local, PlayerAt);
+			return Rescuer >= 0 && GameClient()->m_QmChatAutomation.SendAutomaticWhisper(Conn, GameClient()->m_aClients[Rescuer].m_aName, g_Config.m_QmGoresRescueMessage);
+		});
+	}
+}
+
+bool CQmGores::IsGoresGameMode() const
 {
 	const char *pGameType = GameClient()->m_GameInfo.m_aGameType;
 	return pGameType != nullptr && pGameType[0] != '\0' && str_find_nocase(pGameType, "gores") != nullptr;
 }
 
-bool CTClient::IsGoresMapProgressMap() const
+bool CQmGores::IsGoresMapProgressMap() const
 {
 	if(IsGoresGameMode() || IsDDraceMapProgressMap())
 		return true;
@@ -1164,34 +272,34 @@ bool CTClient::IsGoresMapProgressMap() const
 	return pMap != nullptr && str_comp_nocase(pMap, "NUT_race9") == 0;
 }
 
-bool CTClient::IsDDraceMapProgressMap() const
+bool CQmGores::IsDDraceMapProgressMap() const
 {
 	const char *pMap = Client()->GetCurrentMap();
 	return !IsGoresGameMode() && GameClient()->m_GameInfo.m_Race && GameClient()->m_GameInfo.m_PredictDDRace &&
 	       (!pMap || str_comp_nocase(pMap, "NUT_race9") != 0);
 }
 
-bool CTClient::IsGoresModuleEnabled() const
+bool CQmGores::IsGoresModuleEnabled() const
 {
 	return g_Config.m_QmGores != 0;
 }
 
-bool CTClient::IsFastInputActive() const
+bool CQmGores::IsFastInputActive() const
 {
 	return g_Config.m_QmFastInput != 0;
 }
 
-bool CTClient::IsFastInputOthersActive() const
+bool CQmGores::IsFastInputOthersActive() const
 {
 	return g_Config.m_QmFastInputOthers != 0;
 }
 
-bool CTClient::ShouldHideGoresGuides(bool ManualGuideVisible) const
+bool CQmGores::ShouldHideGoresGuides(bool ManualGuideVisible) const
 {
 	return ShouldHideGoresGuide(IsGoresModuleEnabled(), g_Config.m_QmGoresHideGuides != 0, ManualGuideVisible);
 }
 
-bool CTClient::HasExtraGoresWeapon() const
+bool CQmGores::HasExtraGoresWeapon() const
 {
 	if(Client()->State() != IClient::STATE_ONLINE || !GameClient()->m_Snap.m_pLocalCharacter)
 		return false;
@@ -1202,7 +310,7 @@ bool CTClient::HasExtraGoresWeapon() const
 	       Core.m_aWeapons[WEAPON_NINJA].m_Got;
 }
 
-EQmGoresWeaponCycle CTClient::GoresWeaponCycle() const
+EQmGoresWeaponCycle CQmGores::GoresWeaponCycle() const
 {
 	if(Client()->State() != IClient::STATE_ONLINE ||
 		GameClient()->m_Snap.m_SpecInfo.m_Active ||
@@ -1213,17 +321,17 @@ EQmGoresWeaponCycle CTClient::GoresWeaponCycle() const
 	return QmResolveGoresWeaponCycle(GameClient()->IsFngServer(), HasExtraGoresWeapon(), g_Config.m_QmGoresDisableIfWeapons != 0);
 }
 
-bool CTClient::ShouldAppendGoresPrevWeapon() const
+bool CQmGores::ShouldAppendGoresPrevWeapon() const
 {
 	return GoresWeaponCycle() == EQmGoresWeaponCycle::RETURN_TO_GUN;
 }
 
-bool CTClient::IsGoresWeaponCycleActive() const
+bool CQmGores::IsGoresWeaponCycleActive() const
 {
 	return GoresWeaponCycle() != EQmGoresWeaponCycle::OFF;
 }
 
-bool CTClient::ShouldSkipGoresHammerSwitchAnimation(int ClientId, int PreviousWeapon, int CurrentWeapon) const
+bool CQmGores::ShouldSkipGoresHammerSwitchAnimation(int ClientId, int PreviousWeapon, int CurrentWeapon) const
 {
 	// 只作用于自己的武器循环：动画范围设成"所有玩家"时不应连带压掉别人的切换动画。
 	return ClientId >= 0 &&
@@ -1231,7 +339,7 @@ bool CTClient::ShouldSkipGoresHammerSwitchAnimation(int ClientId, int PreviousWe
 	       QmShouldSkipGoresHammerSwitchAnimation(g_Config.m_QmGoresSuppressSwitchAnim != 0, IsGoresWeaponCycleActive(), PreviousWeapon, CurrentWeapon);
 }
 
-void CTClient::UpdateGoresWeaponCycle()
+void CQmGores::UpdateGoresWeaponCycle()
 {
 	const int Dummy = g_Config.m_ClDummy;
 	CNetObj_PlayerInput &Input = GameClient()->m_Controls.m_aInputData[Dummy];
@@ -1316,17 +424,17 @@ void CTClient::UpdateGoresWeaponCycle()
 	m_aWasInFreezeForGoresHammer[Dummy] = InFreeze;
 }
 
-bool CTClient::IsGoresMapProgressEnabled() const
+bool CQmGores::IsGoresMapProgressEnabled() const
 {
 	return g_Config.m_QmPlayerStatsMapProgress && IsGoresMapProgressMap();
 }
 
-bool CTClient::IsGoresRelativeProgressEnabled() const
+bool CQmGores::IsGoresRelativeProgressEnabled() const
 {
 	return g_Config.m_QmGoresRelativeProgress != 0 && IsGoresDrownBoardMode();
 }
 
-bool CTClient::HasGoresDistanceField() const
+bool CQmGores::HasGoresDistanceField() const
 {
 	const CCollision *pCollision = Collision();
 	if(!pCollision || !m_GoresDistanceFieldValid || IsDDraceMapProgressMap() || !IsGoresDistanceFieldBuildContextCurrent())
@@ -1341,7 +449,7 @@ bool CTClient::HasGoresDistanceField() const
 	       m_vGoresDistanceToFinish.size() == (size_t)MapCellCount64;
 }
 
-int CTClient::QueryGoresDistanceToFinish(vec2 Pos) const
+int CQmGores::QueryGoresDistanceToFinish(vec2 Pos) const
 {
 	if(!HasGoresDistanceField())
 		return -1;
@@ -1353,7 +461,7 @@ int CTClient::QueryGoresDistanceToFinish(vec2 Pos) const
 	return Length == QmMapProgress::INF ? -1 : Length;
 }
 
-int CTClient::GoresMapProgressClientId(int Slot) const
+int CQmGores::GoresMapProgressClientId(int Slot) const
 {
 	if(Slot < NUM_DUMMIES)
 		return GameClient()->m_aLocalIds[Slot];
@@ -1361,13 +469,13 @@ int CTClient::GoresMapProgressClientId(int Slot) const
 	return QmMapProgress::ResolveClientId(-1, Spec.m_Active, Spec.m_SpectatorId);
 }
 
-int CTClient::GoresMapProgressSlot(int Dummy) const
+int CQmGores::GoresMapProgressSlot(int Dummy) const
 {
 	const int Idx = std::clamp(Dummy, 0, NUM_DUMMIES - 1);
 	return Idx == g_Config.m_ClDummy && GoresMapProgressClientId(NUM_DUMMIES) >= 0 ? NUM_DUMMIES : Idx;
 }
 
-std::optional<vec2> CTClient::GoresMapProgressPosition(int ClientId) const
+std::optional<vec2> CQmGores::GoresMapProgressPosition(int ClientId) const
 {
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return std::nullopt;
@@ -1390,7 +498,7 @@ std::optional<vec2> CTClient::GoresMapProgressPosition(int ClientId) const
 	return QmMapProgress::ResolvePosition(CharacterPosition, SpecCharacterPosition, SpectatorPosition);
 }
 
-bool CTClient::HasGoresMapProgress(int Dummy) const
+bool CQmGores::HasGoresMapProgress(int Dummy) const
 {
 	const int Slot = GoresMapProgressSlot(Dummy);
 	const int ClientId = GoresMapProgressClientId(Slot);
@@ -1398,12 +506,12 @@ bool CTClient::HasGoresMapProgress(int Dummy) const
 	       m_aMapProgressClientId[Slot] == ClientId && m_aGoresMapProgressValid[Slot];
 }
 
-bool CTClient::IsGoresMapProgressDebugRouteEnabled() const
+bool CQmGores::IsGoresMapProgressDebugRouteEnabled() const
 {
 	return IsGoresMapProgressMap() && g_Config.m_QmPlayerStatsMapProgressDbgRoute != 0;
 }
 
-void CTClient::InvalidateGoresDistanceField()
+void CQmGores::InvalidateGoresDistanceField()
 {
 	ResetDDraceMapProgress();
 	m_GoresDistanceFieldValid = false;
@@ -1422,7 +530,7 @@ void CTClient::InvalidateGoresDistanceField()
 	m_aGoresMapProgress[NUM_DUMMIES] = 0.0f;
 }
 
-void CTClient::EnsureGoresDistanceField()
+void CQmGores::EnsureGoresDistanceField()
 {
 	if(Client()->State() != IClient::STATE_ONLINE || !IsGoresMapProgressMap() || IsDDraceMapProgressMap())
 		return;
@@ -1466,7 +574,7 @@ void CTClient::EnsureGoresDistanceField()
 		m_GoresDistanceFieldNextBuildTryTick = Now + time_freq();
 }
 
-void CTClient::ResetGoresDistanceFieldBuild()
+void CQmGores::ResetGoresDistanceFieldBuild()
 {
 	ReleaseGoresDistanceFieldVisualLayerData();
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::IDLE;
@@ -1506,7 +614,7 @@ void CTClient::ResetGoresDistanceFieldBuild()
 	m_GoresDistanceFieldBuildQueue = {};
 }
 
-void CTClient::ReleaseGoresDistanceFieldVisualLayerData()
+void CQmGores::ReleaseGoresDistanceFieldVisualLayerData()
 {
 	if(m_GoresDistanceFieldBuildLoadedVisualLayerData < 0)
 		return;
@@ -1521,7 +629,7 @@ void CTClient::ReleaseGoresDistanceFieldVisualLayerData()
 	m_GoresDistanceFieldBuildLoadedVisualLayerData = -1;
 }
 
-void CTClient::StartGoresDistanceFieldBuild()
+void CQmGores::StartGoresDistanceFieldBuild()
 {
 	m_GoresDistanceFieldValid = false;
 	ResetGoresDistanceFieldBuild();
@@ -1559,7 +667,7 @@ void CTClient::StartGoresDistanceFieldBuild()
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::SCAN_TILES;
 }
 
-void CTClient::ContinueGoresDistanceFieldBuild()
+void CQmGores::ContinueGoresDistanceFieldBuild()
 {
 	if(!IsGoresDistanceFieldBuildContextCurrent())
 	{
@@ -1592,7 +700,7 @@ void CTClient::ContinueGoresDistanceFieldBuild()
 	}
 }
 
-bool CTClient::IsGoresDistanceFieldBuildContextCurrent() const
+bool CQmGores::IsGoresDistanceFieldBuildContextCurrent() const
 {
 	if(!m_GoresDistanceFieldValid && m_GoresDistanceFieldBuildStage == EGoresDistanceFieldBuildStage::IDLE)
 		return true;
@@ -1610,20 +718,20 @@ bool CTClient::IsGoresDistanceFieldBuildContextCurrent() const
 	return (pLayers ? pLayers->Map() : nullptr) == m_pGoresDistanceFieldBuildMap;
 }
 
-void CTClient::FailGoresDistanceFieldBuild()
+void CQmGores::FailGoresDistanceFieldBuild()
 {
 	m_GoresDistanceFieldValid = false;
 	ResetGoresDistanceFieldBuild();
 }
 
-void CTClient::CompleteGoresDistanceFieldBuild()
+void CQmGores::CompleteGoresDistanceFieldBuild()
 {
 	++m_GoresDebugRouteRevision;
 	m_GoresDistanceFieldValid = true;
 	ResetGoresDistanceFieldBuild();
 }
 
-void CTClient::StepGoresDistanceFieldTileScan(int Budget)
+void CQmGores::StepGoresDistanceFieldTileScan(int Budget)
 {
 	const CCollision *pCollision = Collision();
 	if(!pCollision || m_GoresDistanceFieldBuildMapSize <= 0)
@@ -1709,7 +817,7 @@ void CTClient::StepGoresDistanceFieldTileScan(int Budget)
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::SCAN_VISUAL_LAYERS;
 }
 
-void CTClient::StepGoresDistanceFieldVisualLayers(int Budget)
+void CQmGores::StepGoresDistanceFieldVisualLayers(int Budget)
 {
 	if(m_GoresDistanceFieldBuildMapSize <= 0)
 	{
@@ -1822,7 +930,7 @@ void CTClient::StepGoresDistanceFieldVisualLayers(int Budget)
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::BUILD_TERRAIN;
 }
 
-void CTClient::StepGoresDistanceFieldTerrain(int Budget)
+void CQmGores::StepGoresDistanceFieldTerrain(int Budget)
 {
 	const auto Read = [&](int Index) {
 		const unsigned char Flags = m_vGoresCMap[(size_t)Index];
@@ -1839,7 +947,7 @@ void CTClient::StepGoresDistanceFieldTerrain(int Budget)
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::INIT_QUEUE;
 }
 
-void CTClient::RelaxGoresDistance(int Index, int Next, const QmMapProgress::SRouteCost &Cost)
+void CQmGores::RelaxGoresDistance(int Index, int Next, const QmMapProgress::SRouteCost &Cost)
 {
 	if((m_vGoresCMap[(size_t)Index] & (GORES_ROUTE_BLOCKED | GORES_ROUTE_SETTLED)) || Cost.m_Length == QmMapProgress::INF)
 		return;
@@ -1862,7 +970,7 @@ void CTClient::RelaxGoresDistance(int Index, int Next, const QmMapProgress::SRou
 	m_GoresDistanceFieldBuildQueue.emplace(Cost, Index);
 }
 
-void CTClient::StepGoresDistanceFieldQueueInit(int Budget)
+void CQmGores::StepGoresDistanceFieldQueueInit(int Budget)
 {
 	constexpr auto Zero = QmMapProgress::SRouteCost::Zero();
 	const int Total = (int)m_vGoresDistanceFieldBuildFinishIndices.size();
@@ -1884,7 +992,7 @@ void CTClient::StepGoresDistanceFieldQueueInit(int Budget)
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::DIJKSTRA;
 }
 
-void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
+void CQmGores::StepGoresDistanceFieldDijkstra(int Budget)
 {
 	const CCollision *pCollision = Collision();
 	if(!pCollision || !pCollision->GameLayer() || m_GoresDistanceFieldWidth <= 0)
@@ -1991,7 +1099,7 @@ void CTClient::StepGoresDistanceFieldDijkstra(int Budget)
 	m_GoresDistanceFieldBuildStage = EGoresDistanceFieldBuildStage::CHECK_REACHABLE_START;
 }
 
-void CTClient::StepGoresDistanceFieldReachableStartCheck(int Budget)
+void CQmGores::StepGoresDistanceFieldReachableStartCheck(int Budget)
 {
 	const CCollision *pCollision = Collision();
 	if(!pCollision || !pCollision->GameLayer())
@@ -2023,73 +1131,7 @@ void CTClient::StepGoresDistanceFieldReachableStartCheck(int Budget)
 	FailGoresDistanceFieldBuild();
 }
 
-void CTClient::ApplyFocusModeEffects()
-{
-	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
-	const bool FocusActive = Focus.m_FocusActive;
-	// 被禅模式临时改写的配置项集中在这张表里：配置名、运行值、隐藏值与覆盖状态一一对应，
-	// 新增目标只需加一行。改写值只属于运行时状态，因此同时登记写盘覆盖，让 Save() 仍写出
-	// 用户自己的设置；否则隐藏值会落盘，下次启动无法还原（名字板/HUD 关不掉）。
-	struct SFocusOverrideTarget
-	{
-		const char *m_pScriptName;
-		int *m_pValue;
-		int m_HiddenValue;
-		bool m_HideActive;
-		SQmFocusConfigOverrideState *m_pState;
-	};
-	const SFocusOverrideTarget aTargets[] = {
-		{"cl_showhud", &g_Config.m_ClShowhud, 0, Focus.m_HideHud, &m_FocusHudOverrideState},
-		{"qm_statusbar", &g_Config.m_QmStatusBar, 0, Focus.m_HideHud, &m_FocusStatusBarOverrideState},
-		// 名字文本行：禅模式"隐藏名字"与"隐藏名字板"都会隐藏它；坐标行只跟随"隐藏名字板"。
-		// 昵称显示范围是六档枚举，隐藏时压到 0（无）；旧的两开关保留在同表内，避免残留接管状态。
-		{"qm_nameplate_show_scope", &g_Config.m_QmNameplateShowScope, 0, Focus.m_HideNames || Focus.m_HideNameplates, &m_FocusNameplateShowScopeOverrideState},
-		{"cl_nameplates", &g_Config.m_ClNamePlates, 0, Focus.m_HideNames || Focus.m_HideNameplates, &m_FocusNamePlatesOverrideState},
-		{"cl_nameplates_own", &g_Config.m_ClNamePlatesOwn, 0, Focus.m_HideNames || Focus.m_HideNameplates, &m_FocusNamePlatesOwnOverrideState},
-		{"qm_nameplate_coords", &g_Config.m_QmNameplateCoords, 0, Focus.m_HideNameplates, &m_FocusNameplateCoordsOverrideState},
-		{"qm_nameplate_coords_own", &g_Config.m_QmNameplateCoordsOwn, 0, Focus.m_HideNameplates, &m_FocusNameplateCoordsOwnOverrideState},
-		{"qm_nameplate_coord_x", &g_Config.m_QmNameplateCoordX, 0, Focus.m_HideNameplates, &m_FocusNameplateCoordXOverrideState},
-		{"qm_nameplate_coord_y", &g_Config.m_QmNameplateCoordY, 0, Focus.m_HideNameplates, &m_FocusNameplateCoordYOverrideState},
-		{"cl_show_direction", &g_Config.m_ClShowDirection, 0, Focus.m_HideDirectionIndicators, &m_FocusDirectionOverrideState},
-		// 禅模式只接管实时观感，不接管录像配置（cl_video_showhud / cl_video_show_direction）：
-		// 那两个是录像输出的独立偏好，进出禅模式时改动它们会让录制中途画面突变。
-	};
-	const bool StateWasKnown = m_FocusModeStateKnown;
-	if(!m_FocusModeStateKnown)
-	{
-		m_FocusModeStateKnown = true;
-		if(!FocusActive)
-		{
-			m_PrevFocusModeActive = false;
-			return;
-		}
-		m_PrevFocusModeActive = false;
-	}
-
-	if(StateWasKnown && FocusActive != m_PrevFocusModeActive)
-	{
-		char aFocusMsg[128];
-		str_format(aFocusMsg, sizeof(aFocusMsg), "%s%s: %s",
-			FocusActive ? "[[$FF7F7F]]" : "[[$A5FFA5]]",
-			Localize("Zen Mode"),
-			Localize(FocusActive ? "On" : "Off"));
-		GameClient()->Echo(aFocusMsg);
-	}
-
-	for(const SFocusOverrideTarget &Target : aTargets)
-	{
-		bool Changed = false;
-		const bool OwnedBefore = Target.m_pState->m_AutoChangedValue;
-		const int NextValue = ApplyQmFocusConfigOverride(*Target.m_pState, Target.m_HideActive, *Target.m_pValue, Target.m_HiddenValue, Changed);
-		if(Changed)
-			*Target.m_pValue = NextValue;
-		if(Target.m_pState->m_AutoChangedValue != OwnedBefore)
-			ConfigManager()->SetSaveValueOverride(Target.m_pScriptName, Target.m_pState->m_AutoChangedValue, Target.m_pState->m_SavedValue, "qm_zen_mode");
-	}
-	m_PrevFocusModeActive = FocusActive;
-}
-
-void CTClient::ApplyGoresFastInputLink()
+void CQmGores::ApplyGoresFastInputLink()
 {
 	if(Client()->State() != IClient::STATE_ONLINE)
 	{
@@ -2175,7 +1217,7 @@ void CTClient::ApplyGoresFastInputLink()
 	}
 }
 
-void CTClient::ResetGoresConfigOverrides()
+void CQmGores::ResetGoresConfigOverrides()
 {
 	bool Changed = false;
 	g_Config.m_QmGores = ResetQmConfigOverride(m_GoresAutoEnableOverride, g_Config.m_QmGores, 1, Changed);
@@ -2191,7 +1233,7 @@ void CTClient::ResetGoresConfigOverrides()
 	m_PrevGoresGameMode = false;
 }
 
-int CTClient::FindGoresDebugRouteStart(int Dummy) const
+int CQmGores::FindGoresDebugRouteStart(int Dummy) const
 {
 	const CCollision *pCollision = Collision();
 	if(!pCollision || !m_GoresDistanceFieldValid)
@@ -2249,7 +1291,7 @@ int CTClient::FindGoresDebugRouteStart(int Dummy) const
 	return StartIndex;
 }
 
-bool CTClient::BuildGoresDebugRoute(std::vector<vec2> &vRoutePoints, int Dummy, int StartIndex)
+bool CQmGores::BuildGoresDebugRoute(std::vector<vec2> &vRoutePoints, int Dummy, int StartIndex)
 {
 	vRoutePoints.clear();
 
@@ -2289,7 +1331,7 @@ bool CTClient::BuildGoresDebugRoute(std::vector<vec2> &vRoutePoints, int Dummy, 
 	return true;
 }
 
-void CTClient::RenderGoresDebugRoute()
+void CQmGores::RenderGoresDebugRoute()
 {
 	if(!ShouldRenderGoresDebugRoute(Client()->State() == IClient::STATE_ONLINE, g_Config.m_QmPlayerStatsMapProgressDbgRoute != 0, IsGoresMapProgressEnabled()))
 	{
@@ -2386,7 +1428,7 @@ void CTClient::RenderGoresDebugRoute()
 	Graphics()->QuadsEnd();
 }
 
-void CTClient::ResetDDraceMapProgress(bool KeepMap)
+void CQmGores::ResetDDraceMapProgress(bool KeepMap)
 {
 	m_GoresDebugRouteCache.Invalidate();
 	m_vDDraceDebugRouteIndices.clear();
@@ -2408,7 +1450,7 @@ void CTClient::ResetDDraceMapProgress(bool KeepMap)
 	m_QmDDraceProgressScanCursor = 0;
 }
 
-void CTClient::UpdateDDraceMapProgress()
+void CQmGores::UpdateDDraceMapProgress()
 {
 	for(bool &Valid : m_aGoresMapProgressValid)
 		Valid = false;
@@ -2549,7 +1591,7 @@ void CTClient::UpdateDDraceMapProgress()
 	}
 }
 
-void CTClient::UpdateGoresMapProgress()
+void CQmGores::UpdateGoresMapProgress()
 {
 	const auto ResetAllProgressState = [this]() {
 		for(int i = 0; i < NUM_DUMMIES; ++i)
@@ -2679,65 +1721,4 @@ void CTClient::UpdateGoresMapProgress()
 			m_aGoresMapProgress[Dummy] = std::clamp((StartDistanceToFinish - CurrentDistanceToFinish) / (float)StartDistanceToFinish, 0.0f, 1.0f);
 		m_aGoresMapProgressValid[Dummy] = true;
 	}
-}
-
-// ========== 复读功能 ==========
-
-void CTClient::ConRepeat(IConsole::IResult *pResult, void *pUserData)
-{
-	CTClient *pThis = static_cast<CTClient *>(pUserData);
-	if(!pThis->GameClient())
-		return;
-
-	// 仅在按下沿判定，避免按住时键盘重复触发。
-	const bool Pressed = pResult->GetInteger(0) != 0;
-	if(!Pressed)
-	{
-		pThis->m_RepeatKeyDown = false;
-		return;
-	}
-	if(pThis->m_RepeatKeyDown)
-		return;
-	pThis->m_RepeatKeyDown = true;
-
-	if(!g_Config.m_QmRepeatEnabled)
-		return;
-
-	const int64_t Now = time_get();
-	const int64_t DoublePressWindow = time_freq(); // 1秒内连按两次触发
-	if(Now - pThis->m_LastRepeatKeyPressTime > DoublePressWindow)
-	{
-		pThis->m_LastRepeatKeyPressTime = Now;
-		return;
-	}
-
-	pThis->m_LastRepeatKeyPressTime = 0;
-	pThis->RepeatLastMessage();
-}
-
-bool CTClient::OnInput(const IInput::CEvent &Event)
-{
-	// 不再需要在这里处理复读功能，已通过 +qm_repeat 命令绑定
-	return false;
-}
-
-void CTClient::RepeatLastMessage()
-{
-	// 检查是否有消息可以复读
-	if(m_aLastChatMessage[0] == '\0')
-	{
-		GameClient()->m_Chat.AddLine(-2, 0, Localize("No chat message available to repeat"));
-		return;
-	}
-
-	// 检查冷却时间（1秒）
-	int64_t Now = time_get();
-	if(Now - m_LastRepeatTime < time_freq())
-	{
-		return;
-	}
-	m_LastRepeatTime = Now;
-
-	// 发送复读消息
-	GameClient()->m_Chat.SendChat(m_LastChatTeam, m_aLastChatMessage);
 }
