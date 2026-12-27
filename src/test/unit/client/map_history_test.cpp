@@ -368,16 +368,17 @@ TEST(MapVoteDifficulty, BrowserFilterKeepsEmptyServersUnlessEmptyOnlyIsOn)
 	EXPECT_FALSE(QmMapVotes::MatchesFilter(2, "Brutal", 0, true, 1 << 3, 0, false, false));
 }
 
-TEST(MapVoteDifficulty, BrowserFilterCategoryKeepsUnresolvableServersVisible)
+TEST(MapVoteDifficulty, BrowserFilterCategoryHidesUnresolvableServers)
 {
 	const int BrutalBit = QmMapVotes::MapBrowserCategoryBit("Brutal");
 	ASSERT_GE(BrutalBit, 0);
 	const int Mask = QmMapVotes::ToggleMapBrowserCategory(0, BrutalBit);
-	// 勾选类别后同类保留、异类筛掉，判不出类别（Gores 的 kog 服、无难度词的名字）保留。
+	// 勾选类别后只保留命中所选类别的服务器；判不出类别（Gores 的 kog 服、无目录数据）也隐藏，
+	// 否则勾选单一类别时仍会混进整批未分类服务器。
 	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "Brutal", 3, false, 0, Mask, false, false));
 	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "Novice", 3, false, 0, Mask, false, false));
-	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, nullptr, 3, false, 0, Mask, false, false));
-	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "", 3, false, 0, Mask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, nullptr, 3, false, 0, Mask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "", 3, false, 0, Mask, false, false));
 	// 目录侧的点号写法与界面键名必须落到同一位。
 	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("DDmaX.Next"), QmMapVotes::MapBrowserCategoryBit("DDmaX Next"));
 	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("DDmaX.Next"), 0);
@@ -390,4 +391,46 @@ TEST(MapVoteDifficulty, BrowserFilterCategoryKeepsUnresolvableServersVisible)
 	EXPECT_TRUE(QmMapVotes::MapBrowserCategorySelected(Combined, BrutalBit));
 	EXPECT_TRUE(QmMapVotes::MapBrowserCategorySelected(Combined, QmMapVotes::MapBrowserCategoryBit("Fun")));
 	EXPECT_EQ(QmMapVotes::ToggleMapBrowserCategory(Combined, BrutalBit), 1 << QmMapVotes::MapBrowserCategoryBit("Fun"));
+}
+
+TEST(MapVoteDifficulty, BrowserFilterCategoryRecognizesLocalizedAndAxiomCategories)
+{
+	const int DummyBit = QmMapVotes::MapBrowserCategoryBit("Dummy");
+	ASSERT_GE(DummyBit, 0);
+	const int DummyMask = QmMapVotes::ToggleMapBrowserCategory(0, DummyBit);
+	// Axiom 公告与中文来源写中文类别名，必须落到与英文规范键相同的位。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("分身"), DummyBit);
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("困难"), QmMapVotes::MapBrowserCategoryBit("Brutal"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("疯狂"), QmMapVotes::MapBrowserCategoryBit("Insane"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("普通"), QmMapVotes::MapBrowserCategoryBit("Novice"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("简单"), QmMapVotes::MapBrowserCategoryBit("Novice"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("中阶"), QmMapVotes::MapBrowserCategoryBit("Moderate"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("高阶"), QmMapVotes::MapBrowserCategoryBit("Brutal"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("单人"), QmMapVotes::MapBrowserCategoryBit("Solo"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("古典.中阶"), QmMapVotes::MapBrowserCategoryBit("DDmaX"));
+	// Axiom 英文类别键按整词匹配，Moderate 不会被 Mod 之类的子串误判。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("Hard"), QmMapVotes::MapBrowserCategoryBit("Brutal"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("Main"), QmMapVotes::MapBrowserCategoryBit("Novice"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("Moderate"), QmMapVotes::MapBrowserCategoryBit("Moderate"));
+	// Axiom Gores 的 Extreme/Train/Mod 有独立档位，与 DDNet 档位并列可选。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("极限"), QmMapVotes::MapBrowserCategoryBit("Extreme"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("训练"), QmMapVotes::MapBrowserCategoryBit("Train"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("模组"), QmMapVotes::MapBrowserCategoryBit("Mod"));
+	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("Extreme"), 0);
+	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("Train"), 0);
+	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("Mod"), 0);
+	// 只选分身时，Axiom 的中文类别（困难/普通/疯狂）不再漏进列表。
+	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "分身", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "困难", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "普通", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "疯狂", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "Hard", 3, false, 0, DummyMask, false, false));
+	// 选 Axiom 独立档位时只保留该档位的服务器。
+	const int ExtremeMask = QmMapVotes::ToggleMapBrowserCategory(0, QmMapVotes::MapBrowserCategoryBit("Extreme"));
+	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "极限", 3, false, 0, ExtremeMask, false, false));
+	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "Extreme", 3, false, 0, ExtremeMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "分身", 3, false, 0, ExtremeMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "训练", 3, false, 0, ExtremeMask, false, false));
+	// 未收录类别仍判不出。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("极限竞速2"), -1);
 }

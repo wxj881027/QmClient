@@ -239,45 +239,6 @@ public:
 	}
 };
 
-static const char *FavoriteMapCategoryKeyFromText(const char *pText)
-{
-	if(!pText || pText[0] == '\0')
-		return nullptr;
-	if(str_find_nocase(pText, "DDmaX") || str_find(pText, "古典"))
-	{
-		if(str_find_nocase(pText, "Easy"))
-			return "DDmaX Easy";
-		if(str_find_nocase(pText, "Next"))
-			return "DDmaX Next";
-		if(str_find_nocase(pText, "Pro"))
-			return "DDmaX Pro";
-		if(str_find_nocase(pText, "Nut"))
-			return "DDmaX Nut";
-		return "DDmaX";
-	}
-	if(str_find_nocase(pText, "Oldschool") || str_find(pText, "传统"))
-		return "Oldschool";
-	if(str_find_nocase(pText, "Novice") || str_find(pText, "普通") || str_find(pText, "简单"))
-		return "Novice";
-	if(str_find_nocase(pText, "Moderate") || str_find(pText, "中阶"))
-		return "Moderate";
-	if(str_find_nocase(pText, "Brutal") || str_find(pText, "高阶") || str_find(pText, "困难"))
-		return "Brutal";
-	if(str_find_nocase(pText, "Insane") || str_find(pText, "疯狂"))
-		return "Insane";
-	if(str_find_nocase(pText, "Dummy") || str_find(pText, "分身"))
-		return "Dummy";
-	if(str_find_nocase(pText, "Solo") || str_find(pText, "单人"))
-		return "Solo";
-	if(str_find_nocase(pText, "Race"))
-		return "Race";
-	if(str_find_nocase(pText, "Event") || str_find(pText, "活动"))
-		return "Event";
-	if(str_find_nocase(pText, "Fun") || str_find(pText, "娱乐"))
-		return "Fun";
-	return nullptr;
-}
-
 static const char *FavoriteMapCategoryDisplayName(const char *pType)
 {
 	if(!pType || pType[0] == '\0')
@@ -312,6 +273,12 @@ static const char *FavoriteMapCategoryDisplayName(const char *pType)
 		return Localize("Fun");
 	if(str_comp_nocase(pType, "Event") == 0)
 		return Localize("Event");
+	if(str_comp_nocase(pType, "Extreme") == 0)
+		return Localize("Extreme", "Axiom map difficulty");
+	if(str_comp_nocase(pType, "Train") == 0)
+		return Localize("Train", "Axiom map difficulty");
+	if(str_comp_nocase(pType, "Mod") == 0)
+		return Localize("Mod", "Axiom map difficulty");
 	return Localize("Unknown");
 }
 
@@ -323,7 +290,7 @@ static const char *MapDifficultyCategoryText(const CServerInfo &Server, const CQ
 		const char *pKey = Entry.AxiomCategoryKey();
 		return pKey != nullptr ? Localize(pKey, "Axiom map difficulty") : Entry.m_Category.c_str();
 	}
-	const char *pKey = FavoriteMapCategoryKeyFromText(Entry.m_Category.c_str());
+	const char *pKey = QmMapVotes::MapBrowserCategoryKey(Entry.m_Category.c_str());
 	if(pKey != nullptr)
 		return FavoriteMapCategoryDisplayName(pKey);
 	return Entry.m_Category.c_str();
@@ -362,8 +329,8 @@ static const char *MapCategoryHintFromServer(const CServerInfo *pServer)
 {
 	if(pServer == nullptr)
 		return nullptr;
-	const char *pCategory = FavoriteMapCategoryKeyFromText(pServer->m_aName);
-	return pCategory != nullptr ? pCategory : FavoriteMapCategoryKeyFromText(pServer->m_aCommunityType);
+	const char *pCategory = QmMapVotes::MapBrowserCategoryKey(pServer->m_aName);
+	return pCategory != nullptr ? pCategory : QmMapVotes::MapBrowserCategoryKey(pServer->m_aCommunityType);
 }
 
 static bool IsClanMembersCategory(const char *pCategory)
@@ -5577,9 +5544,9 @@ void CMenus::RenderServerbrowserFavoriteMaps(CUIRect View)
 			++ProcessedServers;
 			if(!pInfo || pInfo->m_aMap[0] == '\0')
 				continue;
-			const char *pCategoryKey = FavoriteMapCategoryKeyFromText(pInfo->m_aCommunityType);
+			const char *pCategoryKey = QmMapVotes::MapBrowserCategoryKey(pInfo->m_aCommunityType);
 			if(!pCategoryKey)
-				pCategoryKey = FavoriteMapCategoryKeyFromText(pInfo->m_aName);
+				pCategoryKey = QmMapVotes::MapBrowserCategoryKey(pInfo->m_aName);
 			if(!pCategoryKey)
 				continue;
 			auto It = s_MapCategories.find(pInfo->m_aMap);

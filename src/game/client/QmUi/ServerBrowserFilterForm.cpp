@@ -198,20 +198,23 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 		// DDmaX 的四个子系列名是专有名，不参与翻译：「Next」这类键会命中别的界面文案（下一个）。
 		static const char *const s_apDdmxKeys[] = {"DDmaX Easy", "DDmaX Next", "DDmaX Pro", "DDmaX Nut"};
 		static const char *const s_apDdmxLabels[] = {"Easy", "Next", "Pro", "Nut"};
+		// Axiom Gores 自有难度档位（极限/训练/模组），单独成小节。
+		static const char *const s_apGoresKeys[] = {"Extreme", "Train", "Mod"};
 		constexpr int NumCategories = (int)(sizeof(s_apCategoryKeys) / sizeof(s_apCategoryKeys[0]));
 		constexpr int NumDdmx = (int)(sizeof(s_apDdmxKeys) / sizeof(s_apDdmxKeys[0]));
-		static int s_aCategoryChipIds[NumCategories + NumDdmx];
+		constexpr int NumGores = (int)(sizeof(s_apGoresKeys) / sizeof(s_apGoresKeys[0]));
+		static int s_aCategoryChipIds[NumCategories + NumDdmx + NumGores];
 		const IUiContext ChipContext = SettingsUiContext("server_browser_filter_categories");
 		int CategoryMask = g_Config.m_QmMapBrowserCategoryMask;
 		bool CategoryMaskChanged = false;
-		const auto DrawChipGroup = [&](const char *const *ppKeys, const char *const *ppLabels, int Count, int IdOffset, bool Translate) {
+		const auto DrawChipGroup = [&](const char *const *ppKeys, const char *const *ppLabels, int Count, int IdOffset, bool Translate, const char *pContext = "") {
 			// 分类两两成对（Novice/Moderate、Brutal/Insane…）时四格一行正好排出两对，
 			// 五格一行会把族内配对拆开，反而更难扫。
 			const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, Count, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH, ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP, ui_token::server_filter::CHIP_LABEL_PER_ROW);
 			for(int Index = 0; Index < Chips.m_Count; ++Index)
 			{
 				const int Bit = QmMapVotes::MapBrowserCategoryBit(ppKeys[Index]);
-				if(ui_widget::FilterChip(ChipContext, &s_aCategoryChipIds[IdOffset + Index], Chips.m_aRects[Index], Translate ? Localize(ppLabels[Index]) : ppLabels[Index], QmMapVotes::MapBrowserCategorySelected(CategoryMask, Bit), true, Metrics.m_BodySize))
+				if(ui_widget::FilterChip(ChipContext, &s_aCategoryChipIds[IdOffset + Index], Chips.m_aRects[Index], Translate ? Localize(ppLabels[Index], pContext) : ppLabels[Index], QmMapVotes::MapBrowserCategorySelected(CategoryMask, Bit), true, Metrics.m_BodySize))
 				{
 					CategoryMask = QmMapVotes::ToggleMapBrowserCategory(CategoryMask, Bit);
 					CategoryMaskChanged = true;
@@ -235,6 +238,9 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 			DrawSubsection(aDdmxTitle);
 		}
 		DrawChipGroup(s_apDdmxKeys, s_apDdmxLabels, NumDdmx, NumCategories, false);
+		// Gores 小节：标题沿用产品里已有的「Gores」译名，胶囊走 Axiom 难度上下文翻译。
+		DrawSubsection(Localize("Gores"));
+		DrawChipGroup(s_apGoresKeys, s_apGoresKeys, NumGores, NumCategories + NumDdmx, true, "Axiom map difficulty");
 		if(CategoryMaskChanged)
 		{
 			g_Config.m_QmMapBrowserCategoryMask = CategoryMask;
