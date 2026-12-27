@@ -127,6 +127,48 @@ TEST(QmConsoleSyntax, FreeTextAndCommentsDoNotBecomeCommands)
 	EXPECT_TRUE(Result.m_vDiagnostics.empty());
 }
 
+TEST(QmConsoleSyntax, BindKeyStaysAvailableWhileCompletingTheCommand)
+{
+	using namespace QmConsoleSyntax;
+	const auto Sources = SyntaxSources();
+	for(const std::string_view Text : {"bind ctrl+alt+k", "bind ctrl+alt+k ", "bind \"ctrl+alt+k\" +ju", "bind ctrl+alt+k \"+jump; +fire\""})
+	{
+		SCOPED_TRACE(Text);
+		const auto Result = Analyze(Text, Text.size(), Sources);
+		EXPECT_EQ(Result.m_BindKey, "ctrl+alt+k");
+		EXPECT_TRUE(Result.m_vDiagnostics.empty());
+	}
+	const std::string_view Partial = "bind k +ju";
+	const auto Result = Analyze(Partial, Partial.size(), Sources);
+	EXPECT_EQ(Result.m_BindKey, "k");
+	ASSERT_FALSE(Result.m_Completion.m_vCandidates.empty());
+	EXPECT_EQ(Result.m_Completion.m_vCandidates.front(), "+jump");
+}
+
+TEST(QmConsoleSyntax, BindKeyFollowsTheLocalStatementAtTheCursor)
+{
+	using namespace QmConsoleSyntax;
+	const std::string_view Text = R"(mc;echo 中文; BIND "mouse5" "bind j +jump; +fire"; bind k +jump # bind j)";
+	EXPECT_TRUE(Analyze(Text, Text.find("中文")).m_BindKey.empty());
+	EXPECT_EQ(Analyze(Text, Text.find("mouse5")).m_BindKey, "mouse5");
+	EXPECT_EQ(Analyze(Text, Text.find("bind j")).m_BindKey, "mouse5");
+	EXPECT_EQ(Analyze(Text, Text.rfind("+jump")).m_BindKey, "k");
+	EXPECT_TRUE(Analyze(Text, Text.size()).m_BindKey.empty());
+	EXPECT_TRUE(Analyze(Text).m_BindKey.empty());
+}
+
+TEST(QmConsoleSyntax, BindHintDoesNotTargetRemoteCommandsOrUnrelatedKeyArguments)
+{
+	using namespace QmConsoleSyntax;
+	for(const std::string_view Text : {"bind ", "bind \"k", "binds k", "unbind k", "rcon bind k +jump", "echo \"bind k +jump\"", "bind k +jump; "})
+	{
+		SCOPED_TRACE(Text);
+		EXPECT_TRUE(Analyze(Text, Text.size()).m_BindKey.empty());
+	}
+	const std::string_view Remote = "bind k +jump";
+	EXPECT_TRUE(Analyze(Remote, Remote.size(), {}, EDomain::REMOTE).m_BindKey.empty());
+}
+
 TEST(QmConsoleSyntax, RemoteCommandChecksWaitForTheRemoteTable)
 {
 	using namespace QmConsoleSyntax;

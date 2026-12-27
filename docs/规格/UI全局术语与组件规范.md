@@ -375,9 +375,10 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 2.8f 控制台页脚状态行与输入提示区（console footer / hint block）
 
-- 定义：本地与远程控制台共用同一条底部页脚：左侧固定为 `行 x - y（当前/已锁定）`，右侧为快捷键提示；远程不再把这段信息放在左上头部。输入行下方的提示区按本帧真实内容动态占位：空输入为 0 行，搜索匹配为 1 行，命令帮助最多换成 2 行，另留一行用法。候选条、诊断和简要用法可以各占一行，提示区合计最多 3 行。
-- 唯一实现：`QmConsoleUi::ResolveConsoleHintReserve`（`src/game/client/QmUi/QmConsoleUi.h`）；页脚与提示绘制调用点 `CGameConsole::OnRender`（`src/game/client/components/console.cpp`）。
-- 禁止的反面写法：远程与本地各写一条状态行或各用一套页脚高度；空输入仍固定预留提示行；把 `帮助:` 与 `用法:` 串在同一行互相覆盖；提示换行后越过页脚；为提示区另写一套行高/留白常量。
+- **定义**　本地与远程控制台共用底部页脚，左侧显示 `行 x - y（当前/已锁定）`，右侧显示快捷键。输入行下方最多显示 3 行提示。空输入占 0 行，搜索匹配占 1 行。候选条、按键占用警告和语法诊断各占 1 行，余下空间优先显示用法，无候选时帮助最多占 2 行。
+- **按键占用**　在本地控制台编辑顶层 `bind` 时，按光标所在语句的完整组合键显示已有命令。输入子命令时仍提示外层按键。警告不阻止回车执行。
+- **唯一实现**　`QmConsoleUi::ResolveCommandHintRows` 分配行数，`QmConsoleUi::ResolveConsoleHintReserve` 计算占位（`src/game/client/QmUi/QmConsoleUi.h`）。`QmConsoleSyntaxUi::FormatBindWarning` 读取当前绑定，`CGameConsole::OnRender` 绘制提示和页脚。
+- **禁止的反面写法**　远程与本地各写一套页脚或高度，空输入固定预留提示行，把帮助与用法挤到同一行，提示换行后越过页脚，为提示区另写一套行高或留白常量，把按键占用标成语法错误。
 
 ### 2.8f.1 命令输入装饰（command input decoration）
 

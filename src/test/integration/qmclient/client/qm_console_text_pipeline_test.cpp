@@ -4,6 +4,41 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
+
+TEST(QmConsoleTextPipeline, BindWarningReadsOnlyTheExactCombinationWithoutChangingIt)
+{
+	auto pBinds = std::make_unique<CBindStorage>();
+	ASSERT_TRUE(pBinds->Bind(KEY_K, "+left"));
+	const CBindSlot Slot(KEY_K, 1 << KeyModifier::CTRL);
+	const std::string_view Input = "bind ctrl+k +jump";
+	const auto Analysis = QmConsoleSyntax::Analyze(Input, Input.size());
+	char aWarning[1024];
+	QmConsoleSyntaxUi::FormatBindWarning(aWarning, *pBinds, Slot, Analysis.m_BindKey.c_str());
+	EXPECT_STREQ(aWarning, "");
+
+	ASSERT_TRUE(pBinds->Bind(KEY_K, "+fire; say 你好", false, Slot.m_ModifierMask));
+	const auto Revision = pBinds->Revision();
+	QmConsoleSyntaxUi::FormatBindWarning(aWarning, *pBinds, Slot, Analysis.m_BindKey.c_str());
+	EXPECT_NE(str_find(aWarning, "ctrl+k"), nullptr);
+	EXPECT_NE(str_find(aWarning, "+fire; say 你好"), nullptr);
+	EXPECT_EQ(str_find(aWarning, "+left"), nullptr);
+	EXPECT_EQ(pBinds->Revision(), Revision);
+}
+
+TEST(QmConsoleTextPipeline, UnbindingClearsTheWarningWhileTheInputIsUnchanged)
+{
+	auto pBinds = std::make_unique<CBindStorage>();
+	const CBindSlot Slot(KEY_MOUSE_1, KeyModifier::NONE);
+	ASSERT_TRUE(pBinds->Bind(Slot.m_Key, "+fire"));
+	char aWarning[1024];
+	QmConsoleSyntaxUi::FormatBindWarning(aWarning, *pBinds, Slot, "mouse1");
+	ASSERT_NE(str_find(aWarning, "+fire"), nullptr);
+	ASSERT_TRUE(pBinds->Bind(Slot.m_Key, ""));
+	QmConsoleSyntaxUi::FormatBindWarning(aWarning, *pBinds, Slot, "mouse1");
+	EXPECT_STREQ(aWarning, "");
+}
+
 TEST(QmConsoleTextPipeline, HiddenColorMarkersDoNotShiftLinksOrSearchMatches)
 {
 	const CColoredParts Text("中文 [[red]]https://example.test", true);

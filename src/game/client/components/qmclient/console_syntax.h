@@ -142,6 +142,8 @@ namespace QmConsoleSyntax
 		std::vector<SToken> m_vTokens;
 		std::vector<SDiagnostic> m_vDiagnostics;
 		SCompletion m_Completion;
+		// 光标所在的本地顶层 bind。补全进入子命令后，仍然提示本次要写入的键。
+		std::string m_BindKey;
 	};
 
 	// Nullopt 表示没有编辑中的 token。只传当前物理行，所有区间均为 UTF-8 字节。
