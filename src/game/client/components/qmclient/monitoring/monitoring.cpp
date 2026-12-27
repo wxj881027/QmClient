@@ -108,7 +108,7 @@ namespace
 	}
 }
 
-void CQmMonitoring::ResetHistory()
+void CQmMonitoring::ResetHistory(bool KeepFpsCurve)
 {
 	m_Snapshot = {};
 	const float InvalidMetric = std::numeric_limits<float>::quiet_NaN();
@@ -118,6 +118,17 @@ void CQmMonitoring::ResetHistory()
 	m_HistoryHead = 0;
 	m_HistoryCount = 0;
 	m_LastSampleTick = 0;
+	if(!KeepFpsCurve)
+	{
+		m_aFpsCurveHistory.fill(InvalidMetric);
+		m_FpsCurveHead = 0;
+		m_FpsCurveCount = 0;
+		m_LastFpsCurveSampleTick = 0;
+		m_LastFpsCurveRenderTick = 0;
+		m_FpsCurveScaleMax = qm_fps_curve::VALUE_MAX;
+		m_FpsCurveRenderScaleMax = qm_fps_curve::VALUE_MAX;
+		++m_FpsCurveRevision;
+	}
 	m_LastPercentileTick = 0;
 	m_CachedFrameTimeP95Ms = -1.0f;
 	m_CachedFrameTimeP99Ms = -1.0f;
@@ -146,6 +157,9 @@ void CQmMonitoring::OnInit()
 
 void CQmMonitoring::OnShutdown()
 {
+	if(m_FpsCurveTexture.IsValid())
+		Graphics()->UnloadTexture(&m_FpsCurveTexture);
+	m_vFpsCurvePixels.clear();
 	ProcessPerfSamplerState().Stop();
 	DevicePerfSamplerState().Stop();
 }
@@ -153,7 +167,8 @@ void CQmMonitoring::OnShutdown()
 void CQmMonitoring::OnStateChange(int NewState, int OldState)
 {
 	if(NewState != OldState && (NewState != IClient::STATE_ONLINE || OldState != IClient::STATE_ONLINE))
-		ResetHistory();
+		// FPS 曲线跨菜单/服务器切换连续记录，只清理依赖连接状态的监控历史。
+		ResetHistory(true);
 }
 
 void CQmMonitoring::OnRender()
@@ -167,6 +182,11 @@ void CQmMonitoring::OnRender()
 	m_aGameTimeMarginHistory[m_HistoryHead] = m_Snapshot.m_Network.m_GameTimeMarginMs;
 	m_HistoryHead = (m_HistoryHead + 1) % QM_MONITORING_HISTORY_CAPACITY;
 	m_HistoryCount = std::min(m_HistoryCount + 1, QM_MONITORING_HISTORY_CAPACITY);
+	if(m_LastFpsCurveSampleTick == 0 || Now - m_LastFpsCurveSampleTick >= time_freq())
+	{
+		PushFpsCurveSample(m_Snapshot.m_Performance.m_Fps);
+		m_LastFpsCurveSampleTick = Now;
+	}
 	m_LastSampleTick = Now;
 }
 
@@ -398,6 +418,21 @@ void CQmMonitoring::PushFrameTimeSample(float FrameTimeMs, float MainThreadTimeM
 	m_aMainThreadTimeHistory[m_HistoryHead] = std::isfinite(MainThreadTimeMs) && MainThreadTimeMs >= 0.0f ? MainThreadTimeMs : std::numeric_limits<float>::quiet_NaN();
 }
 
+void CQmMonitoring::PushFpsCurveSample(float Fps)
+{
+	m_aFpsCurveHistory[m_FpsCurveHead] = std::isfinite(Fps) && Fps >= 0.0f ? Fps : std::numeric_limits<float>::quiet_NaN();
+	m_FpsCurveHead = (m_FpsCurveHead + 1) % qm_fps_curve::HISTORY_CAPACITY;
+	m_FpsCurveCount = std::min(m_FpsCurveCount + 1, qm_fps_curve::HISTORY_CAPACITY);
+	if(std::isfinite(Fps) && Fps >= 0.0f)
+	{
+		const qm_fps_curve::SSample PeakSample{0.0, Fps};
+		const float TargetScale = qm_fps_curve::ChooseValueMax(&PeakSample, 1, 0.0);
+		// 量程只随落盘样本单调扩大并平滑过渡，避免实时采样抖动导致整张图跳变。
+		m_FpsCurveScaleMax = std::max(m_FpsCurveScaleMax, TargetScale);
+	}
+	++m_FpsCurveRevision;
+}
+
 void CQmMonitoring::UpdateSnapshot()
 {
 	SQmMonitoringSnapshot Snapshot;
@@ -405,6 +440,116 @@ void CQmMonitoring::UpdateSnapshot()
 	UpdatePerformanceMetrics(Snapshot.m_Performance);
 	UpdateDiagnosticVerdict(Snapshot.m_Verdict, Snapshot.m_Network, Snapshot.m_Performance);
 	m_Snapshot = Snapshot;
+}
+
+void CQmMonitoring::RenderFpsCurveGraph(const CUIRect &Graph, float Scale, const SUiTheme &Theme) const
+{
+	using namespace ui_token::hud::debug_graph;
+	IGraphics *pGraphics = Graphics();
+	if(pGraphics == nullptr || Graph.w <= 0.0f || Graph.h <= 0.0f)
+		return;
+
+	// 沿用紧凑面板的图区比例（240×32），以 3 倍分辨率生成透明曲线蒙版。
+	constexpr int TexWidth = 720;
+	constexpr int TexHeight = 96;
+	constexpr float TexScale = 3.0f;
+	const qm_fps_curve::SCanvas Canvas{TexWidth, TexHeight, qm_fps_curve::STROKE_WIDTH * TexScale, qm_fps_curve::BASE_ALPHA};
+	const bool Allocated = m_FpsCurveTexture.IsValid() && pGraphics->IsTextureHandleAllocated(m_FpsCurveTexture);
+	const int64_t Now = time_get();
+	const int64_t RefreshInterval = std::max<int64_t>(1, time_freq() / 20);
+	const bool HistoryDirty = !Allocated || m_RenderedFpsCurveRevision != m_FpsCurveRevision;
+	const bool RefreshDue = Allocated && (m_LastFpsCurveRenderTick == 0 || Now - m_LastFpsCurveRenderTick >= RefreshInterval);
+	if(HistoryDirty || RefreshDue)
+	{
+		m_vFpsCurvePixels.resize(static_cast<size_t>(TexWidth) * TexHeight * 4);
+		std::vector<qm_fps_curve::SSample> vSamples;
+		vSamples.reserve(static_cast<size_t>(qm_fps_curve::HISTORY_CAPACITY) + 1);
+		// 每秒落盘的样本按距上次采样的秒数整体左移，末尾追加当前实时 FPS，
+		// 曲线以 20Hz 平滑滚动，而不是每秒跳一格。
+		const float Elapsed = m_LastFpsCurveSampleTick != 0 ? std::clamp(static_cast<float>(Now - m_LastFpsCurveSampleTick) / static_cast<float>(time_freq()), 0.0f, 1.0f) : 0.0f;
+		const int Count = std::min(m_FpsCurveCount, qm_fps_curve::HISTORY_CAPACITY);
+		for(int i = 0; i < Count; ++i)
+		{
+			const int Age = Count - 1 - i;
+			const int Index = (m_FpsCurveHead - Count + i + qm_fps_curve::HISTORY_CAPACITY) % qm_fps_curve::HISTORY_CAPACITY;
+			vSamples.push_back({qm_fps_curve::WINDOW_SECONDS - Age - Elapsed, m_aFpsCurveHistory[Index]});
+		}
+		const float LiveFps = m_Snapshot.m_Performance.m_Fps;
+		if(std::isfinite(LiveFps) && LiveFps >= 0.0f && (vSamples.empty() || qm_fps_curve::WINDOW_SECONDS - vSamples.back().m_Time > 0.01))
+			vSamples.push_back({qm_fps_curve::WINDOW_SECONDS, LiveFps});
+		const float ScaleDelta = m_FpsCurveScaleMax - m_FpsCurveRenderScaleMax;
+		if(ScaleDelta > 0.0f)
+		{
+			m_FpsCurveRenderScaleMax += ScaleDelta * 0.25f;
+			if(m_FpsCurveScaleMax - m_FpsCurveRenderScaleMax < 1.0f)
+				m_FpsCurveRenderScaleMax = m_FpsCurveScaleMax;
+		}
+		// 采样时间已归一化到 [0, 60] 窗口，起点固定为 0。
+		qm_fps_curve::RenderMask(m_vFpsCurvePixels.data(), vSamples.data(), vSamples.size(), 0.0, Canvas, m_FpsCurveRenderScaleMax);
+
+		bool Uploaded = false;
+		if(Allocated)
+		{
+			Uploaded = pGraphics->UpdateTexture(m_FpsCurveTexture, 0, 0, TexWidth, TexHeight, m_vFpsCurvePixels.data(), false);
+		}
+		else
+		{
+			CImageInfo Image;
+			Image.m_Width = TexWidth;
+			Image.m_Height = TexHeight;
+			Image.m_Format = CImageInfo::FORMAT_RGBA;
+			Image.m_pData = m_vFpsCurvePixels.data();
+			m_FpsCurveTexture = pGraphics->LoadTextureRaw(Image, IGraphics::TEXLOAD_NO_MIPMAPS, "qm-monitoring-fps-curve");
+			Uploaded = m_FpsCurveTexture.IsValid();
+		}
+		if(Uploaded)
+		{
+			m_RenderedFpsCurveRevision = m_FpsCurveRevision;
+			m_LastFpsCurveRenderTick = Now;
+		}
+	}
+
+	const float Line = std::max(1.0f, Scale);
+	pGraphics->TextureClear();
+	pGraphics->QuadsBegin();
+	pGraphics->SetColor(Theme.m_Accent.WithMultipliedAlpha(qm_fps_curve::GRID_ALPHA));
+	std::array<IGraphics::CQuadItem, qm_fps_curve::GRID_COLUMNS + qm_fps_curve::GRID_ROWS> aGrid;
+	int GridCount = 0;
+	for(int Column = 1; Column < qm_fps_curve::GRID_COLUMNS; ++Column)
+	{
+		const float X = Graph.x + Graph.w * Column / qm_fps_curve::GRID_COLUMNS;
+		aGrid[GridCount++] = {X - Line * 0.5f, Graph.y, Line, Graph.h};
+	}
+	for(int Row = 1; Row < qm_fps_curve::GRID_ROWS; ++Row)
+	{
+		const float Y = Graph.y + Graph.h * Row / qm_fps_curve::GRID_ROWS;
+		aGrid[GridCount++] = {Graph.x, Y - Line * 0.5f, Graph.w, Line};
+	}
+	pGraphics->QuadsDrawTL(aGrid.data(), GridCount);
+	pGraphics->QuadsEnd();
+
+	if(m_FpsCurveTexture.IsValid() && pGraphics->IsTextureHandleAllocated(m_FpsCurveTexture))
+	{
+		pGraphics->TextureSet(m_FpsCurveTexture);
+		pGraphics->QuadsBegin();
+		pGraphics->SetColor(Theme.m_Accent);
+		pGraphics->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+		const IGraphics::CQuadItem Quad(Graph.x, Graph.y, Graph.w, Graph.h);
+		pGraphics->QuadsDrawTL(&Quad, 1);
+		pGraphics->QuadsEnd();
+		pGraphics->TextureClear();
+	}
+
+	pGraphics->QuadsBegin();
+	pGraphics->SetColor(Theme.m_Accent.WithMultipliedAlpha(qm_fps_curve::BORDER_ALPHA));
+	const std::array<IGraphics::CQuadItem, 4> aBorder = {
+		IGraphics::CQuadItem{Graph.x, Graph.y, Graph.w, Line},
+		IGraphics::CQuadItem{Graph.x, Graph.y + Graph.h - Line, Graph.w, Line},
+		IGraphics::CQuadItem{Graph.x, Graph.y, Line, Graph.h},
+		IGraphics::CQuadItem{Graph.x + Graph.w - Line, Graph.y, Line, Graph.h},
+	};
+	pGraphics->QuadsDrawTL(aBorder.data(), aBorder.size());
+	pGraphics->QuadsEnd();
 }
 
 void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
@@ -494,6 +639,12 @@ void CQmMonitoring::RenderHud(const SQmMonitoringHudLayout &Layout) const
 	}
 	catch(const std::length_error &)
 	{
+		return;
+	}
+
+	if(Mode == 4)
+	{
+		RenderFpsCurveGraph(Graph, Scale, Theme);
 		return;
 	}
 

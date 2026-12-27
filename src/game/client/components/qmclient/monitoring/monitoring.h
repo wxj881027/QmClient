@@ -2,8 +2,12 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_MONITORING_MONITORING_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_MONITORING_MONITORING_H
 
+#include "fps_curve.h"
+
 #include <base/system.h>
 #include <base/types.h>
+
+#include <engine/graphics.h>
 
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/component.h>
@@ -21,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 enum class EQmConnectionGrade
 {
@@ -468,9 +473,20 @@ class CQmMonitoring : public CComponent
 	std::array<float, QM_MONITORING_HISTORY_CAPACITY> m_aGameTimeMarginHistory = {};
 	std::array<float, QM_MONITORING_HISTORY_CAPACITY> m_aFrameTimeHistory = {};
 	std::array<float, QM_MONITORING_HISTORY_CAPACITY> m_aMainThreadTimeHistory = {};
+	std::array<float, qm_fps_curve::HISTORY_CAPACITY> m_aFpsCurveHistory = {};
 	int m_HistoryHead = 0;
 	int m_HistoryCount = 0;
+	int m_FpsCurveHead = 0;
+	int m_FpsCurveCount = 0;
 	int64_t m_LastSampleTick = 0;
+	int64_t m_LastFpsCurveSampleTick = 0;
+	float m_FpsCurveScaleMax = qm_fps_curve::VALUE_MAX;
+	mutable float m_FpsCurveRenderScaleMax = qm_fps_curve::VALUE_MAX;
+	uint64_t m_FpsCurveRevision = 0;
+	mutable IGraphics::CTextureHandle m_FpsCurveTexture;
+	mutable uint64_t m_RenderedFpsCurveRevision = ~uint64_t{0};
+	mutable int64_t m_LastFpsCurveRenderTick = 0;
+	mutable std::vector<uint8_t> m_vFpsCurvePixels;
 	int64_t m_LastPercentileTick = 0;
 	float m_CachedFrameTimeP95Ms = -1.0f;
 	float m_CachedFrameTimeP99Ms = -1.0f;
@@ -489,11 +505,13 @@ class CQmMonitoring : public CComponent
 	float m_PredictionJitterMs = -1.0f;
 	bool m_HasPredictionLeadSample = false;
 
-	void ResetHistory();
+	void ResetHistory(bool KeepFpsCurve = false);
 	void UpdateNetworkMetrics(SQmNetworkMetrics &Net);
 	void UpdatePerformanceMetrics(SQmPerformanceMetrics &Perf);
 	void UpdateDiagnosticVerdict(SQmDiagnosticVerdict &Verdict, const SQmNetworkMetrics &Net, const SQmPerformanceMetrics &Perf);
 	void PushFrameTimeSample(float FrameTimeMs, float MainThreadTimeMs);
+	void PushFpsCurveSample(float Fps);
+	void RenderFpsCurveGraph(const CUIRect &Graph, float Scale, const struct SUiTheme &Theme) const;
 
 public:
 	int Sizeof() const override { return sizeof(*this); }

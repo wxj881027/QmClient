@@ -304,6 +304,21 @@ TEST(QmMonitoringLayoutContract, TinyViewportFitsWholeOverlayWithoutCropping)
 	EXPECT_LE(Layout.m_PanelRect.y + Layout.m_PanelRect.h, 30.0f);
 }
 
+TEST(QmMonitoringLayoutContract, FpsCurveUsesOriginalCompactPanel)
+{
+	const auto Curve = QmComputeMonitoringHudLayout(1920.0f, 1080.0f, 4);
+	const auto Frame = QmComputeMonitoringHudLayout(1920.0f, 1080.0f, 1);
+	EXPECT_FLOAT_EQ(Curve.m_PanelRect.w, Frame.m_PanelRect.w);
+	EXPECT_FLOAT_EQ(Curve.m_PanelRect.h, Frame.m_PanelRect.h);
+	EXPECT_FLOAT_EQ(Curve.m_PanelRect.x, Frame.m_PanelRect.x);
+	EXPECT_FLOAT_EQ(Curve.m_PanelRect.y, Frame.m_PanelRect.y);
+	EXPECT_FLOAT_EQ(Curve.m_Scale, Frame.m_Scale);
+	EXPECT_GE(Curve.m_PanelRect.x, 0.0f);
+	EXPECT_GE(Curve.m_PanelRect.y, 0.0f);
+	EXPECT_LE(Curve.m_PanelRect.x + Curve.m_PanelRect.w, 1920.0f);
+	EXPECT_LE(Curve.m_PanelRect.y + Curve.m_PanelRect.h, 1080.0f);
+}
+
 TEST(QmMonitoringRuntimeContract, DeviceMetricsDefaultToUnavailable)
 {
 	SQmPerformanceMetrics Perf;

@@ -6685,6 +6685,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/qmclient/monitoring/qmclient_monitoring_text_runtime_contract_test.cpp
     src/test/contract/qmclient/monitoring/qmclient_monitoring_motd_contract_test.cpp
     src/test/unit/qmclient/monitoring/qmclient_monitoring_runtime_test.cpp
+    src/test/unit/qmclient/monitoring/qm_fps_curve_test.cpp
     src/test/contract/qmclient/monitoring/qmclient_monitoring_font_store_contract_test.cpp
     src/test/unit/client/race_demo_filename_test.cpp
     src/test/unit/client/race_test.cpp

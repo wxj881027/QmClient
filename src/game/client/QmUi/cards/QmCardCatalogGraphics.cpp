@@ -442,7 +442,7 @@ uint64_t CMenus::BuildGraphicsSettingsCards(const qm_card_catalog::SQmCardBuildC
 				qm_settings_row::SettingsControlRow(this, Flow, "graphics-perf-mode", GraphicsMetrics, PerfModeRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static CUi::SDropDownState s_PerfState;
 					static CScrollRegion s_PerfScroll;
-					const char *apModes[] = {Localize("FPS only"), Localize("Frame time"), Localize("Frame time and network"), Localize("Main thread")};
+					const char *apModes[] = {Localize("FPS only"), Localize("Frame time"), Localize("Frame time and network"), Localize("Main thread"), Localize("FPS curve")};
 					s_PerfState.m_SelectionPopupContext.m_pScrollRegion = &s_PerfScroll;
 					CUi::SDropDownProperties DropDownProps;
 					DropDownProps.m_pPopupViewport = &m_SettingsPopupViewport;
