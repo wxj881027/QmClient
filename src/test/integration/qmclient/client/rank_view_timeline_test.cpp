@@ -7,6 +7,7 @@
 #include <test/test.h>
 
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -311,4 +312,112 @@ TEST(RankViewTimeline, MovingWaterReadsRoundStartsFromBothDemoProtocols)
 	ASSERT_GT(Builder.Finish(&Buffer), 0);
 	EXPECT_FALSE(QmReplayRoundStart(*Buffer.AsSnapshot(), false));
 	EXPECT_FALSE(QmReplayRoundStart(*CSnapshot::EmptySnapshot(), true));
+}
+
+TEST(RankReplayTracks, DeepFrozenTeammateKeepsThePathFromBeforeDeepFreeze)
+{
+	const std::string Manifest = R"({"status":"ok","map":"Map","kind":"solo","rank":1,"ts":1700,"demo":"a.demo.gz","team":8,"cid":2,"ghosts":[2]})";
+	std::vector<qmclient::rank_demo::SEntry> vEntries;
+	ASSERT_TRUE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Manifest.data()), Manifest.size(), vEntries));
+	ASSERT_EQ(vEntries.size(), 1U);
+	CReplayRoster Roster;
+	Roster.Init(vEntries.front());
+	STrackContext Track;
+	Track.m_Cid = 9;
+	ASSERT_FALSE(Roster.IsListed(Track.m_Cid));
+	ASSERT_TRUE(Roster.CanRecord(Track.m_Cid, 8, 8));
+	CNetObj_DDNetCharacter Character{};
+	CGhostCharacter Frame{};
+	for(int Tick = 100; Tick < 130; ++Tick)
+	{
+		Frame.m_Tick = Tick;
+		ASSERT_TRUE(Track.AddFrame(Frame, &Character));
+	}
+	EXPECT_FALSE(Roster.IsPlayable(Track));
+
+	Character.m_FreezeEnd = -1;
+	Frame.m_Tick = 130;
+	ASSERT_TRUE(Track.AddFrame(Frame, &Character));
+	Character.m_FreezeEnd = 0;
+	Frame.m_Tick = 131;
+	ASSERT_TRUE(Track.AddFrame(Frame, &Character));
+
+	ASSERT_TRUE(Roster.IsPlayable(Track));
+	EXPECT_EQ(Track.m_Path.Size(), 32);
+	EXPECT_EQ(Track.m_Path.Get(0)->m_Tick, 100);
+	EXPECT_EQ(Track.m_Path.Get(31)->m_Tick, 131);
+	EXPECT_FALSE(Roster.CanRecord(Track.m_Cid, 8, 9));
+}
+
+TEST(RankReplayTracks, UnlistedPlayersRequireAnExplicitSharedTeamAndDeepFreeze)
+{
+	qmclient::rank_demo::SEntry Entry;
+	Entry.m_HasGhosts = true;
+	Entry.m_vGhosts = {0};
+	CReplayRoster Roster;
+	Roster.Init(Entry);
+	STrackContext Track;
+	Track.m_Cid = 1;
+	EXPECT_FALSE(Roster.CanRecord(1, -1, -1));
+	EXPECT_FALSE(Roster.CanRecord(1, TEAM_FLOCK, TEAM_FLOCK));
+	EXPECT_FALSE(Roster.CanRecord(1, TEAM_SUPER, TEAM_SUPER));
+	EXPECT_FALSE(Roster.CanRecord(1, 8, 7));
+	ASSERT_TRUE(Roster.CanRecord(1, 8, 8));
+
+	CNetObj_DDNetCharacter Character{};
+	Character.m_FreezeEnd = 140;
+	CGhostCharacter Frame{};
+	for(int Tick = 100; Tick < 130; ++Tick)
+	{
+		Frame.m_Tick = Tick;
+		ASSERT_TRUE(Track.AddFrame(Frame, Tick < 115 ? &Character : nullptr));
+	}
+	EXPECT_FALSE(Roster.IsPlayable(Track));
+}
+
+TEST(RankReplayTracks, ListedPlayersNeedNeitherTeamMessagesNorFreezing)
+{
+	qmclient::rank_demo::SEntry Entry;
+	Entry.m_HasGhosts = true;
+	Entry.m_vGhosts = {0, 4};
+	CReplayRoster Roster;
+	Roster.Init(Entry);
+	STrackContext Track;
+	Track.m_Cid = 4;
+	ASSERT_TRUE(Roster.CanRecord(4, -1, -1));
+	CGhostCharacter Frame{};
+	for(int Tick = 0; Tick < 25; ++Tick)
+	{
+		Frame.m_Tick = Tick;
+		ASSERT_TRUE(Track.AddFrame(Frame, nullptr));
+	}
+	EXPECT_TRUE(Roster.IsPlayable(Track));
+	Roster.Init({});
+	EXPECT_TRUE(Roster.CanRecord(9, -1, -1));
+}
+
+TEST(RankReplayTracks, FallingBackToTheRosterFreesOnlySupplementalSamples)
+{
+	qmclient::rank_demo::SEntry Entry;
+	Entry.m_HasGhosts = true;
+	Entry.m_vGhosts = {2};
+	CReplayRoster Roster;
+	Roster.Init(Entry);
+	std::map<int, STrackContext> Tracks;
+	CGhostCharacter Frame{};
+	CNetObj_DDNetCharacter Character{};
+	Character.m_FreezeEnd = -1;
+	Tracks[2].m_Cid = 2;
+	Tracks[9].m_Cid = 9;
+	for(int Tick = 0; Tick < 25; ++Tick)
+	{
+		Frame.m_Tick = Tick;
+		ASSERT_TRUE(Tracks[2].AddFrame(Frame, nullptr));
+		ASSERT_TRUE(Tracks[9].AddFrame(Frame, &Character));
+	}
+	ASSERT_TRUE(Roster.IsPlayable(Tracks[9]));
+	EXPECT_EQ(Roster.KeepListedOnly(Tracks), 25U);
+	EXPECT_TRUE(Roster.IsPlayable(Tracks[2]));
+	EXPECT_EQ(Tracks[9].m_Path.Size(), 0);
+	EXPECT_FALSE(Roster.CanRecord(9, 8, 8));
 }

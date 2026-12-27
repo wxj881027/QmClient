@@ -43,8 +43,6 @@
 
 namespace
 {
-	constexpr int MIN_PATH_TICKS = 25;
-
 	// 按 CGhostRecorder 的格式写 ghost 文件。
 	// 不使用 recorder 类是因为它的 Kernel() 依赖接口注册时才注入的指针，
 	// 组件内直接构造的实例无法取得 storage。
@@ -347,7 +345,7 @@ namespace
 
 	void ExtractCharacter(SParseContext &Parse, const CSnapshot *pSnapshot, int Tick)
 	{
-		// 提取快照中所有 Character（solo 回放自然只有一条；teamrun 的相互影响都在各自轨迹里）
+		// 单人成绩也可能有参与跑图的深冻分身。
 		const int NumItems = pSnapshot->NumItems();
 		for(int i = 0; i < NumItems; i++)
 		{
@@ -356,11 +354,11 @@ namespace
 			const int Cid = pSnapshot->GetItem(i)->Id();
 			if(Cid < 0 || Cid >= MAX_CLIENTS)
 				continue;
+			if(!Parse.m_Roster.CanRecord(Cid, Parse.m_aTeams[Parse.m_Cid], Parse.m_aTeams[Cid]))
+				continue;
 			auto TrackIt = Parse.m_Tracks.find(Cid);
 			if(TrackIt == Parse.m_Tracks.end())
 			{
-				if(Parse.m_RestrictGhosts && std::find(Parse.m_vAllowedGhosts.begin(), Parse.m_vAllowedGhosts.end(), Cid) == Parse.m_vAllowedGhosts.end())
-					continue;
 				if((int)Parse.m_Tracks.size() >= SParseContext::MAX_TRACKS)
 					continue;
 				// 观战者不参与跑图，直接排除（避免静止 Tee 混入轨迹）
@@ -381,12 +379,19 @@ namespace
 			CopyGhostCharacter(GhostChar, Char, pDDNetChar, Tick);
 			if(Track.m_Path.Size() && Track.m_Path.Get(Track.m_Path.Size() - 1)->m_Tick >= Tick)
 				continue;
-			if(++Parse.m_PathSamples > 256 * 1024 * 1024 / sizeof(GhostChar) || !Track.m_Path.Add(GhostChar))
+			constexpr size_t MAX_PATH_SAMPLES = 256 * 1024 * 1024 / sizeof(CGhostCharacter);
+			if(Parse.m_PathSamples >= MAX_PATH_SAMPLES)
+			{
+				Parse.m_PathSamples = Parse.m_Roster.KeepListedOnly(Parse.m_Tracks);
+				if(!Parse.m_Roster.IsListed(Cid))
+					continue;
+			}
+			if(Parse.m_PathSamples >= MAX_PATH_SAMPLES || !Track.AddFrame(GhostChar, pDDNetChar))
 			{
 				Parse.m_LimitExceeded = true;
 				return;
 			}
-			Track.m_FoundCharacter = true;
+			++Parse.m_PathSamples;
 		}
 	}
 
@@ -441,18 +446,18 @@ void CRankGhost::StartParse(bool MetadataOnly)
 	Parse.m_Cid = m_ActiveEntry.m_Cid;
 	// 队伍消息缺失时保持 -1：回放阶段回落到查看者当前队伍，而不是误判成 flock。
 	std::fill(std::begin(Parse.m_aTeams), std::end(Parse.m_aTeams), -1);
-	Parse.m_RestrictGhosts = m_ActiveEntry.m_HasGhosts;
-	Parse.m_vAllowedGhosts = m_ActiveEntry.m_vGhosts;
-	if(Parse.m_RestrictGhosts)
+	Parse.m_Roster.Init(m_ActiveEntry);
+	if(m_ActiveEntry.m_HasGhosts)
 	{
-		if(Parse.m_vAllowedGhosts.empty())
+		const auto &vGhosts = m_ActiveEntry.m_vGhosts;
+		if(vGhosts.empty())
 		{
 			m_pParse.reset();
 			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: this replay has no playable tee"));
 			return;
 		}
-		if(std::find(Parse.m_vAllowedGhosts.begin(), Parse.m_vAllowedGhosts.end(), Parse.m_Cid) == Parse.m_vAllowedGhosts.end())
-			Parse.m_Cid = Parse.m_vAllowedGhosts.front();
+		if(!Parse.m_Roster.IsListed(Parse.m_Cid))
+			Parse.m_Cid = vGhosts.front();
 		m_ActiveEntry.m_Cid = Parse.m_Cid;
 	}
 	if(Parse.m_Cid < 0 || Parse.m_Cid >= MAX_CLIENTS)
@@ -606,13 +611,11 @@ void CRankGhost::SParseState::PrepareTracks()
 	// 主选手轨迹在前，其余按 cid 排序；过短的轨迹（中途加入/离开）丢弃
 	auto &vpTracks = m_vpTracks;
 	auto PrimaryIt = Parse.m_Tracks.find(Parse.m_Cid);
-	if(PrimaryIt != Parse.m_Tracks.end() && PrimaryIt->second.m_FoundCharacter && PrimaryIt->second.m_Path.Size() >= MIN_PATH_TICKS)
+	if(PrimaryIt != Parse.m_Tracks.end() && Parse.m_Roster.IsPlayable(PrimaryIt->second))
 		vpTracks.push_back(&PrimaryIt->second);
 	for(auto &TrackEntry : Parse.m_Tracks)
 	{
-		if(TrackEntry.first == Parse.m_Cid || !TrackEntry.second.m_FoundCharacter)
-			continue;
-		if(TrackEntry.second.m_Path.Size() < MIN_PATH_TICKS)
+		if(TrackEntry.first == Parse.m_Cid || !Parse.m_Roster.IsPlayable(TrackEntry.second))
 			continue;
 		vpTracks.push_back(&TrackEntry.second);
 	}
