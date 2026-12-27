@@ -4022,6 +4022,9 @@ DDStats
 DDStats shows UTC dates, updates daily and matches players by name only.
 == DDStats pokazuje daty UTC, aktualizuje je codziennie i rozpoznaje graczy wyłącznie po nazwie.
 
+DDStats skin downloads are disabled. Some skins cannot be previewed.
+== Pobieranie skórek z DDStats jest wyłączone. Podgląd niektórych skórek jest niedostępny.
+
 ddstats.tw ID stats
 == Statystyki ID ddstats.tw
 
@@ -5347,6 +5350,9 @@ Enable Discord RPC (requires restart)
 
 Enable DNSBL (DNS-based Blackhole List)
 == Włącz DNSBL (listę blokowania opartą na DNS)
+
+Enable downloads
+== Włącz pobieranie
 
 Enable dummy skin queue rotation
 == Włącz rotację kolejki skórek Dummy

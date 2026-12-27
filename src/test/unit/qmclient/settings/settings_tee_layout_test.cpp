@@ -198,6 +198,32 @@ TEST(SettingsTeeLayout, WideLibraryToolbarCapsCollectionAndKeepsCountBesideIt)
 	EXPECT_FLOAT_EQ(Layout.m_Sort.y, Layout.m_Collection.y);
 }
 
+TEST(SettingsTeeLayout, DdStatsHintAndButtonFitBelowFiltersBeforeTheSkinGrid)
+{
+	const SSettingsContentMetrics Metrics;
+	for(const float Width : {200.0f, 540.0f, 1000.0f})
+	{
+		SCOPED_TRACE(Width);
+		const CUIRect View{10.0f, 20.0f, Width, 0.0f};
+		auto Layout = ResolveSettingsTeeToolbarLayout(View, Metrics);
+		const float FiltersHeight = Layout.m_Height;
+		const vec2 TextSize{std::min(Width, 280.0f), Width < 280.0f ? Metrics.m_SmallSize * 2.0f : Metrics.m_SmallSize};
+		Layout.AddDdStatsHint(View, Metrics, TextSize, 90.0f);
+
+		const CUIRect Bounds{View.x, View.y + FiltersHeight, Width, Layout.m_Height - FiltersHeight - Metrics.m_LineSpacing};
+		ExpectInside(Bounds, Layout.m_DdStatsHint);
+		ExpectInside(Bounds, Layout.m_EnableDdStats);
+		ExpectSeparate(Layout.m_DdStatsHint, Layout.m_EnableDdStats);
+		EXPECT_GE(Layout.m_DdStatsHint.w, TextSize.x);
+		EXPECT_GE(Layout.m_DdStatsHint.h, TextSize.y);
+		EXPECT_FLOAT_EQ(Layout.m_EnableDdStats.h, Metrics.m_ButtonHeight);
+		if(Width == 200.0f)
+			EXPECT_GE(Layout.m_EnableDdStats.y, Layout.m_DdStatsHint.y + Layout.m_DdStatsHint.h);
+		else
+			EXPECT_FLOAT_EQ(Layout.m_EnableDdStats.y, Layout.m_DdStatsHint.y);
+	}
+}
+
 TEST(SettingsTeeLayout, DrownPreviewKeepsFloorFreezeAndTeeInside)
 {
 	const SSettingsContentMetrics Metrics;

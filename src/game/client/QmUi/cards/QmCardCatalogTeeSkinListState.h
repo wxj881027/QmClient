@@ -1,9 +1,12 @@
 #ifndef GAME_CLIENT_QMUI_CARDS_QMCARDCATALOGTEESKINLISTSTATE_H
 #define GAME_CLIENT_QMUI_CARDS_QMCARDCATALOGTEESKINLISTSTATE_H
 
+#include <engine/shared/config.h>
+
 #include <game/client/QmUi/QmSlotReflow.h>
 #include <game/client/QmUi/UiIconActionStrip.h>
 #include <game/client/components/qmclient/recent_tee_skins.h>
+#include <game/client/components/qmclient/skin_source.h>
 #include <game/client/components/settings_resource_jobs.h>
 #include <game/client/ui.h>
 
@@ -17,6 +20,21 @@
 inline bool SettingsTeeSkinListShouldRender(const CUi &Ui, const CUIRect &Content)
 {
 	return Ui.RenderOnly() || CSettingsSkinLoadViewport::RowVisible(false, Content, Ui.IsClipped() ? Ui.ClipArea() : nullptr);
+}
+
+inline bool SettingsTeeShowDdStatsHint(const CConfig &Config)
+{
+	return !Config.m_QmDownloadDdStatsSkins &&
+	       ResolveSkinListFilter(Config.m_QmSkinListFilter, Config.m_ClVanillaSkinsOnly != 0) == ESkinListFilter::DDSTATS;
+}
+
+// 下拉框可能在本帧已切换来源，提交时复查，只有实际开启才需要刷新列表。
+inline bool SettingsTeeEnableDdStatsFromHint(CConfig &Config)
+{
+	if(!SettingsTeeShowDdStatsHint(Config))
+		return false;
+	Config.m_QmDownloadDdStatsSkins = 1;
+	return true;
 }
 
 // 首格只与当前皮肤交换；同一换算既可从显示位置取源索引，也可从源索引还原显示位置。

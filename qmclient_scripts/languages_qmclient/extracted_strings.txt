@@ -1371,6 +1371,7 @@ DDraceNetwork is a cooperative online game where the goal is for you and your gr
 DDRaceNetwork · DDNet
 DDStats
 DDStats shows UTC dates, updates daily and matches players by name only.
+DDStats skin downloads are disabled. Some skins cannot be previewed.
 ddstats.tw ID stats
 Deactivate
 Deactivate all
@@ -1823,6 +1824,7 @@ Enable controller
 Enable custom procedural entity colors
 Enable Discord RPC (requires restart)
 Enable DNSBL (DNS-based Blackhole List)
+Enable downloads
 Enable dummy skin queue rotation
 Enable dummy window
 Enable dynamic camera

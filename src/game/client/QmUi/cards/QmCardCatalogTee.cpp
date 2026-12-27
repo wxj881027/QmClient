@@ -5,6 +5,7 @@
 
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
+#include <engine/shared/localization.h>
 #include <engine/shared/protocol7.h>
 #include <engine/storage.h>
 #include <engine/textrender.h>
@@ -153,6 +154,20 @@ namespace
 	// 最后一行裁掉。可见行数固定 8 行；两档内边距只让卡片变高，不减少可见行数。
 	constexpr int SETTINGS_TEE_SKIN_LIST_VISIBLE_ROWS = 8;
 	static_assert(SETTINGS_TEE_SKIN_LIST_VISIBLE_ROWS == SETTINGS_SKIN_LIST_VISIBLE_ROWS);
+
+	constexpr const char *DDSTATS_DOWNLOAD_HINT = Localizable("DDStats skin downloads are disabled. Some skins cannot be previewed.");
+	constexpr const char *ENABLE_DDSTATS_DOWNLOADS = Localizable("Enable downloads");
+
+	SSettingsTeeToolbarLayout ResolveTeeSkinToolbar(const CUIRect &View, const SSettingsContentMetrics &Metrics, ITextRender *pText)
+	{
+		auto Toolbar = ResolveSettingsTeeToolbarLayout(View, Metrics);
+		if(pText && SettingsTeeShowDdStatsHint(g_Config))
+		{
+			const auto Text = pText->TextBoundingBox(Metrics.m_SmallSize, Localize(DDSTATS_DOWNLOAD_HINT), -1, std::max(1.0f, View.w));
+			Toolbar.AddDdStatsHint(View, Metrics, Text.Size(), pText->TextWidth(Metrics.m_BodySize, Localize(ENABLE_DDSTATS_DOWNLOADS)));
+		}
+		return Toolbar;
+	}
 
 	struct SSettingsTeeSkinListGeometry
 	{
@@ -1356,7 +1371,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			GameClient()->m_Tooltips.DoToolTip(pStatusTooltipId, &StatusIcon, pErrorTooltip);
 		}
 	};
-	const SSettingsTeeToolbarLayout Toolbar = ResolveSettingsTeeToolbarLayout(MainView, TeeMetrics);
+	const SSettingsTeeToolbarLayout Toolbar = ResolveTeeSkinToolbar(MainView, TeeMetrics, TextRender());
 	MainView.HSplitTop(Toolbar.m_Height, nullptr, &MainView);
 	const CUIRect QuickSearch = Toolbar.m_Search;
 	const CUIRect DatabaseButton = Toolbar.m_aTools[0];
@@ -1434,6 +1449,23 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			g_Config.m_QmSkinSortMode = SortMode;
 			GameClient()->m_Skins.RebuildSkinListPlan();
 		}
+	}
+	if(Toolbar.m_DdStatsHint.h > 0.0f)
+	{
+		CUIRect Hint = Toolbar.m_DdStatsHint;
+		CSettingsContentLayoutFlow Flow(Hint);
+		const auto DrawHint = [&](const CUIRect &Row, const char *pText) {
+			SLabelProperties Props;
+			Props.m_MaxWidth = Row.w;
+			Props.m_EnableWidthCheck = false;
+			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), Row, pText, TeeMetrics.m_SmallSize, TEXTALIGN_ML, Props);
+		};
+		Flow.Text("tee-ddstats-download-hint", Localize(DDSTATS_DOWNLOAD_HINT), 0.0f, TeeMetrics.m_SmallSize, 0.0f, {}, DrawHint, Toolbar.m_DdStatsHint.h);
+		static CButtonContainer s_EnableDdStats;
+		const bool Clicked = DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_EnableDdStats, "tee-enable-ddstats-downloads",
+			Localize(ENABLE_DDSTATS_DOWNLOADS), 0, &Toolbar.m_EnableDdStats, TeeMetrics);
+		if(Clicked && !Ui()->RenderOnly() && !Ui()->MeasurementOnly() && SettingsTeeEnableDdStatsFromHint(g_Config))
+			ShouldRefresh = true;
 	}
 	const IUiContext TeeSkinSearchCtx = SettingsUiContext("settings_tee_skin_search", UiScale);
 	ui_widget::SInputFieldOptions SkinSearchOptions;
@@ -3759,10 +3791,9 @@ namespace qm_card_catalog
 		}
 		else if(str_comp(pStableId, "deck:tee-skin-list") == 0)
 		{
-			// 工具栏 + 列表容器：容器高度取自与 DoStart 同一个 helper（可见行内容 +
-			// 上下两档内边距），测高与传矩形因此永远同源。
-			MeasureBlock = [Metrics](float Width) {
-				return ResolveSettingsTeeToolbarLayout({0.0f, 0.0f, Width, 0.0f}, Metrics).m_Height + ResolveSettingsTeeSkinListGeometry(Metrics).m_Height;
+			// 提示随筛选和下载开关变化，测高与绘制共用工具栏布局，保留网格可见行数。
+			MeasureBlock = [pMenus, Metrics](float Width) {
+				return ResolveTeeSkinToolbar({0.0f, 0.0f, Width, 0.0f}, Metrics, pMenus->TextRender()).m_Height + ResolveSettingsTeeSkinListGeometry(Metrics).m_Height;
 			};
 			Out.m_RenderWhenClipped = true;
 			Out.m_Render = [pMenus, Metrics](CUIRect Content) {
