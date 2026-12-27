@@ -28,6 +28,7 @@
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/qm_hook_coll_tuning.h>
 #include <game/client/components/qmclient/qm_skin_outline.h>
+#include <game/client/components/qmclient/smoothness_probe.h>
 #include <game/client/components/qmclient/team_tee_glow.h>
 #include <game/client/components/qmclient/tee_hue_cycle.h>
 #include <game/client/components/skins.h>
@@ -1011,6 +1012,12 @@ void CPlayers::RenderPlayer(
 	bool InAir = !GroundSample || !IsSolidAt(Collision(), *GroundSample);
 	if(g_Config.m_QmAntiPingImproved && !Local)
 		InAir = !IsSolidAt(Collision(), Position + vec2(0, 16));
+	if((g_Config.m_QmMotionProbe || g_Config.m_QmInputLatencyProbe) && AllowEffects && ClientId >= 0)
+	{
+		const bool Predicted = GameClient()->m_aClients[ClientId].m_IsPredicted;
+		const bool Snapshot = !Predicted && !GameClient()->SpectatorInterpolationActive();
+		qm_smoothness::Player(*Graphics(), ClientId, Local, Predicted, Snapshot, Position, Vel, !InAir, Player.m_Direction);
+	}
 	bool Running = Player.m_VelX >= 5000 || Player.m_VelX <= -5000;
 	bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
 	bool Inactive = ClientId >= 0 && (Afk || GameClient()->m_aClients[ClientId].m_Paused);

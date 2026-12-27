@@ -111,6 +111,8 @@ namespace vulkan_memory
 #include <engine/shared/video.h>
 #endif
 
+#include <game/client/components/qmclient/smoothness_probe.h>
+
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 #include <SDL3/SDL_vulkan.h>
@@ -1334,6 +1336,7 @@ private:
 
 	uint64_t m_CurFrame = 0;
 	uint64_t m_ProfileClientFrame = 0;
+	qm_smoothness::SPresent *m_pProbe = nullptr;
 	std::vector<uint64_t> m_vImageLastFrameCheck;
 	bool m_CaptureBackbufferProbeDone = false;
 
@@ -3069,7 +3072,11 @@ protected:
 
 		QM_TRACY_ZONE("VkPresent");
 		auto PresentStart = m_FrameProfilingActive ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
+		if(m_pProbe)
+			m_pProbe->m_BeginCounter = SDL_GetPerformanceCounter();
 		VkResult QueuePresentRes = m_pfnQueuePresentKHR(m_VKPresentQueue, &PresentInfo);
+		if(m_pProbe)
+			m_pProbe->Finish(SDL_GetPerformanceCounter(), QueuePresentRes == VK_SUCCESS || QueuePresentRes == VK_SUBOPTIMAL_KHR);
 		if(m_FrameProfilingActive)
 			m_FrameProfileStats.m_CPUPresentTime += time_get_nanoseconds() - PresentStart;
 		// VK_SUBOPTIMAL_KHR 表示本次呈现成功但交换链已过时，交给
@@ -9325,7 +9332,9 @@ public:
 	[[nodiscard]] bool Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand)
 	{
 		m_ProfileClientFrame = pCommand->m_ClientFrame;
+		m_pProbe = pCommand->m_pProbe;
 		const bool Result = NextFrame();
+		m_pProbe = nullptr;
 		if(Result)
 			UpdateDeviceMemoryBudget();
 		m_ProfileClientFrame = 0;

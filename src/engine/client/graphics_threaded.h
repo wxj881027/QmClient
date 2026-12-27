@@ -30,6 +30,10 @@
 #include <vector>
 
 struct SDL_Window;
+namespace qm_smoothness
+{
+	struct SPresent;
+}
 namespace screenshot_save
 {
 	class CCompletionQueue;
@@ -735,6 +739,7 @@ public:
 	struct SCommand_Swap : public SCommand
 	{
 		uint64_t m_ClientFrame = 0;
+		qm_smoothness::SPresent *m_pProbe = nullptr;
 
 		SCommand_Swap() :
 			SCommand(CMD_SWAP) {}

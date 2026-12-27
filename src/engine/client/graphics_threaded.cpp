@@ -27,6 +27,7 @@
 
 #include <game/client/QmUi/QmDitherBanding.h>
 #include <game/client/components/qmclient/media_paths.h>
+#include <game/client/components/qmclient/smoothness_probe.h>
 #include <game/localization.h>
 
 #ifndef BACKEND_NO_SDL
@@ -5489,6 +5490,7 @@ void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 	{
 		CCommandBuffer::SCommand_Swap Cmd;
 		Cmd.m_ClientFrame = ClientFrame;
+		Cmd.m_pProbe = qm_smoothness::g_pPresent;
 		AddCmd(Cmd);
 	}
 

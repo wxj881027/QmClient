@@ -49,6 +49,7 @@
 #include "components/qmclient/race_start_detection.h"
 #include "components/qmclient/race_timing.h"
 #include "components/qmclient/screenshot_manager.h"
+#include "components/qmclient/smoothness_probe.h"
 #include "components/qmclient/snapshot_player_order.h"
 #include "components/qmclient/spectator_selection.h"
 #include "components/qmclient/streamer_word_filter.h"
@@ -1570,7 +1571,9 @@ void CGameClient::OnUpdate()
 	float x = 0.0f, y = 0.0f;
 	IInput::ECursorType CursorType = Input()->CursorRelative(&x, &y);
 	const bool TrackMouse = QmPerfEnabled() && CursorType == IInput::CURSOR_MOUSE;
-	const int64_t ReadNs = TrackMouse ? time_get_nanoseconds().count() : 0;
+	const bool ProbeMouse = g_Config.m_QmInputLatencyProbe && CursorType == IInput::CURSOR_MOUSE;
+	const int64_t ReadNs = (TrackMouse || ProbeMouse) ? time_get_nanoseconds().count() : 0;
+	const vec2 PreviousMouse = ProbeMouse ? m_Controls.m_aMousePos[g_Config.m_ClDummy] : vec2(0, 0);
 	if(QmPerfEnabled() && (m_Menus.IsActive() || !m_Snap.m_pLocalCharacter || m_Snap.m_SpecInfo.m_Active || CursorType == IInput::CURSOR_JOYSTICK))
 		QmPerfMouse().Interrupt();
 	if(CursorType != IInput::CURSOR_NONE)
@@ -1579,6 +1582,12 @@ void CGameClient::OnUpdate()
 		{
 			if(pComponent->OnCursorMove(x, y, CursorType))
 			{
+				if(ProbeMouse)
+				{
+					const bool Applied = pComponent == &m_Controls && !m_Menus.IsActive() && m_Snap.m_pLocalCharacter &&
+							     !m_Snap.m_SpecInfo.m_Active && m_Controls.m_aMousePos[g_Config.m_ClDummy] != PreviousMouse;
+					qm_smoothness::g_Input.Mouse(g_Config.m_ClDummy, Applied ? ReadNs : 0);
+				}
 				if(TrackMouse)
 				{
 					if(pComponent == &m_Controls)
@@ -1607,7 +1616,14 @@ void CGameClient::OnUpdate()
 		CPerfTimer Timer(QmPerfEnabled());
 		Input()->ConsumeEvents([&](const IInput::CEvent &Event) {
 			const bool HadCountingFocus = m_InputOverlay.HasCountingFocus();
+			const bool ProbeKey = g_Config.m_QmInputLatencyProbe && !(Event.m_Flags & IInput::FLAG_REPEAT);
+			const int Dummy = g_Config.m_ClDummy;
+			const auto Direction = [&]() { return m_Controls.m_aInputDirectionRight[Dummy] - m_Controls.m_aInputDirectionLeft[Dummy]; };
+			const int Before = ProbeKey ? Direction() : 0;
+			const int64_t KeyTime = ProbeKey ? qm_smoothness::g_Input.TakeKey(Event.m_InputCount, Event.m_Key, (Event.m_Flags & IInput::FLAG_PRESS) != 0) : 0;
 			OnInput(Event);
+			if(ProbeKey && Before != Direction())
+				qm_smoothness::g_Input.Direction(Dummy, Direction(), KeyTime);
 			// 打开或关闭聊天、菜单的按键不属于游戏操作，但仍要同步按下状态。
 			m_InputOverlay.ObservePhysicalInput(Event, HadCountingFocus);
 		});
@@ -2705,6 +2721,8 @@ void CGameClient::OnRender()
 	{
 		CPerfTimer StageTimer(PerfEnabled);
 		m_Camera.UpdateCamera();
+		if(g_Config.m_QmMotionProbe)
+			qm_smoothness::Camera(m_Camera.m_Center);
 		UpdateSpectatorCursor();
 		LogPerfStage(this, "camera_and_cursor", StageTimer.ElapsedMs());
 	}
@@ -3784,6 +3802,8 @@ void CGameClient::ResetDemoPlaybackState()
 
 void CGameClient::OnStateChange(int NewState, int OldState)
 {
+	if(g_Config.m_QmInputLatencyProbe)
+		qm_smoothness::g_Input.Reset();
 	// reset everything when not already connected (to keep gathered stuff)
 	if(NewState < IClient::STATE_ONLINE)
 		OnReset();

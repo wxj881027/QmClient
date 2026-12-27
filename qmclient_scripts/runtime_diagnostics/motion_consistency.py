@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""把客户端环形缓冲与 PresentMon CSV 按同一进程的 QPC 时间对齐。"""
+
+from __future__ import annotations
+
+import argparse
+import bisect
+import csv
+import json
+import math
+import statistics
+from pathlib import Path
+
+if __package__:
+	from . import presentmon as pm
+else:
+	import presentmon as pm
+
+
+def cv(values):
+	"""总体变异系数。静止、单样本没有可解释的 CV。"""
+	if len(values) < 2:
+		return None
+	mean = statistics.fmean(values)
+	return statistics.pstdev(values) / mean if mean > 0 else None
+
+
+def read_frames(path):
+	with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+		rows = []
+		for raw in csv.DictReader(stream):
+			row = {name: pm.number(value) for name, value in raw.items()}
+			if None in row.values() or row["counter_hz"] <= 0:
+				raise ValueError(f"无效帧 {raw.get('frame')}")
+			if rows and (row["frame"] <= rows[-1]["frame"] or row["counter_hz"] != rows[-1]["counter_hz"]):
+				raise ValueError("帧号倒退或计数器频率变化")
+			rows.append(row)
+	if not rows:
+		raise ValueError("没有客户端帧")
+	return rows
+
+
+def match_displays(frames, events):
+	"""只认唯一落在该帧后端调用起止之间的 Present。相邻显示序号用于识别丢失的匹配。"""
+	ticks = [int(event["TimeInQPC"]) for event in events]
+	visible = {}
+	for i, event in enumerate(events):
+		if pm.displayed(event):
+			visible[i] = len(visible)
+	matched = 0
+	last_event = -1
+	for row in frames:
+		row.pop("display_index", None)
+		row.pop("display_qpc", None)
+		if not row["present_ok"]:
+			continue
+		a = bisect.bisect_left(ticks, row["present_begin_qpc"])
+		b = bisect.bisect_right(ticks, row["present_end_qpc"])
+		if b != a + 1 or a <= last_event:
+			continue
+		last_event = a
+		matched += 1
+		if a in visible:
+			row["display_index"] = visible[a]
+			row["display_qpc"] = ticks[a] + float(events[a]["MsUntilDisplayed"]) * row["counter_hz"] / 1000
+	return {"matched_presents": matched, "matched_displays": sum("display_qpc" in r for r in frames),
+	        "visible_events": len(visible)}
+
+
+def pair_data(frames, role, threshold, target_speed, min_ms):
+	"""用物理速度选段，不能用待测的逐帧位移反过来剔除抖动帧。"""
+	segments = []
+	segment = []
+	def eligible(prev, row):
+		if not (row["motion"] and row["focused"] and row[role + "_ground"] and row[role + "_id"] >= 0):
+			return False
+		if row[role + "_path"] != (2 if role == "local" else 1):
+			return False
+		vx, vy = row[role + "_vx"], row[role + "_vy"]
+		# 落地时物理核心仍可能保留半个重力步的竖直速度，使用速率变化与接地标记。
+		speed = math.hypot(vx, vy)
+		if abs(vx) < .1:
+			return False
+		if target_speed is not None and abs(speed - target_speed) >= threshold:
+			return False
+		if prev is None:
+			return True
+		return (row["frame"] == prev["frame"] + 1 and row["render_ns"] > prev["render_ns"]
+		        and all(prev[k] == row[k] for k in (role + "_id", "state", "dummy"))
+		        and vx * prev[role + "_vx"] > 0
+		        and abs(speed - math.hypot(prev[role + "_vx"], prev[role + "_vy"])) < threshold)
+
+	for row in frames:
+		if segment and not eligible(segment[-1], row):
+			segments.append(segment)
+			segment = []
+		if segment or eligible(None, row):
+			segment.append(row)
+	if segment:
+		segments.append(segment)
+	for segment in segments:
+		if len(segment) < 3 or segment[-1]["render_ns"] - segment[0]["render_ns"] < min_ms * 1e6:
+			continue
+		last_display = None
+		for i, row in enumerate(segment):
+			if i:
+				yield "render", segment[i - 1], row
+			if "display_index" in row:
+				if last_display and row["display_index"] == last_display["display_index"] + 1:
+					yield "display", last_display, row
+				last_display = row
+
+
+def motion(frames, role, threshold=.2, target_speed=None, min_ms=40):
+	def point(r, kind):
+		result = []
+		for axis in ("x", "y"):
+			pos = r[role + "_" + axis]
+			if kind == "screen":
+				pos -= r["origin_" + axis]
+			elif kind == "scene":
+				pos = -r["camera_" + axis]
+			result.append(pos * r["scale_" + axis])
+		return result
+
+	kinds = ("screen", "scene", "world_px")
+	data = {key: {"all": [], "render": [], "display": []} for key in kinds}
+	relative = []
+	for source, prev, row in pair_data(frames, role, threshold, target_speed, min_ms):
+		render_s = (row["render_ns"] - prev["render_ns"]) / 1e9
+		if source == "display":
+			display_s = (row["display_qpc"] - prev["display_qpc"]) / row["counter_hz"]
+			if display_s <= 0:
+				continue
+		else:
+			relative.append(math.hypot(*(row[role + "_" + a] - row["camera_" + a] -
+			                              (prev[role + "_" + a] - prev["camera_" + a]) for a in ("x", "y"))))
+		for kind in kinds:
+			distance = math.dist(point(row, kind), point(prev, kind))
+			if source == "display":
+				data[kind]["display"].append(distance / display_s)
+				data[kind]["render"].append(distance / render_s)
+			else:
+				data[kind]["all"].append(distance / render_s)
+	result = {"render_pairs": len(relative), "display_pairs": len(data["screen"]["display"]),
+	          "relative_step_world": pm.distribution(relative)}
+	for kind, rates in data.items():
+		display, render = cv(rates["display"]), cv(rates["render"])
+		result[kind] = {"display_cv": display, "render_cv_matched": render,
+		                "difference": None if display is None or render is None else display - render,
+		                "render_cv_all": cv(rates["all"])}
+	return result
+
+
+def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=None, min_ms=40):
+	if threshold <= 0 or min_ms < 0 or hz <= 0 or refresh <= 0 or start >= end:
+		raise ValueError("采样窗口、刷新率或速度阈值无效")
+	result = {"start_qpc": start, "end_qpc": end, "counter_hz": hz, "refresh_hz": refresh,
+	          "velocity_delta": threshold, "target_speed": target_speed, "min_segment_ms": min_ms}
+	for label, lower, upper in (("warmup", 0, start), ("steady", start, end)):
+		rows = [r for r in frames if lower <= r["render_qpc"] < upper]
+		pm_rows = [r for r in events if lower <= int(r["TimeInQPC"]) < upper]
+		phase = result[label] = {}
+		if pm_rows:
+			phase["presentmon"] = pm.summarize(pm_rows, start, hz, refresh, label == "warmup")
+		if not rows:
+			continue
+		phase["frames"] = len(rows)
+		phase["unfocused"] = sum(not r["focused"] for r in rows)
+		phase["render"] = pm.intervals(
+			((row["render_qpc"] - start) / hz, (row["render_ns"] - prev["render_ns"]) / 1e6
+			 if row["frame"] == prev["frame"] + 1 else None) for prev, row in zip(rows, rows[1:]))
+		if label == "warmup":
+			continue
+		matching = phase["matching"] = match_displays(rows, pm_rows)
+		# 驱动可异步提交，少量时间重叠可能纯属巧合。按两端较大样本数保守检查覆盖率。
+		matching["present_coverage"] = matching["matched_presents"] / max(len(rows), len(pm_rows))
+		matching["join_accepted"] = matching["present_coverage"] >= .99
+		if not matching["join_accepted"]:
+			for row in rows:
+				row.pop("display_index", None)
+				row.pop("display_qpc", None)
+		for role in ("local", "other"):
+			phase[role] = motion(rows, role, threshold, target_speed, min_ms)
+		for field in ("key_ns", "mouse_read_ns"):
+			latencies = []
+			for r in rows:
+				if not (r["focused"] and r["input"] and r["present_ok"] and 0 < r[field] <= r["present_ns"]):
+					continue
+				item = {"frame": int(r["frame"]), "at_s": (r["render_qpc"] - start) / hz,
+				        "to_present_ms": (r["present_ns"] - r[field]) / 1e6}
+				if "display_qpc" in r:
+					item["to_display_ms"] = (r["display_qpc"] - r["render_qpc"]) * 1000 / hz + (r["render_real_ns"] - r[field]) / 1e6
+				latencies.append(item)
+			phase[field] = {"events": latencies, "to_present_ms": pm.distribution([v["to_present_ms"] for v in latencies]),
+			                "to_display_ms": pm.distribution([v["to_display_ms"] for v in latencies if "to_display_ms" in v])}
+	return result
+
+
+def main():
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("frames", type=Path)
+	parser.add_argument("--presentmon", type=Path)
+	parser.add_argument("--pid", type=int)
+	parser.add_argument("--refresh-hz", type=float, required=True)
+	parser.add_argument("--warmup", type=float, default=0, help="从首个保留帧起排除的秒数")
+	parser.add_argument("--start-qpc", type=int)
+	parser.add_argument("--end-qpc", type=int)
+	parser.add_argument("--velocity-delta", type=float, default=.2)
+	parser.add_argument("--target-speed", type=float)
+	parser.add_argument("--min-segment-ms", type=float, default=40)
+	parser.add_argument("--output", type=Path)
+	args = parser.parse_args()
+	rows = read_frames(args.frames)
+	hz = rows[0]["counter_hz"]
+	events, chains = pm.read_csv(args.presentmon, args.pid) if args.presentmon else ([], {})
+	start = args.start_qpc or rows[0]["render_qpc"] + args.warmup * hz
+	end = args.end_qpc or rows[-1]["render_qpc"] + 1
+	report = analyze(rows, events, start, end, hz, args.refresh_hz, args.velocity_delta, args.target_speed, args.min_segment_ms)
+	report["swapchains"] = chains
+	report["overwritten"] = int(rows[0]["frame"] - 1)
+	text = json.dumps(report, indent=2, allow_nan=False)
+	if args.output:
+		args.output.write_text(text, encoding="utf-8")
+	else:
+		print(text)
+
+
+if __name__ == "__main__":
+	main()

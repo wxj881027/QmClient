@@ -108,6 +108,7 @@
 #include <game/client/components/qmclient/pose_scene.h>
 #include <game/client/components/qmclient/screenshot_clipboard.h>
 #include <game/client/components/qmclient/screenshot_viewer.h>
+#include <game/client/components/qmclient/smoothness_probe.h>
 #include <game/client/components/qmclient/smtc_process.h>
 #include <game/client/frame_scheduler.h>
 #include <game/collision.h>
@@ -6280,6 +6281,9 @@ void CClient::Run()
 				}
 #endif
 				m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::FRAME_RENDER);
+				const bool Probe = g_Config.m_QmMotionProbe || g_Config.m_QmInputLatencyProbe;
+				if(Probe)
+					qm_smoothness::Begin(*this, *m_pGraphics, g_Config.m_ClDummy, g_Config.m_QmMotionProbe, g_Config.m_QmInputLatencyProbe);
 				double FrameRenderMs = 0.0;
 				if(PerfEnabled)
 				{
@@ -6360,12 +6364,16 @@ void CClient::Run()
 						}
 						}
 				}
+				if(Probe)
+					qm_smoothness::ArmSwap();
 				QM_TRACY_ZONE("GraphicsSwap");
 				m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::GRAPHICS_SWAP);
 				if(PerfEnabled)
 				{
 					CPerfTimer StageTimer;
 					m_pGraphics->Swap(PerfFrame());
+					if(Probe)
+						qm_smoothness::End();
 					MainThreadSwapMs = StageTimer.ElapsedMs();
 					QmPerfMouse().Swap(g_Config.m_ClDummy, time_get_nanoseconds().count());
 					char aExtra[96];
@@ -6376,6 +6384,8 @@ void CClient::Run()
 				{
 					CPerfTimer StageTimer;
 					m_pGraphics->Swap();
+					if(Probe)
+						qm_smoothness::End();
 					MainThreadSwapMs = StageTimer.ElapsedMs();
 				}
 				m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::FRAME_END);
@@ -9838,6 +9848,7 @@ int main(int argc, const char **argv)
 		}
 		pClient->DestroyEditor();
 		pKernel->Shutdown();
+		qm_smoothness::Flush();
 		delete pKernel;
 		delete pClient;
 	});

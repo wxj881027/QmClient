@@ -972,6 +972,8 @@ MACRO_CONFIG_INT(QmChatScrollbarRight, qm_chat_scrollbar_right, 0, 0, 1, CFGFLAG
 MACRO_CONFIG_INT(QmChatRelatedOnly, qm_chat_related_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Only show mentions, whispers and your own chat messages regardless of friend or team filters; keep system messages and respect muted players")
 MACRO_CONFIG_INT(QmChatSaveDraft, qm_chat_save_draft, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Keep unsent message on chat close")
 MACRO_CONFIG_INT(QmPerfAutoRecord, qm_perf_auto_record, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically record performance diagnostics on startup")
+MACRO_CONFIG_INT(QmMotionProbe, qm_motion_probe, 0, 0, 1, CFGFLAG_CLIENT, "Capture motion and presentation timestamps in memory until exit")
+MACRO_CONFIG_INT(QmInputLatencyProbe, qm_input_latency_probe, 0, 0, 1, CFGFLAG_CLIENT, "Trace movement and cursor input to the first affected present")
 MACRO_CONFIG_INT(QmTracy, qm_tracy, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Tracy profiler markers (requires QMCLIENT_ENABLE_TRACY build)")
 MACRO_CONFIG_INT(QmTracyForceSingleThread, qm_tracy_force_single_thread, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tracy GPU measurement: force single-threaded command recording for trace integrity")
 MACRO_CONFIG_INT(QmTracyGpuZones, qm_tracy_gpu_zones, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Emit GPU subzone markers (disable to A/B multi-threaded recording overhead)")

@@ -4500,6 +4500,9 @@ if(CLIENT)
     components/qmclient/stutter_capture.h
     components/qmclient/stutter_diagnostics.h
     components/qmclient/perf_mouse.h
+    components/qmclient/smoothness_probe.cpp
+    components/qmclient/smoothness_probe.h
+    components/qmclient/smoothness_samples.h
     components/qmclient/tee_hue_cycle.cpp
     components/qmclient/tee_hue_cycle.h
     components/qmclient/tee_trail_styles.cpp
@@ -8027,6 +8030,25 @@ src/game/client/components/settings_runtime_cache.cpp
   # 而不是每轮只暴露链上第一个失败的二进制。
   set(QM_CXX_TEST_BINARIES $<TARGET_FILE:${TARGET_TESTRUNNER}>)
   set(CXX_TEST_DEPENDS ${TARGET_TESTRUNNER})
+  if(QM_GTEST_MAIN_TARGET)
+    add_executable(qm-smoothness-tests EXCLUDE_FROM_ALL
+      src/test/unit/qmclient/monitoring/qm_smoothness_test.cpp
+    )
+    target_include_directories(qm-smoothness-tests PRIVATE src)
+    target_link_libraries(qm-smoothness-tests ${QM_GTEST_MAIN_TARGET})
+    list(APPEND TARGETS_OWN qm-smoothness-tests)
+    list(APPEND TARGETS_LINK qm-smoothness-tests)
+    list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-smoothness-tests>)
+    list(APPEND CXX_TEST_DEPENDS qm-smoothness-tests)
+    add_test(NAME qm-smoothness-tests COMMAND $<TARGET_FILE:qm-smoothness-tests>)
+    set_tests_properties(qm-smoothness-tests PROPERTIES LABELS cxx)
+    add_custom_target(run_qm_smoothness_tests
+      COMMAND $<TARGET_FILE:qm-smoothness-tests>
+      COMMAND ${Python3_EXECUTABLE} -m unittest qmclient_scripts.tests.test_motion_consistency
+      WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+      DEPENDS qm-smoothness-tests
+    )
+  endif()
   if(TARGET qm-nmt-tests)
     list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-nmt-tests>)
     list(APPEND CXX_TEST_DEPENDS qm-nmt-tests)

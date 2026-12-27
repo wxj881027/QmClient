@@ -14,7 +14,9 @@ import argparse
 import ctypes
 import hashlib
 import json
+import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "qmclient_scripts" / "integration"))
 import ddnet_integration  # noqa: E402
+
+if __package__:
+	from . import motion_consistency, presentmon
+else:
+	import motion_consistency
+	import presentmon
 
 
 def _find_renderdoccmd() -> str | None:
@@ -46,7 +54,6 @@ def _frame_rows(lines: list[str]) -> list[str]:
 
 def summarize_frames(rows: list[str]) -> dict:
 	"""只统计明确的帧耗时数值行；格式未知时如实返回行数与前 5 行样本，不臆测列义。"""
-	import re
 
 	numbers: list[float] = []
 	stage_buckets: dict[str, list[float]] = {}
@@ -214,6 +221,52 @@ _CHAT_POOL = [
 ]
 
 
+def _foreground(pid):
+	if os.name != "nt":
+		return None
+	owner = ctypes.c_ulong()
+	user32 = ctypes.windll.user32
+	user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(owner))
+	return owner.value == pid
+
+
+def _move(client, duration, phases, inject_mouse):
+	# 只投递到本轮客户端窗口，不向桌面发送全局按键。失焦或中断时松开已按下的键。
+	pid = client.process.pid
+	hwnd = _find_visible_window(pid)
+	if not hwnd or not _foreground(pid):
+		raise RuntimeError("移动采样需要本轮客户端处于前台")
+	user = ctypes.windll.user32
+	def post(key, down):
+		scan = user.MapVirtualKeyW(key, 0)
+		if not user.PostMessageW(hwnd, 0x100 if down else 0x101, key, 1 | (scan << 16) | (0 if down else 0xc0000000)):
+			raise RuntimeError("无法向测试窗口投递移动事件")
+		if inject_mouse and user.GetForegroundWindow() == hwnd and _foreground(pid):
+			# 合成相对位移只在显式请求时使用，不点击鼠标。
+			user.mouse_event(1, 4 if down else -4, 0, 0, 0)
+		phases.append({"label": chr(key) + (" down" if down else " up"), "at": time.time()})
+	start = time.monotonic()
+	phases.append({"label": "start", "at": time.time()})
+	held = None
+	try:
+		step = 0
+		while (elapsed := time.monotonic() - start) < duration:
+			if not _foreground(pid) or client.process.poll() is not None:
+				raise RuntimeError("移动采样期间客户端失焦或退出")
+			if held and elapsed >= .65 * step + .49:
+				post(held, False)
+				held = None
+				step += 1
+			elif not held and step < int(duration / .65) and elapsed >= .65 * step + .1:
+				held = ord("D" if step % 2 == 0 else "A")
+				post(held, True)
+			time.sleep(.01)
+	finally:
+		if held and client.process.poll() is None:
+			post(held, False)
+	phases.append({"label": "end", "at": time.time()})
+
+
 def _sample(client, server, connected: bool, duration: float, inject_chat: int, zoom_cycle: bool, phases: list) -> None:
 	"""采样期主循环：按 0.25s 步进执行计划内动作并记录相位边界（epoch 秒）。
 
@@ -274,7 +327,7 @@ def main() -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
 	parser.add_argument("--duration", type=float, required=True, help="进游戏后的采样时长（秒），必填")
-	parser.add_argument("--map", default="dm1")
+	parser.add_argument("--map", help="默认 dm1，--motion-run 默认 Tsunami")
 	parser.add_argument("--renderdoc", action="store_true", help="连接后注入 RenderDoc 抓一帧")
 	parser.add_argument("--demo", type=Path, default=None, help="回放 demo 压帧（替代 connect；默认夹具 pumpl_stress.demo）")
 	parser.add_argument("--demo-fixture", action="store_true", help="使用仓内夹具 demo（qmclient_scripts/integration/fixtures/pumpl_stress.demo）")
@@ -285,7 +338,48 @@ def main() -> int:
 	parser.add_argument("--zoom-cycle", action="store_true",
 	                    help="采样期在 1/3、2/3 处发 zoom 10→0→20-consoles 命令（平滑过渡用 --set cl_smooth_zoom_time 控制），按相位切分帧统计")
 	parser.add_argument("--output-dir", type=Path, default=None)
+	parser.add_argument("--presentmon", action="store_true", help="用 PresentMon 2.6 按本轮 PID 采集上屏节奏")
+	parser.add_argument("--presentmon-exe", type=Path)
+	parser.add_argument("--warmup", type=float, default=0, help="进服或开始回放后额外预热秒数")
+	parser.add_argument("--motion-run", action="store_true", help="Windows 本地进服，连接分身并向游戏窗口交替投递 D/A")
+	parser.add_argument("--motion-mouse", action="store_true", help="仅随 --motion-run，在本轮前台窗口内向系统注入微小鼠标相对位移")
 	args = parser.parse_args()
+	if args.motion_mouse and not args.motion_run:
+		parser.error("--motion-mouse 需要 --motion-run")
+	if not math.isfinite(args.duration) or args.duration <= 0 or not math.isfinite(args.warmup) or args.warmup < 0:
+		parser.error("采样时长必须为正数，预热时间不能为负数")
+	if (args.presentmon or args.motion_run) and os.name != "nt":
+		parser.error("--presentmon 和 --motion-run 需要 Windows")
+	if args.motion_run and (args.demo or args.demo_fixture or args.inject_chat or args.zoom_cycle):
+		parser.error("--motion-run 仅适用于无聊天和缩放注入的 connect 模式")
+	if args.map is None:
+		args.map = "Tsunami" if args.motion_run else "dm1"
+	settings = dict(item.split("=", 1) for item in args.set if "=" in item)
+	explicit = set(settings)
+	if "gfx_backend" in settings:
+		settings.setdefault("qm_graphics_mode", "-1")
+	if args.motion_run:
+		settings.setdefault("cl_predict_dummy", "0")
+		settings.setdefault("cl_default_zoom", "6")
+		settings.setdefault("cl_show_others", "1")
+		if args.motion_mouse:
+			settings.setdefault("qm_input_latency_probe", "1")
+		settings.setdefault("cl_antiping_players", "0")
+		settings.setdefault("qm_motion_probe", "1")
+	try:
+		tool = presentmon.executable(args.presentmon_exe) if args.presentmon else None
+	except FileNotFoundError as exc:
+		parser.error(str(exc))
+	if tool and int(settings.get("gfx_screen_refresh_rate", "0")) <= 0:
+		# 未指定时只读主显示器刷新率，探针启动日志里的实际值优先。
+		user = ctypes.windll.user32
+		dc = user.GetDC(0)
+		try:
+			refresh_hint = ctypes.windll.gdi32.GetDeviceCaps(dc, 116)
+		finally:
+			user.ReleaseDC(0, dc)
+	else:
+		refresh_hint = int(settings.get("gfx_screen_refresh_rate", 0))
 
 	build_dir = args.build_dir.resolve()
 	client_exe = build_dir / "DDNet.exe" if os.name == "nt" else build_dir / "DDNet"
@@ -299,6 +393,8 @@ def main() -> int:
 	out_dir.mkdir(parents=True, exist_ok=True)
 	tmp_dir = out_dir / "work"
 	tmp_dir.mkdir(parents=True, exist_ok=True)
+	if list((tmp_dir / "tmp").glob("qm_smoothness_*.csv")):
+		parser.error("输出目录已有探针 CSV，请换用新目录")
 
 	demo_src = args.demo
 	if args.demo_fixture and demo_src is None:
@@ -324,14 +420,21 @@ def main() -> int:
 	capture_file = ""
 	capture_error = ""
 	phases: list[dict] = []  # [{label, at(epoch)}] 采样期动作的时间边界，供按相位切分帧行
+	capture = None
+	server = client = None
 	try:
-		server = env.server(["sv_map", args.map])
-		client = env.client([
+		server = env.server([f"sv_map {args.map}", "sv_port 0"])
+		startup = [
 			"gfx_backend Vulkan",
 			"gfx_fullscreen 0",
-			"qm_perf 1",
-			"qm_perf_auto_record 1",
-		] + [s.replace("=", " ", 1) for s in args.set])
+			"qm_perf " + settings.get("qm_perf", "1"),
+			"qm_perf_auto_record " + settings.get("qm_perf_auto_record", "1"),
+		]
+		if args.motion_run:
+			startup += ["cl_show_welcome 0", "qm_steam_auto_launch 0", "qm_websocket_url disabled"]
+		startup += [s.replace("=", " ", 1) for s in args.set if not s.startswith(("qm_perf=", "qm_perf_auto_record="))]
+		startup += [f"{k} {v}" for k, v in settings.items() if k not in explicit]
+		client = env.client(startup)
 		server.wait_for_startup(timeout=30)
 		client.wait_for_startup(timeout=30)
 		if demo_src is not None:
@@ -343,21 +446,44 @@ def main() -> int:
 		else:
 			client.command(f"connect localhost:{server.port}")
 			server.wait_for_log_prefix("server: player has entered the game", timeout=30)
-		_sample(client, server, demo_src is None, args.duration, args.inject_chat, args.zoom_cycle, phases)
+		if args.motion_run:
+			client.command("dummy_connect")
+			server.wait_for_log_prefix("server: player has entered the game", timeout=15)
+			client.command("cl_dummy 0")
+			client.command("cl_dummy_copy_moves 1")
+		if tool:
+			capture = presentmon.Capture(tool, client.process.pid, out_dir, args.warmup + args.duration)
+		if args.motion_run:
+			hwnd = _find_visible_window(client.process.pid)
+			if hwnd:
+				_attach_foreground(hwnd)
+		if args.warmup or capture:
+			time.sleep(max(args.warmup, 1.0 if capture else 0))
+		if capture:
+			capture.check()
+		start, hz = presentmon.counter()
+		focused = _foreground(client.process.pid)
+		if args.motion_run:
+			_move(client, args.duration, phases, args.motion_mouse)
+		else:
+			_sample(client, server, demo_src is None, args.duration, args.inject_chat, args.zoom_cycle, phases)
+		end, _ = presentmon.counter()
+		focused_end = _foreground(client.process.pid)
 		if args.renderdoc:
 			capture_file, capture_error = _renderdoc_capture_second_client(
 				renderdoc_cmd, client_exe, build_dir, server.port, out_dir
 			)
 	finally:
 		try:
-			client.exit()
-		except Exception:
-			pass
-		try:
-			server.exit()
-		except Exception:
-			pass
-		env.kill_all()
+			if client and client.process.poll() is None:
+				client.exit()
+				client.wait_for_exit(timeout=15)
+			if server and server.process.poll() is None:
+				server.exit()
+		finally:
+			env.kill_all()
+			if capture:
+				capture.finish()
 
 	# qm_perf 阶段行写到客户端自己的日志文件，不进 stdout/stderr（见 perf_logging.h），
 	# 路径从客户端日志首行得知或直接扫 dumps/QmClient_Perf/ 取最新一份。
@@ -368,17 +494,29 @@ def main() -> int:
 		perf_lines = perf_log_path.read_text(encoding="utf-8", errors="replace").splitlines()
 		shutil.copyfile(perf_log_path, out_dir / perf_log_path.name)
 	rows = _frame_rows(perf_lines)
-	(out_dir / "client.stderr.log").write_text("\n".join(client.full_stderr), encoding="utf-8") if 'client' in dir() else None
-	(out_dir / "client.stdout.log").write_text("\n".join(client.full_stdout), encoding="utf-8") if 'client' in dir() else None
+	(out_dir / "client.stderr.log").write_text("\n".join(client.full_stderr), encoding="utf-8")
+	(out_dir / "client.stdout.log").write_text("\n".join(client.full_stdout), encoding="utf-8")
+	log = "\n".join(client.full_stdout + client.full_stderr)
+	physical = re.findall(r"physical=(\d+x\d+)", log)
+	refresh = re.findall(r"physical=\d+x\d+ refresh=(\d+)", log)
+	rates = int(refresh[-1]) if refresh and int(refresh[-1]) else refresh_hint
+	probe = list((tmp_dir / "tmp").glob("qm_smoothness_*.csv"))
+	commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True, capture_output=True).stdout.strip() if shutil.which("git") else None
 	report = {
 		"run_id": run_id,
 		"condition": {
 			"client_exe": str(client_exe),
 			"client_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(client_exe.stat().st_mtime)),
-			"map": args.map, "duration_s": args.duration, "backend": "Vulkan",
+			"map": args.map, "duration_s": args.duration, "backend": settings.get("gfx_backend", "Vulkan"),
+			"commit": commit, "pid": client.process.pid, "physical": physical[-1] if physical else None,
+			"refresh_hz": rates or None, "start_qpc": start, "end_qpc": end, "counter_hz": hz,
+			"foreground_start": focused, "foreground_end": focused_end, "motion_run": args.motion_run,
+			"motion_mouse": args.motion_mouse,
+			"warmup_s": (max(args.warmup, 1.0) if capture else args.warmup), "settings": settings,
+			"swapchain": [line for line in log.splitlines() if "swapchain present:" in line],
 			"mode": "demo" if demo_src is not None else "connect", "demo": str(demo_src) if demo_src is not None else "",
 			"set": list(args.set),
-			"window": "windowed (gfx_fullscreen 0)", "qm_perf_threshold": "production default (20-400ms clamp, see perf_logging.h)",
+			"window": "gfx_fullscreen " + settings.get("gfx_fullscreen", "0"), "qm_perf_threshold": "production default (20-400ms clamp, see perf_logging.h)",
 		},
 		"frames": summarize_frames(rows),
 		"phases": phases,
@@ -386,6 +524,32 @@ def main() -> int:
 		"perf_log": perf_log_path.name if perf_log_path is not None else "",
 		"renderdoc": {"requested": args.renderdoc, "capture_file": capture_file if Path(capture_file).is_file() else "", "error": capture_error},
 	}
+	if capture or probe:
+		if rates <= 0:
+			raise RuntimeError("无法确定刷新率，请传 --set gfx_screen_refresh_rate=实际刷新率")
+		if len(probe) > 1:
+			raise RuntimeError("同一目录有多份探针数据，请使用新输出目录")
+		frames = motion_consistency.read_frames(probe[0]) if probe else []
+		events, chains = presentmon.read_csv(capture.csv, client.process.pid) if capture else ([], {})
+		if frames and frames[0]["counter_hz"] != hz:
+			raise RuntimeError("客户端计时器与 QPC 频率不同，不能匹配")
+		analysis = motion_consistency.analyze(frames, events, start, end, hz, rates, target_speed=10 if args.motion_run else None)
+		analysis["swapchains"] = chains
+		if capture:
+			analysis["presentmon_warnings"] = presentmon.warnings(capture.log)
+			if analysis["presentmon_warnings"]:
+				print(f"PresentMon 有采集提示，请核对 {capture.log}", file=sys.stderr)
+			if frames and not analysis["steady"].get("matching", {}).get("join_accepted"):
+				print("Present 与渲染帧匹配率不足 99%，本轮只报告独立时间线", file=sys.stderr)
+		analysis["overwritten"] = int(frames[0]["frame"] - 1) if frames else None
+		if capture and "presentmon" not in analysis["steady"]:
+			raise RuntimeError("PresentMon 在采样窗口内没有目标进程的帧")
+		(out_dir / "smoothness.json").write_text(json.dumps(analysis, indent=2, allow_nan=False), encoding="utf-8")
+		report["smoothness"] = "smoothness.json"
+		if probe:
+			report["probe_csv"] = str(probe[0].relative_to(out_dir))
+	if any(settings.get(k) == "1" for k in ("qm_motion_probe", "qm_input_latency_probe")) and not probe:
+		raise RuntimeError("客户端没有输出探针 CSV，请核对构建和正常退出日志")
 	(out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 	print(json.dumps(report, ensure_ascii=False, indent=2))
 	print(f"报告已写入: {out_dir / 'report.json'}")
