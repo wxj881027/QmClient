@@ -949,22 +949,6 @@ void CGhost::StopRender()
 	m_aManualIndices = {};
 }
 
-namespace
-{
-	int CheckpointAt(const CCollision &Collision, int X, int Y, int Previous)
-	{
-		if(X < 0 || Y < 0 || X / 32 >= Collision.GetWidth() || Y / 32 >= Collision.GetHeight() || !Collision.GameLayer())
-			return Previous;
-		const int Index = Y / 32 * Collision.GetWidth() + X / 32;
-		const int Checkpoint = std::max(Collision.IsTimeCheckpoint(Index), Collision.IsFrontTimeCheckpoint(Index));
-		if(Checkpoint >= 0)
-			return Checkpoint;
-		if(Collision.GetTileIndex(Index) == TILE_START || Collision.GetFrontTileIndex(Index) == TILE_START)
-			return -1;
-		return Previous;
-	}
-}
-
 bool CGhost::BuildManualIndices(const std::array<bool, MAX_ACTIVE_GHOSTS> &aSlots, TManualFreezeSpans &aFreezeSpans, TManualIndices &aIndices) const
 try
 {
@@ -988,7 +972,7 @@ try
 		{
 			const CGhostCharacter *pFrame = Ghost.m_Path.Get(Index);
 			aIndices[Slot].Append(Index, pFrame->m_X, pFrame->m_Y, Checkpoint);
-			Checkpoint = CheckpointAt(Collision, pFrame->m_X, pFrame->m_Y, Checkpoint);
+			Checkpoint = qmclient::rank_ghost::CheckpointAt(Collision, pFrame->m_X, pFrame->m_Y, Checkpoint);
 			const int64_t RelativeTick = static_cast<int64_t>(pFrame->m_Tick) - Ghost.m_StartTick;
 			if(!qm_ghost_timeline::FitsInt(RelativeTick))
 				return false;
@@ -1113,50 +1097,35 @@ void CGhost::ManualSetPlaying(bool Playing)
 		m_ManualClock.SetPlaying(Playing, Client()->LocalTime());
 }
 
-void CGhost::MatchManualTrack(int Slot, int Member, const qmclient::rank_ghost::CSeekRegion &Region, bool SameName, int Checkpoint, qmclient::rank_ghost::SSeekMatch &Match) const
+int CGhost::MatchManualTracks(const std::vector<int> &vSlots, const char *pName, qmclient::rank_ghost::CSeekSearch &Search) const
 {
-	if(!m_ManualMode || Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || !m_ManualPlan.m_aSlots[Slot])
-		return;
-	const auto &Ghost = m_aActiveGhosts[Slot];
+	if(!m_ManualMode)
+		return -1;
 	const auto &Collision = *GameClient()->Collision();
-	constexpr int BlockSize = qmclient::rank_ghost::CTrackIndex::BLOCK_SIZE;
-	int First = 0;
-	for(const auto &Block : m_aManualIndices[Slot].Blocks())
+	for(int i = 0; i < (int)vSlots.size(); ++i)
 	{
-		if(Block.Overlaps(Region))
-		{
-			int Current = Block.m_Checkpoint;
-			const int End = First + std::min(BlockSize, Ghost.m_Path.Size() - First);
-			for(int i = First; i < End; ++i)
-			{
-				const auto *pFrame = Ghost.m_Path.Get(i);
-				if(Checkpoint >= 0)
-					Current = CheckpointAt(Collision, pFrame->m_X, pFrame->m_Y, Current);
-				const int Tick = static_cast<int>(std::clamp<int64_t>((int64_t)pFrame->m_Tick - Ghost.m_StartTick, 0, ManualEndTick()));
-				Match.Consider(Region, pFrame->m_X, pFrame->m_Y, Member, Tick, SameName, Checkpoint, Current);
-			}
-		}
-		First += std::min(BlockSize, Ghost.m_Path.Size() - First);
+		const int Slot = vSlots[i];
+		if(Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || !m_ManualPlan.m_aSlots[Slot])
+			continue;
+		char aName[MAX_NAME_LENGTH];
+		const bool SameName = *pName && GetGhostPlayer(Slot, aName, sizeof(aName)) && str_comp(aName, pName) == 0;
+		const auto &Ghost = m_aActiveGhosts[Slot];
+		Search.ScanTrack(Ghost.m_Path, m_aManualIndices[Slot], Ghost.m_StartTick, i, SameName,
+			[&](int X, int Y, int Previous) { return qmclient::rank_ghost::CheckpointAt(Collision, X, Y, Previous); });
 	}
+	if(Search.Best().m_Tick < 0)
+		return -1;
+	return Search.ResolveTick(m_aActiveGhosts[vSlots[Search.Best().m_Member]].m_Path);
 }
 
-int CGhost::ManualCheckpoint(int Slot) const
+qmclient::rank_ghost::SSeekSource CGhost::CaptureManualSource(int Slot, std::optional<vec2> Position) const
 {
 	if(!m_ManualMode || Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || !m_ManualPlan.m_aSlots[Slot])
-		return -1;
+		return {};
 	const auto &Ghost = m_aActiveGhosts[Slot];
-	const int Last = qm_ghost_manual::SeekIndex(Ghost.m_Path, static_cast<int64_t>(Ghost.m_StartTick) + ManualPlaybackTick());
-	constexpr int BlockSize = qmclient::rank_ghost::CTrackIndex::BLOCK_SIZE;
-	const auto &vBlocks = m_aManualIndices[Slot].Blocks();
-	if(Last < 0 || static_cast<size_t>(Last / BlockSize) >= vBlocks.size())
-		return -1;
-	int Checkpoint = vBlocks[Last / BlockSize].m_Checkpoint;
-	for(int i = Last - Last % BlockSize; i <= Last; ++i)
-	{
-		const auto *pFrame = Ghost.m_Path.Get(i);
-		Checkpoint = CheckpointAt(*GameClient()->Collision(), pFrame->m_X, pFrame->m_Y, Checkpoint);
-	}
-	return Checkpoint;
+	const auto &Collision = *GameClient()->Collision();
+	return qmclient::rank_ghost::CaptureSource(Ghost.m_Path, m_aManualIndices[Slot], Ghost.m_StartTick, ManualPlaybackTick(), ManualEndTick(), Position,
+		[&](int X, int Y, int Previous) { return qmclient::rank_ghost::CheckpointAt(Collision, X, Y, Previous); });
 }
 
 void CGhost::ManualSeek(int RelativeTick)

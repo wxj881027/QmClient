@@ -254,8 +254,8 @@ public:
 	// 任意回放 tick 的轨迹位置（线性插值）。影子机关按射击时刻查询目标，
 	// 不能只拿当前帧位置反推过去。
 	bool GetManualRenderPosAtTick(int Slot, int Tick, vec2 *pOut) const;
-	void MatchManualTrack(int Slot, int Member, const qmclient::rank_ghost::CSeekRegion &Region, bool SameName, int Checkpoint, qmclient::rank_ghost::SSeekMatch &Match) const;
-	int ManualCheckpoint(int Slot) const;
+	int MatchManualTracks(const std::vector<int> &vSlots, const char *pName, qmclient::rank_ghost::CSeekSearch &Search) const;
+	qmclient::rank_ghost::SSeekSource CaptureManualSource(int Slot, std::optional<vec2> Position) const;
 	// 槽位虚影的所有者名字（ghost 文件头）
 	bool GetGhostPlayer(int Slot, char *pBuf, size_t BufSize) const
 	{
