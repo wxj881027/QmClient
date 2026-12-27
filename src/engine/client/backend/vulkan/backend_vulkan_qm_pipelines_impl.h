@@ -509,16 +509,16 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_DrawMesh3D(const CCommandBuffe
 
 	BindVertexBuffer(MAIN_THREAD_INDEX, CommandBuffer, Mesh.m_Buffer, Mesh.m_Offset);
 
-	SDeviceDescriptorSet TexDescriptor = m_Render3DFallbackTexture.m_aVKStandardTexturedDescrSets[1];
+	VkDescriptorSet TexDescriptor = m_Render3DFallbackTexture.m_aVKStandardTexturedDescrSets[1].m_Descriptor;
 	bool UseAtlas = false;
 	if(m_Active3DAtlasTexture >= 0 && (size_t)m_Active3DAtlasTexture < m_vTextures.size() &&
 		m_vTextures[m_Active3DAtlasTexture].m_aVKStandardTexturedDescrSets[1].m_Descriptor != VK_NULL_HANDLE)
 	{
-		TexDescriptor = m_vTextures[m_Active3DAtlasTexture].m_aVKStandardTexturedDescrSets[1];
+		TexDescriptor = m_vTextures[m_Active3DAtlasTexture].m_aVKStandardTexturedDescrSets[1].m_Descriptor;
 		UseAtlas = true;
 	}
 	BindDescriptorSet(MAIN_THREAD_INDEX, CommandBuffer, PipeLayout, 0, TexDescriptor);
-	BindDescriptorSet(MAIN_THREAD_INDEX, CommandBuffer, PipeLayout, 1, m_Active3DViewDescriptorSet);
+	BindDescriptorSet(MAIN_THREAD_INDEX, CommandBuffer, PipeLayout, 1, m_Active3DViewDescriptorSet.m_Descriptor);
 
 	SUniformRender3DPush PushConstants{};
 	for(size_t i = 0; i < 16; ++i)
@@ -547,11 +547,11 @@ inline void CCommandProcessorFragment_Vulkan::Cmd_RenderMediaIslandSdf_FillExecu
 	if(pCommand->m_BackdropTargetId >= 0 && (size_t)pCommand->m_BackdropTargetId < m_vRenderTargets.size() &&
 		m_vRenderTargets[pCommand->m_BackdropTargetId].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor != VK_NULL_HANDLE)
 	{
-		ExecBuffer.m_aDescriptors[0] = m_vRenderTargets[pCommand->m_BackdropTargetId].m_aVKStandardTexturedDescrSets[AddressModeIndex];
+		ExecBuffer.m_TextureDescriptor = m_vRenderTargets[pCommand->m_BackdropTargetId].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
 	}
 	else if(pCommand->m_State.m_Texture >= 0 && (size_t)pCommand->m_State.m_Texture < m_vTextures.size())
 	{
-		ExecBuffer.m_aDescriptors[0] = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex];
+		ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
 	}
 	ExecBuffer.m_IndexBuffer = m_IndexBuffer;
 	ExecBuffer.m_EstimatedRenderCallCount = 1;
@@ -564,7 +564,7 @@ inline void CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf_FillExecu
 	if(pCommand->m_Params.m_TextureParams0.x > 0.5f && pCommand->m_State.m_Texture >= 0 && (size_t)pCommand->m_State.m_Texture < m_vTextures.size())
 	{
 		const size_t AddressModeIndex = GetAddressModeIndex(pCommand->m_State);
-		ExecBuffer.m_aDescriptors[0] = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex];
+		ExecBuffer.m_TextureDescriptor = m_vTextures[pCommand->m_State.m_Texture].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
 	}
 	ExecBuffer.m_IndexBuffer = m_IndexBuffer;
 	ExecBuffer.m_EstimatedRenderCallCount = 1;
@@ -618,12 +618,12 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderMediaIslandSdf(const CCo
 		return false;
 	BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, (VkDeviceSize)BufferOff);
 	BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
+	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_TextureDescriptor);
 
 	SDeviceDescriptorSet UniDescrSet;
 	if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, true, UniDescrSet, 1, &pCommand->m_Params, sizeof(pCommand->m_Params)))
 		return false;
-	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 1, UniDescrSet);
+	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 1, UniDescrSet.m_Descriptor);
 	PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, m.data(), 0.0f);
 	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, 6, 1, 0, 0, 0);
 	return true;
@@ -667,11 +667,11 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf(const CCo
 	// 纹理变体把图片采样器放在 set 0，参数 UBO 落在 set 1；无纹理变体只有 set 0。
 	const uint32_t ParamSet = Textured ? 1u : 0u;
 	if(Textured)
-		BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_aDescriptors[0]);
+		BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, ExecBuffer.m_TextureDescriptor);
 	SDeviceDescriptorSet UniDescrSet;
 	if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, true, UniDescrSet, 1, &pCommand->m_Params, sizeof(pCommand->m_Params)))
 		return false;
-	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ParamSet, UniDescrSet);
+	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ParamSet, UniDescrSet.m_Descriptor);
 	PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, m.data(), 0.0f);
 	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, 6, 1, 0, 0, 0);
 	return true;
@@ -712,7 +712,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderProceduralRing(const CCo
 	SDeviceDescriptorSet UniDescrSet;
 	if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, true, UniDescrSet, 1, &pCommand->m_RingParams, sizeof(pCommand->m_RingParams)))
 		return false;
-	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, UniDescrSet);
+	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, UniDescrSet.m_Descriptor);
 	PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, m.data(), 0.0f);
 	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, 6, 1, 0, 0, 0);
 	return true;
@@ -753,7 +753,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderProceduralEntityBatch(co
 	SDeviceDescriptorSet UniDescrSet;
 	if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, true, UniDescrSet, 1, &pCommand->m_Params, sizeof(pCommand->m_Params)))
 		return false;
-	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, UniDescrSet);
+	BindDescriptorSet(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, 0, UniDescrSet.m_Descriptor);
 	PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, m.data(), 0.0f);
 	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_PrimCount * 6, 1, 0, 0, 0);
 	return true;

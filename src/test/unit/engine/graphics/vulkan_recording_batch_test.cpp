@@ -5,6 +5,7 @@
 #include <array>
 #include <chrono>
 #include <future>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <thread>
@@ -48,6 +49,76 @@ namespace
 			});
 		}
 	};
+}
+
+TEST(VulkanVertexBinding, ConsecutiveDrawsReuseTheBindingAndFetchTheirOwnVertices)
+{
+	const auto Line = SVulkanVertexBinding::ForVertices<GL_SVertex>(0, 2);
+	const auto Triangle = SVulkanVertexBinding::ForVertices<GL_SVertex>(40, 3);
+	const auto Quad = SVulkanVertexBinding::ForVertices<GL_SVertex>(100, 4);
+	EXPECT_EQ(Line.m_ByteOffset, 0u);
+	EXPECT_EQ(Triangle.m_ByteOffset, Line.m_ByteOffset);
+	EXPECT_EQ(Quad.m_ByteOffset, Line.m_ByteOffset);
+	EXPECT_EQ(Line.m_FirstVertex, 0);
+	EXPECT_EQ(Triangle.m_FirstVertex, 2);
+	EXPECT_EQ(Quad.m_FirstVertex, 5);
+}
+
+TEST(VulkanVertexBinding, MixedStridesKeepTheByteRemainderAndBothEndsOfTheDraw)
+{
+	// 前一批 2D 四边形占 80 字节，随后的两个 3D 四边形使用 24 字节步长。
+	const auto First = SVulkanVertexBinding::ForVertices<GL_SVertexTex3DStream>(80, 4);
+	const auto Second = SVulkanVertexBinding::ForVertices<GL_SVertexTex3DStream>(176, 4);
+	EXPECT_EQ(First.m_ByteOffset, 8u);
+	EXPECT_EQ(First.m_ByteOffset, Second.m_ByteOffset);
+	EXPECT_EQ(First.m_ByteOffset + First.m_FirstVertex * sizeof(GL_SVertexTex3DStream), 80u);
+	EXPECT_EQ(Second.m_ByteOffset + (Second.m_FirstVertex + 3) * sizeof(GL_SVertexTex3DStream), 248u);
+	const auto Line = SVulkanVertexBinding::ForVertices<GL_SVertex>(272, 2);
+	EXPECT_EQ(Line.m_ByteOffset, 12u);
+	EXPECT_EQ(Line.m_FirstVertex, 13);
+}
+
+TEST(VulkanVertexBinding, TextIndicesAddressFourVerticesPerGlyph)
+{
+	const auto Text = SVulkanVertexBinding::ForText(96, 12);
+	EXPECT_EQ(Text.m_ByteOffset, 16u);
+	EXPECT_EQ(Text.m_FirstVertex, 4);
+	EXPECT_EQ(Text.m_ByteOffset + (Text.m_FirstVertex + 7) * sizeof(GL_SVertex), 236u);
+	for(int IndexCount : {-6, 0, 7})
+	{
+		const auto Original = SVulkanVertexBinding::ForText(96, IndexCount);
+		EXPECT_EQ(Original.m_ByteOffset, 96u);
+		EXPECT_EQ(Original.m_FirstVertex, 0);
+	}
+}
+
+TEST(VulkanVertexBinding, UnalignedOrEmptyDrawsKeepTheOriginalByteOffset)
+{
+	const auto Unaligned = SVulkanVertexBinding::ForVertices<GL_SVertex>(82, 4);
+	EXPECT_EQ(Unaligned.m_ByteOffset, 82u);
+	EXPECT_EQ(Unaligned.m_FirstVertex, 0);
+	const auto Empty = SVulkanVertexBinding::ForVertices<GL_SVertex>(80, 0);
+	EXPECT_EQ(Empty.m_ByteOffset, 80u);
+	EXPECT_EQ(Empty.m_FirstVertex, 0);
+}
+
+TEST(VulkanVertexBinding, RejectsOverflowOfTheFirstOrLastVertexWithoutNarrowingTheOffset)
+{
+	constexpr uint64_t Last = std::numeric_limits<int32_t>::max();
+	constexpr uint64_t Offset = (Last - 3) * sizeof(GL_SVertex);
+	const auto Fits = SVulkanVertexBinding::ForText(Offset, 6);
+	EXPECT_EQ(Fits.m_ByteOffset, 0u);
+	EXPECT_EQ(Fits.m_FirstVertex, std::numeric_limits<int32_t>::max() - 3);
+	const auto TooLong = SVulkanVertexBinding::ForText(Offset, 12);
+	EXPECT_EQ(TooLong.m_ByteOffset, Offset);
+	EXPECT_EQ(TooLong.m_FirstVertex, 0);
+	constexpr uint64_t Beyond = (Last + 1) * sizeof(GL_SVertex);
+	const auto TooFar = SVulkanVertexBinding::ForVertices<GL_SVertex>(Beyond, 1);
+	EXPECT_EQ(TooFar.m_ByteOffset, Beyond);
+	EXPECT_EQ(TooFar.m_FirstVertex, 0);
+	const auto Huge = SVulkanVertexBinding::ForVertices<GL_SVertex>(80, std::numeric_limits<uint64_t>::max());
+	EXPECT_EQ(Huge.m_ByteOffset, 80u);
+	EXPECT_EQ(Huge.m_FirstVertex, 0);
 }
 
 TEST(VulkanSpritePush, ShortBatchesRetainEveryTransformAndClearUnusedInstances)

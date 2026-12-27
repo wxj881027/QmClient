@@ -10,9 +10,39 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <type_traits>
 #include <vector>
+
+// 仅用于不读取 gl_VertexIndex 的 prim、prim3d 和 text，且绘制从第一个顶点或索引开始。
+// 绑定保留步长内的字节余量，整顶点偏移交给 firstVertex 或 vertexOffset。
+struct SVulkanVertexBinding
+{
+	uint64_t m_ByteOffset;
+	int32_t m_FirstVertex;
+
+	template<typename TVertex>
+	[[nodiscard]] static constexpr SVulkanVertexBinding ForVertices(uint64_t Offset, uint64_t VertexCount)
+	{
+		static_assert(std::is_same_v<TVertex, GL_SVertex> || std::is_same_v<TVertex, GL_SVertexTex3DStream>);
+		constexpr size_t STRIDE = sizeof(TVertex);
+		static_assert(STRIDE == (std::is_same_v<TVertex, GL_SVertex> ? 20 : 24));
+		constexpr uint64_t MAX_VERTEX = std::numeric_limits<int32_t>::max();
+		const uint64_t First = Offset / STRIDE;
+		if(Offset % sizeof(float) != 0 || VertexCount == 0 || First > MAX_VERTEX || VertexCount - 1 > MAX_VERTEX - First)
+			return {Offset, 0};
+		return {Offset % STRIDE, static_cast<int32_t>(First)};
+	}
+
+	[[nodiscard]] static constexpr SVulkanVertexBinding ForText(uint64_t Offset, int IndexCount)
+	{
+		// 每个字形的六个索引只引用四个顶点。
+		if(IndexCount <= 0 || IndexCount % 6 != 0)
+			return {Offset, 0};
+		return ForVertices<GL_SVertex>(Offset, static_cast<uint64_t>(IndexCount / 6) * 4);
+	}
+};
 
 // spritemulti 的顶点参数占前 112 字节，最后 16 字节留给片段颜色。
 struct SVulkanSpritePush

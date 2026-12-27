@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
+#include <span>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -21,6 +23,114 @@ namespace
 		else
 			return static_cast<THandle>(Value);
 	}
+
+	VkMappedMemoryRange FlushRange(uintptr_t Memory, VkDeviceSize Offset, VkDeviceSize Size)
+	{
+		return {VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, Handle<VkDeviceMemory>(Memory), Offset, Size};
+	}
+}
+
+TEST(VulkanCommandBufferReset, ReusesStorageOnlyWithKnownAvailableMemory)
+{
+	constexpr uint64_t MIB = 1024 * 1024;
+	constexpr VkCommandBufferResetFlags Release = VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT;
+	EXPECT_EQ(QmVulkanCommandBufferResetFlags(0, 0), Release);
+	EXPECT_EQ(QmVulkanCommandBufferResetFlags(1024 * MIB, 1025 * MIB), Release);
+	EXPECT_EQ(QmVulkanCommandBufferResetFlags(1024 * MIB, 768 * MIB), Release);
+	EXPECT_EQ(QmVulkanCommandBufferResetFlags(1024 * MIB, 767 * MIB), 0u);
+	EXPECT_EQ(QmVulkanCommandBufferResetFlags(8192 * MIB, 7168 * MIB), Release);
+	EXPECT_EQ(QmVulkanCommandBufferResetFlags(8192 * MIB, 7000 * MIB), 0u);
+}
+
+TEST(VulkanQuadIndexUpload, WritesOnlyTheRequestedMappedRegionWithMatchingTriangleWinding)
+{
+	const std::array<uint32_t, 12> aExpected{0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+	std::array<uint8_t, sizeof(aExpected) + 2> aMapped{};
+	aMapped.fill(0xff);
+	ASSERT_TRUE(WriteQmVulkanQuadIndices(aExpected.size(), [&](size_t Size) {
+		EXPECT_EQ(Size, sizeof(aExpected));
+		return Size == sizeof(aExpected) ? aMapped.data() + 1 : nullptr;
+	}));
+	EXPECT_EQ(aMapped.front(), 0xff);
+	EXPECT_EQ(std::memcmp(aMapped.data() + 1, aExpected.data(), sizeof(aExpected)), 0);
+	EXPECT_EQ(aMapped.back(), 0xff);
+}
+
+TEST(VulkanQuadIndexUpload, InvalidCountsAreRejectedBeforeAllocating)
+{
+	int Calls = 0;
+	const auto Map = [&](size_t) -> void * { ++Calls; return nullptr; };
+	EXPECT_FALSE(WriteQmVulkanQuadIndices(0, Map));
+	EXPECT_FALSE(WriteQmVulkanQuadIndices(7, Map));
+	constexpr size_t Limit = std::numeric_limits<size_t>::max();
+	EXPECT_FALSE(WriteQmVulkanQuadIndices(Limit - Limit % 6, Map));
+	if constexpr(sizeof(size_t) > sizeof(uint32_t))
+		EXPECT_FALSE(WriteQmVulkanQuadIndices(((uint64_t{1} << 30) + 1) * 6, Map));
+	EXPECT_EQ(Calls, 0);
+}
+
+TEST(VulkanQuadIndexUpload, FailedMappingStopsWithoutWritingOrRetrying)
+{
+	int Calls = 0;
+	EXPECT_FALSE(WriteQmVulkanQuadIndices(6, [&](size_t) -> void * { ++Calls; return nullptr; }));
+	EXPECT_EQ(Calls, 1);
+}
+
+TEST(VulkanFlushRanges, OrderedUploadsMergeAdjacentAndContainedRangesButKeepGaps)
+{
+	std::array aRanges{
+		FlushRange(1, 0, 128),
+		FlushRange(1, 64, 64),
+		FlushRange(1, 128, 64),
+		FlushRange(1, 256, 64),
+		FlushRange(1, 256, 128)};
+	ASSERT_EQ(MergeQmVulkanFlushRanges(aRanges), 2u);
+	EXPECT_EQ(aRanges[0].offset, 0u);
+	EXPECT_EQ(aRanges[0].size, 192u);
+	EXPECT_EQ(aRanges[1].offset, 256u);
+	EXPECT_EQ(aRanges[1].size, 128u);
+}
+
+TEST(VulkanFlushRanges, InterleavedStagingUploadsRemainSeparateAcrossMemoryBlocks)
+{
+	std::array aRanges{
+		FlushRange(2, 128, 64),
+		FlushRange(1, 192, 64),
+		FlushRange(2, 64, 128),
+		FlushRange(1, 64, 128)};
+	ASSERT_EQ(MergeQmVulkanFlushRanges(aRanges), 2u);
+	EXPECT_NE(aRanges[0].memory, aRanges[1].memory);
+	for(const auto &Range : std::span(aRanges).first(2))
+	{
+		EXPECT_EQ(Range.sType, VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE);
+		EXPECT_EQ(Range.pNext, nullptr);
+		EXPECT_EQ(Range.offset, 64u);
+		if(Range.memory == Handle<VkDeviceMemory>(1))
+			EXPECT_EQ(Range.size, 192u);
+		else
+		{
+			EXPECT_EQ(Range.memory, Handle<VkDeviceMemory>(2));
+			EXPECT_EQ(Range.size, 128u);
+		}
+	}
+}
+
+TEST(VulkanFlushRanges, WholeTailKeepsItsEarliestOffsetAndIgnoresEmptyWrites)
+{
+	std::array aRanges{
+		FlushRange(1, 0, 0),
+		FlushRange(1, 64, 64),
+		FlushRange(1, 128, VK_WHOLE_SIZE),
+		FlushRange(1, 256, 64)};
+	ASSERT_EQ(MergeQmVulkanFlushRanges(aRanges), 1u);
+	EXPECT_EQ(aRanges[0].offset, 64u);
+	EXPECT_EQ(aRanges[0].size, VK_WHOLE_SIZE);
+	aRanges[0] = FlushRange(2, 512, 64);
+	ASSERT_EQ(MergeQmVulkanFlushRanges(std::span(aRanges).first(1)), 1u);
+	EXPECT_EQ(aRanges[0].memory, Handle<VkDeviceMemory>(2));
+	EXPECT_EQ(aRanges[0].offset, 512u);
+	EXPECT_EQ(aRanges[0].size, 64u);
+	EXPECT_EQ(MergeQmVulkanFlushRanges({}), 0u);
 }
 
 TEST(VulkanRenderingPipelines, SwapPassDependencyCoversLoadAfterAttachmentAndTransferReads)

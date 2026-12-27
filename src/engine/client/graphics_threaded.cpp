@@ -3694,33 +3694,12 @@ void CGraphics_Threaded::QuadContainerUpload(int ContainerIndex)
 
 			if(Container.m_QuadBufferContainerIndex == -1)
 			{
-				SBufferContainerInfo Info;
-				Info.m_Stride = sizeof(CCommandBuffer::SVertex);
-				Info.m_VertBufferBindingIndex = Container.m_QuadBufferObjectIndex;
-
-				Info.m_vAttributes.emplace_back();
-				SBufferContainerInfo::SAttribute *pAttr = &Info.m_vAttributes.back();
-				pAttr->m_DataTypeCount = 2;
-				pAttr->m_FuncType = 0;
-				pAttr->m_Normalized = false;
-				pAttr->m_pOffset = nullptr;
-				pAttr->m_Type = GRAPHICS_TYPE_FLOAT;
-				Info.m_vAttributes.emplace_back();
-				pAttr = &Info.m_vAttributes.back();
-				pAttr->m_DataTypeCount = 2;
-				pAttr->m_FuncType = 0;
-				pAttr->m_Normalized = false;
-				pAttr->m_pOffset = (void *)(sizeof(float) * 2);
-				pAttr->m_Type = GRAPHICS_TYPE_FLOAT;
-				Info.m_vAttributes.emplace_back();
-				pAttr = &Info.m_vAttributes.back();
-				pAttr->m_DataTypeCount = 4;
-				pAttr->m_FuncType = 0;
-				pAttr->m_Normalized = true;
-				pAttr->m_pOffset = (void *)(sizeof(float) * 2 + sizeof(float) * 2);
-				pAttr->m_Type = GRAPHICS_TYPE_UNSIGNED_BYTE;
-
-				Container.m_QuadBufferContainerIndex = CreateBufferContainer(&Info);
+				const SBufferContainerInfo::SAttribute aAttributes[] = {
+					{2, GRAPHICS_TYPE_FLOAT, false, nullptr, 0},
+					{2, GRAPHICS_TYPE_FLOAT, false, reinterpret_cast<void *>(offsetof(GL_SVertex, m_Tex)), 0},
+					{4, GRAPHICS_TYPE_UNSIGNED_BYTE, true, reinterpret_cast<void *>(offsetof(GL_SVertex, m_Color)), 0},
+				};
+				Container.m_QuadBufferContainerIndex = CreateBufferContainerInternal(Container.m_QuadBufferObjectIndex, sizeof(GL_SVertex), aAttributes);
 			}
 		}
 	}
@@ -4366,20 +4345,26 @@ void CGraphics_Threaded::FlushPendingMesh3DDeletes()
 
 int CGraphics_Threaded::CreateBufferContainer(SBufferContainerInfo *pContainerInfo)
 {
-	return m_BufferContainers.Create(pContainerInfo->m_VertBufferBindingIndex, [&](int Index) {
+	return CreateBufferContainerInternal(pContainerInfo->m_VertBufferBindingIndex, pContainerInfo->m_Stride, pContainerInfo->m_vAttributes);
+}
+
+int CGraphics_Threaded::CreateBufferContainerInternal(int BufferObjectIndex, int Stride, std::span<const SBufferContainerInfo::SAttribute> Attributes)
+{
+	return m_BufferContainers.Create(BufferObjectIndex, [&](int Index) {
 		CCommandBuffer::SCommand_CreateBufferContainer Cmd;
 		Cmd.m_BufferContainerIndex = Index;
-		Cmd.m_AttrCount = pContainerInfo->m_vAttributes.size();
-		Cmd.m_Stride = pContainerInfo->m_Stride;
-		Cmd.m_VertBufferBindingIndex = pContainerInfo->m_VertBufferBindingIndex;
-		Cmd.m_pAttributes = (SBufferContainerInfo::SAttribute *)AllocCommandBufferData(Cmd.m_AttrCount * sizeof(SBufferContainerInfo::SAttribute));
+		Cmd.m_AttrCount = Attributes.size();
+		Cmd.m_Stride = Stride;
+		Cmd.m_VertBufferBindingIndex = BufferObjectIndex;
+		Cmd.m_pAttributes = static_cast<SBufferContainerInfo::SAttribute *>(AllocCommandBufferData(Attributes.size_bytes()));
 
 		AddCmd(Cmd, [&] {
-			Cmd.m_pAttributes = (SBufferContainerInfo::SAttribute *)m_pCommandBuffer->AllocData(Cmd.m_AttrCount * sizeof(SBufferContainerInfo::SAttribute));
+			Cmd.m_pAttributes = static_cast<SBufferContainerInfo::SAttribute *>(m_pCommandBuffer->AllocData(Attributes.size_bytes()));
 			return Cmd.m_pAttributes != nullptr;
 		});
 
-		mem_copy(Cmd.m_pAttributes, pContainerInfo->m_vAttributes.data(), Cmd.m_AttrCount * sizeof(SBufferContainerInfo::SAttribute));
+		// AddCmd 可能切换缓冲；只把属性写入最终接管命令的数据区。
+		mem_copy(Cmd.m_pAttributes, Attributes.data(), Attributes.size_bytes());
 	});
 }
 
@@ -4444,9 +4429,16 @@ void CGraphics_Threaded::UpdateBufferContainerInternal(int ContainerIndex, SBuff
 
 void CGraphics_Threaded::IndicesNumRequiredNotify(unsigned int RequiredIndicesCount)
 {
+	// 各索引后端启动时已准备一批流式四边形。只省略本批已满足的完整请求，异常计数仍交给后端。
+	const bool CompleteQuads = RequiredIndicesCount != 0 && RequiredIndicesCount % 6 == 0;
+	if(CompleteQuads && RequiredIndicesCount <= m_pCommandBuffer->m_RequestedIndicesNum)
+		return;
+
 	CCommandBuffer::SCommand_IndicesRequiredNumNotify Cmd;
 	Cmd.m_RequiredIndicesNum = RequiredIndicesCount;
 	AddCmd(Cmd);
+	if(CompleteQuads)
+		m_pCommandBuffer->m_RequestedIndicesNum = RequiredIndicesCount;
 }
 
 int CGraphics_Threaded::IssueInit()

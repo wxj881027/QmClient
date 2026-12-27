@@ -12,9 +12,88 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
+#include <limits>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
+
+// 与客户端显存预算预留量一致。预算未知或余量不足时保持原来的释放策略。
+inline VkCommandBufferResetFlags QmVulkanCommandBufferResetFlags(uint64_t BudgetBytes, uint64_t UsageBytes)
+{
+	constexpr uint64_t MINIMUM_RESERVE_BYTES = 256ULL * 1024 * 1024;
+	const uint64_t ReserveBytes = std::max(BudgetBytes / 8, MINIMUM_RESERVE_BYTES);
+	if(UsageBytes >= BudgetBytes || BudgetBytes - UsageBytes <= ReserveBytes)
+		return VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT;
+	return 0;
+}
+
+// 索引数量来自图形命令，先检查字节数和顶点编号，再向映射区直接写入两个三角形。
+template<typename TMap>
+bool WriteQmVulkanQuadIndices(size_t IndexCount, TMap &&Map)
+{
+	constexpr uint64_t MAX_QUADS = uint64_t{std::numeric_limits<uint32_t>::max()} / 4 + 1;
+	if(IndexCount == 0 || IndexCount % 6 != 0 || IndexCount > std::numeric_limits<size_t>::max() / sizeof(uint32_t) ||
+		IndexCount / 6 > MAX_QUADS)
+		return false;
+	auto *pOutput = static_cast<uint8_t *>(Map(IndexCount * sizeof(uint32_t)));
+	if(!pOutput)
+		return false;
+
+	for(size_t i = 0; i < IndexCount; i += 6)
+	{
+		const auto Base = static_cast<uint32_t>(i / 6 * 4);
+		const uint32_t aQuad[] = {Base, Base + 1, Base + 2, Base, Base + 2, Base + 3};
+		std::memcpy(pOutput + i * sizeof(uint32_t), aQuad, sizeof(aQuad));
+	}
+	return true;
+}
+
+// 上传区间在本次 flush 之后会被清空或重写，可以把合并结果直接放回前缀。
+// 同一块流式内存内的槽位按偏移递增，只有乱序的批次需要排序。
+inline size_t MergeQmVulkanFlushRanges(std::span<VkMappedMemoryRange> Ranges)
+{
+	if(Ranges.size() <= 1)
+		return !Ranges.empty() && Ranges.front().size != 0 ? 1 : 0;
+
+	const auto Less = [](const VkMappedMemoryRange &Left, const VkMappedMemoryRange &Right) {
+		if(Left.memory != Right.memory)
+			return std::less<VkDeviceMemory>{}(Left.memory, Right.memory);
+		if(Left.offset != Right.offset)
+			return Left.offset < Right.offset;
+		return Left.size < Right.size;
+	};
+	if(!std::is_sorted(Ranges.begin(), Ranges.end(), Less))
+		std::sort(Ranges.begin(), Ranges.end(), Less);
+
+	size_t Count = 0;
+	for(size_t i = 0; i < Ranges.size(); ++i)
+	{
+		const auto &Range = Ranges[i];
+		if(Range.size == 0)
+			continue;
+		if(Count != 0 && Ranges[Count - 1].memory == Range.memory)
+		{
+			auto &Last = Ranges[Count - 1];
+			if(Last.size == VK_WHOLE_SIZE || Range.size == VK_WHOLE_SIZE)
+			{
+				Last.size = VK_WHOLE_SIZE;
+				continue;
+			}
+			const VkDeviceSize End = Last.offset + Last.size;
+			if(Range.offset <= End)
+			{
+				Last.size = std::max(End, Range.offset + Range.size) - Last.offset;
+				continue;
+			}
+		}
+		if(Count != i)
+			Ranges[Count] = Range;
+		++Count;
+	}
+	return Count;
+}
 
 class CQmVulkanSwapPassPlan
 {

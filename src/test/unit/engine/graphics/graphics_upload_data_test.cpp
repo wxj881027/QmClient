@@ -211,6 +211,118 @@ TEST(GraphicsUploadCommandBuffer, DiscardLeavesBorrowedBufferDataIntact)
 	EXPECT_EQ(Data, 42);
 }
 
+TEST(GraphicsUploadCommandBuffer, BorrowedUploadsKeepSubmissionOrderOutsideTheCleanupChain)
+{
+	using TUpload = CCommandBuffer::SCommand_RecreateBufferObject;
+	CCommandBuffer Buffer(3 * sizeof(TUpload), 64);
+	for(bool ConsumeFirst : {false, true})
+	{
+		auto *pBorrowedData = static_cast<uint8_t *>(Buffer.AllocData(16));
+		ASSERT_NE(pBorrowedData, nullptr);
+		pBorrowedData[0] = 42;
+		for(int i = 0; i < 3; ++i)
+		{
+			TUpload Cmd;
+			Cmd.m_BufferIndex = i;
+			Cmd.m_DataSize = 16;
+			Cmd.m_Flags = 0;
+			Cmd.m_DeletePointer = i != 1;
+			auto pOwned = Cmd.m_DeletePointer ? AllocateUpload() : nullptr;
+			Cmd.m_pUploadData = Cmd.m_DeletePointer ? pOwned.get() : pBorrowedData;
+			ASSERT_NE(Cmd.m_pUploadData, nullptr);
+			ASSERT_TRUE(Buffer.AddCommandUnsafe(Cmd));
+			pOwned.release();
+		}
+		// 满缓冲拒绝下一次接管，之前排队的两份独立上传仍须各释放一次。
+		auto pRejected = AllocateUpload();
+		ASSERT_NE(pRejected, nullptr);
+		TUpload Rejected;
+		Rejected.m_DeletePointer = true;
+		Rejected.m_pUploadData = pRejected.get();
+		ASSERT_FALSE(Buffer.AddCommandUnsafe(Rejected));
+		const auto *pFirst = static_cast<const TUpload *>(Buffer.Head());
+		ASSERT_NE(pFirst, nullptr);
+		const auto *pMiddle = static_cast<const TUpload *>(pFirst->m_pNext);
+		ASSERT_NE(pMiddle, nullptr);
+		const auto *pLast = static_cast<const TUpload *>(pMiddle->m_pNext);
+		ASSERT_NE(pLast, nullptr);
+		EXPECT_EQ(pLast->m_pNext, nullptr);
+		EXPECT_TRUE(pFirst->m_DeletePointer);
+		EXPECT_FALSE(pMiddle->m_DeletePointer);
+		EXPECT_TRUE(pLast->m_DeletePointer);
+		EXPECT_EQ(pMiddle->m_pUploadData, pBorrowedData);
+		EXPECT_EQ(pMiddle->m_pNextUpload, nullptr);
+		EXPECT_EQ(pLast->m_pNextUpload, pFirst);
+
+		int Released = 0;
+		if(ConsumeFirst)
+			TakeGraphicsUpload(pFirst->m_pUploadData, pFirst->m_DeletePointer, CCountingRelease{Released});
+		Buffer.DiscardUploads(CCountingRelease{Released});
+		EXPECT_EQ(Released, 2);
+		EXPECT_EQ(pFirst->m_pUploadData, nullptr);
+		EXPECT_EQ(pLast->m_pUploadData, nullptr);
+		EXPECT_EQ(pMiddle->m_pUploadData, pBorrowedData);
+		EXPECT_EQ(pBorrowedData[0], 42);
+		Buffer.Reset();
+	}
+}
+
+TEST(GraphicsUploadCommandBuffer, InlineBuffersAndMeshKeepThePreviousTextureOwnerUntilReset)
+{
+	SUploadReleaseProbe Probe;
+	CCommandBuffer Buffer(1024, sizeof(GL_SVertex3D));
+	auto *pVertex = static_cast<GL_SVertex3D *>(Buffer.AllocData(sizeof(GL_SVertex3D)));
+	ASSERT_NE(pVertex, nullptr);
+	*pVertex = {};
+	auto pPixels = AllocateUpload();
+	ASSERT_NE(pPixels, nullptr);
+	CCommandBuffer::SCommand_Texture_Create Texture;
+	Texture.m_Slot = 1;
+	Texture.m_Width = Texture.m_Height = 2;
+	Texture.m_Flags = 0;
+	Texture.m_pData = pPixels.get();
+	Texture.m_Release = Probe.Token();
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Texture));
+	pPixels.release();
+
+	CCommandBuffer::SCommand_CreateBufferObject Create;
+	Create.m_BufferIndex = 0;
+	Create.m_DataSize = sizeof(GL_SVertex3D);
+	Create.m_Flags = 0;
+	Create.m_pUploadData = pVertex;
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Create));
+	CCommandBuffer::SCommand_UpdateBufferObject Update;
+	Update.m_BufferIndex = 0;
+	Update.m_DataSize = sizeof(GL_SVertex3D);
+	Update.m_pOffset = nullptr;
+	Update.m_pUploadData = pVertex;
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Update));
+	CCommandBuffer::SCommand_CreateMesh3D Mesh;
+	Mesh.m_MeshId = 0;
+	Mesh.m_VertexCount = 1;
+	Mesh.m_pVertices = pVertex;
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Mesh));
+
+	const auto *pCmd = Buffer.Head();
+	ASSERT_NE(pCmd, nullptr);
+	for(const unsigned Id : {CCommandBuffer::CMD_CREATE_BUFFER_OBJECT, CCommandBuffer::CMD_UPDATE_BUFFER_OBJECT, CCommandBuffer::CMD_CREATE_MESH_3D})
+	{
+		pCmd = pCmd->m_pNext;
+		ASSERT_NE(pCmd, nullptr);
+		ASSERT_EQ(pCmd->m_Cmd, Id);
+		EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_Upload *>(pCmd)->m_pNextUpload, nullptr);
+	}
+	const auto *pMesh = static_cast<const CCommandBuffer::SCommand_CreateMesh3D *>(pCmd);
+	EXPECT_EQ(TakeGraphicsUpload(pMesh->m_pVertices, pMesh->m_DeletePointer), nullptr);
+	EXPECT_EQ(pMesh->m_pVertices, pVertex);
+	EXPECT_EQ(Probe.m_Releases, 0);
+	Buffer.Reset();
+	EXPECT_EQ(Probe.m_Releases, 1);
+	EXPECT_EQ(Buffer.AllocData(sizeof(GL_SVertex3D)), pVertex);
+	Buffer.Reset();
+	EXPECT_EQ(Probe.m_Releases, 1);
+}
+
 TEST(GraphicsUploadCommandBuffer, DiscardDoesNotReleaseDataAlreadyTakenByConsumer)
 {
 	CCommandBuffer Buffer(1024, 64);

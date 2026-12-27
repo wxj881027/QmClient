@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -130,6 +131,8 @@ public:
 		MAX_TEXTURES = 1024 * 8,
 		MAX_VERTICES = GRAPHICS_VERTEX_CAPACITY,
 	};
+	static constexpr unsigned INITIAL_QUAD_INDICES = MAX_VERTICES / 4 * 6;
+	unsigned m_RequestedIndicesNum = INITIAL_QUAD_INDICES;
 
 	enum
 	{
@@ -925,8 +928,14 @@ public:
 
 		if constexpr(std::is_base_of_v<SCommand_Upload, T>)
 		{
-			pCmd->m_pNextUpload = m_pUploadHead;
-			m_pUploadHead = pCmd;
+			// 借用命令数据区的缓冲对象和网格随整块缓冲复用，无需逐条回收。
+			bool OwnsUpload = true;
+			if constexpr(std::is_same_v<T, SCommand_CreateBufferObject> || std::is_same_v<T, SCommand_RecreateBufferObject> ||
+				     std::is_same_v<T, SCommand_UpdateBufferObject> || std::is_same_v<T, SCommand_CreateMesh3D>)
+				OwnsUpload = pCmd->m_DeletePointer;
+			pCmd->m_pNextUpload = OwnsUpload ? m_pUploadHead : nullptr;
+			if(OwnsUpload)
+				m_pUploadHead = pCmd;
 		}
 
 		if constexpr(std::is_base_of_v<SCommand_RenderTarget_Readback, T>)
@@ -1159,6 +1168,7 @@ public:
 
 		m_CommandCount = 0;
 		m_RenderCallCount = 0;
+		m_RequestedIndicesNum = INITIAL_QUAD_INDICES;
 	}
 
 	void AddRenderCalls(size_t RenderCallCountToAdd)
@@ -1599,6 +1609,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	uint32_t m_GraphicsResourcesResetVersion = 0;
 
 	void *AllocCommandBufferData(size_t AllocSize);
+	int CreateBufferContainerInternal(int BufferObjectIndex, int Stride, std::span<const SBufferContainerInfo::SAttribute> Attributes);
 	bool ExpandQuadsToTriangles() const { return g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad; }
 	void ScaleAndRotateQuad(GL_SVertex *pVertices, int Count, vec2 Scale);
 

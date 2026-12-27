@@ -106,6 +106,7 @@ generate_shader_file("-DTW_ROTATIONLESS" "" "primex.vert" "primex_rotationless.v
 
 generate_shader_file("-DTW_TEXTURED" "" "primex.frag" "primex_tex.frag.spv")
 generate_shader_file("" "" "primex.vert" "primex_tex.vert.spv")
+generate_shader_file("-DTW_PRIMEX_DYNAMIC_ROTATION" "" "primex.vert" "primex_tex_dynamic_rotation.vert.spv")
 
 generate_shader_file("-DTW_TEXTURED" "" "primex.frag" "primex_tex_rotationless.frag.spv")
 generate_shader_file("-DTW_ROTATIONLESS" "" "primex.vert" "primex_tex_rotationless.vert.spv")

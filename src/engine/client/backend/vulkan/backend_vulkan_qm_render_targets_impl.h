@@ -354,7 +354,7 @@ inline bool CCommandProcessorFragment_Vulkan::SubmitCurrentCommandsAndRestartSwa
 		return false;
 	}
 
-	if(!CheckVulkanResult(vkResetCommandBuffer(CommandBuffer, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer (intermediate frame) failed."))
+	if(!CheckVulkanResult(vkResetCommandBuffer(CommandBuffer, m_CommandBufferResetFlags), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer (intermediate frame) failed."))
 		return false;
 	VkCommandBufferBeginInfo BeginInfo{};
 	BeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
