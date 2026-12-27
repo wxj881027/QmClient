@@ -3,8 +3,164 @@
 
 #include <array>
 #include <cstring>
+#include <iterator>
+#include <vector>
 
 using namespace QmMusicHook::QQMusic;
+
+namespace
+{
+	// 合成的已加载代码片段，数据段从 0x02af0000 开始。曲目对象与会话的位置均不在旧版表里。
+	constexpr uint32_t MODULE_BASE = 0x02000000;
+	constexpr uint32_t DATA_RVA = 0x00af0000;
+	constexpr uint8_t PLAYING[] = {
+		0x59, 0x8b, 0xe5, 0x5d, 0xc3, 0xb8, 0x10, 0x00, 0xaf, 0x02, 0x8b, 0x4d, 0xf4, 0x64,
+		0x89, 0x0d, 0, 0, 0, 0, 0x59, 0x8b, 0xe5, 0x5d, 0xc3, 0x68, 0x0c, 0x00, 0xaf, 0x02,
+		0x90, 0x90, 0x90,
+		0x83, 0x3d, 0x0c, 0x00, 0xaf, 0x02, 0xff, 0x75, 0x12, 0xb9, 0x10, 0x00, 0xaf, 0x02,
+		0xc7, 0x45, 0xfc, 0, 0, 0, 0, 0xe8, 0x44, 0x55, 0x23, 0x01, 0x68, 0x90, 0x92, 0x30, 0x02, 0xe8};
+	constexpr uint8_t SESSION_A[] = {
+		0x8d, 0x4d, 0xd4, 0x0f, 0x57, 0xc0, 0xa3, 0x88, 0x01, 0xaf, 0x02, 0x66, 0x0f, 0x13, 0x05,
+		0x80, 0x01, 0xaf, 0x02, 0x0f, 0x28, 0x05, 0x30, 0x30, 0xaa, 0x02, 0x0f, 0x29, 0x05,
+		0x90, 0x01, 0xaf, 0x02, 0x0f, 0x57};
+	constexpr uint8_t SESSION_B[] = {
+		0x0f, 0x57, 0xc0, 0x89, 0x45, 0xe4, 0x66, 0x0f, 0x13, 0x05, 0x80, 0x01, 0xaf, 0x02,
+		0x0f, 0x28, 0x05, 0x40, 0x40, 0xaa, 0x02, 0x0f, 0x11, 0x05, 0x88, 0x01, 0xaf, 0x02,
+		0xc7, 0x45, 0xe8, 0x0f, 0, 0, 0};
+
+	std::vector<uint8_t> PlayerCode(std::span<const uint8_t> Session)
+	{
+		std::vector<uint8_t> vCode(std::begin(PLAYING), std::end(PLAYING));
+		vCode.insert(vCode.end(), Session.begin(), Session.end());
+		return vCode;
+	}
+}
+
+TEST(QQMusicProtocol, UnlistedPlayerCanAttachWithEitherSessionLayout)
+{
+	for(const auto &vCode : {PlayerCode(SESSION_A), PlayerCode(SESSION_B)})
+	{
+		const auto Layout = FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x1000);
+		ASSERT_TRUE(Layout);
+		const auto Attachment = ResolveAttachment(EAttachProbe::IDENTIFIED, 16 * 1024 * 1024, 22, 91, Layout);
+		ASSERT_TRUE(Attachment);
+		ASSERT_TRUE(Attachment->m_Layout);
+		EXPECT_EQ(Attachment->m_Layout->m_PlayingIdRva, DATA_RVA + 0x10);
+		EXPECT_EQ(Attachment->m_Layout->m_SessionRva, DATA_RVA + 0x180);
+		EXPECT_EQ(Attachment->m_pOffsets, nullptr);
+		EXPECT_TRUE(Attachment->m_Error.empty());
+	}
+}
+
+TEST(QQMusicProtocol, RelocatedPlayerDoesNotNeedAVersionResource)
+{
+	auto vCode = PlayerCode(SESSION_B);
+	// 只修改引用数据段的六个绝对地址的最高字节。
+	for(const int Index : {9, 29, 38, 46, 78, 92})
+		vCode[Index] = 0x41;
+	const auto Layout = FindPlayerLayout(vCode, 0x41000000, DATA_RVA, 0x1000);
+	ASSERT_TRUE(Layout);
+	EXPECT_EQ(Layout->m_PlayingIdRva, DATA_RVA + 0x10);
+	EXPECT_EQ(Layout->m_SessionRva, DATA_RVA + 0x180);
+	const auto Attachment = ResolveAttachment(EAttachProbe::IDENTIFIED, 16 * 1024 * 1024, 0, 0, Layout);
+	ASSERT_TRUE(Attachment);
+	ASSERT_TRUE(Attachment->m_Layout);
+	EXPECT_TRUE(Attachment->m_Error.empty());
+}
+
+TEST(QQMusicProtocol, SameVersionWithMovedSessionIgnoresStaleTable)
+{
+	const auto Layout = FindPlayerLayout(PlayerCode(SESSION_B), MODULE_BASE, DATA_RVA, 0x1000);
+	ASSERT_TRUE(Layout);
+	const auto Attachment = ResolveAttachment(EAttachProbe::IDENTIFIED, 16 * 1024 * 1024, 22, 60, Layout);
+	ASSERT_TRUE(Attachment);
+	ASSERT_TRUE(Attachment->m_Layout);
+	EXPECT_EQ(Attachment->m_pOffsets, nullptr);
+	EXPECT_TRUE(Attachment->m_Error.empty());
+}
+
+TEST(QQMusicProtocol, MatchingLegacyLayoutCanStillSupplyMetadata)
+{
+	const SOffsets *pLegacy = FindOffsets(22, 60);
+	ASSERT_NE(pLegacy, nullptr);
+	const SPlayerLayout Layout{0x123000, pLegacy->m_Struct + pLegacy->m_SongId};
+	const auto Attachment = ResolveAttachment(EAttachProbe::IDENTIFIED, 16 * 1024 * 1024, 22, 60, Layout);
+	ASSERT_TRUE(Attachment);
+	EXPECT_TRUE(Attachment->m_Layout);
+	EXPECT_EQ(Attachment->m_pOffsets, pLegacy);
+}
+
+TEST(QQMusicProtocol, DiscoveryCannotOverrideUnsupportedImageOrEscapeModule)
+{
+	const SPlayerLayout Layout{0x1000, 0x2000};
+	const auto Unsupported = ResolveAttachment(EAttachProbe::UNSUPPORTED, 0x4000, 0, 0, Layout);
+	ASSERT_TRUE(Unsupported);
+	EXPECT_FALSE(Unsupported->m_Layout);
+	EXPECT_FALSE(Unsupported->m_Error.empty());
+	const auto Truncated = ResolveAttachment(EAttachProbe::IDENTIFIED, 0x2004, 0, 0, Layout);
+	ASSERT_TRUE(Truncated);
+	EXPECT_FALSE(Truncated->m_Layout);
+	EXPECT_FALSE(Truncated->m_Error.empty());
+}
+
+TEST(QQMusicProtocol, ConflictingPlayingObjectOrBrokenNeighborRejectsLayout)
+{
+	auto vCode = PlayerCode(SESSION_A);
+	vCode[35] = 0x1c;
+	vCode[43] = 0x20;
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x1000));
+	vCode = PlayerCode(SESSION_A);
+	vCode[sizeof(PLAYING) + 29] = 0x94;
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x1000));
+}
+
+TEST(QQMusicProtocol, AmbiguousSessionIsNotChosenByMatchOrder)
+{
+	auto vCode = PlayerCode(SESSION_A);
+	vCode.insert(vCode.end(), std::begin(SESSION_B), std::end(SESSION_B));
+	ASSERT_TRUE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x1000));
+	const size_t Second = sizeof(PLAYING) + sizeof(SESSION_A);
+	vCode[Second + 10] = 0xa0;
+	vCode[Second + 24] = 0xa8;
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x1000));
+	vCode = PlayerCode(SESSION_B);
+	vCode.insert(vCode.end(), std::begin(SESSION_B), std::end(SESSION_B));
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x1000));
+}
+
+TEST(QQMusicProtocol, IncompleteCodeAndOutOfBoundsSessionAreRejected)
+{
+	auto vCode = PlayerCode(SESSION_B);
+	EXPECT_TRUE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x190));
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x18f));
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, UINT32_MAX));
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA + 0x20, 0x1000));
+	vCode.pop_back();
+	EXPECT_FALSE(FindPlayerLayout(vCode, MODULE_BASE, DATA_RVA, 0x1000));
+	EXPECT_FALSE(FindPlayerLayout({}, MODULE_BASE, DATA_RVA, 0x1000));
+}
+
+TEST(QQMusicProtocol, SessionMustCatchUpWithTheCurrentSongBeforeFetchingLyrics)
+{
+	SPlayerSession Session{42, 0, 181234, 35000};
+	EXPECT_TRUE(IsCurrentSession(0x20000002aULL, Session));
+	EXPECT_FALSE(IsCurrentSession(0, Session));
+	EXPECT_FALSE(IsCurrentSession(0x20000002bULL, Session));
+	Session.m_SongId = 43;
+	EXPECT_TRUE(IsCurrentSession(0x20000002bULL, Session));
+	Session.m_PositionMs = 0;
+	EXPECT_TRUE(IsCurrentSession(43, Session));
+	Session.m_SongId = 0;
+	EXPECT_FALSE(IsCurrentSession(0x200000000ULL, Session));
+}
+
+TEST(QQMusicProtocol, BrokenSessionTimingNeverDrivesLyrics)
+{
+	EXPECT_FALSE(IsCurrentSession(9, {9, 0, 0, 0}));
+	EXPECT_FALSE(IsCurrentSession(9, {9, 0, UINT32_MAX, 0}));
+	EXPECT_FALSE(IsCurrentSession(9, {9, 0, 180000, 182001}));
+	EXPECT_TRUE(IsCurrentSession(9, {9, 0, 180000, 180000}));
+}
 
 TEST(QQMusicProtocol, UnknownVersionsNeverBorrowOffsets)
 {

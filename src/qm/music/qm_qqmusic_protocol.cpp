@@ -14,7 +14,7 @@ namespace QmMusicHook::QQMusic
 {
 	namespace
 	{
-		// 数据来自 PlayerCap 的 CE/qqprobe 实测表；仅支持对应 x86 版本，不猜测邻近版本。
+		// PlayerCap 的旧版兼容表只按实测版本使用，不猜测邻近版本。
 		constexpr SOffsets OFFSETS[] = {
 			{20, 5, 0xB63ED0, 0x70, 0x74, 0x78, 0x40, 0x44, 0x68, 0, 0, 0, 0xB61E78, true, true},
 			{21, 81, 0xB75840, 0, 0x18, 0x30, 0x60, 0x68, 0x6C, 0, 0, 0, 0, false, false},
@@ -24,6 +24,28 @@ namespace QmMusicHook::QQMusic
 			{22, 41, 0xC40548, 0, 4, 8, 0x722E8, 0x10, 0x0C, 0x722F0, 0, 0, 0, true, false},
 			{22, 52, 0xC58BD0, 0, 4, 8, 0x726C0, 0x10, 0x0C, 0x726C8, 0, 0, 0, true, false},
 			{22, 60, 0xC6DBA0, 0, 4, 8, 0x726F0, 0x10, 0x0C, 0x726F8, 0, 0, 0, true, false}};
+
+		// QQ 音乐 x86 曲目特征参考 TaskbarLyrics 的 QqMusicModuleLayout.cs（MIT，见 license.txt）。
+		// 地址、调用距离和短跳转会随构建改变，用 -1 跳过，另核对同一对象的相邻字段。
+		constexpr int16_t PLAYING_GETTER[] = {
+			0x59, 0x8b, 0xe5, 0x5d, 0xc3, 0xb8, -1, -1, -1, -1, 0x8b, 0x4d, 0xf4, 0x64,
+			0x89, 0x0d, 0, 0, 0, 0, 0x59, 0x8b, 0xe5, 0x5d, 0xc3, 0x68, -1, -1, -1, -1};
+		constexpr int16_t PLAYING_INIT[] = {
+			0x83, 0x3d, -1, -1, -1, -1, 0xff, 0x75, -1, 0xb9, -1, -1, -1, -1,
+			0xc7, 0x45, 0xfc, 0, 0, 0, 0, 0xe8, -1, -1, -1, -1, 0x68, -1, -1, -1, -1, 0xe8};
+		constexpr int16_t SESSION_INIT_ALIGNED[] = {
+			0x8d, 0x4d, 0xd4, 0x0f, 0x57, 0xc0, 0xa3, -1, -1, -1, -1, 0x66, 0x0f, 0x13, 0x05,
+			-1, -1, -1, -1, 0x0f, 0x28, 0x05, -1, -1, -1, -1, 0x0f, 0x29, 0x05,
+			-1, -1, -1, -1, 0x0f, 0x57};
+		constexpr int16_t SESSION_INIT_UNALIGNED[] = {
+			0x0f, 0x57, 0xc0, 0x89, 0x45, 0xe4, 0x66, 0x0f, 0x13, 0x05, -1, -1, -1, -1,
+			0x0f, 0x28, 0x05, -1, -1, -1, -1, 0x0f, 0x11, 0x05, -1, -1, -1, -1,
+			0xc7, 0x45, 0xe8, 0x0f, 0, 0, 0};
+
+		uint32_t ReadOperand(const uint8_t *pBytes)
+		{
+			return uint32_t(pBytes[0]) | (uint32_t(pBytes[1]) << 8) | (uint32_t(pBytes[2]) << 16) | (uint32_t(pBytes[3]) << 24);
+		}
 
 		bool ValidMid(std::string_view Mid)
 		{
@@ -120,21 +142,93 @@ namespace QmMusicHook::QQMusic
 		return nullptr;
 	}
 
-	std::optional<SAttachment> ResolveAttachment(EAttachProbe Probe, uint32_t ModuleSize, int Major, int Minor)
+	std::optional<SPlayerLayout> FindPlayerLayout(std::span<const uint8_t> Code, uint32_t ModuleBase, uint32_t DataRva, uint32_t DataSize)
+	{
+		static_assert(sizeof(SPlayerSession) == 16);
+		const int64_t DataStart = int64_t{ModuleBase} + DataRva;
+		const int64_t DataEnd = DataStart + DataSize;
+		if(ModuleBase < 0x10000 || !DataRva || DataEnd > (int64_t{1} << 32))
+			return std::nullopt;
+
+		// 只接受已加载模块自身数据段中的唯一引用。缺失用 0，歧义用 -1，不能让另一条特征掩盖歧义。
+		const auto FindField = [&](std::span<const int16_t> Pattern, size_t Operand, int64_t FieldSize, auto Related) -> int64_t {
+			auto Remaining = Code;
+			int64_t Result = 0;
+			while(Remaining.size() >= Pattern.size())
+			{
+				const auto *pMatch = static_cast<const uint8_t *>(std::memchr(Remaining.data(), Pattern.front(), Remaining.size() - Pattern.size() + 1));
+				if(!pMatch)
+					break;
+				Remaining = Remaining.subspan(static_cast<size_t>(pMatch - Remaining.data()) + 1);
+				if(!std::equal(Pattern.begin(), Pattern.end(), pMatch, [](int16_t Expected, uint8_t Byte) { return Expected < 0 || Expected == Byte; }))
+					continue;
+				const int64_t Address = ReadOperand(pMatch + Operand);
+				if(Address < DataStart || Address + FieldSize > DataEnd || !Related(pMatch, Address))
+					continue;
+				if(Result != 0)
+					return -1;
+				Result = Address;
+			}
+			return Result;
+		};
+
+		const int64_t Playing = FindField(PLAYING_GETTER, 6, sizeof(uint64_t), [](const uint8_t *p, int64_t Address) {
+			return ReadOperand(p + 26) == Address - 4;
+		});
+		if(Playing <= 0)
+			return std::nullopt;
+		const int64_t Initialized = FindField(PLAYING_INIT, 10, sizeof(uint64_t), [](const uint8_t *p, int64_t Address) {
+			return ReadOperand(p + 2) == Address - 4;
+		});
+		if(Playing != Initialized)
+			return std::nullopt;
+
+		const int64_t Aligned = FindField(SESSION_INIT_ALIGNED, 15, sizeof(SPlayerSession), [](const uint8_t *p, int64_t Address) {
+			return ReadOperand(p + 7) == Address + 8 && ReadOperand(p + 29) == Address + 16;
+		});
+		const int64_t Unaligned = FindField(SESSION_INIT_UNALIGNED, 10, sizeof(SPlayerSession), [](const uint8_t *p, int64_t Address) {
+			return ReadOperand(p + 24) == Address + 8;
+		});
+		if(Aligned < 0 || Unaligned < 0 || (Aligned && Unaligned && Aligned != Unaligned))
+			return std::nullopt;
+		const int64_t Session = std::max(Aligned, Unaligned);
+		if(!Session || (Playing < Session + 16 && Session < Playing + 8))
+			return std::nullopt;
+		return SPlayerLayout{static_cast<uint32_t>(Playing - ModuleBase), static_cast<uint32_t>(Session - ModuleBase)};
+	}
+
+	bool IsCurrentSession(uint64_t PlayingId, const SPlayerSession &Session)
+	{
+		// 歌词接口使用会话的数字 songId。完整 ID 只用于交叉校验，不能把启动恢复记录当作正在播放的歌曲。
+		return PlayingId > 0 && PlayingId <= INT64_MAX && Session.m_SongId == static_cast<uint32_t>(PlayingId) &&
+		       Session.m_SongId > 0 && Session.m_SongId < 0x3F000000 &&
+		       Session.m_DurationMs > 0 && Session.m_DurationMs <= 86400000 && Session.m_PositionMs <= Session.m_DurationMs + 2000;
+	}
+
+	std::optional<SAttachment> ResolveAttachment(EAttachProbe Probe, uint32_t ModuleSize, int Major, int Minor, std::optional<SPlayerLayout> Layout)
 	{
 		if(Probe == EAttachProbe::UNAVAILABLE)
 			return std::nullopt;
 		constexpr const char *pUnsupported = "QQ Music version is unsupported";
 		if(Probe == EAttachProbe::UNSUPPORTED)
-			return SAttachment{nullptr, pUnsupported};
+			return SAttachment{nullptr, pUnsupported, {}};
 
+		if(Layout && (uint64_t{Layout->m_PlayingIdRva} + sizeof(uint64_t) > ModuleSize ||
+				     uint64_t{Layout->m_SessionRva} + sizeof(SPlayerSession) > ModuleSize))
+			Layout.reset();
 		const SOffsets *pOffsets = FindOffsets(Major, Minor);
-		if(!pOffsets)
-			return SAttachment{nullptr, std::string(pUnsupported) + " (" + std::to_string(Major) + "." + std::to_string(Minor) + ")"};
-		const uint32_t LargestField = std::max({pOffsets->m_SongId, pOffsets->m_Duration, pOffsets->m_SessionDuration, pOffsets->m_Progress});
-		if(pOffsets->m_Struct + LargestField + 4 >= ModuleSize || pOffsets->m_TimerPointer >= ModuleSize || pOffsets->m_AbsoluteProgress >= ModuleSize)
-			return SAttachment{nullptr, pUnsupported};
-		return SAttachment{pOffsets, {}};
+		if(!pOffsets && !Layout)
+			return SAttachment{nullptr, std::string(pUnsupported) + " (" + std::to_string(Major) + "." + std::to_string(Minor) + ")", {}};
+		if(pOffsets)
+		{
+			const uint32_t LargestField = std::max({pOffsets->m_SongId, pOffsets->m_Duration, pOffsets->m_SessionDuration, pOffsets->m_Progress});
+			if(pOffsets->m_Struct + LargestField + 4 >= ModuleSize || pOffsets->m_TimerPointer >= ModuleSize || pOffsets->m_AbsoluteProgress >= ModuleSize)
+				pOffsets = nullptr;
+			// 同版号补丁也可能移动播放对象。只有两种定位结果一致才沿用旧版的附加信息。
+			else if(Layout && pOffsets->m_Struct + pOffsets->m_SongId != Layout->m_SessionRva)
+				pOffsets = nullptr;
+		}
+		return SAttachment{pOffsets, Layout || pOffsets ? "" : pUnsupported, Layout};
 	}
 
 	std::string ExtractSongMid(std::string_view StreamUrl, std::string_view Parameters)
