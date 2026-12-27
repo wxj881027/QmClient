@@ -236,18 +236,11 @@ namespace
 
 		for(int i = 0; i < MAX_CLIENTS; i++)
 		{
-			if(!GameClient.m_Snap.m_apPlayerInfos[i])
+			if(!GameClient.m_Snap.m_apPlayerInfos[i] || GameClient.m_Teams.Team(i) != Result.m_LocalTeamId)
 				continue;
 
-			if(GameClient.m_Teams.Team(i) == Result.m_LocalTeamId)
-			{
-				Result.m_NumInTeam++;
-				if(QmHudTeeIsFrozen(
-					   GameClient.m_aClients[i].m_HudFrozenTeeState,
-					   GameClient.m_aClients[i].m_FreezeEnd,
-					   GameClient.m_aClients[i].m_DeepFrozen))
-					Result.m_NumFrozen++;
-			}
+			const auto &Player = GameClient.m_aClients[i];
+			Result.AddMember(i, QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen));
 		}
 
 		return Result;
@@ -2245,7 +2238,9 @@ void CHud::RenderFrozenHud()
 		return;
 
 	const bool IslandVisible = HasVisibleMediaIsland();
-	const auto FrozenInfo = !g_Config.m_QmHudIslandEnabled ? BuildHudFrozenTeamInfo(*GameClient()) : m_MediaIslandFrameCache.m_FrozenTeam;
+	if(!g_Config.m_QmHudIslandEnabled)
+		m_MediaIslandFrameCache.m_FrozenTeam = BuildHudFrozenTeamInfo(*GameClient());
+	const auto &FrozenInfo = m_MediaIslandFrameCache.m_FrozenTeam;
 	char aBuf[64];
 	if(!IslandVisible && BuildHudFrozenSummaryText(FrozenInfo, aBuf, sizeof(aBuf)))
 		TextRender()->Text(m_Width / 2.0f - TextRender()->TextWidth(10.0f, aBuf) / 2.0f, 12.0f, 10.0f, aBuf);
@@ -2268,14 +2263,8 @@ void CHud::RenderFrozenHud()
 	CTeeRenderInfo FreezeInfo;
 	if(!g_Config.m_QmShowFrozenHudSkins)
 	{
-		const CSkin *pSkin = GameClient()->m_Skins.Find("x_ninja");
-		FreezeInfo.m_OriginalRenderSkin = pSkin->m_OriginalSkin;
-		FreezeInfo.m_ColorableRenderSkin = pSkin->m_ColorableSkin;
-		FreezeInfo.m_BloodColor = pSkin->m_BloodColor;
-		FreezeInfo.m_SkinMetrics = pSkin->m_Metrics;
-		FreezeInfo.m_ColorBody = ColorRGBA(1.0f, 1.0f, 1.0f);
-		FreezeInfo.m_ColorFeet = ColorRGBA(1.0f, 1.0f, 1.0f);
-		FreezeInfo.m_CustomColoredSkin = false;
+		FreezeInfo.Apply(GameClient()->m_Skins.Find("x_ninja"));
+		FreezeInfo.m_Size = Layout.m_TeeSize;
 	}
 
 	const auto Scope = Editor.BeginTransform(EHudEditorElement::FrozenTees, Layout.m_Rect);
@@ -2286,38 +2275,28 @@ void CHud::RenderFrozenHud()
 		Layout.m_Rect.Draw(ui_token::color::SURFACE_GLASS, Scope.m_Corners, ui_token::radius::BASE);
 	}
 
-	// 空间不足时先显示未冻结的队员，再用剩余位置显示冻结的队员。
-	const bool Overflow = FrozenInfo.m_NumInTeam > Layout.Capacity();
-	int NumDisplayed = 0;
-	for(int Pass = 0; Pass < (Overflow ? 2 : 1); ++Pass)
-	{
-		for(int i = 0; i < MAX_CLIENTS && NumDisplayed < Layout.Capacity(); ++i)
+	const CAnimState *pIdle = CAnimState::GetIdle();
+	FrozenInfo.ForEachVisible(Layout.Capacity(), [&](int ClientId, bool Frozen, int Slot) {
+		const vec2 Position = Layout.TeePosition(Slot);
+		if(Frozen && !g_Config.m_QmShowFrozenHudSkins)
 		{
-			if(!GameClient()->m_Snap.m_apPlayerInfos[i] || GameClient()->m_Teams.Team(i) != FrozenInfo.m_LocalTeamId)
-				continue;
-
-			const auto &Player = GameClient()->m_aClients[i];
-			const bool Frozen = QmHudTeeIsFrozen(Player.m_HudFrozenTeeState, Player.m_FreezeEnd, Player.m_DeepFrozen);
-			if(Overflow && Frozen != (Pass == 1))
-				continue;
-
-			CTeeRenderInfo TeeInfo = Frozen && !g_Config.m_QmShowFrozenHudSkins ? FreezeInfo : Player.m_RenderInfo;
-			TeeInfo.m_Size = Layout.m_TeeSize;
-			float Alpha = 1.0f;
-			if(g_Config.m_QmShowFrozenHudSkins && Frozen)
-			{
-				Alpha = 0.6f;
-				TeeInfo.m_ColorBody.r *= 0.4f;
-				TeeInfo.m_ColorBody.g *= 0.4f;
-				TeeInfo.m_ColorBody.b *= 0.4f;
-				TeeInfo.m_ColorFeet.r *= 0.4f;
-				TeeInfo.m_ColorFeet.g *= 0.4f;
-				TeeInfo.m_ColorFeet.b *= 0.4f;
-			}
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Frozen ? EMOTE_PAIN : Player.m_RenderCur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(NumDisplayed), Alpha);
-			++NumDisplayed;
+			RenderTools()->RenderTee(pIdle, &FreezeInfo, EMOTE_PAIN, vec2(1.0f, 0.0f), Position, 1.0f);
+			return;
 		}
-	}
+		const auto &Player = GameClient()->m_aClients[ClientId];
+		CTeeRenderInfo TeeInfo = Player.m_RenderInfo;
+		TeeInfo.m_Size = Layout.m_TeeSize;
+		if(Frozen)
+		{
+			TeeInfo.m_ColorBody.r *= 0.4f;
+			TeeInfo.m_ColorBody.g *= 0.4f;
+			TeeInfo.m_ColorBody.b *= 0.4f;
+			TeeInfo.m_ColorFeet.r *= 0.4f;
+			TeeInfo.m_ColorFeet.g *= 0.4f;
+			TeeInfo.m_ColorFeet.b *= 0.4f;
+		}
+		RenderTools()->RenderTee(pIdle, &TeeInfo, Frozen ? EMOTE_PAIN : Player.m_RenderCur.m_Emote, vec2(1.0f, 0.0f), Position, Frozen ? 0.6f : 1.0f);
+	});
 }
 
 void CHud::RenderSwapCountdown()
@@ -2704,8 +2683,7 @@ void CHud::RenderFollowSwitchCountdowns()
 		return;
 	}
 
-	std::array<SHudSwitchCountdownEntry, NUM_DUMMIES * 255> aCandidates{};
-	int CandidateCount = 0;
+	SHudSwitchCountdownSelection Selection;
 	for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
 	{
 		if(Connection == 1 && !Client()->DummyConnected())
@@ -2719,22 +2697,17 @@ void CHud::RenderFollowSwitchCountdowns()
 		const int CurTick = Client()->GameTick(Connection);
 		for(int Number = 1; Number < 256; ++Number)
 		{
-			const int64_t EndTick = m_SwitchCountdownTracker.m_aaEndTick[Team][Number];
-			const int TriggerTick = m_SwitchCountdownTracker.m_aaTouchTick[Team][Number];
-			if(EndTick <= CurTick || TriggerTick <= 0 ||
-				m_SwitchCountdownTracker.m_aaClientId[Team][Number] != ClientId ||
+			if(m_SwitchCountdownTracker.m_aaClientId[Team][Number] != ClientId ||
 				m_SwitchCountdownTracker.m_aaConnection[Team][Number] != Connection)
 				continue;
-			aCandidates[CandidateCount++] = {Team, Number, ClientId, Connection, TriggerTick, EndTick, CurTick};
+			const int64_t EndTick = m_SwitchCountdownTracker.m_aaEndTick[Team][Number];
+			const int TriggerTick = m_SwitchCountdownTracker.m_aaTouchTick[Team][Number];
+			Selection.AddFollow({Team, Number, ClientId, Connection, TriggerTick, EndTick, CurTick});
 		}
 	}
 
-	std::array<SHudSwitchCountdownEntry, SWITCH_COUNTDOWN_MAX_LINES> aSelected{};
-	const int SelectedCount = QmHudSelectLatestSwitchCountdowns(
-		aCandidates.data(),
-		CandidateCount,
-		aSelected.data(),
-		aSelected.size());
+	const auto &aSelected = Selection.m_aEntries;
+	const int SelectedCount = Selection.m_Count;
 	for(auto &Ring : m_aSwitchCountdownRings)
 		Ring.m_Seen = false;
 
@@ -3705,26 +3678,9 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	const int SwitchNow = Client()->GameTick(g_Config.m_ClDummy);
 	if(g_Config.m_QmSwitchCountdown &&
 		QmHudSwitchCountdownShowsMediaIsland(g_Config.m_QmSwitchCountdownMode) &&
-		TickSpeed > 0 && m_SwitchCountdownTracker.TracksTeam(Team))
+		TickSpeed > 0)
 	{
-		std::array<SHudMediaIslandCountdownInput, 255> aSwitchInputs{};
-		int SwitchInputCount = 0;
-		for(int Number = 1; Number < 256; ++Number)
-		{
-			const int64_t EndTick = m_SwitchCountdownTracker.m_aaEndTick[Team][Number];
-			const int TouchTick = m_SwitchCountdownTracker.m_aaTouchTick[Team][Number];
-			if(EndTick <= SwitchNow || TouchTick <= 0)
-				continue;
-			SHudMediaIslandCountdownInput &Input = aSwitchInputs[SwitchInputCount++];
-			const int InstanceId = QmHudMediaIslandSwitchInstanceId(Team, Number);
-			Input = {EHudMediaIslandCountdownType::SWITCH, InstanceId, TouchTick, EndTick, EndTick - TouchTick};
-			Input.m_Progress = QmHudMediaIslandCountdownProgress(Input, SwitchNow);
-		}
-		QmHudSortMediaIslandCountdowns(aSwitchInputs.data(), SwitchInputCount);
-		const int VisibleSwitchCount = std::min(SwitchInputCount, SWITCH_COUNTDOWN_MAX_LINES);
-		const int FirstVisibleSwitch = QmHudMediaIslandVisibleSuffixStart(SwitchInputCount, VisibleSwitchCount);
-		for(int i = FirstVisibleSwitch; i < SwitchInputCount && CountdownInputCount < (int)aCountdownInputs.size(); ++i)
-			aCountdownInputs[CountdownInputCount++] = aSwitchInputs[i];
+		CountdownInputCount = QmHudAppendMediaIslandSwitches(m_SwitchCountdownTracker, Team, SwitchNow, aCountdownInputs, CountdownInputCount);
 	}
 
 	if(m_MediaIslandMuteState.m_Confirmed && Now < m_MediaIslandMuteState.m_EndTick && CountdownInputCount < (int)aCountdownInputs.size())
@@ -7582,7 +7538,8 @@ void CHud::RenderDDRaceEffects()
 void CHud::RenderGoresDrownBoard()
 try
 {
-	if(!g_Config.m_QmGoresDrownBoard || !GameClient()->m_TClient.IsGoresDrownBoardMode())
+	const bool IsGoresMode = g_Config.m_QmGoresDrownBoard && GameClient()->m_TClient.IsGoresDrownBoardMode();
+	if(!IsGoresMode)
 		return;
 
 	const bool Preview = GameClient()->m_HudEditor.IsActive();
@@ -7597,38 +7554,26 @@ try
 	const bool HasLocalClient = LocalId >= 0 && LocalId < MAX_CLIENTS && GameClient()->m_aClients[LocalId].m_Active && GameClient()->m_Snap.m_apPlayerInfos[LocalId] != nullptr;
 	const int LocalTeam = HasLocalClient ? GameClient()->m_Teams.Team(LocalId) : -1;
 	const bool IncludeTeamZero = g_Config.m_QmGoresDrownBoardIncludeTeam0 != 0;
-	if(!Preview && !CQmGoresDrownTracker::IsBoardVisible(GameClient()->m_TClient.IsGoresDrownBoardMode(), HasLocalClient, LocalTeam, IncludeTeamZero))
+	if(!Preview && !CQmGoresDrownTracker::IsBoardVisible(IsGoresMode, HasLocalClient, LocalTeam, IncludeTeamZero))
 		return;
 
-	struct SEntry
-	{
-		int m_ClientId;
-		int m_Count;
-	};
-	std::array<SEntry, MAX_CLIENTS> aEntries{};
-	int EntriesCount = 0;
+	SHudGoresDrownBoard Board;
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
 	{
 		if(!GameClient()->m_aClients[ClientId].m_Active ||
 			!GameClient()->m_Snap.m_apPlayerInfos[ClientId] ||
 			!CQmGoresDrownTracker::IsSameTrackedTeam(LocalTeam, GameClient()->m_Teams.Team(ClientId), IncludeTeamZero))
 			continue;
-		aEntries[EntriesCount++] = {ClientId, GameClient()->m_TClient.GetGoresDrownCount(ClientId)};
+		Board.Add(ClientId, GameClient()->m_TClient.GetGoresDrownCount(ClientId));
 	}
-	if(EntriesCount == 0 && Preview)
-		aEntries[EntriesCount++] = {-1, 0};
-	if(EntriesCount == 0)
+	if(Board.m_EntryCount == 0 && Preview)
+		Board.Add(-1, 0);
+	if(Board.m_EntryCount == 0)
 		return;
 
-	std::sort(aEntries.begin(), aEntries.begin() + EntriesCount, [](const SEntry &Left, const SEntry &Right) {
-		if(Left.m_Count != Right.m_Count)
-			return Left.m_Count > Right.m_Count;
-		return Left.m_ClientId < Right.m_ClientId;
-	});
-
-	const int MaxRows = std::clamp(g_Config.m_QmGoresDrownBoardMaxPlayers, 1, 16);
-	const int RowCount = std::min(EntriesCount, MaxRows);
-	const bool HasMoreRows = EntriesCount > RowCount;
+	const int RowCount = Board.SortVisibleRows(g_Config.m_QmGoresDrownBoardMaxPlayers);
+	const auto &aEntries = Board.m_aEntries;
+	const bool HasMoreRows = Board.m_EntryCount > RowCount;
 	const bool ShowTee = g_Config.m_QmGoresDrownBoardShowTee != 0;
 	const char *pTitle = Localize("Drown deaths");
 	constexpr float TitleFontSize = ui_token::hud::font::BODY;
@@ -7645,12 +7590,12 @@ try
 	const float TeeColumnWidth = ShowTee ? TeeSize + TeeGap : 0.0f;
 
 	float BoardWidth = TextRender()->TextWidth(TitleFontSize, pTitle);
+	char aaCounts[SHudGoresDrownBoard::MAX_ROWS][16];
 	for(int Index = 0; Index < RowCount; ++Index)
 	{
-		char aCount[16];
 		const char *pName = aEntries[Index].m_ClientId >= 0 ? GameClient()->m_aClients[aEntries[Index].m_ClientId].m_aName : Localize("Teammate");
-		str_format(aCount, sizeof(aCount), "%d", aEntries[Index].m_Count);
-		BoardWidth = std::max(BoardWidth, TeeColumnWidth + TextRender()->TextWidth(RowFontSize, pName) + CountGap + TextRender()->TextWidth(RowFontSize, aCount));
+		str_format(aaCounts[Index], sizeof(aaCounts[Index]), "%d", aEntries[Index].m_Count);
+		BoardWidth = std::max(BoardWidth, TeeColumnWidth + TextRender()->TextWidth(RowFontSize, pName) + CountGap + TextRender()->TextWidth(RowFontSize, aaCounts[Index]));
 	}
 	if(HasMoreRows)
 		BoardWidth = std::max(BoardWidth, TextRender()->TextWidth(MoreFontSize, Localize("More teammates...")));
@@ -7686,12 +7631,10 @@ try
 	TextRender()->Text(ContentCenterX - TextRender()->TextWidth(TitleFontSize, pTitle) / 2.0f, BoardY + PaddingY, TitleFontSize, pTitle);
 	for(int Index = 0; Index < RowCount; ++Index)
 	{
-		char aCount[16];
 		const int ClientId = aEntries[Index].m_ClientId;
 		const char *pName = ClientId >= 0 ? GameClient()->m_aClients[ClientId].m_aName : Localize("Teammate");
-		str_format(aCount, sizeof(aCount), "%d", aEntries[Index].m_Count);
 		const float Y = BoardY + PaddingY + TitleHeight + Index * RowHeight;
-		const float CountWidth = TextRender()->TextWidth(RowFontSize, aCount);
+		const float CountWidth = TextRender()->TextWidth(RowFontSize, aaCounts[Index]);
 		CTextCursor NameCursor;
 		NameCursor.SetPosition(vec2(RowLeft + TeeColumnWidth, Y));
 		NameCursor.m_FontSize = RowFontSize;
@@ -7719,7 +7662,7 @@ try
 			const float TextBottom = NameCursor.m_HasVisualBoundingBox ? NameCursor.m_VisualBottom : Y + RowFontSize;
 			RenderTools()->RenderTee(pIdleState, &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(RowLeft + TeeSize / 2.0f, TextBottom - FeetBottom), RenderAlpha);
 		}
-		TextRender()->Text(RowRight - CountWidth, Y, RowFontSize, aCount);
+		TextRender()->Text(RowRight - CountWidth, Y, RowFontSize, aaCounts[Index]);
 	}
 	if(HasMoreRows)
 	{

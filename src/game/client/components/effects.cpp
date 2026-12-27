@@ -366,16 +366,20 @@ void CEffects::Explosion(vec2 Pos, float Alpha)
 	if(!CParticle::CanCollideAt(Pos))
 		return;
 
-	// add to flow
-	for(int y = -8; y <= 8; y++)
-		for(int x = -8; x <= 8; x++)
-		{
-			if(x == 0 && y == 0)
-				continue;
+	// 流场没有网格时，跳过整圈采样，仍照常生成爆炸和烟雾。
+	CFlow &Flow = GameClient()->m_Flow;
+	if(Flow.IsActive())
+	{
+		for(int y = -8; y <= 8; y++)
+			for(int x = -8; x <= 8; x++)
+			{
+				if(x == 0 && y == 0)
+					continue;
 
-			float a = 1 - (length(vec2(x, y)) / length(vec2(8.0f, 8.0f)));
-			GameClient()->m_Flow.Add(Pos + vec2(x, y) * 16.0f, normalize(vec2(x, y)) * 5000.0f * a, 10.0f);
-		}
+				float a = 1 - (length(vec2(x, y)) / length(vec2(8.0f, 8.0f)));
+				Flow.Add(Pos + vec2(x, y) * 16.0f, normalize(vec2(x, y)) * 5000.0f * a, 10.0f);
+			}
+	}
 
 	// add the explosion
 	CParticle p;

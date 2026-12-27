@@ -2,9 +2,13 @@
 #ifndef GAME_CLIENT_COMPONENTS_HUD_FROZEN_TEE_STATE_H
 #define GAME_CLIENT_COMPONENTS_HUD_FROZEN_TEE_STATE_H
 
+#include <engine/shared/protocol.h>
+
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 
 struct SHudFrozenTeamInfo
 {
@@ -12,6 +16,42 @@ struct SHudFrozenTeamInfo
 	int m_NumInTeam = 0;
 	int m_NumFrozen = 0;
 	int m_LocalTeamId = 0;
+
+	// 统计时按客户端编号记录本帧成员。布局确定后只遍历这份名单。
+	void AddMember(int ClientId, bool Frozen)
+	{
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || m_NumInTeam >= MAX_CLIENTS)
+			return;
+		m_aMembers[m_NumInTeam++] = {static_cast<uint8_t>(ClientId), Frozen};
+		if(Frozen)
+			++m_NumFrozen;
+	}
+
+	template<typename TRender>
+	void ForEachVisible(int Capacity, TRender &&Render) const
+	{
+		// 位置够用时保持原顺序，溢出时先显示未冻结的队员。
+		const bool Overflow = m_NumInTeam > Capacity;
+		int Slot = 0;
+		for(int Pass = 0; Pass < (Overflow ? 2 : 1); ++Pass)
+		{
+			for(int i = 0; i < m_NumInTeam && Slot < Capacity; ++i)
+			{
+				const auto &Member = m_aMembers[i];
+				if(!Overflow || Member.m_Frozen == (Pass == 1))
+					Render(Member.m_ClientId, Member.m_Frozen, Slot++);
+			}
+		}
+	}
+
+private:
+	static_assert(MAX_CLIENTS - 1 <= UINT8_MAX);
+	struct SMember
+	{
+		uint8_t m_ClientId;
+		bool m_Frozen;
+	};
+	std::array<SMember, MAX_CLIENTS> m_aMembers{};
 };
 
 struct SHudFrozenTeeState

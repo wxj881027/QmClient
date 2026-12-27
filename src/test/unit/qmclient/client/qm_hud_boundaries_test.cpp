@@ -117,6 +117,36 @@ TEST(QmHudBoundaries, ScoreHudSkipsRecreationForEmptyText)
 	EXPECT_FALSE(SScoreInfo::NeedsTextContainer(Index, ""));
 }
 
+TEST(QmHudGoresDrownBoard, CrowdedBoardKeepsLateLeadersAndResolvesTiesByClientId)
+{
+	SHudGoresDrownBoard Board;
+	for(int ClientId = 0; ClientId < MAX_CLIENTS - 1; ++ClientId)
+		Board.Add(ClientId, 2);
+	Board.Add(MAX_CLIENTS - 1, 4);
+	ASSERT_EQ(Board.SortVisibleRows(3), 3);
+	EXPECT_EQ(Board.m_aEntries[0].m_ClientId, MAX_CLIENTS - 1);
+	EXPECT_EQ(Board.m_aEntries[1].m_ClientId, 0);
+	EXPECT_EQ(Board.m_aEntries[2].m_ClientId, 1);
+	EXPECT_EQ(Board.m_EntryCount, MAX_CLIENTS);
+	ASSERT_EQ(Board.SortVisibleRows(16), 16);
+	EXPECT_EQ(Board.m_aEntries[15].m_ClientId, 14);
+}
+
+TEST(QmHudGoresDrownBoard, ShortBoardShowsAllTeammatesAndPreservesPreview)
+{
+	SHudGoresDrownBoard Board;
+	EXPECT_EQ(Board.SortVisibleRows(8), 0);
+	Board.Add(1, 3);
+	Board.Add(4, 5);
+	ASSERT_EQ(Board.SortVisibleRows(8), 2);
+	EXPECT_EQ(Board.m_aEntries[0].m_ClientId, 4);
+	EXPECT_EQ(Board.m_aEntries[1].m_ClientId, 1);
+	SHudGoresDrownBoard Preview;
+	Preview.Add(-1, 0);
+	ASSERT_EQ(Preview.SortVisibleRows(8), 1);
+	EXPECT_EQ(Preview.m_aEntries[0].m_ClientId, -1);
+}
+
 TEST(QmHudInfoMessages, ShiftTheWholeFeedBelowTheRenderedTeeList)
 {
 	const CUIRect Feed{2840.0f, 30.0f, 350.0f, 138.0f};

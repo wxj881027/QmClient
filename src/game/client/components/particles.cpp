@@ -240,8 +240,9 @@ void CParticles::RenderGroup(int Group)
 	}
 
 	// 一组粒子共用屏幕范围，避免每个粒子重复调用图形接口；旋转包围盒公式不变。
+	IGraphics *pGraphics = Graphics();
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
+	pGraphics->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 	const auto ParticleIsVisibleOnScreen = [&](const vec2 &CurPos, float CurSize) {
 		const float SqrtOf2 = std::sqrt(2);
 		CurSize = SqrtOf2 * CurSize;
@@ -251,14 +252,14 @@ void CParticles::RenderGroup(int Group)
 
 	// 闪光拖尾逐颗淡出，共享颜色的实例批次会随透明度变化拆开。
 	// 使用下方的顶点颜色批处理，保留粒子顺序并合并相邻同贴图的绘制。
-	if(Graphics()->IsQuadContainerBufferingEnabled() && Group != GROUP_TRAIL_EXTRA)
+	if(pGraphics->IsQuadContainerBufferingEnabled() && Group != GROUP_TRAIL_EXTRA)
 	{
 		CParticleRenderBatch Batch(m_aRenderInstances);
 		const auto Submit = [&](int Sprite, ColorRGBA Color, IGraphics::SRenderSpriteInfo *pInstances, int Count) {
 			dbg_assert(Sprite >= FirstParticleOffset, "Invalid particle offsets: %d < %d", Sprite, FirstParticleOffset);
-			Graphics()->SetColor(Color);
-			Graphics()->TextureSet(aParticles[Sprite - FirstParticleOffset]);
-			Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, Sprite - FirstParticleOffset, Count, pInstances);
+			pGraphics->SetColor(Color);
+			pGraphics->TextureSet(aParticles[Sprite - FirstParticleOffset]);
+			pGraphics->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, Sprite - FirstParticleOffset, Count, pInstances);
 		};
 		for(int i = m_aFirstPart[Group]; i != -1; i = m_aParticles[i].m_NextPart)
 		{
@@ -272,49 +273,44 @@ void CParticles::RenderGroup(int Group)
 		{
 			// 整组都在屏外时仍保留原先首颗粒子留下的前端颜色。
 			const auto &First = m_aParticles[m_aFirstPart[Group]];
-			Graphics()->SetColor(First.RenderColor(First.m_UseAlphaFading ? First.m_Life / First.m_LifeSpan : 0.0f));
+			pGraphics->SetColor(First.RenderColor(First.m_UseAlphaFading ? First.m_Life / First.m_LifeSpan : 0.0f));
 		}
 		else
 			Batch.Flush(Submit);
 	}
 	else
 	{
-		int i = m_aFirstPart[Group];
+		CParticleQuadBatch Batch(*pGraphics);
 		int LastSprite = -1;
 
-		Graphics()->WrapClamp();
+		pGraphics->WrapClamp();
 
-		while(i != -1)
+		for(int i = m_aFirstPart[Group]; i != -1; i = m_aParticles[i].m_NextPart)
 		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize, a);
+			const auto &Particle = m_aParticles[i];
+			const float LifeFraction = Particle.m_Life / Particle.m_LifeSpan;
+			const float Size = mix(Particle.m_StartSize, Particle.m_EndSize, LifeFraction);
+			if(!ParticleIsVisibleOnScreen(Particle.m_Pos, Size))
+				continue;
 
-			// the current position, respecting the size, is inside the viewport, render it, else ignore
-			if(ParticleIsVisibleOnScreen(p, Size))
+			if(LastSprite != Particle.m_Spr)
 			{
-				// 仅合并相邻同贴图粒子，保留透明混合顺序和每个顶点的颜色。
-				if(LastSprite != m_aParticles[i].m_Spr)
+				if(LastSprite != -1)
 				{
-					if(LastSprite != -1)
-						Graphics()->QuadsEnd();
-					LastSprite = m_aParticles[i].m_Spr;
-					Graphics()->TextureSet(aParticles[LastSprite - FirstParticleOffset]);
-					Graphics()->QuadsBegin();
+					Batch.Flush();
+					pGraphics->QuadsEnd();
 				}
-
-				Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-
-				Graphics()->SetColor(m_aParticles[i].RenderColor(a));
-
-				IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-				Graphics()->QuadsDraw(&QuadItem, 1);
+				LastSprite = Particle.m_Spr;
+				pGraphics->TextureSet(aParticles[LastSprite - FirstParticleOffset]);
+				pGraphics->QuadsBegin();
 			}
-
-			i = m_aParticles[i].m_NextPart;
+			Batch.Add(Particle.m_Pos, Size, Particle.m_Rot, Particle.RenderColor(LifeFraction));
 		}
 		if(LastSprite != -1)
-			Graphics()->QuadsEnd();
-		Graphics()->WrapNormal();
+		{
+			Batch.Flush();
+			pGraphics->QuadsEnd();
+		}
+		pGraphics->WrapNormal();
 	}
 }

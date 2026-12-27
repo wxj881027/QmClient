@@ -2,6 +2,7 @@
 #include <game/client/QmUi/cards/QmCardCatalogSkinMetrics.h>
 #include <game/client/QmUi/cards/QmCardCatalogTeeMetrics.h>
 #include <game/client/components/freeze_overlay.h>
+#include <game/client/components/freezebars.h>
 
 #include <gtest/gtest.h>
 
@@ -358,4 +359,48 @@ TEST(SettingsTeeLayout, FreezeOverlayAlphaRespondsToSliderAndCurrentTile)
 	EXPECT_FLOAT_EQ(FreezeOverlayAlpha(0.5f, true, 50), 0.25f);
 	EXPECT_FLOAT_EQ(FreezeOverlayAlpha(0.5f, true, 0), 0.0f);
 	EXPECT_FLOAT_EQ(FreezeOverlayAlpha(0.5f, false, 0), 0.5f);
+}
+
+TEST(QmFreezeBarMiddle, EndCapsLeaveOnlyOneVisibleMiddlePiece)
+{
+	for(const bool Filled : {false, true})
+	{
+		int Draws = 0;
+		DrawFreezeBarMiddle(10, 32, 16, Filled ? 1.0f : 0.0f, [&](bool Full, float X, float Width, float U0, float U1) {
+			++Draws;
+			EXPECT_EQ(Full, Filled);
+			EXPECT_FLOAT_EQ(X, 10);
+			EXPECT_FLOAT_EQ(Width, 32);
+			EXPECT_FLOAT_EQ(U0, Filled ? 0.0f : 1.0f);
+			EXPECT_FLOAT_EQ(U1, Filled ? 1.0f : 0.0f);
+		});
+		EXPECT_EQ(Draws, 1);
+	}
+}
+
+TEST(QmFreezeBarMiddle, NarrowSectionsKeepTheirTextureCropAndDrawOrder)
+{
+	for(const bool NearEnd : {false, true})
+	{
+		int Draws = 0;
+		DrawFreezeBarMiddle(10, 32, 16, NearEnd ? 0.875f : 0.125f, [&](bool Full, float X, float Width, float U0, float U1) {
+			EXPECT_EQ(Full, Draws == 0);
+			++Draws;
+			if(Full)
+			{
+				EXPECT_FLOAT_EQ(X, 10);
+				EXPECT_FLOAT_EQ(Width, NearEnd ? 28.0f : 4.0f);
+				EXPECT_FLOAT_EQ(U0, 0);
+				EXPECT_FLOAT_EQ(U1, NearEnd ? 1.0f : 0.25f);
+			}
+			else
+			{
+				EXPECT_FLOAT_EQ(X, NearEnd ? 38.0f : 14.0f);
+				EXPECT_FLOAT_EQ(Width, NearEnd ? 4.0f : 28.0f);
+				EXPECT_FLOAT_EQ(U0, NearEnd ? 0.25f : 1.0f);
+				EXPECT_FLOAT_EQ(U1, 0);
+			}
+		});
+		EXPECT_EQ(Draws, 2);
+	}
 }

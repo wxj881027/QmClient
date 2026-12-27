@@ -1,4 +1,5 @@
 #include <game/client/components/players.h>
+#include <game/client/components/qmclient/collision_hitbox.h>
 #include <game/client/components/qmclient/collision_hitbox_logic.h>
 #include <game/gamecore.h>
 
@@ -12,6 +13,26 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+TEST(CollisionHitboxLogic, PlayerAndHammerTargetUseTheirOwnMarginsOnTheSameViewport)
+{
+	const SQmHitboxViewport Viewport{{-25, 10}, {40, 60}};
+	EXPECT_TRUE(Viewport.IsOnScreen({-25, 60}));
+	EXPECT_FALSE(Viewport.IsOnScreen({-26, 60}));
+	EXPECT_TRUE(Viewport.IsOnScreen({-53, 88}, 28));
+	EXPECT_FALSE(Viewport.IsOnScreen({-53, 89}, 28));
+	EXPECT_FALSE(Viewport.IsOnScreen({41, 61}));
+}
+
+TEST(CollisionHitboxLogic, OffscreenEndpointsKeepCrossingAndTangentWeaponVolumesVisible)
+{
+	const SQmHitboxViewport Viewport{{10, 20}, {40, 80}};
+	EXPECT_TRUE(Viewport.IsLineOnScreen({70, 30}, {-15, 30}, 0));
+	EXPECT_TRUE(Viewport.IsLineOnScreen({20, 120}, {20, -15}, 0));
+	EXPECT_TRUE(Viewport.IsLineOnScreen({-5, 4}, {60, 4}, 16));
+	EXPECT_FALSE(Viewport.IsLineOnScreen({-5, 3}, {60, 3}, 16));
+	EXPECT_FALSE(Viewport.IsLineOnScreen({57, -5}, {57, 100}, 16));
+}
 
 TEST(CollisionHitboxLogic, FlyingHookFollowsTheInterpolatedSnapshots)
 {

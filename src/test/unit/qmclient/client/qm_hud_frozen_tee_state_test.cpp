@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 TEST(QmHudFrozenTeeState, ConfirmedDeathSuppressesStaleTimedAndDeepFreeze)
 {
@@ -56,6 +57,61 @@ TEST(QmHudFrozenTeeState, FreshRespawnUsesTheNewFreezeState)
 	EXPECT_FALSE(QmHudTeeIsFrozen(State, 0, false));
 	EXPECT_TRUE(QmHudTeeIsFrozen(State, 200, false));
 	EXPECT_TRUE(QmHudTeeIsFrozen(State, -1, true));
+}
+
+TEST(QmHudFrozenTeam, ExactCapacityPreservesClientOrderAndFrozenFlags)
+{
+	SHudFrozenTeamInfo Team;
+	Team.AddMember(0, true);
+	Team.AddMember(4, false);
+	Team.AddMember(MAX_CLIENTS - 1, true);
+	EXPECT_EQ(Team.m_NumInTeam, 3);
+	EXPECT_EQ(Team.m_NumFrozen, 2);
+
+	std::vector<int> vClients;
+	std::vector<bool> vFrozen;
+	Team.ForEachVisible(3, [&](int ClientId, bool Frozen, int Slot) {
+		EXPECT_EQ(Slot, (int)vClients.size());
+		vClients.push_back(ClientId);
+		vFrozen.push_back(Frozen);
+	});
+	EXPECT_EQ(vClients, (std::vector<int>{0, 4, MAX_CLIENTS - 1}));
+	EXPECT_EQ(vFrozen, (std::vector<bool>{true, false, true}));
+}
+
+TEST(QmHudFrozenTeam, OverflowPrioritizesUnfrozenTeesWithoutChangingSummary)
+{
+	SHudFrozenTeamInfo Team;
+	Team.AddMember(1, true);
+	Team.AddMember(3, false);
+	Team.AddMember(5, true);
+	Team.AddMember(6, false);
+	Team.AddMember(9, true);
+	auto Visible = [&](int Capacity) {
+		std::vector<int> vClients;
+		Team.ForEachVisible(Capacity, [&](int ClientId, bool, int) { vClients.push_back(ClientId); });
+		return vClients;
+	};
+	EXPECT_TRUE(Visible(0).empty());
+	EXPECT_EQ(Visible(1), (std::vector<int>{3}));
+	EXPECT_EQ(Visible(4), (std::vector<int>{3, 6, 1, 5}));
+	EXPECT_EQ(Visible(6), (std::vector<int>{1, 3, 5, 6, 9}));
+	EXPECT_EQ(Team.m_NumInTeam, 5);
+	EXPECT_EQ(Team.m_NumFrozen, 3);
+}
+
+TEST(QmHudFrozenTeam, FullFrozenTeamStillFillsTheFirstRow)
+{
+	SHudFrozenTeamInfo Team;
+	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+		Team.AddMember(ClientId, true);
+	std::vector<int> vClients;
+	Team.ForEachVisible(3, [&](int ClientId, bool Frozen, int) {
+		EXPECT_TRUE(Frozen);
+		vClients.push_back(ClientId);
+	});
+	EXPECT_EQ(vClients, (std::vector<int>{0, 1, 2}));
+	EXPECT_EQ(Team.m_NumFrozen, MAX_CLIENTS);
 }
 
 TEST(QmHudFrozenTeeLayout, EmptyTeamHasNoEditorOrMessageBounds)

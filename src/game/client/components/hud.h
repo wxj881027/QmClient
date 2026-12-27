@@ -90,6 +90,40 @@ constexpr uint32_t QmHudSnapshotSpeed(int PreviousVelocity, int CurrentVelocity,
 	return static_cast<uint32_t>(Velocity < 0 ? -Velocity : Velocity);
 }
 
+struct SHudGoresDrownBoard
+{
+	static constexpr int MAX_ROWS = 16;
+	struct SEntry
+	{
+		int m_ClientId;
+		int m_Count;
+	};
+	std::array<SEntry, MAX_CLIENTS> m_aEntries{};
+	int m_EntryCount = 0;
+
+	void Add(int ClientId, int Count)
+	{
+		if(m_EntryCount < MAX_CLIENTS)
+			m_aEntries[m_EntryCount++] = {ClientId, Count};
+	}
+
+	int SortVisibleRows(int MaxRows)
+	{
+		const int Rows = std::min(m_EntryCount, std::clamp(MaxRows, 1, MAX_ROWS));
+		const auto RankedBefore = [](const SEntry &Left, const SEntry &Right) {
+			if(Left.m_Count != Right.m_Count)
+				return Left.m_Count > Right.m_Count;
+			return Left.m_ClientId < Right.m_ClientId;
+		};
+		// 只排列可见行，完整人数仍用于底部的更多队友提示。
+		if(Rows < m_EntryCount)
+			std::partial_sort(m_aEntries.begin(), m_aEntries.begin() + Rows, m_aEntries.begin() + m_EntryCount, RankedBefore);
+		else
+			std::sort(m_aEntries.begin(), m_aEntries.begin() + m_EntryCount, RankedBefore);
+		return Rows;
+	}
+};
+
 struct SScoreInfo
 {
 	SScoreInfo()
@@ -133,7 +167,7 @@ struct SScoreInfo
 
 class CHud : public CComponent
 {
-	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = 3;
+	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = SHudSwitchCountdownSelection::MAX_LINES;
 	float m_Width, m_Height;
 	CUIRect m_FrozenHudRect{};
 

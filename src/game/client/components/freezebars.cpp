@@ -100,28 +100,24 @@ void CFreezeBars::RenderFreezeBarPos(float x, const float y, const float Width, 
 		BeginningPieceProgress = Progress / EndProgressProportion;
 	}
 
-	// full
-	Graphics()->WrapClamp();
-	Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudFreezeBarFullLeft);
-	Graphics()->QuadsBegin();
-	Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
-	// Subset: top_l, top_m, btm_m, btm_l
-	Graphics()->QuadsSetSubsetFree(0, 0, RestPct + ProgPct * BeginningPieceProgress, 0, RestPct + ProgPct * BeginningPieceProgress, 1, 0, 1);
-	IGraphics::CQuadItem QuadFullBeginning(x, y, EndRestWidth + EndProgressWidth * BeginningPieceProgress, BarHeight);
-	Graphics()->QuadsDrawTL(&QuadFullBeginning, 1);
-	Graphics()->QuadsEnd();
+	IGraphics *pGraphics = Graphics();
+	const auto &Skin = GameClient()->m_HudSkin;
+	const auto DrawPiece = [&](IGraphics::CTextureHandle Texture, float Left, float PieceWidth, float U0, float U1) {
+		pGraphics->TextureSet(Texture);
+		pGraphics->QuadsBegin();
+		pGraphics->SetColor(1.f, 1.f, 1.f, Alpha);
+		pGraphics->QuadsSetSubsetFree(U0, 0, U1, 0, U1, 1, U0, 1);
+		const IGraphics::CQuadItem Quad(Left, y, PieceWidth, BarHeight);
+		pGraphics->QuadsDrawTL(&Quad, 1);
+		pGraphics->QuadsEnd();
+	};
 
-	// empty
+	pGraphics->WrapClamp();
+	DrawPiece(Skin.m_SpriteHudFreezeBarFullLeft, x, EndRestWidth + EndProgressWidth * BeginningPieceProgress, 0, RestPct + ProgPct * BeginningPieceProgress);
 	if(BeginningPieceProgress < 1.0f)
 	{
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudFreezeBarEmptyRight);
-		Graphics()->QuadsBegin();
-		Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
-		// Subset: top_m, top_l, btm_l, btm_m | it is mirrored on the horizontal axe and rotated 180 degrees
-		Graphics()->QuadsSetSubsetFree(ProgPct - ProgPct * BeginningPieceProgress, 0, 0, 0, 0, 1, ProgPct - ProgPct * BeginningPieceProgress, 1);
-		IGraphics::CQuadItem QuadEmptyBeginning(x + EndRestWidth + EndProgressWidth * BeginningPieceProgress, y, EndProgressWidth * (1.0f - BeginningPieceProgress), BarHeight);
-		Graphics()->QuadsDrawTL(&QuadEmptyBeginning, 1);
-		Graphics()->QuadsEnd();
+		DrawPiece(Skin.m_SpriteHudFreezeBarEmptyRight, x + EndRestWidth + EndProgressWidth * BeginningPieceProgress,
+			EndProgressWidth * (1.0f - BeginningPieceProgress), ProgPct - ProgPct * BeginningPieceProgress, 0);
 	}
 
 	// middle piece
@@ -140,49 +136,9 @@ void CFreezeBars::RenderFreezeBarPos(float x, const float y, const float Width, 
 		}
 	}
 
-	const float FullMiddleBarWidth = MiddleBarWidth * MiddlePieceProgress;
-	const float EmptyMiddleBarWidth = MiddleBarWidth - FullMiddleBarWidth;
-
-	// full freeze bar
-	Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudFreezeBarFull);
-	Graphics()->QuadsBegin();
-	Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
-	// select the middle portion of the sprite so we don't get edge bleeding
-	if(FullMiddleBarWidth <= EndWidth)
-	{
-		// prevent pixel puree, select only a small slice
-		// Subset: top_l, top_m, btm_m, btm_l
-		Graphics()->QuadsSetSubsetFree(0, 0, FullMiddleBarWidth / EndWidth, 0, FullMiddleBarWidth / EndWidth, 1, 0, 1);
-	}
-	else
-	{
-		// Subset: top_l, top_r, btm_r, btm_l
-		Graphics()->QuadsSetSubsetFree(0, 0, 1, 0, 1, 1, 0, 1);
-	}
-	IGraphics::CQuadItem QuadFull(x, y, FullMiddleBarWidth, BarHeight);
-	Graphics()->QuadsDrawTL(&QuadFull, 1);
-	Graphics()->QuadsEnd();
-
-	// empty freeze bar
-	Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudFreezeBarEmpty);
-	Graphics()->QuadsBegin();
-	Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
-	// select the middle portion of the sprite so we don't get edge bleeding
-	if(EmptyMiddleBarWidth <= EndWidth)
-	{
-		// prevent pixel puree, select only a small slice
-		// Subset: top_m, top_l, btm_l, btm_m | it is mirrored on the horizontal axe and rotated 180 degrees
-		Graphics()->QuadsSetSubsetFree(EmptyMiddleBarWidth / EndWidth, 0, 0, 0, 0, 1, EmptyMiddleBarWidth / EndWidth, 1);
-	}
-	else
-	{
-		// Subset: top_r, top_l, btm_l, btm_r | it is mirrored on the horizontal axe and rotated 180 degrees
-		Graphics()->QuadsSetSubsetFree(1, 0, 0, 0, 0, 1, 1, 1);
-	}
-
-	IGraphics::CQuadItem QuadEmpty(x + FullMiddleBarWidth, y, EmptyMiddleBarWidth, BarHeight);
-	Graphics()->QuadsDrawTL(&QuadEmpty, 1);
-	Graphics()->QuadsEnd();
+	DrawFreezeBarMiddle(x, MiddleBarWidth, EndWidth, MiddlePieceProgress, [&](bool Full, float Left, float PieceWidth, float U0, float U1) {
+		DrawPiece(Full ? Skin.m_SpriteHudFreezeBarFull : Skin.m_SpriteHudFreezeBarEmpty, Left, PieceWidth, U0, U1);
+	});
 
 	// end piece
 	x += MiddleBarWidth;
@@ -200,29 +156,14 @@ void CFreezeBars::RenderFreezeBarPos(float x, const float y, const float Width, 
 	}
 	if(EndingPieceProgress > 0.0f)
 	{
-		// full
-		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudFreezeBarFullLeft);
-		Graphics()->QuadsBegin();
-		Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
-		// Subset: top_r, top_m, btm_m, btm_r | it is mirrored on the horizontal axe and rotated 180 degrees
-		Graphics()->QuadsSetSubsetFree(1, 0, 1.0f - ProgPct * EndingPieceProgress, 0, 1.0f - ProgPct * EndingPieceProgress, 1, 1, 1);
-		IGraphics::CQuadItem QuadFullEnding(x, y, EndProgressWidth * EndingPieceProgress, BarHeight);
-		Graphics()->QuadsDrawTL(&QuadFullEnding, 1);
-		Graphics()->QuadsEnd();
+		DrawPiece(Skin.m_SpriteHudFreezeBarFullLeft, x, EndProgressWidth * EndingPieceProgress, 1, 1.0f - ProgPct * EndingPieceProgress);
 	}
-	// empty
-	Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudFreezeBarEmptyRight);
-	Graphics()->QuadsBegin();
-	Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
-	// Subset: top_m, top_r, btm_r, btm_m
-	Graphics()->QuadsSetSubsetFree(ProgPct - ProgPct * (1.0f - EndingPieceProgress), 0, 1, 0, 1, 1, ProgPct - ProgPct * (1.0f - EndingPieceProgress), 1);
-	IGraphics::CQuadItem QuadEmptyEnding(x + EndProgressWidth * EndingPieceProgress, y, EndProgressWidth * (1.0f - EndingPieceProgress) + EndRestWidth, BarHeight);
-	Graphics()->QuadsDrawTL(&QuadEmptyEnding, 1);
-	Graphics()->QuadsEnd();
+	DrawPiece(Skin.m_SpriteHudFreezeBarEmptyRight, x + EndProgressWidth * EndingPieceProgress,
+		EndProgressWidth * (1.0f - EndingPieceProgress) + EndRestWidth, ProgPct - ProgPct * (1.0f - EndingPieceProgress), 1);
 
-	Graphics()->QuadsSetSubset(0, 0, 1, 1);
-	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
-	Graphics()->WrapNormal();
+	pGraphics->QuadsSetSubset(0, 0, 1, 1);
+	pGraphics->SetColor(1.f, 1.f, 1.f, 1.f);
+	pGraphics->WrapNormal();
 }
 
 inline bool CFreezeBars::IsPlayerInfoAvailable(int ClientId) const

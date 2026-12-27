@@ -25,6 +25,7 @@ public:
 	CFlow();
 	int Sizeof() const override { return sizeof(*this); }
 
+	bool IsActive() const { return m_pCells != nullptr; }
 	vec2 Get(vec2 Pos);
 	void Add(vec2 Pos, vec2 Vel, float Size);
 	void Update();

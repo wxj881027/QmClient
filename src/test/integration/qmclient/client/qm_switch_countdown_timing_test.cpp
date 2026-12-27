@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 #include <test/support/prediction_collision_map.h>
 
+#include <array>
 #include <limits>
 
 namespace
@@ -46,12 +47,14 @@ TEST_F(QmSwitchCountdownTimingIntegration, NativeTimedTileKeepsItsFullDeadlineIn
 	const int64_t End = m_Tracker.m_aaEndTick[1][Number];
 	EXPECT_EQ(End, INT64_C(2147496398));
 	EXPECT_EQ(QmHudSwitchCountdownSecondsLeft(End, Now, 50), 256u);
-	const SHudSwitchCountdownEntry Entry{1, Number, 7, 1, Now, End, Now};
-	SHudSwitchCountdownEntry Selected{};
-	ASSERT_EQ(QmHudSelectLatestSwitchCountdowns(&Entry, 1, &Selected, 1), 1);
-	EXPECT_EQ(Selected.m_EndTick, End);
-	const SHudMediaIslandCountdownInput Input{EHudMediaIslandCountdownType::SWITCH, Number, Now, End, End - Now};
-	EXPECT_FLOAT_EQ(QmHudMediaIslandCountdownProgress(Input, Now), 1);
+	SHudSwitchCountdownSelection Selection;
+	Selection.AddFollow({1, Number, 7, 1, Now, End, Now});
+	ASSERT_EQ(Selection.m_Count, 1);
+	EXPECT_EQ(Selection.m_aEntries[0].m_EndTick, End);
+	std::array<SHudMediaIslandCountdownInput, 1> aInputs{};
+	ASSERT_EQ(QmHudAppendMediaIslandSwitches(m_Tracker, 1, Now, aInputs, 0), 1);
+	EXPECT_EQ(aInputs[0].m_EndTick, End);
+	EXPECT_FLOAT_EQ(aInputs[0].m_Progress, 1);
 }
 
 TEST_F(QmSwitchCountdownTimingIntegration, AcceptedExtremeSnapshotPositionIsRejectedBeforeNativeMapRounding)

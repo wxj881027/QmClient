@@ -508,41 +508,51 @@ struct SHudSwitchCountdownEntry
 	int m_CurrentTick = 0;
 };
 
-inline int QmHudSelectLatestSwitchCountdowns(
-	const SHudSwitchCountdownEntry *pEntries,
-	size_t EntryCount,
-	SHudSwitchCountdownEntry *pSelected,
-	size_t SelectedCapacity)
+struct SHudSwitchCountdownSelection
 {
-	if(pEntries == nullptr || pSelected == nullptr || SelectedCapacity == 0)
-		return 0;
+	static constexpr int MAX_LINES = 3;
+	std::array<SHudSwitchCountdownEntry, MAX_LINES> m_aEntries{};
+	int m_Count = 0;
 
-	const auto IsNewer = [](const SHudSwitchCountdownEntry &Left, const SHudSwitchCountdownEntry &Right) {
-		if(Left.m_TriggerTick != Right.m_TriggerTick)
-			return Left.m_TriggerTick > Right.m_TriggerTick;
-		if(Left.m_Team != Right.m_Team)
-			return Left.m_Team < Right.m_Team;
-		return Left.m_Number < Right.m_Number;
-	};
-
-	size_t SelectedCount = 0;
-	for(size_t i = 0; i < EntryCount; ++i)
+	void AddFollow(const SHudSwitchCountdownEntry &Entry)
 	{
-		const SHudSwitchCountdownEntry &Entry = pEntries[i];
-		if(Entry.m_ClientId < 0 || Entry.m_TriggerTick <= 0 || Entry.m_EndTick <= Entry.m_CurrentTick)
-			continue;
-
-		if(SelectedCount < SelectedCapacity)
-			pSelected[SelectedCount++] = Entry;
-		else if(IsNewer(Entry, pSelected[SelectedCount - 1]))
-			pSelected[SelectedCount - 1] = Entry;
-		else
-			continue;
-
-		std::stable_sort(pSelected, pSelected + SelectedCount, IsNewer);
+		if(Entry.m_ClientId >= 0)
+			Insert(Entry, false);
 	}
-	return static_cast<int>(SelectedCount);
-}
+
+	void AddIsland(int Team, int Number, int TriggerTick, int64_t EndTick, int CurrentTick)
+	{
+		Insert({Team, Number, -1, 0, TriggerTick, EndTick, CurrentTick}, true);
+	}
+
+private:
+	void Insert(const SHudSwitchCountdownEntry &Entry, bool Island)
+	{
+		if(Entry.m_TriggerTick <= 0 || Entry.m_EndTick <= Entry.m_CurrentTick)
+			return;
+
+		// 跟随 Tee 时同 tick 优先小队号、小开关号。灵动岛只显示一个队，取升序末尾的大开关号。
+		const auto IsNewer = [&](const SHudSwitchCountdownEntry &Other) {
+			if(Entry.m_TriggerTick != Other.m_TriggerTick)
+				return Entry.m_TriggerTick > Other.m_TriggerTick;
+			if(Entry.m_Team != Other.m_Team)
+				return Entry.m_Team < Other.m_Team;
+			return Island ? Entry.m_Number > Other.m_Number : Entry.m_Number < Other.m_Number;
+		};
+		int Position = m_Count;
+		while(Position > 0 && IsNewer(m_aEntries[Position - 1]))
+		{
+			if(Position < MAX_LINES)
+				m_aEntries[Position] = m_aEntries[Position - 1];
+			--Position;
+		}
+		if(Position < MAX_LINES)
+		{
+			m_aEntries[Position] = Entry;
+			m_Count = std::min(m_Count + 1, MAX_LINES);
+		}
+	}
+};
 
 inline int QmHudSwitchCountdownFollowSide(float TeeX, bool PetVisible, float PetX)
 {
@@ -1581,14 +1591,31 @@ inline float QmHudMediaIslandSatelliteWidth(int ItemCount, float Diameter, float
 	return Diameter * ItemCount + std::max(0, ItemCount - 1) * std::max(0.0f, ItemGap);
 }
 
-inline int QmHudMediaIslandVisibleSuffixStart(int ItemCount, int VisibleLimit)
-{
-	return std::max(0, ItemCount - std::max(0, VisibleLimit));
-}
-
 inline int QmHudMediaIslandSwitchInstanceId(int Team, int Number)
 {
 	return (Team << 8) | (Number & 0xff);
+}
+
+template<size_t N>
+inline int QmHudAppendMediaIslandSwitches(const SHudSwitchCountdownTracker &Tracker, int Team, int CurrentTick, std::array<SHudMediaIslandCountdownInput, N> &aInputs, int Count)
+{
+	if(Count < 0 || Count >= (int)N || !Tracker.TracksTeam(Team))
+		return Count;
+
+	SHudSwitchCountdownSelection Selection;
+	for(int Number = 1; Number < 256; ++Number)
+		Selection.AddIsland(Team, Number, Tracker.m_aaTouchTick[Team][Number], Tracker.m_aaEndTick[Team][Number], CurrentTick);
+
+	// 先选出最近三条，再按触发时间从早到晚填入交换请求剩余的位置。
+	for(int i = Selection.m_Count - 1; i >= 0 && Count < (int)N; --i)
+	{
+		const auto &Entry = Selection.m_aEntries[i];
+		auto &Input = aInputs[Count++];
+		Input = {EHudMediaIslandCountdownType::SWITCH, QmHudMediaIslandSwitchInstanceId(Team, Entry.m_Number),
+			Entry.m_TriggerTick, Entry.m_EndTick, Entry.m_EndTick - Entry.m_TriggerTick};
+		Input.m_Progress = QmHudMediaIslandCountdownProgress(Input, CurrentTick);
+	}
+	return Count;
 }
 
 namespace HudMediaIslandDetail

@@ -20,6 +20,8 @@
 
 CDamageInd::CDamageInd()
 {
+	// 多人同时冻结时，首波星星和同帧伤害指示共用这块存储。
+	m_vItems.reserve(MAX_ITEMS);
 	m_ExpandSize = 0.0f;
 	m_DamageIndQuadContainerIndex = -1;
 	std::fill_n(m_aLastFreezeBurst, MAX_CLIENTS, -1);
@@ -31,19 +33,6 @@ void CDamageInd::Create(vec2 Pos, vec2 Dir, float Alpha)
 		return;
 
 	m_vItems.emplace_back(CItem{Pos, -Dir, 0.75f, -random_angle(), ColorRGBA(1.0f, 1.0f, 1.0f, Alpha)});
-}
-
-vec2 CDamageInd::ItemPosition(const CItem &Item, const float Scale) const
-{
-	return mix(Item.m_Pos + Item.m_Dir * (75.0f * Scale), Item.m_Pos, std::clamp((Item.m_RemainingLife - 0.60f) / 0.15f, 0.0f, 1.0f));
-}
-
-void CDamageInd::DrawItem(const CItem &Item, const vec2 Pos, const float Scale, const float Alpha) const
-{
-	const float LifeAlpha = std::min(Item.m_RemainingLife / 0.1f, 1.0f);
-	Graphics()->SetColor(Item.m_Color.WithMultipliedAlpha(LifeAlpha * Alpha));
-	Graphics()->QuadsSetRotation(Item.m_StartAngle + Item.m_RemainingLife * 2.0f);
-	Graphics()->RenderQuadContainerAsSprite(m_DamageIndQuadContainerIndex, 0, Pos.x, Pos.y, Scale, Scale);
 }
 
 void CDamageInd::AppendFreezeStars(std::vector<CItem> &Items, const vec2 Pos, const int64_t BurstIndex, const int Amount, const int ClientId) const
@@ -86,11 +75,12 @@ void CDamageInd::OnRender()
 	if(g_Config.m_ClFreezeStars && !GameClient()->m_SuppressEvents && !GameClient()->ReplaySessionStatus().ViewMode())
 	{
 		const int TickSpeed = std::max(1, Client()->GameTickSpeed());
+		const int GameTick = Client()->GameTick(g_Config.m_ClDummy);
 		for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
 		{
 			const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
 			const CCharacterCore *pPracticeCore = nullptr;
-			int Tick = Client()->GameTick(g_Config.m_ClDummy);
+			int Tick = GameTick;
 			const bool InPractice = GameClient()->m_FastPractice.ResolvePracticeCharacterCore(ClientId, &pPracticeCore, Tick);
 			if(!InPractice && (!Character.m_Active || !Character.m_HasExtendedData))
 				continue;
@@ -130,16 +120,7 @@ void CDamageInd::OnRender()
 		m_aLastFreezeBurst[ClientId] = Burst;
 	}
 
-	for(const CItem &Item : m_vItems)
-	{
-		const vec2 Pos = ItemPosition(Item, 1.0f);
-		if(!ScreenRect.Inside(Pos))
-			continue;
-
-		const float Alpha = Item.m_FreezeStarClientId >= 0 ? aFreezeAlpha[Item.m_FreezeStarClientId] : 1.0f;
-		DrawItem(Item, Pos, 1.0f, Alpha);
-	}
-
+	m_Renderer.Draw(*Graphics(), m_DamageIndQuadContainerIndex, m_vItems, ScreenRect, aFreezeAlpha);
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
@@ -161,7 +142,10 @@ void CDamageInd::RenderFreezeStarsPreview(const vec2 Pos, const int64_t BurstInd
 	for(CItem &Item : Items)
 	{
 		Item.m_RemainingLife = RemainingLife;
-		DrawItem(Item, ItemPosition(Item, Scale), Scale, Alpha);
+		const vec2 StarPos = Item.Position(Scale);
+		Graphics()->SetColor(Item.RenderColor(Alpha));
+		Graphics()->QuadsSetRotation(Item.Rotation());
+		Graphics()->RenderQuadContainerAsSprite(m_DamageIndQuadContainerIndex, 0, StarPos.x, StarPos.y, Scale, Scale);
 	}
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
