@@ -18,8 +18,17 @@ TEST(QmTextSwap, ContentChangeKeepsPreviousTextForCrossfade)
 	EXPECT_TRUE(State.Update(2, "DYL"));
 	EXPECT_EQ(State.m_PreviousText, "gay");
 	EXPECT_EQ(State.m_CurrentText, "DYL");
+	EXPECT_EQ(State.m_ContentId, 2u);
+	EXPECT_EQ(State.m_PreviousContentId, 1u);
 	EXPECT_TRUE(State.m_Animating);
 	EXPECT_TRUE(State.m_PendingRestart);
+
+	// 过渡期间同一内容继续刷新，必须保留启动时的上一内容 ID，回显判断才能跨帧稳定。
+	EXPECT_FALSE(State.Update(2, "DYL"));
+	EXPECT_EQ(State.m_PreviousText, "gay");
+	EXPECT_EQ(State.m_ContentId, 2u);
+	EXPECT_EQ(State.m_PreviousContentId, 1u);
+	EXPECT_TRUE(State.m_Animating);
 }
 
 TEST(QmTextSwap, SameContentEditsInPlaceWithoutTransition)
@@ -51,6 +60,7 @@ TEST(QmTextSwap, ResetClearsEverything)
 	EXPECT_FALSE(State.m_Initialized);
 	EXPECT_FALSE(State.m_Animating);
 	EXPECT_EQ(State.m_ContentId, 0u);
+	EXPECT_EQ(State.m_PreviousContentId, 0u);
 	EXPECT_TRUE(State.m_CurrentText.empty());
 	EXPECT_TRUE(State.m_PreviousText.empty());
 }

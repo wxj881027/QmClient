@@ -512,6 +512,9 @@ namespace ui_widget
 		float m_TextOffsetY = 0.0f;
 		// 默认在空/非空切换（占位符 ↔ 输入文本）时淡入淡出；调用方自行管理换字过渡时关闭。
 		bool m_DefaultTextTransition = true;
+		// 非空文本的显示变体：内容不变而显示形态切换（如密码显隐）时改该值，
+		// 复用 qm_text_swap 让旧形态退场、新形态入场；0 表示默认非空状态。
+		uint64_t m_TextSwapVariant = 0;
 		// <0 保持单行输入框的默认胶囊半径；大号搜索条可显式传 PILL。
 		float m_ShellRadius = -1.0f;
 	};
@@ -532,7 +535,7 @@ namespace ui_widget
 	void ReadOnlyTextField(const IUiContext &Ctx, CLineInput *pInput, const CUIRect &Rect, const char *pPlaceholder = nullptr, float FontSize = ui_token::font::BODY);
 
 	// 密码输入框：统一封装「内容隐藏 + 尾部眼睛按钮 + 显隐状态」。
-	// 所有密码类输入框都走这里，显隐图标的外观与动画只在 UiForms 一处定义。
+	// 所有密码类输入框都走这里，显隐图标外观与显隐时的正文换字过渡只在 UiForms 一处定义。
 	struct SPasswordFieldOptions
 	{
 		const char *m_pPlaceholder = nullptr;

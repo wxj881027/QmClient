@@ -7640,6 +7640,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_background_controls_test.cpp
       src/test/integration/qmclient/ui/qm_vote_map_preview_test.cpp
       src/test/integration/qmclient/ui/qm_input_focus_glow_test.cpp
+      src/test/integration/qmclient/ui/qm_password_field_test.cpp
       src/test/integration/qmclient/ui/qm_navigation_selection_test.cpp
       src/test/integration/qmclient/ui/qm_listbox_row_spacing_test.cpp
       src/test/integration/qmclient/ui/qm_editor_text_input_test.cpp

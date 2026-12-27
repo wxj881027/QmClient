@@ -572,8 +572,8 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 
 ### 3.9 输入框（Input field）
 
-- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。开启 `m_FullPill` 时单行外壳取完整半高圆角并将右端动作槽收为同心内嵌正圆。输入框内部文本默认在占位符 ↔ 输入值切换时淡入淡出；同一非空状态逐字编辑原地更新，不逐键闪烁。
-- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputInlineActionRect`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；`SInputFieldOptions::m_FullPill` 取完整半高圆角，`m_ShellRadius` 给出显式圆角上限；默认文本过渡复用 `qm_text_swap` 与 `CLineInput::TextSwapState()`，调用方自定义换字时以 `m_DefaultTextTransition = false` 关闭；光晕 `ui_token::glow::*`。
+- 定义：单行输入是胶囊、多行保持方角；聚焦光晕由 token 推导，开关 `qm_ui_focus_glow` 只关光晕、不关焦点描边与文本焦点。开启 `m_FullPill` 时单行外壳取完整半高圆角并将右端动作槽收为同心内嵌正圆。输入框内部文本默认在占位符 ↔ 输入值切换时淡入淡出，密码框显隐切换时掩码 ↔ 明文按同一换字过渡双向切换；同一非空状态逐字编辑原地更新，不逐键闪烁。
+- 唯一实现：`ui_widget::InputField` / `ReadOnlyTextField` / `PasswordField` / `IntegerField`（`src/game/client/QmUi/UiForms.h`）、`ResolveInputFieldLayout`、`ResolveInputCapsuleRadius`、`ResolveInputInlineActionRect`、`ResolveInputFocusGlowLayers`、`ResolveInlineTrailingTextLayout`；`SInputFieldOptions::m_FullPill` 取完整半高圆角，`m_ShellRadius` 给出显式圆角上限；默认文本过渡复用 `qm_text_swap` 与 `CLineInput::TextSwapState()`，调用方自定义换字时以 `m_DefaultTextTransition = false` 关闭；密码显隐通过 `SInputFieldOptions::m_TextSwapVariant` 切换掩码/明文并回显旧文本；光晕 `ui_token::glow::*`。
 - 禁止的反面写法：直接用 `CLineInput` 自绘外壳；单行输入写成方角；聚焦描边跟随强调色之外的第四种颜色；给光晕再开一条颜色配置；用强调色不透明度冒充光晕开关；逐键触发文本切换动画；清空输入值时让旧文本瞬间消失。
 
 ### 3.9a 输入框同行动作（input actions row）

@@ -31,6 +31,7 @@ bool qm_text_swap::SState::Update(const uint64_t ContentId, const char *pText)
 		return false;
 	}
 
+	m_PreviousContentId = m_ContentId;
 	m_ContentId = ContentId;
 	m_PreviousText = std::move(m_CurrentText);
 	m_CurrentText = pSafeText;
@@ -52,6 +53,7 @@ void qm_text_swap::SState::Reset()
 	m_PreviousText.clear();
 	m_CurrentText.clear();
 	m_ContentId = 0;
+	m_PreviousContentId = 0;
 	m_Initialized = false;
 	m_Animating = false;
 	m_PendingRestart = false;

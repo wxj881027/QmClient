@@ -420,17 +420,23 @@ namespace ui_widget
 		pInput->SetEmptyText(Options.m_pPlaceholder != nullptr ? Options.m_pPlaceholder : (Search ? Localize("Search") : nullptr));
 		if(!Options.m_ProcessInput && !RenderOnly)
 			pInput->Deactivate();
-		// 输入框内部文本的默认显隐过渡：占位符 ↔ 输入值切换时旧文本淡出、新文本淡入；
-		// 同一非空状态下逐字编辑原地更新，不逐键闪烁。
+		// 输入框内部文本的默认显隐过渡：占位符 ↔ 输入值以及显示变体（如密码显隐）
+		// 切换时旧文本淡出、新文本淡入；同一非空状态下逐字编辑原地更新，不逐键闪烁。
 		qm_text_swap::SBinding TextSwap;
 		const bool InputEmpty = pInput->IsEmpty();
+		bool SwappedContentVariant = false;
 		if(Options.m_DefaultTextTransition && !Ctx.m_pUi->MeasurementOnly())
 		{
 			const char *pSwapText = pInput->GetDisplayedString();
 			if(InputEmpty && pInput->GetEmptyText() != nullptr)
 				pSwapText = pInput->GetEmptyText();
+			const uint64_t ContentId = InputEmpty ? 1ull : 2ull + Options.m_TextSwapVariant;
 			const uint64_t TextSwapKey = BuildUiAnimNodeKey(Ctx.m_ScopeHash ^ 0x494E5054u, reinterpret_cast<uint64_t>(pInput));
-			TextSwap = qm_text_swap::Resolve(Ctx, pInput->TextSwapState(), TextSwapKey, InputEmpty ? 1ull : 2ull, pSwapText, ui_token::motion::TEXT_SWAP);
+			TextSwap = qm_text_swap::Resolve(Ctx, pInput->TextSwapState(), TextSwapKey, ContentId, pSwapText, ui_token::motion::TEXT_SWAP);
+			// 只有两侧都是非空正文时才回显旧文本；占位符 ↔ 输入值保持既有处理，
+			// 密码显隐则在掩码与明文之间完成双向退场/入场。
+			const qm_text_swap::SState &SwapState = pInput->TextSwapState();
+			SwappedContentVariant = TextSwap.m_Active && !InputEmpty && SwapState.m_PreviousContentId > 1 && SwapState.m_ContentId > 1;
 		}
 
 		const ColorRGBA InputIconColor = ResolveUiSurfaceIconColor(PlateColor, Ctx.m_pUi->TextRender()->GetTextColor());
@@ -483,8 +489,9 @@ namespace ui_widget
 		// 确认与失焦统一由 DoEditBox 的路由热键处理，避免 IME 已消费的原始按键再次生效。
 		if(RenderOnly)
 			pInput->SetEmptyText(pPreviousPlaceholder);
-		// 清空时旧值仍在场：叠画一份淡出的旧文本；占位符淡入由 m_TextAlpha 承担。
-		if(TextSwap.m_Active && InputEmpty && !InlineTrailingText && TextSwap.m_pFromText != nullptr &&
+		// 清空时旧值仍在场、显隐切换时旧掩码/明文仍在场：叠画一份淡出的旧文本；
+		// 占位符淡入由 m_TextAlpha 承担。
+		if(TextSwap.m_Active && (InputEmpty || SwappedContentVariant) && !InlineTrailingText && TextSwap.m_pFromText != nullptr &&
 			!Ctx.m_pUi->MeasurementOnly() && !Ctx.m_pUi->DrawingSuppressed())
 		{
 			if(Options.m_Mode == EInputFieldMode::MULTILINE)
@@ -640,6 +647,8 @@ namespace ui_widget
 		FieldOptions.m_pTrailingActionId = &pState->m_Toggle;
 		FieldOptions.m_pTrailingActionIcon = pState->m_Visible ? FontIcons::FONT_ICON_EYE_SLASH : FontIcons::FONT_ICON_EYE;
 		FieldOptions.m_TrailingActionQmIcon = static_cast<int>(pState->m_Visible ? EQmIcon::EYE_OFF : EQmIcon::EYE);
+		// 显隐切换时改变非空文本变体，让掩码 ↔ 明文复用同一套换字过渡。
+		FieldOptions.m_TextSwapVariant = pState->m_Visible ? 1ull : 0ull;
 		FieldOptions.m_TrailingWidth = Options.m_TrailingWidth > 0.0f ? Options.m_TrailingWidth : std::max(Rect.h, 18.0f * std::max(Ctx.m_UiScale, 0.1f));
 		FieldOptions.m_Clearable = Options.m_Clearable;
 

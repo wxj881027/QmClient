@@ -12,6 +12,8 @@ namespace qm_text_swap
 		std::string m_PreviousText;
 		std::string m_CurrentText;
 		uint64_t m_ContentId = 0;
+		// 过渡启动时的上一内容 ID；同一过渡期间保持不变，供调用方判断换字两端是否都是正文。
+		uint64_t m_PreviousContentId = 0;
 		bool m_Initialized = false;
 		bool m_Animating = false;
 		bool m_PendingRestart = false;
