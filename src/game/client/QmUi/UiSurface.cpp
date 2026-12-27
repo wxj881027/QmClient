@@ -350,36 +350,52 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 		pGraphics->RenderRoundedRectSdf(SdfParams);
 		return true;
 	}
-	CUIRect Inner = Plan.m_Rect;
-	if(Plan.m_BorderWidth > 0.0f)
-		Inner.Margin(Plan.m_BorderWidth, &Inner);
 	const int Corners = ResolveRoundedSurfaceCorners(Params.m_Radius, Params.m_Corners);
 	const int Curve = g_Config.m_QmUiCornerCurve;
 	const float Smoothing = QmEffectiveCornerSmoothing();
 	const float Seam = QmEffectiveCapsuleSeam();
-	SRoundedSurfacePlan FillPlan = Plan;
-	if(Plan.m_BorderWidth > 0.0f)
+	const float Feather = Plan.m_PixelSize * ROUNDED_SURFACE_EDGE_FEATHER;
+	const float Half = Feather * 0.5f;
+	// 与实色无 SDF 路径同口径：填充/描边主体缩到边缘内半像素，外缘由居中过渡带补齐，
+	// 避免渐变回退路径继续沿用向外一像素羽化而在半透明表面留下亮边。
+	SRoundedSurfacePlan InnerPlan = Plan;
+	InnerPlan.m_Rect.x += Half;
+	InnerPlan.m_Rect.y += Half;
+	InnerPlan.m_Rect.w = std::max(0.0f, InnerPlan.m_Rect.w - Feather);
+	InnerPlan.m_Rect.h = std::max(0.0f, InnerPlan.m_Rect.h - Feather);
+	if(InnerPlan.m_Radius > 0.0f)
+		InnerPlan.m_CornerRadiusOffset -= Half;
+	const float OriginalBorder = Plan.m_BorderWidth;
+	InnerPlan.m_BorderWidth = OriginalBorder > 0.0f ? std::max(0.0f, OriginalBorder - Half) : 0.0f;
+	SRoundedSurfacePlan FillPlan = InnerPlan;
+	if(InnerPlan.m_BorderWidth > 0.0f)
 	{
-		FillPlan.m_Rect = Inner;
-		FillPlan.m_CornerRadiusOffset -= Plan.m_BorderWidth;
+		FillPlan.m_Rect.x += InnerPlan.m_BorderWidth;
+		FillPlan.m_Rect.y += InnerPlan.m_BorderWidth;
+		FillPlan.m_Rect.w = std::max(0.0f, FillPlan.m_Rect.w - 2.0f * InnerPlan.m_BorderWidth);
+		FillPlan.m_Rect.h = std::max(0.0f, FillPlan.m_Rect.h - 2.0f * InnerPlan.m_BorderWidth);
+		FillPlan.m_CornerRadiusOffset -= InnerPlan.m_BorderWidth;
+		FillPlan.m_BorderWidth = 0.0f;
 	}
+	const auto aPlanning = ResolveRoundedSurfaceOutline(Plan, Corners, Curve, Smoothing, Seam);
 	const auto aFill = ResolveRoundedSurfaceOutline(FillPlan, Corners, Curve, Smoothing, Seam);
-	const auto aOuter = ResolveRoundedSurfaceOutline(Plan, Corners, Curve, Smoothing, Seam);
+	const auto aOuter = ResolveRoundedSurfaceOutline(InnerPlan, Corners, Curve, Smoothing, Seam);
 	const auto aInner = ResolveRoundedSurfaceOutline(FillPlan, Corners, Curve, Smoothing, Seam);
-	SRoundedSurfacePlan FringePlan = Plan;
-	FringePlan.m_Rect.x -= Plan.m_PixelSize;
-	FringePlan.m_Rect.y -= Plan.m_PixelSize;
-	FringePlan.m_Rect.w += 2.0f * Plan.m_PixelSize;
-	FringePlan.m_Rect.h += 2.0f * Plan.m_PixelSize;
-	FringePlan.m_CornerRadiusOffset += Plan.m_PixelSize;
+	SRoundedSurfacePlan FringePlan = InnerPlan;
+	FringePlan.m_Rect.x -= Feather;
+	FringePlan.m_Rect.y -= Feather;
+	FringePlan.m_Rect.w += 2.0f * Feather;
+	FringePlan.m_Rect.h += 2.0f * Feather;
+	FringePlan.m_CornerRadiusOffset += Feather;
 	const auto aFringe = ResolveRoundedSurfaceOutline(FringePlan, Corners, Curve, Smoothing, Seam);
 	const vec2 Center = FillPlan.m_Rect.Center();
+	const CUIRect GradientRect = OriginalBorder > 0.0f ? FillPlan.m_Rect : Plan.m_Rect;
 	const auto DrawQuad = [&](vec2 TopLeft, vec2 TopRight, vec2 BottomLeft, vec2 BottomRight, bool FadeTop = false, bool FadeBottom = false) {
 		const std::array<vec2, 4> aPoints = {TopLeft, TopRight, BottomLeft, BottomRight};
 		std::array<IGraphics::CColorVertex, 4> aColors;
 		for(int i = 0; i < 4; ++i)
 		{
-			ColorRGBA Color = Gradient.Sample((aPoints[i] - FillPlan.m_Rect.TopLeft()) / FillPlan.m_Rect.Size());
+			ColorRGBA Color = Gradient.Sample((aPoints[i] - GradientRect.TopLeft()) / GradientRect.Size());
 			Color.a *= Alpha;
 			if((FadeTop && i < 2) || (FadeBottom && i >= 2))
 				Color.a = 0.0f;
@@ -396,7 +412,7 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 		const size_t Next = (i + 1) % aFill.size();
 		DrawQuad(Center, Center, aFill[i], aFill[Next]);
 	}
-	if(Plan.m_BorderWidth > 0.0f)
+	if(InnerPlan.m_BorderWidth > 0.0f)
 	{
 		pGraphics->SetColor(Border);
 		std::array<IGraphics::CFreeformItem, ROUNDED_SURFACE_OUTLINE_POINTS> aBorder{};
@@ -411,15 +427,15 @@ bool DrawRoundedGradientSurface(IGraphics *pGraphics, const CUIRect &Rect, const
 	const auto SampleEdge = [&](vec2 Point) {
 		if(Plan.m_BorderWidth > 0.0f)
 			return Border;
-		if(!(Plan.m_Rect.w > 0.0f && Plan.m_Rect.h > 0.0f))
+		if(!(GradientRect.w > 0.0f && GradientRect.h > 0.0f))
 			return ui_token::color::COLOR_TRANSPARENT;
-		return Gradient.Sample((Point - Plan.m_Rect.TopLeft()) / Plan.m_Rect.Size()).WithMultipliedAlpha(Alpha);
+		return Gradient.Sample((Point - GradientRect.TopLeft()) / GradientRect.Size()).WithMultipliedAlpha(Alpha);
 	};
-	ColorRGBA Edge = SampleEdge(aOuter.front());
+	ColorRGBA Edge = SampleEdge(aPlanning.front());
 	for(size_t i = 0; i < aOuter.size(); ++i)
 	{
 		const size_t Next = (i + 1) % aOuter.size();
-		const ColorRGBA NextEdge = SampleEdge(aOuter[Next]);
+		const ColorRGBA NextEdge = SampleEdge(aPlanning[Next]);
 		const IGraphics::CColorVertex aColors[] = {
 			{0, Edge.WithAlpha(0.0f)}, {1, NextEdge.WithAlpha(0.0f)}, {2, Edge}, {3, NextEdge}};
 		pGraphics->SetColorVertex(aColors, std::size(aColors));

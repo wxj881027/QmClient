@@ -760,10 +760,11 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 
 	const float Radius = ui_token::radius::BASE;
 	const float PixelSize = Ui()->PixelSize();
-	// 目标按整屏幕像素取整，并记录与布局 Rect 等大的像素尺寸；绘制时贴齐屏幕像素网格，
-	// 滚动页面时墙体纹理不再因亚像素采样而抖动，空隙由公共底板兜住。
-	const int Width = std::clamp((int)std::ceil(Rect.w / PixelSize), 1, 4096);
-	const int Height = std::clamp((int)std::ceil(Rect.h / PixelSize), 1, 2160);
+	const SRoundedRectGeometry Geometry = ResolveRoundedRectGeometry(Rect.x, Rect.y, Rect.w, Rect.h, Radius, PixelSize);
+	// 目标按贴回几何的像素尺寸建立，保证水平/垂直方向都是 1:1 纹素映射；
+	// 不能再用 ceil(Rect/PixelSize)，否则贴回宽度与目标像素数差 1 时整张预览被重采样并在滚动时抖动。
+	const int Width = std::clamp((int)std::lround(Geometry.m_W / PixelSize), 1, 4096);
+	const int Height = std::clamp((int)std::lround(Geometry.m_H / PixelSize), 1, 2160);
 	if(Graphics()->IsRenderTargetSupported() && (!m_TeeDrownTarget.IsValid() || Width != m_TeeDrownTargetWidth || Height != m_TeeDrownTargetHeight))
 	{
 		if(m_TeeDrownTarget.IsValid())
@@ -776,7 +777,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	// 透明处直接透出公共底板；滚动时不会在墙体与背景之间露出断层。
 	const bool Offscreen = Graphics()->BeginRenderTarget(m_TeeDrownTarget, ui_token::color::COLOR_TRANSPARENT);
 	if(Offscreen)
-		Graphics()->MapScreen(Rect.x, Rect.y, Rect.x + Rect.w, Rect.y + Rect.h);
+		Graphics()->MapScreen(Geometry.m_X, Geometry.m_Y, Geometry.m_X + Geometry.m_W, Geometry.m_Y + Geometry.m_H);
 
 	auto &MapImages = GameClient()->m_MapImages;
 	IGraphics::CTextureHandle SolidTexture, WaterTexture;
@@ -1029,8 +1030,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		return;
 	}
 	Graphics()->EndRenderTarget();
-	// 与预览底板共用同一份像素对齐几何，避免 target floor/ceil 与底板 round 相差最多 1px。
-	const SRoundedRectGeometry Geometry = ResolveRoundedRectGeometry(Rect.x, Rect.y, Rect.w, Rect.h, Radius, PixelSize);
+	// 与预览底板共用同一份像素对齐几何，贴回尺寸与目标像素数严格 1:1。
 	IGraphics::SRenderTargetDrawParams Draw;
 	Draw.m_X = Geometry.m_X;
 	Draw.m_Y = Geometry.m_Y;

@@ -35,6 +35,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cinttypes>
 #include <cmath>
 #include <limits>
@@ -151,13 +152,17 @@ static float QmCapsuleSeamSdf(vec2 Point, vec2 HalfSize, float Radius, float Sea
 	return QmSilkyCapsuleSdf(Point, HalfSize, Radius);
 }
 
+static constexpr int CAPSULE_SEAM_MAX_CONTOUR_POINTS = 68;
+
 // 采样胶囊上半象限轮廓（从顶边中点到最右端），再镜像成完整闭合轮廓。
-static void QmBuildCapsuleSeamContour(vec2 HalfSize, float Radius, float Seam, bool Horizontal, std::vector<vec2> &Contour)
+// 固定容量栈数组：调用点在 RenderGaussianBlur 热路径，不能每次分配 vector。
+static int QmBuildCapsuleSeamContour(vec2 HalfSize, float Radius, float Seam, bool Horizontal, std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> &Contour)
 {
 	const float LongHalf = Horizontal ? HalfSize.x : HalfSize.y;
 	const float Center = LongHalf - Radius;
-	std::vector<vec2> Quarter;
-	Quarter.push_back(vec2(0.0f, Radius));
+	std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Half{};
+	int QuarterCount = 0;
+	Half[QuarterCount++] = vec2(0.0f, Radius);
 	constexpr int SHOULDER_STEPS = 8;
 	constexpr int CAP_STEPS = 8;
 	const float Pi = 3.14159265358979323846f;
@@ -172,11 +177,11 @@ static void QmBuildCapsuleSeamContour(vec2 HalfSize, float Radius, float Seam, b
 		if(A <= 0.001f)
 		{
 			if(Center > 0.001f)
-				Quarter.push_back(vec2(Center, Radius));
+				Half[QuarterCount++] = vec2(Center, Radius);
 			for(int i = 1; i <= CAP_STEPS; ++i)
 			{
 				const float Angle = (float)i / (float)CAP_STEPS * Pi * 0.5f;
-				Quarter.push_back(vec2(Center + Radius * std::sin(Angle), Radius * std::cos(Angle)));
+				Half[QuarterCount++] = vec2(Center + Radius * std::sin(Angle), Radius * std::cos(Angle));
 			}
 		}
 		else
@@ -190,17 +195,17 @@ static void QmBuildCapsuleSeamContour(vec2 HalfSize, float Radius, float Seam, b
 			const vec2 P3(CapX, CapY);
 			const vec2 P2 = P3 - vec2(std::cos(Phi), -std::sin(Phi)) * (HandleCap * A * Radius);
 			if(P0.x > 0.001f)
-				Quarter.push_back(P0);
+				Half[QuarterCount++] = P0;
 			for(int i = 1; i <= SHOULDER_STEPS; ++i)
 			{
 				const float U = (float)i / (float)SHOULDER_STEPS;
 				const float V = 1.0f - U;
-				Quarter.push_back(P0 * (V * V * V) + P1 * (3.0f * V * V * U) + P2 * (3.0f * V * U * U) + P3 * (U * U * U));
+				Half[QuarterCount++] = P0 * (V * V * V) + P1 * (3.0f * V * V * U) + P2 * (3.0f * V * U * U) + P3 * (U * U * U);
 			}
 			for(int i = 1; i <= CAP_STEPS; ++i)
 			{
 				const float Beta = Phi + (float)i / (float)CAP_STEPS * (Pi * 0.5f - Phi);
-				Quarter.push_back(vec2(Center + Radius * std::sin(Beta), Radius * std::cos(Beta)));
+				Half[QuarterCount++] = vec2(Center + Radius * std::sin(Beta), Radius * std::cos(Beta));
 			}
 		}
 	}
@@ -212,32 +217,30 @@ static void QmBuildCapsuleSeamContour(vec2 HalfSize, float Radius, float Seam, b
 		const float Junction = LongHalf - Radius * (1.0f - 0.30901699f);
 		const float Start = Junction - Radius * Span;
 		if(Start > 0.001f)
-			Quarter.push_back(vec2(Start, Radius));
+			Half[QuarterCount++] = vec2(Start, Radius);
 		for(int i = 1; i <= SHOULDER_STEPS; ++i)
 		{
 			const float U = (float)i / (float)SHOULDER_STEPS;
-			Quarter.push_back(vec2(Start + U * (Junction - Start), Radius * (1.0f - Drop * std::pow(U, Power))));
+			Half[QuarterCount++] = vec2(Start + U * (Junction - Start), Radius * (1.0f - Drop * std::pow(U, Power)));
 		}
 		const float Alpha0 = std::acos(0.30901699f);
 		for(int i = 1; i <= CAP_STEPS; ++i)
 		{
 			const float Alpha = (1.0f - (float)i / (float)CAP_STEPS) * Alpha0;
-			Quarter.push_back(vec2(Center + Radius * std::cos(Alpha), Radius * std::sin(Alpha)));
+			Half[QuarterCount++] = vec2(Center + Radius * std::cos(Alpha), Radius * std::sin(Alpha));
 		}
 	}
-	std::vector<vec2> Half;
-	Half.reserve(Quarter.size() * 2 - 1);
-	Half.insert(Half.end(), Quarter.begin(), Quarter.end());
-	for(int i = (int)Quarter.size() - 2; i >= 0; --i)
-		Half.push_back(vec2(Quarter[(size_t)i].x, -Quarter[(size_t)i].y));
-	Contour.clear();
-	Contour.reserve(Half.size() * 2 - 2);
-	Contour.insert(Contour.end(), Half.begin(), Half.end());
-	for(int i = (int)Half.size() - 2; i >= 1; --i)
-		Contour.push_back(vec2(-Half[(size_t)i].x, Half[(size_t)i].y));
-	auto MapPoint = [Horizontal](const vec2 &AC) { return Horizontal ? vec2(AC.x, AC.y) : vec2(AC.y, AC.x); };
-	for(vec2 &Point : Contour)
-		Point = MapPoint(Point);
+	// 先沿 x 轴镜像出上半轮廓，再沿 y 轴镜像成整圈。
+	int HalfCount = QuarterCount;
+	for(int i = QuarterCount - 2; i >= 0; --i)
+		Half[HalfCount++] = vec2(Half[i].x, -Half[i].y);
+	const auto MapPoint = [Horizontal](const vec2 &AC) { return Horizontal ? vec2(AC.x, AC.y) : vec2(AC.y, AC.x); };
+	int Count = 0;
+	for(int i = 0; i < HalfCount; ++i)
+		Contour[Count++] = MapPoint(Half[i]);
+	for(int i = HalfCount - 2; i >= 1; --i)
+		Contour[Count++] = MapPoint(vec2(-Half[i].x, Half[i].y));
+	return Count;
 }
 
 #if defined(CONF_PLATFORM_MACOS)
@@ -1276,26 +1279,27 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 
 	const float CapsuleMinHalf = std::min(Params.m_W, Params.m_H) * 0.5f;
 	const bool SeamCapsule = Params.m_CornerSeam > 0.001f && Inset >= CapsuleMinHalf * 0.9f &&
-				 std::max(Params.m_W, Params.m_H) > CapsuleMinHalf * 1.2f;
-	const bool SeamContourFeather = Params.m_EdgeFeather > 0.0f && Params.m_Corners == CORNER_ALL && Inset > 0.0f &&
-					SeamCapsule && !Projected && Params.m_TopShade <= 0.0f;
-	if(SeamContourFeather)
+				 std::max(Params.m_W, Params.m_H) * 0.5f > CapsuleMinHalf * 1.2f;
+	const bool SeamContour = Params.m_Corners == CORNER_ALL && Inset > 0.0f && SeamCapsule;
+	if(SeamContour)
 	{
-		// 丝滑/苹果胶囊的肩部与正圆端头不同，模糊掩码必须沿同一轮廓展开；
+		// 丝滑/苹果胶囊的肩部与正圆端头不同，掩码必须沿同一轮廓展开；
 		// 采样 SDF 边界并按外法线生成居中/内向羽化环带，避免端头肩部漏出模糊。
+		// 投影与顶部渐变也走这条路径，轮廓顶点本身由 AddVertices 做投影/明暗插值。
 		const float MinDim = std::min(Params.m_W, Params.m_H);
-		const float Edge = Params.m_EdgeFeatherCentered ? std::min({Params.m_EdgeFeather, Inset * 2.0f, MinDim}) : std::min(Params.m_EdgeFeather, Inset);
+		const float Edge = Params.m_EdgeFeather > 0.0f ? (Params.m_EdgeFeatherCentered ? std::min({Params.m_EdgeFeather, Inset * 2.0f, MinDim}) : std::min(Params.m_EdgeFeather, Inset)) : 0.0f;
 		const float Outset = Params.m_EdgeFeatherCentered ? Edge * 0.5f : 0.0f;
 		const float InsetAmount = Edge - Outset;
 		const vec2 HalfSize(Params.m_W * 0.5f, Params.m_H * 0.5f);
 		const bool Horizontal = Params.m_W >= Params.m_H;
-		std::vector<vec2> Contour;
-		QmBuildCapsuleSeamContour(HalfSize, Inset, Params.m_CornerSeam, Horizontal, Contour);
+		std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Contour{};
+		std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Outer{};
+		std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Inner{};
+		const int ContourCount = QmBuildCapsuleSeamContour(HalfSize, Inset, Params.m_CornerSeam, Horizontal, Contour);
 		const vec2 WorldCenter(Params.m_X + HalfSize.x, Params.m_Y + HalfSize.y);
 		const float Eps = std::max(0.001f, Inset * 0.001f);
 		const auto SdfAt = [&](const vec2 &Point) { return QmCapsuleSeamSdf(Point, HalfSize, Inset, Params.m_CornerSeam); };
-		std::vector<vec2> Outer(Contour.size()), Inner(Contour.size());
-		for(size_t i = 0; i < Contour.size(); ++i)
+		for(int i = 0; i < ContourCount; ++i)
 		{
 			const vec2 Point = Contour[i];
 			const float GX = (SdfAt(Point + vec2(Eps, 0.0f)) - SdfAt(Point - vec2(Eps, 0.0f))) / (2.0f * Eps);
@@ -1310,10 +1314,11 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			Outer[i] = WorldPoint + Normal * Outset;
 			Inner[i] = WorldPoint - Normal * InsetAmount;
 		}
-		for(size_t i = 0; i < Contour.size(); ++i)
+		for(int i = 0; i < ContourCount; ++i)
 		{
-			const size_t Next = (i + 1) % Contour.size();
-			AddVertices(Outer[i], Outer[Next], Inner[Next], Inner[i], 3u);
+			const int Next = (i + 1) % ContourCount;
+			if(Edge > 0.0f)
+				AddVertices(Outer[i], Outer[Next], Inner[Next], Inner[i], 3u);
 			AddVertices(WorldCenter, Inner[i], Inner[Next], WorldCenter, 0u);
 		}
 	}

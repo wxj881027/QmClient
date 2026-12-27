@@ -92,15 +92,22 @@ namespace qm_finish_summary
 		Graphics.WrapClamp();
 		Graphics.TextureSet(Texture);
 		Graphics.QuadsBegin();
+		const auto VerticalAlpha = [&](float Y) {
+			const float Top = std::clamp(Y / Feather, 0.0f, 1.0f);
+			const float Bottom = std::clamp((Rect.h + Feather - Y) / Feather, 0.0f, 1.0f);
+			return std::min(Top, Bottom);
+		};
 		const auto DrawStrip = [&](float LeftTop, float RightTop, float LeftBottom, float RightBottom, float Top, float Bottom, float LeftAlpha, float RightAlpha) {
 			const std::array<vec2, 4> aPoints = {vec2(LeftTop, Top), vec2(RightTop, Top), vec2(LeftBottom, Bottom), vec2(RightBottom, Bottom)};
 			std::array<vec2, 4> aUV;
 			for(size_t i = 0; i < aUV.size(); ++i)
 				aUV[i] = CoverUV(aPoints[i] - vec2(Half, Half), Rect.w, Rect.h);
 			Graphics.QuadsSetSubsetFree(aUV[0].x, aUV[0].y, aUV[1].x, aUV[1].y, aUV[2].x, aUV[2].y, aUV[3].x, aUV[3].y);
+			const float TopAlpha = VerticalAlpha(Top);
+			const float BottomAlpha = VerticalAlpha(Bottom);
 			const IGraphics::CColorVertex aColors[] = {
-				{0, 1, 1, 1, LeftAlpha}, {1, 1, 1, 1, RightAlpha},
-				{2, 1, 1, 1, LeftAlpha}, {3, 1, 1, 1, RightAlpha}};
+				{0, 1, 1, 1, LeftAlpha * TopAlpha}, {1, 1, 1, 1, RightAlpha * TopAlpha},
+				{2, 1, 1, 1, LeftAlpha * BottomAlpha}, {3, 1, 1, 1, RightAlpha * BottomAlpha}};
 			Graphics.SetColorVertex(aColors, std::size(aColors));
 			const IGraphics::CFreeformItem Quad(Rect.TopLeft() + aPoints[0] - vec2(Half, Half), Rect.TopLeft() + aPoints[1] - vec2(Half, Half),
 				Rect.TopLeft() + aPoints[2] - vec2(Half, Half), Rect.TopLeft() + aPoints[3] - vec2(Half, Half));
