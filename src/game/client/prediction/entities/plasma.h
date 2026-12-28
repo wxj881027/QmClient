@@ -9,6 +9,7 @@
 
 class CPlasma : public CEntity
 {
+	friend class CGameWorld;
 	vec2 m_Core;
 	bool m_Freeze;
 	bool m_Explosive;

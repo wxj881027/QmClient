@@ -28,6 +28,7 @@
 #include <game/client/prediction/entities/plasma.h>
 #include <game/client/prediction/entities/practice_light.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/practice_guns.h>
 #include <game/client/projectile_data.h>
 #include <game/mapitems.h>
 
@@ -653,13 +654,9 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 	const bool UsePredicted = Sources.m_Shots == EItemWorld::PREDICTED;
 	const bool IsSuper = GameClient()->IsLocalCharSuper();
 	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
-	const int Ticks = Tick % Client()->GameTickSpeed();
-	const bool BlinkingPickup = (Ticks % 22) < 4;
-	const bool BlinkingProj = (Ticks % 20) < 2;
-	const bool BlinkingLight = (Ticks % 6) < 2;
+	const auto Phase = SQmItemPhase::Resolve(Tick, Client()->GameTickSpeed());
 	const int PlayableSwitcherTeam = GameClient()->SwitchStateTeam();
-	const int GunStartTick = (Tick / 7) * 7;
-	const int DraggerStartTick = std::max(GunStartTick, Tick - 4);
+	const int DraggerStartTick = std::max(Phase.m_GunStartTick, Tick - 4);
 	const auto &aPlayableSwitchers = GameClient()->PlayableSwitchers();
 	const auto InactiveSwitch = [&](int Number) {
 		return !IsSuper && Number > 0 && static_cast<size_t>(Number) < aPlayableSwitchers.size() && !aPlayableSwitchers[Number].m_aStatus[PlayableSwitcherTeam];
@@ -710,7 +707,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 	// 预测读上一 tick 值帧，旁观停下时直接读练习分支。两种来源共用当前视图的开关与裁剪。
 	const auto &Previous = GameClient()->m_PreviousPrediction;
 	const auto DrawProjectile = [&](const CProjectileData &Data, int Id) {
-		if(!InactiveSwitch(Data.m_SwitchNumber) || !(Data.m_Explosive ? BlinkingLight : BlinkingProj))
+		if(!InactiveSwitch(Data.m_SwitchNumber) || !(Data.m_Explosive ? Phase.m_BlinkingLight : Phase.m_BlinkingProj))
 			RenderProjectile(Sprites, &Data, Id, ScreenRectProjectile);
 	};
 	const auto DrawLaser = [&](const CLaserData &Data) {
@@ -741,7 +738,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 	{
 		for(const auto &Pickup : Previous.Pickups())
 		{
-			if(InactiveSwitch(Pickup.m_SwitchNumber) && BlinkingPickup)
+			if(InactiveSwitch(Pickup.m_SwitchNumber) && Phase.m_BlinkingPickup)
 				continue;
 			RenderPickup(Sprites, &Pickup.m_Previous, &Pickup.m_Current, true, Pickup.m_Flags);
 		}
@@ -751,7 +748,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 		CGameWorld::CEntityIterator PickupIterator(pPracticeWorld, CGameWorld::ENTTYPE_PICKUP);
 		while(auto *pPickup = static_cast<CPickup *>(PickupIterator.Next()))
 		{
-			if(pPickup->m_Layer == LAYER_SWITCH && InactiveSwitch(pPickup->m_Number) && BlinkingPickup)
+			if(pPickup->m_Layer == LAYER_SWITCH && InactiveSwitch(pPickup->m_Number) && Phase.m_BlinkingPickup)
 				continue;
 			CNetObj_Pickup Data{};
 			if(pPickup->FillInfo(&Data) && ScreenRectPickup.Inside(vec2(Data.m_X, Data.m_Y)))
@@ -817,6 +814,16 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 					if(IsLaserInside(Data))
 						RenderLaser(Sprites, &Data, true, Alpha, ViewTick);
 				}
+
+				// 炮弹后生成，位于服务端激光链首。发射器随后绘制，即使停止发射也保留炮位。
+				const auto PracticePhase = SQmItemPhase::Resolve(pWorld->GameTick(), pWorld->GameTickSpeed());
+				pWorld->m_PracticeGuns.ForEachVisible(ScreenRectLaser.m_TopLeft, ScreenRectLaser.m_BottomRight, [&](const CPracticeGuns::SView &Gun) {
+					if(PracticePhase.m_BlinkingPickup && InactiveSwitch(Gun.m_Number))
+						return;
+					const CLaserData Data = Gun.RenderData(PracticePhase.m_GunStartTick);
+					if(Data.HasValidPositions())
+						RenderLaser(Sprites, &Data, true, Alpha, ViewTick);
+				});
 			}
 			// 影子机关炮只存在于查看模式；等离子球按回放播放头推进，不进入主世界物理。
 			if(IsViewWorld)
@@ -864,7 +871,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 				if(!Data.HasValidStart())
 					continue;
 				const bool Inactive = InactiveSwitch(Data.m_SwitchNumber);
-				if(Inactive && (Data.m_Explosive ? BlinkingLight : BlinkingProj))
+				if(Inactive && (Data.m_Explosive ? Phase.m_BlinkingLight : Phase.m_BlinkingProj))
 					continue;
 				if(UsePredicted)
 				{
@@ -892,7 +899,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 					continue;
 				const bool Inactive = InactiveSwitch(Data.m_SwitchNumber);
 
-				if(Inactive && BlinkingPickup)
+				if(Inactive && Phase.m_BlinkingPickup)
 					continue;
 				if(!ScreenRectPickup.Inside(Data.m_Pos))
 					continue;
@@ -928,17 +935,17 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 				int EntStartTick = -1;
 				if(Data.m_Type == LASERTYPE_FREEZE)
 				{
-					IsEntBlink = BlinkingLight;
+					IsEntBlink = Phase.m_BlinkingLight;
 					EntStartTick = DraggerStartTick;
 				}
 				else if(Data.m_Type == LASERTYPE_GUN)
 				{
-					IsEntBlink = BlinkingPickup;
-					EntStartTick = GunStartTick;
+					IsEntBlink = Phase.m_BlinkingPickup;
+					EntStartTick = Phase.m_GunStartTick;
 				}
 				else if(Data.m_Type == LASERTYPE_DRAGGER)
 				{
-					IsEntBlink = BlinkingPickup;
+					IsEntBlink = Phase.m_BlinkingPickup;
 					EntStartTick = DraggerStartTick;
 				}
 				else if(Data.m_Type == LASERTYPE_DOOR)
@@ -952,7 +959,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 				}
 				else
 				{
-					IsEntBlink = BlinkingPickup;
+					IsEntBlink = Phase.m_BlinkingPickup;
 					EntStartTick = Tick;
 				}
 

@@ -18,6 +18,7 @@ namespace qm_map_mechanisms
 		int m_Type;
 		int m_SwitchNumber;
 		bool m_Used = false;
+		int m_Subtype = -1;
 	};
 
 	// 从地图图层重建门、拖拉、静态激光等机关实体。

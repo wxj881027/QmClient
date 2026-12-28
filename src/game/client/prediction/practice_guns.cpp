@@ -18,7 +18,7 @@ void CPracticeGuns::Reset(const SPracticeGunSettings &Settings)
 	m_vNext.clear();
 }
 
-void CPracticeGuns::Add(const CCollision &Collision, vec2 Position, int SwitchNumber, int Subtype)
+void CPracticeGuns::Add(vec2 Position, int SwitchNumber, int Subtype, vec2 Velocity)
 {
 	auto &pLayout = m_State.m_pLayout;
 	if(!pLayout)
@@ -28,8 +28,7 @@ void CPracticeGuns::Add(const CCollision &Collision, vec2 Position, int SwitchNu
 
 	// 静止炮位不会自行进入移动格。只有起点在移动格的炮需要独立的位置和速度。
 	int Mover = -1;
-	vec2 Velocity(0, 0);
-	if(Collision.MoverSpeed(Position.x, Position.y, &Velocity))
+	if(Velocity != vec2(0, 0))
 	{
 		auto &pMovers = m_State.m_pMovers;
 		if(!pMovers)
@@ -37,7 +36,7 @@ void CPracticeGuns::Add(const CCollision &Collision, vec2 Position, int SwitchNu
 		else if(pMovers.use_count() != 1)
 			pMovers = std::make_shared<std::vector<SMover>>(*pMovers);
 		Mover = static_cast<int>(pMovers->size());
-		pMovers->push_back({Position, vec2(0, 0)});
+		pMovers->push_back({Position, Velocity});
 	}
 	if(pLayout->m_vGuns.size() % BLOCK_SIZE == 0)
 		pLayout->m_vBlocks.push_back({Position, Position, false});
@@ -48,6 +47,25 @@ void CPracticeGuns::Add(const CCollision &Collision, vec2 Position, int SwitchNu
 	Block.m_Max.x = std::max(Block.m_Max.x, Position.x);
 	Block.m_Max.y = std::max(Block.m_Max.y, Position.y);
 	pLayout->m_vGuns.push_back({Position, SwitchNumber, Subtype, Mover});
+}
+
+void CPracticeGuns::RebindCooldowns(SPracticeGunParticipants Previous, SPracticeGunParticipants Next) noexcept
+{
+	// 所有键从同一组旧 ID 映射，互换 ID 时不会把已经写入的新键再迁移一次。
+	size_t Write = 0;
+	for(auto Entry : m_vCooldowns)
+	{
+		if(Entry.m_Key >= MAX_CLIENTS)
+		{
+			const int Id = Previous.Rebind(Entry.m_Key - MAX_CLIENTS, Next);
+			if(Id < 0)
+				continue;
+			Entry.m_Key = MAX_CLIENTS + Id;
+		}
+		m_vCooldowns[Write++] = Entry;
+	}
+	m_vCooldowns.resize(Write);
+	m_vNext.clear();
 }
 
 bool CPracticeGuns::ShiftTicks(int64_t Delta, QmTickShift::EMode Mode)
@@ -68,7 +86,8 @@ void CPracticeGuns::Move(CGameWorld &World)
 	if(!pMovers)
 		return;
 	const int Interval = static_cast<int>(World.GameTickSpeed() * 0.15f);
-	if(Interval <= 0 || World.GameTick() % Interval != 0)
+	// 暂停和重开会整体平移世界时间，移动炮位也沿用原来距下一步的间隔。
+	if(Interval <= 0 || (static_cast<int64_t>(World.GameTick()) - m_State.m_InitialTick) % Interval != 0)
 		return;
 	if(pMovers.use_count() != 1)
 		pMovers = std::make_shared<std::vector<SMover>>(*pMovers);
@@ -103,12 +122,10 @@ void CPracticeGuns::Tick(CGameWorld &World)
 	CGameWorld::SCharacterHit aHits[MAX_CLIENTS];
 	int aTargets[MAX_CLIENTS];
 	int aDistances[MAX_CLIENTS];
-	const auto &Layout = *m_State.m_pLayout;
-	const auto &vGuns = Layout.m_vGuns;
 	const float Range = static_cast<float>(m_State.m_Settings.m_Range);
 	vec2 Min(std::numeric_limits<float>::max(), std::numeric_limits<float>::max());
 	vec2 Max = -Min;
-	if(vGuns.size() > BLOCK_SIZE)
+	if(Size() > BLOCK_SIZE)
 	{
 		// 只剔除整块均在所有角色射程外的静态机关。边缘和混合块仍走精确查询。
 		CGameWorld::CEntityIterator It(&World, CGameWorld::ENTTYPE_CHARACTER);
@@ -122,30 +139,20 @@ void CPracticeGuns::Tick(CGameWorld &World)
 		}
 	}
 	size_t Read = 0;
-	// 服务端在链首插入机关，先扫描到的炮后开火。整块跳过时仍保留尚未到期的冷却。
-	for(size_t Order = 0; Order < vGuns.size();)
-	{
-		const size_t Index = vGuns.size() - 1 - Order;
-		bool Skip = false;
-		if(vGuns.size() > BLOCK_SIZE && (Order == 0 || (Index + 1) % BLOCK_SIZE == 0))
-		{
-			const auto &Block = Layout.m_vBlocks[Index / BLOCK_SIZE];
-			Skip = !Block.m_HasMovers && (Block.m_Min.x > Max.x || Block.m_Min.y > Max.y ||
-							 Block.m_Max.x < Min.x || Block.m_Max.y < Min.y);
-		}
-		const size_t First = m_vNext.size();
-		const size_t GunOrder = Order;
-		Order += Skip ? Index % BLOCK_SIZE + 1 : 1;
-		while(Read < m_vCooldowns.size() && m_vCooldowns[Read].m_Order < Order)
+	// 屏幕裁剪和发射检测共用相同的空间块，但玩家离开射程后仍须保留未到期的冷却。
+	const auto KeepBefore = [&](size_t End) {
+		while(Read < m_vCooldowns.size() && m_vCooldowns[Read].m_Order < End)
 		{
 			const auto &Entry = m_vCooldowns[Read++];
 			if(Cooling(Entry.m_LastFire))
 				m_vNext.push_back(Entry);
 		}
-		if(Skip)
-			continue;
-		const auto &Gun = vGuns[Index];
-		const vec2 Position = Gun.m_Mover < 0 ? Gun.m_Pos : (*m_State.m_pMovers)[Gun.m_Mover].m_Pos;
+	};
+	ForEachCandidate(Min, Max, [&](size_t GunOrder, const SView &Gun) {
+		KeepBefore(GunOrder);
+		const size_t First = m_vNext.size();
+		KeepBefore(GunOrder + 1);
+		const vec2 Position = Gun.m_Pos;
 		const auto Blocked = [&](int Key) {
 			for(size_t i = First; i < m_vNext.size(); ++i)
 				if(m_vNext[i].m_Key == Key)
@@ -216,6 +223,21 @@ void CPracticeGuns::Tick(CGameWorld &World)
 			m_vNext.push_back({GunOrder, Key, Tick});
 			m_State.m_NextId = m_State.m_NextId == std::numeric_limits<int>::max() ? 100000 : m_State.m_NextId + 1;
 		}
-	}
+	});
+	KeepBefore(Size());
 	m_vCooldowns.swap(m_vNext);
+}
+
+CLaserData CPracticeGuns::SView::RenderData(int StartTick) const
+{
+	CLaserData Data{};
+	Data.m_From = Data.m_To = m_Pos;
+	Data.m_StartTick = StartTick;
+	Data.m_ExtraInfo = true;
+	Data.m_Owner = -1;
+	Data.m_Type = LASERTYPE_GUN;
+	Data.m_SwitchNumber = m_Number;
+	Data.m_Subtype = m_Subtype;
+	Data.m_Predict = true;
+	return Data;
 }

@@ -33,6 +33,21 @@ struct SItemViewSources
 	}
 };
 
+// 每个世界各用自己的时钟。开关闪烁每秒重新起算，机关炮的七 tick 相位跨秒延续。
+struct SQmItemPhase
+{
+	int m_GunStartTick;
+	bool m_BlinkingPickup;
+	bool m_BlinkingProj;
+	bool m_BlinkingLight;
+
+	static constexpr SQmItemPhase Resolve(int Tick, int TickSpeed)
+	{
+		const int Ticks = Tick % std::max(1, TickSpeed);
+		return {(Tick / 7) * 7, (Ticks % 22) < 4, (Ticks % 20) < 2, (Ticks % 6) < 2};
+	}
+};
+
 inline float QmItemTickDelta(int Tick, int StartTick, int Offset = 0) noexcept
 {
 	return static_cast<float>(static_cast<int64_t>(Tick) + Offset - static_cast<int64_t>(StartTick));

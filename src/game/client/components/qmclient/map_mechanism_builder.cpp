@@ -10,6 +10,7 @@
 #include <game/collision.h>
 #include <game/mapitems.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -17,6 +18,97 @@ namespace
 	// 与服务端 IGameController::OnEntity 的八个相邻方向一致。
 	constexpr int s_aSideOffsetX[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 	constexpr int s_aSideOffsetY[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+
+	// 视野只覆盖部分炮台，不能让未出现在快照中的固定炮占用邻近炮位。
+	// 将快照按原坐标建立一次索引，先消耗精确匹配，再沿地图平台轨迹寻找其余移动炮。
+	class CGunPlacements
+	{
+		using SSnapshot = qm_map_mechanisms::SSnapshotLaser;
+		struct SPlacement
+		{
+			vec2 m_Pos;
+			vec2 m_Velocity;
+			int m_Number;
+			int m_Subtype;
+			bool m_Matched;
+		};
+
+		std::vector<SSnapshot *> m_vVisible;
+		std::vector<SPlacement> m_vPlacements;
+		size_t m_Unmatched = 0;
+
+		static bool Before(vec2 A, vec2 B) { return A.y < B.y || (A.y == B.y && A.x < B.x); }
+
+		bool Match(vec2 Pos, int Number, int Subtype)
+		{
+			if(!m_Unmatched)
+				return false;
+			auto It = std::lower_bound(m_vVisible.begin(), m_vVisible.end(), Pos,
+				[](const SSnapshot *pSnap, vec2 Key) { return Before(pSnap->m_Hub, Key); });
+			for(; It != m_vVisible.end() && (*It)->m_Hub == Pos; ++It)
+			{
+				auto &Snap = **It;
+				if(Snap.m_Used || Snap.m_SwitchNumber != Number || (Snap.m_Subtype >= 0 && Snap.m_Subtype != Subtype))
+					continue;
+				Snap.m_Used = true;
+				--m_Unmatched;
+				return true;
+			}
+			return false;
+		}
+
+	public:
+		explicit CGunPlacements(std::vector<SSnapshot> *pSnapshots)
+		{
+			if(!pSnapshots)
+				return;
+			for(auto &Snap : *pSnapshots)
+				if(!Snap.m_Used && Snap.m_Type == LASERTYPE_GUN && std::isfinite(Snap.m_Hub.x) && std::isfinite(Snap.m_Hub.y))
+					m_vVisible.push_back(&Snap);
+			std::sort(m_vVisible.begin(), m_vVisible.end(), [](const auto *pA, const auto *pB) { return Before(pA->m_Hub, pB->m_Hub); });
+			m_Unmatched = m_vVisible.size();
+		}
+
+		void Add(CGameWorld &World, vec2 Pos, int Number, int Subtype)
+		{
+			vec2 Velocity(0, 0);
+			World.Collision()->MoverSpeed(Pos.x, Pos.y, &Velocity);
+			const bool Exact = Match(Pos, Number, Subtype);
+			// 延迟队列从首个未匹配的移动炮开始，后续按地图顺序发布。
+			if(m_vPlacements.empty() && (Exact || !m_Unmatched || Velocity == vec2(0, 0)))
+				World.m_PracticeGuns.Add(Pos, Number, Subtype, Velocity);
+			else
+				m_vPlacements.push_back({Pos, Velocity, Number, Subtype, Exact});
+		}
+
+		void Publish(CGameWorld &World)
+		{
+			for(auto &Gun : m_vPlacements)
+			{
+				if(!Gun.m_Matched && m_Unmatched && Gun.m_Velocity != vec2(0, 0))
+				{
+					// 沿用附近 512 像素的匹配范围。最低平台速度为每步 4 像素。
+					// 离开移动格后速度仍持续，必须同时带走该步的速度。
+					vec2 Pos = Gun.m_Pos;
+					vec2 Velocity = Gun.m_Velocity;
+					for(int Step = 0; Step < 512 / 4; ++Step)
+					{
+						World.Collision()->MoverSpeed(Pos.x, Pos.y, &Velocity);
+						Pos += Velocity;
+						if(Pos == Gun.m_Pos || Velocity == vec2(0, 0))
+							break;
+						if(distance(Pos, Gun.m_Pos) <= 512.0f && Match(Pos, Gun.m_Number, Gun.m_Subtype))
+						{
+							Gun.m_Pos = Pos;
+							Gun.m_Velocity = Velocity;
+							break;
+						}
+					}
+				}
+				World.m_PracticeGuns.Add(Gun.m_Pos, Gun.m_Number, Gun.m_Subtype, Gun.m_Velocity);
+			}
+		}
+	};
 
 	qm_map_mechanisms::SSnapshotLaser *FindNearestSnapshotLaser(
 		std::vector<qm_map_mechanisms::SSnapshotLaser> &vSnapshots,
@@ -117,6 +209,7 @@ namespace qm_map_mechanisms
 		if(pGame == nullptr)
 			return Counts;
 
+		CGunPlacements Guns(Options.m_pGunSettings ? Options.m_pSnapshots : nullptr);
 		const int Width = pCollision->GetWidth();
 		const int Height = pCollision->GetHeight();
 		for(int y = 0; y < Height; ++y)
@@ -132,13 +225,7 @@ namespace qm_map_mechanisms
 					{
 						const bool Explosive = EntityIndex == ENTITY_PLASMAE || EntityIndex == ENTITY_PLASMA;
 						const bool Freeze = EntityIndex == ENTITY_PLASMAF || EntityIndex == ENTITY_PLASMA;
-						vec2 GunPos = Pos;
-						if(Options.m_pSnapshots)
-						{
-							if(const auto *pSnapshot = FindNearestSnapshotLaser(*Options.m_pSnapshots, LASERTYPE_GUN, Pos, Number, 512.0f))
-								GunPos = pSnapshot->m_Hub;
-						}
-						World.m_PracticeGuns.Add(*pCollision, GunPos, Number, (Explosive ? 1 : 0) | (Freeze ? 2 : 0));
+						Guns.Add(World, Pos, Number, (Explosive ? 1 : 0) | (Freeze ? 2 : 0));
 						++Counts.m_Guns;
 						return;
 					}
@@ -336,6 +423,7 @@ namespace qm_map_mechanisms
 			}
 		}
 
+		Guns.Publish(World);
 		// 门碰撞只在可玩分支世界注册；影子世界只留渲染几何。
 		if(Options.m_RegisterDoorCollision)
 			World.ResetDoorCollision();

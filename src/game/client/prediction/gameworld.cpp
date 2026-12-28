@@ -1584,6 +1584,60 @@ void CGameWorld::PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From)
 	TransferEntities<true>(Copy, From);
 }
 
+bool CGameWorld::AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticipants Previous, SPracticeGunParticipants Next, bool KeepShots) noexcept
+{
+	const auto Valid = [](SPracticeGunParticipants Ids) {
+		return Ids.m_Local >= 0 && Ids.m_Local < MAX_CLIENTS && Ids.m_Dummy >= -1 &&
+		       Ids.m_Dummy < MAX_CLIENTS && Ids.m_Dummy != Ids.m_Local;
+	};
+	if(&Candidate == this || Candidate.m_pCollision != m_pCollision || !Valid(Previous) || !Valid(Next) ||
+		m_pActiveIterator || Candidate.m_pActiveIterator || m_pParent || m_pChild || Candidate.m_pParent || Candidate.m_pChild ||
+		Candidate.m_aEntities[ENTTYPE_PLASMA].m_pFirst || Candidate.m_PracticeGuns.Size() ||
+		!Candidate.GetCharacterById(Next.m_Local) || (Next.m_Dummy >= 0 && !Candidate.GetCharacterById(Next.m_Dummy)))
+		return false;
+
+	// 重绑等待期间分支没有实际步进。只平移绝对时刻，不扣弹体寿命，也不多走一次轨迹。
+	using QmTickShift::EMode;
+	const int64_t Delta = static_cast<int64_t>(Candidate.GameTick()) - GameTick();
+	if(!m_PracticeGuns.ShiftTicks(Delta, EMode::CHECK))
+		return false;
+	auto &Plasmas = m_aEntities[ENTTYPE_PLASMA];
+	if(KeepShots)
+	{
+		for(auto *pEntity = Plasmas.m_pFirst; pEntity; pEntity = pEntity->NextEntity())
+		{
+			const auto *pPlasma = static_cast<CPlasma *>(pEntity);
+			if(Previous.Rebind(pPlasma->m_ForClientId, Next) >= 0 && !QmTickShift::CanShift(pPlasma->m_EvalTick, Delta))
+				return false;
+		}
+	}
+
+	// 从这里到接管完成均不分配。复用整条弹体链，保留方向、加速度、寿命、ID 和命中次序。
+	const bool Shifted = m_PracticeGuns.ShiftTicks(Delta, EMode::COMMIT);
+	dbg_assert(Shifted, "Prechecked practice gun timestamps must fit");
+	m_PracticeGuns.RebindCooldowns(Previous, Next);
+	Candidate.m_PracticeGuns = std::move(m_PracticeGuns);
+	if(KeepShots)
+	{
+		for(auto *pEntity = Plasmas.m_pFirst; pEntity;)
+		{
+			auto *pPlasma = static_cast<CPlasma *>(pEntity);
+			pEntity = pEntity->NextEntity();
+			const int Target = Previous.Rebind(pPlasma->m_ForClientId, Next);
+			if(Target < 0)
+			{
+				pPlasma->Destroy();
+				continue;
+			}
+			pPlasma->m_ForClientId = Target;
+			pPlasma->m_EvalTick = static_cast<int>(pPlasma->m_EvalTick + Delta);
+		}
+		Candidate.m_aEntities[ENTTYPE_PLASMA] = std::exchange(Plasmas, SEntityList{});
+	}
+	AdoptCleanWorld(Candidate);
+	return true;
+}
+
 void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 {
 	if(&Candidate == this)
@@ -1614,7 +1668,8 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	m_Core.m_vSwitchers.swap(Candidate.m_Core.m_vSwitchers);
 	std::swap(m_SwitchTimeline, Candidate.m_SwitchTimeline);
 	m_PredictedEvents.swap(Candidate.m_PredictedEvents);
-	m_PracticeGuns = std::exchange(Candidate.m_PracticeGuns, CPracticeGuns{});
+	m_PracticeGuns = std::move(Candidate.m_PracticeGuns);
+	Candidate.m_PracticeGuns.Reset({});
 	for(const int Id : m_CharacterIds)
 	{
 		m_apCharacters[Id] = std::exchange(Candidate.m_apCharacters[Id], nullptr);

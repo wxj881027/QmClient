@@ -5,6 +5,7 @@
 #include <game/client/components/qmclient/map_mechanism_builder.h>
 #include <game/client/components/qmclient/practice_tick_shift.h>
 #include <game/client/prediction/entities/plasma.h>
+#include <game/client/prediction/practice_guns.h>
 #include <game/collision.h>
 #include <game/layers.h>
 
@@ -51,11 +52,12 @@ namespace
 			return pChar;
 		}
 
-		int Build(const SPracticeGunSettings &Settings = {})
+		int Build(const SPracticeGunSettings &Settings = {}, std::vector<qm_map_mechanisms::SSnapshotLaser> *pSnapshots = nullptr)
 		{
 			int Next = 1000;
 			qm_map_mechanisms::SBuildOptions Options;
 			Options.m_pGunSettings = &Settings;
+			Options.m_pSnapshots = pSnapshots;
 			return qm_map_mechanisms::Build(m_World, Next, Options).m_Guns;
 		}
 	};
@@ -67,6 +69,15 @@ namespace
 		while(auto *pEntity = Iterator.Next())
 			vShots.push_back(static_cast<CPlasma *>(pEntity)->RenderData());
 		return vShots;
+	}
+
+	std::vector<CLaserData> VisibleGuns(const CGameWorld &World, vec2 Min, vec2 Max)
+	{
+		std::vector<CLaserData> vGuns;
+		World.m_PracticeGuns.ForEachVisible(Min, Max, [&](const CPracticeGuns::SView &Gun) {
+			vGuns.push_back(Gun.RenderData(98));
+		});
+		return vGuns;
 	}
 
 	void Step(CGameWorld &World, int Tick)
@@ -255,4 +266,113 @@ TEST(PracticeGuns, FailedLaunchDoesNotConsumeCooldown)
 		Step(S.m_World, 101);
 		EXPECT_EQ(Shots(S.m_World).size(), 1u);
 	}
+}
+
+TEST(PracticeGuns, PartialSnapshotCannotMoveAStationaryGunOntoItsNeighbor)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 2, ENTITY_OFFSET + ENTITY_PLASMAF);
+	S.m_Map.SetGameTile(12, 2, ENTITY_OFFSET + ENTITY_PLASMAF);
+	const vec2 Neighbor(400, 80);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{Neighbor, Neighbor, -1, LASERTYPE_GUN, 0, false, 2},
+	};
+	ASSERT_EQ(S.Build({}, &vVisible), 2);
+	S.Add(0, 240);
+	Step(S.m_World, 100);
+	const auto vShots = Shots(S.m_World);
+	ASSERT_EQ(vShots.size(), 2u);
+	EXPECT_EQ(vShots[0].m_From, vec2(80, 80));
+	EXPECT_EQ(vShots[1].m_From, Neighbor);
+	EXPECT_TRUE(vVisible[0].m_Used);
+}
+
+TEST(PracticeGuns, MovingGunOnlyAdoptsReachableSnapshotOfMatchingTypeAndKeepsVelocity)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 9, TILE_CP);
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[9 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	const vec2 WrongType(80, 300);
+	const vec2 WrongPath(83, 296);
+	const vec2 Correct(80, 216);
+	std::vector<qm_map_mechanisms::SSnapshotLaser> vVisible = {
+		{WrongType, WrongType, -1, LASERTYPE_GUN, 0, false, 1},
+		{WrongPath, WrongPath, -1, LASERTYPE_GUN, 0, false, 2},
+		{Correct, Correct, -1, LASERTYPE_GUN, 0, false, 2},
+	};
+	ASSERT_EQ(S.Build({}, &vVisible), 1);
+	EXPECT_FALSE(vVisible[0].m_Used);
+	EXPECT_FALSE(vVisible[1].m_Used);
+	EXPECT_TRUE(vVisible[2].m_Used);
+	S.Add(0, 200);
+	Step(S.m_World, 105);
+	const auto vShots = Shots(S.m_World);
+	ASSERT_EQ(vShots.size(), 1u);
+	EXPECT_EQ(vShots[0].m_From, vec2(80, 212));
+}
+
+TEST(PracticeGuns, DisabledLaunchersKeepTheirOwnLaserAppearanceAndSwitch)
+{
+	SScenario S;
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[2 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAE;
+	pSwitch[2 * 16 + 2].m_Number = 2;
+	ASSERT_EQ(S.Build({700, 0}), 1);
+	S.Add(0, 240);
+	Step(S.m_World, 101);
+	EXPECT_TRUE(Shots(S.m_World).empty());
+	const auto vGuns = VisibleGuns(S.m_World, vec2(80, 80), vec2(80, 80));
+	ASSERT_EQ(vGuns.size(), 1u);
+	const auto &Gun = vGuns.front();
+	EXPECT_EQ(Gun.m_From, vec2(80, 80));
+	EXPECT_EQ(Gun.m_To, Gun.m_From);
+	EXPECT_EQ(Gun.m_StartTick, 98);
+	EXPECT_TRUE(Gun.m_ExtraInfo);
+	EXPECT_EQ(Gun.m_Owner, -1);
+	EXPECT_EQ(Gun.m_Type, LASERTYPE_GUN);
+	EXPECT_EQ(Gun.m_SwitchNumber, 2);
+	EXPECT_EQ(Gun.m_Subtype, 1);
+	EXPECT_TRUE(Gun.m_Predict);
+}
+
+TEST(PracticeGuns, VisibleLaunchersKeepServerOrderAcrossCulledBlocksAndReset)
+{
+	SScenario S;
+	auto &Guns = S.m_World.m_PracticeGuns;
+	const vec2 Min(80, 80);
+	const vec2 Max(112, 112);
+	EXPECT_TRUE(VisibleGuns(S.m_World, Min, Max).empty());
+	Guns.Add(Min, 0, 0);
+	for(int i = 0; i < 63; ++i)
+		Guns.Add(vec2(240, 240), 0, 1);
+	Guns.Add(Max, 0, 2);
+	Guns.Add(Min, 0, 3);
+	const auto vGuns = VisibleGuns(S.m_World, Min, Max);
+	ASSERT_EQ(vGuns.size(), 3u);
+	EXPECT_EQ(vGuns[0].m_Subtype, 3);
+	EXPECT_EQ(vGuns[1].m_Subtype, 2);
+	EXPECT_EQ(vGuns[2].m_Subtype, 0);
+	Guns.Reset({});
+	EXPECT_TRUE(VisibleGuns(S.m_World, Min, Max).empty());
+}
+
+TEST(PracticeGuns, MovingLauncherLeavesInitialBoundsOnlyInSteppedWorld)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 2, TILE_CP);
+	auto *pSwitch = static_cast<CSwitchTile *>(S.m_Map.GetData(1));
+	pSwitch[2 * 16 + 2].m_Type = ENTITY_OFFSET + ENTITY_PLASMAF;
+	ASSERT_EQ(S.Build({700, 0}), 1);
+	CPredictionTestWorld Other;
+	ASSERT_TRUE(Other.CopyWorldClean(&S.m_World));
+	Step(S.m_World, 105);
+	const vec2 Initial(80, 80);
+	const vec2 Moved(80, 76);
+	const auto vGuns = VisibleGuns(S.m_World, Moved, Moved);
+	ASSERT_EQ(vGuns.size(), 1u);
+	EXPECT_EQ(vGuns.front().m_To, Moved);
+	EXPECT_TRUE(VisibleGuns(S.m_World, Initial, Initial).empty());
+	EXPECT_TRUE(VisibleGuns(Other, Moved, Moved).empty());
+	EXPECT_EQ(VisibleGuns(Other, Initial, Initial).size(), 1u);
 }

@@ -10,8 +10,22 @@
 #include <memory>
 #include <vector>
 
-class CCollision;
 class CGameWorld;
+class CLaserData;
+
+// 两个槽按开启练习时的连接排列，不随当前操控的视角交换。
+struct SPracticeGunParticipants
+{
+	int m_Local = -1;
+	int m_Dummy = -1;
+
+	int Rebind(int ClientId, const SPracticeGunParticipants &Next) const
+	{
+		if(ClientId < 0)
+			return -1;
+		return ClientId == m_Local ? Next.m_Local : ClientId == m_Dummy ? Next.m_Dummy : -1;
+	}
+};
 
 // 机关和冷却属于分支世界。真实步进、视觉外推和重开各用自己的时钟，静止炮位可共享。
 class CPracticeGuns
@@ -65,10 +79,59 @@ class CPracticeGuns
 
 	void Move(CGameWorld &World);
 	void Tick(CGameWorld &World);
+	void RebindCooldowns(SPracticeGunParticipants Previous, SPracticeGunParticipants Next) noexcept;
 
 public:
+	struct SView
+	{
+		vec2 m_Pos;
+		int m_Number;
+		int m_Subtype;
+
+		CLaserData RenderData(int StartTick) const;
+	};
+
+private:
+	template<typename FVisit>
+	void ForEachCandidate(vec2 Min, vec2 Max, FVisit &&Visit) const
+	{
+		if(!m_State.m_pLayout)
+			return;
+		const auto &Layout = *m_State.m_pLayout;
+		// 服务端在链首插入炮位。静态块沿用建图时的边界，移动炮可能已经离开此边界。
+		for(size_t End = Layout.m_vGuns.size(); End > 0;)
+		{
+			const size_t BlockIndex = (End - 1) / BLOCK_SIZE;
+			const size_t First = BlockIndex * BLOCK_SIZE;
+			const auto &Block = Layout.m_vBlocks[BlockIndex];
+			if(Layout.m_vBlocks.size() > 1 && !Block.m_HasMovers && (Block.m_Min.x > Max.x || Block.m_Min.y > Max.y ||
+							 Block.m_Max.x < Min.x || Block.m_Max.y < Min.y))
+			{
+				End = First;
+				continue;
+			}
+			while(End > First)
+			{
+				const auto &Gun = Layout.m_vGuns[--End];
+				const vec2 Pos = Gun.m_Mover < 0 ? Gun.m_Pos : (*m_State.m_pMovers)[Gun.m_Mover].m_Pos;
+				Visit(Layout.m_vGuns.size() - 1 - End, SView{Pos, Gun.m_Number, Gun.m_Subtype});
+			}
+		}
+	}
+
+public:
+	template<typename FVisit>
+	void ForEachVisible(vec2 Min, vec2 Max, FVisit &&Visit) const
+	{
+		ForEachCandidate(Min, Max, [&](size_t, const SView &Gun) {
+			const vec2 Pos = Gun.m_Pos;
+			if(Pos.x >= Min.x && Pos.x <= Max.x && Pos.y >= Min.y && Pos.y <= Max.y)
+				Visit(Gun);
+		});
+	}
+
 	void Reset(const SPracticeGunSettings &Settings);
-	void Add(const CCollision &Collision, vec2 Position, int SwitchNumber, int Subtype);
+	void Add(vec2 Position, int SwitchNumber, int Subtype, vec2 Velocity = vec2(0, 0));
 	size_t Size() const { return m_State.m_pLayout ? m_State.m_pLayout->m_vGuns.size() : 0; }
 	[[nodiscard]] bool ShiftTicks(int64_t Delta, QmTickShift::EMode Mode);
 };

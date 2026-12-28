@@ -7894,6 +7894,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/client/prediction_projectile_snapshot_test.cpp
       src/test/integration/client/practice_tick_shift_test.cpp
       src/test/integration/client/practice_guns_test.cpp
+      src/test/integration/client/practice_gun_rebind_test.cpp
       src/test/integration/client/prediction_owner_inference_test.cpp
       src/test/integration/client/prediction_character_timing_test.cpp
       src/test/integration/client/prediction_switch_state_test.cpp

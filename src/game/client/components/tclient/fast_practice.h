@@ -174,12 +174,6 @@ private:
 	// 练习分支的位置上，而不是被换回服务器世界里的 tee。
 	bool m_HasPendingLocalTee = false;
 	SQmPracticeSavedTee m_PendingLocalTee;
-	// client id 改变时旧分支的 solo 不能按新 id 找到；重绑时先把状态寄存，
-	// 等 InitPracticeWorld 建出新参与者后再写回。
-	bool m_HasPendingLocalSolo = false;
-	bool m_PendingLocalSolo = false;
-	bool m_HasPendingDummySolo = false;
-	bool m_PendingDummySolo = false;
 	CPracticeRecorder m_Recorder;
 	bool m_SuppressFireOnNextPredictTick = false;
 	int m_InputSuppressTicks = 0;
@@ -211,7 +205,9 @@ private:
 	// 启用练习那一刻的分支世界。主世界持续推进，之后无法再从 m_GameWorld 取回这一刻的
 	// 机关、移动方块与开关状态，所以“重开练习”只能回到这里的深拷贝。
 	CGameWorld m_PracticeStartWorld;
-	bool m_HasPracticeStartSnapshot = false;
+	// 分支与入口快照成对建立。重绑期间旧世界保留最后一次成功的连接槽，断开时摘掉相应槽。
+	bool m_PracticeBranchLive = false;
+	SPracticeGunParticipants m_BranchParticipants;
 
 	static void ConFastPracticeToggle(IConsole::IResult *pResult, void *pUserData);
 	// 控制页可绑定的"重开练习世界"按键：不设默认键，只提供命令。
@@ -229,11 +225,11 @@ private:
 
 	void ResetPracticeState();
 	void ResetCommandState();
-	void SyncPracticeWorldConfig();
+	void SyncPracticeWorldConfig(CGameWorld &World);
 	// 分支世界必须自洽：主世界只按客户端预测开关创建拾取物与激光类实体，
 	// 快照又只覆盖镜头附近。这里直接从地图图层重建整张地图的拾取物、门与
 	// 拖拉和机关炮，统一由分支世界推进。
-	void LoadPracticeMapMechanisms(CGameWorld &World);
+	void LoadPracticeMapMechanisms(CGameWorld &World, int &NextEntityId);
 	// fork 前清掉从主世界复制过来的同类实体，避免与地图重建的机制重复生效。
 	void ResetPracticeMapEntities(CGameWorld &World);
 	int m_NextPracticeMapEntityId = 500000;
@@ -255,20 +251,10 @@ private:
 	void CaptureAnchorsFromSnapshot();
 	void CaptureAnchorFromSnapshot(int ClientId, SAnchorData &Anchor);
 	bool ApplyAnchorToCharacter(CGameWorld &World, const SAnchorData &Anchor) const;
-	bool InitPracticeWorld();
+	bool InitPracticeWorld(bool KeepShots = true);
 	void PrunePracticeWorld(CGameWorld &World) const;
 	// solo 区里客户端世界不收非碰撞角色，分支世界按快照补建缺失的本体/分身。
-	bool EnsurePracticeParticipants();
-	// 分支世界当前是否装着一条活着的练习时间线。旁观、分身断开、重绑都会把
-	// m_PracticeWorldInitialized 置 false 等待重建，但那时 base 世界里的开关状态
-	// 仍然是有效的；fork 失败后 base 被服务器世界覆盖，这里才置 false。
-	// 捕获开关状态看它，不能看 m_PracticeWorldInitialized。
-	bool m_PracticeBranchLive = false;
-	// 重新 fork 前暂存的开关状态与当时的分支 tick，fork 后由 QmCarryPracticeSwitchers
-	// 按 tick 差接回，/setswitch 的改动不因分身接入/断开、旁观返回而丢失。
-	bool m_HasCarriedSwitchers = false;
-	int m_CarriedSwitchersTick = 0;
-	std::vector<SSwitchers> m_CarriedSwitchers;
+	void EnsurePracticeParticipants(CGameWorld &World);
 	// 练习线路录制：Rank 1 是另一个平行时空，只能看；这里录的是我们自己这条
 	// 分叉时空里的 Tee（本体 + 分身多轨），连同世界里发生的交互事件一起存，
 	// 回放时走 Rank 1 同款 demo 式查看模式，而不是普通跟跑影子。

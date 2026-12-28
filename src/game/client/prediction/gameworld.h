@@ -187,6 +187,8 @@ public:
 	// 可选的模拟世界与上一 tick 渲染帧必须一起准备成功，避免镜头和角色取自不同 tick。
 	[[nodiscard]] bool PublishPracticeFrame(CPredictionRenderFrame &Frame, CGameWorld *pPredicted) noexcept;
 	void AdoptCleanWorld(CGameWorld &Candidate) noexcept;
+	// 只接收已建好新角色、已去除服务器炮弹的候选世界。失败时两侧均不变。
+	[[nodiscard]] bool AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticipants Previous, SPracticeGunParticipants Next, bool KeepShots = true) noexcept;
 	CEntity *FindMatch(int ObjId, int ObjType, const void *pObjData);
 	CProjectile *FindMatch(int ObjId, const CProjectileData &Data);
 	CPickup *FindMatch(int ObjId, const CPickupData &Data);
