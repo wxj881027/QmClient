@@ -178,6 +178,7 @@ struct SBackendCapabilities
 	bool m_TextBuffering = false;
 	bool m_QuadContainerBuffering = false;
 	unsigned m_SpriteTextureSlots = 0;
+	unsigned m_MaterialGridVectors = 0;
 	bool m_ColoredSprites = false;
 	bool m_TextOutlines = false;
 	bool m_TextStream = false;
@@ -230,6 +231,7 @@ struct SBackendCapabilities
 		m_TextBuffering = false;
 		m_QuadContainerBuffering = false;
 		m_SpriteTextureSlots = 0;
+		m_MaterialGridVectors = 0;
 		m_ColoredSprites = false;
 		m_TextOutlines = false;
 		m_TextStream = false;
@@ -297,7 +299,7 @@ public:
 private:
 	void Cmd_Init(const SCommand_Init *pCommand);
 	void Cmd_Shutdown(const SCommand_Shutdown *pCommand);
-	void Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand);
+	void Cmd_Swap(const CCommandBuffer::SCommand_Swap *pCommand, CCommandProcessorFragment_GLBase &Backend);
 	void Cmd_VSync(const CCommandBuffer::SCommand_VSync *pCommand);
 	void Cmd_WindowCreateNtf(const CCommandBuffer::SCommand_WindowCreateNtf *pCommand);
 	void Cmd_WindowDestroyNtf(const CCommandBuffer::SCommand_WindowDestroyNtf *pCommand);
@@ -305,7 +307,7 @@ private:
 public:
 	CCommandProcessorFragment_SDL();
 
-	bool RunCommand(const CCommandBuffer::SCommand *pBaseCommand);
+	bool RunCommand(const CCommandBuffer::SCommand *pBaseCommand, CCommandProcessorFragment_GLBase &Backend);
 };
 
 // command processor implementation, uses the fragments to combine into one processor
@@ -443,6 +445,7 @@ public:
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
+	unsigned MaterialGridVectors() const override { return m_Capabilities.m_MaterialGridVectors; }
 	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
 	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
 	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }

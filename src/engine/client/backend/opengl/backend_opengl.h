@@ -96,6 +96,22 @@ protected:
 	void FinishPendingReadbackPbo();
 	void AbortReadbacks() noexcept override;
 
+	// 独立于截图和视频导出的读回，按提交顺序在每次换帧前检查。
+	struct SPixelSample
+	{
+		TWGLuint m_Pbo = 0;
+		void *m_pFence = nullptr;
+		CFramePixelRequest m_Request{};
+	};
+	std::array<SPixelSample, 2> m_aPixelSamples{};
+	size_t m_NumPixelSamples = 0;
+	bool m_PixelPackBuffers = false;
+	bool m_AsyncPixelSamples = false;
+	bool m_PixelWindowActive = true;
+	void ReleasePixelSamples();
+	void PollPixelSamples();
+	void SampleFramePixel(const CFramePixelRequest &Request);
+
 	uint32_t m_CanvasWidth = 0;
 	uint32_t m_CanvasHeight = 0;
 	bool m_HasDisplayCutout = false;

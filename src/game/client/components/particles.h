@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 // particles
 struct CParticle
@@ -120,7 +121,6 @@ public:
 
 private:
 	int m_ParticleQuadContainerIndex;
-	int m_ExtraParticleQuadContainerIndex;
 
 	static constexpr int MAX_PARTICLES = 1024 * 8;
 	static constexpr int PAGE_SIZE = 32;
@@ -176,6 +176,16 @@ private:
 	// 同一粒子组可能在世界、HUD 和预览中依次渲染，提交接口同步拷走实例。
 	std::array<IGraphics::SRenderSpriteInfo, gs_GraphicsMaxParticlesRenderCount> m_aSprites;
 	std::array<IGraphics::SColoredSprite, IGraphics::MAX_COLORED_SPRITES> m_aColoredSprites;
+
+	// 仅多层特效组需要暂存后续通道，所有粒子组和视图共用同一段连续内存。
+	struct SPreparedParticle
+	{
+		IGraphics::SRenderSpriteInfo m_Info;
+		ColorRGBA m_Color;
+		int m_Variant;
+		bool m_Visible;
+	};
+	std::vector<SPreparedParticle> m_vPrepared;
 
 	float m_FrictionFraction = 0.0f;
 	float m_PreviewFrictionFraction = 0.0f;

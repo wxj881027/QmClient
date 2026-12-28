@@ -181,32 +181,19 @@ namespace qm_glint
 		return ColorRGBA(m_Level, m_Level, m_Level, 1.0f - 0.48f * std::abs(m_Brightness - Luma(Foreground)));
 	}
 
-	void CSystem::SLayer::Clear(IGraphics &Graphics)
-	{
-		if(m_Texture.IsValid())
-			Graphics.UnloadTexture(&m_Texture);
-		m_Texture.Invalidate();
-	}
-
 	bool CSystem::SLayer::Prepare(IGraphics &Graphics, const SSource &Source, SGeometry Geometry)
 	{
-		if(m_Texture.IsValid() && m_Geometry == Geometry)
-			return true;
-		Clear(Graphics);
-		SMask Mask = BuildMask(Source, Geometry);
-		if(Mask.m_vRgba.empty())
-			return false;
-		CImageInfo Image;
-		Image.m_Width = Mask.m_Width;
-		Image.m_Height = Mask.m_Height;
-		Image.m_Format = CImageInfo::FORMAT_RGBA;
-		Image.m_pData = Mask.m_vRgba.data();
-		m_Texture = Graphics.LoadTextureRaw(Image, 0, "qm_glint");
-		if(m_Texture.IsNullTexture())
-			m_Texture.Invalidate();
-		m_Geometry = Geometry;
-		m_Extent = Mask.m_Extent;
-		return m_Texture.IsValid();
+		return material::CMaskCache<SGeometry>::Prepare(Graphics, Geometry, [&]() -> material::SSurface {
+			SMask Mask = BuildMask(Source, Geometry);
+			if(Mask.m_vRgba.empty())
+				return {};
+			CImageInfo Image;
+			Image.m_Width = Mask.m_Width;
+			Image.m_Height = Mask.m_Height;
+			Image.m_Format = CImageInfo::FORMAT_RGBA;
+			Image.m_pData = Mask.m_vRgba.data();
+			return {Graphics.LoadTextureRaw(Image, 0, "qm_glint"), Mask.m_Extent};
+		});
 	}
 
 	CSystem::SSprite &CSystem::Sprite(ETarget Target, int Variant)
@@ -254,137 +241,44 @@ namespace qm_glint
 		ResetMotion();
 	}
 
-	CBatch::~CBatch()
-	{
-		if(m_Texture >= 0)
-			m_Graphics.QuadsEnd();
-	}
-
-	void CBatch::Bind(IGraphics::CTextureHandle Texture)
-	{
-		if(m_Texture == Texture.Id())
-			return;
-		if(m_Texture >= 0)
-			m_Graphics.QuadsEnd();
-		m_Texture = Texture.Id();
-		m_Graphics.TextureSet(Texture);
-		m_Graphics.QuadsBegin();
-	}
-
-	static ColorRGBA Ramp(ColorRGBA A, ColorRGBA B, float T)
-	{
-		T = T * T * (3 - 2 * T);
-		auto Channel = [T](float X, float Y) { return std::sqrt(mix(X * X, Y * Y, T)); };
-		return ColorRGBA(Channel(A.r, B.r), Channel(A.g, B.g), Channel(A.b, B.b), 1);
-	}
-
-	static void TintGrid(std::vector<ColorRGBA> &vColors, const SSource &Source, const SStyle &Settings, int N, vec2 Extent, double Time)
-	{
-		const ColorRGBA A = color_cast<ColorRGBA>(ColorHSLA(Settings.m_Primary));
-		const ColorRGBA B = color_cast<ColorRGBA>(ColorHSLA(Settings.m_Secondary));
-		const float Angle = Settings.m_Angle * pi / 180;
-		const vec2 Axis = direction(Angle);
-		const float Offset = Settings.m_Flow ? (float)std::fmod(Time * Settings.m_Speed * 0.01, 1.0) : 0;
-		vColors.resize((N + 1) * (N + 1));
-		for(int y = 0; y <= N; ++y)
-			for(int x = 0; x <= N; ++x)
-			{
-				const vec2 P = (vec2((float)x / N, (float)y / N) - vec2(0.5f, 0.5f)) * Extent;
-				float T = Settings.m_Flow == 2 ? (std::atan2(P.y, P.x) - Angle) / (2 * pi) : dot(Axis, P) + 0.25f;
-				T -= Offset;
-				T -= std::floor(T);
-				ColorRGBA C = A;
-				if(Settings.m_Mode == 1)
-					C = Ramp(A, B, 1 - std::abs(2 * T - 1));
-				else if(Settings.m_Mode == 2)
-					C = color_cast<ColorRGBA>(ColorHSVA(T, 0.88f, 1.0f));
-				else if(Settings.m_Mode == 3)
-				{
-					const float Index = T * Source.m_Colors;
-					const int I = (int)Index % Source.m_Colors;
-					C = Ramp(Source.m_aPalette[I], Source.m_aPalette[(I + 1) % Source.m_Colors], Index - std::floor(Index));
-				}
-				if(Settings.m_Flow)
-				{
-					const float Band = std::max(0.0f, 1 - std::abs(T - 0.5f) * 6);
-					C = Ramp(C, ColorRGBA(1, 1, 1, 1), Band * 0.72f);
-					C.a = 0.78f + 0.22f * Band;
-				}
-				vColors[y * (N + 1) + x] = C;
-			}
-	}
-
-	// 用同一批带顶点色的四边形画出渐变，动画只改顶点，不逐帧上传像素。
-	static void DrawGrid(IGraphics &Graphics, const SPose &Pose, vec2 Extent, const ColorRGBA *pColors, int N)
-	{
-		const vec2 Size = Pose.m_Size * Extent;
-		const vec2 Axis = direction(Pose.m_Angle);
-		const vec2 X = Axis * Size.x;
-		const vec2 Y = vec2(-Axis.y, Axis.x) * (Pose.m_Flip ? -Size.y : Size.y);
-		const vec2 Origin = Pose.m_Center - (X + Y) * 0.5f;
-		std::array<IGraphics::TQuadVertices, 16> aRow;
-		auto Vertex = [&](int x, int y) -> GL_SVertex {
-			const vec2 Uv((float)x / N, (float)y / N);
-			const ColorRGBA C = pColors[y * (N + 1) + x].WithMultipliedAlpha(Pose.m_Alpha);
-			return {Origin + X * Uv.x + Y * Uv.y, {Uv.x, Uv.y}, IGraphics::NormalizeColor(C)};
-		};
-		for(int y = 0; y < N; ++y)
-		{
-			for(int x = 0; x < N; ++x)
-				aRow[x] = {Vertex(x, y), Vertex(x + 1, y), Vertex(x + 1, y + 1), Vertex(x, y + 1)};
-			Graphics.QuadsDrawVertices({aRow.data(), (size_t)N});
-		}
-	}
-
 	static SGeometry ShellGeometry(const SStyle &Settings)
 	{
 		return {Settings.m_Shape, Settings.m_Width, Settings.m_Softness, Settings.m_Bloom, Settings.m_Intensity, Settings.m_Quality};
 	}
 
-	void CSystem::Blur(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, STrail Trail, ColorRGBA Tint, CBatch *pBatch)
+	material::STrailPass CSystem::PrepareTrail(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture)
 	{
 		const SStyle Settings = Style(g_Config, Target);
-		if(!Settings.Blur() || !Settings.m_Strength || Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0)
-			return;
-		const float Size = std::max(Pose.m_Size.x, Pose.m_Size.y);
-		const float Travel = length(Trail.m_Delta);
-		const float Limit = 1.5f * Size;
-		if(Travel > Limit)
-			Trail.m_Delta *= Limit / Travel;
-		Trail.m_Rotation = std::clamp(Trail.m_Rotation, -1.3f, 1.3f);
-		const float Amount = std::min(1.0f, (Travel / Size + std::abs(Trail.m_Rotation) * 0.5f) * 5.0f);
-		if(Amount < 0.025f)
-			return;
+		if(!Settings.Blur() || !Settings.m_Strength)
+			return {};
 
-		vec2 Extent(1, 1);
+		material::STrailPass Pass;
 		if(Settings.m_Enabled && Settings.m_pHollow && *Settings.m_pHollow)
 		{
 			// 镂空武器的拖影也只取外壳，否则运动时原贴图会重新出现。
 			auto &Entry = Sprite(Target, Variant);
 			if(!Entry.m_Shell.Prepare(Graphics, Entry.m_Source, ShellGeometry(Settings)))
-				return;
-			Texture = Entry.m_Shell.m_Texture;
-			Extent = Entry.m_Shell.m_Extent;
-			Tint = Settings.m_Mode == 3 ? Entry.m_Source.m_aPalette[0] : color_cast<ColorRGBA>(ColorHSLA(Settings.m_Primary));
-			Tint.a = Settings.m_Opacity * 0.01f;
+				return {};
+			Pass.m_Surface = Entry.m_Shell.Surface();
+			Pass.m_Override = Settings.m_Mode == 3 ? Entry.m_Source.m_aPalette[0] : color_cast<ColorRGBA>(ColorHSLA(Settings.m_Primary));
+			Pass.m_Override->a = Settings.m_Opacity * 0.01f;
 		}
-		if(!Texture.IsValid() || Texture.IsNullTexture())
-			return;
-		CBatch Local(Graphics);
-		(pBatch ? *pBatch : Local).Bind(Texture);
+		else
+			Pass.m_Surface.m_Texture = Texture;
+		if(!Pass.m_Surface.Valid(Graphics))
+			return {};
 		const bool Many = Target == PARTICLES || Target == EXTRAS || Target == HOOK;
-		const int Steps = Many ? 2 + Settings.m_Quality : 5 + 4 * Settings.m_Quality;
-		const float Weight = Amount * Settings.m_Strength * 0.0145f / Steps;
-		for(int i = Steps; i > 0; --i)
-		{
-			const float T = (float)i / (Steps + 1);
-			const ColorRGBA C = Tint.WithMultipliedAlpha((1 - T) * Weight);
-			const ColorRGBA aColors[] = {C, C, C, C};
-			SPose Ghost = Pose;
-			Ghost.m_Center -= Trail.m_Delta * T;
-			Ghost.m_Angle -= Trail.m_Rotation * T;
-			DrawGrid(Graphics, Ghost, Extent, aColors, 1);
-		}
+		Pass.m_Steps = Many ? 2 + Settings.m_Quality : 5 + 4 * Settings.m_Quality;
+		Pass.m_Strength = static_cast<float>(Settings.m_Strength);
+		return Pass;
+	}
+
+	void CSystem::Blur(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, STrail Trail, ColorRGBA Tint)
+	{
+		if(Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0 || (Trail.m_Delta == vec2(0, 0) && !Trail.m_Rotation))
+			return;
+		CBatch Batch(Graphics);
+		PrepareTrail(Graphics, Target, Variant, Texture).Draw(Batch, Pose, Trail.m_Delta, Trail.m_Rotation, Tint);
 	}
 
 	bool CSystem::DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, bool Preview)
@@ -398,28 +292,34 @@ namespace qm_glint
 		return Draw(Graphics, Target, Variant, Pose, Time, Preview);
 	}
 
-	bool CSystem::Draw(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, double Time, bool Preview, CBatch *pBatch)
+	material::SFillPass CSystem::PrepareShell(IGraphics &Graphics, ETarget Target, int Variant, double Time, bool Preview)
 	{
 		const SStyle Settings = Style(g_Config, Target);
-		if(!Settings.m_Enabled || !Settings.m_Strength || Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0)
-			return false;
+		if(!Settings.m_Enabled || !Settings.m_Strength)
+			return {};
 		auto &Entry = Sprite(Target, Variant);
 		if(!Entry.m_Shell.Prepare(Graphics, Entry.m_Source, ShellGeometry(Settings)))
-			return false;
+			return {};
 		const bool Particle = !Preview && (Target == PARTICLES || Target == EXTRAS || Target == HOOK);
-		const int N = !Settings.m_Flow && !Settings.m_Mode ? 1 : (Particle ? 2 + Settings.m_Quality : 8 + 4 * Settings.m_Quality);
-		if(Entry.m_Time != Time || Entry.m_Divisions != N || !Particle)
-		{
-			TintGrid(Entry.m_vColors, Entry.m_Source, Settings, N, Entry.m_Shell.m_Extent, Time);
-			Entry.m_Divisions = N;
-			Entry.m_Time = Time;
-		}
-		CBatch Local(Graphics);
-		(pBatch ? *pBatch : Local).Bind(Entry.m_Shell.m_Texture);
-		SPose Shell = Pose;
-		Shell.m_Alpha *= Settings.m_Opacity * Settings.m_Strength * 0.0001f;
-		DrawGrid(Graphics, Shell, Entry.m_Shell.m_Extent, Entry.m_vColors.data(), N);
-		return Settings.m_pHollow && *Settings.m_pHollow;
+		const unsigned N = !Settings.m_Flow && !Settings.m_Mode ? 1 : (Particle ? 2 + Settings.m_Quality : 8 + 4 * Settings.m_Quality);
+		const auto &Surface = Entry.m_Shell.Surface();
+		const material::SMapping Mapping{N, Surface.m_Extent, Settings.m_Angle * pi / 180, Settings.m_Flow == 2};
+		const material::SBrush Brush{static_cast<material::EColorSource>(Settings.m_Mode), Settings.m_Primary, Settings.m_Secondary, Settings.m_Flow != 0};
+		const float Offset = Settings.m_Flow ? static_cast<float>(std::fmod(Time * Settings.m_Speed * 0.01, 1.0)) : 0;
+		const auto Palette = std::span(Entry.m_Source.m_aPalette).first(std::clamp(Entry.m_Source.m_Colors, 0, static_cast<int>(Entry.m_Source.m_aPalette.size())));
+		const auto Colors = Entry.m_Program.Evaluate(Mapping, Brush, Palette, Offset);
+		return {Surface, Colors, N, Settings.m_Opacity * Settings.m_Strength * 0.0001f};
+	}
+
+	bool CSystem::Draw(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, double Time, bool Preview)
+	{
+		if(Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0)
+			return false;
+		CBatch Batch(Graphics);
+		if(!PrepareShell(Graphics, Target, Variant, Time, Preview).Draw(Batch, Pose))
+			return false;
+		const auto *pHollow = Style(g_Config, Target).m_pHollow;
+		return pHollow && *pHollow;
 	}
 
 	void CSystem::Pointer(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, bool Preview)
@@ -445,13 +345,36 @@ namespace qm_glint
 		if(Settings.Adaptive() && Entry.m_Source.m_Colors)
 		{
 			const int Radius = *Settings.m_pRadius;
+			// 只消费该指针自己的结果。预览、重置和切换材质不会接管旧请求。
+			auto &aTickets = State.m_aPixelTickets;
+			if(!Preview)
+			{
+				// 低帧率下多个采样可能同时在途。消费已完成的最新一次，同时保留更晚的请求。
+				for(auto It = aTickets.begin(); It != aTickets.end() && *It; ++It)
+				{
+					if(Graphics.ReadPixelSample(*It, State.m_Background))
+					{
+						std::fill(It, aTickets.end(), 0);
+						break;
+					}
+				}
+			}
 			// 交换缓冲时才读回颜色。固定在空间足够的一侧取样，避开指针和光晕，预览不参与取样。
 			if(!Preview && (Time >= m_NextSample || Time < m_NextSample - 1) && Graphics.ScreenWidth() > 0 && Graphics.ScreenHeight() > 0)
 			{
 				const float Offset = 0.5f * length(Pose.m_Size * Scale) + std::max((float)Radius, Settings.m_Enabled ? Size * (Settings.m_Bloom * 0.01f + Settings.m_Width * 0.001f) : 0.0f) + 4;
 				const float X = Pixels.x + (Pixels.x + Offset < Graphics.ScreenWidth() ? Offset : -Offset);
 				const ivec2 P(std::clamp(round_to_int(X), 0, Graphics.ScreenWidth() - 1), std::clamp(round_to_int(Pixels.y), 0, Graphics.ScreenHeight() - 1));
-				Graphics.ReadPixel(P, &State.m_Background);
+				if(const uint64_t Ticket = Graphics.RequestPixelSample(P))
+				{
+					std::move_backward(aTickets.begin(), aTickets.end() - 1, aTickets.end());
+					aTickets.front() = Ticket;
+				}
+				else
+				{
+					aTickets.fill(0);
+					Graphics.ReadPixel(P, &State.m_Background);
+				}
 				m_NextSample = Time + 0.1;
 			}
 			const ColorRGBA Foreground = Entry.m_Source.m_aPalette[0];
@@ -462,9 +385,7 @@ namespace qm_glint
 			if(Highlight.Prepare(Graphics, Entry.m_Source, Geometry))
 			{
 				CBatch Batch(Graphics);
-				Batch.Bind(Highlight.m_Texture);
-				const ColorRGBA aColors[] = {Color, Color, Color, Color};
-				DrawGrid(Graphics, Pose, Highlight.m_Extent, aColors, 1);
+				Batch.Draw(Highlight.Surface(), Pose, Color);
 			}
 		}
 		Draw(Graphics, Target, Variant, Pose, Time, Preview);

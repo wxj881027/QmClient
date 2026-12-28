@@ -912,31 +912,43 @@ void CPlayers::RenderHook(
 		const qm_glint::SPose Head{HookPos, vec2(24, 16), HookAngle, Alpha};
 		const auto Trail = Glint.Track(qm_glint::HOOK, Head, Time);
 		// 钩链从钩头向玩家延伸。每一节按与钩头的距离计算转动位移，整条链共用一次速度采样。
-		const auto DrawChain = [&](bool Blur) {
-			qm_glint::CBatch Batch(*Graphics());
-			for(int i = 0; i < HookChainCount; ++i)
-			{
-				const auto &Link = s_aHookChainRenderInfo[i];
-				const vec2 Center(Link.m_Pos[0], Link.m_Pos[1]);
-				if(Center.x < ScreenRect.m_TopLeft.x - 64 || Center.y < ScreenRect.m_TopLeft.y - 64 ||
-					Center.x > ScreenRect.m_BottomRight.x + 64 || Center.y > ScreenRect.m_BottomRight.y + 64)
-					continue;
-				const qm_glint::SPose Pose{Center, Head.m_Size, HookAngle, Alpha};
-				if(Blur)
-					Glint.Blur(*Graphics(), qm_glint::HOOK, 1, Skin.m_SpriteHookChain, Pose, Trail.AtOffset(Center - HookPos), Tint, &Batch);
-				else
-					Glint.Draw(*Graphics(), qm_glint::HOOK, 1, Pose, Time, false, &Batch);
-			}
+		// 视口与直线钩链的连续交段在两种特效间共享，主体仍保留完整的实例序列。
+		int FirstLink = HookChainCount;
+		int EndLink = 0;
+		for(int i = 0; i < HookChainCount; ++i)
+		{
+			const vec2 Center = s_aHookChainRenderInfo[i].m_Pos;
+			if(Center.x < ScreenRect.m_TopLeft.x - 64 || Center.y < ScreenRect.m_TopLeft.y - 64 ||
+				Center.x > ScreenRect.m_BottomRight.x + 64 || Center.y > ScreenRect.m_BottomRight.y + 64)
+				continue;
+			FirstLink = std::min(FirstLink, i);
+			EndLink = i + 1;
+		}
+		const auto DrawChain = [&](const auto &Draw) {
+			material::CBatch Batch(*Graphics());
+			for(int i = FirstLink; i < EndLink; ++i)
+				Draw(Batch, qm_glint::SPose{s_aHookChainRenderInfo[i].m_Pos, Head.m_Size, HookAngle, Alpha});
 		};
 		if(g_Config.m_QmGlintHookBlur)
 		{
 			Glint.Blur(*Graphics(), qm_glint::HOOK, 0, Skin.m_SpriteHookHead, Head, Trail, Tint);
-			DrawChain(true);
+			if(FirstLink < EndLink)
+			{
+				const auto Blur = Glint.PrepareTrail(*Graphics(), qm_glint::HOOK, 1, Skin.m_SpriteHookChain);
+				DrawChain([&](material::CBatch &Batch, const qm_glint::SPose &Pose) {
+					const auto LinkTrail = Trail.AtOffset(Pose.m_Center - HookPos);
+					Blur.Draw(Batch, Pose, LinkTrail.m_Delta, LinkTrail.m_Rotation, Tint);
+				});
+			}
 		}
 		if(g_Config.m_QmGlintHookEnabled)
 		{
 			Glint.Draw(*Graphics(), qm_glint::HOOK, 0, Head, Time);
-			DrawChain(false);
+			if(FirstLink < EndLink)
+			{
+				const auto Shell = Glint.PrepareShell(*Graphics(), qm_glint::HOOK, 1, Time);
+				DrawChain([&](material::CBatch &Batch, const qm_glint::SPose &Pose) { Shell.Draw(Batch, Pose); });
+			}
 		}
 	}
 

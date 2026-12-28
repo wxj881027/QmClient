@@ -11,6 +11,8 @@
 #include <base/system.h>
 #include <base/vmath.h>
 
+#include <engine/gfx/material_projection.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -912,26 +914,12 @@ public:
 			return 1.0f - std::clamp(m_TopShade, 0.0f, 1.0f) * (1.0f - std::clamp(LocalY, 0.0f, 1.0f));
 		}
 
-		vec2 ProjectPoint(vec2 Point) const
+		material::CProjection Projection() const
 		{
-			if(m_TopPinch > 0.0f && m_H > 0.0f)
-			{
-				const float FromBottom = std::clamp(1.0f - (Point.y - m_Y) / m_H, 0.0f, 1.0f);
-				Point.x = mix(Point.x, m_X + m_W * 0.5f, FromBottom * FromBottom * std::clamp(m_TopPinch, 0.0f, 0.85f));
-			}
-			if((m_TiltX == 0.0f && m_TiltY == 0.0f) || m_W <= 0.0f || m_H <= 0.0f)
-				return Point;
-			const float TiltX = std::clamp(m_TiltX, -0.25f, 0.25f);
-			const float TiltY = std::clamp(m_TiltY, -0.25f, 0.25f);
-			const vec2 Center(m_X + m_W * 0.5f, m_Y + m_H * 0.5f);
-			const vec2 Local = Point - Center;
-			const float Z = Local.y * std::sin(TiltX);
-			const float RotatedX = Local.x * std::cos(TiltY) + Z * std::sin(TiltY);
-			const float RotatedY = Local.y * std::cos(TiltX);
-			const float Depth = -Local.x * std::sin(TiltY) + Z * std::cos(TiltY);
-			const float Distance = std::max(m_W, m_H) * 2.5f;
-			return Center + vec2(RotatedX, RotatedY) * (Distance / (Distance + Depth));
+			return {{m_X, m_Y}, {m_W, m_H}, m_TopPinch, m_TiltX, m_TiltY};
 		}
+
+		vec2 ProjectPoint(vec2 Point) const { return Projection().Apply(Point); }
 
 		// 自定义 UV 范围必须走这个入口登记，原生方向才能只翻 V 而不覆盖裁切。
 		void SetTextureCoordinates(float U0, float V0, float U1, float V1)
@@ -1324,6 +1312,74 @@ public:
 	// 每组沿轮廓依次给出四个完整顶点。颜色和纹理坐标随顶点提交，保留当前绘制状态。
 	using TQuadVertices = std::array<GL_SVertex, 4>;
 	virtual void QuadsDrawVertices(std::span<const TQuadVertices> Quads) = 0;
+	// 颜色按行给出，局部两条轴可独立缩放、旋转、翻转和错切。纹理及混合状态继承当前四边形批次。
+	struct SMaterialGrid
+	{
+		static constexpr unsigned MAX_DIVISIONS = 16;
+		vec2 m_Origin, m_X, m_Y;
+		float m_Alpha;
+		unsigned m_Divisions;
+		std::span<const ColorRGBA> m_Colors;
+
+		bool Valid() const
+		{
+			return m_Divisions && m_Divisions <= MAX_DIVISIONS && m_Colors.size() == (m_Divisions + 1) * (m_Divisions + 1);
+		}
+	};
+
+	virtual void QuadsDrawMaterial(const SMaterialGrid &Grid)
+	{
+		if(!Grid.Valid())
+			return;
+		// 兼容后端保留同样的三角形对角线、逐顶点量化和透明顺序。相邻行共享顶点。
+		const unsigned N = Grid.m_Divisions;
+		std::array<TQuadVertices, SMaterialGrid::MAX_DIVISIONS> aRow;
+		std::array<GL_SVertex, SMaterialGrid::MAX_DIVISIONS + 1> aaPoints[2];
+		for(unsigned y = 0; y <= N; ++y)
+		{
+			auto &aCurrent = aaPoints[y % 2];
+			for(unsigned x = 0; x <= N; ++x)
+			{
+				const vec2 Uv(static_cast<float>(x) / N, static_cast<float>(y) / N);
+				const auto Color = Grid.m_Colors[y * (N + 1) + x].WithMultipliedAlpha(Grid.m_Alpha);
+				aCurrent[x] = {Grid.m_Origin + Grid.m_X * Uv.x + Grid.m_Y * Uv.y, {Uv.x, Uv.y}, NormalizeColor(Color)};
+			}
+			if(y)
+			{
+				const auto &aPrevious = aaPoints[(y - 1) % 2];
+				for(unsigned x = 0; x < N; ++x)
+					aRow[x] = {aPrevious[x], aPrevious[x + 1], aCurrent[x + 1], aCurrent[x]};
+				QuadsDrawVertices({aRow.data(), N});
+			}
+		}
+	}
+	struct SMaterialTrail
+	{
+		vec2 m_Center, m_Size, m_Delta;
+		float m_Angle, m_Rotation, m_Alpha, m_Weight;
+		ColorRGBA m_Tint;
+		unsigned m_Steps;
+	};
+
+	// 一个运动实例按远到近的顺序混合全部样本。负高度表示沿精灵局部纵轴翻转。
+	virtual void QuadsDrawTrail(const SMaterialTrail &Trail)
+	{
+		if(!Trail.m_Steps)
+			return;
+		const auto Color = Trail.m_Tint.WithAlpha(1.f);
+		const ColorRGBA aColors[] = {Color, Color, Color, Color};
+		for(unsigned i = Trail.m_Steps; i > 0; --i)
+		{
+			const float T = static_cast<float>(i) / (static_cast<float>(Trail.m_Steps) + 1.f);
+			const vec2 Center = Trail.m_Center - Trail.m_Delta * T;
+			const vec2 Axis = direction(Trail.m_Angle - Trail.m_Rotation * T);
+			const vec2 X = Axis * Trail.m_Size.x;
+			const vec2 Y = vec2(-Axis.y, Axis.x) * Trail.m_Size.y;
+			const float Alpha = Trail.m_Tint.a * ((1.f - T) * Trail.m_Weight) * Trail.m_Alpha;
+			QuadsDrawMaterial({Center - (X + Y) * 0.5f, X, Y, Alpha, 1, aColors});
+		}
+	}
+
 	virtual void QuadsText(float x, float y, float Size, const char *pText) = 0;
 
 	// sprites
@@ -1428,6 +1484,9 @@ public:
 	 * The pointer must be valid until the next swap operation.
 	 */
 	virtual void ReadPixel(ivec2 Position, ColorRGBA *pColor) = 0;
+	// 延迟取色只用于允许保留上次颜色的显示效果。返回零时使用原有的同步接口。
+	virtual uint64_t RequestPixelSample(ivec2 Position) { return 0; }
+	virtual bool ReadPixelSample(uint64_t Ticket, ColorRGBA &Color) const { return false; }
 	// 回调同时给出落盘路径：界面用它显示「查看截图」，不靠猜文件名。
 	using FScreenshotCallback = std::function<void(CImageInfo &&, const char *pPath)>;
 	// 保存任务持有处理器的值快照；处理失败时不保存未按用户选择处理的图片。

@@ -166,6 +166,7 @@ public:
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
+	unsigned MaterialGridVectors() const override { return m_Capabilities.m_MaterialGridVectors; }
 	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
 	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
 	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }

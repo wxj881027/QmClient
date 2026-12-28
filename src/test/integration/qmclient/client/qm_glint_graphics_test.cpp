@@ -15,6 +15,24 @@ namespace
 		using IGraphics::CreateTextureHandle;
 		int m_Unloads = 0, m_Reads = 0;
 		ivec2 m_Sample{};
+		bool m_Async = false;
+		uint64_t m_Requested = 0, m_Ready = 0;
+		mutable std::vector<uint64_t> m_vPolled;
+		uint64_t RequestPixelSample(ivec2 Position) override
+		{
+			if(!m_Async)
+				return 0;
+			m_Sample = Position;
+			return ++m_Requested;
+		}
+		bool ReadPixelSample(uint64_t Ticket, ColorRGBA &Color) const override
+		{
+			m_vPolled.push_back(Ticket);
+			if(Ticket != m_Ready)
+				return false;
+			Color = ColorRGBA(1, 1, 1, 1);
+			return true;
+		}
 		bool m_Fail = false;
 		std::vector<unsigned char> m_vLastMask;
 		std::vector<TQuadVertices> m_vQuads;
@@ -184,4 +202,33 @@ TEST_F(QmGlintGraphics, LocalHookBlurWorksWithoutAnOutlineAndResetsOnOwnerChange
 	Draw(2, 1.02);
 	EXPECT_TRUE(m_Graphics.m_vQuads.empty());
 	EXPECT_EQ(m_Graphics.m_Uploads, 0u);
+}
+
+TEST_F(QmGlintGraphics, AdaptiveCursorAcceptsLatestReadyFrameAndDropsReplacedMaterial)
+{
+	m_System.Replace(m_Graphics, qm_glint::CURSOR, 0, m_Source);
+	g_Config.m_QmGlintCursorAdaptive = 1;
+	g_Config.m_QmGlintCursorRadius = 12;
+	m_Graphics.m_Async = true;
+	const auto Texture = m_Graphics.CreateTextureHandle(99);
+	auto Draw = [&](double Time, bool Preview = false) { m_System.Pointer(m_Graphics, qm_glint::CURSOR, 0, Texture, m_Pose, Time, Preview); };
+	Draw(1);
+	Draw(1.05, true);
+	EXPECT_TRUE(m_Graphics.m_vPolled.empty());
+	Draw(1.06);
+	EXPECT_EQ(m_Graphics.m_Requested, 1u);
+	Draw(1.11);
+	EXPECT_EQ(m_Graphics.m_Requested, 2u);
+	m_Graphics.m_Ready = 2;
+	m_Graphics.m_vPolled.clear();
+	Draw(1.12);
+	Draw(1.13);
+	EXPECT_EQ(m_Graphics.m_vPolled, std::vector<uint64_t>{2});
+	Draw(1.22);
+	EXPECT_EQ(m_Graphics.m_Requested, 3u);
+	m_Graphics.m_Ready = 3;
+	m_System.Replace(m_Graphics, qm_glint::CURSOR, 0, m_Source);
+	Draw(1.23);
+	EXPECT_EQ(m_Graphics.m_vPolled, std::vector<uint64_t>{2});
+	EXPECT_EQ(m_Graphics.m_Reads, 0);
 }

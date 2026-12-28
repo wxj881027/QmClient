@@ -483,7 +483,12 @@ inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D 
 	return Result;
 }
 
-inline VkImageMemoryBarrier QmVulkanResolvedSwapCaptureBarrier(VkImage SwapImage)
+inline constexpr VkImageLayout QmVulkanSwapFinalLayout(bool Headless)
+{
+	return Headless ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+}
+
+inline VkImageMemoryBarrier QmVulkanResolvedSwapCaptureBarrier(VkImage SwapImage, VkImageLayout FinalLayout)
 {
 	VkImageMemoryBarrier Source{};
 	Source.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -491,7 +496,7 @@ inline VkImageMemoryBarrier QmVulkanResolvedSwapCaptureBarrier(VkImage SwapImage
 	Source.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	Source.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 	Source.image = SwapImage;
-	Source.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	Source.oldLayout = FinalLayout;
 	Source.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 	Source.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 	Source.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -499,9 +504,9 @@ inline VkImageMemoryBarrier QmVulkanResolvedSwapCaptureBarrier(VkImage SwapImage
 }
 
 template<typename TBarrier, typename TCopy>
-void RecordQmVulkanSnapshotCopy(VkImage SwapImage, VkImage Snapshot, VkExtent2D Extent, bool SnapshotInitialized, TBarrier &&Barrier, TCopy &&Copy)
+void RecordQmVulkanSnapshotCopy(VkImage SwapImage, VkImageLayout FinalLayout, VkImage Snapshot, VkExtent2D Extent, bool SnapshotInitialized, TBarrier &&Barrier, TCopy &&Copy)
 {
-	VkImageMemoryBarrier Source = QmVulkanResolvedSwapCaptureBarrier(SwapImage);
+	VkImageMemoryBarrier Source = QmVulkanResolvedSwapCaptureBarrier(SwapImage, FinalLayout);
 	Barrier(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, Source);
 
 	VkImageMemoryBarrier Destination = Source;
@@ -523,8 +528,11 @@ void RecordQmVulkanSnapshotCopy(VkImage SwapImage, VkImage Snapshot, VkExtent2D 
 	Destination.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 	Destination.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 	Barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, Destination);
+	// 无窗口帧的源图像已处于可读布局，不能切换到仅用于呈现的布局。
+	if(FinalLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+		return;
 	Source.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	Source.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	Source.newLayout = FinalLayout;
 	Source.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 	Source.dstAccessMask = 0;
 	Barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, Source);

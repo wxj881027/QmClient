@@ -1076,10 +1076,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 	uint32_t m_MinUniformAlign = 1;
 
-	// 单点读回与截图、录像独立，避免 1x1 与完整视口轮换时重建整帧资源。
-	VkBuffer m_PixelBuffer = VK_NULL_HANDLE;
-	SDeviceMemoryBlock m_PixelMemory;
-	const uint8_t *m_pMappedPixel = nullptr;
+	// 一张交换链图像独占一个按需创建的单像素缓冲。帧槽的提交栅栏也就是读回完成信号。
+	struct SPixelTransfer
+	{
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		SDeviceMemoryBlock m_Memory;
+		const uint8_t *m_pMapped = nullptr;
+		CFramePixelRequest m_Request;
+		bool m_Bgra = false;
+	};
 	std::vector<uint8_t> m_vScreenshotHelper;
 
 	SDeviceMemoryBlock m_GetPresentedImgDataHelperMem;
@@ -1098,7 +1103,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	VkFormat m_PresentedSnapshotFormat = VK_FORMAT_UNDEFINED;
 	bool m_PresentedSnapshotInitialized = false;
 	bool m_PresentedSnapshotValid = false;
-	bool m_PresentedSnapshotRequested = false;
 
 	std::array<VkSampler, SUPPORTED_SAMPLER_TYPE_COUNT> m_aSamplers{};
 
@@ -1331,6 +1335,7 @@ private:
 		VkSemaphore m_PresentReady = VK_NULL_HANDLE;
 		VkSemaphore m_BusyAcquire = VK_NULL_HANDLE;
 		VkFence m_SubmitFence = VK_NULL_HANDLE;
+		SPixelTransfer m_Pixel;
 		VkFence m_UploadFence = VK_NULL_HANDLE;
 		uint64_t m_InFlightFrame = 0;
 
@@ -1403,6 +1408,9 @@ private:
 	SPipelineContainer m_SpriteMultiColoredPipeline;
 	SPipelineContainer m_SpriteMultiColoredPushPipeline;
 	SPipelineContainer m_SpriteLayersPipeline;
+	SPipelineContainer m_MaterialGridPipeline;
+	static constexpr unsigned MATERIAL_GRID_VECTORS = 512;
+	bool m_MaterialGridEnabled = false;
 	using TSpriteCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
 	using TSpriteSets = std::array<VkDescriptorSet, 1 + TSpriteCommand::MAX_TEXTURES>;
 	unsigned m_SpriteTextureSlots = 0;
@@ -1802,39 +1810,44 @@ protected:
 		m_PresentedSnapshotValid = false;
 	}
 
-	void DestroyPixelBuffer()
+	void DestroyPixelBuffer(size_t ImageIndex)
 	{
-		if(m_pMappedPixel)
+		auto &Pixel = m_vFrames[ImageIndex].m_Pixel;
+		Pixel.m_Request = {};
+		if(Pixel.m_pMapped)
 		{
-			vkUnmapMemory(m_VKDevice, m_PixelMemory.m_Mem);
-			m_pMappedPixel = nullptr;
+			vkUnmapMemory(m_VKDevice, Pixel.m_Memory.m_Mem);
+			Pixel.m_pMapped = nullptr;
 		}
-		CleanBufferPair(m_CurImageIndex, m_PixelBuffer, m_PixelMemory);
+		if(Pixel.m_Buffer != VK_NULL_HANDLE)
+			CleanBufferPair(ImageIndex, Pixel.m_Buffer, Pixel.m_Memory);
 	}
 
 	[[nodiscard]] bool RecordPixelReadback(VkCommandBuffer CommandBuffer, ivec2 Position)
 	{
-		if(m_PixelBuffer == VK_NULL_HANDLE)
+		auto &Pixel = CurrentFrame().m_Pixel;
+		dbg_assert(!Pixel.m_Request, "Readback slot still in flight");
+		Pixel.m_Bgra = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM;
+		if(Pixel.m_Buffer == VK_NULL_HANDLE)
 		{
 			if(!CreateBuffer(4, MEMORY_BLOCK_USAGE_STAGING, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-				   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, m_PixelBuffer, m_PixelMemory))
+				   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, Pixel.m_Buffer, Pixel.m_Memory))
 				return false;
 			void *pMapped = nullptr;
-			if(!CheckVulkanResult(vkMapMemory(m_VKDevice, m_PixelMemory.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapped), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Mapping pixel readback failed."))
+			if(!CheckVulkanResult(vkMapMemory(m_VKDevice, Pixel.m_Memory.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapped), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Mapping pixel readback failed."))
 			{
-				DestroyPixelBuffer();
+				DestroyPixelBuffer(m_CurImageIndex);
 				return false;
 			}
-			m_pMappedPixel = static_cast<const uint8_t *>(pMapped);
+			Pixel.m_pMapped = static_cast<const uint8_t *>(pMapped);
 		}
 
 		// 录像副本已经可读。普通取色直接从本帧已解析的交换链图像复制一个像素。
 		const VkImage Source = m_PresentedSnapshotValid ? m_PresentedSnapshotImage : m_vSwapChainImages[m_CurImageIndex];
-		auto Barrier = QmVulkanResolvedSwapCaptureBarrier(Source);
+		const VkImageLayout FinalLayout = QmVulkanSwapFinalLayout(m_Headless);
+		auto Barrier = QmVulkanResolvedSwapCaptureBarrier(Source, FinalLayout);
 		if(!m_PresentedSnapshotValid)
 		{
-			if(m_Headless)
-				Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 			RecordBarrier(0, 0, 1);
 			vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 				0, 0, nullptr, 0, nullptr, 1, &Barrier);
@@ -1843,19 +1856,19 @@ protected:
 		Region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
 		Region.imageOffset = {Position.x, Position.y, 0};
 		Region.imageExtent = {1, 1, 1};
-		vkCmdCopyImageToBuffer(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_PixelBuffer, 1, &Region);
+		vkCmdCopyImageToBuffer(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Pixel.m_Buffer, 1, &Region);
 
 		VkBufferMemoryBarrier Host{};
 		Host.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
 		Host.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		Host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Host.buffer = m_PixelBuffer;
+		Host.buffer = Pixel.m_Buffer;
 		Host.size = 4;
 		Host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 		Host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-		const bool Restore = !m_PresentedSnapshotValid && !m_Headless;
+		const bool Restore = !m_PresentedSnapshotValid && FinalLayout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 		Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-		Barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		Barrier.newLayout = FinalLayout;
 		Barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 		Barrier.dstAccessMask = 0;
 		RecordBarrier(0, 1, Restore ? 1 : 0);
@@ -1866,14 +1879,26 @@ protected:
 		return true;
 	}
 
+	[[nodiscard]] bool PublishFramePixel(SPixelTransfer &Pixel)
+	{
+		if(!Pixel.m_Request)
+			return true;
+		if(!CheckVulkanResult(InvalidateReadbackMemory(Pixel.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating frame pixel failed."))
+			return false;
+		Pixel.m_Request.Publish(Pixel.m_pMapped[Pixel.m_Bgra ? 2 : 0], Pixel.m_pMapped[1], Pixel.m_pMapped[Pixel.m_Bgra ? 0 : 2]);
+		Pixel.m_Request = {};
+		return true;
+	}
+
 	[[nodiscard]] bool FinishPixelReadback(ColorRGBA &Color)
 	{
+		auto &Pixel = CurrentFrame().m_Pixel;
 		// 调用方在本帧结束就需要结果。等原绘制栅栏，不额外提交命令，也不改成取上一帧的颜色。
 		if(!CheckVulkanResult(WaitForFences(1, &CurrentFrame().m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Waiting for pixel readback failed.") ||
-			!CheckVulkanResult(InvalidateReadbackMemory(m_PixelMemory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating pixel readback failed."))
+			!CheckVulkanResult(InvalidateReadbackMemory(Pixel.m_Memory), GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating pixel readback failed."))
 			return false;
-		const bool Bgra = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM;
-		Color = ColorRGBA(m_pMappedPixel[Bgra ? 2 : 0] / 255.0f, m_pMappedPixel[1] / 255.0f, m_pMappedPixel[Bgra ? 0 : 2] / 255.0f, 1.0f);
+		const bool Bgra = Pixel.m_Bgra;
+		Color = ColorRGBA(Pixel.m_pMapped[Bgra ? 2 : 0] / 255.0f, Pixel.m_pMapped[1] / 255.0f, Pixel.m_pMapped[Bgra ? 0 : 2] / 255.0f, 1.0f);
 		return true;
 	}
 
@@ -1896,7 +1921,7 @@ protected:
 			m_PresentedSnapshotExtent = Extent;
 			m_PresentedSnapshotFormat = m_VKSurfFormat.format;
 		}
-		RecordQmVulkanSnapshotCopy(m_vSwapChainImages[m_CurImageIndex], m_PresentedSnapshotImage, Extent, m_PresentedSnapshotInitialized, [this, CommandBuffer](VkPipelineStageFlags SourceStage, VkPipelineStageFlags DestinationStage, const VkImageMemoryBarrier &Barrier) {
+		RecordQmVulkanSnapshotCopy(m_vSwapChainImages[m_CurImageIndex], QmVulkanSwapFinalLayout(m_Headless), m_PresentedSnapshotImage, Extent, m_PresentedSnapshotInitialized, [this, CommandBuffer](VkPipelineStageFlags SourceStage, VkPipelineStageFlags DestinationStage, const VkImageMemoryBarrier &Barrier) {
 				RecordBarrier(0, 0, 1);
 				vkCmdPipelineBarrier(CommandBuffer, SourceStage, DestinationStage, 0, 0, nullptr, 0, nullptr, 1, &Barrier); }, [CommandBuffer](VkImage Source, VkImage Destination, const VkImageCopy &Region) { vkCmdCopyImage(CommandBuffer, Source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &Region); });
 		m_PresentedSnapshotInitialized = true;
@@ -2954,7 +2979,7 @@ protected:
 		ShrinkUnusedCaches();
 	}
 
-	[[nodiscard]] bool WaitFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr)
+	[[nodiscard]] bool WaitFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool CaptureSnapshot = false, bool *pPresented = nullptr)
 	{
 		FinishRenderThreads();
 		// 工作线程失败时 secondary 缓冲可能仍在录制，不能执行或提交本帧。
@@ -2977,23 +3002,23 @@ protected:
 #endif
 		EndFrameTimestampQuery(CommandBuffer);
 
-		bool CaptureSnapshot = m_PresentedSnapshotRequested;
 #if defined(CONF_VIDEORECORDER)
 		// 指针只读一次；此处处于 RunBuffer 处理中（m_pBuffer 非空），主线程的
 		// CVideo::Stop() 被 WaitForIdle 阻塞，录像对象在本帧内不会销毁。
 		const IVideo *pVideo = IVideo::Current();
-		CaptureSnapshot = CaptureSnapshot || (pVideo && pVideo->IsRecording());
+		// 窗口销毁只排空当前录制，不向录像提交新的游戏帧。
+		CaptureSnapshot = CaptureSnapshot || (pPresented && pVideo && pVideo->IsRecording());
 #endif
 		const bool Rgba = m_VKSurfFormat.format == VK_FORMAT_B8G8R8A8_UNORM || m_VKSurfFormat.format == VK_FORMAT_R8G8B8A8_UNORM;
 		CaptureSnapshot = CaptureSnapshot && Rgba;
-		const bool CapturePixel = pPixel && Rgba && vulkan_swapchain::ContainsPixel(m_VKSwapImgAndViewportExtent.m_SwapImageViewport,
-			{pPixel->m_Position.x, pPixel->m_Position.y});
-		m_PresentedSnapshotRequested = false;
+		const ivec2 Position = pPixel ? pPixel->m_Position : Sample.m_Position;
+		const bool CapturePixel = (pPixel || Sample) && Rgba && vulkan_swapchain::ContainsPixel(m_VKSwapImgAndViewportExtent.m_SwapImageViewport,
+			{Position.x, Position.y});
 		m_PresentedSnapshotValid = false;
 		// 必须在 Present 释放交换链图像之前复制，读回阶段只访问自有副本。
 		if(CaptureSnapshot && !RecordPresentedSnapshot(CommandBuffer))
 			return false;
-		if(CapturePixel && !RecordPixelReadback(CommandBuffer, pPixel->m_Position))
+		if(CapturePixel && !RecordPixelReadback(CommandBuffer, Position))
 			return false;
 
 #if defined(QMCLIENT_TRACY_ENABLED)
@@ -3003,8 +3028,11 @@ protected:
 #endif
 		if(!SubmitGraphicsCommands(true))
 			return false;
+		// 提交成功才交给帧槽。异步取色不另行提交或等待，编辑器同步取色仍可在本帧读取。
+		if(CapturePixel && !pPixel)
+			CurrentFrame().m_Pixel.m_Request = Sample;
 		if(m_Headless)
-			return !CapturePixel || FinishPixelReadback(*pPixel->m_pColor);
+			return !CapturePixel || !pPixel || FinishPixelReadback(*pPixel->m_pColor);
 
 		std::swap(CurrentFrame().m_BusyAcquire, m_AcquireImageSemaphore);
 
@@ -3035,8 +3063,11 @@ protected:
 		if(m_pProbe)
 			m_pProbe->m_BeginCounter = SDL_GetPerformanceCounter();
 		VkResult QueuePresentRes = m_pfnQueuePresentKHR(m_VKPresentQueue, &PresentInfo);
+		const bool Presented = QueuePresentRes == VK_SUCCESS || QueuePresentRes == VK_SUBOPTIMAL_KHR;
+		if(pPresented)
+			*pPresented = Presented;
 		if(m_pProbe)
-			m_pProbe->Finish(SDL_GetPerformanceCounter(), QueuePresentRes == VK_SUCCESS || QueuePresentRes == VK_SUBOPTIMAL_KHR);
+			m_pProbe->Finish(SDL_GetPerformanceCounter(), Presented);
 		if(m_FrameProfilingActive)
 			m_FrameProfileStats.m_CPUPresentTime += time_get_nanoseconds() - PresentStart;
 		// VK_SUBOPTIMAL_KHR 表示本次呈现成功但交换链已过时，交给
@@ -3051,7 +3082,7 @@ protected:
 			}
 		}
 
-		if(CapturePixel && !FinishPixelReadback(*pPixel->m_pColor))
+		if(CapturePixel && pPixel && !FinishPixelReadback(*pPixel->m_pColor))
 			return false;
 		if(m_FrameProfilingActive)
 		{
@@ -3145,6 +3176,8 @@ protected:
 				return false;
 			Frame.m_InFlightFrame = 0;
 		}
+		if(!PublishFramePixel(Frame.m_Pixel))
+			return false;
 		ReadFrameTimestampQuery(m_CurImageIndex);
 		ReadMemoryTimestampQuery(m_CurImageIndex);
 
@@ -3153,7 +3186,8 @@ protected:
 		for(size_t FrameImageIndex = 0; FrameImageIndex < m_vFrames.size(); ++FrameImageIndex)
 		{
 			auto &IdleFrame = m_vFrames[FrameImageIndex];
-			if(IdleFrame.m_InFlightFrame != 0 && m_CurFrame - IdleFrame.m_InFlightFrame > m_SwapChainImageCount)
+			const bool Reclaim = IdleFrame.m_InFlightFrame != 0 && m_CurFrame - IdleFrame.m_InFlightFrame > m_SwapChainImageCount;
+			if(Reclaim || IdleFrame.m_Pixel.m_Request)
 			{
 				const VkResult UnusedFrameFenceStatus = vkGetFenceStatus(m_VKDevice, m_vFrames[FrameImageIndex].m_SubmitFence);
 				if(UnusedFrameFenceStatus == VK_NOT_READY)
@@ -3167,6 +3201,10 @@ protected:
 						SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Checking unused frame fence failed.");
 					return false;
 				}
+				if(!PublishFramePixel(IdleFrame.m_Pixel))
+					return false;
+				if(!Reclaim)
+					continue;
 				ReadFrameTimestampQuery(FrameImageIndex);
 				ReadMemoryTimestampQuery(FrameImageIndex);
 				ClearFrameData(FrameImageIndex);
@@ -3241,12 +3279,15 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool NextFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr)
+	[[nodiscard]] bool NextFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool Screenshot = false)
 	{
 		if(!m_RenderingPaused)
 		{
-			if(!WaitFrame(pPixel))
+			bool Presented = false;
+			if(!WaitFrame(pPixel, Sample, Screenshot, &Presented))
 				return false;
+			if(Presented)
+				MarkFramePresented();
 			// 下一帧的 swapchain 获取与 fence 等待延后到下一份命令缓冲
 			// 真正开始录制时执行，避免在交换命令尾部阻塞图形线程，
 			// 让主线程可以先把下一帧命令缓冲交进来。
@@ -6434,7 +6475,7 @@ public:
 	}
 
 	template<size_t Slots>
-	[[nodiscard]] bool CreateSpriteLayersPipeline()
+	[[nodiscard]] bool CreateSpriteBatchPipeline(SPipelineContainer &Pipeline, const char *pVertex, const char *pFragment, bool Required)
 	{
 		static_assert(Slots == 3 || Slots == 5);
 		std::array<VkDescriptorSetLayout, 1 + Slots> aLayouts;
@@ -6442,15 +6483,40 @@ public:
 		aLayouts[0] = m_SpriteMultiUniformDescriptorSetLayout;
 		std::array<VkVertexInputAttributeDescription, 0> aAttributes{};
 		std::array<VkPushConstantRange, 0> aRanges{};
-		const char *pFragment = Slots == 5 ? "shader/vulkan/spritelayers_wide.frag.spv" : "shader/vulkan/spritelayers.frag.spv";
 		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
 		{
 			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
 			{
-				if(!CreateGraphicsPipeline<true>("shader/vulkan/spritelayers.vert.spv", pFragment, m_SpriteLayersPipeline, 0,
-					   aAttributes, aLayouts, aRanges, VULKAN_BACKEND_TEXTURE_MODE_TEXTURED, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j)))
+				if(!CreateGraphicsPipeline<true>(pVertex, pFragment, Pipeline, 0,
+					   aAttributes, aLayouts, aRanges, VULKAN_BACKEND_TEXTURE_MODE_TEXTURED, EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j),
+					   false, VK_NULL_HANDLE, VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, Required))
 					return false;
 			}
+		}
+		return true;
+	}
+
+	template<size_t Slots>
+	[[nodiscard]] bool CreateSpriteLayersPipeline()
+	{
+		const char *pFragment = Slots == 5 ? "shader/vulkan/spritelayers_wide.frag.spv" : "shader/vulkan/spritelayers.frag.spv";
+		if(!CreateSpriteBatchPipeline<Slots>(m_SpriteLayersPipeline, "shader/vulkan/spritelayers.vert.spv", pFragment, true))
+			return false;
+
+		// 仅初始化时可退回 CPU 展开。重建交换链时，队列中可能已有按已发布能力编码的网格。
+		if(m_VulkanInitializationComplete && !m_MaterialGridEnabled)
+			return true;
+		const bool Created = CreateSpriteBatchPipeline<Slots>(m_MaterialGridPipeline,
+			"shader/vulkan/materialgrid.vert.spv", "shader/vulkan/materialgrid.frag.spv", m_VulkanInitializationComplete);
+		if(m_VulkanInitializationComplete)
+			return Created;
+		m_MaterialGridEnabled = Created;
+		if(!Created)
+		{
+			m_MaterialGridPipeline.Destroy(m_VKDevice);
+			if(m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+				return false;
+			log_warn("gfx/vulkan", "Material grid pipeline unavailable, using streamed vertices.");
 		}
 		return true;
 	}
@@ -6839,6 +6905,7 @@ public:
 		m_SpriteMultiColoredPipeline.Destroy(m_VKDevice);
 		m_SpriteMultiColoredPushPipeline.Destroy(m_VKDevice);
 		m_SpriteLayersPipeline.Destroy(m_VKDevice);
+		m_MaterialGridPipeline.Destroy(m_VKDevice);
 		m_QuadPipeline.Destroy(m_VKDevice);
 		m_QuadGroupedPipeline.Destroy(m_VKDevice);
 		CleanupQmPipelines();
@@ -6906,7 +6973,6 @@ public:
 			m_vMeshes3D.clear();
 			m_In3DPass = false;
 			DestroyPresentedSnapshot();
-			DestroyPixelBuffer();
 
 			for(auto &BufferObject : m_vBufferObjects)
 			{
@@ -6929,6 +6995,7 @@ public:
 
 		for(size_t i = 0; i < m_vFrames.size(); ++i)
 		{
+			DestroyPixelBuffer(i);
 			ClearFrameData(i, !IsLastCleanup);
 		}
 
@@ -7665,7 +7732,7 @@ public:
 			return -1;
 		}
 
-		const VkImageLayout FinalLayout = m_Headless ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		const VkImageLayout FinalLayout = QmVulkanSwapFinalLayout(m_Headless);
 		if(!CreateRenderPass(m_VKRenderPass, true, false, FinalLayout))
 			return -1;
 		if(!CreateRenderPass(m_VKRenderPassLoad, false, true, FinalLayout, FinalLayout))
@@ -8752,15 +8819,15 @@ public:
 		// 图形故障后仍须执行 POST_SHUTDOWN：它会 join 渲染工作线程。
 		// 否则处理器析构时，仍可 join 的 std::thread 会触发 std::terminate。
 		const bool PostShutdown = pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_POST_SHUTDOWN;
-		const bool ClosesFrame = PostShutdown || pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_SHUTDOWN ||
-					 pBaseCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_DESTROY_NTF;
+		const bool LifecycleCommand = PostShutdown || pBaseCommand->m_Cmd == CCommandProcessorFragment_GLBase::CMD_SHUTDOWN ||
+					      pBaseCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_DESTROY_NTF || pBaseCommand->m_Cmd == CCommandBuffer::CMD_WINDOW_CREATE_NTF;
 		if(m_HasError && !PostShutdown)
 		{
 			// ignore all further commands
 			return ERunCommandReturnTypes::RUN_COMMAND_COMMAND_ERROR;
 		}
 
-		if(!ClosesFrame && m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared)
+		if(!LifecycleCommand && m_VulkanInitializationComplete && !m_RenderingPaused && !m_FramePrepared)
 		{
 			// StartCommands 已经把本命令缓冲的统计计入当前帧；
 			// PrepareFrame 会重置帧画像，这里在成功准备后补回，避免丢计数。
@@ -8890,6 +8957,7 @@ public:
 		pCommand->m_pCapabilities->m_RoundedRectSdf.store(m_QmRoundedRectSdfPipelineValid, std::memory_order_release);
 		SyncProceduralRingCapability();
 		pCommand->m_pCapabilities->m_SpriteTextureSlots = m_SpriteTextureSlots;
+		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGridEnabled ? MATERIAL_GRID_VECTORS : 0;
 		pCommand->m_pCapabilities->m_ColoredSprites = true;
 		pCommand->m_pCapabilities->m_TextOutlines = true;
 		pCommand->m_pCapabilities->m_TextStream = true;
@@ -9136,6 +9204,8 @@ public:
 		}
 
 		// 同一帧已截图并呈现。只能读取截图副本，不能再次访问已交还的交换链图像。
+		if(m_RenderingPaused)
+			return true;
 		uint32_t Width, Height;
 		CImageInfo::EImageFormat Format;
 		std::vector<uint8_t> vPixel;
@@ -9147,13 +9217,14 @@ public:
 	[[nodiscard]] bool Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand)
 	{
 		pCommand->m_pImage->Free();
-		if(!*pCommand->m_pSwapped)
-		{
-			m_PresentedSnapshotRequested = true;
-			if(!NextFrame())
-				return false;
-		}
+		// 暂停时本帧只提交上传，不能把录像仍可读取的上一帧副本作为新截图。
+		// 下一帧重试获取交换链图像的路径会在 NextFrame 内解除暂停。
+		const bool Paused = m_RenderingPaused;
+		if(!*pCommand->m_pSwapped && !NextFrame(nullptr, {}, true))
+			return false;
 		*pCommand->m_pSwapped = true;
+		if(Paused)
+			return true;
 
 		uint32_t Width = 0;
 		uint32_t Height = 0;
@@ -9275,7 +9346,7 @@ public:
 	{
 		m_ProfileClientFrame = pCommand->m_ClientFrame;
 		m_pProbe = pCommand->m_pProbe;
-		const bool Result = NextFrame();
+		const bool Result = NextFrame(nullptr, pCommand->m_PixelSample);
 		m_pProbe = nullptr;
 		if(Result)
 			UpdateDeviceMemoryBudget();
@@ -9782,6 +9853,14 @@ public:
 		if(m_RenderingPaused)
 			return;
 		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
+		const size_t Mode = GetAddressModeIndex(pCommand->m_State);
+		if(pBatch->m_GridDivisions)
+		{
+			// 网格只有一张纹理，直接随录制任务传递，避免占用工作线程的多纹理数组。
+			if(pBatch->m_NumTextures == 1 && pBatch->m_aTextures[0] == pCommand->m_State.m_Texture && static_cast<size_t>(pBatch->m_aTextures[0]) < m_vTextures.size())
+				ExecBuffer.m_TextureDescriptor = m_vTextures[pBatch->m_aTextures[0]].m_aVKStandardTexturedDescrSets[Mode].m_Descriptor;
+			return;
+		}
 		auto *pSets = &m_MainSpriteSets;
 		if(ExecBuffer.m_ThreadIndex)
 		{
@@ -9789,7 +9868,6 @@ public:
 			ExecBuffer.m_SpriteSetIndex = static_cast<uint32_t>(vSets.size());
 			pSets = &vSets.emplace_back();
 		}
-		const size_t Mode = GetAddressModeIndex(pCommand->m_State);
 		for(unsigned i = 0; i < pBatch->m_NumTextures; ++i)
 			(*pSets)[1 + i] = m_vTextures[pBatch->m_aTextures[i]].m_aVKStandardTexturedDescrSets[Mode].m_Descriptor;
 		// 着色器静态引用的槽位都必须绑定有效描述符。
@@ -9802,24 +9880,50 @@ public:
 		const auto &Batch = *Command.m_pBatch;
 		const size_t Thread = ExecBuffer.m_ThreadIndex;
 		static_assert(TSpriteCommand::MAX_LAYERS * sizeof(TSpriteCommand::SLayer) <= UNIFORM_RANGE);
+		static_assert(sizeof(vec4) == 16 && MATERIAL_GRID_VECTORS * sizeof(vec4) <= UNIFORM_RANGE);
+		constexpr unsigned MaxDivisions = IGraphics::SMaterialGrid::MAX_DIVISIONS;
+		static_assert(4 * MaxDivisions * MaxDivisions <= CCommandBuffer::MAX_VERTICES);
+		const unsigned N = Batch.m_GridDivisions;
 		SDescriptorBinding Uniform;
-		if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pLayers, Batch.m_Count * sizeof(TSpriteCommand::SLayer)))
+		if(N)
+		{
+			if(!m_MaterialGridEnabled || !Batch.m_pGridData || ExecBuffer.m_TextureDescriptor == VK_NULL_HANDLE ||
+				N > MaxDivisions || !Batch.m_Count || Batch.m_Count > TSpriteCommand::MAX_LAYERS ||
+				Batch.m_TrailSteps > 16 || (Batch.m_TrailSteps && N != 1))
+				return true;
+			const unsigned Vectors = Batch.GridVectorCount();
+			if(Vectors > MATERIAL_GRID_VECTORS || Batch.m_pGridData[0].x != static_cast<float>(N) ||
+				Batch.m_pGridData[0].y != static_cast<float>(Batch.m_TrailSteps))
+				return true;
+			if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pGridData, Vectors * sizeof(vec4)))
+				return false;
+		}
+		else if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pLayers, Batch.m_Count * sizeof(TSpriteCommand::SLayer)))
 			return false;
 
 		bool Textured;
 		size_t Blend, Dynamic, Address;
 		GetStateIndices(ExecBuffer, Command.m_State, Textured, Blend, Dynamic, Address);
-		auto &Layout = GetPipeLayout(m_SpriteLayersPipeline, Textured, Blend, Dynamic);
-		auto &Pipeline = GetPipeline(m_SpriteLayersPipeline, Textured, Blend, Dynamic);
+		auto &Container = N ? m_MaterialGridPipeline : m_SpriteLayersPipeline;
+		auto &Layout = GetPipeLayout(Container, Textured, Blend, Dynamic);
+		auto &Pipeline = GetPipeline(Container, Textured, Blend, Dynamic);
 		VkCommandBuffer *pBuffer;
 		if(!GetGraphicCommandBuffer(pBuffer, Thread))
 			return false;
 		BindPipeline(Thread, *pBuffer, ExecBuffer, Pipeline);
 		BindIndexBuffer(Thread, *pBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-		auto &Sets = Thread ? m_vWorkerBatches[Thread - 1].m_vSpriteSets[ExecBuffer.m_SpriteSetIndex] : m_MainSpriteSets;
-		Sets[0] = Uniform.m_Descriptor;
-		BindSetRange(Thread, *pBuffer, Layout, Sets.data(), m_SpriteTextureSlots + 1, 0, Uniform.m_Offset);
-		DrawIndexed(Thread, *pBuffer, 6, Batch.m_Count, 0, 0, 0);
+		if(N)
+		{
+			const VkDescriptorSet aSets[] = {Uniform.m_Descriptor, ExecBuffer.m_TextureDescriptor};
+			BindSetRange(Thread, *pBuffer, Layout, aSets, 2, 0, Uniform.m_Offset);
+		}
+		else
+		{
+			auto &Sets = Thread ? m_vWorkerBatches[Thread - 1].m_vSpriteSets[ExecBuffer.m_SpriteSetIndex] : m_MainSpriteSets;
+			Sets[0] = Uniform.m_Descriptor;
+			BindSetRange(Thread, *pBuffer, Layout, Sets.data(), m_SpriteTextureSlots + 1, 0, Uniform.m_Offset);
+		}
+		DrawIndexed(Thread, *pBuffer, N ? 6 * N * N : 6, Batch.GridInstanceCount(), 0, 0, 0);
 		return true;
 	}
 
@@ -10016,12 +10120,14 @@ public:
 			if(!CreateSurface(m_pWindow))
 				return false;
 #endif
-			m_RecreateSwapChain = true;
 			m_RetryAcquireNextFrame = false;
 			m_RenderingPaused = false;
 			if(!PureMemoryFrame())
 				return false;
-			if(!PrepareFrame())
+			// 恢复通知仍同步重建交换链及其能力。下一条绘制、截图或交换命令按需获取图像，
+			// 避免阻塞窗口事件，以及恢复后立即最小化时提交一张没有绘制的空帧。
+			m_RecreateSwapChain = false;
+			if(RecreateSwapChain() != 0)
 				return false;
 		}
 

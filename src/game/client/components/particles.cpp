@@ -15,6 +15,9 @@
 #include <game/client/gameclient.h>
 
 #include <algorithm>
+#include <bit>
+#include <optional>
+#include <type_traits>
 
 CParticles::CParticles()
 {
@@ -229,24 +232,11 @@ void CParticles::OnInit()
 	Graphics()->QuadsSetRotation(0);
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
 
+	// 所有粒子都有独立纹理，共享同一张满 UV 的单位四边形。
 	m_ParticleQuadContainerIndex = Graphics()->CreateQuadContainer(false);
-
-	for(int i = 0; i <= (SPRITE_PART9 - SPRITE_PART_SLICE); ++i)
-	{
-		Graphics()->QuadsSetSubset(0, 0, 1, 1);
-		Graphics()->QuadContainerAddSprite(m_ParticleQuadContainerIndex, 1.f);
-	}
+	Graphics()->QuadsSetSubset(0, 0, 1, 1);
+	Graphics()->QuadContainerAddSprite(m_ParticleQuadContainerIndex, 1.f);
 	Graphics()->QuadContainerUpload(m_ParticleQuadContainerIndex);
-
-	m_ExtraParticleQuadContainerIndex = Graphics()->CreateQuadContainer(false);
-
-	for(int i = 0; i <= (SPRITE_PART_SPARKLE - SPRITE_PART_SNOWFLAKE); ++i)
-	{
-		Graphics()->QuadsSetSubset(0, 0, 1, 1);
-		Graphics()->QuadContainerAddSprite(m_ExtraParticleQuadContainerIndex, 1.f);
-	}
-
-	Graphics()->QuadContainerUpload(m_ExtraParticleQuadContainerIndex);
 }
 
 namespace
@@ -271,8 +261,10 @@ void CParticles::RenderGroup(int Group)
 	IGraphics *pGraphics = Graphics();
 	const auto *pTextures = Extra ? GameClient()->m_ExtrasSkin.m_aSpriteParticles : GameClient()->m_ParticlesSkin.m_aSpriteParticles;
 	const int FirstSprite = Extra ? SPRITE_PART_SNOWFLAKE : SPRITE_PART_SLICE;
-	const int LastSprite = Extra ? SPRITE_PART_SPARKLE : SPRITE_PART9;
-	const int Container = Extra ? m_ExtraParticleQuadContainerIndex : m_ParticleQuadContainerIndex;
+	// 粒子图集以 HIT01 结束，后面的 SPRITE_PART1 至 SPRITE_PART9 属于另一张游戏图集。
+	const int LastSprite = Extra ? SPRITE_PART_SPARKLE : SPRITE_PART_HIT01;
+	constexpr size_t Variants = SPRITE_PART_HIT01 - SPRITE_PART_SLICE + 1;
+	static_assert(Variants == std::extent_v<decltype(GameClient()->m_ParticlesSkin.m_aSpriteParticles)>);
 	const bool Buffered = pGraphics->IsQuadContainerBufferingEnabled();
 	const bool ColoredInstances = Buffered && pGraphics->IsColoredSpriteBufferingEnabled();
 	const bool Instanced = Buffered && (Group != GROUP_TRAIL_EXTRA || ColoredInstances);
@@ -285,66 +277,103 @@ void CParticles::RenderGroup(int Group)
 		       Pos.y + Half >= ScreenY0 && Pos.y - Half <= ScreenY1;
 	};
 
-	// 拖影、外壳、原粒子逐层混合，各层均按从新到旧的顺序提交。关闭时只遍历原粒子。
 	const auto Target = Extra ? qm_glint::EXTRAS : qm_glint::PARTICLES;
 	const auto Settings = qm_glint::Style(g_Config, Target);
-	if(Settings.Active())
+	const bool Shell = Settings.m_Enabled && Settings.m_Strength;
+	const float Exposure = Settings.Blur() && Settings.m_Strength ?
+		Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->GetAnimationPlaybackSpeed()) : 0.f;
+	const bool Blur = Exposure > 0;
+	const auto ColorAt = [](const SAppearance &Appearance, float Life) {
+		ColorRGBA Color = Appearance.m_Color;
+		if(Appearance.m_UseAlphaFading)
+			Color.a = mix(Appearance.m_StartAlpha, Appearance.m_EndAlpha, Life);
+		return Color;
+	};
+
+	// 只读一次粒子页，先画拖影，再按同一顺序消费外壳和本体。视口外仍可能有可见残影。
+	std::optional<ColorRGBA> FirstColor;
+	if(Blur || Shell)
 	{
-		const double Time = Client()->GlobalTime();
-		const float Exposure = Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->GetAnimationPlaybackSpeed());
-		const auto DrawLayer = [&](bool Blur) {
-			qm_glint::CBatch Batch(*pGraphics);
-			VisitNewestFirst(Active, [&](const SPage &Page, int Slot, int) {
-				const SMotion &Motion = Page.m_aMotion[Slot];
-				const SAppearance &Appearance = Page.m_aAppearance[Slot];
-				if(Appearance.m_Spr < FirstSprite || Appearance.m_Spr > LastSprite)
-					return;
+		static_assert(Variants >= SPRITE_PART_SPARKLE - SPRITE_PART_SNOWFLAKE + 1);
+		m_vPrepared.clear();
+		const size_t Count = Active.m_End - Active.m_Begin;
+		if(m_vPrepared.capacity() < Count)
+			m_vPrepared.reserve(std::bit_ceil(Count));
+		const auto MakePose = [](const IGraphics::SRenderSpriteInfo &Info, float Alpha) {
+			return material::SPose{Info.m_Pos, vec2(Info.m_Scale, Info.m_Scale), Info.m_Rotation, Alpha};
+		};
+		auto &Glint = GameClient()->m_Glint;
+		{
+			std::array<std::optional<material::STrailPass>, Variants> aTrails;
+			material::CBatch Batch(*pGraphics);
+			VisitNewestFirst(Active, [&](const SPage &Page, int Slot, int Index) {
+				const auto &Motion = Page.m_aMotion[Slot];
+				const auto &Appearance = Page.m_aAppearance[Slot];
 				const float Life = Motion.m_Life / Motion.m_LifeSpan;
 				const float Size = mix(Appearance.m_StartSize, Appearance.m_EndSize, Life);
-				if(!IsVisible(Motion.m_Pos, Size * (Blur ? 4 : 2)))
+				const bool Visible = IsVisible(Motion.m_Pos, Size);
+				if(!Visible && Instanced && Index == Active.m_End - 1)
+					FirstColor = ColorAt(Appearance, Life);
+				if(Appearance.m_Spr < FirstSprite || Appearance.m_Spr > LastSprite ||
+					(!Visible && !IsVisible(Motion.m_Pos, Size * (Blur ? 4 : 2))))
 					return;
-				const float Alpha = Appearance.m_UseAlphaFading ? mix(Appearance.m_StartAlpha, Appearance.m_EndAlpha, Life) : Appearance.m_Color.a;
-				const qm_glint::SPose Pose{Motion.m_Pos, vec2(Size, Size), Motion.m_Rot, Alpha};
 				const int Variant = Appearance.m_Spr - FirstSprite;
-				if(Blur)
+				const ColorRGBA Color = ColorAt(Appearance, Life);
+				const IGraphics::SRenderSpriteInfo Info{Motion.m_Pos, Size, Motion.m_Rot};
+				if(Blur && Size > 0 && Color.a > 0)
 				{
-					// 只使用本粒子的速度与寿命，页内压实时不会继承旧槽的拖影。
+					// 轨迹仍按粒子自己的速度和寿命计算，不借用页内旧槽的状态。
+					auto &Pass = aTrails[Variant];
+					if(!Pass)
+						Pass = Glint.PrepareTrail(*pGraphics, Target, Variant, pTextures[Variant]);
 					const float Dt = std::min(Motion.m_Life, Exposure);
-					GameClient()->m_Glint.Blur(*pGraphics, Target, Variant, pTextures[Variant], Pose,
-						{Motion.m_Vel * Dt, Motion.m_Rotspeed * Dt}, Appearance.m_Color.WithAlpha(1), &Batch);
+					Pass->Draw(Batch, MakePose(Info, Color.a), Motion.m_Vel * Dt, Motion.m_Rotspeed * Dt, Appearance.m_Color.WithAlpha(1));
 				}
-				else
-					GameClient()->m_Glint.Draw(*pGraphics, Target, Variant, Pose, Time, false, &Batch);
+				if(Visible || (Shell && IsVisible(Motion.m_Pos, Size * 2)))
+					m_vPrepared.push_back({Info, Color, Variant, Visible});
 			});
-		};
-		if(Settings.Blur() && Exposure > 0)
-			DrawLayer(true);
-		if(Settings.m_Enabled)
-			DrawLayer(false);
+		}
+		if(Shell)
+		{
+			const double Time = Client()->GlobalTime();
+			std::array<std::optional<material::SFillPass>, Variants> aFills;
+			material::CBatch Batch(*pGraphics);
+			for(const auto &Particle : m_vPrepared)
+			{
+				if(Particle.m_Info.m_Scale <= 0 || Particle.m_Color.a <= 0)
+					continue;
+				auto &Pass = aFills[Particle.m_Variant];
+				if(!Pass)
+					Pass = Glint.PrepareShell(*pGraphics, Target, Particle.m_Variant, Time);
+				Pass->Draw(Batch, MakePose(Particle.m_Info, Particle.m_Color.a));
+			}
+		}
 	}
 
 	const auto VisitVisible = [&](auto &&Draw) {
+		if(Blur || Shell)
+		{
+			if(FirstColor)
+				pGraphics->SetColor(*FirstColor);
+			for(const auto &Particle : m_vPrepared)
+				if(Particle.m_Visible)
+					Draw(Particle.m_Variant, Particle.m_Info, Particle.m_Color);
+			return;
+		}
+		// 单层直接从页写入实例，避免临时展开。整组都在屏外时保留首粒颜色。
 		VisitNewestFirst(Active, [&](const SPage &Page, int Slot, int Index) {
-			const SMotion &Motion = Page.m_aMotion[Slot];
-			const SAppearance &Appearance = Page.m_aAppearance[Slot];
-			const float Fraction = Motion.m_Life / Motion.m_LifeSpan;
-			const float Size = mix(Appearance.m_StartSize, Appearance.m_EndSize, Fraction);
-			const vec2 Pos = Motion.m_Pos;
-			const bool Visible = IsVisible(Pos, Size);
-			// 旧实例路径即使整组都在屏外，也会设置首粒颜色。
-			if(!Visible && (!Instanced || Index != Active.m_End - 1))
-				return;
-			ColorRGBA Color = Appearance.m_Color;
-			if(Appearance.m_UseAlphaFading)
-				Color.a = mix(Appearance.m_StartAlpha, Appearance.m_EndAlpha, Fraction);
-			if(!Visible)
+			const auto &Motion = Page.m_aMotion[Slot];
+			const auto &Appearance = Page.m_aAppearance[Slot];
+			const float Life = Motion.m_Life / Motion.m_LifeSpan;
+			const float Size = mix(Appearance.m_StartSize, Appearance.m_EndSize, Life);
+			if(!IsVisible(Motion.m_Pos, Size))
 			{
-				pGraphics->SetColor(Color);
+				if(Instanced && Index == Active.m_End - 1)
+					pGraphics->SetColor(ColorAt(Appearance, Life));
 				return;
 			}
-			if(Appearance.m_Spr < FirstSprite || Appearance.m_Spr > LastSprite)
-				return;
-			Draw(Appearance.m_Spr - FirstSprite, IGraphics::SRenderSpriteInfo{Pos, Size, Motion.m_Rot}, Color);
+			if(Appearance.m_Spr >= FirstSprite && Appearance.m_Spr <= LastSprite)
+				Draw(Appearance.m_Spr - FirstSprite, IGraphics::SRenderSpriteInfo{Motion.m_Pos, Size, Motion.m_Rot}, ColorAt(Appearance, Life));
 		});
 	};
 
@@ -382,9 +411,9 @@ void CParticles::RenderGroup(int Group)
 		pGraphics->TextureSet(pTextures[Texture]);
 		pGraphics->SetColor(LastColor);
 		if(Mixed)
-			pGraphics->RenderQuadContainerAsColoredSprites(Container, Texture, Count, m_aColoredSprites.data());
+			pGraphics->RenderQuadContainerAsColoredSprites(m_ParticleQuadContainerIndex, 0, Count, m_aColoredSprites.data());
 		else
-			pGraphics->RenderQuadContainerAsSpriteMultiple(Container, Texture, Count, m_aSprites.data());
+			pGraphics->RenderQuadContainerAsSpriteMultiple(m_ParticleQuadContainerIndex, 0, Count, m_aSprites.data());
 		Count = 0;
 		Mixed = false;
 	};

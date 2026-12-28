@@ -6,6 +6,7 @@
 #include <base/vmath.h>
 
 #include <engine/gfx/image_manipulation.h>
+#include <engine/gfx/material.h>
 #include <engine/graphics.h>
 
 #include <algorithm>
@@ -26,15 +27,46 @@ class CQmSkinOutline
 {
 	CImageInfo m_Mask;
 	vec2 m_RenderSize;
-	IGraphics::CTextureHandle m_Texture;
-	vec2 m_QuadScale = vec2(1, 1);
-	int m_CachedWidth = 0;
-	IGraphics::CTextureHandle m_GlowTexture;
-	vec2 m_GlowQuadScale = vec2(1, 1);
-	int m_CachedGlowRadius = 0;
+	material::CMaskCache<int> m_Outline;
+	material::CMaskCache<int> m_Glow;
+	static constexpr int MAX_OUTLINE_WIDTH = 6;
 	static void *Allocate(size_t Size) noexcept { return malloc(Size); }
 	void *(*m_pAllocate)(size_t) noexcept;
 
+	enum class EMask
+	{
+		OUTLINE,
+		GLOW,
+	};
+
+	void RenderMask(IGraphics *pGraphics, EMask Mask, vec2 Position, vec2 Size, float Angle, ColorRGBA Color, int Spread, bool Flip)
+	{
+		if(Spread <= 0 || Color.a <= 0.0f || m_Mask.m_pData == nullptr)
+			return;
+		const bool Glow = Mask == EMask::GLOW;
+		auto &Cache = Glow ? m_Glow : m_Outline;
+		Spread = std::min(Spread, Glow ? MAX_GLOW_RADIUS : MAX_OUTLINE_WIDTH);
+		const bool Ready = Cache.Prepare(*pGraphics, Spread, [&]() -> material::SSurface {
+			// 移动上传会清空源图，失败或异常时仍由本地持有者释放剩余像素。
+			struct SImageOwner
+			{
+				CImageInfo m_Image;
+				~SImageOwner() { m_Image.Free(); }
+			} Owner{Glow ? BuildGlowImage(Spread) : BuildImage(Spread)};
+			CImageInfo &Image = Owner.m_Image;
+			if(!Image.m_pData)
+				return {};
+			const vec2 Extent((float)Image.m_Width / m_Mask.m_Width, (float)Image.m_Height / m_Mask.m_Height);
+			return {pGraphics->LoadTextureRawMove(Image, 0, Glow ? "qm_skin_glow" : "qm_skin_outline"), Extent};
+		});
+		if(!Ready)
+			return;
+		const auto &Surface = Cache.Surface();
+		const IGraphics::SSpriteRect Rect{Surface.m_Texture, Position, Size * Surface.m_Extent, Color, Angle,
+			vec4(Flip ? 1.f : 0.f, 0.f, Flip ? 0.f : 1.f, 1.f)};
+		pGraphics->RenderSpriteRects({&Rect, 1});
+		pGraphics->QuadsSetSubset(0, 0, 1, 1);
+	}
 
 public:
 	static constexpr int MAX_GLOW_RADIUS = 24;
@@ -91,7 +123,7 @@ public:
 		CImageInfo Image;
 		if(Width <= 0 || m_Mask.m_pData == nullptr)
 			return Image;
-		Width = std::min(Width, 6);
+		Width = std::min(Width, MAX_OUTLINE_WIDTH);
 		const float StepX = m_RenderSize.x / m_Mask.m_Width;
 		const float StepY = m_RenderSize.y / m_Mask.m_Height;
 		const int RadiusX = (int)std::ceil(Width / StepX);
@@ -277,68 +309,19 @@ public:
 
 	void Unload(IGraphics *pGraphics)
 	{
-		pGraphics->UnloadTexture(&m_Texture);
-		pGraphics->UnloadTexture(&m_GlowTexture);
+		m_Outline.Clear(*pGraphics);
+		m_Glow.Clear(*pGraphics);
 		m_Mask.Free();
-		m_CachedWidth = 0;
-		m_CachedGlowRadius = 0;
 	}
 
 	void RenderGlow(IGraphics *pGraphics, vec2 Position, vec2 Size, float Angle, ColorRGBA Color, int Radius, bool Flip = false)
 	{
-		if(Radius <= 0 || Color.a <= 0.0f || m_Mask.m_pData == nullptr)
-			return;
-		Radius = std::min(Radius, MAX_GLOW_RADIUS);
-		if(m_CachedGlowRadius != Radius || !m_GlowTexture.IsValid() || !pGraphics->IsTextureHandleAllocated(m_GlowTexture))
-		{
-			struct SImageOwner
-			{
-				CImageInfo m_Image;
-				~SImageOwner() { m_Image.Free(); }
-			} ImageOwner{BuildGlowImage(Radius)};
-			CImageInfo &Image = ImageOwner.m_Image;
-			if(Image.m_pData == nullptr)
-				return;
-			m_GlowQuadScale = vec2((float)Image.m_Width / m_Mask.m_Width, (float)Image.m_Height / m_Mask.m_Height);
-			pGraphics->UnloadTexture(&m_GlowTexture);
-			m_GlowTexture = pGraphics->LoadTextureRawMove(Image, 0, "qm_skin_glow");
-			m_CachedGlowRadius = Radius;
-		}
-		if(!m_GlowTexture.IsValid() || m_GlowTexture.IsNullTexture() || !pGraphics->IsTextureHandleAllocated(m_GlowTexture))
-			return;
-		const IGraphics::SSpriteRect Rect{m_GlowTexture, Position, Size * m_GlowQuadScale, Color, Angle,
-			vec4(Flip ? 1.f : 0.f, 0.f, Flip ? 0.f : 1.f, 1.f)};
-		pGraphics->RenderSpriteRects({&Rect, 1});
-		pGraphics->QuadsSetSubset(0, 0, 1, 1);
+		RenderMask(pGraphics, EMask::GLOW, Position, Size, Angle, Color, Radius, Flip);
 	}
 
 	void Render(IGraphics *pGraphics, vec2 Position, vec2 Size, float Angle, ColorRGBA Color, int Width, bool Flip = false)
 	{
-		if(Width <= 0 || Color.a <= 0.0f || m_Mask.m_pData == nullptr)
-			return;
-		if(m_CachedWidth != Width || !m_Texture.IsValid() || !pGraphics->IsTextureHandleAllocated(m_Texture))
-		{
-			// 上传前的任何异常都要释放扩边像素；移动上传成功后源图已被清空。
-			struct SImageOwner
-			{
-				CImageInfo m_Image;
-				~SImageOwner() { m_Image.Free(); }
-			} ImageOwner{BuildImage(Width)};
-			CImageInfo &Image = ImageOwner.m_Image;
-			if(Image.m_pData == nullptr)
-				return;
-			m_QuadScale = vec2((float)Image.m_Width / m_Mask.m_Width, (float)Image.m_Height / m_Mask.m_Height);
-			pGraphics->UnloadTexture(&m_Texture);
-			m_Texture = pGraphics->LoadTextureRawMove(Image, 0, "qm_skin_outline");
-			m_CachedWidth = Width;
-		}
-		// 句柄失效（设备重建、槽位复用）时画出来是实心块，当作不可绘制处理。
-		if(!m_Texture.IsValid() || m_Texture.IsNullTexture() || !pGraphics->IsTextureHandleAllocated(m_Texture))
-			return;
-		const IGraphics::SSpriteRect Rect{m_Texture, Position, Size * m_QuadScale, Color, Angle,
-			vec4(Flip ? 1.f : 0.f, 0.f, Flip ? 0.f : 1.f, 1.f)};
-		pGraphics->RenderSpriteRects({&Rect, 1});
-		pGraphics->QuadsSetSubset(0, 0, 1, 1);
+		RenderMask(pGraphics, EMask::OUTLINE, Position, Size, Angle, Color, Width, Flip);
 	}
 };
 

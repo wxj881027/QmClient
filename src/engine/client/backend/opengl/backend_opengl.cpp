@@ -380,6 +380,14 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 	m_pBackendCapabilities->m_Render3D.store(false, std::memory_order_release);
 	m_pBackendCapabilities->m_RenderTargetDepth = false;
 	m_IsOpenGLES = pCommand->m_RequestedBackend == BACKEND_TYPE_OPENGL_ES;
+	m_PixelWindowActive = true;
+#ifndef BACKEND_AS_OPENGL_ES
+	m_PixelPackBuffers = (GLEW_VERSION_2_1 || GLEW_ARB_pixel_buffer_object) && glBindBuffer != nullptr;
+	m_AsyncPixelSamples = m_PixelPackBuffers && (GLEW_VERSION_3_2 || GLEW_ARB_sync) &&
+			      (GLEW_VERSION_3_0 || GLEW_ARB_map_buffer_range) &&
+			      glGenBuffers && glBufferData && glDeleteBuffers && glMapBufferRange && glUnmapBuffer &&
+			      glFenceSync && glClientWaitSync && glDeleteSync;
+#endif
 
 	const char *pVendorString = (const char *)glGetString(GL_VENDOR);
 	const char *pVersionString = (const char *)glGetString(GL_VERSION);
@@ -409,6 +417,9 @@ bool CCommandProcessorFragment_OpenGL::InitOpenGL(const SCommand_Init *pCommand)
 		pCommand->m_pCapabilities->m_DetectedContextMinor = 0;
 		pCommand->m_pCapabilities->m_DetectedContextPatch = 0;
 	}
+#if defined(BACKEND_AS_OPENGL_ES) && defined(CONF_BACKEND_OPENGL_ES3)
+	m_PixelPackBuffers = m_AsyncPixelSamples = pCommand->m_pCapabilities->m_DetectedContextMajor >= 3;
+#endif
 
 	*pCommand->m_pInitError = 0;
 	pCommand->m_pCapabilities->m_MediaIslandSdf = false;
@@ -1138,6 +1149,154 @@ void CCommandProcessorFragment_OpenGL::Cmd_Render(const CCommandBuffer::SCommand
 #endif
 }
 
+void CCommandProcessorFragment_OpenGL::ReleasePixelSamples()
+{
+	// 必须在 SDL 解绑前释放。尚未完成的命令由驱动持有资源，不在退出时等待。
+	for(auto &Sample : m_aPixelSamples)
+	{
+		if(Sample.m_pFence)
+			glDeleteSync(static_cast<GLsync>(Sample.m_pFence));
+		if(Sample.m_Pbo)
+			glDeleteBuffers(1, &Sample.m_Pbo);
+		Sample = {};
+	}
+	m_NumPixelSamples = 0;
+}
+
+void CCommandProcessorFragment_OpenGL::PollPixelSamples()
+{
+	while(m_NumPixelSamples)
+	{
+		auto &Sample = m_aPixelSamples.front();
+		const auto Fence = static_cast<GLsync>(Sample.m_pFence);
+		const GLenum Result = glClientWaitSync(Fence, 0, 0);
+		if(Result == GL_TIMEOUT_EXPIRED)
+			return;
+
+		bool Ready = false;
+		uint8_t aData[4]{};
+		if(Result == GL_ALREADY_SIGNALED || Result == GL_CONDITION_SATISFIED)
+		{
+			GLint PreviousBuffer = 0;
+			glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &PreviousBuffer);
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, Sample.m_Pbo);
+			if(const void *pMapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, sizeof(aData), GL_MAP_READ_BIT))
+			{
+				mem_copy(aData, pMapped, sizeof(aData));
+				Ready = glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+			}
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousBuffer);
+		}
+		if(!Ready)
+		{
+			// 上帧已经交换，不能用本帧像素冒充。以后请求直接在渲染线程读取。
+			m_AsyncPixelSamples = false;
+			ReleasePixelSamples();
+			return;
+		}
+		Sample.m_Request.Publish(aData[0], aData[1], aData[2]);
+		glDeleteSync(Fence);
+		Sample.m_pFence = nullptr;
+		Sample.m_Request = {};
+		if(--m_NumPixelSamples)
+			std::swap(Sample, m_aPixelSamples.back());
+	}
+}
+
+void CCommandProcessorFragment_OpenGL::SampleFramePixel(const CFramePixelRequest &Request)
+{
+	GLint aViewport[4]{};
+	glGetIntegerv(GL_VIEWPORT, aViewport);
+	const ivec2 Pos = Request.m_Position;
+	if(Pos.x < 0 || Pos.y < 0 || Pos.x >= aViewport[2] || Pos.y >= aViewport[3] || m_RenderTargetActive)
+		return;
+	const int X = aViewport[0] + Pos.x;
+	const int Y = aViewport[1] + aViewport[3] - 1 - Pos.y;
+
+	// 单行 RGBA 无需改变对齐，像素跳过量则必须为零。
+	GLint PreviousBuffer = 0;
+	if(m_PixelPackBuffers)
+		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &PreviousBuffer);
+#ifndef BACKEND_AS_OPENGL_ES
+	// 桌面端的录屏可能读过前缓冲。保留平台自管帧缓冲使用的颜色附件。
+	GLint ReadBuffer = GL_BACK;
+	glGetIntegerv(GL_READ_BUFFER, &ReadBuffer);
+	if(ReadBuffer == GL_FRONT)
+		glReadBuffer(GL_BACK);
+#endif
+#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
+	GLint SkipRows = 0, SkipPixels = 0;
+	if(!m_IsOpenGLES || m_PixelPackBuffers)
+	{
+		glGetIntegerv(GL_PACK_SKIP_ROWS, &SkipRows);
+		glGetIntegerv(GL_PACK_SKIP_PIXELS, &SkipPixels);
+		if(SkipRows)
+			glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+		if(SkipPixels)
+			glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+	}
+#endif
+
+	bool Queued = false;
+	if(m_AsyncPixelSamples && m_NumPixelSamples < m_aPixelSamples.size())
+	{
+		// 上一条图形命令遗留的错误不应让本上下文永久关闭异步读取。
+		(void)glGetError();
+		auto &Sample = m_aPixelSamples[m_NumPixelSamples];
+		const bool Allocate = !Sample.m_Pbo;
+		if(Allocate)
+			glGenBuffers(1, &Sample.m_Pbo);
+		if(Sample.m_Pbo)
+		{
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, Sample.m_Pbo);
+			if(Allocate)
+				glBufferData(GL_PIXEL_PACK_BUFFER, 4, nullptr, GL_STREAM_READ);
+			if(glGetError() == GL_NO_ERROR)
+			{
+				glReadPixels(X, Y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+				if(glGetError() == GL_NO_ERROR)
+					Sample.m_pFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+			}
+		}
+		if(Sample.m_pFence)
+		{
+			Sample.m_Request = Request;
+			++m_NumPixelSamples;
+			Queued = true;
+		}
+		else
+		{
+			m_AsyncPixelSamples = false;
+			if(Sample.m_Pbo)
+				glDeleteBuffers(1, &Sample.m_Pbo);
+			Sample = {};
+		}
+	}
+	if(!Queued)
+	{
+		// 没有异步支持、驱动创建失败或所有槽仍在途时，仅读当前请求的单个像素。
+		(void)glGetError();
+		if(m_PixelPackBuffers)
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		uint8_t aData[4]{};
+		glReadPixels(X, Y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, aData);
+		if(glGetError() == GL_NO_ERROR)
+			Request.Publish(aData[0], aData[1], aData[2]);
+	}
+	if(m_PixelPackBuffers)
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousBuffer);
+#if !defined(BACKEND_AS_OPENGL_ES) || defined(CONF_BACKEND_OPENGL_ES3)
+	if(SkipPixels)
+		glPixelStorei(GL_PACK_SKIP_PIXELS, SkipPixels);
+	if(SkipRows)
+		glPixelStorei(GL_PACK_SKIP_ROWS, SkipRows);
+#endif
+#ifndef BACKEND_AS_OPENGL_ES
+	if(ReadBuffer == GL_FRONT)
+		glReadBuffer(ReadBuffer);
+#endif
+}
+
 void CCommandProcessorFragment_OpenGL::Cmd_ReadPixel(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pCommand)
 {
 	// get size of viewport
@@ -1191,8 +1350,29 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 		Cmd_Init(static_cast<const SCommand_Init *>(pBaseCommand));
 		break;
 	case CCommandProcessorFragment_OpenGL::CMD_SHUTDOWN:
+		ReleasePixelSamples();
 		Cmd_Shutdown(static_cast<const SCommand_Shutdown *>(pBaseCommand));
 		break;
+	case CCommandBuffer::CMD_WINDOW_DESTROY_NTF:
+		ReleasePixelSamples();
+		m_PixelWindowActive = false;
+		return RUN_COMMAND_COMMAND_UNHANDLED;
+	case CCommandBuffer::CMD_WINDOW_CREATE_NTF:
+		m_PixelWindowActive = true;
+		return RUN_COMMAND_COMMAND_UNHANDLED;
+	case CCommandBuffer::CMD_SWAP:
+	{
+		// 取色属于换帧前的后缓冲，交换和呈现探针仍由 SDL 负责。
+		const auto &Request = static_cast<const CCommandBuffer::SCommand_Swap *>(pBaseCommand)->m_PixelSample;
+		if(m_PixelWindowActive)
+		{
+			if(m_NumPixelSamples)
+				PollPixelSamples();
+			if(Request)
+				SampleFramePixel(Request);
+		}
+		return RUN_COMMAND_COMMAND_UNHANDLED;
+	}
 	case CCommandBuffer::CMD_TEXTURE_CREATE:
 		Cmd_Texture_Create(static_cast<const CCommandBuffer::SCommand_Texture_Create *>(pBaseCommand));
 		break;

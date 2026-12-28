@@ -423,15 +423,16 @@ void CItems::RenderLaser(CSpriteBatch &Sprites, const CLaserData *pCurrent, bool
 			const float Turn = Speed * Client()->GameTickSpeed() * GameClient()->GetAnimationPlaybackSpeed() * g_Config.m_QmGlintExtrasExposure * 0.001f;
 			float X, Y;
 			Graphics()->GetSpriteScale(SPRITE_PART_PULLEY, X, Y);
-			qm_glint::CBatch Batch(*Graphics());
+			const auto Trail = GameClient()->m_Glint.PrepareTrail(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_PULLEY - SPRITE_PART_SNOWFLAKE,
+				GameClient()->m_ExtrasSkin.m_SpritePulley);
+			material::CBatch Batch(*Graphics());
 			for(int Orb = 0; Orb < 3; ++Orb)
 			{
 				const float Phase = Orb * 120.0f + TicksHead;
 				const vec2 Offset = rotate(vec2(10, 0), Phase);
 				const vec2 Delta = Offset - rotate(vec2(10, 0), Phase - Turn);
 				const qm_glint::SPose Pose{pCurrent->m_From + Offset, vec2(15 * X, 15 * X), TicksHead + Orb * pi * 2.0f / 3.0f, OuterColor.a};
-				GameClient()->m_Glint.Blur(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_PULLEY - SPRITE_PART_SNOWFLAKE,
-					GameClient()->m_ExtrasSkin.m_SpritePulley, Pose, {Delta, Turn}, OuterColor.WithAlpha(1), &Batch);
+				Trail.Draw(Batch, Pose, Delta, Turn, OuterColor.WithAlpha(1));
 			}
 		}
 	}
@@ -554,12 +555,12 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 			float X, Y;
 			Graphics()->GetSpriteScale(SPRITE_PART_PULLEY, X, Y);
 			const vec2 Size(20 * X, 20 * X);
-			qm_glint::CBatch Batch(*Graphics());
+			const auto Shell = GameClient()->m_Glint.PrepareShell(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_PULLEY - SPRITE_PART_SNOWFLAKE, Client()->GlobalTime());
+			material::CBatch Batch(*Graphics());
 			for(size_t i = 0; i < LayerSize; ++i)
 			{
 				const auto &Layer = aLayers[i];
-				GameClient()->m_Glint.Draw(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_PULLEY - SPRITE_PART_SNOWFLAKE,
-					{Layer.m_Position, Size * Layer.m_Scale, Layer.m_Rotation, OuterColor.a}, Client()->GlobalTime(), false, &Batch);
+				Shell.Draw(Batch, {Layer.m_Position, Size * Layer.m_Scale, Layer.m_Rotation, OuterColor.a});
 			}
 		}
 		Graphics()->RenderSpriteLayers(m_ItemsQuadContainerIndex, {aLayers, LayerSize * 2});

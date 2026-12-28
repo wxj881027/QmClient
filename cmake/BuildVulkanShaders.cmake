@@ -116,6 +116,8 @@ generate_shader_file("-DTW_ROTATIONLESS" "" "primex.vert" "primex_tex_rotationle
 generate_shader_file("" "" "spritelayers.vert" "spritelayers.vert.spv")
 generate_shader_file("" "" "spritelayers.frag" "spritelayers.frag.spv")
 generate_shader_file("-DTW_WIDE" "" "spritelayers.frag" "spritelayers_wide.frag.spv")
+generate_shader_file("" "" "materialgrid.vert" "materialgrid.vert.spv")
+generate_shader_file("" "" "materialgrid.frag" "materialgrid.frag.spv")
 generate_shader_file("" "" "spritemulti.frag" "spritemulti.frag.spv")
 generate_shader_file("" "" "spritemulti.vert" "spritemulti.vert.spv")
 

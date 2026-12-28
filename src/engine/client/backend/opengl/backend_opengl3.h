@@ -70,6 +70,13 @@ protected:
 		bool m_SplitByTexture = false;
 	};
 	SSpriteLayerProgram m_SpriteLayers;
+	struct SMaterialGridProgram
+	{
+		CGLSLTWProgram *m_pProgram = nullptr;
+		int m_Data = -1;
+		unsigned m_Vectors = 0;
+	};
+	SMaterialGridProgram m_MaterialGrid;
 	CGLSLMediaIslandSdfProgram *m_pMediaIslandSdfProgram = nullptr;
 	bool m_MediaIslandSdfProgramValid = false;
 	CGLSLRoundedRectSdfProgram *m_pRoundedRectSdfProgram = nullptr;

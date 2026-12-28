@@ -109,3 +109,43 @@ TEST_F(CGraphicsReadbackCompletionTest, ShutdownOwnershipTransferAndAbortDoNotNe
 	EXPECT_EQ(m_FirstSignal.GetApproximateValue(), 1);
 	EXPECT_EQ(m_FirstImage.m_pData, nullptr);
 }
+
+TEST(FramePixelSamples, PublishesOnceWithoutExposingPendingData)
+{
+	CFramePixelSamples Samples;
+	ColorRGBA Color(0, 0, 0, 0);
+	const auto Sample = Samples.Request(ivec2(11, 17));
+	EXPECT_EQ(Sample.m_Position, ivec2(11, 17));
+	EXPECT_FALSE(Samples.Read(0, Color));
+	EXPECT_FALSE(Samples.Read(Sample.m_Ticket, Color));
+	EXPECT_EQ(Color.a, 0.f);
+	Sample.Publish(0, 128, 255);
+	Sample.Publish(255, 0, 0);
+	ASSERT_TRUE(Samples.Read(Sample.m_Ticket, Color));
+	EXPECT_FLOAT_EQ(Color.r, 0.f);
+	EXPECT_FLOAT_EQ(Color.g, 128 / 255.f);
+	EXPECT_FLOAT_EQ(Color.b, 1.f);
+	EXPECT_FLOAT_EQ(Color.a, 1.f);
+}
+
+TEST(FramePixelSamples, LateFramesCannotOverwriteReusedSlotsOrSurviveReset)
+{
+	CFramePixelSamples Samples;
+	ColorRGBA Color;
+	const auto Old = Samples.Request({});
+	auto Latest = Old;
+	for(int i = 0; i < 8; ++i)
+		Latest = Samples.Request({});
+	Old.Publish(255, 0, 0);
+	EXPECT_FALSE(Samples.Read(Old.m_Ticket, Color));
+	EXPECT_FALSE(Samples.Read(Latest.m_Ticket, Color));
+	Latest.Publish(0, 0, 0);
+	ASSERT_TRUE(Samples.Read(Latest.m_Ticket, Color));
+	EXPECT_FLOAT_EQ(Color.r, 0.f);
+	const auto Pending = Samples.Request({});
+	Samples.Reset();
+	Pending.Publish(255, 255, 255);
+	EXPECT_FALSE(Samples.Read(Latest.m_Ticket, Color));
+	EXPECT_FALSE(Samples.Read(Pending.m_Ticket, Color));
+	EXPECT_NE(Samples.Request({}).m_Ticket, Old.m_Ticket);
+}

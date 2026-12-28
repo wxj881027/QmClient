@@ -104,7 +104,7 @@ TEST(VulkanRenderingPipelines, PaddedOverlapAndFractionalScaleKeepSingleFullCapt
 TEST(VulkanRenderingPipelines, CaptureWaitsForResolvedColorWritesBeforeTransferRead)
 {
 	const VkImage Image = Handle<VkImage>(9);
-	const auto Barrier = QmVulkanResolvedSwapCaptureBarrier(Image);
+	const auto Barrier = QmVulkanResolvedSwapCaptureBarrier(Image, QmVulkanSwapFinalLayout(false));
 	EXPECT_EQ(Barrier.image, Image);
 	EXPECT_EQ(Barrier.oldLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 	EXPECT_EQ(Barrier.newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -605,7 +605,7 @@ TEST(VulkanRenderingReadback, SnapshotCopyPublishesOwnedImageAndRestoresSwapForP
 	const VkImage Snapshot = Handle<VkImage>(2);
 	std::vector<VkImageMemoryBarrier> vBarriers;
 	std::vector<int> vEvents;
-	RecordQmVulkanSnapshotCopy(Swap, Snapshot, {1280, 720}, false, [&](VkPipelineStageFlags SourceStage, VkPipelineStageFlags, const VkImageMemoryBarrier &Barrier) {
+	RecordQmVulkanSnapshotCopy(Swap, QmVulkanSwapFinalLayout(false), Snapshot, {1280, 720}, false, [&](VkPipelineStageFlags SourceStage, VkPipelineStageFlags, const VkImageMemoryBarrier &Barrier) {
 			if(vBarriers.empty())
 				EXPECT_EQ(SourceStage, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
 			vEvents.push_back(1);
@@ -628,10 +628,48 @@ TEST(VulkanRenderingReadback, SnapshotCopyPublishesOwnedImageAndRestoresSwapForP
 	EXPECT_EQ(vBarriers[3].newLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 }
 
+TEST(VulkanRenderingReadback, HeadlessSnapshotKeepsSourceReadableWithoutPresenting)
+{
+	const VkImage Source = Handle<VkImage>(1);
+	const VkImage Snapshot = Handle<VkImage>(2);
+	std::vector<VkImageMemoryBarrier> vBarriers;
+	int Copies = 0;
+	auto RecordBarrier = [&](VkPipelineStageFlags SourceStage, VkPipelineStageFlags DestinationStage, const VkImageMemoryBarrier &Barrier) {
+		EXPECT_NE(Barrier.oldLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		EXPECT_NE(Barrier.newLayout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		EXPECT_EQ(DestinationStage, VK_PIPELINE_STAGE_TRANSFER_BIT);
+		if(Barrier.image == Source)
+		{
+			EXPECT_EQ(Copies, 0);
+			EXPECT_EQ(SourceStage, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+			EXPECT_EQ(Barrier.oldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+			EXPECT_EQ(Barrier.newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+			EXPECT_EQ(Barrier.srcAccessMask, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
+			EXPECT_EQ(Barrier.dstAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
+		}
+		vBarriers.push_back(Barrier);
+	};
+	auto RecordCopy = [&](VkImage From, VkImage To, const VkImageCopy &) {
+		EXPECT_EQ(vBarriers.size(), 2u);
+		EXPECT_EQ(From, Source);
+		EXPECT_EQ(To, Snapshot);
+		++Copies;
+	};
+	RecordQmVulkanSnapshotCopy(Source, QmVulkanSwapFinalLayout(true), Snapshot, {32, 16}, true, RecordBarrier, RecordCopy);
+	EXPECT_EQ(Copies, 1);
+	ASSERT_EQ(vBarriers.size(), 3u);
+	EXPECT_EQ(vBarriers[0].image, Source);
+	EXPECT_EQ(vBarriers[1].image, Snapshot);
+	EXPECT_EQ(vBarriers[1].srcAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
+	EXPECT_EQ(vBarriers[2].image, Snapshot);
+	EXPECT_EQ(vBarriers[2].newLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	EXPECT_EQ(vBarriers[2].dstAccessMask, VK_ACCESS_TRANSFER_READ_BIT);
+}
+
 TEST(VulkanRenderingReadback, RepeatedCaptureWaitsForPreviousSnapshotReads)
 {
 	std::vector<VkImageMemoryBarrier> vBarriers;
-	RecordQmVulkanSnapshotCopy(Handle<VkImage>(1), Handle<VkImage>(2), {32, 16}, true, [&](VkPipelineStageFlags, VkPipelineStageFlags, const VkImageMemoryBarrier &Barrier) { vBarriers.push_back(Barrier); }, [](VkImage, VkImage, const VkImageCopy &) {});
+	RecordQmVulkanSnapshotCopy(Handle<VkImage>(1), QmVulkanSwapFinalLayout(false), Handle<VkImage>(2), {32, 16}, true, [&](VkPipelineStageFlags, VkPipelineStageFlags, const VkImageMemoryBarrier &Barrier) { vBarriers.push_back(Barrier); }, [](VkImage, VkImage, const VkImageCopy &) {});
 	ASSERT_EQ(vBarriers.size(), 4u);
 	EXPECT_EQ(vBarriers[1].oldLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	EXPECT_EQ(vBarriers[1].srcAccessMask, VK_ACCESS_TRANSFER_READ_BIT);

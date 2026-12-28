@@ -5,7 +5,58 @@
 
 #include <engine/graphics.h>
 
+#include <array>
+#include <atomic>
+#include <cstdint>
 #include <utility>
+
+// 颜色和代次一次发布。命令只借用图形前端的固定槽，绝不持有准星或菜单实例的地址。
+struct CFramePixelRequest
+{
+	ivec2 m_Position{};
+	std::atomic<uint64_t> *m_pSlot = nullptr;
+	uint64_t m_Ticket = 0;
+
+	explicit operator bool() const { return m_pSlot != nullptr; }
+
+	void Publish(uint8_t R, uint8_t G, uint8_t B) const
+	{
+		uint64_t Pending = m_Ticket << 25;
+		const uint64_t Ready = Pending | (1u << 24) | (R << 16) | (G << 8) | B;
+		// 回收较慢的帧不能覆盖新请求。全部数据都在同一个原子字中。
+		m_pSlot->compare_exchange_strong(Pending, Ready, std::memory_order_relaxed);
+	}
+};
+
+class CFramePixelSamples
+{
+	std::array<std::atomic<uint64_t>, 8> m_aSlots{};
+	uint64_t m_Next = 0;
+
+public:
+	CFramePixelRequest Request(ivec2 Position)
+	{
+		m_Next = m_Next == (uint64_t{1} << 39) - 1 ? 1 : m_Next + 1;
+		auto &Slot = m_aSlots[m_Next % m_aSlots.size()];
+		Slot.store(m_Next << 25, std::memory_order_relaxed);
+		return {Position, &Slot, m_Next};
+	}
+
+	bool Read(uint64_t Ticket, ColorRGBA &Color) const
+	{
+		const uint64_t Value = m_aSlots[Ticket % m_aSlots.size()].load(std::memory_order_relaxed);
+		if(!Ticket || (Value >> 25) != Ticket || !(Value & (1u << 24)))
+			return false;
+		Color = ColorRGBA(((Value >> 16) & 255) / 255.f, ((Value >> 8) & 255) / 255.f, (Value & 255) / 255.f, 1.f);
+		return true;
+	}
+
+	void Reset()
+	{
+		for(auto &Slot : m_aSlots)
+			Slot.store(0, std::memory_order_relaxed);
+	}
+};
 
 // 完成信号的单一持有者；借用图像和信号量直到完成，不接管图像的最终所有权。
 class CGraphicsReadbackCompletion

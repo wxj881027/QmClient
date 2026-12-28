@@ -100,9 +100,9 @@ static bool InitTextUniforms(CGLSLTextProgram &Program)
 
 void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_Init *pCommand, CGLSLCompiler &Compiler, int VertexUniformComponents)
 {
-	const auto LoadVariant = [&](CGLSLTWProgram &Program, const char *pDefine, const char *pVert, const char *pFrag) {
+	const auto LoadVariant = [&](CGLSLTWProgram &Program, const char *pDefine, const char *pVert, const char *pFrag, const char *pValue = "") {
 		CGLSL Vertex, Fragment;
-		Compiler.AddDefine(pDefine, "");
+		Compiler.AddDefine(pDefine, pValue);
 		const bool Loaded = Vertex.LoadShader(&Compiler, pCommand->m_pStorage, pVert, GL_VERTEX_SHADER) &&
 				    Fragment.LoadShader(&Compiler, pCommand->m_pStorage, pFrag, GL_FRAGMENT_SHADER);
 		Compiler.ClearDefines();
@@ -158,6 +158,26 @@ void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 	glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &TextureUnits);
 	// 每个实例恰好是四个 vec4。为旧驱动保留部分 uniform 空间，单次提交不足时按原顺序分片。
 	const unsigned Capacity = std::min(TCommand::MAX_LAYERS, static_cast<unsigned>(std::max(0, VertexUniformComponents - 16) / 16));
+	// 网格只需要一张纹理，独立探测与发布，避免多纹理程序的兼容性限制影响它。
+	pCommand->m_pCapabilities->m_MaterialGridVectors = 0;
+	const unsigned GridVectors = std::min(512u, Capacity * 4);
+	if(TextureUnits >= 1 && GridVectors >= 8)
+	{
+		auto pGrid = std::make_unique<CGLSLTWProgram>();
+		if(LoadVariant(*pGrid, "TW_GRID_VECTORS", "shader/materialgrid.vert", "shader/materialgrid.frag", std::to_string(GridVectors).c_str()))
+		{
+			const int Data = pGrid->GetUniformLoc("gGrid[0]");
+			pGrid->m_LocTextureSampler = pGrid->GetUniformLoc("gTextureSampler");
+			if(Data >= 0 && pGrid->m_LocTextureSampler >= 0)
+			{
+				UseProgram(pGrid.get());
+				pGrid->SetUniform(pGrid->m_LocTextureSampler, 0);
+				m_MaterialGrid = {pGrid.release(), Data, GridVectors};
+				pCommand->m_pCapabilities->m_MaterialGridVectors = GridVectors;
+			}
+		}
+	}
+
 	if(TextureUnits < 3 || Capacity < 2)
 		return;
 
@@ -553,6 +573,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	if(m_pBackendCapabilities != nullptr)
 	{
 		m_pBackendCapabilities->m_SpriteTextureSlots = 0;
+		m_pBackendCapabilities->m_MaterialGridVectors = 0;
 		m_pBackendCapabilities->m_TextOutlines = false;
 		m_pBackendCapabilities->m_TextStream = false;
 		m_pBackendCapabilities->m_ColoredSprites = false;
@@ -594,6 +615,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	delete std::exchange(m_pColoredSpriteProgram, nullptr);
 	delete m_SpriteLayers.m_pProgram;
 	m_SpriteLayers = {};
+	delete m_MaterialGrid.m_pProgram;
+	m_MaterialGrid = {};
 	FreeQmPrograms();
 
 	for(int i = 0; i < MAX_STREAM_BUFFER_COUNT; ++i)
@@ -1496,6 +1519,31 @@ void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffe
 {
 	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
 	static_assert(sizeof(TCommand::SLayer) == 16 * sizeof(float));
+	if(Batch.m_GridDivisions)
+	{
+		static_assert(sizeof(vec4) == 4 * sizeof(float));
+		const auto &Grid = m_MaterialGrid;
+		const unsigned N = Batch.m_GridDivisions;
+		if(!Grid.m_pProgram || !Batch.m_pGridData || !Batch.m_Count || Batch.m_NumTextures != 1 ||
+			static_cast<size_t>(Batch.m_aTextures[0]) >= m_vTextures.size() ||
+			N > IGraphics::SMaterialGrid::MAX_DIVISIONS || Batch.m_Count > TCommand::MAX_LAYERS ||
+			Batch.m_TrailSteps > 16 || (Batch.m_TrailSteps && N != 1))
+			return;
+		const auto Vectors = Batch.GridVectorCount();
+		if(Vectors > Grid.m_Vectors || Batch.m_pGridData[0].x != static_cast<float>(N) ||
+			Batch.m_pGridData[0].y != static_cast<float>(Batch.m_TrailSteps))
+			return;
+
+		UseProgram(Grid.m_pProgram);
+		SetBlendAndClip(State);
+		BindTexture2D(m_vTextures[Batch.m_aTextures[0]], State.m_WrapMode, 0);
+		SelectTextureUnit(0);
+		glBindVertexArray(m_QuadVertexArray);
+		Grid.m_pProgram->SetUniformVec4(Grid.m_Data, static_cast<int>(Vectors), &Batch.m_pGridData[0].x);
+		glDrawArraysInstanced(GL_TRIANGLES, 0, static_cast<GLsizei>(6 * N * N), static_cast<GLsizei>(Batch.GridInstanceCount()));
+		return;
+	}
+
 	auto &Pipeline = m_SpriteLayers;
 	if(!Pipeline.m_pProgram || !Batch.m_pLayers || !Batch.m_Count || Batch.m_Count > TCommand::MAX_LAYERS ||
 		!Batch.m_NumTextures || Batch.m_NumTextures > Pipeline.m_Slots)

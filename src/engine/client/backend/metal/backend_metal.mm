@@ -4032,6 +4032,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		[m_CurrentCommandBuffer commit];
 		m_CommandBufferCommitted = true;
+		// 只有当前提交确实携带可呈现的 drawable 才推进窗口录像；后续复用同一读回时不再计帧。
+		if(BackbufferPresented)
+			MarkFramePresented();
 		// 只有同一逻辑帧的命令缓冲区分片需要沿用当前 backbuffer。
 		// 节流或 drawable 不可用时也结束逻辑帧，下一帧按正常顺序轮转。
 		m_BackbufferContinuationPending = CurrentBackbufferHasContents() && !Present;

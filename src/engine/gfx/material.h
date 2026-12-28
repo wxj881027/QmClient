@@ -1,0 +1,157 @@
+#ifndef ENGINE_GFX_MATERIAL_H
+#define ENGINE_GFX_MATERIAL_H
+
+#include <engine/graphics.h>
+
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace material
+{
+	struct SSurface
+	{
+		IGraphics::CTextureHandle m_Texture;
+		vec2 m_Extent = vec2(1, 1);
+
+		bool Valid(IGraphics &Graphics) const
+		{
+			return m_Texture.IsValid() && !m_Texture.IsNullTexture() && Graphics.IsTextureHandleAllocated(m_Texture);
+		}
+	};
+
+	// 一张遮罩只对应一种形状。颜色、位置和时间由绘制时的参数提供，不进入纹理键。
+	// 持有者在设备销毁前 Clear，设备已重建时直接丢弃旧记录。
+	template<typename TKey>
+	class CMaskCache
+	{
+		TKey m_Key{};
+		SSurface m_Surface;
+		IGraphics::CTextureHandle m_Retired;
+
+		void ReleaseRetired(IGraphics &Graphics)
+		{
+			if(m_Retired.IsValid() && Graphics.IsTextureHandleAllocated(m_Retired))
+				Graphics.UnloadTexture(&m_Retired);
+			m_Retired.Invalidate();
+		}
+
+	public:
+		const SSurface &Surface() const { return m_Surface; }
+
+		void Clear(IGraphics &Graphics)
+		{
+			ReleaseRetired(Graphics);
+			if(m_Surface.Valid(Graphics))
+				Graphics.UnloadTexture(&m_Surface.m_Texture);
+			m_Surface = {};
+		}
+
+		template<typename TBuild>
+		bool Prepare(IGraphics &Graphics, const TKey &Key, TBuild &&Build)
+		{
+			if(m_Retired.IsValid())
+				ReleaseRetired(Graphics);
+			if(m_Key == Key && m_Surface.Valid(Graphics))
+				return true;
+			// 上传成功后才替换。失败时保留上一种形状，不能拿它画当前请求。
+			const SSurface Candidate = Build();
+			if(!Candidate.Valid(Graphics))
+				return false;
+			// 先登记新的所有权。若设备在卸载时抛异常，下一次访问仍能找回两个句柄。
+			m_Retired = m_Surface.m_Texture;
+			m_Surface = Candidate;
+			m_Key = Key;
+			ReleaseRetired(Graphics);
+			return true;
+		}
+	};
+
+	struct SPose
+	{
+		vec2 m_Center, m_Size;
+		float m_Angle, m_Alpha;
+		bool m_Flip = false;
+	};
+
+	// 形状由遮罩决定，着色与流光可以独立组合，曝光残影与当前图层按调用顺序混合。
+	enum class EColorSource
+	{
+		SOLID,
+		GRADIENT,
+		HUE,
+		PALETTE,
+	};
+
+	struct SBrush
+	{
+		EColorSource m_Source;
+		unsigned m_Primary, m_Secondary;
+		bool m_Highlight;
+		bool operator==(const SBrush &) const = default;
+	};
+
+	struct SMapping
+	{
+		unsigned m_Divisions;
+		vec2 m_Extent;
+		float m_Angle;
+		bool m_Radial;
+		bool operator==(const SMapping &) const = default;
+	};
+
+	class CColorProgram
+	{
+		SMapping m_Mapping{};
+		SBrush m_Brush{};
+		float m_Offset = 0;
+		std::vector<float> m_vCoordinates;
+		std::vector<ColorRGBA> m_vPalette;
+		std::vector<ColorRGBA> m_vColors;
+
+	public:
+		// 编译不随时间变化的采样坐标，只有实际使用的调色输入变化时才重算颜色。
+		std::span<const ColorRGBA> Evaluate(SMapping Mapping, SBrush Brush, std::span<const ColorRGBA> Palette, float Offset);
+	};
+
+	class CBatch
+	{
+		IGraphics &m_Graphics;
+		IGraphics::CTextureHandle m_Texture;
+
+		bool Bind(const SSurface &Surface);
+
+	public:
+		explicit CBatch(IGraphics &Graphics) : m_Graphics(Graphics) {}
+		CBatch(const CBatch &) = delete;
+		CBatch &operator=(const CBatch &) = delete;
+		~CBatch();
+
+		void Draw(const SSurface &Surface, const SPose &Pose, unsigned Divisions, std::span<const ColorRGBA> Colors);
+		void Draw(const SSurface &Surface, const SPose &Pose, ColorRGBA Color);
+		void DrawTrail(const SSurface &Surface, const IGraphics::SMaterialTrail &Trail);
+	};
+
+	// 在一批实例内复用已求值的材质。颜色借用到对应程序下一次求值或遮罩源销毁为止。
+	struct SFillPass
+	{
+		SSurface m_Surface;
+		std::span<const ColorRGBA> m_Colors;
+		unsigned m_Divisions = 0;
+		float m_Opacity = 1.f;
+
+		bool Draw(CBatch &Batch, SPose Pose) const;
+	};
+
+	struct STrailPass
+	{
+		SSurface m_Surface;
+		unsigned m_Steps = 0;
+		float m_Strength = 0;
+		std::optional<ColorRGBA> m_Override;
+
+		void Draw(CBatch &Batch, const SPose &Pose, vec2 Delta, float Rotation, ColorRGBA Tint) const;
+	};
+}
+
+#endif

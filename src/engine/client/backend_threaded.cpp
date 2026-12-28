@@ -46,6 +46,7 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 			Lock.unlock();
 			pSelf->m_pProcessor->RunBuffer(pSelf->m_pBuffer);
 			Lock.lock();
+			[[maybe_unused]] bool FramePresented = pSelf->m_pBuffer->m_FramePresented;
 
 			// 两段属于同一帧。执行完第二段才发布空闲，主线程在此之前不会复用它们。
 			if(auto *pEnd = pSelf->m_pFrameEnd)
@@ -55,16 +56,12 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 					Lock.unlock();
 					pSelf->m_pProcessor->RunBuffer(pEnd);
 					Lock.lock();
+					FramePresented |= pEnd->m_FramePresented;
 				}
 				else
 					pEnd->CompleteReadbacks();
 				pSelf->m_pFrameEnd = nullptr;
 			}
-
-			pSelf->m_pBuffer = nullptr;
-			// 发布本批命令及错误状态，主线程确认空闲后才可读取处理器。
-			pSelf->m_BufferInProcess.store(false, std::memory_order_release);
-			pSelf->m_BufferSwapCond.notify_all();
 
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
 			// 生命周期不变量：NextVideoFrameThread 必须在持有 m_BufferSwapMutex 时调用。
@@ -73,10 +70,16 @@ void CGraphicsBackend_Threaded::ThreadFunc(void *pUser)
 			// 因此这里对对象的访问严格先于删除；唯一提交 RunBuffer 的主线程在 Stop()
 			// 期间不会提交新缓冲，图形线程不会再次进入本回调。若把此调用移出锁外，
 			// 上述排序失效，会产生释放后使用。指针只读一次，避免双重读取全局单例。
-			IVideo *pVideo = IVideo::Current();
-			if(pVideo)
-				pVideo->NextVideoFrameThread();
+			if(FramePresented)
+			{
+				if(IVideo *pVideo = IVideo::Current())
+					pVideo->NextVideoFrameThread();
+			}
 #endif
+			// 录像读回也会访问图形后端。回调退出后再向轮询和阻塞两种调用方发布空闲。
+			pSelf->m_pBuffer = nullptr;
+			pSelf->m_BufferInProcess.store(false, std::memory_order_release);
+			pSelf->m_BufferSwapCond.notify_all();
 		}
 	}
 }
@@ -168,9 +171,11 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 		RunBufferSingleThreadedUnsafe(pBuffer);
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
 		// 单线程路径与 Stop() 无并发；指针只读一次保持与线程路径一致。
-		IVideo *pVideo = IVideo::Current();
-		if(pVideo)
-			pVideo->NextVideoFrameThread();
+		if(pBuffer->m_FramePresented)
+		{
+			if(IVideo *pVideo = IVideo::Current())
+				pVideo->NextVideoFrameThread();
+		}
 #endif
 	}
 	else

@@ -10,6 +10,7 @@
 #include <engine/client/graphics_readback_completion.h>
 #include <engine/client/graphics_upload_data.h>
 #include <engine/client/graphics_vertex_budget.h>
+#include <engine/client/material_surface.h>
 #include <engine/client/optional_backdrop.h>
 #include <engine/client/quad_rotation_cache.h>
 #include <engine/client/render_target_pool.h>
@@ -132,6 +133,7 @@ public:
 	CBuffer m_CmdBuffer;
 	size_t m_CommandCount = 0;
 	size_t m_RenderCallCount = 0;
+	bool m_FramePresented = false;
 
 	CBuffer m_DataBuffer;
 
@@ -746,6 +748,17 @@ public:
 			int m_aTextures[MAX_TEXTURES];
 			unsigned m_NumTextures;
 			unsigned m_Count;
+			// 普通图层和材质网格共用纹理、裁剪和提交路径。网格调色表只记录一次。
+			vec4 *m_pGridData = nullptr;
+			unsigned m_GridDivisions = 0;
+			unsigned m_TrailSteps = 0;
+			unsigned GridStride() const { return m_TrailSteps ? 5 : 3; }
+			unsigned GridInstanceCount() const { return m_TrailSteps ? m_TrailSteps * m_Count : m_Count; }
+			unsigned GridVectorCount() const
+			{
+				const unsigned Palette = m_TrailSteps ? 0 : (m_GridDivisions + 1) * (m_GridDivisions + 1);
+				return 1 + Palette + GridStride() * m_Count;
+			}
 		};
 		SBatch *m_pBatch = nullptr;
 
@@ -803,6 +816,7 @@ public:
 
 	struct SCommand_Swap : public SCommand
 	{
+		CFramePixelRequest m_PixelSample;
 		uint64_t m_ClientFrame = 0;
 		qm_smoothness::SPresent *m_pProbe = nullptr;
 
@@ -1096,7 +1110,8 @@ public:
 	const SCommand *Head() const { return m_pCmdBufferHead; }
 	SCommand *Head() { return m_pCmdBufferHead; }
 
-	SCommand_RenderQuadContainerEx *PreviousSprite(const SCommand_RenderQuadContainerEx &Command);
+	SCommand_RenderQuadContainerEx *PreviousSprite(const SCommand_RenderQuadContainerEx &Command, bool Material = false);
+	bool ExtendMaterialGrid(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Capacity);
 	bool ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count);
 	bool AppendSprite(SCommand_RenderQuadContainerEx &Previous, const SCommand_RenderQuadContainerEx &Command,
 		const SVertex *pPrevious, const SVertex *pCurrent, unsigned MaxTextures);
@@ -1350,6 +1365,7 @@ public:
 
 		m_CommandCount = 0;
 		m_RenderCallCount = 0;
+		m_FramePresented = false;
 	}
 
 	void AddRenderCalls(size_t RenderCallCountToAdd)
@@ -1553,6 +1569,7 @@ public:
 	virtual bool HasQuadBuffering() { return false; }
 	virtual bool HasTextBuffering() { return false; }
 	virtual bool HasQuadContainerBuffering() { return false; }
+	virtual unsigned MaterialGridVectors() const { return 0; }
 	virtual unsigned SpriteTextureSlots() const { return 0; }
 	virtual bool HasColoredSprites() const { return false; }
 	virtual bool HasTextOutlines() const { return false; }
@@ -1635,6 +1652,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_GLTextBufferingEnabled;
 	bool m_GLQuadContainerBufferingEnabled;
 	unsigned m_SpriteTextureSlots = 0;
+	unsigned m_MaterialGridVectors = 0;
 	bool m_ColoredSprites = false;
 	bool m_TextOutlines = false;
 	bool m_TextStream = false;
@@ -1721,26 +1739,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	CQmQuadRotationCache m_QuadRotationCache;
 	// QmClient：圆角每段方向按档位预计算并复用，避免每个圆角逐段重算 cos/sin。
 	CQmRoundedRectDirections m_RoundedRectDirections;
-	// 仅复用四角齐全、无投影和渐变的面板几何，不保留纹理句柄或命令缓冲地址。
-	struct SMaskKey
-	{
-		vec2 m_Position, m_Size, m_TexTL, m_TexBR;
-		float m_Inset, m_CornerAmount;
-		int m_CornerCurve;
-		uint8_t m_Alpha;
-
-		bool operator==(const SMaskKey &) const = default;
-	};
-	struct SMaskEntry
-	{
-		// 四个角各占一半采样段数的四边形，另有中心和四条边。
-		static constexpr size_t NUM_VERTICES = (CQmRoundedRectDirections::MAX_SEGMENTS * 2 + 5) * 4;
-		using TVertices = std::array<CCommandBuffer::SVertex, NUM_VERTICES>;
-		SMaskKey m_Key{};
-		std::unique_ptr<TVertices> m_pVertices;
-	};
-	std::array<SMaskEntry, 16> m_aRenderTargetMasks;
-	size_t m_NextRenderTargetMask = 0;
+	material::CSurfaceMeshCache m_SurfaceMeshes;
 	EDrawing m_Drawing;
 	bool m_DoScreenshot;
 	// 等待窗口获得输入焦点的帧数。超时后放弃并报错，避免请求永远挂着。
@@ -1893,6 +1892,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		RecordCmd(Cmd, Bytes, [&](void *pData) { pTarget = static_cast<U *>(pData); });
 	}
 
+	vec4 *BeginMaterialInstance(unsigned Divisions, std::span<const ColorRGBA> Colors, unsigned TrailSteps);
 	void KickCommandBuffer(bool FrameEnd = false);
 	void FlushPendingBufferObjectDeletes();
 	void FlushPendingMesh3DDeletes();
@@ -1901,6 +1901,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 
 	void AdjustViewport(bool SendViewportChangeToBackend);
 
+	CFramePixelSamples m_PixelSamples;
+	CFramePixelRequest m_PendingSample;
 	ivec2 m_ReadPixelPosition = ivec2(0, 0);
 	ColorRGBA *m_pReadPixelColor = nullptr;
 	void ReadPixelDirect(bool *pSwapped);
@@ -2077,6 +2079,8 @@ public:
 	void RenderQuadContainerEx(int ContainerIndex, int QuadOffset, int QuadDrawNum, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override;
 	template<typename TSprite, typename FPack>
 	void RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FPack &&Pack);
+	void QuadsDrawMaterial(const SMaterialGrid &Grid) override;
+	void QuadsDrawTrail(const SMaterialTrail &Trail) override;
 	void RenderSpriteRects(std::span<const SSpriteRect> Rects) override;
 	void RenderSpriteLayers(int ContainerIndex, std::span<const SSpriteLayer> Layers) override;
 	void RenderQuadContainerAsSprite(int ContainerIndex, int QuadOffset, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override;
@@ -2185,6 +2189,8 @@ public:
 	void Shutdown() override;
 
 	void ReadPixel(ivec2 Position, ColorRGBA *pColor) override;
+	uint64_t RequestPixelSample(ivec2 Position) override;
+	bool ReadPixelSample(uint64_t Ticket, ColorRGBA &Color) const override { return m_PixelSamples.Read(Ticket, Color); }
 	void TakeScreenshot(const char *pFilename) override;
 	void TakeScreenshot(const char *pFilename, FScreenshotCallback pfnCallback, FScreenshotProcessor pfnProcessor = nullptr) override;
 	void TakeCustomScreenshot(const char *pFilename) override;

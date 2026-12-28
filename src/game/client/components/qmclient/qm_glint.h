@@ -1,7 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_QM_GLINT_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_QM_GLINT_H
 
-#include <engine/graphics.h>
+#include <engine/gfx/material.h>
 
 #include <array>
 #include <vector>
@@ -91,12 +91,7 @@ namespace qm_glint
 
 	ColorRGBA ContrastColor(ColorRGBA Background, ColorRGBA Foreground);
 
-	struct SPose
-	{
-		vec2 m_Center, m_Size;
-		float m_Angle, m_Alpha;
-		bool m_Flip = false;
-	};
+	using material::SPose;
 
 	struct STrail
 	{
@@ -124,25 +119,12 @@ namespace qm_glint
 		ColorRGBA Update(ColorRGBA Background, ColorRGBA Foreground, double Time);
 	};
 
-	class CBatch
-	{
-		IGraphics &m_Graphics;
-		int m_Texture = -1;
-
-	public:
-		explicit CBatch(IGraphics &Graphics) : m_Graphics(Graphics) {}
-		~CBatch();
-		void Bind(IGraphics::CTextureHandle Texture);
-	};
+	using material::CBatch;
 
 	class CSystem
 	{
-		struct SLayer
+		struct SLayer : material::CMaskCache<SGeometry>
 		{
-			IGraphics::CTextureHandle m_Texture;
-			SGeometry m_Geometry{};
-			vec2 m_Extent{};
-			void Clear(IGraphics &Graphics);
 			bool Prepare(IGraphics &Graphics, const SSource &Source, SGeometry Geometry);
 		};
 
@@ -150,15 +132,14 @@ namespace qm_glint
 		{
 			SSource m_Source;
 			SLayer m_Shell, m_Highlight, m_PreviewHighlight;
-			double m_Time = -1;
-			std::vector<ColorRGBA> m_vColors;
-			int m_Divisions = 0;
+			material::CColorProgram m_Program;
 		};
 
 		struct SPointer
 		{
 			SMotion m_Motion;
 			ColorRGBA m_Background = ColorRGBA(0, 0, 0, 1);
+			std::array<uint64_t, 4> m_aPixelTickets{};
 			SContrast m_Contrast;
 		};
 
@@ -177,10 +158,12 @@ namespace qm_glint
 		void ResetMotion();
 		void BeginFrame(int Owner);
 		STrail Track(ETarget Target, const SPose &Pose, double Time);
-		void Blur(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, STrail Trail, ColorRGBA Tint, CBatch *pBatch = nullptr);
+		material::STrailPass PrepareTrail(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture);
+		material::SFillPass PrepareShell(IGraphics &Graphics, ETarget Target, int Variant, double Time, bool Preview = false);
+		void Blur(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, STrail Trail, ColorRGBA Tint);
 		bool DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, bool Preview = false);
 		// 只在外壳成功画出且选择镂空时请求调用方跳过原图。
-		bool Draw(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, double Time, bool Preview = false, CBatch *pBatch = nullptr);
+		bool Draw(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, double Time, bool Preview = false);
 		void Pointer(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, bool Preview = false);
 	};
 }

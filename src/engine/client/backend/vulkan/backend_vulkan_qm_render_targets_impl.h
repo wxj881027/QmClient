@@ -780,7 +780,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 	std::array<VkImageMemoryBarrier, 2> aBarriers{};
 	auto &Swap = aBarriers[0];
 	auto &Capture = aBarriers[1];
-	Swap = QmVulkanResolvedSwapCaptureBarrier(SwapImage);
+	const VkImageLayout FinalLayout = QmVulkanSwapFinalLayout(m_Headless);
+	Swap = QmVulkanResolvedSwapCaptureBarrier(SwapImage, FinalLayout);
 	Capture = Swap;
 	Capture.image = Target.m_Image;
 	Capture.oldLayout = Target.m_Layout;
@@ -805,7 +806,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 
 	// 源图恢复为 LOAD 通道的初始布局，捕获结果供下一次片元采样。
 	Swap.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	Swap.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	Swap.newLayout = FinalLayout;
 	Swap.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 	Swap.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 	Capture.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;

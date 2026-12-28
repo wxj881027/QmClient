@@ -96,6 +96,31 @@ namespace
 	};
 }
 
+TEST_F(CGraphicsCommandExecutionTest, PresentationIsReportedByTheBackendAndDoesNotSurviveReplay)
+{
+	m_Fragment.m_PlatformCommand = SECOND;
+	ASSERT_EQ(RunGraphicsCommandBuffer(m_Fragment, m_Buffer, [&](const auto *) {
+		m_Fragment.MarkFramePresented();
+		return true;
+	}), RUN_COMMAND_COMMAND_HANDLED);
+	EXPECT_TRUE(m_Buffer.m_FramePresented);
+
+	// 重新执行同一批命令，窗口暂停时交换命令本身仍然能被处理。
+	ASSERT_EQ(Run(), RUN_COMMAND_COMMAND_HANDLED);
+	EXPECT_FALSE(m_Buffer.m_FramePresented);
+}
+
+TEST_F(CGraphicsCommandExecutionTest, FinalRecordingFailureSuppressesWindowFrame)
+{
+	m_Fragment.m_PlatformCommand = SECOND;
+	m_Fragment.m_ErrorAtEnd = true;
+	EXPECT_EQ(RunGraphicsCommandBuffer(m_Fragment, m_Buffer, [&](const auto *) {
+		m_Fragment.MarkFramePresented();
+		return true;
+	}), RUN_COMMAND_COMMAND_ERROR);
+	EXPECT_FALSE(m_Buffer.m_FramePresented);
+}
+
 TEST_F(CGraphicsCommandExecutionTest, SuccessfulCommandsKeepOrderAndFinishOnce)
 {
 	m_Buffer.AddRenderCalls(7);

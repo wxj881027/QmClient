@@ -9,6 +9,8 @@
 template<typename TRunPlatformCommand>
 ERunCommandReturnTypes RunGraphicsCommandBuffer(CCommandProcessorFragment_GLBase &Backend, CCommandBuffer &Buffer, TRunPlatformCommand &&RunPlatformCommand) noexcept
 {
+	Buffer.m_FramePresented = false;
+	Backend.ResetFramePresentation();
 	const CCommandBuffer::SCommand *pExecutingCommand = Buffer.Head();
 	struct SCompleteReadbacks
 	{
@@ -34,6 +36,8 @@ ERunCommandReturnTypes RunGraphicsCommandBuffer(CCommandProcessorFragment_GLBase
 		const bool Failed = Backend.GetError().m_ErrorType != GFX_ERROR_TYPE_NONE;
 		if(Failed || Result == RUN_COMMAND_COMMAND_ERROR || Result == RUN_COMMAND_COMMAND_WARNING)
 			Backend.AbortReadbacks();
+		else
+			Buffer.m_FramePresented = Backend.FramePresented();
 		if(Failed)
 			return RUN_COMMAND_COMMAND_ERROR;
 		return Result == RUN_COMMAND_COMMAND_WARNING || Result == RUN_COMMAND_COMMAND_ERROR ? Result : RUN_COMMAND_COMMAND_HANDLED;

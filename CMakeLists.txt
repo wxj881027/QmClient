@@ -2557,6 +2557,8 @@ set(EXPECTED_DATA
   race_flag.png
   shader/gaussian_blur.frag
   shader/gaussian_blur.vert
+  shader/materialgrid.frag
+  shader/materialgrid.vert
   shader/media_island_sdf.frag
   shader/media_island_sdf.vert
   shader/rounded_rect_sdf.frag
@@ -2587,6 +2589,8 @@ set(EXPECTED_DATA
   shader/tile_border.vert
   shader/vulkan/gaussian_blur.frag
   shader/vulkan/gaussian_blur.vert
+  shader/vulkan/materialgrid.frag
+  shader/vulkan/materialgrid.vert
   shader/vulkan/media_island_sdf.frag
   shader/vulkan/media_island_sdf.vert
   shader/vulkan/rounded_rect_sdf.frag
@@ -3324,6 +3328,10 @@ set_src(ENGINE_GFX GLOB src/engine/gfx
   image_loader.h
   image_manipulation.cpp
   image_manipulation.h
+  material.cpp
+  material.h
+  material_filter.h
+  material_projection.h
 )
 set_src(GAME_SHARED GLOB src/game
   alloc.h
@@ -3559,6 +3567,8 @@ if(CLIENT)
     graphics_defines.h
     graphics_threaded.cpp
     graphics_threaded.h
+    material_surface.cpp
+    material_surface.h
     buffer_container_pool.h
     buffer_object_pool.h
     graphics_buffer_pair.h
@@ -5559,6 +5569,7 @@ if(TOOLS)
       if(TOOL MATCHES "^map_render$")
         target_sources(map_render PRIVATE
           src/engine/client/graphics_threaded.cpp
+          src/engine/client/material_surface.cpp
           src/engine/client/backend_egl.cpp
           src/engine/client/backend/backend_base.cpp
           src/engine/client/backend_threaded.cpp
@@ -6225,6 +6236,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/qmclient/client/qm_axiom_request_lifecycle_test.cpp
     src/test/unit/qmclient/client/qm_finish_summary_data_test.cpp
     src/test/unit/qmclient/client/qm_finish_summary_state_test.cpp
+    src/test/unit/engine/graphics/material_test.cpp
     src/test/unit/engine/render_target_projection_test.cpp
     src/test/unit/qmclient/ui/qm_finish_summary_cover_test.cpp
     src/test/unit/qmclient/ui/qm_finish_summary_layout_test.cpp
@@ -7722,6 +7734,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/engine/client/qm_video_memory.cpp
       src/engine/client/backend_threaded.cpp
       src/engine/client/graphics_threaded.cpp
+      src/engine/client/material_surface.cpp
       src/engine/client/graphics_threaded_sprites.cpp
       src/engine/client/warning.cpp
       src/generated/client_data.cpp

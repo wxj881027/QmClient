@@ -85,6 +85,8 @@ struct SGfxWarningContainer
 
 class CCommandProcessorFragment_GLBase
 {
+	bool m_FramePresented = false;
+
 protected:
 	SGfxErrorContainer m_Error;
 	SGfxWarningContainer m_Warning;
@@ -99,6 +101,11 @@ protected:
 public:
 	virtual ~CCommandProcessorFragment_GLBase() = default;
 	virtual ERunCommandReturnTypes RunCommand(const CCommandBuffer::SCommand *pBaseCommand) = 0;
+
+	// 按执行批次收集真正提交呈现的窗口帧。截图也可能完成呈现，暂停时的交换命令则可能只上传资源。
+	void ResetFramePresentation() noexcept { m_FramePresented = false; }
+	void MarkFramePresented() noexcept { m_FramePresented = true; }
+	bool FramePresented() const noexcept { return m_FramePresented; }
 
 	virtual void StartCommands(size_t CommandCount, size_t EstimatedRenderCallCount) {}
 	virtual void EndCommands() {}
