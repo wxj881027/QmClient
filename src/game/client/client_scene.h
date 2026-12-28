@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_CLIENT_SCENE_H
 #define GAME_CLIENT_CLIENT_SCENE_H
 
+#include "client_scene_time.h"
 #include "ordered_spatial_index.h"
 
 #include <engine/shared/protocol.h>
@@ -172,7 +173,14 @@ public:
 		bool m_IsPredictedLocal = false;
 		bool m_PredictedDead = false;
 		bool m_Ahead = false;
-		float m_PredictionIntra = -1.0f;
+		bool m_UsesQpi = false;
+		SSceneCharacterEffects m_AheadEffects;
+
+		template<typename TCore>
+		SSceneCharacterEffects Effects(const TCore &Core) const
+		{
+			return m_Ahead ? m_AheadEffects : SSceneCharacterEffects::Capture(Core);
+		}
 	};
 	enum class ESource
 	{
@@ -182,6 +190,20 @@ public:
 	};
 
 	const SCharacter &Character(int Id) const { return m_aFrames[Id]; }
+	const CClientSceneTime &Time() const { return m_Time; }
+	void PublishTime(const CClientSceneTime::SSample &Sample, float Lead) { m_Time.Publish(Sample, Lead); }
+	void ResetTime() { m_Time = {}; }
+	const CClientSceneTime::SPhase &Phase(int Id) const { return m_Time.Phase(m_aFrames[Id].m_UsesQpi); }
+	const CClientSceneTime::SPhase &ItemPhase(int Owner) const
+	{
+		return m_Time.Phase(m_Characters.Contains(Owner) && m_aFrames[Owner].m_UsesQpi);
+	}
+
+	template<typename TProjectile>
+	float ProjectileTime(const TProjectile &Projectile, bool OtherTeam) const
+	{
+		return m_Time.Projectile(Projectile.m_StartTick, ItemPhase(Projectile.m_ExtraInfo ? Projectile.m_Owner : -1), OtherTeam);
+	}
 	const vec2 &Position(int Id) const { return m_aPositions[Id]; }
 	const auto &Positions() const { return m_aPositions; }
 
@@ -256,7 +278,7 @@ public:
 		m_Ready.reset();
 		m_FromPrediction.reset();
 		for(auto &Frame : m_aFrames)
-			Frame.m_IsPredicted = Frame.m_IsPredictedLocal = Frame.m_PredictedDead = false;
+			Frame.m_IsPredicted = Frame.m_IsPredictedLocal = Frame.m_PredictedDead = Frame.m_Ahead = Frame.m_UsesQpi = false;
 	}
 
 	template<typename TSnap, typename TClient, typename F>
@@ -302,7 +324,7 @@ public:
 			Frame.m_Cur.m_AttackTick = Snap.m_Cur.m_AttackTick;
 		}
 		Frame.m_PredictedDead = false;
-		Frame.m_PredictionIntra = -1.0f;
+		Frame.m_UsesQpi = false;
 		return Frame;
 	}
 
@@ -427,6 +449,7 @@ private:
 	std::bitset<MAX_CLIENTS> m_FromPrediction;
 	bool m_HasRelations = false;
 	std::bitset<MAX_CLIENTS> m_OtherTeams;
+	CClientSceneTime m_Time;
 	uint64_t m_Frame = 0;
 	uint64_t m_Revision = 0;
 	uint64_t m_TeamRevision = 0;

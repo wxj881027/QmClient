@@ -28,10 +28,10 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 	int PracticeTick = 0;
 	const bool InPractice = GameClient()->m_FastPractice.ResolvePracticeCharacterCore(ClientId, &pPracticeCharacter, PracticeTick);
 
-	// pCharacter contains the predicted character for local players or the last snap for players who are spectated
-	const CCharacterCore *pCharacter = InPractice ? pPracticeCharacter : &GameClient()->m_aClients[ClientId].m_Predicted;
-
-	if(!FreezeOverlay(pCharacter->m_FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars).m_Bar || pCharacter->m_FreezeStart == 0 || pCharacter->m_FreezeEnd <= pCharacter->m_FreezeStart)
+	const auto &Scene = GameClient()->Scene();
+	const auto &Frame = Scene.Character(ClientId);
+	const auto Effects = InPractice ? SSceneCharacterEffects::Capture(*pPracticeCharacter) : Frame.Effects(GameClient()->m_aClients[ClientId].m_Predicted);
+	if(!FreezeOverlay(Effects.m_FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars).m_Bar || Effects.m_FreezeStart == 0 || Effects.m_FreezeEnd <= Effects.m_FreezeStart)
 	{
 		return;
 	}
@@ -46,30 +46,27 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 	}
 
 	// 预测角色的冻结 tick 位于预测时间轴，要和它被预测到的 tick 比较。
-	int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	int64_t Tick = Client()->GameTick(g_Config.m_ClDummy);
 	if(InPractice)
 	{
 		// 分支世界有自己的时钟，服务器暂停时两者会分叉。
 		Tick = PracticeTick;
 	}
-	else if(GameClient()->Scene().Character(ClientId).m_IsPredictedLocal)
+	else if(Frame.m_IsPredicted)
 	{
-		Tick = Client()->PredGameTick(g_Config.m_ClDummy);
-	}
-	else if(GameClient()->Scene().Character(ClientId).m_IsPredicted)
-	{
-		Tick = Client()->GetPredictionTick();
+		Tick = Frame.m_IsPredictedLocal || Frame.m_UsesQpi ? Scene.Time().PredTick() : Scene.Time().ItemTick();
+		Tick += int(Frame.m_Ahead);
 	}
 
-	const int64_t Max = (int64_t)pCharacter->m_FreezeEnd - pCharacter->m_FreezeStart;
-	float FreezeProgress = std::clamp<int64_t>(Max - ((int64_t)Tick - pCharacter->m_FreezeStart), 0, Max) / (float)Max;
+	const int64_t Max = (int64_t)Effects.m_FreezeEnd - Effects.m_FreezeStart;
+	float FreezeProgress = std::clamp<int64_t>(Max - (Tick - Effects.m_FreezeStart), 0, Max) / (float)Max;
 	if(FreezeProgress <= 0.0f)
 	{
 		return;
 	}
 
-	const bool InFreezeArea = pCharacter->m_IsInFreeze || (!InPractice &&
-								      (GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0);
+	const bool InFreezeArea = Effects.m_IsInFreeze || (!InPractice &&
+								  (GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0);
 	const float Alpha = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
 	RenderBarAt(GameClient()->Scene().Position(ClientId), FreezeProgress, Alpha);
 }

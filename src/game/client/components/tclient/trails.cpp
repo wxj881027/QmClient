@@ -82,7 +82,6 @@ void CTrails::RenderTeeTrails()
 	const double Time = m_Clock.Update(GameTime, double(Client()->RenderFrameTime()) * Client()->GameTickSpeed(), DummyChanged);
 	const int TickGap = std::max(1, Client()->GameTick(g_Config.m_ClDummy) - Client()->PrevGameTick(g_Config.m_ClDummy));
 	const float ServerIntra = std::clamp(Client()->IntraGameTick(g_Config.m_ClDummy), 0.0f, 1.0f);
-	const float PredictedIntra = std::clamp(Client()->PredIntraGameTick(g_Config.m_ClDummy), 0.0f, 1.0f);
 	const bool UnpredictedInFreeze = g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen;
 	const int SourceFlags = (g_Config.m_QmRemoveAnti << 1) | (int(UnpredictedInFreeze) << 2) |
 				(int(Ghosts.m_Swap) << 3) | (int(GameClient()->m_TClient.IsFastInputActive()) << 4);
@@ -107,14 +106,14 @@ void CTrails::RenderTeeTrails()
 			const auto &Data = GameClient()->m_aClients[ClientId];
 			const auto &Frame = GameClient()->Scene().Character(ClientId);
 			const auto &Snapshot = GameClient()->m_Snap.m_aCharacters[ClientId];
-			const float Intra = Frame.m_IsPredicted ? PredictedIntra : ServerIntra;
+			const float Intra = Frame.m_IsPredicted ? std::clamp(Scene.Phase(ClientId).m_Intra, 0.0f, 1.0f) : ServerIntra;
 			const vec2 Velocity = mix(vec2(Frame.m_Prev.m_VelX, Frame.m_Prev.m_VelY), vec2(Frame.m_Cur.m_VelX, Frame.m_Cur.m_VelY), Intra) / 256.0f;
 			const float Speed = length(Velocity);
 			const float MovementBudget = Frame.m_Cur.m_Weapon == WEAPON_NINJA ? std::max(Speed, float(g_pData->m_Weapons.m_Ninja.m_Velocity)) : Speed;
 			// 与 UpdateRenderedCharacters 的 ghost 分支对齐，显隐变化也会切换位置来源。
 			const bool SwappedGhostPosition = Frame.m_IsPredicted && !Frame.m_IsPredictedLocal && !UnpredictedInFreeze &&
 							  Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Data.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
-			const int Source = SourceFlags | int(Frame.m_IsPredicted) | (int(SwappedGhostPosition) << 5);
+			const int Source = SourceFlags | int(Frame.m_IsPredicted) | (int(SwappedGhostPosition) << 5) | (int(Frame.m_UsesQpi) << 6);
 			const bool SourceChanged = m_aPositionSources[ClientId] != Source;
 			m_aPositionSources[ClientId] = Source;
 			// 拦截传送端点的插值窗口，否则远端 Tee 会在几帧内沿传送直线留下假轨迹。

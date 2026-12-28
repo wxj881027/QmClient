@@ -1002,6 +1002,18 @@ float CPlayers::PlayerRenderAlpha(int ClientId) const
 	return std::clamp(Alpha, 0.0f, 1.0f);
 }
 
+namespace
+{
+	CClientSceneTime::SAttack SamplePlayerAttack(const CClientScene &Scene, int ClientId, int AttackTick, std::optional<float> Override, bool PredictOverride)
+	{
+		// 回放跟随播放头，练习跟随分支。两者都不能在暂停时被实时预测推进。
+		if(Override)
+			return {*Override, *Override, PredictOverride};
+		const auto *pFrame = ClientId >= 0 ? &Scene.Character(ClientId) : nullptr;
+		return Scene.Time().Attack(AttackTick, pFrame && pFrame->m_IsPredictedLocal, pFrame && pFrame->m_UsesQpi);
+	}
+}
+
 void CPlayers::RenderPlayer(
 	const CScreenRect &ScreenRect,
 	const CNetObj_Character *pPrevChar,
@@ -1040,33 +1052,7 @@ void CPlayers::RenderPlayer(
 	if(ClientId >= 0)
 		Intra = GameClient()->CharacterIntraTick(ClientId);
 
-	static float s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-	static float s_LastPredIntraTick = Client()->PredIntraGameTick(g_Config.m_ClDummy);
-	if(GameClient()->m_Snap.m_pGameInfoObj && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
-	{
-		s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-		s_LastPredIntraTick = Client()->PredIntraGameTick(g_Config.m_ClDummy);
-	}
-
-	bool PredictLocalWeapons = false;
-	float AttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)Client()->GameTickSpeed() + Client()->GameTickTime(g_Config.m_ClDummy);
-	float LastAttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
-	if(ClientId >= 0 && GameClient()->Scene().Character(ClientId).m_IsPredictedLocal && GameClient()->AntiPingGunfire())
-	{
-		PredictLocalWeapons = true;
-		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
-		LastAttackTime = std::max(0.0f, (s_LastPredIntraTick + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed());
-	}
-	// 查看模式：挥锤/开枪相位由回放播放头推导。实时 tick 在暂停时仍在走，
-	// 直接沿用会让暂停画面的锤子一直上下摆动。
-	if(AttackTimeOverride.has_value())
-	{
-		// 回放与练习共用相位覆盖；练习参与者的枪口方向必须取分支渲染位置，
-		// 不能退回服务器快照。
-		PredictLocalWeapons = PredictWeaponsForOverride;
-		AttackTime = *AttackTimeOverride;
-		LastAttackTime = *AttackTimeOverride;
-	}
+	const auto [AttackTime, LastAttackTime, PredictLocalWeapons] = SamplePlayerAttack(GameClient()->Scene(), ClientId, Player.m_AttackTick, AttackTimeOverride, PredictWeaponsForOverride);
 	float AttackTicksPassed = AttackTime * (float)Client()->GameTickSpeed();
 
 	float Angle = GetPlayerTargetAngle(&Prev, &Player, ClientId, Intra);
@@ -1497,29 +1483,7 @@ void CPlayers::RenderPlayerGhost(
 	if(ClientId >= 0)
 		IntraTick = GameClient()->CharacterIntraTick(ClientId);
 
-	static float s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-	static float s_LastPredIntraTick = Client()->PredIntraGameTick(g_Config.m_ClDummy);
-	if(GameClient()->m_Snap.m_pGameInfoObj && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
-	{
-		s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-		s_LastPredIntraTick = Client()->PredIntraGameTick(g_Config.m_ClDummy);
-	}
-
-	bool PredictLocalWeapons = false;
-	float AttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)SERVER_TICK_SPEED + Client()->GameTickTime(g_Config.m_ClDummy);
-	float LastAttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)SERVER_TICK_SPEED + s_LastGameTickTime;
-	if(ClientId >= 0 && GameClient()->Scene().Character(ClientId).m_IsPredictedLocal && GameClient()->AntiPingGunfire())
-	{
-		PredictLocalWeapons = true;
-		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)SERVER_TICK_SPEED;
-		LastAttackTime = std::max(0.0f, (s_LastPredIntraTick + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)SERVER_TICK_SPEED);
-	}
-	if(AttackTimeOverride.has_value())
-	{
-		PredictLocalWeapons = PredictWeaponsForOverride;
-		AttackTime = *AttackTimeOverride;
-		LastAttackTime = *AttackTimeOverride;
-	}
+	const auto [AttackTime, LastAttackTime, PredictLocalWeapons] = SamplePlayerAttack(GameClient()->Scene(), ClientId, Player.m_AttackTick, AttackTimeOverride, PredictWeaponsForOverride);
 	float AttackTicksPassed = AttackTime * (float)SERVER_TICK_SPEED;
 
 	float Angle;
@@ -1892,7 +1856,8 @@ const CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	const auto &ClientData = GameClient()->m_aClients[i];
 	Result.m_Appearance.SetSource(&ClientData.m_RenderInfo);
 	int Flags = 0;
-	Result.m_Current = ClientData.RenderFrame().m_Cur;
+	const auto &Character = ClientData.RenderFrame();
+	Result.m_Current = Character.m_Cur;
 	if(GameClient()->m_Emoticon.ShouldRenderLocalBlink(i))
 		Result.m_Current.m_Emote = EMOTE_BLINK;
 
@@ -1901,7 +1866,7 @@ const CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	bool WeaponFrozen = false;
 	if(i == GameClient()->m_aLocalIds[0] || i == GameClient()->m_aLocalIds[1])
 	{
-		const CCharacterCore &Predicted = ClientData.m_Predicted;
+		const auto Predicted = Character.Effects(ClientData.m_Predicted);
 		if(Predicted.m_FreezeEnd != 0)
 			Flags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
 		if(Predicted.m_LiveFrozen)
@@ -1912,7 +1877,7 @@ const CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 		WeaponFrozen = Predicted.m_FreezeEnd != 0;
 		Frozen = WeaponFrozen || Predicted.m_LiveFrozen;
 		// TClient
-		if(GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
+		if(!Character.m_UsesQpi && GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
 		{
 			const auto &RegularPredicted = ClientData.m_RegularPredicted;
 			WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;

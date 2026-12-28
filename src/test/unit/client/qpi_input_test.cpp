@@ -116,3 +116,70 @@ TEST(QpiInput, OverflowKeepsTheNewestTwoPairsAndNeverLeavesHookHeld)
 			EXPECT_EQ(Out.m_TargetX, 99 + Tick / 2);
 	}
 }
+
+TEST(QpiInput, CopyOnlyChangesTheOutgoingPacketAndRestoresBothConnections)
+{
+	CQpiInput Main;
+	CQpiInput Dummy;
+	Main.Hook(true, 18, -37);
+	Main.Hook(false, 0, 0);
+	Main.Jump(true);
+	Main.Jump(false);
+	Main.Direction(true, true, false);
+	Main.Direction(false, false, false);
+	CNetObj_PlayerInput Out{};
+	ASSERT_TRUE(Main.Commit(10, true, true, Out));
+	CNetObj_PlayerInput Copy{};
+	Copy.m_Fire = 17;
+	ASSERT_TRUE(Dummy.CommitDummy(&Main, false, Copy));
+	EXPECT_EQ(Copy.m_Hook, 1);
+	EXPECT_EQ(Copy.m_Jump, 1);
+	EXPECT_EQ(Copy.m_Direction, -1);
+	EXPECT_EQ(Copy.m_Fire, 17);
+
+	// 短按之后立刻换人，角色交换，复制也已停用。两个连接都必须发出松开。
+	Main.Cancel();
+	Out = {};
+	Copy = {};
+	EXPECT_TRUE(Main.CommitDummy(nullptr, false, Out));
+	EXPECT_TRUE(Dummy.Commit(11, true, true, Copy));
+	EXPECT_FALSE(Main.CommitDummy(nullptr, false, Out));
+	EXPECT_FALSE(Dummy.Commit(12, true, true, Copy));
+}
+
+TEST(QpiInput, DedicatedDummyButtonsHavePriorityOverMirroredTaps)
+{
+	CQpiInput Main;
+	CQpiInput Dummy;
+	CNetObj_PlayerInput Out{};
+	Main.Hook(true, 10, 4);
+	Main.Hook(false, 0, 0);
+	Main.Jump(true);
+	Main.Jump(false);
+	ASSERT_TRUE(Main.Commit(11, true, true, Out));
+	CNetObj_PlayerInput Copy{};
+	EXPECT_FALSE(Dummy.CommitDummy(&Main, true, Copy));
+	EXPECT_EQ(Copy.m_Hook, 0);
+	EXPECT_EQ(Copy.m_Jump, 0);
+}
+
+TEST(QpiInput, RehookCanAimAgainWhileThePhysicalButtonStaysDown)
+{
+	CQpiInput Input;
+	CNetObj_PlayerInput Raw{};
+	Raw.m_Hook = 1;
+	Input.Hook(true, 0, 0);
+	Input.Hook(false, 0, 0);
+	Input.Hook(true, 0, 0);
+	auto Out = Raw;
+	Input.Commit(81, true, false, Out);
+	ASSERT_TRUE(Input.HookHeld(true));
+	Out = Raw;
+	ASSERT_TRUE(Input.Commit(82, true, false, Out));
+	EXPECT_FALSE(Input.HookHeld(true));
+	EXPECT_EQ(Input.Preview(Raw, false).m_Hook, 1);
+	EXPECT_TRUE(Input.Commit(83, true, false, Raw));
+	EXPECT_TRUE(Input.HookHeld(true));
+	Input.Cancel();
+	EXPECT_FALSE(Input.Sampling());
+}

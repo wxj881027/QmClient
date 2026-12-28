@@ -69,6 +69,7 @@ public:
 	virtual void OnPlayerDeath();
 
 	int SnapInput(int *pData);
+	bool SampleDummyInput(CNetObj_PlayerInput &Output);
 	void ClampMousePos();
 	static void ResetHeldInput(CNetObj_PlayerInput &LastInput, CNetObj_PlayerInput &Input, EHookReset HookReset, bool RebaseCounters = false)
 	{
@@ -99,6 +100,8 @@ public:
 
 private:
 	CQpiInput m_aQpi[NUM_DUMMIES];
+	bool m_CopyQpi = false;
+	void CancelQpi(int Slot);
 	int m_PressSlot = -1;
 	vec2 m_PressPos = vec2(0, 0);
 	void StoreActionAim(int Slot);

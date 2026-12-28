@@ -97,6 +97,10 @@ void CDamageInd::OnRender()
 			if(!InPractice && (!Character.m_Active || !Character.m_HasExtendedData))
 				continue;
 
+			const auto &Frame = GameClient()->Scene().Character(ClientId);
+			// 延续服务端确认门槛。已在提前端点解冻时，星星和冻结皮肤一同消失。
+			if(!InPractice && Frame.m_Ahead && Frame.m_AheadEffects.m_FreezeEnd == 0)
+				continue;
 			const int FreezeEnd = InPractice ? pPracticeCore->m_FreezeEnd : Character.m_ExtendedData.m_FreezeEnd;
 			if(!FreezeOverlay(FreezeEnd, g_Config.m_ClShowFreezeBars, g_Config.m_ClFreezeStars).m_Stars ||
 				(FreezeEnd >= 0 && FreezeEnd <= Tick))
@@ -104,7 +108,7 @@ void CDamageInd::OnRender()
 
 			const auto &ClientData = GameClient()->m_aClients[ClientId];
 			const bool InFreezeArea = InPractice ? pPracticeCore->m_IsInFreeze :
-							       ClientData.m_Predicted.m_IsInFreeze || (Character.m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0;
+							       Frame.Effects(ClientData.m_Predicted).m_IsInFreeze || (Character.m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0;
 			aFreezeAlpha[ClientId] = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_QmFreezeStarsAlphaInsideFreeze);
 			if(aFreezeAlpha[ClientId] > 0.0f)
 			{

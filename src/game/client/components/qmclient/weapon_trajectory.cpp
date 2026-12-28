@@ -76,7 +76,7 @@ void CQmWeaponTrajectory::Render(
 	TrajectoryColor.a = TrajectoryAlpha;
 
 	const auto &Scene = GameClient()->Scene();
-	const float Intra = Scene.Character(ClientId).m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+	const float Intra = GameClient()->CharacterIntraTick(ClientId);
 	const vec2 Direction = direction(GameClient()->m_Players.GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra));
 	const vec2 Position = Scene.Position(ClientId);
 	const SQmWeaponTrajectoryScratch::SRequest Request{Scene.Frame(), Scene.TeamRevision(), ClientId, Weapon, Position, Direction,

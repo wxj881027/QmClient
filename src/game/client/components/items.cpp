@@ -96,51 +96,18 @@ void CItems::RenderProjectile(CSpriteBatch &Sprites, const CProjectileData *pCur
 		Speed = pTuning->m_GunSpeed;
 	}
 
-	bool LocalPlayerInGame = false;
-
-	if(GameClient()->m_Snap.m_pLocalInfo)
-		LocalPlayerInGame = GameClient()->m_aClients[GameClient()->m_Snap.m_pLocalInfo->m_ClientId].m_Team != TEAM_SPECTATORS;
-
-	static float s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-	if(GameClient()->m_Snap.m_pGameInfoObj && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
-		s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-
-	bool IsOtherTeam = (ViewTick < 0 && pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner));
-
-	int PredictionTick = Client()->GetPredictionTick();
-
+	const auto &Scene = GameClient()->Scene();
+	const bool IsOtherTeam = ViewTick < 0 && pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0 && GameClient()->IsOtherTeam(pCurrent->m_Owner);
 	const auto &Practice = GameClient()->m_FastPractice;
 	float Ct;
 	if(ViewTick >= 0)
 		Ct = (QmItemTickDelta(ViewTick, pCurrent->m_StartTick) + GameClient()->m_Ghost.ManualRenderIntra()) / (float)Client()->GameTickSpeed();
 	else if(!GameClient()->IsRenderingDummyMiniMap() && Practice.PracticeWorldClockActive())
-		Ct = (QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick, -1) + Practice.PracticeIntraTick()) / (float)Client()->GameTickSpeed();
-	else if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
-		Ct = (QmItemTickDelta(PredictionTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
+		Ct = Scene.Time().ClampProjectile((QmItemTickDelta(Practice.PracticeTick(), pCurrent->m_StartTick, -1) + Practice.PracticeIntraTick()) / (float)Client()->GameTickSpeed());
 	else
-		Ct = QmItemTickDelta(Client()->PrevGameTick(g_Config.m_ClDummy), pCurrent->m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
+		Ct = Scene.ProjectileTime(*pCurrent, IsOtherTeam);
 	if(Ct < 0)
-	{
-		if(ViewTick < 0 && Ct > -s_LastGameTickTime / 2)
-		{
-			// Fixup the timing which might be screwed during demo playback because
-			// s_LastGameTickTime depends on the system timer, while the other part
-			// (Client()->PrevGameTick(g_Config.m_ClDummy) - pCurrent->m_StartTick) / (float)Client()->GameTickSpeed()
-			// is virtually constant (for projectiles fired on the current game tick):
-			// (x - (x+2)) / 50 = -0.04
-			//
-			// We have a strict comparison for the passed time being more than the time between ticks
-			// if(CurtickStart > m_Info.m_CurrentTime) in CDemoPlayer::Update()
-			// so on the practice the typical value of s_LastGameTickTime varies from 0.02386 to 0.03999
-			// which leads to Ct from -0.00001 to -0.01614.
-			// Round up those to 0.0 to fix missing rendering of the projectile.
-			Ct = 0;
-		}
-		else
-		{
-			return; // projectile haven't been shot yet
-		}
-	}
+		return;
 
 	vec2 Pos = CalcPos(pCurrent->m_StartPos, pCurrent->m_StartVel, Curvature, Speed, Ct);
 	if(!QmCollision::CanRoundPosition(Pos) || !ScreenRect.Inside(Pos))
@@ -198,7 +165,7 @@ void CItems::RenderPickup(CSpriteBatch &Sprites, const CNetObj_Pickup *pPrev, co
 	const bool AllowEffects = ViewTick < 0 && !GameClient()->IsRenderingDummyMiniMap();
 	IGraphics::CTextureHandle Texture;
 	int QuadOffset;
-	float IntraTick = IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+	float IntraTick = IsPredicted ? GameClient()->Scene().Time().Phase(false).m_Intra : Client()->IntraGameTick(g_Config.m_ClDummy);
 	vec2 Pos = mix(vec2(pPrev->m_X, pPrev->m_Y), vec2(pCurrent->m_X, pCurrent->m_Y), IntraTick);
 	if(pCurrent->m_Type == POWERUP_HEALTH)
 	{
@@ -404,9 +371,10 @@ void CItems::RenderLaser(CSpriteBatch &Sprites, const CLaserData *pCurrent, bool
 	}
 	else if(IsPredicted)
 	{
-		int PredictionTick = Client()->GetPredictionTick();
-		Ticks = QmItemTickDelta(PredictionTick, pCurrent->m_StartTick) + Client()->PredIntraGameTick(g_Config.m_ClDummy);
-		TicksHead += Client()->PredIntraGameTick(g_Config.m_ClDummy);
+		const auto &Scene = GameClient()->Scene();
+		const auto &Phase = Scene.ItemPhase(pCurrent->m_ExtraInfo ? pCurrent->m_Owner : -1);
+		Ticks = Phase.Elapsed(Scene.Time().ItemTick(), pCurrent->m_StartTick, 0);
+		TicksHead += Phase.m_Intra + float(Phase.m_Ahead);
 	}
 	else
 	{
@@ -1059,10 +1027,12 @@ void CItems::ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyT
 	if(!GameClient()->AntiPingGunfire() || !LocalPlayerInGame)
 		return;
 
-	int PredictionTick = Client()->GetPredictionTick();
+	const auto &Scene = GameClient()->Scene();
+	const int PredictionTick = Scene.Time().ItemTick();
+	const auto &Phase = Scene.ItemPhase(pCurrent->m_ExtraInfo ? pCurrent->m_Owner : -1);
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
-	if(PredictionTick == pCurrent->m_StartTick)
+	if(static_cast<int64_t>(PredictionTick) + int(Phase.m_Ahead) == pCurrent->m_StartTick)
 		return;
 
 	// get positions
@@ -1086,7 +1056,7 @@ void CItems::ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyT
 		Speed = pTuning->m_GunSpeed;
 	}
 
-	float Pt = (QmItemTickDelta(PredictionTick, pCurrent->m_StartTick) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
+	float Pt = Phase.Elapsed(PredictionTick, pCurrent->m_StartTick, 0) / (float)Client()->GameTickSpeed();
 	if(Pt < 0)
 		return; // projectile haven't been shot yet
 
@@ -1101,7 +1071,7 @@ void CItems::ReconstructSmokeTrail(const CProjectileData *pCurrent, int DestroyT
 
 	float T = Pt;
 	if(DestroyTick >= 0)
-		T = std::min(Pt, (QmItemTickDelta(DestroyTick, pCurrent->m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed());
+		T = std::min(Pt, (QmItemTickDelta(DestroyTick, pCurrent->m_StartTick, -1) + Phase.m_Intra) / (float)Client()->GameTickSpeed());
 
 	float MinTrailSpan = 0.4f * ((pCurrent->m_Type == WEAPON_GRENADE) ? 0.5f : 0.25f);
 	float Step = std::max(Client()->FrameTimeAverage(), (pCurrent->m_Type == WEAPON_GRENADE) ? 0.02f : 0.01f);

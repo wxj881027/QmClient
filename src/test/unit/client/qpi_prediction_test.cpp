@@ -115,8 +115,8 @@ TEST(QpiFrame, TransitiveLinksIncludeReleaseNewContactAndHammerButNotUnrelatedPl
 
 TEST(QpiFrame, TimeRemainsContinuousWhenSwitchingInterpolationIntervals)
 {
-	const auto A = CQpiFrame::SPhase::Sample(0.24f, 0.75f);
-	const auto B = CQpiFrame::SPhase::Sample(0.25f, 0.75f);
+	const auto A = CClientSceneTime::SPhase::Sample(0.24f, 0.75f);
+	const auto B = CClientSceneTime::SPhase::Sample(0.25f, 0.75f);
 	EXPECT_FALSE(A.m_Ahead);
 	EXPECT_FLOAT_EQ(A.m_Intra, 0.99f);
 	EXPECT_TRUE(B.m_Ahead);

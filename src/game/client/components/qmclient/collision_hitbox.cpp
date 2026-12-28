@@ -3,7 +3,6 @@
 
 #include "collision_hitbox_projectile_logic.h"
 #include "collision_position.h"
-#include "item_render_math.h"
 
 #include <base/log.h>
 #include <base/math.h>
@@ -193,30 +192,9 @@ bool CCollisionHitbox::GetProjectileRenderPosition(const CProjectileData &Projec
 		return false;
 	}
 
-	bool LocalPlayerInGame = false;
-	if(GameClient()->m_Snap.m_pLocalInfo)
-		LocalPlayerInGame = GameClient()->m_aClients[GameClient()->m_Snap.m_pLocalInfo->m_ClientId].m_Team != TEAM_SPECTATORS;
-
-	static float s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-	if(GameClient()->m_Snap.m_pGameInfoObj && !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED))
-		s_LastGameTickTime = Client()->GameTickTime(g_Config.m_ClDummy);
-
-	const int PredictionTick = Client()->GetPredictionTick();
-
-	float CurrentTime;
-	if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
-		CurrentTime = (QmItemTickDelta(PredictionTick, Projectile.m_StartTick, -1) + Client()->PredIntraGameTick(g_Config.m_ClDummy)) / (float)Client()->GameTickSpeed();
-	else
-		CurrentTime = QmItemTickDelta(Client()->PrevGameTick(g_Config.m_ClDummy), Projectile.m_StartTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
-
+	const float CurrentTime = GameClient()->Scene().ProjectileTime(Projectile, IsOtherTeam);
 	if(CurrentTime < 0.0f)
-	{
-		if(CurrentTime > -s_LastGameTickTime / 2.0f)
-			CurrentTime = 0.0f;
-		else
-			return false;
-	}
-
+		return false;
 	return Projectile.TryCalcPositions(Curvature, Speed, CurrentTime, CurrentTime - 0.001f, Position, PreviousPosition);
 }
 

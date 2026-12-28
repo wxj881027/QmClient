@@ -176,3 +176,54 @@ TEST_F(CCharacterPublication, QpiHookAndTeeChangeIntervalTogetherWithoutLosingRe
 	EXPECT_EQ(Regular.m_Cur.m_HookX, 0);
 	EXPECT_EQ(m_Initializations, 3);
 }
+
+TEST(ClientSceneTime, PredictedHammerAndProjectileUseTheSameFractionAcrossTickBoundaries)
+{
+	CClientSceneTime Time;
+	CClientSceneTime::SSample Sample{2147483100, 0.01f, 2147483110, 0.125f, 2147483110, 50, true, false, true};
+	Time.Publish(Sample, 0.75f);
+	const int AttackTick = Sample.m_PredTick - 1;
+	EXPECT_FLOAT_EQ(Time.Attack(AttackTick, true, true).m_Time, 0.875f / 50);
+	EXPECT_FLOAT_EQ(Time.Projectile(AttackTick, Time.Phase(true), false), 0.875f / 50);
+	Sample.m_PredIntra = 0.375f;
+	Time.Publish(Sample, 0.75f);
+	EXPECT_FLOAT_EQ(Time.Attack(AttackTick, true, true).m_Time, 1.125f / 50);
+	EXPECT_FLOAT_EQ(Time.Projectile(AttackTick, Time.Phase(true), false), 1.125f / 50);
+	EXPECT_FLOAT_EQ(Time.Projectile(AttackTick, Time.Phase(false), false), 0.375f / 50);
+	EXPECT_FLOAT_EQ(Time.Attack(AttackTick, true, false).m_Time, 0.375f / 50);
+	EXPECT_FLOAT_EQ(Time.Projectile(Sample.m_PrevTick, Time.Phase(true), true), 0.01f);
+}
+
+TEST(ClientSceneTime, PauseKeepsTheLastAnimationAndOtherTeamsUseTheServerClock)
+{
+	CClientSceneTime Time;
+	CClientSceneTime::SSample Sample{408, 0.011f, 411, 0.875f, 410, 50, true, false, true};
+	Time.Publish(Sample, 0.25f);
+	const auto Before = Time.Attack(410, true, true);
+	Sample.m_Paused = true;
+	Sample.m_GameTime = 0.012f;
+	Sample.m_PredIntra = 0.95f;
+	Time.Publish(Sample, 0.25f);
+	EXPECT_FLOAT_EQ(Time.Attack(410, true, true).m_AnimationTime, Before.m_AnimationTime);
+	EXPECT_FLOAT_EQ(Time.Attack(408, false, false).m_AnimationTime, 0.011f);
+	EXPECT_FLOAT_EQ(Time.Projectile(408, Time.Phase(true), true), 0.011f);
+	EXPECT_LT(Time.Projectile(409, Time.Phase(true), true), 0.0f);
+	EXPECT_FLOAT_EQ(Time.ClampProjectile(-0.004f), 0.0f);
+	EXPECT_FALSE(Time.Attack(408, false, true).m_Predicted);
+}
+
+TEST_F(CCharacterPublication, LeavingAdvancedIntervalRestoresFrozenEffectsWithoutChangingTheRegularCore)
+{
+	SSceneCharacterEffects Regular{82, 232, true, true, false};
+	CNetObj_CharacterCore Ahead{};
+	auto &Frame = Publish(0, ESource::PREDICTED_LOCAL, false, &Ahead);
+	Frame.m_UsesQpi = true;
+	Frame.m_AheadEffects = {0, 0, false, false, true};
+	EXPECT_EQ(Frame.Effects(Regular).m_FreezeEnd, 0);
+	EXPECT_TRUE(Frame.Effects(Regular).m_Invincible);
+	const auto &Restored = Publish(0, ESource::PREDICTED_LOCAL);
+	EXPECT_FALSE(Restored.m_UsesQpi);
+	EXPECT_EQ(Restored.Effects(Regular).m_FreezeEnd, 232);
+	EXPECT_TRUE(Restored.Effects(Regular).m_IsInFreeze);
+	EXPECT_FALSE(Restored.Effects(Regular).m_Invincible);
+}

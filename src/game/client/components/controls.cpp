@@ -51,10 +51,9 @@ void CControls::OnReset()
 
 void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 {
+	CancelQpi(Dummy);
 	if(RebaseCounters)
 		m_aQpi[Dummy] = {};
-	else
-		m_aQpi[Dummy].Cancel();
 	m_aFastInputHookAction[Dummy] = false;
 	m_aFastInputFireAction[Dummy] = false;
 	ResetHeldInput(m_aLastData[Dummy], m_aInputData[Dummy], HookReset, RebaseCounters);
@@ -63,22 +62,32 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 	m_aInputDirectionRight[Dummy] = 0;
 }
 
+void CControls::CancelQpi(int Slot)
+{
+	m_CopyQpi = false;
+	if(!m_aQpi[Slot].Sampling())
+		return;
+	m_aQpi[Slot].Cancel();
+	m_aMouseOnAction[Slot] = false;
+	m_aMousePosOnAction[Slot] = vec2(0, 0);
+}
+
 void CControls::OnRelease()
 {
 	ClearPressMotion();
-	for(auto &Queue : m_aQpi)
-		Queue.Cancel();
+	for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
+		CancelQpi(Slot);
 }
 
 void CControls::OnPlayerDeath()
 {
-	m_aQpi[g_Config.m_ClDummy].Cancel();
+	CancelQpi(g_Config.m_ClDummy);
 	std::fill(std::begin(m_aAmmoCount), std::end(m_aAmmoCount), 0);
 }
 
 void CControls::OnDummySwap()
 {
-	m_aQpi[!g_Config.m_ClDummy].Cancel();
+	CancelQpi(!g_Config.m_ClDummy);
 	for(auto &SpawnWeapon : m_aSpawnWeapon)
 		SpawnWeapon.Cancel();
 }
@@ -149,8 +158,9 @@ bool CControls::AcceptQpiInput() const
 void CControls::BeginInputFrame()
 {
 	std::fill(std::begin(m_aMouseOnAction), std::end(m_aMouseOnAction), false);
-	if(g_Config.m_QmQpi && !AcceptQpiInput())
-		m_aQpi[g_Config.m_ClDummy].Cancel();
+	const int Slot = g_Config.m_ClDummy;
+	if(m_aQpi[Slot].Sampling() && !AcceptQpiInput())
+		CancelQpi(Slot);
 }
 
 void CControls::SetPressMotion(int Slot, vec2 Before, vec2 Delta)
@@ -179,7 +189,7 @@ void CControls::RecordQpiEdge(const int *pVariable, bool Pressed)
 	auto &Queue = m_aQpi[Slot];
 	if(!AcceptQpiInput())
 	{
-		Queue.Cancel();
+		CancelQpi(Slot);
 		return;
 	}
 	if(pVariable == &m_aInputData[Slot].m_Hook)
@@ -403,9 +413,16 @@ void CControls::SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const
 		Input.m_TargetX = 1;
 }
 
+bool CControls::SampleDummyInput(CNetObj_PlayerInput &Output)
+{
+	const int Slot = g_Config.m_ClDummy;
+	return m_aQpi[!Slot].CommitDummy(m_CopyQpi ? &m_aQpi[Slot] : nullptr, g_Config.m_ClDummyControl, Output);
+}
+
 int CControls::SnapInput(int *pData)
 {
 	const int Slot = g_Config.m_ClDummy;
+	m_CopyQpi = false;
 	CNetObj_PlayerInput Output;
 	// update player state
 	if(GameClient()->m_Chat.IsActive())
@@ -498,9 +515,11 @@ int CControls::SnapInput(int *pData)
 			// Don't copy any input to dummy when spectating others
 			if(!GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < 0)
 			{
-				pDummyInput->m_Direction = Output.m_Direction;
-				pDummyInput->m_Hook = Output.m_Hook;
-				pDummyInput->m_Jump = Output.m_Jump;
+				// 分身键位只保存真实按键，短按在分身实际组包时覆盖，避免切换后卡键。
+				m_CopyQpi = g_Config.m_QmQpi;
+				pDummyInput->m_Direction = m_aInputData[Slot].m_Direction;
+				pDummyInput->m_Hook = m_aInputData[Slot].m_Hook;
+				pDummyInput->m_Jump = m_aInputData[Slot].m_Jump;
 				pDummyInput->m_PlayerFlags = Output.m_PlayerFlags;
 				pDummyInput->m_TargetX = Output.m_TargetX;
 				pDummyInput->m_TargetY = Output.m_TargetY;
@@ -775,7 +794,7 @@ bool CControls::CheckNewInput()
 			SetInputTarget(TestInput, LockAim ? m_aMousePosOnAction[Dummy] : m_aMousePos[Dummy]);
 			TestInput = m_aQpi[Dummy].Preview(TestInput, g_Config.m_ClSubTickAiming && TestInput.m_Fire == m_aLastData[Dummy].m_Fire);
 			// 非子 tick 瞄准采用最终发包时的角度。只在首钩尚未发送且协议坐标已改变时重算。
-			if(!g_Config.m_ClSubTickAiming && TestInput.m_Hook && !m_aLastData[Dummy].m_Hook &&
+			if(!g_Config.m_ClSubTickAiming && TestInput.m_Hook && !m_aQpi[Dummy].HookHeld(m_aLastData[Dummy].m_Hook != 0) &&
 				(TestInput.m_TargetX != m_aFastInput[Dummy].m_TargetX || TestInput.m_TargetY != m_aFastInput[Dummy].m_TargetY))
 				aNewInput[Dummy] = true;
 		}

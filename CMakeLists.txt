@@ -4739,6 +4739,7 @@ if(CLIENT)
     frame_scheduler.h
     backdrop_graph.h
     client_scene.h
+    client_scene_time.h
     client_map_settings.h
     component_dispatch.h
     ordered_spatial_index.h

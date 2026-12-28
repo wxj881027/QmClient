@@ -5,6 +5,8 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/client_scene_time.h>
+
 #include <array>
 #include <bitset>
 
@@ -17,19 +19,9 @@ public:
 		CNetObj_CharacterCore m_Core;
 		int m_AttackTick;
 		int m_Weapon;
+		SSceneCharacterEffects m_Effects;
+		bool m_Frozen;
 		bool m_Dead;
-	};
-
-	struct SPhase
-	{
-		float m_Intra;
-		bool m_Ahead;
-
-		static SPhase Sample(float Intra, float Lead)
-		{
-			const float Shifted = Intra + Lead;
-			return Shifted >= 1.0f ? SPhase{Shifted - 1.0f, true} : SPhase{Shifted, false};
-		}
 	};
 
 private:

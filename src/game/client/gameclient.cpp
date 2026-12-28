@@ -2059,6 +2059,7 @@ void CGameClient::OnDummySwap()
 {
 	m_QpiClock.Reset();
 	m_QpiFrame.Invalidate();
+	m_Scene.ResetTime();
 	m_PredictionPrefix.Invalidate();
 	if(!m_FastPractice.Enabled())
 		m_PreviousPrediction.BeginViewChange();
@@ -2102,13 +2103,13 @@ int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 			m_DummyFire = 0;
 		}
 
-		if(!Force && (!m_DummyInput.m_Direction && !m_DummyInput.m_Jump && !m_DummyInput.m_Hook))
-		{
+		auto Output = m_DummyInput;
+		const bool QpiChange = m_Controls.SampleDummyInput(Output);
+		if(!Force && !QpiChange && !Output.m_Direction && !Output.m_Jump && !Output.m_Hook)
 			return 0;
-		}
 
-		mem_copy(pData, &m_DummyInput, sizeof(m_DummyInput));
-		return sizeof(m_DummyInput);
+		mem_copy(pData, &Output, sizeof(Output));
+		return sizeof(Output);
 	}
 
 	const SDummyHammerSnapDecision HammerSnap = QmResolveDummyHammerSnap(m_DummyFire, m_DummyHammerResends);
@@ -2403,6 +2404,7 @@ void CGameClient::OnReset()
 	m_QpiBranch.Reset();
 	m_QpiClock.Reset();
 	m_QpiFrame.Invalidate();
+	m_Scene.ResetTime();
 	std::fill(std::begin(m_aLastNewPredictedTick), std::end(m_aLastNewPredictedTick), -1);
 	std::fill(std::begin(m_aLastPredictedAirJumpTick), std::end(m_aLastPredictedAirJumpTick), -1);
 	std::fill(std::begin(m_aLastHammerSkinSwapHitTick), std::end(m_aLastHammerSkinSwapHitTick), -1);
@@ -3082,7 +3084,7 @@ bool CGameClient::QpiActive() const
 {
 	return g_Config.m_QmQpi && !g_Config.m_DbgStress && !g_Config.m_ClEditor && !qm_mobile_spectator::Enabled() &&
 	       Client()->State() == IClient::STATE_ONLINE && !m_FastPractice.Enabled() && Predict() &&
-	       !ReplaySessionStatus().ViewMode();
+	       !m_RankGhost.IsViewModeActive();
 }
 
 bool CGameClient::Predict() const
@@ -6063,6 +6065,8 @@ void CGameClient::OnPredict()
 					Core.Write(&Future.m_Core);
 					Future.m_AttackTick = pChar->GetAttackTick();
 					Future.m_Weapon = pChar->GetActiveWeapon();
+					Future.m_Effects = SSceneCharacterEffects::Capture(Core);
+					Future.m_Frozen = pChar->m_FreezeTime != 0;
 					Future.m_Dead = pChar->m_PredictedDead;
 					m_QpiFrame.Capture(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(), Future);
 				}
@@ -8183,9 +8187,7 @@ float CGameClient::CharacterIntraTick(int ClientId) const
 	if(!IsRenderingDummyMiniMap() && m_FastPractice.IsPracticeParticipant(ClientId))
 		return m_FastPractice.PracticeIntraTick();
 	const auto &Frame = m_Scene.Character(ClientId);
-	if(Frame.m_IsPredicted && Frame.m_PredictionIntra >= 0.0f)
-		return Frame.m_PredictionIntra;
-	return Frame.m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+	return Frame.m_IsPredicted ? m_Scene.Phase(ClientId).m_Intra : Client()->IntraGameTick(g_Config.m_ClDummy);
 }
 
 void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
@@ -8238,7 +8240,12 @@ void CGameClient::UpdateRenderedCharacters()
 	Client()->m_IsLocalFrozen = pLocal && pLocal->m_FreezeTime > 0;
 	const bool Qpi = !Spectator && m_QpiFrame.Ready(PredTick, m_Snap.m_LocalClientId) && QpiActive() &&
 			 !(g_Config.m_QmRemoveAnti && Client()->m_IsLocalFrozen);
-	const auto Phase = CQpiFrame::SPhase::Sample(PredIntra, Qpi ? m_QpiClock.Lead(PredIntra) : 0.0f);
+	const bool Paused = !m_Snap.m_pGameInfoObj || (m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED);
+	const bool PredictProjectiles = Predicting && AntiPingGrenade() && m_Snap.m_pLocalInfo && m_aClients[m_Snap.m_pLocalInfo->m_ClientId].m_Team != TEAM_SPECTATORS;
+	m_Scene.PublishTime({Client()->PrevGameTick(Connection), Client()->GameTickTime(Connection), PredTick, PredIntra,
+				    Predicting ? Client()->GetPredictionTick() : PredTick, Client()->GameTickSpeed(), Gunfire, Paused, PredictProjectiles},
+		Qpi ? m_QpiClock.Lead(PredIntra) : 0.0f);
+	const auto &Phase = m_Scene.Time().Phase(true);
 	const bool AllAhead = g_Config.m_QmFastInput && g_Config.m_QmFastInputOthers;
 	for(const int i : m_Scene.PositionCandidates(m_FastPractice.ParticipantIds()))
 	{
@@ -8269,8 +8276,9 @@ void CGameClient::UpdateRenderedCharacters()
 				Out.m_Prev = Snap.m_Prev;
 				Out.m_Cur = Snap.m_Cur;
 			} }, pAhead ? &pAhead->m_Core : nullptr);
-		if(pQpi)
-			Frame.m_PredictionIntra = Phase.m_Intra;
+		Frame.m_UsesQpi = pQpi != nullptr;
+		if(pAhead)
+			Frame.m_AheadEffects = pAhead->m_Effects;
 		const auto SnapshotPos = [&] {
 			return Spectator ? m_SpectatorInterpolation.Position(Frame.m_Prev, Frame.m_Cur) : ServerPosition(i, Intra);
 		};
@@ -8313,7 +8321,8 @@ void CGameClient::UpdateRenderedCharacters()
 					Pos = Sampler.Fast(i);
 
 				const int Weapon = pAhead ? pAhead->m_Weapon : Player.m_Predicted.m_ActiveWeapon;
-				if(Gunfire && ((pChar->m_NinjaJetpack && pChar->m_FreezeTime == 0) || Snap.m_Cur.m_Weapon != WEAPON_NINJA || Snap.m_Cur.m_Weapon == Weapon))
+				const bool Frozen = pAhead ? pAhead->m_Frozen : pChar->m_FreezeTime != 0;
+				if(Gunfire && ((pChar->m_NinjaJetpack && !Frozen) || Snap.m_Cur.m_Weapon != WEAPON_NINJA || Snap.m_Cur.m_Weapon == Weapon))
 				{
 					Frame.m_Cur.m_AttackTick = pAhead ? pAhead->m_AttackTick : pChar->GetAttackTick();
 					if(Snap.m_Cur.m_Weapon != WEAPON_NINJA && !(pChar->m_NinjaJetpack && pChar->Core()->m_ActiveWeapon == WEAPON_GUN))

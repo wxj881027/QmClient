@@ -31,6 +31,7 @@ class CQpiInput
 		}
 
 	public:
+		bool Pending() const { return m_Count != 0; }
 		void Reset() { m_Count = 0; }
 
 		void Push(SEdge Edge)
@@ -63,6 +64,13 @@ class CQpiInput
 	CNetObj_PlayerInput m_Committed{};
 	bool m_Restore = false;
 
+	bool TrackOverride(const CNetObj_PlayerInput &Physical, const CNetObj_PlayerInput &Output)
+	{
+		const bool Restore = m_Restore;
+		m_Restore = Physical.m_Hook != Output.m_Hook || Physical.m_Jump != Output.m_Jump || Physical.m_Direction != Output.m_Direction;
+		return Restore || m_Restore;
+	}
+
 public:
 	void Hook(bool Down, int TargetX, int TargetY) { m_Hook.Push({Down, TargetX, TargetY}); }
 	void Jump(bool Down) { m_Jump.Push({Down, 0, 0}); }
@@ -74,6 +82,16 @@ public:
 			m_TapDirection = 0;
 		else if(Pressed)
 			m_TapDirection = (int)Right - (int)Left;
+	}
+
+	bool Sampling() const
+	{
+		return m_CommitTick >= 0 || m_Hook.Pending() || m_Jump.Pending() || m_TapDirection != 0;
+	}
+
+	bool HookHeld(bool Physical) const
+	{
+		return m_CommitTick >= 0 ? m_Committed.m_Hook != 0 : Physical;
 	}
 
 	void Cancel()
@@ -107,10 +125,8 @@ public:
 	{
 		if(!Enabled || Tick < m_CommitTick)
 			Cancel();
-		const bool Restore = m_Restore;
-		m_Restore = false;
 		if(!Enabled)
-			return Restore;
+			return TrackOverride(Input, Input);
 
 		const auto Physical = Input;
 		if(Tick == m_CommitTick)
@@ -133,8 +149,24 @@ public:
 			m_CommitTick = Tick;
 			m_Committed = Input;
 		}
-		m_Restore = Physical.m_Hook != Input.m_Hook || Physical.m_Jump != Input.m_Jump || Physical.m_Direction != Input.m_Direction;
-		return Restore || m_Restore;
+		return TrackOverride(Physical, Input);
+	}
+
+	// 复制移动时只把主控的短按覆盖到本次发包。停用复制、切换主控后仍要给原连接补发松开。
+	bool CommitDummy(const CQpiInput *pSource, bool ControlButtons, CNetObj_PlayerInput &Input)
+	{
+		const auto Physical = Input;
+		if(pSource && pSource->m_CommitTick >= 0)
+		{
+			const auto &Sample = pSource->m_Committed;
+			Input.m_Direction = Sample.m_Direction;
+			if(!ControlButtons)
+			{
+				Input.m_Hook = Sample.m_Hook;
+				Input.m_Jump = Sample.m_Jump;
+			}
+		}
+		return TrackOverride(Physical, Input);
 	}
 };
 
