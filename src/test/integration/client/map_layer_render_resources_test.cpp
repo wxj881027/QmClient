@@ -10,7 +10,9 @@
 #include <test/test.h>
 
 #include <array>
+#include <chrono>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -32,7 +34,16 @@ namespace
 			int m_Texture;
 			size_t m_Attributes;
 		};
+		struct SQuadBatch
+		{
+			int m_Offset;
+			size_t m_Count;
+			bool m_Grouped;
+			std::vector<SQuadRenderInfo> m_vInfo;
+		};
+		std::vector<SQuadBatch> m_vQuadBatches;
 		std::vector<SDraw> m_vDraws;
+		ColorRGBA m_LastTileColor{};
 		bool m_QuadBuffering = true;
 		bool m_ProceduralBatches = false;
 		vec4 m_Screen = vec4(0, 0, 64, 64);
@@ -70,8 +81,16 @@ namespace
 			m_AttributeCounts.emplace(Container, pInfo->m_vAttributes.size());
 			return Container;
 		}
-		void RenderQuadLayer(int Container, SQuadRenderInfo *, size_t, int, bool) override { RecordDraw(Container); }
-		void RenderTileLayer(int Container, const ColorRGBA &, char **, unsigned int *, size_t) override { RecordDraw(Container); }
+		void RenderQuadLayer(int Container, SQuadRenderInfo *pInfo, size_t Count, int Offset, bool Grouped) override
+		{
+			RecordDraw(Container);
+			m_vQuadBatches.push_back({Offset, Count, Grouped, std::vector<SQuadRenderInfo>(pInfo, pInfo + (Grouped ? 1 : Count))});
+		}
+		void RenderTileLayer(int Container, const ColorRGBA &Color, char **, unsigned int *, size_t) override
+		{
+			m_LastTileColor = Color;
+			RecordDraw(Container);
+		}
 		void TrianglesBegin() override {}
 		void TrianglesEnd() override {}
 		void QuadsSetSubsetFree(float, float, float, float, float, float, float, float, int) override {}
@@ -117,10 +136,30 @@ namespace
 
 	class CLayerResourceEnvelopeEval : public IEnvelopeEval
 	{
-		void EnvelopeEval(int, int Envelope, ColorRGBA &Result, size_t Channels) const override
+	public:
+		mutable int m_ColorCalls = 0;
+		mutable int m_PositionCalls = 0;
+		float m_Translation = 0.0f;
+		float m_Angle = 0.0f;
+		void EnvelopeEval(int Offset, int Envelope, ColorRGBA &Result, size_t Channels) const override
 		{
-			if(Envelope == HIDDEN_ENVELOPE && Channels == 4)
-				Result.a = 0.0f;
+			if(Channels == 4)
+			{
+				++m_ColorCalls;
+				if(Envelope == HIDDEN_ENVELOPE)
+					Result.a = 0.0f;
+				else
+					Result.r = 1.0f - Offset * 0.01f;
+			}
+			else if(Channels == 3)
+			{
+				++m_PositionCalls;
+				if(Envelope >= 0)
+				{
+					Result.r = m_Translation + Offset;
+					Result.b = m_Angle;
+				}
+			}
 		}
 	};
 
@@ -130,6 +169,7 @@ namespace
 		std::array<CQuad, 2> m_aReplacement;
 
 	public:
+		int m_DataReads = 0;
 		void RetireQuadData(int Index)
 		{
 			auto *pPrevious = static_cast<CQuad *>(CMap::GetDataSwapped(Index));
@@ -145,6 +185,7 @@ namespace
 
 		void *GetDataSwapped(int Index) override
 		{
+			++m_DataReads;
 			return Index == m_ReplacedIndex ? m_aReplacement.data() : CMap::GetDataSwapped(Index);
 		}
 	};
@@ -162,6 +203,9 @@ namespace
 		std::shared_ptr<CEnvelopeManager> m_pEnvelopes;
 		CMapItemLayerQuads m_QuadItem{};
 		CMapItemLayerQuads m_AnimatedQuadItem{};
+		CMapItemLayerQuads m_MixedQuads{};
+		CMapItemLayerQuads m_MovingQuads{};
+		CMapItemLayerTilemap m_AnimatedTiles{};
 		CMapItemLayerTilemap m_SpeedupItem{};
 		CMapItemLayerTilemap m_DenseSpeedup{};
 		CMapItemLayerTilemap m_SparseSwitch{};
@@ -196,6 +240,51 @@ namespace
 			m_AnimatedQuadItem.m_Image = -1;
 			m_AnimatedQuadItem.m_NumQuads = 2;
 			m_AnimatedQuadItem.m_Data = Writer.AddDataSwapped(sizeof(aAnimatedQuads), aAnimatedQuads);
+
+			CMapItemEnvelope Envelope{};
+			Envelope.m_Version = 2;
+			Envelope.m_Channels = 3;
+			Envelope.m_NumPoints = 2;
+			Writer.AddItem(MAPITEMTYPE_ENVELOPE, 0, sizeof(Envelope), &Envelope);
+			CEnvPoint aPoints[2]{};
+			aPoints[1].m_Time = CFixedTime(1000);
+			aPoints[1].m_aValues[0] = i2fx(1024);
+			Writer.AddItem(MAPITEMTYPE_ENVPOINTS, 0, sizeof(aPoints), aPoints);
+
+			std::array<CQuad, 6> aMixed;
+			aMixed.fill(Quad);
+			for(size_t i = 1; i < aMixed.size(); ++i)
+			{
+				aMixed[i].m_PosEnv = 0;
+				aMixed[i].m_ColorEnv = i == 5 ? HIDDEN_ENVELOPE : 0;
+				aMixed[i].m_ColorEnvOffset = i % 2 ? 0 : 20;
+				aMixed[i].m_PosEnvOffset = i == 5 ? 50 : aMixed[i].m_ColorEnvOffset;
+			}
+			m_MixedQuads.m_Image = -1;
+			m_MixedQuads.m_NumQuads = (int)aMixed.size();
+			m_MixedQuads.m_Data = Writer.AddDataSwapped(sizeof(aMixed), aMixed.data());
+
+			Quad.m_PosEnv = 0;
+			std::vector<CQuad> vMoving(4 * gs_GraphicsMaxQuadsRenderCount + 3, Quad);
+			for(size_t i = 0; i < vMoving.size(); ++i)
+			{
+				const size_t Block = i / gs_GraphicsMaxQuadsRenderCount;
+				if(Block == 1 || Block == 4)
+					for(auto &Point : vMoving[i].m_aPoints)
+						Point.x += i2fx(512);
+			}
+			m_MovingQuads.m_Image = -1;
+			m_MovingQuads.m_NumQuads = (int)vMoving.size();
+			m_MovingQuads.m_Data = Writer.AddDataSwapped((int)(vMoving.size() * sizeof(CQuad)), vMoving.data());
+
+			CTile aDesign[16]{};
+			aDesign[5].m_Index = 1;
+			m_AnimatedTiles.m_Image = -1;
+			m_AnimatedTiles.m_Width = m_AnimatedTiles.m_Height = 4;
+			m_AnimatedTiles.m_Color = CColor(255, 255, 255, 255);
+			m_AnimatedTiles.m_ColorEnv = 0;
+			m_AnimatedTiles.m_ColorEnvOffset = 20;
+			m_AnimatedTiles.m_Data = Writer.AddData(sizeof(aDesign), aDesign);
 
 			CSpeedupTile aTiles[4]{};
 			aTiles[0].m_Type = TILE_SPEED_BOOST;
@@ -252,8 +341,9 @@ namespace
 			m_pLayer->Prepare().Finish();
 		}
 
-		void Draw()
+		void Draw(std::optional<std::chrono::nanoseconds> Time = std::nullopt, int Overlay = 50)
 		{
+			m_Graphics.m_vQuadBatches.clear();
 			m_Graphics.m_vDraws.clear();
 			m_Graphics.m_ImmediateQuads = 0;
 			m_Graphics.m_vUntexturedQuads.clear();
@@ -262,7 +352,8 @@ namespace
 			m_Graphics.m_vArrowPartsBeforeDigits.clear();
 			CRenderLayerParams Params{};
 			Params.m_RenderType = RENDERTYPE_FOREGROUND;
-			Params.m_EntityOverlayVal = 50;
+			Params.m_EntityOverlayVal = Overlay;
+			Params.m_EnvelopeTime = Time;
 			Params.m_RenderText = true;
 			ASSERT_TRUE(m_pLayer->DoRender(Params));
 			m_pLayer->Render(Params);
@@ -297,7 +388,7 @@ TEST_F(MapLayerRenderResourcesIntegration, LoadedQuadImageKeepsItsTextureCoordin
 	EXPECT_EQ(m_Graphics.m_BufferBytes, 4u * (6 * sizeof(float) + 4 * sizeof(uint8_t)));
 }
 
-TEST_F(MapLayerRenderResourcesIntegration, UngroupedBufferedQuadsUseTheCurrentMapData)
+TEST_F(MapLayerRenderResourcesIntegration, BufferedQuadsKeepUploadedAnimationAfterMapBufferRetirement)
 {
 	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_AnimatedQuadItem);
 	ASSERT_NO_FATAL_FAILURE(Prepare());
@@ -305,8 +396,136 @@ TEST_F(MapLayerRenderResourcesIntegration, UngroupedBufferedQuadsUseTheCurrentMa
 	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
 
 	ASSERT_NO_FATAL_FAILURE(m_Map.RetireQuadData(m_AnimatedQuadItem.m_Data));
+	const int Reads = m_Map.m_DataReads;
 	ASSERT_NO_FATAL_FAILURE(Draw());
-	EXPECT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_EQ(m_Map.m_DataReads, Reads);
+	ASSERT_EQ(m_Graphics.m_vQuadBatches[0].m_vInfo.size(), 2u);
+	EXPECT_FLOAT_EQ(m_Graphics.m_vQuadBatches[0].m_vInfo[1].m_Color.a, 0.5f);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, MixedQuadsReuseSampledChannelsAndRetainNoMapDataDependency)
+{
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_MixedQuads);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	const int Reads = m_Map.m_DataReads;
+	const auto Time = std::chrono::nanoseconds(513);
+	ASSERT_NO_FATAL_FAILURE(Draw(Time));
+	const auto &vBatches = m_Graphics.m_vQuadBatches;
+	ASSERT_EQ(vBatches.size(), 1u);
+	ASSERT_FALSE(vBatches[0].m_Grouped);
+	ASSERT_EQ(vBatches[0].m_vInfo.size(), 6u);
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 3);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 2);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[0].m_Color.a, 0.5f);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[2].m_Color.r, 0.8f);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[4].m_Offsets.x, 20.f);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[5].m_Color.a, 0.f);
+
+	ASSERT_NO_FATAL_FAILURE(Draw(Time, 25));
+	ASSERT_EQ(vBatches.size(), 1u);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[2].m_Color.a, 0.75f);
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 3);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 2);
+	m_EnvEval.m_Translation = 4.f;
+	ASSERT_NO_FATAL_FAILURE(Draw(Time + std::chrono::nanoseconds(1)));
+	ASSERT_EQ(vBatches.size(), 1u);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[1].m_Offsets.x, 4.f);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[2].m_Offsets.x, 24.f);
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 6);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 4);
+	EXPECT_EQ(m_Map.m_DataReads, Reads);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, OfflineQuadsAndReboundEvaluatorDoNotUsePreviousSamples)
+{
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_MixedQuads);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	ASSERT_NO_FATAL_FAILURE(Draw());
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 5);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 4);
+	ASSERT_NO_FATAL_FAILURE(Draw());
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 10);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 8);
+
+	const auto Time = std::chrono::nanoseconds(0);
+	ASSERT_NO_FATAL_FAILURE(Draw(Time));
+	CLayerResourceEnvelopeEval Replacement;
+	Replacement.m_Translation = 18.0f;
+	m_pEnvelopes->SetEnvelopeEval(&Replacement);
+	ASSERT_NO_FATAL_FAILURE(Draw(Time));
+	ASSERT_EQ(m_Graphics.m_vQuadBatches.size(), 1u);
+	EXPECT_FLOAT_EQ(m_Graphics.m_vQuadBatches[0].m_vInfo[1].m_Offsets.x, 18.f);
+	EXPECT_EQ(Replacement.m_PositionCalls, 2);
+	m_pEnvelopes->SetEnvelopeEval(&m_EnvEval);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, MovingGroupsRetainOrderAndClipIndependentlyForEachCamera)
+{
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_MovingQuads);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	const auto &vBatches = m_Graphics.m_vQuadBatches;
+	constexpr int Block = (int)gs_GraphicsMaxQuadsRenderCount;
+	const auto Time = std::chrono::nanoseconds(1);
+	ASSERT_NO_FATAL_FAILURE(Draw(Time));
+	ASSERT_EQ(vBatches.size(), 2u);
+	EXPECT_TRUE(vBatches[0].m_Grouped);
+	EXPECT_EQ(vBatches[0].m_Offset, 0);
+	EXPECT_EQ(vBatches[0].m_Count, (size_t)Block);
+	EXPECT_EQ(vBatches[1].m_Offset, 2 * Block);
+	EXPECT_EQ(vBatches[1].m_Count, (size_t)2 * Block);
+
+	m_Graphics.m_Screen = vec4(512, 0, 576, 64);
+	ASSERT_NO_FATAL_FAILURE(Draw(Time));
+	ASSERT_EQ(vBatches.size(), 2u);
+	EXPECT_EQ(vBatches[0].m_Offset, Block);
+	EXPECT_EQ(vBatches[1].m_Offset, 4 * Block);
+	EXPECT_EQ(vBatches[1].m_Count, 3u);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 1);
+
+	m_EnvEval.m_Translation = 1024.f;
+	const auto Later = Time + std::chrono::nanoseconds(1);
+	ASSERT_NO_FATAL_FAILURE(Draw(Later));
+	EXPECT_TRUE(vBatches.empty());
+	m_Graphics.m_Screen = vec4(1024, 0, 1600, 64);
+	ASSERT_NO_FATAL_FAILURE(Draw(Later));
+	ASSERT_EQ(vBatches.size(), 1u);
+	EXPECT_EQ(vBatches[0].m_Count, (size_t)m_MovingQuads.m_NumQuads);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 2);
+
+	// 若替换求值器的旋转值与地图极值表不同，平移裁剪不可用。
+	m_EnvEval.m_Angle = 90.0f;
+	m_Graphics.m_Screen = vec4(512, 0, 576, 64);
+	ASSERT_NO_FATAL_FAILURE(Draw(Later + std::chrono::nanoseconds(1)));
+	ASSERT_EQ(vBatches.size(), 1u);
+	EXPECT_EQ(vBatches[0].m_Count, (size_t)m_MovingQuads.m_NumQuads);
+	EXPECT_FLOAT_EQ(vBatches[0].m_vInfo[0].m_Rotation, pi / 2.f);
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, ImmediateQuadsAndTilesShareOnlineSamplesWithoutSharingOverlay)
+{
+	m_Graphics.m_QuadBuffering = false;
+	m_pLayer = std::make_unique<CRenderLayerQuads>(0, 0, 0, &m_MixedQuads);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	const auto Time = std::chrono::nanoseconds(900);
+	ASSERT_NO_FATAL_FAILURE(Draw(Time));
+	ASSERT_EQ(m_Graphics.m_ImmediateQuads, 5);
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 3);
+	EXPECT_EQ(m_EnvEval.m_PositionCalls, 2);
+	ASSERT_EQ(m_Graphics.m_vUntexturedQuads.size(), 5u);
+	EXPECT_FLOAT_EQ(m_Graphics.m_vUntexturedQuads[2].m_X0, 20.f);
+
+	m_pLayer->Unload();
+	m_pLayer = std::make_unique<CRenderLayerTile>(0, 1, 0, &m_AnimatedTiles);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	ASSERT_NO_FATAL_FAILURE(Draw(Time, 25));
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 1u);
+	EXPECT_FLOAT_EQ(m_Graphics.m_LastTileColor.r, 0.8f);
+	EXPECT_FLOAT_EQ(m_Graphics.m_LastTileColor.a, 0.75f);
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 3);
+	ASSERT_NO_FATAL_FAILURE(Draw(Time - std::chrono::nanoseconds(1)));
+	EXPECT_EQ(m_EnvEval.m_ColorCalls, 4);
+	EXPECT_FLOAT_EQ(m_Graphics.m_LastTileColor.a, 0.5f);
 }
 
 TEST_F(MapLayerRenderResourcesIntegration, ImmediateQuadsUseTheCurrentMapData)

@@ -343,22 +343,18 @@ protected:
 	class CQuadLayerVisuals : public CRenderComponent
 	{
 	public:
-		CQuadLayerVisuals() :
-			m_QuadNum(0), m_BufferContainerIndex(-1), m_BufferObjectIndex(-1), m_IsTextured(false) {}
 		void Unload();
 
-		int m_QuadNum;
-		int m_BufferContainerIndex;
+		int m_BufferContainerIndex = -1;
 		// container 创建失败时仍保留 BO，只有删除返回后才清除身份。
-		int m_BufferObjectIndex;
-		bool m_IsTextured;
+		int m_BufferObjectIndex = -1;
 	};
 	void RenderQuadLayer(float Alpha, const CRenderLayerParams &Params);
 	bool AllQuadsOpaqueNoTexture();
 
 	std::optional<CRenderLayerQuads::CQuadLayerVisuals> m_VisualQuad;
 	const CMapItemLayerQuads *m_pLayerQuads;
-	// 第二刀阶段 B：全 Quad 不透明且无纹理判定缓存（渲染时懒计算一次）。
+	// 缓冲路径随顶点上传统计不透明性，立即模式首次需要时再扫描。
 	bool m_OpaqueChecked = false;
 	bool m_AllQuadsOpaque = false;
 
@@ -369,19 +365,33 @@ protected:
 		int m_StartIndex;
 		int m_NumQuads;
 
-		int m_PosEnv;
-		int m_PosEnvOffset;
-		int m_ColorEnv;
-		int m_ColorEnvOffset;
+		struct SAnimation
+		{
+			int m_PosEnv = -1;
+			int m_PosEnvOffset = 0;
+			int m_ColorEnv = -1;
+			int m_ColorEnvOffset = 0;
+			bool operator==(const SAnimation &) const = default;
+		};
+		struct SBounds
+		{
+			vec2 m_Min;
+			vec2 m_Max;
+		};
 
+		// 混合簇仅保留每个四边形的包络参数，顶点数据上传后不再借用地图原始缓冲。
+		SAnimation m_Animation;
+		std::vector<SAnimation> m_vAnimations;
+		std::vector<SBounds> m_vBlocks;
 		std::vector<SQuadRenderInfo> m_vQuadRenderInfo;
 		std::optional<CClipRegion> m_ClipRegion;
 		std::optional<std::chrono::nanoseconds> m_PreparedTime;
+		uint64_t m_PreparedRevision = 0;
 		float m_PreparedAlpha = 0.0f;
 		bool m_AnyVisible = false;
 	};
 	CMapLoadTask CalculateClipping(CQuadCluster &QuadCluster);
-	CMapLoadTask CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
+	CMapLoadTask CalculateQuadClipping(CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
 
 	std::vector<CQuadCluster> m_vQuadClusters;
 	const CQuad *m_pQuads = nullptr;
