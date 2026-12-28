@@ -69,6 +69,35 @@ TEST_F(CQmMapHistoryRowsTest, RemovalRebuildsIndicesAgainstTheCurrentCollection)
 	EXPECT_EQ(m_vButtons.size(), 2u);
 }
 
+TEST_F(CQmMapHistoryRowsTest, CachedOrderRespondsToFilterVisitsAndClearingAfterCounting)
+{
+	QmMapHistoryUi::CPreparedRows Rows;
+	using EFilter = QmMapHistory::EMapHistoryFilter;
+	bool Rebuilt = false;
+	EXPECT_EQ(Rows.FinishedCount(m_History, 1), 1);
+	ASSERT_TRUE(Rows.Prepare(m_History, 1, EFilter::RECENT, Rebuilt));
+	EXPECT_TRUE(Rebuilt);
+	ASSERT_EQ(Rows.Indices(), (std::vector<size_t>{2, 0, 1}));
+	const void *pFirst = Rows.ItemId(0);
+	auto *pButton = Rows.RemoveButton(0);
+	ASSERT_TRUE(Rows.Prepare(m_History, 1, EFilter::RECENT, Rebuilt));
+	EXPECT_FALSE(Rebuilt);
+	EXPECT_EQ(Rows.ItemId(0), pFirst);
+	EXPECT_EQ(Rows.RemoveButton(0), pButton);
+	ASSERT_TRUE(Rows.Prepare(m_History, 1, EFilter::FINISHED, Rebuilt));
+	EXPECT_TRUE(Rebuilt);
+	EXPECT_EQ(Rows.Indices(), (std::vector<size_t>{0}));
+	m_History.RecordVisit("Old", "old", 300, "2026-11-02");
+	ASSERT_TRUE(Rows.Prepare(m_History, 2, EFilter::RECENT, Rebuilt));
+	EXPECT_EQ(Rows.Indices(), (std::vector<size_t>{1, 2, 0}));
+	EXPECT_EQ(Rows.FinishedCount(m_History, 2), 1);
+	ASSERT_EQ(m_History.ClearFinished(), 1);
+	ASSERT_TRUE(Rows.Prepare(m_History, 3, EFilter::RECENT, Rebuilt));
+	EXPECT_TRUE(Rebuilt);
+	EXPECT_EQ(Rows.FinishedCount(m_History, 3), 0);
+	EXPECT_EQ(Rows.Indices(), (std::vector<size_t>{0, 1}));
+}
+
 TEST_F(CQmMapHistoryRowsTest, EmptyModelOrFilterKeepsTheExistingUnusedIdStorage)
 {
 	ASSERT_TRUE(Prepare());

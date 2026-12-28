@@ -73,6 +73,38 @@ namespace qm_tclient_map_data
 	inline constexpr SFile NOTES{qm_storage::MAP_NOTES_FILE, "notes"};
 	inline constexpr SFile CATEGORIES{qm_storage::MAP_CATEGORIES_FILE, "maps"};
 
+	// 浏览器按成员变化更新可见行。重复添加和移除不存在的地图都保持原修订号。
+	class CFavoriteMaps
+	{
+		std::set<std::string> m_Maps;
+		uint64_t m_Revision = 0;
+
+	public:
+		const std::set<std::string> &Entries() const { return m_Maps; }
+		uint64_t Revision() const { return m_Revision; }
+
+		void Add(const char *pMapName)
+		{
+			if(m_Maps.emplace(pMapName).second)
+				++m_Revision;
+		}
+
+		void Remove(const std::string &Name)
+		{
+			if(m_Maps.erase(Name))
+				++m_Revision;
+		}
+
+		void Clear()
+		{
+			if(!m_Maps.empty())
+			{
+				m_Maps.clear();
+				++m_Revision;
+			}
+		}
+	};
+
 	inline bool FormatFavoriteCommand(const char *pMapName, char (&aLine)[IConsole::CMDLINE_LENGTH])
 	{
 		if(!str_utf8_check(pMapName))
@@ -464,7 +496,7 @@ class CTClient : public CComponent
 	void RenderGoresDebugRoute();
 
 	// 收藏地图功能
-	std::set<std::string> m_FavoriteMaps;
+	qm_tclient_map_data::CFavoriteMaps m_FavoriteMaps;
 	static void ConAddFavoriteMap(IConsole::IResult *pResult, void *pUserData);
 	static void ConRemoveFavoriteMap(IConsole::IResult *pResult, void *pUserData);
 	static void ConClearFavoriteMaps(IConsole::IResult *pResult, void *pUserData);
@@ -488,6 +520,7 @@ class CTClient : public CComponent
 
 	// Map play history
 	QmMapHistory::CMapHistory m_MapHistory;
+	uint64_t m_MapHistoryRevision = 0;
 	bool m_MapHistoryDirty = false;
 	QmMapHistory::CSession m_MapHistorySession;
 	std::string m_MapHistorySuppressedMapId;
@@ -697,13 +730,15 @@ public:
 	void AddFavoriteMap(const char *pMapName);
 	void RemoveFavoriteMap(const char *pMapName);
 	void ClearFavoriteMaps();
-	const std::set<std::string> &GetFavoriteMaps() const { return m_FavoriteMaps; }
+	const std::set<std::string> &GetFavoriteMaps() const { return m_FavoriteMaps.Entries(); }
+	uint64_t FavoriteMapsRevision() const { return m_FavoriteMaps.Revision(); }
 
 	const char *GetCachedMapCategoryKey(const char *pMapName) const;
 	void UpdateMapCategoryCache(const char *pMapName, const char *pCategoryKey);
 	const char *GetMapNote(const char *pMapName) const;
 	void SetMapNote(const char *pMapName, const char *pNote);
 	const QmMapHistory::CMapHistory &GetMapHistory() const { return m_MapHistory; }
+	uint64_t MapHistoryRevision() const { return m_MapHistoryRevision; }
 	std::vector<QmMapHistory::SMapHistoryRecord> GetMapHistoryRecords(QmMapHistory::EMapHistoryFilter Filter) const { return m_MapHistory.Sorted(Filter); }
 	void RemoveMapHistoryRecord(const char *pMapId);
 	void ClearFinishedMapHistory();

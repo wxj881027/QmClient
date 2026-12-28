@@ -3602,6 +3602,7 @@ if(CLIENT)
     serverbrowser.h
     serverbrowser_addresses.h
     serverbrowser_entry.h
+    serverbrowser_filter.h
     qm_serverlist_cache.h
     serverbrowser_http.cpp
     serverbrowser_http.h

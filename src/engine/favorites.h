@@ -7,6 +7,7 @@
 
 #include <engine/shared/protocol.h>
 
+#include <cstdint>
 #include <memory>
 
 class IConfigManager;
@@ -27,6 +28,18 @@ public:
 		bool m_AllowPing;
 	};
 
+	struct SStatus
+	{
+		TRISTATE m_Favorite;
+		TRISTATE m_AllowPing;
+	};
+
+	// 修订号为 0 的实现不承诺缓存有效，浏览器会在每次排序时重新查询。
+	virtual uint64_t Revision() const { return 0; }
+	virtual SStatus GetStatus(const NETADDR *pAddrs, int NumAddrs) const
+	{
+		return {IsFavorite(pAddrs, NumAddrs), IsPingAllowed(pAddrs, NumAddrs)};
+	}
 	virtual TRISTATE IsFavorite(const NETADDR *pAddrs, int NumAddrs) const = 0;
 	// Only considers the addresses that are actually favorites.
 	virtual TRISTATE IsPingAllowed(const NETADDR *pAddrs, int NumAddrs) const = 0;

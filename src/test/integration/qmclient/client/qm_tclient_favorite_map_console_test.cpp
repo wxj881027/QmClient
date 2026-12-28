@@ -6,6 +6,29 @@
 
 #include <string>
 
+TEST(QmTClientFavoriteMapConsole, RevisionsTrackMemberChangesIncludingSameLengthReplacement)
+{
+	qm_tclient_map_data::CFavoriteMaps Favorites;
+	const uint64_t Empty = Favorites.Revision();
+	Favorites.Clear();
+	Favorites.Remove("Missing");
+	EXPECT_EQ(Favorites.Revision(), Empty);
+	Favorites.Add("First");
+	const uint64_t First = Favorites.Revision();
+	EXPECT_NE(First, Empty);
+	Favorites.Add("First");
+	EXPECT_EQ(Favorites.Revision(), First);
+	Favorites.Remove("First");
+	Favorites.Add("Other");
+	EXPECT_NE(Favorites.Revision(), First);
+	ASSERT_EQ(Favorites.Entries().size(), 1u);
+	EXPECT_EQ(*Favorites.Entries().begin(), "Other");
+	const uint64_t BeforeClear = Favorites.Revision();
+	Favorites.Clear();
+	EXPECT_NE(Favorites.Revision(), BeforeClear);
+	EXPECT_TRUE(Favorites.Entries().empty());
+}
+
 TEST(QmTClientFavoriteMapConsole, SavedCommandRoundTripsQuotesAndBackslashes)
 {
 	const char *pName = "Mountain \"Night\" \\ East";

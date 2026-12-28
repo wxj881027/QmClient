@@ -436,6 +436,41 @@ TEST_F(ServerBrowserPublication, FavoriteCommunityCacheKeepsItsIdentityAfterPlay
 	EXPECT_STREQ(m_Browser.CommunityCache().SelectableTypes()[0]->Name(), "RaceC");
 }
 
+TEST_F(ServerBrowserPublication, PingTargetsTrackPublishedAddressesAndOnlyRequeryMatchingRowsOnce)
+{
+	auto Multi = Server("Multi", 8301);
+	Multi.m_NumAddresses = 2;
+	Multi.m_aAddresses[1] = Multi.m_aAddresses[0];
+	Multi.m_aAddresses[1].port = 8302;
+	const auto Peer = Server("Peer", 8303);
+	auto Other = Server("Other", 8304);
+	ASSERT_EQ(net_addr_from_str(&Other.m_aAddresses[0], "127.0.0.2:8304"), 0);
+	Publish({Multi, Other, Peer});
+	ASSERT_EQ(m_Browser.NumServers(), 3);
+	m_pPings->CachePing(Other.m_aAddresses[0], 130);
+	m_pPings->CachePing(Multi.m_aAddresses[1], 60);
+	m_pPings->m_Queries = 0;
+	CServerBrowserTestAccess::SetLatency(m_Browser, Peer.m_aAddresses[0], 50);
+	EXPECT_EQ(m_pPings->m_Queries, 2);
+	EXPECT_EQ(m_Browser.Get(0)->m_Latency, 60);
+	EXPECT_EQ(m_Browser.Get(1)->m_Latency, 42);
+	EXPECT_EQ(m_Browser.Get(2)->m_Latency, 50);
+
+	m_pHttp->m_FailAt = 1;
+	Publish({Other, Multi});
+	ASSERT_EQ(m_Browser.NumServers(), 3);
+	CServerBrowserTestAccess::SetLatency(m_Browser, Other.m_aAddresses[0], 70);
+	EXPECT_EQ(m_Browser.Get(1)->m_Latency, 70);
+	m_pHttp->m_FailAt = -1;
+	Retry();
+	ASSERT_EQ(m_Browser.NumServers(), 2);
+	m_pPings->m_Queries = 0;
+	CServerBrowserTestAccess::SetLatency(m_Browser, Multi.m_aAddresses[0], 90);
+	EXPECT_EQ(m_pPings->m_Queries, 1);
+	EXPECT_EQ(m_Browser.Get(0)->m_Latency, 70);
+	EXPECT_EQ(m_Browser.Get(1)->m_Latency, 90);
+}
+
 TEST_F(ServerBrowserPublication, NoneCommunityDefaultsToLatencyAscendingWithoutChangingGlobalSort)
 {
 	ASSERT_NO_FATAL_FAILURE(LoadCommunities());

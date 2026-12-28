@@ -3,6 +3,8 @@
 #ifndef ENGINE_CLIENT_SERVERBROWSER_H
 #define ENGINE_CLIENT_SERVERBROWSER_H
 
+#include "serverbrowser_filter.h"
+
 #include <base/hash.h>
 #include <base/system.h>
 
@@ -161,12 +163,19 @@ public:
 	bool Filtered(const char *pCommunityId) const override;
 	bool Empty() const override;
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
-	void Swap(CFavoriteCommunityFilterList &Other) noexcept { m_vEntries.swap(Other.m_vEntries); }
+	uint64_t Revision() const { return m_Revision; }
+	void Swap(CFavoriteCommunityFilterList &Other) noexcept
+	{
+		m_vEntries.swap(Other.m_vEntries);
+		++m_Revision;
+		++Other.m_Revision;
+	}
 	void Save(IConfigManager *pConfigManager) const;
 	const std::vector<CCommunityId> &Entries() const;
 
 private:
 	std::vector<CCommunityId> m_vEntries;
+	uint64_t m_Revision = 0;
 };
 
 class CExcludedCommunityFilterList : public IFilterList
@@ -178,18 +187,26 @@ public:
 	bool Filtered(const char *pCommunityId) const override;
 	bool Empty() const override;
 	void Clean(const std::vector<CCommunity> &vAllowedCommunities);
-	void Swap(CExcludedCommunityFilterList &Other) noexcept { m_Entries.swap(Other.m_Entries); }
+	uint64_t Revision() const { return m_Revision; }
+	void Swap(CExcludedCommunityFilterList &Other) noexcept
+	{
+		m_Entries.swap(Other.m_Entries);
+		++m_Revision;
+		++Other.m_Revision;
+	}
 	void Save(IConfigManager *pConfigManager) const;
 
 private:
 	std::set<CCommunityId> m_Entries;
+	uint64_t m_Revision = 0;
 };
 
 class CExcludedCommunityCountryFilterList : public IFilterList
 {
 public:
-	CExcludedCommunityCountryFilterList(const ICommunityCache *pCommunityCache) :
-		m_pCommunityCache(pCommunityCache)
+	CExcludedCommunityCountryFilterList(const ICommunityCache *pCommunityCache, const uint64_t *pSelectableRevision = nullptr) :
+		m_pCommunityCache(pCommunityCache),
+		m_pSelectableRevision(pSelectableRevision)
 	{
 	}
 
@@ -208,6 +225,7 @@ public:
 	// 把可选国家里既不在排除名单、也不在保留基线里的国家补进排除名单。
 	// 失败时保留原名单并返回 false，后续刷新可重试；仅发布变化时才需要重新过滤。
 	bool AutoExcludeNewCountries() noexcept;
+	const std::set<CCommunityCountryName> *ActiveExclusions() const;
 	void Clear() override;
 	bool Filtered(const char *pCountryName) const override;
 	bool Empty() const override;
@@ -218,6 +236,8 @@ public:
 	{
 		m_Entries.swap(Other.m_Entries);
 		m_AllowedCountries.swap(Other.m_AllowedCountries);
+		m_CheckedRevision.reset();
+		Other.m_CheckedRevision.reset();
 	}
 	void Save(IConfigManager *pConfigManager) const;
 
@@ -226,8 +246,12 @@ private:
 	// 供 AutoExcludeNewCountries 与"用户让某国可见"使用，避免基线只包含刚点的那一个国家，
 	// 从而在其他国家出现时把它们误当成新国家排除掉。
 	void EnsureAllowedBaseline(const CCommunityId &Key);
+	bool ReconcileCountries();
 
 	const ICommunityCache *m_pCommunityCache;
+	// 与社区缓存同寿命。没有修订号的实现继续每次检查真实数据。
+	const uint64_t *m_pSelectableRevision;
+	std::optional<uint64_t> m_CheckedRevision;
 	std::map<CCommunityId, std::set<CCommunityCountryName>> m_Entries;
 	std::map<CCommunityId, std::set<CCommunityCountryName>> m_AllowedCountries;
 };
@@ -244,6 +268,7 @@ public:
 	void Add(const char *pCommunityId, const char *pTypeName);
 	void Remove(const char *pTypeName) override;
 	void Remove(const char *pCommunityId, const char *pTypeName);
+	const std::set<CCommunityTypeName> *ActiveExclusions() const;
 	void Clear() override;
 	bool Filtered(const char *pTypeName) const override;
 	bool Empty() const override;
@@ -263,6 +288,7 @@ class CCommunityCache : public ICommunityCache
 	std::optional<SHA256_DIGEST> m_InfoSha256;
 	int m_LastType = IServerBrowser::NUM_TYPES; // initial value does not appear normally, marking uninitialized cache
 	unsigned m_SelectedCommunitiesHash = 0;
+	uint64_t m_Revision = 0;
 	bool m_UpdateFailed = false;
 	std::vector<const CCommunity *> m_vpSelectedCommunities;
 	std::vector<const CCommunityCountry *> m_vpSelectableCountries;
@@ -285,6 +311,7 @@ public:
 	// 作废时立即清除借用指针；下次重建即使失败，也不能再向 UI 返回旧容器中的元素。
 	void Invalidate() noexcept
 	{
+		++m_Revision;
 		m_InfoSha256.reset();
 		m_LastType = IServerBrowser::NUM_TYPES;
 		m_vpSelectedCommunities.clear();
@@ -406,6 +433,7 @@ private:
 	IEngine *m_pEngine = nullptr;
 	IFriends *m_pFriends = nullptr;
 	IFavorites *m_pFavorites = nullptr;
+	uint64_t m_FavoritesRevision = 0;
 	IStorage *m_pStorage = nullptr;
 	IHttp *m_pHttpClient = nullptr;
 	char m_aNetVersion[128];
@@ -425,7 +453,12 @@ private:
 	std::deque<CServerEntry> m_ServerlistStorage;
 	std::vector<CServerEntry *> m_vpServerlist;
 	std::vector<int> m_vSortedServerlist;
+	std::vector<int> m_vNumericSortScratch;
+	CServerBrowserFilterCache m_FilterCache;
 	std::unordered_map<NETADDR, int> m_ByAddr;
+	// 收到首个可用测量结果时再建立。与探测节流不同，回填只忽略端口，保留协议标志。
+	std::unordered_map<NETADDR, std::vector<int>> m_PingTargets;
+	bool m_PingTargetsPrepared = false;
 	// 可见行补测延迟：IP（去端口）→ 最近一次探测时间。同一 IP 的多个端口实例
 	// 共用一个测量结果，短窗口只用于避免同 IP 并发重复探测；探测失败由条目自身
 	// 的 m_PingProbeFailed 记录，不会让无响应的端口长期占住整个 IP 的探测机会。
@@ -441,6 +474,14 @@ private:
 	CCommunityCache m_CommunityCache;
 	CFavoriteCommunityFilterList m_FavoriteCommunitiesFilter;
 	CExcludedCommunityFilterList m_CommunitiesFilter;
+	struct SCommunityHash
+	{
+		int m_Type = IServerBrowser::NUM_TYPES;
+		uint64_t m_Favorites = 0;
+		uint64_t m_Excluded = 0;
+		unsigned m_Value = 0;
+	};
+	mutable SCommunityHash m_CurrentCommunityHash;
 	CExcludedCommunityCountryFilterList m_CountriesFilter;
 	CExcludedCommunityTypeFilterList m_TypesFilter;
 
@@ -534,6 +575,8 @@ private:
 
 	void PrepareEntryInfo(CServerInfo &Info) const;
 	void SetInfo(CServerEntry *pEntry, const CServerInfo &Info);
+	void PreparePingTargets() noexcept;
+	void InvalidatePingTargets() noexcept;
 	void SetLatency(NETADDR Addr, int Latency);
 
 	static bool ParseCommunityFinishes(CCommunity *pCommunity, const json_value &Finishes);

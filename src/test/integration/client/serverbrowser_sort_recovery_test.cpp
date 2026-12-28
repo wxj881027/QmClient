@@ -3,6 +3,161 @@
 using ServerBrowserSortRecovery = ServerBrowserTests::CServerBrowserFixture;
 using ServerBrowserTests::CPublicationLogger;
 
+TEST(ServerBrowserFilter, HighlightPreservesTokenPriorityQuotedCaseAndUtf8ByteRange)
+{
+	CServerBrowserFilter Filter;
+	char aQuery[128] = "  世界 ; \"Alpha\" ; alpha  ";
+	ASSERT_TRUE(Filter.Set(aQuery));
+	EXPECT_FALSE(Filter.Set(aQuery));
+	const char *pText = "Alpha 世界!";
+	const auto Match = Filter.Highlight(pText);
+	EXPECT_EQ(Match.m_pBegin, pText + 6);
+	EXPECT_EQ(Match.m_Bytes, 6);
+	EXPECT_TRUE(Filter.Matches("ALPHA"));
+	str_copy(aQuery, " \"Alpha\" ");
+	ASSERT_TRUE(Filter.Set(aQuery));
+	EXPECT_TRUE(Filter.Matches("Alpha"));
+	EXPECT_FALSE(Filter.Matches("ALPHA"));
+	EXPECT_FALSE(Filter.Matches("Alpha!"));
+	EXPECT_EQ(Filter.Highlight("Alpha").m_Bytes, 5);
+	EXPECT_EQ(Filter.Highlight("Alpha!").m_pBegin, nullptr);
+	ASSERT_TRUE(Filter.Set("\""));
+	EXPECT_TRUE(Filter.Matches(""));
+	EXPECT_EQ(Filter.Highlight("a\"b").m_Bytes, 1);
+	ASSERT_TRUE(Filter.Set("\"\""));
+	EXPECT_TRUE(Filter.Matches(""));
+	EXPECT_EQ(Filter.Highlight("").m_pBegin, nullptr);
+	ASSERT_TRUE(Filter.Set(" ; ; "));
+	EXPECT_TRUE(Filter.Active());
+	EXPECT_FALSE(Filter.Matches("anything"));
+}
+
+TEST_F(ServerBrowserSortRecovery, ResortedSearchRefreshesAllHitKindsAndReplacedRows)
+{
+	auto First = Server("Alpha", 8301);
+	str_copy(First.m_aMap, "Town");
+	str_copy(First.m_vClients[0].m_aClan, "Guild");
+	str_copy(g_Config.m_BrFilterString, "town; ALPHA; \"Guild\"");
+	Publish({First, Server("Other", 8302)});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	const int AllHits = IServerBrowser::QUICK_SERVERNAME | IServerBrowser::QUICK_MAPNAME | IServerBrowser::QUICK_PLAYER;
+	EXPECT_EQ(m_Browser.SortedGet(0)->m_QuickSearchHit, AllHits);
+	g_Config.m_BrSort = IServerBrowser::SORT_PING;
+	m_Browser.Update();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	EXPECT_EQ(m_Browser.SortedGet(0)->m_QuickSearchHit, AllHits);
+
+	CServerBrowserTestAccess::SetFirstInfo(m_Browser, Server("New", 8301));
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	EXPECT_EQ(m_Browser.NumSortedServers(), 0);
+	Publish({Server("New", 8301), Server("Alpha", 8302)});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	EXPECT_EQ(m_Browser.SortedGet(0)->m_QuickSearchHit, IServerBrowser::QUICK_SERVERNAME);
+	str_copy(g_Config.m_BrExcludeString, "ddrace");
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	EXPECT_EQ(m_Browser.NumSortedServers(), 0);
+	str_copy(g_Config.m_BrExcludeString, "\"ddrace\"");
+	str_copy(g_Config.m_BrFilterString, "new");
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "New");
+}
+
+TEST_F(ServerBrowserSortRecovery, FailedHttpReplacementDiscardsSearchRowsBeforeResortingThePreviousList)
+{
+	str_copy(g_Config.m_BrFilterString, "alpha");
+	Publish({Server("Alpha", 8301), Server("Other", 8302)});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	const auto Revision = CServerBrowserTestAccess::HttpRevision(m_Browser);
+	m_Friends.m_Calls = 0;
+	m_Friends.m_FailAt = 2;
+	Publish({Server("Other", 8301), Server("New Alpha", 8302)});
+	ASSERT_EQ(CServerBrowserTestAccess::HttpRevision(m_Browser), Revision);
+	m_Friends.m_FailAt = 0;
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Alpha");
+	Retry();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "New Alpha");
+}
+
+TEST_F(ServerBrowserSortRecovery, ConnectingAndSpectatorTogglesRecountWithoutChangingServerOrder)
+{
+	auto First = Server("Alpha", 8301, 3);
+	First.m_NumPlayers = 2;
+	First.m_vClients[1].m_Player = false;
+	for(auto &Player : First.m_vClients)
+		str_copy(Player.m_aName, "(connecting)");
+	str_copy(First.m_vClients[2].m_aClan, "Guild");
+	auto Second = Server("Beta", 8302);
+	str_copy(Second.m_vClients[0].m_aName, "(connecting)");
+	str_copy(g_Config.m_BrFilterString, "connecting");
+	Publish({First, Second});
+	EXPECT_EQ(m_Browser.NumSortedServers(), 2);
+	EXPECT_EQ(m_Browser.NumSortedPlayers(), 4);
+	g_Config.m_BrFilterConnectingPlayers = 1;
+	m_Browser.Update();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 1);
+	EXPECT_EQ(m_Browser.NumSortedPlayers(), 1);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Alpha");
+	g_Config.m_BrFilterSpectators = 1;
+	m_Browser.Update();
+	EXPECT_EQ(m_Browser.NumSortedPlayers(), 1);
+	g_Config.m_BrFilterConnectingPlayers = 0;
+	m_Browser.Update();
+	ASSERT_EQ(m_Browser.NumSortedServers(), 2);
+	EXPECT_EQ(m_Browser.NumSortedPlayers(), 3);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Alpha");
+}
+
+TEST_F(ServerBrowserSortRecovery, NumericColumnsKeepPublicationOrderForTiesInBothDirections)
+{
+	constexpr int Count = CServerInfo::LATENCY_UNKNOWN + 2;
+	std::vector<CServerInfo> vServers;
+	vServers.reserve(Count);
+	for(int i = 0; i < Count; ++i)
+		vServers.push_back(Server("Host", 8301 + i, i % 4));
+	Publish(std::move(vServers));
+	ASSERT_EQ(m_Browser.NumSortedServers(), Count);
+	for(int i = 0; i < Count; ++i)
+	{
+		CServerInfo &Info = CServerBrowserTestAccess::Entry(m_Browser, i).m_Info;
+		Info.m_Latency = i % 3 == 0 ? CServerInfo::LATENCY_UNKNOWN : i % 11;
+		Info.m_QmClientCount = i % 5;
+	}
+	const auto CheckOrder = [&](int Column, int Order, int CServerInfo::*pField, bool LargerFirst) {
+		m_Browser.SetSort(Column, Order);
+		m_Browser.Update();
+		ASSERT_EQ(m_Browser.NumSortedServers(), Count);
+		for(int i = 1; i < Count; ++i)
+		{
+			const auto *pLeft = m_Browser.SortedGet(i - 1);
+			const auto *pRight = m_Browser.SortedGet(i);
+			if(pLeft->*pField == pRight->*pField)
+				ASSERT_LT(pLeft->m_ServerIndex, pRight->m_ServerIndex);
+			else if(LargerFirst)
+				ASSERT_GT(pLeft->*pField, pRight->*pField);
+			else
+				ASSERT_LT(pLeft->*pField, pRight->*pField);
+		}
+	};
+	for(int Order : {0, 1})
+	{
+		CheckOrder(IServerBrowser::SORT_PING, Order, &CServerInfo::m_Latency, Order == 1);
+		CheckOrder(IServerBrowser::SORT_NUMPLAYERS, Order, &CServerInfo::m_NumFilteredPlayers, Order == 0);
+		CheckOrder(IServerBrowser::SORT_QM_CLIENTS, Order, &CServerInfo::m_QmClientCount, Order == 0);
+	}
+	// 外部客户端计数可能超出常规人数范围，既不能截断，也不能把特殊值移到末尾。
+	CServerBrowserTestAccess::Entry(m_Browser, 17).m_Info.m_QmClientCount = Count;
+	CheckOrder(IServerBrowser::SORT_QM_CLIENTS, 0, &CServerInfo::m_QmClientCount, true);
+	EXPECT_EQ(m_Browser.SortedGet(0)->m_ServerIndex, 17);
+}
+
 TEST_F(ServerBrowserSortRecovery, FailedDifficultyLookupPreservesOrderAndRetryReadsNewKeys)
 {
 	Publish({Server("Alpha", 8301), Server("Beta", 8302), Server("Gamma", 8303)});
@@ -122,6 +277,29 @@ TEST_F(ServerBrowserSortRecovery, FailedSearchRestoresHighlightsAndFavoritesThen
 	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Beta");
 	EXPECT_EQ(m_Browser.SortedGet(0)->m_QuickSearchHit, IServerBrowser::QUICK_SERVERNAME);
 	EXPECT_NE(m_Browser.SortedGet(0)->m_Favorite, TRISTATE::NONE);
+}
+
+TEST_F(ServerBrowserSortRecovery, FailedResortRetriesTheSameFavoriteRevisionAndLaterPingChanges)
+{
+	const auto ServerInfo = Server("Alpha", 8301);
+	Publish({ServerInfo});
+	m_pFavorites->Add(ServerInfo.m_aAddresses, 1);
+	m_Friends.AddFriend("Player0", "");
+	m_Friends.m_Calls = 0;
+	m_Friends.m_FailAt = 1;
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	ASSERT_TRUE(m_Browser.IsServerlistError());
+	EXPECT_EQ(m_Browser.Get(0)->m_Favorite, TRISTATE::NONE);
+	m_Friends.m_FailAt = 0;
+	Retry();
+	ASSERT_FALSE(m_Browser.IsServerlistError());
+	EXPECT_EQ(m_Browser.Get(0)->m_Favorite, TRISTATE::ALL);
+	EXPECT_EQ(m_Browser.Get(0)->m_FavoriteAllowPing, TRISTATE::NONE);
+	m_pFavorites->AllowPing(ServerInfo.m_aAddresses, 1, true);
+	m_Browser.RequestResort();
+	m_Browser.Update();
+	EXPECT_EQ(m_Browser.Get(0)->m_FavoriteAllowPing, TRISTATE::ALL);
 }
 
 TEST_F(ServerBrowserSortRecovery, FailedClanModeChangeRestoresFriendCacheValidity)
@@ -251,6 +429,30 @@ TEST_F(ServerBrowserSortRecovery, SuccessfulResortReusesValidFriendResults)
 	EXPECT_EQ(m_Friends.m_Calls, Queries);
 	EXPECT_EQ(m_Browser.NumSortedServers(), 1);
 	EXPECT_EQ(m_Browser.Get(0)->m_QuickSearchHit, IServerBrowser::QUICK_PLAYER);
+}
+
+TEST_F(ServerBrowserSortRecovery, CommunitySelectionTracksExclusionsAndPlayerCountReordering)
+{
+	ASSERT_NO_FATAL_FAILURE(LoadCommunities());
+	Publish({Server("Alpha", 8301, 3), Server("Beta", 8302)});
+	const auto All = m_Browser.CurrentCommunitiesHash();
+	m_Browser.CommunitiesFilter().Add("a");
+	EXPECT_NE(m_Browser.CurrentCommunitiesHash(), All);
+	m_Browser.CommunityCache().Update(false);
+	ASSERT_FALSE(m_Browser.CommunityCache().SelectedCommunities().empty());
+	EXPECT_STREQ(m_Browser.CommunityCache().SelectedCommunities().front()->Id(), "b");
+	m_Browser.CommunitiesFilter().Remove("a");
+	EXPECT_EQ(m_Browser.CurrentCommunitiesHash(), All);
+	m_Browser.CommunitiesFilter().Add("b");
+	EXPECT_NE(m_Browser.CurrentCommunitiesHash(), All);
+	m_Browser.CommunitiesFilter().Clear();
+	EXPECT_EQ(m_Browser.CurrentCommunitiesHash(), All);
+
+	Publish({Server("Alpha", 8301), Server("Beta", 8302, 3)});
+	EXPECT_NE(m_Browser.CurrentCommunitiesHash(), All);
+	m_Browser.CommunityCache().Update(false);
+	ASSERT_FALSE(m_Browser.CommunityCache().SelectedCommunities().empty());
+	EXPECT_STREQ(m_Browser.CommunityCache().SelectedCommunities().front()->Id(), "b");
 }
 
 TEST_F(ServerBrowserSortRecovery, FailedResortRestoresCommunityCountsAndResourceIdentity)

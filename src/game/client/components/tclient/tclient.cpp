@@ -3876,7 +3876,7 @@ bool CTClient::IsFavoriteMap(const char *pMapName) const
 {
 	if(!pMapName || pMapName[0] == '\0')
 		return false;
-	return m_FavoriteMaps.contains(std::string(pMapName));
+	return m_FavoriteMaps.Entries().contains(std::string(pMapName));
 }
 
 void CTClient::AddFavoriteMap(const char *pMapName)
@@ -3889,7 +3889,7 @@ void CTClient::AddFavoriteMap(const char *pMapName)
 		log_warn("qmclient", "Map name could not be saved as a favorite map command");
 		return;
 	}
-	m_FavoriteMaps.insert(std::string(pMapName));
+	m_FavoriteMaps.Add(pMapName);
 	// 启动恢复收藏会复用本方法，成功路径不打 info 避免启动期刷屏。
 	log_debug("qmclient", "Added favorite map: %s", pMapName);
 }
@@ -3898,13 +3898,14 @@ void CTClient::RemoveFavoriteMap(const char *pMapName)
 {
 	if(!pMapName || pMapName[0] == '\0')
 		return;
-	m_FavoriteMaps.erase(std::string(pMapName));
-	log_debug("qmclient", "Removed favorite map: %s", pMapName);
+	const std::string Name(pMapName);
+	m_FavoriteMaps.Remove(Name);
+	log_debug("qmclient", "Removed favorite map: %s", Name.c_str());
 }
 
 void CTClient::ClearFavoriteMaps()
 {
-	m_FavoriteMaps.clear();
+	m_FavoriteMaps.Clear();
 	log_info("qmclient", "Cleared all favorite maps");
 }
 
@@ -3930,7 +3931,7 @@ void CTClient::ConfigSaveFavoriteMaps(IConfigManager *pConfigManager, void *pUse
 {
 	CTClient *pThis = static_cast<CTClient *>(pUserData);
 	char aBuf[IConsole::CMDLINE_LENGTH];
-	for(const auto &Map : pThis->m_FavoriteMaps)
+	for(const auto &Map : pThis->GetFavoriteMaps())
 	{
 		if(!qm_tclient_map_data::FormatFavoriteCommand(Map.c_str(), aBuf))
 		{
@@ -4184,6 +4185,7 @@ void CTClient::LoadMapHistory()
 		log_error("qmclient", "map history json parse error: %s", aError);
 		break;
 	default:
+		++m_MapHistoryRevision;
 		break;
 	}
 }
@@ -4197,6 +4199,7 @@ void CTClient::MarkMapHistoryDirty()
 {
 	const size_t OldSize = m_MapHistory.Size();
 	m_MapHistory.ApplyLimit(g_Config.m_QmAutoSaveHistoryCount);
+	++m_MapHistoryRevision;
 	m_MapHistoryDirty = true;
 	if(m_MapHistory.Size() != OldSize)
 		log_info("qmclient", "Trimmed map history to %d entries", g_Config.m_QmAutoSaveHistoryCount);
@@ -4358,6 +4361,7 @@ void CTClient::RemoveMapHistoryRecord(const char *pMapId)
 	const bool EndSession = m_MapHistorySession.MapId() == pMapId;
 	if(m_MapHistory.Remove(pMapId))
 	{
+		++m_MapHistoryRevision;
 		if(SuppressCurrent)
 			m_MapHistorySuppressedMapId.swap(CurrentMapId);
 		if(EndSession)
@@ -4371,6 +4375,7 @@ void CTClient::ClearFinishedMapHistory()
 {
 	if(m_MapHistory.ClearFinished() > 0)
 	{
+		++m_MapHistoryRevision;
 		m_MapHistoryDirty = true;
 		SaveMapHistory();
 	}
@@ -4382,6 +4387,7 @@ void CTClient::ClearAllMapHistory()
 	if(Client()->State() == IClient::STATE_ONLINE && !TryCurrentMapHistoryId(SuppressedMapId))
 		return;
 	m_MapHistory.Clear();
+	++m_MapHistoryRevision;
 	m_MapHistorySession.Reset();
 	m_MapHistorySuppressedMapId.swap(SuppressedMapId);
 	m_MapHistoryDirty = true;

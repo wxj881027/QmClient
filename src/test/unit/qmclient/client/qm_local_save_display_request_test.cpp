@@ -16,6 +16,27 @@ namespace
 	};
 }
 
+TEST(QmLocalSaveDisplayRequest, MapLookupPreservesFileOrderAndFallsBackWithoutAnIndex)
+{
+	std::vector<qm_local_saves::SLocalSaveDisplayEntry> vEntries(4);
+	vEntries[0].m_Map = "Zulu";
+	vEntries[1].m_Map = "Alpha";
+	vEntries[2].m_Map = "地图";
+	vEntries[3].m_Map = "Alpha";
+	std::vector<size_t> vIndex;
+	EXPECT_TRUE(qm_local_saves::HasMap(vEntries, vIndex, "Alpha"));
+	qm_local_saves::BuildMapIndex(vEntries, vIndex);
+	EXPECT_EQ(vEntries[0].m_Map, "Zulu");
+	EXPECT_TRUE(qm_local_saves::HasMap(vEntries, vIndex, "Alpha"));
+	EXPECT_TRUE(qm_local_saves::HasMap(vEntries, vIndex, "地图"));
+	EXPECT_FALSE(qm_local_saves::HasMap(vEntries, vIndex, "alpha"));
+	EXPECT_FALSE(qm_local_saves::HasMap(vEntries, vIndex, ""));
+	vEntries.resize(1);
+	qm_local_saves::BuildMapIndex(vEntries, vIndex);
+	EXPECT_FALSE(qm_local_saves::HasMap(vEntries, vIndex, "Alpha"));
+	EXPECT_TRUE(qm_local_saves::HasMap(vEntries, vIndex, "Zulu"));
+}
+
 TEST(QmLocalSaveDisplayRequest, RejectionDoesNotInstallWaitingJobAndRetryKeepsRefreshInterval)
 {
 	CQmLocalSaveDisplayCache Cache;

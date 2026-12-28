@@ -53,6 +53,7 @@ namespace ServerBrowserTests
 	{
 	public:
 		bool m_Fail = false;
+		mutable int m_Queries = 0;
 		std::unordered_map<std::string, int> m_Pings;
 		void Load() override {}
 		int NumEntries() const override { return 0; }
@@ -64,6 +65,7 @@ namespace ServerBrowserTests
 		}
 		int GetPing(const NETADDR *pAddrs, int NumAddrs) const override
 		{
+			++m_Queries;
 			if(m_Fail)
 				throw 7;
 			for(int Index = 0; Index < NumAddrs; ++Index)

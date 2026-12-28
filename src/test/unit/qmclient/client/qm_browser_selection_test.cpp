@@ -5,6 +5,49 @@
 #include <limits>
 #include <vector>
 
+TEST(BrowserSelection, FavoriteRowsKeepTheirIdentityThroughSortedInsertionAndSameSizeReplacement)
+{
+	std::set<std::string> Maps{"Beta", "Delta"};
+	CQmBrowserFavoriteRows<int> Rows;
+	ASSERT_TRUE(Rows.Update(Maps, 1));
+	EXPECT_FALSE(Rows.Update(Maps, 1));
+	Rows[0].second = 42;
+	const int *pBeta = &Rows[0].second;
+	Maps.erase("Delta");
+	Maps.insert("Alpha");
+	ASSERT_TRUE(Rows.Update(Maps, 3));
+	EXPECT_EQ(Rows[0].first, "Alpha");
+	EXPECT_EQ(Rows[0].second, 0);
+	EXPECT_EQ(Rows[1].first, "Beta");
+	EXPECT_EQ(&Rows[1].second, pBeta);
+	EXPECT_EQ(Rows[1].second, 42);
+	EXPECT_FALSE(Rows.Update(Maps, 5));
+	Maps.clear();
+	EXPECT_TRUE(Rows.Update(Maps, 6));
+	const std::set<std::string> Other{"Gamma"};
+	ASSERT_TRUE(Rows.Update(Other, 6));
+	EXPECT_EQ(Rows[0].first, "Gamma");
+}
+
+TEST(BrowserSelection, VisibleRowsPreserveGridBoundariesPartialEndAndExplicitReveal)
+{
+	const auto Grid = QmBrowserVisibleItems(28, 3, 50.0f, 200.0f, 110.0f);
+	EXPECT_EQ(Grid.m_Begin, 9);
+	EXPECT_EQ(Grid.m_End, 24);
+	const auto Bottom = QmBrowserVisibleItems(28, 3, 50.0f, 397.0f, 100.0f);
+	EXPECT_EQ(Bottom.m_Begin, 18);
+	EXPECT_EQ(Bottom.m_End, 28);
+	const auto Reveal = QmBrowserVisibleItems(1000, 1, 34.0f, 10000.0f, 100.0f, true);
+	EXPECT_EQ(Reveal.m_Begin, 0);
+	EXPECT_EQ(Reveal.m_End, 1000);
+	const auto Shrunk = QmBrowserVisibleItems(2, 1, 34.0f, 10000.0f, 100.0f);
+	EXPECT_EQ(Shrunk.m_Begin, 2);
+	EXPECT_EQ(Shrunk.m_End, 2);
+	const auto Empty = QmBrowserVisibleItems(0, 1, 34.0f, 0.0f, 100.0f);
+	EXPECT_EQ(Empty.m_Begin, 0);
+	EXPECT_EQ(Empty.m_End, 0);
+}
+
 TEST(BrowserSelection, StableAddressReusesFirstHitAndMissUntilRefiltered)
 {
 	char aAddress[32] = "example:8303";
