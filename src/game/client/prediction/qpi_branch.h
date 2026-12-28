@@ -1,0 +1,136 @@
+#ifndef GAME_CLIENT_PREDICTION_QPI_BRANCH_H
+#define GAME_CLIENT_PREDICTION_QPI_BRANCH_H
+
+#include "input_step.h"
+#include "qpi_clock.h"
+
+#include <base/mem.h>
+
+#include <engine/shared/config.h>
+
+#include <algorithm>
+#include <memory>
+
+// 只回答“本次操作晚一个 tick 生效，物理结果会不会变”。分支从不提供待发送的输入，
+// 也不发布声音、击中事件、开关、坐标或相机状态。
+class CQpiBranch
+{
+	std::unique_ptr<CGameWorld> m_pDelayed;
+	CNetObj_PlayerInput m_Previous{};
+	CNetObj_PlayerInput m_Dummy{};
+	bool m_HasDummy = false;
+	bool m_DummyFirst = false;
+	bool m_Valid = false;
+
+	static bool Equal(const CNetObj_PlayerInput &A, const CNetObj_PlayerInput &B)
+	{
+		return mem_comp(&A, &B, sizeof(A)) == 0;
+	}
+
+	static float CompareActor(const CCharacter &Now, const CCharacter &Late)
+	{
+		const auto &A = *Now.Core();
+		const auto &B = *Late.Core();
+		if(Now.m_PredictedDead != Late.m_PredictedDead || A.m_IsInFreeze != B.m_IsInFreeze ||
+			(Now.m_FreezeTime > 0) != (Late.m_FreezeTime > 0) || A.m_DeepFrozen != B.m_DeepFrozen ||
+			A.m_LiveFrozen != B.m_LiveFrozen || A.HookedPlayer() != B.HookedPlayer())
+			return 1.0f;
+
+		if(A.m_HookState == HOOK_GRABBED || B.m_HookState == HOOK_GRABBED)
+		{
+			if(A.m_HookState != B.m_HookState)
+				return 1.0f;
+			if(A.HookedPlayer() < 0 && A.m_HookPos != B.m_HookPos)
+				return std::min(1.0f, distance(A.m_HookPos, B.m_HookPos) / 32.0f);
+		}
+		// 普通出钩与空闲自然有相位差。只以实际接触、受力、位移或地形结果衡量风险。
+		const vec2 Delta = A.m_Pos - B.m_Pos;
+		const vec2 Impulse = A.m_Vel - B.m_Vel;
+		return std::min(1.0f, std::max(std::max(std::abs(Delta.x), std::abs(Delta.y)) / 14.0f,
+					      std::max(std::abs(Impulse.x), std::abs(Impulse.y)) / 8.0f));
+	}
+
+public:
+	void Invalidate() { m_Valid = false; }
+
+	void Reset()
+	{
+		m_pDelayed.reset();
+		m_Valid = false;
+	}
+
+	static bool HasEdge(const CNetObj_PlayerInput &Now, const CNetObj_PlayerInput &Previous)
+	{
+		return Now.m_Hook != Previous.m_Hook || Now.m_Jump != Previous.m_Jump ||
+		       Now.m_Direction != Previous.m_Direction || Now.m_Fire != Previous.m_Fire ||
+		       Now.m_WantedWeapon != Previous.m_WantedWeapon || Now.m_NextWeapon != Previous.m_NextWeapon ||
+		       Now.m_PrevWeapon != Previous.m_PrevWeapon;
+	}
+
+	template<typename TPreInputs>
+	bool Simulate(CGameWorld &Source, int Tick, int LocalId, int DummyId, const SPredictionInputs &Held, bool SameSource, TPreInputs &&PreInputs)
+	{
+		if(!Held.m_pMain || (Held.m_DummyFirst && !Held.m_pDummy) || Source.m_Core.m_pPrng || g_Config.m_DbgPredictEvents || g_Config.m_Debug)
+			return false;
+		// 同一首钩换角度时，尚未按下的那条轨迹不会变。常规世界、分身或预输入变动就重建。
+		if(SameSource && m_Valid && m_pDelayed->GameTick() == Tick && Equal(*Held.m_pMain, m_Previous) &&
+			m_DummyFirst == Held.m_DummyFirst && m_HasDummy == (Held.m_pDummy != nullptr) &&
+			(!Held.m_pDummy || Equal(*Held.m_pDummy, m_Dummy)))
+			return true;
+		m_Valid = false;
+		if(!m_pDelayed)
+		{
+			try
+			{
+				m_pDelayed = std::make_unique<CGameWorld>();
+			}
+			catch(const std::bad_alloc &)
+			{
+				return false;
+			}
+		}
+		if(!m_pDelayed->CopyWorldForSimulation(Source))
+			return false;
+		auto *pMain = m_pDelayed->GetCharacterById(LocalId);
+		auto *pDummy = m_pDelayed->GetCharacterById(DummyId);
+		if(!pMain || (Held.m_pDummy && !pDummy))
+			return false;
+		Held.Apply(*m_pDelayed, Tick, *pMain, pDummy, PreInputs);
+		m_pDelayed->Tick();
+		m_Previous = *Held.m_pMain;
+		m_HasDummy = Held.m_pDummy != nullptr;
+		if(m_HasDummy)
+			m_Dummy = *Held.m_pDummy;
+		m_DummyFirst = Held.m_DummyFirst;
+		m_Valid = true;
+		return true;
+	}
+
+	float Difference(CGameWorld &Actual, int LocalId) const
+	{
+		if(!m_Valid || Actual.GameTick() != m_pDelayed->GameTick())
+			return 0.0f;
+		const auto *pMain = Actual.GetCharacterById(LocalId);
+		const auto *pOther = m_pDelayed->GetCharacterById(LocalId);
+		if(!pMain || !pOther)
+			return 1.0f;
+		float Risk = CompareActor(*pMain, *pOther);
+		// 锤醒、救援时可能只有对方的冻结或速度改变。两个世界共用同一份出发状态和远端输入。
+		for(const int Id : Actual.CharacterIds())
+		{
+			if(Risk >= 1.0f)
+				break;
+			if(Id == LocalId)
+				continue;
+			const auto *pA = Actual.GetCharacterById(Id);
+			const auto *pB = m_pDelayed->GetCharacterById(Id);
+			if(pA && pB)
+				Risk = std::max(Risk, CompareActor(*pA, *pB));
+			else if(pA || pB)
+				return 1.0f;
+		}
+		return Risk;
+	}
+};
+
+#endif

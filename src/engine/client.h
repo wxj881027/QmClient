@@ -549,6 +549,7 @@ public:
 	// TClient
 	virtual bool CheckNewInput() = 0;
 	virtual bool IsFastInputActive() const = 0;
+	virtual void OnInputTiming(int, int, int) {}
 	virtual void SetConnectInfo(const NETADDR *pAddress) = 0;
 
 	virtual void OnConsoleInit() = 0;

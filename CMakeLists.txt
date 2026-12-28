@@ -4773,8 +4773,14 @@ if(CLIENT)
     prediction/practice_gun_settings.h
     prediction/practice_guns.cpp
     prediction/practice_guns.h
+    prediction/input_step.h
+    prediction/interactions.h
     prediction/position_track.h
     prediction/prediction_prefix.h
+    prediction/qpi_branch.h
+    prediction/qpi_clock.h
+    prediction/qpi_frame.h
+    prediction/qpi_input.h
     prediction/render_frame.h
     prediction/switch_timeline.h
     prediction/tick_shift.h
@@ -5719,6 +5725,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/client_scene_test.cpp
     src/test/unit/client/player_profiles_test.cpp
     src/test/unit/client/controls_input_reset_test.cpp
+    src/test/unit/client/qpi_input_test.cpp
+    src/test/unit/client/qpi_prediction_test.cpp
     src/test/unit/client/local_server_launch_test.cpp
     src/test/unit/client/android_jni_server_string_test.cpp
     src/test/unit/client/android_jni_server_test.cpp

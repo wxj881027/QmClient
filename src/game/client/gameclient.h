@@ -39,6 +39,9 @@
 #include <game/client/prediction/position_track.h>
 #include <game/client/prediction/practice_gun_settings.h>
 #include <game/client/prediction/prediction_prefix.h>
+#include <game/client/prediction/qpi_branch.h>
+#include <game/client/prediction/qpi_clock.h>
+#include <game/client/prediction/qpi_frame.h>
 #include <game/client/prediction/render_frame.h>
 #include <game/client/race.h>
 #include <game/collision.h>
@@ -1239,6 +1242,7 @@ public:
 	bool AntiPingWeapons() const { return m_FastPractice.ForcePredictPractice() || (g_Config.m_ClAntiPing && g_Config.m_ClAntiPingWeapons && !m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK); }
 	bool AntiPingGunfire() const { return m_FastPractice.ForcePredictPractice() || (AntiPingGrenade() && AntiPingWeapons() && g_Config.m_ClAntiPingGunfire); }
 	bool Predict() const;
+	bool QpiActive() const;
 	bool PredictDummy() const
 	{
 		if(m_FastPractice.Enabled())
@@ -1275,6 +1279,9 @@ public:
 	// 常规预测停在真实末 tick，快速输入只推进独立分支。
 	CGameWorld m_FastInputWorld;
 	CPredictionPrefix m_PredictionPrefix;
+	CQpiBranch m_QpiBranch;
+	CQpiFrame m_QpiFrame;
+	CQpiClock m_QpiClock;
 
 	// TClient
 	CGameWorld m_ExtraPredictedWorld;
@@ -1621,6 +1628,7 @@ public:
 	// TClient
 	bool CheckNewInput() override;
 	bool IsFastInputActive() const override;
+	void OnInputTiming(int Conn, int Tick, int TimeLeftMs) override { m_QpiClock.ObserveArrival(Conn, Tick, TimeLeftMs); }
 	void RequestPredictionRefresh() { RequestPredictionRefreshAfterConfigChange(); }
 	std::optional<CServerInfo> m_ConnectServerInfo = std::nullopt;
 	void SetConnectInfo(const NETADDR *pAddress) override;

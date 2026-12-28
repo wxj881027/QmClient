@@ -88,6 +88,10 @@ private:
 
 	bool m_InputGrabbed;
 	CSdlMouseMotionQueue m_MouseMotionQueue;
+	CSdlActionMotion m_ActionMotion;
+	bool m_RelativeMode = false;
+	bool m_OrderedMouse = false;
+	void UpdateMotionMode();
 	bool m_JoystickInitialized = false;
 	SDL_Window *Window() const;
 

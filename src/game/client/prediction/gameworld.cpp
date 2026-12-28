@@ -1338,8 +1338,10 @@ struct CGameWorld::SPreparedCopy
 		m_Mode(Mode),
 		m_ClientId(ClientId),
 		// 两阶段之间即使配置发生变化，提交也不能读取未准备的事件缓冲。
-		m_Silent((Mode == ECopyMode::SMOOTHING || Mode == ECopyMode::CLEAN_FOR_CLIENT || Mode == ECopyMode::FAST_INPUT) &&
-			 !g_Config.m_DbgPredictEvents && !g_Config.m_Debug) {}
+		m_Silent((Mode == ECopyMode::SIMULATION || Mode == ECopyMode::CLEAN_FOR_CLIENT || Mode == ECopyMode::FAST_INPUT) &&
+			 !g_Config.m_DbgPredictEvents && !g_Config.m_Debug)
+	{
+	}
 	SPreparedCopy(const SPreparedCopy &) = delete;
 	SPreparedCopy &operator=(const SPreparedCopy &) = delete;
 	bool Linked() const
@@ -1505,9 +1507,9 @@ bool CGameWorld::TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept
 	return true;
 }
 
-bool CGameWorld::CopyWorldForSmoothing(CGameWorld &From) noexcept
+bool CGameWorld::CopyWorldForSimulation(CGameWorld &From) noexcept
 {
-	return TryCopyWorld(From, ECopyMode::SMOOTHING);
+	return TryCopyWorld(From, ECopyMode::SIMULATION);
 }
 
 bool CGameWorld::CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept

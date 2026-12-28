@@ -1,0 +1,141 @@
+#ifndef GAME_CLIENT_PREDICTION_QPI_INPUT_H
+#define GAME_CLIENT_PREDICTION_QPI_INPUT_H
+
+#include <generated/protocol.h>
+
+#include <array>
+
+// 每个连接独立记录游戏实际收到的按键变化。预测可反复取样，只有组装联网输入时才推进。
+// 开火和切换武器本来就使用计数器，无需再次排队。
+class CQpiInput
+{
+	struct SEdge
+	{
+		bool m_Down;
+		int m_TargetX;
+		int m_TargetY;
+	};
+
+	class CButton
+	{
+		// 钩子和跳跃在协议里各只有一个开关。保留两组快速点按，溢出时成对丢弃最旧的变化，
+		// 始终保留最后的松开，避免卡键，也不会在一次卡顿后长时间回放操作。
+		std::array<SEdge, 4> m_aEdges{};
+		int m_Count = 0;
+
+		void Pop(int Count)
+		{
+			m_Count -= Count;
+			for(int i = 0; i < m_Count; ++i)
+				m_aEdges[i] = m_aEdges[i + Count];
+		}
+
+	public:
+		void Reset() { m_Count = 0; }
+
+		void Push(SEdge Edge)
+		{
+			if(m_Count && m_aEdges[m_Count - 1].m_Down == Edge.m_Down)
+				return;
+			if(m_Count == (int)m_aEdges.size())
+				Pop(2);
+			m_aEdges[m_Count++] = Edge;
+		}
+
+		const SEdge *Front(bool Physical) const
+		{
+			return m_Count && m_aEdges[m_Count - 1].m_Down == Physical ? &m_aEdges[0] : nullptr;
+		}
+
+		void Consume(bool Physical)
+		{
+			if(Front(Physical))
+				Pop(1);
+			else
+				Reset();
+		}
+	};
+
+	CButton m_Hook;
+	CButton m_Jump;
+	int m_TapDirection = 0;
+	int m_CommitTick = -1;
+	CNetObj_PlayerInput m_Committed{};
+	bool m_Restore = false;
+
+public:
+	void Hook(bool Down, int TargetX, int TargetY) { m_Hook.Push({Down, TargetX, TargetY}); }
+	void Jump(bool Down) { m_Jump.Push({Down, 0, 0}); }
+
+	void Direction(bool Pressed, bool Left, bool Right)
+	{
+		// 反打以最新实按方向为准。双键抵消、松开已发送的长按都不能制造一次新点按。
+		if(Left && Right)
+			m_TapDirection = 0;
+		else if(Pressed)
+			m_TapDirection = (int)Right - (int)Left;
+	}
+
+	void Cancel()
+	{
+		m_Hook.Reset();
+		m_Jump.Reset();
+		m_TapDirection = 0;
+		m_CommitTick = -1;
+	}
+
+	CNetObj_PlayerInput Preview(CNetObj_PlayerInput Input, bool UseHookAim) const
+	{
+		if(const SEdge *pHook = m_Hook.Front(Input.m_Hook != 0))
+		{
+			Input.m_Hook = pHook->m_Down;
+			if(UseHookAim && pHook->m_Down && (pHook->m_TargetX || pHook->m_TargetY))
+			{
+				Input.m_TargetX = pHook->m_TargetX;
+				Input.m_TargetY = pHook->m_TargetY;
+			}
+		}
+		if(const SEdge *pJump = m_Jump.Front(Input.m_Jump != 0))
+			Input.m_Jump = pJump->m_Down;
+		if(!Input.m_Direction)
+			Input.m_Direction = m_TapDirection;
+		return Input;
+	}
+
+	// 返回是否必须发送。即使中途关闭 QPI 或打开菜单，也要发出上次脉冲之后的真实按键状态。
+	bool Commit(int Tick, bool Enabled, bool UseHookAim, CNetObj_PlayerInput &Input)
+	{
+		if(!Enabled || Tick < m_CommitTick)
+			Cancel();
+		const bool Restore = m_Restore;
+		m_Restore = false;
+		if(!Enabled)
+			return Restore;
+
+		const auto Physical = Input;
+		if(Tick == m_CommitTick)
+		{
+			Input.m_Hook = m_Committed.m_Hook;
+			Input.m_Jump = m_Committed.m_Jump;
+			Input.m_Direction = m_Committed.m_Direction;
+			if(Input.m_Hook && Input.m_Fire == m_Committed.m_Fire)
+			{
+				Input.m_TargetX = m_Committed.m_TargetX;
+				Input.m_TargetY = m_Committed.m_TargetY;
+			}
+		}
+		else
+		{
+			Input = Preview(Physical, UseHookAim);
+			m_Hook.Consume(Physical.m_Hook != 0);
+			m_Jump.Consume(Physical.m_Jump != 0);
+			m_TapDirection = 0;
+			m_CommitTick = Tick;
+			m_Committed = Input;
+		}
+		m_Restore = Physical.m_Hook != Input.m_Hook || Physical.m_Jump != Input.m_Jump || Physical.m_Direction != Input.m_Direction;
+		return Restore || m_Restore;
+	}
+};
+
+#endif

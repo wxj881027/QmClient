@@ -26,6 +26,9 @@ public:
 		int m_Key;
 		uint32_t m_InputCount;
 		char m_aText[32]; // 长文本由平台层按完整 UTF-8 字符拆成多个事件。
+		// 动作发生前的帧内相对位移。只用于还原按下时的瞄准，不再施加到实际鼠标。
+		vec2 m_MouseBeforePress = vec2(0.0f, 0.0f);
+		bool m_HasMouseSample = false;
 	};
 
 	enum

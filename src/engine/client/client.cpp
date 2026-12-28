@@ -3538,6 +3538,8 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			int64_t Target = 0;
 			if(const auto *pSent = m_aInputs[Conn].SentAt(InputPredTick))
 			{
+				if(g_Config.m_QmQpi)
+					GameClient()->OnInputTiming(Conn, InputPredTick, TimeLeft);
 				if(Conn == CONN_MAIN && m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin &&
 					!g_Config.m_QmSmoothPredictionMargin && !DummyConnected())
 				{
@@ -10448,7 +10450,8 @@ void CClient::UpdatePredictionMargin()
 	}
 
 	SQmFastInputSettings Settings;
-	Settings.m_Enabled = g_Config.m_QmFastInput != 0;
+	// QPI 外推只参与显示，不将旧快速输入的视觉提前量叠到网络边距上。
+	Settings.m_Enabled = !g_Config.m_QmQpi && g_Config.m_QmFastInput != 0;
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 	Settings.m_BasePredictionMarginMs = g_Config.m_ClPredictionMargin;
 	const int BaseMargin = QmFastInputBasePredictionMarginMs(Settings);

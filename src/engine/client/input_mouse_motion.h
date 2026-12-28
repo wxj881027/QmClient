@@ -1,9 +1,60 @@
 #ifndef ENGINE_CLIENT_INPUT_MOUSE_MOTION_H
 #define ENGINE_CLIENT_INPUT_MOUSE_MOTION_H
 
+#include <engine/input.h>
+
 #include <SDL3/SDL_events.h>
 
-// 相对模式下只读取 SDL 累计位移，主客户端不消费逐条移动事件。
+#include <span>
+
+// 移动事件只累计两个浮点数。只有真正按下时才保留一个位置，鼠标回报率不影响队列的额外空间。
+class CSdlActionMotion
+{
+	vec2 m_Total = vec2(0, 0);
+	bool m_Active = false;
+	bool m_HasPress = false;
+
+public:
+	void Begin(bool Enabled)
+	{
+		m_Total = vec2(0, 0);
+		m_Active = Enabled;
+		m_HasPress = false;
+	}
+
+	void Motion(float X, float Y)
+	{
+		if(m_Active)
+			m_Total += vec2(X, Y);
+	}
+
+	void Attach(IInput::CEvent &Event)
+	{
+		if(m_Active && (Event.m_Flags & IInput::FLAG_PRESS) && !(Event.m_Flags & IInput::FLAG_REPEAT))
+		{
+			Event.m_MouseBeforePress = m_Total;
+			Event.m_HasMouseSample = true;
+			m_HasPress = true;
+		}
+	}
+
+	void Cancel(std::span<IInput::CEvent> Events)
+	{
+		if(m_HasPress)
+			for(auto &Event : Events)
+				Event.m_HasMouseSample = false;
+		Begin(false);
+	}
+
+	void Confirm(vec2 Relative, std::span<IInput::CEvent> Events)
+	{
+		// 切换焦点、系统过滤移动事件或输入设备不同步时，回退到原有的整帧瞄准。
+		if(m_Active && Relative != m_Total)
+			Cancel(Events);
+	}
+};
+
+// 使用整帧位移时可以跳过 SDL 移动事件。逐次瞄准时保留它们和按键的相对顺序。
 // 只恢复自己关闭的事件类型，切回绝对模式或失焦时交还原状态。
 class CSdlMouseMotionQueue
 {

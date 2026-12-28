@@ -8,6 +8,7 @@
 #include <game/client/prediction/entities/laser.h>
 #include <game/client/prediction/entities/pickup.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/qpi_branch.h>
 #include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
 #include <game/layers.h>
@@ -705,7 +706,7 @@ TEST_F(PredictionAuxiliaryWorld, UnfreezeFinishesAccumulationWithoutReplayingVis
 
 TEST_F(PredictionAuxiliaryWorld, SmoothingSuppressesEventHistoryAndPracticeStillReceivesIt)
 {
-	ASSERT_TRUE(m_Aux.CopyWorldForSmoothing(m_Regular));
+	ASSERT_TRUE(m_Aux.CopyWorldForSimulation(m_Regular));
 	m_Aux.CreatePredictedHammerHitEvent(vec2(80, 80), 0, 1);
 	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
 	ASSERT_TRUE(m_Aux.CopyWorldClean(&m_Regular));
@@ -1248,4 +1249,79 @@ TEST(PredictionWorldCharacters, CoreSnapshotAppliesHookChangeOnlyOnWriteBack)
 
 	pHooker->Read(&Hooked, nullptr, true);
 	EXPECT_TRUE(pHooked->Core()->m_AttachedPlayers.contains(0));
+}
+
+TEST_F(PredictionAuxiliaryWorld, QpiDelayProbeHasNoPublishedEventsAndDoesNotOwnTheRegularWorld)
+{
+	CQpiBranch Branch;
+	const int Tick = m_Regular.GameTick() + 1;
+	CNetObj_PlayerInput Held{};
+	Held.m_TargetX = 100;
+	int DirectCalls = 0;
+	int PredictionCalls = 0;
+	const auto Observe = [&](int Step, bool Direct, CGameWorld &World) {
+		EXPECT_EQ(Step, Tick);
+		EXPECT_NE(&World, &m_Regular);
+		EXPECT_EQ(World.GameTick(), Direct ? Tick - 1 : Tick);
+		EXPECT_FALSE(World.m_WorldConfig.m_PredictEvents);
+		EXPECT_TRUE(World.m_PredictedEvents.empty());
+		if(Direct)
+			++DirectCalls;
+		else
+			++PredictionCalls;
+	};
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Held, nullptr, false}, false, Observe));
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Held, nullptr, false}, true, Observe));
+	EXPECT_EQ(DirectCalls, 1);
+	EXPECT_EQ(PredictionCalls, 1);
+	Branch.Invalidate();
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Held, nullptr, false}, true, Observe));
+	EXPECT_EQ(DirectCalls, 2);
+	EXPECT_EQ(PredictionCalls, 2);
+	EXPECT_EQ(m_Regular.GameTick(), Tick - 1);
+	EXPECT_EQ(m_Regular.GetCharacterById(0), m_pLocal);
+	ASSERT_EQ(m_Regular.m_PredictedEvents.size(), 1u);
+	EXPECT_TRUE(m_Regular.m_WorldConfig.m_PredictEvents);
+
+	auto Now = Held;
+	Now.m_Direction = 1;
+	ASSERT_TRUE(CQpiBranch::HasEdge(Now, Held));
+	SPredictionInputs{&Now, nullptr, false}.Apply(m_Regular, Tick, *m_pLocal, nullptr, [](int, bool, CGameWorld &) {});
+	m_Regular.Tick();
+	EXPECT_GT(Branch.Difference(m_Regular, 0), 0.0f);
+}
+
+TEST_F(PredictionAuxiliaryWorld, QpiDelayProbeAgreesUntilActualUnfreezeOrHookTargetDiverges)
+{
+	CQpiBranch Branch;
+	const int Tick = m_Regular.GameTick() + 1;
+	CNetObj_PlayerInput Held{};
+	Held.m_TargetX = 64;
+	const auto PreInputs = [](int, bool, CGameWorld &) {};
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Held, nullptr, false}, false, PreInputs));
+	SPredictionInputs{&Held, nullptr, false}.Apply(m_Regular, Tick, *m_pLocal, nullptr, PreInputs);
+	m_Regular.Tick();
+	EXPECT_EQ(Branch.Difference(m_Regular, 0), 0.0f);
+	m_pLocal->m_FreezeTime = 5;
+	EXPECT_EQ(Branch.Difference(m_Regular, 0), 1.0f);
+	m_pLocal->m_FreezeTime = 0;
+	EditCharacterCore(m_pLocal, [](CCharacterCore &Core) { Core.m_HookState = HOOK_GRABBED; });
+	EXPECT_EQ(Branch.Difference(m_Regular, 0), 1.0f);
+}
+
+TEST_F(PredictionAuxiliaryWorld, QpiDelayProbeCanFailWithoutDiscardingNormalPrediction)
+{
+	CQpiBranch Branch;
+	CNetObj_PlayerInput Input{};
+	const auto PreInputs = [](int, bool, CGameWorld &) {};
+	const int Tick = m_Regular.GameTick() + 1;
+	bool Copied;
+	{
+		CPredictionAllocationFailure Fail;
+		Copied = Branch.Simulate(m_Regular, Tick, 0, -1, {&Input, nullptr, false}, false, PreInputs);
+	}
+	EXPECT_FALSE(Copied);
+	EXPECT_EQ(m_Regular.GameTick(), Tick - 1);
+	EXPECT_EQ(m_Regular.GetCharacterById(0), m_pLocal);
+	EXPECT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Input, nullptr, false}, false, PreInputs));
 }

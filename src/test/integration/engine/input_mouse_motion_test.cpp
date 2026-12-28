@@ -134,3 +134,47 @@ TEST_F(CSdlMouseMotionTest, MotionStillAccumulatesOnceWithoutQueueEntries)
 	EXPECT_TRUE(SDL_HasEvent(SDL_EVENT_MOUSE_MOTION));
 }
 #endif
+
+TEST(ActionMotion, OutAndBackFlickKeepsTheDirectionAtEachPress)
+{
+	CSdlActionMotion Path;
+	Path.Begin(true);
+	IInput::CEvent aEvents[3]{};
+	aEvents[0].m_Flags = aEvents[1].m_Flags = IInput::FLAG_PRESS;
+	aEvents[2].m_Flags = IInput::FLAG_RELEASE;
+	Path.Motion(25.5f, 5.0f);
+	Path.Attach(aEvents[0]);
+	Path.Motion(-30.5f, -12.0f);
+	Path.Attach(aEvents[1]);
+	Path.Motion(5.0f, 7.0f);
+	Path.Attach(aEvents[2]);
+	Path.Confirm(vec2(0, 0), aEvents);
+	ASSERT_TRUE(aEvents[0].m_HasMouseSample);
+	EXPECT_EQ(aEvents[0].m_MouseBeforePress, vec2(25.5f, 5.0f));
+	ASSERT_TRUE(aEvents[1].m_HasMouseSample);
+	EXPECT_EQ(aEvents[1].m_MouseBeforePress, vec2(-5, -7));
+	EXPECT_FALSE(aEvents[2].m_HasMouseSample);
+}
+
+TEST(ActionMotion, RelativeStateMismatchAndFocusResetDiscardOnlyMouseSamples)
+{
+	CSdlActionMotion Path;
+	IInput::CEvent aEvents[2]{};
+	aEvents[0].m_Flags = IInput::FLAG_PRESS;
+	aEvents[1].m_Flags = IInput::FLAG_PRESS | IInput::FLAG_REPEAT;
+	Path.Begin(true);
+	Path.Motion(1, -2);
+	Path.Attach(aEvents[0]);
+	Path.Attach(aEvents[1]);
+	EXPECT_FALSE(aEvents[1].m_HasMouseSample);
+	Path.Confirm(vec2(4, -2), aEvents);
+	EXPECT_FALSE(aEvents[0].m_HasMouseSample);
+	EXPECT_EQ(aEvents[0].m_Flags, IInput::FLAG_PRESS);
+	Path.Begin(true);
+	Path.Attach(aEvents[0]);
+	EXPECT_EQ(aEvents[0].m_MouseBeforePress, vec2(0, 0));
+	Path.Cancel(aEvents);
+	EXPECT_FALSE(aEvents[0].m_HasMouseSample);
+	Path.Attach(aEvents[0]);
+	EXPECT_FALSE(aEvents[0].m_HasMouseSample);
+}

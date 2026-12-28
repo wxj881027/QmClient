@@ -171,6 +171,8 @@ public:
 		bool m_IsPredicted = false;
 		bool m_IsPredictedLocal = false;
 		bool m_PredictedDead = false;
+		bool m_Ahead = false;
+		float m_PredictionIntra = -1.0f;
 	};
 	enum class ESource
 	{
@@ -258,20 +260,29 @@ public:
 	}
 
 	template<typename TSnap, typename TClient, typename F>
-	SCharacter &PrepareCharacter(int Id, ESource Source, bool Transient, const TSnap &Snap, const TClient &Client, F &&Initialize)
+	SCharacter &PrepareCharacter(int Id, ESource Source, bool Transient, const TSnap &Snap, const TClient &Client, F &&Initialize, const CNetObj_CharacterCore *pAhead = nullptr)
 	{
 		auto &Frame = m_aFrames[Id];
 		const bool Predicted = Source != ESource::SNAPSHOT;
 		const bool Local = Source == ESource::PREDICTED_LOCAL;
-		if(Transient || !m_Ready[Id] || Frame.m_IsPredicted != Predicted || Frame.m_IsPredictedLocal != Local)
+		const bool Ahead = Predicted && pAhead;
+		if(Transient || !m_Ready[Id] || Frame.m_IsPredicted != Predicted || Frame.m_IsPredictedLocal != Local || Frame.m_Ahead != Ahead)
 		{
 			m_Ready.reset(Id);
 			m_RenderTravelReady.reset(Id);
 			Initialize(Frame);
 			if(Predicted)
 			{
-				Client.m_Predicted.Write(&Frame.m_Cur);
-				Client.m_PrevPredicted.Write(&Frame.m_Prev);
+				if(Ahead)
+				{
+					Client.m_Predicted.Write(&Frame.m_Prev);
+					static_cast<CNetObj_CharacterCore &>(Frame.m_Cur) = *pAhead;
+				}
+				else
+				{
+					Client.m_Predicted.Write(&Frame.m_Cur);
+					Client.m_PrevPredicted.Write(&Frame.m_Prev);
+				}
 				if(!Local)
 				{
 					Frame.m_Prev.m_Angle = Snap.m_Prev.m_Angle;
@@ -280,6 +291,7 @@ public:
 			}
 			Frame.m_IsPredicted = Predicted;
 			Frame.m_IsPredictedLocal = Local;
+			Frame.m_Ahead = Ahead;
 			m_FromPrediction.set(Id, Predicted);
 			m_Ready.set(Id, !Transient);
 		}
@@ -290,6 +302,7 @@ public:
 			Frame.m_Cur.m_AttackTick = Snap.m_Cur.m_AttackTick;
 		}
 		Frame.m_PredictedDead = false;
+		Frame.m_PredictionIntra = -1.0f;
 		return Frame;
 	}
 

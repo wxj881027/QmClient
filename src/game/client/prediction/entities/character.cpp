@@ -1467,6 +1467,7 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 
 void CCharacter::AntiPingInterference(int ClientId, bool DisallowReset, bool HasToBeUnfrozen)
 {
+	GameWorld()->ObserveInteraction(GetCid(), ClientId);
 	// 非冻结时为我们钩住或撞到的玩家启用 antiping；被救援时非冻结检查有帮助
 	// 若干扰的玩家本身弹开或钩住别人，则级联预测：被干扰者也可为他人启用 antiping
 	if(HasToBeUnfrozen && m_FreezeTime)

@@ -12,6 +12,7 @@
 
 #include <game/client/component.h>
 #include <game/client/components/qmclient/spawn_weapon.h>
+#include <game/client/prediction/qpi_input.h>
 
 class CControls : public CComponent
 {
@@ -51,13 +52,14 @@ public:
 	int m_aShowWeaponTrajectory[NUM_DUMMIES];
 
 	CNetObj_PlayerInput m_aFastInput[NUM_DUMMIES];
-	bool m_FastInputHookAction = false;
-	bool m_FastInputFireAction = false;
+	bool m_aFastInputHookAction[NUM_DUMMIES]{};
+	bool m_aFastInputFireAction[NUM_DUMMIES]{};
 
 	CControls();
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnReset() override;
+	void OnRelease() override;
 	void OnNewSnapshot() override;
 	void OnDummySwap();
 	void OnRender() override;
@@ -90,9 +92,20 @@ public:
 	}
 
 	void ResetInput(int Dummy, EHookReset HookReset = EHookReset::KEEP_HELD, bool RebaseCounters = false);
+	void BeginInputFrame();
+	void SetPressMotion(int Slot, vec2 Before, vec2 Delta);
+	void ClearPressMotion() { m_PressSlot = -1; }
 	bool CheckNewInput();
 
 private:
+	CQpiInput m_aQpi[NUM_DUMMIES];
+	int m_PressSlot = -1;
+	vec2 m_PressPos = vec2(0, 0);
+	void StoreActionAim(int Slot);
+	void ClampMousePosition(vec2 &Position) const;
+	bool AcceptQpiInput() const;
+	void RecordQpiEdge(const int *pVariable, bool Pressed);
+	void SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const;
 	CQmSpawnWeapon m_aSpawnWeapon[NUM_DUMMIES];
 	int m_aLastSpawnWeapon[NUM_DUMMIES] = {};
 	bool CanSelectSpawnWeapon() const;

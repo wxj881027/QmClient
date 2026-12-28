@@ -4,6 +4,7 @@
 #define GAME_CLIENT_PREDICTION_GAMEWORLD_H
 
 #include <game/client/components/qmclient/collision_position.h>
+#include <game/client/prediction/interactions.h>
 #include <game/client/prediction/practice_guns.h>
 #include <game/client/prediction/switch_timeline.h>
 #include <game/gamecore.h>
@@ -32,7 +33,32 @@ class CProjectileData;
 
 class CGameWorld
 {
+	// 只在指定模拟步骤内订阅交互，复制世界时不携带观察者。
+	CCharacterInteractions *m_pInteractions = nullptr;
+
 public:
+	class CInteractionScope
+	{
+		CGameWorld &m_World;
+		CCharacterInteractions *m_pPrevious;
+
+	public:
+		CInteractionScope(CGameWorld &World, CCharacterInteractions *pInteractions) :
+			m_World(World), m_pPrevious(World.m_pInteractions)
+		{
+			m_World.m_pInteractions = pInteractions;
+		}
+		~CInteractionScope() { m_World.m_pInteractions = m_pPrevious; }
+		CInteractionScope(const CInteractionScope &) = delete;
+		CInteractionScope &operator=(const CInteractionScope &) = delete;
+	};
+
+	void ObserveInteraction(int From, int To)
+	{
+		if(m_pInteractions)
+			m_pInteractions->Link(From, To);
+	}
+
 	enum
 	{
 		ENTTYPE_PROJECTILE = 0,
@@ -184,8 +210,8 @@ public:
 	bool CanResumePrediction(const CGameWorld &From, int TickSpeed) const;
 	[[nodiscard]] bool TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept;
 	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept;
-	// 位置校正分支不发布声音或特效。反卡只保留本地角色，平滑仍需全体角色。
-	[[nodiscard]] bool CopyWorldForSmoothing(CGameWorld &From) noexcept;
+	// 平滑与输入对照分支保留全部角色，不发布声音或特效。反卡只保留本地角色。
+	[[nodiscard]] bool CopyWorldForSimulation(CGameWorld &From) noexcept;
 	[[nodiscard]] bool CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept;
 	[[nodiscard]] bool PredictFreezeCorrection(CGameWorld &From, int ClientId, int Delay, bool Practice);
 	// 可选的模拟世界与上一 tick 渲染帧必须一起准备成功，避免镜头和角色取自不同 tick。
@@ -325,7 +351,7 @@ private:
 		LINKED,
 		LINKED_KEEP_EVENTS,
 		FAST_INPUT,
-		SMOOTHING,
+		SIMULATION,
 		CLEAN,
 		CLEAN_FOR_CLIENT
 	};

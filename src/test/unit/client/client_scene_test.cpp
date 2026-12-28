@@ -34,13 +34,12 @@ namespace
 		SPlayer m_Player;
 		int m_Initializations = 0;
 
-		CClientScene::SCharacter &Publish(int Id, ESource Source, bool Transient = false)
+		CClientScene::SCharacter &Publish(int Id, ESource Source, bool Transient = false, const CNetObj_CharacterCore *pAhead = nullptr)
 		{
 			return m_Scene.PrepareCharacter(Id, Source, Transient, m_Snapshot, m_Player, [&](auto &Frame) {
 				++m_Initializations;
 				Frame.m_Prev = m_Snapshot.m_Prev;
-				Frame.m_Cur = m_Snapshot.m_Cur;
-			});
+				Frame.m_Cur = m_Snapshot.m_Cur; }, pAhead);
 		}
 	};
 }
@@ -154,4 +153,26 @@ TEST(ClientScene, LocalSelectionKeepsStableOrderAcrossSwapsAndMissingSlots)
 	EXPECT_EQ(Local.begin()[0], 11);
 	Local.SelectLocal(Characters, -1, 7);
 	EXPECT_TRUE(Local.Empty());
+}
+
+TEST_F(CCharacterPublication, QpiHookAndTeeChangeIntervalTogetherWithoutLosingRemoteAim)
+{
+	m_Snapshot.m_Cur.m_Angle = 37;
+	CNetObj_CharacterCore Next{};
+	Next.m_X = 30;
+	Next.m_HookX = 99;
+	Next.m_Angle = 24;
+	Publish(1, ESource::PREDICTED_REMOTE);
+	auto &Ahead = Publish(1, ESource::PREDICTED_REMOTE, false, &Next);
+	EXPECT_EQ(Ahead.m_Prev.m_X, 20);
+	EXPECT_EQ(Ahead.m_Cur.m_X, 30);
+	EXPECT_EQ(Ahead.m_Cur.m_HookX, 99);
+	EXPECT_EQ(Ahead.m_Cur.m_Angle, 37);
+	Publish(1, ESource::PREDICTED_REMOTE, false, &Next);
+	EXPECT_EQ(m_Initializations, 2);
+	auto &Regular = Publish(1, ESource::PREDICTED_REMOTE);
+	EXPECT_EQ(Regular.m_Prev.m_X, 10);
+	EXPECT_EQ(Regular.m_Cur.m_X, 20);
+	EXPECT_EQ(Regular.m_Cur.m_HookX, 0);
+	EXPECT_EQ(m_Initializations, 3);
 }

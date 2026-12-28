@@ -36,6 +36,7 @@
 #include <game/client/prediction/entities/plasma.h>
 #include <game/client/prediction/entities/practice_light.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/input_step.h>
 #include <game/client/projectile_data.h>
 #include <game/gamecore.h>
 #include <game/mapitems.h>
@@ -77,33 +78,15 @@ namespace
 			DummyInput.m_TargetY = -1;
 	}
 
-	// 两个预测循环共用的输入落地顺序：冻结期可移动判定、cid 顺序、OnDirectInput。
-	void ApplyPracticeActorInputs(CCharacter *pLocalChar, CCharacter *pDummyChar, CNetObj_PlayerInput *pLocalInput, CNetObj_PlayerInput *pDummyInput, int Tick, int FreezeReferenceTick)
+	void StepPracticeWorld(CGameClient *pGameClient, CGameWorld &World, int Tick, CCharacter *pLocalChar, CCharacter *pDummyChar, const CNetObj_PlayerInput *pLocalInput, const CNetObj_PlayerInput *pDummyInput, int FreezeReferenceTick)
 	{
 		pLocalChar->m_CanMoveInFreeze = g_Config.m_ClPredictFreeze == 2 && FreezeReferenceTick - 1 - FreezeReferenceTick % 2 <= Tick;
 		if(pDummyChar)
 			pDummyChar->m_CanMoveInFreeze = false;
 
 		const bool DummyFirst = pLocalInput && pDummyInput && pDummyChar && pDummyChar->GetCid() < pLocalChar->GetCid();
-		if(DummyFirst)
-			pDummyChar->OnDirectInput(pDummyInput);
-		if(pLocalInput)
-			pLocalChar->OnDirectInput(pLocalInput);
-		if(pDummyInput && !DummyFirst)
-			pDummyChar->OnDirectInput(pDummyInput);
-	}
-
-	// 两个预测循环共用的单 tick 推进：PreInputs → 输入 → PreInputs。
-	// 调用方负责额外步骤（事件消费、采样）与最后的 World.Tick()。
-	void StepPracticeWorld(CGameClient *pGameClient, CGameWorld &World, int Tick, CCharacter *pLocalChar, CCharacter *pDummyChar, CNetObj_PlayerInput *pLocalInput, CNetObj_PlayerInput *pDummyInput)
-	{
-		pGameClient->ApplyPreInputs(Tick, true, World);
-		World.m_GameTick = Tick;
-		if(pLocalInput)
-			pLocalChar->OnPredictedInput(pLocalInput);
-		if(pDummyInput)
-			pDummyChar->OnPredictedInput(pDummyInput);
-		pGameClient->ApplyPreInputs(Tick, false, World);
+		SPredictionInputs{pLocalInput, pDummyInput, DummyFirst}.Apply(World, Tick, *pLocalChar, pDummyChar,
+			[pGameClient](int Step, bool Direct, CGameWorld &Target) { pGameClient->ApplyPreInputs(Step, Direct, Target); });
 	}
 
 	float EffectiveFastInputOffsetTicks(const CGameClient *pGameClient)
@@ -1830,8 +1813,7 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		const vec2 LocalPosBeforeTick = pLocalChar->Core()->m_Pos;
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
 		CapturePracticePrevCores();
-		ApplyPracticeActorInputs(pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, Tick, TargetTick);
-		StepPracticeWorld(GameClient(), m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr);
+		StepPracticeWorld(GameClient(), m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, TargetTick);
 		m_PracticeBaseWorld.Tick();
 
 		m_PracticeRunTicks++;
@@ -2110,8 +2092,7 @@ bool CFastPractice::UpdateLocalPrediction()
 
 		const vec2 LocalPosBeforeTick = pLocalChar->Core()->m_Pos;
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
-		ApplyPracticeActorInputs(pLocalChar, pDummyChar, pInputData, pDummyInputData, Tick, FinalTickRegular);
-		StepPracticeWorld(GameClient(), GameClient()->m_PredictedWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData);
+		StepPracticeWorld(GameClient(), GameClient()->m_PredictedWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData, FinalTickRegular);
 
 		CollectTrackedProjectiles(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId, vTrackedProjectilesBefore);
 		GameClient()->m_PredictedWorld.Tick();
@@ -2267,8 +2248,7 @@ int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int Loca
 		const bool TempPredEventState = VisualWorld.m_WorldConfig.m_PredictEvents;
 		VisualWorld.m_WorldConfig.m_PredictEvents = false;
 
-		ApplyPracticeActorInputs(pLocalChar, pDummyChar, pInputData, pDummyInputData, Tick, FinalTickRegular);
-		StepPracticeWorld(GameClient(), VisualWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData);
+		StepPracticeWorld(GameClient(), VisualWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData, FinalTickRegular);
 
 		VisualWorld.Tick();
 		VisualWorld.m_WorldConfig.m_PredictEvents = TempPredEventState;
