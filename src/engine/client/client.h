@@ -6,12 +6,13 @@
 #include "game_ping.h"
 #include "graph.h"
 #include "input_ring.h"
+#include "input_timing.h"
 #include "link_probe.h"
 #include "map_download_file.h"
 #include "qm_hang_diagnostics.h"
-#include "qm_input_margin.h"
 #include "qm_timeout_disconnect.h"
 #include "smooth_time.h"
+#include "snapshot_assembly.h"
 
 #include <base/hash.h>
 #include <base/log.h>
@@ -189,7 +190,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_HaveGlobalTcpAddr = false;
 	NETADDR m_GlobalTcpAddr = NETADDR_ZEROED;
 
-	uint64_t m_aSnapshotParts[NUM_DUMMIES] = {0, 0};
 	int64_t m_LocalStartTime = 0;
 	int64_t m_GlobalStartTime = 0;
 
@@ -222,7 +222,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_WindowShown = false;
 	bool m_QuitRequestedWhileLoading = false;
 
-	int m_SnapCrcErrors = 0;
+	int m_aSnapCrcErrors[NUM_DUMMIES]{};
 	bool m_AutoScreenshotRecycle = false;
 	bool m_AutoStatScreenshotRecycle = false;
 	std::string m_AutoScreenshotCleanupPath;
@@ -231,7 +231,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_EditorActive = false;
 
 	int m_aAckGameTick[NUM_DUMMIES] = {-1, -1};
-	int m_aCurrentRecvTick[NUM_DUMMIES] = {0, 0};
 	int m_aRconAuthed[NUM_DUMMIES] = {0, 0};
 	char m_aRconUsername[64] = "";
 	char m_aRconPassword[sizeof(g_Config.m_SvRconPassword)] = "";
@@ -353,9 +352,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	CQmPerfSnapshotGap m_QmPerfSnapshotGap;
 	int m_QmPerfSnapshotGapConn = -1;
 	int64_t m_QmPerfFrameMaxPollGapNs = 0;
-	int m_aLastSnapshotTick[NUM_DUMMIES] = {-1, -1};
-	char m_aaSnapshotIncomingData[NUM_DUMMIES][CSnapshot::MAX_SIZE];
-	int m_aSnapshotIncomingDataSize[NUM_DUMMIES] = {0, 0};
+	client_snapshot::CAssembly m_aSnapshotAssembly[NUM_DUMMIES];
 
 	CSnapshotStorage::CHolder m_aDemorecSnapshotHolders[NUM_SNAPSHOT_TYPES];
 	CSnapshotBuffer m_aaDemorecSnapshotData[NUM_SNAPSHOT_TYPES][2];
@@ -371,7 +368,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	std::deque<std::shared_ptr<CDemoEdit>> m_EditJobs;
 
 	std::chrono::nanoseconds m_PredictionMargin = std::chrono::milliseconds(10);
-	CQmInputMargin m_InputMargin;
+	CInputTiming m_InputTiming;
 	int64_t m_AutoMarginLastSampleTime = 0;
 	float m_AutoMarginLatencyAverageMs = 0.0f;
 	float m_AutoMarginLatencyJitterMs = 0.0f;
@@ -652,6 +649,8 @@ public:
 	void ProcessConnlessPacket(CNetChunk *pPacket);
 	void ProcessServerInfo(int Type, NETADDR *pFrom, const void *pData, int DataSize);
 	void ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy);
+	void ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker);
+	void ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed);
 
 	int UnpackAndValidateSnapshot(const CSnapshot *pFrom, CSnapshotBuffer *pTo, CDemoSnapshotWriter *pDemo = nullptr);
 

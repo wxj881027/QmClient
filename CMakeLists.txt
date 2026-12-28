@@ -3565,6 +3565,7 @@ if(CLIENT)
     ghost.h
     game_ping.h
     input_ring.h
+    input_timing.h
     link_probe.h
     gpu_upload_limiter.h
     graph.cpp
@@ -3624,6 +3625,7 @@ if(CLIENT)
     message_repack.h
     qm_demo_snapshot.h
     qm_snapshot_lookup.h
+    snapshot_assembly.h
     snapshot_ticks.h
     sixup_connless.h
     sixup_server_info.h
@@ -5739,9 +5741,11 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/map_download_file_test.cpp
     src/test/integration/engine/message_repack_test.cpp
     src/test/integration/engine/client_snapshot_ticks_test.cpp
+    src/test/unit/engine/snapshot_assembly_test.cpp
     src/test/unit/engine/map_download_progress_test.cpp
     src/test/unit/engine/qm_background_refresh_test.cpp
     src/test/unit/engine/qm_input_margin_test.cpp
+    src/test/unit/engine/input_timing_test.cpp
     src/test/unit/engine/qm_join_watchdog_test.cpp
     src/test/unit/engine/unpacker_raw_test.cpp
     src/test/unit/engine/packer_boundary_test.cpp
