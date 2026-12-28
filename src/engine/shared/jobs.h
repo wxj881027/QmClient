@@ -41,7 +41,7 @@ public:
 	enum EJobState
 	{
 		/**
-		 * Job has been created/queued but not started on a worker thread yet.
+		 * 尚未执行、已入队或正在等待下一批输入。
 		 */
 		STATE_QUEUED = 0,
 
@@ -78,13 +78,34 @@ private:
 	std::atomic_flag m_Submitted = ATOMIC_FLAG_INIT;
 	std::atomic<EJobState> m_State;
 	std::atomic<bool> m_Abortable;
-	std::atomic<bool> m_Finished;
+	enum class ECompletion : unsigned char
+	{
+		PENDING,
+		WAITING,
+		FINISHED,
+	};
+	mutable std::atomic<ECompletion> m_Completion{ECompletion::PENDING};
+	void PublishFinished();
+
+	// 一次提交可分多次执行。只有显式等待外部数据的作业会进入等待队列。
+	enum class EContinuation : unsigned char
+	{
+		NONE,
+		WAIT_INPUT,
+		INPUT_READY,
+	};
+	std::atomic<EContinuation> m_Continuation{EContinuation::NONE};
 
 protected:
 	/**
 	 * Performs tasks in a worker thread.
 	 */
 	virtual void Run() = 0;
+
+	// 仅限可取消任务。在输入锁下确认没有数据后调用，随即从 Run 返回。
+	// 生产者使用同一把锁追加数据，再调用 SignalInput。信号早于 Run 返回也不会丢失。
+	void WaitForInput();
+	void SignalInput();
 
 	/**
 	 * Sets whether this job can be aborted.
@@ -126,6 +147,9 @@ public:
 	// Run 已返回或已确认不再入队执行；单独的取消状态不能证明这一点。
 	// 通用状态只以 STATE_DONE 判断成功；独立同步发布入口遵循其自身合同。
 	bool Finished() const;
+
+	// 仅用于已接纳作业的资源回收。不能在同一任务池内阻塞等待依赖。
+	void WaitFinished() const;
 
 	/**
 	 * Aborts the job, if it can be aborted.
@@ -174,6 +198,10 @@ struct IJob::SQueues
 	CLock m_Lock;
 	EState m_State GUARDED_BY(m_Lock) = EState::STOPPED;
 	std::array<SQueue, 3> m_aQueues GUARDED_BY(m_Lock);
+	SQueue m_Suspended GUARDED_BY(m_Lock);
+	SEMAPHORE m_Semaphore;
+	size_t m_Waiting GUARDED_BY(m_Lock) = 0;
+	void Wake(size_t Count) REQUIRES(m_Lock);
 };
 
 /**
@@ -196,13 +224,12 @@ class CJobPool
 	};
 
 	const std::shared_ptr<SQueues> m_pQueues = std::make_shared<SQueues>();
-	SEMAPHORE m_Semaphore;
 	std::vector<SWorker> m_vWorkers;
-	size_t m_Waiting GUARDED_BY(m_pQueues->m_Lock) = 0;
 	unsigned m_InteractiveBurst GUARDED_BY(m_pQueues->m_Lock) = 0;
 	unsigned m_NormalBurst GUARDED_BY(m_pQueues->m_Lock) = 0;
 
 	std::shared_ptr<IJob> NextJob() REQUIRES(m_pQueues->m_Lock);
+	void FinishRun(std::shared_ptr<IJob> &pJob, bool Failed) REQUIRES(m_pQueues->m_Lock);
 	static void WorkerThread(void *pUser);
 	void RunLoop(SWorker &Worker) REQUIRES(!m_pQueues->m_Lock);
 	void JoinWorkers() REQUIRES(!m_pQueues->m_Lock);

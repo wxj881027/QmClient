@@ -8,6 +8,7 @@
 #include "ios_socket_recovery.h"
 #include "map_download_request.h"
 #include "map_download_resolver.h"
+#include "map_download_writer.h"
 #include "message_repack.h"
 #include "perf_file_logger.h"
 #include "qm_crash_monitor.h"
@@ -139,9 +140,7 @@ namespace
 #endif
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstdlib>
 #include <exception>
 #include <iterator>
@@ -263,116 +262,6 @@ public:
 	double ElapsedMs() const { return m_ElapsedMs; }
 	std::unique_ptr<CMap> TakeMap() { return std::move(m_pLoadedMap); }
 	std::shared_ptr<CCollision> TakeCollision() { return std::move(m_pPreparedCollision); }
-};
-
-class CMapDownloadWriteJob final : public IJob
-{
-	IStorage *m_pStorage;
-	const uint64_t m_Serial;
-	char m_aPath[IO_MAX_PATH_LENGTH] = "";
-	std::mutex m_Lock;
-	std::condition_variable m_Wakeup;
-	std::vector<unsigned char> m_vPending;
-	std::atomic<size_t> m_QueuedBytes{0};
-	bool m_Complete = false;
-	bool m_Opened = false;
-	map_download::ESaveError m_Error = map_download::ESaveError::JOB;
-	bool m_KeepFile = false;
-
-	void Run() override
-	{
-		CMapDownloadFile File;
-		if(State() == STATE_ABORTED)
-			return;
-		if(!File.OpenTemporary(*m_pStorage, m_Serial, m_aPath))
-		{
-			m_Error = File.Error();
-			return;
-		}
-		m_Opened = true;
-
-		std::vector<unsigned char> vBatch;
-		for(;;)
-		{
-			{
-				std::unique_lock Lock(m_Lock);
-				// 引擎关闭也可能直接取消 job，定期重查状态以释放等待线程。
-				m_Wakeup.wait_for(Lock, std::chrono::milliseconds(50), [&] { return State() == STATE_ABORTED || m_Complete || !m_vPending.empty(); });
-				if(State() == STATE_ABORTED)
-					return;
-				if(m_vPending.empty())
-				{
-					if(m_Complete)
-						break;
-					continue;
-				}
-				vBatch.swap(m_vPending);
-			}
-			if(!File.Write(vBatch.data(), static_cast<unsigned>(vBatch.size())))
-			{
-				m_Error = File.Error();
-				return;
-			}
-			m_QueuedBytes.fetch_sub(vBatch.size(), std::memory_order_relaxed);
-			vBatch.clear();
-		}
-		File.Close();
-		m_Error = File.Error();
-	}
-
-public:
-	CMapDownloadWriteJob(IStorage *pStorage, uint64_t Serial) :
-		m_pStorage(pStorage), m_Serial(Serial)
-	{
-		Abortable(true);
-	}
-
-	~CMapDownloadWriteJob() override
-	{
-		if(m_Opened && !m_KeepFile)
-			m_pStorage->RemoveFile(m_aPath, IStorage::TYPE_SAVE);
-	}
-
-	bool Append(const unsigned char *pData, unsigned Size)
-	{
-		try
-		{
-			{
-				const std::lock_guard Lock(m_Lock);
-				if(m_Complete || Done())
-					return false;
-				m_vPending.insert(m_vPending.end(), pData, pData + Size);
-				m_QueuedBytes.fetch_add(Size, std::memory_order_relaxed);
-			}
-			m_Wakeup.notify_one();
-			return true;
-		}
-		catch(const std::bad_alloc &)
-		{
-			return false;
-		}
-	}
-
-	bool Accepting() const { return !m_Complete && !Done(); }
-	bool Backlogged() const { return m_QueuedBytes.load(std::memory_order_relaxed) >= 512 * 1024; }
-	map_download::ESaveError Error() const { return m_Error; }
-	const char *Path() const { return m_aPath; }
-	void KeepFile() { m_KeepFile = true; }
-
-	void Complete()
-	{
-		{
-			const std::lock_guard Lock(m_Lock);
-			m_Complete = true;
-		}
-		m_Wakeup.notify_one();
-	}
-
-	void Cancel()
-	{
-		Abort();
-		m_Wakeup.notify_one();
-	}
 };
 
 class CConnectionLookupJob final : public IJob

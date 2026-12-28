@@ -14,8 +14,7 @@ IJob::IJob(EPriority Priority) :
 	m_pNext(nullptr),
 	m_Priority(Priority),
 	m_State(STATE_QUEUED),
-	m_Abortable(false),
-	m_Finished(false)
+	m_Abortable(false)
 {
 }
 
@@ -44,7 +43,50 @@ bool IJob::Done() const
 
 bool IJob::Finished() const
 {
-	return m_Finished.load(std::memory_order_acquire);
+	return m_Completion.load(std::memory_order_acquire) == ECompletion::FINISHED;
+}
+
+void IJob::WaitFinished() const
+{
+	auto Expected = ECompletion::PENDING;
+	if(!m_Completion.compare_exchange_strong(Expected, ECompletion::WAITING, std::memory_order_acquire) && Expected == ECompletion::FINISHED)
+		return;
+	m_Completion.wait(ECompletion::WAITING, std::memory_order_acquire);
+}
+
+void IJob::PublishFinished()
+{
+	if(m_Completion.exchange(ECompletion::FINISHED, std::memory_order_release) == ECompletion::WAITING)
+		m_Completion.notify_all();
+}
+
+void IJob::WaitForInput()
+{
+	dbg_assert(IsAbortable(), "Only abortable jobs can wait for input");
+	m_Continuation.store(EContinuation::WAIT_INPUT, std::memory_order_release);
+}
+
+void IJob::SignalInput()
+{
+	if(m_Continuation.load(std::memory_order_acquire) != EContinuation::WAIT_INPUT)
+		return;
+	auto pQueues = m_pQueues.lock();
+	if(!pQueues)
+		return;
+	const CLockScope LockScope(pQueues->m_Lock);
+	if(pQueues->m_State != SQueues::EState::RUNNING || m_Continuation.load(std::memory_order_relaxed) != EContinuation::WAIT_INPUT)
+		return;
+	if(State() == STATE_RUNNING)
+	{
+		// Run 正在退出，由持有该作业的 worker 在归还执行权时重新入队。
+		m_Continuation.store(EContinuation::INPUT_READY, std::memory_order_relaxed);
+	}
+	else if(State() == STATE_QUEUED && m_Queued.load(std::memory_order_relaxed))
+	{
+		m_Continuation.store(EContinuation::NONE, std::memory_order_relaxed);
+		pQueues->m_aQueues[static_cast<size_t>(m_Priority)].Push(pQueues->m_Suspended.Unlink(*this));
+		pQueues->Wake(1);
+	}
 }
 
 bool IJob::Abort()
@@ -63,9 +105,12 @@ bool IJob::Abort()
 		// 停机时原队列已交给 Shutdown；已领取的作业由 worker 发布 Finished。
 		if(pQueues->m_State == SQueues::EState::RUNNING && m_Queued.load(std::memory_order_relaxed))
 		{
-			pRemoved = pQueues->m_aQueues[static_cast<size_t>(m_Priority)].Unlink(*this);
+			auto &Queue = m_Continuation.load(std::memory_order_relaxed) == EContinuation::WAIT_INPUT ?
+					      pQueues->m_Suspended :
+					      pQueues->m_aQueues[static_cast<size_t>(m_Priority)];
+			pRemoved = Queue.Unlink(*this);
 			m_Queued.store(false, std::memory_order_relaxed);
-			m_Finished.store(true, std::memory_order_release);
+			PublishFinished();
 		}
 	}
 	return true;
@@ -97,6 +142,15 @@ static bool CancelJob(IJob &Job) noexcept
 CJobPool::~CJobPool()
 {
 	Shutdown();
+}
+
+void IJob::SQueues::Wake(size_t Count)
+{
+	for(size_t i = 0; i < Count && m_Waiting; ++i)
+	{
+		--m_Waiting;
+		sphore_signal(&m_Semaphore);
+	}
 }
 
 void IJob::SQueues::SQueue::Push(std::shared_ptr<IJob> pJob)
@@ -160,6 +214,35 @@ void CJobPool::WorkerThread(void *pUser)
 	Worker.m_pPool->RunLoop(Worker);
 }
 
+void CJobPool::FinishRun(std::shared_ptr<IJob> &pJob, bool Failed)
+{
+	const auto Continuation = pJob->m_Continuation.load(std::memory_order_relaxed);
+	const bool Suspended = Continuation != IJob::EContinuation::NONE;
+	if(!Failed && Suspended && m_pQueues->m_State == EState::RUNNING && pJob->IsAbortable())
+	{
+		// 与首次接纳一样，先发布队列身份，再把状态改为可撤回。取消抢先则由当前线程收尾。
+		pJob->m_Queued.store(true);
+		auto Expected = IJob::STATE_RUNNING;
+		if(pJob->m_State.compare_exchange_strong(Expected, IJob::STATE_QUEUED))
+		{
+			if(Continuation == IJob::EContinuation::WAIT_INPUT)
+				m_pQueues->m_Suspended.Push(std::move(pJob));
+			else
+			{
+				pJob->m_Continuation.store(IJob::EContinuation::NONE, std::memory_order_relaxed);
+				m_pQueues->m_aQueues[static_cast<size_t>(pJob->m_Priority)].Push(std::move(pJob));
+			}
+			return;
+		}
+		pJob->m_Queued.store(false, std::memory_order_relaxed);
+	}
+	auto Expected = IJob::STATE_RUNNING;
+	const auto FinalState = Failed ? IJob::STATE_FAILED : Suspended ? IJob::STATE_ABORTED : IJob::STATE_DONE;
+	if(!pJob->m_State.compare_exchange_strong(Expected, FinalState))
+		dbg_assert(Expected == IJob::STATE_ABORTED, "Unexpected job state after execution");
+	pJob->PublishFinished();
+}
+
 void CJobPool::RunLoop(SWorker &Worker)
 {
 	std::shared_ptr<IJob> pJob;
@@ -175,11 +258,8 @@ void CJobPool::RunLoop(SWorker &Worker)
 			// 取消回调可能等待另一项作业退出。先发布完成，再等待关停方交还队列。
 			if(pJob && !Published)
 			{
-				auto Expected = IJob::STATE_RUNNING;
-				if(!pJob->m_State.compare_exchange_strong(Expected, Failed ? IJob::STATE_FAILED : IJob::STATE_DONE))
-					dbg_assert(Expected == IJob::STATE_ABORTED, "Unexpected job state after execution");
-				pJob->m_Finished.store(true, std::memory_order_release);
-				Published = true;
+				FinishRun(pJob, Failed);
+				Published = pJob != nullptr;
 			}
 			Wait = m_pQueues->m_State == EState::CANCELLING;
 			if(!Wait)
@@ -195,14 +275,14 @@ void CJobPool::RunLoop(SWorker &Worker)
 				Wait = !pJob;
 			}
 			if(Wait)
-				++m_Waiting;
+				++m_pQueues->m_Waiting;
 		}
 
 		// 析构和用户回调都可能再次提交作业。不要在队列锁内运行它们。
 		pCompleted.reset();
 		if(Wait)
 		{
-			sphore_wait(&m_Semaphore);
+			sphore_wait(&m_pQueues->m_Semaphore);
 			continue;
 		}
 
@@ -258,9 +338,9 @@ bool CJobPool::TryInit(int NumThreads, THREAD_CREATE pfnCreate)
 		{
 			return false;
 		}
-		if(!sphore_try_init(&m_Semaphore))
+		if(!sphore_try_init(&m_pQueues->m_Semaphore))
 			return false;
-		m_Waiting = 0;
+		m_pQueues->m_Waiting = 0;
 		m_InteractiveBurst = m_NormalBurst = 0;
 		m_pQueues->m_State = EState::RUNNING;
 		for(int i = 0; i < NumThreads; ++i)
@@ -298,22 +378,30 @@ void CJobPool::JoinWorkers()
 			thread_wait(Worker.m_pThread);
 	const CLockScope LockScope(m_pQueues->m_Lock);
 	m_vWorkers.clear();
-	sphore_destroy(&m_Semaphore);
+	sphore_destroy(&m_pQueues->m_Semaphore);
 	m_pQueues->m_State = EState::STOPPED;
 }
 
 void CJobPool::Shutdown()
 {
 	decltype(m_pQueues->m_aQueues) Queues;
+	SQueue Suspended;
 	{
 		const CLockScope LockScope(m_pQueues->m_Lock);
 		if(m_pQueues->m_State != EState::RUNNING)
 			return;
 		m_pQueues->m_State = EState::CANCELLING;
 		Queues = std::exchange(m_pQueues->m_aQueues, {});
+		Suspended = std::exchange(m_pQueues->m_Suspended, {});
 	}
 
 	// 先撤回仍在排队的任务，再通知运行中的任务。虚函数和最后一个引用的释放均在锁外。
+	while(auto pJob = Suspended.Pop())
+	{
+		CancelJob(*pJob);
+		pJob->m_State = IJob::STATE_ABORTED;
+		pJob->PublishFinished();
+	}
 	for(auto &Queue : Queues)
 	{
 		SQueue Remaining;
@@ -322,7 +410,7 @@ void CJobPool::Shutdown()
 			if(CancelJob(*pJob))
 			{
 				pJob->m_State = IJob::STATE_ABORTED;
-				pJob->m_Finished.store(true, std::memory_order_release);
+				pJob->PublishFinished();
 			}
 			else
 				Remaining.Push(std::move(pJob));
@@ -337,11 +425,7 @@ void CJobPool::Shutdown()
 		const CLockScope LockScope(m_pQueues->m_Lock);
 		m_pQueues->m_aQueues = std::move(Queues);
 		m_pQueues->m_State = EState::DRAINING;
-		while(m_Waiting)
-		{
-			--m_Waiting;
-			sphore_signal(&m_Semaphore);
-		}
+		m_pQueues->Wake(m_pQueues->m_Waiting);
 	}
 	// 不可取消任务持有引擎资源，必须等到所有线程真正退出。
 	JoinWorkers();
@@ -381,7 +465,7 @@ size_t CJobPool::TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs)
 				{
 					// 提交前或提交中已取消，同样消费该项，但不占用调度配额。
 					pJob->m_Queued.store(false, std::memory_order_relaxed);
-					pJob->m_Finished.store(true, std::memory_order_release);
+					pJob->PublishFinished();
 					Cancelled.Push(std::move(pJob));
 					continue;
 				}
@@ -389,11 +473,7 @@ size_t CJobPool::TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs)
 				++Queued;
 			}
 			// 积压时 worker 会直接继续领取。仅唤醒有新工作可做的空闲线程。
-			for(size_t i = 0; i < Queued && m_Waiting; ++i)
-			{
-				--m_Waiting;
-				sphore_signal(&m_Semaphore);
-			}
+			m_pQueues->Wake(Queued);
 			if(!Cancelled.m_pFirst)
 				return Accepted;
 		}
@@ -412,7 +492,7 @@ size_t CJobPool::TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs)
 	if(CancelJob(*pJob))
 	{
 		pJob->m_State = IJob::STATE_ABORTED;
-		pJob->m_Finished.store(true, std::memory_order_release);
+		pJob->PublishFinished();
 	}
 	else
 		pJob->m_Submitted.clear(std::memory_order_relaxed);
@@ -425,6 +505,11 @@ bool CJobPool::PromoteJob(IJob &Job, EJobPriority Priority)
 	if(m_pQueues->m_State != EState::RUNNING || !Job.m_Queued.load() || Job.m_pQueues.lock() != m_pQueues ||
 		Job.State() != IJob::STATE_QUEUED || static_cast<size_t>(Priority) >= static_cast<size_t>(Job.m_Priority))
 		return false;
+	if(Job.m_Continuation.load(std::memory_order_relaxed) == IJob::EContinuation::WAIT_INPUT)
+	{
+		Job.m_Priority = Priority;
+		return true;
+	}
 	auto pJob = m_pQueues->m_aQueues[static_cast<size_t>(Job.m_Priority)].Unlink(Job);
 	Job.m_Priority = Priority;
 	m_pQueues->m_aQueues[static_cast<size_t>(Priority)].Push(std::move(pJob));

@@ -3610,6 +3610,7 @@ if(CLIENT)
     sixup_map_change.h
     map_download_request.h
     map_download_file.h
+    map_download_writer.h
     message_repack.h
     qm_snapshot_lookup.h
     snapshot_ticks.h

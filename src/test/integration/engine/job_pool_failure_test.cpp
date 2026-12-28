@@ -65,6 +65,123 @@ namespace
 
 		bool Entered() { return m_Started.get_future().wait_for(std::chrono::seconds(2)) == std::future_status::ready; }
 	};
+
+	class CInputJob final : public IJob
+	{
+		std::shared_ptr<SJobGate> m_pGate;
+
+		void Run() override
+		{
+			if(++m_Runs != 1)
+				return;
+			WaitForInput();
+			if(m_pGate)
+				m_pGate->Block();
+		}
+
+	public:
+		std::atomic<int> m_Runs{0};
+		explicit CInputJob(std::shared_ptr<SJobGate> pGate = {}) :
+			m_pGate(std::move(pGate)) { Abortable(true); }
+		void Supply() { SignalInput(); }
+	};
+}
+
+TEST_F(JobPoolFailure, InputBeforeWorkerReturnsResumesExactlyOnce)
+{
+	auto pGate = std::make_shared<SJobGate>();
+	auto pJob = std::make_shared<CInputJob>(pGate);
+	ASSERT_TRUE(m_Pool.TryAdd(pJob));
+	ASSERT_TRUE(pGate->Entered());
+	pJob->Supply();
+	pJob->Supply();
+	EXPECT_EQ(pJob->State(), IJob::STATE_RUNNING);
+	EXPECT_FALSE(pJob->Finished());
+	pGate->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+	EXPECT_EQ(pJob->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pJob->m_Runs.load(), 2);
+}
+
+TEST_F(JobPoolFailure, CompletionWaitDoesNotReturnOnCancellationBeforeWorkerReleasesInputs)
+{
+	auto pGate = std::make_shared<SJobGate>();
+	auto pJob = std::make_shared<CFunctionJob>([pGate] { pGate->Block(); }, true);
+	ASSERT_TRUE(m_Pool.TryAdd(pJob));
+	ASSERT_TRUE(pGate->Entered());
+	ASSERT_TRUE(pJob->Abort());
+	auto pWaiting = std::make_shared<std::promise<void>>();
+	auto Started = pWaiting->get_future();
+	std::packaged_task<bool()> Wait([pJob, pWaiting] {
+		pWaiting->set_value();
+		pJob->WaitFinished();
+		return pJob->Finished();
+	});
+	auto Finished = Wait.get_future();
+	std::thread Waiter(std::move(Wait));
+	EXPECT_EQ(Started.wait_for(std::chrono::seconds(2)), std::future_status::ready);
+	EXPECT_EQ(Finished.wait_for(std::chrono::seconds(0)), std::future_status::timeout);
+	pGate->m_Release.set_value();
+	if(Finished.wait_for(std::chrono::seconds(2)) != std::future_status::ready)
+	{
+		// 等待者只持有自己的共享引用。通知失效时不能让整个测试进程卡在 join。
+		Waiter.detach();
+		FAIL() << "Job completion was not signaled";
+	}
+	Waiter.join();
+	EXPECT_TRUE(Finished.get());
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+}
+
+TEST_F(JobPoolFailure, SuspendedJobsCanBePromotedResumedOrUnlinkedIndependently)
+{
+	auto pFirst = std::make_shared<CInputJob>();
+	auto pMiddle = std::make_shared<CInputJob>();
+	auto pLast = std::make_shared<CInputJob>();
+	auto pBarrier = std::make_shared<CFunctionJob>([] {});
+	for(const auto &pJob : {pFirst, pMiddle, pLast})
+		ASSERT_TRUE(m_Pool.TryAdd(pJob));
+	ASSERT_TRUE(m_Pool.TryAdd(pBarrier));
+	ASSERT_TRUE(WaitForJobFinished(*pBarrier));
+	EXPECT_FALSE(m_Pool.TryAdd(pFirst));
+	EXPECT_FALSE(pMiddle->Finished());
+	EXPECT_TRUE(m_Pool.PromoteJob(*pLast, EJobPriority::INTERACTIVE));
+	EXPECT_TRUE(pMiddle->Abort());
+	EXPECT_TRUE(pMiddle->Finished());
+	pMiddle->Supply();
+	pLast->Supply();
+	pFirst->Supply();
+	ASSERT_TRUE(WaitForJobFinished(*pFirst));
+	ASSERT_TRUE(WaitForJobFinished(*pLast));
+	EXPECT_EQ(pFirst->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pMiddle->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(pLast->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pFirst->m_Runs.load(), 2);
+	EXPECT_EQ(pMiddle->m_Runs.load(), 1);
+	EXPECT_EQ(pLast->m_Runs.load(), 2);
+}
+
+TEST_F(JobPoolFailure, ShutdownCompletesSuspendedJobsAndLateInputCannotReviveThem)
+{
+	auto pJob = std::make_shared<CInputJob>();
+	auto pBarrier = std::make_shared<CFunctionJob>([] {});
+	ASSERT_TRUE(m_Pool.TryAdd(pJob));
+	ASSERT_TRUE(m_Pool.TryAdd(pBarrier));
+	ASSERT_TRUE(WaitForJobFinished(*pBarrier));
+	EXPECT_FALSE(pJob->Done());
+	m_Pool.Shutdown();
+	m_Started = false;
+	EXPECT_TRUE(pJob->Finished());
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+	m_Started = m_Pool.TryInit(1);
+	ASSERT_TRUE(m_Started);
+	pJob->Supply();
+	pBarrier = std::make_shared<CFunctionJob>([] {});
+	ASSERT_TRUE(m_Pool.TryAdd(pBarrier));
+	ASSERT_TRUE(WaitForJobFinished(*pBarrier));
+	EXPECT_EQ(pJob->m_Runs.load(), 1);
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
 }
 
 TEST_F(JobPoolFailure, InteractiveJobsOvertakeQueuedWorkWithoutStarvingOtherPriorities)

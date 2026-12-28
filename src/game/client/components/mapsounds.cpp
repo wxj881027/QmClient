@@ -19,11 +19,8 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
-#include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <string>
-#include <thread>
 #include <utility>
 
 class CQmMapSoundDecodeJob final : public IJob
@@ -43,7 +40,9 @@ private:
 	std::string m_MapPath;
 	std::vector<SInput> m_vInputs;
 	std::vector<int> m_vSampleIds;
-	std::atomic<bool> m_InlineComplete = false;
+	// 仅同步入口在主线程写入；异步解码必须等整个 Run（含地图读取器析构）返回。
+	bool m_InlineComplete = false;
+	bool m_InlineFailed = false;
 	int64_t m_StartNs = time_get_nanoseconds().count();
 	int64_t m_EndNs = 0;
 
@@ -61,6 +60,7 @@ public:
 		Abortable(true);
 	}
 
+private:
 	void Decode()
 	{
 		CDataFileReader Map;
@@ -99,11 +99,25 @@ public:
 		else if(State() != STATE_ABORTED)
 			log_error("mapsounds", "Could not reopen map for sound decoding: '%s'.", m_MapPath.c_str());
 		m_EndNs = time_get_nanoseconds().count();
-		m_InlineComplete.store(true, std::memory_order_release);
 	}
 
-	bool Ready() const { return m_InlineComplete.load(std::memory_order_acquire) || Finished(); }
-	bool InlineComplete() const { return m_InlineComplete.load(std::memory_order_acquire); }
+public:
+	void DecodeInline()
+	{
+		try
+		{
+			Decode();
+		}
+		catch(...)
+		{
+			m_EndNs = time_get_nanoseconds().count();
+			m_InlineFailed = true;
+		}
+		m_InlineComplete = true;
+	}
+
+	bool Ready() const { return m_InlineComplete || Finished(); }
+	bool Successful() const { return m_InlineComplete ? !m_InlineFailed : State() == STATE_DONE; }
 	const std::vector<SInput> &Inputs() const { return m_vInputs; }
 	const std::vector<int> &SampleIds() const { return m_vSampleIds; }
 	double ElapsedMs() const { return (m_EndNs - m_StartNs) / 1000000.0; }
@@ -119,8 +133,14 @@ CMapSounds::CMapSounds()
 
 CMapSounds::~CMapSounds()
 {
-	while((m_pDecodeJob && !m_pDecodeJob->Ready()) || std::any_of(m_vRetiredDecodeJobs.begin(), m_vRetiredDecodeJobs.end(), [](const auto &pJob) { return pJob && !pJob->Ready(); }))
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	if(m_pDecodeJob && !m_pDecodeJob->Ready())
+	{
+		m_pDecodeJob->Abort();
+		m_pDecodeJob->WaitFinished();
+	}
+	for(const auto &pJob : m_vRetiredDecodeJobs)
+		if(pJob && !pJob->Ready())
+			pJob->WaitFinished();
 	if(Sound())
 	{
 		for(int Index = 0; Index < m_Count; ++Index)
@@ -235,7 +255,7 @@ void CMapSounds::OnMapLoad()
 	if(m_pDecodeJob)
 	{
 		if(Client()->State() != IClient::STATE_LOADING)
-			m_pDecodeJob->Decode();
+			m_pDecodeJob->DecodeInline();
 		else if(!Engine()->TryAddJob(m_pDecodeJob))
 		{
 			m_pDecodeJob.reset();
@@ -288,7 +308,7 @@ bool CMapSounds::PollDecode()
 	}
 	if(m_DecodeReady || !m_pDecodeJob || !m_pDecodeJob->Ready())
 		return m_DecodeReady;
-	if(!m_pDecodeJob->InlineComplete() && m_pDecodeJob->State() != IJob::STATE_DONE)
+	if(!m_pDecodeJob->Successful())
 		m_DecodeWarning = true;
 	const auto &vInputs = m_pDecodeJob->Inputs();
 	const auto &vSampleIds = m_pDecodeJob->SampleIds();
@@ -447,27 +467,25 @@ void CMapSounds::Clear()
 	s_MapSoundTime = 0.0f;
 	if(m_pDecodeJob)
 	{
-		if(m_pDecodeJob->Ready())
-		{
-			for(int SampleId : m_pDecodeJob->SampleIds())
-				Sound()->UnloadSample(SampleId);
-		}
-		else
-		{
+		if(!m_pDecodeJob->Ready())
 			m_pDecodeJob->Abort();
+		if(!m_pDecodeJob->Ready())
+		{
 			try
 			{
 				m_vRetiredDecodeJobs.push_back(std::move(m_pDecodeJob));
 			}
 			catch(const std::bad_alloc &)
 			{
-				while(!m_pDecodeJob->Ready())
-					std::this_thread::sleep_for(std::chrono::milliseconds(1));
-				for(int SampleId : m_pDecodeJob->SampleIds())
-					Sound()->UnloadSample(SampleId);
+				m_pDecodeJob->WaitFinished();
 			}
 		}
-		m_pDecodeJob.reset();
+		if(m_pDecodeJob)
+		{
+			for(int SampleId : m_pDecodeJob->SampleIds())
+				Sound()->UnloadSample(SampleId);
+			m_pDecodeJob.reset();
+		}
 	}
 	// unload all samples
 	m_vSourceQueue.clear();
