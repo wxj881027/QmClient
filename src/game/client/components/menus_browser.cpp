@@ -3473,12 +3473,42 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 	// 玩家行走通用列表的整列淡入生命周期，位置直接使用最终布局。
 	s_ListBox.DoStart(PlayerRowStep, (int)pSelectedServer->m_vClients.size(), 1, 3, -1, &View, false, IGraphics::CORNER_NONE);
 
-	for(size_t i = 0; i < pSelectedServer->m_vClients.size(); i++)
+	// 国旗入场按玩家行自己的可见周期计时。共享 CCountryFlag 的纹理生命周期会
+	// 被同国旗帜（尤其是默认旗帜）在其它行的连续渲染占住，新滚进视口的行看不到动画。
+	static std::vector<SCountryFlagCellEntryState> s_vFlagEntryStates;
+	static std::vector<uint64_t> s_vFlagEntryKeys;
+	static char s_aFlagEntryServerAddress[MAX_SERVER_ADDRESSES * NETADDR_MAXSTRSIZE] = "";
+	if(str_comp(s_aFlagEntryServerAddress, pSelectedServer->m_aAddress) != 0)
+	{
+		str_copy(s_aFlagEntryServerAddress, pSelectedServer->m_aAddress, sizeof(s_aFlagEntryServerAddress));
+		s_vFlagEntryStates.clear();
+		s_vFlagEntryKeys.clear();
+	}
+	const size_t NumClients = pSelectedServer->m_vClients.size();
+	if(s_vFlagEntryStates.size() != NumClients)
+	{
+		s_vFlagEntryStates.resize(NumClients);
+		s_vFlagEntryKeys.resize(NumClients);
+	}
+	const int64_t FlagNow = time_get();
+	const int64_t FlagFreq = std::max<int64_t>(1, time_freq());
+	const bool FlagMeasurementOnly = Ui()->MeasurementOnly();
+
+	for(size_t i = 0; i < NumClients; i++)
 	{
 		const CServerInfo::CClient &CurrentClient = pSelectedServer->m_vClients[i];
 		// 最右侧是好友爱心：从整行选择命中区里让出去，避免按下爱心时先被行抢走、
 		// 松开后没法稳定触发爱心按钮。
 		const CListboxItem Item = s_ListBox.DoNextItem(&CurrentClient, false, -1.0f, vec2(0.0f, 0.0f), ui_token::server_browser::PLAYER_CARD_HEART_SLOT_WIDTH);
+		uint64_t FlagKey = static_cast<uint64_t>(str_quickhash(CurrentClient.m_aName));
+		FlagKey = FlagKey * 1099511628211ULL + static_cast<uint64_t>(str_quickhash(CurrentClient.m_aClan));
+		FlagKey = FlagKey * 1099511628211ULL + static_cast<uint64_t>(static_cast<uint32_t>(CurrentClient.m_Country));
+		if(s_vFlagEntryKeys[i] != FlagKey)
+		{
+			s_vFlagEntryKeys[i] = FlagKey;
+			s_vFlagEntryStates[i] = SCountryFlagCellEntryState{};
+		}
+		const int64_t FlagEntryStart = ResolveCountryFlagCellEntryStart(s_vFlagEntryStates[i], Item.m_Visible, FlagMeasurementOnly, FlagNow, FlagFreq);
 		if(!Item.m_Visible)
 			continue;
 		auto GaussianBlurSuppression = Item.SuppressGaussianBlur();
@@ -3561,7 +3591,7 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 
 		// flag
 		const int CountryCode = g_Config.m_QmStreamerScoreboardDefaultFlags ? -1 : CurrentClient.m_Country;
-		GameClient()->m_CountryFlags.Render(CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), Flag.x, Flag.y, Flag.w, Flag.h);
+		GameClient()->m_CountryFlags.Render(CountryCode, ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), Flag.x, Flag.y, Flag.w, Flag.h, FlagEntryStart);
 
 		// 好友爱心：整行不再承担「点击加好友」，爱心是唯一入口；只在行悬浮时出现，
 		// 与社区收藏星同一套淡入/悬浮放大动画。好友实心、非好友空心。
@@ -6467,14 +6497,14 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 		if(ToolboxTransitionActive)
 		{
 			ApplyUiSwitchOffset(AnimatedToolBox, ToolboxTransitionStrength, m_BrowserToolboxTransitionDirection, false, 0.08f, 24.0f, 120.0f);
-			Ui()->ClipEnable(&ToolBoxBase);
+			Ui()->ClipEnable(&ToolBox);
 		}
 		RenderServerbrowserToolBox(AnimatedToolBox);
 		if(ToolboxTransitionActive)
 		{
 			Ui()->ClipDisable();
 			if(ToolboxTransitionAlpha > 0.0f)
-				DrawUiSwitchTransitionOverlay(ToolBoxBase, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, ToolboxTransitionAlpha)));
+				DrawUiSwitchTransitionOverlay(ToolBox, BrowserOpacityColor(ColorRGBA(0.0f, 0.0f, 0.0f, ToolboxTransitionAlpha)));
 		}
 	}
 

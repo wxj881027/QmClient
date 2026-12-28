@@ -569,36 +569,27 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 	{
 		DrawSection(Localize("Map progress"));
 		const bool WasIndicatingFinished = g_Config.m_BrIndicateFinished != 0;
-		if(WasIndicatingFinished)
+		const IUiContext ChipContext = SettingsUiContext("server_browser_filter_quick_toggle");
+		const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, 2, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH,
+			ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP);
+		static int s_aProgressChipIds[2];
+		// 两个筛选项始终并排显示，不因完赛数据开关隐藏「仅未完成」；
+		// 完赛数据依赖在下方点击「仅未完成」时自动补齐。
+		if(ui_widget::FilterChip(ChipContext, &s_aProgressChipIds[0], Chips.m_aRects[0], Localize("Indicate map finish"), g_Config.m_BrIndicateFinished != 0, true, Metrics.m_BodySize))
+			g_Config.m_BrIndicateFinished = 0;
+		const int State = QmServerFilter::ResolveTriState(g_Config.m_BrFilterUnfinishedMap != 0, g_Config.m_QmMapBrowserFilterExcludeMask, QmServerFilter::BOOL_UNFINISHED);
+		const auto Action = ui_widget::TriStateFilterChip(ChipContext, &s_aProgressChipIds[1], Chips.m_aRects[1], Localize("Unfinished map"),
+			State == QmServerFilter::TRI_INCLUDE, State == QmServerFilter::TRI_EXCLUDE, true, Metrics.m_BodySize);
+		if(Action != ui_widget::ETriStateChipAction::NONE)
 		{
-			const IUiContext ChipContext = SettingsUiContext("server_browser_filter_quick_toggle");
-			const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, 2, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH,
-				ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP);
-			static int s_aProgressChipIds[2];
-			if(ui_widget::FilterChip(ChipContext, &s_aProgressChipIds[0], Chips.m_aRects[0], Localize("Indicate map finish"), g_Config.m_BrIndicateFinished != 0, true, Metrics.m_BodySize))
-				g_Config.m_BrIndicateFinished = 0;
-			const int State = QmServerFilter::ResolveTriState(g_Config.m_BrFilterUnfinishedMap != 0, g_Config.m_QmMapBrowserFilterExcludeMask, QmServerFilter::BOOL_UNFINISHED);
-			const auto Action = ui_widget::TriStateFilterChip(ChipContext, &s_aProgressChipIds[1], Chips.m_aRects[1], Localize("Unfinished map"),
-				State == QmServerFilter::TRI_INCLUDE, State == QmServerFilter::TRI_EXCLUDE, true, Metrics.m_BodySize);
-			if(Action != ui_widget::ETriStateChipAction::NONE)
-			{
-				bool Included = g_Config.m_BrFilterUnfinishedMap != 0;
-				QmServerFilter::ApplyTriState(Included, g_Config.m_QmMapBrowserFilterExcludeMask, QmServerFilter::BOOL_UNFINISHED,
-					QmServerFilter::NextTriState(State, Action == ui_widget::ETriStateChipAction::SECONDARY));
-				g_Config.m_BrFilterUnfinishedMap = Included ? 1 : 0;
-			}
-			View.HSplitTop(Chips.m_ContentHeight, nullptr, &View);
-		}
-		else
-		{
-			const IUiContext ChipContext = SettingsUiContext("server_browser_filter_quick_toggle");
-			const SQmBrowserChipGrid Chips = QmBrowserChipGrid(View, 1, ui_token::server_filter::CHIP_LABEL_MIN_WIDTH,
-				ui_token::server_filter::CONTROL_HEIGHT, ui_token::server_filter::CHIP_GAP);
-			static int s_aProgressChipId;
-			if(ui_widget::FilterChip(ChipContext, &s_aProgressChipId, Chips.m_aRects[0], Localize("Indicate map finish"), false, true, Metrics.m_BodySize))
+			bool Included = g_Config.m_BrFilterUnfinishedMap != 0;
+			QmServerFilter::ApplyTriState(Included, g_Config.m_QmMapBrowserFilterExcludeMask, QmServerFilter::BOOL_UNFINISHED,
+				QmServerFilter::NextTriState(State, Action == ui_widget::ETriStateChipAction::SECONDARY));
+			g_Config.m_BrFilterUnfinishedMap = Included ? 1 : 0;
+			if(g_Config.m_BrFilterUnfinishedMap != 0 || (g_Config.m_QmMapBrowserFilterExcludeMask & (1 << QmServerFilter::BOOL_UNFINISHED)) != 0)
 				g_Config.m_BrIndicateFinished = 1;
-			View.HSplitTop(Chips.m_ContentHeight, nullptr, &View);
 		}
+		View.HSplitTop(Chips.m_ContentHeight, nullptr, &View);
 		if(!g_Config.m_BrIndicateFinished)
 		{
 			const bool ProgressFilterActive = g_Config.m_BrFilterUnfinishedMap != 0 ||
@@ -609,7 +600,11 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 				Client()->ServerBrowserUpdate();
 		}
 		if(WasIndicatingFinished != (g_Config.m_BrIndicateFinished != 0))
+		{
 			ServerBrowser()->Refresh(ServerBrowser()->GetCurrentType());
+			if(g_Config.m_BrIndicateFinished)
+				Client()->RequestDDNetInfo();
+		}
 	}
 
 	// 星级与类别写入同一份浏览器筛选，与底部快捷条共用状态：任一入口改动另一处立即同步。
