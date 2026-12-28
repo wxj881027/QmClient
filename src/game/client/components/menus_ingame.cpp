@@ -2712,7 +2712,7 @@ void CMenus::RenderGhost(CUIRect MainView)
 	MainView.HSplitTop(10.0f, nullptr, &MainView);
 	MainView.HSplitBottom(5.0f, &MainView, nullptr);
 	MainView.VSplitLeft(5.0f, nullptr, &MainView);
-	MainView.VSplitRight(5.0f, &MainView, nullptr);
+	MainView.VSplitRight(5.0f, nullptr, &MainView);
 
 	CUIRect Headers, Status;
 	CUIRect View = MainView;
@@ -3119,7 +3119,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	MainView.HSplitTop(10.0f, nullptr, &MainView);
 	MainView.HSplitBottom(5.0f, &MainView, nullptr);
 	MainView.VSplitLeft(5.0f, nullptr, &MainView);
-	MainView.VSplitRight(5.0f, &MainView, nullptr);
+	MainView.VSplitRight(5.0f, nullptr, &MainView);
 
 	auto &RankGhost = GameClient()->m_RankGhost;
 	RankGhost.EnsureManifest();
@@ -3334,8 +3334,11 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 				if(RankGhost.EntryTaskProgress(*pEntry, TaskPhase, TaskPercent))
 				{
 					TextRender()->TextColor(TextRender()->DefaultTextColor());
-					CUIRect TaskText = Cell, TaskBar;
-					Cell.HSplitBottom(ui_token::spacing::XS, &TaskText, &TaskBar);
+					const auto &Theme = Ui()->QmControlTheme();
+					const auto TaskLayout = qmclient::rank_demo::LayoutRankTaskProgress(Cell.w, Cell.h, ui_token::spacing::SM);
+					CUIRect TaskText = Cell;
+					TaskText.w = TaskLayout.m_TextWidth;
+					CUIRect TaskBar = {Cell.x + TaskLayout.m_BarX, Cell.y + TaskLayout.m_BarY, TaskLayout.m_BarWidth, TaskLayout.m_BarHeight};
 					SLabelProperties TaskProps;
 					TaskProps.m_MaxWidth = TaskText.w;
 					TaskProps.m_EllipsisAtEnd = true;
@@ -3343,12 +3346,19 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 						str_format(aBuf, sizeof(aBuf), Localize("Downloading %d%%"), std::clamp(TaskPercent, 0, 100));
 					else
 						str_format(aBuf, sizeof(aBuf), Localize("Converting %d%%"), std::clamp(TaskPercent, 0, 100));
-					Ui()->DoLabel(&TaskText, aBuf, ui_token::font::SMALL, TEXTALIGN_ML, TaskProps);
-					const float BarRadius = TaskBar.h * 0.5f;
-					DrawRoundedSurface(Ui(), TaskBar, ui_token::color::ACCENT_PRIMARY_DIM, ColorRGBA(), BarRadius);
-					CUIRect Fill = TaskBar;
-					Fill.w = std::min(TaskBar.w, std::max(TaskBar.h, TaskBar.w * std::clamp(TaskPercent, 0, 100) / 100.0f));
-					DrawRoundedSurface(Ui(), Fill, ui_token::color::ACCENT_PRIMARY, ColorRGBA(), BarRadius);
+					if(TaskText.w > 0.0f)
+						Ui()->DoLabel(&TaskText, aBuf, ui_token::font::SMALL, TEXTALIGN_ML, TaskProps);
+					if(TaskBar.w > 0.0f)
+					{
+						const float BarRadius = TaskBar.h * 0.5f;
+						DrawRoundedSurface(Ui(), TaskBar, Theme.m_Selected, ColorRGBA(), BarRadius);
+						if(TaskPercent > 0)
+						{
+							CUIRect Fill = TaskBar;
+							Fill.w = std::min(TaskBar.w, std::max(TaskBar.h, TaskBar.w * std::clamp(TaskPercent, 0, 100) / 100.0f));
+							DrawRoundedSurface(Ui(), Fill, Theme.m_Accent, ColorRGBA(), BarRadius);
+						}
+					}
 				}
 				else
 				{
