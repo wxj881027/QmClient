@@ -901,10 +901,7 @@ private:
 	int m_GaussianBlurSuppressionDepth = 0;
 	CBackdropGraph m_Backdrop;
 	// 世界/菜单背景离屏层：多采样附件在 End 时 resolve，模糊只采样 resolve 图。
-	IGraphics::CRenderTargetHandle m_BackgroundLayerTarget;
-	int m_BackgroundLayerWidth = 0;
-	int m_BackgroundLayerHeight = 0;
-	int m_BackgroundLayerSamples = 0;
+	material::CFilterTarget m_BackgroundLayer;
 	bool m_BackgroundLayerActive = false;
 	uint64_t m_BackgroundFrame = 0;
 	// 背景边界和前景叠层各准备一次快照。
@@ -1229,7 +1226,7 @@ public:
 	// 在页面绘制完成后、弹层遮罩之前调用。显式离屏来源仍有优先权。
 	bool RefreshGaussianBlurFromCurrentBackbuffer();
 	bool PrepareGaussianBlur();
-	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_Backdrop.Output().IsValid(); }
+	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_pGraphics && m_Backdrop.Output(*m_pGraphics).IsValid(); }
 	IGraphics::CRenderTargetHandle GaussianBlurTarget() const;
 	// 显式来源只服务当前绘制片段；用完立即失效，避免同帧后续 tooltip/玻璃面板
 	// 把地图预览的模糊源当成自己的背景。

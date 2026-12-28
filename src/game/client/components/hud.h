@@ -3,6 +3,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_HUD_H
 #define GAME_CLIENT_COMPONENTS_HUD_H
 #include <engine/client.h>
+#include <engine/gfx/material_filter.h>
 #include <engine/graphics.h>
 #include <engine/shared/protocol.h>
 #include <engine/textrender.h>
@@ -423,10 +424,7 @@ class CHud : public CComponent
 		}
 	};
 	mutable SHudMediaIslandFrameCache m_MediaIslandFrameCache;
-	IGraphics::CRenderTargetHandle m_DummyMiniViewRenderTarget;
-	int m_DummyMiniViewRenderTargetWidth = 0;
-	int m_DummyMiniViewRenderTargetHeight = 0;
-	unsigned m_DummyMiniViewGraphicsVersion = 0;
+	material::CFilterTarget m_DummyMiniViewRenderTarget;
 	struct SHudRecordingStatusAnimState
 	{
 		float m_TargetWidth = 0.0f;
@@ -534,7 +532,6 @@ class CHud : public CComponent
 	void UpdateHookCountdownTracker();
 	void RenderFollowHookCountdown();
 	void RenderDummyMiniMap();
-	void DestroyDummyMiniViewRenderTarget();
 	bool GetDummyMiniMapRect(float &X, float &Y, float &W, float &H) const;
 	void RenderConnectionWarning();
 	void RenderTeambalanceWarning();

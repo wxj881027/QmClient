@@ -1,114 +1,66 @@
 #ifndef GAME_CLIENT_BACKDROP_GRAPH_H
 #define GAME_CLIENT_BACKDROP_GRAPH_H
 
-#include <engine/graphics.h>
+#include <engine/gfx/material_filter.h>
 
-#include <array>
+#include <algorithm>
 
-// 输入为交换链或一个已完成的离屏目标。捕获、降采样、模糊和最终采样按序依赖。
-// 图只保留各层实际需要的附件，复用维度未变的层，不持有外部输入的所有权。
+// 背板先从交换链或已完成的离屏层捕获画面，再按 UI 的采样比例做 Karis 降采样。
+// 外部图像只读，后台滤镜可以复用降采样生成的工作图。
 class CBackdropGraph
 {
 	using TTarget = IGraphics::CRenderTargetHandle;
-	static constexpr int MAX_LEVELS = IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS;
-
-	struct SAttachment
-	{
-		TTarget m_Target;
-		ivec2 m_Size{0, 0};
-
-		void Release(IGraphics &Graphics)
-		{
-			if(m_Target.IsValid())
-				Graphics.DestroyRenderTarget(&m_Target);
-			m_Target.Invalidate();
-			m_Size = ivec2(0, 0);
-		}
-
-		bool Ensure(IGraphics &Graphics, ivec2 Size)
-		{
-			if(m_Target.IsValid() && Size == m_Size)
-				return true;
-			Release(Graphics);
-			m_Target = Graphics.CreateRenderTarget(Size.x, Size.y);
-			m_Size = Size;
-			return m_Target.IsValid();
-		}
-	};
-
-	SAttachment m_Capture;
-	SAttachment m_Source;
-	std::array<SAttachment, MAX_LEVELS> m_aLevels;
-	SAttachment m_SeparateOutput;
+	material::CFilterTarget m_Capture;
+	material::CBlurFilter m_Filter;
 
 public:
-	CBackdropGraph() = default;
-	CBackdropGraph(const CBackdropGraph &) = delete;
-	CBackdropGraph &operator=(const CBackdropGraph &) = delete;
+	// 显式来源沿用预览的三种模式，只有交换链和背景层需要原生分辨率的噪点合成。
+	static IGraphics::SGaussianBlurParams Parameters(int Mode, int Levels, bool ExplicitSource)
+	{
+		const int MaxMode = ExplicitSource ? static_cast<int>(IGraphics::EBlurMode::DUAL) : IGraphics::BLUR_MODE_COUNT - 1;
+		const auto EffectiveMode = static_cast<IGraphics::EBlurMode>(std::clamp(Mode, 0, MaxMode));
+		return {4, 2.0f, EffectiveMode, std::clamp(Levels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS)};
+	}
 
-	bool Allocated() const { return m_Capture.m_Target.IsValid(); }
-	TTarget Output() const { return m_SeparateOutput.m_Target.IsValid() ? m_SeparateOutput.m_Target : m_Source.m_Target; }
+	bool Allocated() const { return m_Capture.Allocated(); }
+	TTarget Output(const IGraphics &Graphics) const { return m_Filter.Output(Graphics); }
 
 	void Release(IGraphics &Graphics)
 	{
-		m_Capture.Release(Graphics);
-		m_Source.Release(Graphics);
-		for(auto &Attachment : m_aLevels)
-			Attachment.Release(Graphics);
-		m_SeparateOutput.Release(Graphics);
+		m_Capture.Release(&Graphics);
+		m_Filter.Release(&Graphics);
 	}
 
-	bool Prepare(IGraphics &Graphics, ivec2 Capture, ivec2 Source, ivec2 Destination, const IGraphics::SGaussianBlurParams &Params)
+	template<typename TFlush>
+	bool Execute(IGraphics &Graphics, TTarget Input, ivec2 Capture, ivec2 Source, ivec2 Destination,
+		const IGraphics::SGaussianBlurParams &Params, TFlush &&Flush)
 	{
-		const bool Pyramid = IGraphics::UsesDualKawasePyramid(Params.m_Mode);
-		const int Count = Pyramid ? Params.m_Levels : 1;
-		if(Count <= 0 || Count > MAX_LEVELS || Capture.x <= 0 || Capture.y <= 0 || Source.x <= 0 || Source.y <= 0 || Destination.x <= 0 || Destination.y <= 0)
+		m_Filter.InvalidateOutput();
+		// 重新分配前先查别名，防止把上一轮输出当成新的外部输入后又覆盖或释放它。
+		if(Input.IsValid() && (m_Capture.Get(Graphics).Id() == Input.Id() || m_Filter.Owns(Graphics, Input)))
 			return false;
-
-		for(int Level = Count; Level < MAX_LEVELS; ++Level)
-			m_aLevels[Level].Release(Graphics);
-		// 第一层读取源图后，后续通道只读前一层。最后一层可以重新写入等尺寸的源图。
-		// 同一通道仍始终读写不同附件，原生分辨率的噪点合成单独保留输出。
-		if(Source == Destination)
-			m_SeparateOutput.Release(Graphics);
-		bool Ready = m_Capture.Ensure(Graphics, Capture) && m_Source.Ensure(Graphics, Source);
-		for(int Level = 0; Ready && Level < Count; ++Level)
+		const auto Snapshot = m_Capture.Ensure(Graphics, Capture);
+		if(!Snapshot.IsValid())
 		{
-			const ivec2 Size = Pyramid ? ivec2(IGraphics::DualKawasePyramidDimension(Source.x, Level), IGraphics::DualKawasePyramidDimension(Source.y, Level)) : Source;
-			Ready = m_aLevels[Level].Ensure(Graphics, Size);
+			m_Filter.Release(&Graphics);
+			return false;
 		}
-		if(Ready && Source != Destination)
-			Ready = m_SeparateOutput.Ensure(Graphics, Destination);
-		if(!Ready)
-			Release(Graphics);
-		return Ready;
-	}
-
-	bool Execute(IGraphics &Graphics, TTarget Input, const IGraphics::SGaussianBlurParams &Params) const
-	{
-		Graphics.FlushVertices();
-		if(Input.IsValid())
-		{
-			const auto Screen = Graphics.GetScreen();
-			if(!Graphics.BeginRenderTarget(m_Capture.m_Target, ColorRGBA(0.f, 0.f, 0.f, 0.f)))
+		return m_Filter.Execute(Graphics, Source, Destination, material::CBlurFilter::ESource::REUSE, Params, [&](TTarget Target) {
+			Flush();
+			Graphics.FlushVertices();
+			if(Input.IsValid())
+			{
+				IGraphics::SRenderTargetDrawParams Draw;
+				Draw.m_W = static_cast<float>(Capture.x);
+				Draw.m_H = static_cast<float>(Capture.y);
+				const CScreenRect Projection(0.f, 0.f, Draw.m_W, Draw.m_H);
+				if(!material::DrawToTarget(Graphics, Snapshot, Graphics.GetScreen(), Projection, [&] { Graphics.DrawRenderTarget(Input, Draw); }))
+					return false;
+			}
+			else if(!Graphics.CaptureBackbufferToRenderTarget(Snapshot))
 				return false;
-			IGraphics::SRenderTargetDrawParams Draw;
-			Draw.m_W = static_cast<float>(m_Capture.m_Size.x);
-			Draw.m_H = static_cast<float>(m_Capture.m_Size.y);
-			Graphics.MapScreen(0.f, 0.f, Draw.m_W, Draw.m_H);
-			Graphics.DrawRenderTarget(Input, Draw);
-			Graphics.EndRenderTarget();
-			Graphics.MapScreen(Screen);
-		}
-		else if(!Graphics.CaptureBackbufferToRenderTarget(m_Capture.m_Target))
-			return false;
-
-		if(!Graphics.KarisDownsampleRenderTarget(m_Capture.m_Target, m_Source.m_Target))
-			return false;
-		std::array<TTarget, MAX_LEVELS> aTargets;
-		for(int Level = 0; Level < MAX_LEVELS; ++Level)
-			aTargets[Level] = m_aLevels[Level].m_Target;
-		return Graphics.GaussianBlurRenderTarget(m_Source.m_Target, aTargets, Output(), Params);
+			return Graphics.KarisDownsampleRenderTarget(Snapshot, Target);
+		});
 	}
 };
 

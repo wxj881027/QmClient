@@ -12,6 +12,7 @@
 #include <engine/console.h>
 #include <engine/demo.h>
 #include <engine/friends.h>
+#include <engine/gfx/material_filter.h>
 #include <engine/image.h>
 #include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
@@ -2683,9 +2684,7 @@ private:
 	void RenderSettingsTeePreviewMode(const CUIRect &Row, const SSettingsContentMetrics &Metrics);
 	void SetSettingsTeeDrownPreviewFrozen(bool Frozen);
 	void RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsContentMetrics &Metrics, bool InputPass);
-	IGraphics::CRenderTargetHandle m_TeeDrownTarget;
-	int m_TeeDrownTargetWidth = 0;
-	int m_TeeDrownTargetHeight = 0;
+	material::CFilterTarget m_TeeDrownTarget;
 	CUIRect m_aTeeDrownHitBoxes[3]{};
 	int m_TeeDrownClickedSample = -1;
 	void RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMetrics &Metrics);

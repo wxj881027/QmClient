@@ -1,7 +1,5 @@
 #include "QmAuthorName.h"
 
-#include "UiTokens.h"
-
 #include <engine/client.h>
 #include <engine/textrender.h>
 
@@ -15,22 +13,8 @@
 
 void CQmAuthorName::Reset(IGraphics *pGraphics)
 {
-	if(m_GraphicsVersion == pGraphics->GraphicsResourcesResetVersion())
-	{
-		pGraphics->DestroyRenderTarget(&m_Source);
-		for(auto &Target : m_aTemporary)
-			pGraphics->DestroyRenderTarget(&Target);
-		pGraphics->DestroyRenderTarget(&m_Blurred);
-	}
-	else
-	{
-		m_Source.Invalidate();
-		for(auto &Target : m_aTemporary)
-			Target.Invalidate();
-		m_Blurred.Invalidate();
-	}
+	m_Blur.Release(pGraphics);
 	m_GraphicsVersion = pGraphics->GraphicsResourcesResetVersion();
-	m_Width = m_Height = 0;
 	m_Redacted = false;
 }
 
@@ -108,64 +92,42 @@ try
 	pUi->DoLabel(Text, &Label, Presentation.m_pText, FontSize, TEXTALIGN_MC, Props);
 	pUi->FlushQuadBatch();
 
-	struct SRestoreProjection
-	{
-		IGraphics &m_Graphics;
-		const CScreenRect &m_Screen;
-		bool m_EndTarget = false;
-
-		~SRestoreProjection()
-		{
-			if(m_EndTarget)
-				m_Graphics.EndRenderTarget();
-			m_Graphics.MapScreen(m_Screen);
-		}
-	};
-
 	bool Rendered = false;
 	if(pGraphics->IsRenderTargetGaussianBlurSupported() && Width > 0 && Height > 0 && Width <= 1024 && Height <= 512)
 	{
-		if(Width > m_Width || Height > m_Height || !m_Source.IsValid() || !m_aTemporary[0].IsValid() || !m_Blurred.IsValid())
-		{
-			const int NewWidth = std::max(m_Width, (Width + 31) / 32 * 32);
-			const int NewHeight = std::max(m_Height, (Height + 15) / 16 * 16);
-			Reset(pGraphics);
-			m_Redacted = Presentation.m_Redacted;
-			m_Width = NewWidth;
-			m_Height = NewHeight;
-			m_Source = pGraphics->CreateRenderTarget(m_Width, m_Height);
-			m_aTemporary[0] = pGraphics->CreateRenderTarget(m_Width, m_Height);
-			m_Blurred = pGraphics->CreateRenderTarget(m_Width, m_Height);
-		}
-		if(m_Source.IsValid() && m_aTemporary[0].IsValid() && m_Blurred.IsValid() && pGraphics->BeginRenderTarget(m_Source, ui_token::color::COLOR_TRANSPARENT))
-		{
-			{
-				const SRestoreProjection Restore{*pGraphics, Screen, true};
-				pGraphics->MapScreen(Area.x, Area.y, Area.x + m_Width * PixelSize.x, Area.y + m_Height * PixelSize.y);
+		// 只在原容量不够时扩容，半径和鼠标悬停变化均不会使字形投影漂移。
+		const ivec2 Capacity = m_Blur.SourceSize();
+		const ivec2 Size(std::max(Capacity.x, (Width + 31) / 32 * 32), std::max(Capacity.y, (Height + 15) / 16 * 16));
+		const CScreenRect Projection(Area.x, Area.y, Size.x * PixelSize.x, Size.y * PixelSize.y);
+		IGraphics::SGaussianBlurParams Params;
+		Params.m_Radius = std::clamp(static_cast<int>(std::ceil(Radius * 3.0f / PixelSize.y)), 1, IGraphics::GAUSSIAN_BLUR_MAX_RADIUS);
+		Params.m_Sigma = std::max(0.5f, Radius / PixelSize.y);
+		Rendered = m_Blur.Execute(*pGraphics, Size, Size, material::CBlurFilter::ESource::REUSE, Params, [&](IGraphics::CRenderTargetHandle Source) {
+			return material::DrawToTarget(*pGraphics, Source, Screen, Projection, [&] {
 				pTextRender->RenderTextContainer(Text.m_UITextContainer, Text.m_TextColor, Text.m_TextOutlineColor);
-			}
-			IGraphics::SGaussianBlurParams Params;
-			Params.m_Radius = std::clamp(static_cast<int>(std::ceil(Radius * 3.0f / PixelSize.y)), 1, IGraphics::GAUSSIAN_BLUR_MAX_RADIUS);
-			Params.m_Sigma = std::max(0.5f, Radius / PixelSize.y);
-			if(pGraphics->GaussianBlurRenderTarget(m_Source, m_aTemporary, m_Blurred, Params))
-			{
-				IGraphics::SRenderTargetDrawParams Draw;
-				Draw.m_CornerSmoothing = QmEffectiveCornerSmoothing();
-				Draw.m_CornerCurve = (float)g_Config.m_QmUiCornerCurve;
-				// 胶囊端头档位与面板同源：0 = 正圆弧，1 = 丝滑（固定 0.5 强度）。
-				Draw.m_CornerSeam = QmEffectiveCapsuleSeam();
-				Draw.m_X = Area.x;
-				Draw.m_Y = Area.y;
-				Draw.m_W = m_Width * PixelSize.x;
-				Draw.m_H = m_Height * PixelSize.y;
-				pGraphics->DrawRenderTarget(m_Blurred, Draw);
-				Rendered = true;
-			}
+			});
+		});
+		if(Rendered)
+		{
+			IGraphics::SRenderTargetDrawParams Draw;
+			Draw.m_CornerSmoothing = QmEffectiveCornerSmoothing();
+			Draw.m_CornerCurve = (float)g_Config.m_QmUiCornerCurve;
+			Draw.m_CornerSeam = QmEffectiveCapsuleSeam();
+			Draw.m_X = Area.x;
+			Draw.m_Y = Area.y;
+			Draw.m_W = Size.x * PixelSize.x;
+			Draw.m_H = Size.y * PixelSize.y;
+			pGraphics->DrawRenderTarget(m_Blur.Output(*pGraphics), Draw);
 		}
 	}
 	if(!Rendered)
 	{
-		const SRestoreProjection Restore{*pGraphics, Screen};
+		struct SRestoreProjection
+		{
+			IGraphics &m_Graphics;
+			const CScreenRect &m_Screen;
+			~SRestoreProjection() { m_Graphics.MapScreen(m_Screen); }
+		} Restore{*pGraphics, Screen};
 		// 回退也复用同一份排版，避免每个采样点独立像素取整后让名字偏移。
 		for(int Y = -1; Y <= 1; ++Y)
 			for(int X = -1; X <= 1; ++X)

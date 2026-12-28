@@ -14,30 +14,10 @@
 #include <new>
 #include <stdexcept>
 
-namespace
-{
-	struct SRestoreRenderTarget
-	{
-		IGraphics &m_Graphics;
-		CScreenRect m_Screen;
-
-		~SRestoreRenderTarget()
-		{
-			m_Graphics.EndRenderTarget();
-			m_Graphics.MapScreen(m_Screen);
-		}
-	};
-}
-
 void qm_finish_summary::CSurface::Reset(IGraphics &Graphics)
 {
-	if(m_GraphicsVersion == Graphics.GraphicsResourcesResetVersion())
-		Graphics.DestroyRenderTarget(&m_Target);
-	else
-		m_Target.Invalidate();
-	m_GraphicsVersion = Graphics.GraphicsResourcesResetVersion();
-	m_Width = m_Height = 0;
-	m_RenderedId = 0;
+	m_Target.Release(&Graphics);
+	m_RenderedId.reset();
 }
 
 bool qm_finish_summary::CSurface::Render(IGraphics &Graphics, ITextRender &TextRender, CRenderTools &RenderTools, const CUIRect &Rect,
@@ -45,8 +25,6 @@ bool qm_finish_summary::CSurface::Render(IGraphics &Graphics, ITextRender &TextR
 	const SSurfaceStyle &Style, double NowSeconds, bool FullyExpanded, int MotionLevel)
 try
 {
-	if(m_GraphicsVersion != Graphics.GraphicsResourcesResetVersion())
-		Reset(Graphics);
 	if(Rect.w <= 0.0f || Rect.h <= 0.0f)
 		return false;
 	const float Alpha = std::clamp(Style.m_Alpha, 0.0f, 1.0f);
@@ -110,29 +88,27 @@ try
 	const float Density = std::min({1.5f, 2048.0f / DesiredWidth, 1024.0f / DesiredHeight});
 	const int Width = std::clamp((static_cast<int>(std::ceil(DesiredWidth * Density)) + 31) / 32 * 32, 32, 2048);
 	const int Height = std::clamp((static_cast<int>(std::ceil(DesiredHeight * Density)) + 15) / 16 * 16, 16, 1024);
-	if(!m_Target.IsValid() || Width > m_Width || Height > m_Height)
+	auto Target = m_Target.Get(Graphics);
+	const ivec2 Capacity = Target.IsValid() ? m_Target.Extent() : ivec2(0, 0);
+	const ivec2 Size(std::max(Width, Capacity.x), std::max(Height, Capacity.y));
+	if(!Target.IsValid() || Size != Capacity)
 	{
-		const int NewWidth = std::max(Width, m_Width);
-		const int NewHeight = std::max(Height, m_Height);
-		Reset(Graphics);
-		m_Width = NewWidth;
-		m_Height = NewHeight;
-		m_Target = Graphics.CreateRenderTarget(m_Width, m_Height, std::min(4, std::max(1, Graphics.MaxMultisampleRenderTargetSamples())));
+		m_RenderedId.reset();
+		Target = m_Target.Ensure(Graphics, Size, std::clamp(Graphics.MaxMultisampleRenderTargetSamples(), 1, 4));
 	}
-	if(!m_Target.IsValid())
+	if(!Target.IsValid())
 		return DrawDirect();
 	bool Complete = false;
 	// 收回期间直接变形上一帧的卡面，保留封面裁切、字形与分隔线的相对位置。
 	if(!Style.m_Closing || m_RenderedId != Snapshot.m_Id)
 	{
 		Content.Update(Snapshot, NowSeconds, FullyExpanded, MotionLevel);
-		if(!Graphics.BeginRenderTarget(m_Target, Style.m_BackgroundColor.WithAlpha(1.0f)))
-			return DrawContents(Alpha, nullptr);
-
-		// 开启目标会清掉上一帧。绘制失败时，收回动画也需要重画。
-		m_RenderedId = 0;
 		{
-			const SRestoreRenderTarget Restore{Graphics, Screen};
+			material::CFilterPass Pass(Graphics, Target, Style.m_BackgroundColor.WithAlpha(1.0f), Screen);
+			if(!Pass.Active())
+				return DrawContents(Alpha, nullptr);
+			// 开启目标会清掉上一帧。绘制失败时，收回动画也需要重画。
+			m_RenderedId.reset();
 			Graphics.MapScreen(Rect.x, Rect.y, Rect.x + Rect.w, Rect.y + Rect.h);
 			if(Style.m_Backdrop.IsValid())
 			{
@@ -147,9 +123,11 @@ try
 				Graphics.DrawRenderTarget(Style.m_Backdrop, Backdrop);
 			}
 			// 字形按离屏像素密度生成，最终缩回 HUD 时仍有足够的笔画采样。
-			const float TextDensity = std::clamp(std::min(m_Width * PixelSize.x / Rect.w, m_Height * PixelSize.y / Rect.h), 1.0f, 2.0f);
+			const float TextDensity = std::clamp(std::min(Size.x * PixelSize.x / Rect.w, Size.y * PixelSize.y / Rect.h), 1.0f, 2.0f);
 			const CUIRect GlyphScreen{Rect.x, Rect.y, ScreenSize.x / TextDensity, ScreenSize.y / TextDensity};
 			Complete = DrawContents(1.0f, &GlyphScreen);
+			if(!Pass.End())
+				return false;
 		}
 		m_RenderedId = Snapshot.m_Id;
 	}
@@ -170,7 +148,7 @@ try
 	Draw.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 	Draw.m_CornerCurve = static_cast<float>(g_Config.m_QmUiCornerCurve);
 	Draw.m_CornerSeam = QmEffectiveCapsuleSeam();
-	Graphics.DrawRenderTarget(m_Target, Draw);
+	Graphics.DrawRenderTarget(Target, Draw);
 	return Complete;
 }
 catch(const std::bad_alloc &)

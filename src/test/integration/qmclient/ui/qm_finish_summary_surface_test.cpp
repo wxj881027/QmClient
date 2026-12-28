@@ -40,10 +40,17 @@ namespace
 		int m_EndCalls = 0;
 		int m_BackgroundCalls = 0;
 		int m_CompositeCalls = 0;
+		int m_DestroyCalls = 0;
+		uint32_t m_Generation = 0;
 
+		uint32_t GraphicsResourcesResetVersion() const override { return m_Generation; }
 		bool IsRenderTargetSupported() const override { return true; }
 		CRenderTargetHandle CreateRenderTarget(int, int) override { return CreateRenderTargetHandle(1); }
-		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override { pTarget->Invalidate(); }
+		void DestroyRenderTarget(CRenderTargetHandle *pTarget) override
+		{
+			++m_DestroyCalls;
+			pTarget->Invalidate();
+		}
 		bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA) override
 		{
 			++m_BeginCalls;
@@ -115,6 +122,24 @@ TEST_F(QmFinishSummarySurface, FailedContentRevisionLeavesTheTargetUntouchedAndC
 	EXPECT_EQ(m_Content.m_Type, m_Snapshot.m_Category);
 	EXPECT_TRUE(m_Content.m_Completion.starts_with(m_Snapshot.m_Category));
 	EXPECT_EQ(m_Device.m_CompositeCalls, 2);
+}
+
+TEST_F(QmFinishSummarySurface, ClosingAfterDeviceResetRedrawsWithoutDestroyingReusedTarget)
+{
+	m_Snapshot.m_Id = 1;
+	m_Snapshot.m_Category = "Novice";
+	ASSERT_TRUE(Render(0.0f));
+	Render(0.0f, true);
+	EXPECT_EQ(m_Device.m_BeginCalls, 1);
+	EXPECT_EQ(m_Device.m_CompositeCalls, 2);
+	++m_Device.m_Generation;
+	ASSERT_TRUE(Render(0.0f, true));
+	EXPECT_EQ(m_Device.m_BeginCalls, 2);
+	EXPECT_EQ(m_Device.m_EndCalls, 2);
+	EXPECT_EQ(m_Device.m_CompositeCalls, 3);
+	EXPECT_EQ(m_Device.m_DestroyCalls, 0);
+	m_Surface.Reset(m_Device);
+	EXPECT_EQ(m_Device.m_DestroyCalls, 1);
 }
 
 TEST_F(QmFinishSummarySurface, MaximumPointsRemainInRangeAfterPresentation)

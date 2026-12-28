@@ -3,9 +3,11 @@
 
 #include "QmFinishSummary.h"
 
-#include <engine/graphics.h>
+#include <engine/gfx/material_filter.h>
 
 #include <game/client/components/qmclient/hud_island_glow.h>
+
+#include <optional>
 
 namespace qm_finish_summary
 {
@@ -30,11 +32,8 @@ namespace qm_finish_summary
 
 	class CSurface
 	{
-		IGraphics::CRenderTargetHandle m_Target;
-		uint64_t m_GraphicsVersion = 0;
-		uint64_t m_RenderedId = 0;
-		int m_Width = 0;
-		int m_Height = 0;
+		material::CFilterTarget m_Target;
+		std::optional<uint64_t> m_RenderedId;
 
 	public:
 		CSurface() = default;

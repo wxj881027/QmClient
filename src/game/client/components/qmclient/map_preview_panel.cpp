@@ -5,6 +5,7 @@
 #include <engine/client/client.h>
 #include <engine/client/map_download_resolver.h>
 #include <engine/gfx/image_loader.h>
+#include <engine/gfx/material_filter.h>
 #include <engine/http.h>
 #include <engine/shared/config.h>
 #include <engine/storage.h>
@@ -207,73 +208,63 @@ namespace
 		IGraphics *pGraphics = pUi->Graphics();
 		if(g_Config.m_QmGaussianBlur && pGraphics->IsRenderTargetGaussianBlurSupported())
 		{
-			const uint32_t ResetVersion = pGraphics->GraphicsResourcesResetVersion();
-			const int BlurWidth = UiGaussianBlurTargetDimension(pGraphics->ScreenWidth());
-			const int BlurHeight = UiGaussianBlurTargetDimension(pGraphics->ScreenHeight());
-			if(BlurWidth <= 0 || BlurHeight <= 0)
+			const ivec2 Size(UiGaussianBlurTargetDimension(pGraphics->ScreenWidth()), UiGaussianBlurTargetDimension(pGraphics->ScreenHeight()));
+			if(Size.x <= 0 || Size.y <= 0)
 				return;
-			if(Renderer.m_HintBlurResetVersion != ResetVersion)
-			{
-				// 旧图形代的句柄已失效，只清身份，不向新设备发删除。
-				Renderer.m_HintBlurTarget.Invalidate();
-				Renderer.m_HintBlurResetVersion = ResetVersion;
-				Renderer.m_HintBlurWidth = 0;
-				Renderer.m_HintBlurHeight = 0;
-				Renderer.m_HintBlurSerial = 0;
-				Renderer.m_aHintBlurMap[0] = '\0';
-			}
-			const bool CacheSized = Renderer.m_HintBlurTarget.IsValid() && Renderer.m_HintBlurWidth == BlurWidth && Renderer.m_HintBlurHeight == BlurHeight;
-			const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
-			bool CacheUsable = CacheSized && Renderer.m_HintBlurMode == BlurMode && str_comp(Renderer.m_aHintBlurMap, Entry.m_aMapName) == 0;
+			const auto Blur = CBackdropGraph::Parameters(g_Config.m_QmBlurMode, g_Config.m_QmBlurLevels, true);
+			const int Levels = IGraphics::UsesDualKawasePyramid(Blur.m_Mode) ? Blur.m_Levels : 0;
+			auto Target = Renderer.m_HintBlurTarget.Get(*pGraphics);
+			const bool CacheSized = Target.IsValid() && Renderer.m_HintBlurTarget.Extent() == Size;
+			bool CacheUsable = CacheSized && Renderer.m_HintBlurMode == Blur.m_Mode && Renderer.m_HintBlurLevels == Levels &&
+					   str_comp(Renderer.m_aHintBlurMap, Entry.m_aMapName) == 0;
 			const bool CacheFresh = CacheUsable && Renderer.m_HintBlurSerial == Entry.m_RenderSerial;
 			if(!CacheFresh && (!CameraMoving || !CacheUsable))
 			{
-				if(pUi->PrepareGaussianBlurFromTarget(Entry.m_RenderTarget) && pUi->GaussianBlurTargetReady())
+				// 显式来源只在本段绘制中有效，申请缓存或提交绘制失败也不能留给后续 UI。
+				struct SResetSource
 				{
-					if(!CacheSized)
+					CUi &m_Ui;
+					~SResetSource() { m_Ui.ResetGaussianBlurFromTarget(); }
+				} ResetSource{*pUi};
+				try
+				{
+					if(pUi->PrepareGaussianBlurFromTarget(Entry.m_RenderTarget) && pUi->GaussianBlurTargetReady())
 					{
-						if(Renderer.m_HintBlurTarget.IsValid())
-							pGraphics->DestroyRenderTarget(&Renderer.m_HintBlurTarget);
-						Renderer.m_HintBlurTarget = pGraphics->CreateRenderTarget(BlurWidth, BlurHeight);
-						Renderer.m_HintBlurWidth = Renderer.m_HintBlurTarget.IsValid() ? BlurWidth : 0;
-						Renderer.m_HintBlurHeight = Renderer.m_HintBlurTarget.IsValid() ? BlurHeight : 0;
-					}
-					if(Renderer.m_HintBlurTarget.IsValid())
-					{
-						pUi->FlushQuadBatch();
-						bool Copied = false;
-						try
+						if(!CacheSized)
 						{
+							// 同编号的新目标尚无内容，Begin 失败后也必须重试。
+							Renderer.m_aHintBlurMap[0] = '\0';
+							Target = Renderer.m_HintBlurTarget.Ensure(*pGraphics, Size);
+						}
+						if(Target.IsValid())
+						{
+							pUi->FlushQuadBatch();
 							CQmMapPreviewDrawScope CopyScope(*pUi);
-							if(CopyScope.BeginRenderTarget(Renderer.m_HintBlurTarget, ui_token::color::COLOR_TRANSPARENT))
+							if(CopyScope.BeginRenderTarget(Target, ui_token::color::COLOR_TRANSPARENT))
 							{
 								CacheUsable = false;
 								Renderer.m_aHintBlurMap[0] = '\0';
-								pGraphics->MapScreen(0.0f, 0.0f, (float)BlurWidth, (float)BlurHeight);
-								IGraphics::SRenderTargetDrawParams CopyParams;
-								CopyParams.m_W = (float)BlurWidth;
-								CopyParams.m_H = (float)BlurHeight;
-								pGraphics->DrawRenderTarget(pUi->GaussianBlurTarget(), CopyParams);
+								pGraphics->MapScreen(0.0f, 0.0f, (float)Size.x, (float)Size.y);
+								IGraphics::SRenderTargetDrawParams Copy;
+								Copy.m_W = (float)Size.x;
+								Copy.m_H = (float)Size.y;
+								pGraphics->DrawRenderTarget(pUi->GaussianBlurTarget(), Copy);
 								CopyScope.EndRenderTarget();
-								Copied = true;
+								Renderer.m_HintBlurMode = Blur.m_Mode;
+								Renderer.m_HintBlurLevels = Levels;
+								Renderer.m_HintBlurSerial = Entry.m_RenderSerial;
+								str_copy(Renderer.m_aHintBlurMap, Entry.m_aMapName);
+								CacheUsable = true;
 							}
-						}
-						catch(const std::bad_alloc &)
-						{
-						}
-						catch(const std::length_error &)
-						{
-						}
-						if(Copied)
-						{
-							CacheUsable = true;
-							Renderer.m_HintBlurMode = BlurMode;
-							Renderer.m_HintBlurSerial = Entry.m_RenderSerial;
-							str_copy(Renderer.m_aHintBlurMap, Entry.m_aMapName);
 						}
 					}
 				}
-				pUi->ResetGaussianBlurFromTarget();
+				catch(const std::bad_alloc &)
+				{
+				}
+				catch(const std::length_error &)
+				{
+				}
 			}
 
 			if(CacheUsable)
@@ -297,7 +288,7 @@ namespace
 					Params.SetTextureCoordinates(U(Hint.x), 1.0f - V(Hint.y + Hint.h), U(Hint.x + Hint.w), 1.0f - V(Hint.y));
 				try
 				{
-					pGraphics->DrawRenderTarget(Renderer.m_HintBlurTarget, Params);
+					pGraphics->DrawRenderTarget(Target, Params);
 				}
 				catch(const std::bad_alloc &)
 				{
@@ -307,6 +298,8 @@ namespace
 				}
 			}
 		}
+		else if(Renderer.m_HintBlurTarget.Allocated())
+			Renderer.ReleaseHintBlur();
 
 		DrawRoundedSurface(pUi, Hint, ui_token::color::SURFACE_ELEVATED.WithAlpha(ui_token::map_preview::HINT_SURFACE_ALPHA), ColorRGBA(), Hint.h * 0.5f);
 		SLabelProperties HintProps;
@@ -518,22 +511,36 @@ namespace
 		IGraphics *m_pGraphics = nullptr;
 		// 左下提示模糊的独立副本：共享模糊目标每帧会被其它 UI 复用，
 		// 不能跨帧直接引用；只在一张地图静止且重绘后拷贝一次。
-		IGraphics::CRenderTargetHandle m_HintBlurTarget;
-		int m_HintBlurWidth = 0;
-		int m_HintBlurHeight = 0;
-		int m_HintBlurMode = -1;
+		material::CFilterTarget m_HintBlurTarget;
+		IGraphics::EBlurMode m_HintBlurMode = IGraphics::EBlurMode::GAUSSIAN;
+		int m_HintBlurLevels = 0;
 		uint64_t m_RenderSerial = 0;
 		uint64_t m_HintBlurSerial = 0;
-		uint32_t m_HintBlurResetVersion = 0;
 		char m_aHintBlurMap[MAX_MAP_LENGTH] = {};
 
-		// 终态析构不碰图形设备；图形存活期间的替换 / Shutdown 显式释放。
-		void ReleaseHintBlur()
+		// 终态析构不碰图形设备；图形存活期间的替换和关闭分别归还提示层与地图资源。
+		bool ReleaseHintBlur()
 		{
-			if(m_pGraphics != nullptr && m_HintBlurTarget.IsValid() && m_HintBlurResetVersion == m_pGraphics->GraphicsResourcesResetVersion())
-				m_pGraphics->DestroyRenderTarget(&m_HintBlurTarget);
-			else
-				m_HintBlurTarget.Invalidate();
+			try
+			{
+				m_HintBlurTarget.Release(m_pGraphics);
+				m_aHintBlurMap[0] = '\0';
+				return true;
+			}
+			catch(const std::bad_alloc &)
+			{
+				return false;
+			}
+			catch(const std::length_error &)
+			{
+				return false;
+			}
+		}
+
+		bool Clear()
+		{
+			const bool HintReleased = ReleaseHintBlur();
+			return m_pCache->Clear() && HintReleased;
 		}
 	};
 
@@ -792,13 +799,11 @@ void CQmMapPreviewPanel::Init(CGameClient *pGameClient)
 		pRenderer->m_pCache = std::make_unique<CQmMapPreviewCache>(pGameClient->Graphics());
 		// 候选全部备齐后才回收原包；删除失败的包仍占着 owner，不能被候选覆盖。
 		auto *pPrevious = static_cast<SRenderer *>(m_pRenderState);
-		if(pPrevious != nullptr && !pPrevious->m_pCache->Clear())
+		if(pPrevious != nullptr && !pPrevious->Clear())
 		{
 			m_pfnDrawCanvas = nullptr;
 			return;
 		}
-		if(pPrevious != nullptr)
-			pPrevious->ReleaseHintBlur();
 		if(m_pfnDestroyRenderState != nullptr)
 			m_pfnDestroyRenderState(m_pRenderState);
 		m_pGameClient = pGameClient;
@@ -823,10 +828,8 @@ void CQmMapPreviewPanel::Shutdown()
 	m_pInitRetryGameClient = nullptr;
 	m_pfnRetryInit = nullptr;
 	auto *pRenderer = static_cast<SRenderer *>(m_pRenderState);
-	if(pRenderer != nullptr && !pRenderer->m_pCache->Clear())
+	if(pRenderer != nullptr && !pRenderer->Clear())
 		return;
-	if(pRenderer != nullptr)
-		pRenderer->ReleaseHintBlur();
 	if(m_pfnDestroyRenderState != nullptr)
 		m_pfnDestroyRenderState(m_pRenderState);
 	m_pRenderState = nullptr;

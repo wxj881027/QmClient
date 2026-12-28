@@ -1180,16 +1180,6 @@ void CHud::OnInit()
 	Graphics()->QuadContainerUpload(m_HudQuadContainerIndex);
 }
 
-void CHud::DestroyDummyMiniViewRenderTarget()
-{
-	if(m_DummyMiniViewGraphicsVersion == Graphics()->GraphicsResourcesResetVersion())
-		Graphics()->DestroyRenderTarget(&m_DummyMiniViewRenderTarget);
-	else
-		m_DummyMiniViewRenderTarget.Invalidate();
-	m_DummyMiniViewRenderTargetWidth = 0;
-	m_DummyMiniViewRenderTargetHeight = 0;
-}
-
 IGraphics::CRenderTargetHandle CHud::MediaIslandBlurBackdrop()
 {
 	if(!QmHudMediaIslandShouldPrepareBackdropBlur(g_Config.m_QmHudIslandBgOpacity, g_Config.m_QmGaussianBlur != 0) || !Graphics()->HasMediaIslandSdf())
@@ -1204,7 +1194,7 @@ IGraphics::CRenderTargetHandle CHud::MediaIslandBlurBackdrop()
 void CHud::OnRelease()
 {
 	m_FinishSummarySurface.Reset(*Graphics());
-	DestroyDummyMiniViewRenderTarget();
+	m_DummyMiniViewRenderTarget.Release(Graphics());
 	m_MediaIslandFrameCache.Reset();
 }
 
@@ -1916,22 +1906,14 @@ void CHud::RenderDummyMiniMap()
 	const auto Backend = Graphics()->GetDetectedContextVersion(BackendMajor, BackendMinor, BackendPatch, pBackendName) ?
 				     QmDummyMiniViewLayout::ResolveBackend(pBackendName) :
 				     QmDummyMiniViewLayout::EBackend::UNKNOWN;
-	if(m_DummyMiniViewGraphicsVersion != Graphics()->GraphicsResourcesResetVersion())
-	{
-		// 图形重建已经释放旧 GPU 资源，旧 ID 不能再提交销毁命令。
-		m_DummyMiniViewRenderTarget.Invalidate();
-		m_DummyMiniViewRenderTargetWidth = 0;
-		m_DummyMiniViewRenderTargetHeight = 0;
-		m_DummyMiniViewGraphicsVersion = Graphics()->GraphicsResourcesResetVersion();
-	}
 	float MiniX = 0.0f;
 	float MiniY = 0.0f;
 	float MiniW = 0.0f;
 	float MiniH = 0.0f;
 	if(!GetDummyMiniMapRect(MiniX, MiniY, MiniW, MiniH))
 	{
-		if(m_DummyMiniViewRenderTarget.IsValid() && !g_Config.m_QmDummyMiniView)
-			DestroyDummyMiniViewRenderTarget();
+		if(m_DummyMiniViewRenderTarget.Allocated() && !g_Config.m_QmDummyMiniView)
+			m_DummyMiniViewRenderTarget.Release(Graphics());
 		return;
 	}
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::DummyMiniMap, {MiniX, MiniY, MiniW, MiniH}, true, false);
@@ -1952,7 +1934,7 @@ void CHud::RenderDummyMiniMap()
 	SHudDummyMiniViewState ViewState = BuildHudDummyMiniViewState(*GameClient(), *Client(), GameClient()->m_HudEditor.IsActive(), DummyClientId, MiniViewClientId);
 	if(!Graphics()->IsRenderTargetSupported())
 	{
-		DestroyDummyMiniViewRenderTarget();
+		m_DummyMiniViewRenderTarget.Release(Graphics());
 		ViewState.m_HasSignal = false;
 		str_copy(ViewState.m_aPlaceholderSubtitle, Localize("Graphics backend does not support dummy mini view"));
 	}
@@ -1990,30 +1972,20 @@ void CHud::RenderDummyMiniMap()
 			{SavedX0, SavedY0, SavedX1 - SavedX0, SavedY1 - SavedY0}, ScreenW, ScreenH);
 		const int ViewW = Viewport.IsVisible() ? std::max(1, (int)std::round(Frame.m_Content.w * ScreenW / (SavedX1 - SavedX0))) : 0;
 		const int ViewH = Viewport.IsVisible() ? std::max(1, (int)std::round(Frame.m_Content.h * ScreenH / (SavedY1 - SavedY0))) : 0;
-		const auto TargetSize = ResolveQmDummyMiniViewTargetSize(ViewW, ViewH,
-			m_DummyMiniViewRenderTargetWidth, m_DummyMiniViewRenderTargetHeight, ScreenW, ScreenH);
+		const ivec2 Capacity = m_DummyMiniViewRenderTarget.Get(*Graphics()).IsValid() ? m_DummyMiniViewRenderTarget.Extent() : ivec2(0, 0);
+		const auto TargetSize = ResolveQmDummyMiniViewTargetSize(ViewW, ViewH, Capacity.x, Capacity.y, ScreenW, ScreenH);
 		if(TargetSize.m_W > 0 && TargetSize.m_H > 0)
 		{
 			const ColorRGBA MiniClearColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClOverlayEntities ? g_Config.m_ClBackgroundEntitiesColor : g_Config.m_ClBackgroundColor));
-			const bool TargetSizeChanged = TargetSize.m_W != m_DummyMiniViewRenderTargetWidth || TargetSize.m_H != m_DummyMiniViewRenderTargetHeight;
-			if(TargetSizeChanged || !m_DummyMiniViewRenderTarget.IsValid())
-			{
-				DestroyDummyMiniViewRenderTarget();
-				m_DummyMiniViewRenderTarget = Graphics()->CreateRenderTarget(TargetSize.m_W, TargetSize.m_H);
-				if(m_DummyMiniViewRenderTarget.IsValid())
-				{
-					m_DummyMiniViewRenderTargetWidth = TargetSize.m_W;
-					m_DummyMiniViewRenderTargetHeight = TargetSize.m_H;
-				}
-			}
-			const bool RenderingMiniView = m_DummyMiniViewRenderTarget.IsValid() && Graphics()->BeginRenderTarget(m_DummyMiniViewRenderTarget, MiniClearColor);
-			if(!RenderingMiniView)
+			const auto Target = m_DummyMiniViewRenderTarget.Ensure(*Graphics(), ivec2(TargetSize.m_W, TargetSize.m_H));
+			const CScreenRect Screen{vec2(SavedX0, SavedY0), vec2(SavedX1, SavedY1)};
+			material::CFilterPass Pass(*Graphics(), Target, MiniClearColor, Screen);
+			if(!Pass.Active())
 			{
 				ViewState.m_HasSignal = false;
 				str_copy(ViewState.m_aPlaceholderSubtitle, Localize("Dummy mini view rendering unavailable"));
 			}
-
-			if(RenderingMiniView)
+			else
 			{
 				Graphics()->MapScreen(0.0f, 0.0f, 100.0f, 100.0f);
 				Graphics()->DrawRect(0.0f, 0.0f, 100.0f, 100.0f, MiniClearColor, IGraphics::CORNER_NONE, 0.0f);
@@ -2023,8 +1995,7 @@ void CHud::RenderDummyMiniMap()
 				bool HasSnapshotSignal = false;
 				if(!TryGetDummyMiniViewTargetPos(*GameClient(), *Client(), MiniViewClientId, MiniPos, &HasSnapshotSignal))
 				{
-					Graphics()->EndRenderTarget();
-					Graphics()->MapScreen(SavedX0, SavedY0, SavedX1, SavedY1);
+					Pass.End();
 					// 目标位置失效时也要把边框补完，否则只剩底层画布色。
 					DrawHudDummyMiniViewFrameBezel(Graphics(), Frame, HudEditorScope.m_Corners, ScreenPixelSize, MiniViewAccent);
 					GameClient()->m_HudEditor.EndTransform(HudEditorScope);
@@ -2042,8 +2013,11 @@ void CHud::RenderDummyMiniMap()
 					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, MiniPos);
 				}
 
-				Graphics()->EndRenderTarget();
-				Graphics()->MapScreen(SavedX0, SavedY0, SavedX1, SavedY1);
+				if(!Pass.End())
+				{
+					GameClient()->m_HudEditor.EndTransform(HudEditorScope);
+					return;
+				}
 
 				IGraphics::SRenderTargetDrawParams DrawParams;
 				DrawParams.m_X = Frame.m_Content.x;
@@ -2058,7 +2032,7 @@ void CHud::RenderDummyMiniMap()
 				DrawParams.m_Opaque = true;
 				if(Backend == QmDummyMiniViewLayout::EBackend::VULKAN)
 					DrawParams.SetTextureCoordinates(0.0f, 0.0f, 1.0f, 1.0f);
-				Graphics()->DrawRenderTarget(m_DummyMiniViewRenderTarget, DrawParams);
+				Graphics()->DrawRenderTarget(Target, DrawParams);
 			}
 		}
 	}
