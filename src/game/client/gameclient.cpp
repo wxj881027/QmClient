@@ -2517,6 +2517,7 @@ void CGameClient::OnReset()
 	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
 	{
 		m_Scene.ResetCharacter(Id);
+		m_NamePlates.ClearChatBubble(Id);
 		m_aClients[Id].Reset(m_aPositionTracks[Id]);
 	}
 	m_PreInputs.Reset();
@@ -5103,6 +5104,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		if(!m_Snap.m_apPlayerInfos[i] && m_aClients[i].m_Active)
 		{
 			m_Scene.ResetCharacter(i);
+			m_NamePlates.ClearChatBubble(i);
 			m_aClients[i].Reset(m_aPositionTracks[i]);
 			m_SmoothedPlayers.reset(i);
 			m_PreInputs.ResetClient(i);
@@ -7144,12 +7146,6 @@ void CGameClient::CClientData::Reset(CPositionTrack &Track)
 	ResetPredictionSamples(*this, Track, vec2(0, 0));
 	m_SpecCharPresent = false;
 	m_SpecChar = vec2(0.0f, 0.0f);
-
-	// Chat bubble
-	m_aChatBubbleText[0] = '\0';
-	m_ChatBubbleEmojiMessage = {};
-	m_ChatBubbleStartTick = 0;
-	m_ChatBubbleExpireTick = 0;
 
 	for(auto &Info : m_aSixup)
 		Info.Reset();

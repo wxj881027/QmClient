@@ -3109,11 +3109,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 		PreviousLine.m_ContentWidth = 0.0f;
 		BeginLinePresentation(PreviousLine.m_Presentation, PreviousLine.m_Time, true);
 
-		CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
-		str_copy(ClientData.m_aChatBubbleText, aChatBubbleText, sizeof(ClientData.m_aChatBubbleText));
-		ClientData.m_ChatBubbleEmojiMessage = EmojiMessage;
-		ClientData.m_ChatBubbleStartTick = Now;
-		ClientData.m_ChatBubbleExpireTick = Now + time_freq() * g_Config.m_QmChatBubbleDuration;
+		GameClient()->m_NamePlates.SetChatBubble(ClientId, aChatBubbleText, EmojiMessage, Now);
 		return;
 	}
 
@@ -3277,16 +3273,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 		}
 	}
 
-	// Set chat bubble for player
-	if(ClientId >= 0 && ClientId < MAX_CLIENTS)
-	{
-		CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
-		str_copy(ClientData.m_aChatBubbleText, aChatBubbleText, sizeof(ClientData.m_aChatBubbleText));
-		ClientData.m_ChatBubbleEmojiMessage = EmojiMessage;
-		const int64_t BubbleStartTick = time();
-		ClientData.m_ChatBubbleStartTick = BubbleStartTick;
-		ClientData.m_ChatBubbleExpireTick = BubbleStartTick + time_freq() * g_Config.m_QmChatBubbleDuration;
-	}
+	GameClient()->m_NamePlates.SetChatBubble(ClientId, aChatBubbleText, EmojiMessage, time());
 
 	// 纯表情消息跳过翻译，混合消息保留双语正文。
 	if(!CurrentLine.m_EmojiMessage.m_OnlyEmoji)

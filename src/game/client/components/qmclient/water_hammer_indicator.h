@@ -11,15 +11,10 @@
 
 #include <game/client/component.h>
 
-#include <array>
-
 // 冻结时读取本机角色的输入，其他玩家的按键状态取同队 sv_preinput。
 class CQmWaterHammerIndicator : public CComponent
 {
-	std::array<SQmWaterHammerInputState, MAX_CLIENTS> m_aInputs;
-
-	bool CanUseRemoteInput(int ClientId) const;
-	SQmWaterHeldState MarkedInputs(int ClientId) const;
+	CQmWaterInputs m_Inputs;
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
@@ -28,8 +23,7 @@ public:
 
 	void OnPreInput(const CNetMsg_Sv_PreInput &Message);
 	bool IsInPenaltyArea(vec2 Position) const;
-	SQmWaterHeldState VisibleIcons(int ClientId) const;
-	SQmWaterDirectionState DirectionInputs(int ClientId) const;
+	SQmWaterNameplateInputs NameplateInputs(int ClientId, bool ShowDirection, bool PlayerLocal) const;
 	std::optional<ColorRGBA> HighlightColor(int ClientId) const;
 };
 

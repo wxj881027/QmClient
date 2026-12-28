@@ -7,12 +7,61 @@
 
 #include <base/str.h>
 
+#include <game/gamecore.h>
+
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <new>
 #include <stdexcept>
 #include <utility>
+
+// 消息从聊天入口直接发布，候选集同时保留输入预览和淡出中的气泡。
+// 只在动画确实结束时休眠，绘制失败或角色暂时不可见时仍能重试。
+class CQmChatBubbleInbox
+{
+public:
+	struct SMessage
+	{
+		char m_aText[256]{};
+		SQmChatEmojiMessage m_Emoji;
+		int64_t m_Start = 0;
+		int64_t m_Expire = 0;
+
+		bool Visible(int64_t Now) const { return m_aText[0] && Now < m_Expire; }
+	};
+
+	void Publish(int Id, const char *pText, const SQmChatEmojiMessage &Emoji, int64_t Start, int64_t Expire)
+	{
+		if(Id < 0 || Id >= MAX_CLIENTS)
+			return;
+		auto &Message = m_aMessages[Id];
+		str_copy(Message.m_aText, pText);
+		Message.m_Emoji = Emoji;
+		Message.m_Start = Start;
+		Message.m_Expire = Expire;
+		m_Candidates.insert(Id);
+	}
+
+	void Clear(int Id)
+	{
+		if(Id >= 0 && Id < MAX_CLIENTS)
+		{
+			m_aMessages[Id] = {};
+			m_Candidates.erase(Id);
+		}
+	}
+
+	void Preview(int Id) { m_Candidates.insert(Id); }
+	void Sleep(int Id) { m_Candidates.erase(Id); }
+	const CClientIdSet &Candidates() const { return m_Candidates; }
+	const SMessage &Message(int Id) const { return m_aMessages[Id]; }
+
+private:
+	std::array<SMessage, MAX_CLIENTS> m_aMessages;
+	CClientIdSet m_Candidates;
+};
 
 struct SQmChatBubbleMetadata
 {
@@ -43,6 +92,7 @@ class CQmChatBubbleState : public SQmChatBubbleMetadata
 
 public:
 	STextContainerIndex m_TextContainerIndex;
+	bool NeedsReset() const { return m_AnimationNeedsReset || HasTextResources(); }
 	bool HasTextResources() const { return m_TextContainerIndex.m_Index >= 0 || m_Build.HasPendingCleanup(); }
 
 	template<typename TText>
@@ -78,7 +128,7 @@ public:
 	template<typename TText, typename TClear>
 	void ResetForReuse(TText &Text, TClear &&Clear)
 	{
-		if(!m_AnimationNeedsReset && !HasTextResources())
+		if(!NeedsReset())
 			return;
 		Reset(Text);
 		if(m_AnimationNeedsReset)

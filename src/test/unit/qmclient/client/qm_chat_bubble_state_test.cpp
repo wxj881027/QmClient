@@ -249,3 +249,44 @@ TEST(QmChatBubbleFrame, AdmissionAndDrawingMarkerDoNotAllocate)
 	EXPECT_TRUE(Completed);
 	EXPECT_FALSE(Triggered);
 }
+
+TEST(QmChatBubbleInbox, PublishesOwnedMessagesAndKeepsFadeUntilSleep)
+{
+	CQmChatBubbleInbox Inbox;
+	EXPECT_TRUE(Inbox.Candidates().empty());
+	char aText[] = ":ax";
+	Inbox.Publish(7, aText, QmDescribeChatEmojis(aText), 10, 30);
+	aText[1] = 'z';
+	EXPECT_STREQ(Inbox.Message(7).m_aText, ":ax");
+	EXPECT_EQ(Inbox.Message(7).m_Emoji.m_Single, EQmChatEmoji::LOVE);
+	EXPECT_TRUE(Inbox.Message(7).Visible(29));
+	EXPECT_FALSE(Inbox.Message(7).Visible(30));
+	EXPECT_TRUE(Inbox.Candidates().contains(7));
+	Inbox.Sleep(7);
+	EXPECT_TRUE(Inbox.Candidates().empty());
+	Inbox.Publish(7, "again", {}, 31, 80);
+	EXPECT_TRUE(Inbox.Candidates().contains(7));
+	EXPECT_EQ(Inbox.Message(7).m_Start, 31);
+}
+
+TEST(QmChatBubbleInbox, TypingAndSlotReusePreserveIdOrderAndDoNotResurrectMessages)
+{
+	CQmChatBubbleInbox Inbox;
+	Inbox.Publish(-1, "server", {}, 1, 20);
+	Inbox.Publish(MAX_CLIENTS, "invalid", {}, 1, 20);
+	Inbox.Preview(3);
+	Inbox.Publish(1, "first", {}, 1, 20);
+	Inbox.Preview(1);
+	int Count = 0;
+	for(int Id : Inbox.Candidates())
+	{
+		EXPECT_EQ(Id, Count == 0 ? 1 : 3);
+		Inbox.Sleep(Id);
+		++Count;
+	}
+	EXPECT_EQ(Count, 2);
+	Inbox.Clear(1);
+	Inbox.Preview(1);
+	EXPECT_FALSE(Inbox.Message(1).Visible(2));
+	EXPECT_EQ(Inbox.Message(1).m_Expire, 0);
+}

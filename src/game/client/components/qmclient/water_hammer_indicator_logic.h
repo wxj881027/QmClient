@@ -5,7 +5,9 @@
 
 #include <base/color.h>
 
+#include <engine/client.h>
 #include <engine/shared/config.h>
+#include <engine/shared/protocol.h>
 
 #include <generated/protocol.h>
 
@@ -13,6 +15,8 @@
 #include <game/gamecore.h>
 #include <game/mapitems.h>
 
+#include <array>
+#include <cstdint>
 #include <optional>
 
 enum class EQmWaterInputScope
@@ -105,12 +109,23 @@ struct SQmWaterDirectionState
 	bool m_Right = false;
 };
 
+struct SQmWaterNameplateInputs
+{
+	SQmWaterHeldState m_Icons;
+	SQmWaterDirectionState m_Direction;
+};
+
+inline SQmWaterDirectionState QmWaterSnapshotDirection(int Direction, int Jumped)
+{
+	return {Direction == -1, (Jumped & 1) != 0, Direction == 1};
+}
+
 // 冻结会清零角色快照中的移动输入，仅此时用收到的原始按键补全箭头。
 inline SQmWaterDirectionState QmResolveWaterDirection(const int FreezeEnd, const bool LiveFrozen, const int SnapshotDirection, const int SnapshotJumped, const SQmWaterHammerInputState &PreInput)
 {
 	if((FreezeEnd != 0 || LiveFrozen) && PreInput.m_Received)
 		return {PreInput.m_Direction == -1, PreInput.m_Jump != 0, PreInput.m_Direction == 1};
-	return {SnapshotDirection == -1, (SnapshotJumped & 1) != 0, SnapshotDirection == 1};
+	return QmWaterSnapshotDirection(SnapshotDirection, SnapshotJumped);
 }
 
 // 水域卡锤标记的纯判定逻辑，独立于客户端组件，便于单元测试。
@@ -137,19 +152,27 @@ inline bool QmSampleWaterHammerPenaltyArea(vec2 Position, F &&IsPenaltyAt)
 	return false;
 }
 
-inline bool QmIsWaterHammerPenaltyAt(const CCollision &Collision, vec2 Sample)
+template<typename TCollision>
+inline bool QmIsWaterHammerPenaltyArea(const TCollision &Collision, vec2 Position)
 {
-	const int MapIndex = Collision.GetPureMapIndex(Sample);
-	return QmIsWaterHammerPenaltyTile(Collision.GetTileIndex(MapIndex)) ||
-	       QmIsWaterHammerPenaltyTile(Collision.GetFrontTileIndex(MapIndex)) ||
-	       QmIsWaterHammerPenaltyTile(Collision.GetSwitchType(MapIndex)) ||
-	       Collision.HasQmAxiomQuadPenalty(Sample);
-}
-
-inline bool QmIsWaterHammerPenaltyArea(const CCollision &Collision, vec2 Position)
-{
-	return QmSampleWaterHammerPenaltyArea(Position, [&Collision](vec2 Sample) {
-		return QmIsWaterHammerPenaltyAt(Collision, Sample);
+	const bool CheckQuads = Collision.QmAxiomQuadCollisionEnabled();
+	int aChecked[5];
+	int Count = 0;
+	return QmSampleWaterHammerPenaltyArea(Position, [&](vec2 Sample) {
+		const int Index = Collision.GetPureMapIndex(Sample);
+		int i = 0;
+		while(i < Count && aChecked[i] != Index)
+			++i;
+		if(i == Count)
+		{
+			aChecked[Count++] = Index;
+			if(QmIsWaterHammerPenaltyTile(Collision.GetTileIndex(Index)) ||
+				QmIsWaterHammerPenaltyTile(Collision.GetFrontTileIndex(Index)) ||
+				QmIsWaterHammerPenaltyTile(Collision.GetSwitchType(Index)))
+				return true;
+		}
+		// 同一瓦片内的角点仍可能跨过动态四边形边界。
+		return CheckQuads && Collision.HasQmAxiomQuadPenalty(Sample);
 	});
 }
 
@@ -181,5 +204,132 @@ inline bool QmShouldMarkWaterHook(const int FreezeEnd, const bool LiveFrozen, co
 	const int Hook = pLocalInput ? pLocalInput->m_Hook : PreInput.m_Hook;
 	return (FreezeEnd != 0 || LiveFrozen) && Hook != 0;
 }
+
+// 预输入的最新按键与预测使用的逐 tick 历史用途不同。释放消息也要保留 tick，防止迟到的按下覆盖释放。
+class CQmWaterInputs
+{
+	static_assert(MAX_CLIENTS <= 256);
+	std::array<SQmWaterHammerInputState, MAX_CLIENTS> m_aInputs{};
+	std::array<uint8_t, MAX_CLIENTS> m_aOwners{};
+	int m_Count = 0;
+
+	template<typename TGame>
+	static bool Active(const TGame &Game, int Id)
+	{
+		const auto &Scene = Game.Scene();
+		return Scene.HasRelations() ? Scene.Active().Contains(Id) && Scene.Characters().Contains(Id) :
+					      Game.m_aClients[Id].m_Active && Game.m_Snap.m_aCharacters[Id].m_Active;
+	}
+
+	template<typename TGame>
+	static bool CanUseRemote(const TGame &Game, int Id, int Local)
+	{
+		if(Id == Local || Local < 0 || Local >= MAX_CLIENTS || !Active(Game, Id))
+			return false;
+		const auto &Scene = Game.Scene();
+		const bool LocalActive = Scene.HasRelations() ? Scene.Characters().Contains(Local) : Game.m_Snap.m_aCharacters[Local].m_Active;
+		// 预输入需要严格同队，不能用旁观视角、超级队伍或 solo 的透明度规则。
+		return LocalActive && !Game.m_aClients[Id].m_Spec && !Game.m_aClients[Local].m_Spec && Game.m_Teams.Team(Id) == Game.m_Teams.Team(Local);
+	}
+
+public:
+	void Reset()
+	{
+		for(int i = 0; i < m_Count; ++i)
+			m_aInputs[m_aOwners[i]] = {};
+		m_Count = 0;
+	}
+
+	void Update(const CNetMsg_Sv_PreInput &Message)
+	{
+		const int Id = Message.m_Owner;
+		if(Id < 0 || Id >= MAX_CLIENTS || Message.m_IntendedTick < 0)
+			return;
+		auto &Input = m_aInputs[Id];
+		if(!Input.m_Received)
+			m_aOwners[m_Count++] = static_cast<uint8_t>(Id);
+		Input.Update(Message);
+	}
+
+	template<typename TGame>
+	void OnSnapshot(const TGame &Game, bool Online)
+	{
+		if(!Online)
+		{
+			Reset();
+			return;
+		}
+		int Kept = 0;
+		for(int i = 0; i < m_Count; ++i)
+		{
+			const int Id = m_aOwners[i];
+			if(CanUseRemote(Game, Id, Game.m_Snap.m_LocalClientId))
+				m_aOwners[Kept++] = static_cast<uint8_t>(Id);
+			else
+				m_aInputs[Id] = {};
+		}
+		m_Count = Kept;
+	}
+
+	template<typename TGame, typename TClient>
+	SQmWaterNameplateInputs Read(const TGame &Game, const TClient &Client, const CConfig &Config, int Id,
+		SQmWaterHeldState Requested, bool ShowDirection, bool PlayerLocal) const
+	{
+		SQmWaterNameplateInputs Result;
+		const bool Mark = Requested.m_Hammer || Requested.m_Hook;
+		if(Id < 0 || Id >= MAX_CLIENTS || (!Mark && !ShowDirection))
+			return Result;
+
+		const auto State = Client.State();
+		const int Dummy = Config.m_ClDummy;
+		const int Local = Game.m_Snap.m_LocalClientId;
+		const bool OtherSlot = Id == Game.m_aLocalIds[!Dummy];
+		const bool Controls = ShowDirection && State != IClient::STATE_DEMOPLAYBACK && (OtherSlot || PlayerLocal);
+		const bool SnapshotDirection = ShowDirection && !Controls;
+		if(Controls)
+		{
+			// 箭头取实际控制槽，卡锤/卡钩取下方保留的分身或自动锤输入，两者不能互换。
+			const auto &Input = Game.m_Controls.m_aInputData[OtherSlot ? !Dummy : Dummy];
+			Result.m_Direction = {Input.m_Direction == -1, Input.m_Jump == 1, Input.m_Direction == 1};
+		}
+		else if(ShowDirection)
+		{
+			const auto &Cur = Game.m_Snap.m_aCharacters[Id].m_Cur;
+			Result.m_Direction = QmWaterSnapshotDirection(Cur.m_Direction, Cur.m_Jumped);
+		}
+
+		if(State != IClient::STATE_ONLINE || Local < 0 || Local >= MAX_CLIENTS || (!Mark && !SnapshotDirection))
+			return Result;
+		const auto &Pre = m_aInputs[Id];
+		if(!Pre.m_Received && (!Mark || (Id != Local && !OtherSlot)))
+			return Result;
+
+		const auto &Player = Game.m_aClients[Id];
+		if(Player.m_FreezeEnd == 0 && !Player.m_LiveFrozen)
+			return Result;
+
+		const bool Own = Id == Local || (OtherSlot && Client.DummyConnected());
+		const bool ShowHeld = Mark && QmWaterInputScopeAllows(static_cast<EQmWaterInputScope>(Config.m_QmWaterInputScope), Own);
+		const bool Remote = Pre.m_Received && (SnapshotDirection || (ShowHeld && !Own)) && CanUseRemote(Game, Id, Local);
+		if(SnapshotDirection && Remote)
+		{
+			const auto &Cur = Game.m_Snap.m_aCharacters[Id].m_Cur;
+			Result.m_Direction = QmResolveWaterDirection(Player.m_FreezeEnd, Player.m_LiveFrozen, Cur.m_Direction, Cur.m_Jumped, Pre);
+		}
+		if(!ShowHeld || (Own ? !Active(Game, Id) || Player.m_Spec : !Remote))
+			return Result;
+
+		const CNetObj_PlayerInput *pLocalInput = nullptr;
+		if(Id == Local)
+			pLocalInput = &Game.m_Controls.m_aInputData[Dummy];
+		else if(Own)
+			pLocalInput = Config.m_ClDummyHammer ? &Game.m_HammerInput : &Game.m_DummyInput;
+		if(Requested.m_Hammer)
+			Result.m_Icons.m_Hammer = QmShouldMarkWaterHammer(Player.m_FreezeEnd, Player.m_LiveFrozen, Game.Scene().Character(Id).m_Cur.m_Weapon, Pre, pLocalInput);
+		if(Requested.m_Hook)
+			Result.m_Icons.m_Hook = QmShouldMarkWaterHook(Player.m_FreezeEnd, Player.m_LiveFrozen, Pre, pLocalInput);
+		return Result;
+	}
+};
 
 #endif // GAME_CLIENT_COMPONENTS_QMCLIENT_WATER_HAMMER_INDICATOR_LOGIC_H
