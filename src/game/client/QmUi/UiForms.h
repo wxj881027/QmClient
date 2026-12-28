@@ -159,6 +159,14 @@ namespace ui_widget
 	// 多选筛选胶囊：选中态由调用方传入，返回是否被点击。标签按控件宽度省略，不换行。
 	// FontSize 缺省取胶囊档，但调用点应传正文档：按钮文字与正文同号才是同一条排版逻辑。
 	bool FilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Selected, bool Enabled = true, float FontSize = ui_token::server_filter::CHIP_FONT_SIZE);
+	// 三态筛选胶囊：左键切换包含/未选，右键切换排除/未选。返回本次点击的键位，由调用点写回状态。
+	enum class ETriStateChipAction
+	{
+		NONE = 0,
+		PRIMARY = 1,
+		SECONDARY = 2,
+	};
+	ETriStateChipAction TriStateFilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Included, bool Excluded, bool Enabled = true, float FontSize = ui_token::server_filter::CHIP_FONT_SIZE);
 	void DrawScrollbarHandle(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, bool Enabled = true, const ColorRGBA *pColorInner = nullptr, const ColorRGBA *pHandleColorOverride = nullptr);
 
 	// 覆盖式滚动条几何（列表、聊天历史、控制台日志共用同一条算法）：

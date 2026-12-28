@@ -39,6 +39,8 @@
 #include <game/client/components/chat.h>
 #include <game/client/components/countryflags.h>
 #include <game/client/components/qmclient/browser_column_layout.h>
+#include <game/client/components/qmclient/browser_filter.h>
+#include <game/client/components/qmclient/browser_filter_presets.h>
 #include <game/client/components/qmclient/browser_friend_actions.h>
 #include <game/client/components/qmclient/browser_friend_ui_id.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
@@ -331,6 +333,27 @@ static const char *MapCategoryHintFromServer(const CServerInfo *pServer)
 		return nullptr;
 	const char *pCategory = QmMapVotes::MapBrowserCategoryKey(pServer->m_aName);
 	return pCategory != nullptr ? pCategory : QmMapVotes::MapBrowserCategoryKey(pServer->m_aCommunityType);
+}
+
+// 文本搜索/排除在客户端扩展匹配：游戏类型、社区类型、难度类别与星级。
+static int BrowserQuickSearchMatch(const CQmMapDifficultyCatalog &Catalog, const CServerInfo *pInfo, const char *pToken, bool Exact)
+{
+	if(pInfo == nullptr || pToken == nullptr || pToken[0] == '\0')
+		return 0;
+	QmServerFilter::STextToken Token;
+	Token.m_Text.assign(pToken);
+	Token.m_Exact = Exact;
+	const char *pHint = MapCategoryHintFromServer(pInfo);
+	const CQmMapDifficultyCatalog::SEntry *pDifficulty = Catalog.FindForServer(*pInfo, pHint);
+	const char *pCategory = pDifficulty != nullptr ? pDifficulty->m_Category.c_str() : pHint;
+	const int Stars = pDifficulty != nullptr ? pDifficulty->m_Stars : -1;
+	const int Extra = QmServerFilter::MatchExtraFields(Token, pInfo->m_aGameType, pInfo->m_aCommunityType, pCategory, nullptr, Stars);
+	int QuickHit = 0;
+	if(Extra & QmServerFilter::EXTRA_GAMETYPE)
+		QuickHit |= IServerBrowser::QUICK_GAMETYPE;
+	if(Extra & (QmServerFilter::EXTRA_CATEGORY | QmServerFilter::EXTRA_STARS))
+		QuickHit |= IServerBrowser::QUICK_DIFFICULTY;
+	return QuickHit;
 }
 
 static bool IsClanMembersCategory(const char *pCategory)
@@ -722,6 +745,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserFavoriteOnly);
 	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserStarMask);
 	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserCategoryMask);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserStarExcludeMask);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserCategoryExcludeMask);
+	QmListContentSignatureAdd(FilterSignature, (uint64_t)g_Config.m_QmMapBrowserFilterExcludeMask);
 	QmListContentSignatureAddText(FilterSignature, g_Config.m_BrFilterString);
 	QmListContentSignatureAddText(FilterSignature, g_Config.m_BrExcludeString);
 	QmListContentSignatureAddText(FilterSignature, g_Config.m_BrFilterGametype);
@@ -754,6 +780,15 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				}
 				return Key;
 			};
+			// 搜索/排除扩展匹配依赖难度目录，回调由引擎 Filter 在主线程同步调用。
+			pServerBrowserImpl->m_QuickSearchMatchFunction = [this](const CServerInfo *pInfo, const char *pToken, bool Exact) {
+				return BrowserQuickSearchMatch(m_MapDifficultyCatalog, pInfo, pToken, Exact);
+			};
+			pServerBrowserImpl->m_QuickExcludeMatchFunction = [this](const CServerInfo *pInfo, const char *pToken, bool Exact) {
+				return BrowserQuickSearchMatch(m_MapDifficultyCatalog, pInfo, pToken, Exact) != 0;
+			};
+			if(g_Config.m_BrFilterString[0] || g_Config.m_BrExcludeString[0] || g_Config.m_BrFilterGametype[0])
+				pServerBrowserImpl->RequestResort();
 			if(ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
 				pServerBrowserImpl->RequestResort();
 		}
@@ -1363,7 +1398,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	Ui()->ClipDisable();
 
 	const int64_t Now = time_get();
-	const bool NeedDifficultyForList = g_Config.m_QmMapBrowserStarMask || g_Config.m_QmMapBrowserCategoryMask || ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY;
+	const bool NeedDifficultyForList = g_Config.m_QmMapBrowserStarMask || g_Config.m_QmMapBrowserCategoryMask ||
+					   g_Config.m_QmMapBrowserStarExcludeMask || g_Config.m_QmMapBrowserCategoryExcludeMask ||
+					   QmServerFilter::TextMayMatchDifficulty(g_Config.m_BrFilterString, g_Config.m_BrExcludeString) ||
+					   ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY;
 	bool CheckedRatings = Ui()->RenderOnly();
 	auto CheckRatings = [&](const CServerInfo &Server) {
 		if(!CheckedRatings && str_comp(Server.m_aCommunityId, IServerBrowser::COMMUNITY_DDNET) == 0)
@@ -1388,10 +1426,22 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	static int s_VisibleCategoryMask = -1;
 	static int s_VisibleFavoriteOnly = -1;
 	static int s_VisibleEmptyOnly = -1;
+	static uint64_t s_VisibleFilterState = ~0ull;
 	static int64_t s_VisibleRequestScanTime = 0;
 
 	const uint64_t VisibleRevision = ServerBrowser()->FriendListRevision();
 	const uint64_t CatalogRevision = m_MapDifficultyCatalog.Revision();
+	// 难度目录补查完成后，文本搜索里若含类别/星级 token，需要让引擎 Filter 重跑一次。
+	static uint64_t s_SearchHookCatalogRevision = ~0ull;
+	if(s_SearchHookCatalogRevision != CatalogRevision)
+	{
+		s_SearchHookCatalogRevision = CatalogRevision;
+		if(QmServerFilter::TextMayMatchDifficulty(g_Config.m_BrFilterString, g_Config.m_BrExcludeString))
+		{
+			if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
+				pServerBrowserImpl->RequestResort();
+		}
+	}
 	const bool FavoriteOnly = g_Config.m_QmMapBrowserFavoriteOnly != 0;
 	const std::set<std::string> &FavoriteMaps = GameClient()->m_QmMapLibrary.GetFavoriteMaps();
 	const int VisibleSortedCount = ServerBrowser()->NumSortedServers();
@@ -1404,8 +1454,20 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	const bool StaleCategoryMask = s_VisibleCategoryMask != g_Config.m_QmMapBrowserCategoryMask;
 	const bool StaleFavoriteOnly = s_VisibleFavoriteOnly != g_Config.m_QmMapBrowserFavoriteOnly;
 	const bool StaleEmptyOnly = s_VisibleEmptyOnly != g_Config.m_QmMapBrowserEmptyOnly;
+	// 排除掩码与布尔筛选包含态常驻在客户端二次过滤里；任一变化都要重建可见索引。
+	uint64_t ClientFilterState = QmListContentSignatureSeed();
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_QmMapBrowserStarExcludeMask);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_QmMapBrowserCategoryExcludeMask);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_QmMapBrowserFilterExcludeMask);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_BrFilterEmpty);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_BrFilterFull);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_BrFilterFriends);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_BrFilterPw);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_BrFilterLogin);
+	QmListContentSignatureAdd(ClientFilterState, (uint64_t)g_Config.m_BrFilterUnfinishedMap);
+	const bool StaleClientFilter = s_VisibleFilterState != ClientFilterState;
 	const bool RebuildVisible = StaleRevision || StaleCatalog || StaleFavorites || StaleCount || StaleStarMask ||
-				    StaleCategoryMask || StaleFavoriteOnly || StaleEmptyOnly;
+				    StaleCategoryMask || StaleFavoriteOnly || StaleEmptyOnly || StaleClientFilter;
 	// DDNet 和 Axiom 的失败请求需要再次触发补查；目录未变时仍按秒级
 	// 节奏补查，但不再顺带重建可见索引。
 	const bool RequestScan = RebuildVisible || (NeedDifficultyForList && Now - s_VisibleRequestScanTime >= time_freq());
@@ -1434,9 +1496,34 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				RequestDifficulty(*pServer);
 			if(!RebuildVisible)
 				continue;
+			// 布尔三态（含右键排除）在客户端统一求值；排除态对应的引擎开关已被清空，不会提前丢服。
+			QmServerFilter::SBoolFacts Facts;
+			Facts.m_aValue[QmServerFilter::BOOL_HAS_PLAYERS] = pServer->m_NumFilteredPlayers > 0;
+			Facts.m_aValue[QmServerFilter::BOOL_NOT_FULL] = ServerBrowser()->Players(*pServer) < ServerBrowser()->Max(*pServer);
+			Facts.m_aValue[QmServerFilter::BOOL_HAS_FRIENDS] = pServer->m_FriendState != IFriends::FRIEND_NO;
+			Facts.m_aValue[QmServerFilter::BOOL_NO_PASSWORD] = (pServer->m_Flags & SERVER_FLAG_PASSWORD) == 0;
+			Facts.m_aValue[QmServerFilter::BOOL_NO_LOGIN] = !pServer->m_RequiresLogin;
+			Facts.m_aValue[QmServerFilter::BOOL_EMPTY_ONLY] = pServer->m_NumFilteredPlayers == 0;
+			Facts.m_aValue[QmServerFilter::BOOL_UNFINISHED] = pServer->m_HasRank != CServerInfo::RANK_RANKED;
+			const bool aBoolIncluded[QmServerFilter::BOOL_COUNT] = {
+				g_Config.m_BrFilterEmpty != 0,
+				g_Config.m_BrFilterFull != 0,
+				g_Config.m_BrFilterFriends != 0,
+				g_Config.m_BrFilterPw != 0,
+				g_Config.m_BrFilterLogin != 0,
+				g_Config.m_QmMapBrowserEmptyOnly != 0,
+				g_Config.m_BrFilterUnfinishedMap != 0,
+			};
+			int aBoolStates[QmServerFilter::BOOL_COUNT];
+			for(int BoolIndex = 0; BoolIndex < QmServerFilter::BOOL_COUNT; ++BoolIndex)
+				aBoolStates[BoolIndex] = QmServerFilter::ResolveTriState(aBoolIncluded[BoolIndex], g_Config.m_QmMapBrowserFilterExcludeMask, BoolIndex);
+			if(!QmServerFilter::MatchesBoolFilters(aBoolStates, Facts))
+				continue;
 			// 目录条目给出权威类别；没有目录收录时退回服务器名/社区类型里解析出的类别。
 			const char *pCategory = pDifficulty != nullptr ? pDifficulty->m_Category.c_str() : MapCategoryHintFromServer(pServer);
-			if(QmMapVotes::MatchesFilter(Stars, pCategory, pServer->m_NumFilteredPlayers, g_Config.m_QmMapBrowserEmptyOnly != 0, g_Config.m_QmMapBrowserStarMask, g_Config.m_QmMapBrowserCategoryMask, FavoriteOnly, IsFavorite))
+			if(QmMapVotes::MatchesFilter(Stars, pCategory, pServer->m_NumFilteredPlayers, g_Config.m_QmMapBrowserEmptyOnly != 0,
+				   g_Config.m_QmMapBrowserStarMask, g_Config.m_QmMapBrowserCategoryMask, FavoriteOnly, IsFavorite,
+				   g_Config.m_QmMapBrowserStarExcludeMask, g_Config.m_QmMapBrowserCategoryExcludeMask))
 				s_vVisibleServerIndices.push_back(SortedIndex);
 		}
 		if(RebuildVisible)
@@ -1450,6 +1537,15 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			s_VisibleCategoryMask = g_Config.m_QmMapBrowserCategoryMask;
 			s_VisibleFavoriteOnly = g_Config.m_QmMapBrowserFavoriteOnly;
 			s_VisibleEmptyOnly = g_Config.m_QmMapBrowserEmptyOnly;
+			s_VisibleFilterState = ClientFilterState;
+			m_BrowserVisibleServerCount = (int)s_vVisibleServerIndices.size();
+			m_BrowserVisiblePlayerCount = 0;
+			for(int SortedIndex : s_vVisibleServerIndices)
+			{
+				const CServerInfo *pServer = ServerBrowser()->SortedGet(SortedIndex);
+				if(pServer != nullptr)
+					m_BrowserVisiblePlayerCount += pServer->m_NumFilteredPlayers;
+			}
 		}
 		s_VisibleRequestScanTime = Now;
 	}
@@ -1876,7 +1972,12 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					Props.m_EnableWidthCheck = false;
 					Props.m_pTooltipId = pUiElement->Rect(UI_ELEM_DIFFICULTY);
 					Props.m_pTooltipText = aTooltip;
+					const bool DifficultySearchHit = g_Config.m_BrFilterString[0] && (pItem->m_QuickSearchHit & IServerBrowser::QUICK_DIFFICULTY);
+					if(DifficultySearchHit)
+						SetRowTextColor(gs_HighlightedTextColor);
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, aDifficulty, FontSize, TEXTALIGN_ML, Props);
+					if(DifficultySearchHit)
+						SetRowTextColor(BrowserTextColor());
 					GameClient()->m_Tooltips.DoToolTipDelayed(pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, aTooltip);
 				}
 				else
@@ -2216,23 +2317,25 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 		str_format(aBufSearch, sizeof(aBufSearch), "%s:", Localize("Search"));
 		DoFieldLabel(Layout.m_SearchLabel, aBufSearch);
 
-		static CLineInput s_FilterInput(g_Config.m_BrFilterString, sizeof(g_Config.m_BrFilterString));
+		if(m_ServerBrowserSearchInput.GetString() == nullptr)
+			m_ServerBrowserSearchInput.SetBuffer(g_Config.m_BrFilterString, sizeof(g_Config.m_BrFilterString));
+		CLineInput &FilterInput = m_ServerBrowserSearchInput;
 		static char s_aTooltipText[64];
 		str_format(s_aTooltipText, sizeof(s_aTooltipText), "%s: \"solo; nameless tee; kobra 2\"", Localize("Example of usage"));
-		GameClient()->m_Tooltips.DoToolTip(&s_FilterInput, &QuickSearch, s_aTooltipText);
+		GameClient()->m_Tooltips.DoToolTip(&FilterInput, &QuickSearch, s_aTooltipText);
 		if(!Ui()->IsPopupOpen() && Input()->KeyPress(KEY_F) && Input()->ModifierIsPressed())
 		{
-			Ui()->SetActiveItem(&s_FilterInput);
-			s_FilterInput.SelectAll();
+			Ui()->SetActiveItem(&FilterInput);
+			FilterInput.SelectAll();
 		}
-		if(Ui()->ActiveItem() == &s_FilterInput)
+		if(Ui()->ActiveItem() == &FilterInput)
 			s_StatusScrollRegion.AddRect(QuickSearch, true);
 		const IUiContext ServerBrowserSearchCtx = SettingsUiContext("server_browser_search");
 		ui_widget::SInputFieldOptions SearchOptions;
 		SearchOptions.m_Mode = ui_widget::EInputFieldMode::SEARCH;
 		SearchOptions.m_Clearable = true;
 		SearchOptions.m_FontSize = 12.0f;
-		if(ui_widget::InputField(ServerBrowserSearchCtx, &s_FilterInput, QuickSearch, SearchOptions).m_Changed)
+		if(ui_widget::InputField(ServerBrowserSearchCtx, &FilterInput, QuickSearch, SearchOptions).m_Changed)
 			Client()->ServerBrowserUpdate();
 	}
 
@@ -2244,16 +2347,18 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 		str_format(aBufExclude, sizeof(aBufExclude), "%s:", Localize("Exclude"));
 		DoFieldLabel(Layout.m_ExcludeLabel, aBufExclude);
 
-		static CLineInput s_ExcludeInput(g_Config.m_BrExcludeString, sizeof(g_Config.m_BrExcludeString));
+		if(m_ServerBrowserExcludeInput.GetString() == nullptr)
+			m_ServerBrowserExcludeInput.SetBuffer(g_Config.m_BrExcludeString, sizeof(g_Config.m_BrExcludeString));
+		CLineInput &ExcludeInput = m_ServerBrowserExcludeInput;
 		static char s_aTooltipText[64];
 		str_format(s_aTooltipText, sizeof(s_aTooltipText), "%s: \"CHN; [A]\"", Localize("Example of usage"));
-		GameClient()->m_Tooltips.DoToolTip(&s_ExcludeInput, &QuickExclude, s_aTooltipText);
+		GameClient()->m_Tooltips.DoToolTip(&ExcludeInput, &QuickExclude, s_aTooltipText);
 		if(!Ui()->IsPopupOpen() && Input()->KeyPress(KEY_X) && Input()->ShiftIsPressed() && Input()->ModifierIsPressed())
 		{
-			Ui()->SetActiveItem(&s_ExcludeInput);
-			s_ExcludeInput.SelectAll();
+			Ui()->SetActiveItem(&ExcludeInput);
+			ExcludeInput.SelectAll();
 		}
-		if(Ui()->ActiveItem() == &s_ExcludeInput)
+		if(Ui()->ActiveItem() == &ExcludeInput)
 			s_StatusScrollRegion.AddRect(QuickExclude, true);
 		const IUiContext ServerBrowserExcludeCtx = SettingsUiContext("server_browser_exclude");
 		ui_widget::SInputFieldOptions ExcludeOptions;
@@ -2263,7 +2368,7 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 		ExcludeOptions.m_pPlaceholder = Localize("Exclude");
 		ExcludeOptions.m_pLeadingIcon = FONT_ICON_BAN;
 		ExcludeOptions.m_LeadingQmIcon = static_cast<int>(EQmIcon::BAN);
-		if(ui_widget::InputField(ServerBrowserExcludeCtx, &s_ExcludeInput, QuickExclude, ExcludeOptions).m_Changed)
+		if(ui_widget::InputField(ServerBrowserExcludeCtx, &ExcludeInput, QuickExclude, ExcludeOptions).m_Changed)
 			Client()->ServerBrowserUpdate();
 	}
 
@@ -2276,16 +2381,16 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 		Props.m_EllipsisAtEnd = true;
 
 		char aBuf[128];
-		if(ServerBrowser()->NumServers() != 1)
-			str_format(aBuf, sizeof(aBuf), Localize("%d of %d servers"), ServerBrowser()->NumSortedServers(), ServerBrowser()->NumServers());
+		if(m_BrowserVisibleServerCount != 1)
+			str_format(aBuf, sizeof(aBuf), Localize("%d of %d servers"), m_BrowserVisibleServerCount, ServerBrowser()->NumServers());
 		else
-			str_format(aBuf, sizeof(aBuf), Localize("%d of %d server"), ServerBrowser()->NumSortedServers(), ServerBrowser()->NumServers());
+			str_format(aBuf, sizeof(aBuf), Localize("%d of %d server"), m_BrowserVisibleServerCount, ServerBrowser()->NumServers());
 		Ui()->DoLabel(&ServersOnline, aBuf, 12.0f, TEXTALIGN_MR, Props);
 
-		if(ServerBrowser()->NumSortedPlayers() != 1)
-			str_format(aBuf, sizeof(aBuf), Localize("%d players"), ServerBrowser()->NumSortedPlayers());
+		if(m_BrowserVisiblePlayerCount != 1)
+			str_format(aBuf, sizeof(aBuf), Localize("%d players"), m_BrowserVisiblePlayerCount);
 		else
-			str_format(aBuf, sizeof(aBuf), Localize("%d player"), ServerBrowser()->NumSortedPlayers());
+			str_format(aBuf, sizeof(aBuf), Localize("%d player"), m_BrowserVisiblePlayerCount);
 		Ui()->DoLabel(&PlayersOnline, aBuf, 12.0f, TEXTALIGN_MR, Props);
 	}
 
@@ -2387,11 +2492,9 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 	const float RowHeight = 18.0f;
 	View.Margin(5.0f, &View);
 
-	CUIRect Button, ResetButton;
-	View.HSplitBottom(RowHeight, &View, &ResetButton);
-	View.HSplitBottom(3.0f, &View, nullptr);
-
-	// 长译文或较矮窗口通过整体滚动保留全部筛选项，重置按钮固定在底部。
+	// 预设栏纳入筛选滚动容器，位于顶部，随整体内容滚动。
+	CUIRect Button;
+	// 长译文或较矮窗口通过整体滚动保留全部筛选项。
 	static CScrollRegion s_FilterScrollRegion;
 	SQmScrollRequest ScrollRequest;
 	ScrollRequest.m_Profile = EQmScrollProfile::SETTINGS_GRID;
@@ -2402,6 +2505,7 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 	ApplyBrowserScrollbar(ScrollParams, ui_token::radius::CARD);
 	s_FilterScrollRegion.Begin(&View, &ScrollParams);
 	const float ContentTop = View.y;
+	RenderServerbrowserFilterPresets(View);
 	// 表单宽度直接取 Begin() 回写的 clip：轨道占位已经切走一档，这里再减就是双扣。
 	RenderServerbrowserFilterForm(View);
 
@@ -2495,42 +2599,28 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 
 	s_FilterScrollRegion.AddRect({View.x, ContentTop, View.w, std::max(0.0f, View.y - ContentTop)});
 	s_FilterScrollRegion.End();
+}
 
-	// 重置按钮和其他筛选按钮用同一套胶囊：同一个面板里不混两种按钮形态。
-	static unsigned char s_ResetFilterChipId = 0;
-	CUIRect ResetChip = ResetButton;
-	// 与表单内容同宽（View.w 仍是 Begin() 回写的 clip 宽）：右缘和 chip / 输入框右缘
-	// 对齐，不伸到轨道下面，也不在轨道消失时留下一段空边。
-	ResetChip.w = View.w;
-	// 与筛选 chip 同高：都是从正文档派生的标准控件高度。
-	ResetChip.h = ResolveSettingsControlHeight(ResolveSettingsContentMetrics(View.w).m_BodySize);
-	ResetChip.y += std::max(0.0f, (ResetButton.h - ResetChip.h) / 2.0f);
-	if(ui_widget::FilterChip(SettingsUiContext("server_browser_filter_reset"), &s_ResetFilterChipId, ResetChip, Localize("Reset filter"), false))
-	{
-		ResetServerbrowserFilters();
-	}
+void CMenus::SyncServerBrowserSearchInputs()
+{
+	if(m_ServerBrowserSearchInput.GetString() != nullptr)
+		m_ServerBrowserSearchInput.Set(g_Config.m_BrFilterString);
+	if(m_ServerBrowserExcludeInput.GetString() != nullptr)
+		m_ServerBrowserExcludeInput.Set(g_Config.m_BrExcludeString);
 }
 
 void CMenus::ResetServerbrowserFilters()
 {
-	g_Config.m_BrFilterString[0] = '\0';
-	g_Config.m_BrExcludeString[0] = '\0';
-	g_Config.m_BrFilterFull = 0;
-	g_Config.m_BrFilterEmpty = 0;
-	g_Config.m_BrFilterSpectators = 0;
-	g_Config.m_BrFilterFriends = 0;
+	// 重置到当前默认预设（默认可在预设栏中保存修改，初始为全空筛选）。
+	QmServerFilter::SServerBrowserFilterPreset DefaultPreset;
+	std::vector<QmServerFilter::SServerBrowserFilterPreset> vUserPresets;
+	QmServerFilter::DeserializePresets(g_Config.m_QmServerFilterPresets, DefaultPreset, vUserPresets);
+	QmServerFilter::ApplyToConfig(DefaultPreset, g_Config);
+	// 国家/模式页签与社区列表不属于预设快照，重置仍按旧行为清空。
 	g_Config.m_BrFilterCountry = 0;
 	g_Config.m_BrFilterCountryIndex = -1;
-	g_Config.m_BrFilterPw = 0;
-	g_Config.m_BrFilterGametype[0] = '\0';
-	g_Config.m_BrFilterGametypeStrict = 0;
-	g_Config.m_BrFilterConnectingPlayers = 1;
-	g_Config.m_BrFilterServerAddress[0] = '\0';
-	g_Config.m_BrFilterLogin = false; // TClient
-	g_Config.m_QmMapBrowserEmptyOnly = 0;
-	g_Config.m_QmMapBrowserFavoriteOnly = 0;
-	g_Config.m_QmMapBrowserStarMask = 0;
-	g_Config.m_QmMapBrowserCategoryMask = 0;
+	m_ServerFilterSelectedPreset = 0;
+	SyncServerBrowserSearchInputs();
 
 	if(g_Config.m_UiPage != PAGE_LAN)
 	{

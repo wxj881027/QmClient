@@ -151,6 +151,10 @@ MACRO_CONFIG_INT(QmMapBrowserEmptyOnly, qm_map_browser_empty_only, 0, 0, 1, CFGF
 MACRO_CONFIG_INT(QmMapBrowserFavoriteOnly, qm_map_browser_favorite_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show favorite maps only")
 MACRO_CONFIG_INT(QmMapBrowserStarMask, qm_map_browser_star_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star filter bitmask (bits 1-5)")
 MACRO_CONFIG_INT(QmMapBrowserCategoryMask, qm_map_browser_category_mask, 0, 0, 262143, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)")
+MACRO_CONFIG_INT(QmMapBrowserStarExcludeMask, qm_map_browser_star_exclude_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)")
+MACRO_CONFIG_INT(QmMapBrowserCategoryExcludeMask, qm_map_browser_category_exclude_mask, 0, 0, 262143, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)")
+MACRO_CONFIG_INT(QmMapBrowserFilterExcludeMask, qm_map_browser_filter_exclude_mask, 0, 0, 127, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser boolean filter exclude bitmask (see browser_filter.h)")
+MACRO_CONFIG_STR(QmServerFilterPresets, qm_server_filter_presets, 8192, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Server browser filter presets (JSON)")
 // 留空沿用原目录；界面切换目录时会迁移旧目录内容。
 MACRO_CONFIG_STR(QmDemoDirectory, qm_demo_directory, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Demo directory")
 MACRO_CONFIG_STR(QmVideoDirectory, qm_video_directory, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Video directory")

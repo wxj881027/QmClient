@@ -1678,6 +1678,13 @@ protected:
 	bool m_BrowserRefreshPendingForce = false;
 	// 浏览器换页时结束旧表头的拖拽或列宽调整。
 	int m_BrowserPageChangeSeq = 0;
+	// 客户端二次筛选后的可见服务器/玩家数量（状态栏计数使用，避免把被类别/排除筛掉的服算进去）。
+	int m_BrowserVisibleServerCount = 0;
+	int m_BrowserVisiblePlayerCount = 0;
+	// 服务器筛选预设：0 为唯一内置、可保存修改的默认预设，1..N 对应 m_vUserFilterPresets。
+	int m_ServerFilterSelectedPreset = 0;
+	CLineInput m_ServerBrowserSearchInput;
+	CLineInput m_ServerBrowserExcludeInput;
 	bool m_BrowserColumnResizeCursor = false;
 	// 设置分类切换时递增；主题列表/语言列表比对序号重启入场动画，
 	// 机制与浏览器列表同款（间隙启发在设置页同样不可靠）。
@@ -2596,8 +2603,10 @@ private:
 	void Connect(const char *pAddress);
 	void PopupConfirmSwitchServer();
 	void RenderServerbrowserFilters(CUIRect View);
+	void RenderServerbrowserFilterPresets(CUIRect &View);
 	void RenderServerbrowserFilterForm(CUIRect &View);
 	void ResetServerbrowserFilters();
+	void SyncServerBrowserSearchInputs();
 	void RenderServerbrowserDDNetFilter(CUIRect View,
 		IFilterList &Filter,
 		float ItemHeight, int MaxItems, int ItemsPerRow,

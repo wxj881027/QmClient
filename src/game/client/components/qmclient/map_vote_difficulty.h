@@ -292,7 +292,8 @@ namespace QmMapVotes
 		return MapBrowserCategorySelected(CategoryMask, Bit) ? CategoryMask & ~(1 << Bit) : CategoryMask | (1 << Bit);
 	}
 
-	inline bool MatchesFilter(int Stars, const char *pCategory, int NumPlayers, bool EmptyOnly, int StarMask, int CategoryMask, bool FavoritesOnly, bool IsFavorite)
+	inline bool MatchesFilter(int Stars, const char *pCategory, int NumPlayers, bool EmptyOnly, int StarMask, int CategoryMask, bool FavoritesOnly, bool IsFavorite,
+		int StarExcludeMask = 0, int CategoryExcludeMask = 0)
 	{
 		// 「只看空服」是唯一的空服条件：EmptyOnly 关闭时空服照常显示，
 		// 与引擎侧 CServerBrowser::Filter() 的 m_QmMapBrowserEmptyOnly 分支同义。
@@ -300,12 +301,18 @@ namespace QmMapVotes
 			return false;
 		if(StarMask != 0 && (Stars < 0 || (StarMask & (1 << Stars)) == 0))
 			return false;
+		// 右键排除的星级只筛掉已知星级，未知星级无法证明命中排除集合，保留。
+		if(StarExcludeMask != 0 && Stars >= 0 && (StarExcludeMask & (1 << Stars)) != 0)
+			return false;
 		// 类别筛选开启后只保留命中所选类别的服务器：判不出类别的服务器也不能放行，
 		// 否则勾选单一类别时仍会混进整批未分类（Gores/kog、无目录数据）的服务器。
-		if(CategoryMask != 0)
+		// 仅使用排除掩码时，判不出类别的服务器保留（无法证明属于被排除类别）。
+		if(CategoryMask != 0 || CategoryExcludeMask != 0)
 		{
 			const int Bit = MapBrowserCategoryBit(pCategory);
-			if(Bit < 0 || !MapBrowserCategorySelected(CategoryMask, Bit))
+			if(CategoryMask != 0 && (Bit < 0 || !MapBrowserCategorySelected(CategoryMask, Bit)))
+				return false;
+			if(CategoryExcludeMask != 0 && Bit >= 0 && MapBrowserCategorySelected(CategoryExcludeMask, Bit))
 				return false;
 		}
 		if(FavoritesOnly && !IsFavorite)

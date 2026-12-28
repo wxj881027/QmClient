@@ -157,9 +157,11 @@ namespace qm_entry_list_editor
 				else
 					str_format(aDeleteMessage, sizeof(aDeleteMessage), Localize("Delete \"%s\"?"),
 						Entry.m_pTitle != nullptr && Entry.m_pTitle[0] != '\0' ? Entry.m_pTitle : Localize("Keyword"));
+				// 列表可能只有一两行；把列表裁剪区当弹层边界会把确认气泡压到连正文都放不下，
+				// 交给屏幕边界定位，气泡可越过列表但不会跑出视口。
 				if(ui_widget::DoListRowDelete(ui_widget::ControlContext(pUi), &State.m_vDeleteButtons[Index],
 					   Item.m_Rect, RemoveRect, Metrics.m_BodySize, Item.m_Selected, Enabled, pSurfaceColor,
-					   aDeleteMessage, Options.m_AlwaysShowDelete, &State.m_List.ClipRect()))
+					   aDeleteMessage, Options.m_AlwaysShowDelete, nullptr))
 					Result.m_Delete = Index;
 				if(Ctx.m_pTooltips != nullptr && Options.m_pDeleteTooltip != nullptr &&
 					(Item.m_Selected || pUi->VisualMouseHovered(&Item.m_Rect)))

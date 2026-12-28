@@ -1202,6 +1202,44 @@ namespace ui_widget
 		return Pressed;
 	}
 
+	ETriStateChipAction TriStateFilterChip(const IUiContext &Ctx, const void *pId, const CUIRect &Rect, const char *pLabel, bool Included, bool Excluded, bool Enabled, float FontSize)
+	{
+		if(Ctx.m_pUi == nullptr || pId == nullptr)
+			return ETriStateChipAction::NONE;
+		const int Clicked = Enabled && !Ctx.m_pUi->RenderOnly() ? Ctx.m_pUi->DoButtonLogic(pId, 0, &Rect, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT) : 0;
+		const ETriStateChipAction Action = Clicked == 1 ? ETriStateChipAction::PRIMARY : Clicked == 2 ? ETriStateChipAction::SECONDARY :
+														ETriStateChipAction::NONE;
+		if(Ctx.m_pUi->MeasurementOnly() || Ctx.m_pUi->DrawingSuppressed())
+			return Action;
+		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ctx.m_pUi);
+		SButtonSurfaceOptions Options;
+		Options.m_Selected = (Included || Excluded) && Enabled;
+		Options.m_Radius = ui_token::radius::PILL;
+		if(Excluded && Enabled)
+		{
+			// 排除态与包含态区分：填充压暗成危险色，描边也走危险色，文字前加 × 号。
+			Options.m_Color = ui_token::color::DANGER.WithAlpha(0.24f);
+			Options.m_BorderOverride = ui_token::color::DANGER;
+		}
+		DrawButtonSurface(Ctx, pId, Rect, Options);
+		SLabelProperties Props;
+		const float TextInset = std::max(ui_token::spacing::XS * 0.5f, FontSize * ui_token::server_filter::CHIP_TEXT_INSET_RATIO);
+		CUIRect LabelRect = Rect;
+		LabelRect.VMargin(std::min(TextInset, Rect.w * 0.25f), &LabelRect);
+		Props.m_MinimumFontSize = std::min(FontSize, ui_token::server_filter::CHIP_MIN_FONT_SIZE);
+		Props.SetColor(!Enabled ? ui_token::color::TEXT_DISABLED : Excluded ? ui_token::color::DANGER :
+										      ui_token::color::TEXT_PRIMARY);
+		char aExcludedLabel[192];
+		const char *pDisplay = pLabel != nullptr ? pLabel : "";
+		if(Excluded && Enabled)
+		{
+			str_format(aExcludedLabel, sizeof(aExcludedLabel), "\xC3\x97 %s", pDisplay);
+			pDisplay = aExcludedLabel;
+		}
+		TruncatedLabel(Ctx, pId, LabelRect, pDisplay, FontSize, TEXTALIGN_MC, Props);
+		return Action;
+	}
+
 	SToggleInputResult ToggleInput(const IUiContext &Ctx, const void *pId, bool *pValue, const CUIRect &Rect, const CUIRect &HitRect, bool ProcessInput)
 	{
 		SToggleInputResult Result;
