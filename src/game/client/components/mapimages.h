@@ -9,6 +9,7 @@
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/entity_atlas.h>
 #include <game/map/map_load_task.h>
 #include <game/map/render_interfaces.h>
 #include <game/mapitems.h>
@@ -23,7 +24,6 @@
 #include <utility>
 
 class CMapImageDecodeJob;
-class CQmEntityPrewarmBuildJob;
 class IJob;
 class CLayers;
 class IMap;
@@ -77,19 +77,6 @@ SMapImageDecodeStart TryStartMapImageDecode(TPrepare &&Prepare, TSubmit &&Submit
 	}
 }
 
-enum EMapImageModType
-{
-	MAP_IMAGE_MOD_TYPE_DDNET = 0,
-	MAP_IMAGE_MOD_TYPE_DDRACE,
-	MAP_IMAGE_MOD_TYPE_RACE,
-	MAP_IMAGE_MOD_TYPE_BLOCKWORLDS,
-	MAP_IMAGE_MOD_TYPE_FNG,
-	MAP_IMAGE_MOD_TYPE_VANILLA,
-	MAP_IMAGE_MOD_TYPE_FDDRACE,
-
-	MAP_IMAGE_MOD_TYPE_COUNT,
-};
-
 constexpr const char *const gs_apModEntitiesNames[] = {
 	"ddnet",
 	"ddrace",
@@ -132,6 +119,7 @@ public:
 	// 实体纹理跨地图保留；worker 只做 CPU 解码/复制/着色，主线程逐层提交
 	// 纹理上传，避免首次进服或加载画面出现一次性 219ms 阻塞。
 	void PrewarmEntities();
+	void OnEntityGraphicsReset();
 	// 服务器浏览器已能确定实际 entities 槽位；在连接/地图下载期间按该
 	// 信息预热，不能被 OnReset 清空的默认 GameInfo 覆盖。
 	void PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool ReplaceLoaded = false);
@@ -196,19 +184,16 @@ private:
 	};
 	EQmEntityPrewarmState m_QmEntityPrewarmState = EQmEntityPrewarmState::NONE;
 	std::shared_ptr<CMapImageDecodeJob> m_pQmEntityPrewarmDecode;
-	std::shared_ptr<CImageInfo> m_pQmEntityPrewarmSource;
-	std::shared_ptr<CQmEntityPrewarmBuildJob> m_pQmEntityPrewarmBuildJob;
+	CEntityAtlasQueue m_EntityAtlasQueue;
+	bool m_QmEntityPrewarmReusable = false;
 	IGraphics::CTextureHandle m_aEntitiesPrewarmTextures[MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT];
 	IGraphics::CTextureHandle m_EntitiesPrewarmTuneTexture;
 	bool m_EntitiesPrewarmReplaceLoaded = false;
 	char m_aQmEntityPrewarmPath[IO_MAX_PATH_LENGTH] = "";
 	int m_QmEntityPrewarmModType = -1;
 	bool m_QmEntityPrewarmMasked = false;
-	int m_QmEntityPrewarmNextStep = 0;
 	int m_QmEntityPrewarmTextureLoadFlag = 0;
-	ColorRGBA m_QmEntityPrewarmFreezeTint = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-	size_t m_QmEntityPrewarmCopyWidth = 0;
-	size_t m_QmEntityPrewarmCopyHeight = 0;
+	unsigned m_QmEntityPrewarmFreezeColor = 0;
 	int64_t m_QmEntityPrewarmStartNs = 0;
 	int64_t m_QmEntityPrewarmDecodeDoneNs = 0;
 	int64_t m_QmEntityPrewarmNextStepNs = 0;
@@ -234,7 +219,8 @@ private:
 	void HookPreviewInvalidate();
 	void CancelEntitiesPrewarm(bool UnloadPartialTextures = true);
 	bool FinishEntitiesPrewarmDecode();
-	bool AdvanceEntitiesPrewarmStep();
+	bool NeedTuneAtlas() const;
+	bool AdvanceEntitiesPrewarmStep(bool Required);
 	IGraphics::CTextureHandle UploadEntityLayerText(int TextureSize, int MaxWidth, int YOffset);
 	void UpdateEntityLayerText(CImageInfo &TextImage, int TextureSize, int MaxWidth, int YOffset, int NumbersPower, int MaxNumber = -1);
 };

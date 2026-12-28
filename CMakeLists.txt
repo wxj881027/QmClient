@@ -4265,6 +4265,8 @@ if(CLIENT)
     components/qmclient/map_preview_panel.cpp
     components/qmclient/map_preview_panel.h
     components/qmclient/map_preview_upload.h
+    components/qmclient/entity_atlas.cpp
+    components/qmclient/entity_atlas.h
     components/qmclient/map_image_decode_job.cpp
     components/qmclient/background_image_load_job.cpp
     components/qmclient/map_image_decode_job.h
@@ -7099,6 +7101,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/map_cover_art.cpp
     src/game/client/components/qmclient/map_covers.cpp
     src/game/client/components/qmclient/map_difficulty_catalog.cpp
+    src/game/client/components/qmclient/entity_atlas.cpp
     src/game/client/components/qmclient/map_image_decode_job.cpp
     src/game/client/components/qmclient/vote_map_library.cpp
     src/game/client/components/qmclient/vote_map_loader.cpp

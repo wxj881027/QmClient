@@ -8675,6 +8675,7 @@ void CGameClient::OnGraphicsResourcesReset()
 		log_warn("gfx", "Text texture recovery is pending; retrying from the main loop.");
 	m_QmIconPrewarm.Invalidate();
 	m_Glint.Reset(nullptr);
+	m_MapImages.OnEntityGraphicsReset();
 
 	// 先让所有旧句柄显式作废，避免任何一次误用旧句柄的绘制落到新设备上。
 	for(int i = 0; i < g_pData->m_NumImages; i++)

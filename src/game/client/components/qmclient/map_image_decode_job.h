@@ -11,7 +11,7 @@ class CDataFileReader;
 class IStorage;
 
 // 任务拥有解码后的像素。内嵌图片可依次复用独立的后台地图读取器。
-class CMapImageDecodeJob final : public IJob
+class CMapImageDecodeJob : public IJob
 {
 	IStorage *m_pStorage;
 	bool m_Trace;
@@ -27,6 +27,8 @@ public:
 	int m_MapDataIndex = -1;
 	CImageInfo m_Image;
 	int m_PngliteIncompatible = 0;
+	// 直接请求实体时使用 LoadPng；仅原生 RGBA PNG 可直接接管其准备结果。
+	bool m_NativeRgbaPng = false;
 	// 0 表示保留原始分辨率；菜单背景等只用于屏幕渲染的场景可设置上限，
 	// 在 worker 内完成缩放，避免主线程和后端处理超大纹理。
 	int m_MaxDimension = 0;

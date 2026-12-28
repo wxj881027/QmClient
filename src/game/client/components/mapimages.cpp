@@ -30,38 +30,17 @@
 #include <game/layers.h>
 #include <game/localization.h>
 #include <game/map/map_render_items.h>
-#include <game/map/qm_entity_overlay_tint.h>
 #include <game/mapitems.h>
 
 #include <algorithm>
 #include <array>
 #include <cstdlib>
-#include <cstring>
 #include <memory>
 #include <vector>
 
 static bool ImageDataSizeValid(const CImageInfo &Image, size_t &DataSize)
 {
 	return Image.DataSize(DataSize) && DataSize != 0;
-}
-
-static void ApplyEntityOverlayTintToTile(CImageInfo &Image, size_t OffsetX, size_t OffsetY, size_t Width, size_t Height, const ColorRGBA &Tint)
-{
-	if(Tint.r >= 0.999f && Tint.g >= 0.999f && Tint.b >= 0.999f && Tint.a >= 0.999f)
-		return;
-
-	for(size_t y = 0; y < Height; ++y)
-	{
-		for(size_t x = 0; x < Width; ++x)
-		{
-			const size_t PixelX = OffsetX + x;
-			const size_t PixelY = OffsetY + y;
-			const ColorRGBA Source = Image.PixelColor(PixelX, PixelY);
-			if(Source.a <= 0.0f)
-				continue;
-			Image.SetPixelColor(PixelX, PixelY, QmTintEntityOverlayPixel(Source, Tint));
-		}
-	}
 }
 
 namespace
@@ -301,7 +280,12 @@ void CMapImages::CancelImageLoad()
 
 void CMapImages::AdvanceImageLoad()
 {
-	if(Graphics()->IsIdle() && m_ImageLoad.Resume())
+	if(!Graphics()->IsIdle())
+		return;
+	// 地图图片在等待解码时先安排小图集的后台构建。此处不提交实体纹理，仍由原预算控制上传。
+	if(m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING && FinishEntitiesPrewarmDecode() && m_EntityAtlasQueue.CanOverlap())
+		(void)m_EntityAtlasQueue.Prefetch(*Engine(), NeedTuneAtlas());
+	if(m_ImageLoad.Resume())
 		m_ImageLoad = {};
 }
 
@@ -635,276 +619,13 @@ static EMapImageModType GetEntitiesModType(const CGameInfo &GameInfo)
 		return MAP_IMAGE_MOD_TYPE_DDNET;
 }
 
-static bool IsValidTile(int LayerType, bool EntitiesAreMasked, EMapImageModType EntitiesModType, int TileIndex)
-{
-	if(TileIndex == TILE_AIR)
-		return false;
-	if(!EntitiesAreMasked)
-		return true;
-
-	if(EntitiesModType == MAP_IMAGE_MOD_TYPE_DDNET || EntitiesModType == MAP_IMAGE_MOD_TYPE_DDRACE)
-	{
-		if(EntitiesModType == MAP_IMAGE_MOD_TYPE_DDNET || TileIndex != TILE_SPEED_BOOST_OLD)
-		{
-			if(LayerType == MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH &&
-				!IsValidGameTile(TileIndex) &&
-				!IsValidFrontTile(TileIndex) &&
-				!IsValidSpeedupTile(TileIndex) &&
-				!IsValidTeleTile(TileIndex) &&
-				!IsValidTuneTile(TileIndex))
-			{
-				return false;
-			}
-			else if(LayerType == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH &&
-				!IsValidSwitchTile(TileIndex))
-			{
-				return false;
-			}
-		}
-	}
-	else if(EntitiesModType == MAP_IMAGE_MOD_TYPE_RACE && IsCreditsTile(TileIndex))
-	{
-		return false;
-	}
-	else if(EntitiesModType == MAP_IMAGE_MOD_TYPE_FNG && IsCreditsTile(TileIndex))
-	{
-		return false;
-	}
-	else if(EntitiesModType == MAP_IMAGE_MOD_TYPE_VANILLA && IsCreditsTile(TileIndex))
-	{
-		return false;
-	}
-	return true;
-}
-
-// 每个图集只有一个所有者，完成后直接交给图形队列。未选中的砖和网格边缘保持透明。
-static bool AllocateEntityAtlas(const CImageInfo &Source, CImageInfo &Atlas)
-{
-	size_t Size = 0;
-	if(!ImageDataSizeValid(Source, Size))
-		return false;
-	Atlas.m_Width = Source.m_Width;
-	Atlas.m_Height = Source.m_Height;
-	Atlas.m_Format = Source.m_Format;
-	Atlas.m_pData = static_cast<uint8_t *>(calloc(1, Size));
-	return Atlas.m_pData != nullptr;
-}
-
-static bool BuildEntityLayer(const CImageInfo &Source, CImageInfo &Atlas, int Layer, bool Masked, EMapImageModType Mod,
-	const ColorRGBA &FreezeTint, const IJob *pJob = nullptr)
-{
-	if(!AllocateEntityAtlas(Source, Atlas))
-		return false;
-	const size_t Width = Source.m_Width / 16;
-	const size_t Height = Source.m_Height / 16;
-	bool aCopy[256]{};
-	bool aTint[256]{};
-	for(int Tile = 0; Tile < 256; ++Tile)
-	{
-		if(!IsValidTile(Layer, Masked, Mod, Tile))
-			continue;
-		const int Index = Layer == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH && Tile == TILE_SWITCHTIMEDOPEN ? 8 : Tile;
-		aCopy[Index] = true;
-		aTint[Index] = QmIsFreezeEntityOverlayTile(Tile);
-	}
-
-	// 同一行中连续可见的砖只遍历一次像素行，避免每一砖单独发起逐行复制。
-	for(int Row = 0; Row < 256; Row += 16)
-	{
-		if(pJob && pJob->State() == IJob::STATE_ABORTED)
-			return false;
-		const size_t Y = (Row / 16) * Height;
-		int Index = Row;
-		while(Index < Row + 16)
-		{
-			if(!aCopy[Index])
-			{
-				++Index;
-				continue;
-			}
-			const int First = Index;
-			while(Index < Row + 16 && aCopy[Index])
-				++Index;
-			const size_t X = (First - Row) * Width;
-			Atlas.CopyRectFrom(Source, X, Y, (Index - First) * Width, Height, X, Y);
-			for(int Tile = First; Tile < Index; ++Tile)
-				if(aTint[Tile])
-					ApplyEntityOverlayTintToTile(Atlas, (Tile - Row) * Width, Y, Width, Height, FreezeTint);
-		}
-	}
-	return true;
-}
-
-// 调用方已把 TILE_TUNE 转为灰度。同一个分区内只有灰度值影响 RGB，透明度原样保留。
-// 只对图中实际出现的灰度调用原着色函数，调色板和索引只在本次构建期间有效。
-static bool BuildTuneColors(const CImageInfo &Source, CImageInfo &Atlas, const IJob *pJob = nullptr)
-{
-	if(!AllocateEntityAtlas(Source, Atlas))
-		return false;
-	const size_t Width = Source.m_Width / 16;
-	const size_t Height = Source.m_Height / 16;
-	if(Width == 0 || Height == 0)
-		return true;
-	const size_t Step = Source.PixelSize();
-	const size_t SrcX = (TILE_TUNE % 16) * Width;
-	const size_t SrcY = (TILE_TUNE / 16) * Height;
-	const size_t Stride = Source.m_Width * Step;
-	const uint8_t *pTune = Source.m_pData + SrcY * Stride + SrcX * Step;
-
-	uint8_t aGray[256 * 3];
-	uint8_t aRgb[256 * 3];
-	size_t aOffset[256]{};
-	CImageInfo Palette;
-	Palette.m_Format = CImageInfo::FORMAT_RGB;
-	Palette.m_Height = 1;
-	Palette.m_pData = aRgb;
-	if(Step >= 3)
-	{
-		bool aUsed[256]{};
-		for(size_t Y = 0; Y < Height; ++Y)
-		{
-			if(pJob && pJob->State() == IJob::STATE_ABORTED)
-				return false;
-			const uint8_t *pRow = pTune + Y * Stride;
-			for(size_t X = 0; X < Width; ++X)
-				aUsed[pRow[X * Step]] = true;
-		}
-		for(int Value = 0; Value < 256; ++Value)
-		{
-			if(!aUsed[Value])
-				continue;
-			const size_t Offset = Palette.m_Width++ * 3;
-			aOffset[Value] = Offset;
-			aGray[Offset] = aGray[Offset + 1] = aGray[Offset + 2] = static_cast<uint8_t>(Value);
-		}
-	}
-
-	for(int Tile = 1; Tile < 256; ++Tile)
-	{
-		if(pJob && pJob->State() == IJob::STATE_ABORTED)
-			return false;
-		const size_t StartX = Width * (Tile % 16);
-		const size_t StartY = Height * (Tile / 16);
-		if(Step < 3)
-		{
-			Atlas.CopyRectFrom(Source, SrcX, SrcY, Width, Height, StartX, StartY);
-			continue;
-		}
-		mem_copy(aRgb, aGray, Palette.m_Width * 3);
-		const float Hue = std::fmod((Tile - 1) * normalized_golden_angle, 1.0f);
-		ColorizeWithHueRect(Palette, Hue, 0.75f, 0, 0, Palette.m_Width, 1);
-		for(size_t Y = 0; Y < Height; ++Y)
-		{
-			const uint8_t *pSrc = pTune + Y * Stride;
-			uint8_t *pDst = Atlas.m_pData + (StartY + Y) * Stride + StartX * Step;
-			for(size_t X = 0; X < Width; ++X, pSrc += Step, pDst += Step)
-			{
-				std::memcpy(pDst, aRgb + aOffset[pSrc[0]], 3);
-				if(Step == 4)
-					pDst[3] = pSrc[3];
-			}
-		}
-	}
-	return true;
-}
-
-static std::shared_ptr<CImageInfo> MakeEntityPrewarmImage(CImageInfo &&Image)
-{
-	return std::shared_ptr<CImageInfo>(
-		new CImageInfo(std::move(Image)),
-		[](CImageInfo *pImage) {
-			pImage->Free();
-			delete pImage;
-		});
-}
-
-// 实体纹理的 CPU 构建放在 job 线程，主线程只负责轮询、提交纹理上传。
-// 每层单独一个 job，因此同一时刻最多只保留一份构建输出，不会把四层
-// 4096² 图像同时压在内存里。
-class CQmEntityPrewarmBuildJob final : public IJob
-{
-public:
-	enum class EKind
-	{
-		LAYER,
-		TUNE_COLOR,
-	};
-
-	CQmEntityPrewarmBuildJob(
-		std::shared_ptr<CImageInfo> pSource,
-		int ModType,
-		bool Masked,
-		int LayerType,
-		EKind Kind,
-		const ColorRGBA &FreezeTint) :
-		IJob(EPriority::BACKGROUND),
-		m_pSource(std::move(pSource)),
-		m_ModType(ModType),
-		m_Masked(Masked),
-		m_LayerType(LayerType),
-		m_Kind(Kind),
-		m_FreezeTint(FreezeTint)
-	{
-		Abortable(true);
-	}
-
-	~CQmEntityPrewarmBuildJob() override
-	{
-		m_Build.Free();
-	}
-
-	void Run() override
-	{
-		if(State() == STATE_ABORTED || m_pSource == nullptr)
-			return;
-
-		const CImageInfo &Source = *m_pSource;
-		if(Source.m_pData == nullptr || Source.m_Width == 0 || Source.m_Height == 0 ||
-			(Source.m_Format != CImageInfo::FORMAT_RGB && Source.m_Format != CImageInfo::FORMAT_RGBA))
-			return;
-
-		const size_t CopyWidth = Source.m_Width / 16;
-		const size_t CopyHeight = Source.m_Height / 16;
-		if(CopyWidth == 0 || CopyHeight == 0)
-			return;
-
-		if(m_Kind == EKind::TUNE_COLOR)
-			m_Success = BuildTuneColors(Source, m_Build, this);
-		else
-			m_Success = BuildEntityLayer(Source, m_Build, m_LayerType, m_Masked, static_cast<EMapImageModType>(m_ModType), m_FreezeTint, this);
-		if(!m_Success)
-			m_Build.Free();
-	}
-
-	CImageInfo TakeImage()
-	{
-		return std::move(m_Build);
-	}
-
-	bool Succeeded() const
-	{
-		return m_Success;
-	}
-
-private:
-	std::shared_ptr<CImageInfo> m_pSource;
-	CImageInfo m_Build;
-	int m_ModType;
-	bool m_Masked;
-	int m_LayerType;
-	EKind m_Kind;
-	ColorRGBA m_FreezeTint;
-	bool m_Success = false;
-};
-
 IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType EntityLayerType)
 {
 	const bool EntitiesAreMasked = !GameClient()->m_GameInfo.m_DontMaskEntities;
 	const EMapImageModType EntitiesModType = GetEntitiesModType(GameClient()->m_GameInfo);
 	const int EntityTextureSlot = (EntitiesModType * 2) + (int)EntitiesAreMasked;
 
-	// 正常路径下启动预热已经跨帧完成；这里只在进服早于预热完成时收尾。
-	// 解码尚未完成则取消预热并回退旧同步路径，保证请求不会等待 job。
+	// 首次绘制只补齐缺少的图层，不等待后台任务。源格式或配置已变化时走完整的同步加载。
 	if(!m_aEntitiesIsLoaded[EntityTextureSlot] &&
 		m_QmEntityPrewarmState != EQmEntityPrewarmState::NONE &&
 		m_QmEntityPrewarmState != EQmEntityPrewarmState::FAILED &&
@@ -912,7 +633,8 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 	{
 		if(m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING)
 			(void)FinishEntitiesPrewarmDecode();
-		while(m_QmEntityPrewarmState == EQmEntityPrewarmState::BUILDING && AdvanceEntitiesPrewarmStep())
+		while(m_QmEntityPrewarmState == EQmEntityPrewarmState::BUILDING &&
+			m_QmEntityPrewarmFreezeColor == g_Config.m_QmEntityOverlayFreezeColor && AdvanceEntitiesPrewarmStep(true))
 		{
 		}
 		if(m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING ||
@@ -942,17 +664,15 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 
 		if(ImgInfo.m_pData != nullptr)
 		{
-			const size_t CopyWidth = ImgInfo.m_Width / 16;
-			const size_t CopyHeight = ImgInfo.m_Height / 16;
-			ConvertToGrayscaleRect(ImgInfo, (TILE_TUNE % 16) * CopyWidth, (TILE_TUNE / 16) * CopyHeight, CopyWidth, CopyHeight);
-			const ColorRGBA FreezeTint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor));
+			CEntityAtlasQueue::PrepareSource(ImgInfo);
+			const CEntityAtlasQueue::SStyle Style{EntitiesModType, EntitiesAreMasked, color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor))};
 
 			for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
 			{
 				auto &Texture = m_aaEntitiesTextures[EntityTextureSlot][LayerType];
 				dbg_assert(!Texture.IsValid(), "entities texture already loaded when it should not be");
 				CImageInfo Layer;
-				if(BuildEntityLayer(ImgInfo, Layer, LayerType, EntitiesAreMasked, EntitiesModType, FreezeTint))
+				if(CEntityAtlasQueue::Build(ImgInfo, Layer, LayerType, Style))
 					Texture = Graphics()->LoadTextureRawMove(Layer, TextureLoadFlag, aPath);
 				else
 					log_error("mapimages", "Failed to allocate entity layer %d.", LayerType);
@@ -961,7 +681,7 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 			if(Graphics()->HasTextureArraysSupport() && !m_TuneColorsIsLoaded)
 			{
 				CImageInfo TuneMap;
-				if(BuildTuneColors(ImgInfo, TuneMap))
+				if(CEntityAtlasQueue::Build(ImgInfo, TuneMap, CEntityAtlasQueue::TUNE_COLORS, Style))
 				{
 					m_TuneColorMapTexture = Graphics()->LoadTextureRawMove(TuneMap, TextureLoadFlag);
 					m_TuneColorsIsLoaded = true;
@@ -976,6 +696,36 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 	}
 
 	return m_aaEntitiesTextures[EntityTextureSlot][EntityLayerType];
+}
+
+void CMapImages::OnEntityGraphicsReset()
+{
+	// 旧设备的纹理槽可能已复用，直接作废，不能向新设备提交旧句柄的卸载。
+	const bool Rebuild = !EntitiesPrewarmFinished() || std::any_of(std::begin(m_aEntitiesIsLoaded), std::end(m_aEntitiesIsLoaded), [](bool Loaded) { return Loaded; });
+	CancelEntitiesPrewarm(false);
+	for(auto &Texture : m_aEntitiesPrewarmTextures)
+		Texture.Invalidate();
+	m_EntitiesPrewarmTuneTexture.Invalidate();
+	for(auto &aSet : m_aaEntitiesTextures)
+		for(auto &Texture : aSet)
+			Texture.Invalidate();
+	std::fill(std::begin(m_aEntitiesIsLoaded), std::end(m_aEntitiesIsLoaded), false);
+	m_TuneColorMapTexture.Invalidate();
+	m_TuneColorsIsLoaded = false;
+	m_SpeedupArrowTexture.Invalidate();
+	m_SpeedupArrowIsLoaded = false;
+	for(auto &Texture : m_aHookPreviewTileTextures)
+		Texture.Invalidate();
+	HookPreviewInvalidate();
+	if(m_OverlayBottomTexture.IsValid() || m_OverlayTopTexture.IsValid() || m_OverlayCenterTexture.IsValid())
+	{
+		m_OverlayBottomTexture.Invalidate();
+		m_OverlayTopTexture.Invalidate();
+		m_OverlayCenterTexture.Invalidate();
+		InitOverlayTextures();
+	}
+	if(Rebuild)
+		PrewarmEntities();
 }
 
 void CMapImages::PrewarmEntities()
@@ -1040,7 +790,7 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool Repl
 	try
 	{
 		const int64_t StartNs = time_get_nanoseconds().count();
-		auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, false, IJob::EPriority::BACKGROUND);
+		auto pJob = CEntityAtlasQueue::CreateDecodeJob(Storage(), aPath, m_EntitiesIsBlank);
 		if(!Engine()->TryAddJob(pJob))
 		{
 			m_QmEntityPrewarmState = EQmEntityPrewarmState::FAILED;
@@ -1049,17 +799,13 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool Repl
 			return;
 		}
 		m_pQmEntityPrewarmDecode = std::move(pJob);
-		m_pQmEntityPrewarmSource.reset();
-		m_pQmEntityPrewarmBuildJob.reset();
+		m_EntityAtlasQueue.Reset();
+		m_QmEntityPrewarmReusable = false;
 		str_copy(m_aQmEntityPrewarmPath, aPath, sizeof(m_aQmEntityPrewarmPath));
 		m_QmEntityPrewarmModType = ModType;
 		m_QmEntityPrewarmMasked = Masked;
-		m_QmEntityPrewarmFreezeTint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor));
+		m_QmEntityPrewarmFreezeColor = g_Config.m_QmEntityOverlayFreezeColor;
 		m_EntitiesPrewarmReplaceLoaded = ReplaceLoaded;
-		m_QmEntityPrewarmNextStep = 0;
-		m_QmEntityPrewarmTextureLoadFlag = 0;
-		m_QmEntityPrewarmCopyWidth = 0;
-		m_QmEntityPrewarmCopyHeight = 0;
 		m_QmEntityPrewarmStartNs = StartNs;
 		m_QmEntityPrewarmDecodeDoneNs = 0;
 		m_QmEntityPrewarmNextStepNs = 0;
@@ -1083,11 +829,8 @@ void CMapImages::CancelEntitiesPrewarm(bool UnloadPartialTextures)
 		m_pQmEntityPrewarmDecode->Abort();
 		m_pQmEntityPrewarmDecode.reset();
 	}
-	if(m_pQmEntityPrewarmBuildJob != nullptr)
-	{
-		m_pQmEntityPrewarmBuildJob->Abort();
-		m_pQmEntityPrewarmBuildJob.reset();
-	}
+	m_EntityAtlasQueue.Reset();
+	m_QmEntityPrewarmReusable = false;
 	if(UnloadPartialTextures)
 	{
 		for(auto &Texture : m_aEntitiesPrewarmTextures)
@@ -1100,15 +843,10 @@ void CMapImages::CancelEntitiesPrewarm(bool UnloadPartialTextures)
 			Graphics()->UnloadTexture(&m_EntitiesPrewarmTuneTexture);
 		m_EntitiesPrewarmTuneTexture.Invalidate();
 	}
-	m_pQmEntityPrewarmSource.reset();
-	m_pQmEntityPrewarmBuildJob.reset();
 	m_aQmEntityPrewarmPath[0] = '\0';
 	m_QmEntityPrewarmModType = -1;
 	m_QmEntityPrewarmMasked = false;
-	m_QmEntityPrewarmNextStep = 0;
 	m_QmEntityPrewarmTextureLoadFlag = 0;
-	m_QmEntityPrewarmCopyWidth = 0;
-	m_QmEntityPrewarmCopyHeight = 0;
 	m_QmEntityPrewarmStartNs = 0;
 	m_QmEntityPrewarmDecodeDoneNs = 0;
 	m_QmEntityPrewarmNextStepNs = 0;
@@ -1123,18 +861,26 @@ bool CMapImages::FinishEntitiesPrewarmDecode()
 		return false;
 	if(m_pQmEntityPrewarmDecode->State() == IJob::STATE_DONE && m_pQmEntityPrewarmDecode->m_Image.m_pData != nullptr)
 	{
-		m_pQmEntityPrewarmSource = MakeEntityPrewarmImage(std::move(m_pQmEntityPrewarmDecode->m_Image));
-		m_pQmEntityPrewarmDecode.reset();
-		m_QmEntityPrewarmDecodeDoneNs = time_get_nanoseconds().count();
-		if(m_EntitiesIsBlank)
-			ClearImageToTransparent(*m_pQmEntityPrewarmSource);
-		m_QmEntityPrewarmState = EQmEntityPrewarmState::BUILDING;
-		const int Slot = (m_QmEntityPrewarmModType * 2) + (int)m_QmEntityPrewarmMasked;
-		const int TotalSteps = MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT + (Graphics()->HasTextureArraysSupport() ? 1 : 0);
-		const double DecodeMs = m_QmEntityPrewarmStartNs > 0 ? (double)(m_QmEntityPrewarmDecodeDoneNs - m_QmEntityPrewarmStartNs) / 1000000.0 : 0.0;
-		LogEntityTexturePrewarm(Client(), "decoded", Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked, m_EntitiesIsBlank,
-			-1, 0, TotalSteps, m_pQmEntityPrewarmSource.get(), DecodeMs, 0.0, DecodeMs, m_aQmEntityPrewarmPath);
-		return true;
+		// 与解码任务共用所有权，最后一个图层退出后才释放像素。
+		auto pSource = std::shared_ptr<const CImageInfo>(m_pQmEntityPrewarmDecode, &m_pQmEntityPrewarmDecode->m_Image);
+		const CEntityAtlasQueue::SStyle Style{static_cast<EMapImageModType>(m_QmEntityPrewarmModType), m_QmEntityPrewarmMasked,
+			color_cast<ColorRGBA>(ColorHSLA(m_QmEntityPrewarmFreezeColor))};
+		if(m_EntityAtlasQueue.Begin(std::move(pSource), Style))
+		{
+			m_QmEntityPrewarmReusable = m_pQmEntityPrewarmDecode->m_NativeRgbaPng && !m_pQmEntityPrewarmDecode->m_PngliteIncompatible;
+			m_pQmEntityPrewarmDecode.reset();
+			m_QmEntityPrewarmDecodeDoneNs = time_get_nanoseconds().count();
+			m_QmEntityPrewarmTextureLoadFlag = Graphics()->HasTextureArraysSupport() ?
+									   (Graphics()->TextureLoadFlags() | IGraphics::TEXLOAD_NO_2D_TEXTURE) :
+									   0;
+			m_QmEntityPrewarmState = EQmEntityPrewarmState::BUILDING;
+			const int Slot = (m_QmEntityPrewarmModType * 2) + (int)m_QmEntityPrewarmMasked;
+			const int TotalSteps = MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT + (Graphics()->HasTextureArraysSupport() ? 1 : 0);
+			const double DecodeMs = m_QmEntityPrewarmStartNs > 0 ? (double)(m_QmEntityPrewarmDecodeDoneNs - m_QmEntityPrewarmStartNs) / 1000000.0 : 0.0;
+			LogEntityTexturePrewarm(Client(), "decoded", Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked, m_EntitiesIsBlank,
+				-1, 0, TotalSteps, m_EntityAtlasQueue.Source(), DecodeMs, 0.0, DecodeMs, m_aQmEntityPrewarmPath);
+			return true;
+		}
 	}
 	m_pQmEntityPrewarmDecode.reset();
 	const int Slot = (m_QmEntityPrewarmModType * 2) + (int)m_QmEntityPrewarmMasked;
@@ -1148,111 +894,64 @@ bool CMapImages::FinishEntitiesPrewarmDecode()
 	return false;
 }
 
-bool CMapImages::AdvanceEntitiesPrewarmStep()
+bool CMapImages::NeedTuneAtlas() const
 {
-	if(m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING && !FinishEntitiesPrewarmDecode())
-		return false;
+	return Graphics()->HasTextureArraysSupport() && (!m_TuneColorsIsLoaded || m_EntitiesPrewarmReplaceLoaded);
+}
+
+bool CMapImages::AdvanceEntitiesPrewarmStep(bool Required)
+{
 	if(m_QmEntityPrewarmState != EQmEntityPrewarmState::BUILDING)
 		return m_QmEntityPrewarmState == EQmEntityPrewarmState::COMPLETE;
 
 	const int64_t StepStartNs = time_get_nanoseconds().count();
 	try
 	{
-		if(m_pQmEntityPrewarmSource == nullptr)
-			throw std::runtime_error("missing decoded entity image");
-		const CImageInfo &Source = *m_pQmEntityPrewarmSource;
 		const int Slot = (m_QmEntityPrewarmModType * 2) + (int)m_QmEntityPrewarmMasked;
 		const int TotalSteps = MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT + (Graphics()->HasTextureArraysSupport() ? 1 : 0);
 		const double DecodeMs = m_QmEntityPrewarmStartNs > 0 && m_QmEntityPrewarmDecodeDoneNs > 0 ?
 						(double)(m_QmEntityPrewarmDecodeDoneNs - m_QmEntityPrewarmStartNs) / 1000000.0 :
 						0.0;
-
-		if(m_QmEntityPrewarmNextStep == 0 && m_QmEntityPrewarmCopyWidth == 0)
+		const int Step = m_EntityAtlasQueue.Next();
+		const bool NeedTune = NeedTuneAtlas();
+		const int End = MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT + static_cast<int>(NeedTune);
+		if(Step < End)
 		{
-			if(Source.m_pData == nullptr || Source.m_Width == 0 || Source.m_Height == 0 ||
-				(Source.m_Format != CImageInfo::FORMAT_RGB && Source.m_Format != CImageInfo::FORMAT_RGBA))
-				throw std::runtime_error("invalid decoded entity image");
-			m_QmEntityPrewarmCopyWidth = Source.m_Width / 16;
-			m_QmEntityPrewarmCopyHeight = Source.m_Height / 16;
-			if(m_QmEntityPrewarmCopyWidth == 0 || m_QmEntityPrewarmCopyHeight == 0)
-				throw std::runtime_error("entity image is smaller than its tile grid");
-
-			const size_t TuneTileX = static_cast<size_t>(TILE_TUNE % 16) * m_QmEntityPrewarmCopyWidth;
-			const size_t TuneTileY = static_cast<size_t>(TILE_TUNE / 16) * m_QmEntityPrewarmCopyHeight;
-			ConvertToGrayscaleRect(*m_pQmEntityPrewarmSource, TuneTileX, TuneTileY, m_QmEntityPrewarmCopyWidth, m_QmEntityPrewarmCopyHeight);
-			m_QmEntityPrewarmTextureLoadFlag = Graphics()->HasTextureArraysSupport() ?
-								   (Graphics()->TextureLoadFlags() | IGraphics::TEXLOAD_NO_2D_TEXTURE) :
-								   0;
-		}
-
-		if(m_pQmEntityPrewarmBuildJob != nullptr)
-		{
-			if(!m_pQmEntityPrewarmBuildJob->Finished())
-			{
-				const auto JobState = m_pQmEntityPrewarmBuildJob->State();
-				if(JobState == IJob::STATE_ABORTED || JobState == IJob::STATE_FAILED)
-				{
-					m_pQmEntityPrewarmBuildJob.reset();
-					throw std::runtime_error("entity texture build job was canceled or failed");
-				}
+			if(!Required && !m_EntityAtlasQueue.Prefetch(*Engine(), NeedTune))
+				throw std::runtime_error("entity texture build queue unavailable");
+			CImageInfo BuildImage;
+			// RGB、WebP 回退或 PNG 兼容性警告需要原同步入口；预热已全部就绪时仍可直接发布。
+			const auto Result = m_EntityAtlasQueue.Take(BuildImage, Required && m_QmEntityPrewarmReusable);
+			if(Result == CEntityAtlasQueue::EResult::PENDING || (Result == CEntityAtlasQueue::EResult::FAILED && Required && !m_QmEntityPrewarmReusable))
 				return false;
-			}
-
-			if(m_pQmEntityPrewarmBuildJob->State() != IJob::STATE_DONE || !m_pQmEntityPrewarmBuildJob->Succeeded())
-			{
-				m_pQmEntityPrewarmBuildJob.reset();
+			if(Result != CEntityAtlasQueue::EResult::READY)
 				throw std::runtime_error("entity texture build job failed");
-			}
 
-			CImageInfo BuildImage = m_pQmEntityPrewarmBuildJob->TakeImage();
-			m_pQmEntityPrewarmBuildJob.reset();
-			if(m_QmEntityPrewarmNextStep < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT)
+			if(Step < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT)
 			{
-				const int LayerType = m_QmEntityPrewarmNextStep;
-				m_aEntitiesPrewarmTextures[LayerType] = Graphics()->LoadTextureRawMove(
+				m_aEntitiesPrewarmTextures[Step] = Graphics()->LoadTextureRawMove(
 					BuildImage, m_QmEntityPrewarmTextureLoadFlag, m_aQmEntityPrewarmPath);
-				if(!m_aEntitiesPrewarmTextures[LayerType].IsValid())
+				if(!m_aEntitiesPrewarmTextures[Step].IsValid())
 					throw std::runtime_error("entity texture upload could not be queued");
-				++m_QmEntityPrewarmNextStep;
 				const int64_t NowNs = time_get_nanoseconds().count();
 				LogEntityTexturePrewarm(Client(), "layer", Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked, m_EntitiesIsBlank,
-					LayerType, m_QmEntityPrewarmNextStep, TotalSteps, Source.m_pData != nullptr ? m_pQmEntityPrewarmSource.get() : nullptr, DecodeMs,
+					Step, m_EntityAtlasQueue.Next(), TotalSteps, m_EntityAtlasQueue.Source(), DecodeMs,
 					(double)(NowNs - StepStartNs) / 1000000.0,
 					m_QmEntityPrewarmStartNs > 0 ? (double)(NowNs - m_QmEntityPrewarmStartNs) / 1000000.0 : 0.0,
 					m_aQmEntityPrewarmPath);
-				return true;
 			}
-
-			m_EntitiesPrewarmTuneTexture = Graphics()->LoadTextureRawMove(BuildImage, m_QmEntityPrewarmTextureLoadFlag);
-			if(!m_EntitiesPrewarmTuneTexture.IsValid())
-				throw std::runtime_error("tune texture upload could not be queued");
-			m_QmEntityPrewarmNextStep = TotalSteps;
+			else
+			{
+				m_EntitiesPrewarmTuneTexture = Graphics()->LoadTextureRawMove(BuildImage, m_QmEntityPrewarmTextureLoadFlag);
+				if(!m_EntitiesPrewarmTuneTexture.IsValid())
+					throw std::runtime_error("tune texture upload could not be queued");
+			}
+			// 主线程仍按原预算上传，后台无需等下一个显示周期才开始准备后续图层。
+			if(!Required && !m_EntityAtlasQueue.Prefetch(*Engine(), NeedTune))
+				throw std::runtime_error("entity texture build queue unavailable");
 			return true;
 		}
 
-		if(m_QmEntityPrewarmNextStep < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT)
-		{
-			const int LayerType = m_QmEntityPrewarmNextStep;
-			auto pJob = std::make_shared<CQmEntityPrewarmBuildJob>(
-				m_pQmEntityPrewarmSource, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked,
-				LayerType, CQmEntityPrewarmBuildJob::EKind::LAYER, m_QmEntityPrewarmFreezeTint);
-			if(!Engine()->TryAddJob(pJob))
-				throw std::runtime_error("entity texture build queue unavailable");
-			m_pQmEntityPrewarmBuildJob = std::move(pJob);
-			return false;
-		}
-
-		if(Graphics()->HasTextureArraysSupport() && m_QmEntityPrewarmNextStep < TotalSteps &&
-			(!m_TuneColorsIsLoaded || m_EntitiesPrewarmReplaceLoaded))
-		{
-			auto pJob = std::make_shared<CQmEntityPrewarmBuildJob>(
-				m_pQmEntityPrewarmSource, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked,
-				-1, CQmEntityPrewarmBuildJob::EKind::TUNE_COLOR, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
-			if(!Engine()->TryAddJob(pJob))
-				throw std::runtime_error("tune color build queue unavailable");
-			m_pQmEntityPrewarmBuildJob = std::move(pJob);
-			return false;
-		}
 		for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
 		{
 			Graphics()->UnloadTexture(&m_aaEntitiesTextures[Slot][LayerType]);
@@ -1276,11 +975,11 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 		m_QmEntityPrewarmState = EQmEntityPrewarmState::COMPLETE;
 		const int64_t NowNs = time_get_nanoseconds().count();
 		LogEntityTexturePrewarm(Client(), "complete", Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked, m_EntitiesIsBlank,
-			-1, TotalSteps, TotalSteps, m_pQmEntityPrewarmSource.get(), DecodeMs,
+			-1, TotalSteps, TotalSteps, m_EntityAtlasQueue.Source(), DecodeMs,
 			(double)(NowNs - StepStartNs) / 1000000.0,
 			m_QmEntityPrewarmStartNs > 0 ? (double)(NowNs - m_QmEntityPrewarmStartNs) / 1000000.0 : 0.0,
 			m_aQmEntityPrewarmPath);
-		m_pQmEntityPrewarmSource.reset();
+		m_EntityAtlasQueue.Reset();
 		return true;
 	}
 	catch(const std::exception &Error)
@@ -1290,7 +989,7 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 		const int TotalSteps = MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT + (Graphics()->HasTextureArraysSupport() ? 1 : 0);
 		const int64_t NowNs = time_get_nanoseconds().count();
 		LogEntityTexturePrewarm(Client(), "failed", Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked, m_EntitiesIsBlank,
-			-1, m_QmEntityPrewarmNextStep, TotalSteps, m_pQmEntityPrewarmSource.get(), 0.0,
+			-1, m_EntityAtlasQueue.Next(), TotalSteps, m_EntityAtlasQueue.Source(), 0.0,
 			(double)(NowNs - StepStartNs) / 1000000.0,
 			m_QmEntityPrewarmStartNs > 0 ? (double)(NowNs - m_QmEntityPrewarmStartNs) / 1000000.0 : 0.0,
 			m_aQmEntityPrewarmPath, "exception");
@@ -1312,14 +1011,14 @@ void CMapImages::AdvanceEntitiesPrewarm()
 	// 避免进服后的正常帧一帧连做多层纹理上传。
 	if(m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING)
 	{
-		(void)FinishEntitiesPrewarmDecode();
-		return;
+		if(!FinishEntitiesPrewarmDecode())
+			return;
 	}
 	const int64_t NowNs = time_get_nanoseconds().count();
 	if(NowNs < m_QmEntityPrewarmNextStepNs)
 		return;
 	const int RefreshRate = std::max(60, Graphics()->ScreenRefreshRate());
-	(void)AdvanceEntitiesPrewarmStep();
+	(void)AdvanceEntitiesPrewarmStep(false);
 	m_QmEntityPrewarmNextStepNs = NowNs + 1000000000LL / RefreshRate;
 }
 

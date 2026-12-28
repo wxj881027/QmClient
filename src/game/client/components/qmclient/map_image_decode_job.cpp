@@ -61,8 +61,9 @@ void CMapImageDecodeJob::Run()
 		Timer.Reset();
 		CByteBufferReader Reader(static_cast<const uint8_t *>(pData), Size);
 		// 文件贴图沿用 LoadTexture 的 RGB/RGBA PNG 与 WebP 回退语义。
-		if(!CImageLoader::LoadPng(Reader, m_Path.c_str(), m_Image, m_PngliteIncompatible) ||
-			(m_Image.m_Format != CImageInfo::FORMAT_RGB && m_Image.m_Format != CImageInfo::FORMAT_RGBA))
+		const bool Png = CImageLoader::LoadPng(Reader, m_Path.c_str(), m_Image, m_PngliteIncompatible);
+		m_NativeRgbaPng = Png && m_Image.m_Format == CImageInfo::FORMAT_RGBA;
+		if(!Png || (m_Image.m_Format != CImageInfo::FORMAT_RGB && m_Image.m_Format != CImageInfo::FORMAT_RGBA))
 		{
 			m_Image.Free();
 			if(State() == STATE_ABORTED)

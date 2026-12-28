@@ -1,5 +1,6 @@
 #include <base/mem.h>
 
+#include <engine/engine.h>
 #include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/shared/datafile.h>
@@ -18,6 +19,7 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace
@@ -80,6 +82,205 @@ namespace
 		}
 	};
 } // namespace
+
+namespace
+{
+	class CAtlasEngine final : public IEngine
+	{
+	public:
+		size_t m_Limit = 3;
+		std::vector<std::shared_ptr<IJob>> m_vJobs;
+		void Init() override {}
+		void AddJob(std::shared_ptr<IJob> pJob) override { (void)TryAddJob(std::move(pJob)); }
+		bool TryAddJob(std::shared_ptr<IJob> pJob) override
+		{
+			if(m_vJobs.size() >= m_Limit)
+				return false;
+			m_vJobs.push_back(std::move(pJob));
+			return true;
+		}
+		void ShutdownJobs() override {}
+		void SetAdditionalLogger(std::shared_ptr<ILogger> &&) override {}
+	};
+
+	struct CAtlasImage : public CImageInfo
+	{
+		~CAtlasImage() { Free(); }
+	};
+
+	std::shared_ptr<CImageInfo> AtlasSource(size_t Width = 32, size_t Height = 48, bool Prepare = true)
+	{
+		auto pImage = std::make_shared<CAtlasImage>();
+		pImage->m_Width = Width;
+		pImage->m_Height = Height;
+		pImage->m_Format = CImageInfo::FORMAT_RGBA;
+		const size_t Size = Width * Height * 4;
+		pImage->m_pData = static_cast<uint8_t *>(std::calloc(1, Size));
+		if(pImage->m_pData && Size <= 32 * 48 * 4)
+			for(size_t Index = 0; Index < Size; ++Index)
+				pImage->m_pData[Index] = static_cast<uint8_t>(Index * 13 + 7);
+		if(pImage->m_pData && Prepare)
+			CEntityAtlasQueue::PrepareSource(*pImage);
+		return pImage;
+	}
+
+	void ExpectSameAtlas(const CImageInfo &Source, const CImageInfo &Result, int Step, const CEntityAtlasQueue::SStyle &Style)
+	{
+		CAtlasImage Direct;
+		ASSERT_TRUE(CEntityAtlasQueue::Build(Source, Direct, Step, Style));
+		ASSERT_EQ(Result.m_Width, Direct.m_Width);
+		ASSERT_EQ(Result.m_Height, Direct.m_Height);
+		ASSERT_EQ(Result.m_Format, Direct.m_Format);
+		ASSERT_NE(Result.m_pData, nullptr);
+		size_t Bytes = 0;
+		ASSERT_TRUE(Direct.DataSize(Bytes));
+		EXPECT_EQ(mem_comp(Result.m_pData, Direct.m_pData, Bytes), 0);
+	}
+}
+
+TEST(EntityAtlasQueue, DecodePreparesNativePngAndTransparentSelectionBeforePublication)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	auto pExpected = AtlasSource(32, 48, false);
+	ASSERT_NE(pExpected->m_pData, nullptr);
+	IOHANDLE File = pStorage->OpenFile("atlas.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	ASSERT_TRUE(CImageLoader::SavePng(File, "atlas.png", *pExpected));
+
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pRegular = CEntityAtlasQueue::CreateDecodeJob(pStorage.get(), "atlas.png", false);
+	auto pBlank = CEntityAtlasQueue::CreateDecodeJob(pStorage.get(), "atlas.png", true);
+	ASSERT_TRUE(Pool.TryAdd(pRegular));
+	ASSERT_TRUE(Pool.TryAdd(pBlank));
+	ASSERT_TRUE(WaitForJobFinished(*pRegular));
+	ASSERT_TRUE(WaitForJobFinished(*pBlank));
+	ASSERT_TRUE(pRegular->m_NativeRgbaPng);
+	ASSERT_NE(pRegular->m_Image.m_pData, nullptr);
+	ASSERT_NE(pBlank->m_Image.m_pData, nullptr);
+	size_t Size = 0;
+	ASSERT_TRUE(pExpected->DataSize(Size));
+	size_t RegularSize = 0;
+	size_t BlankSize = 0;
+	ASSERT_TRUE(pRegular->m_Image.DataSize(RegularSize));
+	ASSERT_TRUE(pBlank->m_Image.DataSize(BlankSize));
+	ASSERT_EQ(Size, RegularSize);
+	ASSERT_EQ(Size, BlankSize);
+	CEntityAtlasQueue::PrepareSource(*pExpected);
+	EXPECT_EQ(mem_comp(pRegular->m_Image.m_pData, pExpected->m_pData, Size), 0);
+	ClearImageToTransparent(*pExpected);
+	EXPECT_EQ(mem_comp(pBlank->m_Image.m_pData, pExpected->m_pData, Size), 0);
+}
+
+TEST(EntityAtlasQueue, ImmediateRequestKeepsLaterCompletedLayerAndUsesPreparedPixelsInOrder)
+{
+	using EResult = CEntityAtlasQueue::EResult;
+	CAtlasEngine Engine;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	CEntityAtlasQueue Queue;
+	const CEntityAtlasQueue::SStyle Style{MAP_IMAGE_MOD_TYPE_DDNET, true, ColorRGBA(0.5f, 0.6f, 0.9f, 0.75f)};
+	ASSERT_TRUE(Queue.Begin(AtlasSource(), Style));
+	ASSERT_TRUE(Queue.Prefetch(Engine, true));
+	ASSERT_EQ(Engine.m_vJobs.size(), 2u);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_vJobs[1]));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_vJobs[1]));
+
+	CAtlasImage First;
+	EXPECT_EQ(Queue.Take(First, false), EResult::PENDING);
+	EXPECT_EQ(Queue.Next(), 0);
+	ASSERT_EQ(Queue.Take(First, true), EResult::READY);
+	EXPECT_EQ(Engine.m_vJobs[0]->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(Engine.m_vJobs[1]->State(), IJob::STATE_DONE);
+	ASSERT_NO_FATAL_FAILURE(ExpectSameAtlas(*Queue.Source(), First, 0, Style));
+
+	ASSERT_TRUE(Queue.Prefetch(Engine, true));
+	ASSERT_EQ(Engine.m_vJobs.size(), 3u);
+	CAtlasImage Second;
+	ASSERT_EQ(Queue.Take(Second, false), EResult::READY);
+	ASSERT_NO_FATAL_FAILURE(ExpectSameAtlas(*Queue.Source(), Second, 1, Style));
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_vJobs[2]));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_vJobs[2]));
+	CAtlasImage Tune;
+	ASSERT_EQ(Queue.Take(Tune, false), EResult::READY);
+	ASSERT_NO_FATAL_FAILURE(ExpectSameAtlas(*Queue.Source(), Tune, CEntityAtlasQueue::TUNE_COLORS, Style));
+	EXPECT_EQ(Queue.Next(), CEntityAtlasQueue::TUNE_COLORS + 1);
+}
+
+TEST(EntityAtlasQueue, PartialAdmissionRefillsMissingLayerAndReplacementCancelsOnlyOutstandingWork)
+{
+	const CEntityAtlasQueue::SStyle Style{MAP_IMAGE_MOD_TYPE_VANILLA, false, ColorRGBA(1, 1, 1, 1)};
+	CAtlasEngine Engine;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	Engine.m_Limit = 1;
+	CEntityAtlasQueue Queue;
+	auto pSource = AtlasSource();
+	const std::weak_ptr<CImageInfo> Weak = pSource;
+	ASSERT_TRUE(Queue.Begin(std::move(pSource), Style));
+	ASSERT_TRUE(Queue.Prefetch(Engine, true));
+	ASSERT_EQ(Engine.m_vJobs.size(), 1u);
+	ASSERT_TRUE(Pool.TryAdd(Engine.m_vJobs[0]));
+	ASSERT_TRUE(WaitForJobFinished(*Engine.m_vJobs[0]));
+	CAtlasImage Output;
+	ASSERT_EQ(Queue.Take(Output, false), CEntityAtlasQueue::EResult::READY);
+
+	Engine.m_Limit = 3;
+	ASSERT_TRUE(Queue.Prefetch(Engine, true));
+	ASSERT_EQ(Engine.m_vJobs.size(), 3u);
+	ASSERT_TRUE(Queue.Begin(AtlasSource(16, 16), Style));
+	EXPECT_EQ(Queue.Next(), 0);
+	EXPECT_EQ(Engine.m_vJobs[0]->State(), IJob::STATE_DONE);
+	EXPECT_EQ(Engine.m_vJobs[1]->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(Engine.m_vJobs[2]->State(), IJob::STATE_ABORTED);
+	EXPECT_FALSE(Weak.expired());
+	Pool.Shutdown();
+	Engine.m_vJobs.clear();
+	EXPECT_TRUE(Weak.expired());
+	CAtlasImage Replacement;
+	ASSERT_EQ(Queue.Take(Replacement, true), CEntityAtlasQueue::EResult::READY);
+	EXPECT_EQ(Replacement.m_Width, 16u);
+}
+
+TEST(EntityAtlasQueue, LargeSourceKeepsOnlyOneBuildInFlightAndSkipsUnneededTuneMap)
+{
+	CAtlasEngine Engine;
+	CEntityAtlasQueue Queue;
+	const CEntityAtlasQueue::SStyle Style{MAP_IMAGE_MOD_TYPE_DDRACE, true, ColorRGBA(1, 1, 1, 1)};
+	ASSERT_TRUE(Queue.Begin(AtlasSource(2048, 1040), Style));
+	ASSERT_TRUE(Queue.Prefetch(Engine, true));
+	ASSERT_TRUE(Queue.Prefetch(Engine, true));
+	ASSERT_EQ(Engine.m_vJobs.size(), 1u);
+	Queue.Reset();
+	EXPECT_EQ(Engine.m_vJobs[0]->State(), IJob::STATE_ABORTED);
+
+	ASSERT_TRUE(Queue.Begin(AtlasSource(), Style));
+	ASSERT_TRUE(Queue.Prefetch(Engine, false));
+	ASSERT_EQ(Engine.m_vJobs.size(), 3u);
+	Engine.m_Limit = 4;
+	CAtlasImage Layer;
+	ASSERT_EQ(Queue.Take(Layer, true), CEntityAtlasQueue::EResult::READY);
+	ASSERT_TRUE(Queue.Prefetch(Engine, false));
+	EXPECT_EQ(Engine.m_vJobs.size(), 3u);
+}
+
+TEST(EntityAtlasQueue, InvalidSourceAndRejectedBatchDoNotLeaveAJobToWaitFor)
+{
+	CAtlasEngine Engine;
+	Engine.m_Limit = 0;
+	CEntityAtlasQueue Queue;
+	const CEntityAtlasQueue::SStyle Style{MAP_IMAGE_MOD_TYPE_RACE, true, ColorRGBA(1, 1, 1, 1)};
+	EXPECT_FALSE(Queue.Begin(AtlasSource(15, 16), Style));
+	EXPECT_FALSE(Queue.Source());
+	ASSERT_TRUE(Queue.Begin(AtlasSource(), Style));
+	EXPECT_FALSE(Queue.Prefetch(Engine, true));
+	CAtlasImage First;
+	EXPECT_EQ(Queue.Take(First, false), CEntityAtlasQueue::EResult::FAILED);
+	EXPECT_EQ(Queue.Take(First, true), CEntityAtlasQueue::EResult::READY);
+	EXPECT_TRUE(Engine.m_vJobs.empty());
+}
 
 TEST_F(MapImageStream, PrefetchKeepsUploadOrderAndReusesOnlyFinishedReaders)
 {
@@ -458,6 +659,7 @@ TEST(MapImageDecode, ExternalRgbPngIsReadyForAMoveOnlyRgbaUpload)
 
 	CMapImageDecodeJob Job(pStorage.get(), "rgb.png", false);
 	Job.Run();
+	EXPECT_FALSE(Job.m_NativeRgbaPng);
 	ASSERT_EQ(Job.m_Image.m_Format, CImageInfo::FORMAT_RGBA);
 	ASSERT_NE(Job.m_Image.m_pData, nullptr);
 	EXPECT_EQ(mem_comp(Job.m_Image.m_pData, aPixel.data(), aPixel.size()), 0);
