@@ -41,6 +41,7 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -125,11 +126,29 @@ try
 	// 源录像与移动水的回合起点由同一个后台任务提供，练习组仍按轨迹范围播放。
 	if(m_aLoadedReplayFilename[0] != '\0' && m_LoadedMetadata)
 	{
-		Info = m_LoadedMetadata->m_Source;
-		SourceFirstTick = Info.m_FirstTick;
-		SourceLastTick = Info.m_LastTick;
-		Info.m_FirstTick = m_LoadedMetadata->FirstTick();
-		HaveMetadata = true;
+		if(m_HasParsedDemoInfo && str_comp(m_aParsedDemoPath, m_aLoadedReplayFilename) == 0)
+		{
+			Info = m_ParsedDemoInfo;
+			SourceFirstTick = Info.m_FirstTick;
+			SourceLastTick = Info.m_LastTick;
+			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
+				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
+			HaveMetadata = true;
+		}
+		else
+		{
+			auto pMetadata = std::make_unique<CDemoPlayer>(nullptr, nullptr, false);
+			if(pMetadata->Load(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, false) != -1)
+			{
+				Info = *pMetadata->BaseInfo();
+				SourceFirstTick = Info.m_FirstTick;
+				SourceLastTick = Info.m_LastTick;
+				if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
+					Info.m_FirstTick = Info.m_aTimelineMarkers[0];
+				HaveMetadata = true;
+				pMetadata->Stop();
+			}
+		}
 	}
 	COnlineReplayMembers Members;
 	Members.Reset(m_vLoadedSlots.size());
@@ -639,28 +658,32 @@ void CRankGhost::UpdateViewTimeline()
 			qm_shadow_gun::Reset(m_vViewGuns, m_vViewPlasmas);
 			m_ViewGunTick = CurTick - MAX_CATCHUP_TICKS;
 		}
+		const auto GunDeadline = time_get_nanoseconds() + std::chrono::milliseconds(1);
 		while(m_ViewGunTick < CurTick)
 		{
 			++m_ViewGunTick;
 			qm_shadow_gun::Tick(m_vViewGuns, m_vViewPlasmas, m_ViewGunTick, m_vViewSwitchers,
 				m_ViewSwitchTeam >= 0 ? m_ViewSwitchTeam : GameClient()->SwitchStateTeam(),
 				GameClient()->Collision(), TargetProvider);
+			if(time_get_nanoseconds() >= GunDeadline)
+				break;
 		}
 	}
 }
 
 void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 {
-	// Rank 1 回放与影子回放各有独立开关：Rank 1 默认开声音，影子回放默认只画画面。
+	// Rank 1 回放与影子回放各有独立声音开关；回放粒子属于画面表现，
+	// 即使关闭声音也要照常派发，只有音效受开关与游戏音效总开关约束。
 	const bool Feedback = ViewIsRankReplay() ? g_Config.m_QmRankGhostViewFeedback != 0 : g_Config.m_QmGhostViewFeedback != 0;
-	if(!QmShouldPlayGhostViewFeedback(Feedback, Config()->m_SndGame))
-		return;
+	const bool SoundEnabled = QmShouldPlayGhostViewFeedback(Feedback, Config()->m_SndGame);
 	CGameClient *pGameClient = GameClient();
 	const vec2 Pos(Event.m_aData[0], Event.m_aData[1]);
 	switch(Event.m_Type)
 	{
 	case NETEVENTTYPE_HAMMERHIT:
-		pGameClient->m_Effects.HammerHit(Pos, 1.0f, 1.0f);
+		// Volume=0 只静音，保留锤击粒子。
+		pGameClient->m_Effects.HammerHit(Pos, 1.0f, SoundEnabled ? 1.0f : 0.0f);
 		break;
 	case NETEVENTTYPE_EXPLOSION:
 		pGameClient->m_Effects.Explosion(Pos, 1.0f);
@@ -671,7 +694,7 @@ void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 		pGameClient->m_Effects.Confetti(Pos, 1.0f);
 		break;
 	case NETEVENTTYPE_SPAWN:
-		pGameClient->m_Effects.PlayerSpawn(Pos, 1.0f, 1.0f);
+		pGameClient->m_Effects.PlayerSpawn(Pos, 1.0f, 1.0f, SoundEnabled);
 		break;
 	case NETEVENTTYPE_DEATH:
 		pGameClient->m_Effects.PlayerDeath(Pos, Event.m_aData[2], 1.0f);
@@ -681,6 +704,8 @@ void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 		break;
 	case NETEVENTTYPE_SOUNDWORLD:
 	{
+		if(!SoundEnabled)
+			break;
 		// 普通世界音效走游戏音效；地图世界音效必须走地图音效容器，
 		// 否则机关音效的地图专属资源与音量语义会丢失。
 		// 与预测侧播放、练习录制共用同一份门控（world_event_gate.h）：
@@ -696,7 +721,7 @@ void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 		break;
 	}
 	case NETEVENTTYPE_MAPSOUNDWORLD:
-		if(Config()->m_SndGame)
+		if(SoundEnabled)
 			pGameClient->m_MapSounds.PlayAt(CSounds::CHN_WORLD, Event.m_aData[2], Pos);
 		break;
 	default:

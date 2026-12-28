@@ -189,7 +189,8 @@ namespace ui_widget
 		SButtonSurfaceOptions SurfaceOptions;
 		SurfaceOptions.m_Role = EUiButtonRole::SECONDARY;
 		SurfaceOptions.m_Enabled = Options.m_Enabled;
-		SurfaceOptions.m_Selected = Options.m_Open;
+		// 展开态不加深底色，避免和关闭/hover 态亮度跳变。
+		SurfaceOptions.m_Selected = false;
 		// 触发器与弹层条目同一条胶囊派生：展开前后圆角不跳档。
 		SurfaceOptions.m_Radius = Layout.m_Radius;
 		if(Options.m_Color.has_value())
@@ -245,7 +246,10 @@ namespace ui_widget
 		Options.m_BorderOverride = BorderOverride;
 		if(Radius >= 0.0f)
 			Options.m_Radius = Radius;
-		Options.m_HoveredOverride = HoveredOverride;
+		std::optional<bool> EffectiveHover = HoveredOverride;
+		if(!EffectiveHover.has_value() && pUi->IconHoverSuppressedAfterClick(pId, ButtonRect))
+			EffectiveHover = false;
+		Options.m_HoveredOverride = EffectiveHover;
 		const ColorRGBA SemanticColor = pUi->TextRender()->GetTextColor();
 		const ColorRGBA Fill = DrawButtonSurface(Ctx, pId, ButtonRect, Options);
 		CUiScopedSurfaceText SurfaceText(pUi->TextRender(), Fill);
@@ -268,7 +272,10 @@ namespace ui_widget
 			pIconDraw->m_pfnDraw(Ctx, Label, Foreground, pIconDraw->m_pUser);
 		else
 			pUi->DrawQmIcon(Label, Icon, pFallbackIcon, Foreground);
-		return Options.m_Enabled && !pUi->RenderOnly() ? pUi->DoButtonLogic(pId, Checked, &HitRect, Flags) : 0;
+		const int Clicked = Options.m_Enabled && !pUi->RenderOnly() ? pUi->DoButtonLogic(pId, Checked, &HitRect, Flags) : 0;
+		if(Clicked != 0 && Checked > 0)
+			pUi->SuppressIconHoverAfterClick(pId);
+		return Clicked;
 	}
 
 	bool DoListRowAction(const IUiContext &Ctx, const void *pId, EQmIcon Icon, const char *pFallbackIcon, const CUIRect &Rect, float BodySize, bool Enabled, const ColorRGBA *pSurfaceColor)

@@ -57,6 +57,7 @@ void CFastPractice::RecordPracticeFrames(CGameWorld &World, int Tick, int LocalC
 		Frame.m_VelY = (int)(pCore->m_Vel.y * 256.0f);
 		Frame.m_Angle = pCore->m_Angle;
 		Frame.m_Direction = pCore->m_Direction;
+		Frame.m_Jumped = pCore->m_Jumped;
 		Frame.m_Weapon = pCore->m_ActiveWeapon;
 		Frame.m_HookState = pCore->m_HookState;
 		Frame.m_HookX = (int)pCore->m_HookPos.x;
@@ -64,7 +65,8 @@ void CFastPractice::RecordPracticeFrames(CGameWorld &World, int Tick, int LocalC
 		Frame.m_AttackTick = pChar->GetAttackTick();
 		// 分支世界没有服务器快照，冻结状态取预测角色自己的倒计时；
 		// 保存幽灵时写入显式冻结标记，回放才有冻结条与冻结表现。
-		Frame.m_FreezeTicks = pChar->m_FreezeTime;
+		// 深度冻结没有倒计时，写入独立哨兵值让回放只显示冻结表现、不画进度条。
+		Frame.m_FreezeTicks = pCore->m_DeepFrozen ? QM_GHOST_FREEZE_DEEP : pChar->m_FreezeTime;
 		GameClient()->m_LocalWorld.AddTrackFrame(TrackIndex, Frame);
 	};
 	Record(0, LocalClientId);

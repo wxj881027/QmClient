@@ -3389,7 +3389,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	const int SelectedIndex = s_ListBox.DoEnd();
 	qmclient::rank_demo::CommitListSelection(s_Selection, vEntries, SelectedIndex);
 
-	const bool Busy = RankGhost.IsBusy();
+	const bool Busy = RankGhost.IsBusy() || RankGhost.HasDemoDownload();
 	const CRankGhost::EManifestState ManifestState = RankGhost.ManifestState();
 
 	// 列表状态统一在内容区居中显示，关闭裁剪后绘制，避免提示被裁掉。
@@ -3430,12 +3430,15 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		int EntryTaskPercent = 0;
 		const bool EntryTaskActive = RankGhost.EntryTaskProgress(Entry, EntryTaskPhase, EntryTaskPercent);
 		const bool DownloadQueued = RankGhost.IsDemoDownloadQueued(Entry.m_Demo.c_str());
-		// 任务进行中统一禁用条目动作，避免下载/转换中途删改缓存
+		// 回放下载与影子转换/加载已解耦：别的条目正在下载时，本条目仍可加载、观看或播放。
+		// 只有主转换任务或本条目自己的下载/转换进行中才禁用相关动作。
 		const bool TaskBusy = RankGhost.IsBusy();
+		const bool EntryDownloadBusy = EntryTaskActive || DownloadQueued;
+		const bool EntryActionBusy = TaskBusy || EntryDownloadBusy;
 		const bool ItemActivated = s_ListBox.WasItemActivated();
 		// 双击语义与按钮共用一份判定：未缓存→下载，已缓存→加载影子，任务中→忽略。
 		const qmclient::rank_demo::ERowActivation Activation =
-			ItemActivated ? qmclient::rank_demo::ResolveRowActivation(TaskBusy, GhostActive, DemoCached) : qmclient::rank_demo::ERowActivation::NONE;
+			ItemActivated ? qmclient::rank_demo::ResolveRowActivation(EntryActionBusy, GhostActive, DemoCached) : qmclient::rank_demo::ERowActivation::NONE;
 
 		// 右侧动作（全部常驻，不可用/进行中置灰）：影子加载 | 画面内回放 | 下载回放 | 播放回放 | 删除。
 		// 主操作固定在最右、删除固定在最后，与影子页的动作栏顺序一致。
@@ -3444,7 +3447,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		{
 			const CUIRect Button = NextIngameActionButton(Status, pGhostText);
 			if(Button.w > 0.0f && (DoIngameMenuButton(PAGE_RANK_DEMO, GhostActive ? "ingame-rank-demo-ghost-off" : "ingame-rank-demo-ghost-on", &s_GhostButton,
-						       pGhostText, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy) ||
+						       pGhostText, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, EntryActionBusy) ||
 						      Activation == qmclient::rank_demo::ERowActivation::LOAD_GHOST))
 			{
 				if(GhostActive)
@@ -3460,7 +3463,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 			const char *pViewText = ViewActiveHere ? Localize("Exit replay view") : Localize("View replay");
 			const CUIRect Button = NextIngameActionButton(Status, pViewText);
 			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, ViewActiveHere ? "ingame-rank-demo-view-off" : "ingame-rank-demo-view-on", &s_ViewButton,
-						      pViewText, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy && !ViewActiveHere))
+						      pViewText, 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, EntryActionBusy && !ViewActiveHere))
 			{
 				if(ViewActiveHere)
 					RankGhost.ViewStop();
@@ -3481,7 +3484,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		static CButtonContainer s_PlayButton;
 		{
 			const CUIRect Button = NextIngameActionButton(Status, Localize("Play replay"));
-			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || !DemoCached) &&
+			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || EntryDownloadBusy || !DemoCached) &&
 				RankGhost.IsEntryDemoCached(Entry, aDemoPath, sizeof(aDemoPath)))
 			{
 				str_copy(m_aPendingRankDemoPlayPath, aDemoPath, sizeof(m_aPendingRankDemoPlayPath));
@@ -3498,7 +3501,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		static CButtonContainer s_DeleteButton;
 		{
 			const CUIRect Button = NextIngameActionButton(Status, Localize("Delete"));
-			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-delete", &s_DeleteButton, Localize("Delete"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy))
+			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-delete", &s_DeleteButton, Localize("Delete"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || EntryDownloadBusy))
 				RankGhost.DeleteEntryCache(Entry);
 		}
 

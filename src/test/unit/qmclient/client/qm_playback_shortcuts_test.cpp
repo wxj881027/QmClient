@@ -7,21 +7,21 @@
 #include <gtest/gtest.h>
 
 // 键表是回放快捷键与绑定层让路的唯一登记处：暂停键必须全部在表内，
-// 否则绑定层不会截走这些按键，按 K 暂停会顺带执行默认的 kill 绑定。
+// 否则绑定层不会截走这些按键。K/J/L 留给玩家绑定，不再是回放快捷键。
 TEST(QmPlaybackShortcuts, PauseKeysAreRegistered)
 {
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_SPACE));
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_RETURN));
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_KP_ENTER));
-	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_K));
+	EXPECT_FALSE(QmPlaybackShortcutKey(KEY_K));
 }
 
 TEST(QmPlaybackShortcuts, SeekAndStepKeysAreRegistered)
 {
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_LEFT));
-	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_J));
+	EXPECT_FALSE(QmPlaybackShortcutKey(KEY_J));
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_RIGHT));
-	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_L));
+	EXPECT_FALSE(QmPlaybackShortcutKey(KEY_L));
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_HOME));
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_END));
 	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_PERIOD));
@@ -32,8 +32,21 @@ TEST(QmPlaybackShortcuts, SeekAndStepKeysAreRegistered)
 		EXPECT_TRUE(QmPlaybackShortcutKey(Key));
 }
 
-// 方向键仍是回放导航键，但和 K/J/L 一样受“回放快捷键”总开关控制；
-// 这里只验证分类，开关状态由 PlaybackDirectionShortcutsActive 统一判定。
+// 方向键仍是回放导航键，但和所有回放快捷键一样受总开关控制；
+// 查看模式不占用滚轮，确保滚轮绑定始终能执行 zoom+/-。
+TEST(QmPlaybackShortcuts, OnlineReplayDoesNotClaimJklOrWheel)
+{
+	EXPECT_TRUE(QmOnlineReplayShortcutKey(KEY_LEFT));
+	EXPECT_TRUE(QmOnlineReplayShortcutKey(KEY_RIGHT));
+	EXPECT_TRUE(QmOnlineReplayShortcutKey(KEY_SPACE));
+	EXPECT_FALSE(QmOnlineReplayShortcutKey(KEY_J));
+	EXPECT_FALSE(QmOnlineReplayShortcutKey(KEY_K));
+	EXPECT_FALSE(QmOnlineReplayShortcutKey(KEY_L));
+	EXPECT_FALSE(QmOnlineReplayShortcutKey(KEY_MOUSE_WHEEL_UP));
+	EXPECT_FALSE(QmOnlineReplayShortcutKey(KEY_MOUSE_WHEEL_DOWN));
+	EXPECT_TRUE(QmPlaybackShortcutKey(KEY_MOUSE_WHEEL_UP));
+}
+
 TEST(QmPlaybackShortcuts, DirectionKeysAreClassified)
 {
 	EXPECT_TRUE(QmPlaybackDirectionKey(KEY_UP));

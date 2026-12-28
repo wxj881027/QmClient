@@ -4,16 +4,23 @@
 #include <base/log.h>
 #include <base/system.h>
 
-#include <engine/shared/compression.h>
 #include <engine/shared/config.h>
-#include <engine/shared/network.h>
 #include <engine/shared/protocol.h>
+#include <engine/shared/qm_rank_ghost.h>
 #include <engine/storage.h>
 
 static const unsigned char gs_aHeaderMarker[8] = {'T', 'W', 'G', 'H', 'O', 'S', 'T', 0};
 static const unsigned char gs_CurVersion = 6;
 
 static const LOG_COLOR LOG_COLOR_GHOST{165, 153, 153};
+
+static bool ResolveGhostPath(IStorage *pStorage, const char *pFilename, char *pBuffer, size_t BufferSize)
+{
+	if(pStorage == nullptr || pFilename == nullptr || pFilename[0] == '\0' || BufferSize == 0)
+		return false;
+	pStorage->GetCompletePath(IStorage::TYPE_SAVE_OR_ABSOLUTE, pFilename, pBuffer, static_cast<unsigned>(BufferSize));
+	return pBuffer[0] != '\0';
+}
 
 static bool GhostPathFits(IStorage *pStorage, const char *pFilename)
 {
@@ -122,7 +129,6 @@ void CGhostRecorder::Log(const char *pMessage, const char *pFilename) const noex
 void CGhostRecorder::Fail(const char *pMessage) noexcept
 {
 	m_WriteError = true;
-	m_LastItem = std::nullopt;
 	ResetBuffer();
 	Log(pMessage);
 }
@@ -144,7 +150,6 @@ int CGhostRecorder::Start(const char *pFilename, const char *pMap, const SHA256_
 	if(m_File || !m_pStorage || !pFilename || !pFilename[0] || str_length(pFilename) >= static_cast<int>(sizeof(m_aTemporary)) - 4)
 		return -1;
 	m_WriteError = false;
-	m_LastItem = std::nullopt;
 	ResetBuffer();
 	str_copy(m_aFilename, pFilename);
 	str_format(m_aTemporary, sizeof(m_aTemporary), "%s.tmp", pFilename);
@@ -193,81 +198,59 @@ int CGhostRecorder::Start(const char *pFilename, const char *pMap, const SHA256_
 
 void CGhostRecorder::ResetBuffer()
 {
-	m_pBufferPos = m_aBuffer;
-	m_pBufferEnd = m_aBuffer + sizeof(m_aBuffer);
+	m_BufferUsed = 0;
 	m_BufferNumItems = 0;
-}
-
-static void DiffItem(const uint32_t *pPast, const uint32_t *pCurrent, uint32_t *pOut, size_t Size)
-{
-	while(Size)
-	{
-		*pOut = *pCurrent - *pPast;
-		pOut++;
-		pPast++;
-		pCurrent++;
-		Size--;
-	}
+	m_BufferType = -1;
+	m_BufferItemSize = 0;
 }
 
 bool CGhostRecorder::WriteData(int Type, const void *pData, size_t Size)
 {
-	if(!m_File || m_WriteError)
+	if(!m_File || m_WriteError || pData == nullptr)
 		return false;
-	dbg_assert(Type >= 0 && Type <= (int)std::numeric_limits<unsigned char>::max(), "Type invalid");
-	dbg_assert(Size > 0 && Size <= MAX_ITEM_SIZE && Size % sizeof(uint32_t) == 0, "Size invalid");
-	if(static_cast<size_t>(m_pBufferEnd - m_pBufferPos) < Size && !FlushChunk())
+	if(Type < 0 || Type > (int)std::numeric_limits<unsigned char>::max() || Size == 0 || Size > MAX_ITEM_SIZE || Size % sizeof(uint32_t) != 0)
 		return false;
-	CGhostItem Data;
-	mem_copy(Data.m_aData, pData, Size);
-	Data.m_Size = Size;
-	Data.m_Type = Type;
-	if(m_LastItem.has_value() && m_LastItem->m_Type == Type)
-	{
-		dbg_assert(m_LastItem->m_Size == Size, "Size mismatch between current and last item");
-		DiffItem((const uint32_t *)m_LastItem->m_aData, (const uint32_t *)Data.m_aData, (uint32_t *)m_pBufferPos, Size / sizeof(uint32_t));
-	}
-	else
+	if(m_BufferNumItems != 0 && (m_BufferType != Type || m_BufferItemSize != Size))
 	{
 		if(!FlushChunk())
 			return false;
-		mem_copy(m_pBufferPos, Data.m_aData, Size);
 	}
-	m_LastItem = Data;
-	m_pBufferPos += Size;
+	if(m_BufferUsed + Size > sizeof(m_aBuffer) || m_BufferNumItems >= NUM_ITEMS_PER_CHUNK)
+	{
+		if(!FlushChunk())
+			return false;
+	}
+	mem_copy(m_aBuffer + m_BufferUsed, pData, Size);
+	m_BufferUsed += Size;
+	m_BufferType = Type;
+	m_BufferItemSize = Size;
 	++m_BufferNumItems;
 	return m_BufferNumItems < NUM_ITEMS_PER_CHUNK || FlushChunk();
 }
 
 bool CGhostRecorder::FlushChunk()
 {
-	if(!m_File || m_WriteError)
+	if(!m_File)
 		return false;
-	int Size = m_pBufferPos - m_aBuffer;
-	if(Size == 0 || m_BufferNumItems == 0)
+	if(m_WriteError)
+		return false;
+	if(m_BufferNumItems == 0)
 		return true;
-	dbg_assert(Size % sizeof(uint32_t) == 0, "Chunk size invalid");
-	dbg_assert(m_LastItem.has_value(), "Tried to flush chunk without last item");
-	Size = CVariableInt::Compress(m_aBuffer, Size, m_aBufferTemp, sizeof(m_aBufferTemp));
-	if(Size <= 0)
+	uint8_t *pData = nullptr;
+	size_t DataSize = 0;
+	char aError[256];
+	if(!qm_rank_ghost_encode_chunk(m_BufferType, m_aBuffer, m_BufferNumItems, m_BufferItemSize, &pData, &DataSize, aError, sizeof(aError)) || pData == nullptr)
 	{
-		Fail("Failed intpack compression for");
+		Fail("Failed to encode recording for");
 		return false;
 	}
-	Size = CNetBase::Compress(m_aBufferTemp, Size, m_aBuffer, sizeof(m_aBuffer));
-	if(Size <= 0)
-	{
-		Fail("Failed network compression for");
+	// 保持原来的两次写入语义（4 字节块头 + 压缩 payload），
+	// 便于文件操作故障用例和部分写入检测。
+	const bool HeaderWritten = DataSize >= 4 && Write(pData, 4);
+	const bool PayloadWritten = HeaderWritten && Write(pData + 4, static_cast<unsigned>(DataSize - 4));
+	qm_rank_ghost_free_bytes(pData, DataSize);
+	if(!PayloadWritten)
 		return false;
-	}
-	unsigned char aChunkHeader[4];
-	aChunkHeader[0] = m_LastItem->m_Type & 0xff;
-	aChunkHeader[1] = m_BufferNumItems & 0xff;
-	aChunkHeader[2] = (Size >> 8) & 0xff;
-	aChunkHeader[3] = Size & 0xff;
-	if(!Write(aChunkHeader, sizeof(aChunkHeader)) || !Write(m_aBuffer, Size))
-		return false;
-	m_LastItem = std::nullopt;
 	ResetBuffer();
 	return true;
 }
@@ -313,16 +296,20 @@ bool CGhostRecorder::Stop(int Ticks, int Time, const char *pFilename)
 	Log(Saved ? "Saved recording to" : "Recording was not saved to", pDestination);
 	m_aFilename[0] = '\0';
 	m_aTemporary[0] = '\0';
-	m_LastItem = std::nullopt;
 	ResetBuffer();
 	return Saved;
 }
 
 CGhostLoader::CGhostLoader()
 {
-	m_File = nullptr;
 	m_aFilename[0] = '\0';
-	ResetBuffer();
+	m_pStorage = nullptr;
+	memset(&m_Info, 0, sizeof(m_Info));
+}
+
+CGhostLoader::~CGhostLoader()
+{
+	Close();
 }
 
 void CGhostLoader::Init(IStorage *pStorage)
@@ -330,305 +317,96 @@ void CGhostLoader::Init(IStorage *pStorage)
 	m_pStorage = pStorage ? pStorage : Kernel()->RequestInterface<IStorage>();
 }
 
-void CGhostLoader::ResetBuffer()
-{
-	m_pBufferPos = m_aBuffer;
-	m_pBufferEnd = m_aBuffer;
-	m_BufferNumItems = 0;
-	m_BufferCurItem = 0;
-	m_BufferPrevItem = -1;
-}
-
-IOHANDLE CGhostLoader::ReadHeader(CGhostHeader &Header, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc, bool LogMapMismatch) const
-{
-	IOHANDLE File = m_pStorage->OpenFile(pFilename, IOFLAG_READ, IStorage::TYPE_SAVE_OR_ABSOLUTE);
-	if(!File)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to open ghost file '%s' for reading", pFilename);
-		return nullptr;
-	}
-	const int64_t FileSize = io_length(File);
-
-	if(io_read(File, &Header, sizeof(Header) - sizeof(SHA256_DIGEST)) != sizeof(Header) - sizeof(SHA256_DIGEST))
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': failed to read header", pFilename);
-		io_close(File);
-		return nullptr;
-	}
-
-	if(!ValidateHeader(Header, pFilename, FileSize))
-	{
-		io_close(File);
-		return nullptr;
-	}
-
-	if(Header.m_Version < 6)
-	{
-		mem_zero(&Header.m_MapSha256, sizeof(Header.m_MapSha256));
-	}
-	else if(io_read(File, &Header.m_MapSha256, sizeof(SHA256_DIGEST)) != sizeof(SHA256_DIGEST))
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': failed to read header map SHA256", pFilename);
-		io_close(File);
-		return nullptr;
-	}
-
-	if(!CheckHeaderMap(Header, pFilename, pMap, MapSha256, MapCrc, LogMapMismatch))
-	{
-		io_close(File);
-		return nullptr;
-	}
-
-	return File;
-}
-
-bool CGhostLoader::ValidateHeader(const CGhostHeader &Header, const char *pFilename, int64_t FileSize) const
-{
-	if(mem_comp(Header.m_aMarker, gs_aHeaderMarker, sizeof(gs_aHeaderMarker)) != 0)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': invalid header marker", pFilename);
-		return false;
-	}
-
-	if(Header.m_Version < 4 || Header.m_Version > gs_CurVersion)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': ghost version '%d' is not supported", pFilename, Header.m_Version);
-		return false;
-	}
-
-	if(!mem_has_null(Header.m_aOwner, sizeof(Header.m_aOwner)) || !str_utf8_check(Header.m_aOwner))
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': owner name is invalid", pFilename);
-		return false;
-	}
-
-	if(!mem_has_null(Header.m_aMap, sizeof(Header.m_aMap)) || !str_utf8_check(Header.m_aMap))
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': map name is invalid", pFilename);
-		return false;
-	}
-
-	const int NumTicks = Header.GetTicks();
-	if(NumTicks <= 0 || NumTicks > MAX_TICK - MIN_TICK || NumTicks > FileSize)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': number of ticks '%d' is invalid", pFilename, NumTicks);
-		return false;
-	}
-
-	const int Time = Header.GetTime();
-	if(Time <= 0)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': time '%d' is invalid", pFilename, Time);
-		return false;
-	}
-
-	return true;
-}
-
-bool CGhostLoader::CheckHeaderMap(const CGhostHeader &Header, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc, bool LogMapMismatch) const
-{
-	if(str_comp(Header.m_aMap, pMap) != 0)
-	{
-		if(LogMapMismatch)
-		{
-			log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': ghost map name '%s' does not match current map '%s'", pFilename, Header.m_aMap, pMap);
-		}
-		return false;
-	}
-
-	if(Header.m_Version >= 6)
-	{
-		if(Header.m_MapSha256 != MapSha256 && g_Config.m_ClRaceGhostStrictMap)
-		{
-			if(LogMapMismatch)
-			{
-				char aGhostSha256[SHA256_MAXSTRSIZE];
-				sha256_str(Header.m_MapSha256, aGhostSha256, sizeof(aGhostSha256));
-				char aMapSha256[SHA256_MAXSTRSIZE];
-				sha256_str(MapSha256, aMapSha256, sizeof(aMapSha256));
-				log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': ghost map SHA256 mismatch (wanted='%s', ghost='%s')", pFilename, aMapSha256, aGhostSha256);
-			}
-			return false;
-		}
-	}
-	else
-	{
-		const unsigned GhostMapCrc = bytes_be_to_uint(Header.m_aZeroes);
-		if(GhostMapCrc != MapCrc && g_Config.m_ClRaceGhostStrictMap)
-		{
-			if(LogMapMismatch)
-			{
-				log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': ghost map CRC mismatch (wanted='%08x', ghost='%08x')", pFilename, MapCrc, GhostMapCrc);
-			}
-			return false;
-		}
-	}
-
-	return true;
-}
-
 bool CGhostLoader::Load(const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc)
 {
-	dbg_assert(!m_File, "File already open");
-
-	CGhostHeader Header;
-	IOHANDLE File = ReadHeader(Header, pFilename, pMap, MapSha256, MapCrc, true);
-	if(!File)
+	Close();
+	char aAbsolutePath[IO_MAX_PATH_LENGTH];
+	if(!ResolveGhostPath(m_pStorage, pFilename, aAbsolutePath, sizeof(aAbsolutePath)))
+		return false;
+	char aError[256];
+	QmRankGhostFileInfo Info{};
+	m_pRustFile = qm_rank_ghost_file_open(aAbsolutePath, pMap, MapSha256.data, MapCrc, g_Config.m_ClRaceGhostStrictMap != 0, &Info, aError, sizeof(aError));
+	if(m_pRustFile == nullptr)
 	{
+		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': %s", pFilename, aError);
 		return false;
 	}
-
-	m_File = File;
+	m_RustItemIndex = 0;
+	m_RustPending = false;
 	str_copy(m_aFilename, pFilename);
-	m_Header = Header;
-	m_Info = m_Header.ToGhostInfo();
-	m_LastItem = std::nullopt;
-	ResetBuffer();
-	return true;
-}
-
-bool CGhostLoader::ReadChunk(int *pType)
-{
-	if(m_Header.m_Version != 4)
-	{
-		m_LastItem = std::nullopt;
-	}
-	ResetBuffer();
-
-	unsigned char aChunkHeader[4];
-	const unsigned ReadHeaderSize = io_read(m_File, aChunkHeader, sizeof(aChunkHeader));
-	if(ReadHeaderSize != sizeof(aChunkHeader))
-	{
-		if(ReadHeaderSize != 0)
-		{
-			log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': chunk header truncated", m_aFilename);
-		}
-		return false; // EOF
-	}
-
-	*pType = aChunkHeader[0];
-	int Size = (aChunkHeader[2] << 8) | aChunkHeader[3];
-	m_BufferNumItems = aChunkHeader[1];
-
-	if(Size <= 0 || Size > MAX_CHUNK_SIZE)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': invalid chunk header size", m_aFilename);
-		return false;
-	}
-
-	if(io_read(m_File, m_aBuffer, Size) != (unsigned)Size)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': error reading chunk data", m_aFilename);
-		return false;
-	}
-
-	Size = CNetBase::Decompress(m_aBuffer, Size, m_aBufferTemp, sizeof(m_aBufferTemp));
-	if(Size < 0)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': error during network decompression", m_aFilename);
-		return false;
-	}
-
-	Size = CVariableInt::Decompress(m_aBufferTemp, Size, m_aBuffer, sizeof(m_aBuffer));
-	if(Size < 0)
-	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': error during intpack decompression", m_aFilename);
-		return false;
-	}
-
-	m_pBufferEnd = m_aBuffer + Size;
+	str_copy(m_Info.m_aOwner, Info.m_aOwner);
+	str_copy(m_Info.m_aMap, Info.m_aMap);
+	m_Info.m_NumTicks = Info.m_NumTicks;
+	m_Info.m_Time = Info.m_Time;
 	return true;
 }
 
 bool CGhostLoader::ReadNextType(int *pType)
 {
-	dbg_assert((bool)m_File, "File not open");
-
-	if(m_BufferCurItem != m_BufferPrevItem && m_BufferCurItem < m_BufferNumItems)
+	if(pType == nullptr || m_pRustFile == nullptr)
+		return false;
+	if(m_RustPending)
 	{
-		dbg_assert(m_LastItem.has_value(), "Buffer contains items but last item is unset");
-		*pType = m_LastItem.value().m_Type;
+		// 上一个类型没有被 ReadData 消费（例如未知类型）：跳过该项继续。
+		m_RustPending = false;
+		++m_RustItemIndex;
 	}
-	else if(!ReadChunk(pType))
-	{
-		return false; // error or EOF
-	}
-
-	m_BufferPrevItem = m_BufferCurItem;
+	uint32_t Type = 0;
+	if(!qm_rank_ghost_file_item_type(m_pRustFile, m_RustItemIndex, &Type))
+		return false;
+	*pType = static_cast<int>(Type);
+	m_RustPending = true;
 	return true;
-}
-
-static void UndiffItem(const uint32_t *pPast, const uint32_t *pDiff, uint32_t *pOut, size_t Size)
-{
-	while(Size)
-	{
-		*pOut = *pPast + *pDiff;
-		pOut++;
-		pPast++;
-		pDiff++;
-		Size--;
-	}
 }
 
 bool CGhostLoader::ReadData(int Type, void *pData, size_t Size)
 {
-	dbg_assert((bool)m_File, "File not open");
-	dbg_assert(Type >= 0 && Type <= (int)std::numeric_limits<unsigned char>::max(), "Type invalid");
-	dbg_assert(Size > 0 && Size <= MAX_ITEM_SIZE && Size % sizeof(uint32_t) == 0, "Size invalid");
-
-	if((size_t)(m_pBufferEnd - m_pBufferPos) < Size)
+	if(m_pRustFile == nullptr || pData == nullptr || Type < 0 || Type > 0xff || Size == 0 || Size > MAX_ITEM_SIZE || Size % sizeof(uint32_t) != 0)
+		return false;
+	if(!m_RustPending)
+		return false;
+	const uint8_t *pItemData = nullptr;
+	size_t ItemSize = 0;
+	uint32_t ItemType = 0;
+	if(!qm_rank_ghost_file_item(m_pRustFile, m_RustItemIndex, &pItemData, &ItemSize, &ItemType))
+		return false;
+	if(static_cast<int>(ItemType) != Type || ItemSize != Size)
 	{
-		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': not enough data (type='%d', got='%" PRIzu "', wanted='%" PRIzu "')", m_aFilename, Type, (size_t)(m_pBufferEnd - m_pBufferPos), Size);
+		log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': item type/size mismatch (type='%d', got='%" PRIzu "', wanted='%" PRIzu "')", m_aFilename, Type, ItemSize, Size);
 		return false;
 	}
-
-	CGhostItem Data;
-	Data.m_Size = Size;
-	Data.m_Type = Type;
-	// v4 跨块仅对同类型数据延续差分基准。
-	if(m_LastItem.has_value() && m_LastItem->m_Type == Data.m_Type)
-	{
-		if(m_LastItem->m_Size != Data.m_Size)
-		{
-			log_error_color(LOG_COLOR_GHOST, "ghost_loader", "Failed to read ghost file '%s': incompatible delta base", m_aFilename);
-			return false;
-		}
-		UndiffItem((const uint32_t *)m_LastItem.value().m_aData, (const uint32_t *)m_pBufferPos, (uint32_t *)Data.m_aData, Data.m_Size / sizeof(uint32_t));
-	}
-	else
-	{
-		mem_copy(Data.m_aData, m_pBufferPos, Data.m_Size);
-	}
-
-	mem_copy(pData, Data.m_aData, Data.m_Size);
-
-	m_LastItem = Data;
-	m_pBufferPos += Data.m_Size;
-	m_BufferCurItem++;
+	mem_copy(pData, pItemData, Size);
+	m_RustPending = false;
+	++m_RustItemIndex;
 	return true;
 }
 
 void CGhostLoader::Close()
 {
-	if(!m_File)
+	if(m_pRustFile != nullptr)
 	{
-		return;
+		qm_rank_ghost_file_free(m_pRustFile);
+		m_pRustFile = nullptr;
 	}
-
-	io_close(m_File);
-	m_File = nullptr;
+	m_RustItemIndex = 0;
+	m_RustPending = false;
 	m_aFilename[0] = '\0';
 }
 
 bool CGhostLoader::GetGhostInfo(const char *pFilename, CGhostInfo *pGhostInfo, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc)
 {
-	CGhostHeader Header;
-	IOHANDLE File = ReadHeader(Header, pFilename, pMap, MapSha256, MapCrc, false);
-	if(!File)
-	{
+	if(pGhostInfo == nullptr)
 		return false;
-	}
-	io_close(File);
-	*pGhostInfo = Header.ToGhostInfo();
+	char aAbsolutePath[IO_MAX_PATH_LENGTH];
+	if(!ResolveGhostPath(m_pStorage, pFilename, aAbsolutePath, sizeof(aAbsolutePath)))
+		return false;
+	QmRankGhostFileInfo Info{};
+	char aError[256];
+	if(!qm_rank_ghost_read_info(aAbsolutePath, pMap, MapSha256.data, MapCrc, g_Config.m_ClRaceGhostStrictMap != 0, &Info, aError, sizeof(aError)))
+		return false;
+	str_copy(pGhostInfo->m_aOwner, Info.m_aOwner);
+	str_copy(pGhostInfo->m_aMap, Info.m_aMap);
+	pGhostInfo->m_NumTicks = Info.m_NumTicks;
+	pGhostInfo->m_Time = Info.m_Time;
 	return true;
 }

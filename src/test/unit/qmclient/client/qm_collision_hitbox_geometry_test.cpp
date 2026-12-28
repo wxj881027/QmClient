@@ -49,7 +49,7 @@ TEST(CollisionHitboxLogic, GrabbedPlayerSuppliesTheRenderedHookPosition)
 	EXPECT_EQ(*HookPosition, vec2(300.0f, 240.0f));
 }
 
-TEST(CollisionHitboxLogic, MissingHookTargetDoesNotLeaveAMarkerAtTheSnapshotEndpoint)
+TEST(CollisionHitboxLogic, MissingHookTargetFallsBackToSnapshotHookPoint)
 {
 	CNetObj_Character Prev{};
 	CNetObj_Character Cur = Prev;
@@ -58,7 +58,9 @@ TEST(CollisionHitboxLogic, MissingHookTargetDoesNotLeaveAMarkerAtTheSnapshotEndp
 	Cur.m_HookX = 10;
 	Cur.m_HookY = 20;
 
-	EXPECT_FALSE(QmRenderedHookPosition(Prev, Cur, 0.5f, [](int) { return std::nullopt; }));
+	const auto HookPosition = QmRenderedHookPosition(Prev, Cur, 0.5f, [](int) { return std::nullopt; });
+	ASSERT_TRUE(HookPosition);
+	EXPECT_EQ(*HookPosition, vec2(10.0f, 20.0f));
 }
 
 TEST(CollisionHitboxLogic, RetractedHookClearsThePreviousMarker)

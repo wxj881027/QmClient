@@ -275,6 +275,7 @@ dependencies = [
  "ddnet-engine",
  "ddnet-test",
  "libz-rs-sys",
+ "qm-rank-ghost",
  "qm-update",
  "rustls",
  "tungstenite",
@@ -355,6 +356,7 @@ version = "1.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "843fba2746e448b37e26a819579957415c8cef339bf08564fe8b7ddbd959573c"
 dependencies = [
+ "crc32fast",
  "miniz_oxide",
  "zlib-rs",
 ]
@@ -573,6 +575,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ee95bc4ef87b8d5ba32e8b7714ccc834865276eab0aed5c9958d00ec45f49e8"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "qm-rank-ghost"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "serde_json",
 ]
 
 [[package]]

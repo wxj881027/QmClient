@@ -1463,6 +1463,7 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
   build.rs
   config.rs
   lib.rs
+  qm_rank_ghost.rs
   qm_update.rs
   qm_websocket.rs
   rust_version.rs
@@ -1471,6 +1472,18 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
 set_glob(RUST_QM_UPDATE GLOB_RECURSE "rs;toml" src/qm/update
   Cargo.toml
   lib.rs
+)
+
+set_glob(RUST_QM_RANK_GHOST GLOB_RECURSE "rs;toml" src/qm/rank_ghost
+  Cargo.toml
+  demo.rs
+  fs_util.rs
+  ghost.rs
+  lib.rs
+  manifest.rs
+  team_metadata.rs
+  tests/pipeline.rs
+  view_timeline.rs
 )
 
 set_src(RUST_BRIDGE_SHARED GLOB_RECURSE src/rust-bridge
@@ -1715,6 +1728,7 @@ set(RUST_SRC
       ${RUST_BASE}
       ${RUST_ENGINE_INTERFACE}
       ${RUST_ENGINE_SHARED}
+      ${RUST_QM_RANK_GHOST}
       ${RUST_QM_UPDATE}
       Cargo.toml
       Cargo.lock
@@ -8206,6 +8220,7 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
   # 对象库集合与 testrunner 一致，基准可覆盖 base/engine/game 各层代码
   add_executable(qm-benchmarks EXCLUDE_FROM_ALL
     src/test/benchmark/qm_ghost_benchmark.cpp
+    src/test/benchmark/qm_rank_ghost_benchmark.cpp
     src/test/benchmark/qm_local_world_benchmark.cpp
     src/test/benchmark/qm_practice_predict_benchmark.cpp
     src/game/client/components/qmclient/local_world.cpp

@@ -25,6 +25,8 @@ struct SLocalActorFrame
 	int m_VelY = 0;
 	int m_Angle = 0;
 	int m_Direction = 0;
+	// 协议 m_Jumped 位：bit0 跳跃键（方向指示），bit1 二段跳判定（回放粒子）。
+	int m_Jumped = 0;
 	int m_Weapon = 0;
 	int m_HookState = 0;
 	int m_HookX = 0;
@@ -49,6 +51,7 @@ inline CNetObj_Character QmLocalWorldFrameToNetObj(const SLocalActorFrame &Frame
 	Obj.m_VelY = Frame.m_VelY;
 	Obj.m_Angle = Frame.m_Angle;
 	Obj.m_Direction = Frame.m_Direction;
+	Obj.m_Jumped = Frame.m_Jumped;
 	Obj.m_Weapon = Frame.m_Weapon;
 	Obj.m_HookState = Frame.m_HookState;
 	Obj.m_HookX = Frame.m_HookX;

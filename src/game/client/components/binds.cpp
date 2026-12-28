@@ -207,7 +207,8 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 	const bool DemoPlayback = Client()->State() == IClient::STATE_DEMOPLAYBACK;
 	const bool PlaybackClaimsKey = ViewMode ? (GameClient()->m_Menus.PlaybackShortcutsActive() || PlaybackDirectionClaim) :
 						  (DemoPlayback && PlaybackDirectionClaim);
-	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && QmPlaybackShortcutKey(Event.m_Key) && PlaybackClaimsKey &&
+	const bool PlaybackKey = ViewMode ? QmOnlineReplayShortcutKey(Event.m_Key) : QmPlaybackShortcutKey(Event.m_Key);
+	if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && PlaybackKey && PlaybackClaimsKey &&
 		!(ViewMode && GameClient()->m_Menus.ClaimOnlineReplaySpectatorBind(Event.m_Key)))
 		return false;
 

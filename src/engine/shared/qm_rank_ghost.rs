@@ -1,0 +1,883 @@
+use std::ffi::{c_char, c_void, CStr};
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+use std::ptr;
+use std::slice;
+
+use qm_rank_ghost::demo::{is_gzip, unpack_demo, validate_demo_timeline, MAX_UNPACKED_DEMO_BYTES};
+use qm_rank_ghost::fs_util::{read_file_limited, write_atomic};
+use qm_rank_ghost::ghost::{
+    decode_ghost_generic, encode_ghost_chunk, parse_ghost_header_with_size, GhostHeader,
+    HEADER_V6_BYTES,
+};
+use qm_rank_ghost::manifest::{parse_manifest, RankEntry};
+use qm_rank_ghost::team_metadata::{
+    parse_team_metadata, write_team_metadata, TeamEntry, MAX_TEAM_METADATA_BYTES,
+};
+use qm_rank_ghost::view_timeline::{
+    read_view_timeline, write_view_timeline, ViewEvent, ViewMessage, ViewMessageType,
+    ViewSwitchState, ViewTimeline, MAX_TIMELINE_BYTES,
+};
+
+fn write_error(error: *mut c_char, error_size: usize, message: &str) {
+    if error.is_null() || error_size == 0 {
+        return;
+    }
+    let bytes = message.as_bytes();
+    let len = bytes.len().min(error_size - 1);
+    unsafe {
+        ptr::copy_nonoverlapping(bytes.as_ptr(), error as *mut u8, len);
+        *error.add(len) = 0;
+    }
+}
+
+struct ManifestHandle {
+    entries: Vec<RankEntry>,
+}
+
+struct ViewTimelineHandle {
+    timeline: ViewTimeline,
+}
+
+#[repr(C)]
+pub struct QmRankSpan {
+    data: *const u8,
+    len: usize,
+}
+
+#[repr(C)]
+pub struct QmRankEntryView {
+    map: QmRankSpan,
+    time: QmRankSpan,
+    demo: QmRankSpan,
+    names: QmRankSpan,
+    kind: QmRankSpan,
+    uuid: QmRankSpan,
+    rev: QmRankSpan,
+    finishers: *const i32,
+    ghosts: *const i32,
+    finisher_count: usize,
+    ghost_count: usize,
+    ts: i64,
+    rank: i32,
+    cid: i32,
+    team: i32,
+    flags: u32,
+}
+
+fn span(value: &str) -> QmRankSpan {
+    QmRankSpan {
+        data: value.as_ptr(),
+        len: value.len(),
+    }
+}
+
+fn handle_ref<'a>(handle: *const c_void) -> Option<&'a ManifestHandle> {
+    if handle.is_null() {
+        None
+    } else {
+        Some(unsafe { &*(handle as *const ManifestHandle) })
+    }
+}
+
+/// Parses a watchable manifest and returns an owning handle, or null on failure.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_parse(
+    data: *const u8,
+    data_size: usize,
+    error: *mut c_char,
+    error_size: usize,
+) -> *mut c_void {
+    if data.is_null() || data_size == 0 {
+        write_error(error, error_size, "manifest data is empty");
+        return ptr::null_mut();
+    }
+    let bytes = slice::from_raw_parts(data, data_size);
+    match parse_manifest(bytes) {
+        Ok(entries) => Box::into_raw(Box::new(ManifestHandle { entries })) as *mut c_void,
+        Err(err) => {
+            write_error(error, error_size, &err.to_string());
+            ptr::null_mut()
+        }
+    }
+}
+
+/// Returns the number of parsed manifest entries.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_count(handle: *const c_void) -> usize {
+    handle_ref(handle).map_or(0, |manifest| manifest.entries.len())
+}
+
+/// Copies pointers to one entry's fields into `out`; valid until the handle is freed.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_entry(
+    handle: *const c_void,
+    index: usize,
+    out: *mut QmRankEntryView,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    let Some(manifest) = handle_ref(handle) else {
+        return false;
+    };
+    let Some(entry) = manifest.entries.get(index) else {
+        return false;
+    };
+    *out = QmRankEntryView {
+        map: span(&entry.map),
+        time: span(&entry.time),
+        demo: span(&entry.demo),
+        names: span(&entry.names),
+        kind: span(&entry.kind),
+        uuid: span(&entry.uuid),
+        rev: span(&entry.rev),
+        finishers: entry.finishers.as_ptr(),
+        ghosts: entry.ghosts.as_ptr(),
+        finisher_count: entry.finishers.len(),
+        ghost_count: entry.ghosts.len(),
+        ts: entry.ts,
+        rank: entry.rank,
+        cid: entry.cid,
+        team: entry.team,
+        flags: u32::from(entry.has_ghosts),
+    };
+    true
+}
+
+/// Releases a manifest handle returned by [`qm_rank_manifest_parse`].
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_free(handle: *mut c_void) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle as *mut ManifestHandle));
+    }
+}
+
+#[repr(C)]
+pub struct QmRankViewEvent {
+    rel_tick: i32,
+    event_type: i32,
+    data: [i32; 3],
+}
+
+#[repr(C)]
+pub struct QmRankViewSwitchState {
+    rel_tick: i32,
+    highest_switch_number: i32,
+    team: i32,
+    status: [u32; 8],
+}
+
+#[repr(C)]
+pub struct QmRankViewMessage {
+    rel_tick: i32,
+    message_type: i32,
+    data: [i32; 5],
+}
+
+fn timeline_handle_ref<'a>(handle: *const c_void) -> Option<&'a ViewTimelineHandle> {
+    if handle.is_null() {
+        None
+    } else {
+        Some(unsafe { &*(handle as *const ViewTimelineHandle) })
+    }
+}
+
+/// Parses a `.qmevt` view timeline and returns an owning handle, or null on failure.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_parse(
+    data: *const u8,
+    data_size: usize,
+) -> *mut c_void {
+    let bytes = if data_size == 0 {
+        &[][..]
+    } else if data.is_null() {
+        return ptr::null_mut();
+    } else {
+        slice::from_raw_parts(data, data_size)
+    };
+    match read_view_timeline(bytes) {
+        Ok(timeline) => Box::into_raw(Box::new(ViewTimelineHandle { timeline })) as *mut c_void,
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+/// Returns the number of network events in a parsed timeline.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_event_count(handle: *const c_void) -> usize {
+    timeline_handle_ref(handle).map_or(0, |timeline| timeline.timeline.events.len())
+}
+
+/// Copies one network event from a parsed timeline.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_event(
+    handle: *const c_void,
+    index: usize,
+    out: *mut QmRankViewEvent,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    let Some(handle) = timeline_handle_ref(handle) else {
+        return false;
+    };
+    let Some(event) = handle.timeline.events.get(index) else {
+        return false;
+    };
+    *out = QmRankViewEvent {
+        rel_tick: event.rel_tick,
+        event_type: event.event_type,
+        data: event.data,
+    };
+    true
+}
+
+/// Returns the number of switch-state snapshots in a parsed timeline.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_switch_count(handle: *const c_void) -> usize {
+    timeline_handle_ref(handle).map_or(0, |timeline| timeline.timeline.switch_states.len())
+}
+
+/// Copies one switch-state snapshot from a parsed timeline.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_switch(
+    handle: *const c_void,
+    index: usize,
+    out: *mut QmRankViewSwitchState,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    let Some(handle) = timeline_handle_ref(handle) else {
+        return false;
+    };
+    let Some(state) = handle.timeline.switch_states.get(index) else {
+        return false;
+    };
+    *out = QmRankViewSwitchState {
+        rel_tick: state.rel_tick,
+        highest_switch_number: state.highest_switch_number,
+        team: state.team,
+        status: state.status,
+    };
+    true
+}
+
+/// Returns the number of recorded messages in a parsed timeline.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_message_count(handle: *const c_void) -> usize {
+    timeline_handle_ref(handle).map_or(0, |timeline| timeline.timeline.messages.len())
+}
+
+/// Copies one recorded message from a parsed timeline.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_message(
+    handle: *const c_void,
+    index: usize,
+    out: *mut QmRankViewMessage,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    let Some(handle) = timeline_handle_ref(handle) else {
+        return false;
+    };
+    let Some(message) = handle.timeline.messages.get(index) else {
+        return false;
+    };
+    *out = QmRankViewMessage {
+        rel_tick: message.rel_tick,
+        message_type: message.message_type as i32,
+        data: message.data,
+    };
+    true
+}
+
+/// Releases a timeline handle returned by [`qm_rank_view_timeline_parse`].
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_free(handle: *mut c_void) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle as *mut ViewTimelineHandle));
+    }
+}
+
+/// Encodes a `.qmevt` timeline into a newly allocated byte buffer.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_write(
+    events: *const QmRankViewEvent,
+    event_count: usize,
+    switch_states: *const QmRankViewSwitchState,
+    switch_count: usize,
+    messages: *const QmRankViewMessage,
+    message_count: usize,
+    out_data: *mut *mut u8,
+    out_size: *mut usize,
+) -> bool {
+    if out_data.is_null() || out_size.is_null() {
+        return false;
+    }
+    *out_data = ptr::null_mut();
+    *out_size = 0;
+    if (event_count != 0 && events.is_null())
+        || (switch_count != 0 && switch_states.is_null())
+        || (message_count != 0 && messages.is_null())
+    {
+        return false;
+    }
+    let header_bytes = 8usize + 3 * 4;
+    let Some(total) = header_bytes
+        .checked_add(event_count.saturating_mul(20))
+        .and_then(|value| value.checked_add(switch_count.saturating_mul(44)))
+        .and_then(|value| value.checked_add(message_count.saturating_mul(28)))
+    else {
+        return false;
+    };
+    if total > MAX_TIMELINE_BYTES {
+        return false;
+    }
+    let event_items = if event_count == 0 {
+        &[][..]
+    } else {
+        slice::from_raw_parts(events, event_count)
+    };
+    let switch_items = if switch_count == 0 {
+        &[][..]
+    } else {
+        slice::from_raw_parts(switch_states, switch_count)
+    };
+    let message_items = if message_count == 0 {
+        &[][..]
+    } else {
+        slice::from_raw_parts(messages, message_count)
+    };
+    let timeline = ViewTimeline {
+        events: event_items
+            .iter()
+            .map(|event| ViewEvent {
+                rel_tick: event.rel_tick,
+                event_type: event.event_type,
+                data: event.data,
+            })
+            .collect(),
+        switch_states: switch_items
+            .iter()
+            .map(|state| ViewSwitchState {
+                rel_tick: state.rel_tick,
+                highest_switch_number: state.highest_switch_number,
+                team: state.team,
+                status: state.status,
+            })
+            .collect(),
+        messages: message_items
+            .iter()
+            .filter_map(|message| {
+                let message_type = match message.message_type {
+                    0 => Some(ViewMessageType::RaceFinish),
+                    1 => Some(ViewMessageType::RaceTime),
+                    2 => Some(ViewMessageType::SoundGlobal),
+                    3 => Some(ViewMessageType::MapSoundGlobal),
+                    _ => None,
+                }?;
+                Some(ViewMessage {
+                    rel_tick: message.rel_tick,
+                    message_type,
+                    data: message.data,
+                })
+            })
+            .collect(),
+    };
+    if timeline.messages.len() != message_count {
+        return false;
+    }
+    match write_view_timeline(&timeline) {
+        Ok(bytes) => {
+            let boxed = bytes.into_boxed_slice();
+            let size = boxed.len();
+            *out_data = Box::into_raw(boxed) as *mut u8;
+            *out_size = size;
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// Releases a buffer returned by [`qm_rank_view_timeline_write`].
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_view_timeline_free_bytes(data: *mut u8, size: usize) {
+    if !data.is_null() {
+        drop(Box::from_raw(ptr::slice_from_raw_parts_mut(data, size)));
+    }
+}
+
+/// Validates a demo cache file, unpacking gzip in place when needed.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_demo_validate_or_unpack(
+    path: *const c_char,
+    error: *mut c_char,
+    error_size: usize,
+) -> bool {
+    let result = (|| -> Result<(), String> {
+        if path.is_null() {
+            return Err("demo path is null".to_owned());
+        }
+        let path = CStr::from_ptr(path)
+            .to_str()
+            .map_err(|_| "demo path is not valid UTF-8".to_owned())?;
+        let file_path = Path::new(path);
+        let input = read_file_limited(file_path, MAX_UNPACKED_DEMO_BYTES as u64)
+            .map_err(|err| err.to_string())?;
+        if !is_gzip(&input) {
+            validate_demo_timeline(&input).map_err(|err| err.to_string())?;
+            return Ok(());
+        }
+        let unpacked = unpack_demo(&input).map_err(|err| err.to_string())?;
+        validate_demo_timeline(&unpacked).map_err(|err| err.to_string())?;
+        write_atomic(file_path, &unpacked).map_err(|err| err.to_string())
+    })();
+    match result {
+        Ok(()) => true,
+        Err(message) => {
+            write_error(error, error_size, &message);
+            false
+        }
+    }
+}
+
+const MAX_GHOST_FILE_BYTES: u64 = 512 * 1024 * 1024;
+const GHOST_OWNER_CAPACITY: usize = 16;
+const GHOST_MAP_CAPACITY: usize = 64;
+
+struct GhostFileHandle {
+    file: qm_rank_ghost::ghost::GenericGhostFile,
+}
+
+fn ghost_file_handle_ref<'a>(handle: *const c_void) -> Option<&'a GhostFileHandle> {
+    if handle.is_null() {
+        None
+    } else {
+        Some(unsafe { &*(handle as *const GhostFileHandle) })
+    }
+}
+
+fn copy_fixed_c_string<const N: usize>(out: &mut [c_char; N], value: &str) {
+    out.fill(0);
+    let bytes = value.as_bytes();
+    let len = bytes.len().min(N - 1);
+    for (dst, src) in out.iter_mut().zip(bytes.iter().take(len)) {
+        *dst = *src as c_char;
+    }
+}
+
+#[repr(C)]
+pub struct QmRankGhostFileInfo {
+    owner: [c_char; GHOST_OWNER_CAPACITY],
+    map: [c_char; GHOST_MAP_CAPACITY],
+    num_ticks: i32,
+    time: i32,
+}
+
+fn ghost_info_from_header(header: &GhostHeader) -> QmRankGhostFileInfo {
+    let mut owner = [0 as c_char; GHOST_OWNER_CAPACITY];
+    let mut map = [0 as c_char; GHOST_MAP_CAPACITY];
+    copy_fixed_c_string(&mut owner, &header.owner);
+    copy_fixed_c_string(&mut map, &header.map);
+    QmRankGhostFileInfo {
+        owner,
+        map,
+        num_ticks: header.num_ticks,
+        time: header.time,
+    }
+}
+
+fn path_from_cstr<'a>(path: *const c_char, field: &str) -> Result<&'a str, String> {
+    if path.is_null() {
+        return Err(format!("{field} path is null"));
+    }
+    unsafe { CStr::from_ptr(path) }
+        .to_str()
+        .map_err(|_| format!("{field} path is not valid UTF-8"))
+}
+
+fn validate_ghost_map(
+    header: &GhostHeader,
+    map: &str,
+    map_sha256: *const u8,
+    map_crc: u32,
+    strict: bool,
+) -> Result<(), String> {
+    if map_sha256.is_null() {
+        return Err("map sha256 is null".to_owned());
+    }
+    let mut sha = [0u8; 32];
+    unsafe {
+        ptr::copy_nonoverlapping(map_sha256, sha.as_mut_ptr(), sha.len());
+    }
+    if header.matches_map(map, &sha, map_crc, strict) {
+        Ok(())
+    } else {
+        Err(format!(
+            "ghost map '{}' does not match active map '{}'",
+            header.map, map
+        ))
+    }
+}
+
+/// Opens and fully decodes a `.gho` file for streaming item reads.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_file_open(
+    path: *const c_char,
+    map: *const c_char,
+    map_sha256: *const u8,
+    map_crc: u32,
+    strict_map: bool,
+    out_info: *mut QmRankGhostFileInfo,
+    error: *mut c_char,
+    error_size: usize,
+) -> *mut c_void {
+    let result = (|| -> Result<*mut c_void, String> {
+        if out_info.is_null() {
+            return Err("ghost info output is null".to_owned());
+        }
+        let path = path_from_cstr(path, "ghost")?;
+        let map = if map.is_null() {
+            return Err("map name is null".to_owned());
+        } else {
+            CStr::from_ptr(map)
+                .to_str()
+                .map_err(|_| "map name is not valid UTF-8".to_owned())?
+        };
+        let bytes = read_file_limited(Path::new(path), MAX_GHOST_FILE_BYTES)
+            .map_err(|err| format!("failed to read ghost file: {err}"))?;
+        let (header, _) = qm_rank_ghost::ghost::parse_ghost_header(&bytes)
+            .map_err(|err| format!("invalid ghost header: {err}"))?;
+        validate_ghost_map(&header, map, map_sha256, map_crc, strict_map)?;
+        let file = decode_ghost_generic(&bytes).map_err(|err| format!("invalid ghost data: {err}"))?;
+        *out_info = ghost_info_from_header(&file.header);
+        Ok(Box::into_raw(Box::new(GhostFileHandle { file })) as *mut c_void)
+    })();
+    match result {
+        Ok(handle) => handle,
+        Err(message) => {
+            write_error(error, error_size, &message);
+            ptr::null_mut()
+        }
+    }
+}
+
+/// Reads only the header prefix to return ghost metadata (for menu listings).
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_read_info(
+    path: *const c_char,
+    map: *const c_char,
+    map_sha256: *const u8,
+    map_crc: u32,
+    strict_map: bool,
+    out_info: *mut QmRankGhostFileInfo,
+    error: *mut c_char,
+    error_size: usize,
+) -> bool {
+    let result = (|| -> Result<(), String> {
+        if out_info.is_null() {
+            return Err("ghost info output is null".to_owned());
+        }
+        let path = path_from_cstr(path, "ghost")?;
+        let map = if map.is_null() {
+            return Err("map name is null".to_owned());
+        } else {
+            CStr::from_ptr(map)
+                .to_str()
+                .map_err(|_| "map name is not valid UTF-8".to_owned())?
+        };
+        let mut file =
+            File::open(path).map_err(|err| format!("failed to open ghost file: {err}"))?;
+        let metadata = file
+            .metadata()
+            .map_err(|err| format!("failed to stat ghost file: {err}"))?;
+        if !metadata.is_file() {
+            return Err("ghost path is not a regular file".to_owned());
+        }
+        let file_size = usize::try_from(metadata.len())
+            .map_err(|_| "ghost file is too large".to_owned())?;
+        let mut prefix = [0u8; HEADER_V6_BYTES];
+        let mut read = 0usize;
+        while read < prefix.len() {
+            let n = file
+                .read(&mut prefix[read..])
+                .map_err(|err| format!("failed to read ghost header: {err}"))?;
+            if n == 0 {
+                break;
+            }
+            read += n;
+        }
+        let (header, _) = parse_ghost_header_with_size(&prefix[..read], file_size)
+            .map_err(|err| format!("invalid ghost header: {err}"))?;
+        validate_ghost_map(&header, map, map_sha256, map_crc, strict_map)?;
+        *out_info = ghost_info_from_header(&header);
+        Ok(())
+    })();
+    match result {
+        Ok(()) => true,
+        Err(message) => {
+            write_error(error, error_size, &message);
+            false
+        }
+    }
+}
+
+/// Returns the number of decoded items in a ghost file handle.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_file_item_count(handle: *const c_void) -> usize {
+    ghost_file_handle_ref(handle).map_or(0, |file| file.file.items.len())
+}
+
+/// Copies the next item's type and borrowed data pointer from a ghost handle.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_file_item(
+    handle: *const c_void,
+    index: usize,
+    out_data: *mut *const u8,
+    out_size: *mut usize,
+    out_type: *mut u32,
+) -> bool {
+    if out_data.is_null() || out_size.is_null() || out_type.is_null() {
+        return false;
+    }
+    let Some(handle) = ghost_file_handle_ref(handle) else {
+        return false;
+    };
+    let Some(item) = handle.file.items.get(index) else {
+        return false;
+    };
+    if handle.file.invalid_items.get(index).copied().unwrap_or(false) {
+        return false;
+    }
+    *out_data = item.data.as_ptr();
+    *out_size = item.data.len();
+    *out_type = u32::from(item.item_type);
+    true
+}
+
+/// Reads only one item's type; unlike `qm_rank_ghost_file_item` this can
+/// still report era-incompatible delta items so C++ can return a read error
+/// on `ReadData` without aborting `ReadNextType`.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_file_item_type(
+    handle: *const c_void,
+    index: usize,
+    out_type: *mut u32,
+) -> bool {
+    if out_type.is_null() {
+        return false;
+    }
+    let Some(handle) = ghost_file_handle_ref(handle) else {
+        return false;
+    };
+    let Some(item) = handle.file.items.get(index) else {
+        return false;
+    };
+    *out_type = u32::from(item.item_type);
+    true
+}
+
+/// Releases a decoded ghost file handle.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_file_free(handle: *mut c_void) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle as *mut GhostFileHandle));
+    }
+}
+
+/// Encodes one homogeneous raw chunk for the streaming recorder.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_encode_chunk(
+    item_type: u32,
+    raw_items: *const u8,
+    item_count: usize,
+    item_size: usize,
+    out_data: *mut *mut u8,
+    out_size: *mut usize,
+    error: *mut c_char,
+    error_size: usize,
+) -> bool {
+    if !out_data.is_null() {
+        *out_data = ptr::null_mut();
+    }
+    if !out_size.is_null() {
+        *out_size = 0;
+    }
+    let result = (|| -> Result<Vec<u8>, String> {
+        if out_data.is_null() || out_size.is_null() {
+            return Err("chunk output pointer is null".to_owned());
+        }
+        if item_count == 0 || raw_items.is_null() {
+            return Err("chunk input is empty".to_owned());
+        }
+        let total = item_count
+            .checked_mul(item_size)
+            .ok_or_else(|| "chunk size overflow".to_owned())?;
+        let raw = slice::from_raw_parts(raw_items, total);
+        encode_ghost_chunk(item_type as u8, raw, item_count, item_size)
+            .map_err(|err| format!("failed to encode ghost chunk: {err}"))
+    })();
+    match result {
+        Ok(bytes) => {
+            let boxed = bytes.into_boxed_slice();
+            *out_size = boxed.len();
+            *out_data = Box::into_raw(boxed) as *mut u8;
+            true
+        }
+        Err(message) => {
+            write_error(error, error_size, &message);
+            false
+        }
+    }
+}
+
+/// Releases a byte buffer returned by ghost encoding helpers.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_ghost_free_bytes(data: *mut u8, size: usize) {
+    if !data.is_null() {
+        drop(Box::from_raw(ptr::slice_from_raw_parts_mut(data, size)));
+    }
+}
+
+struct TeamMetadataHandle {
+    entries: Vec<TeamEntry>,
+}
+
+fn team_metadata_handle_ref<'a>(handle: *const c_void) -> Option<&'a TeamMetadataHandle> {
+    if handle.is_null() {
+        None
+    } else {
+        Some(unsafe { &*(handle as *const TeamMetadataHandle) })
+    }
+}
+
+/// Parses a `QMGTEAM 1` team metadata sidecar into an owning handle.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_team_metadata_parse(
+    data: *const u8,
+    data_size: usize,
+    error: *mut c_char,
+    error_size: usize,
+) -> *mut c_void {
+    let bytes = if data_size == 0 {
+        &[][..]
+    } else if data.is_null() {
+        write_error(error, error_size, "team metadata data is null");
+        return ptr::null_mut();
+    } else if data_size > MAX_TEAM_METADATA_BYTES {
+        write_error(error, error_size, "team metadata is too large");
+        return ptr::null_mut();
+    } else {
+        slice::from_raw_parts(data, data_size)
+    };
+    match parse_team_metadata(bytes) {
+        Ok(entries) => Box::into_raw(Box::new(TeamMetadataHandle { entries })) as *mut c_void,
+        Err(err) => {
+            write_error(error, error_size, &err.to_string());
+            ptr::null_mut()
+        }
+    }
+}
+
+/// Returns the number of entries in parsed team metadata.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_team_metadata_count(handle: *const c_void) -> usize {
+    team_metadata_handle_ref(handle).map_or(0, |metadata| metadata.entries.len())
+}
+
+/// Copies one filename/team entry from parsed metadata.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_team_metadata_entry(
+    handle: *const c_void,
+    index: usize,
+    out_filename: *mut QmRankSpan,
+    out_team: *mut i32,
+) -> bool {
+    if out_filename.is_null() || out_team.is_null() {
+        return false;
+    }
+    let Some(handle) = team_metadata_handle_ref(handle) else {
+        return false;
+    };
+    let Some(entry) = handle.entries.get(index) else {
+        return false;
+    };
+    *out_filename = QmRankSpan {
+        data: entry.filename.as_ptr(),
+        len: entry.filename.len(),
+    };
+    *out_team = entry.team;
+    true
+}
+
+/// Releases parsed team metadata.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_team_metadata_free(handle: *mut c_void) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle as *mut TeamMetadataHandle));
+    }
+}
+
+#[repr(C)]
+pub struct QmRankTeamEntryView {
+    filename: *const u8,
+    filename_len: usize,
+    team: i32,
+}
+
+/// Formats one metadata sidecar into a newly allocated byte buffer.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_team_metadata_write(
+    entries: *const QmRankTeamEntryView,
+    count: usize,
+    out_data: *mut *mut u8,
+    out_size: *mut usize,
+) -> bool {
+    if out_data.is_null() || out_size.is_null() {
+        return false;
+    }
+    *out_data = ptr::null_mut();
+    *out_size = 0;
+    if count != 0 && entries.is_null() {
+        return false;
+    }
+    let mut parsed = Vec::with_capacity(count);
+    if count != 0 {
+        let views = slice::from_raw_parts(entries, count);
+        for view in views {
+            let filename = if view.filename_len == 0 {
+                "".to_owned()
+            } else if view.filename.is_null() {
+                return false;
+            } else {
+                match std::str::from_utf8(slice::from_raw_parts(
+                    view.filename,
+                    view.filename_len,
+                )) {
+                    Ok(value) => value.to_owned(),
+                    Err(_) => return false,
+                }
+            };
+            parsed.push(TeamEntry {
+                filename,
+                team: view.team,
+            });
+        }
+    }
+    let bytes = write_team_metadata(&parsed);
+    let boxed = bytes.into_boxed_slice();
+    *out_size = boxed.len();
+    *out_data = Box::into_raw(boxed) as *mut u8;
+    true
+}
+
+/// Releases a metadata byte buffer.
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_team_metadata_free_bytes(data: *mut u8, size: usize) {
+    if !data.is_null() {
+        drop(Box::from_raw(ptr::slice_from_raw_parts_mut(data, size)));
+    }
+}

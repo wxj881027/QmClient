@@ -36,12 +36,34 @@ inline bool IsReplayUiBindCommand(const char *pCommand)
 	       str_comp_nocase_num(pCommand, "toggle cl_showhud", str_length("toggle cl_showhud")) == 0;
 }
 
+inline bool IsReplayZoomCommand(const char *pCommand)
+{
+	if(pCommand == nullptr)
+		return false;
+	for(const char *pName : {"zoom+", "zoom-", "zoom"})
+	{
+		const int Length = str_length(pName);
+		if(str_comp_nocase_num(pCommand, pName, Length) == 0 && (pCommand[Length] == '\0' || pCommand[Length] == ' '))
+			return true;
+	}
+	return false;
+}
+
+inline bool IsReplayEntityLayerCommand(const char *pCommand)
+{
+	if(pCommand == nullptr)
+		return false;
+	const int Length = str_length("toggle cl_overlay_entities");
+	return str_comp_nocase_num(pCommand, "toggle cl_overlay_entities", Length) == 0 &&
+	       (pCommand[Length] == '\0' || pCommand[Length] == ' ');
+}
+
 inline bool IsReplayBindCommand(const char *pCommand)
 {
-	return IsReplaySpectatorCommand(pCommand) || IsReplayUiBindCommand(pCommand) ||
+	return IsReplaySpectatorCommand(pCommand) || IsReplayUiBindCommand(pCommand) || IsReplayZoomCommand(pCommand) ||
+	       IsReplayEntityLayerCommand(pCommand) ||
 	       str_comp_nocase(pCommand, "toggle_local_console") == 0 ||
-	       str_comp_nocase(pCommand, "screenshot") == 0 || str_comp_nocase(pCommand, "zoom+") == 0 ||
-	       str_comp_nocase(pCommand, "zoom-") == 0 || str_comp_nocase(pCommand, "zoom") == 0 ||
+	       str_comp_nocase(pCommand, "screenshot") == 0 ||
 	       str_comp_nocase(pCommand, "toggle cl_show_perf 0 1") == 0 || str_comp_nocase(pCommand, "toggle dbg_graphs 0 1") == 0;
 }
 

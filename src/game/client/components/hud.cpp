@@ -7253,6 +7253,27 @@ void CHud::OnRender()
 		else if(GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->ReplaySessionStatus().ViewMode())
 		{
 			const int SpectatorId = !GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : SPEC_FREEVIEW;
+			// Rank 1 / 练习影子回放没有本地快照，武器 HUD 取解析源 demo 时记录的主选手状态。
+			if(GameClient()->ReplaySessionStatus().ViewMode() && g_Config.m_ClShowhudHealthAmmo)
+			{
+				CRankGhost::SViewHudState ViewHud{};
+				if(GameClient()->m_RankGhost.GetViewHudState(ViewHud))
+				{
+					CNetObj_Character ViewChar{};
+					ViewChar.m_Health = ViewHud.m_Health;
+					ViewChar.m_Armor = ViewHud.m_Armor;
+					ViewChar.m_AmmoCount = ViewHud.m_Ammo;
+					ViewChar.m_Weapon = ViewHud.m_Weapon;
+					float HudMainHeight = 0.0f;
+					if(GameClient()->m_GameInfo.m_HudHealthArmor)
+						HudMainHeight = std::max(HudMainHeight, 24.0f);
+					if(GameClient()->m_GameInfo.m_HudAmmo)
+						HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
+					const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
+					RenderAmmoHealthAndArmor(&ViewChar);
+					GameClient()->m_HudEditor.EndTransform(HudMainScope);
+				}
+			}
 			if(SpectatorId != SPEC_FREEVIEW && g_Config.m_ClShowhudHealthAmmo)
 			{
 				float HudMainHeight = 0.0f;

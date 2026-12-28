@@ -16,12 +16,14 @@
 #include "rank_replay_seek.h"
 #include "rank_view_timeline.h"
 
+#include <base/hash.h>
 #include <base/str.h>
 #include <base/vmath.h>
 
 #include <engine/console.h>
 #include <engine/http.h>
 #include <engine/shared/demo.h>
+#include <engine/shared/jobs.h>
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
 
@@ -32,7 +34,6 @@
 #include <game/client/projectile_data.h>
 #include <game/gamecore.h>
 
-#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -44,6 +45,8 @@
 class CSnapshot;
 struct CTeeRenderInfo;
 class CGameWorld;
+class CQmRankGhostParseLoadJob;
+class CQmRankGhostWriteJob;
 
 namespace qmclient::rank_ghost
 {
@@ -138,6 +141,15 @@ public:
 		float m_CpDiffSeconds = 0.0f;
 		float m_CpDiffAgeSeconds = 0.0f;
 	};
+	// 回放时主选手的生命/护甲/弹药状态（来自源 demo 快照；只在内存中重建）。
+	struct SViewHudState
+	{
+		int m_Tick = 0;
+		int m_Health = 0;
+		int m_Armor = 0;
+		int m_Ammo = 0;
+		int m_Weapon = 0;
+	};
 
 	CRankGhost();
 	~CRankGhost() override;
@@ -191,8 +203,10 @@ public:
 	// 按 manifest 的 demo 文件名仅下载回放到缓存（供回放播放/分享）
 	void RequestDemoDownload(const char *pDemoName);
 	bool IsDemoDownloadQueued(const char *pDemoName) const;
-	// 影子/下载任务是否进行中
+	// 影子转换/加载主任务是否进行中（并行回放下载由 HasDemoDownload 单独表达）
 	bool IsBusy() const;
+	// 是否存在排队/下载/校验中的回放下载任务
+	bool HasDemoDownload() const { return !m_vDemoDownloads.empty(); }
 	// 当前任务的进度描述（下载/转换百分比）；空闲时返回 false
 	bool DescribeTask(char *pBuf, size_t BufSize) const;
 
@@ -229,8 +243,9 @@ public:
 		int m_Id;
 		std::variant<CProjectileData, CLaserData, CPickupData> m_Data;
 	};
-	bool HasRecordedWorld() const { return IsViewModeActive() && m_pLoadedImport != nullptr; }
+	bool HasRecordedWorld() const { return IsViewModeActive() && !m_RecordedWorld.m_vFrames.empty(); }
 	std::span<const SRecordedItem> ViewRecordedItems(int Tick) const;
+	bool GetViewHudState(SViewHudState &Out) const;
 	int ViewSwitchTeam() const { return IsViewModeActive() ? m_ViewSwitchTeam : -1; }
 	// 影子里最近的可被机关拖拽命中的 Tee；用于补全只读世界的拖拉光束。
 	bool ViewDraggerTarget(vec2 Pos, vec2 *pTarget, bool IgnoreWalls) const;
@@ -315,9 +330,16 @@ private:
 	{
 		IDLE,
 		COPY_DEMO,
-		FETCH_MANIFEST,
 		FETCH_DEMO,
 		PARSE,
+		// CDemoPlayer::Load/ScanFile 在后台工作线程执行
+		PARSE_LOADING,
+		// ghost 文件与时间线 sidecar 写出在后台工作线程执行
+		PARSE_WRITING,
+		// ghost 文件读取/解压与查看时间线读取在后台工作线程执行
+		GHOST_LOADING,
+		// 下载完成后解压/校验在后台工作线程执行
+		DEMO_VALIDATING,
 		// 仅下载回放（Rank 1 页面的“下载回放”动作），完成后不解析
 		FETCH_DEMO_ONLY,
 	};
@@ -332,7 +354,9 @@ private:
 	// 解析期间的状态，定义在 cpp（避免头文件依赖 ghost/snapshot 数据结构）
 	struct SParseState;
 	struct SDemoImport;
-	std::shared_ptr<SDemoImport> m_pImport;
+	friend class CQmRankGhostParseLoadJob;
+	friend class CQmRankGhostWriteJob;
+	std::unique_ptr<SDemoImport> m_pImport;
 	std::shared_ptr<SDemoImport> m_pLoadedImport;
 	void UpdateImport();
 
@@ -350,33 +374,83 @@ private:
 	bool m_StartPending = false;
 	bool m_UnloadPending = false;
 	std::string m_PendingNotify;
-	// demo 下载与影子转换共用同一套网络/解析状态机，因此额外下载按 FIFO 排队，
-	// 当前任务结束后自动启动下一条；影子加载与查看流程不进入这条队列。
-	std::deque<std::string> m_vDemoDownloadQueue;
+	// 仅下载回放的任务与影子转换任务解耦：转换仍走上面的单状态机，回放下载
+	// 可以多条并行，不再因为另一个下载或转换占用主状态机而排队等待。
+	struct SDemoDownloadTask
+	{
+		std::string m_Demo;
+		char m_aDemoStoragePath[IO_MAX_PATH_LENGTH] = "";
+		char m_aCandidatePath[IO_MAX_PATH_LENGTH] = "";
+		std::shared_ptr<IHttpRequest> m_pRequest;
+		std::shared_ptr<IJob> m_pValidateJob;
+		enum class EPhase
+		{
+			ENTRY,
+			DOWNLOADING,
+			VALIDATING,
+		};
+		EPhase m_Phase = EPhase::ENTRY;
+	};
+	std::vector<SDemoDownloadTask> m_vDemoDownloads;
+	static constexpr int MAX_CONCURRENT_DEMO_DOWNLOADS = 4;
 
 	// 索引
 	std::vector<SEntry> m_vEntries;
 	bool m_ManifestLoaded = false;
-	uint64_t m_ManifestGeneration = 0;
-	qmclient::rank_demo::CListCache m_ListCache;
-	std::optional<SEntry> m_LoadedRun;
-	std::string m_PreviousRun;
-	std::string m_NextRun;
-	void UpdateRunNeighbors();
+	// 0 表示磁盘缓存刚载入、尚未向服务端确认；成功后写入当前时间。
 	int64_t m_ManifestLoadedAt = 0;
 	bool m_ManifestFailed = false;
 	int64_t m_ManifestFailedAt = 0;
+	// 磁盘缓存是否已尝试载入，避免缓存缺失/损坏时每帧重复开任务。
+	bool m_ManifestCacheLoadAttempted = false;
+	// 与磁盘缓存正文一致的 sha256；用于响应 200 时判断内容是否真的变化。
+	SHA256_DIGEST m_ManifestSha256{};
+	bool m_ManifestHasSha256 = false;
+	// 缓存对应的远端 Last-Modified；HEAD 校验一致时直接复用磁盘缓存。
+	int64_t m_ManifestRemoteLastModified = 0;
+	bool m_ManifestHasRemoteLastModified = false;
+	std::shared_ptr<IHttpRequest> m_pManifestHeadRequest;
 	std::shared_ptr<IHttpRequest> m_pManifestRequest;
+	// 清单解析与磁盘缓存读取放到后台任务，避免 1 万条 JSON 阻塞主线程。
+	std::shared_ptr<IJob> m_pManifestParseJob;
+	std::shared_ptr<IJob> m_pManifestLoadJob;
 
 	// 当前阶段输入
 	SEntry m_ActiveEntry;
 	std::shared_ptr<IHttpRequest> m_pDemoRequest;
 	char m_aDemoStoragePath[IO_MAX_PATH_LENGTH] = "";
 	char m_aGhostStoragePath[IO_MAX_PATH_LENGTH] = "";
+
 	EStage m_Stage = EStage::IDLE;
-	std::shared_ptr<SParseState> m_pParse;
-	std::optional<qmclient::rank_ghost::SReplayMetadata> m_PreparedMetadata;
-	std::optional<qmclient::rank_ghost::SReplayMetadata> m_LoadedMetadata;
+	std::unique_ptr<SParseState> m_pParse;
+	// 解析前载入/扫描和解析后写文件都在后台工作线程执行；任务自己持有 SParseState，
+	// 切换地图或取消任务时只丢弃 shared_ptr，后台线程结束后自动释放。
+	std::shared_ptr<IJob> m_pParseLoadJob;
+	std::shared_ptr<IJob> m_pWriteJob;
+	std::shared_ptr<IJob> m_pDemoValidateJob;
+	enum class EGhostLoadPurpose
+	{
+		LOOKUP,
+		RETRY,
+		AFTER_PARSE,
+	};
+	std::shared_ptr<IJob> m_pGhostLoadJob;
+	EGhostLoadPurpose m_GhostLoadPurpose = EGhostLoadPurpose::LOOKUP;
+	char m_aPendingGhostOwner[MAX_NAME_LENGTH] = "";
+	int m_PendingGhostTimeMs = 0;
+	int m_PendingGhostTracks = 0;
+	void UpdateParseLoadStage();
+	void UpdateFinishStage();
+	void UpdateDemoValidateStage();
+	void UpdateGhostLoadStage();
+	void CompleteGhostLoadResult(EGhostLoadPurpose Purpose, bool TargetLoaded, bool HaveTimeline);
+	void StartGhostTargetLoad(EGhostLoadPurpose Purpose);
+	void ContinueParseAfterLoad();
+	// 解析 demo 时已拿到首尾 tick/时间线标记，进入查看模式可直接复用，
+	// 不再同步重扫整个 demo 文件。
+	bool m_HasParsedDemoInfo = false;
+	IDemoPlayer::CInfo m_ParsedDemoInfo{};
+	char m_aParsedDemoPath[IO_MAX_PATH_LENGTH] = "";
 
 	// 已加载的 ghost 槽位与对应存储路径（多轨回放为多条）
 	std::vector<int> m_vLoadedSlots;
@@ -473,8 +547,12 @@ private:
 		};
 		std::vector<SFrame> m_vFrames;
 		std::vector<SRecordedItem> m_vItems;
+		std::vector<SViewHudState> m_vHud;
 	};
 	SRecordedWorld m_RecordedWorld;
+	SRecordedWorld m_PendingGhostWorld;
+	void RecordViewItems(const CSnapshot &Snapshot, int Tick);
+	void StartGhostTargetLoadAfterParse(const char *pOwner, int Tracks, int TimeMs, SRecordedWorld &&World);
 	// 消息播放游标：全局音效只播一次，状态类消息只保留最后一条
 	size_t m_ViewMessageCursor = 0;
 
@@ -491,7 +569,6 @@ private:
 
 	void StartLookup(const char *pMap, int Rank);
 	void StartPendingLookup(const char *pDemoName, EPendingMode Mode);
-	void StartNextQueuedDemoDownload();
 	void LookupInManifest();
 
 	// 下载/转换阶段与百分比只在这里计算一次，状态栏文案与列表行进度条共用，
@@ -503,21 +580,18 @@ private:
 	};
 	STaskProgress TaskProgress() const;
 
-	void StartManifestFetch();
-	void StartDemoFetch(bool TryBrowser = true);
-	enum class EDemoSource
-	{
-		CACHE,
-		BROWSER,
-		DOWNLOAD,
-	};
-	struct SPrepareJob;
-	struct SManifestJob;
-	std::shared_ptr<SPrepareJob> m_pPrepareJob;
-	std::shared_ptr<SManifestJob> m_pManifestJob;
-	void AbortFetchJobs();
-	void PrepareDemo(const char *pPath, EDemoSource Source);
-	void UpdatePreparedDemo();
+	void StartManifestRefresh(bool PreferHead);
+	bool StartManifestCacheLoad();
+	void StartManifestGet();
+	void CancelManifestIO();
+	bool ManifestIOInProgress() const;
+	void UpdateManifest();
+	void StartDemoFetch();
+	// 多条回放下载任务并行推进；失败/完成各自清理，不影响主状态机。
+	void UpdateDemoDownloads();
+	bool StartDemoDownloadTask(SDemoDownloadTask &Task);
+	bool BeginDemoDownloadValidate(SDemoDownloadTask &Task, const char *pCandidate);
+	void CancelDemoDownloads();
 	// 仅下载请求：确保选中场次的 demo 落到精确缓存路径，不经过影子缓存/解析
 	void EnsureDemoOnlyReady();
 	void StartParse(bool MetadataOnly = false);
@@ -540,7 +614,6 @@ private:
 	void DispatchViewMessage(const SViewMessage &Msg);
 	void ApplyViewSwitchState(const SViewSwitchState &State);
 
-	void UpdateManifestStage();
 	void UpdateDemoStage();
 	void UpdateParseStage();
 

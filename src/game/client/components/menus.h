@@ -1936,6 +1936,9 @@ protected:
 	};
 	SDemoCuts m_DemoCuts;
 	SQmDemoExport m_DemoExport;
+	// 回放期间手动追加的时间线标记（不写回 demo 文件；换 demo 即失效）
+	std::vector<int> m_vDemoRuntimeMarkers;
+	char m_aDemoRuntimeMarkerSource[IO_MAX_PATH_LENGTH] = "";
 	bool m_DemoDisplayExpanded = false;
 	CButtonContainer m_DemoDisplayButton;
 	CButtonContainer m_DemoCameraButton;

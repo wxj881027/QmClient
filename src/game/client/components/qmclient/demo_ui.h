@@ -13,29 +13,32 @@
 namespace qm_demo_ui
 {
 	// 回放显示分组：上下卡片内边距 + 标题行 + 标题间隔 + 三组段选 + 开关行。
-	// 所有单行控件都直接复用 ui_token::settings 的行高与行距，不再单列回放节奏。
-	constexpr float DISPLAY_HEIGHT = 2.0f * ui_token::settings::CARD_PADDING + ui_token::settings::CARD_HEADER_TITLE_HEIGHT +
-					 ui_token::settings::CARD_HEADER_GAP + 3.0f * (ui_token::settings::ROW_HEIGHT + ui_token::settings::ROW_GAP) + ui_token::settings::ROW_HEIGHT;
+	// 字号、行高、行距与正常设置卡片共用 SSettingsContentMetrics，高度随内容宽度计算。
+	inline float DisplaySettingsHeight(float ContentWidth)
+	{
+		const auto Metrics = ResolveSettingsContentMetrics(std::max(0.0f, ContentWidth));
+		return 2.0f * ui_token::settings::CARD_PADDING + ui_token::settings::CARD_HEADER_TITLE_HEIGHT +
+		       ui_token::settings::CARD_HEADER_GAP + 3.0f * (Metrics.m_LineHeight + Metrics.m_LineSpacing) + Metrics.m_LineHeight;
+	}
 	// 镜头面板：上下内边距 + 标题/动作/选择/过渡/状态五行 + 四条行距。
 	constexpr float CAMERA_HEIGHT = 2.0f * ui_token::settings::CARD_PADDING + 5.0f * ui_token::settings::ROW_HEIGHT + 4.0f * ui_token::settings::ROW_GAP;
 
-	// 播放器控制卡：上下 8 边距、名称栏、进度、按钮与切片行；单行控件统一取设置页行高。
-	// 查看模式没有源 demo，切片行整段隐藏，高度随之减去 CUT_SECTION_HEIGHT。
+	// 播放器控制卡：上下 8 边距、标题栏、进度条与控件行；时间和剪切片按钮已并入这两行。
 	constexpr float PLAYER_MARGIN = ui_token::spacing::SM;
 	constexpr float SEEK_BAR_HEIGHT = 12.0f;
-	constexpr float TIME_BAR_HEIGHT = 14.0f;
-	constexpr float CUT_BAR_GAP = ui_token::spacing::SM;
-	constexpr float CUT_SECTION_HEIGHT = CUT_BAR_GAP + ui_token::settings::ROW_HEIGHT;
 	constexpr float PLAYER_PANEL_HEIGHT = 2.0f * PLAYER_MARGIN + ui_token::settings::ROW_HEIGHT + ui_token::settings::ROW_GAP +
-					      SEEK_BAR_HEIGHT + TIME_BAR_HEIGHT + ui_token::settings::ROW_HEIGHT + CUT_SECTION_HEIGHT;
+					      SEEK_BAR_HEIGHT + ui_token::settings::ROW_GAP + ui_token::settings::ROW_HEIGHT;
 	constexpr float CONTROL_MARGIN = ui_token::spacing::XS;
+	// 播放、跳时、逐帧、标记、倍速五组之间留出明显间隔，组内只留 CONTROL_MARGIN。
+	constexpr float TRANSPORT_GROUP_GAP = ui_token::spacing::MD;
+	constexpr int TRANSPORT_GROUP_COUNT = 4;
+	constexpr int TRANSPORT_ICON_COUNT = 11;
 	// 传输按钮圆底与外部胶囊条之间至少留出的上下缝隙，避免圆形压到容器边线。
 	constexpr float TRANSPORT_EDGE_GAP = 2.0f;
 	// 时长下拉框要容纳 "0.1 秒"/本地化长文案；过窄会把弹层条目缩到最小字号。
 	constexpr float SKIP_DURATION_WIDTH = 112.0f;
-	// 倍速文字给固定槽位：槽位不够时 DoLabel 会按文案自动缩字号，导致 ×0.25 比 ×0.5 小。
+	// 倍速下拉框自适应文案宽度；默认值用于旧布局测试与窄屏兜底。
 	constexpr float SPEED_METER_WIDTH = 52.0f;
-	constexpr float SPEED_METER_FONT_RATIO = 0.7f;
 	constexpr float SEEK_ROUNDING = 5.0f;
 	constexpr float NAME_ACTION_GAP = 3.0f;
 	constexpr float PLAYHEAD_RADIUS = 2.0f;
@@ -186,22 +189,29 @@ namespace qm_demo_ui
 
 	inline CUIRect PlayerRect(const CUIRect &Screen, float DisplayExtraHeight, float CameraExpandProgress = 0.0f, bool ShowCutControls = true)
 	{
+		(void)ShowCutControls;
 		const float Width = std::min(640.0f, std::max(0.0f, Screen.w - 24.0f));
 		const float CameraProgress = std::clamp(CameraExpandProgress, 0.0f, 1.0f);
-		const float Height = PLAYER_PANEL_HEIGHT - (ShowCutControls ? 0.0f : CUT_SECTION_HEIGHT) +
-				     std::max(0.0f, DisplayExtraHeight) + (CAMERA_HEIGHT + ui_token::settings::ROW_GAP) * CameraProgress;
+		const float Height = PLAYER_PANEL_HEIGHT + std::max(0.0f, DisplayExtraHeight) +
+				     (CAMERA_HEIGHT + ui_token::settings::ROW_GAP) * CameraProgress;
 		return {Screen.x + (Screen.w - Width) * 0.5f, Screen.y + Screen.h - Height - 12.0f, Width, Height};
 	}
 
-	constexpr float TransportWidth(float ButtonSize, bool ShowSkipDuration)
+	inline float TransportWidth(float ButtonSize, bool ShowSkipDuration, float SpeedWidth = SPEED_METER_WIDTH, float TimeWidth = 0.0f)
 	{
-		// 十个播放图标、倍速文字与间距；短回放没有时长下拉框。
-		return 10.0f * ButtonSize + SPEED_METER_WIDTH + 39.0f + (ShowSkipDuration ? SKIP_DURATION_WIDTH + CONTROL_MARGIN : 0.0f);
+		// 11 个播放/标记图标、倍速下拉框、可选时长下拉框与间距；时间并入控件行时预留 TimeWidth。
+		const int ItemCount = TRANSPORT_ICON_COUNT + 1 + (ShowSkipDuration ? 1 : 0);
+		const int InnerGapCount = std::max(0, ItemCount - 1 - TRANSPORT_GROUP_COUNT);
+		float Width = TRANSPORT_ICON_COUNT * ButtonSize + SpeedWidth + (ShowSkipDuration ? SKIP_DURATION_WIDTH : 0.0f) +
+			      InnerGapCount * CONTROL_MARGIN + TRANSPORT_GROUP_COUNT * TRANSPORT_GROUP_GAP;
+		if(TimeWidth > 0.0f)
+			Width += TimeWidth + ui_token::spacing::SM;
+		return Width;
 	}
 
-	inline float TransportButtonSize(float PanelWidth, bool ShowSkipDuration)
+	inline float TransportButtonSize(float PanelWidth, bool ShowSkipDuration, float SpeedWidth = SPEED_METER_WIDTH, float TimeWidth = 0.0f)
 	{
-		return std::clamp((PanelWidth - 16.0f - TransportWidth(0.0f, ShowSkipDuration)) / 10.0f, 0.0f,
+		return std::clamp((PanelWidth - 16.0f - TransportWidth(0.0f, ShowSkipDuration, SpeedWidth, TimeWidth)) / TRANSPORT_ICON_COUNT, 0.0f,
 			ui_token::settings::ROW_HEIGHT - 2.0f * TRANSPORT_EDGE_GAP);
 	}
 

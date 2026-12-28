@@ -347,6 +347,16 @@ TEST(RankReplayTracks, DeepFrozenTeammateKeepsThePathFromBeforeDeepFreeze)
 	EXPECT_EQ(Track.m_Path.Get(0)->m_Tick, 100);
 	EXPECT_EQ(Track.m_Path.Get(31)->m_Tick, 131);
 	EXPECT_FALSE(Roster.CanRecord(Track.m_Cid, 8, 9));
+	// 结算时仍属于主选手队伍才保留深冻分身；离队后的队伍号不能混入回放。
+	EXPECT_TRUE(Roster.IsPlayableForTeam(Track, 8, 8));
+	EXPECT_FALSE(Roster.IsPlayableForTeam(Track, 0, 8));
+	// 跑图期间记录过队伍号时，结算时已离队（live team=0）也不能丢掉深冻分身。
+	Track.m_Team = 8;
+	EXPECT_EQ(Track.TeamOr(0), 8);
+	EXPECT_TRUE(Roster.IsPlayableForTeam(Track, Track.TeamOr(0), 8));
+	EXPECT_EQ(Track.TeamOr(-1), 8);
+	STrackContext NoTeam;
+	EXPECT_EQ(NoTeam.TeamOr(0), 0);
 }
 
 TEST(RankReplayTracks, UnlistedPlayersRequireAnExplicitSharedTeamAndDeepFreeze)

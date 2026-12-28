@@ -25,7 +25,14 @@ std::optional<vec2> QmRenderedHookPosition(const CNetObj_Character &Prev, const 
 	if(Cur.m_HookState <= 0)
 		return std::nullopt;
 	if(Cur.m_HookedPlayer != -1)
-		return ResolveTargetPosition(Cur.m_HookedPlayer);
+	{
+		if(const auto Target = ResolveTargetPosition(Cur.m_HookedPlayer))
+			return Target;
+		// 目标玩家不在当前快照里（demo 跳到半途/目标已消失）时退回快照的钩点，
+		// 不能把仍处于抓取状态的钩子整个藏掉。
+	}
+	if(Prev.m_HookState <= 0)
+		return vec2(Cur.m_HookX, Cur.m_HookY);
 	return mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Cur.m_HookX, Cur.m_HookY), Intra);
 }
 

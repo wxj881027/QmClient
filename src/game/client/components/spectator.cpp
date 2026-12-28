@@ -396,9 +396,22 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 		return true;
 
 	// QmClient：查看模式下鼠标归 UI 光标时吞掉鼠标键，点击控制条不再误触发射击/钩爪。
-	// 鼠标事件交给共用播放 HUD，滚轮保持普通 demo 的倍速语义。
+	// 滚轮若绑定成回放缩放（zoom+/zoom-），交给绑定层；否则仍由 UI/播放 HUD 处理。
 	if(PlaybackControlsActive() || (GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Menus.OnlineReplayPopupActive()))
 	{
+		const bool Wheel = Event.m_Key == KEY_MOUSE_WHEEL_UP || Event.m_Key == KEY_MOUSE_WHEEL_DOWN;
+		if(Wheel)
+		{
+			const int KeyModifierMask = CBinds::GetModifierMaskOfKey(Event.m_Key);
+			const int Mask = CBinds::GetModifierMask(Input()) & ~KeyModifierMask;
+			const char *pBind = GameClient()->m_Binds.Get(Event.m_Key, Mask);
+			if(pBind[0] == '\0' && CBinds::AllowsUnmodifiedFallback(Event.m_Key, Mask))
+				pBind = GameClient()->m_Binds.Get(Event.m_Key, KeyModifier::NONE);
+			bool ZoomBind = false;
+			ForEachTopLevelBindCommand(pBind, [&](const char *pCommand) { ZoomBind |= IsReplayZoomCommand(pCommand); });
+			if(ZoomBind)
+				return false;
+		}
 		const bool Consumed = Ui()->OnInput(Event);
 		if(Consumed || (Event.m_Key >= KEY_MOUSE_1 && Event.m_Key <= KEY_MOUSE_WHEEL_DOWN))
 			return true;
@@ -414,6 +427,12 @@ bool CSpectator::OnInput(const IInput::CEvent &Event)
 		!GameClient()->m_PieMenu.IsActive() && !GameClient()->m_HudEditor.IsActive() &&
 		!Ui()->IsPopupOpen() && !GameClient()->m_Menus.OnlineReplayPopupActive() && !PlaybackControlsActive() && !m_Active)
 	{
+		// 与普通 demo/旁观一致：跟随视角下左键切回自由视角，自由视角下左键跟随最近成员。
+		if(GameClient()->m_RankGhost.ViewCameraMode() == CRankGhost::EViewCameraMode::MEMBER)
+		{
+			GameClient()->m_RankGhost.ViewSetCameraMode(CRankGhost::EViewCameraMode::FREE);
+			return true;
+		}
 		vec2 Center;
 		if(GameClient()->m_RankGhost.ViewFreeCameraCenter(&Center) || GameClient()->m_RankGhost.ViewFocus(&Center))
 		{

@@ -394,6 +394,7 @@ public:
 	bool m_Local; // TClient
 	bool m_Dummy = false; // 本机分身：分离偏移时使用 qm_nameplate_dummy_* 一组
 	bool m_InGame;
+	bool m_Virtual = false; // 影子查看模式等虚拟名牌：不读取真实客户端/好友/战队数据
 	bool m_HideIdentity = false;
 	bool m_HideSkin = false;
 	float m_BakeDensity = 0.0f;
@@ -980,7 +981,7 @@ protected:
 		}
 		m_Alpha = Data.m_Color.a;
 		// TClient
-		if(g_Config.m_QmWarList)
+		if(!Data.m_Virtual && g_Config.m_QmWarList)
 		{
 			if(This.m_WarList.GetWarData(Data.m_ClientId).m_WarName)
 				m_Color = This.m_WarList.GetNameplateColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
@@ -1039,7 +1040,7 @@ protected:
 		m_Color = Data.m_Color;
 		m_UseTextEffects = Data.m_UseTextEffects;
 		// TClient
-		if(This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan)
+		if(!Data.m_Virtual && This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan)
 			m_Color = This.m_WarList.GetClanColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
 		const bool GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
 		return m_FontSize != Data.m_FontSizeClan ||
@@ -1171,7 +1172,7 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_Visible = true;
-		if(g_Config.m_QmNameplateCountry == 0)
+		if(Data.m_Virtual || g_Config.m_QmNameplateCountry == 0)
 		{
 			m_Visible = false;
 			return;
@@ -1227,6 +1228,11 @@ public:
 	friend class CGameClient;
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
+		if(Data.m_Virtual)
+		{
+			m_Visible = false;
+			return;
+		}
 		const CNetObj_PlayerInfo *pInfo = Data.m_InGame ? This.m_Snap.m_apPlayerInfos[Data.m_ClientId] : nullptr;
 		/*
 			If in a real game,
@@ -1267,6 +1273,11 @@ private:
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
+		if(Data.m_Virtual)
+		{
+			m_Visible = false;
+			return false;
+		}
 		const CNetObj_PlayerInfo *pInfo = Data.m_InGame ? This.m_Snap.m_apPlayerInfos[Data.m_ClientId] : nullptr;
 		m_Visible = Data.m_InGame ? (pInfo && g_Config.m_QmNameplateSkins > (pInfo->m_Local ? 1 : 0)) : g_Config.m_QmNameplateSkins > 0;
 		m_HiddenForPrivacy = Data.m_HideSkin;
@@ -1385,6 +1396,11 @@ private:
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
+		if(Data.m_Virtual)
+		{
+			m_Visible = false;
+			return false;
+		}
 		m_Visible = Data.m_InGame && g_Config.m_QmWarList != 0 && g_Config.m_QmWarListReason != 0;
 		if(!m_Visible)
 			return false;
@@ -1422,6 +1438,11 @@ protected:
 	ColorRGBA GetRenderOutlineColor(const ColorRGBA &TextColor) const override { return ConfiguredQmUiIconContrastColor(TextColor.WithAlpha(1.0f)); }
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
+		if(Data.m_Virtual)
+		{
+			m_Visible = false;
+			return false;
+		}
 		m_Visible = (Data.m_InGame && This.Client()->State() != IClient::STATE_DEMOPLAYBACK && (This.m_aClients[Data.m_ClientId].m_Foe || This.m_aClients[Data.m_ClientId].m_ChatIgnore));
 		if(!m_Visible)
 			return false;
@@ -1811,6 +1832,7 @@ public:
 	CNamePlate m_aPreviewNamePlates[2];
 	CNamePlate m_aPreviewFrameReferences[2];
 	CNamePlate m_aPreviewLabelPlates[3];
+	CNamePlate m_aViewNamePlates[QM_NAMEPLATE_VIEW_SLOT_COUNT];
 	float m_PreviewContentSpan = 0.0f;
 	SChatBubbleAnimState m_aChatBubbleAnim[MAX_CLIENTS];
 	qm_chat_bubble::CCloudRenderer m_CloudRenderer;
@@ -2725,6 +2747,54 @@ void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, co
 	NamePlate.Render(*GameClient(), PositionBottomMiddle);
 }
 
+void CNamePlates::BeginNamePlateViewFrame()
+{
+	// 查看模式不经过 CNamePlates::OnRender，这里补齐每帧名牌文字重建预算。
+	s_NameplateTextRebuildBudget = NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME;
+}
+
+void CNamePlates::RenderNamePlateView(const SQmNamePlateView &View)
+{
+	if(View.m_Slot < 0 || View.m_Slot >= QM_NAMEPLATE_VIEW_SLOT_COUNT)
+		return;
+	if(!View.m_ShowName && !View.m_ShowDirection && !View.m_ShowHookStrongWeak && !View.m_ShowHookStrongWeakId)
+		return;
+	CNamePlateData Data{};
+	Data.m_InGame = true;
+	Data.m_Virtual = true;
+	Data.m_Dummy = View.m_Dummy;
+	Data.m_Local = false;
+	Data.m_ClientId = -1;
+	Data.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	Data.m_ShowName = View.m_ShowName && View.m_pName != nullptr && View.m_pName[0] != '\0';
+	Data.m_UseTextEffects = false;
+	if(Data.m_ShowName)
+		str_copy(Data.m_aName, View.m_pName);
+	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_ShowFriendMark = false;
+	Data.m_ShowClientId = false;
+	Data.m_ShowClan = false;
+	Data.m_ShowCoords = false;
+	Data.m_ShowSpeedupReverseGo = false;
+	Data.m_ShowDirection = View.m_ShowDirection;
+	Data.m_DirLeft = View.m_DirLeft;
+	Data.m_DirJump = View.m_DirJump;
+	Data.m_DirRight = View.m_DirRight;
+	Data.m_FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
+	Data.m_HookStrongWeakRowHeight = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f + 5.0f;
+	Data.m_ShowHookStrongWeak = View.m_ShowHookStrongWeak;
+	Data.m_HookStrongWeakState = View.m_HookStrongWeakRelation > 0 ? EHookStrongWeakState::STRONG :
+				     View.m_HookStrongWeakRelation < 0 ? EHookStrongWeakState::WEAK :
+									 EHookStrongWeakState::NEUTRAL;
+	Data.m_ShowHookStrongWeakId = View.m_ShowHookStrongWeakId;
+	Data.m_HookStrongWeakId = View.m_HookStrongWeakId;
+	Data.m_FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
+	CNamePlate &NamePlate = m_pData->m_aViewNamePlates[View.m_Slot];
+	if(!NamePlate.Update(*GameClient(), Data))
+		return;
+	NamePlate.Render(*GameClient(), View.m_PositionBottomMiddle);
+}
+
 void CNamePlates::ResetNamePlates()
 {
 	for(CNamePlate &NamePlate : m_pData->m_aNamePlates)
@@ -2736,6 +2806,8 @@ void CNamePlates::ResetNamePlates()
 	for(CNamePlate &NamePlate : m_pData->m_aPreviewFrameReferences)
 		NamePlate.Reset(*GameClient());
 	for(CNamePlate &NamePlate : m_pData->m_aPreviewLabelPlates)
+		NamePlate.Reset(*GameClient());
+	for(CNamePlate &NamePlate : m_pData->m_aViewNamePlates)
 		NamePlate.Reset(*GameClient());
 	for(SCoordXAlignState &CoordXAlignState : m_pData->m_aCoordXAlign)
 		CoordXAlignState = SCoordXAlignState();

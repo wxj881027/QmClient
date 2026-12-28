@@ -72,7 +72,6 @@ public:
 		MAX_ACTIVE_GHOSTS = 256,
 	};
 
-private:
 	using CGhostPath = qm_ghost_path::CChunkedPath<CGhostCharacter>;
 
 	class CGhostItem
@@ -84,7 +83,7 @@ private:
 		int m_StartTick;
 		char m_aPlayer[MAX_NAME_LENGTH]{};
 		// 槽位实际装载的文件。地图重载后菜单的旧列表项会按槽位复用，
-		// 只判断“槽位非空”会把别的影子误标成已激活。
+		// 只判断“槽位非空”会把别的影子误标为已激活。
 		char m_aFilename[IO_MAX_PATH_LENGTH];
 		int m_PlaybackPos;
 
@@ -101,6 +100,7 @@ private:
 		}
 	};
 
+private:
 	class IGhostLoader *m_pGhostLoader = nullptr;
 	class IGhostRecorder *m_pGhostRecorder = nullptr;
 
@@ -161,6 +161,8 @@ private:
 	int m_ManualFocusSlot = -1;
 	vec2 m_aManualRenderPos[MAX_ACTIVE_GHOSTS] = {}; // 每个槽位虚影当前插值位置（供镜头跟随）
 	bool m_aManualRenderPosValid[MAX_ACTIVE_GHOSTS] = {};
+	// 查看模式下已检查到的轨迹帧索引；-1 表示尚未定位（首次进入/seek 后不补播旧特效）。
+	int m_aManualEffectPos[MAX_ACTIVE_GHOSTS] = {};
 
 	static void SetGhostSkinData(CGhostSkin *pSkin, const char *pSkinName, int UseCustomColor, int ColorBody, int ColorFeet);
 	static void GetGhostCharacter(CGhostCharacter *pGhostChar, const CNetObj_Character *pChar, const CNetObj_DDNetCharacter *pDDnetChar);
@@ -186,6 +188,10 @@ private:
 	static void ConGPlay(IConsole::IResult *pResult, void *pUserData);
 
 public:
+	// 后台线程读入影子文件（独立 loader，不访问组件槽位）；主线程再发布到槽位。
+	static bool ReadTrackFile(class IStorage *pStorage, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha, unsigned MapCrc, CGhostItem &Candidate);
+	int PublishPreparedTrack(CGhostItem &Candidate);
+
 	bool m_AllowRestart;
 
 	int Sizeof() const override { return sizeof(*this); }

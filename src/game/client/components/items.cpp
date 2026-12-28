@@ -633,6 +633,9 @@ void CItems::OnRender()
 	int GunStartTick = (Client()->GameTick(g_Config.m_ClDummy) / 7) * 7;
 
 	bool UsePredicted = !RenderingMini && GameClient()->Predict() && GameClient()->AntiPingGunfire();
+	// 查看模式下主世界快照属于仍在运行的服务器会话，不能叠到回放画面上；
+	// 机关由只读回放世界/录制时间线按播放头单独绘制。
+	const bool ViewModeActive = !RenderingMini && GameClient()->ReplaySessionStatus().ViewMode();
 	// 练习分支从地图图层重建整张地图的拾取物，服务器快照只是主世界的局部子集；
 	// 练习期间拾取物以分支世界为唯一绘制源，避免“能捡到但看不见”。
 	// 抛射物与玩家激光同理：主世界 Tee 被隐藏后，快照里的散弹烟雾/爆炸与
@@ -662,18 +665,84 @@ void CItems::OnRender()
 
 	if(!RenderingMini && GameClient()->m_RankGhost.HasRecordedWorld())
 	{
+		// 录制世界里的机关对象同样要按回放开关状态显隐/折叠：服务器快照给的是
+		// 完整门长度，若不折叠就会出现“应该打开的门仍挡在画面里”。
+		const std::vector<SSwitchers> *pViewSwitchers = GameClient()->m_RankGhost.ViewSwitchers();
+		const std::vector<SSwitchers> &ViewSwitcherStates = pViewSwitchers != nullptr ? *pViewSwitchers : aPlayableSwitchers;
+		const int ViewSwitchTeam = std::clamp(GameClient()->m_RankGhost.ViewSwitchTeam() >= 0 ?
+							      GameClient()->m_RankGhost.ViewSwitchTeam() :
+							      PlayableSwitcherTeam,
+			(int)TEAM_FLOCK, (int)NUM_DDRACE_TEAMS - 1);
+		const auto ViewSwitchInactive = [&](int SwitchNumber) {
+			return SwitchNumber > 0 && SwitchNumber < (int)ViewSwitcherStates.size() &&
+			       !ViewSwitcherStates[SwitchNumber].m_aStatus[ViewSwitchTeam];
+		};
 		const int Tick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
+		const int ViewTicks = std::max(0, GameClient()->m_Ghost.ManualPlaybackTick()) % Client()->GameTickSpeed();
+		const bool ViewBlinkingPickup = (ViewTicks % 22) < 4;
+		const bool ViewBlinkingGun = (ViewTicks % 22) < 4;
+		const bool ViewBlinkingDragger = (ViewTicks % 22) < 4;
+		const bool ViewBlinkingProj = (ViewTicks % 20) < 2;
+		const bool ViewBlinkingProjEx = (ViewTicks % 6) < 2;
+		const bool ViewBlinkingLight = (ViewTicks % 6) < 2;
+		const int ViewDraggerStartTick = Tick - (ViewTicks - std::max((ViewTicks / 7) * 7, ViewTicks - 4));
+		const int ViewGunStartTick = Tick - (ViewTicks - (ViewTicks / 7) * 7);
 		for(const auto &Item : GameClient()->m_RankGhost.ViewRecordedItems(Tick))
 		{
 			if(const auto *pProjectile = std::get_if<CProjectileData>(&Item.m_Data))
+			{
+				if(ViewSwitchInactive(pProjectile->m_SwitchNumber) &&
+					(pProjectile->m_Explosive ? ViewBlinkingProjEx : ViewBlinkingProj))
+					continue;
 				RenderProjectile(pProjectile, Item.m_Id, ScreenRectProjectile, Tick);
+			}
 			else if(const auto *pLaser = std::get_if<CLaserData>(&Item.m_Data))
 			{
-				if(IsLaserInside(*pLaser))
-					RenderLaser(pLaser, false, 1.0f, Tick);
+				CLaserData Data = *pLaser;
+				if(!IsLaserInside(Data))
+					continue;
+				const bool Inactive = ViewSwitchInactive(Data.m_SwitchNumber);
+				bool IsEntBlink = false;
+				int EntStartTick = -1;
+				if(Data.m_Type == LASERTYPE_FREEZE)
+				{
+					IsEntBlink = ViewBlinkingLight;
+					EntStartTick = ViewDraggerStartTick;
+				}
+				else if(Data.m_Type == LASERTYPE_GUN)
+				{
+					IsEntBlink = ViewBlinkingGun;
+					EntStartTick = ViewGunStartTick;
+				}
+				else if(Data.m_Type == LASERTYPE_DRAGGER)
+				{
+					IsEntBlink = ViewBlinkingDragger;
+					EntStartTick = ViewDraggerStartTick;
+				}
+				else if(Data.m_Type == LASERTYPE_DOOR)
+				{
+					if(Data.m_Predict && Inactive)
+					{
+						Data.m_From.x = Data.m_To.x;
+						Data.m_From.y = Data.m_To.y;
+					}
+					EntStartTick = Tick;
+				}
+				else
+				{
+					IsEntBlink = ViewBlinkingDragger;
+					EntStartTick = Tick;
+				}
+				if(Data.m_Predict && Inactive && IsEntBlink)
+					continue;
+				if(Data.m_StartTick <= 0 && EntStartTick != -1)
+					Data.m_StartTick = EntStartTick;
+				RenderLaser(&Data, false, 1.0f, Tick);
 			}
 			else if(const auto *pPickup = std::get_if<CPickupData>(&Item.m_Data))
 			{
+				if(ViewSwitchInactive(pPickup->m_SwitchNumber) && ViewBlinkingPickup)
+					continue;
 				CNetObj_Pickup Pickup{};
 				if(ScreenRectPickup.Inside(pPickup->m_Pos) && pPickup->TryFillNetObj(Pickup))
 					RenderPickup(&Pickup, &Pickup, false, pPickup->m_Flags, Tick);
@@ -682,7 +751,7 @@ void CItems::OnRender()
 		return;
 	}
 
-	if(UsePredicted)
+	if(UsePredicted && !ViewModeActive)
 	{
 		CGameWorld::CEntityIterator ProjectileIterator(&GameClient()->m_PrevPredictedWorld, CGameWorld::ENTTYPE_PROJECTILE);
 		while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
@@ -799,7 +868,9 @@ void CItems::OnRender()
 			if(pWorld == nullptr)
 				return;
 			const int ViewTick = IsViewWorld ? GameClient()->m_Ghost.ManualPlaybackTick() : -1;
-			const float Alpha = IsViewWorld ? 0.55f : 1.0f;
+			// 查看模式已隐藏主世界快照物件，回放机关按完整不透明度绘制，
+			// 不再需要半透明叠加来和实时世界区分。
+			const float Alpha = 1.0f;
 			vPracticeLightHubs.reserve(64);
 			vPracticeDoorHubs.reserve(64);
 			vPracticeDraggerHubs.reserve(64);
@@ -906,168 +977,172 @@ void CItems::OnRender()
 	// 不跨预测、分身或小窗复用实体指针。少量物件仍走原有的线性查找。
 	auto &World = GameClient()->m_GameWorld;
 	const auto &vEntities = GameClient()->SnapEntities();
-	const CGameWorld::CProjectileIndex Projectiles(World, UsePredicted && !PracticeBranchWorld ? vEntities.size() : 0);
+	const CGameWorld::CProjectileIndex Projectiles(World, UsePredicted && !PracticeBranchWorld && !ViewModeActive ? vEntities.size() : 0);
 
-	for(const CSnapEntities &Ent : vEntities)
+	if(!ViewModeActive)
 	{
-		const IClient::CSnapItem Item = Ent.m_Item;
-		const void *pData = Item.m_pData;
-		const CNetObj_EntityEx *pEntEx = Ent.m_pDataEx;
-
-		if(Item.m_Type == NETOBJTYPE_PROJECTILE || Item.m_Type == NETOBJTYPE_DDRACEPROJECTILE || Item.m_Type == NETOBJTYPE_DDNETPROJECTILE)
+		for(const CSnapEntities &Ent : vEntities)
 		{
-			// 练习分支的抛射物由分支世界唯一绘制，快照抛射物属于主世界。
-			if(PracticeBranchWorld)
-				continue;
-			CProjectileData Data = ExtractProjectileInfo(Item.m_Type, pData, &GameClient()->m_GameWorld, pEntEx);
-			if(!Data.HasValidStart())
-				continue;
-			bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
-			if(Inactive && (Data.m_Explosive ? BlinkingProjEx : BlinkingProj))
-				continue;
-			if(UsePredicted)
+			const IClient::CSnapItem Item = Ent.m_Item;
+			const void *pData = Item.m_pData;
+			const CNetObj_EntityEx *pEntEx = Ent.m_pDataEx;
+
+			if(Item.m_Type == NETOBJTYPE_PROJECTILE || Item.m_Type == NETOBJTYPE_DDRACEPROJECTILE || Item.m_Type == NETOBJTYPE_DDNETPROJECTILE)
 			{
-				if(auto *pProj = static_cast<CProjectile *>(World.FindMatch(Item.m_Id, Item.m_Type, pData, &Projectiles)))
+				// 练习分支的抛射物由分支世界唯一绘制，快照抛射物属于主世界。
+				if(PracticeBranchWorld)
+					continue;
+				CProjectileData Data = ExtractProjectileInfo(Item.m_Type, pData, &GameClient()->m_GameWorld, pEntEx);
+				if(!Data.HasValidStart())
+					continue;
+				bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
+				if(Inactive && (Data.m_Explosive ? BlinkingProjEx : BlinkingProj))
+					continue;
+				if(UsePredicted)
 				{
-					bool IsOtherTeam = GameClient()->IsOtherTeam(pProj->GetOwner());
-					if(pProj->m_LastRenderTick <= 0 && (pProj->m_Type != WEAPON_SHOTGUN || (!pProj->m_Freeze && !pProj->m_Explosive)) // skip ddrace shotgun bullets
-						&& (pProj->m_Type == WEAPON_SHOTGUN || absolute(length(pProj->m_Direction) - 1.f) < 0.02f) // workaround to skip grenades on ball mod
-						&& (pProj->GetOwner() < 0 || !GameClient()->m_aClients[pProj->GetOwner()].m_IsPredictedLocal || IsOtherTeam) // skip locally predicted projectiles
-						&& !Client()->SnapFindItem(IClient::SNAP_PREV, Item.m_Type, Item.m_Id))
+					if(auto *pProj = static_cast<CProjectile *>(World.FindMatch(Item.m_Id, Item.m_Type, pData, &Projectiles)))
 					{
-						ReconstructSmokeTrail(&Data, pProj->m_DestroyTick);
+						bool IsOtherTeam = GameClient()->IsOtherTeam(pProj->GetOwner());
+						if(pProj->m_LastRenderTick <= 0 && (pProj->m_Type != WEAPON_SHOTGUN || (!pProj->m_Freeze && !pProj->m_Explosive)) // skip ddrace shotgun bullets
+							&& (pProj->m_Type == WEAPON_SHOTGUN || absolute(length(pProj->m_Direction) - 1.f) < 0.02f) // workaround to skip grenades on ball mod
+							&& (pProj->GetOwner() < 0 || !GameClient()->m_aClients[pProj->GetOwner()].m_IsPredictedLocal || IsOtherTeam) // skip locally predicted projectiles
+							&& !Client()->SnapFindItem(IClient::SNAP_PREV, Item.m_Type, Item.m_Id))
+						{
+							ReconstructSmokeTrail(&Data, pProj->m_DestroyTick);
+						}
+						pProj->m_LastRenderTick = Client()->GameTick(g_Config.m_ClDummy);
+						if(!IsOtherTeam)
+							continue;
 					}
-					pProj->m_LastRenderTick = Client()->GameTick(g_Config.m_ClDummy);
-					if(!IsOtherTeam)
+				}
+				RenderProjectile(&Data, Item.m_Id, ScreenRectProjectile);
+			}
+			else if(Item.m_Type == NETOBJTYPE_PICKUP || Item.m_Type == NETOBJTYPE_DDNETPICKUP)
+			{
+				if(PracticeBranchWorld)
+					continue;
+				CPickupData Data = ExtractPickupInfo(Item.m_Type, pData, pEntEx);
+				if(!Data.HasValidPosition())
+					continue;
+				bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
+
+				if(Inactive && BlinkingPickup)
+					continue;
+				if(!ScreenRectPickup.Inside(Data.m_Pos))
+					continue;
+				if(UsePredicted)
+				{
+					auto *pPickup = (CPickup *)GameClient()->m_GameWorld.FindMatch(Item.m_Id, Item.m_Type, pData);
+					if(pPickup && pPickup->InDDNetTile())
 						continue;
 				}
+				const void *pPrev = Client()->SnapFindItem(IClient::SNAP_PREV, Item.m_Type, Item.m_Id);
+				if(pPrev)
+					RenderPickup((const CNetObj_Pickup *)pPrev, (const CNetObj_Pickup *)pData, false, Data.m_Flags);
 			}
-			RenderProjectile(&Data, Item.m_Id, ScreenRectProjectile);
-		}
-		else if(Item.m_Type == NETOBJTYPE_PICKUP || Item.m_Type == NETOBJTYPE_DDNETPICKUP)
-		{
-			if(PracticeBranchWorld)
-				continue;
-			CPickupData Data = ExtractPickupInfo(Item.m_Type, pData, pEntEx);
-			if(!Data.HasValidPosition())
-				continue;
-			bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
-
-			if(Inactive && BlinkingPickup)
-				continue;
-			if(!ScreenRectPickup.Inside(Data.m_Pos))
-				continue;
-			if(UsePredicted)
+			else if(Item.m_Type == NETOBJTYPE_LASER || Item.m_Type == NETOBJTYPE_DDNETLASER)
 			{
-				auto *pPickup = (CPickup *)GameClient()->m_GameWorld.FindMatch(Item.m_Id, Item.m_Type, pData);
-				if(pPickup && pPickup->InDDNetTile())
+				// 主世界玩家发射的激光不能漏进分支画面。
+				if(PracticeBranchWorld)
 					continue;
-			}
-			const void *pPrev = Client()->SnapFindItem(IClient::SNAP_PREV, Item.m_Type, Item.m_Id);
-			if(pPrev)
-				RenderPickup((const CNetObj_Pickup *)pPrev, (const CNetObj_Pickup *)pData, false, Data.m_Flags);
-		}
-		else if(Item.m_Type == NETOBJTYPE_LASER || Item.m_Type == NETOBJTYPE_DDNETLASER)
-		{
-			// 主世界玩家发射的激光不能漏进分支画面。
-			if(PracticeBranchWorld)
-				continue;
-			CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, &World, pEntEx);
-			if(!IsLaserInside(Data))
-				continue;
-			if(UsePredicted)
-			{
-				auto *pLaser = dynamic_cast<CLaser *>(World.FindMatch(Item.m_Id, Item.m_Type, pData));
-				if(pLaser && pLaser->GetOwner() >= 0 && GameClient()->m_aClients[pLaser->GetOwner()].m_IsPredictedLocal)
+				CLaserData Data = ExtractLaserInfo(Item.m_Type, pData, &World, pEntEx);
+				if(!IsLaserInside(Data))
 					continue;
-			}
-			bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
-
-			bool IsEntBlink = false;
-			int EntStartTick = -1;
-			if(Data.m_Type == LASERTYPE_FREEZE)
-			{
-				IsEntBlink = BlinkingLight;
-				EntStartTick = DraggerStartTick;
-			}
-			else if(Data.m_Type == LASERTYPE_GUN)
-			{
-				IsEntBlink = BlinkingGun;
-				EntStartTick = GunStartTick;
-			}
-			else if(Data.m_Type == LASERTYPE_DRAGGER)
-			{
-				IsEntBlink = BlinkingDragger;
-				EntStartTick = DraggerStartTick;
-			}
-			else if(Data.m_Type == LASERTYPE_DOOR)
-			{
-				if(Data.m_Predict && (Inactive || IsSuper))
+				if(UsePredicted)
 				{
-					Data.m_From.x = Data.m_To.x;
-					Data.m_From.y = Data.m_To.y;
+					auto *pLaser = dynamic_cast<CLaser *>(World.FindMatch(Item.m_Id, Item.m_Type, pData));
+					if(pLaser && pLaser->GetOwner() >= 0 && GameClient()->m_aClients[pLaser->GetOwner()].m_IsPredictedLocal)
+						continue;
 				}
-				EntStartTick = Client()->GameTick(g_Config.m_ClDummy);
-			}
-			else
-			{
-				IsEntBlink = BlinkingDragger;
-				EntStartTick = Client()->GameTick(g_Config.m_ClDummy);
-			}
+				bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
 
-			if(Data.m_Predict && Inactive && IsEntBlink)
-			{
-				continue;
-			}
-
-			if(Data.m_StartTick <= 0 && EntStartTick != -1)
-			{
-				Data.m_StartTick = EntStartTick;
-			}
-
-			// 同一束静态激光已经由分支世界绘制，跳过快照副本避免双重曝光与相位错位。
-			bool PracticeDuplicate = false;
-			if(Data.m_Type == LASERTYPE_FREEZE && Data.m_Owner < 0)
-			{
-				for(const vec2 &Hub : vPracticeLightHubs)
+				bool IsEntBlink = false;
+				int EntStartTick = -1;
+				if(Data.m_Type == LASERTYPE_FREEZE)
 				{
-					if(QmPracticeLaserHubMatches(Data.m_To, Hub))
+					IsEntBlink = BlinkingLight;
+					EntStartTick = DraggerStartTick;
+				}
+				else if(Data.m_Type == LASERTYPE_GUN)
+				{
+					IsEntBlink = BlinkingGun;
+					EntStartTick = GunStartTick;
+				}
+				else if(Data.m_Type == LASERTYPE_DRAGGER)
+				{
+					IsEntBlink = BlinkingDragger;
+					EntStartTick = DraggerStartTick;
+				}
+				else if(Data.m_Type == LASERTYPE_DOOR)
+				{
+					if(Data.m_Predict && (Inactive || IsSuper))
 					{
-						PracticeDuplicate = true;
-						break;
+						Data.m_From.x = Data.m_To.x;
+						Data.m_From.y = Data.m_To.y;
+					}
+					EntStartTick = Client()->GameTick(g_Config.m_ClDummy);
+				}
+				else
+				{
+					IsEntBlink = BlinkingDragger;
+					EntStartTick = Client()->GameTick(g_Config.m_ClDummy);
+				}
+
+				if(Data.m_Predict && Inactive && IsEntBlink)
+				{
+					continue;
+				}
+
+				if(Data.m_StartTick <= 0 && EntStartTick != -1)
+				{
+					Data.m_StartTick = EntStartTick;
+				}
+
+				// 同一束静态激光已经由分支世界绘制，跳过快照副本避免双重曝光与相位错位。
+				bool PracticeDuplicate = false;
+				if(Data.m_Type == LASERTYPE_FREEZE && Data.m_Owner < 0)
+				{
+					for(const vec2 &Hub : vPracticeLightHubs)
+					{
+						if(QmPracticeLaserHubMatches(Data.m_To, Hub))
+						{
+							PracticeDuplicate = true;
+							break;
+						}
 					}
 				}
-			}
-			else if(Data.m_Type == LASERTYPE_DOOR && Data.m_Owner < 0)
-			{
-				for(const vec2 &Hub : vPracticeDoorHubs)
+				else if(Data.m_Type == LASERTYPE_DOOR && Data.m_Owner < 0)
 				{
-					if(QmPracticeLaserHubMatches(Data.m_To, Hub))
+					for(const vec2 &Hub : vPracticeDoorHubs)
 					{
-						PracticeDuplicate = true;
-						break;
+						if(QmPracticeLaserHubMatches(Data.m_To, Hub))
+						{
+							PracticeDuplicate = true;
+							break;
+						}
 					}
 				}
-			}
-			else if(Data.m_Type == LASERTYPE_DRAGGER)
-			{
-				for(const vec2 &Hub : vPracticeDraggerHubs)
+				else if(Data.m_Type == LASERTYPE_DRAGGER)
 				{
-					if(QmPracticeLaserHubMatches(Data.m_From, Hub))
+					for(const vec2 &Hub : vPracticeDraggerHubs)
 					{
-						PracticeDuplicate = true;
-						break;
+						if(QmPracticeLaserHubMatches(Data.m_From, Hub))
+						{
+							PracticeDuplicate = true;
+							break;
+						}
 					}
 				}
-			}
-			if(PracticeDuplicate)
-				continue;
+				if(PracticeDuplicate)
+					continue;
 
-			RenderLaser(&Data);
+				RenderLaser(&Data);
+			}
 		}
 	}
 
-	RenderFlags();
+	if(!ViewModeActive)
+		RenderFlags();
 
 	Graphics()->QuadsSetRotation(0);
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);

@@ -6,6 +6,7 @@
 #include <base/mem.h>
 #include <base/time.h>
 
+#include <engine/client/ghost.h>
 #include <engine/demo.h>
 #include <engine/ghost.h>
 #include <engine/graphics.h>
@@ -15,6 +16,7 @@
 #include <generated/client_data.h>
 
 #include <game/client/components/menus.h>
+#include <game/client/components/nameplates.h>
 #include <game/client/components/players.h>
 #include <game/client/components/qmclient/demo_display.h>
 #include <game/client/components/qmclient/ghost_start_detection.h>
@@ -53,7 +55,8 @@ void CGhost::GetGhostCharacter(CGhostCharacter *pGhostChar, const CNetObj_Charac
 	// 旧版文件没有标记位，播放侧才回退到“武器=忍者”的历史判定。
 	pGhostChar->m_VelY = QmEncodeGhostFreezeMarker(pDDnetChar != nullptr ? QmGhostFreezeTicksFromEnd(pDDnetChar->m_FreezeEnd, pChar->m_Tick) : 0);
 	pGhostChar->m_Angle = pChar->m_Angle;
-	pGhostChar->m_Direction = QmEncodeGhostDirection(pChar->m_Direction, pDDnetChar != nullptr ? pDDnetChar->m_StrongWeakId : 0);
+	pGhostChar->m_Direction = QmEncodeGhostDirection(pChar->m_Direction, pDDnetChar != nullptr ? pDDnetChar->m_StrongWeakId : 0,
+		(pChar->m_Jumped & 1) != 0, (pChar->m_Jumped & 2) != 0);
 	pGhostChar->m_Weapon = pChar->m_Weapon;
 	pGhostChar->m_HookState = pChar->m_HookState;
 	pGhostChar->m_HookX = pChar->m_HookX;
@@ -71,6 +74,7 @@ void CGhost::GetNetObjCharacter(CNetObj_Character *pChar, const CGhostCharacter 
 	pChar->m_VelY = 0;
 	pChar->m_Angle = pGhostChar->m_Angle;
 	pChar->m_Direction = QmDecodeGhostDirection(pGhostChar->m_Direction);
+	pChar->m_Jumped = QmDecodeGhostJumped(pGhostChar->m_Direction) ? 1 : 0;
 	pChar->m_Weapon = pGhostChar->m_Weapon;
 	pChar->m_HookState = pGhostChar->m_HookState;
 	pChar->m_HookX = pGhostChar->m_HookX;
@@ -682,6 +686,29 @@ void CGhost::OnRender()
 			m_aManualRenderPosValid[Slot] = true;
 		}
 
+		// 查看模式补播二段跳粒子：快照路径只在实机快照循环里检测 m_Jumped bit1，
+		// 影子文件把该位打包在 m_Direction 中，这里按跨过的轨迹帧补发。
+		// 粒子始终显示（与游戏内角色自带特效一致），音效仍遵守回放反馈开关。
+		if(m_ManualMode)
+		{
+			int &EffectPos = m_aManualEffectPos[Slot];
+			if(EffectPos < 0)
+				EffectPos = CurPos;
+			else if(CurPos > EffectPos && CurPos - EffectPos <= Client()->GameTickSpeed())
+			{
+				const bool Feedback = GameClient()->m_RankGhost.ViewIsRankReplay() ? g_Config.m_QmRankGhostViewFeedback != 0 : g_Config.m_QmGhostViewFeedback != 0;
+				for(int Pos = std::max(1, EffectPos + 1); Pos <= CurPos; ++Pos)
+				{
+					const CGhostCharacter *pPrevAir = Ghost.m_Path.Get(Pos - 1);
+					const CGhostCharacter *pCurAir = Ghost.m_Path.Get(Pos);
+					if(!QmDecodeGhostAirJumped(pCurAir->m_Direction) || QmDecodeGhostAirJumped(pPrevAir->m_Direction))
+						continue;
+					GameClient()->m_Effects.AirJump(vec2(pCurAir->m_X, pCurAir->m_Y), 1.0f, 1.0f, Feedback && g_Config.m_SndGame != 0);
+				}
+			}
+			EffectPos = CurPos;
+		}
+
 		if(!m_GhostDraws.Add(std::move(Draw)))
 			break;
 	}
@@ -727,97 +754,43 @@ void CGhost::OnRender()
 		}
 	}
 
-	// QmClient: 查看模式下为每个虚影标注名字（多轨回放的信息可读性，对齐 demo 播放器）
-	// 名字尺寸跟随客户端名字牌大小设置；方向键指示与名字牌共用 cl_show_direction 数据
+	// QmClient: 查看模式复用客户端真实名牌排版与偏移配置；显示项沿用回放显示面板
+	// （Show key presses / Strong Weak Hook / Hook strength scope），与官方 demo 播放一致。
+	const auto DisplaySettings = qm_demo_display::Resolve(g_Config, true, false);
+	const int Direction = DisplaySettings.m_Direction;
+	GameClient()->m_NamePlates.BeginNamePlateViewFrame();
 	for(size_t i = 0; i < m_GhostDraws.Size(); ++i)
 	{
 		const SGhostDrawData &Draw = *m_GhostDraws.Get(i);
 		const CGhostItem &Ghost = m_aActiveGhosts[Draw.m_Slot];
-		const vec2 TeePos = Draw.m_Pos;
-		float NameWidth = 0.0f;
-		if(g_Config.m_ClNamePlates && Ghost.m_aPlayer[0] != '\0')
-		{
-			const float NameFontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
-			NameWidth = TextRender()->TextWidth(NameFontSize, Ghost.m_aPlayer, -1);
-			TextRender()->TextColor(1, 1, 1, 1);
-			TextRender()->TextOutlineColor(0, 0, 0, 0.6f);
-			TextRender()->Text(TeePos.x - NameWidth / 2, TeePos.y - 56.0f, NameFontSize, Ghost.m_aPlayer);
-		}
-
-		// 强弱钩与官方 demo 名字牌同语义：主选手作为参照，其它成员显示强/弱钩。
-		const auto DisplaySettings = qm_demo_display::Resolve(g_Config, true, false);
-		if(Draw.m_HasStrongWeak && PrimaryStrongWeakId >= 0 && DisplaySettings.StrongWeakEnabled())
-		{
-			const bool Own = Draw.m_Slot == m_ManualPlan.m_PrimarySlot;
-			int State = 0;
-			if(!Own)
-				State = PrimaryStrongWeakId > Draw.m_StrongWeakId ? 1 : -1;
-			const bool Strong = State > 0;
-			const bool Weak = State < 0;
-			if(DisplaySettings.ShowStrongWeak(Own, Strong, Weak))
-			{
-				const float StrongSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
-				const vec2 IconPos(
-					TeePos.x - (NameWidth > 0.0f ? NameWidth * 0.5f + StrongSize * 0.75f + 4.0f : 0.0f),
-					TeePos.y - 56.0f);
-				const ColorRGBA StrongColor = State > 0 ?
-								      color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateStrongHookColor)) :
-							      State < 0 ? color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateWeakHookColor)) :
-									  ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-				Graphics()->TextureSet(g_pData->m_aImages[IMAGE_STRONGWEAK].m_Id);
-				Graphics()->QuadsBegin();
-				Graphics()->SetColor(StrongColor);
-				Graphics()->SelectSprite(State > 0 ? SPRITE_HOOK_STRONG : State < 0 ? SPRITE_HOOK_WEAK :
-												      SPRITE_HOOK_ICON);
-				Graphics()->DrawSprite(IconPos.x, IconPos.y, StrongSize, StrongSize);
-				Graphics()->QuadsEnd();
-				if(DisplaySettings.ShowStrongWeakId())
-				{
-					char aStrongWeakId[4];
-					str_format(aStrongWeakId, sizeof(aStrongWeakId), "%d", Draw.m_StrongWeakId);
-					TextRender()->TextColor(StrongColor);
-					TextRender()->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.6f);
-					TextRender()->Text(IconPos.x + StrongSize * 0.7f, IconPos.y - StrongSize * 0.45f, StrongSize * 0.8f, aStrongWeakId);
-				}
-			}
-		}
-
-		// 查看模式使用共用 demo 的方向显示配置，主选手作为回放的自身成员。
-		const int Direction = qm_demo_display::Resolve(g_Config, true, false).m_Direction;
 		const bool Own = Draw.m_Slot == m_ManualPlan.m_PrimarySlot;
-		if(!g_Config.m_QmRankGhostShowDirection || Direction == 0 || (Direction == 1 && Own) || (Direction == 3 && !Own))
-			continue;
-		const float DirSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
-		const bool DirLeft = Draw.m_Player.m_Direction == -1;
-		const bool DirRight = Draw.m_Player.m_Direction == 1;
-		const bool DirJump = (Draw.m_Player.m_Jumped & 1) != 0;
-		if(!DirLeft && !DirRight && !DirJump)
-			continue;
-		const vec2 Center = TeePos - vec2(0.0f, 78.0f);
-		const float Spacing = DirSize * 0.9f;
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_ARROW].m_Id);
-		Graphics()->QuadsBegin();
-		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.9f);
-		if(DirLeft)
-		{
-			IGraphics::CQuadItem Quad(Center.x - Spacing - DirSize / 2.0f, Center.y - DirSize / 2.0f, DirSize, DirSize);
-			Graphics()->QuadsSetRotation(pi);
-			Graphics()->QuadsDrawTL(&Quad, 1);
-		}
-		if(DirJump)
-		{
-			IGraphics::CQuadItem Quad(Center.x - DirSize / 2.0f, Center.y - DirSize / 2.0f, DirSize, DirSize);
-			Graphics()->QuadsSetRotation(pi / -2.0f);
-			Graphics()->QuadsDrawTL(&Quad, 1);
-		}
-		if(DirRight)
-		{
-			IGraphics::CQuadItem Quad(Center.x + Spacing - DirSize / 2.0f, Center.y - DirSize / 2.0f, DirSize, DirSize);
-			Graphics()->QuadsSetRotation(0.0f);
-			Graphics()->QuadsDrawTL(&Quad, 1);
-		}
-		Graphics()->QuadsEnd();
-		Graphics()->QuadsSetRotation(0.0f);
+
+		const bool ShowHookStrongWeak = Draw.m_HasStrongWeak && PrimaryStrongWeakId >= 0 && DisplaySettings.StrongWeakEnabled();
+		const int Relation = ShowHookStrongWeak && !Own ? (PrimaryStrongWeakId > Draw.m_StrongWeakId ? 1 : -1) : 0;
+		const bool Strong = Relation > 0;
+		const bool Weak = Relation < 0;
+		const bool HookVisible = ShowHookStrongWeak && DisplaySettings.ShowStrongWeak(Own, Strong, Weak);
+		const bool HookIdVisible = HookVisible && DisplaySettings.ShowStrongWeakId();
+
+		const bool ShowDirection = Direction == 2 || (Direction == 1 && !Own) || (Direction == 3 && Own);
+		const bool DirLeft = ShowDirection && Draw.m_Player.m_Direction == -1;
+		const bool DirRight = ShowDirection && Draw.m_Player.m_Direction == 1;
+		const bool DirJump = ShowDirection && (Draw.m_Player.m_Jumped & 1) != 0;
+
+		SQmNamePlateView View{};
+		View.m_PositionBottomMiddle = Draw.m_Pos - vec2(0.0f, (float)g_Config.m_ClNamePlatesOffset);
+		View.m_pName = Ghost.m_aPlayer;
+		View.m_Slot = Draw.m_Slot;
+		View.m_ShowName = g_Config.m_ClNamePlates != 0 && Ghost.m_aPlayer[0] != '\0';
+		View.m_ShowDirection = ShowDirection;
+		View.m_DirLeft = DirLeft;
+		View.m_DirJump = DirJump;
+		View.m_DirRight = DirRight;
+		View.m_ShowHookStrongWeak = HookVisible;
+		View.m_ShowHookStrongWeakId = HookIdVisible;
+		View.m_HookStrongWeakRelation = Relation;
+		View.m_HookStrongWeakId = Draw.m_StrongWeakId;
+		GameClient()->m_NamePlates.RenderNamePlateView(View);
 	}
 
 	// 自由视角或镜头过渡时，主选手可能在屏幕外：边缘箭头持续指向影子，
@@ -944,6 +917,7 @@ void CGhost::StopRender()
 	m_ManualFocusSlot = -1;
 	m_ManualClock.SetPlaying(false, Client()->LocalTime());
 	std::fill(std::begin(m_aManualRenderPosValid), std::end(m_aManualRenderPosValid), false);
+	std::fill(std::begin(m_aManualEffectPos), std::end(m_aManualEffectPos), -1);
 	for(auto &vSpans : m_aManualFreezeSpans)
 		vSpans.clear();
 	m_aManualIndices = {};
@@ -977,7 +951,9 @@ try
 			if(!qm_ghost_timeline::FitsInt(RelativeTick))
 				return false;
 			vRelativeTicks.push_back(static_cast<int>(RelativeTick));
-			vFrozen.push_back(QmGhostFrameFrozen(pFrame->m_VelY, pFrame->m_Weapon == WEAPON_NINJA) ? 1 : 0);
+			vFrozen.push_back(QmGhostFrameFrozen(pFrame->m_VelY, pFrame->m_Weapon == WEAPON_NINJA) ?
+						  (QmGhostFrameDeepFrozen(pFrame->m_VelY) ? 2 : 1) :
+						  0);
 		}
 		QmCollectGhostFreezeSpans(vRelativeTicks, vFrozen, aFreezeSpans[Slot]);
 	}
@@ -1142,6 +1118,8 @@ void CGhost::ManualSeek(int RelativeTick)
 			continue;
 		const int64_t TargetTick = qm_ghost_timeline::OffsetTick(Ghost.m_StartTick, PlaybackTick, 0);
 		Ghost.m_PlaybackPos = qm_ghost_manual::SeekIndex(Ghost.m_Path, TargetTick);
+		// seek 是跳转，不是正常播放推进：把特效游标同步到落点，避免补播跨过的旧粒子。
+		m_aManualEffectPos[Slot] = Ghost.m_PlaybackPos;
 	}
 }
 
@@ -1153,6 +1131,20 @@ int CGhost::Load(const char *pFilename)
 	const auto *pMap = GameClient()->Map();
 	if(!ReadTrack(*GhostLoader(), pFilename, Client()->GetCurrentMap(), pMap->Sha256(), pMap->Crc(), Candidate))
 		return -1;
+	return PublishTrack(Candidate);
+}
+
+bool CGhost::ReadTrackFile(IStorage *pStorage, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha, unsigned MapCrc, CGhostItem &Candidate)
+{
+	if(pStorage == nullptr)
+		return false;
+	CGhostLoader Loader;
+	Loader.Init(pStorage);
+	return ReadTrack(Loader, pFilename, pMap, MapSha, MapCrc, Candidate);
+}
+
+int CGhost::PublishPreparedTrack(CGhostItem &Candidate)
+{
 	return PublishTrack(Candidate);
 }
 
