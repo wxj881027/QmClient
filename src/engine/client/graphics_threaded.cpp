@@ -4260,7 +4260,7 @@ size_t CGraphics_Threaded::TryRenderUnitSprites(std::span<const SRenderSpriteInf
 		      offsetof(SRenderSpriteInfo, m_Rotation) == 3 * sizeof(float));
 	mem_copy(pData + 2, Sprites.data(), Layout.m_Count * sizeof(vec4));
 
-	// 纹理槽和两个 8 位通道共用一个精确整数，最大 327679，浮点数能无损表示。
+	// 纹理槽和两个 8 位通道共用一个精确整数，最大 458751，浮点数能无损表示。
 	// 每次写完整的 vec4，奇数批次的最后两个空分量也会初始化。
 	auto *pColors = pData + 2 + Layout.m_Count;
 	unsigned Index = 0;

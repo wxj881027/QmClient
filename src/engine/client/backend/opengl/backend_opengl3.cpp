@@ -161,7 +161,7 @@ void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 	// 两类实例共用采样器和纹理槽。分别探测着色器，某个变体失败时保留另一个。
 	const bool SplitByTexture = m_IsOpenGLES && m_OpenGLTextureLodBIAS != 0;
 	const auto LoadLayers = [&](SSpriteLayerProgram &Pipeline, bool Grid) {
-		for(const unsigned Slots : {5u, 3u, 1u})
+		for(const unsigned Slots : {7u, 5u, 3u, 1u})
 		{
 			if(TextureUnits < static_cast<int>(Slots) || Capacity < 2 || (Slots == 1 && !Grid))
 				continue;
@@ -169,7 +169,7 @@ void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 			if(Grid && SplitByTexture && Slots != 1)
 				continue;
 			const unsigned Layers = !Grid && Slots == 3 ? std::min(32u, Capacity) : Capacity;
-			Compiler.AddDefine("TW_TEXTURE_SLOTS", SplitByTexture ? "1" : (Slots == 5 ? "5" : Slots == 3 ? "3" : "1"));
+			Compiler.AddDefine("TW_TEXTURE_SLOTS", std::to_string(SplitByTexture ? 1u : Slots).c_str());
 			auto pProgram = std::make_unique<CGLSLTWProgram>();
 			if(!LoadVariant(*pProgram, Grid ? "TW_GRID_VECTORS" : "TW_LAYER_VECTORS",
 				   Grid ? "shader/materialgrid.vert" : "shader/spritelayers.vert",

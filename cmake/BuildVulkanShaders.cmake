@@ -115,10 +115,12 @@ generate_shader_file("-DTW_ROTATIONLESS" "" "primex.vert" "primex_tex_rotationle
 
 generate_shader_file("" "" "spritelayers.vert" "spritelayers.vert.spv")
 generate_shader_file("" "" "spritelayers.frag" "spritelayers.frag.spv")
-generate_shader_file("-DTW_WIDE" "" "spritelayers.frag" "spritelayers_wide.frag.spv")
+generate_shader_file("-DTW_TEXTURE_SLOTS=5" "" "spritelayers.frag" "spritelayers_wide.frag.spv")
+generate_shader_file("-DTW_TEXTURE_SLOTS=7" "" "spritelayers.frag" "spritelayers_seven.frag.spv")
 generate_shader_file("" "" "materialgrid.vert" "materialgrid.vert.spv")
 generate_shader_file("-DTW_MATERIAL_GRID" "" "spritelayers.frag" "materialgrid.frag.spv")
-generate_shader_file("-DTW_MATERIAL_GRID" "-DTW_WIDE" "spritelayers.frag" "materialgrid_wide.frag.spv")
+generate_shader_file("-DTW_MATERIAL_GRID" "-DTW_TEXTURE_SLOTS=5" "spritelayers.frag" "materialgrid_wide.frag.spv")
+generate_shader_file("-DTW_MATERIAL_GRID" "-DTW_TEXTURE_SLOTS=7" "spritelayers.frag" "materialgrid_seven.frag.spv")
 generate_shader_file("" "" "spritemulti.frag" "spritemulti.frag.spv")
 generate_shader_file("" "" "spritemulti.vert" "spritemulti.vert.spv")
 

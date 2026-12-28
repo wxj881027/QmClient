@@ -1,12 +1,20 @@
 #version 450
 #extension GL_ARB_separate_shader_objects : enable
 
+#ifndef TW_TEXTURE_SLOTS
+#define TW_TEXTURE_SLOTS 3
+#endif
+
 layout(set = 1, binding = 0) uniform sampler2D tex0;
 layout(set = 2, binding = 0) uniform sampler2D tex1;
 layout(set = 3, binding = 0) uniform sampler2D tex2;
-#ifdef TW_WIDE
+#if TW_TEXTURE_SLOTS >= 5
 layout(set = 4, binding = 0) uniform sampler2D tex3;
 layout(set = 5, binding = 0) uniform sampler2D tex4;
+#endif
+#if TW_TEXTURE_SLOTS >= 7
+layout(set = 6, binding = 0) uniform sampler2D tex5;
+layout(set = 7, binding = 0) uniform sampler2D tex6;
 #endif
 
 layout(location = 0) noperspective in vec2 texCoord;
@@ -28,9 +36,13 @@ void main()
 	{
 	case 1: color = textureGrad(tex1, texCoord, dx, dy); break;
 	case 2: color = textureGrad(tex2, texCoord, dx, dy); break;
-#ifdef TW_WIDE
+#if TW_TEXTURE_SLOTS >= 5
 	case 3: color = textureGrad(tex3, texCoord, dx, dy); break;
 	case 4: color = textureGrad(tex4, texCoord, dx, dy); break;
+#endif
+#if TW_TEXTURE_SLOTS >= 7
+	case 5: color = textureGrad(tex5, texCoord, dx, dy); break;
+	case 6: color = textureGrad(tex6, texCoord, dx, dy); break;
 #endif
 	default: color = textureGrad(tex0, texCoord, dx, dy); break;
 	}

@@ -4984,7 +4984,10 @@ public:
 			m_OptimalImageCopyMemAlignment = DeviceProp.limits.optimalBufferCopyOffsetAlignment;
 			m_MaxTextureSize = DeviceProp.limits.maxImageDimension2D;
 			// 保留一组动态统一缓冲，其余各组可直接绑定已有纹理，不创建组合描述符。
-			m_SpriteTextureSlots = DeviceProp.limits.maxBoundDescriptorSets >= 6 ? 5 : 3;
+			const auto &Limits = DeviceProp.limits;
+			const auto MaxSamplers = std::min({Limits.maxBoundDescriptorSets - 1, Limits.maxPerStageDescriptorSamplers,
+				Limits.maxPerStageDescriptorSampledImages, Limits.maxDescriptorSetSamplers, Limits.maxDescriptorSetSampledImages});
+			m_SpriteTextureSlots = MaxSamplers >= 7 ? 7 : MaxSamplers >= 5 ? 5 : 3;
 			m_MaxSamplerAnisotropy = DeviceProp.limits.maxSamplerAnisotropy;
 
 			m_MinUniformAlign = DeviceProp.limits.minUniformBufferOffsetAlignment;
@@ -6516,7 +6519,8 @@ public:
 	template<size_t Slots>
 	[[nodiscard]] bool CreateSpriteBatchPipeline(SPipelineContainer &Pipeline, const char *pVertex, const char *pFragment, bool Required)
 	{
-		static_assert(Slots == 3 || Slots == 5);
+		static_assert(Slots == 3 || Slots == 5 || Slots == 7);
+		static_assert(Slots <= TSpriteCommand::MAX_TEXTURES);
 		std::array<VkDescriptorSetLayout, 1 + Slots> aLayouts;
 		aLayouts.fill(m_StandardTexturedDescriptorSetLayout);
 		aLayouts[0] = m_SpriteMultiUniformDescriptorSetLayout;
@@ -6538,15 +6542,18 @@ public:
 	template<size_t Slots>
 	[[nodiscard]] bool CreateSpriteLayersPipeline()
 	{
-		const char *pFragment = Slots == 5 ? "shader/vulkan/spritelayers_wide.frag.spv" : "shader/vulkan/spritelayers.frag.spv";
+		const char *pFragment = Slots == 7 ? "shader/vulkan/spritelayers_seven.frag.spv" :
+					Slots == 5 ? "shader/vulkan/spritelayers_wide.frag.spv" : "shader/vulkan/spritelayers.frag.spv";
 		if(!CreateSpriteBatchPipeline<Slots>(m_SpriteLayersPipeline, "shader/vulkan/spritelayers.vert.spv", pFragment, true))
 			return false;
 
 		// 仅初始化时可退回 CPU 展开。重建交换链时，队列中可能已有按已发布能力编码的网格。
 		if(m_VulkanInitializationComplete && !m_MaterialGridEnabled)
 			return true;
+		const char *pGridFragment = Slots == 7 ? "shader/vulkan/materialgrid_seven.frag.spv" :
+					    Slots == 5 ? "shader/vulkan/materialgrid_wide.frag.spv" : "shader/vulkan/materialgrid.frag.spv";
 		const bool Created = CreateSpriteBatchPipeline<Slots>(m_MaterialGridPipeline,
-			"shader/vulkan/materialgrid.vert.spv", Slots == 5 ? "shader/vulkan/materialgrid_wide.frag.spv" : "shader/vulkan/materialgrid.frag.spv",
+			"shader/vulkan/materialgrid.vert.spv", pGridFragment,
 			m_VulkanInitializationComplete);
 		if(m_VulkanInitializationComplete)
 			return Created;
@@ -7858,7 +7865,9 @@ public:
 		if(!CreatePrimExGraphicsPipeline("shader/vulkan/primex_tex.vert.spv", "shader/vulkan/primex_tex.frag.spv", true, false))
 			return -1;
 
-		if(!(m_SpriteTextureSlots == 5 ? CreateSpriteLayersPipeline<5>() : CreateSpriteLayersPipeline<3>()))
+		const bool LayersReady = m_SpriteTextureSlots == 7 ? CreateSpriteLayersPipeline<7>() :
+					 m_SpriteTextureSlots == 5 ? CreateSpriteLayersPipeline<5>() : CreateSpriteLayersPipeline<3>();
+		if(!LayersReady)
 			return -1;
 		if(!CreateSpriteMultiGraphicsPipeline("shader/vulkan/spritemulti.vert.spv", "shader/vulkan/spritemulti.frag.spv"))
 			return -1;

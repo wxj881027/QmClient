@@ -741,7 +741,7 @@ public:
 			vec4 m_Uv;
 			SColorf m_Color;
 		};
-		static constexpr unsigned MAX_TEXTURES = 5;
+		static constexpr unsigned MAX_TEXTURES = 7;
 		static constexpr unsigned MAX_LAYERS = 128;
 		struct SBatch
 		{

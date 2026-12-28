@@ -967,6 +967,46 @@ TEST_F(CGraphicsFrontendTest, FullSpritesUseThreeVectorsUntilTheFirstArbitraryCr
 	}
 }
 
+TEST_F(CGraphicsFrontendTest, SevenTexturesShareOneOrderedStreamBeforeTheEighthStartsAnother)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_SpriteTextureSlots = 7;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.MapScreen(0, 0, 800, 600);
+	screenshot_save::COwnedImage Atlas(MakePixel());
+	std::array<IGraphics::CTextureHandle, 8> aTextures;
+	for(auto &Texture : aTextures)
+	{
+		Texture = Graphics.LoadTextureRaw(Atlas.Image(), 0);
+		ASSERT_TRUE(Texture.IsValid());
+	}
+	std::vector<IGraphics::SSpriteRect> vRects;
+	for(unsigned i : {0u, 1u, 2u, 3u, 4u, 5u, 6u, 0u, 6u, 7u, 0u})
+		vRects.push_back({aTextures[i], {50, 80}, {10, 10}, {1, 1, 1, 1}, 0, {1, 1, 0, 0}});
+	Graphics.RenderSpriteRects(vRects);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	unsigned Index = 0;
+	for(const auto *pDraw : vDraws)
+	{
+		const auto *pBatch = pDraw->m_pBatch;
+		ASSERT_NE(pBatch, nullptr);
+		ASSERT_EQ(pBatch->m_NumTextures, Index == 0 ? 7u : 2u);
+		ASSERT_EQ(pBatch->m_Count, Index == 0 ? 9u : 2u);
+		for(unsigned i = 0; i < pBatch->m_Count; ++i, ++Index)
+		{
+			const unsigned Slot = pBatch->LayerSlot(i);
+			ASSERT_LT(Slot, pBatch->m_NumTextures);
+			EXPECT_EQ(pBatch->m_aTextures[Slot], vRects[Index].m_Texture.Id());
+			EXPECT_EQ(pBatch->ReadLayer(i).m_Uv, vRects[Index].m_Uv);
+		}
+	}
+	EXPECT_EQ(Index, vRects.size());
+}
+
 TEST_F(CGraphicsFrontendTest, SpriteStreamSplitsAtTextureAndInstanceLimitsWithoutChangingLayerOrder)
 {
 	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
