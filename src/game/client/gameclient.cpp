@@ -2216,6 +2216,8 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 void CGameClient::OnDummySwap()
 {
 	m_PredictionPrefix.Invalidate();
+	if(!m_FastPractice.Enabled())
+		m_PreviousPrediction.BeginViewChange();
 	m_Controls.OnDummySwap();
 	m_QmSelfKillProtection.ResetPresses();
 	const int ResetSlot = QmDummyResetSlot(g_Config.m_ClDummyResetOnSwitch, g_Config.m_ClDummy);
@@ -2493,12 +2495,13 @@ void CGameClient::ResumeServerPrediction()
 	RequestPredictionRefresh();
 }
 
-static void DiscardPredictionWorld(CGameWorld &World)
+static void DiscardPredictionWorld(CGameWorld &World, bool KeepEvents = false)
 {
 	World.m_IsValidCopy = false;
 	World.OnModified();
 	World.Clear();
-	World.m_PredictedEvents.clear();
+	if(!KeepEvents)
+		World.m_PredictedEvents.clear();
 	World.InitSwitchers(0);
 	World.m_GameTick = 0;
 }
@@ -2514,6 +2517,26 @@ static void ResetPredictionSamples(CGameClient::CClientData &Client, CPositionTr
 	std::fill(std::begin(Client.m_aSmoothStart), std::end(Client.m_aSmoothStart), 0);
 	std::fill(std::begin(Client.m_aSmoothLen), std::end(Client.m_aSmoothLen), 0);
 	Track.Reset(SnapshotPos);
+}
+
+static void DiscardPredictionView(CGameClient &Game, CPositionTrack (&aTracks)[MAX_CLIENTS], bool KeepEvents)
+{
+	Game.m_PredictionPrefix.Invalidate();
+	Game.m_NewPredictedTick = false;
+	Game.Client()->m_IsLocalFrozen = false;
+	// 只切换连接时仍在同一场游戏中，保留已经播放的事件，防止服务器确认时重复触发。
+	DiscardPredictionWorld(Game.m_PredictedWorld, KeepEvents);
+	DiscardPredictionWorld(Game.m_FastInputWorld);
+	DiscardPredictionWorld(Game.m_ExtraPredictedWorld);
+	DiscardPredictionWorld(Game.m_PredSmoothingWorld);
+	Game.m_PredictedChar.Reset();
+	Game.m_PredictedPrevChar.Reset();
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		const auto &Character = Game.m_Snap.m_aCharacters[i];
+		const vec2 SnapshotPos = Character.m_Active ? vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y) : vec2(0.0f, 0.0f);
+		ResetPredictionSamples(Game.m_aClients[i], aTracks[i], SnapshotPos);
+	}
 }
 
 void CGameClient::OnReset()
@@ -2765,6 +2788,15 @@ void CGameClient::UpdatePositions()
 
 void CGameClient::OnRender()
 {
+	// 切换后若新连接还不在预测窗口内，镜头、HUD 与物品必须回到该连接的快照。
+	// 等到绘制前再判断，同一帧正常重算时保留原有的校正、事件去重和取样时序。
+	if(m_PreviousPrediction.DiscardUnpublishedView(m_FastPractice.Enabled()))
+	{
+		m_PredictedTick = PREDICTION_SNAPSHOT_UNAVAILABLE;
+		m_LastActive.reset();
+		m_SmoothedPlayers.reset();
+		DiscardPredictionView(*this, m_aPositionTracks, true);
+	}
 	m_Menus.AdvanceDemoClipPreview();
 	// 地图库和结算卡共享封面缓存，菜单关闭时仍完成后台任务。
 	m_MapCovers.Update(Http(), Engine(), Graphics(), Storage(), Client()->LocalTime());
@@ -6493,6 +6525,7 @@ void CGameClient::OnPredict()
 	}
 
 	m_PredictedTick = FinalTickRegular;
+	m_PreviousPrediction.ConfirmView();
 	if(TrackPrefix && m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed))
 		m_PredictionPrefix.Publish(Context, FinalTickRegular, Revision, SmoothingReady);
 
@@ -8061,25 +8094,12 @@ void CGameClient::UpdatePrediction()
 
 	// 源世界已清理。撤销旧预测和本轮写入的平滑采样，镜头和绘制回退到服务器快照。
 	m_PredictedTick = PREDICTION_SNAPSHOT_UNAVAILABLE;
-	m_NewPredictedTick = false;
 	m_PredictedDummyId = -1;
-	Client()->m_IsLocalFrozen = false;
 	m_GameWorld.m_PredictedEvents.clear();
-	DiscardPredictionWorld(m_PredictedWorld);
 	m_PreviousPrediction.Clear();
-	DiscardPredictionWorld(m_FastInputWorld);
-	DiscardPredictionWorld(m_ExtraPredictedWorld);
-	DiscardPredictionWorld(m_PredSmoothingWorld);
-	m_PredictedChar.Reset();
-	m_PredictedPrevChar.Reset();
 	m_LastActive.reset();
 	m_SmoothedPlayers.reset();
-	for(int i = 0; i < MAX_CLIENTS; ++i)
-	{
-		const auto &Character = m_Snap.m_aCharacters[i];
-		const vec2 SnapshotPos = Character.m_Active ? vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y) : vec2(0.0f, 0.0f);
-		ResetPredictionSamples(m_aClients[i], m_aPositionTracks[i], SnapshotPos);
-	}
+	DiscardPredictionView(*this, m_aPositionTracks, false);
 }
 
 void CGameClient::UpdateSpectatorCursor()

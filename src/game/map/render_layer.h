@@ -310,7 +310,7 @@ protected:
 	};
 
 	using FTileFilter = std::function<bool(unsigned char Index, unsigned char Flags, int AngleRotate, unsigned int x, unsigned int y, int CurOverlay)>;
-	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {}, bool ForceUntextured = false);
+	CMapLoadTask UploadTileData(std::optional<CTileLayerVisuals> &VisualsOptional, int CurOverlay, bool AddAsSpeedup, bool IsGameLayer = false, FTileFilter Filter = {}, bool ForceUntextured = false, std::optional<size_t> TileCount = std::nullopt);
 
 	virtual void RenderTileLayerWithTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
 	virtual void RenderTileLayerNoTileBuffer(const ColorRGBA &Color, const CRenderLayerParams &Params);
@@ -417,6 +417,7 @@ protected:
 	CMapLoadTask UpdateProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void EnsureProceduralSurfaceTopology(bool NeedGradientRegions = false);
 	void UnloadProceduralSurfaces();
+	void UnloadDistantSurfaces();
 	void RenderSpecialEntityTileLayers(const CRenderLayerParams &Params,
 		const ColorRGBA &BaseColor,
 		std::optional<CTileLayerVisuals> &Death,
@@ -432,7 +433,7 @@ protected:
 	bool ShouldRenderProceduralWallFill(const CRenderLayerParams &Params);
 	void RenderProceduralWallFills(const CRenderLayerParams &Params);
 	bool UseDistantProceduralSurfaces(bool Walls);
-	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, bool HasWalls);
+	CMapLoadTask PrepareDistantProceduralSurfaces(const CQmEntityOverlayBuildPlan &Plan, const std::array<size_t, 2> &aWallCounts);
 	bool RenderBufferedProceduralSurfaces(const CRenderLayerParams &Params, bool Walls);
 	bool UseProceduralWallSurface() const;
 	void RenderProceduralMarkers(const CRenderLayerParams &Params);
@@ -445,7 +446,7 @@ protected:
 	void AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask = 15);
 	void FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
 	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
-	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
+	void RenderSdfDigits(unsigned char Value, float CenterX, float CenterY, const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
 
 	// 每格只保留材质。可见性、邻接、接缝及圆角由下方共享拓扑计算。
 	std::vector<uint8_t> m_vProceduralGrid;

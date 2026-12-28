@@ -599,6 +599,51 @@ TEST(PredictionWorldCharacters, OnlineInterpolationOmitsSimulationStateAndPracti
 	EXPECT_EQ(Previous.FindCharacterCore(4), nullptr);
 }
 
+TEST(PredictionRenderFrame, MissingPredictionAfterDummySwapDiscardsPreviousViewOnlyOnce)
+{
+	CPredictionTestWorld World;
+	CPredictionRenderFrame Frame;
+	CProjectileData Shot{};
+	Shot.m_StartTick = 99;
+	Shot.m_StartPos = vec2(64, 96);
+	Shot.m_StartVel = vec2(1, 0);
+	Shot.m_Type = WEAPON_GRENADE;
+	World.InsertEntity(new CProjectile(&World, 17, &Shot));
+	ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+	ASSERT_EQ(Frame.Projectiles().size(), 1u);
+	Frame.BeginViewChange();
+	EXPECT_TRUE(Frame.DiscardUnpublishedView(false));
+	EXPECT_TRUE(Frame.Projectiles().empty());
+	EXPECT_EQ(Frame.GameTick(), 0);
+	EXPECT_FALSE(Frame.DiscardUnpublishedView(false));
+	EXPECT_NE(World.GetEntity(17, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+}
+
+TEST(PredictionRenderFrame, SameTickSwapRequiresCompletedPredictionAndLeavesPracticeInControl)
+{
+	CPredictionTestWorld World;
+	CPredictionRenderFrame Frame;
+	auto Input = CharacterInput();
+	World.InsertEntity(new CCharacter(&World, 4, &Input));
+	ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+	Frame.BeginViewChange();
+	ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+	// 单独保存上一 tick 后，后续模拟仍可能失败。
+	ASSERT_TRUE(Frame.DiscardUnpublishedView(false));
+
+	Frame.BeginViewChange();
+	ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+	Frame.ConfirmView();
+	EXPECT_FALSE(Frame.DiscardUnpublishedView(false));
+	EXPECT_EQ(Frame.GameTick(), World.GameTick());
+
+	Frame.BeginViewChange();
+	ASSERT_TRUE(World.PublishPracticeFrame(Frame, nullptr));
+	EXPECT_FALSE(Frame.DiscardUnpublishedView(true));
+	EXPECT_FALSE(Frame.DiscardUnpublishedView(false));
+	EXPECT_NE(Frame.FindCharacterCore(4), nullptr);
+}
+
 TEST(PredictionRenderFrame, PracticeUsesFirstLinkedCharacterAndKeepsTheSimulationIndex)
 {
 	CPredictionTestWorld World;

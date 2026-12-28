@@ -1,5 +1,9 @@
 #include <engine/client/qm_snapshot_lookup.h>
 
+#include <engine/shared/protocol.h>
+
+#include <generated/protocol.h>
+
 #include <gtest/gtest.h>
 
 TEST(QmSnapshotLookup, PreviousPlayerAndCharacterUseTheFirstMatchingItem)

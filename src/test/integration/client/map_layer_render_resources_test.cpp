@@ -1,3 +1,4 @@
+#include <engine/client/graphics_vertex_budget.h>
 #include <engine/shared/config.h>
 #include <engine/shared/map.h>
 #include <engine/storage.h>
@@ -33,6 +34,11 @@ namespace
 		};
 		std::vector<SDraw> m_vDraws;
 		bool m_QuadBuffering = true;
+		bool m_ProceduralBatches = false;
+		vec4 m_Screen = vec4(0, 0, 64, 64);
+		std::vector<GL_SVertex> m_vDigitVertices;
+		std::vector<int> m_vDigitQuads;
+		std::vector<int> m_vArrowPartsBeforeDigits;
 		int m_ImmediateQuads = 0;
 		std::vector<CFreeformItem> m_vUntexturedQuads;
 
@@ -45,8 +51,17 @@ namespace
 		void TextureSet(CTextureHandle Texture) override { m_BoundTexture = Texture; }
 		void GetScreen(float *pX0, float *pY0, float *pX1, float *pY1) const override
 		{
-			*pX0 = *pY0 = 0.0f;
-			*pX1 = *pY1 = 64.0f;
+			*pX0 = m_Screen.x;
+			*pY0 = m_Screen.y;
+			*pX1 = m_Screen.z;
+			*pY1 = m_Screen.w;
+		}
+		bool HasProceduralEntityBatch() override { return m_ProceduralBatches; }
+		void RenderProceduralEntityBatch(const SProceduralEntityBatchParams &, const GL_SVertex *pVertices, int NumQuads) override
+		{
+			m_vArrowPartsBeforeDigits.push_back(m_ImmediateQuads);
+			m_vDigitQuads.push_back(NumQuads);
+			m_vDigitVertices.insert(m_vDigitVertices.end(), pVertices, pVertices + 4 * NumQuads);
 		}
 
 		int CreateBufferContainer(SBufferContainerInfo *pInfo) override
@@ -77,14 +92,24 @@ namespace
 		IGraphics::CTextureHandle m_Arrow;
 		IGraphics::CTextureHandle m_Bottom;
 		IGraphics::CTextureHandle m_Top;
+		int m_TopRequests = 0;
+		int m_BottomRequests = 0;
 
 		IGraphics::CTextureHandle Get(int) const override { return m_Image; }
 		int Num() const override { return 1; }
 		IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType) override { return {}; }
 		IGraphics::CTextureHandle GetSpeedupArrow() override { return m_Arrow; }
 		IGraphics::CTextureHandle GetTuneColors() override { return {}; }
-		IGraphics::CTextureHandle GetOverlayBottom() override { return m_Bottom; }
-		IGraphics::CTextureHandle GetOverlayTop() override { return m_Top; }
+		IGraphics::CTextureHandle GetOverlayBottom() override
+		{
+			++m_BottomRequests;
+			return m_Bottom;
+		}
+		IGraphics::CTextureHandle GetOverlayTop() override
+		{
+			++m_TopRequests;
+			return m_Top;
+		}
 		IGraphics::CTextureHandle GetOverlayCenter() override { return {}; }
 	};
 
@@ -138,6 +163,10 @@ namespace
 		CMapItemLayerQuads m_QuadItem{};
 		CMapItemLayerQuads m_AnimatedQuadItem{};
 		CMapItemLayerTilemap m_SpeedupItem{};
+		CMapItemLayerTilemap m_DenseSpeedup{};
+		CMapItemLayerTilemap m_SparseSwitch{};
+		const int m_PreviousStyle = g_Config.m_QmEntityRenderStyle;
+		const int m_PreviousSwitchAlpha = g_Config.m_QmEntityOverlaySwitchAlpha;
 		std::unique_ptr<CRenderLayer> m_pLayer;
 
 		void SetUp() override
@@ -179,6 +208,29 @@ namespace
 			m_SpeedupItem.m_ColorEnv = -1;
 			m_SpeedupItem.m_Speedup = Writer.AddData(sizeof(aTiles), aTiles);
 
+			std::array<CSpeedupTile, 128 * 4> aDense{};
+			for(auto &Tile : aDense)
+			{
+				Tile.m_Type = TILE_SPEED_BOOST;
+				Tile.m_Force = 88;
+				Tile.m_MaxSpeed = 8;
+			}
+			m_DenseSpeedup = m_SpeedupItem;
+			m_DenseSpeedup.m_Width = 128;
+			m_DenseSpeedup.m_Height = 4;
+			m_DenseSpeedup.m_Speedup = Writer.AddData(sizeof(aDense), aDense.data());
+
+			std::array<CSwitchTile, 64 * 18> aSwitch{};
+			aSwitch[0] = {1, TILE_SWITCHOPEN, 0, 0};
+			aSwitch[33] = {0, TILE_SWITCHOPEN, 0, 7};
+			aSwitch[64 + 1] = {1, TILE_JUMP, 0, 1};
+			aSwitch[64 + 32] = {1, TILE_DFREEZE, 0, 1};
+			aSwitch.back() = {1, TILE_AIR, 0, 1};
+			m_SparseSwitch = m_SpeedupItem;
+			m_SparseSwitch.m_Width = 64;
+			m_SparseSwitch.m_Height = 18;
+			m_SparseSwitch.m_Switch = Writer.AddData(sizeof(aSwitch), aSwitch.data());
+
 			ASSERT_TRUE(Writer.Finish());
 			ASSERT_TRUE(m_Map.GetReader()->Open(m_pStorage.get(), "layer-resources.map", IStorage::TYPE_SAVE));
 			m_pEnvelopes = std::make_shared<CEnvelopeManager>(&m_EnvEval, &m_Map);
@@ -187,6 +239,8 @@ namespace
 
 		void TearDown() override
 		{
+			g_Config.m_QmEntityRenderStyle = m_PreviousStyle;
+			g_Config.m_QmEntityOverlaySwitchAlpha = m_PreviousSwitchAlpha;
 			if(m_pLayer)
 				m_pLayer->Unload();
 		}
@@ -203,6 +257,9 @@ namespace
 			m_Graphics.m_vDraws.clear();
 			m_Graphics.m_ImmediateQuads = 0;
 			m_Graphics.m_vUntexturedQuads.clear();
+			m_Graphics.m_vDigitVertices.clear();
+			m_Graphics.m_vDigitQuads.clear();
+			m_Graphics.m_vArrowPartsBeforeDigits.clear();
 			CRenderLayerParams Params{};
 			Params.m_RenderType = RENDERTYPE_FOREGROUND;
 			Params.m_EntityOverlayVal = 50;
@@ -307,12 +364,6 @@ TEST_F(MapLayerRenderResourcesIntegration, SpeedupNumberBatchCanDrawAgainWhenIts
 
 TEST_F(MapLayerRenderResourcesIntegration, ProceduralSpeedupDrawsInMapDirectionAndKeepsNumberFallback)
 {
-	struct CRestoreStyle
-	{
-		int m_Previous;
-		~CRestoreStyle() { g_Config.m_QmEntityRenderStyle = m_Previous; }
-	};
-	CRestoreStyle Restore{g_Config.m_QmEntityRenderStyle};
 	g_Config.m_QmEntityRenderStyle = 1;
 	m_Images.m_Arrow = m_Graphics.MakeTexture();
 	m_Images.m_Bottom = m_Graphics.MakeTexture();
@@ -335,4 +386,100 @@ TEST_F(MapLayerRenderResourcesIntegration, ProceduralSpeedupDrawsInMapDirectionA
 	EXPECT_TRUE(m_Graphics.m_vUntexturedQuads.empty());
 	ASSERT_EQ(m_Graphics.m_vDraws.size(), 3u);
 	EXPECT_EQ(m_Graphics.m_vDraws.front().m_Texture, m_Images.m_Arrow.Id());
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, SpeedupWithoutMaxSpeedOnlyRequestsTheForceAtlas)
+{
+	g_Config.m_QmEntityRenderStyle = 0;
+	auto *pTiles = static_cast<CSpeedupTile *>(m_Map.GetData(m_SpeedupItem.m_Speedup));
+	ASSERT_NE(pTiles, nullptr);
+	pTiles[0].m_MaxSpeed = 0;
+	m_Images.m_Arrow = m_Graphics.MakeTexture();
+	m_Images.m_Top = m_Graphics.MakeTexture();
+	m_Images.m_Bottom = m_Graphics.MakeTexture();
+	m_pLayer = std::make_unique<CRenderLayerEntitySpeedup>(0, 0, 0, &m_SpeedupItem);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	ASSERT_NO_FATAL_FAILURE(Draw());
+	EXPECT_EQ(m_Images.m_TopRequests, 0);
+	EXPECT_EQ(m_Images.m_BottomRequests, 1);
+	ASSERT_EQ(m_Graphics.m_vDraws.size(), 2u);
+	EXPECT_EQ(m_Graphics.m_vDraws[0].m_Texture, m_Images.m_Arrow.Id());
+	EXPECT_EQ(m_Graphics.m_vDraws[1].m_Texture, m_Images.m_Bottom.Id());
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, DenseSpeedupKeepsEveryDigitBehindArrowsAcrossBatchAndViewportBoundaries)
+{
+	g_Config.m_QmEntityRenderStyle = 1;
+	m_Graphics.m_ProceduralBatches = true;
+	m_Graphics.m_Screen = vec4(0, 0, 4096, 128);
+	m_pLayer = std::make_unique<CRenderLayerEntitySpeedup>(0, 0, 0, &m_DenseSpeedup);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	ASSERT_NO_FATAL_FAILURE(Draw());
+
+	// 每格先画加速值 88，再画上限 8，共 21 个亮段；数字必须全部排在箭头之后。
+	ASSERT_EQ(m_Graphics.m_vUntexturedQuads.size(), 1024u);
+	ASSERT_EQ(m_Graphics.m_vDigitVertices.size(), 512u * 21 * 4);
+	ASSERT_GT(m_Graphics.m_vDigitQuads.size(), 1u);
+	for(int Count : m_Graphics.m_vDigitQuads)
+	{
+		EXPECT_GT(Count, 0);
+		EXPECT_LE(Count, GRAPHICS_VERTEX_CAPACITY / 4);
+	}
+	for(int Parts : m_Graphics.m_vArrowPartsBeforeDigits)
+		EXPECT_EQ(Parts, 1024);
+	EXPECT_GT(m_Graphics.m_vDigitVertices[0].m_Pos.y, 16);
+	EXPECT_LT(m_Graphics.m_vDigitVertices[14 * 4].m_Pos.y, 16);
+	EXPECT_GT(m_Graphics.m_vDigitVertices.back().m_Pos.x, 127 * 32);
+
+	// 即时路径每边额外保留一格，移动镜头后只剩第 60..63 列、第 0..2 行。
+	m_Graphics.m_Screen = vec4(61 * 32, 32, 63 * 32, 64);
+	ASSERT_NO_FATAL_FAILURE(Draw());
+	ASSERT_EQ(m_Graphics.m_vUntexturedQuads.size(), 24u);
+	ASSERT_EQ(m_Graphics.m_vDigitVertices.size(), 12u * 21 * 4);
+	for(int i = 0; i < 12; ++i)
+	{
+		const auto &Head = m_Graphics.m_vUntexturedQuads[2 * i + 1];
+		const int Left = (60 + i % 4) * 32;
+		const int Top = (i / 4) * 32;
+		EXPECT_EQ(Head.m_X1, Left + 28);
+		EXPECT_EQ(Head.m_Y1, Top + 16);
+		const auto Pos = m_Graphics.m_vDigitVertices[i * 21 * 4].m_Pos;
+		EXPECT_GT(Pos.x, Left);
+		EXPECT_LT(Pos.x, Left + 32);
+		EXPECT_GT(Pos.y, Top + 16);
+		EXPECT_LT(Pos.y, Top + 32);
+	}
+}
+
+TEST_F(MapLayerRenderResourcesIntegration, SwitchDigitsKeepRowOrderAndIndependentDelayAcrossEmptyBlocks)
+{
+	g_Config.m_QmEntityRenderStyle = 1;
+	g_Config.m_QmEntityOverlaySwitchAlpha = 100;
+	m_Graphics.m_ProceduralBatches = true;
+	m_Graphics.m_Screen = vec4(0, 0, 64 * 32, 18 * 32);
+	m_pLayer = std::make_unique<CRenderLayerEntitySwitch>(0, 0, 0, &m_SparseSwitch);
+	ASSERT_NO_FATAL_FAILURE(Prepare());
+	ASSERT_NO_FATAL_FAILURE(Draw());
+
+	// 1 占两段，7 占三段。跳跃格忽略编号，深冻格忽略延时，空格仍可带旧地图的独立数字。
+	ASSERT_EQ(m_Graphics.m_vDigitVertices.size(), 13u * 4);
+	const auto Check = [&](int Segment, int X, int Y, bool Bottom) {
+		const auto Pos = m_Graphics.m_vDigitVertices[Segment * 4].m_Pos;
+		EXPECT_GT(Pos.x, X * 32);
+		EXPECT_LT(Pos.x, X * 32 + 32);
+		EXPECT_GT(Pos.y, Y * 32 + (Bottom ? 16 : 0));
+		EXPECT_LT(Pos.y, Y * 32 + (Bottom ? 32 : 16));
+	};
+	Check(0, 0, 0, false);
+	Check(2, 33, 0, true);
+	Check(5, 1, 1, true);
+	Check(7, 32, 1, false);
+	Check(9, 63, 17, false);
+	Check(11, 63, 17, true);
+
+	m_Graphics.m_Screen = vec4(32 * 32, 0, 34 * 32, 32);
+	ASSERT_NO_FATAL_FAILURE(Draw());
+	ASSERT_EQ(m_Graphics.m_vDigitVertices.size(), 5u * 4);
+	Check(0, 33, 0, true);
+	Check(3, 32, 1, false);
 }

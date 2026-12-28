@@ -70,8 +70,10 @@ public:
 private:
 	std::shared_ptr<IJob> m_pNext;
 	IJob *m_pPrevious = nullptr;
-	// 只用于判定调用方是否持有正确的队列锁，作业不借此访问任务池。
-	std::atomic<const CJobPool *> m_pQueuedIn{nullptr};
+	// 首次接纳时写入一次，m_Queued 发布后才可读取。作业不持有池或队列的生命周期。
+	struct SQueues;
+	std::weak_ptr<SQueues> m_pQueues;
+	std::atomic<bool> m_Queued{false};
 	EPriority m_Priority;
 	std::atomic_flag m_Submitted = ATOMIC_FLAG_INIT;
 	std::atomic<EJobState> m_State;
@@ -148,12 +150,8 @@ public:
 	bool IsAbortable() const;
 };
 
-/**
- * A job pool which runs jobs in one or more worker threads.
- *
- * @see IJob
- */
-class CJobPool
+// 取消方只在撤队期间临时持有队列与锁，任务池销毁或重启均不需要反向访问池对象。
+struct IJob::SQueues
 {
 	struct SQueue
 	{
@@ -165,14 +163,6 @@ class CJobPool
 		std::shared_ptr<IJob> Pop();
 	};
 
-	struct SWorker
-	{
-		CJobPool *m_pPool = nullptr;
-		void *m_pThread = nullptr;
-		// 所有权在 RunLoop 栈内。只在队列锁下更新，关停取消阶段保持指针和所有权不变。
-		IJob *m_pCurrent = nullptr;
-	};
-
 	enum class EState
 	{
 		STOPPED,
@@ -182,21 +172,45 @@ class CJobPool
 	};
 
 	CLock m_Lock;
+	EState m_State GUARDED_BY(m_Lock) = EState::STOPPED;
+	std::array<SQueue, 3> m_aQueues GUARDED_BY(m_Lock);
+};
+
+/**
+ * A job pool which runs jobs in one or more worker threads.
+ *
+ * @see IJob
+ */
+class CJobPool
+{
+	using SQueues = IJob::SQueues;
+	using SQueue = SQueues::SQueue;
+	using EState = SQueues::EState;
+
+	struct SWorker
+	{
+		CJobPool *m_pPool = nullptr;
+		void *m_pThread = nullptr;
+		// 所有权在 RunLoop 栈内。只在队列锁下更新，关停取消阶段保持指针和所有权不变。
+		IJob *m_pCurrent = nullptr;
+	};
+
+	const std::shared_ptr<SQueues> m_pQueues = std::make_shared<SQueues>();
 	SEMAPHORE m_Semaphore;
 	std::vector<SWorker> m_vWorkers;
-	EState m_State GUARDED_BY(m_Lock) = EState::STOPPED;
-	size_t m_Waiting GUARDED_BY(m_Lock) = 0;
-	std::array<SQueue, 3> m_aQueues GUARDED_BY(m_Lock);
-	unsigned m_InteractiveBurst GUARDED_BY(m_Lock) = 0;
-	unsigned m_NormalBurst GUARDED_BY(m_Lock) = 0;
+	size_t m_Waiting GUARDED_BY(m_pQueues->m_Lock) = 0;
+	unsigned m_InteractiveBurst GUARDED_BY(m_pQueues->m_Lock) = 0;
+	unsigned m_NormalBurst GUARDED_BY(m_pQueues->m_Lock) = 0;
 
-	std::shared_ptr<IJob> NextJob() REQUIRES(m_Lock);
+	std::shared_ptr<IJob> NextJob() REQUIRES(m_pQueues->m_Lock);
 	static void WorkerThread(void *pUser);
-	void RunLoop(SWorker &Worker) REQUIRES(!m_Lock);
-	void JoinWorkers() REQUIRES(!m_Lock);
+	void RunLoop(SWorker &Worker) REQUIRES(!m_pQueues->m_Lock);
+	void JoinWorkers() REQUIRES(!m_pQueues->m_Lock);
 
 public:
 	CJobPool() = default;
+	CJobPool(const CJobPool &) = delete;
+	CJobPool &operator=(const CJobPool &) = delete;
 	~CJobPool();
 
 	/**
@@ -206,10 +220,10 @@ public:
 	 *
 	 * @remark Must be called on the main thread.
 	 */
-	void Init(int NumThreads) REQUIRES(!m_Lock);
+	void Init(int NumThreads) REQUIRES(!m_pQueues->m_Lock);
 
 	// 失败时回收已启动线程并恢复关闭状态；可在主线程重新尝试。
-	bool TryInit(int NumThreads, THREAD_CREATE pfnCreate = thread_try_init) REQUIRES(!m_Lock);
+	bool TryInit(int NumThreads, THREAD_CREATE pfnCreate = thread_try_init) REQUIRES(!m_pQueues->m_Lock);
 
 	/**
 	 * Shuts down the job pool. Aborts all abortable jobs. Then waits for all
@@ -217,7 +231,7 @@ public:
 	 *
 	 * @remark Must be called on the main thread.
 	 */
-	void Shutdown() REQUIRES(!m_Lock);
+	void Shutdown() REQUIRES(!m_pQueues->m_Lock);
 
 	/**
 	 * Adds a job to the queue of the job pool.
@@ -227,11 +241,11 @@ public:
 	 * @remark If the job pool is already shutting down, no additional jobs
 	 * will be enqueue anymore. Abortable jobs will immediately be aborted.
 	 */
-	void Add(std::shared_ptr<IJob> pJob) REQUIRES(!m_Lock);
-	bool TryAdd(std::shared_ptr<IJob> pJob) REQUIRES(!m_Lock);
+	void Add(std::shared_ptr<IJob> pJob) REQUIRES(!m_pQueues->m_Lock);
+	bool TryAdd(std::shared_ptr<IJob> pJob) REQUIRES(!m_pQueues->m_Lock);
 	// 顺序接纳并移走一个前缀，返回接纳数量。拒绝首项后的作业仍由提交方持有。
-	size_t TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs) REQUIRES(!m_Lock);
+	size_t TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs) REQUIRES(!m_pQueues->m_Lock);
 	// 已经领取、撤回或属于其他池的作业不再动队列。
-	bool PromoteJob(IJob &Job, EJobPriority Priority) REQUIRES(!m_Lock);
+	bool PromoteJob(IJob &Job, EJobPriority Priority) REQUIRES(!m_pQueues->m_Lock);
 };
 #endif

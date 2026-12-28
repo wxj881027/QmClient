@@ -1515,8 +1515,6 @@ public:
 	float CharacterIntraTick(int ClientId) const;
 	bool SpectatorInterpolationActive() const { return m_SpectatorInterpolation.Active(); }
 	vec2 GetSmoothPos(int ClientId);
-	vec2 GetFreezePos(int ClientId);
-	vec2 GetFastInputPos(int ClientId);
 	int m_MapBestTimeSeconds;
 	int m_MapBestTimeMillis;
 	char m_aMapDescription[512];
@@ -1623,8 +1621,6 @@ private:
 
 public:
 	// TClient
-	int m_SmoothTick = 0;
-	float m_SmoothIntraTick = 0;
 	bool CheckNewInput() override;
 	bool IsFastInputActive() const override;
 	void RequestPredictionRefresh() { RequestPredictionRefreshAfterConfigChange(); }

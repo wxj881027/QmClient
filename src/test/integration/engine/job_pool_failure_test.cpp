@@ -2,6 +2,7 @@
 #include <engine/shared/jobs.h>
 
 #include <gtest/gtest.h>
+#include <test/support/async_io_wait.h>
 #include <test/support/job_wait.h>
 
 #include <array>
@@ -315,7 +316,7 @@ TEST_F(JobPoolFailure, QueuedCancellationNeverRunsAndFinishesBookkeeping)
 	auto pCancelled = std::make_shared<CFunctionJob>([pRan] { *pRan = true; }, true);
 	ASSERT_TRUE(m_Pool.TryAdd(pCancelled));
 	EXPECT_TRUE(pCancelled->Abort());
-	EXPECT_FALSE(pCancelled->Finished());
+	EXPECT_TRUE(pCancelled->Finished());
 	pGate->m_Release.set_value();
 	m_Pool.Shutdown();
 	m_Started = false;
@@ -323,6 +324,149 @@ TEST_F(JobPoolFailure, QueuedCancellationNeverRunsAndFinishesBookkeeping)
 	EXPECT_FALSE(pRan->load());
 	EXPECT_EQ(pCancelled->State(), IJob::STATE_ABORTED);
 	EXPECT_TRUE(pCancelled->Finished());
+}
+
+TEST_F(JobPoolFailure, QueuedAbortReleasesPayloadsImmediatelyAndPreservesLivePriorityOrder)
+{
+	using EPriority = IJob::EPriority;
+	auto pGate = std::make_shared<SJobGate>();
+	ASSERT_TRUE(m_Pool.TryAdd(std::make_shared<CFunctionJob>([pGate] { pGate->Block(); })));
+	ASSERT_TRUE(pGate->Entered());
+
+	auto pOrder = std::make_shared<std::vector<int>>();
+	const auto Make = [pOrder](int Id, EPriority Priority, bool CanAbort = false) {
+		return std::make_shared<CFunctionJob>([pOrder, Id] { pOrder->push_back(Id); }, CanAbort, Priority);
+	};
+	auto pHead = Make(7, EPriority::INTERACTIVE, true);
+	auto pMiddle = Make(8, EPriority::INTERACTIVE, true);
+	auto pTail = Make(9, EPriority::BACKGROUND, true);
+	std::array<std::shared_ptr<IJob>, 6> apBatch{
+		pHead, Make(1, EPriority::INTERACTIVE), pMiddle, Make(2, EPriority::INTERACTIVE), pTail, Make(6, EPriority::NORMAL)};
+	ASSERT_EQ(m_Pool.TryAddJobs(apBatch), apBatch.size());
+	ASSERT_TRUE(m_Pool.PromoteJob(*pTail, EPriority::INTERACTIVE));
+
+	// 逐一撤掉中间、首尾节点。工作线程仍阻塞时，旧提交连同其输入就应当可回收。
+	for(auto *ppJob : {&pMiddle, &pHead, &pTail})
+	{
+		std::weak_ptr<IJob> Old = *ppJob;
+		ASSERT_TRUE((*ppJob)->Abort());
+		EXPECT_TRUE((*ppJob)->Abort());
+		EXPECT_TRUE((*ppJob)->Finished());
+		EXPECT_FALSE(m_Pool.TryAdd(*ppJob));
+		ppJob->reset();
+		EXPECT_TRUE(Old.expired());
+	}
+	for(int Id = 3; Id <= 5; ++Id)
+		ASSERT_TRUE(m_Pool.TryAdd(Make(Id, EPriority::INTERACTIVE)));
+	pGate->m_Release.set_value();
+	m_Pool.Shutdown();
+	m_Started = false;
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+	EXPECT_EQ(*pOrder, (std::vector<int>{1, 2, 3, 4, 6, 5}));
+}
+
+TEST_F(JobPoolFailure, ConcurrentAdmissionAndAbortLeaveNoQueuedJobsBehindBlockedWorker)
+{
+	auto pGate = std::make_shared<SJobGate>();
+	ASSERT_TRUE(m_Pool.TryAdd(std::make_shared<CFunctionJob>([pGate] { pGate->Block(); })));
+	ASSERT_TRUE(pGate->Entered());
+	auto pRan = std::make_shared<std::atomic<int>>(0);
+	std::vector<std::shared_ptr<IJob>> vpJobs;
+	for(int i = 0; i < 512; ++i)
+		vpJobs.push_back(std::make_shared<CFunctionJob>([pRan] { ++*pRan; }, true, IJob::EPriority::BACKGROUND));
+
+	auto vpBatch = vpJobs;
+	std::promise<void> Start;
+	auto Cancel = std::async(std::launch::async, [vpJobs, Ready = Start.get_future()] {
+		if(Ready.wait_for(std::chrono::seconds(2)) != std::future_status::ready)
+			return false;
+		for(const auto &pJob : vpJobs)
+			if(!pJob->Abort())
+				return false;
+		return true;
+	});
+	Start.set_value();
+	EXPECT_EQ(m_Pool.TryAddJobs(vpBatch), vpBatch.size());
+	for(const auto &pJob : vpJobs)
+		m_Pool.PromoteJob(*pJob, IJob::EPriority::INTERACTIVE);
+	ASSERT_TRUE(Cancel.get());
+	for(size_t Index = 0; Index < vpJobs.size(); ++Index)
+	{
+		EXPECT_FALSE(vpBatch[Index]);
+		EXPECT_TRUE(vpJobs[Index]->Finished());
+		EXPECT_EQ(vpJobs[Index]->State(), IJob::STATE_ABORTED);
+	}
+	pGate->m_Release.set_value();
+	m_Pool.Shutdown();
+	m_Started = false;
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+	EXPECT_EQ(pRan->load(), 0);
+}
+
+TEST(JobPoolCancellation, PreCancelledBatchReleasesLastOwnerOutsideLockAndAllowsResubmission)
+{
+	class CResubmitOnRelease final : public CFunctionJob
+	{
+		CJobPool &m_Pool;
+		std::shared_ptr<IJob> m_pNext;
+
+	public:
+		CResubmitOnRelease(CJobPool &Pool, std::shared_ptr<IJob> pNext) :
+			CFunctionJob([] {}, true), m_Pool(Pool), m_pNext(std::move(pNext)) {}
+		~CResubmitOnRelease() override { m_Pool.TryAdd(std::move(m_pNext)); }
+	};
+
+	auto pRuns = std::make_shared<std::atomic<int>>(0);
+	auto pAccepted = std::make_shared<size_t>(0);
+	ASSERT_TRUE(WaitForAsyncIo([pRuns, pAccepted] {
+		CJobPool Pool;
+		if(!Pool.TryInit(1))
+			return;
+		auto pNext = std::make_shared<CFunctionJob>([pRuns] { ++*pRuns; });
+		std::array<std::shared_ptr<IJob>, 2> apBatch{
+			std::make_shared<CResubmitOnRelease>(Pool, pNext),
+			std::make_shared<CFunctionJob>([pRuns] { *pRuns += 10; })};
+		apBatch[0]->Abort();
+		*pAccepted = Pool.TryAddJobs(apBatch);
+		Pool.Shutdown();
+	}));
+	EXPECT_EQ(*pAccepted, 2u);
+	EXPECT_EQ(pRuns->load(), 11);
+}
+
+TEST_F(JobPoolFailure, ShutdownCallbackCanObserveRunningJobExitBeforeCancellationEnds)
+{
+	class CCancelDependency final : public CFunctionJob
+	{
+		std::shared_ptr<SJobGate> m_pGate;
+		std::shared_ptr<IJob> m_pRunning;
+
+	public:
+		bool m_ObservedExit = false;
+		CCancelDependency(std::shared_ptr<SJobGate> pGate, std::shared_ptr<IJob> pRunning) :
+			CFunctionJob([] {}, true), m_pGate(std::move(pGate)), m_pRunning(std::move(pRunning)) {}
+
+		bool Abort() override
+		{
+			m_pRunning->Abort();
+			m_pGate->m_Release.set_value();
+			m_ObservedExit = static_cast<bool>(WaitForJobFinished(*m_pRunning));
+			return IJob::Abort();
+		}
+	};
+
+	auto pGate = std::make_shared<SJobGate>();
+	auto pRunning = std::make_shared<CFunctionJob>([pGate] { pGate->Block(); }, true);
+	auto pQueued = std::make_shared<CCancelDependency>(pGate, pRunning);
+	ASSERT_TRUE(m_Pool.TryAdd(pRunning));
+	ASSERT_TRUE(pGate->Entered());
+	ASSERT_TRUE(m_Pool.TryAdd(pQueued));
+	m_Pool.Shutdown();
+	m_Started = false;
+	EXPECT_TRUE(pQueued->m_ObservedExit);
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+	EXPECT_EQ(pRunning->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(pQueued->State(), IJob::STATE_ABORTED);
 }
 
 TEST_F(JobPoolFailure, ShutdownCancellationAfterQueueScanSkipsRun)

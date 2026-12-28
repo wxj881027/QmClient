@@ -32,6 +32,20 @@ public:
 	const std::vector<SProjectile> &Projectiles() const { return m_vProjectiles; }
 	const std::vector<CLaserData> &Lasers() const { return m_vLasers; }
 	const std::vector<SPickup> &Pickups() const { return m_vPickups; }
+	// 两个连接可能停在同一 tick。采集上一帧时本轮模拟尚未完成，只有整轮成功才确认新视角。
+	void BeginViewChange() { m_AwaitingView = true; }
+	void ConfirmView() { m_AwaitingView = false; }
+	[[nodiscard]] bool DiscardUnpublishedView(bool Practice)
+	{
+		if(!m_AwaitingView)
+			return false;
+		m_AwaitingView = false;
+		if(Practice)
+			return false;
+		Clear();
+		return true;
+	}
+
 	const CCharacterCore *FindCharacterCore(int ClientId) const
 	{
 		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
@@ -43,6 +57,7 @@ public:
 
 	void Clear()
 	{
+		m_AwaitingView = false;
 		m_GameTick = 0;
 		m_vProjectiles.clear();
 		m_vLasers.clear();
@@ -58,6 +73,7 @@ private:
 	};
 
 	int m_GameTick = 0;
+	bool m_AwaitingView = false;
 	std::vector<SProjectile> m_vProjectiles;
 	std::vector<CLaserData> m_vLasers;
 	std::vector<SPickup> m_vPickups;

@@ -9,6 +9,7 @@
 #include <test/test.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -33,6 +34,7 @@ namespace
 			REJECT,
 		};
 		EContainerFailure m_ContainerFailure = EContainerFailure::NONE;
+		bool m_RejectObject = false;
 		bool m_FailObjectDelete = false, m_FailContainerDelete = false, m_FailIndexNotification = false;
 		int m_ObjectCreates = 0, m_ContainerCreates = 0, m_ObjectDeletes = 0, m_ContainerDeletes = 0;
 		bool m_DestroyAll = false;
@@ -42,6 +44,12 @@ namespace
 		int CreateBufferObject(size_t Size, void *pData, int Flags, bool Moved) override
 		{
 			++m_ObjectCreates;
+			if(m_RejectObject)
+			{
+				if(Moved)
+					std::free(pData);
+				return -1;
+			}
 			return CIconBenchmarkGraphics::CreateBufferObject(Size, pData, Flags, Moved);
 		}
 		int CreateBufferContainer(SBufferContainerInfo *pInfo) override
@@ -205,10 +213,25 @@ TEST_P(MapLayerBufferOwnershipIntegration, ContainerLengthFailureKeepsTheCreated
 	EXPECT_EQ(m_Graphics.m_ContainerDeletes, 0);
 }
 
+TEST_P(MapLayerBufferOwnershipIntegration, RejectedObjectSkipsContainerAndIndexPreparation)
+{
+	m_Graphics.m_RejectObject = true;
+	m_Graphics.m_FailIndexNotification = true;
+	EXPECT_NO_THROW(Prepare());
+	EXPECT_EQ(m_Graphics.m_ObjectCreates, 1);
+	EXPECT_EQ(m_Graphics.m_ContainerCreates, 0);
+	EXPECT_TRUE(m_Graphics.m_FailIndexNotification);
+	m_pLayer->Unload();
+	EXPECT_EQ(m_Graphics.m_ObjectDeletes, 0);
+	EXPECT_EQ(m_Graphics.m_ContainerDeletes, 0);
+}
+
 TEST_P(MapLayerBufferOwnershipIntegration, RejectedContainerStillAllowsTheBareObjectToBeUnloaded)
 {
 	m_Graphics.m_ContainerFailure = CLayerGraphics::EContainerFailure::REJECT;
+	m_Graphics.m_FailIndexNotification = true;
 	EXPECT_NO_THROW(Prepare());
+	EXPECT_TRUE(m_Graphics.m_FailIndexNotification);
 	ASSERT_EQ(m_Graphics.m_Buffers.size(), 1U);
 	EXPECT_TRUE(m_Graphics.m_Containers.empty());
 	m_pLayer->Unload();

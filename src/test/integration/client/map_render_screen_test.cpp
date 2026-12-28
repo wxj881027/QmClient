@@ -67,7 +67,13 @@ namespace
 		}
 		void KillBorder() { RenderKillTileBorder(ColorRGBA(1, 1, 1, 1)); }
 		void EmptyClip() { m_LayerClip = CClipRegion(0, 0, 0, 32); }
-		size_t PreparedRowCapacity() const { return m_vpRenderTileLayerIndexOffsets.capacity(); }
+		size_t PreparedRowCapacity() const
+		{
+			size_t Capacity = m_vRenderTileLayerRanges.capacity();
+			for(const auto &Batch : m_VisualTiles->m_aDrawBatches)
+				Capacity += Batch.m_vpOffsets.capacity() + Batch.m_vCounts.capacity();
+			return Capacity;
+		}
 	};
 }
 
