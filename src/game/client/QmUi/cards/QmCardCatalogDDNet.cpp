@@ -191,7 +191,6 @@ uint64_t CMenus::BuildDDNetSettingsCards(const qm_card_catalog::SQmCardBuildCont
 				{
 					DoDDNetNumericField("ddnet-race-ghost-opacity", &g_Config.m_ClRaceGhostAlpha, &g_Config.m_ClRaceGhostAlpha, Button, Localize("Opacity"), 0, 100, &CUi::ms_LinearScrollbarScale, 0u, "%");
 				}
-				RawToggle(Flow, "ghost-show-direction", &g_Config.m_QmRankGhostShowDirection, "Rank ghost direction", Localize("Show ghost direction"), &g_Config.m_QmRankGhostShowDirection, DDNetMetrics.m_LineHeight, CanCommit);
 				RawToggle(Flow, "save-ghost", &g_Config.m_ClRaceSaveGhost, "Save ghost", Localize("Save ghost"), &g_Config.m_ClRaceSaveGhost, DDNetMetrics.m_LineHeight, CanCommit);
 				// 组边界这一档保持无条件声明（同文件其它开关块同写法）：收起时它照样占位，
 				// 展开那一帧不会先少一档再补回来；块内子选项关掉就整块不声明，打开时走行展开动画。

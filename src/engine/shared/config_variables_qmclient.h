@@ -154,7 +154,7 @@ MACRO_CONFIG_INT(QmMapBrowserCategoryMask, qm_map_browser_category_mask, 0, 0, 2
 MACRO_CONFIG_INT(QmMapBrowserStarExcludeMask, qm_map_browser_star_exclude_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)")
 MACRO_CONFIG_INT(QmMapBrowserCategoryExcludeMask, qm_map_browser_category_exclude_mask, 0, 0, 262143, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)")
 MACRO_CONFIG_INT(QmMapBrowserFilterExcludeMask, qm_map_browser_filter_exclude_mask, 0, 0, 127, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser boolean filter exclude bitmask (see browser_filter.h)")
-MACRO_CONFIG_STR(QmServerFilterPresets, qm_server_filter_presets, 8192, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Server browser filter presets (JSON)")
+MACRO_CONFIG_STR(QmServerFilterPresets, qm_server_filter_presets, 32768, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Server browser filter presets (JSON)")
 // 留空沿用原目录；界面切换目录时会迁移旧目录内容。
 MACRO_CONFIG_STR(QmDemoDirectory, qm_demo_directory, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Demo directory")
 MACRO_CONFIG_STR(QmVideoDirectory, qm_video_directory, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Video directory")
@@ -1026,7 +1026,6 @@ MACRO_CONFIG_INT(QmDummyMiniViewZoom, qm_dummy_miniview_zoom, 100, 10, 300, CFGF
 
 // System Media Controls - 系统媒体控件
 MACRO_CONFIG_INT(QmSmtcEnable, qm_smtc_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable system media transport control integration")
-MACRO_CONFIG_INT(QmRankGhostShowDirection, qm_rank_ghost_show_direction, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show direction key indicators above rank ghost members in view mode")
 // 影子回放（练习影子组/独立影子文件）是另一条时间线：默认只画画面，不把它的音效和命中特效混进玩家正在听的本地世界。
 MACRO_CONFIG_INT(QmGhostViewFeedback, qm_ghost_view_feedback, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play shadow replay sounds and hit effects locally")
 // Rank 1 回放独立控制，默认开；回放 HUD 的「声音」开关直接写这一项。

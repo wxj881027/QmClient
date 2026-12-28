@@ -9,6 +9,7 @@
 #include <game/client/QmUi/QmAnimCurves.h>
 #include <game/client/QmUi/QmAnimResolve.h>
 #include <game/client/QmUi/QmListCard.h>
+#include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContainers.h>
@@ -58,12 +59,6 @@ namespace
 	// 绘制 helper 拿不到；每个渲染入口开头把当帧指针写进来即可，UI 为单线程。
 	CUi *g_pUi = nullptr;
 	ITextRender *g_pTextRender = nullptr;
-
-	// 工坊弹层底板与边框统一取全局弹层主题/边框模式，不再自带一套深色。
-	namespace workshop_color
-	{
-		inline ColorRGBA PanelSurface() { return ResolveConfiguredSecondaryPanelTheme().m_Surface; }
-	}
 
 	constexpr int MAX_PRESETS = 64;
 	// 卡片网格：3 列定宽，行高固定，纵向滚动代替分页。行高来自纯逻辑层的
@@ -131,6 +126,13 @@ namespace
 		CButtonContainer m_UndoButton;
 		CButtonContainer m_ConfirmButton;
 		CButtonContainer m_CancelButton;
+		CButtonContainer m_ConfirmCloseButton;
+		// 应用确认走公共二级面板弹层：上下文随弹层生命周期常驻，每帧刷新。
+		SPopupMenuId m_ConfirmPopup;
+		IUiContext m_ConfirmCtx;
+		CBinds *m_pConfirmBinds = nullptr;
+		IClient *m_pConfirmClient = nullptr;
+		float m_ConfirmScale = 1.0f;
 		// 滚动状态与设置页列表同一套实现（CScrollRegion）：地址参与 UI 元素 ID，
 		// 必须跟着页面状态常驻，不能每帧新建。
 		CScrollRegion m_ScrollRegion;
@@ -591,6 +593,88 @@ namespace
 	{
 		rStatus = pMessage != nullptr ? pMessage : "";
 		rTime = pClient->LocalTime();
+	}
+
+	CUi::EPopupMenuFunctionResult DrawConfirmDialog(void *pContext, CUIRect View, bool Active)
+	{
+		auto &State = *static_cast<SWorkshopState *>(pContext);
+		IUiContext Ctx = State.m_ConfirmCtx;
+		if(Ctx.m_pUi == nullptr || Ctx.m_pTextRender == nullptr || State.m_pConfirmBinds == nullptr)
+			return CUi::POPUP_CLOSE_CURRENT;
+		const float Scale = State.m_ConfirmScale;
+		const float SmallSize = ui_token::font::SMALL * Scale;
+		const float SmallLine = SmallSize * 1.45f;
+		const float TipSize = ui_token::font::TIP * Scale;
+		const CUIRect Screen = *Ctx.m_pUi->Screen();
+		const SSettingsContentMetrics DialogMetrics = ResolveSettingsContentMetrics(Screen.w);
+		const ui_widget::SSecondaryPanelMetrics PanelMetrics = ui_widget::ResolveSecondaryPanelMetrics(Screen.w, ESettingsSecondaryPanelKind::LIBRARY, Scale);
+		static ui_widget::SSecondaryPanelLabel s_Title;
+		ui_widget::CSecondaryPanel Panel(Ctx, View, Active, PanelMetrics, {});
+		if(Panel.Header(s_Title, State.m_ConfirmCloseButton, Localize("Apply bind")))
+			return CUi::POPUP_CLOSE_CURRENT;
+
+		CUIRect Content = Panel.ContentRect();
+		CUIRect BodyText, ButtonRow, Confirm, Cancel;
+		Content.HSplitBottom(DialogMetrics.m_ButtonHeight, &BodyText, &ButtonRow);
+		BodyText.HSplitBottom(DialogMetrics.m_LineSpacing, &BodyText, nullptr);
+
+		// 逐条列「键 → 命令」：一组动作会写好几条，只报第一条等于没报。
+		// 这一行会顶掉原来的绑定，就在行尾标「会覆盖」；不提「冲突」——两个键各绑各的
+		// 本来就合法，唯一要提醒的是「你现在写的会盖掉旧的那条」，Diff 里也已经是 旧 -> 新。
+		const std::vector<SPreset> &vPresets = BuiltinPresets();
+		const SPreset *pPendingPreset = State.m_PendingPreset < vPresets.size() ? &vPresets[State.m_PendingPreset] : nullptr;
+		float LineY = BodyText.y;
+		for(const SApplyEntry &Entry : State.m_PendingPlan.m_vEntries)
+		{
+			if(LineY + SmallLine > BodyText.y + BodyText.h + 0.5f)
+				break;
+			char aKeyName[64] = {};
+			State.m_pConfirmBinds->GetKeyBindName(Entry.m_Slot.m_Key, Entry.m_Slot.m_ModifierMask, aKeyName, sizeof(aKeyName));
+			const std::string DisplayKeyName = qm_bind_editor::FormatStandardBindKeyName(Entry.m_Slot.m_Key, Entry.m_Slot.m_ModifierMask, aKeyName);
+			std::string Line;
+			if(pPendingPreset != nullptr && IsActionSet(*pPendingPreset) && Entry.m_Variant < pPendingPreset->m_vVariants.size())
+			{
+				Line += Localize(pPendingPreset->m_vVariants[Entry.m_Variant].m_Label.c_str());
+				Line += "  ";
+			}
+			Line += DisplayKeyName;
+			Line += Entry.m_Overwrite ? ": " : ": + ";
+			if(Entry.m_Overwrite)
+				Line += Entry.m_Previous + " -> ";
+			Line += Entry.m_Command;
+			const bool Overwrites = Entry.m_Conflicts != APPLY_CONFLICT_NONE;
+			if(Overwrites)
+			{
+				Line += "  · ";
+				Line += Localize("Overwrites");
+			}
+			const SWrappedText LineText = WrapText(Line, BodyText.w, SmallSize, 1);
+			DrawWrapped(CUIRect{BodyText.x, LineY, BodyText.w, SmallLine}, LineText, SmallSize, SmallLine, TEXTALIGN_ML,
+				Overwrites ? ui_token::color::WARNING : ui_token::color::TEXT_SECONDARY, 1.0f);
+			LineY += SmallLine;
+		}
+		if(State.m_PendingPlan.HasConflicts() && LineY + SmallLine <= BodyText.y + BodyText.h + 0.5f)
+		{
+			char aOverwrites[96];
+			str_format(aOverwrites, sizeof(aOverwrites), "%zu %s", State.m_PendingPlan.ConflictCount(), Localize("overwrites"));
+			DrawLabel(CUIRect{BodyText.x, LineY, BodyText.w, SmallLine}, aOverwrites, TipSize, TEXTALIGN_ML, ui_token::color::WARNING);
+		}
+
+		ButtonRow.VSplitRight(104.0f * Scale, &ButtonRow, &Confirm);
+		ButtonRow.VSplitRight(ui_token::spacing::SM * Scale, &ButtonRow, nullptr);
+		Cancel = ButtonRow;
+		if(ui_widget::SecondaryButton(Ctx, &State.m_CancelButton, Localize("Cancel"), Cancel, !Active))
+			return CUi::POPUP_CLOSE_CURRENT;
+		if(ui_widget::PrimaryButton(Ctx, &State.m_ConfirmButton, Localize("Apply"), Confirm, !Active))
+		{
+			CBinds &Binds = *State.m_pConfirmBinds;
+			if(ApplyPresetPlan(State.m_PendingPlan, State.m_Undo, [&Binds](const CBindSlot &Slot) { return std::string(Binds.Get(Slot)); }, [&Binds](const CBindSlot &Slot, const char *pCommand) { Binds.Bind(Slot.m_Key, pCommand, false, Slot.m_ModifierMask); }))
+			{
+				SetStatus(State.m_Status, State.m_StatusTime, State.m_pConfirmClient, Localize("Bind applied - undo available"));
+				return CUi::POPUP_CLOSE_CURRENT;
+			}
+		}
+		return CUi::POPUP_KEEP_OPEN;
 	}
 }
 
@@ -1203,86 +1287,32 @@ void CMenus::RenderSettingsBindWorkshop(CUIRect MainView, const bool PrewarmOnly
 	if(!State.m_Status.empty() && Client()->LocalTime() - State.m_StatusTime < 3.0)
 		DrawLabel(FooterRect, State.m_Status.c_str(), TipSize, TEXTALIGN_ML, ui_token::color::SUCCESS);
 
-	// ---- 应用确认：落笔前必须看到 Diff，并明确可撤销 ----
+	// ---- 应用确认：走公共二级面板弹层（遮罩、模糊、底层输入与滚动阻断、焦点归还统一由弹层栈处理） ----
 	if(State.m_ConfirmOpen && !ReadOnly)
 	{
-		CUIRect Scrim = MainView;
-		DrawRoundedSurface(Ui(), Scrim, ui_token::color::SURFACE_OVERLAY, ColorRGBA(), 0.0f);
+		const CUIRect Screen = *Ui()->Screen();
+		const SSettingsContentMetrics DialogMetrics = ResolveSettingsContentMetrics(Screen.w);
+		const ui_widget::SSecondaryPanelMetrics PanelMetrics = ui_widget::ResolveSecondaryPanelMetrics(Screen.w, ESettingsSecondaryPanelKind::LIBRARY, Scale);
 		const float DialogWidth = std::min(MainView.w * 0.62f, 520.0f * Scale);
 		// 高度跟着条目数走：一组动作可能一次写 4 条，固定 196 只会把后几条裁掉。
 		const size_t DiffLines = std::max<size_t>(1, State.m_PendingPlan.m_vEntries.size());
-		const float DiffHeight = static_cast<float>(DiffLines + (State.m_PendingPlan.HasConflicts() ? 1 : 0)) * SmallLine;
-		const float DialogHeight = std::min(MainView.h - ui_token::spacing::MD * 2.0f * Scale,
-			HeadlineSize + ui_token::spacing::XS * Scale + ui_token::spacing::MD * Scale + DiffHeight + ui_token::spacing::MD * Scale + 28.0f * Scale + ui_token::spacing::LG * 2.0f * Scale);
-		CUIRect Dialog = {MainView.x + (MainView.w - DialogWidth) * 0.5f, MainView.y + (MainView.h - DialogHeight) * 0.5f, DialogWidth, DialogHeight};
-		DrawPanel(Dialog, workshop_color::PanelSurface(), ui_token::radius::CARD * Scale);
-
-		CUIRect Inner = Dialog;
-		Inner.VMargin(ui_token::spacing::LG * Scale, &Inner);
-		Inner.HMargin(ui_token::spacing::LG * Scale, &Inner);
-		CUIRect Head, BodyText, Buttons;
-		Inner.HSplitTop(HeadlineSize + ui_token::spacing::XS * Scale, &Head, &Inner);
-		Inner.HSplitTop(ui_token::spacing::MD * Scale, nullptr, &Inner);
-		Inner.HSplitBottom(28.0f * Scale, &Inner, &Buttons);
-		Inner.HSplitBottom(ui_token::spacing::MD * Scale, &Inner, nullptr);
-		BodyText = Inner;
-
-		DrawLabel(Head, Localize("Apply bind"), HeadlineSize, TEXTALIGN_ML, ui_token::color::TEXT_PRIMARY);
-		// 逐条列「键 → 命令」：一组动作会写好几条，只报第一条等于没报。
-		// 这一行会顶掉原来的绑定，就在行尾标「会覆盖」；不提「冲突」——两个键各绑各的
-		// 本来就合法，唯一要提醒的是「你现在写的会盖掉旧的那条」，Diff 里也已经是 旧 -> 新。
-		const SPreset *pPendingPreset = State.m_PendingPreset < vPresets.size() ? &vPresets[State.m_PendingPreset] : nullptr;
-		float LineY = BodyText.y;
-		for(const SApplyEntry &Entry : State.m_PendingPlan.m_vEntries)
-		{
-			if(LineY + SmallLine > BodyText.y + BodyText.h + 0.5f)
-				break;
-			char aKeyName[64] = {};
-			GameClient()->m_Binds.GetKeyBindName(Entry.m_Slot.m_Key, Entry.m_Slot.m_ModifierMask, aKeyName, sizeof(aKeyName));
-			const std::string DisplayKeyName = qm_bind_editor::FormatStandardBindKeyName(Entry.m_Slot.m_Key, Entry.m_Slot.m_ModifierMask, aKeyName);
-			std::string Line;
-			if(pPendingPreset != nullptr && IsActionSet(*pPendingPreset) && Entry.m_Variant < pPendingPreset->m_vVariants.size())
-			{
-				Line += Localize(pPendingPreset->m_vVariants[Entry.m_Variant].m_Label.c_str());
-				Line += "  ";
-			}
-			Line += DisplayKeyName;
-			Line += Entry.m_Overwrite ? ": " : ": + ";
-			if(Entry.m_Overwrite)
-				Line += Entry.m_Previous + " -> ";
-			Line += Entry.m_Command;
-			const bool Overwrites = Entry.m_Conflicts != APPLY_CONFLICT_NONE;
-			if(Overwrites)
-			{
-				Line += "  · ";
-				Line += Localize("Overwrites");
-			}
-			const SWrappedText LineText = WrapText(Line, BodyText.w, SmallSize, 1);
-			DrawWrapped(CUIRect{BodyText.x, LineY, BodyText.w, SmallLine}, LineText, SmallSize, SmallLine, TEXTALIGN_ML,
-				Overwrites ? ui_token::color::WARNING : ui_token::color::TEXT_SECONDARY, 1.0f);
-			LineY += SmallLine;
-		}
-		if(State.m_PendingPlan.HasConflicts() && LineY + SmallLine <= BodyText.y + BodyText.h + 0.5f)
-		{
-			char aOverwrites[96];
-			str_format(aOverwrites, sizeof(aOverwrites), "%zu %s", State.m_PendingPlan.ConflictCount(), Localize("overwrites"));
-			DrawLabel(CUIRect{BodyText.x, LineY, BodyText.w, SmallLine}, aOverwrites, TipSize, TEXTALIGN_ML, ui_token::color::WARNING);
-		}
-
-		CUIRect Confirm, Cancel;
-		Buttons.VSplitRight(104.0f * Scale, &Buttons, &Confirm);
-		Buttons.VSplitRight(ui_token::spacing::SM * Scale, &Buttons, nullptr);
-		Cancel = Buttons;
-		if(ui_widget::SecondaryButton(Ctx, &State.m_CancelButton, Localize("Cancel"), Cancel, false))
+		const float BodyHeight = static_cast<float>(DiffLines) * SmallLine + (State.m_PendingPlan.HasConflicts() ? TipSize * 1.45f : 0.0f);
+		const float DialogHeight = std::max(0.0f, std::min(Screen.h - ui_token::spacing::MD * 2.0f * Scale,
+								  CUi::PopupMenuContentInset() + 2.0f * PanelMetrics.m_Margin + PanelMetrics.m_TitleHeight + 2.0f * PanelMetrics.m_Spacing + PanelMetrics.m_DividerHeight +
+									  BodyHeight + ui_token::spacing::MD * Scale + DialogMetrics.m_ButtonHeight));
+		State.m_ConfirmCtx = Ctx;
+		State.m_pConfirmBinds = &GameClient()->m_Binds;
+		State.m_pConfirmClient = Client();
+		State.m_ConfirmScale = Scale;
+		SPopupMenuProperties Props = ui_widget::SecondaryPanelProperties();
+		Props.m_RequireSourceRefresh = true;
+		Props.m_SourceFrame = Ui()->PopupSourceFrame();
+		Props.m_OnClosed = [] { WorkshopState().m_ConfirmOpen = false; };
+		Ui()->DoPopupMenu(&State.m_ConfirmPopup, Screen.x + (Screen.w - DialogWidth) * 0.5f, Screen.y + (Screen.h - DialogHeight) * 0.5f,
+			DialogWidth, DialogHeight, &State, DrawConfirmDialog, Props);
+		Ui()->RefreshPopupMenuSource(&State.m_ConfirmPopup, true, Ui()->PopupSourceFrame());
+		// 弹层创建失败（内存不足等）不能把页面永久锁在「确认中」。
+		if(!Ui()->IsPopupOpen(&State.m_ConfirmPopup))
 			State.m_ConfirmOpen = false;
-		if(ui_widget::PrimaryButton(Ctx, &State.m_ConfirmButton, Localize("Apply"), Confirm, false))
-		{
-			CBinds &Binds = GameClient()->m_Binds;
-			if(ApplyPresetPlan(State.m_PendingPlan, State.m_Undo, [&Binds](const CBindSlot &Slot) { return std::string(Binds.Get(Slot)); }, [&Binds](const CBindSlot &Slot, const char *pCommand) { Binds.Bind(Slot.m_Key, pCommand, false, Slot.m_ModifierMask); }))
-			{
-				State.m_ConfirmOpen = false;
-				SetStatus(State.m_Status, State.m_StatusTime, Client(), Localize("Bind applied - undo available"));
-			}
-		}
 	}
 }

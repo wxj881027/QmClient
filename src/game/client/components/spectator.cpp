@@ -672,6 +672,15 @@ void CSpectator::OnRender()
 	if(!ViewModeActive && !m_TeleGrid)
 		m_TeleGrid.emplace().Load(Collision()->TeleLayer(), Collision()->GetWidth(), Collision()->GetHeight());
 	const int TeleCount = ViewModeActive ? 0 : m_TeleGrid->Count();
+	// 影子成员独占新列，可能需要把面板横向撑宽到 3 列甚至更多；只按人数算 Density
+	// 会让新增的列超出背景与鼠标可移动区域。
+	const int NormalColumns = NormalPlayerCount > 0 ? (NormalPlayerCount + PerLine - 1) / PerLine : 0;
+	const int GhostColumns = GhostCount > 0 ? (GhostCount + PerLine - 1) / PerLine : 0;
+	const int ColumnCount = std::max(1, NormalColumns + GhostColumns);
+	// 额外留 10 单位（双侧共 20）让最后一列右边缘落在面板 20 的鼠标内边距内，
+	// 否则影子列表最右 20px 看得到却点不到。
+	const float RequiredHalfWidth = 0.5f * (RowWidth + 25.0f * LayoutScale + (ColumnCount - 1) * ColumnStep) + 10.0f * LayoutScale;
+	ObjWidth = std::max(ObjWidth, RequiredHalfWidth);
 	const auto SelectorLayout = qm_spectator_layout::Build(ScreenCenter, ObjWidth, TeleCount, PlayersBottom, LayoutScale);
 	const CUIRect &SpectatorRect = SelectorLayout.m_Panel;
 	const CUIRect &SpectatorMouseRect = SelectorLayout.m_Mouse;
