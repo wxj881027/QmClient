@@ -2962,8 +2962,6 @@ void CGameClient::OnRender()
 			}
 		}
 	}
-
-	UpdateManagedTeeRenderInfos();
 }
 
 CQmStutterCapture::SFrame CGameClient::QmStutterFrameContext()
@@ -6701,6 +6699,7 @@ void CGameClient::CClientData::UpdateSkinInfo()
 	else if(m_pSkinInfo->SkinDescriptor() != SkinDescriptor)
 	{
 		m_pSkinInfo->m_SkinDescriptor = SkinDescriptor;
+		m_pGameClient->m_ManagedTees.DescriptorChanged();
 		m_pGameClient->RefreshSkin(m_pSkinInfo);
 	}
 	ApplySkinProperties();
@@ -8837,22 +8836,17 @@ void CGameClient::RefreshSkins(int SkinDescriptorFlags)
 	{
 		// 0.7 异步加载期间正常主循环持续绘制；完成时不能再用耗时阈值补画阻塞式加载页。
 		m_Skins7.Refresh([this]() {
-			for(const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo : m_vpManagedTeeRenderInfos)
-			{
-				if(pManagedTeeRenderInfo->SkinDescriptor().m_Flags & CSkinDescriptor::FLAG_SEVEN)
-					RefreshSkin(pManagedTeeRenderInfo);
-			}
+			m_ManagedTees.Visit([this](const auto &pInfo) {
+				if(pInfo->SkinDescriptor().m_Flags & CSkinDescriptor::FLAG_SEVEN)
+					RefreshSkin(pInfo);
+			});
 		});
 	}
 
-	for(std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo : m_vpManagedTeeRenderInfos)
-	{
-		if(!(pManagedTeeRenderInfo->SkinDescriptor().m_Flags & SkinDescriptorFlags))
-		{
-			continue;
-		}
-		RefreshSkin(pManagedTeeRenderInfo);
-	}
+	m_ManagedTees.Visit([this, SkinDescriptorFlags](const auto &pInfo) {
+		if(pInfo->SkinDescriptor().m_Flags & SkinDescriptorFlags)
+			RefreshSkin(pInfo);
+	});
 }
 
 void CGameClient::OnSkinUpdate(const char *pSkinName)
@@ -8861,27 +8855,14 @@ void CGameClient::OnSkinUpdate(const char *pSkinName)
 	// refresh skins matching the unprefixed skin name, e.g. if "santa_cammo" is refreshed
 	// with prefix "santa" we need to refresh both "santa_cammo" and "cammo".
 	const char *pBaseName = CSkinNameIndex::WithoutPrefix(pSkinName, m_Skins.SkinPrefix());
-	const auto NameMatches = [&](const char *pCheckName) {
-		return str_utf8_comp_nocase(pCheckName, pSkinName) == 0 ||
-		       (pBaseName != nullptr && str_utf8_comp_nocase(pCheckName, pBaseName) == 0);
-	};
-
-	for(std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo : m_vpManagedTeeRenderInfos)
-	{
-		if(!(pManagedTeeRenderInfo->SkinDescriptor().m_Flags & CSkinDescriptor::FLAG_SIX) ||
-			!NameMatches(pManagedTeeRenderInfo->SkinDescriptor().m_aSkinName))
-		{
-			continue;
-		}
-		RefreshSkin(pManagedTeeRenderInfo);
-	}
+	m_ManagedTees.VisitName(pSkinName, pBaseName, [this](const auto &pInfo) { RefreshSkin(pInfo); });
 }
 
 std::shared_ptr<CManagedTeeRenderInfo> CGameClient::CreateManagedTeeRenderInfo(const CTeeRenderInfo &TeeRenderInfo, const CSkinDescriptor &SkinDescriptor)
 {
 	std::shared_ptr<CManagedTeeRenderInfo> pManagedTeeRenderInfo = std::make_shared<CManagedTeeRenderInfo>(TeeRenderInfo, SkinDescriptor);
 	RefreshSkin(pManagedTeeRenderInfo);
-	m_vpManagedTeeRenderInfos.emplace_back(pManagedTeeRenderInfo);
+	m_ManagedTees.Add(pManagedTeeRenderInfo);
 	return pManagedTeeRenderInfo;
 }
 
@@ -8898,21 +8879,6 @@ std::shared_ptr<CManagedTeeRenderInfo> CGameClient::CreateManagedTeeRenderInfo(c
 	}
 
 	return CreateManagedTeeRenderInfo(Client.m_RenderInfo, Client.ToSkinDescriptor());
-}
-
-void CGameClient::UpdateManagedTeeRenderInfos()
-{
-	while(!m_vpManagedTeeRenderInfos.empty())
-	{
-		auto UnusedInfo = std::find_if(m_vpManagedTeeRenderInfos.begin(), m_vpManagedTeeRenderInfos.end(), [&](const auto &pItem) {
-			return pItem.use_count() <= 1;
-		});
-		if(UnusedInfo == m_vpManagedTeeRenderInfos.end())
-		{
-			break;
-		}
-		m_vpManagedTeeRenderInfos.erase(UnusedInfo);
-	}
 }
 
 void CGameClient::RepairStaleTeeRenderInfos()
@@ -8936,10 +8902,7 @@ void CGameClient::RepairStaleTeeRenderInfos()
 		}
 		RefreshSkin(pManagedTeeRenderInfo);
 	};
-	for(const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo : m_vpManagedTeeRenderInfos)
-	{
-		RepairManagedInfo(pManagedTeeRenderInfo);
-	}
+	m_ManagedTees.Visit(RepairManagedInfo);
 	// 客户端渲染信息是托管信息的副本：托管信息已经刷新、副本还留着旧句柄时，副本要自己重解析
 	// （UpdateRenderInfo 会把失效的上一份判为不可复用，转而走 default 皮肤回退）。
 	for(CClientData &ClientData : m_aClients)
@@ -8961,14 +8924,11 @@ void CGameClient::RepairStaleTeeRenderInfos()
 
 void CGameClient::CollectManagedTeeRenderInfos(const std::function<void(const char *pSkinName)> &ActiveSkinAcceptor)
 {
-	for(const std::shared_ptr<CManagedTeeRenderInfo> &pManagedTeeRenderInfo : m_vpManagedTeeRenderInfos)
-	{
-		if((pManagedTeeRenderInfo->m_SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX) &&
-			CSkin::IsValidName(pManagedTeeRenderInfo->m_SkinDescriptor.m_aSkinName))
-		{
-			ActiveSkinAcceptor(pManagedTeeRenderInfo->m_SkinDescriptor.m_aSkinName);
-		}
-	}
+	m_ManagedTees.Visit([&](const auto &pInfo) {
+		const auto &Descriptor = pInfo->SkinDescriptor();
+		if((Descriptor.m_Flags & CSkinDescriptor::FLAG_SIX) && CSkin::IsValidName(Descriptor.m_aSkinName))
+			ActiveSkinAcceptor(Descriptor.m_aSkinName);
+	});
 	for(const CClientData &ClientData : m_aClients)
 	{
 		if(CSkin::IsValidName(ClientData.m_RenderInfoSkinDescriptor.m_aSkinName))
