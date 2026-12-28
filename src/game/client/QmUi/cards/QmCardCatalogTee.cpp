@@ -52,6 +52,7 @@
 #include <game/client/qm_icon.h>
 #include <game/client/qm_icon_label.h>
 #include <game/client/skin.h>
+#include <game/client/skin_transition.h>
 #include <game/client/ui.h>
 #include <game/client/ui_listbox.h>
 #include <game/client/ui_scrollregion.h>
@@ -192,50 +193,24 @@ namespace
 	{
 		char m_aSkinName[MAX_SKIN_LENGTH] = {};
 		CTeeRenderInfo m_LastInfo;
-		CTeeRenderInfo m_PreviousInfo;
-		std::optional<std::chrono::nanoseconds> m_StartTime;
+		CSkinBlend m_Blend;
 
 		void Update(const char *pSkinName, const CTeeRenderInfo &Info, std::chrono::nanoseconds Now)
 		{
+			m_Blend.Expire(Now, ConfigLimits::QmSkinChangeTransitionMs.m_Max);
 			const bool Changed = str_comp(m_aSkinName, pSkinName) != 0 || SkinPreviewColorsChanged(m_LastInfo, Info);
 			if(!g_Config.m_QmSkinChangeTransition || g_Config.m_QmSkinChangeTransitionMs <= 0 || !Info.Valid())
-			{
-				m_PreviousInfo.Reset();
-				m_StartTime.reset();
-			}
+				m_Blend.Cancel();
 			else if(Changed && m_LastInfo.Valid())
-			{
-				m_PreviousInfo = m_LastInfo;
-				m_StartTime = Now;
-			}
+				m_Blend.Start(m_LastInfo, Now);
 
 			str_copy(m_aSkinName, pSkinName);
 			m_LastInfo = Info;
 		}
 
-		float Progress(std::chrono::nanoseconds Now) const
+		SSkinBlendSample Sample(std::chrono::nanoseconds Now) const
 		{
-			if(!m_StartTime.has_value())
-			{
-				return 1.0f;
-			}
-
-			const float ElapsedSeconds = std::chrono::duration<float>(Now - m_StartTime.value()).count();
-			if(!g_Config.m_QmSkinChangeTransition)
-			{
-				return 1.0f;
-			}
-			return ResolveSkinChangeTransitionProgress(ElapsedSeconds, g_Config.m_QmSkinChangeTransitionMs);
-		}
-
-		const CTeeRenderInfo *PreviousInfo(std::chrono::nanoseconds Now) const
-		{
-			if(!g_Config.m_QmSkinChangeTransition || g_Config.m_QmSkinChangeTransitionMs <= 0 || !m_StartTime.has_value() || Progress(Now) >= 1.0f || !m_PreviousInfo.Valid())
-			{
-				return nullptr;
-			}
-
-			return &m_PreviousInfo;
+			return m_Blend.Sample(Now, g_Config.m_QmSkinChangeTransition ? g_Config.m_QmSkinChangeTransitionMs : 0);
 		}
 	};
 
@@ -1115,16 +1090,15 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		Hue.m_SpeedDegreesPerSecond = g_Config.m_QmCycleTeeHueSpeed;
 		Hue.m_TimeSeconds = Now.count() / 1000000000.0;
 		Hue.m_SixupIndex = 0;
-		CTeeRenderInfo Current = OwnInfo;
+		CTeeRenderInfo &Current = OwnInfo;
 		QmApplyTeeHueCycle(Current, Hue);
-		CTeeRenderInfo Previous;
-		const CTeeRenderInfo *pPrevious = Transition.PreviousInfo(Now);
-		if(pPrevious != nullptr)
+		const auto Blend = Transition.Sample(Now);
+		std::optional<CTeeRenderInfo> Previous;
+		if(Blend.m_pPrevious)
 		{
-			Previous = *pPrevious;
-			Previous.m_Size = Current.m_Size;
-			QmApplyTeeHueCycle(Previous, Hue);
-			pPrevious = &Previous;
+			Previous.emplace(*Blend.m_pPrevious);
+			Previous->m_Size = Current.m_Size;
+			QmApplyTeeHueCycle(*Previous, Hue);
 		}
 		vec2 Offset;
 		CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Current, Offset);
@@ -1139,15 +1113,15 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 			Current.m_BloodColor.a *= TeeAlphaScale;
 			Current.m_ColorBody.a *= TeeAlphaScale;
 			Current.m_ColorFeet.a *= TeeAlphaScale;
-			if(pPrevious != nullptr)
+			if(Previous)
 			{
-				Previous.m_Size *= TeeScale;
-				Previous.m_BloodColor.a *= TeeAlphaScale;
-				Previous.m_ColorBody.a *= TeeAlphaScale;
-				Previous.m_ColorFeet.a *= TeeAlphaScale;
+				Previous->m_Size *= TeeScale;
+				Previous->m_BloodColor.a *= TeeAlphaScale;
+				Previous->m_ColorBody.a *= TeeAlphaScale;
+				Previous->m_ColorFeet.a *= TeeAlphaScale;
 			}
 			Ui()->ClipEnable(&TeeRect);
-			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), pPrevious, &Current, Emote, Direction, Position, Transition.Progress(Now));
+			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), Previous ? &*Previous : nullptr, &Current, Emote, Direction, Position, Blend.m_Progress);
 			Ui()->ClipDisable();
 		}
 		const CSkins::CSkinContainer *pContainer = GameClient()->m_Skins.FindContainerOrNullptrUnprefixed(pPreviewSkin);
@@ -1647,6 +1621,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 		Palette.ApplyColors(*pUseCustomColor != 0, *pColorBody, *pColorFeet);
 		PaletteTransition.Update("default", Palette, PaletteNow);
 	}
+	const auto PaletteBlend = PaletteTransition.Sample(PaletteNow);
 	if(InteractiveReflow)
 		gs_TeeSkinListState.BeginReflow(Ui()->PopupSourceFrame(), GameClient()->UiRuntimeV2()->FrameDt(), TeeSkinListItemsPerRow, gs_TeeSkinCollection.m_Collection, ReflowEnabled);
 	const float ColumnWidth = s_ListBox.ClipRect().w / TeeSkinListItemsPerRow;
@@ -1851,7 +1826,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			TeeClip.Margin(3.0f, &TeeClip);
 			const vec2 TeeRenderPos = vec2(TeeClip.x + TeeClip.w / 2.0f + PreviewCenterOffsetX, TeeClip.y + TeeClip.h / 2.0f + OffsetToMid.y);
 			std::optional<CTeeRenderInfo> Previous;
-			const CTeeRenderInfo *pPreviousPalette = EntryColorKey.has_value() ? nullptr : PaletteTransition.PreviousInfo(PaletteNow);
+			const CTeeRenderInfo *pPreviousPalette = EntryColorKey.has_value() ? nullptr : PaletteBlend.m_pPrevious;
 			if(pPreviousPalette != nullptr)
 			{
 				Previous = Info;
@@ -1860,7 +1835,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 				Previous->m_ColorFeet = pPreviousPalette->m_ColorFeet;
 			}
 			Ui()->ClipEnable(&TeeClip);
-			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), Previous ? &*Previous : nullptr, &Info, *pEmote, vec2(1.0f, 0.0f), TeeRenderPos, PaletteTransition.Progress(PaletteNow));
+			RenderTools()->RenderTeeWithSkinChangeTransition(CAnimState::GetIdle(), Previous ? &*Previous : nullptr, &Info, *pEmote, vec2(1.0f, 0.0f), TeeRenderPos, PaletteBlend.m_Progress);
 			Ui()->ClipDisable();
 		}
 		else if(!EntryVisualReady)

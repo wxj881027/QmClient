@@ -287,11 +287,11 @@ void CInputOverlay::ResolveBongoPresentation(CTeeRenderInfo &Info, int &Emote, c
 		Info = Player.m_RenderInfo;
 		if(ppPreviousInfo != nullptr || pTransitionProgress != nullptr)
 		{
-			const std::chrono::nanoseconds Now = time_get_nanoseconds();
+			const auto Blend = Player.SkinBlend(GameClient()->Scene().PresentationTime());
 			if(ppPreviousInfo != nullptr)
-				*ppPreviousInfo = Player.SkinChangePreviousRenderInfo(Now);
+				*ppPreviousInfo = Blend.m_pPrevious;
 			if(pTransitionProgress != nullptr)
-				*pTransitionProgress = Player.SkinChangeTransitionProgress(Now);
+				*pTransitionProgress = Blend.m_Progress;
 		}
 	}
 	else

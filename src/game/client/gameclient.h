@@ -8,6 +8,7 @@
 #include "qm_icon_prewarm.h"
 #include "qm_ime_manager.h"
 #include "render.h"
+#include "skin_binding.h"
 
 #include <base/color.h>
 #include <base/vmath.h>
@@ -836,8 +837,19 @@ public:
 		CGameClient *m_pGameClient;
 		int m_ClientId;
 		CPlayerDirectory::SProfileFlags DecodeProfile(const CNetObj_ClientInfo &Info, CPlayerDirectory::SProfileContext ProfileContext);
-		int LocalSkinConfigIndex() const;
-		void BuildLocalSkinDescriptor(CSkinDescriptor &SkinDescriptor, int Dummy) const;
+		struct SSixAppearance
+		{
+			const char *m_pName;
+			int m_Custom;
+			int m_Body;
+			int m_Feet;
+		};
+		SSkinBinding ResolveSkinBinding(const SSkinFrame &Frame) const;
+		SSixAppearance SixAppearance(const SSkinBinding &Binding) const;
+		void ApplySkinPalette(CSkinTransitionKey &Key);
+		void UpdateSkinInfo(const SSkinFrame &Frame);
+		CSkinTransition m_SkinTransition;
+		CSkinBindingState m_SkinBinding;
 
 	public:
 		int m_UseCustomColor;
@@ -895,49 +907,6 @@ public:
 		CSkinDescriptor m_RenderInfoFallbackResidencyDescriptor;
 		uint64_t m_RenderInfoSkinGeneration = 0;
 		bool m_RenderInfoFallbackResidencyRequested = false;
-		CTeeRenderInfo m_SkinTransitionPreviousRenderInfo;
-
-		class CSkinTransitionKey
-		{
-		public:
-			CSkinDescriptor m_SkinDescriptor;
-			uint64_t m_SkinGeneration = 0;
-			int m_UseCustomColor = 0;
-			int m_ColorBody = 0;
-			int m_ColorFeet = 0;
-			int m_aaSixupUseCustomColors[NUM_DUMMIES][protocol7::NUM_SKINPARTS] = {};
-			int m_aaSixupSkinPartColors[NUM_DUMMIES][protocol7::NUM_SKINPARTS] = {};
-
-			bool HasSameColors(const CSkinTransitionKey &Other) const
-			{
-				if((m_SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX) &&
-					(m_UseCustomColor != Other.m_UseCustomColor ||
-						(m_UseCustomColor && (m_ColorBody != Other.m_ColorBody || m_ColorFeet != Other.m_ColorFeet))))
-					return false;
-				if(m_SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SEVEN)
-				{
-					for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-					{
-						for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-						{
-							const int UseCustomColor = m_aaSixupUseCustomColors[Dummy][Part];
-							if(UseCustomColor != Other.m_aaSixupUseCustomColors[Dummy][Part] ||
-								(UseCustomColor && m_aaSixupSkinPartColors[Dummy][Part] != Other.m_aaSixupSkinPartColors[Dummy][Part]))
-								return false;
-						}
-					}
-				}
-				return true;
-			}
-
-			bool operator==(const CSkinTransitionKey &Other) const
-			{
-				return m_SkinDescriptor == Other.m_SkinDescriptor && m_SkinGeneration == Other.m_SkinGeneration && HasSameColors(Other);
-			}
-		} m_LastSkinTransitionKey;
-		bool m_HasSkinTransitionKey = false;
-		bool m_AppliedRemoteSixSkin = false;
-		std::optional<std::chrono::nanoseconds> m_SkinTransitionStart;
 
 		float m_Angle;
 		bool m_Active;
@@ -966,29 +935,16 @@ public:
 		bool m_SpecCharPresent;
 		vec2 m_SpecChar;
 
-		void UpdateSkinInfo();
 		void UpdateSkin7HatSprite(int Dummy);
 		void UpdateSkin7BotDecoration(int Dummy);
 		void UpdateRenderInfo();
-		void UpdateSkinChangeTransition(const CTeeRenderInfo &NewRenderInfo, const CSkinDescriptor &SkinDescriptor);
-		float SkinChangeTransitionProgress(std::chrono::nanoseconds Now) const;
-		const CTeeRenderInfo *SkinChangePreviousRenderInfo(std::chrono::nanoseconds Now) const;
+		SSkinBlendSample SkinBlend(std::chrono::nanoseconds Now) const;
 		void Reset(CPositionTrack &Track);
 		CSkinDescriptor ToSkinDescriptor() const;
 
 		int ClientId() const { return m_ClientId; }
 
-		class CSixup
-		{
-		public:
-			void Reset();
-
-			char m_aaSkinPartNames[protocol7::NUM_SKINPARTS][protocol7::MAX_SKIN_LENGTH];
-			int m_aUseCustomColors[protocol7::NUM_SKINPARTS];
-			int m_aSkinPartColors[protocol7::NUM_SKINPARTS];
-		};
-
-		// 0.7 Skin
+		using CSixup = SSkinParts;
 		CSixup m_aSixup[NUM_DUMMIES];
 	};
 
@@ -1556,6 +1512,7 @@ private:
 	int m_aShowOthers[NUM_DUMMIES];
 	int m_aEnableSpectatorCount[NUM_DUMMIES]; // current setting as sent to the server, -1 if not yet sent
 
+	SSkinFrame CaptureSkinFrame() const;
 	CManagedTeeRegistry m_ManagedTees;
 	CTeeTextureValidation m_TeeTextureValidation;
 	// 皮肤贴图被卸载 / 皮肤容器重建 / 图形设备重建这些路径只要漏掉一次通知，

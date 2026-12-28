@@ -108,6 +108,7 @@ void CGameClient::ApplySkin7InfoFromGameMsg(const T *pMsg, int ClientId, int Con
 		SixupData.m_aSkinPartColors[Part] = pMsg->m_aSkinPartColors[Part];
 	}
 	m_Skins7.ValidateSkinParts(apSkinPartsPtr, SixupData.m_aUseCustomColors, SixupData.m_aSkinPartColors, GameFlags);
+	m_aClients[ClientId].m_SkinBinding.Invalidate();
 	m_PlayerDirectory.InvalidateProfile(ClientId);
 }
 

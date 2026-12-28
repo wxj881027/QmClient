@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <bitset>
+#include <chrono>
 #include <cstdint>
 
 // 按客户端 ID 升序发布。渲染只读取值与编号，不能带出快照指针、皮肤或预测世界。
@@ -190,6 +191,7 @@ public:
 	};
 
 	const SCharacter &Character(int Id) const { return m_aFrames[Id]; }
+	std::chrono::nanoseconds PresentationTime() const { return m_PresentationTime; }
 	const CClientSceneTime &Time() const { return m_Time; }
 	void PublishTime(const CClientSceneTime::SSample &Sample, float Lead) { m_Time.Publish(Sample, Lead); }
 	void ResetTime() { m_Time = {}; }
@@ -329,8 +331,9 @@ public:
 	}
 
 	// 渲染视角可以比服务器多出练习角色。预测死亡状态也可能在两个快照之间变化。
-	void BeginFrame(uint64_t SpectatorRevision = 0)
+	void BeginFrame(uint64_t SpectatorRevision = 0, std::chrono::nanoseconds PresentationTime = {})
 	{
+		m_PresentationTime = PresentationTime;
 		++m_Frame;
 		// 观战缓冲可能在两次网络快照之间切换历史帧，进入和退出同样要重发完整角色。
 		if(SpectatorRevision != m_SpectatorRevision)
@@ -450,6 +453,7 @@ private:
 	bool m_HasRelations = false;
 	std::bitset<MAX_CLIENTS> m_OtherTeams;
 	CClientSceneTime m_Time;
+	std::chrono::nanoseconds m_PresentationTime{};
 	uint64_t m_Frame = 0;
 	uint64_t m_Revision = 0;
 	uint64_t m_TeamRevision = 0;

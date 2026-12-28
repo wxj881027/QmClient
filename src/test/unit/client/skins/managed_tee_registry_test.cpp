@@ -53,6 +53,42 @@ namespace
 		}
 	}
 
+	TEST(ManagedTeeRegistry, RebindingChangesResidencyAndNotifiesOnlyTheNewName)
+	{
+		CManagedTeeRegistry Registry;
+		std::vector<TInfo> vpAll;
+		for(int i = 0; i < 20; ++i)
+		{
+			vpAll.push_back(Tee(i == 0 ? "blue" : ""));
+			Registry.Add(vpAll.back());
+		}
+		auto pInfo = vpAll.front();
+		pInfo->SetDescriptorRenderInfoReady(true);
+		int Count = 0;
+		const auto OnName = [&](const auto &) { ++Count; };
+		Registry.VisitName("blue", nullptr, OnName);
+		EXPECT_EQ(Count, 1);
+		EXPECT_FALSE(Registry.Rebind(*pInfo, pInfo->SkinDescriptor()));
+		EXPECT_TRUE(pInfo->DescriptorRenderInfoReady());
+		EXPECT_TRUE(Registry.Rebind(*pInfo, Tee("red")->SkinDescriptor()));
+		EXPECT_FALSE(pInfo->DescriptorRenderInfoReady());
+		Registry.VisitName("blue", nullptr, OnName);
+		EXPECT_EQ(Count, 1);
+		Registry.VisitName("red", nullptr, OnName);
+		EXPECT_EQ(Count, 2);
+
+		int Resident = 0;
+		Registry.VisitUsedNames([&](const char *pName) {
+			++Resident;
+			EXPECT_STREQ(pName, "red");
+		});
+		EXPECT_EQ(Resident, 1);
+		EXPECT_TRUE(Registry.Rebind(*pInfo, Tee("red", CSkinDescriptor::FLAG_SEVEN)->SkinDescriptor()));
+		Registry.VisitUsedNames([](const char *) { FAIL(); });
+		Registry.VisitName("red", nullptr, OnName);
+		EXPECT_EQ(Count, 2);
+	}
+
 	TEST(ManagedTeeRegistry, NestedEventsSeeNewOwnersAndSkipReleasedOnes)
 	{
 		CManagedTeeRegistry Registry;

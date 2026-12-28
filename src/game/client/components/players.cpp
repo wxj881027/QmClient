@@ -225,7 +225,7 @@ static bool GetTeamTeeGlowColor(CGameClient *pGameClient, int ClientId, const CT
 			Seconds = (static_cast<double>(pDemoInfo->m_CurrentTick - pDemoInfo->m_FirstTick) + Intra) / TickSpeed;
 		}
 		else
-			Seconds = time_get_nanoseconds().count() / 1000000000.0;
+			Seconds = pGameClient->Scene().PresentationTime().count() / 1000000000.0;
 	}
 	const ColorRGBA TeamColor = Team > 0 && Team != VANILLA_TEAM_SUPER ? pGameClient->GetDDTeamColor(Team, 0.6f) : TeeColor;
 	return QmResolveTeamTeeGlowColor(true, true, Team, Team == VANILLA_TEAM_SUPER, g_Config.m_QmTeamTeeGlowTeam0Mode,
@@ -1323,9 +1323,9 @@ void CPlayers::RenderPlayer(
 			RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, ShadowAlpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}
 
-	const std::chrono::nanoseconds Now = time_get_nanoseconds();
-	CQmTeeRenderOverride PreviousSkin(ClientId >= 0 ? GameClient()->m_aClients[ClientId].SkinChangePreviousRenderInfo(Now) : nullptr);
-	const float SkinTransitionProgress = ClientId >= 0 ? GameClient()->m_aClients[ClientId].SkinChangeTransitionProgress(Now) : 1.0f;
+	const auto Now = GameClient()->Scene().PresentationTime();
+	const auto Blend = ClientId >= 0 ? GameClient()->m_aClients[ClientId].SkinBlend(Now) : SSkinBlendSample{};
+	CQmTeeRenderOverride PreviousSkin(Blend.m_pPrevious);
 	const int LocalDummy = LocalDummyIndexForClient(GameClient(), ClientId);
 	const bool IsDummy = LocalDummy == 1;
 	const bool LocalDummyHueAllowed = LocalDummy == 0 || g_Config.m_QmCycleTeeHueDummy != 0;
@@ -1365,7 +1365,7 @@ void CPlayers::RenderPlayer(
 	if(PreviousSkin.Get() && RenderInfo.m_QmSkinOutlineWidth > 0)
 		ConfigureSkinOutline(GameClient(), ClientId, PreviousSkin.Edit());
 
-	RenderTools()->RenderTeeWithSkinChangeTransition(&State, PreviousSkin.Get(), &RenderInfo, Player.m_Emote, Direction, Position, SkinTransitionProgress, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
+	RenderTools()->RenderTeeWithSkinChangeTransition(&State, PreviousSkin.Get(), &RenderInfo, Player.m_Emote, Direction, Position, Blend.m_Progress, Alpha, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle);
 
 	float TeeAnimScale, TeeBaseSize;
 	CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&RenderInfo, TeeAnimScale, TeeBaseSize);

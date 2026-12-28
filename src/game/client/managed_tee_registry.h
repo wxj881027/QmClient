@@ -65,7 +65,25 @@ public:
 		m_NamesReady = false;
 	}
 
-	void DescriptorChanged() { m_NamesReady = false; }
+	bool Rebind(TInfo &Info, const CSkinDescriptor &Descriptor)
+	{
+		if(Info.SkinDescriptor() == Descriptor)
+			return false;
+		Info.m_SkinDescriptor = Descriptor;
+		Info.SetDescriptorRenderInfoReady(false);
+		m_NamesReady = false;
+		return true;
+	}
+
+	template<typename F>
+	void VisitUsedNames(F &&Use)
+	{
+		Visit([&](const auto &pInfo) {
+			const auto &Descriptor = pInfo->SkinDescriptor();
+			if((Descriptor.m_Flags & CSkinDescriptor::FLAG_SIX) && CSkin::IsValidName(Descriptor.m_aSkinName))
+				Use(Descriptor.m_aSkinName);
+		});
+	}
 
 	template<typename F>
 	void Visit(F &&Use)

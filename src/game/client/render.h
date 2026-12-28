@@ -598,6 +598,7 @@ public:
 class CManagedTeeRenderInfo
 {
 	friend class CGameClient;
+	friend class CManagedTeeRegistry;
 	CTeeRenderInfo m_TeeRenderInfo;
 	CSkinDescriptor m_SkinDescriptor;
 	bool m_DescriptorRenderInfoReady = false;

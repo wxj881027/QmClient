@@ -4813,7 +4813,12 @@ if(CLIENT)
     sixup_translate_snapshot.cpp
     skin.cpp
     skin.h
+    skin_binding.cpp
+    skin_binding.h
     skin_descriptor.cpp
+    skin_presentation.cpp
+    skin_presentation.h
+    skin_transition.h
     ui.cpp
     ui.h
     ui_popups.cpp
@@ -6879,6 +6884,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/qmclient/settings/settings_warmup_loading_contract_test.cpp
     src/test/contract/qmclient/settings/settings_warmup_cleanup_contract_test.cpp
     src/test/unit/client/skins/managed_tee_registry_test.cpp
+    src/test/unit/client/skins/skin_binding_test.cpp
+    src/test/unit/client/skins/skin_presentation_test.cpp
     src/test/unit/client/skins/skin_transition_test.cpp
     src/test/unit/client/skins/skin_download_registration_test.cpp
     src/test/unit/client/skins/skin_usage_tracking_test.cpp
@@ -7099,7 +7106,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/game/client/components/qmclient/settings_global_search_cache.cpp
     src/game/client/components/jump_hint_utils.cpp
     src/game/client/render_tee_geometry.cpp
+    src/game/client/skin_binding.cpp
     src/game/client/skin_descriptor.cpp
+    src/game/client/skin_presentation.cpp
     src/game/client/components/section_loader.cpp
     src/game/client/components/settings_runtime_cache.cpp
     src/game/client/components/settings_resource_jobs.cpp

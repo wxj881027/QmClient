@@ -71,6 +71,7 @@
 #include "prediction/input_step.h"
 #include "race.h"
 #include "render.h"
+#include "skin_presentation.h"
 
 #include <base/log.h>
 #include <base/math.h>
@@ -116,14 +117,6 @@
 
 namespace
 {
-	void NormalizeSixupSkinName(char *pSkinName, int SkinNameSize)
-	{
-		if(!CSkin::IsValidName(pSkinName))
-		{
-			str_copy(pSkinName, "default", SkinNameSize);
-		}
-	}
-
 	void LogSettingsLoadingPrewarmEvent(const IClient *pClient, const char *pEvent, int CompletedSteps, int MaxAttempts, int TeeWarmupEntries, int ConsecutiveNoProgressSteps, uint64_t UploadsCompleted, uint64_t LoadsCompleted, int MissingTextPlanItems, int TextPoolEntries, int PlanCollected, float ElapsedMs)
 	{
 		if(!g_Config.m_QmPerfEnabled)
@@ -5008,8 +5001,9 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	// 隐私替换依赖本地和好友身份，在构建皮肤前发布关系。
 	m_PlayerDirectory.PublishIdentities(m_Snap, m_aClients, *Friends(), *Foes(), g_Config.m_ClFriendsIgnoreClan != 0);
 
+	const SSkinFrame SkinFrame = CaptureSkinFrame();
 	for(CClientData &Client : m_aClients)
-		Client.UpdateSkinInfo();
+		Client.UpdateSkinInfo(SkinFrame);
 	LogSnapshotStage("snapshot_skins");
 
 	if(m_FastPractice.Enabled())
@@ -6535,6 +6529,7 @@ void CGameClient::CClientStats::Reset()
 
 CPlayerDirectory::SProfileFlags CGameClient::CClientData::DecodeProfile(const CNetObj_ClientInfo &Info, CPlayerDirectory::SProfileContext ProfileContext)
 {
+	m_SkinBinding.Invalidate();
 	const bool IsSixup = ProfileContext.m_SixupConnection >= 0;
 	CPlayerDirectory::SProfileFlags Flags;
 	char aName[MAX_NAME_LENGTH];
@@ -6574,162 +6569,115 @@ CPlayerDirectory::SProfileFlags CGameClient::CClientData::DecodeProfile(const CN
 	return Flags;
 }
 
-int CGameClient::CClientData::LocalSkinConfigIndex() const
+SSkinFrame CGameClient::CaptureSkinFrame() const
 {
-	if(m_pGameClient == nullptr)
-	{
-		return -1;
-	}
-	return ResolveLocalSkinConfigIndex(
-		m_pGameClient->m_pClient->State() == IClient::STATE_DEMOPLAYBACK,
-		m_ClientId,
-		m_pGameClient->m_aLocalIds[0],
-		m_pGameClient->m_aLocalIds[1]);
+	const auto State = Client()->State();
+	const bool Sixup = Client()->IsSixup();
+	const bool Online = State == IClient::STATE_ONLINE;
+	return {m_aLocalIds[0], m_aLocalIds[1], Online, State == IClient::STATE_DEMOPLAYBACK, Sixup,
+		Online && ShouldUseServerControlledLocalSkin(), IsTeamPlay(), Sixup && time_season() == ETimeSeason::XMAS, time_get_nanoseconds()};
 }
 
-void CGameClient::CClientData::BuildLocalSkinDescriptor(CSkinDescriptor &SkinDescriptor, int Dummy) const
+SSkinBinding CGameClient::CClientData::ResolveSkinBinding(const SSkinFrame &Frame) const
 {
-	if(Dummy < 0 || Dummy >= NUM_DUMMIES)
-	{
-		return;
-	}
-
-	CTranslationContext::CClientData &TranslatedClient = m_pGameClient->m_pClient->m_TranslationContext.m_aClients[ClientId()];
-	const bool UseServerControlledSkin =
-		m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE && m_pGameClient->ShouldUseServerControlledLocalSkin();
-	// 0.7 皮肤部件只有在 0.7 连接且服务器实际下发了部件时才可用；否则退回六部位皮肤。
-	const EServerSkinProtocol Protocol = ResolveServerSkinProtocol(
-		m_pGameClient->m_pClient->IsSixup(), UseServerControlledSkin, TranslatedClient.m_Active);
-	if(Protocol == EServerSkinProtocol::SEVEN)
-	{
-		SkinDescriptor.m_Flags |= CSkinDescriptor::FLAG_SEVEN;
-		for(int SkinDummy = 0; SkinDummy < NUM_DUMMIES; ++SkinDummy)
-		{
-			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-			{
-				str_copy(SkinDescriptor.m_aSixup[SkinDummy].m_aaSkinPartNames[Part], m_aSixup[Dummy].m_aaSkinPartNames[Part]);
-			}
-			SkinDescriptor.m_aSixup[SkinDummy].m_XmasHat = time_season() == ETimeSeason::XMAS;
-			SkinDescriptor.m_aSixup[SkinDummy].m_BotDecoration = (TranslatedClient.m_PlayerFlags7 & protocol7::PLAYERFLAG_BOT) != 0;
-		}
-	}
-	else if(Protocol == EServerSkinProtocol::SIX && m_Active)
-	{
-		SkinDescriptor.m_Flags |= CSkinDescriptor::FLAG_SIX;
-		str_copy(SkinDescriptor.m_aSkinName, UseServerControlledSkin ? m_aSkinName : (Dummy ? g_Config.m_ClDummySkin : g_Config.m_ClPlayerSkin));
-		NormalizeSixupSkinName(SkinDescriptor.m_aSkinName, sizeof(SkinDescriptor.m_aSkinName));
-	}
+	if(m_ClientId < 0 || m_ClientId >= MAX_CLIENTS)
+		return {};
+	if(!Frame.m_Sixup)
+		return Frame.Resolve(m_ClientId, m_Active, false, false, m_Team);
+	const auto &Translated = m_pGameClient->m_pClient->m_TranslationContext.m_aClients[m_ClientId];
+	const bool Bot = Translated.m_Active && (Translated.m_PlayerFlags7 & protocol7::PLAYERFLAG_BOT) != 0;
+	return Frame.Resolve(m_ClientId, m_Active, Translated.m_Active, Bot, m_Team);
 }
 
-void CGameClient::CClientData::UpdateSkinInfo()
+CGameClient::CClientData::SSixAppearance CGameClient::CClientData::SixAppearance(const SSkinBinding &Binding) const
 {
-	const CSkinDescriptor SkinDescriptor = ToSkinDescriptor();
-	if(SkinDescriptor.m_Flags == 0)
+	if(!Binding.m_LocalConfig)
+		return {m_aSkinName, m_UseCustomColor, m_ColorBody, m_ColorFeet};
+	if(Binding.m_LocalSlot == 1)
+		return {g_Config.m_ClDummySkin, g_Config.m_ClDummyUseCustomColor, static_cast<int>(g_Config.m_ClDummyColorBody), static_cast<int>(g_Config.m_ClDummyColorFeet)};
+	return {g_Config.m_ClPlayerSkin, g_Config.m_ClPlayerUseCustomColor, static_cast<int>(g_Config.m_ClPlayerColorBody), static_cast<int>(g_Config.m_ClPlayerColorFeet)};
+}
+
+CSkinDescriptor CGameClient::CClientData::ToSkinDescriptor() const
+{
+	const auto Binding = ResolveSkinBinding(m_pGameClient->CaptureSkinFrame());
+	return Binding.Describe(SixAppearance(Binding).m_pName, m_aSixup);
+}
+
+void CGameClient::CClientData::UpdateSkinInfo(const SSkinFrame &Frame)
+{
+	m_SkinTransition.Expire(Frame.m_Now, ConfigLimits::QmSkinChangeTransitionMs.m_Max);
+	const SSkinBinding Binding = ResolveSkinBinding(Frame);
+	if(Binding.m_Protocol == EServerSkinProtocol::NONE)
 	{
-		m_AppliedRemoteSixSkin = false;
+		m_SkinBinding.Invalidate();
 		return;
 	}
 
-	// 只复用已完整应用的远端 0.6 外观。本地配置、队伍色、隐私替换和过渡仍逐次处理。
-	const int LocalDummy = LocalSkinConfigIndex();
-	const bool DirectRemoteSkin = SkinDescriptor.m_Flags == CSkinDescriptor::FLAG_SIX && LocalDummy < 0 &&
-				      m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE && !m_pGameClient->IsTeamPlay() &&
-				      !m_pGameClient->ShouldHideStreamerSkin(m_ClientId);
-	const auto &Key = m_LastSkinTransitionKey;
-	if(DirectRemoteSkin && m_AppliedRemoteSixSkin && m_pSkinInfo && m_pSkinInfo->DescriptorRenderInfoReady() &&
-		m_pSkinInfo->SkinDescriptor() == SkinDescriptor && m_HasSkinTransitionKey && !m_SkinTransitionStart &&
-		Key.m_SkinDescriptor == SkinDescriptor && Key.m_SkinGeneration == m_RenderInfoSkinGeneration &&
-		Key.m_UseCustomColor == m_UseCustomColor && Key.m_ColorBody == m_ColorBody && Key.m_ColorFeet == m_ColorFeet)
-		return;
-
-	const auto &&ApplySkinProperties = [&]() {
-		const bool UseServerControlledSkin = LocalDummy >= 0 && m_pGameClient->ShouldUseServerControlledLocalSkin();
-		if(SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SIX)
-		{
-			if(UseServerControlledSkin)
-			{
-				m_pSkinInfo->TeeRenderInfo().ApplyColors(m_UseCustomColor, m_ColorBody, m_ColorFeet);
-			}
-			else if(LocalDummy >= 0)
-			{
-				m_pSkinInfo->TeeRenderInfo().ApplyColors(
-					LocalDummy ? g_Config.m_ClDummyUseCustomColor : g_Config.m_ClPlayerUseCustomColor,
-					LocalDummy ? g_Config.m_ClDummyColorBody : g_Config.m_ClPlayerColorBody,
-					LocalDummy ? g_Config.m_ClDummyColorFeet : g_Config.m_ClPlayerColorFeet);
-			}
-			else
-			{
-				m_pSkinInfo->TeeRenderInfo().ApplyColors(m_UseCustomColor, m_ColorBody, m_ColorFeet);
-			}
-		}
-		if(SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SEVEN)
-		{
-			for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
-			{
-				const CClientData::CSixup &SixupData = m_aSixup[Dummy];
-				CTeeRenderInfo::CSixup &SixupSkinInfo = m_pSkinInfo->TeeRenderInfo().m_aSixup[Dummy];
-				for(int Part = 0; Part < protocol7::NUM_SKINPARTS; Part++)
-				{
-					if(UseServerControlledSkin)
-					{
-						m_pGameClient->m_Skins7.ApplyColorTo(SixupSkinInfo, m_aSixup[LocalDummy].m_aUseCustomColors[Part], m_aSixup[LocalDummy].m_aSkinPartColors[Part], Part);
-					}
-					else if(LocalDummy >= 0)
-					{
-						m_pGameClient->m_Skins7.ApplyColorTo(SixupSkinInfo, *CSkins7::ms_apUCCVariables[LocalDummy][Part], *CSkins7::ms_apColorVariables[LocalDummy][Part], Part);
-					}
-					else
-					{
-						m_pGameClient->m_Skins7.ApplyColorTo(SixupSkinInfo, SixupData.m_aUseCustomColors[Part], SixupData.m_aSkinPartColors[Part], Part);
-					}
-				}
-				UpdateSkin7HatSprite(Dummy);
-				UpdateSkin7BotDecoration(Dummy);
-			}
-		}
-		m_pSkinInfo->TeeRenderInfo().m_Size = 64.0f;
-	};
-
-	if(m_pSkinInfo == nullptr)
+	const bool Hidden = m_pGameClient->ShouldHideStreamerSkin(m_ClientId);
+	const bool CancelTransition = m_SkinTransition.Blend().HasPrevious() && (!g_Config.m_QmSkinChangeTransition ||
+											g_Config.m_QmSkinChangeTransitionMs <= 0 || !m_pGameClient->ShouldRunSkinChangeTransition(m_ClientId));
+	const auto Six = SixAppearance(Binding);
+	if(!CancelTransition && m_SkinBinding.Reusable(Binding, Hidden))
 	{
-		CTeeRenderInfo TeeRenderInfo;
-		m_pSkinInfo = m_pGameClient->CreateManagedTeeRenderInfo(TeeRenderInfo, SkinDescriptor);
-		m_pSkinInfo->SetRefreshCallback([&]() { UpdateRenderInfo(); });
+		// 本地设置可由控制台直接改写。远端资料由快照解码或 0.7 消息主动失效。
+		const auto &Key = m_SkinTransition.Key();
+		if(!Binding.m_LocalConfig || (str_comp(Key.m_SkinDescriptor.m_aSkinName, Six.m_pName) == 0 &&
+						     Key.m_UseCustomColor == Six.m_Custom && Key.m_ColorBody == Six.m_Body && Key.m_ColorFeet == Six.m_Feet))
+			return;
 	}
-	else if(m_pSkinInfo->SkinDescriptor() != SkinDescriptor)
+
+	m_SkinBinding.Bind(Binding);
+	const CSkinDescriptor Descriptor = Binding.Describe(Six.m_pName, m_aSixup);
+	if(!m_pSkinInfo)
 	{
-		m_pSkinInfo->m_SkinDescriptor = SkinDescriptor;
-		m_pGameClient->m_ManagedTees.DescriptorChanged();
+		m_pSkinInfo = m_pGameClient->CreateManagedTeeRenderInfo(CTeeRenderInfo{}, Descriptor);
+		m_pSkinInfo->SetRefreshCallback([this]() { UpdateRenderInfo(); });
+		UpdateRenderInfo();
+	}
+	else if(m_pGameClient->m_ManagedTees.Rebind(*m_pSkinInfo, Descriptor))
+	{
+		// 贴图解析完统一经过刷新回调，杜绝同一角色先用旧配色提交一次、再提交新配色。
 		m_pGameClient->RefreshSkin(m_pSkinInfo);
 	}
-	ApplySkinProperties();
-	m_pSkinInfo->m_RefreshCallback();
-	m_AppliedRemoteSixSkin = DirectRemoteSkin && m_pSkinInfo->DescriptorRenderInfoReady();
+	else
+		UpdateRenderInfo();
+	m_SkinBinding.Applied(m_pSkinInfo->DescriptorRenderInfoReady(), Hidden);
+}
+
+void CGameClient::CClientData::ApplySkinPalette(CSkinTransitionKey &Key)
+{
+	const auto &Binding = m_SkinBinding.Bound();
+	auto &Info = m_pSkinInfo->TeeRenderInfo();
+	const auto Flags = m_pSkinInfo->SkinDescriptor().m_Flags;
+	if(Flags & CSkinDescriptor::FLAG_SIX)
+	{
+		const auto Six = SixAppearance(Binding);
+		Key.m_UseCustomColor = Six.m_Custom;
+		Key.m_ColorBody = Six.m_Body;
+		Key.m_ColorFeet = Six.m_Feet;
+		Info.ApplyColors(Six.m_Custom, Six.m_Body, Six.m_Feet);
+	}
+	if(Flags & CSkinDescriptor::FLAG_SEVEN)
+	{
+		for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
+		{
+			const auto &Source = m_aSixup[Binding.PartSlot(Slot)];
+			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
+			{
+				Key.m_aaSixupUseCustomColors[Slot][Part] = Source.m_aUseCustomColors[Part];
+				Key.m_aaSixupSkinPartColors[Slot][Part] = Source.m_aSkinPartColors[Part];
+				m_pGameClient->m_Skins7.ApplyColorTo(Info.m_aSixup[Slot], Source.m_aUseCustomColors[Part], Source.m_aSkinPartColors[Part], Part);
+			}
+			UpdateSkin7HatSprite(Slot);
+			UpdateSkin7BotDecoration(Slot);
+		}
+	}
+	Info.m_Size = 64.0f;
 }
 
 namespace
 {
-	void BuildDefaultSkinDescriptor(CSkinDescriptor &Out, unsigned SkinDescriptorFlags)
-	{
-		Out.Reset();
-		Out.m_Flags = SkinDescriptorFlags;
-		if(SkinDescriptorFlags & CSkinDescriptor::FLAG_SIX)
-			str_copy(Out.m_aSkinName, "default");
-		if(SkinDescriptorFlags & CSkinDescriptor::FLAG_SEVEN)
-		{
-			for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-			{
-				for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-				{
-					const char *pPartName = (Part == protocol7::SKINPART_MARKING || Part == protocol7::SKINPART_DECORATION) ? "" : "standard";
-					str_copy(Out.m_aSixup[Dummy].m_aaSkinPartNames[Part], pPartName);
-				}
-				Out.m_aSixup[Dummy].m_BotDecoration = false;
-				Out.m_aSixup[Dummy].m_XmasHat = false;
-			}
-		}
-	}
-
 	// 兜底皮肤：优先 "default"，其次沿用上游的占位皮肤（其贴图为空，会由渲染层的
 	// IsDrawableTexture 守卫跳过绘制），绝不留下一份「已 Reset 但被当作有效」的渲染信息。
 	bool ApplyDefaultSkin(CGameClient *pGameClient, CTeeRenderInfo &Info, unsigned SkinDescriptorFlags)
@@ -6737,7 +6685,6 @@ namespace
 		if(!pGameClient)
 			return false;
 
-		Info.Reset();
 		bool Ready = false;
 		if(SkinDescriptorFlags & CSkinDescriptor::FLAG_SIX)
 		{
@@ -6769,337 +6716,58 @@ namespace
 		return Ready;
 	}
 
-	void CopySkinColorsOnly(CTeeRenderInfo &Target, const CTeeRenderInfo &Source)
-	{
-		Target.m_CustomColoredSkin = Source.m_CustomColoredSkin;
-		Target.m_ColorBody = Source.m_ColorBody;
-		Target.m_ColorFeet = Source.m_ColorFeet;
-		for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-		{
-			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-			{
-				Target.m_aSixup[Dummy].m_aUseCustomColors[Part] = Source.m_aSixup[Dummy].m_aUseCustomColors[Part];
-				Target.m_aSixup[Dummy].m_aColors[Part] = Source.m_aSixup[Dummy].m_aColors[Part];
-			}
-		}
-	}
-
-	bool HasDrawableSevenSkin(const CTeeRenderInfo &Info)
-	{
-		return std::any_of(std::begin(Info.m_aSixup), std::end(Info.m_aSixup), [](const CTeeRenderInfo::CSixup &Sixup) {
-			return CTeeRenderInfo::IsDrawableTexture(Sixup.PartTexture(protocol7::SKINPART_BODY));
-		});
-	}
 }
 
 void CGameClient::CClientData::UpdateRenderInfo()
 {
-	// 异步贴图提交、隐私切换或失效修复都会单独调用此处，下次更新需重新应用配色。
-	m_AppliedRemoteSixSkin = false;
-	const CSkinDescriptor SkinDescriptor = ToSkinDescriptor();
-	CSkinDescriptor RenderSkinDescriptor = SkinDescriptor;
-	CTeeRenderInfo NewRenderInfo = m_pSkinInfo->TeeRenderInfo();
-	const bool DescriptorRenderInfoReady = m_pSkinInfo->DescriptorRenderInfoReady();
-	if(m_RenderInfoSkinDescriptor != SkinDescriptor && m_RenderInfoFallbackResidencyDescriptor != SkinDescriptor)
+	// 独立的设备、资源和隐私事件不能把过期的角色资料标记为已应用。
+	m_SkinBinding.Invalidate();
+	if(!m_pSkinInfo)
+		return;
+
+	CSkinTransitionKey Key;
+	ApplySkinPalette(Key);
+	const auto &Target = m_pSkinInfo->SkinDescriptor();
+	const bool Ready = m_pSkinInfo->DescriptorRenderInfoReady();
+	const bool Hidden = m_pGameClient->ShouldHideStreamerSkin(m_ClientId);
+	const bool PreviousAlive = !Ready && !m_RenderInfo.HasStaleTexture(m_pGameClient->Graphics());
+	const CSkinPresentation Presentation(Target, Ready, m_RenderInfo, PreviousAlive, Hidden, Hidden && m_pGameClient->ShouldBlockWarListPlayer(m_ClientId));
+	if(m_RenderInfoSkinDescriptor != Target && m_RenderInfoFallbackResidencyDescriptor != Target)
 		m_RenderInfoFallbackResidencyRequested = false;
-	const bool TargetUsesSevenSkin = (SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SEVEN) != 0;
-	const bool PreviousRenderInfoUsesSevenSkin = HasDrawableSevenSkin(m_RenderInfo);
-	const bool MayReusePreviousRenderInfo = TargetUsesSevenSkin || !PreviousRenderInfoUsesSevenSkin;
-	// 句柄「看起来有效」不等于纹理还在：设备重建、槽位释放、皮肤贴图被卸载之后，
-	// 继续复用旧渲染信息就会把 Tee 画成没有贴图的实心白块。失效时改走下面的 default 皮肤回退。
-	const bool PreviousRenderInfoAlive = !DescriptorRenderInfoReady && !m_RenderInfo.HasStaleTexture(m_pGameClient != nullptr ? m_pGameClient->Graphics() : nullptr);
-	if(!DescriptorRenderInfoReady && MayReusePreviousRenderInfo && PreviousRenderInfoAlive && m_RenderInfo.Valid())
+	if(Presentation.RetainsPrevious() && !m_RenderInfoFallbackResidencyRequested && m_RenderInfoSkinDescriptor.m_aSkinName[0] != '\0')
 	{
-		if(!m_RenderInfoFallbackResidencyRequested && m_RenderInfoSkinDescriptor.m_aSkinName[0] != '\0')
-		{
-			m_pGameClient->m_Skins.FindContainerOrNullptr(m_RenderInfoSkinDescriptor.m_aSkinName);
-			m_RenderInfoFallbackResidencyRequested = true;
-			m_RenderInfoFallbackResidencyDescriptor = SkinDescriptor;
-		}
-		const CTeeRenderInfo SkinProperties = NewRenderInfo;
-		NewRenderInfo = m_RenderInfo;
-		CopySkinColorsOnly(NewRenderInfo, SkinProperties);
-		RenderSkinDescriptor = m_RenderInfoSkinDescriptor;
+		m_pGameClient->m_Skins.FindContainerOrNullptr(m_RenderInfoSkinDescriptor.m_aSkinName);
+		m_RenderInfoFallbackResidencyRequested = true;
+		m_RenderInfoFallbackResidencyDescriptor = Target;
 	}
-	else if(!DescriptorRenderInfoReady)
-	{
-		const float OriginalSize = NewRenderInfo.m_Size;
-		const CTeeRenderInfo PreviousRenderInfo = m_RenderInfo;
-		BuildDefaultSkinDescriptor(RenderSkinDescriptor, SkinDescriptor.m_Flags);
-		if(!ApplyDefaultSkin(m_pGameClient, NewRenderInfo, SkinDescriptor.m_Flags))
-		{
-			// 默认皮肤也不可绘制（贴图被卸载或异步任务尚未提交）。此时不能保留一份
-			// 无有效贴图的渲染信息，否则渲染层会把无效句柄当作纹理绘制成白色方块。
-			// 优先沿用上一帧可绘制且句柄仍存活的渲染信息；否则彻底清空，让渲染层跳过绘制。
-			if(PreviousRenderInfo.Valid() && PreviousRenderInfoAlive)
-			{
-				const CTeeRenderInfo SkinProperties = NewRenderInfo;
-				NewRenderInfo = PreviousRenderInfo;
-				CopySkinColorsOnly(NewRenderInfo, SkinProperties);
-			}
-			else
-			{
-				NewRenderInfo.Reset();
-			}
-		}
-		NewRenderInfo.m_Size = OriginalSize;
-	}
+	Presentation.SelectDescriptor(Key.m_SkinDescriptor, Target, m_RenderInfoSkinDescriptor);
+	auto NewRenderInfo = Presentation.Compose(m_pSkinInfo->TeeRenderInfo(), m_RenderInfo, m_pGameClient->IsTeamPlay(), m_Team,
+		[&](CTeeRenderInfo &Default) { return ApplyDefaultSkin(m_pGameClient, Default, Target.m_Flags); });
 
-	// force team colors
-	if(m_pGameClient->IsTeamPlay())
-	{
-		NewRenderInfo.m_CustomColoredSkin = true;
-		for(auto &Sixup : NewRenderInfo.m_aSixup)
-		{
-			std::fill(std::begin(Sixup.m_aUseCustomColors), std::end(Sixup.m_aUseCustomColors), true);
-		}
-
-		if(m_Team >= TEAM_RED && m_Team <= TEAM_BLUE)
-		{
-			const int aTeamColors[2] = {65461, 10223541};
-			NewRenderInfo.m_ColorBody = color_cast<ColorRGBA>(ColorHSLA(aTeamColors[m_Team]));
-			NewRenderInfo.m_ColorFeet = color_cast<ColorRGBA>(ColorHSLA(aTeamColors[m_Team]));
-
-			// 0.7
-			for(auto &Sixup : NewRenderInfo.m_aSixup)
-			{
-				const ColorRGBA aTeamColorsSixup[2] = {
-					ColorRGBA(0.753f, 0.318f, 0.318f, 1.0f),
-					ColorRGBA(0.318f, 0.471f, 0.753f, 1.0f)};
-				const ColorRGBA aMarkingColorsSixup[2] = {
-					ColorRGBA(0.824f, 0.345f, 0.345f, 1.0f),
-					ColorRGBA(0.345f, 0.514f, 0.824f, 1.0f)};
-				float MarkingAlpha = Sixup.m_aColors[protocol7::SKINPART_MARKING].a;
-				for(auto &Color : Sixup.m_aColors)
-				{
-					Color = aTeamColorsSixup[m_Team];
-				}
-				if(MarkingAlpha > 0.1f)
-				{
-					Sixup.m_aColors[protocol7::SKINPART_MARKING] = aMarkingColorsSixup[m_Team];
-				}
-			}
-		}
-		else
-		{
-			NewRenderInfo.m_ColorBody = color_cast<ColorRGBA>(ColorHSLA(12829350));
-			NewRenderInfo.m_ColorFeet = color_cast<ColorRGBA>(ColorHSLA(12829350));
-			for(auto &Sixup : NewRenderInfo.m_aSixup)
-			{
-				for(auto &Color : Sixup.m_aColors)
-				{
-					Color = color_cast<ColorRGBA>(ColorHSLA(12829350));
-				}
-			}
-		}
-	}
-
-	if(m_pGameClient != nullptr && m_pGameClient->ShouldHideStreamerSkin(m_ClientId))
-	{
-		CTeeRenderInfo OriginalInfo = NewRenderInfo;
-		const float OriginalSize = NewRenderInfo.m_Size;
-		const bool KeepTeamColors = m_pGameClient->IsTeamPlay();
-
-		if(!ApplyDefaultSkin(m_pGameClient, NewRenderInfo, SkinDescriptor.m_Flags))
-		{
-			// 完全屏蔽时不能回退原皮肤；其他情况沿用已有的资源缺失回退。
-			if(OriginalInfo.Valid() && !m_pGameClient->ShouldBlockWarListPlayer(m_ClientId))
-			{
-				const CTeeRenderInfo SkinProperties = NewRenderInfo;
-				NewRenderInfo = OriginalInfo;
-				CopySkinColorsOnly(NewRenderInfo, SkinProperties);
-			}
-			else
-			{
-				NewRenderInfo.Reset();
-			}
-		}
-		NewRenderInfo.m_Size = OriginalSize;
-
-		if(KeepTeamColors)
-		{
-			NewRenderInfo.m_CustomColoredSkin = true;
-			NewRenderInfo.m_ColorBody = OriginalInfo.m_ColorBody;
-			NewRenderInfo.m_ColorFeet = OriginalInfo.m_ColorFeet;
-			for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-			{
-				for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-				{
-					NewRenderInfo.m_aSixup[Dummy].m_aUseCustomColors[Part] = OriginalInfo.m_aSixup[Dummy].m_aUseCustomColors[Part];
-					NewRenderInfo.m_aSixup[Dummy].m_aColors[Part] = OriginalInfo.m_aSixup[Dummy].m_aColors[Part];
-				}
-			}
-		}
-	}
-
-	// 异步资源尚未提交时，继续使用上一份资源身份；否则会在空白窗口期间提前播放切换动画。
-	if(!DescriptorRenderInfoReady && !TargetUsesSevenSkin && PreviousRenderInfoUsesSevenSkin)
-	{
-		m_SkinTransitionPreviousRenderInfo.Reset();
-		m_SkinTransitionStart.reset();
-	}
-	const auto SameTexture = [](const IGraphics::CTextureHandle &Left, const IGraphics::CTextureHandle &Right) {
-		return Left.Id() == Right.Id() && Left.Generation() == Right.Generation();
-	};
-	const auto SameSkinTextures = [&SameTexture](const CSkin::CSkinTextures &Left, const CSkin::CSkinTextures &Right) {
-		return SameTexture(Left.m_Body, Right.m_Body) && SameTexture(Left.m_BodyOutline, Right.m_BodyOutline) &&
-		       SameTexture(Left.m_Feet, Right.m_Feet) && SameTexture(Left.m_FeetOutline, Right.m_FeetOutline) &&
-		       SameTexture(Left.m_Hands, Right.m_Hands) && SameTexture(Left.m_HandsOutline, Right.m_HandsOutline) &&
-		       std::equal(std::begin(Left.m_aEyes), std::end(Left.m_aEyes), std::begin(Right.m_aEyes), [&SameTexture](const auto &A, const auto &B) { return SameTexture(A, B); });
-	};
-	bool ResourceChanged = !SameSkinTextures(m_RenderInfo.m_OriginalRenderSkin, NewRenderInfo.m_OriginalRenderSkin) ||
-			       !SameSkinTextures(m_RenderInfo.m_ColorableRenderSkin, NewRenderInfo.m_ColorableRenderSkin);
-	bool DecorationChanged = false;
-	for(int Dummy = 0; Dummy < NUM_DUMMIES && !ResourceChanged; ++Dummy)
-	{
-		// 装饰贴图参与失效检查，沿用原有的换肤动画判定。
-		DecorationChanged |= !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_HatTexture, NewRenderInfo.m_aSixup[Dummy].m_HatTexture) ||
-				     !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_BotTexture, NewRenderInfo.m_aSixup[Dummy].m_BotTexture);
-		for(int Part = 0; Part < protocol7::NUM_SKINPARTS && !ResourceChanged; ++Part)
-		{
-			ResourceChanged = !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_aOriginalTextures[Part], NewRenderInfo.m_aSixup[Dummy].m_aOriginalTextures[Part]) ||
-					  !SameTexture(m_RenderInfo.m_aSixup[Dummy].m_aColorableTextures[Part], NewRenderInfo.m_aSixup[Dummy].m_aColorableTextures[Part]);
-		}
-	}
-	if(DescriptorRenderInfoReady && (m_RenderInfoSkinDescriptor != SkinDescriptor || ResourceChanged))
+	const auto Changes = SSkinTextureChanges::Compare(m_RenderInfo, NewRenderInfo);
+	if(Ready && (m_RenderInfoSkinDescriptor != Target || Changes.m_Resource))
 		++m_RenderInfoSkinGeneration;
-	UpdateSkinChangeTransition(NewRenderInfo, RenderSkinDescriptor);
-	m_RenderInfo = NewRenderInfo;
-	if(ResourceChanged || DecorationChanged || !DescriptorRenderInfoReady)
+	Key.m_SkinGeneration = m_RenderInfoSkinGeneration;
+	const int Duration = !Presentation.DiscardTransition() && g_Config.m_QmSkinChangeTransition &&
+					     m_pGameClient->ShouldRunSkinChangeTransition(m_ClientId) ?
+				     g_Config.m_QmSkinChangeTransitionMs :
+				     0;
+	m_SkinTransition.Publish(m_RenderInfo, NewRenderInfo, Key, Ready, m_pGameClient->IsTeamPlay(), Duration,
+		Duration > 0 ? time_get_nanoseconds() : std::chrono::nanoseconds{});
+	m_RenderInfo = std::move(NewRenderInfo);
+	if(Changes.m_Resource || Changes.m_Decoration || !Ready)
 		m_pGameClient->m_TeeTextureValidation.Invalidate();
-	m_RenderInfoSkinDescriptor = DescriptorRenderInfoReady ? SkinDescriptor : m_RenderInfoSkinDescriptor;
-	if(DescriptorRenderInfoReady)
+	if(Ready)
 	{
+		m_RenderInfoSkinDescriptor = Target;
 		m_RenderInfoFallbackResidencyRequested = false;
 		m_RenderInfoFallbackResidencyDescriptor = {};
 	}
 }
 
-void CGameClient::CClientData::UpdateSkinChangeTransition(const CTeeRenderInfo &NewRenderInfo, const CSkinDescriptor &SkinDescriptor)
+SSkinBlendSample CGameClient::CClientData::SkinBlend(std::chrono::nanoseconds Now) const
 {
-	CSkinTransitionKey Key;
-	Key.m_SkinDescriptor = SkinDescriptor;
-	Key.m_SkinGeneration = m_RenderInfoSkinGeneration;
-	const int LocalDummy = LocalSkinConfigIndex();
-	const bool UseServerControlledSkin = LocalDummy >= 0 && m_pGameClient->ShouldUseServerControlledLocalSkin();
-	Key.m_UseCustomColor = UseServerControlledSkin ? m_UseCustomColor : (LocalDummy >= 0 ? (LocalDummy ? g_Config.m_ClDummyUseCustomColor : g_Config.m_ClPlayerUseCustomColor) : m_UseCustomColor);
-	Key.m_ColorBody = UseServerControlledSkin ? m_ColorBody : (LocalDummy >= 0 ? (LocalDummy ? g_Config.m_ClDummyColorBody : g_Config.m_ClPlayerColorBody) : m_ColorBody);
-	Key.m_ColorFeet = UseServerControlledSkin ? m_ColorFeet : (LocalDummy >= 0 ? (LocalDummy ? g_Config.m_ClDummyColorFeet : g_Config.m_ClPlayerColorFeet) : m_ColorFeet);
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
-	{
-		for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-		{
-			if(UseServerControlledSkin)
-			{
-				Key.m_aaSixupUseCustomColors[Dummy][Part] = m_aSixup[LocalDummy].m_aUseCustomColors[Part];
-				Key.m_aaSixupSkinPartColors[Dummy][Part] = m_aSixup[LocalDummy].m_aSkinPartColors[Part];
-			}
-			else if(LocalDummy >= 0)
-			{
-				Key.m_aaSixupUseCustomColors[Dummy][Part] = *CSkins7::ms_apUCCVariables[LocalDummy][Part];
-				Key.m_aaSixupSkinPartColors[Dummy][Part] = *CSkins7::ms_apColorVariables[LocalDummy][Part];
-			}
-			else
-			{
-				Key.m_aaSixupUseCustomColors[Dummy][Part] = m_aSixup[Dummy].m_aUseCustomColors[Part];
-				Key.m_aaSixupSkinPartColors[Dummy][Part] = m_aSixup[Dummy].m_aSkinPartColors[Part];
-			}
-		}
-	}
-	if(m_pGameClient != nullptr && m_pGameClient->ShouldHideStreamerSkin(m_ClientId))
-	{
-		m_LastSkinTransitionKey = Key;
-		m_HasSkinTransitionKey = true;
-		m_SkinTransitionPreviousRenderInfo.Reset();
-		m_SkinTransitionStart.reset();
-		return;
-	}
-
-	const bool HidesPreviousSevenSkin =
-		(SkinDescriptor.m_Flags & CSkinDescriptor::FLAG_SEVEN) == 0 && HasDrawableSevenSkin(m_RenderInfo);
-	if(HidesPreviousSevenSkin)
-	{
-		m_LastSkinTransitionKey = Key;
-		m_HasSkinTransitionKey = true;
-		m_SkinTransitionPreviousRenderInfo.Reset();
-		m_SkinTransitionStart.reset();
-		return;
-	}
-
-	const bool IsTransitionClient = m_pGameClient != nullptr && m_pGameClient->ShouldRunSkinChangeTransition(m_ClientId);
-	if(!IsTransitionClient)
-	{
-		m_LastSkinTransitionKey = Key;
-		m_HasSkinTransitionKey = true;
-		m_SkinTransitionPreviousRenderInfo.Reset();
-		m_SkinTransitionStart.reset();
-		return;
-	}
-
-	if(!g_Config.m_QmSkinChangeTransition || g_Config.m_QmSkinChangeTransitionMs <= 0)
-	{
-		m_LastSkinTransitionKey = Key;
-		m_HasSkinTransitionKey = true;
-		m_SkinTransitionPreviousRenderInfo.Reset();
-		m_SkinTransitionStart.reset();
-		return;
-	}
-
-	// 等待贴图期间保留已提交的外观键；回退皮肤和新配色不会提前开始过渡。
-	if(m_HasSkinTransitionKey && !m_pSkinInfo->DescriptorRenderInfoReady())
-		return;
-
-	if(m_HasSkinTransitionKey && m_LastSkinTransitionKey == Key)
-		return;
-
-	const bool SkinChanged = m_LastSkinTransitionKey.m_SkinDescriptor != Key.m_SkinDescriptor;
-	const bool ResourcesChanged = m_LastSkinTransitionKey.m_SkinGeneration != Key.m_SkinGeneration;
-	// 这里只比较配置和快照。彩虹与色相循环在渲染副本上应用。
-	const bool ColorsChanged = !SkinChanged && !m_pGameClient->IsTeamPlay() && !m_LastSkinTransitionKey.HasSameColors(Key);
-	const std::chrono::nanoseconds Now = time_get_nanoseconds();
-	const bool TransitionActive = m_SkinTransitionStart.has_value() &&
-				      m_SkinTransitionPreviousRenderInfo.Valid() &&
-				      SkinChangeTransitionProgress(Now) < 1.0f;
-	const ESkinChangeTransitionAction Action = ResolveSkinChangeTransitionAction(
-		m_HasSkinTransitionKey, SkinChanged, SkinChanged || ColorsChanged || ResourcesChanged, ColorsChanged, TransitionActive);
-	if(Action == ESkinChangeTransitionAction::START && m_RenderInfo.Valid() && NewRenderInfo.Valid())
-	{
-		m_SkinTransitionPreviousRenderInfo = TransitionActive ? m_SkinTransitionPreviousRenderInfo : m_RenderInfo;
-		m_SkinTransitionStart = Now;
-	}
-	else if(Action != ESkinChangeTransitionAction::KEEP)
-	{
-		m_SkinTransitionPreviousRenderInfo.Reset();
-		m_SkinTransitionStart.reset();
-	}
-
-	m_LastSkinTransitionKey = Key;
-	m_HasSkinTransitionKey = true;
-}
-
-float CGameClient::CClientData::SkinChangeTransitionProgress(std::chrono::nanoseconds Now) const
-{
-	if(!m_SkinTransitionStart.has_value())
-	{
-		return 1.0f;
-	}
-
-	const float ElapsedSeconds = std::chrono::duration<float>(Now - m_SkinTransitionStart.value()).count();
-	if(!g_Config.m_QmSkinChangeTransition)
-	{
-		return 1.0f;
-	}
-	return ResolveSkinChangeTransitionProgress(ElapsedSeconds, g_Config.m_QmSkinChangeTransitionMs);
-}
-
-const CTeeRenderInfo *CGameClient::CClientData::SkinChangePreviousRenderInfo(std::chrono::nanoseconds Now) const
-{
-	if(!g_Config.m_QmSkinChangeTransition || g_Config.m_QmSkinChangeTransitionMs <= 0 || !m_SkinTransitionStart.has_value() || SkinChangeTransitionProgress(Now) >= 1.0f || !m_SkinTransitionPreviousRenderInfo.Valid())
-	{
-		return nullptr;
-	}
-
-	return &m_SkinTransitionPreviousRenderInfo;
+	return m_SkinTransition.Blend().Sample(Now, g_Config.m_QmSkinChangeTransition ? g_Config.m_QmSkinChangeTransitionMs : 0);
 }
 
 void CGameClient::CClientData::Reset(CPositionTrack &Track)
@@ -7155,10 +6823,8 @@ void CGameClient::CClientData::Reset(CPositionTrack &Track)
 		m_pSkinInfo = nullptr;
 	}
 	m_RenderInfo.Reset();
-	m_SkinTransitionPreviousRenderInfo.Reset();
-	m_SkinTransitionStart.reset();
-	m_HasSkinTransitionKey = false;
-	m_AppliedRemoteSixSkin = false;
+	m_SkinTransition = {};
+	m_SkinBinding = {};
 
 	m_Angle = 0.0f;
 	m_Active = false;
@@ -7185,52 +6851,6 @@ void CGameClient::CClientData::Reset(CPositionTrack &Track)
 		Info.Reset();
 }
 
-CSkinDescriptor CGameClient::CClientData::ToSkinDescriptor() const
-{
-	CSkinDescriptor SkinDescriptor;
-
-	const int ClientId = this->ClientId();
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return SkinDescriptor;
-
-	CTranslationContext::CClientData &TranslatedClient = m_pGameClient->m_pClient->m_TranslationContext.m_aClients[ClientId];
-	const int LocalDummy = LocalSkinConfigIndex();
-	if(LocalDummy >= 0)
-	{
-		BuildLocalSkinDescriptor(SkinDescriptor, LocalDummy);
-		return SkinDescriptor;
-	}
-
-	const bool Sixup = m_pGameClient->m_pClient->IsSixup();
-	// 0.6 远端玩家始终使用快照皮肤，无需查询本地皮肤的服务器策略。
-	const bool UseServerControlledSkin =
-		Sixup && m_pGameClient->m_pClient->State() == IClient::STATE_ONLINE && m_pGameClient->ShouldUseServerControlledLocalSkin();
-	// 与 BuildLocalSkinDescriptor 同源：协议版本决定可用皮肤部件族，白名单只决定是否采用服务器皮肤。
-	const EServerSkinProtocol Protocol = ResolveServerSkinProtocol(
-		Sixup, UseServerControlledSkin, TranslatedClient.m_Active);
-	if(Protocol == EServerSkinProtocol::SEVEN)
-	{
-		SkinDescriptor.m_Flags |= CSkinDescriptor::FLAG_SEVEN;
-		for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
-		{
-			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; Part++)
-			{
-				str_copy(SkinDescriptor.m_aSixup[Dummy].m_aaSkinPartNames[Part], m_aSixup[Dummy].m_aaSkinPartNames[Part]);
-			}
-			SkinDescriptor.m_aSixup[Dummy].m_XmasHat = time_season() == ETimeSeason::XMAS;
-			SkinDescriptor.m_aSixup[Dummy].m_BotDecoration = (TranslatedClient.m_PlayerFlags7 & protocol7::PLAYERFLAG_BOT) != 0;
-		}
-	}
-	else if(Protocol == EServerSkinProtocol::SIX && m_Active)
-	{
-		SkinDescriptor.m_Flags |= CSkinDescriptor::FLAG_SIX;
-		str_copy(SkinDescriptor.m_aSkinName, m_aSkinName);
-		NormalizeSixupSkinName(SkinDescriptor.m_aSkinName, sizeof(SkinDescriptor.m_aSkinName));
-	}
-
-	return SkinDescriptor;
-}
-
 void CGameClient::UpdateLocalSkinInfo(int Dummy)
 {
 	if(Dummy < 0 || Dummy >= NUM_DUMMIES)
@@ -7244,17 +6864,7 @@ void CGameClient::UpdateLocalSkinInfo(int Dummy)
 		return;
 	}
 
-	m_aClients[ClientId].UpdateSkinInfo();
-}
-
-void CGameClient::CClientData::CSixup::Reset()
-{
-	for(int i = 0; i < protocol7::NUM_SKINPARTS; ++i)
-	{
-		m_aaSkinPartNames[i][0] = '\0';
-		m_aUseCustomColors[i] = 0;
-		m_aSkinPartColors[i] = 0;
-	}
+	m_aClients[ClientId].UpdateSkinInfo(CaptureSkinFrame());
 }
 
 void CGameClient::SendSwitchTeam(int Team)
@@ -8239,7 +7849,7 @@ void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
 void CGameClient::UpdateRenderedCharacters()
 {
 	const auto Ghosts = PlayerGhostSettings();
-	m_Scene.BeginFrame(m_SpectatorInterpolation.Revision());
+	m_Scene.BeginFrame(m_SpectatorInterpolation.Revision(), time_get_nanoseconds());
 	m_HookCollCandidates.Reset();
 	const bool Practice = m_FastPractice.Enabled();
 	const bool Predicting = Predict();
@@ -8785,24 +8395,23 @@ void CGameClient::RefreshSkin(const std::shared_ptr<CManagedTeeRenderInfo> &pMan
 			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; Part++)
 			{
 				m_Skins7.FindSkinPart(Part, SkinDescriptor.m_aSixup[Dummy].m_aaSkinPartNames[Part], true)->ApplyTo(TeeInfo.m_aSixup[Dummy]);
+			}
+			if(SkinDescriptor.m_aSixup[Dummy].m_XmasHat)
+			{
+				TeeInfo.m_aSixup[Dummy].m_HatTexture = m_Skins7.XmasHatTexture();
+			}
+			else
+			{
+				TeeInfo.m_aSixup[Dummy].m_HatTexture.Invalidate();
+			}
 
-				if(SkinDescriptor.m_aSixup[Dummy].m_XmasHat)
-				{
-					TeeInfo.m_aSixup[Dummy].m_HatTexture = m_Skins7.XmasHatTexture();
-				}
-				else
-				{
-					TeeInfo.m_aSixup[Dummy].m_HatTexture.Invalidate();
-				}
-
-				if(SkinDescriptor.m_aSixup[Dummy].m_BotDecoration)
-				{
-					TeeInfo.m_aSixup[Dummy].m_BotTexture = m_Skins7.BotDecorationTexture();
-				}
-				else
-				{
-					TeeInfo.m_aSixup[Dummy].m_BotTexture.Invalidate();
-				}
+			if(SkinDescriptor.m_aSixup[Dummy].m_BotDecoration)
+			{
+				TeeInfo.m_aSixup[Dummy].m_BotTexture = m_Skins7.BotDecorationTexture();
+			}
+			else
+			{
+				TeeInfo.m_aSixup[Dummy].m_BotTexture.Invalidate();
 			}
 		}
 		SevenReady = TeeInfo.SevenDescriptorReady();
@@ -8909,6 +8518,9 @@ void CGameClient::RepairStaleTeeRenderInfos()
 	{
 		if(!ClientData.m_Active || ClientData.m_pSkinInfo == nullptr)
 			continue;
+		const auto *pPrevious = ClientData.m_SkinTransition.Blend().Previous();
+		if(pPrevious && pPrevious->HasStaleTexture(pGraphics))
+			ClientData.m_SkinTransition.Cancel();
 		if(!ClientData.m_RenderInfo.HasStaleTexture(pGraphics))
 			continue;
 		if(ClientData.m_pSkinInfo->m_StaleRepairAttempts < 3)
@@ -8924,11 +8536,7 @@ void CGameClient::RepairStaleTeeRenderInfos()
 
 void CGameClient::CollectManagedTeeRenderInfos(const std::function<void(const char *pSkinName)> &ActiveSkinAcceptor)
 {
-	m_ManagedTees.Visit([&](const auto &pInfo) {
-		const auto &Descriptor = pInfo->SkinDescriptor();
-		if((Descriptor.m_Flags & CSkinDescriptor::FLAG_SIX) && CSkin::IsValidName(Descriptor.m_aSkinName))
-			ActiveSkinAcceptor(Descriptor.m_aSkinName);
-	});
+	m_ManagedTees.VisitUsedNames(ActiveSkinAcceptor);
 	for(const CClientData &ClientData : m_aClients)
 	{
 		if(CSkin::IsValidName(ClientData.m_RenderInfoSkinDescriptor.m_aSkinName))
