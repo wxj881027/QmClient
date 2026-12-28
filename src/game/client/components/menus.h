@@ -1678,8 +1678,6 @@ protected:
 	bool m_BrowserRefreshPendingForce = false;
 	// 浏览器换页时结束旧表头的拖拽或列宽调整。
 	int m_BrowserPageChangeSeq = 0;
-	// 社区过滤卡只折叠列表内容，不丢筛选状态；标题与折叠按钮始终可见。
-	bool m_CommunitiesFilterCollapsed = false;
 	bool m_BrowserColumnResizeCursor = false;
 	// 设置分类切换时递增；主题列表/语言列表比对序号重启入场动画，
 	// 机制与浏览器列表同款（间隙启发在设置页同样不可靠）。

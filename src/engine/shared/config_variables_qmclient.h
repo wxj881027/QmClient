@@ -118,6 +118,8 @@ MACRO_CONFIG_INT(QmCardLayoutVersion, qm_card_layout_version, 0, 0, 14, CFGFLAG_
 MACRO_CONFIG_STR(QmSettingsCardOrder, qm_settings_card_order, 2048, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tclient settings card ordering (format: id:col:order; semicolon-separated)")
 // 服务器浏览器地图预览：「只看实体层」开关原来只存在弹窗上下文里，关掉弹窗就丢，改为落配置。
 MACRO_CONFIG_INT(QmMapPreviewEntityOnly, qm_map_preview_entity_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map preview shows the entity layer only (hides textures)")
+// 服务器浏览器「社区」过滤卡的折叠状态：跨会话保留，避免每次打开都被展开占高度。
+MACRO_CONFIG_INT(QmBrowserCommunitiesCollapsed, qm_browser_communities_collapsed, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collapse the server browser communities filter card")
 // 服务器信息页的「暴露 IP」：引擎的 CFavorites::Add() 对新收藏项写死 m_AllowPing = false，
 // Remove() 又会整条删掉记录，所以「取消收藏 → 再收藏」必然回到不暴露。这里记住用户最近
 // 一次的选择，作为新建收藏项的默认暴露策略（0 = 不暴露）；只在交互趟读写。

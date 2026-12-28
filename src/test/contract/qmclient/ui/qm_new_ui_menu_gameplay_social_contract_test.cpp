@@ -58,7 +58,7 @@ TEST(QmNewUiMenuGameplaySocialContract, CommunitiesFilterCollapsesFromTitleButto
 	const std::string RenderBrowser = FunctionBody(Source, "void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)");
 
 	EXPECT_NE(RenderCommunities.find("RenderSettingsCardCollapseButton(CollapseCtx"), std::string::npos);
-	EXPECT_NE(RenderCommunities.find("m_CommunitiesFilterCollapsed = !m_CommunitiesFilterCollapsed;"), std::string::npos);
+	EXPECT_NE(RenderCommunities.find("g_Config.m_QmBrowserCommunitiesCollapsed = CollapsedTarget ? 0 : 1;"), std::string::npos);
 	EXPECT_NE(RenderCommunities.find("if(!BodyVisible)\n\t\treturn;"), std::string::npos);
 	EXPECT_NE(RenderCommunities.find("Ui()->ClipEnable(&VisibleBody);"), std::string::npos);
 	EXPECT_NE(RenderBrowser.find("ServerBrowserCommunitiesFilterHeight(CommunitiesExpandT)"), std::string::npos);

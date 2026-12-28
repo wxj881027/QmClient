@@ -2715,7 +2715,7 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float Expa
 {
 	CUIRect Tab;
 	View.HSplitTop(ui_token::server_browser::COMMUNITY_FILTER_TITLE_HEIGHT, &Tab, &View);
-	const bool CollapsedTarget = m_CommunitiesFilterCollapsed;
+	const bool CollapsedTarget = g_Config.m_QmBrowserCommunitiesCollapsed != 0;
 	const bool BodyVisible = ExpandT > 0.001f;
 	// 社区卡片是工具箱面板内部的顶层卡片，圆角必须与面板自身（radius::CARD）
 	// 一致，否则外缘大圆角里会套一圈明显更方的小圆角。
@@ -2730,7 +2730,7 @@ void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float Expa
 	CollapseCtx.m_pTooltips = &GameClient()->m_Tooltips;
 	RenderSettingsCardCollapseButton(CollapseCtx, CollapseButton, CollapsedTarget, 1.0f, &s_CommunityCollapseButton);
 	if(Ui()->DoButtonLogic(&s_CommunityCollapseButton, 0, &CollapseButton, BUTTONFLAG_LEFT))
-		m_CommunitiesFilterCollapsed = !m_CommunitiesFilterCollapsed;
+		g_Config.m_QmBrowserCommunitiesCollapsed = CollapsedTarget ? 0 : 1;
 
 	if(!BodyVisible)
 		return;
@@ -6160,7 +6160,7 @@ void CMenus::RenderServerbrowser(CUIRect MainView, bool DrawBackground)
 	static SLocalEasedProgress s_CommunitiesFilterExpand;
 	const int64_t CommunitiesNow = time_get();
 	const int64_t CommunitiesFreq = std::max<int64_t>(1, time_freq());
-	const float CommunitiesExpandTarget = m_CommunitiesFilterCollapsed ? 0.0f : 1.0f;
+	const float CommunitiesExpandTarget = g_Config.m_QmBrowserCommunitiesCollapsed != 0 ? 0.0f : 1.0f;
 	if(LocalEasedProgressShouldRetarget(!Ui()->RenderOnly(), s_CommunitiesFilterExpand.m_To, CommunitiesExpandTarget))
 		s_CommunitiesFilterExpand.Retarget(CommunitiesExpandTarget, CommunitiesNow, CommunitiesFreq);
 	const bool CommunitiesExpandMotion = g_Config.m_QmUiMotionLevel > 0 && !Ui()->MeasurementOnly();
