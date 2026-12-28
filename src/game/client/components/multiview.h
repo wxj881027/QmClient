@@ -8,6 +8,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/spectator_selection.h>
 
 class CMultiView : public CComponent
 {
@@ -27,10 +28,10 @@ public:
 	bool ShowHud() const { return m_ShowHud; }
 	int Team() const { return m_Team; }
 
-	bool IsViewed(int ClientId) const { return ClientId >= 0 && ClientId < MAX_CLIENTS && m_aViewedClients[ClientId].m_IsViewed; }
-	void ViewPlayer(int ClientId);
-	void ToggleView(int ClientId);
-	void ClearViews();
+	bool IsViewed(int ClientId) const { return m_Targets.Contains(ClientId); }
+	void ViewPlayer(int ClientId) { m_Targets.Set(ClientId, true); }
+	void ToggleView(int ClientId) { m_Targets.Set(ClientId, !IsViewed(ClientId)); }
+	void ClearViews() { m_Targets.ClearViews(); }
 
 	float PersonalZoom() const { return m_PersonalZoom; }
 	void AddPersonalZoom(float Amount) { m_PersonalZoom += Amount; }
@@ -39,14 +40,12 @@ public:
 	// Full reset, restoring the camera zoom as well.
 	void Reset();
 	// may return SPEC_FREEVIEW
-	int FindFirstViewed() const;
-	void ClearView(int ClientId);
+	int FindFirstViewed() const { return m_Targets.First(); }
+	void ClearView(int ClientId) { m_Targets.Reset(ClientId); }
 
 private:
 	void OnKillMessage(const CNetMsg_Sv_KillMsg *pKillMessage);
-	bool IsAnyViewed() const;
 	bool Init(int Team);
-	void ClearAll();
 	float CalculateMultiplier(vec2 TargetPos);
 	float CalculateZoom(vec2 MinPos, vec2 MaxPos, float Vel);
 
@@ -55,16 +54,7 @@ private:
 	bool m_ShowHud;
 	bool m_Activated;
 
-	class CViewedClient
-	{
-	public:
-		CViewedClient() = default;
-		void Reset();
-		bool m_IsViewed = false;
-		bool m_Vanish = false;
-		float m_LastFreeze = 0.0f;
-	};
-	CViewedClient m_aViewedClients[MAX_CLIENTS];
+	QmSpectatorSelection::CMultiViewTargets m_Targets;
 
 	// runtime state while multi-view is active
 	bool m_OnlyOnePlayer;

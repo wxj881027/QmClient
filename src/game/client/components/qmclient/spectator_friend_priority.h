@@ -1,7 +1,12 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_FRIEND_PRIORITY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_FRIEND_PRIORITY_H
 
+#include <game/client/client_scene.h>
+
 #include <algorithm>
+#include <array>
+#include <cstdint>
+#include <optional>
 
 namespace qm_spectator_friends
 {
@@ -36,6 +41,74 @@ namespace qm_spectator_friends
 
 		return Friends;
 	}
+
+	struct SDisplayPlayer
+	{
+		int m_Id;
+		int m_DDTeam;
+		bool m_Friend;
+		bool m_HasTeam;
+		bool m_IsGhost;
+	};
+
+	// 只保存按服务器队伍与名称排序后的值。分身、好友或队伍消息都能在两次快照之间改变列表。
+	// 影子成员没有相同的生命周期，仍在绘制时读取，不参加服务器好友分组。
+	class CServerRows
+	{
+		struct SScope
+		{
+			uint64_t m_TeamRevision;
+			uint64_t m_VisibilityRevision;
+			int m_Dummy;
+			bool m_FriendsFirst;
+			bool operator==(const SScope &) const = default;
+		};
+
+		std::optional<SScope> m_Scope;
+		std::array<SDisplayPlayer, MAX_CLIENTS> m_aRows{};
+		int m_Count = 0;
+		int m_FriendCount = 0;
+
+	public:
+		void Reset()
+		{
+			m_Scope.reset();
+			m_Count = m_FriendCount = 0;
+		}
+		int Count() const { return m_Count; }
+		int FriendCount() const { return m_FriendCount; }
+		const SDisplayPlayer &operator[](int Index) const { return m_aRows[Index]; }
+
+		template<typename TClients>
+		void Update(const CClientScene &Scene, uint64_t VisibilityRevision, int Dummy, bool FriendsFirst,
+			const CNetObj_PlayerInfo *const (&apByTeamName)[MAX_CLIENTS], const CTeamsCore &Teams, const TClients &aClients)
+		{
+			const SScope Scope{Scene.TeamRevision(), VisibilityRevision, Dummy, FriendsFirst};
+			if(Scene.HasRelations() && m_Scope == Scope)
+				return;
+			Reset();
+			int aIds[MAX_CLIENTS];
+			bool aIsFriend[MAX_CLIENTS];
+			int aOrder[MAX_CLIENTS];
+			for(const auto *pInfo : apByTeamName)
+			{
+				if(!pInfo || pInfo->m_Team == TEAM_SPECTATORS)
+					continue;
+				const int Id = pInfo->m_ClientId;
+				aIds[m_Count] = Id;
+				aIsFriend[m_Count++] = aClients[Id].m_Friend;
+			}
+			m_FriendCount = BuildFriendFirstOrder(aIsFriend, m_Count, aOrder, FriendsFirst);
+			for(int Row = 0; Row < m_Count; ++Row)
+			{
+				const int Source = aOrder[Row];
+				const int Id = aIds[Source];
+				m_aRows[Row] = {Id, Teams.Team(Id), aIsFriend[Source], true, false};
+			}
+			if(Scene.HasRelations())
+				m_Scope = Scope;
+		}
+	};
 
 	// 分组标题占用所在列的高度，面板和底栏按最高的一列排布。
 	inline float MaxColumnHeight(int PlayerCount, int FriendCount, int PlayersPerColumn, float RowHeight, float TitleHeight)

@@ -2,11 +2,14 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/components/qmclient/spectator_friend_priority.h>
 #include <game/client/components/qmclient/spectator_selection.h>
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <limits>
+#include <vector>
 
 TEST(SpectatorSelectionInputs, SecureFreeviewIdIsNotAnArrayIndex)
 {
@@ -36,4 +39,268 @@ TEST(SpectatorSelectionInputs, SecureExtremeCharacterPositionsCanBeComparedWitho
 	Closest.Consider(1, vec2(pSecured->m_X, pSecured->m_Y));
 	Closest.Consider(2, vec2(2000000000.0f, 2000000000.0f));
 	EXPECT_EQ(Closest.SelectedId(), 2);
+}
+
+namespace
+{
+	class CSpectatorScene : public ::testing::Test
+	{
+	protected:
+		struct SCharacter
+		{
+			bool m_Active = false;
+			CNetObj_Character m_Cur{};
+			bool m_HasExtendedData = false;
+			bool m_HasExtendedDisplayInfo = false;
+			CNetObj_DDNetCharacter m_ExtendedData{};
+		};
+		struct SSnap
+		{
+			int m_LocalClientId = -1;
+			struct
+			{
+				bool m_Active = true;
+				int m_SpectatorId = SPEC_FREEVIEW;
+			} m_SpecInfo;
+			SCharacter m_aCharacters[MAX_CLIENTS]{};
+			const CNetObj_PlayerInfo *m_apPlayerInfos[MAX_CLIENTS]{};
+			const CNetObj_PlayerInfo *m_apPrevPlayerInfos[MAX_CLIENTS]{};
+			const CNetObj_PlayerInfo *m_apInfoByDDTeamName[MAX_CLIENTS]{};
+		} m_Snap;
+		struct SPlayer
+		{
+			bool m_Active = false;
+			bool m_Solo = false;
+			bool m_Spec = false;
+			bool m_SpecCharPresent = false;
+			vec2 m_SpecChar{};
+			int m_FreezeEnd = 0;
+			bool m_Friend = false;
+		};
+		struct SClients
+		{
+			std::array<SPlayer, MAX_CLIENTS> m_aPlayers{};
+			mutable int m_Reads = 0;
+			SPlayer &operator[](int Id) { return m_aPlayers[Id]; }
+			const SPlayer &operator[](int Id) const
+			{
+				++m_Reads;
+				return m_aPlayers[Id];
+			}
+		} m_Clients;
+		CNetObj_PlayerInfo m_aInfo[MAX_CLIENTS]{};
+		CClientScene m_Scene;
+		CTeamsCore m_Teams;
+		QmSpectatorSelection::CMultiViewTargets m_Targets;
+		qm_spectator_friends::CServerRows m_Rows;
+		std::vector<int> m_vRetargets;
+
+		void SetUp() override
+		{
+			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+				m_Teams.Team(Id, 0);
+		}
+		void Player(int Index, int Id, int Team = TEAM_RED)
+		{
+			m_aInfo[Id].m_ClientId = Id;
+			m_aInfo[Id].m_Team = Team;
+			m_Snap.m_apPlayerInfos[Id] = &m_aInfo[Id];
+			m_Snap.m_apInfoByDDTeamName[Index] = &m_aInfo[Id];
+		}
+		QmSpectatorSelection::CMultiViewTargets::SFrame Update(float Now, int Team = 0, int Dummy = 0)
+		{
+			return m_Targets.Update(m_Scene, m_Snap, m_Clients, m_Teams, Team, Dummy, vec2(0, 0), Now,
+				[this](int Id) { m_vRetargets.push_back(Id); });
+		}
+		void Rows(uint64_t Visibility = 0, bool Enabled = true, int Dummy = 0)
+		{
+			m_Rows.Update(m_Scene, Visibility, Dummy, Enabled, m_Snap.m_apInfoByDDTeamName, m_Teams, m_Clients);
+		}
+	};
+}
+
+TEST_F(CSpectatorScene, UsesCurrentScenePositionsAndSpecFallbackWithoutActivePlayerInfo)
+{
+	m_Snap.m_aCharacters[7].m_Active = true;
+	m_Snap.m_aCharacters[7].m_Cur.m_VelX = 3 * 256;
+	m_Snap.m_aCharacters[7].m_Cur.m_VelY = 4 * 256;
+	m_Clients[7].m_Spec = true;
+	m_Clients[7].m_SpecChar = vec2(999, 999);
+	m_Clients[0].m_Spec = true;
+	m_Clients[0].m_SpecChar = vec2(-10, 8);
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Scene.PublishPosition(7, vec2(4, 20), false);
+	ASSERT_TRUE(m_Scene.Active().Empty());
+	ASSERT_TRUE(m_Scene.SpectatorCharacters().Empty());
+	m_Clients.m_Reads = 0;
+	const auto First = Update(1.0f);
+	const int InitialReads = m_Clients.m_Reads;
+	EXPECT_EQ(First.m_Count, 2);
+	EXPECT_EQ(First.m_Min, vec2(-10, 8));
+	EXPECT_EQ(First.m_Max, vec2(4, 20));
+	EXPECT_FLOAT_EQ(First.m_SumVel, 7.8125f);
+
+	m_Scene.BeginFrame();
+	m_Scene.PublishPosition(7, vec2(-30, 3), false);
+	m_Clients[0].m_SpecChar = vec2(12, 7);
+	m_Clients.m_Reads = 0;
+	const auto Next = Update(1.1f);
+	EXPECT_LT(m_Clients.m_Reads, InitialReads);
+	EXPECT_EQ(Next.m_Count, 2);
+	EXPECT_EQ(Next.m_Min, vec2(-30, 3));
+	EXPECT_EQ(Next.m_Max, vec2(12, 7));
+	EXPECT_FLOAT_EQ(Next.m_SumVel, First.m_SumVel);
+}
+
+TEST_F(CSpectatorScene, ExplicitInactiveIdDoesNotFallBackToTeamUntilDeselected)
+{
+	constexpr int Last = MAX_CLIENTS - 1;
+	m_Snap.m_aCharacters[4].m_Active = true;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Targets.Set(SPEC_FREEVIEW, true);
+	m_Targets.Set(MAX_CLIENTS, true);
+	EXPECT_FALSE(m_Targets.Any());
+	m_Targets.Set(Last, true);
+	EXPECT_EQ(Update(1).m_Count, 0);
+	EXPECT_TRUE(m_Targets.Single());
+	EXPECT_EQ(m_Targets.First(), Last);
+	m_Targets.Set(4, true);
+	EXPECT_FALSE(m_Targets.Single());
+	EXPECT_EQ(m_Targets.First(), 4);
+	EXPECT_EQ(Update(1).m_Count, 1);
+	m_Targets.ClearViews();
+	EXPECT_EQ(m_Targets.First(), SPEC_FREEVIEW);
+	EXPECT_EQ(Update(1).m_Count, 1);
+}
+
+TEST_F(CSpectatorScene, HiddenClientsRetargetInOrderAndRecoverEvenWhenDeselected)
+{
+	m_Snap.m_SpecInfo.m_SpectatorId = 3;
+	for(int Id : {6, 3})
+	{
+		m_Targets.Set(Id, true);
+		m_Snap.m_aCharacters[Id].m_Active = true;
+		m_Clients[Id].m_FreezeEnd = 100;
+	}
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Scene.PublishPosition(3, vec2(1200, 0), false);
+	m_Scene.PublishPosition(6, vec2(1400, 0), false);
+	EXPECT_EQ(Update(1).m_Count, 2);
+	EXPECT_EQ(Update(4).m_Count, 2);
+	EXPECT_EQ(m_vRetargets, (std::vector<int>{6}));
+	EXPECT_EQ(Update(5).m_Count, 0);
+	EXPECT_EQ(m_Targets.First(), SPEC_FREEVIEW);
+
+	m_Targets.Set(6, false);
+	m_Clients[6].m_FreezeEnd = 0;
+	EXPECT_EQ(Update(7).m_Count, 0);
+	m_Clients[6].m_FreezeEnd = 200;
+	m_Targets.Set(6, true);
+	EXPECT_EQ(Update(7.1f).m_Count, 1);
+	EXPECT_EQ(m_Targets.First(), 6);
+	m_Targets.Reset(3);
+	m_Targets.Set(3, true);
+	EXPECT_EQ(m_Targets.First(), 3);
+	m_Targets.Reset();
+	EXPECT_FALSE(m_Targets.Any());
+	EXPECT_EQ(Update(8).m_Count, 2);
+}
+
+TEST_F(CSpectatorScene, SynchronousDemoSeekWhileRetargetingContinuesAfterCurrentId)
+{
+	m_Snap.m_SpecInfo.m_SpectatorId = 3;
+	m_Snap.m_aCharacters[3].m_Active = true;
+	m_Snap.m_aCharacters[6].m_Active = true;
+	m_Clients[3].m_FreezeEnd = 100;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Scene.PublishPosition(3, vec2(1200, 0), false);
+	m_Scene.PublishPosition(6, vec2(-10, 0), false);
+	for(int Id : {3, 6, 8})
+		m_Targets.Set(Id, true);
+	ASSERT_EQ(Update(1).m_Count, 2);
+	const auto Frame = m_Targets.Update(m_Scene, m_Snap, m_Clients, m_Teams, 0, 0, vec2(0, 0), 4, [&](int Target) {
+		m_vRetargets.push_back(Target);
+		m_Snap.m_aCharacters[3].m_Cur.m_VelX = 256;
+		m_Snap.m_aCharacters[6].m_Active = false;
+		m_Snap.m_aCharacters[8].m_Active = true;
+		m_Snap.m_aCharacters[8].m_Cur.m_VelX = 512;
+		m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+		m_Scene.PublishPosition(3, vec2(13, 0), false);
+		m_Scene.PublishPosition(8, vec2(4, 0), false);
+	});
+	EXPECT_EQ(m_vRetargets, (std::vector<int>{6}));
+	EXPECT_EQ(Frame.m_Count, 2);
+	EXPECT_EQ(Frame.m_Min, vec2(4, 0));
+	EXPECT_EQ(Frame.m_Max, vec2(1200, 0));
+	EXPECT_FLOAT_EQ(Frame.m_SumVel, 4.6875f);
+}
+
+TEST_F(CSpectatorScene, TeamMessageDummySwitchAndSameTickSnapshotRefreshCandidates)
+{
+	m_Snap.m_aCharacters[4].m_Active = true;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	EXPECT_EQ(Update(1).m_Count, 1);
+	m_Teams.Team(4, 2);
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	EXPECT_EQ(Update(1).m_Count, 0);
+	EXPECT_EQ(Update(1, 2).m_Count, 1);
+	m_Teams.Team(4, 0);
+	EXPECT_EQ(Update(1, 2, 1).m_Count, 0);
+	m_Teams.Team(4, 2);
+	m_Snap.m_aCharacters[4].m_Cur.m_VelX = 256;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	EXPECT_FLOAT_EQ(Update(1, 2, 1).m_SumVel, 1.5625f);
+	m_Scene.Invalidate();
+	EXPECT_EQ(Update(1, 2, 1).m_Count, 1);
+	m_Snap.m_aCharacters[4].m_Active = false;
+	EXPECT_EQ(Update(1, 2, 1).m_Count, 0);
+}
+
+TEST_F(CSpectatorScene, RowsKeepTeamNameOrderAndReactToFriendAndTeamChangesBetweenSnapshots)
+{
+	Player(0, 9);
+	Player(1, 5, TEAM_SPECTATORS);
+	Player(3, 7);
+	Player(4, 2);
+	m_Clients[7].m_Friend = true;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	Rows();
+	ASSERT_EQ(m_Rows.Count(), 3);
+	EXPECT_EQ(m_Rows.FriendCount(), 1);
+	EXPECT_EQ(m_Rows[0].m_Id, 7);
+	EXPECT_EQ(m_Rows[1].m_Id, 9);
+	EXPECT_EQ(m_Rows[2].m_Id, 2);
+	m_Clients.m_Reads = 0;
+	m_Scene.BeginFrame();
+	Rows();
+	EXPECT_EQ(m_Clients.m_Reads, 0);
+
+	m_Clients[2].m_Friend = true;
+	Rows(1);
+	EXPECT_EQ(m_Rows.FriendCount(), 2);
+	EXPECT_EQ(m_Rows[1].m_Id, 2);
+	Rows(1, false);
+	EXPECT_EQ(m_Rows.FriendCount(), 0);
+	EXPECT_EQ(m_Rows[0].m_Id, 9);
+	EXPECT_TRUE(m_Rows[2].m_Friend);
+	m_Teams.Team(9, 17);
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	Rows(1, false);
+	EXPECT_EQ(m_Rows[0].m_DDTeam, 17);
+	m_Clients[9].m_Friend = true;
+	Rows(1, false, 1);
+	EXPECT_TRUE(m_Rows[0].m_Friend);
+	m_Snap.m_apInfoByDDTeamName[0] = nullptr;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	Rows(1, false, 1);
+	ASSERT_EQ(m_Rows.Count(), 2);
+	EXPECT_EQ(m_Rows[0].m_Id, 7);
+
+	m_Scene.Invalidate();
+	m_Snap.m_apInfoByDDTeamName[3] = nullptr;
+	Rows(1, false, 1);
+	EXPECT_EQ(m_Rows.Count(), 1);
+	m_Snap.m_apInfoByDDTeamName[4] = nullptr;
+	Rows(1, false, 1);
+	EXPECT_EQ(m_Rows.Count(), 0);
 }

@@ -560,40 +560,23 @@ void CSpectator::OnRender()
 		m_SelectedSpectatorId = NO_SELECTION;
 	}
 
-	// 成员描述与服务器快照分离；同一旁观布局读取不同来源。
-	struct SDisplayPlayer
-	{
-		int m_Id;
-		int m_DDTeam;
-		bool m_Friend;
-		bool m_HasTeam;
-		bool m_IsGhost;
-	};
-	SDisplayPlayer aDisplayPlayers[CGhost::MAX_ACTIVE_GHOSTS];
-	bool aIsFriend[CGhost::MAX_ACTIVE_GHOSTS];
-	int aDisplayOrder[CGhost::MAX_ACTIVE_GHOSTS];
-	int DisplayCount = 0;
-	// 服务器玩家始终占正常队伍分组；影子另起一组，不能把自己的队伍混进正常玩家。
-	for(const CNetObj_PlayerInfo *pInfo : GameClient()->m_Snap.m_apInfoByDDTeamName)
-	{
-		if(!pInfo || pInfo->m_Team == TEAM_SPECTATORS)
-			continue;
-		const int Id = pInfo->m_ClientId;
-		aDisplayPlayers[DisplayCount] = {Id, GameClient()->m_Teams.Team(Id), GameClient()->m_aClients[Id].m_Friend, true, false};
-		aIsFriend[DisplayCount] = aDisplayPlayers[DisplayCount].m_Friend;
-		++DisplayCount;
-	}
-	const int GhostCount = std::min(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - DisplayCount);
+	using qm_spectator_friends::SDisplayPlayer;
+	m_ServerRows.Update(GameClient()->Scene(), GameClient()->PlayerVisibilityRevision(), g_Config.m_ClDummy, g_Config.m_QmSpectatorFriendsFirst != 0,
+		GameClient()->m_Snap.m_apInfoByDDTeamName, GameClient()->m_Teams, GameClient()->m_aClients);
+	const int GhostStartOrder = m_ServerRows.Count();
+	const int FriendCount = m_ServerRows.FriendCount();
+	const int GhostCount = std::min(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - GhostStartOrder);
+	const int DisplayCount = GhostStartOrder + GhostCount;
+	SDisplayPlayer aGhostRows[CGhost::MAX_ACTIVE_GHOSTS];
 	for(int i = 0; i < GhostCount; ++i)
 	{
 		int Team = TEAM_FLOCK;
 		const bool HasTeam = GameClient()->m_RankGhost.ViewMemberTeam(i, &Team);
-		aDisplayPlayers[DisplayCount] = {i, Team, false, HasTeam, true};
-		aIsFriend[DisplayCount] = false;
-		++DisplayCount;
+		aGhostRows[i] = {i, Team, false, HasTeam, true};
 	}
-	const int FriendCount = qm_spectator_friends::BuildFriendFirstOrder(aIsFriend, DisplayCount, aDisplayOrder, g_Config.m_QmSpectatorFriendsFirst != 0);
-	const int GhostStartOrder = DisplayCount - GhostCount;
+	const auto RowAt = [&](int Index) -> const SDisplayPlayer & {
+		return Index < GhostStartOrder ? m_ServerRows[Index] : aGhostRows[Index - GhostStartOrder];
+	};
 
 	// draw background
 	constexpr float Height = qm_spectator_layout::SELECTOR_SCREEN_HEIGHT;
@@ -794,7 +777,7 @@ void CSpectator::OnRender()
 	int TeamBandEnd = 0;
 	CUIRect TeamBand{};
 	const float BandRadius = std::min(RoundRadius, LineHeight * 0.5f);
-	const auto TeamAt = [&](int Row) { return aDisplayPlayers[aDisplayOrder[Row]].m_DDTeam; };
+	const auto TeamAt = [&](int Row) { return RowAt(Row).m_DDTeam; };
 	int ColumnRow = 0;
 	for(int i = 0; i < DisplayCount; ++i)
 	{
@@ -819,7 +802,7 @@ void CSpectator::OnRender()
 		if(GhostCount > 0 && i == GhostStartOrder)
 			DrawGroupTitle(Localize("Ghost"), ColorRGBA(0.85f, 0.9f, 1.0f, 0.75f));
 
-		const SDisplayPlayer *pInfo = &aDisplayPlayers[aDisplayOrder[i]];
+		const SDisplayPlayer *pInfo = &RowAt(i);
 		const int DDTeam = pInfo->m_DDTeam;
 		const bool IsGhost = pInfo->m_IsGhost;
 		const CUIRect RowRect{CenterX + x - RowHitInset + BoxOffset, ContentY + y + BoxMove, RowWidth - BoxOffset, LineHeight};
@@ -1199,6 +1182,7 @@ void CSpectator::RenderTeleSearch(vec2 Mouse, const qm_spectator_layout::SSelect
 void CSpectator::OnReset()
 {
 	OnRelease();
+	m_ServerRows.Reset();
 	m_TeleGrid.reset();
 	m_ReplayUi.ClosePanel();
 }
@@ -1301,7 +1285,9 @@ void CSpectator::SpectateClosest()
 	}
 
 	QmSpectatorSelection::CClosest Closest(CurPosition);
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
+	const auto &Scene = GameClient()->Scene();
+	const auto &Characters = Scene.HasRelations() ? Scene.Characters() : Scene.PositionCandidates(true);
+	for(const int ClientId : Characters)
 	{
 		if(ClientId == SpectatorId || !Snap.m_aCharacters[ClientId].m_Active || !Snap.m_apPlayerInfos[ClientId] || Snap.m_apPlayerInfos[ClientId]->m_Team == TEAM_SPECTATORS)
 			continue;

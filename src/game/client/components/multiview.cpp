@@ -26,7 +26,7 @@ CMultiView::CMultiView()
 
 void CMultiView::OnReset()
 {
-	ClearAll();
+	m_Targets.Reset();
 	m_Team = 0;
 	m_ShowHud = false;
 	m_OnlyOnePlayer = false;
@@ -47,63 +47,9 @@ void CMultiView::Reset()
 	OnReset();
 }
 
-void CMultiView::ViewPlayer(int ClientId)
-{
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return;
-
-	m_aViewedClients[ClientId].m_IsViewed = true;
-}
-
-void CMultiView::ToggleView(int ClientId)
-{
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
-		return;
-
-	bool &Id = m_aViewedClients[ClientId].m_IsViewed;
-	Id = !Id;
-}
-
-void CMultiView::ClearViews()
-{
-	for(auto &ViewedClient : m_aViewedClients)
-	{
-		ViewedClient.m_IsViewed = false;
-	}
-}
-
-bool CMultiView::IsAnyViewed() const
-{
-	return std::any_of(std::begin(m_aViewedClients), std::end(m_aViewedClients), [](const CViewedClient &ViewedClient) { return ViewedClient.m_IsViewed; });
-}
-
-int CMultiView::FindFirstViewed() const
-{
-	const auto *It = std::find_if(std::begin(m_aViewedClients), std::end(m_aViewedClients), [](const CViewedClient &ViewedClient) { return ViewedClient.m_IsViewed && !ViewedClient.m_Vanish; });
-	if(It == std::end(m_aViewedClients))
-		return SPEC_FREEVIEW;
-	return It - std::begin(m_aViewedClients);
-}
-
-void CMultiView::ClearView(int ClientId)
-{
-	if(ClientId >= MAX_CLIENTS || ClientId < 0)
-		return;
-
-	m_aViewedClients[ClientId].Reset();
-}
-
-void CMultiView::ClearAll()
-{
-	for(auto &ViewedClient : m_aViewedClients)
-	{
-		ViewedClient.Reset();
-	}
-}
-
 void CMultiView::OnKillMessage(const CNetMsg_Sv_KillMsg *pKillMessage)
 {
-	if(g_Config.m_SvSoloServer || g_Config.m_SvTeam == SV_TEAM_FORCED_SOLO || GameClient()->m_GameInfo.m_Pvp || !IsAnyViewed() || m_Team != 0 ||
+	if(g_Config.m_SvSoloServer || g_Config.m_SvTeam == SV_TEAM_FORCED_SOLO || GameClient()->m_GameInfo.m_Pvp || !m_Targets.Any() || m_Team != 0 ||
 		!IsViewed(pKillMessage->m_Victim) || GameClient()->m_aClients[pKillMessage->m_Victim].m_Spec || m_OnlyOnePlayer)
 	{
 		return;
@@ -111,10 +57,10 @@ void CMultiView::OnKillMessage(const CNetMsg_Sv_KillMsg *pKillMessage)
 
 	// if we are spectating a static id set (team 0) and somebody killed, and its not a guy in solo, we remove them from the list
 	// never remove players from the list if it is a pvp server or a solo map
-	m_aViewedClients[pKillMessage->m_Victim].m_IsViewed = false;
+	m_Targets.Set(pKillMessage->m_Victim, false);
 
 	// if everyone of a team killed, we have no ids to spectate anymore, so we disable multi view
-	if(!IsAnyViewed())
+	if(!m_Targets.Any())
 	{
 		Reset();
 		return;
@@ -132,9 +78,8 @@ void CMultiView::OnKillMessage(const CNetMsg_Sv_KillMsg *pKillMessage)
 		return;
 	}
 
-	CViewedClient &Client = m_aViewedClients[NewClientId];
-	Client.Reset();
-	Client.m_IsViewed = true;
+	ClearView(NewClientId);
+	ViewPlayer(NewClientId);
 	GameClient()->m_Spectator.Spectate(NewClientId);
 }
 
@@ -176,7 +121,7 @@ void CMultiView::CheckReset()
 bool CMultiView::Init(int Team)
 {
 	float Width, Height;
-	ClearAll();
+	m_Targets.Reset();
 	m_IsInit = true;
 
 	// get the current view coordinates
@@ -226,10 +171,7 @@ bool CMultiView::Init(int Team)
 			else if(m_Team != 0 && GameClient()->m_Teams.Team(ClientId) != m_Team)
 			{
 				// mismatched teams; remove all previously added players again and switch to team 0 instead
-				for(int PreviousClientId = 0; PreviousClientId < ClientId; ++PreviousClientId)
-				{
-					m_aViewedClients[PreviousClientId].m_IsViewed = false;
-				}
+				ClearViews();
 				m_Team = 0;
 			}
 
@@ -245,7 +187,7 @@ bool CMultiView::Init(int Team)
 		m_OnlyOnePlayer = Count == 1;
 	}
 
-	if(IsAnyViewed())
+	if(m_Targets.Any())
 	{
 		int SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
 		int NewSpectatorId = SPEC_FREEVIEW;
@@ -259,14 +201,16 @@ bool CMultiView::Init(int Team)
 		}
 
 		float ClosestDistance = std::numeric_limits<float>::max();
-		for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
+		const auto &Scene = GameClient()->Scene();
+		const auto &Players = Scene.HasRelations() ? Scene.Players() : Scene.PositionCandidates(true);
+		for(const int ClientId : Players)
 		{
 			if(!IsViewed(ClientId) || !GameClient()->m_Snap.m_apPlayerInfos[ClientId] || GameClient()->m_Snap.m_apPlayerInfos[ClientId]->m_Team == TEAM_SPECTATORS || GameClient()->m_Teams.Team(ClientId) != m_Team)
 				continue;
 
 			vec2 PlayerPos;
 			if(GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-				PlayerPos = vec2(GameClient()->Scene().Position(ClientId).x, GameClient()->Scene().Position(ClientId).y);
+				PlayerPos = Scene.Position(ClientId);
 			else if(GameClient()->m_aClients[ClientId].m_Spec) // tee is in spec
 				PlayerPos = GameClient()->m_aClients[ClientId].m_SpecChar;
 			else
@@ -289,85 +233,11 @@ bool CMultiView::Init(int Team)
 
 void CMultiView::UpdateView()
 {
-	const bool AnyViewed = IsAnyViewed();
-	vec2 MinPos, MaxPos;
-	float SumVel = 0.0f;
-	int AmountPlayers = 0;
-
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-	{
-		CViewedClient &ViewedClient = m_aViewedClients[ClientId];
-		// look at players who are vanished
-		if(ViewedClient.m_Vanish)
-		{
-			// not in freeze anymore and the delay is over
-			if(ViewedClient.m_LastFreeze + 6.0f <= Client()->LocalTime() && GameClient()->m_aClients[ClientId].m_FreezeEnd == 0)
-			{
-				ViewedClient.m_Vanish = false;
-				ViewedClient.m_LastFreeze = 0.0f;
-			}
-		}
-
-		// we look at team 0 and the player is not in the spec list
-		if(AnyViewed && !ViewedClient.m_IsViewed)
-			continue;
-
-		// player is vanished
-		if(ViewedClient.m_Vanish)
-			continue;
-
-		// the player is not in the team we are spectating
-		if(GameClient()->m_Teams.Team(ClientId) != m_Team)
-			continue;
-
-		vec2 PlayerPos;
-		if(GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-			PlayerPos = GameClient()->Scene().Position(ClientId);
-		else if(GameClient()->m_aClients[ClientId].m_Spec) // tee is in spec
-			PlayerPos = GameClient()->m_aClients[ClientId].m_SpecChar;
-		else
-			continue;
-
-		// player is far away and frozen
-		if(distance(m_OldPos, PlayerPos) > 1100 && GameClient()->m_aClients[ClientId].m_FreezeEnd != 0)
-		{
-			// check if the player is frozen for more than 3 seconds, if so vanish them
-			if(ViewedClient.m_LastFreeze == 0.0f)
-			{
-				ViewedClient.m_LastFreeze = Client()->LocalTime();
-			}
-			else if(ViewedClient.m_LastFreeze + 3.0f <= Client()->LocalTime())
-			{
-				ViewedClient.m_Vanish = true;
-				// player we want to be vanished is our "main" tee, so lets switch the tee
-				if(ClientId == GameClient()->m_Snap.m_SpecInfo.m_SpectatorId)
-					GameClient()->m_Spectator.Spectate(FindFirstViewed());
-			}
-		}
-		else if(ViewedClient.m_LastFreeze != 0)
-		{
-			ViewedClient.m_LastFreeze = 0;
-		}
-
-		// set the minimum and maximum position
-		if(AmountPlayers == 0)
-		{
-			MinPos = PlayerPos;
-			MaxPos = PlayerPos;
-		}
-		else
-		{
-			MinPos.x = std::min(MinPos.x, PlayerPos.x);
-			MaxPos.x = std::max(MaxPos.x, PlayerPos.x);
-			MinPos.y = std::min(MinPos.y, PlayerPos.y);
-			MaxPos.y = std::max(MaxPos.y, PlayerPos.y);
-		}
-
-		// sum up the velocity of all players we are spectating
-		const CNetObj_Character &CurrentCharacter = GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur;
-		SumVel += length(vec2(CurrentCharacter.m_VelX / 256.0f, CurrentCharacter.m_VelY / 256.0f)) * 50.0f / 32.0f;
-		AmountPlayers++;
-	}
+	const auto Frame = m_Targets.Update(GameClient()->Scene(), GameClient()->m_Snap, GameClient()->m_aClients, GameClient()->m_Teams,
+		m_Team, g_Config.m_ClDummy, m_OldPos, Client()->LocalTime(), [this](int Id) { GameClient()->m_Spectator.Spectate(Id); });
+	const int AmountPlayers = Frame.m_Count;
+	const vec2 MinPos = Frame.m_Min;
+	const vec2 MaxPos = Frame.m_Max;
 
 	// if we have found no players, we disable multi view
 	if(AmountPlayers == 0)
@@ -387,30 +257,13 @@ void CMultiView::UpdateView()
 		m_SecondChance = 0.0f;
 	}
 
-	// if we only have one tee that's in the list, we activate solo-mode
-	m_OnlyOnePlayer = false;
-	for(auto &ViewedClient : m_aViewedClients)
-	{
-		if(ViewedClient.m_IsViewed)
-		{
-			if(!m_OnlyOnePlayer)
-			{
-				m_OnlyOnePlayer = true;
-			}
-			else
-			{
-				// we found a second view, so we can stop searching
-				m_OnlyOnePlayer = false;
-				break;
-			}
-		}
-	}
+	m_OnlyOnePlayer = m_Targets.Single();
 
 	vec2 TargetPos = vec2((MinPos.x + MaxPos.x) / 2.0f, (MinPos.y + MaxPos.y) / 2.0f);
 	// dont hide the position hud if its only one player
 	m_ShowHud = AmountPlayers == 1;
 	// get the average velocity
-	float AvgVel = std::clamp(SumVel / AmountPlayers, 0.0f, 1000.0f);
+	float AvgVel = std::clamp(Frame.m_SumVel / AmountPlayers, 0.0f, 1000.0f);
 
 	if(m_OldPersonalZoom == m_PersonalZoom)
 		GameClient()->m_Camera.SetZoom(CalculateZoom(MinPos, MaxPos, AvgVel), g_Config.m_ClMultiViewZoomSmoothness, false);
@@ -469,11 +322,4 @@ float CMultiView::CalculateZoom(vec2 MinPos, vec2 MaxPos, float Vel)
 	m_OldPersonalZoom = m_PersonalZoom;
 
 	return Zoom;
-}
-
-void CMultiView::CViewedClient::Reset()
-{
-	m_IsViewed = false;
-	m_LastFreeze = 0.0f;
-	m_Vanish = false;
 }
