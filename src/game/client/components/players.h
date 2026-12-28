@@ -10,6 +10,7 @@
 
 #include <game/client/component.h>
 #include <game/client/components/qmclient/jelly_tee.h>
+#include <game/client/components/qmclient/player_pose.h>
 #include <game/client/components/qmclient/qm_hook_coll_geometry.h>
 #include <game/client/components/qmclient/qm_hook_coll_visibility.h>
 #include <game/client/components/qmclient/weapon_animation.h>
@@ -150,13 +151,16 @@ class CPlayers : public CComponent
 		uint64_t m_WeaponFrame = 0;
 		SQmJellyDeform m_Jelly;
 		SWeaponAnimationPose m_Weapon;
+		CQmPlayerPose m_Pose;
 	};
 	SAnimationSample m_aaAnimationSamples[2][MAX_CLIENTS];
+	CQmPlayerPose m_ReplayPose;
 	SQmJellyDeform SampleJelly(int ClientId, bool Ghost, vec2 Position, vec2 PrevVel, vec2 Vel, vec2 Direction, bool InAir, bool WantOtherDir);
 	SWeaponAnimationPose SampleWeapon(int ClientId, bool Ghost, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
 	SWeaponAnimationPose ResolveWeaponAnimation(int ClientId, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
 
 	SQmHookCollLineScratch m_HookCollLineScratch;
+	CQmHookCollTraces m_HookCollTraces;
 	CQmHookCollVisibility m_HookCollVisibility;
 	int m_WeaponEmoteQuadContainerIndex;
 	int m_HandQuadOffset;

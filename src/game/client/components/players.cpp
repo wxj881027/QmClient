@@ -116,6 +116,12 @@ static bool IsSolidAt(const CCollision *pCollision, vec2 Pos)
 	return pCollision->CheckPoint(Pos.x, Pos.y);
 }
 
+static bool IsTeeInAir(const CCollision *pCollision, const CNetObj_Character &Player)
+{
+	const auto GroundSample = QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
+	return !GroundSample || !IsSolidAt(pCollision, *GroundSample);
+}
+
 static float DetectQmJellyWallImpact(const CCollision *pCollision, vec2 Position, vec2 PrevVel, vec2 Vel, bool InAir)
 {
 	if(InAir)
@@ -417,14 +423,13 @@ float CPlayers::GetPlayerTargetAngle(
 	int ClientId,
 	float Intra)
 {
-	if(GameClient()->PredictDummy() && GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId)
+	if(GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->PredictDummy())
 	{
 		const CNetObj_PlayerInput &Input = g_Config.m_ClDummyHammer ? GameClient()->m_HammerInput : GameClient()->m_DummyInput;
 		return angle(vec2(Input.m_TargetX, Input.m_TargetY));
 	}
 
-	// with dummy copy, use the same angle as local player
-	if((GameClient()->m_Snap.m_LocalClientId == ClientId || (GameClient()->PredictDummy() && g_Config.m_ClDummyCopyMoves && GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId)) &&
+	if(GameClient()->m_Snap.m_LocalClientId == ClientId &&
 		!GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
 		// TClient
@@ -497,11 +502,6 @@ void CPlayers::RenderHookCollLine(
 	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsVolleyBall)
 		return;
 
-	CNetObj_Character Prev;
-	CNetObj_Character Player;
-	Prev = *pPrevChar;
-	Player = *pPlayerChar;
-
 	dbg_assert(in_range(ClientId, MAX_CLIENTS - 1), "invalid client id (%d)", ClientId);
 
 	if(!GameClient()->m_GameInfo.m_AllowHookColl)
@@ -514,7 +514,7 @@ void CPlayers::RenderHookCollLine(
 		return;
 #endif
 
-	bool Aim = (Player.m_PlayerFlags & PLAYERFLAG_AIM);
+	bool Aim = (pPlayerChar->m_PlayerFlags & PLAYERFLAG_AIM);
 	if(!Client()->ServerCapAnyPlayerFlag())
 	{
 		for(int i = 0; i < NUM_DUMMIES; i++)
@@ -527,7 +527,8 @@ void CPlayers::RenderHookCollLine(
 		}
 	}
 
-	if(GameClient()->PredictDummy() && g_Config.m_ClDummyCopyMoves && GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId)
+	const bool CopyMoves = g_Config.m_ClDummyCopyMoves && GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->PredictDummy();
+	if(CopyMoves)
 		Aim = false; // don't use unpredicted with copy moves
 
 	bool AlwaysRenderHookColl = (Local ? g_Config.m_ClShowHookCollOwn : g_Config.m_ClShowHookCollOther) == 2;
@@ -535,8 +536,7 @@ void CPlayers::RenderHookCollLine(
 	if(Local && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		RenderHookCollPlayer = GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] && g_Config.m_ClShowHookCollOwn > 0;
 
-	if(GameClient()->PredictDummy() && g_Config.m_ClDummyCopyMoves &&
-		GameClient()->m_aLocalIds[!g_Config.m_ClDummy] == ClientId && GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] &&
+	if(CopyMoves && ManualHookCollVisible &&
 		Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
 		RenderHookCollPlayer = g_Config.m_ClShowHookCollOther > 0;
@@ -555,7 +555,7 @@ void CPlayers::RenderHookCollLine(
 		return;
 
 	float Intra = GameClient()->CharacterIntraTick(ClientId);
-	float Angle = GetPlayerTargetAngle(&Prev, &Player, ClientId, Intra);
+	float Angle = GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
 
 	vec2 Direction = direction(Angle);
 	vec2 Position = GameClient()->m_aClients[ClientId].m_RenderPos;
@@ -579,205 +579,188 @@ void CPlayers::RenderHookCollLine(
 	if(!m_HookCollVisibility.MayReachView(Position, HookLength, HookFireSpeed, ScreenRect.m_TopLeft, ScreenRect.m_BottomRight, LinePadding, g_Config.m_SvOldTeleportHook != 0))
 		return;
 
-	vec2 QuantizedDirection = Direction;
-	vec2 StartOffset = Direction * HOOK_START_DISTANCE;
-	vec2 BasePos = Position;
-	vec2 LineStartPos = BasePos + StartOffset;
-	vec2 SegmentStartPos = LineStartPos;
-
-	ColorRGBA HookCollColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorNoColl));
-	// 按下态取色候选：记录当前辅助线类型对应的"按下后"配置色，与 HookCollColor 在同一批分支处更新。
-	// 默认 = 未瞄准可钩物体；碰到其他玩家/可钩物体时在下方分支更新；
-	// "结果不确定"分支（多 tele 出口/计算超时直线）与"碰到其他玩家"分支同源（同样反制 TeeColl 原色），
-	// 因此套用其他玩家的按下色。开关关闭时整条自动反色，不使用按下色。
-	unsigned HookCollPressedColor = g_Config.m_QmHookCollPressedNoColl;
+	using EContact = CQmHookCollTraces::EHit;
+	EContact Contact = EContact::NONE;
 	auto &vLineSegments = m_HookCollLineScratch.m_vLineSegments;
+	auto &HookTipLineSegment = m_HookCollLineScratch.m_TipLine;
+	const int MaxHookTicks = 5 * Client()->GameTickSpeed();
+	const auto Trace = [&] {
+		vec2 QuantizedDirection = Direction;
+		vec2 StartOffset = Direction * HOOK_START_DISTANCE;
+		vec2 BasePos = Position;
+		vec2 LineStartPos = BasePos + StartOffset;
+		vec2 SegmentStartPos = LineStartPos;
 
-	const int MaxHookTicks = 5 * Client()->GameTickSpeed(); // calculating above 5 seconds is very expensive and unlikely to happen
+		auto AddHookPlayerSegment = [&](const vec2 &StartPos, const vec2 &EndPos, const vec2 &HookablePlayerPosition, const vec2 &HitPos) {
+			Contact = EContact::PLAYER;
 
-	auto AddHookPlayerSegment = [&](const vec2 &StartPos, const vec2 &EndPos, const vec2 &HookablePlayerPosition, const vec2 &HitPos) {
-		HookCollColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl));
-		HookCollPressedColor = g_Config.m_QmHookCollPressedTee;
-
-		// stop hookline at player circle so it looks better
-		vec2 aIntersections[2];
-		int NumIntersections = intersect_line_circle(StartPos, EndPos, HookablePlayerPosition, CCharacterCore::PhysicalSize() * 1.45f / 2.0f, aIntersections);
-		if(NumIntersections == 2)
-		{
-			if(distance(Position, aIntersections[0]) < distance(Position, aIntersections[1]))
+			// stop hookline at player circle so it looks better
+			vec2 aIntersections[2];
+			int NumIntersections = intersect_line_circle(StartPos, EndPos, HookablePlayerPosition, CCharacterCore::PhysicalSize() * 1.45f / 2.0f, aIntersections);
+			if(NumIntersections == 2)
+			{
+				if(distance(Position, aIntersections[0]) < distance(Position, aIntersections[1]))
+					vLineSegments.emplace_back(StartPos, aIntersections[0]);
+				else
+					vLineSegments.emplace_back(StartPos, aIntersections[1]);
+			}
+			else if(NumIntersections == 1)
+			{
 				vLineSegments.emplace_back(StartPos, aIntersections[0]);
+			}
 			else
-				vLineSegments.emplace_back(StartPos, aIntersections[1]);
-		}
-		else if(NumIntersections == 1)
+			{
+				vLineSegments.emplace_back(StartPos, HitPos);
+			}
+		};
+
+		// simulate the hook into the future
+		int HookTick;
+		bool HookEnteredTelehook = false;
+		for(HookTick = 0; HookTick < MaxHookTicks; ++HookTick)
 		{
-			vLineSegments.emplace_back(StartPos, aIntersections[0]);
+			int Tele;
+			vec2 HitPos, IntersectedPlayerPosition;
+			vec2 SegmentEndPos = SegmentStartPos + QuantizedDirection * HookFireSpeed;
+
+			// check if a hook would enter retracting state in this tick
+			if(distance(BasePos, SegmentEndPos) > HookLength)
+			{
+				// check if the retracting hook hits a player
+				if(!HookEnteredTelehook)
+				{
+					vec2 RetractingHookEndPos = BasePos + normalize(SegmentEndPos - BasePos) * HookLength;
+					// you can't hook a player, if the hook is behind solids, however you miss the solids as well
+					if(!QmCollision::CanQueryHookLine(SegmentStartPos, RetractingHookEndPos))
+						return false;
+					int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, RetractingHookEndPos, &HitPos, nullptr, &Tele);
+
+					if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, RetractingHookEndPos, ClientId, &IntersectedPlayerPosition) != -1)
+					{
+						AddHookPlayerSegment(LineStartPos, SegmentEndPos, IntersectedPlayerPosition, RetractingHookEndPos);
+						break;
+					}
+
+					// Retracting hooks don't go through hook teleporters
+					if(Hit && Hit != TILE_TELEINHOOK)
+					{
+						// The hook misses the player, but also misses the solid
+						vLineSegments.emplace_back(LineStartPos, SegmentStartPos);
+
+						// The player hook misses due to a solid
+						HookTipLineSegment = IGraphics::CLineItem(SegmentStartPos, HitPos);
+						break;
+					}
+
+					// we are missing the player, the solid hookline stopped already, but we want this extra line segment
+					// the player-hooking-hook is only longer, if we didn't go through a tele hook
+					HookTipLineSegment = IGraphics::CLineItem(SegmentStartPos, RetractingHookEndPos);
+				}
+
+				// the line is too long here, and the hook retracts, use old position
+				vLineSegments.emplace_back(LineStartPos, SegmentStartPos);
+				break;
+			}
+
+			// check for map collisions
+			if(!QmCollision::CanQueryHookLine(SegmentStartPos, SegmentEndPos))
+				return false;
+			int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, SegmentEndPos, &HitPos, nullptr, &Tele);
+
+			// check if we intersect a player
+			if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, SegmentEndPos, ClientId, &IntersectedPlayerPosition) != -1)
+			{
+				AddHookPlayerSegment(LineStartPos, HitPos, IntersectedPlayerPosition, SegmentEndPos);
+				break;
+			}
+
+			// we hit nothing, continue calculating segments
+			if(!Hit)
+			{
+				SegmentStartPos = SegmentEndPos;
+				SegmentStartPos.x = round_to_int(SegmentStartPos.x);
+				SegmentStartPos.y = round_to_int(SegmentStartPos.y);
+
+				// direction is always the same after the first tick quantization
+				if(HookTick == 0)
+				{
+					QuantizedDirection.x = round_to_int(QuantizedDirection.x * 256.0f) / 256.0f;
+					QuantizedDirection.y = round_to_int(QuantizedDirection.y * 256.0f) / 256.0f;
+				}
+				continue;
+			}
+
+			// we hit a solid / hook stopper
+			if(Hit != TILE_TELEINHOOK)
+			{
+				if(Hit != TILE_NOHOOK)
+				{
+					Contact = EContact::HOOKABLE;
+				}
+				vLineSegments.emplace_back(LineStartPos, HitPos);
+				break;
+			}
+
+			// we are hitting TILE_TELEINHOOK
+			vLineSegments.emplace_back(LineStartPos, HitPos);
+			HookEnteredTelehook = true;
+
+			// check tele outs
+			const std::vector<vec2> &vTeleOuts = Collision()->TeleOuts(Tele - 1);
+			if(vTeleOuts.empty())
+			{
+				// the hook gets stuck, this is a feature or a bug
+				Contact = EContact::HOOKABLE;
+				break;
+			}
+			else if(vTeleOuts.size() > 1)
+			{
+				// we don't know which teleout the hook takes, just invert the color
+				Contact = EContact::UNCERTAIN;
+				break;
+			}
+
+			// go through one teleout, update positions and continue
+			BasePos = vTeleOuts[0];
+			LineStartPos = BasePos; // make the line start in the teleporter to prevent a gap
+			SegmentStartPos = BasePos + Direction * HOOK_START_DISTANCE;
+			if(!QmCollision::CanRoundPosition(SegmentStartPos))
+				return false;
+			SegmentStartPos.x = round_to_int(SegmentStartPos.x);
+			SegmentStartPos.y = round_to_int(SegmentStartPos.y);
+
+			// direction is always the same after the first tick quantization
+			if(HookTick == 0)
+			{
+				QuantizedDirection.x = round_to_int(QuantizedDirection.x * 256.0f) / 256.0f;
+				QuantizedDirection.y = round_to_int(QuantizedDirection.y * 256.0f) / 256.0f;
+			}
 		}
-		else
+
+		// The hook line is too expensive to calculate and didn't hit anything before, just set a straight line
+		if(HookTick >= MaxHookTicks && vLineSegments.empty())
 		{
-			vLineSegments.emplace_back(StartPos, HitPos);
+			// we simply don't know if we hit anything or not
+			Contact = EContact::UNCERTAIN;
+			vLineSegments.emplace_back(LineStartPos, BasePos + QuantizedDirection * HookLength);
 		}
+
+		// add a line from the player to the start position to prevent a visual gap
+		vLineSegments.emplace_back(Position, Position + StartOffset);
+		return true;
 	};
 
+	// 场景帧与可钩角色候选同步发布。动态碰撞及没有第二视口时直接在单条缓冲中推演。
+	const auto &Scene = GameClient()->Scene();
+	const bool Share = g_Config.m_QmDummyMiniView && Client()->DummyConnected() && !Collision()->QmAxiomQuadCollisionEnabled();
+	const CQmHookCollTraces::SInput Input{Scene.TeamRevision(), Position, Direction, HookLength, HookFireSpeed, MaxHookTicks, g_Config.m_SvOldTeleportHook != 0};
+	const bool PressedHookColl = AlwaysRenderHookColl && RenderHookCollPlayer;
 	ColorRGBA HookCollTipColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollTipColor, true));
-	auto &HookTipLineSegment = m_HookCollLineScratch.m_TipLine;
+	if(PressedHookColl && g_Config.m_QmHookCollPressedCustom && HookCollTipColor.a > 0.0f)
+		HookCollTipColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHookCollPressedTip, true));
 	if(!m_HookCollLineScratch.TryPrepare([&] {
-		   // simulate the hook into the future
-		   int HookTick;
-		   bool HookEnteredTelehook = false;
-		   for(HookTick = 0; HookTick < MaxHookTicks; ++HookTick)
-		   {
-			   int Tele;
-			   vec2 HitPos, IntersectedPlayerPosition;
-			   vec2 SegmentEndPos = SegmentStartPos + QuantizedDirection * HookFireSpeed;
-
-			   // check if a hook would enter retracting state in this tick
-			   if(distance(BasePos, SegmentEndPos) > HookLength)
-			   {
-				   // check if the retracting hook hits a player
-				   if(!HookEnteredTelehook)
-				   {
-					   vec2 RetractingHookEndPos = BasePos + normalize(SegmentEndPos - BasePos) * HookLength;
-					   // you can't hook a player, if the hook is behind solids, however you miss the solids as well
-					   if(!QmCollision::CanQueryHookLine(SegmentStartPos, RetractingHookEndPos))
-						   return false;
-					   int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, RetractingHookEndPos, &HitPos, nullptr, &Tele);
-
-					   if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, RetractingHookEndPos, ClientId, &IntersectedPlayerPosition) != -1)
-					   {
-						   AddHookPlayerSegment(LineStartPos, SegmentEndPos, IntersectedPlayerPosition, RetractingHookEndPos);
-						   break;
-					   }
-
-					   // Retracting hooks don't go through hook teleporters
-					   if(Hit && Hit != TILE_TELEINHOOK)
-					   {
-						   // The hook misses the player, but also misses the solid
-						   vLineSegments.emplace_back(LineStartPos, SegmentStartPos);
-
-						   // The player hook misses due to a solid
-						   HookTipLineSegment = IGraphics::CLineItem(SegmentStartPos, HitPos);
-						   break;
-					   }
-
-					   // we are missing the player, the solid hookline stopped already, but we want this extra line segment
-					   // the player-hooking-hook is only longer, if we didn't go through a tele hook
-					   HookTipLineSegment = IGraphics::CLineItem(SegmentStartPos, RetractingHookEndPos);
-				   }
-
-				   // the line is too long here, and the hook retracts, use old position
-				   vLineSegments.emplace_back(LineStartPos, SegmentStartPos);
-				   break;
-			   }
-
-			   // check for map collisions
-			   if(!QmCollision::CanQueryHookLine(SegmentStartPos, SegmentEndPos))
-				   return false;
-			   int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, SegmentEndPos, &HitPos, nullptr, &Tele);
-
-			   // check if we intersect a player
-			   if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, SegmentEndPos, ClientId, &IntersectedPlayerPosition) != -1)
-			   {
-				   AddHookPlayerSegment(LineStartPos, HitPos, IntersectedPlayerPosition, SegmentEndPos);
-				   break;
-			   }
-
-			   // we hit nothing, continue calculating segments
-			   if(!Hit)
-			   {
-				   SegmentStartPos = SegmentEndPos;
-				   SegmentStartPos.x = round_to_int(SegmentStartPos.x);
-				   SegmentStartPos.y = round_to_int(SegmentStartPos.y);
-
-				   // direction is always the same after the first tick quantization
-				   if(HookTick == 0)
-				   {
-					   QuantizedDirection.x = round_to_int(QuantizedDirection.x * 256.0f) / 256.0f;
-					   QuantizedDirection.y = round_to_int(QuantizedDirection.y * 256.0f) / 256.0f;
-				   }
-				   continue;
-			   }
-
-			   // we hit a solid / hook stopper
-			   if(Hit != TILE_TELEINHOOK)
-			   {
-				   if(Hit != TILE_NOHOOK)
-				   {
-					   HookCollColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorHookableColl));
-					   HookCollPressedColor = g_Config.m_QmHookCollPressedHookable;
-				   }
-				   vLineSegments.emplace_back(LineStartPos, HitPos);
-				   break;
-			   }
-
-			   // we are hitting TILE_TELEINHOOK
-			   vLineSegments.emplace_back(LineStartPos, HitPos);
-			   HookEnteredTelehook = true;
-
-			   // check tele outs
-			   const std::vector<vec2> &vTeleOuts = Collision()->TeleOuts(Tele - 1);
-			   if(vTeleOuts.empty())
-			   {
-				   // the hook gets stuck, this is a feature or a bug
-				   HookCollColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorHookableColl));
-				   HookCollPressedColor = g_Config.m_QmHookCollPressedHookable;
-				   break;
-			   }
-			   else if(vTeleOuts.size() > 1)
-			   {
-				   // we don't know which teleout the hook takes, just invert the color
-				   HookCollColor = QmInvertHookCollColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)));
-				   HookCollPressedColor = g_Config.m_QmHookCollPressedTee; // "结果不确定"：与"碰到其他玩家"同源，套用其按下色
-				   break;
-			   }
-
-			   // go through one teleout, update positions and continue
-			   BasePos = vTeleOuts[0];
-			   LineStartPos = BasePos; // make the line start in the teleporter to prevent a gap
-			   SegmentStartPos = BasePos + Direction * HOOK_START_DISTANCE;
-			   if(!QmCollision::CanRoundPosition(SegmentStartPos))
-				   return false;
-			   SegmentStartPos.x = round_to_int(SegmentStartPos.x);
-			   SegmentStartPos.y = round_to_int(SegmentStartPos.y);
-
-			   // direction is always the same after the first tick quantization
-			   if(HookTick == 0)
-			   {
-				   QuantizedDirection.x = round_to_int(QuantizedDirection.x * 256.0f) / 256.0f;
-				   QuantizedDirection.y = round_to_int(QuantizedDirection.y * 256.0f) / 256.0f;
-			   }
-		   }
-
-		   // The hook line is too expensive to calculate and didn't hit anything before, just set a straight line
-		   if(HookTick >= MaxHookTicks && vLineSegments.empty())
-		   {
-			   // we simply don't know if we hit anything or not
-			   HookCollColor = QmInvertHookCollColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClHookCollColorTeeColl)));
-			   HookCollPressedColor = g_Config.m_QmHookCollPressedTee; // "结果不确定"：与"碰到其他玩家"同源，套用其按下色
-			   vLineSegments.emplace_back(LineStartPos, BasePos + QuantizedDirection * HookLength);
-		   }
-
-		   // add a line from the player to the start position to prevent a visual gap
-		   vLineSegments.emplace_back(Position, Position + StartOffset);
-
-		   const bool PressedHookColl = AlwaysRenderHookColl && RenderHookCollPlayer;
-		   if(PressedHookColl)
-		   {
-			   // 按下 +showhookcoll 时的辅助线颜色：
-			   // - 开关关闭：整条自动反色（与旧行为一致）；
-			   // - 开关开启：按上方分支记录的线类型取对应"按下后"颜色，始终生效（默认值即高亮变体，无回退）。
-			   if(g_Config.m_QmHookCollPressedCustom)
-				   HookCollColor = color_cast<ColorRGBA>(ColorHSLA(HookCollPressedColor, true));
-			   else
-				   HookCollColor = QmInvertHookCollColor(HookCollColor);
-		   }
-
-		   // 按下态辅助线提示段：开关开启时取"按下后"颜色（始终生效）；开关关闭保持原色。
-		   // 原提示段为全透明（不会渲染）时不套用按下态颜色，避免用户未开启提示段时意外画出来。
-		   if(PressedHookColl && g_Config.m_QmHookCollPressedCustom && HookCollTipColor.a > 0.0f)
-		   {
-			   HookCollTipColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHookCollPressedTip, true));
-		   }
+		   if(!m_HookCollTraces.Resolve(Share ? Scene.Frame() : 0, ClientId, Input, m_HookCollLineScratch, Contact, Trace))
+			   return false;
 		   if(HookCollSize > 0)
 		   {
 			   const float LineWidth = 0.5f + (float)(HookCollSize - 1) * 0.25f;
@@ -787,6 +770,25 @@ void CPlayers::RenderHookCollLine(
 		   return true;
 	   }))
 		return;
+
+	// 颜色在推演之后解析，按下态和提示段配置不参与几何缓存。
+	unsigned BaseColor = g_Config.m_ClHookCollColorNoColl;
+	unsigned PressedColor = g_Config.m_QmHookCollPressedNoColl;
+	if(Contact == EContact::HOOKABLE)
+	{
+		BaseColor = g_Config.m_ClHookCollColorHookableColl;
+		PressedColor = g_Config.m_QmHookCollPressedHookable;
+	}
+	else if(Contact == EContact::PLAYER || Contact == EContact::UNCERTAIN)
+	{
+		BaseColor = g_Config.m_ClHookCollColorTeeColl;
+		PressedColor = g_Config.m_QmHookCollPressedTee;
+	}
+	ColorRGBA HookCollColor = color_cast<ColorRGBA>(ColorHSLA(BaseColor));
+	if(Contact == EContact::UNCERTAIN)
+		HookCollColor = QmInvertHookCollColor(HookCollColor);
+	if(PressedHookColl)
+		HookCollColor = g_Config.m_QmHookCollPressedCustom ? color_cast<ColorRGBA>(ColorHSLA(PressedColor, true)) : QmInvertHookCollColor(HookCollColor);
 
 	Graphics()->TextureClear();
 	if(HookCollSize > 0)
@@ -1126,66 +1128,22 @@ void CPlayers::RenderPlayer(
 	RenderInfo.m_Size = 64.0f;
 	RenderInfo.m_GotAirJump = Player.m_Jumped & 2 ? false : true;
 
-	RenderInfo.m_FeetFlipped = false;
-
-	bool Stationary = Player.m_VelX <= 1 && Player.m_VelX >= -1;
-	const auto GroundSample = QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
-	bool InAir = !GroundSample || !IsSolidAt(Collision(), *GroundSample);
-	if(g_Config.m_QmAntiPingImproved && !Local)
-		InAir = !IsSolidAt(Collision(), Position + vec2(0, 16));
+	const bool InAir = g_Config.m_QmAntiPingImproved && !Local ?
+				   !IsSolidAt(Collision(), Position + vec2(0, 16)) :
+				   IsTeeInAir(Collision(), Player);
 	if((g_Config.m_QmMotionProbe || g_Config.m_QmInputLatencyProbe) && AllowEffects && ClientId >= 0)
 	{
 		const bool Predicted = GameClient()->m_aClients[ClientId].m_IsPredicted;
 		const bool Snapshot = !Predicted && !GameClient()->SpectatorInterpolationActive();
 		qm_smoothness::Player(*Graphics(), ClientId, Local, Predicted, Snapshot, Position, Vel, !InAir, Player.m_Direction);
 	}
-	bool Running = Player.m_VelX >= 5000 || Player.m_VelX <= -5000;
-	bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
-	bool Inactive = ClientId >= 0 && (Afk || GameClient()->m_aClients[ClientId].m_Paused);
+	const bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
+	const bool Inactive = ClientId >= 0 && (Afk || GameClient()->m_aClients[ClientId].m_Paused);
 	const auto JellyDeform = SampleJelly(ClientId, false, Position, PrevVel, Vel, Direction, InAir, WantOtherDir);
 
-	// evaluate animation
-	float WalkTime = std::fmod(Position.x, 100.0f) / 100.0f;
-	float RunTime = std::fmod(Position.x, 200.0f) / 200.0f;
-
-	// Don't do a moon walk outside the left border
-	if(WalkTime < 0.0f)
-		WalkTime += 1.0f;
-	if(RunTime < 0.0f)
-		RunTime += 1.0f;
-
-	CAnimState State;
-	State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.0f);
-
-	if(InAir)
-	{
-		State.Add(&g_pData->m_aAnimations[ANIM_INAIR], 0.0f, 1.0f); // TODO: some sort of time here
-	}
-	else if(Stationary)
-	{
-		if(Inactive)
-		{
-			State.Add(Direction.x < 0.0f ? &g_pData->m_aAnimations[ANIM_SIT_LEFT] : &g_pData->m_aAnimations[ANIM_SIT_RIGHT], 0.0f, 1.0f); // TODO: some sort of time here
-			RenderInfo.m_FeetFlipped = true;
-		}
-		else
-		{
-			State.Add(&g_pData->m_aAnimations[ANIM_IDLE], 0.0f, 1.0f); // TODO: some sort of time here
-		}
-	}
-	else if(!WantOtherDir)
-	{
-		if(Running)
-			State.Add(Player.m_VelX < 0 ? &g_pData->m_aAnimations[ANIM_RUN_LEFT] : &g_pData->m_aAnimations[ANIM_RUN_RIGHT], RunTime, 1.0f);
-		else
-			State.Add(&g_pData->m_aAnimations[ANIM_WALK], WalkTime, 1.0f);
-	}
-
-	const float HammerAnimationTimeScale = 5.0f;
-	if(Player.m_Weapon == WEAPON_HAMMER)
-		State.Add(&g_pData->m_aAnimations[ANIM_HAMMER_SWING], std::clamp(LastAttackTime * HammerAnimationTimeScale, 0.0f, 1.0f), 1.0f);
-	if(Player.m_Weapon == WEAPON_NINJA)
-		State.Add(&g_pData->m_aAnimations[ANIM_NINJA_SWING], std::clamp(LastAttackTime * 2.0f, 0.0f, 1.0f), 1.0f);
+	auto &Pose = in_range(ClientId, MAX_CLIENTS - 1) ? m_aaAnimationSamples[0][ClientId].m_Pose : m_ReplayPose;
+	const auto &State = Pose.Sample(Player, Position.x, Direction.x, InAir, Inactive, WantOtherDir, LastAttackTime);
+	RenderInfo.m_FeetFlipped = Pose.Sitting();
 
 	if(GameClient()->m_QmWeaponTrajectory.IsVisible() &&
 		QmWeaponTrajectoryNinjaEnabled(Player.m_Weapon, g_Config.m_QmWeaponTrajectoryNinja != 0, Local))
@@ -1212,7 +1170,7 @@ void CPlayers::RenderPlayer(
 			const ColorRGBA WeaponColor = Rainbow ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1.f, 1.f, 1.f, Alpha);
 			const bool LocalEffects = Local && ClientId >= 0 && AllowEffects;
 			vec2 WeaponPosition;
-			bool IsSit = Inactive && !InAir && Stationary;
+			const bool IsSit = Pose.Sitting();
 			const auto [WeaponSwitchOffset, WeaponSwitchAngle] = SampleWeapon(ClientId, false, Prev, Player, Direction, LastAttackTime, PredictLocalWeapons);
 
 			if(Player.m_Weapon == WEAPON_HAMMER)
@@ -1241,7 +1199,7 @@ void CPlayers::RenderPlayer(
 
 					float Rotation;
 					// if active and attack is under way, bash stuffs
-					if(!Inactive || LastAttackTime * HammerAnimationTimeScale < 1.0f)
+					if(!Inactive || LastAttackTime * CQmPlayerPose::HAMMER_TIME_SCALE < 1.0f)
 					{
 						if(Direction.x < 0)
 							Rotation = -pi / 2 - State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle;
@@ -1630,58 +1588,14 @@ void CPlayers::RenderPlayerGhost(
 
 	RenderInfo.m_GotAirJump = Player.m_Jumped & 2 ? false : true;
 
-	RenderInfo.m_FeetFlipped = false;
-
-	bool Stationary = Player.m_VelX <= 1 && Player.m_VelX >= -1;
-	const auto GroundSample = QmCollision::OffsetSnapshotPosition(ivec2(Player.m_X, Player.m_Y), ivec2(0, 16));
-	bool InAir = !GroundSample || !IsSolidAt(Collision(), *GroundSample);
-	bool Running = Player.m_VelX >= 5000 || Player.m_VelX <= -5000;
-	bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
-	bool Inactive = Afk || GameClient()->m_aClients[ClientId].m_Paused;
+	const bool InAir = IsTeeInAir(Collision(), Player);
+	const bool WantOtherDir = (Player.m_Direction == -1 && Vel.x > 0) || (Player.m_Direction == 1 && Vel.x < 0);
+	const bool Inactive = Afk || GameClient()->m_aClients[ClientId].m_Paused;
 	const auto JellyDeform = SampleJelly(ClientId, true, Position, PrevVel, Vel, Direction, InAir, WantOtherDir);
 
-	// evaluate animation
-	float WalkTime = std::fmod(Position.x, 100.0f) / 100.0f;
-	float RunTime = std::fmod(Position.x, 200.0f) / 200.0f;
-
-	// Don't do a moon walk outside the left border
-	if(WalkTime < 0)
-		WalkTime += 1;
-	if(RunTime < 0)
-		RunTime += 1;
-
-	CAnimState State;
-	State.Set(&g_pData->m_aAnimations[ANIM_BASE], 0);
-
-	if(InAir)
-	{
-		State.Add(&g_pData->m_aAnimations[ANIM_INAIR], 0, 1.0f);
-	}
-	else if(Stationary)
-	{
-		if(Inactive)
-		{
-			State.Add(Direction.x < 0 ? &g_pData->m_aAnimations[ANIM_SIT_LEFT] : &g_pData->m_aAnimations[ANIM_SIT_RIGHT], 0, 1.0f);
-			RenderInfo.m_FeetFlipped = true;
-		}
-		else
-		{
-			State.Add(&g_pData->m_aAnimations[ANIM_IDLE], 0, 1.0f);
-		}
-	}
-	else if(!WantOtherDir)
-	{
-		if(Running)
-			State.Add(Player.m_VelX < 0 ? &g_pData->m_aAnimations[ANIM_RUN_LEFT] : &g_pData->m_aAnimations[ANIM_RUN_RIGHT], RunTime, 1.0f);
-		else
-			State.Add(&g_pData->m_aAnimations[ANIM_WALK], WalkTime, 1.0f);
-	}
-
-	const float HammerAnimationTimeScale = 5.0f;
-	if(Player.m_Weapon == WEAPON_HAMMER)
-		State.Add(&g_pData->m_aAnimations[ANIM_HAMMER_SWING], std::clamp(LastAttackTime * HammerAnimationTimeScale, 0.0f, 1.0f), 1.0f);
-	if(Player.m_Weapon == WEAPON_NINJA)
-		State.Add(&g_pData->m_aAnimations[ANIM_NINJA_SWING], std::clamp(LastAttackTime * 2.0f, 0.0f, 1.0f), 1.0f);
+	auto &Pose = m_aaAnimationSamples[1][ClientId].m_Pose;
+	const auto &State = Pose.Sample(Player, Position.x, Direction.x, InAir, Inactive, WantOtherDir, LastAttackTime);
+	RenderInfo.m_FeetFlipped = Pose.Sitting();
 
 	// do skidding
 	if(AllowEffects && !InAir && WantOtherDir && length(Vel * 50) > 500.0f)
@@ -1695,7 +1609,7 @@ void CPlayers::RenderPlayerGhost(
 			const bool Rainbow = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && (g_Config.m_QmRainbowOthers || Local);
 			const ColorRGBA WeaponColor = Rainbow ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1.f, 1.f, 1.f, ClientId < 0 ? 0.5f : Alpha);
 			vec2 WeaponPosition;
-			bool IsSit = Inactive && !InAir && Stationary;
+			const bool IsSit = Pose.Sitting();
 			const auto [WeaponSwitchOffset, WeaponSwitchAngle] = SampleWeapon(ClientId, true, Prev, Player, Direction, LastAttackTime, PredictLocalWeapons);
 
 			if(Player.m_Weapon == WEAPON_HAMMER)
@@ -1718,7 +1632,7 @@ void CPlayers::RenderPlayerGhost(
 						WeaponPosition.y += 3.0f;
 
 					// if active and attack is under way, bash stuffs
-					if(!Inactive || LastAttackTime * HammerAnimationTimeScale < 1.0f)
+					if(!Inactive || LastAttackTime * CQmPlayerPose::HAMMER_TIME_SCALE < 1.0f)
 					{
 						if(Direction.x < 0)
 							Graphics()->QuadsSetRotation(-pi / 2 - State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle);
@@ -2182,6 +2096,7 @@ void CPlayers::CreateSpectatorTeeRenderInfo()
 
 void CPlayers::OnMapLoad()
 {
+	m_HookCollTraces.Reset();
 	// 传送层在地图加载后保持不变；两种钩子传送规则分别记录，支持运行时切换设置。
 	m_HookCollVisibility.OnMapLoad(Collision()->TeleLayer(), (size_t)Collision()->GetWidth() * Collision()->GetHeight());
 }
@@ -2194,8 +2109,10 @@ void CPlayers::ResetWeaponAnimation(int ClientId)
 
 void CPlayers::OnReset()
 {
+	m_HookCollTraces.Reset();
 	for(auto &Player : m_aPlayers)
 		Player.m_Appearance.SetSource(nullptr);
+	m_ReplayPose = {};
 	for(auto &aSamples : m_aaAnimationSamples)
 		for(auto &Sample : aSamples)
 			Sample = {};

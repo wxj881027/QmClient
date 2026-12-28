@@ -4100,6 +4100,7 @@ if(CLIENT)
     components/qmclient/ddnet_activity.h
     components/qmclient/player_points_request.h
     components/qmclient/player_points_state.h
+    components/qmclient/player_pose.h
     components/qmclient/item_render_math.h
     components/qmclient/qm_glint.cpp
     components/qmclient/qm_glint.h

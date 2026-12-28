@@ -91,6 +91,39 @@ namespace
 	}
 }
 
+TEST(HookCollPrepareIntegration, TraceStorageFailureKeepsTheCurrentDrawAndRetriesTheSecondView)
+{
+	CQmHookCollTraces Traces;
+	SQmHookCollLineScratch Scratch;
+	Scratch.m_vLineSegments.reserve(2);
+	CQmHookCollTraces::EHit Hit;
+	const CQmHookCollTraces::SInput Input{1, vec2(1, 2), vec2(1, 0), 380.f, 80.f, 250, false};
+	int Calls = 0;
+	const auto Prepare = [&] {
+		return Scratch.TryPrepare([&] {
+			return Traces.Resolve(3, 1, Input, Scratch, Hit, [&] {
+				++Calls;
+				Scratch.m_vLineSegments.emplace_back(1, 2, 45, 2);
+				Hit = CQmHookCollTraces::EHit::PLAYER;
+				return true;
+			});
+		});
+	};
+	bool Ready, Failed;
+	{
+		CPredictionAllocationFailure Failure;
+		Ready = Prepare();
+		Failed = Failure.Triggered();
+	}
+	ASSERT_TRUE(Failed);
+	ASSERT_TRUE(Ready);
+	ASSERT_EQ(Scratch.m_vLineSegments.size(), 1u);
+	EXPECT_EQ(Hit, CQmHookCollTraces::EHit::PLAYER);
+	ASSERT_TRUE(Prepare());
+	ASSERT_TRUE(Prepare());
+	EXPECT_EQ(Calls, 2);
+}
+
 TEST(HookCollPrepareIntegration, EveryPreparationAllocationFailureDropsPrefixAndCanRetry)
 {
 	bool ReachedSuccess = false;

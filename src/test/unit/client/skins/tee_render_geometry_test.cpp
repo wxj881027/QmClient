@@ -51,6 +51,65 @@ namespace
 	public:
 		CTextureHandle BodyTexture() { return CreateTextureHandle(1, 1); }
 	};
+
+	void ExpectPose(const CAnimState &Actual, const CAnimState &Expected)
+	{
+		const auto Check = [](const CAnimKeyframe *pActual, const CAnimKeyframe *pExpected) {
+			EXPECT_EQ(pActual->m_X, pExpected->m_X);
+			EXPECT_EQ(pActual->m_Y, pExpected->m_Y);
+			EXPECT_EQ(pActual->m_Angle, pExpected->m_Angle);
+		};
+		Check(Actual.GetBody(), Expected.GetBody());
+		Check(Actual.GetFrontFoot(), Expected.GetFrontFoot());
+		Check(Actual.GetBackFoot(), Expected.GetBackFoot());
+		Check(Actual.GetAttach(), Expected.GetAttach());
+	}
+}
+
+TEST(PlayerRenderPose, WalkingAcrossNegativeCoordinatesPreservesTheStrideAndSwitchesToRunning)
+{
+	CQmPlayerPose Pose;
+	CNetObj_Character Player{};
+	Player.m_VelX = -4999;
+	Player.m_Weapon = WEAPON_GUN;
+	CAnimState Walk;
+	Walk.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.f);
+	Walk.Add(&g_pData->m_aAnimations[ANIM_WALK], 0.75f, 1.f);
+	ExpectPose(Pose.Sample(Player, -25.f, 1.f, false, false, false, 0.f), Walk);
+	ExpectPose(Pose.Sample(Player, -25.f, -1.f, false, false, false, 1.f), Walk);
+
+	Player.m_VelX = -5000;
+	CAnimState Run;
+	Run.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.f);
+	Run.Add(&g_pData->m_aAnimations[ANIM_RUN_LEFT], 0.25f, 1.f);
+	ExpectPose(Pose.Sample(Player, 250.f, 1.f, false, false, false, 0.f), Run);
+	CAnimState Skid;
+	Skid.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.f);
+	ExpectPose(Pose.Sample(Player, 250.f, 1.f, false, false, true, 0.f), Skid);
+}
+
+TEST(PlayerRenderPose, SittingAndInAirKeepSeparateSwingPhasesAndFeet)
+{
+	CQmPlayerPose Pose;
+	CNetObj_Character Player{};
+	Player.m_VelX = 1;
+	Player.m_Weapon = WEAPON_HAMMER;
+	CAnimState Seated;
+	Seated.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.f);
+	Seated.Add(&g_pData->m_aAnimations[ANIM_SIT_LEFT], 0.f, 1.f);
+	Seated.Add(&g_pData->m_aAnimations[ANIM_HAMMER_SWING], 0.5f, 1.f);
+	ExpectPose(Pose.Sample(Player, 0.f, -1.f, false, true, false, 0.1f), Seated);
+	EXPECT_TRUE(Pose.Sitting());
+
+	Player.m_Weapon = WEAPON_NINJA;
+	CAnimState Jump;
+	Jump.Set(&g_pData->m_aAnimations[ANIM_BASE], 0.f);
+	Jump.Add(&g_pData->m_aAnimations[ANIM_INAIR], 0.f, 1.f);
+	Jump.Add(&g_pData->m_aAnimations[ANIM_NINJA_SWING], 0.25f, 1.f);
+	ExpectPose(Pose.Sample(Player, 0.f, -1.f, true, true, false, 0.125f), Jump);
+	EXPECT_FALSE(Pose.Sitting());
+	Player.m_Weapon = WEAPON_GUN;
+	ExpectPose(Pose.Sample(Player, 0.f, 1.f, false, false, false, 0.f), *CAnimState::GetIdle());
 }
 
 TEST(TeeRenderOverride, UnchangedAppearanceBorrowsOnlyTheCurrentPlayersSkin)
