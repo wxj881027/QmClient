@@ -9,6 +9,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/chat.h>
 #include <game/client/gameclient.h>
 #include <game/localization.h>
@@ -274,7 +275,7 @@ void CQmFreezeWakeup::AddFreezeWakeupPopup(int WokenDummy)
 {
 	const int AnchorDummy = WokenDummy ^ 1;
 	const int AnchorClientId = GameClient()->m_aLocalIds[AnchorDummy];
-	AddTextPopup(AnchorClientId, (int)ETextPopupType::FREEZE_WAKEUP, true, ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));
+	AddTextPopup(AnchorClientId, (int)ETextPopupType::FREEZE_WAKEUP, true, ui_token::color::NEUTRAL_WHITE);
 }
 
 void CQmFreezeWakeup::CheckHammerWakeupActions()
@@ -433,7 +434,7 @@ void CQmFreezeWakeup::RenderFreezeWakeupPopups()
 
 		ColorRGBA OutlineColor = TextRender()->DefaultTextOutlineColor();
 		OutlineColor.a *= FadeOut;
-		TextRender()->RenderTextContainer(PopupCache.m_TextContainerIndex, ColorRGBA(0.0f, 0.0f, 0.0f, 0.32f * FadeOut), ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), Pos.x + 2.0f, Pos.y + 2.0f);
+		TextRender()->RenderTextContainer(PopupCache.m_TextContainerIndex, ui_token::color::NEUTRAL_BLACK.WithMultipliedAlpha(0.32f * FadeOut), ui_token::color::COLOR_TRANSPARENT, Pos.x + 2.0f, Pos.y + 2.0f);
 		TextRender()->RenderTextContainer(PopupCache.m_TextContainerIndex, PopupColor.WithAlpha(FadeOut), OutlineColor, Pos.x, Pos.y);
 	}
 }

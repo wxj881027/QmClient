@@ -300,7 +300,8 @@ void CQmWeaponTrajectory::Render(
 				const auto Hit = QmTraceWeaponTrajectorySegment(*Collision(), From, To);
 				const int Res = Hit.m_Tile;
 				const vec2 ColTile = Hit.m_Impact;
-				const vec2 SegmentEnd = Hit.m_TeleExit ? ColTile : Res ? Hit.m_BeforeImpact : To;
+				const vec2 SegmentEnd = Hit.m_TeleExit ? ColTile : Res ? Hit.m_BeforeImpact :
+											 To;
 				vec2 TeeHitPos;
 				// 官方 79184e826：old laser 状态来自服务器广播的 GameInfoEx，
 				// 不能再用本地 sv_old_laser 配置，否则预测轨迹与实际命中不一致。

@@ -143,7 +143,6 @@ namespace ui_widget
 		Surface.m_BorderWidth = Style.m_Border.a > 0.0f ? Options.m_BorderWidth : 0.0f;
 		Surface.m_Corners = ShapeCorners;
 		Surface.m_AlignToPixel = Options.m_AlignToPixel;
-		Surface.m_PixelSize = pUi->PixelSize();
 		Surface.m_CornerRadiusScale = Options.m_CornerRadiusScale;
 		DrawRoundedSurface(Ctx, DrawRect, Fill, Border, Surface);
 		return Fill;
@@ -189,8 +188,10 @@ namespace ui_widget
 		SButtonSurfaceOptions SurfaceOptions;
 		SurfaceOptions.m_Role = EUiButtonRole::SECONDARY;
 		SurfaceOptions.m_Enabled = Options.m_Enabled;
-		// 展开态不加深底色，避免和关闭/hover 态亮度跳变。
+		// 展开态不加深底色，避免和关闭/hover 态亮度跳变；保留选中态语义描边。
 		SurfaceOptions.m_Selected = false;
+		if(Options.m_Open && Options.m_Enabled)
+			SurfaceOptions.m_BorderOverride = ActiveBorderColor;
 		// 触发器与弹层条目同一条胶囊派生：展开前后圆角不跳档。
 		SurfaceOptions.m_Radius = Layout.m_Radius;
 		if(Options.m_Color.has_value())

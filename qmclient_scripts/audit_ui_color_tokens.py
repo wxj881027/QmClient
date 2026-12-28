@@ -46,6 +46,8 @@ FILE_ALLOWLIST = {
 	"换成主题 token 会让故障色随主题漂移、失去特效语义。",
 	"src/game/client/QmUi/QmSeasonalSidebar.cpp": "节日侧栏的装饰色板（红/金/绿/暗紫等）本身就是节日语义，"
 	"按节日场景固定，不随 UI 主题变化。",
+	"src/game/client/components/qmclient/freeze_wakeup_component.cpp": "解冻文字弹窗的滚动渐变以固定青/品红两端按时间插值，"
+	"换成主题 token 会让渐变随主题漂移、失去效果色语义。",
 	# 例：特效渐变需要连续 HSV 数学，不适用离散语义色（示例条目，实际豁免时填写）。
 }
 

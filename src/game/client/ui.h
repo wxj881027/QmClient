@@ -531,6 +531,7 @@ struct SMenuButtonProperties
 	float m_FontFactor = 0.0f;
 	float m_FontSize = -1.0f;
 	std::optional<ColorRGBA> m_Color;
+	std::optional<ColorRGBA> m_BorderOverride;
 	unsigned m_Flags = BUTTONFLAG_LEFT;
 };
 

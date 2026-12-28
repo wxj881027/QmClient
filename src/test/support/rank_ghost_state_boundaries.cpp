@@ -1,11 +1,10 @@
 // RankGhost 状态机测试的边界桩：只替换查看模式、CGhost 菜单/渲染和客户端外壳；
 // 下载、解析、写盘、读盘、清单与队列全部走生产实现。
-#include <game/client/components/qmclient/rank_ghost.h>
-
 #include <game/client/QmUi/QmToast.h>
 #include <game/client/components/chat.h>
 #include <game/client/components/ghost.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/rank_ghost.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/gameworld.h>
 

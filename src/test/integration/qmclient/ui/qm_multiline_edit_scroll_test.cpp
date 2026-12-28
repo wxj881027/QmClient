@@ -2,8 +2,8 @@
 // 走真实 CUi、真实文字排版与真实 lineinput，不模拟光标或行高。
 #include <engine/keys.h>
 
-#include <game/client/lineinput.h>
 #include <game/client/QmUi/UiTextCaret.h>
+#include <game/client/lineinput.h>
 #include <game/client/ui.h>
 
 #include <test/support/qm_real_ui_fixture.h>

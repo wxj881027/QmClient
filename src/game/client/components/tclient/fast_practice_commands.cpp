@@ -35,8 +35,8 @@ void CFastPractice::RescuePracticeCharacter(int ClientId, CCharacter *pChar)
 	// 救援点条件对齐服务器：不看 m_FreezeTime，站在普通平台上的普通冻结仍可设点；
 	// manual 模式下 /r 优先就地设点，设点成功不传送；super/invincible 只拒绝传送。
 	const bool CanSetNow = !IsInPracticePenaltyVolume(pChar) &&
-		QmPracticeCanSetRescuePoint(pCore->m_IsInFreeze, pCore->m_DeepFrozen,
-			pChar->IsGrounded(), IsInFreezePickupRange(pChar));
+			       QmPracticeCanSetRescuePoint(pCore->m_IsInFreeze, pCore->m_DeepFrozen,
+				       pChar->IsGrounded(), IsInFreezePickupRange(pChar));
 	const bool HasSavedPoint = State.m_RescueManual ? State.m_HasRescueManual : State.m_HasRescueAuto;
 	const bool TeleportBlocked = pCore->m_Super || pCore->m_Invincible;
 	const SQmPracticeRescueDecision Decision = QmEvaluatePracticeRescue(

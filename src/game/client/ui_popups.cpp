@@ -1301,6 +1301,8 @@ int CUi::DoDropDown(CUIRect *pRect, int CurSelection, const char *const *pStrs, 
 			Props.m_Enabled = DropDownProps.m_Enabled;
 			// 弹层打开不改触发器底色；选中态亮色填充会让按钮看起来像被点亮，和关闭态反差过大。
 			Props.m_Checked = 0;
+			if(IsPopupOpen(&State.m_SelectionPopupContext) && DropDownProps.m_Enabled)
+				Props.m_BorderOverride = ui_token::feedback::ACTIVE_BORDER;
 			Props.m_CornerRadiusScale = TriggerCornerRadiusScale();
 			Props.m_ShowDropDownIcon = true;
 			// 触发器与弹层条目同一条胶囊派生：展开前后圆角不跳档。
@@ -1417,6 +1419,8 @@ int CUi::DoDropDown(CUIRect *pRect, int CurSelection, const char *const *pStrs, 
 	Props.m_Rounding = QmDropdownEntryRadius(pRect->h);
 	// 触发器保持原底色，展开只体现在弹层与箭头状态上。
 	Props.m_Checked = 0;
+	if(PopupOpen)
+		Props.m_BorderOverride = ui_token::feedback::ACTIVE_BORDER;
 	Props.m_CornerRadiusScale = TriggerCornerRadiusScale();
 	Props.m_Flags |= BUTTONFLAG_CURRENT_HIT;
 	Props.m_FontSize = ResolvedFontSize;

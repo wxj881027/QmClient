@@ -3219,6 +3219,7 @@ int CUi::DoButton_Menu(CUIElement &UIElement, const CButtonContainer *pId, const
 	SurfaceOptions.m_CornerRadiusScale = Props.m_CornerRadiusScale;
 	SurfaceOptions.m_Radius = Props.m_Rounding;
 	SurfaceOptions.m_Color = Props.m_Color;
+	SurfaceOptions.m_BorderOverride = Props.m_BorderOverride;
 	const ColorRGBA Fill = ui_widget::DrawButtonSurface(ui_widget::ControlContext(this), pId, *pRect, SurfaceOptions);
 	CUiScopedSurfaceText SurfaceText(TextRender(), Fill);
 	CUIRect Text = *pRect, DropDownIcon;

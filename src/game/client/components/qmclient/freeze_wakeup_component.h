@@ -4,6 +4,7 @@
 #include <engine/client/enums.h>
 #include <engine/textrender.h>
 
+#include <game/client/QmUi/UiTokens.h>
 #include <game/client/component.h>
 #include <game/client/components/qmclient/hammer_hit_detection.h>
 
@@ -47,7 +48,7 @@ private:
 		float m_HorizontalSign = 1.0f;
 		float m_ColorPhase = 0.0f;
 		bool m_UseRollingColor = false;
-		ColorRGBA m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+		ColorRGBA m_Color = ui_token::color::NEUTRAL_WHITE;
 	};
 	static constexpr int FREEZE_WAKEUP_POPUP_MAX = 8;
 	static constexpr int TEXT_POPUP_TEXTURE_MAX = 1;

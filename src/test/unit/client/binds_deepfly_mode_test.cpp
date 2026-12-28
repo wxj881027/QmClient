@@ -1,6 +1,6 @@
-#include <game/client/components/binds_deepfly_mode.h>
-
 #include <engine/keys.h>
+
+#include <game/client/components/binds_deepfly_mode.h>
 
 #include <gtest/gtest.h>
 
