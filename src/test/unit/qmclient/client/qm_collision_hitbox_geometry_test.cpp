@@ -1,6 +1,7 @@
 #include <game/client/components/players.h>
 #include <game/client/components/qmclient/collision_hitbox_logic.h>
 #include <game/gamecore.h>
+#include <game/map/qm_moving_tiles.h>
 
 #include <gtest/gtest.h>
 
@@ -200,4 +201,31 @@ TEST(CollisionHitboxLogic, CachedCircleDirectionsKeepIncreasingAnglesPerSegmentC
 	EXPECT_NE(pSmall, pLarge);
 	EXPECT_NEAR(length(pSmall[CQmHitboxCircleDirections::MIN_SEGMENTS]), 1.0f, 0.0001f);
 	EXPECT_NEAR(length(pLarge[CQmHitboxCircleDirections::MAX_SEGMENTS]), 1.0f, 0.0001f);
+}
+
+TEST(MovingTileGeometry, QuadRotationAndOffsetMatchSharedBuilder)
+{
+	const vec2 aSource[5] = {
+		vec2(0.0f, 0.0f),
+		vec2(64.0f, 0.0f),
+		vec2(0.0f, 64.0f),
+		vec2(64.0f, 64.0f),
+		vec2(32.0f, 32.0f)};
+	const ColorRGBA PositionEval(10.0f, -4.0f, 90.0f, 0.0f);
+	vec2 aPoints[4];
+	QmBuildMovingTileQuad(aSource, 0.0f, PositionEval, aPoints);
+	// 90° 绕中心后 TL(0,0) 到 (64,0)，再加偏移 (10,-4)。
+	EXPECT_NEAR(aPoints[0].x, 74.0f, 0.001f);
+	EXPECT_NEAR(aPoints[0].y, -4.0f, 0.001f);
+	EXPECT_NEAR(aPoints[3].x, 10.0f, 0.001f);
+	EXPECT_NEAR(aPoints[3].y, 60.0f, 0.001f);
+}
+
+TEST(MovingTileGeometry, PointInQuadKeepsCoincidentAndConcaveSafety)
+{
+	const std::array<vec2, 4> Square = {vec2(0.0f, 0.0f), vec2(64.0f, 0.0f), vec2(0.0f, 64.0f), vec2(64.0f, 64.0f)};
+	EXPECT_TRUE(QmPointInMovingTileQuad(Square, vec2(32.0f, 32.0f)));
+	EXPECT_FALSE(QmPointInMovingTileQuad(Square, vec2(100.0f, 32.0f)));
+	const std::array<vec2, 4> Degenerate = {vec2(8.0f, 8.0f), vec2(8.0f, 8.0f), vec2(8.0f, 8.0f), vec2(8.0f, 8.0f)};
+	EXPECT_FALSE(QmPointInMovingTileQuad(Degenerate, vec2(8.0f, 8.0f)));
 }

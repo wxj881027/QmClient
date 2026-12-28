@@ -27,8 +27,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
-#include <atomic>
-#include <cstdio>
+#include <exception>
 #include <memory>
 #include <string>
 #include <vector>
@@ -59,7 +58,7 @@ class CQmRankManifestParseJob final : public IJob
 		{
 			m_Parsed = qmclient::rank_demo::ParseManifest(pData, DataSize, m_vEntries);
 		}
-		catch(...)
+		catch(const std::exception &)
 		{
 			m_Parsed = false;
 			m_vEntries.clear();
@@ -126,7 +125,7 @@ class CQmRankDemoValidateJob final : public IJob
 		{
 			m_Valid = rank_ghost_fetch::ValidateOrUnpackDemo(m_pStorage, m_aPath);
 		}
-		catch(...)
+		catch(const std::exception &)
 		{
 			m_Valid = false;
 		}
@@ -148,7 +147,7 @@ public:
 			{
 				m_pStorage->RemoveFile(m_aPath, IStorage::TYPE_SAVE);
 			}
-			catch(...)
+			catch(const std::exception &)
 			{
 			}
 		}
@@ -240,6 +239,11 @@ namespace
 		return false;
 	}
 
+	bool NextDemoCandidatePath(char *pOut, size_t OutSize)
+	{
+		return qm_rank_download_next_candidate(qm_storage::CONTENT_RANK1_DEMOS_DIR, pOut, OutSize);
+	}
+
 	// 记录远端 Last-Modified 与正文 sha256；写入失败只影响下次校验收敛，缓存正文仍可复用。
 	bool WriteManifestMeta(IStorage &Storage, int64_t LastModified, const SHA256_DIGEST &Sha256)
 	{
@@ -264,13 +268,15 @@ try
 	log_debug("rank_ghost", "demo validation failed: %s", aError);
 	return false;
 }
-catch(...)
+catch(const std::exception &)
 {
 	return false;
 }
 
 void CRankGhost::StartManifestRefresh(bool PreferHead)
 {
+	m_ManifestFailed = false;
+	m_ManifestFailedAt = 0;
 	if(Http() == nullptr)
 	{
 		m_ManifestFailed = true;
@@ -278,7 +284,7 @@ void CRankGhost::StartManifestRefresh(bool PreferHead)
 		if(m_ManifestLoaded)
 			log_error("rank_ghost", "HTTP is not available; reusing cached manifest");
 		else
-			Fail(Localize("HTTP is not available"), Localize("Rank ghost: HTTP is not available"));
+			log_error("rank_ghost", "HTTP is not available; manifest fetch failed");
 		return;
 	}
 
@@ -298,6 +304,8 @@ void CRankGhost::StartManifestRefresh(bool PreferHead)
 
 void CRankGhost::StartManifestGet()
 {
+	m_ManifestFailed = false;
+	m_ManifestFailedAt = 0;
 	if(Http() == nullptr)
 	{
 		m_ManifestFailed = true;
@@ -305,7 +313,7 @@ void CRankGhost::StartManifestGet()
 		if(m_ManifestLoaded)
 			log_error("rank_ghost", "HTTP is not available; reusing cached manifest");
 		else
-			Fail(Localize("HTTP is not available"), Localize("Rank ghost: HTTP is not available"));
+			log_error("rank_ghost", "HTTP is not available; manifest fetch failed");
 		return;
 	}
 
@@ -359,6 +367,8 @@ void CRankGhost::CancelManifestIO()
 	{
 		m_pManifestLoadJob->Abort();
 		m_pManifestLoadJob.reset();
+		// 刷新可能打断正在读取的磁盘缓存；之后仍允许重新尝试缓存载入。
+		m_ManifestCacheLoadAttempted = false;
 	}
 	if(m_pManifestHeadRequest)
 	{
@@ -471,8 +481,6 @@ void CRankGhost::UpdateManifest()
 			m_ManifestFailed = true;
 			m_ManifestFailedAt = time_get();
 			log_error("rank_ghost", "manifest parse failed; %s", m_ManifestLoaded ? "reusing cached manifest" : "no cache available");
-			if(!m_ManifestLoaded)
-				Fail(Localize("The replay list is empty or malformed"), Localize("Rank ghost: the replay list is empty or malformed"));
 			return;
 		}
 
@@ -521,8 +529,6 @@ void CRankGhost::UpdateManifest()
 		m_ManifestFailed = true;
 		m_ManifestFailedAt = time_get();
 		log_error("rank_ghost", "failed to fetch manifest; %s", m_ManifestLoaded ? "reusing cached manifest" : "no cache available");
-		if(!m_ManifestLoaded)
-			Fail(Localize("Failed to fetch the replay list"), Localize("Rank ghost: failed to fetch the replay list"));
 		return;
 	}
 
@@ -557,16 +563,12 @@ void CRankGhost::UpdateManifest()
 	{
 		m_ManifestFailed = true;
 		m_ManifestFailedAt = time_get();
-		if(!m_ManifestLoaded)
-			Fail(Localize("The replay list is empty or malformed"), Localize("Rank ghost: the replay list is empty or malformed"));
 		return;
 	}
 	if(!Engine()->TryAddJob(pJob))
 	{
 		m_ManifestFailed = true;
 		m_ManifestFailedAt = time_get();
-		if(!m_ManifestLoaded)
-			Fail(Localize("The replay list is empty or malformed"), Localize("Rank ghost: the replay list is empty or malformed"));
 		return;
 	}
 	m_pManifestParseJob = pJob;
@@ -579,11 +581,8 @@ void CRankGhost::StartDemoFetch()
 		Fail(Localize("HTTP is not available"), Localize("Rank ghost: HTTP is not available"));
 		return;
 	}
-	static std::atomic<uint64_t> s_NextCandidate{0};
 	char aCandidate[IO_MAX_PATH_LENGTH];
-	const int CandidateLength = std::snprintf(aCandidate, sizeof(aCandidate), "%s/.r%x-%llx",
-		DEMO_CACHE_DIR, static_cast<unsigned>(pid()), static_cast<unsigned long long>(s_NextCandidate.fetch_add(1, std::memory_order_relaxed)));
-	if(CandidateLength < 0 || static_cast<size_t>(CandidateLength) >= sizeof(aCandidate))
+	if(!NextDemoCandidatePath(aCandidate, sizeof(aCandidate)))
 	{
 		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
 		return;
@@ -679,11 +678,8 @@ bool CRankGhost::StartDemoDownloadTask(SDemoDownloadTask &Task)
 		return false;
 	}
 
-	static std::atomic<uint64_t> s_NextCandidate{0};
 	char aCandidate[IO_MAX_PATH_LENGTH];
-	const int CandidateLength = std::snprintf(aCandidate, sizeof(aCandidate), "%s/.r%x-%llx",
-		DEMO_CACHE_DIR, static_cast<unsigned>(pid()), static_cast<unsigned long long>(s_NextCandidate.fetch_add(1, std::memory_order_relaxed)));
-	if(CandidateLength < 0 || static_cast<size_t>(CandidateLength) >= sizeof(aCandidate))
+	if(!NextDemoCandidatePath(aCandidate, sizeof(aCandidate)))
 	{
 		const char *pMessage = Localize("Failed to download the rank 1 demo");
 		Echo(pMessage);
@@ -807,7 +803,7 @@ void CRankGhost::UpdateDemoDownloads()
 			for(const SDemoDownloadTask &Other : m_vDemoDownloads)
 				if(Other.m_Phase != SDemoDownloadTask::EPhase::ENTRY)
 					++Active;
-			if(Active >= MAX_CONCURRENT_DEMO_DOWNLOADS)
+			if(Active >= (int)qm_rank_download_max_concurrent())
 				break;
 			if(!StartDemoDownloadTask(Task))
 			{
@@ -864,7 +860,7 @@ void CRankGhost::UpdateDemoDownloads()
 				{
 					Storage()->RemoveFile(Candidate.c_str(), IStorage::TYPE_SAVE);
 				}
-				catch(...)
+				catch(const std::exception &)
 				{
 				}
 				const char *pMessage = Valid ? Localize("Failed to download the rank 1 demo") : Localize("The downloaded file is not a valid demo");
@@ -949,7 +945,7 @@ void CRankGhost::FinishDemoFetch(const char *pCandidate)
 		{
 			Storage()->RemoveFile(pCandidate, IStorage::TYPE_SAVE);
 		}
-		catch(...)
+		catch(const std::exception &)
 		{
 		}
 		Fail(Localize("The downloaded file is not a valid demo"), Localize("Rank ghost: the downloaded replay is not a valid demo"));
@@ -984,7 +980,7 @@ void CRankGhost::UpdateDemoValidateStage()
 		{
 			Storage()->RemoveFile(Candidate.c_str(), IStorage::TYPE_SAVE);
 		}
-		catch(...)
+		catch(const std::exception &)
 		{
 		}
 		if(!Valid)

@@ -192,14 +192,13 @@ TEST(OnlineReplayUi, ReopenAfterHideOrNewSession)
 	EXPECT_TRUE(Ui.PanelOpen());
 }
 
-TEST(DemoUiLayout, CutActionsDoNotAddASeparatePlayerPanelRow)
+TEST(DemoUiLayout, PlayerPanelUsesOneSharedHeight)
 {
 	const CUIRect Screen{0.0f, 0.0f, 1920.0f, 1080.0f};
-	const CUIRect WithCut = qm_demo_ui::PlayerRect(Screen, false, false, true);
-	const CUIRect WithoutCut = qm_demo_ui::PlayerRect(Screen, false, false, false);
-	EXPECT_FLOAT_EQ(WithCut.h, WithoutCut.h);
-	EXPECT_FLOAT_EQ(WithCut.w, WithoutCut.w);
-	EXPECT_FLOAT_EQ(WithCut.y + WithCut.h, WithoutCut.y + WithoutCut.h);
+	const CUIRect Player = qm_demo_ui::PlayerRect(Screen, 0.0f, 0.0f);
+	EXPECT_FLOAT_EQ(Player.h, qm_demo_ui::PLAYER_PANEL_HEIGHT);
+	EXPECT_FLOAT_EQ(Player.w, 640.0f);
+	EXPECT_FLOAT_EQ(Player.y + Player.h, Screen.h - 12.0f);
 }
 
 TEST(OnlineReplayPlayer, ExistingInfoPointerReflectsControlChanges)

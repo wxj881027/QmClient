@@ -43,6 +43,69 @@
 #include <utility>
 #include <vector>
 
+namespace qmclient::rank_ghost
+{
+	// sidecar 缓存路径：多轨组 <base>/events.qmevt，单轨迹 <base>.qmevt。
+	bool ViewTimelinePathFor(IStorage *pStorage, const char *pGhostStoragePath, char *pBuf, size_t BufSize)
+	{
+		if(pStorage == nullptr || pGhostStoragePath == nullptr || pBuf == nullptr || BufSize == 0)
+			return false;
+		char aBase[IO_MAX_PATH_LENGTH];
+		str_copy(aBase, pGhostStoragePath, sizeof(aBase));
+		const size_t Len = str_length(aBase);
+		if(Len > 4 && str_endswith(aBase, ".gho"))
+			aBase[Len - 4] = '\0';
+		if(pStorage->FolderExists(aBase, IStorage::TYPE_SAVE) && !qmclient::rank_demo::ListCacheFiles(pStorage, aBase, ".gho").empty())
+		{
+			str_format(pBuf, BufSize, "%s/events.qmevt", aBase);
+			return true;
+		}
+		str_format(pBuf, BufSize, "%s.qmevt", aBase);
+		return true;
+	}
+
+	// 统一事务写入路径；失败由调用方记录到可见状态，不再静默吞掉。
+	bool WriteViewTimelineFile(IStorage *pStorage, const char *pGhostStoragePath, const SViewTimeline &Timeline)
+	{
+		if(Timeline.m_vEvents.empty() && Timeline.m_vSwitchStates.empty() && Timeline.m_vMessages.empty())
+			return true;
+		char aPath[IO_MAX_PATH_LENGTH];
+		if(pStorage == nullptr || !ViewTimelinePathFor(pStorage, pGhostStoragePath, aPath, sizeof(aPath)))
+			return false;
+		try
+		{
+			demo_output::CTransaction Output;
+			if(!Output.Prepare(*pStorage, aPath))
+			{
+				log_error("rank_ghost", "failed to prepare view timeline transaction '%s'", aPath);
+				return false;
+			}
+			std::unique_ptr<void, decltype(&io_close)> pFile(io_open(Output.Filename(), IOFLAG_WRITE), io_close);
+			if(!pFile)
+			{
+				log_error("rank_ghost", "failed to open view timeline '%s'", aPath);
+				return false;
+			}
+			const bool Written = qmclient::rank_ghost::WriteViewTimeline(pFile.get(), Timeline) &&
+					     io_flush(pFile.get()) == 0 && io_error(pFile.get()) == 0;
+			const bool Closed = io_close(pFile.release()) == 0;
+			if(!Written || !Closed || !Output.Publish())
+			{
+				log_error("rank_ghost", "failed to publish view timeline '%s'", aPath);
+				return false;
+			}
+			log_info("rank_ghost", "view timeline written: %d events, %d switch states, %d messages ('%s')",
+				(int)Timeline.m_vEvents.size(), (int)Timeline.m_vSwitchStates.size(), (int)Timeline.m_vMessages.size(), aPath);
+			return true;
+		}
+		catch(const std::exception &Exception)
+		{
+			log_error("rank_ghost", "failed to publish view timeline: %s", Exception.what());
+			return false;
+		}
+	}
+} // namespace qmclient::rank_ghost
+
 namespace
 {
 	constexpr auto PARSE_TIME_BUDGET = std::chrono::milliseconds(1);
@@ -466,48 +529,7 @@ private:
 	int m_TimeMs = 0;
 	char m_aPrimaryOwner[MAX_NAME_LENGTH] = "";
 	char m_aFailedPath[IO_MAX_PATH_LENGTH] = "";
-
-	static bool WriteViewTimelineFile(IStorage *pStorage, const char *pGhostStoragePath, const CRankGhost::SParseState &State)
-	{
-		if(State.m_vEvents.empty() && State.m_vSwitchStates.empty() && State.m_vMessages.empty())
-			return true;
-		char aBase[IO_MAX_PATH_LENGTH];
-		str_copy(aBase, pGhostStoragePath, sizeof(aBase));
-		const size_t Len = str_length(aBase);
-		if(Len > 4 && str_endswith(aBase, ".gho"))
-			aBase[Len - 4] = '\0';
-		char aPath[IO_MAX_PATH_LENGTH];
-		if(pStorage->FolderExists(aBase, IStorage::TYPE_SAVE) && !qmclient::rank_demo::ListCacheFiles(pStorage, aBase, ".gho").empty())
-			str_format(aPath, sizeof(aPath), "%s/events.qmevt", aBase);
-		else
-			str_format(aPath, sizeof(aPath), "%s.qmevt", aBase);
-
-		try
-		{
-			demo_output::CTransaction Output;
-			if(!Output.Prepare(*pStorage, aPath))
-				return true;
-			std::unique_ptr<void, decltype(&io_close)> pFile(io_open(Output.Filename(), IOFLAG_WRITE), io_close);
-			if(!pFile)
-			{
-				log_error("rank_ghost", "failed to open view timeline '%s'", aPath);
-				return true;
-			}
-			const bool Written = qmclient::rank_ghost::WriteViewTimeline(pFile.get(), State.m_vEvents, State.m_vSwitchStates, State.m_vMessages) &&
-					     io_flush(pFile.get()) == 0 && io_error(pFile.get()) == 0;
-			const bool Closed = io_close(pFile.release()) == 0;
-			if(!Written || !Closed || !Output.Publish())
-				log_error("rank_ghost", "failed to publish view timeline '%s'", aPath);
-			else
-				log_info("rank_ghost", "view timeline written: %d events, %d switch states, %d messages ('%s')",
-					(int)State.m_vEvents.size(), (int)State.m_vSwitchStates.size(), (int)State.m_vMessages.size(), aPath);
-		}
-		catch(const std::exception &Exception)
-		{
-			log_error("rank_ghost", "failed to publish view timeline: %s", Exception.what());
-		}
-		return true;
-	}
+	bool m_TimelineWriteFailed = false;
 
 	void Run() override
 	{
@@ -535,7 +557,7 @@ private:
 		};
 		auto PrimaryIt = Parse.m_Tracks.find(Parse.m_Cid);
 		const int PrimaryTeam = PrimaryIt != Parse.m_Tracks.end() ? TeamOf(PrimaryIt->second) :
-					(Parse.m_Cid >= 0 && Parse.m_Cid < MAX_CLIENTS ? Parse.m_aTeams[Parse.m_Cid] : -1);
+									    (Parse.m_Cid >= 0 && Parse.m_Cid < MAX_CLIENTS ? Parse.m_aTeams[Parse.m_Cid] : -1);
 		if(PrimaryIt != Parse.m_Tracks.end() && Parse.m_Roster.IsPlayableForTeam(PrimaryIt->second, TeamOf(PrimaryIt->second), PrimaryTeam))
 			vpTracks.push_back(&PrimaryIt->second);
 		for(auto &TrackEntry : Parse.m_Tracks)
@@ -565,9 +587,20 @@ private:
 		}
 		str_copy(m_aPrimaryOwner, vpTracks[0]->m_aOwner, sizeof(m_aPrimaryOwner));
 
+		const auto WriteTimeline = [&]() {
+			qmclient::rank_ghost::SViewTimeline Timeline;
+			Timeline.m_vEvents.swap(m_pState->m_vEvents);
+			Timeline.m_vSwitchStates.swap(m_pState->m_vSwitchStates);
+			Timeline.m_vMessages.swap(m_pState->m_vMessages);
+			m_TimelineWriteFailed = !qmclient::rank_ghost::WriteViewTimelineFile(m_pStorage, m_aGhostStoragePath, Timeline);
+			Timeline.m_vEvents.swap(m_pState->m_vEvents);
+			Timeline.m_vSwitchStates.swap(m_pState->m_vSwitchStates);
+			Timeline.m_vMessages.swap(m_pState->m_vMessages);
+		};
+
 		if(m_EventRebuildOnly)
 		{
-			WriteViewTimelineFile(m_pStorage, m_aGhostStoragePath, *m_pState);
+			WriteTimeline();
 			m_Result = EResult::OK;
 			return;
 		}
@@ -595,8 +628,9 @@ private:
 					Published = WriteTrack(Writer, vpTracks[0], static_cast<int>(vpTracks[0]->m_vPath.size()), Output.Filename()) && Output.Publish();
 				}
 			}
-			catch(...)
+			catch(const std::exception &Exception)
 			{
+				log_error("rank_ghost", "failed to publish ghost file: %s", Exception.what());
 			}
 			if(!Published)
 			{
@@ -638,7 +672,7 @@ private:
 				log_error("rank_ghost", "failed to write ghost team metadata for '%s'", aGroupDir);
 		}
 
-		WriteViewTimelineFile(m_pStorage, m_aGhostStoragePath, *m_pState);
+		WriteTimeline();
 		m_Result = EResult::OK;
 	}
 
@@ -663,6 +697,7 @@ public:
 	int TimeMs() const { return m_TimeMs; }
 	const char *PrimaryOwner() const { return m_aPrimaryOwner; }
 	const char *FailedPath() const { return m_aFailedPath; }
+	bool TimelineWriteFailed() const { return m_TimelineWriteFailed; }
 	std::unique_ptr<CRankGhost::SParseState> TakeState() { return std::move(m_pState); }
 };
 
@@ -957,6 +992,8 @@ void CRankGhost::UpdateFinishStage()
 		m_Stage = EStage::IDLE;
 		return;
 	}
+	if(pJob->TimelineWriteFailed())
+		log_error("rank_ghost", "view timeline write failed; replay may need another rebuild on next load");
 	std::unique_ptr<SParseState> pState = pJob->TakeState();
 	const CQmRankGhostWriteJob::EResult Result = pJob->Result();
 	const bool EventRebuildOnly = m_EventRebuildOnly;

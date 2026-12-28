@@ -186,7 +186,8 @@ public:
 	};
 	EManifestState ManifestState() const;
 	// 幂等：清单缺失或过期时自动拉取（不打断进行中的任务）
-	void EnsureManifest();
+	// Force=true 用于显式用户请求：跳过失败冷却，立即重试。
+	void EnsureManifest(bool Force = false);
 	// 强制重新拉取清单（显式刷新操作，可打断当前任务）
 	void RefreshManifest();
 	// 收集指定地图与名次的条目：同一 demo 的多条成员记录合并为一条，solo 在前
@@ -392,7 +393,6 @@ private:
 		EPhase m_Phase = EPhase::ENTRY;
 	};
 	std::vector<SDemoDownloadTask> m_vDemoDownloads;
-	static constexpr int MAX_CONCURRENT_DEMO_DOWNLOADS = 4;
 
 	// 索引
 	std::vector<SEntry> m_vEntries;
@@ -599,11 +599,11 @@ private:
 	void LoadCachedGhost();
 
 	// ===== 查看模式时间线：录制 / 缓存 / 回放 =====
-
+	void RecordViewTimeline(const CSnapshot *pSnapshot, int RelTick, int SwitchTeam);
+	void RecordViewMessage(int RelTick, EViewMessageType Type, const int *pData, int NumInts);
 	// 最近一条不晚于 RelTick 的成绩类消息（终点/检查点）；无则返回 nullptr
 	const SViewMessage *FindLatestViewMessage(EViewMessageType Type, int RelTick) const;
 	// 时间线随影子缓存到 sidecar 文件（.qmevt），重看无需重新解析
-	void AdoptTimeline(SParseState &Prepared);
 	bool LoadViewTimeline();
 	bool ViewTimelinePath(char *pBuf, size_t BufSize) const;
 	// 旧缓存缺时间线时后台重放一次回放补齐（不重写影子，不打断查看）
@@ -617,11 +617,10 @@ private:
 	void UpdateDemoStage();
 	void UpdateParseStage();
 
-	// 按条目加载缓存：多轨目录优先，其次单文件
-	bool LoadGhostTarget(bool *pHaveTimeline = nullptr, SParseState *pPrepared = nullptr);
-	bool LoadGhostFile(const char *pStoragePath, SParseState *pPrepared = nullptr);
-	bool LoadGhostGroup(const char *pDir, SParseState *pPrepared = nullptr);
-	int LoadTrack(const char *pPath, SParseState *pPrepared);
+	bool ParseManifest(const unsigned char *pData, size_t DataSize);
+
+	bool LoadGhostFile(const char *pStoragePath);
+	bool LoadGhostGroup(const char *pDir);
 	void RegisterLoadedGhost(const char *pStoragePath, int Slot);
 	void UnloadGhost();
 	// 加载成功后的公共收尾：按需进入查看模式
@@ -631,7 +630,6 @@ private:
 	// 换图、引擎清空槽位和显式退出都必须走这里，否则会留下残余会话状态。
 	void EndViewSessionState();
 
-	// 加载后把 Ghost 页列表刷新一遍，并关联我们占用的槽位
 	void RefreshGhostList();
 	// 玩家已在跑图时，让影子立即按当前进度对齐播放；此后每次重新出发都会重新对齐
 	void AlignToCurrentRun();

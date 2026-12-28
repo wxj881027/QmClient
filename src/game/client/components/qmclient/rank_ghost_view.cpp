@@ -2,7 +2,6 @@
 // Rank 1 查看模式：把已加载的影子按独立时间线播放，并驱动事件/消息/相机。
 // 与清单拉取、demo 解析分开，查看状态只在这里维护。
 
-#include "rank_demo_cache.h"
 #include "rank_ghost.h"
 #include "rank_ghost_parse.h"
 #include "rank_view_camera.h"
@@ -16,7 +15,6 @@
 #include <engine/client/ghost.h>
 #include <engine/graphics.h>
 #include <engine/message.h>
-#include <engine/shared/demo_output.h>
 #include <engine/shared/protocol_ex.h>
 #include <engine/shared/snapshot.h>
 #include <engine/storage.h>
@@ -50,11 +48,6 @@
 #include <utility>
 #include <vector>
 
-namespace
-{
-	using qmclient::rank_demo::ListCacheFiles;
-}
-
 bool CRankGhost::ViewGhostFile(const char *pFilename)
 {
 	if(!pFilename || !pFilename[0] || IsBusy() || !Storage()->FileExists(pFilename, IStorage::TYPE_SAVE))
@@ -87,8 +80,8 @@ bool CRankGhost::ViewPracticeGroup(const char *pGroupDir)
 	m_RetryLoadNextAttempt = 0;
 	m_PendingView = false;
 
-	// 组目录 + ".gho"：ViewTimelinePath / LoadGhostTarget 都用"去掉 .gho 后缀 = 组目录"
-	// 这一约定，练习回放因此直接复用 Rank 1 的组加载与 .qmevt 读取，不另写一套。
+	// 组目录 + ".gho"：查看时间线路径统一由 ViewTimelinePathFor 按
+	// "去掉 .gho 后缀 = 组目录"约定解析，练习回放直接复用 Rank 1 的组加载与 .qmevt 读取。
 	str_format(m_aGhostStoragePath, sizeof(m_aGhostStoragePath), "%s.gho", pGroupDir);
 	// 练习是客户端分叉世界，没有源 demo；元数据回退到 ManualEndTick 计算，
 	// 进度条与虚影位置仍在同一时间基上。
@@ -129,10 +122,6 @@ try
 		if(m_HasParsedDemoInfo && str_comp(m_aParsedDemoPath, m_aLoadedReplayFilename) == 0)
 		{
 			Info = m_ParsedDemoInfo;
-			SourceFirstTick = Info.m_FirstTick;
-			SourceLastTick = Info.m_LastTick;
-			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
-				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
 			HaveMetadata = true;
 		}
 		else
@@ -141,13 +130,16 @@ try
 			if(pMetadata->Load(Storage(), m_aLoadedReplayFilename, IStorage::TYPE_SAVE, false) != -1)
 			{
 				Info = *pMetadata->BaseInfo();
-				SourceFirstTick = Info.m_FirstTick;
-				SourceLastTick = Info.m_LastTick;
-				if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
-					Info.m_FirstTick = Info.m_aTimelineMarkers[0];
 				HaveMetadata = true;
 				pMetadata->Stop();
 			}
+		}
+		if(HaveMetadata)
+		{
+			SourceFirstTick = Info.m_FirstTick;
+			SourceLastTick = Info.m_LastTick;
+			if(!m_pLoadedImport && Info.m_NumTimelineMarkers >= 2)
+				Info.m_FirstTick = Info.m_aTimelineMarkers[0];
 		}
 	}
 	COnlineReplayMembers Members;
@@ -443,54 +435,10 @@ void CRankGhost::SParseState::RecordViewTimeline(const CSnapshot *pSnapshot, int
 	}
 }
 
-// sidecar 缓存路径：多轨组 <base>/events.qmevt，单轨迹 <base>.qmevt
+// sidecar 缓存路径统一走解析/查看/job 共用助手。
 bool CRankGhost::ViewTimelinePath(char *pBuf, size_t BufSize) const
 {
-	char aBase[IO_MAX_PATH_LENGTH];
-	str_copy(aBase, m_aGhostStoragePath, sizeof(aBase));
-	const size_t Len = str_length(aBase);
-	if(Len > 4 && str_endswith(aBase, ".gho"))
-		aBase[Len - 4] = '\0';
-
-	char aGroupDir[IO_MAX_PATH_LENGTH];
-	str_copy(aGroupDir, aBase, sizeof(aGroupDir));
-	if(Storage()->FolderExists(aGroupDir, IStorage::TYPE_SAVE) && !ListCacheFiles(Storage(), aGroupDir, ".gho").empty())
-	{
-		str_format(pBuf, BufSize, "%s/events.qmevt", aGroupDir);
-		return true;
-	}
-	str_format(pBuf, BufSize, "%s.qmevt", aBase);
-	return false;
-}
-
-void CRankGhost::SParseState::PrepareTimeline()
-try
-{
-	auto pOutput = std::make_unique<demo_output::CTransaction>();
-	if(!pOutput->Prepare(*m_pStorage, m_TimelinePath.c_str()))
-		return;
-	std::unique_ptr<void, decltype(&io_close)> pFile(io_open(pOutput->Filename(), IOFLAG_WRITE), io_close);
-	if(!pFile)
-		return;
-	const bool Written = qmclient::rank_ghost::WriteViewTimeline(pFile.get(), m_vEvents, m_vSwitchStates, m_vMessages) &&
-			     io_flush(pFile.get()) == 0 && io_error(pFile.get()) == 0;
-	const bool Closed = io_close(pFile.release()) == 0;
-	if(Written && Closed)
-		m_pTimeline = std::move(pOutput);
-}
-catch(const std::exception &Exception)
-{
-	log_error("rank_ghost", "failed to prepare view timeline: %s", Exception.what());
-}
-
-void CRankGhost::AdoptTimeline(SParseState &Prepared)
-{
-	m_vViewEvents = std::move(Prepared.m_vEvents);
-	m_vViewSwitchStates = std::move(Prepared.m_vSwitchStates);
-	m_vViewMessages = std::move(Prepared.m_vMessages);
-	m_ViewLastTick = -1;
-	m_ViewMessageCursor = m_ViewEventCursor = 0;
-	m_ViewAppliedSwitch = -1;
+	return qmclient::rank_ghost::ViewTimelinePathFor(Storage(), m_aGhostStoragePath, pBuf, BufSize);
 }
 
 bool CRankGhost::LoadViewTimeline()

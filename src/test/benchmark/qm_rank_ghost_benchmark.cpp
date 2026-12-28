@@ -20,11 +20,35 @@
 
 namespace
 {
+	struct SBenchDirectory
+	{
+		std::filesystem::path m_Path;
+		SBenchDirectory()
+		{
+			const auto Unique = std::chrono::steady_clock::now().time_since_epoch().count();
+			m_Path = std::filesystem::current_path() / "tmp" / "tests" /
+				 ("qm_rank_ghost_benchmark_" + std::to_string(static_cast<long long>(Unique)));
+			std::error_code Error;
+			std::filesystem::create_directories(m_Path, Error);
+		}
+		~SBenchDirectory()
+		{
+			std::error_code Error;
+			if(!m_Path.empty())
+				std::filesystem::remove_all(m_Path, Error);
+		}
+	};
+
+	const std::filesystem::path &BenchDirectory()
+	{
+		static SBenchDirectory s_Directory;
+		return s_Directory.m_Path;
+	}
+
 	std::string TempPath(const char *pSuffix)
 	{
 		const auto Unique = std::chrono::steady_clock::now().time_since_epoch().count();
-		const std::filesystem::path Directory = std::filesystem::temp_directory_path();
-		return (Directory / ("qm_rank_bench_" + std::to_string(static_cast<long long>(Unique)) + pSuffix)).string();
+		return (BenchDirectory() / ("qm_rank_bench_" + std::to_string(static_cast<long long>(Unique)) + pSuffix)).string();
 	}
 
 	void RemoveFile(const std::string &Path)

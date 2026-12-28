@@ -6,12 +6,16 @@ use std::ptr;
 use std::slice;
 
 use qm_rank_ghost::demo::{is_gzip, unpack_demo, validate_demo_timeline, MAX_UNPACKED_DEMO_BYTES};
+use qm_rank_ghost::download::{next_candidate_path, MAX_CONCURRENT_DOWNLOADS};
 use qm_rank_ghost::fs_util::{read_file_limited, write_atomic};
 use qm_rank_ghost::ghost::{
     decode_ghost_generic, encode_ghost_chunk, parse_ghost_header_with_size, GhostHeader,
     HEADER_V6_BYTES,
 };
 use qm_rank_ghost::manifest::{parse_manifest, RankEntry};
+use qm_rank_ghost::manifest_cache::{
+    format_manifest_meta, load_manifest_cache, parse_manifest_meta, ManifestCache,
+};
 use qm_rank_ghost::team_metadata::{
     parse_team_metadata, write_team_metadata, TeamEntry, MAX_TEAM_METADATA_BYTES,
 };
@@ -34,6 +38,10 @@ fn write_error(error: *mut c_char, error_size: usize, message: &str) {
 
 struct ManifestHandle {
     entries: Vec<RankEntry>,
+}
+
+struct ManifestCacheHandle {
+    cache: ManifestCache,
 }
 
 struct ViewTimelineHandle {
@@ -70,6 +78,27 @@ fn span(value: &str) -> QmRankSpan {
     QmRankSpan {
         data: value.as_ptr(),
         len: value.len(),
+    }
+}
+
+fn entry_view(entry: &RankEntry) -> QmRankEntryView {
+    QmRankEntryView {
+        map: span(&entry.map),
+        time: span(&entry.time),
+        demo: span(&entry.demo),
+        names: span(&entry.names),
+        kind: span(&entry.kind),
+        uuid: span(&entry.uuid),
+        rev: span(&entry.rev),
+        finishers: entry.finishers.as_ptr(),
+        ghosts: entry.ghosts.as_ptr(),
+        finisher_count: entry.finishers.len(),
+        ghost_count: entry.ghosts.len(),
+        ts: entry.ts,
+        rank: entry.rank,
+        cid: entry.cid,
+        team: entry.team,
+        flags: u32::from(entry.has_ghosts),
     }
 }
 
@@ -124,28 +153,176 @@ pub unsafe extern "C" fn qm_rank_manifest_entry(
     let Some(entry) = manifest.entries.get(index) else {
         return false;
     };
-    *out = QmRankEntryView {
-        map: span(&entry.map),
-        time: span(&entry.time),
-        demo: span(&entry.demo),
-        names: span(&entry.names),
-        kind: span(&entry.kind),
-        uuid: span(&entry.uuid),
-        rev: span(&entry.rev),
-        finishers: entry.finishers.as_ptr(),
-        ghosts: entry.ghosts.as_ptr(),
-        finisher_count: entry.finishers.len(),
-        ghost_count: entry.ghosts.len(),
-        ts: entry.ts,
-        rank: entry.rank,
-        cid: entry.cid,
-        team: entry.team,
-        flags: u32::from(entry.has_ghosts),
-    };
+    *out = entry_view(entry);
     true
 }
 
-/// Releases a manifest handle returned by [`qm_rank_manifest_parse`].
+/// 成功时返回持有条目与摘要的句柄。
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_cache_load(
+    manifest_path: *const c_char,
+    meta_path: *const c_char,
+    error: *mut c_char,
+    error_size: usize,
+) -> *mut c_void {
+    let result = (|| -> Result<*mut c_void, String> {
+        let manifest_path = path_from_cstr(manifest_path, "manifest cache")?;
+        let meta_path = path_from_cstr(meta_path, "manifest meta")?;
+        let cache = load_manifest_cache(Path::new(manifest_path), Path::new(meta_path))
+            .map_err(|err| err.to_string())?;
+        Ok(Box::into_raw(Box::new(ManifestCacheHandle { cache })) as *mut c_void)
+    })();
+    match result {
+        Ok(handle) => handle,
+        Err(message) => {
+            write_error(error, error_size, &message);
+            ptr::null_mut()
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_cache_count(handle: *const c_void) -> usize {
+    cache_handle_ref(handle).map_or(0, |cache| cache.cache.entries.len())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_cache_entry(
+    handle: *const c_void,
+    index: usize,
+    out: *mut QmRankEntryView,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    let Some(cache) = cache_handle_ref(handle) else {
+        return false;
+    };
+    let Some(entry) = cache.cache.entries.get(index) else {
+        return false;
+    };
+    *out = entry_view(entry);
+    true
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_cache_sha256(
+    handle: *const c_void,
+    out_sha256: *mut u8,
+) -> bool {
+    if out_sha256.is_null() {
+        return false;
+    }
+    let Some(cache) = cache_handle_ref(handle) else {
+        return false;
+    };
+    ptr::copy_nonoverlapping(cache.cache.sha256.as_ptr(), out_sha256, 32);
+    true
+}
+
+/// 没有可信值时返回 0。
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_cache_last_modified(handle: *const c_void) -> i64 {
+    cache_handle_ref(handle)
+        .and_then(|cache| cache.cache.remote_last_modified)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_cache_free(handle: *mut c_void) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle as *mut ManifestCacheHandle));
+    }
+}
+
+fn cache_handle_ref<'a>(handle: *const c_void) -> Option<&'a ManifestCacheHandle> {
+    if handle.is_null() {
+        None
+    } else {
+        Some(unsafe { &*(handle as *const ManifestCacheHandle) })
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_parse_meta(
+    data: *const u8,
+    data_size: usize,
+    out_last_modified: *mut i64,
+    out_sha256: *mut u8,
+) -> bool {
+    if out_last_modified.is_null() || out_sha256.is_null() {
+        return false;
+    }
+    let bytes = if data_size == 0 {
+        &[][..]
+    } else if data.is_null() {
+        return false;
+    } else {
+        slice::from_raw_parts(data, data_size)
+    };
+    let Some(meta) = parse_manifest_meta(bytes) else {
+        return false;
+    };
+    *out_last_modified = meta.last_modified;
+    ptr::copy_nonoverlapping(meta.sha256.as_ptr(), out_sha256, 32);
+    true
+}
+
+/// 包含结尾 NUL。
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_manifest_format_meta(
+    last_modified: i64,
+    sha256: *const u8,
+    out_buffer: *mut c_char,
+    out_size: usize,
+) -> bool {
+    if sha256.is_null() || out_buffer.is_null() || out_size == 0 {
+        return false;
+    }
+    let mut digest = [0u8; 32];
+    ptr::copy_nonoverlapping(sha256, digest.as_mut_ptr(), digest.len());
+    let Some(text) = format_manifest_meta(last_modified, &digest) else {
+        return false;
+    };
+    let bytes = text.as_bytes();
+    if bytes.len() >= out_size {
+        return false;
+    }
+    ptr::copy_nonoverlapping(bytes.as_ptr(), out_buffer as *mut u8, bytes.len());
+    *out_buffer.add(bytes.len()) = 0;
+    true
+}
+
+/// 计数器全局共享，避免并发任务重名。
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_download_next_candidate(
+    cache_dir: *const c_char,
+    out_path: *mut c_char,
+    out_size: usize,
+) -> bool {
+    if cache_dir.is_null() || out_path.is_null() || out_size == 0 {
+        return false;
+    }
+    let Ok(dir) = CStr::from_ptr(cache_dir).to_str() else {
+        return false;
+    };
+    let Some(path) = next_candidate_path(dir, std::process::id()) else {
+        return false;
+    };
+    let bytes = path.as_bytes();
+    if bytes.len() >= out_size {
+        return false;
+    }
+    ptr::copy_nonoverlapping(bytes.as_ptr(), out_path as *mut u8, bytes.len());
+    *out_path.add(bytes.len()) = 0;
+    true
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn qm_rank_download_max_concurrent() -> usize {
+    MAX_CONCURRENT_DOWNLOADS
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_manifest_free(handle: *mut c_void) {
     if !handle.is_null() {

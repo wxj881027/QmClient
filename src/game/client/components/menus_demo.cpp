@@ -599,17 +599,41 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const char *pMarkerSource = PlaybackPlayer()->Filename();
 	if(pMarkerSource == nullptr)
 		pMarkerSource = "";
+	const int FileMarkerCount = std::clamp(pInfo->m_NumTimelineMarkers, 0, (int)std::size(pInfo->m_aTimelineMarkers));
 	if(str_comp(m_aDemoRuntimeMarkerSource, pMarkerSource) != 0)
 	{
 		m_vDemoRuntimeMarkers.clear();
+		m_vDemoTimelineMarkers.clear();
+		m_DemoMarkerFileCount = -1;
 		str_copy(m_aDemoRuntimeMarkerSource, pMarkerSource, sizeof(m_aDemoRuntimeMarkerSource));
 	}
-	std::vector<int> vTimelineMarkers;
-	for(int i = 0; i < std::clamp(pInfo->m_NumTimelineMarkers, 0, (int)std::size(pInfo->m_aTimelineMarkers)); i++)
-		vTimelineMarkers.push_back(pInfo->m_aTimelineMarkers[i]);
-	vTimelineMarkers.insert(vTimelineMarkers.end(), m_vDemoRuntimeMarkers.begin(), m_vDemoRuntimeMarkers.end());
-	std::sort(vTimelineMarkers.begin(), vTimelineMarkers.end());
-	vTimelineMarkers.erase(std::unique(vTimelineMarkers.begin(), vTimelineMarkers.end()), vTimelineMarkers.end());
+	bool MarkersDirty = m_DemoMarkerFileCount != FileMarkerCount;
+	if(!MarkersDirty)
+	{
+		for(int i = 0; i < FileMarkerCount; ++i)
+		{
+			if(m_aDemoMarkerFileSnapshot[i] != pInfo->m_aTimelineMarkers[i])
+			{
+				MarkersDirty = true;
+				break;
+			}
+		}
+	}
+	if(MarkersDirty)
+	{
+		m_vDemoTimelineMarkers.reserve(FileMarkerCount + m_vDemoRuntimeMarkers.size());
+		m_vDemoTimelineMarkers.clear();
+		for(int i = 0; i < FileMarkerCount; ++i)
+		{
+			m_aDemoMarkerFileSnapshot[i] = pInfo->m_aTimelineMarkers[i];
+			m_vDemoTimelineMarkers.push_back(pInfo->m_aTimelineMarkers[i]);
+		}
+		m_DemoMarkerFileCount = FileMarkerCount;
+		m_vDemoTimelineMarkers.insert(m_vDemoTimelineMarkers.end(), m_vDemoRuntimeMarkers.begin(), m_vDemoRuntimeMarkers.end());
+		std::sort(m_vDemoTimelineMarkers.begin(), m_vDemoTimelineMarkers.end());
+		m_vDemoTimelineMarkers.erase(std::unique(m_vDemoTimelineMarkers.begin(), m_vDemoTimelineMarkers.end()), m_vDemoTimelineMarkers.end());
+	}
+	const std::vector<int> &vTimelineMarkers = m_vDemoTimelineMarkers;
 
 	// When rendering a demo and starting paused, render the pause indicator permanently.
 #if defined(CONF_VIDEORECORDER)
@@ -845,32 +869,49 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const bool CameraExpanded = !OnlineReplay && GameClient()->m_DemoCamera.PanelOpen();
 	const float CameraExpandProgress = ResolveExpandProgress("demo-camera-expand", CameraExpanded);
 	const bool ShowSkipDuration = NumDurationLabels >= 2;
-	const float PlayerPanelWidth = std::min(640.0f, std::max(0.0f, MainView.w - 24.0f));
+	const float PlayerPanelWidth = std::min(qm_demo_ui::PLAYER_MAX_WIDTH, std::max(0.0f, MainView.w - qm_demo_ui::PLAYER_SCREEN_MARGIN));
 	const float DisplayContentWidth = std::max(0.0f, PlayerPanelWidth - 2.0f * qm_demo_ui::PLAYER_MARGIN);
 	const float DisplayHeight = qm_demo_ui::DisplaySettingsHeight(DisplayContentWidth);
 	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (DisplayHeight + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress);
 	const float SeekBarHeight = qm_demo_ui::SEEK_BAR_HEIGHT;
-	char aTransportCurrent[32], aTransportTotal[32], aTransportTime[128], aTransportWidest[160];
-	str_time(qm_demo_clips::ToCentiseconds(CurrentTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTransportCurrent, sizeof(aTransportCurrent));
-	str_time(qm_demo_clips::ToCentiseconds(TotalTicks, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTransportTotal, sizeof(aTransportTotal));
+	char aTransportCurrent[32], aTransportTotal[32], aTransportTime[128];
+	const int TickSpeed = Client()->GameTickSpeed();
+	const int UiScaleKey = g_Config.m_QmUiScale;
+	str_time(qm_demo_clips::ToCentiseconds(CurrentTick, TickSpeed), TIME_HOURS_CENTISECS, aTransportCurrent, sizeof(aTransportCurrent));
+	str_time(qm_demo_clips::ToCentiseconds(TotalTicks, TickSpeed), TIME_HOURS_CENTISECS, aTransportTotal, sizeof(aTransportTotal));
 	str_format(aTransportTime, sizeof(aTransportTime), "%s / %s", aTransportCurrent, aTransportTotal);
-	str_format(aTransportWidest, sizeof(aTransportWidest), "%s / %s", aTransportTotal, aTransportTotal);
-	// 时间槽按全程总时长预留固定宽度，当前时间数字变化不能让整行左右抖动。
-	const float TimeLabelWidth = std::max(TextRender()->TextWidth(ui_token::font::CAPTION, aTransportTime), TextRender()->TextWidth(ui_token::font::CAPTION, aTransportWidest)) + ui_token::spacing::XS;
+	// 时间槽/倍速触发器宽度按总时长、倍速与 UI 缩放缓存，逐帧只重排版一次。
+	constexpr int MAX_DROPDOWN_SPEEDS = 12; // DEMO_SPEEDS 中 <= 8x 的档位数
+	if(m_DemoTransportCacheTotalTicks != TotalTicks || m_DemoTransportCacheTickSpeed != TickSpeed || m_DemoTransportCacheUiScale != UiScaleKey)
+	{
+		char aTransportWidest[160];
+		str_format(aTransportWidest, sizeof(aTransportWidest), "%s / %s", aTransportTotal, aTransportTotal);
+		m_DemoCachedTimeLabelWidth = std::max(TextRender()->TextWidth(ui_token::font::CAPTION, aTransportTime), TextRender()->TextWidth(ui_token::font::CAPTION, aTransportWidest)) + ui_token::spacing::XS;
+		m_DemoTransportCacheTotalTicks = TotalTicks;
+		m_DemoTransportCacheTickSpeed = TickSpeed;
+		m_DemoTransportCacheUiScale = UiScaleKey;
+	}
+	const float TimeLabelWidth = m_DemoCachedTimeLabelWidth;
 	char aSpeedDropDownLabel[16];
 	str_format(aSpeedDropDownLabel, sizeof(aSpeedDropDownLabel), "×%g", pInfo->m_Speed);
-	constexpr int MAX_DROPDOWN_SPEEDS = 12; // DEMO_SPEEDS 中 <= 8x 的档位数
-	float SpeedTextWidth = TextRender()->TextWidth(ui_token::font::SMALL, aSpeedDropDownLabel);
-	for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+	const int SpeedWidthKey = (int)std::lround(pInfo->m_Speed * 1000.0f);
+	if(m_DemoSpeedWidthCacheKey != SpeedWidthKey || m_DemoSpeedWidthCacheUiScale != UiScaleKey)
 	{
-		char aBuf[32];
-		str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
-		SpeedTextWidth = std::max(SpeedTextWidth, TextRender()->TextWidth(ui_token::font::SMALL, aBuf));
+		float SpeedTextWidth = TextRender()->TextWidth(ui_token::font::SMALL, aSpeedDropDownLabel);
+		for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+		{
+			char aBuf[32];
+			str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
+			SpeedTextWidth = std::max(SpeedTextWidth, TextRender()->TextWidth(ui_token::font::SMALL, aBuf));
+		}
+		// 触发器宽度需覆盖最宽档位文案 + 下拉弹层外壳/左右内退/覆盖式滚动条。
+		const float SpeedEntryInset = ui_token::dropdown::EntryInsetX(ui_token::font::SMALL, qm_demo_ui::SPEED_DROPDOWN_ENTRY_INSET);
+		const float SpeedPopupChrome = CUi::PopupMenuContentInset() + 2.0f * SpeedEntryInset + qm_demo_ui::SPEED_DROPDOWN_BORDER + ui_token::list::OverlayRailReserve();
+		m_DemoCachedSpeedDropDownWidth = std::max(qm_demo_ui::SPEED_DROPDOWN_MIN_WIDTH, SpeedTextWidth + SpeedPopupChrome);
+		m_DemoSpeedWidthCacheKey = SpeedWidthKey;
+		m_DemoSpeedWidthCacheUiScale = UiScaleKey;
 	}
-	// 触发器宽度需覆盖最宽档位文案 + 下拉弹层外壳/左右内退/覆盖式滚动条。
-	const float SpeedEntryInset = ui_token::dropdown::EntryInsetX(ui_token::font::SMALL, 16.0f);
-	const float SpeedPopupChrome = CUi::PopupMenuContentInset() + 2.0f * SpeedEntryInset + 2.0f + ui_token::list::OverlayRailReserve();
-	const float SpeedDropDownWidth = std::max(44.0f, SpeedTextWidth + SpeedPopupChrome);
+	const float SpeedDropDownWidth = m_DemoCachedSpeedDropDownWidth;
 	const float ButtonbarHeight = qm_demo_ui::TransportButtonSize(PlayerRect.w, ShowSkipDuration, SpeedDropDownWidth, TimeLabelWidth);
 	const float NameBarHeight = ui_token::settings::ROW_HEIGHT;
 	const float Margins = qm_demo_ui::CONTROL_MARGIN;
@@ -1309,8 +1350,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		if(!Duplicate && FileMarkers + (int)m_vDemoRuntimeMarkers.size() < MAX_TIMELINE_MARKERS)
 		{
 			m_vDemoRuntimeMarkers.push_back(MarkerTick);
-			vTimelineMarkers.push_back(MarkerTick);
-			std::sort(vTimelineMarkers.begin(), vTimelineMarkers.end());
+			const auto InsertAt = std::lower_bound(m_vDemoTimelineMarkers.begin(), m_vDemoTimelineMarkers.end(), MarkerTick);
+			m_vDemoTimelineMarkers.insert(InsertAt, MarkerTick);
 		}
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_AddMarkerButton, &Button, Localize("Add marker"));
@@ -1318,35 +1359,41 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// speed dropdown（只列 0.1x–8x；倍速按钮仍沿用完整 DEMO_SPEEDS 档位）
 	NextControl(true);
 	ButtonBar.VSplitLeft(SpeedDropDownWidth, &Button, &ButtonBar);
-	static std::vector<std::string> s_vSpeedNames;
-	static std::vector<const char *> s_vpSpeedNames;
-	s_vSpeedNames.clear();
+	const int ExtraSpeedKey = pInfo->m_Speed > 8.0f ? SpeedWidthKey : -1;
+	if(m_DemoSpeedNamesExtraKey != ExtraSpeedKey || m_vDemoSpeedNames.size() < (size_t)MAX_DROPDOWN_SPEEDS)
+	{
+		m_vDemoSpeedNames.clear();
+		for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+		{
+			char aBuf[32];
+			str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
+			m_vDemoSpeedNames.emplace_back(aBuf);
+		}
+		if(ExtraSpeedKey >= 0)
+			m_vDemoSpeedNames.emplace_back(aSpeedDropDownLabel);
+		m_vpDemoSpeedNames.resize(m_vDemoSpeedNames.size());
+		for(size_t i = 0; i < m_vDemoSpeedNames.size(); ++i)
+			m_vpDemoSpeedNames[i] = m_vDemoSpeedNames[i].c_str();
+		m_DemoSpeedNamesExtraKey = ExtraSpeedKey;
+	}
 	int SpeedSelection = -1;
 	for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
 	{
-		char aBuf[32];
-		str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
 		if(absolute((float)DEMO_SPEEDS[i] - pInfo->m_Speed) < 0.0001f)
-			SpeedSelection = (int)s_vSpeedNames.size();
-		s_vSpeedNames.emplace_back(aBuf);
+			SpeedSelection = i;
 	}
-	if(SpeedSelection < 0 && pInfo->m_Speed > 8.0f)
-	{
-		SpeedSelection = (int)s_vSpeedNames.size();
-		s_vSpeedNames.emplace_back(aSpeedDropDownLabel);
-	}
-	s_vpSpeedNames.resize(s_vSpeedNames.size());
-	for(size_t i = 0; i < s_vSpeedNames.size(); ++i)
-		s_vpSpeedNames[i] = s_vSpeedNames[i].c_str();
+	if(SpeedSelection < 0 && ExtraSpeedKey >= 0)
+		SpeedSelection = MAX_DROPDOWN_SPEEDS;
 	static CUi::SDropDownState s_SpeedDropDownState;
 	static CScrollRegion s_SpeedDropDownScrollRegion;
 	s_SpeedDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_SpeedDropDownScrollRegion;
 	CUi::SDropDownProperties SpeedProps;
 	SpeedProps.m_FontSize = ui_token::font::SMALL;
-	const int NewSpeedSelection = Ui()->DoDropDown(&Button, SpeedSelection, s_vpSpeedNames.data(), (int)s_vpSpeedNames.size(), s_SpeedDropDownState, SpeedProps);
+	const int NewSpeedSelection = Ui()->DoDropDown(&Button, SpeedSelection, m_vpDemoSpeedNames.data(), (int)m_vpDemoSpeedNames.size(), s_SpeedDropDownState, SpeedProps);
 	if(NewSpeedSelection != SpeedSelection && NewSpeedSelection >= 0 && NewSpeedSelection < MAX_DROPDOWN_SPEEDS)
 	{
-		PlaybackPlayer()->SetSpeed((float)DEMO_SPEEDS[NewSpeedSelection]);
+		// 同步 m_SpeedIndex，避免后续倍速按钮从旧档位再加减。
+		PlaybackPlayer()->SetSpeedIndex(NewSpeedSelection);
 		UpdateLastSpeedChange();
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_SpeedDropDownState.m_ButtonContainer, &Button, Localize("Playback speed"));

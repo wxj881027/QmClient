@@ -10,15 +10,14 @@
 #include "rank_demo_manifest.h"
 
 #include <base/hash.h>
-#include <base/io.h>
 #include <base/str.h>
 
 #include <engine/shared/config.h>
+#include <engine/shared/qm_rank_ghost.h>
 #include <engine/storage.h>
 
 #include <cstdint>
-#include <cstdio>
-#include <memory>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -77,91 +76,64 @@ namespace qmclient::rank_demo
 		bool m_Parsed = false;
 	};
 
+	// 磁盘缓存正文读取、JSON 解析、sha256 与元数据校验全部在 Rust 完成。
 	inline bool ParseManifestMeta(const unsigned char *pData, size_t Size, int64_t &LastModified, SHA256_DIGEST &Sha256)
-	try
 	{
 		if(pData == nullptr || Size == 0 || Size > MANIFEST_META_MAX_BYTES)
 			return false;
-		const std::string Text(reinterpret_cast<const char *>(pData), Size);
-		char aPrefix[16] = "";
-		long long ParsedLastModified = -1;
-		char aHash[SHA256_MAXSTRSIZE] = "";
-		if(std::sscanf(Text.c_str(), "%15s %lld %64s", aPrefix, &ParsedLastModified, aHash) != 3)
-			return false;
-		if(str_comp(aPrefix, MANIFEST_META_PREFIX) != 0 || ParsedLastModified < 0)
-			return false;
-		if(sha256_from_str(&Sha256, aHash) != 0)
-			return false;
-		LastModified = static_cast<int64_t>(ParsedLastModified);
-		return true;
-	}
-	catch(...)
-	{
-		return false;
+		return qm_rank_manifest_parse_meta(pData, Size, &LastModified, Sha256.data);
 	}
 
 	inline bool FormatManifestMeta(int64_t LastModified, const SHA256_DIGEST &Sha256, char *pBuffer, size_t BufferSize)
 	{
-		if(pBuffer == nullptr || BufferSize == 0 || LastModified < 0)
-			return false;
-		char aHash[SHA256_MAXSTRSIZE];
-		sha256_str(Sha256, aHash, sizeof(aHash));
-		const int Length = std::snprintf(pBuffer, BufferSize, "%s %lld %s\n",
-			MANIFEST_META_PREFIX, static_cast<long long>(LastModified), aHash);
-		return Length > 0 && static_cast<size_t>(Length) < BufferSize;
-	}
-
-	// 只从给定的绝对路径读文件；缓存大小上限防止损坏/被替换成超大文件时拖垮内存。
-	inline bool ReadManifestCacheFile(const char *pPath, size_t MaxBytes, std::vector<unsigned char> &Out)
-	{
-		if(pPath == nullptr || pPath[0] == '\0')
-			return false;
-		std::unique_ptr<void, decltype(&io_close)> pFile(io_open(pPath, IOFLAG_READ), io_close);
-		if(!pFile)
-			return false;
-		const int64_t Length = io_length(pFile.get());
-		if(Length <= 0 || Length > static_cast<int64_t>(MaxBytes))
-			return false;
-		Out.resize(static_cast<size_t>(Length));
-		return io_read(pFile.get(), Out.data(), Out.size()) == Out.size();
+		return qm_rank_manifest_format_meta(LastModified, Sha256.data, pBuffer, BufferSize);
 	}
 
 	inline bool LoadManifestCache(const char *pPath, const char *pMetaPath, SManifestCacheData &Out)
 	{
 		Out = SManifestCacheData{};
-		std::vector<unsigned char> Data;
-		if(!ReadManifestCacheFile(pPath, MANIFEST_CACHE_MAX_BYTES, Data))
+		if(pPath == nullptr || pPath[0] == '\0')
 			return false;
+		void *pHandle = qm_rank_manifest_cache_load(pPath, pMetaPath != nullptr ? pMetaPath : "", nullptr, 0);
+		if(pHandle == nullptr)
+			return false;
+		struct SHandleGuard
+		{
+			void *m_pHandle;
+			~SHandleGuard() { qm_rank_manifest_cache_free(m_pHandle); }
+		} Guard{pHandle};
 		try
 		{
-			if(!ParseManifest(Data.data(), Data.size(), Out.m_vEntries))
-			{
-				Out = SManifestCacheData{};
+			const size_t Count = qm_rank_manifest_cache_count(pHandle);
+			if(Count == 0)
 				return false;
+			Out.m_vEntries.reserve(Count);
+			for(size_t Index = 0; Index < Count; ++Index)
+			{
+				QmRankEntryView View{};
+				if(!qm_rank_manifest_cache_entry(pHandle, Index, &View))
+				{
+					Out = SManifestCacheData{};
+					return false;
+				}
+				SEntry Entry;
+				FillEntryFromView(View, Entry);
+				Out.m_vEntries.push_back(std::move(Entry));
 			}
 		}
-		catch(...)
+		catch(const std::bad_alloc &)
 		{
 			Out = SManifestCacheData{};
 			return false;
 		}
-		Out.m_Sha256 = sha256(Data.data(), Data.size());
-		Out.m_HasSha256 = true;
-		Out.m_Parsed = true;
-
-		std::vector<unsigned char> Meta;
-		if(!ReadManifestCacheFile(pMetaPath, MANIFEST_META_MAX_BYTES, Meta))
-			return true;
-		int64_t LastModified = 0;
-		SHA256_DIGEST MetaSha256{};
-		if(!ParseManifestMeta(Meta.data(), Meta.size(), LastModified, MetaSha256))
-			return true;
-		// 元数据 sha256 与正文不一致说明磁盘缓存被改过/写了一半：不信任其中的远端时间。
-		if(MetaSha256 == Out.m_Sha256 && LastModified > 0)
+		Out.m_HasSha256 = qm_rank_manifest_cache_sha256(pHandle, Out.m_Sha256.data);
+		const int64_t LastModified = qm_rank_manifest_cache_last_modified(pHandle);
+		if(Out.m_HasSha256 && LastModified > 0)
 		{
 			Out.m_RemoteLastModified = LastModified;
 			Out.m_HasRemoteLastModified = true;
 		}
+		Out.m_Parsed = true;
 		return true;
 	}
 
@@ -207,8 +179,10 @@ namespace qmclient::rank_demo
 	// 同一地图存在多条历史 Rank 1，前缀匹配会把别的场次误当成当前条目。
 	inline bool FindBrowserDownloadedDemo(IStorage *pStorage, const CConfig &Config, const SEntry &Entry, char *pPath, size_t PathSize)
 	{
+		if(pStorage == nullptr || pPath == nullptr || PathSize == 0)
+			return false;
 		const std::string ExpectedName = BrowserDemoFileName(Entry.m_Map.c_str(), Entry.m_Demo.c_str(), Entry.m_Ts, Entry.m_Rank);
-		if(ExpectedName.empty())
+		if(ExpectedName.empty() || qmclient::media_paths::HasParentSegment(ExpectedName))
 			return false;
 		const std::string Directory = qmclient::media_paths::Directory(pStorage, Config, qmclient::media_paths::EKind::DEMOS);
 		if(Directory.empty())
@@ -218,7 +192,7 @@ namespace qmclient::rank_demo
 			if(str_comp_nocase(File.m_Name.c_str(), ExpectedName.c_str()) != 0)
 				continue;
 			const std::string Path = qmclient::media_paths::Join(Directory, File.m_Name);
-			if(Path.empty() || Path.size() >= PathSize)
+			if(Path.empty() || Path.size() >= PathSize || qmclient::media_paths::HasParentSegment(Path))
 				return false;
 			str_copy(pPath, Path.c_str(), PathSize);
 			return true;

@@ -1943,7 +1943,20 @@ protected:
 	SQmDemoExport m_DemoExport;
 	// 回放期间手动追加的时间线标记（不写回 demo 文件；换 demo 即失效）
 	std::vector<int> m_vDemoRuntimeMarkers;
+	std::vector<int> m_vDemoTimelineMarkers;
+	int m_aDemoMarkerFileSnapshot[MAX_TIMELINE_MARKERS] = {};
+	int m_DemoMarkerFileCount = 0;
 	char m_aDemoRuntimeMarkerSource[IO_MAX_PATH_LENGTH] = "";
+	int m_DemoTransportCacheTotalTicks = -1;
+	int m_DemoTransportCacheTickSpeed = 0;
+	int m_DemoTransportCacheUiScale = 0;
+	float m_DemoCachedTimeLabelWidth = 0.0f;
+	int m_DemoSpeedWidthCacheKey = -1;
+	int m_DemoSpeedWidthCacheUiScale = 0;
+	float m_DemoCachedSpeedDropDownWidth = 0.0f;
+	int m_DemoSpeedNamesExtraKey = -2;
+	std::vector<std::string> m_vDemoSpeedNames;
+	std::vector<const char *> m_vpDemoSpeedNames;
 	bool m_DemoDisplayExpanded = false;
 	CButtonContainer m_DemoDisplayButton;
 	CButtonContainer m_DemoCameraButton;

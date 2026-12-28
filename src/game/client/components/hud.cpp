@@ -7215,21 +7215,29 @@ void CHud::OnRender()
 					      !GameClient()->m_Snap.m_SpecInfo.m_Active &&
 					      !(GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER);
 	bool PlayerStateRendered = false;
+	constexpr float HudMainX = 5.0f;
+	constexpr float HudMainY = 5.0f;
+	constexpr float HudMainWidth = 144.0f;
+	constexpr float HudMainMinHeight = 12.0f;
+	constexpr float HudMainHealthRowHeight = 24.0f;
+	constexpr float HudMainAmmoWithHealthHeight = 36.0f;
+	const auto RenderHudMain = [&](const CNetObj_Character *pCharacter) {
+		if(!g_Config.m_ClShowhudHealthAmmo || pCharacter == nullptr)
+			return;
+		float HudMainHeight = 0.0f;
+		if(GameClient()->m_GameInfo.m_HudHealthArmor)
+			HudMainHeight = std::max(HudMainHeight, HudMainHealthRowHeight);
+		if(GameClient()->m_GameInfo.m_HudAmmo)
+			HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? HudMainAmmoWithHealthHeight : HudMainMinHeight);
+		const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {HudMainX, HudMainY, HudMainWidth, std::max(HudMainHeight, HudMainMinHeight)});
+		RenderAmmoHealthAndArmor(pCharacter);
+		GameClient()->m_HudEditor.EndTransform(HudMainScope);
+	};
 	if(MainHudVisible)
 	{
 		if(LocalCharacterHudVisible)
 		{
-			if(g_Config.m_ClShowhudHealthAmmo)
-			{
-				float HudMainHeight = 0.0f;
-				if(GameClient()->m_GameInfo.m_HudHealthArmor)
-					HudMainHeight = std::max(HudMainHeight, 24.0f);
-				if(GameClient()->m_GameInfo.m_HudAmmo)
-					HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
-				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
-				RenderAmmoHealthAndArmor(GameClient()->m_Snap.m_pLocalCharacter);
-				GameClient()->m_HudEditor.EndTransform(HudMainScope);
-			}
+			RenderHudMain(GameClient()->m_Snap.m_pLocalCharacter);
 			if(GameClient()->m_Snap.m_aCharacters[GameClient()->m_Snap.m_LocalClientId].m_HasExtendedData && g_Config.m_ClShowhudDDRace && GameClient()->m_GameInfo.m_HudDDRace)
 			{
 				const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
@@ -7254,7 +7262,7 @@ void CHud::OnRender()
 		{
 			const int SpectatorId = !GameClient()->ReplaySessionStatus().ViewMode() && GameClient()->m_Snap.m_SpecInfo.m_Active ? GameClient()->m_Snap.m_SpecInfo.m_SpectatorId : SPEC_FREEVIEW;
 			// Rank 1 / 练习影子回放没有本地快照，武器 HUD 取解析源 demo 时记录的主选手状态。
-			if(GameClient()->ReplaySessionStatus().ViewMode() && g_Config.m_ClShowhudHealthAmmo)
+			if(GameClient()->ReplaySessionStatus().ViewMode())
 			{
 				CRankGhost::SViewHudState ViewHud{};
 				if(GameClient()->m_RankGhost.GetViewHudState(ViewHud))
@@ -7264,27 +7272,11 @@ void CHud::OnRender()
 					ViewChar.m_Armor = ViewHud.m_Armor;
 					ViewChar.m_AmmoCount = ViewHud.m_Ammo;
 					ViewChar.m_Weapon = ViewHud.m_Weapon;
-					float HudMainHeight = 0.0f;
-					if(GameClient()->m_GameInfo.m_HudHealthArmor)
-						HudMainHeight = std::max(HudMainHeight, 24.0f);
-					if(GameClient()->m_GameInfo.m_HudAmmo)
-						HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
-					const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
-					RenderAmmoHealthAndArmor(&ViewChar);
-					GameClient()->m_HudEditor.EndTransform(HudMainScope);
+					RenderHudMain(&ViewChar);
 				}
 			}
-			if(SpectatorId != SPEC_FREEVIEW && g_Config.m_ClShowhudHealthAmmo)
-			{
-				float HudMainHeight = 0.0f;
-				if(GameClient()->m_GameInfo.m_HudHealthArmor)
-					HudMainHeight = std::max(HudMainHeight, 24.0f);
-				if(GameClient()->m_GameInfo.m_HudAmmo)
-					HudMainHeight = std::max(HudMainHeight, GameClient()->m_GameInfo.m_HudHealthArmor ? 36.0f : 12.0f);
-				const auto HudMainScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudMain, {5.0f, 5.0f, 144.0f, std::max(HudMainHeight, 12.0f)});
-				RenderAmmoHealthAndArmor(&GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur);
-				GameClient()->m_HudEditor.EndTransform(HudMainScope);
-			}
+			if(SpectatorId != SPEC_FREEVIEW)
+				RenderHudMain(&GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur);
 			if(SpectatorId != SPEC_FREEVIEW &&
 				GameClient()->m_Snap.m_aCharacters[SpectatorId].m_HasExtendedData &&
 				g_Config.m_ClShowhudDDRace &&

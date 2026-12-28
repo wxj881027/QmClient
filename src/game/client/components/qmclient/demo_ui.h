@@ -24,6 +24,13 @@ namespace qm_demo_ui
 	constexpr float CAMERA_HEIGHT = 2.0f * ui_token::settings::CARD_PADDING + 5.0f * ui_token::settings::ROW_HEIGHT + 4.0f * ui_token::settings::ROW_GAP;
 
 	// 播放器控制卡：上下 8 边距、标题栏、进度条与控件行；时间和剪切片按钮已并入这两行。
+	inline constexpr float PLAYER_MAX_WIDTH = 640.0f;
+	inline constexpr float PLAYER_SCREEN_MARGIN = 24.0f;
+	inline constexpr float PLAYER_BOTTOM_MARGIN = 12.0f;
+	inline constexpr float SPEED_DROPDOWN_ENTRY_INSET = 16.0f;
+	inline constexpr float SPEED_DROPDOWN_MIN_WIDTH = 44.0f;
+	inline constexpr float SPEED_DROPDOWN_BORDER = 2.0f;
+	inline constexpr float NAME_ACTION_GAP_RATIO = 0.03f;
 	constexpr float PLAYER_MARGIN = ui_token::spacing::SM;
 	constexpr float SEEK_BAR_HEIGHT = 12.0f;
 	constexpr float PLAYER_PANEL_HEIGHT = 2.0f * PLAYER_MARGIN + ui_token::settings::ROW_HEIGHT + ui_token::settings::ROW_GAP +
@@ -187,14 +194,13 @@ namespace qm_demo_ui
 	inline float PlaybackGroupHeight(const SSettingsContentMetrics &Metrics) { return SettingsGroupHeight(Metrics, 3); }
 	inline float EncodeGroupHeight(const SSettingsContentMetrics &Metrics) { return SettingsGroupHeight(Metrics, 7); }
 
-	inline CUIRect PlayerRect(const CUIRect &Screen, float DisplayExtraHeight, float CameraExpandProgress = 0.0f, bool ShowCutControls = true)
+	inline CUIRect PlayerRect(const CUIRect &Screen, float DisplayExtraHeight, float CameraExpandProgress = 0.0f)
 	{
-		(void)ShowCutControls;
-		const float Width = std::min(640.0f, std::max(0.0f, Screen.w - 24.0f));
+		const float Width = std::min(PLAYER_MAX_WIDTH, std::max(0.0f, Screen.w - PLAYER_SCREEN_MARGIN));
 		const float CameraProgress = std::clamp(CameraExpandProgress, 0.0f, 1.0f);
 		const float Height = PLAYER_PANEL_HEIGHT + std::max(0.0f, DisplayExtraHeight) +
 				     (CAMERA_HEIGHT + ui_token::settings::ROW_GAP) * CameraProgress;
-		return {Screen.x + (Screen.w - Width) * 0.5f, Screen.y + Screen.h - Height - 12.0f, Width, Height};
+		return {Screen.x + (Screen.w - Width) * 0.5f, Screen.y + Screen.h - Height - PLAYER_BOTTOM_MARGIN, Width, Height};
 	}
 
 	inline float TransportWidth(float ButtonSize, bool ShowSkipDuration, float SpeedWidth = SPEED_METER_WIDTH, float TimeWidth = 0.0f)

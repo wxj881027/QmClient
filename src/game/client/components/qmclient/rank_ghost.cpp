@@ -194,7 +194,6 @@ namespace
 		return pStorage->FolderExists(aGroupDir, IStorage::TYPE_SAVE) && !ListCacheFiles(pStorage, aGroupDir, ".gho").empty();
 	}
 
-	// 删除条目的 ghost 缓存（单文件与多轨目录内的轨迹都清掉）
 	void RemoveGhostCacheFiles(IStorage *pStorage, const char *pGhostPath)
 	{
 		char aGroupDir[IO_MAX_PATH_LENGTH];
@@ -248,16 +247,9 @@ private:
 
 	void LoadTimeline()
 	{
-		char aBase[IO_MAX_PATH_LENGTH];
-		str_copy(aBase, m_aGhostStoragePath, sizeof(aBase));
-		const size_t Len = str_length(aBase);
-		if(Len > 4 && str_endswith(aBase, ".gho"))
-			aBase[Len - 4] = '\0';
 		char aPath[IO_MAX_PATH_LENGTH];
-		if(m_pStorage->FolderExists(aBase, IStorage::TYPE_SAVE) && !qmclient::rank_demo::ListCacheFiles(m_pStorage, aBase, ".gho").empty())
-			str_format(aPath, sizeof(aPath), "%s/events.qmevt", aBase);
-		else
-			str_format(aPath, sizeof(aPath), "%s.qmevt", aBase);
+		if(!qmclient::rank_ghost::ViewTimelinePathFor(m_pStorage, m_aGhostStoragePath, aPath, sizeof(aPath)))
+			return;
 		IOHANDLE File = m_pStorage->OpenFile(aPath, IOFLAG_READ, IStorage::TYPE_SAVE);
 		if(File == nullptr)
 			return;
@@ -867,6 +859,8 @@ void CRankGhost::OnUpdate()
 		else
 		{
 			EnsureManifest();
+			if(m_StartPending && !m_ManifestLoaded && m_ManifestFailed && !ManifestIOInProgress())
+				Fail(Localize("Failed to fetch the replay list"));
 		}
 	}
 
@@ -1019,6 +1013,9 @@ void CRankGhost::StartLookup(const char *pMap, int Rank)
 	m_PendingRank = std::clamp(Rank, 1, 9999);
 	m_PendingDemo.clear();
 	m_PendingMode = EPendingMode::GHOST;
+	// 显式请求不能被上一次后台清单失败冷却阻塞。
+	if(!m_ManifestLoaded)
+		m_ManifestFailed = false;
 	m_StartPending = true;
 	log_info("rank_ghost", "lookup queued: map='%s' rank=%d", aMap, m_PendingRank);
 }
@@ -1040,6 +1037,8 @@ void CRankGhost::StartPendingLookup(const char *pDemoName, EPendingMode Mode)
 	m_PendingMap.clear();
 	m_PendingDemo = pDemoName;
 	m_PendingMode = Mode;
+	if(!m_ManifestLoaded)
+		m_ManifestFailed = false;
 	m_StartPending = true;
 	log_info("rank_ghost", "request queued: demo='%s' mode=%s", pDemoName, Mode == EPendingMode::DEMO_ONLY ? "demo" : "ghost");
 }
@@ -1056,7 +1055,7 @@ CRankGhost::EManifestState CRankGhost::ManifestState() const
 	return EManifestState::UNKNOWN;
 }
 
-void CRankGhost::EnsureManifest()
+void CRankGhost::EnsureManifest(bool Force)
 {
 	if(ManifestIOInProgress())
 		return;
@@ -1064,16 +1063,16 @@ void CRankGhost::EnsureManifest()
 	if(m_ManifestLoaded)
 	{
 		// 磁盘缓存载入后 LoadedAt 为 0：立即在后台向服务端确认一次。
-		if(m_ManifestLoadedAt != 0 && Now - m_ManifestLoadedAt < time_freq() * MANIFEST_CACHE_TTL_SECONDS)
+		if(!Force && m_ManifestLoadedAt != 0 && Now - m_ManifestLoadedAt < time_freq() * MANIFEST_CACHE_TTL_SECONDS)
 			return;
 		// 失败后冷却一段时间再自动重试，避免页面每帧都发起请求
-		if(m_ManifestFailed && Now - m_ManifestFailedAt < time_freq() * 60)
+		if(!Force && m_ManifestFailed && Now - m_ManifestFailedAt < time_freq() * 60)
 			return;
 		StartManifestRefresh(m_ManifestHasRemoteLastModified);
 		return;
 	}
 	// 失败后冷却一段时间再自动重试，避免页面每帧都发起请求
-	if(m_ManifestFailed && Now - m_ManifestFailedAt < time_freq() * 60)
+	if(!Force && m_ManifestFailed && Now - m_ManifestFailedAt < time_freq() * 60)
 		return;
 	if(!m_ManifestCacheLoadAttempted)
 	{
@@ -1188,9 +1187,13 @@ void CRankGhost::RequestDemoDownload(const char *pDemoName)
 		qm_ui::Toast(EQmToastKind::FAILED, Localize("Failed to download the rank 1 demo"));
 		return;
 	}
-	// 清单尚未就绪时先拉取；UpdateDemoDownloads 会在清单到达后统一启动所有请求。
+	// 清单尚未就绪时先拉取；显式入队应跳过后台失败冷却。
+	// UpdateDemoDownloads 会在清单到达后统一启动所有请求。
 	if(!m_ManifestLoaded)
+	{
+		m_ManifestFailed = false;
 		EnsureManifest();
+	}
 	UpdateDemoDownloads();
 }
 
@@ -1649,35 +1652,6 @@ void CRankGhost::OnGhostUnloaded(int Slot)
 	else if(m_ViewSelected >= (int)m_vLoadedSlots.size())
 		m_ViewSelected = 0;
 	m_LastAlignedRaceTick = -1;
-}
-
-// 按条目加载缓存：多轨目录（<base>/）优先，其次单文件（<base>.gho）
-bool CRankGhost::LoadGhostTarget(bool *pHaveTimeline)
-{
-	char aGroupDir[IO_MAX_PATH_LENGTH];
-	str_copy(aGroupDir, m_aGhostStoragePath, sizeof(aGroupDir));
-	const size_t Len = str_length(aGroupDir);
-	if(Len > 4 && str_endswith(aGroupDir, ".gho"))
-		aGroupDir[Len - 4] = '\0';
-
-	if(Storage()->FolderExists(aGroupDir, IStorage::TYPE_SAVE) && !ListCacheFiles(Storage(), aGroupDir, ".gho").empty())
-	{
-		if(!LoadGhostGroup(aGroupDir))
-			return false;
-	}
-	else if(Storage()->FileExists(m_aGhostStoragePath, IStorage::TYPE_SAVE))
-	{
-		if(!LoadGhostFile(m_aGhostStoragePath))
-			return false;
-	}
-	else
-		return false;
-
-	// 查看模式时间线（事件/开关状态）与影子一起加载
-	const bool HaveTimeline = LoadViewTimeline();
-	if(pHaveTimeline)
-		*pHaveTimeline = HaveTimeline;
-	return true;
 }
 
 bool CRankGhost::LoadGhostFile(const char *pStoragePath)

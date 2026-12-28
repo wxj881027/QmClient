@@ -42,6 +42,34 @@ namespace qmclient::rank_demo
 		bool m_Kept = false;
 	};
 
+	inline void AssignSpan(std::string &Out, const QmRankSpan &Span)
+	{
+		if(Span.m_Length != 0 && Span.m_pData != nullptr)
+			Out.assign(reinterpret_cast<const char *>(Span.m_pData), Span.m_Length);
+		else
+			Out.clear();
+	}
+
+	inline void FillEntryFromView(const QmRankEntryView &View, SEntry &Entry)
+	{
+		AssignSpan(Entry.m_Map, View.m_Map);
+		AssignSpan(Entry.m_Time, View.m_Time);
+		AssignSpan(Entry.m_Demo, View.m_Demo);
+		AssignSpan(Entry.m_Names, View.m_Names);
+		AssignSpan(Entry.m_Kind, View.m_Kind);
+		AssignSpan(Entry.m_Uuid, View.m_Uuid);
+		AssignSpan(Entry.m_Rev, View.m_Rev);
+		Entry.m_Rank = View.m_Rank;
+		Entry.m_Cid = View.m_Cid;
+		Entry.m_Team = View.m_Team;
+		Entry.m_Ts = View.m_Ts;
+		Entry.m_HasGhosts = (View.m_Flags & QM_RANK_ENTRY_HAS_GHOSTS) != 0;
+		if(View.m_FinisherCount != 0 && View.m_pFinishers != nullptr)
+			Entry.m_vFinishers.assign(View.m_pFinishers, View.m_pFinishers + View.m_FinisherCount);
+		if(View.m_GhostCount != 0 && View.m_pGhosts != nullptr)
+			Entry.m_vGhosts.assign(View.m_pGhosts, View.m_pGhosts + View.m_GhostCount);
+	}
+
 	// 条目是否为 team 模式记录
 	inline bool IsTeamEntry(const SEntry &Entry)
 	{
@@ -271,12 +299,6 @@ namespace qmclient::rank_demo
 			return false;
 		std::vector<SEntry> Parsed;
 		Parsed.reserve(Count);
-		const auto AssignSpan = [](std::string &Out, const QmRankSpan &Span) {
-			if(Span.m_Length != 0 && Span.m_pData != nullptr)
-				Out.assign(reinterpret_cast<const char *>(Span.m_pData), Span.m_Length);
-			else
-				Out.clear();
-		};
 		for(size_t Index = 0; Index < Count; ++Index)
 		{
 			QmRankEntryView View{};
@@ -286,22 +308,7 @@ namespace qmclient::rank_demo
 				return false;
 			}
 			SEntry Entry;
-			AssignSpan(Entry.m_Map, View.m_Map);
-			AssignSpan(Entry.m_Time, View.m_Time);
-			AssignSpan(Entry.m_Demo, View.m_Demo);
-			AssignSpan(Entry.m_Names, View.m_Names);
-			AssignSpan(Entry.m_Kind, View.m_Kind);
-			AssignSpan(Entry.m_Uuid, View.m_Uuid);
-			AssignSpan(Entry.m_Rev, View.m_Rev);
-			Entry.m_Rank = View.m_Rank;
-			Entry.m_Cid = View.m_Cid;
-			Entry.m_Team = View.m_Team;
-			Entry.m_Ts = View.m_Ts;
-			Entry.m_HasGhosts = (View.m_Flags & QM_RANK_ENTRY_HAS_GHOSTS) != 0;
-			if(View.m_FinisherCount != 0 && View.m_pFinishers != nullptr)
-				Entry.m_vFinishers.assign(View.m_pFinishers, View.m_pFinishers + View.m_FinisherCount);
-			if(View.m_GhostCount != 0 && View.m_pGhosts != nullptr)
-				Entry.m_vGhosts.assign(View.m_pGhosts, View.m_pGhosts + View.m_GhostCount);
+			FillEntryFromView(View, Entry);
 			Parsed.push_back(std::move(Entry));
 		}
 		Entries = std::move(Parsed);

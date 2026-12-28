@@ -224,7 +224,6 @@ namespace
 					else
 						Graphics()->TextureClear();
 
-					constexpr float ColorConv = 1.0f / 255.0f;
 					std::vector<std::array<vec2, 4>> RenderQuads;
 					RenderQuads.reserve(Quads.size());
 					Graphics()->TrianglesBegin();
@@ -237,25 +236,14 @@ namespace
 
 						ColorRGBA PositionEval(0.0f, 0.0f, 0.0f, 0.0f);
 						Env.EnvelopeEval(Quad.m_PosEnvOffset, Quad.m_PosEnv, PositionEval, 3);
-						const vec2 Offset(PositionEval.r, PositionEval.g);
-						const float Rotation = PositionEval.b / 180.0f * pi;
-
-						vec2 aPoints[4] = {
+						const vec2 aSource[5] = {
 							vec2(fx2f(Quad.m_aPoints[0].x), fx2f(Quad.m_aPoints[0].y)),
 							vec2(fx2f(Quad.m_aPoints[1].x), fx2f(Quad.m_aPoints[1].y)),
 							vec2(fx2f(Quad.m_aPoints[2].x), fx2f(Quad.m_aPoints[2].y)),
-							vec2(fx2f(Quad.m_aPoints[3].x), fx2f(Quad.m_aPoints[3].y))};
-						if(Rotation != 0.0f)
-						{
-							const vec2 Pivot(fx2f(Quad.m_aPoints[4].x), fx2f(Quad.m_aPoints[4].y));
-							for(vec2 &Point : aPoints)
-							{
-								const vec2 Local = Point - Pivot;
-								Point = Pivot + vec2(Local.x * std::cos(Rotation) - Local.y * std::sin(Rotation), Local.x * std::sin(Rotation) + Local.y * std::cos(Rotation));
-							}
-						}
-						for(vec2 &Point : aPoints)
-							Point += Offset;
+							vec2(fx2f(Quad.m_aPoints[3].x), fx2f(Quad.m_aPoints[3].y)),
+							vec2(fx2f(Quad.m_aPoints[4].x), fx2f(Quad.m_aPoints[4].y))};
+						vec2 aPoints[4];
+						QmBuildMovingTileQuad(aSource, 0.0f, PositionEval, aPoints);
 						RenderQuads.push_back({aPoints[0], aPoints[1], aPoints[2], aPoints[3]});
 
 						if(EntityFallbackTile >= 0)
@@ -264,21 +252,7 @@ namespace
 							QmDrawMovingTileEntityQuad(Graphics(), aPoints, ColorRGBA(1.0f, 1.0f, 1.0f, EntityAlpha), EntityFallbackInfo.m_UVInset);
 							continue;
 						}
-
-						Graphics()->QuadsSetSubsetFree(
-							fx2f(Quad.m_aTexcoords[0].x), fx2f(Quad.m_aTexcoords[0].y),
-							fx2f(Quad.m_aTexcoords[1].x), fx2f(Quad.m_aTexcoords[1].y),
-							fx2f(Quad.m_aTexcoords[2].x), fx2f(Quad.m_aTexcoords[2].y),
-							fx2f(Quad.m_aTexcoords[3].x), fx2f(Quad.m_aTexcoords[3].y));
-						const IGraphics::CColorVertex aColors[4] = {
-							IGraphics::CColorVertex(0, ColorRGBA(Quad.m_aColors[0].r, Quad.m_aColors[0].g, Quad.m_aColors[0].b, Quad.m_aColors[0].a).Multiply(Color).Multiply(ColorConv)),
-							IGraphics::CColorVertex(1, ColorRGBA(Quad.m_aColors[1].r, Quad.m_aColors[1].g, Quad.m_aColors[1].b, Quad.m_aColors[1].a).Multiply(Color).Multiply(ColorConv)),
-							IGraphics::CColorVertex(2, ColorRGBA(Quad.m_aColors[2].r, Quad.m_aColors[2].g, Quad.m_aColors[2].b, Quad.m_aColors[2].a).Multiply(Color).Multiply(ColorConv)),
-							IGraphics::CColorVertex(3, ColorRGBA(Quad.m_aColors[3].r, Quad.m_aColors[3].g, Quad.m_aColors[3].b, Quad.m_aColors[3].a).Multiply(Color).Multiply(ColorConv)),
-						};
-						Graphics()->SetColorVertex(aColors, std::size(aColors));
-						const IGraphics::CFreeformItem Freeform(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
-						Graphics()->QuadsDrawFreeform(&Freeform, 1);
+						QmDrawMovingTileQuad(Graphics(), &Quad, aPoints, Color);
 					}
 					Graphics()->TrianglesEnd();
 

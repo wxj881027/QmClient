@@ -47,6 +47,11 @@
 #include <string>
 #include <vector>
 
+static float NamePlateFontSize(int SizePercent)
+{
+	return 18.0f + 20.0f * SizePercent / 100.0f;
+}
+
 // 录制画面跟随用户真实设置：禅模式等临时接管只改写运行时值，录制时读回接管前的真实值
 //（未接管时两者相同）。名字板一族没有专门的 video 配置，用真实值代替被接管的运行时值，
 // 保证"开禅模式录视频"不会把名字板、坐标一起录没。
@@ -2038,18 +2043,18 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_UseTextEffects = TextEffectsMasterEnabled && TextEffectsInScope;
 	Data.m_ShowFriendMark = Data.m_ShowName && g_Config.m_ClNamePlatesFriendMark && GameClient()->m_aClients[ClientId].m_Friend;
 	Data.m_ShowClientId = Data.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
-	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
 
 	Data.m_ClientId = ClientId;
 	Data.m_ClientIdSeparateLine = g_Config.m_ClNamePlatesIdsSeparateLine;
-	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (18.0f + 20.0f * g_Config.m_ClNamePlatesIdsSize / 100.0f) : Data.m_FontSize;
+	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (NamePlateFontSize(g_Config.m_ClNamePlatesIdsSize)) : Data.m_FontSize;
 
 	Data.m_ShowClan = Data.m_ShowName && g_Config.m_ClNamePlatesClan;
 	if(HideIdentity)
 		str_copy(Data.m_aClan, GameClient()->m_aClients[ClientId].m_aClan);
 	else
 		GameClient()->FormatStreamerClan(ClientId, Data.m_aClan, sizeof(Data.m_aClan));
-	Data.m_FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
+	Data.m_FontSizeClan = NamePlateFontSize(g_Config.m_ClNamePlatesClanSize);
 
 	Data.m_CoordXAlignHint = g_Config.m_QmNameplateCoordXAlignHint != 0;
 	Data.m_CoordXAlignHintStrict = g_Config.m_QmNameplateCoordXAlignHintStrict != 0;
@@ -2078,7 +2083,7 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 	Data.m_ShowCoords = Coords.m_ShowX || Coords.m_ShowY;
 	Data.m_ShowSpeedupReverseGo = Coords.m_ShowGo;
 	Data.m_Coords = Position / 32.0f;
-	Data.m_FontSizeCoords = 18.0f + 20.0f * g_Config.m_ClNamePlatesCoordsSize / 100.0f;
+	Data.m_FontSizeCoords = NamePlateFontSize(g_Config.m_ClNamePlatesCoordsSize);
 
 	const bool ShouldTrackCoordXAlign =
 		TrackCoordXAlign &&
@@ -2096,8 +2101,8 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 		Data.m_CoordXAligned = LocalCoordXAligned;
 	}
 
-	Data.m_FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
-	Data.m_FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
+	Data.m_FontSizeHookStrongWeak = NamePlateFontSize(g_Config.m_ClNamePlatesStrongSize);
+	Data.m_FontSizeDirection = NamePlateFontSize(g_Config.m_ClDirectionSize);
 
 	if(g_Config.m_ClNamePlatesAlways == 0)
 		Alpha *= std::clamp(1.0f - std::pow(distance(GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy], Position) / 200.0f, 16.0f), 0.0f, 1.0f);
@@ -2239,12 +2244,12 @@ void CNamePlates::RenderNamePlateGame(vec2 Position, const CNetObj_PlayerInfo *p
 
 static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, CNamePlateData &Data, bool ForceNameplateScopeAll = false)
 {
-	const float FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
-	const float FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
-	const float FontSizeCoords = 18.0f + 20.0f * g_Config.m_ClNamePlatesCoordsSize / 100.0f;
+	const float FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
+	const float FontSizeClan = NamePlateFontSize(g_Config.m_ClNamePlatesClanSize);
+	const float FontSizeCoords = NamePlateFontSize(g_Config.m_ClNamePlatesCoordsSize);
 
-	const float FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
-	const float FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
+	const float FontSizeDirection = NamePlateFontSize(g_Config.m_ClDirectionSize);
+	const float FontSizeHookStrongWeak = NamePlateFontSize(g_Config.m_ClNamePlatesStrongSize);
 
 	Data.m_InGame = false;
 	const int LocalClientId = This.m_aLocalIds[DummyIdx];
@@ -2286,7 +2291,7 @@ static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, CNamePlat
 	Data.m_ShowClientId = Data.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
 	Data.m_ClientId = DummyIdx;
 	Data.m_ClientIdSeparateLine = g_Config.m_ClNamePlatesIdsSeparateLine;
-	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (18.0f + 20.0f * g_Config.m_ClNamePlatesIdsSize / 100.0f) : Data.m_FontSize;
+	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (NamePlateFontSize(g_Config.m_ClNamePlatesIdsSize)) : Data.m_FontSize;
 
 	Data.m_ShowClan = Data.m_ShowName && g_Config.m_ClNamePlatesClan;
 	const char *pClan = DummyIdx == 0 ? g_Config.m_PlayerClan : g_Config.m_ClDummyClan;
@@ -2732,7 +2737,7 @@ void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, co
 	Data.m_ShowName = true;
 	Data.m_UseTextEffects = g_Config.m_QmNameplateTextEffectsEnabled != 0 && g_Config.m_QmNameplateTextEffects != 0;
 	str_copy(Data.m_aName, pText);
-	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
 	Data.m_ShowFriendMark = false;
 	Data.m_ShowClientId = false;
 	Data.m_ShowClan = false;
@@ -2770,7 +2775,7 @@ void CNamePlates::RenderNamePlateView(const SQmNamePlateView &View)
 	Data.m_UseTextEffects = false;
 	if(Data.m_ShowName)
 		str_copy(Data.m_aName, View.m_pName);
-	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_FontSize = NamePlateFontSize(g_Config.m_ClNamePlatesSize);
 	Data.m_ShowFriendMark = false;
 	Data.m_ShowClientId = false;
 	Data.m_ShowClan = false;
@@ -2780,15 +2785,15 @@ void CNamePlates::RenderNamePlateView(const SQmNamePlateView &View)
 	Data.m_DirLeft = View.m_DirLeft;
 	Data.m_DirJump = View.m_DirJump;
 	Data.m_DirRight = View.m_DirRight;
-	Data.m_FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
-	Data.m_HookStrongWeakRowHeight = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f + 5.0f;
+	Data.m_FontSizeDirection = NamePlateFontSize(g_Config.m_ClDirectionSize);
+	Data.m_HookStrongWeakRowHeight = qm_demo_display::Resolve(g_Config, true, false).m_StrongWeakRowHeight;
 	Data.m_ShowHookStrongWeak = View.m_ShowHookStrongWeak;
 	Data.m_HookStrongWeakState = View.m_HookStrongWeakRelation > 0 ? EHookStrongWeakState::STRONG :
 				     View.m_HookStrongWeakRelation < 0 ? EHookStrongWeakState::WEAK :
 									 EHookStrongWeakState::NEUTRAL;
 	Data.m_ShowHookStrongWeakId = View.m_ShowHookStrongWeakId;
 	Data.m_HookStrongWeakId = View.m_HookStrongWeakId;
-	Data.m_FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
+	Data.m_FontSizeHookStrongWeak = NamePlateFontSize(g_Config.m_ClNamePlatesStrongSize);
 	CNamePlate &NamePlate = m_pData->m_aViewNamePlates[View.m_Slot];
 	if(!NamePlate.Update(*GameClient(), Data))
 		return;

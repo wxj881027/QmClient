@@ -75,6 +75,16 @@ void *qm_rank_manifest_parse(const uint8_t *pData, size_t DataSize, char *pError
 size_t qm_rank_manifest_count(const void *pHandle);
 bool qm_rank_manifest_entry(const void *pHandle, size_t Index, QmRankEntryView *pOut);
 void qm_rank_manifest_free(void *pHandle);
+void *qm_rank_manifest_cache_load(const char *pManifestPath, const char *pMetaPath, char *pError, size_t ErrorSize);
+size_t qm_rank_manifest_cache_count(const void *pHandle);
+bool qm_rank_manifest_cache_entry(const void *pHandle, size_t Index, QmRankEntryView *pOut);
+bool qm_rank_manifest_cache_sha256(const void *pHandle, uint8_t *pOutSha256);
+int64_t qm_rank_manifest_cache_last_modified(const void *pHandle);
+void qm_rank_manifest_cache_free(void *pHandle);
+bool qm_rank_manifest_parse_meta(const uint8_t *pData, size_t DataSize, int64_t *pOutLastModified, uint8_t *pOutSha256);
+bool qm_rank_manifest_format_meta(int64_t LastModified, const uint8_t *pSha256, char *pOutBuffer, size_t OutSize);
+bool qm_rank_download_next_candidate(const char *pCacheDir, char *pOutPath, size_t OutSize);
+size_t qm_rank_download_max_concurrent();
 bool qm_rank_demo_validate_or_unpack(const char *pPath, char *pError, size_t ErrorSize);
 void *qm_rank_view_timeline_parse(const uint8_t *pData, size_t DataSize);
 size_t qm_rank_view_timeline_event_count(const void *pHandle);

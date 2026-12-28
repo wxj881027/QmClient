@@ -235,6 +235,51 @@ inline SQmMovingTileOutlineStyle QmMovingTileOutlineStyle(EQmMovingTileType Type
 	return {true, static_cast<float>(Width), Color};
 }
 
+inline void QmRotateMovingTilePoint(const vec2 &Center, vec2 &Point, float Rotation)
+{
+	const vec2 RelativePos = Point - Center;
+	Point.x = RelativePos.x * std::cos(Rotation) - RelativePos.y * std::sin(Rotation) + Center.x;
+	Point.y = RelativePos.x * std::sin(Rotation) + RelativePos.y * std::cos(Rotation) + Center.y;
+}
+
+// 统一计算移动四边形：源点 0..3、旋转中心 4、基础角度与 envelope 位置/角度/偏移。
+inline void QmBuildMovingTileQuad(const vec2 aSource[5], float BaseAngle, const ColorRGBA &PositionEval, vec2 aPoints[4])
+{
+	for(int PointIndex = 0; PointIndex < 4; ++PointIndex)
+		aPoints[PointIndex] = aSource[PointIndex];
+	const float Rotation = PositionEval.b / 180.0f * pi + BaseAngle;
+	if(Rotation != 0.0f)
+	{
+		for(int PointIndex = 0; PointIndex < 4; ++PointIndex)
+			QmRotateMovingTilePoint(aSource[4], aPoints[PointIndex], Rotation);
+	}
+	const vec2 Offset(PositionEval.r, PositionEval.g);
+	for(int PointIndex = 0; PointIndex < 4; ++PointIndex)
+		aPoints[PointIndex] += Offset;
+}
+
+// 在已绑定纹理且 QuadsBegin 状态下提交一个普通地图四边形（顶点色 × 叠加色）。
+inline void QmDrawMovingTileQuad(IGraphics *pGraphics, const CQuad *pQuad, const vec2 aPoints[4], const ColorRGBA &Color)
+{
+	if(pGraphics == nullptr || pQuad == nullptr)
+		return;
+	pGraphics->QuadsSetSubsetFree(
+		fx2f(pQuad->m_aTexcoords[0].x), fx2f(pQuad->m_aTexcoords[0].y),
+		fx2f(pQuad->m_aTexcoords[1].x), fx2f(pQuad->m_aTexcoords[1].y),
+		fx2f(pQuad->m_aTexcoords[2].x), fx2f(pQuad->m_aTexcoords[2].y),
+		fx2f(pQuad->m_aTexcoords[3].x), fx2f(pQuad->m_aTexcoords[3].y));
+	constexpr float ColorConv = 1.0f / 255.0f;
+	const IGraphics::CColorVertex aColors[4] = {
+		IGraphics::CColorVertex(0, ColorRGBA(pQuad->m_aColors[0].r, pQuad->m_aColors[0].g, pQuad->m_aColors[0].b, pQuad->m_aColors[0].a).Multiply(Color).Multiply(ColorConv)),
+		IGraphics::CColorVertex(1, ColorRGBA(pQuad->m_aColors[1].r, pQuad->m_aColors[1].g, pQuad->m_aColors[1].b, pQuad->m_aColors[1].a).Multiply(Color).Multiply(ColorConv)),
+		IGraphics::CColorVertex(2, ColorRGBA(pQuad->m_aColors[2].r, pQuad->m_aColors[2].g, pQuad->m_aColors[2].b, pQuad->m_aColors[2].a).Multiply(Color).Multiply(ColorConv)),
+		IGraphics::CColorVertex(3, ColorRGBA(pQuad->m_aColors[3].r, pQuad->m_aColors[3].g, pQuad->m_aColors[3].b, pQuad->m_aColors[3].a).Multiply(Color).Multiply(ColorConv)),
+	};
+	pGraphics->SetColorVertex(aColors, std::size(aColors));
+	const IGraphics::CFreeformItem Freeform(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
+	pGraphics->QuadsDrawFreeform(&Freeform, 1);
+}
+
 // 在已绑定单格实体纹理且已 TrianglesBegin 的状态下，把实体砖贴图按 32 世界单位平铺到
 // 移动四边形上。quad 角点顺序与 CQuad/QuadsDrawFreeform 一致：TL、TR、BL、BR。
 // 颜色由实体叠加层统一控制，不能乘地图 quad 的占位 alpha（QFr 等通常是 159）。

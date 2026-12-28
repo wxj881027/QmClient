@@ -8,9 +8,11 @@
 #![deny(unsafe_code)]
 
 pub mod demo;
+pub mod download;
 pub mod fs_util;
 pub mod ghost;
 pub mod manifest;
+pub mod manifest_cache;
 pub mod team_metadata;
 pub mod view_timeline;
 
@@ -24,6 +26,10 @@ pub use ghost::{
 pub use manifest::{
     browser_demo_file_name, collect_rank_entries, collect_search_entries, find_latest,
     parse_manifest, AppendNameResult, ManifestError, RankEntry,
+};
+pub use manifest_cache::{
+    format_manifest_meta, load_manifest_cache, manifest_cache_sha256, parse_manifest_meta,
+    ManifestCache, ManifestMeta, MAX_MANIFEST_CACHE_BYTES, MAX_MANIFEST_META_BYTES,
 };
 pub use team_metadata::{parse_team_metadata, TeamEntry};
 pub use view_timeline::{

@@ -25,6 +25,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <new>
 #include <vector>
 
 // 单个参与者的轨迹与外观（主选手与多轨模式下的其他 Tee 共用）
@@ -51,7 +52,7 @@ struct STrackContext
 		{
 			m_vPath.push_back(Frame);
 		}
-		catch(...)
+		catch(const std::bad_alloc &)
 		{
 			return false;
 		}
@@ -165,6 +166,13 @@ struct SParseContext
 
 	SParseContext();
 };
+
+// 查看时间线的 sidecar 路径与事务写入由解析/查看/job 共用，避免三处各写一套。
+namespace qmclient::rank_ghost
+{
+	bool ViewTimelinePathFor(IStorage *pStorage, const char *pGhostStoragePath, char *pBuf, size_t BufSize);
+	bool WriteViewTimelineFile(IStorage *pStorage, const char *pGhostStoragePath, const SViewTimeline &Timeline);
+}
 
 // 头文件中前向声明的解析状态
 struct CRankGhost::SParseState

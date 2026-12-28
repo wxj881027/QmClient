@@ -623,14 +623,9 @@ void CItems::OnRender()
 	bool IsSuper = GameClient()->IsLocalCharSuper();
 	int Ticks = Client()->GameTick(g_Config.m_ClDummy) % Client()->GameTickSpeed();
 	bool BlinkingPickup = (Ticks % 22) < 4;
-	bool BlinkingGun = (Ticks % 22) < 4;
-	bool BlinkingDragger = (Ticks % 22) < 4;
 	bool BlinkingProj = (Ticks % 20) < 2;
 	bool BlinkingProjEx = (Ticks % 6) < 2;
-	bool BlinkingLight = (Ticks % 6) < 2;
 	int PlayableSwitcherTeam = GameClient()->SwitchStateTeam();
-	int DraggerStartTick = std::max((Client()->GameTick(g_Config.m_ClDummy) / 7) * 7, Client()->GameTick(g_Config.m_ClDummy) - 4);
-	int GunStartTick = (Client()->GameTick(g_Config.m_ClDummy) / 7) * 7;
 
 	bool UsePredicted = !RenderingMini && GameClient()->Predict() && GameClient()->AntiPingGunfire();
 	// 查看模式下主世界快照属于仍在运行的服务器会话，不能叠到回放画面上；
@@ -662,6 +657,48 @@ void CItems::OnRender()
 		return !((From.x < ScreenRectLaser.m_TopLeft.x && To.x < ScreenRectLaser.m_TopLeft.x) || (From.x > ScreenRectLaser.m_BottomRight.x && To.x > ScreenRectLaser.m_BottomRight.x) ||
 			 (From.y < ScreenRectLaser.m_TopLeft.y && To.y < ScreenRectLaser.m_TopLeft.y) || (From.y > ScreenRectLaser.m_BottomRight.y && To.y > ScreenRectLaser.m_BottomRight.y));
 	};
+	// 查看模式录制世界与在线快照共用同一套激光闪烁/起算相位与门折叠规则。
+	struct SLaserVisualState
+	{
+		bool m_Blink;
+		int m_StartTick;
+	};
+	const auto ResolveLaserVisual = [&](CLaserData &Data, int LaserTicks, int NowTick, int GunStart, int DraggerStart, bool CollapseDoor) -> SLaserVisualState {
+		const bool SlowBlink = (LaserTicks % 22) < 4;
+		const bool FastBlink = (LaserTicks % 6) < 2;
+		bool IsEntBlink = false;
+		int EntStartTick = -1;
+		if(Data.m_Type == LASERTYPE_FREEZE)
+		{
+			IsEntBlink = FastBlink;
+			EntStartTick = DraggerStart;
+		}
+		else if(Data.m_Type == LASERTYPE_GUN)
+		{
+			IsEntBlink = SlowBlink;
+			EntStartTick = GunStart;
+		}
+		else if(Data.m_Type == LASERTYPE_DRAGGER)
+		{
+			IsEntBlink = SlowBlink;
+			EntStartTick = DraggerStart;
+		}
+		else if(Data.m_Type == LASERTYPE_DOOR)
+		{
+			if(Data.m_Predict && CollapseDoor)
+			{
+				Data.m_From.x = Data.m_To.x;
+				Data.m_From.y = Data.m_To.y;
+			}
+			EntStartTick = NowTick;
+		}
+		else
+		{
+			IsEntBlink = SlowBlink;
+			EntStartTick = NowTick;
+		}
+		return {IsEntBlink, EntStartTick};
+	};
 
 	if(!RenderingMini && GameClient()->m_RankGhost.HasRecordedWorld())
 	{
@@ -679,14 +716,11 @@ void CItems::OnRender()
 		};
 		const int Tick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
 		const int ViewTicks = std::max(0, GameClient()->m_Ghost.ManualPlaybackTick()) % Client()->GameTickSpeed();
-		const bool ViewBlinkingPickup = (ViewTicks % 22) < 4;
-		const bool ViewBlinkingGun = (ViewTicks % 22) < 4;
-		const bool ViewBlinkingDragger = (ViewTicks % 22) < 4;
-		const bool ViewBlinkingProj = (ViewTicks % 20) < 2;
-		const bool ViewBlinkingProjEx = (ViewTicks % 6) < 2;
-		const bool ViewBlinkingLight = (ViewTicks % 6) < 2;
 		const int ViewDraggerStartTick = Tick - (ViewTicks - std::max((ViewTicks / 7) * 7, ViewTicks - 4));
 		const int ViewGunStartTick = Tick - (ViewTicks - (ViewTicks / 7) * 7);
+		const bool ViewBlinkingPickup = (ViewTicks % 22) < 4;
+		const bool ViewBlinkingProj = (ViewTicks % 20) < 2;
+		const bool ViewBlinkingProjEx = (ViewTicks % 6) < 2;
 		for(const auto &Item : GameClient()->m_RankGhost.ViewRecordedItems(Tick))
 		{
 			if(const auto *pProjectile = std::get_if<CProjectileData>(&Item.m_Data))
@@ -702,41 +736,11 @@ void CItems::OnRender()
 				if(!IsLaserInside(Data))
 					continue;
 				const bool Inactive = ViewSwitchInactive(Data.m_SwitchNumber);
-				bool IsEntBlink = false;
-				int EntStartTick = -1;
-				if(Data.m_Type == LASERTYPE_FREEZE)
-				{
-					IsEntBlink = ViewBlinkingLight;
-					EntStartTick = ViewDraggerStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_GUN)
-				{
-					IsEntBlink = ViewBlinkingGun;
-					EntStartTick = ViewGunStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_DRAGGER)
-				{
-					IsEntBlink = ViewBlinkingDragger;
-					EntStartTick = ViewDraggerStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_DOOR)
-				{
-					if(Data.m_Predict && Inactive)
-					{
-						Data.m_From.x = Data.m_To.x;
-						Data.m_From.y = Data.m_To.y;
-					}
-					EntStartTick = Tick;
-				}
-				else
-				{
-					IsEntBlink = ViewBlinkingDragger;
-					EntStartTick = Tick;
-				}
-				if(Data.m_Predict && Inactive && IsEntBlink)
+				const SLaserVisualState Visual = ResolveLaserVisual(Data, ViewTicks, Tick, ViewGunStartTick, ViewDraggerStartTick, Inactive);
+				if(Data.m_Predict && Inactive && Visual.m_Blink)
 					continue;
-				if(Data.m_StartTick <= 0 && EntStartTick != -1)
-					Data.m_StartTick = EntStartTick;
+				if(Data.m_StartTick <= 0 && Visual.m_StartTick != -1)
+					Data.m_StartTick = Visual.m_StartTick;
 				RenderLaser(&Data, false, 1.0f, Tick);
 			}
 			else if(const auto *pPickup = std::get_if<CPickupData>(&Item.m_Data))
@@ -1055,48 +1059,14 @@ void CItems::OnRender()
 						continue;
 				}
 				bool Inactive = !IsSuper && Data.m_SwitchNumber > 0 && Data.m_SwitchNumber < (int)aPlayableSwitchers.size() && !aPlayableSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
-
-				bool IsEntBlink = false;
-				int EntStartTick = -1;
-				if(Data.m_Type == LASERTYPE_FREEZE)
-				{
-					IsEntBlink = BlinkingLight;
-					EntStartTick = DraggerStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_GUN)
-				{
-					IsEntBlink = BlinkingGun;
-					EntStartTick = GunStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_DRAGGER)
-				{
-					IsEntBlink = BlinkingDragger;
-					EntStartTick = DraggerStartTick;
-				}
-				else if(Data.m_Type == LASERTYPE_DOOR)
-				{
-					if(Data.m_Predict && (Inactive || IsSuper))
-					{
-						Data.m_From.x = Data.m_To.x;
-						Data.m_From.y = Data.m_To.y;
-					}
-					EntStartTick = Client()->GameTick(g_Config.m_ClDummy);
-				}
-				else
-				{
-					IsEntBlink = BlinkingDragger;
-					EntStartTick = Client()->GameTick(g_Config.m_ClDummy);
-				}
-
-				if(Data.m_Predict && Inactive && IsEntBlink)
-				{
+				const int NowTick = Client()->GameTick(g_Config.m_ClDummy);
+				const int GunStart = (NowTick / 7) * 7;
+				const int DraggerStart = std::max(GunStart, NowTick - 4);
+				const SLaserVisualState Visual = ResolveLaserVisual(Data, Ticks, NowTick, GunStart, DraggerStart, Inactive || IsSuper);
+				if(Data.m_Predict && Inactive && Visual.m_Blink)
 					continue;
-				}
-
-				if(Data.m_StartTick <= 0 && EntStartTick != -1)
-				{
-					Data.m_StartTick = EntStartTick;
-				}
+				if(Data.m_StartTick <= 0 && Visual.m_StartTick != -1)
+					Data.m_StartTick = Visual.m_StartTick;
 
 				// 同一束静态激光已经由分支世界绘制，跳过快照副本避免双重曝光与相位错位。
 				bool PracticeDuplicate = false;
