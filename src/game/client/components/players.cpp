@@ -1083,10 +1083,7 @@ void CPlayers::RenderPlayer(
 	// TClient
 	const auto Ghosts = GameClient()->PlayerGhostSettings();
 	if(Ghosts.m_Swap && Ghosts.m_ShowOthers && !GameClient()->SpectatorInterpolationActive() && !Local && Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId >= 0)
-		Position = mix(
-			vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y),
-			vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),
-			Client()->IntraGameTick(g_Config.m_ClDummy));
+		Position = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
 
 	if(!ScreenRect.Inside(Position))
 		return;
@@ -1331,10 +1328,7 @@ void CPlayers::RenderPlayer(
 	{
 		vec2 ShadowPosition = Position;
 		if(ClientId >= 0)
-			ShadowPosition = mix(
-				vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y),
-				vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),
-				Client()->IntraGameTick(g_Config.m_ClDummy));
+			ShadowPosition = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
 
 		// 服务器时间线上 Tee 的落点影子，练习期间和其它服务器侧 Tee 一起受
 		// 影子开关约束：整组隐藏时不该只剩这一圈残影。
@@ -1562,10 +1556,7 @@ void CPlayers::RenderPlayerGhost(
 	else
 	{
 		if(ClientId >= 0)
-			Position = mix(
-				vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y),
-				vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),
-				Client()->IntraGameTick(g_Config.m_ClDummy));
+			Position = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
 	}
 
 	if(g_Config.m_QmRenderGhostAsCircle && !FrozenSwappingHide)
@@ -1753,10 +1744,7 @@ void CPlayers::RenderPlayerGhost(
 	{
 		vec2 ShadowPosition = Position;
 		if(ClientId >= 0)
-			ShadowPosition = mix(
-				vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y),
-				vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),
-				Client()->IntraGameTick(g_Config.m_ClDummy));
+			ShadowPosition = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
 
 		RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, 0.5f, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // render ghost
 	}

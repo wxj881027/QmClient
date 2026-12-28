@@ -112,3 +112,46 @@ TEST_F(CCharacterPublication, TransientWorldAndSlotReuseCannotLeakIntoStableFram
 	m_Snapshot.m_Cur.m_X = -30;
 	EXPECT_EQ(Publish(1, ESource::SNAPSHOT).m_Cur.m_X, -30);
 }
+
+TEST_F(CCharacterPublication, MotionSeparatesServerSamplesFromPredictionAndSpectatorViews)
+{
+	m_Snapshot.m_Cur.m_X = 3;
+	m_Snapshot.m_Cur.m_Y = 4;
+	m_Snapshot.m_Prev.m_VelX = -512;
+	m_Snapshot.m_Cur.m_VelY = 256;
+	const auto Motion = m_Scene.ServerMotion(7, m_Snapshot);
+	EXPECT_EQ(Motion.m_Travel, 5.0f);
+	EXPECT_EQ(Motion.m_MaxSpeed, 2.0f);
+	EXPECT_EQ(m_Scene.ServerPosition(7, m_Snapshot, 0.5f), vec2(1.5f, 2.0f));
+	EXPECT_EQ(m_Scene.ServerPosition(7, m_Snapshot, 0.75f), vec2(2.25f, 3.0f));
+
+	Publish(7, ESource::SNAPSHOT);
+	EXPECT_EQ(m_Scene.RenderTravel(7), 5.0f);
+	m_Snapshot.m_Cur.m_Y = 0;
+	Publish(7, ESource::PREDICTED_LOCAL);
+	EXPECT_EQ(m_Scene.RenderTravel(7), 10.0f);
+	m_Player.m_Predicted.m_X = -2;
+	m_Scene.InvalidatePredictions();
+	Publish(7, ESource::PREDICTED_LOCAL);
+	EXPECT_EQ(m_Scene.RenderTravel(7), 12.0f);
+	Publish(7, ESource::SNAPSHOT, true).m_Cur.m_X = 23;
+	EXPECT_EQ(m_Scene.RenderTravel(7), 23.0f);
+	m_Scene.ResetCharacter(7);
+	EXPECT_EQ(m_Scene.RenderTravel(7), 0.0f);
+}
+
+TEST(ClientScene, LocalSelectionKeepsStableOrderAcrossSwapsAndMissingSlots)
+{
+	CClientScene::CIds Characters, Local;
+	Characters.Add(2);
+	Characters.Add(11);
+	Local.SelectLocal(Characters, 11, 2);
+	ASSERT_EQ(Local.Size(), 2);
+	EXPECT_EQ(Local.begin()[0], 2);
+	EXPECT_EQ(Local.begin()[1], 11);
+	Local.SelectLocal(Characters, 11, 11);
+	ASSERT_EQ(Local.Size(), 1);
+	EXPECT_EQ(Local.begin()[0], 11);
+	Local.SelectLocal(Characters, -1, 7);
+	EXPECT_TRUE(Local.Empty());
+}

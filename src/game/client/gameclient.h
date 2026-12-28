@@ -778,6 +778,7 @@ public:
 	uint64_t PlayerVisibilityRevision() const { return m_Visibility.Sync(VisibilityScope()); }
 	uint64_t PlayerIdentityRevision() const { return m_PlayerDirectory.IdentityRevision(); }
 	const CClientScene &Scene() const { return m_Scene; }
+	vec2 ServerPosition(int Id, float Intra) const { return m_Scene.ServerPosition(Id, m_Snap.m_aCharacters[Id], Intra); }
 	void InvalidateRenderedPrediction() { m_Scene.InvalidatePredictions(); }
 	template<typename F>
 	void VisitNearbyPlayers(vec2 From, vec2 To, float Radius, F &&Accept) const

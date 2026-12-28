@@ -60,21 +60,21 @@ void CRainbow::OnRender()
 
 	m_RainbowColor = Col;
 
-	for(int i = 0; i < MAX_CLIENTS; i++)
+	if(!g_Config.m_QmRainbowTees)
+		return;
+	const auto Apply = [&](int Id) {
+		auto &Info = GameClient()->m_aClients[Id].m_RenderInfo;
+		Info.m_BloodColor = Col;
+		Info.m_ColorBody = Col;
+		Info.m_ColorFeet = Col;
+		Info.m_CustomColoredSkin = true;
+	};
+	const auto &Characters = GameClient()->Scene().Characters();
+	if(g_Config.m_QmRainbowOthers)
 	{
-		if(!GameClient()->m_Snap.m_aCharacters[i].m_Active)
-			continue;
-		// check if local player
-		bool Local = GameClient()->m_Snap.m_LocalClientId == i;
-		CTeeRenderInfo *RenderInfo = &GameClient()->m_aClients[i].m_RenderInfo;
-
-		// check if rainbow is enabled
-		if(g_Config.m_QmRainbowEnabled && (Local ? g_Config.m_QmRainbowTees : (g_Config.m_QmRainbowTees && g_Config.m_QmRainbowOthers)))
-		{
-			RenderInfo->m_BloodColor = Col;
-			RenderInfo->m_ColorBody = Col;
-			RenderInfo->m_ColorFeet = Col;
-			RenderInfo->m_CustomColoredSkin = true;
-		}
+		for(int Id : Characters)
+			Apply(Id);
 	}
+	else if(Characters.Contains(GameClient()->m_Snap.m_LocalClientId))
+		Apply(GameClient()->m_Snap.m_LocalClientId);
 }

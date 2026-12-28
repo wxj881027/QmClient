@@ -9,6 +9,7 @@
 
 #include <game/teamscore.h>
 
+#include <algorithm>
 #include <array>
 #include <bitset>
 #include <cstdint>
@@ -32,6 +33,18 @@ public:
 		int Size() const { return m_Count; }
 		bool Contains(int Id) const { return Id >= 0 && Id < MAX_CLIENTS && m_Members[Id]; }
 
+		// 单机与分身的处理顺序仍为 ID 升序。切换连接时两个槽可以临时指向同一角色。
+		void SelectLocal(const CIds &All, int Main, int Dummy)
+		{
+			Clear();
+			if(Dummy < Main)
+				std::swap(Main, Dummy);
+			if(All.Contains(Main))
+				Add(Main);
+			if(Dummy != Main && All.Contains(Dummy))
+				Add(Dummy);
+		}
+
 		void Clear()
 		{
 			m_Count = 0;
@@ -53,6 +66,8 @@ public:
 		m_Ready.reset();
 		m_FromPrediction.reset();
 		m_HasRelations = false;
+		m_ServerMotionReady.reset();
+		m_RenderTravelReady.reset();
 		m_Players.Clear();
 		m_Active.Clear();
 		m_Characters.Clear();
@@ -143,8 +158,56 @@ public:
 	const vec2 &Position(int Id) const { return m_aPositions[Id]; }
 	const auto &Positions() const { return m_aPositions; }
 
+	// 服务器的落点与预测、旁观和练习世界无关。所有查看同一时刻的镜头共享结果。
+	template<typename TCharacter>
+	vec2 ServerPosition(int Id, const TCharacter &Snap, float Intra) const
+	{
+		auto &Sample = m_aServerPositions[Id];
+		if(!m_ServerPositionReady[Id] || Intra != Sample.m_Intra)
+		{
+			Sample.m_Intra = Intra;
+			Sample.m_Position = mix(vec2(Snap.m_Prev.m_X, Snap.m_Prev.m_Y), vec2(Snap.m_Cur.m_X, Snap.m_Cur.m_Y), Intra);
+			m_ServerPositionReady.set(Id, m_HasRelations);
+		}
+		return Sample.m_Position;
+	}
+
+	struct SMotion
+	{
+		float m_Travel;
+		float m_MaxSpeed;
+	};
+
+	template<typename TCharacter>
+	SMotion ServerMotion(int Id, const TCharacter &Snap) const
+	{
+		auto &Motion = m_aServerMotion[Id];
+		if(!m_ServerMotionReady[Id])
+		{
+			Motion.m_Travel = distance(vec2(Snap.m_Prev.m_X, Snap.m_Prev.m_Y), vec2(Snap.m_Cur.m_X, Snap.m_Cur.m_Y));
+			Motion.m_MaxSpeed = std::max(length(vec2(Snap.m_Prev.m_VelX, Snap.m_Prev.m_VelY)), length(vec2(Snap.m_Cur.m_VelX, Snap.m_Cur.m_VelY))) / 256.0f;
+			m_ServerMotionReady.set(Id, m_HasRelations);
+		}
+		return Motion;
+	}
+
+	// 预测、练习或旁观来源重发时，位移才需要重新计算。瞬时速度仍使用当帧的插值。
+	float RenderTravel(int Id) const
+	{
+		if(!m_RenderTravelReady[Id])
+		{
+			const auto &Frame = Character(Id);
+			m_aRenderTravel[Id] = distance(vec2(Frame.m_Prev.m_X, Frame.m_Prev.m_Y), vec2(Frame.m_Cur.m_X, Frame.m_Cur.m_Y));
+			m_RenderTravelReady.set(Id);
+		}
+		return m_aRenderTravel[Id];
+	}
+
 	void ResetCharacter(int Id)
 	{
+		m_RenderTravelReady.reset(Id);
+		m_ServerPositionReady.reset(Id);
+		m_ServerMotionReady.reset(Id);
 		m_Ready.reset(Id);
 		m_FromPrediction.reset(Id);
 		auto &Frame = m_aFrames[Id];
@@ -178,6 +241,7 @@ public:
 		if(Transient || !m_Ready[Id] || Frame.m_IsPredicted != Predicted || Frame.m_IsPredictedLocal != Local)
 		{
 			m_Ready.reset(Id);
+			m_RenderTravelReady.reset(Id);
 			Initialize(Frame);
 			if(Predicted)
 			{
@@ -208,6 +272,7 @@ public:
 	void BeginFrame()
 	{
 		++m_Frame;
+		m_ServerPositionReady.reset();
 		m_IndexReady = false;
 		m_Live.Clear();
 		m_Bodies.Clear();
@@ -278,6 +343,17 @@ public:
 	}
 
 private:
+	struct SServerPosition
+	{
+		vec2 m_Position;
+		float m_Intra;
+	};
+	mutable std::bitset<MAX_CLIENTS> m_ServerPositionReady;
+	mutable std::bitset<MAX_CLIENTS> m_ServerMotionReady;
+	mutable std::bitset<MAX_CLIENTS> m_RenderTravelReady;
+	mutable std::array<SServerPosition, MAX_CLIENTS> m_aServerPositions{};
+	mutable std::array<SMotion, MAX_CLIENTS> m_aServerMotion{};
+	mutable std::array<float, MAX_CLIENTS> m_aRenderTravel{};
 	std::array<vec2, MAX_CLIENTS> m_aPositions{};
 	std::array<SCharacter, MAX_CLIENTS> m_aFrames{};
 	std::bitset<MAX_CLIENTS> m_Ready;

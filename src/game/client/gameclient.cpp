@@ -8256,7 +8256,7 @@ void CGameClient::UpdateRenderedCharacters()
 			}
 		});
 		const auto SnapshotPos = [&] {
-			return Spectator ? SpectatorPos : mix(vec2(Snap.m_Prev.m_X, Snap.m_Prev.m_Y), vec2(Snap.m_Cur.m_X, Snap.m_Cur.m_Y), Intra);
+			return Spectator ? SpectatorPos : ServerPosition(i, Intra);
 		};
 		vec2 Pos;
 		if(!UsePrediction)

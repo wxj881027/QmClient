@@ -246,7 +246,7 @@ std::optional<CQmSpeedupReverseHint::SMotion> CQmSpeedupReverseHint::CharacterMo
 
 	const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
 	const float IntraTick = Client()->IntraGameTick(g_Config.m_ClDummy);
-	const vec2 Pos = mix(vec2(Character.m_Prev.m_X, Character.m_Prev.m_Y), vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y), IntraTick);
+	const vec2 Pos = GameClient()->ServerPosition(ClientId, IntraTick);
 	const vec2 Vel = mix(vec2(Character.m_Prev.m_VelX, Character.m_Prev.m_VelY), vec2(Character.m_Cur.m_VelX, Character.m_Cur.m_VelY), IntraTick) / 256.0f;
 	int Zone = Collision()->IsTune(Collision()->GetPureMapIndex(Pos));
 	if(Character.m_HasExtendedData && Character.m_ExtendedData.m_TuneZoneOverride != TuneZone::OVERRIDE_NONE)

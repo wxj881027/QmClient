@@ -25,9 +25,6 @@ void CMod::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-
 	Graphics()->TextureClear();
 
 	// Mod Weapon
@@ -72,6 +69,8 @@ void CMod::OnRender()
 	// Hitboxes
 	if(g_Config.m_QmShowPlayerHitBoxes > 0 && !GameClient()->IsFngServer())
 	{
+		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
+		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 		auto RenderHitbox = [&](vec2 Position, float Alpha) {
 			if(Alpha <= 0.0f)
 				return;
@@ -92,13 +91,10 @@ void CMod::OnRender()
 			Graphics()->LinesEnd();
 		};
 
-		for(const auto &Player : GameClient()->m_aClients)
+		for(int ClientId : GameClient()->Scene().Characters())
 		{
-			const int ClientId = Player.ClientId();
-			const auto &Char = GameClient()->m_Snap.m_aCharacters[ClientId];
-			if(!Char.m_Active || !Player.m_Active)
-				continue;
-			if(Player.m_Team < 0)
+			const auto &Player = GameClient()->m_aClients[ClientId];
+			if(!Player.m_Active || Player.m_Team < 0)
 				continue;
 
 			if(!(in_range(Player.RenderPos().x, ScreenX0, ScreenX1) && in_range(Player.RenderPos().y, ScreenY0, ScreenY1)))
@@ -113,10 +109,7 @@ void CMod::OnRender()
 			if(g_Config.m_QmShowPlayerHitBoxes > 1)
 			{
 				// From CPlayers::RenderPlayer
-				vec2 ShadowPosition = mix(
-					vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Prev.m_Y),
-					vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y),
-					Client()->IntraGameTick(g_Config.m_ClDummy));
+				vec2 ShadowPosition = GameClient()->ServerPosition(ClientId, Client()->IntraGameTick(g_Config.m_ClDummy));
 				RenderHitbox(ShadowPosition, Alpha * 0.75f);
 			}
 		}
@@ -165,54 +158,38 @@ void CMod::OnFire(bool Pressed)
 	const auto &Player = GameClient()->m_aClients[LocalClientId];
 	if(!Player.m_Active)
 		return;
-	// Find person who we have shot
-	const CGameClient::CClientData *pBestClient = nullptr;
-	float BestClientScore = -INFINITY;
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active || Player.m_Team == TEAM_SPECTATORS)
-	{
-		const vec2 Pos = GameClient()->m_Camera.m_Center;
-		for(const CGameClient::CClientData &Other : GameClient()->m_aClients)
+	// 空间查询只剔除范围外的玩家。保留原来的距离、角度打分与同分时 ID 升序。
+	const bool Spectating = GameClient()->m_Snap.m_SpecInfo.m_Active || Player.m_Team == TEAM_SPECTATORS;
+	const vec2 Pos = Spectating ? GameClient()->m_Camera.m_Center : Player.RenderPos();
+	const vec2 Angle = Spectating ? vec2(0, 0) : normalize(GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy]);
+	const float MaxRange = Spectating ? 250.0f : 750.0f;
+	int BestId = -1;
+	float BestScore = -INFINITY;
+	GameClient()->VisitNearbyPlayers(Pos, Pos, MaxRange, [&](int Id) {
+		if(!GameClient()->Scene().Characters().Contains(Id))
+			return;
+		if(!Spectating && (LocalClientId == Id || GameClient()->IsOtherTeam(Id)))
+			return;
+		const vec2 Other = GameClient()->Scene().Position(Id);
+		const float PosDelta = distance(Other, Pos);
+		if(PosDelta > MaxRange)
+			return;
+		float Score = MaxRange - PosDelta;
+		if(!Spectating)
 		{
-			if(!Other.m_Active || !GameClient()->m_Snap.m_aCharacters[Other.ClientId()].m_Active)
-				continue;
-			const float PosDelta = distance(Other.RenderPos(), Pos);
-			const float MaxRange = 250.0f;
-			if(PosDelta > MaxRange)
-				continue;
-			const float Score = MaxRange - PosDelta;
-			if(Score > BestClientScore)
-			{
-				BestClientScore = Score;
-				pBestClient = &Other;
-			}
-		}
-	}
-	else
-	{
-		const vec2 Pos = Player.RenderPos();
-		const vec2 Angle = normalize(GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy]);
-		for(const CGameClient::CClientData &Other : GameClient()->m_aClients)
-		{
-			if(!Other.m_Active || !GameClient()->m_Snap.m_aCharacters[Other.ClientId()].m_Active || Player.ClientId() == Other.ClientId() || GameClient()->IsOtherTeam(Other.ClientId()))
-				continue;
-			const float PosDelta = distance(Other.RenderPos(), Pos);
-			const float MaxRange = 750.0f;
-			if(PosDelta > MaxRange)
-				continue;
-			const float AngleDelta = dot(normalize(Other.RenderPos() - Pos), Angle);
+			const float AngleDelta = dot(normalize(Other - Pos), Angle);
 			if(AngleDelta < 0.9f)
-				continue;
-			const float Score = (AngleDelta - 1.0f) * 10.0f * MaxRange + (MaxRange - PosDelta);
-			if(Score > BestClientScore)
-			{
-				BestClientScore = Score;
-				pBestClient = &Other;
-			}
+				return;
+			Score = (AngleDelta - 1.0f) * 10.0f * MaxRange + Score;
 		}
-	}
-	if(!pBestClient)
+		if(Score > BestScore)
+		{
+			BestScore = Score;
+			BestId = Id;
+		}
+	});
+	if(BestId < 0)
 		return;
-
-	m_ModWeaponActiveId = pBestClient->ClientId();
+	m_ModWeaponActiveId = BestId;
 	m_ModWeaponActiveTimeLeft = MOD_WEAPON_TIME;
 }
