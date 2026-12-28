@@ -35,6 +35,8 @@ namespace QmServerFilter
 		int m_StarExcludeMask = 0;
 		int m_CategoryMask = 0;
 		int m_CategoryExcludeMask = 0;
+		// 地图完成标记影响 BOOL_UNFINISHED 的可用性与刷新，必须随预设一起恢复。
+		int m_IndicateFinished = 1;
 		int m_BoolStates[BOOL_COUNT] = {};
 		bool m_Builtin = false;
 	};
@@ -58,6 +60,7 @@ namespace QmServerFilter
 		Preset.m_StarExcludeMask = 0;
 		Preset.m_CategoryMask = 0;
 		Preset.m_CategoryExcludeMask = 0;
+		Preset.m_IndicateFinished = 1;
 		for(int &State : Preset.m_BoolStates)
 			State = TRI_OFF;
 	}
@@ -100,6 +103,7 @@ namespace QmServerFilter
 		Preset.m_StarExcludeMask = StarBitMask(Config.m_QmMapBrowserStarExcludeMask);
 		Preset.m_CategoryMask = CategoryBitMask(Config.m_QmMapBrowserCategoryMask);
 		Preset.m_CategoryExcludeMask = CategoryBitMask(Config.m_QmMapBrowserCategoryExcludeMask);
+		Preset.m_IndicateFinished = Config.m_BrIndicateFinished ? 1 : 0;
 		const int ExcludeMask = Config.m_QmMapBrowserFilterExcludeMask;
 		Preset.m_BoolStates[BOOL_HAS_PLAYERS] = ResolveTriState(Config.m_BrFilterEmpty != 0, ExcludeMask, BOOL_HAS_PLAYERS);
 		Preset.m_BoolStates[BOOL_NOT_FULL] = ResolveTriState(Config.m_BrFilterFull != 0, ExcludeMask, BOOL_NOT_FULL);
@@ -127,6 +131,7 @@ namespace QmServerFilter
 		Config.m_QmMapBrowserStarExcludeMask = StarBitMask(Preset.m_StarExcludeMask);
 		Config.m_QmMapBrowserCategoryMask = CategoryBitMask(Preset.m_CategoryMask);
 		Config.m_QmMapBrowserCategoryExcludeMask = CategoryBitMask(Preset.m_CategoryExcludeMask);
+		Config.m_BrIndicateFinished = Preset.m_IndicateFinished != 0 || Preset.m_BoolStates[BOOL_UNFINISHED] != TRI_OFF ? 1 : 0;
 		int ExcludeMask = 0;
 		for(int Index = 0; Index < BOOL_COUNT; ++Index)
 		{
@@ -153,7 +158,7 @@ namespace QmServerFilter
 			A.m_FavoriteOnly != B.m_FavoriteOnly || A.m_FilterCountry != B.m_FilterCountry ||
 			A.m_FilterCountryIndex != B.m_FilterCountryIndex || A.m_StarMask != B.m_StarMask ||
 			A.m_StarExcludeMask != B.m_StarExcludeMask || A.m_CategoryMask != B.m_CategoryMask ||
-			A.m_CategoryExcludeMask != B.m_CategoryExcludeMask)
+			A.m_CategoryExcludeMask != B.m_CategoryExcludeMask || A.m_IndicateFinished != B.m_IndicateFinished)
 			return false;
 		for(int Index = 0; Index < BOOL_COUNT; ++Index)
 		{
@@ -187,9 +192,12 @@ namespace QmServerFilter
 
 	inline bool ValidPresetLengths(const SServerBrowserFilterPreset &Preset)
 	{
-		return Preset.m_Name.size() <= MAX_PRESET_NAME_LENGTH && Preset.m_Search.size() < 128 &&
-		       Preset.m_Exclude.size() < 128 && Preset.m_ServerAddress.size() < 128 &&
-		       Preset.m_GameType.size() < 128 && str_utf8_check(Preset.m_Name.c_str());
+		const auto ValidText = [](const std::string &Text, size_t MaxBytes) {
+			return Text.size() < MaxBytes && str_utf8_check(Text.c_str());
+		};
+		return Preset.m_Name.size() <= MAX_PRESET_NAME_LENGTH && str_utf8_check(Preset.m_Name.c_str()) &&
+		       ValidText(Preset.m_Search, 128) && ValidText(Preset.m_Exclude, 128) &&
+		       ValidText(Preset.m_ServerAddress, 128) && ValidText(Preset.m_GameType, 128);
 	}
 
 	inline void WriteJsonPreset(CJsonStringWriter &Writer, const SServerBrowserFilterPreset &Preset, const bool IncludeName)
@@ -228,6 +236,8 @@ namespace QmServerFilter
 		Writer.WriteIntValue(Preset.m_CategoryMask);
 		Writer.WriteAttribute("category_exclude_mask");
 		Writer.WriteIntValue(Preset.m_CategoryExcludeMask);
+		Writer.WriteAttribute("indicate_finished");
+		Writer.WriteIntValue(Preset.m_IndicateFinished);
 		Writer.WriteAttribute("bool_states");
 		Writer.BeginArray();
 		for(int Index = 0; Index < BOOL_COUNT; ++Index)
@@ -239,6 +249,8 @@ namespace QmServerFilter
 	inline bool SerializePresets(const SServerBrowserFilterPreset &DefaultPreset, const std::vector<SServerBrowserFilterPreset> &vPresets, std::string &Out)
 	{
 		Out.clear();
+		if(!ValidPresetLengths(DefaultPreset))
+			return false;
 		CJsonStringWriter Writer;
 		Writer.BeginObject();
 		Writer.WriteAttribute("version");
@@ -305,6 +317,13 @@ namespace QmServerFilter
 			!ReadJsonInt(pObject, "category_mask", Preset.m_CategoryMask) ||
 			!ReadJsonInt(pObject, "category_exclude_mask", Preset.m_CategoryExcludeMask))
 			return false;
+		// 新字段：旧版预设没有该项时保持默认开启。
+		if(const json_value *pIndicate = json_object_get(pObject, "indicate_finished"))
+		{
+			if(pIndicate->type != json_integer || (pIndicate->u.integer != 0 && pIndicate->u.integer != 1))
+				return false;
+			Preset.m_IndicateFinished = (int)pIndicate->u.integer;
+		}
 		const json_value *pStates = json_object_get(pObject, "bool_states");
 		if(pStates == nullptr || pStates->type != json_array || pStates->u.array.length != BOOL_COUNT)
 			return false;

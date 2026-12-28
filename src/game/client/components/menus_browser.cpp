@@ -284,6 +284,35 @@ static const char *FavoriteMapCategoryDisplayName(const char *pType)
 	return Localize("Unknown");
 }
 
+// 目录类别键 + 当前语言显示名。文本搜索部分匹配（如 "brut" / "Anf"）要能识别
+// 本地化类别名，才能及时触发难度补查。
+static const char *const *BrowserDifficultyCategoryNames(size_t &Count)
+{
+	static char s_aLanguage[128] = "";
+	static const char *s_apNames[2 * QmMapVotes::MAP_BROWSER_CATEGORY_COUNT] = {};
+	static bool s_Built = false;
+	if(!s_Built || str_comp(s_aLanguage, g_Config.m_ClLanguagefile) != 0)
+	{
+		str_copy(s_aLanguage, g_Config.m_ClLanguagefile, sizeof(s_aLanguage));
+		for(int Index = 0; Index < QmMapVotes::MAP_BROWSER_CATEGORY_COUNT; ++Index)
+		{
+			const char *pKey = QmMapVotes::s_apMapBrowserCategoryKeys[Index];
+			s_apNames[Index] = pKey;
+			s_apNames[QmMapVotes::MAP_BROWSER_CATEGORY_COUNT + Index] = FavoriteMapCategoryDisplayName(pKey);
+		}
+		s_Built = true;
+	}
+	Count = 2 * QmMapVotes::MAP_BROWSER_CATEGORY_COUNT;
+	return s_apNames;
+}
+
+static bool BrowserTextMayMatchDifficulty(const char *pSearch, const char *pExclude)
+{
+	size_t NameCount = 0;
+	const char *const *ppNames = BrowserDifficultyCategoryNames(NameCount);
+	return QmServerFilter::TextMayMatchDifficulty(pSearch, pExclude, ppNames, NameCount);
+}
+
 // Axiom 英文类别单独本地化，中文公告保留原文，避免「普通」被归并成「简单」。
 static const char *MapDifficultyCategoryText(const CServerInfo &Server, const CQmMapDifficultyCatalog::SEntry &Entry)
 {
@@ -346,8 +375,13 @@ static int BrowserQuickSearchMatch(const CQmMapDifficultyCatalog &Catalog, const
 	const char *pHint = MapCategoryHintFromServer(pInfo);
 	const CQmMapDifficultyCatalog::SEntry *pDifficulty = Catalog.FindForServer(*pInfo, pHint);
 	const char *pCategory = pDifficulty != nullptr ? pDifficulty->m_Category.c_str() : pHint;
+	const char *pCategoryDisplay = nullptr;
+	if(pDifficulty != nullptr)
+		pCategoryDisplay = MapDifficultyCategoryText(*pInfo, *pDifficulty);
+	else if(pHint != nullptr)
+		pCategoryDisplay = FavoriteMapCategoryDisplayName(pHint);
 	const int Stars = pDifficulty != nullptr ? pDifficulty->m_Stars : -1;
-	const int Extra = QmServerFilter::MatchExtraFields(Token, pInfo->m_aGameType, pInfo->m_aCommunityType, pCategory, nullptr, Stars);
+	const int Extra = QmServerFilter::MatchExtraFields(Token, pInfo->m_aGameType, pInfo->m_aCommunityType, pCategory, pCategoryDisplay, Stars);
 	int QuickHit = 0;
 	if(Extra & QmServerFilter::EXTRA_GAMETYPE)
 		QuickHit |= IServerBrowser::QUICK_GAMETYPE;
@@ -1400,7 +1434,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	const int64_t Now = time_get();
 	const bool NeedDifficultyForList = g_Config.m_QmMapBrowserStarMask || g_Config.m_QmMapBrowserCategoryMask ||
 					   g_Config.m_QmMapBrowserStarExcludeMask || g_Config.m_QmMapBrowserCategoryExcludeMask ||
-					   QmServerFilter::TextMayMatchDifficulty(g_Config.m_BrFilterString, g_Config.m_BrExcludeString) ||
+					   BrowserTextMayMatchDifficulty(g_Config.m_BrFilterString, g_Config.m_BrExcludeString) ||
 					   ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY;
 	bool CheckedRatings = Ui()->RenderOnly();
 	auto CheckRatings = [&](const CServerInfo &Server) {
@@ -1436,7 +1470,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	if(s_SearchHookCatalogRevision != CatalogRevision)
 	{
 		s_SearchHookCatalogRevision = CatalogRevision;
-		if(QmServerFilter::TextMayMatchDifficulty(g_Config.m_BrFilterString, g_Config.m_BrExcludeString))
+		if(BrowserTextMayMatchDifficulty(g_Config.m_BrFilterString, g_Config.m_BrExcludeString))
 		{
 			if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
 				pServerBrowserImpl->RequestResort();
@@ -1473,6 +1507,20 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	const bool RequestScan = RebuildVisible || (NeedDifficultyForList && Now - s_VisibleRequestScanTime >= time_freq());
 	if(RequestScan)
 	{
+		// 引擎侧难度文本回调依赖目录；目录冷启动时搜索可能先把所有服务器过滤掉，
+		// 此时 sorted list 为空，必须从完整列表发起补查，否则目录永远不更新。
+		if(VisibleSortedCount == 0 && NeedDifficultyForList && !Ui()->RenderOnly())
+		{
+			for(int ServerIndex = 0; ServerIndex < ServerBrowser()->NumServers(); ++ServerIndex)
+			{
+				const CServerInfo *pServer = ServerBrowser()->Get(ServerIndex);
+				if(pServer == nullptr)
+					continue;
+				CheckRatings(*pServer);
+				if(m_MapDifficultyCatalog.FindForServer(*pServer, MapCategoryHintFromServer(pServer)) == nullptr)
+					RequestDifficulty(*pServer);
+			}
+		}
 		if(RebuildVisible)
 		{
 			s_vVisibleServerIndices.clear();
@@ -2607,6 +2655,8 @@ void CMenus::SyncServerBrowserSearchInputs()
 		m_ServerBrowserSearchInput.Set(g_Config.m_BrFilterString);
 	if(m_ServerBrowserExcludeInput.GetString() != nullptr)
 		m_ServerBrowserExcludeInput.Set(g_Config.m_BrExcludeString);
+	if(m_ServerBrowserAddressFilterInput.GetString() != nullptr)
+		m_ServerBrowserAddressFilterInput.Set(g_Config.m_BrFilterServerAddress);
 }
 
 void CMenus::ResetServerbrowserFilters()
@@ -2615,19 +2665,13 @@ void CMenus::ResetServerbrowserFilters()
 	QmServerFilter::SServerBrowserFilterPreset DefaultPreset;
 	std::vector<QmServerFilter::SServerBrowserFilterPreset> vUserPresets;
 	QmServerFilter::DeserializePresets(g_Config.m_QmServerFilterPresets, DefaultPreset, vUserPresets);
+	const bool WasIndicatingFinished = g_Config.m_BrIndicateFinished != 0;
 	QmServerFilter::ApplyToConfig(DefaultPreset, g_Config);
-	// 国家/模式页签与社区列表不属于预设快照，重置仍按旧行为清空。
-	g_Config.m_BrFilterCountry = 0;
-	g_Config.m_BrFilterCountryIndex = -1;
 	m_ServerFilterSelectedPreset = 0;
 	SyncServerBrowserSearchInputs();
 
 	if(g_Config.m_UiPage != PAGE_LAN)
 	{
-		if(ServerBrowser()->CommunityCache().AnyRanksAvailable())
-		{
-			g_Config.m_BrFilterUnfinishedMap = 0;
-		}
 		if(g_Config.m_UiPage == PAGE_INTERNET || g_Config.m_UiPage == PAGE_FAVORITES)
 		{
 			ServerBrowser()->CommunitiesFilter().Clear();
@@ -2637,6 +2681,8 @@ void CMenus::ResetServerbrowserFilters()
 		UpdateCommunityCache(true);
 	}
 
+	if(WasIndicatingFinished != (g_Config.m_BrIndicateFinished != 0))
+		ServerBrowser()->Refresh(ServerBrowser()->GetCurrentType());
 	Client()->ServerBrowserUpdate();
 }
 

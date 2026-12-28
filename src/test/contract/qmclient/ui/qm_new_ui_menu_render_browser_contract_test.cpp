@@ -42,8 +42,9 @@ TEST(QmNewUiMenuRenderBrowserContract, ServerFilterQuickTogglesReuseFilterChips)
 {
 	const std::string Source = ReadTextFile("src/game/client/QmUi/ServerBrowserFilterForm.cpp");
 	// 常用筛选 / 人数统计 / 地图进度与难度、模式共用同一套筛选胶囊，不再画圆形和对勾。
-	EXPECT_NE(Source.find("DrawChipToggleGroup"), std::string::npos);
+	EXPECT_NE(Source.find("QmBrowserChipGrid"), std::string::npos);
 	EXPECT_NE(Source.find("ui_widget::FilterChip"), std::string::npos);
+	EXPECT_NE(Source.find("ui_widget::TriStateFilterChip"), std::string::npos);
 	EXPECT_EQ(Source.find("DoSettingsToggleButtonGroup"), std::string::npos);
 	EXPECT_EQ(Source.find("m_ShowCheckmark"), std::string::npos);
 	// 地址输入框语义是过滤列表，不是底部要连接的服务器地址；悬浮提示给出用法与示例。

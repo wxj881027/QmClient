@@ -534,6 +534,11 @@ TEST(BrowserFilter, SearchTokensRecognizeCategoryStarsAndGameType)
 	EXPECT_NE(MatchExtraFields(vTokens[2], "Gores", "Gores", "Dummy", nullptr, 3) & EXTRA_STARS, 0);
 	EXPECT_TRUE(TextMayMatchDifficulty("", "分身"));
 	EXPECT_TRUE(TextMayMatchDifficulty("3★", ""));
+	EXPECT_TRUE(TextMayMatchDifficulty("brut", ""));
+	// 本地化类别显示名参与部分匹配，避免非英文 token 漏触发难度补查。
+	const char *apExtraNames[] = {"Anfänger"};
+	EXPECT_TRUE(TextMayMatchDifficulty("Anf", "", apExtraNames, 1));
+	EXPECT_FALSE(TextMayMatchDifficulty("Anf", "", nullptr, 0));
 	EXPECT_FALSE(TextMayMatchDifficulty("mulberry", "block"));
 }
 
@@ -554,6 +559,7 @@ TEST(BrowserFilter, PresetsRoundTripThroughJsonAndApplyToConfig)
 	Source.m_BrFilterSpectators = 1;
 	Source.m_BrFilterConnectingPlayers = 0;
 	Source.m_QmMapBrowserFavoriteOnly = 1;
+	Source.m_BrIndicateFinished = 0;
 
 	SServerBrowserFilterPreset Captured = CaptureFromConfig(Source, "练习");
 	ASSERT_TRUE(ValidPresetName(Captured.m_Name.c_str()));
@@ -588,7 +594,11 @@ TEST(BrowserFilter, PresetsRoundTripThroughJsonAndApplyToConfig)
 	EXPECT_EQ(Target.m_BrFilterSpectators, 1);
 	EXPECT_EQ(Target.m_BrFilterConnectingPlayers, 0);
 	EXPECT_EQ(Target.m_QmMapBrowserFavoriteOnly, 1);
+	EXPECT_EQ(Target.m_BrIndicateFinished, 0);
 	EXPECT_TRUE(PresetMatchesConfig(vLoaded[0], Target));
+	SServerBrowserFilterPreset BadUtf8;
+	BadUtf8.m_Search = "\xFF";
+	EXPECT_FALSE(ValidPresetLengths(BadUtf8));
 
 	CConfig DefaultTarget{};
 	ApplyToConfig(MakeDefaultPreset(), DefaultTarget);

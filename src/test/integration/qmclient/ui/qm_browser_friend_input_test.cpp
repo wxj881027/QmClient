@@ -46,6 +46,14 @@ namespace
 			}
 			m_Ui.FinishCheck();
 		}
+
+		int DrawToggleIcon(int Checked)
+		{
+			int Result = ui_widget::DoIconButton(ui_widget::ControlContext(&m_Ui), &m_CopyId, EQmIcon::COPY, nullptr, Checked,
+				m_Row, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, true, std::nullopt, true, &m_Row);
+			m_Ui.FinishCheck();
+			return Result;
+		}
 	};
 }
 
@@ -86,6 +94,25 @@ TEST_F(QmBrowserFriendInput, ReleasingCopyOnRowCancelsWithoutSelectingServer)
 	EXPECT_EQ(m_CopyResult, 0);
 	EXPECT_EQ(m_RowResult, 0);
 	EXPECT_EQ(m_Ui.ActiveItem(), nullptr);
+}
+
+TEST_F(QmBrowserFriendInput, ClickingToggleIconOffSuppressesHoverUntilPointerLeaves)
+{
+	BeginFrame(m_Row.Center());
+	EXPECT_EQ(DrawToggleIcon(1), 0);
+	EXPECT_FALSE(m_Ui.IconHoverSuppressedAfterClick(&m_CopyId, m_Row));
+
+	BeginFrame(m_Row.Center(), KEY_MOUSE_1);
+	EXPECT_EQ(DrawToggleIcon(1), 0);
+	BeginFrame(m_Row.Center());
+	EXPECT_EQ(DrawToggleIcon(1), 1);
+	EXPECT_TRUE(m_Ui.IconHoverSuppressedAfterClick(&m_CopyId, m_Row));
+
+	// 指针离开后抑制解除，重新悬浮才恢复普通 hover 反馈。
+	BeginFrame(m_Row.Center() + vec2(m_Row.w, 0.0f));
+	EXPECT_FALSE(m_Ui.IconHoverSuppressedAfterClick(&m_CopyId, m_Row));
+	BeginFrame(m_Row.Center());
+	EXPECT_EQ(DrawToggleIcon(0), 0);
 }
 
 TEST_F(QmBrowserFriendInput, RightClickOnCopyStillOpensRowActions)

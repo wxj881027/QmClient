@@ -117,8 +117,10 @@ TEST(QmNewUiMenuShellBrowserContract, ServerFilterChipLabelsAreLocalizedAtDrawTi
 	const std::string Source = ReadTextFile("src/game/client/QmUi/ServerBrowserFilterForm.cpp");
 	const std::string Body = FunctionBody(Source, "void CMenus::RenderServerbrowserFilterForm(");
 
-	EXPECT_NE(Body.find("Localizable(\"Has people playing\")"), std::string::npos);
-	EXPECT_NE(Body.find("ui_widget::FilterChip(ChipContext, pValue, Chips.m_aRects[Index], Localize(pLabel)"), std::string::npos);
+	// 标签在绘制时经 Localize 处理，不再把本地化字符串长期缓存在源表里。
+	EXPECT_NE(Body.find("Localize(\"Has people playing\")"), std::string::npos);
+	EXPECT_NE(Body.find("ui_widget::FilterChip(ChipContext,"), std::string::npos);
+	EXPECT_NE(Body.find("ui_widget::TriStateFilterChip(ChipContext,"), std::string::npos);
 }
 
 TEST(QmNewUiMenuShellBrowserContract, CommunityIconsKeepUpdatingAfterFirstMenuFrame)

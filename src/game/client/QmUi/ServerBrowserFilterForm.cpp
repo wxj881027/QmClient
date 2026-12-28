@@ -1,6 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "QmEntryListEditor.h"
+#include "QmToast.h"
 #include "SecondaryPanel.h"
 #include "ServerBrowserFilterLayout.h"
 #include "SettingsCard.h"
@@ -62,13 +63,19 @@ namespace
 	bool SaveFilterPresetsToConfig()
 	{
 		std::string Json;
-		QmServerFilter::SerializePresets(s_DefaultFilterPreset, s_vUserFilterPresets, Json);
+		if(!QmServerFilter::SerializePresets(s_DefaultFilterPreset, s_vUserFilterPresets, Json))
+			return false;
 		if(Json.size() >= sizeof(g_Config.m_QmServerFilterPresets))
 			return false;
 		str_copy(g_Config.m_QmServerFilterPresets, Json.c_str());
 		str_copy(s_aFilterPresetJson, Json.c_str());
 		s_FilterPresetJsonLoaded = true;
 		return true;
+	}
+
+	void NotifyPresetSaveFailed()
+	{
+		qm_ui::Toast(EQmToastKind::FAILED, Localize("Could not save preset. Filter text is invalid or preset storage is full."));
 	}
 
 	bool HasUserFilterPresetName(const char *pName)
@@ -128,6 +135,7 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 	const float PresetTarget = s_FilterPresetsExpanded ? 1.0f : 0.0f;
 	static SLocalEasedProgress s_PresetExpandProgress;
 	static bool s_PresetExpandInitialized = false;
+	static qm_entry_list_editor::SState s_PresetListState;
 	if(!s_PresetExpandInitialized)
 	{
 		s_PresetExpandProgress.SnapTo(PresetTarget);
@@ -201,28 +209,39 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 	if(SaveClicked && pSelectedPreset != nullptr)
 	{
 		SServerBrowserFilterPreset Captured = QmServerFilter::CaptureFromConfig(g_Config);
-		if(m_ServerFilterSelectedPreset == 0)
+		bool Saved = false;
+		if(QmServerFilter::ValidPresetLengths(Captured))
 		{
-			SServerBrowserFilterPreset Old = s_DefaultFilterPreset;
-			Captured.m_Name.clear();
-			Captured.m_Builtin = true;
-			s_DefaultFilterPreset = std::move(Captured);
-			if(!SaveFilterPresetsToConfig())
-				s_DefaultFilterPreset = std::move(Old);
+			if(m_ServerFilterSelectedPreset == 0)
+			{
+				SServerBrowserFilterPreset Old = s_DefaultFilterPreset;
+				Captured.m_Name.clear();
+				Captured.m_Builtin = true;
+				s_DefaultFilterPreset = std::move(Captured);
+				Saved = SaveFilterPresetsToConfig();
+				if(!Saved)
+					s_DefaultFilterPreset = std::move(Old);
+			}
+			else
+			{
+				const int UserIndex = m_ServerFilterSelectedPreset - 1;
+				SServerBrowserFilterPreset Old = s_vUserFilterPresets[UserIndex];
+				Captured.m_Name = Old.m_Name;
+				Captured.m_Builtin = false;
+				s_vUserFilterPresets[UserIndex] = std::move(Captured);
+				Saved = SaveFilterPresetsToConfig();
+				if(!Saved)
+					s_vUserFilterPresets[UserIndex] = std::move(Old);
+			}
 		}
-		else
-		{
-			const int UserIndex = m_ServerFilterSelectedPreset - 1;
-			SServerBrowserFilterPreset Old = s_vUserFilterPresets[UserIndex];
-			Captured.m_Name = Old.m_Name;
-			Captured.m_Builtin = false;
-			s_vUserFilterPresets[UserIndex] = std::move(Captured);
-			if(!SaveFilterPresetsToConfig())
-				s_vUserFilterPresets[UserIndex] = std::move(Old);
-		}
+		if(!Saved)
+			NotifyPresetSaveFailed();
 	}
 	if(ResetClicked)
+	{
 		ResetServerbrowserFilters();
+		s_PresetListState.ScrollToSelected();
+	}
 	if(AddClicked)
 	{
 		s_EditingFilterPreset = true;
@@ -288,7 +307,6 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 
 		CUIRect PresetListView;
 		BodyContent.HSplitTop(PresetListHeight, &PresetListView, &BodyContent);
-		static qm_entry_list_editor::SState s_PresetListState;
 		s_PresetListState.m_List.SetWheelOwnerPriority(EUiWheelOwnerPriority::COMPOSITE_CONTROL);
 		const bool ListEnabled = ExpandT >= 0.999f && !s_EditingFilterPreset;
 		const qm_entry_list_editor::SResult Result = qm_entry_list_editor::Do(SettingsUiContext("server_browser_filter_presets"),
@@ -298,14 +316,23 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 		{
 			const int DeleteIndex = Result.m_Delete;
 			const int OldSelected = m_ServerFilterSelectedPreset;
+			const std::vector<SServerBrowserFilterPreset> vOldPresets = s_vUserFilterPresets;
 			s_vUserFilterPresets.erase(s_vUserFilterPresets.begin() + (DeleteIndex - 1));
-			SaveFilterPresetsToConfig();
-			if(OldSelected == DeleteIndex)
+			if(!SaveFilterPresetsToConfig())
 			{
-				ResetServerbrowserFilters();
+				s_vUserFilterPresets = vOldPresets;
+				NotifyPresetSaveFailed();
 			}
-			else if(OldSelected > DeleteIndex)
-				--m_ServerFilterSelectedPreset;
+			else
+			{
+				if(OldSelected == DeleteIndex)
+				{
+					ResetServerbrowserFilters();
+				}
+				else if(OldSelected > DeleteIndex)
+					--m_ServerFilterSelectedPreset;
+				s_PresetListState.ScrollToSelected();
+			}
 		}
 		else if(Result.m_ItemClicked && Result.m_Selected >= 0 && Result.m_Selected < 1 + (int)s_vUserFilterPresets.size())
 		{
@@ -316,8 +343,11 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 			}
 			else
 			{
+				const bool WasIndicatingFinished = g_Config.m_BrIndicateFinished != 0;
 				QmServerFilter::ApplyToConfig(s_vUserFilterPresets[m_ServerFilterSelectedPreset - 1], g_Config);
 				SyncServerBrowserSearchInputs();
+				if(WasIndicatingFinished != (g_Config.m_BrIndicateFinished != 0))
+					ServerBrowser()->Refresh(ServerBrowser()->GetCurrentType());
 				Client()->ServerBrowserUpdate();
 			}
 		}
@@ -339,7 +369,12 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 				s_FilterPresetNameInput.SelectAll();
 				s_FocusFilterPresetName = false;
 			}
-			ui_widget::InputField(ui_widget::ControlContext(Ui()), &s_FilterPresetNameInput, Actions.m_Input, Localize("New preset name"), Metrics.m_BodySize);
+			ui_widget::SInputFieldOptions NameOptions;
+			NameOptions.m_pPlaceholder = Localize("New preset name");
+			NameOptions.m_FontSize = Metrics.m_BodySize;
+			// 回车由本行统一提交，避免输入框释放焦点后再次消费同一个回车。
+			NameOptions.m_ReleaseFocusOnEnter = false;
+			ui_widget::InputField(ui_widget::ControlContext(Ui()), &s_FilterPresetNameInput, Actions.m_Input, NameOptions);
 			const char *pError = FilterPresetNameError(s_FilterPresetNameInput.GetString());
 			const CUIRect &ConfirmRect = Actions.m_Actions.m_aButtons[0];
 			const CUIRect &CancelRect = Actions.m_Actions.m_aButtons[1];
@@ -355,15 +390,24 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 			if(Confirm)
 			{
 				SServerBrowserFilterPreset NewPreset = QmServerFilter::CaptureFromConfig(g_Config, s_FilterPresetNameInput.GetString());
-				s_vUserFilterPresets.push_back(NewPreset);
-				if(SaveFilterPresetsToConfig())
+				if(QmServerFilter::ValidPresetLengths(NewPreset))
 				{
-					m_ServerFilterSelectedPreset = (int)s_vUserFilterPresets.size();
-					s_EditingFilterPreset = false;
-					Ui()->ReleaseActiveTextInput(&s_FilterPresetNameInput);
+					s_vUserFilterPresets.push_back(NewPreset);
+					if(SaveFilterPresetsToConfig())
+					{
+						m_ServerFilterSelectedPreset = (int)s_vUserFilterPresets.size();
+						s_EditingFilterPreset = false;
+						Ui()->ReleaseActiveTextInput(&s_FilterPresetNameInput);
+						s_PresetListState.ScrollToSelected();
+					}
+					else
+					{
+						s_vUserFilterPresets.pop_back();
+						NotifyPresetSaveFailed();
+					}
 				}
 				else
-					s_vUserFilterPresets.pop_back();
+					NotifyPresetSaveFailed();
 			}
 			else if(Cancel)
 			{
@@ -472,14 +516,16 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 		View.HSplitTop(ui_token::spacing::XS, nullptr, &View);
 		CUIRect Input;
 		View.HSplitTop(Metrics.m_InputHeight, &Input, &View);
-		static CLineInput s_ServerAddressFilterInput(g_Config.m_BrFilterServerAddress, sizeof(g_Config.m_BrFilterServerAddress));
+		if(m_ServerBrowserAddressFilterInput.GetString() == nullptr)
+			m_ServerBrowserAddressFilterInput.SetBuffer(g_Config.m_BrFilterServerAddress, sizeof(g_Config.m_BrFilterServerAddress));
+		CLineInput &AddressFilterInput = m_ServerBrowserAddressFilterInput;
 		ui_widget::SInputFieldOptions AddressFilterOptions;
 		AddressFilterOptions.m_FontSize = Metrics.m_BodySize;
 		AddressFilterOptions.m_Clearable = true;
 		AddressFilterOptions.m_pPlaceholder = Localize("Server address filter");
-		if(ui_widget::InputField(SettingsUiContext("server_browser_filter_address"), &s_ServerAddressFilterInput, Input, AddressFilterOptions).m_Changed)
+		if(ui_widget::InputField(SettingsUiContext("server_browser_filter_address"), &AddressFilterInput, Input, AddressFilterOptions).m_Changed)
 			Client()->ServerBrowserUpdate();
-		GameClient()->m_Tooltips.DoToolTip(&s_ServerAddressFilterInput, &Input,
+		GameClient()->m_Tooltips.DoToolTip(&AddressFilterInput, &Input,
 			Localize("Filter by address; partial match supported. e.g. 127.0.0.1:8303"));
 	}
 
@@ -562,7 +608,7 @@ void CMenus::RenderServerbrowserFilterForm(CUIRect &View)
 			if(ProgressFilterActive)
 				Client()->ServerBrowserUpdate();
 		}
-		else if(!WasIndicatingFinished)
+		if(WasIndicatingFinished != (g_Config.m_BrIndicateFinished != 0))
 			ServerBrowser()->Refresh(ServerBrowser()->GetCurrentType());
 	}
 

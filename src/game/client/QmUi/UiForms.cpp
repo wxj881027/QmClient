@@ -1180,6 +1180,7 @@ namespace ui_widget
 			return Pressed;
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ctx.m_pUi);
 		SButtonSurfaceOptions Options;
+		Options.m_Enabled = Enabled;
 		Options.m_Selected = Selected && Enabled;
 		Options.m_Radius = ui_token::radius::PILL;
 		// 每个胶囊都带自己的胶囊底（静止态也画），只有选中态换成强调色；
@@ -1213,6 +1214,7 @@ namespace ui_widget
 			return Action;
 		CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ctx.m_pUi);
 		SButtonSurfaceOptions Options;
+		Options.m_Enabled = Enabled;
 		Options.m_Selected = (Included || Excluded) && Enabled;
 		Options.m_Radius = ui_token::radius::PILL;
 		if(Excluded && Enabled)

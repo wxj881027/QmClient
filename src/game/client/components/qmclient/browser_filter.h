@@ -183,8 +183,32 @@ namespace QmServerFilter
 		return Hit;
 	}
 
+	// 单个 token 是否可能命中难度（星级/类别）。部分匹配（如 "brut"）也算，
+	// 与 TokenMatchesCategory 的子串匹配语义保持一致。
+	inline bool TokenMayMatchDifficulty(const STextToken &Token, const char *const *ppExtraCategoryNames = nullptr, size_t ExtraCategoryNameCount = 0)
+	{
+		int Stars = -1;
+		if(ParseStarToken(Token.m_Text.c_str(), Stars) || QmMapVotes::MapBrowserCategoryBit(Token.m_Text.c_str()) >= 0)
+			return true;
+		for(const char *pKey : QmMapVotes::s_apMapBrowserCategoryKeys)
+		{
+			if(TokenMatchesText(Token, pKey))
+				return true;
+		}
+		if(ppExtraCategoryNames != nullptr)
+		{
+			for(size_t Index = 0; Index < ExtraCategoryNameCount; ++Index)
+			{
+				if(TokenMatchesText(Token, ppExtraCategoryNames[Index]))
+					return true;
+			}
+		}
+		return false;
+	}
+
 	// 文本筛选里是否包含需要难度目录才能判定的 token（类别名或 N★）。
-	inline bool TextMayMatchDifficulty(const char *pSearch, const char *pExclude)
+	// 可通过 ppExtraCategoryNames 补充各语言本地化显示名，避免部分匹配漏判。
+	inline bool TextMayMatchDifficulty(const char *pSearch, const char *pExclude, const char *const *ppExtraCategoryNames = nullptr, size_t ExtraCategoryNameCount = 0)
 	{
 		std::vector<STextToken> vTokens;
 		for(const char *pInput : {pSearch, pExclude})
@@ -192,8 +216,7 @@ namespace QmServerFilter
 			ParseTextTokens(pInput, vTokens);
 			for(const STextToken &Token : vTokens)
 			{
-				int Stars = -1;
-				if(ParseStarToken(Token.m_Text.c_str(), Stars) || QmMapVotes::MapBrowserCategoryBit(Token.m_Text.c_str()) >= 0)
+				if(TokenMayMatchDifficulty(Token, ppExtraCategoryNames, ExtraCategoryNameCount))
 					return true;
 			}
 		}

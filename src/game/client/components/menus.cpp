@@ -7313,7 +7313,11 @@ void CMenus::OnShutdown()
 	// 服务器列表扩展的释放：图形接口此刻仍存活（CKernel 尚未销毁），
 	// 预览缓存的 GPU 资源必须在此窗口期释放，不能等到组件析构。
 	if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
+	{
 		pServerBrowserImpl->m_MapDifficultySortKeyFunction = nullptr;
+		pServerBrowserImpl->m_QuickSearchMatchFunction = nullptr;
+		pServerBrowserImpl->m_QuickExcludeMatchFunction = nullptr;
+	}
 	m_MapPreviewPanel.Shutdown();
 
 	// QmClient: 保存“最近缺失字形”集合，供下次启动后立即预热（详见 text.cpp）。

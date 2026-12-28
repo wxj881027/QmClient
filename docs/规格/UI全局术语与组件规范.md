@@ -558,7 +558,7 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 定义：可多选/可切换的短标签胶囊，等宽网格排布，文字带左右内边距。
 - 唯一实现：`ui_widget::FilterChip`（单态）与 `ui_widget::TriStateFilterChip`（三态：左键包含/未选，右键排除/未选）共用（`src/game/client/QmUi/UiForms.cpp`）+ `QmBrowserChipGrid` / `SQmBrowserChipGrid`（`src/game/client/components/qmclient/browser_status_layout.h`）；网格 `ui_token::server_filter::CHIP_*`（`CHIP_LABEL_PER_ROW`、`CHIP_TEXT_INSET_RATIO`、`CHIP_MIN_FONT_SIZE`）。
 - 服务器筛选面板的常用筛选、人数统计、地图进度与难度、模式共用本组件：纯文本居中，开启态只表达为常亮底 + 描边，不再额外绘制圆形指示与对勾；三态胶囊的排除态取危险色填充/描边并在文字前加 `×`，与包含态明确区分。地址过滤输入框与胶囊共用 `ui_token::server_filter::CONTROL_HEIGHT`；DDmaX 子系列标题显示为 `古典 · DDmaX`（左侧中文族名 + 右侧规范英文族名），子系列 Easy/Next/Pro/Nut 不翻译。常用筛选中的「仅显示收藏地图」胶囊与地图列头收藏星标共用 `m_QmMapBrowserFavoriteOnly`，两处同启同关。
-- 筛选预设（`QmServerFilter::SServerBrowserFilterPreset`，`src/game/client/components/qmclient/browser_filter_presets.h`）位于筛选页滚动容器顶部，随整体内容滚动；标题行右侧用图标按钮放置折叠、保存修改、重置筛选与创建预设，行列表沿用 `qm_entry_list_editor`（固定可见行内嵌滚动、行尾垃圾桶删除图标常显）。唯一内置的默认预设不可删除但可用当前筛选保存修改；用户预设可创建、保存修改与删除；预设快照同时包含筛选面板配置、底部搜索/排除文本框内容以及「仅显示收藏地图」开关，应用预设后搜索框文本同步刷新。
+- 筛选预设（`QmServerFilter::SServerBrowserFilterPreset`，`src/game/client/components/qmclient/browser_filter_presets.h`）位于筛选页滚动容器顶部，随整体内容滚动；标题行左侧放折叠按钮，右侧用图标按钮放置保存修改、重置筛选与创建预设，行列表沿用 `qm_entry_list_editor`（固定可见行内嵌滚动、行尾垃圾桶删除图标常显）。唯一内置的默认预设不可删除但可用当前筛选保存修改；用户预设可创建、保存修改与删除；预设快照同时包含筛选面板配置、底部搜索/排除/地址过滤文本框内容、国家与未完成地图筛选、地图完成标记开关以及「仅显示收藏地图」开关，应用预设后对应输入框文本同步刷新。
 - 禁止的反面写法：给三态胶囊只画两种颜色让排除与未选难分；把预设列表挂到社区卡片或其它工具箱页签；应用预设时逐字段刷新列表。
 - 服务器列表底部不再提供独立的难度滑条或空服快捷条；筛选状态只由右侧「服务器筛选」页维护，底部状态区只保留搜索、排除、服务器地址与刷新/连接，输入列由 `ui_token::server_browser::STATUS_FIELD_MAX_WIDTH` 封顶。
 - 服务器列表的难度列按官方地图分数全局排序：娱乐图为 0 分并参与正常顺序，缺失分数的旧条目排在已知分数之后，未收录地图始终最后。

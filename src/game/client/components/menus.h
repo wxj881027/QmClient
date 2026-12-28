@@ -1685,6 +1685,7 @@ protected:
 	int m_ServerFilterSelectedPreset = 0;
 	CLineInput m_ServerBrowserSearchInput;
 	CLineInput m_ServerBrowserExcludeInput;
+	CLineInput m_ServerBrowserAddressFilterInput;
 	bool m_BrowserColumnResizeCursor = false;
 	// 设置分类切换时递增；主题列表/语言列表比对序号重启入场动画，
 	// 机制与浏览器列表同款（间隙启发在设置页同样不可靠）。
