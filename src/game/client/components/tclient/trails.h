@@ -3,6 +3,7 @@
 
 #include <base/color.h>
 
+#include <engine/gfx/material.h>
 #include <engine/shared/protocol.h>
 
 #include <game/client/client_scene.h>
@@ -68,7 +69,8 @@ private:
 	qm_tee_trail::CTrailClock m_Clock;
 	int m_aPositionSources[MAX_CLIENTS] = {};
 	std::vector<CTrailPart> m_vTrail;
-	std::vector<qm_tee_trail::SQuad> m_vFrameQuads;
+	std::vector<qm_tee_trail::SQuad> m_vPlayerQuads;
+	material::CSolidMesh m_Frame;
 	std::unique_ptr<qm_tee_trail::CPixelNoiseCache> m_pPixelNoiseCache;
 	int m_LastDummy = -1;
 	int m_LastStyle = -1;

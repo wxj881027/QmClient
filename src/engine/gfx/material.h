@@ -129,6 +129,57 @@ namespace material
 		void Flush(IGraphics &Graphics, int UnitContainer);
 	};
 
+	// 保留半透明图层生成顺序。相邻同混合模式只记录一个结束位置，不在每个面片里重复存状态。
+	class CSolidMesh
+	{
+		struct SRun
+		{
+			size_t m_End;
+			bool m_Additive;
+		};
+		std::vector<IGraphics::TSolidQuad> m_vQuads;
+		std::vector<SRun> m_vRuns;
+
+	public:
+		void clear()
+		{
+			m_vQuads.clear();
+			m_vRuns.clear();
+		}
+
+		size_t Size() const { return m_vQuads.size(); }
+
+		void Add(const IGraphics::TSolidQuad &Quad, bool Additive)
+		{
+			if(m_vRuns.empty() || m_vRuns.back().m_Additive != Additive)
+				m_vRuns.push_back({m_vQuads.size(), Additive});
+			m_vQuads.push_back(Quad);
+			m_vRuns.back().m_End = m_vQuads.size();
+		}
+
+		void Draw(IGraphics &Graphics) const
+		{
+			Graphics.TextureClear();
+			Graphics.BlendNormal();
+			size_t First = 0;
+			for(const auto &Run : m_vRuns)
+			{
+				if(Run.m_Additive)
+					Graphics.BlendAdditive();
+				else if(First)
+					Graphics.BlendNormal();
+				Graphics.QuadsBegin();
+				Graphics.QuadsDrawSolid({m_vQuads.data() + First, Run.m_End - First});
+				Graphics.QuadsEnd();
+				First = Run.m_End;
+			}
+			Graphics.SetColor(1, 1, 1, 1);
+			Graphics.QuadsSetRotation(0);
+			Graphics.QuadsSetSubset(0, 0, 1, 1);
+			Graphics.BlendNormal();
+		}
+	};
+
 	class CBatch
 	{
 		IGraphics &m_Graphics;

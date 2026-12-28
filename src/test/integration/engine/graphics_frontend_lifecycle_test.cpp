@@ -64,6 +64,7 @@ namespace
 		unsigned m_SpriteTextureSlots = 0;
 		unsigned m_MaterialGridVectors = 0;
 		unsigned m_MaterialTextureSlots = 1;
+		bool m_SolidStream = false;
 		bool m_QuadContainers = false;
 		bool m_ArrayTextures = false;
 		std::optional<CPredictionAllocationFailure> m_AllocationFailure;
@@ -106,6 +107,7 @@ namespace
 		unsigned SpriteTextureSlots() const override { return m_Probe.m_SpriteTextureSlots; }
 		unsigned MaterialGridVectors() const override { return m_Probe.m_MaterialGridVectors; }
 		unsigned MaterialTextureSlots() const override { return m_Probe.m_MaterialTextureSlots; }
+		bool HasSolidStream() const override { return m_Probe.m_SolidStream; }
 		bool HasQuadContainerBuffering() override { return m_Probe.m_QuadContainers; }
 		bool Uses2DTextureArrays() override { return m_Probe.m_ArrayTextures; }
 		bool HasRenderTargetDepth() override { return m_Probe.m_HasRenderTargetDepth; }
@@ -1519,7 +1521,9 @@ TEST_F(CGraphicsFrontendTest, TeeTrailsPreserveCornersAndBlendOrderAcrossPackedB
 	for(const int Triangles : {0, 1})
 	{
 		g_Config.m_GfxQuadAsTriangle = Triangles;
-		qm_tee_trail::DrawFrame(*m_pGraphics, vFrame);
+		material::CSolidMesh Mesh;
+		qm_tee_trail::AppendVisible(Mesh, vFrame, {-1, -1}, {1200, 20});
+		Mesh.Draw(*m_pGraphics);
 		// 最后一层使用加法混合，后续普通绘制必须恢复默认状态。
 		m_pGraphics->QuadsBegin();
 		const IGraphics::CQuadItem Next(0, 0, 2, 2);
@@ -1561,6 +1565,68 @@ TEST_F(CGraphicsFrontendTest, TeeTrailsPreserveCornersAndBlendOrderAcrossPackedB
 		}
 		EXPECT_EQ(QuadIndex, vFrame.size() + 1);
 	}
+}
+
+TEST_F(CGraphicsFrontendTest, SolidStreamKeepsIntersectingGeometryAndSplitsFormatsAndBlendModes)
+{
+	m_Probe.m_SolidStream = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	g_Config.m_GfxQuadAsTriangle = 0;
+	m_pGraphics->Swap();
+
+	const qm_tee_trail::SQuad Across = {
+		{{-10, 1}, {20, 2}, {20, 6}, {-10, 5}},
+		{{1, 0, 0, 1}, {0, 1, 0, 0.5f}, {0, 0, 1, 0.25f}, {1, 1, 0, 0.75f}},
+		false};
+	auto Outside = Across;
+	for(auto &Point : Outside.m_aPos)
+		Point.y += 30;
+	auto Glow = Across;
+	Glow.m_Additive = true;
+	const qm_tee_trail::SQuad aQuads[] = {Outside, Across, Glow, Outside, Glow, Across};
+	material::CSolidMesh Mesh;
+	qm_tee_trail::AppendVisible(Mesh, aQuads, {0, 0}, {10, 10});
+	ASSERT_EQ(Mesh.Size(), 4u);
+	Mesh.Draw(*m_pGraphics);
+	Mesh.clear();
+
+	// 相同混合模式的相邻压缩提交能合并，普通顶点不能拼进压缩数据。
+	m_pGraphics->QuadsBegin();
+	const IGraphics::TSolidQuad Solid = {{{{2, 3}, {1, 2, 3, 4}}, {}, {}, {}}};
+	m_pGraphics->QuadsDrawSolid({&Solid, 1});
+	const IGraphics::CQuadItem Next(0, 0, 2, 2);
+	m_pGraphics->QuadsDrawTL(&Next, 1);
+	m_pGraphics->QuadsEnd();
+	m_pGraphics->Swap();
+
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	unsigned Index = 0;
+	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+	{
+		if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
+			continue;
+		const auto &Draw = *static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+		ASSERT_EQ(Draw.m_PrimType, EPrimitiveType::QUADS);
+		EXPECT_EQ(Draw.m_State.m_BlendMode, Index == 1 ? EBlendMode::ADDITIVE : EBlendMode::ALPHA);
+		if(Index < 3)
+		{
+			ASSERT_NE(Draw.m_pSolid, nullptr);
+			EXPECT_EQ(Draw.m_pVertices, nullptr);
+			ASSERT_EQ(Draw.m_PrimCount, Index == 0 ? 1u : 2u);
+			EXPECT_EQ(Draw.m_pSolid[2].m_Pos, Across.m_aPos[2]);
+			EXPECT_EQ(Draw.m_pSolid[2].m_Color, GL_SColor(255, 255, 0, 191));
+			EXPECT_EQ(Draw.m_pSolid[3].m_Color, GL_SColor(0, 0, 255, 64));
+			if(Index == 2)
+				EXPECT_EQ(Draw.m_pSolid[4].m_Color, GL_SColor(1, 2, 3, 4));
+		}
+		else
+		{
+			EXPECT_EQ(Draw.m_pSolid, nullptr);
+			EXPECT_NE(Draw.m_pVertices, nullptr);
+		}
+		++Index;
+	}
+	EXPECT_EQ(Index, 4u);
 }
 
 TEST_F(CGraphicsFrontendTest, PackedQuadsSurviveVertexBufferRolloverAfterAnImmediateDraw)

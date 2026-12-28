@@ -1,7 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_TEE_TRAIL_RENDER_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_TEE_TRAIL_RENDER_H
 
-#include <engine/graphics.h>
+#include <engine/gfx/material.h>
 
 #include <game/client/components/tclient/qm_tee_trail.h>
 
@@ -19,51 +19,22 @@ namespace qm_tee_trail
 			IGraphics::NormalizeColor(Quad.m_aColor[3])};
 	}
 
-	inline void DrawFrame(IGraphics &Graphics, std::span<const SQuad> Frame)
+	// 先生成完整的单人几何再裁剪，保留样式的总量预算、像素网格回退及跨段混合顺序。
+	inline void AppendVisible(material::CSolidMesh &Mesh, std::span<const SQuad> Quads, vec2 Min, vec2 Max)
 	{
-		Graphics.TextureClear();
-		Graphics.BlendNormal();
-		Graphics.QuadsBegin();
-		bool Additive = false;
-		std::array<IGraphics::TQuadVertices, 48> aBatch;
-		size_t Count = 0;
-		const auto Flush = [&]() {
-			if(Count != 0)
-			{
-				Graphics.QuadsDrawVertices({aBatch.data(), Count});
-				Count = 0;
-			}
-		};
-		for(const SQuad &Quad : Frame)
+		for(const auto &Quad : Quads)
 		{
-			if(Quad.m_Additive != Additive)
-			{
-				Flush();
-				Graphics.QuadsEnd();
-				Additive = Quad.m_Additive;
-				if(Additive)
-					Graphics.BlendAdditive();
-				else
-					Graphics.BlendNormal();
-				Graphics.QuadsBegin();
-			}
+			const auto &P = Quad.m_aPos;
+			if((P[0].x < Min.x && P[1].x < Min.x && P[2].x < Min.x && P[3].x < Min.x) ||
+				(P[0].x > Max.x && P[1].x > Max.x && P[2].x > Max.x && P[3].x > Max.x) ||
+				(P[0].y < Min.y && P[1].y < Min.y && P[2].y < Min.y && P[3].y < Min.y) ||
+				(P[0].y > Max.y && P[1].y > Max.y && P[2].y > Max.y && P[3].y > Max.y))
+				continue;
 
-			// 保留原先 SetColor4 和自由四边形组合后的底边颜色、纹理坐标顺序。
-			const auto aColors = NormalizeQuadColors(Quad);
-			auto &Vertices = aBatch[Count++];
-			Vertices[0] = {Quad.m_aPos[0], {0, 0}, aColors[0]};
-			Vertices[1] = {Quad.m_aPos[1], {1, 0}, aColors[1]};
-			Vertices[2] = {Quad.m_aPos[2], {0, 1}, aColors[3]};
-			Vertices[3] = {Quad.m_aPos[3], {1, 1}, aColors[2]};
-			if(Count == aBatch.size())
-				Flush();
+			// 底边的着色顺序沿用自由四边形旧接口，保留四角独立的渐变。
+			const auto Colors = NormalizeQuadColors(Quad);
+			Mesh.Add({{{P[0], Colors[0]}, {P[1], Colors[1]}, {P[2], Colors[3]}, {P[3], Colors[2]}}}, Quad.m_Additive);
 		}
-		Flush();
-		Graphics.SetColor(1, 1, 1, 1);
-		Graphics.QuadsSetRotation(0);
-		Graphics.QuadsSetSubset(0, 0, 1, 1);
-		Graphics.QuadsEnd();
-		Graphics.BlendNormal();
 	}
 }
 

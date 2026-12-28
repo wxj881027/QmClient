@@ -470,6 +470,8 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 	glGenBuffers(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawBufferId);
 	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawVertexId);
+	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aSolidVertexArrays);
+	pCommand->m_pCapabilities->m_SolidStream = std::find(std::begin(m_aSolidVertexArrays), std::end(m_aSolidVertexArrays), 0) == std::end(m_aSolidVertexArrays);
 	glGenBuffers(1, &m_PrimitiveDrawBufferIdTex3D);
 	glGenVertexArrays(1, &m_PrimitiveDrawVertexIdTex3D);
 	// 只依赖 gl_VertexID 的绘制共用无顶点属性的 VAO，避免占用流式缓冲区。
@@ -493,9 +495,17 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 		m_aLastIndexBufferBound[i] = 0;
 
+		if(pCommand->m_pCapabilities->m_SolidStream)
+		{
+			glBindVertexArray(m_aSolidVertexArrays[i]);
+			glEnableVertexAttribArray(0);
+			glEnableVertexAttribArray(2);
+			glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(GL_SSolidVertex), nullptr);
+			glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GL_SSolidVertex), reinterpret_cast<void *>(offsetof(GL_SSolidVertex, m_Color)));
+		}
 		if(m_pTextStreamProgram)
 		{
-			// 同一流式 VBO 的第二个视图。颜色沿用普通文字的无符号字节归一化，四角独立插值。
+			// 文字和色块共用流式 VBO，各自绑定独立视图。颜色沿用普通文字的无符号字节归一化，四角独立插值。
 			using SGlyph = CCommandBuffer::SCommand_RenderText::SGlyph;
 			static_assert(sizeof(SGlyph) == 48);
 			glBindVertexArray(m_aTextStreamVertexArrays[i]);
@@ -563,6 +573,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 		m_pBackendCapabilities->m_MaterialGridVectors = 0;
 		m_pBackendCapabilities->m_MaterialTextureSlots = 1;
 		m_pBackendCapabilities->m_TextOutlines = false;
+		m_pBackendCapabilities->m_SolidStream = false;
 		m_pBackendCapabilities->m_TextStream = false;
 		m_pBackendCapabilities->m_ColoredSprites = false;
 		m_pBackendCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
@@ -609,6 +620,11 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 
 	for(int i = 0; i < MAX_STREAM_BUFFER_COUNT; ++i)
 	{
+		if(m_aSolidVertexArrays[i] != 0)
+		{
+			glDeleteVertexArrays(1, &m_aSolidVertexArrays[i]);
+			m_aSolidVertexArrays[i] = 0;
+		}
 		if(m_aTextStreamVertexArrays[i] != 0)
 		{
 			glDeleteVertexArrays(1, &m_aTextStreamVertexArrays[i]);
@@ -913,9 +929,16 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 	if(pProgram == m_pPrimitiveProgramTextured && m_pPrimitiveProgramTextured->m_LocDither >= 0)
 		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, 0.0f);
 
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	if(pCommand->m_pSolid)
+	{
+		UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pSolid, sizeof(GL_SSolidVertex), pCommand->m_PrimCount);
+		glBindVertexArray(m_aSolidVertexArrays[m_LastStreamBuffer]);
+	}
+	else
+	{
+		UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
+		glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	}
 
 	switch(pCommand->m_PrimType)
 	{
@@ -927,7 +950,9 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 		glDrawArrays(GL_TRIANGLES, 0, pCommand->m_PrimCount * 3);
 		break;
 	case EPrimitiveType::QUADS:
-		if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
+		if(pCommand->m_pSolid)
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
+		else if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
 		{
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 			m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;

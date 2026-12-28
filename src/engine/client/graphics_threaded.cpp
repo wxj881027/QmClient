@@ -2281,6 +2281,30 @@ void CGraphics_Threaded::QuadsDrawVertices(std::span<const TQuadVertices> Quads)
 	DrawImmediateQuads(m_Vertices, Quads.data(), Quads.size());
 }
 
+void CGraphics_Threaded::QuadsDrawSolid(std::span<const TSolidQuad> Quads)
+{
+	dbg_assert(m_Drawing == EDrawing::QUADS, "solid quads outside of QuadsBegin");
+	if(!m_SolidStream || m_pHudCapture || m_State.m_Texture >= 0 || (g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad))
+		return IGraphics::QuadsDrawSolid(Quads);
+	if(Quads.empty())
+		return;
+	if(m_NumVertices)
+		FlushVertices();
+	static_assert(sizeof(TSolidQuad) == 4 * sizeof(GL_SSolidVertex));
+	static_assert(alignof(GL_SSolidVertex) == alignof(CCommandBuffer::SVertex));
+	while(!Quads.empty())
+	{
+		const auto Batch = Quads.first(std::min<size_t>(Quads.size(), CCommandBuffer::MAX_VERTICES / 4));
+		CCommandBuffer::SCommand_Render Cmd;
+		Cmd.m_State = m_State;
+		Cmd.m_PrimType = EPrimitiveType::QUADS;
+		Cmd.m_PrimCount = static_cast<unsigned>(Batch.size());
+		AddCmdWithData(Cmd, Cmd.m_pSolid, Batch.size_bytes());
+		mem_copy(Cmd.m_pSolid, Batch.data(), Batch.size_bytes());
+		Quads = Quads.subspan(Batch.size());
+	}
+}
+
 bool CCommandBuffer::ExtendMaterialGrid(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Capacity)
 {
 	const unsigned Used = Batch.GridVectorCount();
@@ -4681,6 +4705,7 @@ int CGraphics_Threaded::IssueInit()
 		m_GLTextBufferingEnabled = (m_GLQuadContainerBufferingEnabled && m_pBackend->HasTextBuffering());
 		m_ColoredSprites = m_GLQuadContainerBufferingEnabled && m_pBackend->HasColoredSprites();
 		m_TextOutlines = m_GLTextBufferingEnabled && m_pBackend->HasTextOutlines();
+		m_SolidStream = m_pBackend->HasSolidStream();
 		m_TextStream = m_GLTextBufferingEnabled && m_pBackend->HasTextStream();
 		m_GLUses2DTextureArrays = m_pBackend->Uses2DTextureArrays();
 		m_GLHasTextureArraysSupport = m_pBackend->HasTextureArraysSupport();

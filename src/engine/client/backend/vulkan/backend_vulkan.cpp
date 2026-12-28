@@ -1394,6 +1394,8 @@ private:
 	VkDescriptorSetLayout m_QuadUniformDescriptorSetLayout = VK_NULL_HANDLE;
 
 	SPipelineContainer m_StandardPipeline;
+	SPipelineContainer m_SolidPipeline;
+	bool m_SolidStream = false;
 	SPipelineContainer m_StandardLinePipeline;
 	SPipelineContainer m_Standard3DPipeline;
 	SPipelineContainer m_TextPipeline;
@@ -4397,8 +4399,10 @@ protected:
 		size_t DynamicIndex;
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
-		auto &PipeLayout = Is3DTextured ? GetPipeLayout(m_Standard3DPipeline, IsTextured, BlendModeIndex, DynamicIndex) : GetStandardPipeLayout(IsLineGeometry, IsTextured, BlendModeIndex, DynamicIndex);
-		auto &PipeLine = Is3DTextured ? GetPipeline(m_Standard3DPipeline, IsTextured, BlendModeIndex, DynamicIndex) : GetStandardPipe(IsLineGeometry, IsTextured, BlendModeIndex, DynamicIndex);
+		auto &Container = Is3DTextured ? m_Standard3DPipeline : std::is_same_v<TName, GL_SSolidVertex> ? m_SolidPipeline :
+						IsLineGeometry ? m_StandardLinePipeline : m_StandardPipeline;
+		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
+		auto &PipeLine = GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex);
 
 		VkCommandBuffer *pCommandBuffer;
 		if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
@@ -6210,6 +6214,39 @@ public:
 		return Ret;
 	}
 
+	[[nodiscard]] bool CreateSolidPipeline()
+	{
+		// 无贴图的片元程序不访问 UV。复用已有着色器，顶点程序的 UV 绑定到同一位置属性。
+		if(m_VulkanInitializationComplete && !m_SolidStream)
+			return true;
+		std::array<VkVertexInputAttributeDescription, 3> aAttributes{};
+		aAttributes[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
+		aAttributes[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, 0};
+		aAttributes[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(GL_SSolidVertex, m_Color)};
+		std::array<VkDescriptorSetLayout, 1> aLayouts = {m_StandardTexturedDescriptorSetLayout};
+		std::array<VkPushConstantRange, 1> aRanges{};
+		aRanges[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SUniformGPos)};
+		for(size_t i = 0; i < VULKAN_BACKEND_BLEND_MODE_COUNT; ++i)
+		{
+			for(size_t j = 0; j < VULKAN_BACKEND_CLIP_MODE_COUNT; ++j)
+			{
+				if(CreateGraphicsPipeline<false>("shader/vulkan/prim.vert.spv", "shader/vulkan/prim.frag.spv", m_SolidPipeline,
+					   sizeof(GL_SSolidVertex), aAttributes, aLayouts, aRanges, VULKAN_BACKEND_TEXTURE_MODE_NOT_TEXTURED,
+					   EVulkanBackendBlendModes(i), EVulkanBackendClipModes(j), false, VK_NULL_HANDLE,
+					   VK_SAMPLE_COUNT_FLAG_BITS_MAX_ENUM, true, m_VulkanInitializationComplete))
+					continue;
+				// 首次初始化允许回退。重建时，已经排队的顶点必须仍能按原布局解释。
+				if(m_VulkanInitializationComplete || m_HasError || m_LastPipelineCreateResult == VK_ERROR_DEVICE_LOST)
+					return false;
+				m_SolidPipeline.Destroy(m_VKDevice);
+				m_SolidStream = false;
+				return true;
+			}
+		}
+		m_SolidStream = true;
+		return true;
+	}
+
 	[[nodiscard]] bool CreateStandard3DGraphicsPipelineImpl(const char *pVertName, const char *pFragName, SPipelineContainer &PipeContainer, EVulkanBackendTextureModes TexMode, EVulkanBackendBlendModes BlendMode, EVulkanBackendClipModes DynamicMode)
 	{
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
@@ -6892,6 +6929,7 @@ public:
 	void CleanupVulkanSwapChain(bool ForceSwapChainDestruct, bool InitializationFailure = false)
 	{
 		m_StandardPipeline.Destroy(m_VKDevice);
+		m_SolidPipeline.Destroy(m_VKDevice);
 		m_StandardLinePipeline.Destroy(m_VKDevice);
 		m_Standard3DPipeline.Destroy(m_VKDevice);
 		m_TextPipeline.Destroy(m_VKDevice);
@@ -7769,6 +7807,9 @@ public:
 			return -1;
 
 		log_info("vulkan", "swapchain fsaa requested=%u selected=%u multisample=%d", (uint32_t)g_Config.m_GfxFsaaSamples, (uint32_t)GetSampleCount(), HasMultiSampling() ? 1 : 0);
+
+		if(!CreateSolidPipeline())
+			return false;
 
 		if(!CreateStandardGraphicsPipeline("shader/vulkan/prim.vert.spv", "shader/vulkan/prim.frag.spv", false, false))
 			return -1;
@@ -8958,6 +8999,7 @@ public:
 		pCommand->m_pCapabilities->m_RoundedRectSdf.store(m_QmRoundedRectSdfPipelineValid, std::memory_order_release);
 		SyncProceduralRingCapability();
 		pCommand->m_pCapabilities->m_SpriteTextureSlots = m_SpriteTextureSlots;
+		pCommand->m_pCapabilities->m_SolidStream = m_SolidStream;
 		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGridEnabled ? MATERIAL_GRID_VECTORS : 0;
 		pCommand->m_pCapabilities->m_MaterialTextureSlots = m_MaterialGridEnabled ? m_SpriteTextureSlots : 1;
 		pCommand->m_pCapabilities->m_ColoredSprites = true;
@@ -9172,6 +9214,9 @@ public:
 
 	[[nodiscard]] bool Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
+		if(pCommand->m_pSolid)
+			return RenderStandard<GL_SSolidVertex, false>(ExecBuffer, pCommand->m_State, pCommand->m_PrimType, pCommand->m_pSolid, pCommand->m_PrimCount);
+
 		// 次级缓冲尚未取出，且主缓冲还没开始绘制时，才能折叠本段的底色。
 		if(m_ThreadCount == 1 && CurrentFrame().m_RecordingSegment == VK_NULL_HANDLE && m_SwapRenderPassActive &&
 			!m_RenderTargetActive && !ExecBuffer.m_HasDynamicState && !HasMultiSampling() &&

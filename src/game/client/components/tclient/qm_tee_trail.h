@@ -106,8 +106,8 @@ namespace qm_tee_trail
 	};
 
 	// 完整准备本帧后才绘制；资源不足丢弃部分输出，设备异常仍由绘制层处理。
-	template<typename TPrepare, typename TDraw>
-	bool RenderFrame(std::vector<SQuad> &vFrame, TPrepare &&Prepare, TDraw &&Draw)
+	template<typename TFrame, typename TPrepare, typename TDraw>
+	bool RenderFrame(TFrame &vFrame, TPrepare &&Prepare, TDraw &&Draw)
 	{
 		vFrame.clear();
 		try

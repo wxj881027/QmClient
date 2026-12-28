@@ -19,7 +19,8 @@ void CTrails::OnReset()
 	m_Histories.Select({});
 	m_pPixelNoiseCache.reset();
 	m_Clock.Reset();
-	std::vector<qm_tee_trail::SQuad>().swap(m_vFrameQuads);
+	std::vector<qm_tee_trail::SQuad>().swap(m_vPlayerQuads);
+	m_Frame = material::CSolidMesh{};
 	std::vector<CTrailPart>().swap(m_vTrail);
 	m_LastDummy = m_LastStyle = m_LastLength = -1;
 }
@@ -86,7 +87,9 @@ void CTrails::RenderTeeTrails()
 	const bool UnpredictedInFreeze = g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen;
 	const int SourceFlags = (g_Config.m_QmRemoveAnti << 1) | (int(UnpredictedInFreeze) << 2) |
 				(int(Ghosts.m_Swap) << 3) | (int(GameClient()->m_TClient.IsFastInputActive()) << 4);
-	const auto Prepare = [&](std::vector<qm_tee_trail::SQuad> &vFrame) {
+	const vec2 ClipMin(std::min(X0, X1) - PixelSize, std::min(Y0, Y1) - PixelSize);
+	const vec2 ClipMax(std::max(X0, X1) + PixelSize, std::max(Y0, Y1) + PixelSize);
+	const auto Prepare = [&](material::CSolidMesh &Mesh) {
 		for(int ClientId : m_Histories.Tracked())
 		{
 			auto &State = m_Histories.State(ClientId);
@@ -158,13 +161,11 @@ void CTrails::RenderTeeTrails()
 			}
 			if(Style == qm_tee_trail::STYLE_PIXEL && !m_pPixelNoiseCache)
 				m_pPixelNoiseCache = std::make_unique<qm_tee_trail::CPixelNoiseCache>();
-			qm_tee_trail::AppendEffect(m_vTrail, Style, g_Config.m_QmTeeTrailStyleColors != 0, Time, g_Config.m_QmTeeTrailWidth, ClientId * 131 + 17, vFrame, PixelSize, g_Config.m_QmTeeTrailTaper != 0, g_Config.m_QmTeeTrailFade != 0, m_pPixelNoiseCache.get());
+			qm_tee_trail::BuildEffect(m_vTrail, Style, g_Config.m_QmTeeTrailStyleColors != 0, Time, g_Config.m_QmTeeTrailWidth, ClientId * 131 + 17, m_vPlayerQuads, PixelSize, g_Config.m_QmTeeTrailTaper != 0, g_Config.m_QmTeeTrailFade != 0, m_pPixelNoiseCache.get());
+			qm_tee_trail::AppendVisible(Mesh, m_vPlayerQuads, ClipMin, ClipMax);
 		}
 	};
-	const auto Draw = [&](const std::vector<qm_tee_trail::SQuad> &vFrame) {
-		qm_tee_trail::DrawFrame(*Graphics(), vFrame);
-	};
-	qm_tee_trail::RenderFrame(m_vFrameQuads, Prepare, Draw);
+	qm_tee_trail::RenderFrame(m_Frame, Prepare, [&](const auto &Mesh) { Mesh.Draw(*Graphics()); });
 }
 
 void CTrails::OnRender()

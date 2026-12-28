@@ -311,7 +311,8 @@ public:
 		SState m_State;
 		EPrimitiveType m_PrimType;
 		unsigned m_PrimCount;
-		SVertex *m_pVertices; // you should use the command buffer data to allocate vertices for this command
+		SVertex *m_pVertices = nullptr;
+		GL_SSolidVertex *m_pSolid = nullptr;
 	};
 
 	struct SCommand_RenderMediaIslandSdf : public SCommand
@@ -1245,7 +1246,19 @@ public:
 		if(m_RecordingBackdrop || Command.m_Cmd != Id || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != Id)
 			return false;
 		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
-		if(Previous.m_PrimType != Command.m_PrimType || !Previous.m_pVertices || !Command.m_pVertices ||
+		const void *pFirst = Previous.m_pVertices;
+		const void *pNext = Command.m_pVertices;
+		size_t VertexSize = sizeof(*Command.m_pVertices);
+		if constexpr(std::is_same_v<T, SCommand_Render>)
+		{
+			if(Previous.m_pSolid || Command.m_pSolid)
+			{
+				pFirst = Previous.m_pSolid;
+				pNext = Command.m_pSolid;
+				VertexSize = sizeof(GL_SSolidVertex);
+			}
+		}
+		if(Previous.m_PrimType != Command.m_PrimType || !pFirst || !pNext ||
 			Previous.m_PrimCount == 0 || Command.m_PrimCount == 0)
 			return false;
 
@@ -1270,10 +1283,10 @@ public:
 		}
 
 		// 只能扩展当前帧内存里实际相邻的两个区间。中间有填充、其他上传或已切换缓冲均不合并。
-		const size_t Stride = VerticesPerPrimitive * sizeof(*Command.m_pVertices);
-		const auto Offset = reinterpret_cast<uintptr_t>(Previous.m_pVertices) - reinterpret_cast<uintptr_t>(m_DataBuffer.DataPtr());
+		const size_t Stride = VerticesPerPrimitive * VertexSize;
+		const auto Offset = reinterpret_cast<uintptr_t>(pFirst) - reinterpret_cast<uintptr_t>(m_DataBuffer.DataPtr());
 		if(Offset > m_DataBuffer.DataUsed() || (Previous.m_PrimCount + Command.m_PrimCount) * Stride > m_DataBuffer.DataUsed() - Offset ||
-			m_DataBuffer.DataPtr() + Offset + Previous.m_PrimCount * Stride != reinterpret_cast<const unsigned char *>(Command.m_pVertices))
+			m_DataBuffer.DataPtr() + Offset + Previous.m_PrimCount * Stride != static_cast<const unsigned char *>(pNext))
 			return false;
 		Previous.m_PrimCount += Command.m_PrimCount;
 		return true;
@@ -1599,6 +1612,7 @@ public:
 	virtual unsigned SpriteTextureSlots() const { return 0; }
 	virtual bool HasColoredSprites() const { return false; }
 	virtual bool HasTextOutlines() const { return false; }
+	virtual bool HasSolidStream() const { return false; }
 	virtual bool HasTextStream() const { return false; }
 	virtual bool HasRenderTargets() { return false; }
 	virtual bool HasRenderTargetGaussianBlur() { return false; }
@@ -1682,6 +1696,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	unsigned m_MaterialTextureSlots = 1;
 	bool m_ColoredSprites = false;
 	bool m_TextOutlines = false;
+	bool m_SolidStream = false;
 	bool m_TextStream = false;
 	bool m_GLUses2DTextureArrays;
 	bool m_GLHasTextureArraysSupport;
@@ -2090,6 +2105,7 @@ public:
 
 	void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) override;
 	void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override;
+	void QuadsDrawSolid(std::span<const TSolidQuad> Quads) override;
 	void QuadsText(float x, float y, float Size, const char *pText) override;
 
 	void DrawRectExt(float x, float y, float w, float h, float r, int Corners) override;

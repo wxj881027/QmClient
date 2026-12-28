@@ -169,6 +169,14 @@ struct GL_SVertex
 	GL_SColor m_Color;
 };
 
+// 无贴图图元保持原始坐标精度和 RGBA8 四角颜色，不传输未采样的 UV。
+struct GL_SSolidVertex
+{
+	GL_SPoint m_Pos;
+	GL_SColor m_Color;
+};
+static_assert(sizeof(GL_SSolidVertex) == 12);
+
 struct GL_SVertexTex3D
 {
 	GL_SPoint m_Pos;
@@ -1321,6 +1329,23 @@ public:
 	// 每组沿轮廓依次给出四个完整顶点。颜色和纹理坐标随顶点提交，保留当前绘制状态。
 	using TQuadVertices = std::array<GL_SVertex, 4>;
 	virtual void QuadsDrawVertices(std::span<const TQuadVertices> Quads) = 0;
+
+	using TSolidQuad = std::array<GL_SSolidVertex, 4>;
+	// 在无贴图的 QuadsBegin/End 内即时提交。旧设备和 HUD 测量沿用完整顶点。
+	virtual void QuadsDrawSolid(std::span<const TSolidQuad> Quads)
+	{
+		std::array<TQuadVertices, 48> aExpanded;
+		const vec2 aTex[] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
+		while(!Quads.empty())
+		{
+			const size_t Count = std::min(Quads.size(), aExpanded.size());
+			for(size_t i = 0; i < Count; ++i)
+				for(size_t j = 0; j < 4; ++j)
+					aExpanded[i][j] = {Quads[i][j].m_Pos, aTex[j], Quads[i][j].m_Color};
+			QuadsDrawVertices({aExpanded.data(), Count});
+			Quads = Quads.subspan(Count);
+		}
+	}
 	// 颜色按行给出，局部两条轴可独立缩放、旋转、翻转和错切。纹理及混合状态继承当前四边形批次。
 	struct SMaterialGrid
 	{
