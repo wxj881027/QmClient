@@ -147,6 +147,9 @@ private:
 	// 多行输入：回车产生换行、粘贴保留换行；单行输入保持既有语义。
 	bool m_Multiline = false;
 	double m_CaretVisibleUntil = 0.0;
+	// 光标闪烁相位锚点（秒）：激活与光标/文本变化时刷新，相位按「当前时间 - 锚点」取模。
+	// 锚点保证输入框每次激活都从亮相段开始（显→隐），不会继承进程时钟的任意相位。
+	double m_CaretBlinkAnchorSec = 0.0;
 	bool m_AnimateCaretPosition = true;
 	float m_CaretBarCenterOffsetY = 0.0f;
 

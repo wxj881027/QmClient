@@ -10,6 +10,10 @@
 #include <test/support/qm_ui_test_client.h>
 #include <test/support/qm_ui_test_input.h>
 
+#include <chrono>
+#include <cmath>
+#include <thread>
+
 namespace
 {
 	class QmMultilineEditScroll : public qm_ui_test::CRealUiFixture
@@ -202,4 +206,44 @@ TEST_F(QmMultilineEditScroll, CursorMoveHoldsCaretVisibleForAFullBlinkPhase)
 	const double Now = qm_text_caret::NowSeconds();
 	EXPECT_TRUE(m_Field.CaretHeldVisible(Now));
 	EXPECT_FALSE(m_Field.CaretHeldVisible(Now + ui_token::motion::CARET_BLINK_PERIOD_SEC + 0.1));
+}
+
+TEST_F(QmMultilineEditScroll, ActivationStartsCaretInVisiblePhase)
+{
+	// 动效等级 0 时光标恒亮，覆盖不到相位，这里必须打开闪烁。
+	g_Config.m_QmUiMotionLevel = 2;
+	m_Field.Set("abc");
+	const double Period = ui_token::motion::CARET_BLINK_PERIOD_SEC;
+	const double Visible = Period * ui_token::motion::CARET_BLINK_DUTY;
+	// 等到进程时钟的灭相中段再激活：若光标直接沿用绝对时间相位，这一帧会整帧不画。
+	const double WaitStart = qm_text_caret::NowSeconds();
+	for(;;)
+	{
+		const double Now = qm_text_caret::NowSeconds();
+		const double Phase = std::fmod(Now, Period);
+		if(Phase > Visible + 0.05 && Phase < Period - 0.05)
+			break;
+		ASSERT_LT(Now - WaitStart, Period * 2.0) << "未等到灭相窗口，时钟前提不成立";
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+
+	const ColorRGBA CaretColor{1.0f, 0.0f, 1.0f, 1.0f};
+	m_Field.Activate(EInputPriority::UI);
+	UiGraphics()->m_vRoundedSubmissions.clear();
+	m_Ui.TextRender()->TextColor(CaretColor);
+	m_Field.Render(&m_Rect, 12.0f, TEXTALIGN_TL, false, m_Rect.w, 3.0f);
+
+	bool CaretRendered = false;
+	for(const auto &Surface : UiGraphics()->m_vRoundedSubmissions)
+	{
+		if(std::abs(Surface.m_FillColor.r - CaretColor.r) < 0.01f &&
+			std::abs(Surface.m_FillColor.g - CaretColor.g) < 0.01f &&
+			std::abs(Surface.m_FillColor.b - CaretColor.b) < 0.01f)
+		{
+			CaretRendered = true;
+			break;
+		}
+	}
+	EXPECT_TRUE(CaretRendered);
+	m_Field.Deactivate();
 }

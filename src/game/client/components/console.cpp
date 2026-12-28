@@ -2560,8 +2560,8 @@ void CGameConsole::OnRender()
 				CaretParams.m_Cell = {Position.x, Position.y, 0.0f, SelectionCursor.m_AlignedFontSize};
 				// XScale 是「屏幕像素 / 世界单位」，取倒数即一个世界单位占多少像素。
 				CaretParams.m_WorldPerPixel = 1.0f / std::max(XScale, 0.001f);
-				// 相位只由绝对时间推导：每帧现取全局时间，和聊天输入、设置页输入同一时钟源，
-				// 因此控制台光标按 ui_token::motion::CARET_BLINK_PERIOD_SEC 闪烁且与其它输入框同相位。
+				// 日志定位光标没有激活生命周期，直接用进程单调时钟取相位；闪烁周期与
+				// 输入框共用 ui_token::motion::CARET_BLINK_PERIOD_SEC，几何走公共光标组件。
 				CaretParams.m_TimeSec = qm_text_caret::NowSeconds();
 				// 拖选期间恒亮（光标此刻不该闪）；动效等级关闭时同样恒亮——这是唯一的例外约定，
 				// 关掉动效不该换来一个半周期才亮一次、几乎看不见的光标。
