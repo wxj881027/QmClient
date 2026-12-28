@@ -4,6 +4,7 @@
 #include <engine/shared/config.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/qmclient/solid_quad_batch.h>
 #include <game/client/gameclient.h>
 #include <game/client/render.h>
 
@@ -56,6 +57,9 @@ void CPlayerIndicator::OnRender()
 		const CWarType *pEnemyType = UseWarList && g_Config.m_QmWarListIndicatorEnemy ?
 						     WarList.FindActiveBuiltinWarType(WARLIST_BUILTIN_GROUP_ENEMY) :
 						     nullptr;
+		const bool DrawTees = g_Config.m_QmIndicatorTees != 0;
+		CQmSolidQuadBatch<64> Circles;
+		bool DrawingCircles = false;
 		for(const int i : GameClient()->Scene().Players())
 		{
 			if(i == LocalClientId)
@@ -84,9 +88,9 @@ void CPlayerIndicator::OnRender()
 				}
 
 				vec2 IndicatorPos(Norm.x * Offset + Position.x, Norm.y * Offset + Position.y);
-				CTeeRenderInfo TeeInfo = OtherTee.m_RenderInfo;
+				const bool Frozen = OtherTee.m_FreezeEnd > 0 || OtherTee.m_DeepFrozen;
 				float Alpha = g_Config.m_QmIndicatorOpacity / 100.0f;
-				if(OtherTee.m_FreezeEnd > 0 || OtherTee.m_DeepFrozen)
+				if(Frozen)
 				{
 					// check if player is frozen or is getting saved
 					if(OtherCharacter.m_IsInFreeze == 0)
@@ -99,16 +103,8 @@ void CPlayerIndicator::OnRender()
 						// player is frozen
 						Col = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmIndicatorFreeze));
 					}
-					if(g_Config.m_QmIndicatorTees)
-					{
-						TeeInfo.m_ColorBody.r *= 0.4f;
-						TeeInfo.m_ColorBody.g *= 0.4f;
-						TeeInfo.m_ColorBody.b *= 0.4f;
-						TeeInfo.m_ColorFeet.r *= 0.4f;
-						TeeInfo.m_ColorFeet.g *= 0.4f;
-						TeeInfo.m_ColorFeet.b *= 0.4f;
+					if(DrawTees)
 						Alpha *= 0.8f;
-					}
 				}
 				else
 				{
@@ -148,20 +144,36 @@ void CPlayerIndicator::OnRender()
 
 				Col.a = Alpha;
 
-				TeeInfo.m_Size = g_Config.m_QmIndicatorRadius * 4.0f;
-
-				if(g_Config.m_QmIndicatorTees)
+				if(DrawTees)
 				{
+					CTeeRenderInfo TeeInfo = OtherTee.m_RenderInfo;
+					TeeInfo.m_Size = g_Config.m_QmIndicatorRadius * 4.0f;
+					if(Frozen)
+					{
+						TeeInfo.m_ColorBody.r *= 0.4f;
+						TeeInfo.m_ColorBody.g *= 0.4f;
+						TeeInfo.m_ColorBody.b *= 0.4f;
+						TeeInfo.m_ColorFeet.r *= 0.4f;
+						TeeInfo.m_ColorFeet.g *= 0.4f;
+						TeeInfo.m_ColorFeet.b *= 0.4f;
+					}
 					RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, OtherTee.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), IndicatorPos, Col.a);
 				}
 				else
 				{
-					Graphics()->QuadsBegin();
-					Graphics()->SetColor(Col);
-					Graphics()->DrawCircle(IndicatorPos.x, IndicatorPos.y, g_Config.m_QmIndicatorRadius, 16);
-					Graphics()->QuadsEnd();
+					if(!DrawingCircles)
+					{
+						Graphics()->QuadsBegin();
+						DrawingCircles = true;
+					}
+					Circles.AddCircle<16>(*Graphics(), IndicatorPos, g_Config.m_QmIndicatorRadius, IGraphics::NormalizeColor(Col));
 				}
 			}
+		}
+		if(DrawingCircles)
+		{
+			Circles.Flush(*Graphics());
+			Graphics()->QuadsEnd();
 		}
 	}
 

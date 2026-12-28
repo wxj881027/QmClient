@@ -4226,6 +4226,7 @@ if(CLIENT)
     components/qmclient/dummy_distance_link.cpp
     components/qmclient/dummy_distance_link.h
     components/qmclient/dummy_distance_link_hook.h
+    components/qmclient/dummy_distance_link_render.h
     components/qmclient/hammer_hit_detection.cpp
     components/qmclient/hammer_hit_detection.h
     components/qmclient/impact_sources.h

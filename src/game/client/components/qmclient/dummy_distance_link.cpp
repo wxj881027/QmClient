@@ -1,6 +1,7 @@
 #include "dummy_distance_link.h"
 
 #include "dummy_distance_link_hook.h"
+#include "dummy_distance_link_render.h"
 
 #include <engine/graphics.h>
 #include <engine/shared/snapshot.h>
@@ -8,8 +9,7 @@
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/gameclient.h>
 
-#include <array>
-#include <cmath>
+#include <algorithm>
 
 namespace qm_dummy_link
 {
@@ -58,68 +58,6 @@ namespace qm_dummy_link
 			Fallback.m_Endpoint = SnapshotEndpoint(vec2(Current.m_X, Current.m_Y), pExtended, LegacySolo);
 		}
 		return Fallback.m_Endpoint;
-	}
-
-	namespace
-	{
-		void DrawDrops(IGraphics &Graphics, const SLink &Link, float Pixel, ColorRGBA Fill)
-		{
-			constexpr size_t Segments = 64;
-			static const auto s_aUnit = [] {
-				std::array<vec2, Segments> aUnit;
-				for(size_t Index = 0; Index < Segments; ++Index)
-					aUnit[Index] = direction(2.0f * pi * Index / Segments);
-				return aUnit;
-			}();
-			const vec2 Side(-Link.m_Direction.y, Link.m_Direction.x);
-			std::array<vec2, Segments> aInner, aOuter;
-			for(size_t Index = 0; Index < Segments; ++Index)
-			{
-				const vec2 Local = Link.m_Shape.Offset(s_aUnit[Index]);
-				aInner[Index] = Link.m_Direction * Local.x + Side * Local.y;
-			}
-			for(size_t Index = 0; Index < Segments; ++Index)
-			{
-				const vec2 Tangent = aInner[(Index + 1) % Segments] - aInner[(Index + Segments - 1) % Segments];
-				aOuter[Index] = aInner[Index] + normalize(vec2(Tangent.y, -Tangent.x)) * Pixel;
-			}
-			for(const bool AtDummy : {false, true})
-			{
-				const vec2 Center = AtDummy ? Link.m_Dummy : Link.m_Main;
-				const auto World = [&](vec2 Offset) { return AtDummy ? Center - Offset : Center + Offset; };
-				std::array<IGraphics::CFreeformItem, Segments / 2> aFan;
-				std::array<IGraphics::CFreeformItem, Segments> aEdge;
-				for(size_t Index = 0; Index < Segments; ++Index)
-				{
-					const size_t Next = (Index + 1) % Segments;
-					aEdge[Index] = IGraphics::CFreeformItem(World(aInner[Index]), World(aInner[Next]), World(aOuter[Index]), World(aOuter[Next]));
-					if(Index % 2 == 0)
-						aFan[Index / 2] = IGraphics::CFreeformItem(Center, World(aInner[Index]), World(aInner[(Next + 1) % Segments]), World(aInner[Next]));
-				}
-				Graphics.SetColor(Fill);
-				Graphics.QuadsDrawFreeform(aFan.data(), aFan.size());
-				const ColorRGBA Clear = Fill.WithAlpha(0.0f);
-				const IGraphics::CColorVertex aColors[] = {{0, Fill}, {1, Fill}, {2, Clear}, {3, Clear}};
-				Graphics.SetColorVertex(aColors, std::size(aColors));
-				Graphics.QuadsDrawFreeform(aEdge.data(), aEdge.size());
-			}
-		}
-
-		void DrawConnector(IGraphics &Graphics, const SLink &Link, float Pixel, ColorRGBA Color)
-		{
-			const vec2 Start = Link.LineStart();
-			const vec2 End = Link.LineEnd();
-			const vec2 Side = vec2(-Link.m_Direction.y, Link.m_Direction.x) * Pixel;
-			const auto Strip = [&](float From, float To, ColorRGBA Inner, ColorRGBA Outer) {
-				const IGraphics::CFreeformItem Quad(Start + Side * From, End + Side * From, Start + Side * To, End + Side * To);
-				const IGraphics::CColorVertex aColors[] = {{0, Inner}, {1, Inner}, {2, Outer}, {3, Outer}};
-				Graphics.SetColorVertex(aColors, std::size(aColors));
-				Graphics.QuadsDrawFreeform(&Quad, 1);
-			};
-			Strip(-0.85f, 0.85f, Color, Color);
-			Strip(-0.85f, -1.85f, Color, Color.WithAlpha(0.0f));
-			Strip(0.85f, 1.85f, Color, Color.WithAlpha(0.0f));
-		}
 	}
 
 	std::optional<SLink> CView::CurrentLink(CGameClient &GameClient)
@@ -179,9 +117,7 @@ namespace qm_dummy_link
 		Graphics.TextureClear();
 		Graphics.BlendNormal();
 		Graphics.QuadsBegin();
-		DrawConnector(Graphics, Link, Pixel, Color);
-		if(Link.m_Shape.m_Radius > Pixel * 0.1f)
-			DrawDrops(Graphics, Link, Pixel, Color.WithAlpha(Link.m_Alpha * (Link.m_InHookRange ? 0.82f : 0.55f)));
+		DrawLinkGeometry(Graphics, Link, Pixel, Color);
 		Graphics.QuadsEnd();
 	}
 }

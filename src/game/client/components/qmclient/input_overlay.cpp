@@ -401,100 +401,39 @@ void CInputOverlay::RenderVectorElements(IGraphics &Device, float OriginX, float
 	Device.TextureClear();
 	Device.QuadsBegin();
 
+	CQmSolidQuadBatch<> Batch;
 	for(const SElement &Element : m_vElements)
 	{
 		const bool Active = IsActiveInput(Element);
 		const SStyle &Style = Element.m_Style;
 
-		float X = OriginX + Element.m_X * Scale;
-		float Y = OriginY + Element.m_Y * Scale;
-		float W = Element.m_W * Scale;
-		float H = Element.m_H * Scale;
+		const float X = OriginX + Element.m_X * Scale;
+		const float Y = OriginY + Element.m_Y * Scale;
+		const float W = Element.m_W * Scale;
+		const float H = Element.m_H * Scale;
 		const float Skew = Element.m_Shape == EShape::PARALLELOGRAM ? Element.m_Skew * Scale : 0.0f;
 
 		if(W <= 0.0f || H <= 0.0f)
 			continue;
 
-		auto MakeQuad = [&](float Qx, float Qy, float Qw, float Qh, float Qskew) {
-			const vec2 TL(Qx + Qskew, Qy);
-			const vec2 TR(Qx + Qw + Qskew, Qy);
-			const vec2 BR(Qx + Qw, Qy + Qh);
-			const vec2 BL(Qx, Qy + Qh);
-			return IGraphics::CFreeformItem(TL, TR, BR, BL);
-		};
-
-		const bool BorderRainbow = Active ? Style.m_BorderRainbowActive : Style.m_BorderRainbow;
-		const ColorRGBA BorderBaseColor = Active ? Style.m_BorderColorActive : Style.m_BorderColor;
-		float BorderWidth = Style.m_BorderWidth * Scale;
-		if(BorderWidth > 0.0f)
+		const float BorderWidth = Style.m_BorderWidth * Scale;
+		std::array<GL_SColor, 4> aBorder{};
+		if(BorderWidth > 0.f)
 		{
-			BorderWidth = std::min(BorderWidth, std::min(W, H) * 0.49f);
-			const float InnerW = W - BorderWidth * 2.0f;
-			const float InnerH = H - BorderWidth * 2.0f;
-			const float InnerX = X + BorderWidth;
-			const float InnerY = Y + BorderWidth;
-			const float InnerSkew = Skew;
-
-			const IGraphics::CFreeformItem Outer = MakeQuad(X, Y, W, H, Skew);
-			const IGraphics::CFreeformItem Inner = MakeQuad(InnerX, InnerY, InnerW, InnerH, InnerSkew);
-
-			ColorRGBA Ctl;
-			ColorRGBA Ctr;
-			ColorRGBA Cbr;
-			ColorRGBA Cbl;
-			const float BorderAlpha = BorderBaseColor.a * Opacity;
-			if(BorderRainbow)
+			const ColorRGBA Border = ApplyOpacity(Active ? Style.m_BorderColorActive : Style.m_BorderColor, Opacity);
+			if(Active ? Style.m_BorderRainbowActive : Style.m_BorderRainbow)
 			{
 				const float BaseHue = TimeValue * Style.m_BorderRainbowSpeed + Style.m_BorderRainbowOffset;
-				Ctl = RainbowColor(BaseHue + 0.0f, BorderAlpha);
-				Ctr = RainbowColor(BaseHue + 0.25f, BorderAlpha);
-				Cbr = RainbowColor(BaseHue + 0.5f, BorderAlpha);
-				Cbl = RainbowColor(BaseHue + 0.75f, BorderAlpha);
+				for(size_t i = 0; i < aBorder.size(); ++i)
+					aBorder[i] = IGraphics::NormalizeColor(RainbowColor(BaseHue + 0.25f * static_cast<float>(i), Border.a));
 			}
 			else
-			{
-				Ctl = ApplyOpacity(BorderBaseColor, Opacity);
-				Ctr = Ctl;
-				Cbr = Ctl;
-				Cbl = Ctl;
-			}
-
-			const IGraphics::CFreeformItem aEdges[4] = {
-				IGraphics::CFreeformItem(Outer.m_X0, Outer.m_Y0, Outer.m_X1, Outer.m_Y1, Inner.m_X1, Inner.m_Y1, Inner.m_X0, Inner.m_Y0),
-				IGraphics::CFreeformItem(Outer.m_X1, Outer.m_Y1, Outer.m_X2, Outer.m_Y2, Inner.m_X2, Inner.m_Y2, Inner.m_X1, Inner.m_Y1),
-				IGraphics::CFreeformItem(Outer.m_X2, Outer.m_Y2, Outer.m_X3, Outer.m_Y3, Inner.m_X3, Inner.m_Y3, Inner.m_X2, Inner.m_Y2),
-				IGraphics::CFreeformItem(Outer.m_X3, Outer.m_Y3, Outer.m_X0, Outer.m_Y0, Inner.m_X0, Inner.m_Y0, Inner.m_X3, Inner.m_Y3)};
-
-			Device.SetColor4(Ctl, Ctr, Ctl, Ctr);
-			Device.QuadsDrawFreeform(&aEdges[0], 1);
-			Device.SetColor4(Ctr, Cbr, Ctr, Cbr);
-			Device.QuadsDrawFreeform(&aEdges[1], 1);
-			Device.SetColor4(Cbr, Cbl, Cbr, Cbl);
-			Device.QuadsDrawFreeform(&aEdges[2], 1);
-			Device.SetColor4(Cbl, Ctl, Cbl, Ctl);
-			Device.QuadsDrawFreeform(&aEdges[3], 1);
-
-			if(InnerW > 0.0f && InnerH > 0.0f)
-			{
-				const ColorRGBA FillColor = ApplyOpacity(Active ? Style.m_FillColorActive : Style.m_FillColor, Opacity);
-				if(FillColor.a > 0.0f)
-				{
-					Device.SetColor(FillColor);
-					Device.QuadsDrawFreeform(&Inner, 1);
-				}
-			}
-			continue;
+				aBorder.fill(IGraphics::NormalizeColor(Border));
 		}
-
-		const ColorRGBA FillColor = ApplyOpacity(Active ? Style.m_FillColorActive : Style.m_FillColor, Opacity);
-		if(FillColor.a > 0.0f)
-		{
-			const IGraphics::CFreeformItem Quad = MakeQuad(X, Y, W, H, Skew);
-			Device.SetColor(FillColor);
-			Device.QuadsDrawFreeform(&Quad, 1);
-		}
+		const ColorRGBA Fill = ApplyOpacity(Active ? Style.m_FillColorActive : Style.m_FillColor, Opacity);
+		QmInputOverlay::AppendVectorKey(Device, Batch, X, Y, W, H, Skew, BorderWidth, aBorder, Fill);
 	}
-
+	Batch.Flush(Device);
 	Device.QuadsEnd();
 
 	float X0, Y0, X1, Y1;

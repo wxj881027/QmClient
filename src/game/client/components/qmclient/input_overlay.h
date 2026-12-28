@@ -3,6 +3,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_OVERLAY_H
 
 #include "input_overlay_bongo.h"
+#include "solid_quad_batch.h"
 
 #include <base/color.h>
 #include <base/vmath.h>
@@ -33,6 +34,36 @@ struct CTeeRenderInfo;
 
 namespace QmInputOverlay
 {
+	// 顶点沿用原有矢量按键交给自由四边形后的角点顺序，保留斜边、透明叠加和对角线。
+	inline void AppendVectorKey(IGraphics &Graphics, CQmSolidQuadBatch<> &Batch, float X, float Y, float W, float H, float Skew,
+		float BorderWidth, const std::array<GL_SColor, 4> &aBorder, ColorRGBA Fill)
+	{
+		const auto Corners = [&](float Left, float Top, float Width, float Height) {
+			return std::array<vec2, 4>{{{Left + Skew, Top}, {Left + Width + Skew, Top}, {Left + Width, Top + Height}, {Left, Top + Height}}};
+		};
+		if(W <= 0.f || H <= 0.f)
+			return;
+		auto Inside = Corners(X, Y, W, H);
+		if(BorderWidth > 0.f)
+		{
+			const auto Outside = Inside;
+			BorderWidth = std::min(BorderWidth, std::min(W, H) * 0.49f);
+			W -= BorderWidth * 2.f;
+			H -= BorderWidth * 2.f;
+			Inside = Corners(X + BorderWidth, Y + BorderWidth, W, H);
+			for(size_t i = 0; i < Outside.size(); ++i)
+			{
+				const size_t j = (i + 1) % Outside.size();
+				Batch.Add(Graphics, {{{Outside[i], aBorder[i]}, {Outside[j], aBorder[j]}, {Inside[i], aBorder[i]}, {Inside[j], aBorder[j]}}});
+			}
+		}
+		if(W > 0.f && H > 0.f && Fill.a > 0.f)
+		{
+			const GL_SColor Color = IGraphics::NormalizeColor(Fill);
+			Batch.Add(Graphics, {{{Inside[0], Color}, {Inside[1], Color}, {Inside[3], Color}, {Inside[2], Color}}});
+		}
+	}
+
 	inline int NativeMouseButtonKey(int MouseButton)
 	{
 		// 原生鼠标按钮按左、中、右排序，游戏按键按左、右、中排序。
