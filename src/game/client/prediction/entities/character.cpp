@@ -377,8 +377,7 @@ void CCharacter::FireWeapon()
 		{
 			int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GunLifetime);
 
-			new CProjectile(
-				GameWorld(),
+			GameWorld()->NewEntity<CProjectile>(
 				WEAPON_GUN, //Type
 				GetCid(), //Owner
 				ProjStartPos, //Pos
@@ -407,8 +406,7 @@ void CCharacter::FireWeapon()
 				a += aSpreading[i + 2];
 				float v = 1 - (absolute(i) / (float)ShotSpread);
 				float Speed = mix((float)GlobalTuning()->m_ShotgunSpeeddiff, 1.0f, v);
-				new CProjectile(
-					GameWorld(),
+				GameWorld()->NewEntity<CProjectile>(
 					WEAPON_SHOTGUN, //Type
 					GetCid(), //Owner
 					ProjStartPos, //Pos
@@ -424,7 +422,7 @@ void CCharacter::FireWeapon()
 		{
 			float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
-			new CLaser(GameWorld(), m_Pos, Direction, LaserReach, GetCid(), WEAPON_SHOTGUN);
+			GameWorld()->NewEntity<CLaser>(m_Pos, Direction, LaserReach, GetCid(), WEAPON_SHOTGUN);
 		}
 
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_SHOTGUN_FIRE, GetCid());
@@ -435,8 +433,7 @@ void CCharacter::FireWeapon()
 	{
 		int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GrenadeLifetime);
 
-		new CProjectile(
-			GameWorld(),
+		GameWorld()->NewEntity<CProjectile>(
 			WEAPON_GRENADE, //Type
 			GetCid(), //Owner
 			ProjStartPos, //Pos
@@ -455,7 +452,7 @@ void CCharacter::FireWeapon()
 	{
 		float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
-		new CLaser(GameWorld(), m_Pos, Direction, LaserReach, GetCid(), WEAPON_LASER);
+		GameWorld()->NewEntity<CLaser>(m_Pos, Direction, LaserReach, GetCid(), WEAPON_LASER);
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_LASER_FIRE, GetCid());
 	}
 	break;
@@ -1428,7 +1425,7 @@ CTeamsCore *CCharacter::TeamsCore()
 }
 
 CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtended) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_CHARACTER, vec2(0, 0), CCharacterCore::PhysicalSize())
+	CEntity(pGameWorld, ENTITY_TYPE, vec2(0, 0), CCharacterCore::PhysicalSize())
 {
 	m_Id = Id;
 	m_IsLocal = false;

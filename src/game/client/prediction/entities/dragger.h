@@ -31,6 +31,8 @@ class CDragger : public CEntity
 	CGameWorld::SCharacterHit SelectTarget();
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_DRAGGER;
+
 	CDragger(CGameWorld *pGameWorld, int Id, const CLaserData *pData);
 	bool Match(const CLaserData &Data) const;
 	void Read(const CLaserData *pData);

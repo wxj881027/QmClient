@@ -295,6 +295,167 @@ TEST(PredictionWorldCopyFailure, ExtraPredictionReservesOnlyTheRequestedCharacte
 	EXPECT_NE(Source.GetCharacterById(31), nullptr);
 }
 
+TEST(PredictionWorldCopyFailure, DestroyedSlotsAreReusableAfterParentAndChildLinksHaveBeenCleared)
+{
+	CPredictionTestWorld Source, Destination, Child;
+	auto *pOriginal = AddPickup(Source, 3);
+	AddCharacter(Source, 9);
+	ASSERT_TRUE(Destination.CopyWorld(&Source));
+	ASSERT_TRUE(Child.CopyWorld(&Destination));
+	auto *pPickup = Destination.GetEntity(3, CGameWorld::ENTTYPE_PICKUP);
+	auto *pCharacter = Destination.GetCharacterById(9);
+	ASSERT_NE(pPickup, nullptr);
+	ASSERT_NE(pCharacter, nullptr);
+	const void *pPickupStorage = pPickup;
+	const void *pCharacterStorage = pCharacter;
+	Destination.m_GameTick = 123;
+	pPickup->Destroy();
+	pCharacter->Destroy();
+	EXPECT_EQ(pOriginal->m_DestroyTick, 123);
+	EXPECT_EQ(pOriginal->m_pChild, nullptr);
+	EXPECT_EQ(Destination.GetCharacterById(9), nullptr);
+	EXPECT_EQ(Destination.m_Core.m_apCharacters[9], nullptr);
+	ASSERT_NE(Child.GetCharacterById(9), nullptr);
+	EXPECT_EQ(Child.GetCharacterById(9)->m_pParent, nullptr);
+	bool Result, Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Result = Destination.CopyWorld(&Source);
+		Allocated = Failure.Triggered();
+	}
+	ASSERT_TRUE(Result);
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(static_cast<const void *>(Destination.GetEntity(3, CGameWorld::ENTTYPE_PICKUP)), pPickupStorage);
+	ASSERT_NE(Destination.GetCharacterById(9), nullptr);
+	EXPECT_EQ(static_cast<const void *>(Destination.GetCharacterById(9)), pCharacterStorage);
+	EXPECT_EQ(Destination.m_Core.m_apCharacters[9], Destination.GetCharacterById(9)->Core());
+	EXPECT_EQ(Child.GetCharacterById(9)->m_pParent, nullptr);
+	EXPECT_EQ(pOriginal->m_pChild, Destination.GetEntity(3, CGameWorld::ENTTYPE_PICKUP));
+}
+
+TEST(PredictionWorldCopyFailure, MissingTypeCannotConsumeSpareSnapshotSlotsAndClearReleasesThem)
+{
+	CPredictionTestWorld World, ActorSource, PickupSource;
+	AddCharacter(ActorSource, 4);
+	AddPickup(PickupSource, 12);
+	World.m_WorldConfig.m_PredictWeapons = true;
+	CPickupData Data{};
+	Data.m_Pos = vec2(14, 33);
+	Data.m_Type = POWERUP_HEALTH;
+	World.NetObjBegin(CTeamsCore{}, 0);
+	World.NetObjAdd(11, Data);
+	ASSERT_TRUE(World.NetObjEnd());
+	auto *pPrevious = World.GetEntity(11, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pPrevious, nullptr);
+	const void *pStorage = pPrevious;
+	pPrevious->m_LastRenderTick = 333;
+	World.NetObjBegin(CTeamsCore{}, 0);
+	ASSERT_TRUE(World.NetObjEnd());
+	EXPECT_EQ(World.GetEntity(11, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_FALSE(FailCopy(World, ActorSource, 0));
+	World.NetObjBegin(CTeamsCore{}, 0);
+	bool Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		World.NetObjAdd(12, Data);
+		Allocated = Failure.Triggered();
+	}
+	EXPECT_FALSE(Allocated);
+	ASSERT_TRUE(World.NetObjEnd());
+	auto *pCurrent = World.GetEntity(12, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pCurrent, nullptr);
+	EXPECT_EQ(static_cast<const void *>(pCurrent), pStorage);
+	EXPECT_EQ(pCurrent->m_LastRenderTick, -1);
+	pCurrent->Destroy();
+	World.Clear();
+	EXPECT_FALSE(FailCopy(World, PickupSource, 0));
+}
+
+TEST(PredictionWorldCopyFailure, PartialGrowthDoesNotBorrowSpareStorageBeforeCommit)
+{
+	CPredictionTestWorld Small, Large, Destination;
+	AddPickup(Small, 4);
+	for(int Id = 0; Id < 3; ++Id)
+		AddPickup(Large, Id);
+	ASSERT_TRUE(Destination.CopyWorldClean(&Small));
+	auto *pCurrent = Destination.GetEntity(4, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pCurrent, nullptr);
+	pCurrent->Destroy();
+	EXPECT_FALSE(FailCopy(Destination, Large, 1));
+	EXPECT_EQ(Destination.GetEntity(0, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	bool Result, Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Result = Destination.CopyWorldClean(&Small);
+		Allocated = Failure.Triggered();
+	}
+	EXPECT_TRUE(Result);
+	EXPECT_FALSE(Allocated);
+	EXPECT_NE(Destination.GetEntity(4, CGameWorld::ENTTYPE_PICKUP), nullptr);
+}
+
+TEST(PredictionWorldCopyFailure, DuplicateClientFilterOnlyReservesEntitiesThatSurviveTheOldRemovalOrder)
+{
+	CPredictionTestWorld Source, Extra;
+	AddCharacter(Source, 1)->m_Pos = vec2(11, 0);
+	AddCharacter(Source, 1)->m_Pos = vec2(22, 0);
+	AddCharacter(Source, 2);
+	bool Result, AllocatedExtra;
+	{
+		CPredictionAllocationFailure Failure(2);
+		Result = Extra.CopyWorldCleanForClient(Source, 2);
+		AllocatedExtra = Failure.Triggered();
+	}
+	ASSERT_TRUE(Result);
+	EXPECT_FALSE(AllocatedExtra);
+	ASSERT_NE(Extra.GetCharacterById(2), nullptr);
+	EXPECT_EQ(Extra.GetCharacterById(1), nullptr);
+	auto *pDuplicate = Extra.GetEntity(1, CGameWorld::ENTTYPE_CHARACTER);
+	ASSERT_NE(pDuplicate, nullptr);
+	EXPECT_EQ(pDuplicate->m_Pos, vec2(11, 0));
+}
+
+TEST(PredictionWorldCopyFailure, LiveIteratorDoesNotResumeInTheRebuiltListAtTheSameAddress)
+{
+	CPredictionTestWorld Source, Destination;
+	for(int Id = 0; Id < 20; ++Id)
+		AddCharacter(Source, Id);
+	ASSERT_TRUE(Destination.CopyWorldClean(&Source));
+	CGameWorld::CEntityIterator Iterator(&Destination, CGameWorld::ENTTYPE_CHARACTER);
+	Iterator.AllowEntityRemoval();
+	ASSERT_NE(Iterator.Next(), nullptr);
+	ASSERT_TRUE(Destination.CopyWorld(&Source));
+	EXPECT_EQ(Iterator.Next(), nullptr);
+	CEntity *apHits[MAX_CLIENTS];
+	ASSERT_EQ(Destination.FindEntities(vec2(0, 0), 1.f, apHits, MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER), 20);
+	for(int Index = 0; Index < 20; ++Index)
+		EXPECT_EQ(apHits[Index], Destination.GetCharacterById(19 - Index));
+}
+
+TEST(PredictionWorldCopyFailure, QuietFrameDoesNotDiscardCapacityForTheNextEventBurst)
+{
+	CPredictionTestWorld Source, Destination;
+	for(int Id = 0; Id < 8; ++Id)
+		Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), Id, 101, 3);
+	ASSERT_TRUE(Destination.CopyWorld(&Source));
+	Source.m_PredictedEvents.clear();
+	ASSERT_TRUE(Destination.CopyWorld(&Source));
+	EXPECT_TRUE(Destination.m_PredictedEvents.empty());
+	for(int Id = 0; Id < 8; ++Id)
+		Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(30, 40), Id, 103, 4);
+	bool Result, Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Result = Destination.CopyWorld(&Source);
+		Allocated = Failure.Triggered();
+	}
+	ASSERT_TRUE(Result);
+	EXPECT_FALSE(Allocated);
+	ASSERT_EQ(Destination.m_PredictedEvents.size(), 8u);
+	EXPECT_EQ(Destination.m_PredictedEvents.back().m_Id, 7);
+	EXPECT_EQ(Destination.m_PredictedEvents.back().m_Tick, 103);
+}
+
 TEST(PredictionWorldCopyFailure, SelfAndNullCopyNeedNoAllocation)
 {
 	CPredictionTestWorld World;

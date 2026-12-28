@@ -11,7 +11,7 @@
 #include <cmath>
 
 CDoor::CDoor(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_DOOR),
+	CEntity(pGameWorld, ENTITY_TYPE),
 	m_To(0.0f, 0.0f),
 	m_Direction(0.0f, 0.0f),
 	m_Length(0),

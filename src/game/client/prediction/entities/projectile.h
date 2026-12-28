@@ -16,6 +16,8 @@ class CProjectile : public CEntity
 	friend class CItems;
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_PROJECTILE;
+
 	CProjectile(
 		CGameWorld *pGameWorld,
 		int Type,

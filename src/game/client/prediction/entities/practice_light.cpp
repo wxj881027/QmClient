@@ -9,7 +9,7 @@
 #include <cmath>
 
 CPracticeLight::CPracticeLight(CGameWorld *pGameWorld, vec2 Pos, float Rotation, int Length, int Layer, int Number) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_LIGHT)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_To = vec2(0.0f, 0.0f);
 	m_Core = vec2(0.0f, 0.0f);

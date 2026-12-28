@@ -176,7 +176,7 @@ namespace qm_map_mechanisms
 							Data.m_Flags |= PICKUPFLAG_YFLIP;
 						if(TileFlags & TILEFLAG_ROTATE)
 							Data.m_Flags |= PICKUPFLAG_ROTATE;
-						World.InsertEntity(new CPickup(&World, NextEntityId++, &Data), true);
+						World.SpawnPickup(NextEntityId++, Data);
 						++Counts.m_Pickups;
 						return;
 					}
@@ -210,10 +210,7 @@ namespace qm_map_mechanisms
 							Data.m_Owner = -1;
 							Data.m_Type = LASERTYPE_DOOR;
 							Data.m_SwitchNumber = Number;
-							auto *pDoor = new CDoor(&World, NextEntityId++, &Data);
-							if(!Options.m_RegisterDoorCollision)
-								pDoor->PrepareRenderGeometry();
-							World.InsertEntity(pDoor);
+							World.SpawnDoor(NextEntityId++, Data, !Options.m_RegisterDoorCollision);
 							++Counts.m_Doors;
 						}
 						return;
@@ -255,7 +252,7 @@ namespace qm_map_mechanisms
 								pSnapshot = FindSnapshotLight(*Options.m_pSnapshots, Pos, Number,
 									vec2(std::sin(pi / 4 * Side), std::cos(pi / 4 * Side)));
 							const vec2 LightPos = pSnapshot != nullptr ? pSnapshot->m_Hub : Pos;
-							auto *pLight = new CPracticeLight(&World, LightPos, pi / 4 * Side, Length, Layer, Number);
+							auto *pLight = World.SpawnLight(LightPos, pi / 4 * Side, Length, Layer, Number);
 							bool FromSnapshot = false;
 							if(pSnapshot != nullptr)
 								FromSnapshot = pLight->InitFromSnapshot(pSnapshot->m_Hub, pSnapshot->m_From, pSnapshot->m_StartTick);
@@ -309,7 +306,7 @@ namespace qm_map_mechanisms
 					Data.m_Type = LASERTYPE_DRAGGER;
 					Data.m_SwitchNumber = Number;
 					Data.m_Subtype = ((Strength - 1) << 1) | (IgnoreWalls ? 1 : 0);
-					World.InsertEntity(new CDragger(&World, NextEntityId++, &Data));
+					World.SpawnDragger(NextEntityId++, Data);
 					++Counts.m_Draggers;
 				};
 

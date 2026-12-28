@@ -6,6 +6,7 @@
 #include <game/layers.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_allocation_failure.h>
 #include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
@@ -196,6 +197,42 @@ TEST(PredictionCharacterTiming, ReloadReconstructionKeepsStrictHistoryThreshold)
 		S.m_pCharacter->FireWeapon();
 		EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next() != nullptr, CanFire);
 	}
+}
+
+TEST(PredictionCharacterTiming, ReplayingTheSameFireInputReusesTheProjectileAfterRollback)
+{
+	CScenario Source(0, WEAPON_GUN);
+	Source.m_World.m_GameTick = 60;
+	Source.m_pCharacter->Read(&Source.m_Input, nullptr, true);
+	Source.m_pCharacter->SetReloadTimer(0);
+	Source.ArmGun();
+
+	CPredictionTestWorld Prediction;
+	ASSERT_TRUE(Prediction.CopyWorld(&Source.m_World));
+	ASSERT_NE(Prediction.GetCharacterById(0), nullptr);
+	Prediction.GetCharacterById(0)->FireWeapon();
+	auto *pShot = CGameWorld::CEntityIterator(&Prediction, CGameWorld::ENTTYPE_PROJECTILE).Next();
+	ASSERT_NE(pShot, nullptr);
+	const void *pStorage = pShot;
+	pShot->m_LastRenderTick = 60;
+	ASSERT_TRUE(Prediction.CopyWorld(&Source.m_World));
+	EXPECT_EQ(CGameWorld::CEntityIterator(&Prediction, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
+	ASSERT_NE(Prediction.GetCharacterById(0), nullptr);
+	size_t Attempts;
+	{
+		CPredictionAllocationFailure Count(std::numeric_limits<size_t>::max());
+		Prediction.GetCharacterById(0)->FireWeapon();
+		Attempts = Count.Attempts();
+	}
+	EXPECT_EQ(Attempts, 0u);
+	auto *pReplayed = CGameWorld::CEntityIterator(&Prediction, CGameWorld::ENTTYPE_PROJECTILE).Next();
+	ASSERT_NE(pReplayed, nullptr);
+	EXPECT_EQ(static_cast<const void *>(pReplayed), pStorage);
+	EXPECT_EQ(pReplayed->m_LastRenderTick, -1);
+	EXPECT_EQ(pReplayed->m_pParent, nullptr);
+	EXPECT_EQ(pReplayed->NextEntity(), nullptr);
+	EXPECT_EQ(static_cast<CProjectile *>(pReplayed)->GetOwner(), 0);
+	EXPECT_EQ(static_cast<CProjectile *>(pReplayed)->GetStartTick(), 60);
 }
 
 TEST(PredictionCharacterTiming, WorldCopiesKeepWideReloadBlocking)

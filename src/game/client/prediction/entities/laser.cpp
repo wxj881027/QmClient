@@ -16,7 +16,7 @@
 #include <new>
 
 CLaser::CLaser(CGameWorld *pGameWorld, vec2 Pos, vec2 Direction, float StartEnergy, int Owner, int Type) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_LASER)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_Pos = Pos;
 	m_Number = 0;
@@ -229,7 +229,7 @@ void CLaser::Tick()
 }
 
 CLaser::CLaser(CGameWorld *pGameWorld, int Id, const CLaserData *pLaser) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_LASER)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_Pos = pLaser->m_To;
 	m_Number = pLaser->m_SwitchNumber;

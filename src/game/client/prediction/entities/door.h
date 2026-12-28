@@ -55,6 +55,8 @@ class CDoor : public CEntity
 	int MapLength(int Side);
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_DOOR;
+
 	struct SCollisionGeometry
 	{
 		vec2 m_Direction{0.0f, 0.0f};

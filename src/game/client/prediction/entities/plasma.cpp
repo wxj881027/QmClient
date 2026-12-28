@@ -8,7 +8,7 @@
 #include <game/mapitems.h>
 
 CPlasma::CPlasma(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_PLASMA),
+	CEntity(pGameWorld, ENTITY_TYPE),
 	m_Core(0.0f, 0.0f)
 {
 	m_Id = Id;

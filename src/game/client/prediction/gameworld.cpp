@@ -89,7 +89,7 @@ CGameWorld::CGameWorld()
 
 CGameWorld::~CGameWorld()
 {
-	ClearEntities(nullptr);
+	ClearEntities(false);
 	OnModified();
 	QmCopyLinks::Unlink(*this);
 }
@@ -307,7 +307,7 @@ void CGameWorld::SEntityList::Insert(CEntity *pEnt, bool Last) noexcept
 	else
 		m_pLast = pEnt;
 	++m_Count;
-	m_CopyCount += pEnt->m_pCopyStorage != nullptr;
+	m_ReusableCount += pEnt->m_pStorage != nullptr;
 }
 
 void CGameWorld::SEntityList::Remove(CEntity *pEnt) noexcept
@@ -321,7 +321,32 @@ void CGameWorld::SEntityList::Remove(CEntity *pEnt) noexcept
 	else
 		m_pLast = pEnt->m_pPrevTypeEntity;
 	--m_Count;
-	m_CopyCount -= pEnt->m_pCopyStorage != nullptr;
+	m_ReusableCount -= pEnt->m_pStorage != nullptr;
+}
+
+void CGameWorld::SpawnPickup(int Id, const CPickupData &Data)
+{
+	InsertEntity(NewEntity<CPickup>(Id, &Data), true);
+}
+
+void CGameWorld::SpawnDragger(int Id, const CLaserData &Data)
+{
+	InsertEntity(NewEntity<CDragger>(Id, &Data));
+}
+
+void CGameWorld::SpawnDoor(int Id, const CLaserData &Data, bool GeometryOnly)
+{
+	std::unique_ptr<CDoor> pDoor(NewEntity<CDoor>(Id, &Data));
+	if(GeometryOnly)
+		pDoor->PrepareRenderGeometry();
+	InsertEntity(pDoor.get());
+	pDoor.release();
+}
+
+CPracticeLight *CGameWorld::SpawnLight(vec2 Position, float Rotation, int Length, int Layer, int Number)
+{
+	// 灯在构造期间已注册，不能再插入一次。
+	return NewEntity<CPracticeLight>(Position, Rotation, Length, Layer, Number);
 }
 
 void CGameWorld::InsertEntity(CEntity *pEnt, bool Last)
@@ -831,7 +856,7 @@ try
 	}
 	else
 	{
-		auto pNewChar = std::make_unique<CCharacter>(this, ObjId, pCharObj, pExtended);
+		std::unique_ptr<CCharacter> pNewChar(NewEntity<CCharacter>(ObjId, pCharObj, pExtended));
 		InsertEntity(pNewChar.get());
 		pNewChar->m_GameTeam = GameTeam;
 		pNewChar.release();
@@ -948,7 +973,7 @@ try
 				Owner = pClosest->m_Id;
 		}
 	}
-	auto *pNew = new CProjectile(this, ObjId, &Data);
+	auto *pNew = NewEntity<CProjectile>(ObjId, &Data);
 	if(!Data.m_ExtraInfo)
 		pNew->m_Owner = Owner;
 	InsertEntity(pNew);
@@ -970,7 +995,7 @@ try
 		pPickup->Keep();
 		return;
 	}
-	InsertEntity(new CPickup(this, ObjId, &Data), true);
+	SpawnPickup(ObjId, Data);
 }
 catch(const std::bad_alloc &)
 {
@@ -1012,7 +1037,7 @@ try
 			pDragger->Read(&Data);
 			return;
 		}
-		InsertEntity(new CDragger(this, ObjId, &Data));
+		SpawnDragger(ObjId, Data);
 	}
 	else if(Data.m_Type == LASERTYPE_DOOR)
 	{
@@ -1023,7 +1048,7 @@ try
 			pDoor->Read(&Data);
 			return;
 		}
-		InsertEntity(new CDoor(this, ObjId, &Data));
+		SpawnDoor(ObjId, Data, false);
 	}
 	else if(Data.m_Type == LASERTYPE_PLASMA)
 	{
@@ -1034,7 +1059,7 @@ try
 			pPlasma->Read(&Data);
 			return;
 		}
-		InsertEntity(new CPlasma(this, ObjId, &Data));
+		InsertEntity(NewEntity<CPlasma>(ObjId, &Data));
 	}
 }
 catch(const std::bad_alloc &)
@@ -1152,29 +1177,48 @@ bool CGameWorld::NetObjEnd()
 	return true;
 }
 
+CGameWorld::SSlots::~SSlots()
+{
+	Trim(0);
+}
+
+void CGameWorld::SSlots::Add(void *pStorage) noexcept
+{
+	m_pFirst = ::new (pStorage) SFreeSlot{m_pFirst};
+	++m_Count;
+}
+
+void *CGameWorld::SSlots::Take() noexcept
+{
+	dbg_assert(m_pFirst, "Missing prepared prediction slot");
+	SFreeSlot *pSlot = m_pFirst;
+	m_pFirst = pSlot->m_pNext;
+	--m_Count;
+	return pSlot;
+}
+
+void CGameWorld::SSlots::Trim(size_t Limit) noexcept
+{
+	while(m_Count > Limit)
+		CEntity::operator delete(Take());
+}
+
+void CGameWorld::RetireEntity(CEntity *pEntity, bool Replacing) noexcept
+{
+	// Destroy 可在迭代中调用。先执行完整虚析构，包括摘链、索引清理及父子销毁时间回写。
+	auto &Slots = m_aFreeSlots[pEntity->m_ObjType];
+	void *pStorage = pEntity->m_pStorage;
+	pEntity->~CEntity();
+	if(Replacing || Slots.m_Count < MAX_CLIENTS)
+		Slots.Add(pStorage);
+	else
+		CEntity::operator delete(pStorage);
+}
+
 // 准备阶段只分配增长部分。原世界在全部分配成功前仍然有效；提交阶段先完整析构
 // 旧实体，再在同类型的空槽中执行无抛复制构造。练习两个目标都准备成功后才提交。
 struct CGameWorld::SPreparedCopy
 {
-	struct SSlots
-	{
-		SFreeSlot *m_pFirst = nullptr;
-		size_t m_Reuse = 0;
-
-		void Add(void *pStorage) noexcept { m_pFirst = ::new (pStorage) SFreeSlot{m_pFirst}; }
-		void *Take() noexcept
-		{
-			dbg_assert(m_pFirst, "Missing prepared prediction slot");
-			SFreeSlot *pSlot = m_pFirst;
-			m_pFirst = pSlot->m_pNext;
-			return pSlot;
-		}
-		~SSlots()
-		{
-			while(m_pFirst)
-				CEntity::operator delete(Take());
-		}
-	};
 	// 已有缓冲能容纳时只在准备与提交之间借用源向量；扩容或切换到小图时才准备新缓冲。
 	template<typename T>
 	struct SValues
@@ -1185,7 +1229,9 @@ struct CGameWorld::SPreparedCopy
 		void Prepare(const std::vector<T> &vLive, const std::vector<T> &vSource)
 		{
 			const size_t Capacity = vLive.capacity();
-			if(Capacity >= vSource.size() && Capacity / 2 <= vSource.size())
+			// 事件在开火和空闲帧之间反复清空。保留小队列容量，开关表仍按地图大小收缩。
+			const bool KeepEvents = std::is_same_v<T, CPredictedEvent> && Capacity <= MAX_CLIENTS;
+			if(Capacity >= vSource.size() && (KeepEvents || Capacity / 2 <= vSource.size()))
 			{
 				m_pSource = &vSource;
 				return;
@@ -1377,8 +1423,9 @@ bool CGameWorld::CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcep
 }
 
 template<bool Prepare, typename T>
-void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From, int Type) noexcept(!Prepare)
+void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare)
 {
+	constexpr int Type = T::ENTITY_TYPE;
 	static_assert(sizeof(T) >= sizeof(SFreeSlot) && alignof(T) >= alignof(SFreeSlot));
 	static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__, "Over-aligned prediction entities require aligned slots");
 	static_assert(std::is_nothrow_copy_constructible_v<T>, "Prediction entities must support non-throwing publication");
@@ -1396,37 +1443,56 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From, int T
 		}
 	}
 
-	auto &Slots = Copy.m_aSlots[Type];
+	std::bitset<MAX_CLIENTS> Skipped;
+	const auto Skip = [&](const CEntity &Entity) {
+		if constexpr(std::is_same_v<T, CCharacter>)
+		{
+			// 重复 ID 保留旧删除循环只移除主链首个同 ID 角色的行为。
+			const int Id = Entity.m_Id;
+			if(Copy.m_Mode == ECopyMode::CLEAN_FOR_CLIENT && Id >= 0 && Id < MAX_CLIENTS && Id != Copy.m_ClientId && !Skipped[Id])
+			{
+				Skipped.set(Id);
+				return true;
+			}
+		}
+		return false;
+	};
+	auto &NewSlots = Copy.m_aSlots[Type];
+	auto &FreeSlots = m_aFreeSlots[Type];
+	auto &List = m_aEntities[Type];
 	if constexpr(Prepare)
 	{
-		Slots.m_Reuse = std::min(Count, m_aEntities[Type].m_CopyCount);
-		for(size_t i = Slots.m_Reuse; i < Count; ++i)
-			Slots.Add(CEntity::operator new(sizeof(T)));
+		// 在所有分配成功前，不动目的世界的空闲槽与现有实体。
+		size_t Required = Count;
+		if constexpr(std::is_same_v<T, CCharacter>)
+		{
+			if(Copy.m_Mode == ECopyMode::CLEAN_FOR_CLIENT && !From.m_CharacterIdsUnique)
+			{
+				for(const CEntity *pEnt = pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
+					Required -= Skip(*pEnt);
+			}
+		}
+		for(size_t i = List.m_ReusableCount + FreeSlots.m_Count; i < Required; ++i)
+			NewSlots.Add(CEntity::operator new(sizeof(T)));
 	}
 	else
 	{
-		std::bitset<MAX_CLIENTS> Skipped;
 		const bool Linked = Copy.Linked();
 		CEntity *pEnt = pFirst;
 		for(size_t i = 0; i < Count; ++i, pEnt = pEnt->m_pNextTypeEntity)
 		{
-			if constexpr(std::is_same_v<T, CCharacter>)
-			{
-				// 重复 ID 保留旧删除循环只移除主链首个同 ID 角色的行为。
-				const int Id = pEnt->m_Id;
-				if(Copy.m_Mode == ECopyMode::CLEAN_FOR_CLIENT && Id >= 0 && Id < MAX_CLIENTS && Id != Copy.m_ClientId && !Skipped[Id])
-				{
-					Skipped[Id] = true;
-					continue;
-				}
-			}
-			T *pCopy = ::new (Slots.Take()) T(*static_cast<T *>(pEnt));
-			pCopy->m_pCopyStorage = pCopy;
+			if(Skip(*pEnt))
+				continue;
+			void *pStorage = FreeSlots.m_pFirst ? FreeSlots.Take() : NewSlots.Take();
+			T *pCopy = ::new (pStorage) T(*static_cast<T *>(pEnt));
+			pCopy->m_pStorage = pStorage;
 			pCopy->m_pGameWorld = this;
-			m_aEntities[Type].Insert(pCopy, true);
+			List.Insert(pCopy, true);
 			if constexpr(std::is_same_v<T, CCharacter>)
 			{
 				pCopy->SetCoreWorld(this);
+				if(Count >= MIN_BATCH_COUNT && Count <= MAX_CLIENTS)
+					m_apQueryOrder[List.m_Count - 1] = pCopy;
 				// 构造时直接登记。旧副本倒序覆盖，等价于正序仅接受首个同 ID 角色。
 				const int Id = pCopy->GetCid();
 				if((Copy.m_Mode == ECopyMode::CLEAN_FOR_CLIENT && Id != Copy.m_ClientId) || GetCharacterById(Id))
@@ -1437,6 +1503,8 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From, int T
 			if(Linked)
 				QmCopyLinks::Attach(*pEnt, *static_cast<CEntity *>(pCopy));
 		}
+		if constexpr(std::is_same_v<T, CCharacter>)
+			m_QueryOrderValid = Count <= MAX_CLIENTS && List.m_Count >= MIN_BATCH_COUNT;
 	}
 }
 
@@ -1444,16 +1512,16 @@ template<bool Prepare>
 void CGameWorld::TransferEntities(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare)
 {
 	// 同一份类型清单控制预留和构造，避免两阶段的实体选择不一致。
-	TransferType<Prepare, CProjectile>(Copy, From, ENTTYPE_PROJECTILE);
-	TransferType<Prepare, CLaser>(Copy, From, ENTTYPE_LASER);
+	TransferType<Prepare, CProjectile>(Copy, From);
+	TransferType<Prepare, CLaser>(Copy, From);
 	if(!Copy.Linked())
-		TransferType<Prepare, CDoor>(Copy, From, ENTTYPE_DOOR);
-	TransferType<Prepare, CDragger>(Copy, From, ENTTYPE_DRAGGER);
+		TransferType<Prepare, CDoor>(Copy, From);
+	TransferType<Prepare, CDragger>(Copy, From);
 	if(!Copy.Linked())
-		TransferType<Prepare, CPracticeLight>(Copy, From, ENTTYPE_LIGHT);
-	TransferType<Prepare, CPlasma>(Copy, From, ENTTYPE_PLASMA);
-	TransferType<Prepare, CPickup>(Copy, From, ENTTYPE_PICKUP);
-	TransferType<Prepare, CCharacter>(Copy, From, ENTTYPE_CHARACTER);
+		TransferType<Prepare, CPracticeLight>(Copy, From);
+	TransferType<Prepare, CPlasma>(Copy, From);
+	TransferType<Prepare, CPickup>(Copy, From);
+	TransferType<Prepare, CCharacter>(Copy, From);
 }
 
 bool CGameWorld::TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId) noexcept
@@ -1510,17 +1578,25 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 {
 	if(&Candidate == this)
 		return;
-	ResetForReplacement(Candidate, nullptr);
+	ResetForReplacement(Candidate, false);
 	m_aEntities = std::exchange(Candidate.m_aEntities, TEntityLists{});
 	m_pDoorOrder = std::exchange(Candidate.m_pDoorOrder, nullptr);
+	const size_t Count = m_aEntities[ENTTYPE_CHARACTER].m_Count;
+	const bool SaveOrder = Count >= MIN_BATCH_COUNT && Count <= MAX_CLIENTS;
+	size_t Rank = 0;
 	for(int Type = 0; Type < NUM_ENTTYPES; Type++)
 		for(CEntity *pEnt = m_aEntities[Type].m_pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 		{
 			pEnt->m_pGameWorld = this;
 			pEnt->m_pNextLookup = nullptr;
 			if(Type == ENTTYPE_CHARACTER)
+			{
 				static_cast<CCharacter *>(pEnt)->SetCoreWorld(this);
+				if(SaveOrder)
+					m_apQueryOrder[Rank++] = pEnt;
+			}
 		}
+	m_QueryOrderValid = SaveOrder;
 	Candidate.m_IndexedTypes.reset();
 	Candidate.InvalidateCharacterQueries();
 	m_CharacterIdsUnique = std::exchange(Candidate.m_CharacterIdsUnique, true);
@@ -1537,7 +1613,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 
 void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWorld *pParent) noexcept
 {
-	ResetForReplacement(From, &Copy);
+	ResetForReplacement(From, true);
 	if(pParent)
 	{
 		if(pParent->m_pChild)
@@ -1545,6 +1621,10 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 		QmCopyLinks::Attach(*pParent, *this);
 	}
 	TransferEntities<false>(Copy, From);
+	// 收缩后只保留相当于当前同型实体数量的一批空槽，低水位留给短暂消失的弹道。
+	for(int Type = 0; Type < NUM_ENTTYPES; ++Type)
+		if(m_aFreeSlots[Type].m_Count > MIN_BATCH_COUNT)
+			m_aFreeSlots[Type].Trim(std::clamp<size_t>(m_aEntities[Type].m_Count, MIN_BATCH_COUNT, MAX_CLIENTS));
 	m_IsValidCopy = pParent != nullptr;
 	m_FastInputFork = Copy.m_Mode == ECopyMode::FAST_INPUT;
 	m_ResumeAllowed = Copy.m_Mode == ECopyMode::LINKED_KEEP_EVENTS;
@@ -1558,14 +1638,14 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 		Copy.m_Events.Publish(m_PredictedEvents);
 }
 
-void CGameWorld::ResetForReplacement(const CGameWorld &From, SPreparedCopy *pCopy) noexcept
+void CGameWorld::ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept
 {
 	m_IsValidCopy = false;
 	m_ResumeAllowed = false;
 	m_FastInputFork = false;
 	OnModified();
 	QmCopyLinks::Unlink(*this);
-	ClearEntities(pCopy);
+	ClearEntities(KeepStorage);
 	ResetCharacterIndex();
 	m_GameTick = From.m_GameTick;
 	m_pCollision = From.m_pCollision;
@@ -1653,30 +1733,47 @@ void CGameWorld::Clear()
 {
 	InvalidateChildPrediction();
 	m_ResumeAllowed = false;
-	ClearEntities(nullptr);
+	ClearEntities(false);
 	// 清图时逐个摘链会临时取消唯一性。外部单独摘下的角色仍在索引中时保留慢路径。
 	m_CharacterIdsUnique = m_CharacterIds.empty();
 }
 
-void CGameWorld::ClearEntities(SPreparedCopy *pCopy)
+void CGameWorld::ClearEntities(bool KeepStorage)
 {
 	m_IndexedTypes.reset();
 	InvalidateCharacterQueries();
 	for(int Type = 0; Type < NUM_ENTTYPES; Type++)
 	{
-		// 只在本次提交内保留即将使用的同型空槽。普通实体不会进入复用链。
-		auto *pSlots = pCopy ? &pCopy->m_aSlots[Type] : nullptr;
-		while(CEntity *pEntity = m_aEntities[Type].m_pFirst)
+		auto &List = m_aEntities[Type];
+		if(!KeepStorage)
+			m_aFreeSlots[Type].Trim(0);
+		if(!List.m_pFirst)
+			continue;
+
+		// 世界替换已先解除世界级父子关系。纯内部实体且没有迭代器时，一次摘下整链；
+		// 仍按原顺序解除实体双向借用并完整析构。外部实体保留逐个摘链的观察语义。
+		if(KeepStorage && !m_pActiveIterator && List.m_ReusableCount == List.m_Count)
+		{
+			if(Type == ENTTYPE_DOOR)
+				InvalidateDoorOrder();
+			CEntity *pEntity = List.m_pFirst;
+			List = {};
+			while(pEntity)
+			{
+				CEntity *pNext = pEntity->m_pNextTypeEntity;
+				pEntity->m_pPrevTypeEntity = pEntity->m_pNextTypeEntity = nullptr;
+				QmCopyLinks::Unlink(*pEntity);
+				RetireEntity(pEntity, true);
+				pEntity = pNext;
+			}
+			continue;
+		}
+
+		while(CEntity *pEntity = List.m_pFirst)
 		{
 			RemoveEntity(pEntity);
-			if(pSlots && pSlots->m_Reuse && pEntity->m_pCopyStorage)
-			{
-				void *pStorage = pEntity->m_pCopyStorage;
-				// 非限定虚析构，角色解绑和门碰撞清理等派生类行为与 delete 完全相同。
-				pEntity->~CEntity();
-				pSlots->Add(pStorage);
-				--pSlots->m_Reuse;
-			}
+			if(KeepStorage && pEntity->m_pStorage)
+				RetireEntity(pEntity, true);
 			else
 				delete pEntity; // NOLINT(clang-analyzer-cplusplus.NewDelete)
 		}

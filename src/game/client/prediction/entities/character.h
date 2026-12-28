@@ -29,6 +29,8 @@ class CCharacter : public CEntity
 	friend class CGameWorld;
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_CHARACTER;
+
 	~CCharacter() override;
 
 	void PreTick() override;

@@ -25,7 +25,7 @@ CProjectile::CProjectile(
 	int SoundImpact,
 	int Layer,
 	int Number) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_PROJECTILE)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_Type = Type;
 	m_Pos = Pos;
@@ -166,7 +166,7 @@ void CProjectile::SetBouncing(int Value)
 }
 
 CProjectile::CProjectile(CGameWorld *pGameWorld, int Id, const CProjectileData *pProj) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_PROJECTILE)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_Pos = pProj->m_StartPos;
 	m_Direction = pProj->m_StartVel;

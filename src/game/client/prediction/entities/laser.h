@@ -13,6 +13,8 @@ class CLaser : public CEntity
 	friend class CGameWorld;
 
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_LASER;
+
 	CLaser(CGameWorld *pGameWorld, vec2 Pos, vec2 Direction, float StartEnergy, int Owner, int Type);
 
 	void Tick() override;

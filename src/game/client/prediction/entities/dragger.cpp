@@ -118,7 +118,7 @@ void CDragger::Tick()
 }
 
 CDragger::CDragger(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
-	CEntity(pGameWorld, CGameWorld::ENTTYPE_DRAGGER)
+	CEntity(pGameWorld, ENTITY_TYPE)
 {
 	m_Core = vec2(0.f, 0.f);
 	m_Id = Id;

@@ -10,6 +10,8 @@ class CPickupData;
 class CPickup : public CEntity
 {
 public:
+	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_PICKUP;
+
 	static const int ms_CollisionExtraSize = 6;
 
 	void Tick() override;

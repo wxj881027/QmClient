@@ -24,6 +24,7 @@ class CMapBugs;
 class CLaserData;
 class CPickup;
 class CPickupData;
+class CPracticeLight;
 class CPredictionRenderFrame;
 class CProjectile;
 class CProjectileData;
@@ -90,6 +91,11 @@ public:
 	void FreezeCharactersAlongLine(vec2 From, vec2 To, int SwitchNumber);
 	CCharacter *IntersectCharacter(vec2 Pos0, vec2 Pos1, float Radius, vec2 &NewPos, const CCharacter *pNotThis = nullptr, int CollideWith = -1, const CCharacter *pThisOnly = nullptr);
 	CEntity *IntersectEntity(vec2 Pos0, vec2 Pos1, float Radius, int Type, vec2 &NewPos, const CEntity *pNotThis = nullptr, int CollideWith = -1, const CEntity *pThisOnly = nullptr);
+	// 快照、练习和地图预览共享实体构造与所有权，插入顺序由对应实体决定。
+	void SpawnPickup(int Id, const CPickupData &Data);
+	void SpawnDragger(int Id, const CLaserData &Data);
+	void SpawnDoor(int Id, const CLaserData &Data, bool GeometryOnly);
+	CPracticeLight *SpawnLight(vec2 Position, float Rotation, int Length, int Layer, int Number);
 	void InsertEntity(CEntity *pEntity, bool Last = false);
 	void RemoveEntity(CEntity *pEntity);
 	void RemoveCharacter(CCharacter *pChar);
@@ -264,18 +270,39 @@ private:
 	void UnlinkLookup(CEntity *pEnt);
 	static size_t LookupSlot(int Id, int Type);
 
-	// 空闲槽只保存已完整析构的副本。每种实体按原分配大小单独复用。
+	friend class CEntity;
+	friend class CCharacter;
+	template<typename T, typename... TArgs>
+	T *NewEntity(TArgs &&...Args);
+	void RetireEntity(CEntity *pEntity, bool Replacing = false) noexcept;
+
+	// 空槽只保存已完整析构的实体，每个世界按具体类型独立持有。
 	struct SFreeSlot
 	{
 		SFreeSlot *m_pNext;
 	};
+
+	struct SSlots
+	{
+		SFreeSlot *m_pFirst = nullptr;
+		size_t m_Count = 0;
+
+		SSlots() = default;
+		SSlots(const SSlots &) = delete;
+		SSlots &operator=(const SSlots &) = delete;
+		~SSlots();
+		void Add(void *pStorage) noexcept;
+		void *Take() noexcept;
+		void Trim(size_t Limit) noexcept;
+	};
+	std::array<SSlots, NUM_ENTTYPES> m_aFreeSlots;
 
 	struct SEntityList
 	{
 		CEntity *m_pFirst = nullptr;
 		CEntity *m_pLast = nullptr;
 		size_t m_Count = 0;
-		size_t m_CopyCount = 0;
+		size_t m_ReusableCount = 0;
 		void Insert(CEntity *pEnt, bool Last) noexcept;
 		void Remove(CEntity *pEnt) noexcept;
 	};
@@ -290,10 +317,10 @@ private:
 	};
 	struct SPreparedCopy;
 	template<bool Prepare, typename T>
-	void TransferType(SPreparedCopy &Copy, const CGameWorld &From, int Type) noexcept(!Prepare);
+	void TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
 	template<bool Prepare>
 	void TransferEntities(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
-	void ClearEntities(SPreparedCopy *pCopy);
+	void ClearEntities(bool KeepStorage);
 	void RemoveEntities();
 	void InvalidateDoorOrder() noexcept;
 	void DetachEntityCopy(CEntity *pEnt);
@@ -308,7 +335,7 @@ private:
 	bool TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId = -1) noexcept;
 	void PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From);
 	void CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWorld *pParent) noexcept;
-	void ResetForReplacement(const CGameWorld &From, SPreparedCopy *pCopy) noexcept;
+	void ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept;
 
 	// 外推世界只借用常规世界作为起点，销毁记录仍属于最初的快照实体。
 	bool m_FastInputFork = false;

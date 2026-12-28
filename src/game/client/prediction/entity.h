@@ -9,6 +9,7 @@
 #include <base/vmath.h>
 
 #include <new>
+#include <utility>
 
 class CEntity
 {
@@ -27,8 +28,8 @@ private:
 	CEntity *m_pPrevTypeEntity;
 	CEntity *m_pNextTypeEntity;
 	CEntity *m_pNextLookup = nullptr;
-	// 仅由世界复制分配的实体可回收，栈上临时对象和普通实体不参与。
-	void *m_pCopyStorage = nullptr;
+	// 只有世界工厂与复制提交知道确切的分配类型，外部派生实体与栈上临时对象不参与。
+	void *m_pStorage = nullptr;
 
 protected:
 	CGameWorld *m_pGameWorld;
@@ -55,7 +56,13 @@ public:
 	float GetProximityRadius() const { return m_ProximityRadius; }
 	virtual bool CanCollide(int ClientId) { return true; }
 
-	virtual void Destroy() { delete this; }
+	virtual void Destroy()
+	{
+		if(m_pStorage)
+			m_pGameWorld->RetireEntity(this);
+		else
+			delete this;
+	}
 	virtual void PreTick() {}
 	virtual void Tick() {}
 	virtual void TickDeferred() {}
@@ -81,5 +88,39 @@ public:
 
 	CEntity() = delete;
 };
+
+// 构造普通实体时仍执行原有的整块清零。构造失败时基类析构先摘链，随后释放原始存储。
+template<typename T, typename... TArgs>
+T *CGameWorld::NewEntity(TArgs &&...Args)
+{
+	static_assert(sizeof(T) >= sizeof(SFreeSlot) && alignof(T) >= alignof(SFreeSlot));
+	static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
+	constexpr int Type = T::ENTITY_TYPE;
+	auto &Slots = m_aFreeSlots[Type];
+	void *pStorage;
+	if(Slots.m_pFirst)
+	{
+		pStorage = Slots.Take();
+		mem_zero(pStorage, sizeof(T));
+	}
+	else
+		pStorage = CEntity::operator new(sizeof(T));
+	T *pEntity;
+	try
+	{
+		pEntity = ::new (pStorage) T(this, std::forward<TArgs>(Args)...);
+	}
+	catch(...)
+	{
+		CEntity::operator delete(pStorage);
+		throw;
+	}
+	pEntity->m_pStorage = pStorage;
+	// 本地开火构造函数在计算弹道前已插入主链，快照构造则由调用方随后插入。
+	auto &List = m_aEntities[Type];
+	if(pEntity->m_pNextTypeEntity || pEntity->m_pPrevTypeEntity || List.m_pFirst == pEntity)
+		++List.m_ReusableCount;
+	return pEntity;
+}
 
 #endif
