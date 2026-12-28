@@ -5,7 +5,59 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <limits>
 #include <vector>
+
+TEST(QmGlyphRasterScratch, ReusesStorageWithoutAliasingFillOutlineOrNestedGlyphs)
+{
+	CQmGlyphRasterScratch Scratch;
+	uint8_t *pFirst = nullptr;
+	{
+		const CQmGlyphRasterScratch::CLease First(Scratch, 17 * 19);
+		ASSERT_TRUE(First);
+		pFirst = First.Fill();
+		EXPECT_GE(First.Outline() - First.Fill(), 17 * 19);
+		First.Fill()[17 * 19 - 1] = 92;
+		First.Outline()[0] = 153;
+		{
+			const CQmGlyphRasterScratch::CLease Nested(Scratch, 15);
+			ASSERT_TRUE(Nested);
+			EXPECT_NE(Nested.Fill(), First.Fill());
+			Nested.Fill()[14] = 201;
+			Nested.Outline()[0] = 31;
+		}
+		EXPECT_EQ(First.Fill()[17 * 19 - 1], 92);
+		EXPECT_EQ(First.Outline()[0], 153);
+	}
+	const CQmGlyphRasterScratch::CLease Reused(Scratch, 64);
+	ASSERT_TRUE(Reused);
+	EXPECT_EQ(Reused.Fill(), pFirst);
+}
+
+TEST(QmGlyphRasterScratch, OversizedOrInvalidRequestsLeaveReusableStorageIntact)
+{
+	CQmGlyphRasterScratch Scratch;
+	uint8_t *pFirst = nullptr;
+	{
+		const CQmGlyphRasterScratch::CLease First(Scratch, 256);
+		ASSERT_TRUE(First);
+		pFirst = First.Fill();
+	}
+	{
+		const CQmGlyphRasterScratch::CLease Large(Scratch, CQmGlyphRasterScratch::MAX_RETAINED_PIXELS + 1);
+		ASSERT_TRUE(Large);
+		Large.Outline()[CQmGlyphRasterScratch::MAX_RETAINED_PIXELS] = 42;
+	}
+	const CQmGlyphRasterScratch::CLease Overflow(Scratch, std::numeric_limits<size_t>::max());
+	EXPECT_FALSE(Overflow);
+	EXPECT_EQ(Overflow.Fill(), nullptr);
+	EXPECT_EQ(Overflow.Outline(), nullptr);
+	const CQmGlyphRasterScratch::CLease Empty(Scratch, 0);
+	EXPECT_FALSE(Empty);
+	const CQmGlyphRasterScratch::CLease Reused(Scratch, 256);
+	ASSERT_TRUE(Reused);
+	EXPECT_EQ(Reused.Fill(), pFirst);
+}
 
 TEST(QmGlyphOutline, IntegerRadiiRetainExistingCoverage)
 {
@@ -19,6 +71,30 @@ TEST(QmGlyphOutline, IntegerRadiiRetainExistingCoverage)
 		QmGrowGlyphOutlineContinuous(Input.data(), Continuous.data(), 11, 11, Radius);
 		EXPECT_EQ(Continuous, Legacy) << Radius;
 	}
+}
+
+TEST(QmGlyphOutline, KernelPreservesByteCoverageInAllQuadrants)
+{
+	std::array<unsigned char, 25> Input{}, Output{};
+	Input[12] = 255;
+	QmGrowGlyphOutline(Input.data(), Output.data(), 5, 5, 2);
+	const std::array<unsigned char, 25> Integer = {
+		43, 194, 255, 194, 43,
+		194, 255, 255, 255, 194,
+		255, 255, 255, 255, 255,
+		194, 255, 255, 255, 194,
+		43, 194, 255, 194, 43};
+	EXPECT_EQ(Output, Integer);
+
+	Input[12] = 200;
+	QmGrowGlyphOutlineContinuous(Input.data(), Output.data(), 5, 5, 1.5f);
+	const std::array<unsigned char, 25> Fractional = {
+		0, 52, 100, 52, 0,
+		52, 200, 200, 200, 52,
+		100, 200, 200, 200, 100,
+		52, 200, 200, 200, 52,
+		0, 52, 100, 52, 0};
+	EXPECT_EQ(Output, Fractional);
 }
 
 TEST(QmGlyphOutline, FractionalRadiusChangesCoverageGraduallyAndPreservesFill)

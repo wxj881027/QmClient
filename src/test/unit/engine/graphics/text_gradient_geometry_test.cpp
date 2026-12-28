@@ -114,3 +114,88 @@ TEST(TextGradientGeometry, AnimatedFillSamplesEachSharedGridPointOnlyOnce)
 	EXPECT_EQ(Cells, 16);
 	EXPECT_EQ(Calls, 25);
 }
+
+TEST(TextGradientGeometry, LiftAndBaseColorDoNotAffectSamplingOrAtlasCoordinates)
+{
+	STextCharQuad Glyph;
+	Glyph.m_aVertices[3].m_X = 0.0f;
+	Glyph.m_aVertices[3].m_Y = 0.0f;
+	Glyph.m_aVertices[3].m_U = 51.25f;
+	Glyph.m_aVertices[3].m_V = 89.75f;
+	Glyph.m_aVertices[1].m_X = 16.0f;
+	Glyph.m_aVertices[1].m_Y = 8.0f;
+	Glyph.m_aVertices[1].m_U = 59.25f;
+	Glyph.m_aVertices[1].m_V = 97.75f;
+
+	const float Alpha = 0.5f;
+	std::vector<STextCharQuad> vQuads;
+	AppendTextGradientQuads(Glyph, SamplePosition, &Alpha, 2, 2, GL_SColor(131, 237, 255, 119), 1.25f, true,
+		[&]() -> STextCharQuad & { return vQuads.emplace_back(); });
+	ASSERT_EQ(vQuads.size(), 4u);
+	const auto &BottomRight = vQuads[0].m_aVertices[1];
+	EXPECT_FLOAT_EQ(BottomRight.m_X, 8.0f);
+	EXPECT_FLOAT_EQ(BottomRight.m_Y, 2.75f);
+	EXPECT_FLOAT_EQ(BottomRight.m_U, 55.25f);
+	EXPECT_FLOAT_EQ(BottomRight.m_V, 93.75f);
+	EXPECT_EQ(BottomRight.m_Color.r, 65);
+	EXPECT_EQ(BottomRight.m_Color.g, 118);
+	EXPECT_EQ(BottomRight.m_Color.a, 59);
+	EXPECT_EQ(vQuads[0].m_aVertices[0].m_Color.r, 0);
+	EXPECT_EQ(vQuads[0].m_aVertices[2].m_Color.g, 0);
+	EXPECT_EQ(vQuads[1].m_aVertices[1].m_Color.r, 131);
+	EXPECT_EQ(vQuads[2].m_aVertices[0].m_Color.g, 237);
+	EXPECT_EQ(vQuads[3].m_aVertices[3].m_Color, BottomRight.m_Color);
+}
+
+TEST(TextGradientGeometry, OnlyExplicitMaskingDropsFullyTransparentCellsBeforeQuantization)
+{
+	STextCharQuad Glyph{};
+	for(auto &Vertex : Glyph.m_aVertices)
+		Vertex.m_X = Vertex.m_Y = Vertex.m_U = Vertex.m_V = 0.0f;
+	int Count = 0;
+	STextCharQuad Quad;
+	const auto Append = [&]() -> STextCharQuad & {
+		++Count;
+		return Quad;
+	};
+	const GL_SColor White(255, 255, 255, 255);
+	float Alpha = 0.0f;
+	AppendTextGradientQuads(Glyph, SamplePosition, &Alpha, 1, 1, White, 0.0f, true, Append);
+	EXPECT_EQ(Count, 0);
+	AppendTextGradientQuads(Glyph, SamplePosition, &Alpha, 1, 1, White, 0.0f, false, Append);
+	EXPECT_EQ(Count, 1);
+	Alpha = 0.0001f;
+	AppendTextGradientQuads(Glyph, SamplePosition, &Alpha, 1, 1, White, 0.0f, true, Append);
+	EXPECT_EQ(Count, 2);
+	EXPECT_EQ(Quad.m_aVertices[0].m_Color.a, 0);
+}
+
+TEST(TextGradientGeometry, EffectBatchesKeepDrawOrderAcrossBoundariesAndReuseWorkingStorage)
+{
+	std::vector<STextCharQuad> vScratch;
+	size_t Count = 0;
+	std::vector<size_t> vSizes;
+	auto Batch = CTextEffectBatch(vScratch, [&](std::span<STextCharQuad> Quads) {
+		vSizes.push_back(Quads.size());
+		for(const auto &Quad : Quads)
+		{
+			EXPECT_EQ(Quad.m_aVertices[0].m_X, static_cast<float>(Count));
+			++Count;
+		}
+	});
+	constexpr size_t Limit = decltype(Batch)::MAX_QUADS;
+	Batch.Flush();
+	EXPECT_TRUE(vSizes.empty());
+	for(size_t i = 0; i < 2 * Limit + 3; ++i)
+		Batch.Append().m_aVertices[0].m_X = static_cast<float>(i);
+	Batch.Flush();
+	Batch.Flush();
+	EXPECT_EQ(vSizes, (std::vector<size_t>{Limit, Limit, 3}));
+	EXPECT_EQ(Count, 2 * Limit + 3);
+	EXPECT_TRUE(vScratch.empty());
+	const size_t Capacity = vScratch.capacity();
+	Batch.Append().m_aVertices[0].m_X = static_cast<float>(Count);
+	Batch.Flush();
+	EXPECT_EQ(Count, 2 * Limit + 4);
+	EXPECT_EQ(vScratch.capacity(), Capacity);
+}

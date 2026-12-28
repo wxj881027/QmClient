@@ -445,6 +445,7 @@ private:
 	// Keep the full texture data, because OpenGL doesn't provide texture copying
 	std::unique_ptr<uint8_t[]> m_apTextureData[NUM_FONT_TEXTURES];
 	CGlyphAtlas<> m_TextureAtlas;
+	CQmGlyphRasterScratch m_GlyphRasterScratch;
 	CQmGlyphRenderRetry m_GlyphRenderRetry;
 	std::unordered_map<std::tuple<FT_Face, int, int, bool>, SGlyph, SGlyphKeyHash, SGlyphKeyEquals> m_Glyphs;
 	// QmClient: 近期字形命中的直接索引。字形表在热路径上被按 (face, chr, size) 反复查询，
@@ -1145,23 +1146,22 @@ private:
 		if(Width > 0 && Height > 0)
 		{
 			// prepare glyph data
-			const size_t GlyphDataSize = (size_t)Width * Height * sizeof(uint8_t);
-			std::unique_ptr<uint8_t, decltype(&free)> pGlyphDataFill(static_cast<uint8_t *>(malloc(GlyphDataSize)), free);
-			std::unique_ptr<uint8_t, decltype(&free)> pGlyphDataOutline(static_cast<uint8_t *>(malloc(GlyphDataSize)), free);
-			if(pGlyphDataFill == nullptr || pGlyphDataOutline == nullptr)
+			const size_t GlyphDataSize = static_cast<size_t>(Width) * Height;
+			const CQmGlyphRasterScratch::CLease Raster(m_GlyphRasterScratch, GlyphDataSize);
+			if(!Raster)
 			{
 				log_debug("textrender", "Failed to allocate glyph data. Chr=%d GlyphIndex=%u", Glyph.m_Chr, Glyph.m_GlyphIndex);
 				return EQmGlyphRenderResult::RETRY;
 			}
-			mem_zero(pGlyphDataFill.get(), GlyphDataSize);
+			mem_zero(Raster.Fill(), GlyphDataSize);
 			for(unsigned py = 0; py < pBitmap->rows; ++py)
 			{
-				mem_copy(pGlyphDataFill.get() + (py + y) * Width + x, &pBitmap->buffer[py * pBitmap->width], pBitmap->width);
+				mem_copy(Raster.Fill() + (py + y) * Width + x, &pBitmap->buffer[py * pBitmap->width], pBitmap->width);
 			}
 			if(Glyph.m_Nameplate)
-				QmGrowGlyphOutlineContinuous(pGlyphDataFill.get(), pGlyphDataOutline.get(), Width, Height, OutlineRadius);
+				QmGrowGlyphOutlineContinuous(Raster.Fill(), Raster.Outline(), Width, Height, OutlineRadius);
 			else
-				QmGrowGlyphOutline(pGlyphDataFill.get(), pGlyphDataOutline.get(), Width, Height, OutlineThickness);
+				QmGrowGlyphOutline(Raster.Fill(), Raster.Outline(), Width, Height, OutlineThickness);
 
 			const int OffsetX = Glyph.m_Nameplate ? Glyph.m_Face->glyph->bitmap_left - x : (Glyph.m_Face->glyph->metrics.horiBearingX >> 6);
 			const int OffsetY = Glyph.m_Nameplate ? Glyph.m_Face->glyph->bitmap_top - static_cast<int>(RealHeight) - y : -((Glyph.m_Face->glyph->metrics.height >> 6) - (Glyph.m_Face->glyph->metrics.horiBearingY >> 6));
@@ -1169,7 +1169,7 @@ private:
 			const float LayoutWidth = Glyph.m_Face->glyph->metrics.width / 64.0f;
 			const float LayoutBearingX = Glyph.m_Face->glyph->metrics.horiBearingX / 64.0f;
 			const EQmGlyphRenderResult Result = CommitRasterizedGlyph(Glyph, Width, Height, RealWidth, RealHeight,
-				OffsetX, OffsetY, AdvanceX, LayoutWidth, LayoutBearingX, pGlyphDataFill.get(), pGlyphDataOutline.get());
+				OffsetX, OffsetY, AdvanceX, LayoutWidth, LayoutBearingX, Raster.Fill(), Raster.Outline());
 			if(Result == EQmGlyphRenderResult::SUCCESS && QmPerfEnabled())
 			{
 				m_QmPerfGlyphRasterizeMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - RasterizeStart).count();
@@ -2446,31 +2446,25 @@ public:
 					m_QmPendingGlyphTasks.erase(Pending);
 				continue;
 			}
-			std::vector<uint8_t> vFill;
-			std::vector<uint8_t> vOutline;
-			try
-			{
-				vFill.resize(static_cast<size_t>(Geometry.m_Width) * Geometry.m_Height);
-				vOutline.resize(vFill.size());
-			}
-			catch(const std::bad_alloc &)
+			const CQmGlyphRasterScratch::CLease Raster(m_GlyphRasterScratch, static_cast<size_t>(Geometry.m_Width) * Geometry.m_Height);
+			if(!Raster)
 			{
 				QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
 				continue;
 			}
 			if(!QmDownsampleGpuGlyphCoverage(m_QmGpuBatch.m_Image.m_pData, m_QmGpuBatch.m_Image.m_Width, m_QmGpuBatch.m_Image.m_Height,
 				   Placement.m_X, Placement.m_Y, Geometry.m_Width, Geometry.m_Height, QM_GPU_SUPERSAMPLE,
-				   Geometry.m_FillRule, vFill.data()))
+				   Geometry.m_FillRule, Raster.Fill()))
 			{
 				QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
 				continue;
 			}
 			const int OutlineThickness = static_cast<int>(std::ceil(static_cast<float>(QmAdjustOutlineThicknessToFontSize(1, Glyph.m_FontSize))));
-			QmGrowGlyphOutline(vFill.data(), vOutline.data(), Geometry.m_Width, Geometry.m_Height, OutlineThickness);
+			QmGrowGlyphOutline(Raster.Fill(), Raster.Outline(), Geometry.m_Width, Geometry.m_Height, OutlineThickness);
 			const EQmGlyphRenderResult Result = CommitRasterizedGlyph(Glyph,
 				Geometry.m_Width, Geometry.m_Height, Geometry.m_CharWidth, Geometry.m_CharHeight,
 				Geometry.m_OffsetX, Geometry.m_OffsetY, Geometry.m_AdvanceX,
-				Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, vFill.data(), vOutline.data(), false);
+				Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, Raster.Fill(), Raster.Outline(), false);
 			Glyph.m_State = Result == EQmGlyphRenderResult::SUCCESS     ? SGlyph::EState::RENDERED :
 					Result == EQmGlyphRenderResult::UNSUPPORTED ? SGlyph::EState::ERROR :
 										      SGlyph::EState::RETRY;
@@ -3318,7 +3312,8 @@ class CTextRender : public IEngineTextRender
 	{
 		STextContainerIndex m_Container;
 		std::string m_Text;
-		CTextCursor m_Input, m_Output;
+		CTextCursor m_Input;
+		STextDrawCursorResult m_Output{};
 		FT_Face m_PreviewFace = nullptr;
 		vec2 m_PixelScale{};
 		vec2 m_PixelOrigin{};
@@ -3354,18 +3349,7 @@ class CTextRender : public IEngineTextRender
 		SMeasureKey m_Key{};
 		std::array<char, MAX_BYTES> m_aText;
 		size_t m_Length = 0;
-		vec2 m_End{};
-		float m_LongestLineWidth;
-		float m_AlignedFontSize;
-		float m_AlignedLineSpacing;
-		float m_MaxCharacterHeight;
-		float m_VisualLeft, m_VisualRight, m_VisualTop, m_VisualBottom;
-		int m_LineCount;
-		int m_CharCount;
-		int m_GlyphCount;
-		int m_Flags;
-		bool m_HasVisualBoundingBox;
-		bool m_Truncated;
+		STextLayoutCursorResult m_Layout{};
 		SGlyphMetricDependencies m_Dependencies;
 
 		void Store(const SMeasureKey &Key, std::string_view Text, const CTextCursor &Cursor)
@@ -3373,44 +3357,12 @@ class CTextRender : public IEngineTextRender
 			m_Length = Text.size();
 			mem_copy(m_aText.data(), Text.data(), m_Length);
 			m_Key = Key;
-			m_End = {Cursor.m_X, Cursor.m_Y};
-			m_LongestLineWidth = Cursor.m_LongestLineWidth;
-			m_AlignedFontSize = Cursor.m_AlignedFontSize;
-			m_AlignedLineSpacing = Cursor.m_AlignedLineSpacing;
-			m_MaxCharacterHeight = Cursor.m_MaxCharacterHeight;
-			m_VisualLeft = Cursor.m_VisualLeft;
-			m_VisualRight = Cursor.m_VisualRight;
-			m_VisualTop = Cursor.m_VisualTop;
-			m_VisualBottom = Cursor.m_VisualBottom;
-			m_LineCount = Cursor.m_LineCount;
-			m_CharCount = Cursor.m_CharCount;
-			m_GlyphCount = Cursor.m_GlyphCount;
-			m_Flags = Cursor.m_Flags;
-			m_HasVisualBoundingBox = Cursor.m_HasVisualBoundingBox;
-			m_Truncated = Cursor.m_Truncated;
+			m_Layout.Store(Cursor);
 		}
 
 		void Apply(CTextCursor &Cursor) const
 		{
-			Cursor.m_X = m_End.x;
-			Cursor.m_Y = m_End.y;
-			Cursor.m_LongestLineWidth = m_LongestLineWidth;
-			Cursor.m_AlignedFontSize = m_AlignedFontSize;
-			Cursor.m_AlignedLineSpacing = m_AlignedLineSpacing;
-			Cursor.m_MaxCharacterHeight = m_MaxCharacterHeight;
-			if(m_HasVisualBoundingBox)
-			{
-				Cursor.m_HasVisualBoundingBox = true;
-				Cursor.m_VisualLeft = m_VisualLeft;
-				Cursor.m_VisualRight = m_VisualRight;
-				Cursor.m_VisualTop = m_VisualTop;
-				Cursor.m_VisualBottom = m_VisualBottom;
-			}
-			Cursor.m_LineCount = m_LineCount;
-			Cursor.m_CharCount = m_CharCount;
-			Cursor.m_GlyphCount = m_GlyphCount;
-			Cursor.m_Flags = m_Flags;
-			Cursor.m_Truncated = m_Truncated;
+			m_Layout.Apply(Cursor);
 			Cursor.m_vSelectionQuads.clear();
 			Cursor.m_SelectionStart = Cursor.m_SelectionEnd = -1;
 		}
@@ -3489,13 +3441,22 @@ class CTextRender : public IEngineTextRender
 			Graphics()->IncludeHudBounds(Bounds.m_Min, Bounds.m_Max);
 	}
 
-	void DrawTextEffectQuads(const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y, bool OutlineTexture = false)
+	auto BeginTextEffect(const STextContainer &TextContainer, ColorRGBA Tint, float X, float Y, bool OutlineTexture = false)
 	{
-		if(m_vTextEffectQuads.empty())
-			return;
+		auto Batch = CTextEffectBatch(m_vTextEffectQuads, [this, &TextContainer, Tint, X, Y, OutlineTexture, Ready = std::optional<bool>()](std::span<STextCharQuad> Quads) mutable {
+			// 空光带和全透明填充不触发上传，上传失败时丢弃此次效果的所有批次。
+			if(!Ready.has_value())
+				Ready = m_pGlyphMap->FlushPendingGlyphUploads();
+			if(*Ready)
+				DrawTextEffectQuads(Quads, TextContainer, Tint, X, Y, OutlineTexture);
+		});
+		constexpr size_t MaxUploadBytes = GRAPHICS_VERTEX_CAPACITY * std::max(sizeof(GL_SVertexTex3DStream), sizeof(GL_SVertexTex3D));
+		static_assert(decltype(Batch)::MAX_QUADS * sizeof(STextCharQuad) <= MaxUploadBytes);
+		return Batch;
+	}
 
-		if(!m_pGlyphMap->FlushPendingGlyphUploads())
-			return;
+	void DrawTextEffectQuads(std::span<STextCharQuad> Quads, const STextContainer &TextContainer, const ColorRGBA &Tint, float X, float Y, bool OutlineTexture)
+	{
 		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 		const vec2 Offset = AlignTextContainerOffset(TextContainer, vec2(X, Y), {ScreenX0, ScreenY0}, ScreenX1 - ScreenX0, ScreenY1 - ScreenY0);
@@ -3504,40 +3465,30 @@ class CTextRender : public IEngineTextRender
 		if(Graphics()->IsTextBufferingEnabled())
 		{
 			if(Graphics()->MeasuringHud() && Tint.a > 0.0f)
-				IncludeHudText(m_vTextEffectQuads);
+				IncludeHudText(Quads);
 			if(Graphics()->SupportsTextStream())
 			{
 				Graphics()->TextureClear();
-				if(Graphics()->RenderTextStream(m_vTextEffectQuads, m_pGlyphMap->TextureDimension(),
+				if(Graphics()->RenderTextStream(Quads, m_pGlyphMap->TextureDimension(),
 					   m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL),
 					   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Tint, ColorRGBA(0.f, 0.f, 0.f, 0.f)))
 					return;
 			}
-			constexpr size_t MaxUploadBytes = GRAPHICS_VERTEX_CAPACITY * std::max(sizeof(GL_SVertexTex3DStream), sizeof(GL_SVertexTex3D));
-			constexpr size_t MaxQuadsPerUpload = MaxUploadBytes / sizeof(STextCharQuad);
 			const int Flags = IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT;
-			// 每批遵守一次性缓冲的字节上限，提交绘制后再复用缓冲。
-			for(size_t BatchStart = 0; BatchStart < m_vTextEffectQuads.size();)
+			if(m_TextEffectBufferObject == -1)
+				m_TextEffectBufferObject = Graphics()->CreateBufferObject(Quads.size_bytes(), Quads.data(), Flags);
+			else
+				Graphics()->RecreateBufferObject(m_TextEffectBufferObject, Quads.size_bytes(), Quads.data(), Flags);
+			if(m_TextEffectBufferContainer == -1)
 			{
-				const size_t BatchQuads = std::min(MaxQuadsPerUpload, m_vTextEffectQuads.size() - BatchStart);
-				const size_t DataSize = BatchQuads * sizeof(STextCharQuad);
-				STextCharQuad *pQuads = m_vTextEffectQuads.data() + BatchStart;
-				if(m_TextEffectBufferObject == -1)
-					m_TextEffectBufferObject = Graphics()->CreateBufferObject(DataSize, pQuads, Flags);
-				else
-					Graphics()->RecreateBufferObject(m_TextEffectBufferObject, DataSize, pQuads, Flags);
-				if(m_TextEffectBufferContainer == -1)
-				{
-					m_DefaultTextContainerInfo.m_VertBufferBindingIndex = m_TextEffectBufferObject;
-					m_TextEffectBufferContainer = Graphics()->CreateBufferContainer(&m_DefaultTextContainerInfo);
-				}
-				Graphics()->IndicesNumRequiredNotify(static_cast<unsigned int>(BatchQuads) * 6);
-				Graphics()->TextureClear();
-				Graphics()->RenderText(m_TextEffectBufferContainer, static_cast<int>(BatchQuads), m_pGlyphMap->TextureDimension(),
-					m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE),
-					Tint, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f));
-				BatchStart += BatchQuads;
+				m_DefaultTextContainerInfo.m_VertBufferBindingIndex = m_TextEffectBufferObject;
+				m_TextEffectBufferContainer = Graphics()->CreateBufferContainer(&m_DefaultTextContainerInfo);
 			}
+			Graphics()->IndicesNumRequiredNotify(static_cast<unsigned int>(Quads.size()) * 6);
+			Graphics()->TextureClear();
+			Graphics()->RenderText(m_TextEffectBufferContainer, static_cast<int>(Quads.size()), m_pGlyphMap->TextureDimension(),
+				m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE),
+				Tint, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f));
 		}
 		else
 		{
@@ -3545,7 +3496,7 @@ class CTextRender : public IEngineTextRender
 			Graphics()->FlushVertices();
 			Graphics()->TextureSet(m_pGlyphMap->Texture(OutlineTexture ? CGlyphMap::FONT_TEXTURE_OUTLINE : CGlyphMap::FONT_TEXTURE_FILL));
 			Graphics()->QuadsBegin();
-			for(const auto &Quad : m_vTextEffectQuads)
+			for(const auto &Quad : Quads)
 			{
 				const auto &aVertices = Quad.m_aVertices;
 				// Freeform 接口的后两个角与文字网格顺序相反。
@@ -5579,7 +5530,7 @@ public:
 
 	// 折行只读取最终横坐标、可用字形数和已读取的 UTF-8 字节数。整词探测禁用换行，
 	// 超宽时按原始行宽再走一次截断探测，保留第一个越界字符的字节数供调用方回退。
-	void MeasureWord(CTextCursor &Cursor, const char *pText, int Length, const SLayoutViewport &View, int ActualSize)
+	void MeasureWord(CTextCursor &Cursor, CTextWordBuffer<SGlyph> &Word, const char *pText, int Length, const SLayoutViewport &View, int ActualSize, bool ReuseGlyphs)
 	{
 		const bool MeasurePerf = QmPerfEnabled();
 		const auto Start = MeasurePerf ? time_get_nanoseconds() : 0ns;
@@ -5591,16 +5542,17 @@ public:
 		const SGlyph *pPrevious = nullptr;
 		const char *pCurrent = pText;
 		const char *pEnd = pText + Length;
-		while(pCurrent < pEnd)
+		for(size_t Index = 0; pCurrent < pEnd; ++Index)
 		{
-			const char *pBegin = pCurrent;
-			int Character = QmTextLayoutDecodeCharacter(pCurrent, pEnd);
-			Cursor.m_CharCount += static_cast<int>(pCurrent - pBegin);
-			if(Character == '\n')
-				Character = ' ';
-			const SGlyph *pGlyph = m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, false);
+			const auto Token = Word.Next(Index, pCurrent, pEnd);
+			Cursor.m_CharCount += Token.m_Bytes;
+			const int Character = Token.m_Character == '\n' ? ' ' : Token.m_Character;
+			const SGlyph *pGlyph = Token.m_pGlyph ? Token.m_pGlyph : m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, false);
 			if(!pGlyph)
 				continue;
+			// 冷字形仍需登记测量依赖和执行光栅化；替代字符不能绕过缺字重试。
+			if(ReuseGlyphs && !Token.m_pGlyph && pGlyph->m_State == SGlyph::EState::RENDERED && pGlyph->m_Chr == Character)
+				Word.RememberGlyph(Index, pGlyph);
 			const auto Placement = PlaceGlyph(*pGlyph, pPrevious, Flags, Size, Cursor.m_GlyphCount == 0, pCurrent == pEnd && Character != ' ');
 			if(Cursor.m_LineWidth > 0.0f && (Cursor.m_X + Placement.m_Kerning) + Placement.m_Advance - Cursor.m_StartX > Cursor.m_LineWidth)
 				break;
@@ -5726,7 +5678,7 @@ public:
 				pEntry->m_PixelScale == Scale && pEntry->m_PixelOrigin == Origin && pEntry->m_Flags == Flags && pEntry->m_Preset == m_FontPreset && pEntry->m_PreviewFace == m_pGlyphMap->PreviewFace() &&
 				pEntry->m_Fill == m_Color && pEntry->m_Text == Text && pEntry->m_Input == *pCursor)
 			{
-				*pCursor = pEntry->m_Output;
+				pEntry->m_Output.Apply(*pCursor);
 				pEntry.swap(Bucket.front());
 				return &Bucket.front()->m_Container;
 			}
@@ -5748,9 +5700,8 @@ public:
 			pEntry->m_PixelOrigin = Origin;
 			pEntry->m_Input = *pCursor;
 			m_RenderFlags = Flags;
-			CreateTextContainerImpl(pEntry->m_Container, pCursor, Text, true);
+			CreateTextContainerImpl(pEntry->m_Container, pCursor, Text, View, &pEntry->m_Output);
 			m_RenderFlags = PreviousFlags;
-			pEntry->m_Output = *pCursor;
 		}
 		catch(...)
 		{
@@ -5811,10 +5762,10 @@ public:
 
 	bool CreateTextContainer(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) override
 	{
-		return CreateTextContainerImpl(TextContainerIndex, pCursor, LayoutText(pText, Length), false);
+		return CreateTextContainerImpl(TextContainerIndex, pCursor, LayoutText(pText, Length), LayoutViewport(), nullptr);
 	}
 
-	bool CreateTextContainerImpl(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, std::string_view Text, bool CacheCandidate)
+	bool CreateTextContainerImpl(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, std::string_view Text, const SLayoutViewport &View, STextDrawCursorResult *pCacheOutput)
 	{
 		dbg_assert(!TextContainerIndex.Valid(), "Text container index was not cleared.");
 		// 调用方只检查 Valid() 时，也要归还图集失效留下的旧槽位。
@@ -5836,7 +5787,7 @@ public:
 
 		STextContainer &TextContainer = GetTextContainer(TextContainerIndex);
 		const auto LayoutStart = PerfEnabled ? time_get_nanoseconds() : 0ns;
-		AppendTextContainerImpl(TextContainer, pCursor, Text, LayoutViewport(), ELayoutMode::CREATE);
+		AppendTextContainerImpl(TextContainer, pCursor, Text, View, ELayoutMode::CREATE, pCacheOutput);
 		if(PerfEnabled)
 		{
 			++m_QmPerfLayoutCalls;
@@ -5846,8 +5797,6 @@ public:
 		}
 
 		const bool IsRendered = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
-		if(pCursor->m_TrackGlyphPositions)
-			m_vTextEffectQuads.reserve(20 * TextContainer.m_vGlyphPositions.size());
 
 		if(TextContainer.m_StringInfo.m_vCharacterQuads.empty() && TextContainer.m_StringInfo.m_SelectionQuadContainerIndex == -1 && IsRendered)
 		{
@@ -5864,7 +5813,7 @@ public:
 			{
 				// 首次见到的滚动标签可能下一帧就移出缓存。只推迟首次上传，
 				// 流式提交失败或再次绘制时仍按持久资源分配，不能跨帧持有临时缓冲。
-				TextContainer.m_StreamFirstDraw = CacheCandidate && Graphics()->SupportsTextStream();
+				TextContainer.m_StreamFirstDraw = pCacheOutput != nullptr && Graphics()->SupportsTextStream();
 				if((TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_NO_AUTOMATIC_QUAD_UPLOAD) == 0 &&
 					!TextContainer.m_StreamFirstDraw && !(TextContainer.m_SingleTimeUse && Graphics()->SupportsTextStream()))
 				{
@@ -5888,7 +5837,7 @@ public:
 		AppendTextContainerImpl(GetTextContainer(TextContainerIndex), pCursor, LayoutText(pText, Length), LayoutViewport(), ELayoutMode::APPEND);
 	}
 
-	void AppendTextContainerImpl(STextContainer &TextContainer, CTextCursor *pCursor, std::string_view Text, const SLayoutViewport &View, ELayoutMode Mode)
+	void AppendTextContainerImpl(STextContainer &TextContainer, CTextCursor *pCursor, std::string_view Text, const SLayoutViewport &View, ELayoutMode Mode, STextDrawCursorResult *pCacheOutput = nullptr)
 	{
 		const char *pText = Text.data();
 		const int Length = static_cast<int>(Text.size());
@@ -6144,31 +6093,42 @@ public:
 		SGlyphRunAccess Run;
 		if(Mode != ELayoutMode::APPEND)
 			Run.Begin(*this, *pCursor, Text, RenderFlags, ActualSize, IsRendered);
+		const bool Wrap = pCursor->m_LineWidth > 0.0f && !(pCursor->m_Flags & (TEXTFLAG_STOP_AT_END | TEXTFLAG_ELLIPSIS_AT_END));
+		// 追加时容器与当前字体标志可能不同，采样回调也可能重入文字系统。
+		const bool ReuseWordGlyphs = Mode != ELayoutMode::APPEND && !pCursor->m_pfnColorSampler;
+		CTextWordBuffer<SGlyph> Word;
+		std::optional<CTextCursor> WordCursor;
+		if(Wrap)
+			WordCursor.emplace(QmTextWordMeasureCursor(*pCursor, DrawX, DrawY));
 		while(pCurrent < pEnd)
 		{
 			bool NewLine = false;
 			const char *pBatchEnd = pEnd;
-			if(pCursor->m_LineWidth > 0.0f && !(pCursor->m_Flags & TEXTFLAG_STOP_AT_END) && !(pCursor->m_Flags & TEXTFLAG_ELLIPSIS_AT_END))
+			if(Wrap)
 			{
-				int Wlen = QmTextWordLength(pCurrent, pEnd);
-				CTextCursor Compare = QmTextWordMeasureCursor(*pCursor, DrawX, DrawY);
-				Compare.m_LineWidth = -1.0f;
-				MeasureWord(Compare, pCurrent, Wlen, View, ActualSize);
+				int Wlen = Word.Begin(pCurrent, pEnd);
+				auto &Probe = *WordCursor;
+				Probe.m_X = DrawX;
+				Probe.m_GlyphCount = pCursor->m_GlyphCount;
+				Probe.m_CharCount = pCursor->m_CharCount;
+				Probe.m_LineWidth = -1.0f;
+				MeasureWord(Probe, Word, pCurrent, Wlen, View, ActualSize, ReuseWordGlyphs);
 
-				if(Compare.m_X - DrawX > pCursor->m_LineWidth)
+				if(Probe.m_X - DrawX > pCursor->m_LineWidth)
 				{
 					// word can't be fitted in one line, cut it
-					CTextCursor Cutter = QmTextWordMeasureCursor(*pCursor, DrawX, DrawY);
-					Cutter.m_GlyphCount = 0;
-					Cutter.m_CharCount = 0;
-					MeasureWord(Cutter, pCurrent, Wlen, View, ActualSize);
-					Wlen = str_utf8_rewind(pCurrent, Cutter.m_CharCount); // rewind once to skip the last character that did not fit
+					Probe.m_X = DrawX;
+					Probe.m_GlyphCount = 0;
+					Probe.m_CharCount = 0;
+					Probe.m_LineWidth = pCursor->m_LineWidth;
+					MeasureWord(Probe, Word, pCurrent, Wlen, View, ActualSize, ReuseWordGlyphs);
+					Wlen = str_utf8_rewind(pCurrent, Probe.m_CharCount); // rewind once to skip the last character that did not fit
 					NewLine = true;
 
-					if(Cutter.m_GlyphCount <= 3 && !GotNewLineLast) // if we can't place 3 chars of the word on this line, take the next
+					if(Probe.m_GlyphCount <= 3 && !GotNewLineLast) // if we can't place 3 chars of the word on this line, take the next
 						Wlen = 0;
 				}
-				else if(Compare.m_X - pCursor->m_StartX > pCursor->m_LineWidth && !GotNewLineLast)
+				else if(Probe.m_X - pCursor->m_StartX > pCursor->m_LineWidth && !GotNewLineLast)
 				{
 					NewLine = true;
 					Wlen = 0;
@@ -6177,8 +6137,7 @@ public:
 				pBatchEnd = pCurrent + Wlen;
 			}
 
-			const char *pTmp = pCurrent;
-			int NextCharacter = Run.m_pNext ? 0 : QmTextLayoutDecodeCharacter(pTmp, pEnd);
+			size_t WordIndex = 0;
 			bool EllipsisPending = false;
 
 			while(pCurrent < pBatchEnd || EllipsisPending)
@@ -6187,7 +6146,8 @@ public:
 				ByteOffset = PrevCharCount;
 				const bool IsEllipsis = std::exchange(EllipsisPending, false);
 				const auto *pSaved = Run.m_pNext ? Run.m_pNext++ : nullptr;
-				int Character = NextCharacter;
+				const SGlyph *pMeasured = nullptr;
+				int Character;
 				if(pSaved)
 				{
 					Character = pSaved->m_Character;
@@ -6197,14 +6157,20 @@ public:
 				else if(IsEllipsis)
 				{
 					Character = 0x2026;
-					NextCharacter = 0;
 					pCurrent = pEnd;
+				}
+				else if(Wrap)
+				{
+					const auto Token = Word.Next(WordIndex++, pCurrent, pEnd);
+					Character = Token.m_Character;
+					pCursor->m_CharCount += Token.m_Bytes;
+					pMeasured = Token.m_pGlyph;
 				}
 				else
 				{
-					pCursor->m_CharCount += pTmp - pCurrent;
-					pCurrent = pTmp;
-					NextCharacter = QmTextLayoutDecodeCharacter(pTmp, pEnd);
+					const char *pBegin = pCurrent;
+					Character = QmTextLayoutDecodeCharacter(pCurrent, pEnd);
+					pCursor->m_CharCount += pCurrent - pBegin;
 				}
 
 				const int TrackedCharacter = pCursor->m_TrackGlyphPositions && IsRendered ? TextContainer.m_TrackedCharacters++ : 0;
@@ -6236,14 +6202,17 @@ public:
 				// 只有真正出图的趟次才允许写入图集。TextWidth/布局测量走
 				// MEASURED，避免切页规划把几十个冷字形同步光栅化。
 				const bool RenderGlyphData = (pCursor->m_Flags & TEXTFLAG_RENDER) != 0;
-				const SGlyph *pGlyph = pSaved ? pSaved->m_pGlyph : IsEllipsis ? pEllipsisGlyph : m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, RenderGlyphData);
+				const SGlyph *pGlyph = pSaved ? pSaved->m_pGlyph : IsEllipsis ? pEllipsisGlyph : pMeasured;
+				if(!pGlyph)
+					pGlyph = m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, RenderGlyphData);
 				if(!pGlyph)
 					Run.m_Recorded = SGlyphRun::MAX_GLYPHS + 1;
 				if(pGlyph)
 				{
 					if(Mode != ELayoutMode::MEASURE && RenderGlyphData)
 						m_pGlyphMap->QmRecordGlyphUse(Character, ActualSize);
-					const auto Placement = pSaved ? pSaved->m_Placement : PlaceGlyph(*pGlyph, pLastGlyph, RenderFlags, pCursor->m_AlignedFontSize, pCursor->m_GlyphCount == 0, NextCharacter == 0 && Character != ' ');
+					// LayoutText 已截到首个 NUL，只有整个段落的末字采用末尾墨迹宽度。
+					const auto Placement = pSaved ? pSaved->m_Placement : PlaceGlyph(*pGlyph, pLastGlyph, RenderFlags, pCursor->m_AlignedFontSize, pCursor->m_GlyphCount == 0, pCurrent == pEnd && Character != ' ');
 					Run.Record(pGlyph, Placement, Character, pCursor->m_CharCount);
 					const float Scale = Placement.m_Scale;
 					const float Advance = Placement.m_Advance;
@@ -6445,13 +6414,9 @@ public:
 						if(pCursor->m_pfnColorSampler != nullptr)
 						{
 							TextContainer.m_HasSpatialGradient = true;
-							const STextCharQuad Glyph = TextCharQuad;
 							bool First = true;
-							ForEachTextGradientCell(vec2(Glyph.m_aVertices[3].m_X, Glyph.m_aVertices[3].m_Y),
-								vec2(Glyph.m_aVertices[1].m_X, Glyph.m_aVertices[1].m_Y),
-								vec2(Glyph.m_aVertices[3].m_U, Glyph.m_aVertices[3].m_V),
-								vec2(Glyph.m_aVertices[1].m_U, Glyph.m_aVertices[1].m_V),
-								pCursor->m_pfnColorSampler, pCursor->m_pColorSamplerContext, pCursor->m_ColorSamplerColumns, pCursor->m_ColorSamplerRows, [&](const STextGradientCell &Cell) {
+							AppendTextGradientQuads(TextCharQuad, pCursor->m_pfnColorSampler, pCursor->m_pColorSamplerContext,
+								pCursor->m_ColorSamplerColumns, pCursor->m_ColorSamplerRows, GL_SColor(255, 255, 255, 255), 0.0f, false, [&]() -> STextCharQuad & {
 									if(!First)
 									{
 										TextContainer.m_StringInfo.m_vCharacterQuads.emplace_back();
@@ -6461,22 +6426,7 @@ public:
 											TextContainer.m_vGlyphPositions.push_back({TrackedCharacter, TextContainer.m_SweepLayout.LineCount() - 1});
 									}
 									First = false;
-									auto &Quad = TextContainer.m_StringInfo.m_vCharacterQuads.back();
-									const int aCornerIndices[] = {2, 3, 1, 0};
-									for(int i = 0; i < 4; ++i)
-									{
-										const int Corner = aCornerIndices[i];
-										auto &Vertex = Quad.m_aVertices[i];
-										Vertex.m_X = Cell.m_aPositions[Corner].x;
-										Vertex.m_Y = Cell.m_aPositions[Corner].y;
-										Vertex.m_U = Cell.m_aUvs[Corner].x;
-										Vertex.m_V = Cell.m_aUvs[Corner].y;
-										const auto &Sample = Cell.m_aColors[Corner];
-										Vertex.m_Color.r = static_cast<unsigned char>(std::clamp(Sample.r, 0.0f, 1.0f) * 255.0f);
-										Vertex.m_Color.g = static_cast<unsigned char>(std::clamp(Sample.g, 0.0f, 1.0f) * 255.0f);
-										Vertex.m_Color.b = static_cast<unsigned char>(std::clamp(Sample.b, 0.0f, 1.0f) * 255.0f);
-										Vertex.m_Color.a = static_cast<unsigned char>(std::clamp(Sample.a, 0.0f, 1.0f) * 255.0f);
-									}
+									return TextContainer.m_StringInfo.m_vCharacterQuads.back();
 								});
 						}
 					}
@@ -6655,6 +6605,8 @@ public:
 		pCursor->m_LineCount = LineCount;
 
 		TextContainer.m_BoundingBox = pCursor->BoundingBox();
+		if(pCacheOutput)
+			pCacheOutput->Store(*pCursor, ColorOption);
 	}
 
 	bool CreateOrAppendTextContainer(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) override
@@ -7010,7 +6962,7 @@ public:
 			Band.m_Center = TextSweepCenter(MinProjection, MaxProjection, Band.m_HalfWidth, Params.m_Progress);
 		}
 		// 一次只绘制当前行；工作网格复用容量，只上传光带命中的字形片段。
-		m_vTextEffectQuads.clear();
+		auto Batch = BeginTextEffect(TextContainer, Params.m_Color, X, Y);
 		for(size_t QuadIndex = Range.m_Begin; QuadIndex < Range.m_End; ++QuadIndex)
 		{
 			if(TrackFrontier && TextContainer.m_vGlyphPositions[QuadIndex].m_Character >= Params.m_CharacterProgress)
@@ -7023,7 +6975,7 @@ public:
 				aVertices[i] = {vec2(Vertex.m_X, Vertex.m_Y), vec2(Vertex.m_U, Vertex.m_V), Vertex.m_Color.a / 255.0f};
 			}
 			TextSweepClipQuad(aVertices, Band, [&](const auto &aClipped) {
-				auto &Output = m_vTextEffectQuads.emplace_back();
+				auto &Output = Batch.Append();
 				for(size_t i = 0; i < aClipped.size(); ++i)
 				{
 					auto &Vertex = Output.m_aVertices[i];
@@ -7035,7 +6987,7 @@ public:
 				}
 			});
 		}
-		DrawTextEffectQuads(TextContainer, Params.m_Color, X, Y);
+		Batch.Flush();
 	}
 
 	void RenderTextContainerFill(STextContainerIndex Index, CTextCursor::FColorSampler pfnSample, const void *pContext, int Columns, int Rows, const ColorRGBA &Tint, float X, float Y, const STextGlyphFill *pGlyphFill) override
@@ -7057,10 +7009,10 @@ public:
 			return Local.m_pfnSample((Position - Local.m_Origin) * Local.m_GlyphScale + vec2(Local.m_Character, 0.0f), Local.m_pContext);
 		};
 		// 只重建填充网格，原容器的布局、字形 UV 与描边保持不变。
-		m_vTextEffectQuads.clear();
 		const auto &vQuads = TextContainer.m_StringInfo.m_vCharacterQuads;
 		if(pGlyphFill && TextContainer.m_vGlyphPositions.size() != vQuads.size())
 			return;
+		auto Batch = BeginTextEffect(TextContainer, Tint, X, Y, pGlyphFill && pGlyphFill->m_UseOutlineTexture);
 		for(size_t QuadIndex = 0; QuadIndex < vQuads.size(); ++QuadIndex)
 		{
 			const auto &Glyph = vQuads[QuadIndex];
@@ -7075,33 +7027,10 @@ public:
 				if(pGlyphFill->m_pfnLift)
 					Lift = pGlyphFill->m_pfnLift(Character, pContext);
 			}
-			ForEachTextGradientCell(vec2(Glyph.m_aVertices[3].m_X, Glyph.m_aVertices[3].m_Y),
-				vec2(Glyph.m_aVertices[1].m_X, Glyph.m_aVertices[1].m_Y),
-				vec2(Glyph.m_aVertices[3].m_U, Glyph.m_aVertices[3].m_V),
-				vec2(Glyph.m_aVertices[1].m_U, Glyph.m_aVertices[1].m_V),
-				Sample, &Sampler, Columns, Rows, [&](const STextGradientCell &Cell) {
-					if(pGlyphFill && std::all_of(Cell.m_aColors.begin(), Cell.m_aColors.end(), [](const ColorRGBA &Color) { return Color.a <= 0.0f; }))
-						return;
-					auto &Quad = m_vTextEffectQuads.emplace_back();
-					const int aCorners[] = {2, 3, 1, 0};
-					const auto &BaseColor = Glyph.m_aVertices[0].m_Color;
-					for(int i = 0; i < 4; ++i)
-					{
-						const int Corner = aCorners[i];
-						auto &Vertex = Quad.m_aVertices[i];
-						Vertex.m_X = Cell.m_aPositions[Corner].x;
-						Vertex.m_Y = Cell.m_aPositions[Corner].y - Lift;
-						Vertex.m_U = Cell.m_aUvs[Corner].x;
-						Vertex.m_V = Cell.m_aUvs[Corner].y;
-						const auto &Color = Cell.m_aColors[Corner];
-						Vertex.m_Color.r = static_cast<unsigned char>(std::clamp(Color.r, 0.0f, 1.0f) * BaseColor.r);
-						Vertex.m_Color.g = static_cast<unsigned char>(std::clamp(Color.g, 0.0f, 1.0f) * BaseColor.g);
-						Vertex.m_Color.b = static_cast<unsigned char>(std::clamp(Color.b, 0.0f, 1.0f) * BaseColor.b);
-						Vertex.m_Color.a = static_cast<unsigned char>(std::clamp(Color.a, 0.0f, 1.0f) * BaseColor.a);
-					}
-				});
+			AppendTextGradientQuads(Glyph, Sample, &Sampler, Columns, Rows, Glyph.m_aVertices[0].m_Color, Lift, pGlyphFill != nullptr,
+				[&]() -> STextCharQuad & { return Batch.Append(); });
 		}
-		DrawTextEffectQuads(TextContainer, Tint, X, Y, pGlyphFill && pGlyphFill->m_UseOutlineTexture);
+		Batch.Flush();
 	}
 
 	int GetTextContainerRenderedLineCount(STextContainerIndex TextContainerIndex) override
