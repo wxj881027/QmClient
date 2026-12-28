@@ -249,6 +249,42 @@ void CParticles::RenderGroup(int Group)
 		return CurPos.x + SizeHalf >= ScreenX0 && CurPos.x - SizeHalf <= ScreenX1 && CurPos.y + SizeHalf >= ScreenY0 && CurPos.y - SizeHalf <= ScreenY1;
 	};
 
+	// 在原粒子批次下面分别画拖影和外壳，两次遍历均可合并相邻的同贴图粒子。
+	const auto Target = IsExtraGroup ? qm_glint::EXTRAS : qm_glint::PARTICLES;
+	const auto Settings = qm_glint::Style(g_Config, Target);
+	if(Settings.Active())
+	{
+		const double Time = Client()->GlobalTime();
+		const float Exposure = Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->GetAnimationPlaybackSpeed());
+		const auto DrawLayer = [&](bool Blur) {
+			qm_glint::CBatch Batch(*Graphics());
+			for(int i = m_aFirstPart[Group]; i != -1; i = m_aParticles[i].m_NextPart)
+			{
+				const auto &Part = m_aParticles[i];
+				const float Life = Part.m_Life / Part.m_LifeSpan;
+				const float Size = mix(Part.m_StartSize, Part.m_EndSize, Life);
+				if(!ParticleIsVisibleOnScreen(Part.m_Pos, Size * (Blur ? 4 : 2)))
+					continue;
+				const float Alpha = Part.m_UseAlphaFading ? mix(Part.m_StartAlpha, Part.m_EndAlpha, Life) : Part.m_Color.a;
+				const qm_glint::SPose Pose{Part.m_Pos, vec2(Size, Size), Part.m_Rot, Alpha};
+				const int Variant = Part.m_Spr - FirstParticleOffset;
+				if(Blur)
+				{
+					// 使用粒子自身速度，避免粒子槽复用时拖影串到新粒子上。
+					const float Dt = std::min(Part.m_Life, Exposure);
+					GameClient()->m_Glint.Blur(*Graphics(), Target, Variant, aParticles[Variant], Pose,
+						{Part.m_Vel * Dt, Part.m_Rotspeed * Dt}, Part.m_Color.WithAlpha(1), &Batch);
+				}
+				else
+					GameClient()->m_Glint.Draw(*Graphics(), Target, Variant, Pose, Time, false, &Batch);
+			}
+		};
+		if(Settings.Blur() && Exposure > 0)
+			DrawLayer(true);
+		if(Settings.m_Enabled)
+			DrawLayer(false);
+	}
+
 	// 闪光拖尾逐颗淡出，共享颜色的实例批次会随透明度变化拆开。
 	// 使用下方的顶点颜色批处理，保留粒子顺序并合并相邻同贴图的绘制。
 	if(Graphics()->IsQuadContainerBufferingEnabled() && Group != GROUP_TRAIL_EXTRA)

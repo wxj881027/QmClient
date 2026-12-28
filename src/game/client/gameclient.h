@@ -119,6 +119,7 @@
 #include "components/qmclient/translate/translate.h"
 #include "components/qmclient/voice/voice_component.h"
 #include "components/qmclient/water_hammer_indicator.h"
+#include "components/qmclient/qm_glint.h"
 #include "components/qmclient/weapon_trajectory.h"
 #include "components/race_demo.h"
 #include "components/scoreboard.h"
@@ -359,6 +360,7 @@ public:
 	CQmIslandMessages m_IslandMessages;
 	CQmWaterHammerIndicator m_QmWaterHammerIndicator;
 	CQmWeaponTrajectory m_QmWeaponTrajectory;
+	qm_glint::CSystem m_Glint;
 	CRankGhost m_RankGhost;
 	CTClient m_TClient;
 	CFastPractice m_FastPractice;

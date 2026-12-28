@@ -2234,6 +2234,13 @@ void CHud::RenderTextInfo()
 	if(g_Config.m_QmRenderCursorSpec && !QmUiMobilePlatform() && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == SPEC_FREEVIEW)
 	{
 		int CurWeapon = 1;
+		if(qm_glint::Style(g_Config, qm_glint::CROSSHAIR).Active())
+		{
+			vec2 Size;
+			Graphics()->GetSpriteScale(g_pData->m_Weapons.m_aId[CurWeapon].m_pSpriteCursor, Size.x, Size.y);
+			GameClient()->m_Glint.Pointer(*Graphics(), qm_glint::CROSSHAIR, CurWeapon, GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon],
+				{vec2(m_Width, m_Height) * 0.5f, Size * (64.0f * 0.36f), 0, g_Config.m_QmRenderCursorSpecAlpha / 100.0f}, Client()->GlobalTime());
+		}
 		Graphics()->SetColor(1.f, 1.f, 1.f, g_Config.m_QmRenderCursorSpecAlpha / 100.0f);
 		Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon]);
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], m_Width / 2.0f, m_Height / 2.0f, 0.36f, 0.36f);
@@ -3015,12 +3022,19 @@ void CHud::RenderCursor()
 	}
 
 	// 光标自转：绕武器光标精灵自身中心转，单位是度/秒；速度为 0 时保持原绘制路径。
-	const float RotationSpeed = (float)g_Config.m_QmCursorRotation;
-	const bool Rotating = RotationSpeed != 0.0f;
+	const bool Rotating = g_Config.m_QmCursorRotation != 0;
+	const float Rotation = Rotating ? QmCursorRotationRadians(g_Config.m_QmCursorRotation, Client()->GlobalTime()) : 0;
+	if(qm_glint::Style(g_Config, qm_glint::CROSSHAIR).Active())
+	{
+		vec2 Size;
+		Graphics()->GetSpriteScale(g_pData->m_Weapons.m_aId[CurWeapon].m_pSpriteCursor, Size.x, Size.y);
+		GameClient()->m_Glint.Pointer(*Graphics(), qm_glint::CROSSHAIR, CurWeapon, GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon],
+			{TargetPos, Size * (64.0f * Scale), Rotation, Alpha}, Client()->GlobalTime());
+	}
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
 	Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponCursors[CurWeapon]);
 	if(Rotating)
-		Graphics()->QuadsSetRotation(QmCursorRotationRadians(g_Config.m_QmCursorRotation, Client()->GlobalTime()));
+		Graphics()->QuadsSetRotation(Rotation);
 	Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, m_aCursorOffset[CurWeapon], TargetPos.x, TargetPos.y, Scale, Scale);
 	if(QmPerfEnabled() && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_Snap.m_pLocalCharacter)
 		QmPerfMouse().Cursor(g_Config.m_ClDummy, time_get_nanoseconds().count());

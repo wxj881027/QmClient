@@ -3817,6 +3817,14 @@ namespace qm_card_catalog
 			};
 			Out.m_Render = [pMenus, Metrics](CUIRect Content) { pMenus->RenderSettingsTeeSkinQueue(Content, Metrics); };
 		}
+		else if(str_comp(pStableId, "deck:tee-glint") == 0)
+		{
+			Out.m_RenderMeasured = [pMenus, Metrics, ReadOnly = Ctx.m_ReadOnly](CUIRect &Content) {
+				pMenus->RenderSettingsGlint(Content, Metrics, ReadOnly);
+			};
+			UseDeclaredModuleContent(Ctx, Out);
+			return true;
+		}
 		else if(str_comp(pStableId, "deck:tee-glow") == 0)
 		{
 			Out.m_RenderMeasured = [pMenus, Metrics, ReadOnly = Ctx.m_ReadOnly](CUIRect &Content) {

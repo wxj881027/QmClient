@@ -518,6 +518,12 @@ Active: Fire
 Active: Hook
 == Etkin: Kanca
 
+Adapt highlight to the background
+== Vurguyu arka plana uyarla
+
+Adaptive highlight
+== Uyarlanabilir vurgu
+
 Add
 == Ekle
 
@@ -670,6 +676,9 @@ Add options below
 
 Add or update a bind wheel
 == Bir bind tekerleği ekle veya güncelle
+
+Add outlines and glow to local weapons, particles and pointers
+== Silahlarına, parçacıklara ve imleçlere kenarlık ve ışıma ekle
 
 Add player '%s' to '%s'
 == '%s' oyuncusunu '%s' grubuna ekle
@@ -1015,6 +1024,9 @@ Animation
 
 Animation range
 == Animasyon aralığı
+
+Animation speed
+== Animasyon hızı
 
 Announcements sequential or random.
 == Duyurular sıralı veya rastgele.
@@ -1826,6 +1838,9 @@ Better compression, slower
 Better scoreboard
 == Geliştirilmiş skor tablosu
 
+Beveled
+== Eğimli
+
 Big icons can overlap names and nearby tees, so shrink "Size of key press icons" when many players are close.
 == Büyük simgeler adları ve yakındaki Tee'leri örtebilir; oyuncular sıkışıksa simge boyutunu küçült.
 
@@ -1957,6 +1972,9 @@ Blue team
 
 Blue team wins!
 == Mavi takım kazandı!
+
+Blur exposure
+== Pozlama süresi
 
 Blur levels
 == Bulanıklık seviyeleri
@@ -2254,6 +2272,9 @@ Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 
 Capture current as identity
 == Mevcut Tee'yi kimlik olarak yakala
+
+Capture motion and presentation timestamps in memory until exit
+== Capture motion and presentation timestamps in memory until exit
 
 Capture queue
 == Yakalama kuyruğu
@@ -2941,6 +2962,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Haritadaki tune bölgelerini tune zone numarasına göre renklendir
+
+Color mode
+== Renk modu
 
 Color nearby speedup labels according to the current player's speed and approach direction.
 == Yakındaki hızlandırıcı etiketlerini mevcut oyuncunun hızına ve yaklaşma yönüne göre renklendirir.
@@ -3725,6 +3749,9 @@ CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
 == Sunucular arası takip durduruldu
 
+Crosshair
+== Nişangâh
+
 Crosshair opacity in free spectate
 == Serbest izleme modunda nişangah opaklığı
 
@@ -4387,6 +4414,9 @@ Direct touch input while spectating
 
 Direct weapon keys are faster than cycling, so bind at least the weapons you use most.
 == Doğrudan silah tuşları sırayla geçmekten hızlıdır; en azından en çok kullandığın silahlara tuş ata.
+
+Direction
+== Yön
 
 Direction Keys
 == Yön Tuşları
@@ -5180,6 +5210,9 @@ Editor
 Edits individual Tee 7 skin parts and previews the result.
 == Tek tek Tee 7 skin parçalarını düzenler ve sonucu önizler.
 
+Effect strength
+== Efekt gücü
+
 Effects are heavy on crowded servers, so keep "Automatic effect LOD when crowded" enabled.
 == Kalabalık sunucularda efektler ağır kalır, kalabalıkta otomatik efekt LOD seçeneğini açık tut.
 
@@ -5344,6 +5377,9 @@ Enable controller
 
 Enable custom procedural entity colors
 == Prosedürel varlıklar için özel renkleri etkinleştir
+
+Enable directional motion blur
+== Hareket yönünde bulanıklaştır
 
 Enable Discord RPC (requires restart)
 == Discord RPC'yi etkinleştir (yeniden başlatma gerektirir)
@@ -5569,6 +5605,9 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == Seyirci imlecini etkinleştir (varsa)
+
+Enable sprite outline and glow
+== Nesne kenarlığını ve ışımayı aç
 
 Enable squishy Tee deformation
 == Q Esnek Tee Deformasyonu’nu etkinleştir
@@ -6431,6 +6470,15 @@ Flag grab: player side
 Flag returned
 == Bayrak geri döndü
 
+Flow
+== Işık akışı
+
+Flow direction in degrees
+== Derece olarak akış yönü
+
+Flow speed in percent of a cycle per second
+== Saniye başına döngü yüzdesi
+
 Fluid
 == Akışkan
 
@@ -7010,6 +7058,12 @@ Glow intensity
 Glow offset
 == Parlama ofseti
 
+Glow radius
+== Işıma yarıçapı
+
+Glow radius in percent of sprite size
+== Nesne boyutuna göre ışıma yüzdesi
+
 Glow range
 == Parlama aralığı
 
@@ -7184,6 +7238,9 @@ Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
 == Girdi yardımcılarını gruplar: hızlı girdi, otomatik kenar boşluğu, alt tik nişan alma ve imleç davranışı.
 
+GUI cursor
+== Arayüz imleci
+
 GUI cursor assets
 == GUI imleç varlıkları
 
@@ -7195,6 +7252,9 @@ Guide lines are computed locally and do not guarantee that a hook will connect.
 
 Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters
 == Yakındaki etkinleştirilmemiş ışınlanma kontrol noktalarına yol göster ve kontrol noktasına dönüş girişlerinde uyar
+
+Gun
+== Tabanca
 
 Gun fire
 == Tabanca ateşi
@@ -7433,6 +7493,9 @@ Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == Kayıt sırasında oyun içi HUD'u, sohbeti ve izleyici bilgilerini gizle. Kamera değiştirme kullanılabilir kalır.
 
+Hide the texture inside the outline
+== Kenarlığın içindeki dokuyu gizle
+
 Hide UI for focused gameplay
 == Odaklanmış oyun için arayüzü gizle
 
@@ -7447,6 +7510,9 @@ Hide while spectating
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == Ekranda adları, skinleri, bayrakları ve engellenen sözcükleri gizler; yayında diğer oyuncuların bilgileri görünmez.
+
+High
+== Yüksek
 
 High (recommended)
 == Yüksek (önerilen)
@@ -7480,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Ping değerini vurgula
+
+Highlight radius
+== Vurgu yarıçapı
+
+Highlight radius in screen pixels
+== Ekran pikseli olarak vurgu yarıçapı
 
 Highlight save notifications
 == Öne çıkan anları kaydetme bildirimleri
@@ -9731,6 +9803,12 @@ MOTD
 Motion and focus feedback
 == Hareket ve odak geri bildirimi
 
+Motion blur
+== Hareket bulanıklığı
+
+Motion blur exposure in milliseconds
+== Milisaniye olarak pozlama süresi
+
 Mouse
 == Fare
 
@@ -10213,6 +10291,9 @@ Ninja hit
 
 Ninja pickup
 == Ninja kılıcı alma
+
+Ninja slash
+== Ninja darbesi
 
 No
 == Hayır
@@ -10922,6 +11003,9 @@ Options
 Or visit DDNet.org
 == Veya DDNet.org adresini ziyaret edin
 
+Orbit
+== Dairesel
+
 Original
 == Özgün
 
@@ -10973,17 +11057,44 @@ Outgoing translation target language code
 Outline
 == Ana hat
 
+Outline and glow
+== Kenarlık ve ışıma
+
 Outline color count
 == Anahat renk sayısı
+
+Outline color mode
+== Kenarlık renk modu
+
+Outline flow style
+== Kenarlık ışık akışı
 
 Outline global opacity
 == Kontur genel opaklığı
 
+Outline only
+== Yalnızca kenarlık
+
 Outline opacity
 == Anahat opaklığı
 
+Outline render quality
+== Kenarlık kalitesi
+
+Outline shape
+== Kenarlık biçimi
+
+Outline softness
+== Kenarlık yumuşaklığı
+
 Outline where freeze, deep freeze and death tiles take effect
 == Donma, derin donma ve ölüm karolarının etkili olduğu alanları çerçevele
+
+Outline width
+== Kenarlık genişliği
+
+Outline width in thousandths of sprite size
+== Nesne boyutuna göre binde biriminde genişlik
 
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 == Hızlı haritalarda çerçeveler dikkat dağıtabilir; kapatmak yerine saydamlığı azaltın.
@@ -12098,6 +12209,12 @@ Previous track
 Primary
 == Birincil
 
+Primary color
+== Ana renk
+
+Primary outline color
+== Ana kenarlık rengi
+
 Print broadcast messages to console
 == Yayın mesajlarını konsola yazdır
 
@@ -13088,6 +13205,9 @@ Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
 == Dörtgenleri üçgen olarak işle (bazı GPU'larda dörtgen gölgelendirmeyi düzeltir)
 
+Render quality
+== İşleme kalitesi
+
 Render refresh rate (Hz, limited by cl_refresh_rate)
 == İşleme yenileme hızı (Hz, cl_refresh_rate ile sınırlıdır)
 
@@ -13966,6 +14086,12 @@ Sec-WebSocket-Protocol sent during the realtime handshake
 
 Secondary
 == İkincil
+
+Secondary color
+== İkincil renk
+
+Secondary outline color
+== İkincil kenarlık rengi
 
 Seconds to wait before reconnecting (0=off, when server is full)
 == Yeniden bağlanmadan önce beklenecek saniye (0=kapalı, sunucu dolu olduğunda)
@@ -15686,6 +15812,9 @@ Singing
 Singing key
 == Şarkı söyleme tuşu
 
+Single color
+== Tek renk
+
 Size
 == Boyut
 
@@ -15934,6 +16063,9 @@ Soft
 
 Soft reveal
 == Yumuşak belirme
+
+Softness
+== Yumuşaklık
 
 Solid
 == Düz
@@ -16205,8 +16337,14 @@ Spring scroll feel response time in milliseconds; lower reaches the target soone
 Spring settle time; lower is snappier, higher feels heavier
 == Yayın oturma süresi; küçük daha çabuk tepki verir, büyük daha ağır hissettirir
 
+Sprite glint
+== Nesne ışıması
+
 SQL Server name for record table
 == Kayıt tablosu için SQL Sunucu adı
+
+Square
+== Kare
 
 Squishy Tee deformation duration
 == Zıpzıp Tee deformasyon süresi
@@ -16291,6 +16429,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == İstatistik Tablosu
+
+Static
+== Sabit
 
 Static UI borders: 0=borderless (default), 1=show borders
 == Statik UI kenarlıkları: 0=kenarlıksız (varsayılan), 1=kenarlıkları göster
@@ -16709,6 +16850,9 @@ Taper trail ends
 Taper trail width
 == Konik iz genişliği
 
+Target
+== Hedef
+
 Target group
 == Hedef grup
 
@@ -17116,6 +17260,9 @@ Text is too long for the selected translation service.
 
 Texture memory
 == Doku belleği
+
+Texture palette
+== Doku paleti
 
 Thank you for your company and trust. This is what gives me the courage to keep going.
 == Arkadaşlığınız ve güveniniz için teşekkür ederim. Devam etme cesaretini bana veren şey budur.
@@ -17855,6 +18002,9 @@ Total points
 Total: %d save(s)
 == Toplam: %d save
 
+Trace movement and cursor input to the first affected present
+== Trace movement and cursor input to the first affected present
+
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU ölçümü: trace bütünlüğü için komut kaydını tek iş parçacığına zorla
 
@@ -18130,6 +18280,9 @@ Tutorial
 
 Twinkle strength
 == Parıltı gücü
+
+Two-color gradient
+== İki renkli geçiş
 
 Type
 == Tür

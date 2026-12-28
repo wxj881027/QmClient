@@ -16,6 +16,27 @@
 #include <optional>
 #include <utility>
 
+namespace
+{
+	// 和 LoadSpriteTexture 采用同样的格坐标及空白格回退条件，截取最终显示的材质。
+	qm_glint::SSource GlintSource(const CImageInfo &Image, const std::optional<CImageInfo> &Fallback, const CDataSprite *pSprite)
+	{
+		if(!pSprite || !pSprite->m_pSet)
+			return {};
+		const auto Capture = [&](const CImageInfo &Atlas) {
+			size_t X, Y, W, H;
+			if(!ResolveSpritePixelRect(Atlas.m_Width, Atlas.m_Height, pSprite->m_pSet->m_Gridx, pSprite->m_pSet->m_Gridy,
+				   pSprite->m_X, pSprite->m_Y, pSprite->m_W, pSprite->m_H, X, Y, W, H))
+				return qm_glint::SSource{};
+			return qm_glint::Capture(Atlas, X, Y, W, H);
+		};
+		auto Source = Capture(Image);
+		if(!Source.m_Colors && Fallback && g_Config.m_QmBlankAssetFallback)
+			return Capture(*Fallback);
+		return Source;
+	}
+}
+
 CGameClient::CImageAsset CGameClient::LoadAssetFromPath(const char *pPath, bool AsDir, int AssetId, const char *pDirectory) const
 {
 	CImageAsset LoadedAsset;
@@ -306,6 +327,17 @@ void CGameClient::LoadGameSkin(const char *pPath, bool AsDir)
 			m_GameSkin.m_SpriteNinjaBarEmptyRight = Graphics()->LoadSpriteTexture(ImgInfo, FallbackImgInfo, &client_data7::g_pData->m_aSprites[client_data7::SPRITE_NINJA_BAR_EMPTY_RIGHT]);
 		}
 
+		m_Glint.Replace(*Graphics(), qm_glint::HOOK, 0, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HOOK_HEAD]));
+		m_Glint.Replace(*Graphics(), qm_glint::HOOK, 1, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_HOOK_CHAIN]));
+		static_assert(NUM_WEAPONS == 6 && (int)WEAPON_NINJA == (int)qm_glint::NINJA);
+		for(int i = 0; i < NUM_WEAPONS; ++i)
+		{
+			const auto &Weapon = g_pData->m_Weapons.m_aId[i];
+			m_Glint.Replace(*Graphics(), (qm_glint::ETarget)i, 0, GlintSource(ImgInfo, FallbackImgInfo, Weapon.m_pSpriteBody));
+			m_Glint.Replace(*Graphics(), qm_glint::CROSSHAIR, i, GlintSource(ImgInfo, FallbackImgInfo, Weapon.m_pSpriteCursor));
+		}
+		for(int i = 0; i < 3; ++i)
+			m_Glint.Replace(*Graphics(), qm_glint::SLASH, i, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_WEAPON_NINJA_MUZZLE1 + i]));
 		m_GameSkin.m_Loaded = true;
 	}
 	ImgInfo.Free();
@@ -451,6 +483,8 @@ void CGameClient::LoadParticlesSkin(const char *pPath, bool AsDir)
 				UnloadParticleSkin(m_ParticlesSkin);
 			m_ParticlesSkin = Candidate;
 			m_ParticlesSkin.m_Loaded = true;
+			for(int i = 0; i < (int)std::size(Candidate.m_aSpriteParticles); ++i)
+				m_Glint.Replace(*Graphics(), qm_glint::PARTICLES, i, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART_SLICE + i]));
 		}
 		else
 		{
@@ -660,6 +694,8 @@ void CGameClient::LoadExtrasSkin(const char *pPath, bool AsDir)
 				UnloadExtrasSkin(m_ExtrasSkin);
 			m_ExtrasSkin = Candidate;
 			m_ExtrasSkin.m_Loaded = true;
+			for(int i = 0; i < (int)std::size(Candidate.m_aSpriteParticles); ++i)
+				m_Glint.Replace(*Graphics(), qm_glint::EXTRAS, i, GlintSource(ImgInfo, FallbackImgInfo, &g_pData->m_aSprites[SPRITE_PART_SNOWFLAKE + i]));
 		}
 		else
 		{

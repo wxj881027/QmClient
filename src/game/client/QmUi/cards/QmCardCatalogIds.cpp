@@ -82,6 +82,7 @@ namespace qm_card_catalog
 			"qm:skin_appearance",
 			"qm:skin_transition",
 			"deck:tee-glow",
+			"deck:tee-glint",
 		};
 
 		const std::vector<const char *> s_vTitleCards = {

@@ -518,6 +518,12 @@ Active: Fire
 Active: Hook
 == アクティブ：フック
 
+Adapt highlight to the background
+== 背景に合わせて強調を調整
+
+Adaptive highlight
+== 自動ハイライト
+
 Add
 == 追加
 
@@ -670,6 +676,9 @@ Add options below
 
 Add or update a bind wheel
 == バインドホイールを追加または更新
+
+Add outlines and glow to local weapons, particles and pointers
+== 自分の武器、パーティクル、カーソルと照準に縁取りと光彩を追加
 
 Add player '%s' to '%s'
 == プレイヤー「%s」を「%s」に追加
@@ -1015,6 +1024,9 @@ Animation
 
 Animation range
 == アニメーションの範囲
+
+Animation speed
+== アニメーション速度
 
 Announcements sequential or random.
 == アナウンスを順次またはランダムに。
@@ -1826,6 +1838,9 @@ Better compression, slower
 Better scoreboard
 == より良いスコアボード
 
+Beveled
+== 面取り
+
 Big icons can overlap names and nearby tees, so shrink "Size of key press icons" when many players are close.
 == 大きいアイコンは名前や近くの Tee に重なるので、プレイヤーが密集しているときはキー入力アイコンのサイズを小さくします。
 
@@ -1957,6 +1972,9 @@ Blue team
 
 Blue team wins!
 == ブルーチームの勝利！
+
+Blur exposure
+== 残像の長さ
 
 Blur levels
 == ぼかしレベル
@@ -2254,6 +2272,9 @@ Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 
 Capture current as identity
 == 現在のTeeをIDとしてキャプチャ
+
+Capture motion and presentation timestamps in memory until exit
+== Capture motion and presentation timestamps in memory until exit
 
 Capture queue
 == キャプチャキュー
@@ -2941,6 +2962,9 @@ Color
 
 Color map tune zones by their tune zone number
 == tune zone の番号でマップの tune 領域を色分け
+
+Color mode
+== カラーモード
 
 Color nearby speedup labels according to the current player's speed and approach direction.
 == 現在のプレイヤーの速度と接近方向に応じて、近くの加速床ラベルの色を変えます。
@@ -3725,6 +3749,9 @@ CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
 == サーバー間追跡を停止しました
 
+Crosshair
+== 照準
+
 Crosshair opacity in free spectate
 == フリースペクテート時のクロスヘアの不透明度
 
@@ -4387,6 +4414,9 @@ Direct touch input while spectating
 
 Direct weapon keys are faster than cycling, so bind at least the weapons you use most.
 == 武器を直接選ぶほうが切り替えより速いので、よく使う武器だけでもキーを割り当てましょう。
+
+Direction
+== 方向
 
 Direction Keys
 == 方向キー
@@ -5180,6 +5210,9 @@ Editor
 Edits individual Tee 7 skin parts and previews the result.
 == Tee 7 スキンのパーツを個別に編集し、結果をプレビューします。
 
+Effect strength
+== エフェクトの強さ
+
 Effects are heavy on crowded servers, so keep "Automatic effect LOD when crowded" enabled.
 == 人が多いサーバーではエフェクトが重いので、密集時の自動 LOD はオンにしておいてください。
 
@@ -5344,6 +5377,9 @@ Enable controller
 
 Enable custom procedural entity colors
 == プロシージャルエンティティのカスタム色を有効化
+
+Enable directional motion blur
+== 移動方向に残像を表示
 
 Enable Discord RPC (requires restart)
 == Discord RPC を有効化（再起動が必要）
@@ -5569,6 +5605,9 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == 観戦カーソルを有効にする（利用可能な場合）
+
+Enable sprite outline and glow
+== スプライトの縁取りと光彩を有効にする
 
 Enable squishy Tee deformation
 == 弾む Tee 変形を有効化
@@ -6431,6 +6470,15 @@ Flag grab: player side
 Flag returned
 == フラッグ返還
 
+Flow
+== 光の流れ
+
+Flow direction in degrees
+== 光の流れる方向（度）
+
+Flow speed in percent of a cycle per second
+== 1秒あたりの周期の割合（負数で逆転）
+
 Fluid
 == 流体
 
@@ -7010,6 +7058,12 @@ Glow intensity
 Glow offset
 == グローオフセット
 
+Glow radius
+== 光彩の範囲
+
+Glow radius in percent of sprite size
+== 長辺に対する光彩の割合
+
 Glow range
 == グロー範囲
 
@@ -7184,6 +7238,9 @@ Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
 == 入力支援をまとめた項目です。高速入力、自動マージン、サブティック照準、カーソルの挙動を含みます。
 
+GUI cursor
+== UIカーソル
+
 GUI cursor assets
 == GUI カーソルアセット
 
@@ -7195,6 +7252,9 @@ Guide lines are computed locally and do not guarantee that a hook will connect.
 
 Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters
 == 近くの未取得のテレポートチェックポイントへ案内し、チェックポイントへの帰還入口付近で警告する
+
+Gun
+== ピストル
 
 Gun fire
 == ピストル発射
@@ -7433,6 +7493,9 @@ Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 録画中はゲーム内 HUD、チャット、観戦情報を非表示にします。カメラ切り替えは引き続き使用できます。
 
+Hide the texture inside the outline
+== 輪郭の内側のテクスチャを隠す
+
 Hide UI for focused gameplay
 == 集中プレイのためにUIを非表示
 
@@ -7447,6 +7510,9 @@ Hide while spectating
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == 画面上で名前、スキン、国旗、伏せ字を隠し、配信で他のプレイヤーの情報が出ないようにします。
+
+High
+== 高
 
 High (recommended)
 == 高（推奨）
@@ -7480,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Ping 値をハイライト
+
+Highlight radius
+== ハイライトの範囲
+
+Highlight radius in screen pixels
+== ハイライトの半径（画面ピクセル）
 
 Highlight save notifications
 == ハイライトの保存通知
@@ -9731,6 +9803,12 @@ MOTD
 Motion and focus feedback
 == モーションとフォーカスフィードバック
 
+Motion blur
+== モーションブラー
+
+Motion blur exposure in milliseconds
+== 残像の露光時間（ミリ秒）
+
 Mouse
 == マウス
 
@@ -10213,6 +10291,9 @@ Ninja hit
 
 Ninja pickup
 == 忍者刀取得
+
+Ninja slash
+== 忍者の斬撃
 
 No
 == いいえ
@@ -10922,6 +11003,9 @@ Options
 Or visit DDNet.org
 == または DDNet.org をご覧ください
 
+Orbit
+== 周回
+
 Original
 == オリジナル
 
@@ -10973,17 +11057,44 @@ Outgoing translation target language code
 Outline
 == アウトライン
 
+Outline and glow
+== 縁取りと光彩
+
 Outline color count
 == アウトラインの色数
+
+Outline color mode
+== 縁取りの配色
+
+Outline flow style
+== 縁取りの光の流れ
 
 Outline global opacity
 == アウトライン全体の不透明度
 
+Outline only
+== 輪郭のみ
+
 Outline opacity
 == 輪郭の不透明度
 
+Outline render quality
+== 縁取りの描画品質
+
+Outline shape
+== 縁取りの形
+
+Outline softness
+== 縁取りのぼかし
+
 Outline where freeze, deep freeze and death tiles take effect
 == フリーズ・深層フリーズ・死亡タイルの効果範囲を枠で表示
+
+Outline width
+== 縁取りの幅
+
+Outline width in thousandths of sprite size
+== 長辺に対する縁取りの幅（千分率）
 
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 == 速いマップでは輪郭が邪魔になることがあるので、切らずに不透明度を下げてください。
@@ -12098,6 +12209,12 @@ Previous track
 Primary
 == プライマリ
 
+Primary color
+== メインカラー
+
+Primary outline color
+== 縁取りのメインカラー
+
 Print broadcast messages to console
 == ブロードキャストメッセージをコンソールに表示
 
@@ -13088,6 +13205,9 @@ Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
 == クアッドを三角形としてレンダリング（一部の GPU でのクアッドシェーディングを修正）
 
+Render quality
+== 描画品質
+
 Render refresh rate (Hz, limited by cl_refresh_rate)
 == レンダリングリフレッシュレート（Hz、cl_refresh_rate によって制限）
 
@@ -13966,6 +14086,12 @@ Sec-WebSocket-Protocol sent during the realtime handshake
 
 Secondary
 == セカンダリ
+
+Secondary color
+== サブカラー
+
+Secondary outline color
+== 縁取りのサブカラー
 
 Seconds to wait before reconnecting (0=off, when server is full)
 == 再接続までの待機秒数（サーバー満員時、0 = オフ）
@@ -15686,6 +15812,9 @@ Singing
 Singing key
 == 歌唱キー
 
+Single color
+== 単色
+
 Size
 == サイズ
 
@@ -15934,6 +16063,9 @@ Soft
 
 Soft reveal
 == なめらかに表示
+
+Softness
+== ぼかし
 
 Solid
 == 単色
@@ -16205,8 +16337,14 @@ Spring scroll feel response time in milliseconds; lower reaches the target soone
 Spring settle time; lower is snappier, higher feels heavier
 == バネが目標に落ち着くまでの時間。小さいほど機敏に、大きいほど重く感じます
 
+Sprite glint
+== 縁取りと光の流れ
+
 SQL Server name for record table
 == レコードテーブルの SQL Server 名
+
+Square
+== 四角
 
 Squishy Tee deformation duration
 == Q 弾 Tee 変形持続時間
@@ -16291,6 +16429,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 統計ボード
+
+Static
+== 静止
 
 Static UI borders: 0=borderless (default), 1=show borders
 == 静的な UI 枠線: 0=枠線なし（デフォルト）、1=枠線を表示
@@ -16709,6 +16850,9 @@ Taper trail ends
 Taper trail width
 == テーパートレイル幅
 
+Target
+== 対象
+
 Target group
 == 対象グループ
 
@@ -17116,6 +17260,9 @@ Text is too long for the selected translation service.
 
 Texture memory
 == テクスチャメモリ
+
+Texture palette
+== テクスチャから抽出
 
 Thank you for your company and trust. This is what gives me the courage to keep going.
 == ご支援と信頼に感謝します。それが私に前進し続ける勇気を与えてくれます。
@@ -17855,6 +18002,9 @@ Total points
 Total: %d save(s)
 == 合計: %d 個のセーブ
 
+Trace movement and cursor input to the first affected present
+== Trace movement and cursor input to the first affected present
+
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 測定: trace の整合性を保つためコマンド記録を単一スレッドに強制
 
@@ -18130,6 +18280,9 @@ Tutorial
 
 Twinkle strength
 == きらめきの強さ
+
+Two-color gradient
+== 2色グラデーション
 
 Type
 == タイプ

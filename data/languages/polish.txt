@@ -518,6 +518,12 @@ Active: Fire
 Active: Hook
 == Aktywny: Hak
 
+Adapt highlight to the background
+== Dostosuj podświetlenie do tła
+
+Adaptive highlight
+== Adaptacyjne podświetlenie
+
 Add
 == Dodaj
 
@@ -670,6 +676,9 @@ Add options below
 
 Add or update a bind wheel
 == Dodaj lub zaktualizuj koło wiązań
+
+Add outlines and glow to local weapons, particles and pointers
+== Dodaj obrys i poświatę do własnej broni, cząstek i wskaźników
 
 Add player '%s' to '%s'
 == Dodaj gracza „%s” do „%s”
@@ -1015,6 +1024,9 @@ Animation
 
 Animation range
 == Zasięg animacji
+
+Animation speed
+== Prędkość animacji
 
 Announcements sequential or random.
 == Ogłoszenia sekwencyjne lub losowe.
@@ -1826,6 +1838,9 @@ Better compression, slower
 Better scoreboard
 == Ulepszona tablica wyników
 
+Beveled
+== Fazowany
+
 Big icons can overlap names and nearby tees, so shrink "Size of key press icons" when many players are close.
 == Duże ikony nachodzą na nazwy i pobliskie Tee, więc przy tłoku zmniejsz ich rozmiar.
 
@@ -1957,6 +1972,9 @@ Blue team
 
 Blue team wins!
 == Niebieska drużyna wygrywa!
+
+Blur exposure
+== Czas ekspozycji
 
 Blur levels
 == Poziomy rozmycia
@@ -2254,6 +2272,9 @@ Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 
 Capture current as identity
 == Przechwyć bieżący Tee jako tożsamość
+
+Capture motion and presentation timestamps in memory until exit
+== Capture motion and presentation timestamps in memory until exit
 
 Capture queue
 == Kolejka przechwytywania
@@ -2941,6 +2962,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Koloruj strefy tune na mapie według numeru tune zone
+
+Color mode
+== Tryb koloru
 
 Color nearby speedup labels according to the current player's speed and approach direction.
 == Koloruje etykiety pobliskich przyspieszaczy według prędkości i kierunku zbliżania się bieżącego gracza.
@@ -3725,6 +3749,9 @@ CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
 == Podążanie między serwerami zatrzymane
 
+Crosshair
+== Celownik
+
 Crosshair opacity in free spectate
 == Nieprzezroczystość celownika w trybie wolnej obserwacji
 
@@ -4387,6 +4414,9 @@ Direct touch input while spectating
 
 Direct weapon keys are faster than cycling, so bind at least the weapons you use most.
 == Bezpośrednie klawisze broni są szybsze niż przełączanie, więc przypisz przynajmniej te najczęściej używane.
+
+Direction
+== Kierunek
 
 Direction Keys
 == Klawisze kierunkowe
@@ -5180,6 +5210,9 @@ Editor
 Edits individual Tee 7 skin parts and previews the result.
 == Edytuje poszczególne części skina Tee 7 i pokazuje podgląd wyniku.
 
+Effect strength
+== Siła efektu
+
 Effects are heavy on crowded servers, so keep "Automatic effect LOD when crowded" enabled.
 == Na zatłoczonych serwerach efekty są ciężkie, więc zostaw włączony automatyczny LOD efektów przy tłoku.
 
@@ -5344,6 +5377,9 @@ Enable controller
 
 Enable custom procedural entity colors
 == Włącza własne kolory encji proceduralnych
+
+Enable directional motion blur
+== Rozmyj w kierunku ruchu
 
 Enable Discord RPC (requires restart)
 == Włącz Discord RPC (wymaga restartu)
@@ -5569,6 +5605,9 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == Włącz kursor widza (jeśli dostępny)
+
+Enable sprite outline and glow
+== Włącz obrys i poświatę obiektu
 
 Enable squishy Tee deformation
 == Włącz deformację Tee Q-Bounce
@@ -6431,6 +6470,15 @@ Flag grab: player side
 Flag returned
 == Flaga zwrócona
 
+Flow
+== Przepływ światła
+
+Flow direction in degrees
+== Kierunek przepływu w stopniach
+
+Flow speed in percent of a cycle per second
+== Procent cyklu na sekundę
+
 Fluid
 == Płyn
 
@@ -7010,6 +7058,12 @@ Glow intensity
 Glow offset
 == Przesunięcie poświaty
 
+Glow radius
+== Promień poświaty
+
+Glow radius in percent of sprite size
+== Promień poświaty jako procent wielkości obiektu
+
 Glow range
 == Zasięg poświaty
 
@@ -7184,6 +7238,9 @@ Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
 == Grupuje ułatwienia sterowania: szybkie wejście, automatyczny margines, celowanie w podtaktach i zachowanie kursora.
 
+GUI cursor
+== Kursor interfejsu
+
 GUI cursor assets
 == Zasoby kursora GUI
 
@@ -7195,6 +7252,9 @@ Guide lines are computed locally and do not guarantee that a hook will connect.
 
 Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters
 == Prowadź do pobliskich nieaktywowanych punktów kontrolnych teleportacji i ostrzegaj przy wejściach powrotnych
+
+Gun
+== Pistolet
 
 Gun fire
 == Strzał z pistoletu
@@ -7433,6 +7493,9 @@ Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == Ukryj HUD w grze, czat i informacje widza podczas nagrywania. Przełączanie kamery pozostaje dostępne.
 
+Hide the texture inside the outline
+== Ukryj teksturę wewnątrz obrysu
+
 Hide UI for focused gameplay
 == Ukryj interfejs dla skupionej rozgrywki
 
@@ -7447,6 +7510,9 @@ Hide while spectating
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == Ukrywa na ekranie nazwy, skórki, flagi i zablokowane słowa, żeby stream nie pokazywał danych innych graczy.
+
+High
+== Wysoka
 
 High (recommended)
 == Wysoka (zalecana)
@@ -7480,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Podświetl wartość pingu
+
+Highlight radius
+== Promień podświetlenia
+
+Highlight radius in screen pixels
+== Promień podświetlenia w pikselach ekranu
 
 Highlight save notifications
 == Powiadomienia o zapisie najciekawszych momentów
@@ -9731,6 +9803,12 @@ MOTD
 Motion and focus feedback
 == Informacja zwrotna o ruchu i skupieniu
 
+Motion blur
+== Rozmycie ruchu
+
+Motion blur exposure in milliseconds
+== Czas ekspozycji w milisekundach
+
 Mouse
 == Mysz
 
@@ -10213,6 +10291,9 @@ Ninja hit
 
 Ninja pickup
 == Podniesienie miecza ninja
+
+Ninja slash
+== Cięcie ninja
 
 No
 == Nie
@@ -10922,6 +11003,9 @@ Options
 Or visit DDNet.org
 == Lub odwiedź DDNet.org
 
+Orbit
+== Po okręgu
+
 Original
 == Oryginalny
 
@@ -10973,17 +11057,44 @@ Outgoing translation target language code
 Outline
 == Kontur
 
+Outline and glow
+== Obrys i poświata
+
 Outline color count
 == Liczba kolorów konturu
+
+Outline color mode
+== Tryb koloru obrysu
+
+Outline flow style
+== Styl przepływu światła na obrysie
 
 Outline global opacity
 == Globalna przezroczystość konturu
 
+Outline only
+== Tylko obrys
+
 Outline opacity
 == Nieprzezroczystość konturu
 
+Outline render quality
+== Jakość renderowania obrysu
+
+Outline shape
+== Kształt obrysu
+
+Outline softness
+== Miękkość obrysu
+
 Outline where freeze, deep freeze and death tiles take effect
 == Obrysuj obszary działania kafelków zamrożenia, głębokiego zamrożenia i śmierci
+
+Outline width
+== Grubość obrysu
+
+Outline width in thousandths of sprite size
+== Grubość w tysięcznych wielkości obiektu
 
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 == Na szybkich mapach obrysy mogą rozpraszać; zmniejsz krycie zamiast je wyłączać.
@@ -12098,6 +12209,12 @@ Previous track
 Primary
 == Główne
 
+Primary color
+== Kolor główny
+
+Primary outline color
+== Główny kolor obrysu
+
 Print broadcast messages to console
 == Drukuj komunikaty rozgłoszeniowe do konsoli
 
@@ -13088,6 +13205,9 @@ Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
 == Renderuj czworokąty jako trójkąty (naprawia cieniowanie czworokątów na niektórych GPU)
 
+Render quality
+== Jakość renderowania
+
 Render refresh rate (Hz, limited by cl_refresh_rate)
 == Częstotliwość odświeżania renderowania (Hz, ograniczone przez cl_refresh_rate)
 
@@ -13966,6 +14086,12 @@ Sec-WebSocket-Protocol sent during the realtime handshake
 
 Secondary
 == Drugorzędne
+
+Secondary color
+== Kolor dodatkowy
+
+Secondary outline color
+== Drugi kolor obrysu
 
 Seconds to wait before reconnecting (0=off, when server is full)
 == Sekundy oczekiwania przed ponownym połączeniem (0=wyłączone, gdy serwer jest pełny)
@@ -15686,6 +15812,9 @@ Singing
 Singing key
 == Klawisz śpiewania
 
+Single color
+== Jeden kolor
+
 Size
 == Rozmiar
 
@@ -15934,6 +16063,9 @@ Soft
 
 Soft reveal
 == Łagodne wyłanianie
+
+Softness
+== Miękkość
 
 Solid
 == Jednolity
@@ -16205,8 +16337,14 @@ Spring scroll feel response time in milliseconds; lower reaches the target soone
 Spring settle time; lower is snappier, higher feels heavier
 == Czas ustalania sprężyny; mniejszy reaguje szybciej, większy wydaje się cięższy
 
+Sprite glint
+== Poświata obiektów
+
 SQL Server name for record table
 == Nazwa serwera SQL dla tabeli rekordów
+
+Square
+== Kwadrat
 
 Squishy Tee deformation duration
 == Czas trwania deformacji sprężystego Tee
@@ -16291,6 +16429,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == Tablica statystyk
+
+Static
+== Statyczny
 
 Static UI borders: 0=borderless (default), 1=show borders
 == Statyczne obramowania UI: 0=bez obramowań (domyślnie), 1=pokaż obramowania
@@ -16709,6 +16850,9 @@ Taper trail ends
 Taper trail width
 == Zwężająca się szerokość śladu
 
+Target
+== Obiekt
+
 Target group
 == Grupa docelowa
 
@@ -17116,6 +17260,9 @@ Text is too long for the selected translation service.
 
 Texture memory
 == Pamięć tekstur
+
+Texture palette
+== Paleta tekstury
 
 Thank you for your company and trust. This is what gives me the courage to keep going.
 == Dziękuję za Twoje towarzystwo i zaufanie. To daje mi odwagę, by iść dalej.
@@ -17855,6 +18002,9 @@ Total points
 Total: %d save(s)
 == Razem: %d save'ów
 
+Trace movement and cursor input to the first affected present
+== Trace movement and cursor input to the first affected present
+
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Pomiar GPU Tracy: wymuś jednowątkową rejestrację poleceń dla spójności trace
 
@@ -18130,6 +18280,9 @@ Tutorial
 
 Twinkle strength
 == Siła migotania
+
+Two-color gradient
+== Dwukolorowy gradient
 
 Type
 == Typ

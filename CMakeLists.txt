@@ -3937,6 +3937,7 @@ if(CLIENT)
     QmUi/cards/QmCardCatalogTee7.cpp
     QmUi/cards/QmCardCatalogTeeMetrics.h
     QmUi/cards/QmCardCatalogTitle.cpp
+    QmUi/cards/QmCardCatalogGlint.cpp
     QmUi/cards/QmCardCatalogVisual.cpp
     QmUi/cards/QmCardCatalogWaterHammer.cpp
     QmUi/cards/QmCardRenderBridge.cpp
@@ -4083,6 +4084,9 @@ if(CLIENT)
     components/qmclient/player_points_request.h
     components/qmclient/player_points_state.h
     components/qmclient/item_render_math.h
+    components/qmclient/qm_glint.cpp
+    components/qmclient/qm_glint.h
+    components/qmclient/qm_glint_mask.cpp
     components/qmclient/qm_laser_render.cpp
     components/qmclient/qm_laser_render.h
     components/qmclient/collision_position.h
@@ -5770,6 +5774,10 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     # 与独立分配故障目标同一实现：让 testrunner 里的原生分配注入真正生效。
     src/test/support/allocation_failure_new.cpp
     src/test/unit/qmclient/client/qm_item_render_math_test.cpp
+    src/test/unit/qmclient/client/qm_glint_test.cpp
+    src/test/integration/qmclient/client/qm_glint_graphics_test.cpp
+    src/game/client/components/qmclient/qm_glint.cpp
+    src/game/client/components/qmclient/qm_glint_mask.cpp
     src/test/unit/qmclient/client/qm_laser_render_test.cpp
     src/test/integration/qmclient/client/qm_laser_graphics_test.cpp
     src/game/client/components/qmclient/qm_laser_render.cpp

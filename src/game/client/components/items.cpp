@@ -380,8 +380,25 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted, float Alp
 
 	if(Type == LASERTYPE_DRAGGER)
 	{
-		TicksHead *= (((pCurrent->m_Subtype >> 1) % 3) * 4.0f) + 1;
-		TicksHead *= (pCurrent->m_Subtype & 1) ? -1 : 1;
+		const float Speed = ((((pCurrent->m_Subtype >> 1) % 3) * 4.0f) + 1) * ((pCurrent->m_Subtype & 1) ? -1 : 1);
+		TicksHead *= Speed;
+		// 每个拉扯器的转向和转速独立，直接从当前相位回推，不在多个地图实体间共用轨迹。
+		if(g_Config.m_QmGlintExtrasBlur && g_Config.m_QmGlintExtrasStrength && std::isfinite(TicksHead))
+		{
+			const float Turn = Speed * Client()->GameTickSpeed() * GameClient()->GetAnimationPlaybackSpeed() * g_Config.m_QmGlintExtrasExposure * 0.001f;
+			float X, Y;
+			Graphics()->GetSpriteScale(SPRITE_PART_PULLEY, X, Y);
+			qm_glint::CBatch Batch(*Graphics());
+			for(int Orb = 0; Orb < 3; ++Orb)
+			{
+				const float Phase = Orb * 120.0f + TicksHead;
+				const vec2 Offset = rotate(vec2(10, 0), Phase);
+				const vec2 Delta = Offset - rotate(vec2(10, 0), Phase - Turn);
+				const qm_glint::SPose Pose{pCurrent->m_From + Offset, vec2(15 * X, 15 * X), TicksHead + Orb * pi * 2.0f / 3.0f, OuterColor.a};
+				GameClient()->m_Glint.Blur(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_PULLEY - SPRITE_PART_SNOWFLAKE,
+					GameClient()->m_ExtrasSkin.m_SpritePulley, Pose, {Delta, Turn}, OuterColor.WithAlpha(1), &Batch);
+			}
+		}
 	}
 	RenderLaser(pCurrent->m_From, pCurrent->m_To, OuterColor, InnerColor, Ticks, TicksHead, Type, g_Config.m_QmLaserGlowIntensity);
 }
@@ -478,6 +495,21 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	}
 	else if(Type == LASERTYPE_DRAGGER)
 	{
+		if(g_Config.m_QmGlintExtrasEnabled)
+		{
+			float X, Y;
+			Graphics()->GetSpriteScale(SPRITE_PART_PULLEY, X, Y);
+			const vec2 Size(20 * X, 20 * X);
+			qm_glint::CBatch Batch(*Graphics());
+			auto Draw = [&](vec2 Center, vec2 Extent, float Rotation) {
+				GameClient()->m_Glint.Draw(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_PULLEY - SPRITE_PART_SNOWFLAKE,
+					{Center, Extent, Rotation, OuterColor.a}, Client()->GlobalTime(), false, &Batch);
+			};
+			if(Len > 0.0f)
+				Draw(From, Size, 0);
+			for(int Orb = 0; Orb < 3; ++Orb)
+				Draw(From + rotate(vec2(10, 0), Orb * 120.0f + TicksHead), Size * 0.75f, TicksHead + Orb * pi * 2.0f / 3.0f);
+		}
 		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpritePulley);
 		for(int Inner = 0; Inner < 2; ++Inner)
 		{
@@ -503,10 +535,26 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	{
 		const float Pulsation = qm_laser::FreezePulsation(TicksHead);
 		const float Angle = angle(Pos - From);
+		if(g_Config.m_QmGlintExtrasEnabled)
+		{
+			float X, Y;
+			Graphics()->GetSpriteScale(SPRITE_PART_HECTAGON, X, Y);
+			const vec2 Size = vec2(20 * X, 20 * X) * Pulsation;
+			GameClient()->m_Glint.Draw(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_HECTAGON - SPRITE_PART_SNOWFLAKE,
+				{Pos, Size * (6.0f / 5.0f), Angle, OuterColor.a}, Client()->GlobalTime());
+		}
 		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpriteHectagon);
 		Graphics()->QuadsSetRotation(Angle);
 		Graphics()->SetColor(OuterColor);
 		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_FreezeHeadOffset, Pos.x, Pos.y, 6.0f / 5.0f * Pulsation, 6.0f / 5.0f * Pulsation);
+		if(g_Config.m_QmGlintExtrasEnabled)
+		{
+			float X, Y;
+			Graphics()->GetSpriteScale(SPRITE_PART_HECTAGON, X, Y);
+			GameClient()->m_Glint.Draw(*Graphics(), qm_glint::EXTRAS, 0,
+				{Pos, vec2(20 * X, 20 * X) * Pulsation, Angle, CoreColor.a}, Client()->GlobalTime());
+			Graphics()->QuadsSetRotation(Angle);
+		}
 		Graphics()->TextureSet(GameClient()->m_ExtrasSkin.m_SpriteParticleSnowflake);
 		Graphics()->SetColor(CoreColor);
 		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_FreezeHeadOffset, Pos.x, Pos.y, Pulsation, Pulsation);
@@ -515,6 +563,20 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	{
 		const SQmLaserSplatFrame SplatFrame = QmLaserSplatFrame(TicksHead);
 		const int CurParticle = SplatFrame.m_Index;
+		if(qm_glint::Style(g_Config, qm_glint::PARTICLES).Active())
+		{
+			const float Size = Optics ? 22 * Optics->m_ImpactScale : 24.0f;
+			const int Variant = SPRITE_PART_SPLAT01 - SPRITE_PART_SLICE + CurParticle;
+			const qm_glint::SPose Pose{Pos, vec2(Size, Size), SplatFrame.m_Rotation, Optics ? Optics->m_Settings.m_Opacity : OuterColor.a};
+			if(g_Config.m_QmGlintParticlesBlur)
+			{
+				const float Dt = TickSpeed * GameClient()->GetAnimationPlaybackSpeed() * g_Config.m_QmGlintParticlesExposure * 0.001f;
+				const float Turn = SplatFrame.m_Rotation - QmLaserSplatFrame(TicksHead - Dt).m_Rotation;
+				GameClient()->m_Glint.Blur(*Graphics(), qm_glint::PARTICLES, Variant, GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle],
+					Pose, {vec2(0, 0), Turn}, OuterColor.WithAlpha(1));
+			}
+			GameClient()->m_Glint.Draw(*Graphics(), qm_glint::PARTICLES, Variant, Pose, Client()->GlobalTime());
+		}
 
 		if(Optics)
 		{

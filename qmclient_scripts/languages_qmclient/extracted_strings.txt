@@ -174,6 +174,8 @@ Active moderator mode disabled for you.
 Active moderator mode enabled for you.
 Active: Fire
 Active: Hook
+Adapt highlight to the background
+Adaptive highlight
 Add
 Add a bind to the bindwheel
 Add a chat bind
@@ -226,6 +228,7 @@ Add latency for antiping (0 to disable)
 Add one
 Add options below
 Add or update a bind wheel
+Add outlines and glow to local weapons, particles and pointers
 Add player '%s' to '%s'
 Add players or groups, then choose which markers and chat highlights apply to them.
 Add the entire clan '%s' to '%s'
@@ -342,6 +345,7 @@ Animated title style id
 Animates the weapon in your hand when you switch or reload, plus an optional hammer rotation mode.
 Animation
 Animation range
+Animation speed
 Announce and join team 101 with one press.
 Announcements sequential or random.
 Anti Latency Tools
@@ -618,6 +622,7 @@ Best quality (all-intra 4:4:4 / MP4)
 Best-effort DSCP marking of the game connection; may be ignored by routers
 Better compression, slower
 Better scoreboard
+Beveled
 Big icons can overlap names and nearby tees, so shrink "Size of key press icons" when many players are close.
 Bind
 Bind "Zen mode key" before you need it: while Zen mode is on, hidden HUD, chat and scoreboard stay hidden.
@@ -666,6 +671,7 @@ Blue
 Blue team
 Blue team wins!
 Blueprint
+Blur exposure
 Blur levels
 Blur mode
 Blur ROI diagnostic probe: physical rect + caller stats
@@ -772,6 +778,7 @@ Capsule end strength
 Capsule ends
 Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 Capture current as identity
+Capture motion and presentation timestamps in memory until exit
 Capture queue
 Capture the current tee or choose a saved identity.
 Capture the flag
@@ -1005,6 +1012,7 @@ Collision hitbox
 Collision Line Opacity
 Color
 Color map tune zones by their tune zone number
+Color mode
 Color nearby speedup labels according to the current player's speed and approach direction.
 Color of authenticated player names on scoreboard
 Color of hook collision line tip segment
@@ -1270,6 +1278,7 @@ Credits are read-only.
 Crescent
 CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
+Crosshair
 Crosshair opacity in free spectate
 Ctrl+right-click a tile to select its layer in editor
 Cube
@@ -1497,6 +1506,7 @@ Difficulty stars
 Direct touch input while ingame
 Direct touch input while spectating
 Direct weapon keys are faster than cycling, so bind at least the weapons you use most.
+Direction
 Direction Keys
 Directory changed
 Directory migration cancelled; the old directory is still active
@@ -1766,6 +1776,7 @@ Editing a key here updates the matching bind in the QmClient settings cards imme
 Editing: %s
 Editor
 Edits individual Tee 7 skin parts and previews the result.
+Effect strength
 Effects are heavy on crowded servers, so keep "Automatic effect LOD when crowded" enabled.
 Efficient sharing (HEVC / MP4)
 Elastic
@@ -1822,6 +1833,7 @@ Enable coloring and hearts for friends
 Enable connections from vanilla 0.6 clients
 Enable controller
 Enable custom procedural entity colors
+Enable directional motion blur
 Enable Discord RPC (requires restart)
 Enable DNSBL (DNS-based Blackhole List)
 Enable downloads
@@ -1897,6 +1909,7 @@ Enable skin transition animation, then choose the type, scope, duration and easi
 Enable sound
 Enable sound when rendering video
 Enable spectator cursor (if available)
+Enable sprite outline and glow
 Enable squishy Tee deformation
 Enable status bar
 Enable stereo positioning
@@ -2192,8 +2205,11 @@ Flag dropped
 Flag grab: enemy side
 Flag grab: player side
 Flag returned
+Flow
+Flow direction in degrees
 Flow library
 Flow loaded
+Flow speed in percent of a cycle per second
 Fluid
 Flying
 Folder
@@ -2389,6 +2405,8 @@ Glow alpha
 Glow color
 Glow intensity
 Glow offset
+Glow radius
+Glow radius in percent of sprite size
 Glow range
 Glyph rasterization: 0=sync only, 1=background CPU worker prefetch, 2=background GPU coverage prefetch (visible text always sync)
 Go
@@ -2447,10 +2465,12 @@ Group color
 Group name
 Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
+GUI cursor
 GUI cursor assets
 Guide line color
 Guide lines are computed locally and do not guarantee that a hook will connect.
 Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters
+Gun
 Gun fire
 Hammer
 Hammer and gun switching made for Gores (KOG) servers, with optional Axiom login and fast input.
@@ -2533,11 +2553,13 @@ Hide sponsor QR code
 Hide system message prefix
 Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
+Hide the texture inside the outline
 Hide UI for focused gameplay
 Hide weapon fire effects in Zen Mode
 Hide weapon muzzle flashes
 Hide while spectating
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
+High
 High (recommended)
 High Detail
 High particle counts and trails cost frame rate; lower "Particle count" if your FPS drops.
@@ -2549,6 +2571,8 @@ Highlight game type
 Highlight held hammer and hook inputs while frozen
 Highlight message text gradient color
 Highlight ping value
+Highlight radius
+Highlight radius in screen pixels
 Highlight save notifications
 Highlight saved
 Highlight selected players in the game world
@@ -3320,6 +3344,8 @@ Morning star
 Morph
 MOTD
 Motion and focus feedback
+Motion blur
+Motion blur exposure in milliseconds
 Mouse
 Mouse sensitivity
 Mouse sensitivity in menu/editor
@@ -3486,6 +3512,7 @@ Ninja
 Ninja attack
 Ninja hit
 Ninja pickup
+Ninja slash
 No
 No .map files in this folder
 No ammunition
@@ -3734,6 +3761,7 @@ Optional reason (can appear under the name plate)
 Optional start and end time in seconds. Leave both empty to export the whole demo.
 Options
 Or visit DDNet.org
+Orbit
 Original
 Original and translation
 Original language for incoming and outgoing text
@@ -3751,10 +3779,19 @@ Others only
 Outgoing language
 Outgoing translation target language code
 Outline
+Outline and glow
 Outline color count
+Outline color mode
+Outline flow style
 Outline global opacity
+Outline only
 Outline opacity
+Outline render quality
+Outline shape
+Outline softness
 Outline where freeze, deep freeze and death tiles take effect
+Outline width
+Outline width in thousandths of sprite size
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 Output device
 Output device not found
@@ -4132,6 +4169,8 @@ Previous page in console
 Previous replay
 Previous track
 Primary
+Primary color
+Primary outline color
 Print broadcast messages to console
 Print command executed by this keybinding or all binds
 Print command executed by this name or all chat binds
@@ -4464,6 +4503,7 @@ Render graphics when window is in background
 Render pose file
 Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
+Render quality
 Render refresh rate (Hz, limited by cl_refresh_rate)
 Render tiny tees instead of circles
 Renderer performing the analysis
@@ -4766,6 +4806,8 @@ Searching
 Searching all map folders...
 Sec-WebSocket-Protocol sent during the realtime handshake
 Secondary
+Secondary color
+Secondary outline color
 Seconds to wait before reconnecting (0=off, when server is full)
 Seconds to wait before reconnecting (after timeout, 0 to disable).
 SecretId
@@ -5345,6 +5387,7 @@ Simple
 Singing
 Singing key
 Single
+Single color
 Size
 Size of entity text data (20% to 100%)
 Size of hook strength icon and number indicator
@@ -5428,6 +5471,7 @@ SodaMusic hook heartbeat timeout (milliseconds)
 SodaMusic hook helper path (empty=beside QmClient)
 Soft
 Soft reveal
+Softness
 Solid
 Solid favorite icon
 Solid friend icon
@@ -5519,7 +5563,9 @@ Spring response
 Spring scroll feel damping ratio in percent; 100 stops without overshoot
 Spring scroll feel response time in milliseconds; lower reaches the target sooner
 Spring settle time; lower is snappier, higher feels heavier
+Sprite glint
 SQL Server name for record table
+Square
 Squishy Tee deformation duration
 Squishy Tee deformation intensity
 Stable
@@ -5550,6 +5596,7 @@ Start skin queue from a random position when entering a map
 Statboard
 State - Toggle
 State - Toggle restore
+Static
 Static UI borders: 0=borderless (default), 1=show borders
 Statistics
 Stats
@@ -5696,6 +5743,7 @@ Take over unknown server messages
 Take photo
 Taper trail ends
 Taper trail width
+Target
 Target group
 Target language code (e.g. zh, en, ja, zh-TW)
 Target language ratio
@@ -5836,6 +5884,7 @@ Text files
 Text follows the chosen mode instead of the surface, so a light surface with white text is unreadable by design.
 Text is too long for the selected translation service.
 Texture memory
+Texture palette
 Thank you for your company and trust. This is what gives me the courage to keep going.
 Thanks for supporting QmClient
 That cfg file does not exist yet
@@ -6087,6 +6136,7 @@ Total play time
 Total playtime from DDStats. The last result stays visible while refreshing.
 Total points
 Total: %d save(s)
+Trace movement and cursor input to the first affected present
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 Trail alpha
 Trail color
@@ -6179,6 +6229,7 @@ Turns on voice chat and sets your microphone, playback volume, voice activation 
 Turns the Tee skin outline on or off.
 Tutorial
 Twinkle strength
+Two-color gradient
 Type
 Type a folder path
 Type a map name or choose one from the list.

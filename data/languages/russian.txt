@@ -518,6 +518,12 @@ Active: Fire
 Active: Hook
 == Активно: Крюк
 
+Adapt highlight to the background
+== Подстраивать подсветку под фон
+
+Adaptive highlight
+== Адаптивная подсветка
+
 Add
 == Добавить
 
@@ -670,6 +676,9 @@ Add options below
 
 Add or update a bind wheel
 == Добавить или обновить колесо привязок
+
+Add outlines and glow to local weapons, particles and pointers
+== Контуры и свечение своего оружия, частиц и указателей
 
 Add player '%s' to '%s'
 == Добавить игрока «%s» в «%s»
@@ -1015,6 +1024,9 @@ Animation
 
 Animation range
 == Диапазон анимации
+
+Animation speed
+== Скорость анимации
 
 Announcements sequential or random.
 == Объявления последовательно или случайно.
@@ -1826,6 +1838,9 @@ Better compression, slower
 Better scoreboard
 == Улучшенная таблица лидеров
 
+Beveled
+== Фаска
+
 Big icons can overlap names and nearby tees, so shrink "Size of key press icons" when many players are close.
 == Крупные значки перекрывают имена и соседние Tees, поэтому при тесноте уменьшайте размер иконок нажатий.
 
@@ -1957,6 +1972,9 @@ Blue team
 
 Blue team wins!
 == Синяя команда побеждает!
+
+Blur exposure
+== Выдержка
 
 Blur levels
 == Уровни размытия
@@ -2254,6 +2272,9 @@ Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 
 Capture current as identity
 == Захватить текущий Tee как идентичность
+
+Capture motion and presentation timestamps in memory until exit
+== Capture motion and presentation timestamps in memory until exit
 
 Capture queue
 == Очередь захвата
@@ -2941,6 +2962,9 @@ Color
 
 Color map tune zones by their tune zone number
 == Раскрашивать tune-зоны карты по номеру tune zone
+
+Color mode
+== Режим цвета
 
 Color nearby speedup labels according to the current player's speed and approach direction.
 == Окрашивать метки ближайших ускорителей в зависимости от скорости и направления движения текущего игрока.
@@ -3725,6 +3749,9 @@ CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
 == Следование между серверами остановлено
 
+Crosshair
+== Прицел
+
 Crosshair opacity in free spectate
 == Прозрачность прицела в свободном режиме наблюдения
 
@@ -4387,6 +4414,9 @@ Direct touch input while spectating
 
 Direct weapon keys are faster than cycling, so bind at least the weapons you use most.
 == Прямые клавиши оружия быстрее перебора, поэтому назначайте хотя бы те, что нужны чаще всего.
+
+Direction
+== Направление
 
 Direction Keys
 == Клавиши направления
@@ -5180,6 +5210,9 @@ Editor
 Edits individual Tee 7 skin parts and previews the result.
 == Редактирует отдельные части скина Tee 7 и показывает результат.
 
+Effect strength
+== Сила эффекта
+
 Effects are heavy on crowded servers, so keep "Automatic effect LOD when crowded" enabled.
 == На многолюдных серверах эффекты тяжелы, поэтому оставьте автоматический LOD при скоплении включённым.
 
@@ -5344,6 +5377,9 @@ Enable controller
 
 Enable custom procedural entity colors
 == Включить пользовательские цвета процедурных сущностей
+
+Enable directional motion blur
+== Размывать по направлению движения
 
 Enable Discord RPC (requires restart)
 == Включить Discord RPC (требуется перезапуск)
@@ -5569,6 +5605,9 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == Включить курсор наблюдателя (если доступен)
+
+Enable sprite outline and glow
+== Включить контур и свечение спрайта
 
 Enable squishy Tee deformation
 == Включить упругую деформацию Tee
@@ -6431,6 +6470,15 @@ Flag grab: player side
 Flag returned
 == Флаг возвращён
 
+Flow
+== Перелив
+
+Flow direction in degrees
+== Направление перелива в градусах
+
+Flow speed in percent of a cycle per second
+== Скорость в процентах цикла в секунду
+
 Fluid
 == Жидкость
 
@@ -7010,6 +7058,12 @@ Glow intensity
 Glow offset
 == Смещение свечения
 
+Glow radius
+== Радиус свечения
+
+Glow radius in percent of sprite size
+== Радиус свечения в процентах размера спрайта
+
 Glow range
 == Диапазон свечения
 
@@ -7184,6 +7238,9 @@ Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
 == Объединяет средства ввода: быстрый ввод, автоматический отступ, прицеливание по подтикам и поведение курсора.
 
+GUI cursor
+== Курсор интерфейса
+
 GUI cursor assets
 == Ресурсы курсора GUI
 
@@ -7195,6 +7252,9 @@ Guide lines are computed locally and do not guarantee that a hook will connect.
 
 Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters
 == Показывать путь к ближайшим неактивированным контрольным точкам телепортации и предупреждать у входов возврата
+
+Gun
+== Пистолет
 
 Gun fire
 == Выстрел из пистолета
@@ -7433,6 +7493,9 @@ Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == Скрывать игровой HUD, чат и информацию наблюдателя при записи. Переключение камеры остаётся доступным.
 
+Hide the texture inside the outline
+== Скрыть текстуру внутри контура
+
 Hide UI for focused gameplay
 == Скрыть UI для сосредоточенной игры
 
@@ -7447,6 +7510,9 @@ Hide while spectating
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == Скрывает на экране имена, скины, флаги и запрещённые слова, чтобы в стрим не попадали данные других игроков.
+
+High
+== Высокое
 
 High (recommended)
 == Высокое (рекомендуется)
@@ -7480,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == Выделять значение пинга
+
+Highlight radius
+== Радиус подсветки
+
+Highlight radius in screen pixels
+== Радиус подсветки в пикселях экрана
 
 Highlight save notifications
 == Уведомления о сохранении лучших моментов
@@ -9731,6 +9803,12 @@ MOTD
 Motion and focus feedback
 == Обратная связь движения и фокуса
 
+Motion blur
+== Размытие в движении
+
+Motion blur exposure in milliseconds
+== Выдержка размытия в миллисекундах
+
 Mouse
 == Мышь
 
@@ -10213,6 +10291,9 @@ Ninja hit
 
 Ninja pickup
 == Подбор катаны ниндзя
+
+Ninja slash
+== Удар ниндзя
 
 No
 == Нет
@@ -10922,6 +11003,9 @@ Options
 Or visit DDNet.org
 == Или посетите DDNet.org
 
+Orbit
+== По кругу
+
 Original
 == Оригинал
 
@@ -10973,17 +11057,44 @@ Outgoing translation target language code
 Outline
 == Контур
 
+Outline and glow
+== Контур и свечение
+
 Outline color count
 == Количество цветов контура
+
+Outline color mode
+== Режим цвета контура
+
+Outline flow style
+== Стиль перелива контура
 
 Outline global opacity
 == Глобальная непрозрачность контуров
 
+Outline only
+== Только контур
+
 Outline opacity
 == Непрозрачность контура
 
+Outline render quality
+== Качество отрисовки контура
+
+Outline shape
+== Форма контура
+
+Outline softness
+== Мягкость контура
+
 Outline where freeze, deep freeze and death tiles take effect
 == Обводить зоны действия плиток заморозки, глубокой заморозки и смерти
+
+Outline width
+== Толщина контура
+
+Outline width in thousandths of sprite size
+== Ширина контура в тысячных размера спрайта
 
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 == На быстрых картах контуры могут отвлекать; снизьте непрозрачность вместо отключения.
@@ -12098,6 +12209,12 @@ Previous track
 Primary
 == Основная
 
+Primary color
+== Основной цвет
+
+Primary outline color
+== Основной цвет контура
+
 Print broadcast messages to console
 == Выводить широковещательные сообщения в консоль
 
@@ -13088,6 +13205,9 @@ Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
 == Рендерить четырёхугольники как треугольники (исправляет затенение на некоторых GPU)
 
+Render quality
+== Качество отрисовки
+
 Render refresh rate (Hz, limited by cl_refresh_rate)
 == Частота обновления рендера (Гц, ограничено cl_refresh_rate)
 
@@ -13966,6 +14086,12 @@ Sec-WebSocket-Protocol sent during the realtime handshake
 
 Secondary
 == Вторичная
+
+Secondary color
+== Второй цвет
+
+Secondary outline color
+== Второй цвет контура
 
 Seconds to wait before reconnecting (0=off, when server is full)
 == Секунд ожидания перед переподключением (0 = выкл., когда сервер полон)
@@ -15686,6 +15812,9 @@ Singing
 Singing key
 == Клавиша пения
 
+Single color
+== Один цвет
+
 Size
 == Размер
 
@@ -15934,6 +16063,9 @@ Soft
 
 Soft reveal
 == Плавное проявление
+
+Softness
+== Мягкость
 
 Solid
 == Сплошной
@@ -16205,8 +16337,14 @@ Spring scroll feel response time in milliseconds; lower reaches the target soone
 Spring settle time; lower is snappier, higher feels heavier
 == Время стабилизации пружины; меньше — отзывчивее, больше — тяжелее
 
+Sprite glint
+== Свечение спрайтов
+
 SQL Server name for record table
 == Имя SQL-сервера для таблицы записей
+
+Square
+== Квадрат
 
 Squishy Tee deformation duration
 == Длительность деформации упругого Tee
@@ -16291,6 +16429,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == Статистика
+
+Static
+== Без движения
 
 Static UI borders: 0=borderless (default), 1=show borders
 == Статические рамки интерфейса: 0=без рамок (по умолчанию), 1=показывать рамки
@@ -16709,6 +16850,9 @@ Taper trail ends
 Taper trail width
 == Сужающаяся ширина следа
 
+Target
+== Объект
+
 Target group
 == Целевая группа
 
@@ -17116,6 +17260,9 @@ Text is too long for the selected translation service.
 
 Texture memory
 == Память текстур
+
+Texture palette
+== Палитра текстуры
 
 Thank you for your company and trust. This is what gives me the courage to keep going.
 == Спасибо за вашу компанию и доверие. Именно это даёт мне смелость продолжать.
@@ -17855,6 +18002,9 @@ Total points
 Total: %d save(s)
 == Всего: %d сохранений
 
+Trace movement and cursor input to the first affected present
+== Trace movement and cursor input to the first affected present
+
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Измерение GPU Tracy: принудительно однопоточная запись команд для целостности trace
 
@@ -18130,6 +18280,9 @@ Tutorial
 
 Twinkle strength
 == Сила мерцания
+
+Two-color gradient
+== Двухцветный градиент
 
 Type
 == Тип

@@ -2693,6 +2693,7 @@ private:
 	void AdvanceSettingsTeeSkinListOffscreen();
 	void RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentMetrics &Metrics);
 	void RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetrics &Metrics);
+	void RenderSettingsGlint(CUIRect &Content, const SSettingsContentMetrics &Metrics, bool ReadOnly);
 	void RefreshSettingsTeeSkins(int VisibleRows = 0, const char *pFirstVisibleSkin = "");
 	void RenderSettingsTee7(CUIRect MainView);
 	void RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentMetrics &Metrics);

@@ -1199,3 +1199,48 @@ MACRO_CONFIG_INT(QmUiCapsuleAppleStrength, qm_ui_capsule_apple_strength, 100, 0,
 
 // 绑定编辑器默认使用全尺寸键盘。
 MACRO_CONFIG_INT(QmBindStudio2DModel, qm_bind_studio_2d_model, 2, 0, 5, CFGFLAG_CLIENT | CFGFLAG_SAVE, "2D Bind Studio keyboard layout preset")
+
+// 各类精灵的字段和取值范围一致，分别保存到独立的控制台变量。
+#define QM_GLINT_STYLE(Name, Script) \
+	MACRO_CONFIG_INT(QmGlint##Name##Enabled, qm_glint_##Script, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable sprite outline and glow") \
+	MACRO_CONFIG_INT(QmGlint##Name##Mode, qm_glint_##Script##_mode, 1, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Outline color mode") \
+	MACRO_CONFIG_COL(QmGlint##Name##Primary, qm_glint_##Script##_primary, 0x80FF99, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Primary outline color") \
+	MACRO_CONFIG_COL(QmGlint##Name##Secondary, qm_glint_##Script##_secondary, 0xC8FF99, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Secondary outline color") \
+	MACRO_CONFIG_INT(QmGlint##Name##Flow, qm_glint_##Script##_flow, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Outline flow style") \
+	MACRO_CONFIG_INT(QmGlint##Name##Speed, qm_glint_##Script##_speed, 40, -300, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Flow speed in percent of a cycle per second") \
+	MACRO_CONFIG_INT(QmGlint##Name##Angle, qm_glint_##Script##_angle, 30, 0, 360, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Flow direction in degrees") \
+	MACRO_CONFIG_INT(QmGlint##Name##Shape, qm_glint_##Script##_shape, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Outline shape") \
+	MACRO_CONFIG_INT(QmGlint##Name##Width, qm_glint_##Script##_width, 25, 3, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Outline width in thousandths of sprite size") \
+	MACRO_CONFIG_INT(QmGlint##Name##Opacity, qm_glint_##Script##_opacity, 95, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Outline opacity") \
+	MACRO_CONFIG_INT(QmGlint##Name##Softness, qm_glint_##Script##_softness, 35, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Outline softness") \
+	MACRO_CONFIG_INT(QmGlint##Name##Bloom, qm_glint_##Script##_bloom, 12, 0, 35, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glow radius in percent of sprite size") \
+	MACRO_CONFIG_INT(QmGlint##Name##Intensity, qm_glint_##Script##_intensity, 85, 0, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Glow intensity") \
+	MACRO_CONFIG_INT(QmGlint##Name##Blur, qm_glint_##Script##_blur, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable directional motion blur") \
+	MACRO_CONFIG_INT(QmGlint##Name##Exposure, qm_glint_##Script##_exposure, 20, 1, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Motion blur exposure in milliseconds") \
+	MACRO_CONFIG_INT(QmGlint##Name##Strength, qm_glint_##Script##_strength, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Effect strength") \
+	MACRO_CONFIG_INT(QmGlint##Name##Quality, qm_glint_##Script##_quality, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Outline render quality")
+QM_GLINT_STYLE(Hammer, hammer)
+QM_GLINT_STYLE(Gun, gun)
+QM_GLINT_STYLE(Shotgun, shotgun)
+QM_GLINT_STYLE(Grenade, grenade)
+QM_GLINT_STYLE(Laser, laser)
+QM_GLINT_STYLE(Ninja, ninja)
+QM_GLINT_STYLE(Slash, slash)
+QM_GLINT_STYLE(Particles, particles)
+QM_GLINT_STYLE(Extras, extras)
+QM_GLINT_STYLE(Cursor, cursor)
+QM_GLINT_STYLE(Crosshair, crosshair)
+QM_GLINT_STYLE(Hook, hook)
+#undef QM_GLINT_STYLE
+
+MACRO_CONFIG_INT(QmGlintHammerHollow, qm_glint_hammer_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
+MACRO_CONFIG_INT(QmGlintGunHollow, qm_glint_gun_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
+MACRO_CONFIG_INT(QmGlintShotgunHollow, qm_glint_shotgun_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
+MACRO_CONFIG_INT(QmGlintGrenadeHollow, qm_glint_grenade_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
+MACRO_CONFIG_INT(QmGlintLaserHollow, qm_glint_laser_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
+MACRO_CONFIG_INT(QmGlintNinjaHollow, qm_glint_ninja_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
+MACRO_CONFIG_INT(QmGlintSlashHollow, qm_glint_slash_hollow, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Hide the texture inside the outline")
+MACRO_CONFIG_INT(QmGlintCursorAdaptive, qm_glint_cursor_adaptive, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Adapt highlight to the background")
+MACRO_CONFIG_INT(QmGlintCursorRadius, qm_glint_cursor_radius, 12, 2, 64, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight radius in screen pixels")
+MACRO_CONFIG_INT(QmGlintCrosshairAdaptive, qm_glint_crosshair_adaptive, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Adapt highlight to the background")
+MACRO_CONFIG_INT(QmGlintCrosshairRadius, qm_glint_crosshair_radius, 12, 2, 64, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Highlight radius in screen pixels")
