@@ -1,3 +1,4 @@
+#include <game/client/client_scene.h>
 #include <game/client/components/qmclient/water_hammer_indicator_logic.h>
 
 #include <gtest/gtest.h>
@@ -527,4 +528,235 @@ TEST(QmWaterHammerIndicator, InvalidPreInputTickDoesNotReplaceSnapshotFallback)
 	EXPECT_FALSE(Direction.m_Left);
 	EXPECT_FALSE(Direction.m_Jump);
 	EXPECT_TRUE(Direction.m_Right);
+}
+
+namespace
+{
+	class QmWaterInputReader : public ::testing::Test
+	{
+	protected:
+		struct SClient
+		{
+			IClient::EClientState m_State = IClient::STATE_ONLINE;
+			bool m_Dummy = true;
+			IClient::EClientState State() const { return m_State; }
+			bool DummyConnected() const { return m_Dummy; }
+		} m_Client;
+		struct SCharacter
+		{
+			bool m_Active = false;
+			CNetObj_Character m_Cur{};
+			bool m_HasExtendedData = false;
+			bool m_HasExtendedDisplayInfo = false;
+			CNetObj_DDNetCharacter m_ExtendedData{};
+		};
+		struct SPlayer
+		{
+			bool m_Active = false;
+			bool m_Spec = false;
+			bool m_SpecCharPresent = false;
+			bool m_Solo = false;
+			bool m_LiveFrozen = false;
+			int m_FreezeEnd = 0;
+		};
+		struct SGame
+		{
+			struct
+			{
+				int m_LocalClientId = 1;
+				struct
+				{
+					bool m_Active = false;
+					int m_SpectatorId = SPEC_FREEVIEW;
+				} m_SpecInfo;
+				SCharacter m_aCharacters[MAX_CLIENTS]{};
+				const CNetObj_PlayerInfo *m_apPlayerInfos[MAX_CLIENTS]{};
+				const CNetObj_PlayerInfo *m_apPrevPlayerInfos[MAX_CLIENTS]{};
+			} m_Snap;
+			struct
+			{
+				SPlayer m_aPlayers[MAX_CLIENTS]{};
+				mutable int m_Reads = 0;
+				SPlayer &operator[](int Id) { return m_aPlayers[Id]; }
+				const SPlayer &operator[](int Id) const
+				{
+					++m_Reads;
+					return m_aPlayers[Id];
+				}
+			} m_aClients;
+			struct
+			{
+				CNetObj_PlayerInput m_aInputData[2]{};
+			} m_Controls;
+			int m_aLocalIds[2] = {1, 2};
+			CNetObj_PlayerInput m_DummyInput{};
+			CNetObj_PlayerInput m_HammerInput{};
+			CTeamsCore m_Teams;
+			CClientScene m_Scene;
+			const CClientScene &Scene() const { return m_Scene; }
+			void Publish() { m_Scene.Publish(m_Snap, m_aClients, m_Teams); }
+		} m_Game;
+		CConfig m_Config{};
+		CQmWaterInputs m_Inputs;
+
+		void SetUp() override
+		{
+			m_Config.m_ClDummy = 0;
+			m_Config.m_ClDummyHammer = 0;
+			m_Config.m_QmWaterInputScope = static_cast<int>(EQmWaterInputScope::ALL);
+			for(int Id : {1, 2, 3, MAX_CLIENTS - 1})
+			{
+				m_Game.m_Teams.Team(Id, 1);
+				m_Game.m_aClients[Id].m_Active = true;
+				m_Game.m_aClients[Id].m_FreezeEnd = 100;
+				auto &Character = m_Game.m_Snap.m_aCharacters[Id];
+				Character.m_Active = true;
+				Character.m_Cur.m_Direction = 1;
+				Character.m_Cur.m_Jumped = 2;
+			}
+			m_Game.Publish();
+		}
+		void Input(int Owner, int Tick, bool Held)
+		{
+			CNetMsg_Sv_PreInput Message{};
+			Message.m_Owner = Owner;
+			Message.m_IntendedTick = Tick;
+			Message.m_WantedWeapon = WEAPON_HAMMER + 1;
+			Message.m_Direction = Held ? -1 : 0;
+			Message.m_Jump = Held;
+			Message.m_Fire = Held ? 1 : 2;
+			Message.m_Hook = Held;
+			m_Inputs.Update(Message);
+		}
+		SQmWaterNameplateInputs Read(int Id, bool Direction = true, bool Local = false, SQmWaterHeldState Requested = {true, true}) const
+		{
+			return m_Inputs.Read(m_Game, m_Client, m_Config, Id, Requested, Direction, Local);
+		}
+	};
+}
+
+TEST_F(QmWaterInputReader, OnlyReceivedOwnersAreRecheckedAndReleaseTicksStayRegistered)
+{
+	Input(-1, 5, true);
+	Input(MAX_CLIENTS, 5, true);
+	Input(3, -1, true);
+	m_Game.m_aClients.m_Reads = 0;
+	m_Inputs.OnSnapshot(m_Game, true);
+	EXPECT_EQ(m_Game.m_aClients.m_Reads, 0);
+	const auto Fallback = Read(3);
+	EXPECT_TRUE(Fallback.m_Direction.m_Right);
+	EXPECT_FALSE(Fallback.m_Icons.m_Hammer);
+	EXPECT_EQ(m_Game.m_aClients.m_Reads, 0);
+
+	Input(3, 100, true);
+	m_Inputs.OnSnapshot(m_Game, true);
+	const int Reads = m_Game.m_aClients.m_Reads;
+	ASSERT_GT(Reads, 0);
+	Input(3, 100, false);
+	Input(3, 99, true);
+	m_Game.m_aClients.m_Reads = 0;
+	m_Inputs.OnSnapshot(m_Game, true);
+	EXPECT_EQ(m_Game.m_aClients.m_Reads, Reads);
+	const auto Released = Read(3);
+	EXPECT_FALSE(Released.m_Direction.m_Left);
+	EXPECT_FALSE(Released.m_Direction.m_Right);
+	EXPECT_FALSE(Released.m_Icons.m_Hammer);
+	EXPECT_FALSE(Released.m_Icons.m_Hook);
+}
+
+TEST_F(QmWaterInputReader, TemporaryTeamChangesHideKeysAndSnapshotRemovalAllowsEarlierOwnerTicks)
+{
+	Input(3, 100, true);
+	Input(MAX_CLIENTS - 1, 110, true);
+	EXPECT_TRUE(Read(3).m_Icons.m_Hammer);
+	m_Game.m_Teams.Team(3, 2);
+	EXPECT_FALSE(Read(3).m_Icons.m_Hook);
+	EXPECT_TRUE(Read(3).m_Direction.m_Right);
+	m_Game.m_Teams.Team(3, 1);
+	EXPECT_TRUE(Read(3).m_Direction.m_Left);
+
+	m_Game.m_aClients[3].m_Spec = true;
+	m_Inputs.OnSnapshot(m_Game, true);
+	m_Game.m_aClients[3].m_Spec = false;
+	EXPECT_FALSE(Read(3).m_Icons.m_Hammer);
+	EXPECT_TRUE(Read(MAX_CLIENTS - 1).m_Icons.m_Hook);
+	Input(3, 1, true);
+	EXPECT_TRUE(Read(3).m_Icons.m_Hammer);
+	m_Game.m_Snap.m_aCharacters[1].m_Active = false;
+	m_Game.Publish();
+	m_Inputs.OnSnapshot(m_Game, true);
+	m_Game.m_Snap.m_aCharacters[1].m_Active = true;
+	m_Game.Publish();
+	EXPECT_FALSE(Read(3).m_Icons.m_Hammer);
+	EXPECT_FALSE(Read(MAX_CLIENTS - 1).m_Icons.m_Hook);
+}
+
+TEST_F(QmWaterInputReader, DirectionAndHeldIconsUseIndependentScopeAndFreezeRules)
+{
+	Input(3, 100, true);
+	m_Config.m_QmWaterInputScope = static_cast<int>(EQmWaterInputScope::OWN);
+	const auto DirectionOnly = Read(3);
+	EXPECT_FALSE(DirectionOnly.m_Icons.m_Hammer);
+	EXPECT_FALSE(DirectionOnly.m_Icons.m_Hook);
+	EXPECT_TRUE(DirectionOnly.m_Direction.m_Left);
+	EXPECT_TRUE(DirectionOnly.m_Direction.m_Jump);
+	m_Config.m_QmWaterInputScope = static_cast<int>(EQmWaterInputScope::OTHERS);
+	m_Game.m_aClients[3].m_FreezeEnd = 0;
+	EXPECT_TRUE(Read(3).m_Direction.m_Right);
+	EXPECT_FALSE(Read(3).m_Icons.m_Hammer);
+	m_Game.m_aClients[3].m_LiveFrozen = true;
+	const auto OnlyHook = Read(3, false, false, {false, true});
+	EXPECT_FALSE(OnlyHook.m_Icons.m_Hammer);
+	EXPECT_TRUE(OnlyHook.m_Icons.m_Hook);
+	EXPECT_FALSE(OnlyHook.m_Direction.m_Left);
+	EXPECT_FALSE(OnlyHook.m_Direction.m_Jump);
+	EXPECT_TRUE(Read(3, true, false, {}).m_Direction.m_Left);
+}
+
+TEST_F(QmWaterInputReader, DummySwitchAndHammerModeUseCurrentControlsAndRetainedActionsImmediately)
+{
+	auto &Other = m_Game.m_Controls.m_aInputData[1];
+	Other.m_Direction = -1;
+	Other.m_Jump = 1;
+	m_Game.m_DummyInput.m_Hook = 1;
+	m_Game.m_HammerInput.m_WantedWeapon = WEAPON_HAMMER + 1;
+	m_Game.m_HammerInput.m_Fire = 1;
+	const auto Dummy = Read(2);
+	EXPECT_TRUE(Dummy.m_Icons.m_Hook);
+	EXPECT_FALSE(Dummy.m_Icons.m_Hammer);
+	EXPECT_TRUE(Dummy.m_Direction.m_Left);
+	EXPECT_TRUE(Dummy.m_Direction.m_Jump);
+
+	m_Config.m_ClDummyHammer = 1;
+	EXPECT_TRUE(Read(2).m_Icons.m_Hammer);
+	EXPECT_FALSE(Read(2).m_Icons.m_Hook);
+	m_Config.m_ClDummy = 1;
+	m_Game.m_Snap.m_LocalClientId = 2;
+	Other.m_Jump = 2;
+	const auto Current = Read(2, true, true);
+	EXPECT_FALSE(Current.m_Icons.m_Hammer);
+	EXPECT_FALSE(Current.m_Direction.m_Jump);
+	EXPECT_TRUE(Current.m_Direction.m_Left);
+	EXPECT_TRUE(Read(1).m_Icons.m_Hammer);
+	Other.m_Hook = 1;
+	EXPECT_TRUE(Read(2, true, true).m_Icons.m_Hook);
+}
+
+TEST_F(QmWaterInputReader, DemoIgnoresLocalAndRemoteKeysAndOfflineSnapshotClearsThem)
+{
+	Input(3, 100, true);
+	m_Game.m_Controls.m_aInputData[0].m_Direction = -1;
+	m_Game.m_Controls.m_aInputData[0].m_Hook = 1;
+	m_Client.m_State = IClient::STATE_DEMOPLAYBACK;
+	EXPECT_TRUE(Read(1, true, true).m_Direction.m_Right);
+	EXPECT_FALSE(Read(1, true, true).m_Icons.m_Hook);
+	EXPECT_TRUE(Read(3).m_Direction.m_Right);
+	EXPECT_FALSE(Read(3).m_Icons.m_Hammer);
+	m_Inputs.OnSnapshot(m_Game, false);
+	m_Client.m_State = IClient::STATE_ONLINE;
+	EXPECT_FALSE(Read(3).m_Icons.m_Hammer);
+	Input(3, 1, true);
+	EXPECT_TRUE(Read(3).m_Icons.m_Hammer);
+	m_Inputs.Reset();
+	EXPECT_TRUE(Read(3).m_Direction.m_Right);
 }

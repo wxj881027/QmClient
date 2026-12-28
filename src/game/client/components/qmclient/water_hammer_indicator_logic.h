@@ -134,14 +134,16 @@ inline bool QmIsWaterHammerPenaltyTile(const int Tile)
 	return Tile == TILE_DEATH || Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE;
 }
 
+namespace QmWaterHammer
+{
+	inline constexpr float RADIUS = CCharacterCore::PhysicalSize() / 3.0f;
+	inline constexpr std::array<vec2, 5> OFFSETS = {vec2(0, 0), vec2(-RADIUS, -RADIUS), vec2(RADIUS, -RADIUS), vec2(-RADIUS, RADIUS), vec2(RADIUS, RADIUS)};
+}
+
 template<typename F>
 inline bool QmSampleWaterHammerPenaltyArea(vec2 Position, F &&IsPenaltyAt)
 {
-	if(!QmCollision::CanRoundPosition(Position))
-		return false;
-	const float Radius = CCharacterCore::PhysicalSize() / 3.0f;
-	const vec2 aSamples[] = {{0, 0}, {-Radius, -Radius}, {Radius, -Radius}, {-Radius, Radius}, {Radius, Radius}};
-	for(const vec2 Offset : aSamples)
+	for(const vec2 Offset : QmWaterHammer::OFFSETS)
 	{
 		const vec2 Sample = Position + Offset;
 		if(!QmCollision::CanRoundPosition(Sample))
@@ -156,7 +158,7 @@ template<typename TCollision>
 inline bool QmIsWaterHammerPenaltyArea(const TCollision &Collision, vec2 Position)
 {
 	const bool CheckQuads = Collision.QmAxiomQuadCollisionEnabled();
-	int aChecked[5];
+	int aChecked[QmWaterHammer::OFFSETS.size()];
 	int Count = 0;
 	return QmSampleWaterHammerPenaltyArea(Position, [&](vec2 Sample) {
 		const int Index = Collision.GetPureMapIndex(Sample);

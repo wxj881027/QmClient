@@ -65,3 +65,60 @@ TEST(QmWaterHammerSampling, InvalidSampleDoesNotPreventTheNextValidQuery)
 	EXPECT_TRUE(QmSampleWaterHammerPenaltyArea(vec2(100, 200), Query));
 	EXPECT_EQ(Queries, 1);
 }
+
+namespace
+{
+	struct SCountingPenaltyMap
+	{
+		bool m_Quads = false;
+		mutable int m_GameReads = 0;
+		mutable int m_FrontReads = 0;
+		mutable int m_SwitchReads = 0;
+		mutable int m_QuadReads = 0;
+		bool QmAxiomQuadCollisionEnabled() const { return m_Quads; }
+		int GetPureMapIndex(vec2 Position) const { return Position.x < 32 ? 0 : 1; }
+		int GetTileIndex(int) const
+		{
+			++m_GameReads;
+			return TILE_AIR;
+		}
+		int GetFrontTileIndex(int) const
+		{
+			++m_FrontReads;
+			return TILE_AIR;
+		}
+		int GetSwitchType(int) const
+		{
+			++m_SwitchReads;
+			return TILE_AIR;
+		}
+		bool HasQmAxiomQuadPenalty(vec2 Position) const
+		{
+			++m_QuadReads;
+			return Position.x > 20 && Position.y > 20;
+		}
+	};
+}
+
+TEST(QmWaterHammerSampling, RepeatedTilesReadEachLayerOnceWithinOneQuery)
+{
+	SCountingPenaltyMap Map;
+	EXPECT_FALSE(QmIsWaterHammerPenaltyArea(Map, vec2(31, 16)));
+	EXPECT_EQ(Map.m_GameReads, 2);
+	EXPECT_EQ(Map.m_FrontReads, 2);
+	EXPECT_EQ(Map.m_SwitchReads, 2);
+	EXPECT_EQ(Map.m_QuadReads, 0);
+	EXPECT_FALSE(QmIsWaterHammerPenaltyArea(Map, vec2(16, 16)));
+	EXPECT_EQ(Map.m_GameReads, 3);
+}
+
+TEST(QmWaterHammerSampling, DynamicQuadStillTestsEveryCornerOfOneTile)
+{
+	SCountingPenaltyMap Map;
+	Map.m_Quads = true;
+	EXPECT_TRUE(QmIsWaterHammerPenaltyArea(Map, vec2(16, 16)));
+	EXPECT_EQ(Map.m_GameReads, 1);
+	EXPECT_EQ(Map.m_FrontReads, 1);
+	EXPECT_EQ(Map.m_SwitchReads, 1);
+	EXPECT_EQ(Map.m_QuadReads, 5);
+}
