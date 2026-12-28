@@ -5,7 +5,6 @@
 
 #include <memory>
 #include <optional>
-#include <string>
 
 // 确定的服务提示、拒绝和错误由调用方显示本地化短文案；NONE 沿用原有结果处理。
 enum class ETranslateNotice
@@ -64,7 +63,5 @@ bool TranslateBackendNeedsConfiguration();
 const char *TranslateNoticeSource(ETranslateNotice Notice);
 bool IsLocalTranslateEndpoint(const char *pEndpoint) noexcept;
 const char *NormalizeTranslateSource(const char *pSource);
-// 本次请求使用的完整系统提示词：自定义优先，否则使用内置 DDNet 翻译提示词，并追加来源语言与点名占位符约束。
-std::string BuildTranslateSystemPrompt(const char *pTarget, const char *pSource, const char *pText);
 
 #endif

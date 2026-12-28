@@ -160,7 +160,6 @@ namespace
 			  "Output ONLY the translated text. Do NOT add quotes, explanations, notes, or refusals.\n"
 			  "Keep slash commands (/kill, /save, /load, /swap, /team, /lock, /practice), map names, mode/product names (DDNet, Gores, FNG), emoticons/kaomoji, and any placeholders intact.\n"
 			  "If the input is already in the target language, or consists only of commands, symbols, or emoticons, return it unchanged.\n"
-			  "If the input is a single letter with no DDNet slang meaning (for example \"q\"), return it unchanged.\n"
 			  "Preserve the original casual tone, brevity, and emotion. Keep it concise and natural.";
 		return Prompt;
 	}
@@ -433,22 +432,6 @@ namespace
 	}
 
 } // namespace
-
-std::string BuildTranslateSystemPrompt(const char *pTarget, const char *pSource, const char *pText)
-{
-	std::string SystemMessage = g_Config.m_QmTranslateSystemPrompt;
-	if(SystemMessage.empty())
-		SystemMessage = BuildDefaultTranslatePrompt(pTarget);
-	if(HasExplicitTranslateSource(pSource))
-	{
-		char aSourceHint[128];
-		str_format(aSourceHint, sizeof(aSourceHint), " The input language is %s.", NormalizeTranslateSource(pSource));
-		SystemMessage += aSourceHint;
-	}
-	if(pText && str_find(pText, qm_translate::CHAT_MENTION_TOKEN_PREFIX))
-		SystemMessage += "\nKeep every [[QM_PLAYER_...]] placeholder exactly as written and include each one once in the translation.";
-	return SystemMessage;
-}
 
 const char *ITranslateBackend::EncodeTarget(const char *pTarget) const
 {
@@ -1497,7 +1480,18 @@ public:
 		m_ConfigStyle = EndpointInfo.m_Style;
 		m_pHttp = &Http;
 
-		const std::string SystemMessage = BuildTranslateSystemPrompt(EncodeTarget(pTarget), pSource, pText);
+		std::string SystemMessage = g_Config.m_QmTranslateSystemPrompt;
+		if(SystemMessage.empty())
+			SystemMessage = BuildDefaultTranslatePrompt(EncodeTarget(pTarget));
+		if(HasExplicitTranslateSource(pSource))
+		{
+			char aSourceHint[128];
+			str_format(aSourceHint, sizeof(aSourceHint), " The input language is %s.", NormalizeTranslateSource(pSource));
+			SystemMessage += aSourceHint;
+		}
+
+		if(str_find(pText, qm_translate::CHAT_MENTION_TOKEN_PREFIX))
+			SystemMessage += "\nKeep every [[QM_PLAYER_...]] placeholder exactly as written and include each one once in the translation.";
 
 		// 字符串交给生产 JSON writer 转义，避免固定缓冲区截断提示词和 UTF-8。
 		const std::string Model = QuoteJsonString(GetLlmModel(m_Provider));

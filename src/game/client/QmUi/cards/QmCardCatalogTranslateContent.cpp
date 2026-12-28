@@ -232,7 +232,6 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 	const bool IsTencentCloudBackend = str_comp_nocase(g_Config.m_QmTranslateBackend, "tencentcloud") == 0;
 	const bool IsLibreTranslateBackend = str_comp_nocase(g_Config.m_QmTranslateBackend, "libretranslate") == 0;
 	const bool IsLlmBackend = str_comp_nocase(g_Config.m_QmTranslateBackend, "llm") == 0;
-	const bool IsAutoBackend = str_comp_nocase(g_Config.m_QmTranslateBackend, "auto") == 0;
 	const bool IsFtapiBackend = str_comp_nocase(g_Config.m_QmTranslateBackend, "ftapi") == 0;
 	const bool IsMymemoryBackend = str_comp_nocase(g_Config.m_QmTranslateBackend, "mymemory") == 0;
 	const bool IsBaiduBackend = str_comp_nocase(g_Config.m_QmTranslateBackend, "baidu") == 0;
@@ -790,7 +789,6 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 				Ui()->DoLabel(&ControlCol, aBuf, SmallSize, TEXTALIGN_ML);
 			}
 		}
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
 		if(const auto ThinkingRows = SettingsDependentRows::Reveal("provider-thinking", this, Flow, !IsShengyanLlmProvider))
 		{
@@ -819,20 +817,16 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 					GameClient()->m_Tooltips.DoToolTipForRect(&g_Config.m_QmTranslateLlmEnableThinking, &Row, pHint);
 				}
 			}
-			Flow.Space(ui_token::settings::RowGap(LineSpacing));
-		}
-	}
 
-	// 自定义提示词：LLM API 与默认自动服务都使用同一份提示词。
-	if(const auto CustomPromptRevealScope = SettingsDependentRows::Reveal("translate-custom-prompt", this, Flow, (IsLlmBackend || IsAutoBackend) && g_Config.m_QmTranslateShowAdvanced))
-	{
-		if(Flow.Control("translate-row-33", LineHeight, Row))
-		{
-			SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
-			RenderLabel("qmclient-translate-custom-prompt-template", &LabelCol, Localize("Custom prompt template"), BodySize);
-			static CLineInput s_CustomPrompt(g_Config.m_QmTranslateSystemPrompt, sizeof(g_Config.m_QmTranslateSystemPrompt));
-			s_CustomPrompt.SetEmptyText(Localize("Leave empty to use default prompt"));
-			RenderTextInput(&s_CustomPrompt, ControlCol, Localize("Leave empty to use default prompt"), BodySize, nullptr, true);
+			// 自定义提示词配置
+			if(Flow.Control("translate-row-33", LineHeight, Row))
+			{
+				SplitSettingsControlRow(Row, Metrics, &LabelCol, &ControlCol);
+				RenderLabel("qmclient-translate-custom-prompt-template", &LabelCol, Localize("Custom prompt template"), BodySize);
+				static CLineInput s_CustomPrompt(g_Config.m_QmTranslateSystemPrompt, sizeof(g_Config.m_QmTranslateSystemPrompt));
+				s_CustomPrompt.SetEmptyText(Localize("Leave empty to use default prompt"));
+				RenderTextInput(&s_CustomPrompt, ControlCol, Localize("Leave empty to use default prompt"), BodySize, nullptr, true);
+			}
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 	}

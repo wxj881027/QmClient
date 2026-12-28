@@ -4,22 +4,6 @@
 
 #include <test/support/translate_http_test_support.h>
 
-TEST_F(CTranslateBackendTest, AutomaticServiceForwardsConfiguredPrompt)
-{
-	str_copy(g_Config.m_QmTranslateBackend, "auto");
-	str_copy(g_Config.m_QmTranslateSystemPrompt, "Custom rules: b=back");
-	auto pBackend = Create("b", "zh");
-	ASSERT_EQ(m_Http.m_vSubmissions.size(), 1u);
-	const auto &Request = m_Http.m_vSubmissions[0];
-	json_value *pJson = json_parse(Request.m_Body.c_str(), Request.m_Body.size());
-	ASSERT_NE(pJson, nullptr);
-	const json_value *pPrompt = json_object_get(pJson, "prompt");
-	ASSERT_NE(pPrompt, nullptr);
-	ASSERT_EQ(pPrompt->type, json_string);
-	EXPECT_STREQ(pPrompt->u.string.ptr, "Custom rules: b=back");
-	json_value_free(pJson);
-}
-
 TEST_F(CTranslateBackendTest, AutomaticServiceUsesShengyanWithoutClientCredentials)
 {
 	str_copy(g_Config.m_QmTranslateBackend, "auto");
@@ -32,15 +16,11 @@ TEST_F(CTranslateBackendTest, AutomaticServiceUsesShengyanWithoutClientCredentia
 	EXPECT_EQ(Request.m_Method, "POST");
 	json_value *pJson = json_parse(Request.m_Body.c_str(), Request.m_Body.size());
 	ASSERT_NE(pJson, nullptr);
-	EXPECT_EQ(pJson->u.object.length, 5u);
+	EXPECT_EQ(pJson->u.object.length, 4u);
 	EXPECT_STREQ((*pJson)["text"].u.string.ptr, "我来帮你");
 	EXPECT_STREQ((*pJson)["source"].u.string.ptr, "auto");
 	EXPECT_STREQ((*pJson)["target"].u.string.ptr, "ja");
 	EXPECT_STREQ((*pJson)["provider"].u.string.ptr, "shengyan");
-	const json_value *pPrompt = json_object_get(pJson, "prompt");
-	ASSERT_NE(pPrompt, nullptr);
-	ASSERT_EQ(pPrompt->type, json_string);
-	EXPECT_NE(str_find(pPrompt->u.string.ptr, "b/bbb"), nullptr);
 	json_value_free(pJson);
 	CTranslateResponse Response;
 	EXPECT_EQ(pBackend->Update(Response), std::nullopt);
@@ -162,14 +142,11 @@ TEST_F(CTranslateBackendTest, ShengyanLlmProviderRoutesThroughQmServiceWithoutCl
 	const std::unique_ptr<json_value, decltype(&json_value_free)> pJson(JsonParse(Request.m_Body.c_str(), Request.m_Body.size()), json_value_free);
 	ASSERT_NE(pJson, nullptr);
 	ASSERT_EQ(pJson->type, json_object);
-	EXPECT_EQ(pJson->u.object.length, 5u);
+	EXPECT_EQ(pJson->u.object.length, 4u);
 	EXPECT_STREQ(json_string_get(&(*pJson)["text"]), "我来帮你");
 	EXPECT_STREQ(json_string_get(&(*pJson)["source"]), "auto");
 	EXPECT_STREQ(json_string_get(&(*pJson)["target"]), "ja");
 	EXPECT_STREQ(json_string_get(&(*pJson)["provider"]), "shengyan");
-	const char *pPrompt = json_string_get(&(*pJson)["prompt"]);
-	ASSERT_NE(pPrompt, nullptr);
-	EXPECT_NE(str_find(pPrompt, "b/bbb"), nullptr);
 
 	CTranslateResponse Response;
 	EXPECT_EQ(pBackend->Update(Response), std::nullopt);

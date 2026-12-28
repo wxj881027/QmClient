@@ -19,7 +19,6 @@ uint64_t TranslateConfigurationRevision()
 	Mix(g_Config.m_QmTranslateBackend);
 	Mix(g_Config.m_QmTranslateTarget);
 	Mix(g_Config.m_QmTranslateSource);
-	Mix(g_Config.m_QmTranslateSystemPrompt);
 	if(str_comp_nocase(g_Config.m_QmTranslateBackend, "llm") == 0)
 	{
 		const int Selected = std::clamp(g_Config.m_QmTranslateLlmProvider, 0, 4);
@@ -33,6 +32,7 @@ uint64_t TranslateConfigurationRevision()
 		const char *apModels[] = {g_Config.m_QmTranslateLlmModelZhipu, g_Config.m_QmTranslateLlmModelDeepseek, g_Config.m_QmTranslateLlmModelOpenai, g_Config.m_QmTranslateLlmModelCustom};
 		Mix(apEndpoints[Selected]);
 		Mix(apModels[Selected]);
+		Mix(g_Config.m_QmTranslateSystemPrompt);
 		Revision ^= static_cast<uint64_t>(Selected | (g_Config.m_QmTranslateLlmCustomAuth << 3) | (g_Config.m_QmTranslateLlmCustomThinking << 4) | (g_Config.m_QmTranslateLlmCustomParameters << 7) | (g_Config.m_QmTranslateLlmEnableThinking << 8));
 	}
 	else if(str_comp_nocase(g_Config.m_QmTranslateBackend, "baidu") == 0)
