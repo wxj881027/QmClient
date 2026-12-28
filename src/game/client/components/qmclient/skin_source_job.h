@@ -75,9 +75,10 @@ protected:
 class CQmSkinDownloadJob : public CQmSkinSourceJob
 {
 public:
-	using TPrepare = bool (*)(const char *, SQmSkinSourceData &);
+	using TPrepare = bool (*)(const char *, SQmSkinSourceData &, const IJob *);
 
-	CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse = nullptr, EPriority Priority = EPriority::NORMAL);
+	CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse = nullptr, EPriority Priority = EPriority::NORMAL, bool CompareRemote = true);
+	std::optional<SHA256_DIGEST> CacheDigest() const override { return m_CacheDigest; }
 
 protected:
 	void Run() override;
@@ -89,6 +90,8 @@ private:
 	std::shared_ptr<IHttpRequest> m_pResponse;
 	const unsigned char *m_pResponseData = nullptr;
 	size_t m_ResponseSize = 0;
+	bool m_CompareRemote;
+	std::optional<SHA256_DIGEST> m_CacheDigest;
 };
 
 #endif

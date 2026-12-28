@@ -618,6 +618,7 @@ public:
 
 	CSkins();
 
+	static bool PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const IJob *pJob = nullptr);
 	static bool BuildSkinDataPlan(CImageInfo &Image, const SSkinSpriteSpec &Body, const SSkinSpriteSpec &BodyOutline, const SSkinSpriteSpec &Feet, const SSkinSpriteSpec &FeetOutline, SSkinDataPlan &Plan, void (*pfnResize)(CImageInfo &, int, int) = ResizeImage)
 	{
 		if(Image.m_Format != CImageInfo::FORMAT_RGBA || !Image.m_pData || Body.m_GridX <= 0 || Body.m_GridY <= 0)
@@ -1190,11 +1191,11 @@ private:
 		bool m_RequestIssued = false;
 	};
 
-	static bool PrepareSkinData(const char *pName, CSkinLoadData &Data);
 	static bool ParseSkinCatalogData(const SSkinCatalogSource &Source, const void *pFileData, size_t FileSize, SSkinCatalogSnapshot &Snapshot, const IJob *pJob = nullptr, const SHA256_DIGEST *pResponseHash = nullptr);
 	void LoadSkinFinish(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
 	bool BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &&Data);
 	bool UploadNextSkinPreviewSprite(CSkinContainer *pSkinContainer, size_t *pPreparedBytes = nullptr);
+	void RecordPublishedSkinSource(CSkinContainer *pSkinContainer, std::optional<time_t> Modified);
 	void FinishSkinPreviewUpload(CSkinContainer *pSkinContainer);
 	void DiscardSkinPreviewUpload(CSkinContainer *pSkinContainer);
 	void LoadSkinDirect(const char *pName);

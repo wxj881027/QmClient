@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_PREPARED_TEXTURES_H
 
 #include <engine/gfx/image_manipulation.h>
+#include <engine/shared/jobs.h>
 
 #include <generated/client_data.h>
 
@@ -38,11 +39,13 @@ public:
 	}
 	CImageInfo &Image(size_t Variant, size_t Index) { return m_aaImages[Variant][Index]; }
 	bool Available(size_t Variant, size_t Index) const { return m_aaAvailable[Variant][Index]; }
-	bool PrepareVariant(size_t Variant, const CImageInfo &Source, const CDataSprite *pSprites)
+	bool PrepareVariant(size_t Variant, const CImageInfo &Source, const CDataSprite *pSprites, const IJob *pJob = nullptr)
 	{
 		bool Complete = true;
 		for(size_t Index = 0; Index < m_aaImages[Variant].size(); ++Index)
 		{
+			if(pJob && pJob->State() == IJob::STATE_ABORTED)
+				return false;
 			m_aaAvailable[Variant][Index] = ExtractSpriteImage(Source, &pSprites[SpriteId(Index)], Image(Variant, Index));
 			if(!m_aaAvailable[Variant][Index])
 				Complete = false;

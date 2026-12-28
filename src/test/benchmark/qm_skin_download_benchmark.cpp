@@ -15,11 +15,6 @@ namespace
 		void Run() override {}
 
 	public:
-		CUnavailableSkinJob()
-		{
-			Abortable(true);
-			Abort();
-		}
 		bool HasData() const override { return false; }
 	};
 	class CPendingSkinRequest : public IHttpRequest
@@ -40,16 +35,29 @@ namespace
 	{
 		CPendingSkinHttp Http;
 		CQmSkinCacheWrites CacheWrites;
+		CJobPool Pool;
 		std::vector<std::unique_ptr<CQmSkinDownloadSession>> vSessions;
+		if(!Pool.TryInit(1))
+		{
+			State.SkipWithError("skin job pool setup failed");
+			return;
+		}
 		for(int i = 0; i < State.range(0); ++i)
 		{
-			auto pSession = std::make_unique<CQmSkinDownloadSession>(Http, CacheWrites, std::vector<CQmSkinDownloadSession::SSource>{{"https://benchmark.test/skin.png", ESkinSource::OFFICIAL}}, std::make_shared<CUnavailableSkinJob>(), [](const char *, bool) { return std::make_shared<CPendingSkinRequest>(); }, [](std::shared_ptr<IHttpRequest>) -> std::shared_ptr<IQmSkinDataJob> { return nullptr; }, [](std::shared_ptr<IJob>) {});
-			if(pSession->Poll() != CQmSkinDownloadSession::EResult::WAITING)
+			vSessions.emplace_back(std::make_unique<CQmSkinDownloadSession>(Http, CacheWrites,
+				std::vector<CQmSkinDownloadSession::SSource>{{"https://benchmark.test/skin.png", ESkinSource::OFFICIAL}},
+				std::make_shared<CUnavailableSkinJob>(), [](const char *, bool) { return std::make_shared<CPendingSkinRequest>(); },
+				[](std::shared_ptr<IHttpRequest>, IJob::EPriority) -> std::shared_ptr<IQmSkinDataJob> { return nullptr; },
+				[&Pool](std::shared_ptr<IJob> pJob) { return Pool.TryAdd(std::move(pJob)); }));
+		}
+		Pool.Shutdown();
+		for(const auto &pSession : vSessions)
+		{
+			if(pSession->Poll() != CQmSkinDownloadSession::EResult::WAITING || pSession->PendingJob())
 			{
 				State.SkipWithError("pending session setup failed");
 				return;
 			}
-			vSessions.push_back(std::move(pSession));
 		}
 		for(auto _ : State)
 			for(const auto &pSession : vSessions)

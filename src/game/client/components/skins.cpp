@@ -1051,158 +1051,6 @@ static int ContainerStorageTypeFor(CSkins::CSkinContainer::EType Type)
 	return Type == CSkins::CSkinContainer::EType::LOCAL ? IStorage::TYPE_ALL : IStorage::TYPE_SAVE;
 }
 
-bool CSkins::PrepareSkinData(const char *pName, CSkinLoadData &Data)
-{
-	Data.m_pPreparedTextures.reset();
-	const SSkinSpriteSpec Body{
-		g_pData->m_aSprites[SPRITE_TEE_BODY].m_pSet->m_Gridx,
-		g_pData->m_aSprites[SPRITE_TEE_BODY].m_pSet->m_Gridy,
-		g_pData->m_aSprites[SPRITE_TEE_BODY].m_X,
-		g_pData->m_aSprites[SPRITE_TEE_BODY].m_Y,
-		g_pData->m_aSprites[SPRITE_TEE_BODY].m_W,
-		g_pData->m_aSprites[SPRITE_TEE_BODY].m_H};
-	const SSkinSpriteSpec BodyOutline{
-		g_pData->m_aSprites[SPRITE_TEE_BODY_OUTLINE].m_pSet->m_Gridx,
-		g_pData->m_aSprites[SPRITE_TEE_BODY_OUTLINE].m_pSet->m_Gridy,
-		g_pData->m_aSprites[SPRITE_TEE_BODY_OUTLINE].m_X,
-		g_pData->m_aSprites[SPRITE_TEE_BODY_OUTLINE].m_Y,
-		g_pData->m_aSprites[SPRITE_TEE_BODY_OUTLINE].m_W,
-		g_pData->m_aSprites[SPRITE_TEE_BODY_OUTLINE].m_H};
-	const SSkinSpriteSpec Feet{
-		g_pData->m_aSprites[SPRITE_TEE_FOOT].m_pSet->m_Gridx,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT].m_pSet->m_Gridy,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT].m_X,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT].m_Y,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT].m_W,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT].m_H};
-	const SSkinSpriteSpec FeetOutline{
-		g_pData->m_aSprites[SPRITE_TEE_FOOT_OUTLINE].m_pSet->m_Gridx,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT_OUTLINE].m_pSet->m_Gridy,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT_OUTLINE].m_X,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT_OUTLINE].m_Y,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT_OUTLINE].m_W,
-		g_pData->m_aSprites[SPRITE_TEE_FOOT_OUTLINE].m_H};
-	SSkinDataPlan Plan;
-	if(!BuildSkinDataPlan(Data.m_Info, Body, BodyOutline, Feet, FeetOutline, Plan))
-	{
-		log_error("skins", "Skin data is invalid (w=%" PRIzu ", h=%" PRIzu ", format=%s): %s", Data.m_Info.m_Width, Data.m_Info.m_Height, Data.m_Info.FormatName(), pName);
-		Data.m_Info.Free();
-		return false;
-	}
-
-	const size_t BodyWidth = Body.m_W * (Data.m_Info.m_Width / Body.m_GridX);
-	const size_t BodyHeight = Body.m_H * (Data.m_Info.m_Height / Body.m_GridY);
-
-	const size_t PixelStep = Data.m_Info.PixelSize();
-	const size_t Pitch = Data.m_Info.m_Width * PixelStep;
-
-	// dig out blood color
-	{
-		int64_t aColors[3] = {0};
-		for(size_t y = 0; y < BodyHeight; y++)
-		{
-			for(size_t x = 0; x < BodyWidth; x++)
-			{
-				const size_t Offset = y * Pitch + x * PixelStep;
-				if(Data.m_Info.m_pData[Offset + 3] > 128)
-				{
-					for(size_t c = 0; c < 3; c++)
-					{
-						aColors[c] += Data.m_Info.m_pData[Offset + c];
-					}
-				}
-			}
-		}
-		const vec3 NormalizedColor = normalize(vec3(aColors[0], aColors[1], aColors[2]));
-		Data.m_BloodColor = ColorRGBA(NormalizedColor.x, NormalizedColor.y, NormalizedColor.z);
-	}
-
-	Data.m_Metrics.Reset();
-	Data.m_Metrics.m_Body.m_Width = Plan.m_Body.m_Width;
-	Data.m_Metrics.m_Body.m_Height = Plan.m_Body.m_Height;
-	Data.m_Metrics.m_Body.m_OffsetX = Plan.m_Body.m_OffsetX;
-	Data.m_Metrics.m_Body.m_OffsetY = Plan.m_Body.m_OffsetY;
-	Data.m_Metrics.m_Body.m_MaxWidth = Plan.m_Body.m_MaxWidth;
-	Data.m_Metrics.m_Body.m_MaxHeight = Plan.m_Body.m_MaxHeight;
-	Data.m_Metrics.m_Feet.m_Width = Plan.m_Feet.m_Width;
-	Data.m_Metrics.m_Feet.m_Height = Plan.m_Feet.m_Height;
-	Data.m_Metrics.m_Feet.m_OffsetX = Plan.m_Feet.m_OffsetX;
-	Data.m_Metrics.m_Feet.m_OffsetY = Plan.m_Feet.m_OffsetY;
-	Data.m_Metrics.m_Feet.m_MaxWidth = Plan.m_Feet.m_MaxWidth;
-	Data.m_Metrics.m_Feet.m_MaxHeight = Plan.m_Feet.m_MaxHeight;
-
-	// 先产出与原图独立的轮廓、头像和原色精灵。只有提取失败、上传仍需原图兜底时
-	// 才复制一整份 RGBA，否则把刚解码的存储直接交给可着色版本复用。
-	Data.m_SourceWidth = Data.m_Info.m_Width;
-	Data.m_SourceHeight = Data.m_Info.m_Height;
-	Data.m_PreparedVisuals = QmPrepareOriginalSkinVisuals(Data.m_Info, g_pData->m_aSprites);
-	Data.m_pPreparedTextures = std::make_unique<CQmPreparedSkinTextures>();
-	if(Data.m_pPreparedTextures->PrepareVariant(0, Data.m_Info, g_pData->m_aSprites))
-		Data.m_InfoGrayscale = std::move(Data.m_Info);
-	else
-		Data.m_InfoGrayscale = Data.m_Info.DeepCopy();
-	if(Data.m_InfoGrayscale.m_pData == nullptr)
-	{
-		Data.m_pPreparedTextures.reset();
-		log_error("skins", "Failed to allocate grayscale skin: %s", pName);
-		return false;
-	}
-	ConvertToGrayscale(Data.m_InfoGrayscale);
-
-	size_t aFreq[256] = {0};
-	uint8_t OrgWeight = 1;
-	constexpr uint8_t NewWeight = 192;
-
-	// find most common non-zero frequency
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			if(Data.m_InfoGrayscale.m_pData[Offset + 3] > 128)
-			{
-				aFreq[Data.m_InfoGrayscale.m_pData[Offset]]++;
-			}
-		}
-	}
-
-	for(int i = 1; i < 256; i++)
-	{
-		if(aFreq[OrgWeight] < aFreq[i])
-		{
-			OrgWeight = i;
-		}
-	}
-
-	// 保留原浮点运算顺序和截断规则。每个亮度只做一次映射，包含透明像素的 RGB。
-	uint8_t aRemap[256];
-	for(int Value = 0; Value < 256; ++Value)
-	{
-		if(Value <= OrgWeight)
-			aRemap[Value] = static_cast<uint8_t>((Value / static_cast<float>(OrgWeight)) * NewWeight);
-		else
-			aRemap[Value] = static_cast<uint8_t>(((Value - OrgWeight) / static_cast<float>(255 - OrgWeight)) * (255 - NewWeight) + NewWeight);
-	}
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			const uint8_t v = aRemap[Data.m_InfoGrayscale.m_pData[Offset]];
-			Data.m_InfoGrayscale.m_pData[Offset] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 1] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 2] = v;
-		}
-	}
-
-	Data.m_PreparedVisuals.m_pColorableAvatar = QmPrepareSkinChatAvatar(Data.m_InfoGrayscale, g_pData->m_aSprites);
-	if(Data.m_pPreparedTextures->PrepareVariant(1, Data.m_InfoGrayscale, g_pData->m_aSprites))
-		Data.m_InfoGrayscale.Free();
-	Data.m_Metrics.m_Hand = MeasureHand(Data.m_pPreparedTextures->Image(0, 4), Data.m_pPreparedTextures->Image(0, 5));
-
-	return true;
-}
-
 void CSkins::LoadSkinFinish(CSkinContainer *pSkinContainer, CSkinLoadData &Data)
 {
 	if(BeginSkinPreviewUpload(pSkinContainer, std::move(Data)))
@@ -1401,22 +1249,26 @@ bool CSkins::UploadNextSkinPreviewSprite(CSkinContainer *pSkinContainer, size_t 
 	return true;
 }
 
+void CSkins::RecordPublishedSkinSource(CSkinContainer *pSkinContainer, std::optional<time_t> Modified)
+{
+	if(Modified && pSkinContainer->LastModified() != *Modified)
+	{
+		pSkinContainer->SetLastModified(*Modified);
+		m_SkinList.InvalidateOrder();
+	}
+	pSkinContainer->m_LoadedSource = SQmSkinSourceIdentity{pSkinContainer->Type() == CSkinContainer::EType::DOWNLOAD, pSkinContainer->StorageType(), pSkinContainer->LastModified()};
+	pSkinContainer->SetState(CSkinContainer::EState::LOADED, pSkinContainer->IsBackgroundTracked() ? ESettingsResourcePriority::BACKGROUND : ESettingsResourcePriority::VISIBLE);
+}
+
 void CSkins::FinishSkinPreviewUpload(CSkinContainer *pSkinContainer)
 {
 	if(pSkinContainer == nullptr)
 		return;
 	auto SkinIt = m_Skins.find(pSkinContainer->Name());
 	dbg_assert(SkinIt != m_Skins.end(), "FinishSkinPreviewUpload on skin '%s' which is not in m_Skins", pSkinContainer->Name());
-	const bool BackgroundTracked = SkinIt->second->IsBackgroundTracked();
 	pSkinContainer->m_pPendingSkin->m_Metrics = pSkinContainer->m_SettingsPendingUploadData.m_Metrics;
 	pSkinContainer->m_SettingsPendingUploadData.m_PreparedVisuals.Apply(*pSkinContainer->m_pPendingSkin);
 	pSkinContainer->m_pPendingSkin->m_BloodColor = pSkinContainer->m_SettingsPendingUploadData.m_BloodColor;
-	if(pSkinContainer->m_SettingsPendingUploadData.m_LastModified.has_value() &&
-		pSkinContainer->LastModified() != pSkinContainer->m_SettingsPendingUploadData.m_LastModified.value())
-	{
-		pSkinContainer->SetLastModified(pSkinContainer->m_SettingsPendingUploadData.m_LastModified.value());
-		m_SkinList.InvalidateOrder();
-	}
 	CSkinContainer *pPublishedSkin = SkinIt->second.get();
 	const size_t NewSourceBytes = SettingsSkinSourceBytesEstimate((int)pSkinContainer->m_SettingsPendingUploadData.m_SourceWidth, (int)pSkinContainer->m_SettingsPendingUploadData.m_SourceHeight, 2);
 	m_SkinSourceBytes.SetLoaded(pPublishedSkin->m_SettingsSourceApproxBytes, NewSourceBytes);
@@ -1427,8 +1279,7 @@ void CSkins::FinishSkinPreviewUpload(CSkinContainer *pSkinContainer)
 		pSkinContainer->m_pSkin->m_ColorableSkin.Unload(Graphics());
 	}
 	pSkinContainer->m_pSkin = std::move(pSkinContainer->m_pPendingSkin);
-	pSkinContainer->m_LoadedSource = SQmSkinSourceIdentity{pSkinContainer->Type() == CSkinContainer::EType::DOWNLOAD, pSkinContainer->StorageType(), pSkinContainer->LastModified()};
-	pSkinContainer->SetState(CSkinContainer::EState::LOADED, BackgroundTracked ? ESettingsResourcePriority::BACKGROUND : ESettingsResourcePriority::VISIBLE);
+	RecordPublishedSkinSource(pSkinContainer, pSkinContainer->m_SettingsPendingUploadData.m_LastModified);
 	LogSettingsSkinSourceStageEvent("upload_done", pSkinContainer->Name(), pSkinContainer->m_SettingsPendingUploadData.m_SourceWidth, pSkinContainer->m_SettingsPendingUploadData.m_SourceHeight, (int)pPublishedSkin->m_SettingsSourceApproxBytes, std::chrono::duration<double, std::milli>(time_get_nanoseconds() - pSkinContainer->m_SettingsPendingUploadStart).count(), SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS);
 	// 已发布皮肤持有头像和描边，清除临时副本才能在回收皮肤时释放素材。
 	DiscardSkinPreviewUpload(pSkinContainer);
@@ -2636,14 +2487,15 @@ void CSkins::UpdateSkinDownloads(CSkinLoadingStats &Stats)
 			continue;
 		}
 		const auto PollStart = PerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
-		const auto Result = pContainer->m_pDownloadSession->Poll();
+		const auto Result = pContainer->m_pDownloadSession->Poll(SkinDecodePriority(pContainer->m_LoadPriority));
 		const auto PollEnd = PerfEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 		const std::optional<ESkinSource> &DownloadedSource = pContainer->m_pDownloadSession->DownloadedSource();
 		if(DownloadedSource.has_value())
 			RecordSkinSource(pContainer, DownloadedSource.value());
-		if(Result == CQmSkinDownloadSession::EResult::READY)
+		if(Result == CQmSkinDownloadSession::EResult::READY || Result == CQmSkinDownloadSession::EResult::UNCHANGED)
 		{
-			pContainer->m_pLoadJob = std::static_pointer_cast<CAbstractSkinLoadJob>(pContainer->m_pDownloadSession->TakeReadyJob());
+			if(Result == CQmSkinDownloadSession::EResult::READY)
+				pContainer->m_pLoadJob = std::static_pointer_cast<CAbstractSkinLoadJob>(pContainer->m_pDownloadSession->TakeReadyJob());
 			m_SkinNotFoundKeys.erase(CSkinNameIndex::Key(pContainer->Name()));
 			const std::string &DownloadedUrl = pContainer->m_pDownloadSession->DownloadedUrl();
 			// 缓存命中保留读取时的文件身份，远端更新使用提交任务释放路径前取得的身份。
@@ -2651,14 +2503,17 @@ void CSkins::UpdateSkinDownloads(CSkinLoadingStats &Stats)
 			{
 				const char *pCanonicalName = CanonicalSkinName(pContainer->Name());
 				const auto Modified = pContainer->m_pDownloadSession->DownloadedModified();
-				pContainer->m_pLoadJob->m_Data.m_LastModified = Modified;
+				if(Result == CQmSkinDownloadSession::EResult::READY)
+					pContainer->m_pLoadJob->m_Data.m_LastModified = Modified;
+				else
+					RecordPublishedSkinSource(pContainer, Modified);
 				if(Modified && *Modified != 0)
 					m_VerifiedSkinCacheUrls[pCanonicalName] = {DownloadedUrl, *Modified};
 				else
 					m_VerifiedSkinCacheUrls.erase(pCanonicalName);
 			}
 		}
-		else if(Result != CQmSkinDownloadSession::EResult::WAITING)
+		if(Result != CQmSkinDownloadSession::EResult::READY && Result != CQmSkinDownloadSession::EResult::WAITING)
 		{
 			if(pContainer->m_State != CSkinContainer::EState::LOADED)
 			{
@@ -4887,7 +4742,8 @@ void CSkins::CSkinLoadJob::Run()
 		return;
 	}
 
-	m_Data.ReadLastModified(m_pStorage, aPath, m_StorageType);
+	CSkinLoadData Data;
+	Data.ReadLastModified(m_pStorage, aPath, m_StorageType);
 	if(State() == STATE_ABORTED)
 		return;
 	void *pFileData = nullptr;
@@ -4903,7 +4759,7 @@ void CSkins::CSkinLoadJob::Run()
 	if(State() == IJob::STATE_ABORTED)
 		return;
 
-	const bool LoadSuccess = CImageLoader::LoadPng(pFile.get(), FileSize, aPath, m_Data.m_Info);
+	const bool LoadSuccess = CImageLoader::LoadPng(pFile.get(), FileSize, aPath, Data.m_Info);
 	pFile.reset();
 
 	if(!LoadSuccess)
@@ -4916,8 +4772,9 @@ void CSkins::CSkinLoadJob::Run()
 	{
 		return;
 	}
-	if(PrepareSkinData(m_aName, m_Data))
+	if(PrepareSkinData(m_aName, Data, this) && State() != STATE_ABORTED)
 	{
+		m_Data = std::move(Data);
 		LogSettingsSkinSourceStageEvent("decode_done", m_aName, m_Data.m_SourceWidth, m_Data.m_SourceHeight, (int)FileSize, std::chrono::duration<double, std::milli>(time_get_nanoseconds() - DecodeStart).count());
 	}
 }
@@ -4960,20 +4817,18 @@ std::unique_ptr<CQmSkinDownloadSession> CSkins::TryCreateTrackedSkinDownloadSess
 			CacheUrl = Verified->second.first;
 			VerifiedTime = Verified->second.second;
 		}
-		auto pCache = std::make_shared<CQmSkinDownloadJob>(Storage(), Name.c_str(), PrepareSkinData, nullptr, Priority);
+		auto pCache = std::make_shared<CQmSkinDownloadJob>(Storage(), Name.c_str(), PrepareSkinData, nullptr, Priority, !vSources.empty());
 		auto Request = [this, Path](const char *pUrl, bool Unconditional) -> std::shared_ptr<IHttpRequest> {
 			auto pRequest = HttpGetBoth(pUrl, Storage(), Path.c_str(), IStorage::TYPE_SAVE);
 			pRequest->SkipByFileTime(!Unconditional);
 			return pRequest;
 		};
-		// 工厂只由容器拥有的会话在主线程轮询时调用，下载期间的可见性升级也传给新任务。
-		auto Decode = [pStorage = Storage(), Name, Priority, pSkinContainer](std::shared_ptr<IHttpRequest> pResponse) -> std::shared_ptr<IQmSkinDataJob> {
-			const auto Current = std::min(Priority, SkinDecodePriority(pSkinContainer->m_LoadPriority));
+		auto Decode = [pStorage = Storage(), Name](std::shared_ptr<IHttpRequest> pResponse, IJob::EPriority Current) -> std::shared_ptr<IQmSkinDataJob> {
 			return std::make_shared<CQmSkinDownloadJob>(pStorage, Name.c_str(), PrepareSkinData, std::move(pResponse), Current);
 		};
 		return std::make_unique<CQmSkinDownloadSession>(*Http(), m_SkinCacheWrites, std::move(vSources), std::move(pCache),
-			std::move(Request), std::move(Decode), [this](std::shared_ptr<IJob> pJob) { Engine()->AddJob(std::move(pJob)); },
-			std::move(CacheUrl), VerifiedTime, Storage());
+			std::move(Request), std::move(Decode), [this](std::shared_ptr<IJob> pJob) { return Engine()->TryAddJob(std::move(pJob)); },
+			std::move(CacheUrl), VerifiedTime, Storage(), Priority);
 	});
 }
 

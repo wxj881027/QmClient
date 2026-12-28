@@ -1,8 +1,11 @@
+#include <base/hash.h>
+
 #include <engine/gfx/image_loader.h>
 #include <engine/http.h>
 #include <engine/storage.h>
 
 #include <game/client/components/qmclient/skin_source_job.h>
+#include <game/client/components/skins.h>
 
 #include <gtest/gtest.h>
 #include <test/test.h>
@@ -11,6 +14,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -36,6 +40,7 @@ namespace
 			if(!vBody.empty())
 				mem_copy(m_pBuffer, vBody.data(), vBody.size());
 			m_BufferSize = vBody.size() + 1;
+			m_ActualSha256 = sha256(m_pBuffer, vBody.size());
 			IOHANDLE File = io_open(m_aDestAbsoluteTmp, IOFLAG_WRITE);
 			ASSERT_NE(File, nullptr);
 			if(!vBody.empty())
@@ -87,14 +92,20 @@ namespace
 	thread_local CPrepareBarrier *s_pPrepareBarrier = nullptr;
 
 	// 预处理边界调用真实精灵提取，HasData 必须对应预备纹理而非只有解码像素。
-	bool PrepareTestSkin(const char *, SQmSkinSourceData &Data)
+	bool PrepareTestSkin(const char *pName, SQmSkinSourceData &Data, const IJob *pJob)
 	{
 		if(Data.m_Info.m_Width != 64 || Data.m_Info.m_Height != 32)
 			return false;
-		Data.m_SourceWidth = Data.m_Info.m_Width;
-		Data.m_SourceHeight = Data.m_Info.m_Height;
-		Data.m_pPreparedTextures = QmPrepareSkinTextures(Data.m_Info, Data.m_Info, g_pData->m_aSprites);
+		if(!pJob || !CSkins::PrepareSkinData(pName, Data, pJob))
+			return false;
 		return s_pPrepareBarrier == nullptr || s_pPrepareBarrier->Enter();
+	}
+
+	std::optional<uint8_t> PreparedRed(const CQmSkinSourceJob &Job)
+	{
+		if(!Job.HasData() || !Job.m_Data.m_pPreparedTextures->Available(0, 0))
+			return std::nullopt;
+		return Job.m_Data.m_pPreparedTextures->Image(0, 0).m_pData[0];
 	}
 
 	class CTestSkinJob : public CQmSkinDownloadJob
@@ -102,8 +113,8 @@ namespace
 		CPrepareBarrier *m_pBarrier;
 
 	public:
-		CTestSkinJob(IStorage *pStorage, std::shared_ptr<IHttpRequest> pResponse = nullptr, CPrepareBarrier *pBarrier = nullptr, TPrepare Prepare = PrepareTestSkin) :
-			CQmSkinDownloadJob(pStorage, "test skin", Prepare, std::move(pResponse)),
+		CTestSkinJob(IStorage *pStorage, std::shared_ptr<IHttpRequest> pResponse = nullptr, CPrepareBarrier *pBarrier = nullptr, TPrepare Prepare = PrepareTestSkin, EPriority Priority = EPriority::NORMAL) :
+			CQmSkinDownloadJob(pStorage, "test skin", Prepare, std::move(pResponse), Priority),
 			m_pBarrier(pBarrier) {}
 		void Run() override
 		{
@@ -154,9 +165,16 @@ protected:
 	}
 	std::unique_ptr<CQmSkinDownloadSession> Session(CPrepareBarrier *pBarrier = nullptr)
 	{
-		return std::make_unique<CQmSkinDownloadSession>(m_Http, m_CacheWrites, std::vector<CQmSkinDownloadSession::SSource>{{"https://skins.test/test%20skin.png", ESkinSource::OFFICIAL}}, std::make_shared<CTestSkinJob>(m_pStorage.get()), [this](const char *, bool) { return std::make_shared<CTestSkinRequest>(m_pStorage.get()); }, [this, pBarrier](std::shared_ptr<IHttpRequest> pResponse) {
-				m_pDecodedJob = std::make_shared<CTestSkinJob>(m_pStorage.get(), std::move(pResponse), pBarrier);
-				return m_pDecodedJob; }, [this](std::shared_ptr<IJob> pJob) { m_Pool.Add(std::move(pJob)); });
+		auto Decode = [this, pBarrier](std::shared_ptr<IHttpRequest> pResponse, IJob::EPriority Priority) {
+			m_pDecodedJob = std::make_shared<CTestSkinJob>(m_pStorage.get(), std::move(pResponse), pBarrier, PrepareTestSkin, Priority);
+			return m_pDecodedJob;
+		};
+		return std::make_unique<CQmSkinDownloadSession>(m_Http, m_CacheWrites,
+			std::vector<CQmSkinDownloadSession::SSource>{{"https://skins.test/test%20skin.png", ESkinSource::OFFICIAL}},
+			std::make_shared<CTestSkinJob>(m_pStorage.get()),
+			[this](const char *, bool) { return std::make_shared<CTestSkinRequest>(m_pStorage.get()); },
+			std::move(Decode), [this](std::shared_ptr<IJob> pJob) { return m_Pool.TryAdd(std::move(pJob)); },
+			std::string{}, std::nullopt, m_pStorage.get());
 	}
 	bool PollUntil(CQmSkinDownloadSession &Session, EResult Expected)
 	{
@@ -223,11 +241,64 @@ TEST_F(SkinSourceJob, ValidCachePublishesPreparedTextures)
 	CTestSkinJob Job(m_pStorage.get());
 	Job.Run();
 	ASSERT_TRUE(Job.HasData());
-	ASSERT_NE(Job.m_Data.m_Info.m_pData, nullptr);
-	EXPECT_EQ(Job.m_Data.m_Info.m_pData[0], 23);
+	EXPECT_EQ(Job.m_Data.m_Info.m_pData, nullptr);
+	EXPECT_EQ(PreparedRed(Job), 23);
 	EXPECT_TRUE(Job.m_Data.m_pPreparedTextures->Available(0, 0));
 	EXPECT_EQ(Job.m_Data.m_SourceWidth, 64u);
 	EXPECT_EQ(Job.m_Data.m_SourceHeight, 32u);
+}
+
+TEST_F(SkinSourceJob, PreparationReplacesPreviousMetricsAndProducesBothTextureVariants)
+{
+	SQmSkinSourceData Data;
+	const auto vPng = Png(67);
+	ASSERT_TRUE(CImageLoader::LoadPng(vPng.data(), vPng.size(), "metrics", Data.m_Info));
+	Data.m_Metrics.m_Body.m_Width = 70;
+	Data.m_Metrics.m_Body.m_MaxWidth = 80;
+	Data.m_Metrics.m_Body.m_OffsetX = -1;
+	Data.m_Metrics.m_Feet.m_Height = 60;
+	Data.m_Metrics.m_Feet.m_OffsetY = -1;
+	Data.m_Metrics.m_Hand.m_Diameter = 1.f;
+	ASSERT_TRUE(CSkins::PrepareSkinData("metrics", Data));
+	EXPECT_EQ((int)Data.m_Metrics.m_Body.m_Width, 1);
+	EXPECT_EQ((int)Data.m_Metrics.m_Body.m_MaxWidth, 24);
+	EXPECT_EQ((int)Data.m_Metrics.m_Body.m_OffsetX, 0);
+	EXPECT_EQ((int)Data.m_Metrics.m_Feet.m_Height, 1);
+	EXPECT_EQ((int)Data.m_Metrics.m_Feet.m_OffsetY, 0);
+	EXPECT_EQ(Data.m_Metrics.m_Hand.m_Diameter, 0.f);
+	ASSERT_NE(Data.m_pPreparedTextures, nullptr);
+	for(size_t Variant = 0; Variant < 2; ++Variant)
+		for(size_t Index = 0; Index < 12; ++Index)
+			ASSERT_TRUE(Data.m_pPreparedTextures->Available(Variant, Index));
+	const auto &Original = Data.m_pPreparedTextures->Image(0, 0);
+	const auto &Colorable = Data.m_pPreparedTextures->Image(1, 0);
+	EXPECT_EQ(Original.m_pData[0], 67);
+	EXPECT_EQ(Original.m_pData[1], 0);
+	EXPECT_EQ(Original.m_pData[3], 255);
+	EXPECT_EQ(Colorable.m_pData[0], 192);
+	EXPECT_EQ(Colorable.m_pData[1], 192);
+	EXPECT_EQ(Colorable.m_pData[2], 192);
+	EXPECT_EQ(Colorable.m_pData[3], 255);
+	EXPECT_EQ(Data.m_Info.m_pData, nullptr);
+	EXPECT_EQ(Data.m_InfoGrayscale.m_pData, nullptr);
+}
+
+TEST_F(SkinSourceJob, CancelledPreparationLeavesInputAndDoesNotExtractNextVariant)
+{
+	SQmSkinSourceData Data;
+	const auto vPng = Png(67);
+	ASSERT_TRUE(CImageLoader::LoadPng(vPng.data(), vPng.size(), "cancel", Data.m_Info));
+	const auto *pOriginal = Data.m_Info.m_pData;
+	CTestSkinJob Job(m_pStorage.get());
+	CQmPreparedSkinTextures Textures;
+	ASSERT_TRUE(Textures.PrepareVariant(0, Data.m_Info, g_pData->m_aSprites, &Job));
+	ASSERT_TRUE(Job.Abort());
+	EXPECT_FALSE(Textures.PrepareVariant(1, Data.m_Info, g_pData->m_aSprites, &Job));
+	EXPECT_TRUE(Textures.Available(0, 0));
+	EXPECT_FALSE(Textures.Available(1, 0));
+	EXPECT_FALSE(CSkins::PrepareSkinData("cancel", Data, &Job));
+	EXPECT_EQ(Data.m_pPreparedTextures, nullptr);
+	EXPECT_EQ(Data.m_Info.m_pData, pOriginal);
 }
 
 TEST_F(SkinSourceJob, MissingCacheProducesNoData)
@@ -253,6 +324,7 @@ TEST_F(SkinSourceJob, CacheRejectedByPreparationProducesNoData)
 	CTestSkinJob Job(m_pStorage.get());
 	Job.Run();
 	EXPECT_FALSE(Job.HasData());
+	EXPECT_FALSE(Job.CacheDigest().has_value());
 	EXPECT_EQ(Job.m_Data.m_Info.m_pData, nullptr);
 }
 
@@ -267,8 +339,8 @@ TEST_F(SkinSourceJob, LoadedCacheCarriesFileTimestampUntilUpload)
 	ASSERT_TRUE(Job.HasData());
 	ASSERT_TRUE(Job.m_Data.m_LastModified.has_value());
 	EXPECT_EQ(Job.m_Data.m_LastModified.value(), Modified);
-	ASSERT_NE(Job.m_Data.m_Info.m_pData, nullptr);
-	EXPECT_EQ(Job.m_Data.m_Info.m_pData[0], 23);
+	EXPECT_EQ(Job.m_Data.m_Info.m_pData, nullptr);
+	EXPECT_EQ(PreparedRed(Job), 23);
 	EXPECT_EQ(CacheRed(), 45);
 }
 
@@ -292,7 +364,7 @@ TEST_F(SkinSourceJob, CompletedResponseDecodesWithoutReplacingCache)
 	CTestSkinJob Job(m_pStorage.get(), pResponse);
 	Job.Run();
 	ASSERT_TRUE(Job.HasData());
-	EXPECT_EQ(Job.m_Data.m_Info.m_pData[0], 45);
+	EXPECT_EQ(PreparedRed(Job), 45);
 	EXPECT_EQ(pResponse->State(), EHttpState::DONE);
 	EXPECT_FALSE(Job.m_Data.m_LastModified.has_value());
 	EXPECT_EQ(CacheRed(), 23);
@@ -310,9 +382,9 @@ TEST_F(SkinSourceJob, ResponseBufferRemainsAliveAfterCallerReleasesRequest)
 		EXPECT_FALSE(WeakResponse.expired());
 		Job.Run();
 		ASSERT_TRUE(Job.HasData());
-		EXPECT_EQ(Job.m_Data.m_Info.m_pData[0], 67);
+		EXPECT_EQ(PreparedRed(Job), 67);
+		EXPECT_TRUE(WeakResponse.expired());
 	}
-	EXPECT_TRUE(WeakResponse.expired());
 }
 
 TEST_F(SkinSourceJob, RunningResponseDoesNotWaitOrReadCache)
@@ -380,7 +452,7 @@ TEST_F(SkinSourceJob, SessionDownloadsWhenRealCacheJobHasNoData)
 	auto pReady = std::static_pointer_cast<CQmSkinSourceJob>(pSession->TakeReadyJob());
 	ASSERT_NE(pReady, nullptr);
 	ASSERT_TRUE(pReady->HasData());
-	EXPECT_EQ(pReady->m_Data.m_Info.m_pData[0], 45);
+	EXPECT_EQ(PreparedRed(*pReady), 45);
 	EXPECT_EQ(CacheRed(), 45);
 	EXPECT_EQ(pSession->Poll(), EResult::DONE);
 }
@@ -392,7 +464,7 @@ TEST_F(SkinSourceJob, SessionReplacesCacheOnlyAfterRealResponsePreparation)
 	ASSERT_TRUE(PollUntil(*pSession, EResult::READY));
 	auto pCache = std::static_pointer_cast<CQmSkinSourceJob>(pSession->TakeReadyJob());
 	ASSERT_NE(pCache, nullptr);
-	EXPECT_EQ(pCache->m_Data.m_Info.m_pData[0], 23);
+	EXPECT_EQ(PreparedRed(*pCache), 23);
 	m_Http.m_vRequests[0]->Finish(Png(111));
 	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
 	ASSERT_TRUE(m_Barrier.WaitUntilEntered());
@@ -401,9 +473,82 @@ TEST_F(SkinSourceJob, SessionReplacesCacheOnlyAfterRealResponsePreparation)
 	ASSERT_TRUE(PollUntil(*pSession, EResult::READY));
 	auto pReady = std::static_pointer_cast<CQmSkinSourceJob>(pSession->TakeReadyJob());
 	ASSERT_NE(pReady, nullptr);
-	EXPECT_EQ(pReady->m_Data.m_Info.m_pData[0], 111);
+	EXPECT_EQ(PreparedRed(*pReady), 111);
 	EXPECT_EQ(CacheRed(), 111);
-	EXPECT_EQ(pCache->m_Data.m_Info.m_pData[0], 23);
+	EXPECT_EQ(PreparedRed(*pCache), 23);
+}
+
+TEST_F(SkinSourceJob, IdenticalResponseCommitsFileWithoutPreparingAnotherUpload)
+{
+	const auto vPng = Png(67);
+	WriteCache(vPng);
+	auto pSession = Session();
+	ASSERT_TRUE(PollUntil(*pSession, EResult::READY));
+	auto pCache = pSession->TakeReadyJob();
+	ASSERT_NE(pCache, nullptr);
+	ASSERT_TRUE(pCache->HasData());
+	ASSERT_EQ(m_Http.m_vRequests.size(), 1u);
+
+	auto pLock = m_CacheWrites.TryAcquire("downloadedskins/test skin.png");
+	ASSERT_NE(pLock, nullptr);
+	m_Http.m_vRequests[0]->Finish(vPng);
+	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
+	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
+	EXPECT_EQ(m_pDecodedJob, nullptr);
+	EXPECT_FALSE(pSession->DownloadedSource().has_value());
+	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
+	WriteCache(Png(12));
+	pLock.reset();
+
+	ASSERT_TRUE(PollUntil(*pSession, EResult::UNCHANGED));
+	EXPECT_EQ(m_pDecodedJob, nullptr);
+	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
+	EXPECT_EQ(pSession->DownloadedSource(), ESkinSource::OFFICIAL);
+	EXPECT_EQ(pSession->DownloadedUrl(), "https://skins.test/test%20skin.png");
+	time_t Created = 0, Modified = 0;
+	ASSERT_TRUE(m_pStorage->RetrieveTimes("downloadedskins/test skin.png", IStorage::TYPE_SAVE, &Created, &Modified));
+	EXPECT_EQ(pSession->DownloadedModified(), Modified);
+	EXPECT_EQ(CacheRed(), 67);
+	EXPECT_EQ(m_Http.m_vRequests[0]->State(), EHttpState::DONE);
+	EXPECT_FALSE(m_CacheWrites.HasPending());
+	EXPECT_EQ(pSession->Poll(), EResult::DONE);
+}
+
+TEST_F(SkinSourceJob, SamePngRejectedByCachePreparationStillRequiresResponseValidation)
+{
+	const auto vPng = Png(67, 32);
+	WriteCache(vPng);
+	auto pSession = Session();
+	ASSERT_TRUE(WaitForRequest(*pSession));
+	m_Http.m_vRequests[0]->Finish(vPng);
+	ASSERT_TRUE(PollUntil(*pSession, EResult::ERROR));
+	ASSERT_NE(m_pDecodedJob, nullptr);
+	EXPECT_FALSE(m_pDecodedJob->HasData());
+	EXPECT_EQ(m_Http.m_vRequests[0]->State(), EHttpState::ERROR);
+	EXPECT_FALSE(pSession->DownloadedSource().has_value());
+	EXPECT_EQ(pSession->TakeReadyJob(), nullptr);
+}
+
+TEST_F(SkinSourceJob, CancellingIdenticalResponseWaitingForPathDoesNotReplaceNewerFile)
+{
+	const auto vPng = Png(67);
+	WriteCache(vPng);
+	auto pSession = Session();
+	ASSERT_TRUE(PollUntil(*pSession, EResult::READY));
+	ASSERT_NE(pSession->TakeReadyJob(), nullptr);
+	auto pLock = m_CacheWrites.TryAcquire("downloadedskins/test skin.png");
+	ASSERT_NE(pLock, nullptr);
+	WriteCache(Png(91));
+	m_Http.m_vRequests[0]->Finish(vPng);
+	EXPECT_EQ(pSession->Poll(), EResult::WAITING);
+	pSession->Cancel();
+	pLock.reset();
+	EXPECT_EQ(pSession->Poll(), EResult::DONE);
+	EXPECT_EQ(m_pDecodedJob, nullptr);
+	EXPECT_EQ(CacheRed(), 91);
+	EXPECT_EQ(m_Http.m_vRequests[0]->State(), EHttpState::ERROR);
+	EXPECT_FALSE(pSession->DownloadedSource().has_value());
+	EXPECT_FALSE(m_CacheWrites.HasPending());
 }
 
 TEST_F(SkinSourceJob, InvalidResponsePreservesPublishedCache)
@@ -463,7 +608,7 @@ TEST_F(SkinSourceJob, DecodedPixelsWithoutPreparedTexturesAreNotReady)
 {
 	WriteCache(Png());
 	CTestSkinJob Job(m_pStorage.get(), nullptr, nullptr,
-		[](const char *, SQmSkinSourceData &) { return true; });
+		[](const char *, SQmSkinSourceData &, const IJob *) { return true; });
 	Job.Run();
 	ASSERT_NE(Job.m_Data.m_Info.m_pData, nullptr);
 	EXPECT_FALSE(Job.HasData());
@@ -478,6 +623,7 @@ TEST_F(SkinSourceJob, CancelDuringCachePreparationDoesNotPublishPixels)
 	EXPECT_TRUE(pJob->Abort());
 	StopPool();
 	EXPECT_FALSE(pJob->HasData());
+	EXPECT_FALSE(pJob->CacheDigest().has_value());
 	EXPECT_EQ(pJob->m_Data.m_Info.m_pData, nullptr);
 	EXPECT_EQ(CacheRed(), 23);
 }
