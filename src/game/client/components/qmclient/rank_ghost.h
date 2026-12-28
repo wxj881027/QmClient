@@ -47,6 +47,37 @@ struct CTeeRenderInfo;
 class CGameWorld;
 class CQmRankGhostParseLoadJob;
 class CQmRankGhostWriteJob;
+class IClient;
+class IEngine;
+enum class EQmToastKind;
+struct CRankGhostTestAccess;
+
+enum ERankGhostTestRequestKind
+{
+	RANK_GHOST_TEST_REQUEST_HEAD = 0,
+	RANK_GHOST_TEST_REQUEST_GET_BOTH,
+	RANK_GHOST_TEST_REQUEST_GET_FILE,
+};
+
+// 测试接缝：只替换客户端外部边界；默认路径始终走真实 CGameClient/HTTP/存储/引擎。
+struct SRankGhostTestHooks
+{
+	void *m_pUser = nullptr;
+	IStorage *m_pStorage = nullptr;
+	IHttp *m_pHttp = nullptr;
+	IEngine *m_pEngine = nullptr;
+	IClient *m_pClient = nullptr;
+	void (*m_pEcho)(void *pUser, const char *pMessage) = nullptr;
+	void (*m_pToast)(void *pUser, int Kind, const char *pMessage) = nullptr;
+	std::unique_ptr<IHttpRequest> (*m_pCreateRequest)(void *pUser, int Kind, const char *pUrl, const char *pFile) = nullptr;
+	bool (*m_pGetMapInfo)(void *pUser, char *pName, size_t NameSize, SHA256_DIGEST *pSha, unsigned *pCrc) = nullptr;
+	int (*m_pFreeGhostSlots)(void *pUser) = nullptr;
+	int (*m_pPublishGhost)(void *pUser, void *pItem) = nullptr;
+	void (*m_pUnloadGhost)(void *pUser, int Slot) = nullptr;
+	void (*m_pRefreshGhostList)(void *pUser) = nullptr;
+	void (*m_pStartRenderGhost)(void *pUser, int Tick) = nullptr;
+	int (*m_pLastRaceTick)(void *pUser) = nullptr;
+};
 
 namespace qmclient::rank_ghost
 {
@@ -324,6 +355,21 @@ public:
 	static constexpr const char *LEGACY_DEMO_DIR = "demos/rank_ghost";
 
 private:
+	friend struct CRankGhostTestAccess;
+	SRankGhostTestHooks *m_pTestHooks = nullptr;
+	IStorage *Storage() const;
+	IHttp *Http() const;
+	IEngine *Engine() const;
+	IClient *Client() const;
+	std::unique_ptr<IHttpRequest> CreateRequest(int Kind, const char *pUrl, const char *pFile);
+	void ShowToast(EQmToastKind Kind, const char *pMessage);
+	bool QueryMapInfo(char *pName, size_t NameSize, SHA256_DIGEST &Sha, unsigned &Crc) const;
+	int TestFreeGhostSlots() const;
+	int PublishPreparedGhost(void *pItem);
+	void UnloadGhostSlot(int Slot);
+	void StartRenderGhost(int Tick);
+	int LastRaceTick() const;
+
 	// watchable.jsonl 中的一条预生成回放记录（解析实现与 demo 浏览器共用）
 	using SEntry = qmclient::rank_demo::SEntry;
 

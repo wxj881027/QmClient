@@ -7864,6 +7864,44 @@ src/game/client/components/settings_runtime_cache.cpp
   endif()
 
   if(CLIENT)
+    # Rank 1 回放状态机：只链接网络/清单/解析状态机与必要的边界桩，不启动完整客户端。
+    add_executable(qm-rank-ghost-tests EXCLUDE_FROM_ALL
+      src/test/integration/qmclient/client/rank_ghost_state_test.cpp
+      src/test/support/rank_ghost_state_boundaries.cpp
+      src/test/test_info.cpp
+      src/game/client/components/qmclient/rank_ghost.cpp
+      src/game/client/components/qmclient/rank_ghost_fetch.cpp
+      src/game/client/components/qmclient/rank_ghost_parse.cpp
+      src/game/client/component.cpp
+      src/game/client/laser_data.cpp
+      src/game/client/projectile_data.cpp
+      src/game/client/pickup_data.cpp
+      $<TARGET_OBJECTS:engine-gfx>
+      $<TARGET_OBJECTS:engine-shared>
+      $<TARGET_OBJECTS:game-shared>
+      $<TARGET_OBJECTS:rust-bridge-shared>
+      ${DEPS}
+    )
+    add_dependencies(qm-rank-ghost-tests generate_protocol)
+    target_include_directories(qm-rank-ghost-tests SYSTEM PRIVATE ${GTEST_INCLUDE_DIRS} ${SDL3_INCLUDE_DIRS})
+    target_compile_definitions(qm-rank-ghost-tests PRIVATE BACKEND_NO_SDL DDNET_TEST_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    if(MSVC)
+      target_compile_options(qm-rank-ghost-tests PRIVATE /bigobj /utf-8)
+    endif()
+    target_link_libraries(qm-rank-ghost-tests ${PNG_LIBRARIES} ${WebP_LIBRARIES} ${QM_GTEST_LIBRARIES} ${QM_GTEST_MAIN_TARGET} ${LIBS} ${SDL3_LIBRARIES})
+    if(TARGET_OS STREQUAL "windows")
+      target_link_libraries(qm-rank-ghost-tests bcrypt winhttp ws2_32)
+    endif()
+    if(TARGET_OS STREQUAL "mac" OR TARGET_OS STREQUAL "ios")
+      target_link_libraries(qm-rank-ghost-tests "-framework Foundation" "-framework CoreFoundation")
+    endif()
+    list(APPEND TARGETS_OWN qm-rank-ghost-tests)
+    list(APPEND TARGETS_LINK qm-rank-ghost-tests)
+    add_test(NAME qm-rank-ghost-tests COMMAND $<TARGET_FILE:qm-rank-ghost-tests>)
+    set_tests_properties(qm-rank-ghost-tests PROPERTIES LABELS cxx)
+  endif()
+
+  if(CLIENT)
     # 客户端与服务端有同名的预测/实体类，独立目标只链接客户端实现。
     add_executable(qm-prediction-tests EXCLUDE_FROM_ALL
       src/test/unit/qmclient/client/qm_favorite_map_note_edit_test.cpp
@@ -8116,6 +8154,10 @@ src/game/client/components/settings_runtime_cache.cpp
   if(TARGET qm-ui-popup-tests)
     list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-ui-popup-tests>)
     list(APPEND CXX_TEST_DEPENDS qm-ui-popup-tests)
+  endif()
+  if(TARGET qm-rank-ghost-tests)
+    list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-rank-ghost-tests>)
+    list(APPEND CXX_TEST_DEPENDS qm-rank-ghost-tests)
   endif()
   if(TARGET qm-prediction-tests)
     list(APPEND QM_CXX_TEST_BINARIES $<TARGET_FILE:qm-prediction-tests>)

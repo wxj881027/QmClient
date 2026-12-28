@@ -290,7 +290,7 @@ void CRankGhost::StartManifestRefresh(bool PreferHead)
 
 	if(PreferHead && m_ManifestLoaded && m_ManifestHasRemoteLastModified)
 	{
-		m_pManifestHeadRequest = HttpHead(MANIFEST_URL);
+		m_pManifestHeadRequest = CreateRequest(RANK_GHOST_TEST_REQUEST_HEAD, MANIFEST_URL, nullptr);
 		m_pManifestHeadRequest->Timeout(CTimeout{5000, 15000, 200, 3});
 		m_pManifestHeadRequest->LogProgress(HTTPLOG::FAILURE);
 		m_pManifestHeadRequest->FailOnErrorStatus(false);
@@ -318,7 +318,7 @@ void CRankGhost::StartManifestGet()
 	}
 
 	// 直接写入磁盘缓存，但 ValidateBeforeOverwrite 保证解析成功前不会覆盖旧缓存。
-	m_pManifestRequest = HttpGetBoth(MANIFEST_URL, Storage(), qm_storage::WATCHABLE_MANIFEST_CACHE_FILE, IStorage::TYPE_SAVE);
+	m_pManifestRequest = CreateRequest(RANK_GHOST_TEST_REQUEST_GET_BOTH, MANIFEST_URL, qm_storage::WATCHABLE_MANIFEST_CACHE_FILE);
 	m_pManifestRequest->SkipByFileTime(false);
 	m_pManifestRequest->ValidateBeforeOverwrite(true);
 	m_pManifestRequest->MaxResponseSize(MAX_MANIFEST_BYTES);
@@ -612,7 +612,7 @@ void CRankGhost::StartDemoFetch()
 		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
 		return;
 	}
-	m_pDemoRequest = HttpGetFile(aUrl, Storage(), aCandidate, IStorage::TYPE_SAVE);
+	m_pDemoRequest = CreateRequest(RANK_GHOST_TEST_REQUEST_GET_FILE, aUrl, aCandidate);
 	m_pDemoRequest->SkipByFileTime(false);
 	m_pDemoRequest->ValidateBeforeOverwrite(true);
 	m_pDemoRequest->MaxResponseSize(MAX_DEMO_BYTES);
@@ -625,7 +625,7 @@ void CRankGhost::StartDemoFetch()
 	m_Stage = EStage::FETCH_DEMO;
 	log_info("rank_ghost", "downloading demo from '%s'", aUrl);
 	if(m_PendingMode == EPendingMode::DEMO_ONLY)
-		qm_ui::Toast(EQmToastKind::INFO, Localize("Downloading rank 1 demo"));
+		ShowToast(EQmToastKind::INFO, Localize("Downloading rank 1 demo"));
 	else
 		Echo(Localize("Rank ghost: downloading the replay ..."));
 }
@@ -657,7 +657,7 @@ bool CRankGhost::StartDemoDownloadTask(SDemoDownloadTask &Task)
 	{
 		const char *pMessage = Localize("Rank ghost: HTTP is not available");
 		Echo(pMessage);
-		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+		ShowToast(EQmToastKind::FAILED, pMessage);
 		return false;
 	}
 
@@ -674,7 +674,7 @@ bool CRankGhost::StartDemoDownloadTask(SDemoDownloadTask &Task)
 	{
 		const char *pMessage = Localize("No rank 1 replay was found for this map");
 		Echo(pMessage);
-		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+		ShowToast(EQmToastKind::FAILED, pMessage);
 		return false;
 	}
 
@@ -683,7 +683,7 @@ bool CRankGhost::StartDemoDownloadTask(SDemoDownloadTask &Task)
 	{
 		const char *pMessage = Localize("Failed to download the rank 1 demo");
 		Echo(pMessage);
-		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+		ShowToast(EQmToastKind::FAILED, pMessage);
 		return false;
 	}
 
@@ -706,16 +706,16 @@ bool CRankGhost::StartDemoDownloadTask(SDemoDownloadTask &Task)
 	{
 		const char *pMessage = Localize("Failed to download the rank 1 demo");
 		Echo(pMessage);
-		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+		ShowToast(EQmToastKind::FAILED, pMessage);
 		return false;
 	}
 
-	Task.m_pRequest = HttpGetFile(aUrl, Storage(), aCandidate, IStorage::TYPE_SAVE);
+	Task.m_pRequest = CreateRequest(RANK_GHOST_TEST_REQUEST_GET_FILE, aUrl, aCandidate);
 	if(!Task.m_pRequest)
 	{
 		const char *pMessage = Localize("Failed to download the rank 1 demo");
 		Echo(pMessage);
-		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+		ShowToast(EQmToastKind::FAILED, pMessage);
 		return false;
 	}
 	Task.m_pRequest->SkipByFileTime(false);
@@ -751,7 +751,7 @@ void CRankGhost::UpdateDemoDownloads()
 					continue;
 				const char *pMessage = Localize("Failed to fetch the replay list");
 				Echo(pMessage);
-				qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+				ShowToast(EQmToastKind::FAILED, pMessage);
 			}
 			CancelDemoDownloads();
 		}
@@ -780,7 +780,7 @@ void CRankGhost::UpdateDemoDownloads()
 			{
 				const char *pMessage = Localize("No rank 1 replay was found for this map");
 				Echo(pMessage);
-				qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+				ShowToast(EQmToastKind::FAILED, pMessage);
 				Remove = true;
 				break;
 			}
@@ -793,7 +793,7 @@ void CRankGhost::UpdateDemoDownloads()
 					char aBuf[IO_MAX_PATH_LENGTH + 128];
 					str_format(aBuf, sizeof(aBuf), Localize("Rank 1 demo already cached under 'Rank 1 replays': %s"), Task.m_aDemoStoragePath);
 					Echo(aBuf);
-					qm_ui::Toast(EQmToastKind::SUCCESS, aBuf);
+					ShowToast(EQmToastKind::SUCCESS, aBuf);
 					Remove = true;
 					break;
 				}
@@ -822,7 +822,7 @@ void CRankGhost::UpdateDemoDownloads()
 				Storage()->RemoveFile(Task.m_aCandidatePath, IStorage::TYPE_SAVE);
 				const char *pMessage = Localize("Rank ghost: failed to download the replay");
 				Echo(pMessage);
-				qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+				ShowToast(EQmToastKind::FAILED, pMessage);
 				Remove = true;
 				break;
 			}
@@ -832,7 +832,7 @@ void CRankGhost::UpdateDemoDownloads()
 				Storage()->RemoveFile(Task.m_aCandidatePath, IStorage::TYPE_SAVE);
 				const char *pMessage = Localize("Rank ghost: failed to download the replay");
 				Echo(pMessage);
-				qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+				ShowToast(EQmToastKind::FAILED, pMessage);
 				Remove = true;
 				break;
 			}
@@ -841,7 +841,7 @@ void CRankGhost::UpdateDemoDownloads()
 				Storage()->RemoveFile(pRequest->Dest(), IStorage::TYPE_SAVE);
 				const char *pMessage = Localize("Rank ghost: failed to download the replay");
 				Echo(pMessage);
-				qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+				ShowToast(EQmToastKind::FAILED, pMessage);
 				Remove = true;
 			}
 			break;
@@ -865,14 +865,14 @@ void CRankGhost::UpdateDemoDownloads()
 				}
 				const char *pMessage = Valid ? Localize("Failed to download the rank 1 demo") : Localize("The downloaded file is not a valid demo");
 				Echo(pMessage);
-				qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+				ShowToast(EQmToastKind::FAILED, pMessage);
 				Remove = true;
 				break;
 			}
 			char aBuf[IO_MAX_PATH_LENGTH + 128];
 			str_format(aBuf, sizeof(aBuf), Localize("Rank 1 demo downloaded to '%s'"), Task.m_aDemoStoragePath);
 			Echo(aBuf);
-			qm_ui::Toast(EQmToastKind::SUCCESS, aBuf);
+			ShowToast(EQmToastKind::SUCCESS, aBuf);
 			log_info("rank_ghost", "demo cached: '%s'", Task.m_aDemoStoragePath);
 			Remove = true;
 			break;
@@ -998,7 +998,7 @@ void CRankGhost::UpdateDemoValidateStage()
 		char aBuf[IO_MAX_PATH_LENGTH + 64];
 		str_format(aBuf, sizeof(aBuf), Localize("Rank 1 demo downloaded to '%s'"), m_aDemoStoragePath);
 		Echo(aBuf);
-		qm_ui::Toast(EQmToastKind::SUCCESS, aBuf);
+		ShowToast(EQmToastKind::SUCCESS, aBuf);
 		log_info("rank_ghost", "demo cached: '%s'", m_aDemoStoragePath);
 		return;
 	}

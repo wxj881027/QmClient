@@ -350,8 +350,10 @@ void CRankGhost::StartGhostTargetLoad(EGhostLoadPurpose Purpose)
 {
 	m_RecordedWorld = {};
 	m_GhostLoadPurpose = Purpose;
-	const auto *pMap = GameClient()->Map();
-	if(pMap == nullptr)
+	char aMapName[MAX_NAME_LENGTH] = "";
+	SHA256_DIGEST MapSha{};
+	unsigned MapCrc = 0;
+	if(!QueryMapInfo(aMapName, sizeof(aMapName), MapSha, MapCrc))
 	{
 		CompleteGhostLoadResult(Purpose, false, false);
 		return;
@@ -359,7 +361,7 @@ void CRankGhost::StartGhostTargetLoad(EGhostLoadPurpose Purpose)
 	std::shared_ptr<CQmRankGhostFileLoadJob> pJob;
 	try
 	{
-		pJob = std::make_shared<CQmRankGhostFileLoadJob>(Storage(), m_aGhostStoragePath, Client()->GetCurrentMap(), pMap->Sha256(), pMap->Crc());
+		pJob = std::make_shared<CQmRankGhostFileLoadJob>(Storage(), m_aGhostStoragePath, aMapName, MapSha, MapCrc);
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -400,7 +402,7 @@ void CRankGhost::UpdateGhostLoadStage()
 		if(pJob->Group())
 		{
 			str_format(m_aLoadingGroupPrefix, sizeof(m_aLoadingGroupPrefix), "%s/", pJob->GroupDir());
-			const int FreeSlots = GameClient()->m_Ghost.FreeSlots();
+			const int FreeSlots = TestFreeGhostSlots();
 			const bool Truncated = (int)pJob->Tracks().size() > FreeSlots;
 			int Failed = pJob->ReadFailed();
 			int Loaded = 0;
@@ -408,7 +410,7 @@ void CRankGhost::UpdateGhostLoadStage()
 			{
 				if(Loaded >= FreeSlots)
 					break;
-				const int Slot = GameClient()->m_Ghost.PublishPreparedTrack(pTrack->m_Item);
+				const int Slot = PublishPreparedGhost(&pTrack->m_Item);
 				if(Slot < 0)
 				{
 					Failed++;
@@ -440,7 +442,7 @@ void CRankGhost::UpdateGhostLoadStage()
 		else
 		{
 			const auto &pTrack = pJob->Tracks().front();
-			const int Slot = GameClient()->m_Ghost.PublishPreparedTrack(pTrack->m_Item);
+			const int Slot = PublishPreparedGhost(&pTrack->m_Item);
 			if(Slot >= 0)
 			{
 				RegisterLoadedGhost(pTrack->m_Path.c_str(), Slot);
@@ -698,6 +700,107 @@ void CRankGhost::UpdateImport()
 	StartParse();
 }
 
+IStorage *CRankGhost::Storage() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pStorage ? m_pTestHooks->m_pStorage : CComponentInterfaces::Storage();
+}
+
+IHttp *CRankGhost::Http() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pHttp ? m_pTestHooks->m_pHttp : CComponentInterfaces::Http();
+}
+
+IEngine *CRankGhost::Engine() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pEngine ? m_pTestHooks->m_pEngine : CComponentInterfaces::Engine();
+}
+
+IClient *CRankGhost::Client() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pClient ? m_pTestHooks->m_pClient : CComponentInterfaces::Client();
+}
+
+std::unique_ptr<IHttpRequest> CRankGhost::CreateRequest(int Kind, const char *pUrl, const char *pFile)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pCreateRequest)
+		return m_pTestHooks->m_pCreateRequest(m_pTestHooks->m_pUser, Kind, pUrl, pFile);
+	switch(Kind)
+	{
+	case RANK_GHOST_TEST_REQUEST_HEAD:
+		return HttpHead(pUrl);
+	case RANK_GHOST_TEST_REQUEST_GET_BOTH:
+		return HttpGetBoth(pUrl, Storage(), pFile, IStorage::TYPE_SAVE);
+	case RANK_GHOST_TEST_REQUEST_GET_FILE:
+		return HttpGetFile(pUrl, Storage(), pFile, IStorage::TYPE_SAVE);
+	default:
+		return nullptr;
+	}
+}
+
+void CRankGhost::ShowToast(EQmToastKind Kind, const char *pMessage)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pToast)
+	{
+		m_pTestHooks->m_pToast(m_pTestHooks->m_pUser, static_cast<int>(Kind), pMessage);
+		return;
+	}
+	qm_ui::Toast(Kind, pMessage);
+}
+
+bool CRankGhost::QueryMapInfo(char *pName, size_t NameSize, SHA256_DIGEST &Sha, unsigned &Crc) const
+{
+	if(m_pTestHooks && m_pTestHooks->m_pGetMapInfo)
+		return m_pTestHooks->m_pGetMapInfo(m_pTestHooks->m_pUser, pName, NameSize, &Sha, &Crc);
+	const auto *pMap = GameClient()->Map();
+	if(pMap == nullptr)
+		return false;
+	str_copy(pName, Client()->GetCurrentMap(), NameSize);
+	Sha = pMap->Sha256();
+	Crc = pMap->Crc();
+	return true;
+}
+
+int CRankGhost::TestFreeGhostSlots() const
+{
+	if(m_pTestHooks && m_pTestHooks->m_pFreeGhostSlots)
+		return m_pTestHooks->m_pFreeGhostSlots(m_pTestHooks->m_pUser);
+	return GameClient()->m_Ghost.FreeSlots();
+}
+
+int CRankGhost::PublishPreparedGhost(void *pItem)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pPublishGhost)
+		return m_pTestHooks->m_pPublishGhost(m_pTestHooks->m_pUser, pItem);
+	return GameClient()->m_Ghost.PublishPreparedTrack(*static_cast<CGhost::CGhostItem *>(pItem));
+}
+
+void CRankGhost::UnloadGhostSlot(int Slot)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pUnloadGhost)
+	{
+		m_pTestHooks->m_pUnloadGhost(m_pTestHooks->m_pUser, Slot);
+		return;
+	}
+	GameClient()->m_Ghost.Unload(Slot);
+}
+
+void CRankGhost::StartRenderGhost(int Tick)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pStartRenderGhost)
+	{
+		m_pTestHooks->m_pStartRenderGhost(m_pTestHooks->m_pUser, Tick);
+		return;
+	}
+	GameClient()->m_Ghost.StartRender(Tick);
+}
+
+int CRankGhost::LastRaceTick() const
+{
+	if(m_pTestHooks && m_pTestHooks->m_pLastRaceTick)
+		return m_pTestHooks->m_pLastRaceTick(m_pTestHooks->m_pUser);
+	return GameClient()->LastRaceTick();
+}
+
 CRankGhost::CRankGhost() = default;
 
 CRankGhost::~CRankGhost()
@@ -752,6 +855,11 @@ void CRankGhost::Echo(const char *pMessage) const
 {
 	if(pMessage == nullptr || pMessage[0] == '\0')
 		return;
+	if(m_pTestHooks && m_pTestHooks->m_pEcho)
+	{
+		m_pTestHooks->m_pEcho(m_pTestHooks->m_pUser, pMessage);
+		return;
+	}
 	GameClient()->m_Chat.Echo(pMessage);
 }
 
@@ -769,7 +877,7 @@ void CRankGhost::Fail(const char *pMessage)
 	const bool UserFacingDownload = m_PendingMode == EPendingMode::DEMO_ONLY &&
 					(!m_PendingMap.empty() || !m_PendingDemo.empty());
 	if((UserFacingDownload || m_pImport) && pMessage != nullptr)
-		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
+		ShowToast(EQmToastKind::FAILED, pMessage);
 	// 任务失败后不应再自动进入查看模式；等待清单的排队请求也一并取消
 	m_PendingView = false;
 	m_StartPending = false;
@@ -1184,7 +1292,7 @@ void CRankGhost::RequestDemoDownload(const char *pDemoName)
 	}
 	catch(const std::bad_alloc &)
 	{
-		qm_ui::Toast(EQmToastKind::FAILED, Localize("Failed to download the rank 1 demo"));
+		ShowToast(EQmToastKind::FAILED, Localize("Failed to download the rank 1 demo"));
 		return;
 	}
 	// 清单尚未就绪时先拉取；显式入队应跳过后台失败冷却。
@@ -1591,7 +1699,7 @@ void CRankGhost::EnsureDemoOnlyReady()
 			char aBuf[IO_MAX_PATH_LENGTH + 128];
 			str_format(aBuf, sizeof(aBuf), Localize("Rank 1 demo already cached under 'Rank 1 replays': %s"), m_aDemoStoragePath);
 			Echo(aBuf);
-			qm_ui::Toast(EQmToastKind::SUCCESS, aBuf);
+			ShowToast(EQmToastKind::SUCCESS, aBuf);
 			log_info("rank_ghost", "demo already cached: '%s'", m_aDemoStoragePath);
 			return;
 		}
@@ -1839,7 +1947,7 @@ void CRankGhost::UnloadGhost()
 	// 第一步就会调用本函数卸载旧影子，而 m_PendingView 正是"加载完成后进入查看
 	// 模式"的请求标记；显式卸载/失败路径各自负责清除它。
 	for(int Slot : m_vLoadedSlots)
-		GameClient()->m_Ghost.Unload(Slot);
+		UnloadGhostSlot(Slot);
 	m_pLoadedImport.reset();
 	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
@@ -1864,6 +1972,11 @@ void CRankGhost::UnloadGhost()
 // 否则玩家打开 Ghost 页会看到影子文件显示为“未激活”。
 void CRankGhost::RefreshGhostList()
 {
+	if(m_pTestHooks && m_pTestHooks->m_pRefreshGhostList)
+	{
+		m_pTestHooks->m_pRefreshGhostList(m_pTestHooks->m_pUser);
+		return;
+	}
 	GameClient()->m_Menus.GhostlistPopulate();
 	for(CMenus::CGhostItem &Item : GameClient()->m_Menus.m_vGhosts)
 	{
@@ -1900,7 +2013,7 @@ void CRankGhost::AlignToCurrentRun()
 		return;
 	}
 
-	const int RaceTick = GameClient()->LastRaceTick();
+	const int RaceTick = LastRaceTick();
 	if(RaceTick < 0)
 	{
 		// 还没出发：等玩家跨过起点线时由 CGhost 自行开始
@@ -1910,14 +2023,14 @@ void CRankGhost::AlignToCurrentRun()
 	if(RaceTick == m_LastAlignedRaceTick)
 		return;
 
-	GameClient()->m_Ghost.StartRender(RaceTick);
+	StartRenderGhost(RaceTick);
 	m_LastAlignedRaceTick = RaceTick;
 }
 
 void CRankGhost::NotifyLoaded(const char *pOwner, const char *pTimeText)
 {
 	char aBuf[320];
-	if(Client()->State() == IClient::STATE_ONLINE && GameClient()->LastRaceTick() >= 0)
+	if(Client()->State() == IClient::STATE_ONLINE && LastRaceTick() >= 0)
 	{
 		// 玩家已在跑图中：影子会立即按当前进度对齐播放
 		str_format(aBuf, sizeof(aBuf), Localize("Rank ghost loaded: %s, %s s. It follows your current run."),
