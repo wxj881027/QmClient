@@ -25,11 +25,12 @@ namespace
 		template<typename TRecord, typename TFinish>
 		void Run(TRecord &&Record, TFinish &&Finish)
 		{
-			RunVulkanRecordingBatch(m_vCommands, m_HasError, m_IsRendering, m_Cond, Record, Finish, [&](bool Exception) noexcept {
+			const SVulkanWorkerCompletion Completion{m_IsRendering, m_Cond};
+			RunVulkanRecordingBatch(m_vCommands, m_HasError, Record, Finish, [&](bool Exception) noexcept {
 				++m_AbortCount;
 				m_Exception = Exception;
 				m_HasError = true;
-			});
+			}, &Completion);
 			EXPECT_FALSE(m_IsRendering);
 			EXPECT_TRUE(m_vCommands.empty());
 		}
@@ -175,4 +176,41 @@ TEST_F(VulkanRecordingBatch, ExceptionCompletionWakesAWaitingOwner)
 	EXPECT_TRUE(Notified);
 	EXPECT_TRUE(Completed);
 	EXPECT_TRUE(m_HasError);
+}
+
+TEST_F(VulkanRecordingBatch, InlineTailFinishesBeforeReturningAndReleasesBorrowedCommands)
+{
+	const auto Caller = std::this_thread::get_id();
+	RunVulkanRecordingBatch(m_vCommands, m_HasError, [&](int Command) {
+		EXPECT_EQ(Caller, std::this_thread::get_id());
+		m_vRecorded.push_back(Command);
+		return true;
+	}, [&] {
+		++m_FinishCount;
+		return true;
+	}, [&](bool) noexcept { ++m_AbortCount; });
+	EXPECT_EQ(m_vRecorded, (std::vector<int>{1, 2, 3}));
+	EXPECT_TRUE(m_vCommands.empty());
+	EXPECT_EQ(m_FinishCount, 1);
+	EXPECT_EQ(m_AbortCount, 0);
+}
+
+TEST_F(VulkanRecordingBatch, InlineTailAbortsAfterAConcurrentRecordingFailure)
+{
+	RunVulkanRecordingBatch(m_vCommands, m_HasError, [&](int Command) {
+		m_vRecorded.push_back(Command);
+		m_HasError = true;
+		return true;
+	}, [&] {
+		++m_FinishCount;
+		return true;
+	}, [&](bool Exception) noexcept {
+		++m_AbortCount;
+		m_Exception = Exception;
+	});
+	EXPECT_EQ(m_vRecorded, (std::vector<int>{1}));
+	EXPECT_TRUE(m_vCommands.empty());
+	EXPECT_EQ(m_FinishCount, 0);
+	EXPECT_EQ(m_AbortCount, 1);
+	EXPECT_FALSE(m_Exception);
 }

@@ -19,6 +19,12 @@ class CQmVulkanRenderScheduler
 	bool m_MainThreadOnly = false;
 
 public:
+	// 编号 0 用于主提交段，最高编号只可能是未交接的尾段。两段均由调用线程录制。
+	static constexpr size_t BackgroundThreadCount(size_t RecordingLanes)
+	{
+		return RecordingLanes > 2 ? RecordingLanes - 2 : 0;
+	}
+
 	void StartCommands(size_t ThreadCount, size_t EstimatedDraws)
 	{
 		const size_t AvailableWorkers = ThreadCount > m_FirstWorker ? ThreadCount - m_FirstWorker : 0;

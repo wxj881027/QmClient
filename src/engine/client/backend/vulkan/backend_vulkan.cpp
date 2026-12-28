@@ -1612,7 +1612,7 @@ protected:
 				if(FirstError)
 				{
 					char aContext[192];
-					str_format(aContext, sizeof(aContext), "Vulkan frame context: image=%u/%u recording_threads=%zu", m_CurImageIndex, m_SwapChainImageCount, m_ThreadCount);
+					str_format(aContext, sizeof(aContext), "Vulkan frame context: image=%u/%u recording_lanes=%zu", m_CurImageIndex, m_SwapChainImageCount, m_ThreadCount);
 					m_Error.m_vErrors.emplace_back(SGfxErrorContainer::SError{false, aContext});
 				}
 			}
@@ -2832,16 +2832,18 @@ protected:
 
 	void FinishRenderThreads()
 	{
-		// 最后一段可能还未交接。没有录制任务时不扫描整个线程池。
-		for(size_t i = 0; i < m_UsedWorkerCount; ++i)
+		// 之前的段已经交给工作线程。尾段尚未发布，直接用它自己的池和次级缓冲录制，
+		// 与前段并行，提交时仍按原编号拼接。不能访问已经交接的队列。
+		if(m_UsedWorkerCount)
 		{
-			auto &Batch = m_vWorkerBatches[i];
+			const size_t Tail = m_UsedWorkerCount - 1;
+			auto &Batch = m_vWorkerBatches[Tail];
 			if(!Batch.m_Started)
 			{
-				if(!m_HasError)
-					StartRenderThread(i);
-				else
+				if(m_HasError)
 					Batch.m_vDraws.clear();
+				else
+					RecordWorkerSegment(Tail, nullptr);
 			}
 		}
 		for(size_t i = 0; i < m_UsedWorkerCount; ++i)
@@ -10228,7 +10230,7 @@ public:
 			}
 
 			// start threads
-			dbg_assert(m_ThreadCount != 2, "Either use 1 main thread or at least 2 extra rendering threads.");
+			dbg_assert(m_ThreadCount != 2, "Expected one recording lane or at least three lanes.");
 			if(m_ThreadCount > 1)
 			{
 				m_vWorkerBatches.resize(m_ThreadCount - 1);
@@ -10236,7 +10238,7 @@ public:
 					Batch.m_vDraws.reserve(256);
 			}
 
-			if(m_ThreadCount == 1 || m_RenderWorkers.Start(m_ThreadCount - 1, [this](size_t Index) { RunThread(Index); }))
+			if(m_ThreadCount == 1 || m_RenderWorkers.Start(CQmVulkanRenderScheduler::BackgroundThreadCount(m_ThreadCount), [this](size_t Index) { RunThread(Index); }))
 			{
 				*pCommand->m_pInitError = 0;
 				return true;
@@ -10313,69 +10315,71 @@ public:
 	 * RENDER THREADS
 	 *****************/
 
+	void RecordWorkerSegment(size_t Index, const SVulkanWorkerCompletion *pCompletion) noexcept
+	{
+		const size_t Lane = Index + 1;
+		const auto Record = [&](SQueuedDraw &NextCmd) {
+			const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
+			const bool Success = NextCmd.m_pRecord(*this, NextCmd);
+			if(!Success && !m_HasError)
+			{
+				char aError[128];
+				str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording lane %zu).", (int)NextCmd.m_pCommand->m_Cmd, Lane);
+				SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
+			}
+			auto &Stats = m_vThreadFrameProfileStats[Lane];
+			if(m_FrameProfilingActive)
+			{
+				if(pCompletion)
+					Stats.m_CPUThreadCommandRecordTime += time_get_nanoseconds() - Start;
+				else
+					Stats.m_CPUMainCommandRecordTime += time_get_nanoseconds() - Start;
+			}
+			if(pCompletion)
+				++Stats.m_ThreadCommandRecords;
+			else
+				++Stats.m_MainCommandRecords;
+			return Success;
+		};
+		const auto Finish = [&] {
+			auto &Worker = CurrentFrame().m_vWorkers[Index];
+			if(!Worker.m_Used)
+				return true;
+			const VkResult Result = vkEndCommandBuffer(Worker.m_CommandBuffer);
+			if(Result != VK_SUCCESS)
+			{
+				SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Thread draw command buffer cannot be ended anymore.", CheckVulkanCriticalError(Result));
+				return false;
+			}
+			ResetDrawCommandState(Lane);
+			return true;
+		};
+		const auto Abort = [&](bool Exception) noexcept {
+			if(Exception)
+				SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Unexpected exception while recording Vulkan worker commands.");
+			// 不提交未完成的次级缓冲，也不重放借用的绘制命令。
+			CurrentFrame().m_vWorkers[Index].m_Used = false;
+			ResetDrawCommandState(Lane);
+		};
+		RunVulkanRecordingBatch(m_vWorkerBatches[Index].m_vDraws, m_HasError, Record, Finish, Abort, pCompletion);
+	}
+
 	void RunThread(size_t ThreadIndex)
 	{
 		s_ThreadIsRenderWorker = true;
-		auto *pThread = &m_RenderWorkers[ThreadIndex];
-		std::unique_lock<std::mutex> Lock(pThread->m_Mutex);
-
-		while(!pThread->m_Finished)
+		auto &Thread = m_RenderWorkers[ThreadIndex];
+		const SVulkanWorkerCompletion Completion{Thread.m_IsRendering, Thread.m_Cond};
+		std::unique_lock<std::mutex> Lock(Thread.m_Mutex);
+		while(!Thread.m_Finished)
 		{
-			pThread->m_Cond.wait(Lock, [pThread]() -> bool { return pThread->m_IsRendering || pThread->m_Finished; });
-
-			// set this to true, if you want to benchmark the render thread times
-			static constexpr bool s_BenchmarkRenderThreads = false;
-			std::chrono::nanoseconds ThreadRenderTime = 0ns;
-			if(IsVerbose() && s_BenchmarkRenderThreads)
+			Thread.m_Cond.wait(Lock, [&] { return Thread.m_IsRendering || Thread.m_Finished; });
+			if(Thread.m_Finished)
 			{
-				ThreadRenderTime = time_get_nanoseconds();
+				Thread.m_IsRendering = false;
+				Thread.m_Cond.notify_all();
+				break;
 			}
-
-			if(!pThread->m_Finished)
-			{
-				RunVulkanRecordingBatch(m_vWorkerBatches[ThreadIndex].m_vDraws, m_HasError, pThread->m_IsRendering, pThread->m_Cond, [&](SQueuedDraw &NextCmd) {
-						const auto RecordStartTime = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
-						const bool Success = NextCmd.m_pRecord(*this, NextCmd);
-						if(!Success && !m_HasError)
-						{
-							char aError[128];
-							str_format(aError, sizeof(aError), "Vulkan command %d failed without API details (recording thread %zu).", (int)NextCmd.m_pCommand->m_Cmd, ThreadIndex + 1);
-							SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, aError);
-						}
-						if(m_FrameProfilingActive)
-							m_vThreadFrameProfileStats[ThreadIndex + 1].m_CPUThreadCommandRecordTime += time_get_nanoseconds() - RecordStartTime;
-						m_vThreadFrameProfileStats[ThreadIndex + 1].m_ThreadCommandRecords++;
-						return Success; }, [&] {
-						if(CurrentFrame().m_vWorkers[ThreadIndex].m_Used)
-						{
-							auto &GraphicThreadCommandBuffer = CurrentFrame().m_vWorkers[ThreadIndex].m_CommandBuffer;
-							VkResult EndThreadCommandBufferResult = vkEndCommandBuffer(GraphicThreadCommandBuffer);
-							if(EndThreadCommandBufferResult != VK_SUCCESS)
-							{
-								const char *pCritErrorMsg = CheckVulkanCriticalError(EndThreadCommandBufferResult);
-								SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Thread draw command buffer cannot be ended anymore.", pCritErrorMsg);
-								return false;
-							}
-							ResetDrawCommandState(ThreadIndex + 1);
-						}
-						return true; }, [&](bool Exception) noexcept {
-						if(Exception)
-							SetError(GFX_ERROR_TYPE_RENDER_RECORDING, "Unexpected exception while recording Vulkan worker commands.");
-						// 不提交未完成的 secondary buffer，也不重放借用的绘制命令。
-						CurrentFrame().m_vWorkers[ThreadIndex].m_Used = false;
-						ResetDrawCommandState(ThreadIndex + 1); });
-			}
-
-			if(IsVerbose() && s_BenchmarkRenderThreads)
-			{
-				dbg_msg("vulkan", "render thread %" PRIzu " took %d ns to finish", ThreadIndex, (int)(time_get_nanoseconds() - ThreadRenderTime).count());
-			}
-
-			if(pThread->m_Finished)
-			{
-				pThread->m_IsRendering = false;
-				pThread->m_Cond.notify_all();
-			}
+			RecordWorkerSegment(ThreadIndex, &Completion);
 		}
 	}
 };
