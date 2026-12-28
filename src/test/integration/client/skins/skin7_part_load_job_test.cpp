@@ -121,6 +121,27 @@ TEST_F(CQmSkin7PartLoadJobTest, NativePngPublishesOwnedPixelsAndMetadata)
 	EXPECT_STREQ(Result.m_aName, "part");
 }
 
+TEST_F(CQmSkin7PartLoadJobTest, DifferentTransparentRgbStillRequiresASeparateTexture)
+{
+	std::array<uint8_t, 8> aPixels{0, 0, 0, 255, 144, 48, 12, 0};
+	CImageInfo Image;
+	Image.m_Width = 2;
+	Image.m_Height = 1;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = aPixels.data();
+	IOHANDLE File = m_pStorage->OpenFile("skins7/part.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	ASSERT_TRUE(CImageLoader::SavePng(File, "part", Image));
+	auto pJob = Queue();
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	auto Result = pJob->GetResult();
+	ASSERT_TRUE(Result.m_Success);
+	EXPECT_FALSE(Result.m_SharedTexture);
+	ASSERT_NE(Result.m_GrayscaleImage.m_pData, nullptr);
+	EXPECT_TRUE(Image.DataEquals(Result.m_OriginalImage));
+	EXPECT_FALSE(Image.DataEquals(Result.m_GrayscaleImage));
+}
+
 TEST_F(CQmSkin7PartLoadJobTest, MissingFileCompletesWithFailedResult)
 {
 	auto pJob = Queue();

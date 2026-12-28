@@ -122,7 +122,7 @@ private:
 	void InitializeLoadedMap();
 	bool TryLoadMenuMap(const char *pPath);
 	void CancelMapLoad();
-	void BeginLoadedMapAsync(const std::string &MapPath);
+	void BeginLoadedMapAsync(const CBackgroundMapLoadJob &Job);
 	void ParseLoadedMapPositions();
 
 	std::vector<CTheme> m_vThemes;

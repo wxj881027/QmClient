@@ -439,12 +439,98 @@ void CGraphics_Threaded::LinesEnd()
 	m_Drawing = EDrawing::NONE;
 }
 
+template<EPrimitiveType Type, typename F>
+void CGraphics_Threaded::WriteSolidPrimitives(size_t Total, F &&Write)
+{
+	constexpr size_t PerPrimitive = Type == EPrimitiveType::LINES ? 2 : 3;
+	static_assert(Type == EPrimitiveType::LINES || Type == EPrimitiveType::TRIANGLES);
+	if(!Total)
+		return;
+	if(m_NumVertices)
+		FlushVertices();
+
+	// 线框和三角网格共用分段、投影与提交逻辑。直接写入最终命令，旧设备只补 UV。
+	size_t Offset = 0;
+	while(Offset < Total)
+	{
+		const size_t Count = std::min<size_t>(Total - Offset, CCommandBuffer::MAX_VERTICES / PerPrimitive);
+		const size_t Vertices = Count * PerPrimitive;
+		CCommandBuffer::SCommand_Render Cmd;
+		Cmd.m_State = m_State;
+		Cmd.m_PrimType = Type;
+		Cmd.m_PrimCount = static_cast<unsigned>(Count);
+		if(m_SolidStream && !m_pHudCapture)
+		{
+			AddCmdWithData(Cmd, Cmd.m_pSolid, Vertices * sizeof(*Cmd.m_pSolid));
+			auto *pOut = Cmd.m_pSolid;
+			Write(Offset, Count, [&](vec2 Point, GL_SColor Color) {
+				*pOut++ = {Point, Color};
+			});
+			dbg_assert(pOut == Cmd.m_pSolid + Vertices, "solid geometry size mismatch");
+		}
+		else
+		{
+			if(m_pHudCapture)
+				ApplyHudProjection(Cmd.m_State);
+			AddCmdWithData(Cmd, Cmd.m_pVertices, Vertices * sizeof(*Cmd.m_pVertices));
+			auto *pOut = Cmd.m_pVertices;
+			Write(Offset, Count, [&](vec2 Point, GL_SColor Color) {
+				*pOut++ = {Point, vec2(0, 0), Color};
+			});
+			dbg_assert(pOut == Cmd.m_pVertices + Vertices, "geometry size mismatch");
+			if(m_pHudCapture && MeasuringHud())
+				IncludeHudVertices(Cmd.m_pVertices, static_cast<int>(Vertices));
+		}
+		Offset += Count;
+	}
+}
+
+void CGraphics_Threaded::LinesDrawSolid(std::span<const vec2> Points, std::span<const std::array<int, 2>> Edges, float PointRadius)
+{
+	dbg_assert(m_Drawing == EDrawing::LINES, "called Graphics()->LinesDrawSolid without begin");
+	if(m_State.m_Texture >= 0 || std::any_of(Edges.begin(), Edges.end(), [&](const auto &Edge) {
+		   return static_cast<size_t>(Edge[0]) >= Points.size() || static_cast<size_t>(Edge[1]) >= Points.size();
+	   }))
+		return IGraphics::LinesDrawSolid(Points, Edges, PointRadius);
+
+	const size_t Total = Edges.size() + (PointRadius > 0 ? Points.size() * 2 : 0);
+	WriteSolidPrimitives<EPrimitiveType::LINES>(Total, [&](size_t First, size_t Count, auto Emit) {
+		const size_t End = First + Count;
+		size_t Index = First;
+		for(; Index < std::min(End, Edges.size()); ++Index)
+		{
+			const auto &Edge = Edges[Index];
+			Emit(Points[Edge[0]], m_aColor[0]);
+			Emit(Points[Edge[1]], m_aColor[1]);
+		}
+		for(; Index < End; ++Index)
+		{
+			const size_t Mark = Index - Edges.size();
+			const vec2 Point = Points[Mark / 2];
+			const vec2 Axis = Mark % 2 ? vec2(0, PointRadius) : vec2(PointRadius, 0);
+			Emit(Point - Axis, m_aColor[0]);
+			Emit(Point + Axis, m_aColor[1]);
+		}
+	});
+}
+
 void CGraphics_Threaded::LinesDraw(const CLineItem *pArray, size_t Num)
 {
 	dbg_assert(m_Drawing == EDrawing::LINES, "called Graphics()->LinesDraw without begin");
 
 	if(Num == 0 || pArray == nullptr)
 		return;
+	if(m_SolidStream && !m_pHudCapture && m_State.m_Texture < 0)
+	{
+		WriteSolidPrimitives<EPrimitiveType::LINES>(Num, [&](size_t Offset, size_t Count, auto Emit) {
+			for(const auto &Line : std::span(pArray + Offset, Count))
+			{
+				Emit(vec2(Line.m_X0, Line.m_Y0), m_aColor[0]);
+				Emit(vec2(Line.m_X1, Line.m_Y1), m_aColor[1]);
+			}
+		});
+		return;
+	}
 	const auto Write = [&](size_t Offset, int Batch) {
 		auto *pVertices = m_Vertices.Prepare(m_FrameCommands.Current(), m_NumVertices, Batch * 2);
 		const CLineItem *pItems = pArray + Offset;
@@ -1271,6 +1357,14 @@ bool CGraphics_Threaded::DualBlurRenderTarget(CRenderTargetHandle Source, CRende
 
 IGraphics::CRenderTargetReadbackHandle CGraphics_Threaded::BeginRenderTargetReadback(CRenderTargetHandle Target)
 {
+	const auto Handle = QueueRenderTargetReadback(Target);
+	if(Handle.IsValid())
+		KickCommandBuffer();
+	return Handle;
+}
+
+IGraphics::CRenderTargetReadbackHandle CGraphics_Threaded::QueueRenderTargetReadback(CRenderTargetHandle Target, ivec2 Extent)
+{
 	if(!IsRenderTargetSupported() || m_RenderTargetActive || !Target.IsValid())
 		return CRenderTargetReadbackHandle();
 	const size_t TargetId = Target.Id();
@@ -1291,6 +1385,7 @@ IGraphics::CRenderTargetReadbackHandle CGraphics_Threaded::BeginRenderTargetRead
 
 	CCommandBuffer::SCommand_RenderTarget_Readback Cmd;
 	Cmd.m_TargetId = (int)TargetId;
+	Cmd.m_Extent = Extent;
 	Cmd.m_pImage = Allocation.m_pImage;
 	Cmd.m_pCompletion = Allocation.m_pCompletion;
 	if(!m_FrameCommands.Current()->AddCommandUnsafe(Cmd))
@@ -1301,8 +1396,16 @@ IGraphics::CRenderTargetReadbackHandle CGraphics_Threaded::BeginRenderTargetRead
 		return CRenderTargetReadbackHandle();
 	}
 
-	KickCommandBuffer();
 	return Handle;
+}
+
+bool CGraphics_Threaded::FlushRenderTargetReadback()
+{
+	if(!FlushPendingRenderTargetReadback())
+		return false;
+	if(!m_ReadbackCompletionSignal)
+		WaitForIdle();
+	return true;
 }
 
 bool CGraphics_Threaded::FlushPendingRenderTargetReadback()
@@ -1516,10 +1619,8 @@ bool CGraphics_Threaded::EndVideoFrame(CImageInfo &Image)
 	DrawRenderTarget(m_VideoFrameTarget, PreviewParams);
 	MapScreen(SavedScreenTL.x, SavedScreenTL.y, SavedScreenBR.x, SavedScreenBR.y);
 
-	// 异步读回（PBO 双缓冲）：本帧只把 DMA 排进队列。有完成信号的后端（GL）维持
-	// 两笔在途、阻塞结算「上上帧」——主线程最多领先渲染线程一帧，本帧的命令录制与
-	// 渲染线程执行重叠；无信号后端（Vulkan/Metal）逐帧整体等待后结算「上一帧」
-	//（与旧节奏一致）。在途帧由 FlushVideoFrameReadbacks（CVideo::Stop 调用）结算补交。
+	// 支持完成信号的后端按序交付像素。GL 使用 PBO，Vulkan 等待关联帧的提交完成。
+	// 保留最后两笔请求给停止录制时的显式结算，其他后端继续按同步路径处理。
 	CRenderTargetReadbackHandle Readback = BeginRenderTargetReadback(m_VideoFrameTarget);
 	if(!Readback.IsValid())
 	{
@@ -1612,16 +1713,10 @@ bool CGraphics_Threaded::UnloadTextTextures(CTextureHandle &TextTexture, CTextur
 	return true;
 }
 
-bool CGraphics_Threaded::UpdateTextTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer)
+bool CGraphics_Threaded::UpdateTextTexture(CTextureHandle TextureId, CTextTextureUpload Upload)
 {
-	std::unique_ptr<uint8_t, decltype(&free)> pUpload(IsMovedPointer ? pData : nullptr, free);
-	size_t MemSize = 0;
-	if(pData == nullptr || !TextureUploadDataSize(Width, Height, 1, MemSize))
-	{
-		log_error("graphics/texture", "Ignoring text texture update with invalid data or size.");
+	if(!Upload)
 		return false;
-	}
-
 	if(!IsTextureHandleAllocated(TextureId))
 	{
 		if(g_Config.m_Debug && TextureId.IsValid())
@@ -1631,22 +1726,9 @@ bool CGraphics_Threaded::UpdateTextTexture(CTextureHandle TextureId, int x, int 
 
 	CCommandBuffer::SCommand_TextTexture_Update Cmd;
 	Cmd.m_Slot = TextureId.Id();
-	Cmd.m_X = x;
-	Cmd.m_Y = y;
-	Cmd.m_Width = Width;
-	Cmd.m_Height = Height;
-
-	if(!IsMovedPointer)
-	{
-		pUpload.reset(static_cast<uint8_t *>(malloc(MemSize)));
-		if(pUpload == nullptr)
-		{
-			log_error("graphics/texture", "Failed to allocate text texture update buffer.");
-			return false;
-		}
-		mem_copy(pUpload.get(), pData, MemSize);
-	}
-	Cmd.m_pData = pUpload.get();
+	Cmd.m_Count = Upload.View().m_Regions.size();
+	Cmd.m_Bytes = Upload.View().m_Bytes;
+	Cmd.m_pData = Upload.Data();
 	try
 	{
 		AddCmd(Cmd);
@@ -1656,8 +1738,7 @@ bool CGraphics_Threaded::UpdateTextTexture(CTextureHandle TextureId, int x, int 
 		log_error("graphics/texture", "Failed to queue text texture update: %s", Error.what());
 		return false;
 	}
-	QmReleaseOwnershipToCommand(pUpload);
-
+	Upload.TransferToCommand();
 	return true;
 }
 
@@ -1903,6 +1984,16 @@ void CFrameCommandStream::Submit(IGraphicsBackend &Backend, bool FrameEnd)
 	m_Current ^= 1;
 	m_pWriter = m_apSlots[m_Current].get();
 	m_pWriter->Reset();
+}
+
+void CFrameCommandStream::CompleteSubmittedReadbacks()
+{
+	// 同步后端返回空闲后，已提交但不再轮转的帧尾缓冲也必须交还信号。
+	for(auto &pSlot : m_apSlots)
+		if(pSlot && pSlot.get() != m_pWriter)
+			pSlot->CompleteReadbacks();
+	if(m_pEnd && m_pEnd.get() != m_pWriter)
+		m_pEnd->CompleteReadbacks();
 }
 
 void CGraphics_Threaded::SubmitWorldCommands()
@@ -2309,6 +2400,34 @@ void CGraphics_Threaded::QuadsDrawFreeform(const CFreeformItem *pArray, int Num)
 void CGraphics_Threaded::QuadsDrawVertices(std::span<const TQuadVertices> Quads)
 {
 	DrawImmediateQuads(m_Vertices, Quads.data(), Quads.size());
+}
+
+void CGraphics_Threaded::TrianglesDrawSolid(std::span<const SSolidTriangleList> Lists)
+{
+	dbg_assert(m_Drawing == EDrawing::TRIANGLES && m_State.m_Texture < 0, "solid triangles require untextured TrianglesBegin");
+	size_t Total = 0;
+	for(const auto &List : Lists)
+		Total += List.m_Triangles.size();
+	size_t Offset = 0;
+	WriteSolidPrimitives<EPrimitiveType::TRIANGLES>(Total, [&](size_t, size_t Count, auto Emit) {
+		while(Count)
+		{
+			const auto &List = Lists.front();
+			const size_t Take = std::min(Count, List.m_Triangles.size() - Offset);
+			for(const auto &Triangle : List.m_Triangles.subspan(Offset, Take))
+			{
+				for(const auto &Vertex : Triangle)
+					Emit(List.m_Origin + Vertex.m_Pos, Vertex.m_Color);
+			}
+			Count -= Take;
+			Offset += Take;
+			if(Offset == List.m_Triangles.size())
+			{
+				Offset = 0;
+				Lists = Lists.subspan(1);
+			}
+		}
+	});
 }
 
 void CGraphics_Threaded::QuadsDrawSolid(std::span<const TSolidQuad> Quads)
@@ -4858,6 +4977,9 @@ void CGraphics_Threaded::UpdateBufferContainerInternal(int ContainerIndex, SBuff
 
 void CGraphics_Threaded::IndicesNumRequiredNotify(unsigned int RequiredIndicesCount)
 {
+	// 所有使用缓冲索引的后端在初始化阶段均已准备好流式四边形的固定前缀。
+	if(RequiredIndicesCount <= CCommandBuffer::MAX_VERTICES / 4 * 6 && RequiredIndicesCount % 6 == 0)
+		return;
 	CCommandBuffer::SCommand_IndicesRequiredNumNotify Cmd;
 	Cmd.m_RequiredIndicesNum = RequiredIndicesCount;
 	AddCmd(Cmd);
@@ -6128,6 +6250,8 @@ void CGraphics_Threaded::WaitForIdle()
 	const bool GraphicsTrace = g_Config.m_QmGraphicsTrace >= 2;
 	const auto WaitStart = GraphicsTrace ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 	m_pBackend->WaitForIdle();
+	if(!m_ReadbackCompletionSignal)
+		m_FrameCommands.CompleteSubmittedReadbacks();
 	if(GraphicsTrace)
 	{
 		const double WaitMs = std::chrono::duration<double, std::milli>(time_get_nanoseconds() - WaitStart).count();

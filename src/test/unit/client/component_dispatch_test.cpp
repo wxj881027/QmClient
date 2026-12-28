@@ -1,11 +1,24 @@
 #include <game/client/component_dispatch.h>
 
+#include <test/support/qm_ui_test_input.h>
+
 #include <gtest/gtest.h>
 
 #include <array>
+#include <functional>
+#include <utility>
+#include <vector>
 
 namespace
 {
+	class CTouchLayer final : public CComponent
+	{
+	public:
+		std::function<bool(std::vector<IInput::CTouchFingerState> &)> m_OnTouch;
+		int Sizeof() const override { return sizeof(*this); }
+		bool OnTouchState(std::vector<IInput::CTouchFingerState> &vStates) override { return m_OnTouch(vStates); }
+	};
+
 	class CLayer final : public COnDemandComponent
 	{
 	public:
@@ -14,6 +27,95 @@ namespace
 		void OnUpdate() override {}
 		void Show(bool Active = true) { SetRenderActive(Active); }
 	};
+}
+
+TEST(ComponentDispatch, TouchConsumptionKeepsOrderAndClearsDeviceDeltasImmediately)
+{
+	class CTouchInput final : public qm_ui_test::CTestInput
+	{
+	public:
+		int m_Cleared = 0;
+		void ClearTouchDeltas() override
+		{
+			++m_Cleared;
+			auto vStates = TouchFingerStates();
+			for(auto &State : vStates)
+				State.m_Delta = vec2(0, 0);
+			SetTouchFingers(std::move(vStates));
+		}
+	};
+	CTouchInput Input;
+	IInput::CTouchFingerState A{}, B{};
+	A.m_Position = vec2(0.25f, 0.5f);
+	B.m_Position = vec2(0.75f, 0.5f);
+	B.m_Delta = vec2(0.125f, 0.0f);
+	Input.SetTouchFingers({A, B});
+
+	CComponentDispatch Dispatch;
+	CTouchLayer First, Second;
+	Dispatch.RegisterInput(&First, &Second);
+	std::vector<size_t> vSeen;
+	First.m_OnTouch = [&](auto &vStates) {
+		vSeen.push_back(vStates.size());
+		if(vStates.empty())
+			return false;
+		EXPECT_EQ(vStates.front().m_Position, A.m_Position);
+		vStates.erase(vStates.begin());
+		return true;
+	};
+	Second.m_OnTouch = [&](auto &vStates) {
+		vSeen.push_back(vStates.size());
+		if(vStates.empty())
+			return false;
+		EXPECT_EQ(Input.m_Cleared, 1);
+		EXPECT_EQ(Input.TouchFingerStates().size(), 2u);
+		if(!Input.TouchFingerStates().empty())
+			EXPECT_EQ(Input.TouchFingerStates().back().m_Delta, vec2(0, 0));
+		EXPECT_EQ(vStates.front().m_Position, B.m_Position);
+		EXPECT_EQ(vStates.front().m_Delta, B.m_Delta);
+		vStates.clear();
+		return true;
+	};
+	Dispatch.DispatchTouch(Input);
+	EXPECT_EQ(Input.m_Cleared, 2);
+	Input.SetTouchFingers({});
+	Dispatch.DispatchTouch(Input);
+	EXPECT_EQ(Input.m_Cleared, 2);
+	EXPECT_EQ(vSeen, (std::vector<size_t>{2, 1, 0, 0}));
+}
+
+TEST(ComponentDispatch, NestedTouchDispatchRetainsOuterFingersAndResetsForNextFrame)
+{
+	qm_ui_test::CTestInput Outer, Inner;
+	IInput::CTouchFingerState A{}, B{};
+	A.m_Position = vec2(0.25f, 0.5f);
+	B.m_Position = vec2(0.75f, 0.5f);
+	Outer.SetTouchFingers({A, B});
+	Inner.SetTouchFingers({B});
+	CComponentDispatch Dispatch;
+	CTouchLayer First, Second;
+	Dispatch.RegisterInput(&First, &Second);
+	std::vector<vec2> vSeen;
+	bool Nested = false;
+	First.m_OnTouch = [&](auto &vStates) {
+		if(!Nested)
+		{
+			Nested = true;
+			Dispatch.DispatchTouch(Inner);
+			Nested = false;
+			EXPECT_EQ(vStates.size(), 2u);
+		}
+		return false;
+	};
+	Second.m_OnTouch = [&](auto &vStates) {
+		if(!vStates.empty())
+			vSeen.push_back(vStates.front().m_Position);
+		vStates.clear();
+		return false;
+	};
+	Dispatch.DispatchTouch(Outer);
+	Dispatch.DispatchTouch(Outer);
+	EXPECT_EQ(vSeen, (std::vector<vec2>{B.m_Position, A.m_Position, B.m_Position, A.m_Position}));
 }
 
 TEST(ComponentDispatch, WakingAndHidingLaterLayersIsVisibleInTheSamePass)

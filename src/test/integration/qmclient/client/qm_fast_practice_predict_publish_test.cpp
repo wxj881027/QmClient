@@ -176,6 +176,25 @@ TEST_F(CPracticePredictPublishRuntime, StepPublishesPreviousAndCurrentCoresSepar
 	EXPECT_FLOAT_EQ(Sink.m_aPredicted[7].m_Pos.x, 700.0f);
 }
 
+TEST_F(CPracticePredictPublishRuntime, EachPhaseReadsItsOwnRegisteredCharacters)
+{
+	CTestPracticePredictSink Sink;
+	const auto Plan = QmBuildPracticePredictTickPlan(103, 104, 0, true);
+	const int Last = MAX_CLIENTS - 1;
+	auto *pLeaving = AddCharacter(Last, vec2(800, 400));
+	Sink.m_aPredicted[Last].m_Pos = vec2(1, 1);
+	Sink.m_aPrevPredicted[64].m_Pos = vec2(2, 2);
+	ASSERT_TRUE(QmPublishPracticePredictionBeforeStep(Sink, m_Source, Plan, 104, false, 4));
+	pLeaving->Destroy();
+	AddCharacter(64, vec2(480, 40));
+	QmPublishPracticePredictionAfterStep(Sink, m_Source, Plan, 104, 4);
+
+	EXPECT_EQ(Sink.m_aPrevPredicted[Last].m_Pos, vec2(800, 400));
+	EXPECT_EQ(Sink.m_aPredicted[Last].m_Pos, vec2(1, 1));
+	EXPECT_EQ(Sink.m_aPrevPredicted[64].m_Pos, vec2(2, 2));
+	EXPECT_EQ(Sink.m_aPredicted[64].m_Pos, vec2(480, 40));
+}
+
 TEST_F(CPracticePredictPublishRuntime, VisualExtrapolationStopsOtherCoresAtTheRealFinalTick)
 {
 	CTestPracticePredictSink Sink;

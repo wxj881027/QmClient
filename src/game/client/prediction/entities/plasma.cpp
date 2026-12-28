@@ -70,7 +70,7 @@ CLaserData CPlasma::RenderData()
 
 void CPlasma::Reset()
 {
-	m_MarkedForDestroy = true;
+	MarkForDestroy();
 }
 
 void CPlasma::Tick()

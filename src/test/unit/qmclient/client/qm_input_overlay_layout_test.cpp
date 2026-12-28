@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
+#include <test/support/qm_ui_test_input.h>
 
 #include <array>
 #include <cmath>
@@ -82,6 +83,91 @@ TEST(QmInputOverlayAtlasSampling, RejectsBoundsThatCannotFitInTheAtlas)
 	const float LastWholeColumn = std::nextafter(static_cast<float>(MaxSize), 0.0f);
 	EXPECT_FALSE(QmInputOverlay::ResolveObsAtlasSampleRect(LastWholeColumn, 0.0f, 256.0f, 8.0f, MaxSize, 64).has_value());
 	EXPECT_FALSE(QmInputOverlay::ResolveObsAtlasSampleRect(0.0f, 60.0f, 8.0f, 8.0f, 64, 64).has_value());
+}
+
+TEST(QmInputOverlayAtlasSampling, PressedUvKeepsFractionalMappingAndChecksBottomEdge)
+{
+	const auto Region = QmInputOverlay::ObsAtlasRegion(2.5f, 1.25f, 3.5f, 6.75f, 8, 16, 8);
+	EXPECT_FLOAT_EQ(Region.m_U0, 0.3125f);
+	EXPECT_FLOAT_EQ(Region.m_U1, 0.75f);
+	EXPECT_FLOAT_EQ(Region.m_V0, 0.078125f);
+	EXPECT_FLOAT_EQ(Region.m_V1, 0.5f);
+	ASSERT_TRUE(Region.m_HasPressed);
+	EXPECT_FLOAT_EQ(Region.m_PressedV0, 0.578125f);
+	EXPECT_FLOAT_EQ(Region.m_PressedV1, 1.0f);
+	EXPECT_FALSE(QmInputOverlay::ObsAtlasRegion(2.5f, 1.25f, 3.5f, 6.75f, 8, 16, 9).m_HasPressed);
+	EXPECT_FALSE(QmInputOverlay::ObsAtlasRegion(2.5f, 1.25f, 3.5f, 6.75f, 8, 16, 0).m_HasPressed);
+}
+
+TEST(QmInputOverlayInput, LiveViewBorrowsKeyStatesAndSamplesNativeMouseAtEachRead)
+{
+	class COverlayInput final : public qm_ui_test::CTestInput
+	{
+	public:
+		std::array<bool, KEY_LAST> m_aHeld{};
+		std::array<bool, KEY_LAST> m_aPressed{};
+		int m_Mouse = 0;
+		mutable int m_Views = 0;
+
+		SKeyStateView KeyStates() const override
+		{
+			++m_Views;
+			return {m_aHeld, m_aPressed};
+		}
+		bool NativeMousePressed(int Button) const override { return Button == m_Mouse; }
+	};
+	COverlayInput Input;
+	Input.m_aHeld[KEY_LALT] = true;
+	Input.m_aPressed[KEY_A] = true;
+	const QmInputOverlay::CInputView View(Input);
+	EXPECT_TRUE(View.Held(KEY_LALT));
+	EXPECT_FALSE(View.Held(KEY_A));
+	EXPECT_TRUE(View.Pressed(KEY_A));
+	EXPECT_FALSE(View.Pressed(KEY_LALT));
+	EXPECT_FALSE(View.Held(KEY_LAST));
+	EXPECT_FALSE(View.Pressed(KEY_FIRST - 1));
+	EXPECT_FALSE(View.Mouse(2));
+	Input.m_Mouse = 2;
+	EXPECT_TRUE(View.Mouse(2));
+	EXPECT_EQ(Input.m_Views, 1);
+}
+
+TEST(QmInputOverlayInput, DemoReplacesWindowAndUsesOriginalNativeButtonOrder)
+{
+	qm_ui_test::CTestInput Input;
+	Input.m_HeldKey = KEY_LSHIFT;
+	Input.m_RawPressedKey = KEY_A;
+	const QmInputOverlay::CInputView Live(Input);
+	EXPECT_TRUE(Live.Held(KEY_LSHIFT));
+	EXPECT_TRUE(Live.Pressed(KEY_A));
+	unsigned char aRecorded[CQmDemoInputRecord::KEY_BYTES]{};
+	aRecorded[36] = 0x10;
+	const QmInputOverlay::CInputView Demo(Input, &aRecorded);
+	EXPECT_FALSE(Demo.Held(KEY_LSHIFT));
+	EXPECT_FALSE(Demo.Pressed(KEY_A));
+	EXPECT_TRUE(Demo.Mouse(2));
+	EXPECT_FALSE(Demo.Mouse(3));
+	EXPECT_FALSE(Demo.Mouse(NUM_MOUSE_BUTTONS + 1));
+}
+
+TEST(QmInputOverlayInput, WheelDirectionsExpireIndependentlyAndDemoSequenceIsConsumedOnce)
+{
+	QmInputOverlay::CWheelDisplay Display;
+	Display.Advance(1.0f, 1, 10);
+	Display.Advance(1.25f, 8, 11);
+	Display.Advance(1.5f, 8, 11);
+	EXPECT_TRUE(Display.Visible(1));
+	EXPECT_TRUE(Display.Visible(4));
+	EXPECT_FALSE(Display.Visible(2));
+	Display.Advance(1.625f, 8, 11);
+	EXPECT_FALSE(Display.Visible(1));
+	EXPECT_TRUE(Display.Visible(0));
+	Display.Advance(1.875f, 8, 11);
+	EXPECT_FALSE(Display.Visible(0));
+	Display.Advance(2.0f, 2);
+	Display.Advance(2.125f, 8, 11);
+	EXPECT_TRUE(Display.Visible(2));
+	EXPECT_TRUE(Display.Visible(4));
 }
 
 TEST(QmInputOverlayPreview, ScalesContentToFitAndMapsPositionToFreeSpace)

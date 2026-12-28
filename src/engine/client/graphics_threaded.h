@@ -520,6 +520,23 @@ public:
 			SCommand(CMD_RENDER_TARGET_READBACK) {}
 		int m_TargetId = -1;
 		CImageInfo *m_pImage = nullptr;
+		ivec2 m_Extent = ivec2(0, 0);
+		bool ResolveExtent(uint32_t TargetWidth, uint32_t TargetHeight, uint32_t &Width, uint32_t &Height) const
+		{
+			if(m_Extent == ivec2(0, 0))
+			{
+				Width = TargetWidth;
+				Height = TargetHeight;
+			}
+			else
+			{
+				if(m_Extent.x <= 0 || m_Extent.y <= 0 || static_cast<uint32_t>(m_Extent.x) > TargetWidth || static_cast<uint32_t>(m_Extent.y) > TargetHeight)
+					return false;
+				Width = m_Extent.x;
+				Height = m_Extent.y;
+			}
+			return Width && Height;
+		}
 		// 读回真正结算（像素落地）时点亮的完成信号；空表示调用方不轮询。
 		// PBO 双缓冲下结算发生在后续的读回/Flush 命令里，不能在命令返回时提前点亮。
 		// 接纳后由命令缓冲持有；异步后端取走并清空此指针。
@@ -1038,14 +1055,15 @@ public:
 		SCommand_TextTexture_Update() :
 			SCommand_Upload(CMD_TEXT_TEXTURE_UPDATE) {}
 
-		// texture information
-		int m_Slot;
-
-		int m_X;
-		int m_Y;
-		size_t m_Width;
-		size_t m_Height;
+		int m_Slot = -1;
+		size_t m_Count = 0;
+		size_t m_Bytes = 0;
 		mutable uint8_t *m_pData = nullptr;
+
+		CTextTextureUpload::SView View(const uint8_t *pOwned) const
+		{
+			return CTextTextureUpload::View(pOwned, m_Count, m_Bytes);
+		}
 	};
 
 	struct SCommand_WindowCreateNtf : public CCommandBuffer::SCommand
@@ -1088,12 +1106,31 @@ public:
 		// make sure that we don't do something stupid like ->AddCommand(&Cmd);
 		(void)static_cast<const SCommand *>(&Command);
 
+		if constexpr(std::is_same_v<T, SCommand_IndicesRequiredNumNotify>)
+		{
+			// 索引前缀与容量无关。只抬高本次未提交命令中首次扩容的目标，不移动绘制。
+			if(m_pPendingIndices && Command.m_RequiredIndicesNum % 6 == 0)
+			{
+				m_pPendingIndices->m_RequiredIndicesNum = std::max(m_pPendingIndices->m_RequiredIndicesNum, Command.m_RequiredIndicesNum);
+				return true;
+			}
+		}
+
 		// allocate and copy the command into the buffer
 		T *pCmd = (T *)m_CmdBuffer.Alloc(sizeof(*pCmd), alignof(T));
 		if(!pCmd)
 			return false;
 		*pCmd = Command;
 		pCmd->m_pNext = nullptr;
+
+		if constexpr(std::is_same_v<T, SCommand_IndicesRequiredNumNotify>)
+			m_pPendingIndices = pCmd->m_RequiredIndicesNum % 6 == 0 ? pCmd : nullptr;
+		else if constexpr(std::is_same_v<T, SCommand_Signal> || std::is_same_v<T, SCommand_Swap> ||
+				  std::is_same_v<T, SCommand_TrySwapAndReadPixel> || std::is_same_v<T, SCommand_TrySwapAndScreenshot> ||
+				  std::is_same_v<T, SCommand_WindowCreateNtf> || std::is_same_v<T, SCommand_WindowDestroyNtf> ||
+				  std::is_same_v<T, SCommand_VSync> || std::is_same_v<T, SCommand_MultiSampling> ||
+				  std::is_same_v<T, SCommand_RenderTarget_Readback> || std::is_same_v<T, SCommand_RenderTarget_ReadbackFlush>)
+			m_pPendingIndices = nullptr;
 
 		if constexpr(std::is_base_of_v<SCommand_Upload, T>)
 		{
@@ -1479,6 +1516,7 @@ public:
 		DiscardUploads();
 		CompleteReadbacks();
 		m_pCmdBufferHead = m_pCmdBufferTail = nullptr;
+		m_pPendingIndices = nullptr;
 		m_RecordingBackdrop = false;
 		m_pBackdropBefore = m_pBackdropLast = nullptr;
 		m_pFinalBackdropPass = nullptr;
@@ -1574,6 +1612,7 @@ private:
 
 	SCommand *m_pCmdBufferHead;
 	SCommand *m_pCmdBufferTail;
+	SCommand_IndicesRequiredNumNotify *m_pPendingIndices = nullptr;
 	SCommand *m_pBackdropBefore = nullptr;
 	SCommand *m_pBackdropLast = nullptr;
 	SCommand_RenderTarget_GaussianBlurPass *m_pFinalBackdropPass = nullptr;
@@ -1761,6 +1800,7 @@ public:
 	void Release();
 	bool BeginOverlay(IGraphicsBackend &Backend);
 	void Submit(IGraphicsBackend &Backend, bool FrameEnd);
+	void CompleteSubmittedReadbacks();
 	CCommandBuffer *Current() const { return m_pWriter; }
 };
 
@@ -2100,6 +2140,7 @@ public:
 	void LinesBegin() override;
 	void LinesEnd() override;
 	void LinesDraw(const CLineItem *pArray, size_t Num) override;
+	void LinesDrawSolid(std::span<const vec2> Points, std::span<const std::array<int, 2>> Edges, float PointRadius) override;
 
 	void LinesBatchBegin(CLineItemBatch *pBatch) override;
 	void LinesBatchEnd(CLineItemBatch *pBatch) override;
@@ -2145,15 +2186,16 @@ public:
 	bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) override;
 	bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
 	CRenderTargetReadbackHandle BeginRenderTargetReadback(CRenderTargetHandle Target) override;
+	CRenderTargetReadbackHandle QueueRenderTargetReadback(CRenderTargetHandle Target, ivec2 Extent = ivec2(0, 0)) override;
 	ERenderTargetReadbackState PollRenderTargetReadback(CRenderTargetReadbackHandle Handle) override;
-	bool FlushRenderTargetReadback() override { return FlushPendingRenderTargetReadback(); }
+	bool FlushRenderTargetReadback() override;
 	bool ResolveRenderTargetReadback(CRenderTargetReadbackHandle *pHandle, CImageInfo &Image) override;
 	void CancelRenderTargetReadback(CRenderTargetReadbackHandle *pHandle) override;
 	bool ReadRenderTarget(CRenderTargetHandle Target, CImageInfo &Image) override;
 
 	bool LoadTextTextures(size_t Width, size_t Height, CTextureHandle &TextTexture, CTextureHandle &TextOutlineTexture, uint8_t *pTextData, uint8_t *pTextOutlineData) override;
 	bool UnloadTextTextures(CTextureHandle &TextTexture, CTextureHandle &TextOutlineTexture) override;
-	bool UpdateTextTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) override;
+	bool UpdateTextTexture(CTextureHandle TextureId, CTextTextureUpload Upload) override;
 	bool UpdateTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) override;
 
 	CTextureHandle LoadSpriteTexture(const CImageInfo &FromImageInfo, const std::optional<CImageInfo> &FallbackImageInfo, const struct CDataSprite *pSprite) override;
@@ -2201,6 +2243,8 @@ public:
 	void QuadsDraw(CQuadItem *pArray, int Num) override;
 
 private:
+	template<EPrimitiveType Type, typename F>
+	void WriteSolidPrimitives(size_t Total, F &&Write);
 	template<typename TVertex, typename TItem>
 	void DrawImmediateQuads(SImmediateVertices<TVertex> &Vertices, const TItem *pItems, size_t Count);
 
@@ -2210,6 +2254,7 @@ public:
 	void QuadsTex3DDrawTL(const CQuadItem *pArray, int Num) override;
 
 	void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) override;
+	void TrianglesDrawSolid(std::span<const SSolidTriangleList> Lists) override;
 	void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override;
 	void QuadsDrawSolid(std::span<const TSolidQuad> Quads) override;
 	void QuadsText(float x, float y, float Size, const char *pText) override;

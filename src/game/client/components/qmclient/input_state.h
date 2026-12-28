@@ -4,6 +4,7 @@
 #include <engine/shared/protocol.h>
 #include <generated/protocol.h>
 
+#include <array>
 #include <bit>
 #include <cstdint>
 
@@ -44,12 +45,18 @@ class CQmPreInputHistory
 	static constexpr int WORDS = (MAX_CLIENTS + WORD_BITS - 1) / WORD_BITS;
 	struct SSlot
 	{
-		uint64_t m_aOwners[WORDS]{};
+		std::array<uint64_t, WORDS> m_aOwners{};
+		std::array<uint64_t, WORDS> m_aNewestOwners{};
 		int m_NewestTick = -1;
+	};
+	struct SInput
+	{
+		int m_IntendedTick;
+		CNetObj_PlayerInput m_Data;
 	};
 	// 索引连续存放。没有新输入的 tick 无需访问上一圈的消息数组。
 	SSlot m_aSlots[HISTORY_SIZE];
-	CNetMsg_Sv_PreInput m_aaInputs[HISTORY_SIZE][MAX_CLIENTS];
+	SInput m_aaInputs[HISTORY_SIZE][MAX_CLIENTS];
 
 public:
 	bool Store(const CNetMsg_Sv_PreInput &Input, int *pReplacedTick = nullptr)
@@ -61,11 +68,34 @@ public:
 		SSlot &Slot = m_aSlots[Index];
 		// 同一槽位的其他玩家仍保留各自的 tick。只报告这个玩家被替换的记录。
 		const uint64_t Mask = uint64_t{1} << (Id % WORD_BITS);
+		SInput &Saved = m_aaInputs[Index][Id];
 		if(pReplacedTick)
-			*pReplacedTick = (Slot.m_aOwners[Id / WORD_BITS] & Mask) ? m_aaInputs[Index][Id].m_IntendedTick : -1;
-		m_aaInputs[Index][Id] = Input;
+			*pReplacedTick = (Slot.m_aOwners[Id / WORD_BITS] & Mask) ? Saved.m_IntendedTick : -1;
+
+		// 在收包时转换一次。玩家 ID 由槽位给出，协议没有提供的玩家标志始终为零。
+		Saved.m_IntendedTick = Input.m_IntendedTick;
+		Saved.m_Data.m_Direction = Input.m_Direction;
+		Saved.m_Data.m_TargetX = Input.m_TargetX;
+		Saved.m_Data.m_TargetY = Input.m_TargetY;
+		Saved.m_Data.m_Jump = Input.m_Jump;
+		Saved.m_Data.m_Fire = Input.m_Fire;
+		Saved.m_Data.m_Hook = Input.m_Hook;
+		Saved.m_Data.m_PlayerFlags = 0;
+		Saved.m_Data.m_WantedWeapon = Input.m_WantedWeapon;
+		Saved.m_Data.m_NextWeapon = Input.m_NextWeapon;
+		Saved.m_Data.m_PrevWeapon = Input.m_PrevWeapon;
+
+		// 热路径只访问当前圈到达的玩家。乱序旧包覆盖该玩家时同步撤销当前圈的登记，
+		// 其他圈仍按各自的完整 tick 回放。
 		if(Input.m_IntendedTick > Slot.m_NewestTick)
+		{
 			Slot.m_NewestTick = Input.m_IntendedTick;
+			Slot.m_aNewestOwners = {};
+		}
+		if(Input.m_IntendedTick == Slot.m_NewestTick)
+			Slot.m_aNewestOwners[Id / WORD_BITS] |= Mask;
+		else
+			Slot.m_aNewestOwners[Id / WORD_BITS] &= ~Mask;
 		Slot.m_aOwners[Id / WORD_BITS] |= Mask;
 		return true;
 	}
@@ -74,8 +104,12 @@ public:
 	{
 		if(Id < 0 || Id >= MAX_CLIENTS)
 			return;
+		const uint64_t Keep = ~(uint64_t{1} << (Id % WORD_BITS));
 		for(auto &Slot : m_aSlots)
-			Slot.m_aOwners[Id / WORD_BITS] &= ~(uint64_t{1} << (Id % WORD_BITS));
+		{
+			Slot.m_aOwners[Id / WORD_BITS] &= Keep;
+			Slot.m_aNewestOwners[Id / WORD_BITS] &= Keep;
+		}
 	}
 
 	void Reset()
@@ -94,14 +128,15 @@ public:
 		const SSlot &Slot = m_aSlots[Index];
 		if(Tick > Slot.m_NewestTick)
 			return;
+		const auto &aOwners = Tick == Slot.m_NewestTick ? Slot.m_aNewestOwners : Slot.m_aOwners;
 		for(int Word = 0; Word < WORDS; ++Word)
 		{
-			for(uint64_t Owners = Slot.m_aOwners[Word]; Owners; Owners &= Owners - 1)
+			for(uint64_t Owners = aOwners[Word]; Owners; Owners &= Owners - 1)
 			{
 				const int Id = Word * WORD_BITS + std::countr_zero(Owners);
 				const auto &Input = m_aaInputs[Index][Id];
 				if(Input.m_IntendedTick == Tick)
-					Visit(Input);
+					Visit(Id, Input.m_Data);
 			}
 		}
 	}

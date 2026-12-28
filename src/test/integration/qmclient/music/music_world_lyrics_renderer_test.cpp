@@ -53,11 +53,14 @@ namespace
 		bool m_RecordGlyphUploads = false;
 		std::vector<SGlyphUpload> m_vGlyphUploads;
 
-		bool UpdateTextTexture(CTextureHandle Texture, int X, int Y, size_t Width, size_t Height, uint8_t *pData, bool Moved) override
+		bool UpdateTextTexture(CTextureHandle Texture, CTextTextureUpload Upload) override
 		{
 			if(m_RecordGlyphUploads)
-				m_vGlyphUploads.push_back({Width, Height, {pData, pData + Width * Height}});
-			return CRealUiTestGraphics::UpdateTextTexture(Texture, X, Y, Width, Height, pData, Moved);
+				Upload.View().Visit([&](const auto &Region, const uint8_t *pData) {
+					m_vGlyphUploads.push_back({static_cast<size_t>(Region.m_Width), static_cast<size_t>(Region.m_Height), {pData, pData + Region.Size()}});
+					return true;
+				});
+			return CRealUiTestGraphics::UpdateTextTexture(Texture, std::move(Upload));
 		}
 
 		CScreenRect m_LegacyDrawScreen{0, 0, 0, 0};

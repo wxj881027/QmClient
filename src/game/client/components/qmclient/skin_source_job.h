@@ -10,6 +10,7 @@
 #include <game/client/components/qmclient/skin_prepared_visuals.h>
 #include <game/client/skin.h>
 
+#include <chrono>
 #include <ctime>
 #include <memory>
 #include <optional>
@@ -29,7 +30,12 @@ struct SQmSkinSourceData
 	size_t m_SourceHeight = 0;
 	std::optional<time_t> m_LastModified;
 
+	// 异步请求在 STATE_DONE 后由主线程独占推进。目录中未加载的皮肤无需预留像素和进度。
+	size_t m_UploadSlot = 0;
+	std::chrono::nanoseconds m_UploadStart{};
+
 	void ReadLastModified(IStorage *pStorage, const char *pPath, int StorageType);
+	bool UploadNext(IGraphics &Graphics, CSkin &Skin, size_t *pPreparedBytes = nullptr);
 
 	SQmSkinSourceData() = default;
 	SQmSkinSourceData(SQmSkinSourceData &&) = default;

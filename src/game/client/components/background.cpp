@@ -1721,7 +1721,7 @@ bool CBackground::TryAdvanceMapBackground()
 			auto *pMapJob = static_cast<CBackgroundMapLoadJob *>(pJob.get());
 			m_pBackgroundMap->Adopt(std::move(*pMapJob->Map()));
 			m_pLayers->Init(m_pMap, true, false);
-			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, true, pMapJob->Path());
+			m_pBackgroundImages->m_ImageLoad = m_pBackgroundImages->LoadMapImages(m_pLayers, m_pMap, CMapImages::EImageLoadMode::ASYNC, pMapJob->Path(), pMapJob->ImageUsage());
 			m_BackgroundImagesLoading = true;
 		}
 
@@ -1784,7 +1784,8 @@ void CBackground::LoadBackground()
 		else
 		{
 			ResolveBackgroundEntitiesStoragePath(Storage(), aBackgroundEntities, ".map", aBuf, sizeof(aBuf));
-			m_pBackgroundMapLoadJob = std::make_shared<CBackgroundMapLoadJob>(Storage(), aBuf);
+			const bool BackgroundOnly = m_Type == ERenderType::RENDERTYPE_BACKGROUND || m_Type == ERenderType::RENDERTYPE_BACKGROUND_FORCE;
+			m_pBackgroundMapLoadJob = std::make_shared<CBackgroundMapLoadJob>(Storage(), aBuf, BackgroundOnly);
 			Engine()->AddJob(m_pBackgroundMapLoadJob);
 			return false;
 		}

@@ -94,6 +94,44 @@ TEST(QmEntityOverlayBuildPlan, SurfaceEdgeCacheClipsToViewAndKeepsOwnedFillets)
 	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {2, 1}}));
 }
 
+TEST(QmEntityOverlayBuildPlan, SurfacePatchCandidatesRetainFilletsAndSeamsWithoutVisitingEveryOutline)
+{
+	CQmEntitySurfaceEdges Edges;
+	Edges.Add(1, 1, {QM_ENTITY_NEIGHBOR_RIGHT});
+	Edges.Add(31, 1, {QM_ENTITY_INTERIOR_NEIGHBORS | (QM_ENTITY_CORNER_BOTTOM_LEFT << 8)});
+	Edges.Add(32, 1, {QM_ENTITY_INTERIOR_NEIGHBORS | (1u << 12)});
+	Edges.Add(33, 1, {0});
+	Edges.Add(30, 2, {QM_ENTITY_CORNER_TOP_LEFT << 8});
+	Edges.Finish();
+	std::vector<ivec2> vVisible;
+	const auto Visit = [&](int X, int Y) { vVisible.emplace_back(X, Y); };
+	Edges.PatchCandidates().ForEach(0, 1, 34, 3, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{31, 1}, {32, 1}, {30, 2}}));
+	vVisible.clear();
+	Edges.ForEach(0, 1, 34, 3, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{1, 1}, {31, 1}, {32, 1}, {33, 1}, {30, 2}}));
+	vVisible.clear();
+	Edges.Clear();
+	Edges.Add(32, 1, {0});
+	Edges.Finish();
+	Edges.PatchCandidates().ForEach(0, 1, 34, 3, Visit);
+	EXPECT_TRUE(vVisible.empty());
+}
+
+TEST(QmEntityOverlayBuildPlan, DensePatchFallbackIncludesBothEndsAndRespectsViewBoundaries)
+{
+	CQmEntitySurfaceEdges Edges;
+	for(int Y = 0; Y < 256; ++Y)
+		for(int X = 0; X < 128; ++X)
+			Edges.Add(X, Y, {QM_ENTITY_INTERIOR_NEIGHBORS | (1u << 12)});
+	Edges.Finish();
+	std::vector<ivec2> vVisible;
+	const auto Visit = [&](int X, int Y) { vVisible.emplace_back(X, Y); };
+	Edges.PatchCandidates().ForEach(0, 0, 2, 1, Visit);
+	Edges.PatchCandidates().ForEach(126, 255, 128, 256, Visit);
+	EXPECT_EQ(vVisible, (std::vector<ivec2>{{0, 0}, {1, 0}, {126, 255}, {127, 255}}));
+}
+
 TEST(QmEntityOverlayBuildPlan, TeleTopologyFollowsClippedBlockOffsetsAndFallsBackWhenUnindexed)
 {
 	CQmEntityTeleCells Cells;

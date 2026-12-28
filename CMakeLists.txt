@@ -3330,6 +3330,7 @@ set_src(ENGINE_GFX GLOB src/engine/gfx
   material.h
   material_filter.h
   material_projection.h
+  text_texture_upload.h
 )
 set_src(GAME_SHARED GLOB src/game
   alloc.h
@@ -3515,6 +3516,8 @@ if(CLIENT)
     backend/vulkan/backend_vulkan_qm_pipelines_impl.h
     backend/vulkan/backend_vulkan_qm_render_targets_impl.h
     backend/vulkan/vulkan_diagnostics.h
+    backend/vulkan/vulkan_pipeline_cache.h
+    backend/vulkan/vulkan_pipeline_library.h
     backend/vulkan/vulkan_recording_batch.h
     backend/vulkan/vulkan_render_workers.h
     backend/vulkan/vulkan_rendering_lifecycle.h
@@ -3578,6 +3581,7 @@ if(CLIENT)
     graphics_vertex_budget.h
     optional_backdrop.h
     graphics_threaded_sprites.cpp
+    deferred_target_readback.h
     render_target_readback_queue.h
     graphics_readback_completion.h
     video_frame_readbacks.h
@@ -3642,6 +3646,7 @@ if(CLIENT)
     qm_font_collection.h
     qm_font_face_registry.h
     qm_glyph_geometry.h
+    qm_glyph_mesh.h
     qm_glyph_rasterizer.h
     qm_video_memory.cpp
     qm_video_memory.h
@@ -3994,6 +3999,7 @@ if(CLIENT)
     components/qmclient/demo_clips.cpp
     components/qmclient/demo_clips.h
     components/qmclient/demo_export.cpp
+    components/qmclient/demo_input_record.h
     components/qmclient/demo_render_queue.cpp
     components/qmclient/demo_render_queue.h
     components/qmclient/ghost_path.h
@@ -4270,11 +4276,13 @@ if(CLIENT)
     components/qmclient/map_preview_panel.h
     components/qmclient/map_preview_upload.h
     components/qmclient/preview_image_upload.h
+    components/qmclient/preview_map_images.h
     components/qmclient/entity_atlas.cpp
     components/qmclient/entity_atlas.h
     components/qmclient/map_image_decode_job.cpp
     components/qmclient/background_image_load_job.cpp
     components/qmclient/map_image_decode_job.h
+    components/qmclient/map_image_requests.h
     components/qmclient/map_image_stream.h
     components/qmclient/vote_map_library.cpp
     components/qmclient/vote_map_library.h
@@ -6331,6 +6339,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_water_hammer_sampling_test.cpp
     src/test/integration/client/water_hammer_collision_sampling_test.cpp
     src/test/unit/qmclient/client/qm_demo_display_test.cpp
+    src/test/unit/qmclient/client/qm_demo_input_record_test.cpp
     src/test/unit/qmclient/client/qm_demo_ui_test.cpp
     src/test/unit/client/qm_demo_browser_metadata_order_test.cpp
     src/test/unit/qmclient/client/qm_pose_file_test.cpp
@@ -7264,6 +7273,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
   endif()
 
   if(CLIENT AND VULKAN)
+    list(APPEND TESTS src/test/unit/engine/graphics/vulkan_pipeline_cache_test.cpp)
     list(APPEND TESTS src/test/unit/engine/graphics/vulkan_rendering_lifecycle_test.cpp)
     list(APPEND TESTS src/test/unit/engine/graphics/vulkan_result_test.cpp)
   endif()
@@ -7682,6 +7692,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/ui/qm_favorite_map_note_input_test.cpp
       src/game/client/components/qmclient/favorite_map_note_input.cpp
       src/test/integration/qmclient/ui/qm_map_preview_draw_scope_test.cpp
+      src/game/client/components/qmclient/map_image_decode_job.cpp
       src/test/integration/client/map_preview_download_state_test.cpp
       src/test/unit/client/map_preview_allocation_test.cpp
       src/test/integration/qmclient/ui/qm_settings_action_group_test.cpp

@@ -165,6 +165,7 @@ public:
 	bool ShiftIsPressed() const override { return KeyIsPressed(KEY_LSHIFT) || KeyIsPressed(KEY_RSHIFT); }
 	bool AltIsPressed() const override { return KeyIsPressed(KEY_LALT) || KeyIsPressed(KEY_RALT); }
 	bool KeyIsPressed(int Key) const override;
+	SKeyStateView KeyStates() const override { return {m_aCurrentKeyStates, m_aFrameKeyStates}; }
 	bool GlobalKeyIsPressed(int Key) const override;
 	bool KeyPress(int Key) const override;
 	const char *KeyName(int Key) const override;

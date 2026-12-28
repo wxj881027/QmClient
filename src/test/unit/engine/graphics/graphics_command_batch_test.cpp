@@ -36,6 +36,46 @@ namespace
 	};
 }
 
+TEST_F(CGraphicsCommandBatchTest, IndexGrowthKeepsItsFirstPositionAndRespectsSignalsAndReset)
+{
+	using SNotify = CCommandBuffer::SCommand_IndicesRequiredNumNotify;
+	constexpr unsigned Base = CCommandBuffer::MAX_VERTICES / 4 * 6;
+	SNotify Request;
+	Request.m_RequiredIndicesNum = Base + 6;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Request));
+	const auto *pFirst = static_cast<const SNotify *>(m_Buffer.Head());
+	ASSERT_NE(pFirst, nullptr);
+	AddInitial(MakeCommand());
+	Request.m_RequiredIndicesNum = Base + 60;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Request));
+	Request.m_RequiredIndicesNum = Base + 12;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Request));
+	ASSERT_EQ(m_Buffer.m_CommandCount, 2u);
+	EXPECT_EQ(pFirst->m_RequiredIndicesNum, Base + 60);
+	ASSERT_NE(pFirst->m_pNext, nullptr);
+	EXPECT_EQ(pFirst->m_pNext->m_Cmd, CCommandBuffer::CMD_RENDER);
+
+	CCommandBuffer::SCommand_Signal Signal;
+	Signal.m_pSemaphore = nullptr;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Signal));
+	Request.m_RequiredIndicesNum = Base + 120;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Request));
+	EXPECT_EQ(m_Buffer.m_CommandCount, 4u);
+	EXPECT_EQ(pFirst->m_RequiredIndicesNum, Base + 60);
+	const auto *pSignal = pFirst->m_pNext->m_pNext;
+	ASSERT_NE(pSignal, nullptr);
+	ASSERT_EQ(pSignal->m_Cmd, CCommandBuffer::CMD_SIGNAL);
+	ASSERT_NE(pSignal->m_pNext, nullptr);
+	EXPECT_EQ(static_cast<const SNotify *>(pSignal->m_pNext)->m_RequiredIndicesNum, Base + 120);
+
+	m_Buffer.Reset();
+	Request.m_RequiredIndicesNum = Base + 12;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Request));
+	ASSERT_EQ(m_Buffer.m_CommandCount, 1u);
+	ASSERT_NE(m_Buffer.Head(), nullptr);
+	EXPECT_EQ(static_cast<const SNotify *>(m_Buffer.Head())->m_RequiredIndicesNum, Base + 12);
+}
+
 TEST_F(CGraphicsCommandBatchTest, AdjacentBatchesPreserveVerticesAndDrawOrder)
 {
 	const auto First = MakeCommand();

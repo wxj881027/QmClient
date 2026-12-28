@@ -12,6 +12,7 @@
 #include <base/vmath.h>
 
 #include <engine/gfx/material_projection.h>
+#include <engine/gfx/text_texture_upload.h>
 
 #include <algorithm>
 #include <array>
@@ -980,6 +981,9 @@ public:
 	// 三个中间目标必须使用相同的较小尺寸。操作依次执行降采样、模糊和升采样。
 	virtual bool DualBlurRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Downsample, CRenderTargetHandle DownsampleTemporary, CRenderTargetHandle DownsampleBlurred, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) = 0;
 	virtual CRenderTargetReadbackHandle BeginRenderTargetReadback(CRenderTargetHandle Target) = 0;
+	// 分帧消费者可与本帧后续绘制一同提交，无需立刻唤醒图形线程。
+	// Extent 从左上角计量，零向量表示全图。只支持整图的后端可返回包含所需区域的整图。
+	virtual CRenderTargetReadbackHandle QueueRenderTargetReadback(CRenderTargetHandle Target, ivec2 Extent = ivec2(0, 0)) { return BeginRenderTargetReadback(Target); }
 	virtual ERenderTargetReadbackState PollRenderTargetReadback(CRenderTargetReadbackHandle Handle) = 0;
 	// 后端若把读回延迟到后续命令（例如 OpenGL PBO），主线程在轮询若干帧仍
 	// PENDING 后调用此入口结算；返回 false 表示 Flush 命令未能入队，调用方
@@ -994,7 +998,7 @@ public:
 	virtual bool LoadTextTextures(size_t Width, size_t Height, CTextureHandle &TextTexture, CTextureHandle &TextOutlineTexture, uint8_t *pTextData, uint8_t *pTextOutlineData) = 0;
 	virtual bool UnloadTextTextures(CTextureHandle &TextTexture, CTextureHandle &TextOutlineTexture) = 0;
 	// moved 模式始终接管 malloc 缓冲，包含拒绝和异常；成功仅表示前端命令已接收。
-	virtual bool UpdateTextTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) = 0;
+	virtual bool UpdateTextTexture(CTextureHandle TextureId, CTextTextureUpload Upload) = 0;
 	virtual bool UpdateTexture(CTextureHandle TextureId, int x, int y, size_t Width, size_t Height, uint8_t *pData, bool IsMovedPointer) = 0;
 
 	virtual CTextureHandle LoadSpriteTexture(const CImageInfo &FromImageInfo, const std::optional<CImageInfo> &FallbackImageInfo, const struct CDataSprite *pSprite) = 0;
@@ -1189,6 +1193,31 @@ public:
 	virtual void LinesBegin() = 0;
 	virtual void LinesEnd() = 0;
 	virtual void LinesDraw(const CLineItem *pArray, size_t Num) = 0;
+	// 无贴图线框。先按给定顺序画边，再按顶点顺序画横、竖标记。
+	virtual void LinesDrawSolid(std::span<const vec2> Points, std::span<const std::array<int, 2>> Edges, float PointRadius)
+	{
+		std::array<CLineItem, 128> aLines;
+		size_t Count = 0;
+		const auto Add = [&](vec2 A, vec2 B) {
+			aLines[Count++] = CLineItem(A, B);
+			if(Count == aLines.size())
+			{
+				LinesDraw(aLines.data(), Count);
+				Count = 0;
+			}
+		};
+		for(const auto &Edge : Edges)
+			if(static_cast<size_t>(Edge[0]) < Points.size() && static_cast<size_t>(Edge[1]) < Points.size())
+				Add(Points[Edge[0]], Points[Edge[1]]);
+		if(PointRadius > 0)
+			for(const auto &Point : Points)
+			{
+				Add(Point - vec2(PointRadius, 0), Point + vec2(PointRadius, 0));
+				Add(Point - vec2(0, PointRadius), Point + vec2(0, PointRadius));
+			}
+		if(Count)
+			LinesDraw(aLines.data(), Count);
+	}
 
 	class CLineItemBatch
 	{
@@ -1334,6 +1363,15 @@ public:
 	// 每组沿轮廓依次给出四个完整顶点。颜色和纹理坐标随顶点提交，保留当前绘制状态。
 	using TQuadVertices = std::array<GL_SVertex, 4>;
 	virtual void QuadsDrawVertices(std::span<const TQuadVertices> Quads) = 0;
+
+	// 无贴图三角形在局部坐标中准备，提交时只做平移；批次内保留顶点与图层顺序。
+	using TSolidTriangle = std::array<GL_SSolidVertex, 3>;
+	struct SSolidTriangleList
+	{
+		std::span<const TSolidTriangle> m_Triangles;
+		vec2 m_Origin;
+	};
+	virtual void TrianglesDrawSolid(std::span<const SSolidTriangleList> Lists) = 0;
 
 	using TSolidQuad = std::array<GL_SSolidVertex, 4>;
 	// 在无贴图的 QuadsBegin/End 内即时提交。旧设备和 HUD 测量沿用完整顶点。

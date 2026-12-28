@@ -287,6 +287,8 @@ inline bool CCommandProcessorFragment_Vulkan::SubmitRecordedCommandsAndRestartSw
 	auto &Frame = CurrentFrame();
 	if(!CheckVulkanResult(WaitForFences(1, &Frame.m_SubmitFence, VK_TRUE, std::numeric_limits<uint64_t>::max()), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for intermediate graphics queue submit fence failed."))
 		return false;
+	if(!PublishTargetReadback(m_CurImageIndex))
+		return false;
 	ReadMemoryTimestampQuery(m_CurImageIndex);
 	Frame.m_NextSegment = 0;
 	auto &CommandBuffer = Frame.Draw();
@@ -604,6 +606,11 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_End(const CComman
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CCommandBuffer::SCommand_RenderTarget_Readback *pCommand)
 {
+	const bool Deferred = pCommand->m_pCompletion != nullptr;
+	CGraphicsReadbackCompletion Output(pCommand->m_pImage, std::exchange(pCommand->m_pCompletion, nullptr));
+	// 共用一块持久映射的主机缓冲。连续请求先结算旧输出，避免取消或失败吞掉上一笔的信号。
+	if(!FlushTargetReadback())
+		return false;
 	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || pCommand->m_pImage == nullptr)
 		return true;
 	if(m_RenderingPaused || m_RenderTargetActive || !m_SwapRenderPassActive)
@@ -614,69 +621,38 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 	if(Target.m_Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL || ReadbackImage == VK_NULL_HANDLE || Target.m_Width == 0 || Target.m_Height == 0)
 		return true;
 
-	bool IsB8G8R8A8 = Target.m_Format == VK_FORMAT_B8G8R8A8_UNORM || Target.m_Format == VK_FORMAT_B8G8R8A8_SRGB;
+	const bool IsB8G8R8A8 = Target.m_Format == VK_FORMAT_B8G8R8A8_UNORM || Target.m_Format == VK_FORMAT_B8G8R8A8_SRGB;
 	const bool IsR8G8B8A8 = Target.m_Format == VK_FORMAT_R8G8B8A8_UNORM || Target.m_Format == VK_FORMAT_R8G8B8A8_SRGB;
 	if(!IsB8G8R8A8 && !IsR8G8B8A8)
 		return true;
-	uint8_t *pResImageData;
-	if(!PreparePresentedImageDataImage(pResImageData, Target.m_Width, Target.m_Height, false))
+	uint32_t Width, Height;
+	if(!pCommand->ResolveExtent(Target.m_Width, Target.m_Height, Width, Height))
+		return true;
+	size_t Bytes;
+	if(!TextureDataSize(Width, Height, 1, 4, Bytes) || !ReserveReadbackBuffer(m_TargetTransfer, Bytes))
 		return false;
-	// 将复制排在本帧已录制的命令之后，绘制和读回只需一次提交与一次 fence 等待。
 	if(!EndSwapRenderPassForExternalWork())
 		return false;
-	auto &CommandBuffer = GetMainGraphicCommandBuffer();
+	const auto CommandBuffer = GetMainGraphicCommandBuffer();
 	if(!ImageBarrier(CommandBuffer, ReadbackImage, 0, 1, 0, 1, Target.m_Format, Target.m_Layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL))
 		return false;
-	Target.m_Layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	if(!ImageBarrier(CommandBuffer, m_GetPresentedImgDataHelperImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
-		return false;
-
-	// 多采样目标直接复制已 resolve 的 4 字节像素，保留交换链格式的 sRGB 编码。
-	if(!Multisampled && m_OptimalSwapChainImageBlitting && m_OptimalRGBAImageBlitting && m_LinearRGBAImageBlitting)
-	{
-		VkImageBlit ImageBlitRegion{};
-		ImageBlitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		ImageBlitRegion.srcSubresource.layerCount = 1;
-		ImageBlitRegion.srcOffsets[1] = {(int32_t)Target.m_Width, (int32_t)Target.m_Height, 1};
-		ImageBlitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		ImageBlitRegion.dstSubresource.layerCount = 1;
-		ImageBlitRegion.dstOffsets[1] = {(int32_t)Target.m_Width, (int32_t)Target.m_Height, 1};
-		vkCmdBlitImage(CommandBuffer, ReadbackImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_GetPresentedImgDataHelperImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ImageBlitRegion, VK_FILTER_NEAREST);
-		IsB8G8R8A8 = false;
-	}
-	else
-	{
-		VkImageCopy ImageCopyRegion{};
-		ImageCopyRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		ImageCopyRegion.srcSubresource.layerCount = 1;
-		ImageCopyRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		ImageCopyRegion.dstSubresource.layerCount = 1;
-		ImageCopyRegion.extent = {Target.m_Width, Target.m_Height, 1};
-		vkCmdCopyImage(CommandBuffer, ReadbackImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_GetPresentedImgDataHelperImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ImageCopyRegion);
-	}
-	if(!ImageBarrier(CommandBuffer, m_GetPresentedImgDataHelperImage, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL))
-		return false;
+	// 按紧密行宽保留原始字节，包括已解析的多采样 sRGB 像素。只在交付 BGRA 时交换红蓝。
+	VkBufferImageCopy Region{};
+	Region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+	Region.imageExtent = {Width, Height, 1};
+	vkCmdCopyImageToBuffer(CommandBuffer, ReadbackImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m_TargetTransfer.m_Buffer, 1, &Region);
+	const auto Host = HostReadBarrier(m_TargetTransfer.m_Buffer, Bytes);
+	RecordBarrier(0, 1, 0);
+	vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &Host, 0, nullptr);
 	if(!ImageBarrier(CommandBuffer, ReadbackImage, 0, 1, 0, 1, Target.m_Format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
 		return false;
-	Target.m_Layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	if(!SubmitRecordedCommandsAndRestartSwapPass())
-		return false;
-
-	const VkResult InvalidateResult = InvalidateReadbackMemory(m_GetPresentedImgDataHelperMem);
-	if(InvalidateResult != VK_SUCCESS)
-	{
-		const char *pErr = CheckVulkanCriticalError(InvalidateResult);
-		if(pErr != nullptr)
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating render target readback memory failed: %s.", pErr);
-		else
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Invalidating render target readback memory failed.");
-		return false;
-	}
+	BeginSwapRenderPass(m_VKRenderPassLoad);
 
 	m_FrameProfileStats.m_ReadbackRequests++;
-	m_FrameProfileStats.m_ReadbackBytes += static_cast<uint64_t>(Target.m_Height) * m_GetPresentedImgDataHelperMappedLayoutPitch;
-	return CompleteQmVulkanRenderTargetReadback(*pCommand->m_pImage, pResImageData, Target.m_Width, Target.m_Height,
-		m_GetPresentedImgDataHelperMappedLayoutPitch, m_GetPresentedImgDataHelperMappedLayoutSize, IsB8G8R8A8, std::malloc);
+	m_FrameProfileStats.m_ReadbackBytes += Bytes;
+	m_TargetReadbackFrame = m_CurFrame;
+	m_TargetReadback.Record(std::move(Output), Width, Height, IsB8G8R8A8);
+	return Deferred || FlushTargetReadback();
 }
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand)
@@ -724,7 +700,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Draw(const CComma
 	if(!CreateStreamVertexBuffer(0, VKBuffer, BufferOff, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex) * pCommand->m_PrimCount * 4))
 		return false;
 	const int32_t FirstVertex = BindStreamVertices<CCommandBuffer::SVertex>(0, CommandBuffer, VKBuffer, BufferOff);
-	BindIndexBuffer(0, CommandBuffer, m_RenderIndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+	BindIndexBuffer(0, CommandBuffer, RenderIndexBuffer(), 0, VK_INDEX_TYPE_UINT32);
 	BindDescriptors(0, CommandBuffer, PipeLayout, {Target.m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor});
 
 	std::array<float, (size_t)4 * 2> m;
@@ -885,7 +861,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	PushConstants.m_Mode = static_cast<int32_t>(pCommand->m_Mode);
 	PushConstants.m_aWeights = pCommand->m_aWeights;
 	PushConstants.m_Pass = pCommand->m_Pass;
-	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), &PushConstants);
+	PushDrawConstants(0, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, PushConstants);
 	// 保留全屏视口、纹理和采样网格，仅限制最终输出的片元范围。
 	Draw(0, CommandBuffer, 6, 1, 0, 0);
 	for(int i = 1; i < Regions.m_Count; ++i)

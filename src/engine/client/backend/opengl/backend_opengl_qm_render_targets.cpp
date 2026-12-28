@@ -358,8 +358,12 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Readback(const CCommandB
 	if(Target.m_Framebuffer == 0 || Target.m_Width <= 0 || Target.m_Height <= 0)
 		return;
 
-	const int w = Target.m_Width;
-	const int h = Target.m_Height;
+	uint32_t Width, Height;
+	if(!pCommand->ResolveExtent(Target.m_Width, Target.m_Height, Width, Height))
+		return;
+	const int w = static_cast<int>(Width);
+	const int h = static_cast<int>(Height);
+	const int Bottom = Target.m_Height - h;
 
 	// ES 直接链接函数，按后端版本判断；桌面 GL 通过 GLEW 检查运行时入口。
 #if defined(BACKEND_AS_OPENGL_ES) && defined(CONF_BACKEND_OPENGL_ES3)
@@ -392,7 +396,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Readback(const CCommandB
 			}
 			glBindFramebuffer(GL_FRAMEBUFFER, Target.m_Framebuffer);
 			glPixelStorei(GL_PACK_ALIGNMENT, 1);
-			glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pData);
+			glReadPixels(0, Bottom, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pData);
 			glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
 			glBindFramebuffer(GL_FRAMEBUFFER, PreviousFramebuffer);
 			if(PboSupported)
@@ -447,7 +451,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Readback(const CCommandB
 	glBindBuffer(GL_PIXEL_PACK_BUFFER, Pbo);
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	// 目标为 nullptr 时 glReadPixels 只启动 DMA 立即返回；像素由 FinishPendingReadbackPbo 拷出。
-	glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+	glReadPixels(0, Bottom, w, h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 	glBindBuffer(GL_PIXEL_PACK_BUFFER, PreviousPixelBuffer);
 	glBindFramebuffer(GL_FRAMEBUFFER, PreviousFramebuffer);
 	glPixelStorei(GL_PACK_ALIGNMENT, Alignment);

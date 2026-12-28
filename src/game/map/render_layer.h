@@ -26,6 +26,7 @@ using offset_ptr32 = unsigned int;
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 // 一次 RenderTileLayer 提交：起始索引偏移与索引数量。
@@ -453,7 +454,29 @@ protected:
 		std::array<ColorRGBA, 4> m_aDigits{};
 		std::array<ColorRGBA, 2> m_aWalls{};
 	};
-	void AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask = 15);
+	// 墙和实体各保留主视图、小窗最近两组世界坐标顶点。调色板和着色参数不进缓存。
+	struct SSurfaceView
+	{
+		int m_StartX, m_StartY, m_EndX, m_EndY;
+		unsigned m_Categories;
+		bool m_Rounded;
+		bool operator==(const SSurfaceView &) const = default;
+	};
+	struct SSurfaceBatches
+	{
+		struct SBatch
+		{
+			std::optional<SSurfaceView> m_View;
+			std::vector<GL_SVertex> m_vVertices;
+		};
+		std::array<SBatch, 2> m_aBatches;
+		unsigned m_Recent = 0;
+	};
+	SSurfaceBatches m_SurfaceFills;
+	SSurfaceBatches m_SurfaceWalls;
+	template<typename F>
+	void RenderSurfaceBatch(SSurfaceBatches &Batches, const SSurfaceView &View, const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, F &&Build);
+	void DrawProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, std::span<const GL_SVertex> Vertices);
 	void FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
 	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
 	void RenderSdfDigits(unsigned char Value, float CenterX, float CenterY, const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette);
@@ -463,7 +486,7 @@ protected:
 	qm_outline::CRegions m_GradientRegions;
 	std::vector<uint32_t> m_vProceduralSurfaceTopology;
 	CQmEntitySurfaceEdges m_ProceduralSurfaceEdges;
-	CQmEntitySurfaceEdges m_ProceduralFillCells;
+	CQmEntityCellSet m_ProceduralFillCells;
 	CQmEntityWallRuns m_ProceduralWallRuns;
 	std::array<std::optional<CTileLayerVisuals>, CQmEntityOverlayBuildPlan::NUM_CATEGORIES + 2> m_aDistantSurfaces;
 	bool m_DistantSurfacesReady = false;

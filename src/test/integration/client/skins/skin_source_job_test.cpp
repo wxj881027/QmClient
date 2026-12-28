@@ -8,8 +8,11 @@
 #include <game/client/components/skins.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
+#include <test/support/job_wait.h>
 #include <test/test.h>
 
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
@@ -281,6 +284,196 @@ TEST_F(SkinSourceJob, PreparationReplacesPreviousMetricsAndProducesBothTextureVa
 	EXPECT_EQ(Colorable.m_pData[3], 255);
 	EXPECT_EQ(Data.m_Info.m_pData, nullptr);
 	EXPECT_EQ(Data.m_InfoGrayscale.m_pData, nullptr);
+}
+
+namespace
+{
+	class CSkinTextureGraphics final : public CIconBenchmarkGraphics
+	{
+	public:
+		std::vector<int> m_vReleases;
+		int m_Fallbacks = 0;
+		int m_FailAt = -1;
+
+		CTextureHandle LoadTextureRawMove(CImageInfo &Image, int Flags, const char *pName) override
+		{
+			if(m_FailAt == static_cast<int>(m_Uploads))
+			{
+				Image.Free();
+				return {};
+			}
+			return CIconBenchmarkGraphics::LoadTextureRawMove(Image, Flags, pName);
+		}
+		CTextureHandle LoadSpriteTexture(const CImageInfo &Source, const std::optional<CImageInfo> &, const CDataSprite *) override
+		{
+			EXPECT_NE(Source.m_pData, nullptr);
+			++m_Fallbacks;
+			return CreateTextureHandle(m_NextId++);
+		}
+		void UnloadTexture(CTextureHandle *pTexture) override
+		{
+			EXPECT_TRUE(pTexture->IsValid());
+			m_vReleases.push_back(pTexture->Id());
+			pTexture->Invalidate();
+		}
+	};
+
+	class CSkinTexturePlanTest : public ::testing::Test
+	{
+	protected:
+		CDataSpriteset m_Set{};
+		std::array<CDataSprite, SPRITE_TEE_EYE_SURPRISE + 1> m_aSprites{};
+		std::array<unsigned char, 24 * 2 * 4> m_aOriginal{};
+		std::array<unsigned char, 24 * 2 * 4> m_aColorable{};
+		CImageInfo m_Original;
+		CImageInfo m_Colorable;
+		CSkinTextureGraphics m_Graphics;
+		CSkin m_Skin{"test"};
+
+		void SetUp() override
+		{
+			m_Set.m_Gridx = 12;
+			m_Set.m_Gridy = 1;
+			for(int i = 0; i < 12; ++i)
+			{
+				auto &Sprite = m_aSprites[CQmPreparedSkinTextures::SpriteId(i)];
+				Sprite.m_pSet = &m_Set;
+				Sprite.m_pName = "prepared";
+				Sprite.m_X = i;
+				Sprite.m_W = Sprite.m_H = 1;
+			}
+			for(auto *pImage : {&m_Original, &m_Colorable})
+			{
+				pImage->m_Width = 24;
+				pImage->m_Height = 2;
+				pImage->m_Format = CImageInfo::FORMAT_RGBA;
+			}
+			m_Original.m_pData = m_aOriginal.data();
+			m_Colorable.m_pData = m_aColorable.data();
+		}
+	};
+
+	TEST_F(CSkinTexturePlanTest, OnlyByteIdenticalSpritesShareIncludingTransparentRgb)
+	{
+		// 中心采样相同，非中心透明像素的 RGB 和不同变体的 alpha 都必须保留。
+		m_aOriginal[2 * 4] = 67;
+		m_aOriginal[4 * 4] = 67;
+		m_aColorable[(24 + 10) * 4 + 3] = 32;
+		auto pPrepared = QmPrepareSkinTextures(m_Original, m_Colorable, m_aSprites.data());
+		ASSERT_EQ(pPrepared->UploadCount(), 3);
+		EXPECT_EQ(&pPrepared->Image(0, 0), &pPrepared->Image(1, 0));
+		EXPECT_EQ(&pPrepared->Image(0, 1), &pPrepared->Image(0, 2));
+		EXPECT_EQ(pPrepared->Image(0, 2).m_pData[0], 67);
+		EXPECT_EQ(pPrepared->Image(1, 5).m_pData[2 * 4 + 3], 32);
+
+		size_t Slot = 0;
+		for(int Remaining = 3; Remaining > 0; --Remaining)
+		{
+			EXPECT_EQ(pPrepared->UploadCount(Slot), Remaining);
+			size_t Bytes = 0;
+			ASSERT_TRUE(pPrepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data(), &Bytes));
+			EXPECT_EQ(Bytes, 16u);
+		}
+		EXPECT_EQ(Slot, CSkin::NUM_TEXTURE_SLOTS);
+		EXPECT_FALSE(pPrepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data()));
+		EXPECT_EQ(m_Graphics.m_Uploads, 3u);
+		EXPECT_EQ(m_Graphics.m_UploadBytes, 48u);
+		EXPECT_EQ(m_Skin.m_OriginalSkin.m_Body.Id(), m_Skin.m_ColorableSkin.m_Body.Id());
+		EXPECT_NE(m_Skin.m_OriginalSkin.m_Body.Id(), m_Skin.m_OriginalSkin.m_BodyOutline.Id());
+		EXPECT_EQ(m_Skin.m_OriginalSkin.m_Feet.Id(), m_Skin.m_OriginalSkin.m_BodyOutline.Id());
+		EXPECT_NE(m_Skin.m_OriginalSkin.m_HandsOutline.Id(), m_Skin.m_ColorableSkin.m_HandsOutline.Id());
+		for(const auto &Eye : m_Skin.m_ColorableSkin.m_aEyes)
+			EXPECT_EQ(Eye.Id(), m_Skin.m_OriginalSkin.m_Body.Id());
+		pPrepared.reset();
+		m_Skin.UnloadTextures(&m_Graphics);
+		m_Skin.UnloadTextures(&m_Graphics);
+		EXPECT_EQ(m_Graphics.m_vReleases, (std::vector<int>{1, 2, 3}));
+		EXPECT_FALSE(m_Skin.m_ColorableSkin.m_aEyes[5].IsValid());
+	}
+
+	TEST_F(CSkinTexturePlanTest, ConsumedFailureReleasesPartialOwnerAndAllowsReplacement)
+	{
+		m_aColorable[0] = 22;
+		auto pPrepared = QmPrepareSkinTextures(m_Original, m_Colorable, m_aSprites.data());
+		m_Graphics.m_FailAt = 1;
+		size_t Slot = 0;
+		ASSERT_TRUE(pPrepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data()));
+		EXPECT_EQ(Slot, CSkin::SPRITES_PER_VARIANT);
+		EXPECT_TRUE(m_Skin.m_OriginalSkin.m_aEyes[5].IsValid());
+		EXPECT_FALSE(pPrepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data()));
+		m_Skin.UnloadTextures(&m_Graphics);
+		EXPECT_EQ(m_Graphics.m_vReleases, (std::vector<int>{1}));
+		EXPECT_FALSE(m_Skin.m_OriginalSkin.m_aEyes[5].IsValid());
+
+		m_Graphics.m_FailAt = -1;
+		m_aOriginal[2 * 4] = 77;
+		pPrepared = QmPrepareSkinTextures(m_Original, m_Colorable, m_aSprites.data());
+		Slot = 0;
+		for(int i = 0; i < pPrepared->UploadCount(); ++i)
+			ASSERT_TRUE(pPrepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data()));
+		ASSERT_EQ(Slot, CSkin::NUM_TEXTURE_SLOTS);
+		m_Skin.UnloadTextures(&m_Graphics);
+		EXPECT_EQ(m_Graphics.m_vReleases, (std::vector<int>{1, 2, 3, 4}));
+	}
+
+	TEST_F(CSkinTexturePlanTest, MissingSpritesAlwaysUseTheOriginalFallbackForEachVariant)
+	{
+		m_aSprites[SPRITE_TEE_EYE_SURPRISE].m_X = 12;
+		auto pPrepared = QmPrepareSkinTextures(m_Original, m_Colorable, m_aSprites.data());
+		ASSERT_EQ(pPrepared->UploadCount(), 3);
+		size_t Slot = 0;
+		for(int i = 0; i < pPrepared->UploadCount(); ++i)
+			ASSERT_TRUE(pPrepared->UploadNext(m_Graphics, m_Skin, Slot, m_Original, m_Colorable, m_aSprites.data()));
+		EXPECT_EQ(Slot, CSkin::NUM_TEXTURE_SLOTS);
+		EXPECT_EQ(m_Graphics.m_Fallbacks, 2);
+		EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+		m_Skin.UnloadTextures(&m_Graphics);
+		EXPECT_EQ(m_Graphics.m_vReleases, (std::vector<int>{1, 2, 3}));
+	}
+} // namespace
+
+TEST_F(SkinSourceJob, CompletedDecodeRetainsTheUploadCursorUntilPublicationOrDiscard)
+{
+	WriteCache(Png(67));
+	for(bool Complete : {false, true})
+	{
+		auto pJob = std::make_shared<CTestSkinJob>(m_pStorage.get());
+		ASSERT_TRUE(m_Pool.TryAdd(pJob));
+		ASSERT_TRUE(WaitForJobFinished(*pJob));
+		ASSERT_TRUE(pJob->HasData());
+		CSkinTextureGraphics Graphics;
+		CSkin Skin("test");
+		const int Uploads = pJob->m_Data.m_pPreparedTextures->UploadCount();
+		ASSERT_GT(Uploads, 1);
+		ASSERT_LT(Uploads, CSkin::NUM_TEXTURE_SLOTS);
+		const int Accepted = Complete ? Uploads : 1;
+		for(int i = 0; i < Accepted; ++i)
+		{
+			const size_t Previous = pJob->m_Data.m_UploadSlot;
+			ASSERT_TRUE(pJob->m_Data.UploadNext(Graphics, Skin));
+			EXPECT_GT(pJob->m_Data.m_UploadSlot, Previous);
+			EXPECT_EQ(pJob->m_Data.m_pPreparedTextures->UploadCount(pJob->m_Data.m_UploadSlot), Uploads - i - 1);
+		}
+		EXPECT_EQ(pJob->m_Data.m_UploadSlot == CSkin::NUM_TEXTURE_SLOTS, Complete);
+		pJob.reset();
+		EXPECT_TRUE(Skin.m_OriginalSkin.m_Body.IsValid());
+		Skin.UnloadTextures(&Graphics);
+		EXPECT_EQ(Graphics.m_vReleases.size(), static_cast<size_t>(Accepted));
+	}
+}
+
+TEST_F(SkinSourceJob, ColorableAvatarSharesOnlyUnchangedSources)
+{
+	for(const uint8_t Red : {0, 67})
+	{
+		SQmSkinSourceData Data;
+		const auto vPng = Png(Red);
+		ASSERT_TRUE(CImageLoader::LoadPng(vPng.data(), vPng.size(), "avatar", Data.m_Info));
+		ASSERT_TRUE(CSkins::PrepareSkinData("avatar", Data));
+		ASSERT_NE(Data.m_PreparedVisuals.m_pOriginalAvatar, nullptr);
+		ASSERT_NE(Data.m_PreparedVisuals.m_pColorableAvatar, nullptr);
+		EXPECT_EQ(Data.m_PreparedVisuals.m_pOriginalAvatar == Data.m_PreparedVisuals.m_pColorableAvatar, Red == 0);
+	}
 }
 
 TEST_F(SkinSourceJob, CancelledPreparationLeavesInputAndDoesNotExtractNextVariant)

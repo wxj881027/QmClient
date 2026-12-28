@@ -20,7 +20,6 @@ CEntity::CEntity(CGameWorld *pGameWorld, int ObjType, vec2 Pos, int ProximityRad
 	m_Pos = Pos;
 	m_ProximityRadius = ProximityRadius;
 
-	m_MarkedForDestroy = false;
 	m_Id = -1;
 
 	m_pPrevTypeEntity = nullptr;
@@ -38,7 +37,7 @@ CEntity::CEntity(const CEntity &Other) noexcept :
 	m_pPrevTypeEntity(nullptr),
 	m_pNextTypeEntity(nullptr),
 	m_pGameWorld(Other.m_pGameWorld),
-	m_MarkedForDestroy(Other.m_MarkedForDestroy),
+	m_KeepToken(!Other.IsMarkedForDestroy()),
 	m_Id(Other.m_Id),
 	m_ObjType(Other.m_ObjType),
 	m_ProximityRadius(Other.m_ProximityRadius),
@@ -55,7 +54,7 @@ CEntity::CEntity(const CEntity &Other) noexcept :
 
 CEntity::~CEntity()
 {
-	if(GameWorld())
+	if(m_InList)
 		GameWorld()->RemoveEntity(this);
 }
 

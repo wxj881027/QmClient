@@ -878,14 +878,14 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 					if(auto *pProj = World.FindMatch(Item.m_Id, Data))
 					{
 						bool IsOtherTeam = GameClient()->IsOtherTeam(pProj->GetOwner());
-						if(pProj->m_LastRenderTick <= 0 && (pProj->m_Type != WEAPON_SHOTGUN || (!pProj->m_Freeze && !pProj->m_Explosive)) // skip ddrace shotgun bullets
+						if(pProj->LastRenderTick() <= 0 && (pProj->m_Type != WEAPON_SHOTGUN || (!pProj->m_Freeze && !pProj->m_Explosive)) // skip ddrace shotgun bullets
 							&& (pProj->m_Type == WEAPON_SHOTGUN || absolute(length(pProj->m_Direction) - 1.f) < 0.02f) // workaround to skip grenades on ball mod
 							&& (pProj->GetOwner() < 0 || !GameClient()->Scene().Character(pProj->GetOwner()).m_IsPredictedLocal || IsOtherTeam) // skip locally predicted projectiles
 							&& !Ent.m_pPrevious)
 						{
-							ReconstructSmokeTrail(&Data, pProj->m_DestroyTick);
+							ReconstructSmokeTrail(&Data, pProj->DestroyTick());
 						}
-						pProj->m_LastRenderTick = Tick;
+						pProj->SetLastRenderTick(Tick);
 						if(!IsOtherTeam)
 							continue;
 					}

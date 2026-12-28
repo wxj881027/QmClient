@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <type_traits>
 #include <vector>
 
@@ -57,6 +58,31 @@ inline bool GraphicsResolveQuadRange(size_t Available, int Offset, int &Count)
 inline unsigned int GraphicsQuadIndicesToNotify(size_t EndQuad, size_t InitialQuadCapacity)
 {
 	return EndQuad > InitialQuadCapacity && EndQuad <= GRAPHICS_MAX_CONTAINER_QUADS ? static_cast<unsigned int>(EndQuad * 6) : 0;
+}
+
+inline constexpr bool GraphicsQuadIndexRangeValid(size_t IndexCount, size_t FirstQuad = 0)
+{
+	constexpr size_t MaxQuads = static_cast<size_t>(std::numeric_limits<uint32_t>::max() / 4) + 1;
+	return IndexCount % 6 == 0 && IndexCount <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
+	       FirstQuad <= MaxQuads && IndexCount / 6 <= MaxQuads - FirstQuad;
+}
+
+// 所有后端沿用同一条对角线。追加时 FirstQuad 是原缓冲中完整四边形的数量。
+[[nodiscard]] inline bool FillGraphicsQuadIndices(std::span<uint32_t> Indices, size_t FirstQuad = 0)
+{
+	if(!GraphicsQuadIndexRangeValid(Indices.size(), FirstQuad))
+		return false;
+	uint32_t Base = static_cast<uint32_t>(FirstQuad * 4);
+	for(size_t i = 0; i < Indices.size(); i += 6, Base += 4)
+	{
+		Indices[i] = Base;
+		Indices[i + 1] = Base + 1;
+		Indices[i + 2] = Base + 2;
+		Indices[i + 3] = Base;
+		Indices[i + 4] = Base + 2;
+		Indices[i + 5] = Base + 3;
+	}
+	return true;
 }
 
 // 容器范围已经过 GraphicsResolveQuadRange 检查。命令保留字节偏移，Vulkan 从索引缓冲起点绘制。

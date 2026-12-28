@@ -409,3 +409,35 @@ TEST_F(CommunityIconImage, MissingFileDoesNotReusePreviousOversizeFailureReason)
 	EXPECT_EQ(Size, 0u);
 	std::free(pData);
 }
+
+TEST_F(CommunityIconImage, IdenticalGrayscaleReleasesOnlyTheRedundantDecodedPixels)
+{
+	std::array<uint8_t, 8> aPixels{0, 0, 0, 123, 0, 0, 0, 78};
+	CImageInfo Source;
+	Source.m_Width = 2;
+	Source.m_Height = 1;
+	Source.m_Format = CImageInfo::FORMAT_RGBA;
+	Source.m_pData = aPixels.data();
+	CByteBufferWriter Writer;
+	ASSERT_TRUE(CImageLoader::SavePng(Writer, Source, nullptr));
+	ASSERT_EQ(qm_community_icons::PrepareImage(Writer.Data(), Writer.Size(), "mono", m_Original, m_Gray, 8), ELoadResult::LOADED);
+	ASSERT_NE(m_Gray.m_pData, nullptr);
+	m_Gray.m_pData[7] ^= 1;
+	EXPECT_FALSE(qm_community_icons::DiscardDuplicateGrayscale(m_Original, m_Gray));
+	ASSERT_NE(m_Gray.m_pData, nullptr);
+	m_Gray.m_pData[7] ^= 1;
+	EXPECT_TRUE(qm_community_icons::DiscardDuplicateGrayscale(m_Original, m_Gray));
+	EXPECT_EQ(m_Gray.m_pData, nullptr);
+	EXPECT_TRUE(m_Original.DataEquals(Source));
+}
+
+TEST_F(CommunityIconImage, ColoredDownloadKeepsBothImagesAfterComparison)
+{
+	const auto Body = Png(90);
+	CIconResponse Response(*m_pStorage);
+	ASSERT_NO_FATAL_FAILURE(Response.Receive(Body));
+	ASSERT_EQ(qm_community_icons::LoadResponseImage(Response, m_Original, m_Gray, m_Digest), ELoadResult::LOADED);
+	EXPECT_FALSE(qm_community_icons::DiscardDuplicateGrayscale(m_Original, m_Gray));
+	ASSERT_NE(m_Gray.m_pData, nullptr);
+	EXPECT_NE(m_Gray.m_pData[0], m_Original.m_pData[0]);
+}

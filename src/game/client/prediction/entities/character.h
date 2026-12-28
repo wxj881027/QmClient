@@ -139,7 +139,6 @@ public:
 	void SetCoreWorld(CGameWorld *pGameWorld);
 
 	int m_LastSnapWeapon;
-	bool m_KeepHooked;
 	int m_GameTeam;
 	bool m_CanMoveInFreeze;
 

@@ -157,7 +157,7 @@ protected:
 	void SetTextState(CGLSLTextProgram *pProgram, const CCommandBuffer::SCommand_RenderText &Command);
 
 	// These names intentionally match the base API so the OpenGL 3 backend can override the call sites without broader renaming.
-	void TextureUpdate(int Slot, int X, int Y, int Width, int Height, int GLFormat, CGraphicsUploadData<uint8_t> pTexData); // NOLINT(bugprone-derived-method-shadowing-base-method)
+	void UpdateBoundTexture(int Slot, int X, int Y, int Width, int Height, int GLFormat, const uint8_t *pPixels); // NOLINT(bugprone-derived-method-shadowing-base-method)
 	void TextureCreate(int Slot, int Width, int Height, int GLFormat, int GLStoreFormat, int Flags, CGraphicsUploadData<uint8_t> pTexData); // NOLINT(bugprone-derived-method-shadowing-base-method)
 
 	bool Cmd_Init(const SCommand_Init *pCommand) override;

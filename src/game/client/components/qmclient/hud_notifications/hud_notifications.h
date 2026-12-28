@@ -288,14 +288,7 @@ private:
 	using EKind = QmHudNotifications::ENotificationKind;
 	using SNotification = QmHudNotifications::SNotification;
 
-	struct SEditorPreviewMetrics
-	{
-		float m_BoxWidth = 0.0f;
-		float m_BoxHeight = 0.0f;
-		float m_Gap = 0.0f;
-		int m_VisibleCount = 0;
-		bool m_Valid = false;
-	};
+	struct SFrame;
 
 	QmHudNotifications::CNotificationQueue m_vNotifications;
 	bool m_HasLastSolo = false;
@@ -314,11 +307,7 @@ private:
 		return Config;
 	}
 
-	int BuildVisibleNotificationList(bool EditorPreview, const SNotification *(&apVisible)[8], SNotification &PreviewNotification, const SQmFocusModeDecisions &Focus);
-	CUIRect MeasureVisibleRect(const CUIRect &BaseRect, bool EditorPreview, QmHudNotifications::EHorizontalFlow Flow, bool StableEditorGeometry, const SQmFocusModeDecisions &Focus);
-	SEditorPreviewMetrics MeasureEditorPreviewMetrics(const CUIRect &BaseRect);
-	CUIRect MeasureEditorPreviewRect(const CUIRect &BaseRect, QmHudNotifications::EHorizontalFlow Flow);
-	CUIRect MeasureEditorPreviewDragRect(const CUIRect &BaseRect);
+	CUIRect MeasureVisibleRect(const CUIRect &BaseRect, SFrame &Frame, QmHudNotifications::EHorizontalFlow Flow);
 
 	bool Queue(EKind Kind, const char *pText, unsigned EchoColor = 0, bool HasEchoColor = false, bool IsBasicInfo = false)
 	{
@@ -335,7 +324,7 @@ private:
 	}
 
 	bool LocalSoloState(bool &Solo) const;
-	void RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool Preview, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow, const SQmFocusModeDecisions &Focus);
+	void RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, SFrame &Frame, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow);
 };
 
 #endif

@@ -754,9 +754,9 @@ bool CCommandProcessorFragment_OpenGL::Cmd_Init(const SCommand_Init *pCommand)
 	return true;
 }
 
-void CCommandProcessorFragment_OpenGL::TextureUpdate(int Slot, int X, int Y, int Width, int Height, int GLFormat, CGraphicsUploadData<uint8_t> pTexData)
+void CCommandProcessorFragment_OpenGL::UpdateBoundTexture(int Slot, int X, int Y, int Width, int Height, int GLFormat, const uint8_t *pPixels)
 {
-	glBindTexture(GL_TEXTURE_2D, m_vTextures[Slot].m_Tex);
+	CGraphicsUploadData<uint8_t> pResized;
 
 	if(!m_HasNPOTTextures)
 	{
@@ -767,10 +767,11 @@ void CCommandProcessorFragment_OpenGL::TextureUpdate(int Slot, int X, int Y, int
 			int ResizedW = (int)(Width * ResizeW);
 			int ResizedH = (int)(Height * ResizeH);
 
-			pTexData.reset(ResizeImage(pTexData.get(), Width, Height, ResizedW, ResizedH, GLFormatToPixelSize(GLFormat)));
-			if(pTexData == nullptr)
+			pResized.reset(ResizeImage(pPixels, Width, Height, ResizedW, ResizedH, GLFormatToPixelSize(GLFormat)));
+			if(pResized == nullptr)
 				return;
 
+			pPixels = pResized.get();
 			Width = ResizedW;
 			Height = ResizedH;
 		}
@@ -789,12 +790,13 @@ void CCommandProcessorFragment_OpenGL::TextureUpdate(int Slot, int X, int Y, int
 			Y /= 2;
 		}
 
-		pTexData.reset(ResizeImage(pTexData.get(), OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
-		if(pTexData == nullptr)
+		pResized.reset(ResizeImage(pPixels, OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
+		if(pResized == nullptr)
 			return;
+		pPixels = pResized.get();
 	}
 
-	glTexSubImage2D(GL_TEXTURE_2D, 0, X, Y, Width, Height, GLFormat, GL_UNSIGNED_BYTE, pTexData.get());
+	glTexSubImage2D(GL_TEXTURE_2D, 0, X, Y, Width, Height, GLFormat, GL_UNSIGNED_BYTE, pPixels);
 }
 
 void CCommandProcessorFragment_OpenGL::DestroyTexture(int Slot)
@@ -1064,12 +1066,21 @@ void CCommandProcessorFragment_OpenGL::Cmd_Texture_Create(const CCommandBuffer::
 
 void CCommandProcessorFragment_OpenGL::Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 {
-	TextureUpdate(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, TakeGraphicsUpload(pCommand->m_pData));
+	auto pData = TakeGraphicsUpload(pCommand->m_pData);
+	const int Slot = pCommand->m_Slot;
+	glBindTexture(GL_TEXTURE_2D, m_vTextures[Slot].m_Tex);
+	UpdateBoundTexture(Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, pData.get());
 }
 
 void CCommandProcessorFragment_OpenGL::Cmd_TextTexture_Update(const CCommandBuffer::SCommand_TextTexture_Update *pCommand)
 {
-	TextureUpdate(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_ALPHA, TakeGraphicsUpload(pCommand->m_pData));
+	auto pData = TakeGraphicsUpload(pCommand->m_pData);
+	const int Slot = pCommand->m_Slot;
+	glBindTexture(GL_TEXTURE_2D, m_vTextures[Slot].m_Tex);
+	pCommand->View(pData.get()).Visit([&](const auto &Region, const uint8_t *pPixels) {
+		UpdateBoundTexture(Slot, Region.m_X, Region.m_Y, Region.m_Width, Region.m_Height, GL_ALPHA, pPixels);
+		return true;
+	});
 }
 
 void CCommandProcessorFragment_OpenGL::Cmd_TextTextures_Destroy(const CCommandBuffer::SCommand_TextTextures_Destroy *pCommand)

@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_MAP_PREVIEW_LOADER_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_MAP_PREVIEW_LOADER_H
 
+#include "map_image_requests.h"
 #include "map_image_stream.h"
 #include "preview_image_file.h"
 
@@ -19,6 +20,7 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -229,75 +231,40 @@ public:
 			if(pTiles && Size > 0)
 				m_Start = QmBrowserMapPreviewFindStart({pTiles, static_cast<size_t>(Size) / sizeof(CTile)}, pLayer->m_Width, pLayer->m_Height);
 		}
-		int Start, Count;
-		m_pMap->GetType(MAPITEMTYPE_IMAGE, &Start, &Count);
-		Count = std::clamp<int>(Count, 0, MAX_MAPIMAGES);
-		m_vImages.resize(Count);
-		m_vUsage.resize(Count);
-		int LayersStart, LayersCount;
-		m_pMap->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersCount);
-		bool PassedGameLayer = false;
-		for(int Group = 0; Group < m_pLayers->NumGroups(); ++Group)
-		{
-			const auto *pGroup = m_pLayers->GetGroup(Group);
-			for(int Layer = 0; Layer < pGroup->m_NumLayers; ++Layer)
-			{
-				if(Cancelled())
-					return;
-				const auto *pLayer = m_pLayers->GetLayer(pGroup->m_StartLayer + Layer);
-				if(m_BackgroundOnly && pLayer->m_Type == LAYERTYPE_TILES &&
-					(reinterpret_cast<const CMapItemLayerTilemap *>(pLayer)->m_Flags & TILESLAYERFLAG_GAME))
-				{
-					PassedGameLayer = true;
-					break;
-				}
-				int Image = -1, Usage = 0;
-				if(pLayer->m_Type == LAYERTYPE_TILES)
-				{
-					Image = reinterpret_cast<const CMapItemLayerTilemap *>(pLayer)->m_Image;
-					Usage = 1;
-				}
-				else if(pLayer->m_Type == LAYERTYPE_QUADS)
-				{
-					const auto *pQuads = MapRenderItems::QuadLayer(*m_pMap, LayersStart + pGroup->m_StartLayer + Layer);
-					if(pQuads == nullptr)
-						return;
-					Image = pQuads->m_Image;
-					Usage = 2;
-					// 四边形压缩数据也在 worker 预解压，GPU 初始化只读取准备好的数据。
-					m_pMap->GetDataSwapped(pQuads->m_Data);
-				}
-				if(Image >= 0 && Image < Count)
-					m_vUsage[Image] |= Usage;
-			}
-			if(PassedGameLayer)
-				break;
-		}
-		m_ImagesStart = Start;
+		// 与实际地图复用用途判定和图层预读，避免渲染器初始化时在主线程展开装饰瓦片。
+		if(!m_Usage.Collect(*m_pLayers, m_BackgroundOnly, this, SMapImageUsage::EMode::PREVIEW))
+			return;
+		m_vImages.resize(m_Usage.m_Count);
+		// 仅分批上传方能消费别名。独立解码仍逐项交出可单独释放的像素。
+		if(m_BatchBytes && m_Usage.m_Count > 1)
+			m_pRequests.reset(new(std::nothrow) CMapImageRequests);
 		m_FirstBatchEnd = DecodeImages(*this, 0);
 		m_Success = m_FirstBatchEnd >= 0;
 	}
 
 private:
 	friend class CQmPreviewImageQueue;
-	int m_ImagesStart = 0;
 	int m_FirstBatchEnd = 0;
 	size_t m_BatchBytes = 0;
+	std::unique_ptr<CMapImageRequests> m_pRequests;
+	// 工作线程只读已发布的来源编号，不能再读主线程可能已移走的像素。
+	std::array<int, MAX_MAPIMAGES> m_aSource;
 
 	// 数组在初次加载时一次分配。后续任务只写尚未发布的尾部，主线程仅消费完成的前缀。
 	int DecodeImages(const IJob &Job, int First)
 	{
 		const auto Stopped = [&] { return Job.State() == STATE_ABORTED; };
 		char aPath[IO_MAX_PATH_LENGTH];
-		const int Count = static_cast<int>(m_vUsage.size());
+		const int Count = m_Usage.m_Count;
 		size_t Remaining = m_BatchBytes ? m_BatchBytes : SIZE_MAX;
 		for(int Index = First; Index < Count && !Stopped(); ++Index)
 		{
-			if(m_vUsage[Index] == 0)
+			const auto Usage = m_Usage.m_aFlags[Index];
+			if(Usage == 0)
 				continue;
 			if(Remaining == 0)
 				return Index;
-			const auto ImageItem = MapRenderItems::ReadImage(*m_pMap, m_ImagesStart + Index);
+			const auto ImageItem = MapRenderItems::ReadImage(*m_pMap, m_Usage.m_Start + Index);
 			if(!ImageItem)
 				return -1;
 			if(ImageItem->m_Version > 1 && ImageItem->m_MustBe1 != 1)
@@ -311,6 +278,19 @@ private:
 				m_pMap->UnloadData(ImageItem->m_ImageName);
 				if(!ValidName)
 					continue;
+			}
+			const int Limit = Usage == SMapImageUsage::QUAD ? m_MaxQuadDimension : 0;
+			if(m_pRequests)
+			{
+				const int Previous = m_pRequests->Previous(Index, *ImageItem, ImageItem->m_External ? aPath : "", Usage, Limit);
+				if(Previous >= 0 && m_aSource[Previous] >= 0)
+				{
+					m_aSource[Index] = m_aSource[Previous];
+					continue;
+				}
+			}
+			if(ImageItem->m_External)
+			{
 				void *pData = nullptr;
 				unsigned Size = 0;
 				const bool Read = m_pStorage->ReadFile(aPath, IStorage::TYPE_ALL, &pData, &Size);
@@ -332,7 +312,7 @@ private:
 				int DstWidth = 0;
 				int DstHeight = 0;
 				bool Loaded = false;
-				if((m_vUsage[Index] & 2) != 0 && (m_vUsage[Index] & 1) == 0 &&
+				if(Usage == SMapImageUsage::QUAD &&
 					ValidSize &&
 					QmPreviewImageDownsampleSize(ImageItem->m_Width, ImageItem->m_Height, DstWidth, DstHeight))
 				{
@@ -345,7 +325,6 @@ private:
 				// 大图沿用上面的最近邻缩略规则。其余受限预览可直接解压到双三次缩放器。
 				if(!Loaded && !Stopped() && ValidSize && DataSize <= QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT)
 				{
-					const int Limit = m_vUsage[Index] == 2 ? m_MaxQuadDimension : 0;
 					MapImageStream::ReadEmbedded(*m_pMap, *m_pMap->GetReader(), ImageItem->m_ImageData, Job,
 						Image, Limit, QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT);
 				}
@@ -357,7 +336,7 @@ private:
 			CImageInfo &Image = m_vImages[Index];
 			int Width = 0;
 			int Height = 0;
-			if(m_vUsage[Index] == 2 && MapImageStream::ResizeDimensions(Image, m_MaxQuadDimension, Width, Height))
+			if(MapImageStream::ResizeDimensions(Image, Limit, Width, Height))
 			{
 				MapImageStream::Resize(Job, Image, Width, Height);
 				if(Image.m_Width != (size_t)Width || Image.m_Height != (size_t)Height)
@@ -366,10 +345,16 @@ private:
 			// 先按原通道数缩放，再在 worker 转换。内存不足时保留原图，交给上传路径重试。
 			if(!Stopped() && Image.m_pData && Image.m_Format != CImageInfo::FORMAT_RGBA)
 				(void)ConvertToRgba(Image);
-			size_t Bytes;
-			if(m_BatchBytes && Image.m_pData && Image.DataSize(Bytes))
-				Remaining -= std::min(Bytes, Remaining);
+			// 缺失或损坏的条目不参与复用，后续同源请求仍有独立解码机会。
+			if(Image.m_pData)
+			{
+				m_aSource[Index] = Index;
+				size_t Bytes;
+				if(m_BatchBytes && Image.DataSize(Bytes))
+					Remaining -= std::min(Bytes, Remaining);
+			}
 		}
+		m_pRequests.reset();
 		return Stopped() ? -1 : Count;
 	}
 
@@ -379,12 +364,13 @@ public:
 	std::unique_ptr<CMap> m_pMap;
 	std::unique_ptr<CLayers> m_pLayers;
 	std::vector<CImageInfo> m_vImages;
-	std::vector<int> m_vUsage;
+	SMapImageUsage m_Usage;
 	bool m_Success = false;
 	std::optional<vec2> m_Start;
 	CQmBrowserMapPreviewLoadJob(IStorage *pStorage, const char *pName, const char *pCurrentPath, bool Sixup, bool BackgroundOnly = false, int64_t MaxBytes = -1, int MaxQuadDimension = 0, EPriority Priority = EPriority::NORMAL) :
 		IJob(Priority), m_pStorage(pStorage), m_Sixup(Sixup), m_BackgroundOnly(BackgroundOnly), m_MaxBytes(MaxBytes), m_MaxQuadDimension(MaxQuadDimension)
 	{
+		m_aSource.fill(-1);
 		str_copy(m_aName, pName);
 		str_copy(m_aCurrentPath, pCurrentPath);
 		Abortable(true);

@@ -24,6 +24,66 @@ namespace
 	}
 }
 
+TEST(VulkanBufferUploads, AdjacentCopiesMergeAndRewritesStartNewBatch)
+{
+	vulkan_memory::CBufferUploads Uploads;
+	const auto Source = Handle<VkBuffer>(11);
+	const auto Target = Handle<VkBuffer>(12);
+	int Calls = 0;
+	const auto Submit = [&](const auto &Batch) {
+		EXPECT_EQ(Batch.m_Source, Source);
+		EXPECT_EQ(Batch.m_Target, Target);
+		EXPECT_EQ(Batch.m_Access, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT);
+		if(Calls++ == 0)
+		{
+			ASSERT_EQ(Batch.m_Copies.size(), 3u);
+			EXPECT_EQ(Batch.m_Copies[0].srcOffset, 16u);
+			EXPECT_EQ(Batch.m_Copies[0].dstOffset, 64u);
+			EXPECT_EQ(Batch.m_Copies[0].size, 48u);
+			EXPECT_EQ(Batch.m_Begin, 0u);
+			EXPECT_EQ(Batch.m_End, 112u);
+			EXPECT_FALSE(Batch.m_Overwrite);
+		}
+		else
+		{
+			ASSERT_EQ(Batch.m_Copies.size(), 1u);
+			EXPECT_EQ(Batch.m_Begin, 32u);
+			EXPECT_EQ(Batch.m_End, 80u);
+			EXPECT_TRUE(Batch.m_Overwrite);
+		}
+	};
+	Uploads.Append(Source, Target, {16, 64, 32}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false, Submit);
+	Uploads.Append(Source, Target, {48, 96, 16}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false, Submit);
+	Uploads.Append(Source, Target, {64, 0, 16}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false, Submit);
+	Uploads.Append(Source, Target, {80, 48, 16}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false, Submit);
+	EXPECT_EQ(Calls, 0);
+	Uploads.Append(Source, Target, {96, 32, 48}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, true, Submit);
+	EXPECT_EQ(Calls, 1);
+	Uploads.Flush(Submit);
+	Uploads.Flush(Submit);
+	EXPECT_EQ(Calls, 2);
+}
+
+TEST(VulkanBufferUploads, CapacityFillAndIndexTransitionsRetainEveryRegion)
+{
+	vulkan_memory::CBufferUploads Uploads;
+	const auto Source = Handle<VkBuffer>(11);
+	const auto Target = Handle<VkBuffer>(12);
+	std::vector<size_t> vCounts;
+	const auto Submit = [&](const auto &Batch) {
+		vCounts.push_back(Batch.m_Copies.size());
+		EXPECT_EQ(Batch.m_Source == VK_NULL_HANDLE, vCounts.size() == 3);
+		EXPECT_EQ(Batch.m_Access, vCounts.size() == 4 ? VK_ACCESS_INDEX_READ_BIT : VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT);
+	};
+	for(size_t i = 0; i <= vulkan_memory::CBufferUploads::CAPACITY; ++i)
+		Uploads.Append(Source, Target, {i * 8, i * 8, 4}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false, Submit);
+	Uploads.Append(VK_NULL_HANDLE, Target, {0, 2048, 512}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false, Submit);
+	Uploads.Append(VK_NULL_HANDLE, Target, {0, 2560, 512}, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false, Submit);
+	Uploads.Append(Source, Handle<VkBuffer>(13), {0, 0, 512}, VK_ACCESS_INDEX_READ_BIT, false, Submit);
+	Uploads.Flush(Submit);
+	EXPECT_EQ(vCounts, (std::vector<size_t>{vulkan_memory::CBufferUploads::CAPACITY, 1, 1, 1}));
+}
+
 TEST(VulkanRenderingPipelines, SwapPassDependencyCoversLoadAfterAttachmentAndTransferReads)
 {
 	const auto Dependency = QmVulkanSwapPassDependency();
@@ -545,6 +605,78 @@ TEST_F(VulkanRenderTargetLifetime, MemoryRecoveryDefersTargetsOwnedByTheRecordin
 	Complete(0);
 	ASSERT_EQ(m_vReleased.size(), 2u);
 	EXPECT_EQ(m_vReleased.back().m_Image, Handle<VkImage>(1));
+}
+
+TEST(VulkanRenderingReadback, PublishesOnlyAfterTheFrameContainingTheTransferCompletes)
+{
+	CSemaphore Done;
+	COwnedImage Image;
+	CQmVulkanTargetReadback Request;
+	Request.Record({&Image.Image(), &Done}, 2, 1, true);
+	EXPECT_TRUE(Request.Recording());
+	const uint8_t aPixels[] = {11, 21, 31, 41, 10, 20, 30, 40};
+	int Invalidations = 0;
+	const auto Complete = [&](size_t Index) {
+		return Request.Complete(Index, aPixels, sizeof(aPixels), [&] { ++Invalidations; return true; });
+	};
+	ASSERT_TRUE(Complete(0));
+	EXPECT_FALSE(Done.TryWait());
+	Request.Submit(0);
+	Request.Submit(1);
+	ASSERT_TRUE(Complete(1));
+	EXPECT_EQ(Invalidations, 0);
+	EXPECT_EQ(Image.Image().m_pData, nullptr);
+	EXPECT_FALSE(Done.TryWait());
+	ASSERT_TRUE(Complete(0));
+	EXPECT_TRUE(Done.TryWait());
+	ASSERT_NE(Image.Image().m_pData, nullptr);
+	const uint8_t aExpected[] = {31, 21, 11, 41, 30, 20, 10, 40};
+	EXPECT_EQ(std::memcmp(Image.Image().m_pData, aExpected, sizeof(aExpected)), 0);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_TRUE(Complete(0));
+	EXPECT_FALSE(Done.TryWait());
+	EXPECT_EQ(Invalidations, 1);
+}
+
+TEST(VulkanRenderingReadback, CancelReleasesOutputButKeepsTheBufferUntilGpuCompletion)
+{
+	CSemaphore Done;
+	COwnedImage Image;
+	CQmVulkanTargetReadback Request;
+	Request.Record({&Image.Image(), &Done}, 1, 1, false);
+	Request.Cancel();
+	EXPECT_TRUE(Done.TryWait());
+	EXPECT_TRUE(Request.Recording());
+	Request.Submit(2);
+	ASSERT_TRUE(Image.AllocateRgba(1, 1));
+	Image.Image().m_pData[0] = 17;
+	EXPECT_TRUE(Request.Complete(2, nullptr, 0, [] { return false; }));
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_FALSE(Done.TryWait());
+	ASSERT_NE(Image.Image().m_pData, nullptr);
+	EXPECT_EQ(Image.Image().m_pData[0], 17);
+}
+
+TEST(VulkanRenderingReadback, InvalidMappingAndTeardownSettleTheBorrowExactlyOnce)
+{
+	CSemaphore Done;
+	COwnedImage Image;
+	CQmVulkanTargetReadback Request;
+	const uint8_t aPixel[] = {7, 1, 2, 3};
+	Request.Record({&Image.Image(), &Done}, 1, 1, false);
+	Request.Submit(1);
+	EXPECT_FALSE(Request.Complete(1, aPixel, sizeof(aPixel), [] { return false; }));
+	EXPECT_TRUE(Done.TryWait());
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(Image.Image().m_pData, nullptr);
+	Request.Record({&Image.Image(), &Done}, 1, 1, false);
+	Request.Submit(2);
+	Request.Reset();
+	Request.Reset();
+	EXPECT_TRUE(Done.TryWait());
+	EXPECT_FALSE(Done.TryWait());
+	EXPECT_FALSE(Request.SubmittedImage());
+	EXPECT_FALSE(Request.Pending());
 }
 
 TEST(VulkanRenderingReadback, OffscreenReadbackInvalidatesTheWholeAllocationFromZero)

@@ -100,6 +100,7 @@ private:
 	std::vector<CComponent *> m_vConsoleInit;
 	std::vector<CComponent *> m_vCursor;
 	std::vector<CComponent *> m_vTouch;
+	std::vector<IInput::CTouchFingerState> m_vTouchScratch;
 	std::vector<CComponent *> m_vKeys;
 
 	template<typename T>
@@ -192,6 +193,29 @@ public:
 		m_UpdateReady.Visit(true, [&](size_t Slot) { Visit(m_vUpdates[Slot]); });
 	}
 
+	void DispatchTouch(IInput &Input)
+	{
+		// 分发期间由局部变量持有副本。前面的组件可移除手指，重入时不会改写外层的列表。
+		std::vector<IInput::CTouchFingerState> vRemaining;
+		const auto &vCurrent = Input.TouchFingerStates();
+		if(!vCurrent.empty())
+		{
+			vRemaining.swap(m_vTouchScratch);
+			vRemaining.assign(vCurrent.begin(), vCurrent.end());
+		}
+		// 空列表也要分发，用于结束手势和释放按键。沿用每次消费后立即清除设备增量的时序。
+		for(auto *pComponent : m_vTouch)
+		{
+			if(pComponent->OnTouchState(vRemaining))
+				Input.ClearTouchDeltas();
+		}
+		if(vRemaining.capacity() > m_vTouchScratch.capacity())
+		{
+			vRemaining.clear();
+			vRemaining.swap(m_vTouchScratch);
+		}
+	}
+
 	const auto &Snapshots() const { return m_vSnapshots; }
 	const auto &Messages() const { return m_vMessages; }
 	const auto &Resets() const { return m_vResets; }
@@ -201,7 +225,6 @@ public:
 	const auto &Resizes() const { return m_vResizes; }
 	const auto &ConsoleInit() const { return m_vConsoleInit; }
 	const auto &Cursor() const { return m_vCursor; }
-	const auto &Touch() const { return m_vTouch; }
 	const auto &Keys() const { return m_vKeys; }
 };
 

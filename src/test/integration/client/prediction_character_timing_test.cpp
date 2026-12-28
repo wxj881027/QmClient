@@ -214,7 +214,7 @@ TEST(PredictionCharacterTiming, ReplayingTheSameFireInputReusesTheProjectileAfte
 	auto *pShot = CGameWorld::CEntityIterator(&Prediction, CGameWorld::ENTTYPE_PROJECTILE).Next();
 	ASSERT_NE(pShot, nullptr);
 	const void *pStorage = pShot;
-	pShot->m_LastRenderTick = 60;
+	pShot->SetLastRenderTick(60);
 	ASSERT_TRUE(Prediction.CopyWorld(&Source.m_World));
 	EXPECT_EQ(CGameWorld::CEntityIterator(&Prediction, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	ASSERT_NE(Prediction.GetCharacterById(0), nullptr);
@@ -228,7 +228,7 @@ TEST(PredictionCharacterTiming, ReplayingTheSameFireInputReusesTheProjectileAfte
 	auto *pReplayed = CGameWorld::CEntityIterator(&Prediction, CGameWorld::ENTTYPE_PROJECTILE).Next();
 	ASSERT_NE(pReplayed, nullptr);
 	EXPECT_EQ(static_cast<const void *>(pReplayed), pStorage);
-	EXPECT_EQ(pReplayed->m_LastRenderTick, -1);
+	EXPECT_EQ(pReplayed->LastRenderTick(), -1);
 	EXPECT_EQ(pReplayed->m_pParent, nullptr);
 	EXPECT_EQ(pReplayed->NextEntity(), nullptr);
 	EXPECT_EQ(static_cast<CProjectile *>(pReplayed)->GetOwner(), 0);

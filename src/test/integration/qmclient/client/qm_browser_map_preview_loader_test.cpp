@@ -7,6 +7,7 @@
 #include <game/gamecore.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 #include <test/support/job_wait.h>
 #include <test/test.h>
 
@@ -50,9 +51,14 @@ protected:
 		ASSERT_EQ(pJob->State(), Expected);
 		Pool.Shutdown();
 	}
+	static bool UnexpectedReuse(int Index, int Source)
+	{
+		ADD_FAILURE() << "unexpected preview alias " << Index << " -> " << Source;
+		return false;
+	}
 	// 保留有效游戏层，仅改变预览要读取的可选条目尺寸。
 	void WritePreviewMap(const CMapItemImage_v2 &Image, size_t ImageSize, int TileImage = 0, std::optional<size_t> QuadSize = std::nullopt,
-		int QuadImage = -1, std::span<const uint8_t> Pixels = {}, std::span<const uint8_t> Second = {})
+		int QuadImage = -1, std::span<const uint8_t> Pixels = {}, std::span<const uint8_t> Second = {}, int Aliases = 0)
 	{
 		CDataFileWriter Writer;
 		ASSERT_TRUE(Writer.Open(m_pStorage.get(), "maps/preview.map"));
@@ -67,6 +73,11 @@ protected:
 			Pixels = aPixel;
 		ImageItem.m_ImageData = Writer.AddData(Pixels.size(), Pixels.data());
 		Writer.AddItem(MAPITEMTYPE_IMAGE, 0, ImageSize, &ImageItem);
+		for(int i = 1; i <= Aliases; ++i)
+		{
+			ImageItem.m_ImageName = Writer.AddDataString(ImageItem.m_External ? "embedded" : "renamed");
+			Writer.AddItem(MAPITEMTYPE_IMAGE, i, ImageSize, &ImageItem);
+		}
 		if(!Second.empty())
 		{
 			ImageItem.m_ImageName = Writer.AddDataString("second");
@@ -96,17 +107,20 @@ protected:
 			Quads.m_Version = 1;
 			Quads.m_NumQuads = 1;
 			Quads.m_Data = Writer.AddDataSwapped(sizeof(Quad), &Quad);
-			Quads.m_Image = QuadImage;
-			Writer.AddItem(MAPITEMTYPE_LAYER, 1, *QuadSize, &Quads);
+			for(int i = 0; i <= Aliases; ++i)
+			{
+				Quads.m_Image = i == 0 ? QuadImage : i;
+				Writer.AddItem(MAPITEMTYPE_LAYER, i + 1, *QuadSize, &Quads);
+			}
 		}
 		CMapItemGroup Group{};
 		Group.m_Version = 3;
 		Group.m_ParallaxX = Group.m_ParallaxY = 100;
-		Group.m_NumLayers = QuadSize ? 2 : 1;
+		Group.m_NumLayers = QuadSize ? 2 + Aliases : 1;
 		Writer.AddItem(MAPITEMTYPE_GROUP, 0, sizeof(Group), &Group);
 		Writer.Finish();
 	}
-	void WriteExternalQuadPreview(bool TileAlsoUsesImage)
+	void WriteExternalQuadPreview(bool TileAlsoUsesImage, int Aliases = 0)
 	{
 		ASSERT_TRUE(m_pStorage->CreateFolder("mapres", IStorage::TYPE_SAVE));
 		std::array<uint8_t, 8 * 4 * 3> aPixels{};
@@ -128,7 +142,7 @@ protected:
 		Item.m_External = 1;
 		Item.m_Width = 8;
 		Item.m_Height = 4;
-		WritePreviewMap(Item, sizeof(Item), TileAlsoUsesImage ? 0 : -1, sizeof(CMapItemLayerQuads), 0);
+		WritePreviewMap(Item, sizeof(Item), TileAlsoUsesImage ? 0 : -1, sizeof(CMapItemLayerQuads), 0, {}, {}, Aliases);
 	}
 	static CMapItemImage_v2 EmbeddedImage(int Version)
 	{
@@ -177,7 +191,7 @@ TEST_F(QmBrowserMapPreviewLoader, UploadCanRetryWhileNextBatchUsesTheSameMap)
 		Image.Free();
 		return EQmMapPreviewUpload::COMPLETE;
 	};
-	const auto Advance = [&] { return Queue.Advance(pJob, IJob::EPriority::INTERACTIVE, Submit, Upload); };
+	const auto Advance = [&] { return Queue.Advance(pJob, IJob::EPriority::INTERACTIVE, Submit, Upload, UnexpectedReuse); };
 	ASSERT_EQ(Advance(), EResult::PENDING);
 	ASSERT_NE(pNext, nullptr);
 	EXPECT_EQ(pJob->m_vImages[0].m_pData, pFirst);
@@ -196,6 +210,163 @@ TEST_F(QmBrowserMapPreviewLoader, UploadCanRetryWhileNextBatchUsesTheSameMap)
 	EXPECT_EQ(pJob->m_vImages[1].m_pData, nullptr);
 }
 
+TEST_F(QmBrowserMapPreviewLoader, DesignTilesExpandOnWorkerOnlyForTheRequestedPreviewPass)
+{
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "maps/preview.map"));
+	CMapItemVersion Version{};
+	Version.m_Version = 1;
+	Writer.AddItem(MAPITEMTYPE_VERSION, 0, sizeof(Version), &Version);
+	std::array<int, 3> aBlocks{};
+	for(int i = 0; i < 3; ++i)
+	{
+		CMapItemLayerTilemap Tilemap{};
+		Tilemap.m_Layer.m_Type = LAYERTYPE_TILES;
+		Tilemap.m_Version = 4;
+		Tilemap.m_Width = Tilemap.m_Height = 2;
+		Tilemap.m_Flags = i == 1 ? TILESLAYERFLAG_GAME : 0;
+		Tilemap.m_Color = CColor(255, 255, 255, 255);
+		Tilemap.m_ColorEnv = -1;
+		Tilemap.m_Image = -1;
+		Tilemap.m_Tele = Tilemap.m_Speedup = Tilemap.m_Front = Tilemap.m_Switch = Tilemap.m_Tune = -1;
+		const CTile Packed{static_cast<unsigned char>(i + 1), 0, 3, 0};
+		aBlocks[i] = Tilemap.m_Data = Writer.AddData(sizeof(Packed), &Packed);
+		Writer.AddItem(MAPITEMTYPE_LAYER, i, sizeof(Tilemap), &Tilemap);
+	}
+	CMapItemGroup Group{};
+	Group.m_Version = 3;
+	Group.m_ParallaxX = Group.m_ParallaxY = 100;
+	Group.m_NumLayers = 3;
+	Writer.AddItem(MAPITEMTYPE_GROUP, 0, sizeof(Group), &Group);
+	Writer.Finish();
+
+	for(bool BackgroundOnly : {true, false})
+	{
+		auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false, BackgroundOnly);
+		ASSERT_NO_FATAL_FAILURE(Run(pJob));
+		ASSERT_TRUE(pJob->m_Success);
+		for(int i = 0; i < 3; ++i)
+		{
+			// GetDataSize 不会触发解压，保留一条记录表示前景未被背景缩略图读入。
+			const int Records = BackgroundOnly && i == 2 ? 1 : 4;
+			EXPECT_EQ(pJob->m_pMap->GetDataSize(aBlocks[i]), Records * static_cast<int>(sizeof(CTile)));
+			const auto *pTiles = static_cast<const CTile *>(pJob->m_pMap->GetData(aBlocks[i]));
+			ASSERT_NE(pTiles, nullptr);
+			ASSERT_EQ(pJob->m_pMap->GetDataSize(aBlocks[i]), 4 * static_cast<int>(sizeof(CTile)));
+			EXPECT_EQ(pTiles[3].m_Index, i + 1);
+		}
+	}
+}
+
+TEST_F(QmBrowserMapPreviewLoader, CrossBatchAliasesSurviveUploadRetryAndOnlyReleaseTheirOwner)
+{
+	const auto Item = EmbeddedImage(2);
+	ASSERT_NO_FATAL_FAILURE(WritePreviewMap(Item, sizeof(Item), -1, sizeof(CMapItemLayerQuads), 0, {}, {}, 2));
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	pJob->BatchImages(4);
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	ASSERT_TRUE(pJob->m_Success);
+	ASSERT_EQ(pJob->m_vImages.size(), 3u);
+	class CPreviewGraphics final : public CIconBenchmarkGraphics
+	{
+	public:
+		int m_Releases = 0;
+		void UnloadTexture(CTextureHandle *pTexture) override
+		{
+			++m_Releases;
+			pTexture->Invalidate();
+		}
+	} Graphics;
+	CMapImageTextures Textures;
+	CQmPreviewImageQueue Queue;
+	std::shared_ptr<IJob> pNext;
+	bool Retry = true;
+	const auto Advance = [&] {
+		return Queue.Advance(pJob, IJob::EPriority::NORMAL,
+			[&](const auto &pBatch) {
+				EXPECT_FALSE(pNext);
+				pNext = pBatch;
+				return true;
+			},
+			[&](int Index, CImageInfo &Image, int Usage) {
+				EXPECT_EQ(Index, 0);
+				if(Retry)
+					return EQmMapPreviewUpload::RETRY;
+				return QmUploadMapPreviewImage(Graphics, Image, Usage, "preview", Textures[Index]);
+			},
+			[&](int Index, int Source) {
+				EXPECT_EQ(Source, 0);
+				return Textures.Reuse(Index, Source);
+			});
+	};
+	using EResult = CQmPreviewImageQueue::EResult;
+	ASSERT_EQ(Advance(), EResult::PENDING);
+	ASSERT_NE(pNext, nullptr);
+	EXPECT_FALSE(Textures[1].IsValid());
+	Retry = false;
+	ASSERT_EQ(Advance(), EResult::PENDING);
+	ASSERT_EQ(pJob->m_vImages[0].m_pData, nullptr);
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	ASSERT_TRUE(Pool.TryAdd(pNext));
+	ASSERT_TRUE(WaitForJobFinished(*pNext));
+	EXPECT_EQ(pJob->m_vImages[1].m_pData, nullptr);
+	EXPECT_EQ(pJob->m_vImages[2].m_pData, nullptr);
+	ASSERT_EQ(Advance(), EResult::COMPLETE);
+	EXPECT_EQ(Advance(), EResult::COMPLETE);
+	ASSERT_TRUE(Textures[0].IsValid());
+	EXPECT_EQ(Textures[1].Id(), Textures[0].Id());
+	EXPECT_EQ(Textures[2].Id(), Textures[0].Id());
+	EXPECT_EQ(Graphics.m_Uploads, 1u);
+	Textures.Unload(Graphics, 3);
+	EXPECT_EQ(Graphics.m_Releases, 1);
+}
+
+TEST_F(QmBrowserMapPreviewLoader, ExternalAliasesRequireAnUploadedTextureAndSeparateStandalonePixels)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteExternalQuadPreview(false, 1));
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	pJob->BatchImages();
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	ASSERT_TRUE(pJob->m_Success);
+	ASSERT_EQ(pJob->m_vImages.size(), 2u);
+	ASSERT_NE(pJob->m_vImages[0].m_pData, nullptr);
+	EXPECT_EQ(pJob->m_vImages[1].m_pData, nullptr);
+	CMapImageTextures Textures;
+	CQmPreviewImageQueue Queue;
+	const auto Result = Queue.Advance(pJob, IJob::EPriority::NORMAL, [](const auto &) { return false; },
+		[](int, CImageInfo &Image, int) {
+			Image.Free();
+			return EQmMapPreviewUpload::COMPLETE;
+		},
+		[&](int Index, int Source) { return Textures.Reuse(Index, Source); });
+	EXPECT_EQ(Result, CQmPreviewImageQueue::EResult::DISCARDED);
+
+	auto pStandalone = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	ASSERT_NO_FATAL_FAILURE(Run(pStandalone));
+	ASSERT_TRUE(pStandalone->m_Success);
+	ASSERT_EQ(pStandalone->m_vImages.size(), 2u);
+	ASSERT_NE(pStandalone->m_vImages[0].m_pData, nullptr);
+	ASSERT_NE(pStandalone->m_vImages[1].m_pData, nullptr);
+	EXPECT_NE(pStandalone->m_vImages[0].m_pData, pStandalone->m_vImages[1].m_pData);
+}
+
+TEST_F(QmBrowserMapPreviewLoader, SharedPixelsWithDifferentTileAndQuadUsageKeepIndependentUploads)
+{
+	const auto Item = EmbeddedImage(2);
+	ASSERT_NO_FATAL_FAILURE(WritePreviewMap(Item, sizeof(Item), 0, sizeof(CMapItemLayerQuads), -1, {}, {}, 1));
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	pJob->BatchImages();
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	ASSERT_TRUE(pJob->m_Success);
+	ASSERT_EQ(pJob->m_vImages.size(), 2u);
+	EXPECT_EQ(pJob->m_Usage.m_aFlags[0], SMapImageUsage::TILE);
+	EXPECT_EQ(pJob->m_Usage.m_aFlags[1], SMapImageUsage::QUAD);
+	ASSERT_NE(pJob->m_vImages[0].m_pData, nullptr);
+	ASSERT_NE(pJob->m_vImages[1].m_pData, nullptr);
+	EXPECT_NE(pJob->m_vImages[0].m_pData, pJob->m_vImages[1].m_pData);
+}
+
 TEST_F(QmBrowserMapPreviewLoader, CancellingQueuedBatchRetainsTheReaderUntilWorkerRelease)
 {
 	ASSERT_NO_FATAL_FAILURE(WriteTwoImages());
@@ -210,7 +381,7 @@ TEST_F(QmBrowserMapPreviewLoader, CancellingQueuedBatchRetainsTheReaderUntilWork
 			pNext = pBatch;
 			return true;
 		},
-		[](int, CImageInfo &, int) { return EQmMapPreviewUpload::RETRY; });
+		[](int, CImageInfo &, int) { return EQmMapPreviewUpload::RETRY; }, UnexpectedReuse);
 	ASSERT_EQ(Result, CQmPreviewImageQueue::EResult::PENDING);
 	ASSERT_NE(pNext, nullptr);
 	Queue.Cancel();
@@ -239,7 +410,8 @@ TEST_F(QmBrowserMapPreviewLoader, SmallMapsDecodeInOneSubmissionAndFailedAdmissi
 					EXPECT_EQ(Index, Uploads++);
 					Image.Free();
 					return EQmMapPreviewUpload::COMPLETE;
-				});
+				},
+				UnexpectedReuse);
 		};
 		auto Result = Advance();
 		if(Budget == 4)
@@ -268,7 +440,7 @@ TEST_F(QmBrowserMapPreviewLoader, WorkerPublishesIndependentMapLayersWithoutGrap
 	EXPECT_GT(pJob->m_pLayers->GameLayer()->m_Width, 0);
 	EXPECT_EQ(pJob->m_pLayers->Map(), pJob->m_pMap.get());
 	EXPECT_TRUE(pJob->m_Start.has_value());
-	EXPECT_EQ(pJob->m_vImages.size(), pJob->m_vUsage.size());
+	EXPECT_EQ(pJob->m_vImages.size(), static_cast<size_t>(pJob->m_Usage.m_Count));
 	EXPECT_TRUE(std::any_of(pJob->m_vImages.begin(), pJob->m_vImages.end(), [](const CImageInfo &Image) { return Image.m_pData != nullptr; }));
 }
 
@@ -531,7 +703,7 @@ TEST_F(QmBrowserMapPreviewLoader, UnusedTruncatedImageKeepsUntexturedPreviewAvai
 	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
 	Run(pJob);
 	ASSERT_TRUE(pJob->m_Success);
-	EXPECT_EQ(pJob->m_vUsage[0], 0);
+	EXPECT_EQ(pJob->m_Usage.m_aFlags[0], 0);
 	EXPECT_EQ(pJob->m_vImages[0].m_pData, nullptr);
 }
 

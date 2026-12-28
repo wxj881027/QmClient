@@ -200,7 +200,11 @@ namespace MapImageStream
 				return false;
 			if(Scale)
 				pPixels.reset(Resize(Job, pSource, (int)Image.m_Width, (int)Image.m_Height, Width, Height, PixelSize));
-			else
+			else if(static_cast<size_t>(Size) == PixelBytes)
+				pPixels.reset(static_cast<uint8_t *>(Map.TakeData(Index)));
+
+			// 固定层继续持有数据；带尾部填充的块只移交实际像素，避免延长大块内存的生命期。
+			if(!Scale && !pPixels)
 			{
 				pPixels.reset(static_cast<uint8_t *>(malloc(PixelBytes)));
 				if(!pPixels)

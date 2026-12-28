@@ -11,6 +11,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <new>
 #include <optional>
 #include <span>
 #include <vector>
@@ -658,19 +659,73 @@ public:
 	void Finish() { m_Valid = true; }
 };
 
-class CQmEntitySurfaceEdges : public CQmEntityCellBlocks
+class CQmEntityCellSet : public CQmEntityCellBlocks
 {
 public:
-	void Add(int X, int Y, SQmEntityCellTopology Topology)
-	{
-		if(Topology.Neighbors() != QM_ENTITY_INTERIOR_NEIGHBORS || Topology.OwnedFillets() != 0 || Topology.MaterialSeams() != 0)
-			AddCell(X, Y);
-	}
+	void Add(int X, int Y) { AddCell(X, Y); }
 
 	template<typename F>
 	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
 	{
 		ForEachCell(StartX, StartY, EndX, EndY, [&](int X, int Y, size_t, int) { Visit(X, Y); });
+	}
+};
+
+class CQmEntitySurfaceEdges
+{
+	// 描边需要全部边缘，GPU 填充后只需处理凹角与接缝。额外索引按实际非空块增长，
+	// 极密地图或内存紧张时直接复用完整边缘，调用方仍检查每格拓扑。
+	CQmEntityCellSet m_Edges;
+	std::optional<CQmEntityCellSet> m_Patches{std::in_place};
+	size_t m_PatchCount = 0;
+
+public:
+	void Clear()
+	{
+		m_Edges.Clear();
+		if(m_Patches)
+			m_Patches->Clear();
+		else
+			m_Patches.emplace();
+		m_PatchCount = 0;
+	}
+
+	void Add(int X, int Y, SQmEntityCellTopology Topology)
+	{
+		const bool Patch = Topology.OwnedFillets() != 0 || Topology.MaterialSeams() != 0;
+		if(Topology.Neighbors() != QM_ENTITY_INTERIOR_NEIGHBORS || Patch)
+			m_Edges.Add(X, Y);
+		if(!Patch || !m_Patches)
+			return;
+		constexpr size_t MaxPatchCells = 16 * 1024;
+		if(++m_PatchCount > MaxPatchCells)
+		{
+			m_Patches.reset();
+			return;
+		}
+		try
+		{
+			m_Patches->Add(X, Y);
+		}
+		catch(const std::bad_alloc &)
+		{
+			m_Patches.reset();
+		}
+	}
+
+	void Finish()
+	{
+		m_Edges.Finish();
+		if(m_Patches)
+			m_Patches->Finish();
+	}
+
+	const CQmEntityCellSet &PatchCandidates() const { return m_Patches ? *m_Patches : m_Edges; }
+
+	template<typename F>
+	void ForEach(int StartX, int StartY, int EndX, int EndY, F &&Visit) const
+	{
+		m_Edges.ForEach(StartX, StartY, EndX, EndY, Visit);
 	}
 };
 

@@ -12,6 +12,7 @@
 #include <game/client/components/qmclient/spectator_tele_search.h>
 #include <game/client/ui.h>
 
+#include <memory>
 #include <optional>
 
 namespace qm_spectator_layout
@@ -49,6 +50,7 @@ class CSpectator : public CComponent
 	float m_MultiViewActivateDelay;
 
 	qm_spectator_friends::CServerRows m_ServerRows;
+	std::unique_ptr<qm_spectator_friends::CSelectorLabels> m_pSelectorLabels;
 	std::optional<qm_spectator_tele::CNumberGrid> m_TeleGrid;
 	// 自由视角切换需要一帧才生效，位置留到生效后再设置，避免被跟随镜头覆盖。
 	bool m_TeleSearchPending = false;

@@ -77,7 +77,7 @@ void CProjectile::Tick()
 	const vec2 CurPos = CalcPos(m_Pos, m_Direction, Curvature, Speed, Ticks / TickSpeed);
 	if(!QmCollision::CanQueryLine(PrevPos, CurPos))
 	{
-		m_MarkedForDestroy = true;
+		MarkForDestroy();
 		return;
 	}
 	vec2 ColPos;
@@ -140,11 +140,11 @@ void CProjectile::Tick()
 		{
 			if(GameWorld()->m_WorldConfig.m_IsDDRace && GameWorld()->m_WorldConfig.m_PredictDDRace)
 				GameWorld()->CreatePredictedDamageIndEvent(CurPos, -std::atan2(m_Direction.x, m_Direction.y), 10, m_StartTick, m_Owner);
-			m_MarkedForDestroy = true;
+			MarkForDestroy();
 		}
 		else if(!m_Freeze || Clipped || GameLayerClipped(CurPos))
 		{
-			m_MarkedForDestroy = true;
+			MarkForDestroy();
 		}
 	}
 	if(m_LifeSpan == -1)
@@ -154,7 +154,7 @@ void CProjectile::Tick()
 			GameWorld()->CreateExplosion(ColPos, m_Owner, m_Type, m_Owner == -1, (!pOwnerChar ? -1 : pOwnerChar->Team()), CClientMask().set(), m_StartTick);
 			GameWorld()->CreatePredictedSound(ColPos, m_SoundImpact, m_StartTick);
 		}
-		m_MarkedForDestroy = true;
+		MarkForDestroy();
 	}
 }
 

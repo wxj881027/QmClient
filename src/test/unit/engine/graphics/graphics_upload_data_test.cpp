@@ -104,6 +104,46 @@ namespace
 	}
 } // namespace
 
+TEST(GraphicsUploadData, DisjointAtlasRegionsKeepRowsAndAlignmentAfterAtlasReuse)
+{
+	std::array<uint8_t, 16> aAtlas{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+	const CTextTextureUpload::SRegion aRegions[] = {{1, 0, 3, 1}, {0, 1, 2, 2}, {0, 3, 4, 1}};
+	auto Upload = CTextTextureUpload::Pack(aAtlas.data(), 4, aRegions);
+	ASSERT_TRUE(Upload);
+	aAtlas.fill(42);
+	CCommandBuffer::SCommand_TextTexture_Update Cmd;
+	Cmd.m_Bytes = Upload.View().m_Bytes;
+	Cmd.m_Count = Upload.View().m_Regions.size();
+	Cmd.m_pData = Upload.Data();
+	Upload.TransferToCommand();
+	auto pData = TakeGraphicsUpload(Cmd.m_pData);
+	auto View = Cmd.View(pData.get());
+	ASSERT_EQ(View.m_Regions.size(), 3u);
+	ASSERT_EQ(View.m_Bytes, 12u);
+	const uint8_t aExpected[] = {1, 2, 3, 0, 4, 5, 8, 9, 12, 13, 14, 15};
+	EXPECT_EQ(std::memcmp(View.m_pPixels, aExpected, sizeof(aExpected)), 0);
+	size_t Index = 0;
+	EXPECT_TRUE(View.Visit([&](const auto &Region, const uint8_t *pPixels) {
+		EXPECT_EQ(Region.m_X, aRegions[Index].m_X);
+		EXPECT_EQ(Region.m_Y, aRegions[Index].m_Y);
+		EXPECT_EQ(pPixels, View.m_pPixels + Index * 4);
+		++Index;
+		return true;
+	}));
+	EXPECT_EQ(Index, 3u);
+}
+
+TEST(GraphicsUploadData, AtlasRegionsRejectInvalidBoundsBeforeCopying)
+{
+	const uint8_t aAtlas[4] = {};
+	const CTextTextureUpload::SRegion aInvalid[] = {{-1, 0, 1, 1}, {0, 1, 1, 2}, {1, 0, 2, 1}, {0, 0, 0, 1}, {0, 0, std::numeric_limits<int>::max(), 1}};
+	for(const auto &Region : aInvalid)
+		EXPECT_FALSE(CTextTextureUpload::Pack(aAtlas, 2, {&Region, 1}));
+	const CTextTextureUpload::SRegion aMany[CTextTextureUpload::MAX_REGIONS + 1] = {};
+	EXPECT_FALSE(CTextTextureUpload::Pack(aAtlas, 2, aMany));
+	EXPECT_FALSE(CTextTextureUpload::Pack(aAtlas, 2, {}));
+}
+
 TEST(GraphicsUploadData, TakingOwnedDataClearsSourceBeforeConsumption)
 {
 	auto pAllocated = AllocateUpload();

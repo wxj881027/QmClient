@@ -345,9 +345,6 @@ public:
 		std::unique_ptr<CSkin> m_pPendingSkin;
 		std::shared_ptr<CAbstractSkinLoadJob> m_pLoadJob = nullptr;
 		std::unique_ptr<CQmSkinDownloadSession> m_pDownloadSession;
-		CSkinLoadData m_SettingsPendingUploadData;
-		size_t m_SettingsPendingUploadSprite = 0;
-		std::chrono::nanoseconds m_SettingsPendingUploadStart{};
 		size_t m_SettingsSourceApproxBytes = 0;
 
 		/**
@@ -1193,10 +1190,9 @@ private:
 
 	static bool ParseSkinCatalogData(const SSkinCatalogSource &Source, const void *pFileData, size_t FileSize, SSkinCatalogSnapshot &Snapshot, const IJob *pJob = nullptr, const SHA256_DIGEST *pResponseHash = nullptr);
 	void LoadSkinFinish(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
-	bool BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &&Data);
-	bool UploadNextSkinPreviewSprite(CSkinContainer *pSkinContainer, size_t *pPreparedBytes = nullptr);
+	bool BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
 	void RecordPublishedSkinSource(CSkinContainer *pSkinContainer, std::optional<time_t> Modified);
-	void FinishSkinPreviewUpload(CSkinContainer *pSkinContainer);
+	void FinishSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data);
 	void DiscardSkinPreviewUpload(CSkinContainer *pSkinContainer);
 	void LoadSkinDirect(const char *pName);
 	const CSkinContainer *FindPrefixedContainer(const std::string &Name, bool RequestLoad);

@@ -150,11 +150,16 @@ CMap::ESettingsImport CMap::PrepareSettingsImport(CLineReader &LineReader, CData
 	return ESettingsImport::PREPARED;
 }
 
-void CMap::UnloadData(int Index)
+void *CMap::TakeData(int Index)
 {
 	if(m_LayerDataPinned && m_LayerDataIndices.contains(Index))
-		return;
-	m_DataFile.UnloadData(Index);
+		return nullptr;
+	return m_DataFile.TakeData(Index);
+}
+
+void CMap::UnloadData(int Index)
+{
+	free(TakeData(Index));
 }
 
 int CMap::NumData() const

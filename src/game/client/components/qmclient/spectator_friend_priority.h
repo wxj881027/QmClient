@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_FRIEND_PRIORITY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SPECTATOR_FRIEND_PRIORITY_H
 
+#include "scoreboard_score_format.h"
+
 #include <game/client/client_scene.h>
 
 #include <algorithm>
@@ -49,6 +51,56 @@ namespace qm_spectator_friends
 		bool m_Friend;
 		bool m_HasTeam;
 		bool m_IsGhost;
+	};
+
+	// 以服务器 ID 而非排序后的行号索引。好友重排不会换错标签，影子成员不借用此表。
+	class CSelectorLabels
+	{
+	public:
+		struct SPlayer
+		{
+			scoreboard_score::CPlayerLabel<true> m_Label;
+			int m_HighestId = -1;
+			char m_aId[16]{};
+
+			const char *Id(int HighestId, const auto &Format)
+			{
+				if(!m_aId[0] || m_HighestId != HighestId)
+				{
+					Format(m_aId);
+					m_HighestId = HighestId;
+				}
+				return m_aId;
+			}
+		};
+
+		SPlayer &Player(const auto &Game, int Id, scoreboard_score::SLabelScope Scope)
+		{
+			SPlayer &Row = m_aPlayers[Id];
+			Row.m_Label.Prepare(Game, Id, Scope);
+			return Row;
+		}
+
+		const char *Team(int Id, uint64_t LanguageRevision, const auto &Format)
+		{
+			const bool Valid = Id >= 0 && Id < NUM_DDRACE_TEAMS;
+			auto &Label = m_aTeams[Valid ? Id : NUM_DDRACE_TEAMS];
+			if(!Valid || !Label.m_aText[0] || Label.m_LanguageRevision != LanguageRevision)
+			{
+				Format(Label.m_aText);
+				Label.m_LanguageRevision = LanguageRevision;
+			}
+			return Label.m_aText;
+		}
+
+	private:
+		struct STeam
+		{
+			uint64_t m_LanguageRevision = 0;
+			char m_aText[32]{};
+		};
+		std::array<SPlayer, MAX_CLIENTS> m_aPlayers;
+		std::array<STeam, NUM_DDRACE_TEAMS + 1> m_aTeams;
 	};
 
 	// 只保存按服务器队伍与名称排序后的值。分身、好友或队伍消息都能在两次快照之间改变列表。

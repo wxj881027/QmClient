@@ -5,8 +5,8 @@
 #include <engine/storage.h>
 
 #include <game/client/components/background.h>
+#include <game/client/components/qmclient/map_image_requests.h>
 #include <game/layers.h>
-#include <game/map/map_render_items.h>
 
 #include <memory>
 #include <string>
@@ -17,6 +17,8 @@ class CBackgroundMapLoadJob final : public IJob
 {
 	std::unique_ptr<CBackgroundEngineMap> m_pMap;
 	std::string m_MapPath;
+	bool m_BackgroundOnly;
+	SMapImageUsage m_ImageUsage;
 	bool m_Success = false;
 
 protected:
@@ -29,17 +31,19 @@ protected:
 			return;
 		CLayers Layers;
 		Layers.Init(m_pMap.get(), true);
-		MapRenderItems::PrefetchDesignResources(*m_pMap, [this] { return State() == STATE_ABORTED; });
+		m_Success = m_ImageUsage.Collect(Layers, m_BackgroundOnly, this);
 	}
 
 public:
-	CBackgroundMapLoadJob(IStorage *pStorage, const char *pMapPath) :
+	CBackgroundMapLoadJob(IStorage *pStorage, const char *pMapPath, bool BackgroundOnly = false) :
 		m_pMap(std::make_unique<CBackgroundEngineMap>(pStorage)),
-		m_MapPath(pMapPath)
+		m_MapPath(pMapPath),
+		m_BackgroundOnly(BackgroundOnly)
 	{
 		Abortable(true);
 	}
 
+	const SMapImageUsage &ImageUsage() const { return m_ImageUsage; }
 	const std::string &Path() const { return m_MapPath; }
 	bool Succeeded() const { return m_Success; }
 	CBackgroundEngineMap *Map() const { return m_pMap.get(); }

@@ -33,7 +33,36 @@ private:
 
 protected:
 	CGameWorld *m_pGameWorld;
-	bool m_MarkedForDestroy;
+
+private:
+	// 离链时标记直接表示是否保留，入链和摘链时转换为所在链的代次。
+	bool m_InList = false;
+	bool m_KeepToken = true;
+	void SetMarkedForDestroy(bool Marked) noexcept
+	{
+		if(!m_InList)
+		{
+			m_KeepToken = !Marked;
+			return;
+		}
+
+		auto &List = m_pGameWorld->m_aEntities[m_ObjType];
+		const bool Token = Marked ? !List.m_KeepToken : List.m_KeepToken;
+		if(m_KeepToken == Token)
+			return;
+		m_KeepToken = Token;
+		if(Marked)
+			++List.m_PendingRemoval;
+		else
+			--List.m_PendingRemoval;
+	}
+
+protected:
+	void MarkForDestroy() noexcept { SetMarkedForDestroy(true); }
+	bool IsMarkedForDestroy() const noexcept
+	{
+		return m_InList ? m_KeepToken != m_pGameWorld->m_aEntities[m_ObjType].m_KeepToken : !m_KeepToken;
+	}
 	int m_Id;
 	int m_ObjType;
 
@@ -74,8 +103,31 @@ public:
 	int m_Layer;
 
 	int m_SnapTicks;
+
+private:
 	int m_DestroyTick;
 	int m_LastRenderTick;
+	void SetRenderTimes(int Destruction, int Rendered) noexcept
+	{
+		if(m_DestroyTick == Destruction && m_LastRenderTick == Rendered)
+			return;
+		m_DestroyTick = Destruction;
+		m_LastRenderTick = Rendered;
+		if(!m_InList)
+			return;
+		// 改动父侧或子侧都要在下次续推时以父侧为准。外推销毁可直接改动祖先快照。
+		if(m_pParent)
+			m_pGameWorld->m_ChangedEntityTimes[m_ObjType] = true;
+		if(m_pChild && m_pGameWorld->m_pChild)
+			m_pGameWorld->m_pChild->m_ChangedEntityTimes[m_ObjType] = true;
+	}
+
+public:
+	int DestroyTick() const { return m_DestroyTick; }
+	int LastRenderTick() const { return m_LastRenderTick; }
+	void SetDestroyTick(int Tick) noexcept { SetRenderTimes(Tick, m_LastRenderTick); }
+	void SetLastRenderTick(int Tick) noexcept { SetRenderTimes(m_DestroyTick, Tick); }
+
 	CEntity *m_pParent;
 	CEntity *m_pChild;
 	CEntity *NextEntity() const { return m_pNextTypeEntity; }
@@ -83,7 +135,7 @@ public:
 	void Keep()
 	{
 		m_SnapTicks = 0;
-		m_MarkedForDestroy = false;
+		SetMarkedForDestroy(false);
 	}
 
 	CEntity() = delete;
@@ -117,9 +169,8 @@ T *CGameWorld::NewEntity(TArgs &&...Args)
 	}
 	pEntity->m_pStorage = pStorage;
 	// 本地开火构造函数在计算弹道前已插入主链，快照构造则由调用方随后插入。
-	auto &List = m_aEntities[Type];
-	if(pEntity->m_pNextTypeEntity || pEntity->m_pPrevTypeEntity || List.m_pFirst == pEntity)
-		++List.m_ReusableCount;
+	if(pEntity->m_InList)
+		++m_aEntities[Type].m_ReusableCount;
 	return pEntity;
 }
 

@@ -1,5 +1,6 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
+#include "deferred_target_readback.h"
 #include "font_size_cache.h"
 #include "glyph_atlas.h"
 #include "glyph_atlas_growth.h"
@@ -18,6 +19,7 @@
 #include "qm_font_restore.h"
 #include "qm_font_scan_job.h"
 #include "qm_glyph_geometry.h"
+#include "qm_glyph_mesh.h"
 #include "qm_glyph_rasterizer.h"
 #include "qm_recent_glyphs.h"
 #include "qm_system_fonts.h"
@@ -245,7 +247,7 @@ struct SQmGlyphWorkerResult
 	uint64_t m_Generation = 0;
 	EQmGlyphRenderResult m_Status = EQmGlyphRenderResult::RETRY;
 	SQmGlyphBitmap m_Bitmap;
-	SQmGlyphGeometry m_Geometry;
+	SQmGlyphMesh m_Geometry;
 	bool m_HasGeometry = false;
 	bool m_WasGpuGeometry = false;
 	double m_RasterizeMs = 0.0;
@@ -378,7 +380,10 @@ private:
 				const auto Start = time_get_nanoseconds();
 				if(Task.m_GpuGeometry)
 				{
-					Result.m_Status = Rasterizer.RasterizeGeometry(Task, Result.m_Geometry);
+					SQmGlyphGeometry Geometry;
+					Result.m_Status = Rasterizer.RasterizeGeometry(Task, Geometry);
+					if(Result.m_Status == EQmGlyphRenderResult::SUCCESS && !Result.m_Geometry.Compile(Geometry))
+						Result.m_Status = EQmGlyphRenderResult::UNSUPPORTED;
 					Result.m_HasGeometry = Result.m_Status == EQmGlyphRenderResult::SUCCESS;
 				}
 				else
@@ -594,14 +599,12 @@ private:
 	int m_QmPerfGlyphWorkerOverflows = 0;
 	double m_QmPerfGlyphWorkerRasterizeMs = 0.0;
 	double m_QmPerfGlyphWorkerApplyMs = 0.0;
-	// GPU 实验路径：worker 只生成轮廓几何，主线程把多个字形装进一张白底
-	// 离屏目标，用黑/白简单多边形按 even-odd 嵌套深度绘制，最后异步读回。
-	// 可见文本永远不等待这里的读回，因此不会出现切页字形延迟。
+	// 工作线程生成局部三角网格。主线程排版后直接提交，读回和图集写入只保存度量。
 	struct SQmGpuPreparedGlyph
 	{
 		std::tuple<FT_Face, int, int, bool> m_Key;
 		uint64_t m_Generation = 0;
-		SQmGlyphGeometry m_Geometry;
+		SQmGlyphMesh m_Geometry;
 	};
 	struct SQmGpuPlacement
 	{
@@ -609,29 +612,62 @@ private:
 		uint64_t m_Generation = 0;
 		int m_X = 0;
 		int m_Y = 0;
-		SQmGlyphGeometry m_Geometry;
+		SQmGlyphMetrics m_Geometry;
 	};
+	class CGlyphMaskJob final : public IJob
+	{
+	public:
+		COwnedImage m_Pixels;
+		CQmGpuGlyphMasks m_Masks;
+		bool m_Ready = false;
+		CGlyphMaskJob() : IJob(EPriority::BACKGROUND) { Abortable(true); }
+
+	private:
+		void Run() override
+		{
+			const auto &Image = m_Pixels.Image();
+			if(Image.m_Format == CImageInfo::FORMAT_RGBA && Image.m_Width <= CQmGpuGlyphMasks::DIM * CQmGpuGlyphMasks::SCALE &&
+				Image.m_Height <= CQmGpuGlyphMasks::DIM * CQmGpuGlyphMasks::SCALE)
+			{
+				m_Ready = m_Masks.Prepare(Image.m_pData, static_cast<int>(Image.m_Width), static_cast<int>(Image.m_Height),
+					[this] { return State() == STATE_ABORTED; });
+			}
+			m_Pixels.Image().Free();
+		}
+	};
+
 	struct SQmGpuBatch
 	{
 		IGraphics::CRenderTargetHandle m_Target;
-		IGraphics::CRenderTargetReadbackHandle m_Readback;
+		CDeferredTargetReadback m_Readback;
 		std::vector<SQmGpuPlacement> m_vPlacements;
 		CImageInfo m_Image;
-		size_t m_ApplyIndex = 0;
-		bool m_Active = false;
-		bool m_PendingReadback = false;
-		bool m_ImageReady = false;
-		int m_ReadbackPolls = 0;
-		bool m_FlushRequested = false;
-		EQmGlyphFillRule m_FillRule = EQmGlyphFillRule::NON_ZERO;
-		bool m_FillRuleSet = false;
+		bool Active() const { return m_Readback.Pending() || m_Image.m_pData != nullptr; }
 	};
-	static constexpr int QM_GPU_TARGET_DIM = 512;
-	static constexpr int QM_GPU_SUPERSAMPLE = 2;
-	static constexpr size_t QM_GPU_MAX_BATCH_GLYPHS = 48;
-	static constexpr size_t QM_GPU_MAX_BATCH_TRIANGLES = 2048;
+	// 一批等待 GPU 交付，另一批准备或写入图集。只有图集线程能查询字体与代次。
+	struct SQmGlyphUpload
+	{
+		std::shared_ptr<CGlyphMaskJob> m_pJob;
+		std::vector<SQmGpuPlacement> m_vPlacements;
+		size_t m_ApplyIndex = 0;
+
+		void Reset()
+		{
+			if(m_pJob && !m_pJob->Finished())
+				m_pJob->Abort();
+			m_pJob.reset();
+			m_vPlacements.clear();
+			m_ApplyIndex = 0;
+		}
+	};
+	SQmGlyphUpload m_QmGlyphUpload;
+	static constexpr int QM_GPU_TARGET_DIM = CQmGpuGlyphMasks::DIM;
+	static constexpr int QM_GPU_SUPERSAMPLE = CQmGpuGlyphMasks::SCALE;
+	static constexpr size_t QM_GPU_MAX_BATCH_GLYPHS = CQmGpuGlyphMasks::MAX_CELLS;
+	static constexpr size_t QM_GPU_MAX_BATCH_TRIANGLES = SQmGlyphMesh::MAX_TRIANGLES;
 	static constexpr size_t QM_GPU_MAX_PREPARED_GLYPHS = QM_GLYPH_WORKER_PENDING_CAPACITY;
-	std::vector<SQmGpuPreparedGlyph> m_vQmGpuPreparedGlyphs;
+	using TReadyGlyphs = CQmGlyphReadyQueue<SQmGpuPreparedGlyph>;
+	TReadyGlyphs m_QmGpuPreparedGlyphs;
 	SQmGpuBatch m_QmGpuBatch;
 	bool m_QmGpuRasterUnsupportedLogged = false;
 	int m_QmPerfGpuBatches = 0;
@@ -933,30 +969,65 @@ private:
 		vRegions.resize(Output + 1);
 	}
 
-	bool UploadGlyphRegion(size_t TextureIndex, int X, int Y, size_t Width, size_t Height)
+	bool UploadGlyphRegions(size_t TextureIndex, std::span<const CTextTextureUpload::SRegion> Regions)
 	{
-		// 异步命令持有独立副本，避免后续字形覆写尚未消费的像素。
-		std::unique_ptr<uint8_t, decltype(&free)> pCopy(static_cast<uint8_t *>(malloc(Width * Height)), free);
-		if(pCopy == nullptr)
+		auto Upload = CTextTextureUpload::Pack(m_apTextureData[TextureIndex].get(), m_TextureDimension, Regions);
+		if(!Upload)
 		{
-			log_error("textrender", "Failed to allocate merged glyph upload buffer (%" PRIzu "x%" PRIzu ").", Width, Height);
+			log_error("textrender", "Failed to pack %" PRIzu " glyph regions.", Regions.size());
 			return false;
 		}
-		if(Width == m_TextureDimension)
-			mem_copy(pCopy.get(), &m_apTextureData[TextureIndex][Y * m_TextureDimension], Width * Height);
-		else
-			for(size_t Row = 0; Row < Height; ++Row)
-				mem_copy(pCopy.get() + Row * Width, &m_apTextureData[TextureIndex][(Y + Row) * m_TextureDimension + X], Width);
 		try
 		{
-			// moved 模式在成功、失败和异常路径上都由图形接口接管。
-			return Graphics()->UpdateTextTexture(m_aTextures[TextureIndex], X, Y, Width, Height, pCopy.release(), true);
+			return Graphics()->UpdateTextTexture(m_aTextures[TextureIndex], std::move(Upload));
 		}
 		catch(const std::exception &Error)
 		{
 			log_error("textrender", "Failed to queue glyph update: %s", Error.what());
 			return false;
 		}
+	}
+
+	bool UploadPendingTexture(size_t TextureIndex)
+	{
+		const unsigned Bit = 1u << TextureIndex;
+		using SRegion = CTextTextureUpload::SRegion;
+		if(m_FullGlyphUploads & Bit)
+		{
+			const int Dimension = static_cast<int>(m_TextureDimension);
+			const SRegion Full{0, 0, Dimension, Dimension};
+			if(!UploadGlyphRegions(TextureIndex, {&Full, 1}))
+				return false;
+			m_FullGlyphUploads &= ~Bit;
+			return true;
+		}
+
+		SRegion aRegions[CTextTextureUpload::MAX_REGIONS];
+		SQmPendingGlyphUpload *apPending[CTextTextureUpload::MAX_REGIONS];
+		size_t Count = 0;
+		auto Flush = [&]() {
+			if(Count && !UploadGlyphRegions(TextureIndex, {aRegions, Count}))
+				return false;
+			for(size_t i = 0; i < Count; ++i)
+				apPending[i]->m_Textures &= ~Bit;
+			Count = 0;
+			return true;
+		};
+		for(auto &Region : m_vQmPendingGlyphUploads)
+		{
+			if(!(Region.m_Textures & Bit))
+				continue;
+			const SRegion Next{Region.m_Left, Region.m_Top, Region.m_Right - Region.m_Left, Region.m_Bottom - Region.m_Top};
+			// 重试或行带合并可能造成重叠。保留原顺序，在写入同一像素前结束本批。
+			if(Count == std::size(aRegions) || std::any_of(aRegions, aRegions + Count, [&](const SRegion &Prior) { return Prior.Intersects(Next); }))
+			{
+				if(!Flush())
+					return false;
+			}
+			aRegions[Count] = Next;
+			apPending[Count++] = &Region;
+		}
+		return Flush();
 	}
 
 public:
@@ -973,26 +1044,8 @@ public:
 		MergeGlyphRegions();
 		for(size_t TextureIndex = 0; TextureIndex < NUM_FONT_TEXTURES; ++TextureIndex)
 		{
-			const unsigned Bit = 1u << TextureIndex;
-			if(m_FullGlyphUploads & Bit)
-			{
-				if(UploadGlyphRegion(TextureIndex, 0, 0, m_TextureDimension, m_TextureDimension))
-					m_FullGlyphUploads &= ~Bit;
-				else
-					m_QmGlyphUploadFailed = true;
-				continue;
-			}
-			for(auto &Region : m_vQmPendingGlyphUploads)
-			{
-				if(!(Region.m_Textures & Bit))
-					continue;
-				if(!UploadGlyphRegion(TextureIndex, Region.m_Left, Region.m_Top, Region.m_Right - Region.m_Left, Region.m_Bottom - Region.m_Top))
-				{
-					m_QmGlyphUploadFailed = true;
-					break;
-				}
-				Region.m_Textures &= ~Bit;
-			}
+			if(!UploadPendingTexture(TextureIndex))
+				m_QmGlyphUploadFailed = true;
 		}
 		if(m_QmGlyphUploadFailed)
 			std::erase_if(m_vQmPendingGlyphUploads, [](const auto &Region) { return Region.m_Textures == 0; });
@@ -1324,7 +1377,6 @@ public:
 	{
 		for(auto &Texture : m_aTextures)
 			Texture.Invalidate();
-		DiscardQmGpuWork();
 		m_QmGpuBatch.m_Target.Invalidate();
 		// GPU 结果依赖被销毁的 render target/readback。推进代际并释放 pending，
 		// 否则在途任务永远处于 QUEUED，之后既不能重排也不会进入同步兜底。
@@ -1744,7 +1796,6 @@ public:
 		dbg_msg("textrender/qm", "%s", aClearPayload);
 		QmPerfLogPayload("perf/text", aClearPayload);
 		m_GlyphRenderRetry.Reset();
-		DiscardQmGpuWork();
 		// 已有容器的 UV 随图集清空失效，即使其索引和文字内容仍然有效。
 		++*m_pGlyphAtlasRevision;
 		DiscardPendingGlyphUploads();
@@ -1875,8 +1926,8 @@ public:
 	bool QmGlyphWorkerEnabled() const { return m_pEngine != nullptr && g_Config.m_QmTextRasterMode != 0; }
 	void QmSetGlyphPrewarmBurst(bool Burst) { m_QmGlyphPrewarmBurst = Burst; }
 	size_t QmGlyphWorkerPendingCount() const { return m_QmPendingGlyphTasks.size(); }
-	size_t QmGpuPreparedCount() const { return m_vQmGpuPreparedGlyphs.size(); }
-	int QmGpuBatchActiveCount() const { return m_QmGpuBatch.m_Active ? 1 : 0; }
+	size_t QmGpuPreparedCount() const { return m_QmGpuPreparedGlyphs.size(); }
+	int QmGpuBatchActiveCount() const { return (m_QmGpuBatch.Active() ? 1 : 0) + (m_QmGlyphUpload.m_pJob ? 1 : 0); }
 	bool QmGlyphBenchmarkActive() const { return m_QmGlyphBenchmark.has_value(); }
 
 	void StartQmGlyphBenchmark(const FontDataMap &FontData, const IClient *pClient)
@@ -2248,7 +2299,8 @@ public:
 			}
 			try
 			{
-				m_vQmGpuPreparedGlyphs.push_back({Result.m_Key, Result.m_Generation, std::move(Result.m_Geometry)});
+				const int Height = Result.m_Geometry.m_Height;
+				m_QmGpuPreparedGlyphs.Push(Height, {Result.m_Key, Result.m_Generation, std::move(Result.m_Geometry)});
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -2345,105 +2397,87 @@ public:
 
 	void FallbackQmGpuPreparedGlyphs(const FontDataMap *pFontData)
 	{
-		for(const SQmGpuPreparedGlyph &Prepared : m_vQmGpuPreparedGlyphs)
+		m_QmGpuPreparedGlyphs.Consume([&](const SQmGpuPreparedGlyph &Prepared) {
 			QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-		m_vQmGpuPreparedGlyphs.clear();
-	}
-
-	void FallbackQmGpuUnselectedPrepared(const FontDataMap *pFontData, const std::vector<bool> &vSelected)
-	{
-		for(size_t i = 0; i < m_vQmGpuPreparedGlyphs.size(); ++i)
-		{
-			if(i < vSelected.size() && vSelected[i])
-				continue;
-			const SQmGpuPreparedGlyph &Prepared = m_vQmGpuPreparedGlyphs[i];
-			QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-		}
-		m_vQmGpuPreparedGlyphs.clear();
+			return TReadyGlyphs::EAction::TAKE;
+		});
 	}
 
 	void FallbackQmGpuPlacements(const FontDataMap *pFontData)
 	{
-		const size_t Start = m_QmGpuBatch.m_ImageReady ? m_QmGpuBatch.m_ApplyIndex : 0;
-		for(size_t i = Start; i < m_QmGpuBatch.m_vPlacements.size(); ++i)
+		for(size_t i = 0; i < m_QmGpuBatch.m_vPlacements.size(); ++i)
 			QueueQmGpuCpuFallback(m_QmGpuBatch.m_vPlacements[i].m_Key, m_QmGpuBatch.m_vPlacements[i].m_Generation, pFontData);
 		m_QmGpuBatch.m_vPlacements.clear();
 		m_QmGpuBatch.m_Image.Free();
-		m_QmGpuBatch.m_ApplyIndex = 0;
-		m_QmGpuBatch.m_ImageReady = false;
-		if(m_QmGpuBatch.m_Readback.IsValid() && m_pGraphics != nullptr)
-			m_pGraphics->CancelRenderTargetReadback(&m_QmGpuBatch.m_Readback);
-		m_QmGpuBatch.m_Active = false;
-		m_QmGpuBatch.m_PendingReadback = false;
-		m_QmGpuBatch.m_ReadbackPolls = 0;
-		m_QmGpuBatch.m_FlushRequested = false;
-		m_QmGpuBatch.m_FillRuleSet = false;
+		m_QmGpuBatch.m_Readback.Cancel(m_pGraphics);
+	}
+
+	void FallbackQmGlyphUpload(const FontDataMap *pFontData)
+	{
+		for(size_t i = m_QmGlyphUpload.m_ApplyIndex; i < m_QmGlyphUpload.m_vPlacements.size(); ++i)
+		{
+			const auto &Placement = m_QmGlyphUpload.m_vPlacements[i];
+			QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
+		}
+		m_QmGlyphUpload.Reset();
 	}
 
 	void DiscardQmGpuWork()
 	{
-		m_vQmGpuPreparedGlyphs.clear();
-		if(m_QmGpuBatch.m_Readback.IsValid() && m_pGraphics != nullptr)
-			m_pGraphics->CancelRenderTargetReadback(&m_QmGpuBatch.m_Readback);
+		m_QmGpuPreparedGlyphs.clear();
+		m_QmGlyphUpload.Reset();
+		m_QmGpuBatch.m_Readback.Cancel(m_pGraphics);
 		m_QmGpuBatch.m_vPlacements.clear();
 		m_QmGpuBatch.m_Image.Free();
-		m_QmGpuBatch.m_ApplyIndex = 0;
-		m_QmGpuBatch.m_ImageReady = false;
-		m_QmGpuBatch.m_Active = false;
-		m_QmGpuBatch.m_PendingReadback = false;
-		m_QmGpuBatch.m_ReadbackPolls = 0;
-		m_QmGpuBatch.m_FlushRequested = false;
-		m_QmGpuBatch.m_FillRuleSet = false;
 	}
 
-	void PollQmGpuBatch(const FontDataMap *pFontData)
+	bool StartQmGlyphUpload()
 	{
-		if(!m_QmGpuBatch.m_Active || m_pGraphics == nullptr)
-			return;
-		const auto PollStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-		if(m_QmGpuBatch.m_PendingReadback)
+		if(!m_pEngine)
+			return false;
+		try
 		{
-			const IGraphics::ERenderTargetReadbackState State = m_pGraphics->PollRenderTargetReadback(m_QmGpuBatch.m_Readback);
-			if(State == IGraphics::ERenderTargetReadbackState::PENDING)
+			auto pJob = std::make_shared<CGlyphMaskJob>();
+			for(const auto &Placement : m_QmGpuBatch.m_vPlacements)
 			{
-				// OpenGL 的 PBO 读回只启动 DMA，必须由后续 Readback/Flush 命令结算。
-				// 给 DMA 至少一个渲染帧的重叠时间，再让后端 Flush；否则轮询会永远
-				// 停在 PENDING，GPU 预热看似排队但一个字形也不会落进图集。
-				++m_QmGpuBatch.m_ReadbackPolls;
-				if(!m_QmGpuBatch.m_FlushRequested && m_QmGpuBatch.m_ReadbackPolls >= 2)
-				{
-					m_QmGpuBatch.m_FlushRequested = true;
-					if(!m_pGraphics->FlushRenderTargetReadback())
-						FallbackQmGpuPlacements(pFontData);
-				}
-				return;
+				const auto &Geometry = Placement.m_Geometry;
+				if(!pJob->m_Masks.Add(Placement.m_X, Placement.m_Y, Geometry.m_Width, Geometry.m_Height,
+					   std::get<2>(Placement.m_Key), Geometry.m_FillRule))
+					return false;
 			}
-			if(State != IGraphics::ERenderTargetReadbackState::READY ||
-				!m_pGraphics->ResolveRenderTargetReadback(&m_QmGpuBatch.m_Readback, m_QmGpuBatch.m_Image) ||
-				m_QmGpuBatch.m_Image.m_pData == nullptr)
-			{
-				FallbackQmGpuPlacements(pFontData);
-				return;
-			}
-			++m_QmPerfGpuReadbacks;
-			m_QmGpuBatch.m_PendingReadback = false;
-			m_QmGpuBatch.m_ImageReady = true;
-			m_QmGpuBatch.m_ApplyIndex = 0;
-			m_QmGpuBatch.m_ReadbackPolls = 0;
-			m_QmGpuBatch.m_FlushRequested = false;
+			pJob->m_Pixels.Image() = std::move(m_QmGpuBatch.m_Image);
+			if(!m_pEngine->TryAddJob(pJob))
+				return false;
+			m_QmGlyphUpload.m_pJob = std::move(pJob);
+			m_QmGlyphUpload.m_vPlacements.swap(m_QmGpuBatch.m_vPlacements);
+			return true;
 		}
-		if(!m_QmGpuBatch.m_ImageReady)
-			return;
-		// 读回后的图集分配、描边扩张和图集写入都留在主线程，但每帧最多
-		// 0.5ms；剩余字形留到下一帧，后台预热不能把当前帧拖到刷新率以下。
-		const auto Deadline = time_get_nanoseconds() + std::chrono::microseconds(500);
-		const size_t StartIndex = m_QmGpuBatch.m_ApplyIndex;
-		while(m_QmGpuBatch.m_ApplyIndex < m_QmGpuBatch.m_vPlacements.size())
+		catch(const std::bad_alloc &)
 		{
-			if(m_QmGpuBatch.m_ApplyIndex != StartIndex && time_get_nanoseconds() >= Deadline)
+			return false;
+		}
+	}
+
+	void ApplyQmGlyphUpload(const FontDataMap *pFontData)
+	{
+		auto &Upload = m_QmGlyphUpload;
+		const auto &pJob = Upload.m_pJob;
+		if(!pJob || !pJob->Finished())
+			return;
+		if(pJob->State() != IJob::STATE_DONE || !pJob->m_Ready)
+		{
+			FallbackQmGlyphUpload(pFontData);
+			return;
+		}
+		// 主线程保留图集写入预算。可见文字已抢先生成时跳过该项，不覆盖较新的字形。
+		const auto Deadline = time_get_nanoseconds() + std::chrono::microseconds(500);
+		const size_t StartIndex = Upload.m_ApplyIndex;
+		while(Upload.m_ApplyIndex < Upload.m_vPlacements.size())
+		{
+			if(Upload.m_ApplyIndex != StartIndex && time_get_nanoseconds() >= Deadline)
 				break;
-			SQmGpuPlacement &Placement = m_QmGpuBatch.m_vPlacements[m_QmGpuBatch.m_ApplyIndex];
-			++m_QmGpuBatch.m_ApplyIndex;
+			const size_t Index = Upload.m_ApplyIndex++;
+			const auto &Placement = Upload.m_vPlacements[Index];
 			const auto GlyphIt = m_Glyphs.find(Placement.m_Key);
 			if(GlyphIt == m_Glyphs.end() || Placement.m_Generation != m_QmGlyphGeneration ||
 				(GlyphIt->second.m_State != SGlyph::EState::QUEUED && GlyphIt->second.m_State != SGlyph::EState::MEASURED))
@@ -2454,37 +2488,11 @@ public:
 				continue;
 			}
 			SGlyph &Glyph = GlyphIt->second;
-			const SQmGlyphGeometry &Geometry = Placement.m_Geometry;
-			if(Geometry.m_Width <= 0 || Geometry.m_Height <= 0)
-			{
-				const EQmGlyphRenderResult Result = CommitRasterizedGlyph(Glyph, 0, 0, 0, 0,
-					Geometry.m_OffsetX, Geometry.m_OffsetY, Geometry.m_AdvanceX,
-					Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, nullptr, nullptr, false);
-				Glyph.m_State = Result == EQmGlyphRenderResult::SUCCESS ? SGlyph::EState::RENDERED : SGlyph::EState::RETRY;
-				if(const auto Pending = m_QmPendingGlyphTasks.find(Placement.m_Key);
-					Pending != m_QmPendingGlyphTasks.end() && Pending->second == Placement.m_Generation)
-					m_QmPendingGlyphTasks.erase(Pending);
-				continue;
-			}
-			const CQmGlyphRasterScratch::CLease Raster(m_GlyphRasterScratch, static_cast<size_t>(Geometry.m_Width) * Geometry.m_Height);
-			if(!Raster)
-			{
-				QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
-				continue;
-			}
-			if(!QmDownsampleGpuGlyphCoverage(m_QmGpuBatch.m_Image.m_pData, m_QmGpuBatch.m_Image.m_Width, m_QmGpuBatch.m_Image.m_Height,
-				   Placement.m_X, Placement.m_Y, Geometry.m_Width, Geometry.m_Height, QM_GPU_SUPERSAMPLE,
-				   Geometry.m_FillRule, Raster.Fill()))
-			{
-				QueueQmGpuCpuFallback(Placement.m_Key, Placement.m_Generation, pFontData);
-				continue;
-			}
-			const int OutlineThickness = static_cast<int>(std::ceil(static_cast<float>(QmAdjustOutlineThicknessToFontSize(1, Glyph.m_FontSize))));
-			QmGrowGlyphOutline(Raster.Fill(), Raster.Outline(), Geometry.m_Width, Geometry.m_Height, OutlineThickness);
+			const auto &Geometry = Placement.m_Geometry;
 			const EQmGlyphRenderResult Result = CommitRasterizedGlyph(Glyph,
 				Geometry.m_Width, Geometry.m_Height, Geometry.m_CharWidth, Geometry.m_CharHeight,
 				Geometry.m_OffsetX, Geometry.m_OffsetY, Geometry.m_AdvanceX,
-				Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, Raster.Fill(), Raster.Outline(), false);
+				Geometry.m_LayoutWidth, Geometry.m_LayoutBearingX, pJob->m_Masks.Fill(Index), pJob->m_Masks.Outline(Index), false);
 			Glyph.m_State = Result == EQmGlyphRenderResult::SUCCESS     ? SGlyph::EState::RENDERED :
 					Result == EQmGlyphRenderResult::UNSUPPORTED ? SGlyph::EState::ERROR :
 										      SGlyph::EState::RETRY;
@@ -2498,18 +2506,26 @@ public:
 					++m_QmGlyphBenchmark->m_GpuGlyphs;
 			}
 		}
-		if(m_QmGpuBatch.m_ApplyIndex >= m_QmGpuBatch.m_vPlacements.size())
+		if(Upload.m_ApplyIndex >= Upload.m_vPlacements.size())
+			Upload.Reset();
+	}
+
+	void PollQmGpuBatch(const FontDataMap *pFontData)
+	{
+		if((!m_QmGpuBatch.Active() && !m_QmGlyphUpload.m_pJob) || !m_pGraphics || !QmGpuRasterUsable())
+			return;
+		const auto PollStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
+		ApplyQmGlyphUpload(pFontData);
+		if(m_QmGpuBatch.m_Readback.Pending())
 		{
-			m_QmGpuBatch.m_vPlacements.clear();
-			m_QmGpuBatch.m_Image.Free();
-			m_QmGpuBatch.m_ApplyIndex = 0;
-			m_QmGpuBatch.m_ImageReady = false;
-			m_QmGpuBatch.m_Active = false;
-			m_QmGpuBatch.m_PendingReadback = false;
-			m_QmGpuBatch.m_ReadbackPolls = 0;
-			m_QmGpuBatch.m_FlushRequested = false;
-			m_QmGpuBatch.m_FillRuleSet = false;
+			const auto State = m_QmGpuBatch.m_Readback.Poll(*m_pGraphics, m_QmGpuBatch.m_Image);
+			if(State == IGraphics::ERenderTargetReadbackState::READY)
+				++m_QmPerfGpuReadbacks;
+			else if(State != IGraphics::ERenderTargetReadbackState::PENDING)
+				FallbackQmGpuPlacements(pFontData);
 		}
+		if(!m_QmGlyphUpload.m_pJob && m_QmGpuBatch.m_Image.m_pData && !StartQmGlyphUpload())
+			FallbackQmGpuPlacements(pFontData);
 		if(QmPerfEnabled())
 			m_QmPerfGpuApplyMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - PollStart).count();
 	}
@@ -2520,15 +2536,17 @@ public:
 		{
 			// 运行时从 mode 2 切回 0/1 或设备能力消失时，把在途 GPU 工作
 			// 排回 CPU worker 或退回同步路径，不能让 pending 永久停在 QUEUED。
-			if(m_QmGpuBatch.m_Active)
+			if(m_QmGlyphUpload.m_pJob)
+				FallbackQmGlyphUpload(pFontData);
+			if(m_QmGpuBatch.Active())
 				FallbackQmGpuPlacements(pFontData);
-			if(!m_vQmGpuPreparedGlyphs.empty())
+			if(!m_QmGpuPreparedGlyphs.empty())
 				FallbackQmGpuPreparedGlyphs(pFontData);
 			return;
 		}
-		if(m_QmGpuBatch.m_Active || m_vQmGpuPreparedGlyphs.empty())
+		if(m_QmGpuBatch.Active() || m_QmGpuPreparedGlyphs.empty())
 			return;
-		if(m_vQmGpuPreparedGlyphs.size() > QM_GPU_MAX_PREPARED_GLYPHS)
+		if(m_QmGpuPreparedGlyphs.size() > QM_GPU_MAX_PREPARED_GLYPHS)
 		{
 			FallbackQmGpuPreparedGlyphs(pFontData);
 			return;
@@ -2555,131 +2573,93 @@ public:
 		}
 
 		const auto PrepareStart = QmPerfEnabled() ? time_get_nanoseconds() : std::chrono::nanoseconds(0);
-		std::vector<size_t> vCandidates;
+		constexpr int Gutter = 2;
+		constexpr int MaxDimension = (QM_GPU_TARGET_DIM * QM_GPU_SUPERSAMPLE - 2 * Gutter) / QM_GPU_SUPERSAMPLE;
+		int CursorX = Gutter;
+		int CursorY = Gutter;
+		ivec2 Extent(0, 0);
+		int RowHeight = 0;
+		size_t BatchTriangles = 0;
+		std::array<std::vector<IGraphics::TSolidTriangle>, QM_GPU_MAX_BATCH_GLYPHS> aMeshes;
+		std::array<IGraphics::SSolidTriangleList, QM_GPU_MAX_BATCH_GLYPHS> aLists;
+		auto &vPlacements = m_QmGpuBatch.m_vPlacements;
+		const auto PackDeadline = time_get_nanoseconds() + std::chrono::microseconds(500);
 		try
 		{
-			vCandidates.reserve(m_vQmGpuPreparedGlyphs.size());
-			for(size_t i = 0; i < m_vQmGpuPreparedGlyphs.size(); ++i)
-				vCandidates.push_back(i);
-			std::sort(vCandidates.begin(), vCandidates.end(), [&](size_t A, size_t B) {
-				return m_vQmGpuPreparedGlyphs[A].m_Geometry.m_Height > m_vQmGpuPreparedGlyphs[B].m_Geometry.m_Height;
+			vPlacements.reserve(std::min(QM_GPU_MAX_BATCH_GLYPHS, m_QmGpuPreparedGlyphs.size()));
+			size_t Visited = 0;
+			m_QmGpuPreparedGlyphs.Consume([&](SQmGpuPreparedGlyph &Prepared) {
+				using EAction = TReadyGlyphs::EAction;
+				if(vPlacements.size() == QM_GPU_MAX_BATCH_GLYPHS || BatchTriangles == QM_GPU_MAX_BATCH_TRIANGLES ||
+					(Visited++ != 0 && time_get_nanoseconds() >= PackDeadline))
+					return EAction::STOP;
+
+				// 急用字形可能已在本帧同步生成，不再占用画布或覆盖新一代任务。
+				const auto Pending = m_QmPendingGlyphTasks.find(Prepared.m_Key);
+				if(Pending == m_QmPendingGlyphTasks.end() || Pending->second != Prepared.m_Generation)
+					return EAction::TAKE;
+				const auto It = m_Glyphs.find(Prepared.m_Key);
+				if(It == m_Glyphs.end() || Prepared.m_Generation != m_QmGlyphGeneration ||
+					(It->second.m_State != SGlyph::EState::QUEUED && It->second.m_State != SGlyph::EState::MEASURED))
+				{
+					m_QmPendingGlyphTasks.erase(Pending);
+					return EAction::TAKE;
+				}
+				auto &Mesh = Prepared.m_Geometry;
+				if(Mesh.m_Width <= 0 || Mesh.m_Height <= 0)
+				{
+					const auto Result = CommitRasterizedGlyph(It->second, 0, 0, 0, 0, Mesh.m_OffsetX, Mesh.m_OffsetY,
+						Mesh.m_AdvanceX, Mesh.m_LayoutWidth, Mesh.m_LayoutBearingX, nullptr, nullptr, false);
+					It->second.m_State = Result == EQmGlyphRenderResult::SUCCESS ? SGlyph::EState::RENDERED : SGlyph::EState::RETRY;
+					m_QmPendingGlyphTasks.erase(Pending);
+					return EAction::TAKE;
+				}
+				if(Mesh.m_Width > MaxDimension || Mesh.m_Height > MaxDimension)
+				{
+					QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
+					return EAction::TAKE;
+				}
+				if(BatchTriangles + Mesh.m_vTriangles.size() > QM_GPU_MAX_BATCH_TRIANGLES ||
+					(!vPlacements.empty() && Mesh.m_FillRule != vPlacements.front().m_Geometry.m_FillRule))
+					return EAction::SKIP;
+
+				const int Width = Mesh.m_Width * QM_GPU_SUPERSAMPLE;
+				const int Height = Mesh.m_Height * QM_GPU_SUPERSAMPLE;
+				const bool Wrap = CursorX + Width + Gutter > TargetSize;
+				const int X = Wrap ? Gutter : CursorX;
+				const int Y = Wrap ? CursorY + RowHeight + Gutter : CursorY;
+				if(Y + Height + Gutter > TargetSize)
+					return EAction::SKIP;
+				const size_t Index = vPlacements.size();
+				vPlacements.push_back({Prepared.m_Key, Prepared.m_Generation, X, Y, static_cast<const SQmGlyphMetrics &>(Mesh)});
+				BatchTriangles += Mesh.m_vTriangles.size();
+				aMeshes[Index] = std::move(Mesh.m_vTriangles);
+				aLists[Index] = {aMeshes[Index], vec2(X, Y)};
+				Extent.x = std::max(Extent.x, X + Width);
+				Extent.y = std::max(Extent.y, Y + Height);
+				CursorX = X + Width + Gutter;
+				CursorY = Y;
+				RowHeight = Wrap ? Height : std::max(RowHeight, Height);
+				return EAction::TAKE;
 			});
 		}
 		catch(const std::bad_alloc &)
 		{
-			FallbackQmGpuPreparedGlyphs(pFontData);
-			return;
-		}
-
-		constexpr int Gutter = 2;
-		int CursorX = Gutter;
-		int CursorY = Gutter;
-		int RowHeight = 0;
-		size_t BatchTriangles = 0;
-		const auto PackDeadline = time_get_nanoseconds() + std::chrono::microseconds(500);
-		std::vector<bool> vSelected;
-		try
-		{
-			vSelected.assign(m_vQmGpuPreparedGlyphs.size(), false);
-			m_QmGpuBatch.m_vPlacements.reserve(std::min(QM_GPU_MAX_BATCH_GLYPHS, m_vQmGpuPreparedGlyphs.size()));
-			for(size_t Index : vCandidates)
-			{
-				// 后台预热不能在同一帧把所有准备项装箱和提交；单帧只给主线程
-				// 0.5ms 的装箱预算，剩余项留到下一帧。
-				if(!m_QmGpuBatch.m_vPlacements.empty() && time_get_nanoseconds() >= PackDeadline)
-					break;
-				if(m_QmGpuBatch.m_vPlacements.size() >= QM_GPU_MAX_BATCH_GLYPHS)
-					break;
-				SQmGpuPreparedGlyph &Prepared = m_vQmGpuPreparedGlyphs[Index];
-				const int CellWidth = Prepared.m_Geometry.m_Width * QM_GPU_SUPERSAMPLE;
-				const int CellHeight = Prepared.m_Geometry.m_Height * QM_GPU_SUPERSAMPLE;
-				if(CellWidth <= 0 || CellHeight <= 0)
-				{
-					// 空白字形不需要离屏目标，直接在图集里登记零尺寸字形。
-					const auto GlyphIt = m_Glyphs.find(Prepared.m_Key);
-					if(GlyphIt != m_Glyphs.end() && Prepared.m_Generation == m_QmGlyphGeneration &&
-						(GlyphIt->second.m_State == SGlyph::EState::QUEUED || GlyphIt->second.m_State == SGlyph::EState::MEASURED))
-					{
-						const EQmGlyphRenderResult Result = CommitRasterizedGlyph(GlyphIt->second, 0, 0, 0, 0,
-							Prepared.m_Geometry.m_OffsetX, Prepared.m_Geometry.m_OffsetY, Prepared.m_Geometry.m_AdvanceX,
-							Prepared.m_Geometry.m_LayoutWidth, Prepared.m_Geometry.m_LayoutBearingX, nullptr, nullptr, false);
-						GlyphIt->second.m_State = Result == EQmGlyphRenderResult::SUCCESS ? SGlyph::EState::RENDERED : SGlyph::EState::RETRY;
-					}
-					if(const auto Pending = m_QmPendingGlyphTasks.find(Prepared.m_Key);
-						Pending != m_QmPendingGlyphTasks.end() && Pending->second == Prepared.m_Generation)
-						m_QmPendingGlyphTasks.erase(Pending);
-					vSelected[Index] = true;
-					continue;
-				}
-				size_t GlyphTriangles = 0;
-				for(const SQmGlyphContour &Contour : Prepared.m_Geometry.m_vContours)
-					GlyphTriangles += Contour.m_vTriangles.size();
-				if(GlyphTriangles > QM_GPU_MAX_BATCH_TRIANGLES)
-				{
-					QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-					vSelected[Index] = true;
-					continue;
-				}
-				if(BatchTriangles + GlyphTriangles > QM_GPU_MAX_BATCH_TRIANGLES)
-					continue;
-				if(!m_QmGpuBatch.m_FillRuleSet)
-				{
-					m_QmGpuBatch.m_FillRule = Prepared.m_Geometry.m_FillRule;
-					m_QmGpuBatch.m_FillRuleSet = true;
-				}
-				else if(Prepared.m_Geometry.m_FillRule != m_QmGpuBatch.m_FillRule)
-					continue;
-				if(CellWidth + Gutter > TargetSize || CellHeight + Gutter > TargetSize)
-				{
-					QueueQmGpuCpuFallback(Prepared.m_Key, Prepared.m_Generation, pFontData);
-					vSelected[Index] = true;
-					continue;
-				}
-				if(CursorX + CellWidth + Gutter > TargetSize)
-				{
-					CursorX = Gutter;
-					CursorY += RowHeight + Gutter;
-					RowHeight = 0;
-				}
-				if(CursorY + CellHeight + Gutter > TargetSize)
-					continue;
-				SQmGpuPlacement Placement;
-				Placement.m_Key = Prepared.m_Key;
-				Placement.m_Generation = Prepared.m_Generation;
-				Placement.m_X = CursorX;
-				Placement.m_Y = CursorY;
-				Placement.m_Geometry = std::move(Prepared.m_Geometry);
-				m_QmGpuBatch.m_vPlacements.push_back(std::move(Placement));
-				vSelected[Index] = true;
-				BatchTriangles += GlyphTriangles;
-				CursorX += CellWidth + Gutter;
-				RowHeight = std::max(RowHeight, CellHeight);
-			}
-		}
-		catch(const std::bad_alloc &)
-		{
 			FallbackQmGpuPlacements(pFontData);
-			FallbackQmGpuUnselectedPrepared(pFontData, vSelected);
-			return;
-		}
-		size_t WriteIndex = 0;
-		for(size_t i = 0; i < m_vQmGpuPreparedGlyphs.size(); ++i)
-			if(!vSelected[i])
-				m_vQmGpuPreparedGlyphs[WriteIndex++] = std::move(m_vQmGpuPreparedGlyphs[i]);
-		m_vQmGpuPreparedGlyphs.erase(m_vQmGpuPreparedGlyphs.begin() + WriteIndex, m_vQmGpuPreparedGlyphs.end());
-		if(m_QmGpuBatch.m_vPlacements.empty())
-		{
 			FallbackQmGpuPreparedGlyphs(pFontData);
 			return;
 		}
+		if(vPlacements.empty())
+			return;
 
-		const bool NonZeroFill = m_QmGpuBatch.m_FillRule == EQmGlyphFillRule::NON_ZERO;
+		const bool NonZeroFill = vPlacements.front().m_Geometry.m_FillRule == EQmGlyphFillRule::NON_ZERO;
 		const ColorRGBA ClearColor = NonZeroFill ? ColorRGBA(0.0f, 0.0f, 0.0f, 1.0f) : ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 		if(!m_pGraphics->BeginRenderTarget(m_QmGpuBatch.m_Target, ClearColor))
 		{
 			FallbackQmGpuPlacements(pFontData);
 			return;
 		}
+		m_pGraphics->TextureClear();
 		m_pGraphics->MapScreen(0.0f, 0.0f, static_cast<float>(TargetSize), static_cast<float>(TargetSize));
 		if(NonZeroFill)
 			m_pGraphics->BlendAdditive();
@@ -2689,67 +2669,7 @@ public:
 		bool DrawFailed = false;
 		try
 		{
-			std::vector<IGraphics::CFreeformItem> vItems;
-			vItems.reserve(256);
-			for(const SQmGpuPlacement &Placement : m_QmGpuBatch.m_vPlacements)
-			{
-				const auto Point = [&](const SQmGlyphPoint &Source) {
-					return vec2(
-						static_cast<float>(Placement.m_X) + Source.m_X * QM_GPU_SUPERSAMPLE,
-						static_cast<float>(Placement.m_Y) + Source.m_Y * QM_GPU_SUPERSAMPLE);
-				};
-				const auto AppendTriangles = [&](const SQmGlyphContour &Contour, std::vector<IGraphics::CFreeformItem> &vOutput) {
-					for(const SQmGlyphTriangle &Triangle : Contour.m_vTriangles)
-					{
-						const vec2 A = Point(Triangle.m_aPoints[0]);
-						const vec2 B = Point(Triangle.m_aPoints[1]);
-						const vec2 C = Point(Triangle.m_aPoints[2]);
-						vOutput.emplace_back(A, B, C, C);
-					}
-				};
-				if(NonZeroFill)
-				{
-					vItems.clear();
-					for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-						if(Contour.m_WindingSign > 0)
-							AppendTriangles(Contour, vItems);
-					if(!vItems.empty())
-					{
-						constexpr float WindingStep = 16.0f / 255.0f;
-						m_pGraphics->SetColor(WindingStep, 0.0f, 0.0f, 1.0f);
-						m_pGraphics->QuadsDrawFreeform(vItems.data(), static_cast<int>(vItems.size()));
-					}
-					vItems.clear();
-					for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-						if(Contour.m_WindingSign < 0)
-							AppendTriangles(Contour, vItems);
-					if(!vItems.empty())
-					{
-						constexpr float WindingStep = 16.0f / 255.0f;
-						m_pGraphics->SetColor(0.0f, WindingStep, 0.0f, 1.0f);
-						m_pGraphics->QuadsDrawFreeform(vItems.data(), static_cast<int>(vItems.size()));
-					}
-					continue;
-				}
-				int MaxDepth = 0;
-				for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-					MaxDepth = std::max(MaxDepth, Contour.m_Depth);
-				for(int Depth = 0; Depth <= MaxDepth; ++Depth)
-				{
-					vItems.clear();
-					for(const SQmGlyphContour &Contour : Placement.m_Geometry.m_vContours)
-					{
-						if(Contour.m_Depth != Depth)
-							continue;
-						AppendTriangles(Contour, vItems);
-					}
-					if(vItems.empty())
-						continue;
-					const float Value = Depth % 2 == 0 ? 0.0f : 1.0f;
-					m_pGraphics->SetColor(Value, Value, Value, 1.0f);
-					m_pGraphics->QuadsDrawFreeform(vItems.data(), static_cast<int>(vItems.size()));
-				}
-			}
+			m_pGraphics->TrianglesDrawSolid({aLists.data(), vPlacements.size()});
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -2763,16 +2683,11 @@ public:
 			FallbackQmGpuPlacements(pFontData);
 			return;
 		}
-		m_QmGpuBatch.m_Readback = m_pGraphics->BeginRenderTargetReadback(m_QmGpuBatch.m_Target);
-		if(!m_QmGpuBatch.m_Readback.IsValid())
+		if(!m_QmGpuBatch.m_Readback.Begin(*m_pGraphics, m_QmGpuBatch.m_Target, Extent))
 		{
 			FallbackQmGpuPlacements(pFontData);
 			return;
 		}
-		m_QmGpuBatch.m_Active = true;
-		m_QmGpuBatch.m_PendingReadback = true;
-		m_QmGpuBatch.m_ReadbackPolls = 0;
-		m_QmGpuBatch.m_FlushRequested = false;
 		++m_QmPerfGpuBatches;
 		if(QmPerfEnabled())
 			m_QmPerfGpuPrepareMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - PrepareStart).count();
@@ -2797,7 +2712,7 @@ public:
 		m_QmPendingGlyphHead = 0;
 		m_vQmReadyGlyphs.clear();
 		m_QmReadyGlyphHead = 0;
-		m_vQmGpuPreparedGlyphs.clear();
+		DiscardQmGpuWork();
 	}
 
 	void PollQmGlyphWorkerResults(const FontDataMap *pFontData)
@@ -2853,7 +2768,7 @@ public:
 		Glyphs = m_QmPerfGpuGlyphs;
 		Readbacks = m_QmPerfGpuReadbacks;
 		Fallbacks = m_QmPerfGpuFallbacks;
-		Prepared = m_vQmGpuPreparedGlyphs.size();
+		Prepared = m_QmGpuPreparedGlyphs.size();
 		PrepareMs = m_QmPerfGpuPrepareMs;
 		ApplyMs = m_QmPerfGpuApplyMs;
 		m_QmPerfGpuBatches = 0;

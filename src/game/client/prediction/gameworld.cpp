@@ -294,8 +294,28 @@ CGameWorld::SCharacterHit CGameWorld::FindFirstCharacterInRadius(int ClientId, v
 	return Distance >= 0.0f ? SCharacterHit{pChar, Distance} : SCharacterHit{};
 }
 
+void CGameWorld::SEntityList::BeginSnapshot() noexcept
+{
+	if(m_PendingRemoval == m_Count)
+		return;
+	if(m_PendingRemoval == 0)
+		m_KeepToken = !m_KeepToken;
+	else
+	{
+		// 未完成的快照或本地刚产生的弹体可能已经带删除标记，直接翻转会令它们复活。
+		for(auto *pEnt = m_pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
+			pEnt->m_KeepToken = !m_KeepToken;
+	}
+	m_PendingRemoval = m_Count;
+}
+
 void CGameWorld::SEntityList::Insert(CEntity *pEnt, bool Last) noexcept
 {
+	dbg_assert(!pEnt->m_InList, "Prediction entity already linked");
+	const bool Keep = pEnt->m_KeepToken;
+	m_PendingRemoval += !Keep;
+	pEnt->m_InList = true;
+	pEnt->m_KeepToken = Keep ? m_KeepToken : !m_KeepToken;
 	pEnt->m_pPrevTypeEntity = Last ? m_pLast : nullptr;
 	pEnt->m_pNextTypeEntity = Last ? nullptr : m_pFirst;
 	if(pEnt->m_pPrevTypeEntity)
@@ -322,6 +342,9 @@ void CGameWorld::SEntityList::Remove(CEntity *pEnt) noexcept
 		m_pLast = pEnt->m_pPrevTypeEntity;
 	--m_Count;
 	m_ReusableCount -= pEnt->m_pStorage != nullptr;
+	pEnt->m_InList = false;
+	pEnt->m_KeepToken = pEnt->m_KeepToken == m_KeepToken;
+	m_PendingRemoval -= !pEnt->m_KeepToken;
 }
 
 void CGameWorld::SpawnPlasma(int Id, const CLaserData &Data)
@@ -376,8 +399,7 @@ void CGameWorld::InsertEntity(CEntity *pEnt, bool Last)
 
 void CGameWorld::RemoveEntity(CEntity *pEnt)
 {
-	// not in the list
-	if(!pEnt->m_pNextTypeEntity && !pEnt->m_pPrevTypeEntity && m_aEntities[pEnt->m_ObjType].m_pFirst != pEnt)
+	if(!pEnt->m_InList || pEnt->m_pGameWorld != this)
 		return;
 
 	for(CEntityIterator *pEntityIterator = m_pActiveIterator; pEntityIterator; pEntityIterator = pEntityIterator->m_pOuter)
@@ -438,7 +460,7 @@ void CGameWorld::DetachEntityCopy(CEntity *pEnt)
 				pSource = pSource->m_pParent;
 		}
 		if(pSource)
-			pSource->m_DestroyTick = GameTick();
+			pSource->SetDestroyTick(GameTick());
 	}
 	QmCopyLinks::Unlink(*pEnt);
 }
@@ -484,6 +506,44 @@ void CGameWorld::RemoveCharacter(CCharacter *pChar)
 		if(m_Core.m_apCharacters[Id] == &pChar->m_Core)
 			m_Core.m_apCharacters[Id] = nullptr;
 	}
+}
+
+void CGameWorld::RefreshStrongWeakOrder(CCharOrder &Order) const
+{
+	// 玩家按 ID 升序登记，同一强弱编号仍由最后一人覆盖。依次 GiveStrong 的最终前缀
+	// 恰为强弱编号降序，其余玩家（包括被覆盖者）保持原来的相对顺序。
+	std::array<int, MAX_CLIENTS> aByRank;
+	CClientIdSet ReverseRanks;
+	for(const int Id : m_CharacterIds)
+	{
+		const int Rank = m_apCharacters[Id]->GetStrongWeakId();
+		if(Rank < 0 || Rank >= MAX_CLIENTS)
+			continue;
+		const int Reverse = MAX_CLIENTS - 1 - Rank;
+		aByRank[Reverse] = Id;
+		ReverseRanks.insert(Reverse);
+	}
+
+	CClientIdSet Promoted;
+	size_t Count = 0;
+	bool Changed = false;
+	for(const int Reverse : ReverseRanks)
+	{
+		const int Id = aByRank[Reverse];
+		Changed |= Order.m_Ids[Count++] != Id;
+		Promoted.insert(Id);
+	}
+	if(!Changed)
+		return;
+
+	// 从尾部压紧未提升的玩家，写入不会覆盖尚未读到的编号。
+	auto Out = Order.m_Ids.rbegin();
+	for(auto It = Order.m_Ids.rbegin(); It != Order.m_Ids.rend(); ++It)
+		if(!Promoted.contains(*It))
+			*Out++ = *It;
+	auto First = Order.m_Ids.begin();
+	for(const int Reverse : ReverseRanks)
+		*First++ = aByRank[Reverse];
 }
 
 void CGameWorld::ReorderCharacters(const CCharOrder &Order)
@@ -538,19 +598,20 @@ void CGameWorld::ReorderCharacters(const CCharOrder &Order)
 
 void CGameWorld::RemoveEntities()
 {
-	// destroy objects marked for destruction
+	// 标记只统计数量。实际销毁仍按类型和主链顺序进行，保留嵌套迭代时的摘链语义。
 	for(const SEntityList &List : m_aEntities)
 	{
-		if(!List.m_pFirst)
+		if(!List.m_PendingRemoval)
 			continue;
 		CEntityIterator Iterator(this, List.m_pFirst);
 		Iterator.AllowEntityRemoval();
-		while(CEntity *pEnt = Iterator.Next())
+		while(List.m_PendingRemoval)
 		{
-			if(pEnt->m_MarkedForDestroy)
-			{
+			CEntity *pEnt = Iterator.Next();
+			if(!pEnt)
+				break;
+			if(pEnt->m_KeepToken != List.m_KeepToken)
 				pEnt->Destroy();
-			}
 		}
 	}
 }
@@ -837,16 +898,8 @@ void CGameWorld::NetObjBegin(const CTeamsCore &Teams, int LocalClientId)
 	m_Teams = Teams;
 	m_LocalClientId = LocalClientId;
 
-	for(int i = 0; i < NUM_ENTTYPES; i++)
-	{
-		CEntityIterator Iterator(this, m_aEntities[i].m_pFirst);
-		while(CEntity *pEnt = Iterator.Next())
-		{
-			pEnt->m_MarkedForDestroy = true;
-			if(i == ENTTYPE_CHARACTER)
-				((CCharacter *)pEnt)->m_KeepHooked = false;
-		}
-	}
+	for(auto &List : m_aEntities)
+		List.BeginSnapshot();
 	OnModified();
 }
 
@@ -1158,20 +1211,25 @@ bool CGameWorld::NetObjEnd()
 		return false;
 	}
 
-	// keep predicting hooked characters, based on hook position
-	for(const int i : CharacterIds())
-		if(CCharacter *pChar = GetCharacterById(i))
-			if(!pChar->m_MarkedForDestroy)
-				if(CCharacter *pHookedChar = GetCharacterById(pChar->m_Core.HookedPlayer()))
-					if(pHookedChar->m_MarkedForDestroy)
-					{
-						pHookedChar->m_Pos = pHookedChar->m_Core.m_Pos = pChar->m_Core.m_HookPos;
-						pHookedChar->ResetVelocity();
-						mem_zero(&pHookedChar->m_SavedInput, sizeof(pHookedChar->m_SavedInput));
-						pHookedChar->m_SavedInput.m_TargetY = -1;
-						pHookedChar->m_KeepHooked = true;
-						pHookedChar->m_MarkedForDestroy = false;
-					}
+	// 只有缺席的角色才需要用钩子位置续留。非唯一索引还可能指向已摘链的角色。
+	if(m_aEntities[ENTTYPE_CHARACTER].m_PendingRemoval || !m_CharacterIdsUnique)
+	{
+		for(const int Id : CharacterIds())
+		{
+			auto *pChar = GetCharacterById(Id);
+			if(!pChar || pChar->IsMarkedForDestroy())
+				continue;
+			auto *pHookedChar = GetCharacterById(pChar->m_Core.HookedPlayer());
+			if(!pHookedChar || !pHookedChar->IsMarkedForDestroy())
+				continue;
+			pHookedChar->m_Pos = pHookedChar->m_Core.m_Pos = pChar->m_Core.m_HookPos;
+			pHookedChar->ResetVelocity();
+			mem_zero(&pHookedChar->m_SavedInput, sizeof(pHookedChar->m_SavedInput));
+			pHookedChar->m_SavedInput.m_TargetY = -1;
+			// 钩子延续不代表收到了快照，不能像 Keep 一样重置缺失 tick 数。
+			pHookedChar->SetMarkedForDestroy(false);
+		}
+	}
 	RemoveEntities();
 	ResetDoorCollision();
 
@@ -1430,14 +1488,20 @@ bool CGameWorld::TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept
 	{
 		return false;
 	}
-	// 快照轨迹的渲染和销毁标记可能在两次预测间发生变化。只同步仍有来源的实体。
-	for(const SEntityList &List : m_aEntities)
-		for(CEntity *pEnt = List.m_pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
-			if(pEnt->m_pParent)
-			{
-				pEnt->m_LastRenderTick = pEnt->m_pParent->m_LastRenderTick;
-				pEnt->m_DestroyTick = pEnt->m_pParent->m_DestroyTick;
-			}
+	// 失败重试前保留所有改动。只访问发生过写入的类型，按仍有效的双向来源同步，
+	// 本轮新生的同 ID 实体没有父引用，不能继承已回收实体的时间。
+	if(m_ChangedEntityTimes.any())
+	{
+		for(int Type = 0; Type < NUM_ENTTYPES; ++Type)
+		{
+			if(!m_ChangedEntityTimes[Type])
+				continue;
+			for(CEntity *pEnt = m_aEntities[Type].m_pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
+				if(const auto *pSource = pEnt->m_pParent)
+					pEnt->SetRenderTimes(pSource->DestroyTick(), pSource->LastRenderTick());
+		}
+		m_ChangedEntityTimes.reset();
+	}
 	return true;
 }
 
@@ -1878,6 +1942,7 @@ void CGameWorld::Clear()
 
 void CGameWorld::ClearEntities(bool KeepStorage)
 {
+	m_ChangedEntityTimes.reset();
 	m_IndexedTypes.reset();
 	InvalidateCharacterQueries();
 	for(int Type = 0; Type < NUM_ENTTYPES; Type++)
@@ -1895,10 +1960,13 @@ void CGameWorld::ClearEntities(bool KeepStorage)
 			if(Type == ENTTYPE_DOOR)
 				InvalidateDoorOrder();
 			CEntity *pEntity = List.m_pFirst;
+			const bool KeepToken = List.m_KeepToken;
 			List = {};
 			while(pEntity)
 			{
 				CEntity *pNext = pEntity->m_pNextTypeEntity;
+				pEntity->m_InList = false;
+				pEntity->m_KeepToken = pEntity->m_KeepToken == KeepToken;
 				pEntity->m_pPrevTypeEntity = pEntity->m_pNextTypeEntity = nullptr;
 				QmCopyLinks::Unlink(*pEntity);
 				RetireEntity(pEntity, true);

@@ -278,104 +278,111 @@ void CMapImages::CancelImageLoad()
 	m_ImageLoad = {};
 }
 
-void CMapImages::AdvanceImageLoad()
+void CMapImages::AdvanceImageLoad(CMapLoadTask::TClock::time_point Deadline)
 {
 	if(!Graphics()->IsIdle())
 		return;
+	if(Deadline == CMapLoadTask::TClock::time_point::max())
+		Deadline = CMapLoadTask::TClock::now() + QmLoadingFrameBudget(Graphics()->ScreenRefreshRate()).m_Resources;
 	// 地图图片在等待解码时先安排小图集的后台构建。此处不提交实体纹理，仍由原预算控制上传。
 	if(m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING && FinishEntitiesPrewarmDecode() && m_EntityAtlasQueue.CanOverlap())
 		(void)m_EntityAtlasQueue.Prefetch(*Engine(), NeedTuneAtlas());
-	if(m_ImageLoad.Resume())
+	if(m_ImageLoad.Resume(Deadline))
 		m_ImageLoad = {};
+}
+
+void CMapImages::OnStateChange(int NewState, int OldState)
+{
+	// 完成连接后不再持有准备任务。离线仍要回收上一张地图的纹理，实体图集继续跨图保留。
+	if(NewState < IClient::STATE_ONLINE)
+		Unload();
 }
 
 void CMapImages::Unload()
 {
 	CancelImageLoad();
-	// unload all textures
-	for(int i = 0; i < m_Count; i++)
-	{
-		Graphics()->UnloadTexture(&m_aTextures[i]);
-		m_aTextures[i].Invalidate();
-	}
+	if(m_Count > 0)
+		m_Textures.Unload(*Graphics(), m_Count);
 	m_Count = 0;
 }
 
-CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, std::string MapPath)
+static IGraphics::CTextureHandle UploadEmbeddedMapImage(IGraphics &Graphics, IMap &Map, int DataIndex, CImageInfo &Image,
+	int MaxDimension, int Flags, const char *pPath)
 {
-	int Start;
-	pMap->GetType(MAPITEMTYPE_IMAGE, &Start, &m_Count);
-	m_Count = std::clamp<int>(m_Count, 0, MAX_MAPIMAGES);
-
-	int LayersStart, LayersCount;
-	pMap->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersCount);
-	bool ShowWarning = false;
-	unsigned char aTextureUsedByTileOrQuadLayerFlag[MAX_MAPIMAGES] = {0}; // 0: nothing, 1(as flag): tile layer, 2(as flag): quad layer
-	for(int GroupIndex = 0; GroupIndex < pLayers->NumGroups(); GroupIndex++)
+	const auto Unload = [DataIndex](IMap *pSource) { pSource->UnloadData(DataIndex); };
+	const std::unique_ptr<IMap, decltype(Unload)> Guard(&Map, Unload);
+	Image.m_pData = static_cast<uint8_t *>(Map.GetData(DataIndex));
+	const int LoadedSize = Map.GetDataSize(DataIndex);
+	size_t Bytes = 0;
+	if(!Image.m_pData || LoadedSize <= 0 || !Image.DataSize(Bytes) || static_cast<size_t>(LoadedSize) < Bytes)
 	{
-		const CMapItemGroup *pGroup = pLayers->GetGroup(GroupIndex);
-		if(!pGroup)
+		log_error("mapimages", "Failed to load embedded map texture '%s'.", pPath);
+		return {};
+	}
+	COwnedImage Owned;
+	auto &Upload = Owned.Image();
+	int Width = 0;
+	int Height = 0;
+	if(MapImageStream::ResizeDimensions(Image, MaxDimension, Width, Height))
+	{
+		Upload.m_Width = Width;
+		Upload.m_Height = Height;
+		Upload.m_Format = Image.m_Format;
+		Upload.m_pData = ResizeImage(Image.m_pData, static_cast<int>(Image.m_Width), static_cast<int>(Image.m_Height), Width, Height, 4);
+	}
+	else if(static_cast<size_t>(LoadedSize) == Bytes)
+	{
+		// 仅转移没有尾部填充、未被其他图层固定的块。借用方和缩放失败仍可从原像素上传。
+		if(auto *pPixels = static_cast<uint8_t *>(Map.TakeData(DataIndex)))
 		{
-			continue;
-		}
-
-		for(int LayerIndex = 0; LayerIndex < pGroup->m_NumLayers; LayerIndex++)
-		{
-			const CMapItemLayer *pLayer = pLayers->GetLayer(pGroup->m_StartLayer + LayerIndex);
-			if(!pLayer)
-			{
-				continue;
-			}
-
-			if(pLayer->m_Type == LAYERTYPE_TILES)
-			{
-				const CMapItemLayerTilemap *pLayerTilemap = reinterpret_cast<const CMapItemLayerTilemap *>(pLayer);
-				if(pLayerTilemap->m_Image >= 0 && pLayerTilemap->m_Image < m_Count)
-				{
-					aTextureUsedByTileOrQuadLayerFlag[pLayerTilemap->m_Image] |= 1;
-				}
-			}
-			else if(pLayer->m_Type == LAYERTYPE_QUADS)
-			{
-				const auto *pLayerQuads = MapRenderItems::QuadLayer(*pMap, LayersStart + pGroup->m_StartLayer + LayerIndex);
-				if(pLayerQuads == nullptr)
-				{
-					log_error("mapimages", "Ignoring truncated quad layer %d.", pGroup->m_StartLayer + LayerIndex);
-					ShowWarning = true;
-					continue;
-				}
-				if(pLayerQuads->m_Image >= 0 && pLayerQuads->m_Image < m_Count)
-				{
-					aTextureUsedByTileOrQuadLayerFlag[pLayerQuads->m_Image] |= 2;
-				}
-			}
+			Upload = std::move(Image);
+			Upload.m_pData = pPixels;
 		}
 	}
+	return Upload.m_pData ? Graphics.LoadTextureRawMove(Upload, Flags, pPath) : Graphics.LoadTextureRaw(Image, Flags, pPath);
+}
 
-	if(Live)
-		co_await std::suspend_always{};
-
+CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, EImageLoadMode Mode, std::string MapPath, SMapImageUsage Usage)
+{
+	const bool Live = Mode == EImageLoadMode::ASYNC;
+	const bool Demo = Mode == EImageLoadMode::DEMO;
+	if(Usage.m_Count < 0 && !Usage.Collect(*pLayers))
+		co_return;
+	m_Count = Usage.m_Count;
+	bool ShowWarning = Usage.m_ShowWarning;
+	if(!m_Count && !ShowWarning)
+		co_return;
 	const int TextureLoadFlag = Graphics()->TextureLoadFlags();
+	const int TileOnlyFlag = Graphics()->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0;
 	const auto SubmitDecode = [this](const std::shared_ptr<CMapImageDecodeJob> &pJob) {
 		return Engine()->TryAddJob(pJob);
 	};
 
+	CMapImageRequests Requests;
 	CMapImagePrefetch Prefetch;
 	const auto UploadNext = [&] {
-		const auto Slot = Prefetch.PopReady();
+		if(Demo)
+			Prefetch.WaitForDemoSlice(CMapLoadTask::SliceDeadline());
+		const auto Slot = Prefetch.PopReady(CMapLoadTask::SliceExpired() || (Live && !Graphics()->IsIdle()));
 		if(!Slot.m_pJob)
 			return false;
 		auto &Job = *Slot.m_pJob;
 		const bool External = !Job.m_pEmbeddedMap;
-		auto &Texture = m_aTextures[Slot.m_Index];
+		auto &Texture = m_Textures[Slot.m_Index];
 		double SubmitMs = 0.0;
-		if(Job.State() == IJob::STATE_DONE)
+		if(Job.CanPublish())
 		{
 			CPerfTimer Timer(Slot.m_Trace);
 			if(External)
 				Texture = Graphics()->FinishExternalTexture(Job.m_Image, Slot.m_LoadFlags, Job.m_Path.c_str(), Job.m_PngliteIncompatible);
 			else if(Job.m_Image.m_pData)
 				Texture = Graphics()->LoadTextureRawMove(Job.m_Image, Slot.m_LoadFlags, Job.m_Path.c_str());
+			else if(Demo && !Job.m_pEmbeddedMap->IsOpen())
+			{
+				// 回放地图可能只有当前已打开的句柄可读。借用的像素不能留在作业所有的 Image 中。
+				CImageInfo Info = std::move(Job.m_Image);
+				Texture = UploadEmbeddedMapImage(*Graphics(), *pMap, Job.m_MapDataIndex, Info, Job.m_MaxDimension, Slot.m_LoadFlags, Job.m_Path.c_str());
+			}
 			else
 				log_error("mapimages", "Failed to decompress embedded map image %d.", Slot.m_Index);
 			SubmitMs = Timer.ElapsedMs();
@@ -394,17 +401,19 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 	// load new textures
 	for(int i = 0; i < m_Count; i++)
 	{
-		if(aTextureUsedByTileOrQuadLayerFlag[i] == 0)
+		if(Usage.m_aFlags[i] == 0)
 		{
 			// skip loading unused images
 			continue;
 		}
 
-		const int LoadFlag = (((aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0) ? TextureLoadFlag : 0) | (((aTextureUsedByTileOrQuadLayerFlag[i] & 2) != 0) ? 0 : (Graphics()->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0));
+		const bool UsedByTiles = (Usage.m_aFlags[i] & SMapImageUsage::TILE) != 0;
+		const bool UsedByQuads = (Usage.m_aFlags[i] & SMapImageUsage::QUAD) != 0;
+		const int LoadFlag = (UsedByTiles ? TextureLoadFlag : 0) | (UsedByQuads ? 0 : TileOnlyFlag);
 		// 只有 quad 背景可以做等比缩放；tile 图集的 UV 依赖原始像素尺寸。
 		// quad-only 图无调用方配置时也有 4096 上限，避免巨型背景图全尺寸加载。
-		const int MaxTextureDimension = (aTextureUsedByTileOrQuadLayerFlag[i] & 1) != 0 ? 0 : MapImageQuadMaxDimension(m_MaxTextureDimension);
-		const auto ImageItem = MapRenderItems::ReadImage(*pMap, Start + i);
+		const int QuadLimit = UsedByTiles ? 0 : MapImageQuadMaxDimension(m_MaxTextureDimension);
+		const auto ImageItem = MapRenderItems::ReadImage(*pMap, Usage.m_Start + i);
 		if(!ImageItem)
 		{
 			log_error("mapimages", "Failed to load truncated map image %d.", i);
@@ -438,128 +447,106 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 			continue;
 		}
 
-		const bool Trace = Live && QmPerfEnabled();
-		const int FileDataSize = ImageItem->m_External ? 0 : pMap->GetDataSize(ImageItem->m_ImageData);
-		bool Uploaded = false;
-		if(!Prefetch.Prepare(FileDataSize))
-		{
-			while(!UploadNext())
-				co_await std::suspend_always{};
-			Uploaded = true;
-		}
-		SMapImageDecodeStart Decode;
-		using EDecodeStart = SMapImageDecodeStart::EResult;
+		char aPath[IO_MAX_PATH_LENGTH];
 		if(ImageItem->m_External)
-		{
-			char aPath[IO_MAX_PATH_LENGTH];
 			MapImageStream::ExternalPath(aPath, sizeof(aPath), pName, Client()->IsSixup());
-			if(Live)
-			{
-				Decode = TryStartMapImageDecode([&] {
-					auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace, IJob::EPriority::INTERACTIVE);
-					pJob->m_MaxDimension = MaxTextureDimension;
-					return pJob;
-				},
-					SubmitDecode);
-			}
-			else
-				m_aTextures[i] = Graphics()->LoadTexture(aPath, IStorage::TYPE_ALL, LoadFlag);
-		}
 		else
+			str_format(aPath, sizeof(aPath), "embedded: %s", pName);
+		// 同步入口原本直接 LoadTexture，回放搬到后台后也不缩小这类外部图片。
+		const int MaxTextureDimension = !Live && ImageItem->m_External ? 0 : QuadLimit;
+		const int Previous = Requests.Previous(i, *ImageItem, aPath, LoadFlag, MaxTextureDimension);
+		while(Previous >= 0 && Prefetch.Pending(Previous))
 		{
-			CImageInfo ImageInfo;
-			ImageInfo.m_Width = ImageItem->m_Width;
-			ImageInfo.m_Height = ImageItem->m_Height;
-			ImageInfo.m_Format = CImageInfo::FORMAT_RGBA;
-			size_t ImageDataSize = 0;
-			char aTexName[IO_MAX_PATH_LENGTH];
-			str_format(aTexName, sizeof(aTexName), "embedded: %s", pName);
-			if(Live)
+			if(!UploadNext())
 			{
-				if(FileDataSize > 0 && ImageInfo.DataSize(ImageDataSize) && (size_t)FileDataSize >= ImageDataSize)
+				Prefetch.BeginSlice();
+				co_await std::suspend_always{};
+			}
+		}
+		if(m_Textures.Reuse(i, Previous))
+			continue;
+
+		const int FileDataSize = ImageItem->m_External ? 0 : pMap->GetDataSize(ImageItem->m_ImageData);
+		CImageInfo ImageInfo;
+		ImageInfo.m_Width = ImageItem->m_Width;
+		ImageInfo.m_Height = ImageItem->m_Height;
+		ImageInfo.m_Format = CImageInfo::FORMAT_RGBA;
+		size_t ImageDataSize = 0;
+		const bool DemoWorker = Demo && (ImageItem->m_External || (!MapPath.empty() && pMap->CanReadCompressedData(ImageItem->m_ImageData)));
+		if(Live || DemoWorker)
+		{
+			if(!ImageItem->m_External && (FileDataSize <= 0 || !ImageInfo.DataSize(ImageDataSize) || static_cast<size_t>(FileDataSize) < ImageDataSize))
+			{
+				log_error("mapimages", "Failed to load embedded map image %d: invalid pixel data size.", i);
+				ShowWarning = true;
+				continue;
+			}
+			while(!Prefetch.Prepare(FileDataSize))
+			{
+				if(!UploadNext())
 				{
-					Decode = TryStartMapImageDecode([&] {
-						auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aTexName, Trace, IJob::EPriority::INTERACTIVE);
-						pJob->m_MaxDimension = MaxTextureDimension;
-						pJob->m_pEmbeddedMap = Prefetch.NextReader();
-						pJob->m_MapPath = MapPath;
-						pJob->m_MapDataIndex = ImageItem->m_ImageData;
-						pJob->m_Image = std::move(ImageInfo);
-						return pJob;
-					},
-						SubmitDecode);
-				}
-				else
-				{
-					log_error("mapimages", "Failed to load embedded map image %d: invalid pixel data size.", i);
-					ShowWarning = true;
+					Prefetch.BeginSlice();
+					co_await std::suspend_always{};
 				}
 			}
-			else
+			const bool Trace = QmPerfEnabled();
+			const auto Prepare = [&] {
+				auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace, IJob::EPriority::INTERACTIVE, Demo);
+				pJob->m_MaxDimension = MaxTextureDimension;
+				if(!ImageItem->m_External)
+				{
+					pJob->m_pEmbeddedMap = Prefetch.NextReader();
+					pJob->m_MapPath = MapPath;
+					pJob->m_MapDataIndex = ImageItem->m_ImageData;
+					pJob->m_Image.m_Width = ImageInfo.m_Width;
+					pJob->m_Image.m_Height = ImageInfo.m_Height;
+					pJob->m_Image.m_Format = ImageInfo.m_Format;
+				}
+				return pJob;
+			};
+			auto Decode = StartMapImageDecodeOrInline(Prepare, SubmitDecode);
+			if(Decode.m_pJob)
 			{
-				ImageInfo.m_pData = static_cast<uint8_t *>(pMap->GetData(ImageItem->m_ImageData));
-				const int LoadedSize = pMap->GetDataSize(ImageItem->m_ImageData);
-				if(ImageInfo.m_pData && LoadedSize >= 0 && ImageInfo.DataSize(ImageDataSize) && (size_t)LoadedSize >= ImageDataSize)
+				Prefetch.Push({std::move(Decode.m_pJob), i, LoadFlag, FileDataSize, Trace});
+				while(Prefetch.Full() && !UploadNext())
 				{
-					int NewWidth = 0;
-					int NewHeight = 0;
-					if(MapImageStream::ResizeDimensions(ImageInfo, MaxTextureDimension, NewWidth, NewHeight))
-					{
-						// 地图持有原图直到 UnloadData。直接从借用像素缩放，只把新分配的结果交给图形队列。
-						CImageInfo OwnedImage;
-						OwnedImage.m_Width = NewWidth;
-						OwnedImage.m_Height = NewHeight;
-						OwnedImage.m_Format = ImageInfo.m_Format;
-						OwnedImage.m_pData = ResizeImage(ImageInfo.m_pData, (int)ImageInfo.m_Width, (int)ImageInfo.m_Height, NewWidth, NewHeight, 4);
-						if(OwnedImage.m_pData)
-						{
-							m_aTextures[i] = Graphics()->LoadTextureRawMove(OwnedImage, LoadFlag, aTexName);
-							OwnedImage.Free();
-						}
-						else
-							m_aTextures[i] = Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName);
-					}
-					else
-						m_aTextures[i] = Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName);
+					Prefetch.BeginSlice();
+					co_await std::suspend_always{};
 				}
-				else
-				{
-					log_error("mapimages", "Failed to load embedded map image %d.", i);
-					ShowWarning = true;
-				}
-				pMap->UnloadData(ImageItem->m_ImageData);
+				continue;
+			}
+			if(!Demo)
+			{
+				log_error("mapimages", "Failed to prepare map image %d '%s': insufficient resources to start decoding.", i, pName);
+				ShowWarning = true;
+				continue;
 			}
 		}
 
-		if(Decode.m_pJob)
+		// 回放的旧版、已修改或带处理器的图片仍从当前地图读取，不可用另一个文件读取器替代。
+		while(!Prefetch.Empty())
 		{
-			Prefetch.Push({std::move(Decode.m_pJob), i, LoadFlag, FileDataSize, Trace});
-			if(Prefetch.Full())
+			if(!UploadNext())
 			{
-				while(!UploadNext())
-					co_await std::suspend_always{};
-				Uploaded = true;
-			}
-			// 已经提交过一张纹理时再让出；队列首项仍在后台准备下一张。
-			if(Uploaded)
+				Prefetch.BeginSlice();
 				co_await std::suspend_always{};
-			continue;
+			}
 		}
-		if(Decode.m_Result != EDecodeStart::NO_JOB)
-		{
-			const char *pReason = Decode.m_Result == EDecodeStart::REJECTED ? "decode queue unavailable" : "insufficient resources to start decoding";
-			log_error("mapimages", "Failed to prepare map image %d '%s': %s.", i, pName, pReason);
-			ShowWarning = true;
-		}
-		ShowWarning = ShowWarning || m_aTextures[i].IsNullTexture();
-		if(Live || CMapLoadTask::SliceExpired())
+		if(ImageItem->m_External)
+			m_Textures[i] = Graphics()->LoadTexture(aPath, IStorage::TYPE_ALL, LoadFlag);
+		else
+			m_Textures[i] = UploadEmbeddedMapImage(*Graphics(), *pMap, ImageItem->m_ImageData, ImageInfo, MaxTextureDimension, LoadFlag, aPath);
+		ShowWarning |= !m_Textures[i].IsValid() || m_Textures[i].IsNullTexture();
+		if(CMapLoadTask::SliceExpired())
 			co_await std::suspend_always{};
 	}
 	while(!Prefetch.Empty())
 	{
-		while(!UploadNext())
+		if(!UploadNext())
+		{
+			Prefetch.BeginSlice();
 			co_await std::suspend_always{};
-		co_await std::suspend_always{};
+		}
 	}
 	if(ShowWarning)
 	{
@@ -585,18 +572,22 @@ void CMapImages::OnMapLoad()
 	// 实体纹理跨地图保留。OnMapLoad 只卸载地图图片，不能顺带取消启动阶段
 	// 已经开始的实体纹理预热；若此前被配置切换取消，这里按当前游戏信息重新启动。
 	PrewarmEntities();
+	const bool Demo = GameClient()->IsPreparingDemoMap();
 	const bool Live = Client()->State() == IClient::STATE_LOADING;
-	m_ImageLoad = LoadMapImages(pLayers, pMap, Live, Client()->GetCurrentMapPath());
-	if(GameClient()->IsPreparingDemoMap())
-		GameClient()->PrepareDemoMapResources([this](auto Deadline) { return m_ImageLoad.RunUntil(Deadline); });
+	const auto Mode = Demo ? EImageLoadMode::DEMO : Live ? EImageLoadMode::ASYNC : EImageLoadMode::IMMEDIATE;
+	m_ImageLoad = LoadMapImages(pLayers, pMap, Mode, Client()->GetCurrentMapPath());
+	if(Demo)
+		GameClient()->PrepareDemoMapResources([this](auto Deadline) { return m_ImageLoad.Resume(Deadline); });
 	else if(!Live)
 		m_ImageLoad.Finish();
+	if(m_ImageLoad.Done())
+		m_ImageLoad = {};
 }
 
 void CMapImages::LoadBackground(class CLayers *pLayers, class IMap *pMap)
 {
 	Unload();
-	LoadMapImages(pLayers, pMap, false).Finish();
+	LoadMapImages(pLayers, pMap, EImageLoadMode::IMMEDIATE).Finish();
 }
 
 static EMapImageModType GetEntitiesModType(const CGameInfo &GameInfo)

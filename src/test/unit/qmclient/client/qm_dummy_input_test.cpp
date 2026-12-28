@@ -382,9 +382,9 @@ TEST(QmPreInputHistory, ReplaysBothInputPhasesInClientOrderWithLastValuePerOwner
 	for(int Pass = 0; Pass < 2; ++Pass)
 	{
 		std::vector<int> vOwners;
-		pHistory->ForEach(317, [&](const CNetMsg_Sv_PreInput &Input) {
-			vOwners.push_back(Input.m_Owner);
-			if(Input.m_Owner == 64)
+		pHistory->ForEach(317, [&](int Id, const CNetObj_PlayerInput &Input) {
+			vOwners.push_back(Id);
+			if(Id == 64)
 				EXPECT_EQ(Input.m_Fire, 5);
 		});
 		EXPECT_EQ(vOwners, (std::vector<int>{0, 63, 64, MAX_CLIENTS - 1}));
@@ -408,7 +408,7 @@ TEST(QmPreInputHistory, WrapOnlyReplacesTheSendingPlayersSlot)
 	ASSERT_TRUE(pHistory->Store(Msg));
 
 	std::vector<int> vOwners;
-	const auto Record = [&](const CNetMsg_Sv_PreInput &Input) { vOwners.push_back(Input.m_Owner); };
+	const auto Record = [&](int Id, const CNetObj_PlayerInput &) { vOwners.push_back(Id); };
 	pHistory->ForEach(12, Record);
 	EXPECT_EQ(vOwners, (std::vector<int>{1, 3}));
 	vOwners.clear();
@@ -435,12 +435,12 @@ TEST(QmPreInputHistory, PlayerDepartureAndConnectionResetDiscardStaleRecords)
 	for(int Tick : {0, 199})
 	{
 		std::vector<int> vOwners;
-		pHistory->ForEach(Tick, [&](const CNetMsg_Sv_PreInput &Input) { vOwners.push_back(Input.m_Owner); });
+		pHistory->ForEach(Tick, [&](int Id, const CNetObj_PlayerInput &) { vOwners.push_back(Id); });
 		EXPECT_EQ(vOwners, (std::vector<int>{2}));
 	}
 	pHistory->Reset();
 	for(int Tick : {0, 199})
-		pHistory->ForEach(Tick, [](const CNetMsg_Sv_PreInput &) { ADD_FAILURE(); });
+		pHistory->ForEach(Tick, [](int, const CNetObj_PlayerInput &) { ADD_FAILURE(); });
 }
 
 TEST(QmPreInputHistory, InvalidTickOrOwnerCannotPublishAnInput)
@@ -455,6 +455,77 @@ TEST(QmPreInputHistory, InvalidTickOrOwnerCannotPublishAnInput)
 	Msg.m_Owner = 0;
 	Msg.m_IntendedTick = -1;
 	EXPECT_FALSE(pHistory->Store(Msg));
-	pHistory->ForEach(-1, [](const CNetMsg_Sv_PreInput &) { ADD_FAILURE(); });
-	pHistory->ForEach(5, [](const CNetMsg_Sv_PreInput &) { ADD_FAILURE(); });
+	pHistory->ForEach(-1, [](int, const CNetObj_PlayerInput &) { ADD_FAILURE(); });
+	pHistory->ForEach(5, [](int, const CNetObj_PlayerInput &) { ADD_FAILURE(); });
+}
+
+TEST(QmPreInputHistory, BothPhasesReadAllSimulationFieldsAndZeroPlayerFlags)
+{
+	auto pHistory = std::make_unique<CQmPreInputHistory>();
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_Owner = 71;
+	Msg.m_IntendedTick = 210;
+	Msg.m_Direction = -1;
+	Msg.m_TargetX = -218;
+	Msg.m_TargetY = 13;
+	Msg.m_Jump = 1;
+	Msg.m_Fire = 31;
+	Msg.m_Hook = 1;
+	Msg.m_WantedWeapon = 3;
+	Msg.m_NextWeapon = 4;
+	Msg.m_PrevWeapon = 5;
+	ASSERT_TRUE(pHistory->Store(Msg));
+	Msg = {};
+
+	int Calls = 0;
+	for(int Phase = 0; Phase < 2; ++Phase)
+		pHistory->ForEach(210, [&](int Id, const CNetObj_PlayerInput &Input) {
+			EXPECT_EQ(Id, 71);
+			EXPECT_EQ(Input.m_Direction, -1);
+			EXPECT_EQ(Input.m_TargetX, -218);
+			EXPECT_EQ(Input.m_TargetY, 13);
+			EXPECT_EQ(Input.m_Jump, 1);
+			EXPECT_EQ(Input.m_Fire, 31);
+			EXPECT_EQ(Input.m_Hook, 1);
+			EXPECT_EQ(Input.m_PlayerFlags, 0);
+			EXPECT_EQ(Input.m_WantedWeapon, 3);
+			EXPECT_EQ(Input.m_NextWeapon, 4);
+			EXPECT_EQ(Input.m_PrevWeapon, 5);
+			++Calls;
+		});
+	EXPECT_EQ(Calls, 2);
+}
+
+TEST(QmPreInputHistory, LateOverwriteRemovesOnlyItsOwnerFromTheNewestTick)
+{
+	auto pHistory = std::make_unique<CQmPreInputHistory>();
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_IntendedTick = 402;
+	for(int Id : {1, 64, 65})
+	{
+		Msg.m_Owner = Id;
+		ASSERT_TRUE(pHistory->Store(Msg));
+	}
+
+	int ReplacedTick = -1;
+	Msg.m_Owner = 64;
+	Msg.m_IntendedTick = 2;
+	ASSERT_TRUE(pHistory->Store(Msg, &ReplacedTick));
+	EXPECT_EQ(ReplacedTick, 402);
+	std::vector<int> vOwners;
+	const auto Record = [&](int Id, const CNetObj_PlayerInput &) { vOwners.push_back(Id); };
+	pHistory->ForEach(402, Record);
+	EXPECT_EQ(vOwners, (std::vector<int>{1, 65}));
+	vOwners.clear();
+	pHistory->ForEach(202, Record);
+	EXPECT_TRUE(vOwners.empty());
+	pHistory->ForEach(2, Record);
+	EXPECT_EQ(vOwners, (std::vector<int>{64}));
+
+	Msg.m_IntendedTick = 402;
+	ASSERT_TRUE(pHistory->Store(Msg, &ReplacedTick));
+	EXPECT_EQ(ReplacedTick, 2);
+	vOwners.clear();
+	pHistory->ForEach(402, Record);
+	EXPECT_EQ(vOwners, (std::vector<int>{1, 64, 65}));
 }

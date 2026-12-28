@@ -263,7 +263,7 @@ TEST(PredictionWorldCopyFailure, EqualSizeReplacementReusesStorageAndDetachesOld
 	EXPECT_EQ(static_cast<const void *>(pCurrent), pStorage);
 	EXPECT_EQ(pChild->m_pParent, nullptr);
 	EXPECT_EQ(pFirst->m_pChild, nullptr);
-	EXPECT_EQ(pFirst->m_DestroyTick, -1);
+	EXPECT_EQ(pFirst->DestroyTick(), -1);
 	EXPECT_EQ(pSecond->m_pChild, pCurrent);
 	EXPECT_EQ(pCurrent->m_pParent, pSecond);
 	EXPECT_EQ(Destination.GetEntity(1, CGameWorld::ENTTYPE_PICKUP), nullptr);
@@ -311,7 +311,7 @@ TEST(PredictionWorldCopyFailure, DestroyedSlotsAreReusableAfterParentAndChildLin
 	Destination.m_GameTick = 123;
 	pPickup->Destroy();
 	pCharacter->Destroy();
-	EXPECT_EQ(pOriginal->m_DestroyTick, 123);
+	EXPECT_EQ(pOriginal->DestroyTick(), 123);
 	EXPECT_EQ(pOriginal->m_pChild, nullptr);
 	EXPECT_EQ(Destination.GetCharacterById(9), nullptr);
 	EXPECT_EQ(Destination.m_Core.m_apCharacters[9], nullptr);
@@ -333,6 +333,29 @@ TEST(PredictionWorldCopyFailure, DestroyedSlotsAreReusableAfterParentAndChildLin
 	EXPECT_EQ(pOriginal->m_pChild, Destination.GetEntity(3, CGameWorld::ENTTYPE_PICKUP));
 }
 
+TEST(PredictionWorldCopyFailure, FailedEventSyncLeavesRenderTimesPendingForRetry)
+{
+	CPredictionTestWorld Snapshot, Regular;
+	auto *pSource = AddPickup(Snapshot, 8);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	auto *pCopy = Regular.GetEntity(8, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pCopy, nullptr);
+	pSource->SetLastRenderTick(97);
+	Regular.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, Regular.GameTick());
+	Regular.m_PredictedEvents.back().m_Handled = true;
+	bool Result, Failed;
+	{
+		CPredictionAllocationFailure Failure;
+		Result = Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED);
+		Failed = Failure.Triggered();
+	}
+	ASSERT_TRUE(Failed);
+	EXPECT_FALSE(Result);
+	EXPECT_EQ(pCopy->LastRenderTick(), -1);
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	EXPECT_EQ(pCopy->LastRenderTick(), 97);
+}
+
 TEST(PredictionWorldCopyFailure, MissingTypeCannotConsumeSpareSnapshotSlotsAndClearReleasesThem)
 {
 	CPredictionTestWorld World, ActorSource, PickupSource;
@@ -348,7 +371,7 @@ TEST(PredictionWorldCopyFailure, MissingTypeCannotConsumeSpareSnapshotSlotsAndCl
 	auto *pPrevious = World.GetEntity(11, CGameWorld::ENTTYPE_PICKUP);
 	ASSERT_NE(pPrevious, nullptr);
 	const void *pStorage = pPrevious;
-	pPrevious->m_LastRenderTick = 333;
+	pPrevious->SetLastRenderTick(333);
 	World.NetObjBegin(CTeamsCore{}, 0);
 	ASSERT_TRUE(World.NetObjEnd());
 	EXPECT_EQ(World.GetEntity(11, CGameWorld::ENTTYPE_PICKUP), nullptr);
@@ -365,7 +388,7 @@ TEST(PredictionWorldCopyFailure, MissingTypeCannotConsumeSpareSnapshotSlotsAndCl
 	auto *pCurrent = World.GetEntity(12, CGameWorld::ENTTYPE_PICKUP);
 	ASSERT_NE(pCurrent, nullptr);
 	EXPECT_EQ(static_cast<const void *>(pCurrent), pStorage);
-	EXPECT_EQ(pCurrent->m_LastRenderTick, -1);
+	EXPECT_EQ(pCurrent->LastRenderTick(), -1);
 	pCurrent->Destroy();
 	World.Clear();
 	EXPECT_FALSE(FailCopy(World, PickupSource, 0));

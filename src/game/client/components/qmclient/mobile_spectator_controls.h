@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_MOBILE_SPECTATOR_CONTROLS_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_MOBILE_SPECTATOR_CONTROLS_H
 
+#include "mobile_vote_bar.h"
+
 #include <base/detect.h>
 #include <base/vmath.h>
 
@@ -138,6 +140,38 @@ namespace qm_mobile_spectator
 		Result.m_Island = {(Screen.x - IslandWidth) * 0.5f, Screen.y - 46.0f, IslandWidth, 32.0f};
 		return Result;
 	}
+
+	// 命中和绘制共用同一套几何。屏幕比例、回放按钮和取景方式都在调用时检查。
+	class CLayoutCache
+	{
+		vec2 m_Screen{};
+		bool m_Demo = false;
+		std::optional<SLayout> m_Controls;
+		vec2 m_VoteScreen{};
+		std::optional<SQmMobileVoteBarLayout> m_Vote;
+
+	public:
+		const SLayout &Controls(vec2 Screen, bool Demo = true, bool JoystickActive = true)
+		{
+			if(!m_Controls || Screen != m_Screen || Demo != m_Demo || JoystickActive != m_Controls->m_JoystickActive)
+			{
+				m_Controls = Layout(Screen, Demo, JoystickActive);
+				m_Screen = Screen;
+				m_Demo = Demo;
+			}
+			return *m_Controls;
+		}
+
+		const SQmMobileVoteBarLayout &VoteBar(vec2 Screen)
+		{
+			if(!m_Vote || Screen != m_VoteScreen)
+			{
+				m_Vote = QmMobileVoteBarLayout(Screen);
+				m_VoteScreen = Screen;
+			}
+			return *m_Vote;
+		}
+	};
 
 	inline bool InsideControl(const SLayout &Layout, vec2 Position)
 	{

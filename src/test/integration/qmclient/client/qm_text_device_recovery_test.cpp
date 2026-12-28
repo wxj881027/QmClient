@@ -112,19 +112,20 @@ namespace
 			}
 			return true;
 		}
-		bool UpdateTextTexture(CTextureHandle Handle, int X, int Y, size_t Width, size_t Height, uint8_t *pData, bool Moved) override
+		bool UpdateTextTexture(CTextureHandle Handle, CTextTextureUpload Upload) override
 		{
-			std::unique_ptr<uint8_t, decltype(&free)> pOwner(Moved ? pData : nullptr, free);
 			RequireCurrent(Handle);
 			++m_TextureUpdates;
 			if(m_CaptureUpdates)
-				m_vUpdates.push_back({Handle, X, Y, Width, Height, std::vector<uint8_t>(pData, pData + Width * Height)});
+				Upload.View().Visit([&](const auto &Region, const uint8_t *pData) {
+					m_vUpdates.push_back({Handle, Region.m_X, Region.m_Y, static_cast<size_t>(Region.m_Width), static_cast<size_t>(Region.m_Height), std::vector<uint8_t>(pData, pData + Region.Size())});
+					return true;
+				});
 			if(m_ThrowUpdates)
 				throw std::bad_alloc();
 			if(m_RejectUpdates || Handle.Id() == m_RejectUpdateId)
 				return false;
-			pOwner.release();
-			return CIconBenchmarkGraphics::UpdateTextTexture(Handle, X, Y, Width, Height, pData, Moved);
+			return CIconBenchmarkGraphics::UpdateTextTexture(Handle, std::move(Upload));
 		}
 		void RenderText(int Container, int Quads, int Size, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &Color, const ColorRGBA &OutlineColor) override
 		{

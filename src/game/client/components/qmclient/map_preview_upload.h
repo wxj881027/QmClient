@@ -52,8 +52,8 @@ public:
 	}
 
 	// 初始任务完成才可使用地图。后续工作独占地图读取器，直到全部交接完成。
-	template<typename TSubmit, typename TUpload>
-	EResult Advance(const std::shared_ptr<CQmBrowserMapPreviewLoadJob> &pSource, IJob::EPriority Priority, TSubmit &&Submit, TUpload &&Upload)
+	template<typename TSubmit, typename TUpload, typename TReuse>
+	EResult Advance(const std::shared_ptr<CQmBrowserMapPreviewLoadJob> &pSource, IJob::EPriority Priority, TSubmit &&Submit, TUpload &&Upload, TReuse &&Reuse)
 	{
 		if(!pSource->Finished())
 			return EResult::PENDING;
@@ -87,8 +87,14 @@ public:
 				m_pNext = std::move(pNext);
 			}
 
-			auto &Image = pSource->m_vImages[m_Index];
-			if(Image.m_pData)
+			// 顺序消费保证原槽已经提交成功。别名不占上传预算，重试原图时也不会提前发布。
+			const int Source = pSource->m_aSource[m_Index];
+			if(Source >= 0 && Source != m_Index)
+			{
+				if(!Reuse(m_Index, Source))
+					return EResult::DISCARDED;
+			}
+			else if(auto &Image = pSource->m_vImages[m_Index]; Image.m_pData)
 			{
 				// 能合并的小图一次交接，超预算的大图允许单独前进，避免饥饿。
 				size_t Bytes = 0;
@@ -97,7 +103,7 @@ public:
 				constexpr size_t MaxBytes = 8 * 1024 * 1024;
 				if(Uploaded && (Uploaded >= MaxBytes || Bytes > MaxBytes - Uploaded || time_get_nanoseconds() >= Deadline))
 					return EResult::PENDING;
-				const auto Result = Upload(m_Index, Image, pSource->m_vUsage[m_Index]);
+				const auto Result = Upload(m_Index, Image, pSource->m_Usage.m_aFlags[m_Index]);
 				if(Result == EQmMapPreviewUpload::RETRY)
 					return EResult::PENDING;
 				if(Result == EQmMapPreviewUpload::DISCARDED)

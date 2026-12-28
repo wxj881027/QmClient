@@ -2,6 +2,7 @@
 
 #include <base/hash.h>
 #include <base/log.h>
+#include <base/mem.h>
 #include <base/system.h>
 
 #include <engine/gfx/image_loader.h>
@@ -10,7 +11,105 @@
 #include <game/client/components/skins.h>
 
 #include <cstdlib>
+#include <new>
 #include <utility>
+
+size_t CQmPreparedSkinTextures::FindSource(size_t Slot, const CImageInfo &Source, const CDataSprite &Sprite) const
+{
+	size_t X, Y, Width, Height, Size;
+	if(!Source.m_pData || !Sprite.m_pSet || !Source.DataSize(Size) ||
+		!ResolveSpritePixelRect(Source.m_Width, Source.m_Height, Sprite.m_pSet->m_Gridx, Sprite.m_pSet->m_Gridy,
+			Sprite.m_X, Sprite.m_Y, Sprite.m_W, Sprite.m_H, X, Y, Width, Height))
+		return Slot;
+
+	const size_t PixelSize = Source.PixelSize();
+	const size_t Pitch = Source.m_Width * PixelSize;
+	const size_t RowBytes = Width * PixelSize;
+	const uint8_t *pStart = Source.m_pData + Y * Pitch + X * PixelSize;
+	for(size_t Candidate = 0; Candidate < Slot; ++Candidate)
+	{
+		const auto &Image = m_aImages[Candidate];
+		if(!Image.m_pData || Image.m_Width != Width || Image.m_Height != Height || Image.m_Format != Source.m_Format)
+			continue;
+		// 先看中心像素排除常见的不同颜色，再比较所有字节，透明像素的 RGB 也参与判等。
+		const size_t CenterX = Width / 2 * PixelSize;
+		if(mem_comp(pStart + Height / 2 * Pitch + CenterX, Image.m_pData + Height / 2 * RowBytes + CenterX, PixelSize))
+			continue;
+		size_t Row = 0;
+		while(Row < Height && mem_comp(pStart + Row * Pitch, Image.m_pData + Row * RowBytes, RowBytes) == 0)
+			++Row;
+		if(Row == Height)
+			return Candidate;
+	}
+	return Slot;
+}
+
+bool CQmPreparedSkinTextures::PrepareVariant(size_t Variant, const CImageInfo &Source, const CDataSprite *pSprites, const IJob *pJob)
+{
+	if(Variant >= 2 || !pSprites)
+		return false;
+	const size_t First = Variant * CSkin::SPRITES_PER_VARIANT;
+	bool Complete = true;
+	for(size_t Index = 0; Index < CSkin::SPRITES_PER_VARIANT; ++Index)
+	{
+		if(pJob && pJob->State() == IJob::STATE_ABORTED)
+			return false;
+		const size_t Slot = First + Index;
+		const auto &Sprite = pSprites[SpriteId(Index)];
+		const size_t Owner = FindSource(Slot, Source, Sprite);
+		if(Owner != Slot || ExtractSpriteImage(Source, &Sprite, m_aImages[Slot]))
+			m_aSources[Slot] = static_cast<uint8_t>(Owner + 1);
+		else
+			Complete = false;
+	}
+	return Complete;
+}
+
+int CQmPreparedSkinTextures::UploadCount(size_t First) const
+{
+	int Count = 0;
+	for(size_t Slot = First; Slot < CSkin::NUM_TEXTURE_SLOTS; ++Slot)
+		Count += SourceSlot(Slot) == Slot;
+	return Count;
+}
+
+bool CQmPreparedSkinTextures::UploadNext(IGraphics &Graphics, CSkin &Skin, size_t &Slot, const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites, size_t *pPreparedBytes)
+{
+	if(Slot >= CSkin::NUM_TEXTURE_SLOTS || SourceSlot(Slot) != Slot || !pSprites || Skin.TextureSlot(Slot).IsValid())
+		return false;
+	const auto &Sprite = pSprites[SpriteId(Slot % CSkin::SPRITES_PER_VARIANT)];
+	const CImageInfo &Source = Slot < CSkin::SPRITES_PER_VARIANT ? Original : Colorable;
+	const bool Prepared = m_aSources[Slot] != 0;
+	const size_t Bytes = pPreparedBytes && Prepared ? m_aImages[Slot].DataSize() : 0;
+	IGraphics::CTextureHandle Texture;
+	try
+	{
+		if(Prepared)
+			Texture = Graphics.LoadTextureRawMove(m_aImages[Slot], 0, Sprite.m_pName);
+		else
+			Texture = Graphics.LoadSpriteTexture(Source, std::nullopt, &Sprite);
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+	if(!Texture.IsValid() || Texture.IsNullTexture())
+		return false;
+	Skin.TextureSlot(Slot) = Texture;
+	++Slot;
+	if(pPreparedBytes)
+		*pPreparedBytes = Bytes;
+	while(Slot < CSkin::NUM_TEXTURE_SLOTS && SourceSlot(Slot) != Slot)
+	{
+		const auto Owner = Skin.TextureSlot(SourceSlot(Slot));
+		if(!Owner.IsValid() || Owner.IsNullTexture() || Skin.TextureSlot(Slot).IsValid())
+			return false;
+		Skin.TextureSlot(Slot) = Owner;
+		Skin.m_TextureAliases |= 1u << Slot;
+		++Slot;
+	}
+	return true;
+}
 
 bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const IJob *pJob)
 {
@@ -153,8 +252,24 @@ bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const I
 
 	if(Cancelled())
 		return false;
-	Data.m_PreparedVisuals.m_pColorableAvatar = QmPrepareSkinChatAvatar(Data.m_InfoGrayscale, g_pData->m_aSprites);
-	if(pPrepared->PrepareVariant(1, Data.m_InfoGrayscale, g_pData->m_aSprites, pJob))
+	const bool CompleteColorable = pPrepared->PrepareVariant(1, Data.m_InfoGrayscale, g_pData->m_aSprites, pJob);
+	if(Cancelled())
+		return false;
+	// 聊天头像只读取身体、脚及其轮廓和普通眼睛。五个部件同源时共用不可变的离线副本。
+	bool SameAvatar = true;
+	for(const size_t Index : QM_SKIN_AVATAR_SPRITES)
+	{
+		if(!pPrepared->VariantsShare(Index))
+		{
+			SameAvatar = false;
+			break;
+		}
+	}
+	if(SameAvatar)
+		Data.m_PreparedVisuals.m_pColorableAvatar = Data.m_PreparedVisuals.m_pOriginalAvatar;
+	else
+		Data.m_PreparedVisuals.m_pColorableAvatar = QmPrepareSkinChatAvatar(Data.m_InfoGrayscale, g_pData->m_aSprites);
+	if(CompleteColorable)
 		Data.m_InfoGrayscale.Free();
 	if(Cancelled())
 		return false;
@@ -162,6 +277,11 @@ bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const I
 	Data.m_pPreparedTextures = std::move(pPrepared);
 
 	return true;
+}
+
+bool SQmSkinSourceData::UploadNext(IGraphics &Graphics, CSkin &Skin, size_t *pPreparedBytes)
+{
+	return m_pPreparedTextures && m_pPreparedTextures->UploadNext(Graphics, Skin, m_UploadSlot, m_Info, m_InfoGrayscale, g_pData->m_aSprites, pPreparedBytes);
 }
 
 void SQmSkinSourceData::ReadLastModified(IStorage *pStorage, const char *pPath, int StorageType)

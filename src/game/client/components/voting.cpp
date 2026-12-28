@@ -170,6 +170,35 @@ int CVoting::SecondsLeft() const
 	return (m_Closetime - time()) / time_freq();
 }
 
+const CQmVoteHudLabels &CVoting::HudLabels(CQmVoteHudLabels::ESource Source)
+{
+	auto &Labels = m_HudLabels;
+	const int Seconds = Source == CQmVoteHudLabels::ESource::PREVIEW ? 24 : std::max(0, SecondsLeft());
+	const uint64_t Language = g_Localization.Revision();
+	if(Labels.m_Seconds != Seconds || Labels.m_Language != Language)
+	{
+		str_format(Labels.m_aTime, sizeof(Labels.m_aTime), Localize("%ds left"), Seconds);
+		Labels.m_Seconds = Seconds;
+	}
+	if(Labels.ReadVote(*GameClient(), Source, VoteDescription(), VoteReason()) || Labels.m_Language != Language)
+		str_format(Labels.m_aReasonLine, sizeof(Labels.m_aReasonLine), "%s %s", Localize("Reason:"), Labels.m_aReason);
+	Labels.m_Language = Language;
+	// GetKey 按修饰键和按键顺序扫描，未绑定也是有效结果。手机触控没有快捷键提示。
+	if(Source != CQmVoteHudLabels::ESource::MOBILE && (Labels.ReadKeys(GameClient()->m_Binds) || Labels.m_ButtonLanguage != Language))
+	{
+		for(int Index = 0; Index < 2; ++Index)
+		{
+			const char *pLabel = Index == 0 ? Localize("Vote yes") : Localize("Vote no");
+			if(Labels.m_aaKeys[Index][0] != '\0')
+				str_format(Labels.m_aaActions[Index], sizeof(Labels.m_aaActions[Index]), "%s - %s", Labels.m_aaKeys[Index], pLabel);
+			else
+				str_copy(Labels.m_aaActions[Index], pLabel);
+		}
+		Labels.m_ButtonLanguage = Language;
+	}
+	return Labels;
+}
+
 CVoting::CVoting()
 {
 	ClearOptions();
@@ -385,6 +414,8 @@ CQmVoteOptionBatch::EStatus CVoting::OptionBatchStatus() const
 
 void CVoting::OnReset()
 {
+	// 每条 SV_VOTESET 都先重置，选项刷新和票数变化不需要重建描述。
+	m_HudLabels.ResetVote();
 	m_Opentime = m_Closetime = 0;
 	m_aDescription[0] = '\0';
 	m_aReason[0] = '\0';
@@ -548,23 +579,13 @@ void CVoting::Render()
 		g_Config.m_ClShowVotesAfterVoting != 0, HudEditorPreview, g_Config.m_QmMiniVoteHud > 0);
 	if(Mode == EVoteHudMode::NONE)
 		return;
-	int Seconds = SecondsLeft();
-	if(Seconds < 0)
+	if(!HudEditorPreview && SecondsLeft() < 0)
 	{
-		if(HudEditorPreview)
-		{
-			Seconds = 24;
-		}
-		else
-		{
-			OnReset();
-			return;
-		}
+		OnReset();
+		return;
 	}
 
 	const bool PreviewVote = HudEditorPreview && !IsVoting();
-	if(PreviewVote)
-		Seconds = 24;
 
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
@@ -604,36 +625,18 @@ void CVoting::RenderVoteHudPanel(const SQmVoteHudLayout &Layout, bool Interactiv
 	// 投票面板不再持有自己的玻璃色，三种位置因此不会出现三种底色。
 	Layout.m_Panel.Draw(VoteHudSurface(Alpha), Corners, Token::RADIUS * Layout.m_Scale);
 
-	int Seconds = PreviewVote ? 24 : SecondsLeft();
-	if(Seconds < 0)
-		Seconds = 0;
-	char aBuf[256];
-	str_format(aBuf, sizeof(aBuf), Localize("%ds left"), Seconds);
+	const auto &Labels = HudLabels(PreviewVote ? CQmVoteHudLabels::ESource::PREVIEW : CQmVoteHudLabels::ESource::SERVER);
 	const float FontSize = Token::TITLE_FONT_SIZE * Layout.m_Scale;
-	Ui()->DoLabel(&Layout.m_Time, aBuf, FontSize, TEXTALIGN_MR);
-
-	char aDescription[VOTE_DESC_LENGTH];
-	char aReason[VOTE_REASON_LENGTH];
-	if(PreviewVote)
-	{
-		str_copy(aDescription, "funvote", sizeof(aDescription));
-		str_copy(aReason, "No reason given", sizeof(aReason));
-	}
-	else
-	{
-		GameClient()->FormatStreamerVoteText(VoteDescription(), aDescription, sizeof(aDescription));
-		GameClient()->FormatStreamerVoteText(VoteReason(), aReason, sizeof(aReason));
-	}
+	Ui()->DoLabel(&Layout.m_Time, Labels.m_aTime, FontSize, TEXTALIGN_MR);
 
 	SLabelProperties Props;
 	Props.m_DisallowNewline = true;
 	Props.m_EllipsisAtEnd = true;
 	Props.m_MaxWidth = Layout.m_Description.w;
-	Ui()->DoLabel(&Layout.m_Description, aDescription, FontSize, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&Layout.m_Description, Labels.m_aDescription, FontSize, TEXTALIGN_ML, Props);
 
-	str_format(aBuf, sizeof(aBuf), "%s %s", Localize("Reason:"), aReason);
 	Props.m_MaxWidth = Layout.m_Reason.w;
-	Ui()->DoLabel(&Layout.m_Reason, aBuf, Token::REASON_FONT_SIZE * Layout.m_Scale, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&Layout.m_Reason, Labels.m_aReasonLine, Token::REASON_FONT_SIZE * Layout.m_Scale, TEXTALIGN_ML, Props);
 	RenderBars(Layout.m_Bars, Alpha);
 
 	for(int Index = 0; Index < 2; ++Index)
@@ -650,18 +653,11 @@ void CVoting::RenderVoteHudPanel(const SQmVoteHudLayout &Layout, bool Interactiv
 		Options.m_Color = (Selected ? ChoiceColor.WithAlpha(0.25f) : ResolveConfiguredControlSurface()).WithMultipliedAlpha(Alpha);
 		ui_widget::DrawButtonSurface(ui_widget::ControlContext(Ui()), pButtonId, Button, Options);
 
-		char aKey[64];
-		GameClient()->m_Binds.GetKey(Choice == 1 ? "vote yes" : "vote no", aKey, sizeof(aKey));
-		const char *pLabel = Choice == 1 ? Localize("Vote yes") : Localize("Vote no");
-		if(aKey[0] != '\0')
-			str_format(aBuf, sizeof(aBuf), "%s - %s", aKey, pLabel);
-		else
-			str_copy(aBuf, pLabel, sizeof(aBuf));
 		TextRender()->TextColor(Selected ? ChoiceColor.WithMultipliedAlpha(Alpha) : TextColor);
 		CUIRect Label;
 		Button.Margin(Token::BUTTON_TEXT_INSET * Layout.m_Scale, &Label);
 		Props.m_MaxWidth = Label.w;
-		Ui()->DoLabel(&Label, aBuf, FontSize, TEXTALIGN_MC, Props);
+		Ui()->DoLabel(&Label, Labels.m_aaActions[Index], FontSize, TEXTALIGN_MC, Props);
 		if(Enabled && Ui()->DoButtonLogic(pButtonId, 0, &Button, BUTTONFLAG_LEFT))
 			Vote(Choice);
 	}
@@ -684,35 +680,18 @@ void CVoting::RenderMiniVoteHudPanel(const SQmMiniVoteHudLayout &Layout, float A
 
 	Layout.m_Panel.Draw(VoteHudSurface(Alpha), Corners, Token::MINI_RADIUS);
 
-	int Seconds = PreviewVote ? 24 : SecondsLeft();
-	if(Seconds < 0)
-		Seconds = 0;
-
-	char aDescription[VOTE_DESC_LENGTH];
-	char aReason[VOTE_REASON_LENGTH];
-	if(PreviewVote)
-	{
-		str_copy(aDescription, "funvote", sizeof(aDescription));
-		str_copy(aReason, "No reason given", sizeof(aReason));
-	}
-	else
-	{
-		GameClient()->FormatStreamerVoteText(VoteDescription(), aDescription, sizeof(aDescription));
-		GameClient()->FormatStreamerVoteText(VoteReason(), aReason, sizeof(aReason));
-	}
+	const auto &Labels = HudLabels(PreviewVote ? CQmVoteHudLabels::ESource::PREVIEW : CQmVoteHudLabels::ESource::SERVER);
 
 	SLabelProperties Props;
 	Props.m_DisallowNewline = true;
 	Props.m_EllipsisAtEnd = true;
 	Props.m_MaxWidth = Layout.m_Description.w;
-	Ui()->DoLabel(&Layout.m_Description, aDescription, Token::MINI_DESCRIPTION_FONT_SIZE, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&Layout.m_Description, Labels.m_aDescription, Token::MINI_DESCRIPTION_FONT_SIZE, TEXTALIGN_ML, Props);
 
 	Props.m_MaxWidth = Layout.m_Reason.w;
-	Ui()->DoLabel(&Layout.m_Reason, aReason, Token::MINI_REASON_FONT_SIZE, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&Layout.m_Reason, Labels.m_aReason, Token::MINI_REASON_FONT_SIZE, TEXTALIGN_ML, Props);
 
-	char aBuf[256];
-	str_format(aBuf, sizeof(aBuf), Localize("%ds left"), Seconds);
-	Ui()->DoLabel(&Layout.m_Time, aBuf, Token::MINI_TIME_FONT_SIZE, TEXTALIGN_ML);
+	Ui()->DoLabel(&Layout.m_Time, Labels.m_aTime, Token::MINI_TIME_FONT_SIZE, TEXTALIGN_ML);
 
 	float Progress = 0.5f;
 	if(!PreviewVote && m_Closetime > m_Opentime)
@@ -721,14 +700,11 @@ void CVoting::RenderMiniVoteHudPanel(const SQmMiniVoteHudLayout &Layout, float A
 
 	RenderBars(Layout.m_Bars, Alpha);
 
-	char aKey[64];
-	GameClient()->m_Binds.GetKey("vote yes", aKey, sizeof(aKey));
 	TextRender()->TextColor(TakenChoice() == 1 ? ui_token::color::SUCCESS.WithMultipliedAlpha(Alpha) : TextColor);
-	Ui()->DoLabel(&Layout.m_Yes, aKey[0] == '\0' ? Localize("Agree") : aKey, Token::MINI_ACTION_FONT_SIZE, TEXTALIGN_ML);
+	Ui()->DoLabel(&Layout.m_Yes, Labels.m_aaKeys[0][0] == '\0' ? Localize("Agree") : Labels.m_aaKeys[0], Token::MINI_ACTION_FONT_SIZE, TEXTALIGN_ML);
 
-	GameClient()->m_Binds.GetKey("vote no", aKey, sizeof(aKey));
 	TextRender()->TextColor(TakenChoice() == -1 ? ui_token::color::DANGER.WithMultipliedAlpha(Alpha) : TextColor);
-	Ui()->DoLabel(&Layout.m_No, aKey[0] == '\0' ? Localize("Disagree") : aKey, Token::MINI_ACTION_FONT_SIZE, TEXTALIGN_MR);
+	Ui()->DoLabel(&Layout.m_No, Labels.m_aaKeys[1][0] == '\0' ? Localize("Disagree") : Labels.m_aaKeys[1], Token::MINI_ACTION_FONT_SIZE, TEXTALIGN_MR);
 
 	TextRender()->TextColor(PreviousTextColor);
 	TextRender()->TextOutlineColor(PreviousOutlineColor);

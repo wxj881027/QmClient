@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <new>
 #include <string>
 #include <utility>
 
@@ -26,6 +27,7 @@
 #include <engine/client/backend/material_indices.h>
 #include <engine/client/backend/opengl/opengl_sl.h>
 #include <engine/client/backend/opengl/opengl_sl_program.h>
+#include <engine/client/quad_container_render.h>
 #ifndef BACKEND_NO_SDL
 #include <engine/client/backend_sdl.h>
 #endif
@@ -543,18 +545,9 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		return FailOpenGLInit(pCommand, "Could not create the OpenGL quad index buffer.");
 	glBindBuffer(BUFFER_INIT_INDEX_TARGET, m_QuadDrawIndexBufferId);
 
-	unsigned int aIndices[CCommandBuffer::MAX_VERTICES / 4 * 6];
-	int Primq = 0;
-	for(int i = 0; i < CCommandBuffer::MAX_VERTICES / 4 * 6; i += 6)
-	{
-		aIndices[i] = Primq;
-		aIndices[i + 1] = Primq + 1;
-		aIndices[i + 2] = Primq + 2;
-		aIndices[i + 3] = Primq;
-		aIndices[i + 4] = Primq + 2;
-		aIndices[i + 5] = Primq + 3;
-		Primq += 4;
-	}
+	uint32_t aIndices[CCommandBuffer::MAX_VERTICES / 4 * 6];
+	if(!FillGraphicsQuadIndices(aIndices))
+		return FailOpenGLInit(pCommand, "Invalid initial OpenGL quad index count.");
 	glBufferData(BUFFER_INIT_INDEX_TARGET, sizeof(aIndices), aIndices, GL_STATIC_DRAW);
 	GLint InitialIndexBytes = 0;
 	glGetBufferParameteriv(BUFFER_INIT_INDEX_TARGET, GL_BUFFER_SIZE, &InitialIndexBytes);
@@ -693,9 +686,9 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	m_vBufferContainers.clear();
 }
 
-void CCommandProcessorFragment_OpenGL3_3::TextureUpdate(int Slot, int X, int Y, int Width, int Height, int GLFormat, CGraphicsUploadData<uint8_t> pTexData)
+void CCommandProcessorFragment_OpenGL3_3::UpdateBoundTexture(int Slot, int X, int Y, int Width, int Height, int GLFormat, const uint8_t *pPixels)
 {
-	BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
+	CGraphicsUploadData<uint8_t> pResized;
 
 	if(m_vTextures[Slot].m_RescaleCount > 0)
 	{
@@ -710,12 +703,13 @@ void CCommandProcessorFragment_OpenGL3_3::TextureUpdate(int Slot, int X, int Y, 
 			Y /= 2;
 		}
 
-		pTexData.reset(ResizeImage(pTexData.get(), OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
-		if(pTexData == nullptr)
+		pResized.reset(ResizeImage(pPixels, OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
+		if(pResized == nullptr)
 			return;
+		pPixels = pResized.get();
 	}
 
-	glTexSubImage2D(GL_TEXTURE_2D, 0, X, Y, Width, Height, GLFormat, GL_UNSIGNED_BYTE, pTexData.get());
+	glTexSubImage2D(GL_TEXTURE_2D, 0, X, Y, Width, Height, GLFormat, GL_UNSIGNED_BYTE, pPixels);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int Height, int GLFormat, int GLStoreFormat, int Flags, CGraphicsUploadData<uint8_t> pTexData)
@@ -885,12 +879,21 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Create(const CCommandBuffe
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
 {
-	TextureUpdate(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, TakeGraphicsUpload(pCommand->m_pData));
+	auto pData = TakeGraphicsUpload(pCommand->m_pData);
+	const int Slot = pCommand->m_Slot;
+	BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
+	UpdateBoundTexture(Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RGBA, pData.get());
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_TextTexture_Update(const CCommandBuffer::SCommand_TextTexture_Update *pCommand)
 {
-	TextureUpdate(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, GL_RED, TakeGraphicsUpload(pCommand->m_pData));
+	auto pData = TakeGraphicsUpload(pCommand->m_pData);
+	const int Slot = pCommand->m_Slot;
+	BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
+	pCommand->View(pData.get()).Visit([&](const auto &Region, const uint8_t *pPixels) {
+		UpdateBoundTexture(Slot, Region.m_X, Region.m_Y, Region.m_Width, Region.m_Height, GL_RED, pPixels);
+		return true;
+	});
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_TextTextures_Destroy(const CCommandBuffer::SCommand_TextTextures_Destroy *pCommand)
@@ -1063,25 +1066,20 @@ void CCommandProcessorFragment_OpenGL3_3::AppendIndices(unsigned int NewIndicesC
 {
 	if(NewIndicesCount <= m_CurrentIndicesInBuffer)
 		return;
-	const uint64_t NewSize = static_cast<uint64_t>(NewIndicesCount) * sizeof(unsigned int);
-	if(NewIndicesCount % 6 != 0 || NewSize > static_cast<uint64_t>(std::numeric_limits<GLsizeiptr>::max()))
+	const uint64_t NewSize = static_cast<uint64_t>(NewIndicesCount) * sizeof(uint32_t);
+	if(!GraphicsQuadIndexRangeValid(NewIndicesCount) || NewSize > static_cast<uint64_t>(std::numeric_limits<GLsizeiptr>::max()))
 	{
 		m_Error.m_ErrorType = GFX_ERROR_TYPE_RENDER_CMD_FAILED;
 		log_error("gfx/opengl", "Invalid OpenGL quad index count: %u.", NewIndicesCount);
 		return;
 	}
 	const unsigned int AddCount = NewIndicesCount - m_CurrentIndicesInBuffer;
-	const std::unique_ptr<unsigned int[]> pIndices(new unsigned int[AddCount]);
-	int Primq = (m_CurrentIndicesInBuffer / 6) * 4;
-	for(unsigned int i = 0; i < AddCount; i += 6)
+	const std::unique_ptr<uint32_t[]> pIndices(new(std::nothrow) uint32_t[AddCount]);
+	if(!pIndices || !FillGraphicsQuadIndices({pIndices.get(), AddCount}, m_CurrentIndicesInBuffer / 6))
 	{
-		pIndices[i] = Primq;
-		pIndices[i + 1] = Primq + 1;
-		pIndices[i + 2] = Primq + 2;
-		pIndices[i + 3] = Primq;
-		pIndices[i + 4] = Primq + 2;
-		pIndices[i + 5] = Primq + 3;
-		Primq += 4;
+		m_Error.m_ErrorType = GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER;
+		log_error("gfx/opengl", "Could not prepare OpenGL quad indices.");
+		return;
 	}
 
 	GLuint NewIndexBufferId = 0;
@@ -1095,7 +1093,7 @@ void CCommandProcessorFragment_OpenGL3_3::AppendIndices(unsigned int NewIndicesC
 	GLint PreviousIndexBinding = 0;
 	glGetIntegerv(BUFFER_INIT_INDEX_BINDING, &PreviousIndexBinding);
 	glBindBuffer(BUFFER_INIT_INDEX_TARGET, NewIndexBufferId);
-	constexpr GLsizeiptr Size = sizeof(unsigned int);
+	constexpr GLsizeiptr Size = sizeof(uint32_t);
 	glBufferData(BUFFER_INIT_INDEX_TARGET, static_cast<GLsizeiptr>(NewSize), nullptr, GL_STATIC_DRAW);
 	GLint64 AllocatedBytes = 0;
 	glGetBufferParameteri64v(BUFFER_INIT_INDEX_TARGET, GL_BUFFER_SIZE, &AllocatedBytes);

@@ -127,7 +127,7 @@ static void PrepareSkinPartVisuals(CSkins7::CSkinPartLoadJob::SResult &Result)
 	Result.m_BloodColor = DetermineBloodColorFromInfo(Result.m_OriginalImage);
 	Result.m_QmSkinOutline = CreateSkinPartOutline(Result.m_OriginalImage, Result.m_PartType);
 	Result.m_pChatAvatarOriginal = CreateChatAvatarPartSource(Result.m_OriginalImage, Result.m_PartType);
-	Result.m_pChatAvatarColorable = CreateChatAvatarPartSource(Result.m_GrayscaleImage, Result.m_PartType);
+	Result.m_pChatAvatarColorable = Result.m_SharedTexture ? Result.m_pChatAvatarOriginal : CreateChatAvatarPartSource(Result.m_GrayscaleImage, Result.m_PartType);
 }
 
 void CSkins7::CSkinPart::ApplyTo(CTeeRenderInfo::CSixup &SixupRenderInfo) const

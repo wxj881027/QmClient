@@ -3,6 +3,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_VOTING_H
 #define GAME_CLIENT_COMPONENTS_VOTING_H
 
+#include <base/str.h>
+
 #include <engine/console.h>
 #include <engine/map.h>
 #include <engine/shared/memheap.h>
@@ -17,6 +19,75 @@
 struct SQmVoteHudLayout;
 struct SQmMiniVoteHudLayout;
 enum class EVoteHudSurface;
+
+// 投票展示文字由当前投票拥有。紧凑条与完整面板共用过滤结果，
+// 手机横幅保留原来的原文路径，预览内容不读取服务器字段。
+class CQmVoteHudLabels
+{
+public:
+	enum class ESource
+	{
+		SERVER,
+		PREVIEW,
+		MOBILE,
+	};
+
+	char m_aDescription[VOTE_DESC_LENGTH]{};
+	char m_aReason[VOTE_REASON_LENGTH]{};
+	char m_aReasonLine[256]{};
+	char m_aTime[256]{};
+	char m_aaKeys[2][64]{};
+	char m_aaActions[2][256]{};
+
+	void ResetVote() { m_Valid = false; }
+
+	bool ReadVote(const auto &Game, ESource Source, const char *pDescription, const char *pReason)
+	{
+		const bool Server = Source == ESource::SERVER;
+		const uint64_t Visibility = Server ? Game.PlayerVisibilityRevision() : 0;
+		const bool Cacheable = !Server || Game.Scene().HasRelations();
+		if(Cacheable && m_Valid && Source == m_Source && Visibility == m_Visibility)
+			return false;
+		m_Valid = false;
+		if(Server)
+		{
+			Game.FormatStreamerVoteText(pDescription, m_aDescription, sizeof(m_aDescription));
+			Game.FormatStreamerVoteText(pReason, m_aReason, sizeof(m_aReason));
+		}
+		else
+		{
+			str_copy(m_aDescription, Source == ESource::PREVIEW ? "funvote" : pDescription);
+			str_copy(m_aReason, Source == ESource::PREVIEW ? "No reason given" : pReason);
+		}
+		m_Visibility = Visibility;
+		m_Source = Source;
+		m_Valid = Cacheable;
+		return true;
+	}
+
+	bool ReadKeys(const auto &Binds)
+	{
+		const uint64_t Revision = Binds.Revision();
+		if(m_KeysValid && m_BindRevision == Revision)
+			return false;
+		Binds.GetKey("vote yes", m_aaKeys[0], sizeof(m_aaKeys[0]));
+		Binds.GetKey("vote no", m_aaKeys[1], sizeof(m_aaKeys[1]));
+		m_BindRevision = Revision;
+		m_KeysValid = true;
+		return true;
+	}
+
+private:
+	friend class CVoting;
+	ESource m_Source = ESource::SERVER;
+	bool m_Valid = false;
+	bool m_KeysValid = false;
+	int m_Seconds = -1;
+	uint64_t m_Visibility = 0;
+	uint64_t m_BindRevision = 0;
+	uint64_t m_Language = 0;
+	uint64_t m_ButtonLanguage = 0;
+};
 
 class CVoting : public CComponent
 {
@@ -48,6 +119,7 @@ class CVoting : public CComponent
 	bool m_PendingTypeVoteActive;
 	bool m_PendingMapVoteReady;
 	int m_aScoreboardVoteButtonIds[2]{};
+	CQmVoteHudLabels m_HudLabels;
 
 	int FindMapVoteOptionIndex(const char *pMapName) const;
 	int FindTypeVoteOptionIndex(const char *pTypeKey, const char *pTypeLabel) const;
@@ -117,6 +189,7 @@ public:
 	void Vote(int v); // -1 = no, 1 = yes
 
 	int SecondsLeft() const;
+	const CQmVoteHudLabels &HudLabels(CQmVoteHudLabels::ESource Source);
 	bool IsVoting() const { return m_Closetime != 0; }
 	// 手机端顶部投票条要自己画进度条，这里只暴露计数。
 	int YesCount() const { return m_Yes; }

@@ -105,6 +105,8 @@ void CTouchControls::CTouchButton::UpdatePointers()
 
 void CTouchControls::CTouchButton::UpdateScreenFromUnitRect()
 {
+	// 编辑器、窗口缩放、聊天入口和按钮移动都会改写屏幕矩形。
+	m_PreviousGameLayout = {};
 	m_ScreenRect = m_pTouchControls->CalculateScreenFromUnitRect(m_UnitRect, m_Shape);
 }
 
@@ -245,11 +247,11 @@ bool CTouchControls::CTouchButton::IsInside(vec2 TouchPosition) const
 	}
 }
 
-void CTouchControls::CTouchButton::UpdateVisibilityGame()
+void CTouchControls::CTouchButton::UpdateVisibilityGame(CVisibilityPass &Pass)
 {
 	const bool PrevVisibility = m_VisibilityCached;
 	m_VisibilityCached = std::all_of(m_vVisibilities.begin(), m_vVisibilities.end(), [&](CButtonVisibility Visibility) {
-		return m_pTouchControls->m_aVisibilityFunctions[(int)Visibility.m_Type].m_Function() == Visibility.m_Parity;
+		return Pass.Get(Visibility.m_Type, m_pTouchControls->m_aVisibilityFunctions[(int)Visibility.m_Type].m_Function) == Visibility.m_Parity;
 	});
 	if(m_VisibilityCached && !PrevVisibility)
 	{
@@ -954,7 +956,7 @@ void CTouchControls::OnRender()
 	if(IsButtonEditing())
 		ResetButtonPointers();
 	m_UnsavedChanges = false;
-	RenderButtonsGame();
+	RenderButtonsGame(ScreenSize);
 }
 
 bool CTouchControls::LoadConfigurationFromFile(int StorageType)
@@ -1111,19 +1113,28 @@ static auto MatchFingerStateFinger(const IInput::CTouchFinger &Finger)
 	};
 }
 
-void CTouchControls::UpdateButtonsGame(const std::vector<IInput::CTouchFingerState> &vTouchFingerStates)
+// 调用方传入的是本次分发的触摸副本，游戏操作路径会消费全部手指。
+void CTouchControls::UpdateButtonsGame(std::vector<IInput::CTouchFingerState> &vRemainingTouchFingerStates)
 {
 	m_GameTouchInputActive = true;
-	// Update cached button visibilities and store time that buttons become visible.
+	CVisibilityPass Pass;
+	bool NeedsButtonUpdate = !vRemainingTouchFingerStates.empty();
 	for(CTouchButton &TouchButton : m_vTouchButtons)
 	{
-		TouchButton.UpdateVisibilityGame();
+		TouchButton.UpdateVisibilityGame(Pass);
+		NeedsButtonUpdate = NeedsButtonUpdate || TouchButton.m_pBehavior->IsActive();
+	}
+
+	// 即使没有手指也要更新按钮首次可见时间。抬起最后一指仍要经历完整释放和绑定回调。
+	if(!NeedsButtonUpdate &&
+		std::none_of(std::begin(m_aDirectTouchActionStates), std::end(m_aDirectTouchActionStates), [](const CActionState &Action) { return Action.m_Active; }))
+	{
+		m_vStaleFingers.clear();
+		return;
 	}
 
 	const int DirectTouchAction = NextDirectTouchAction();
 	const vec2 ScreenSize = CalculateScreenSize();
-
-	std::vector<IInput::CTouchFingerState> vRemainingTouchFingerStates = vTouchFingerStates;
 
 	if(!m_vStaleFingers.empty())
 	{
@@ -1270,7 +1281,6 @@ void CTouchControls::UpdateButtonsGame(const std::vector<IInput::CTouchFingerSta
 	{
 		GotDirectFingerState = true;
 		DirectFingerState = vRemainingTouchFingerStates[0];
-		vRemainingTouchFingerStates.erase(vRemainingTouchFingerStates.begin());
 		m_aDirectTouchActionStates[DirectTouchAction].m_Active = true;
 		m_aDirectTouchActionStates[DirectTouchAction].m_Finger = DirectFingerState.m_Finger;
 		m_DirectTouchLastAction = DirectTouchAction;
@@ -1324,21 +1334,29 @@ void CTouchControls::ResetButtons()
 	}
 }
 
-void CTouchControls::RenderButtonsGame()
+void CTouchControls::RenderButtonsGame(vec2 ScreenSize)
 {
+	CVisibilityPass Pass;
+	m_GameLayout.Begin(m_vTouchButtons.size(), ScreenSize);
 	for(CTouchButton &TouchButton : m_vTouchButtons)
 	{
-		TouchButton.UpdateVisibilityGame();
+		TouchButton.UpdateVisibilityGame(Pass);
+		m_GameLayout.Observe(TouchButton.m_PreviousGameLayout, TouchButton.m_UnitRect, TouchButton.m_Shape, TouchButton.IsVisible());
+	}
+	if(m_GameLayout.Changed())
+	{
+		for(CTouchButton &TouchButton : m_vTouchButtons)
+		{
+			if(!TouchButton.IsVisible())
+				continue;
+			TouchButton.UpdateBackgroundCorners();
+			TouchButton.m_ScreenRect = CalculateScreenFromUnitRect(TouchButton.m_UnitRect, TouchButton.m_Shape);
+		}
 	}
 	for(CTouchButton &TouchButton : m_vTouchButtons)
 	{
-		if(!TouchButton.IsVisible())
-		{
-			continue;
-		}
-		TouchButton.UpdateBackgroundCorners();
-		TouchButton.UpdateScreenFromUnitRect();
-		TouchButton.Render();
+		if(TouchButton.IsVisible())
+			TouchButton.Render();
 	}
 }
 

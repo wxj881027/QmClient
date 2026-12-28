@@ -2,6 +2,7 @@
 #include "input_overlay.h"
 
 #include "bounded_file_reader.h"
+#include "demo_input_record.h"
 #include "input_overlay_bongo_keys.h"
 
 #include <base/color.h>
@@ -84,14 +85,6 @@ namespace
 		Col.a = Alpha;
 		return Col;
 	}
-
-	bool DemoInputKeyIsPressed(const CGameClient::SDemoInputPlaybackState *pState, int Key)
-	{
-		if(pState == nullptr || Key < KEY_FIRST || Key >= KEY_LAST)
-			return false;
-		return (pState->m_aKeyStates[Key >> 3] & (1U << (Key & 7))) != 0;
-	}
-
 } // namespace
 
 static bool GetInputOverlayModifiedTime(IStorage *pStorage, const std::vector<std::string> &vPaths, time_t &OutModified)
@@ -245,6 +238,12 @@ void CInputOverlay::RenderKeyCount(int Key, const CUIRect &Rect, float Opacity)
 	TextRender()->TextOutlineColor(PreviousOutline);
 }
 
+QmInputOverlay::CInputView CInputOverlay::InputView() const
+{
+	const auto *pRecorded = Client()->State() == IClient::STATE_DEMOPLAYBACK ? GameClient()->DemoInputPlaybackState() : nullptr;
+	return QmInputOverlay::CInputView(*Input(), pRecorded ? &pRecorded->m_aKeyStates : nullptr);
+}
+
 void CInputOverlay::AdvanceBongo(QmInputOverlay::Bongo::CBongoAnimation &Anim, bool Preview, vec2 PreviewAim)
 {
 	using namespace QmInputOverlay::Bongo;
@@ -254,11 +253,12 @@ void CInputOverlay::AdvanceBongo(QmInputOverlay::Bongo::CBongoAnimation &Anim, b
 	vec2 Aim(0, 0);
 	if(pRecorded)
 	{
+		const QmInputOverlay::CInputView Keys(*Input(), &pRecorded->m_aKeyStates);
 		Aim = vec2(pRecorded->m_TargetX, pRecorded->m_TargetY);
 		for(size_t i = 0; i < Frame.m_aKeys.size(); ++i)
-			Frame.m_aKeys[i] = DemoInputKeyIsPressed(pRecorded, m_BongoKeyboard.Keys()[i]);
+			Frame.m_aKeys[i] = Keys.Held(m_BongoKeyboard.Keys()[i]);
 		for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
-			Frame.m_aButtons[i] = DemoInputKeyIsPressed(pRecorded, s_aMouseButtons[i].DemoKey());
+			Frame.m_aButtons[i] = Keys.Held(s_aMouseButtons[i].DemoKey());
 		Frame.m_Wheel = Anim.m_WheelSequence != pRecorded->m_WheelSequence && pRecorded->m_WheelMask != 0;
 		Anim.m_WheelSequence = pRecorded->m_WheelSequence;
 	}
@@ -269,18 +269,19 @@ void CInputOverlay::AdvanceBongo(QmInputOverlay::Bongo::CBongoAnimation &Anim, b
 			Aim = PreviewAim;
 		else
 			Aim = GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
+		const QmInputOverlay::CInputView Keys(*Input());
 		for(size_t i = 0; i < Frame.m_aKeys.size(); ++i)
 		{
 			const int Key = m_BongoKeyboard.Keys()[i];
-			Frame.m_aKeys[i] = Key != KEY_UNKNOWN && (Input()->KeyIsPressed(Key) || Input()->KeyPress(Key));
+			Frame.m_aKeys[i] = Key != KEY_UNKNOWN && (Keys.Held(Key) || Keys.Pressed(Key));
 		}
 		for(size_t i = 0; i < std::size(s_aMouseButtons); ++i)
 		{
 			const auto &Button = s_aMouseButtons[i];
-			Frame.m_aButtons[i] = Input()->NativeMousePressed(Button.m_NativeButton) || Input()->KeyPress(Button.m_Key);
+			Frame.m_aButtons[i] = Keys.Mouse(Button.m_NativeButton) || Keys.Pressed(Button.m_Key);
 		}
-		Frame.m_Wheel = Input()->KeyPress(KEY_MOUSE_WHEEL_UP) || Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) ||
-				Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT) || Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT);
+		Frame.m_Wheel = Keys.Pressed(KEY_MOUSE_WHEEL_UP) || Keys.Pressed(KEY_MOUSE_WHEEL_DOWN) ||
+				Keys.Pressed(KEY_MOUSE_WHEEL_LEFT) || Keys.Pressed(KEY_MOUSE_WHEEL_RIGHT);
 	}
 	const float MaxAimDistance = Preview ? 1.0f : GameClient()->m_Controls.GetMaxMouseDistance();
 	Anim.Advance(Frame, ResolveAim(Aim, MaxAimDistance), GameClient()->UiRuntimeV2()->FrameDt(), g_Config.m_QmUiMotionLevel);
@@ -288,6 +289,7 @@ void CInputOverlay::AdvanceBongo(QmInputOverlay::Bongo::CBongoAnimation &Anim, b
 
 void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float BaseY, float FitScale, float KeyboardScale, float MouseScale, float Opacity, vec2 AimPos, float MouseMoveAngle)
 {
+	const auto Keys = InputView();
 	for(const SObsLayout &Layout : m_vObsLayouts)
 	{
 		if(Layout.m_vElements.empty() || !Layout.m_Texture.Handle().IsValid())
@@ -302,37 +304,31 @@ void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float Base
 
 		for(const SObsElement &Element : Layout.m_vElements)
 		{
-			float MapW = Element.m_MapW;
-			float MapH = Element.m_MapH;
-			if(MapW <= 0.0f)
-				MapW = Layout.m_DefaultWidth;
-			if(MapH <= 0.0f)
-				MapH = Layout.m_DefaultHeight;
+			const float MapW = Element.m_MapW;
+			const float MapH = Element.m_MapH;
 			if(MapW <= 0.0f || MapH <= 0.0f)
 				continue;
 
 			const bool IsPressable = Element.m_InputKind == EObsInputKind::KEY ||
 						 Element.m_InputKind == EObsInputKind::MOUSE ||
 						 Element.m_InputKind == EObsInputKind::WHEEL;
-			float WheelAlpha = 1.0f;
-			if(Element.m_InputKind == EObsInputKind::WHEEL)
+			bool Active = true;
+			switch(Element.m_InputKind)
 			{
-				if(Element.m_WheelDir >= 1 && Element.m_WheelDir <= 4)
-					WheelAlpha = m_aWheelAlpha[Element.m_WheelDir - 1];
-				else
-					WheelAlpha = std::max(std::max(m_aWheelAlpha[0], m_aWheelAlpha[1]), std::max(m_aWheelAlpha[2], m_aWheelAlpha[3]));
-			}
-			const bool Active = IsObsActive(Element);
-			bool UsePressedAtlas = Active && IsPressable && Layout.m_HasPressedOffset;
-			float MapX = Element.m_MapX;
-			float MapY = Element.m_MapY;
-			if(UsePressedAtlas)
-			{
-				const float Candidate = MapY + (float)Layout.m_PressedOffsetY;
-				if(Layout.m_TextureHeight > 0 && Candidate + MapH <= (float)Layout.m_TextureHeight)
-					MapY = Candidate;
-				else
-					UsePressedAtlas = false;
+			case EObsInputKind::KEY:
+				Active = Element.m_Key > KEY_UNKNOWN && Keys.Held(Element.m_Key);
+				break;
+			case EObsInputKind::MOUSE:
+				Active = Keys.Mouse(Element.m_MouseButton);
+				break;
+			case EObsInputKind::WHEEL:
+				Active = m_Wheel.Visible(Element.m_WheelDir);
+				break;
+			case EObsInputKind::MOUSE_MOVE:
+				Active = std::fabs(m_MouseDeltaX) > 0.01f || std::fabs(m_MouseDeltaY) > 0.01f;
+				break;
+			case EObsInputKind::NONE:
+				break;
 			}
 
 			const float X = LayoutOriginX + Element.m_PosX * LayoutScale;
@@ -340,22 +336,19 @@ void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float Base
 			const float W = MapW * LayoutScale;
 			const float H = MapH * LayoutScale;
 
-			const float U0 = Layout.m_TextureWidth > 0 ? MapX / (float)Layout.m_TextureWidth : 0.0f;
-			const float V0 = Layout.m_TextureHeight > 0 ? MapY / (float)Layout.m_TextureHeight : 0.0f;
-			const float U1 = Layout.m_TextureWidth > 0 ? (MapX + MapW) / (float)Layout.m_TextureWidth : 1.0f;
-			const float V1 = Layout.m_TextureHeight > 0 ? (MapY + MapH) / (float)Layout.m_TextureHeight : 1.0f;
-			Device.QuadsSetSubset(U0, V0, U1, V1);
-
 			const bool Highlight = Active && IsPressable;
+			const auto &Region = Element.m_Region;
+			const bool UsePressedAtlas = Highlight && Region.m_HasPressed;
+			Device.QuadsSetSubset(Region.m_U0, UsePressedAtlas ? Region.m_PressedV0 : Region.m_V0,
+				Region.m_U1, UsePressedAtlas ? Region.m_PressedV1 : Region.m_V1);
+
 			ColorRGBA DrawColor = m_ObsColor;
 			if(Highlight && !UsePressedAtlas)
 				DrawColor = m_ObsActiveColor;
 			float Alpha = Opacity;
 			if(IsPressable || Element.m_InputKind == EObsInputKind::MOUSE_MOVE)
 				Alpha *= Active ? 1.0f : m_ObsInactiveAlpha;
-			if(Element.m_InputKind == EObsInputKind::WHEEL)
-				Alpha *= WheelAlpha;
-			if(Element.m_ActiveOnly && !Active)
+			if((Element.m_ActiveOnly || Element.m_InputKind == EObsInputKind::WHEEL) && !Active)
 				Alpha = 0.0f;
 			if(Alpha <= 0.0f)
 				continue;
@@ -385,8 +378,8 @@ void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float Base
 			{
 				const int Key = Element.m_InputKind == EObsInputKind::KEY ? Element.m_Key :
 											    (Element.m_InputKind == EObsInputKind::MOUSE ? QmInputOverlay::NativeMouseButtonKey(Element.m_MouseButton) : KEY_UNKNOWN);
-				const float W = (Element.m_MapW > 0.0f ? Element.m_MapW : Layout.m_DefaultWidth) * LayoutScale;
-				const float H = (Element.m_MapH > 0.0f ? Element.m_MapH : Layout.m_DefaultHeight) * LayoutScale;
+				const float W = Element.m_MapW * LayoutScale;
+				const float H = Element.m_MapH * LayoutScale;
 				// 计数持续显示，不跟随按下高亮图层的隐藏或透明度。
 				RenderKeyCount(Key, {LayoutOriginX + Element.m_PosX * LayoutScale, LayoutOriginY + Element.m_PosY * LayoutScale, W, H}, Opacity);
 			}
@@ -397,6 +390,21 @@ void CInputOverlay::RenderObsElements(IGraphics &Device, float BaseX, float Base
 
 void CInputOverlay::RenderVectorElements(IGraphics &Device, float OriginX, float OriginY, float Scale, float Opacity, float TimeValue)
 {
+	const auto Keys = InputView();
+	const auto IsActiveInput = [&](const SElement &Element) {
+		switch(Element.m_InputKind)
+		{
+		case EInputKind::ALWAYS:
+			return true;
+		case EInputKind::KEY:
+			return Element.m_Key > KEY_UNKNOWN && Keys.Held(Element.m_Key);
+		case EInputKind::MOUSE:
+			return Keys.Mouse(Element.m_MouseButton);
+		default:
+			return false;
+		}
+	};
+
 	const ColorRGBA PreviousTextColor = TextRender()->GetTextColor();
 	Device.TextureClear();
 	Device.QuadsBegin();
@@ -494,6 +502,20 @@ void CInputOverlay::RenderVectorElements(IGraphics &Device, float OriginX, float
 	TextRender()->TextColor(PreviousTextColor);
 }
 
+std::optional<QmInputOverlay::SScaledBounds> CInputOverlay::ObsBounds(float KeyboardScale, float MouseScale) const
+{
+	std::optional<QmInputOverlay::SScaledBounds> Bounds;
+	for(const SObsLayout &Layout : m_vObsLayouts)
+	{
+		if(Layout.m_vElements.empty() || !Layout.m_Texture.Handle().IsValid())
+			continue;
+		const float LayoutScale = QmInputOverlay::LayoutScale(Layout.m_IsMouseLayout, KeyboardScale, MouseScale);
+		const auto LayoutBounds = QmInputOverlay::ScaledLayoutBounds(Layout.m_OffsetX, Layout.m_OffsetY, Layout.m_OverlayWidth, Layout.m_OverlayHeight, KeyboardScale, LayoutScale);
+		Bounds = Bounds ? QmInputOverlay::UnionBounds(*Bounds, LayoutBounds) : LayoutBounds;
+	}
+	return Bounds;
+}
+
 void CInputOverlay::RenderPreview(const CUIRect &Rect)
 {
 	if(Rect.w <= 0.0f || Rect.h <= 0.0f || !g_Config.m_QmInputOverlay)
@@ -519,29 +541,14 @@ void CInputOverlay::RenderPreview(const CUIRect &Rect)
 	const float TimeValue = static_cast<float>(time_get() / static_cast<double>(time_freq()));
 	if(m_ConfigMode == EConfigMode::OBS)
 	{
-		bool HasBounds = false;
-		QmInputOverlay::SScaledBounds Bounds{};
-		for(const SObsLayout &Layout : m_vObsLayouts)
-		{
-			if(Layout.m_vElements.empty() || !Layout.m_Texture.Handle().IsValid())
-				continue;
-			const float LayoutScale = QmInputOverlay::LayoutScale(Layout.m_IsMouseLayout, KeyboardScale, MouseScale);
-			const auto LayoutBounds = QmInputOverlay::ScaledLayoutBounds(Layout.m_OffsetX, Layout.m_OffsetY, Layout.m_OverlayWidth, Layout.m_OverlayHeight, KeyboardScale, LayoutScale);
-			if(!HasBounds)
-			{
-				Bounds = LayoutBounds;
-				HasBounds = true;
-			}
-			else
-				Bounds = QmInputOverlay::UnionBounds(Bounds, LayoutBounds);
-		}
-		if(!HasBounds)
+		const auto Bounds = ObsBounds(KeyboardScale, MouseScale);
+		if(!Bounds)
 			return;
-		const float ContentW = std::max(0.0f, Bounds.m_MaxX - Bounds.m_MinX);
-		const float ContentH = std::max(0.0f, Bounds.m_MaxY - Bounds.m_MinY);
+		const float ContentW = std::max(0.0f, Bounds->m_MaxX - Bounds->m_MinX);
+		const float ContentH = std::max(0.0f, Bounds->m_MaxY - Bounds->m_MinY);
 		const auto Placement = QmInputOverlay::ResolvePreviewPlacement(ContentW, ContentH, g_Config.m_QmInputOverlayPosX, g_Config.m_QmInputOverlayPosY, Rect.x, Rect.y, Rect.w, Rect.h);
-		const float BaseX = Placement.m_X - Bounds.m_MinX * Placement.m_FitScale;
-		const float BaseY = Placement.m_Y - Bounds.m_MinY * Placement.m_FitScale;
+		const float BaseX = Placement.m_X - Bounds->m_MinX * Placement.m_FitScale;
+		const float BaseY = Placement.m_Y - Bounds->m_MinY * Placement.m_FitScale;
 		const vec2 AimPos(0.0f, 0.0f);
 		const float MouseMoveAngle = std::atan2(AimPos.y, AimPos.x) + (float)(pi / 2.0);
 		RenderObsElements(*pGraphics, BaseX, BaseY, Placement.m_FitScale, KeyboardScale, MouseScale, Opacity, AimPos, MouseMoveAngle);
@@ -636,23 +643,6 @@ void CInputOverlay::OnRender()
 		return;
 	if(m_ConfigMode == EConfigMode::VECTOR && m_vElements.empty())
 		return;
-	if(m_ConfigMode == EConfigMode::OBS)
-	{
-		bool HasLayout = false;
-		for(const SObsLayout &Layout : m_vObsLayouts)
-		{
-			if(!Layout.m_vElements.empty() && Layout.m_Texture.Handle().IsValid())
-			{
-				HasLayout = true;
-				break;
-			}
-		}
-		if(!HasLayout)
-			return;
-	}
-
-	const CUIRect *pScreen = Ui()->Screen();
-	Graphics()->MapScreen(pScreen->x, pScreen->y, pScreen->w, pScreen->h);
 
 	const float KeyboardScale = g_Config.m_QmInputOverlayScale / 100.0f;
 	const float MouseScale = g_Config.m_QmInputOverlayMouseScale / 100.0f;
@@ -666,36 +656,18 @@ void CInputOverlay::OnRender()
 	float CanvasH = m_CanvasHeight * Scale;
 	if(m_ConfigMode == EConfigMode::OBS)
 	{
-		bool HasBounds = false;
-		QmInputOverlay::SScaledBounds Bounds{};
-		for(const SObsLayout &Layout : m_vObsLayouts)
-		{
-			if(Layout.m_vElements.empty() || !Layout.m_Texture.Handle().IsValid())
-				continue;
-			const float LayoutScale = QmInputOverlay::LayoutScale(Layout.m_IsMouseLayout, KeyboardScale, MouseScale);
-			const auto LayoutBounds = QmInputOverlay::ScaledLayoutBounds(
-				Layout.m_OffsetX,
-				Layout.m_OffsetY,
-				Layout.m_OverlayWidth,
-				Layout.m_OverlayHeight,
-				KeyboardScale,
-				LayoutScale);
-			if(!HasBounds)
-			{
-				Bounds = LayoutBounds;
-				HasBounds = true;
-			}
-			else
-				Bounds = QmInputOverlay::UnionBounds(Bounds, LayoutBounds);
-		}
-		if(HasBounds)
-		{
-			ObsMinX = Bounds.m_MinX;
-			ObsMinY = Bounds.m_MinY;
-			CanvasW = Bounds.m_MaxX - Bounds.m_MinX;
-			CanvasH = Bounds.m_MaxY - Bounds.m_MinY;
-		}
+		const auto Bounds = ObsBounds(KeyboardScale, MouseScale);
+		if(!Bounds)
+			return;
+		ObsMinX = Bounds->m_MinX;
+		ObsMinY = Bounds->m_MinY;
+		CanvasW = Bounds->m_MaxX - Bounds->m_MinX;
+		CanvasH = Bounds->m_MaxY - Bounds->m_MinY;
 	}
+
+	const CUIRect *pScreen = Ui()->Screen();
+	Graphics()->MapScreen(pScreen->x, pScreen->y, pScreen->w, pScreen->h);
+
 	float OriginX = pScreen->w * PosXPercent / 100.0f;
 	float OriginY = pScreen->h * PosYPercent / 100.0f;
 	if(CanvasW > 0.0f && CanvasH > 0.0f)
@@ -731,68 +703,10 @@ void CInputOverlay::OnRender()
 			m_LastMouseY = MousePos.y;
 		}
 
-		const float WheelHoldTime = 0.5f;
-		auto UpdateWheel = [&](int Index, int Key) {
-			if(Input()->KeyPress(Key))
-				m_aWheelLastTime[Index] = m_Time;
-			if(m_aWheelLastTime[Index] < 0.0f)
-			{
-				m_aWheelAlpha[Index] = 0.0f;
-				return;
-			}
-			const float Age = m_Time - m_aWheelLastTime[Index];
-			if(Age <= WheelHoldTime)
-			{
-				m_aWheelAlpha[Index] = 1.0f;
-			}
-			else
-			{
-				m_aWheelAlpha[Index] = 0.0f;
-				m_aWheelLastTime[Index] = -1.0f;
-			}
-		};
-
 		if(UseDemoInputState)
-		{
-			if(m_LastDemoWheelSequence != pDemoInputState->m_WheelSequence)
-			{
-				if((pDemoInputState->m_WheelMask & (1U << 0)) != 0)
-					m_aWheelLastTime[0] = m_Time;
-				if((pDemoInputState->m_WheelMask & (1U << 1)) != 0)
-					m_aWheelLastTime[1] = m_Time;
-				if((pDemoInputState->m_WheelMask & (1U << 2)) != 0)
-					m_aWheelLastTime[2] = m_Time;
-				if((pDemoInputState->m_WheelMask & (1U << 3)) != 0)
-					m_aWheelLastTime[3] = m_Time;
-				m_LastDemoWheelSequence = pDemoInputState->m_WheelSequence;
-			}
-			for(int i = 0; i < 4; ++i)
-			{
-				if(m_aWheelLastTime[i] < 0.0f)
-				{
-					m_aWheelAlpha[i] = 0.0f;
-					continue;
-				}
-				const float Age = m_Time - m_aWheelLastTime[i];
-				if(Age <= WheelHoldTime)
-				{
-					m_aWheelAlpha[i] = 1.0f;
-				}
-				else
-				{
-					m_aWheelAlpha[i] = 0.0f;
-					m_aWheelLastTime[i] = -1.0f;
-				}
-			}
-		}
+			m_Wheel.Advance(m_Time, pDemoInputState->m_WheelMask, pDemoInputState->m_WheelSequence);
 		else
-		{
-			m_LastDemoWheelSequence = 0;
-			UpdateWheel(0, KEY_MOUSE_WHEEL_UP);
-			UpdateWheel(1, KEY_MOUSE_WHEEL_DOWN);
-			UpdateWheel(2, KEY_MOUSE_WHEEL_LEFT);
-			UpdateWheel(3, KEY_MOUSE_WHEEL_RIGHT);
-		}
+			m_Wheel.Advance(m_Time, CQmDemoInputRecord::WheelMask(*Input()));
 
 		const vec2 AimPos = UseDemoInputState ? vec2((float)pDemoInputState->m_TargetX, (float)pDemoInputState->m_TargetY) : GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy];
 		float MouseMoveAngle = std::atan2(AimPos.y, AimPos.x);
@@ -859,6 +773,8 @@ bool CInputOverlay::ParseConfiguration(const json_value &Root)
 	std::vector<SObsLayout> vParsedLayouts;
 	auto CommitObsLayouts = [&] {
 		m_vObsLayouts.swap(vParsedLayouts);
+		if(m_ConfigMode == EConfigMode::VECTOR)
+			std::vector<SElement>().swap(m_vElements);
 		m_ConfigMode = EConfigMode::OBS;
 		m_ObsColor = ObsColor;
 		m_ObsActiveColor = ObsActiveColor;
@@ -871,15 +787,7 @@ bool CInputOverlay::ParseConfiguration(const json_value &Root)
 		if(pLayout == nullptr)
 			return false;
 
-		SObsLayout &Layout = vParsedLayouts.emplace_back();
-		if(!ParseObsConfiguration(*pLayout, pLayoutPath, pImageOverride, OffsetX, OffsetY, Layout))
-			return false;
-		if(PressedOffset.has_value())
-		{
-			Layout.m_PressedOffsetY = *PressedOffset;
-			Layout.m_HasPressedOffset = *PressedOffset > 0;
-		}
-		return true;
+		return ParseObsConfiguration(*pLayout, pLayoutPath, pImageOverride, OffsetX, OffsetY, vParsedLayouts.emplace_back(), PressedOffset);
 	};
 
 	const json_value &LayoutsValue = Root["layouts"];
@@ -1074,8 +982,6 @@ bool CInputOverlay::ParseElement(const json_value &Object, const SElementDefault
 	Out.m_Key = 0;
 	Out.m_MouseButton = 0;
 
-	if(const json_value &IdValue = Object["id"]; IdValue.type == json_string)
-		Out.m_Id = IdValue.u.string.ptr;
 	if(const json_value &LabelValue = Object["label"]; LabelValue.type == json_string)
 		Out.m_Label = LabelValue.u.string.ptr;
 
@@ -1285,7 +1191,7 @@ int CInputOverlay::ParseMouseButton(const char *pName) const
 	return 0;
 }
 
-bool CInputOverlay::ParseObsConfiguration(const json_value &Root, const char *pLayoutPath, const char *pImageOverride, float OffsetX, float OffsetY, SObsLayout &Out)
+bool CInputOverlay::ParseObsConfiguration(const json_value &Root, const char *pLayoutPath, const char *pImageOverride, float OffsetX, float OffsetY, SObsLayout &Out, std::optional<int> PressedOverride)
 {
 	float DefaultW = 0.0f;
 	float DefaultH = 0.0f;
@@ -1395,9 +1301,23 @@ bool CInputOverlay::ParseObsConfiguration(const json_value &Root, const char *pL
 		return A.m_ZLevel < B.m_ZLevel;
 	});
 
-	int PressedOffsetY = ParsePressedOffset(Root["pressed_offset_y"], false).value_or(0);
-	if(PressedOffsetY <= 0)
-		PressedOffsetY = DetectObsPressedOffset(ImageInfo, ParsedElements);
+	// 外部覆盖为 0 时明确禁用按下区域。只有未覆盖的布局允许探测原始映射。
+	int PressedOffsetY = PressedOverride.value_or(0);
+	if(!PressedOverride.has_value())
+	{
+		PressedOffsetY = ParsePressedOffset(Root["pressed_offset_y"], false).value_or(0);
+		if(PressedOffsetY <= 0)
+			PressedOffsetY = DetectObsPressedOffset(ImageInfo, ParsedElements);
+	}
+	for(SObsElement &Element : ParsedElements)
+	{
+		if(Element.m_MapW <= 0.0f)
+			Element.m_MapW = DefaultW;
+		if(Element.m_MapH <= 0.0f)
+			Element.m_MapH = DefaultH;
+		Element.m_Region = QmInputOverlay::ObsAtlasRegion(Element.m_MapX, Element.m_MapY, Element.m_MapW, Element.m_MapH,
+			TextureWidth, TextureHeight, PressedOffsetY);
+	}
 
 	Out.m_LayoutPath = pLayoutPath != nullptr ? pLayoutPath : CONFIGURATION_FILENAME;
 	Out.m_ImagePath = std::move(ImagePath);
@@ -1409,16 +1329,10 @@ bool CInputOverlay::ParseObsConfiguration(const json_value &Root, const char *pL
 		return false;
 	}
 	Out.m_Texture.Take(*Graphics(), Texture);
-	Out.m_TextureWidth = TextureWidth;
-	Out.m_TextureHeight = TextureHeight;
 	Out.m_OverlayWidth = OverlayW;
 	Out.m_OverlayHeight = OverlayH;
-	Out.m_DefaultWidth = DefaultW;
-	Out.m_DefaultHeight = DefaultH;
 	Out.m_OffsetX = OffsetX;
 	Out.m_OffsetY = OffsetY;
-	Out.m_PressedOffsetY = PressedOffsetY;
-	Out.m_HasPressedOffset = PressedOffsetY > 0;
 	Out.m_IsMouseLayout = QmInputOverlay::IsMouseOnlyLayout(HasKeyboardInput, HasMouseInput);
 
 	return true;
@@ -1437,20 +1351,14 @@ bool CInputOverlay::ParseObsElement(const json_value &Object, SObsElement &Out) 
 		return false;
 	};
 
-	if(const json_value &IdValue = Object["id"]; IdValue.type == json_string)
-		Out.m_Id = IdValue.u.string.ptr;
-	if(const json_value &CodeValue = Object["code"]; ParseIntValue(CodeValue, Out.m_Code))
-	{
-	}
-	if(const json_value &TypeValue = Object["type"]; ParseIntValue(TypeValue, Out.m_Type))
-	{
-	}
-	if(const json_value &ZValue = Object["z_level"]; ParseIntValue(ZValue, Out.m_ZLevel))
-	{
-	}
-	if(const json_value &MouseTypeValue = Object["mouse_type"]; ParseIntValue(MouseTypeValue, Out.m_MouseType))
-	{
-	}
+	const json_value &Id = Object["id"];
+	const char *pId = Id.type == json_string ? Id.u.string.ptr : "";
+	int Code = 0;
+	int Type = 0;
+	ParseIntValue(Object["code"], Code);
+	ParseIntValue(Object["type"], Type);
+	ParseIntValue(Object["z_level"], Out.m_ZLevel);
+	ParseIntValue(Object["mouse_type"], Out.m_MouseType);
 	bool HasActiveOnly = false;
 	if(const json_value &ActiveOnlyValue = Object["active_only"]; ActiveOnlyValue.type == json_boolean)
 	{
@@ -1472,21 +1380,21 @@ bool CInputOverlay::ParseObsElement(const json_value &Object, SObsElement &Out) 
 	Out.m_PosX = Position[0];
 	Out.m_PosY = Position[1];
 
-	switch(Out.m_Type)
+	switch(Type)
 	{
 	case 1:
-		Out.m_Key = KeyFromObsId(Out.m_Id.c_str(), Out.m_Code);
+		Out.m_Key = KeyFromObsId(pId, Code);
 		if(Out.m_Key != KEY_UNKNOWN)
 			Out.m_InputKind = EObsInputKind::KEY;
 		break;
 	case 3:
-		Out.m_MouseButton = MouseButtonFromObsId(Out.m_Id.c_str(), Out.m_Code);
+		Out.m_MouseButton = MouseButtonFromObsId(pId, Code);
 		if(Out.m_MouseButton > 0)
 			Out.m_InputKind = EObsInputKind::MOUSE;
 		break;
 	case 4:
 		Out.m_InputKind = EObsInputKind::WHEEL;
-		Out.m_WheelDir = WheelDirFromObsId(Out.m_Id.c_str());
+		Out.m_WheelDir = WheelDirFromObsId(pId);
 		if(Out.m_WheelDir != 0 && !HasActiveOnly)
 			Out.m_ActiveOnly = true;
 		break;
@@ -1621,38 +1529,6 @@ int CInputOverlay::WheelDirFromObsId(const char *pId) const
 		str_comp_nocase(pId, "scroll_right") == 0 || str_comp_nocase(pId, "scrollright") == 0)
 		return 4;
 	return 0;
-}
-
-bool CInputOverlay::IsObsActive(const SObsElement &Element) const
-{
-	const CGameClient::SDemoInputPlaybackState *pDemoInputState = Client()->State() == IClient::STATE_DEMOPLAYBACK ? GameClient()->DemoInputPlaybackState() : nullptr;
-	switch(Element.m_InputKind)
-	{
-	case EObsInputKind::NONE:
-		return true;
-	case EObsInputKind::KEY:
-		return Element.m_Key > KEY_UNKNOWN && (pDemoInputState != nullptr ? DemoInputKeyIsPressed(pDemoInputState, Element.m_Key) : Input()->KeyIsPressed(Element.m_Key));
-	case EObsInputKind::MOUSE:
-		return Element.m_MouseButton > 0 && (pDemoInputState != nullptr ? DemoInputKeyIsPressed(pDemoInputState, KEY_MOUSE_1 + Element.m_MouseButton - 1) : Input()->NativeMousePressed(Element.m_MouseButton));
-	case EObsInputKind::WHEEL:
-		switch(Element.m_WheelDir)
-		{
-		case 1:
-			return m_aWheelAlpha[0] > 0.0f;
-		case 2:
-			return m_aWheelAlpha[1] > 0.0f;
-		case 3:
-			return m_aWheelAlpha[2] > 0.0f;
-		case 4:
-			return m_aWheelAlpha[3] > 0.0f;
-		default:
-			return std::max(std::max(m_aWheelAlpha[0], m_aWheelAlpha[1]), std::max(m_aWheelAlpha[2], m_aWheelAlpha[3])) > 0.0f;
-		}
-	case EObsInputKind::MOUSE_MOVE:
-		return std::fabs(m_MouseDeltaX) > 0.01f || std::fabs(m_MouseDeltaY) > 0.01f;
-	default:
-		return false;
-	}
 }
 
 std::vector<std::string> CInputOverlay::ConfigPaths() const
@@ -1793,20 +1669,4 @@ int CInputOverlay::DetectObsPressedOffset(const CImageInfo &Image, const std::ve
 		return 0;
 
 	return BestOffset;
-}
-
-bool CInputOverlay::IsActiveInput(const SElement &Element) const
-{
-	const CGameClient::SDemoInputPlaybackState *pDemoInputState = Client()->State() == IClient::STATE_DEMOPLAYBACK ? GameClient()->DemoInputPlaybackState() : nullptr;
-	switch(Element.m_InputKind)
-	{
-	case EInputKind::ALWAYS:
-		return true;
-	case EInputKind::KEY:
-		return Element.m_Key > KEY_UNKNOWN && (pDemoInputState != nullptr ? DemoInputKeyIsPressed(pDemoInputState, Element.m_Key) : Input()->KeyIsPressed(Element.m_Key));
-	case EInputKind::MOUSE:
-		return Element.m_MouseButton > 0 && (pDemoInputState != nullptr ? DemoInputKeyIsPressed(pDemoInputState, KEY_MOUSE_1 + Element.m_MouseButton - 1) : Input()->NativeMousePressed(Element.m_MouseButton));
-	default:
-		return false;
-	}
 }

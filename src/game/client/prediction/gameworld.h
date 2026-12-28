@@ -102,6 +102,7 @@ public:
 	void InsertEntity(CEntity *pEntity, bool Last = false);
 	void RemoveEntity(CEntity *pEntity);
 	void RemoveCharacter(CCharacter *pChar);
+	void RefreshStrongWeakOrder(CCharOrder &Order) const;
 	void ReorderCharacters(const CCharOrder &Order);
 	void Tick();
 
@@ -311,6 +312,10 @@ private:
 		CEntity *m_pLast = nullptr;
 		size_t m_Count = 0;
 		size_t m_ReusableCount = 0;
+		// 链上实体的保留标记与此值相同才存活。正常快照只需翻转一次，无须逐个写入。
+		size_t m_PendingRemoval = 0;
+		bool m_KeepToken = true;
+		void BeginSnapshot() noexcept;
 		void Insert(CEntity *pEnt, bool Last) noexcept;
 		void Remove(CEntity *pEnt) noexcept;
 	};
@@ -358,6 +363,8 @@ private:
 	TEntityLists m_aEntities;
 	CDoor *m_pDoorOrder = nullptr;
 	std::bitset<NUM_ENTTYPES> m_IndexedTypes;
+	// 只记录需要从父世界重新同步时间的类型，不跨副本保存实体地址。
+	std::bitset<NUM_ENTTYPES> m_ChangedEntityTimes;
 
 	CCharacter *m_apCharacters[MAX_CLIENTS] = {};
 	CClientIdSet m_CharacterIds;

@@ -430,7 +430,6 @@ static int SettingsSkinEffectiveCountFuseLimit(const SSettingsResourceFrameConte
 	return SettingsSkinGpuUploadFrameUnits(SettingsFrameContextOrDefault(pGameClient), false);
 }
 
-static constexpr int SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS = 24;
 static constexpr int SKIN_QUEUE_PRESET_HARD_LIMIT = 256;
 
 static int &SkinQueueLengthVar(int Dummy)
@@ -705,8 +704,6 @@ CSkins::CSkinContainer::CSkinContainer(CSkins *pSkins, const char *pName, EType 
 CSkins::CSkinContainer::~CSkinContainer()
 {
 	dbg_assert(m_pLoadJob == nullptr, "Skin container load job was not cleared");
-	m_SettingsPendingUploadData.m_Info.Free();
-	m_SettingsPendingUploadData.m_InfoGrayscale.Free();
 }
 
 bool CSkins::CSkinContainer::operator<(const CSkinContainer &Other) const
@@ -1053,16 +1050,16 @@ static int ContainerStorageTypeFor(CSkins::CSkinContainer::EType Type)
 
 void CSkins::LoadSkinFinish(CSkinContainer *pSkinContainer, CSkinLoadData &Data)
 {
-	if(BeginSkinPreviewUpload(pSkinContainer, std::move(Data)))
+	if(BeginSkinPreviewUpload(pSkinContainer, Data))
 	{
-		while(pSkinContainer->m_SettingsPendingUploadSprite < SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS &&
-			UploadNextSkinPreviewSprite(pSkinContainer))
+		while(Data.m_UploadSlot < CSkin::NUM_TEXTURE_SLOTS &&
+			Data.UploadNext(*Graphics(), *pSkinContainer->m_pPendingSkin))
 		{
 		}
-		if(pSkinContainer->m_SettingsPendingUploadSprite == SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS)
+		if(Data.m_UploadSlot == CSkin::NUM_TEXTURE_SLOTS)
 		{
 			const bool ReplacingSkin = pSkinContainer->m_pSkin != nullptr;
-			FinishSkinPreviewUpload(pSkinContainer);
+			FinishSkinPreviewUpload(pSkinContainer, Data);
 			if(ReplacingSkin)
 				QueueSkinTexturesUnloaded(pSkinContainer->Name());
 			if(g_Config.m_Debug)
@@ -1076,16 +1073,15 @@ void CSkins::LoadSkinFinish(CSkinContainer *pSkinContainer, CSkinLoadData &Data)
 	log_error("skins", "Failed to upload skin '%s'", pSkinContainer->Name());
 }
 
-bool CSkins::BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &&Data)
+bool CSkins::BeginSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data)
 {
-	if(pSkinContainer == nullptr)
+	if(pSkinContainer == nullptr || !Data.m_pPreparedTextures || pSkinContainer->m_pPendingSkin)
 		return false;
 	std::unique_ptr<CSkin> pSkin(new(std::nothrow) CSkin(pSkinContainer->Name()));
 	if(!pSkin)
 		return false;
-	pSkinContainer->m_SettingsPendingUploadData = std::move(Data);
-	pSkinContainer->m_SettingsPendingUploadSprite = 0;
-	pSkinContainer->m_SettingsPendingUploadStart = time_get_nanoseconds();
+	Data.m_UploadSlot = 0;
+	Data.m_UploadStart = time_get_nanoseconds();
 	pSkinContainer->m_pPendingSkin = std::move(pSkin);
 	return true;
 }
@@ -1094,159 +1090,9 @@ void CSkins::DiscardSkinPreviewUpload(CSkinContainer *pSkinContainer)
 {
 	if(pSkinContainer->m_pPendingSkin)
 	{
-		pSkinContainer->m_pPendingSkin->m_OriginalSkin.Unload(Graphics());
-		pSkinContainer->m_pPendingSkin->m_ColorableSkin.Unload(Graphics());
+		pSkinContainer->m_pPendingSkin->UnloadTextures(Graphics());
 		pSkinContainer->m_pPendingSkin.reset();
 	}
-	pSkinContainer->m_SettingsPendingUploadData = {};
-	pSkinContainer->m_SettingsPendingUploadSprite = 0;
-	pSkinContainer->m_SettingsPendingUploadStart = {};
-}
-
-static bool LoadSkinSpriteTexture(IGraphics *pGraphics, IGraphics::CTextureHandle *pTargetTexture, CImageInfo &PreparedImage, const CImageInfo &SourceImage, bool PreparedAvailable, const CDataSprite *pSprite)
-{
-	if(pGraphics == nullptr || pTargetTexture == nullptr)
-		return false;
-	IGraphics::CTextureHandle Texture;
-	try
-	{
-		Texture = PreparedAvailable ?
-				  pGraphics->LoadTextureRawMove(PreparedImage, 0, pSprite->m_pName) :
-				  pGraphics->LoadSpriteTexture(SourceImage, std::nullopt, pSprite);
-	}
-	catch(const std::bad_alloc &)
-	{
-		return false;
-	}
-	if(!Texture.IsValid() || Texture.IsNullTexture())
-		return false;
-	if(pTargetTexture->IsValid())
-		pGraphics->UnloadTexture(pTargetTexture);
-	*pTargetTexture = Texture;
-	return true;
-}
-
-bool CSkins::UploadNextSkinPreviewSprite(CSkinContainer *pSkinContainer, size_t *pPreparedBytes)
-{
-	if(pSkinContainer == nullptr || pSkinContainer->m_pPendingSkin == nullptr)
-		return false;
-
-	CSkinLoadData &Data = pSkinContainer->m_SettingsPendingUploadData;
-	CSkin &Skin = *pSkinContainer->m_pPendingSkin;
-	const auto Upload = [&](IGraphics::CTextureHandle &Target, size_t Variant, size_t Index) {
-		const int SpriteId = CQmPreparedSkinTextures::SpriteId(Index);
-		const CImageInfo &Source = Variant == 0 ? Data.m_Info : Data.m_InfoGrayscale;
-		CImageInfo &PreparedImage = Data.m_pPreparedTextures->Image(Variant, Index);
-		const bool Available = Data.m_pPreparedTextures->Available(Variant, Index);
-		const size_t PreparedBytes = pPreparedBytes != nullptr && Available ? PreparedImage.DataSize() : 0;
-		const bool Loaded = LoadSkinSpriteTexture(Graphics(), &Target, PreparedImage, Source, Available, &g_pData->m_aSprites[SpriteId]);
-		if(Loaded && pPreparedBytes != nullptr)
-			*pPreparedBytes = PreparedBytes;
-		return Loaded;
-	};
-	switch(pSkinContainer->m_SettingsPendingUploadSprite)
-	{
-	case 0:
-		if(Upload(Skin.m_OriginalSkin.m_Body, 0, 0))
-			break;
-		return false;
-	case 1:
-		if(Upload(Skin.m_OriginalSkin.m_BodyOutline, 0, 1))
-			break;
-		return false;
-	case 2:
-		if(Upload(Skin.m_OriginalSkin.m_Feet, 0, 2))
-			break;
-		return false;
-	case 3:
-		if(Upload(Skin.m_OriginalSkin.m_FeetOutline, 0, 3))
-			break;
-		return false;
-	case 4:
-		if(Upload(Skin.m_OriginalSkin.m_Hands, 0, 4))
-			break;
-		return false;
-	case 5:
-		if(Upload(Skin.m_OriginalSkin.m_HandsOutline, 0, 5))
-			break;
-		return false;
-	case 6:
-		if(Upload(Skin.m_OriginalSkin.m_aEyes[0], 0, 6))
-			break;
-		return false;
-	case 7:
-		if(Upload(Skin.m_OriginalSkin.m_aEyes[1], 0, 7))
-			break;
-		return false;
-	case 8:
-		if(Upload(Skin.m_OriginalSkin.m_aEyes[2], 0, 8))
-			break;
-		return false;
-	case 9:
-		if(Upload(Skin.m_OriginalSkin.m_aEyes[3], 0, 9))
-			break;
-		return false;
-	case 10:
-		if(Upload(Skin.m_OriginalSkin.m_aEyes[4], 0, 10))
-			break;
-		return false;
-	case 11:
-		if(Upload(Skin.m_OriginalSkin.m_aEyes[5], 0, 11))
-			break;
-		return false;
-	case 12:
-		if(Upload(Skin.m_ColorableSkin.m_Body, 1, 0))
-			break;
-		return false;
-	case 13:
-		if(Upload(Skin.m_ColorableSkin.m_BodyOutline, 1, 1))
-			break;
-		return false;
-	case 14:
-		if(Upload(Skin.m_ColorableSkin.m_Feet, 1, 2))
-			break;
-		return false;
-	case 15:
-		if(Upload(Skin.m_ColorableSkin.m_FeetOutline, 1, 3))
-			break;
-		return false;
-	case 16:
-		if(Upload(Skin.m_ColorableSkin.m_Hands, 1, 4))
-			break;
-		return false;
-	case 17:
-		if(Upload(Skin.m_ColorableSkin.m_HandsOutline, 1, 5))
-			break;
-		return false;
-	case 18:
-		if(Upload(Skin.m_ColorableSkin.m_aEyes[0], 1, 6))
-			break;
-		return false;
-	case 19:
-		if(Upload(Skin.m_ColorableSkin.m_aEyes[1], 1, 7))
-			break;
-		return false;
-	case 20:
-		if(Upload(Skin.m_ColorableSkin.m_aEyes[2], 1, 8))
-			break;
-		return false;
-	case 21:
-		if(Upload(Skin.m_ColorableSkin.m_aEyes[3], 1, 9))
-			break;
-		return false;
-	case 22:
-		if(Upload(Skin.m_ColorableSkin.m_aEyes[4], 1, 10))
-			break;
-		return false;
-	case 23:
-		if(Upload(Skin.m_ColorableSkin.m_aEyes[5], 1, 11))
-			break;
-		return false;
-	default:
-		return false;
-	}
-	++pSkinContainer->m_SettingsPendingUploadSprite;
-	return true;
 }
 
 void CSkins::RecordPublishedSkinSource(CSkinContainer *pSkinContainer, std::optional<time_t> Modified)
@@ -1260,29 +1106,26 @@ void CSkins::RecordPublishedSkinSource(CSkinContainer *pSkinContainer, std::opti
 	pSkinContainer->SetState(CSkinContainer::EState::LOADED, pSkinContainer->IsBackgroundTracked() ? ESettingsResourcePriority::BACKGROUND : ESettingsResourcePriority::VISIBLE);
 }
 
-void CSkins::FinishSkinPreviewUpload(CSkinContainer *pSkinContainer)
+void CSkins::FinishSkinPreviewUpload(CSkinContainer *pSkinContainer, CSkinLoadData &Data)
 {
 	if(pSkinContainer == nullptr)
 		return;
 	auto SkinIt = m_Skins.find(pSkinContainer->Name());
 	dbg_assert(SkinIt != m_Skins.end(), "FinishSkinPreviewUpload on skin '%s' which is not in m_Skins", pSkinContainer->Name());
-	pSkinContainer->m_pPendingSkin->m_Metrics = pSkinContainer->m_SettingsPendingUploadData.m_Metrics;
-	pSkinContainer->m_SettingsPendingUploadData.m_PreparedVisuals.Apply(*pSkinContainer->m_pPendingSkin);
-	pSkinContainer->m_pPendingSkin->m_BloodColor = pSkinContainer->m_SettingsPendingUploadData.m_BloodColor;
+	pSkinContainer->m_pPendingSkin->m_Metrics = Data.m_Metrics;
+	Data.m_PreparedVisuals.Apply(*pSkinContainer->m_pPendingSkin);
+	pSkinContainer->m_pPendingSkin->m_BloodColor = Data.m_BloodColor;
 	CSkinContainer *pPublishedSkin = SkinIt->second.get();
-	const size_t NewSourceBytes = SettingsSkinSourceBytesEstimate((int)pSkinContainer->m_SettingsPendingUploadData.m_SourceWidth, (int)pSkinContainer->m_SettingsPendingUploadData.m_SourceHeight, 2);
+	const size_t NewSourceBytes = SettingsSkinSourceBytesEstimate((int)Data.m_SourceWidth, (int)Data.m_SourceHeight, 2);
 	m_SkinSourceBytes.SetLoaded(pPublishedSkin->m_SettingsSourceApproxBytes, NewSourceBytes);
 	pPublishedSkin->m_SettingsSourceApproxBytes = NewSourceBytes;
 	if(pSkinContainer->m_pSkin)
-	{
-		pSkinContainer->m_pSkin->m_OriginalSkin.Unload(Graphics());
-		pSkinContainer->m_pSkin->m_ColorableSkin.Unload(Graphics());
-	}
+		pSkinContainer->m_pSkin->UnloadTextures(Graphics());
 	pSkinContainer->m_pSkin = std::move(pSkinContainer->m_pPendingSkin);
-	RecordPublishedSkinSource(pSkinContainer, pSkinContainer->m_SettingsPendingUploadData.m_LastModified);
-	LogSettingsSkinSourceStageEvent("upload_done", pSkinContainer->Name(), pSkinContainer->m_SettingsPendingUploadData.m_SourceWidth, pSkinContainer->m_SettingsPendingUploadData.m_SourceHeight, (int)pPublishedSkin->m_SettingsSourceApproxBytes, std::chrono::duration<double, std::milli>(time_get_nanoseconds() - pSkinContainer->m_SettingsPendingUploadStart).count(), SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS);
-	// 已发布皮肤持有头像和描边，清除临时副本才能在回收皮肤时释放素材。
-	DiscardSkinPreviewUpload(pSkinContainer);
+	RecordPublishedSkinSource(pSkinContainer, Data.m_LastModified);
+	LogSettingsSkinSourceStageEvent("upload_done", pSkinContainer->Name(), Data.m_SourceWidth, Data.m_SourceHeight, (int)pPublishedSkin->m_SettingsSourceApproxBytes, std::chrono::duration<double, std::milli>(time_get_nanoseconds() - Data.m_UploadStart).count(), Data.m_pPreparedTextures->UploadCount());
+	// 已发布皮肤持有头像和描边，通知其他组件前释放剩余的临时像素和引用。
+	Data = {};
 }
 
 void CSkins::LoadSkinDirect(const char *pName)
@@ -2005,8 +1848,7 @@ void CSkins::UnloadLoadedSkinTextures(CSkinContainer *pSkinContainer)
 {
 	if(pSkinContainer == nullptr || pSkinContainer->m_pSkin == nullptr)
 		return;
-	pSkinContainer->m_pSkin->m_OriginalSkin.Unload(Graphics());
-	pSkinContainer->m_pSkin->m_ColorableSkin.Unload(Graphics());
+	pSkinContainer->m_pSkin->UnloadTextures(Graphics());
 	pSkinContainer->m_pSkin.reset();
 	pSkinContainer->m_LoadedSource.reset();
 	m_SkinSourceBytes.Remove(pSkinContainer->m_SettingsSourceApproxBytes);
@@ -2610,8 +2452,7 @@ CSkins::ESkinProcessResult CSkins::ProcessSkinContainer(CSkinContainer *pSkinCon
 		return ESkinProcessResult::BREAK_TIME_EXCEEDED;
 	}
 
-	if(pSkinContainer->m_pLoadJob->State() == IJob::STATE_DONE &&
-		(pSkinContainer->m_pLoadJob->m_Data.m_pPreparedTextures || pSkinContainer->m_SettingsPendingUploadData.m_pPreparedTextures))
+	if(pSkinContainer->m_pLoadJob->State() == IJob::STATE_DONE && pSkinContainer->m_pLoadJob->m_Data.m_pPreparedTextures)
 		return DrainSettingsSkinPreviewUpload(pSkinContainer, Stats, SkinsProcessedThisFrame, StartTime, MaxTime);
 	else
 	{
@@ -2653,13 +2494,15 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 		++SkinsProcessedThisFrame;
 		return ESkinProcessResult::BREAK_UPLOAD;
 	};
-	if(!pSkinContainer->m_pPendingSkin &&
-		!BeginSkinPreviewUpload(pSkinContainer, std::move(pSkinContainer->m_pLoadJob->m_Data)))
+	// 下载会话只在这一份已完成任务交回后才能接管下一份，分帧上传无需再移动结果。
+	auto &Data = pSkinContainer->m_pLoadJob->m_Data;
+	if(!pSkinContainer->m_pPendingSkin && !BeginSkinPreviewUpload(pSkinContainer, Data))
 		return FailUpload();
 	const auto FinalizeBeginEnd = time_get_nanoseconds();
-	CSkinPreviewUploadBudget SkinPreviewUploadBudget(SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS - (int)pSkinContainer->m_SettingsPendingUploadSprite,
+	const auto &Prepared = *Data.m_pPreparedTextures;
+	CSkinPreviewUploadBudget SkinPreviewUploadBudget(Prepared.UploadCount(Data.m_UploadSlot),
 		GameClient()->GpuUploadLimiter(), SettingsFrameBudgetOrNull(GameClient()));
-	while(pSkinContainer->m_SettingsPendingUploadSprite < SETTINGS_SKIN_SOURCE_TEXTURE_UPLOADS)
+	while(Data.m_UploadSlot < CSkin::NUM_TEXTURE_SLOTS)
 	{
 		if(!m_SkinUploadFrameBudget.CanUpload())
 			return ESkinProcessResult::BREAK_UPLOAD;
@@ -2673,7 +2516,7 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 		}
 		size_t PreparedBytes = 0;
 		const auto UploadStart = time_get_nanoseconds();
-		const bool Uploaded = UploadNextSkinPreviewSprite(pSkinContainer, &PreparedBytes);
+		const bool Uploaded = Data.UploadNext(*Graphics(), *pSkinContainer->m_pPendingSkin, &PreparedBytes);
 		m_SkinUploadFrameBudget.RecordUpload(time_get_nanoseconds() - UploadStart, Uploaded, PreparedBytes);
 		if(!Uploaded)
 			return FailUpload();
@@ -2684,8 +2527,8 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 		Stats.m_NumLoading--;
 	SkinsProcessedThisFrame++;
 	const auto FinalizeUploadEnd = time_get_nanoseconds();
-	const int FinalizedSpriteCount = pSkinContainer->m_SettingsPendingUploadSprite;
-	FinishSkinPreviewUpload(pSkinContainer);
+	const int FinalizedSpriteCount = Prepared.UploadCount();
+	FinishSkinPreviewUpload(pSkinContainer, Data);
 	const auto FinalizeFinishEnd = time_get_nanoseconds();
 	const auto TotalNs = FinalizeFinishEnd - FinalizeFrameStart;
 	if(QmPerfEnabled() && TotalNs >= std::chrono::milliseconds(4))

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <new>
 #include <stdexcept>
 #include <vector>
@@ -91,6 +92,32 @@ TEST(QuadContainerRange, BufferedDrawsRequestIndicesPastTheInitialCapacity)
 	EXPECT_EQ(GraphicsQuadIndicesToNotify(8192, 8192), 0u);
 	EXPECT_EQ(GraphicsQuadIndicesToNotify(8193, 8192), 49158u);
 	EXPECT_EQ(GraphicsQuadIndicesToNotify(GRAPHICS_MAX_CONTAINER_QUADS + 1, 8192), 0u);
+}
+
+TEST(QuadContainerRange, IndexAppendPreservesPrefixAndUsesSameDiagonalAsFullUpload)
+{
+	std::array<uint32_t, 18> aIndices{};
+	ASSERT_TRUE(FillGraphicsQuadIndices(std::span(aIndices).first(6)));
+	ASSERT_TRUE(FillGraphicsQuadIndices(std::span(aIndices).subspan(6), 1));
+	EXPECT_EQ(aIndices, (std::array<uint32_t, 18>{0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11}));
+	std::array<uint32_t, 18> aFull{};
+	ASSERT_TRUE(FillGraphicsQuadIndices(aFull));
+	EXPECT_EQ(aIndices, aFull);
+}
+
+TEST(QuadContainerRange, InvalidIndexRangesLeaveTheDestinationUntouched)
+{
+	std::array<uint32_t, 6> aIndices;
+	aIndices.fill(123);
+	const auto aOriginal = aIndices;
+	EXPECT_FALSE(FillGraphicsQuadIndices(std::span(aIndices).first(5)));
+	EXPECT_FALSE(FillGraphicsQuadIndices(aIndices, std::numeric_limits<size_t>::max()));
+	constexpr size_t LastQuad = std::numeric_limits<uint32_t>::max() / 4;
+	EXPECT_FALSE(FillGraphicsQuadIndices(aIndices, LastQuad + 1));
+	EXPECT_EQ(aIndices, aOriginal);
+	ASSERT_TRUE(FillGraphicsQuadIndices(aIndices, LastQuad));
+	EXPECT_EQ(aIndices.front(), std::numeric_limits<uint32_t>::max() - 3);
+	EXPECT_EQ(aIndices.back(), std::numeric_limits<uint32_t>::max());
 }
 
 TEST(QuadContainerRange, ByteOffsetsAndFirstIndicesSelectTheSameQuads)

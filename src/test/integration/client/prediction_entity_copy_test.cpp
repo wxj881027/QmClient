@@ -28,8 +28,8 @@ namespace
 			m_Number = 0;
 			m_Layer = LAYER_GAME;
 		}
-		void MarkForDestroy() { m_MarkedForDestroy = true; }
-		bool IsMarkedForDestroy() const { return m_MarkedForDestroy; }
+		using CEntity::IsMarkedForDestroy;
+		using CEntity::MarkForDestroy;
 		int ObjectType() const { return m_ObjType; }
 	};
 
@@ -127,6 +127,112 @@ namespace
 		for(int Id = 0; Id < PickupCount; ++Id)
 			World.InsertEntity(new CPickup(&World, Id, &Pickup));
 	}
+}
+
+TEST(PredictionEntityTraversal, SnapshotRestartReplacesIncompleteKeepsWithoutRevivingOldEntities)
+{
+	CPredictionTestWorld World;
+	auto *pFirst = new CProbeEntity(&World, 1);
+	auto *pSecond = new CProbeEntity(&World, 2);
+	World.InsertEntity(pFirst);
+	World.InsertEntity(pSecond);
+	World.NetObjBegin(CTeamsCore{}, 0);
+	pFirst->Keep();
+	pFirst->Keep();
+	World.NetObjBegin(CTeamsCore{}, 0);
+	EXPECT_TRUE(pFirst->IsMarkedForDestroy());
+	EXPECT_TRUE(pSecond->IsMarkedForDestroy());
+	World.NetObjBegin(CTeamsCore{}, 0);
+	pSecond->Keep();
+	auto *pNew = new CProbeEntity(&World, 3);
+	World.InsertEntity(pNew);
+	ASSERT_TRUE(World.NetObjEnd());
+	EXPECT_EQ(World.GetEntity(1, CGameWorld::ENTTYPE_FLAG), nullptr);
+	EXPECT_EQ(World.GetEntity(2, CGameWorld::ENTTYPE_FLAG), pSecond);
+	EXPECT_EQ(World.GetEntity(3, CGameWorld::ENTTYPE_FLAG), pNew);
+
+	pSecond->MarkForDestroy();
+	pSecond->MarkForDestroy();
+	pSecond->Keep();
+	pNew->MarkForDestroy();
+	World.Tick();
+	EXPECT_EQ(World.GetEntity(2, CGameWorld::ENTTYPE_FLAG), pSecond);
+	EXPECT_EQ(World.GetEntity(3, CGameWorld::ENTTYPE_FLAG), nullptr);
+}
+
+TEST(PredictionEntityTraversal, DetachedMarkersRemainIndependentAcrossWorlds)
+{
+	CPredictionTestWorld Source, Target;
+	auto *pMoved = new CProbeEntity(&Source, 9);
+	Source.InsertEntity(pMoved);
+	Source.NetObjBegin(CTeamsCore{}, 0);
+	Source.RemoveEntity(pMoved);
+	EXPECT_TRUE(pMoved->IsMarkedForDestroy());
+	ASSERT_TRUE(Source.NetObjEnd());
+
+	auto *pCopy = new CProbeEntity(*pMoved);
+	pCopy->Keep();
+	Target.InsertEntity(pMoved);
+	Target.InsertEntity(pCopy, true);
+	Target.Tick();
+	EXPECT_EQ(Target.GetEntity(9, CGameWorld::ENTTYPE_FLAG), pCopy);
+	EXPECT_EQ(pCopy->PreviousEntity(), nullptr);
+	EXPECT_EQ(pCopy->NextEntity(), nullptr);
+}
+
+TEST(PredictionEntityTraversal, DestructionStillFollowsTheChainWhenACallbackMarksALaterEntity)
+{
+	class CObserver : public CProbeEntity
+	{
+		std::vector<int> &m_vRemoved;
+
+	public:
+		CProbeEntity *m_pMarkNext = nullptr;
+		CObserver(CGameWorld *pWorld, int Id, std::vector<int> &vRemoved) :
+			CProbeEntity(pWorld, Id), m_vRemoved(vRemoved) {}
+		void Destroy() override
+		{
+			m_vRemoved.push_back(GetId());
+			if(m_pMarkNext)
+				m_pMarkNext->MarkForDestroy();
+			CEntity::Destroy();
+		}
+	};
+
+	std::vector<int> vRemoved;
+	CPredictionTestWorld World;
+	auto *pFirst = new CObserver(&World, 6, vRemoved);
+	auto *pMiddle = new CObserver(&World, 2, vRemoved);
+	auto *pLast = new CObserver(&World, 4, vRemoved);
+	World.InsertEntity(pFirst, true);
+	World.InsertEntity(pMiddle, true);
+	World.InsertEntity(pLast, true);
+	pLast->MarkForDestroy();
+	pFirst->MarkForDestroy();
+	pFirst->m_pMarkNext = pMiddle;
+	World.Tick();
+	EXPECT_EQ(vRemoved, (std::vector<int>{6, 2, 4}));
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_FLAG).Next(), nullptr);
+}
+
+TEST(PredictionEntityCopy, PendingSnapshotKeepsSurviveCloneAndHandoffWithoutMutatingTheSource)
+{
+	CPredictionTestWorld Source, Copy, Adopted;
+	PopulateAreaQueryWorld(Source, 0, 3);
+	Source.NetObjBegin(CTeamsCore{}, 0);
+	Source.GetEntity(1, CGameWorld::ENTTYPE_PICKUP)->Keep();
+	ASSERT_TRUE(Copy.CopyWorldClean(&Source));
+	Adopted.AdoptCleanWorld(Copy);
+	ASSERT_TRUE(Adopted.NetObjEnd());
+	EXPECT_EQ(Adopted.GetEntity(0, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_NE(Adopted.GetEntity(1, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(Adopted.GetEntity(2, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	ASSERT_NE(Source.GetEntity(2, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	Source.GetEntity(2, CGameWorld::ENTTYPE_PICKUP)->Keep();
+	ASSERT_TRUE(Source.NetObjEnd());
+	EXPECT_EQ(Source.GetEntity(0, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_NE(Source.GetEntity(1, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_NE(Source.GetEntity(2, CGameWorld::ENTTYPE_PICKUP), nullptr);
 }
 
 TEST(PredictionEntityTraversal, ItemPhasePreservesStrictRadiusCrossWordOrderAndLineTies)
@@ -338,8 +444,8 @@ TEST(PredictionEntityCopy, CopiesDataWithoutCopyingListOrFamilyIdentity)
 	Source.m_Number = 4;
 	Source.m_Layer = LAYER_SWITCH;
 	Source.m_SnapTicks = 3;
-	Source.m_DestroyTick = 50;
-	Source.m_LastRenderTick = 60;
+	Source.SetDestroyTick(50);
+	Source.SetLastRenderTick(60);
 	Source.MarkForDestroy();
 	CProbeEntity Copy(Source);
 	EXPECT_EQ(Copy.GameWorld(), &World);
@@ -350,8 +456,8 @@ TEST(PredictionEntityCopy, CopiesDataWithoutCopyingListOrFamilyIdentity)
 	EXPECT_EQ(Copy.m_Number, 4);
 	EXPECT_EQ(Copy.m_Layer, LAYER_SWITCH);
 	EXPECT_EQ(Copy.m_SnapTicks, 3);
-	EXPECT_EQ(Copy.m_DestroyTick, 50);
-	EXPECT_EQ(Copy.m_LastRenderTick, 60);
+	EXPECT_EQ(Copy.DestroyTick(), 50);
+	EXPECT_EQ(Copy.LastRenderTick(), 60);
 	EXPECT_TRUE(Copy.IsMarkedForDestroy());
 	EXPECT_EQ(Copy.NextEntity(), nullptr);
 	EXPECT_EQ(Copy.PreviousEntity(), nullptr);

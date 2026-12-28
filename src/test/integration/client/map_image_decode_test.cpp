@@ -7,14 +7,17 @@
 #include <engine/storage.h>
 
 #include <game/client/components/mapimages.h>
+#include <game/client/components/qmclient/background_map_load_job.h>
 #include <game/client/components/qmclient/map_image_decode_job.h>
 
 #include <gtest/gtest.h>
 #include <test/support/datafile_reader_operations.h>
+#include <test/support/icon_benchmark_graphics.h>
 #include <test/support/job_wait.h>
 #include <test/test.h>
 
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <memory>
 #include <new>
@@ -282,6 +285,248 @@ TEST(EntityAtlasQueue, InvalidSourceAndRejectedBatchDoNotLeaveAJobToWaitFor)
 	EXPECT_TRUE(Engine.m_vJobs.empty());
 }
 
+TEST(MapImageRequests, EntityBackgroundSkipsOnlyForegroundResourcesAndMenuKeepsFullDesign)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(pStorage.get(), "usage.map"));
+	CMapItemVersion Version{};
+	Version.m_Version = 1;
+	Writer.AddItem(MAPITEMTYPE_VERSION, 0, sizeof(Version), &Version);
+	int ForegroundName = -1;
+	for(int i = 0; i < 2; ++i)
+	{
+		CMapItemImage Image{};
+		Image.m_Version = 1;
+		Image.m_External = 1;
+		Image.m_ImageName = Writer.AddDataString(i ? "foreground" : "shared");
+		if(i == 1)
+			ForegroundName = Image.m_ImageName;
+		Writer.AddItem(MAPITEMTYPE_IMAGE, i, sizeof(Image), &Image);
+	}
+	CMapItemLayerQuads Quads{};
+	Quads.m_Layer.m_Type = LAYERTYPE_QUADS;
+	Quads.m_Version = 2;
+	Quads.m_NumQuads = 1;
+	CQuad Quad{};
+	Quads.m_Data = Writer.AddDataSwapped(sizeof(Quad), &Quad);
+	const int BackgroundData = Quads.m_Data;
+	Writer.AddItem(MAPITEMTYPE_LAYER, 0, sizeof(Quads), &Quads);
+	const std::array<CTile, 4> aTiles{};
+	CMapItemLayerTilemap Tiles{};
+	Tiles.m_Layer.m_Type = LAYERTYPE_TILES;
+	Tiles.m_Version = 4;
+	Tiles.m_Width = Tiles.m_Height = 2;
+	Tiles.m_Image = Tiles.m_ColorEnv = -1;
+	Tiles.m_Color = CColor(255, 255, 255, 255);
+	Tiles.m_Flags = TILESLAYERFLAG_GAME;
+	Tiles.m_Data = Writer.AddData(sizeof(aTiles), aTiles.data());
+	Tiles.m_Tele = Tiles.m_Speedup = Tiles.m_Front = Tiles.m_Switch = Tiles.m_Tune = -1;
+	Writer.AddItem(MAPITEMTYPE_LAYER, 1, sizeof(Tiles), &Tiles);
+	Tiles.m_Flags = 0;
+	Tiles.m_Image = 0;
+	Tiles.m_Data = Writer.AddData(sizeof(aTiles), aTiles.data());
+	Writer.AddItem(MAPITEMTYPE_LAYER, 2, sizeof(Tiles), &Tiles);
+	Quads.m_Image = 1;
+	Quads.m_Data = Writer.AddDataSwapped(sizeof(Quad), &Quad);
+	Writer.AddItem(MAPITEMTYPE_LAYER, 3, sizeof(Quads), &Quads);
+	CMapItemGroup Group{};
+	Group.m_Version = 3;
+	Group.m_NumLayers = 4;
+	Group.m_ParallaxX = Group.m_ParallaxY = 100;
+	Writer.AddItem(MAPITEMTYPE_GROUP, 0, sizeof(Group), &Group);
+	ASSERT_TRUE(Writer.Finish());
+
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	for(const bool BackgroundOnly : {true, false})
+	{
+		auto pJob = std::make_shared<CBackgroundMapLoadJob>(pStorage.get(), "usage.map", BackgroundOnly);
+		ASSERT_TRUE(Pool.TryAdd(pJob));
+		ASSERT_TRUE(WaitForJobFinished(*pJob));
+		ASSERT_EQ(pJob->State(), IJob::STATE_DONE);
+		ASSERT_TRUE(pJob->Succeeded());
+		const auto Usage = pJob->ImageUsage();
+		CMap Adopted(pStorage.get());
+		Adopted.Adopt(std::move(*pJob->Map()));
+		pJob.reset();
+		ASSERT_EQ(Usage.m_Count, 2);
+		EXPECT_EQ(Usage.m_aFlags[0], SMapImageUsage::TILE | SMapImageUsage::QUAD);
+		EXPECT_EQ(Usage.m_aFlags[1], BackgroundOnly ? 0 : SMapImageUsage::QUAD);
+		std::vector<unsigned char> vCompressed;
+		EXPECT_FALSE(Adopted.ReadCompressedData(BackgroundData, vCompressed));
+		EXPECT_EQ(Adopted.ReadCompressedData(Quads.m_Data, vCompressed), BackgroundOnly);
+		EXPECT_EQ(Adopted.ReadCompressedData(ForegroundName, vCompressed), BackgroundOnly);
+		EXPECT_FALSE(Adopted.CanReadCompressedData(Quads.m_Data));
+		ASSERT_NE(Adopted.GetDataSwapped(BackgroundData), nullptr);
+		EXPECT_EQ(Adopted.TakeData(BackgroundData), nullptr);
+	}
+}
+
+TEST(MapImageRequests, ExactExternalPathRespectsProtocolSuffixCaseAndTextureFlags)
+{
+	CMapImageRequests Requests;
+	CMapItemImage_v2 Item{};
+	Item.m_External = 1;
+	EXPECT_EQ(Requests.Previous(0, Item, "mapres/grass_main.png", 1, 0), -1);
+	EXPECT_EQ(Requests.Previous(1, Item, "mapres/Grass_main.png", 1, 0), -1);
+	EXPECT_EQ(Requests.Previous(2, Item, "mapres/grass_main_0.7.png", 1, 0), -1);
+	EXPECT_EQ(Requests.Previous(3, Item, "mapres/grass_main.png", 0, 0), -1);
+	EXPECT_EQ(Requests.Previous(4, Item, "mapres/grass_main.png", 1, 2048), -1);
+	Item.m_ImageName = 23;
+	EXPECT_EQ(Requests.Previous(5, Item, "mapres/grass_main.png", 1, 0), 0);
+	EXPECT_EQ(Requests.Previous(6, Item, "mapres/grass_main.png", 1, 0), 5);
+}
+
+TEST(MapImageRequests, EmbeddedBlocksOnlyShareAnIdenticalPixelLayoutWithinOneMap)
+{
+	CMapImageRequests Requests;
+	CMapItemImage_v2 Item{};
+	Item.m_Width = 64;
+	Item.m_Height = 32;
+	Item.m_ImageData = 12;
+	EXPECT_EQ(Requests.Previous(0, Item, "first", 0, 4096), -1);
+	EXPECT_EQ(Requests.Previous(1, Item, "renamed", 0, 4096), 0);
+	std::swap(Item.m_Width, Item.m_Height);
+	EXPECT_EQ(Requests.Previous(2, Item, "first", 0, 4096), -1);
+	Item.m_ImageData = 13;
+	EXPECT_EQ(Requests.Previous(3, Item, "first", 0, 4096), -1);
+	EXPECT_EQ(Requests.Previous(4, Item, "first", 0, 2048), -1);
+	CMapImageRequests NewMap;
+	EXPECT_EQ(NewMap.Previous(0, Item, "first", 0, 4096), -1);
+}
+
+TEST(MapImageRequests, FailedOwnerCanRetryAndAliasesReleaseEachTextureOnlyOnce)
+{
+	class CTextureGraphics final : public CIconBenchmarkGraphics
+	{
+	public:
+		std::vector<uint32_t> m_vReleases;
+		CTextureHandle Texture(int Id, uint32_t Generation) { return CreateTextureHandle(Id, Generation); }
+		void UnloadTexture(CTextureHandle *pTexture) override
+		{
+			m_vReleases.push_back(pTexture->Generation());
+			pTexture->Invalidate();
+		}
+	} Graphics;
+	CMapImageTextures Textures;
+	EXPECT_FALSE(Textures.Reuse(1, 0));
+	Textures[0] = Graphics.Texture(0, 1);
+	EXPECT_FALSE(Textures.Reuse(1, 0));
+	Textures[1] = Graphics.Texture(12, 2);
+	ASSERT_TRUE(Textures.Reuse(2, 1));
+	ASSERT_TRUE(Textures.Reuse(3, 2));
+	EXPECT_EQ(Textures[3].Id(), 12);
+	EXPECT_EQ(Textures[3].Generation(), 2u);
+	Textures.Unload(Graphics, 4);
+	Textures.Unload(Graphics, 4);
+	EXPECT_EQ(Graphics.m_vReleases, std::vector<uint32_t>{2});
+	for(int i = 0; i < 4; ++i)
+		EXPECT_FALSE(Textures[i].IsValid());
+	Textures[2] = Graphics.Texture(12, 3);
+	Textures.Unload(Graphics, 3);
+	EXPECT_EQ(Graphics.m_vReleases, (std::vector<uint32_t>{2, 3}));
+}
+
+TEST_F(MapImageStream, RejectedDispatchStartsFreshInlineAndPreservesReaderState)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(32, 8));
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	Pool.Shutdown();
+	std::shared_ptr<CMapImageDecodeJob> pRejected;
+	CMapImagePrefetch Queue;
+	auto Result = StartMapImageDecodeOrInline(
+		[&] {
+			auto pJob = std::make_shared<CMapImageDecodeJob>(m_pStorage.get(), "retry", false);
+			Configure(*pJob, 32, 8, 0);
+			return pJob;
+		},
+		[&](const auto &pJob) {
+			pRejected = pJob;
+			return Pool.TryAdd(pJob);
+		});
+	ASSERT_NE(pRejected, nullptr);
+	ASSERT_TRUE(pRejected->Finished());
+	EXPECT_EQ(pRejected->State(), IJob::STATE_ABORTED);
+	ASSERT_NE(Result.m_pJob, nullptr);
+	ASSERT_NE(Result.m_pJob, pRejected);
+	EXPECT_TRUE(Result.m_pJob->CanPublish());
+	ASSERT_NE(Result.m_pJob->m_Image.m_pData, nullptr);
+	EXPECT_EQ(mem_comp(Result.m_pJob->m_Image.m_pData, m_vPixels.data(), m_vPixels.size()), 0);
+	Queue.Push({Result.m_pJob, 7, 0, static_cast<int>(m_vPixels.size()), false});
+	EXPECT_TRUE(Queue.Pending(7));
+	EXPECT_FALSE(Queue.PopReady(true).m_pJob);
+	EXPECT_TRUE(Queue.Pending(7));
+	EXPECT_EQ(Queue.PopReady().m_pJob, Result.m_pJob);
+	EXPECT_FALSE(Queue.Pending(7));
+}
+
+TEST_F(MapImageStream, DemoDeadlineLeavesQueueIntactUntilPublicationAndCancellationDropsPixels)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(32, 8));
+	auto pFirst = std::make_shared<CMapImageDecodeJob>(m_pStorage.get(), "demo", false, IJob::EPriority::INTERACTIVE, true);
+	Configure(*pFirst, 32, 8, 0);
+	CMapImagePrefetch Queue;
+	Queue.Push({pFirst, 1});
+	Queue.WaitForDemoSlice(std::chrono::steady_clock::time_point::min());
+	EXPECT_TRUE(Queue.Pending(1));
+	EXPECT_FALSE(Queue.PopReady().m_pJob);
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	ASSERT_TRUE(Pool.TryAdd(pFirst));
+	Queue.WaitForDemoSlice(std::chrono::steady_clock::now() + std::chrono::milliseconds(2));
+	ASSERT_TRUE(WaitForJobFinished(*pFirst));
+	ASSERT_TRUE(pFirst->CanPublish());
+	EXPECT_FALSE(Queue.PopReady(true).m_pJob);
+	ASSERT_EQ(Queue.PopReady().m_pJob, pFirst);
+	ASSERT_NE(pFirst->m_Image.m_pData, nullptr);
+	EXPECT_EQ(mem_comp(pFirst->m_Image.m_pData, m_vPixels.data(), m_vPixels.size()), 0);
+
+	auto pCancelled = std::make_shared<CMapImageDecodeJob>(m_pStorage.get(), "cancel", false, IJob::EPriority::INTERACTIVE, true);
+	Configure(*pCancelled, 32, 8, 0);
+	m_Operations.m_pAbort = pCancelled.get();
+	ASSERT_TRUE(Pool.TryAdd(pCancelled));
+	Queue.Push({pCancelled, 2});
+	Queue.WaitForDemoSlice(std::chrono::steady_clock::now() + std::chrono::milliseconds(2));
+	ASSERT_TRUE(WaitForJobFinished(*pCancelled));
+	m_Operations.m_pAbort = nullptr;
+	EXPECT_EQ(pCancelled->State(), IJob::STATE_ABORTED);
+	EXPECT_FALSE(pCancelled->CanPublish());
+	EXPECT_EQ(pCancelled->m_Image.m_pData, nullptr);
+	EXPECT_EQ(Queue.PopReady().m_pJob, pCancelled);
+	EXPECT_TRUE(Queue.Empty());
+}
+
+TEST(MapImageDecode, UploadSliceAcceptsMultipleSmallImagesAndNeverStarvesOversizedImages)
+{
+	CMapImagePrefetch Queue;
+	const auto Add = [&](int Index, size_t Width, size_t Height) {
+		auto pJob = std::make_shared<CMapImageDecodeJob>(nullptr, "ready", false);
+		COwnedImage Image;
+		ASSERT_TRUE(Image.AllocateRgba(Width, Height));
+		pJob->m_Image = std::move(Image.Image());
+		pJob->DecodeInline();
+		Queue.Push({std::move(pJob), Index});
+	};
+	ASSERT_NO_FATAL_FAILURE(Add(1, 2, 2));
+	ASSERT_NO_FATAL_FAILURE(Add(2, 2, 2));
+	EXPECT_EQ(Queue.PopReady().m_Index, 1);
+	EXPECT_EQ(Queue.PopReady().m_Index, 2);
+	ASSERT_NO_FATAL_FAILURE(Add(3, 2048, 1025));
+	EXPECT_FALSE(Queue.PopReady().m_pJob);
+	EXPECT_TRUE(Queue.Pending(3));
+	Queue.BeginSlice();
+	EXPECT_EQ(Queue.PopReady().m_Index, 3);
+	ASSERT_NO_FATAL_FAILURE(Add(4, 2, 2));
+	EXPECT_FALSE(Queue.PopReady().m_pJob);
+	Queue.BeginSlice();
+	EXPECT_EQ(Queue.PopReady().m_Index, 4);
+	EXPECT_TRUE(Queue.Empty());
+}
+
 TEST_F(MapImageStream, PrefetchKeepsUploadOrderAndReusesOnlyFinishedReaders)
 {
 	ASSERT_NO_FATAL_FAILURE(Prepare(64, 32));
@@ -469,7 +714,37 @@ TEST_F(MapImageStream, PreloadedBlockUsesTheReadersCurrentPixels)
 	Configure(Job, 2, 1, 0);
 	Job.Run();
 	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(Job.m_Image.m_pData, pPixels);
 	EXPECT_EQ(Job.m_Image.m_pData[0], First);
+	EXPECT_EQ(m_pReader->TakeData(0), nullptr);
+	const auto *pReloaded = static_cast<const uint8_t *>(m_pReader->GetData(0));
+	ASSERT_NE(pReloaded, nullptr);
+	EXPECT_NE(pReloaded, Job.m_Image.m_pData);
+	EXPECT_EQ(pReloaded[0], m_vPixels[0]);
+	EXPECT_EQ(Job.m_Image.m_pData[0], First);
+}
+
+TEST_F(MapImageStream, TransferReappliesProcessorOnNextReadAndKeepsDeclaredSize)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(2, 1));
+	int Calls = 0;
+	m_pReader->AddDataProcessor(0, [&Calls](void *pData, size_t) {
+		*static_cast<uint8_t *>(pData) = static_cast<uint8_t>(++Calls);
+		return std::make_pair(pData, size_t{4});
+	});
+	auto *pFirst = static_cast<uint8_t *>(m_pReader->GetData(0));
+	ASSERT_NE(pFirst, nullptr);
+	EXPECT_EQ(m_pReader->GetDataSize(0), 4);
+	CMapImageDecodeJob Job(m_pStorage.get(), "processed", false);
+	Configure(Job, 1, 1, 0);
+	Job.Run();
+	ASSERT_EQ(Job.m_Image.m_pData, pFirst);
+	EXPECT_EQ(m_pReader->GetDataSize(0), 8);
+	auto *pNext = static_cast<uint8_t *>(m_pReader->GetData(0));
+	ASSERT_NE(pNext, nullptr);
+	EXPECT_EQ(Calls, 2);
+	EXPECT_EQ(pNext[0], 2);
+	EXPECT_EQ(Job.m_Image.m_pData[0], 1);
 }
 
 TEST_F(MapImageStream, CancelDuringReadDoesNotPublishAndAllowsReuse)

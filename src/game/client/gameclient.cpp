@@ -178,8 +178,6 @@ namespace
 
 namespace
 {
-	constexpr int DEMO_INPUT_KEY_STATE_SIZE = KEY_LAST / 8;
-
 	// 借用范围只覆盖本次同步模拟，下一轮重新读取主号和分身的输入环。
 	class CPredictionInputRange
 	{
@@ -319,17 +317,6 @@ namespace
 		for(const auto &Projectile : pGameClient->m_PreviousPrediction.Projectiles())
 			QmAddExplosionProjectileCandidate(pGameClient, Sources, Projectile.m_Data);
 	}
-
-	void SetDemoInputKeyState(unsigned char *pKeyStates, int Key, bool Pressed)
-	{
-		dbg_assert(Key >= KEY_FIRST && Key < KEY_LAST, "invalid demo input key");
-		const unsigned char Mask = 1U << (Key & 7);
-		if(Pressed)
-			pKeyStates[Key >> 3] |= Mask;
-		else
-			pKeyStates[Key >> 3] &= ~Mask;
-	}
-
 	// 自定义单图资源（gui_cursor / arrow / strong_weak）以整张纹理 + sprite 子区域绘制，
 	// 没法像 sprite 纹理那样逐个回退。这里按 qm_blank_asset_fallback 的语义，先把自定义图里
 	// 全透明的 sprite 区域用内置默认图补齐，再整张上传，效果与 LoadSpriteTexture 一致。
@@ -1499,7 +1486,7 @@ void CGameClient::OnConnectionResourceUpdate()
 		if(CMapLoadTask::TClock::now() < Deadline)
 		{
 			if(!ImagesWereReady)
-				m_MapImages.AdvanceImageLoad();
+				m_MapImages.AdvanceImageLoad(Deadline);
 			else if(!EntitiesWereReady)
 				m_MapImages.AdvanceEntitiesPrewarm();
 		}
@@ -1632,15 +1619,7 @@ void CGameClient::OnUpdate()
 		}
 	}
 
-	// handle touch events
-	std::vector<IInput::CTouchFingerState> vTouchFingerStates = Input()->TouchFingerStates();
-	for(auto *pComponent : m_ComponentDispatch.Touch())
-	{
-		if(pComponent->OnTouchState(vTouchFingerStates))
-		{
-			Input()->ClearTouchDeltas();
-		}
-	}
+	m_ComponentDispatch.DispatchTouch(*Input());
 
 	// handle key presses
 	std::fill(std::begin(m_Controls.m_aMouseOnAction), std::end(m_Controls.m_aMouseOnAction), false);
@@ -1732,10 +1711,7 @@ void CGameClient::OnUpdate()
 		LogPerfStage(this, "onupdate_prediction_refresh", m_QmUpdatePhaseTimes.m_PredictionRefreshMs);
 	}
 
-	RecordDemoHudState(false);
-	RecordDemoInputState(false);
-	RecordDemoGamepadState(false);
-	RecordDemoInputWheelEvent();
+	RecordDemoFrame(false);
 
 	const double TotalMs = UpdateTimer.ElapsedMs();
 	if(QmPerfEnabled() && TotalMs >= 8.0)
@@ -1983,73 +1959,56 @@ void CGameClient::UnpackDemoHudState(int PackedState)
 	m_DemoHudPlaybackState.m_DummyCopyMoves = ((PackedState >> 5) & 0x1) != 0;
 }
 
-void CGameClient::RecordDemoHudState(bool Force)
+void CGameClient::RecordDemoFrame(bool Force)
 {
-	bool ActiveRecording = Force;
-	for(int i = 0; i < RECORDER_MAX && !ActiveRecording; ++i)
+	if(Client()->State() != IClient::STATE_ONLINE)
+		return;
+	bool Recording = false;
+	if(!Force)
 	{
-		ActiveRecording = DemoRecorder(i)->IsRecording();
+		for(int i = 0; i < RECORDER_MAX && !Recording; ++i)
+			Recording = DemoRecorder(i)->IsRecording();
 	}
-	if(!ActiveRecording || Client()->State() != IClient::STATE_ONLINE)
-		return;
+	const auto Plan = m_DemoInputRecord.Begin(Client()->GameTick(g_Config.m_ClDummy), Force, Recording);
+	if(Plan.m_SendState)
+	{
+		RecordDemoHudState();
+		RecordDemoInputState();
+		RecordDemoGamepadState();
+	}
+	if(Plan.m_CheckWheel)
+	{
+		const int WheelMask = CQmDemoInputRecord::WheelMask(*Input());
+		if(WheelMask)
+		{
+			CMsgPacker Msg(NETMSG_QM_DEMO_INPUT_WHEEL, false);
+			Msg.AddInt(WheelMask);
+			Client()->SendMsgActive(&Msg, MSGFLAG_RECORD | MSGFLAG_NOSEND);
+		}
+	}
+}
 
-	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
-	if(!Force && Tick == m_LastDemoHudRecordTick)
-		return;
-	m_LastDemoHudRecordTick = Tick;
-
+void CGameClient::RecordDemoHudState()
+{
 	CMsgPacker Msg(NETMSG_QM_DEMO_HUD_STATE, false);
 	Msg.AddInt(PackDemoHudState(g_Config.m_ClDummyResetOnSwitch, g_Config.m_QmDeepflyMode, g_Config.m_ClDummyControl != 0, g_Config.m_ClDummyCopyMoves != 0));
 	Client()->SendMsgActive(&Msg, MSGFLAG_RECORD | MSGFLAG_NOSEND);
 }
 
-void CGameClient::RecordDemoInputState(bool Force)
+void CGameClient::RecordDemoInputState()
 {
-	bool ActiveRecording = Force;
-	for(int i = 0; i < RECORDER_MAX && !ActiveRecording; ++i)
-	{
-		ActiveRecording = DemoRecorder(i)->IsRecording();
-	}
-	if(!ActiveRecording || Client()->State() != IClient::STATE_ONLINE)
-		return;
-
-	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
-	if(!Force && Tick == m_LastDemoInputRecordTick)
-		return;
-	m_LastDemoInputRecordTick = Tick;
-
-	unsigned char aKeyStates[DEMO_INPUT_KEY_STATE_SIZE];
-	mem_zero(aKeyStates, sizeof(aKeyStates));
-	for(int Key = KEY_FIRST; Key < KEY_LAST; ++Key)
-	{
-		SetDemoInputKeyState(aKeyStates, Key, Input()->KeyIsPressed(Key));
-	}
-	for(int MouseButton = 1; MouseButton <= NUM_MOUSE_BUTTONS; ++MouseButton)
-	{
-		SetDemoInputKeyState(aKeyStates, KEY_MOUSE_1 + MouseButton - 1, Input()->NativeMousePressed(MouseButton));
-	}
+	const auto aKeyStates = CQmDemoInputRecord::CaptureKeys(*Input());
 
 	const vec2 AimPos = m_Controls.m_aMousePos[g_Config.m_ClDummy];
 	CMsgPacker Msg(NETMSG_QM_DEMO_INPUT_STATE, false);
-	Msg.AddRaw(aKeyStates, sizeof(aKeyStates));
+	Msg.AddRaw(aKeyStates.data(), CQmDemoInputRecord::KEY_BYTES);
 	Msg.AddInt(round_truncate(AimPos.x));
 	Msg.AddInt(round_truncate(AimPos.y));
 	Client()->SendMsgActive(&Msg, MSGFLAG_RECORD | MSGFLAG_NOSEND);
 }
 
-void CGameClient::RecordDemoGamepadState(bool Force)
+void CGameClient::RecordDemoGamepadState()
 {
-	bool ActiveRecording = Force;
-	for(int i = 0; i < RECORDER_MAX && !ActiveRecording; ++i)
-		ActiveRecording = DemoRecorder(i)->IsRecording();
-	if(!ActiveRecording || Client()->State() != IClient::STATE_ONLINE)
-		return;
-
-	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
-	if(!Force && Tick == m_LastDemoGamepadRecordTick)
-		return;
-	m_LastDemoGamepadRecordTick = Tick;
-
 	IInput::IJoystick *pJoystick = Input()->GetActiveJoystick();
 	const bool Valid = pJoystick != nullptr;
 	uint32_t Buttons = 0;
@@ -2057,9 +2016,7 @@ void CGameClient::RecordDemoGamepadState(bool Force)
 	int PlayerIndex = 0;
 	if(Valid)
 	{
-		for(int Button = 0; Button < NUM_JOYSTICK_BUTTONS; ++Button)
-			if(Input()->KeyIsPressed(KEY_JOYSTICK_BUTTON_0 + Button))
-				Buttons |= 1U << Button;
+		Buttons = CQmDemoInputRecord::GamepadButtons(*Input());
 		for(int Axis = 0; Axis < 6 && Axis < pJoystick->GetNumAxes(); ++Axis)
 			aAxes[Axis] = std::clamp(pJoystick->GetAxisValue(Axis), -1.0f, 1.0f);
 		PlayerIndex = std::clamp(pJoystick->GetIndex(), 0, 2);
@@ -2072,33 +2029,6 @@ void CGameClient::RecordDemoGamepadState(bool Force)
 	for(float Axis : aAxes)
 		Msg.AddInt(round_to_int(Axis * 32767.0f));
 	Msg.AddInt(PlayerIndex);
-	Client()->SendMsgActive(&Msg, MSGFLAG_RECORD | MSGFLAG_NOSEND);
-}
-
-void CGameClient::RecordDemoInputWheelEvent() const
-{
-	bool ActiveRecording = false;
-	for(int i = 0; i < RECORDER_MAX && !ActiveRecording; ++i)
-	{
-		ActiveRecording = DemoRecorder(i)->IsRecording();
-	}
-	if(!ActiveRecording || Client()->State() != IClient::STATE_ONLINE)
-		return;
-
-	int WheelMask = 0;
-	if(Input()->KeyPress(KEY_MOUSE_WHEEL_UP))
-		WheelMask |= 1 << 0;
-	if(Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN))
-		WheelMask |= 1 << 1;
-	if(Input()->KeyPress(KEY_MOUSE_WHEEL_LEFT))
-		WheelMask |= 1 << 2;
-	if(Input()->KeyPress(KEY_MOUSE_WHEEL_RIGHT))
-		WheelMask |= 1 << 3;
-	if(WheelMask == 0)
-		return;
-
-	CMsgPacker Msg(NETMSG_QM_DEMO_INPUT_WHEEL, false);
-	Msg.AddInt(WheelMask);
 	Client()->SendMsgActive(&Msg, MSGFLAG_RECORD | MSGFLAG_NOSEND);
 }
 
@@ -2450,9 +2380,7 @@ void CGameClient::OnReset()
 	CancelConnectionResourcePreparation();
 	InvalidateSnapshot();
 	ResetDemoPlaybackState();
-	m_LastDemoHudRecordTick = -1;
-	m_LastDemoInputRecordTick = -1;
-	m_LastDemoGamepadRecordTick = -1;
+	m_DemoInputRecord.Reset();
 	m_LastDemoPlaybackStateTick = -1;
 
 	m_EditorMovementDelay = 5;
@@ -3805,7 +3733,7 @@ bool CGameClient::OnDemoPlaybackMessage(int MsgId, CUnpacker *pUnpacker)
 
 	if(MsgId == NETMSG_QM_DEMO_INPUT_STATE)
 	{
-		const void *pKeyStates = pUnpacker->GetRaw(DEMO_INPUT_KEY_STATE_SIZE);
+		const void *pKeyStates = pUnpacker->GetRaw(CQmDemoInputRecord::KEY_BYTES);
 		const int TargetX = pUnpacker->GetInt();
 		const int TargetY = pUnpacker->GetInt();
 		if(pKeyStates != nullptr && !pUnpacker->Error())
@@ -5186,9 +5114,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			for(unsigned i = 0; i < sizeof(m_aTuning[0]) / sizeof(int); i++)
 				Msg.AddInt(pParams[i]);
 			Client()->SendMsgActive(&Msg, MSGFLAG_RECORD | MSGFLAG_NOSEND);
-			RecordDemoHudState(true);
-			RecordDemoInputState(true);
-			RecordDemoGamepadState(true);
+			RecordDemoFrame(true);
 		}
 
 		for(int i = 0; i < 2; i++)
@@ -5810,24 +5736,12 @@ void CGameClient::ApplyPreInputs(int Tick, bool Direct, CGameWorld &GameWorld)
 	if(!g_Config.m_ClAntiPingPreInput)
 		return;
 
-	m_PreInputs.ForEach(Tick, [&](const CNetMsg_Sv_PreInput &PreInput) {
-		const int ClientId = PreInput.m_Owner;
+	m_PreInputs.ForEach(Tick, [&](int ClientId, const CNetObj_PlayerInput &Input) {
 		if(ClientId == m_aLocalIds[0] || (ClientId == m_aLocalIds[1] && Client()->DummyConnected()))
 			return;
 		CCharacter *pChar = GameWorld.GetCharacterById(ClientId);
 		if(!pChar)
 			return;
-
-		CNetObj_PlayerInput Input = {};
-		Input.m_Direction = PreInput.m_Direction;
-		Input.m_TargetX = PreInput.m_TargetX;
-		Input.m_TargetY = PreInput.m_TargetY;
-		Input.m_Jump = PreInput.m_Jump;
-		Input.m_Fire = PreInput.m_Fire;
-		Input.m_Hook = PreInput.m_Hook;
-		Input.m_WantedWeapon = PreInput.m_WantedWeapon;
-		Input.m_NextWeapon = PreInput.m_NextWeapon;
-		Input.m_PrevWeapon = PreInput.m_PrevWeapon;
 
 		if(Direct)
 			pChar->OnDirectInput(&Input);
@@ -7906,15 +7820,7 @@ void CGameClient::UpdatePrediction()
 	{
 		if(m_Snap.m_aCharacters[m_Snap.m_LocalClientId].m_HasExtendedData)
 		{
-			int aIds[MAX_CLIENTS];
-			for(int &Id : aIds)
-				Id = -1;
-			for(const int i : m_GameWorld.CharacterIds())
-				if(CCharacter *pChar = m_GameWorld.GetCharacterById(i))
-					aIds[pChar->GetStrongWeakId()] = i;
-			for(int Id : aIds)
-				if(Id >= 0)
-					m_CharOrder.GiveStrong(Id);
+			m_GameWorld.RefreshStrongWeakOrder(m_CharOrder);
 		}
 		else
 		{

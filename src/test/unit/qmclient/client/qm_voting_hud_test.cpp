@@ -1,4 +1,5 @@
 #include <game/client/components/qmclient/voting_hud.h>
+#include <game/client/components/voting.h>
 
 #include <gtest/gtest.h>
 
@@ -11,6 +12,73 @@ TEST(QmVotingHud, IslandKeepsVoteWhenScoreboardOpens)
 {
 	EXPECT_EQ(QmVoteHudSurface(false, false, true, false, false), EVoteHudSurface::ISLAND);
 	EXPECT_EQ(QmVoteHudSurface(false, false, true, false, true), EVoteHudSurface::ISLAND);
+}
+
+TEST(QmVotingHud, BindRevisionCachesAssignedAndUnassignedKeys)
+{
+	struct SBinds
+	{
+		uint64_t m_Revision = 0;
+		mutable int m_Lookups = 0;
+		uint64_t Revision() const { return m_Revision; }
+		void GetKey(const char *pCommand, char *pText, size_t Size) const
+		{
+			++m_Lookups;
+			if(str_comp(pCommand, "vote yes") == 0)
+				str_copy(pText, m_Revision == 0 ? "f3" : "ctrl+y", Size);
+			else
+				str_copy(pText, m_Revision == 0 ? "" : "f4", Size);
+		}
+	} Binds;
+	CQmVoteHudLabels Labels;
+	EXPECT_TRUE(Labels.ReadKeys(Binds));
+	EXPECT_STREQ(Labels.m_aaKeys[0], "f3");
+	EXPECT_STREQ(Labels.m_aaKeys[1], "");
+	EXPECT_FALSE(Labels.ReadKeys(Binds));
+	EXPECT_EQ(Binds.m_Lookups, 2);
+	Labels.ResetVote();
+	EXPECT_FALSE(Labels.ReadKeys(Binds));
+	++Binds.m_Revision;
+	EXPECT_TRUE(Labels.ReadKeys(Binds));
+	EXPECT_EQ(Binds.m_Lookups, 4);
+	EXPECT_STREQ(Labels.m_aaKeys[0], "ctrl+y");
+	EXPECT_STREQ(Labels.m_aaKeys[1], "f4");
+}
+
+TEST(QmVotingHud, VoteTextTracksNewVotesPrivacyAndPreviewWithoutMixingSources)
+{
+	struct SGame
+	{
+		uint64_t m_Revision = 1;
+		bool m_Current = true;
+		uint64_t PlayerVisibilityRevision() const { return m_Revision; }
+		const SGame &Scene() const { return *this; }
+		bool HasRelations() const { return m_Current; }
+		void FormatStreamerVoteText(const char *pRaw, char *pResult, int Size) const
+		{
+			str_copy(pResult, m_Revision == 1 ? pRaw : "hidden", Size);
+		}
+	} Game;
+	using ESource = CQmVoteHudLabels::ESource;
+	CQmVoteHudLabels Labels;
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::SERVER, "first", "reason"));
+	EXPECT_FALSE(Labels.ReadVote(Game, ESource::SERVER, "first", "reason"));
+	EXPECT_STREQ(Labels.m_aDescription, "first");
+	Labels.ResetVote();
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::SERVER, "second", "details"));
+	EXPECT_STREQ(Labels.m_aDescription, "second");
+	++Game.m_Revision;
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::SERVER, "second", "details"));
+	EXPECT_STREQ(Labels.m_aReason, "hidden");
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::MOBILE, "second", "details"));
+	EXPECT_STREQ(Labels.m_aReason, "details");
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::PREVIEW, "", ""));
+	EXPECT_STREQ(Labels.m_aDescription, "funvote");
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::SERVER, "second", "details"));
+	EXPECT_STREQ(Labels.m_aDescription, "hidden");
+	Game.m_Current = false;
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::SERVER, "second", "details"));
+	EXPECT_TRUE(Labels.ReadVote(Game, ESource::SERVER, "second", "details"));
 }
 
 TEST(QmVotingHud, OriginalStyleRestoresVoteToScoreboardOrHud)

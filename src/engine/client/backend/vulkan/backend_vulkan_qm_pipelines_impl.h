@@ -504,7 +504,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_DrawMesh3D(const CCommandBuffe
 		PushConstants.m_aModel[i] = pCommand->m_Options.m_aModel[i];
 	PushConstants.m_PressScale = m_Active3DPressScale;
 	PushConstants.m_UseAtlas = (UseAtlas && pCommand->m_Options.m_UseAtlas) ? 1 : 0;
-	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), &PushConstants);
+	PushDrawConstants(MAIN_THREAD_INDEX, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, PushConstants);
 	Draw(MAIN_THREAD_INDEX, CommandBuffer, Mesh.m_VertexCount, 1, 0, 0);
 	return true;
 }
@@ -655,7 +655,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderRoundedRectSdf(const CCo
 	else
 		BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, Uniform);
 	PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, m);
-	vkCmdPushConstants(CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, sizeof(m), sizeof(vec4) * Count, aBounds.data());
+	PushDrawBytes(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, sizeof(m), static_cast<uint32_t>(sizeof(vec4) * Count), aBounds.data());
 	DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, 6, Count, 0, 0, 0);
 	return true;
 }

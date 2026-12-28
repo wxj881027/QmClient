@@ -8,6 +8,7 @@
 #include <base/str.h>
 
 #include <engine/client/backend_sdl.h>
+#include <engine/client/quad_container_render.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/shared/config.h>
 #if defined(CONF_VIDEORECORDER)
@@ -1853,25 +1854,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		size_t IndexBytes = 0;
 		if(!MetalCheckedMul(IndexCount, sizeof(uint32_t), IndexBytes))
 			return false;
-		std::vector<uint32_t> vIndices(IndexCount);
-		for(size_t Quad = 0; Quad < IndexCount / 6; ++Quad)
-		{
-			const uint32_t Base = static_cast<uint32_t>(Quad * 4);
-			const size_t Offset = Quad * 6;
-			vIndices[Offset + 0] = Base + 0;
-			vIndices[Offset + 1] = Base + 1;
-			vIndices[Offset + 2] = Base + 2;
-			vIndices[Offset + 3] = Base + 0;
-			vIndices[Offset + 4] = Base + 2;
-			vIndices[Offset + 5] = Base + 3;
-		}
 		id<MTLBuffer> NewIndexBuffer = [m_Device newBufferWithLength:IndexBytes options:MTLResourceStorageModeShared];
-		if(NewIndexBuffer == nil || NewIndexBuffer.contents == nullptr)
+		if(NewIndexBuffer == nil || NewIndexBuffer.contents == nullptr ||
+			!FillGraphicsQuadIndices({static_cast<uint32_t *>(NewIndexBuffer.contents), IndexCount}))
 		{
 			ReleaseMetalObject(NewIndexBuffer);
 			return false;
 		}
-		mem_copy(NewIndexBuffer.contents, vIndices.data(), IndexBytes);
 		ReleaseMetalObject(m_QuadIndexBuffer);
 		m_QuadIndexBuffer = NewIndexBuffer;
 		m_QuadIndexCount = IndexCount;
@@ -2086,7 +2075,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return true;
 	}
 
-	bool UpdateTexture(int Slot, size_t X, size_t Y, size_t Width, size_t Height, EMetalTextureFormat Format, uint8_t *pData)
+	bool UpdateTexture(int Slot, size_t X, size_t Y, size_t Width, size_t Height, EMetalTextureFormat Format, const uint8_t *pData)
 	{
 		if(!EnsureTextureSlot(Slot) || !m_vTextureSlots[Slot].m_Allocated || m_CommandQueue == nil)
 			return false;
@@ -3759,8 +3748,11 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		const SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
 		if(!Target.m_Allocated || Target.m_Texture == nil || Target.m_Width == 0 || Target.m_Height == 0)
 			return true;
+		uint32_t Width, Height;
+		if(!pCommand->ResolveExtent(Target.m_Width, Target.m_Height, Width, Height))
+			return true;
 		size_t RowBytes = 0;
-		id<MTLBuffer> Readback = EncodeTextureReadback(Target.m_Texture, Target.m_Width, Target.m_Height, RowBytes);
+		id<MTLBuffer> Readback = EncodeTextureReadback(Target.m_Texture, Width, Height, RowBytes);
 		if(Readback == nil)
 			return false;
 		id<MTLBuffer> PresentedReadback = nil;
@@ -3792,7 +3784,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		size_t PixelCount = 0;
 		size_t DataBytes = 0;
-		if(!MetalCheckedMul(static_cast<size_t>(Target.m_Width), static_cast<size_t>(Target.m_Height), PixelCount) || !MetalCheckedMul(PixelCount, 4, DataBytes))
+		if(!MetalCheckedMul(static_cast<size_t>(Width), static_cast<size_t>(Height), PixelCount) || !MetalCheckedMul(PixelCount, 4, DataBytes))
 		{
 			ReleaseMetalObject(Readback);
 			return false;
@@ -3804,10 +3796,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		}
 		const uint8_t *pReadback = static_cast<const uint8_t *>(Readback.contents);
-		for(uint32_t Y = 0; Y < Target.m_Height; ++Y)
-			CopyBgraToRgba(pImageData + static_cast<size_t>(Y) * Target.m_Width * 4, pReadback + static_cast<size_t>(Y) * RowBytes, Target.m_Width);
-		pCommand->m_pImage->m_Width = Target.m_Width;
-		pCommand->m_pImage->m_Height = Target.m_Height;
+		for(uint32_t Y = 0; Y < Height; ++Y)
+			CopyBgraToRgba(pImageData + static_cast<size_t>(Y) * Width * 4, pReadback + static_cast<size_t>(Y) * RowBytes, Width);
+		pCommand->m_pImage->m_Width = Width;
+		pCommand->m_pImage->m_Height = Height;
 		pCommand->m_pImage->m_Format = CImageInfo::FORMAT_RGBA;
 		pCommand->m_pImage->m_pData = pImageData;
 		ReleaseMetalObject(Readback);
@@ -4774,7 +4766,9 @@ public:
 			{
 				const auto *pCommand = static_cast<const CCommandBuffer::SCommand_TextTexture_Update *>(pBaseCommand);
 				auto pData = TakeGraphicsUpload(pCommand->m_pData);
-				const bool Success = UpdateTexture(pCommand->m_Slot, pCommand->m_X, pCommand->m_Y, pCommand->m_Width, pCommand->m_Height, EMetalTextureFormat::R8, pData.get());
+				const bool Success = pCommand->View(pData.get()).Visit([&](const auto &Region, const uint8_t *pPixels) {
+					return UpdateTexture(pCommand->m_Slot, Region.m_X, Region.m_Y, Region.m_Width, Region.m_Height, EMetalTextureFormat::R8, pPixels);
+				});
 				if(!Success)
 					SetResourceCommandError(pCommand);
 				return Success ? RUN_COMMAND_COMMAND_HANDLED : RUN_COMMAND_COMMAND_ERROR;

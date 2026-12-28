@@ -1,4 +1,5 @@
 #include <engine/client/backend/graphics_backend_contract.h>
+#include <engine/client/deferred_target_readback.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/client/screenshot_save.h>
 #include <engine/engine.h>
@@ -58,6 +59,7 @@ namespace
 		CCommandBuffer *m_pSubmitted = nullptr;
 		bool m_FailFrameAllocation = false;
 		bool m_SplitFrame = false;
+		bool m_ReadbackSignal = false;
 		bool m_FailFrameEndAllocation = false;
 		uint64_t m_FrameEndAttempts = 0;
 		unsigned m_Submissions = 0;
@@ -109,6 +111,7 @@ namespace
 		unsigned MaterialGridVectors() const override { return m_Probe.m_MaterialGridVectors; }
 		unsigned MaterialTextureSlots() const override { return m_Probe.m_MaterialTextureSlots; }
 		bool HasMaskTextures() const override { return m_Probe.m_MaskTextures; }
+		bool ReadbackCompletionSignal() const override { return m_Probe.m_ReadbackSignal; }
 		bool HasSolidStream() const override { return m_Probe.m_SolidStream; }
 		bool HasQuadContainerBuffering() override { return m_Probe.m_QuadContainers; }
 		bool Uses2DTextureArrays() override { return m_Probe.m_ArrayTextures; }
@@ -691,6 +694,105 @@ TEST_F(CGraphicsFrontendTest, RoundedPanelAllocationFailureStillDrawsAndNextFram
 	Graphics.DestroyRenderTarget(&Target);
 }
 
+TEST_F(CGraphicsFrontendTest, SynchronousBackendCanSettleReadbacksFromAnUnreusedOverlayBuffer)
+{
+	using EState = IGraphics::ERenderTargetReadbackState;
+	m_Probe.m_SplitFrame = true;
+	g_Config.m_GfxAsyncRenderOld = 1;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(16, 16);
+	m_pGraphics->Swap();
+	m_pGraphics->WaitForIdle();
+	const IGraphics::CQuadItem World(10, 10, 10, 10);
+	Graphics.QuadsBegin();
+	Graphics.QuadsDrawTL(&World, 1);
+	Graphics.QuadsEnd();
+	m_pGraphics->SubmitWorldCommands();
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	*vCommands[0]->m_pImage = MakePixel();
+	COwnedImage Output;
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), EState::PENDING);
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), EState::PENDING);
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), EState::READY);
+	EXPECT_NE(Output.Image().m_pData, nullptr);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, DeferredReadbackSharesTheDrawSubmissionAndFlushesOnlyOnce)
+{
+	m_Probe.m_ReadbackSignal = true;
+	using EState = IGraphics::ERenderTargetReadbackState;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(64, 64);
+	ASSERT_TRUE(Target.IsValid());
+	ASSERT_TRUE(Graphics.BeginRenderTarget(Target, ColorRGBA(0, 0, 0, 0)));
+	Graphics.EndRenderTarget();
+	const auto Before = m_Probe.m_Submissions;
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target, ivec2(27, 35)));
+	EXPECT_FALSE(Request.Begin(Graphics, Target));
+	EXPECT_EQ(m_Probe.m_Submissions, Before);
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 1u);
+	ASSERT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_End>().size(), 1u);
+	uint32_t Width, Height;
+	ASSERT_TRUE(vCommands[0]->ResolveExtent(64, 64, Width, Height));
+	EXPECT_EQ(Width, 27u);
+	EXPECT_EQ(Height, 35u);
+	EXPECT_FALSE(vCommands[0]->ResolveExtent(26, 64, Width, Height));
+	EXPECT_FALSE(vCommands[0]->ResolveExtent(64, 34, Width, Height));
+	CGraphicsReadbackCompletion Transfer(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	const auto WithDraw = m_Probe.m_Submissions;
+	COwnedImage Result;
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::PENDING);
+	EXPECT_EQ(m_Probe.m_Submissions, WithDraw);
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::PENDING);
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_ReadbackFlush>().size(), 1u);
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::PENDING);
+	EXPECT_EQ(m_Probe.m_Submissions, WithDraw + 1);
+	*Transfer.Image() = MakePixel();
+	Transfer.Complete();
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::READY);
+	ASSERT_NE(Result.Image().m_pData, nullptr);
+	EXPECT_EQ(Result.Image().m_pData[2], 60);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(Request.Poll(Graphics, Result.Image()), EState::INVALID);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, CanceledReadbackCannotPublishIntoItsReplacement)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(8, 8);
+	CDeferredTargetReadback Request;
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	Request.Cancel(&Graphics);
+	ASSERT_TRUE(Request.Begin(Graphics, Target));
+	m_pGraphics->Swap();
+	const auto vCommands = Submitted<CCommandBuffer::SCommand_RenderTarget_Readback>();
+	ASSERT_EQ(vCommands.size(), 2u);
+	EXPECT_NE(vCommands[0]->m_pImage, vCommands[1]->m_pImage);
+	CGraphicsReadbackCompletion Old(vCommands[0]->m_pImage, std::exchange(vCommands[0]->m_pCompletion, nullptr));
+	CGraphicsReadbackCompletion Latest(vCommands[1]->m_pImage, std::exchange(vCommands[1]->m_pCompletion, nullptr));
+	*Old.Image() = MakePixel();
+	Old.Complete();
+	COwnedImage Output;
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), IGraphics::ERenderTargetReadbackState::PENDING);
+	Latest.Abort();
+	EXPECT_EQ(Request.Poll(Graphics, Output.Image()), IGraphics::ERenderTargetReadbackState::FAILED);
+	EXPECT_FALSE(Request.Pending());
+	EXPECT_EQ(Output.Image().m_pData, nullptr);
+	Graphics.DestroyRenderTarget(&Target);
+}
+
 TEST_F(CGraphicsFrontendTest, OldTargetCopiesCannotReadWriteOrReleaseReusedSlots)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);
@@ -839,6 +941,35 @@ TEST_F(CGraphicsFrontendTest, UnloadingOneMissingSpriteKeepsTheOtherSpriteOnTheB
 	ASSERT_NE(pCommand, nullptr);
 	const auto *pRender = static_cast<const CCommandBuffer::SCommand_Render *>(pCommand);
 	EXPECT_EQ(pRender->m_State.m_Texture, Second.Id());
+}
+
+TEST_F(CGraphicsFrontendTest, IndexCapacityRequestsUseTheFixedPrefixAndMergeOnlyBeforeSubmission)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	using SNotify = CCommandBuffer::SCommand_IndicesRequiredNumNotify;
+	constexpr unsigned Initial = CCommandBuffer::MAX_VERTICES / 4 * 6;
+	Graphics.IndicesNumRequiredNotify(0);
+	Graphics.IndicesNumRequiredNotify(Initial);
+	m_pGraphics->Swap();
+	EXPECT_TRUE(Submitted<SNotify>().empty());
+
+	Graphics.IndicesNumRequiredNotify(Initial + 6);
+	Graphics.Clear(1, 0, 0);
+	Graphics.IndicesNumRequiredNotify(Initial + 600);
+	Graphics.IndicesNumRequiredNotify(Initial + 60);
+	m_pGraphics->Swap();
+	const auto vFirst = Submitted<SNotify>();
+	ASSERT_EQ(vFirst.size(), 1u);
+	EXPECT_EQ(vFirst.front()->m_RequiredIndicesNum, Initial + 600);
+	ASSERT_NE(vFirst.front()->m_pNext, nullptr);
+	EXPECT_EQ(vFirst.front()->m_pNext->m_Cmd, CCommandBuffer::CMD_CLEAR);
+
+	Graphics.IndicesNumRequiredNotify(Initial + 12);
+	m_pGraphics->Swap();
+	const auto vNext = Submitted<SNotify>();
+	ASSERT_EQ(vNext.size(), 1u);
+	EXPECT_EQ(vNext.front()->m_RequiredIndicesNum, Initial + 12);
 }
 
 TEST_F(CGraphicsFrontendTest, ImmediateVerticesSurviveSubmissionInsideBeginAndRecolorOnlyRetainedCopy)
@@ -1959,6 +2090,86 @@ TEST_F(CGraphicsFrontendTest, LegacyMaskUploadExpandsWhitePixelsWithoutChangingA
 	const uint8_t aWhite[] = {255, 255, 255, 23};
 	EXPECT_EQ(mem_comp(vCommands[0]->m_pData, aWhite, sizeof(aWhite)), 0);
 	m_pGraphics->UnloadTexture(&Mask);
+}
+
+TEST_F(CGraphicsFrontendTest, WireMeshAndOrdinaryLinesPreserveEndpointColorsAndMarkerOrder)
+{
+	m_Probe.m_SolidStream = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	m_pGraphics->TextureClear();
+	m_pGraphics->LinesBegin();
+	m_pGraphics->SetColor2(ColorRGBA(1, 0, 0, 1), ColorRGBA(0, 1, 0, 1));
+	const vec2 aPoints[] = {{1, 2}, {3, 4}};
+	const std::array<int, 2> aEdges[] = {{1, 0}};
+	m_pGraphics->LinesDrawSolid(aPoints, aEdges, 0.5f);
+	const IGraphics::CLineItem Extra(7, 8, 9, 10);
+	m_pGraphics->LinesDraw(&Extra, 1);
+	m_pGraphics->LinesEnd();
+	m_pGraphics->Swap();
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	unsigned Count = 0;
+	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+	{
+		if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
+			continue;
+		const auto &Draw = *static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+		ASSERT_EQ(Draw.m_PrimType, EPrimitiveType::LINES);
+		ASSERT_NE(Draw.m_pSolid, nullptr);
+		ASSERT_EQ(Draw.m_PrimCount, 6u);
+		EXPECT_EQ(Draw.m_pSolid[0].m_Color, GL_SColor(255, 0, 0, 255));
+		EXPECT_EQ(Draw.m_pSolid[1].m_Color, GL_SColor(0, 255, 0, 255));
+		EXPECT_EQ(Draw.m_pSolid[0].m_Pos, aPoints[1]);
+		EXPECT_EQ(Draw.m_pSolid[1].m_Pos, aPoints[0]);
+		EXPECT_EQ(Draw.m_pSolid[2].m_Pos, vec2(0.5f, 2));
+		EXPECT_EQ(Draw.m_pSolid[5].m_Pos, vec2(1, 2.5f));
+		EXPECT_EQ(Draw.m_pSolid[9].m_Pos, vec2(3, 4.5f));
+		EXPECT_EQ(Draw.m_pSolid[11].m_Pos, vec2(9, 10));
+		++Count;
+	}
+	EXPECT_EQ(Count, 1u);
+}
+
+TEST_F(CGraphicsFrontendTest, SolidTrianglesKeepThreeVerticesAcrossStreamBoundaryAndEmptyLists)
+{
+	m_Probe.m_SolidStream = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+
+	const size_t Limit = CCommandBuffer::MAX_VERTICES / 3;
+	std::vector<IGraphics::TSolidTriangle> vMesh(Limit + 1);
+	vMesh.front()[0] = {{1, 2}, {1, 2, 3, 4}};
+	vMesh.back()[2] = {{5, 6}, {7, 8, 9, 10}};
+	const IGraphics::SSolidTriangleList aLists[] = {{{}, {0, 0}}, {vMesh, {3, 4}}, {{vMesh.data(), 1}, {8, 9}}};
+	m_pGraphics->TextureClear();
+	m_pGraphics->TrianglesBegin();
+	m_pGraphics->TrianglesDrawSolid(aLists);
+	m_pGraphics->TrianglesEnd();
+	m_pGraphics->Swap();
+	ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+	unsigned Index = 0;
+	for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+	{
+		if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER)
+			continue;
+		const auto &Draw = *static_cast<const CCommandBuffer::SCommand_Render *>(pCmd);
+		ASSERT_EQ(Draw.m_PrimType, EPrimitiveType::TRIANGLES);
+		ASSERT_NE(Draw.m_pSolid, nullptr);
+		if(Index++ == 0)
+		{
+			ASSERT_EQ(Draw.m_PrimCount, Limit);
+			EXPECT_EQ(Draw.m_pSolid[0].m_Pos, vec2(4, 6));
+			EXPECT_EQ(Draw.m_pSolid[0].m_Color, GL_SColor(1, 2, 3, 4));
+		}
+		else
+		{
+			ASSERT_EQ(Draw.m_PrimCount, 2u);
+			EXPECT_EQ(Draw.m_pSolid[2].m_Pos, vec2(8, 10));
+			EXPECT_EQ(Draw.m_pSolid[2].m_Color, GL_SColor(7, 8, 9, 10));
+			EXPECT_EQ(Draw.m_pSolid[3].m_Pos, vec2(9, 11));
+		}
+	}
+	EXPECT_EQ(Index, 2u);
 }
 
 TEST_F(CGraphicsFrontendTest, SolidStreamKeepsIntersectingGeometryAndSplitsFormatsAndBlendModes)

@@ -31,6 +31,7 @@ bool qm_mobile_spectator::Enabled()
 
 void CQmMobileSpectator::OnReset()
 {
+	m_Labels = {};
 	m_Touch.Cancel();
 	m_Join.Reset();
 	m_vVoteBarFingers.clear();
@@ -128,14 +129,23 @@ void CQmMobileSpectator::RenderIsland(const vec2 &Screen)
 	// 底部观战灵动岛：常驻显示当前取景对象（相当于不会消失的提示），点一下回自由视角。
 	// 宽度跟着文字走，两侧不留空白；命中判定用同一矩形，避免和显示错位。
 	// HUD 编辑器里它也是一个元素：BeginTransform 让用户能移动/缩放，跑完后命中区跟着走。
-	char aBuf[128];
 	const int SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active && SpectatorId >= 0 && SpectatorId < MAX_CLIENTS && GameClient()->m_aClients[SpectatorId].m_Active)
-		str_format(aBuf, sizeof(aBuf), Localize("Following: %s"), GameClient()->m_aClients[SpectatorId].m_aName);
-	else
-		str_copy(aBuf, Localize("Free view"));
+	const bool Following = GameClient()->m_Snap.m_SpecInfo.m_Active && SpectatorId >= 0 && SpectatorId < MAX_CLIENTS && GameClient()->m_aClients[SpectatorId].m_Active;
+	const int Target = Following ? SpectatorId : -1;
+	const char *pName = Following ? GameClient()->m_aClients[SpectatorId].m_aName : "";
+	const uint64_t Language = g_Localization.Revision();
+	if(m_Labels.m_Language != Language || m_Labels.m_Target != Target || str_comp(pName, m_Labels.m_aName) != 0)
+	{
+		m_Labels.m_Target = Target;
+		m_Labels.m_Language = Language;
+		str_copy(m_Labels.m_aName, pName);
+		if(Following)
+			str_format(m_Labels.m_aIsland, sizeof(m_Labels.m_aIsland), Localize("Following: %s"), pName);
+		else
+			str_copy(m_Labels.m_aIsland, Localize("Free view"));
+	}
 	constexpr float IslandFontSize = 10.0f;
-	const float TextWidth = TextRender()->TextWidth(IslandFontSize, aBuf);
+	const float TextWidth = TextRender()->TextWidth(IslandFontSize, m_Labels.m_aIsland);
 	const float IslandWidth = std::clamp(TextWidth + 30.0f, 120.0f, Screen.x * 0.6f);
 	const CUIRect Nominal = {(Screen.x - IslandWidth) * 0.5f, Screen.y - 46.0f, IslandWidth, 32.0f};
 
@@ -145,7 +155,7 @@ void CQmMobileSpectator::RenderIsland(const vec2 &Screen)
 	IslandProps.m_EllipsisAtEnd = true;
 	IslandProps.m_MaxWidth = Nominal.w - 16.0f;
 	CUIRect Label = Nominal;
-	Ui()->DoLabel(&Label, aBuf, IslandFontSize, TEXTALIGN_MC, IslandProps);
+	Ui()->DoLabel(&Label, m_Labels.m_aIsland, IslandFontSize, TEXTALIGN_MC, IslandProps);
 	GameClient()->m_HudEditor.EndTransform(Scope);
 
 	m_IslandRect = Scope.m_Applied ? Scope.m_VisibleRect : Nominal;
@@ -195,21 +205,19 @@ void CQmMobileSpectator::RenderMobileVoteBar(const SQmMobileVoteBarLayout &Layou
 	CVoting &Voting = GameClient()->m_Voting;
 	DrawButtonSurface(Layout.m_Panel, ui_token::color::NEUTRAL_BLACK.WithMultipliedAlpha(0.45f), 10.0f);
 
-	char aBuf[256];
-	str_format(aBuf, sizeof(aBuf), Localize("%ds left"), std::max(0, Voting.SecondsLeft()));
+	const auto &Labels = Voting.HudLabels(CQmVoteHudLabels::ESource::MOBILE);
 	CUIRect Description = Layout.m_Description;
 	CUIRect Time;
-	const float TimeWidth = std::min(80.0f, TextRender()->TextWidth(Layout.m_FontSize, aBuf));
+	const float TimeWidth = std::min(80.0f, TextRender()->TextWidth(Layout.m_FontSize, Labels.m_aTime));
 	Description.VSplitRight(TimeWidth, &Description, &Time);
 	SLabelProperties Props;
 	Props.m_EllipsisAtEnd = true;
 	Props.m_MaxWidth = Description.w;
-	Ui()->DoLabel(&Description, Voting.VoteDescription(), Layout.m_FontSize, TEXTALIGN_ML, Props);
-	Ui()->DoLabel(&Time, aBuf, Layout.m_FontSize, TEXTALIGN_MR);
+	Ui()->DoLabel(&Description, Labels.m_aDescription, Layout.m_FontSize, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&Time, Labels.m_aTime, Layout.m_FontSize, TEXTALIGN_MR);
 
-	str_format(aBuf, sizeof(aBuf), "%s %s", Localize("Reason:"), Voting.VoteReason());
 	Props.m_MaxWidth = Layout.m_Reason.w;
-	Ui()->DoLabel(&Layout.m_Reason, aBuf, Layout.m_SmallFontSize, TEXTALIGN_ML, Props);
+	Ui()->DoLabel(&Layout.m_Reason, Labels.m_aReasonLine, Layout.m_SmallFontSize, TEXTALIGN_ML, Props);
 
 	// 进度条：是和否按票数比例铺满，和计分板里的投票面板同一语义。
 	Layout.m_Bars.Draw(ui_token::color::TINT_HUD_BAR, IGraphics::CORNER_ALL, Layout.m_Bars.h / 2.0f);
@@ -362,7 +370,7 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 		// 聊天激活时触控整体停用，只保留“再点原聊天按钮关闭”这一条出路。
 		m_Touch.Cancel();
 		const vec2 Screen = ScreenSize();
-		const auto Geometry = Layout(Screen);
+		const auto &Geometry = m_Layout.Controls(Screen);
 		for(auto It = vFingers.begin(); It != vFingers.end(); ++It)
 		{
 			if(It->m_PressTime <= m_ChatToggleActivationTime)
@@ -486,7 +494,7 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 			if(!StillDown)
 				m_IslandFinger.reset();
 		}
-		const CUIRect Island = m_IslandRect.w > 0.0f ? m_IslandRect : Layout(Screen).m_Island;
+		const CUIRect Island = m_IslandRect.w > 0.0f ? m_IslandRect : m_Layout.Controls(Screen).m_Island;
 		for(auto It = vFingers.begin(); It != vFingers.end();)
 		{
 			if(!Island.Inside(It->m_Position * Screen))
@@ -511,7 +519,7 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 		m_vVoteBarFingers.end());
 	if(MobileVoteBarVisible())
 	{
-		const SQmMobileVoteBarLayout VoteLayout = QmMobileVoteBarLayout(Screen);
+		const auto &VoteLayout = m_Layout.VoteBar(Screen);
 		for(auto It = vFingers.begin(); It != vFingers.end();)
 		{
 			const vec2 Position = It->m_Position * Screen;
@@ -536,7 +544,7 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 	const bool WasMoving = m_Touch.JoystickDirection() != vec2(0.0f, 0.0f);
 	// 拖动取景时摇杆不参与命中：左上/左下的大片空白都应该是可以拖画面的地方。
 	const bool DragCameraActive = g_Config.m_QmMobileCameraMode == CAMERA_MODE_DRAG;
-	const unsigned Actions = m_Touch.Update(vFingers, Layout(Screen, Client()->State() == IClient::STATE_DEMOPLAYBACK, !DragCameraActive), Screen, Client()->GlobalTime());
+	const unsigned Actions = m_Touch.Update(vFingers, m_Layout.Controls(Screen, Client()->State() == IClient::STATE_DEMOPLAYBACK, !DragCameraActive), Screen, Client()->GlobalTime());
 	for(int i = 0; i < NUM_ACTIONS; ++i)
 		if((Actions & (1U << i)) != 0)
 			PerformAction(i);
@@ -635,7 +643,7 @@ void CQmMobileSpectator::OnRender()
 		m_Touch.Cancel();
 		const vec2 Screen = ScreenSize();
 		Graphics()->MapScreen(0.0f, 0.0f, Screen.x, Screen.y);
-		const auto Geometry = Layout(Screen);
+		const auto &Geometry = m_Layout.Controls(Screen);
 		const CUIRect &ChatButton = Geometry.m_aButtons[CHAT];
 		DrawButtonSurface(ChatButton, ui_token::color::NEUTRAL_BLACK.WithMultipliedAlpha(0.32f), 12.0f);
 		SLabelProperties Props;
@@ -672,9 +680,9 @@ void CQmMobileSpectator::OnRender()
 		return;
 	}
 	const vec2 Screen = ScreenSize();
-	const auto Geometry = Layout(Screen, Client()->State() == IClient::STATE_DEMOPLAYBACK);
 	Graphics()->MapScreen(0.0f, 0.0f, Screen.x, Screen.y);
 	const bool DragCamera = g_Config.m_QmMobileCameraMode == CAMERA_MODE_DRAG;
+	const auto &Geometry = m_Layout.Controls(Screen, Client()->State() == IClient::STATE_DEMOPLAYBACK, !DragCamera);
 	if(FreeViewActive() && !g_Config.m_QmRenderCursorSpec)
 	{
 		// 轻点地图以画面中央准星选人，摇杆移动和捏合不会移动该选人基准。
@@ -695,7 +703,7 @@ void CQmMobileSpectator::OnRender()
 	}
 	// 顶部投票条压在触控按钮下方、不抢按钮位置（横幅居中偏上）。
 	if(MobileVoteBarVisible())
-		RenderMobileVoteBar(QmMobileVoteBarLayout(Screen));
+		RenderMobileVoteBar(m_Layout.VoteBar(Screen));
 
 	RenderIsland(Screen);
 	using namespace FontIcons;
@@ -723,12 +731,15 @@ void CQmMobileSpectator::OnRender()
 			IconRect.h *= 0.78f;
 			IconRect.y -= Rect.h * 0.10f;
 			GameClient()->m_TouchControls.RenderButtonLabel({CTouchControls::CButtonLabel::EType::ICON, apLabels[i]}, IconRect, 15.0f, TEXTALIGN_MC, Props);
-			char aBuf[8];
-			str_format(aBuf, sizeof(aBuf), "%d%%", g_Config.m_ClOverlayEntities);
+			if(m_Labels.m_Overlay != g_Config.m_ClOverlayEntities || !m_Labels.m_aOverlay[0])
+			{
+				m_Labels.m_Overlay = g_Config.m_ClOverlayEntities;
+				str_format(m_Labels.m_aOverlay, sizeof(m_Labels.m_aOverlay), "%d%%", m_Labels.m_Overlay);
+			}
 			CUIRect TextRect = Rect;
 			TextRect.y += Rect.h * 0.56f;
 			TextRect.h *= 0.44f;
-			Ui()->DoLabel(&TextRect, aBuf, 7.5f, TEXTALIGN_MC);
+			Ui()->DoLabel(&TextRect, m_Labels.m_aOverlay, 7.5f, TEXTALIGN_MC);
 		}
 		else
 		{

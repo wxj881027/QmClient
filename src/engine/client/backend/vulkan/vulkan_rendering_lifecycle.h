@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -272,6 +273,104 @@ public:
 
 namespace vulkan_memory
 {
+	// 上传内存由当前图像的提交栅栏保护。只合并同一对缓冲区的独立写入，
+	// 已有数据被覆盖时必须在新批次开始前显式同步。
+	class CBufferUploads
+	{
+	public:
+		static constexpr uint32_t CAPACITY = 64;
+		struct SBatch
+		{
+			VkBuffer m_Source;
+			VkBuffer m_Target;
+			VkDeviceSize m_Begin;
+			VkDeviceSize m_End;
+			VkAccessFlags m_Access;
+			bool m_Overwrite;
+			std::span<const VkBufferCopy> m_Copies;
+		};
+
+	private:
+		std::array<VkBufferCopy, CAPACITY> m_aCopies{};
+		uint32_t m_Count = 0;
+		VkBuffer m_Source = VK_NULL_HANDLE;
+		VkBuffer m_Target = VK_NULL_HANDLE;
+		VkDeviceSize m_Begin = 0;
+		VkDeviceSize m_End = 0;
+		VkAccessFlags m_Access = 0;
+		bool m_Overwrite = false;
+
+		bool Overlaps(const VkBufferCopy &Copy) const
+		{
+			if(Copy.dstOffset >= m_End || Copy.dstOffset + Copy.size <= m_Begin)
+				return false;
+			for(uint32_t i = 0; i < m_Count; ++i)
+			{
+				const auto &Prior = m_aCopies[i];
+				if(Copy.dstOffset < Prior.dstOffset + Prior.size && Prior.dstOffset < Copy.dstOffset + Copy.size)
+					return true;
+			}
+			return false;
+		}
+
+	public:
+		template<typename F>
+		void Flush(F &&Submit)
+		{
+			if(m_Count)
+			{
+				Submit(SBatch{m_Source, m_Target, m_Begin, m_End, m_Access, m_Overwrite, {m_aCopies.data(), m_Count}});
+				m_Count = 0;
+			}
+		}
+
+		template<typename F>
+		void Append(VkBuffer Source, VkBuffer Target, VkBufferCopy Copy, VkAccessFlags Access, bool Overwrite, F &&Submit)
+		{
+			if(m_Count && (Source != m_Source || Target != m_Target || Access != m_Access || Overlaps(Copy)))
+				Flush(Submit);
+			if(m_Count)
+			{
+				auto &Last = m_aCopies[m_Count - 1];
+				if((Source == VK_NULL_HANDLE || Last.srcOffset + Last.size == Copy.srcOffset) && Last.dstOffset + Last.size == Copy.dstOffset)
+				{
+					Last.size += Copy.size;
+					m_End = std::max(m_End, Copy.dstOffset + Copy.size);
+					m_Overwrite |= Overwrite;
+					return;
+				}
+				if(m_Count == CAPACITY)
+					Flush(Submit);
+			}
+			if(!m_Count)
+			{
+				m_Source = Source;
+				m_Target = Target;
+				m_Access = Access;
+				m_Overwrite = false;
+				m_Begin = m_End = Copy.dstOffset;
+			}
+			m_Overwrite |= Overwrite;
+			m_Begin = std::min(m_Begin, Copy.dstOffset);
+			m_End = std::max(m_End, Copy.dstOffset + Copy.size);
+			m_aCopies[m_Count++] = Copy;
+		}
+	};
+
+	inline VkBufferMemoryBarrier TransferBarrier(VkBuffer Buffer, VkDeviceSize Offset, VkDeviceSize Size, VkAccessFlags Before, VkAccessFlags After)
+	{
+		VkBufferMemoryBarrier Barrier{};
+		Barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+		Barrier.srcAccessMask = Before;
+		Barrier.dstAccessMask = After;
+		Barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		Barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		Barrier.buffer = Buffer;
+		Barrier.offset = Offset;
+		Barrier.size = Size;
+		return Barrier;
+	}
+
 	// 同一页由两端向中间写入。顶点保持连续，常量偏移单独对齐，动态描述符始终能覆盖完整声明范围。
 	struct SStreamCursor
 	{
@@ -540,8 +639,11 @@ bool CompleteQmVulkanRenderTargetReadback(CImageInfo &Image, const uint8_t *pSou
 		return false;
 
 	screenshot_image::CaptureRgba(Image, Width, Height, screenshot_image::ERowOrder::TOP_DOWN, [&](uint8_t *pPixels, size_t DataBytes) {
-			for(size_t Y = 0; Y < Height; ++Y)
-				std::memcpy(pPixels + Y * Layout.m_RowBytes, pSource + Y * Layout.m_RowPitch, Layout.m_RowBytes);
+			if(Layout.m_RowPitch == Layout.m_RowBytes)
+				std::memcpy(pPixels, pSource, DataBytes);
+			else
+				for(size_t Y = 0; Y < Height; ++Y)
+					std::memcpy(pPixels + Y * Layout.m_RowBytes, pSource + Y * Layout.m_RowPitch, Layout.m_RowBytes);
 			if(SwapRedBlue)
 				for(size_t Offset = 0; Offset < DataBytes; Offset += 4)
 					std::swap(pPixels[Offset], pPixels[Offset + 2]);
@@ -549,6 +651,68 @@ bool CompleteQmVulkanRenderTargetReadback(CImageInfo &Image, const uint8_t *pSou
 	// GPU 已完成。CPU 像素分配失败时留空，由读回队列报告本次请求失败。
 	return true;
 }
+
+// 读回命令、提交和取回像素可以分别落在不同的命令缓冲。只有关联的提交完成才能写入借用图像。
+class CQmVulkanTargetReadback
+{
+	CGraphicsReadbackCompletion m_Output;
+	bool m_Pending = false;
+	std::optional<size_t> m_Image;
+	uint32_t m_Width = 0;
+	uint32_t m_Height = 0;
+	bool m_Bgra = false;
+
+public:
+	bool Pending() const { return m_Pending; }
+	bool Recording() const { return Pending() && !m_Image; }
+	bool SubmittedFor(size_t Image) const { return m_Image == Image; }
+	std::optional<size_t> SubmittedImage() const { return m_Image; }
+
+	void Record(CGraphicsReadbackCompletion &&Output, uint32_t Width, uint32_t Height, bool Bgra)
+	{
+		dbg_assert(!Pending(), "Render target readback still pending");
+		m_Output = std::move(Output);
+		m_Pending = true;
+		m_Width = Width;
+		m_Height = Height;
+		m_Bgra = Bgra;
+	}
+
+	void Submit(size_t Image)
+	{
+		if(Recording())
+			m_Image = Image;
+	}
+
+	// 取消只解除 CPU 借用，已录制的 GPU 写入仍受原提交保护。
+	void Cancel() noexcept { m_Output.Abort(); }
+
+	void Reset() noexcept
+	{
+		Cancel();
+		m_Pending = false;
+		m_Image.reset();
+	}
+
+	template<typename TInvalidate>
+	[[nodiscard]] bool Complete(size_t Image, const uint8_t *pPixels, VkDeviceSize Capacity, TInvalidate &&Invalidate)
+	{
+		if(!SubmittedFor(Image))
+			return true;
+		m_Image.reset();
+		m_Pending = false;
+		auto Output = std::move(m_Output);
+		if(!Output)
+			return true;
+		if(!Invalidate() || !Output.Image() ||
+			!CompleteQmVulkanRenderTargetReadback(*Output.Image(), pPixels, m_Width, m_Height, static_cast<VkDeviceSize>(m_Width) * 4, Capacity, m_Bgra, std::malloc))
+		{
+			Output.Abort();
+			return false;
+		}
+		return true;
+	}
+};
 
 struct SQmVulkanBackdropScissors
 {

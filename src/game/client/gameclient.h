@@ -27,6 +27,7 @@
 
 #include <game/client/components/qmclient/auto_team_lock.h>
 #include <game/client/components/qmclient/connection_resource_preparation.h>
+#include <game/client/components/qmclient/demo_input_record.h>
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/qmclient/local_world.h>
 #include <game/client/components/qmclient/scoreboard_client_marker.h>
@@ -268,7 +269,7 @@ public:
 	struct SDemoInputPlaybackState
 	{
 		bool m_Valid = false;
-		unsigned char m_aKeyStates[KEY_LAST / 8] = {};
+		unsigned char m_aKeyStates[CQmDemoInputRecord::KEY_BYTES] = {};
 		int m_TargetX = 0;
 		int m_TargetY = 0;
 		unsigned m_WheelMask = 0;
@@ -509,10 +510,10 @@ private:
 	void FinalizeHammerHitEvents();
 	bool CanInterpolateSpectator() const;
 	void UpdatePositions();
-	void RecordDemoHudState(bool Force);
-	void RecordDemoInputState(bool Force);
-	void RecordDemoInputWheelEvent() const;
-	void RecordDemoGamepadState(bool Force);
+	void RecordDemoFrame(bool Force);
+	void RecordDemoHudState();
+	void RecordDemoInputState();
+	void RecordDemoGamepadState();
 	static int PackDemoHudState(int DummyResetOnSwitch, int DeepflyMode, bool DummyControl, bool DummyCopyMoves);
 	void UnpackDemoHudState(int PackedState);
 
@@ -576,9 +577,7 @@ private:
 	bool m_GamePaused = false;
 	SDemoHudPlaybackState m_DemoHudPlaybackState;
 	SDemoInputPlaybackState m_DemoInputPlaybackState;
-	int m_LastDemoHudRecordTick = -1;
-	int m_LastDemoInputRecordTick = -1;
-	int m_LastDemoGamepadRecordTick = -1;
+	CQmDemoInputRecord m_DemoInputRecord;
 	int m_LastDemoPlaybackStateTick = -1;
 
 	void PrewarmSettingsRuntimeCachesDuringLoading(const char *pLoadingCaption, const char *pLoadingMessage);

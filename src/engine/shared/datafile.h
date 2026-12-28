@@ -81,6 +81,8 @@ public:
 	void AddDataProcessor(int Index, FDataProcessor DataProcessor);
 	// 输入预算在读取/解压分配前检查，不改变处理结果长度的独立检查。
 	void AddDataProcessor(int Index, size_t MaxInputSize, FDataProcessor DataProcessor);
+	// 与 UnloadData 的缓存失效相同，只把已加载的缓冲转交给调用者以 free 释放。处理器在下次读取时仍生效。
+	[[nodiscard]] void *TakeData(int Index);
 	void UnloadData(int Index);
 	int NumData() const;
 

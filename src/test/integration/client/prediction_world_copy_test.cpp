@@ -170,7 +170,7 @@ TEST(PredictionWorldCopy, RemovingCurrentCopyEntityKeepsOriginalDestroyTickPropa
 	ASSERT_NE(pCopy, nullptr);
 	Copy.m_GameTick = 150;
 	delete pCopy;
-	EXPECT_EQ(pSource->m_DestroyTick, 150);
+	EXPECT_EQ(pSource->DestroyTick(), 150);
 	EXPECT_EQ(pSource->m_pChild, nullptr);
 	EXPECT_EQ(CGameWorld::CEntityIterator(&Copy, CGameWorld::ENTTYPE_PICKUP).Next(), nullptr);
 }
@@ -184,7 +184,7 @@ TEST(PredictionWorldCopy, CleanCopyRemovalDoesNotPropagateDestroyTick)
 	ASSERT_NE(pCopy, nullptr);
 	Copy.m_GameTick = 150;
 	delete pCopy;
-	EXPECT_EQ(pSource->m_DestroyTick, -1);
+	EXPECT_EQ(pSource->DestroyTick(), -1);
 	EXPECT_EQ(pSource->m_pChild, nullptr);
 }
 
@@ -217,15 +217,66 @@ TEST(PredictionWorldCopy, FastInputRemovalUpdatesSnapshotWithoutChangingRegularO
 
 	FastInput.m_GameTick = 105;
 	pFast->Destroy();
-	EXPECT_EQ(pSnapshot->m_DestroyTick, 105);
-	EXPECT_EQ(pRegular->m_DestroyTick, -1);
+	EXPECT_EQ(pSnapshot->DestroyTick(), 105);
+	EXPECT_EQ(pRegular->DestroyTick(), -1);
 	EXPECT_EQ(Previous.Pickups()[0].m_Current.m_Y, 16);
 	EXPECT_EQ(Previous.GameTick(), 104);
 	EXPECT_EQ(Regular.GameTick(), 104);
-	pSnapshot->m_LastRenderTick = 100;
+	pSnapshot->SetLastRenderTick(100);
 	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
-	EXPECT_EQ(pRegular->m_DestroyTick, 105);
-	EXPECT_EQ(pRegular->m_LastRenderTick, 100);
+	EXPECT_EQ(pRegular->DestroyTick(), 105);
+	EXPECT_EQ(pRegular->LastRenderTick(), 100);
+}
+
+TEST(PredictionWorldCopy, RenderTimesPropagateOnResumeOnlyAndDiscardChildSideEdits)
+{
+	CPredictionTestWorld Snapshot, Regular, Child;
+	auto *pSource = AddPickup(Snapshot, 10);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	ASSERT_TRUE(Child.CopyWorldKeepingEvents(Regular));
+	auto *pRegular = Regular.GetEntity(10, CGameWorld::ENTTYPE_PICKUP);
+	auto *pChild = Child.GetEntity(10, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pRegular, nullptr);
+	ASSERT_NE(pChild, nullptr);
+	pSource->SetLastRenderTick(95);
+	pSource->SetLastRenderTick(96);
+	EXPECT_EQ(pRegular->LastRenderTick(), -1);
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	EXPECT_EQ(pRegular->LastRenderTick(), 96);
+	EXPECT_EQ(pChild->LastRenderTick(), -1);
+	ASSERT_TRUE(Child.TryResumePrediction(Regular, SERVER_TICK_SPEED));
+	EXPECT_EQ(pChild->LastRenderTick(), 96);
+
+	pRegular->SetDestroyTick(112);
+	pRegular->SetLastRenderTick(99);
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	EXPECT_EQ(pRegular->DestroyTick(), -1);
+	EXPECT_EQ(pRegular->LastRenderTick(), 96);
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	EXPECT_EQ(pRegular->LastRenderTick(), 96);
+}
+
+TEST(PredictionWorldCopy, ResumeDoesNotAssignSourceTimesToReusedSlots)
+{
+	CPredictionTestWorld Snapshot, Regular;
+	auto *pSource = AddPickup(Snapshot, 7);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	auto *pOld = Regular.GetEntity(7, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pOld, nullptr);
+	const void *pSlot = pOld;
+	pSource->SetLastRenderTick(89);
+	pOld->Destroy();
+	CPickupData Data{};
+	Data.m_Pos = vec2(120, 40);
+	Data.m_Type = POWERUP_HEALTH;
+	Regular.SpawnPickup(7, Data);
+	auto *pNew = Regular.GetEntity(7, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pNew, nullptr);
+	ASSERT_EQ(static_cast<const void *>(pNew), pSlot);
+	ASSERT_EQ(pNew->m_pParent, nullptr);
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	EXPECT_EQ(pNew->LastRenderTick(), -1);
+	EXPECT_EQ(pNew->DestroyTick(), -1);
 }
 
 TEST(PredictionWorldCopy, ReplacingSnapshotIdCancelsResumeAndSeversOldForkWriteback)
@@ -246,7 +297,7 @@ TEST(PredictionWorldCopy, ReplacingSnapshotIdCancelsResumeAndSeversOldForkWriteb
 	EXPECT_EQ(pOld->m_pParent, nullptr);
 	FastInput.m_GameTick = 106;
 	pOld->Destroy();
-	EXPECT_EQ(pReplacement->m_DestroyTick, -1);
+	EXPECT_EQ(pReplacement->DestroyTick(), -1);
 	ASSERT_NE(pReplacement->m_pChild, nullptr);
 	EXPECT_EQ(pReplacement->m_pChild->m_Pos, vec2(80, 50));
 }
@@ -964,6 +1015,79 @@ TEST(PredictionWorldCharacters, ReusedCopiesNotifyOnlyTheirOwnInterferenceTarget
 	}
 }
 
+TEST(PredictionWorldCharacters, StrongWeakRanksPreserveTiesAndInactiveOrderAcrossReorders)
+{
+	CPredictionTestWorld Source, World;
+	auto Input = CharacterInput();
+	const auto Add = [&](int Id, int Rank) {
+		CNetObj_DDNetCharacter Extended{};
+		Extended.m_Flags = CHARACTERFLAG_WEAPON_HAMMER;
+		Extended.m_StrongWeakId = Rank;
+		Source.InsertEntity(new CCharacter(&Source, Id, &Input, &Extended));
+	};
+	Add(64, 63);
+	Add(0, MAX_CLIENTS - 1);
+	Add(1, 63);
+	Add(7, 0);
+	Add(2, 64);
+
+	CCharOrder Order;
+	Order.GiveStrong(7);
+	Order.GiveWeak(0);
+	Order.GiveStrong(64);
+	Order.GiveWeak(3);
+	for(int Pass = 0; Pass < 2; ++Pass)
+	{
+		ASSERT_TRUE(World.CopyWorld(&Source));
+		World.m_GameTick = 200 + Pass;
+		World.RefreshStrongWeakOrder(Order);
+		// 1 和 64 共用一个强弱编号。1 沿用未提升时的相对顺序。
+		EXPECT_EQ(Order.m_Ids[0], 0);
+		EXPECT_EQ(Order.m_Ids[1], 2);
+		EXPECT_EQ(Order.m_Ids[2], 64);
+		EXPECT_EQ(Order.m_Ids[3], 7);
+		EXPECT_EQ(Order.m_Ids[4], 1);
+		EXPECT_EQ(Order.m_Ids[5], 4);
+		EXPECT_EQ(Order.m_Ids.back(), 3);
+		World.ReorderCharacters(Order);
+		CGameWorld::CEntityIterator Iterator(&World, CGameWorld::ENTTYPE_CHARACTER);
+		for(const int Id : {1, 7, 64, 2, 0})
+		{
+			EXPECT_EQ(Iterator.Next(), World.GetCharacterById(Id));
+			EXPECT_EQ(Source.GetCharacterById(Id)->m_pChild, nullptr);
+			EXPECT_EQ(Source.GetCharacterById(Id)->DestroyTick(), 200 + Pass);
+		}
+		EXPECT_EQ(Iterator.Next(), nullptr);
+	}
+}
+
+TEST(PredictionWorldCharacters, FullRankPermutationNeedsNoAllocationAndIncludesBoundaryIds)
+{
+	CPredictionTestWorld World;
+	auto Input = CharacterInput();
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+	{
+		CNetObj_DDNetCharacter Extended{};
+		Extended.m_Flags = CHARACTERFLAG_WEAPON_HAMMER;
+		Extended.m_StrongWeakId = Id;
+		World.InsertEntity(new CCharacter(&World, Id, &Input, &Extended));
+	}
+
+	CCharOrder Order;
+	ASSERT_NO_THROW({
+		CPredictionAllocationFailure Failure;
+		World.RefreshStrongWeakOrder(Order);
+		World.ReorderCharacters(Order);
+	});
+	CGameWorld::CEntityIterator Iterator(&World, CGameWorld::ENTTYPE_CHARACTER);
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+	{
+		EXPECT_EQ(Order.m_Ids[Id], MAX_CLIENTS - 1 - Id);
+		EXPECT_EQ(Iterator.Next(), World.GetCharacterById(Id));
+	}
+	EXPECT_EQ(Iterator.Next(), nullptr);
+}
+
 TEST(PredictionWorldCharacters, UnregisteredCharacterCopyDestructionKeepsCanonicalCharacter)
 {
 	CPredictionTestWorld World;
@@ -1066,6 +1190,36 @@ TEST(PredictionWorldCharacters, RemovingCurrentCharacterClearsBothIndexes)
 	EXPECT_EQ(World.GetCharacterById(0), nullptr);
 	EXPECT_EQ(World.m_Core.m_apCharacters[0], nullptr);
 	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_CHARACTER).Next(), nullptr);
+}
+
+TEST(PredictionWorldCharacters, MissingHookTargetRetainsItsAgeUntilTheHookIsReleased)
+{
+	CPredictionTestWorld World;
+	auto Idle = CharacterInput();
+	auto Hooked = Idle;
+	Hooked.m_HookState = HOOK_GRABBED;
+	Hooked.m_HookedPlayer = 1;
+	Hooked.m_HookX = 314;
+	Hooked.m_HookY = 92;
+	auto *pTarget = new CCharacter(&World, 1, &Idle);
+	World.InsertEntity(pTarget);
+	auto *pHooker = new CCharacter(&World, 0, &Hooked);
+	World.InsertEntity(pHooker);
+	pTarget->m_SnapTicks = 8;
+
+	World.NetObjBegin(CTeamsCore{}, 0);
+	pHooker->Keep();
+	ASSERT_TRUE(World.NetObjEnd());
+	ASSERT_EQ(World.GetCharacterById(1), pTarget);
+	EXPECT_EQ(pTarget->Core()->m_Pos, vec2(314, 92));
+	EXPECT_EQ(pTarget->m_SnapTicks, 8);
+
+	World.NetObjBegin(CTeamsCore{}, 0);
+	pHooker->Read(&Idle, nullptr, true);
+	pHooker->Keep();
+	ASSERT_TRUE(World.NetObjEnd());
+	EXPECT_EQ(World.GetCharacterById(1), nullptr);
+	EXPECT_EQ(World.GetCharacterById(0), pHooker);
 }
 
 TEST(PredictionWorldCharacters, CoreSnapshotAppliesHookChangeOnlyOnWriteBack)

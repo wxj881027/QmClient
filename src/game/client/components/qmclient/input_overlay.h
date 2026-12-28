@@ -2,6 +2,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_OVERLAY_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_INPUT_OVERLAY_H
 
+#include "demo_input_record.h"
 #include "input_overlay_bongo.h"
 #include "solid_quad_batch.h"
 
@@ -73,6 +74,76 @@ namespace QmInputOverlay
 			return KEY_MOUSE_2;
 		return MouseButton >= 1 && MouseButton <= NUM_MOUSE_BUTTONS ? KEY_MOUSE_1 + MouseButton - 1 : KEY_UNKNOWN;
 	}
+
+	// 一轮绘制只选一次输入来源。鼠标沿用即时原生采样，录像按原始按钮编号读取。
+	class CInputView
+	{
+		using TRecordedKeys = unsigned char[CQmDemoInputRecord::KEY_BYTES];
+		const IInput &m_Input;
+		const TRecordedKeys *m_pRecorded;
+		IInput::SKeyStateView m_Keys;
+
+	public:
+		explicit CInputView(const IInput &Input, const TRecordedKeys *pRecorded = nullptr) :
+			m_Input(Input),
+			m_pRecorded(pRecorded),
+			m_Keys(pRecorded ? IInput::SKeyStateView{} : Input.KeyStates()) {}
+
+		bool Held(int Key) const
+		{
+			if(Key < KEY_FIRST || Key >= KEY_LAST)
+				return false;
+			if(m_pRecorded)
+				return CQmDemoInputRecord::KeyPressed(*m_pRecorded, Key);
+			return m_Keys.m_Current.size() >= KEY_LAST ? m_Keys.m_Current[Key] : m_Input.KeyIsPressed(Key);
+		}
+
+		bool Pressed(int Key) const
+		{
+			if(m_pRecorded || Key < KEY_FIRST || Key >= KEY_LAST)
+				return false;
+			return m_Keys.m_Frame.size() >= KEY_LAST ? m_Keys.m_Frame[Key] : m_Input.KeyPress(Key);
+		}
+
+		bool Mouse(int Button) const
+		{
+			if(Button <= 0 || Button > NUM_MOUSE_BUTTONS)
+				return false;
+			return m_pRecorded ? Held(KEY_MOUSE_1 + Button - 1) : m_Input.NativeMousePressed(Button);
+		}
+	};
+
+	class CWheelDisplay
+	{
+		float m_aLastTime[4]{};
+		unsigned m_Visible = 0;
+		uint64_t m_LastDemoSequence = 0;
+
+	public:
+		void Advance(float Time, unsigned Mask, std::optional<uint64_t> DemoSequence = std::nullopt)
+		{
+			if(DemoSequence && *DemoSequence == m_LastDemoSequence)
+				Mask = 0;
+			m_LastDemoSequence = DemoSequence.value_or(0);
+			m_Visible |= Mask & 0xf;
+			if(!m_Visible)
+				return;
+
+			for(int i = 0; i < 4; ++i)
+			{
+				const unsigned Bit = 1U << i;
+				if(Mask & Bit)
+					m_aLastTime[i] = Time;
+				if((m_Visible & Bit) && !(m_aLastTime[i] >= 0.0f && Time - m_aLastTime[i] <= 0.5f))
+					m_Visible &= ~Bit;
+			}
+		}
+
+		bool Visible(int Direction) const
+		{
+			return Direction >= 1 && Direction <= 4 ? (m_Visible & (1U << (Direction - 1))) != 0 : m_Visible != 0;
+		}
+	};
 
 	class CKeyPressCounter
 	{
@@ -150,6 +221,41 @@ namespace QmInputOverlay
 			return std::nullopt;
 
 		return SObsAtlasSampleRect{static_cast<int>(Left), static_cast<int>(Top), static_cast<int>(Width), static_cast<int>(Height)};
+	}
+
+	// 纹理尺寸、按下偏移和有效键帽尺寸在候选布局发布前已确定。
+	struct SObsAtlasRegion
+	{
+		float m_U0 = 0.0f;
+		float m_U1 = 1.0f;
+		float m_V0 = 0.0f;
+		float m_V1 = 1.0f;
+		float m_PressedV0 = 0.0f;
+		float m_PressedV1 = 1.0f;
+		bool m_HasPressed = false;
+	};
+
+	inline SObsAtlasRegion ObsAtlasRegion(float X, float Y, float W, float H, int TextureW, int TextureH, int PressedOffset)
+	{
+		SObsAtlasRegion Region;
+		if(TextureW > 0)
+		{
+			Region.m_U0 = X / (float)TextureW;
+			Region.m_U1 = (X + W) / (float)TextureW;
+		}
+		if(TextureH > 0)
+		{
+			Region.m_V0 = Y / (float)TextureH;
+			Region.m_V1 = (Y + H) / (float)TextureH;
+			const float Candidate = Y + (float)PressedOffset;
+			if(PressedOffset > 0 && Candidate + H <= (float)TextureH)
+			{
+				Region.m_PressedV0 = Candidate / (float)TextureH;
+				Region.m_PressedV1 = (Candidate + H) / (float)TextureH;
+				Region.m_HasPressed = true;
+			}
+		}
+		return Region;
 	}
 
 	struct SScaledBounds
@@ -315,7 +421,6 @@ private:
 
 	struct SElement
 	{
-		std::string m_Id;
 		std::string m_Label;
 		float m_LabelWidth = -1.0f;
 		float m_LabelTextSize = 0.0f;
@@ -333,9 +438,7 @@ private:
 
 	struct SObsElement
 	{
-		std::string m_Id;
-		int m_Code = 0;
-		int m_Type = 0;
+		QmInputOverlay::SObsAtlasRegion m_Region;
 		int m_ZLevel = 0;
 		int m_MouseType = 0;
 		float m_MovementRadius = 0.0f;
@@ -356,16 +459,10 @@ private:
 	{
 		std::vector<SObsElement> m_vElements;
 		QmInputOverlay::CObsLayoutTexture m_Texture;
-		int m_TextureWidth = 0;
-		int m_TextureHeight = 0;
 		float m_OverlayWidth = 0.0f;
 		float m_OverlayHeight = 0.0f;
-		float m_DefaultWidth = 0.0f;
-		float m_DefaultHeight = 0.0f;
 		float m_OffsetX = 0.0f;
 		float m_OffsetY = 0.0f;
-		int m_PressedOffsetY = 0;
-		bool m_HasPressedOffset = false;
 		bool m_IsMouseLayout = false;
 		std::string m_LayoutPath;
 		std::string m_ImagePath;
@@ -385,17 +482,17 @@ private:
 	void ParsePosition(const json_value &Root, float &PosX, float &PosY, bool &HasPosX, bool &HasPosY) const;
 	void ParseOffset(const json_value &Root, float &OffsetX, float &OffsetY) const;
 
-	bool ParseObsConfiguration(const json_value &Root, const char *pLayoutPath, const char *pImageOverride, float OffsetX, float OffsetY, SObsLayout &Out);
+	bool ParseObsConfiguration(const json_value &Root, const char *pLayoutPath, const char *pImageOverride, float OffsetX, float OffsetY, SObsLayout &Out, std::optional<int> PressedOverride = std::nullopt);
 	bool ParseObsElement(const json_value &Object, SObsElement &Out) const;
 	int KeyFromObsId(const char *pId, int Code) const;
 	int MouseButtonFromObsId(const char *pId, int Code) const;
 	int WheelDirFromObsId(const char *pId) const;
-	bool IsObsActive(const SObsElement &Element) const;
+	QmInputOverlay::CInputView InputView() const;
+	std::optional<QmInputOverlay::SScaledBounds> ObsBounds(float KeyboardScale, float MouseScale) const;
 	bool GetConfigModifiedTime(time_t &OutModified) const;
 	std::vector<std::string> ConfigPaths() const;
 	int DetectObsPressedOffset(const CImageInfo &Image, const std::vector<SObsElement> &Elements) const;
 
-	bool IsActiveInput(const SElement &Element) const;
 	bool HasGameplayFocus() const;
 	bool BongoHidden() const;
 	void RefreshBongoKeys();
@@ -438,10 +535,8 @@ private:
 	float m_LastMouseY = 0.0f;
 	float m_MouseDeltaX = 0.0f;
 	float m_MouseDeltaY = 0.0f;
-	float m_aWheelLastTime[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
-	float m_aWheelAlpha[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+	QmInputOverlay::CWheelDisplay m_Wheel;
 	bool m_UsingDemoInputState = false;
-	uint64_t m_LastDemoWheelSequence = 0;
 };
 
 #endif

@@ -2737,6 +2737,8 @@ CMapLoadTask CRenderLayerEntityBase::BuildProceduralGrid()
 	CMapLoadSliceBudget SliceBudget;
 	m_ProceduralGridBuilt = true;
 	m_ProceduralSurfaceVisibility = ~0u;
+	m_SurfaceWalls = {};
+	m_SurfaceFills = {};
 	m_ProceduralSurfaceEdges.Clear();
 	m_ProceduralFillCells.Clear();
 	m_ProceduralWallRuns.Clear();
@@ -2791,7 +2793,7 @@ CMapLoadTask CRenderLayerEntityBase::BuildProceduralGrid()
 			{
 				try
 				{
-					m_ProceduralFillCells.Add(static_cast<int>(X), static_cast<int>(Y), {});
+					m_ProceduralFillCells.Add(static_cast<int>(X), static_cast<int>(Y));
 				}
 				catch(const std::bad_alloc &)
 				{
@@ -2852,6 +2854,10 @@ CMapLoadTask CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGr
 	if(TopologyChanged)
 	{
 		m_ProceduralSurfaceVisibility = Visibility;
+		for(auto &Batch : m_SurfaceWalls.m_aBatches)
+			Batch.m_View.reset();
+		for(auto &Batch : m_SurfaceFills.m_aBatches)
+			Batch.m_View.reset();
 		m_ProceduralSurfaceEdges.Clear();
 		m_GradientRegions.Clear();
 	}
@@ -2989,6 +2995,8 @@ CMapLoadTask CRenderLayerEntityBase::UpdateProceduralSurfaceTopology(bool NeedGr
 
 void CRenderLayerEntityBase::UnloadProceduralSurfaces()
 {
+	m_SurfaceWalls = {};
+	m_SurfaceFills = {};
 	m_ProceduralSurfaceEdges.Clear();
 	m_ProceduralFillCells.Clear();
 	m_vProceduralMarkers.clear();
@@ -3081,11 +3089,15 @@ void CRenderLayerEntityBase::RenderProceduralEntities(const CRenderLayerParams &
 	});
 }
 
-void CRenderLayerEntityBase::AppendProceduralEntityQuad(float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask)
+static GL_SVertex *AppendProceduralQuadVertices(std::vector<GL_SVertex> &vVertices)
 {
-	const size_t Base = m_vProceduralEntityVertices.size();
-	m_vProceduralEntityVertices.resize(Base + 4);
-	GL_SVertex *pVertices = &m_vProceduralEntityVertices[Base];
+	const size_t Base = vVertices.size();
+	vVertices.resize(Base + 4);
+	return &vVertices[Base];
+}
+
+static void WriteProceduralEntityQuad(GL_SVertex *pVertices, float X, float Y, float Width, float Height, unsigned Packed, unsigned BoundaryMask = 15)
+{
 	pVertices[0].m_Pos = vec2(X, Y);
 	pVertices[1].m_Pos = vec2(X + Width, Y);
 	pVertices[2].m_Pos = vec2(X + Width, Y + Height);
@@ -3101,13 +3113,72 @@ void CRenderLayerEntityBase::AppendProceduralEntityQuad(float X, float Y, float 
 	pVertices[3].m_Color = Color;
 }
 
-void CRenderLayerEntityBase::FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette)
+template<typename F>
+void CRenderLayerEntityBase::RenderSurfaceBatch(SSurfaceBatches &Batches, const SSurfaceView &View, const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, F &&Build)
 {
-	if(m_vProceduralEntityVertices.empty() || !Graphics()->HasProceduralEntityBatch())
-	{
-		m_vProceduralEntityVertices.clear();
+	if(View.m_StartX >= View.m_EndX || View.m_StartY >= View.m_EndY)
 		return;
+	for(unsigned i = 0; i < Batches.m_aBatches.size(); ++i)
+	{
+		const auto &Batch = Batches.m_aBatches[i];
+		if(Batch.m_View == View)
+		{
+			Batches.m_Recent = i;
+			DrawProceduralEntityBatch(Params, Palette, Batch.m_vVertices);
+			return;
+		}
 	}
+
+	auto &Batch = Batches.m_aBatches[1 - Batches.m_Recent];
+	Batch.m_View.reset();
+	auto &vVertices = Batch.m_vVertices;
+	vVertices.clear();
+	// 一个视图最多保留一批。稀疏层按实际输出增长，超大视图按原上限顺序流式提交。
+	constexpr size_t MaxVertices = 4096 * 4;
+	bool Streamed = false;
+	Build([&](int X, int Y, int End, unsigned Packed, unsigned Boundary = 15) {
+		if(!Streamed && vVertices.size() < MaxVertices && vVertices.size() + 4 > vVertices.capacity())
+		{
+			try
+			{
+				vVertices.reserve(std::min(MaxVertices, std::max<size_t>(64, vVertices.size() * 2)));
+			}
+			catch(const std::bad_alloc &)
+			{
+				// 扩容失败时沿用已有容量，首次分配也失败时仍可逐格提交。
+				Streamed = true;
+			}
+		}
+		const auto Write = [&](GL_SVertex *pQuad) {
+			WriteProceduralEntityQuad(pQuad, X * 32.0f, Y * 32.0f, (End - X) * 32.0f, 32.0f, Packed, Boundary);
+		};
+		if(vVertices.size() == MaxVertices || vVertices.size() + 4 > vVertices.capacity())
+		{
+			Streamed = true;
+			if(vVertices.empty())
+			{
+				GL_SVertex aQuad[4];
+				Write(aQuad);
+				DrawProceduralEntityBatch(Params, Palette, aQuad);
+				return;
+			}
+			DrawProceduralEntityBatch(Params, Palette, vVertices);
+			vVertices.clear();
+		}
+		Write(AppendProceduralQuadVertices(vVertices));
+	});
+	DrawProceduralEntityBatch(Params, Palette, vVertices);
+	if(!Streamed)
+	{
+		Batch.m_View = View;
+		Batches.m_Recent = 1 - Batches.m_Recent;
+	}
+}
+
+void CRenderLayerEntityBase::DrawProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette, std::span<const GL_SVertex> Vertices)
+{
+	if(Vertices.empty() || !Graphics()->HasProceduralEntityBatch())
+		return;
 
 	IGraphics::SProceduralEntityBatchParams BatchParams;
 	BatchParams.m_Params0 = vec4(Params.m_EntityTime, std::max(Params.m_Zoom, 0.001f), (float)QmEntityMotionLevel(), g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL ? 1.0f : 0.0f);
@@ -3130,7 +3201,12 @@ void CRenderLayerEntityBase::FlushProceduralEntityBatch(const CRenderLayerParams
 
 	Graphics()->BlendNormal();
 	Graphics()->TextureClear();
-	Graphics()->RenderProceduralEntityBatch(BatchParams, m_vProceduralEntityVertices.data(), (int)(m_vProceduralEntityVertices.size() / 4));
+	Graphics()->RenderProceduralEntityBatch(BatchParams, Vertices.data(), (int)(Vertices.size() / 4));
+}
+
+void CRenderLayerEntityBase::FlushProceduralEntityBatch(const CRenderLayerParams &Params, const SQmEntityBatchPalette &Palette)
+{
+	DrawProceduralEntityBatch(Params, Palette, m_vProceduralEntityVertices);
 	m_vProceduralEntityVertices.clear();
 }
 
@@ -3172,7 +3248,7 @@ void CRenderLayerEntityBase::RenderSdfDigits(unsigned char Value, float CenterX,
 		auto AddSegment = [&](int Segment, float SegmentX, float SegmentY, float SegmentWidth, float SegmentHeight) {
 			if((Mask & (1u << Segment)) == 0 || SegmentWidth <= 0.0f || SegmentHeight <= 0.0f)
 				return;
-			AppendProceduralEntityQuad(X + SegmentX, Top + SegmentY, SegmentWidth, SegmentHeight, Packed);
+			WriteProceduralEntityQuad(AppendProceduralQuadVertices(m_vProceduralEntityVertices), X + SegmentX, Top + SegmentY, SegmentWidth, SegmentHeight, Packed);
 			// 与图形前端一致的分片边界，超大视口也无需暂存整屏的七段顶点。
 			if(m_vProceduralEntityVertices.size() == GRAPHICS_VERTEX_CAPACITY)
 				FlushProceduralEntityBatch(Params, Palette);
@@ -3218,92 +3294,84 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 	};
 	SQmEntityBatchPalette Palette;
 	CQmEntityFillColors FillColors(Params.m_EntityOverlayVal);
+	unsigned VisibleCategories = 0;
 	for(int Category = 0; Category < CQmEntityOverlayBuildPlan::NUM_CATEGORIES; ++Category)
 	{
 		const auto CategoryEnum = static_cast<CQmEntityOverlayBuildPlan::ECategory>(Category);
 		Palette.m_aCategories[Category] = FillColors(Category + 1);
 		if(g_Config.m_QmEntityRenderStyle == QM_ENTITY_STYLE_ENAMEL && (CategoryEnum == CQmEntityOverlayBuildPlan::START_LINE || CategoryEnum == CQmEntityOverlayBuildPlan::FINISH))
 			Palette.m_aCategories[Category] = QmEntityEnamelMosaicBase(CategoryEnum == CQmEntityOverlayBuildPlan::START_LINE, g_Config.m_QmEntityCustomColors != 0, Palette.m_aCategories[Category]);
-	}
-	m_vProceduralEntityVertices.clear();
-	constexpr size_t BatchVertices = 4096 * 4;
-	try
-	{
-		m_vProceduralEntityVertices.reserve(std::min(BatchVertices, (size_t)(EndX - StartX) * (EndY - StartY) * 4));
-	}
-	catch(const std::bad_alloc &)
-	{
-		m_vProceduralEntityVertices.clear();
-		return;
+		if(QmEntityProceduralFillReplacesCategory(1, CategoryEnum) && Palette.m_aCategories[Category].a > 0.0f)
+			VisibleCategories |= 1u << Category;
 	}
 
-	int RunRow = StartY;
-	int RunEnd = StartX;
-	m_ProceduralFillCells.ForEach(StartX, StartY, EndX, EndY, [&](int CellX, int Y) {
-		if(Y != RunRow)
-		{
-			RunRow = Y;
-			RunEnd = StartX;
-		}
-		if(CellX < RunEnd)
-			return;
-		int X = CellX + 1;
-		const auto *pRow = &m_vProceduralGrid[(size_t)Y * Width];
-		const int Cell = pRow[CellX];
-		const auto Category = QmEntityGridCategory(QmEntityGridType(Cell));
-		if(!QmEntityProceduralFillReplacesCategory(1, Category) || Palette.m_aCategories[Category].a <= 0.0f)
-			return;
-		if(QmEntityIsBlockCategory(Category))
-		{
-			const size_t Row = (size_t)Y * Width;
-			const auto Topology = Surface(Row + CellX);
-			if(RoundedCorners && Topology.CellSeams())
-				return;
-			const unsigned Neighbors = Topology.Neighbors();
-			if(QmEntityCanJoinHorizontalRun(Neighbors))
+	const auto Build = [&](const auto &Append) {
+		int RunRow = StartY;
+		int RunEnd = StartX;
+		m_ProceduralFillCells.ForEach(StartX, StartY, EndX, EndY, [&](int CellX, int Y) {
+			if(Y != RunRow)
 			{
-				const int Type = QmEntityGridType(Cell);
-				while(X < EndX && QmEntityGridType(pRow[X]) == Type && Surface(Row + X).Neighbors() == Neighbors &&
-					(!RoundedCorners || !Surface(Row + X).CellSeams()))
-					++X;
+				RunRow = Y;
+				RunEnd = StartX;
 			}
-			const unsigned Packed = QmEntityPackCellBits(RoundedCorners ? QmEntityRoundedCornerMask(Neighbors) : 0, (int)Category);
-			const unsigned Boundary = QmEntityBatchBoundaryMask(Neighbors);
-			AppendProceduralEntityQuad(CellX * 32.0f, Y * 32.0f, (X - CellX) * 32.0f, 32.0f, Packed, Boundary);
-		}
-		else if(Category == CQmEntityOverlayBuildPlan::FINISH)
-		{
-			auto IsFinish = [&](int TileX, int TileY) {
-				return TileX >= 0 && TileX < Width && TileY >= 0 && TileY < Height &&
-				       QmEntityGridCategory(QmEntityGridType(m_vProceduralGrid[(size_t)TileY * Width + TileX])) == CQmEntityOverlayBuildPlan::FINISH;
-			};
-			auto VerticalNeighbors = [&](int TileX) -> unsigned {
-				return (IsFinish(TileX, Y - 1) ? QM_ENTITY_NEIGHBOR_TOP : 0u) |
-				       (IsFinish(TileX, Y + 1) ? QM_ENTITY_NEIGHBOR_BOTTOM : 0u);
-			};
-			unsigned Neighbors = VerticalNeighbors(CellX);
-			while(X < EndX && IsFinish(X, Y) && VerticalNeighbors(X) == Neighbors)
-				++X;
-			if(IsFinish(CellX - 1, Y))
-				Neighbors |= QM_ENTITY_NEIGHBOR_LEFT;
-			if(IsFinish(X, Y))
-				Neighbors |= QM_ENTITY_NEIGHBOR_RIGHT;
-			const unsigned Packed = QmEntityPackCellBits(0, (int)Category, false, false, 100);
-			AppendProceduralEntityQuad(CellX * 32.0f, Y * 32.0f, (X - CellX) * 32.0f, 32.0f, Packed, QmEntityBatchBoundaryMask(Neighbors));
-		}
-		else if(Category == CQmEntityOverlayBuildPlan::START_LINE)
-		{
-			const unsigned char Flags = m_pTiles[(size_t)Y * Width + CellX].m_Flags;
-			const bool Horizontal = (Flags & TILEFLAG_ROTATE) != 0;
-			const bool Reverse = Horizontal ? (Flags & TILEFLAG_XFLIP) != 0 : (Flags & TILEFLAG_YFLIP) != 0;
-			const unsigned Packed = QmEntityPackCellBits(0, (int)Category, Horizontal, Reverse, 100);
-			AppendProceduralEntityQuad(CellX * 32.0f, Y * 32.0f, 32.0f, 32.0f, Packed);
-		}
-		RunEnd = X;
-		if(m_vProceduralEntityVertices.size() == BatchVertices)
-			FlushProceduralEntityBatch(Params, Palette);
-	});
-	FlushProceduralEntityBatch(Params, Palette);
+			if(CellX < RunEnd)
+				return;
+			int X = CellX + 1;
+			const auto *pRow = &m_vProceduralGrid[(size_t)Y * Width];
+			const int Cell = pRow[CellX];
+			const auto Category = QmEntityGridCategory(QmEntityGridType(Cell));
+			if((VisibleCategories & (1u << Category)) == 0)
+				return;
+			if(QmEntityIsBlockCategory(Category))
+			{
+				const size_t Row = (size_t)Y * Width;
+				const auto Topology = Surface(Row + CellX);
+				if(RoundedCorners && Topology.CellSeams())
+					return;
+				const unsigned Neighbors = Topology.Neighbors();
+				if(QmEntityCanJoinHorizontalRun(Neighbors))
+				{
+					const int Type = QmEntityGridType(Cell);
+					while(X < EndX && QmEntityGridType(pRow[X]) == Type && Surface(Row + X).Neighbors() == Neighbors &&
+						(!RoundedCorners || !Surface(Row + X).CellSeams()))
+						++X;
+				}
+				const unsigned Packed = QmEntityPackCellBits(RoundedCorners ? QmEntityRoundedCornerMask(Neighbors) : 0, (int)Category);
+				const unsigned Boundary = QmEntityBatchBoundaryMask(Neighbors);
+				Append(CellX, Y, X, Packed, Boundary);
+			}
+			else if(Category == CQmEntityOverlayBuildPlan::FINISH)
+			{
+				auto IsFinish = [&](int TileX, int TileY) {
+					return TileX >= 0 && TileX < Width && TileY >= 0 && TileY < Height &&
+					       QmEntityGridCategory(QmEntityGridType(m_vProceduralGrid[(size_t)TileY * Width + TileX])) == CQmEntityOverlayBuildPlan::FINISH;
+				};
+				auto VerticalNeighbors = [&](int TileX) -> unsigned {
+					return (IsFinish(TileX, Y - 1) ? QM_ENTITY_NEIGHBOR_TOP : 0u) |
+					       (IsFinish(TileX, Y + 1) ? QM_ENTITY_NEIGHBOR_BOTTOM : 0u);
+				};
+				unsigned Neighbors = VerticalNeighbors(CellX);
+				while(X < EndX && IsFinish(X, Y) && VerticalNeighbors(X) == Neighbors)
+					++X;
+				if(IsFinish(CellX - 1, Y))
+					Neighbors |= QM_ENTITY_NEIGHBOR_LEFT;
+				if(IsFinish(X, Y))
+					Neighbors |= QM_ENTITY_NEIGHBOR_RIGHT;
+				const unsigned Packed = QmEntityPackCellBits(0, (int)Category, false, false, 100);
+				Append(CellX, Y, X, Packed, QmEntityBatchBoundaryMask(Neighbors));
+			}
+			else if(Category == CQmEntityOverlayBuildPlan::START_LINE)
+			{
+				const unsigned char Flags = m_pTiles[(size_t)Y * Width + CellX].m_Flags;
+				const bool Horizontal = (Flags & TILEFLAG_ROTATE) != 0;
+				const bool Reverse = Horizontal ? (Flags & TILEFLAG_XFLIP) != 0 : (Flags & TILEFLAG_YFLIP) != 0;
+				const unsigned Packed = QmEntityPackCellBits(0, (int)Category, Horizontal, Reverse, 100);
+				Append(CellX, Y, X, Packed);
+			}
+			RunEnd = X;
+		});
+	};
+	RenderSurfaceBatch(m_SurfaceFills, {StartX, StartY, EndX, EndY, VisibleCategories, RoundedCorners}, Params, Palette, Build);
 
 	// 凹角补料仍是 4px 小三角扇；它只有少量格子，保留 CPU 路径比在片元里
 	// 再推一套四象限 SDF 更稳定，也继续复用同一张程序化材质。
@@ -3312,7 +3380,7 @@ void CRenderLayerEntityBase::RenderProceduralEntitiesGpu(const CRenderLayerParam
 		Graphics()->TextureClear();
 		Graphics()->BlendNormal();
 		Graphics()->TrianglesBegin();
-		m_ProceduralSurfaceEdges.ForEach(StartX, StartY, EndX, EndY, [&](int X, int Y) {
+		m_ProceduralSurfaceEdges.PatchCandidates().ForEach(StartX, StartY, EndX, EndY, [&](int X, int Y) {
 			const int Cell = m_vProceduralGrid[(size_t)Y * Width + X];
 			const auto Topology = Surface((size_t)Y * Width + X);
 			const unsigned Fillets = Topology.OwnedFillets();
@@ -3449,47 +3517,37 @@ void CRenderLayerEntityBase::RenderProceduralWallFills(const CRenderLayerParams 
 	const bool BufferedFill = !RoundedCorners && RenderBufferedProceduralSurfaces(Params, true);
 	if(!BufferedFill && Graphics()->HasProceduralEntityBatch())
 	{
-		m_vProceduralEntityVertices.clear();
-		constexpr size_t BatchVertices = 4096 * 4;
-		try
-		{
-			m_vProceduralEntityVertices.reserve(std::min(BatchVertices, (size_t)(EndX - StartX) * (EndY - StartY) * 4));
-		}
-		catch(const std::bad_alloc &)
-		{
-			return;
-		}
-		const auto Emit = [&](int X, int Y, int RunEnd, int WallCategory, unsigned Neighbors) {
-			if(RoundedCorners && SQmEntityCellTopology{m_vProceduralSurfaceTopology[(size_t)Y * Width + X]}.CellSeams())
-				return;
-			const unsigned Corners = RoundedCorners ? QmEntityRoundedCornerMask(Neighbors) : 0;
-			const unsigned Packed = QmEntityPackCellBits(Corners, WallCategory, false, true, 100);
-			AppendProceduralEntityQuad(X * 32.0f, Y * 32.0f, (RunEnd - X) * 32.0f, 32.0f, Packed, QmEntityBatchBoundaryMask(Neighbors));
-			if(m_vProceduralEntityVertices.size() == BatchVertices)
-				FlushProceduralEntityBatch(Params, Palette);
-		};
-		if(m_ProceduralWallRuns.Valid())
-			m_ProceduralWallRuns.ForEach(StartX, StartY, EndX, EndY, Emit);
-		else
-		{
-			for(int Y = StartY; Y < EndY; ++Y)
+		const auto Build = [&](const auto &Append) {
+			const auto Emit = [&](int X, int Y, int RunEnd, int WallCategory, unsigned Neighbors) {
+				if(RoundedCorners && SQmEntityCellTopology{m_vProceduralSurfaceTopology[(size_t)Y * Width + X]}.CellSeams())
+					return;
+				const unsigned Corners = RoundedCorners ? QmEntityRoundedCornerMask(Neighbors) : 0;
+				const unsigned Packed = QmEntityPackCellBits(Corners, WallCategory, false, true, 100);
+				Append(X, Y, RunEnd, Packed, QmEntityBatchBoundaryMask(Neighbors));
+			};
+			if(m_ProceduralWallRuns.Valid())
+				m_ProceduralWallRuns.ForEach(StartX, StartY, EndX, EndY, Emit);
+			else
 			{
-				const size_t Row = (size_t)Y * Width;
-				CQmEntityWallRuns::ScanRow(std::span(m_vProceduralGrid).subspan(Row, Width), std::span(m_vProceduralSurfaceTopology).subspan(Row, Width), StartX, EndX,
-					[&](int X, int RunEnd, int Category, unsigned Neighbors) {
-						Emit(X, Y, RunEnd, Category, Neighbors);
-						return true;
-					});
+				for(int Y = StartY; Y < EndY; ++Y)
+				{
+					const size_t Row = (size_t)Y * Width;
+					CQmEntityWallRuns::ScanRow(std::span(m_vProceduralGrid).subspan(Row, Width), std::span(m_vProceduralSurfaceTopology).subspan(Row, Width), StartX, EndX,
+						[&](int X, int RunEnd, int Category, unsigned Neighbors) {
+							Emit(X, Y, RunEnd, Category, Neighbors);
+							return true;
+						});
+				}
 			}
-		}
-		FlushProceduralEntityBatch(Params, Palette);
+		};
+		RenderSurfaceBatch(m_SurfaceWalls, {StartX, StartY, EndX, EndY, 0, RoundedCorners}, Params, Palette, Build);
 
 		if(RoundedCorners)
 		{
 			Graphics()->TextureClear();
 			Graphics()->BlendNormal();
 			Graphics()->TrianglesBegin();
-			m_ProceduralSurfaceEdges.ForEach(StartX, StartY, EndX, EndY, [&](int X, int Y) {
+			m_ProceduralSurfaceEdges.PatchCandidates().ForEach(StartX, StartY, EndX, EndY, [&](int X, int Y) {
 				const int Cell = m_vProceduralGrid[(size_t)Y * Width + X];
 				const SQmEntityCellTopology Topology{m_vProceduralSurfaceTopology[(size_t)Y * Width + X]};
 				const unsigned Fillets = Topology.OwnedFillets();

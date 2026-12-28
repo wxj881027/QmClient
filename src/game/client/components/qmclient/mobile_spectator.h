@@ -4,12 +4,26 @@
 #include "mobile_spectator_controls.h"
 #include "mobile_vote_bar.h"
 
+#include <engine/shared/protocol.h>
+
 #include <game/client/component.h>
+
+#include <cstdint>
 
 class CQmMobileSpectator : public CComponent
 {
 	qm_mobile_spectator::CTouchState m_Touch;
 	qm_mobile_spectator::CJoinState m_Join;
+	qm_mobile_spectator::CLayoutCache m_Layout;
+	struct SLabels
+	{
+		uint64_t m_Language = 0;
+		int m_Target = -2;
+		char m_aName[MAX_NAME_LENGTH]{};
+		char m_aIsland[128]{};
+		int m_Overlay = -1;
+		char m_aOverlay[8]{};
+	} m_Labels;
 
 	// 聊天按钮最近一次打开聊天的时间；同一根手指不能立刻又被判为关闭手势。
 	std::chrono::nanoseconds m_ChatToggleActivationTime{};

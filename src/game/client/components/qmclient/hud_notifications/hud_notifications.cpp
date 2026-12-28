@@ -14,6 +14,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace
@@ -31,100 +32,120 @@ namespace
 	}
 } // namespace
 
-int CQmHudNotifications::BuildVisibleNotificationList(bool PreviewContent, const SNotification *(&apVisible)[8], SNotification &PreviewNotification, const SQmFocusModeDecisions &Focus)
+// 两次定位和最后一次绘制借用同一组队列槽。HUD 编辑器可能在中途改变投影，
+// 因此测量结果只在当前帧、相同屏幕映射和字体状态下复用。
+struct CQmHudNotifications::SFrame
 {
-	int NumVisible = 0;
-	if(PreviewContent)
+	struct SRow
 	{
-		PreviewNotification.m_Kind = EKind::SoloEnter;
-		str_copy(PreviewNotification.m_aText, Localize("You are now in a solo part"));
-		PreviewNotification.m_StartTime = time_get();
-		apVisible[NumVisible++] = &PreviewNotification;
-	}
-	else
+		SNotification *m_pNotification = nullptr;
+		STextBoundingBox m_TextBox{};
+		uint64_t m_AtlasRevision = 0;
+		bool m_Measured = false;
+	};
+	const float m_FontSize = (float)QmHudNotifications::ClampTextSize(g_Config.m_QmHudNotificationsTextSize);
+	const float m_PaddingX = QmHudNotifications::PaddingX(m_FontSize);
+	const float m_PaddingY = QmHudNotifications::PaddingY(m_FontSize);
+	const float m_MinBoxWidth = QmHudNotifications::MinBoxWidth(m_FontSize);
+	const float m_Gap = 4.0f * QmHudNotifications::SmallTextScale(m_FontSize);
+	const int m_MaxVisible = QmHudNotifications::ClampVisibleCount(g_Config.m_QmHudNotificationsMaxVisible);
+	SNotification m_Preview;
+	const bool m_PreviewContent;
+	std::array<SRow, QmHudNotifications::MAX_NOTIFICATIONS> m_aRows{};
+	int m_Count = 0;
+	float m_TextMaxWidth = 0.0f;
+	STextContainerLayout m_Layout{};
+	std::array<float, 4> m_aScreen{};
+	QmHudNotifications::SDisplayContext m_Display{};
+
+	SFrame(QmHudNotifications::CNotificationQueue &Queue, bool PreviewContent, const SQmFocusModeDecisions &Focus) :
+		m_PreviewContent(PreviewContent)
 	{
-		const int MaxVisible = QmHudNotifications::ClampVisibleCount(g_Config.m_QmHudNotificationsMaxVisible);
-		for(int SourceIndex = (int)m_vNotifications.size() - 1; SourceIndex >= 0 && NumVisible < MaxVisible; --SourceIndex)
+		m_Preview.m_Kind = EKind::SoloEnter;
+		str_copy(m_Preview.m_aText, Localize("You are now in a solo part"));
+		if(PreviewContent)
 		{
-			SNotification &Notification = m_vNotifications[SourceIndex];
-			if(QmHudNotifications::ShouldHideNotificationForFocus(Notification.m_Kind, Notification.m_IsBasicInfo, Focus))
-				continue;
-			if(CQmIslandMessages::PrivateMode() && CQmIslandMessages::IsSaveCodeLine(Notification.m_aCollapseText, Notification.m_Kind == EKind::System))
-				str_copy(Notification.m_aText, Localize("Save details hidden"));
-			QmStreamerWordFilter::Filter(Notification.m_aText, g_Config.m_QmStreamerFilterWords != 0);
-			apVisible[NumVisible++] = &Notification;
+			m_aRows[m_Count++].m_pNotification = &m_Preview;
+			return;
+		}
+		for(int Index = (int)Queue.size() - 1; Index >= 0 && m_Count < m_MaxVisible; --Index)
+		{
+			auto &Notification = Queue[Index];
+			if(!QmHudNotifications::ShouldHideNotificationForFocus(Notification.m_Kind, Notification.m_IsBasicInfo, Focus))
+				m_aRows[m_Count++].m_pNotification = &Notification;
 		}
 	}
-	return NumVisible;
-}
+	SFrame(const SFrame &) = delete;
+	SFrame &operator=(const SFrame &) = delete;
 
-CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, bool PreviewContent, QmHudNotifications::EHorizontalFlow Flow, bool StableEditorGeometry, const SQmFocusModeDecisions &Focus)
-{
-	const float FontSize = (float)QmHudNotifications::ClampTextSize(g_Config.m_QmHudNotificationsTextSize);
-	const float PaddingX = QmHudNotifications::PaddingX(FontSize);
-	const float PaddingY = QmHudNotifications::PaddingY(FontSize);
-	const float MinBoxWidth = QmHudNotifications::MinBoxWidth(FontSize);
-	const float Gap = 4.0f * QmHudNotifications::SmallTextScale(FontSize);
-	const float TextMaxWidth = std::max(1.0f, BaseRect.w - PaddingX * 2.0f);
-	(void)StableEditorGeometry;
+	float TextWidthLimit(float Width) const { return std::max(1.0f, Width - m_PaddingX * 2.0f); }
+	float BoxHeight(const STextBoundingBox &Box) const { return std::max(m_FontSize + m_PaddingY * 2.0f, Box.m_H + m_PaddingY * 2.0f); }
+	float ReportedWidth(const STextBoundingBox &Box, float Width) const { return std::min(Width, std::max(m_MinBoxWidth, Box.m_W + m_PaddingX * 2.0f)); }
 
-	SNotification PreviewNotification;
-	const SNotification *apVisible[8] = {};
-	const int NumVisible = BuildVisibleNotificationList(PreviewContent, apVisible, PreviewNotification, Focus);
-	if(NumVisible == 0)
-		return {BaseRect.x, BaseRect.y, 0.0f, 0.0f};
-
-	float MaxWidth = 0.0f;
-	float UsedHeight = 0.0f;
-	for(int i = 0; i < NumVisible; ++i)
+	void BeginPass(const IGraphics &Graphics, const ITextRender &Text, float Width)
 	{
-		const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize, apVisible[i]->m_aText, -1, TextMaxWidth);
-		const float BoxW = std::min(BaseRect.w, std::max(MinBoxWidth, TextBox.m_W + PaddingX * 2.0f));
-		const float BoxH = std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
-		MaxWidth = std::max(MaxWidth, BoxW);
-		UsedHeight += BoxH + (i + 1 < NumVisible ? Gap : 0.0f);
+		const float TextMaxWidth = TextWidthLimit(Width);
+		const auto Layout = Text.GetTextContainerLayout();
+		std::array<float, 4> aScreen;
+		Graphics.GetScreen(&aScreen[0], &aScreen[1], &aScreen[2], &aScreen[3]);
+		if(TextMaxWidth != m_TextMaxWidth || Layout != m_Layout || aScreen != m_aScreen)
+		{
+			m_TextMaxWidth = TextMaxWidth;
+			m_Layout = Layout;
+			m_aScreen = aScreen;
+			for(int i = 0; i < m_Count; ++i)
+				m_aRows[i].m_Measured = false;
+		}
+		if(!m_PreviewContent && m_Count)
+		{
+			const bool Filter = g_Config.m_QmStreamerFilterWords != 0;
+			m_Display = {g_Localization.Revision(), Filter ? QmStreamerWordFilter::Revision() : 0, CQmIslandMessages::PrivateMode(), Filter};
+		}
 	}
 
+	const STextBoundingBox &Measure(ITextRender &Text, int Index)
+	{
+		auto &Row = m_aRows[Index];
+		auto &Notification = *Row.m_pNotification;
+		if(!m_PreviewContent && Notification.PrepareDisplay(m_Display, [](const char *pRaw, bool Server) {
+			   return CQmIslandMessages::IsSaveCodeLine(pRaw, Server) ? Localize("Save details hidden") : nullptr;
+		   }, [](char *pText) { return QmStreamerWordFilter::Filter(pText, true); }))
+			Row.m_Measured = false;
+		const uint64_t Revision = Text.GlyphAtlasRevision();
+		if(!Row.m_Measured || Row.m_AtlasRevision != Revision)
+		{
+			Row.m_TextBox = Text.TextBoundingBox(m_FontSize, Notification.m_aText, -1, m_TextMaxWidth);
+			Row.m_AtlasRevision = Revision;
+			Row.m_Measured = true;
+		}
+		return Row.m_TextBox;
+	}
+
+	CUIRect EditorAnchor(const IGraphics &Graphics, ITextRender &Text, const CUIRect &BaseRect)
+	{
+		if(m_PreviewContent)
+			BeginPass(Graphics, Text, BaseRect.w);
+		const auto Box = m_PreviewContent ? Measure(Text, 0) : Text.TextBoundingBox(m_FontSize, m_Preview.m_aText, -1, TextWidthLimit(BaseRect.w));
+		return QmHudNotifications::EditorPreviewDragRect(BaseRect, ReportedWidth(Box, BaseRect.w), BoxHeight(Box), m_Gap, m_MaxVisible);
+	}
+};
+
+CUIRect CQmHudNotifications::MeasureVisibleRect(const CUIRect &BaseRect, SFrame &Frame, QmHudNotifications::EHorizontalFlow Flow)
+{
+	if(Frame.m_Count == 0)
+		return {BaseRect.x, BaseRect.y, 0.0f, 0.0f};
+
+	Frame.BeginPass(*Graphics(), *TextRender(), BaseRect.w);
+	float MaxWidth = 0.0f;
+	float UsedHeight = 0.0f;
+	for(int i = 0; i < Frame.m_Count; ++i)
+	{
+		const auto &TextBox = Frame.Measure(*TextRender(), i);
+		// 与原编辑器占位一致，重复计数只参与最终绘制的框宽。
+		MaxWidth = std::max(MaxWidth, Frame.ReportedWidth(TextBox, BaseRect.w));
+		UsedHeight += Frame.BoxHeight(TextBox) + (i + 1 < Frame.m_Count ? Frame.m_Gap : 0.0f);
+	}
 	return QmHudNotifications::NotificationVisibleRect(BaseRect, MaxWidth, UsedHeight, Flow);
-}
-
-CQmHudNotifications::SEditorPreviewMetrics CQmHudNotifications::MeasureEditorPreviewMetrics(const CUIRect &BaseRect)
-{
-	const float FontSize = (float)QmHudNotifications::ClampTextSize(g_Config.m_QmHudNotificationsTextSize);
-	const float PaddingX = QmHudNotifications::PaddingX(FontSize);
-	const float PaddingY = QmHudNotifications::PaddingY(FontSize);
-	const float MinBoxWidth = QmHudNotifications::MinBoxWidth(FontSize);
-	const float Gap = 4.0f * QmHudNotifications::SmallTextScale(FontSize);
-	const float TextMaxWidth = std::max(1.0f, BaseRect.w - PaddingX * 2.0f);
-	const int PreviewCount = QmHudNotifications::ClampVisibleCount(g_Config.m_QmHudNotificationsMaxVisible);
-
-	SNotification PreviewNotification;
-	const SNotification *apVisible[8] = {};
-	const SQmFocusModeDecisions PreviewFocus;
-	const int NumVisible = BuildVisibleNotificationList(true, apVisible, PreviewNotification, PreviewFocus);
-	if(NumVisible == 0)
-		return {};
-
-	const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize, apVisible[0]->m_aText, -1, TextMaxWidth);
-	const float BoxW = std::min(BaseRect.w, std::max(MinBoxWidth, TextBox.m_W + PaddingX * 2.0f));
-	const float BoxH = std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
-	return {BoxW, BoxH, Gap, PreviewCount, true};
-}
-
-CUIRect CQmHudNotifications::MeasureEditorPreviewRect(const CUIRect &BaseRect, QmHudNotifications::EHorizontalFlow Flow)
-{
-	const SEditorPreviewMetrics Metrics = MeasureEditorPreviewMetrics(BaseRect);
-	if(!Metrics.m_Valid)
-		return {BaseRect.x, BaseRect.y, 0.0f, 0.0f};
-	return QmHudNotifications::EditorPreviewVisibleRect(BaseRect, Metrics.m_BoxWidth, Metrics.m_BoxHeight, Metrics.m_Gap, Metrics.m_VisibleCount, Flow);
-}
-
-CUIRect CQmHudNotifications::MeasureEditorPreviewDragRect(const CUIRect &BaseRect)
-{
-	const SEditorPreviewMetrics Metrics = MeasureEditorPreviewMetrics(BaseRect);
-	if(!Metrics.m_Valid)
-		return {BaseRect.x, BaseRect.y, 0.0f, 0.0f};
-	return QmHudNotifications::EditorPreviewDragRect(BaseRect, Metrics.m_BoxWidth, Metrics.m_BoxHeight, Metrics.m_Gap, Metrics.m_VisibleCount);
 }
 
 void CQmHudNotifications::OnReset()
@@ -217,7 +238,8 @@ void CQmHudNotifications::OnRender()
 	DefaultRect.x = Width - DefaultRect.w - 8.0f;
 	DefaultRect.y = 96.0f;
 
-	const CUIRect AnchorRect = MeasureEditorPreviewDragRect(DefaultRect);
+	SFrame Frame(m_vNotifications, PreviewContent, Focus);
+	const CUIRect AnchorRect = Frame.EditorAnchor(*Graphics(), *TextRender(), DefaultRect);
 	const QmHudEditor::SEdgeMargin Margin = QmHudEditor::SEdgeMargin::Uniform((float)std::clamp(g_Config.m_QmHudNotificationsEdgeMargin, 0, 32));
 	const auto PreviewScope = GameClient()->m_HudEditor.PreviewTransform(EHudEditorElement::HudNotifications, AnchorRect, AnchorRect, Margin);
 	auto Flow = QmHudNotifications::ResolveHorizontalFlow(
@@ -233,7 +255,7 @@ void CQmHudNotifications::OnRender()
 		PreviewScope.m_AnchoredTop,
 		PreviewScope.m_AnchoredBottom);
 	CUIRect RenderBaseRect = QmHudNotifications::EditorPreviewRenderBaseRect(RenderAnchorRect, DefaultRect.w, Flow);
-	CUIRect ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, PreviewContent, Flow, HudEditorPreview, Focus);
+	CUIRect ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, Frame, Flow);
 	if(ReportedVisibleRect.w <= 0.0f || ReportedVisibleRect.h <= 0.0f)
 		ReportedVisibleRect = AnchorRect;
 	const auto VisiblePreviewScope = GameClient()->m_HudEditor.PreviewTransform(EHudEditorElement::HudNotifications, AnchorRect, ReportedVisibleRect, Margin);
@@ -251,11 +273,11 @@ void CQmHudNotifications::OnRender()
 		VisiblePreviewScope.m_AnchoredTop,
 		VisiblePreviewScope.m_AnchoredBottom);
 	RenderBaseRect = QmHudNotifications::EditorPreviewRenderBaseRect(RenderAnchorRect, DefaultRect.w, Flow);
-	ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, PreviewContent, Flow, HudEditorPreview, Focus);
+	ReportedVisibleRect = MeasureVisibleRect(RenderBaseRect, Frame, Flow);
 	if(ReportedVisibleRect.w <= 0.0f || ReportedVisibleRect.h <= 0.0f)
 		ReportedVisibleRect = RenderAnchorRect;
 	const auto HudEditorScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudNotifications, AnchorRect, ReportedVisibleRect, Margin);
-	RenderNotifications(RenderBaseRect, ReportedVisibleRect, PreviewContent, HudEditorPreview, Flow, Focus);
+	RenderNotifications(RenderBaseRect, ReportedVisibleRect, Frame, HudEditorPreview, Flow);
 	GameClient()->m_HudEditor.EndTransform(HudEditorScope);
 	Graphics()->MapScreen(SavedScreenX0, SavedScreenY0, SavedScreenX1, SavedScreenY1);
 }
@@ -290,32 +312,30 @@ bool CQmHudNotifications::LocalSoloState(bool &Solo) const
 	return true;
 }
 
-void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, bool PreviewContent, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow, const SQmFocusModeDecisions &Focus)
+void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUIRect &VisibleRect, SFrame &Frame, bool StableEditorGeometry, QmHudNotifications::EHorizontalFlow Flow)
 {
+	if(!Frame.m_Count)
+		return;
+	Frame.BeginPass(*Graphics(), *TextRender(), BaseRect.w);
 	const int HoldMs = QmHudNotifications::ClampHoldMs(g_Config.m_QmHudNotificationsHoldMs);
 	const int AnimMs = QmHudNotifications::ANIMATION_MS;
 	const int AnimType = std::clamp(g_Config.m_QmHudNotificationsAnimType, 0, 2);
-	const float FontSize = (float)QmHudNotifications::ClampTextSize(g_Config.m_QmHudNotificationsTextSize);
-	const float PaddingX = QmHudNotifications::PaddingX(FontSize);
-	const float PaddingY = QmHudNotifications::PaddingY(FontSize);
-	const float MinBoxWidth = QmHudNotifications::MinBoxWidth(FontSize);
-	const float Gap = 4.0f * QmHudNotifications::SmallTextScale(FontSize);
-	const float TextMaxWidth = std::max(1.0f, BaseRect.w - PaddingX * 2.0f);
+	const float FontSize = Frame.m_FontSize;
+	const float PaddingX = Frame.m_PaddingX;
+	const float PaddingY = Frame.m_PaddingY;
+	const float MinBoxWidth = Frame.m_MinBoxWidth;
+	const float Gap = Frame.m_Gap;
+	const float TextMaxWidth = Frame.m_TextMaxWidth;
+	const bool PreviewContent = Frame.m_PreviewContent;
 	const int64_t Now = time_get();
-
-	SNotification PreviewNotification;
-	const SNotification *apVisible[8] = {};
-	const int NumVisible = BuildVisibleNotificationList(PreviewContent, apVisible, PreviewNotification, Focus);
-
-	if(NumVisible == 0)
-		return;
+	const float Blend = !PreviewContent && !StableEditorGeometry ? 1.0f - std::exp(-15.0f * std::clamp(Client()->RenderFrameTime(), 0.001f, 0.1f)) : 0.0f;
 
 	ColorRGBA BgColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmHudNotificationsBgColor, true));
 	float Y = BaseRect.y;
 
-	for(int i = 0; i < NumVisible; ++i)
+	for(int i = 0; i < Frame.m_Count; ++i)
 	{
-		const SNotification &Notification = *apVisible[i];
+		SNotification &Notification = *Frame.m_aRows[i].m_pNotification;
 		const int ElapsedMs = (PreviewContent || StableEditorGeometry) ? AnimMs : (int)((Now - Notification.m_StartTime) * 1000 / time_freq());
 		float Alpha = 1.0f;
 		float OffsetX = 0.0f;
@@ -329,30 +349,27 @@ void CQmHudNotifications::RenderNotifications(const CUIRect &BaseRect, const CUI
 				OffsetX = (1.0f - Alpha) * 14.0f * QmHudNotifications::SmallTextScale(FontSize);
 		}
 
-		const STextBoundingBox TextBox = TextRender()->TextBoundingBox(FontSize, Notification.m_aText, -1, TextMaxWidth);
+		const auto &TextBox = Frame.Measure(*TextRender(), i);
 		const bool HasRepeatText = Notification.m_aRepeatText[0] != '\0';
 		const STextBoundingBox RepeatTextBox = HasRepeatText ? TextRender()->TextBoundingBox(FontSize, Notification.m_aRepeatText, -1, TextMaxWidth) : STextBoundingBox{};
-		const float RepeatGap = HasRepeatText ? 4.0f * QmHudNotifications::SmallTextScale(FontSize) : 0.0f;
+		const float RepeatGap = HasRepeatText ? Gap : 0.0f;
 		const float NaturalBoxW = std::max(MinBoxWidth, TextBox.m_W + RepeatGap + RepeatTextBox.m_W + PaddingX * 2.0f);
 		const float BoxW = QmHudNotifications::NotificationBoxWidth(BaseRect, NaturalBoxW);
-		const float BoxH = std::max(FontSize + PaddingY * 2.0f, TextBox.m_H + PaddingY * 2.0f);
+		const float BoxH = Frame.BoxHeight(TextBox);
 
 		// onetake Reflow 顺滑续接：位置变动时平滑吸附到目标 Y，消除列表项消除时的硬跳（帧率无关阻尼）
 		float RenderY = Y;
 		if(!PreviewContent && !StableEditorGeometry)
 		{
-			SNotification *pMutable = const_cast<SNotification *>(apVisible[i]);
-			if(pMutable->m_VisualY < 0.0f)
-				pMutable->m_VisualY = Y;
+			if(Notification.m_VisualY < 0.0f)
+				Notification.m_VisualY = Y;
 			else
 			{
-				const float Dt = std::clamp(Client()->RenderFrameTime(), 0.001f, 0.1f);
-				const float Blend = 1.0f - std::exp(-15.0f * Dt);
-				pMutable->m_VisualY = pMutable->m_VisualY + (Y - pMutable->m_VisualY) * Blend;
-				if(std::fabs(Y - pMutable->m_VisualY) < 0.2f)
-					pMutable->m_VisualY = Y;
+				Notification.m_VisualY = Notification.m_VisualY + (Y - Notification.m_VisualY) * Blend;
+				if(std::fabs(Y - Notification.m_VisualY) < 0.2f)
+					Notification.m_VisualY = Y;
 			}
-			RenderY = pMutable->m_VisualY;
+			RenderY = Notification.m_VisualY;
 		}
 
 		CUIRect Box = {QmHudNotifications::NotificationBoxX(BaseRect, BoxW, Flow, OffsetX), RenderY, BoxW, BoxH};

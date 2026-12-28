@@ -5,6 +5,7 @@
 #include "map_preview_upload.h"
 #include "preview_image_file.h"
 #include "preview_image_framing.h"
+#include "preview_map_images.h"
 
 #include <base/color.h>
 #include <base/fs.h>
@@ -16,6 +17,7 @@
 #include <base/system.h>
 #include <base/time.h>
 
+#include <engine/client/deferred_target_readback.h>
 #include <engine/engine.h>
 #include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
@@ -48,7 +50,6 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
-#include <vector>
 
 // 实体背景地图（.map）缩略图：只在首次需要时渲染一次，输出 WebP/PNG
 // 到 qmclient/cache/maps/previews/entity_bg，后续直接走图片预览缓存。
@@ -129,45 +130,6 @@ inline bool QmExportEntityBgPreviewImage(IStorage *pStorage, const char *pPath, 
 
 namespace EntityBgPreview
 {
-	class CPreviewImages final : public CMapImages
-	{
-		IGraphics *m_pGraphics = nullptr;
-		std::vector<IGraphics::CTextureHandle> m_vTextures;
-
-	public:
-		explicit CPreviewImages(IGraphics *pGraphics) :
-			m_pGraphics(pGraphics) {}
-
-		IGraphics::CTextureHandle Get(int Index) const override
-		{
-			if(Index < 0 || Index >= (int)m_vTextures.size())
-				return {};
-			return m_vTextures[Index];
-		}
-		int Num() const override { return (int)m_vTextures.size(); }
-		IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType) override { return {}; }
-		IGraphics::CTextureHandle GetSpeedupArrow() override { return {}; }
-		IGraphics::CTextureHandle GetTuneColors() override { return {}; }
-		IGraphics::CTextureHandle GetOverlayBottom() override { return {}; }
-		IGraphics::CTextureHandle GetOverlayTop() override { return {}; }
-		IGraphics::CTextureHandle GetOverlayCenter() override { return {}; }
-
-		void Resize(int Count) { m_vTextures.resize(Count); }
-		EQmMapPreviewUpload Upload(int Index, CImageInfo &Image, int Usage)
-		{
-			if(m_pGraphics == nullptr || Index < 0 || Index >= (int)m_vTextures.size())
-				return EQmMapPreviewUpload::DISCARDED;
-			return QmUploadMapPreviewImage(*m_pGraphics, Image, Usage, "entity-bg-preview", m_vTextures[Index]);
-		}
-		void UnloadPreviewTextures()
-		{
-			if(m_pGraphics != nullptr)
-				for(auto &Texture : m_vTextures)
-					m_pGraphics->UnloadTexture(&Texture);
-			m_vTextures.clear();
-		}
-	};
-
 	class CPreviewLayers final : public CMapLayers
 	{
 	public:
@@ -284,6 +246,7 @@ public:
 	void Cancel()
 	{
 		m_Cancelled = true;
+		m_Readback.Cancel(m_pGraphics);
 		m_ImageQueue.Cancel();
 		if(m_pLoadJob && !m_pLoadJob->Finished())
 			m_pLoadJob->Abort();
@@ -399,9 +362,8 @@ private:
 			return Fail("load_failed");
 		}
 
-		m_pImages = std::make_unique<EntityBgPreview::CPreviewImages>(m_pGraphics);
+		m_pImages = std::make_unique<CQmPreviewImages>(*m_pGraphics, static_cast<int>(m_pLoadJob->m_vImages.size()));
 		m_pImages->OnInterfacesInit(m_pGameClient);
-		m_pImages->Resize(static_cast<int>(m_pLoadJob->m_vImages.size()));
 		m_State = EState::UPLOAD_IMAGES;
 		return AdvanceUploadImages();
 	}
@@ -418,7 +380,8 @@ private:
 				else
 					m_UploadAttempts = 0;
 				return Uploaded;
-			});
+			},
+			[&](int Index, int Source) { return m_pImages->Reuse(Index, Source); });
 		if(Result == EResult::PENDING && m_UploadAttempts < 60)
 			return false;
 		if(Result == EResult::UNAVAILABLE)
@@ -528,9 +491,9 @@ private:
 			return Fail("render_alloc");
 		}
 
-		// 让离屏命令至少跨过一个帧边界，读回时 GPU 通常已经跑完，
-		// 不再在同一帧里 WaitForIdle 硬等。
+		// 将复制紧接在最后一次绘制之后，预览任务后续只查询完成状态。
 		m_State = EState::READBACK;
+		(void)m_Readback.Begin(*m_pGraphics, m_RenderTarget);
 		return false;
 	}
 
@@ -538,7 +501,16 @@ private:
 	{
 		try
 		{
-			if(!m_pGraphics->ReadRenderTarget(m_RenderTarget, m_Image))
+			if(!m_Readback.Pending())
+			{
+				if(!m_Readback.Begin(*m_pGraphics, m_RenderTarget) && ++m_RenderAttempts >= 60)
+					return Fail("readback_failed");
+				return false;
+			}
+			const auto State = m_Readback.Poll(*m_pGraphics, m_Image);
+			if(State == IGraphics::ERenderTargetReadbackState::PENDING)
+				return false;
+			if(State != IGraphics::ERenderTargetReadbackState::READY)
 				return ++m_RenderAttempts < 60 ? false : Fail("readback_failed");
 		}
 		catch(const std::bad_alloc &)
@@ -578,7 +550,7 @@ private:
 		}
 		if(m_pImages != nullptr)
 		{
-			m_pImages->UnloadPreviewTextures();
+			m_pImages->UnloadPreview();
 			m_pImages.reset();
 		}
 		if(m_RenderTarget.IsValid() && m_pGraphics != nullptr && m_GraphicsResetVersion == m_pGraphics->GraphicsResourcesResetVersion())
@@ -589,6 +561,7 @@ private:
 
 	void ReleaseGraphics()
 	{
+		m_Readback.Cancel(m_pGraphics);
 		m_ImageQueue.Cancel();
 		if(m_pLoadJob != nullptr)
 		{
@@ -631,9 +604,10 @@ private:
 	std::unique_ptr<CMap> m_pMap;
 	std::unique_ptr<CLayers> m_pLayers;
 	CQmPreviewImageQueue m_ImageQueue;
-	std::unique_ptr<EntityBgPreview::CPreviewImages> m_pImages;
+	std::unique_ptr<CQmPreviewImages> m_pImages;
 	std::unique_ptr<EntityBgPreview::CPreviewLayers> m_pRenderer;
 	IGraphics::CRenderTargetHandle m_RenderTarget;
+	CDeferredTargetReadback m_Readback;
 	CImageInfo m_Image;
 	vec2 m_CameraCenter{};
 	float m_CameraZoom = 1.0f;

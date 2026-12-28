@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,14 @@ public:
 	 * @return `true` if key is currently pressed down, `false` otherwise.
 	 */
 	virtual bool KeyIsPressed(int Key) const = 0;
+	// 与 KeyIsPressed、KeyPress 同一份窗口输入。只在当前主线程读取期间借用，不跨 Update/Clear。
+	// 不提供连续存储的后端返回空视图，调用方沿用逐键查询。
+	struct SKeyStateView
+	{
+		std::span<const bool> m_Current;
+		std::span<const bool> m_Frame;
+	};
+	virtual SKeyStateView KeyStates() const { return {}; }
 	// 不受窗口焦点影响的显示查询。未提供平台级状态时退化到窗口输入。
 	virtual bool GlobalKeyIsPressed(int Key) const { return KeyIsPressed(Key); }
 	/**

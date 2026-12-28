@@ -22,6 +22,7 @@
 #include <game/client/components/qmclient/map_preview_panel.h>
 #include <game/client/components/qmclient/map_preview_upload.h>
 #include <game/client/components/qmclient/perf_logging.h>
+#include <game/client/components/qmclient/preview_map_images.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
 #include <game/client/ui.h>
@@ -36,43 +37,11 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace
 {
 	// 失败条目的重查间隔：投票页下载完成后，占位应自行换成预览。
 	constexpr float MAP_PREVIEW_FAILED_RETRY_DELAY = CQmMapPreviewLayerPreparation::RETRY_DELAY;
-
-	// 地图贴图属于缓存项；实体和数字图集复用客户端资源，避免预览重复加载、
-	// 丢失玩家实体包配置，或逐出地图后遗留实体纹理。
-	class CMapPreviewImages : public CMapImages
-	{
-		std::vector<IGraphics::CTextureHandle> m_vTextures;
-		CMapImages &m_Shared;
-
-	public:
-		explicit CMapPreviewImages(CMapImages &Shared) :
-			m_Shared(Shared) {}
-		IGraphics::CTextureHandle Get(int Index) const override { return m_vTextures[Index]; }
-		int Num() const override { return m_vTextures.size(); }
-		void Resize(int Count) { m_vTextures.resize(Count); }
-		EQmMapPreviewUpload Upload(int Index, CImageInfo &Image, int Usage)
-		{
-			return QmUploadMapPreviewImage(*Graphics(), Image, Usage, "map-preview", m_vTextures[Index]);
-		}
-		void UnloadPreview()
-		{
-			for(auto &Texture : m_vTextures)
-				Graphics()->UnloadTexture(&Texture);
-			m_vTextures.clear();
-		}
-		IGraphics::CTextureHandle GetEntities(EMapImageEntityLayerType Type) override { return m_Shared.GetEntities(Type); }
-		IGraphics::CTextureHandle GetSpeedupArrow() override { return m_Shared.GetSpeedupArrow(); }
-		IGraphics::CTextureHandle GetTuneColors() override { return m_Shared.GetTuneColors(); }
-		IGraphics::CTextureHandle GetOverlayBottom() override { return m_Shared.GetOverlayBottom(); }
-		IGraphics::CTextureHandle GetOverlayTop() override { return m_Shared.GetOverlayTop(); }
-		IGraphics::CTextureHandle GetOverlayCenter() override { return m_Shared.GetOverlayCenter(); }
-	};
 
 	// 离线渲染器（OnlineOnly=false）：菜单内直接 RenderCustomWithCamera。
 	// SetEntityOnly：100 = 只渲染实体层（关贴图），0 = 正常完整渲染。
@@ -99,7 +68,7 @@ namespace
 		bool m_Sixup = false;
 		std::unique_ptr<CMap> m_pMap;
 		std::unique_ptr<CLayers> m_pLayers;
-		std::unique_ptr<CMapPreviewImages> m_pImages;
+		std::unique_ptr<CQmPreviewImages> m_pImages;
 		std::shared_ptr<CQmBrowserMapPreviewLoadJob> m_pLoadJob;
 		std::weak_ptr<IHttpRequest> m_ValidationDownload;
 		CQmPreviewImageQueue m_ImageQueue;
@@ -396,9 +365,8 @@ public:
 		const CPerfTimer Timer(QmPerfEnabled());
 		if(Job.State() == IJob::STATE_DONE && Job.m_Success && !Entry.m_pImages)
 		{
-			auto pImages = std::make_unique<CMapPreviewImages>(pGameClient->m_MapImages);
+			auto pImages = std::make_unique<CQmPreviewImages>(*pGameClient->Graphics(), static_cast<int>(Job.m_vImages.size()), &pGameClient->m_MapImages);
 			pImages->OnInterfacesInit(pGameClient);
-			pImages->Resize(static_cast<int>(Job.m_vImages.size()));
 			Entry.m_pImages = std::move(pImages);
 		}
 		bool Submitted = false;
@@ -407,7 +375,8 @@ public:
 			[&](int Index, CImageInfo &Image, int Usage) {
 				Submitted = true;
 				return Entry.m_pImages->Upload(Index, Image, Usage);
-			});
+			},
+			[&](int Index, int Source) { return Entry.m_pImages->Reuse(Index, Source); });
 		if(Submitted)
 			QmPerfLogStage("perf/map_preview", "upload", Timer.ElapsedMs(), false, pGameClient->Client());
 		if(Result == EResult::PENDING)
@@ -463,7 +432,7 @@ public:
 	}
 
 private:
-	static std::unique_ptr<CMapPreviewLayers> CreateRenderer(CGameClient *pGameClient, CLayers *pLayers, CMapPreviewImages *pImages)
+	static std::unique_ptr<CMapPreviewLayers> CreateRenderer(CGameClient *pGameClient, CLayers *pLayers, CQmPreviewImages *pImages)
 	{
 		auto pRenderer = std::make_unique<CMapPreviewLayers>();
 		pRenderer->OnInterfacesInit(pGameClient);

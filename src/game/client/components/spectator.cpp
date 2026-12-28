@@ -534,22 +534,27 @@ void CSpectator::OnRender()
 	float ContentAlpha = PanelAlpha;
 	float PanelOffsetY = WantActive ? 0.0f : -10.0f;
 	CUiV2AnimationRuntime *pAnimRuntime = ExtraAnimations ? &GameClient()->UiRuntimeV2()->AnimRuntime() : nullptr;
-	const uint64_t PanelNode = SpectatorPresentationNodeKey("panel");
+	static const uint64_t s_PanelNode = SpectatorPresentationNodeKey("panel");
 	if(pAnimRuntime != nullptr)
 	{
 		if(!m_PresentationInitialized)
 		{
-			SetUiPresentationStateValue(*pAnimRuntime, PanelNode, EUiAnimProperty::ALPHA, 0.0f);
-			SetUiPresentationStateValue(*pAnimRuntime, PanelNode, EUiAnimProperty::COLOR_A, 0.0f);
-			SetUiPresentationStateValue(*pAnimRuntime, PanelNode, EUiAnimProperty::POS_Y, -10.0f);
+			SetUiPresentationStateValue(*pAnimRuntime, s_PanelNode, EUiAnimProperty::ALPHA, 0.0f);
+			SetUiPresentationStateValue(*pAnimRuntime, s_PanelNode, EUiAnimProperty::COLOR_A, 0.0f);
+			SetUiPresentationStateValue(*pAnimRuntime, s_PanelNode, EUiAnimProperty::POS_Y, -10.0f);
 			m_PresentationInitialized = true;
 		}
 		const SUiSpringConfig Spring = SpectatorPresentationSpring();
-		PanelAlpha = std::clamp(ResolveUiPresentationStateValue(*pAnimRuntime, PanelNode, EUiAnimProperty::ALPHA, WantActive ? 1.0f : 0.0f, Spring, 3, 0.004f), 0.0f, 1.0f);
-		ContentAlpha = std::clamp(ResolveUiPresentationStateValue(*pAnimRuntime, PanelNode, EUiAnimProperty::COLOR_A, WantActive ? 1.0f : 0.0f, SpectatorContentSpring(WantActive), 3, 0.004f), 0.0f, 1.0f);
-		PanelOffsetY = ResolveUiPresentationStateValue(*pAnimRuntime, PanelNode, EUiAnimProperty::POS_Y, WantActive ? 0.0f : -10.0f, Spring, 3, 0.01f);
-		if(!WantActive && PanelAlpha <= 0.01f && !pAnimRuntime->HasActiveAnimation(PanelNode, EUiAnimProperty::ALPHA))
+		PanelAlpha = std::clamp(ResolveUiPresentationStateValue(*pAnimRuntime, s_PanelNode, EUiAnimProperty::ALPHA, WantActive ? 1.0f : 0.0f, Spring, 3, 0.004f), 0.0f, 1.0f);
+		ContentAlpha = std::clamp(ResolveUiPresentationStateValue(*pAnimRuntime, s_PanelNode, EUiAnimProperty::COLOR_A, WantActive ? 1.0f : 0.0f, SpectatorContentSpring(WantActive), 3, 0.004f), 0.0f, 1.0f);
+		PanelOffsetY = ResolveUiPresentationStateValue(*pAnimRuntime, s_PanelNode, EUiAnimProperty::POS_Y, WantActive ? 0.0f : -10.0f, Spring, 3, 0.01f);
+		if(!WantActive && PanelAlpha <= 0.01f && !pAnimRuntime->HasActiveAnimation(s_PanelNode, EUiAnimProperty::ALPHA))
 		{
+			// 完全收起后无需每帧续期三个目标。位移或内容仍在收尾时保留中途反向打开的状态。
+			if(PanelAlpha == 0.0f && ContentAlpha == 0.0f && PanelOffsetY == -10.0f &&
+				!pAnimRuntime->HasActiveAnimation(s_PanelNode, EUiAnimProperty::COLOR_A) &&
+				!pAnimRuntime->HasActiveAnimation(s_PanelNode, EUiAnimProperty::POS_Y))
+				m_PresentationInitialized = false;
 			return;
 		}
 	}
@@ -561,12 +566,24 @@ void CSpectator::OnRender()
 	}
 
 	using qm_spectator_friends::SDisplayPlayer;
-	m_ServerRows.Update(GameClient()->Scene(), GameClient()->PlayerVisibilityRevision(), g_Config.m_ClDummy, g_Config.m_QmSpectatorFriendsFirst != 0,
+	const auto LabelScope = scoreboard_score::SLabelScope::Current(*GameClient(), g_Config.m_QmStreamerFilterWords != 0);
+	m_ServerRows.Update(GameClient()->Scene(), LabelScope.m_VisibilityRevision, g_Config.m_ClDummy, g_Config.m_QmSpectatorFriendsFirst != 0,
 		GameClient()->m_Snap.m_apInfoByDDTeamName, GameClient()->m_Teams, GameClient()->m_aClients);
 	const int GhostStartOrder = m_ServerRows.Count();
 	const int FriendCount = m_ServerRows.FriendCount();
 	const int GhostCount = std::min(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - GhostStartOrder);
 	const int DisplayCount = GhostStartOrder + GhostCount;
+	if(DisplayCount > 0 && !m_pSelectorLabels)
+		m_pSelectorLabels = std::make_unique<qm_spectator_friends::CSelectorLabels>();
+	const uint64_t LanguageRevision = g_Localization.Revision();
+	const auto TeamLabel = [&](int Id) {
+		return m_pSelectorLabels->Team(Id, LanguageRevision, [Id](char (&aTeam)[32]) {
+			str_format(aTeam, sizeof(aTeam), Localize("Team %d"), Id);
+		});
+	};
+	const auto FriendColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendColor));
+	const auto FriendHeartColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendHeartColor));
+	const auto ClanColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClSameClanColor));
 	SDisplayPlayer aGhostRows[CGhost::MAX_ACTIVE_GHOSTS];
 	for(int i = 0; i < GhostCount; ++i)
 	{
@@ -796,7 +813,7 @@ void CSpectator::OnRender()
 		}
 
 		if(FriendCount > 0 && i == 0)
-			DrawGroupTitle(Localize("Friends"), color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendColor)));
+			DrawGroupTitle(Localize("Friends"), FriendColor);
 		else if(FriendCount > 0 && FriendCount < GhostStartOrder && i == FriendCount)
 			DrawGroupTitle(Localize("Others"), ColorRGBA(1.0f, 1.0f, 1.0f, 0.85f));
 		if(GhostCount > 0 && i == GhostStartOrder)
@@ -915,38 +932,39 @@ void CSpectator::OnRender()
 		NameCursor.m_LineWidth = 180.0f * LayoutScale;
 		if(StartsTeamBand && !IsGhost)
 		{
-			char aTeam[32];
-			str_format(aTeam, sizeof(aTeam), Localize("Team %d"), DDTeam);
+			const char *pTeam = TeamLabel(DDTeam);
 			const float LabelSize = FontSize * 0.7f;
-			const float LabelWidth = TextRender()->TextWidth(LabelSize, aTeam);
+			const float LabelWidth = TextRender()->TextWidth(LabelSize, pTeam);
 			const float Right = CenterX + x + NameOffsetX + NameCursor.m_LineWidth;
 			NameCursor.m_LineWidth = std::max(1.0f, NameCursor.m_LineWidth - LabelWidth - ui_token::spacing::XS * LayoutScale);
 			TextRender()->TextColor(1.0f, 1.0f, 1.0f, ContentAlpha);
-			TextRender()->Text(Right - LabelWidth, RowRect.y + (LineHeight - LabelSize) * 0.5f, LabelSize, aTeam);
+			TextRender()->Text(Right - LabelWidth, RowRect.y + (LineHeight - LabelSize) * 0.5f, LabelSize, pTeam);
 		}
 		const int ClientId = pInfo->m_Id;
-		const bool HideIdentity = !ViewModeActive && !IsGhost && GameClient()->ShouldHideStreamerIdentity(ClientId);
 		const bool IsFriend = pInfo->m_Friend;
-		char aNameBuf[MAX_NAME_LENGTH];
-		char aClanBuf[MAX_CLAN_LENGTH];
+		char aGhostName[MAX_NAME_LENGTH];
+		const char *pName;
+		const char *pClientId = nullptr;
+		bool IsSameClan = false;
 		if(IsGhost)
 		{
-			GameClient()->m_RankGhost.ViewMemberName(ClientId, aNameBuf, sizeof(aNameBuf));
-			aClanBuf[0] = '\0';
+			aGhostName[0] = '\0';
+			GameClient()->m_RankGhost.ViewMemberName(ClientId, aGhostName, sizeof(aGhostName));
+			pName = aGhostName;
 		}
 		else
 		{
-			GameClient()->FormatStreamerName(ClientId, aNameBuf, sizeof(aNameBuf));
-			GameClient()->FormatStreamerClan(ClientId, aClanBuf, sizeof(aClanBuf));
-		}
-		bool IsSameClan = false;
-		if(!IsGhost && aClanBuf[0] != '\0')
-		{
-			const int LocalClientId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
-			if(LocalClientId >= 0 && str_comp(aClanBuf, GameClient()->m_aClients[LocalClientId].m_aClan) == 0)
+			auto &Player = m_pSelectorLabels->Player(*GameClient(), ClientId, LabelScope);
+			pName = Player.m_Label.m_aName;
+			if(g_Config.m_ClShowIds && !ViewModeActive && !Player.m_Label.m_Hidden)
 			{
-				IsSameClan = true;
+				pClientId = Player.Id(GameClient()->m_Snap.m_HighestClientId, [&](char (&aId)[16]) {
+					GameClient()->FormatClientId(ClientId, aId, EClientIdFormat::INDENT_AUTO);
+				});
 			}
+			const int LocalClientId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
+			IsSameClan = Player.m_Label.m_aClan[0] != '\0' && LocalClientId >= 0 &&
+				     str_comp(Player.m_Label.m_aClan, GameClient()->m_aClients[LocalClientId].m_aClan) == 0;
 		}
 
 		ColorRGBA NameColor;
@@ -958,11 +976,11 @@ void CSpectator::OnRender()
 		}
 		else if(IsFriend)
 		{
-			NameColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendColor));
+			NameColor = FriendColor;
 		}
 		else if(IsSameClan)
 		{
-			NameColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClSameClanColor));
+			NameColor = ClanColor;
 		}
 		else
 		{
@@ -971,26 +989,19 @@ void CSpectator::OnRender()
 		NameColor.a *= NameAlpha;
 		TextRender()->TextColor(NameColor);
 
-		if(g_Config.m_ClShowIds && !HideIdentity && !ViewModeActive && !IsGhost)
-		{
-			char aClientId[16];
-			GameClient()->FormatClientId(ClientId, aClientId, EClientIdFormat::INDENT_AUTO);
-			TextRender()->TextEx(&NameCursor, aClientId);
-		}
-
-		TextRender()->TextEx(&NameCursor, aNameBuf);
+		if(pClientId)
+			TextRender()->TextEx(&NameCursor, pClientId);
+		TextRender()->TextEx(&NameCursor, pName);
 		if(IsGhost && pInfo->m_HasTeam)
 		{
-			char aTeamBuf[32];
-			str_format(aTeamBuf, sizeof(aTeamBuf), Localize("Team %d"), DDTeam);
 			const float TeamFontSize = std::max(7.0f, FontSize * 0.55f);
-			ColorRGBA TeamColor = DDTeam == TEAM_FLOCK ? ColorRGBA(0.85f, 0.85f, 0.85f, 1.0f) : GameClient()->GetDDTeamColor(DDTeam, 0.8f);
-			TeamColor.a *= NameAlpha;
 			// 压缩布局里两行会互相压住；这种尺寸只保留队伍底色，不硬塞小字。
 			if(LineHeight >= FontSize + TeamFontSize + 2.0f * LayoutScale)
 			{
+				ColorRGBA TeamColor = DDTeam == TEAM_FLOCK ? ColorRGBA(0.85f, 0.85f, 0.85f, 1.0f) : GameClient()->GetDDTeamColor(DDTeam, 0.8f);
+				TeamColor.a *= NameAlpha;
 				TextRender()->TextColor(TeamColor);
-				TextRender()->Text(CenterX + x + NameOffsetX, RowRect.y + LineHeight - TeamFontSize - 2.0f * LayoutScale, TeamFontSize, aTeamBuf, -1.0f);
+				TextRender()->Text(CenterX + x + NameOffsetX, RowRect.y + LineHeight - TeamFontSize - 2.0f * LayoutScale, TeamFontSize, TeamLabel(DDTeam), -1.0f);
 			}
 		}
 		if(IsGhost && ViewModeActive)
@@ -1055,7 +1066,7 @@ void CSpectator::OnRender()
 		const float IconSize = FontSize >= 10.0f ? FontSize - 2.0f : FontSize;
 		if(IsFriend)
 		{
-			ColorRGBA FriendIconColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendHeartColor));
+			ColorRGBA FriendIconColor = FriendHeartColor;
 			FriendIconColor.a *= NameAlpha;
 			DrawSolidFriendHeart(Ui(), IconX, IconY, IconSize, FriendIconColor);
 			IconX += IconSize - 2.0f;
@@ -1063,7 +1074,7 @@ void CSpectator::OnRender()
 
 		if(IsSameClan)
 		{
-			ColorRGBA TeamIconColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClSameClanColor));
+			ColorRGBA TeamIconColor = ClanColor;
 			TeamIconColor.a *= NameAlpha;
 			Ui()->DrawQmIconAt(IconX, IconY, IconSize, EQmIcon::USERS, FontIcons::FONT_ICON_USERS, TeamIconColor);
 		}
@@ -1122,12 +1133,10 @@ void CSpectator::RenderTeleSearch(vec2 Mouse, const qm_spectator_layout::SSelect
 	CUIRect Header = Layout.m_SearchRow;
 	if(Paged)
 	{
-		char aPage[16];
-		str_format(aPage, sizeof(aPage), "%d / %d", Grid.Page() + 1, Grid.PageCount());
 		CUIRect Page;
-		Header.VSplitRight(TextRender()->TextWidth(SmallSize, aPage) + ui_token::control::LabelControlGap(FontSize), &Header, &Page);
+		Header.VSplitRight(TextRender()->TextWidth(SmallSize, Grid.PageLabel()) + ui_token::control::LabelControlGap(FontSize), &Header, &Page);
 		TextRender()->TextColor(ui_token::color::TEXT_SECONDARY.WithMultipliedAlpha(Alpha));
-		Ui()->DoLabel(&Page, aPage, SmallSize, TEXTALIGN_MR);
+		Ui()->DoLabel(&Page, Grid.PageLabel(), SmallSize, TEXTALIGN_MR);
 	}
 	const char *pTitle = Localize("Find CP");
 	const float TitleWidth = std::min(Header.w * 0.5f, TextRender()->TextWidth(FontSize, pTitle) + ui_token::control::LabelControlGap(FontSize));
@@ -1148,12 +1157,24 @@ void CSpectator::RenderTeleSearch(vec2 Mouse, const qm_spectator_layout::SSelect
 	// 观战选择器使用独立光标和坐标系，按钮沿用通用主题及悬停、选中反馈。
 	const auto Theme = ResolveInputFallbackTheme();
 	const ColorRGBA Surface = ResolveConfiguredControlSurface();
+	struct SButtonColors
+	{
+		ColorRGBA m_Fill;
+		ColorRGBA m_Border;
+		ColorRGBA m_Text;
+	};
+	std::optional<SButtonColors> aColors[4];
 	const auto Button = [&](const CUIRect &Rect, bool Selected) {
 		const bool Hovered = m_Active && Rect.Inside(Mouse);
-		const SUiButtonState State{true, Hovered, Hovered && MousePressed, Selected};
-		const auto Style = ResolveUiButtonStyle(EUiButtonRole::SECONDARY, Surface, ui_token::color::SURFACE_BACKDROP, Theme, State);
-		DrawRoundedSurface(Ui(), Rect, Style.m_Fill.WithMultipliedAlpha(Alpha), Style.m_Border.WithMultipliedAlpha(Alpha), ResolveUiSurfaceRadius(Rect), 1.0f);
-		return ResolveUiSurfaceForeground(Style.m_Fill).WithMultipliedAlpha(Alpha);
+		auto &Colors = aColors[(Selected ? 2 : 0) + (Hovered ? 1 : 0)];
+		if(!Colors)
+		{
+			const SUiButtonState State{true, Hovered, Hovered && MousePressed, Selected};
+			const auto Style = ResolveUiButtonStyle(EUiButtonRole::SECONDARY, Surface, ui_token::color::SURFACE_BACKDROP, Theme, State);
+			Colors = SButtonColors{Style.m_Fill.WithMultipliedAlpha(Alpha), Style.m_Border.WithMultipliedAlpha(Alpha), ResolveUiSurfaceForeground(Style.m_Fill).WithMultipliedAlpha(Alpha)};
+		}
+		DrawRoundedSurface(Ui(), Rect, Colors->m_Fill, Colors->m_Border, ResolveUiSurfaceRadius(Rect), 1.0f);
+		return Colors->m_Text;
 	};
 	if(Paged)
 	{
@@ -1171,10 +1192,8 @@ void CSpectator::RenderTeleSearch(vec2 Mouse, const qm_spectator_layout::SSelect
 		if(Number == 0)
 			break;
 		const CUIRect &Cell = Layout.m_aTeleCells[Slot];
-		char aNumber[4];
-		str_format(aNumber, sizeof(aNumber), "%d", Number);
 		TextRender()->TextColor(Button(Cell, Number == Grid.SelectedNumber()));
-		Ui()->DoLabel(&Cell, aNumber, FontSize, TEXTALIGN_MC);
+		Ui()->DoLabel(&Cell, Grid.LabelAt(Slot), FontSize, TEXTALIGN_MC);
 	}
 	TextRender()->TextColor(ui_token::color::TEXT_PRIMARY);
 }
@@ -1183,6 +1202,7 @@ void CSpectator::OnReset()
 {
 	OnRelease();
 	m_ServerRows.Reset();
+	m_pSelectorLabels.reset();
 	m_TeleGrid.reset();
 	m_ReplayUi.ClosePanel();
 }

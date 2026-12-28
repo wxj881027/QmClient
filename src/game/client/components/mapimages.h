@@ -10,6 +10,7 @@
 
 #include <game/client/component.h>
 #include <game/client/components/qmclient/entity_atlas.h>
+#include <game/client/components/qmclient/map_image_requests.h>
 #include <game/map/map_load_task.h>
 #include <game/map/render_interfaces.h>
 #include <game/mapitems.h>
@@ -39,44 +40,6 @@ inline int MapImageQuadMaxDimension(int ConfiguredMaxDimension)
 	return ConfiguredMaxDimension > 0 ? std::min(ConfiguredMaxDimension, MaxQuadTextureDimension) : MaxQuadTextureDimension;
 }
 
-struct SMapImageDecodeStart
-{
-	enum class EResult
-	{
-		NO_JOB,
-		RESOURCE_FAILED,
-		REJECTED,
-		STARTED,
-	};
-
-	EResult m_Result = EResult::NO_JOB;
-	std::shared_ptr<CMapImageDecodeJob> m_pJob;
-};
-
-// 只有队列接纳后才交出在途作业。
-template<typename TPrepare, typename TSubmit>
-SMapImageDecodeStart TryStartMapImageDecode(TPrepare &&Prepare, TSubmit &&Submit)
-{
-	using EResult = SMapImageDecodeStart::EResult;
-	try
-	{
-		auto pJob = std::forward<TPrepare>(Prepare)();
-		if(!pJob)
-			return {};
-		if(!std::forward<TSubmit>(Submit)(pJob))
-			return {EResult::REJECTED, nullptr};
-		return {EResult::STARTED, std::move(pJob)};
-	}
-	catch(const std::bad_alloc &)
-	{
-		return {EResult::RESOURCE_FAILED, nullptr};
-	}
-	catch(const std::length_error &)
-	{
-		return {EResult::RESOURCE_FAILED, nullptr};
-	}
-}
-
 constexpr const char *const gs_apModEntitiesNames[] = {
 	"ddnet",
 	"ddrace",
@@ -91,8 +54,9 @@ class CMapImages : public CComponent, public IMapImages
 {
 	friend class CBackground;
 	friend class CMenuBackground;
+	friend class CQmPreviewImages;
 
-	IGraphics::CTextureHandle m_aTextures[MAX_MAPIMAGES];
+	CMapImageTextures m_Textures;
 	int m_Count;
 
 	char m_aEntitiesPath[IO_MAX_PATH_LENGTH];
@@ -104,13 +68,15 @@ public:
 	~CMapImages() override;
 	int Sizeof() const override { return sizeof(*this); }
 
-	IGraphics::CTextureHandle Get(int Index) const override { return m_aTextures[Index]; }
+	IGraphics::CTextureHandle Get(int Index) const override { return m_Textures[Index]; }
 	int Num() const override { return m_Count; }
 
 	bool ImagesReady() const { return m_ImageLoad.Done(); }
-	void AdvanceImageLoad();
+	void AdvanceImageLoad(CMapLoadTask::TClock::time_point Deadline = CMapLoadTask::TClock::time_point::max());
 	void OnMapLoad() override;
 	void OnInit() override;
+	void OnStateChange(int NewState, int OldState) override;
+	void OnShutdown() override { Unload(); }
 	void Unload();
 	void LoadBackground(class CLayers *pLayers, class IMap *pMap);
 
@@ -159,7 +125,13 @@ public:
 
 private:
 	void CancelImageLoad();
-	CMapLoadTask LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, std::string MapPath = {});
+	enum class EImageLoadMode
+	{
+		IMMEDIATE,
+		ASYNC,
+		DEMO,
+	};
+	CMapLoadTask LoadMapImages(CLayers *pLayers, IMap *pMap, EImageLoadMode Mode, std::string MapPath = {}, SMapImageUsage Usage = {});
 	CMapLoadTask m_ImageLoad;
 
 	bool m_aEntitiesIsLoaded[MAP_IMAGE_MOD_TYPE_COUNT * 2];

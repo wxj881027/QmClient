@@ -4,6 +4,7 @@
 #include <engine/image.h>
 #include <engine/shared/jobs.h>
 
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -17,9 +18,15 @@ class CMapImageDecodeJob : public IJob
 	bool m_Trace;
 
 public:
-	CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace, EPriority Priority = EPriority::NORMAL);
+	CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace, EPriority Priority = EPriority::NORMAL, bool Demo = false);
 	~CMapImageDecodeJob() override;
 	void Run() override;
+
+	// 队列明确拒收时只对全新对象调用；不能复位已发布取消状态的旧作业。
+	void DecodeInline();
+	void WaitForDemoSlice(std::chrono::steady_clock::time_point Deadline) const;
+	bool Ready() const { return m_InlineComplete || Finished(); }
+	bool CanPublish() const { return m_InlineComplete ? State() != STATE_ABORTED : State() == STATE_DONE && Finished(); }
 
 	std::string m_Path;
 	std::shared_ptr<CDataFileReader> m_pEmbeddedMap;
@@ -34,6 +41,12 @@ public:
 	int m_MaxDimension = 0;
 	double m_ReadMs = 0.0;
 	double m_DecodeMs = 0.0;
+
+private:
+	struct SDemoWait;
+	std::unique_ptr<SDemoWait> m_pDemoWait;
+	bool m_InlineComplete = false;
+	void Decode();
 };
 
 // 只允许相邻的小内嵌图并行。每个在途任务独占一个读取器，按地图顺序交给图形线程。
@@ -60,9 +73,14 @@ public:
 	bool Prepare(int DataSize);
 	std::shared_ptr<CDataFileReader> NextReader();
 	void Push(SItem Item);
-	SItem PopReady();
+	bool Pending(int Index) const;
+	void WaitForDemoSlice(std::chrono::steady_clock::time_point Deadline) const;
+	SItem PopReady(bool DeadlineExpired = false);
+	void BeginSlice() { m_SubmittedBytes = 0; }
 
 private:
+	static constexpr size_t MAX_BATCH_BYTES = 8 * 1024 * 1024;
+	size_t m_SubmittedBytes = 0;
 	int Next() const { return (m_First + m_Count) % 2; }
 	int m_First = 0;
 	int m_Count = 0;

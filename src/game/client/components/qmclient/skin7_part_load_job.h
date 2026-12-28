@@ -43,6 +43,7 @@ public:
 		int m_Flags = 0;
 		char m_aName[24] = "";
 		bool m_Success = false;
+		bool m_SharedTexture = false;
 
 		SResult() = default;
 		SResult(SResult &&) noexcept = default;
@@ -61,6 +62,7 @@ public:
 			m_pChatAvatarOriginal.reset();
 			m_pChatAvatarColorable.reset();
 			m_Success = false;
+			m_SharedTexture = false;
 		}
 	};
 
@@ -120,7 +122,11 @@ protected:
 						ConvertToGrayscale(Result.m_GrayscaleImage);
 						if(State() == STATE_ABORTED)
 							return;
+						// 灰度转换包含浮点舍入，RGB 三通道相等并不保证转换后的每个字节都相同。
+						Result.m_SharedTexture = Result.m_OriginalImage.DataEquals(Result.m_GrayscaleImage);
 						m_pfnPrepareVisuals(Result);
+						if(Result.m_SharedTexture)
+							Result.m_GrayscaleImage.Free();
 						Result.m_Success = true;
 					}
 				}

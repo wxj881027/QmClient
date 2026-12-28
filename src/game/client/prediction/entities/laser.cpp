@@ -106,7 +106,7 @@ void CLaser::Discard()
 	// 留着旧起点会从上一处画出一条不存在的激光。
 	m_From = m_Pos;
 	m_Energy = -1;
-	m_MarkedForDestroy = true;
+	MarkForDestroy();
 }
 
 void CLaser::DoBounce()
@@ -116,7 +116,7 @@ try
 
 	if(m_Energy < 0)
 	{
-		m_MarkedForDestroy = true;
+		MarkForDestroy();
 		return;
 	}
 	m_PrevPos = m_Pos;
@@ -125,7 +125,7 @@ try
 	vec2 To = m_Pos + m_Dir * m_Energy;
 	if(!QmCollision::CanQueryLine(m_Pos, To))
 	{
-		m_MarkedForDestroy = true;
+		MarkForDestroy();
 		return;
 	}
 

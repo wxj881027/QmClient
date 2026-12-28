@@ -24,9 +24,12 @@ public:
 	virtual int GetDataSize(int Index) const = 0;
 	virtual void *GetData(int Index) = 0;
 	// 独立持有的 v4 压缩块可交给后台解码；缓存和需经过地图处理器的块走 GetData。
+	virtual bool CanReadCompressedData(int) const { return false; }
 	virtual bool ReadCompressedData(int, std::vector<unsigned char> &) { return false; }
 	virtual void *GetDataSwapped(int Index) = 0;
 	virtual const char *GetDataString(int Index) = 0;
+	// 已解码且可卸载的块可整体转交，调用者用 free 释放。空指针表示仍按借用接口使用。
+	[[nodiscard]] virtual void *TakeData(int) { return nullptr; }
 	virtual void UnloadData(int Index) = 0;
 	// 游戏层持有数据指针，按需卸载数据的地图实现需保留这些块。
 	virtual void PinLayerData() {}

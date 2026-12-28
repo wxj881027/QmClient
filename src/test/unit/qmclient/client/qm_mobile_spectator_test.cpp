@@ -64,6 +64,23 @@ TEST(QmMobileSpectator, HiddenPauseButtonAreaIsAvailableForOnlineMapTap)
 	EXPECT_TRUE(Touch.MapTapped());
 }
 
+TEST(QmMobileSpectator, LayoutCacheTracksWindowModeAndJoystickIndependentlyOfVotePanel)
+{
+	qm_mobile_spectator::CLayoutCache Cache;
+	const vec2 Pause = Cache.Controls(Screen).m_aButtons[PAUSE].Center();
+	EXPECT_TRUE(Cache.Controls(Screen).m_aButtons[PAUSE].Inside(Pause));
+	EXPECT_FALSE(Cache.Controls(Screen, false).m_aButtons[PAUSE].Inside(Pause));
+	EXPECT_TRUE(Cache.Controls(Screen, false).m_JoystickActive);
+	const vec2 OldCenter = Cache.VoteBar(Screen).m_Panel.Center();
+	EXPECT_FALSE(Cache.Controls(Screen, false, false).m_JoystickActive);
+	const vec2 Wider = Screen + vec2(200, 0);
+	const auto &Geometry = Cache.Controls(Wider, true);
+	EXPECT_TRUE(Geometry.m_JoystickActive);
+	EXPECT_TRUE(Geometry.m_aButtons[PAUSE].Inside(Pause + vec2(200, 0)));
+	EXPECT_EQ(Cache.VoteBar(Wider).m_Panel.Center(), OldCenter + vec2(100, 0));
+	EXPECT_EQ(Cache.VoteBar(Screen).m_Panel.Center(), OldCenter);
+}
+
 TEST(QmMobileSpectator, HeldJoystickMovesWithoutFurtherFingerDelta)
 {
 	CTouchState Touch;

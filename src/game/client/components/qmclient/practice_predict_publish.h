@@ -75,7 +75,7 @@ bool QmPublishPracticePredictionBeforeStep(TSink &Sink, CGameWorld &World, const
 	}
 	if(Actions.m_PublishPrevOthers)
 	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
+		for(const int i : World.CharacterIds())
 		{
 			if(i == LocalClientId && Actions.m_PublishPrevRole)
 				continue;
@@ -100,7 +100,7 @@ void QmPublishPracticePredictionAfterStep(TSink &Sink, CGameWorld &World, const 
 	}
 	if(Actions.m_PublishPredOthers)
 	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
+		for(const int i : World.CharacterIds())
 		{
 			if(i == LocalClientId && Actions.m_PublishPredRole)
 				continue;

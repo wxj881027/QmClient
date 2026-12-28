@@ -1,12 +1,73 @@
 #include <engine/client/glyph_lookup_cache.h>
 #include <engine/client/glyph_outline.h>
 #include <engine/client/qm_glyph_geometry.h>
+#include <engine/client/qm_glyph_mesh.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
 #include <limits>
 #include <vector>
+
+TEST(QmGlyphReadyQueue, SkippedRowsAndRecycledSlotsPreserveOrderAcrossBatches)
+{
+	using TQueue = CQmGlyphReadyQueue<int>;
+	using EAction = TQueue::EAction;
+	TQueue Queue;
+	Queue.Push(5, 1);
+	Queue.Push(15, 2);
+	Queue.Push(15, 3);
+	Queue.Push(10, 4);
+	std::vector<int> vOrder;
+	Queue.Consume([&](int Value) {
+		vOrder.push_back(Value);
+		return Value == 2 ? EAction::SKIP : Value == 4 ? EAction::STOP : EAction::TAKE;
+	});
+	EXPECT_EQ(vOrder, (std::vector<int>{2, 3, 4}));
+	EXPECT_EQ(Queue.size(), 3u);
+	Queue.Push(15, 5);
+	Queue.Push(0, 6);
+	vOrder.clear();
+	Queue.Consume([&](int Value) {
+		vOrder.push_back(Value);
+		return EAction::TAKE;
+	});
+	EXPECT_EQ(vOrder, (std::vector<int>{2, 5, 4, 1, 6}));
+	EXPECT_TRUE(Queue.empty());
+	Queue.Push(14, 7);
+	Queue.clear();
+	Queue.Push(14, 8);
+	Queue.Consume([](int Value) {
+		EXPECT_EQ(Value, 8);
+		return EAction::TAKE;
+	});
+	EXPECT_TRUE(Queue.empty());
+}
+
+TEST(QmGlyphMesh, WindingUsesOppositeChannelsWhileEvenOddKeepsNestedOrder)
+{
+	SQmGlyphGeometry Geometry;
+	Geometry.m_vContours.resize(2);
+	for(int i = 0; i < 2; ++i)
+	{
+		auto &Contour = Geometry.m_vContours[i];
+		Contour.m_Depth = i;
+		Contour.m_WindingSign = i == 0 ? -1 : 1;
+		Contour.m_vTriangles.emplace_back().m_aPoints[0] = {0.5f, static_cast<float>(i)};
+	}
+	SQmGlyphMesh Mesh;
+	ASSERT_TRUE(Mesh.Compile(Geometry));
+	ASSERT_EQ(Mesh.m_vTriangles.size(), 2u);
+	EXPECT_EQ(Mesh.m_vTriangles[0][0].m_Color, GL_SColor(16, 0, 0, 255));
+	EXPECT_EQ(Mesh.m_vTriangles[0][0].m_Pos, vec2(1, 2));
+	EXPECT_EQ(Mesh.m_vTriangles[1][0].m_Color, GL_SColor(0, 16, 0, 255));
+	Geometry.m_FillRule = EQmGlyphFillRule::EVEN_ODD;
+	ASSERT_TRUE(Mesh.Compile(Geometry));
+	ASSERT_EQ(Mesh.m_vTriangles.size(), 2u);
+	EXPECT_EQ(Mesh.m_vTriangles[0][0].m_Color, GL_SColor(0, 0, 0, 255));
+	EXPECT_EQ(Mesh.m_vTriangles[0][0].m_Pos, vec2(1, 0));
+	EXPECT_EQ(Mesh.m_vTriangles[1][0].m_Color, GL_SColor(255, 255, 255, 255));
+}
 
 TEST(QmGlyphRasterScratch, ReusesStorageWithoutAliasingFillOutlineOrNestedGlyphs)
 {
@@ -229,4 +290,43 @@ TEST(QmGlyphLookupCache, NameplateAndNormalProfilesNeverCrossHit)
 	Cache.Reset();
 	EXPECT_EQ(Cache.Find(&Face, 65, 18, 1), nullptr);
 	EXPECT_EQ(Cache.Find(&Face, 65, 18), nullptr);
+}
+
+TEST(QmGpuGlyphMasks, PreparesIndependentFillAndOutlinePairsFromTightlyCroppedRows)
+{
+	CQmGpuGlyphMasks Masks;
+	ASSERT_TRUE(Masks.Add(0, 0, 1, 1, 12, EQmGlyphFillRule::EVEN_ODD));
+	ASSERT_TRUE(Masks.Add(2, 0, 2, 1, 18, EQmGlyphFillRule::NON_ZERO));
+	std::array<uint8_t, 6 * 2 * 4> aPixels{};
+	aPixels[0] = 255;
+	for(int y = 0; y < 2; ++y)
+		for(int x = 2; x < 4; ++x)
+			aPixels[(y * 6 + x) * 4] = 16;
+	ASSERT_TRUE(Masks.Prepare(aPixels.data(), 6, 2, [] { return false; }));
+	ASSERT_NE(Masks.Fill(0), nullptr);
+	ASSERT_NE(Masks.Outline(1), nullptr);
+	EXPECT_EQ(Masks.Fill(0)[0], 191);
+	EXPECT_EQ(Masks.Outline(0)[0], 191);
+	EXPECT_EQ(Masks.Fill(1)[0], 255);
+	EXPECT_EQ(Masks.Fill(1)[1], 0);
+	EXPECT_GT(Masks.Outline(1)[1], 0);
+	EXPECT_EQ(Masks.Fill(2), nullptr);
+	EXPECT_FALSE(Masks.Add(0, 0, 1, 1, 12, EQmGlyphFillRule::EVEN_ODD));
+}
+
+TEST(QmGpuGlyphMasks, BadExtentOrCancellationNeverPublishesAPartialBatch)
+{
+	CQmGpuGlyphMasks Masks;
+	EXPECT_FALSE(Masks.Add(-1, 0, 1, 1, 20, EQmGlyphFillRule::NON_ZERO));
+	EXPECT_FALSE(Masks.Add(1, 0, CQmGpuGlyphMasks::DIM, 1, 20, EQmGlyphFillRule::NON_ZERO));
+	ASSERT_TRUE(Masks.Add(0, 0, 1, 1, 20, EQmGlyphFillRule::NON_ZERO));
+	ASSERT_TRUE(Masks.Add(2, 0, 1, 1, 20, EQmGlyphFillRule::NON_ZERO));
+	std::array<uint8_t, 4 * 2 * 4> aPixels{};
+	EXPECT_FALSE(Masks.Prepare(aPixels.data(), 3, 2, [] { return false; }));
+	EXPECT_EQ(Masks.Fill(0), nullptr);
+	int Remaining = 2;
+	EXPECT_FALSE(Masks.Prepare(aPixels.data(), 4, 2, [&] { return Remaining-- == 0; }));
+	EXPECT_EQ(Masks.Outline(0), nullptr);
+	EXPECT_TRUE(Masks.Prepare(aPixels.data(), 4, 2, [] { return false; }));
+	EXPECT_NE(Masks.Fill(1), nullptr);
 }
