@@ -1730,6 +1730,7 @@ Duplicate chat shortcut title
 Duration
 Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
 Dynamic Camera
 Dynamic camera follow cursor dead zone
 Dynamic camera follow cursor factor
@@ -1967,7 +1968,6 @@ English font:
 Enhanced
 Enter /practice mode or restart to avoid the entire team being killed in 60 seconds
 Enter a command and keep the menu under 64 entries.
-Enter a CP number from 1 to 255.
 Enter a folder name
 Enter a phrase.
 Enter a player or clan name first
@@ -2175,7 +2175,6 @@ Filter out spectators from player count
 Filter sensitive words
 Filter the list by name, select the values to change back, then confirm before resetting.
 Filtered word console color
-Find / Next
 Find a map and join a server
 Find all ban records for the specified IP address
 Find CP
@@ -4043,6 +4042,7 @@ Points
 Points lookup failed
 Points lookup failed · You can still follow
 Points unavailable
+Populate the isolated test client with colored smoke particles
 Popup animation
 Popup background color
 Popup background opacity percentage
@@ -4272,6 +4272,7 @@ QmClient sidebar module order
 QmClient Website
 QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
+QPI (Qm Precision Input)
 QQ group: 1076765929 (click to copy)
 QQ Music
 QQ Music hook heartbeat timeout (milliseconds)

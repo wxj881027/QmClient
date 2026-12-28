@@ -21,6 +21,7 @@ inline const SSettingsLabelMetadata *SettingsLabelMetadata(const char *pId)
 		{"AntiPing (latency compensation)", Localizable("AntiPing"), Localizable("Predict other tees and projectiles locally to show movement sooner. Their positions may shift when server updates arrive.")},
 		{"graphics-lower-update-rate", Localizable("Cap update rate to save power"), Localizable("Check to cap the client update rate at 480 Hz to save power, which may increase input latency. Uncheck to restore unlimited updates (0).")},
 		{"tclient-mini-debug", Localizable("Show position and angle"), Localizable("Show your coordinates and aim angle on the HUD, or those of the tee you are watching. Free view shows coordinates only.")},
+		{"qm-qpi", Localizable("QPI (Qm Precision Input)"), Localizable("During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.")},
 		{"tclient-fast-input", Localizable("Fast input"), Localizable("Use your latest input in local prediction before the next tick so movement appears sooner.")},
 		{"tclient-antiping-negative-buffer", Localizable("Negative stability buffer"), Localizable("With improved smoothing, erratic movement keeps other tees near their server positions for longer. This can help in Gores but makes network jitter more visible.")},
 		{"Tee collision (Tee to Tee)", Localizable("Tee collision"), Localizable("Tee to Tee")},

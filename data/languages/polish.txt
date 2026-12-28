@@ -2274,7 +2274,7 @@ Capture current as identity
 == Przechwyć bieżący Tee jako tożsamość
 
 Capture motion and presentation timestamps in memory until exit
-== Capture motion and presentation timestamps in memory until exit
+== Zapisuj w pamięci czas ruchu i wyświetlania klatek aż do wyjścia
 
 Capture queue
 == Kolejka przechwytywania
@@ -5075,6 +5075,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
 == Czas trwania animacji płynnego przybliżania w grze (ms) (0 = wyłączone)
 
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== W grze online z predykcją zachowuje krótkie naciśnięcia i synchronizuje hak z innymi graczami. QPI automatycznie ustala wyprzedzenie obrazu i pomija wartość szybkiego sterowania.
+
 Dynamic Camera
 == Dynamiczna kamera
 
@@ -5780,9 +5783,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 Enter a command and keep the menu under 64 entries.
 == Wpisz polecenie i utrzymaj menu poniżej 64 wpisów.
 
-Enter a CP number from 1 to 255.
-== Wpisz numer CP od 1 do 255.
-
 Enter a folder name
 == Wprowadź nazwę folderu
 
@@ -6385,9 +6385,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == Kolor konsoli dla zablokowanych słów
-
-Find / Next
-== Znajdź / Następny
 
 Find a map and join a server
 == Znajdź mapę i dołącz do serwera
@@ -11837,6 +11834,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == Punkty niedostępne
 
+Populate the isolated test client with colored smoke particles
+== Dodaj kolorowe cząsteczki dymu do odizolowanego klienta testowego
+
 Popup animation
 == Animacja wyskakująca
 
@@ -12517,6 +12517,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi Interpolacja animacji kolorów: 0=sRGB liniowa 1=OKLAB percepcyjnie jednolita
+
+QPI (Qm Precision Input)
+== QPI (precyzyjne sterowanie)
 
 QQ group: 1076765929 (click to copy)
 == Grupa QQ: 1076765929 (kliknij, aby skopiować)
@@ -18003,7 +18006,7 @@ Total: %d save(s)
 == Razem: %d save'ów
 
 Trace movement and cursor input to the first affected present
-== Trace movement and cursor input to the first affected present
+== Śledź ruch i sterowanie kursorem do wyświetlenia pierwszej zmienionej klatki
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Pomiar GPU Tracy: wymuś jednowątkową rejestrację poleceń dla spójności trace

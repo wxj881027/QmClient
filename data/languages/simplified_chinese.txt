@@ -2343,7 +2343,7 @@ Capture current as identity
 == 从当前 Tee 捕获身份
 
 Capture motion and presentation timestamps in memory until exit
-== Capture motion and presentation timestamps in memory until exit
+== 在内存中记录移动和画面呈现的时间戳，直到退出客户端
 
 Capture queue
 == 采集队列
@@ -5198,6 +5198,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
 == 游戏中平滑缩放动画的时间（毫秒）（0 表示关闭）
 
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== 联网并开启预测时，保留短按操作，让钩子和相关玩家的动作同步。QPI 会自动调整画面提前量，忽略快速输入的预测量设置。
+
 Dynamic Camera
 == 动态视野
 
@@ -5909,9 +5912,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 Enter a command and keep the menu under 64 entries.
 == 输入命令，并确保菜单不超过 64 个条目。
 
-Enter a CP number from 1 to 255.
-== 请输入 1–255 的 CP 编号
-
 Enter a folder name
 == 请输入文件夹名称
 
@@ -6532,9 +6532,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == 被屏蔽词控制台颜色
-
-Find / Next
-== 查找/下一个
 
 Find a map and join a server
 == 查找地图并加入服务器
@@ -12137,6 +12134,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == 积分暂不可用
 
+Populate the isolated test client with colored smoke particles
+== 在隔离测试客户端中添加彩色烟雾粒子
+
 Popup animation
 == 弹出动画
 
@@ -12823,6 +12823,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi 颜色动画插值：0=sRGB 线性，1=OKLAB 感知均匀
+
+QPI (Qm Precision Input)
+== QPI 精准输入
 
 QQ group: 1076765929 (click to copy)
 == QQ 群：1076765929（点击复制）
@@ -18417,7 +18420,7 @@ Total: %d save(s)
 == 总计：%d 个存档
 
 Trace movement and cursor input to the first affected present
-== Trace movement and cursor input to the first affected present
+== 跟踪移动和光标输入，直到首个受影响的画面呈现
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 测量：强制单线程录制命令以保证 trace 完整性

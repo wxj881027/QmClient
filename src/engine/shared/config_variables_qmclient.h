@@ -443,7 +443,7 @@ MACRO_CONFIG_INT(QmClientAnnounceCcid, qm_client_announce_ccid, 0, 0, 1, CFGFLAG
 MACRO_CONFIG_INT(QmClientDetectBestclient, qm_client_detect_bestclient, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "While online, contact BestClient's third-party service directly. Enable Show Qm badge to see BC on the scoreboard.")
 
 // Fast Input / 快速输入
-MACRO_CONFIG_INT(QmQpi, qm_qpi, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Qm Precision Input: preserve short taps and predict local interactions using server feedback during online play.")
+MACRO_CONFIG_INT(QmQpi, qm_qpi, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.")
 MACRO_CONFIG_INT(QmAutoMargin, qm_auto_margin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "With SyncWeaponInput, adjust the prediction margin to network timing. When off, use the larger of the base margin and the enabled fast input lead. Without server support, always use 10 ms.")
 
 // 自动回复与落水求救

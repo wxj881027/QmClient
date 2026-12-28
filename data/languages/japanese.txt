@@ -2274,7 +2274,7 @@ Capture current as identity
 == 現在のTeeをIDとしてキャプチャ
 
 Capture motion and presentation timestamps in memory until exit
-== Capture motion and presentation timestamps in memory until exit
+== 終了まで移動とフレーム表示の時刻をメモリに記録
 
 Capture queue
 == キャプチャキュー
@@ -5075,6 +5075,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
 == ゲーム内のスムーズズームアニメーションの時間（ms）（0 = オフ）
 
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== オンラインで予測が有効な場合、短い入力を保持し、フックと他のプレイヤーの動きを同期します。QPI は表示の先行量を自動調整し、高速入力の設定値は使いません。
+
 Dynamic Camera
 == ダイナミックカメラ
 
@@ -5780,9 +5783,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 Enter a command and keep the menu under 64 entries.
 == コマンドを入力し、メニューを64件未満に保ってください。
 
-Enter a CP number from 1 to 255.
-== 1～255 の CP 番号を入力してください。
-
 Enter a folder name
 == フォルダー名を入力してください
 
@@ -6385,9 +6385,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == ブロックワードコンソール色
-
-Find / Next
-== 検索 / 次へ
 
 Find a map and join a server
 == マップを探してサーバーに参加
@@ -11837,6 +11834,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == ポイントを取得できません
 
+Populate the isolated test client with colored smoke particles
+== 隔離されたテストクライアントに色付きの煙の粒子を追加
+
 Popup animation
 == ポップアップアニメーション
 
@@ -12517,6 +12517,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi カラーアニメーション補間：0=sRGB 線形 1=OKLAB 知覚均一
+
+QPI (Qm Precision Input)
+== QPI 精密入力
 
 QQ group: 1076765929 (click to copy)
 == QQ グループ：1076765929（クリックしてコピー）
@@ -18003,7 +18006,7 @@ Total: %d save(s)
 == 合計: %d 個のセーブ
 
 Trace movement and cursor input to the first affected present
-== Trace movement and cursor input to the first affected present
+== 移動とカーソルの入力を、最初に反映されるフレームの表示まで追跡
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 測定: trace の整合性を保つためコマンド記録を単一スレッドに強制

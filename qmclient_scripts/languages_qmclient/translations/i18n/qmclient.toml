@@ -26895,6 +26895,54 @@ turkish = "QQ Music Hook yardımcı yolu (boş = QmClient'ın yanında)"
 polish = "Ścieżka pomocnika QQ Music Hook (pusta = obok QmClient)"
 
 [[message]]
+key = "Capture motion and presentation timestamps in memory until exit"
+[message.translations]
+simplified_chinese = "在内存中记录移动和画面呈现的时间戳，直到退出客户端"
+traditional_chinese = "在記憶體中記錄移動和畫面呈現的時間戳，直到退出用戶端"
+japanese = "終了まで移動とフレーム表示の時刻をメモリに記録"
+korean = "종료할 때까지 이동 및 화면 표시 시각을 메모리에 기록"
+russian = "Хранить в памяти метки времени движения и вывода кадров до выхода"
+german = "Zeitstempel für Bewegungen und Bildausgabe bis zum Beenden im Speicher aufzeichnen"
+spanish = "Guardar en memoria los tiempos de movimiento y presentación de fotogramas hasta salir"
+french = "Conserver en mémoire les horodatages des mouvements et de l’affichage des images jusqu’à la fermeture"
+brazilian_portuguese = "Guardar na memória os horários de movimento e exibição dos quadros até sair"
+portuguese = "Guardar na memória os instantes de movimento e apresentação dos fotogramas até sair"
+turkish = "Çıkana kadar hareket ve kare sunumu zaman damgalarını bellekte tut"
+polish = "Zapisuj w pamięci czas ruchu i wyświetlania klatek aż do wyjścia"
+
+[[message]]
+key = "Trace movement and cursor input to the first affected present"
+[message.translations]
+simplified_chinese = "跟踪移动和光标输入，直到首个受影响的画面呈现"
+traditional_chinese = "追蹤移動和游標輸入，直到第一個受影響的畫面呈現"
+japanese = "移動とカーソルの入力を、最初に反映されるフレームの表示まで追跡"
+korean = "이동 및 커서 입력을 처음 반영한 프레임이 표시될 때까지 추적"
+russian = "Отслеживать ввод движения и курсора до вывода первого кадра с изменениями"
+german = "Bewegungs- und Cursoreingaben bis zum ersten beeinflussten Bild verfolgen"
+spanish = "Seguir la entrada de movimiento y del cursor hasta que se muestre el primer fotograma afectado"
+french = "Suivre les entrées de mouvement et du curseur jusqu’à l’affichage de la première image affectée"
+brazilian_portuguese = "Rastrear a entrada de movimento e do cursor até a exibição do primeiro quadro afetado"
+portuguese = "Seguir os comandos de movimento e do cursor até à apresentação do primeiro fotograma afetado"
+turkish = "Hareket ve imleç girdilerini etkiledikleri ilk kare gösterilene kadar izle"
+polish = "Śledź ruch i sterowanie kursorem do wyświetlenia pierwszej zmienionej klatki"
+
+[[message]]
+key = "Populate the isolated test client with colored smoke particles"
+[message.translations]
+simplified_chinese = "在隔离测试客户端中添加彩色烟雾粒子"
+traditional_chinese = "在隔離測試用戶端中新增彩色煙霧粒子"
+japanese = "隔離されたテストクライアントに色付きの煙の粒子を追加"
+korean = "격리된 테스트 클라이언트에 색상 연기 입자 추가"
+russian = "Добавить цветные частицы дыма в изолированный тестовый клиент"
+german = "Farbige Rauchpartikel im isolierten Testclient erzeugen"
+spanish = "Añadir partículas de humo de colores al cliente de prueba aislado"
+french = "Ajouter des particules de fumée colorée au client de test isolé"
+brazilian_portuguese = "Adicionar partículas de fumaça colorida ao cliente de teste isolado"
+portuguese = "Adicionar partículas de fumo colorido ao cliente de teste isolado"
+turkish = "Yalıtılmış test istemcisine renkli duman parçacıkları ekle"
+polish = "Dodaj kolorowe cząsteczki dymu do odizolowanego klienta testowego"
+
+[[message]]
 key = "Query isolated serverlist consumer state"
 [message.translations]
 simplified_chinese = "查询隔离服务器列表消费者状态"

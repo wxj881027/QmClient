@@ -2274,7 +2274,7 @@ Capture current as identity
 == 從目前 Tee 擷取身份
 
 Capture motion and presentation timestamps in memory until exit
-== Capture motion and presentation timestamps in memory until exit
+== 在記憶體中記錄移動和畫面呈現的時間戳，直到退出用戶端
 
 Capture queue
 == 擷取佇列
@@ -5075,6 +5075,9 @@ Duration in seconds to mute a player for spam triggering. 0 = off
 Duration of smooth zoom animation in game (ms) (0 = off)
 == 遊戲中平滑縮放動畫的時間（毫秒）（0 表示關閉）
 
+During online play with prediction, keep short taps and sync hooks with other tees. QPI adjusts visual lead automatically and ignores the Fast input amount.
+== 連線並開啟預測時，保留短按操作，讓鉤子和相關玩家的動作同步。QPI 會自動調整畫面提前量，忽略快速輸入的預測量設定。
+
 Dynamic Camera
 == 動態視野
 
@@ -5780,9 +5783,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 Enter a command and keep the menu under 64 entries.
 == 輸入命令，並確保選單不超過 64 個條目。
 
-Enter a CP number from 1 to 255.
-== 請輸入 1–255 的 CP 編號
-
 Enter a folder name
 == 請輸入資料夾名稱
 
@@ -6385,9 +6385,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == 被屏蔽詞控制台顏色
-
-Find / Next
-== 尋找 / 下一個
 
 Find a map and join a server
 == 尋找地圖並加入伺服器
@@ -11837,6 +11834,9 @@ Points lookup failed · You can still follow
 Points unavailable
 == 積分暫不可用
 
+Populate the isolated test client with colored smoke particles
+== 在隔離測試用戶端中新增彩色煙霧粒子
+
 Popup animation
 == 彈出動畫
 
@@ -12517,6 +12517,9 @@ QmUi animation intensity: 0=Off, 1=Reduced, 2=Full
 
 QmUi color animation interpolation: 0=sRGB linear, 1=OKLAB perceptually uniform
 == QmUi 顏色動畫插值：0=sRGB 線性 1=OKLAB 感知均勻
+
+QPI (Qm Precision Input)
+== QPI 精準輸入
 
 QQ group: 1076765929 (click to copy)
 == QQ 群：1076765929（點擊複製）
@@ -18003,7 +18006,7 @@ Total: %d save(s)
 == 總計：%d 個存檔
 
 Trace movement and cursor input to the first affected present
-== Trace movement and cursor input to the first affected present
+== 追蹤移動和游標輸入，直到第一個受影響的畫面呈現
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 測量：強制單執行緒錄製命令以確保 trace 完整性

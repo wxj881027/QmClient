@@ -100,6 +100,8 @@ float CMenus::LayoutTClientInputCard(const qm_card_catalog::SQmCardBuildContext 
 	CSettingsContentLayoutFlow Flow(Content);
 	CUIRect Button;
 	CUIRect Row;
+	if(Flow.Control("qm-qpi", LineSize, Row, RowSpacing))
+		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmQpi, "qm-qpi", Localize("QPI (Qm Precision Input)"), &g_Config.m_QmQpi, &Row, LineSize);
 	if(Flow.Control("fast-input", LineSize, Row, RowSpacing))
 		DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(&g_Config.m_QmFastInput, "tclient-fast-input", Localize("Fast input (reduce visual latency)"), &g_Config.m_QmFastInput, &Row, LineSize);
 	if(Flow.Control("auto-margin", LineSize, Row, RowSpacing))
