@@ -86,6 +86,7 @@
 #include <engine/engine.h>
 #include <engine/favorites.h>
 #include <engine/friends.h>
+#include <engine/gfx/image_loader.h>
 #include <engine/gfx/image_manipulation.h>
 #include <engine/graphics.h>
 #include <engine/map.h>
@@ -509,11 +510,16 @@ namespace
 			{
 				if(g_Config.m_QmBlankAssetFallback == 0)
 					ClearImageToTransparent(BlankImgInfo);
+				qm_glint::SSource Cursor;
+				if(ImageId == IMAGE_CURSOR)
+					Cursor = qm_glint::Capture(BlankImgInfo, 0, 0, BlankImgInfo.m_Width, BlankImgInfo.m_Height);
 				IGraphics::CTextureHandle BlankTexture = pGameClient->Graphics()->LoadTextureRawMove(BlankImgInfo, 0, QM_BLANK_ASSET_NAME);
 				if(BlankTexture.IsValid() && !BlankTexture.IsNullTexture())
 				{
 					pGameClient->Graphics()->UnloadTexture(&g_pData->m_aImages[ImageId].m_Id);
 					g_pData->m_aImages[ImageId].m_Id = BlankTexture;
+					if(ImageId == IMAGE_CURSOR)
+						pGameClient->m_Glint.Replace(*pGameClient->Graphics(), qm_glint::CURSOR, 0, std::move(Cursor));
 				}
 			}
 			return;
@@ -525,6 +531,26 @@ namespace
 		{
 			if(Candidate.empty())
 				continue;
+
+			// 菜单光标在上传前保留轮廓，候选加载失败时继续沿用已显示的光标。
+			if(ImageId == IMAGE_CURSOR)
+			{
+				CImageInfo Image;
+				if(pGameClient->Graphics()->LoadPng(Image, Candidate.c_str(), IStorage::TYPE_ALL))
+					FillBlankNamedAssetSprites(pGameClient, ImageId, Image);
+				else
+				{
+					IOHANDLE File = pGameClient->Storage()->OpenFile(Candidate.c_str(), IOFLAG_READ, IStorage::TYPE_ALL);
+					if(!File || !CImageLoader::LoadWebP(File, Candidate.c_str(), Image))
+						continue;
+				}
+				auto Source = qm_glint::Capture(Image, 0, 0, Image.m_Width, Image.m_Height);
+				NewTexture = pGameClient->Graphics()->LoadTextureRawMove(Image, 0, Candidate.c_str());
+				if(!NewTexture.IsValid() || NewTexture.IsNullTexture())
+					continue;
+				pGameClient->m_Glint.Replace(*pGameClient->Graphics(), qm_glint::CURSOR, 0, std::move(Source));
+				break;
+			}
 
 			// 只有开关打开且文件可按 PNG 解码时才需要像素级判定；其余情况（开关关闭、
 			// WebP 等非 PNG 文件）都走原来的整文件加载路径，行为与以前完全一致。
@@ -3802,6 +3828,7 @@ void CGameClient::ResetDemoPlaybackState()
 
 void CGameClient::OnStateChange(int NewState, int OldState)
 {
+	m_Glint.ResetMotion();
 	if(g_Config.m_QmInputLatencyProbe)
 		qm_smoothness::g_Input.Reset();
 	// reset everything when not already connected (to keep gathered stuff)
@@ -3872,6 +3899,7 @@ bool CGameClient::QmUiAnimationsIdle() const
 
 void CGameClient::OnShutdown()
 {
+	m_Glint.Reset(Graphics());
 	CancelConnectionResourcePreparation();
 	// 退出前结算进行中的 stutter 窗口，避免最后的诊断数据丢失
 	if(m_QmStutterCapture.Active())
@@ -8852,6 +8880,7 @@ void CGameClient::OnGraphicsResourcesReset()
 	if(!TextRender()->OnGraphicsResourcesReset())
 		log_warn("gfx", "Text texture recovery is pending; retrying from the main loop.");
 	m_QmIconPrewarm.Invalidate();
+	m_Glint.Reset(nullptr);
 
 	// 先让所有旧句柄显式作废，避免任何一次误用旧句柄的绘制落到新设备上。
 	for(int i = 0; i < g_pData->m_NumImages; i++)

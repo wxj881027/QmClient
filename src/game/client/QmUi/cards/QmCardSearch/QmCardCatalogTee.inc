@@ -1,6 +1,28 @@
 // 声明式搜索索引：文案随所属卡片声明，静态初始化时自动注册。
 namespace
 {
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tee_glint[] = {
+		{Localizable("Adaptive highlight"), nullptr, "背景亮度 对比度 高光"},
+		{Localizable("Motion blur"), nullptr, "动态模糊 拖影"},
+		{Localizable("Outline only"), nullptr, "仅特效外壳 镂空"},
+		{Localizable("Texture palette"), nullptr, "贴图取色"},
+		{Localizable("Orbit"), nullptr, "环绕流光"},
+		{nullptr, "qm_glint_hook", nullptr},
+		{nullptr, "qm_glint_hook_blur", nullptr},
+		{nullptr, "qm_glint_hammer", nullptr},
+		{nullptr, "qm_glint_gun", nullptr},
+		{nullptr, "qm_glint_shotgun", nullptr},
+		{nullptr, "qm_glint_grenade", nullptr},
+		{nullptr, "qm_glint_laser", nullptr},
+		{nullptr, "qm_glint_ninja", nullptr},
+		{nullptr, "qm_glint_slash", nullptr},
+		{nullptr, "qm_glint_particles", nullptr},
+		{nullptr, "qm_glint_extras", nullptr},
+		{nullptr, "qm_glint_cursor", nullptr},
+		{nullptr, "qm_glint_crosshair", nullptr},
+	};
+	QM_CARD_SEARCH_REGISTER("deck:tee-glint", deck_tee_glint);
+
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tee_glow[] = {
 		{Localizable("Custom color"), nullptr, "自定义颜色"},
 		{Localizable("Off"), nullptr, "关"},

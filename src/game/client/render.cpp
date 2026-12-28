@@ -149,6 +149,12 @@ void CRenderTools::RenderCursor(vec2 Center, float Size, float Alpha) const
 	return;
 #endif
 	Graphics()->WrapClamp();
+	if(GameClient() && qm_glint::Style(g_Config, qm_glint::CURSOR).Active())
+	{
+		const vec2 Extent(Size, Size);
+		GameClient()->m_Glint.Pointer(*Graphics(), qm_glint::CURSOR, 0, g_pData->m_aImages[IMAGE_CURSOR].m_Id,
+			{Center + Extent * 0.5f, Extent, 0, Alpha}, GameClient()->Client()->GlobalTime());
+	}
 	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_CURSOR].m_Id);
 	Graphics()->QuadsBegin();
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);

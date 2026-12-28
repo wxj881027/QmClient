@@ -518,6 +518,12 @@ Active: Fire
 Active: Hook
 == 當前：鉤索
 
+Adapt highlight to the background
+== 依背景自動調整高光
+
+Adaptive highlight
+== 自適應高光
+
 Add
 == 添加
 
@@ -670,6 +676,9 @@ Add options below
 
 Add or update a bind wheel
 == 新增或更新綁定輪盤
+
+Add outlines and glow to local weapons, particles and pointers
+== 為自己的手持武器、粒子、游標和準星加上描邊與外光暈
 
 Add player '%s' to '%s'
 == 將玩家「%s」加入「%s」
@@ -1015,6 +1024,9 @@ Animation
 
 Animation range
 == 動畫範圍
+
+Animation speed
+== 動畫速度
 
 Announcements sequential or random.
 == 公告是順序的還是隨機的
@@ -1826,6 +1838,9 @@ Better compression, slower
 Better scoreboard
 == 更好的計分板
 
+Beveled
+== 立體稜角
+
 Big icons can overlap names and nearby tees, so shrink "Size of key press icons" when many players are close.
 == 預設只顯示他人或全部，自己按鍵自己清楚；人多時把圖示調小，否則會和名字、附近 Tee 疊在一起。
 
@@ -1957,6 +1972,9 @@ Blue team
 
 Blue team wins!
 == 藍隊勝利！
+
+Blur exposure
+== 殘影時間
 
 Blur levels
 == 模糊層級
@@ -2254,6 +2272,9 @@ Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 
 Capture current as identity
 == 從目前 Tee 擷取身份
+
+Capture motion and presentation timestamps in memory until exit
+== Capture motion and presentation timestamps in memory until exit
 
 Capture queue
 == 擷取佇列
@@ -2941,6 +2962,9 @@ Color
 
 Color map tune zones by their tune zone number
 == 按物理調參區的編號給地圖區塊著色，方便辨認不同規則的分界。顏色只影響顯示。
+
+Color mode
+== 配色模式
 
 Color nearby speedup labels according to the current player's speed and approach direction.
 == 根據目前玩家的速度與接近方向，為附近加速帶的標籤上色。
@@ -3725,6 +3749,9 @@ CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
 == 已停止跨服跟隨
 
+Crosshair
+== 準星
+
 Crosshair opacity in free spectate
 == 自由視角旁觀時準星透明度
 
@@ -4387,6 +4414,9 @@ Direct touch input while spectating
 
 Direct weapon keys are faster than cycling, so bind at least the weapons you use most.
 == 至少給最常用的兩把武器直接綁鍵，直接選擇比迴圈更快；迴圈鍵可以留空，避免切槍時多按一次。
+
+Direction
+== 方向
 
 Direction Keys
 == 方向鍵
@@ -5180,6 +5210,9 @@ Editor
 Edits individual Tee 7 skin parts and previews the result.
 == 編輯 Tee 7 皮膚的各個部件，並預覽結果。
 
+Effect strength
+== 特效強度
+
 Effects are heavy on crowded servers, so keep "Automatic effect LOD when crowded" enabled.
 == 只開邊框或漸變就夠了，彩虹和發光同時開會明顯增加繪製量。保持自動降級開啟，擁擠伺服器上優先保證名字可讀，而不是效果完整。
 
@@ -5344,6 +5377,9 @@ Enable controller
 
 Enable custom procedural entity colors
 == 啟用程序化實體自訂顏色
+
+Enable directional motion blur
+== 依移動方向顯示殘影
 
 Enable Discord RPC (requires restart)
 == 啟用 Discord RPC（需要重啟）
@@ -5569,6 +5605,9 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == 啟用觀看玩家的光標（如果可用）
+
+Enable sprite outline and glow
+== 啟用貼圖描邊與外光暈
 
 Enable squishy Tee deformation
 == 啟用 Q 彈 Tee 形變
@@ -6431,6 +6470,15 @@ Flag grab: player side
 Flag returned
 == 旗幟歸還
 
+Flow
+== 流光
+
+Flow direction in degrees
+== 流光方向（度）
+
+Flow speed in percent of a cycle per second
+== 每秒流過的週期百分比，負值反向
+
 Fluid
 == 流體
 
@@ -7010,6 +7058,12 @@ Glow intensity
 Glow offset
 == 輝光偏移
 
+Glow radius
+== 泛光範圍
+
+Glow radius in percent of sprite size
+== 泛光範圍占貼圖長邊的百分比
+
 Glow range
 == 輝光範圍
 
@@ -7184,6 +7238,9 @@ Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
 == 將輸入輔助集中分組：快速輸入、自動邊距、子 tick 瞄準與游標行為。
 
+GUI cursor
+== 介面游標
+
 GUI cursor assets
 == GUI 光標資源
 
@@ -7195,6 +7252,9 @@ Guide lines are computed locally and do not guarantee that a hook will connect.
 
 Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters
 == 提示附近還沒踩過的傳送檢查點，並在接近會按檢查點回傳的入口時預警，方便先補踩再進傳送。
+
+Gun
+== 手槍
 
 Gun fire
 == 手槍射擊
@@ -7433,6 +7493,9 @@ Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 錄製時隱藏遊戲內 HUD、聊天與旁觀資訊；切換相機仍可使用。
 
+Hide the texture inside the outline
+== 隱藏描邊內的原貼圖
+
 Hide UI for focused gameplay
 == 隱去 UI 專注遊戲
 
@@ -7447,6 +7510,9 @@ Hide while spectating
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == 在畫面上隱藏名字、外觀、旗幟與被封鎖的詞語，直播時不會露出其他玩家的資訊。
+
+High
+== 高
 
 High (recommended)
 == 高（建議）
@@ -7480,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == 高亮顯示 ping 值
+
+Highlight radius
+== 高光範圍
+
+Highlight radius in screen pixels
+== 高光範圍（螢幕像素）
 
 Highlight save notifications
 == 精華片段儲存通知
@@ -9731,6 +9803,12 @@ MOTD
 Motion and focus feedback
 == 動作與焦點回饋
 
+Motion blur
+== 動態模糊
+
+Motion blur exposure in milliseconds
+== 動態模糊的曝光時間（毫秒）
+
 Mouse
 == 鼠標
 
@@ -10213,6 +10291,9 @@ Ninja hit
 
 Ninja pickup
 == 拾取忍者刀
+
+Ninja slash
+== 忍者刀光
 
 No
 == 否
@@ -10922,6 +11003,9 @@ Options
 Or visit DDNet.org
 == 或造訪 DDNet.org
 
+Orbit
+== 環繞
+
 Original
 == 原版
 
@@ -10973,17 +11057,44 @@ Outgoing translation target language code
 Outline
 == 描邊
 
+Outline and glow
+== 描邊與外光暈
+
 Outline color count
 == 描邊顏色數量
+
+Outline color mode
+== 描邊配色模式
+
+Outline flow style
+== 描邊流光樣式
 
 Outline global opacity
 == 輪廓全局透明度
 
+Outline only
+== 僅特效外殼
+
 Outline opacity
 == 輪廓不透明度
 
+Outline render quality
+== 描邊算繪品質
+
+Outline shape
+== 描邊形狀
+
+Outline softness
+== 描邊柔和度
+
 Outline where freeze, deep freeze and death tiles take effect
 == 描出地圖上凍結塊、深凍塊和死亡塊生效的邊緣
+
+Outline width
+== 描邊寬度
+
+Outline width in thousandths of sprite size
+== 描邊寬度占貼圖長邊的千分比
 
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 == 只給死亡、凍結和傳送開輪廓，實心塊通常不需要；寬度保持一畫素。顏色與地圖對比不足時換色，不要靠加粗解決。
@@ -12098,6 +12209,12 @@ Previous track
 Primary
 == 主要
 
+Primary color
+== 主色
+
+Primary outline color
+== 描邊主色
+
 Print broadcast messages to console
 == 將廣播消息打印到控制台
 
@@ -13088,6 +13205,9 @@ Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
 == 將四邊形渲染為三角形（修復了某些 GPU 上的四邊形著色）
 
+Render quality
+== 算繪品質
+
 Render refresh rate (Hz, limited by cl_refresh_rate)
 == 渲染幀刷新率（單位：Hz；受 cl_refresh_rate 限制）
 
@@ -13966,6 +14086,12 @@ Sec-WebSocket-Protocol sent during the realtime handshake
 
 Secondary
 == 次要
+
+Secondary color
+== 副色
+
+Secondary outline color
+== 描邊副色
 
 Seconds to wait before reconnecting (0=off, when server is full)
 == 重新連接前等待多少秒（伺服器已滿時，0 表示關閉）
@@ -15686,6 +15812,9 @@ Singing
 Singing key
 == 唱歌按鍵
 
+Single color
+== 單色
+
 Size
 == 大小
 
@@ -15934,6 +16063,9 @@ Soft
 
 Soft reveal
 == 唯美漸顯
+
+Softness
+== 柔和度
 
 Solid
 == 純色
@@ -16205,8 +16337,14 @@ Spring scroll feel response time in milliseconds; lower reaches the target soone
 Spring settle time; lower is snappier, higher feels heavier
 == 彈簧落定時間；越小反應越快，越大手感越沉
 
+Sprite glint
+== 動態描邊與流光
+
 SQL Server name for record table
 == 插入記錄表的 SQL Server 名稱
+
+Square
+== 方形
 
 Squishy Tee deformation duration
 == Q 彈 Tee 形變持續時間
@@ -16291,6 +16429,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 統計板
+
+Static
+== 靜態
 
 Static UI borders: 0=borderless (default), 1=show borders
 == 靜態介面邊框：0=無邊框（預設），1=顯示邊框
@@ -16709,6 +16850,9 @@ Taper trail ends
 Taper trail width
 == 錐形拖尾寬度
 
+Target
+== 特效對象
+
 Target group
 == 目標群組
 
@@ -17116,6 +17260,9 @@ Text is too long for the selected translation service.
 
 Texture memory
 == 紋理內存
+
+Texture palette
+== 貼圖取色
 
 Thank you for your company and trust. This is what gives me the courage to keep going.
 == 感謝您的陪伴與信任。正是如此，才給了我繼續前行的勇氣
@@ -17855,6 +18002,9 @@ Total points
 Total: %d save(s)
 == 總計：%d 個存檔
 
+Trace movement and cursor input to the first affected present
+== Trace movement and cursor input to the first affected present
+
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 測量：強制單執行緒錄製命令以確保 trace 完整性
 
@@ -18130,6 +18280,9 @@ Tutorial
 
 Twinkle strength
 == 閃爍強度
+
+Two-color gradient
+== 雙色漸層
 
 Type
 == 類型

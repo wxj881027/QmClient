@@ -251,7 +251,7 @@ void CPlayers::RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir,
 	}
 }
 
-void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const float SwitchAngle, const bool Preview)
+void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, const vec2 Direction, const float Alpha, const float Scale, const bool AllowEffects, const bool IsSit, const vec2 SwitchOffset, const float SwitchAngle, const bool Preview, const bool Local)
 {
 	if(Scale <= 0.0f)
 		return;
@@ -262,20 +262,33 @@ void CPlayers::RenderNinjaWeapon(const CAnimState &State, const vec2 Position, c
 		WeaponPosition.y += 3.0f * Scale;
 	WeaponPosition += SwitchOffset * Scale;
 
+	float Rotation;
 	if(Direction.x < 0.0f)
 	{
-		Graphics()->QuadsSetRotation(-pi / 2.0f - State.GetAttach()->m_Angle * pi * 2.0f + SwitchAngle);
+		Rotation = -pi / 2.0f - State.GetAttach()->m_Angle * pi * 2.0f + SwitchAngle;
 		WeaponPosition.x -= Weapon.m_Offsetx * Scale;
 		if(AllowEffects)
 			GameClient()->m_Effects.PowerupShine(WeaponPosition + vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
 	}
 	else
 	{
-		Graphics()->QuadsSetRotation(-pi / 2.0f + State.GetAttach()->m_Angle * pi * 2.0f + SwitchAngle);
+		Rotation = -pi / 2.0f + State.GetAttach()->m_Angle * pi * 2.0f + SwitchAngle;
 		if(AllowEffects)
 			GameClient()->m_Effects.PowerupShine(WeaponPosition - vec2(32.0f, 0.0f) * Scale, vec2(32.0f, 12.0f) * Scale, Alpha, Scale, Preview);
 	}
 
+	if(Local && AllowEffects && qm_glint::Style(g_Config, qm_glint::NINJA).Active())
+	{
+		vec2 Size;
+		Graphics()->GetSpriteScale(Weapon.m_pSpriteBody, Size.x, Size.y);
+		const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
+		const bool Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), qm_glint::NINJA, 0, GameClient()->m_GameSkin.m_aSpriteWeapons[WEAPON_NINJA],
+			{WeaponPosition, Size * (Weapon.m_VisualSize * Scale), Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1));
+		Graphics()->SetColor(Tint);
+		if(Hollow)
+			return;
+	}
+	Graphics()->QuadsSetRotation(Rotation);
 	Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeapons[WEAPON_NINJA]);
 	const int QuadOffset = WEAPON_NINJA * 2 + (Direction.x < 0.0f ? 1 : 0);
 	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y, Scale, Scale);
@@ -804,23 +817,11 @@ void CPlayers::RenderHook(
 	float d = distance(Pos, HookPos);
 	vec2 Dir = normalize(Pos - HookPos);
 
-	Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHookHead);
 	const float HookAngle = angle(Dir) + pi;
-	Graphics()->QuadsSetRotation(HookAngle);
-	// render head
-	int QuadOffset = NUM_WEAPONS * 2 + 2;
-	Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-
-	// TClient
-	bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
-	bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
-	if(g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers)
-		Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
-
-	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, HookPos.x, HookPos.y);
-
-	// render chain
-	++QuadOffset;
+	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
+	const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
+	const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers ?
+		GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) : ColorRGBA(1, 1, 1, 1);
 	static IGraphics::SRenderSpriteInfo s_aHookChainRenderInfo[1024];
 	int HookChainCount = 0;
 	for(int Chain = 1; Chain * 24 < d && HookChainCount < 1024; ++Chain, ++HookChainCount)
@@ -831,6 +832,50 @@ void CPlayers::RenderHook(
 		s_aHookChainRenderInfo[HookChainCount].m_Scale = 1;
 		s_aHookChainRenderInfo[HookChainCount].m_Rotation = HookAngle;
 	}
+
+	const auto &Skin = GameClient()->m_GameSkin;
+	if(Local && ClientId >= 0 && !GameClient()->IsRenderingDummyMiniMap() && qm_glint::Style(g_Config, qm_glint::HOOK).Active())
+	{
+		auto &Glint = GameClient()->m_Glint;
+		const double Time = Client()->GlobalTime();
+		const qm_glint::SPose Head{HookPos, vec2(24, 16), HookAngle, Alpha};
+		const auto Trail = Glint.Track(qm_glint::HOOK, Head, Time);
+		// 钩链从钩头向玩家延伸。每一节按与钩头的距离计算转动位移，整条链共用一次速度采样。
+		const auto DrawChain = [&](bool Blur) {
+			qm_glint::CBatch Batch(*Graphics());
+			for(int i = 0; i < HookChainCount; ++i)
+			{
+				const auto &Link = s_aHookChainRenderInfo[i];
+				const vec2 Center(Link.m_Pos[0], Link.m_Pos[1]);
+				if(Center.x < ScreenRect.m_TopLeft.x - 64 || Center.y < ScreenRect.m_TopLeft.y - 64 ||
+					Center.x > ScreenRect.m_BottomRight.x + 64 || Center.y > ScreenRect.m_BottomRight.y + 64)
+					continue;
+				const qm_glint::SPose Pose{Center, Head.m_Size, HookAngle, Alpha};
+				if(Blur)
+					Glint.Blur(*Graphics(), qm_glint::HOOK, 1, Skin.m_SpriteHookChain, Pose, Trail.AtOffset(Center - HookPos), Tint, &Batch);
+				else
+					Glint.Draw(*Graphics(), qm_glint::HOOK, 1, Pose, Time, false, &Batch);
+			}
+		};
+		if(g_Config.m_QmGlintHookBlur)
+		{
+			Glint.Blur(*Graphics(), qm_glint::HOOK, 0, Skin.m_SpriteHookHead, Head, Trail, Tint);
+			DrawChain(true);
+		}
+		if(g_Config.m_QmGlintHookEnabled)
+		{
+			Glint.Draw(*Graphics(), qm_glint::HOOK, 0, Head, Time);
+			DrawChain(false);
+		}
+	}
+
+	Graphics()->TextureSet(Skin.m_SpriteHookHead);
+	Graphics()->QuadsSetRotation(HookAngle);
+	Graphics()->SetColor(Tint.WithAlpha(Alpha));
+	int QuadOffset = NUM_WEAPONS * 2 + 2;
+	Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, HookPos.x, HookPos.y);
+
+	++QuadOffset;
 	Graphics()->TextureSet(GameClient()->m_GameSkin.m_SpriteHookChain);
 	Graphics()->RenderQuadContainerAsSpriteMultiple(m_WeaponEmoteQuadContainerIndex, QuadOffset, HookChainCount, s_aHookChainRenderInfo);
 
@@ -1108,6 +1153,25 @@ void CPlayers::RenderPlayer(
 			if(g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon && !DontOthers)
 				Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
 
+			const auto DrawWeapon = [&](vec2 Center, float Rotation) {
+				const auto Target = (qm_glint::ETarget)CurrentWeapon;
+				if(Local && ClientId >= 0 && AllowEffects && qm_glint::Style(g_Config, Target).Active())
+				{
+					const auto &Weapon = g_pData->m_Weapons.m_aId[CurrentWeapon];
+					vec2 Size;
+					Graphics()->GetSpriteScale(Weapon.m_pSpriteBody, Size.x, Size.y);
+					const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
+					const bool Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), Target, 0, GameClient()->m_GameSkin.m_aSpriteWeapons[CurrentWeapon],
+						{Center, Size * Weapon.m_VisualSize, Rotation, Alpha, Direction.x < 0}, Client()->GlobalTime(), Tint.WithAlpha(1));
+					Graphics()->SetColor(Tint);
+					if(Hollow)
+						return;
+					Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeapons[CurrentWeapon]);
+				}
+				Graphics()->QuadsSetRotation(Rotation);
+				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, Center.x, Center.y);
+			};
+
 			float Recoil = 0.0f;
 			vec2 WeaponPosition;
 			bool IsSit = Inactive && !InAir && Stationary;
@@ -1128,20 +1192,21 @@ void CPlayers::RenderPlayer(
 					if(IsSit)
 						WeaponPosition.y += 3.0f;
 
+					float Rotation;
 					// if active and attack is under way, bash stuffs
 					if(!Inactive || LastAttackTime * HammerAnimationTimeScale < 1.0f)
 					{
 						if(Direction.x < 0)
-							Graphics()->QuadsSetRotation(-pi / 2 - State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle);
+							Rotation = -pi / 2 - State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle;
 						else
-							Graphics()->QuadsSetRotation(-pi / 2 + State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle);
+							Rotation = -pi / 2 + State.GetAttach()->m_Angle * pi * 2 + WeaponSwitchAngle;
 					}
 					else
 					{
-						Graphics()->QuadsSetRotation((Direction.x < 0 ? 100.0f : 500.0f) + WeaponSwitchAngle);
+						Rotation = (Direction.x < 0 ? 100.0f : 500.0f) + WeaponSwitchAngle;
 					}
 
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
+					DrawWeapon(WeaponPosition + WeaponSwitchOffset, Rotation);
 					break;
 				}
 				case 1:
@@ -1161,8 +1226,7 @@ void CPlayers::RenderPlayer(
 						QuadsRotation += pi;
 					QuadsRotation += WeaponSwitchAngle;
 
-					Graphics()->QuadsSetRotation(QuadsRotation);
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
+					DrawWeapon(WeaponPosition + WeaponSwitchOffset, QuadsRotation);
 					break;
 				}
 				case 2:
@@ -1176,8 +1240,7 @@ void CPlayers::RenderPlayer(
 					if(IsSit)
 						WeaponPosition.y += 3.0f;
 
-					Graphics()->QuadsSetRotation(Angle + 2 * pi + WeaponSwitchAngle);
-					Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x + WeaponSwitchOffset.x, WeaponPosition.y + WeaponSwitchOffset.y);
+					DrawWeapon(WeaponPosition + WeaponSwitchOffset, Angle + 2 * pi + WeaponSwitchAngle);
 					RenderHand(&RenderInfo,
 						Position + WeaponSwitchOffset + Direction * g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsetx - Direction * Recoil * 10.0f + vec2(0.0f, g_pData->m_Weapons.m_aId[WEAPON_GUN].m_Offsety),
 						Direction, -3 * pi / 4, vec2(-15, 4), Alpha);
@@ -1188,7 +1251,7 @@ void CPlayers::RenderPlayer(
 			}
 			else if(Player.m_Weapon == WEAPON_NINJA)
 			{
-				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle);
+				RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects, IsSit, WeaponSwitchOffset, WeaponSwitchAngle, false, Local && ClientId >= 0);
 
 				// HADOKEN
 				if(!Focus.m_HideMuzzleEffects &&
@@ -1231,8 +1294,22 @@ void CPlayers::RenderPlayer(
 						WeaponPosition = Position;
 						float OffsetX = g_pData->m_Weapons.m_aId[CurrentWeapon].m_Muzzleoffsetx;
 						WeaponPosition -= HadokenDirection * OffsetX;
-						Graphics()->TextureSet(GameClient()->m_GameSkin.m_aaSpriteWeaponsMuzzles[CurrentWeapon][IteX]);
-						Graphics()->RenderQuadContainerAsSprite(m_aWeaponSpriteMuzzleQuadContainerIndex[CurrentWeapon], QuadOffset, WeaponPosition.x, WeaponPosition.y);
+						bool Hollow = false;
+						if(Local && ClientId >= 0 && AllowEffects && qm_glint::Style(g_Config, qm_glint::SLASH).Active())
+						{
+							vec2 Size;
+							Graphics()->GetSpriteScale(g_pData->m_Weapons.m_aId[CurrentWeapon].m_aSpriteMuzzles[IteX], Size.x, Size.y);
+							const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowWeapon ? GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha) : ColorRGBA(1, 1, 1, Alpha);
+							Hollow = GameClient()->m_Glint.DrawMoving(*Graphics(), qm_glint::SLASH, IteX, GameClient()->m_GameSkin.m_aaSpriteWeaponsMuzzles[CurrentWeapon][IteX],
+								{WeaponPosition, Size * 160.0f, HadOkenAngle, Alpha}, Client()->GlobalTime(), Tint.WithAlpha(1));
+							Graphics()->QuadsSetRotation(HadOkenAngle);
+							Graphics()->SetColor(Tint);
+						}
+						if(!Hollow)
+						{
+							Graphics()->TextureSet(GameClient()->m_GameSkin.m_aaSpriteWeaponsMuzzles[CurrentWeapon][IteX]);
+							Graphics()->RenderQuadContainerAsSprite(m_aWeaponSpriteMuzzleQuadContainerIndex[CurrentWeapon], QuadOffset, WeaponPosition.x, WeaponPosition.y);
+						}
 					}
 				}
 			}
@@ -1250,8 +1327,7 @@ void CPlayers::RenderPlayer(
 				if(Player.m_Weapon == WEAPON_GUN && g_Config.m_ClOldGunPosition)
 					WeaponPosition.y -= 8;
 				WeaponPosition += WeaponSwitchOffset;
-				Graphics()->QuadsSetRotation(State.GetAttach()->m_Angle * pi * 2 + Angle + WeaponSwitchAngle);
-				Graphics()->RenderQuadContainerAsSprite(m_WeaponEmoteQuadContainerIndex, QuadOffset, WeaponPosition.x, WeaponPosition.y);
+				DrawWeapon(WeaponPosition, State.GetAttach()->m_Angle * pi * 2 + Angle + WeaponSwitchAngle);
 			}
 
 			if(!Focus.m_HideMuzzleEffects &&
@@ -2101,6 +2177,8 @@ void CPlayers::OnRender()
 
 	// render everyone else's hook, then our own
 	const int LocalClientId = GameClient()->m_Snap.m_LocalClientId;
+	if(!GameClient()->IsRenderingDummyMiniMap())
+		GameClient()->m_Glint.BeginFrame(LocalClientId);
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 	{
 		if(ClientId == LocalClientId || !m_aRenderInfo[ClientId].Get())

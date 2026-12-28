@@ -518,6 +518,12 @@ Active: Fire
 Active: Hook
 == 활성 상태: 훅
 
+Adapt highlight to the background
+== 배경에 맞게 강조 조절
+
+Adaptive highlight
+== 자동 강조
+
 Add
 == 추가
 
@@ -670,6 +676,9 @@ Add options below
 
 Add or update a bind wheel
 == 바인드 휠 추가 또는 업데이트
+
+Add outlines and glow to local weapons, particles and pointers
+== 내 무기, 입자, 커서와 조준선에 윤곽선 및 빛 효과 추가
 
 Add player '%s' to '%s'
 == 플레이어 '%s'을(를) '%s'에 추가
@@ -1015,6 +1024,9 @@ Animation
 
 Animation range
 == 애니메이션 범위
+
+Animation speed
+== 애니메이션 속도
 
 Announcements sequential or random.
 == 공지 순차 또는 무작위.
@@ -1826,6 +1838,9 @@ Better compression, slower
 Better scoreboard
 == 더 나은 점수판
 
+Beveled
+== 입체 모서리
+
 Big icons can overlap names and nearby tees, so shrink "Size of key press icons" when many players are close.
 == 아이콘이 크면 이름과 가까운 Tee를 가리니, 플레이어가 몰려 있을 때는 키 입력 아이콘 크기를 줄이세요.
 
@@ -1957,6 +1972,9 @@ Blue team
 
 Blue team wins!
 == 파란 팀 승리!
+
+Blur exposure
+== 잔상 지속 시간
 
 Blur levels
 == 흐림 단계
@@ -2254,6 +2272,9 @@ Capsule ends: 0 = plain arc, 1 = silky shoulder, 2 = Apple continuous
 
 Capture current as identity
 == 현재 티를 ID로 캡처
+
+Capture motion and presentation timestamps in memory until exit
+== Capture motion and presentation timestamps in memory until exit
 
 Capture queue
 == 캡처 큐
@@ -2941,6 +2962,9 @@ Color
 
 Color map tune zones by their tune zone number
 == tune zone 번호로 맵의 tune 영역에 색상 적용
+
+Color mode
+== 색상 모드
 
 Color nearby speedup labels according to the current player's speed and approach direction.
 == 현재 플레이어의 속도와 접근 방향에 따라 근처 가속 타일 라벨의 색상을 바꿉니다.
@@ -3725,6 +3749,9 @@ CRF value for libx264 video encoding (0=best quality, 51=worst)
 Cross-server following stopped
 == 서버 간 따라가기를 중지했습니다
 
+Crosshair
+== 조준선
+
 Crosshair opacity in free spectate
 == 자유 관전 시 조준선 불투명도
 
@@ -4387,6 +4414,9 @@ Direct touch input while spectating
 
 Direct weapon keys are faster than cycling, so bind at least the weapons you use most.
 == 무기를 바로 고르는 편이 돌려 가며 바꾸는 것보다 빠르니, 자주 쓰는 무기만이라도 키를 지정하세요.
+
+Direction
+== 방향
 
 Direction Keys
 == 방향 키
@@ -5180,6 +5210,9 @@ Editor
 Edits individual Tee 7 skin parts and previews the result.
 == Tee 7 스킨의 각 부위를 개별로 편집하고 결과를 미리 보여 줍니다.
 
+Effect strength
+== 효과 강도
+
 Effects are heavy on crowded servers, so keep "Automatic effect LOD when crowded" enabled.
 == 사람이 많은 서버에서는 효과가 무거우니 혼잡할 때 자동 LOD를 켜 두세요.
 
@@ -5344,6 +5377,9 @@ Enable controller
 
 Enable custom procedural entity colors
 == 절차적 엔티티 사용자 지정 색상 사용
+
+Enable directional motion blur
+== 이동 방향에 따라 잔상 표시
 
 Enable Discord RPC (requires restart)
 == Discord RPC 활성화 (재시작 필요)
@@ -5569,6 +5605,9 @@ Enable sound when rendering video
 
 Enable spectator cursor (if available)
 == 관전자 커서 활성화 (가능한 경우)
+
+Enable sprite outline and glow
+== 스프라이트 윤곽선과 빛 효과 켜기
 
 Enable squishy Tee deformation
 == Q 탄력 Tee 변형 활성화
@@ -6431,6 +6470,15 @@ Flag grab: player side
 Flag returned
 == 깃발 복귀
 
+Flow
+== 빛 흐름
+
+Flow direction in degrees
+== 빛 흐름 방향(도)
+
+Flow speed in percent of a cycle per second
+== 초당 주기 비율(음수는 역방향)
+
 Fluid
 == 유체
 
@@ -7010,6 +7058,12 @@ Glow intensity
 Glow offset
 == 글로우 오프셋
 
+Glow radius
+== 빛 번짐 범위
+
+Glow radius in percent of sprite size
+== 긴 변 대비 빛 번짐 범위 비율
+
 Glow range
 == 글로우 범위
 
@@ -7184,6 +7238,9 @@ Group names can use up to 15 UTF-8 bytes
 Groups input helpers: fast input, automatic margin, sub-tick aiming and cursor behavior.
 == 입력 보조 기능을 묶은 항목입니다. 빠른 입력, 자동 여백, 서브 틱 조준, 커서 동작을 포함합니다.
 
+GUI cursor
+== UI 커서
+
 GUI cursor assets
 == GUI 커서 에셋
 
@@ -7195,6 +7252,9 @@ Guide lines are computed locally and do not guarantee that a hook will connect.
 
 Guide to nearby uncollected teleport checkpoints and warn near checkpoint teleporters
 == 근처의 미활성 텔레포트 체크포인트로 안내하고 체크포인트 귀환 입구 근처에서 경고
+
+Gun
+== 권총
 
 Gun fire
 == 권총 발사
@@ -7433,6 +7493,9 @@ Hide the *** prefix before server chat messages
 Hide the in-game HUD, chat and spectator overlays while recording. Camera switching still works.
 == 녹화 중 게임 내 HUD, 채팅, 관전 정보를 숨깁니다. 카메라 전환은 계속 사용할 수 있습니다.
 
+Hide the texture inside the outline
+== 윤곽선 안의 텍스처 숨기기
+
 Hide UI for focused gameplay
 == 집중 플레이를 위해 UI 숨기기
 
@@ -7447,6 +7510,9 @@ Hide while spectating
 
 Hides names, skins, flags and blocked words on screen, so a stream does not show other players' details.
 == 화면에서 이름, 스킨, 국기, 차단 단어를 숨겨 방송에 다른 플레이어의 정보가 나오지 않게 합니다.
+
+High
+== 높음
 
 High (recommended)
 == 높음 (권장)
@@ -7480,6 +7546,12 @@ Highlight message text gradient color
 
 Highlight ping value
 == 핑 값 강조
+
+Highlight radius
+== 강조 범위
+
+Highlight radius in screen pixels
+== 강조 반경(화면 픽셀)
 
 Highlight save notifications
 == 하이라이트 저장 알림
@@ -9731,6 +9803,12 @@ MOTD
 Motion and focus feedback
 == 움직임 및 집중 피드백
 
+Motion blur
+== 모션 블러
+
+Motion blur exposure in milliseconds
+== 잔상 노출 시간(밀리초)
+
 Mouse
 == 마우스
 
@@ -10213,6 +10291,9 @@ Ninja hit
 
 Ninja pickup
 == 닌자 검 획득
+
+Ninja slash
+== 닌자 베기
 
 No
 == 아니요
@@ -10922,6 +11003,9 @@ Options
 Or visit DDNet.org
 == 또는 DDNet.org 를 방문하세요
 
+Orbit
+== 회전
+
 Original
 == 기본
 
@@ -10973,17 +11057,44 @@ Outgoing translation target language code
 Outline
 == 외곽선
 
+Outline and glow
+== 윤곽선과 빛
+
 Outline color count
 == 외곽선 색상 수
+
+Outline color mode
+== 윤곽선 색상 모드
+
+Outline flow style
+== 윤곽선 빛 흐름 방식
 
 Outline global opacity
 == 외곽선 전체 불투명도
 
+Outline only
+== 윤곽선만
+
 Outline opacity
 == 윤곽선 불투명도
 
+Outline render quality
+== 윤곽선 렌더링 품질
+
+Outline shape
+== 윤곽선 모양
+
+Outline softness
+== 윤곽선 부드러움
+
 Outline where freeze, deep freeze and death tiles take effect
 == 얼음, 심층 얼음 및 사망 타일의 적용 범위를 윤곽으로 표시
+
+Outline width
+== 윤곽선 두께
+
+Outline width in thousandths of sprite size
+== 긴 변 대비 윤곽선 두께(천분율)
 
 Outlines can be distracting in fast maps; lower the opacity instead of disabling them.
 == 빠른 맵에서는 윤곽선이 방해될 수 있으니 끄지 말고 불투명도를 낮추세요.
@@ -12098,6 +12209,12 @@ Previous track
 Primary
 == 기본
 
+Primary color
+== 기본 색상
+
+Primary outline color
+== 윤곽선 기본 색상
+
 Print broadcast messages to console
 == 방송 메시지를 콘솔에 출력
 
@@ -13088,6 +13205,9 @@ Render preset
 Render quads as triangles (fixes quad shading on some GPUs)
 == 쿼드를 삼각형으로 렌더링 (일부 GPU에서 쿼드 셰이딩 수정)
 
+Render quality
+== 렌더링 품질
+
 Render refresh rate (Hz, limited by cl_refresh_rate)
 == 렌더링 새로고침 빈도 (Hz, cl_refresh_rate에 의해 제한됨)
 
@@ -13966,6 +14086,12 @@ Sec-WebSocket-Protocol sent during the realtime handshake
 
 Secondary
 == 보조
+
+Secondary color
+== 보조 색상
+
+Secondary outline color
+== 윤곽선 보조 색상
 
 Seconds to wait before reconnecting (0=off, when server is full)
 == 재연결 전 대기 시간 (초) (서버가 가득 찼을 때, 0=끄기)
@@ -15686,6 +15812,9 @@ Singing
 Singing key
 == 노래 키
 
+Single color
+== 단색
+
 Size
 == 크기
 
@@ -15934,6 +16063,9 @@ Soft
 
 Soft reveal
 == 부드러운 등장
+
+Softness
+== 부드러움
 
 Solid
 == 단색
@@ -16205,8 +16337,14 @@ Spring scroll feel response time in milliseconds; lower reaches the target soone
 Spring settle time; lower is snappier, higher feels heavier
 == 스프링이 목표에 안착하는 시간입니다. 작을수록 빠르게 반응하고, 클수록 묵직합니다
 
+Sprite glint
+== 윤곽선과 빛 흐름
+
 SQL Server name for record table
 == 기록 테이블의 SQL Server 이름
+
+Square
+== 사각형
 
 Squishy Tee deformation duration
 == Q 탄 Tee 변형 지속 시간
@@ -16291,6 +16429,9 @@ Start skin queue from a random position when entering a map
 
 Statboard
 == 통계판
+
+Static
+== 정지
 
 Static UI borders: 0=borderless (default), 1=show borders
 == 정적 UI 테두리: 0=테두리 없음(기본값), 1=테두리 표시
@@ -16709,6 +16850,9 @@ Taper trail ends
 Taper trail width
 == 가늘어지는 궤적 너비
 
+Target
+== 대상
+
 Target group
 == 대상 그룹
 
@@ -17116,6 +17260,9 @@ Text is too long for the selected translation service.
 
 Texture memory
 == 텍스처 메모리
+
+Texture palette
+== 텍스처 색상 추출
 
 Thank you for your company and trust. This is what gives me the courage to keep going.
 == 당신의 동행과 신뢰에 감사드립니다. 그것이 제가 계속 나아갈 용기를 주는 것입니다.
@@ -17855,6 +18002,9 @@ Total points
 Total: %d save(s)
 == 총계：%d 개 저장됨
 
+Trace movement and cursor input to the first affected present
+== Trace movement and cursor input to the first affected present
+
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Tracy GPU 측정: trace 무결성을 위해 단일 스레드 명령 기록 강제
 
@@ -18130,6 +18280,9 @@ Tutorial
 
 Twinkle strength
 == 반짝임 강도
+
+Two-color gradient
+== 두 색 그라데이션
 
 Type
 == 유형

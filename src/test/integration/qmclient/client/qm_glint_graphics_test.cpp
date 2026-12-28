@@ -1,0 +1,187 @@
+#include <engine/shared/config.h>
+
+#include <game/client/components/qmclient/qm_glint.h>
+
+#include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
+
+#include <memory>
+
+namespace
+{
+	class CGlintGraphics : public CIconBenchmarkGraphics
+	{
+	public:
+		using IGraphics::CreateTextureHandle;
+		int m_Unloads = 0, m_Reads = 0;
+		ivec2 m_Sample{};
+		bool m_Fail = false;
+		std::vector<unsigned char> m_vLastMask;
+		std::vector<TQuadVertices> m_vQuads;
+		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
+		{
+			m_vQuads.insert(m_vQuads.end(), Quads.begin(), Quads.end());
+		}
+		void UnloadTexture(CTextureHandle *pHandle) override
+		{
+			++m_Unloads;
+			pHandle->Invalidate();
+		}
+		CTextureHandle LoadTextureRaw(const CImageInfo &Image, int Flags, const char *pName) override
+		{
+			if(m_Fail)
+				return {};
+			m_vLastMask.assign(Image.m_pData, Image.m_pData + Image.DataSize());
+			return CIconBenchmarkGraphics::LoadTextureRaw(Image, Flags, pName);
+		}
+		void ReadPixel(ivec2 Position, ColorRGBA *pColor) override
+		{
+			++m_Reads;
+			m_Sample = Position;
+			*pColor = ColorRGBA(1, 1, 1, 1);
+		}
+	};
+
+	class QmGlintGraphics : public testing::Test
+	{
+	protected:
+		std::unique_ptr<CConfig> m_pOld = std::make_unique<CConfig>(g_Config);
+		CGlintGraphics m_Graphics;
+		qm_glint::CSystem m_System;
+		qm_glint::SPose m_Pose{vec2(100, 80), vec2(64, 32), 0, 1};
+		qm_glint::SSource m_Source;
+		void SetUp() override
+		{
+			m_Source.m_Width = m_Source.m_Height = 4;
+			m_Source.m_vAlpha.assign(16, 255);
+			m_Source.m_Colors = 1;
+			m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+			g_Config.m_QmGlintGunEnabled = 1;
+			g_Config.m_QmGlintGunStrength = 100;
+			g_Config.m_QmGlintCursorStrength = 100;
+			g_Config.m_QmGlintGunHollow = 1;
+			g_Config.m_QmGlintGunMode = 2;
+			g_Config.m_QmGlintGunFlow = 2;
+			g_Config.m_QmGlintGunSpeed = 50;
+			g_Config.m_QmGlintGunQuality = 1;
+			g_Config.m_QmGlintGunOpacity = 100;
+			g_Config.m_QmGlintGunWidth = 20;
+		}
+		void TearDown() override
+		{
+			m_System.Reset(&m_Graphics);
+			g_Config = *m_pOld;
+		}
+	};
+}
+
+TEST_F(QmGlintGraphics, AnimationRecolorsTheSameTextureAndGeometryChangesRebuildIt)
+{
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 1));
+	ASSERT_FALSE(m_Graphics.m_vQuads.empty());
+	const auto First = m_Graphics.m_vQuads.front()[0].m_Color;
+	m_Graphics.m_vQuads.clear();
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 2));
+	const auto Next = m_Graphics.m_vQuads.front()[0].m_Color;
+	EXPECT_TRUE(First.r != Next.r || First.g != Next.g || First.b != Next.b);
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	g_Config.m_QmGlintGunWidth = 50;
+	EXPECT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 3));
+	EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+	EXPECT_EQ(m_Graphics.m_Unloads, 1);
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, {});
+	EXPECT_EQ(m_Graphics.m_Unloads, 2);
+	EXPECT_FALSE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 4));
+}
+
+TEST_F(QmGlintGraphics, FailedUploadKeepsTheWeaponAndCanRecover)
+{
+	m_Graphics.m_Fail = true;
+	EXPECT_FALSE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 1));
+	EXPECT_TRUE(m_Graphics.m_vQuads.empty());
+	m_Graphics.m_Fail = false;
+	EXPECT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 2));
+	m_System.Reset(nullptr);
+	EXPECT_EQ(m_Graphics.m_Unloads, 0);
+	EXPECT_FALSE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 3));
+}
+
+TEST_F(QmGlintGraphics, ChangingWeaponPackKeepsShadowsOutAndUpdatesTheActualSilhouette)
+{
+	for(int x = 0; x < 4; ++x)
+		m_Source.m_vAlpha[x] = 0;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 1));
+	const auto Clean = m_Graphics.m_vLastMask;
+	ASSERT_FALSE(Clean.empty());
+
+	for(int x = 0; x < 4; ++x)
+		m_Source.m_vAlpha[x] = 118;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 2));
+	EXPECT_EQ(m_Graphics.m_vLastMask, Clean);
+
+	m_Source.m_vAlpha[1] = 255;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 3));
+	EXPECT_NE(m_Graphics.m_vLastMask, Clean);
+	EXPECT_EQ(m_Graphics.m_Unloads, 2);
+}
+
+TEST_F(QmGlintGraphics, BlurWorksWithoutHighlightAndPreviewDoesNotSampleTheScreen)
+{
+	m_System.Replace(m_Graphics, qm_glint::CURSOR, 0, m_Source);
+	g_Config.m_QmGlintCursorEnabled = 0;
+	g_Config.m_QmGlintCursorAdaptive = 0;
+	g_Config.m_QmGlintCursorBlur = 1;
+	g_Config.m_QmGlintCursorExposure = 20;
+	const auto Texture = m_Graphics.CreateTextureHandle(99);
+	auto Draw = [&](double Time, bool Preview = false) { m_System.Pointer(m_Graphics, qm_glint::CURSOR, 0, Texture, m_Pose, Time, Preview); };
+	Draw(1);
+	EXPECT_TRUE(m_Graphics.m_vQuads.empty());
+	m_Pose.m_Center.x += 30;
+	Draw(1.01);
+	EXPECT_FALSE(m_Graphics.m_vQuads.empty());
+	EXPECT_EQ(m_Graphics.m_Reads, 0);
+	g_Config.m_QmGlintCursorBlur = 0;
+	g_Config.m_QmGlintCursorAdaptive = 1;
+	g_Config.m_QmGlintCursorRadius = 12;
+	m_Pose.m_Size *= 2.0f;
+	Draw(1.02, true);
+	EXPECT_EQ(m_Graphics.m_Reads, 0);
+	m_Pose.m_Size *= 0.5f;
+	Draw(1.03);
+	Draw(1.04);
+	EXPECT_EQ(m_Graphics.m_Reads, 1);
+	const ivec2 Point = m_Graphics.m_Sample;
+	m_Pose.m_Size *= 2.0f;
+	Draw(1.16, true);
+	m_Pose.m_Size *= 0.5f;
+	Draw(1.17);
+	EXPECT_EQ(m_Graphics.m_Reads, 2);
+	EXPECT_EQ(m_Graphics.m_Sample, Point);
+	EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+	EXPECT_EQ(m_Graphics.m_Unloads, 0);
+}
+
+TEST_F(QmGlintGraphics, LocalHookBlurWorksWithoutAnOutlineAndResetsOnOwnerChange)
+{
+	g_Config.m_QmGlintHookEnabled = 0;
+	g_Config.m_QmGlintHookStrength = 100;
+	g_Config.m_QmGlintHookBlur = 1;
+	g_Config.m_QmGlintHookExposure = 20;
+	auto Draw = [&](int Owner, double Time) {
+		m_System.BeginFrame(Owner);
+		m_System.DrawMoving(m_Graphics, qm_glint::HOOK, 0, m_Graphics.CreateTextureHandle(99), m_Pose, Time, ColorRGBA(1, 1, 1, 1));
+	};
+	Draw(1, 1);
+	EXPECT_TRUE(m_Graphics.m_vQuads.empty());
+	m_Pose.m_Center.x += 20;
+	Draw(1, 1.01);
+	EXPECT_FALSE(m_Graphics.m_vQuads.empty());
+	m_Graphics.m_vQuads.clear();
+	m_Pose.m_Center.x += 20;
+	Draw(2, 1.02);
+	EXPECT_TRUE(m_Graphics.m_vQuads.empty());
+	EXPECT_EQ(m_Graphics.m_Uploads, 0u);
+}
