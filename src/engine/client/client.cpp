@@ -6492,8 +6492,17 @@ void CClient::Run()
 			}
 			else
 			{
-				while(WaitTime > 0ns && net_socket_read_wait(Socket, WaitTime > 1000us ? WaitTime / 2 : 0ns) == 0)
+				// 无论当前视角在哪条连接，主控和分身任一到包都应唤醒。解包器里还有数据时直接交回收包阶段。
+				const bool Dummy = DummyConnected();
+				const NETSOCKET aSockets[] = {Socket, Dummy ? m_aNetClient[CONN_DUMMY].m_Socket : nullptr};
+				const bool Buffered = m_aNetClient[CONN_MAIN].HasBufferedPacket() || (Dummy && m_aNetClient[CONN_DUMMY].HasBufferedPacket());
+				while(!Buffered && WaitTime > 0ns)
+				{
+					const auto Slice = WaitTime > 1000us ? WaitTime / 2 : 0ns;
+					if(Dummy ? !net_udp_queues_empty(aSockets, std::size(aSockets), Slice) : net_socket_read_wait(Socket, Slice) != 0)
+						break;
 					WaitTime = Deadline - time_get_nanoseconds();
+				}
 			}
 #endif
 			if(m_QmPerfFileLoggerActive && Deadline > WaitStart)

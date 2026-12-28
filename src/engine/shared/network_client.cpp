@@ -158,6 +158,8 @@ try
 	m_pStun = pStun.release();
 	m_Connection.Init(m_Socket, false);
 	m_TokenCache.Init(m_Socket);
+	// 在持有套接字的主线程投递第一笔接收。服务端和原生 WebSocket 不使用客户端的预读缓冲。
+	net_udp_prime_receive(m_Socket);
 
 	return true;
 }

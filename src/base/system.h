@@ -297,12 +297,20 @@ int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size
 int net_udp_recv(NETSOCKET sock, NETADDR *addr, unsigned char **data);
 
 /**
- * 合并查询一组 UDP 接收队列，不等待也不取走数据。
+ * 在独占接收的客户端 UDP 套接字上预投递接收。重复调用不影响已经到达的包。
+ * 不支持时沿用原有接收路径。关闭套接字时统一取消，调用方仍用 net_udp_recv 读取。
+ *
+ * @ingroup Network-UDP
+ */
+bool net_udp_prime_receive(NETSOCKET sock);
+
+/**
+ * 合并查询一组 UDP 接收队列，不取走数据。默认不等待，传入时长时至多等待整毫秒部分。
  * 只有已确认没有待处理数据时才返回 true。查询出错或不适用时仍需正常收包。
  *
  * @ingroup Network-UDP
  */
-bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count);
+bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout = std::chrono::nanoseconds::zero());
 
 /**
  * 检查 UDP socket 是否已被系统关闭。

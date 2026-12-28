@@ -148,6 +148,99 @@ TEST(Net, IdleCheckPreservesDatagramsAndDoesNotHideBufferedBatches)
 	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
 }
 
+namespace
+{
+	class CClientReceiveQueues : public testing::Test
+	{
+	protected:
+		using TSocket = std::unique_ptr<NETSOCKET_INTERNAL, decltype(&net_udp_close)>;
+		TSocket m_Sender{nullptr, net_udp_close};
+		TSocket m_Main{nullptr, net_udp_close};
+		TSocket m_Dummy{nullptr, net_udp_close};
+		NETADDR m_Target{};
+
+		void SetUp() override
+		{
+			ASSERT_EQ(net_addr_from_str(&m_Target, "127.0.0.1"), 0);
+			m_Sender.reset(net_udp_create(m_Target));
+			m_Main.reset(net_udp_create(m_Target));
+			for(int i = 0; i < 25 && !m_Dummy; ++i)
+			{
+				m_Target.port = secure_rand_below(65535 - 1024) + 1024;
+				m_Dummy.reset(net_udp_create(m_Target));
+			}
+			ASSERT_NE(m_Sender, nullptr);
+			ASSERT_NE(m_Main, nullptr);
+			ASSERT_NE(m_Dummy, nullptr);
+#if defined(CONF_FAMILY_WINDOWS)
+			ASSERT_TRUE(net_udp_prime_receive(m_Main.get()));
+			ASSERT_TRUE(net_udp_prime_receive(m_Dummy.get()));
+#endif
+		}
+	};
+}
+
+TEST_F(CClientReceiveQueues, DummyCanWakeAnIdleMainAndPrefetchNeverOverwritesTheReturnedBytes)
+{
+	const NETSOCKET aSockets[] = {m_Main.get(), m_Dummy.get()};
+	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "first", 5), 5);
+	ASSERT_FALSE(net_udp_queues_empty(aSockets, std::size(aSockets), 1s));
+	EXPECT_EQ(net_socket_read_wait(m_Main.get(), 0ns), 0);
+	NETADDR From{};
+	unsigned char *pData = nullptr;
+	ASSERT_EQ(net_udp_recv(m_Dummy.get(), &From, &pData), 5);
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(From.type, NETTYPE_IPV4);
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "next", 4), 4);
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+#if defined(CONF_FAMILY_WINDOWS)
+	ASSERT_TRUE(net_udp_prime_receive(m_Dummy.get()));
+#endif
+	EXPECT_EQ(std::string(reinterpret_cast<char *>(pData), 5), "first");
+	ASSERT_EQ(net_udp_recv(m_Dummy.get(), &From, &pData), 4);
+	EXPECT_EQ(std::string(reinterpret_cast<char *>(pData), 4), "next");
+	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
+}
+
+#if defined(CONF_FAMILY_WINDOWS)
+TEST_F(CClientReceiveQueues, OversizedDatagramIsDiscardedAndTheNextDatagramSurvives)
+{
+	char aTooLarge[1600]{};
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, aTooLarge, sizeof(aTooLarge)), (int)sizeof(aTooLarge));
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "ok", 2), 2);
+	NETADDR From{};
+	unsigned char *pData = nullptr;
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	EXPECT_EQ(net_udp_recv(m_Dummy.get(), &From, &pData), -1);
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	ASSERT_EQ(net_udp_recv(m_Dummy.get(), &From, &pData), 2);
+	EXPECT_EQ(std::string(reinterpret_cast<char *>(pData), 2), "ok");
+}
+
+TEST_F(CClientReceiveQueues, DataQueuedBeforePrimingAndShutdownWithAnOutstandingRead)
+{
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "probe", 5), 5);
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	NETADDR Reply{};
+	unsigned char *pData = nullptr;
+	ASSERT_EQ(net_udp_recv(m_Dummy.get(), &Reply, &pData), 5);
+	ASSERT_EQ(net_udp_send(m_Dummy.get(), &Reply, "reply", 5), 5);
+	ASSERT_EQ(net_socket_read_wait(m_Sender.get(), 1s), 1);
+	ASSERT_TRUE(net_udp_prime_receive(m_Sender.get()));
+	ASSERT_EQ(net_socket_read_wait(m_Sender.get(), 1s), 1);
+	ASSERT_EQ(net_udp_recv(m_Sender.get(), &Reply, &pData), 5);
+	EXPECT_EQ(std::string(reinterpret_cast<char *>(pData), 5), "reply");
+	m_Sender.reset();
+	m_Main.reset();
+	m_Dummy.reset();
+	TSocket Reopened(net_udp_create(m_Target), net_udp_close);
+	ASSERT_NE(Reopened, nullptr);
+	ASSERT_TRUE(net_udp_prime_receive(Reopened.get()));
+	EXPECT_EQ(net_socket_read_wait(Reopened.get(), 0ns), 0);
+}
+#endif
+
 TEST(Net, Ipv4AndIpv6Work)
 {
 	NETADDR Bindaddr = {};

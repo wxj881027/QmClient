@@ -7,6 +7,7 @@
 #include "sphore.h"
 #include "thread.h"
 #include "windows.h"
+#include "windows_udp_receive.h"
 
 #include <sys/types.h>
 
@@ -105,6 +106,9 @@ struct NETSOCKET_INTERNAL
 	bool broken;
 
 	NETSOCKET_BUFFER buffer;
+#if defined(CONF_FAMILY_WINDOWS)
+	CWindowsUdpReceive<PACKETSIZE> *pReceivers;
+#endif
 };
 static NETSOCKET_INTERNAL invalid_socket = {NETTYPE_INVALID, -1, -1, -1, -1, false};
 
@@ -724,6 +728,10 @@ static void priv_net_close_all_sockets(NETSOCKET sock)
 	}
 #endif
 
+#if defined(CONF_FAMILY_WINDOWS)
+	// 所有本机套接字都已关闭，随后才能回收预投递的内存。
+	delete[] sock->pReceivers;
+#endif
 	free(sock);
 }
 
@@ -1243,9 +1251,33 @@ void net_buffer_simple(NETSOCKET_BUFFER *buffer, char **buf, int *size)
 #endif
 }
 
-bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count)
+bool net_udp_prime_receive(NETSOCKET sock)
 {
 #if defined(CONF_FAMILY_WINDOWS)
+	if(!sock || sock->web_ipv4sock >= 0 || sock->web_ipv6sock >= 0 || (sock->ipv4sock < 0 && sock->ipv6sock < 0))
+		return false;
+	if(!sock->pReceivers)
+	{
+		sock->pReceivers = new(std::nothrow) CWindowsUdpReceive<PACKETSIZE>[2];
+		if(!sock->pReceivers)
+			return false;
+		if(sock->ipv4sock >= 0)
+			sock->pReceivers[0].Start(sock->ipv4sock);
+		if(sock->ipv6sock >= 0)
+			sock->pReceivers[1].Start(sock->ipv6sock);
+	}
+	return sock->pReceivers[0].Active() || sock->pReceivers[1].Active();
+#else
+	(void)sock;
+	return false;
+#endif
+}
+
+bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout)
+{
+#if defined(CONF_FAMILY_WINDOWS)
+	WSAEVENT aEvents[16];
+	DWORD EventCount = 0;
 	WSAPOLLFD aDescriptors[16];
 	constexpr short Read = POLLRDNORM;
 #else
@@ -1268,10 +1300,25 @@ bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count)
 		if(Socket->web_ipv4sock >= 0 || Socket->web_ipv6sock >= 0)
 			return false;
 #endif
-		for(const int Fd : {Socket->ipv4sock, Socket->ipv6sock})
+		for(int Family = 0; Family < 2; ++Family)
 		{
+			const int Fd = Family == 0 ? Socket->ipv4sock : Socket->ipv6sock;
 			if(Fd < 0)
 				continue;
+#if defined(CONF_FAMILY_WINDOWS)
+			if(Socket->pReceivers && Socket->pReceivers[Family].Active())
+			{
+				if(Socket->pReceivers[Family].Ready())
+					return false;
+				if(Timeout.count() > 0)
+				{
+					if(EventCount == std::size(aEvents))
+						return false;
+					aEvents[EventCount++] = Socket->pReceivers[Family].Event();
+				}
+				continue;
+			}
+#endif
 			if(Used == std::size(aDescriptors))
 				return false;
 			auto &Entry = aDescriptors[Used++];
@@ -1281,13 +1328,28 @@ bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count)
 		}
 	}
 
-	if(!Used)
-		return true;
-	// 零超时。错误也走原接收路径，以便保留各平台原有的错误处理。
+	// 亚毫秒尾段交还主循环，避免向上取整让已采集的输入多等一帧。查询失败仍走收包路径。
+	using namespace std::chrono;
+	const int Milliseconds = static_cast<int>(std::clamp<int64_t>(duration_cast<milliseconds>(Timeout).count(), 0, std::numeric_limits<int>::max()));
 #if defined(CONF_FAMILY_WINDOWS)
-	return WSAPoll(aDescriptors, static_cast<ULONG>(Used), 0) == 0;
+	if(EventCount && Milliseconds > 0)
+	{
+		if(!Used)
+			return WSAWaitForMultipleEvents(EventCount, aEvents, FALSE, Milliseconds, FALSE) == WSA_WAIT_TIMEOUT;
+		// 只有部分地址族未能投递异步 I/O 时才需要混合等待。
+		const auto Start = steady_clock::now();
+		while(WSAPoll(aDescriptors, static_cast<ULONG>(Used), 0) == 0)
+		{
+			if(steady_clock::now() - Start >= milliseconds(Milliseconds))
+				return true;
+			if(WSAWaitForMultipleEvents(EventCount, aEvents, FALSE, 1, FALSE) != WSA_WAIT_TIMEOUT)
+				return false;
+		}
+		return false;
+	}
+	return !Used || WSAPoll(aDescriptors, static_cast<ULONG>(Used), Milliseconds) == 0;
 #else
-	return poll(aDescriptors, static_cast<nfds_t>(Used), 0) == 0;
+	return !Used || poll(aDescriptors, static_cast<nfds_t>(Used), Milliseconds) == 0;
 #endif
 }
 
@@ -1335,33 +1397,24 @@ int net_udp_recv(NETSOCKET sock, NETADDR *addr, unsigned char **data)
 	}
 #else
 	// 与 Linux 批量读取一样限制单次扫描，调用方随后才能检查收包预算。
-	if(sock->ipv4sock >= 0)
+	for(int Family = 0; Family < 2; ++Family)
 	{
+		const int Fd = Family == 0 ? sock->ipv4sock : sock->ipv6sock;
+		if(Fd < 0)
+			continue;
 		for(int attempt = 0; attempt < VLEN; ++attempt)
 		{
 			sockaddr_storage recv_addr;
 			socklen_t fromlen = sizeof(recv_addr);
-			bytes = recvfrom(sock->ipv4sock, sock->buffer.buf, sizeof(sock->buffer.buf), 0, (sockaddr *)&recv_addr, &fromlen);
-			*data = (unsigned char *)sock->buffer.buf;
-			if(bytes > 0)
+#if defined(CONF_FAMILY_WINDOWS)
+			if(sock->pReceivers && sock->pReceivers[Family].Active())
+				bytes = sock->pReceivers[Family].Receive(Fd, recv_addr, fromlen, data);
+			else
+#endif
 			{
-				sockaddr_to_netaddr((sockaddr *)&recv_addr, fromlen, addr);
-				update_stats(bytes);
-				return bytes;
+				bytes = recvfrom(Fd, sock->buffer.buf, sizeof(sock->buffer.buf), 0, (sockaddr *)&recv_addr, &fromlen);
+				*data = (unsigned char *)sock->buffer.buf;
 			}
-			if(bytes < 0)
-				break;
-		}
-	}
-
-	if(sock->ipv6sock >= 0)
-	{
-		for(int attempt = 0; attempt < VLEN; ++attempt)
-		{
-			sockaddr_storage recv_addr;
-			socklen_t fromlen = sizeof(recv_addr);
-			bytes = recvfrom(sock->ipv6sock, sock->buffer.buf, sizeof(sock->buffer.buf), 0, (sockaddr *)&recv_addr, &fromlen);
-			*data = (unsigned char *)sock->buffer.buf;
 			if(bytes > 0)
 			{
 				sockaddr_to_netaddr((sockaddr *)&recv_addr, fromlen, addr);
@@ -1712,6 +1765,10 @@ int net_socket_read_wait(NETSOCKET sock, std::chrono::nanoseconds nanoseconds)
 {
 	const int64_t microseconds = std::chrono::duration_cast<std::chrono::microseconds>(nanoseconds).count();
 	dbg_assert(microseconds >= 0, "Negative wait duration %" PRId64 " not allowed", microseconds);
+#if defined(CONF_FAMILY_WINDOWS)
+	if(sock->pReceivers)
+		return !net_udp_queues_empty(&sock, 1, nanoseconds);
+#endif
 
 	fd_set readfds;
 	FD_ZERO(&readfds);

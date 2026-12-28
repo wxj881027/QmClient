@@ -3153,6 +3153,7 @@ set_src(BASE GLOB_RECURSE src/base
   windows.h
   windows_io.h
   windows_logger.h
+  windows_udp_receive.h
 )
 set_src(ENGINE_INTERFACE GLOB src/engine
   antibot.h
