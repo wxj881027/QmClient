@@ -3,6 +3,34 @@
 
 #include <engine/textrender.h>
 
+// 头衔动画与姓名渐变同步消费逐字颜色和位移。每次仍创建全新的游标，
+// 只借用两个空数组的容量；嵌套创建不会取得外层正在填写的数据。
+class CQmNameplateStyledCursor
+{
+	inline static thread_local decltype(CTextCursor::m_vColorSplits) s_vColorSplits;
+	inline static thread_local decltype(CTextCursor::m_vCharOffsets) s_vCharOffsets;
+	CTextCursor m_Cursor;
+
+public:
+	CQmNameplateStyledCursor()
+	{
+		m_Cursor.m_vColorSplits.swap(s_vColorSplits);
+		m_Cursor.m_vCharOffsets.swap(s_vCharOffsets);
+	}
+	CQmNameplateStyledCursor(const CQmNameplateStyledCursor &) = delete;
+	CQmNameplateStyledCursor &operator=(const CQmNameplateStyledCursor &) = delete;
+	~CQmNameplateStyledCursor()
+	{
+		m_Cursor.m_vColorSplits.clear();
+		m_Cursor.m_vCharOffsets.clear();
+		if(m_Cursor.m_vColorSplits.capacity() > s_vColorSplits.capacity())
+			m_Cursor.m_vColorSplits.swap(s_vColorSplits);
+		if(m_Cursor.m_vCharOffsets.capacity() > s_vCharOffsets.capacity())
+			m_Cursor.m_vCharOffsets.swap(s_vCharOffsets);
+	}
+	CTextCursor &Get() { return m_Cursor; }
+};
+
 // 空文字也可能是有效布局结果，不能用容器不存在判断是否需要每帧重试。
 class CQmNameplateTextCache
 {

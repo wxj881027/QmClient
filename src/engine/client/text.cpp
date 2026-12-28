@@ -152,38 +152,58 @@ struct SGlyph
 // 只有图集清空会销毁字形，所以查验指针之前必须先核对图集代次。
 struct SGlyphMetricDependencies
 {
+	// 普通标签不分配。多语言说明可能有几十个尚未光栅化的不同字形，
+	// 超过内联空间时按需扩展；容量或分配不足则放弃缓存本次测量。
+	static constexpr size_t MAX_GLYPHS = 128;
 	std::array<const SGlyph *, 16> m_apGlyphs{};
+	std::unique_ptr<const SGlyph *[]> m_ppExtended;
 	size_t m_Count = 0;
 
-	void Observe(const SGlyph *pGlyph)
+	void Observe(const SGlyph *pGlyph) noexcept
 	{
-		if(m_Count > m_apGlyphs.size())
+		if(m_Count > MAX_GLYPHS)
 			return;
+		auto **ppGlyphs = m_ppExtended ? m_ppExtended.get() : m_apGlyphs.data();
 		for(size_t i = 0; i < m_Count; ++i)
-			if(m_apGlyphs[i] == pGlyph)
+			if(ppGlyphs[i] == pGlyph)
 				return;
-		if(m_Count < m_apGlyphs.size())
-			m_apGlyphs[m_Count] = pGlyph;
+		if(m_Count == m_apGlyphs.size())
+		{
+			m_ppExtended.reset(new(std::nothrow) const SGlyph *[MAX_GLYPHS]);
+			if(!m_ppExtended)
+			{
+				m_Count = MAX_GLYPHS + 1;
+				return;
+			}
+			std::copy(m_apGlyphs.begin(), m_apGlyphs.end(), m_ppExtended.get());
+			ppGlyphs = m_ppExtended.get();
+		}
+		if(m_Count < MAX_GLYPHS)
+			ppGlyphs[m_Count] = pGlyph;
 		++m_Count;
 	}
 
 	bool Current() const
 	{
-		if(m_Count > m_apGlyphs.size())
+		if(m_Count > MAX_GLYPHS)
 			return false;
+		const auto *ppGlyphs = m_ppExtended ? m_ppExtended.get() : m_apGlyphs.data();
 		for(size_t i = 0; i < m_Count; ++i)
-			if(!m_apGlyphs[i]->HasMetricsOnly())
+			if(!ppGlyphs[i]->HasMetricsOnly())
 				return false;
 		return true;
 	}
 
 	void Merge(const SGlyphMetricDependencies &Other)
 	{
-		if(Other.m_Count > Other.m_apGlyphs.size())
-			m_Count = m_apGlyphs.size() + 1;
-		else
-			for(size_t i = 0; i < Other.m_Count; ++i)
-				Observe(Other.m_apGlyphs[i]);
+		if(Other.m_Count > MAX_GLYPHS)
+		{
+			m_Count = MAX_GLYPHS + 1;
+			return;
+		}
+		const auto *ppGlyphs = Other.m_ppExtended ? Other.m_ppExtended.get() : Other.m_apGlyphs.data();
+		for(size_t i = 0; i < Other.m_Count; ++i)
+			Observe(ppGlyphs[i]);
 	}
 };
 
@@ -3345,19 +3365,45 @@ class CTextRender : public IEngineTextRender
 
 	struct SMeasuredText
 	{
-		static constexpr size_t MAX_BYTES = 192;
+		static constexpr size_t MAX_BYTES = 1024;
 		SMeasureKey m_Key{};
-		std::array<char, MAX_BYTES> m_aText;
+		std::array<char, 192> m_aText;
+		std::unique_ptr<char[]> m_pLongText;
 		size_t m_Length = 0;
 		STextLayoutCursorResult m_Layout{};
 		SGlyphMetricDependencies m_Dependencies;
 
-		void Store(const SMeasureKey &Key, std::string_view Text, const CTextCursor &Cursor)
+		void Clear()
 		{
+			m_Length = 0;
+			m_pLongText.reset();
+			m_Dependencies = {};
+		}
+
+		bool Matches(const SMeasureKey &Key, std::string_view Text) const
+		{
+			return m_Length == Text.size() && m_Key == Key &&
+			       std::string_view(m_pLongText ? m_pLongText.get() : m_aText.data(), m_Length) == Text;
+		}
+
+		bool Store(const SMeasureKey &Key, std::string_view Text, const CTextCursor &Cursor, SGlyphMetricDependencies &&Dependencies)
+		{
+			// 不按最大正文长度扩大每个桶。分配失败保留原条目，并把刚算出的结果正常交还调用方。
+			if(Text.size() > m_aText.size())
+			{
+				if(!m_pLongText)
+					m_pLongText.reset(new(std::nothrow) char[MAX_BYTES]);
+				if(!m_pLongText)
+					return false;
+			}
+			else
+				m_pLongText.reset();
 			m_Length = Text.size();
-			mem_copy(m_aText.data(), Text.data(), m_Length);
+			mem_copy(m_pLongText ? m_pLongText.get() : m_aText.data(), Text.data(), m_Length);
 			m_Key = Key;
 			m_Layout.Store(Cursor);
+			m_Dependencies = std::move(Dependencies);
+			return true;
 		}
 
 		void Apply(CTextCursor &Cursor) const
@@ -3397,7 +3443,7 @@ class CTextRender : public IEngineTextRender
 		for(auto &Bucket : m_aMeasuredText)
 			for(auto &Entry : Bucket.m_aEntries)
 				if(Entry.m_Key.m_AtlasRevision != Current)
-					Entry.m_Length = 0;
+					Entry.Clear();
 	}
 
 	void ClearDrawCache()
@@ -3407,7 +3453,7 @@ class CTextRender : public IEngineTextRender
 			pRun.reset();
 		for(auto &Bucket : m_aMeasuredText)
 			for(auto &Entry : Bucket.m_aEntries)
-				Entry.m_Length = 0;
+				Entry.Clear();
 		for(auto &Bucket : m_aDrawCache)
 			for(auto &pEntry : Bucket)
 				if(pEntry)
@@ -3533,20 +3579,33 @@ class CTextRender : public IEngineTextRender
 		CScreenMappingScope &operator=(const CScreenMappingScope &) = delete;
 	};
 
-	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, float ScreenWidth, float ScreenHeight)
+	static vec2 TextPixelScale(vec2 Size, vec2 Pixels)
 	{
-		if((TextContainer.m_RenderFlags & (TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET)) != 0)
-			return Offset;
-		const float GraphicsWidth = Graphics()->ScreenWidth();
-		const float GraphicsHeight = Graphics()->ScreenHeight();
-		const float SafeGraphicsWidth = GraphicsWidth > 0.0f && std::isfinite(GraphicsWidth) ? GraphicsWidth : 1.0f;
-		const float SafeGraphicsHeight = GraphicsHeight > 0.0f && std::isfinite(GraphicsHeight) ? GraphicsHeight : 1.0f;
-		const vec2 FakeToScreen = vec2(
-			ScreenWidth >= 1.0f && std::isfinite(ScreenWidth) ? SafeGraphicsWidth / ScreenWidth : 1.0f,
-			ScreenHeight >= 1.0f && std::isfinite(ScreenHeight) ? SafeGraphicsHeight / ScreenHeight : 1.0f);
+		const auto Scale = [](float Extent, float Resolution) {
+			if(Extent < 1.0f || !std::isfinite(Extent))
+				return 1.0f;
+			return (Resolution > 0.0f && std::isfinite(Resolution) ? Resolution : 1.0f) / Extent;
+		};
+		return {Scale(Size.x, Pixels.x), Scale(Size.y, Pixels.y)};
+	}
+
+	static bool RequiresOffsetAlignment(const STextContainer &Container)
+	{
+		return (Container.m_RenderFlags & (TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | TEXT_RENDER_FLAG_QM_SUBPIXEL_OFFSET)) == 0;
+	}
+
+	static vec2 PixelAlignedOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, vec2 FakeToScreen)
+	{
 		return vec2(
 			SafePixelAlign(TextContainer.m_X + Offset.x, FakeToScreen.x, Origin.x) - TextContainer.m_AlignedStartX,
 			SafePixelAlign(TextContainer.m_Y + Offset.y, FakeToScreen.y, Origin.y) - TextContainer.m_AlignedStartY);
+	}
+
+	vec2 AlignTextContainerOffset(const STextContainer &TextContainer, vec2 Offset, vec2 Origin, float ScreenWidth, float ScreenHeight)
+	{
+		if(!RequiresOffsetAlignment(TextContainer))
+			return Offset;
+		return PixelAlignedOffset(TextContainer, Offset, Origin, TextPixelScale({ScreenWidth, ScreenHeight}, Graphics()->ScreenSize()));
 	}
 
 	std::chrono::nanoseconds m_CursorRenderTime;
@@ -5368,12 +5427,7 @@ public:
 		const auto Screen = m_pGraphics->GetScreen();
 		const vec2 Size = Screen.Size();
 		const vec2 Pixels = m_pGraphics->ScreenSize();
-		const auto Scale = [](float Extent, float Resolution) {
-			if(Extent < 1.0f || !std::isfinite(Extent))
-				return 1.0f;
-			return (Resolution > 0.0f ? Resolution : 1.0f) / Extent;
-		};
-		return {Screen.m_TopLeft, {Scale(Size.x, Pixels.x), Scale(Size.y, Pixels.y)}, Pixels.x > 0.0f ? (Size.x / Pixels.x) * 2 : 0.0f};
+		return {Screen.m_TopLeft, TextPixelScale(Size, Pixels), Pixels.x > 0.0f ? (Size.x / Pixels.x) * 2 : 0.0f};
 	}
 
 	unsigned LayoutRenderFlags(float LineWidth) const
@@ -5616,7 +5670,7 @@ public:
 			for(const unsigned Index : {pBucket->m_Next ^ 1u, pBucket->m_Next})
 			{
 				const auto &Entry = pBucket->m_aEntries[Index];
-				if(Entry.m_Length == Text.size() && Entry.m_Key == Key && std::string_view(Entry.m_aText.data(), Entry.m_Length) == Text)
+				if(Entry.Matches(Key, Text))
 				{
 					if(!Entry.m_Dependencies.Current())
 					{
@@ -5633,7 +5687,9 @@ public:
 		}
 
 		SGlyphMetricDependencies Dependencies;
-		CGlyphMap::CMeasureScope Scope(*m_pGlyphMap, Dependencies);
+		std::optional<CGlyphMap::CMeasureScope> Scope;
+		if(pBucket)
+			Scope.emplace(*m_pGlyphMap, Dependencies);
 		STextContainer LayoutContainer;
 		const bool MeasurePerf = QmPerfEnabled();
 		const auto MeasureStart = MeasurePerf ? time_get_nanoseconds() : 0ns;
@@ -5644,14 +5700,25 @@ public:
 			m_QmPerfLayoutMeasureMs += std::chrono::duration<double, std::milli>(time_get_nanoseconds() - MeasureStart).count();
 		}
 
+		// 先向外层传播省略号探测依赖，再把可选的扩展存储移动给缓存。
+		Scope.reset();
 		// 冷字形度量在光栅化后可能变化。替代字形、瞬时失败和图集换代都要保留重试机会。
 		if(pBucket && m_pGlyphMap->UnsettledMeasurements() == Before && Key.m_AtlasRevision == GlyphAtlasRevision() && Dependencies.Current())
 		{
 			auto &Entry = pBucket->m_aEntries[pBucket->m_Next];
-			Entry.Store(Key, Text, Cursor);
-			Entry.m_Dependencies = Dependencies;
-			pBucket->m_Next ^= 1u;
+			if(Entry.Store(Key, Text, Cursor, std::move(Dependencies)))
+				pBucket->m_Next ^= 1u;
 		}
+	}
+
+	float MeasureUnconstrainedWidth(float FontSize, std::string_view Text)
+	{
+		// 省略号探测已经持有精确字节区间，复用测量入口而不再次从头扫描 NUL。
+		CTextCursor Cursor;
+		Cursor.m_Flags = 0;
+		Cursor.m_FontSize = FontSize;
+		MeasureText(Cursor, Text);
+		return Cursor.m_LongestLineWidth;
 	}
 
 	const STextContainerIndex *CachedDrawContainer(CTextCursor *pCursor, const char *pText, int Length = -1) override
@@ -6254,7 +6321,7 @@ public:
 								if(!EllipsisFitResolved)
 								{
 									EllipsisFitResolved = true;
-									if(pCursor->m_LineWidth >= TextWidth(pCursor->m_FontSize, pText, Length))
+									if(pCursor->m_LineWidth >= MeasureUnconstrainedWidth(pCursor->m_FontSize, Text))
 										pEllipsisGlyph = nullptr;
 								}
 								if(pEllipsisGlyph != nullptr)
@@ -6864,20 +6931,26 @@ public:
 
 		if(Info.m_QuadBufferContainerIndex == -1)
 			UploadTextContainer(Index);
+		const auto Submit = [&](const IGraphics::STextOutlineLayer *pAligned) {
+			Graphics()->TextureClear();
+			if(!Graphics()->RenderTextOutlines(Info.m_QuadBufferContainerIndex, Info.m_vCharacterQuads.size(), m_pGlyphMap->TextureDimension(),
+				   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), pAligned, Count))
+				return ITextRender::RenderTextOutlines(Index, pLayers, Count);
+			Container.m_BoundingBox.m_X = pAligned[Count - 1].m_Offset.x;
+			Container.m_BoundingBox.m_Y = pAligned[Count - 1].m_Offset.y;
+		};
+		// 游戏内亚像素名牌直接借用调用方的层数组。对齐路径共享屏幕映射，仍逐层独立舍入。
+		if(!RequiresOffsetAlignment(Container))
+			return Submit(pLayers);
 		const auto Screen = Graphics()->GetScreen();
-		const vec2 Size = Screen.m_BottomRight - Screen.m_TopLeft;
+		const vec2 Scale = TextPixelScale(Screen.Size(), Graphics()->ScreenSize());
 		IGraphics::STextOutlineLayer aAligned[IGraphics::MAX_TEXT_OUTLINES];
 		for(unsigned i = 0; i < Count; ++i)
 		{
-			aAligned[i].m_Offset = AlignTextContainerOffset(Container, pLayers[i].m_Offset, Screen.m_TopLeft, Size.x, Size.y);
+			aAligned[i].m_Offset = PixelAlignedOffset(Container, pLayers[i].m_Offset, Screen.m_TopLeft, Scale);
 			aAligned[i].m_Color = pLayers[i].m_Color;
 		}
-		Graphics()->TextureClear();
-		if(!Graphics()->RenderTextOutlines(Info.m_QuadBufferContainerIndex, Info.m_vCharacterQuads.size(), m_pGlyphMap->TextureDimension(),
-			m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), aAligned, Count))
-			return ITextRender::RenderTextOutlines(Index, pLayers, Count);
-		Container.m_BoundingBox.m_X = aAligned[Count - 1].m_Offset.x;
-		Container.m_BoundingBox.m_Y = aAligned[Count - 1].m_Offset.y;
+		Submit(aAligned);
 	}
 
 	void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, float X, float Y) override

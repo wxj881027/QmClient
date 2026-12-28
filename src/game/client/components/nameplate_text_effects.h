@@ -17,6 +17,39 @@ inline constexpr int QM_NAMEPLATE_EFFECT_LOD_DEAD_ZONE_NAMEPLATES = 2;
 inline constexpr int QM_NAMEPLATE_EFFECT_LOD_STEP_UP_NAMEPLATES = 8;
 inline constexpr int QM_NAMEPLATE_EFFECT_LOD_STEP_DOWN_NAMEPLATES = 2;
 
+// 两端颜色只将 RGB 烘焙到字形。玩家可见度由绘制时的 tint 控制，配置色的透明通道也不参与渐变。
+struct SQmNameplateGradient
+{
+	bool m_Enabled = false;
+	ColorRGBA m_Base{1.f, 1.f, 1.f, 1.f};
+	unsigned m_Target = 0;
+
+	static SQmNameplateGradient From(bool Enabled, ColorRGBA Base, unsigned Target)
+	{
+		return Enabled ? SQmNameplateGradient{true, Base.WithAlpha(1.f), Target & 0xffffffu} : SQmNameplateGradient{};
+	}
+
+	bool operator==(const SQmNameplateGradient &) const = default;
+};
+
+// 同屏名牌共用两种设置色。仅缓存打包颜色的转换结果，动画和透明度仍按本次绘制取值。
+class CQmNameplateEffectColor
+{
+	unsigned m_Packed = 0;
+	ColorRGBA m_Color{0.f, 0.f, 0.f, 0.f};
+
+public:
+	ColorRGBA Resolve(unsigned Packed)
+	{
+		if(m_Packed != Packed)
+		{
+			m_Color = color_cast<ColorRGBA>(ColorHSLA(Packed, true));
+			m_Packed = Packed;
+		}
+		return m_Color;
+	}
+};
+
 inline float QmNameplateTextEffectPadding(int Effects, int BorderRange, int GlowRange)
 {
 	float Padding = 0.0f;

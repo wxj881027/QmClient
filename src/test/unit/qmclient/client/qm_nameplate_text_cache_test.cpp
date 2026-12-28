@@ -2,6 +2,38 @@
 
 #include <gtest/gtest.h>
 
+TEST(QmNameplateTextCache, StyledCursorReusesStorageAcrossNestedAndFailedBuildsWithoutSharingData)
+{
+	try
+	{
+		CQmNameplateStyledCursor Outer;
+		auto &Cursor = Outer.Get();
+		Cursor.m_vColorSplits.reserve(16);
+		Cursor.m_vCharOffsets.reserve(16);
+		Cursor.m_vColorSplits.emplace_back(0, 1, ColorRGBA(1.f, 0.f, 0.f, 1.f));
+		Cursor.m_vCharOffsets.emplace_back(0, 1.f, 2.f);
+		Cursor.m_CharCount = 5;
+		{
+			CQmNameplateStyledCursor Inner;
+			EXPECT_TRUE(Inner.Get().m_vColorSplits.empty());
+			EXPECT_TRUE(Inner.Get().m_vCharOffsets.empty());
+			Inner.Get().m_vColorSplits.emplace_back(0, 1, ColorRGBA(0.f, 1.f, 0.f, 1.f));
+			EXPECT_NE(Inner.Get().m_vColorSplits.data(), Cursor.m_vColorSplits.data());
+		}
+		EXPECT_EQ(Cursor.m_vCharOffsets.size(), 1u);
+		throw 7;
+	}
+	catch(int)
+	{
+	}
+	CQmNameplateStyledCursor Next;
+	EXPECT_TRUE(Next.Get().m_vColorSplits.empty());
+	EXPECT_TRUE(Next.Get().m_vCharOffsets.empty());
+	EXPECT_GE(Next.Get().m_vColorSplits.capacity(), 16u);
+	EXPECT_GE(Next.Get().m_vCharOffsets.capacity(), 16u);
+	EXPECT_EQ(Next.Get().m_CharCount, 0);
+}
+
 TEST(QmNameplateTextCache, HiddenAndEmptyRowsDoNotRebuildEveryFrame)
 {
 	CQmNameplateTextCache Cache;

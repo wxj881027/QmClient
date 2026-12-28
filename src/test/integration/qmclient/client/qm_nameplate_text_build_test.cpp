@@ -1,9 +1,11 @@
 #include <game/client/components/qmclient/nameplate_text_build.h>
+#include <game/client/components/qmclient/qm_text_effect_render.h>
 
 #include <test/support/qm_real_ui_fixture.h>
 
 #include <array>
 #include <new>
+#include <vector>
 
 namespace
 {
@@ -72,6 +74,87 @@ namespace
 			EXPECT_THROW(Build(true, "new density"), std::bad_alloc);
 		}
 	};
+
+	class QmNameplateOutlineIntegration : public QmNameplateTextBuildIntegration
+	{
+	protected:
+		class COutlineGraphics : public qm_ui_test::CRealUiTestGraphics
+		{
+		public:
+			bool m_Accept = true;
+			std::vector<STextOutlineLayer> m_vLayers;
+
+			bool SupportsTextOutlines() const override { return true; }
+			bool RenderTextOutlines(int, int, int, CTextureHandle, CTextureHandle, const STextOutlineLayer *pLayers, unsigned Count) override
+			{
+				m_vLayers.assign(pLayers, pLayers + Count);
+				return m_Accept;
+			}
+		} m_Device;
+
+		qm_ui_test::CRealUiTestGraphics *UiGraphics() override { return &m_Device; }
+	};
+}
+
+TEST_F(QmNameplateOutlineIntegration, PixelAlignedBatchMatchesPerLayerFallbackAndRestoresProjection)
+{
+	ASSERT_TRUE(Build(false, "Outline"));
+	SQmTextEffectRenderStyle Style;
+	Style.m_Effects = QM_TEXT_EFFECT_BORDER | QM_TEXT_EFFECT_GLOW;
+	Style.m_BorderRange = 4.f;
+	Style.m_GlowRange = 8.125f;
+	Style.m_TextColor.a = 0.63f;
+	const auto Draw = [&] { QmRenderTextContainerWithEffects(Text(), m_Index, Style, 2.31f, 3.29f); };
+	Draw();
+	ASSERT_EQ(m_Device.m_vLayers.size(), 56u);
+	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), 1u);
+	const auto vLayers = m_Device.m_vLayers;
+	const auto Body = m_Device.m_vTextSubmissions.front();
+	EXPECT_EQ(Body.m_OutlineColor, Style.m_BorderColor.WithMultipliedAlpha(Style.m_TextColor.a));
+	EXPECT_EQ(vLayers.front().m_Color, Style.m_GlowColor.WithMultipliedAlpha(Style.m_TextColor.a));
+	ExpectContextRestored();
+
+	m_Device.m_vTextSubmissions.clear();
+	m_Device.m_Accept = false;
+	Draw();
+	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), vLayers.size() + 1);
+	for(size_t i = 0; i < vLayers.size(); ++i)
+	{
+		const auto &Submission = m_Device.m_vTextSubmissions[i];
+		EXPECT_EQ(Submission.m_Screen.x, 1.f - vLayers[i].m_Offset.x);
+		EXPECT_EQ(Submission.m_Screen.y, 2.f - vLayers[i].m_Offset.y);
+		EXPECT_EQ(Submission.m_OutlineColor, vLayers[i].m_Color);
+		EXPECT_EQ(Submission.m_TextColor.a, 0.f);
+	}
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor, Body.m_TextColor);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.x, Body.m_Screen.x);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.y, Body.m_Screen.y);
+	ExpectContextRestored();
+}
+
+TEST_F(QmNameplateOutlineIntegration, SubpixelOffsetsRemainExactAcrossPositionAndOpacityChanges)
+{
+	Text().SetRenderFlags(TEXT_RENDER_FLAG_QM_NAMEPLATE | TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT);
+	CTextCursor Cursor;
+	Cursor.m_FontSize = 14.f;
+	Cursor.SetPosition(vec2(2.5f, 7.1f));
+	Text().CreateOrAppendTextContainer(m_Index, &Cursor, "Subpixel");
+	ASSERT_TRUE(m_Index.Valid());
+	Text().SetRenderFlags(SAVED_FLAGS);
+	SQmTextEffectRenderStyle Style;
+	Style.m_Effects = QM_TEXT_EFFECT_GLOW;
+	Style.m_GlowRange = 2.25f;
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, 2.31f, 3.29f);
+	ASSERT_EQ(m_Device.m_vLayers.size(), 8u);
+	EXPECT_EQ(m_Device.m_vLayers.front().m_Offset, vec2(2.31f + 1.125f, 3.29f));
+	Style.m_TextColor.a = 0.37f;
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, -4.32f, -6.51f);
+	ASSERT_EQ(m_Device.m_vLayers.size(), 8u);
+	EXPECT_EQ(m_Device.m_vLayers.back().m_Offset, vec2(-4.32f, -6.51f - 2.25f));
+	EXPECT_EQ(m_Device.m_vLayers.front().m_Color, Style.m_GlowColor.WithMultipliedAlpha(0.37f));
+	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), 2u);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor.a, 0.37f);
+	ExpectContextRestored();
 }
 
 TEST_F(QmNameplateTextBuildIntegration, SuccessfulDensityReplacementReturnsToOneContainer)

@@ -231,12 +231,14 @@ static SQmTextEffectRenderStyle BuildQmNameplateTextStyle(CGameClient &This, Col
 
 	if(Style.m_Effects & QM_TEXT_EFFECT_BORDER)
 	{
-		Style.m_BorderColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateTextBorderColor, true));
+		static thread_local CQmNameplateEffectColor s_BorderColor;
+		Style.m_BorderColor = s_BorderColor.Resolve(g_Config.m_QmNameplateTextBorderColor);
 		Style.m_BorderRange = (float)std::clamp(g_Config.m_QmNameplateTextBorderRange, 1, 4);
 	}
 	if(Style.m_Effects & QM_TEXT_EFFECT_GLOW)
 	{
-		Style.m_GlowColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateTextGlowColor, true));
+		static thread_local CQmNameplateEffectColor s_GlowColor;
+		Style.m_GlowColor = s_GlowColor.Resolve(g_Config.m_QmNameplateTextGlowColor);
 		Style.m_GlowRange = (float)std::clamp(g_Config.m_QmNameplateTextGlowRange, 1, 12);
 	}
 	if(Style.m_Effects & QM_TEXT_EFFECT_RAINBOW)
@@ -264,35 +266,24 @@ static ColorRGBA LerpColor(const ColorRGBA &From, const ColorRGBA &To, float Amo
 		From.a + (To.a - From.a) * Amount);
 }
 
-static bool ColorEquals(const ColorRGBA &A, const ColorRGBA &B)
+static void AddNameplateGradientSplits(CTextCursor &Cursor, const char *pText, const SQmNameplateGradient &Gradient)
 {
-	return A.r == B.r && A.g == B.g && A.b == B.b && A.a == B.a;
-}
-
-static void AddNameplateGradientSplits(CTextCursor &Cursor, const char *pText, const ColorRGBA &BaseColor, unsigned GradientColor)
-{
+	if(!Gradient.m_Enabled)
+		return;
 	const int NumChars = CountUtf8Chars(pText);
 	if(NumChars <= 1)
 		return;
 
-	const ColorRGBA GradientBaseColor = BaseColor.WithAlpha(1.0f);
-	const ColorRGBA TargetColor = color_cast<ColorRGBA>(ColorHSLA(GradientColor, true)).WithAlpha(1.0f);
+	const ColorRGBA TargetColor = color_cast<ColorRGBA>(ColorHSLA(Gradient.m_Target, true)).WithAlpha(1.0f);
 	const int StartChar = Cursor.m_CharCount;
 	const float Denominator = (float)(NumChars - 1);
 	Cursor.m_vColorSplits.reserve(Cursor.m_vColorSplits.size() + NumChars);
 
-	int CharIndex = 0;
-	const char *pCurrent = pText;
-	while(*pCurrent != '\0' && CharIndex < NumChars)
+	// 分色按字符序号写入，上面的解码已确定有效前缀长度。
+	for(int CharIndex = 0; CharIndex < NumChars; ++CharIndex)
 	{
-		const char *pNext = pCurrent;
-		if(str_utf8_decode(&pNext) <= 0)
-			break;
-
 		const float Amount = (float)CharIndex / Denominator;
-		Cursor.m_vColorSplits.emplace_back(StartChar + CharIndex, 1, LerpColor(GradientBaseColor, TargetColor, Amount));
-		pCurrent = pNext;
-		++CharIndex;
+		Cursor.m_vColorSplits.emplace_back(StartChar + CharIndex, 1, LerpColor(Gradient.m_Base, TargetColor, Amount));
 	}
 }
 
@@ -394,7 +385,6 @@ struct SNameplateCoreRowRect
 class CNamePlateData
 {
 public:
-	bool m_Local; // TClient
 	bool m_Dummy = false; // 本机分身：分离偏移时使用 qm_nameplate_dummy_* 一组
 	bool m_InGame;
 	bool m_HideIdentity = false;
@@ -548,6 +538,11 @@ protected:
 	bool m_ReuseTextContainer = false;
 	virtual ColorRGBA GetRenderTextColor() const { return m_Color; }
 	virtual ColorRGBA GetRenderOutlineColor(const ColorRGBA &) const { return s_OutlineColor; }
+	SQmNameplateGradient CurrentGradient() const
+	{
+		const bool Enabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
+		return SQmNameplateGradient::From(Enabled, m_Color, g_Config.m_QmNameplateTextGradientColor);
+	}
 
 	CNamePlatePartText(CGameClient &This) :
 		CNamePlatePart(This)
@@ -896,7 +891,8 @@ protected:
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = LabelFontSize(Data);
-		CTextCursor Cursor;
+		CQmNameplateStyledCursor Storage;
+		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_FontSize;
 		Cursor.m_CalculateVisualBoundingBox = true;
 		QmPrepareTitleTextCursor(Cursor, m_DisplayText.c_str(), m_Appearance, m_Wave, std::max(0, m_TextFrame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
@@ -945,16 +941,12 @@ class CNamePlatePartName : public CNamePlatePartText
 private:
 	char m_aText[std::max<size_t>(MAX_NAME_LENGTH, protocol7::MAX_NAME_ARRAY_SIZE)] = "";
 	float m_FontSize = -INFINITY;
-	bool m_IsLocal = false;
-	float m_Alpha = 1.0f;
-	bool m_GradientEnabled = false;
-	unsigned m_GradientColor = 0;
-	ColorRGBA m_GradientBaseColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	SQmNameplateGradient m_Gradient;
 
 protected:
 	ColorRGBA GetRenderTextColor() const override
 	{
-		if(m_GradientEnabled)
+		if(m_Gradient.m_Enabled)
 			return ColorRGBA(1.0f, 1.0f, 1.0f, m_Color.a);
 		return m_Color;
 	}
@@ -964,27 +956,7 @@ protected:
 		if(!m_Visible)
 			return false;
 		m_Color = Data.m_Color;
-		m_IsLocal = Data.m_Local;
 		m_UseTextEffects = Data.m_UseTextEffects;
-		if(!m_IsLocal)
-		{
-			if(Data.m_InGame)
-			{
-				for(const auto Id : This.m_aLocalIds)
-				{
-					if(Id == Data.m_ClientId)
-					{
-						m_IsLocal = true;
-						break;
-					}
-				}
-			}
-			else
-			{
-				m_IsLocal = Data.m_ClientId == 0 || Data.m_ClientId == 1;
-			}
-		}
-		m_Alpha = Data.m_Color.a;
 		// TClient
 		if(g_Config.m_QmWarList)
 		{
@@ -993,25 +965,19 @@ protected:
 			else if(This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan)
 				m_Color = This.m_WarList.GetClanColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
 		}
-		const bool GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
 		return m_FontSize != Data.m_FontSize ||
 		       str_comp(m_aText, Data.m_aName) != 0 ||
-		       m_GradientEnabled != GradientEnabled ||
-		       (GradientEnabled && (!ColorEquals(m_GradientBaseColor, m_Color) || m_GradientColor != g_Config.m_QmNameplateTextGradientColor));
+		       m_Gradient != CurrentGradient();
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = Data.m_FontSize;
 		str_copy(m_aText, Data.m_aName);
-		CTextCursor Cursor;
+		CQmNameplateStyledCursor Storage;
+		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_FontSize;
-		m_GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
-		m_GradientColor = g_Config.m_QmNameplateTextGradientColor;
-		if(m_GradientEnabled)
-		{
-			m_GradientBaseColor = m_Color;
-			AddNameplateGradientSplits(Cursor, m_aText, m_Color, m_GradientColor);
-		}
+		m_Gradient = CurrentGradient();
+		AddNameplateGradientSplits(Cursor, m_aText, m_Gradient);
 		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
 	}
 
@@ -1025,14 +991,12 @@ class CNamePlatePartClan : public CNamePlatePartText
 private:
 	char m_aText[std::max<size_t>(MAX_CLAN_LENGTH, protocol7::MAX_CLAN_ARRAY_SIZE)] = "";
 	float m_FontSize = -INFINITY;
-	bool m_GradientEnabled = false;
-	unsigned m_GradientColor = 0;
-	ColorRGBA m_GradientBaseColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+	SQmNameplateGradient m_Gradient;
 
 protected:
 	ColorRGBA GetRenderTextColor() const override
 	{
-		if(m_GradientEnabled)
+		if(m_Gradient.m_Enabled)
 			return ColorRGBA(1.0f, 1.0f, 1.0f, m_Color.a);
 		return m_Color;
 	}
@@ -1047,25 +1011,19 @@ protected:
 		// TClient
 		if(This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan)
 			m_Color = This.m_WarList.GetClanColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
-		const bool GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
 		return m_FontSize != Data.m_FontSizeClan ||
 		       str_comp(m_aText, Data.m_aClan[0] != '\0' ? Data.m_aClan : " ") != 0 ||
-		       m_GradientEnabled != GradientEnabled ||
-		       (GradientEnabled && (!ColorEquals(m_GradientBaseColor, m_Color) || m_GradientColor != g_Config.m_QmNameplateTextGradientColor));
+		       m_Gradient != CurrentGradient();
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = Data.m_FontSizeClan;
 		str_copy(m_aText, Data.m_aClan[0] != '\0' ? Data.m_aClan : " ");
-		CTextCursor Cursor;
+		CQmNameplateStyledCursor Storage;
+		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_FontSize;
-		m_GradientEnabled = m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & QM_TEXT_EFFECT_GRADIENT) != 0;
-		m_GradientColor = g_Config.m_QmNameplateTextGradientColor;
-		if(m_GradientEnabled)
-		{
-			m_GradientBaseColor = m_Color;
-			AddNameplateGradientSplits(Cursor, m_aText, m_Color, m_GradientColor);
-		}
+		m_Gradient = CurrentGradient();
+		AddNameplateGradientSplits(Cursor, m_aText, m_Gradient);
 		This.TextRender()->CreateOrAppendTextContainer(m_TextContainerIndex, &Cursor, m_aText);
 	}
 
@@ -1187,7 +1145,7 @@ public:
 		}
 		if(Data.m_InGame)
 		{
-			// Check for us and dummy, Data.m_Local only does current char
+			// 本体与分身都隐藏国旗。
 			for(const auto Id : This.m_aLocalIds)
 			{
 				if(Id == Data.m_ClientId)
@@ -2144,7 +2102,6 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 	// TClient
 	if(Data.m_ShowName && g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan)
 		Data.m_ShowClan = true;
-	Data.m_Local = pPlayerInfo->m_Local;
 	// 分身与本体是两台不同的本机角色：分离偏移时各自记一套拖动结果。
 	Data.m_Dummy = ClientId == GameClient()->m_aLocalIds[1] && ClientId != GameClient()->m_aLocalIds[0];
 
@@ -2292,8 +2249,6 @@ static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, CNamePlat
 		Data.m_ShowHookStrongWeak = NameplateScopeAllowsPreview && g_Config.m_ClNamePlatesStrong > 0 && ShouldShowQmHookStrongWeakScope(g_Config.m_QmNameplateHookStrongWeakScope, false, Strong, Weak);
 	}
 
-	// TClient
-	Data.m_Local = false;
 	Data.m_Dummy = DummyIdx != 0;
 }
 
@@ -2670,7 +2625,6 @@ void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, co
 	CNamePlateData Data{};
 	Data.m_InGame = false;
 	Data.m_Dummy = false;
-	Data.m_Local = false;
 	Data.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 	Data.m_ShowName = true;
 	Data.m_UseTextEffects = g_Config.m_QmNameplateTextEffectsEnabled != 0 && g_Config.m_QmNameplateTextEffects != 0;
