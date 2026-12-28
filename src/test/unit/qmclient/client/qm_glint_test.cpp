@@ -124,6 +124,108 @@ TEST(QmGlint, AlmostInvisibleResidueDoesNotCreateASecondOutline)
 	EXPECT_EQ(BuildMask(Source, Geometry).m_vRgba, Clean.m_vRgba);
 }
 
+TEST(QmGlint, SolidSpritesIgnoreSeparatedAndAttachedShadows)
+{
+	auto Clean = Solid();
+	for(int y = 0; y < 64; ++y)
+		for(int x = 0; x < 64; ++x)
+			Clean.m_vAlpha[y * 64 + x] = x >= 18 && x < 46 && y >= 20 && y < 44 ? 255 : 0;
+	for(const auto Target : {HAMMER, NINJA, HOOK, CURSOR, CROSSHAIR})
+	{
+		auto Sprite = Clean;
+		for(int y = 44; y < 50; ++y)
+			for(int x = 19; x < 49; ++x)
+				Sprite.m_vAlpha[y * 64 + x] = 124 - (y - 44) * 15;
+		for(int x = 8; x < 56; ++x)
+			Sprite.m_vAlpha[8 * 64 + x] = 102;
+		PrepareCoverage(Sprite, Target);
+		const SGeometry Geometry{0, 20, 35, 12, 85, 1};
+		EXPECT_EQ(BuildMask(Sprite, Geometry).m_vRgba, BuildMask(Clean, Geometry).m_vRgba);
+	}
+}
+
+TEST(QmGlint, DetachedSpeckIsRemovedButCenterDotAndThinRingSurvive)
+{
+	auto Sprite = Solid();
+	for(int y = 0; y < 64; ++y)
+		for(int x = 0; x < 64; ++x)
+		{
+			const int R2 = (x - 32) * (x - 32) + (y - 32) * (y - 32);
+			Sprite.m_vAlpha[y * 64 + x] = R2 >= 225 && R2 < 256 ? 196 : 0;
+		}
+	Sprite.m_vAlpha[32 * 64 + 32] = 160;
+	Sprite.m_vAlpha[3 * 64 + 5] = 255;
+	PrepareCoverage(Sprite, CROSSHAIR);
+	const auto Mask = BuildMask(Sprite, {0, 35, 10, 0, 0, 0});
+	ASSERT_FALSE(Mask.m_vRgba.empty());
+	EXPECT_EQ(Alpha(Mask, -26, -29), 0);
+	EXPECT_GT(Alpha(Mask, 1, 0), 0);
+	EXPECT_EQ(Alpha(Mask, 8, 0), 0);
+	EXPECT_GT(Alpha(Mask, 16, 0), 0);
+}
+
+TEST(QmGlint, SoftSpritesKeepTranslucentDetailsAndFullyTranslucentArtRemainsVisible)
+{
+	for(const auto Target : {PARTICLES, EXTRAS, SLASH})
+	{
+		auto Sprite = Solid();
+		Sprite.m_vAlpha[0] = 96;
+		Sprite.m_vAlpha[1] = 128;
+		PrepareCoverage(Sprite, Target);
+		EXPECT_GT(Sprite.m_vAlpha[0], 0);
+		EXPECT_LT(Sprite.m_vAlpha[0], Sprite.m_vAlpha[1]);
+		EXPECT_LT(Sprite.m_vAlpha[1], Sprite.m_vAlpha[2]);
+	}
+	auto Dim = Solid();
+	Dim.m_vAlpha.assign(64 * 64, 48);
+	PrepareCoverage(Dim, GUN);
+	const auto Mask = BuildMask(Dim, {0, 30, 10, 0, 0, 0});
+	ASSERT_FALSE(Mask.m_vRgba.empty());
+	EXPECT_GT(Alpha(Mask, 32, 0), 0);
+	EXPECT_EQ(Alpha(Mask, 0, 0), 0);
+}
+
+TEST(QmGlint, DownsamplingRetainsSubpixelCoverageWithoutGrowingThinStrokes)
+{
+	std::vector<unsigned char> vPixels(2048 * 4, 0);
+	for(int x = 0; x < 2048; x += 4)
+		vPixels[x * 4 + 3] = 255;
+	CImageInfo Image;
+	Image.m_Width = 2048;
+	Image.m_Height = 1;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = vPixels.data();
+	const auto Sprite = Capture(Image, 0, 0, 2048, 1);
+	ASSERT_FALSE(Sprite.m_vAlpha.empty());
+	for(const auto A : Sprite.m_vAlpha)
+	{
+		EXPECT_GT(A, 0);
+		EXPECT_LT(A, 255);
+	}
+}
+
+TEST(QmGlint, RoundGlowHasEqualFalloffAtEqualEuclideanDistances)
+{
+	const auto Mask = BuildMask(Solid(), {0, 15, 0, 20, 160, 0});
+	EXPECT_GT(Alpha(Mask, 36, 31), 0);
+	EXPECT_NEAR(Alpha(Mask, 36, 31), Alpha(Mask, 35, 34), 2);
+}
+
+TEST(QmGlint, HollowShellStaysClearOverMixedOpacityBodyAtEveryQuality)
+{
+	auto Sprite = Solid();
+	for(int y = 16; y < 48; ++y)
+		for(int x = 16; x < 48; ++x)
+			Sprite.m_vAlpha[y * 64 + x] = 174;
+	PrepareCoverage(Sprite, GUN);
+	for(int Quality : {0, 1, 2})
+	{
+		const auto Mask = BuildMask(Sprite, {0, 30, 50, 20, 120, Quality});
+		ASSERT_FALSE(Mask.m_vRgba.empty());
+		EXPECT_EQ(Alpha(Mask, 0, 0), 0);
+	}
+}
+
 TEST(QmGlint, PresetsPreserveTheIndependentSwitchesAndExistingColors)
 {
 	CConfig Config{};

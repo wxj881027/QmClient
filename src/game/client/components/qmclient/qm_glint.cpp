@@ -225,6 +225,7 @@ namespace qm_glint
 		Entry.m_PreviewHighlight.Clear(Graphics);
 		m_aTracks[Target] = {};
 		Entry = {};
+		PrepareCoverage(Source, Target);
 		Entry.m_Source = std::move(Source);
 		if(Target == CURSOR || Target == CROSSHAIR)
 			m_aPointers[Target - CURSOR] = {};

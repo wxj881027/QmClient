@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_QM_SKIN_OUTLINE_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_QM_SKIN_OUTLINE_H
 
+#include "qm_distance_transform.h"
+
 #include <base/vmath.h>
 
 #include <engine/gfx/image_manipulation.h>
@@ -33,64 +35,6 @@ class CQmSkinOutline
 	static void *Allocate(size_t Size) noexcept { return malloc(Size); }
 	void *(*m_pAllocate)(size_t) noexcept;
 
-	// 1D 平方欧氏距离变换：Out[i] = min_q (In[q] + (i - q)^2 * StepSq)
-	static void DistanceTransform1D(const float *pIn, float *pOut, int Length, float StepSq, int *pV, float *pZ)
-	{
-		constexpr float INF = 1e20f;
-		int k = -1;
-		for(int q = 0; q < Length; ++q)
-		{
-			if(pIn[q] >= INF * 0.5f)
-				continue;
-			if(k < 0)
-			{
-				k = 0;
-				pV[0] = q;
-				pZ[0] = -INF;
-				pZ[1] = INF;
-				continue;
-			}
-			while(true)
-			{
-				const int r = pV[k];
-				const float s = ((pIn[q] - pIn[r]) / StepSq + static_cast<float>(q * q - r * r)) / static_cast<float>(2 * (q - r));
-				if(s <= pZ[k])
-				{
-					--k;
-					if(k < 0)
-					{
-						k = 0;
-						pV[0] = q;
-						pZ[0] = -INF;
-						pZ[1] = INF;
-						break;
-					}
-				}
-				else
-				{
-					++k;
-					pV[k] = q;
-					pZ[k] = s;
-					pZ[k + 1] = INF;
-					break;
-				}
-			}
-		}
-		if(k < 0)
-		{
-			for(int i = 0; i < Length; ++i)
-				pOut[i] = INF;
-			return;
-		}
-		int Cur = 0;
-		for(int i = 0; i < Length; ++i)
-		{
-			while(pZ[Cur + 1] < static_cast<float>(i))
-				++Cur;
-			const float Diff = static_cast<float>(i - pV[Cur]);
-			pOut[i] = Diff * Diff * StepSq + pIn[pV[Cur]];
-		}
-	}
 
 public:
 	static constexpr int MAX_GLOW_RADIUS = 24;
@@ -278,7 +222,7 @@ public:
 			for(int y = PadY; y < PadY + (int)m_Mask.m_Height; ++y)
 			{
 				const size_t RowOffset = (size_t)y * W;
-				DistanceTransform1D(&vGrid[RowOffset], &vPassX[RowOffset], W, StepXSq, vV.data(), vZ.data());
+				qm_distance_transform::Transform1D(&vGrid[RowOffset], &vPassX[RowOffset], W, StepXSq, vV.data(), vZ.data());
 			}
 
 			const float StepYSq = StepY * StepY;
@@ -286,7 +230,7 @@ public:
 			{
 				for(int y = 0; y < H; ++y)
 					vColIn[y] = vPassX[(size_t)y * W + x];
-				DistanceTransform1D(vColIn.data(), vColOut.data(), H, StepYSq, vV.data(), vZ.data());
+				qm_distance_transform::Transform1D(vColIn.data(), vColOut.data(), H, StepYSq, vV.data(), vZ.data());
 				for(int y = 0; y < H; ++y)
 					vGrid[(size_t)y * W + x] = vColOut[y];
 			}

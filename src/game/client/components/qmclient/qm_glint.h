@@ -65,6 +65,7 @@ namespace qm_glint
 	};
 
 	SSource Capture(const CImageInfo &Image, size_t X, size_t Y, size_t Width, size_t Height);
+	void PrepareCoverage(SSource &Source, ETarget Target);
 
 	struct SGeometry
 	{

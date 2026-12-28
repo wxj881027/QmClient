@@ -16,6 +16,7 @@ namespace
 		int m_Unloads = 0, m_Reads = 0;
 		ivec2 m_Sample{};
 		bool m_Fail = false;
+		std::vector<unsigned char> m_vLastMask;
 		std::vector<TQuadVertices> m_vQuads;
 		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
 		{
@@ -28,7 +29,10 @@ namespace
 		}
 		CTextureHandle LoadTextureRaw(const CImageInfo &Image, int Flags, const char *pName) override
 		{
-			return m_Fail ? CTextureHandle{} : CIconBenchmarkGraphics::LoadTextureRaw(Image, Flags, pName);
+			if(m_Fail)
+				return {};
+			m_vLastMask.assign(Image.m_pData, Image.m_pData + Image.DataSize());
+			return CIconBenchmarkGraphics::LoadTextureRaw(Image, Flags, pName);
 		}
 		void ReadPixel(ivec2 Position, ColorRGBA *pColor) override
 		{
@@ -100,6 +104,28 @@ TEST_F(QmGlintGraphics, FailedUploadKeepsTheWeaponAndCanRecover)
 	m_System.Reset(nullptr);
 	EXPECT_EQ(m_Graphics.m_Unloads, 0);
 	EXPECT_FALSE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 3));
+}
+
+TEST_F(QmGlintGraphics, ChangingWeaponPackKeepsShadowsOutAndUpdatesTheActualSilhouette)
+{
+	for(int x = 0; x < 4; ++x)
+		m_Source.m_vAlpha[x] = 0;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 1));
+	const auto Clean = m_Graphics.m_vLastMask;
+	ASSERT_FALSE(Clean.empty());
+
+	for(int x = 0; x < 4; ++x)
+		m_Source.m_vAlpha[x] = 118;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 2));
+	EXPECT_EQ(m_Graphics.m_vLastMask, Clean);
+
+	m_Source.m_vAlpha[1] = 255;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 3));
+	EXPECT_NE(m_Graphics.m_vLastMask, Clean);
+	EXPECT_EQ(m_Graphics.m_Unloads, 2);
 }
 
 TEST_F(QmGlintGraphics, BlurWorksWithoutHighlightAndPreviewDoesNotSampleTheScreen)
