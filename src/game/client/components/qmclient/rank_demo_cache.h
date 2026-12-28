@@ -9,10 +9,16 @@
 #include "media_paths.h"
 #include "rank_demo_manifest.h"
 
+#include <base/hash.h>
+#include <base/io.h>
+#include <base/str.h>
+
 #include <engine/shared/config.h>
 #include <engine/storage.h>
 
 #include <cstdint>
+#include <cstdio>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,6 +58,111 @@ namespace qmclient::rank_demo
 		Context.m_pSuffix = pSuffix;
 		pStorage->ListDirectoryInfo(qmclient::media_paths::StorageType(pDir), pDir, detail::CacheListCallback, &Context);
 		return std::move(Context.m_vFiles);
+	}
+
+	// ===== watchable.jsonl 磁盘缓存 =====
+	// 正文落盘后按远端 Last-Modified + 正文 sha256 校验：Last-Modified 相同直接复用，
+	// 200 响应再按 sha256 判断内容是否真的变化，避免每次启动重新下载与解析。
+	inline constexpr size_t MANIFEST_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+	inline constexpr size_t MANIFEST_META_MAX_BYTES = 256;
+	inline constexpr const char *MANIFEST_META_PREFIX = "QMWM1";
+
+	struct SManifestCacheData
+	{
+		std::vector<SEntry> m_vEntries;
+		SHA256_DIGEST m_Sha256{};
+		bool m_HasSha256 = false;
+		int64_t m_RemoteLastModified = 0;
+		bool m_HasRemoteLastModified = false;
+		bool m_Parsed = false;
+	};
+
+	inline bool ParseManifestMeta(const unsigned char *pData, size_t Size, int64_t &LastModified, SHA256_DIGEST &Sha256)
+	try
+	{
+		if(pData == nullptr || Size == 0 || Size > MANIFEST_META_MAX_BYTES)
+			return false;
+		const std::string Text(reinterpret_cast<const char *>(pData), Size);
+		char aPrefix[16] = "";
+		long long ParsedLastModified = -1;
+		char aHash[SHA256_MAXSTRSIZE] = "";
+		if(std::sscanf(Text.c_str(), "%15s %lld %64s", aPrefix, &ParsedLastModified, aHash) != 3)
+			return false;
+		if(str_comp(aPrefix, MANIFEST_META_PREFIX) != 0 || ParsedLastModified < 0)
+			return false;
+		if(sha256_from_str(&Sha256, aHash) != 0)
+			return false;
+		LastModified = static_cast<int64_t>(ParsedLastModified);
+		return true;
+	}
+	catch(...)
+	{
+		return false;
+	}
+
+	inline bool FormatManifestMeta(int64_t LastModified, const SHA256_DIGEST &Sha256, char *pBuffer, size_t BufferSize)
+	{
+		if(pBuffer == nullptr || BufferSize == 0 || LastModified < 0)
+			return false;
+		char aHash[SHA256_MAXSTRSIZE];
+		sha256_str(Sha256, aHash, sizeof(aHash));
+		const int Length = std::snprintf(pBuffer, BufferSize, "%s %lld %s\n",
+			MANIFEST_META_PREFIX, static_cast<long long>(LastModified), aHash);
+		return Length > 0 && static_cast<size_t>(Length) < BufferSize;
+	}
+
+	// 只从给定的绝对路径读文件；缓存大小上限防止损坏/被替换成超大文件时拖垮内存。
+	inline bool ReadManifestCacheFile(const char *pPath, size_t MaxBytes, std::vector<unsigned char> &Out)
+	{
+		if(pPath == nullptr || pPath[0] == '\0')
+			return false;
+		std::unique_ptr<void, decltype(&io_close)> pFile(io_open(pPath, IOFLAG_READ), io_close);
+		if(!pFile)
+			return false;
+		const int64_t Length = io_length(pFile.get());
+		if(Length <= 0 || Length > static_cast<int64_t>(MaxBytes))
+			return false;
+		Out.resize(static_cast<size_t>(Length));
+		return io_read(pFile.get(), Out.data(), Out.size()) == Out.size();
+	}
+
+	inline bool LoadManifestCache(const char *pPath, const char *pMetaPath, SManifestCacheData &Out)
+	{
+		Out = SManifestCacheData{};
+		std::vector<unsigned char> Data;
+		if(!ReadManifestCacheFile(pPath, MANIFEST_CACHE_MAX_BYTES, Data))
+			return false;
+		try
+		{
+			if(!ParseManifest(Data.data(), Data.size(), Out.m_vEntries))
+			{
+				Out = SManifestCacheData{};
+				return false;
+			}
+		}
+		catch(...)
+		{
+			Out = SManifestCacheData{};
+			return false;
+		}
+		Out.m_Sha256 = sha256(Data.data(), Data.size());
+		Out.m_HasSha256 = true;
+		Out.m_Parsed = true;
+
+		std::vector<unsigned char> Meta;
+		if(!ReadManifestCacheFile(pMetaPath, MANIFEST_META_MAX_BYTES, Meta))
+			return true;
+		int64_t LastModified = 0;
+		SHA256_DIGEST MetaSha256{};
+		if(!ParseManifestMeta(Meta.data(), Meta.size(), LastModified, MetaSha256))
+			return true;
+		// 元数据 sha256 与正文不一致说明磁盘缓存被改过/写了一半：不信任其中的远端时间。
+		if(MetaSha256 == Out.m_Sha256 && LastModified > 0)
+		{
+			Out.m_RemoteLastModified = LastModified;
+			Out.m_HasRemoteLastModified = true;
+		}
+		return true;
 	}
 
 	// Rank 影子/回放缓存的稳定身份。必须保留完整 demo 名：

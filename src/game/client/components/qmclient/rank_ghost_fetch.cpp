@@ -38,33 +38,8 @@ using rank_ghost_fetch::ValidateOrUnpackDemo;
 
 namespace
 {
-	constexpr size_t MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
-	constexpr size_t MAX_MANIFEST_META_BYTES = 256;
+	constexpr size_t MAX_MANIFEST_BYTES = qmclient::rank_demo::MANIFEST_CACHE_MAX_BYTES;
 	constexpr const char *USER_AGENT = "QmClient (https://github.com/wxj881027/QmClient)";
-	constexpr const char *MANIFEST_META_PREFIX = "QMWM1";
-
-	bool ParseManifestMeta(const unsigned char *pData, size_t Size, int64_t &LastModified, SHA256_DIGEST &Sha256)
-	try
-	{
-		if(pData == nullptr || Size == 0 || Size > MAX_MANIFEST_META_BYTES)
-			return false;
-		const std::string Text(reinterpret_cast<const char *>(pData), Size);
-		char aPrefix[16] = "";
-		long long ParsedLastModified = -1;
-		char aHash[SHA256_MAXSTRSIZE] = "";
-		if(std::sscanf(Text.c_str(), "%15s %lld %64s", aPrefix, &ParsedLastModified, aHash) != 3)
-			return false;
-		if(str_comp(aPrefix, MANIFEST_META_PREFIX) != 0 || ParsedLastModified < 0)
-			return false;
-		if(sha256_from_str(&Sha256, aHash) != 0)
-			return false;
-		LastModified = static_cast<int64_t>(ParsedLastModified);
-		return true;
-	}
-	catch(...)
-	{
-		return false;
-	}
 } // namespace
 
 // 清单响应可能超过 3MB（1 万条记录），解析放到后台任务；主线程只接收完整结果并决定发布缓存。
@@ -109,63 +84,13 @@ class CQmRankManifestLoadJob final : public IJob
 {
 	char m_aPath[IO_MAX_PATH_LENGTH] = "";
 	char m_aMetaPath[IO_MAX_PATH_LENGTH] = "";
-	std::vector<qmclient::rank_demo::SEntry> m_vEntries;
-	bool m_Parsed = false;
-	SHA256_DIGEST m_Sha256{};
-	bool m_HasSha256 = false;
-	int64_t m_RemoteLastModified = 0;
-	bool m_HasRemoteLastModified = false;
-
-	static bool ReadWholeFile(const char *pPath, size_t MaxBytes, std::vector<unsigned char> &Out)
-	{
-		if(pPath == nullptr || pPath[0] == '\0')
-			return false;
-		std::unique_ptr<void, decltype(&io_close)> pFile(io_open(pPath, IOFLAG_READ), io_close);
-		if(!pFile)
-			return false;
-		const int64_t Length = io_length(pFile.get());
-		if(Length <= 0 || Length > static_cast<int64_t>(MaxBytes))
-			return false;
-		Out.resize(static_cast<size_t>(Length));
-		return io_read(pFile.get(), Out.data(), Out.size()) == Out.size();
-	}
+	qmclient::rank_demo::SManifestCacheData m_Cache;
 
 	void Run() override
 	{
 		if(State() == STATE_ABORTED)
 			return;
-		std::vector<unsigned char> Data;
-		if(!ReadWholeFile(m_aPath, MAX_MANIFEST_BYTES, Data))
-			return;
-		try
-		{
-			if(!qmclient::rank_demo::ParseManifest(Data.data(), Data.size(), m_vEntries))
-			{
-				m_vEntries.clear();
-				return;
-			}
-		}
-		catch(...)
-		{
-			m_vEntries.clear();
-			return;
-		}
-		m_Sha256 = sha256(Data.data(), Data.size());
-		m_HasSha256 = true;
-		m_Parsed = true;
-
-		std::vector<unsigned char> Meta;
-		if(!ReadWholeFile(m_aMetaPath, MAX_MANIFEST_META_BYTES, Meta))
-			return;
-		int64_t LastModified = 0;
-		SHA256_DIGEST MetaSha256{};
-		if(!ParseManifestMeta(Meta.data(), Meta.size(), LastModified, MetaSha256))
-			return;
-		if(MetaSha256 == m_Sha256 && LastModified > 0)
-		{
-			m_RemoteLastModified = LastModified;
-			m_HasRemoteLastModified = true;
-		}
+		qmclient::rank_demo::LoadManifestCache(m_aPath, m_aMetaPath, m_Cache);
 	}
 
 public:
@@ -176,12 +101,12 @@ public:
 		str_copy(m_aMetaPath, pMetaPath);
 	}
 
-	bool Parsed() const { return m_Parsed; }
-	bool HasSha256() const { return m_HasSha256; }
-	SHA256_DIGEST Sha256() const { return m_Sha256; }
-	int64_t RemoteLastModified() const { return m_RemoteLastModified; }
-	bool HasRemoteLastModified() const { return m_HasRemoteLastModified; }
-	std::vector<qmclient::rank_demo::SEntry> TakeEntries() { return std::move(m_vEntries); }
+	bool Parsed() const { return m_Cache.m_Parsed; }
+	bool HasSha256() const { return m_Cache.m_HasSha256; }
+	SHA256_DIGEST Sha256() const { return m_Cache.m_Sha256; }
+	int64_t RemoteLastModified() const { return m_Cache.m_RemoteLastModified; }
+	bool HasRemoteLastModified() const { return m_Cache.m_HasRemoteLastModified; }
+	std::vector<qmclient::rank_demo::SEntry> TakeEntries() { return std::move(m_Cache.m_vEntries); }
 };
 
 // 下载文件的解压/时间线校验可能读几十 MB 并同步扫描 demo；放到后台任务，
@@ -318,16 +243,11 @@ namespace
 	// 记录远端 Last-Modified 与正文 sha256；写入失败只影响下次校验收敛，缓存正文仍可复用。
 	bool WriteManifestMeta(IStorage &Storage, int64_t LastModified, const SHA256_DIGEST &Sha256)
 	{
-		char aHash[SHA256_MAXSTRSIZE];
-		sha256_str(Sha256, aHash, sizeof(aHash));
 		char aLine[160];
-		const int Length = str_format(aLine, sizeof(aLine), "%s %lld %s\n",
-			MANIFEST_META_PREFIX, static_cast<long long>(LastModified), aHash);
-		if(Length <= 0 || static_cast<size_t>(Length) >= sizeof(aLine))
+		if(!qmclient::rank_demo::FormatManifestMeta(LastModified, Sha256, aLine, sizeof(aLine)))
 			return false;
-		return WriteRankCache(Storage, qm_storage::WATCHABLE_MANIFEST_META_FILE, [&](IOHANDLE Output) {
-			return io_write(Output, aLine, Length) == Length;
-		}, [](const char *) { return true; });
+		const size_t Length = str_length(aLine);
+		return WriteRankCache(Storage, qm_storage::WATCHABLE_MANIFEST_META_FILE, [&](IOHANDLE Output) { return io_write(Output, aLine, Length) == Length; }, [](const char *) { return true; });
 	}
 
 } // namespace

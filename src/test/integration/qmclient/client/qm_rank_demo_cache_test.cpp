@@ -128,73 +128,96 @@ TEST_F(CQmRankDemoCache, MatchesFileNameCaseInsensitively)
 
 namespace
 {
-	class CQmRankDemoGzip : public ::testing::Test
+	class CQmRankManifestCache : public ::testing::Test
 	{
 	protected:
-		const std::string m_Demo = std::string(150000, 'a') + "end";
-		std::string m_Gzip;
-		std::string m_Output;
+		CTestInfo m_Info;
+		std::unique_ptr<IStorage> m_pStorage;
 
 		void SetUp() override
 		{
-			z_stream Stream{};
-			ASSERT_EQ(deflateInit2(&Stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, MAX_WBITS + 16, 8, Z_DEFAULT_STRATEGY), Z_OK);
-			std::unique_ptr<z_stream, decltype(&deflateEnd)> pEnd(&Stream, deflateEnd);
-			std::string Input = m_Demo;
-			m_Gzip.resize(deflateBound(&Stream, static_cast<uLong>(Input.size())));
-			Stream.next_in = reinterpret_cast<Bytef *>(Input.data());
-			Stream.avail_in = static_cast<uInt>(Input.size());
-			Stream.next_out = reinterpret_cast<Bytef *>(m_Gzip.data());
-			Stream.avail_out = static_cast<uInt>(m_Gzip.size());
-			ASSERT_EQ(deflate(&Stream, Z_FINISH), Z_STREAM_END);
-			m_Gzip.resize(Stream.total_out);
+			m_pStorage = m_Info.CreateTestStorage();
+			ASSERT_NE(m_pStorage, nullptr);
+			ASSERT_TRUE(m_pStorage->CreateFolder("rankcache", IStorage::TYPE_SAVE));
 		}
 
-		bool Unpack(size_t Limit, bool CancelAfterWrite = false)
+		std::string CompletePath(const char *pName) const
 		{
-			size_t Offset = 0;
-			const auto Read = [&](unsigned char *pData, unsigned Size) {
-				const size_t Bytes = std::min<size_t>({Size, 17, m_Gzip.size() - Offset});
-				mem_copy(pData, m_Gzip.data() + Offset, Bytes);
-				Offset += Bytes;
-				return static_cast<unsigned>(Bytes);
-			};
-			const auto Write = [&](const unsigned char *pData, unsigned Size) {
-				m_Output.append(reinterpret_cast<const char *>(pData), Size);
-				return true;
-			};
-			return rank_ghost_fetch::UnpackDemo(Read, Write, [&] { return CancelAfterWrite && !m_Output.empty(); }, Limit);
+			char aPath[IO_MAX_PATH_LENGTH];
+			m_pStorage->GetCompletePath(IStorage::TYPE_SAVE, pName, aPath, sizeof(aPath));
+			return aPath;
+		}
+
+		void WriteText(const char *pName, const std::string &Content) const
+		{
+			IOHANDLE File = m_pStorage->OpenFile(pName, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+			ASSERT_NE(File, nullptr);
+			ASSERT_EQ(io_write(File, Content.data(), Content.size()), Content.size());
+			ASSERT_EQ(io_close(File), 0);
 		}
 	};
+
+	constexpr const char *MANIFEST_PATH = "rankcache/watchable.jsonl";
+	constexpr const char *META_PATH = "rankcache/watchable.meta";
+	constexpr int64_t REMOTE_LAST_MODIFIED = 1798446000;
+} // namespace
+
+TEST_F(CQmRankManifestCache, LoadsEntriesAndTrustedMetadata)
+{
+	const std::string Manifest = R"({"status":"ok","map":"Map","rank":1,"ts":1700,"demo":"demo.demo.gz"})"
+				     "\n";
+	WriteText(MANIFEST_PATH, Manifest);
+	const SHA256_DIGEST Sha = sha256(Manifest.data(), Manifest.size());
+	char aMeta[160];
+	ASSERT_TRUE(qmclient::rank_demo::FormatManifestMeta(REMOTE_LAST_MODIFIED, Sha, aMeta, sizeof(aMeta)));
+	WriteText(META_PATH, aMeta);
+
+	qmclient::rank_demo::SManifestCacheData Cache;
+	ASSERT_TRUE(qmclient::rank_demo::LoadManifestCache(
+		CompletePath(MANIFEST_PATH).c_str(), CompletePath(META_PATH).c_str(), Cache));
+	ASSERT_TRUE(Cache.m_Parsed);
+	ASSERT_EQ(Cache.m_vEntries.size(), 1U);
+	EXPECT_EQ(Cache.m_vEntries[0].m_Demo, "demo.demo.gz");
+	EXPECT_TRUE(Cache.m_HasSha256);
+	EXPECT_TRUE(Cache.m_Sha256 == Sha);
+	EXPECT_TRUE(Cache.m_HasRemoteLastModified);
+	EXPECT_EQ(Cache.m_RemoteLastModified, REMOTE_LAST_MODIFIED);
 }
 
-TEST_F(CQmRankDemoGzip, ReassemblesShortReadsAtExactSizeLimit)
+TEST_F(CQmRankManifestCache, IgnoresMetadataWhoseShaDoesNotMatchCachedBody)
 {
-	ASSERT_TRUE(Unpack(m_Demo.size()));
-	EXPECT_EQ(m_Output, m_Demo);
+	const std::string Manifest = R"({"status":"ok","map":"Map","rank":1,"ts":1700,"demo":"demo.demo.gz"})"
+				     "\n";
+	WriteText(MANIFEST_PATH, Manifest);
+	const std::string OtherBody = Manifest + " ";
+	const SHA256_DIGEST OtherSha = sha256(OtherBody.data(), OtherBody.size());
+	char aMeta[160];
+	ASSERT_TRUE(qmclient::rank_demo::FormatManifestMeta(REMOTE_LAST_MODIFIED, OtherSha, aMeta, sizeof(aMeta)));
+	WriteText(META_PATH, aMeta);
+
+	qmclient::rank_demo::SManifestCacheData Cache;
+	ASSERT_TRUE(qmclient::rank_demo::LoadManifestCache(
+		CompletePath(MANIFEST_PATH).c_str(), CompletePath(META_PATH).c_str(), Cache));
+	ASSERT_TRUE(Cache.m_Parsed);
+	EXPECT_EQ(Cache.m_vEntries.size(), 1U);
+	EXPECT_FALSE(Cache.m_HasRemoteLastModified);
+	EXPECT_EQ(Cache.m_RemoteLastModified, 0);
 }
 
-TEST_F(CQmRankDemoGzip, NeverWritesBeyondLimit)
+TEST_F(CQmRankManifestCache, RejectsCorruptCachedBodyAndMalformedMetadata)
 {
-	EXPECT_FALSE(Unpack(m_Demo.size() - 1));
-	EXPECT_LT(m_Output.size(), m_Demo.size());
-}
+	WriteText(MANIFEST_PATH, "not json\n");
+	WriteText(META_PATH, "QMWM1 -1 deadbeef\n");
+	qmclient::rank_demo::SManifestCacheData Cache;
+	EXPECT_FALSE(qmclient::rank_demo::LoadManifestCache(
+		CompletePath(MANIFEST_PATH).c_str(), CompletePath(META_PATH).c_str(), Cache));
+	EXPECT_FALSE(Cache.m_Parsed);
 
-TEST_F(CQmRankDemoGzip, RejectsMissingTrailer)
-{
-	m_Gzip.pop_back();
-	EXPECT_FALSE(Unpack(m_Demo.size()));
-}
-
-TEST_F(CQmRankDemoGzip, RejectsTrailingBytes)
-{
-	m_Gzip.push_back('x');
-	EXPECT_FALSE(Unpack(m_Demo.size()));
-}
-
-TEST_F(CQmRankDemoGzip, CancellationStopsBeforeNextWrite)
-{
-	EXPECT_FALSE(Unpack(m_Demo.size(), true));
-	EXPECT_FALSE(m_Output.empty());
-	EXPECT_LT(m_Output.size(), m_Demo.size());
+	int64_t ParsedLastModified = 0;
+	SHA256_DIGEST Sha{};
+	const char aMalformedMeta[] = "QMWM1 -1 0000000000000000000000000000000000000000000000000000000000000000\n";
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifestMeta(
+		reinterpret_cast<const unsigned char *>(aMalformedMeta), sizeof(aMalformedMeta) - 1, ParsedLastModified, Sha));
+	EXPECT_FALSE(qmclient::rank_demo::LoadManifestCache(
+		CompletePath("rankcache/missing.jsonl").c_str(), CompletePath(META_PATH).c_str(), Cache));
 }
