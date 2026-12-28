@@ -29,25 +29,6 @@
 static constexpr size_t MAX_HITBOX_MAP_TILES = 4096 * 4096;
 static constexpr float STROKE_FEATHER_PIXELS = 1.25f;
 
-template<int MaxEdges, typename TEmitEdges>
-static void DrawHitboxStroke(IGraphics &Graphics, ColorRGBA Color, float Feather, const TEmitEdges &EmitEdges)
-{
-	IGraphics::CFreeformItem aQuads[MaxEdges * 2];
-	int NumQuads = 0;
-	EmitEdges([&](vec2 From, vec2 To, vec2 FromNormal, vec2 ToNormal) {
-		const vec2 FromOffset = FromNormal * Feather;
-		const vec2 ToOffset = ToNormal * Feather;
-		// 判定轮廓是线条中心，向两侧逐渐淡出。
-		aQuads[NumQuads++] = IGraphics::CFreeformItem(From, To, From + FromOffset, To + ToOffset);
-		aQuads[NumQuads++] = IGraphics::CFreeformItem(To, From, To - ToOffset, From - FromOffset);
-	});
-	if(NumQuads == 0)
-		return;
-	const ColorRGBA Transparent = Color.WithAlpha(0.0f);
-	Graphics.SetColor4(Color, Color, Transparent, Transparent);
-	Graphics.QuadsDrawFreeform(aQuads, NumQuads);
-}
-
 static ECollisionHitboxType HitboxTileType(int Tile)
 {
 	switch(Tile)
@@ -115,7 +96,7 @@ void CCollisionHitbox::DrawLine(vec2 From, vec2 To, ColorRGBA Color)
 	if(Length <= 0.0f || !std::isfinite(Length))
 		return;
 	const vec2 Normal = vec2(-Delta.y, Delta.x) / Length;
-	DrawHitboxStroke<1>(*Graphics(), Color, m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, [&](const auto &EmitEdge) {
 		EmitEdge(From, To, Normal, Normal);
 	});
 }
@@ -128,7 +109,7 @@ void CCollisionHitbox::DrawCross(vec2 Position, float Size, ColorRGBA Color)
 	const vec2 Horizontal(Size, 0.0f);
 	const vec2 Vertical(0.0f, Size);
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Size * 0.5f);
-	DrawHitboxStroke<2>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		EmitEdge(Position - Horizontal, Position + Horizontal, vec2(0.0f, 1.0f), vec2(0.0f, 1.0f));
 		EmitEdge(Position - Vertical, Position + Vertical, vec2(-1.0f, 0.0f), vec2(-1.0f, 0.0f));
 	});
@@ -142,7 +123,7 @@ void CCollisionHitbox::DrawCircleOutline(vec2 Center, float Radius, ColorRGBA Co
 	const int Segments = QmHitboxCircleSegments(Radius / m_WorldUnitsPerPixel);
 	const vec2 *pDirections = m_CircleDirections.Get(Segments);
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
-	DrawHitboxStroke<CQmHitboxCircleDirections::MAX_SEGMENTS>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		vec2 From = Center + pDirections[0] * Radius;
 		for(int Segment = 0; Segment < Segments; ++Segment)
 		{
@@ -161,7 +142,7 @@ void CCollisionHitbox::DrawBoxOutline(vec2 Center, float Radius, ColorRGBA Color
 
 	const vec2 aCorners[] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
-	DrawHitboxStroke<4>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		for(int Index = 0; Index < 4; ++Index)
 		{
 			const vec2 From = aCorners[Index];
@@ -178,7 +159,7 @@ void CCollisionHitbox::DrawCapsuleOutline(vec2 From, vec2 To, float Radius, Colo
 
 	const int ArcSegments = (QmHitboxCircleSegments(Radius / m_WorldUnitsPerPixel) + 1) / 2;
 	const float Feather = std::min(m_WorldUnitsPerPixel * STROKE_FEATHER_PIXELS, Radius * 0.5f);
-	DrawHitboxStroke<COLLISION_HITBOX_CAPSULE_MAX_LINES>(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
+	m_Strokes.Add(*Graphics(), Color, Feather, [&](const auto &EmitEdge) {
 		BuildHitboxCapsuleEdges(From, To, Radius, ArcSegments, EmitEdge);
 	});
 }
@@ -427,6 +408,7 @@ void CCollisionHitbox::RenderTeeHitboxes(const CQmHitboxView &View)
 		}
 	}
 
+	m_Strokes.Flush(*Graphics());
 	Graphics()->QuadsEnd();
 }
 
@@ -458,6 +440,7 @@ void CCollisionHitbox::RenderPickupHitboxes(const CQmHitboxView &View)
 		DrawBoxOutline(Data.m_Pos, PickupRadius, ShieldColor);
 	}
 
+	m_Strokes.Flush(*Graphics());
 	Graphics()->QuadsEnd();
 }
 
@@ -622,6 +605,7 @@ void CCollisionHitbox::RenderWeaponHitboxes(const CQmHitboxView &View)
 	}
 	if(!View.m_Hooks.empty())
 		RenderHookHitboxes(View);
+	m_Strokes.Flush(*Graphics());
 	Graphics()->QuadsEnd();
 }
 

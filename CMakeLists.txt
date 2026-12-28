@@ -4435,6 +4435,7 @@ if(CLIENT)
     components/qmclient/sponsor_chat_style.h
     components/qmclient/qmclient_utils.h
     components/qmclient/bounded_file_reader.h
+    components/qmclient/solid_quad_batch.h
     components/qmclient/solo_split_state.h
     components/qmclient/rank_view_timeline.h
     components/qmclient/rank_ghost.cpp

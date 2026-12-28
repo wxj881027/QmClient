@@ -295,7 +295,7 @@ TEST_F(WeaponTrajectoryPreparation, GeometryAllocationFailuresClearPrefixesAndAl
 				return false;
 			Scratch.m_vPoints.push_back(End);
 			Scratch.m_vLineSegments.emplace_back(vec2(200, 200), End);
-			return Scratch.PrepareQuads(2);
+			return Scratch.PrepareQuads(2, ColorRGBA(1.f, 1.f, 1.f, 1.f));
 		};
 		bool Prepared, Triggered;
 		{

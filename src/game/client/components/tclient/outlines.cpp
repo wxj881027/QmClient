@@ -6,6 +6,7 @@
 #include <engine/shared/config.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/qmclient/solid_quad_batch.h>
 #include <game/client/components/tclient/qm_outline_viewport.h>
 #include <game/client/gameclient.h>
 #include <game/client/render.h>
@@ -336,6 +337,7 @@ void COutlines::OnRender()
 	}
 
 	const auto Draw = [&](bool Cache) {
+		CQmSolidQuadBatch<> Batch;
 		int Quads = 0;
 		const auto Append = [&](const auto *pItems, int Count) {
 			if(Quads >= 0)
@@ -406,25 +408,35 @@ void COutlines::OnRender()
 						const float Right = Rect.m_X + Rect.m_Width;
 						const float Bottom = Rect.m_Y + Rect.m_Height;
 						qm_outline::VisitGradientQuad(Brush, {vec2(Rect.m_X, Rect.m_Y), vec2(Right, Rect.m_Y), vec2(Right, Bottom), vec2(Rect.m_X, Bottom)}, OutlineColor.a, OutlineColor.a, [&](const auto &aVertices, const auto &Item) {
-							Graphics()->SetColorVertex(aVertices, std::size(aVertices));
 							if(Cache)
+							{
+								Graphics()->SetColorVertex(aVertices, std::size(aVertices));
 								Append(&Item, 1);
+							}
 							else
-								Graphics()->QuadsDrawFreeform(&Item, 1);
+								Batch.AddFreeform(*Graphics(), Item, aVertices);
 						});
 					}
 				}
 				else
 				{
-					Graphics()->SetColor(OutlineColor);
 					if(Cache)
+					{
+						Graphics()->SetColor(OutlineColor);
 						Append(aQuads, NumQuads);
+					}
 					else
-						Graphics()->QuadsDrawTL(aQuads, NumQuads);
+					{
+						const auto Packed = IGraphics::NormalizeColor(OutlineColor);
+						for(int i = 0; i < NumQuads; ++i)
+							Batch.AddRect(*Graphics(), aQuads[i], Packed);
+					}
 				}
 			});
 		}
 
+		if(!Cache)
+			Batch.Flush(*Graphics());
 		return Quads;
 	};
 

@@ -4,15 +4,91 @@
 #include <game/gamecore.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 
 #include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+namespace
+{
+	class CHitboxStrokeGraphics : public CIconBenchmarkGraphics
+	{
+	public:
+		std::vector<TSolidQuad> m_vQuads;
+		std::vector<size_t> m_vBatchSizes;
+		std::array<GL_SColor, 4> m_aFinalColors{};
+
+		void QuadsDrawSolid(std::span<const TSolidQuad> Quads) override
+		{
+			m_vBatchSizes.push_back(Quads.size());
+			m_vQuads.insert(m_vQuads.end(), Quads.begin(), Quads.end());
+		}
+
+		void SetColor4(ColorRGBA TopLeft, ColorRGBA TopRight, ColorRGBA BottomLeft, ColorRGBA BottomRight) override
+		{
+			m_aFinalColors = {NormalizeColor(TopLeft), NormalizeColor(TopRight), NormalizeColor(BottomRight), NormalizeColor(BottomLeft)};
+		}
+	};
+}
+
+TEST(CollisionHitboxStrokes, DistinctNormalsKeepFeatherOnBothSidesWithOriginalCorners)
+{
+	CHitboxStrokeGraphics Graphics;
+	CQmHitboxStrokes Strokes;
+	const ColorRGBA Color(0.9f, 0.4f, 0.2f, 0.37f);
+	Strokes.Add(Graphics, Color, 1.25f, [](const auto &Emit) {
+		Emit(vec2(3.5f, 5.5f), vec2(-6.5f, 8.f), vec2(1.f, 0.f), vec2(0.f, 1.f));
+	});
+	EXPECT_TRUE(Graphics.m_vQuads.empty());
+	Strokes.Flush(Graphics);
+	ASSERT_EQ(Graphics.m_vQuads.size(), 2u);
+	const vec2 aaExpected[2][4] = {
+		{{3.5f, 5.5f}, {-6.5f, 8.f}, {-6.5f, 9.25f}, {4.75f, 5.5f}},
+		{{-6.5f, 8.f}, {3.5f, 5.5f}, {2.25f, 5.5f}, {-6.5f, 6.75f}}};
+	for(int i = 0; i < 2; ++i)
+	{
+		for(int j = 0; j < 4; ++j)
+		{
+			const auto Expected = IGraphics::NormalizeColor(j < 2 ? Color : Color.WithAlpha(0.f));
+			EXPECT_EQ(Graphics.m_vQuads[i][j].m_Pos, aaExpected[i][j]);
+			EXPECT_EQ(Graphics.m_vQuads[i][j].m_Color, Expected);
+			EXPECT_EQ(Graphics.m_aFinalColors[j], Expected);
+		}
+	}
+}
+
+TEST(CollisionHitboxStrokes, BatchesAcrossColorsWithoutSplittingEdgesOrReplayingAnEmptyView)
+{
+	CHitboxStrokeGraphics Graphics;
+	CQmHitboxStrokes Strokes;
+	constexpr int Edges = CQmHitboxCircleDirections::MAX_SEGMENTS;
+	const ColorRGBA Red(1.f, 0.f, 0.f, 0.7f);
+	const ColorRGBA Blue(0.f, 0.f, 1.f, 0.8f);
+	Strokes.Add(Graphics, Red, 1.f, [](const auto &Emit) {
+		for(int i = 0; i < Edges - 1; ++i)
+			Emit(vec2(i, 0), vec2(i, 1), vec2(1, 0), vec2(1, 0));
+	});
+	Strokes.Add(Graphics, Blue, 1.f, [](const auto &Emit) {
+		BuildHitboxCapsuleEdges(vec2(0, 0), vec2(8, 0), 4.f, 2, Emit);
+	});
+	Strokes.Flush(Graphics);
+	Strokes.Add(Graphics, Red, 1.f, [](const auto &) {});
+	Strokes.Flush(Graphics);
+	ASSERT_EQ(Graphics.m_vBatchSizes.size(), 2u);
+	EXPECT_EQ(Graphics.m_vBatchSizes.front(), Edges * 2u);
+	EXPECT_EQ(Graphics.m_vBatchSizes.back(), 10u);
+	ASSERT_EQ(Graphics.m_vQuads.size(), (Edges + 5) * 2u);
+	EXPECT_EQ(Graphics.m_vQuads[2 * Edges - 3][0].m_Color, IGraphics::NormalizeColor(Red));
+	EXPECT_EQ(Graphics.m_vQuads[2 * Edges - 2][0].m_Color, IGraphics::NormalizeColor(Blue));
+	EXPECT_EQ(Graphics.m_vQuads.back()[0].m_Color, IGraphics::NormalizeColor(Blue));
+}
 
 TEST(CollisionHitboxView, KeepsOffscreenHooksAndOnlyExpandsHammerRange)
 {

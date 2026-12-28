@@ -3,6 +3,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_COLLISION_HITBOX_H
 
 #include "collision_hitbox_logic.h"
+#include "solid_quad_batch.h"
 
 #include <base/color.h>
 
@@ -106,6 +107,30 @@ public:
 	}
 };
 
+// 每条边按原来的次序向两侧淡出。一块容纳一条最高分段数的圆形轮廓。
+class CQmHitboxStrokes
+{
+	CQmSolidQuadBatch<2 * CQmHitboxCircleDirections::MAX_SEGMENTS> m_Batch;
+
+public:
+	void Flush(IGraphics &Graphics) { m_Batch.Flush(Graphics); }
+
+	template<typename TEmitEdges>
+	void Add(IGraphics &Graphics, ColorRGBA Color, float Feather, const TEmitEdges &EmitEdges)
+	{
+		const GL_SColor Center = IGraphics::NormalizeColor(Color);
+		GL_SColor Fade = Center;
+		Fade.a = 0;
+		EmitEdges([&](vec2 From, vec2 To, vec2 FromNormal, vec2 ToNormal) {
+			const vec2 FromOffset = FromNormal * Feather;
+			const vec2 ToOffset = ToNormal * Feather;
+			// 自由四边形的第 3、4 角在前端交换，紧凑顶点直接按周界写出。
+			m_Batch.Add(Graphics, {{{From, Center}, {To, Center}, {To + ToOffset, Fade}, {From + FromOffset, Fade}}});
+			m_Batch.Add(Graphics, {{{To, Center}, {From, Center}, {From - FromOffset, Fade}, {To - ToOffset, Fade}}});
+		});
+	}
+};
+
 class CCollisionHitbox : public CComponent
 {
 private:
@@ -116,6 +141,7 @@ private:
 
 	// 单位圆方向按分段数预计算并复用，避免每次绘制重复三角运算。
 	CQmHitboxCircleDirections m_CircleDirections;
+	CQmHitboxStrokes m_Strokes;
 	float m_WorldUnitsPerPixel = 0.0f;
 
 	float HitboxAlpha() const;

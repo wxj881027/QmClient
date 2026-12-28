@@ -1,6 +1,13 @@
+#include <game/client/components/qmclient/solid_quad_batch.h>
 #include <game/map/qm_outline_gradient.h>
+#include <game/map/qm_outline_gradient_render.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
+
+#include <array>
+#include <span>
+#include <vector>
 
 TEST(QmOutlineRegions, RegionBoundsIncludeConnectedTilesInOtherRows)
 {
@@ -67,4 +74,64 @@ TEST(QmOutlineGradient, CyanToOrangeKeepsAChromaticMiddle)
 	const auto Middle = qm_picker_color::FromRgba(Gradient.Sample(0.5f));
 	EXPECT_GT(Middle.m_C, 0.1f);
 	EXPECT_GT(Middle.m_L, 0.7f);
+}
+
+namespace
+{
+	class COutlineBatchGraphics : public CIconBenchmarkGraphics
+	{
+	public:
+		std::vector<TSolidQuad> m_vQuads;
+		std::array<GL_SColor, 4> m_aLastColors{};
+
+		void QuadsDrawSolid(std::span<const TSolidQuad> Quads) override
+		{
+			m_vQuads.insert(m_vQuads.end(), Quads.begin(), Quads.end());
+		}
+		void SetColor4(ColorRGBA A, ColorRGBA B, ColorRGBA C, ColorRGBA D) override
+		{
+			m_aLastColors = {NormalizeColor(A), NormalizeColor(B), NormalizeColor(D), NormalizeColor(C)};
+		}
+	};
+}
+
+TEST(QmOutlineGradient, ImmediateOutlinesKeepRectangleAndSplitGradientInOrder)
+{
+	COutlineBatchGraphics Graphics;
+	CQmSolidQuadBatch<3> Batch;
+	const auto Color = IGraphics::NormalizeColor(ColorRGBA(1.f, 0.1f, 0.4f, 0.7f));
+	Batch.AddRect(Graphics, IGraphics::CQuadItem(4.5f, -7.f, 12.f, 3.f), Color);
+
+	qm_outline::CGradient Gradient;
+	Gradient.Update({0x00ff80, 0x80ff80}, 2);
+	const qm_outline::SBrush Brush{&Gradient, 0.f, 16.f};
+	qm_outline::VisitGradientQuad(Brush, {vec2(0, 0), vec2(16, 0), vec2(16, 4), vec2(0, 4)}, 0.36f, 0.82f, [&](const auto &aVertices, const auto &Item) {
+		Batch.AddFreeform(Graphics, Item, aVertices);
+	});
+	Batch.Flush(Graphics);
+	ASSERT_EQ(Graphics.m_vQuads.size(), static_cast<size_t>(Gradient.Steps()) + 1);
+	const auto &Rect = Graphics.m_vQuads[0];
+	EXPECT_EQ(Rect[0].m_Pos, vec2(4.5f, -7.f));
+	EXPECT_EQ(Rect[1].m_Pos, vec2(16.5f, -7.f));
+	EXPECT_EQ(Rect[2].m_Pos, vec2(16.5f, -4.f));
+	EXPECT_EQ(Rect[3].m_Pos, vec2(4.5f, -4.f));
+	for(const auto &Vertex : Rect)
+		EXPECT_EQ(Vertex.m_Color, Color);
+
+	const float Step = 16.f / Gradient.Steps();
+	for(size_t i = 1; i < Graphics.m_vQuads.size(); ++i)
+	{
+		for(const auto &Vertex : Graphics.m_vQuads[i])
+		{
+			const vec2 P = Vertex.m_Pos;
+			EXPECT_TRUE(P.x == (i - 1) * Step || P.x == i * Step);
+			EXPECT_TRUE(P.y == 0.f || P.y == 4.f);
+			EXPECT_EQ(Vertex.m_Color, IGraphics::NormalizeColor(Brush.At(P.x, P.y == 0.f ? 0.36f : 0.82f)));
+		}
+	}
+	const auto &Last = Graphics.m_vQuads.back();
+	EXPECT_EQ(Graphics.m_aLastColors[0], Last[0].m_Color);
+	EXPECT_EQ(Graphics.m_aLastColors[1], Last[1].m_Color);
+	EXPECT_EQ(Graphics.m_aLastColors[2], Last[3].m_Color);
+	EXPECT_EQ(Graphics.m_aLastColors[3], Last[2].m_Color);
 }

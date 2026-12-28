@@ -1,5 +1,7 @@
 #include "qm_laser_render.h"
 
+#include "solid_quad_batch.h"
+
 #include <base/math.h>
 
 #include <engine/graphics.h>
@@ -536,15 +538,19 @@ namespace qm_laser
 			Graphics.BlendAdditive();
 		Graphics.TextureClear();
 		Graphics.QuadsBegin();
-		const SQuadSink Sink{&Graphics, [](void *pContext, const SQuad &Quad) {
-					     auto &Renderer = *static_cast<IGraphics *>(pContext);
-					     const auto Alpha = [&Quad](size_t Index) { return Quad.m_Color.WithMultipliedAlpha(Quad.m_aAlphaFactors[Index]); };
-					     // 自由四边形按 0、1、3、2 取顶点，SetColor4 按左下、右下接收底边颜色。
-					     Renderer.SetColor4(Alpha(0), Alpha(1), Alpha(3), Alpha(2));
-					     const IGraphics::CFreeformItem Item(Quad.m_aPositions[0], Quad.m_aPositions[1], Quad.m_aPositions[2], Quad.m_aPositions[3]);
-					     Renderer.QuadsDrawFreeform(&Item, 1);
-				     }};
-		BuildLaserPass(Laser, Pass, Sink);
+		CQmSolidQuadBatch<> Batch;
+		auto Emit = [&](const SQuad &Quad) {
+			const auto Vertex = [&](size_t Index) -> GL_SSolidVertex {
+				const auto Color = Quad.m_Color.WithMultipliedAlpha(Quad.m_aAlphaFactors[Index]);
+				return {Quad.m_aPositions[Index], IGraphics::NormalizeColor(Color)};
+			};
+			// 自由四边形按 0、1、3、2 走周界，渐变系数跟随各自的顶点。
+			Batch.Add(Graphics, {Vertex(0), Vertex(1), Vertex(3), Vertex(2)});
+		};
+		BuildLaserPass(Laser, Pass, {&Emit, [](void *pContext, const SQuad &Quad) {
+			(*static_cast<decltype(Emit) *>(pContext))(Quad);
+		}});
+		Batch.Flush(Graphics);
 		Graphics.QuadsEnd();
 	}
 }

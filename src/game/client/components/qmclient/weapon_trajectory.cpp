@@ -378,7 +378,7 @@ void CQmWeaponTrajectory::Render(
 			return false;
 
 		if(g_Config.m_QmWeaponTrajectoryWidth > 1)
-			return m_Scratch.PrepareQuads(TrajectoryHalfWidth);
+			return m_Scratch.PrepareQuads(TrajectoryHalfWidth, TrajectoryColor);
 		return true;
 	});
 	if(!Prepared)
@@ -387,24 +387,9 @@ void CQmWeaponTrajectory::Render(
 	if(!QmWeaponTrajectoryUsesLineStyle(Weapon))
 	{
 		const ColorRGBA BaseColor = HasValidHit ? QmInvertWeaponTrajectoryColor(TrajectoryColor) : TrajectoryColor;
-		const float StartSize = 2.5f + TrajectoryHalfWidth * 1.5f;
 		Graphics()->TextureClear();
 		Graphics()->QuadsBegin();
-		for(size_t i = 0; i < vPoints.size(); ++i)
-		{
-			const float T = vPoints.size() > 1 ? (float)i / (float)(vPoints.size() - 1) : 0.0f;
-			const float Fade = 1.0f - T;
-			if(Fade <= 0.0f)
-				continue;
-			float Size = StartSize * Fade;
-			if(Size < TrajectoryHalfWidth)
-				Size = TrajectoryHalfWidth;
-
-			ColorRGBA Color = BaseColor;
-			Color.a = TrajectoryAlpha * Fade;
-			Graphics()->SetColor(Color);
-			Graphics()->DrawCircle(vPoints[i].x, vPoints[i].y, Size, 12);
-		}
+		QmDrawWeaponTrajectoryDots(*Graphics(), vPoints, BaseColor, TrajectoryAlpha, TrajectoryHalfWidth);
 		Graphics()->QuadsEnd();
 
 		const IGraphics::CTextureHandle &GrenadeCursor = GameClient()->m_GameSkin.m_SpriteWeaponGrenadeCursor;
@@ -436,7 +421,7 @@ void CQmWeaponTrajectory::Render(
 	{
 		Graphics()->QuadsBegin();
 		Graphics()->SetColor(TrajectoryColor);
-		Graphics()->QuadsDrawFreeform(vLineQuadSegments.data(), vLineQuadSegments.size());
+		Graphics()->QuadsDrawSolid(vLineQuadSegments);
 		Graphics()->QuadsEnd();
 	}
 	else
