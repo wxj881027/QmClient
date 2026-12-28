@@ -15,6 +15,12 @@ bool ConvertToRgbaAlloc(uint8_t *&pDest, const CImageInfo &SourceImage);
 // Replaces existing image data with RGBA data (unless already RGBA)
 bool ConvertToRgba(CImageInfo &Image);
 
+// 与原逐像素转换保持相同浮点运算顺序和截断位置，皮肤统计也使用此值。
+inline uint8_t ImageGrayscaleValue(const uint8_t *pRgb)
+{
+	return static_cast<uint8_t>(0.2126f * pRgb[0] + 0.7152f * pRgb[1] + 0.0722f * pRgb[2]);
+}
+
 // Changes the image data (not the format)
 void ConvertToGrayscale(const CImageInfo &Image);
 void ConvertToGrayscaleRect(const CImageInfo &Image, size_t StartX, size_t StartY, size_t Width, size_t Height);

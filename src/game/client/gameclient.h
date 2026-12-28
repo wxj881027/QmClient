@@ -360,6 +360,7 @@ public:
 	CQmClient m_QmClient;
 	CQmFinishSummary m_FinishSummary;
 	CQmMapCovers m_MapCovers;
+	CQmServerModes m_QmServerModes;
 	CQmAxiomAutoLogin m_QmAxiomAutoLogin;
 	CQmAxiomScores m_QmAxiomScores;
 	CQmDdnetPlayerSearch m_QmDdnetPlayerSearch;
@@ -1190,20 +1191,20 @@ public:
 	// 主号和分身各自连接收到的队伍状态；UI 与通用锁队按连接读取，避免共享表被当前视角覆盖。
 	CTeamsCore m_aConnectionTeams[NUM_DUMMIES];
 
-	// 每轮 CPlayers::OnRender 重置候选缓存，第一次 IntersectCharacter 按当前视角
-	// 采集目标。后续所有玩家和模拟线段共享这份紧凑数组，避免反复遍历 m_aClients。
+	// 普通世界按场景的队伍版本发布资格，主视图和分身小窗共享本帧的位置。
+	// 练习分支有独立的坐标、solo 和超级状态，按当帧参与者重新采集。
 	struct SHookCollTarget
 	{
 		vec2 m_Pos;
-		bool m_Valid;
 		bool m_Super;
 		bool m_Solo;
 		bool m_HookHitDisabled;
 	};
 	SHookCollTarget m_aHookCollTargets[MAX_CLIENTS] = {};
+	CClientScene::CIds m_HookCollTargetIds;
 	CQmHookCollCandidates m_HookCollCandidates;
 	CQmHookCollSpatialIndex m_HookCollSpatialIndex;
-	void UpdateHookCollTargets();
+	uint64_t UpdateHookCollTargets(uint64_t PreviousRevision);
 	vec2 HookCollTargetPosition(int ClientId, float Intra) const;
 	const CTuningParams &HookCollTuning(int ClientId) const;
 

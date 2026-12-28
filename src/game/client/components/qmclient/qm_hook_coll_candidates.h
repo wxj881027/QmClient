@@ -4,38 +4,49 @@
 #include <engine/shared/protocol.h>
 
 #include <array>
+#include <bitset>
+#include <cstdint>
 #include <vector>
 
-// 仅用于钩子提示线：同一轮绘制的逐 tick 模拟共享可命中玩家名单。
+// 钩子提示线的目标位置每帧首次求交时采集，按发射者区分的资格表随队伍和快照失效。
+// 分支世界和未发布的场景返回版本 0，下一帧仍重新核对全部资格。
 class CQmHookCollCandidates
 {
 	std::array<std::vector<int>, MAX_CLIENTS> m_aCandidates;
-	std::array<bool, MAX_CLIENTS> m_aReady = {};
+	std::bitset<MAX_CLIENTS> m_Ready;
+	uint64_t m_Revision = 0;
 	bool m_TargetsReady = false;
 
 public:
 	void Reset() { m_TargetsReady = false; }
 
-	template<typename P, typename F>
-	const std::vector<int> &Get(int OwnId, P &&PrepareTargets, F &&Eligible)
+	template<typename TIds, typename P, typename F>
+	const std::vector<int> &Get(int OwnId, const TIds &Ids, P &&PrepareTargets, F &&Eligible)
 	{
+		if(OwnId < 0 || OwnId >= MAX_CLIENTS)
+		{
+			static const std::vector<int> s_vEmpty;
+			return s_vEmpty;
+		}
 		if(!m_TargetsReady)
 		{
-			PrepareTargets();
-			m_aReady.fill(false);
+			const uint64_t Revision = PrepareTargets(m_Revision);
+			if(!Revision || Revision != m_Revision)
+				m_Ready.reset();
+			m_Revision = Revision;
 			m_TargetsReady = true;
 		}
 
 		auto &vCandidates = m_aCandidates[OwnId];
-		if(!m_aReady[OwnId])
+		if(!m_Ready[OwnId])
 		{
 			vCandidates.clear();
-			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+			for(const int Id : Ids)
 			{
 				if(Id != OwnId && Eligible(Id))
 					vCandidates.push_back(Id);
 			}
-			m_aReady[OwnId] = true;
+			m_Ready.set(OwnId);
 		}
 		return vCandidates;
 	}

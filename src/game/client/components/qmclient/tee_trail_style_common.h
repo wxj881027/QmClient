@@ -84,13 +84,6 @@ namespace qm_tee_trail
 			Output.Add(A, B, C, D, Ca, Cb, Cc, Cd, Additive);
 		}
 
-		inline void BandSegment(const CQuadOutput &Output, const SQmTrailBandSection &A, const SQmTrailBandSection &B, bool Additive)
-		{
-			for(int Strip = 0; Strip < 3; ++Strip)
-				Quad(Output, A.m_aPos[Strip], B.m_aPos[Strip], B.m_aPos[Strip + 1], A.m_aPos[Strip + 1],
-					A.m_aColor[Strip], B.m_aColor[Strip], B.m_aColor[Strip + 1], A.m_aColor[Strip + 1], Additive);
-		}
-
 		// 带宽截面三次细分：内部两边共用接缝，外侧两边做柔边。
 		inline void Band(const CQuadOutput &Output, SBandPoint *pBand, size_t Count, float Softness, float PixelSize, bool Additive)
 		{
@@ -107,7 +100,7 @@ namespace qm_tee_trail
 			for(size_t i = 1; i < Count; ++i)
 			{
 				const SQmTrailBandSection Current = Section(i);
-				BandSegment(Output, Previous, Current, Additive);
+				Output.BandSegment(Previous, Current, Additive);
 				Previous = Current;
 			}
 		}
@@ -120,7 +113,7 @@ namespace qm_tee_trail
 			const vec2 Normal = Unit(vec2(-Delta.y, Delta.x), vec2(0, 1));
 			const auto Start = QmPrepareTrailBandSection(A, StartWidth, StartWidth, Color, Normal, 0.08f, PixelSize);
 			const auto End = QmPrepareTrailBandSection(B, EndWidth, EndWidth, Color, Normal, 0.08f, PixelSize);
-			BandSegment(Output, Start, End, Additive);
+			Output.BandSegment(Start, End, Additive);
 		}
 
 		inline SStyleSample Interpolate(const SStyleSample &A, const SStyleSample &B, float T)

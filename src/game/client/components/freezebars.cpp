@@ -170,7 +170,7 @@ void CFreezeBars::OnRender()
 
 	// render everyone else's freeze bar, then our own
 	const auto &Live = GameClient()->Scene().LivePlayers();
-	const auto &Candidates = GameClient()->Scene().FreezeCandidates(GameClient()->m_FastPractice.Enabled());
+	const auto &Candidates = GameClient()->Scene().FreezeCandidates(GameClient()->m_FastPractice.ParticipantIds());
 	for(const int ClientId : Candidates)
 	{
 		if(ClientId == LocalClientId || !Live.Contains(ClientId))

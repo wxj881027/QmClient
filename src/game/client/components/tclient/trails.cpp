@@ -12,14 +12,13 @@
 #include <game/client/gameclient.h>
 
 #include <algorithm>
-#include <cmath>
 
 void CTrails::OnReset()
 {
 	m_Histories.Select({});
 	m_pPixelNoiseCache.reset();
 	m_Clock.Reset();
-	std::vector<qm_tee_trail::SQuad>().swap(m_vPlayerQuads);
+	std::vector<qm_tee_trail::SQuad>().swap(m_vSplitQuads);
 	m_Frame = material::CSolidMesh{};
 	std::vector<CTrailPart>().swap(m_vTrail);
 	m_LastDummy = m_LastStyle = m_LastLength = -1;
@@ -89,7 +88,19 @@ void CTrails::RenderTeeTrails()
 				(int(Ghosts.m_Swap) << 3) | (int(GameClient()->m_TClient.IsFastInputActive()) << 4);
 	const vec2 ClipMin(std::min(X0, X1) - PixelSize, std::min(Y0, Y1) - PixelSize);
 	const vec2 ClipMax(std::max(X0, X1) + PixelSize, std::max(Y0, Y1) + PixelSize);
+	qm_tee_trail::STrailPalette BasePalette;
+	BasePalette.m_Length = m_LastLength;
+	using EMode = qm_tee_trail::STrailPalette::EMode;
+	switch(g_Config.m_QmTeeTrailColorMode)
+	{
+	case COLORMODE_RAINBOW: BasePalette.m_Mode = EMode::RAINBOW; break;
+	case COLORMODE_SPEED: BasePalette.m_Mode = EMode::SPEED; break;
+	case COLORMODE_RANDOM: BasePalette.m_Mode = EMode::RANDOM; break;
+	case COLORMODE_TEE: break; // 按玩家取本帧皮肤颜色。
+	default: BasePalette.m_Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmTeeTrailColor)); break;
+	}
 	const auto Prepare = [&](material::CSolidMesh &Mesh) {
+		const qm_tee_trail::SVisibleMesh Target{Mesh, ClipMin, ClipMax};
 		for(int ClientId : m_Histories.Tracked())
 		{
 			auto &State = m_Histories.State(ClientId);
@@ -124,45 +135,23 @@ void CTrails::RenderTeeTrails()
 			float Alpha = g_Config.m_QmTeeTrailAlpha / 100.0f;
 			if(GameClient()->IsOtherTeam(ClientId))
 				Alpha *= g_Config.m_ClShowOthersAlpha / 100.0f;
-			if(Alpha <= 0 || !State.ExportVisible(m_vTrail, Min, Max))
+			if(Alpha <= 0)
 				continue;
-
-			switch(g_Config.m_QmTeeTrailColorMode)
-			{
-			case COLORMODE_RAINBOW:
-			{
-				const double Period = std::max(5, m_LastLength) * 2.0;
-				const double Phase = ClientId * 0.37;
-				for(auto &Part : m_vTrail)
-					Part.m_Col = color_cast<ColorRGBA>(ColorHSLA(float(std::fmod(Part.m_Time / Period + Phase, 1.0)), 1.0f, 0.5f)).WithAlpha(Alpha);
-				break;
-			}
-			case COLORMODE_SPEED:
-				for(auto &Part : m_vTrail)
-					Part.m_Col = color_cast<ColorRGBA>(ColorHSLA(0.66f * (1 - std::clamp(Part.m_Speed / 30.0f, 0.0f, 1.0f)), 1.0f, 0.55f)).WithAlpha(Alpha);
-				break;
-			case COLORMODE_RANDOM:
-				for(auto &Part : m_vTrail)
-				{
-					const unsigned Seed = unsigned(ClientId) * 0x45d9f3bu + unsigned(Part.m_Tick) * 0x119de1f3u;
-					Part.m_Col = color_cast<ColorRGBA>(ColorHSLA((Seed & 0xffff) / 65535.0f, 1.0f, 0.55f)).WithAlpha(Alpha);
-				}
-				break;
-			default:
+			auto Palette = BasePalette;
+			Palette.m_ClientId = ClientId;
+			if(g_Config.m_QmTeeTrailColorMode == COLORMODE_TEE)
 			{
 				const auto &Info = Data.m_RenderInfo;
-				const ColorRGBA Color = g_Config.m_QmTeeTrailColorMode == COLORMODE_TEE ?
-					(Info.m_CustomColoredSkin ? Info.m_ColorBody : Info.m_BloodColor) :
-					color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmTeeTrailColor));
-				for(auto &Part : m_vTrail)
-					Part.m_Col = Color.WithAlpha(Alpha);
-				break;
+				Palette.m_Color = Info.m_CustomColoredSkin ? Info.m_ColorBody : Info.m_BloodColor;
 			}
-			}
+			Palette.m_Color.a = Alpha;
+			if(!State.ExportVisible(m_vTrail, Min, Max, Palette))
+				continue;
+
 			if(Style == qm_tee_trail::STYLE_PIXEL && !m_pPixelNoiseCache)
 				m_pPixelNoiseCache = std::make_unique<qm_tee_trail::CPixelNoiseCache>();
-			qm_tee_trail::BuildEffect(m_vTrail, Style, g_Config.m_QmTeeTrailStyleColors != 0, Time, g_Config.m_QmTeeTrailWidth, ClientId * 131 + 17, m_vPlayerQuads, PixelSize, g_Config.m_QmTeeTrailTaper != 0, g_Config.m_QmTeeTrailFade != 0, m_pPixelNoiseCache.get());
-			qm_tee_trail::AppendVisible(Mesh, m_vPlayerQuads, ClipMin, ClipMax);
+			qm_tee_trail::BuildVisibleEffect(m_vTrail, Style, g_Config.m_QmTeeTrailStyleColors != 0, Time, g_Config.m_QmTeeTrailWidth, ClientId * 131 + 17,
+				Target, m_vSplitQuads, PixelSize, g_Config.m_QmTeeTrailTaper != 0, g_Config.m_QmTeeTrailFade != 0, m_pPixelNoiseCache.get());
 		}
 	};
 	qm_tee_trail::RenderFrame(m_Frame, Prepare, [&](const auto &Mesh) { Mesh.Draw(*Graphics()); });

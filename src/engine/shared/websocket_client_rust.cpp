@@ -38,6 +38,8 @@ namespace
 		std::condition_variable m_Wakeup;
 		std::deque<SQmWebSocketMessage> m_Incoming, m_Outgoing;
 		size_t m_IncomingBytes = 0, m_OutgoingBytes = 0;
+		// 数量只在持锁提交入队、出队或清空后发布。空闲主循环无需争用收发锁。
+		std::atomic<size_t> m_IncomingCount{0};
 		char m_aError[512] = {};
 
 		void RememberError(const char *pError)
@@ -90,6 +92,7 @@ namespace
 			m_Incoming.clear();
 			m_Outgoing.clear();
 			m_IncomingBytes = m_OutgoingBytes = 0;
+			m_IncomingCount.store(0, std::memory_order_release);
 		}
 
 		bool Queue(EQmWebSocketMessageType Type, const char *pData, size_t Size)
@@ -211,6 +214,7 @@ namespace
 						}
 						m_Incoming.push_back(std::move(Message));
 						m_IncomingBytes += Size;
+						m_IncomingCount.store(m_Incoming.size(), std::memory_order_release);
 					}
 					if(Now - LastIncoming > (int64_t)std::max(45000, m_Tuning.m_HeartbeatMs * 3) * time_freq() / 1000)
 					{
@@ -381,19 +385,19 @@ namespace
 		bool SendBinary(const char *pData, size_t Size) override { return Queue(EQmWebSocketMessageType::BINARY, pData, Size); }
 		bool PollMessage(SQmWebSocketMessage &Out) override
 		{
+			if(PendingMessages() == 0)
+				return false;
+			// 重连清空或另一位消费者可能先取走最后一条，消息内容仍在锁内读取。
 			std::lock_guard<std::mutex> Lock(m_Mutex);
 			if(m_Incoming.empty())
 				return false;
 			Out = std::move(m_Incoming.front());
 			m_Incoming.pop_front();
 			m_IncomingBytes -= Out.m_Data.size();
+			m_IncomingCount.store(m_Incoming.size(), std::memory_order_release);
 			return true;
 		}
-		size_t PendingMessages() const override
-		{
-			std::lock_guard<std::mutex> Lock(m_Mutex);
-			return m_Incoming.size();
-		}
+		size_t PendingMessages() const override { return m_IncomingCount.load(std::memory_order_acquire); }
 		int64_t LastConnectedTick() const override { return m_ConnectedTick; }
 		int64_t LastMessageTick() const override { return m_MessageTick; }
 		int64_t SendCount() const override { return m_SendCount; }

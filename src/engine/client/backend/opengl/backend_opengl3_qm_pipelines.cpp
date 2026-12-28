@@ -293,30 +293,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderMediaIslandSdf(const CComman
 		m_pMediaIslandSdfProgram->SetUniformVec4(m_pMediaIslandSdfProgram->m_LocData, IGraphics::SMediaIslandSdfParams::DATA_COUNT, (const float *)pCommand->m_Params.m_aData.data());
 	}
 
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-
-	switch(pCommand->m_PrimType)
-	{
-	case EPrimitiveType::LINES:
-		glDrawArrays(GL_LINES, 0, pCommand->m_PrimCount * 2);
-		break;
-	case EPrimitiveType::TRIANGLES:
-		glDrawArrays(GL_TRIANGLES, 0, pCommand->m_PrimCount * 3);
-		break;
-	case EPrimitiveType::QUADS:
-		if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-		{
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-			m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-		}
-		glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-		break;
-	default:
-		dbg_assert_failed("Invalid media island SDF primitive type: %d", (int)pCommand->m_PrimType);
-		break;
-	}
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CCommandBuffer::SCommand_RenderRoundedRectSdf *pCommand)
@@ -338,15 +315,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderRoundedRectSdf(const CComman
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
 	pProgram->SetUniformVec4(pProgram->m_LocData, (int)(sizeof(pCommand->m_Params) / sizeof(vec4)), (const float *)&pCommand->m_Params);
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralRing(const CCommandBuffer::SCommand_RenderProceduralRing *pCommand)
@@ -357,15 +326,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralRing(const CComman
 	UseProgram(m_pProceduralRingProgram);
 	SetState(pCommand->m_State, m_pProceduralRingProgram);
 	m_pProceduralRingProgram->SetUniformVec4(m_pProceduralRingProgram->m_LocParams, 1, (const float *)&pCommand->m_RingParams);
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralEntityBatch(const CCommandBuffer::SCommand_RenderProceduralEntityBatch *pCommand)
@@ -376,15 +337,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderProceduralEntityBatch(const 
 	UseProgram(m_pProceduralEntityProgram);
 	SetState(pCommand->m_State, m_pProceduralEntityProgram);
 	m_pProceduralEntityProgram->SetUniformVec4(m_pProceduralEntityProgram->m_LocParams, 15, (const float *)&pCommand->m_Params);
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand)
@@ -402,15 +355,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBu
 		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, pCommand->m_DitherBand ? 1.0f : 0.0f);
 	BindRenderTargetTexture(Target.m_Texture);
 
-	UploadStreamBufferData(EPrimitiveType::QUADS, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand)

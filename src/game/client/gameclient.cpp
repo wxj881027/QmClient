@@ -7643,47 +7643,61 @@ const CTuningParams &CGameClient::HookCollTuning(int ClientId) const
 
 vec2 CGameClient::HookCollTargetPosition(int ClientId, float Intra) const
 {
-	const auto &Character = m_Snap.m_aCharacters[ClientId];
-	return mix(vec2(Character.m_Prev.m_X, Character.m_Prev.m_Y), vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y), Intra);
+	return ServerPosition(ClientId, Intra);
 }
 
-void CGameClient::UpdateHookCollTargets()
+uint64_t CGameClient::UpdateHookCollTargets(uint64_t PreviousRevision)
 {
 	m_HookCollSpatialIndex.Reset();
-	const bool Practice = m_FastPractice.PracticeWorldClockActive();
-	const float Intra = Client()->IntraGameTick(g_Config.m_ClDummy);
-	for(int i = 0; i < MAX_CLIENTS; i++)
+	if(m_FastPractice.PracticeWorldClockActive())
 	{
-		const CClientData &Data = m_aClients[i];
-		SHookCollTarget &Target = m_aHookCollTargets[i];
-		Target.m_Valid = Data.m_Active && m_Snap.m_aCharacters[i].m_Active;
-		Target.m_Super = Data.m_Super;
-		Target.m_Solo = Data.m_Solo;
-		Target.m_HookHitDisabled = Data.m_HookHitDisabled;
-		// 练习参与者即使已从服务器快照消失也可能有效。只取分支世界的坐标和队伍，
-		// 避免对着另一条时间线上已被裁掉的玩家停线变色。
-		if(Practice)
-			Target.m_Valid = m_FastPractice.ResolvePracticeHookCollTarget(i, Target.m_Pos, Target.m_Solo, Target.m_Super, Target.m_HookHitDisabled);
-		else if(Target.m_Valid)
-			Target.m_Pos = HookCollTargetPosition(i, Intra);
+		m_HookCollTargetIds.Clear();
+		for(const int Id : m_FastPractice.ParticipantIds())
+		{
+			if(Id < 0 || Id >= MAX_CLIENTS)
+				continue;
+			auto &Target = m_aHookCollTargets[Id];
+			if(m_FastPractice.ResolvePracticeHookCollTarget(Id, Target.m_Pos, Target.m_Solo, Target.m_Super, Target.m_HookHitDisabled))
+				m_HookCollTargetIds.Insert(Id);
+		}
+		return 0;
 	}
+
+	const uint64_t Revision = m_Scene.HasRelations() ? m_Scene.TeamRevision() : 0;
+	if(!Revision || Revision != PreviousRevision)
+	{
+		m_HookCollTargetIds.Clear();
+		for(const int Id : m_Scene.HasRelations() ? m_Scene.Characters() : CClientScene::CIds::All())
+		{
+			const auto &Data = m_aClients[Id];
+			if(!Data.m_Active || !m_Snap.m_aCharacters[Id].m_Active)
+				continue;
+			auto &Target = m_aHookCollTargets[Id];
+			Target.m_Super = Data.m_Super;
+			Target.m_Solo = Data.m_Solo;
+			Target.m_HookHitDisabled = Data.m_HookHitDisabled;
+			m_HookCollTargetIds.Add(Id);
+		}
+	}
+	const float Intra = Client()->IntraGameTick(g_Config.m_ClDummy);
+	for(const int Id : m_HookCollTargetIds)
+		m_aHookCollTargets[Id].m_Pos = HookCollTargetPosition(Id, Intra);
+	return Revision;
 }
 
 int CGameClient::IntersectCharacter(vec2 HookPos, vec2 NewPos, vec2 &NewPos2, int OwnId, vec2 *pPlayerPosition)
 {
-	const auto &vCandidates = m_HookCollCandidates.Get(OwnId, [this] { UpdateHookCollTargets(); }, [&](int Id) {
-		const SHookCollTarget &OwnTarget = m_aHookCollTargets[OwnId];
-		const SHookCollTarget &Target = m_aHookCollTargets[Id];
-		if(!Target.m_Valid)
-			return false;
-		const bool IsOneSuper = Target.m_Super || OwnTarget.m_Super;
-		const bool IsOneSolo = Target.m_Solo || OwnTarget.m_Solo;
-		return IsOneSuper || (m_Teams.SameTeam(Id, OwnId) && !IsOneSolo && !OwnTarget.m_HookHitDisabled);
+	const auto &vCandidates = m_HookCollCandidates.Get(OwnId, m_HookCollTargetIds, [this](uint64_t Revision) { return UpdateHookCollTargets(Revision); }, [&](int Id) {
+		const auto &Target = m_aHookCollTargets[Id];
+		const auto CanHit = [&](const auto &Owner) {
+			return Target.m_Super || Owner.m_Super || (m_Teams.SameTeam(Id, OwnId) && !Target.m_Solo && !Owner.m_Solo && !Owner.m_HookHitDisabled);
+		};
+		return m_HookCollTargetIds.Contains(OwnId) ? CanHit(m_aHookCollTargets[OwnId]) : CanHit(m_aClients[OwnId]);
 	});
 	const float Radius = QmHookCollTargetRadius;
 	const auto PositionOf = [&](int Id) { return m_aHookCollTargets[Id].m_Pos; };
 	const SQmHookCollSegment Segment(HookPos, NewPos, Radius);
-	const auto &vNearby = m_HookCollSpatialIndex.GetCandidates(Segment, vCandidates, PositionOf, [&](int Id) { return m_aHookCollTargets[Id].m_Valid; });
+	const auto &vNearby = m_HookCollSpatialIndex.GetCandidates(Segment, vCandidates, PositionOf, [&](int Id) { return m_HookCollTargetIds.Contains(Id); });
 	return QmIntersectHookCollTargets(Segment, NewPos2, vNearby, PositionOf, Radius, pPlayerPosition);
 }
 
@@ -8101,7 +8115,7 @@ void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
 void CGameClient::UpdateRenderedCharacters()
 {
 	const auto Ghosts = PlayerGhostSettings();
-	m_Scene.BeginFrame();
+	m_Scene.BeginFrame(m_SpectatorInterpolation.Revision());
 	m_HookCollCandidates.Reset();
 	const bool Practice = m_FastPractice.Enabled();
 	const bool Predicting = Predict();
@@ -8114,7 +8128,7 @@ void CGameClient::UpdateRenderedCharacters()
 	const int PredTick = Client()->PredGameTick(Connection);
 	using ESource = CClientScene::ESource;
 	CScenePositionSampler Sampler(*this, m_aPositionTracks);
-	for(const int i : m_Scene.PositionCandidates(Practice))
+	for(const int i : m_Scene.PositionCandidates(m_FastPractice.ParticipantIds()))
 	{
 		// 练习参与者不随服务器世界失活：快照里的死亡、暂停或短暂离线只描述主世界，
 		// 分支世界仍在模拟这名 tee。照常发布渲染数据，否则画面上人会消失、碰撞体还在。
@@ -8132,11 +8146,10 @@ void CGameClient::UpdateRenderedCharacters()
 		const bool UsePrediction = Predicting && pChar && (i == m_Snap.m_LocalClientId || IsPracticeParticipant || (AntiPingPlayer && !IsOtherTeam(i)));
 		const bool Local = Sampler.IsLocal(i) || IsPracticeParticipant;
 		const auto Source = !UsePrediction ? ESource::SNAPSHOT : (Local ? ESource::PREDICTED_LOCAL : ESource::PREDICTED_REMOTE);
-		// 旁观插值和练习分支有独立时钟，不能套用主世界的发布周期。
-		vec2 SpectatorPos{};
-		auto &Frame = m_Scene.PrepareCharacter(i, Source, Spectator || IsPracticeParticipant || !Snap.m_Active, Snap, Player, [&](auto &Out) {
+		// 旁观样本对由 BeginFrame 跟踪，练习角色仍按分支世界的状态逐帧覆盖。
+		auto &Frame = m_Scene.PrepareCharacter(i, Source, IsPracticeParticipant || !Snap.m_Active, Snap, Player, [&](auto &Out) {
 			if(Spectator)
-				SpectatorPos = m_SpectatorInterpolation.Character(i, Out.m_Prev, Out.m_Cur);
+				m_SpectatorInterpolation.ReadCharacter(i, Out.m_Prev, Out.m_Cur);
 			else if(Snap.m_Active)
 			{
 				Out.m_Prev = Snap.m_Prev;
@@ -8144,7 +8157,7 @@ void CGameClient::UpdateRenderedCharacters()
 			}
 		});
 		const auto SnapshotPos = [&] {
-			return Spectator ? SpectatorPos : ServerPosition(i, Intra);
+			return Spectator ? m_SpectatorInterpolation.Position(Frame.m_Prev, Frame.m_Cur) : ServerPosition(i, Intra);
 		};
 		vec2 Pos;
 		if(!UsePrediction)

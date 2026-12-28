@@ -42,11 +42,11 @@ namespace
 		{
 			m_Error = {GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, {{false, "first device failure"}}};
 		}
-		void StartCommands(size_t CommandCount, size_t RenderCalls) override
+		void StartCommands(const CCommandBuffer &Buffer) override
 		{
 			++m_Starts;
-			m_CommandCount = CommandCount;
-			m_RenderCalls = RenderCalls;
+			m_CommandCount = Buffer.m_CommandCount;
+			m_RenderCalls = Buffer.m_RenderCallCount;
 			if(m_ThrowStart)
 				throw std::bad_alloc();
 		}

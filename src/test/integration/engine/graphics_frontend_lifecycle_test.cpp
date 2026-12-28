@@ -1009,6 +1009,32 @@ TEST_F(CGraphicsFrontendTest, ImmediateVerticesSurviveSubmissionInsideBeginAndRe
 	}
 }
 
+TEST_F(CGraphicsFrontendTest, StorageOnlyCreationAndBorrowedReplacementKeepIndependentPayloads)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	m_pGraphics->Swap();
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	const int Index = Graphics.CreateBufferObject(64, nullptr, 0);
+	unsigned char aBytes[] = {12, 25, 46, 88};
+	Graphics.RecreateBufferObject(Index, sizeof(aBytes), aBytes, 0);
+	aBytes[0] = 0;
+	Graphics.DeleteBufferObject(Index);
+	m_pGraphics->Swap();
+
+	const auto vCreate = Submitted<CCommandBuffer::SCommand_CreateBufferObject>();
+	const auto vReplace = Submitted<CCommandBuffer::SCommand_RecreateBufferObject>();
+	ASSERT_EQ(vCreate.size(), 1u);
+	ASSERT_EQ(vReplace.size(), 1u);
+	EXPECT_EQ(vCreate.front()->m_BufferIndex, Index);
+	EXPECT_EQ(vCreate.front()->m_DataSize, 64u);
+	EXPECT_EQ(vCreate.front()->m_pUploadData, nullptr);
+	EXPECT_EQ(vReplace.front()->m_BufferIndex, Index);
+	EXPECT_EQ(vReplace.front()->m_DataSize, sizeof(aBytes));
+	ASSERT_NE(vReplace.front()->m_pUploadData, nullptr);
+	EXPECT_EQ(static_cast<unsigned char *>(vReplace.front()->m_pUploadData)[0], 12);
+	EXPECT_FALSE(vReplace.front()->m_DeletePointer);
+}
+
 TEST_F(CGraphicsFrontendTest, ArrayTextureVerticesKeepLayerAndOrderAcrossUploadAndAdjacentDraws)
 {
 	m_Probe.m_ArrayTextures = true;

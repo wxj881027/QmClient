@@ -202,7 +202,7 @@ bool CMultiView::Init(int Team)
 
 		float ClosestDistance = std::numeric_limits<float>::max();
 		const auto &Scene = GameClient()->Scene();
-		const auto &Players = Scene.HasRelations() ? Scene.Players() : Scene.PositionCandidates(true);
+		const auto &Players = Scene.HasRelations() ? Scene.Players() : CClientScene::CIds::All();
 		for(const int ClientId : Players)
 		{
 			if(!IsViewed(ClientId) || !GameClient()->m_Snap.m_apPlayerInfos[ClientId] || GameClient()->m_Snap.m_apPlayerInfos[ClientId]->m_Team == TEAM_SPECTATORS || GameClient()->m_Teams.Team(ClientId) != m_Team)

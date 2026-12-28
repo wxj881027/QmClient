@@ -1606,8 +1606,22 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 					Required -= Skip(*pEnt);
 			}
 		}
-		for(size_t i = List.m_ReusableCount + FreeSlots.m_Count; i < Required; ++i)
-			NewSlots.Add(CEntity::operator new(sizeof(T)));
+		const size_t Available = List.m_ReusableCount + FreeSlots.m_Count;
+		if(Required <= Available)
+			return;
+		// 小批量仍用独立槽。大批量限制单页跨度，避免零散的长寿命实体留住整张地图的内存。
+		size_t Missing = Required - Available;
+		constexpr size_t PerPage = std::clamp<size_t>(16 * 1024 / sizeof(T), 1, 32);
+		while(Missing)
+		{
+			const size_t Batch = Missing < MIN_BATCH_COUNT ? 1 : std::min(Missing, PerPage);
+			size_t Stride;
+			auto *pFirstSlot = static_cast<std::byte *>(CEntity::AllocateSlots(sizeof(T), Batch, Stride));
+			// 空槽是后进先出，逆序登记后第一次构造沿地址递增，角色和碰撞遍历保持源链顺序。
+			for(size_t i = Batch; i; --i)
+				NewSlots.Add(pFirstSlot + (i - 1) * Stride);
+			Missing -= Batch;
+		}
 	}
 	else
 	{

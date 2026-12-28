@@ -155,6 +155,22 @@ inline bool QmSampleWaterHammerPenaltyArea(vec2 Position, F &&IsPenaltyAt)
 }
 
 template<typename TCollision>
+inline bool QmIsWaterHammerPenaltyIndex(const TCollision &Collision, int Index)
+{
+	return QmIsWaterHammerPenaltyTile(Collision.GetTileIndex(Index)) ||
+	       QmIsWaterHammerPenaltyTile(Collision.GetFrontTileIndex(Index)) ||
+	       QmIsWaterHammerPenaltyTile(Collision.GetSwitchType(Index));
+}
+
+// 快速练习按完整碰撞盒自行选取采样点，不能再扩展为水锤指示器的五点区域。
+template<typename TCollision>
+inline bool QmIsWaterHammerPenaltyAt(const TCollision &Collision, vec2 Sample)
+{
+	return QmIsWaterHammerPenaltyIndex(Collision, Collision.GetPureMapIndex(Sample)) ||
+	       Collision.HasQmAxiomQuadPenalty(Sample);
+}
+
+template<typename TCollision>
 inline bool QmIsWaterHammerPenaltyArea(const TCollision &Collision, vec2 Position)
 {
 	const bool CheckQuads = Collision.QmAxiomQuadCollisionEnabled();
@@ -168,9 +184,7 @@ inline bool QmIsWaterHammerPenaltyArea(const TCollision &Collision, vec2 Positio
 		if(i == Count)
 		{
 			aChecked[Count++] = Index;
-			if(QmIsWaterHammerPenaltyTile(Collision.GetTileIndex(Index)) ||
-				QmIsWaterHammerPenaltyTile(Collision.GetFrontTileIndex(Index)) ||
-				QmIsWaterHammerPenaltyTile(Collision.GetSwitchType(Index)))
+			if(QmIsWaterHammerPenaltyIndex(Collision, Index))
 				return true;
 		}
 		// 同一瓦片内的角点仍可能跨过动态四边形边界。

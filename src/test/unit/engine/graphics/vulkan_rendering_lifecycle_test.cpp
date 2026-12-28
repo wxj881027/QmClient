@@ -1,3 +1,4 @@
+#include <engine/client/backend/vulkan/vulkan_image_uploads.h>
 #include <engine/client/backend/vulkan/vulkan_rendering_lifecycle.h>
 
 #include <gtest/gtest.h>
@@ -22,6 +23,108 @@ namespace
 		else
 			return static_cast<THandle>(Value);
 	}
+}
+
+TEST(VulkanImageUploads, SharesAtlasRowsWithTileLayersAndRejectsUnalignedMasks)
+{
+	vulkan_memory::TTileRegions aRegions;
+	EXPECT_FALSE(vulkan_memory::TileRegions(aRegions, 0, 48, 64, 1));
+	EXPECT_FALSE(vulkan_memory::TileRegions(aRegions, 0, 127, 64, 4));
+	EXPECT_FALSE(vulkan_memory::TileRegions(aRegions, 2, 128, 64, 4));
+	ASSERT_TRUE(vulkan_memory::TileRegions(aRegions, 256, 128, 64, 4));
+	const auto &Tile = aRegions[17];
+	EXPECT_EQ(Tile.bufferOffset, 256u + 4 * 512 + 32);
+	EXPECT_EQ(Tile.bufferRowLength, 128u);
+	EXPECT_EQ(Tile.imageExtent.width, 8u);
+	EXPECT_EQ(Tile.imageExtent.height, 4u);
+	EXPECT_EQ(Tile.imageSubresource.baseArrayLayer, 17u);
+	EXPECT_EQ(Tile.imageSubresource.layerCount, 1u);
+	EXPECT_EQ(aRegions.back().bufferOffset + 3 * 512 + 32, 256u + 128 * 64 * 4);
+}
+
+TEST(VulkanImageUploads, UpdatesKeepOrderAndRegenerateTheEntireMipChainOnce)
+{
+	using namespace vulkan_memory;
+	CImageUploads Uploads;
+	const auto Buffer = Handle<VkBuffer>(7);
+	const SImageTarget Atlas{Handle<VkImage>(2), 13, 4, 4, 1};
+	const SImageTarget Tiles{Handle<VkImage>(3), 2, 1, 2, 256};
+	auto Region = ImageRegion(0, 0, 0, 13, 4, 1);
+	auto Append = [&](SImageTarget Target, bool Fresh) {
+		Uploads.Append(Target, Fresh, Buffer, {&Region, 1}, [] { FAIL() << "Small batch must fit"; });
+	};
+	Append(Atlas, true);
+	Region = ImageRegion(256, 0, 0, 2, 1, 256);
+	Append(Tiles, true);
+	Region = ImageRegion(4096, 3, 0, 4, 2, 1);
+	Append(Atlas, false);
+	Region = {};
+	std::vector<VkDeviceSize> vCopies;
+	std::vector<uint32_t> vLevels;
+	std::vector<size_t> vBarriers;
+	auto Barrier = [&](VkPipelineStageFlags, VkPipelineStageFlags To, std::span<const VkImageMemoryBarrier> Barriers) {
+		vBarriers.push_back(Barriers.size());
+		if(vBarriers.size() == 2)
+		{
+			EXPECT_EQ(Barriers.front().image, Atlas.m_Image);
+			EXPECT_EQ(Barriers.front().oldLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+			EXPECT_EQ(Barriers.front().newLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+			EXPECT_EQ(Barriers.front().subresourceRange.levelCount, 1u);
+		}
+		if(To == VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
+		{
+			ASSERT_EQ(Barriers.size(), 4u);
+			EXPECT_EQ(Barriers[0].subresourceRange.levelCount, 3u);
+			EXPECT_EQ(Barriers[1].subresourceRange.baseMipLevel, 3u);
+			EXPECT_EQ(Barriers[2].subresourceRange.layerCount, 256u);
+			for(const auto &Item : Barriers)
+				EXPECT_EQ(Item.newLayout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+		}
+	};
+	auto Copy = [&](VkBuffer Source, VkImage, std::span<const VkBufferImageCopy> Regions) {
+		EXPECT_EQ(Source, Buffer);
+		ASSERT_EQ(Regions.size(), 1u);
+		vCopies.push_back(Regions.front().bufferOffset);
+	};
+	auto Blit = [&](VkImage Image, const VkImageBlit &Item) {
+		ASSERT_EQ(vCopies.size(), 3u);
+		vLevels.push_back(Item.dstSubresource.mipLevel);
+		if(Image == Atlas.m_Image && Item.srcSubresource.mipLevel == 0)
+		{
+			EXPECT_EQ(Item.srcOffsets[1].x, 13);
+			EXPECT_EQ(Item.dstOffsets[1].x, 6);
+		}
+		if(Image == Tiles.m_Image)
+			EXPECT_EQ(Item.dstSubresource.layerCount, 256u);
+		EXPECT_GE(Item.dstOffsets[1].y, 1);
+	};
+	Uploads.Flush(Barrier, Copy, Blit);
+	Uploads.Flush(Barrier, Copy, Blit);
+	EXPECT_EQ(vCopies, (std::vector<VkDeviceSize>{0, 256, 4096}));
+	EXPECT_EQ(vLevels, (std::vector<uint32_t>{1, 1, 2, 3}));
+	EXPECT_EQ(vBarriers, (std::vector<size_t>{2, 1, 2, 1, 1, 4}));
+}
+
+TEST(VulkanImageUploads, FullBatchPublishesBeforeTheNextWriteAndRetainsExistingPixels)
+{
+	using namespace vulkan_memory;
+	CImageUploads Uploads;
+	std::vector<VkImage> vCopies;
+	auto Drain = [&] {
+		Uploads.Flush([](auto, auto, const auto &Barriers) {
+			for(const auto &Item : Barriers)
+				EXPECT_NE(Item.oldLayout, VK_IMAGE_LAYOUT_UNDEFINED);
+		}, [&](VkBuffer, VkImage Target, auto) { vCopies.push_back(Target); },
+			[](VkImage, const auto &) { FAIL() << "Single-level images have no blits"; });
+	};
+	const auto Region = ImageRegion(0, 1, 0, 1, 1, 1);
+	for(uintptr_t i = 1; i <= 96; ++i)
+		Uploads.Append({Handle<VkImage>(i), 4, 8, 1, 1}, false, Handle<VkBuffer>(42), {&Region, 1}, Drain);
+	EXPECT_FALSE(vCopies.empty());
+	Drain();
+	ASSERT_EQ(vCopies.size(), 96u);
+	for(size_t i = 0; i < vCopies.size(); ++i)
+		EXPECT_EQ(vCopies[i], Handle<VkImage>(i + 1));
 }
 
 TEST(VulkanBufferUploads, AdjacentCopiesMergeAndRewritesStartNewBatch)

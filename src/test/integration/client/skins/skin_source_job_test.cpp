@@ -4,6 +4,7 @@
 #include <engine/http.h>
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/skin_pixel_prepare.h>
 #include <game/client/components/qmclient/skin_source_job.h>
 #include <game/client/components/skins.h>
 
@@ -16,6 +17,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -819,4 +821,66 @@ TEST_F(SkinSourceJob, CancelDuringCachePreparationDoesNotPublishPixels)
 	EXPECT_FALSE(pJob->CacheDigest().has_value());
 	EXPECT_EQ(pJob->m_Data.m_Info.m_pData, nullptr);
 	EXPECT_EQ(CacheRed(), 23);
+}
+
+TEST_F(SkinSourceJob, CacheWithoutRemoteComparisonStreamsTheSamePixelsAndTimestamp)
+{
+	WriteCache(Png(76));
+	auto pLocal = std::make_shared<CQmSkinDownloadJob>(m_pStorage.get(), "test skin", PrepareTestSkin, nullptr, IJob::EPriority::NORMAL, false);
+	ASSERT_TRUE(m_Pool.TryAdd(pLocal));
+	ASSERT_TRUE(WaitForJobDone(*pLocal));
+	ASSERT_TRUE(pLocal->HasData());
+	EXPECT_FALSE(pLocal->CacheDigest().has_value());
+	EXPECT_EQ(PreparedRed(*pLocal), 76);
+	CTestSkinJob Compared(m_pStorage.get());
+	Compared.Run();
+	ASSERT_TRUE(Compared.HasData());
+	EXPECT_TRUE(Compared.CacheDigest().has_value());
+	EXPECT_EQ(Compared.CacheModified(), pLocal->CacheModified());
+	for(size_t Variant = 0; Variant < 2; ++Variant)
+		for(size_t Index = 0; Index < CSkin::SPRITES_PER_VARIANT; ++Index)
+			EXPECT_TRUE(Compared.m_Data.m_pPreparedTextures->Image(Variant, Index).DataEquals(pLocal->m_Data.m_pPreparedTextures->Image(Variant, Index)));
+}
+
+TEST_F(SkinSourceJob, CombinedSkinPreparationUsesOriginalBloodAndLowestTiedBrightness)
+{
+	COwnedImage Source;
+	ASSERT_TRUE(Source.AllocateRgba(64, 32));
+	std::memset(Source.Image().m_pData, 0, Source.Image().DataSize());
+	constexpr std::array<uint8_t, 16> aBody{255, 0, 0, 255, 0, 255, 0, 129, 0, 255, 0, 128, 0, 0, 255, 0};
+	std::memcpy(Source.Image().m_pData, aBody.data(), aBody.size());
+	SQmSkinSourceData Data;
+	Data.m_Info = std::move(Source.Image());
+	ASSERT_TRUE(CSkins::PrepareSkinData("body", Data));
+	ASSERT_NE(Data.m_pPreparedTextures, nullptr);
+	const auto &Original = Data.m_pPreparedTextures->Image(0, 0);
+	const auto &Colorable = Data.m_pPreparedTextures->Image(1, 0);
+	ASSERT_NE(Original.m_pData, nullptr);
+	ASSERT_NE(Colorable.m_pData, nullptr);
+	EXPECT_EQ(std::memcmp(Original.m_pData, aBody.data(), aBody.size()), 0);
+	constexpr std::array<uint8_t, 16> aExpected{192, 192, 192, 255, 232, 232, 232, 129, 232, 232, 232, 128, 64, 64, 64, 0};
+	EXPECT_EQ(std::memcmp(Colorable.m_pData, aExpected.data(), aExpected.size()), 0);
+	EXPECT_FLOAT_EQ(Data.m_BloodColor.r, 0.70710678f);
+	EXPECT_FLOAT_EQ(Data.m_BloodColor.g, 0.70710678f);
+	EXPECT_FLOAT_EQ(Data.m_BloodColor.b, 0.0f);
+}
+
+TEST_F(SkinSourceJob, CancelledPixelWorkCannotPublishASecondImageOrTouchTheInput)
+{
+	CTestSkinJob Job(m_pStorage.get());
+	ASSERT_TRUE(Job.Abort());
+	std::array<uint8_t, 4> aPixels{255, 0, 0, 255};
+	CImageInfo Source;
+	Source.m_Width = Source.m_Height = 1;
+	Source.m_Format = CImageInfo::FORMAT_RGBA;
+	Source.m_pData = aPixels.data();
+	COwnedImage Grayscale;
+	ColorRGBA Blood(0, 0, 1);
+	EXPECT_FALSE(QmSkinPixels::PreparePart(Source, Grayscale.Image(), Blood, &Job));
+	EXPECT_EQ(Grayscale.Image().m_pData, nullptr);
+	EXPECT_FALSE(QmSkinPixels::PrepareSkin(Source, 1, 1, Blood, &Job));
+	EXPECT_EQ(aPixels[0], 255);
+	EXPECT_EQ(aPixels[1], 0);
+	EXPECT_EQ(aPixels[2], 0);
+	EXPECT_FLOAT_EQ(Blood.b, 1.0f);
 }

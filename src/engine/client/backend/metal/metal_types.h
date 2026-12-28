@@ -85,25 +85,6 @@ inline uint32_t MetalSelectSampleCount(uint32_t RequestedCount, bool Supports2, 
 	return 0;
 }
 
-enum class EMetalPrimitiveType
-{
-	LINES,
-	QUADS,
-	TRIANGLES,
-};
-
-inline bool MetalPrimitiveVertexCount(EMetalPrimitiveType Type, size_t PrimitiveCount, size_t &VertexCount)
-{
-	size_t VerticesPerPrimitive = 0;
-	switch(Type)
-	{
-	case EMetalPrimitiveType::LINES: VerticesPerPrimitive = 2; break;
-	case EMetalPrimitiveType::QUADS: VerticesPerPrimitive = 4; break;
-	case EMetalPrimitiveType::TRIANGLES: VerticesPerPrimitive = 3; break;
-	}
-	return MetalCheckedMul(PrimitiveCount, VerticesPerPrimitive, VertexCount);
-}
-
 inline size_t MetalMipLevelCount(size_t Width, size_t Height, bool NoMipmaps)
 {
 	if(Width == 0 || Height == 0)
@@ -348,6 +329,35 @@ struct alignas(16) SMetalGaussianBlurUniforms
 };
 
 #if !defined(__METAL_VERSION__)
+// 混色实例交替存储变换与颜色，普通实例只占一个向量。
+constexpr unsigned MetalSpriteBatchLimit(bool Colored)
+{
+	return static_cast<unsigned>(METAL_MAX_SPRITES) / (Colored ? 2u : 1u);
+}
+
+struct SMetalStreamLayout
+{
+	size_t m_Uniform;
+	size_t m_Params;
+	size_t m_Bytes;
+};
+
+// 顶点和两段参数需要在同一页中，保持绑定偏移的 256 字节对齐。
+inline bool MetalStreamLayout(size_t VertexBytes, size_t ParamBytes, SMetalStreamLayout &Out)
+{
+	constexpr size_t Mask = 255;
+	constexpr size_t Limit = std::numeric_limits<size_t>::max();
+	constexpr size_t ParamStart = (sizeof(SMetalUniforms) + Mask) & ~Mask;
+	if(VertexBytes > Limit - Mask)
+		return false;
+	const size_t Uniform = (VertexBytes + Mask) & ~Mask;
+	const size_t Header = ParamBytes ? ParamStart : sizeof(SMetalUniforms);
+	if(Uniform > Limit - Header || ParamBytes > Limit - Header - Uniform)
+		return false;
+	Out = {Uniform, ParamBytes ? Uniform + Header : 0, Uniform + Header + ParamBytes};
+	return true;
+}
+
 static_assert(alignof(SMetalUniforms) == 16);
 static_assert(sizeof(SMetalFloat4x4) == 64);
 static_assert(sizeof(SMetalFloat4) == 16);

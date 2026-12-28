@@ -7,6 +7,60 @@
 #include <game/collision.h>
 #include <game/mapitems.h>
 
+#include <atomic>
+#include <cstddef>
+#include <limits>
+
+namespace
+{
+	// 槽位可能被删除、回收到不同的世界或由练习分支接管。页头直到最后一个槽位释放才销毁，
+	// 普通实体和成批实体都支持原有的虚析构与 delete 路径。
+	struct alignas(__STDCPP_DEFAULT_NEW_ALIGNMENT__) SEntitySlotHeader
+	{
+		SEntitySlotHeader *m_pPage;
+		std::atomic<size_t> m_Remaining;
+	};
+}
+
+void *CEntity::AllocateSlots(size_t Size, size_t Count, size_t &Stride)
+{
+	constexpr size_t Mask = alignof(SEntitySlotHeader) - 1;
+	constexpr size_t Limit = std::numeric_limits<size_t>::max();
+	if(!Count || Size > Limit - sizeof(SEntitySlotHeader) - Mask)
+		throw std::bad_alloc();
+	Stride = (sizeof(SEntitySlotHeader) + Size + Mask) & ~Mask;
+	if(Count > Limit / Stride)
+		throw std::bad_alloc();
+	auto *pBase = static_cast<std::byte *>(::operator new(Stride * Count));
+	mem_zero(pBase, Stride * Count);
+	auto *pFirst = ::new (pBase) SEntitySlotHeader{nullptr, Count};
+	if(Count > 1)
+	{
+		pFirst->m_pPage = pFirst;
+		for(size_t i = 1; i < Count; ++i)
+			::new (pBase + i * Stride) SEntitySlotHeader{pFirst, 0};
+	}
+	return pBase + sizeof(SEntitySlotHeader);
+}
+
+void *CEntity::operator new(size_t Size)
+{
+	size_t Stride;
+	return AllocateSlots(Size, 1, Stride);
+}
+
+void CEntity::operator delete(void *pMemory) noexcept
+{
+	if(!pMemory)
+		return;
+	auto *pSlot = reinterpret_cast<SEntitySlotHeader *>(static_cast<std::byte *>(pMemory) - sizeof(SEntitySlotHeader));
+	auto *pPage = pSlot->m_pPage;
+	if(!pPage)
+		::operator delete(pSlot);
+	else if(pPage->m_Remaining.fetch_sub(1, std::memory_order_acq_rel) == 1)
+		::operator delete(pPage);
+}
+
 //////////////////////////////////////////////////
 // Entity
 //////////////////////////////////////////////////

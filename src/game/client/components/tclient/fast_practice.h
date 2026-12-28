@@ -60,6 +60,13 @@ public:
 	bool ForcePredictPractice() const;
 	void InvalidateBufferedInputState();
 	bool IsPracticeParticipant(int ClientId) const;
+	// 使用与 IsPracticeParticipant 相同的连接绑定，不从当前视角或上一份分支世界反推。
+	std::array<int, 2> ParticipantIds() const
+	{
+		if(!m_Enabled)
+			return {-1, -1};
+		return {m_EnableLocalClientId, m_EnableDummyClientId};
+	}
 	// 练习参与者的表情以分支时间线为准：服务器 AFK 或快照失活时用本地默认眼睛，
 	// 手动 /emote 在有效期内覆盖；非参与者仍返回服务器快照值。
 	int ResolvePracticeEyeEmote(int ClientId, int ServerEmote, bool ServerActive, bool ServerAfk);

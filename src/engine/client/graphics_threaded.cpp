@@ -4711,148 +4711,66 @@ void CGraphics_Threaded::SubmitSprites(int ContainerIndex, int QuadOffset, int D
 	}
 }
 
+template<typename T, typename F>
+void CGraphics_Threaded::QueueBufferObject(int Index, size_t Size, void *pData, int Flags, CGraphicsUploadData<void> &Owned, F Accepted)
+{
+	constexpr size_t MaxStreamBytes = CCommandBuffer::MAX_VERTICES * std::max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D));
+	dbg_assert(!(Flags & EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) || Size <= MaxStreamBytes, "One-time buffer exceeds the vertex stream capacity");
+
+	T Cmd;
+	Cmd.m_BufferIndex = Index;
+	Cmd.m_DataSize = Size;
+	Cmd.m_Flags = Flags;
+	Cmd.m_DeletePointer = Owned != nullptr;
+	if(Owned || !pData || !Size)
+	{
+		Cmd.m_pUploadData = Owned.get();
+		AddCmd(Cmd);
+		Accepted();
+		QmReleaseOwnershipToCommand(Owned);
+		return;
+	}
+
+	if(Size <= CMD_BUFFER_DATA_BUFFER_SIZE)
+	{
+		AddCmdWithData(Cmd, Cmd.m_pUploadData, Size);
+		Accepted();
+		mem_copy(Cmd.m_pUploadData, pData, Size);
+		return;
+	}
+
+	// 大块借用数据只在调用期间有效。创建命令一旦入队，即使分块中途失败也必须先删除再回收编号。
+	AddCmd(Cmd);
+	Accepted();
+	for(size_t Offset = 0; Offset < Size;)
+	{
+		CCommandBuffer::SCommand_UpdateBufferObject Update;
+		Update.m_BufferIndex = Index;
+		Update.m_Offset = Offset;
+		Update.m_DataSize = std::min<size_t>(Size - Offset, CMD_BUFFER_DATA_BUFFER_SIZE);
+		AddCmdWithData(Update, Update.m_pUploadData, Update.m_DataSize);
+		mem_copy(Update.m_pUploadData, static_cast<const unsigned char *>(pData) + Offset, Update.m_DataSize);
+		Offset += Update.m_DataSize;
+	}
+}
+
 int CGraphics_Threaded::CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer)
 {
-	CGraphicsUploadData<void> OwnedUpload(IsMovedPointer ? pUploadData : nullptr);
-	dbg_assert((CreateFlags & EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) == 0 || (UploadDataSize <= CCommandBuffer::MAX_VERTICES * std::max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D))),
-		"If BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT is used, then the buffer size must not exceed max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D)) * CCommandBuffer::MAX_VERTICES");
-
+	CGraphicsUploadData<void> Owned(IsMovedPointer ? pUploadData : nullptr);
 	return m_BufferObjects.Create([&](auto &Creation) {
-		const int Index = Creation.Index();
-		CCommandBuffer::SCommand_CreateBufferObject Cmd;
-		Cmd.m_BufferIndex = Index;
-		Cmd.m_DataSize = UploadDataSize;
-		Cmd.m_DeletePointer = IsMovedPointer;
-		Cmd.m_Flags = CreateFlags;
-
-		if(IsMovedPointer)
-		{
-			Cmd.m_pUploadData = pUploadData;
-			AddCmd(Cmd);
-			Creation.Accepted();
-			QmReleaseOwnershipToCommand(OwnedUpload);
-		}
-		else
-		{
-			if(UploadDataSize <= CMD_BUFFER_DATA_BUFFER_SIZE)
-			{
-				AddCmdWithData(Cmd, Cmd.m_pUploadData, UploadDataSize);
-				Creation.Accepted();
-				mem_copy(Cmd.m_pUploadData, pUploadData, UploadDataSize);
-			}
-			else
-			{
-				Cmd.m_pUploadData = nullptr;
-				AddCmd(Cmd);
-				Creation.Accepted();
-
-				// update the buffer instead
-				size_t UploadDataOffset = 0;
-				while(UploadDataSize > 0)
-				{
-					size_t UpdateSize = (UploadDataSize > CMD_BUFFER_DATA_BUFFER_SIZE ? CMD_BUFFER_DATA_BUFFER_SIZE : UploadDataSize);
-
-					UpdateBufferObjectInternal(Index, UpdateSize, (((char *)pUploadData) + UploadDataOffset), (void *)UploadDataOffset);
-
-					UploadDataOffset += UpdateSize;
-					UploadDataSize -= UpdateSize;
-				}
-			}
-		}
+		QueueBufferObject<CCommandBuffer::SCommand_CreateBufferObject>(Creation.Index(), UploadDataSize, pUploadData, CreateFlags, Owned, [&] { Creation.Accepted(); });
 	});
 }
 
 void CGraphics_Threaded::RecreateBufferObject(int BufferIndex, size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer)
 {
-	CGraphicsUploadData<void> OwnedUpload(IsMovedPointer ? pUploadData : nullptr);
+	CGraphicsUploadData<void> Owned(IsMovedPointer ? pUploadData : nullptr);
 	if(!m_BufferObjects.IsLive(BufferIndex))
 	{
 		log_error("graphics/buffer", "Ignoring stale buffer object index %d during recreate.", BufferIndex);
 		return;
 	}
-	CCommandBuffer::SCommand_RecreateBufferObject Cmd;
-	Cmd.m_BufferIndex = BufferIndex;
-	Cmd.m_DataSize = UploadDataSize;
-	Cmd.m_DeletePointer = IsMovedPointer;
-	Cmd.m_Flags = CreateFlags;
-
-	dbg_assert((CreateFlags & EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) == 0 || (UploadDataSize <= CCommandBuffer::MAX_VERTICES * std::max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D))),
-		"If BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT is used, then the buffer size must not exceed max(sizeof(CCommandBuffer::SVertexTex3DStream), sizeof(CCommandBuffer::SVertexTex3D)) * CCommandBuffer::MAX_VERTICES");
-
-	if(IsMovedPointer)
-	{
-		Cmd.m_pUploadData = pUploadData;
-		AddCmd(Cmd);
-		QmReleaseOwnershipToCommand(OwnedUpload);
-	}
-	else
-	{
-		if(UploadDataSize <= CMD_BUFFER_DATA_BUFFER_SIZE)
-		{
-			AddCmdWithData(Cmd, Cmd.m_pUploadData, UploadDataSize);
-			mem_copy(Cmd.m_pUploadData, pUploadData, UploadDataSize);
-		}
-		else
-		{
-			Cmd.m_pUploadData = nullptr;
-			AddCmd(Cmd);
-
-			// update the buffer instead
-			size_t UploadDataOffset = 0;
-			while(UploadDataSize > 0)
-			{
-				size_t UpdateSize = (UploadDataSize > CMD_BUFFER_DATA_BUFFER_SIZE ? CMD_BUFFER_DATA_BUFFER_SIZE : UploadDataSize);
-
-				UpdateBufferObjectInternal(BufferIndex, UpdateSize, (((char *)pUploadData) + UploadDataOffset), (void *)UploadDataOffset);
-
-				UploadDataOffset += UpdateSize;
-				UploadDataSize -= UpdateSize;
-			}
-		}
-	}
-}
-
-void CGraphics_Threaded::UpdateBufferObjectInternal(int BufferIndex, size_t UploadDataSize, void *pUploadData, void *pOffset, bool IsMovedPointer)
-{
-	CGraphicsUploadData<void> OwnedUpload(IsMovedPointer ? pUploadData : nullptr);
-	if(!m_BufferObjects.IsLive(BufferIndex))
-	{
-		log_error("graphics/buffer", "Ignoring stale buffer object index %d during update.", BufferIndex);
-		return;
-	}
-	CCommandBuffer::SCommand_UpdateBufferObject Cmd;
-	Cmd.m_BufferIndex = BufferIndex;
-	Cmd.m_DataSize = UploadDataSize;
-	Cmd.m_pOffset = pOffset;
-	Cmd.m_DeletePointer = IsMovedPointer;
-
-	if(IsMovedPointer)
-	{
-		Cmd.m_pUploadData = pUploadData;
-		AddCmd(Cmd);
-		QmReleaseOwnershipToCommand(OwnedUpload);
-	}
-	else
-	{
-		AddCmdWithData(Cmd, Cmd.m_pUploadData, UploadDataSize);
-		mem_copy(Cmd.m_pUploadData, pUploadData, UploadDataSize);
-	}
-}
-
-void CGraphics_Threaded::CopyBufferObjectInternal(int WriteBufferIndex, int ReadBufferIndex, size_t WriteOffset, size_t ReadOffset, size_t CopyDataSize)
-{
-	if(!m_BufferObjects.IsLive(WriteBufferIndex) || !m_BufferObjects.IsLive(ReadBufferIndex))
-	{
-		log_error("graphics/buffer", "Ignoring stale buffer object during copy.");
-		return;
-	}
-	CCommandBuffer::SCommand_CopyBufferObject Cmd;
-	Cmd.m_WriteBufferIndex = WriteBufferIndex;
-	Cmd.m_ReadBufferIndex = ReadBufferIndex;
-	Cmd.m_WriteOffset = WriteOffset;
-	Cmd.m_ReadOffset = ReadOffset;
-	Cmd.m_CopySize = CopyDataSize;
-	AddCmd(Cmd);
+	QueueBufferObject<CCommandBuffer::SCommand_RecreateBufferObject>(BufferIndex, UploadDataSize, pUploadData, CreateFlags, Owned, [] {});
 }
 
 void CGraphics_Threaded::DeleteBufferObject(int BufferIndex)

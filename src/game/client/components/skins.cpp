@@ -28,6 +28,7 @@
 #include <game/client/components/qmclient/qm_skin_outline.h>
 #include <game/client/components/qmclient/settings_resource_preview.h>
 #include <game/client/components/qmclient/skin_load_budget.h>
+#include <game/client/components/qmclient/skin_pixel_prepare.h>
 #include <game/client/components/qmclient/skin_usage_tracking.h>
 #include <game/client/components/settings_runtime_cache.h>
 #include <game/client/gameclient.h>
@@ -4589,36 +4590,17 @@ void CSkins::CSkinLoadJob::Run()
 	Data.ReadLastModified(m_pStorage, aPath, m_StorageType);
 	if(State() == STATE_ABORTED)
 		return;
-	void *pFileData = nullptr;
-	unsigned FileSize = 0;
-	const bool Read = m_pStorage->ReadFile(aPath, m_StorageType, &pFileData, &FileSize);
-	std::unique_ptr<void, decltype(&free)> pFile(pFileData, free);
-	if(!Read)
+	int FileSize = 0;
+	if(!QmSkinPixels::LoadFile(*m_pStorage, aPath, m_StorageType, Data.m_Info, this, QmPerfEnabled() ? &FileSize : nullptr))
 	{
-		log_error("skins", "Failed to read skin file '%s'", aPath);
-		return;
-	}
-
-	if(State() == IJob::STATE_ABORTED)
-		return;
-
-	const bool LoadSuccess = CImageLoader::LoadPng(pFile.get(), FileSize, aPath, Data.m_Info);
-	pFile.reset();
-
-	if(!LoadSuccess)
-	{
-		log_error("skins", "Failed to decode skin PNG '%s'", aPath);
-		return;
-	}
-
-	if(State() == IJob::STATE_ABORTED)
-	{
+		if(State() != STATE_ABORTED)
+			log_error("skins", "Failed to load skin PNG '%s'", aPath);
 		return;
 	}
 	if(PrepareSkinData(m_aName, Data, this) && State() != STATE_ABORTED)
 	{
 		m_Data = std::move(Data);
-		LogSettingsSkinSourceStageEvent("decode_done", m_aName, m_Data.m_SourceWidth, m_Data.m_SourceHeight, (int)FileSize, std::chrono::duration<double, std::milli>(time_get_nanoseconds() - DecodeStart).count());
+		LogSettingsSkinSourceStageEvent("decode_done", m_aName, m_Data.m_SourceWidth, m_Data.m_SourceHeight, FileSize, std::chrono::duration<double, std::milli>(time_get_nanoseconds() - DecodeStart).count());
 	}
 }
 

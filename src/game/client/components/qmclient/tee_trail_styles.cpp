@@ -306,7 +306,8 @@ namespace
 		});
 	}
 
-	void PixelPass(const SPixelGrid &Grid, float CellSize, bool Additive, size_t &QuadCount, const CQuadOutput &Output)
+	template<typename TEmit>
+	void PixelPass(const SPixelGrid &Grid, bool Additive, TEmit Emit)
 	{
 		for(size_t i = 0; i < Grid.m_Count;)
 		{
@@ -323,17 +324,14 @@ namespace
 				++EndX;
 				++i;
 			}
-			++QuadCount;
-			const vec2 A(float(First.m_X) * CellSize, float(First.m_Y) * CellSize);
-			const vec2 B(float(EndX) * CellSize, A.y + CellSize);
-			Quad(Output, A, vec2(B.x, A.y), B, vec2(A.x, B.y), Color, Color, Color, Color, Additive);
+			Emit(First.m_X, First.m_Y, EndX, Color, Additive);
 		}
 	}
 
 	void Pixels(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, unsigned Seed, const CQuadOutput &Output, CPixelNoiseCache *pPixelNoiseCache)
 	{
 		SPixelGrid Grid;
-		const size_t FirstQuad = Output.Count();
+		const size_t Available = MAX_QUADS - Output.Count();
 		// 世界网格仅由设置宽度确定；普通移动、缩放和老化不会改变像素尺度。
 		float CellSize = std::max(2.0f, std::ceil(std::sqrt(Width)));
 		for(int Attempt = 0; Attempt < 8; ++Attempt, CellSize *= 2.0f)
@@ -341,13 +339,25 @@ namespace
 			if(!RasterizePixels(Grid, pSamples, Count, CellSize))
 				continue;
 			ShadePixels(Grid, Preset, Seed, pPixelNoiseCache);
-			size_t QuadCount = FirstQuad;
-			PixelPass(Grid, CellSize, false, QuadCount, Output);
-			PixelPass(Grid, CellSize, true, QuadCount, Output);
-			if(QuadCount <= MAX_QUADS)
-				return;
-			// 异常长的输入按整条轨迹降低分辨率，不能耗尽预算后直接截掉尾部。
-			Output.Rewind(FirstQuad);
+			// 每个格子最多贡献主体与发光各一面。只有上界超额才精确预数合并后的行，
+			// 避免整条轨迹重试时回滚已写入的网格和混合状态。
+			if(Grid.m_Count * 2 > Available)
+			{
+				size_t Quads = 0;
+				const auto CountRun = [&](int, int, int, ColorRGBA, bool) { ++Quads; };
+				PixelPass(Grid, false, CountRun);
+				PixelPass(Grid, true, CountRun);
+				if(Quads > Available)
+					continue;
+			}
+			const auto Emit = [&](int X, int Y, int EndX, ColorRGBA Color, bool Additive) {
+				const vec2 A(float(X) * CellSize, float(Y) * CellSize);
+				const vec2 B(float(EndX) * CellSize, A.y + CellSize);
+				Quad(Output, A, vec2(B.x, A.y), B, vec2(A.x, B.y), Color, Color, Color, Color, Additive);
+			};
+			PixelPass(Grid, false, Emit);
+			PixelPass(Grid, true, Emit);
+			return;
 		}
 	}
 }

@@ -15,15 +15,12 @@ class CEntity
 {
 public:
 	// 保留实体堆分配清零约定，标准分配失败由调用边界捕获。
-	void *operator new(size_t Size)
-	{
-		void *pMemory = ::operator new(Size);
-		mem_zero(pMemory, Size);
-		return pMemory;
-	}
-	void operator delete(void *pMemory) noexcept { ::operator delete(pMemory); }
+	void *operator new(size_t Size);
+	void operator delete(void *pMemory) noexcept;
 
 private:
+	// 同一批复制按具体类型连续分配。返回首个实体的存储，后续槽按 Stride 排列。
+	static void *AllocateSlots(size_t Size, size_t Count, size_t &Stride);
 	friend CGameWorld; // entity list handling
 	CEntity *m_pPrevTypeEntity;
 	CEntity *m_pNextTypeEntity;

@@ -66,7 +66,7 @@ class CSound : public IEngineSound
 		NUM_CHANNELS = 16,
 	};
 
-	bool m_SoundEnabled = false;
+	std::atomic<bool> m_SoundEnabled{false};
 	bool m_AudioInitialized = false;
 	SDL_AudioSpec m_AudioSpec = {};
 	SDL_AudioStream *m_pDevice = nullptr;
@@ -83,6 +83,7 @@ class CSound : public IEngineSound
 	CLock m_SoundLock;
 
 	CSample m_aSamples[NUM_SAMPLES] GUARDED_BY(m_SoundLock) = {};
+	uint64_t m_aSampleGenerations[NUM_SAMPLES] GUARDED_BY(m_SoundLock) = {};
 	int m_FirstFreeSampleIndex GUARDED_BY(m_SoundLock) = 0;
 
 	CVoice m_aVoices[NUM_VOICES] GUARDED_BY(m_SoundLock) = {{nullptr}};
@@ -105,11 +106,11 @@ class CSound : public IEngineSound
 	short *m_pCallbackBuffer = nullptr;
 	int64_t m_PlaybackTime = 0;
 
-	CSample *AllocSample() REQUIRES(!m_SoundLock);
+	void StopAllLocked() REQUIRES(m_SoundLock);
 	CSample *AllocSampleLocked() REQUIRES(m_SoundLock);
 	void RetireSamples(std::span<const int> SampleIds, std::span<std::shared_ptr<const short[]>> Retired) REQUIRES(!m_SoundLock);
 	static bool AdoptPcm(CDecodedSample &Sample, short *pPcm);
-	bool RateConvert(CDecodedSample &Sample, const IJob *pJob = nullptr) const;
+	bool FinishPcm(CDecodedSample &Sample, const IJob *pJob, const short *pBorrowed = nullptr) const;
 	void SetVoiceTimeOffsetLocked(CVoice &Voice, float TimeOffset) REQUIRES(m_SoundLock);
 
 	static bool SDLCALL HandleAudioDeviceEvent(void *pUser, SDL_Event *pEvent);
@@ -124,7 +125,7 @@ class CSound : public IEngineSound
 
 	// pContextName used for error
 	bool DecodeOpus(CDecodedSample &Sample, const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob = nullptr) const;
-	bool DecodeWV(CSample &Sample, const void *pData, unsigned DataSize, const char *pContextName) const;
+	bool DecodeWV(CDecodedSample &Sample, const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const;
 
 	void UpdateVolume();
 
@@ -135,7 +136,10 @@ public:
 
 	bool IsSoundEnabled() override { return m_SoundEnabled; }
 	CDecodedSample PrepareOpusSample(const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const override;
+	CDecodedSample PrepareSampleFile(const char *pFilename, int StorageType, ESampleFormat Format, const IJob *pJob, const CDecodedSample *pPrevious = nullptr) const override;
+	void SnapshotSoundPack(std::span<SSoundPackSample> Samples) override REQUIRES(!m_SoundLock);
 	int RegisterSample(const CDecodedSample &Sample) override REQUIRES(!m_SoundLock);
+	bool ReplaceSoundPack(std::span<SSoundPackSample> Samples) override REQUIRES(!m_SoundLock);
 
 	int LoadOpus(const char *pFilename, int StorageType = IStorage::TYPE_ALL) override REQUIRES(!m_SoundLock);
 	int LoadWV(const char *pFilename, int StorageType = IStorage::TYPE_ALL) override REQUIRES(!m_SoundLock);

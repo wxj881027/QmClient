@@ -3,6 +3,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_AXIOM_AUTO_LOGIN_H
 
 #include <base/str.h>
+#include <base/system.h>
 
 #include <engine/shared/localization.h>
 
@@ -237,8 +238,29 @@ struct SQmAxiomDummyLoginState
 	}
 };
 
+class CQmAxiomLoginAddress
+{
+	NETADDR m_Address{};
+	char m_aText[NETADDR_MAXSTRSIZE] = "";
+
+public:
+	const char *Resolve(const NETADDR *pAddress)
+	{
+		if(!pAddress)
+			return "";
+		// 协议标记改变时重新格式化，仍由原来的地址文本决定是否清除登录状态。
+		if(!m_aText[0] || m_Address != *pAddress)
+		{
+			m_Address = *pAddress;
+			net_addr_str(&m_Address, m_aText, sizeof(m_aText), true);
+		}
+		return m_aText;
+	}
+};
+
 class CQmAxiomAutoLogin : public CComponent
 {
+	CQmAxiomLoginAddress m_ServerAddress;
 	SQmAxiomAutoLoginState m_AutoLoginState;
 	char m_aAutoLoginServer[NETADDR_MAXSTRSIZE] = "";
 	SQmAxiomDummyLoginState m_DummyLoginState;

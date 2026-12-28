@@ -17,6 +17,10 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 typedef struct _json_value json_value;
 class CNetClient;
@@ -69,6 +73,28 @@ struct std::hash<CCommunityId>
 	{
 		return str_quickhash(Elem.Id());
 	}
+};
+
+// 列表按人数排列。索引只持有 ID 和下标，跟随列表发布，不借用可能被重排的字符数组。
+class CServerCommunityList
+{
+	struct SIdHash
+	{
+		using is_transparent = void;
+		size_t operator()(std::string_view Id) const noexcept { return std::hash<std::string_view>{}(Id); }
+	};
+	std::unordered_map<std::string, size_t, SIdHash, std::equal_to<>> m_ById;
+	std::vector<CCommunity> m_vEntries;
+	friend class CServerBrowser;
+
+	void Append(CCommunity &&Community);
+	void Swap(CServerCommunityList &Other) noexcept;
+	void Remap(const std::vector<size_t> &vDestination) noexcept;
+	CCommunity *Find(const char *pId);
+
+public:
+	const std::vector<CCommunity> &Entries() const { return m_vEntries; }
+	const CCommunity *Find(const char *pId) const;
 };
 
 class CCommunityCountryName
@@ -345,6 +371,7 @@ public:
 	bool IsServerlistStale() const override;
 	int LoadingProgression() const override;
 	uint64_t FriendListRevision() const override { return m_FriendListRevision; }
+	uint64_t SortedRowsRevision() const override { return m_SortedRowsRevision; }
 	int GetCurrentClientLocation() const override { return DetermineOwnLocation(); }
 	// 可见行补测：同一 IP 的探测去重窗口（秒）。同一 IP 常挂多个端口实例，
 	// 窗口内只探测其中一个。
@@ -466,7 +493,7 @@ private:
 	std::unordered_map<NETADDR, int64_t> m_PingRequestTimeByIp;
 	std::unordered_map<std::string, int> m_QmClientServerCounts;
 
-	std::vector<CCommunity> m_vCommunities;
+	CServerCommunityList m_Communities;
 	std::unordered_map<NETADDR, CCommunityServer> m_CommunityServersByAddr;
 
 	int m_OwnLocation = CServerInfo::LOC_UNKNOWN;
@@ -504,6 +531,7 @@ private:
 	int m_NoneSortColumn = IServerBrowser::SORT_PING;
 	int m_NoneSortOrder = 0;
 	uint64_t m_FriendListRevision = 0;
+	uint64_t m_SortedRowsRevision = 0;
 	int m_Sorthash;
 
 	// used instead of g_Config.br_max_requests to get more servers

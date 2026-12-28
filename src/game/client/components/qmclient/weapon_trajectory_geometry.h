@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <span>
@@ -109,15 +110,48 @@ inline void QmDrawWeaponTrajectoryDots(IGraphics &Graphics, std::span<const vec2
 
 struct SQmWeaponTrajectoryScratch
 {
+	// 各镜头可以有不同的投影。位置、方向、武器、动态地图时刻或样式变化时重新准备。
+	struct SRequest
+	{
+		uint64_t m_Frame;
+		uint64_t m_TeamRevision;
+		int m_ClientId;
+		int m_Weapon;
+		vec2 m_Position;
+		vec2 m_Direction;
+		double m_QuadTime;
+		bool m_QuadCollision;
+		int m_Width;
+		ColorRGBA m_Color;
+		bool operator==(const SRequest &) const = default;
+	};
+
 	std::vector<vec2> m_vPoints;
 	std::vector<IGraphics::CLineItem> m_vLineSegments;
 	std::vector<IGraphics::TSolidQuad> m_vLineQuadSegments;
+	vec2 m_LandingPos = vec2(0, 0);
+	bool m_HasValidHit = false;
+	std::optional<SRequest> m_Prepared;
 
 	void Reset() noexcept
 	{
 		m_vPoints.clear();
 		m_vLineSegments.clear();
 		m_vLineQuadSegments.clear();
+		m_LandingPos = vec2(0, 0);
+		m_HasValidHit = false;
+		m_Prepared.reset();
+	}
+
+	template<typename F>
+	[[nodiscard]] bool PrepareFrame(const SRequest &Request, F &&Prepare) noexcept
+	{
+		if(m_Prepared && *m_Prepared == Request)
+			return true;
+		if(!TryPrepare([&] { return Prepare(m_LandingPos, m_HasValidHit); }))
+			return false;
+		m_Prepared = Request;
+		return true;
 	}
 
 	template<typename F>

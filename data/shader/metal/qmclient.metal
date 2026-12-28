@@ -64,6 +64,22 @@ vertex SMetalVertexOut qmclient_vertex(SMetalVertex Vertex [[stage_in]], constan
 	return Out;
 }
 
+struct SMetalSolidVertex
+{
+	packed_float2 m_Position;
+	uchar4 m_Color;
+};
+
+vertex SMetalVertexOut qmclient_solid_vertex(device const SMetalSolidVertex *Vertices [[buffer(0)]], constant SMetalUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+{
+	const SMetalSolidVertex Vertex = Vertices[VertexId];
+	SMetalVertexOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(float2(Vertex.m_Position), 0.0f, 1.0f);
+	Out.m_TexCoord = float2(0);
+	Out.m_Color = float4(Vertex.m_Color) / 255.0f;
+	return Out;
+}
+
 fragment float4 qmclient_fragment(SMetalVertexOut Input [[stage_in]])
 {
 	return Input.m_Color;
@@ -1283,10 +1299,152 @@ fragment float4 qmclient_quad_container_ex_textured_fragment(SMetalVertexOut Inp
 	return Texture.sample(Sampler, Input.m_TexCoord) * Input.m_Color * Uniforms.m_VertexColor;
 }
 
+struct SMetalLayerOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	float4 m_Color;
+	uint m_Slot [[flat]];
+};
+
+vertex SMetalLayerOut qmclient_layers_vertex(device const float4 *Data [[buffer(1)]], uint Vertex [[vertex_id]], uint Instance [[instance_id]])
+{
+	const bool Compact = Data[1].w < 0;
+	const uint Stride = Compact ? 3 : 4;
+	const uint Base = Instance * Stride;
+	const float4 Projection = Data[Base];
+	const float4 Geometry = Data[Base + 1];
+	const bool Right = Vertex == 1 || Vertex == 2;
+	const bool Bottom = Vertex >= 2;
+	SMetalLayerOut Out;
+	if(Compact)
+	{
+		const uint Code = uint(-Geometry.w) - 1;
+		Out.m_Slot = Code & 15;
+		Out.m_TexCoord = float2(float(uint(Right) ^ ((Code >> 4) & 1)), float(uint(Bottom) ^ ((Code >> 5) & 1)));
+	}
+	else
+	{
+		Out.m_Slot = uint(Geometry.w);
+		const float4 Uv = Data[Base + 2];
+		Out.m_TexCoord = float2(Right ? Uv.z : Uv.x, Bottom ? Uv.w : Uv.y);
+	}
+	float2 Clip;
+	if(Projection.x == 0)
+		Clip = float2(Right ? Geometry.x : Projection.z, Bottom ? Geometry.y : Projection.w);
+	else
+	{
+		float2 P = Geometry.xy * float2(Right ? 1.0f : -1.0f, Bottom ? 1.0f : -1.0f);
+		if(Geometry.z != 0)
+		{
+			const float2 Axis = float2(cos(Geometry.z), sin(Geometry.z));
+			P = float2(P.x * Axis.x - P.y * Axis.y, P.x * Axis.y + P.y * Axis.x);
+		}
+		Clip = P * Projection.xy + Projection.zw;
+	}
+	Out.m_Position = float4(Clip.x, -Clip.y, 0, 1);
+	Out.m_Color = Data[Base + Stride - 1];
+	return Out;
+}
+
+vertex SMetalLayerOut qmclient_grid_vertex(device const float4 *Data [[buffer(1)]], uint Vertex [[vertex_id]], uint Instance [[instance_id]])
+{
+	const float4 Header = Data[0];
+	const uint N = uint(Header.x);
+	const uint Steps = uint(Header.y);
+	const int Units = int(Header.z);
+	const uint2 Point = uint2(Vertex % (N + 1), Vertex / (N + 1));
+	const float2 Uv = float2(Point) / float(N);
+	float4 Projection;
+	float2 World;
+	float4 Color;
+	SMetalLayerOut Out;
+	if(Units > 0)
+	{
+		Projection = Data[1];
+		const float4 Pose = Data[2 + Instance];
+		float2 P = Uv - 0.5f;
+		if(Pose.w != 0)
+		{
+			const float2 Axis = float2(cos(Pose.w), sin(Pose.w));
+			P = float2(P.x * Axis.x - P.y * Axis.y, P.x * Axis.y + P.y * Axis.x);
+		}
+		World = P * Pose.z + Pose.xy;
+		const float4 Pair = Data[2 + uint(Units) + Instance / 2];
+		const uint2 Packed = uint2((Instance & 1) == 0 ? Pair.xy : Pair.zw);
+		Out.m_Slot = Packed.x >> 16;
+		Color = float4(uint4((Packed.x >> 8) & 255, Packed.x & 255, Packed.y >> 8, Packed.y & 255));
+	}
+	else
+	{
+		const uint Start = uint(abs(Header.w));
+		uint Selector;
+		if(Steps)
+		{
+			const uint Base = Start + 4 * (Instance / Steps);
+			const float T = float(Steps - Instance % Steps) / float(Steps + 1);
+			const float4 Pose = Data[Base];
+			const float4 Motion = Data[Base + 1];
+			const float4 Params = Data[Base + 3];
+			const float Angle = Motion.z - Motion.w * T;
+			const float2 Axis = float2(cos(Angle), sin(Angle));
+			const float2 X = Axis * Pose.z;
+			const float2 Y = float2(-Axis.y, Axis.x) * Pose.w;
+			const float2 Origin = Pose.xy - Motion.xy * T - (X + Y) * 0.5f;
+			World = Origin + X * Uv.x + Y * Uv.y;
+			Selector = uint(Params.w);
+			Color = Data[Base + 2];
+			Color.a *= (1.0f - T) * Params.y;
+			Color.a *= Params.x;
+		}
+		else
+		{
+			const bool InlineTint = Header.w < 0;
+			const uint Base = Start + (InlineTint ? 3 : 2) * Instance;
+			const float4 Axes = Data[Base];
+			const float4 Origin = Data[Base + 1];
+			World = Origin.xy + Axes.xy * Uv.x + Axes.zw * Uv.y;
+			Selector = uint(Origin.w);
+			const uint SampleIndex = Units == -1 ? Point.x : (Units == -2 ? Point.y : Vertex);
+			Color = Data[InlineTint ? Base + 2 : 1 + (Selector >> 6) + SampleIndex];
+			Color.a *= Origin.z;
+		}
+		Projection = Data[Start - 1 - ((Selector >> 3) & 7)];
+		Out.m_Slot = Selector & 7;
+		Color = floor(clamp(Color, 0.0f, 1.0f) * 255.0f + 0.5f);
+	}
+	const float2 Clip = World * Projection.xy + Projection.zw;
+	Out.m_Position = float4(Clip.x, -Clip.y, 0, 1);
+	Out.m_TexCoord = Uv;
+	Out.m_Color = Color / 255.0f;
+	return Out;
+}
+
+fragment float4 qmclient_layers_fragment(SMetalLayerOut Input [[stage_in]], sampler Sampler [[sampler(0)]],
+	texture2d<float> Tex0 [[texture(0)]], texture2d<float> Tex1 [[texture(1)]], texture2d<float> Tex2 [[texture(2)]],
+	texture2d<float> Tex3 [[texture(3)]], texture2d<float> Tex4 [[texture(4)]], texture2d<float> Tex5 [[texture(5)]], texture2d<float> Tex6 [[texture(6)]])
+{
+	// 纹理切换前计算导数，透明图层按原来的先后顺序混合。
+	const float2 Uv = Input.m_TexCoord;
+	const float2 Dx = dfdx(Uv);
+	const float2 Dy = dfdy(Uv);
+	switch(Input.m_Slot)
+	{
+	case 1: return Tex1.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 2: return Tex2.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 3: return Tex3.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 4: return Tex4.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 5: return Tex5.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	case 6: return Tex6.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	default: return Tex0.sample(Sampler, Uv, gradient2d(Dx, Dy)) * Input.m_Color;
+	}
+}
+
 vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[stage_in]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]], uint InstanceId [[instance_id]])
 {
 	SMetalVertexOut Out;
-	const float4 RenderInfo = Uniforms.m_aRenderInfo[InstanceId];
+	const bool Colored = Uniforms.m_Center.w != 0.0f;
+	const float4 RenderInfo = Uniforms.m_aRenderInfo[Colored ? 2 * InstanceId : InstanceId];
 	float2 Position = Vertex.m_Position;
 	const float Rotation = RenderInfo.w;
 	if(Rotation != 0.0)
@@ -1301,6 +1459,8 @@ vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[sta
 	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
 	Out.m_TexCoord = Vertex.m_TexCoord;
 	Out.m_Color = float4(Vertex.m_Color);
+	if(Colored)
+		Out.m_Color *= Uniforms.m_aRenderInfo[2 * InstanceId + 1];
 	return Out;
 }
 

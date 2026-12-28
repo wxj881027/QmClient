@@ -46,7 +46,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <vector>
 
 // 录制画面跟随用户真实设置：禅模式等临时接管只改写运行时值，录制时读回接管前的真实值
 //（未接管时两者相同）。名字板一族没有专门的 video 配置，用真实值代替被接管的运行时值，
@@ -184,12 +183,13 @@ static constexpr ColorRGBA s_OutlineColor = ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f);
 
 static ColorRGBA HookStrongWeakColor(EHookStrongWeakState State, float Alpha)
 {
+	static thread_local CQmNameplateEffectColor s_Strong, s_Weak;
 	switch(State)
 	{
 	case EHookStrongWeakState::STRONG:
-		return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateStrongHookColor)).WithAlpha(Alpha);
+		return s_Strong.Resolve(g_Config.m_QmNameplateStrongHookColor).WithAlpha(Alpha);
 	case EHookStrongWeakState::WEAK:
-		return color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateWeakHookColor)).WithAlpha(Alpha);
+		return s_Weak.Resolve(g_Config.m_QmNameplateWeakHookColor).WithAlpha(Alpha);
 	case EHookStrongWeakState::NEUTRAL:
 		return ColorRGBA(1.0f, 1.0f, 1.0f, Alpha);
 	}
@@ -556,13 +556,12 @@ protected:
 public:
 	virtual void Update(CGameClient &This, const CNamePlateData &Data) {}
 	virtual void Reset(CGameClient &This) {}
+	virtual void Cleanup(CGameClient &This, uint64_t AtlasRevision) {}
 	virtual int TextRebuildCost() const { return 0; }
 	virtual void Render(CNamePlateDraw &Draw, vec2 Pos) const {}
 	CNamePlatePart() = delete;
 	virtual ~CNamePlatePart() = default;
 };
-
-using PartsVector = std::vector<std::unique_ptr<CNamePlatePart>>;
 
 class CNamePlatePartText : public CNamePlatePart
 {
@@ -594,14 +593,19 @@ protected:
 	}
 
 public:
-	void Update(CGameClient &This, const CNamePlateData &Data) override
-	try
+	void Cleanup(CGameClient &This, uint64_t AtlasRevision) override
 	{
 		m_TextBuild.Cleanup(*This.TextRender());
 		// 字体或字重设置可能清空字体图集：旧索引仍有效，但 UV 已指向其他字形。
 		// 图集代际变化先释放旧容器；单纯密度换代则在下面完成候选容器交换。
-		if(m_TextCache.ResourcesChanged(This.TextRender()->GlyphAtlasRevision()))
+		if(m_TextCache.ResourcesChanged(AtlasRevision))
 			Reset(This);
+	}
+	void Update(CGameClient &This, const CNamePlateData &Data) override
+	try
+	{
+		// 进入活跃表即表示需要文字。空容器、无效坐标等仍由部件独立处理。
+		m_Visible = true;
 		const bool TextDataChanged = UpdateNeeded(This, Data);
 		const float BakeDensity = Data.m_BakeDensity;
 		const bool DensityChanged = m_BakedDensityRevision != Data.m_DensityRevision;
@@ -666,9 +670,9 @@ public:
 	int TextRebuildCost() const override { return m_Visible && m_TextContainerIndex.Valid() ? 1 : 0; }
 	void Reset(CGameClient &This) override
 	{
+		m_TextBuild.Reset(*This.TextRender(), m_TextContainerIndex);
 		m_TextCache.Reset();
 		m_BakedDensityRevision = 0;
-		m_TextBuild.Reset(*This.TextRender(), m_TextContainerIndex);
 	}
 	void Render(CNamePlateDraw &Draw, vec2 Pos) const override
 	{
@@ -736,12 +740,6 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_Texture = g_pData->m_aImages[IMAGE_ARROW].m_Id;
-		if(!Data.m_ShowDirection)
-		{
-			m_ShiftOnInvis = false;
-			m_Visible = false;
-			return;
-		}
 		m_ShiftOnInvis = true; // Only shift (horizontally) the other parts if directions as a whole is visible
 		m_Size = vec2(Data.m_FontSizeDirection, Data.m_FontSizeDirection);
 		// 高亮方块与强弱钩同尺寸（图标 + 5px 留白），相邻键位拼起来时边框正好相接。
@@ -774,12 +772,13 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_Texture = g_pData->m_aImages[m_Hammer ? IMAGE_QM_WATER_HAMMER : IMAGE_QM_WATER_HOOK].m_Id;
-		m_Visible = m_Texture.IsValid() && (m_Hammer ? Data.m_WaterIcons.m_Hammer : Data.m_WaterIcons.m_Hook);
+		m_Visible = m_Texture.IsValid();
 		m_Size = vec2(Data.m_FontSizeDirection, Data.m_FontSizeDirection);
 		// 高亮方块与强弱钩同尺寸（图标 + 5px 留白），相邻键位拼起来时边框正好相接。
 		const float BlockSide = Data.m_FontSizeHookStrongWeak + DEFAULT_PADDING;
 		m_Padding = vec2(std::max(0.0f, (BlockSide - m_Size.x) * 0.5f), std::max(0.0f, (BlockSide - m_Size.y) * 0.5f));
-		m_Color = color_cast<ColorRGBA>(ColorHSLA(m_Hammer ? g_Config.m_QmWaterHammerColor : g_Config.m_QmWaterHookColor)).WithAlpha(Data.m_Color.a);
+		static thread_local CQmNameplateEffectColor s_Hammer, s_Hook;
+		m_Color = (m_Hammer ? s_Hammer.Resolve(g_Config.m_QmWaterHammerColor) : s_Hook.Resolve(g_Config.m_QmWaterHookColor)).WithAlpha(Data.m_Color.a);
 	}
 };
 
@@ -795,10 +794,7 @@ private:
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_ShowClientId && (Data.m_ClientIdSeparateLine == m_ClientIdSeparateLine);
 		m_HiddenForPrivacy = Data.m_HideIdentity;
-		if(!m_Visible)
-			return false;
 		m_Color = Data.m_Color;
 		return m_FontSize != Data.m_FontSizeClientId || m_ClientId != Data.m_ClientId;
 	}
@@ -831,9 +827,6 @@ private:
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_ShowFriendMark;
-		if(!m_Visible)
-			return false;
 		m_Color = ColorRGBA(1.0f, 0.0f, 0.0f, Data.m_Color.a);
 		return m_FontSize != Data.m_FontSize;
 	}
@@ -867,7 +860,6 @@ public:
 
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_DeveloperBadge && g_Config.m_QmShowNameplateTitle != 0;
 		m_HiddenForPrivacy = Data.m_HideIdentity;
 		const float Height = QmNameplateTitleHeight(Data.m_FontSize, g_Config.m_QmNameplateTitleScale);
 		m_Size = vec2(QmDeveloperNameplateBadge(vec2(0.0f, 0.0f), Height).w, Height);
@@ -879,6 +871,22 @@ public:
 		CGameClient &This = Draw.FlushIcons();
 		This.m_QmClient.DeveloperBadge().Render(This.Graphics(),
 			QmDeveloperNameplateBadge(Pos, m_Size.y), m_Alpha, This.m_QmClient.TitleAnimationTime());
+	}
+};
+
+class CNamePlatePartTitleSpace final : public CNamePlatePart
+{
+public:
+	explicit CNamePlatePartTitleSpace(CGameClient &This) :
+		CNamePlatePart(This)
+	{
+		m_Visible = false;
+		m_ReserveLineHeight = true;
+	}
+
+	void Update(CGameClient &This, const CNamePlateData &Data) override
+	{
+		m_Size = QmNameplateTitleSlot(Data.m_FontSize, g_Config.m_QmNameplateTitleScale, g_Config.m_QmTitleTextWave != 0, 0.0f);
 	}
 };
 
@@ -904,12 +912,8 @@ class CNamePlatePartTitle : public CNamePlatePartText
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = !Data.m_DeveloperBadge && g_Config.m_QmShowNameplateTitle != 0 &&
-			    Data.m_aQmTitle[0] != '\0';
 		m_HiddenForPrivacy = Data.m_HideIdentity;
 		m_Alpha = Data.m_Color.a;
-		if(!m_Visible)
-			return false;
 		const auto &Appearance = Data.m_TitleAppearance;
 		const bool Animate = !m_HiddenForPrivacy && QmTitleOpacity(Appearance, m_Alpha) > 0.0f;
 		const bool Wave = Animate && g_Config.m_QmTitleTextWave != 0;
@@ -996,9 +1000,6 @@ protected:
 	}
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_ShowName;
-		if(!m_Visible)
-			return false;
 		m_Color = Data.m_Color;
 		m_UseTextEffects = Data.m_UseTextEffects;
 		// TClient
@@ -1046,10 +1047,7 @@ protected:
 	}
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_ShowClan;
 		m_HiddenForPrivacy = Data.m_HideIdentity;
-		if(!m_Visible)
-			return false;
 		m_Color = Data.m_Color;
 		m_UseTextEffects = Data.m_UseTextEffects;
 		// TClient
@@ -1082,9 +1080,6 @@ protected:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_Texture = g_pData->m_aImages[IMAGE_STRONGWEAK].m_Id;
-		m_Visible = Data.m_ShowHookStrongWeak;
-		if(!m_Visible)
-			return;
 		// 图标本身按字号绘制，5px 留白交给 padding：这样强弱钩、方向键、卡锤卡钩
 		// 五个方块外框一样大，内部图标也都按各自字号缩放，不会出现「钩子强度更大」。
 		m_Size = vec2(Data.m_FontSizeHookStrongWeak, Data.m_FontSizeHookStrongWeak);
@@ -1145,9 +1140,6 @@ private:
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_ShowHookStrongWeakId;
-		if(!m_Visible)
-			return false;
 		m_Color = HookStrongWeakColor(Data.m_HookStrongWeakState, Data.m_Color.a);
 		return m_FontSize != Data.m_FontSizeHookStrongWeak || m_StrongWeakId != Data.m_HookStrongWeakId;
 	}
@@ -1182,22 +1174,8 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_Visible = true;
-		if(g_Config.m_QmNameplateCountry == 0)
-		{
-			m_Visible = false;
-			return;
-		}
 		if(Data.m_InGame)
 		{
-			// 本体与分身都隐藏国旗。
-			for(const auto Id : This.m_aLocalIds)
-			{
-				if(Id == Data.m_ClientId)
-				{
-					m_Visible = false;
-					return;
-				}
-			}
 			m_pCountryFlag = &This.m_CountryFlags.GetByCountryCode(This.m_aClients[Data.m_ClientId].m_Country);
 		}
 		else
@@ -1240,21 +1218,8 @@ public:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
 	{
 		const CNetObj_PlayerInfo *pInfo = Data.m_InGame ? This.m_Snap.m_apPlayerInfos[Data.m_ClientId] : nullptr;
-		/*
-			If in a real game,
-				Show other people's pings if in scoreboard
-				Or if ping circle and name enabled
-			If in preview
-				Show ping if ping circle and name enabled
-		*/
 		m_Radius = Data.m_FontSize / 3.0f;
 		m_Size = vec2(m_Radius, m_Radius) * 1.5f;
-		m_Visible = Data.m_InGame ? (
-						    (g_Config.m_QmNameplatePingCircle > 0 ||
-							    (This.m_Scoreboard.IsActive() && pInfo && !pInfo->m_Local))) :
-					    (g_Config.m_QmNameplatePingCircle > 0);
-		if(!m_Visible)
-			return;
 		int Ping = Data.m_InGame && pInfo ? pInfo->m_Latency : (1 + Data.m_ClientId) * 25;
 		m_Color = color_cast<ColorRGBA>(ColorHSLA((float)(300 - std::clamp(Ping, 0, 300)) / 1000.0f, 1.0f, 0.5f, Data.m_Color.a));
 	}
@@ -1280,11 +1245,7 @@ private:
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		const CNetObj_PlayerInfo *pInfo = Data.m_InGame ? This.m_Snap.m_apPlayerInfos[Data.m_ClientId] : nullptr;
-		m_Visible = Data.m_InGame ? (pInfo && g_Config.m_QmNameplateSkins > (pInfo->m_Local ? 1 : 0)) : g_Config.m_QmNameplateSkins > 0;
 		m_HiddenForPrivacy = Data.m_HideSkin;
-		if(!m_Visible)
-			return false;
 		m_Color = Data.m_Color;
 		const char *pSkin = Data.m_InGame ? This.m_aClients[Data.m_ClientId].m_aSkinName : (Data.m_ClientId == 0 ? g_Config.m_ClPlayerSkin : g_Config.m_ClDummySkin);
 		return m_FontSize != Data.m_FontSizeClan || str_comp(m_aText, pSkin) != 0;
@@ -1309,18 +1270,12 @@ class CNamePlatePartCoordinates : public CNamePlatePartText
 private:
 	float m_Coord = INFINITY;
 	float m_FontSize = -INFINITY;
-	bool m_Show = false;
 	bool m_IsX = false;
-	bool m_Aligned = false;
 	char m_aText[32] = "";
 
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		const bool Show = Data.m_ShowCoords && (m_IsX ? Data.m_ShowCoordX : Data.m_ShowCoordY);
-		m_Visible = Show;
-		if(!m_Visible)
-			return false;
 		const auto Coord = QmNameplateDisplayCoordinate(m_IsX ? Data.m_Coords.x : Data.m_Coords.y);
 		if(!Coord)
 		{
@@ -1329,7 +1284,8 @@ protected:
 		}
 		const bool Aligned = m_IsX && Data.m_CoordXAligned;
 		m_Color = Aligned ? Data.m_CoordXAlignColor : Data.m_Color;
-		return m_FontSize != Data.m_FontSizeCoords || m_Show != Show || m_Aligned != Aligned || m_Coord != *Coord;
+		// 对齐提示只改变提交颜色，文字和字形位置保持不变。
+		return m_FontSize != Data.m_FontSizeCoords || m_Coord != *Coord;
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
@@ -1340,8 +1296,6 @@ protected:
 			return;
 		}
 		m_FontSize = Data.m_FontSizeCoords;
-		m_Show = Data.m_ShowCoords && (m_IsX ? Data.m_ShowCoordX : Data.m_ShowCoordY);
-		m_Aligned = m_IsX && Data.m_CoordXAligned;
 		m_Coord = *Coord;
 		str_format(m_aText, sizeof(m_aText), "%c:%.2f", m_IsX ? 'X' : 'Y', m_Coord);
 
@@ -1367,9 +1321,6 @@ class CNamePlatePartSpeedupReverseGo : public CNamePlatePartText
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_ShowSpeedupReverseGo;
-		if(!m_Visible)
-			return false;
 		m_Color = CQmSpeedupReverseHint::StateColor(Data.m_SpeedupReverseState).WithAlpha(Data.m_Color.a);
 		m_Padding.x = Data.m_FontSizeCoords * ui_token::speedup_hint::GO_GAP;
 		return m_FontSize != Data.m_FontSizeCoords || m_Text != Localize("Go!");
@@ -1398,14 +1349,7 @@ private:
 protected:
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = Data.m_InGame && g_Config.m_QmWarList != 0 && g_Config.m_QmWarListReason != 0;
-		if(!m_Visible)
-			return false;
-		const CNetObj_PlayerInfo *pInfo = This.m_Snap.m_apPlayerInfos[Data.m_ClientId];
 		const char *pReason = This.m_WarList.GetWarData(Data.m_ClientId).m_aReason;
-		m_Visible = pInfo && pReason[0] != '\0' && !pInfo->m_Local;
-		if(!m_Visible)
-			return false;
 		m_Color = ColorRGBA(0.7f, 0.7f, 0.7f, Data.m_Color.a);
 		return m_FontSize != Data.m_FontSizeClan || str_comp(m_aText, pReason) != 0;
 	}
@@ -1435,9 +1379,6 @@ protected:
 	ColorRGBA GetRenderOutlineColor(const ColorRGBA &TextColor) const override { return ConfiguredQmUiIconContrastColor(TextColor.WithAlpha(1.0f)); }
 	bool UpdateNeeded(CGameClient &This, const CNamePlateData &Data) override
 	{
-		m_Visible = (Data.m_InGame && This.Client()->State() != IClient::STATE_DEMOPLAYBACK && (This.m_aClients[Data.m_ClientId].m_Foe || This.m_aClients[Data.m_ClientId].m_ChatIgnore));
-		if(!m_Visible)
-			return false;
 		m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, Data.m_Color.a);
 		return m_FontSize != Data.m_FontSize;
 	}
@@ -1461,17 +1402,15 @@ public:
 class CNamePlate
 {
 private:
-	bool m_Inited = false;
 	bool m_InGame = false;
 	CQmNameplateUpdate m_Update;
 	bool m_Dummy = false;
 	CQmNameplateDensity m_Density;
-	PartsVector m_vpParts;
-	CQmNameplateLines m_Layout;
+	CQmNameplateParts<CNamePlatePart> m_Parts;
 
 	const auto &LayoutSizes(const CNamePlate *pLayoutReference) const
 	{
-		return pLayoutReference && pLayoutReference->m_Update.Ready() ? pLayoutReference->m_Layout.Sizes() : m_Layout.Sizes();
+		return pLayoutReference && pLayoutReference->m_Update.Ready() ? pLayoutReference->m_Parts.Layout().Sizes() : m_Parts.Layout().Sizes();
 	}
 
 	TNameplateRowOffsets CoreRowPositions(const CNamePlate *pLayoutReference, const SNameplateMetrics *pMetrics = nullptr) const
@@ -1488,7 +1427,7 @@ private:
 		Pos.y += Line.m_OffsetY;
 		for(size_t i = Line.m_Start; i < Line.m_End; ++i)
 		{
-			const CNamePlatePart &Part = *m_vpParts[i];
+			const CNamePlatePart &Part = *m_Parts.Active()[i];
 			if(Part.Visible())
 			{
 				Part.Render(Draw, vec2(
@@ -1518,7 +1457,7 @@ public:
 		for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
 		{
 			const vec2 Position = PositionBottomMiddle + aPositions[static_cast<size_t>(Row)];
-			const vec2 Size = m_Layout.Sizes()[static_cast<size_t>(Row)];
+			const vec2 Size = m_Parts.Layout().Sizes()[static_cast<size_t>(Row)];
 			if(Size.x > 0.0f && Size.y > 0.0f)
 			{
 				// Baseline rect (no offset).
@@ -1566,120 +1505,89 @@ public:
 	}
 
 private:
-	template<typename PartType, typename... ArgsType>
-	void AddPart(CGameClient &This, ArgsType &&...Args)
+	static CQmNameplateSelection SelectParts(CGameClient &This, const CNamePlateData &Data)
 	{
-		m_vpParts.push_back(std::make_unique<PartType>(This, std::forward<ArgsType>(Args)...));
+		using EPart = ENameplatePart;
+		const int Id = Data.m_ClientId;
+		const CNetObj_PlayerInfo *pInfo = Data.m_InGame ? This.m_Snap.m_apPlayerInfos[Id] : nullptr;
+		CQmNameplateSelection Parts;
+		// 隐私遮挡只影响绘制。此处仅排除不占位且无需绘制的部件。
+		Parts.Set(EPart::COUNTRY, g_Config.m_QmNameplateCountry && (!Data.m_InGame || !This.IsLocalClientId(Id)));
+		Parts.Set(EPart::PING, g_Config.m_QmNameplatePingCircle > 0 || (pInfo && !pInfo->m_Local && This.m_Scoreboard.IsActive()));
+		Parts.Set(EPart::IGNORE_MARK, Data.m_InGame && (This.m_aClients[Id].m_Foe || This.m_aClients[Id].m_ChatIgnore) && This.Client()->State() != IClient::STATE_DEMOPLAYBACK);
+		Parts.Set(EPart::FRIEND_MARK, Data.m_ShowFriendMark);
+		Parts.SetClientId(Data.m_ShowClientId, Data.m_ClientIdSeparateLine);
+		Parts.Set(EPart::NAME, Data.m_ShowName);
+		Parts.SetTitle(Data.m_ShowName, g_Config.m_QmShowNameplateTitle != 0, NameplateFreeMoveEnabled(), Data.m_aQmTitle[0] != '\0', Data.m_DeveloperBadge);
+		Parts.Set(EPart::CLAN, Data.m_ShowClan);
+		Parts.Set(EPart::REASON, g_Config.m_QmWarList && g_Config.m_QmWarListReason && pInfo && !pInfo->m_Local && This.m_WarList.GetWarData(Id).m_aReason[0] != '\0');
+		Parts.Set(EPart::SKIN, Data.m_InGame ? (pInfo && g_Config.m_QmNameplateSkins > (pInfo->m_Local ? 1 : 0)) : g_Config.m_QmNameplateSkins > 0);
+		Parts.Set(EPart::HOOK_SPACE, Data.m_HookStrongWeakRowHeight > 0.0f);
+		Parts.Set(EPart::HOOK, Data.m_ShowHookStrongWeak);
+		Parts.Set(EPart::HOOK_ID, Data.m_ShowHookStrongWeakId);
+		Parts.Set(EPart::COORD_X, Data.m_ShowCoords && Data.m_ShowCoordX);
+		Parts.Set(EPart::COORD_Y, Data.m_ShowCoords && Data.m_ShowCoordY);
+		Parts.Set(EPart::GO, Data.m_ShowSpeedupReverseGo);
+		Parts.SetDirection(Data.m_ShowDirection);
+		Parts.Set(EPart::WATER_HAMMER, Data.m_WaterIcons.m_Hammer);
+		Parts.Set(EPart::WATER_HOOK, Data.m_WaterIcons.m_Hook);
+		return Parts;
 	}
 
-	void AddNameRow(CGameClient &This)
+	static std::unique_ptr<CNamePlatePart> CreatePart(CGameClient &This, ENameplatePart Part)
 	{
-		AddPart<CNamePlatePartCountry>(This); // TClient
-		AddPart<CNamePlatePartPing>(This); // TClient
-		AddPart<CNamePlatePartIgnoreMark>(This); // TClient
-		AddPart<CNamePlatePartFriendMark>(This);
-		AddPart<CNamePlatePartClientId>(This, false);
-		AddPart<CNamePlatePartName>(This);
-	}
-
-	void AddTitleRow(CGameClient &This)
-	{
-		AddPart<CNamePlatePartDeveloperBadge>(This);
-		AddPart<CNamePlatePartTitle>(This);
-	}
-
-	void AddClanModule(CGameClient &This)
-	{
-		AddPart<CNamePlatePartClan>(This);
-		m_Layout.AddLine(ENameplateCoreRow::CLAN, m_vpParts.size());
-
-		// Keep legacy optional rows attached to the clan module.
-		AddPart<CNamePlatePartReason>(This); // TClient
-		m_Layout.AddLine(ENameplateCoreRow::CLAN, m_vpParts.size()); // TClient
-		AddPart<CNamePlatePartSkin>(This); // TClient
-		m_Layout.AddLine(ENameplateCoreRow::CLAN, m_vpParts.size()); // TClient
-		AddPart<CNamePlatePartClientId>(This, true);
-	}
-
-	void AddHookRow(CGameClient &This)
-	{
-		AddPart<CNamePlatePartHookStrongWeakRowReserve>(This);
-		AddPart<CNamePlatePartHookStrongWeak>(This);
-		AddPart<CNamePlatePartHookStrongWeakId>(This);
-	}
-
-	void AddCoordsRow(CGameClient &This)
-	{
-		AddPart<CNamePlatePartCoordinates>(This, true); // TClient
-		AddPart<CNamePlatePartCoordinates>(This, false); // TClient
-		AddPart<CNamePlatePartSpeedupReverseGo>(This);
-	}
-
-	// 三个方向各自成行，才能分别拖动偏移而不牵连另外两个方向。
-	void AddKeyRow(CGameClient &This, Direction Dir)
-	{
-		AddPart<CNamePlatePartDirection>(This, Dir);
-	}
-
-	void AddCoreRowModule(CGameClient &This, ENameplateCoreRow Row)
-	{
-		switch(Row)
+		using EPart = ENameplatePart;
+		switch(Part)
 		{
-		case ENameplateCoreRow::NAME:
-			AddNameRow(This);
-			break;
-		case ENameplateCoreRow::TITLE:
-			AddTitleRow(This);
-			break;
-		case ENameplateCoreRow::CLAN:
-			AddClanModule(This);
-			break;
-		case ENameplateCoreRow::HOOK:
-			AddHookRow(This);
-			break;
-		case ENameplateCoreRow::COORDS:
-			AddCoordsRow(This);
-			break;
-		case ENameplateCoreRow::KEYS_LEFT:
-			AddKeyRow(This, DIRECTION_LEFT);
-			break;
-		case ENameplateCoreRow::KEYS_UP:
-			AddKeyRow(This, DIRECTION_UP);
-			break;
-		case ENameplateCoreRow::KEYS_RIGHT:
-			AddKeyRow(This, DIRECTION_RIGHT);
-			break;
-		case ENameplateCoreRow::WATER_HAMMER:
-		case ENameplateCoreRow::WATER_HOOK:
-			AddPart<CNamePlatePartWaterInput>(This, Row == ENameplateCoreRow::WATER_HAMMER);
-			break;
-		case ENameplateCoreRow::NUM_ROWS:
+		case EPart::COUNTRY:
+			return std::make_unique<CNamePlatePartCountry>(This);
+		case EPart::PING:
+			return std::make_unique<CNamePlatePartPing>(This);
+		case EPart::IGNORE_MARK:
+			return std::make_unique<CNamePlatePartIgnoreMark>(This);
+		case EPart::FRIEND_MARK:
+			return std::make_unique<CNamePlatePartFriendMark>(This);
+		case EPart::INLINE_ID:
+		case EPart::SEPARATE_ID:
+			return std::make_unique<CNamePlatePartClientId>(This, Part == EPart::SEPARATE_ID);
+		case EPart::NAME:
+			return std::make_unique<CNamePlatePartName>(This);
+		case EPart::DEVELOPER_BADGE:
+			return std::make_unique<CNamePlatePartDeveloperBadge>(This);
+		case EPart::TITLE:
+			return std::make_unique<CNamePlatePartTitle>(This);
+		case EPart::TITLE_SPACE:
+			return std::make_unique<CNamePlatePartTitleSpace>(This);
+		case EPart::CLAN:
+			return std::make_unique<CNamePlatePartClan>(This);
+		case EPart::REASON:
+			return std::make_unique<CNamePlatePartReason>(This);
+		case EPart::SKIN:
+			return std::make_unique<CNamePlatePartSkin>(This);
+		case EPart::HOOK_SPACE:
+			return std::make_unique<CNamePlatePartHookStrongWeakRowReserve>(This);
+		case EPart::HOOK:
+			return std::make_unique<CNamePlatePartHookStrongWeak>(This);
+		case EPart::HOOK_ID:
+			return std::make_unique<CNamePlatePartHookStrongWeakId>(This);
+		case EPart::COORD_X:
+		case EPart::COORD_Y:
+			return std::make_unique<CNamePlatePartCoordinates>(This, Part == EPart::COORD_X);
+		case EPart::GO:
+			return std::make_unique<CNamePlatePartSpeedupReverseGo>(This);
+		case EPart::KEY_RIGHT:
+			return std::make_unique<CNamePlatePartDirection>(This, DIRECTION_RIGHT);
+		case EPart::KEY_UP:
+			return std::make_unique<CNamePlatePartDirection>(This, DIRECTION_UP);
+		case EPart::KEY_LEFT:
+			return std::make_unique<CNamePlatePartDirection>(This, DIRECTION_LEFT);
+		case EPart::WATER_HAMMER:
+		case EPart::WATER_HOOK:
+			return std::make_unique<CNamePlatePartWaterInput>(This, Part == EPart::WATER_HAMMER);
+		case EPart::COUNT:
 			break;
 		}
-	}
-
-	void RebuildPartLayout(CGameClient &This)
-	{
-		for(auto &Part : m_vpParts)
-			Part->Reset(This);
-		m_Density.Reset();
-		m_vpParts.clear();
-		m_Layout = {};
-
-		for(auto It = s_aDefaultNameplateCoreRowsTopToBottom.rbegin(); It != s_aDefaultNameplateCoreRowsTopToBottom.rend(); ++It)
-		{
-			AddCoreRowModule(This, *It);
-			m_Layout.AddLine(*It, m_vpParts.size());
-		}
-	}
-
-	void Init(CGameClient &This)
-	{
-		if(m_Inited)
-			return;
-
-		RebuildPartLayout(This);
-		m_Inited = true;
+		dbg_assert_failed("Unknown nameplate part");
 	}
 
 public:
@@ -1687,14 +1595,13 @@ public:
 	void Reset(CGameClient &This)
 	{
 		m_Update.Reset();
-		for(auto &Part : m_vpParts)
-			Part->Reset(This);
+		m_Parts.ForEachAllocated([&](CNamePlatePart &Part) { Part.Reset(This); });
 		m_Density.Reset();
 	}
 	bool Update(CGameClient &This, CNamePlateData &Data, const SNameplateMetrics *pMetrics = nullptr)
 	{
+		const bool Retry = !m_Update.Ready();
 		return m_Update.Run([&] {
-			Init(This);
 			if(m_InGame != Data.m_InGame)
 				Reset(This);
 			m_InGame = Data.m_InGame;
@@ -1705,8 +1612,9 @@ public:
 				{
 					int Cost = 0;
 					const auto TextRebuildCost = [&] {
-						for(const auto &Part : m_vpParts)
-							Cost += Part->TextRebuildCost();
+						// 沿用上一帧显示的部件计费，待密度确定后再切换布局。
+						for(const auto *pPart : m_Parts.Active())
+							Cost += pPart->TextRebuildCost();
 						return Cost;
 					};
 					const bool DensityChanged = m_Density.Apply(*pMetrics->m_Sampling, TextRebuildCost,
@@ -1723,8 +1631,11 @@ public:
 				Data.m_BakeDensity = m_Density.Ratio();
 				Data.m_DensityRevision = m_Density.Revision();
 			}
-			m_Layout.Update([&](size_t Index) {
-				auto &Part = *m_vpParts[Index];
+			// 图集清空、字体切换和失败字形重试在名牌更新之外发布，整块只取一次代际。
+			const uint64_t AtlasRevision = This.TextRender()->GlyphAtlasRevision();
+			m_Parts.Cleanup(AtlasRevision, Retry, [&](CNamePlatePart &Part) { Part.Cleanup(This, AtlasRevision); });
+			m_Parts.Select(SelectParts(This, Data), [&](ENameplatePart Part) { return CreatePart(This, Part); });
+			m_Parts.Update([&](CNamePlatePart &Part) {
 				Part.Update(This, Data);
 				return Part.LayoutSize();
 			});
@@ -1735,10 +1646,9 @@ public:
 	{
 		if(!m_Update.Ready())
 			return;
-		dbg_assert(m_Inited, "Tried to render uninited nameplate");
 		const auto aPositions = CoreRowPositions(pLayoutReference, pMetrics);
 		CNamePlateDraw Draw(This);
-		for(const auto &Line : m_Layout.Lines())
+		for(const auto &Line : m_Parts.Layout().Lines())
 		{
 			if(Line.m_Size.x > 0.0f && Line.m_Size.y > 0.0f)
 				RenderLine(Draw, PositionBottomMiddle + aPositions[static_cast<size_t>(Line.m_Row)], Line);
@@ -1748,21 +1658,20 @@ public:
 	}
 	bool IsInitialized() const
 	{
-		return m_Inited && m_Update.Ready();
+		return m_Update.Ready();
 	}
 	float TopY(const vec2 &PositionBottomMiddle, const CNamePlate *pLayoutReference, const SNameplateMetrics &Metrics) const
 	{
 		if(!m_Update.Ready())
 			return PositionBottomMiddle.y;
-		dbg_assert(m_Inited, "Tried to get top of uninited nameplate");
 		float Top = std::numeric_limits<float>::infinity();
 		// 气泡使用与绘制一致的位置，包含独立拖动后的卡锤和卡钩。
 		const auto aPositions = CoreRowPositions(pLayoutReference, &Metrics);
-		for(const auto &Line : m_Layout.Lines())
+		for(const auto &Line : m_Parts.Layout().Lines())
 		{
 			const float Bottom = PositionBottomMiddle.y + aPositions[static_cast<size_t>(Line.m_Row)].y + Line.m_OffsetY;
 			for(size_t i = Line.m_Start; i < Line.m_End; ++i)
-				Top = std::min(Top, m_vpParts[i]->BubbleTop(Bottom, Line.m_Size.y));
+				Top = std::min(Top, m_Parts.Active()[i]->BubbleTop(Bottom, Line.m_Size.y));
 		}
 		return std::isfinite(Top) ? Top : PositionBottomMiddle.y;
 	}
@@ -1770,7 +1679,6 @@ public:
 	{
 		if(!m_Update.Ready())
 			return vec2(0.0f, 0.0f);
-		dbg_assert(m_Inited, "Tried to get size of uninited nameplate");
 		// 独立图标共享按键行基线，尺寸使用默认包围框，不累计为额外两行。
 		bool HasFrame = false;
 		vec2 FrameMin = vec2(0.0f, 0.0f);
@@ -1788,7 +1696,7 @@ public:
 		const auto aPositions = CoreRowPositions(pLayoutReference);
 		for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
 		{
-			const vec2 Size = m_Layout.Sizes()[static_cast<size_t>(Row)];
+			const vec2 Size = m_Parts.Layout().Sizes()[static_cast<size_t>(Row)];
 			if(Size.x > 0.0f && Size.y > 0.0f)
 			{
 				SNameplateCoreRowRect &Rect = aRects[static_cast<int>(Row)];

@@ -83,14 +83,6 @@ public:
 			std::memmove(m_pData.get() + Offset, pSource, Size);
 		return true;
 	}
-	bool CopyFrom(const COpenGLBufferData &Source, size_t ReadOffset, size_t WriteOffset, size_t Size) noexcept
-	{
-		if(!Source.Contains(ReadOffset, Size) || !Contains(WriteOffset, Size))
-			return false;
-		if(Size)
-			std::memmove(m_pData.get() + WriteOffset, Source.Data() + ReadOffset, Size);
-		return true;
-	}
 };
 
 #endif

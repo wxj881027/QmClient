@@ -6,6 +6,7 @@
 #include <test/test.h>
 
 #include <array>
+#include <cstring>
 #include <new>
 #include <stdexcept>
 
@@ -295,4 +296,83 @@ TEST_F(CQmSkin7PartLoadJobTest, UnqueuedJobDoesNotInvokePublicationOrConsumeFutu
 	ASSERT_TRUE(m_Pool.TryAdd(pJob));
 	ASSERT_TRUE(WaitForJobDone(*pJob));
 	EXPECT_TRUE(pJob->PublishResult([](const auto &Result) { return Result.m_Success; }));
+}
+
+TEST_F(CQmSkin7PartLoadJobTest, UnchangedPartSharesOriginalBeforeVisualPreparation)
+{
+	std::array<uint8_t, 16> aPixels{0, 0, 0, 255, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 17};
+	CImageInfo Source;
+	Source.m_Width = Source.m_Height = 2;
+	Source.m_Format = CImageInfo::FORMAT_RGBA;
+	Source.m_pData = aPixels.data();
+	ASSERT_TRUE(CImageLoader::SavePng(m_pStorage->OpenFile("skins7/part.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "part", Source));
+	auto pJob = Queue([](TJob::SResult &Result) {
+		if(!Result.m_SharedTexture || Result.m_GrayscaleImage.m_pData)
+			throw std::runtime_error("redundant grayscale storage");
+	});
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	auto Result = pJob->GetResult();
+	ASSERT_TRUE(Result.m_Success);
+	EXPECT_TRUE(Result.m_SharedTexture);
+	EXPECT_EQ(Result.m_GrayscaleImage.m_pData, nullptr);
+	EXPECT_TRUE(Source.DataEquals(Result.m_OriginalImage));
+}
+
+TEST_F(CQmSkin7PartLoadJobTest, LateColorDifferencePreservesTheUnchangedPrefixAndItsAlpha)
+{
+	COwnedImage Source;
+	ASSERT_TRUE(Source.AllocateRgba(32779, 1));
+	auto &Image = Source.Image();
+	std::memset(Image.m_pData, 0, Image.DataSize());
+	for(size_t X = 0; X < Image.m_Width; ++X)
+		Image.m_pData[X * 4 + 3] = static_cast<uint8_t>(X);
+	Image.m_pData[Image.DataSize() - 4] = 167;
+	Image.m_pData[Image.DataSize() - 1] = 0;
+	ASSERT_TRUE(CImageLoader::SavePng(m_pStorage->OpenFile("skins7/part.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "part", Image));
+	auto pJob = Queue();
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	auto Result = pJob->GetResult();
+	ASSERT_TRUE(Result.m_Success);
+	EXPECT_FALSE(Result.m_SharedTexture);
+	EXPECT_TRUE(Image.DataEquals(Result.m_OriginalImage));
+	ConvertToGrayscale(Image);
+	EXPECT_TRUE(Image.DataEquals(Result.m_GrayscaleImage));
+}
+
+TEST_F(CQmSkin7PartLoadJobTest, OddPartUsesOriginalUpperRightColorsAndExcludesAlpha128)
+{
+	COwnedImage Source;
+	ASSERT_TRUE(Source.AllocateRgba(5, 3));
+	auto &Image = Source.Image();
+	std::memset(Image.m_pData, 255, Image.DataSize());
+	const std::array<uint8_t, 8> aRight{0, 255, 0, 129, 255, 0, 0, 128};
+	std::memcpy(Image.m_pData + 8, aRight.data(), aRight.size());
+	ASSERT_TRUE(CImageLoader::SavePng(m_pStorage->OpenFile("skins7/part.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "part", Image));
+	auto pJob = Queue([](TJob::SResult &) {});
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	auto Result = pJob->GetResult();
+	ASSERT_TRUE(Result.m_Success);
+	EXPECT_FLOAT_EQ(Result.m_BloodColor.r, 0.0f);
+	EXPECT_FLOAT_EQ(Result.m_BloodColor.g, 1.0f);
+	EXPECT_FLOAT_EQ(Result.m_BloodColor.b, 0.0f);
+	ConvertToGrayscale(Image);
+	EXPECT_TRUE(Image.DataEquals(Result.m_GrayscaleImage));
+}
+
+TEST_F(CQmSkin7PartLoadJobTest, GrayscaleInputsStillFollowTheActualRoundedConversion)
+{
+	COwnedImage Source;
+	ASSERT_TRUE(Source.AllocateRgba(256, 1));
+	auto &Image = Source.Image();
+	for(size_t X = 0; X < Image.m_Width; ++X)
+		std::memset(Image.m_pData + X * 4, static_cast<uint8_t>(X), 4);
+	ASSERT_TRUE(CImageLoader::SavePng(m_pStorage->OpenFile("skins7/part.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "part", Image));
+	auto pJob = Queue();
+	ASSERT_TRUE(WaitForJobDone(*pJob));
+	auto Result = pJob->GetResult();
+	ASSERT_TRUE(Result.m_Success);
+	EXPECT_TRUE(Image.DataEquals(Result.m_OriginalImage));
+	ConvertToGrayscale(Image);
+	EXPECT_EQ(Result.m_SharedTexture, Image.DataEquals(Result.m_OriginalImage));
+	EXPECT_TRUE(Image.DataEquals(Result.m_SharedTexture ? Result.m_OriginalImage : Result.m_GrayscaleImage));
 }

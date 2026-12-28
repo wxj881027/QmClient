@@ -72,11 +72,13 @@ namespace vulkan_swapchain
 #include <engine/client/backend/vulkan/backend_vulkan.h>
 #include <engine/client/backend/vulkan/backend_vulkan_qm_ext.h>
 #include <engine/client/backend/vulkan/vulkan_diagnostics.h>
+#include <engine/client/backend/vulkan/vulkan_image_uploads.h>
 #include <engine/client/backend/vulkan/vulkan_pipeline_cache.h>
 #include <engine/client/backend/vulkan/vulkan_pipeline_library.h>
 #include <engine/client/backend/vulkan/vulkan_recording_batch.h>
 #include <engine/client/backend/vulkan/vulkan_render_workers.h>
 #include <engine/client/backend/vulkan/vulkan_rendering_lifecycle.h>
+#include <engine/gfx/frame_stream.h>
 #include <engine/client/backend/vulkan/vulkan_result.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_threaded.h>
@@ -199,10 +201,8 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	 * STRUCT DEFINITIONS
 	 ************************/
 
-	static constexpr size_t STAGING_BUFFER_CACHE_ID = 0;
-	static constexpr size_t STAGING_BUFFER_IMAGE_CACHE_ID = 1;
-	static constexpr size_t VERTEX_BUFFER_CACHE_ID = 2;
-	static constexpr size_t IMAGE_BUFFER_CACHE_ID = 3;
+	static constexpr size_t VERTEX_BUFFER_CACHE_ID = 0;
+	static constexpr size_t IMAGE_BUFFER_CACHE_ID = 1;
 	static constexpr uint32_t FRAME_TIMESTAMP_QUERY_COUNT = 2;
 	static constexpr uint32_t TIMESTAMP_QUERIES_PER_IMAGE = 2 * FRAME_TIMESTAMP_QUERY_COUNT;
 
@@ -431,18 +431,10 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	template<size_t Id>
 	struct SMemoryBlock
 	{
-		SMemoryHeap::SMemoryHeapQueueElement m_HeapData;
-
-		VkDeviceSize m_UsedSize;
-
-		// optional
-		VkBuffer m_Buffer;
-
-		SDeviceMemoryBlock m_BufferMem;
-		void *m_pMappedBuffer;
-
-		bool m_IsCached;
-		SMemoryHeap *m_pHeap;
+		SMemoryHeap::SMemoryHeapQueueElement m_HeapData{};
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		SDeviceMemoryBlock m_BufferMem{};
+		SMemoryHeap *m_pHeap = nullptr;
 	};
 
 	template<size_t Id>
@@ -459,7 +451,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 			SMemoryHeap m_Heap;
 			VkBuffer m_Buffer = VK_NULL_HANDLE;
 			SDeviceMemoryBlock m_BufferMem{};
-			void *m_pMappedBuffer = nullptr;
 		};
 		std::vector<std::unique_ptr<SMemoryCacheHeap>> m_vpMemoryHeaps;
 		std::vector<std::vector<SMemoryBlock<Id>>> m_vvFrameDelayedCachedBufferCleanup;
@@ -480,8 +471,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 		static void ReleaseBackingMemory(VkDevice Device, const SMemoryCacheHeap &Heap)
 		{
-			if(Heap.m_pMappedBuffer != nullptr)
-				vkUnmapMemory(Device, Heap.m_BufferMem.m_Mem);
 			if(Heap.m_Buffer != VK_NULL_HANDLE)
 				vkDestroyBuffer(Device, Heap.m_Buffer, nullptr);
 			vkFreeMemory(Device, Heap.m_BufferMem.m_Mem, nullptr);
@@ -496,7 +485,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 		void ReturnCompletedBlock(SMemoryBlock<Id> &Block)
 		{
-			Block.m_UsedSize = 0;
 			Block.m_pHeap->Free(Block.m_HeapData);
 			m_CanShrink = true;
 		}
@@ -628,7 +616,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 			m_pOwner->CleanBufferPair(m_pOwner->m_CurImageIndex, m_Buffer, m_BufferMem);
 		}
 	};
-	using TFrameStream = vulkan_memory::CFrameStream<SStreamAllocation>;
+	using TFrameStream = graphics_memory::CFrameStream<SStreamAllocation>;
 
 	enum EVulkanBackendAddressModes
 	{
@@ -915,12 +903,9 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 	CQmVulkanPipelineLibrary m_PipelineLibrary;
 
-	SMemoryBlockCache<STAGING_BUFFER_CACHE_ID> m_StagingBufferCache;
-	SMemoryBlockCache<STAGING_BUFFER_IMAGE_CACHE_ID> m_StagingBufferCacheImage;
 	SMemoryBlockCache<VERTEX_BUFFER_CACHE_ID> m_VertexBufferCache;
 	std::map<uint32_t, SMemoryBlockCache<IMAGE_BUFFER_CACHE_ID>> m_ImageBufferCaches;
 
-	std::vector<VkMappedMemoryRange> m_vNonFlushedStagingBufferRange;
 
 	std::vector<CTexture> m_vTextures;
 	std::vector<SRenderTarget> m_vRenderTargets;
@@ -1036,7 +1021,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	{
 		VkBuffer m_Buffer;
 		SDeviceMemoryBlock m_Mem;
-		void *m_pMappedData = nullptr;
 	};
 
 	struct SFrameProfileStats
@@ -1255,6 +1239,7 @@ private:
 		VkCommandBuffer m_RecordingSegment = VK_NULL_HANDLE;
 		bool m_RecordingUpload = false;
 		vulkan_memory::CBufferUploads m_BufferUploads;
+		vulkan_memory::CImageUploads m_ImageUploads;
 
 		VkSemaphore m_PresentReady = VK_NULL_HANDLE;
 		VkSemaphore m_BusyAcquire = VK_NULL_HANDLE;
@@ -2255,172 +2240,67 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool GetBufferImpl(VkDeviceSize RequiredSize, EMemoryBlockUsage MemUsage, VkBuffer &Buffer, SDeviceMemoryBlock &BufferMemory, VkBufferUsageFlags BufferUsage, VkMemoryPropertyFlags BufferProperties)
+	// 顶点缓冲与图像都由设备本地堆分配。大资源独立持有设备内存，小资源只借用堆区间。
+	template<size_t Id, typename TAllocate>
+	[[nodiscard]] bool AcquireDeviceBlock(SMemoryBlock<Id> &Block, SMemoryBlockCache<Id> &Cache, VkDeviceSize Size, VkDeviceSize Alignment, size_t Threshold, size_t HeapSize, TAllocate Allocate)
 	{
-		return CreateBuffer(RequiredSize, MemUsage, BufferUsage, BufferProperties, Buffer, BufferMemory);
-	}
-
-	template<size_t Id,
-		int64_t MemoryBlockSize, size_t BlockCount,
-		bool RequiresMapping>
-	[[nodiscard]] bool GetBufferBlockImpl(SMemoryBlock<Id> &RetBlock, SMemoryBlockCache<Id> &MemoryCache, VkBufferUsageFlags BufferUsage, VkMemoryPropertyFlags BufferProperties, const void *pBufferData, VkDeviceSize RequiredSize, VkDeviceSize TargetAlignment)
-	{
-		bool Res = true;
-
-		auto &&CreateCacheBlock = [&]() -> bool {
-			SMemoryHeap::SMemoryHeapQueueElement AllocatedMem;
-			typename SMemoryBlockCache<Id>::SMemoryCacheHeap *pCacheHeap = nullptr;
-			auto &Heaps = MemoryCache.m_vpMemoryHeaps;
-			for(const auto &pHeap : Heaps)
-			{
-				if(pHeap->m_Heap.Allocate(RequiredSize, TargetAlignment, AllocatedMem))
-				{
-					pCacheHeap = pHeap.get();
-					break;
-				}
-			}
-			if(pCacheHeap == nullptr)
-			{
-				auto pNewHeap = std::make_unique<typename SMemoryBlockCache<Id>::SMemoryCacheHeap>();
-				pNewHeap->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
-				if(!pNewHeap->m_Heap.Allocate(RequiredSize, TargetAlignment, AllocatedMem))
-				{
-					SetError(RequiresMapping ? GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING : GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Heap allocation failed directly after creating fresh heap.");
-					return false;
-				}
-
-				// Vulkan 分配失败时可能回收已有堆。新堆准备好后才加入缓存。
-				Heaps.reserve(Heaps.size() + 1);
-				if(!GetBufferImpl(MemoryBlockSize * BlockCount, RequiresMapping ? MEMORY_BLOCK_USAGE_STAGING : MEMORY_BLOCK_USAGE_BUFFER, pNewHeap->m_Buffer, pNewHeap->m_BufferMem, BufferUsage, BufferProperties))
-					return false;
-				if(RequiresMapping)
-				{
-					if(vkMapMemory(m_VKDevice, pNewHeap->m_BufferMem.m_Mem, 0, VK_WHOLE_SIZE, 0, &pNewHeap->m_pMappedBuffer) != VK_SUCCESS)
-					{
-						SetError(GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING, "Failed to map buffer block memory.");
-						CleanBufferPair(m_CurImageIndex, pNewHeap->m_Buffer, pNewHeap->m_BufferMem);
-						return false;
-					}
-					m_FrameProfileStats.m_StagingBufferAllocations++;
-					m_FrameProfileStats.m_StagingBufferAllocationBytes += pNewHeap->m_BufferMem.m_Size;
-				}
-
-				pCacheHeap = pNewHeap.get();
-				Heaps.emplace_back(std::move(pNewHeap));
-			}
-
-			RetBlock.m_Buffer = pCacheHeap->m_Buffer;
-			RetBlock.m_BufferMem = pCacheHeap->m_BufferMem;
-			if(RequiresMapping)
-				RetBlock.m_pMappedBuffer = ((uint8_t *)pCacheHeap->m_pMappedBuffer) + AllocatedMem.m_OffsetToAlign;
-			else
-				RetBlock.m_pMappedBuffer = nullptr;
-			RetBlock.m_IsCached = true;
-			RetBlock.m_pHeap = &pCacheHeap->m_Heap;
-			RetBlock.m_HeapData = AllocatedMem;
-			RetBlock.m_UsedSize = RequiredSize;
-
-			if(RequiresMapping && pBufferData != nullptr)
-				mem_copy(RetBlock.m_pMappedBuffer, pBufferData, RequiredSize);
-
-			return true;
-		};
-
-		if(RequiredSize < (VkDeviceSize)MemoryBlockSize)
+		if(Size >= Threshold || Alignment > std::numeric_limits<size_t>::max())
 		{
-			Res = CreateCacheBlock();
-		}
-		else
-		{
-			VkBuffer TmpBuffer;
-			SDeviceMemoryBlock TmpBufferMemory;
-			if(!GetBufferImpl(RequiredSize, RequiresMapping ? MEMORY_BLOCK_USAGE_STAGING : MEMORY_BLOCK_USAGE_BUFFER, TmpBuffer, TmpBufferMemory, BufferUsage, BufferProperties))
+			if(!Allocate(Size, Block.m_Buffer, Block.m_BufferMem))
 				return false;
-			void *pMapData = nullptr;
-			if(RequiresMapping)
+			Block.m_pHeap = nullptr;
+			Block.m_HeapData = {};
+			return true;
+		}
+
+		using THeap = typename SMemoryBlockCache<Id>::SMemoryCacheHeap;
+		THeap *pSelected = nullptr;
+		auto &Heaps = Cache.m_vpMemoryHeaps;
+		for(const auto &pHeap : Heaps)
+		{
+			if(pHeap->m_Heap.Allocate(static_cast<size_t>(Size), static_cast<size_t>(Alignment), Block.m_HeapData))
 			{
-				if(vkMapMemory(m_VKDevice, TmpBufferMemory.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapData) != VK_SUCCESS)
-				{
-					CleanBufferPair(m_CurImageIndex, TmpBuffer, TmpBufferMemory);
-					return false;
-				}
-				m_FrameProfileStats.m_StagingBufferAllocations++;
-				m_FrameProfileStats.m_StagingBufferAllocationBytes += TmpBufferMemory.m_Size;
-				if(pBufferData != nullptr)
-					mem_copy(pMapData, pBufferData, static_cast<size_t>(RequiredSize));
+				pSelected = pHeap.get();
+				break;
+			}
+		}
+		if(!pSelected)
+		{
+			auto pNew = std::make_unique<THeap>();
+			pNew->m_Heap.Init(HeapSize, 0);
+			if(!pNew->m_Heap.Allocate(static_cast<size_t>(Size), static_cast<size_t>(Alignment), Block.m_HeapData))
+			{
+				SetError(Id == IMAGE_BUFFER_CACHE_ID ? GFX_ERROR_TYPE_OUT_OF_MEMORY_IMAGE : GFX_ERROR_TYPE_OUT_OF_MEMORY_BUFFER, "Fresh Vulkan heap could not fit the requested allocation.");
+				return false;
 			}
 
-			RetBlock.m_Buffer = TmpBuffer;
-			RetBlock.m_BufferMem = TmpBufferMemory;
-			RetBlock.m_pMappedBuffer = pMapData;
-			RetBlock.m_pHeap = nullptr;
-			RetBlock.m_IsCached = false;
-			RetBlock.m_HeapData.m_OffsetToAlign = 0;
-			RetBlock.m_HeapData.m_AllocationSize = RequiredSize;
-			RetBlock.m_UsedSize = RequiredSize;
+			// 显存不足时 Allocate 可能回收已有空堆，新堆必须在成功后才对缓存可见。
+			Heaps.reserve(Heaps.size() + 1);
+			if(!Allocate(HeapSize, pNew->m_Buffer, pNew->m_BufferMem))
+				return false;
+			pSelected = pNew.get();
+			Heaps.emplace_back(std::move(pNew));
 		}
-
-		return Res;
+		Block.m_Buffer = pSelected->m_Buffer;
+		Block.m_BufferMem = pSelected->m_BufferMem;
+		Block.m_pHeap = &pSelected->m_Heap;
+		return true;
 	}
 
-	[[nodiscard]] bool GetStagingBuffer(SMemoryBlock<STAGING_BUFFER_CACHE_ID> &ResBlock, const void *pBufferData, VkDeviceSize RequiredSize)
+	[[nodiscard]] bool GetVertexBuffer(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &Block, VkDeviceSize Size)
 	{
-		return GetBufferBlockImpl<STAGING_BUFFER_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCache, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, std::max<VkDeviceSize>(m_NonCoherentMemAlignment, 16));
-	}
-
-	[[nodiscard]] bool GetStagingBufferImage(SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> &ResBlock, const void *pBufferData, VkDeviceSize RequiredSize)
-	{
-		return GetBufferBlockImpl<STAGING_BUFFER_IMAGE_CACHE_ID, 8 * 1024 * 1024, 3, true>(ResBlock, m_StagingBufferCacheImage, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, pBufferData, RequiredSize, std::max<VkDeviceSize>(m_OptimalImageCopyMemAlignment, std::max<VkDeviceSize>(m_NonCoherentMemAlignment, 16)));
-	}
-
-	template<size_t Id>
-	void PrepareStagingMemRange(SMemoryBlock<Id> &Block)
-	{
-		const auto &Memory = Block.m_BufferMem;
-		// m_AllocationSize 含起始对齐填充，实际写入从对齐后的地址开始。
-		const auto Range = vulkan_memory::WriteRange(Memory.m_Mem, Memory.m_Properties, Memory.m_Size, Block.m_HeapData.m_OffsetToAlign, Block.m_UsedSize, m_NonCoherentMemAlignment);
-		if(Range)
-			m_vNonFlushedStagingBufferRange.push_back(*Range);
-		m_FrameProfileStats.m_StagingUploads++;
-		m_FrameProfileStats.m_StagingUploadBytes += Block.m_UsedSize;
-	}
-
-	void UploadAndFreeStagingMemBlock(SMemoryBlock<STAGING_BUFFER_CACHE_ID> &Block)
-	{
-		PrepareStagingMemRange(Block);
-		if(!Block.m_IsCached)
-		{
-			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem, Block.m_pMappedBuffer});
-		}
-		else
-		{
-			m_StagingBufferCache.FreeMemBlock(Block, m_CurImageIndex);
-		}
-	}
-
-	void UploadAndFreeStagingImageMemBlock(SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> &Block)
-	{
-		PrepareStagingMemRange(Block);
-		if(!Block.m_IsCached)
-		{
-			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem, Block.m_pMappedBuffer});
-		}
-		else
-		{
-			m_StagingBufferCacheImage.FreeMemBlock(Block, m_CurImageIndex);
-		}
-	}
-
-	[[nodiscard]] bool GetVertexBuffer(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &ResBlock, VkDeviceSize RequiredSize)
-	{
-		return GetBufferBlockImpl<VERTEX_BUFFER_CACHE_ID, 8 * 1024 * 1024, 3, false>(ResBlock, m_VertexBufferCache, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, nullptr, RequiredSize, 16);
+		constexpr size_t Threshold = 8 * 1024 * 1024;
+		return AcquireDeviceBlock(Block, m_VertexBufferCache, Size, 16, Threshold, 3 * Threshold,
+			[this](VkDeviceSize Bytes, VkBuffer &Buffer, SDeviceMemoryBlock &Memory) {
+				return CreateBuffer(Bytes, MEMORY_BLOCK_USAGE_BUFFER, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, Buffer, Memory);
+			});
 	}
 
 	void FreeVertexMemBlock(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &Block)
 	{
-		if(!Block.m_IsCached)
+		if(!Block.m_pHeap)
 		{
-			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem, nullptr});
+			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem});
 		}
 		else
 		{
@@ -2470,77 +2350,6 @@ protected:
 		return true;
 	}
 
-	template<size_t Id,
-		int64_t MemoryBlockSize, size_t BlockCount>
-	[[nodiscard]] bool GetImageMemoryBlockImpl(SMemoryImageBlock<Id> &RetBlock, SMemoryBlockCache<Id> &MemoryCache, VkMemoryPropertyFlags BufferProperties, VkDeviceSize RequiredSize, VkDeviceSize RequiredAlignment, uint32_t RequiredMemoryTypeBits)
-	{
-		auto &&CreateCacheBlock = [&]() -> bool {
-			SMemoryHeap::SMemoryHeapQueueElement AllocatedMem;
-			typename SMemoryBlockCache<Id>::SMemoryCacheHeap *pCacheHeap = nullptr;
-			auto &Heaps = MemoryCache.m_vpMemoryHeaps;
-			for(const auto &pHeap : Heaps)
-			{
-				if(pHeap->m_Heap.Allocate(RequiredSize, RequiredAlignment, AllocatedMem))
-				{
-					pCacheHeap = pHeap.get();
-					break;
-				}
-			}
-			if(pCacheHeap == nullptr)
-			{
-				auto pNewHeap = std::make_unique<typename SMemoryBlockCache<Id>::SMemoryCacheHeap>();
-				pNewHeap->m_Heap.Init(MemoryBlockSize * BlockCount, 0);
-				if(!pNewHeap->m_Heap.Allocate(RequiredSize, RequiredAlignment, AllocatedMem))
-				{
-					SetError(GFX_ERROR_TYPE_OUT_OF_MEMORY_IMAGE, "Heap allocation failed directly after creating fresh heap for image.");
-					return false;
-				}
-
-				Heaps.reserve(Heaps.size() + 1);
-				if(!GetImageMemoryImpl(MemoryBlockSize * BlockCount, RequiredMemoryTypeBits, pNewHeap->m_BufferMem, BufferProperties))
-					return false;
-
-				pCacheHeap = pNewHeap.get();
-				Heaps.emplace_back(std::move(pNewHeap));
-			}
-
-			RetBlock.m_Buffer = VK_NULL_HANDLE;
-			RetBlock.m_BufferMem = pCacheHeap->m_BufferMem;
-			RetBlock.m_pMappedBuffer = nullptr;
-			RetBlock.m_IsCached = true;
-			RetBlock.m_pHeap = &pCacheHeap->m_Heap;
-			RetBlock.m_HeapData = AllocatedMem;
-			RetBlock.m_UsedSize = RequiredSize;
-
-			return true;
-		};
-
-		if(RequiredSize < (VkDeviceSize)MemoryBlockSize)
-		{
-			if(!CreateCacheBlock())
-				return false;
-		}
-		else
-		{
-			SDeviceMemoryBlock TmpBufferMemory;
-			if(!GetImageMemoryImpl(RequiredSize, RequiredMemoryTypeBits, TmpBufferMemory, BufferProperties))
-				return false;
-
-			RetBlock.m_Buffer = VK_NULL_HANDLE;
-			RetBlock.m_BufferMem = TmpBufferMemory;
-			RetBlock.m_pMappedBuffer = nullptr;
-			RetBlock.m_IsCached = false;
-			RetBlock.m_pHeap = nullptr;
-			RetBlock.m_HeapData.m_OffsetToAlign = 0;
-			RetBlock.m_HeapData.m_AllocationSize = RequiredSize;
-			RetBlock.m_UsedSize = RequiredSize;
-		}
-
-		RetBlock.m_ImageMemoryBits = RequiredMemoryTypeBits;
-
-		return true;
-	}
-
 	[[nodiscard]] bool GetImageMemory(SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &RetBlock, VkDeviceSize RequiredSize, VkDeviceSize RequiredAlignment, uint32_t RequiredMemoryTypeBits)
 	{
 		auto [BufferCacheIterator, Inserted] = m_ImageBufferCaches.try_emplace(RequiredMemoryTypeBits);
@@ -2550,14 +2359,20 @@ protected:
 			const size_t FrameCount = m_VulkanInitializationComplete ? m_vFrames.size() : m_SwapChainImageCount;
 			BufferCacheIterator->second.Init(FrameCount);
 		}
-		return GetImageMemoryBlockImpl<IMAGE_BUFFER_CACHE_ID, IMAGE_SIZE_1024X1024_APPROXIMATION, 2>(RetBlock, BufferCacheIterator->second, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, RequiredSize, RequiredAlignment, RequiredMemoryTypeBits);
+		RetBlock.m_ImageMemoryBits = RequiredMemoryTypeBits;
+		return AcquireDeviceBlock<IMAGE_BUFFER_CACHE_ID>(RetBlock, BufferCacheIterator->second, RequiredSize, RequiredAlignment,
+			IMAGE_SIZE_1024X1024_APPROXIMATION, 2 * IMAGE_SIZE_1024X1024_APPROXIMATION,
+			[this, RequiredMemoryTypeBits](VkDeviceSize Bytes, VkBuffer &Buffer, SDeviceMemoryBlock &Memory) {
+				Buffer = VK_NULL_HANDLE;
+				return GetImageMemoryImpl(Bytes, RequiredMemoryTypeBits, Memory, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+			});
 	}
 
 	void FreeImageMemBlock(SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &Block)
 	{
 		if(!m_VulkanInitializationComplete)
 		{
-			if(!Block.m_IsCached && Block.m_BufferMem.m_Mem != VK_NULL_HANDLE)
+			if(!Block.m_pHeap && Block.m_BufferMem.m_Mem != VK_NULL_HANDLE)
 			{
 				vkFreeMemory(m_VKDevice, Block.m_BufferMem.m_Mem, nullptr);
 				m_pTextureMemoryUsage->fetch_sub(Block.m_BufferMem.m_Size, std::memory_order_relaxed);
@@ -2566,14 +2381,61 @@ protected:
 			return;
 		}
 
-		if(!Block.m_IsCached)
+		if(!Block.m_pHeap)
 		{
-			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem, nullptr});
+			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem});
 		}
 		else
 		{
 			m_ImageBufferCaches[Block.m_ImageMemoryBits].FreeMemBlock(Block, m_CurImageIndex);
 		}
+	}
+
+	[[nodiscard]] bool MapFramePage(SStreamAllocation &Page, size_t Capacity, EMemoryBlockUsage Kind, VkBufferUsageFlags Usage)
+	{
+		if(!CreateBuffer(Capacity, Kind, Usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, Page.m_Buffer, Page.m_BufferMem))
+			return false;
+		Page.m_pOwner = this;
+		Page.m_Device = m_VKDevice;
+		void *pMapped = nullptr;
+		if(!CheckVulkanResult(vkMapMemory(m_VKDevice, Page.m_BufferMem.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapped),
+			   Kind == MEMORY_BLOCK_USAGE_STAGING ? GFX_ERROR_TYPE_OUT_OF_MEMORY_STAGING : GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "Mapping Vulkan frame page failed."))
+			return false;
+		Page.m_pMappedBufferData = static_cast<uint8_t *>(pMapped);
+		return true;
+	}
+
+	struct SStagingSlice
+	{
+		VkBuffer m_Buffer;
+		VkDeviceSize m_Offset;
+		uint8_t *m_pData;
+	};
+
+	TFrameStream &TransferStream() { return m_vFrameStreams.back(); }
+
+	[[nodiscard]] bool StageUpload(SStagingSlice &Slice, const void *pData, VkDeviceSize Bytes, bool Image)
+	{
+		const VkDeviceSize Alignment = Image ? std::max<VkDeviceSize>(16, m_OptimalImageCopyMemAlignment) : 16;
+		if(!Bytes || Bytes > std::numeric_limits<size_t>::max() || Alignment > std::numeric_limits<size_t>::max())
+			return false;
+		size_t Offset;
+		auto *pPage = TransferStream().Reserve(static_cast<size_t>(Bytes), 0, static_cast<size_t>(Alignment), Offset,
+			[this](SStreamAllocation &Page, size_t Capacity) {
+				if(!MapFramePage(Page, Capacity, MEMORY_BLOCK_USAGE_STAGING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
+					return false;
+				++m_FrameProfileStats.m_StagingBufferAllocations;
+				m_FrameProfileStats.m_StagingBufferAllocationBytes += Page.m_BufferMem.m_Size;
+				return true;
+			});
+		if(!pPage)
+			return false;
+		Slice = {pPage->m_Buffer, Offset, pPage->m_pMappedBufferData + Offset};
+		if(pData)
+			mem_copy(Slice.m_pData, pData, static_cast<size_t>(Bytes));
+		++m_FrameProfileStats.m_StagingUploads;
+		m_FrameProfileStats.m_StagingUploadBytes += Bytes;
+		return true;
 	}
 
 	void UploadFrameStreams()
@@ -2589,8 +2451,7 @@ protected:
 		}
 		// 每页独占分配，页内两段已按地址排列，按非一致性粒度取整后再合并。
 		if(!m_vStreamWrites.empty())
-			FlushMergedMappedMemoryRanges(m_vStreamWrites, true);
-		UploadStagingBuffers();
+			FlushMappedPages(m_vStreamWrites);
 	}
 
 	void RecycleFrameStreams(size_t Image)
@@ -2636,7 +2497,7 @@ protected:
 		if(Image == VK_NULL_HANDLE)
 			return;
 		vkDestroyImage(m_VKDevice, std::exchange(Image, {}), nullptr);
-		if(!Block.m_IsCached)
+		if(!Block.m_pHeap)
 			CleanBufferPair(FrameImageIndex, Block.m_Buffer, Block.m_BufferMem);
 		else if(m_VulkanInitializationComplete)
 			m_ImageBufferCaches.at(Block.m_ImageMemoryBits).ReturnCompletedBlock(Block);
@@ -2666,13 +2527,7 @@ protected:
 	void ClearDelayedBuffers(size_t FrameImageIndex)
 	{
 		for(auto &BufferPair : m_vFrames[FrameImageIndex].m_vDelayedBuffers)
-		{
-			if(BufferPair.m_pMappedData != nullptr)
-			{
-				vkUnmapMemory(m_VKDevice, BufferPair.m_Mem.m_Mem);
-			}
 			CleanBufferPair(FrameImageIndex, BufferPair.m_Buffer, BufferPair.m_Mem);
-		}
 		m_vFrames[FrameImageIndex].m_vDelayedBuffers.clear();
 	}
 
@@ -2681,8 +2536,6 @@ protected:
 		if(FrameImageIndex >= m_vFrames.size())
 			return;
 		m_vFrames[FrameImageIndex].m_NextSegment = 0;
-		if(ReuseAllocations)
-			UploadStagingBuffers();
 		// 旧帧的栅栏不覆盖其他帧，更不覆盖仍然在录制的命令。
 		m_RetiredRenderTargets.Reclaim(FrameImageIndex, [this, FrameImageIndex](SRenderTarget &Target) {
 			DestroyRenderTarget(Target, FrameImageIndex);
@@ -2698,8 +2551,6 @@ protected:
 
 		if(!ReuseAllocations)
 			return;
-		m_StagingBufferCache.Cleanup(FrameImageIndex);
-		m_StagingBufferCacheImage.Cleanup(FrameImageIndex);
 		m_VertexBufferCache.Cleanup(FrameImageIndex);
 		for(auto &ImageBufferCache : m_ImageBufferCaches)
 			ImageBufferCache.second.Cleanup(FrameImageIndex);
@@ -2707,22 +2558,10 @@ protected:
 
 	void ShrinkUnusedCaches()
 	{
-		size_t FreedMemory = 0;
-		FreedMemory += m_StagingBufferCache.Shrink(m_VKDevice);
-		FreedMemory += m_StagingBufferCacheImage.Shrink(m_VKDevice);
+		size_t FreedMemory = m_VertexBufferCache.Shrink(m_VKDevice);
 		if(FreedMemory > 0)
 		{
-			m_pStagingMemoryUsage->store(m_pStagingMemoryUsage->load(std::memory_order_relaxed) - FreedMemory, std::memory_order_relaxed);
-			if(IsVerbose())
-			{
-				dbg_msg("vulkan", "deallocated chunks of memory with size: %" PRIzu " from all frames (staging buffer)", FreedMemory);
-			}
-		}
-		FreedMemory = 0;
-		FreedMemory += m_VertexBufferCache.Shrink(m_VKDevice);
-		if(FreedMemory > 0)
-		{
-			m_pBufferMemoryUsage->store(m_pBufferMemoryUsage->load(std::memory_order_relaxed) - FreedMemory, std::memory_order_relaxed);
+			m_pBufferMemoryUsage->fetch_sub(FreedMemory, std::memory_order_relaxed);
 			if(IsVerbose())
 			{
 				dbg_msg("vulkan", "deallocated chunks of memory with size: %" PRIzu " from all frames (buffer)", FreedMemory);
@@ -2733,7 +2572,7 @@ protected:
 			FreedMemory += ImageBufferCache.second.Shrink(m_VKDevice);
 		if(FreedMemory > 0)
 		{
-			m_pTextureMemoryUsage->store(m_pTextureMemoryUsage->load(std::memory_order_relaxed) - FreedMemory, std::memory_order_relaxed);
+			m_pTextureMemoryUsage->fetch_sub(FreedMemory, std::memory_order_relaxed);
 			if(IsVerbose())
 			{
 				dbg_msg("vulkan", "deallocated chunks of memory with size: %" PRIzu " from all frames (texture)", FreedMemory);
@@ -2754,7 +2593,7 @@ protected:
 		// 新块只来自尚未使用或已过栅栏的内存。原地更新还需要等待之前的绘制与传输。
 		if(Batch.m_Overwrite)
 			BufferBarrier(Cmd, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-				vulkan_memory::TransferBarrier(Batch.m_Target, Batch.m_Begin, Size, Batch.m_Access | VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT));
+				vulkan_memory::TransferBarrier(Batch.m_Target, Batch.m_Begin, Size, Batch.m_Access | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT));
 		if(Batch.m_Source == VK_NULL_HANDLE)
 		{
 			for(const auto &Copy : Batch.m_Copies)
@@ -2785,22 +2624,18 @@ protected:
 		constexpr bool Generated = !std::is_same_v<F, std::nullptr_t>;
 		if(Generated || pData || (Offset & 3) || (Size & 3))
 		{
-			SMemoryBlock<STAGING_BUFFER_CACHE_ID> Staging;
-			if(!GetStagingBuffer(Staging, pData, Size))
+			SStagingSlice Staging;
+			if(!StageUpload(Staging, pData, Size, false))
 				return false;
 			if constexpr(Generated)
 			{
-				if(!Populate(Staging.m_pMappedBuffer))
-				{
-					UploadAndFreeStagingMemBlock(Staging);
+				if(!Populate(Staging.m_pData))
 					return false;
-				}
 			}
 			else if(!pData)
-				mem_zero(Staging.m_pMappedBuffer, Size);
+				mem_zero(Staging.m_pData, static_cast<size_t>(Size));
 			Source = Staging.m_Buffer;
-			Copy.srcOffset = Staging.m_HeapData.m_OffsetToAlign;
-			UploadAndFreeStagingMemBlock(Staging);
+			Copy.srcOffset = Staging.m_Offset;
 		}
 		CurrentFrame().m_BufferUploads.Append(Source, Target, Copy, Access, Overwrite,
 			[&](const auto &Batch) { RecordBufferUploads(Batch); });
@@ -2864,6 +2699,7 @@ protected:
 	{
 		auto &Frame = CurrentFrame();
 		FlushBufferUploads();
+		FlushImageUploads();
 		EndMemoryTimestampQuery(Frame.Upload());
 #if defined(QMCLIENT_TRACY_ENABLED)
 		delete m_pTracyGpuMemScope;
@@ -3259,20 +3095,10 @@ protected:
 		return true;
 	}
 
-	void UploadStagingBuffers()
-	{
-		if(!m_vNonFlushedStagingBufferRange.empty())
-		{
-			FlushMergedMappedMemoryRanges(m_vNonFlushedStagingBufferRange, false);
-
-			m_vNonFlushedStagingBufferRange.clear();
-		}
-	}
-
 	[[nodiscard]] bool PureMemoryFrame()
 	{
 		// 提交传输命令前，先把非一致性 staging 内存中的写入刷给 GPU。
-		UploadStagingBuffers();
+		UploadFrameStreams();
 		if(m_HasError || !ExecuteMemoryCommandBuffer())
 			return false;
 
@@ -3360,7 +3186,7 @@ protected:
 		size_t ImageSize = 0;
 		if(!TextureDataSize(Width, Height, 1, VulkanFormatToPixelSize(Format), ImageSize))
 			return false;
-		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
+		SStagingSlice StagingBuffer;
 		CGraphicsUploadData<uint8_t> pResized;
 
 		auto &Tex = m_vTextures[TextureSlot];
@@ -3385,23 +3211,11 @@ protected:
 		}
 
 		if(!TextureDataSize(Width, Height, 1, VulkanFormatToPixelSize(Format), ImageSize) ||
-			!GetStagingBufferImage(StagingBuffer, pData, ImageSize))
+			!StageUpload(StagingBuffer, pData, ImageSize, true))
 			return false;
 
-		bool Success = ImageBarrier(Tex.m_Img, 0, Tex.m_MipMapCount, 0, 1, Format, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) &&
-			       CopyBufferToImage(StagingBuffer.m_Buffer, StagingBuffer.m_HeapData.m_OffsetToAlign, Tex.m_Img, XOff, YOff, Width, Height, 1);
-
-		if(Success && Tex.m_MipMapCount > 1)
-		{
-			Success = BuildMipmaps(Tex.m_Img, Format, Width, Height, 1, Tex.m_MipMapCount);
-		}
-		else if(Success)
-		{
-			Success = ImageBarrier(Tex.m_Img, 0, 1, 0, 1, Format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-		}
-
-		UploadAndFreeStagingImageMemBlock(StagingBuffer);
-		return Success;
+		const auto Copy = vulkan_memory::ImageRegion(StagingBuffer.m_Offset, static_cast<int32_t>(XOff), static_cast<int32_t>(YOff), static_cast<uint32_t>(Width), static_cast<uint32_t>(Height), 1);
+		return QueueImageUpload({Tex.m_Img, Tex.m_Width, Tex.m_Height, Tex.m_MipMapCount, 1}, false, StagingBuffer.m_Buffer, {&Copy, 1});
 	}
 
 	[[nodiscard]] bool CreateTextureCMD(
@@ -3409,7 +3223,6 @@ protected:
 		int Width,
 		int Height,
 		VkFormat Format,
-		VkFormat StoreFormat,
 		int Flags,
 		CGraphicsUploadData<uint8_t> &pData)
 	{
@@ -3442,11 +3255,11 @@ protected:
 		bool Requires2DTexture = (Flags & TextureFlag::NO_2D_TEXTURE) == 0;
 		bool Requires2DTextureArray = (Flags & TextureFlag::TO_2D_ARRAY_TEXTURE) != 0;
 		bool RequiresMipMaps = (Flags & TextureFlag::NO_MIPMAPS) == 0;
-		size_t MipMapLevelCount = 1;
+		uint32_t MipMapLevelCount = 1;
 		if(RequiresMipMaps)
 		{
 			VkExtent3D ImgSize{(uint32_t)Width, (uint32_t)Height, 1};
-			MipMapLevelCount = ImageMipLevelCount(ImgSize);
+			MipMapLevelCount = static_cast<uint32_t>(ImageMipLevelCount(ImgSize));
 			if(!m_OptimalRGBAImageBlitting)
 				MipMapLevelCount = 1;
 		}
@@ -3458,9 +3271,10 @@ protected:
 		Texture.m_RescaleCount = RescaleCount;
 		Texture.m_MipMapCount = MipMapLevelCount;
 
+		SStagingSlice Atlas{};
 		if(Requires2DTexture)
 		{
-			if(!CreateTextureImage(Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, PixelSize, MipMapLevelCount, false))
+			if(!CreateTextureImage(Texture.m_Img, Texture.m_ImgMem, pData.get(), Format, Width, Height, PixelSize, MipMapLevelCount, false, Atlas))
 				return false;
 			Texture.m_ImgView = CreateImageView(Texture.m_Img, Format, VK_IMAGE_VIEW_TYPE_2D, 1, MipMapLevelCount, VK_IMAGE_ASPECT_COLOR_BIT,
 				(Flags & (TextureFlag::ALPHA_MASK | TextureFlag::GRAY_ALPHA_MASK)) != 0);
@@ -3494,6 +3308,7 @@ protected:
 
 				ConvertWidth = NewWidth;
 				ConvertHeight = NewHeight;
+				Atlas = {};
 
 				pData = std::move(pNewTexData);
 				if(pData == nullptr)
@@ -3504,12 +3319,12 @@ protected:
 			VkExtent3D ImgSize{(uint32_t)(ConvertWidth / 16), (uint32_t)(ConvertHeight / 16), 1};
 			if(RequiresMipMaps)
 			{
-				MipMapLevelCount = ImageMipLevelCount(ImgSize);
+				MipMapLevelCount = static_cast<uint32_t>(ImageMipLevelCount(ImgSize));
 				if(!m_OptimalRGBAImageBlitting)
 					MipMapLevelCount = 1;
 			}
 
-			if(!CreateTextureImage(Texture.m_Img3D, Texture.m_Img3DMem, pData.get(), Format, ConvertWidth, ConvertHeight, PixelSize, MipMapLevelCount, true))
+			if(!CreateTextureImage(Texture.m_Img3D, Texture.m_Img3DMem, pData.get(), Format, ConvertWidth, ConvertHeight, PixelSize, MipMapLevelCount, true, Atlas))
 			{
 				return false;
 			}
@@ -3530,129 +3345,60 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool BuildMipmaps(VkImage Image, VkFormat ImageFormat, size_t Width, size_t Height, size_t Depth, size_t MipMapLevelCount)
+	void FlushImageUploads()
 	{
-		VkCommandBuffer *pMemCommandBuffer;
-		if(!GetMemoryCommandBuffer(pMemCommandBuffer))
+		auto &Frame = CurrentFrame();
+		const auto Cmd = Frame.Upload();
+		Frame.m_ImageUploads.Flush(
+			[this, Cmd](VkPipelineStageFlags From, VkPipelineStageFlags To, std::span<const VkImageMemoryBarrier> Barriers) {
+				const auto Count = static_cast<uint32_t>(Barriers.size());
+				RecordBarrier(0, 0, Count);
+				vkCmdPipelineBarrier(Cmd, From, To, 0, 0, nullptr, 0, nullptr, Count, Barriers.data());
+			},
+			[Cmd](VkBuffer Source, VkImage Image, std::span<const VkBufferImageCopy> Copies) {
+				vkCmdCopyBufferToImage(Cmd, Source, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(Copies.size()), Copies.data());
+			},
+			[this, Cmd](VkImage Image, const VkImageBlit &Blit) {
+				vkCmdBlitImage(Cmd, Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+					1, &Blit, m_AllowsLinearBlitting ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+			});
+	}
+
+	[[nodiscard]] bool QueueImageUpload(vulkan_memory::SImageTarget Target, bool Fresh, VkBuffer Buffer, std::span<const VkBufferImageCopy> Regions)
+	{
+		VkCommandBuffer *pCommands;
+		if(!GetMemoryCommandBuffer(pCommands))
 			return false;
-		auto &MemCommandBuffer = *pMemCommandBuffer;
-
-		VkImageMemoryBarrier Barrier{};
-		Barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-		Barrier.image = Image;
-		Barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		Barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		Barrier.subresourceRange.levelCount = 1;
-		Barrier.subresourceRange.baseArrayLayer = 0;
-		Barrier.subresourceRange.layerCount = Depth;
-
-		int32_t TmpMipWidth = (int32_t)Width;
-		int32_t TmpMipHeight = (int32_t)Height;
-
-		for(size_t i = 1; i < MipMapLevelCount; ++i)
-		{
-			Barrier.subresourceRange.baseMipLevel = i - 1;
-			Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-			Barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			Barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-
-			RecordBarrier(0, 0, 1);
-			vkCmdPipelineBarrier(MemCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &Barrier);
-
-			VkImageBlit Blit{};
-			Blit.srcOffsets[0] = {0, 0, 0};
-			Blit.srcOffsets[1] = {TmpMipWidth, TmpMipHeight, 1};
-			Blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			Blit.srcSubresource.mipLevel = i - 1;
-			Blit.srcSubresource.baseArrayLayer = 0;
-			Blit.srcSubresource.layerCount = Depth;
-			Blit.dstOffsets[0] = {0, 0, 0};
-			Blit.dstOffsets[1] = {TmpMipWidth > 1 ? TmpMipWidth / 2 : 1, TmpMipHeight > 1 ? TmpMipHeight / 2 : 1, 1};
-			Blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			Blit.dstSubresource.mipLevel = i;
-			Blit.dstSubresource.baseArrayLayer = 0;
-			Blit.dstSubresource.layerCount = Depth;
-
-			vkCmdBlitImage(MemCommandBuffer,
-				Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-				Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-				1, &Blit,
-				m_AllowsLinearBlitting ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
-
-			Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-			Barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-			Barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-			Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-			RecordBarrier(0, 0, 1);
-			vkCmdPipelineBarrier(MemCommandBuffer,
-				VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-				0, nullptr,
-				0, nullptr,
-				1, &Barrier);
-
-			if(TmpMipWidth > 1)
-				TmpMipWidth /= 2;
-			if(TmpMipHeight > 1)
-				TmpMipHeight /= 2;
-		}
-
-		Barrier.subresourceRange.baseMipLevel = MipMapLevelCount - 1;
-		Barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-		Barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		Barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-		Barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-		RecordBarrier(0, 0, 1);
-		vkCmdPipelineBarrier(MemCommandBuffer,
-			VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-			0, nullptr,
-			0, nullptr,
-			1, &Barrier);
-
+		CurrentFrame().m_ImageUploads.Append(Target, Fresh, Buffer, Regions, [this] { FlushImageUploads(); });
 		return true;
 	}
 
-	[[nodiscard]] bool CreateTextureImage(VkImage &NewImage, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &NewImgMem, uint8_t *pData, VkFormat Format, int SourceWidth, int SourceHeight, size_t PixelSize, size_t MipMapLevelCount, bool TileArray)
+	[[nodiscard]] bool CreateTextureImage(VkImage &Image, SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &Memory, uint8_t *pData, VkFormat Format, int SourceWidth, int SourceHeight, size_t PixelSize, uint32_t Levels, bool TileArray, SStagingSlice &Atlas)
 	{
 		size_t ImageSize;
 		if(!TextureDataSize(SourceWidth, SourceHeight, 1, PixelSize, ImageSize))
 			return false;
-
-		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
-		if(!GetStagingBufferImage(StagingBuffer, TileArray ? nullptr : pData, ImageSize))
+		int Width = TileArray ? SourceWidth / 16 : SourceWidth;
+		int Height = TileArray ? SourceHeight / 16 : SourceHeight;
+		const uint32_t Layers = TileArray ? 16 * 16 : 1;
+		if(!CreateImage(Width, Height, Layers, Levels, Format, VK_IMAGE_TILING_OPTIMAL, Image, Memory))
 			return false;
-		int Width = SourceWidth;
-		int Height = SourceHeight;
-		const size_t Depth = TileArray ? 16 * 16 : 1;
+
+		const vulkan_memory::SImageTarget Target{Image, static_cast<uint32_t>(Width), static_cast<uint32_t>(Height), Levels, Layers};
+		if(TileArray && Atlas.m_Buffer != VK_NULL_HANDLE)
+		{
+			vulkan_memory::TTileRegions aTiles;
+			if(vulkan_memory::TileRegions(aTiles, Atlas.m_Offset, SourceWidth, SourceHeight, PixelSize))
+				return QueueImageUpload(Target, true, Atlas.m_Buffer, aTiles);
+		}
+
+		// 只有数组、原图需要缩放或子矩形不满足对齐要求时，仍按层连续写入一个传输区间。
+		if(!StageUpload(Atlas, TileArray ? nullptr : pData, ImageSize, true))
+			return false;
 		if(TileArray)
-			Texture2DTo3D(pData, SourceWidth, SourceHeight, PixelSize, 16, 16, static_cast<uint8_t *>(StagingBuffer.m_pMappedBuffer), Width, Height);
-		UploadAndFreeStagingImageMemBlock(StagingBuffer);
-
-		VkFormat ImgFormat = Format;
-
-		if(!CreateImage(Width, Height, Depth, MipMapLevelCount, ImgFormat, VK_IMAGE_TILING_OPTIMAL, NewImage, NewImgMem))
-			return false;
-
-		if(!ImageBarrier(NewImage, 0, MipMapLevelCount, 0, Depth, ImgFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
-			return false;
-		if(!CopyBufferToImage(StagingBuffer.m_Buffer, StagingBuffer.m_HeapData.m_OffsetToAlign, NewImage, 0, 0, static_cast<uint32_t>(Width), static_cast<uint32_t>(Height), Depth))
-			return false;
-
-		if(MipMapLevelCount > 1)
-		{
-			if(!BuildMipmaps(NewImage, ImgFormat, Width, Height, Depth, MipMapLevelCount))
-				return false;
-		}
-		else
-		{
-			if(!ImageBarrier(NewImage, 0, 1, 0, Depth, ImgFormat, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
-				return false;
-		}
-
-		return true;
+			Texture2DTo3D(pData, SourceWidth, SourceHeight, PixelSize, 16, 16, Atlas.m_pData, Width, Height);
+		const auto Copy = vulkan_memory::ImageRegion(Atlas.m_Offset, 0, 0, Target.m_Width, Target.m_Height, Layers);
+		return QueueImageUpload(Target, true, Atlas.m_Buffer, {&Copy, 1});
 	}
 
 	VkImageView CreateTextureImageView(VkImage TexImage, VkFormat ImgFormat, VkImageViewType ViewType, size_t Depth, size_t MipMapLevelCount)
@@ -3919,43 +3665,19 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool ImageBarrier(const VkImage &Image, size_t MipMapBase, size_t MipMapCount, size_t LayerBase, size_t LayerCount, VkFormat Format, VkImageLayout OldLayout, VkImageLayout NewLayout)
-	{
-		VkCommandBuffer *pMemCommandBuffer;
-		if(!GetMemoryCommandBuffer(pMemCommandBuffer))
-			return false;
-		return ImageBarrier(*pMemCommandBuffer, Image, MipMapBase, MipMapCount, LayerBase, LayerCount, Format, OldLayout, NewLayout);
-	}
-
-	[[nodiscard]] bool CopyBufferToImage(VkBuffer Buffer, VkDeviceSize BufferOffset, VkImage Image, int32_t X, int32_t Y, uint32_t Width, uint32_t Height, size_t Depth)
-	{
-		VkCommandBuffer *pCommandBuffer;
-		if(!GetMemoryCommandBuffer(pCommandBuffer))
-			return false;
-		auto &CommandBuffer = *pCommandBuffer;
-
-		VkBufferImageCopy Region{};
-		Region.bufferOffset = BufferOffset;
-		Region.bufferRowLength = 0;
-		Region.bufferImageHeight = 0;
-		Region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		Region.imageSubresource.mipLevel = 0;
-		Region.imageSubresource.baseArrayLayer = 0;
-		Region.imageSubresource.layerCount = Depth;
-		Region.imageOffset = {X, Y, 0};
-		Region.imageExtent = {
-			Width,
-			Height,
-			1};
-
-		vkCmdCopyBufferToImage(CommandBuffer, Buffer, Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &Region);
-
-		return true;
-	}
-
 	/************************
 	 * BUFFERS
 	 ************************/
+
+	[[nodiscard]] bool UploadVertexBuffer(SMemoryBlock<VERTEX_BUFFER_CACHE_ID> &Mem, const void *pData, VkDeviceSize Size)
+	{
+		if(!GetVertexBuffer(Mem, Size))
+			return false;
+		if(QueueBufferUpload(Mem.m_Buffer, Mem.m_HeapData.m_OffsetToAlign, pData, Size, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
+			return true;
+		FreeVertexMemBlock(Mem);
+		return false;
+	}
 
 	[[nodiscard]] bool CreateBufferObject(size_t BufferIndex, const void *pUploadData, VkDeviceSize BufferDataSize, bool IsOneFrameBuffer)
 	{
@@ -3970,15 +3692,10 @@ protected:
 		if(!IsOneFrameBuffer)
 		{
 			SMemoryBlock<VERTEX_BUFFER_CACHE_ID> Mem;
-			if(!GetVertexBuffer(Mem, BufferDataSize))
+			if(!UploadVertexBuffer(Mem, pUploadData, BufferDataSize))
 				return false;
 			VertexBuffer = Mem.m_Buffer;
 			BufferOffset = Mem.m_HeapData.m_OffsetToAlign;
-			if(!QueueBufferUpload(VertexBuffer, BufferOffset, pUploadData, BufferDataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
-			{
-				FreeVertexMemBlock(Mem);
-				return false;
-			}
 			BufferObject.m_BufferObject.m_Mem = Mem;
 		}
 		else
@@ -6924,7 +6641,6 @@ public:
 		{
 			// 设备已空闲或丢失。可直接释放独立分配，帧槽和缓存的空闲链无需重建。
 			m_VulkanInitializationComplete = false;
-			m_vNonFlushedStagingBufferRange.clear();
 			if(HasSwapChainResources())
 				CleanupVulkanSwapChain(true);
 
@@ -6943,7 +6659,7 @@ public:
 			for(auto &Mesh : m_vMeshes3D)
 			{
 				// 帧槽重建中途失败时，旧队列可能已经清空。缓存堆稍后整体销毁。
-				if(Mesh.m_Valid && !Mesh.m_Mem.m_IsCached)
+				if(Mesh.m_Valid && !Mesh.m_Mem.m_pHeap)
 					CleanBufferPair(m_CurImageIndex, Mesh.m_Mem.m_Buffer, Mesh.m_Mem.m_BufferMem);
 				Mesh = {};
 			}
@@ -6954,7 +6670,7 @@ public:
 			for(auto &BufferObject : m_vBufferObjects)
 			{
 				auto &Block = BufferObject.m_BufferObject.m_Mem;
-				if(!BufferObject.m_IsStreamedBuffer && !Block.m_IsCached)
+				if(!BufferObject.m_IsStreamedBuffer && !Block.m_pHeap)
 					CleanBufferPair(m_CurImageIndex, Block.m_Buffer, Block.m_BufferMem);
 			}
 
@@ -6981,8 +6697,6 @@ public:
 
 		if(IsLastCleanup)
 		{
-			m_StagingBufferCache.Destroy(m_VKDevice);
-			m_StagingBufferCacheImage.Destroy(m_VKDevice);
 			m_VertexBufferCache.Destroy(m_VKDevice);
 			for(auto &ImageBufferCache : m_ImageBufferCaches)
 				ImageBufferCache.second.Destroy(m_VKDevice);
@@ -6996,8 +6710,6 @@ public:
 		}
 		else
 		{
-			m_StagingBufferCache.DestroyFrameData();
-			m_StagingBufferCacheImage.DestroyFrameData();
 			m_VertexBufferCache.DestroyFrameData();
 			for(auto &ImageBufferCache : m_ImageBufferCaches)
 				ImageBufferCache.second.DestroyFrameData();
@@ -7864,16 +7576,16 @@ public:
 				return -1;
 		}
 
-		m_vFrameStreams.reserve(m_ThreadCount);
+		m_vFrameStreams.reserve(m_ThreadCount + 1);
 		for(size_t i = 0; i < m_ThreadCount; ++i)
 			m_vFrameStreams.emplace_back(m_SwapChainImageCount);
+		// 最后一个流只归主线程的传输队列使用，图像和顶点共享闲置页预算。
+		m_vFrameStreams.emplace_back(m_SwapChainImageCount, 8 * 1024 * 1024);
 
 		m_vThreadFrameProfileStats.resize(m_ThreadCount);
 		m_vDrawCommandStates.resize(m_ThreadCount);
 
 		m_vFrames.resize(m_SwapChainImageCount);
-		m_StagingBufferCache.Init(m_SwapChainImageCount);
-		m_StagingBufferCacheImage.Init(m_SwapChainImageCount);
 		m_VertexBufferCache.Init(m_SwapChainImageCount);
 		for(auto &ImageBufferCache : m_ImageBufferCaches)
 			ImageBufferCache.second.Init(m_SwapChainImageCount);
@@ -8079,18 +7791,11 @@ public:
 		}
 
 		auto &Stats = DrawProfileStats(RenderThreadIndex);
-		auto *pPage = m_vFrameStreams[RenderThreadIndex].Reserve(DataSize, UniformRange, std::max<uint32_t>(m_MinUniformAlign, 16), Offset,
+		auto *pPage = m_vFrameStreams[RenderThreadIndex].Reserve(DataSize, UniformRange, UniformRange ? std::max<uint32_t>(m_MinUniformAlign, 16) : 4, Offset,
 			[&](SStreamAllocation &Page, size_t Capacity) {
 				constexpr VkBufferUsageFlags Usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-				if(!CreateBuffer(Capacity, MEMORY_BLOCK_USAGE_STREAM, Usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, Page.m_Buffer, Page.m_BufferMem))
+				if(!MapFramePage(Page, Capacity, MEMORY_BLOCK_USAGE_STREAM, Usage))
 					return false;
-				Page.m_pOwner = this;
-				Page.m_Device = m_VKDevice;
-				void *pMapped = nullptr;
-				if(!CheckVulkanResult(vkMapMemory(m_VKDevice, Page.m_BufferMem.m_Mem, 0, VK_WHOLE_SIZE, 0, &pMapped),
-					   EGfxErrorType::GFX_ERROR_TYPE_STREAM_BUFFER_LIMIT, "Mapping Vulkan frame stream failed."))
-					return false;
-				Page.m_pMappedBufferData = static_cast<uint8_t *>(pMapped);
 				++Stats.m_StreamBufferAllocations;
 				Stats.m_StreamBufferAllocationBytes += Page.m_BufferMem.m_Size;
 				return true;
@@ -8149,12 +7854,10 @@ public:
 		SDeviceMemoryBlock Allocation{};
 		try
 		{
-			// 先为暂存块和可能被替换的旧缓冲预留回收记录。录入复制后不再分配主机内存。
+			// 只为被替换的索引预留回收记录，暂存页由帧栅栏统一托管。
 			auto &Delayed = CurrentFrame().m_vDelayedBuffers;
-			Delayed.reserve(Delayed.size() + 2);
-			auto &Cached = m_StagingBufferCache.m_vvFrameDelayedCachedBufferCleanup[m_CurImageIndex];
-			Cached.reserve(Cached.size() + 1);
-			m_vNonFlushedStagingBufferRange.reserve(m_vNonFlushedStagingBufferRange.size() + 1);
+			if(Buffer != VK_NULL_HANDLE)
+				Delayed.reserve(Delayed.size() + 1);
 			if(!CreateBuffer(DataSize, MEMORY_BLOCK_USAGE_BUFFER, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, Replacement, Allocation))
 				return false;
 			if(!QueueBufferUpload(Replacement, 0, nullptr, DataSize, VK_ACCESS_INDEX_READ_BIT, false, Populate))
@@ -8485,9 +8188,9 @@ public:
 		m_FrameProfileStats.m_Barriers += MemoryBarrierCount + BufferBarrierCount + ImageBarrierCount;
 	}
 
-	void FlushMergedMappedMemoryRanges(std::span<VkMappedMemoryRange> Ranges, bool Ordered)
+	void FlushMappedPages(std::span<VkMappedMemoryRange> Ranges)
 	{
-		const size_t Count = vulkan_memory::MergeRanges(Ranges, Ordered);
+		const size_t Count = vulkan_memory::MergeRanges(Ranges, true);
 		m_FrameProfileStats.m_FlushCalls++;
 		m_FrameProfileStats.m_FlushRanges += Count;
 		const VkResult Result = vkFlushMappedMemoryRanges(m_VKDevice, static_cast<uint32_t>(Count), Ranges.data());
@@ -8648,8 +8351,6 @@ public:
 			return Cmd_RecreateBufferObject(static_cast<const TCmd::SCommand_RecreateBufferObject *>(pCommand));
 		case TCmd::CMD_UPDATE_BUFFER_OBJECT:
 			return Cmd_UpdateBufferObject(static_cast<const TCmd::SCommand_UpdateBufferObject *>(pCommand));
-		case TCmd::CMD_COPY_BUFFER_OBJECT:
-			return Cmd_CopyBufferObject(static_cast<const TCmd::SCommand_CopyBufferObject *>(pCommand));
 		case TCmd::CMD_DELETE_BUFFER_OBJECT:
 			return Cmd_DeleteBufferObject(static_cast<const TCmd::SCommand_DeleteBufferObject *>(pCommand));
 		case TCmd::CMD_CREATE_BUFFER_CONTAINER:
@@ -9016,7 +8717,7 @@ public:
 
 		const VkFormat Format = Flags & TextureFlag::ALPHA_MASK ? VK_FORMAT_R8_UNORM :
 					Flags & TextureFlag::GRAY_ALPHA_MASK ? VK_FORMAT_R8G8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
-		return CreateTextureCMD(Slot, Width, Height, Format, Format, Flags, pData);
+		return CreateTextureCMD(Slot, Width, Height, Format, Flags, pData);
 	}
 
 	[[nodiscard]] bool Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)
@@ -9054,14 +8755,14 @@ public:
 		auto pTmpData = TakeGraphicsUpload(pCommand->m_pTextData);
 		auto pTmpData2 = TakeGraphicsUpload(pCommand->m_pTextOutlineData);
 
-		if(!CreateTextureCMD(Slot, Width, Height, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData))
+		if(!CreateTextureCMD(Slot, Width, Height, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData))
 		{
 			DeferTextureDestruction(Slot);
 			return false;
 		}
 
 		// 上传命令可能已经引用图像，创建失败也要等当前帧结束再释放纹理及其描述符。
-		if(!CreateTextureCMD(SlotOutline, Width, Height, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData2) ||
+		if(!CreateTextureCMD(SlotOutline, Width, Height, VK_FORMAT_R8_UNORM, TextureFlag::NO_MIPMAPS, pTmpData2) ||
 			!CreateTextDescriptorSet(m_vTextures[Slot], m_vTextures[SlotOutline]) ||
 			!CreateTextDescriptorSet(m_vTextures[SlotOutline], m_vTextures[SlotOutline]))
 		{
@@ -9095,32 +8796,18 @@ public:
 		}
 
 		// 分散的字形共用一块暂存内存，整张图集只需进入和离开一次传输状态。
-		SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> Staging;
-		if(!GetStagingBufferImage(Staging, Upload.m_pPixels, Upload.m_Bytes))
+		SStagingSlice Staging;
+		if(!StageUpload(Staging, Upload.m_pPixels, Upload.m_Bytes, true))
 			return false;
-		VkCommandBuffer *pCommands;
-		bool Success = GetMemoryCommandBuffer(pCommands) &&
-			       ImageBarrier(Texture.m_Img, 0, 1, 0, 1, VK_FORMAT_R8_UNORM, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-		if(Success)
+		VkBufferImageCopy aCopies[CTextTextureUpload::MAX_REGIONS];
+		uint32_t Count = 0;
+		VkDeviceSize Offset = Staging.m_Offset;
+		for(const auto &Region : Upload.m_Regions)
 		{
-			VkBufferImageCopy aCopies[CTextTextureUpload::MAX_REGIONS];
-			uint32_t Count = 0;
-			VkDeviceSize Offset = Staging.m_HeapData.m_OffsetToAlign;
-			for(const auto &Region : Upload.m_Regions)
-			{
-				auto &Copy = aCopies[Count++];
-				Copy = {};
-				Copy.bufferOffset = Offset;
-				Copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-				Copy.imageOffset = {Region.m_X, Region.m_Y, 0};
-				Copy.imageExtent = {static_cast<uint32_t>(Region.m_Width), static_cast<uint32_t>(Region.m_Height), 1};
-				Offset += Region.AlignedSize();
-			}
-			vkCmdCopyBufferToImage(*pCommands, Staging.m_Buffer, Texture.m_Img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, Count, aCopies);
-			Success = ImageBarrier(Texture.m_Img, 0, 1, 0, 1, VK_FORMAT_R8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			aCopies[Count++] = vulkan_memory::ImageRegion(Offset, Region.m_X, Region.m_Y, static_cast<uint32_t>(Region.m_Width), static_cast<uint32_t>(Region.m_Height), 1);
+			Offset += Region.AlignedSize();
 		}
-		UploadAndFreeStagingImageMemBlock(Staging);
-		return Success;
+		return QueueImageUpload({Texture.m_Img, Texture.m_Width, Texture.m_Height, 1, 1}, false, Staging.m_Buffer, {aCopies, Count});
 	}
 
 	void Cmd_Clear_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_Clear *pCommand)
@@ -9378,7 +9065,7 @@ public:
 	[[nodiscard]] bool Cmd_UpdateBufferObject(const CCommandBuffer::SCommand_UpdateBufferObject *pCommand)
 	{
 		size_t BufferIndex = (size_t)pCommand->m_BufferIndex;
-		VkDeviceSize Offset = (VkDeviceSize)((intptr_t)pCommand->m_pOffset);
+		const VkDeviceSize Offset = pCommand->m_Offset;
 		void *pUploadData = pCommand->m_pUploadData;
 		auto pOwnedUpload = TakeGraphicsUpload(pCommand->m_pUploadData, pCommand->m_DeletePointer);
 		VkDeviceSize DataSize = (VkDeviceSize)pCommand->m_DataSize;
@@ -9394,41 +9081,6 @@ public:
 		DeleteBufferObject((size_t)pCommand->m_BufferIndex);
 		bool IsOneFrameBuffer = (pCommand->m_Flags & IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT) != 0;
 		return CreateBufferObject((size_t)pCommand->m_BufferIndex, pUploadData, (VkDeviceSize)pCommand->m_DataSize, IsOneFrameBuffer);
-	}
-
-	[[nodiscard]] bool Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand)
-	{
-		size_t ReadBufferIndex = (size_t)pCommand->m_ReadBufferIndex;
-		size_t WriteBufferIndex = (size_t)pCommand->m_WriteBufferIndex;
-		auto &ReadMemBlock = m_vBufferObjects[ReadBufferIndex].m_BufferObject.m_Mem;
-		auto &WriteMemBlock = m_vBufferObjects[WriteBufferIndex].m_BufferObject.m_Mem;
-		VkBuffer ReadBuffer = ReadMemBlock.m_Buffer;
-		VkBuffer WriteBuffer = WriteMemBlock.m_Buffer;
-
-		VkDeviceSize DataSize = (VkDeviceSize)pCommand->m_CopySize;
-		VkDeviceSize ReadOffset = (VkDeviceSize)pCommand->m_ReadOffset + ReadMemBlock.m_HeapData.m_OffsetToAlign;
-		VkDeviceSize WriteOffset = (VkDeviceSize)pCommand->m_WriteOffset + WriteMemBlock.m_HeapData.m_OffsetToAlign;
-
-		if(!DataSize)
-			return true;
-		VkCommandBuffer *pCommands;
-		if(!GetMemoryCommandBuffer(pCommands))
-			return false;
-		// 源可能来自刚排入本帧的写入。设备间复制要同步传输读和写，不能只同步顶点读取。
-		FlushBufferUploads();
-		const VkBufferMemoryBarrier aBefore[] = {
-			vulkan_memory::TransferBarrier(ReadBuffer, ReadOffset, DataSize, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
-			vulkan_memory::TransferBarrier(WriteBuffer, WriteOffset, DataSize,
-				VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT)};
-		RecordBarrier(0, std::size(aBefore), 0);
-		vkCmdPipelineBarrier(*pCommands, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-			0, 0, nullptr, std::size(aBefore), aBefore, 0, nullptr);
-		const VkBufferCopy Copy{ReadOffset, WriteOffset, DataSize};
-		vkCmdCopyBuffer(*pCommands, ReadBuffer, WriteBuffer, 1, &Copy);
-		BufferBarrier(*pCommands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
-			vulkan_memory::TransferBarrier(WriteBuffer, WriteOffset, DataSize, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT));
-
-		return true;
 	}
 
 	[[nodiscard]] bool Cmd_DeleteBufferObject(const CCommandBuffer::SCommand_DeleteBufferObject *pCommand)
@@ -10241,8 +9893,10 @@ public:
 			m_CanAssert = false;
 	}
 
-	void StartCommands(size_t CommandCount, size_t EstimatedRenderCallCount) override
+	void StartCommands(const CCommandBuffer &Buffer) override
 	{
+		const size_t CommandCount = Buffer.m_CommandCount;
+		const size_t EstimatedRenderCallCount = Buffer.m_RenderCallCount;
 		m_pRoundedRun = nullptr;
 		m_RoundedRunLength = 0;
 		m_CommandsInPipe = CommandCount;

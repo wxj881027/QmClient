@@ -1402,24 +1402,46 @@ bool CQmMapDifficultyCatalog::Load(IStorage *pStorage, IConsole *pConsole)
 	return !m_DdnetEntries.empty();
 }
 
-const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::FindForServer(const CServerInfo &Server, const char *pCategoryHint) const
+bool CQmMapDifficultyCatalog::NeedsServerRequest(const CServerInfo &Server, const SEntry *pEntry)
 {
-	if(str_comp_nocase(Server.m_aCommunityId, "axiom") == 0)
-	{
-		const EAxiomMode Mode = AxiomMode(Server);
-		if(Mode == EAxiomMode::NONE)
-			return nullptr;
-		const auto It = m_AxiomEntries.find(std::make_pair((int)Mode, std::string_view(Server.m_aMap)));
-		return It == m_AxiomEntries.end() ? nullptr : &It->second;
-	}
-	// 接口缓存和随包星级共用玩法边界，不能把同名 DDNet 地图评分套给 Gores。
-	if(!IsDdnetServer(Server))
-		return nullptr;
-	return Find(Server.m_aMap, pCategoryHint);
+	if(!Server.m_aMap[0])
+		return false;
+	if(AxiomMode(Server) != EAxiomMode::NONE)
+		return !pEntry || pEntry->m_Points < 0;
+	return !pEntry && IsDdnetServer(Server);
 }
 
 const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::Find(const char *pMapName, const char *pCategoryHint) const
 {
+	return Lookup(pMapName, nullptr, pCategoryHint, nullptr);
+}
+
+const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::FindForServer(const CServerInfo &Server, const char *pCategoryHint) const
+{
+	return Lookup(Server.m_aMap, &Server, pCategoryHint, nullptr);
+}
+
+const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::FindForBrowser(const CServerInfo &Server, TCategoryHint ResolveHint) const
+{
+	return Lookup(Server.m_aMap, &Server, nullptr, ResolveHint);
+}
+
+const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::Lookup(const char *pMapName, const CServerInfo *pServer, const char *pHint, TCategoryHint ResolveHint) const
+{
+	if(pServer)
+	{
+		if(str_comp_nocase(pServer->m_aCommunityId, "axiom") == 0)
+		{
+			const EAxiomMode Mode = AxiomMode(*pServer);
+			if(Mode == EAxiomMode::NONE)
+				return nullptr;
+			const auto It = m_AxiomEntries.find(std::make_pair((int)Mode, std::string_view(pMapName)));
+			return It == m_AxiomEntries.end() ? nullptr : &It->second;
+		}
+		// 接口缓存和随包星级共用玩法边界，不能把同名 DDNet 地图评分套给 Gores。
+		if(!IsDdnetServer(*pServer))
+			return nullptr;
+	}
 	if(pMapName == nullptr || pMapName[0] == '\0')
 		return nullptr;
 	if(!m_vRatings.empty())
@@ -1437,11 +1459,16 @@ const CQmMapDifficultyCatalog::SEntry *CQmMapDifficultyCatalog::Find(const char 
 	if(It == m_vEntries.end() || !SameMap(*It, pMapName))
 		return nullptr;
 
-	const SEntry *pFirst = &*It;
+	if(It + 1 == m_vEntries.end() || !SameMap(*(It + 1), pMapName))
+		return &*It;
+	if(ResolveHint)
+		pHint = ResolveHint(pServer);
+	if(!pHint || !pHint[0])
+		return &*It;
 	for(auto Match = It; Match != m_vEntries.end() && SameMap(*Match, pMapName); ++Match)
 	{
-		if(pCategoryHint != nullptr && pCategoryHint[0] != '\0' && str_comp_nocase(Match->m_Category.c_str(), pCategoryHint) == 0)
+		if(str_comp_nocase(Match->m_Category.c_str(), pHint) == 0)
 			return &*Match;
 	}
-	return pFirst;
+	return &*It;
 }

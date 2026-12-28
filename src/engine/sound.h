@@ -3,11 +3,13 @@
 #ifndef ENGINE_SOUND_H
 #define ENGINE_SOUND_H
 
+#include <base/hash.h>
 #include <base/vmath.h>
 
 #include <engine/kernel.h>
 #include <engine/storage.h>
 
+#include <cstdint>
 #include <memory>
 #include <span>
 
@@ -68,7 +70,14 @@ public:
 		bool operator==(const CVoiceHandle &Other) const { return m_Id == Other.m_Id && m_Age == Other.m_Age; }
 	};
 
-	// 解码可以独立于混音器槽位完成。共享音频仅包含不可变 PCM 和循环元数据，不包含暂停位置。
+	enum class ESampleFormat
+	{
+		NONE,
+		OPUS,
+		WAVPACK,
+	};
+
+	// 解码可以独立于混音器槽位完成。共享音频不包含暂停位置。
 	class CDecodedSample
 	{
 		friend class CSound;
@@ -79,10 +88,19 @@ public:
 		int m_Rate = 0;
 		int m_Channels = 0;
 		int m_LoopStart = 0;
+		ESampleFormat m_FileFormat = ESampleFormat::NONE;
+		SHA256_DIGEST m_FileDigest{};
 
 	public:
 		bool IsLoaded() const { return m_pData != nullptr; }
 		float TotalTime() const { return m_Rate > 0 ? m_NumFrames / (float)m_Rate : 0.0f; }
+	};
+
+	struct SSoundPackSample
+	{
+		int m_Id = -1;
+		CDecodedSample m_Sample;
+		uint64_t m_SlotGeneration = 0;
 	};
 
 	static constexpr size_t VOICE_BATCH_SIZE = 32;
@@ -96,7 +114,13 @@ public:
 
 	virtual bool IsSoundEnabled() = 0;
 	virtual CDecodedSample PrepareOpusSample(const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const = 0;
+	virtual CDecodedSample PrepareSampleFile(const char *pFilename, int StorageType, ESampleFormat Format, const IJob *pJob, const CDecodedSample *pPrevious = nullptr) const = 0;
+	// 重载先记录当前编号的代际，可复用的文件样本也一并交给解码任务。
+	virtual void SnapshotSoundPack(std::span<SSoundPackSample> Samples) = 0;
 	virtual int RegisterSample(const CDecodedSample &Sample) = 0;
+	// 成功时停止所有播放，原槽位就地更新，缺项补齐。旧 PCM 交还给调用方在锁外释放。
+	// 任意项无效或容量不足时不修改声音、句柄或输入数组。
+	virtual bool ReplaceSoundPack(std::span<SSoundPackSample> Samples) = 0;
 
 	virtual int LoadOpus(const char *pFilename, int StorageType = IStorage::TYPE_ALL) = 0;
 	virtual int LoadWV(const char *pFilename, int StorageType = IStorage::TYPE_ALL) = 0;

@@ -60,6 +60,7 @@ namespace qm_card_catalog
 			qm_tee_trail::CTrailState m_TrailState;
 			std::vector<CTrailPart> m_vTrail;
 			std::vector<qm_tee_trail::SQuad> m_vQuads;
+			material::CSolidMesh m_Mesh;
 			qm_tee_trail::CPixelNoiseCache m_PixelNoiseCache;
 			SPreviewMotion m_Motion;
 			int m_LastStyle = -1;
@@ -229,7 +230,8 @@ namespace qm_card_catalog
 		try
 		{
 			// RenderFrame 在准备阶段分配失败时丢弃整帧拖尾，下面的 Tee 仍继续绘制。
-			qm_tee_trail::RenderFrame(s_PreviewState.m_vQuads, [&](std::vector<qm_tee_trail::SQuad> &vFrame) {
+			qm_tee_trail::RenderFrame(s_PreviewState.m_Mesh, [&](material::CSolidMesh &Mesh) {
+					auto &vFrame = s_PreviewState.m_vQuads;
 					s_PreviewState.m_TrailState.Update(Sample.m_Pos, TickTime, Sample.m_Speed,
 						qm_tee_trail::Lifetime(Style, Length, Sample.m_Speed), qm_tee_trail::EUpdateMode::NORMAL);
 					s_PreviewState.m_TrailState.Export(s_PreviewState.m_vTrail);
@@ -247,17 +249,20 @@ namespace qm_card_catalog
 					// 世界坐标统一缩放平移到预览框内，保持 Tee/拖尾/速度比例一致。
 					for(qm_tee_trail::SQuad &Quad : vFrame)
 						for(vec2 &Pos : Quad.m_aPos)
-							Pos = RectCenter + Pos * ViewScale; }, [&](const std::vector<qm_tee_trail::SQuad> &vFrame) {
-					if(!vFrame.empty())
-						qm_tee_trail::DrawFrame(*pGraphics, vFrame); });
+							Pos = RectCenter + Pos * ViewScale;
+					vec2 Min, Max;
+					pGraphics->GetScreen(&Min.x, &Min.y, &Max.x, &Max.y);
+					qm_tee_trail::AppendVisible(Mesh, vFrame, Min, Max); }, [&](const material::CSolidMesh &Mesh) {
+					if(Mesh.Size() != 0)
+						Mesh.Draw(*pGraphics); });
 		}
 		catch(const std::bad_alloc &)
 		{
-			s_PreviewState.m_vQuads.clear();
+			s_PreviewState.m_Mesh.clear();
 		}
 		catch(const std::length_error &)
 		{
-			s_PreviewState.m_vQuads.clear();
+			s_PreviewState.m_Mesh.clear();
 		}
 
 		// Tee 始终画在拖尾之上，遮挡拖尾头部，和局内绘制顺序一致。

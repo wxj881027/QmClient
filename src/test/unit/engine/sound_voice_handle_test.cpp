@@ -21,6 +21,23 @@ class CSoundVoiceTestAccess
 {
 public:
 	static int VoiceCount() { return CSound::NUM_VOICES; }
+	static int SampleCount() { return CSound::NUM_SAMPLES; }
+
+	static void BindFileSample(CSound &Sound, IStorage *pStorage, int Id, ISound::ESampleFormat Format, const SHA256_DIGEST &Digest)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		Sound.m_pStorage = pStorage;
+		Sound.m_SoundEnabled = pStorage != nullptr;
+		Sound.m_aSamples[Id].m_FileFormat = Format;
+		Sound.m_aSamples[Id].m_FileDigest = Digest;
+	}
+
+	static std::vector<short> Pcm(CSound &Sound, int Id)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		const auto &Sample = Sound.m_aSamples[Id];
+		return {Sample.m_pData.get(), Sample.m_pData.get() + Sample.m_NumFrames * Sample.m_Channels};
+	}
 
 	static bool PrepareBuffer(CSound &Sound)
 	{
@@ -682,4 +699,152 @@ TEST_F(SoundVoiceHandle, AbortedMapSoundJobNeverRegistersPartialSamples)
 	EXPECT_EQ(Codec.m_Registrations, 0);
 	EXPECT_EQ(aIds[0], -1);
 	EXPECT_EQ(aIds[1], -1);
+}
+
+TEST_F(SoundVoiceHandle, SoundPackCommitExchangesPcmResetsPlaybackAndFillsMissingSlot)
+{
+	const int Other = CSoundVoiceTestAccess::LoadPcm(m_Sound, 16);
+	ASSERT_GE(Other, 0);
+	m_Old = m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(m_Old.IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, Other, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ExpectAudible();
+	ISound::SSoundPackSample aPack[] = {
+		{m_SampleId, CSoundVoiceTestAccess::Decoded(m_Sound, Other)},
+		{-1, CSoundVoiceTestAccess::Decoded(m_Sound, m_SampleId)}};
+	m_Sound.SnapshotSoundPack(aPack);
+	ASSERT_TRUE(m_Sound.ReplaceSoundPack(aPack));
+	EXPECT_EQ(aPack[0].m_Id, m_SampleId);
+	ASSERT_GE(aPack[1].m_Id, 0);
+	EXPECT_NE(aPack[1].m_Id, Other);
+	EXPECT_NE(aPack[1].m_Id, m_SampleId);
+	EXPECT_TRUE(CSoundVoiceTestAccess::SamePcm(m_Sound, m_SampleId, Other));
+	EXPECT_FLOAT_EQ(aPack[0].m_Sample.TotalTime(), 8.0f / 48000.0f);
+	EXPECT_FALSE(aPack[1].m_Sample.IsLoaded());
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleTotalTime(aPack[1].m_Id), 8.0f / 48000.0f);
+	EXPECT_FALSE(m_Sound.IsPlaying(m_SampleId));
+	EXPECT_FALSE(m_Sound.IsPlaying(Other));
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleCurrentTime(m_SampleId), 0.0f);
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleCurrentTime(Other), 4.0f / 48000.0f);
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	m_Sound.StopVoice(m_Old);
+	ExpectAudible();
+	m_Sound.UnloadSample(aPack[1].m_Id);
+	m_Sound.UnloadSample(Other);
+}
+
+TEST_F(SoundVoiceHandle, InvalidSoundPackCannotPartiallyReplaceOrStopCurrentPlayback)
+{
+	const int Other = CSoundVoiceTestAccess::LoadPcm(m_Sound, 16);
+	ASSERT_GE(Other, 0);
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ISound::SSoundPackSample aPack[] = {
+		{m_SampleId, CSoundVoiceTestAccess::Decoded(m_Sound, Other)},
+		{-1, CSoundVoiceTestAccess::SampleAtRate(m_Sound, m_SampleId, 44100)}};
+	m_Sound.SnapshotSoundPack(aPack);
+	EXPECT_FALSE(m_Sound.ReplaceSoundPack(aPack));
+	EXPECT_EQ(aPack[1].m_Id, -1);
+	EXPECT_FLOAT_EQ(aPack[0].m_Sample.TotalTime(), 16.0f / 48000.0f);
+	aPack[1].m_Sample = {};
+	EXPECT_FALSE(m_Sound.ReplaceSoundPack(aPack));
+	aPack[1] = {m_SampleId, CSoundVoiceTestAccess::Decoded(m_Sound, m_SampleId)};
+	m_Sound.SnapshotSoundPack(aPack);
+	EXPECT_FALSE(m_Sound.ReplaceSoundPack(aPack));
+	aPack[1].m_Id = CSoundVoiceTestAccess::SampleCount();
+	EXPECT_FALSE(m_Sound.ReplaceSoundPack(aPack));
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleTotalTime(m_SampleId), 8.0f / 48000.0f);
+	EXPECT_TRUE(m_Sound.IsPlaying(m_SampleId));
+	ExpectAudible();
+	m_Sound.UnloadSample(Other);
+}
+
+TEST_F(SoundVoiceHandle, FullMixerCanReplaceExistingSoundPackButCannotPartiallyAddSamples)
+{
+	const auto Original = CSoundVoiceTestAccess::Decoded(m_Sound, m_SampleId);
+	const int Other = CSoundVoiceTestAccess::LoadPcm(m_Sound, 12);
+	ASSERT_GE(Other, 0);
+	std::vector<int> vUsed{Other};
+	for(int i = 2; i < CSoundVoiceTestAccess::SampleCount(); ++i)
+	{
+		const int Id = m_Sound.RegisterSample(Original);
+		ASSERT_GE(Id, 0);
+		vUsed.push_back(Id);
+	}
+	ASSERT_EQ(m_Sound.RegisterSample(Original), -1);
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ISound::SSoundPackSample aPack[] = {
+		{m_SampleId, CSoundVoiceTestAccess::Decoded(m_Sound, Other)},
+		{-1, Original}};
+	m_Sound.SnapshotSoundPack(aPack);
+	EXPECT_FALSE(m_Sound.ReplaceSoundPack(aPack));
+	EXPECT_TRUE(m_Sound.IsPlaying(m_SampleId));
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleTotalTime(m_SampleId), 8.0f / 48000.0f);
+	aPack[1].m_Id = Other;
+	m_Sound.SnapshotSoundPack(aPack);
+	ASSERT_TRUE(m_Sound.ReplaceSoundPack(aPack));
+	EXPECT_FALSE(m_Sound.IsPlaying(m_SampleId));
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleTotalTime(m_SampleId), 12.0f / 48000.0f);
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleTotalTime(Other), 8.0f / 48000.0f);
+	EXPECT_EQ(m_Sound.RegisterSample(Original), -1);
+	m_Sound.UnloadSamples(vUsed);
+}
+
+TEST_F(SoundVoiceHandle, RawStereoConversionCopiesSelectedPairsBeforeCallerReleasesSource)
+{
+	std::array<short, 12> aSource{1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6};
+	const int Id = m_Sound.LoadRawPcmFromMem(aSource.data(), 6, 72000, 2, true, "raw");
+	ASSERT_GE(Id, 0);
+	aSource.fill(0);
+	EXPECT_EQ(CSoundVoiceTestAccess::Pcm(m_Sound, Id), (std::vector<short>{1, -1, 2, -2, 4, -4, 5, -5}));
+	m_Sound.UnloadSample(Id);
+}
+
+TEST_F(SoundVoiceHandle, SoundPackReuseRequiresExactFileContentsFormatAndMixRate)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	const auto Store = [&](const std::vector<unsigned char> &vData) {
+		auto File = pStorage->OpenFile("sample.wv", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+		if(!File)
+			return false;
+		const bool Written = io_write(File, vData.data(), static_cast<unsigned>(vData.size())) == vData.size();
+		return io_close(File) == 0 && Written;
+	};
+	// 只构造上一轮解码的来源和 PCM。故意使用无法独立解码的文件，便于区分复用与重新解码。
+	std::vector<unsigned char> vData(256 * 1024 + 7, 0);
+	ASSERT_TRUE(Store(vData));
+	const auto Format = ISound::ESampleFormat::WAVPACK;
+	CSoundVoiceTestAccess::BindFileSample(m_Sound, pStorage.get(), m_SampleId, Format, sha256(vData.data(), vData.size()));
+	ISound::SSoundPackSample aPack[] = {{m_SampleId, {}}, {-1, {}}};
+	m_Sound.SnapshotSoundPack(aPack);
+	ASSERT_TRUE(aPack[0].m_Sample.IsLoaded());
+	EXPECT_FALSE(aPack[1].m_Sample.IsLoaded());
+	const auto Load = [&](ISound::ESampleFormat Codec, const ISound::CDecodedSample &Previous) {
+		return m_Sound.PrepareSampleFile("sample.wv", IStorage::TYPE_SAVE, Codec, nullptr, &Previous);
+	};
+	const auto Cached = Load(Format, aPack[0].m_Sample);
+	const int Alias = m_Sound.RegisterSample(Cached);
+	ASSERT_GE(Alias, 0);
+	EXPECT_TRUE(CSoundVoiceTestAccess::SamePcm(m_Sound, m_SampleId, Alias));
+	m_Sound.UnloadSample(Alias);
+	EXPECT_FALSE(Load(ISound::ESampleFormat::OPUS, aPack[0].m_Sample).IsLoaded());
+	EXPECT_FALSE(Load(Format, CSoundVoiceTestAccess::SampleAtRate(m_Sound, m_SampleId, 44100)).IsLoaded());
+	vData.back() = 1;
+	ASSERT_TRUE(Store(vData));
+	EXPECT_FALSE(Load(Format, aPack[0].m_Sample).IsLoaded());
+	CSoundVoiceTestAccess::BindFileSample(m_Sound, nullptr, m_SampleId, ISound::ESampleFormat::NONE, {});
+}
+
+TEST_F(SoundVoiceHandle, DelayedSoundPackCannotReplaceAReissuedIdEvenWithTheSamePcm)
+{
+	const auto Same = CSoundVoiceTestAccess::Decoded(m_Sound, m_SampleId);
+	ISound::SSoundPackSample aPack[] = {{m_SampleId, Same}};
+	m_Sound.SnapshotSoundPack(aPack);
+	m_Sound.UnloadSample(m_SampleId);
+	ASSERT_EQ(m_Sound.RegisterSample(Same), m_SampleId);
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	EXPECT_FALSE(m_Sound.ReplaceSoundPack(aPack));
+	EXPECT_TRUE(m_Sound.IsPlaying(m_SampleId));
+	ExpectAudible();
 }

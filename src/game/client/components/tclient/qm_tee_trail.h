@@ -76,6 +76,24 @@ namespace qm_tee_trail
 		KEEP_HISTORY,
 	};
 
+	struct STrailPalette
+	{
+		enum class EMode
+		{
+			FIXED,
+			RAINBOW,
+			SPEED,
+			RANDOM,
+		};
+
+		EMode m_Mode = EMode::FIXED;
+		ColorRGBA m_Color = ColorRGBA(1, 1, 1, 1);
+		int m_ClientId = 0;
+		int m_Length = 5;
+		bool operator==(const STrailPalette &) const = default;
+		ColorRGBA Sample(const CTrailPart &Point) const;
+	};
+
 	// 每个玩家独立的等距环形队列；渲染头只是端帽，不占用距离采样点。
 	class CTrailState
 	{
@@ -87,14 +105,17 @@ namespace qm_tee_trail
 		double m_LastTime = -1.0;
 		double m_Carry = 0.0;
 		float m_LastSpeed = 0.0f;
+		STrailPalette m_Palette;
+		size_t m_Uncolored = 0;
 		void Push(const CTrailPart &Point);
+		void PrepareColors(const STrailPalette &Palette);
 
 	public:
 		void Reset();
 		// 时间以游戏 tick 为单位；切换控制权保留历史，预测位置跳变另起一段。
 		void Update(vec2 Position, double Time, float Speed, float Life, EUpdateMode Mode = EUpdateMode::NORMAL);
 		void Export(std::vector<CTrailPart> &vOut) const;
-		bool ExportVisible(std::vector<CTrailPart> &vOut, vec2 Min, vec2 Max) const;
+		bool ExportVisible(std::vector<CTrailPart> &vOut, vec2 Min, vec2 Max, const STrailPalette &Palette = {});
 	};
 
 	// 顶点沿周界排列；普通混合保存暗主体，加法混合只用于发光层。

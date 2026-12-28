@@ -88,7 +88,7 @@ void CDamageInd::OnRender()
 		const int TickSpeed = std::max(1, Client()->GameTickSpeed());
 		const bool Practice = GameClient()->m_FastPractice.Enabled();
 		const int GameTick = Client()->GameTick(g_Config.m_ClDummy);
-		for(const int ClientId : GameClient()->Scene().FreezeCandidates(Practice))
+		for(const int ClientId : GameClient()->Scene().FreezeCandidates(GameClient()->m_FastPractice.ParticipantIds()))
 		{
 			const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
 			const CCharacterCore *pPracticeCore = nullptr;

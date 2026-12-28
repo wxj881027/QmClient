@@ -4,6 +4,9 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <memory>
+#include <new>
+#include <vector>
 
 namespace
 {
@@ -157,6 +160,164 @@ TEST(QmNameplateLines, HiddenOrResizedPartsDoNotLeaveOldOffsetsOnTheNextUpdate)
 	Layout.Update(Measure);
 	EXPECT_EQ(Layout.Sizes()[Clan], vec2(85, 53));
 	EXPECT_FLOAT_EQ(Layout.Lines()[1].m_OffsetY, -33.0f);
+}
+
+TEST(QmNameplateParts, ToggleReusesTheOriginalSlotAndOnlyMeasuresSelectedParts)
+{
+	using EPart = ENameplatePart;
+	CQmNameplateParts<CPartLayout> Parts;
+	const auto &Layout = Parts.Layout();
+	CQmNameplateSelection Selection;
+	int Creates = 0;
+	const auto Prepare = [&] {
+		Parts.Select(Selection, [&](EPart) {
+			++Creates;
+			return std::make_unique<CPartLayout>();
+		});
+		int Measured = 0;
+		Parts.Update([&](const CPartLayout &Part) {
+			++Measured;
+			return Part.LayoutSize();
+		});
+		return Measured;
+	};
+
+	EXPECT_EQ(Prepare(), 0);
+	Selection.Set(EPart::NAME, true);
+	EXPECT_EQ(Prepare(), 1);
+	ASSERT_EQ(Parts.Active().size(), 1u);
+	auto *pName = Parts.Active().front();
+	pName->SetPrivacyHidden(true);
+	pName->SetSize(vec2(100.0f, 21.0f));
+	Selection.SetClientId(true, false);
+	EXPECT_EQ(Prepare(), 2);
+	EXPECT_EQ(Layout.Sizes()[static_cast<size_t>(ENameplateCoreRow::NAME)], vec2(190.0f, 33.0f));
+	Selection.SetClientId(true, true);
+	EXPECT_EQ(Prepare(), 2);
+	EXPECT_EQ(Layout.Sizes()[static_cast<size_t>(ENameplateCoreRow::NAME)], vec2(105.0f, 26.0f));
+	EXPECT_EQ(Layout.Sizes()[static_cast<size_t>(ENameplateCoreRow::CLAN)], vec2(85.0f, 33.0f));
+
+	Selection = {};
+	EXPECT_EQ(Prepare(), 0);
+	EXPECT_TRUE(Layout.Lines().empty());
+	for(const vec2 Size : Layout.Sizes())
+		EXPECT_EQ(Size, vec2(0.0f, 0.0f));
+	Selection.Set(EPart::NAME, true);
+	EXPECT_EQ(Prepare(), 1);
+	EXPECT_EQ(Prepare(), 1);
+	EXPECT_EQ(Creates, 3);
+	ASSERT_EQ(Parts.Active().size(), 1u);
+	EXPECT_EQ(Parts.Active().front(), pName);
+	EXPECT_FALSE(pName->Visible());
+}
+
+TEST(QmNameplateParts, TitleAndDeveloperBadgeKeepTheirOriginalReservation)
+{
+	using EPart = ENameplatePart;
+	CQmNameplateSelection Selection;
+	Selection.SetTitle(true, false, true, false, false);
+	EXPECT_TRUE(Selection.Contains(EPart::TITLE_SPACE));
+	EXPECT_FALSE(Selection.Contains(EPart::TITLE));
+	Selection.SetTitle(true, true, false, true, false);
+	EXPECT_TRUE(Selection.Contains(EPart::TITLE));
+	EXPECT_FALSE(Selection.Contains(EPart::TITLE_SPACE));
+	Selection.SetTitle(true, true, false, true, true);
+	EXPECT_TRUE(Selection.Contains(EPart::DEVELOPER_BADGE));
+	EXPECT_TRUE(Selection.Contains(EPart::TITLE_SPACE));
+	EXPECT_FALSE(Selection.Contains(EPart::TITLE));
+	Selection.SetTitle(false, false, true, false, false);
+	EXPECT_FALSE(Selection.Contains(EPart::DEVELOPER_BADGE));
+	EXPECT_FALSE(Selection.Contains(EPart::TITLE_SPACE));
+}
+
+TEST(QmNameplateParts, SelectionPreservesTransparentOrderAndSeparateClanLines)
+{
+	using EPart = ENameplatePart;
+	CQmNameplateParts<EPart> Parts;
+	const auto &Layout = Parts.Layout();
+	CQmNameplateSelection Selection;
+	Selection.Set(EPart::WATER_HOOK, true);
+	Selection.Set(EPart::WATER_HAMMER, true);
+	Selection.SetDirection(true);
+	Selection.Set(EPart::CLAN, true);
+	Selection.Set(EPart::SKIN, true);
+	Selection.Set(EPart::NAME, true);
+	Selection.Set(EPart::FRIEND_MARK, true);
+	Selection.SetClientId(true, true);
+	Parts.Select(Selection, [](EPart Id) { return std::make_unique<EPart>(Id); });
+	std::vector<EPart> vOrder;
+	Parts.Update([&](EPart Id) {
+		vOrder.push_back(Id);
+		return vec2(11.0f, 17.0f);
+	});
+	const std::vector<EPart> vExpected{EPart::FRIEND_MARK, EPart::NAME, EPart::CLAN, EPart::SKIN, EPart::SEPARATE_ID,
+		EPart::KEY_RIGHT, EPart::KEY_UP, EPart::KEY_LEFT, EPart::WATER_HAMMER, EPart::WATER_HOOK};
+	EXPECT_EQ(vOrder, vExpected);
+	ASSERT_EQ(Layout.Lines().size(), 9u);
+	EXPECT_EQ(Layout.Sizes()[static_cast<size_t>(ENameplateCoreRow::CLAN)], vec2(11.0f, 51.0f));
+	EXPECT_FLOAT_EQ(Layout.Lines()[3].m_OffsetY, -34.0f);
+}
+
+TEST(QmNameplateParts, FailedActivationKeepsPriorLayoutAndRetriesOnlyMissingSlots)
+{
+	using EPart = ENameplatePart;
+	CQmNameplateParts<EPart> Parts;
+	const auto &Layout = Parts.Layout();
+	CQmNameplateSelection Selection;
+	int Creates = 0;
+	const auto Create = [&](EPart Id) {
+		++Creates;
+		return std::make_unique<EPart>(Id);
+	};
+	Selection.Set(EPart::NAME, true);
+	Parts.Select(Selection, Create);
+	Selection.Set(EPart::NAME, false);
+	Selection.SetDirection(true);
+	EXPECT_THROW(Parts.Select(Selection, [&](EPart Id) {
+		if(Id == EPart::KEY_UP)
+			throw std::bad_alloc();
+		return Create(Id);
+	}), std::bad_alloc);
+	ASSERT_EQ(Parts.Active().size(), 1u);
+	EXPECT_EQ(*Parts.Active().front(), EPart::NAME);
+	ASSERT_EQ(Layout.Lines().size(), 1u);
+	EXPECT_EQ(Layout.Lines().front().m_Row, ENameplateCoreRow::NAME);
+	Parts.Select(Selection, Create);
+	EXPECT_EQ(Creates, 4);
+	EXPECT_EQ(Parts.Active().size(), 3u);
+	EXPECT_EQ(Layout.Lines().size(), 3u);
+}
+
+TEST(QmNameplateParts, AtlasChangeAndInterruptedUpdateAlsoCleanHiddenParts)
+{
+	using EPart = ENameplatePart;
+	CQmNameplateParts<EPart> Parts;
+	CQmNameplateSelection Selection;
+	const auto Create = [](EPart Id) { return std::make_unique<EPart>(Id); };
+	Selection.Set(EPart::NAME, true);
+	Selection.Set(EPart::SKIN, true);
+	Parts.Select(Selection, Create);
+	Selection.Set(EPart::SKIN, false);
+	Parts.Select(Selection, Create);
+	ASSERT_EQ(Parts.Active().size(), 1u);
+	int Names = 0, Skins = 0;
+	const auto Cleanup = [&](EPart Id) {
+		if(Id == EPart::NAME)
+			++Names;
+		if(Id == EPart::SKIN)
+			++Skins;
+	};
+	Parts.Cleanup(1, false, Cleanup);
+	Parts.Cleanup(1, false, Cleanup);
+	EXPECT_EQ(Names, 1);
+	EXPECT_EQ(Skins, 1);
+	EXPECT_THROW(Parts.Cleanup(2, false, [](EPart) { throw std::bad_alloc(); }), std::bad_alloc);
+	Parts.Cleanup(2, false, Cleanup);
+	EXPECT_EQ(Names, 2);
+	EXPECT_EQ(Skins, 2);
+	Parts.Cleanup(2, true, Cleanup);
+	EXPECT_EQ(Names, 3);
+	EXPECT_EQ(Skins, 3);
 }
 
 TEST(QmNameplateCoreLayout, DirectionBaselineDoesNotFollowHookHeightChanges)

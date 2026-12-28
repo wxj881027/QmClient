@@ -3714,27 +3714,8 @@ void CMenus::RenderStatistics(CUIRect MainView)
 	else
 		str_copy(aFavoriteFriendText, pDdnetStatsUnavailableText, sizeof(aFavoriteFriendText));
 
-	std::unordered_map<std::string, int> aOnlineFriendCounts;
-	for(int ServerIndex = 0; ServerIndex < ServerBrowser()->NumSortedServers(); ++ServerIndex)
-	{
-		const CServerInfo *pServerInfo = ServerBrowser()->SortedGet(ServerIndex);
-		if(pServerInfo == nullptr)
-			continue;
-
-		for(const CServerInfo::CClient &ClientInfo : pServerInfo->m_vClients)
-		{
-			if(ClientInfo.m_FriendState != IFriends::FRIEND_PLAYER)
-				continue;
-
-			std::string Key(ClientInfo.m_aName);
-			Key.push_back('\x1f');
-			Key.append(ClientInfo.m_aClan);
-			++aOnlineFriendCounts[Key];
-		}
-	}
-
 	const int TotalFriends = GameClient()->Friends()->NumFriends();
-	const int OnlineFriends = static_cast<int>(aOnlineFriendCounts.size());
+	const int OnlineFriends = m_BrowserOnlineFriends.Count(*ServerBrowser());
 
 	char aPointsText[32];
 	if(GameClient()->m_QmClient.QmDdnetPoints() >= 0)
@@ -7372,6 +7353,16 @@ void CMenus::OnShutdown()
 	// 预览缓存的 GPU 资源必须在此窗口期释放，不能等到组件析构。
 	if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
 		pServerBrowserImpl->m_MapDifficultySortKeyFunction = nullptr;
+	m_BrowserDifficultyHookInstalled = false;
+	m_BrowserServerRows = {};
+	m_BrowserServerSelection.Invalidate();
+	m_BrowserMapCategoryScan = {};
+	m_BrowserOnlineFriends = {};
+	m_BrowserFriendList = {};
+	m_BrowserFollowSearch = {};
+	m_FriendsCategoryNamesRevision = UINT64_MAX;
+	m_qBrowserRows.clear();
+	m_vBrowserPlayers.clear();
 	m_MapPreviewPanel.Shutdown();
 
 	// QmClient: 保存“最近缺失字形”集合，供下次启动后立即预热（详见 text.cpp）。

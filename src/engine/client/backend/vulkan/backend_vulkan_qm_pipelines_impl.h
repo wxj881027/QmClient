@@ -267,18 +267,14 @@ inline bool CCommandProcessorFragment_Vulkan::EnsureRender3DFallbackTexture()
 		return true;
 
 	static constexpr uint8_t s_aWhitePixel[4] = {255, 255, 255, 255};
-	SMemoryBlock<STAGING_BUFFER_IMAGE_CACHE_ID> StagingBuffer;
-	if(!GetStagingBufferImage(StagingBuffer, s_aWhitePixel, sizeof(s_aWhitePixel)))
+	SStagingSlice StagingBuffer;
+	if(!StageUpload(StagingBuffer, s_aWhitePixel, sizeof(s_aWhitePixel), true))
 		return false;
-	UploadAndFreeStagingImageMemBlock(StagingBuffer);
 
 	if(!CreateImage(1, 1, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_TILING_OPTIMAL, m_Render3DFallbackTexture.m_Img, m_Render3DFallbackTexture.m_ImgMem))
 		return false;
-	if(!ImageBarrier(m_Render3DFallbackTexture.m_Img, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL))
-		return false;
-	if(!CopyBufferToImage(StagingBuffer.m_Buffer, StagingBuffer.m_HeapData.m_OffsetToAlign, m_Render3DFallbackTexture.m_Img, 0, 0, 1, 1, 1))
-		return false;
-	if(!ImageBarrier(m_Render3DFallbackTexture.m_Img, 0, 1, 0, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+	const auto Copy = vulkan_memory::ImageRegion(StagingBuffer.m_Offset, 0, 0, 1, 1, 1);
+	if(!QueueImageUpload({m_Render3DFallbackTexture.m_Img, 1, 1, 1, 1}, true, StagingBuffer.m_Buffer, {&Copy, 1}))
 		return false;
 
 	m_Render3DFallbackTexture.m_ImgView = CreateTextureImageView(m_Render3DFallbackTexture.m_Img, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
@@ -336,20 +332,8 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_CreateMesh3D(const CCommandBuf
 		return true;
 
 	const VkDeviceSize BufferDataSize = (VkDeviceSize)pCommand->m_VertexCount * sizeof(GL_SVertex3D);
-	SMemoryBlock<STAGING_BUFFER_CACHE_ID> StagingBuffer;
-	if(!GetStagingBuffer(StagingBuffer, pVertices, BufferDataSize))
-		return false;
-	UploadAndFreeStagingMemBlock(StagingBuffer);
-
 	SMemoryBlock<VERTEX_BUFFER_CACHE_ID> Mem;
-	if(!GetVertexBuffer(Mem, BufferDataSize))
-		return false;
-
-	if(!MemoryBarrier(Mem.m_Buffer, Mem.m_HeapData.m_OffsetToAlign, BufferDataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, true))
-		return false;
-	if(!CopyBuffer(StagingBuffer.m_Buffer, Mem.m_Buffer, StagingBuffer.m_HeapData.m_OffsetToAlign, Mem.m_HeapData.m_OffsetToAlign, BufferDataSize))
-		return false;
-	if(!MemoryBarrier(Mem.m_Buffer, Mem.m_HeapData.m_OffsetToAlign, BufferDataSize, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT, false))
+	if(!UploadVertexBuffer(Mem, pVertices, BufferDataSize))
 		return false;
 
 	Mesh.m_Mem = Mem;

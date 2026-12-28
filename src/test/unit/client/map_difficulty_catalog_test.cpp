@@ -151,6 +151,42 @@ namespace
 	)sql";
 }
 
+TEST(MapDifficultyCatalog, BrowserResolvesCategoryOnlyForAmbiguousBundledMaps)
+{
+	constexpr char aSql[] = "CREATE TABLE map_difficulty(map_name,category,stars);"
+				"INSERT INTO map_difficulty VALUES('Only','Brutal',4);"
+				"INSERT INTO map_difficulty VALUES('Shared','Novice',1);"
+				"INSERT INTO map_difficulty VALUES('Shared','Brutal',4);";
+	CQmMapDifficultyCatalog Catalog;
+	ASSERT_TRUE(Catalog.LoadSqlText(aSql, sizeof(aSql) - 1));
+	CServerInfo Server{};
+	str_copy(Server.m_aGameType, "DDNet");
+	str_copy(Server.m_aName, "Novice");
+	const auto NoHint = [](const CServerInfo *) -> const char * {
+		ADD_FAILURE() << "Unexpected category lookup";
+		return nullptr;
+	};
+	str_copy(Server.m_aMap, "Only");
+	ASSERT_NE(Catalog.FindForBrowser(Server, NoHint), nullptr);
+	str_copy(Server.m_aMap, "Unknown");
+	EXPECT_EQ(Catalog.FindForBrowser(Server, NoHint), nullptr);
+	str_copy(Server.m_aMap, "shared");
+	const auto Resolve = [](const CServerInfo *pServer) -> const char * { return pServer->m_aName; };
+	const auto *pEntry = Catalog.FindForBrowser(Server, Resolve);
+	ASSERT_NE(pEntry, nullptr);
+	EXPECT_EQ(pEntry->m_Stars, 1);
+	str_copy(Server.m_aName, "Brutal");
+	pEntry = Catalog.FindForBrowser(Server, Resolve);
+	ASSERT_NE(pEntry, nullptr);
+	EXPECT_EQ(pEntry->m_Stars, 4);
+	str_copy(Server.m_aGameType, "Gores");
+	EXPECT_EQ(Catalog.FindForBrowser(Server, NoHint), nullptr);
+	EXPECT_FALSE(CQmMapDifficultyCatalog::NeedsServerRequest(Server, nullptr));
+	str_copy(Server.m_aGameType, "DDNet");
+	Server.m_aMap[0] = '\0';
+	EXPECT_FALSE(CQmMapDifficultyCatalog::NeedsServerRequest(Server, nullptr));
+}
+
 TEST(MapDifficultyCatalog, DdraceServersKeepTheirMapStarsAndCategoryHint)
 {
 	CQmMapDifficultyCatalog Catalog;

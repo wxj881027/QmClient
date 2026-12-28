@@ -137,6 +137,8 @@ namespace
 			SetDdStatsEnabled(EnableDdStats);
 		}
 
+		void AdvanceTicks(int64_t Ticks) { m_Now += Ticks; }
+
 		void AdvanceMs(int64_t Milliseconds)
 		{
 			m_Now += Milliseconds * time_freq() / 1000;
@@ -233,6 +235,96 @@ TEST(QmAxiomScoresComponent, SuccessfulLocalQueryPublishesBothModes)
 	EXPECT_EQ(Scores.GetLookup("wolf_test").m_Points, 10);
 	Scores.SetMode(EQmAxiomMode::AXRACE);
 	EXPECT_EQ(Scores.GetLookup("wolf_test").m_Points, 20);
+}
+
+TEST(QmAxiomQueryWindow, RechecksTheFirstExpiringModeAndItsFailureDeadline)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	ASSERT_NO_FATAL_FAILURE(CompleteSuccessfulQuery(Scores, Http, "local"));
+	Scores.EnsureQueried("local");
+	Scores.AdvanceTicks(30 * 60 * time_freq() - 1);
+	Scores.EnsureQueried("local");
+	ASSERT_EQ(Http.m_vRequests.size(), 3u);
+	Scores.AdvanceTicks(1);
+	Scores.EnsureQueried("local");
+	ASSERT_EQ(Http.m_vRequests.size(), 5u);
+	Http.Request(3).m_pRequest->Complete(InfoResponse("local", 11));
+	Http.Request(4).m_pRequest->Fail();
+	Scores.OnUpdate();
+	Scores.EnsureQueried("local");
+	Scores.AdvanceTicks(30 * time_freq() - 1);
+	Scores.EnsureQueried("local");
+	ASSERT_EQ(Http.m_vRequests.size(), 5u);
+	Scores.AdvanceTicks(1);
+	Scores.EnsureQueried("local");
+	ASSERT_EQ(Http.m_vRequests.size(), 6u);
+	EXPECT_EQ(Http.Request(5).m_Url, Http.Request(4).m_Url);
+}
+
+TEST(QmAxiomQueryWindow, ReconnectResetAndManualRefreshOverrideIdleBackoff)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.EnsureQueried("local");
+	ASSERT_EQ(Http.m_vRequests.size(), 1u);
+	for(size_t Index = 0; Index < 3; ++Index)
+	{
+		Http.Request(Index).m_pRequest->Fail();
+		Scores.OnUpdate();
+		Scores.EnsureQueried("local");
+		Scores.AdvanceMs(100);
+		Scores.EnsureQueried("local");
+		ASSERT_EQ(Http.m_vRequests.size(), Index + 1);
+		if(Index == 0)
+			Scores.OnReset();
+		else if(Index == 1)
+			Scores.OnStateChange(IClient::STATE_ONLINE, IClient::STATE_CONNECTING);
+		else
+			Scores.Refresh("local");
+		Scores.EnsureQueried("local");
+		ASSERT_EQ(Http.m_vRequests.size(), Index + 2);
+	}
+}
+
+TEST(QmAxiomQueryWindow, RechecksChangedNamesClockAndEnabledSources)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	ASSERT_NO_FATAL_FAILURE(CompleteSuccessfulQuery(Scores, Http, "local"));
+	char aName[] = "local";
+	Scores.EnsureQueried(aName);
+	str_copy(aName, "other");
+	ASSERT_NO_FATAL_FAILURE(CompleteSuccessfulQuery(Scores, Http, aName));
+	Scores.EnsureQueried(aName);
+	Scores.SetDdStatsEnabled(true);
+	Scores.EnsureQueried(aName);
+	ASSERT_EQ(Http.m_vRequests.size(), 7u);
+	EXPECT_EQ(Http.Request(6).m_Url, QmBuildDdStatsPlayerUrl(aName));
+	Http.Request(6).m_pRequest->Fail();
+	Scores.OnUpdate();
+	Scores.EnsureQueried(aName);
+	ASSERT_EQ(Http.m_vRequests.size(), 7u);
+	Scores.AdvanceTicks(-1);
+	Scores.EnsureQueried(aName);
+	ASSERT_EQ(Http.m_vRequests.size(), 9u);
+	EXPECT_EQ(Http.Request(7).m_Url, QmBuildAxiomSearchUrl(aName));
+}
+
+TEST(QmAxiomQueryWindow, EvictionReleasesTheBoundStatisticsRecord)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	ASSERT_NO_FATAL_FAILURE(CompleteSuccessfulQuery(Scores, Http, "idle_stats"));
+	Scores.EnsureQueried("idle_stats");
+	Scores.SetMode(EQmAxiomMode::GORES);
+	for(int Index = 0; Index < 128; ++Index)
+		Scores.EnsureScoreboardQueried(("new_player_" + std::to_string(Index)).c_str());
+	ASSERT_EQ(Scores.GetResult("idle_stats"), nullptr);
+	const size_t Before = Http.m_vRequests.size();
+	Scores.EnsureQueried("idle_stats");
+	ASSERT_EQ(Http.m_vRequests.size(), Before + 1);
+	EXPECT_EQ(Http.Request(Before).m_Url, QmBuildAxiomSearchUrl("idle_stats"));
 }
 
 TEST(QmAxiomScoresComponent, AnonymousScoreboardQueriesThreePlayersPerRollingSecond)

@@ -1,3 +1,4 @@
+#include <game/client/client_scene.h>
 #include <game/client/components/qmclient/qm_hook_coll_candidates.h>
 #include <game/client/components/qmclient/qm_hook_coll_geometry.h>
 #include <game/client/components/qmclient/qm_hook_coll_spatial_index.h>
@@ -30,7 +31,10 @@ namespace
 
 		const std::vector<int> &Allowed(int Own = 0)
 		{
-			return m_Candidates.Get(Own, [&] { m_Index.Reset(); }, [&](int Id) { return m_aEligible[Id]; });
+			return m_Candidates.Get(Own, CClientScene::CIds::All(), [&](uint64_t) {
+				m_Index.Reset();
+				return uint64_t{0};
+			}, [&](int Id) { return m_aEligible[Id]; });
 		}
 
 		bool Prepare(int Own = 0)

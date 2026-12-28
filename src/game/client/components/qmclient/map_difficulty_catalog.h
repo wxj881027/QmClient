@@ -71,8 +71,12 @@ public:
 	bool AxiomCacheDirty() const { return m_AxiomCacheDirty; }
 
 	const SEntry *Find(const char *pMapName, const char *pCategoryHint = nullptr) const;
-	// 服务器列表与星级筛选共用此入口，按社区和玩法选择对应来源。
 	const SEntry *FindForServer(const CServerInfo &Server, const char *pCategoryHint = nullptr) const;
+	// 仅同名地图在离线目录中有多条候选时，才需要从房间名与社区类型推断类别。
+	using TCategoryHint = const char *(*)(const CServerInfo *);
+	const SEntry *FindForBrowser(const CServerInfo &Server, TCategoryHint ResolveHint) const;
+	// 只排除本代目录中不可能发起的请求。预算、在途请求和剩余退避时间仍在原请求入口检查。
+	static bool NeedsServerRequest(const CServerInfo &Server, const SEntry *pEntry);
 	int Size() const { return (int)(m_vEntries.size() + m_DdnetEntries.size() + m_vRatings.size()); }
 	bool Empty() const { return Size() == 0; }
 	// 目录内容单调递增的修订号；后台补查、缓存载入和 SQL 重载成功时自增。
@@ -80,6 +84,7 @@ public:
 	uint64_t Revision() const { return m_Revision; }
 
 private:
+	const SEntry *Lookup(const char *pMapName, const CServerInfo *pServer, const char *pHint, TCategoryHint ResolveHint) const;
 	class CRatingsJob;
 	std::shared_ptr<IHttpRequest> m_pRatingsRequest;
 	std::shared_ptr<CRatingsJob> m_pRatingsJob;

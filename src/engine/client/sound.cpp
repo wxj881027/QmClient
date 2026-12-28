@@ -6,6 +6,7 @@
 #include "sound_buffer.h"
 
 #include <base/dbg.h>
+#include <base/hash_ctxt.h>
 #include <base/log.h>
 #include <base/math.h>
 #include <base/mem.h>
@@ -500,12 +501,6 @@ void CSound::Shutdown()
 	m_SoundEnabled = false;
 }
 
-CSample *CSound::AllocSample()
-{
-	const CLockScope LockScope(m_SoundLock);
-	return AllocSampleLocked();
-}
-
 CSample *CSound::AllocSampleLocked()
 {
 	if(m_FirstFreeSampleIndex == SAMPLE_INDEX_FULL)
@@ -518,6 +513,7 @@ CSample *CSound::AllocSampleLocked()
 		pSample->m_Index, pSample->m_NextFreeSampleIndex, pSample->TotalTime(), pSample->m_pData.get());
 	m_FirstFreeSampleIndex = pSample->m_NextFreeSampleIndex;
 	pSample->m_NextFreeSampleIndex = SAMPLE_INDEX_USED;
+	++m_aSampleGenerations[pSample->m_Index];
 	pSample->m_PausedAt = 0;
 	return pSample;
 }
@@ -536,51 +532,42 @@ bool CSound::AdoptPcm(CDecodedSample &Sample, short *pPcm)
 	}
 }
 
-bool CSound::RateConvert(CDecodedSample &Sample, const IJob *pJob) const
+bool CSound::FinishPcm(CDecodedSample &Sample, const IJob *pJob, const short *pBorrowed) const
 {
-	dbg_assert(Sample.IsLoaded(), "Sample not loaded");
+	// Opus 已经拥有解码缓冲，外部 PCM 仅在本次调用期间有效。两条路径都只生成最终需要的副本。
+	dbg_assert(Sample.IsLoaded() != (pBorrowed != nullptr), "Expected owned or borrowed PCM");
 	if(pJob && pJob->State() == IJob::STATE_ABORTED)
 		return false;
-	// 设备热切换由 SDL 负责重采样。一次后台转换只读取一次应用侧采样率，发布时再核对。
 	const int OutputRate = MixingRate();
-	if(Sample.m_Rate == OutputRate)
+	const bool Convert = Sample.m_Rate != OutputRate;
+	if(!Convert && !pBorrowed)
 		return true;
 
-	// allocate new data
-	const int NumFrames = QmSoundResampledFrames(Sample.m_NumFrames, Sample.m_Channels, Sample.m_Rate, OutputRate);
-	if(NumFrames <= 0)
-		return false;
-	short *pNewData = (short *)calloc((size_t)NumFrames * Sample.m_Channels, sizeof(short));
-	if(pNewData == nullptr)
-		return false;
-
-	const double LastFrame = Sample.m_NumFrames - 1;
-	for(int i = 0; i < NumFrames; i++)
-	{
-		if(pJob && (i & 16383) == 0 && pJob->State() == IJob::STATE_ABORTED)
+	const short *pSource = pBorrowed ? pBorrowed : Sample.m_pData.get();
+	const int Channels = Sample.m_Channels;
+	const int Frames = Convert ? QmSoundResampledFrames(Sample.m_NumFrames, Channels, Sample.m_Rate, OutputRate) : Sample.m_NumFrames;
+	auto pData = QmCreateSoundBuffer<short>(Frames, Channels, [&](short *pOutput, int Count) {
+		if(!Convert)
 		{
-			free(pNewData);
-			return false;
+			std::memcpy(pOutput, pSource, static_cast<size_t>(Count) * sizeof(short));
+			return true;
 		}
-		// 保留原有采样取整。长音频的结果可能越过 int 上限，先限制再转换。
-		const double Fraction = i / static_cast<double>(NumFrames);
-		const double SourceFrame = Fraction * Sample.m_NumFrames;
-		const int SourceIndex = static_cast<int>(std::min(SourceFrame, LastFrame));
-
-		// set new data
-		if(Sample.m_Channels == 1)
-			pNewData[i] = Sample.m_pData[SourceIndex];
-		else if(Sample.m_Channels == 2)
+		for(int i = 0; i < Frames; ++i)
 		{
-			pNewData[i * 2] = Sample.m_pData[SourceIndex * 2];
-			pNewData[i * 2 + 1] = Sample.m_pData[SourceIndex * 2 + 1];
+			if(pJob && (i & 16383) == 0 && pJob->State() == IJob::STATE_ABORTED)
+				return false;
+			const int Source = QmSoundSourceFrame(i, Sample.m_NumFrames, Frames);
+			pOutput[i * Channels] = pSource[Source * Channels];
+			if(Channels == 2)
+				pOutput[i * 2 + 1] = pSource[Source * 2 + 1];
 		}
-	}
-
-	if(!AdoptPcm(Sample, pNewData))
+		return true;
+	});
+	if(!pData || !AdoptPcm(Sample, pData.release()))
 		return false;
-	Sample.m_LoopStart = QmSoundResampledLoopStart(Sample.m_LoopStart, Sample.m_Rate, OutputRate, NumFrames);
-	Sample.m_NumFrames = NumFrames;
+	if(Convert)
+		Sample.m_LoopStart = QmSoundResampledLoopStart(Sample.m_LoopStart, Sample.m_Rate, OutputRate, Frames);
+	Sample.m_NumFrames = Frames;
 	Sample.m_Rate = OutputRate;
 	return true;
 }
@@ -711,7 +698,9 @@ public:
 	static int ReadData(void *pId, void *pBuffer, int Size)
 	{
 		CWavpackReader *pReader = static_cast<CWavpackReader *>(pId);
-		int ChunkSize = std::min(Size, pReader->m_Size - pReader->m_Position);
+		if(Size <= 0 || pReader->m_Position >= pReader->m_Size)
+			return 0;
+		const int ChunkSize = std::min(Size, pReader->m_Size - pReader->m_Position);
 		mem_copy(pBuffer, pReader->m_pBuffer + pReader->m_Position, ChunkSize);
 		pReader->m_Position += ChunkSize;
 		return ChunkSize;
@@ -754,15 +743,18 @@ public:
 
 	static int PushBackByte(void *pId, int Char)
 	{
-		static_cast<CWavpackReader *>(pId)->m_Position -= 1;
+		auto *pReader = static_cast<CWavpackReader *>(pId);
+		if(pReader->m_Position == 0)
+			return -1;
+		--pReader->m_Position;
 		return 0;
 	}
 };
 
-bool CSound::DecodeWV(CSample &Sample, const void *pData, unsigned DataSize, const char *pContextName) const
+bool CSound::DecodeWV(CDecodedSample &Sample, const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const
 {
-	// no need to load sound when we are running with no sound
-	if(!m_SoundEnabled)
+	const auto Cancelled = [pJob] { return pJob && pJob->State() == IJob::STATE_ABORTED; };
+	if(!m_SoundEnabled || Cancelled())
 		return false;
 	// Wavpack 的内存 reader 使用有符号偏移，不能把超大文件截成负长度。
 	if(pData == nullptr || DataSize == 0 || DataSize > static_cast<unsigned>(std::numeric_limits<int>::max()))
@@ -810,31 +802,27 @@ bool CSound::DecodeWV(CSample &Sample, const void *pData, unsigned DataSize, con
 			return false;
 		}
 
-		const auto RequestedFrames = static_cast<uint32_t>(NumSamples);
-		auto pBuffer = QmCreateSoundBuffer<int32_t>(NumSamples, NumChannels, [&](int32_t *pDecoded, int) {
-			return WavpackUnpackSamples(pContext, pDecoded, RequestedFrames) == RequestedFrames;
-		});
-		if(!pBuffer)
+		const int OutputRate = MixingRate();
+		int Frames = 0;
+		auto pSampleData = QmDecodeWavpackPcm(static_cast<int>(NumSamples), NumChannels, static_cast<int>(SampleRate), OutputRate,
+			[pContext](int32_t *pDecoded, int Length) {
+				const auto Requested = static_cast<uint32_t>(Length);
+				return WavpackUnpackSamples(pContext, pDecoded, Requested) == Requested;
+			},
+			Cancelled, Frames);
+		if(!pSampleData)
 		{
-			log_error("sound/wv", "Failed to allocate or decode sample data. NumSamples=%" PRId64 " NumChannels=%d Filename='%s'", NumSamples, NumChannels, pContextName);
+			if(!Cancelled())
+				log_error("sound/wv", "Failed to allocate or decode sample data. NumSamples=%" PRId64 " NumChannels=%d Filename='%s'", NumSamples, NumChannels, pContextName);
 			return false;
 		}
 
-		auto pSampleData = QmCreateSoundBuffer<short>(NumSamples, NumChannels, [&](short *pDecoded, int Count) {
-			for(int i = 0; i < Count; ++i)
-				pDecoded[i] = static_cast<short>(pBuffer.get()[i]);
-			return true;
-		});
-		if(!pSampleData)
-			return false;
-
 		if(!AdoptPcm(Sample, pSampleData.release()))
 			return false;
-		Sample.m_NumFrames = NumSamples;
-		Sample.m_Rate = SampleRate;
+		Sample.m_NumFrames = Frames;
+		Sample.m_Rate = OutputRate;
 		Sample.m_Channels = NumChannels;
 		Sample.m_LoopStart = 0;
-		Sample.m_PausedAt = 0;
 	}
 	else
 	{
@@ -848,9 +836,72 @@ bool CSound::DecodeWV(CSample &Sample, const void *pData, unsigned DataSize, con
 ISound::CDecodedSample CSound::PrepareOpusSample(const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const
 {
 	CDecodedSample Sample;
-	if(!pData || !DataSize || !DecodeOpus(Sample, pData, DataSize, pContextName, pJob) || !RateConvert(Sample, pJob))
+	if(!pData || !DataSize || !DecodeOpus(Sample, pData, DataSize, pContextName, pJob) || !FinishPcm(Sample, pJob))
 		return {};
 	return Sample;
+}
+
+ISound::CDecodedSample CSound::PrepareSampleFile(const char *pFilename, int StorageType, ESampleFormat Format, const IJob *pJob, const CDecodedSample *pPrevious) const
+{
+	if(!m_SoundEnabled || Format == ESampleFormat::NONE || (pJob && pJob->State() == IJob::STATE_ABORTED))
+		return {};
+
+	const bool Opus = Format == ESampleFormat::OPUS;
+	const char *pSystem = Opus ? "sound/opus" : "sound/wv";
+	void *pData;
+	unsigned DataSize;
+	if(!m_pStorage->ReadFile(pFilename, StorageType, &pData, &DataSize))
+	{
+		log_error(pSystem, "Failed to open file. Filename='%s'", pFilename);
+		return {};
+	}
+	std::unique_ptr<void, decltype(&free)> pFile(pData, &free);
+	if(!pData || !DataSize || (pJob && pJob->State() == IJob::STATE_ABORTED))
+		return {};
+
+	CDecodedSample Sample;
+	if(pJob || pPrevious)
+	{
+		// 只对声音包保留来源。摘要与解码使用同一份文件内容，覆盖文件和切换回退路径都不会命中过期 PCM。
+		SHA256_CTX Context;
+		sha256_init(&Context);
+		for(unsigned Offset = 0; Offset < DataSize;)
+		{
+			const unsigned Length = std::min(DataSize - Offset, 256u * 1024u);
+			sha256_update(&Context, static_cast<const unsigned char *>(pData) + Offset, Length);
+			Offset += Length;
+			if(pJob && pJob->State() == IJob::STATE_ABORTED)
+				return {};
+		}
+		Sample.m_FileFormat = Format;
+		Sample.m_FileDigest = sha256_finish(&Context);
+		if(pPrevious && pPrevious->IsLoaded() && pPrevious->m_Rate == MixingRate() &&
+			pPrevious->m_FileFormat == Format && pPrevious->m_FileDigest == Sample.m_FileDigest)
+			return *pPrevious;
+	}
+	const bool Decoded = Opus ? DecodeOpus(Sample, pData, DataSize, pFilename, pJob) : DecodeWV(Sample, pData, DataSize, pFilename, pJob);
+	pFile.reset();
+	if(!Decoded || (Opus && !FinishPcm(Sample, pJob)))
+		return {};
+	if(s_DebugSoundLoads.load(std::memory_order_relaxed))
+		log_trace(pSystem, "Decoded '%s'", pFilename);
+	return Sample;
+}
+
+void CSound::SnapshotSoundPack(std::span<SSoundPackSample> Samples)
+{
+	// 一个短锁取得当前包的只读引用，随后文件读取、摘要计算和解码均与混音回调并行。
+	const CLockScope LockScope(m_SoundLock);
+	for(auto &Entry : Samples)
+	{
+		const int Id = Entry.m_Id;
+		Entry.m_SlotGeneration = 0;
+		if(Id < 0 || Id >= NUM_SAMPLES || !m_aSamples[Id].IsLoaded())
+			continue;
+		Entry.m_SlotGeneration = m_aSampleGenerations[Id];
+		if(!Entry.m_Sample.IsLoaded() && m_aSamples[Id].m_FileFormat != ESampleFormat::NONE)
+			Entry.m_Sample = m_aSamples[Id];
+	}
 }
 
 int CSound::RegisterSample(const CDecodedSample &Sample)
@@ -867,168 +918,86 @@ int CSound::RegisterSample(const CDecodedSample &Sample)
 	return pSlot->m_Index;
 }
 
+bool CSound::ReplaceSoundPack(std::span<SSoundPackSample> Samples)
+{
+	if(Samples.empty() || Samples.size() > NUM_SAMPLES)
+		return false;
+
+	// 验证和提交共用一次锁。只读遍历空闲链，保证缺失的旧样本也有足够槽位。
+	std::bitset<NUM_SAMPLES> Seen;
+	const CLockScope LockScope(m_SoundLock);
+	const int OutputRate = MixingRate();
+	int Free = m_FirstFreeSampleIndex;
+	for(const auto &Entry : Samples)
+	{
+		if(!Entry.m_Sample.IsLoaded() || Entry.m_Sample.m_Rate != OutputRate)
+			return false;
+		const int Id = Entry.m_Id;
+		if(Id == -1)
+		{
+			if(Free == SAMPLE_INDEX_FULL)
+				return false;
+			Free = m_aSamples[Free].m_NextFreeSampleIndex;
+			continue;
+		}
+		// 同一编号在后台读取期间可能已交给其他使用方，即使重新登记同一份 PCM 也不能覆盖。
+		if(Id < 0 || Id >= NUM_SAMPLES || Seen[Id] || m_aSampleGenerations[Id] != Entry.m_SlotGeneration ||
+			m_aSamples[Id].m_NextFreeSampleIndex != SAMPLE_INDEX_USED || !m_aSamples[Id].IsLoaded())
+			return false;
+		Seen[Id] = true;
+	}
+
+	// 先撤销旧播放句柄，再交换只读 PCM。锁内不分配、不销毁缓冲，也不让回调看到半套声音。
+	StopAllLocked();
+	for(auto &Entry : Samples)
+	{
+		CSample *pSlot = Entry.m_Id == -1 ? AllocSampleLocked() : &m_aSamples[Entry.m_Id];
+		if(Entry.m_Id != -1)
+			++m_aSampleGenerations[Entry.m_Id];
+		Entry.m_Id = pSlot->m_Index;
+		std::swap(static_cast<CDecodedSample &>(*pSlot), Entry.m_Sample);
+		pSlot->m_PausedAt = 0;
+	}
+	return true;
+}
+
 int CSound::LoadOpus(const char *pFilename, int StorageType)
 {
-	// no need to load sound when we are running with no sound
-	if(!m_SoundEnabled)
-		return -1;
-
-	CSample *pSample = AllocSample();
-	if(!pSample)
-	{
-		log_error("sound/opus", "Failed to allocate sample ID. Filename='%s'", pFilename);
-		return -1;
-	}
-
-	void *pData;
-	unsigned DataSize;
-	if(!m_pStorage->ReadFile(pFilename, StorageType, &pData, &DataSize))
-	{
-		UnloadSample(pSample->m_Index);
-		log_error("sound/opus", "Failed to open file. Filename='%s'", pFilename);
-		return -1;
-	}
-
-	const bool DecodeSuccess = DecodeOpus(*pSample, pData, DataSize, pFilename);
-	free(pData);
-	if(!DecodeSuccess)
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-
-	if(s_DebugSoundLoads.load(std::memory_order_relaxed))
-		log_trace("sound/opus", "Loaded '%s' (index %d)", pFilename, pSample->m_Index);
-
-	if(!RateConvert(*pSample))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-	return pSample->m_Index;
+	return RegisterSample(PrepareSampleFile(pFilename, StorageType, ESampleFormat::OPUS, nullptr));
 }
 
 int CSound::LoadWV(const char *pFilename, int StorageType)
 {
-	// no need to load sound when we are running with no sound
-	if(!m_SoundEnabled)
-		return -1;
-
-	CSample *pSample = AllocSample();
-	if(!pSample)
-	{
-		log_error("sound/wv", "Failed to allocate sample ID. Filename='%s'", pFilename);
-		return -1;
-	}
-
-	void *pData;
-	unsigned DataSize;
-	if(!m_pStorage->ReadFile(pFilename, StorageType, &pData, &DataSize))
-	{
-		UnloadSample(pSample->m_Index);
-		log_error("sound/wv", "Failed to open file. Filename='%s'", pFilename);
-		return -1;
-	}
-
-	const bool DecodeSuccess = DecodeWV(*pSample, pData, DataSize, pFilename);
-	free(pData);
-	if(!DecodeSuccess)
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-
-	if(s_DebugSoundLoads.load(std::memory_order_relaxed))
-		log_trace("sound/wv", "Loaded '%s' (index %d)", pFilename, pSample->m_Index);
-
-	if(!RateConvert(*pSample))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-	return pSample->m_Index;
+	return RegisterSample(PrepareSampleFile(pFilename, StorageType, ESampleFormat::WAVPACK, nullptr));
 }
 
 int CSound::LoadOpusFromMem(const void *pData, unsigned DataSize, bool ForceLoad, const char *pContextName)
 {
-	// no need to load sound when we are running with no sound
 	if(!m_SoundEnabled && !ForceLoad)
 		return -1;
-
-	CSample *pSample = AllocSample();
-	if(!pSample)
-		return -1;
-
-	if(!DecodeOpus(*pSample, pData, DataSize, pContextName))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-
-	if(!RateConvert(*pSample))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-	return pSample->m_Index;
+	return RegisterSample(PrepareOpusSample(pData, DataSize, pContextName, nullptr));
 }
 
 int CSound::LoadWVFromMem(const void *pData, unsigned DataSize, bool ForceLoad, const char *pContextName)
 {
-	// no need to load sound when we are running with no sound
 	if(!m_SoundEnabled && !ForceLoad)
 		return -1;
-
-	CSample *pSample = AllocSample();
-	if(!pSample)
-		return -1;
-
-	if(!DecodeWV(*pSample, pData, DataSize, pContextName))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-
-	if(!RateConvert(*pSample))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-	return pSample->m_Index;
+	CDecodedSample Sample;
+	return DecodeWV(Sample, pData, DataSize, pContextName, nullptr) ? RegisterSample(Sample) : -1;
 }
 
 int CSound::LoadRawPcmFromMem(const short *pSamples, int64_t NumFrames, int SampleRate, int Channels, bool ForceLoad, const char *pContextName)
 {
 	(void)pContextName;
-	if((!m_SoundEnabled && !ForceLoad) || pSamples == nullptr || NumFrames <= 0 || SampleRate <= 0 || (Channels != 1 && Channels != 2))
+	size_t SampleCount = 0;
+	if((!m_SoundEnabled && !ForceLoad) || !pSamples || SampleRate <= 0 || !QmSoundSampleCount(NumFrames, Channels, SampleCount))
 		return -1;
 
-	CSample *pSample = AllocSample();
-	if(!pSample)
-		return -1;
-
-	auto pSampleData = QmCreateSoundBuffer<short>(NumFrames, Channels, [&](short *pDecoded, int Count) {
-		std::memcpy(pDecoded, pSamples, static_cast<size_t>(Count) * sizeof(short));
-		return true;
-	});
-	if(!pSampleData || !AdoptPcm(*pSample, pSampleData.release()))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-
-	pSample->m_NumFrames = NumFrames;
-	pSample->m_Rate = SampleRate;
-	pSample->m_Channels = Channels;
-	pSample->m_LoopStart = 0;
-	pSample->m_PausedAt = 0;
-
-	if(!RateConvert(*pSample))
-	{
-		UnloadSample(pSample->m_Index);
-		return -1;
-	}
-	return pSample->m_Index;
+	CDecodedSample Sample;
+	Sample.m_NumFrames = static_cast<int>(NumFrames);
+	Sample.m_Rate = SampleRate;
+	Sample.m_Channels = Channels;
+	return FinishPcm(Sample, nullptr, pSamples) ? RegisterSample(Sample) : -1;
 }
 
 void CSound::UnloadSample(int SampleId)
@@ -1410,8 +1379,12 @@ void CSound::Stop(int SampleId)
 
 void CSound::StopAll()
 {
-	// TODO: a nice fade out
 	const CLockScope LockScope(m_SoundLock);
+	StopAllLocked();
+}
+
+void CSound::StopAllLocked()
+{
 	for(auto &Voice : m_aVoices)
 	{
 		if(Voice.m_pSample)

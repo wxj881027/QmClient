@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN7_PART_LOAD_JOB_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN7_PART_LOAD_JOB_H
 
+#include "skin_pixel_prepare.h"
+
 #include <base/color.h>
 #include <base/log.h>
 #include <base/system.h>
@@ -15,7 +17,6 @@
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <cstdlib>
 #include <deque>
 #include <memory>
 #include <span>
@@ -92,45 +93,21 @@ protected:
 		Result.m_Flags = m_Flags;
 		try
 		{
-			struct SFileData
+			if(!QmSkinPixels::LoadFile(*m_pStorage, m_Path.c_str(), m_StorageType, Result.m_OriginalImage, this))
 			{
-				void *m_pData = nullptr;
-				~SFileData() { free(m_pData); }
-			} FileData;
-			unsigned FileSize = 0;
-			if(!m_pStorage->ReadFile(m_Path.c_str(), m_StorageType, &FileData.m_pData, &FileSize))
-				log_error("skins7", "Failed to read skin part file '%s'", m_Path.c_str());
-			else if(State() == STATE_ABORTED)
-				return;
-			else if(!CImageLoader::LoadPng(FileData.m_pData, FileSize, m_Path.c_str(), Result.m_OriginalImage))
-				log_error("skins7", "Failed to decode skin part PNG '%s'", m_Path.c_str());
-			else
-			{
-				free(FileData.m_pData);
-				FileData.m_pData = nullptr;
-				if(State() == STATE_ABORTED)
-					return;
-				if(Result.m_OriginalImage.m_Format != CImageInfo::FORMAT_RGBA)
-					log_error("skins7", "Skin part '%s' must be RGBA format", m_Path.c_str());
-				else
-				{
-					Result.m_GrayscaleImage = Result.m_OriginalImage.DeepCopy();
-					if(Result.m_GrayscaleImage.m_pData == nullptr)
-						log_error("skins7", "Failed to copy skin part '%s'", m_Path.c_str());
-					else
-					{
-						ConvertToGrayscale(Result.m_GrayscaleImage);
-						if(State() == STATE_ABORTED)
-							return;
-						// 灰度转换包含浮点舍入，RGB 三通道相等并不保证转换后的每个字节都相同。
-						Result.m_SharedTexture = Result.m_OriginalImage.DataEquals(Result.m_GrayscaleImage);
-						m_pfnPrepareVisuals(Result);
-						if(Result.m_SharedTexture)
-							Result.m_GrayscaleImage.Free();
-						Result.m_Success = true;
-					}
-				}
+				if(State() != STATE_ABORTED)
+					log_error("skins7", "Failed to load skin part PNG '%s'", m_Path.c_str());
 			}
+			else if(Result.m_OriginalImage.m_Format != CImageInfo::FORMAT_RGBA)
+				log_error("skins7", "Skin part '%s' must be RGBA format", m_Path.c_str());
+			else if(QmSkinPixels::PreparePart(Result.m_OriginalImage, Result.m_GrayscaleImage, Result.m_BloodColor, this))
+			{
+				Result.m_SharedTexture = Result.m_GrayscaleImage.m_pData == nullptr;
+				m_pfnPrepareVisuals(Result);
+				Result.m_Success = true;
+			}
+			else if(State() != STATE_ABORTED)
+				log_error("skins7", "Failed to prepare skin part pixels '%s'", m_Path.c_str());
 		}
 		catch(...)
 		{

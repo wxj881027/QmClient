@@ -1306,7 +1306,7 @@ void CSpectator::SpectateClosest()
 
 	QmSpectatorSelection::CClosest Closest(CurPosition);
 	const auto &Scene = GameClient()->Scene();
-	const auto &Characters = Scene.HasRelations() ? Scene.Characters() : Scene.PositionCandidates(true);
+	const auto &Characters = Scene.HasRelations() ? Scene.Characters() : CClientScene::CIds::All();
 	for(const int ClientId : Characters)
 	{
 		if(ClientId == SpectatorId || !Snap.m_aCharacters[ClientId].m_Active || !Snap.m_apPlayerInfos[ClientId] || Snap.m_apPlayerInfos[ClientId]->m_Team == TEAM_SPECTATORS)

@@ -48,7 +48,7 @@ namespace
 			Update.m_DataSize = 2;
 			Update.m_pUploadData = pBytes;
 			Update.m_DeletePointer = false;
-			Update.m_pOffset = nullptr;
+			Update.m_Offset = 0;
 			Append(Buffer, Update);
 			throw std::bad_alloc();
 		});

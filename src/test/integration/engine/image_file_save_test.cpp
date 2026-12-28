@@ -1,3 +1,5 @@
+#include <base/io.h>
+
 #include <engine/gfx/image_loader.h>
 #include <engine/storage.h>
 
@@ -7,6 +9,7 @@
 #include <array>
 #include <cstdlib>
 #include <memory>
+#include <vector>
 
 namespace
 {
@@ -128,3 +131,68 @@ INSTANTIATE_TEST_SUITE_P(Png, ImageFileSave, ::testing::Values(false));
 #if defined(CONF_WEBP)
 INSTANTIATE_TEST_SUITE_P(Webp, ImageFileSave, ::testing::Values(true));
 #endif
+
+TEST(ImageFileRead, TruncatedFileReleasesResourcesAndReplacementDecodesAllRows)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CImageInfo Source;
+	Source.m_Width = 257;
+	Source.m_Height = 513;
+	Source.m_Format = CImageInfo::FORMAT_RGBA;
+	std::vector<uint8_t> vPixels(Source.DataSize());
+	uint32_t Value = 1;
+	for(auto &Byte : vPixels)
+	{
+		Value = Value * 1664525u + 1013904223u;
+		Byte = static_cast<uint8_t>(Value >> 24);
+	}
+	Source.m_pData = vPixels.data();
+	CByteBufferWriter Png;
+	ASSERT_TRUE(CImageLoader::SavePng(Png, Source));
+	const auto Load = [&](CImageInfo &Output, int &Incompatible) {
+		return CImageLoader::LoadPng(pStorage->OpenFile("image.png", IOFLAG_READ, IStorage::TYPE_SAVE), "image.png", Output, Incompatible);
+	};
+
+	IOHANDLE File = pStorage->OpenFile("image.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	const unsigned PartialSize = static_cast<unsigned>(Png.Size() / 2);
+	EXPECT_EQ(io_write(File, Png.Data(), PartialSize), PartialSize);
+	ASSERT_EQ(io_close(File), 0);
+	CImageInfo Result;
+	int Incompatible = -1;
+	EXPECT_FALSE(Load(Result, Incompatible));
+	EXPECT_EQ(Result.m_pData, nullptr);
+	EXPECT_EQ(Incompatible, -1);
+	ASSERT_TRUE(pStorage->RemoveFile("image.png", IStorage::TYPE_SAVE));
+
+	File = pStorage->OpenFile("image.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	EXPECT_EQ(io_write(File, Png.Data(), static_cast<unsigned>(Png.Size())), Png.Size());
+	ASSERT_EQ(io_close(File), 0);
+	ASSERT_TRUE(Load(Result, Incompatible));
+	EXPECT_EQ(Incompatible, 0);
+	EXPECT_TRUE(Result.DataEquals(Source));
+	Result.Free();
+	EXPECT_TRUE(pStorage->RemoveFile("image.png", IStorage::TYPE_SAVE));
+}
+
+TEST(ImageFileRead, GrayscaleRemainsRestrictedToMemoryReaders)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	uint8_t Pixel = 127;
+	CImageInfo Source;
+	Source.m_Width = Source.m_Height = 1;
+	Source.m_Format = CImageInfo::FORMAT_R;
+	Source.m_pData = &Pixel;
+	ASSERT_TRUE(CImageLoader::SavePng(pStorage->OpenFile("gray.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "gray.png", Source));
+	CImageInfo Result;
+	int Incompatible = -1;
+	EXPECT_FALSE(CImageLoader::LoadPng(pStorage->OpenFile("gray.png", IOFLAG_READ, IStorage::TYPE_SAVE), "gray.png", Result, Incompatible));
+	EXPECT_EQ(Result.m_pData, nullptr);
+	EXPECT_EQ(Incompatible, 0);
+	EXPECT_TRUE(pStorage->RemoveFile("gray.png", IStorage::TYPE_SAVE));
+}

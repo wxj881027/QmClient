@@ -19,7 +19,7 @@ ERunCommandReturnTypes RunGraphicsCommandBuffer(CCommandProcessorFragment_GLBase
 	} CompleteReadbacks{Buffer};
 	try
 	{
-		Backend.StartCommands(Buffer.m_CommandCount, Buffer.m_RenderCallCount);
+		Backend.StartCommands(Buffer);
 		ERunCommandReturnTypes Result = RUN_COMMAND_COMMAND_HANDLED;
 		for(const CCommandBuffer::SCommand *pCommand = Buffer.Head(); pCommand; pCommand = pCommand->m_pNext)
 		{

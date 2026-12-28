@@ -17,27 +17,31 @@ TEST(QmHookCollCandidates, ReusesTargetsForEverySimulatedSegmentAndPreservesOrde
 	CQmHookCollCandidates Cache;
 	int Checks = 0;
 	int Preparations = 0;
-	const auto Prepare = [&] { ++Preparations; };
+	const int aIds[] = {1, 3, 7, 8};
+	const auto Prepare = [&](uint64_t) {
+		++Preparations;
+		return uint64_t{0};
+	};
 	const auto Eligible = [&](int Id) {
 		++Checks;
 		return Id == 1 || Id == 3 || Id == 7;
 	};
 	const std::vector<int> Expected = {1, 7};
-	EXPECT_EQ(Cache.Get(3, Prepare, Eligible), Expected);
+	EXPECT_EQ(Cache.Get(3, aIds, Prepare, Eligible), Expected);
 	const int FirstChecks = Checks;
 	for(int Tick = 0; Tick < 250; ++Tick)
-		EXPECT_EQ(Cache.Get(3, Prepare, Eligible), Expected);
+		EXPECT_EQ(Cache.Get(3, aIds, Prepare, Eligible), Expected);
 	EXPECT_EQ(Checks, FirstChecks);
-	EXPECT_EQ(Cache.Get(1, Prepare, Eligible), (std::vector<int>{3, 7}));
+	EXPECT_EQ(Cache.Get(1, aIds, Prepare, Eligible), (std::vector<int>{3, 7}));
 	EXPECT_GT(Checks, FirstChecks);
 	EXPECT_EQ(Preparations, 1);
 	Cache.Reset();
 	Cache.Reset();
 	EXPECT_EQ(Preparations, 1);
-	EXPECT_EQ(Cache.Get(3, Prepare, [](int Id) { return Id == 8; }), (std::vector<int>{8}));
+	EXPECT_EQ(Cache.Get(3, aIds, Prepare, [](int Id) { return Id == 8; }), (std::vector<int>{8}));
 	EXPECT_EQ(Preparations, 2);
 	Cache.Reset();
-	EXPECT_TRUE(Cache.Get(3, Prepare, [](int) { return false; }).empty());
+	EXPECT_TRUE(Cache.Get(3, aIds, Prepare, [](int) { return false; }).empty());
 	EXPECT_EQ(Preparations, 3);
 }
 

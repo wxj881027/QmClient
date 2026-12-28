@@ -5,6 +5,30 @@
 #include <cstddef>
 #include <limits>
 
+TEST(MetalTypes, ColoredAndPlainInstancesFitTheSameShaderArray)
+{
+	constexpr size_t Capacity = sizeof(SMetalSpriteMultipleUniforms::m_aRenderInfo);
+	EXPECT_EQ(MetalSpriteBatchLimit(false) * sizeof(SMetalFloat4), Capacity);
+	EXPECT_EQ(MetalSpriteBatchLimit(true) * 2 * sizeof(SMetalFloat4), Capacity);
+}
+
+TEST(MetalTypes, StreamLayoutReservesOneContiguousDrawWithOptionalFragmentData)
+{
+	SMetalStreamLayout Layout{};
+	ASSERT_TRUE(MetalStreamLayout(80, 0, Layout));
+	EXPECT_EQ(Layout.m_Uniform, 256u);
+	EXPECT_EQ(Layout.m_Bytes, 256 + sizeof(SMetalUniforms));
+	ASSERT_TRUE(MetalStreamLayout(512, 33, Layout));
+	EXPECT_EQ(Layout.m_Uniform, 512u);
+	EXPECT_EQ(Layout.m_Params, 768u);
+	EXPECT_EQ(Layout.m_Bytes, 801u);
+	ASSERT_TRUE(MetalStreamLayout(4194305, 64, Layout));
+	EXPECT_EQ(Layout.m_Bytes, 4194304u + 512 + 64);
+	EXPECT_FALSE(MetalStreamLayout(std::numeric_limits<size_t>::max(), 1, Layout));
+	EXPECT_FALSE(MetalStreamLayout(4, std::numeric_limits<size_t>::max(), Layout));
+	EXPECT_FALSE(MetalStreamLayout(std::numeric_limits<size_t>::max() - 255, 16, Layout));
+}
+
 TEST(MetalTypes, UniformsMatchTheMSLBufferLayout)
 {
 	EXPECT_EQ(alignof(SMetalUniforms), 16U);
@@ -165,14 +189,4 @@ TEST(MetalTypes, GaussianBlurUniformsUseFourAlignedFloat4s)
 	EXPECT_EQ(alignof(SMetalGaussianBlurUniforms), 16U);
 	EXPECT_EQ(offsetof(SMetalGaussianBlurUniforms, m_TexelOffsetRadius), 0U);
 	EXPECT_EQ(offsetof(SMetalGaussianBlurUniforms, m_Weights0), 16U);
-}
-
-TEST(MetalTypes, PrimitiveVertexCountsAreChecked)
-{
-	size_t Count = 0;
-	EXPECT_TRUE(MetalPrimitiveVertexCount(EMetalPrimitiveType::QUADS, 3, Count));
-	EXPECT_EQ(Count, 12U);
-	EXPECT_TRUE(MetalPrimitiveVertexCount(EMetalPrimitiveType::LINES, 4, Count));
-	EXPECT_EQ(Count, 8U);
-	EXPECT_FALSE(MetalPrimitiveVertexCount(EMetalPrimitiveType::TRIANGLES, std::numeric_limits<size_t>::max(), Count));
 }

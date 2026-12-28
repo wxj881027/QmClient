@@ -1,7 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_TEE_TRAIL_STYLES_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_TEE_TRAIL_STYLES_H
 
-#include <game/client/components/tclient/qm_tee_trail.h>
+#include <game/client/components/qmclient/tee_trail_render.h>
+#include <game/client/components/qmclient/trail_band_section.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -10,34 +11,65 @@
 
 namespace qm_tee_trail
 {
-	// 借用帧缓冲的尾部，当前玩家的所有分段共用一份预算。
-	// 只存起始下标，底层数组扩容时不会使已记录的区间失效。
+	// 预算针对单个玩家裁剪之前的输出。屏外四边形也占用额度，镜头不能影响尾端形状。
 	class CQuadOutput
 	{
 		std::vector<SQuad> &m_vFrame;
-		const size_t m_First;
+		const SVisibleMesh *m_pVisible;
+		mutable size_t m_Count = 0;
 
 	public:
-		CQuadOutput(std::vector<SQuad> &vFrame) :
-			m_vFrame(vFrame), m_First(vFrame.size()) {}
+		CQuadOutput(std::vector<SQuad> &vFrame, const SVisibleMesh *pVisible = nullptr) :
+			m_vFrame(vFrame), m_pVisible(pVisible) {}
 
-		size_t Count() const { return m_vFrame.size() - m_First; }
+		size_t Count() const { return m_Count; }
 
 		void Reserve() const
 		{
 			// 整帧只预留一条拖尾的上限，后续按实际写入量增长，跨帧复用。
-			m_vFrame.reserve(MAX_QUADS);
-		}
-
-		void Rewind(size_t Count) const
-		{
-			m_vFrame.resize(m_First + Count);
+			if(!m_pVisible)
+				m_vFrame.reserve(MAX_QUADS);
 		}
 
 		void Add(vec2 A, vec2 B, vec2 C, vec2 D, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc, ColorRGBA Cd, bool Additive) const
 		{
-			if(Count() < MAX_QUADS && std::max({Ca.a, Cb.a, Cc.a, Cd.a}) >= 0.001f)
+			if(m_Count >= MAX_QUADS || !(std::max({Ca.a, Cb.a, Cc.a, Cd.a}) >= 0.001f))
+				return;
+			++m_Count;
+			if(m_pVisible)
+				m_pVisible->Add({{A, B, C, D}, {Ca, Cb, Cc, Cd}, Additive});
+			else
 				m_vFrame.push_back({{A, B, C, D}, {Ca, Cb, Cc, Cd}, Additive});
+		}
+
+		void BandSegment(const SQmTrailBandSection &A, const SQmTrailBandSection &B, bool Additive) const
+		{
+			if(!m_pVisible)
+			{
+				for(int i = 0; i < 3; ++i)
+					Add(A.m_aPos[i], B.m_aPos[i], B.m_aPos[i + 1], A.m_aPos[i + 1],
+						A.m_aColor[i], B.m_aColor[i], B.m_aColor[i + 1], A.m_aColor[i + 1], Additive);
+				return;
+			}
+
+			// 每个截面的两个内点同色，外点仅把透明度归零。三条带共享两次颜色量化。
+			if(m_Count >= MAX_QUADS || !(std::max(A.m_aColor[1].a, B.m_aColor[1].a) >= 0.001f))
+				return;
+			const size_t Strips = std::min(MAX_QUADS - m_Count, size_t{3});
+			m_Count += Strips;
+			const auto Ca = IGraphics::NormalizeColor(A.m_aColor[1]);
+			const auto Cb = IGraphics::NormalizeColor(B.m_aColor[1]);
+			auto ClearA = Ca;
+			auto ClearB = Cb;
+			ClearA.a = ClearB.a = 0;
+			for(size_t i = 0; i < Strips; ++i)
+			{
+				const auto &Pa = A.m_aPos;
+				const auto &Pb = B.m_aPos;
+				if(m_pVisible->Visible(Pa[i], Pb[i], Pb[i + 1], Pa[i + 1]))
+					m_pVisible->m_Mesh.Add({{{Pa[i], i == 0 ? ClearA : Ca}, {Pb[i], i == 0 ? ClearB : Cb},
+						{Pb[i + 1], i == 2 ? ClearA : Ca}, {Pa[i + 1], i == 2 ? ClearB : Cb}}}, Additive);
+			}
 		}
 	};
 

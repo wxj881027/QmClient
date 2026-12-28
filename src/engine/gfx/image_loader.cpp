@@ -14,6 +14,7 @@
 #include <webp/encode.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <csetjmp>
 #include <cstdlib>
@@ -104,10 +105,36 @@ namespace
 		return Written && Closed;
 	}
 
+	class CPngInput
+	{
+		CByteBufferReader *m_pReader = nullptr;
+		IOHANDLE m_File = nullptr;
+		size_t m_Remaining = MAX_FILE_SIZE;
+
+	public:
+		// 与 io_read_all 一致，文件在读取期间增长也不能绕过上限。
+		static constexpr int64_t MAX_FILE_SIZE = 1024 * 1024 * 1024;
+
+		explicit CPngInput(CByteBufferReader &Reader) :
+			m_pReader(&Reader) {}
+		explicit CPngInput(IOHANDLE File, size_t ReadBudget = MAX_FILE_SIZE) :
+			m_File(File),
+			m_Remaining(std::min<size_t>(ReadBudget, MAX_FILE_SIZE)) {}
+
+		bool Read(void *pData, size_t Size)
+		{
+			if(m_pReader)
+				return m_pReader->Read(pData, Size);
+			if(Size > m_Remaining || io_read(m_File, pData, static_cast<unsigned>(Size)) != Size || io_error(m_File))
+				return false;
+			m_Remaining -= Size;
+			return true;
+		}
+	};
+
 	class CUserErrorStruct
 	{
 	public:
-		CByteBufferReader *m_pReader;
 		const char *m_pContextName;
 		std::jmp_buf m_JmpBuf;
 	};
@@ -196,7 +223,7 @@ static void PngWarningCallback(png_structp pPngStruct, png_const_charp pWarningM
 
 static void PngReadDataCallback(png_structp pPngStruct, png_bytep pOutBytes, png_size_t ByteCountToRead)
 {
-	CByteBufferReader *pReader = static_cast<CByteBufferReader *>(png_get_io_ptr(pPngStruct));
+	auto *pReader = static_cast<CPngInput *>(png_get_io_ptr(pPngStruct));
 	if(!pReader->Read(pOutBytes, ByteCountToRead))
 	{
 		png_error(pPngStruct, "Could not read all bytes, file was too small");
@@ -293,8 +320,9 @@ bool CImageLoader::LoadPng(CByteBufferReader &Reader, const char *pContextName, 
 	return LoadPngChecked(Reader, pContextName, Image, PngliteIncompatible, MaxDecodedBytes) == EPngLoadResult::SUCCESS;
 }
 
-CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Reader, const char *pContextName, CImageInfo &Image, int &PngliteIncompatible, size_t MaxDecodedBytes, CPngReadAllocator *pAllocator)
+static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pContextName, CImageInfo &Image, int &PngliteIncompatible, size_t MaxDecodedBytes, CPngReadAllocator *pAllocator)
 {
+	using EPngLoadResult = CImageLoader::EPngLoadResult;
 	CPngReadAllocator DefaultAllocator;
 	CPngReadAllocator &Allocator = pAllocator != nullptr ? *pAllocator : DefaultAllocator;
 	void *pStateMemory = Allocator.Allocate(CPngReadAllocator::EKind::STATE, sizeof(SPngReadState));
@@ -302,7 +330,7 @@ CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Rea
 		return EPngLoadResult::RESOURCE_ERROR;
 	// owner 在 setjmp 前建立；回跳后只读取堆上的错误标记和已登记指针。
 	const std::unique_ptr<SPngReadState, SPngReadStateDeleter> pState(new(pStateMemory) SPngReadState(Allocator), SPngReadStateDeleter{Allocator});
-	pState->m_Error = {&Reader, pContextName, {}};
+	pState->m_Error = {pContextName, {}};
 	if(setjmp(pState->m_Error.m_JmpBuf))
 	{
 		Image.Free();
@@ -322,7 +350,7 @@ CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Rea
 		return EPngLoadResult::INVALID;
 	}
 
-	png_set_read_fn(pState->m_pPng, (png_bytep)&Reader, PngReadDataCallback);
+	png_set_read_fn(pState->m_pPng, &Reader, PngReadDataCallback);
 	png_set_sig_bytes(pState->m_pPng, sizeof(aSignature));
 
 #if defined(PNG_SET_USER_LIMITS_SUPPORTED)
@@ -333,12 +361,6 @@ CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Rea
 	}
 #endif
 	png_read_info(pState->m_pPng, pState->m_pInfo);
-
-	if(Reader.Error())
-	{
-		// error already logged
-		return EPngLoadResult::INVALID;
-	}
 
 	const png_uint_32 PngWidth = png_get_image_width(pState->m_pPng, pState->m_pInfo);
 	const png_uint_32 PngHeight = png_get_image_height(pState->m_pPng, pState->m_pInfo);
@@ -387,6 +409,12 @@ CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Rea
 		png_set_tRNS_to_alpha(pState->m_pPng);
 	}
 
+	// Adam7 的每一遍都按完整图高提交各行，保留前一遍已经写入的像素。
+#if defined(PNG_READ_INTERLACING_SUPPORTED)
+	const int Passes = png_set_interlace_handling(pState->m_pPng);
+#else
+	constexpr int Passes = 1;
+#endif
 	png_read_update_info(pState->m_pPng, pState->m_pInfo);
 
 	const int ColorChannelCount = png_get_channels(pState->m_pPng, pState->m_pInfo);
@@ -407,28 +435,39 @@ CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Rea
 		log_error("png", "failed to allocate image data. width=%d height=%d bytes=%" PRIzu, Width, Height, ExpectedDataSize);
 		return EPngLoadResult::RESOURCE_ERROR;
 	}
-	pState->m_pRows = static_cast<png_bytepp>(Allocator.Allocate(CPngReadAllocator::EKind::ROWS, static_cast<size_t>(Height) * sizeof(png_bytep)));
+	const int RowCapacity = std::min(Height, 128);
+	pState->m_pRows = static_cast<png_bytepp>(Allocator.Allocate(CPngReadAllocator::EKind::ROWS, static_cast<size_t>(RowCapacity) * sizeof(png_bytep)));
 	if(pState->m_pRows == nullptr)
 	{
 		Image.Free();
 		log_error("png", "failed to allocate row pointers. height=%d", Height);
 		return EPngLoadResult::RESOURCE_ERROR;
 	}
-	for(int y = 0; y < Height; ++y)
-		pState->m_pRows[y] = &Image.m_pData[(size_t)y * BytesInRow];
-
-	png_read_image(pState->m_pPng, pState->m_pRows);
-	if(Reader.Error())
-		Image.Free();
-	else
+	for(int Pass = 0; Pass < Passes; ++Pass)
 	{
-		Image.m_Width = Width;
-		Image.m_Height = Height;
-		Image.m_Format = ImageFormat;
-		PngliteIncompatible = PngliteCompatible;
+		for(int First = 0; First < Height;)
+		{
+			const int Rows = std::min(RowCapacity, Height - First);
+			for(int y = 0; y < Rows; ++y)
+				pState->m_pRows[y] = &Image.m_pData[static_cast<size_t>(First + y) * BytesInRow];
+			png_read_rows(pState->m_pPng, pState->m_pRows, nullptr, static_cast<png_uint_32>(Rows));
+			First += Rows;
+		}
 	}
+
+	// 读取不足由 PngReadDataCallback 触发错误回跳，只有全部像素读完才能发布元数据。
+	Image.m_Width = Width;
+	Image.m_Height = Height;
+	Image.m_Format = ImageFormat;
+	PngliteIncompatible = PngliteCompatible;
 	// libpng 可跳过非关键元数据的分配失败；正文仍成功时保留旧 bool 成功语义。
-	return Reader.Error() ? EPngLoadResult::INVALID : EPngLoadResult::SUCCESS;
+	return EPngLoadResult::SUCCESS;
+}
+
+CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Reader, const char *pContextName, CImageInfo &Image, int &PngliteIncompatible, size_t MaxDecodedBytes, CPngReadAllocator *pAllocator)
+{
+	CPngInput Input(Reader);
+	return DecodePng(Input, pContextName, Image, PngliteIncompatible, MaxDecodedBytes, pAllocator);
 }
 
 bool CImageLoader::LoadPng(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible)
@@ -439,20 +478,34 @@ bool CImageLoader::LoadPng(IOHANDLE File, const char *pFilename, CImageInfo &Ima
 		return false;
 	}
 
-	void *pFileData;
-	unsigned FileDataSize;
-	const bool ReadSuccess = io_read_all(File, &pFileData, &FileDataSize);
-	io_close(File);
-	if(!ReadSuccess)
+	const std::unique_ptr<void, decltype(&io_close)> OwnedFile(File, io_close);
+	const int64_t Length = io_length(File);
+	if(Length > CPngInput::MAX_FILE_SIZE)
 	{
-		log_error("png", "failed to read file. filename='%s'", pFilename);
+		log_error("png", "file is too large. filename='%s'", pFilename);
 		return false;
 	}
 
-	CByteBufferReader ImageReader(static_cast<const uint8_t *>(pFileData), FileDataSize);
-
-	const bool LoadResult = CImageLoader::LoadPng(ImageReader, pFilename, Image, PngliteIncompatible);
-	free(pFileData);
+	bool LoadResult;
+	if(Length < 0)
+	{
+		// 不可定位的输入沿用整文件读取，保留原有的整文件上限和 EOF 检查。
+		void *pFileData;
+		unsigned FileDataSize;
+		if(!io_read_all(File, &pFileData, &FileDataSize))
+		{
+			log_error("png", "failed to read file. filename='%s'", pFilename);
+			return false;
+		}
+		CByteBufferReader Reader(static_cast<const uint8_t *>(pFileData), FileDataSize);
+		LoadResult = LoadPng(Reader, pFilename, Image, PngliteIncompatible);
+		free(pFileData);
+	}
+	else
+	{
+		CPngInput Input(File);
+		LoadResult = DecodePng(Input, pFilename, Image, PngliteIncompatible, std::numeric_limits<size_t>::max(), nullptr) == EPngLoadResult::SUCCESS;
+	}
 	if(!LoadResult)
 	{
 		log_error("png", "failed to load image from file. filename='%s'", pFilename);
@@ -505,7 +558,7 @@ bool CImageLoader::ReadPngComment(IOHANDLE File, const char *pFilename, std::str
 	if(File == nullptr)
 		return false;
 
-	CUserErrorStruct UserErrorStruct = {nullptr, pFilename, {}};
+	CUserErrorStruct UserErrorStruct = {pFilename, {}};
 	png_structp pPngStruct = png_create_read_struct(png_get_libpng_ver(nullptr), &UserErrorStruct, PngErrorCallback, PngWarningCallback);
 	if(pPngStruct == nullptr)
 	{
@@ -531,16 +584,11 @@ bool CImageLoader::ReadPngComment(IOHANDLE File, const char *pFilename, std::str
 	png_set_chunk_malloc_max(pPngStruct, 4096);
 	png_set_chunk_cache_max(pPngStruct, 16);
 #endif
-	struct SMetadataInput
-	{
-		IOHANDLE m_File;
-		size_t m_Remaining;
-	} Input{File, 64 * 1024};
+	CPngInput Input(File, 64 * 1024);
 	png_set_read_fn(pPngStruct, &Input, [](png_structp pPng, png_bytep pBytes, png_size_t Count) {
-		auto *pInput = static_cast<SMetadataInput *>(png_get_io_ptr(pPng));
-		if(Count > pInput->m_Remaining || io_read(pInput->m_File, pBytes, Count) != Count)
+		auto *pInput = static_cast<CPngInput *>(png_get_io_ptr(pPng));
+		if(!pInput->Read(pBytes, Count))
 			png_error(pPng, "PNG metadata exceeds read budget or is truncated");
-		pInput->m_Remaining -= Count;
 	});
 	png_read_info(pPngStruct, pPngInfo);
 	png_textp pText = nullptr;
@@ -583,7 +631,7 @@ bool CImageLoader::SavePng(CByteBufferWriter &Writer, const CImageInfo &Image, c
 	// 清理状态置于堆上，libpng longjmp 后不会读取值已改变的自动局部变量。
 	struct SWriteState
 	{
-		CUserErrorStruct m_Error{nullptr, "PNG encode", {}};
+		CUserErrorStruct m_Error{"PNG encode", {}};
 		png_structp m_pPng = nullptr;
 		png_infop m_pInfo = nullptr;
 		png_bytepp m_pRows = nullptr;

@@ -942,30 +942,41 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Clear(const CCommandBuffer::SComma
 	}
 }
 
-void CCommandProcessorFragment_OpenGL3_3::UploadStreamBufferData(EPrimitiveType PrimitiveType, const void *pVertices, size_t VertSize, unsigned int PrimitiveCount, bool AsTex3D)
+void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SCommand &Command)
 {
-	int Count = 0;
-	switch(PrimitiveType)
-	{
-	case EPrimitiveType::LINES:
-		Count = PrimitiveCount * 2;
-		break;
-	case EPrimitiveType::TRIANGLES:
-		Count = PrimitiveCount * 3;
-		break;
-	case EPrimitiveType::QUADS:
-		Count = PrimitiveCount * 4;
-		break;
-	default:
+	const auto Draw = m_StreamRun.Take(Command);
+	if(!Draw.m_Count)
 		return;
-	};
 
-	if(AsTex3D)
-		glBindBuffer(GL_ARRAY_BUFFER, m_PrimitiveDrawBufferIdTex3D);
+	const bool Tex3D = Draw.m_Layout == CGraphicsStreamRun::ELayout::TEX3D;
+	const bool Solid = Draw.m_Layout == CGraphicsStreamRun::ELayout::SOLID;
+	if(Draw.m_UploadBytes)
+	{
+		if(!Tex3D)
+		{
+			m_CurrentStreamBuffer = m_LastStreamBuffer;
+			m_LastStreamBuffer = (m_LastStreamBuffer + 1) % MAX_STREAM_BUFFER_COUNT;
+		}
+		glBindBuffer(GL_ARRAY_BUFFER, Tex3D ? m_PrimitiveDrawBufferIdTex3D : m_aPrimitiveDrawBufferId[m_CurrentStreamBuffer]);
+		glBufferData(GL_ARRAY_BUFFER, Draw.m_UploadBytes, Draw.m_pVertices, GL_STREAM_DRAW);
+	}
+
+	const int Slot = m_CurrentStreamBuffer;
+	glBindVertexArray(Tex3D ? m_PrimitiveDrawVertexIdTex3D : Solid ? m_aSolidVertexArrays[Slot] : m_aPrimitiveDrawVertexId[Slot]);
+	if(Draw.m_Primitive == EPrimitiveType::QUADS)
+	{
+		// 共用索引表的偏移按四边形计，兼容没有 BaseVertex 的 GLES 和 WebGL。
+		if(Tex3D || Solid)
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
+		else if(m_aLastIndexBufferBound[Slot] != m_QuadDrawIndexBufferId)
+		{
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
+			m_aLastIndexBufferBound[Slot] = m_QuadDrawIndexBufferId;
+		}
+		glDrawElements(GL_TRIANGLES, Draw.m_Count / 4 * 6, GL_UNSIGNED_INT, GraphicsQuadIndexOffset(Draw.m_First / 4));
+	}
 	else
-		glBindBuffer(GL_ARRAY_BUFFER, m_aPrimitiveDrawBufferId[m_LastStreamBuffer]);
-
-	glBufferData(GL_ARRAY_BUFFER, VertSize * Count, pVertices, GL_STREAM_DRAW);
+		glDrawArrays(Draw.m_Primitive == EPrimitiveType::LINES ? GL_LINES : GL_TRIANGLES, Draw.m_First, Draw.m_Count);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SCommand_Render *pCommand)
@@ -978,41 +989,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Render(const CCommandBuffer::SComm
 	if(pProgram == m_pPrimitiveProgramTextured && m_pPrimitiveProgramTextured->m_LocDither >= 0)
 		m_pPrimitiveProgramTextured->SetUniform(m_pPrimitiveProgramTextured->m_LocDither, 0.0f);
 
-	if(pCommand->m_pSolid)
-	{
-		UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pSolid, sizeof(GL_SSolidVertex), pCommand->m_PrimCount);
-		glBindVertexArray(m_aSolidVertexArrays[m_LastStreamBuffer]);
-	}
-	else
-	{
-		UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex), pCommand->m_PrimCount);
-		glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	}
-
-	switch(pCommand->m_PrimType)
-	{
-	// We don't support GL_QUADS due to core profile
-	case EPrimitiveType::LINES:
-		glDrawArrays(GL_LINES, 0, pCommand->m_PrimCount * 2);
-		break;
-	case EPrimitiveType::TRIANGLES:
-		glDrawArrays(GL_TRIANGLES, 0, pCommand->m_PrimCount * 3);
-		break;
-	case EPrimitiveType::QUADS:
-		if(pCommand->m_pSolid)
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		else if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
-		{
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-			m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
-		}
-		glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-		break;
-	default:
-		dbg_assert_failed("Invalid primitive type: %d", (int)pCommand->m_PrimType);
-	};
-
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand)
@@ -1023,23 +1000,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTex3D(const CCommandBuffer::
 	UseProgram(pProg);
 	SetState(pCommand->m_State, pProg, true);
 
-	UploadStreamBufferData(pCommand->m_PrimType, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertexTex3DStream), pCommand->m_PrimCount, true);
-
-	glBindVertexArray(m_PrimitiveDrawVertexIdTex3D);
-
-	switch(pCommand->m_PrimType)
-	{
-	// We don't support GL_QUADS due to core profile
-	case EPrimitiveType::LINES:
-		glDrawArrays(GL_LINES, 0, pCommand->m_PrimCount * 2);
-		break;
-	case EPrimitiveType::QUADS:
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		glDrawElements(GL_TRIANGLES, pCommand->m_PrimCount * 6, GL_UNSIGNED_INT, 0);
-		break;
-	default:
-		dbg_assert_failed("Invalid primitive type: %d", (int)pCommand->m_PrimType);
-	};
+	DrawStream(*pCommand);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::DestroyBufferContainer(int Index, bool DeleteBOs)
@@ -1160,17 +1121,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_UpdateBufferObject(const CCommandB
 	int Index = pCommand->m_BufferIndex;
 
 	glBindBuffer(BUFFER_INIT_VERTEX_TARGET, m_vBufferObjectIndices[Index]);
-	glBufferSubData(BUFFER_INIT_VERTEX_TARGET, (GLintptr)(pCommand->m_pOffset), (GLsizeiptr)(pCommand->m_DataSize), pUploadData);
-}
-
-void CCommandProcessorFragment_OpenGL3_3::Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand)
-{
-	int WriteIndex = pCommand->m_WriteBufferIndex;
-	int ReadIndex = pCommand->m_ReadBufferIndex;
-
-	glBindBuffer(GL_COPY_WRITE_BUFFER, m_vBufferObjectIndices[WriteIndex]);
-	glBindBuffer(GL_COPY_READ_BUFFER, m_vBufferObjectIndices[ReadIndex]);
-	glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, (GLsizeiptr)(pCommand->m_ReadOffset), (GLsizeiptr)(pCommand->m_WriteOffset), (GLsizeiptr)pCommand->m_CopySize);
+	glBufferSubData(BUFFER_INIT_VERTEX_TARGET, static_cast<GLintptr>(pCommand->m_Offset), (GLsizeiptr)(pCommand->m_DataSize), pUploadData);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_DeleteBufferObject(const CCommandBuffer::SCommand_DeleteBufferObject *pCommand)

@@ -667,7 +667,7 @@ void CCollisionHitbox::OnRender()
 	{
 		const auto &Scene = GameClient()->Scene();
 		// 只要求当前快照角色有效，不要求有上一帧玩家信息。发布前沿用原始快照筛选。
-		for(const int Id : Scene.PositionCandidates(!Scene.HasRelations()))
+		for(const int Id : Scene.HasRelations() ? Scene.Characters() : CClientScene::CIds::All())
 		{
 			const auto &Player = GameClient()->m_aClients[Id];
 			if(!GameClient()->m_Snap.m_aCharacters[Id].m_Active || !Player.m_Active || Player.m_Team < 0)

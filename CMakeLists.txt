@@ -3325,6 +3325,7 @@ set_src(ENGINE_GFX GLOB src/engine/gfx
   image_loader.cpp
   image_loader.h
   image_manipulation.cpp
+  frame_stream.h
   image_manipulation.h
   material.cpp
   material.h
@@ -3479,6 +3480,7 @@ if(CLIENT)
     backend/graphics_backend_contract.h
     backend/material_indices.h
     backend/graphics_command_execution.h
+    backend/graphics_stream_run.h
     backend/metal/metal_frame_state.cpp
     backend/metal/metal_frame_state.h
     backend/metal/metal_gpu_completion.h
@@ -3516,6 +3518,7 @@ if(CLIENT)
     backend/vulkan/backend_vulkan_qm_pipelines_impl.h
     backend/vulkan/backend_vulkan_qm_render_targets_impl.h
     backend/vulkan/vulkan_diagnostics.h
+    backend/vulkan/vulkan_image_uploads.h
     backend/vulkan/vulkan_pipeline_cache.h
     backend/vulkan/vulkan_pipeline_library.h
     backend/vulkan/vulkan_recording_batch.h
@@ -3980,6 +3983,8 @@ if(CLIENT)
     assets.cpp
     component.cpp
     component.h
+    components/asset_sprite_atlas.h
+    components/assets_editor_images.h
     components/assets_preview_scale.h
     components/assets_resource_registry.cpp
     components/assets_resource_registry.h
@@ -4170,20 +4175,21 @@ if(CLIENT)
     components/qmclient/bind_settings.cpp
     components/qmclient/bind_studio_layout.h
     components/qmclient/bind_switch_sound.h
-    components/qmclient/browser_score.h
     components/qmclient/bind_workshop.cpp
     components/qmclient/bind_workshop.h
     components/qmclient/bind_workshop_ui.cpp
     components/qmclient/bind_workshop_layout.cpp
-    components/qmclient/browser_friend_actions.h
     components/qmclient/cfg_editor_ui.cpp
     components/qmclient/cfg_editor_ui.h
     components/qmclient/cfg_text_editor.cpp
     components/qmclient/cfg_text_editor.h
-    components/qmclient/browser_status_layout.h
+    components/qmclient/browser_friend_actions.h
+    components/qmclient/browser_friend_list.h
     components/qmclient/browser_map_preview.h
     components/qmclient/browser_map_preview_loader.h
+    components/qmclient/browser_row_cache.h
     components/qmclient/browser_score.h
+    components/qmclient/browser_selection.h
     components/qmclient/browser_status_layout.h
     components/qmclient/chat_command_preview.h
     components/qmclient/chat_input_layout.h
@@ -4522,6 +4528,7 @@ if(CLIENT)
     components/qmclient/scripting.h
     components/qmclient/skin_download_session.h
     components/qmclient/skin_name_index.h
+    components/qmclient/skin_pixel_prepare.h
     components/qmclient/skin_prepared_textures.h
     components/qmclient/skin_prepared_visuals.h
     components/qmclient/skin_source.h
@@ -6119,7 +6126,9 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/client/graphics_error_report_test.cpp
     src/test/unit/engine/graphics/graphics_command_batch_test.cpp
     src/test/unit/engine/graphics/graphics_command_execution_test.cpp
+    src/test/unit/engine/graphics/graphics_stream_run_test.cpp
     src/test/unit/engine/graphics/graphics_command_buffer_allocation_test.cpp
+    src/test/unit/engine/graphics/frame_stream_test.cpp
     src/test/unit/engine/graphics/graphics_upload_data_test.cpp
     src/test/unit/engine/graphics/buffer_container_pool_test.cpp
     src/test/unit/engine/graphics/buffer_object_pool_test.cpp

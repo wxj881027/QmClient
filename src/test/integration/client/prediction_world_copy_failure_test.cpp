@@ -479,6 +479,79 @@ TEST(PredictionWorldCopyFailure, QuietFrameDoesNotDiscardCapacityForTheNextEvent
 	EXPECT_EQ(Destination.m_PredictedEvents.back().m_Tick, 103);
 }
 
+TEST(PredictionWorldCopyFailure, LargePickupCopiesGrowInBatchesWithoutChangingTheListOrder)
+{
+	CPredictionTestWorld Source, Destination;
+	for(int Id = 0; Id < 96; ++Id)
+		AddPickup(Source, Id);
+	bool Success, Exhausted;
+	{
+		CPredictionAllocationFailure Limit(12);
+		Success = Destination.CopyWorldClean(&Source);
+		Exhausted = Limit.Triggered();
+	}
+	ASSERT_TRUE(Success);
+	EXPECT_FALSE(Exhausted);
+	CGameWorld::CEntityIterator Iterator(&Destination, CGameWorld::ENTTYPE_PICKUP);
+	for(int Id = 0; Id < 96; ++Id)
+	{
+		const auto *pEntity = Iterator.Next();
+		ASSERT_NE(pEntity, nullptr);
+		EXPECT_EQ(pEntity->GetId(), Id);
+	}
+	EXPECT_EQ(Iterator.Next(), nullptr);
+}
+
+TEST(PredictionWorldCopyFailure, RetiringTheFirstSlotDoesNotReleaseTheRestOfAnAdoptedPage)
+{
+	CPredictionTestWorld Source, Destination;
+	for(int Id = 0; Id < 32; ++Id)
+		AddPickup(Source, Id);
+	{
+		CPredictionTestWorld Candidate;
+		ASSERT_TRUE(Candidate.CopyWorldClean(&Source));
+		auto *pFirst = Candidate.GetEntity(0, CGameWorld::ENTTYPE_PICKUP);
+		auto *pSecond = Candidate.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
+		ASSERT_NE(pFirst, nullptr);
+		ASSERT_NE(pSecond, nullptr);
+		delete pFirst;
+		pSecond->Destroy();
+		Destination.AdoptCleanWorld(Candidate);
+		EXPECT_EQ(Candidate.GetEntity(2, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	}
+	EXPECT_EQ(Destination.GetEntity(0, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(Destination.GetEntity(1, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	for(int Id = 2; Id < 32; ++Id)
+	{
+		auto *pSurvivor = Destination.GetEntity(Id, CGameWorld::ENTTYPE_PICKUP);
+		ASSERT_NE(pSurvivor, nullptr);
+		EXPECT_EQ(pSurvivor->GameWorld(), &Destination);
+		EXPECT_EQ(pSurvivor->GetPos(), vec2(10, 20));
+	}
+	ASSERT_TRUE(Destination.CopyWorldClean(&Source));
+	EXPECT_NE(Destination.GetEntity(0, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_NE(Destination.GetEntity(1, CGameWorld::ENTTYPE_PICKUP), nullptr);
+}
+
+TEST(PredictionWorldCopyFailure, FailedPageGrowthKeepsOldEntitiesAndCanBeRetried)
+{
+	CPredictionTestWorld Source, Old, Destination;
+	auto *pOld = AddPickup(Old, 123);
+	ASSERT_TRUE(Destination.CopyWorld(&Old));
+	for(int Id = 0; Id < 96; ++Id)
+		AddPickup(Source, Id);
+	const auto *pLinked = pOld->m_pChild;
+	ASSERT_NE(pLinked, nullptr);
+	EXPECT_FALSE(FailCopy(Destination, Source, 1));
+	EXPECT_EQ(Destination.GetEntity(123, CGameWorld::ENTTYPE_PICKUP), pLinked);
+	EXPECT_EQ(pOld->m_pChild, pLinked);
+	EXPECT_EQ(pLinked->m_pParent, pOld);
+	ASSERT_TRUE(Destination.CopyWorld(&Source));
+	EXPECT_EQ(pOld->m_pChild, nullptr);
+	ASSERT_NE(Source.GetEntity(95, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(Source.GetEntity(95, CGameWorld::ENTTYPE_PICKUP)->m_pChild, Destination.GetEntity(95, CGameWorld::ENTTYPE_PICKUP));
+}
+
 TEST(PredictionWorldCopyFailure, SelfAndNullCopyNeedNoAllocation)
 {
 	CPredictionTestWorld World;

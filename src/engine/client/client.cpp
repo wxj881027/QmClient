@@ -4697,6 +4697,10 @@ void CClient::UpdateUpstreamRedundancy()
 {
 	const bool MainOnline = State() == IClient::STATE_ONLINE && m_aNetClient[CONN_MAIN].State() == NETSTATE_ONLINE;
 	const bool ProbeEnabled = MainOnline && g_Config.m_QmUpstreamRedundancy && m_ServerCapabilities.m_PingEx;
+	const bool LogProbe = g_Config.m_Debug && g_Config.m_QmUpstreamRedundancy && MainOnline;
+	// 退出探测时仍执行一次恢复。新连接也由 CNetConnection::Reset 初始化为单份发送。
+	if(!ProbeEnabled && !m_UpstreamProbeEnabled && !LogProbe)
+		return;
 	const int64_t Now = time_get();
 	if(ProbeEnabled != m_UpstreamProbeEnabled)
 	{
@@ -4726,7 +4730,7 @@ void CClient::UpdateUpstreamRedundancy()
 	}
 
 	static int64_t s_LastLogTime = 0;
-	if(g_Config.m_Debug && g_Config.m_QmUpstreamRedundancy && MainOnline && Now - s_LastLogTime >= time_freq())
+	if(LogProbe && Now - s_LastLogTime >= time_freq())
 	{
 		s_LastLogTime = Now;
 		dbg_msg("upstream-redundancy", "copies=%d probe_enabled=%d estimated=%d round_trip_unconfirmed=%.1f%% samples=%llu ignored=%llu",
@@ -4738,8 +4742,10 @@ void CClient::UpdateUpstreamRedundancy()
 void CClient::UpdateQmJoinWatchdog()
 {
 	const bool LoadingInitial = State() == IClient::STATE_LOADING && LoadingStateDetail() == IClient::ELoadingStateDetail::INITIAL;
+	// 离开握手或关闭开关仍须撤销计时，避免把重试次数也一起清掉。
+	const bool Watching = LoadingInitial && g_Config.m_QmJoinWatchdog;
 	const EQmJoinWatchdogAction Action = m_QmJoinWatchdog.Update(
-		LoadingInitial, time_get(), time_freq(), g_Config.m_QmJoinWatchdog != 0,
+		LoadingInitial, Watching ? time_get() : 0, Watching ? time_freq() : 0, g_Config.m_QmJoinWatchdog != 0,
 		g_Config.m_QmJoinWatchdogTimeoutMs, g_Config.m_QmJoinWatchdogMaxRetries);
 	if(Action == EQmJoinWatchdogAction::NONE)
 		return;
@@ -4785,7 +4791,9 @@ void CClient::Update()
 	m_QmPerfUpdateEditorMs = 0.0;
 	m_QmPerfUpdateServerBrowserMs = 0.0;
 	m_QmPerfUpdateDiscordSteamMs = 0.0;
-	m_LinkProbeTracker.OnFrame(time_get(), time_freq());
+	// 开启探测时会在发出首包前重置窗口。已有样本仍须在接收回包前判断主线程停顿。
+	if(m_UpstreamProbeEnabled)
+		m_LinkProbeTracker.OnFrame(time_get(), time_freq());
 
 	// 点了垂直同步开关后固定等 2 秒再真正切换：交换链重建必然停顿一下，
 	// 这 2 秒足够页面切换和开关动画全部播完，停顿落在静止画面上。

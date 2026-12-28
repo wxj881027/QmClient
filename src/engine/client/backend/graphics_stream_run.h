@@ -1,0 +1,152 @@
+#ifndef ENGINE_CLIENT_BACKEND_GRAPHICS_STREAM_RUN_H
+#define ENGINE_CLIENT_BACKEND_GRAPHICS_STREAM_RUN_H
+
+#include <engine/client/graphics_threaded.h>
+
+#include <cstdint>
+
+// 绘制状态与上传范围分离。只借用本次提交里物理相邻的顶点，绝不跨过非流式命令。
+class CGraphicsStreamRun
+{
+	using T = CCommandBuffer;
+	using TCommand = T::SCommand;
+
+public:
+	enum class ELayout
+	{
+		STANDARD,
+		SOLID,
+		TEX3D,
+	};
+
+	struct SProjection
+	{
+		vec2 m_TopLeft;
+		vec2 m_BottomRight;
+		bool m_Dither;
+		bool operator==(const SProjection &) const = default;
+	};
+
+	struct SDraw
+	{
+		const void *m_pVertices = nullptr;
+		ELayout m_Layout = ELayout::STANDARD;
+		EPrimitiveType m_Primitive = EPrimitiveType::QUADS;
+		unsigned m_Count = 0;
+		unsigned m_First = 0;
+		size_t m_UploadBytes = 0;
+
+		size_t Stride() const
+		{
+			if(m_Layout == ELayout::SOLID)
+				return sizeof(GL_SSolidVertex);
+			return m_Layout == ELayout::TEX3D ? sizeof(T::SVertexTex3DStream) : sizeof(T::SVertex);
+		}
+	};
+
+private:
+	uintptr_t m_Base = 0;
+	size_t m_Used = 0;
+	const TCommand *m_pNext = nullptr;
+	const TCommand *m_pAfter = nullptr;
+	uintptr_t m_Start = 0;
+
+	static SDraw Vertices(const void *pData, ELayout Layout, EPrimitiveType Type, unsigned Prims)
+	{
+		const unsigned Width = Type == EPrimitiveType::QUADS ? 4 : Type == EPrimitiveType::TRIANGLES ? 3 : 2;
+		if(!pData || !Prims || Prims > T::MAX_VERTICES / Width)
+			return {};
+		return {pData, Layout, Type, Prims * Width};
+	}
+
+	template<typename TDraw>
+	static SDraw Standard(const TCommand &Command)
+	{
+		const auto &Draw = static_cast<const TDraw &>(Command);
+		return Vertices(Draw.m_pVertices, ELayout::STANDARD, Draw.m_PrimType, Draw.m_PrimCount);
+	}
+
+	static SDraw Describe(const TCommand &Command)
+	{
+		switch(Command.m_Cmd)
+		{
+		case T::CMD_RENDER:
+		{
+			const auto &Draw = static_cast<const T::SCommand_Render &>(Command);
+			if(Draw.m_pSolid)
+				return Vertices(Draw.m_pSolid, ELayout::SOLID, Draw.m_PrimType, Draw.m_PrimCount);
+			return Standard<T::SCommand_Render>(Command);
+		}
+		case T::CMD_RENDER_TEX3D:
+		{
+			const auto &Draw = static_cast<const T::SCommand_RenderTex3D &>(Command);
+			return Vertices(Draw.m_pVertices, ELayout::TEX3D, Draw.m_PrimType, Draw.m_PrimCount);
+		}
+		case T::CMD_RENDER_TARGET_DRAW:
+		{
+			const auto &Draw = static_cast<const T::SCommand_RenderTarget_Draw &>(Command);
+			return Vertices(Draw.m_pVertices, ELayout::STANDARD, EPrimitiveType::QUADS, Draw.m_PrimCount);
+		}
+		case T::CMD_RENDER_MEDIA_ISLAND_SDF: return Standard<T::SCommand_RenderMediaIslandSdf>(Command);
+		case T::CMD_RENDER_ROUNDED_RECT_SDF: return Standard<T::SCommand_RenderRoundedRectSdf>(Command);
+		case T::CMD_RENDER_PROCEDURAL_RING: return Standard<T::SCommand_RenderProceduralRing>(Command);
+		case T::CMD_RENDER_PROCEDURAL_ENTITY_BATCH: return Standard<T::SCommand_RenderProceduralEntityBatch>(Command);
+		default: return {};
+		}
+	}
+
+public:
+	void Begin(const T &Buffer)
+	{
+		m_Base = reinterpret_cast<uintptr_t>(Buffer.m_DataBuffer.DataPtr());
+		m_Used = Buffer.m_DataBuffer.DataUsed();
+		Discard();
+	}
+
+	void Discard() { m_pNext = m_pAfter = nullptr; }
+
+	SDraw Take(const TCommand &Command)
+	{
+		SDraw Draw = Describe(Command);
+		if(!Draw.m_Count)
+			return Draw;
+		const uintptr_t Address = reinterpret_cast<uintptr_t>(Draw.m_pVertices);
+		const size_t Stride = Draw.Stride();
+		// 缺失贴图或着色器会跳过部分绘制。沿同一段向前定位，避免反复扫描整段。
+		while(m_pNext != m_pAfter)
+		{
+			const auto *pCurrent = m_pNext;
+			m_pNext = pCurrent->m_pNext;
+			if(pCurrent == &Command)
+			{
+				Draw.m_First = static_cast<unsigned>((Address - m_Start) / Stride);
+				return Draw;
+			}
+		}
+
+		Draw.m_UploadBytes = Draw.m_Count * Stride;
+		const size_t Offset = Address - m_Base;
+		if(!Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
+			return Draw;
+		unsigned Total = Draw.m_Count;
+		auto *pNext = Command.m_pNext;
+		while(pNext && Total < T::MAX_VERTICES)
+		{
+			const SDraw Next = Describe(*pNext);
+			if(!Next.m_Count || Next.m_Layout != Draw.m_Layout || Next.m_Count > T::MAX_VERTICES - Total ||
+				(Next.m_Primitive == EPrimitiveType::QUADS && Total % 4 != 0) ||
+				reinterpret_cast<uintptr_t>(Next.m_pVertices) != Address + Draw.m_UploadBytes ||
+				Next.m_Count * Stride > m_Used - Offset - Draw.m_UploadBytes)
+				break;
+			Total += Next.m_Count;
+			Draw.m_UploadBytes += Next.m_Count * Stride;
+			pNext = pNext->m_pNext;
+		}
+		m_Start = Address;
+		m_pNext = Command.m_pNext;
+		m_pAfter = pNext;
+		return Draw;
+	}
+};
+
+#endif

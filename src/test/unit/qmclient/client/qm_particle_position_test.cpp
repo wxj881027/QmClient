@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <vector>
 
 TEST(QmParticlePosition, OrdinaryAndOffMapCoordinatesCanCollide)
 {
@@ -106,4 +107,106 @@ TEST(QmParticleMovement, NonCollidingParticleStillRejectsNonFiniteState)
 	Particle.m_Collides = false;
 	Particle.m_Pos = vec2(std::numeric_limits<float>::quiet_NaN(), 0.0f);
 	EXPECT_FALSE(Particle.CanMove(vec2(0.0f, 0.0f)));
+}
+
+TEST(QmParticleSprite, AgedSpawnAndReusedSlotsKeepPositionTintAndInterpolation)
+{
+	CParticle Particle;
+	Particle.SetDefault();
+	Particle.m_Pos = vec2(7.5f, -9.25f);
+	Particle.m_Rot = 0.875f;
+	Particle.m_LifeSpan = 2.f;
+	Particle.m_Spr = 7;
+	Particle.m_Color = ColorRGBA(0.625f, 0.25f, 1.f, 0.1f);
+	Particle.m_StartSize = 8.f;
+	Particle.m_EndSize = 24.f;
+	Particle.m_UseAlphaFading = true;
+	Particle.m_StartAlpha = 0.75f;
+	Particle.m_EndAlpha = 0.25f;
+	qm_particles::SMotion Motion;
+	qm_particles::SSprite Sprite;
+	Motion.Start(Particle, 0.5f, Sprite);
+	EXPECT_FLOAT_EQ(Sprite.m_Info.m_Scale, 12.f);
+	EXPECT_EQ(Sprite.m_Info.m_Pos, Particle.m_Pos);
+	EXPECT_EQ(Sprite.m_Info.m_Rotation, Particle.m_Rot);
+	EXPECT_EQ(Sprite.m_Color, Particle.m_Color.WithAlpha(0.625f));
+	Motion.m_Life = 2.f;
+	Motion.UpdateSprite(Sprite);
+	EXPECT_FLOAT_EQ(Sprite.m_Info.m_Scale, 24.f);
+	EXPECT_EQ(Sprite.m_Color, Particle.m_Color.WithAlpha(0.25f));
+
+	Particle.m_UseAlphaFading = false;
+	Particle.m_Spr = 11;
+	Motion.Start(Particle, 0.f, Sprite);
+	EXPECT_EQ(Sprite.m_Color, Particle.m_Color);
+	EXPECT_FLOAT_EQ(Sprite.m_Info.m_Scale, 8.f);
+	EXPECT_EQ(Sprite.m_Spr, 11);
+}
+
+TEST(QmParticleSprite, StationaryShortcutExcludesCollisionGravityAndInvalidFriction)
+{
+	CParticle Particle;
+	Particle.SetDefault();
+	Particle.m_LifeSpan = 1.f;
+	Particle.m_Spr = 3;
+	qm_particles::SMotion Motion;
+	qm_particles::SSprite Sprite;
+	const auto Stationary = [&] {
+		Motion.Start(Particle, 0.f, Sprite);
+		return Motion.m_Stationary;
+	};
+	EXPECT_FALSE(Stationary());
+	Particle.m_Collides = false;
+	EXPECT_TRUE(Stationary());
+	Particle.m_Gravity = -30.f;
+	EXPECT_FALSE(Stationary());
+	Particle.m_Gravity = 0.f;
+	Particle.m_Vel.y = -0.001f;
+	EXPECT_FALSE(Stationary());
+	Particle.m_Vel.y = 0.f;
+	Particle.m_Friction = std::numeric_limits<float>::infinity();
+	EXPECT_FALSE(Stationary());
+}
+
+TEST(QmParticleSprite, ViewMasksPreserveNewestFirstOrderAndResetBetweenCameras)
+{
+	qm_particles::SVisibleSlots Slots{};
+	const auto Read = [&](bool Shell) {
+		std::vector<int> vIndices;
+		Slots.Visit(Shell, [&](int Slot) { vIndices.push_back(Slot); });
+		return vIndices;
+	};
+	Slots.Select(0, true, true);
+	Slots.Select(31, true, true);
+	Slots.Select(17, false, true);
+	Slots.Select(5, true, true);
+	EXPECT_EQ(Read(false), (std::vector<int>{31, 5, 0}));
+	EXPECT_EQ(Read(true), (std::vector<int>{31, 17, 5, 0}));
+	Slots = {};
+	Slots.Select(16, false, true);
+	EXPECT_TRUE(Read(false).empty());
+	EXPECT_EQ(Read(true), (std::vector<int>{16}));
+}
+
+TEST(QmParticleBurst, CapacityAndInvalidPositionsDoNotShortenTheGeneratorSequence)
+{
+	const vec2 Pos(30.5f, 42.f);
+	int Generated = 0;
+	std::vector<int> vStored;
+	const auto Generate = [&](CParticle &Particle) {
+		EXPECT_EQ(Particle.m_Rot, 0.f);
+		EXPECT_TRUE(Particle.m_Collides);
+		Particle.m_Spr = Generated++;
+		Particle.m_Rot = 1.f;
+	};
+	const auto Store = [&](const CParticle &Particle) {
+		EXPECT_EQ(Particle.m_Pos, Pos);
+		vStored.push_back(Particle.m_Spr);
+	};
+	EXPECT_EQ(qm_particles::EmitBurst(Pos, 5, 2, Generate, Store), 2);
+	EXPECT_EQ(qm_particles::EmitBurst(Pos, 3, 0, Generate, Store), 0);
+	EXPECT_EQ(qm_particles::EmitBurst({std::numeric_limits<float>::infinity(), 0}, 4, 4, Generate, Store), 0);
+	EXPECT_EQ(qm_particles::EmitBurst(Pos, 2, 4, Generate, Store), 2);
+	EXPECT_EQ(Generated, 14);
+	EXPECT_EQ(vStored, (std::vector<int>{0, 1, 12, 13}));
 }

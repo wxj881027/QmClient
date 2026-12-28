@@ -1480,7 +1480,6 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 	case CCommandBuffer::CMD_CREATE_BUFFER_OBJECT: Cmd_CreateBufferObject(static_cast<const CCommandBuffer::SCommand_CreateBufferObject *>(pBaseCommand)); break;
 	case CCommandBuffer::CMD_UPDATE_BUFFER_OBJECT: Cmd_UpdateBufferObject(static_cast<const CCommandBuffer::SCommand_UpdateBufferObject *>(pBaseCommand)); break;
 	case CCommandBuffer::CMD_RECREATE_BUFFER_OBJECT: Cmd_RecreateBufferObject(static_cast<const CCommandBuffer::SCommand_RecreateBufferObject *>(pBaseCommand)); break;
-	case CCommandBuffer::CMD_COPY_BUFFER_OBJECT: Cmd_CopyBufferObject(static_cast<const CCommandBuffer::SCommand_CopyBufferObject *>(pBaseCommand)); break;
 	case CCommandBuffer::CMD_DELETE_BUFFER_OBJECT: Cmd_DeleteBufferObject(static_cast<const CCommandBuffer::SCommand_DeleteBufferObject *>(pBaseCommand)); break;
 
 	case CCommandBuffer::CMD_CREATE_BUFFER_CONTAINER: Cmd_CreateBufferContainer(static_cast<const CCommandBuffer::SCommand_CreateBufferContainer *>(pBaseCommand)); break;
@@ -2228,7 +2227,7 @@ void CCommandProcessorFragment_OpenGL2::Cmd_UpdateBufferObject(const CCommandBuf
 	void *pUploadData = pCommand->m_pUploadData;
 	auto pOwnedUpload = TakeGraphicsUpload(pCommand->m_pUploadData, pCommand->m_DeletePointer);
 	const int Index = pCommand->m_BufferIndex;
-	const size_t Offset = reinterpret_cast<uintptr_t>(pCommand->m_pOffset);
+	const size_t Offset = pCommand->m_Offset;
 	if(static_cast<size_t>(Index) >= m_vBufferObjectIndices.size() || m_vBufferObjectIndices[Index].m_BufferObjectId == 0 ||
 		!m_vBufferObjectIndices[Index].m_Data.Write(Offset, pCommand->m_DataSize, pUploadData))
 	{
@@ -2241,35 +2240,6 @@ void CCommandProcessorFragment_OpenGL2::Cmd_UpdateBufferObject(const CCommandBuf
 
 	glBindBuffer(GL_ARRAY_BUFFER, BufferObject.m_BufferObjectId);
 	glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)Offset, (GLsizeiptr)(pCommand->m_DataSize), BufferObject.m_Data.Data() + Offset);
-	glBindBuffer(GL_ARRAY_BUFFER, 0);
-}
-
-void CCommandProcessorFragment_OpenGL2::Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand)
-{
-	const int WriteIndex = pCommand->m_WriteBufferIndex;
-	const int ReadIndex = pCommand->m_ReadBufferIndex;
-	const size_t WriteOffset = pCommand->m_WriteOffset;
-	const size_t ReadOffset = pCommand->m_ReadOffset;
-	if(static_cast<size_t>(WriteIndex) >= m_vBufferObjectIndices.size() || static_cast<size_t>(ReadIndex) >= m_vBufferObjectIndices.size() ||
-		m_vBufferObjectIndices[WriteIndex].m_BufferObjectId == 0 || m_vBufferObjectIndices[ReadIndex].m_BufferObjectId == 0)
-	{
-		BufferObjectError("Cannot copy an unavailable buffer object.");
-		return;
-	}
-
-	SBufferObject &ReadBufferObject = m_vBufferObjectIndices[ReadIndex];
-	SBufferObject &WriteBufferObject = m_vBufferObjectIndices[WriteIndex];
-
-	if(!WriteBufferObject.m_Data.CopyFrom(ReadBufferObject.m_Data, ReadOffset, WriteOffset, pCommand->m_CopySize))
-	{
-		BufferObjectError("Invalid buffer object copy range.");
-		return;
-	}
-	if(pCommand->m_CopySize == 0)
-		return;
-
-	glBindBuffer(GL_ARRAY_BUFFER, WriteBufferObject.m_BufferObjectId);
-	glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)WriteOffset, (GLsizeiptr)(pCommand->m_CopySize), WriteBufferObject.m_Data.Data() + WriteOffset);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 

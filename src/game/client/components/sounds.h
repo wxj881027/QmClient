@@ -19,17 +19,14 @@ class CSoundLoading : public IJob
 	bool m_Render;
 	bool m_StageSamples;
 	const CSoundPack m_SoundPack;
-	std::vector<int> m_vSampleIds;
-	bool m_Complete = true;
+	std::vector<ISound::SSoundPackSample> m_vStagedSamples;
 
 public:
 	CSoundLoading(CGameClient *pGameClient, bool Render, bool StageSamples = false, const char *pSoundPack = nullptr);
 	void Run() override; // NOLINT(misc-override-with-different-visibility)
 
 	const char *SoundPack() const { return m_SoundPack.Name(); }
-	const std::vector<int> &SampleIds() const { return m_vSampleIds; }
-	bool Complete() const { return m_Complete; }
-	void DiscardStagedSamples();
+	bool PublishSoundPack();
 };
 
 class CSounds : public CComponent
@@ -48,16 +45,16 @@ class CSounds : public CComponent
 	int m_QueuePos;
 	int64_t m_QueueWaitTime;
 	std::shared_ptr<CSoundLoading> m_pSoundJob;
-	bool m_WaitForSoundJob;
 	std::shared_ptr<CSoundLoading> m_pReloadJob;
 	bool m_ReloadRestartPending = false;
 	char m_aPendingSoundPack[sizeof(CConfig::m_SndPack)] = "";
 	char m_aLoadedSoundPack[sizeof(CConfig::m_SndPack)] = "";
 
 	void UpdateChannels();
+	bool InitialLoadFinished();
 	bool StartReload(const char *pSoundPack);
 	void UpdateReload();
-	void ApplyReload(const CSoundLoading &ReloadJob);
+	void ApplyReload(CSoundLoading &ReloadJob);
 	int GetSampleId(int SetId);
 
 	float m_GuiSoundVolume = -1.0f;

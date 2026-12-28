@@ -43,35 +43,6 @@ int unsigned *CSkins7::ms_apColorVariables[NUM_DUMMIES][protocol7::NUM_SKINPARTS
 
 #define SKINS_DIR "skins7"
 
-static ColorRGBA DetermineBloodColorFromInfo(const CImageInfo &Info)
-{
-	const size_t Step = Info.PixelSize();
-	const size_t Pitch = Info.m_Width * Step;
-	const size_t PartX = Info.m_Width / 2;
-	const size_t PartY = 0;
-	const size_t PartWidth = Info.m_Width / 2;
-	const size_t PartHeight = Info.m_Height / 2;
-
-	int64_t aColors[3] = {0};
-	for(size_t y = PartY; y < PartY + PartHeight; y++)
-	{
-		for(size_t x = PartX; x < PartX + PartWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * Step;
-			if(Info.m_pData[Offset + 3] > 128)
-			{
-				for(size_t c = 0; c < 3; c++)
-				{
-					aColors[c] += Info.m_pData[Offset + c];
-				}
-			}
-		}
-	}
-
-	const vec3 NormalizedColor = normalize(vec3(aColors[0], aColors[1], aColors[2]));
-	return ColorRGBA(NormalizedColor.x, NormalizedColor.y, NormalizedColor.z);
-}
-
 // TODO: uncomment
 // const float MIN_EYE_BODY_COLOR_DIST = 80.f; // between body and eyes (LAB color space)
 
@@ -124,7 +95,6 @@ static std::shared_ptr<const QmChatAvatar::SSource> CreateChatAvatarPartSource(c
 
 static void PrepareSkinPartVisuals(CSkins7::CSkinPartLoadJob::SResult &Result)
 {
-	Result.m_BloodColor = DetermineBloodColorFromInfo(Result.m_OriginalImage);
 	Result.m_QmSkinOutline = CreateSkinPartOutline(Result.m_OriginalImage, Result.m_PartType);
 	Result.m_pChatAvatarOriginal = CreateChatAvatarPartSource(Result.m_OriginalImage, Result.m_PartType);
 	Result.m_pChatAvatarColorable = Result.m_SharedTexture ? Result.m_pChatAvatarOriginal : CreateChatAvatarPartSource(Result.m_GrayscaleImage, Result.m_PartType);

@@ -9,7 +9,7 @@
 
 namespace
 {
-	bool IsMovingWaterServer(const CGameClient &Game)
+	bool IsMovingWaterServer(CGameClient &Game)
 	{
 		const CServerInfo &Info = Game.Client()->ServerInfo();
 		const char *pType = Info.m_aGameType;
@@ -31,7 +31,7 @@ namespace
 				FillMissing(*Game.m_ConnectServerInfo);
 		}
 		const CCommunity *pCommunity = pBrowser && !NeedCommunity() ? pBrowser->Community(pCommunityId) : nullptr;
-		return ShouldEnableQmMovingWaterTiles(Game.m_GameInfo.m_aGameType, pType, NeedCommunity() ? nullptr : pCommunityId, pCommunity ? pCommunity->Name() : nullptr);
+		return Game.m_QmServerModes.MovingWaterTiles(Game.m_GameInfo.m_aGameType, pType, NeedCommunity() ? nullptr : pCommunityId, pCommunity ? pCommunity->Name() : nullptr);
 	}
 }
 

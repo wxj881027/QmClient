@@ -57,15 +57,6 @@ namespace
 		float m_Left, m_Right;
 		ColorRGBA m_Color;
 	};
-
-	void EmitPreparedBand(const CQuadOutput &Output, const SQmTrailBandSection &A, const SQmTrailBandSection &B)
-	{
-		for(int Strip = 0; Strip < 3; ++Strip)
-		{
-			const ColorRGBA Ca = A.m_aColor[Strip], Cb = B.m_aColor[Strip], Cc = B.m_aColor[Strip + 1], Cd = A.m_aColor[Strip + 1];
-			Output.Add(A.m_aPos[Strip], B.m_aPos[Strip], B.m_aPos[Strip + 1], A.m_aPos[Strip + 1], Ca, Cb, Cc, Cd, false);
-		}
-	}
 }
 
 std::optional<int64_t> qm_tee_trail::TickFromTime(double Time)
@@ -116,9 +107,46 @@ double qm_tee_trail::CTrailClock::Update(double GameTime, double FrameTicks, boo
 	return m_Time;
 }
 
+ColorRGBA qm_tee_trail::STrailPalette::Sample(const CTrailPart &Point) const
+{
+	switch(m_Mode)
+	{
+	case EMode::RAINBOW:
+	{
+		const double Period = std::max(5, m_Length) * 2.0;
+		const double Phase = m_ClientId * 0.37;
+		return color_cast<ColorRGBA>(ColorHSLA(float(std::fmod(Point.m_Time / Period + Phase, 1.0)), 1.0f, 0.5f)).WithAlpha(m_Color.a);
+	}
+	case EMode::SPEED:
+		return color_cast<ColorRGBA>(ColorHSLA(0.66f * (1 - std::clamp(Point.m_Speed / 30.0f, 0.0f, 1.0f)), 1.0f, 0.55f)).WithAlpha(m_Color.a);
+	case EMode::RANDOM:
+	{
+		const unsigned Seed = unsigned(m_ClientId) * 0x45d9f3bu + unsigned(Point.m_Tick) * 0x119de1f3u;
+		return color_cast<ColorRGBA>(ColorHSLA((Seed & 0xffff) / 65535.0f, 1.0f, 0.55f)).WithAlpha(m_Color.a);
+	}
+	default:
+		return m_Color;
+	}
+}
+
+void qm_tee_trail::CTrailState::PrepareColors(const STrailPalette &Palette)
+{
+	// 环形队列只在最新一端写入。固定点的时间、tick 和速度不随帧变化，渐隐仍由几何阶段逐帧计算。
+	const size_t Changed = m_Palette == Palette ? std::min(m_Uncolored, m_Count) : m_Count;
+	for(size_t i = 0; i < Changed; ++i)
+	{
+		auto &Point = m_aPoints[(m_First + m_Count - 1 - i) % MAX_POINTS];
+		Point.m_Col = Palette.Sample(Point);
+	}
+	m_Head.m_Col = Palette.Sample(m_Head);
+	m_Palette = Palette;
+	m_Uncolored = 0;
+}
+
 void qm_tee_trail::CTrailState::Reset()
 {
 	m_First = m_Count = 0;
+	m_Uncolored = 0;
 	m_LastTime = -1.0;
 	m_Carry = 0.0;
 	m_LastSpeed = 0.0f;
@@ -133,6 +161,7 @@ void qm_tee_trail::CTrailState::Push(const CTrailPart &Point)
 		--m_Count;
 	}
 	m_aPoints[(m_First + m_Count++) % MAX_POINTS] = Point;
+	m_Uncolored = std::min(m_Uncolored + 1, m_Count);
 }
 
 void qm_tee_trail::CTrailState::Update(vec2 Position, double Time, float Speed, float Life, EUpdateMode Mode)
@@ -174,7 +203,10 @@ void qm_tee_trail::CTrailState::Update(vec2 Position, double Time, float Speed, 
 			if(distance(LastPoint.m_Pos, m_Head.m_Pos) > 0.001f)
 				Push(m_Head);
 			else
+			{
 				LastPoint = m_Head;
+				m_Uncolored = std::max(m_Uncolored, size_t{1});
+			}
 		}
 		m_Head = CTrailPart();
 		m_Head.m_Pos = Position;
@@ -255,7 +287,7 @@ void qm_tee_trail::CTrailState::Export(std::vector<CTrailPart> &vOut) const
 	}
 }
 
-bool qm_tee_trail::CTrailState::ExportVisible(std::vector<CTrailPart> &vOut, vec2 Min, vec2 Max) const
+bool qm_tee_trail::CTrailState::ExportVisible(std::vector<CTrailPart> &vOut, vec2 Min, vec2 Max, const STrailPalette &Palette)
 {
 	// 只有全部采样点都落在同一条边之外才能剔除。头部入屏时不扫描历史，
 	// 整条出屏时不向暂存数组写入。去重条件与 Export 相同，边界上的点可见。
@@ -277,6 +309,7 @@ bool qm_tee_trail::CTrailState::ExportVisible(std::vector<CTrailPart> &vOut, vec
 		}
 		if(!Mask)
 		{
+			PrepareColors(Palette);
 			Export(vOut);
 			if(vOut.size() >= 2)
 				return true;
@@ -401,7 +434,7 @@ namespace
 		for(size_t i = 1; i < SampleCount; ++i)
 		{
 			const SQmTrailBandSection Current = PrepareSection(i);
-			EmitPreparedBand(Output, Previous, Current);
+			Output.BandSegment(Previous, Current, false);
 			Previous = Current;
 		}
 	}
@@ -413,8 +446,10 @@ void qm_tee_trail::BuildEffect(const std::vector<CTrailPart> &vTrail, int Style,
 	AppendEffect(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, vOut, PixelSize, Taper, Fade, pPixelNoiseCache);
 }
 
-void qm_tee_trail::AppendEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
+static void GenerateTrail(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed,
+	std::vector<qm_tee_trail::SQuad> &vOut, float PixelSize, bool Taper, bool Fade, qm_tee_trail::CPixelNoiseCache *pPixelNoiseCache, const qm_tee_trail::SVisibleMesh *pTarget)
 {
+	using namespace qm_tee_trail;
 	if(vTrail.size() < 2 || !std::isfinite(CurTime) || !std::isfinite(Width) || !std::isfinite(PixelSize))
 		return;
 	Style = ResolveStyle(Style);
@@ -428,11 +463,14 @@ void qm_tee_trail::AppendEffect(const std::vector<CTrailPart> &vTrail, int Style
 		size_t End = First + 1;
 		while(End < Trail.size() && Trail[End].m_Segment == Trail[First].m_Segment)
 			++End;
+		if(First == 0 && End == Trail.size())
+		{
+			BuildTrailSegment(Trail, Style, UsePresetPalette, CurTime, Width, Seed, CQuadOutput(vOut, pTarget), PixelSize, Taper, Fade, pPixelNoiseCache);
+			return;
+		}
 		// 分段只隔开位置来源的跳变；旧段仍按原始出生时间参与绘制和消散。
 		const size_t PreviousSize = vOut.size();
 		BuildTrailSegment(Trail.subspan(First, End - First), Style, UsePresetPalette, CurTime, Width, Seed, Output, PixelSize, Taper, Fade, pPixelNoiseCache);
-		if(First == 0 && End == Trail.size())
-			return;
 		// 只有发生断点才需要把新段主体移到本角色的发光层前面。
 		size_t BodyEnd = PreviousSize;
 		while(BodyEnd < vOut.size() && !vOut[BodyEnd].m_Additive)
@@ -442,4 +480,19 @@ void qm_tee_trail::AppendEffect(const std::vector<CTrailPart> &vTrail, int Style
 		NormalEnd += BodyEnd - PreviousSize;
 		First = End;
 	}
+	if(pTarget)
+		for(const auto &Quad : vOut)
+			pTarget->Add(Quad);
+}
+
+void qm_tee_trail::AppendEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
+{
+	GenerateTrail(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, vOut, PixelSize, Taper, Fade, pPixelNoiseCache, nullptr);
+}
+
+void qm_tee_trail::BuildVisibleEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed,
+	const SVisibleMesh &Target, std::vector<SQuad> &vSplitQuads, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
+{
+	vSplitQuads.clear();
+	GenerateTrail(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, vSplitQuads, PixelSize, Taper, Fade, pPixelNoiseCache, &Target);
 }

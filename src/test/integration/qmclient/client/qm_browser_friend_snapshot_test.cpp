@@ -18,16 +18,36 @@ namespace
 	{
 		std::vector<CServerInfo> m_vServers;
 		uint64_t m_Revision = 0;
+		uint64_t m_SortedRevision = 0;
 
 	public:
 		void SetServers(std::vector<CServerInfo> Servers)
 		{
 			m_vServers = std::move(Servers);
 			++m_Revision;
+			++m_SortedRevision;
+		}
+		void Ping(int Index, int Latency)
+		{
+			m_vServers.at(Index).m_Latency = Latency;
+			++m_Revision;
 		}
 		int NumServers() const override { return static_cast<int>(m_vServers.size()); }
-		const CServerInfo *Get(int Index) const override { return &m_vServers.at(Index); }
+		mutable int m_SourceReads = 0;
+		const CServerInfo *Get(int Index) const override
+		{
+			++m_SourceReads;
+			return &m_vServers.at(Index);
+		}
 		uint64_t FriendListRevision() const override { return m_Revision; }
+		uint64_t SortedRowsRevision() const override { return m_SortedRevision; }
+		int NumSortedServers() const override { return NumServers(); }
+		mutable int m_Reads = 0;
+		const CServerInfo *SortedGet(int Index) const override
+		{
+			++m_Reads;
+			return Get(Index);
+		}
 	};
 
 	class BrowserFriendSnapshot : public ::testing::Test
@@ -66,6 +86,124 @@ namespace
 			return m_List.Groups().at(m_pFriends->FindCategory(IFriends::DEFAULT_CATEGORY));
 		}
 	};
+}
+
+TEST_F(BrowserFriendSnapshot, LatencyRefreshCopiesOnlyAffectedServersAndPublishesEveryGroupTogether)
+{
+	m_pFriends->AddFriend("", "Clan");
+	m_Browser.SetServers({Server("Alpha", {"Alice"}), Server("Beta", {"Bob"}), Server("Other", {})});
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 2U);
+	EXPECT_EQ(m_List.OnlineCount(m_pFriends->FindCategory(IFriends::DEFAULT_CATEGORY)), 2);
+	EXPECT_EQ(m_List.PlayerItems(), 2);
+	EXPECT_EQ(m_List.ClanMembers(), 2);
+	ASSERT_EQ(m_List.FollowedClans().size(), 1U);
+	const auto &vMembers = m_List.FollowedClans().front().m_vMembers;
+	ASSERT_EQ(vMembers.size(), 2U);
+	const auto Alice = Online()[0];
+	int Copies = 0;
+	const auto Copy = [&](const CServerInfo &Info) {
+		++Copies;
+		return std::make_shared<CServerInfo>(Info);
+	};
+	m_Browser.Ping(2, 21);
+	m_Browser.m_SourceReads = 0;
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false, Copy));
+	EXPECT_EQ(m_Browser.m_SourceReads, 2);
+	EXPECT_EQ(Copies, 0);
+	m_Browser.Ping(0, 42);
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false, Copy));
+	EXPECT_EQ(Copies, 1);
+	EXPECT_EQ(Alice.ServerInfo()->m_Latency, 0);
+	EXPECT_EQ(Online()[0].ServerInfo()->m_Latency, 42);
+	EXPECT_EQ(Online()[0].ServerInfo(), vMembers[0].ServerInfo());
+
+	m_Browser.Ping(0, 64);
+	m_Browser.Ping(1, 35);
+	EXPECT_FALSE(m_List.Update(*m_pFriends, m_Browser, false, [](const CServerInfo &Info) {
+		if(Info.m_Latency == 35)
+			throw std::bad_alloc();
+		return std::make_shared<CServerInfo>(Info);
+	}));
+	EXPECT_EQ(Online()[0].ServerInfo()->m_Latency, 42);
+	EXPECT_EQ(vMembers[1].ServerInfo()->m_Latency, 0);
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	EXPECT_EQ(Online()[0].ServerInfo()->m_Latency, 64);
+	EXPECT_EQ(vMembers[1].ServerInfo()->m_Latency, 35);
+	EXPECT_EQ(Online()[1].ServerInfo(), vMembers[1].ServerInfo());
+}
+
+TEST_F(BrowserFriendSnapshot, RechecksOnlyMatchingServersAndKeepsFirstPlayerOnLatencyTies)
+{
+	auto First = Server("First", {"Alice", "Alice"});
+	str_copy(First.m_vClients[1].m_aClan, "Other");
+	m_Browser.SetServers({First, Server("Middle", {"Bob"}), Server("Last", {"Alice"})});
+	m_Browser.Ping(0, 60);
+	m_Browser.Ping(2, 20);
+	CQmBrowserFollowSearch Search;
+	Search.Update(m_Browser, "Alice", false);
+	ASSERT_NE(Search.OnlinePlayer().m_pServer, nullptr);
+	EXPECT_STREQ(Search.OnlinePlayer().m_pServer->m_aName, "Last");
+	m_Browser.Ping(0, 20);
+	EXPECT_EQ(Search.OnlinePlayer().m_pClient, nullptr);
+	m_Browser.m_SourceReads = 0;
+	Search.Update(m_Browser, "Alice", false);
+	EXPECT_EQ(m_Browser.m_SourceReads, 2);
+	const auto Match = Search.OnlinePlayer();
+	ASSERT_NE(Match.m_pClient, nullptr);
+	EXPECT_STREQ(Match.m_pServer->m_aName, "First");
+	EXPECT_STREQ(Match.m_pClient->m_aClan, "Clan");
+	m_Browser.SetServers({Server("First", {"Bob"}), Server("Middle", {"Bob"}), Server("Last", {"Bob"})});
+	Search.Update(m_Browser, "Alice", false);
+	EXPECT_EQ(Search.OnlinePlayer().m_pClient, nullptr);
+	Search.Update(m_Browser, "Clan", true);
+	EXPECT_EQ(Search.ClanPreview().m_Online, 3);
+	m_Browser.Ping(1, 55);
+	m_Browser.m_SourceReads = 0;
+	Search.Update(m_Browser, "Clan", true);
+	EXPECT_EQ(m_Browser.m_SourceReads, 0);
+	EXPECT_EQ(Search.ClanPreview().m_Online, 3);
+}
+
+TEST_F(BrowserFriendSnapshot, SavedPlayerTracksExactClanAndRosterChangesWithoutDependingOnServers)
+{
+	CQmBrowserFollowSearch Search;
+	Search.Update(m_Browser, "Alice", false);
+	EXPECT_NE(Search.SavedPlayer(*m_pFriends, nullptr), nullptr);
+	EXPECT_EQ(Search.SavedPlayer(*m_pFriends, ""), nullptr);
+	EXPECT_NE(Search.SavedPlayer(*m_pFriends, "Clan"), nullptr);
+	m_pFriends->RemoveFriend("Alice", "Clan");
+	EXPECT_EQ(Search.SavedPlayer(*m_pFriends, "Clan"), nullptr);
+	m_pFriends->AddFriend("Alice", "Other");
+	EXPECT_EQ(Search.SavedPlayer(*m_pFriends, "Clan"), nullptr);
+	ASSERT_NE(Search.SavedPlayer(*m_pFriends, nullptr), nullptr);
+	EXPECT_STREQ(Search.SavedPlayer(*m_pFriends, nullptr)->m_aClan, "Other");
+	Search.Update(m_Browser, "Bob", false);
+	ASSERT_NE(Search.SavedPlayer(*m_pFriends, nullptr), nullptr);
+	EXPECT_STREQ(Search.SavedPlayer(*m_pFriends, nullptr)->m_aName, "Bob");
+	Search.Update(m_Browser, "Clan", true);
+	EXPECT_EQ(Search.SavedPlayer(*m_pFriends, nullptr), nullptr);
+}
+
+TEST_F(BrowserFriendSnapshot, OnlineCountTracksFriendStateAndSameSizeReplacementWithoutRescanning)
+{
+	CQmBrowserOnlineFriends Count;
+	auto Second = Server("Two", {"Alice", "Bob", "Chris"});
+	Second.m_vClients.back().m_FriendState = IFriends::FRIEND_CLAN;
+	m_Browser.SetServers({Server("One", {"Alice"}), Second});
+	EXPECT_EQ(Count.Count(m_Browser), 2);
+	m_Browser.Ping(0, 50);
+	EXPECT_EQ(Count.Count(m_Browser), 2);
+	EXPECT_EQ(m_Browser.m_Reads, 2);
+
+	m_pFriends->RemoveFriend("Bob", "Clan");
+	m_Browser.SetServers({Server("One", {"Alice"}), Server("Two", {"Alice", "Bob"})});
+	EXPECT_EQ(Count.Count(m_Browser), 1);
+	EXPECT_EQ(m_Browser.m_Reads, 4);
+	m_Browser.SetServers({Server("One", {"Chris"}), Server("Two", {"Bob"})});
+	EXPECT_EQ(Count.Count(m_Browser), 0);
+	m_Browser.SetServers({});
+	EXPECT_EQ(Count.Count(m_Browser), 0);
 }
 
 TEST_F(BrowserFriendSnapshot, SeveralPlayersInOneServerShareOneOwnedSnapshot)

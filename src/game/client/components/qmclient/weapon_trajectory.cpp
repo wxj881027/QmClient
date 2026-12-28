@@ -19,6 +19,7 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <vector>
 
@@ -74,11 +75,13 @@ void CQmWeaponTrajectory::Render(
 		color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClLaserShotgunInnerColor)));
 	TrajectoryColor.a = TrajectoryAlpha;
 
-	// 轨迹预算不足时 lambda 可能提前返回而不写 LandingPos，光标就画在原点；
-	// 零初始化让这条提前返回的分支行为确定，而不是读栈上残留值。
-	vec2 LandingPos(0.0f, 0.0f);
-	bool HasValidHit = false;
-	const bool Prepared = m_Scratch.TryPrepare([&]() -> bool {
+	const auto &Scene = GameClient()->Scene();
+	const float Intra = Scene.Character(ClientId).m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+	const vec2 Direction = direction(GameClient()->m_Players.GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra));
+	const vec2 Position = Scene.Position(ClientId);
+	const SQmWeaponTrajectoryScratch::SRequest Request{Scene.Frame(), Scene.TeamRevision(), ClientId, Weapon, Position, Direction,
+		Collision()->QmAxiomQuadTime(), Collision()->QmAxiomQuadCollisionEnabled(), g_Config.m_QmWeaponTrajectoryWidth, TrajectoryColor};
+	const bool Prepared = m_Scratch.PrepareFrame(Request, [&](vec2 &LandingPos, bool &HasValidHit) -> bool {
 		// 逐像素碰撞按整段最坏采样数计入这一条预览的预算。
 		constexpr int MaxLineSamples = 1'048'576;
 		int LineSamplesRemaining = MaxLineSamples;
@@ -92,13 +95,9 @@ void CQmWeaponTrajectory::Render(
 			return true;
 		};
 
-		float Intra = GameClient()->Scene().Character(ClientId).m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
-		const float Angle = GameClient()->m_Players.GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
-		const vec2 Direction = direction(Angle);
 		if(length(Direction) < 0.0001f)
 			return false;
 
-		const vec2 Position = GameClient()->Scene().Position(ClientId);
 		if(!QmCollision::CanRoundPosition(Position))
 			return false;
 		int TuneZone = 0;
@@ -164,22 +163,27 @@ void CQmWeaponTrajectory::Render(
 			return CanTeleportToWall(AirPos, PrevPos);
 		};
 
+		// 同一条轨迹的多段可能反复碰到相同候选。反弹后是否忽略自己仍逐段判断，
+		// 其余资格只在首次遇到该角色时检查，命中距离相同仍取原来的遍历顺序。
+		const bool HasOthers = CanHitOtherPlayers && Scene.Active().Size() > int(Scene.Active().Contains(ClientId));
+		std::bitset<MAX_CLIENTS> Checked, Eligible;
 		auto FindBlockingTee = [&](const vec2 &From, const vec2 &To, bool IgnoreShooter, vec2 &OutPos) -> bool {
+			if(IgnoreShooter && !HasOthers)
+				return false;
 			float ClosestDistance = distance(From, To) + 1.0f;
 			bool Found = false;
 			GameClient()->VisitNearbyPlayers(From, To, CCharacterCore::PhysicalSize(), [&](int i) {
+				if(i == ClientId ? IgnoreShooter : !CanHitOtherPlayers)
+					return;
 				const CGameClient::CClientData &ClientData = GameClient()->m_aClients[i];
-				if(!ClientData.m_Active || ClientData.m_Team == TEAM_SPECTATORS)
-					return;
-				if(!GameClient()->m_Snap.m_aCharacters[i].m_Active)
-					return;
-				if(i == ClientId && IgnoreShooter)
-					return;
-				if(i != ClientId && !CanHitOtherPlayers)
-					return;
-				const bool IsOneSuper = ClientData.m_Super || ShooterData.m_Super;
-				const bool IsOneSolo = ClientData.m_Solo || ShooterData.m_Solo;
-				if(!IsOneSuper && (!GameClient()->m_Teams.SameTeam(i, ClientId) || IsOneSolo))
+				if(!Checked[i])
+				{
+					Checked[i] = true;
+					Eligible[i] = ClientData.m_Active && ClientData.m_Team != TEAM_SPECTATORS && GameClient()->m_Snap.m_aCharacters[i].m_Active &&
+						      (ClientData.m_Super || ShooterData.m_Super ||
+							      (!ClientData.m_Solo && !ShooterData.m_Solo && GameClient()->m_Teams.SameTeam(i, ClientId)));
+				}
+				if(!Eligible[i])
 					return;
 
 				vec2 ClosestPoint;
@@ -371,25 +375,23 @@ void CQmWeaponTrajectory::Render(
 			}
 		}
 
-		if(HasValidHit)
-			TrajectoryColor = QmInvertWeaponTrajectoryColor(TrajectoryColor);
-
 		if(vLineSegments.empty())
 			return false;
 
 		if(g_Config.m_QmWeaponTrajectoryWidth > 1)
-			return m_Scratch.PrepareQuads(TrajectoryHalfWidth, TrajectoryColor);
+			return m_Scratch.PrepareQuads(TrajectoryHalfWidth, HasValidHit ? QmInvertWeaponTrajectoryColor(TrajectoryColor) : TrajectoryColor);
 		return true;
 	});
 	if(!Prepared)
 		return;
 
+	if(m_Scratch.m_HasValidHit)
+		TrajectoryColor = QmInvertWeaponTrajectoryColor(TrajectoryColor);
 	if(!QmWeaponTrajectoryUsesLineStyle(Weapon))
 	{
-		const ColorRGBA BaseColor = HasValidHit ? QmInvertWeaponTrajectoryColor(TrajectoryColor) : TrajectoryColor;
 		Graphics()->TextureClear();
 		Graphics()->QuadsBegin();
-		QmDrawWeaponTrajectoryDots(*Graphics(), vPoints, BaseColor, TrajectoryAlpha, TrajectoryHalfWidth);
+		QmDrawWeaponTrajectoryDots(*Graphics(), vPoints, TrajectoryColor, TrajectoryAlpha, TrajectoryHalfWidth);
 		Graphics()->QuadsEnd();
 
 		const IGraphics::CTextureHandle &GrenadeCursor = GameClient()->m_GameSkin.m_SpriteWeaponGrenadeCursor;
@@ -402,8 +404,8 @@ void CQmWeaponTrajectory::Render(
 			CursorScale = std::clamp(CursorScale, 0.3f, 3.0f);
 			const float CursorSize = 64.0f * CursorScale * 0.8f;
 			IGraphics::CQuadItem CursorQuad(
-				LandingPos.x,
-				LandingPos.y,
+				m_Scratch.m_LandingPos.x,
+				m_Scratch.m_LandingPos.y,
 				CursorSize * CursorSpriteScaleX,
 				CursorSize * CursorSpriteScaleY);
 

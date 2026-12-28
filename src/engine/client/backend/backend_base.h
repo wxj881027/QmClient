@@ -107,7 +107,7 @@ public:
 	void MarkFramePresented() noexcept { m_FramePresented = true; }
 	bool FramePresented() const noexcept { return m_FramePresented; }
 
-	virtual void StartCommands(size_t CommandCount, size_t EstimatedRenderCallCount) {}
+	virtual void StartCommands(const CCommandBuffer &Buffer) {}
 	virtual void EndCommands() {}
 	// CPU 消费者结束后取消跨缓冲保留的读回；不能继续等待已跳过的命令。
 	virtual void AbortReadbacks() noexcept {}

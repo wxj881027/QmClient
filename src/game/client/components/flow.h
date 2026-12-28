@@ -27,6 +27,7 @@ public:
 
 	vec2 Get(vec2 Pos);
 	void Add(vec2 Pos, vec2 Vel, float Size);
+	void AddExplosion(vec2 Pos);
 	void Update();
 };
 

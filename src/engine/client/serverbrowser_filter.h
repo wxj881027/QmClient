@@ -6,6 +6,7 @@
 #include <engine/serverbrowser.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ class CServerBrowserFilter
 
 	std::string m_Input;
 	std::vector<SToken> m_vTokens;
+	uint64_t m_Revision = 0;
 
 public:
 	template<size_t N>
@@ -46,10 +48,12 @@ public:
 		}
 		m_Input = aInput;
 		m_vTokens.swap(vTokens);
+		++m_Revision;
 		return true;
 	}
 
 	bool Active() const { return !m_Input.empty(); }
+	uint64_t Revision() const { return m_Revision; }
 
 	bool Matches(const char *pText) const
 	{

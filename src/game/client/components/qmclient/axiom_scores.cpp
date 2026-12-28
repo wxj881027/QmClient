@@ -218,6 +218,7 @@ try
 	const json_value *pPlayers = JsonField(pAxiom, "players");
 	if(pPlayers->type != json_array)
 		return;
+	m_QueryWindow = {};
 	for(unsigned PlayerIndex = 0; PlayerIndex < pPlayers->u.array.length; ++PlayerIndex)
 	{
 		const json_value *pPlayer = pPlayers->u.array.values[PlayerIndex];
@@ -482,11 +483,23 @@ bool CQmAxiomScores::IsFailureStatus(EQmAxiomScoreStatus Status)
 	       Status == EQmAxiomScoreStatus::INVALID_RESPONSE;
 }
 
-bool CQmAxiomScores::IsWithinWindow(int64_t Timestamp, int64_t Now, int64_t WindowMs)
+bool CQmAxiomScores::IsWithinWindow(int64_t Timestamp, int64_t Now, int64_t WindowMs, int64_t *pRemaining)
 {
-	if(Timestamp <= 0 || Now < Timestamp)
+	if(Timestamp <= 0)
 		return false;
-	return Now - Timestamp < WindowMs * time_freq() / 1000;
+	if(Now < Timestamp)
+	{
+		// 回拨后，这个窗口还可能重新生效，下一次查询重新判定。
+		if(pRemaining)
+			*pRemaining = 0;
+		return false;
+	}
+	const int64_t Remaining = WindowMs * time_freq() / 1000 - (Now - Timestamp);
+	if(Remaining <= 0)
+		return false;
+	if(pRemaining)
+		*pRemaining = std::min(*pRemaining, Remaining);
+	return true;
 }
 
 int64_t CQmAxiomScores::FailureRetryWindowMs(int ConsecutiveFailures)
@@ -672,6 +685,7 @@ catch(...)
 
 void CQmAxiomScores::AbortActiveRequests(bool ResetFetchingStates) noexcept
 {
+	m_QueryWindow = {};
 	SCacheEntry *pEntry = nullptr;
 	const auto CacheIt = m_Cache.find(m_ActivePlayerName);
 	if(CacheIt != m_Cache.end())
@@ -1080,6 +1094,8 @@ CQmAxiomScores::TCache::iterator CQmAxiomScores::FindOrCreateCacheEntry(const ch
 		for(auto *&pBound : m_apScoreboardEntries)
 			if(pBound == &*Oldest)
 				pBound = nullptr;
+		if(m_QueryWindow.m_pEntry == &*Oldest)
+			m_QueryWindow = {};
 		m_Cache.erase(Oldest);
 	}
 	return Added;
@@ -1539,30 +1555,49 @@ void CQmAxiomScores::FinishActiveQueryIfIdle()
 void CQmAxiomScores::EnsureQueried(const char *pPlayerName) noexcept
 try
 {
-	if(!pPlayerName || pPlayerName[0] == '\0' || static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName))
+	if(!pPlayerName || pPlayerName[0] == '\0')
 		return;
 	// 统计页的双模式和 DDStats 查询仍以单活动玩家运行。
 	if(m_SearchRequest.m_pRequest || m_aModeRequests[0].m_pRequest || m_aModeRequests[1].m_pRequest || m_DdStatsRequest.m_pRequest || m_pDdStatsParseJob)
 		return;
 
+	auto *pBound = m_QueryWindow.m_pEntry;
+	if(!pBound || pBound->first != pPlayerName)
+	{
+		if(static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName))
+			return;
+		pBound = nullptr;
+	}
 	const int64_t Now = CurrentTick();
-	const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
-	if(CacheIt == m_Cache.end())
-		return;
-	// 新节点先拥有名字再淘汰旧节点；后续只借用本次命中的稳定键，不逐帧复制。
-	const std::string &Name = CacheIt->first;
-	SCacheEntry &Entry = CacheIt->second;
+	if(!pBound)
+	{
+		const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
+		if(CacheIt == m_Cache.end())
+			return;
+		pBound = &*CacheIt;
+	}
+	const std::string &Name = pBound->first;
+	SCacheEntry &Entry = pBound->second;
 	Entry.m_LastAccessTick = Now;
 	Entry.m_LastAccessOrder = ++m_AccessOrderClock;
-	const bool SearchFresh = Entry.m_Result.m_SearchStatus == EQmAxiomScoreStatus::READY && IsWithinWindow(Entry.m_LastSearchSuccessTick, Now, AXIOM_SEARCH_CACHE_TTL_MS);
+	if(pBound == m_QueryWindow.m_pEntry && Now >= m_QueryWindow.m_Start && Now - m_QueryWindow.m_Start < m_QueryWindow.m_Duration)
+		return;
+
+	// 搜索、两个模式和 DDStats 的成功期和退避期相互独立。仅在所有请求都可跳过时，
+	// 才沿用本次结果到最早边界，期间每次访问仍维护原有的淘汰顺序。
+	m_QueryWindow = {};
+	int64_t Remaining = std::numeric_limits<int64_t>::max();
+	const auto Within = [&](int64_t Timestamp, int64_t WindowMs) {
+		return IsWithinWindow(Timestamp, Now, WindowMs, &Remaining);
+	};
+	const bool SearchFresh = Entry.m_Result.m_SearchStatus == EQmAxiomScoreStatus::READY && Within(Entry.m_LastSearchSuccessTick, AXIOM_SEARCH_CACHE_TTL_MS);
 	if(!SearchFresh)
 	{
-		// 持久化缓存刷新期间仍保持 READY，以便 UI 继续显示旧数据；请求本身
-		// 仍然是唯一的 in-flight 标记，不能因为 READY 状态而每帧取消重发。
-		if(m_SearchRequest.m_pRequest && m_SearchRequest.m_PlayerName == Name)
+		if(Within(Entry.m_LastSearchFailureTick, FailureRetryWindowMs(Entry.m_SearchFailureCount)))
+		{
+			m_QueryWindow = {pBound, Now, Remaining};
 			return;
-		if(IsWithinWindow(Entry.m_LastSearchFailureTick, Now, FailureRetryWindowMs(Entry.m_SearchFailureCount)))
-			return;
+		}
 
 		BeginActiveQuery(Name.c_str());
 		StartSearchRequest(Name.c_str(), Entry);
@@ -1576,22 +1611,21 @@ try
 	for(int Index = 0; Index < (int)Entry.m_Result.m_aModes.size(); ++Index)
 	{
 		const EQmAxiomScoreStatus Status = Entry.m_Result.m_aModes[Index].m_Status;
-		if(Status == EQmAxiomScoreStatus::READY && IsWithinWindow(Entry.m_aLastModeSuccessTick[Index], Now, AXIOM_SCORE_CACHE_TTL_MS))
+		if(Status == EQmAxiomScoreStatus::READY && Within(Entry.m_aLastModeSuccessTick[Index], AXIOM_SCORE_CACHE_TTL_MS))
 			continue;
-		if(m_aModeRequests[Index].m_pRequest && m_aModeRequests[Index].m_PlayerName == Name)
-			continue;
-		if(IsWithinWindow(Entry.m_aLastModeFailureTick[Index], Now, FailureRetryWindowMs(Entry.m_aModeFailureCount[Index])))
+		if(Within(Entry.m_aLastModeFailureTick[Index], FailureRetryWindowMs(Entry.m_aModeFailureCount[Index])))
 			continue;
 		aNeedsRequest[Index] = true;
 		AnyRequestNeeded = true;
 	}
-	const bool DdStatsFresh = !m_DdStatsEnabled || IsWithinWindow(Entry.m_LastDdStatsSuccessTick, Now, AXIOM_SCORE_CACHE_TTL_MS);
-	const bool DdStatsFetching = (m_DdStatsRequest.m_pRequest || m_pDdStatsParseJob) && m_ActivePlayerName == Name;
-	const bool DdStatsRetryBlocked = IsWithinWindow(Entry.m_LastDdStatsFailureTick, Now, FailureRetryWindowMs(Entry.m_DdStatsFailureCount));
-	const bool NeedDdStats = m_DdStatsEnabled && !DdStatsFresh && !DdStatsFetching && !DdStatsRetryBlocked;
-	AnyRequestNeeded |= NeedDdStats;
-	if(!AnyRequestNeeded)
+	const bool NeedDdStats = m_DdStatsEnabled &&
+		!Within(Entry.m_LastDdStatsSuccessTick, AXIOM_SCORE_CACHE_TTL_MS) &&
+		!Within(Entry.m_LastDdStatsFailureTick, FailureRetryWindowMs(Entry.m_DdStatsFailureCount));
+	if(!AnyRequestNeeded && !NeedDdStats)
+	{
+		m_QueryWindow = {pBound, Now, Remaining};
 		return;
+	}
 
 	BeginActiveQuery(Name.c_str());
 	for(int Index = 0; Index < (int)aNeedsRequest.size(); ++Index)

@@ -127,6 +127,7 @@ class CCommandBuffer
 		}
 
 		unsigned char *DataPtr() { return m_pData; }
+		const unsigned char *DataPtr() const { return m_pData; }
 		unsigned DataSize() const { return m_Size; }
 		unsigned DataUsed() const { return m_Used; }
 	};
@@ -186,7 +187,6 @@ public:
 		CMD_CREATE_BUFFER_OBJECT, // create vbo
 		CMD_RECREATE_BUFFER_OBJECT, // recreate vbo
 		CMD_UPDATE_BUFFER_OBJECT, // update vbo
-		CMD_COPY_BUFFER_OBJECT, // copy vbo to another
 		CMD_DELETE_BUFFER_OBJECT, // delete vbo
 
 		CMD_CREATE_BUFFER_CONTAINER, // create vao
@@ -550,33 +550,21 @@ public:
 			SCommand(CMD_RENDER_TARGET_READBACK_FLUSH) {}
 	};
 
-	struct SCommand_CreateBufferObject : public SCommand_Upload
+	template<unsigned Command>
+	struct SCommand_InitBufferObject : public SCommand_Upload
 	{
-		SCommand_CreateBufferObject() :
-			SCommand_Upload(CMD_CREATE_BUFFER_OBJECT) {}
+		SCommand_InitBufferObject() :
+			SCommand_Upload(Command) {}
 
 		int m_BufferIndex;
-
 		bool m_DeletePointer = false;
 		mutable void *m_pUploadData = nullptr;
 		size_t m_DataSize;
-
-		int m_Flags; // @see EBufferObjectCreateFlags
+		int m_Flags;
 	};
 
-	struct SCommand_RecreateBufferObject : public SCommand_Upload
-	{
-		SCommand_RecreateBufferObject() :
-			SCommand_Upload(CMD_RECREATE_BUFFER_OBJECT) {}
-
-		int m_BufferIndex;
-
-		bool m_DeletePointer = false;
-		mutable void *m_pUploadData = nullptr;
-		size_t m_DataSize;
-
-		int m_Flags; // @see EBufferObjectCreateFlags
-	};
+	using SCommand_CreateBufferObject = SCommand_InitBufferObject<CMD_CREATE_BUFFER_OBJECT>;
+	using SCommand_RecreateBufferObject = SCommand_InitBufferObject<CMD_RECREATE_BUFFER_OBJECT>;
 
 	struct SCommand_UpdateBufferObject : public SCommand_Upload
 	{
@@ -586,22 +574,9 @@ public:
 		int m_BufferIndex;
 
 		bool m_DeletePointer = false;
-		void *m_pOffset;
+		size_t m_Offset = 0;
 		mutable void *m_pUploadData = nullptr;
 		size_t m_DataSize;
-	};
-
-	struct SCommand_CopyBufferObject : public SCommand
-	{
-		SCommand_CopyBufferObject() :
-			SCommand(CMD_COPY_BUFFER_OBJECT) {}
-
-		int m_WriteBufferIndex;
-		int m_ReadBufferIndex;
-
-		size_t m_ReadOffset;
-		size_t m_WriteOffset;
-		size_t m_CopySize;
 	};
 
 	struct SCommand_DeleteBufferObject : public SCommand
@@ -2085,6 +2060,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	};
 	SMaterialInstance BeginMaterialInstance(const SMaterialSamples &Samples, unsigned TrailSteps, const vec4 &Projection);
 	void KickCommandBuffer(bool FrameEnd = false);
+	template<typename T, typename F>
+	void QueueBufferObject(int Index, size_t Size, void *pData, int Flags, CGraphicsUploadData<void> &Owned, F Accepted);
 	void FlushPendingBufferObjectDeletes();
 	void FlushPendingMesh3DDeletes();
 
@@ -2342,8 +2319,6 @@ public:
 	// modern GL functions
 	int CreateBufferObject(size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer = false) override;
 	void RecreateBufferObject(int BufferIndex, size_t UploadDataSize, void *pUploadData, int CreateFlags, bool IsMovedPointer = false) override;
-	void UpdateBufferObjectInternal(int BufferIndex, size_t UploadDataSize, void *pUploadData, void *pOffset, bool IsMovedPointer = false);
-	void CopyBufferObjectInternal(int WriteBufferIndex, int ReadBufferIndex, size_t WriteOffset, size_t ReadOffset, size_t CopyDataSize);
 	void DeleteBufferObject(int BufferIndex) override;
 
 	int CreateBufferContainer(SBufferContainerInfo *pContainerInfo) override;

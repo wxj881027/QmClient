@@ -391,6 +391,8 @@ public:
 	virtual bool IsServerlistStale() const { return false; }
 	virtual int LoadingProgression() const = 0;
 	virtual uint64_t FriendListRevision() const = 0;
+	// 排序、筛选、服务器信息、社区归属和好友状态的发布版本。单独回填延迟无需重建行索引。
+	virtual uint64_t SortedRowsRevision() const { return FriendListRevision(); }
 	// QmClient: 当前客户端自身的位置分类（br_location 或 geoip 推断）。
 	// 与服务器 m_Location 同一套枚举；用于「同地区服务器延迟列显示绿色」。
 	virtual int GetCurrentClientLocation() const = 0;

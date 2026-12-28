@@ -1,3 +1,5 @@
+#include <base/str.h>
+
 #include <generated/protocol.h>
 
 #include <game/client/components/qmclient/modes.h>
@@ -5,6 +7,8 @@
 
 #include <gtest/gtest.h>
 #include <test/test.h>
+
+#include <string>
 
 TEST(QmGoresMode, ManualGuideRevealOverridesAutomaticGuideHiding)
 {
@@ -24,22 +28,62 @@ TEST(QmGoresMode, DebugRouteDoesNotUseHideGuidesGate)
 
 TEST(QmGoresMode, MovingWaterTilesRequireAxiomOrGoresContext)
 {
-	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("Gores", "", "", ""));
-	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("", "DDNet Gores", "", ""));
-	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("", "", "axiom-cn", ""));
-	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("", "", "", "Axiom"));
-	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("DDRaceNetwork", "DDNet", "kog", "DDNet"));
-	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles(nullptr, nullptr, nullptr, nullptr));
+	CQmServerModes Modes;
+	EXPECT_TRUE(Modes.MovingWaterTiles("Gores", "", "", ""));
+	EXPECT_TRUE(Modes.MovingWaterTiles("", "DDNet Gores", "", ""));
+	EXPECT_TRUE(Modes.MovingWaterTiles("", "", "axiom-cn", ""));
+	EXPECT_TRUE(Modes.MovingWaterTiles("", "", "", "Axiom"));
+	EXPECT_FALSE(Modes.MovingWaterTiles("DDRaceNetwork", "DDNet", "kog", "DDNet"));
+	EXPECT_FALSE(Modes.MovingWaterTiles(nullptr, nullptr, nullptr, nullptr));
 }
 
 TEST(QmGoresMode, DirectAxiomConnectionRequiresAnExplicitGameTypeWithoutCommunity)
 {
-	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("AXRace", "", nullptr, nullptr));
-	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("", "axiom", "", ""));
-	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("AXRace", "", "ddnet", "DDNet"));
-	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("Race", "Other AXRace", nullptr, nullptr));
-	EXPECT_FALSE(ShouldEnableQmMovingWaterTiles("NotGores", "", "notaxiom", ""));
-	EXPECT_TRUE(ShouldEnableQmMovingWaterTiles("DDNet [GORES]", "", "", ""));
+	CQmServerModes Modes;
+	EXPECT_TRUE(Modes.MovingWaterTiles("AXRace", "", nullptr, nullptr));
+	EXPECT_TRUE(Modes.MovingWaterTiles("", "axiom", "", ""));
+	EXPECT_FALSE(Modes.MovingWaterTiles("AXRace", "", "ddnet", "DDNet"));
+	EXPECT_FALSE(Modes.MovingWaterTiles("Race", "Other AXRace", nullptr, nullptr));
+	EXPECT_FALSE(Modes.MovingWaterTiles("NotGores", "", "notaxiom", ""));
+	EXPECT_TRUE(Modes.MovingWaterTiles("DDNet [GORES]", "", "", ""));
+}
+
+TEST(QmGoresMode, SharedContextKeepsSubstringAndWordRulesSeparateOnInPlaceChanges)
+{
+	CQmServerModes Modes;
+	char aGameType[] = "NotGores";
+	char aId[] = "notaxiom";
+	char aName[] = "Other group";
+	EXPECT_TRUE(Modes.IsGoresGameMode(aGameType));
+	EXPECT_TRUE(Modes.IsAxiomId(aId));
+	EXPECT_FALSE(Modes.MovingWaterTiles(aGameType, "", aId, aName));
+	aId[3] = '-';
+	EXPECT_FALSE(Modes.IsAxiomId(aId));
+	str_copy(aName, "AXIOM-cn");
+	EXPECT_TRUE(Modes.MovingWaterTiles(aGameType, "", aId, aName));
+	EXPECT_TRUE(Modes.IsAxiomName(aName));
+	str_copy(aName, "Other");
+	EXPECT_FALSE(Modes.IsAxiomName(aName));
+	EXPECT_FALSE(Modes.MovingWaterTiles(aGameType, "", aId, aName));
+	str_copy(aGameType, "Gores");
+	EXPECT_TRUE(Modes.MovingWaterTiles(aGameType, "", aId, aName));
+	str_copy(aGameType, "Race");
+	EXPECT_FALSE(Modes.IsGoresGameMode(aGameType));
+	EXPECT_FALSE(Modes.MovingWaterTiles(aGameType, "", aId, aName));
+}
+
+TEST(QmGoresMode, CommunityRefreshPreservesDirectFallbackAndNeverMatchesTruncatedNames)
+{
+	CQmServerModes Modes;
+	const std::string Prefix(63, 'x');
+	const std::string Name = Prefix + " Axiom";
+	EXPECT_TRUE(Modes.IsAxiomName(Name.c_str()));
+	EXPECT_FALSE(Modes.IsAxiomName(Prefix.c_str()));
+	EXPECT_TRUE(Modes.MovingWaterTiles("AXRace", "", "", Name.c_str()));
+	EXPECT_FALSE(Modes.MovingWaterTiles("AXRace", "", "", Prefix.c_str()));
+	EXPECT_TRUE(Modes.MovingWaterTiles("AXRace", "", nullptr, nullptr));
+	EXPECT_FALSE(Modes.MovingWaterTiles("AXRace", "", "ddnet", nullptr));
+	EXPECT_TRUE(Modes.MovingWaterTiles("AXRace", "", nullptr, nullptr));
 }
 
 TEST(QmGoresMode, LinkedFastInputTemporarilyOverridesAndRestoresThePreviousValue)

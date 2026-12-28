@@ -61,6 +61,8 @@
 #include <game/client/components/qmclient/audio_pack_catalog.h>
 #include <game/client/components/qmclient/browser_friend_list.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
+#include <game/client/components/qmclient/browser_row_cache.h>
+#include <game/client/components/qmclient/browser_selection.h>
 #include <game/client/components/qmclient/demo_clips.h>
 #include <game/client/components/qmclient/demo_list_job.h>
 #include <game/client/components/qmclient/local_save_display.h>
@@ -2226,6 +2228,7 @@ protected:
 		}
 	};
 	CQmBrowserFriendList m_BrowserFriendList;
+	CQmBrowserOnlineFriends m_BrowserOnlineFriends;
 	CQmBrowserFollowSearch m_BrowserFollowSearch;
 	CLineInputBuffered<MAX_NAME_LENGTH> m_BrowserPlayerFollowInput;
 	CLineInputBuffered<MAX_CLAN_LENGTH> m_BrowserClanFollowInput;
@@ -2258,10 +2261,11 @@ protected:
 
 	std::vector<unsigned char> m_vFriendsCategoryExpanded;
 	std::vector<std::string> m_vFriendsCategoryNames;
+	uint64_t m_FriendsCategoryNamesRevision = 0;
 	std::vector<CButtonContainer> m_vFriendsCategoryManageButtons;
 	std::string m_FriendsCategoryExpandedStateCache;
 	bool m_FriendsCategoryExpandedLoaded = false;
-	std::vector<std::string> m_vFriendTooltipText;
+	std::string m_FriendTooltipText;
 	int m_FriendAddCategoryIndex = 0;
 	CUi::SSelectionPopupContext m_FriendsAddCategoryPopupContext;
 	std::vector<std::string> m_vFriendAddCategoryNames;
@@ -2645,6 +2649,13 @@ private:
 	void LocateBrowserFollowedClan(const char *pTag);
 	void ShowBrowserUnfollowConfirmation(const char *pName, const char *pClan);
 	CQmMapDifficultyCatalog m_MapDifficultyCatalog;
+	bool m_BrowserDifficultyHookInstalled = false;
+	CQmBrowserServerRows m_BrowserServerRows;
+	CQmBrowserMapCategoryScan m_BrowserMapCategoryScan;
+	CServerBrowserFilter m_BrowserHighlight;
+	std::deque<CQmBrowserRowCache> m_qBrowserRows;
+	std::vector<CQmBrowserPlayerRow> m_vBrowserPlayers;
+	CQmBrowserSelection<sizeof(g_Config.m_UiServerAddress)> m_BrowserServerSelection;
 	// 难度缓存合批落盘：多次请求结果在同一窗口内只写一次磁盘。
 	int64_t m_NextDifficultySave = 0;
 	CQmScreenshotManager m_ScreenshotManager;
@@ -2661,8 +2672,6 @@ private:
 	void RenderServerbrowserTabBar(CUIRect TabBar);
 	void RenderServerbrowserToolBox(CUIRect ToolBox);
 	void RenderServerbrowser(CUIRect MainView, bool DrawBackground);
-	template<typename F>
-	bool PrintHighlighted(const char *pName, F &&PrintFn);
 	CTeeRenderInfo GetTeeRenderInfo(vec2 Size, const char *pSkinName, bool CustomSkinColors, int CustomSkinColorBody, int CustomSkinColorFeet) const;
 	static void ConchainFriendlistUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	static void ConchainFavoritesUpdate(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);

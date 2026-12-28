@@ -35,6 +35,7 @@ namespace
 TEST_F(DdnetBrowserDifficulty, MissingMapIsFetchedOnceAndRestoredFromCache)
 {
 	EXPECT_EQ(m_Catalog.FindForServer(m_Server), nullptr);
+	EXPECT_TRUE(CQmMapDifficultyCatalog::NeedsServerRequest(m_Server, nullptr));
 	Request();
 	m_Now += time_freq();
 	str_copy(m_Server.m_aName, "Another room");
@@ -49,6 +50,7 @@ TEST_F(DdnetBrowserDifficulty, MissingMapIsFetchedOnceAndRestoredFromCache)
 	EXPECT_TRUE(m_Catalog.DdnetCacheDirty());
 	const auto *pEntry = m_Catalog.FindForServer(m_Server);
 	ASSERT_NE(pEntry, nullptr);
+	EXPECT_FALSE(CQmMapDifficultyCatalog::NeedsServerRequest(m_Server, pEntry));
 	EXPECT_EQ(pEntry->m_Category, "Brutal");
 	EXPECT_EQ(pEntry->m_Points, 27);
 	EXPECT_STREQ(pEntry->StarLabel(), "★★★★☆");

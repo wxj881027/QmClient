@@ -1,5 +1,7 @@
 #include "skin_source_job.h"
 
+#include "skin_pixel_prepare.h"
+
 #include <base/hash.h>
 #include <base/log.h>
 #include <base/mem.h>
@@ -138,32 +140,6 @@ bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const I
 	const size_t BodyWidth = Body.m_W * (Data.m_Info.m_Width / Body.m_GridX);
 	const size_t BodyHeight = Body.m_H * (Data.m_Info.m_Height / Body.m_GridY);
 
-	const size_t PixelStep = Data.m_Info.PixelSize();
-	const size_t Pitch = Data.m_Info.m_Width * PixelStep;
-
-	// 只统计身体区域中透明度超过阈值的像素。
-	{
-		int64_t aColors[3] = {0};
-		for(size_t y = 0; y < BodyHeight; y++)
-		{
-			for(size_t x = 0; x < BodyWidth; x++)
-			{
-				const size_t Offset = y * Pitch + x * PixelStep;
-				if(Data.m_Info.m_pData[Offset + 3] > 128)
-				{
-					for(size_t c = 0; c < 3; c++)
-					{
-						aColors[c] += Data.m_Info.m_pData[Offset + c];
-					}
-				}
-			}
-		}
-		const vec3 NormalizedColor = normalize(vec3(aColors[0], aColors[1], aColors[2]));
-		Data.m_BloodColor = ColorRGBA(NormalizedColor.x, NormalizedColor.y, NormalizedColor.z);
-	}
-
-	if(Cancelled())
-		return false;
 	Data.m_Metrics.Reset();
 	Data.m_Metrics.m_Body.m_Width = Plan.m_Body.m_Width;
 	Data.m_Metrics.m_Body.m_Height = Plan.m_Body.m_Height;
@@ -198,59 +174,7 @@ bool CSkins::PrepareSkinData(const char *pName, SQmSkinSourceData &Data, const I
 		log_error("skins", "Failed to allocate grayscale skin: %s", pName);
 		return false;
 	}
-	ConvertToGrayscale(Data.m_InfoGrayscale);
-	if(Cancelled())
-		return false;
-
-	size_t aFreq[256] = {0};
-	uint8_t OrgWeight = 1;
-	constexpr uint8_t NewWeight = 192;
-
-	// 保持原有亮度直方图的阈值和并列处理规则。
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			if(Data.m_InfoGrayscale.m_pData[Offset + 3] > 128)
-			{
-				aFreq[Data.m_InfoGrayscale.m_pData[Offset]]++;
-			}
-		}
-	}
-
-	if(Cancelled())
-		return false;
-	for(int i = 1; i < 256; i++)
-	{
-		if(aFreq[OrgWeight] < aFreq[i])
-		{
-			OrgWeight = i;
-		}
-	}
-
-	// 保留原浮点运算顺序和截断规则。每个亮度只做一次映射，包含透明像素的 RGB。
-	uint8_t aRemap[256];
-	for(int Value = 0; Value < 256; ++Value)
-	{
-		if(Value <= OrgWeight)
-			aRemap[Value] = static_cast<uint8_t>((Value / static_cast<float>(OrgWeight)) * NewWeight);
-		else
-			aRemap[Value] = static_cast<uint8_t>(((Value - OrgWeight) / static_cast<float>(255 - OrgWeight)) * (255 - NewWeight) + NewWeight);
-	}
-	for(size_t y = 0; y < BodyHeight; y++)
-	{
-		for(size_t x = 0; x < BodyWidth; x++)
-		{
-			const size_t Offset = y * Pitch + x * PixelStep;
-			const uint8_t v = aRemap[Data.m_InfoGrayscale.m_pData[Offset]];
-			Data.m_InfoGrayscale.m_pData[Offset] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 1] = v;
-			Data.m_InfoGrayscale.m_pData[Offset + 2] = v;
-		}
-	}
-
-	if(Cancelled())
+	if(!QmSkinPixels::PrepareSkin(Data.m_InfoGrayscale, BodyWidth, BodyHeight, Data.m_BloodColor, pJob))
 		return false;
 	const bool CompleteColorable = pPrepared->PrepareVariant(1, Data.m_InfoGrayscale, g_pData->m_aSprites, pJob);
 	if(Cancelled())
@@ -341,16 +265,22 @@ void CQmSkinDownloadJob::Run()
 		char aPath[IO_MAX_PATH_LENGTH];
 		str_format(aPath, sizeof(aPath), "downloadedskins/%s.png", m_aName);
 		Data.ReadLastModified(m_pStorage, aPath, IStorage::TYPE_SAVE);
-		void *pPngData = nullptr;
-		unsigned PngSize = 0;
-		const bool Read = State() != STATE_ABORTED && m_pStorage->ReadFile(aPath, IStorage::TYPE_SAVE, &pPngData, &PngSize);
-		const std::unique_ptr<void, decltype(&free)> pFile(pPngData, free);
-		if(!Read)
-			return;
-		if(State() != STATE_ABORTED)
-			Decoded = CImageLoader::LoadPng(pFile.get(), PngSize, aPath, Data.m_Info);
-		if(Decoded && m_CompareRemote && PngSize <= CQmSkinDownloadSession::MAX_RESPONSE_SIZE && State() != STATE_ABORTED)
-			CacheDigest = sha256(pFile.get(), PngSize);
+		if(!m_CompareRemote)
+			Decoded = QmSkinPixels::LoadFile(*m_pStorage, aPath, IStorage::TYPE_SAVE, Data.m_Info, this);
+		else
+		{
+			// 摘要与解码必须来自同一份文件内容，不能在两次打开之间被替换。
+			void *pPngData = nullptr;
+			unsigned PngSize = 0;
+			const bool Read = State() != STATE_ABORTED && m_pStorage->ReadFile(aPath, IStorage::TYPE_SAVE, &pPngData, &PngSize);
+			const std::unique_ptr<void, decltype(&free)> pFile(pPngData, free);
+			if(!Read)
+				return;
+			if(State() != STATE_ABORTED)
+				Decoded = CImageLoader::LoadPng(pFile.get(), PngSize, aPath, Data.m_Info);
+			if(Decoded && PngSize <= CQmSkinDownloadSession::MAX_RESPONSE_SIZE && State() != STATE_ABORTED)
+				CacheDigest = sha256(pFile.get(), PngSize);
+		}
 	}
 	if(State() == STATE_ABORTED)
 		return;

@@ -2340,8 +2340,7 @@ bool CTClient::IsGoresDrownBoardMode() const
 
 bool CTClient::IsGoresGameMode() const
 {
-	const char *pGameType = GameClient()->m_GameInfo.m_aGameType;
-	return pGameType != nullptr && pGameType[0] != '\0' && str_find_nocase(pGameType, "gores") != nullptr;
+	return GameClient()->m_QmServerModes.IsGoresGameMode(GameClient()->m_GameInfo.m_aGameType);
 }
 
 bool CTClient::IsGoresMapProgressMap() const

@@ -11,6 +11,71 @@
 #include <span>
 #include <vector>
 
+TEST(QmWeaponTrajectoryGeometry, ViewsReuseOneCompletedPathUntilAimSceneOrStyleChanges)
+{
+	SQmWeaponTrajectoryScratch Scratch;
+	SQmWeaponTrajectoryScratch::SRequest Key{18, 3, 4, 2, {3, 7}, {1, 0}, 1.0, true, 2, {0.2f, 1.f, 0.1f, 0.5f}};
+	int Calls = 0;
+	const auto Prepare = [&](vec2 &Landing, bool &Hit) {
+		++Calls;
+		Landing = Key.m_Position + Key.m_Direction * 12.f;
+		Hit = Calls == 1;
+		Scratch.m_vPoints.push_back(Landing);
+		return true;
+	};
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	EXPECT_EQ(Calls, 1);
+	EXPECT_TRUE(Scratch.m_HasValidHit);
+	EXPECT_EQ(Scratch.m_LandingPos, vec2(15, 7));
+	Key.m_Direction = vec2(0, 1);
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	EXPECT_EQ(Calls, 2);
+	EXPECT_FALSE(Scratch.m_HasValidHit);
+	ASSERT_EQ(Scratch.m_vPoints.size(), 1u);
+	EXPECT_EQ(Scratch.m_vPoints[0], vec2(3, 19));
+	++Key.m_Frame;
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	++Key.m_TeamRevision;
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	Key.m_QuadTime += 0.5;
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	Key.m_Color.a = 0.25f;
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	++Key.m_Width;
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	EXPECT_EQ(Calls, 7);
+	Scratch.Reset();
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	EXPECT_EQ(Calls, 8);
+}
+
+TEST(QmWeaponTrajectoryGeometry, FailedRebuildDoesNotPublishLandingOrReuseThePreviousPath)
+{
+	SQmWeaponTrajectoryScratch Scratch;
+	SQmWeaponTrajectoryScratch::SRequest Key{18, 3, 4, 2, {3, 7}, {1, 0}, 1.0, true, 2, {0.2f, 1.f, 0.1f, 0.5f}};
+	int Calls = 0;
+	const auto Prepare = [&](vec2 &Landing, bool &Hit) {
+		++Calls;
+		Landing = Key.m_Position;
+		Hit = true;
+		Scratch.m_vPoints.push_back(Landing);
+		if(Calls == 2)
+			throw std::bad_alloc();
+		return true;
+	};
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	++Key.m_ClientId;
+	ASSERT_FALSE(Scratch.PrepareFrame(Key, Prepare));
+	EXPECT_FALSE(Scratch.m_HasValidHit);
+	EXPECT_EQ(Scratch.m_LandingPos, vec2(0, 0));
+	EXPECT_TRUE(Scratch.m_vPoints.empty());
+	--Key.m_ClientId;
+	ASSERT_TRUE(Scratch.PrepareFrame(Key, Prepare));
+	EXPECT_EQ(Calls, 3);
+	ASSERT_EQ(Scratch.m_vPoints.size(), 1u);
+}
+
 TEST(QmWeaponTrajectoryGeometry, NextSuccessfulPreparationReplacesThePreviousDisplayMode)
 {
 	SQmWeaponTrajectoryScratch Scratch;

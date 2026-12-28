@@ -88,6 +88,143 @@ public:
 	typename TRows::value_type &operator[](size_t Index) { return *m_vOrder[Index]; }
 };
 
+// 引擎排序后未开启地图筛选时，行号即排序下标。补查独立保存待处理项，
+// 不必为了重试再次分类整个列表，开启星级筛选后不可见的地图仍然能被补查。
+class CQmBrowserServerRows
+{
+public:
+	struct SFilter
+	{
+		uint64_t m_SortedRevision;
+		uint64_t m_CatalogRevision;
+		uint64_t m_FavoriteRevision;
+		int m_Count;
+		int m_StarMask;
+		int m_CategoryMask;
+		bool m_EmptyOnly;
+		bool m_FavoriteOnly;
+		bool m_SortDifficulty;
+		bool NeedsDifficulty() const { return m_StarMask || m_CategoryMask || m_SortDifficulty; }
+		bool Filtered() const { return m_StarMask || m_CategoryMask || m_EmptyOnly || m_FavoriteOnly; }
+		bool operator==(const SFilter &) const = default;
+	};
+	struct SMatch
+	{
+		bool m_Visible;
+		bool m_Official;
+		bool m_Request;
+	};
+
+private:
+	struct SCheck
+	{
+		int m_Index;
+		bool m_Ratings;
+		bool m_Request;
+	};
+	SFilter m_Filter{};
+	std::vector<int> m_vIndices;
+	std::vector<SCheck> m_vChecks;
+	bool m_Ready = false;
+	bool m_Checked = false;
+	int64_t m_LastCheck = 0;
+	uint64_t m_RequestRevision = 0;
+
+public:
+	template<typename F>
+	bool Update(SFilter Filter, F &&Classify)
+	{
+		if(!Filter.m_FavoriteOnly)
+			Filter.m_FavoriteRevision = 0;
+		if(!Filter.NeedsDifficulty())
+			Filter.m_CatalogRevision = 0;
+		if(m_Ready && m_Filter == Filter)
+			return false;
+
+		m_Ready = false;
+		m_vIndices.clear();
+		m_vChecks.clear();
+		if(Filter.Filtered())
+			m_vIndices.reserve(Filter.m_Count);
+		if(Filter.Filtered() || Filter.NeedsDifficulty())
+		{
+			bool HasRatings = false;
+			for(int Index = 0; Index < Filter.m_Count; ++Index)
+			{
+				const SMatch Match = Classify(Index);
+				if(Filter.Filtered() && Match.m_Visible)
+					m_vIndices.push_back(Index);
+				const bool Ratings = !HasRatings && Match.m_Official;
+				HasRatings |= Ratings;
+				if(Filter.NeedsDifficulty() && (Ratings || Match.m_Request))
+					m_vChecks.push_back({Index, Ratings, Match.m_Request});
+			}
+		}
+		m_Filter = Filter;
+		m_Checked = false;
+		m_Ready = true;
+		return true;
+	}
+
+	template<typename F>
+	void RequestDue(int64_t Now, int64_t Frequency, uint64_t Revision, F &&Request)
+	{
+		// 补测延迟仍触发原有的提前重试，只重访候选项，不重做分类和选中定位。
+		if(m_vChecks.empty() || (m_Checked && m_RequestRevision == Revision && Now - m_LastCheck < Frequency))
+			return;
+		for(const auto &Check : m_vChecks)
+			Request(Check.m_Index, Check.m_Ratings, Check.m_Request);
+		m_LastCheck = Now;
+		m_RequestRevision = Revision;
+		m_Checked = true;
+	}
+
+	size_t size() const { return m_Filter.Filtered() ? m_vIndices.size() : static_cast<size_t>(m_Filter.m_Count); }
+	int operator[](size_t Index) const { return m_Filter.Filtered() ? m_vIndices[Index] : static_cast<int>(Index); }
+};
+
+// 收藏页沿排序顺序分帧采集地图类别。相同行数的更新不反复打断当前轮，
+// 记住开始时的版本，确保扫描中变动过的列表会再完整采集一次。
+class CQmBrowserMapCategoryScan
+{
+	uint64_t m_StartRevision = 0;
+	int m_Count = -1;
+	int m_Cursor = 0;
+	float m_NextScan = 0.0f;
+	bool m_Complete = false;
+
+public:
+	template<typename F>
+	void Advance(int Count, uint64_t Revision, float Now, bool Enabled, F &&Visit)
+	{
+		if(Count != m_Count)
+		{
+			m_Count = Count;
+			m_Cursor = 0;
+			m_NextScan = 0.0f;
+			m_Complete = false;
+		}
+		if(!Enabled || Count <= 0)
+			return;
+		if(m_Cursor == 0)
+		{
+			if((m_Complete && Revision == m_StartRevision) || Now < m_NextScan)
+				return;
+			m_StartRevision = Revision;
+		}
+		constexpr int ServersPerFrame = 64;
+		const int End = m_Cursor + std::min(Count - m_Cursor, ServersPerFrame);
+		for(; m_Cursor < End; ++m_Cursor)
+			Visit(m_Cursor);
+		if(m_Cursor == Count)
+		{
+			m_Cursor = 0;
+			m_NextScan = Now + 2.0f;
+			m_Complete = true;
+		}
+	}
+};
+
 // 每次重新筛选、排序或发布服务器信息时随可见列表一起失效。
 // 只保存地址和行号，未匹配也可复用，不持有可能被替换的服务器对象。
 template<size_t AddressSize>
@@ -100,8 +237,8 @@ class CQmBrowserSelection
 public:
 	void Invalidate() { m_Ready = false; }
 
-	template<typename F>
-	int Find(const char (&aAddress)[AddressSize], const std::vector<int> &vVisibleServerIndices, F &&AddressOf)
+	template<typename TRows, typename F>
+	int Find(const char (&aAddress)[AddressSize], const TRows &vVisibleServerIndices, F &&AddressOf)
 	{
 		if(m_Ready && str_comp(m_aAddress, aAddress) == 0)
 			return m_VisibleIndex;
@@ -124,7 +261,8 @@ public:
 };
 
 // 列表框返回可见行下标，详情和好友高亮使用浏览器排序列表中的下标。
-inline int QmBrowserSelectedSortedIndex(const std::vector<int> &vVisibleServerIndices, int VisibleIndex)
+template<typename TRows = std::vector<int>>
+inline int QmBrowserSelectedSortedIndex(const TRows &vVisibleServerIndices, int VisibleIndex)
 {
 	if(VisibleIndex < 0 || static_cast<size_t>(VisibleIndex) >= vVisibleServerIndices.size())
 		return -1;

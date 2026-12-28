@@ -107,31 +107,23 @@ namespace
 		return AddressKey;
 	}
 
-	const CCommunity *FindCommunity(const std::vector<CCommunity> &vCommunities, const char *pId)
-	{
-		const auto Found = std::find_if(vCommunities.begin(), vCommunities.end(), [pId](const auto &Community) {
-			return str_comp(Community.Id(), pId) == 0;
-		});
-		return Found == vCommunities.end() ? nullptr : &*Found;
-	}
-
-	std::vector<const CCommunity *> CollectFavorites(const std::vector<CCommunity> &vCommunities, const CFavoriteCommunityFilterList &Favorites)
+	std::vector<const CCommunity *> CollectFavorites(const CServerCommunityList &Communities, const CFavoriteCommunityFilterList &Favorites)
 	{
 		std::vector<const CCommunity *> vpResult;
 		for(const auto &Id : Favorites.Entries())
 		{
-			if(const auto *pCommunity = FindCommunity(vCommunities, Id.Id()))
+			if(const auto *pCommunity = Communities.Find(Id.Id()))
 				vpResult.push_back(pCommunity);
 		}
 		return vpResult;
 	}
 
-	std::vector<const CCommunity *> CollectCurrentCommunities(const std::vector<CCommunity> &vCommunities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
+	std::vector<const CCommunity *> CollectCurrentCommunities(const CServerCommunityList &Communities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
 	{
 		std::vector<const CCommunity *> vpResult;
 		if(Type == IServerBrowser::TYPE_INTERNET || Type == IServerBrowser::TYPE_FAVORITES)
 		{
-			for(const auto &Community : vCommunities)
+			for(const auto &Community : Communities.Entries())
 			{
 				if(!Excluded.Filtered(Community.Id()))
 					vpResult.push_back(&Community);
@@ -139,7 +131,7 @@ namespace
 		}
 		else if(Type >= IServerBrowser::TYPE_FAVORITE_COMMUNITY_1 && Type <= IServerBrowser::TYPE_FAVORITE_COMMUNITY_5)
 		{
-			const auto vpFavorites = CollectFavorites(vCommunities, Favorites);
+			const auto vpFavorites = CollectFavorites(Communities, Favorites);
 			const size_t Index = Type - IServerBrowser::TYPE_FAVORITE_COMMUNITY_1;
 			if(Index < vpFavorites.size())
 				vpResult.push_back(vpFavorites[Index]);
@@ -165,9 +157,9 @@ namespace
 		str_copy(pInfo->m_aCommunityType, IServerBrowser::COMMUNITY_TYPE_NONE);
 	}
 
-	void SetRankInfo(CServerInfo *pInfo, const std::vector<CCommunity> &vCommunities)
+	void SetRankInfo(CServerInfo *pInfo, const CServerCommunityList &Communities)
 	{
-		const auto *pCommunity = FindCommunity(vCommunities, pInfo->m_aCommunityId);
+		const auto *pCommunity = Communities.Find(pInfo->m_aCommunityId);
 		pInfo->m_HasRank = pCommunity == nullptr ? CServerInfo::RANK_UNAVAILABLE : pCommunity->HasRank(pInfo->m_aMap);
 	}
 
@@ -183,13 +175,13 @@ namespace
 		return g_Config.m_QmCustomCommunitiesUrl[0] != '\0' && !HasCustomSource;
 	}
 
-	unsigned HashCurrentCommunities(const std::vector<CCommunity> &vCommunities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
+	unsigned HashCurrentCommunities(const CServerCommunityList &Communities, int Type, const CFavoriteCommunityFilterList &Favorites, const CExcludedCommunityFilterList &Excluded)
 	{
 		unsigned Hash = 5381;
 		if(Type == IServerBrowser::TYPE_INTERNET || Type == IServerBrowser::TYPE_FAVORITES)
 		{
 			// 只在选择或顺序变化时遍历，避免为了计算哈希创建临时指针数组。
-			for(const auto &Community : vCommunities)
+			for(const auto &Community : Communities.Entries())
 			{
 				if(!Excluded.Filtered(Community.Id()))
 					Hash = (Hash << 5) + Hash + str_quickhash(Community.Id());
@@ -201,7 +193,7 @@ namespace
 			size_t CurrentIndex = 0;
 			for(const auto &CommunityId : Favorites.Entries())
 			{
-				const CCommunity *pCommunity = FindCommunity(vCommunities, CommunityId.Id());
+				const CCommunity *pCommunity = Communities.Find(CommunityId.Id());
 				if(pCommunity == nullptr)
 					continue;
 				if(CurrentIndex == CommunityIndex)
@@ -216,6 +208,49 @@ namespace
 	}
 
 } // namespace
+
+void CServerCommunityList::Append(CCommunity &&Community)
+{
+	// 只在候选列表中追加。自定义源可能也叫 none，保留排在最前面的条目。
+	m_ById.try_emplace(Community.Id(), m_vEntries.size());
+	m_vEntries.push_back(std::move(Community));
+}
+
+void CServerCommunityList::Swap(CServerCommunityList &Other) noexcept
+{
+	m_vEntries.swap(Other.m_vEntries);
+	m_ById.swap(Other.m_ById);
+}
+
+void CServerCommunityList::Remap(const std::vector<size_t> &vDestination) noexcept
+{
+	for(auto &[Id, Index] : m_ById)
+		Index = vDestination[Index];
+	if(m_ById.size() == m_vEntries.size())
+		return;
+	// 重名时按新列表的首项决定归属。
+	for(size_t Index = 0; Index < m_vEntries.size(); ++Index)
+	{
+		auto &First = m_ById.find(m_vEntries[Index].Id())->second;
+		First = std::min(First, vDestination[Index]);
+	}
+}
+
+const CCommunity *CServerCommunityList::Find(const char *pId) const
+{
+	if(!pId)
+		return nullptr;
+	const auto It = m_ById.find(pId);
+	return It == m_ById.end() ? nullptr : &m_vEntries[It->second];
+}
+
+CCommunity *CServerCommunityList::Find(const char *pId)
+{
+	if(!pId)
+		return nullptr;
+	const auto It = m_ById.find(pId);
+	return It == m_ById.end() ? nullptr : &m_vEntries[It->second];
+}
 
 // 只备份筛选与排序会改写的字段；容量跨次复用，不复制服务器文本和客户端数组。
 struct CServerBrowser::CSortBackup
@@ -811,8 +846,8 @@ void CServerBrowser::Filter()
 	const uint64_t FriendsRevision = m_pFriends->Revision();
 	const bool IgnoreClan = g_Config.m_ClFriendsIgnoreClan != 0;
 	m_FilterCache.Prepare(m_vpServerlist.size(), g_Config.m_BrFilterString, g_Config.m_BrExcludeString, g_Config.m_BrFilterConnectingPlayers != 0);
-	const bool FilterCommunities = !m_vCommunities.empty() && (m_ServerlistType == TYPE_INTERNET || m_ServerlistType == TYPE_FAVORITES);
-	const bool FilterCountriesAndTypes = FilterCommunities || (!m_vCommunities.empty() &&
+	const bool FilterCommunities = !m_Communities.m_vEntries.empty() && (m_ServerlistType == TYPE_INTERNET || m_ServerlistType == TYPE_FAVORITES);
+	const bool FilterCountriesAndTypes = FilterCommunities || (!m_Communities.m_vEntries.empty() &&
 		m_ServerlistType >= TYPE_FAVORITE_COMMUNITY_1 && m_ServerlistType <= TYPE_FAVORITE_COMMUNITY_5);
 	// 同一次同步过滤共用当前社区的有效排除集合，只检查一次是否已排除全部可选项。
 	const auto *pCountries = FilterCountriesAndTypes ? m_CountriesFilter.ActiveExclusions() : nullptr;
@@ -821,7 +856,7 @@ void CServerBrowser::Filter()
 	m_vSortedServerlist.clear();
 	m_vSortedServerlist.reserve(m_vpServerlist.size());
 
-	for(auto &Community : m_vCommunities)
+	for(auto &Community : m_Communities.m_vEntries)
 	{
 		Community.m_NumPlayers = 0;
 	}
@@ -912,16 +947,11 @@ void CServerBrowser::Filter()
 			}
 		}
 
-		if(Info.m_NumClients > 0 && !m_vCommunities.empty())
+		if(Info.m_NumClients > 0 && !m_Communities.m_vEntries.empty())
 		{
 			// 同一社区的相邻实例复用上一次查找。社区重排发生在本次过滤结束之后。
 			if(!pLastCommunity || str_comp(pLastCommunity->Id(), Info.m_aCommunityId) != 0)
-			{
-				const auto It = std::find_if(m_vCommunities.begin(), m_vCommunities.end(), [&Info](const auto &Elem) {
-					return str_comp(Elem.Id(), Info.m_aCommunityId) == 0;
-				});
-				pLastCommunity = It != m_vCommunities.end() ? &*It : nullptr;
-			}
+				pLastCommunity = m_Communities.Find(Info.m_aCommunityId);
 			if(pLastCommunity)
 				pLastCommunity->m_NumPlayers += Info.m_NumClients;
 		}
@@ -976,7 +1006,7 @@ public:
 		Backup.Clear();
 		Backup.m_vEntries.reserve(m_Browser.m_vpServerlist.size());
 		Backup.m_vSorted = m_Browser.m_vSortedServerlist;
-		Backup.m_vCommunityPlayers.reserve(m_Browser.m_vCommunities.size());
+		Backup.m_vCommunityPlayers.reserve(m_Browser.m_Communities.m_vEntries.size());
 		const uint64_t FriendsRevision = m_Browser.m_pFriends->Revision();
 		const bool IgnoreClan = g_Config.m_ClFriendsIgnoreClan != 0;
 		for(CServerEntry *pEntry : m_Browser.m_vpServerlist)
@@ -993,7 +1023,7 @@ public:
 					Backup.m_vClientFriends.push_back(Client.m_FriendState);
 			}
 		}
-		for(const auto &Community : m_Browser.m_vCommunities)
+		for(const auto &Community : m_Browser.m_Communities.m_vEntries)
 			Backup.m_vCommunityPlayers.push_back(Community.NumPlayers());
 		// 此前只准备备份；任一分配失败都未改动可见状态。
 		m_Prepared = true;
@@ -1027,7 +1057,7 @@ public:
 			}
 			Backup.m_vSorted.swap(m_Browser.m_vSortedServerlist);
 			for(size_t Index = 0; Index < Backup.m_vCommunityPlayers.size(); ++Index)
-				m_Browser.m_vCommunities[Index].m_NumPlayers = Backup.m_vCommunityPlayers[Index];
+				m_Browser.m_Communities.m_vEntries[Index].m_NumPlayers = Backup.m_vCommunityPlayers[Index];
 			m_Browser.m_FriendListRevision = m_FriendRevision;
 			m_Browser.m_NumSortedPlayers = m_NumSortedPlayers;
 			m_Browser.m_Sorthash = m_Sorthash;
@@ -1130,40 +1160,38 @@ void CServerBrowser::Sort()
 	m_Sorthash = SortHash();
 	// 服务器筛选和排序完成后再整理社区，最后的资源交换不分配内存。
 	SortCommunities();
+	// 即使行序相同，筛选人数和好友状态也可能更新。失败回滚不会走到这里。
+	++m_SortedRowsRevision;
 }
 
 void CServerBrowser::SortCommunities()
 {
-	if(std::is_sorted(m_vCommunities.begin(), m_vCommunities.end(), [](const CCommunity &Left, const CCommunity &Right) {
+	if(std::is_sorted(m_Communities.m_vEntries.begin(), m_Communities.m_vEntries.end(), [](const CCommunity &Left, const CCommunity &Right) {
 		   return Left.NumPlayers() > Right.NumPlayers();
 	   }))
 		return;
-	std::vector<size_t> vOrder(m_vCommunities.size());
-	std::vector<size_t> vDestination(m_vCommunities.size());
+	std::vector<size_t> vOrder(m_Communities.m_vEntries.size());
+	std::vector<size_t> vDestination(m_Communities.m_vEntries.size());
 	for(size_t Index = 0; Index < vOrder.size(); ++Index)
 		vOrder[Index] = Index;
 	std::stable_sort(vOrder.begin(), vOrder.end(), [this](size_t Left, size_t Right) {
-		return m_vCommunities[Left].NumPlayers() > m_vCommunities[Right].NumPlayers();
+		return m_Communities.m_vEntries[Left].NumPlayers() > m_Communities.m_vEntries[Right].NumPlayers();
 	});
 	for(size_t Index = 0; Index < vOrder.size(); ++Index)
 		vDestination[vOrder[Index]] = Index;
 	// 这里只交换已有资源；分配失败不会留下移动了一半的社区和悬空的国家/类型指针。
-	bool Reordered = false;
+	m_Communities.Remap(vDestination);
 	for(size_t Index = 0; Index < vDestination.size(); ++Index)
 	{
 		while(vDestination[Index] != Index)
 		{
 			const size_t Other = vDestination[Index];
-			Reordered = true;
-			m_vCommunities[Index].Swap(m_vCommunities[Other]);
+			m_Communities.m_vEntries[Index].Swap(m_Communities.m_vEntries[Other]);
 			std::swap(vDestination[Index], vDestination[Other]);
 		}
 	}
-	if(Reordered)
-	{
-		m_CurrentCommunityHash.m_Type = IServerBrowser::NUM_TYPES;
-		m_CommunityCache.Invalidate();
-	}
+	m_CurrentCommunityHash.m_Type = IServerBrowser::NUM_TYPES;
+	m_CommunityCache.Invalidate();
 }
 
 bool CServerBrowser::IsRequestQueued(const CServerEntry *pEntry) const
@@ -1306,6 +1334,7 @@ void CServerBrowser::SetInfo(CServerEntry *pEntry, const CServerInfo &Info)
 	pEntry->m_GotInfo = 1;
 	// 保留成功更新原有的两次修订增量，失败准备不触碰真实条目和缓存标志。
 	m_FriendListRevision += 2;
+	++m_SortedRowsRevision;
 }
 
 void CServerBrowser::InvalidatePingTargets() noexcept
@@ -1422,6 +1451,7 @@ CServerBrowser::CServerEntry *CServerBrowser::Add(const NETADDR *pAddrs, int Num
 	});
 	InvalidatePingTargets();
 	++m_FriendListRevision;
+	++m_SortedRowsRevision;
 	return pEntry;
 }
 
@@ -1436,6 +1466,7 @@ CServerBrowser::CServerEntry *CServerBrowser::ReplaceEntry(CServerEntry *pEntry,
 	pEntry->m_PingProbePending = false;
 	pEntry->m_PingProbeFailed = false;
 	++m_FriendListRevision;
+	++m_SortedRowsRevision;
 	return pEntry;
 }
 
@@ -1786,6 +1817,7 @@ class CServerBrowser::CServerListUpdate
 	bool m_NeedResort;
 	int m_Sorthash;
 	uint64_t m_FriendRevision;
+	uint64_t m_SortedRevision;
 	bool m_Committed = false;
 
 	void SwapLists() noexcept
@@ -1803,7 +1835,7 @@ class CServerBrowser::CServerListUpdate
 public:
 	explicit CServerListUpdate(CServerBrowser &Browser) :
 		m_Browser(Browser),
-		m_vCommunityPlayers(Browser.m_vCommunities.size()),
+		m_vCommunityPlayers(Browser.m_Communities.m_vEntries.size()),
 		m_PreviousType(Browser.m_ServerlistType),
 		m_pFirstRequest(Browser.m_pFirstReqServer),
 		m_pLastRequest(Browser.m_pLastReqServer),
@@ -1812,11 +1844,12 @@ public:
 		m_NumSortedPlayers(Browser.m_NumSortedPlayers),
 		m_NeedResort(Browser.m_NeedResort),
 		m_Sorthash(Browser.m_Sorthash),
-		m_FriendRevision(Browser.m_FriendListRevision)
+		m_FriendRevision(Browser.m_FriendListRevision),
+		m_SortedRevision(Browser.m_SortedRowsRevision)
 	{
 		// 备份所需分配先完成；交换保留旧条目地址、索引和请求链的对应关系。
 		for(size_t Index = 0; Index < m_vCommunityPlayers.size(); ++Index)
-			m_vCommunityPlayers[Index] = Browser.m_vCommunities[Index].NumPlayers();
+			m_vCommunityPlayers[Index] = Browser.m_Communities.m_vEntries[Index].NumPlayers();
 		SwapLists();
 		Browser.CleanUp();
 	}
@@ -1838,9 +1871,10 @@ public:
 		m_Browser.m_NeedResort = m_NeedResort;
 		m_Browser.m_Sorthash = m_Sorthash;
 		m_Browser.m_FriendListRevision = m_FriendRevision;
+		m_Browser.m_SortedRowsRevision = m_SortedRevision;
 		// Sort 的最后一步才无异常地交换社区；此前失败时顺序仍与备份一致。
 		for(size_t Index = 0; Index < m_vCommunityPlayers.size(); ++Index)
-			m_Browser.m_vCommunities[Index].m_NumPlayers = m_vCommunityPlayers[Index];
+			m_Browser.m_Communities.m_vEntries[Index].m_NumPlayers = m_vCommunityPlayers[Index];
 	}
 	void FallbackToInternet()
 	{
@@ -1999,6 +2033,7 @@ void CServerBrowser::CleanUp()
 	// 条目已全部销毁，按 IP 的探测记录随之失效；清空避免表随会话无限增长。
 	m_PingRequestTimeByIp.clear();
 	++m_FriendListRevision;
+	++m_SortedRowsRevision;
 }
 
 void CServerBrowser::Update()
@@ -2135,7 +2170,7 @@ class CServerBrowser::CCommunityUpdate
 	bool m_ReloadLocation;
 	int m_OwnLocation;
 	int m_ServerlistType;
-	std::vector<CCommunity> m_vCommunities;
+	CServerCommunityList m_Communities;
 	std::unordered_map<NETADDR, CCommunityServer> m_CommunityServersByAddr;
 	CFavoriteCommunityFilterList m_Favorites;
 	CExcludedCommunityFilterList m_Excluded;
@@ -2152,7 +2187,8 @@ public:
 	void Prepare();
 	void Commit() noexcept
 	{
-		m_Browser.m_vCommunities.swap(m_vCommunities);
+		m_Browser.m_Communities.Swap(m_Communities);
+		m_Browser.m_CurrentCommunityHash.m_Type = IServerBrowser::NUM_TYPES;
 		m_Browser.m_CommunityServersByAddr.swap(m_CommunityServersByAddr);
 		m_Browser.m_FavoriteCommunitiesFilter.Swap(m_Favorites);
 		m_Browser.m_CommunitiesFilter.Swap(m_Excluded);
@@ -2167,6 +2203,8 @@ public:
 			m_Browser.m_CommunityListDirty = true;
 		for(const auto &Entry : m_vEntries)
 			Entry.Publish();
+		if(!m_vEntries.empty())
+			++m_Browser.m_SortedRowsRevision;
 		m_Browser.m_NeedResort = true;
 		m_Browser.m_CommunityUpdateFailed = false;
 		m_Browser.m_CommunityUpdateRetryAt = 0;
@@ -2461,30 +2499,28 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 
 		// 官方 info 与自定义社区源可能包含同一 id（例如 away）。保留先出现的条目，
 		// 把后者的国家和服务器并入，避免筛选列表出现重复社区并丢失服务器归属。
-		const auto Existing = std::find_if(m_vCommunities.begin(), m_vCommunities.end(), [&](const auto &Elem) {
-			return str_comp(Elem.Id(), NewCommunity.Id()) == 0;
-		});
-		if(Existing != m_vCommunities.end())
+		CCommunity *pExisting = m_Communities.Find(NewCommunity.Id());
+		if(pExisting)
 		{
 			for(const auto &Country : NewCommunity.Countries())
 			{
-				const auto ExistingCountry = std::find_if(Existing->m_vCountries.begin(), Existing->m_vCountries.end(), [&](const auto &Elem) {
+				const auto ExistingCountry = std::find_if(pExisting->m_vCountries.begin(), pExisting->m_vCountries.end(), [&](const auto &Elem) {
 					return str_comp(Elem.Name(), Country.Name()) == 0;
 				});
-				if(ExistingCountry == Existing->m_vCountries.end())
-					Existing->m_vCountries.push_back(Country);
+				if(ExistingCountry == pExisting->m_vCountries.end())
+					pExisting->m_vCountries.push_back(Country);
 				else
 					ExistingCountry->m_vServers.insert(ExistingCountry->m_vServers.end(), Country.Servers().begin(), Country.Servers().end());
 			}
 			for(const auto &Type : NewCommunity.Types())
 			{
-				if(!Existing->HasType(Type.Name()))
-					Existing->m_vTypes.push_back(Type);
+				if(!pExisting->HasType(Type.Name()))
+					pExisting->m_vTypes.push_back(Type);
 			}
 			if(NewCommunity.m_HasFinishes)
 			{
-				Existing->m_HasFinishes = true;
-				Existing->m_FinishedMaps.insert(NewCommunity.m_FinishedMaps.begin(), NewCommunity.m_FinishedMaps.end());
+				pExisting->m_HasFinishes = true;
+				pExisting->m_FinishedMaps.insert(NewCommunity.m_FinishedMaps.begin(), NewCommunity.m_FinishedMaps.end());
 			}
 		}
 
@@ -2495,8 +2531,8 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 				m_CommunityServersByAddr.emplace(CommunityAddressKey(Server.Address()), CCommunityServer(NewCommunity.Id(), Country.Name(), Server.TypeName()));
 			}
 		}
-		if(Existing == m_vCommunities.end())
-			m_vCommunities.push_back(std::move(NewCommunity));
+		if(!pExisting)
+			m_Communities.Append(std::move(NewCommunity));
 	}
 
 	// Add default none community
@@ -2504,21 +2540,21 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 		CCommunity NoneCommunity(COMMUNITY_NONE, "None", std::nullopt, "");
 		NoneCommunity.m_vCountries.emplace_back(COMMUNITY_COUNTRY_NONE, -1);
 		NoneCommunity.m_vTypes.emplace_back(COMMUNITY_TYPE_NONE);
-		m_vCommunities.push_back(std::move(NoneCommunity));
+		m_Communities.Append(std::move(NoneCommunity));
 	}
 
 	if(!PreserveUnloadedCustomFilters(static_cast<bool>(m_Browser.m_CustomCommunitiesFunction)))
 	{
-		m_Favorites.Clean(m_vCommunities);
-		m_Excluded.Clean(m_vCommunities);
-		m_Countries.Clean(m_vCommunities);
-		m_Types.Clean(m_vCommunities);
+		m_Favorites.Clean(m_Communities.Entries());
+		m_Excluded.Clean(m_Communities.Entries());
+		m_Countries.Clean(m_Communities.Entries());
+		m_Types.Clean(m_Communities.Entries());
 	}
 	if(m_ServerlistType >= TYPE_FAVORITE_COMMUNITY_1 && m_ServerlistType <= TYPE_FAVORITE_COMMUNITY_5 &&
-		static_cast<size_t>(m_ServerlistType - TYPE_FAVORITE_COMMUNITY_1) >= CollectFavorites(m_vCommunities, m_Favorites).size())
+		static_cast<size_t>(m_ServerlistType - TYPE_FAVORITE_COMMUNITY_1) >= CollectFavorites(m_Communities, m_Favorites).size())
 		m_ServerlistType = TYPE_INTERNET;
-	m_Cache.Prepare(CollectCurrentCommunities(m_vCommunities, m_ServerlistType, m_Favorites, m_Excluded),
-		m_InfoSha256, m_ServerlistType, HashCurrentCommunities(m_vCommunities, m_ServerlistType, m_Favorites, m_Excluded));
+	m_Cache.Prepare(CollectCurrentCommunities(m_Communities, m_ServerlistType, m_Favorites, m_Excluded),
+		m_InfoSha256, m_ServerlistType, HashCurrentCommunities(m_Communities, m_ServerlistType, m_Favorites, m_Excluded));
 
 	if(m_ReloadLocation)
 	{
@@ -2544,7 +2580,7 @@ void CServerBrowser::CCommunityUpdate::Prepare()
 		Info.m_Latency = pEntry->m_Info.m_Latency;
 		Info.m_LatencyIsEstimated = pEntry->m_Info.m_LatencyIsEstimated;
 		SetCommunityInfo(&Info, m_CommunityServersByAddr);
-		SetRankInfo(&Info, m_vCommunities);
+		SetRankInfo(&Info, m_Communities);
 		if(PreviousLocation != OwnLocation)
 			m_Browser.UpdateServerLatency(&Info, OwnLocation);
 		m_vEntries.emplace_back(pEntry, Info);
@@ -2576,7 +2612,7 @@ void CServerBrowser::UpdateServerCommunity(CServerInfo *pInfo) const
 
 void CServerBrowser::UpdateServerRank(CServerInfo *pInfo) const
 {
-	SetRankInfo(pInfo, m_vCommunities);
+	SetRankInfo(pInfo, m_Communities);
 }
 
 void CServerBrowser::UpdateServerLatency(CServerInfo *pInfo, int OwnLocation) const
@@ -2705,27 +2741,27 @@ CServerInfo::ERankState CCommunity::HasRank(const char *pMap) const
 
 const std::vector<CCommunity> &CServerBrowser::Communities() const
 {
-	return m_vCommunities;
+	return m_Communities.Entries();
 }
 
 const CCommunity *CServerBrowser::Community(const char *pCommunityId) const
 {
-	return FindCommunity(m_vCommunities, pCommunityId);
+	return m_Communities.Find(pCommunityId);
 }
 
 std::vector<const CCommunity *> CServerBrowser::SelectedCommunities() const
 {
-	return CollectCurrentCommunities(m_vCommunities, TYPE_INTERNET, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
+	return CollectCurrentCommunities(m_Communities, TYPE_INTERNET, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
 }
 
 std::vector<const CCommunity *> CServerBrowser::FavoriteCommunities() const
 {
-	return CollectFavorites(m_vCommunities, m_FavoriteCommunitiesFilter);
+	return CollectFavorites(m_Communities, m_FavoriteCommunitiesFilter);
 }
 
 std::vector<const CCommunity *> CServerBrowser::CurrentCommunities() const
 {
-	return CollectCurrentCommunities(m_vCommunities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
+	return CollectCurrentCommunities(m_Communities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter);
 }
 
 unsigned CServerBrowser::CurrentCommunitiesHash() const
@@ -2734,7 +2770,7 @@ unsigned CServerBrowser::CurrentCommunitiesHash() const
 	const uint64_t Favorites = m_FavoriteCommunitiesFilter.Revision();
 	const uint64_t Excluded = m_CommunitiesFilter.Revision();
 	if(m_CurrentCommunityHash.m_Type != m_ServerlistType || m_CurrentCommunityHash.m_Favorites != Favorites || m_CurrentCommunityHash.m_Excluded != Excluded)
-		m_CurrentCommunityHash = {m_ServerlistType, Favorites, Excluded, HashCurrentCommunities(m_vCommunities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter)};
+		m_CurrentCommunityHash = {m_ServerlistType, Favorites, Excluded, HashCurrentCommunities(m_Communities, m_ServerlistType, m_FavoriteCommunitiesFilter, m_CommunitiesFilter)};
 	return m_CurrentCommunityHash.m_Value;
 }
 
@@ -3422,17 +3458,17 @@ void CExcludedCommunityTypeFilterList::Save(IConfigManager *pConfigManager) cons
 
 void CServerBrowser::CleanFilters()
 {
-	if(m_vCommunities.empty() || PreserveUnloadedCustomFilters(static_cast<bool>(m_CustomCommunitiesFunction)))
+	if(m_Communities.m_vEntries.empty() || PreserveUnloadedCustomFilters(static_cast<bool>(m_CustomCommunitiesFunction)))
 		return;
 	// 清理可能分配集合；所有列表准备成功后才同时替换，避免只删除一部分用户筛选。
 	auto Favorites = m_FavoriteCommunitiesFilter;
 	auto Excluded = m_CommunitiesFilter;
 	auto Countries = m_CountriesFilter;
 	auto Types = m_TypesFilter;
-	Favorites.Clean(m_vCommunities);
-	Excluded.Clean(m_vCommunities);
-	Countries.Clean(m_vCommunities);
-	Types.Clean(m_vCommunities);
+	Favorites.Clean(m_Communities.Entries());
+	Excluded.Clean(m_Communities.Entries());
+	Countries.Clean(m_Communities.Entries());
+	Types.Clean(m_Communities.Entries());
 	m_FavoriteCommunitiesFilter.Swap(Favorites);
 	m_CommunitiesFilter.Swap(Excluded);
 	m_CountriesFilter.Swap(Countries);

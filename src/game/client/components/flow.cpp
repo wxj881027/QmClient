@@ -9,6 +9,7 @@
 #include <game/layers.h>
 #include <game/mapitems.h>
 
+#include <array>
 #include <limits>
 
 CFlow::CFlow()
@@ -118,4 +119,35 @@ void CFlow::Add(vec2 Pos, vec2 Vel, float Size)
 		return;
 
 	m_pCells[y * m_Width + x].m_Vel += Vel;
+}
+
+void CFlow::AddExplosion(vec2 Pos)
+{
+	// 未建立流场时整次注入为空。只有存在网格时才准备与爆炸位置无关的径向速度。
+	if(!m_pCells)
+		return;
+
+	struct SImpulse
+	{
+		vec2 m_Offset;
+		vec2 m_Vel;
+	};
+	static const auto s_aImpulses = [] {
+		constexpr int Radius = 8;
+		constexpr int Width = Radius * 2 + 1;
+		std::array<SImpulse, Width * Width - 1> aImpulses;
+		size_t Index = 0;
+		for(int y = -Radius; y <= Radius; ++y)
+			for(int x = -Radius; x <= Radius; ++x)
+			{
+				if(x == 0 && y == 0)
+					continue;
+				const vec2 Delta(x, y);
+				const float Scale = 1 - (length(Delta) / length(vec2(Radius, Radius)));
+				aImpulses[Index++] = {Delta * 16.0f, normalize(Delta) * 5000.0f * Scale};
+			}
+		return aImpulses;
+	}();
+	for(const auto &Impulse : s_aImpulses)
+		Add(Pos + Impulse.m_Offset, Impulse.m_Vel, 10.0f);
 }

@@ -141,6 +141,7 @@ TEST_F(ServerBrowserPublication, SortFailureRestoresCommunityCountsOrderAndPendi
 	Publish({Server("Alpha", 8301, 3), Server("Beta", 8302, 1)});
 	m_Browser.RequestResort();
 	const auto FriendRevision = m_Browser.FriendListRevision();
+	const auto SortedRevision = m_Browser.SortedRowsRevision();
 	const auto *pCountry = &m_Browser.Community("a")->Countries()[0];
 	m_Friends.m_Calls = 0;
 	m_Friends.m_FailAt = 3;
@@ -155,9 +156,11 @@ TEST_F(ServerBrowserPublication, SortFailureRestoresCommunityCountsOrderAndPendi
 	EXPECT_EQ(&m_Browser.Community("a")->Countries()[0], pCountry);
 	EXPECT_EQ(m_Browser.NumSortedPlayers(), 4);
 	EXPECT_EQ(m_Browser.FriendListRevision(), FriendRevision);
+	EXPECT_EQ(m_Browser.SortedRowsRevision(), SortedRevision);
 	EXPECT_TRUE(CServerBrowserTestAccess::NeedsResort(m_Browser));
 	m_Friends.m_FailAt = 0;
 	Retry();
+	EXPECT_NE(m_Browser.SortedRowsRevision(), SortedRevision);
 	EXPECT_STREQ(m_Browser.Communities()[0].Id(), "c");
 	EXPECT_STREQ(m_Browser.Communities()[1].Id(), "b");
 	EXPECT_EQ(m_Browser.NumSortedPlayers(), 6);
@@ -450,7 +453,11 @@ TEST_F(ServerBrowserPublication, PingTargetsTrackPublishedAddressesAndOnlyRequer
 	m_pPings->CachePing(Other.m_aAddresses[0], 130);
 	m_pPings->CachePing(Multi.m_aAddresses[1], 60);
 	m_pPings->m_Queries = 0;
+	const auto SortedRevision = m_Browser.SortedRowsRevision();
+	const auto FriendRevision = m_Browser.FriendListRevision();
 	CServerBrowserTestAccess::SetLatency(m_Browser, Peer.m_aAddresses[0], 50);
+	EXPECT_EQ(m_Browser.SortedRowsRevision(), SortedRevision);
+	EXPECT_NE(m_Browser.FriendListRevision(), FriendRevision);
 	EXPECT_EQ(m_pPings->m_Queries, 2);
 	EXPECT_EQ(m_Browser.Get(0)->m_Latency, 60);
 	EXPECT_EQ(m_Browser.Get(1)->m_Latency, 42);

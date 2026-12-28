@@ -11,10 +11,11 @@
 #include <game/client/component.h>
 #include <game/client/components/qmclient/collision_position.h>
 
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 // particles
 struct CParticle
@@ -90,6 +91,100 @@ struct CParticle
 	int m_NextPart = -1;
 };
 
+namespace qm_particles
+{
+	// 同一位置的爆发效果共用一次边界检查。暂停、满池和部分写入都不能改变后续随机序列。
+	template<typename TGenerate, typename TAppend>
+	int EmitBurst(vec2 Pos, int Count, int Available, TGenerate &&Generate, TAppend &&AppendParticle)
+	{
+		const int Accepted = Available > 0 && Count > 0 && CParticle::CanCollideAt(Pos) ? std::min(Available, Count) : 0;
+		for(int i = 0; i < Count; ++i)
+		{
+			CParticle Particle;
+			Particle.SetDefault();
+			Generate(Particle);
+			if(i < Accepted)
+			{
+				Particle.m_Pos = Pos;
+				AppendParticle(Particle);
+			}
+		}
+		return Accepted;
+	}
+
+	// 当前状态直接包含绘制所需的精灵。主视口与小窗只重新裁剪，不重复按寿命插值。
+	struct SSprite
+	{
+		IGraphics::SRenderSpriteInfo m_Info;
+		ColorRGBA m_Color;
+		int m_Spr;
+	};
+
+	struct SMotion
+	{
+		vec2 m_Vel;
+		float m_Life;
+		float m_LifeSpan;
+		float m_Rotspeed;
+		float m_Gravity;
+		float m_Friction;
+		float m_StartSize;
+		float m_EndSize;
+		float m_StartAlpha;
+		float m_EndAlpha;
+		bool m_UseAlphaFading;
+		bool m_Collides;
+		bool m_Stationary;
+
+		void UpdateSprite(SSprite &Sprite) const
+		{
+			const float Life = m_Life / m_LifeSpan;
+			Sprite.m_Info.m_Scale = mix(m_StartSize, m_EndSize, Life);
+			if(m_UseAlphaFading)
+				Sprite.m_Color.a = mix(m_StartAlpha, m_EndAlpha, Life);
+		}
+
+		void Start(const CParticle &Particle, float TimePassed, SSprite &Sprite)
+		{
+			// 子弹和闪光轨迹原地变化尺寸，不经过碰撞，也不消耗碰撞随机数。
+			const bool Stationary = !Particle.m_Collides && Particle.m_Vel == vec2(0, 0) &&
+						Particle.m_Gravity == 0 && std::isfinite(Particle.m_Friction);
+			*this = {Particle.m_Vel, TimePassed, Particle.m_LifeSpan, Particle.m_Rotspeed, Particle.m_Gravity, Particle.m_Friction,
+				Particle.m_StartSize, Particle.m_EndSize, Particle.m_StartAlpha, Particle.m_EndAlpha, Particle.m_UseAlphaFading, Particle.m_Collides, Stationary};
+			Sprite = {{Particle.m_Pos, 0.f, Particle.m_Rot}, Particle.m_Color, Particle.m_Spr};
+			UpdateSprite(Sprite);
+		}
+	};
+
+	struct SVisibleSlots
+	{
+		static constexpr int PAGE_SIZE = 32;
+		uint32_t m_Body;
+		uint32_t m_Shell;
+
+		void Select(int Slot, bool Body, bool Shell)
+		{
+			const uint32_t Bit = uint32_t{1} << Slot;
+			if(Body)
+				m_Body |= Bit;
+			if(Shell)
+				m_Shell |= Bit;
+		}
+
+		template<typename TVisit>
+		void Visit(bool Shell, TVisit &&VisitSlot) const
+		{
+			uint32_t Bits = Shell ? m_Shell : m_Body;
+			while(Bits)
+			{
+				const int Slot = PAGE_SIZE - 1 - std::countl_zero(Bits);
+				VisitSlot(Slot);
+				Bits ^= uint32_t{1} << Slot;
+			}
+		}
+	};
+}
+
 class CParticles : public CComponent
 {
 	friend class CGameClient;
@@ -112,6 +207,14 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 
 	bool Add(int Group, CParticle *pPart, float TimePassed = 0.f);
+	template<typename TGenerate>
+	int AddGeneralBurst(vec2 Pos, int Count, TGenerate &&Generate)
+	{
+		const int Available = CanEmit() ? MAX_PARTICLES - m_ActiveCount : 0;
+		return qm_particles::EmitBurst(Pos, Count, Available, Generate, [&](const CParticle &Particle) {
+			Append(GROUP_GENERAL, Particle, 0.f);
+		});
+	}
 
 	void OnReset() override;
 	void OnRender() override;
@@ -124,39 +227,16 @@ private:
 	int m_ParticleQuadContainerIndex;
 
 	static constexpr int MAX_PARTICLES = 1024 * 8;
-	static constexpr int PAGE_SIZE = 32;
+	static constexpr int PAGE_SIZE = qm_particles::SVisibleSlots::PAGE_SIZE;
 	// 每组仅首尾两页可能不满。额外页消化边界空位，所有组仍共用 8192 个名额。
 	static constexpr int MAX_GROUP_PAGES = MAX_PARTICLES / PAGE_SIZE + 1;
 	static constexpr int PAGE_COUNT = MAX_PARTICLES / PAGE_SIZE + 2 * NUM_GROUPS;
 
-	struct SMotion
-	{
-		vec2 m_Pos;
-		vec2 m_Vel;
-		float m_Life;
-		float m_LifeSpan;
-		float m_Rot;
-		float m_Rotspeed;
-		float m_Gravity;
-		float m_Friction;
-		bool m_Collides;
-	};
-
-	struct SAppearance
-	{
-		ColorRGBA m_Color;
-		float m_StartSize;
-		float m_EndSize;
-		float m_StartAlpha;
-		float m_EndAlpha;
-		int m_Spr;
-		bool m_UseAlphaFading;
-	};
-
 	struct SPage
 	{
-		SMotion m_aMotion[PAGE_SIZE];
-		SAppearance m_aAppearance[PAGE_SIZE];
+		qm_particles::SMotion m_aMotion[PAGE_SIZE];
+		qm_particles::SSprite m_aSprites[PAGE_SIZE];
+		qm_particles::SVisibleSlots m_Visible;
 	};
 
 	struct SGroup
@@ -169,6 +249,8 @@ private:
 
 	SPage m_aPages[PAGE_COUNT];
 	SGroup m_aGroups[NUM_GROUPS];
+	bool CanEmit() const;
+	void Append(int Group, const CParticle &Particle, float TimePassed);
 	void SetGroupActive(int Group, bool Active);
 	uint16_t m_aFreePages[PAGE_COUNT];
 	int m_FreePageCount;
@@ -177,16 +259,6 @@ private:
 	// 同一粒子组可能在世界、HUD 和预览中依次渲染，提交接口同步拷走实例。
 	material::CUnitSpriteStream m_SpriteStream;
 
-	// 仅多层特效组需要暂存后续通道，所有粒子组和视图共用同一段连续内存。
-	struct SPreparedParticle
-	{
-		IGraphics::SRenderSpriteInfo m_Info;
-		ColorRGBA m_Color;
-		int m_Variant;
-		bool m_Visible;
-	};
-	std::vector<SPreparedParticle> m_vPrepared;
-
 	float m_FrictionFraction = 0.0f;
 	float m_PreviewFrictionFraction = 0.0f;
 	int64_t m_LastRenderTime = 0;
@@ -194,6 +266,8 @@ private:
 
 	void Update(float TimePassed, int FirstGroup, int EndGroup, float &FrictionFraction);
 	void TrimFront(SGroup &Group, int NewBegin);
+	template<typename TVisit>
+	void VisitPages(const SGroup &Group, TVisit &&Visit);
 	template<typename TVisit>
 	void VisitNewestFirst(const SGroup &Group, TVisit &&Visit);
 

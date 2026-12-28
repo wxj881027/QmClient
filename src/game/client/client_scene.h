@@ -45,6 +45,30 @@ public:
 				Add(Dummy);
 		}
 
+		static const CIds &All()
+		{
+			static const CIds s_All = [] {
+				CIds Result;
+				for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+					Result.Add(Id);
+				return Result;
+			}();
+			return s_All;
+		}
+
+		// 只有练习本体和分身可能在服务器快照之外。插入时保留编号顺序和唯一性。
+		void Insert(int Id)
+		{
+			if(Id < 0 || Id >= MAX_CLIENTS || Contains(Id))
+				return;
+			auto End = m_aIds.begin() + m_Count;
+			auto It = std::lower_bound(m_aIds.begin(), End, Id);
+			std::move_backward(It, End, End + 1);
+			*It = static_cast<uint8_t>(Id);
+			++m_Count;
+			m_Members.set(Id);
+		}
+
 		void Clear()
 		{
 			m_Count = 0;
@@ -72,6 +96,7 @@ public:
 		m_Active.Clear();
 		m_Characters.Clear();
 		m_Frozen.Clear();
+		m_aParticipants = {-1, -1};
 		m_Spectators.Clear();
 		m_Interpolated.Clear();
 		BeginFrame();
@@ -269,9 +294,16 @@ public:
 	}
 
 	// 渲染视角可以比服务器多出练习角色。预测死亡状态也可能在两个快照之间变化。
-	void BeginFrame()
+	void BeginFrame(uint64_t SpectatorRevision = 0)
 	{
 		++m_Frame;
+		// 观战缓冲可能在两次网络快照之间切换历史帧，进入和退出同样要重发完整角色。
+		if(SpectatorRevision != m_SpectatorRevision)
+		{
+			m_SpectatorRevision = SpectatorRevision;
+			m_Ready.reset();
+			m_FromPrediction.reset();
+		}
 		m_ServerPositionReady.reset();
 		m_IndexReady = false;
 		m_Live.Clear();
@@ -322,27 +354,49 @@ public:
 	const CIds &Active() const { return m_Active; }
 	const CIds &Players() const { return m_Players; }
 	// 练习分支独立冻结，服务器即使没有该角色也要保留查询。
-	const CIds &FreezeCandidates(bool Practice) const { return Practice ? PositionCandidates(true) : m_Frozen; }
+	const CIds &FreezeCandidates(const std::array<int, 2> &Participants) const
+	{
+		if(Participants[0] < 0 && Participants[1] < 0)
+			return m_Frozen;
+		if(!m_HasRelations)
+			return CIds::All();
+		IncludeParticipants(Participants);
+		return m_PracticeFrozen;
+	}
 	const CIds &Characters() const { return m_Characters; }
 	const CIds &SpectatorCharacters() const { return m_Spectators; }
 	const CIds &LivePlayers() const { return m_Live; }
 	const CIds &Bodies() const { return m_Bodies; }
 
-	// 练习世界可能持有已离开服务器视野的角色，沿用完整且有序的槽位作为输入。
-	const CIds &PositionCandidates(bool Practice) const
+	const CIds &PositionCandidates(const std::array<int, 2> &Participants) const
 	{
-		if(!Practice)
+		if(Participants[0] < 0 && Participants[1] < 0)
 			return m_Characters;
-		static const CIds s_All = [] {
-			CIds Result;
-			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-				Result.Add(Id);
-			return Result;
-		}();
-		return s_All;
+		if(!m_HasRelations)
+			return CIds::All();
+		IncludeParticipants(Participants);
+		return m_PracticeCharacters;
 	}
 
 private:
+	void IncludeParticipants(const std::array<int, 2> &Participants) const
+	{
+		if(m_aParticipants == Participants)
+			return;
+		m_aParticipants = Participants;
+		m_PracticeCharacters = m_Characters;
+		m_PracticeFrozen = m_Frozen;
+		for(const int Id : Participants)
+		{
+			m_PracticeCharacters.Insert(Id);
+			m_PracticeFrozen.Insert(Id);
+		}
+	}
+
+	mutable std::array<int, 2> m_aParticipants{-1, -1};
+	mutable CIds m_PracticeCharacters;
+	mutable CIds m_PracticeFrozen;
+	uint64_t m_SpectatorRevision = 0;
 	struct SServerPosition
 	{
 		vec2 m_Position;

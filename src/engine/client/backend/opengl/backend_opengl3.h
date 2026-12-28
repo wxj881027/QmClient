@@ -12,6 +12,8 @@
 
 #include "backend_opengl.h"
 
+#include <engine/client/backend/graphics_stream_run.h>
+
 #include <algorithm>
 
 class CGLSLPrimitiveExProgram;
@@ -110,6 +112,8 @@ protected:
 	TWGLuint m_aLastIndexBufferBound[MAX_STREAM_BUFFER_COUNT];
 
 	int m_LastStreamBuffer;
+	int m_CurrentStreamBuffer = 0;
+	CGraphicsStreamRun m_StreamRun;
 
 	TWGLuint m_QuadDrawIndexBufferId = 0;
 	unsigned int m_CurrentIndicesInBuffer;
@@ -153,7 +157,8 @@ protected:
 
 	// OpenGL 3 后端需要用同名 helper 替换基类的非虚实现，避免在热路径里改名扩散。
 	void UseProgram(CGLSLTWProgram *pProgram); // NOLINT(bugprone-derived-method-shadowing-base-method)
-	void UploadStreamBufferData(EPrimitiveType PrimitiveType, const void *pVertices, size_t VertSize, unsigned int PrimitiveCount, bool AsTex3D = false);
+	void StartCommands(const CCommandBuffer &Buffer) override { m_StreamRun.Begin(Buffer); }
+	void DrawStream(const CCommandBuffer::SCommand &Command);
 	void SetTextState(CGLSLTextProgram *pProgram, const CCommandBuffer::SCommand_RenderText &Command);
 
 	// These names intentionally match the base API so the OpenGL 3 backend can override the call sites without broader renaming.
@@ -186,7 +191,6 @@ protected:
 	void Cmd_CreateBufferObject(const CCommandBuffer::SCommand_CreateBufferObject *pCommand) override;
 	void Cmd_RecreateBufferObject(const CCommandBuffer::SCommand_RecreateBufferObject *pCommand) override;
 	void Cmd_UpdateBufferObject(const CCommandBuffer::SCommand_UpdateBufferObject *pCommand) override;
-	void Cmd_CopyBufferObject(const CCommandBuffer::SCommand_CopyBufferObject *pCommand) override;
 	void Cmd_DeleteBufferObject(const CCommandBuffer::SCommand_DeleteBufferObject *pCommand) override;
 
 	void Cmd_CreateBufferContainer(const CCommandBuffer::SCommand_CreateBufferContainer *pCommand) override;

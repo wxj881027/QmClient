@@ -15,7 +15,6 @@
 #include <game/client/gameclient.h>
 
 #include <algorithm>
-#include <bit>
 #include <optional>
 #include <type_traits>
 
@@ -56,23 +55,26 @@ void CParticles::OnReset()
 		Group.m_Begin = Group.m_End = 0;
 }
 
+bool CParticles::CanEmit() const
+{
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		return !DemoPlayer()->BaseInfo()->m_Paused;
+	const auto *pInfo = GameClient()->m_Snap.m_pGameInfoObj;
+	return !pInfo || !(pInfo->m_GameStateFlags & GAMESTATEFLAG_PAUSED);
+}
+
 bool CParticles::Add(int Group, CParticle *pPart, float TimePassed)
 {
 	if(Group < 0 || Group >= NUM_GROUPS || !pPart || m_ActiveCount == MAX_PARTICLES ||
-		!std::isfinite(TimePassed) || !pPart->CanMove(vec2(0.0f, 0.0f)))
+		!std::isfinite(TimePassed) || !pPart->CanMove(vec2(0.0f, 0.0f)) || (Group < GROUP_PREVIEW_EXTRA && !CanEmit()))
 		return false;
 
-	if(Group < GROUP_PREVIEW_EXTRA)
-	{
-		if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
-		{
-			if(DemoPlayer()->BaseInfo()->m_Paused)
-				return false;
-		}
-		else if(GameClient()->m_Snap.m_pGameInfoObj && GameClient()->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED)
-			return false;
-	}
+	Append(Group, *pPart, TimePassed);
+	return true;
+}
 
+void CParticles::Append(int Group, const CParticle &Particle, float TimePassed)
+{
 	auto &Active = m_aGroups[Group];
 	const int PageIndex = Active.m_End / PAGE_SIZE;
 	const int Slot = Active.m_End % PAGE_SIZE;
@@ -82,19 +84,15 @@ bool CParticles::Add(int Group, CParticle *pPart, float TimePassed)
 		Active.m_aPageIds[PageIndex] = m_aFreePages[--m_FreePageCount];
 	}
 	SPage &Page = m_aPages[Active.m_aPageIds[PageIndex]];
-	Page.m_aMotion[Slot] = {pPart->m_Pos, pPart->m_Vel, TimePassed, pPart->m_LifeSpan,
-		pPart->m_Rot, pPart->m_Rotspeed, pPart->m_Gravity, pPart->m_Friction, pPart->m_Collides};
-	Page.m_aAppearance[Slot] = {pPart->m_Color, pPart->m_StartSize, pPart->m_EndSize,
-		pPart->m_StartAlpha, pPart->m_EndAlpha, pPart->m_Spr, pPart->m_UseAlphaFading};
+	Page.m_aMotion[Slot].Start(Particle, TimePassed, Page.m_aSprites[Slot]);
 	if(Active.m_Begin == Active.m_End)
 		SetGroupActive(Group, true);
 	++Active.m_End;
 	++m_ActiveCount;
-	return true;
 }
 
 template<typename TVisit>
-void CParticles::VisitNewestFirst(const SGroup &Group, TVisit &&Visit)
+void CParticles::VisitPages(const SGroup &Group, TVisit &&Visit)
 {
 	int End = Group.m_End;
 	while(End > Group.m_Begin)
@@ -102,9 +100,18 @@ void CParticles::VisitNewestFirst(const SGroup &Group, TVisit &&Visit)
 		const int PageIndex = (End - 1) / PAGE_SIZE;
 		SPage &Page = m_aPages[Group.m_aPageIds[PageIndex]];
 		const int First = PageIndex == 0 ? Group.m_Begin : 0;
-		for(int Slot = (End - 1) % PAGE_SIZE; Slot >= First; --Slot)
-			Visit(Page, Slot, --End);
+		Visit(Page, First, (End - 1) % PAGE_SIZE, PageIndex * PAGE_SIZE);
+		End = PageIndex * PAGE_SIZE;
 	}
+}
+
+template<typename TVisit>
+void CParticles::VisitNewestFirst(const SGroup &Group, TVisit &&Visit)
+{
+	VisitPages(Group, [&](SPage &Page, int First, int Last, int Offset) {
+		for(int Slot = Last; Slot >= First; --Slot)
+			Visit(Page, Slot, Offset + Slot);
+	});
 }
 
 void CParticles::TrimFront(SGroup &Group, int NewBegin)
@@ -157,31 +164,42 @@ void CParticles::Update(float TimePassed, int FirstGroup, int EndGroup, float &F
 			continue;
 		int WriteEnd = Active.m_End;
 		VisitNewestFirst(Active, [&](SPage &Page, int Slot, int Index) {
-			SMotion &Particle = Page.m_aMotion[Slot];
-			Particle.m_Vel.y += Particle.m_Gravity * TimePassed;
-			for(int f = 0; f < FrictionCount; ++f)
-				Particle.m_Vel *= Particle.m_Friction;
-
-			vec2 Vel = Particle.m_Vel * TimePassed;
-			const bool CanMove = CParticle::CanMoveFrom(Particle.m_Pos, Vel, Particle.m_Collides);
+			auto &Particle = Page.m_aMotion[Slot];
+			auto &Sprite = Page.m_aSprites[Slot];
 			const float NextLife = Particle.m_Life + TimePassed;
-			// 即便此帧过期，可移动且启用碰撞的粒子也按原顺序消耗一次随机数。
-			const float Elasticity = CanMove && Particle.m_Collides ? random_float(0.1f, 1.0f) : 0.0f;
-			if(!CanMove || NextLife > Particle.m_LifeSpan)
-				return;
-			if(Particle.m_Collides)
+			if(Particle.m_Stationary && std::isfinite(InverseTime))
 			{
-				if(QuadCollisionEnabled && !QmCollision::CanQueryLine(Particle.m_Pos, Particle.m_Pos + Vel))
+				if(NextLife > Particle.m_LifeSpan)
 					return;
-				pCollision->MovePoint(&Particle.m_Pos, &Vel, Elasticity, nullptr);
 			}
 			else
 			{
-				Particle.m_Pos += Vel;
+				if(!std::isfinite(InverseTime))
+					Particle.m_Stationary = false;
+				Particle.m_Vel.y += Particle.m_Gravity * TimePassed;
+				for(int f = 0; f < FrictionCount; ++f)
+					Particle.m_Vel *= Particle.m_Friction;
+
+				vec2 Vel = Particle.m_Vel * TimePassed;
+				vec2 &Pos = Sprite.m_Info.m_Pos;
+				const bool CanMove = CParticle::CanMoveFrom(Pos, Vel, Particle.m_Collides);
+				// 即便此帧过期，可移动且启用碰撞的粒子也按原顺序消耗一次随机数。
+				const float Elasticity = CanMove && Particle.m_Collides ? random_float(0.1f, 1.0f) : 0.0f;
+				if(!CanMove || NextLife > Particle.m_LifeSpan)
+					return;
+				if(Particle.m_Collides)
+				{
+					if(QuadCollisionEnabled && !QmCollision::CanQueryLine(Pos, Pos + Vel))
+						return;
+					pCollision->MovePoint(&Pos, &Vel, Elasticity, nullptr);
+				}
+				else
+					Pos += Vel;
+				Particle.m_Vel = Vel * InverseTime;
 			}
-			Particle.m_Vel = Vel * InverseTime;
 			Particle.m_Life = NextLife;
-			Particle.m_Rot += TimePassed * Particle.m_Rotspeed;
+			Sprite.m_Info.m_Rotation += TimePassed * Particle.m_Rotspeed;
+			Particle.UpdateSprite(Sprite);
 
 			// 只向已读过的槽位压实，绝不交换末尾粒子。常见的最老一段到期不需要复制。
 			--WriteEnd;
@@ -189,7 +207,7 @@ void CParticles::Update(float TimePassed, int FirstGroup, int EndGroup, float &F
 			{
 				SPage &Destination = m_aPages[Active.m_aPageIds[WriteEnd / PAGE_SIZE]];
 				Destination.m_aMotion[WriteEnd % PAGE_SIZE] = Particle;
-				Destination.m_aAppearance[WriteEnd % PAGE_SIZE] = Page.m_aAppearance[Slot];
+				Destination.m_aSprites[WriteEnd % PAGE_SIZE] = Sprite;
 			}
 		});
 		TrimFront(Active, WriteEnd);
@@ -273,54 +291,54 @@ void CParticles::RenderGroup(int Group)
 	const float Exposure = Settings.Blur() && Settings.m_Strength ?
 		Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->GetAnimationPlaybackSpeed()) : 0.f;
 	const bool Blur = Exposure > 0;
-	const auto ColorAt = [](const SAppearance &Appearance, float Life) {
-		ColorRGBA Color = Appearance.m_Color;
-		if(Appearance.m_UseAlphaFading)
-			Color.a = mix(Appearance.m_StartAlpha, Appearance.m_EndAlpha, Life);
-		return Color;
+	// 每页只保留本视口的两个可见位集。每次进入先重建，避免小窗继承主视口的裁剪结果。
+	const auto VisitSelected = [&](bool ShellPass, auto &&Draw) {
+		VisitPages(Active, [&](const SPage &Page, int, int, int) {
+			Page.m_Visible.Visit(ShellPass, [&](int Slot) {
+				const auto &Sprite = Page.m_aSprites[Slot];
+				Draw(Sprite.m_Spr - FirstSprite, Sprite.m_Info, Sprite.m_Color);
+			});
+		});
 	};
-
-	// 只读一次粒子页，先画拖影，再按同一顺序消费外壳和本体。视口外仍可能有可见残影。
 	std::optional<ColorRGBA> FirstColor;
 	if(Blur || Shell)
 	{
 		static_assert(Variants >= SPRITE_PART_SPARKLE - SPRITE_PART_SNOWFLAKE + 1);
-		m_vPrepared.clear();
-		const size_t Count = Active.m_End - Active.m_Begin;
-		if(m_vPrepared.capacity() < Count)
-			m_vPrepared.reserve(std::bit_ceil(Count));
 		const auto MakePose = [](const IGraphics::SRenderSpriteInfo &Info, float Alpha) {
 			return material::SPose{Info.m_Pos, vec2(Info.m_Scale, Info.m_Scale), Info.m_Rotation, Alpha};
 		};
 		auto &Glint = GameClient()->m_Glint;
+		const auto FirstPass = [&](auto &&Draw) {
+			VisitPages(Active, [&](SPage &Page, int First, int Last, int Offset) {
+				Page.m_Visible = {};
+				for(int Slot = Last; Slot >= First; --Slot)
+				{
+					const auto &Sprite = Page.m_aSprites[Slot];
+					const auto &Info = Sprite.m_Info;
+					const bool Visible = IsVisible(Info.m_Pos, Info.m_Scale);
+					if(!Visible && Instanced && Offset + Slot == Active.m_End - 1)
+						FirstColor = Sprite.m_Color;
+					if(Sprite.m_Spr < FirstSprite || Sprite.m_Spr > LastSprite ||
+						(!Visible && !IsVisible(Info.m_Pos, Info.m_Scale * (Blur ? 4 : 2))))
+						continue;
+					Page.m_Visible.Select(Slot, Visible, Blur && Shell && (Visible || IsVisible(Info.m_Pos, Info.m_Scale * 2)));
+					Draw(Sprite.m_Spr - FirstSprite, Info, Sprite.m_Color, Page.m_aMotion[Slot]);
+				}
+			});
+		};
+		if(Blur)
 		{
 			std::array<std::optional<material::STrailPass>, Variants> aTrails;
 			material::CBatch Batch(*pGraphics);
-			VisitNewestFirst(Active, [&](const SPage &Page, int Slot, int Index) {
-				const auto &Motion = Page.m_aMotion[Slot];
-				const auto &Appearance = Page.m_aAppearance[Slot];
-				const float Life = Motion.m_Life / Motion.m_LifeSpan;
-				const float Size = mix(Appearance.m_StartSize, Appearance.m_EndSize, Life);
-				const bool Visible = IsVisible(Motion.m_Pos, Size);
-				if(!Visible && Instanced && Index == Active.m_End - 1)
-					FirstColor = ColorAt(Appearance, Life);
-				if(Appearance.m_Spr < FirstSprite || Appearance.m_Spr > LastSprite ||
-					(!Visible && !IsVisible(Motion.m_Pos, Size * (Blur ? 4 : 2))))
-					return;
-				const int Variant = Appearance.m_Spr - FirstSprite;
-				const ColorRGBA Color = ColorAt(Appearance, Life);
-				const IGraphics::SRenderSpriteInfo Info{Motion.m_Pos, Size, Motion.m_Rot};
-				if(Blur && Size > 0 && Color.a > 0)
+			FirstPass([&](int Variant, const auto &Info, ColorRGBA Color, const auto &Motion) {
+				if(Info.m_Scale > 0 && Color.a > 0)
 				{
-					// 轨迹仍按粒子自己的速度和寿命计算，不借用页内旧槽的状态。
 					auto &Pass = aTrails[Variant];
 					if(!Pass)
 						Pass = Glint.PrepareTrail(*pGraphics, Target, Variant, pTextures[Variant]);
 					const float Dt = std::min(Motion.m_Life, Exposure);
-					Pass->Draw(Batch, MakePose(Info, Color.a), Motion.m_Vel * Dt, Motion.m_Rotspeed * Dt, Appearance.m_Color.WithAlpha(1));
+					Pass->Draw(Batch, MakePose(Info, Color.a), Motion.m_Vel * Dt, Motion.m_Rotspeed * Dt, Color.WithAlpha(1));
 				}
-				if(Visible || (Shell && IsVisible(Motion.m_Pos, Size * 2)))
-					m_vPrepared.push_back({Info, Color, Variant, Visible});
 			});
 		}
 		if(Shell)
@@ -328,15 +346,18 @@ void CParticles::RenderGroup(int Group)
 			const double Time = Client()->GlobalTime();
 			std::array<std::optional<material::SFillPass>, Variants> aFills;
 			material::CBatch Batch(*pGraphics);
-			for(const auto &Particle : m_vPrepared)
-			{
-				if(Particle.m_Info.m_Scale <= 0 || Particle.m_Color.a <= 0)
-					continue;
-				auto &Pass = aFills[Particle.m_Variant];
+			const auto DrawShell = [&](int Variant, const auto &Info, ColorRGBA Color) {
+				if(Info.m_Scale <= 0 || Color.a <= 0)
+					return;
+				auto &Pass = aFills[Variant];
 				if(!Pass)
-					Pass = Glint.PrepareShell(*pGraphics, Target, Particle.m_Variant, Time);
-				Pass->Draw(Batch, MakePose(Particle.m_Info, Particle.m_Color.a));
-			}
+					Pass = Glint.PrepareShell(*pGraphics, Target, Variant, Time);
+				Pass->Draw(Batch, MakePose(Info, Color.a));
+			};
+			if(Blur)
+				VisitSelected(true, DrawShell);
+			else
+				FirstPass([&](int Variant, const auto &Info, ColorRGBA Color, const auto &) { DrawShell(Variant, Info, Color); });
 		}
 	}
 
@@ -345,25 +366,20 @@ void CParticles::RenderGroup(int Group)
 		{
 			if(FirstColor)
 				pGraphics->SetColor(*FirstColor);
-			for(const auto &Particle : m_vPrepared)
-				if(Particle.m_Visible)
-					Draw(Particle.m_Variant, Particle.m_Info, Particle.m_Color);
+			VisitSelected(false, Draw);
 			return;
 		}
-		// 单层直接从页写入实例，避免临时展开。整组都在屏外时保留首粒颜色。
+		// 单层直接从页写入实例，整组都在屏外时保留首粒颜色。
 		VisitNewestFirst(Active, [&](const SPage &Page, int Slot, int Index) {
-			const auto &Motion = Page.m_aMotion[Slot];
-			const auto &Appearance = Page.m_aAppearance[Slot];
-			const float Life = Motion.m_Life / Motion.m_LifeSpan;
-			const float Size = mix(Appearance.m_StartSize, Appearance.m_EndSize, Life);
-			if(!IsVisible(Motion.m_Pos, Size))
+			const auto &Sprite = Page.m_aSprites[Slot];
+			if(!IsVisible(Sprite.m_Info.m_Pos, Sprite.m_Info.m_Scale))
 			{
 				if(Instanced && Index == Active.m_End - 1)
-					pGraphics->SetColor(ColorAt(Appearance, Life));
+					pGraphics->SetColor(Sprite.m_Color);
 				return;
 			}
-			if(Appearance.m_Spr >= FirstSprite && Appearance.m_Spr <= LastSprite)
-				Draw(Appearance.m_Spr - FirstSprite, IGraphics::SRenderSpriteInfo{Motion.m_Pos, Size, Motion.m_Rot}, ColorAt(Appearance, Life));
+			if(Sprite.m_Spr >= FirstSprite && Sprite.m_Spr <= LastSprite)
+				Draw(Sprite.m_Spr - FirstSprite, Sprite.m_Info, Sprite.m_Color);
 		});
 	};
 

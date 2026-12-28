@@ -1,6 +1,7 @@
-#include <game/client/components/tclient/qm_tee_trail.h>
+#include <game/client/components/qmclient/tee_trail_styles.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 
 TEST(QmTeeTrailState, SplitPreservesTheHeadWhenItReturnsToTheLastSamplePosition)
 {
@@ -31,4 +32,148 @@ TEST(QmTeeTrailState, SplitPreservesTheHeadWhenItReturnsToTheLastSamplePosition)
 	EXPECT_DOUBLE_EQ(After.m_Distance, Before.m_Distance);
 	EXPECT_FLOAT_EQ(After.m_Speed, Before.m_Speed);
 	EXPECT_FLOAT_EQ(After.m_Life, Before.m_Life);
+}
+
+namespace
+{
+	class CTrailMeshGraphics : public CIconBenchmarkGraphics
+	{
+	public:
+		bool m_Additive = false;
+		std::vector<TSolidQuad> m_vQuads;
+		std::vector<bool> m_vAdditive;
+
+		void BlendNormal() override { m_Additive = false; }
+		void BlendAdditive() override { m_Additive = true; }
+		void QuadsDrawSolid(std::span<const TSolidQuad> Quads) override
+		{
+			m_vQuads.insert(m_vQuads.end(), Quads.begin(), Quads.end());
+			m_vAdditive.insert(m_vAdditive.end(), Quads.size(), m_Additive);
+		}
+	};
+}
+
+TEST(QmTeeTrailMesh, DirectAndSplitTrailsMatchFullGeometryInPlayerOrder)
+{
+	using namespace qm_tee_trail;
+	std::vector<CTrailPart> vTrail(24);
+	for(size_t i = 0; i < vTrail.size(); ++i)
+	{
+		auto &Point = vTrail[i];
+		Point.m_Time = 100.0 - double(i);
+		Point.m_Pos = vec2(180.f - float(i) * 12.f, float(i % 4) * 7.f);
+		Point.m_Col = ColorRGBA(float(i) * 0.04f, 0.8f, 0.25f, 0.93f - float(i) * 0.03f);
+		Point.m_Life = 32.f;
+		Point.m_Distance = 300.0 - double(i) * 12.0;
+		Point.m_Speed = 18.f;
+	}
+	material::CSolidMesh Expected;
+	material::CSolidMesh Actual;
+	const SVisibleMesh Target{Actual, {-80, -2}, {125, 20}};
+	std::vector<SQuad> vReference, vSplit;
+	for(int Style = STYLE_ORIGINAL; Style < STYLE_COUNT; ++Style)
+	{
+		for(const bool Split : {false, true})
+		{
+			SCOPED_TRACE(Style);
+			SCOPED_TRACE(Split);
+			for(size_t i = 0; i < vTrail.size(); ++i)
+				vTrail[i].m_Segment = Split && i >= 12 ? 1u : 0u;
+			BuildEffect(vTrail, Style, false, 100.0, 12.f, 31, vReference, 0.6f, true, true);
+			AppendVisible(Expected, vReference, Target.m_Min, Target.m_Max);
+			BuildVisibleEffect(vTrail, Style, false, 100.0, 12.f, 31, Target, vSplit, 0.6f, true, true, nullptr);
+			if(!Split)
+				EXPECT_TRUE(vSplit.empty());
+			ASSERT_EQ(Actual.Size(), Expected.Size());
+		}
+	}
+	CTrailMeshGraphics Reference, Recorded;
+	Expected.Draw(Reference);
+	Actual.Draw(Recorded);
+	ASSERT_FALSE(Reference.m_vQuads.empty());
+	EXPECT_FALSE(Recorded.m_Additive);
+	EXPECT_EQ(Recorded.m_vAdditive, Reference.m_vAdditive);
+	ASSERT_EQ(Recorded.m_vQuads.size(), Reference.m_vQuads.size());
+	for(size_t i = 0; i < Recorded.m_vQuads.size(); ++i)
+		for(int Corner = 0; Corner < 4; ++Corner)
+		{
+			ASSERT_EQ(Recorded.m_vQuads[i][Corner].m_Pos, Reference.m_vQuads[i][Corner].m_Pos) << i;
+			ASSERT_EQ(Recorded.m_vQuads[i][Corner].m_Color, Reference.m_vQuads[i][Corner].m_Color) << i;
+		}
+}
+
+TEST(QmTeeTrailMesh, ClippedFacesConsumeBudgetBeforeTheLastPartialBand)
+{
+	using namespace qm_tee_trail;
+	material::CSolidMesh Mesh;
+	const SVisibleMesh Target{Mesh, {-20, -20}, {20, 20}};
+	std::vector<SQuad> vScratch;
+	const CQuadOutput Output(vScratch, &Target);
+	const ColorRGBA Color(0.1f, 0.3f, 0.8f, 0.6f);
+	const vec2 Offscreen(32, 0);
+	for(size_t i = 0; i < MAX_QUADS - 2; ++i)
+		Output.Add(Offscreen, Offscreen, Offscreen, Offscreen, Color, Color, Color, Color, false);
+	const auto A = QmPrepareTrailBandSection({0, 0}, 4, 4, Color, {0, 1}, 0.1f, 1);
+	const auto B = QmPrepareTrailBandSection({8, 0}, 4, 4, Color, {0, 1}, 0.1f, 1);
+	Output.BandSegment(A, B, true);
+	Output.BandSegment(B, A, false);
+	EXPECT_EQ(Output.Count(), MAX_QUADS);
+	EXPECT_EQ(Mesh.Size(), 2u);
+	EXPECT_TRUE(vScratch.empty());
+}
+
+TEST(QmTeeTrailState, RecolorsHistoryAfterWrapHiddenSamplesAndAppearanceChanges)
+{
+	using namespace qm_tee_trail;
+	CTrailState State;
+	std::vector<CTrailPart> vVisible;
+	STrailPalette Palette{STrailPalette::EMode::RAINBOW, ColorRGBA(1, 1, 1, 0.8f), 3, 100};
+	const auto Check = [&] {
+		ASSERT_TRUE(State.ExportVisible(vVisible, {-10, -10}, {4000, 10}, Palette));
+		for(const auto &Part : vVisible)
+			ASSERT_EQ(Part.m_Col, Palette.Sample(Part)) << Part.m_Time;
+	};
+	for(int Tick = 0; Tick <= 240; ++Tick)
+	{
+		State.Update({6.f * Tick, 0}, Tick, 6.f + float(Tick % 9), 400.f);
+		if(Tick > 0 && Tick % 31 == 0)
+			Check();
+		else
+			EXPECT_FALSE(State.ExportVisible(vVisible, {-40, 50}, {40, 60}, Palette));
+	}
+	Check();
+	ASSERT_EQ(vVisible.size(), MAX_POINTS);
+	Palette.m_Color.a = 0.2f;
+	Check();
+	Palette.m_Length = 27;
+	Check();
+	Palette.m_Mode = STrailPalette::EMode::RANDOM;
+	Check();
+	++Palette.m_ClientId;
+	Check();
+	Palette.m_Mode = STrailPalette::EMode::SPEED;
+	Check();
+	Palette.m_Mode = STrailPalette::EMode::FIXED;
+	Palette.m_Color = ColorRGBA(0.2f, 1.f, 0.6f, 0.7f);
+	Check();
+	Palette.m_Color.r = 0.5f;
+	Check();
+}
+
+TEST(QmTeeTrailState, SplitRecolorsTheReplacedCapBeforeTheNextAppend)
+{
+	using namespace qm_tee_trail;
+	CTrailState State;
+	const STrailPalette Palette{STrailPalette::EMode::RAINBOW, ColorRGBA(1, 1, 1, 0.8f), 4, 15};
+	std::vector<CTrailPart> vVisible;
+	State.Update({0, 0}, 100.0, 6.f, 30.f);
+	State.Update({6, 0}, 101.0, 6.f, 30.f);
+	ASSERT_TRUE(State.ExportVisible(vVisible, {-1, -1}, {90, 1}, Palette));
+	State.Update({8, 0}, 102.0, 2.f, 25.f);
+	State.Update({6, 0}, 103.0, 2.f, 25.f);
+	State.Update({80, 0}, 104.0, 2.f, 25.f, EUpdateMode::KEEP_HISTORY);
+	ASSERT_TRUE(State.ExportVisible(vVisible, {-1, -1}, {90, 1}, Palette));
+	ASSERT_EQ(vVisible.size(), 3u);
+	EXPECT_DOUBLE_EQ(vVisible[1].m_Time, 103.0);
+	EXPECT_EQ(vVisible[1].m_Col, Palette.Sample(vVisible[1]));
 }
