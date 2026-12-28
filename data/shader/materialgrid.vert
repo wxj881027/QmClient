@@ -10,13 +10,7 @@ void main()
 {
 	int n = int(gGrid[0].x);
 	int side = n + 1;
-	int cell = gl_VertexID / 6;
-	int corner = gl_VertexID % 6;
-	ivec2 point = ivec2(cell % n, cell / n);
-	if(corner == 1 || corner == 2 || corner == 4)
-		++point.x;
-	if(corner == 2 || corner >= 4)
-		++point.y;
+	ivec2 point = ivec2(gl_VertexID % side, gl_VertexID / side);
 	texCoord = vec2(point) / float(n);
 
 	int steps = int(gGrid[0].y);
@@ -73,7 +67,7 @@ void main()
 		vec4 axes = gGrid[base + 1];
 		vec4 origin = gGrid[base + 2];
 		world = origin.xy + axes.xy * texCoord.x + axes.zw * texCoord.y;
-		color = gGrid[1 + point.y * side + point.x];
+		color = gGrid[1 + gl_VertexID];
 #if TW_TEXTURE_SLOTS > 1
 		slot = int(origin.w);
 #endif

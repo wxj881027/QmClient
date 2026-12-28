@@ -3476,6 +3476,7 @@ if(CLIENT)
     backend/opengl/render_target_create.h
     backend/graphics_backend_contract.cpp
     backend/graphics_backend_contract.h
+    backend/material_indices.h
     backend/graphics_command_execution.h
     backend/metal/metal_frame_state.cpp
     backend/metal/metal_frame_state.h

@@ -14,14 +14,7 @@ void main()
 {
 	int n = int(batch.data[0].x);
 	int side = n + 1;
-	// 共用四边形索引。格子按行排列，四个顶点从左上角开始沿轮廓取样。
-	int cell = gl_VertexIndex / 4;
-	int corner = gl_VertexIndex % 4;
-	int row = cell / n;
-	int x = cell - row * n + ((corner == 1 || corner == 2) ? 1 : 0);
-	int y = row + (corner >= 2 ? 1 : 0);
-	vec2 uv = vec2(x, y) / float(n);
-
+	vec2 uv = vec2(gl_VertexIndex % side, gl_VertexIndex / side) / float(n);
 	texCoord = uv;
 	int steps = int(batch.data[0].y);
 	vec4 projection;
@@ -73,7 +66,7 @@ void main()
 		vec4 axes = batch.data[base + 1];
 		vec4 origin = batch.data[base + 2];
 		world = origin.xy + axes.xy * texCoord.x + axes.zw * texCoord.y;
-		color = batch.data[1 + y * side + x];
+		color = batch.data[1 + gl_VertexIndex];
 		slot = int(origin.w);
 		color.a *= origin.z;
 	}

@@ -23,6 +23,7 @@
 #endif
 
 #include <engine/client/backend/glsl_shader_compiler.h>
+#include <engine/client/backend/material_indices.h>
 #include <engine/client/backend/opengl/opengl_sl.h>
 #include <engine/client/backend/opengl/opengl_sl_program.h>
 #ifndef BACKEND_NO_SDL
@@ -558,6 +559,28 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 	m_CurrentIndicesInBuffer = CCommandBuffer::MAX_VERTICES / 4 * 6;
 
+	if(m_MaterialGrid.m_pProgram)
+	{
+		glGenBuffers(1, &m_MaterialIndexBuffer);
+		GLint Bytes = 0;
+		if(m_MaterialIndexBuffer)
+		{
+			const SMaterialIndices Grid;
+			glBindVertexArray(m_QuadVertexArray);
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+			glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(Grid.m_aIndices), Grid.m_aIndices, GL_STATIC_DRAW);
+			glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &Bytes);
+			glBindVertexArray(0);
+		}
+		if(Bytes != static_cast<GLint>(sizeof(SMaterialIndices::m_aIndices)))
+		{
+			// 仅撤销网格能力。前端仍可按原有密度展开顶点，普通精灵继续实例化。
+			glDeleteBuffers(1, &m_MaterialIndexBuffer);
+			m_MaterialIndexBuffer = 0;
+			pCommand->m_pCapabilities->m_MaterialGridVectors = 0;
+			pCommand->m_pCapabilities->m_MaterialTextureSlots = 1;
+		}
+	}
 	m_vTextures.resize(CCommandBuffer::MAX_TEXTURES);
 
 	m_ClearColor.r = m_ClearColor.g = m_ClearColor.b = -1.f;
@@ -634,6 +657,11 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 			glDeleteVertexArrays(1, &m_aPrimitiveDrawVertexId[i]);
 		if(m_aPrimitiveDrawBufferId[i] != 0)
 			glDeleteBuffers(1, &m_aPrimitiveDrawBufferId[i]);
+	}
+	if(m_MaterialIndexBuffer)
+	{
+		glDeleteBuffers(1, &m_MaterialIndexBuffer);
+		m_MaterialIndexBuffer = 0;
 	}
 	if(m_QuadVertexArray != 0)
 	{
@@ -1540,7 +1568,7 @@ void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffe
 	if(N)
 	{
 		static_assert(sizeof(vec4) == 4 * sizeof(float));
-		if(!Batch.ValidGrid(Pipeline.m_Capacity * 4))
+		if(!m_MaterialIndexBuffer || !Batch.ValidGrid(Pipeline.m_Capacity * 4))
 			return;
 	}
 	else if(!Batch.m_pLayers || Batch.m_Count > TCommand::MAX_LAYERS)
@@ -1573,7 +1601,13 @@ void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffe
 	if(N)
 	{
 		Pipeline.m_pProgram->SetUniformVec4(Pipeline.m_Data, static_cast<int>(Batch.GridVectorCount()), &Batch.m_pGridData[0].x);
-		glDrawArraysInstanced(GL_TRIANGLES, 0, static_cast<GLsizei>(6 * N * N), static_cast<GLsizei>(Batch.GridInstanceCount()));
+#if defined(CONF_PLATFORM_EMSCRIPTEN)
+		// WebGL 扩大普通四边形的索引缓冲时可能改写当前 VAO 的绑定。
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+#endif
+		const auto Offset = static_cast<uintptr_t>(SMaterialIndices::First(N)) * sizeof(uint16_t);
+		glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(SMaterialIndices::Count(N)), GL_UNSIGNED_SHORT,
+			reinterpret_cast<const void *>(Offset), static_cast<GLsizei>(Batch.GridInstanceCount()));
 		return;
 	}
 	for(unsigned First = 0; First < Batch.m_Count;)

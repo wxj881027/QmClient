@@ -68,6 +68,7 @@ namespace vulkan_swapchain
 #include <engine/client/backend/readback_image.h>
 #include <engine/client/backend/render_target_geometry.h>
 #include <engine/client/backend/screenshot_image.h>
+#include <engine/client/backend/material_indices.h>
 #include <engine/client/backend/vulkan/backend_vulkan.h>
 #include <engine/client/backend/vulkan/backend_vulkan_qm_ext.h>
 #include <engine/client/backend/vulkan/vulkan_diagnostics.h>
@@ -1060,6 +1061,12 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	bool m_OptimalRGBAImageBlitting = false;
 	bool m_LinearRGBAImageBlitting = false;
 
+	// 普通流式面片的固定索引之后追加材质索引。可增长的容器索引仍单独存放。
+	struct SInitialIndices
+	{
+		std::array<uint32_t, (size_t)CCommandBuffer::MAX_VERTICES / 4 * 6> m_aQuads;
+		SMaterialIndices m_Material;
+	};
 	VkBuffer m_IndexBuffer = VK_NULL_HANDLE;
 	SDeviceMemoryBlock m_IndexBufferMemory;
 
@@ -9023,7 +9030,8 @@ public:
 		pCommand->m_pCapabilities->m_BackbufferCapture = SupportsBackbufferCapture();
 		pCommand->m_pCapabilities->m_pRenderTargetSupportReason = RenderTargetReadbackSupportReason();
 
-		std::array<uint32_t, (size_t)CCommandBuffer::MAX_VERTICES / 4 * 6> aIndices;
+		SInitialIndices Indices;
+		auto &aIndices = Indices.m_aQuads;
 		int Primq = 0;
 		for(int i = 0; i < CCommandBuffer::MAX_VERTICES / 4 * 6; i += 6)
 		{
@@ -9044,7 +9052,7 @@ public:
 			return false;
 		}
 
-		if(!CreateIndexBuffer(aIndices.data(), sizeof(uint32_t) * aIndices.size(), m_IndexBuffer, m_IndexBufferMemory))
+		if(!CreateIndexBuffer(&Indices, sizeof(Indices), m_IndexBuffer, m_IndexBufferMemory))
 			return false;
 		if(!CreateIndexBuffer(aIndices.data(), sizeof(uint32_t) * aIndices.size(), m_RenderIndexBuffer, m_RenderIndexBufferMemory))
 			return false;
@@ -9906,7 +9914,7 @@ public:
 		}
 
 		// 只在分派线程访问纹理表，录制线程使用本段已解析的句柄，避免纹理表扩容竞争。
-		ExecBuffer.m_IndexBuffer = m_RenderIndexBuffer;
+		ExecBuffer.m_IndexBuffer = pBatch->m_GridDivisions ? m_IndexBuffer : m_RenderIndexBuffer;
 		ExecBuffer.m_EstimatedRenderCallCount = 1;
 		if(m_RenderingPaused)
 			return;
@@ -9961,11 +9969,12 @@ public:
 		if(!GetGraphicCommandBuffer(pBuffer, Thread))
 			return false;
 		BindPipeline(Thread, *pBuffer, ExecBuffer, Pipeline);
-		BindIndexBuffer(Thread, *pBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
+		BindIndexBuffer(Thread, *pBuffer, ExecBuffer.m_IndexBuffer, N ? offsetof(SInitialIndices, m_Material) : 0,
+			N ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 		auto &Sets = Thread ? m_vWorkerBatches[Thread - 1].m_vSpriteSets[ExecBuffer.m_SpriteSetIndex] : m_MainSpriteSets;
 		Sets[0] = Uniform.m_Descriptor;
 		BindSetRange(Thread, *pBuffer, Layout, Sets.data(), m_SpriteTextureSlots + 1, 0, Uniform.m_Offset);
-		DrawIndexed(Thread, *pBuffer, N ? 6 * N * N : 6, Batch.GridInstanceCount(), 0, 0, 0);
+		DrawIndexed(Thread, *pBuffer, N ? SMaterialIndices::Count(N) : 6, Batch.GridInstanceCount(), N ? SMaterialIndices::First(N) : 0, 0, 0);
 		return true;
 	}
 

@@ -103,6 +103,7 @@ protected:
 	TWGLuint m_aPrimitiveDrawVertexId[MAX_STREAM_BUFFER_COUNT] = {};
 	TWGLuint m_PrimitiveDrawVertexIdTex3D = 0;
 	TWGLuint m_QuadVertexArray = 0;
+	TWGLuint m_MaterialIndexBuffer = 0;
 	TWGLuint m_aPrimitiveDrawBufferId[MAX_STREAM_BUFFER_COUNT] = {};
 	TWGLuint m_PrimitiveDrawBufferIdTex3D = 0;
 
