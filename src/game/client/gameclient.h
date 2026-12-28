@@ -167,6 +167,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -870,8 +871,7 @@ public:
 		CCharacterCore m_Predicted;
 		CCharacterCore m_PrevPredicted;
 
-		// TClient
-		CCharacterCore m_RegularPredicted;
+		SRegularPrediction m_RegularPredicted;
 
 		// TClient
 		vec2 m_ImprovedPredPos = vec2(0, 0);
@@ -1071,7 +1071,7 @@ public:
 	void ApplySkin7InfoFromSnapObj(const protocol7::CNetObj_De_ClientInfo *pObj, int ClientId, int GameFlags);
 	int OnDemoRecSnap7(CSnapshot *pFrom, CSnapshotBuffer *pTo, int Conn) override;
 	void *TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn);
-	int TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, bool Dummy, SSixupSnapshotTranslation *pTranslation) override;
+	int TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, SSixupSnapshotTranslation *pTranslation, CDemoSnapshotWriter *pDemo) override;
 	void CommitSnapshotTranslation(const SSixupSnapshotTranslation &Translation) override;
 	void OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dummy) override;
 	void OnClientBrandsMessage(CUnpacker *pUnpacker) override;
@@ -1127,7 +1127,7 @@ public:
 
 	bool PrepareForShutdown(bool Force) override;
 	void RenderShutdownMessage() override;
-	void ProcessDemoSnapshot(CSnapshot *pSnap) override;
+	void ProcessDemoSnapshot(CSnapshot *pSnap, std::span<const SDemoSnapshotItem> Items) override;
 
 	const char *GetItemName(int Type) const override;
 	const char *Version() const override;

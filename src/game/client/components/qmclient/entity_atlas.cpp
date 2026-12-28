@@ -264,6 +264,7 @@ class CEntityAtlasQueue::CBuildJob final : public IJob
 	void Run() override { Build(*m_pSource, m_Output, m_Step, m_Style, this); }
 
 public:
+	using IJob::FinishPreparation;
 	CImageInfo m_Output;
 	CBuildJob(std::shared_ptr<const CImageInfo> pSource, const SStyle &Style, int Step) :
 		IJob(EPriority::BACKGROUND), m_pSource(std::move(pSource)), m_Style(Style), m_Step(Step)
@@ -352,15 +353,14 @@ CEntityAtlasQueue::EResult CEntityAtlasQueue::Take(CImageInfo &Output, bool Requ
 	if(!m_pSource || m_Next > TUNE_COLORS || Output.m_pData)
 		return EResult::FAILED;
 	auto &pJob = m_apJobs[m_Next];
-	const bool Finished = pJob && pJob->Finished();
-	if(Finished && pJob->State() == IJob::STATE_DONE && pJob->m_Output.m_pData)
+	if(!Required && pJob && !pJob->Finished())
+		return EResult::PENDING;
+	if(pJob && (Required ? pJob->FinishPreparation() : pJob->State() == IJob::STATE_DONE) && pJob->m_Output.m_pData)
 		Output = std::move(pJob->m_Output);
 	else
 	{
 		if(!Required)
-			return pJob && !Finished ? EResult::PENDING : EResult::FAILED;
-		if(pJob && !Finished)
-			pJob->Abort();
+			return EResult::FAILED;
 		pJob.reset();
 		if(!Build(*m_pSource, Output, m_Next, m_Style))
 			return EResult::FAILED;

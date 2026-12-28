@@ -13,27 +13,13 @@
 #include <atomic>
 #include <limits>
 
-struct CSample
+struct CSample : public ISound::CDecodedSample
 {
-	int m_Index;
-	int m_NextFreeSampleIndex;
+	friend class CSoundVoiceTestAccess;
 
-	short *m_pData;
-	int m_NumFrames;
-	int m_Rate;
-	int m_Channels;
-	int m_LoopStart;
-	int m_PausedAt;
-
-	float TotalTime() const
-	{
-		return m_NumFrames / (float)m_Rate;
-	}
-
-	bool IsLoaded() const
-	{
-		return m_pData != nullptr;
-	}
+	int m_Index = 0;
+	int m_NextFreeSampleIndex = 0;
+	int m_PausedAt = 0;
 };
 
 struct CChannel
@@ -96,7 +82,7 @@ class CSound : public IEngineSound
 	int64_t m_FeedTimeout = 0;
 	CLock m_SoundLock;
 
-	CSample m_aSamples[NUM_SAMPLES] GUARDED_BY(m_SoundLock) = {{0}};
+	CSample m_aSamples[NUM_SAMPLES] GUARDED_BY(m_SoundLock) = {};
 	int m_FirstFreeSampleIndex GUARDED_BY(m_SoundLock) = 0;
 
 	CVoice m_aVoices[NUM_VOICES] GUARDED_BY(m_SoundLock) = {{nullptr}};
@@ -109,7 +95,7 @@ class CSound : public IEngineSound
 	std::atomic<float> m_ListenerPositionX = 0.0f;
 	std::atomic<float> m_ListenerPositionY = 0.0f;
 	std::atomic<int> m_SoundVolume = 100;
-	int m_MixingRate = 48000;
+	std::atomic<int> m_MixingRate{48000};
 
 	class IEngineGraphics *m_pGraphics = nullptr;
 	IStorage *m_pStorage = nullptr;
@@ -120,7 +106,11 @@ class CSound : public IEngineSound
 	int64_t m_PlaybackTime = 0;
 
 	CSample *AllocSample() REQUIRES(!m_SoundLock);
-	bool RateConvert(CSample &Sample) const;
+	CSample *AllocSampleLocked() REQUIRES(m_SoundLock);
+	void RetireSamples(std::span<const int> SampleIds, std::span<std::shared_ptr<const short[]>> Retired) REQUIRES(!m_SoundLock);
+	static bool AdoptPcm(CDecodedSample &Sample, short *pPcm);
+	bool RateConvert(CDecodedSample &Sample, const IJob *pJob = nullptr) const;
+	void SetVoiceTimeOffsetLocked(CVoice &Voice, float TimeOffset) REQUIRES(m_SoundLock);
 
 	static bool SDLCALL HandleAudioDeviceEvent(void *pUser, SDL_Event *pEvent);
 	int InitPlayback(bool Enabled, int Rate, int BufferSize) REQUIRES(!m_SoundLock);
@@ -133,7 +123,7 @@ class CSound : public IEngineSound
 	void AdvancePlayback() REQUIRES(!m_SoundLock);
 
 	// pContextName used for error
-	bool DecodeOpus(CSample &Sample, const void *pData, unsigned DataSize, const char *pContextName) const;
+	bool DecodeOpus(CDecodedSample &Sample, const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob = nullptr) const;
 	bool DecodeWV(CSample &Sample, const void *pData, unsigned DataSize, const char *pContextName) const;
 
 	void UpdateVolume();
@@ -144,6 +134,8 @@ public:
 	void Shutdown() override REQUIRES(!m_SoundLock);
 
 	bool IsSoundEnabled() override { return m_SoundEnabled; }
+	CDecodedSample PrepareOpusSample(const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const override;
+	int RegisterSample(const CDecodedSample &Sample) override REQUIRES(!m_SoundLock);
 
 	int LoadOpus(const char *pFilename, int StorageType = IStorage::TYPE_ALL) override REQUIRES(!m_SoundLock);
 	int LoadWV(const char *pFilename, int StorageType = IStorage::TYPE_ALL) override REQUIRES(!m_SoundLock);
@@ -151,6 +143,7 @@ public:
 	int LoadWVFromMem(const void *pData, unsigned DataSize, bool ForceLoad, const char *pContextName) override REQUIRES(!m_SoundLock);
 	int LoadRawPcmFromMem(const short *pSamples, int64_t NumFrames, int SampleRate, int Channels, bool ForceLoad, const char *pContextName) override REQUIRES(!m_SoundLock);
 	void UnloadSample(int SampleId) override REQUIRES(!m_SoundLock);
+	void UnloadSamples(std::span<const int> SampleIds) override REQUIRES(!m_SoundLock);
 
 	float GetSampleTotalTime(int SampleId) override REQUIRES(!m_SoundLock); // in s
 	float GetSampleCurrentTime(int SampleId) override REQUIRES(!m_SoundLock); // in s
@@ -159,6 +152,7 @@ public:
 	void SetChannel(int ChannelId, float Vol, float Pan) override REQUIRES(!m_SoundLock);
 	void SetListenerPosition(vec2 Position) override;
 
+	void UpdateVoices(std::span<const SVoiceUpdate> Updates) override REQUIRES(!m_SoundLock);
 	void SetVoiceVolume(CVoiceHandle Voice, float Volume) override REQUIRES(!m_SoundLock);
 	void SetVoiceFalloff(CVoiceHandle Voice, float Falloff) override REQUIRES(!m_SoundLock);
 	void SetVoicePosition(CVoiceHandle Voice, vec2 Position) override REQUIRES(!m_SoundLock);
@@ -176,7 +170,7 @@ public:
 	void StopVoice(CVoiceHandle Voice) override REQUIRES(!m_SoundLock);
 	bool IsPlaying(int SampleId) override REQUIRES(!m_SoundLock);
 
-	int MixingRate() const override { return m_MixingRate; }
+	int MixingRate() const override { return m_MixingRate.load(std::memory_order_relaxed); }
 	void Mix(short *pFinalOut, unsigned Frames) override REQUIRES(!m_SoundLock);
 	void FillAudioStream(SDL_AudioStream *pStream, int AdditionalAmount) REQUIRES(!m_SoundLock);
 

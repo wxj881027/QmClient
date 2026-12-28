@@ -41,15 +41,18 @@ void main()
 	{
 		// 一段轨迹只上传一次，按原来由远到近的顺序展开各个样本。
 		int index = gl_InstanceID / steps;
-		int base = 1 + 5 * index;
+		int start = int(gGrid[0].w);
+		int base = start + 4 * index;
 		float t = float(steps - (gl_InstanceID - index * steps)) / float(steps + 1);
-		projection = gGrid[base];
-		vec4 pose = gGrid[base + 1];
-		vec4 motion = gGrid[base + 2];
-		color = gGrid[base + 3];
-		vec2 strength = gGrid[base + 4].xy;
+		vec4 pose = gGrid[base];
+		vec4 motion = gGrid[base + 1];
+		color = gGrid[base + 2];
+		vec4 params = gGrid[base + 3];
+		vec2 strength = params.xy;
+		int selector = int(params.w);
+		projection = gGrid[start - 1 - ((selector >> 3) & 7)];
 #if TW_TEXTURE_SLOTS > 1
-		slot = int(gGrid[base + 4].w);
+		slot = selector & 7;
 #endif
 		float angle = motion.z - motion.w * t;
 		vec2 axis = vec2(cos(angle), sin(angle));
@@ -62,14 +65,20 @@ void main()
 	}
 	else
 	{
-		int base = 1 + side * side + 3 * gl_InstanceID;
-		projection = gGrid[base];
-		vec4 axes = gGrid[base + 1];
-		vec4 origin = gGrid[base + 2];
+		// 头部记录实例起点。负号表示每个四边形自带一份完整颜色。
+		bool inlineTint = gGrid[0].w < 0.0;
+		int start = int(abs(gGrid[0].w));
+		int base = start + (inlineTint ? 3 : 2) * gl_InstanceID;
+		vec4 axes = gGrid[base];
+		vec4 origin = gGrid[base + 1];
+		int selector = int(origin.w);
+		projection = gGrid[start - 1 - ((selector >> 3) & 7)];
 		world = origin.xy + axes.xy * texCoord.x + axes.zw * texCoord.y;
-		color = gGrid[1 + gl_VertexID];
+		// 负值表示整列或整行共用采样点，几何位置和纹理坐标仍取自完整网格。
+		int sampleIndex = units == -1 ? point.x : (units == -2 ? point.y : gl_VertexID);
+		color = gGrid[inlineTint ? base + 2 : 1 + (selector >> 6) + sampleIndex];
 #if TW_TEXTURE_SLOTS > 1
-		slot = int(origin.w);
+		slot = selector & 7;
 #endif
 		color.a *= origin.z;
 	}

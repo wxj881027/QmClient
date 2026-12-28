@@ -596,8 +596,9 @@ public:
 	void OnUpdate() override;
 
 	bool GetStateSnapshot(SState &State) const;
-	// 读取网易云私有 v5 快照；不会把其字段合并到标准 SMTC 状态。
-	bool GetNeteaseSnapshot(QmNeteaseHook::SSnapshotV5 &Snapshot) const;
+	// 仅限主线程当前回调内借用，不跨 OnUpdate 或关停。封面句柄仍通过 GetStateSnapshot 校验。
+	const SPlayback *Playback() const;
+	const QmNeteaseHook::SSnapshotV5 *NeteaseSnapshot() const { return m_HasNeteaseSnapshot ? &m_NeteaseSnapshot : nullptr; }
 	int NeteaseSnapshotAgeSeconds() const;
 	void Previous() noexcept;
 	void PlayPause() noexcept;

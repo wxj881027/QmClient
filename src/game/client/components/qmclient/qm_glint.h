@@ -2,12 +2,16 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_QM_GLINT_H
 
 #include <engine/gfx/material.h>
+#include <engine/image.h>
 
 #include <array>
+#include <cstdint>
+#include <memory>
 #include <vector>
 
 class CConfig;
-class CImageInfo;
+class IEngine;
+class IJob;
 
 namespace qm_glint
 {
@@ -75,12 +79,11 @@ namespace qm_glint
 
 	struct SMask
 	{
-		int m_Width = 0, m_Height = 0;
+		COwnedImage m_Pixels;
 		vec2 m_Extent = vec2(1, 1);
-		std::vector<unsigned char> m_vRgba;
 	};
 
-	SMask BuildMask(const SSource &Source, const SGeometry &Geometry);
+	SMask BuildMask(const SSource &Source, const SGeometry &Geometry, const IJob *pJob = nullptr);
 
 	struct SMotion
 	{
@@ -123,16 +126,22 @@ namespace qm_glint
 
 	class CSystem
 	{
+		class CMaskJob;
 		struct SLayer : material::CMaskCache<SGeometry>
 		{
-			bool Prepare(IGraphics &Graphics, const SSource &Source, SGeometry Geometry);
+			bool Prepare(IGraphics &Graphics, const SSource &Source, SGeometry Geometry, SMask *pReady = nullptr);
 		};
 
 		struct SSprite
 		{
-			SSource m_Source;
+			ETarget m_Target = HAMMER;
+			std::shared_ptr<const SSource> m_pSource;
+			std::shared_ptr<CMaskJob> m_pJob;
 			SLayer m_Shell, m_Highlight, m_PreviewHighlight;
 			material::CColorProgram m_Program;
+
+			void Cancel();
+			bool PrepareShell(IGraphics &Graphics, SGeometry Geometry, bool Required);
 		};
 
 		struct SPointer
@@ -145,6 +154,9 @@ namespace qm_glint
 
 		// 六把武器、三帧刀光、十种粒子、四种额外精灵、菜单指针、六个准星、钩头和钩链。
 		std::array<SSprite, 6 + 3 + 10 + 4 + 1 + 6 + 2> m_aSprites;
+		static constexpr unsigned MAX_WARMUP_JOBS = 2;
+		uint32_t m_Requested = 0;
+		uint32_t m_Building = 0;
 		std::array<STrackedPose, NUM_TARGETS> m_aTracks;
 		unsigned m_Frame = 0;
 		int m_Owner = -1;
@@ -153,6 +165,7 @@ namespace qm_glint
 		SSprite &Sprite(ETarget Target, int Variant);
 
 	public:
+		void PumpMasks(IEngine *pEngine, IGraphics &Graphics);
 		void Replace(IGraphics &Graphics, ETarget Target, int Variant, SSource Source);
 		void Reset(IGraphics *pGraphics);
 		void ResetMotion();

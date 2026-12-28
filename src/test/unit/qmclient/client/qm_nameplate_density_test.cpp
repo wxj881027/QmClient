@@ -28,6 +28,35 @@ TEST_F(CNameplateDensityTest, FirstContentAppearsEvenWithExhaustedBudget)
 	EXPECT_EQ(m_Density.Revision(), 1u);
 }
 
+TEST_F(CNameplateDensityTest, SharedViewKeepsCostsAndDeferredRebuildsLocalToEachPlate)
+{
+	CQmNameplateDensity Second;
+	ASSERT_TRUE(Update(1.0f));
+	ASSERT_TRUE(Second.Update(1.0f, 1.0f, GRID, false, 6, 16, m_Budget));
+	const CQmNameplateSampling View(1.3f, 1.0f, GRID, false, 0.0f, false);
+	m_Budget = 16;
+	int Charges = 0;
+	const auto FirstCost = [&] {
+		++Charges;
+		return 7;
+	};
+	const auto SecondCost = [&] {
+		++Charges;
+		return 10;
+	};
+	EXPECT_TRUE(m_Density.Apply(View, FirstCost, 16, m_Budget));
+	EXPECT_FALSE(Second.Apply(View, SecondCost, 16, m_Budget));
+	EXPECT_EQ(m_Budget, 9);
+	EXPECT_EQ(Second.Revision(), 1u);
+	m_Budget = 16;
+	EXPECT_FALSE(m_Density.Apply(View, FirstCost, 16, m_Budget));
+	EXPECT_TRUE(Second.Apply(View, SecondCost, 16, m_Budget));
+	EXPECT_FALSE(Second.Apply(View, SecondCost, 16, m_Budget));
+	EXPECT_EQ(Charges, 3);
+	EXPECT_EQ(m_Budget, 6);
+	EXPECT_EQ(Second.Ratio(), m_Density.Ratio());
+}
+
 TEST_F(CNameplateDensityTest, AnimationWithinSamplingHeadroomRetainsAllPartsAndStopCommitsOneRevision)
 {
 	ASSERT_TRUE(Update(1.0f));

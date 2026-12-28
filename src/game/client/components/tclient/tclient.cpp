@@ -2515,31 +2515,24 @@ bool CTClient::IsGoresRelativeProgressEnabled() const
 	return g_Config.m_QmGoresRelativeProgress != 0 && IsGoresDrownBoardMode();
 }
 
-bool CTClient::HasGoresDistanceField() const
+CTClient::SGoresDistanceView CTClient::GoresDistanceView() const
 {
 	const CCollision *pCollision = Collision();
 	if(!pCollision || !m_GoresDistanceFieldValid || IsDDraceMapProgressMap() || !IsGoresDistanceFieldBuildContextCurrent())
-		return false;
+		return {};
 	const int Width = pCollision->GetWidth();
 	const int Height = pCollision->GetHeight();
 	const int64_t MapCellCount64 = (int64_t)Width * Height;
-	if(MapCellCount64 <= 0 || MapCellCount64 > std::numeric_limits<int>::max())
-		return false;
-	return m_GoresDistanceFieldWidth == Width &&
-	       m_GoresDistanceFieldHeight == Height &&
-	       m_vGoresDistanceToFinish.size() == (size_t)MapCellCount64;
+	if(MapCellCount64 <= 0 || MapCellCount64 > std::numeric_limits<int>::max() ||
+		m_GoresDistanceFieldWidth != Width || m_GoresDistanceFieldHeight != Height ||
+		m_vGoresDistanceToFinish.size() != static_cast<size_t>(MapCellCount64))
+		return {};
+	return {pCollision, m_vGoresDistanceToFinish};
 }
 
-int CTClient::QueryGoresDistanceToFinish(vec2 Pos) const
+int CTClient::SGoresDistanceView::Query(vec2 Pos) const
 {
-	if(!HasGoresDistanceField())
-		return -1;
-	const CCollision *pCollision = Collision();
-	const int Index = pCollision->GetPureMapIndex(Pos);
-	if(Index < 0 || Index >= (int)m_vGoresDistanceToFinish.size())
-		return -1;
-	const int Length = m_vGoresDistanceToFinish[(size_t)Index];
-	return Length == QmMapProgress::INF ? -1 : Length;
+	return m_pCollision ? DistanceAt(m_pCollision->GetPureMapIndex(Pos)) : -1;
 }
 
 int CTClient::GoresMapProgressClientId(int Slot) const

@@ -25,11 +25,13 @@
 #include <game/client/components/hud_frozen_tee_state.h>
 #include <game/client/components/hud_media_island_logic.h>
 #include <game/client/components/qmclient/gores_drown_tracker.h>
+#include <game/client/components/qmclient/gores_relative_progress.h>
 #include <game/client/components/qmclient/hook_countdown.h>
 #include <game/client/components/qmclient/hud_island_soft_body.h>
 #include <game/client/components/qmclient/hud_map_progress.h>
 #include <game/client/components/qmclient/hud_weapon_bar_anim.h>
 #include <game/client/components/qmclient/media_cover_spin.h>
+#include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/system_media_controls.h>
 #include <game/client/ui_rect.h>
 #include <game/teamscore.h>
@@ -92,6 +94,64 @@ constexpr uint32_t QmHudSnapshotSpeed(int PreviousVelocity, int CurrentVelocity,
 	return static_cast<uint32_t>(Velocity < 0 ? -Velocity : Velocity);
 }
 
+// 排名沿用快照的分数顺序。只记录编号和名次，不跨快照保存指针或人物外观。
+class CHudScoreRows
+{
+	uint64_t m_Revision = 0;
+	int m_LocalId = -1;
+	bool m_LocalPlaying = false;
+	bool m_Valid = false;
+	int m_SecondRank = 2;
+
+public:
+	int m_aIds[2] = {-1, -1};
+	int m_LocalRow = -1;
+	char m_aaRank[2][16] = {"1.", "2."};
+
+	void Prepare(uint64_t Revision, const CNetObj_PlayerInfo *const (&apByScore)[MAX_CLIENTS], int LocalId, bool LocalPlaying)
+	{
+		if(m_Valid && Revision == m_Revision && LocalId == m_LocalId && LocalPlaying == m_LocalPlaying)
+			return;
+		m_Valid = true;
+		m_Revision = Revision;
+		m_LocalId = LocalId;
+		m_LocalPlaying = LocalPlaying;
+		m_LocalRow = -1;
+		m_aIds[0] = m_aIds[1] = -1;
+		int Next = 0;
+		for(int Row = 0; Row < 2 && Next < MAX_CLIENTS && apByScore[Next]; ++Next)
+		{
+			const auto &Info = *apByScore[Next];
+			if(Info.m_Team == TEAM_SPECTATORS)
+				continue;
+			if(Info.m_ClientId == LocalId)
+				m_LocalRow = Row;
+			m_aIds[Row++] = Info.m_ClientId;
+		}
+		int Rank = 2;
+		if(m_LocalRow == -1 && LocalPlaying)
+		{
+			for(; Next < MAX_CLIENTS && apByScore[Next]; ++Next)
+			{
+				const auto &Info = *apByScore[Next];
+				if(Info.m_Team != TEAM_SPECTATORS)
+					++Rank;
+				if(Info.m_ClientId == LocalId)
+				{
+					m_aIds[1] = LocalId;
+					m_LocalRow = 1;
+					break;
+				}
+			}
+		}
+		if(Rank != m_SecondRank)
+		{
+			m_SecondRank = Rank;
+			str_format(m_aaRank[1], sizeof(m_aaRank[1]), "%d.", Rank);
+		}
+	}
+};
+
 struct SScoreInfo
 {
 	SScoreInfo()
@@ -138,9 +198,14 @@ class CHud : public CComponent
 	static constexpr int SWITCH_COUNTDOWN_MAX_LINES = 3;
 	float m_Width, m_Height;
 	CUIRect m_FrozenHudRect{};
+	mutable CHudTeamRoster m_HudTeamRoster;
+	mutable CHudFrozenSummary m_FrozenSummary;
 
 	int m_HudQuadContainerIndex;
 	SScoreInfo m_aScoreInfo[2];
+	CHudScoreRows m_ScoreRows;
+	scoreboard_score::CScoreText<16> m_aScoreLabels[2];
+	scoreboard_score::CPlayerLabel<false> m_aScoreNames[2];
 	STextContainerIndex m_DDRaceEffectsTextContainerIndex;
 	STextContainerIndex m_PlayerAngleTextContainerIndex;
 	float m_PlayerPrevAngle;
@@ -626,6 +691,9 @@ private:
 	void RenderRecord();
 	void RenderDDRaceEffects();
 	CQmGoresDrownTracker::CBoardRanking m_GoresBoardRanking;
+	std::array<scoreboard_score::CDecimalText, CQmGoresDrownTracker::CBoardRanking::MAX_ROWS> m_aDrownCounts;
+	QmGoresRelativeProgress::CPanelSummary m_GoresPanelSummary;
+	scoreboard_score::CDecimalText m_aProgressCounts[2];
 	void RenderGoresDrownBoard();
 	void RenderGoresRelativeProgress();
 	float m_TimeCpDiff;

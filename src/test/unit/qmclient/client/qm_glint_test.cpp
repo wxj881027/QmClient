@@ -21,7 +21,7 @@ TEST(QmGlint, CapturesOnlyTheSelectedSpriteAndIgnoresTransparentRgb)
 	EXPECT_FLOAT_EQ(Source.m_aPalette[0].r, 0);
 	EXPECT_EQ(Source.m_vAlpha[1], 0);
 	EXPECT_TRUE(Capture(Atlas, 2, 0, 2, 1).m_vAlpha.empty());
-	EXPECT_TRUE(BuildMask(Capture(Atlas, 2, 0, 1, 1), {0, 25, 20, 20, 100, 1}).m_vRgba.empty());
+	EXPECT_TRUE(BuildMask(Capture(Atlas, 2, 0, 1, 1), {0, 25, 20, 20, 100, 1}).m_Pixels.Image().m_pData == nullptr);
 }
 
 namespace
@@ -37,7 +37,15 @@ namespace
 
 	int Alpha(const SMask &Mask, int X, int Y)
 	{
-		return Mask.m_vRgba.at(4 * ((Mask.m_Height / 2 + Y) * Mask.m_Width + Mask.m_Width / 2 + X) + 3);
+		const auto &Image = Mask.m_Pixels.Image();
+		const int Px = static_cast<int>(Image.m_Width / 2) + X;
+		const int Py = static_cast<int>(Image.m_Height / 2) + Y;
+		if(!Image.m_pData || static_cast<size_t>(Px) >= Image.m_Width || static_cast<size_t>(Py) >= Image.m_Height)
+		{
+			ADD_FAILURE() << "Invalid mask sample";
+			return -1;
+		}
+		return Image.m_pData[Image.PixelSize() * (Py * Image.m_Width + Px + 1) - 1];
 	}
 }
 
@@ -49,7 +57,7 @@ TEST(QmGlint, BloomDecaysOutsideWithoutFillingTheOriginalEvenAtTheAtlasEdge)
 	EXPECT_GT(Alpha(Mask, 32, 0), Alpha(Mask, 36, 0));
 	EXPECT_GT(Alpha(Mask, 36, 0), Alpha(Mask, 42, 0));
 	EXPECT_GT(Alpha(Mask, 42, 0), 0);
-	EXPECT_EQ(Alpha(Mask, Mask.m_Width / 2 - 1, 0), 0);
+	EXPECT_EQ(Alpha(Mask, static_cast<int>(Mask.m_Pixels.Image().m_Width / 2) - 1, 0), 0);
 }
 
 TEST(QmGlint, TheMaskFollowsInternalCutouts)
@@ -118,10 +126,10 @@ TEST(QmGlint, AlmostInvisibleResidueDoesNotCreateASecondOutline)
 		}
 	const SGeometry Geometry{0, 25, 35, 12, 85, 1};
 	const auto Clean = BuildMask(Source, Geometry);
-	ASSERT_FALSE(Clean.m_vRgba.empty());
+	ASSERT_FALSE(Clean.m_Pixels.Image().m_pData == nullptr);
 	for(int x = 12; x < 46; ++x)
 		Source.m_vAlpha[5 * 64 + x] = 1 + x % 6;
-	EXPECT_EQ(BuildMask(Source, Geometry).m_vRgba, Clean.m_vRgba);
+	EXPECT_TRUE(BuildMask(Source, Geometry).m_Pixels.Image().DataEquals(Clean.m_Pixels.Image()));
 }
 
 TEST(QmGlint, SolidSpritesIgnoreSeparatedAndAttachedShadows)
@@ -140,7 +148,7 @@ TEST(QmGlint, SolidSpritesIgnoreSeparatedAndAttachedShadows)
 			Sprite.m_vAlpha[8 * 64 + x] = 102;
 		PrepareCoverage(Sprite, Target);
 		const SGeometry Geometry{0, 20, 35, 12, 85, 1};
-		EXPECT_EQ(BuildMask(Sprite, Geometry).m_vRgba, BuildMask(Clean, Geometry).m_vRgba);
+		EXPECT_TRUE(BuildMask(Sprite, Geometry).m_Pixels.Image().DataEquals(BuildMask(Clean, Geometry).m_Pixels.Image()));
 	}
 }
 
@@ -157,7 +165,7 @@ TEST(QmGlint, DetachedSpeckIsRemovedButCenterDotAndThinRingSurvive)
 	Sprite.m_vAlpha[3 * 64 + 5] = 255;
 	PrepareCoverage(Sprite, CROSSHAIR);
 	const auto Mask = BuildMask(Sprite, {0, 35, 10, 0, 0, 0});
-	ASSERT_FALSE(Mask.m_vRgba.empty());
+	ASSERT_FALSE(Mask.m_Pixels.Image().m_pData == nullptr);
 	EXPECT_EQ(Alpha(Mask, -26, -29), 0);
 	EXPECT_GT(Alpha(Mask, 1, 0), 0);
 	EXPECT_EQ(Alpha(Mask, 8, 0), 0);
@@ -180,7 +188,7 @@ TEST(QmGlint, SoftSpritesKeepTranslucentDetailsAndFullyTranslucentArtRemainsVisi
 	Dim.m_vAlpha.assign(64 * 64, 48);
 	PrepareCoverage(Dim, GUN);
 	const auto Mask = BuildMask(Dim, {0, 30, 10, 0, 0, 0});
-	ASSERT_FALSE(Mask.m_vRgba.empty());
+	ASSERT_FALSE(Mask.m_Pixels.Image().m_pData == nullptr);
 	EXPECT_GT(Alpha(Mask, 32, 0), 0);
 	EXPECT_EQ(Alpha(Mask, 0, 0), 0);
 }
@@ -221,7 +229,7 @@ TEST(QmGlint, HollowShellStaysClearOverMixedOpacityBodyAtEveryQuality)
 	for(int Quality : {0, 1, 2})
 	{
 		const auto Mask = BuildMask(Sprite, {0, 30, 50, 20, 120, Quality});
-		ASSERT_FALSE(Mask.m_vRgba.empty());
+		ASSERT_FALSE(Mask.m_Pixels.Image().m_pData == nullptr);
 		EXPECT_EQ(Alpha(Mask, 0, 0), 0);
 	}
 }

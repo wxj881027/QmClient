@@ -4,8 +4,11 @@
 
 #include <gtest/gtest.h>
 #include <test/support/icon_benchmark_graphics.h>
+#include <test/support/skin7_refresh_test_engine.h>
 
+#include <chrono>
 #include <memory>
+#include <thread>
 
 namespace
 {
@@ -44,6 +47,16 @@ namespace
 		{
 			++m_Unloads;
 			pHandle->Invalidate();
+		}
+		bool m_AcceptMove = true;
+		unsigned m_Moves = 0;
+		bool TryLoadTextureRawMoveOwned(CImageInfo &Image, int Flags, const char *pName, SGraphicsUploadRelease &Release, CTextureHandle &Texture) override
+		{
+			if(!m_AcceptMove || m_Fail)
+				return false;
+			m_vLastMask.assign(Image.m_pData, Image.m_pData + Image.DataSize());
+			++m_Moves;
+			return CIconBenchmarkGraphics::TryLoadTextureRawMoveOwned(Image, Flags, pName, Release, Texture);
 		}
 		CTextureHandle LoadTextureRaw(const CImageInfo &Image, int Flags, const char *pName) override
 		{
@@ -110,6 +123,69 @@ TEST_F(QmGlintGraphics, AnimationRecolorsTheSameTextureAndGeometryChangesRebuild
 	m_System.Replace(m_Graphics, qm_glint::GUN, 0, {});
 	EXPECT_EQ(m_Graphics.m_Unloads, 2);
 	EXPECT_FALSE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 4));
+}
+
+TEST_F(QmGlintGraphics, PendingMaskIsClaimedAtFirstUseAndObsoleteSpritesAreCancelled)
+{
+	CSkin7RefreshTestEngine Engine;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	EXPECT_EQ(m_Graphics.m_Uploads, 0u);
+	ASSERT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 1));
+	EXPECT_EQ(Engine.m_pAccepted->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(m_Graphics.m_Moves, 1u);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	ASSERT_EQ(Engine.m_pAccepted->State(), IJob::STATE_QUEUED);
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, {});
+	EXPECT_EQ(Engine.m_pAccepted->State(), IJob::STATE_ABORTED);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	EXPECT_EQ(m_Graphics.m_Moves, 1u);
+	EXPECT_FALSE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 2));
+}
+
+TEST_F(QmGlintGraphics, PreparedMaskMatchesSynchronousCopyUploadAndDoesNotCrossSettings)
+{
+	CJobPool Pool;
+	Pool.Init(1);
+	CSkin7RefreshTestEngine Engine;
+	Engine.m_pPool = &Pool;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	ASSERT_NE(Engine.m_pAccepted, nullptr);
+	const auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while(!Engine.m_pAccepted->Finished() && std::chrono::steady_clock::now() < Until)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	ASSERT_TRUE(Engine.m_pAccepted->Finished());
+	ASSERT_EQ(Engine.m_pAccepted->State(), IJob::STATE_DONE);
+	EXPECT_EQ(m_Graphics.m_Uploads, 0u);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	const auto Ready = m_Graphics.m_vLastMask;
+	ASSERT_FALSE(Ready.empty());
+	EXPECT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 1));
+	EXPECT_EQ(m_Graphics.m_Uploads, 1u);
+	EXPECT_EQ(m_Graphics.m_Moves, 1u);
+
+	Engine.m_Accept = false;
+	m_Graphics.m_AcceptMove = false;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	EXPECT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 1));
+	EXPECT_EQ(m_Graphics.m_Uploads, 2u);
+	EXPECT_EQ(m_Graphics.m_Moves, 1u);
+	EXPECT_EQ(Ready, m_Graphics.m_vLastMask);
+
+	Engine.m_Accept = true;
+	Engine.m_pPool = nullptr;
+	m_System.Replace(m_Graphics, qm_glint::GUN, 0, m_Source);
+	m_System.PumpMasks(&Engine, m_Graphics);
+	g_Config.m_QmGlintGunWidth = 100;
+	EXPECT_TRUE(m_System.Draw(m_Graphics, qm_glint::GUN, 0, m_Pose, 2));
+	EXPECT_EQ(Engine.m_pAccepted->State(), IJob::STATE_ABORTED);
+	EXPECT_NE(Ready, m_Graphics.m_vLastMask);
 }
 
 TEST_F(QmGlintGraphics, FailedUploadKeepsTheWeaponAndCanRecover)

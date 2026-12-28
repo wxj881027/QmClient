@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 // 值沿用歌词展示、歌曲切换和社区歌词使用的来源编号，和设置行顺序无关。
 enum class EQmMusicSource
@@ -110,9 +111,33 @@ class CQmMusicSourceSelection
 {
 	EQmMusicSource m_Source = EQmMusicSource::NONE;
 	bool m_HasSession = false;
+	char m_aLastAppId[128] = {};
+	EQmMusicSource m_LastAppSource = EQmMusicSource::NONE;
 
 public:
-	void Reset() { *this = {}; }
+	void Reset()
+	{
+		m_Source = EQmMusicSource::NONE;
+		m_HasSession = false;
+		m_aLastAppId[0] = '\0';
+	}
+
+	// 会话更新和集成读取可能跨过一次媒体状态发布，只按完整标识复用识别结果。
+	EQmMusicSource ResolveApp(const char *pAppId)
+	{
+		if(!pAppId || !*pAppId)
+			return EQmMusicSource::NONE;
+		if(str_comp(m_aLastAppId, pAppId) == 0)
+			return m_LastAppSource;
+		const auto Source = QmPlayingMusicSource(pAppId);
+		const size_t Length = std::strlen(pAppId);
+		if(Length < sizeof(m_aLastAppId))
+		{
+			std::memcpy(m_aLastAppId, pAppId, Length + 1);
+			m_LastAppSource = Source;
+		}
+		return Source;
+	}
 
 	// 空指针表示没有会话。暂停、停止或不支持的会话都不能被后台播放器覆盖。
 	bool UpdateSession(const char *pAppId, bool Playing)
@@ -124,7 +149,7 @@ public:
 			return false;
 		}
 		m_HasSession = true;
-		m_Source = Playing ? QmPlayingMusicSource(pAppId) : EQmMusicSource::NONE;
+		m_Source = Playing ? ResolveApp(pAppId) : EQmMusicSource::NONE;
 		return true;
 	}
 

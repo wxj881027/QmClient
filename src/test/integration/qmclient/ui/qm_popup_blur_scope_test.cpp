@@ -599,6 +599,24 @@ TEST_F(QmUiBlurGraphics, NoiseBlurModeAllocatesPyramidAndNativeResolutionDestina
 	EXPECT_EQ(m_Graphics.m_vCreatedSizes, vExpectedSizes);
 }
 
+TEST_F(QmUiBlurGraphics, ClippedPanelRequestsOnlyTheVisiblePartOfItsMask)
+{
+	m_Ui.BeginBackgroundFrame(true);
+	const CUIRect Clip{120.f, 90.f, 80.f, 70.f};
+	m_Ui.ClipEnable(&Clip);
+	m_Ui.RenderGaussianBlur({10.f, 20.f, 600.f, 450.f});
+	m_Ui.ClipDisable();
+	ASSERT_EQ(m_Graphics.m_vRegions.size(), 1u);
+	const auto &Region = m_Graphics.m_vRegions.front();
+	const auto Screen = static_cast<IGraphics &>(m_Graphics).GetScreen();
+	const float Width = Screen.m_BottomRight.x - Screen.m_TopLeft.x;
+	const float Height = Screen.m_BottomRight.y - Screen.m_TopLeft.y;
+	EXPECT_NEAR(Region.m_U0, (Clip.x - Screen.m_TopLeft.x) / Width, 1.1f / m_Graphics.ScreenWidth());
+	EXPECT_NEAR(Region.m_U1, (Clip.x + Clip.w - Screen.m_TopLeft.x) / Width, 1.1f / m_Graphics.ScreenWidth());
+	EXPECT_NEAR(Region.m_V0, 1.f - (Clip.y + Clip.h - Screen.m_TopLeft.y) / Height, 1.1f / m_Graphics.ScreenHeight());
+	EXPECT_NEAR(Region.m_V1, 1.f - (Clip.y - Screen.m_TopLeft.y) / Height, 1.1f / m_Graphics.ScreenHeight());
+}
+
 TEST_F(QmUiBlurGraphics, LayerFallbackAvoidsSwapchainCaptureWhenCaptureUnsupported)
 {
 	m_Graphics.m_CaptureSupported = false;
@@ -609,6 +627,9 @@ TEST_F(QmUiBlurGraphics, LayerFallbackAvoidsSwapchainCaptureWhenCaptureUnsupport
 	ASSERT_TRUE(m_Ui.RefreshGaussianBlurFromCurrentBackbuffer());
 	m_Ui.RenderGaussianBlur(m_Rect);
 	EXPECT_EQ(m_Graphics.m_MultisampleTargetsCreated, 1);
+	EXPECT_EQ(m_Graphics.m_OptionalBegin, 1);
+	EXPECT_EQ(m_Graphics.m_OptionalEnd, 1);
+	EXPECT_EQ(m_Graphics.m_vRegions.size(), 1u);
 	EXPECT_GE(m_Graphics.m_BeginTargets, 2); // 背景层和降采样
 	EXPECT_EQ(m_Graphics.m_Captures, 0);
 	EXPECT_EQ(m_Graphics.m_Blurs, 1);

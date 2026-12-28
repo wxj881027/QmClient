@@ -30,9 +30,11 @@
 
 class CCollision;
 class CDemoExportJob;
+class CDemoSnapshotWriter;
 class CSnapshot;
 class CSnapshotBuffer;
 class IMap;
+struct SDemoSnapshotItem;
 struct SWarning;
 struct SClipVideoExport;
 
@@ -648,9 +650,9 @@ public:
 
 	virtual int OnDemoRecSnap7(CSnapshot *pFrom, CSnapshotBuffer *pTo, int Conn) = 0;
 	// 在线候选的皮肤对象借用输入快照，必须在输入缓冲释放前提交。
-	virtual int TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, bool Dummy, SSixupSnapshotTranslation *pTranslation = nullptr) = 0;
+	virtual int TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrcSeven, int Conn, SSixupSnapshotTranslation *pTranslation = nullptr, CDemoSnapshotWriter *pDemo = nullptr) = 0;
 	virtual void CommitSnapshotTranslation(const SSixupSnapshotTranslation &Translation) = 0;
-	virtual void ProcessDemoSnapshot(CSnapshot *pSnap) = 0;
+	virtual void ProcessDemoSnapshot(CSnapshot *pSnap, std::span<const SDemoSnapshotItem> Items) = 0;
 
 	virtual void InitializeLanguage() = 0;
 

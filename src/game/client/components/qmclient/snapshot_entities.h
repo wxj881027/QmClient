@@ -62,6 +62,13 @@ class CSnapshotObjects
 	std::vector<CProjectileData> m_vProjectiles;
 	std::vector<CPickupData> m_vPickups;
 	std::vector<CLaserData> m_vLasers;
+	struct SDoor
+	{
+		int m_Id;
+		unsigned m_LaserIndex;
+	};
+	std::vector<SDoor> m_vDoors;
+	bool m_HasLasers = false;
 	const class CCollision *m_pCollision = nullptr;
 	bool m_Ready = false;
 	bool m_UseTuneZones = false;
@@ -69,6 +76,8 @@ class CSnapshotObjects
 	void Invalidate()
 	{
 		m_vOrdered.clear();
+		m_vDoors.clear();
+		m_HasLasers = false;
 		m_pCollision = nullptr;
 		m_Ready = false;
 	}
@@ -117,6 +126,7 @@ public:
 	const auto &Events() const { return m_vEvents; }
 	const auto &Metadata() const { return m_vMetadata; }
 	const CSnapshotObjects &Objects(class CGameWorld &World);
+	void AddToPrediction(CGameWorld &World);
 
 	template<typename F, typename FPrevious = std::nullptr_t>
 	void Collect(const SView &View, F &&ItemAt, FPrevious Previous = nullptr)
@@ -149,6 +159,7 @@ public:
 			}
 			case NETOBJTYPE_LASER:
 			case NETOBJTYPE_DDNETLASER:
+				m_Objects.m_HasLasers = true;
 				vOrdered.push_back({Item, nullptr, nullptr, EKind::LASER});
 				break;
 			case NETEVENTTYPE_DEATH:

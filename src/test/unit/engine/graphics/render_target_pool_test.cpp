@@ -23,6 +23,53 @@ TEST(RenderTargetPool, DeferredDestructionKeepsSlotReservedUntilPassEnds)
 	EXPECT_EQ(Pool.Size(Replacement), ivec2(64, 32));
 }
 
+TEST(RenderTargetPool, OnlyBlurScratchSharesAndLastOwnerControlsDeferredLifetime)
+{
+	CRenderTargetPool Pool;
+	const int Regular = Pool.Allocate(80, 60);
+	ASSERT_GE(Regular, 0);
+	uint32_t Second = 0, Third = 0;
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), 0);
+	const int Id = Pool.Allocate(80, 60, 1, true);
+	ASSERT_GE(Id, 0);
+	const uint32_t First = Pool.Generation(Id);
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(81, 60), Second), 0);
+	ASSERT_EQ(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), Id);
+	ASSERT_EQ(Pool.ShareBlurIntermediate(ivec2(80, 60), Third), Id);
+	EXPECT_NE(First, Second);
+	EXPECT_NE(Second, Third);
+	std::vector<int> vDestroyed;
+	const auto Destroy = [&](int Target) { vDestroyed.push_back(Target); };
+	Pool.Release(Id, Second, true, Destroy);
+	EXPECT_FALSE(Pool.IsLive(Id, Second));
+	Pool.Release(Id, First, false, Destroy);
+	Pool.Release(Id, First, false, Destroy);
+	EXPECT_FALSE(Pool.IsLive(Id, First));
+	EXPECT_TRUE(Pool.IsLive(Id, Third));
+	Pool.Release(Id, Third, true, Destroy);
+	EXPECT_FALSE(Pool.IsLive(Id, Third));
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), 0);
+	EXPECT_TRUE(vDestroyed.empty());
+	Pool.FlushDeferred(Destroy);
+	EXPECT_EQ(vDestroyed, (std::vector<int>{Id}));
+	EXPECT_TRUE(Pool.IsLive(Regular));
+	EXPECT_EQ(Pool.Allocate(80, 60), Id);
+	EXPECT_FALSE(Pool.IsLive(Id, Third));
+	EXPECT_LT(Pool.ShareBlurIntermediate(ivec2(80, 60), Second), 0);
+}
+
+TEST(RenderTargetPool, DeviceClearDoesNotReissueTheSameGeneration)
+{
+	CRenderTargetPool Pool;
+	const int Id = Pool.Allocate(128, 64);
+	const auto Old = Pool.Generation(Id);
+	Pool.Clear();
+	ASSERT_EQ(Pool.Allocate(128, 64), Id);
+	EXPECT_FALSE(Pool.IsLive(Id, Old));
+	Pool.Release(Id, Old, false, [](int) { ADD_FAILURE(); });
+	EXPECT_TRUE(Pool.IsLive(Id, Pool.Generation(Id)));
+}
+
 TEST(RenderTargetPool, SampleCountSurvivesAllocationAndResetsOnReuse)
 {
 	CRenderTargetPool Pool;

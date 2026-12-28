@@ -2188,15 +2188,13 @@ int CSystemMediaControls::NeteaseSnapshotAgeSeconds() const
 	return m_LastNeteaseSnapshotMs < 0 ? -1 : (int)(std::max<int64_t>(0, MediaNowMs() - m_LastNeteaseSnapshotMs) / 1000);
 }
 
-bool CSystemMediaControls::GetNeteaseSnapshot(QmNeteaseHook::SSnapshotV5 &Snapshot) const
+const CSystemMediaControls::SPlayback *CSystemMediaControls::Playback() const
 {
-	if(!m_HasNeteaseSnapshot)
-	{
-		Snapshot = {};
-		return false;
-	}
-	Snapshot = m_NeteaseSnapshot;
-	return true;
+#if SYSTEM_MEDIA_CONTROLS_BACKEND_ENABLED
+	return ActiveState();
+#else
+	return nullptr;
+#endif
 }
 
 void CSystemMediaControls::SubmitCommand(CQmMediaCommandQueue::ECommand Command) noexcept

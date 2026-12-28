@@ -8,6 +8,11 @@
 #include <engine/kernel.h>
 #include <engine/storage.h>
 
+#include <memory>
+#include <span>
+
+class IJob;
+
 class ISound : public IInterface
 {
 	MACRO_INTERFACE("sound")
@@ -63,7 +68,35 @@ public:
 		bool operator==(const CVoiceHandle &Other) const { return m_Id == Other.m_Id && m_Age == Other.m_Age; }
 	};
 
+	// 解码可以独立于混音器槽位完成。共享音频仅包含不可变 PCM 和循环元数据，不包含暂停位置。
+	class CDecodedSample
+	{
+		friend class CSound;
+
+	protected:
+		std::shared_ptr<const short[]> m_pData;
+		int m_NumFrames = 0;
+		int m_Rate = 0;
+		int m_Channels = 0;
+		int m_LoopStart = 0;
+
+	public:
+		bool IsLoaded() const { return m_pData != nullptr; }
+		float TotalTime() const { return m_Rate > 0 ? m_NumFrames / (float)m_Rate : 0.0f; }
+	};
+
+	static constexpr size_t VOICE_BATCH_SIZE = 32;
+	struct SVoiceUpdate
+	{
+		CVoiceHandle m_Voice;
+		float m_TimeOffset; // 小于 0 时保留当前播放位置。
+		vec2 m_Position;
+		float m_Volume;
+	};
+
 	virtual bool IsSoundEnabled() = 0;
+	virtual CDecodedSample PrepareOpusSample(const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const = 0;
+	virtual int RegisterSample(const CDecodedSample &Sample) = 0;
 
 	virtual int LoadOpus(const char *pFilename, int StorageType = IStorage::TYPE_ALL) = 0;
 	virtual int LoadWV(const char *pFilename, int StorageType = IStorage::TYPE_ALL) = 0;
@@ -71,6 +104,7 @@ public:
 	virtual int LoadWVFromMem(const void *pData, unsigned DataSize, bool ForceLoad, const char *pContextName) = 0;
 	virtual int LoadRawPcmFromMem(const short *pSamples, int64_t NumFrames, int SampleRate, int Channels, bool ForceLoad, const char *pContextName) = 0;
 	virtual void UnloadSample(int SampleId) = 0;
+	virtual void UnloadSamples(std::span<const int> SampleIds) = 0;
 
 	virtual float GetSampleTotalTime(int SampleId) = 0; // in s
 	virtual float GetSampleCurrentTime(int SampleId) = 0; // in s
@@ -79,6 +113,7 @@ public:
 	virtual void SetChannel(int ChannelId, float Volume, float Panning) = 0;
 	virtual void SetListenerPosition(vec2 Position) = 0;
 
+	virtual void UpdateVoices(std::span<const SVoiceUpdate> Updates) = 0;
 	virtual void SetVoiceVolume(CVoiceHandle Voice, float Volume) = 0;
 	virtual void SetVoiceFalloff(CVoiceHandle Voice, float Falloff) = 0;
 	virtual void SetVoicePosition(CVoiceHandle Voice, vec2 Position) = 0;

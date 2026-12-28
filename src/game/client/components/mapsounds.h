@@ -19,10 +19,12 @@ class CMapSounds : public CComponent
 
 	std::vector<SMapSoundSource> m_vSourceQueue;
 	std::shared_ptr<CQmMapSoundDecodeJob> m_pDecodeJob;
-	std::vector<std::shared_ptr<CQmMapSoundDecodeJob>> m_vRetiredDecodeJobs;
+	float m_MapSoundTime = 0.0f;
+	bool m_HasVoices = false;
 	bool m_DecodeReady = true;
 	bool m_DecodeWarning = false;
 	void Clear();
+	void FinishLoading();
 	bool SoundEnabled() const;
 
 public:
@@ -35,6 +37,7 @@ public:
 	void StopAll();
 
 	void OnMapLoad() override;
+	void OnShutdown() override { Clear(); }
 	bool PollDecode();
 	bool DecodeReady() const { return m_DecodeReady; }
 	void OnRender() override;

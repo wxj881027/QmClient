@@ -6,6 +6,44 @@
 
 #include <gtest/gtest.h>
 
+TEST(QmSnapshotLookup, ReceiveRespectsFirstUuidDescriptionAndLateDeclarations)
+{
+	constexpr int Short = CSnapshot::OFFSET_UUID_TYPE + 3;
+	constexpr int Valid = Short + 32;
+	constexpr int Missing = Short + 64;
+	int aUuid[UUID_INT_SIZE];
+	UuidToInts(g_UuidManager.GetUuid(NETOBJTYPE_DDNETCHARACTER), aUuid);
+
+	CSnapshotBuilder Builder;
+	Builder.Init();
+	const int Data = 11;
+	ASSERT_TRUE(Builder.NewItem(Valid, 1, &Data, sizeof(Data)));
+	ASSERT_TRUE(Builder.NewItem(0, Short, &Data, sizeof(Data)));
+	ASSERT_TRUE(Builder.NewItem(0, Short, aUuid, sizeof(aUuid)));
+	ASSERT_TRUE(Builder.NewItem(0, Valid, aUuid, sizeof(aUuid)));
+	ASSERT_TRUE(Builder.NewItem(Short, 2, &Data, sizeof(Data)));
+	ASSERT_TRUE(Builder.NewItem(Missing, 3, &Data, sizeof(Data)));
+	ASSERT_TRUE(Builder.NewItem(Valid, 4, &Data, sizeof(Data)));
+	CSnapshotBuffer Buffer;
+	const int Size = Builder.Finish(&Buffer);
+	ASSERT_GT(Size, 0);
+	const CSnapshot &Snapshot = *Buffer.AsSnapshot();
+	ASSERT_TRUE(Snapshot.IsValid(Size));
+
+	CQmSnapshotTypes Types(&Snapshot);
+	for(int i = 0; i < Snapshot.NumItems(); ++i)
+	{
+		const int Internal = Snapshot.GetItem(i)->InternalType();
+		EXPECT_EQ(Types.ItemType(Snapshot, Internal), Snapshot.GetItemType(i));
+	}
+	EXPECT_EQ(Types.ItemType(Snapshot, Valid), NETOBJTYPE_DDNETCHARACTER);
+	EXPECT_EQ(Types.ItemType(*CSnapshot::EmptySnapshot(), Valid), -1);
+	EXPECT_EQ(Types.ItemType(Snapshot, Valid), NETOBJTYPE_DDNETCHARACTER);
+	EXPECT_EQ(Types.ItemType(Snapshot, Short), -1);
+	EXPECT_EQ(Types.ItemType(Snapshot, Short), -1);
+	EXPECT_EQ(Types.ItemType(Snapshot, Missing), -1);
+}
+
 TEST(QmSnapshotLookup, PreviousPlayerAndCharacterUseTheFirstMatchingItem)
 {
 	CSnapshotBuilder Builder;

@@ -14,8 +14,8 @@ void main()
 {
 	int n = int(batch.data[0].x);
 	int side = n + 1;
-	vec2 uv = vec2(gl_VertexIndex % side, gl_VertexIndex / side) / float(n);
-	texCoord = uv;
+	ivec2 point = ivec2(gl_VertexIndex % side, gl_VertexIndex / side);
+	texCoord = vec2(point) / float(n);
 	int steps = int(batch.data[0].y);
 	vec4 projection;
 	vec4 color;
@@ -42,14 +42,17 @@ void main()
 	{
 		// 一段轨迹只上传一次，按原来由远到近的顺序展开各个样本。
 		int index = gl_InstanceIndex / steps;
-		int base = 1 + 5 * index;
+		int start = int(batch.data[0].w);
+		int base = start + 4 * index;
 		float t = float(steps - (gl_InstanceIndex - index * steps)) / float(steps + 1);
-		projection = batch.data[base];
-		vec4 pose = batch.data[base + 1];
-		vec4 motion = batch.data[base + 2];
-		color = batch.data[base + 3];
-		vec2 strength = batch.data[base + 4].xy;
-		slot = int(batch.data[base + 4].w);
+		vec4 pose = batch.data[base];
+		vec4 motion = batch.data[base + 1];
+		color = batch.data[base + 2];
+		vec4 params = batch.data[base + 3];
+		vec2 strength = params.xy;
+		int selector = int(params.w);
+		projection = batch.data[start - 1 - ((selector >> 3) & 7)];
+		slot = selector & 7;
 		float angle = motion.z - motion.w * t;
 		vec2 axis = vec2(cos(angle), sin(angle));
 		vec2 xAxis = axis * pose.z;
@@ -61,13 +64,19 @@ void main()
 	}
 	else
 	{
-		int base = 1 + side * side + 3 * gl_InstanceIndex;
-		projection = batch.data[base];
-		vec4 axes = batch.data[base + 1];
-		vec4 origin = batch.data[base + 2];
+		// 头部记录实例起点。负号表示每个四边形自带一份完整颜色。
+		bool inlineTint = batch.data[0].w < 0.0;
+		int start = int(abs(batch.data[0].w));
+		int base = start + (inlineTint ? 3 : 2) * gl_InstanceIndex;
+		vec4 axes = batch.data[base];
+		vec4 origin = batch.data[base + 1];
+		int selector = int(origin.w);
+		projection = batch.data[start - 1 - ((selector >> 3) & 7)];
 		world = origin.xy + axes.xy * texCoord.x + axes.zw * texCoord.y;
-		color = batch.data[1 + gl_VertexIndex];
-		slot = int(origin.w);
+		// 负值表示整列或整行共用采样点，几何位置和纹理坐标仍取自完整网格。
+		int sampleIndex = units == -1 ? point.x : (units == -2 ? point.y : gl_VertexIndex);
+		color = batch.data[inlineTint ? base + 2 : 1 + (selector >> 6) + sampleIndex];
+		slot = selector & 7;
 		color.a *= origin.z;
 	}
 	vec2 clip = world * projection.xy + projection.zw;

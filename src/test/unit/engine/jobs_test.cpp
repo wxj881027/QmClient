@@ -41,6 +41,7 @@ class CJob : public IJob
 	void Run() override { m_JobFunction(); }
 
 public:
+	using IJob::FinishPreparation;
 	CJob(std::function<void()> &&JobFunction) :
 		m_JobFunction(JobFunction) {}
 
@@ -76,6 +77,35 @@ TEST_F(Jobs, AbortAbortable)
 	Add(pJob);
 	EXPECT_TRUE(pJob->Abort());
 	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+}
+
+TEST(JobsPreparation, WithdrawsQueuedWorkButKeepsTheRunningProducer)
+{
+	std::promise<void> Started;
+	std::promise<void> Release;
+	auto Signal = Release.get_future();
+	bool Completed = false;
+	bool Redundant = false;
+	CJobPool Pool;
+	Pool.Init(1);
+	auto pFirst = std::make_shared<CJob>([&] {
+		Started.set_value();
+		Completed = Signal.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+	});
+	auto pSecond = std::make_shared<CJob>([&] { Redundant = true; });
+	pFirst->Abortable(true);
+	pSecond->Abortable(true);
+	ASSERT_TRUE(Pool.TryAdd(pFirst));
+	ASSERT_EQ(Started.get_future().wait_for(std::chrono::seconds(2)), std::future_status::ready);
+	ASSERT_TRUE(Pool.TryAdd(pSecond));
+	EXPECT_FALSE(pSecond->FinishPreparation());
+	EXPECT_TRUE(pSecond->Finished());
+	EXPECT_EQ(pSecond->State(), IJob::STATE_ABORTED);
+	Release.set_value();
+	ASSERT_TRUE(pFirst->FinishPreparation());
+	EXPECT_TRUE(Completed);
+	Pool.Shutdown();
+	EXPECT_FALSE(Redundant);
 }
 
 TEST_F(Jobs, AbortUnabortable)

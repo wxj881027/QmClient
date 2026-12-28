@@ -86,6 +86,65 @@ TEST(QmTitleBadge, NameplateScaleChangesTheWholeCapsuleAndCanReturnToDefault)
 	}
 }
 
+TEST(QmTitleBadge, ReusedTitleTracksUtf8BoundariesPrefixAndAppearance)
+{
+	CQmTitleTextRun Run;
+	SQmTitleAppearance Appearance;
+	Appearance.m_TextShimmer = false;
+	Appearance.m_TextColorMode = EQmTitleTextColorMode::CUSTOM;
+	Appearance.m_TextColor = 0x123456;
+	CTextCursor First;
+	First.m_CharCount = 7;
+	Run.Apply(First, "星A", Appearance, false, 0.0);
+	ASSERT_EQ(First.m_vColorSplits.size(), 2u);
+	EXPECT_EQ(First.m_vColorSplits[0].m_CharIndex, 7);
+	EXPECT_EQ(First.m_vColorSplits[0].m_Length, 3);
+	EXPECT_EQ(First.m_vColorSplits[1].m_CharIndex, 10);
+	EXPECT_TRUE(Run.Matches("星A", Appearance));
+	CTextCursor Next;
+	Run.Apply(Next, "A星", Appearance, false, 0.0);
+	ASSERT_EQ(Next.m_vColorSplits.size(), 2u);
+	EXPECT_EQ(Next.m_vColorSplits[1].m_CharIndex, 1);
+	EXPECT_EQ(Next.m_vColorSplits[1].m_Length, 3);
+	EXPECT_EQ(Next.m_vColorSplits[1].m_Color, ColorRGBA(0x123456));
+	Appearance.m_TextColor = 0xff1020;
+	EXPECT_FALSE(Run.Matches("A星", Appearance));
+	CTextCursor Changed;
+	Run.Apply(Changed, "A星", Appearance, false, 0.0);
+	ASSERT_EQ(Changed.m_vColorSplits.size(), 2u);
+	EXPECT_EQ(Changed.m_vColorSplits[0].m_ColorEnd, ColorRGBA(0xff1020));
+}
+
+TEST(QmTitleBadge, MotionUsesCurrentTimeLengthAndFontEvenAfterSeekingBackwards)
+{
+	CQmTitleTextRun Run;
+	SQmTitleAppearance Appearance;
+	Appearance.m_TextColorMode = EQmTitleTextColorMode::CUSTOM;
+	Appearance.m_TextColor = 0x123456;
+	Appearance.m_TextShimmer = true;
+	CTextCursor Start, HalfPeriod, Large, Long, Returned;
+	Start.m_FontSize = HalfPeriod.m_FontSize = Long.m_FontSize = Returned.m_FontSize = 12.0f;
+	Large.m_FontSize = 24.0f;
+	Run.Apply(Start, "星A", Appearance, true, 0.0);
+	Run.Apply(HalfPeriod, "星A", Appearance, true, 0.5 / 0.28);
+	Run.Apply(Large, "星A", Appearance, true, 0.5 / 0.28);
+	ASSERT_EQ(Start.m_vColorSplits.size(), 2u);
+	ASSERT_EQ(HalfPeriod.m_vColorSplits.size(), 2u);
+	ASSERT_EQ(HalfPeriod.m_vCharOffsets.size(), 2u);
+	ASSERT_EQ(Large.m_vCharOffsets.size(), 2u);
+	EXPECT_GT(Start.m_vColorSplits[0].m_Color.r, HalfPeriod.m_vColorSplits[0].m_Color.r);
+	EXPECT_EQ(HalfPeriod.m_vColorSplits, Large.m_vColorSplits);
+	EXPECT_FLOAT_EQ(HalfPeriod.m_vCharOffsets[1].m_YOffset * 2.0f, Large.m_vCharOffsets[1].m_YOffset);
+	Run.Apply(Long, "0123456789星", Appearance, true, 0.5 / 0.28);
+	ASSERT_EQ(Long.m_vColorSplits.size(), 11u);
+	ASSERT_EQ(Long.m_vCharOffsets.size(), 11u);
+	EXPECT_EQ(Long.m_vColorSplits.back().m_Length, 3);
+	EXPECT_EQ(Long.m_vCharOffsets.back().m_CharIndex, 10);
+	Run.Apply(Returned, "星A", Appearance, true, 0.0);
+	EXPECT_EQ(Returned.m_vColorSplits, Start.m_vColorSplits);
+	EXPECT_EQ(Returned.m_vCharOffsets, Start.m_vCharOffsets);
+}
+
 TEST(QmTitleBadge, NameplateScaleClampsToSupportedRange)
 {
 	EXPECT_FLOAT_EQ(QmNameplateTitleHeight(30.0f, 0), 12.0f);

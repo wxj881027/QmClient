@@ -1,12 +1,19 @@
 #include <generated/protocol.h>
+#include <generated/protocol7.h>
 
+#include <game/client/components/qmclient/snapshot_entities.h>
 #include <game/client/laser_data.h>
 #include <game/client/prediction/entities/laser.h>
 #include <game/client/prediction/entities/projectile.h>
 #include <game/client/projectile_data.h>
+#include <game/collision.h>
+#include <game/layers.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
+
+#include <iterator>
 
 TEST(PredictionProjectileSnapshot, WorldCopyKeepsPublishedProjectileAfterSourceIsCleared)
 {
@@ -57,6 +64,119 @@ namespace
 		Shot.m_Flags = PROJECTILEFLAG_FREEZE;
 		return Shot;
 	}
+}
+
+TEST(PredictionSnapshotObjects, DoorSelectionUsesDecodedTypeExtensionsAndOriginalOrder)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld World;
+	World.Init(&Collision, World.TuningList(), nullptr);
+	World.m_WorldConfig.m_PredictTiles = true;
+	World.m_WorldConfig.m_IsDDRace = true;
+	CNetObj_Laser Legacy{};
+	Legacy.m_X = 80;
+	Legacy.m_FromX = 144;
+	Legacy.m_Y = Legacy.m_FromY = 80;
+	CNetObj_EntityEx Extension{};
+	Extension.m_EntityClass = ENTITYCLASS_DOOR;
+	Extension.m_SwitchNumber = 2;
+	CNetObj_DDNetLaser Native{};
+	Native.m_FromX = 144;
+	Native.m_ToX = 80;
+	Native.m_FromY = Native.m_ToY = 176;
+	Native.m_Owner = -1;
+	Native.m_Type = LASERTYPE_DOOR;
+	Native.m_SwitchNumber = 3;
+	auto Ignored = Native;
+	Ignored.m_Flags = LASERFLAG_NO_PREDICT;
+	auto Other = Native;
+	Other.m_Type = LASERTYPE_FREEZE;
+	Other.m_SwitchNumber = 0;
+	auto Shot = MakeSnapshotShot(World.GameTick());
+
+	// 0.7 的普通激光由翻译层原样沿用类型与载荷。两种普通激光都通过 EntityEx 识别。
+	const IClient::CSnapItem aItems[] = {
+		{NETOBJTYPE_DDNETLASER, 16, &Native, sizeof(Native)},
+		{NETOBJTYPE_DDNETPROJECTILE, 7, &Shot, sizeof(Shot)},
+		{NETOBJTYPE_DDNETLASER, 13, &Other, sizeof(Other)},
+		{NETOBJTYPE_ENTITYEX, 13, &Extension, sizeof(Extension)},
+		{NETOBJTYPE_ENTITYEX, 8, &Extension, sizeof(Extension)},
+		{NETOBJTYPE_LASER, 8, &Legacy, sizeof(Legacy)},
+		{NETOBJTYPE_DDNETLASER, 12, &Ignored, sizeof(Ignored)},
+		{protocol7::NETOBJTYPE_LASER, 3, &Legacy, sizeof(Legacy)},
+		{NETOBJTYPE_ENTITYEX, 3, &Extension, sizeof(Extension)},
+	};
+	CQmSnapshotEntities Cache;
+	Cache.Collect({0, IClient::STATE_ONLINE, static_cast<int>(std::size(aItems)), &Native}, [&](int Index) { return aItems[Index]; });
+	World.NetObjBegin(CTeamsCore{}, World.m_LocalClientId);
+	Cache.AddToPrediction(World);
+	ASSERT_TRUE(World.NetObjEnd());
+	EXPECT_EQ(World.GetEntity(7, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_EQ(World.GetEntity(12, CGameWorld::ENTTYPE_DOOR), nullptr);
+	EXPECT_EQ(World.GetEntity(13, CGameWorld::ENTTYPE_DOOR), nullptr);
+	{
+		CGameWorld::CEntityIterator Doors(&World, CGameWorld::ENTTYPE_DOOR);
+		for(int Id : {16, 8, 3})
+		{
+			const auto *pDoor = Doors.Next();
+			ASSERT_NE(pDoor, nullptr);
+			EXPECT_EQ(pDoor->GetId(), Id);
+			EXPECT_EQ(pDoor->m_Number, Id == 16 ? 3 : 2);
+		}
+		EXPECT_EQ(Doors.Next(), nullptr);
+	}
+	// 同一次发布内改预测范围，完整武器路径仍从相同的解码值建世界。
+	World.m_WorldConfig.m_PredictWeapons = true;
+	World.NetObjBegin(CTeamsCore{}, World.m_LocalClientId);
+	Cache.AddToPrediction(World);
+	ASSERT_TRUE(World.NetObjEnd());
+	EXPECT_NE(World.GetEntity(7, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(World.GetEntity(16, CGameWorld::ENTTYPE_DOOR), nullptr);
+}
+
+TEST(PredictionSnapshotObjects, ResetOrConnectionSwitchDoesNotReuseOldDoorIndices)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld World;
+	World.Init(&Collision, World.TuningList(), nullptr);
+	World.m_WorldConfig.m_PredictTiles = true;
+	CNetObj_Laser Beam{};
+	CNetObj_EntityEx Extension{};
+	Extension.m_EntityClass = ENTITYCLASS_DOOR;
+	Extension.m_SwitchNumber = 1;
+	IClient::CSnapItem aItems[] = {
+		{NETOBJTYPE_LASER, 5, &Beam, sizeof(Beam)},
+		{NETOBJTYPE_ENTITYEX, 5, &Extension, sizeof(Extension)},
+	};
+	CQmSnapshotEntities Cache;
+	const auto Read = [&](int Index) { return aItems[Index]; };
+	const CQmSnapshotEntities::SView View{0, IClient::STATE_DEMOPLAYBACK, 2, &Beam};
+	Cache.Collect(View, Read);
+	Cache.AddToPrediction(World);
+	ASSERT_NE(World.GetEntity(5, CGameWorld::ENTTYPE_DOOR), nullptr);
+	World.Clear();
+	Cache.Reset();
+	Extension.m_EntityClass = ENTITYCLASS_LIGHT;
+	Cache.Collect(View, Read);
+	Cache.AddToPrediction(World);
+	EXPECT_EQ(World.GetEntity(5, CGameWorld::ENTTYPE_DOOR), nullptr);
+	ASSERT_EQ(Cache.Objects(World).Lasers().size(), 1u);
+	EXPECT_EQ(Cache.Objects(World).Lasers()[0].m_Type, LASERTYPE_FREEZE);
+
+	Extension.m_EntityClass = ENTITYCLASS_DOOR;
+	aItems[0].m_Id = aItems[1].m_Id = 18;
+	Cache.Collect({1, View.m_State, 2, &Beam}, Read);
+	Cache.AddToPrediction(World);
+	EXPECT_NE(World.GetEntity(18, CGameWorld::ENTTYPE_DOOR), nullptr);
+	EXPECT_EQ(World.GetEntity(5, CGameWorld::ENTTYPE_DOOR), nullptr);
 }
 
 TEST(PredictionProjectileSnapshot, LookupKeepsChainOrderAcrossCollisionsAndReusedIds)

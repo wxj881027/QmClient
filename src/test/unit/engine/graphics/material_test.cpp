@@ -21,17 +21,17 @@ namespace
 		const SBrush Brush{EColorSource::PALETTE, 0, 0, false};
 		ColorRGBA aPalette[] = {RED, GREEN};
 		auto Colors = Program.Evaluate(Mapping, Brush, aPalette, 0.25f);
-		ASSERT_EQ(Colors.size(), 9u);
-		EXPECT_EQ(Colors[4], RED);
-		EXPECT_EQ(Colors[5], GREEN);
+		ASSERT_EQ(Colors.m_Colors.size(), 3u);
+		EXPECT_EQ(Colors.At(1, 1), RED);
+		EXPECT_EQ(Colors.At(2, 1), GREEN);
 		aPalette[0] = BLUE;
 		Colors = Program.Evaluate(Mapping, Brush, aPalette, 0.25f);
-		ASSERT_EQ(Colors.size(), 9u);
-		EXPECT_EQ(Colors[4], BLUE);
+		ASSERT_EQ(Colors.m_Colors.size(), 3u);
+		EXPECT_EQ(Colors.At(1, 1), BLUE);
 		Colors = Program.Evaluate(Mapping, Brush, aPalette, 0.75f);
-		ASSERT_EQ(Colors.size(), 9u);
-		EXPECT_EQ(Colors[4], GREEN);
-		EXPECT_EQ(Colors[5], BLUE);
+		ASSERT_EQ(Colors.m_Colors.size(), 3u);
+		EXPECT_EQ(Colors.At(1, 1), GREEN);
+		EXPECT_EQ(Colors.At(2, 1), BLUE);
 	}
 
 	TEST(MaterialColor, HighlightModulatesTheSameColorsWithoutChangingGeometry)
@@ -41,15 +41,48 @@ namespace
 		SBrush Brush{EColorSource::PALETTE, 0, 0, true};
 		const ColorRGBA aPalette[] = {BLUE};
 		auto Colors = Program.Evaluate(Mapping, Brush, aPalette, -0.25f);
-		ASSERT_EQ(Colors.size(), 9u);
-		EXPECT_FLOAT_EQ(Colors[4].a, 1.f);
-		EXPECT_GT(Colors[4].r, 0.f);
-		EXPECT_FLOAT_EQ(Colors[5].a, 0.78f);
+		ASSERT_EQ(Colors.m_Colors.size(), 3u);
+		EXPECT_FLOAT_EQ(Colors.At(1, 1).a, 1.f);
+		EXPECT_GT(Colors.At(1, 1).r, 0.f);
+		EXPECT_FLOAT_EQ(Colors.At(2, 1).a, 0.78f);
 		Brush.m_Highlight = false;
 		Colors = Program.Evaluate(Mapping, Brush, aPalette, -0.25f);
-		ASSERT_EQ(Colors.size(), 9u);
-		for(const auto &Color : Colors)
+		ASSERT_EQ(Colors.m_Colors.size(), 3u);
+		for(const auto &Color : Colors.m_Colors)
 			EXPECT_EQ(Color, BLUE);
+	}
+
+	TEST(MaterialColor, OnlyIdenticalCoordinatesShareSamplesWhenFlowMoves)
+	{
+		using ELayout = TSamples::ELayout;
+		CColorProgram Program;
+		SMapping Mapping{16, vec2(1, 2), 0.f, false};
+		const SBrush Brush{EColorSource::HUE, 0, 0, true};
+		for(float Offset : {0.f, 0.17f})
+		{
+			const auto Colors = Program.Evaluate(Mapping, Brush, {}, Offset);
+			ASSERT_EQ(Colors.m_Layout, ELayout::COLUMNS);
+			ASSERT_EQ(Colors.m_Colors.size(), 17u);
+			for(unsigned i = 0; i <= 16; ++i)
+				EXPECT_EQ(Colors.At(i, 0), Colors.At(i, 16));
+			EXPECT_NE(Colors.At(0, 0), Colors.At(5, 0));
+		}
+		Mapping.m_Angle = 0.00001f;
+		const auto Angled = Program.Evaluate(Mapping, Brush, {}, 0.17f);
+		ASSERT_EQ(Angled.m_Layout, ELayout::GRID);
+		ASSERT_EQ(Angled.m_Colors.size(), 289u);
+		EXPECT_NE(Angled.At(0, 0), Angled.At(0, 16));
+		Mapping.m_Extent.x = 0;
+		Mapping.m_Angle = 0.75f;
+		const auto Rows = Program.Evaluate(Mapping, Brush, {}, 0.17f);
+		ASSERT_EQ(Rows.m_Layout, ELayout::ROWS);
+		ASSERT_EQ(Rows.m_Colors.size(), 17u);
+		EXPECT_EQ(Rows.At(1, 4), Rows.At(16, 4));
+		EXPECT_NE(Rows.At(1, 4), Rows.At(1, 9));
+		const auto Solid = Program.Evaluate(Mapping, {EColorSource::SOLID, 0, 0, false}, {}, 0.f);
+		ASSERT_EQ(Solid.m_Layout, ELayout::SOLID);
+		ASSERT_EQ(Solid.m_Colors.size(), 1u);
+		EXPECT_EQ(Solid.At(0, 0), Solid.At(16, 16));
 	}
 
 	TEST(MaterialColor, InvalidInputCannotExposeColorsFromAnEarlierDraw)
@@ -58,15 +91,15 @@ namespace
 		SMapping Mapping{16, vec2(1.f, 1.f), 0.f, true};
 		const SBrush Brush{EColorSource::PALETTE, 0, 0, false};
 		const ColorRGBA aPalette[] = {RED};
-		EXPECT_EQ(Program.Evaluate(Mapping, Brush, aPalette, 0.f).size(), 289u);
-		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, {}, 0.f).empty());
-		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, aPalette, std::numeric_limits<float>::infinity()).empty());
+		EXPECT_EQ(Program.Evaluate(Mapping, Brush, aPalette, 0.f).m_Colors.size(), 289u);
+		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, {}, 0.f).m_Colors.empty());
+		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, aPalette, std::numeric_limits<float>::infinity()).m_Colors.empty());
 		Mapping.m_Divisions = 17;
-		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, aPalette, 0.f).empty());
+		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, aPalette, 0.f).m_Colors.empty());
 		Mapping.m_Divisions = 0;
-		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, aPalette, 0.f).empty());
+		EXPECT_TRUE(Program.Evaluate(Mapping, Brush, aPalette, 0.f).m_Colors.empty());
 		Mapping.m_Divisions = 1;
-		EXPECT_EQ(Program.Evaluate(Mapping, Brush, aPalette, 0.f).size(), 4u);
+		EXPECT_EQ(Program.Evaluate(Mapping, Brush, aPalette, 0.f).m_Colors.size(), 4u);
 	}
 }
 

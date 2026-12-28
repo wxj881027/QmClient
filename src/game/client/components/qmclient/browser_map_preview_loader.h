@@ -2,8 +2,8 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_MAP_PREVIEW_LOADER_H
 
 #include "map_image_stream.h"
+#include "preview_image_file.h"
 
-#include <base/mem.h>
 #include <base/system.h>
 
 #include <engine/client/map_download_resolver.h>
@@ -29,26 +29,6 @@
 #include <span>
 #include <string_view>
 #include <vector>
-
-// 地图下载失败时（例如 HTTP 404 页面被写进 maps/）文件仍然存在，但
-// CMap::Load 一定失败。预览调度先用文件头快速排除这些伪地图，避免每轮
-// 可见预算都被坏条目吃掉，也避免把坏文件写进缓存身份。
-inline bool QmPreviewMapFileHasDataHeader(IStorage *pStorage, const char *pPath, int64_t MaxBytes = -1)
-{
-	if(pStorage == nullptr || pPath == nullptr || pPath[0] == '\0')
-		return false;
-	IOHANDLE File = pStorage->OpenFile(pPath, IOFLAG_READ, IStorage::TYPE_ALL_OR_ABSOLUTE);
-	if(File == nullptr)
-		return false;
-	const int64_t Length = io_length(File);
-	char aMagic[4] = {};
-	const int Read = io_read(File, aMagic, sizeof(aMagic));
-	io_close(File);
-	// CDataFileReader 同时接受小端和大端字节序的 magic。
-	return (MaxBytes < 0 || (Length > 0 && Length <= MaxBytes)) &&
-	       Read == (int)sizeof(aMagic) &&
-	       (mem_comp(aMagic, "DATA", sizeof(aMagic)) == 0 || mem_comp(aMagic, "ATAD", sizeof(aMagic)) == 0);
-}
 
 // downloadedmaps 前缀枚举回调：挑出 <名>_<sha256|crc>.map 中修改时间最新的有效地图。
 struct SMapDownloadProbeContext

@@ -17,6 +17,13 @@ struct SBackdropRegion
 		int m_X0, m_Y0, m_X1, m_Y1;
 	};
 
+	float Area() const { return (m_U1 - m_U0) * (m_V1 - m_V0); }
+
+	SBackdropRegion Enclosing(const SBackdropRegion &Other) const
+	{
+		return {std::min(m_U0, Other.m_U0), std::min(m_V0, Other.m_V0), std::max(m_U1, Other.m_U1), std::max(m_V1, Other.m_V1)};
+	}
+
 	bool CanMerge(const SBackdropRegion &Other) const
 	{
 		const float GapX = std::max(m_U0, Other.m_U0) - std::min(m_U1, Other.m_U1);
@@ -59,23 +66,38 @@ struct SBackdropRegions
 				++i;
 				continue;
 			}
-			Rect = {std::min(Rect.m_U0, Other.m_U0), std::min(Rect.m_V0, Other.m_V0), std::max(Rect.m_U1, Other.m_U1), std::max(Rect.m_V1, Other.m_V1)};
+			Rect = Rect.Enclosing(Other);
 			m_aRects[i] = m_aRects[--m_Count];
 			i = 0;
 		}
 		if(m_Count == (int)m_aRects.size())
 		{
-			// 超过容量时并成包围盒仍保持局部裁剪，不能整帧退回全屏模糊。
+			// 满时只合并额外覆盖最小的一对，候选包括新面板。
+			// 其余远处的小面板不必和中间的空白一起经过整条模糊链。
+			int First = 0;
+			int Second = m_Count;
+			float Best = 2.f;
 			for(int i = 0; i < m_Count; ++i)
 			{
-				Rect.m_U0 = std::min(Rect.m_U0, m_aRects[i].m_U0);
-				Rect.m_V0 = std::min(Rect.m_V0, m_aRects[i].m_V0);
-				Rect.m_U1 = std::max(Rect.m_U1, m_aRects[i].m_U1);
-				Rect.m_V1 = std::max(Rect.m_V1, m_aRects[i].m_V1);
+				const auto &A = m_aRects[i];
+				for(int j = i + 1; j <= m_Count; ++j)
+				{
+					const auto &B = j == m_Count ? Rect : m_aRects[j];
+					const float Extra = A.Enclosing(B).Area() - A.Area() - B.Area();
+					if(Extra < Best)
+					{
+						Best = Extra;
+						First = i;
+						Second = j;
+					}
+				}
 			}
-			m_aRects[0] = Rect;
-			m_Count = 1;
-			return true;
+			const auto Merged = m_aRects[First].Enclosing(Second == m_Count ? Rect : m_aRects[Second]);
+			if(Second != m_Count)
+				m_aRects[Second] = Rect;
+			m_aRects[First] = m_aRects[--m_Count];
+			// 新包围盒可能接触第三块区域。已有空位，这次插入不再触发容量分支。
+			return Add(Merged);
 		}
 		m_aRects[m_Count++] = Rect;
 		return true;

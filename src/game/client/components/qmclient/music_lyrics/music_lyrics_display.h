@@ -4,6 +4,8 @@
 #include "music_lyrics_metadata.h"
 #include "music_lyrics_model.h"
 
+#include <game/client/components/qmclient/netease/netease_lyric_timeline.h>
+
 #include <algorithm>
 #include <array>
 #include <string>
@@ -79,6 +81,57 @@ namespace QmMusicLyrics
 		bool m_HasWordTiming = false;
 	};
 
+	// 时间轴由各来源持有。只记行号，播放进度仍逐帧更新，所有读端借用同一行和对应翻译。
+	class CPlaybackLine
+	{
+		int m_Latest = -1;
+		int m_Selected = -1;
+
+	public:
+		void Reset() { *this = {}; }
+
+		void Update(const SLyricsData &Data, int64_t PositionMs, bool HoldGaps = false)
+		{
+			const auto &Timeline = Data.m_Timeline;
+			const auto &vLines = Timeline.m_vLines;
+			if(!Timeline.m_HasTiming || PositionMs < 0 || vLines.empty())
+			{
+				Reset();
+				return;
+			}
+			// 每次用当前时间轴的两端校验区间。拖动、重载或同起点多句都沿原有 upper_bound 语义。
+			if(m_Latest < 0 || static_cast<size_t>(m_Latest) >= vLines.size() ||
+				vLines[m_Latest].m_StartMs > PositionMs ||
+				(static_cast<size_t>(m_Latest) + 1 < vLines.size() && vLines[m_Latest + 1].m_StartMs <= PositionMs))
+				m_Latest = NeteaseLyrics::SelectLatestStartedLine(Timeline, PositionMs).m_Index;
+			m_Selected = m_Latest;
+			if(!HoldGaps && m_Selected >= 0 && vLines[m_Selected].m_EndMs >= 0 && PositionMs >= vLines[m_Selected].m_EndMs)
+				m_Selected = -1;
+		}
+
+		std::string_view Text(const SLyricsData &Data) const
+		{
+			const auto &vLines = Data.m_Timeline.m_vLines;
+			return m_Selected >= 0 && static_cast<size_t>(m_Selected) < vLines.size() ? std::string_view(vLines[m_Selected].m_Text) : std::string_view();
+		}
+
+		SSourceSnapshot Snapshot(SSourceSnapshot Source, bool PublishText = true) const
+		{
+			if(Source.m_pData && m_Selected >= 0 && static_cast<size_t>(m_Selected) < Source.m_pData->m_Timeline.m_vLines.size())
+			{
+				const auto &Line = Source.m_pData->m_Timeline.m_vLines[m_Selected];
+				if(PublishText)
+				{
+					Source.m_Original = Line.m_Text;
+					Source.m_Translation = TranslationAt(*Source.m_pData, m_Selected);
+				}
+				Source.m_LineStartMs = Line.m_StartMs;
+				Source.m_LineEndMs = Line.m_EndMs;
+			}
+			return Source;
+		}
+	};
+
 	inline float LyricProgress(const SSourceSnapshot &Source)
 	{
 		if(!Source.m_Active || Source.m_Original.empty() || Source.m_PositionMs < 0 || Source.m_LineStartMs < 0)
@@ -132,9 +185,32 @@ namespace QmMusicLyrics
 		std::string m_Original;
 		std::string m_Translation;
 		int64_t m_LineStartMs = -1;
+		int m_Language = 0;
+		int m_RowCount = 0;
+		bool m_TranslationOnly = false;
+
+		SDisplayRows HeldRows(int Language)
+		{
+			// 自持有文本，跨帧只保存行布局，不保留指向 string 内部的视图。
+			if(!m_RowCount || Language != m_Language)
+			{
+				const auto Rows = DisplayRows(m_Original, m_Translation, Language);
+				m_Language = Language;
+				m_RowCount = Rows.m_Count;
+				m_TranslationOnly = Rows.m_Count == 1 && Rows.m_aRows[0] == m_Translation;
+				return Rows;
+			}
+			if(m_RowCount == 2)
+				return {{{m_Original, m_Translation}}, 2};
+			return {{{m_TranslationOnly ? m_Translation : m_Original, {}}}, 1};
+		}
 
 	public:
-		void Reset() { *this = {}; }
+		void Reset()
+		{
+			if(m_SongId)
+				*this = {};
+		}
 
 		SHoldResolvedFrame Resolve(int SourceId, const SSourceSnapshot &Source, int Language)
 		{
@@ -156,6 +232,11 @@ namespace QmMusicLyrics
 			std::string_view Translation = Source.m_Translation;
 			int64_t Start = Source.m_LineStartMs;
 			float Progress = 1.0f;
+			if(Source.m_Active && m_HasHeld && Original == m_Original && Translation == m_Translation)
+			{
+				m_LineStartMs = Start;
+				return {true, HeldRows(Language), LyricProgress(Source)};
+			}
 			if(Source.m_Active && DisplayRows(Original, Translation, Language).m_Count > 0)
 				Progress = LyricProgress(Source);
 			else if(Source.m_pData && Source.m_pData->HasLyrics() && Source.m_pData->m_Timeline.m_HasTiming && Source.m_PositionMs >= 0)
@@ -175,14 +256,21 @@ namespace QmMusicLyrics
 			{
 				if(!m_HasHeld || (Source.m_PositionMs >= 0 && m_LineStartMs >= 0 && Source.m_PositionMs < m_LineStartMs - 500))
 					return {};
-				const auto Rows = DisplayRows(m_Original, m_Translation, Language);
+				const auto Rows = HeldRows(Language);
 				return {Rows.m_Count > 0, Rows, 1.0f};
 			}
-			m_Original.assign(Original);
-			m_Translation.assign(Translation);
+			if(Original != m_Original || Translation != m_Translation)
+			{
+				// 两行都准备好容量再发布，避免分配失败时混合新旧歌词。
+				m_Original.reserve(Original.size());
+				m_Translation.reserve(Translation.size());
+				m_Original.assign(Original);
+				m_Translation.assign(Translation);
+				m_RowCount = 0;
+			}
 			m_LineStartMs = Start;
 			m_HasHeld = true;
-			return {true, DisplayRows(m_Original, m_Translation, Language), Progress};
+			return {true, HeldRows(Language), Progress};
 		}
 	};
 }

@@ -1119,9 +1119,9 @@ private:
 	int QuadBatchRectContainer(float Width, float Height, float Rounding, int Corners) const;
 	void RenderQuadContainerBatchable(int QuadContainerIndex, float X, float Y, const ColorRGBA &Color) const;
 	void DestroyGaussianBlurTargets();
-	bool ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource);
+	bool ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource, bool TrackRegions);
 	void DestroyBackgroundLayerTarget();
-	bool PrepareGaussianBlur(bool RefreshFromBackbuffer);
+	bool PrepareGaussianBlur(bool RefreshFromBackbuffer, bool AllowUnusedBackdrop = false);
 
 public:
 	// 背景层：世界/菜单背景单独写入多采样离屏目标并 resolve，供模糊采样。

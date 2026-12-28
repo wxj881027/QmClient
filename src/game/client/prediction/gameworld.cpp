@@ -1274,9 +1274,14 @@ struct CGameWorld::SPreparedCopy
 	SValues<CPracticeGuns::SCooldown> m_GunCooldowns;
 	ECopyMode m_Mode;
 	int m_ClientId;
+	const bool m_Silent;
 
 	explicit SPreparedCopy(ECopyMode Mode, int ClientId = -1) :
-		m_Mode(Mode), m_ClientId(ClientId) {}
+		m_Mode(Mode),
+		m_ClientId(ClientId),
+		// 两阶段之间即使配置发生变化，提交也不能读取未准备的事件缓冲。
+		m_Silent((Mode == ECopyMode::SMOOTHING || Mode == ECopyMode::CLEAN_FOR_CLIENT || Mode == ECopyMode::FAST_INPUT) &&
+			 !g_Config.m_DbgPredictEvents && !g_Config.m_Debug) {}
 	SPreparedCopy(const SPreparedCopy &) = delete;
 	SPreparedCopy &operator=(const SPreparedCopy &) = delete;
 	bool Linked() const
@@ -1303,6 +1308,16 @@ bool CGameWorld::CopyWorldKeepingEvents(CGameWorld &From) noexcept
 bool CGameWorld::ForkFastInput(CGameWorld &Regular) noexcept
 {
 	return TryCopyWorld(Regular, ECopyMode::FAST_INPUT);
+}
+
+bool CGameWorld::CanReuseFastInput(const CGameWorld &Regular, int FinalTick) const
+{
+	// 两次预测之间允许发生同地址实体替换，只有完整的双向分叉关系与同一份源状态才有效。
+	return m_FastInputFork && m_ResumeAllowed && m_IsValidCopy && m_pParent == &Regular && Regular.m_pChild == this &&
+	       m_ResumeSourceTick == Regular.GameTick() && GameTick() == FinalTick && FinalTick > Regular.GameTick() &&
+	       m_CharacterIdsUnique && Regular.m_CharacterIdsUnique && !m_Core.m_pPrng && !Regular.m_Core.m_pPrng &&
+	       m_pCollision == Regular.m_pCollision && m_pTuningList == Regular.m_pTuningList && m_pMapBugs == Regular.m_pMapBugs &&
+	       m_WorldConfig == Regular.m_WorldConfig && m_PredictedEvents.empty();
 }
 
 namespace
@@ -1392,7 +1407,7 @@ catch(...)
 
 bool CGameWorld::CanResumePrediction(const CGameWorld &From, int TickSpeed) const
 {
-	if(!m_ResumeAllowed || !m_IsValidCopy || m_pParent != &From || From.m_pChild != this || m_ResumeSourceTick != From.GameTick() ||
+	if(m_FastInputFork || !m_ResumeAllowed || !m_IsValidCopy || m_pParent != &From || From.m_pChild != this || m_ResumeSourceTick != From.GameTick() ||
 		!m_CharacterIdsUnique || !From.m_CharacterIdsUnique || m_Core.m_pPrng || From.m_Core.m_pPrng ||
 		m_pCollision != From.m_pCollision || m_pTuningList != From.m_pTuningList || m_pMapBugs != From.m_pMapBugs ||
 		m_WorldConfig != From.m_WorldConfig)
@@ -1426,9 +1441,55 @@ bool CGameWorld::TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept
 	return true;
 }
 
+bool CGameWorld::CopyWorldForSmoothing(CGameWorld &From) noexcept
+{
+	return TryCopyWorld(From, ECopyMode::SMOOTHING);
+}
+
 bool CGameWorld::CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept
 {
 	return TryCopyWorld(From, ECopyMode::CLEAN_FOR_CLIENT, ClientId);
+}
+
+bool CGameWorld::PredictFreezeCorrection(CGameWorld &From, int ClientId, int Delay, bool Practice)
+{
+	if(this == &From)
+		return false;
+	const auto *pLocal = From.GetCharacterById(ClientId);
+	// 显示校正量上限为 min(冻结剩余时间, 冻结累计)。上限非正时无需外推。
+	// 练习分支可能在绘制前切换世界；随机流与调试输出也必须保留实际步进。
+	if((!pLocal || pLocal->m_FreezeTime <= 0 || pLocal->m_FreezeAccumulation <= 0) &&
+		!Practice && !m_Core.m_pPrng && !g_Config.m_Debug && !g_Config.m_DbgPredictEvents)
+	{
+		if(GameTick() || m_aEntities[ENTTYPE_CHARACTER].m_pFirst)
+		{
+			Clear();
+			m_GameTick = 0;
+		}
+		m_PredictedEvents.clear();
+		return true;
+	}
+	if(!CopyWorldCleanForClient(From, ClientId))
+		return false;
+	bool Frozen = false;
+	for(int i = 0; i < Delay; ++i)
+	{
+		auto *pExtra = GetCharacterById(ClientId);
+		if(!pExtra)
+			break;
+		if(Frozen && pExtra->m_AliveAccumulation > 0)
+		{
+			// 首次解冻后旧循环不再推进世界，只逐 tick 加一并截在 Delay。
+			pExtra->m_AliveAccumulation = static_cast<int>(std::min<int64_t>(Delay,
+				static_cast<int64_t>(pExtra->m_AliveAccumulation) + (Delay - i)));
+			break;
+		}
+		Frozen |= pExtra->m_AliveAccumulation < 0;
+		++m_GameTick;
+		Tick();
+	}
+	m_PredictedEvents.clear();
+	return true;
 }
 
 template<bool Prepare, typename T>
@@ -1578,7 +1639,7 @@ void CGameWorld::PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From)
 {
 	Copy.m_Switchers.Prepare(m_Core.m_vSwitchers, From.m_Core.m_vSwitchers);
 	Copy.m_GunCooldowns.Prepare(m_PracticeGuns.m_vCooldowns, From.m_PracticeGuns.m_vCooldowns);
-	if(Copy.m_Mode != ECopyMode::LINKED_KEEP_EVENTS)
+	if(Copy.m_Mode != ECopyMode::LINKED_KEEP_EVENTS && !Copy.m_Silent)
 		Copy.m_Events.Prepare(m_PredictedEvents, From.m_PredictedEvents);
 
 	TransferEntities<true>(Copy, From);
@@ -1696,14 +1757,21 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 			m_aFreeSlots[Type].Trim(std::clamp<size_t>(m_aEntities[Type].m_Count, MIN_BATCH_COUNT, MAX_CLIENTS));
 	m_IsValidCopy = pParent != nullptr;
 	m_FastInputFork = Copy.m_Mode == ECopyMode::FAST_INPUT;
-	m_ResumeAllowed = Copy.m_Mode == ECopyMode::LINKED_KEEP_EVENTS;
+	m_ResumeAllowed = Copy.m_Mode == ECopyMode::LINKED_KEEP_EVENTS || m_FastInputFork;
 	m_ResumeSourceTick = From.GameTick();
 	if(Copy.m_Switchers.m_Replacement || !m_SwitchTimeline.TrySyncFrom(m_Core.m_vSwitchers, From.m_SwitchTimeline, From.m_Core.m_vSwitchers))
 	{
 		Copy.m_Switchers.Publish(m_Core.m_vSwitchers);
 		m_SwitchTimeline = From.m_SwitchTimeline;
 	}
-	if(Copy.m_Mode != ECopyMode::LINKED_KEEP_EVENTS)
+	if(Copy.m_Silent)
+	{
+		m_PredictedEvents.clear();
+		// 外推由调用方按 tick 临时关闭，保留与常规世界相同的基础配置。
+		if(!m_FastInputFork)
+			m_WorldConfig.m_PredictEvents = false;
+	}
+	else if(Copy.m_Mode != ECopyMode::LINKED_KEEP_EVENTS)
 		Copy.m_Events.Publish(m_PredictedEvents);
 }
 

@@ -353,6 +353,10 @@ class COnDemandUpdateComponent : public CComponent
 	friend class CComponentDispatch;
 	mutable CComponentActivity m_UpdateActivity;
 
+public:
+	// 允许前序组件唤醒后续服务，由服务完成清理后自行休眠。
+	void RequestUpdate() const { SetUpdateActive(true); }
+
 protected:
 	void SetUpdateActive(bool Active) const { m_UpdateActivity.Set(Active); }
 };

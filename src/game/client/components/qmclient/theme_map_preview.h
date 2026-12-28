@@ -9,8 +9,11 @@
 #include <base/system.h>
 
 #include <engine/image.h>
+#include <engine/shared/jobs.h>
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/storage.h>
+
+#include <string>
 
 // 没有随包封面 png 的地图主题：第一次在主题列表出现时离屏渲染一张预览图，
 // 编码为 WebP/PNG 写入 qmclient/cache/themes/previews，后续直接读缓存。
@@ -64,5 +67,32 @@ inline bool QmSaveThemeMapPreviewImage(IStorage *pStorage, const char *pPath, co
 		return false;
 	return QmWritePreviewImageFile(pStorage, pPath, Image, str_comp(QmThemeMapPreviewCacheExtension(), ".webp") == 0);
 }
+
+// 渲染结果立即移交图形队列。编码只持有一张 320 × 160 缩略图的独立副本，不借用菜单和地图。
+class CQmThemeMapPreviewSaveJob final : public IJob
+{
+	IStorage *m_pStorage;
+	std::string m_CachePath;
+	CImageInfo m_Image;
+
+	void Run() override
+	{
+		if(State() != STATE_ABORTED)
+			QmSaveThemeMapPreviewImage(m_pStorage, m_CachePath.c_str(), m_Image);
+	}
+
+public:
+	CQmThemeMapPreviewSaveJob(IStorage &Storage, const std::string &CachePath, const CImageInfo &Image) :
+		IJob(EPriority::BACKGROUND),
+		m_pStorage(&Storage),
+		m_CachePath(CachePath),
+		m_Image(Image.DeepCopy())
+	{
+		Abortable(true);
+	}
+
+	~CQmThemeMapPreviewSaveJob() override { m_Image.Free(); }
+	bool HasImage() const { return m_Image.m_pData != nullptr; }
+};
 
 #endif // GAME_CLIENT_COMPONENTS_QMCLIENT_THEME_MAP_PREVIEW_H

@@ -4,6 +4,7 @@
 #include "axiom_scores_data.h"
 
 #include <engine/http.h>
+#include <engine/shared/protocol.h>
 
 #include <game/client/component.h>
 
@@ -139,6 +140,9 @@ class CQmAxiomScores : public COnDemandUpdateComponent
 
 	using TCache = std::map<std::string, SCacheEntry, std::less<>>;
 	TCache m_Cache;
+	// 借用稳定的 map 节点，玩家改名必须重新匹配。节点淘汰和断开连接时撤销所有相关借用。
+	std::array<TCache::value_type *, MAX_CLIENTS> m_apScoreboardEntries{};
+	TCache::value_type *BoundScoreboardEntry(int ClientId, const char *pPlayerName) const noexcept;
 	uint64_t m_AccessOrderClock = 0;
 	SRequestSlot m_SearchRequest;
 	std::array<SRequestSlot, 2> m_aModeRequests;
@@ -215,7 +219,7 @@ public:
 	void SetMode(EQmAxiomMode Mode);
 	EQmAxiomMode Mode() const { return m_Mode; }
 
-	void EnsureScoreboardQueried(const char *pPlayerName) noexcept;
+	void EnsureScoreboardQueried(const char *pPlayerName, int ClientId = -1) noexcept;
 	// 玩家名精确查询：输入/回车触发，不跟随每次键盘输入自动请求。
 	void SearchPlayerIdentity(const char *pQuery) noexcept;
 	const SQmAxiomPlayerIdentitySearchResult &PlayerIdentitySearch() const { return m_PlayerSearchResult; }
@@ -225,7 +229,7 @@ public:
 	CQmAxiomRequestBudget &OpenApiBudget() { return m_OpenApiBudget; }
 	// 统计页需要完整的双模式数据和 DDStats 时长。
 	void EnsureQueried(const char *pPlayerName) noexcept;
-	SQmAxiomLookupResult GetLookup(const char *pPlayerName) const;
+	SQmAxiomLookupResult GetLookup(const char *pPlayerName, int ClientId = -1) const;
 	void Refresh(const char *pPlayerName);
 	// 测试可关闭外部 DDStats 请求，避免旧的 Axiom 请求断言被额外请求干扰。
 	void SetDdStatsEnabled(bool Enabled) { m_DdStatsEnabled = Enabled; }

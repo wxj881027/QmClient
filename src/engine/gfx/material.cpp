@@ -12,7 +12,43 @@ namespace material
 		return ColorRGBA(Channel(A.r, B.r), Channel(A.g, B.g), Channel(A.b, B.b), 1);
 	}
 
-	std::span<const ColorRGBA> CColorProgram::Evaluate(SMapping Mapping, SBrush Brush, std::span<const ColorRGBA> Palette, float Offset)
+	void CColorProgram::CompileCoordinates(SMapping Mapping)
+	{
+		// 只在遮罩或方向变化时分析实际采样值。角度接近整周也不能用误差阈值合并。
+		const unsigned N = Mapping.m_Divisions;
+		const unsigned Side = N + 1;
+		const vec2 Axis = direction(Mapping.m_Angle);
+		bool SameRows = true;
+		bool SameColumns = true;
+		m_vCoordinates.resize(Side * Side);
+		for(unsigned y = 0; y <= N; ++y)
+		{
+			for(unsigned x = 0; x <= N; ++x)
+			{
+				const vec2 P = (vec2(static_cast<float>(x) / N, static_cast<float>(y) / N) - vec2(0.5f, 0.5f)) * Mapping.m_Extent;
+				const float T = Mapping.m_Radial ? (std::atan2(P.y, P.x) - Mapping.m_Angle) / (2 * pi) : dot(Axis, P) + 0.25f;
+				m_vCoordinates[y * Side + x] = T;
+				SameRows &= T == m_vCoordinates[x];
+				SameColumns &= T == m_vCoordinates[y * Side];
+			}
+		}
+		using ELayout = TSamples::ELayout;
+		if(SameRows)
+			m_Layout = SameColumns ? ELayout::SOLID : ELayout::COLUMNS;
+		else if(SameColumns)
+		{
+			m_Layout = ELayout::ROWS;
+			for(unsigned y = 1; y <= N; ++y)
+				m_vCoordinates[y] = m_vCoordinates[y * Side];
+		}
+		else
+			m_Layout = ELayout::GRID;
+		const unsigned Count = TSamples::Count(N, m_Layout);
+		m_vCoordinates.resize(Count);
+		m_vColors.resize(Count);
+	}
+
+	TSamples CColorProgram::Evaluate(SMapping Mapping, SBrush Brush, std::span<const ColorRGBA> Palette, float Offset)
 	{
 		const unsigned N = Mapping.m_Divisions;
 		if(!N || N > IGraphics::SMaterialGrid::MAX_DIVISIONS ||
@@ -20,7 +56,7 @@ namespace material
 			return {};
 		if(Brush.m_Source == EColorSource::SOLID && !Brush.m_Highlight)
 		{
-			Mapping = {N, vec2(1, 1), 0.f, false};
+			Mapping = {N, vec2(0, 0), 0.f, false};
 			Offset = 0.f;
 		}
 		if(Brush.m_Source != EColorSource::GRADIENT)
@@ -35,23 +71,12 @@ namespace material
 		const bool NewMapping = m_Mapping != Mapping;
 		if(!NewMapping && m_Brush == Brush && m_Offset == Offset &&
 			std::equal(m_vPalette.begin(), m_vPalette.end(), Palette.begin(), Palette.end()))
-			return m_vColors;
+			return {N, m_vColors, m_Layout};
 
 		// 重新分配中断后不能把旧参数和已改变的网格误判为命中。
 		m_Mapping.m_Divisions = 0;
 		if(NewMapping)
-		{
-			// 局部坐标随遮罩和方向变化，物体的平移、旋转和大小不影响采样位置。
-			const vec2 Axis = direction(Mapping.m_Angle);
-			m_vCoordinates.resize((N + 1) * (N + 1));
-			m_vColors.resize(m_vCoordinates.size());
-			for(unsigned y = 0; y <= N; ++y)
-				for(unsigned x = 0; x <= N; ++x)
-				{
-					const vec2 P = (vec2(static_cast<float>(x) / N, static_cast<float>(y) / N) - vec2(0.5f, 0.5f)) * Mapping.m_Extent;
-					m_vCoordinates[y * (N + 1) + x] = Mapping.m_Radial ? (std::atan2(P.y, P.x) - Mapping.m_Angle) / (2 * pi) : dot(Axis, P) + 0.25f;
-				}
-		}
+			CompileCoordinates(Mapping);
 
 		if(!Palette.empty())
 			m_vPalette.assign(Palette.begin(), Palette.end());
@@ -92,7 +117,7 @@ namespace material
 			}
 			m_vColors[i] = C;
 		}
-		return m_vColors;
+		return {N, m_vColors, m_Layout};
 	}
 
 	static ColorRGBA ExpandColor(GL_SColor C)
@@ -198,33 +223,28 @@ namespace material
 			m_Graphics.QuadsDrawTrail(Trail);
 	}
 
-	void CBatch::Draw(const SSurface &Surface, const SPose &Pose, unsigned Divisions, std::span<const ColorRGBA> Colors)
+	void CBatch::Draw(const SSurface &Surface, const SPose &Pose, TSamples Samples)
 	{
-		if(Colors.empty() || !Bind(Surface))
+		if(Samples.m_Colors.empty() || !Bind(Surface))
 			return;
 		const vec2 Size = Pose.m_Size * Surface.m_Extent;
 		const vec2 Axis = direction(Pose.m_Angle);
 		const vec2 X = Axis * Size.x;
 		const vec2 Y = vec2(-Axis.y, Axis.x) * (Pose.m_Flip ? -Size.y : Size.y);
-		m_Graphics.QuadsDrawMaterial({Pose.m_Center - (X + Y) * 0.5f, X, Y, Pose.m_Alpha, Divisions, Colors});
+		m_Graphics.QuadsDrawMaterial({Pose.m_Center - (X + Y) * 0.5f, X, Y, Pose.m_Alpha, Samples});
 	}
 
 	void CBatch::Draw(const SSurface &Surface, const SPose &Pose, ColorRGBA Color)
 	{
-		// 将透明度放在实例上，不同强度的残影便能共享同一份调色表。
-		SPose Instance = Pose;
-		Instance.m_Alpha *= Color.a;
-		Color.a = 1.f;
-		const ColorRGBA aColors[] = {Color, Color, Color, Color};
-		Draw(Surface, Instance, 1, aColors);
+		Draw(Surface, Pose, TSamples{1, {&Color, 1}, TSamples::ELayout::SOLID});
 	}
 
 	bool SFillPass::Draw(CBatch &Batch, SPose Pose) const
 	{
-		if(m_Colors.empty() || Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0)
+		if(m_Samples.m_Colors.empty() || Pose.m_Size.x <= 0 || Pose.m_Size.y <= 0 || Pose.m_Alpha <= 0)
 			return false;
 		Pose.m_Alpha *= m_Opacity;
-		Batch.Draw(m_Surface, Pose, m_Divisions, m_Colors);
+		Batch.Draw(m_Surface, Pose, m_Samples);
 		return true;
 	}
 

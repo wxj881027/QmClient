@@ -10,6 +10,36 @@
 #include <cstdint>
 #include <utility>
 
+// 每份快照有独立的内部类型编号。接收校验、录像准备、发布各自限定解析表的生命周期。
+// 只记住标准解析结果，不缓存对象载荷或校验结论。冲突时仍按快照中的第一条声明解析。
+class CQmSnapshotTypes
+{
+	struct SEntry
+	{
+		int m_Internal = -1;
+		int m_External = -1;
+	};
+
+	const CSnapshot *m_pSource;
+	std::array<SEntry, 32> m_aEntries{};
+
+public:
+	explicit CQmSnapshotTypes(const CSnapshot *pSource) :
+		m_pSource(pSource) {}
+
+	int ItemType(const CSnapshot &Snapshot, int Internal)
+	{
+		if(Internal < CSnapshot::OFFSET_UUID_TYPE)
+			return Internal;
+		if(&Snapshot != m_pSource)
+			return Snapshot.GetExternalItemType(Internal);
+		auto &Entry = m_aEntries[Internal % m_aEntries.size()];
+		if(Entry.m_Internal != Internal)
+			Entry = {Internal, Snapshot.GetExternalItemType(Internal)};
+		return Entry.m_External;
+	}
+};
+
 // 仅在发布这一对不可变快照时使用。下一次发布可能复用同一块内存。
 class CQmSnapshotLookup
 {
@@ -21,9 +51,8 @@ class CQmSnapshotLookup
 
 	CQmSnapshotLookup *&m_pActive;
 	CQmSnapshotLookup *m_pOuter;
-	const CSnapshot *m_pCurrent;
+	CQmSnapshotTypes m_CurrentTypes;
 	const CSnapshot *m_pPrevious;
-	std::array<SType, 32> m_aTypes{};
 	// 当前帧按发送顺序读，上一帧按 (类型, ID) 查找。两帧 UUID 表可能完全不同。
 	mutable std::array<SType, 32> m_aPreviousTypes{};
 	std::array<uint16_t, 2 * CSnapshot::MAX_ITEMS> m_aPrevious;
@@ -40,7 +69,7 @@ public:
 	CQmSnapshotLookup(CQmSnapshotLookup *&pActive, const CSnapshot *pCurrent, const CSnapshot *pPrevious) :
 		m_pActive(pActive),
 		m_pOuter(std::exchange(pActive, this)),
-		m_pCurrent(pCurrent),
+		m_CurrentTypes(pCurrent),
 		m_pPrevious(pPrevious)
 	{
 		if(!pPrevious || pPrevious->NumItems() < 12 || pPrevious->NumItems() > CSnapshot::MAX_ITEMS)
@@ -66,14 +95,7 @@ public:
 
 	int ItemType(const CSnapshot &Snapshot, int Internal)
 	{
-		if(Internal < CSnapshot::OFFSET_UUID_TYPE)
-			return Internal;
-		if(&Snapshot != m_pCurrent)
-			return Snapshot.GetExternalItemType(Internal);
-		auto &Type = m_aTypes[Internal % m_aTypes.size()];
-		if(Type.m_Internal != Internal)
-			Type = {Internal, Snapshot.GetExternalItemType(Internal)};
-		return Type.m_External;
+		return m_CurrentTypes.ItemType(Snapshot, Internal);
 	}
 
 	const void *Find(const CSnapshot &Snapshot, int Type, int Id) const

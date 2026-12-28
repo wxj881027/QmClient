@@ -31,6 +31,7 @@
 #include <game/client/components/qmclient/nameplate_update.h>
 #include <game/client/components/qmclient/qm_title_badge.h>
 #include <game/client/components/qmclient/qmclient_utils.h>
+#include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/snap_guides.h>
 #include <game/client/gameclient.h>
 #include <game/client/prediction/entities/character.h>
@@ -99,6 +100,25 @@ struct SCoordXAlignState
 	int m_ReferenceClientId = -1;
 };
 
+using TNameplateRowOffsets = std::array<vec2, kNameplateCoreRowCount>;
+
+struct SNameplateMetrics
+{
+	std::optional<CQmNameplateSampling> m_Sampling;
+	float m_PixelsPerUnit = 0.0f;
+	float m_ScreenHeight = 0.0f;
+	float m_ReferenceHeight = 0.0f;
+	float m_FontSize = 0.0f;
+	float m_FontSizeClientId = 0.0f;
+	float m_FontSizeClan = 0.0f;
+	float m_FontSizeCoords = 0.0f;
+	float m_FontSizeHookStrongWeak = 0.0f;
+	float m_FontSizeDirection = 0.0f;
+	TNameplateRowOffsets m_aaOffsets[2]{};
+	ColorRGBA m_AlignColor;
+	scoreboard_score::SLabelScope m_Labels{};
+};
+
 struct CNamePlates::SView
 {
 	qm_demo_display::SSettings m_Display;
@@ -108,6 +128,7 @@ struct CNamePlates::SView
 	bool m_UseFrame;
 	float m_X0, m_Y0, m_X1, m_Y1;
 	const char *m_pInput = nullptr;
+	SNameplateMetrics m_Metrics{};
 };
 
 struct SCoordXAlignReference
@@ -363,15 +384,19 @@ static int *NameplateCoreRowOffsetY(ENameplateCoreRow Row, bool Dummy)
 	return nullptr;
 }
 
-static vec2 NameplateCoreRowOffset(ENameplateCoreRow Row, bool Dummy)
+static TNameplateRowOffsets NameplateCoreRowOffsets(bool Dummy)
 {
-	if(!NameplateFreeMoveEnabled())
-		return vec2(0.0f, 0.0f);
-	int *pOffsetX = NameplateCoreRowOffsetX(Row, Dummy);
-	int *pOffsetY = NameplateCoreRowOffsetY(Row, Dummy);
-	const float OffsetX = pOffsetX != nullptr ? (float)*pOffsetX : 0.0f;
-	const float OffsetY = pOffsetY != nullptr ? (float)*pOffsetY : 0.0f;
-	return vec2(OffsetX, OffsetY);
+	TNameplateRowOffsets aOffsets{};
+	if(NameplateFreeMoveEnabled())
+	{
+		for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
+		{
+			const int *pOffsetX = NameplateCoreRowOffsetX(Row, Dummy);
+			const int *pOffsetY = NameplateCoreRowOffsetY(Row, Dummy);
+			aOffsets[static_cast<size_t>(Row)] = vec2(pOffsetX ? (float)*pOffsetX : 0.0f, pOffsetY ? (float)*pOffsetY : 0.0f);
+		}
+	}
+	return aOffsets;
 }
 
 struct SNameplateCoreRowRect
@@ -394,7 +419,7 @@ public:
 	ColorRGBA m_Color;
 	bool m_ShowName;
 	bool m_UseTextEffects;
-	char m_aName[std::max<size_t>(MAX_NAME_LENGTH, protocol7::MAX_NAME_ARRAY_SIZE)];
+	const char *m_pName = "";
 	bool m_ShowFriendMark;
 	char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 	SQmTitleAppearance m_TitleAppearance;
@@ -405,7 +430,7 @@ public:
 	bool m_ClientIdSeparateLine;
 	float m_FontSize;
 	bool m_ShowClan;
-	char m_aClan[std::max<size_t>(MAX_CLAN_LENGTH, protocol7::MAX_CLAN_ARRAY_SIZE)];
+	const char *m_pClan = "";
 	float m_FontSizeClan;
 	bool m_ShowCoordX;
 	bool m_ShowCoordY;
@@ -432,14 +457,32 @@ public:
 	float m_FontSizeHookStrongWeak;
 };
 
+// 游戏内姓名和战队直接借用显示缓存，预览在本次调用内独立处理用户输入。
+struct SNameplatePreviewData : CNamePlateData
+{
+	char m_aName[std::max<size_t>(MAX_NAME_LENGTH, protocol7::MAX_NAME_ARRAY_SIZE)]{};
+	char m_aClan[std::max<size_t>(MAX_CLAN_LENGTH, protocol7::MAX_CLAN_ARRAY_SIZE)]{};
+
+	SNameplatePreviewData() : CNamePlateData{}
+	{
+		m_pName = m_aName;
+		m_pClan = m_aClan;
+	}
+	SNameplatePreviewData(const SNameplatePreviewData &) = delete;
+	SNameplatePreviewData &operator=(const SNameplatePreviewData &) = delete;
+};
+
 static void SetNameplateTitle(CGameClient &This, CNamePlateData &Data, int ClientId)
 {
 	// 先测量完整头衔，绘制时再按隐私状态隐藏并保留占位。
-	const bool ShowTitle = Data.m_ShowName && This.m_QmClient.ShouldShowPlayerTitle(ClientId);
-	str_copy(Data.m_aQmTitle, ShowTitle ? This.m_QmClient.PlayerTitle(ClientId, true) : "");
-	Data.m_TitleAppearance = This.m_QmClient.PlayerTitleAppearance(ClientId, true);
-	Data.m_DeveloperBadge = ShowTitle && QmUseDeveloperBadgeFallback(Data.m_aQmTitle,
-						     This.m_QmClient.PlayerHasDeveloperBadge(ClientId, true), This.m_QmClient.DeveloperBadge().Available());
+	if(!Data.m_ShowName || !g_Config.m_QmShowNameplateTitle || !This.m_QmClient.ShouldShowPlayerTitle(ClientId))
+		return;
+	str_copy(Data.m_aQmTitle, This.m_QmClient.PlayerTitle(ClientId, true));
+	if(Data.m_aQmTitle[0])
+		Data.m_TitleAppearance = This.m_QmClient.PlayerTitleAppearance(ClientId, true);
+	else
+		Data.m_DeveloperBadge = QmUseDeveloperBadgeFallback(Data.m_aQmTitle,
+			This.m_QmClient.PlayerHasDeveloperBadge(ClientId, true), This.m_QmClient.DeveloperBadge().Available());
 }
 
 static ColorRGBA NameplateTextColor(const CGameClient &This, int ClientId)
@@ -843,6 +886,7 @@ class CNamePlatePartTitle : public CNamePlatePartText
 {
 	char m_aText[QM_TITLE_TEXT_SIZE] = "";
 	std::string m_DisplayText;
+	CQmTitleTextRun m_TextRun;
 	CUIRect m_TextVisualBounds{};
 	float m_FontSize = -INFINITY;
 	float m_Alpha = 1.0f;
@@ -895,7 +939,7 @@ protected:
 		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_FontSize;
 		Cursor.m_CalculateVisualBoundingBox = true;
-		QmPrepareTitleTextCursor(Cursor, m_DisplayText.c_str(), m_Appearance, m_Wave, std::max(0, m_TextFrame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
+		m_TextRun.Apply(Cursor, m_DisplayText.c_str(), m_Appearance, m_Wave, std::max(0, m_TextFrame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
 		QmWithNameplateTextColor(*This.TextRender(), ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f), [&] {
 			QmUpdateNameplateTextContainer(This.TextRender(), m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
 		});
@@ -966,13 +1010,13 @@ protected:
 				m_Color = This.m_WarList.GetClanColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
 		}
 		return m_FontSize != Data.m_FontSize ||
-		       str_comp(m_aText, Data.m_aName) != 0 ||
+		       str_comp(m_aText, Data.m_pName) != 0 ||
 		       m_Gradient != CurrentGradient();
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = Data.m_FontSize;
-		str_copy(m_aText, Data.m_aName);
+		str_copy(m_aText, Data.m_pName);
 		CQmNameplateStyledCursor Storage;
 		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_FontSize;
@@ -1012,13 +1056,13 @@ protected:
 		if(This.m_WarList.GetWarData(Data.m_ClientId).m_WarClan)
 			m_Color = This.m_WarList.GetClanColor(Data.m_ClientId).WithAlpha(Data.m_Color.a);
 		return m_FontSize != Data.m_FontSizeClan ||
-		       str_comp(m_aText, Data.m_aClan[0] != '\0' ? Data.m_aClan : " ") != 0 ||
+		       str_comp(m_aText, Data.m_pClan[0] != '\0' ? Data.m_pClan : " ") != 0 ||
 		       m_Gradient != CurrentGradient();
 	}
 	void UpdateText(CGameClient &This, const CNamePlateData &Data) override
 	{
 		m_FontSize = Data.m_FontSizeClan;
-		str_copy(m_aText, Data.m_aClan[0] != '\0' ? Data.m_aClan : " ");
+		str_copy(m_aText, Data.m_pClan[0] != '\0' ? Data.m_pClan : " ");
 		CQmNameplateStyledCursor Storage;
 		CTextCursor &Cursor = Storage.Get();
 		Cursor.m_FontSize = m_FontSize;
@@ -1430,15 +1474,12 @@ private:
 		return pLayoutReference && pLayoutReference->m_Update.Ready() ? pLayoutReference->m_Layout.Sizes() : m_Layout.Sizes();
 	}
 
-	std::array<vec2, kNameplateCoreRowCount> CoreRowPositions(const CNamePlate *pLayoutReference, bool ApplyOffsets = true) const
+	TNameplateRowOffsets CoreRowPositions(const CNamePlate *pLayoutReference, const SNameplateMetrics *pMetrics = nullptr) const
 	{
-		std::array<vec2, kNameplateCoreRowCount> aOffsets{};
-		if(ApplyOffsets)
-		{
-			for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
-				aOffsets[static_cast<size_t>(Row)] = NameplateCoreRowOffset(Row, m_Dummy);
-		}
-		return QmNameplateCoreRowPositions(LayoutSizes(pLayoutReference), aOffsets);
+		// 游戏绘制与气泡共用镜头的偏移。设置预览支持同帧拖动，始终读取最新值。
+		if(pMetrics)
+			return QmNameplateCoreRowPositions(LayoutSizes(pLayoutReference), pMetrics->m_aaOffsets[m_Dummy]);
+		return QmNameplateCoreRowPositions(LayoutSizes(pLayoutReference), NameplateCoreRowOffsets(m_Dummy));
 	}
 
 	void RenderLine(CNamePlateDraw &Draw, vec2 Pos, const CQmNameplateLines::SLine &Line) const
@@ -1473,7 +1514,7 @@ public:
 		HasTargetRow = false;
 		if(!m_Update.Ready())
 			return;
-		const auto aPositions = CoreRowPositions(pLayoutReference, false);
+		const auto aPositions = QmNameplateCoreRowPositions(LayoutSizes(pLayoutReference));
 		for(const auto Row : s_aDefaultNameplateCoreRowsTopToBottom)
 		{
 			const vec2 Position = PositionBottomMiddle + aPositions[static_cast<size_t>(Row)];
@@ -1650,7 +1691,7 @@ public:
 			Part->Reset(This);
 		m_Density.Reset();
 	}
-	bool Update(CGameClient &This, const CNamePlateData &Data)
+	bool Update(CGameClient &This, CNamePlateData &Data, const SNameplateMetrics *pMetrics = nullptr)
 	{
 		return m_Update.Run([&] {
 			Init(This);
@@ -1658,13 +1699,9 @@ public:
 				Reset(This);
 			m_InGame = Data.m_InGame;
 			m_Dummy = Data.m_Dummy;
-			CNamePlateData BakeData = Data;
 			if(Data.m_InGame)
 			{
-				float X0, Y0, X1, Y1, RefWidth, RefHeight;
-				This.Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
-				This.Graphics()->CalcScreenParams(This.Graphics()->GameScreenAspect(), 1.0f, &RefWidth, &RefHeight);
-				if(Y1 > Y0 && RefHeight > 0.0f)
+				if(pMetrics && pMetrics->m_Sampling)
 				{
 					int Cost = 0;
 					const auto TextRebuildCost = [&] {
@@ -1672,38 +1709,34 @@ public:
 							Cost += Part->TextRebuildCost();
 						return Cost;
 					};
-					// 小像素姓名只增加有限采样密度，整块名牌继续共用档位、滞回和重建预算。
-					const float SamplingScale = QmNameplateSmallTextSamplingScale(Data.m_FontSize, This.Graphics()->ScreenHeight() / (Y1 - Y0));
-					const bool MultiView = This.m_Snap.m_SpecInfo.m_Active && This.m_MultiView.IsActivated();
-					const bool DensityChanged = m_Density.UpdateWithDeferredCost(SamplingScale * RefHeight / (Y1 - Y0), This.Graphics()->ScreenHeight() / RefHeight,
-						QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, This.m_Camera.m_Zooming, TextRebuildCost,
-						NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget, RefHeight / (Y1 - Y0), MultiView);
+					const bool DensityChanged = m_Density.Apply(*pMetrics->m_Sampling, TextRebuildCost,
+						NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAME, s_NameplateTextRebuildBudget);
 					if(DensityChanged && QmPerfEnabled())
 					{
 						char aPayload[256];
 						str_format(aPayload, sizeof(aPayload), "event=nameplate_density_commit client_id=%d requested_density=%.6f bake_density=%.6f text_parts=%d budget_remaining=%d zooming=%d",
-							Data.m_ClientId, This.Graphics()->ScreenHeight() / (Y1 - Y0), m_Density.Ratio() * This.Graphics()->ScreenHeight() / RefHeight,
+							Data.m_ClientId, pMetrics->m_PixelsPerUnit, m_Density.Ratio() * pMetrics->m_ScreenHeight / pMetrics->m_ReferenceHeight,
 							Cost, s_NameplateTextRebuildBudget, int(This.m_Camera.m_Zooming));
 						QmPerfLogPayload("perf/nameplates", aPayload, This.Client());
 					}
 				}
-				BakeData.m_BakeDensity = m_Density.Ratio();
-				BakeData.m_DensityRevision = m_Density.Revision();
+				Data.m_BakeDensity = m_Density.Ratio();
+				Data.m_DensityRevision = m_Density.Revision();
 			}
 			m_Layout.Update([&](size_t Index) {
 				auto &Part = *m_vpParts[Index];
-				Part.Update(This, BakeData);
+				Part.Update(This, Data);
 				return Part.LayoutSize();
 			});
 			return true;
 		});
 	}
-	void Render(CGameClient &This, const vec2 &PositionBottomMiddle, const CNamePlate *pLayoutReference = nullptr)
+	void Render(CGameClient &This, const vec2 &PositionBottomMiddle, const CNamePlate *pLayoutReference = nullptr, const SNameplateMetrics *pMetrics = nullptr)
 	{
 		if(!m_Update.Ready())
 			return;
 		dbg_assert(m_Inited, "Tried to render uninited nameplate");
-		const auto aPositions = CoreRowPositions(pLayoutReference);
+		const auto aPositions = CoreRowPositions(pLayoutReference, pMetrics);
 		CNamePlateDraw Draw(This);
 		for(const auto &Line : m_Layout.Lines())
 		{
@@ -1717,14 +1750,14 @@ public:
 	{
 		return m_Inited && m_Update.Ready();
 	}
-	float TopY(const vec2 &PositionBottomMiddle, const CNamePlate *pLayoutReference = nullptr) const
+	float TopY(const vec2 &PositionBottomMiddle, const CNamePlate *pLayoutReference, const SNameplateMetrics &Metrics) const
 	{
 		if(!m_Update.Ready())
 			return PositionBottomMiddle.y;
 		dbg_assert(m_Inited, "Tried to get top of uninited nameplate");
 		float Top = std::numeric_limits<float>::infinity();
 		// 气泡使用与绘制一致的位置，包含独立拖动后的卡锤和卡钩。
-		const auto aPositions = CoreRowPositions(pLayoutReference);
+		const auto aPositions = CoreRowPositions(pLayoutReference, &Metrics);
 		for(const auto &Line : m_Layout.Lines())
 		{
 			const float Bottom = PositionBottomMiddle.y + aPositions[static_cast<size_t>(Line.m_Row)].y + Line.m_OffsetY;
@@ -1773,6 +1806,7 @@ class CNamePlates::CNamePlatesData
 {
 public:
 	CNamePlate m_aNamePlates[MAX_CLIENTS];
+	std::array<scoreboard_score::CPlayerLabel<true>, MAX_CLIENTS> m_aLabels;
 	CNamePlate m_aNamePlateFrameReferences[MAX_CLIENTS];
 	CNamePlate m_aPreviewNamePlates[2];
 	CNamePlate m_aPreviewFrameReferences[2];
@@ -1921,7 +1955,7 @@ void CNamePlates::UpdateCoordXAlignFrameState()
 	}
 }
 
-void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool TrackCoordXAlign)
+void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool SpectatorChar)
 {
 	if(!pPlayerInfo)
 		return;
@@ -1930,6 +1964,7 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return;
 
+	const bool TrackCoordXAlign = !SpectatorChar;
 	// 同一镜头只获取一次世界边界。名牌最多向左右各延伸 400，向上延伸 800。
 	if(!(in_range(Position.x, View.m_X0 - 400, View.m_X1 + 400) && in_range(Position.y, View.m_Y0, View.m_Y1 + 800)))
 	{
@@ -1938,28 +1973,44 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		return;
 	}
 
-	CNamePlateData Data;
+	// 观战角色在裁剪后再查碰撞层，名牌与水中的 x_spec 幽灵共用同一个淡出系数。
+	if(SpectatorChar)
+	{
+		Alpha *= ResolveQmPausedSpectatorAlpha(
+			g_Config.m_QmPausedSpectatorFade != 0,
+			g_Config.m_QmPausedSpectatorAlpha,
+			GameClient()->m_aClients[ClientId].m_SpecCharPresent,
+			g_Config.m_QmPausedSpectatorFade && GameClient()->QmWaterHammerIndicator().IsInPenaltyArea(Position),
+			1.0f);
+	}
+
+	CNamePlateData Data{};
 
 	const bool OtherTeam = GameClient()->IsOtherTeam(ClientId);
 	const bool IsAnyLocalClient = GameClient()->IsLocalClientId(ClientId);
 
 	Data.m_InGame = true;
 
-	const bool HideIdentity = GameClient()->ShouldHideStreamerIdentity(ClientId);
-	Data.m_HideIdentity = HideIdentity;
-	Data.m_HideSkin = GameClient()->ShouldHideStreamerSkin(ClientId);
+	Data.m_HideSkin = g_Config.m_QmNameplateSkins && GameClient()->ShouldHideStreamerSkin(ClientId);
 
 	// 昵称显示范围取代旧的 cl_nameplates / cl_nameplates_own 两开关：六档互斥，
 	// 按「当前操控角色 / 本机分身 / 其他玩家」三类玩家决定。仍走 NameplateRenderValue，
 	// 让禅模式接管时录像里的预览能读到接管前的真实值。
 	Data.m_ShowName = ShouldShowQmNameplateName(View.m_NameplateScope, pPlayerInfo->m_Local, IsAnyLocalClient);
-	GameClient()->FormatStreamerName(ClientId, Data.m_aName, sizeof(Data.m_aName));
+	if(Data.m_ShowName || View.m_UseFrame)
+	{
+		auto &Label = m_pData->m_aLabels[ClientId];
+		Label.Prepare(*GameClient(), ClientId, View.m_Metrics.m_Labels);
+		Data.m_HideIdentity = Label.m_Hidden;
+		Data.m_pName = Label.m_aName;
+		// 隐私状态仍按完整战队名占位，只有绘制阶段隐藏该行。
+		Data.m_pClan = Label.m_Hidden ? GameClient()->m_aClients[ClientId].m_aClan : Label.m_aClan;
+	}
 	SetNameplateTitle(*GameClient(), Data, ClientId);
 	const bool DemoPlayback = View.m_DemoPlayback;
 	const bool Spectating = !DemoPlayback && GameClient()->m_Snap.m_SpecInfo.m_Active;
 	const bool SpectateTarget = GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == ClientId;
-	const bool TextEffectsMasterEnabled = g_Config.m_QmNameplateTextEffectsEnabled != 0;
-	const bool TextEffectsInScope = ShouldUseQmNameplateTextEffects(
+	Data.m_UseTextEffects = (Data.m_ShowName || View.m_UseFrame) && g_Config.m_QmNameplateTextEffectsEnabled && ShouldUseQmNameplateTextEffects(
 		g_Config.m_QmNameplateTextPlayingScope,
 		g_Config.m_QmNameplateTextSpectateScope,
 		g_Config.m_QmNameplateTextDemoMode,
@@ -1970,25 +2021,20 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		GameClient()->m_aClients[ClientId].m_Friend,
 		SpectateTarget,
 		ClientId);
-	Data.m_UseTextEffects = TextEffectsMasterEnabled && TextEffectsInScope;
 	Data.m_ShowFriendMark = Data.m_ShowName && g_Config.m_ClNamePlatesFriendMark && GameClient()->m_aClients[ClientId].m_Friend;
 	Data.m_ShowClientId = Data.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
-	Data.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+	Data.m_FontSize = View.m_Metrics.m_FontSize;
 
 	Data.m_ClientId = ClientId;
 	Data.m_ClientIdSeparateLine = g_Config.m_ClNamePlatesIdsSeparateLine;
-	Data.m_FontSizeClientId = Data.m_ClientIdSeparateLine ? (18.0f + 20.0f * g_Config.m_ClNamePlatesIdsSize / 100.0f) : Data.m_FontSize;
+	Data.m_FontSizeClientId = View.m_Metrics.m_FontSizeClientId;
 
 	Data.m_ShowClan = Data.m_ShowName && g_Config.m_ClNamePlatesClan;
-	if(HideIdentity)
-		str_copy(Data.m_aClan, GameClient()->m_aClients[ClientId].m_aClan);
-	else
-		GameClient()->FormatStreamerClan(ClientId, Data.m_aClan, sizeof(Data.m_aClan));
-	Data.m_FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
+	Data.m_FontSizeClan = View.m_Metrics.m_FontSizeClan;
 
 	Data.m_CoordXAlignHint = g_Config.m_QmNameplateCoordXAlignHint != 0;
 	Data.m_CoordXAlignHintStrict = g_Config.m_QmNameplateCoordXAlignHintStrict != 0;
-	Data.m_CoordXAlignColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateCoordXAlignHintColor));
+	Data.m_CoordXAlignColor = View.m_Metrics.m_AlignColor;
 
 	SCoordXAlignState &CoordXAlignState = m_pData->m_aCoordXAlign[ClientId];
 	const bool CoordXAlignHintEnabled =
@@ -2013,7 +2059,7 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 	Data.m_ShowCoords = Coords.m_ShowX || Coords.m_ShowY;
 	Data.m_ShowSpeedupReverseGo = Coords.m_ShowGo;
 	Data.m_Coords = Position / 32.0f;
-	Data.m_FontSizeCoords = 18.0f + 20.0f * g_Config.m_ClNamePlatesCoordsSize / 100.0f;
+	Data.m_FontSizeCoords = View.m_Metrics.m_FontSizeCoords;
 
 	const bool ShouldTrackCoordXAlign =
 		TrackCoordXAlign &&
@@ -2031,8 +2077,8 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		Data.m_CoordXAligned = LocalCoordXAligned;
 	}
 
-	Data.m_FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
-	Data.m_FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
+	Data.m_FontSizeHookStrongWeak = View.m_Metrics.m_FontSizeHookStrongWeak;
+	Data.m_FontSizeDirection = View.m_Metrics.m_FontSizeDirection;
 
 	if(g_Config.m_ClNamePlatesAlways == 0)
 		Alpha *= std::clamp(1.0f - std::pow(distance(GameClient()->m_Controls.m_aTargetPos[g_Config.m_ClDummy], Position) / 200.0f, 16.0f), 0.0f, 1.0f);
@@ -2112,32 +2158,33 @@ void CNamePlates::RenderNamePlateGame(const SView &View, vec2 Position, const CN
 		CNamePlateData FrameData = Data;
 		FrameData.m_ShowName = true;
 		FrameData.m_ShowFriendMark = FrameData.m_ShowName && g_Config.m_ClNamePlatesFriendMark && GameClient()->m_aClients[ClientId].m_Friend;
-		SetNameplateTitle(*GameClient(), FrameData, ClientId);
+		if(!Data.m_ShowName)
+			SetNameplateTitle(*GameClient(), FrameData, ClientId);
 		FrameData.m_ShowClientId = FrameData.m_ShowName && (g_Config.m_Debug || g_Config.m_ClNamePlatesIds);
 		FrameData.m_ShowClan = FrameData.m_ShowName && g_Config.m_ClNamePlatesClan;
 		if(FrameData.m_ShowName && g_Config.m_QmWarList && g_Config.m_QmWarListShowClan && GameClient()->m_WarList.GetWarData(ClientId).m_WarClan)
 			FrameData.m_ShowClan = true;
 
 		CNamePlate &FrameNamePlate = m_pData->m_aNamePlateFrameReferences[ClientId];
-		if(!FrameNamePlate.Update(*GameClient(), FrameData))
+		if(!FrameNamePlate.Update(*GameClient(), FrameData, &View.m_Metrics))
 			return;
 		pLayoutReference = &FrameNamePlate;
 	}
 
 	// Check if the nameplate is actually on screen
 	CNamePlate &NamePlate = m_pData->m_aNamePlates[ClientId];
-	if(!NamePlate.Update(*GameClient(), Data))
+	if(!NamePlate.Update(*GameClient(), Data, &View.m_Metrics))
 		return;
 	if(Alpha > 0.0f)
 	{
 		// 昵称和战队行共用一块名牌的档位人数，只在真正绘制时计一次。
 		if(Data.m_ShowName && Data.m_UseTextEffects && (g_Config.m_QmNameplateTextEffects & ~QM_TEXT_EFFECT_GRADIENT) != 0)
 			++s_QmNameplateEffectLodVisibleThisFrame;
-		NamePlate.Render(*GameClient(), Position - vec2(0.0f, (float)g_Config.m_ClNamePlatesOffset), pLayoutReference);
+		NamePlate.Render(*GameClient(), Position - vec2(0.0f, (float)g_Config.m_ClNamePlatesOffset), pLayoutReference, &View.m_Metrics);
 	}
 }
 
-static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, CNamePlateData &Data, bool ForceNameplateScopeAll = false)
+static void BuildNamePlatePreviewData(CGameClient &This, int DummyIdx, SNameplatePreviewData &Data, bool ForceNameplateScopeAll = false)
 {
 	const float FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
 	const float FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
@@ -2259,7 +2306,7 @@ float CNamePlates::MeasurePreviewAreaHeight() const
 	if(Measurement.Run([&] {
 		   for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
 		   {
-			   CNamePlateData Data;
+			   SNameplatePreviewData Data;
 			   BuildNamePlatePreviewData(*GameClient(), Dummy, Data);
 			   // 测量与绘制复用已有持久owner，异常不会销毁仍持有文字槽的临时名牌。
 			   CNamePlate &PreviewPlate = m_pData->m_aPreviewNamePlates[Dummy];
@@ -2268,7 +2315,7 @@ float CNamePlates::MeasurePreviewAreaHeight() const
 			   CNamePlate *pFramePlate = nullptr;
 			   if(NameplateFreeMoveEnabled())
 			   {
-				   CNamePlateData FrameData;
+				   SNameplatePreviewData FrameData;
 				   BuildNamePlatePreviewData(*GameClient(), Dummy, FrameData, true);
 				   CNamePlate &FramePlate = m_pData->m_aPreviewFrameReferences[Dummy];
 				   if(!FramePlate.Update(*GameClient(), FrameData))
@@ -2286,7 +2333,7 @@ float CNamePlates::MeasurePreviewAreaHeight() const
 
 void CNamePlates::RenderNamePlatePreview(const CUIRect &PreviewArea, int Dummy)
 {
-	CNamePlateData Data;
+	SNameplatePreviewData Data;
 	BuildNamePlatePreviewData(*GameClient(), Dummy, Data);
 	CNamePlate &NamePlate = m_pData->m_aPreviewNamePlates[Dummy];
 	if(!NamePlate.Update(*GameClient(), Data))
@@ -2308,7 +2355,7 @@ void CNamePlates::RenderNamePlatePreview(const CUIRect &PreviewArea, int Dummy)
 	CNamePlate *pFrameNamePlate = nullptr;
 	if(NameplateFreeMoveEnabled())
 	{
-		CNamePlateData FrameData;
+		SNameplatePreviewData FrameData;
 		BuildNamePlatePreviewData(*GameClient(), Dummy, FrameData, true);
 		CNamePlate &FrameNamePlate = m_pData->m_aPreviewFrameReferences[Dummy];
 		if(!FrameNamePlate.Update(*GameClient(), FrameData))
@@ -2622,7 +2669,7 @@ void CNamePlates::RenderNamePlateTextPreview(const vec2 PositionBottomMiddle, co
 {
 	if(pText == nullptr || Slot < 0 || Slot >= 3)
 		return;
-	CNamePlateData Data{};
+	SNameplatePreviewData Data;
 	Data.m_InGame = false;
 	Data.m_Dummy = false;
 	Data.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
@@ -2669,6 +2716,8 @@ void CNamePlates::ClearChatBubble(int ClientId)
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return;
 	m_pData->m_Inbox.Clear(ClientId);
+	// 角色退出和重连复用同一个槽，下一位玩家必须重新应用隐私规则。
+	m_pData->m_aLabels[ClientId] = {};
 	if(m_pData->m_aChatBubbleAnim[ClientId].NeedsReset())
 		m_pData->m_PendingReset.insert(ClientId);
 	m_pData->m_aCoordXAlign[ClientId] = {};
@@ -2715,14 +2764,12 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 		const auto AnimationReady = [&] { return AnimRuntime.GetValue(NodeKey, EUiAnimProperty::ALPHA, -1.0f) >= -0.5f; };
 		if(!AnimState.PrepareAnimation(*TextRender(), HasSourceText, AnimationReady, [&] { ResetChatBubbleTracks(AnimRuntime, NodeKey); }))
 		{
+			AnimState.FinishFade(*TextRender());
 			m_pData->m_Inbox.Sleep(ClientId);
 			return;
 		}
 		if(HasSourceText)
-		{
-			str_copy(AnimState.m_aCachedText, pBubbleText);
-			AnimState.m_CachedEmojiMessage = IsTyping ? QmDescribeChatEmojis(pBubbleText) : Message.m_Emoji;
-		}
+			AnimState.PrepareContent(Message, IsTyping ? pBubbleText : nullptr);
 
 		const auto BubbleStyle = qm_chat_bubble::StyleFromConfig(g_Config.m_QmChatBubbleStyle);
 		const bool IsCloud = BubbleStyle == qm_chat_bubble::EStyle::CLOUD;
@@ -2783,24 +2830,13 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 		const float AnimScale = std::max(0.0f, ResolvedScale);
 		const float CloudAssembly = Alpha > 0.0f ? BubbleAlpha / Alpha : 0.0f;
 
-		const char *pRenderText = HasSourceText ? pBubbleText : AnimState.m_aCachedText;
 		const auto &EmojiMessage = AnimState.m_CachedEmojiMessage;
 		const auto &EmojiRenderer = GameClient()->m_QmChatEmoji;
-		const bool RenderChatEmoji = EmojiRenderer.CanRender(EmojiMessage.m_Single);
-		const uint32_t InlineEmojiMask = !IsTyping && EmojiMessage.m_Single == EQmChatEmoji::NONE ? EmojiRenderer.ReadyMask(EmojiMessage.m_Mask) : 0;
-		char aAnimatedText[sizeof(AnimState.m_aCachedText)];
-		aAnimatedText[0] = '\0';
-		const char *pDisplayText = pRenderText;
+		const bool TypingEmoji = IsTyping && EmojiRenderer.CanRender(EmojiMessage.m_Single);
+		const int RenderCharCount = AnimState.m_CachedCharacters;
+		int DisplayCharacters = RenderCharCount;
 
-		size_t RenderBytes = 0;
-		size_t RenderCharCountSize = 0;
-		str_utf8_stats(pRenderText, std::numeric_limits<size_t>::max(), std::numeric_limits<size_t>::max(), &RenderBytes, &RenderCharCountSize);
-		(void)RenderBytes;
-		if(RenderCharCountSize > static_cast<size_t>(std::numeric_limits<int>::max()))
-			return;
-		const int RenderCharCount = static_cast<int>(RenderCharCountSize);
-
-		if(IsTyping && !RenderChatEmoji)
+		if(IsTyping && !TypingEmoji)
 		{
 			const float TargetFillChars = static_cast<float>(RenderCharCount);
 			const float CurrentFillChars = AnimRuntime.GetValue(NodeKey, EUiAnimProperty::WIDTH, TargetFillChars);
@@ -2820,8 +2856,7 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 				AnimState.m_Initialized = false;
 				return;
 			}
-			str_utf8_copy_num(aAnimatedText, pRenderText, sizeof(aAnimatedText), *VisibleChars);
-			pDisplayText = aAnimatedText;
+			DisplayCharacters = *VisibleChars;
 		}
 		else
 		{
@@ -2838,7 +2873,7 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 		{
 			if(!HasSourceText)
 			{
-				AnimState.m_aCachedText[0] = '\0';
+				AnimState.FinishFade(*TextRender());
 				m_pData->m_Inbox.Sleep(ClientId);
 			}
 			return;
@@ -2846,6 +2881,16 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 
 		if(!(in_range(Position.x, View.m_X0 - 400, View.m_X1 + 400) && in_range(Position.y, View.m_Y0 - 400, View.m_Y1 + 400)))
 			return;
+
+		const bool RenderChatEmoji = IsTyping ? TypingEmoji : EmojiRenderer.CanRender(EmojiMessage.m_Single);
+		const uint32_t InlineEmojiMask = !IsTyping && EmojiMessage.m_Single == EQmChatEmoji::NONE ? EmojiRenderer.ReadyMask(EmojiMessage.m_Mask) : 0;
+		const char *pDisplayText = AnimState.m_aCachedText;
+		char aAnimatedText[sizeof(AnimState.m_aCachedText)];
+		if(DisplayCharacters < RenderCharCount)
+		{
+			str_utf8_copy_num(aAnimatedText, pDisplayText, sizeof(aAnimatedText), DisplayCharacters);
+			pDisplayText = aAnimatedText;
+		}
 
 		// Map to interface coordinates for text rendering (fixed zoom)
 		CQmChatBubbleRenderContext Context(*TextRender(), *Graphics());
@@ -2869,7 +2914,7 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 		{
 			const CNamePlate &Reference = m_pData->m_aNamePlateFrameReferences[ClientId];
 			const bool UseFrame = View.m_UseFrame && Reference.IsInitialized();
-			NameplateTopWorldY = NamePlate.TopY(NameplateBottomMiddleWorld, UseFrame ? &Reference : nullptr);
+			NameplateTopWorldY = NamePlate.TopY(NameplateBottomMiddleWorld, UseFrame ? &Reference : nullptr, View.m_Metrics);
 		}
 		const auto Anchor = QmChatBubbleProjectAnchor({View.m_X0, View.m_Y0, View.m_X1, View.m_Y1},
 			{InterfaceX0, InterfaceY0, InterfaceX1, InterfaceY1}, vec2(Position.x, NameplateTopWorldY));
@@ -2898,7 +2943,10 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 			MeasureCursor.m_FontSize = FontSize;
 			MeasureCursor.m_LineWidth = MaxWidth;
 			MeasureCursor.m_Flags = 0;
-			QmLayoutInlineChatEmojis(MeasureCursor, pDisplayText, InlineEmojiMask, [&](const char *pSegment, int Length) { TextRender()->TextEx(&MeasureCursor, pSegment, Length); }, [](EQmChatEmoji, const CUIRect &) {});
+			if(InlineEmojiMask != 0)
+				AnimState.LayoutInlineEmojis(MeasureCursor, InlineEmojiMask, [&](const char *pSegment, int Length) { TextRender()->TextEx(&MeasureCursor, pSegment, Length); }, [](EQmChatEmoji, const CUIRect &) {});
+			else
+				TextRender()->TextEx(&MeasureCursor, pDisplayText, -1);
 			TextHeight = MeasureCursor.Height();
 			TextWidth = MeasureCursor.m_LongestLineWidth;
 		}
@@ -2965,7 +3013,7 @@ void CNamePlates::RenderChatBubble(const SView &View, vec2 Position, int ClientI
 				Cursor.SetPosition(Geometry->m_ContentPosition);
 				if(InlineEmojiMask != 0)
 				{
-					QmLayoutInlineChatEmojis(Cursor, pDisplayText, InlineEmojiMask, [&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); }, [&](EQmChatEmoji Emoji, const CUIRect &Rect) { EmojiRenderer.Render(Emoji, Rect.x, Rect.y, Rect.w, Rect.h, TextColor.a); });
+					AnimState.LayoutInlineEmojis(Cursor, InlineEmojiMask, [&](const char *pSegment, int Length) { TextRender()->TextEx(&Cursor, pSegment, Length); }, [&](EQmChatEmoji Emoji, const CUIRect &Rect) { EmojiRenderer.Render(Emoji, Rect.x, Rect.y, Rect.w, Rect.h, TextColor.a); });
 				}
 				else
 					qm_chat_bubble::RenderText(TextRender(), Cursor, pDisplayText, TextColor, OutlineColor);
@@ -3042,6 +3090,28 @@ void CNamePlates::OnRender()
 		SView View{DisplaySettings, NameplateScope, Following ? Spec.m_SpectatorId : GameClient()->m_Snap.m_LocalClientId,
 			DemoPlayback, NameplateFreeMoveEnabled() && NameplateScope != QM_NAMEPLATE_SHOW_SCOPE_ALL, 0, 0, 0, 0, pInput};
 		Graphics()->GetScreen(&View.m_X0, &View.m_Y0, &View.m_X1, &View.m_Y1);
+		auto &Metrics = View.m_Metrics;
+		Metrics.m_FontSize = 18.0f + 20.0f * g_Config.m_ClNamePlatesSize / 100.0f;
+		Metrics.m_FontSizeClientId = g_Config.m_ClNamePlatesIdsSeparateLine ? (18.0f + 20.0f * g_Config.m_ClNamePlatesIdsSize / 100.0f) : Metrics.m_FontSize;
+		Metrics.m_FontSizeClan = 18.0f + 20.0f * g_Config.m_ClNamePlatesClanSize / 100.0f;
+		Metrics.m_FontSizeCoords = 18.0f + 20.0f * g_Config.m_ClNamePlatesCoordsSize / 100.0f;
+		Metrics.m_FontSizeHookStrongWeak = 18.0f + 20.0f * g_Config.m_ClNamePlatesStrongSize / 100.0f;
+		Metrics.m_FontSizeDirection = 18.0f + 20.0f * g_Config.m_ClDirectionSize / 100.0f;
+		Metrics.m_aaOffsets[0] = NameplateCoreRowOffsets(false);
+		Metrics.m_aaOffsets[1] = NameplateDummyOffsetsActive(true) ? NameplateCoreRowOffsets(true) : Metrics.m_aaOffsets[0];
+		Metrics.m_AlignColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmNameplateCoordXAlignHintColor));
+		Metrics.m_Labels = scoreboard_score::SLabelScope::Current(*GameClient(), g_Config.m_QmStreamerFilterWords != 0);
+		float RefWidth;
+		Graphics()->CalcScreenParams(Graphics()->GameScreenAspect(), 1.0f, &RefWidth, &Metrics.m_ReferenceHeight);
+		if(View.m_Y1 > View.m_Y0 && Metrics.m_ReferenceHeight > 0.0f)
+		{
+			const float WorldHeight = View.m_Y1 - View.m_Y0;
+			Metrics.m_ScreenHeight = Graphics()->ScreenHeight();
+			Metrics.m_PixelsPerUnit = Metrics.m_ScreenHeight / WorldHeight;
+			const float SamplingScale = QmNameplateSmallTextSamplingScale(Metrics.m_FontSize, Metrics.m_PixelsPerUnit);
+			Metrics.m_Sampling.emplace(SamplingScale * Metrics.m_ReferenceHeight / WorldHeight, Metrics.m_ScreenHeight / Metrics.m_ReferenceHeight,
+				QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID, GameClient()->m_Camera.m_Zooming, Metrics.m_ReferenceHeight / WorldHeight, Spec.m_Active && GameClient()->m_MultiView.IsActivated());
+		}
 		if(RenderNameplates)
 			UpdateCoordXAlignFrameState();
 
@@ -3051,16 +3121,7 @@ void CNamePlates::OnRender()
 			const bool FollowedCharacterWillRender = Following && Spec.m_SpectatorId == i && Scene.Characters().Contains(i);
 			if(GameClient()->m_aClients[i].m_SpecCharPresent && RenderRegularNameplates && !FollowedCharacterWillRender)
 			{
-				const vec2 RenderPos = GameClient()->m_aClients[i].m_SpecChar;
-				// HJ大佬辅助：名牌与水中的 x_spec 幽灵共用同一个透明度，避免出现
-				// 「Tee 已经淡出、名字还挂着」的割裂观感。
-				const float SpecCharAlpha = ResolveQmPausedSpectatorAlpha(
-					g_Config.m_QmPausedSpectatorFade != 0,
-					g_Config.m_QmPausedSpectatorAlpha,
-					GameClient()->m_aClients[i].m_SpecCharPresent,
-					g_Config.m_QmPausedSpectatorFade && GameClient()->QmWaterHammerIndicator().IsInPenaltyArea(RenderPos),
-					1.0f);
-				RenderNamePlateGame(View, RenderPos, pInfo, 0.4f * SpecCharAlpha, false);
+				RenderNamePlateGame(View, GameClient()->m_aClients[i].m_SpecChar, pInfo, 0.4f, true);
 			}
 			if(!Scene.Characters().Contains(i) || Scene.Character(i).m_PredictedDead || GameClient()->m_aClients[i].m_IsVolleyBall)
 				return;

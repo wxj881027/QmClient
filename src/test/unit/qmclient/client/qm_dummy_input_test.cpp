@@ -296,6 +296,44 @@ TEST(PredictionPrefix, RoleFreezeAndInterruptedPublicationCannotShareAReplay)
 	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 100, 101, Main, nullptr));
 }
 
+TEST(PredictionPrefix, VisualInputIncludesEffectiveDummyOrderAndCannotInvalidateEarlierRealTicks)
+{
+	CPredictionPrefix Prefix;
+	CPredictionPrefix::SContext Context{};
+	Context.m_FirstTick = 15;
+	Context.m_FastTicks = 2;
+	Context.m_ClAntiPingPreInput = 1;
+	SPrefixInputs Main{15}, Dummy{15};
+	Prefix.Record(0, &Main.m_Input, &Dummy.m_Input);
+	auto Fast = Main.m_Input;
+	auto Other = Dummy.m_Input;
+	Fast.m_TargetX = 40;
+	Other.m_Fire = 3;
+	Prefix.Record(1, &Fast, &Other, true);
+	Prefix.Record(2, &Fast, &Other, false);
+	Prefix.Publish(Context, 15, Prefix.Revision(), false, true);
+	ASSERT_TRUE(Prefix.HasFastInput());
+	EXPECT_TRUE(Prefix.InputsMatch(1, &Fast, &Other, true));
+	EXPECT_FALSE(Prefix.InputsMatch(1, &Fast, &Other, false));
+	EXPECT_TRUE(Prefix.InputsMatch(2, &Fast, &Other, false));
+	++Other.m_Fire;
+	EXPECT_FALSE(Prefix.InputsMatch(1, &Fast, &Other, true));
+	--Other.m_Fire;
+	++Fast.m_TargetX;
+	EXPECT_FALSE(Prefix.InputsMatch(2, &Fast, &Other, false));
+	Prefix.OnPreInput(18, -1);
+	EXPECT_TRUE(Prefix.HasFastInput());
+	Prefix.OnPreInput(17, -1);
+	EXPECT_FALSE(Prefix.HasFastInput());
+	EXPECT_TRUE(Prefix.CanResume(Context, 15, 15, Main, &Dummy));
+	Prefix.Publish(Context, 15, Prefix.Revision(), false, true);
+	Prefix.OnPreInput(216, 16);
+	EXPECT_FALSE(Prefix.HasFastInput());
+	EXPECT_TRUE(Prefix.CanResume(Context, 15, 15, Main, &Dummy));
+	Prefix.OnPreInput(15, -1);
+	EXPECT_FALSE(Prefix.CanResume(Context, 15, 15, Main, &Dummy));
+}
+
 TEST(PredictionPrefix, FuturePreInputOnlyInvalidatesIfItReplacesAPublishedOwnerTick)
 {
 	auto pHistory = std::make_unique<CQmPreInputHistory>();

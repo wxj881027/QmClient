@@ -13,6 +13,7 @@ namespace material
 		IGraphics::CRenderTargetHandle m_Target;
 		ivec2 m_Size{0, 0};
 		int m_Samples = 0;
+		bool m_BlurIntermediate = false;
 		uint32_t m_Version = 0;
 
 	public:
@@ -22,7 +23,9 @@ namespace material
 
 		IGraphics::CRenderTargetHandle Get(const IGraphics &Graphics) const
 		{
-			return m_Target.IsValid() && m_Version == Graphics.GraphicsResourcesResetVersion() ? m_Target : IGraphics::CRenderTargetHandle{};
+			if(m_Version != Graphics.GraphicsResourcesResetVersion() || !Graphics.IsRenderTargetHandleAllocated(m_Target))
+				return {};
+			return m_Target;
 		}
 
 		ivec2 Extent() const { return m_Size; }
@@ -37,15 +40,19 @@ namespace material
 			m_Samples = 0;
 		}
 
-		IGraphics::CRenderTargetHandle Ensure(IGraphics &Graphics, ivec2 Size, int Samples = 1)
+		IGraphics::CRenderTargetHandle Ensure(IGraphics &Graphics, ivec2 Size, int Samples = 1, bool BlurIntermediate = false)
 		{
-			if(Size.x <= 0 || Size.y <= 0 || Samples <= 0)
+			if(Size.x <= 0 || Size.y <= 0 || Samples <= 0 || (BlurIntermediate && Samples != 1))
 				return {};
-			if(Size == m_Size && Samples == m_Samples && Get(Graphics).IsValid())
+			if(Size == m_Size && Samples == m_Samples && BlurIntermediate == m_BlurIntermediate && Get(Graphics).IsValid())
 				return m_Target;
 			Release(&Graphics);
 			m_Version = Graphics.GraphicsResourcesResetVersion();
-			m_Target = Samples == 1 ? Graphics.CreateRenderTarget(Size.x, Size.y) : Graphics.CreateRenderTarget(Size.x, Size.y, Samples);
+			m_BlurIntermediate = BlurIntermediate;
+			if(BlurIntermediate)
+				m_Target = Graphics.CreateBlurIntermediate(Size.x, Size.y);
+			else
+				m_Target = Samples == 1 ? Graphics.CreateRenderTarget(Size.x, Size.y) : Graphics.CreateRenderTarget(Size.x, Size.y, Samples);
 			if(m_Target.IsValid())
 			{
 				m_Size = Size;
@@ -174,7 +181,7 @@ namespace material
 			for(int Level = 0; Prepared && Level < Count; ++Level)
 			{
 				const ivec2 Size = Pyramid ? ivec2(IGraphics::DualKawasePyramidDimension(Source.x, Level), IGraphics::DualKawasePyramidDimension(Source.y, Level)) : Source;
-				aTargets[Level] = m_aLevels[Level].Ensure(Graphics, Size);
+				aTargets[Level] = m_aLevels[Level].Ensure(Graphics, Size, 1, true);
 				Prepared = aTargets[Level].IsValid();
 			}
 			const auto Result = Prepared && Separate ? m_SeparateOutput.Ensure(Graphics, Destination) : Input;

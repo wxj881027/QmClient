@@ -3,8 +3,6 @@
 
 #include "theme_catalog.h"
 
-#include <base/lock.h>
-
 #include <engine/engine.h>
 #include <engine/shared/jobs.h>
 #include <engine/storage.h>
@@ -16,17 +14,23 @@
 #include <utility>
 #include <vector>
 
-inline int ScanThemeEntry(const char *pName, int IsDir, int DirType, void *pUser)
+inline std::vector<SThemeFileEntry> ScanThemeEntries(IStorage &Storage, const IJob *pJob = nullptr)
 {
-	auto *pEntries = static_cast<std::vector<SThemeFileEntry> *>(pUser);
-	AppendThemeFileEntry(*pEntries, pName, IsDir != 0, DirType != IStorage::TYPE_SAVE);
-	return 0;
-}
-
-inline std::vector<SThemeFileEntry> ScanThemeEntries(IStorage &Storage)
-{
-	std::vector<SThemeFileEntry> vEntries;
-	Storage.ListDirectory(IStorage::TYPE_ALL, "themes", ScanThemeEntry, &vEntries);
+	struct SScan
+	{
+		CThemeFileScanner m_Scanner;
+		const IJob *m_pJob;
+	} Scan{{}, pJob};
+	Storage.ListDirectory(IStorage::TYPE_ALL, "themes", [](const char *pName, int IsDir, int DirType, void *pUser) {
+		auto &State = *static_cast<SScan *>(pUser);
+		if(State.m_pJob && State.m_pJob->State() == IJob::STATE_ABORTED)
+			return 1;
+		State.m_Scanner.Add(pName, IsDir != 0, DirType != IStorage::TYPE_SAVE);
+		return 0;
+	}, &Scan);
+	if(pJob && pJob->State() == IJob::STATE_ABORTED)
+		return {};
+	auto vEntries = Scan.m_Scanner.TakeEntries();
 	std::sort(vEntries.begin(), vEntries.end(), [](const auto &Left, const auto &Right) {
 		return Left.m_Name < Right.m_Name;
 	});
@@ -36,39 +40,19 @@ inline std::vector<SThemeFileEntry> ScanThemeEntries(IStorage &Storage)
 class CQmThemeListLoadJob : public IJob
 {
 	IStorage *m_pStorage;
-	mutable CLock m_Lock;
 	std::vector<SThemeFileEntry> m_vEntries;
-	bool m_Completed = false;
 
-	void Run() override REQUIRES(!m_Lock)
-	{
-		std::vector<SThemeFileEntry> vEntries = ScanThemeEntries(*m_pStorage);
-		const CLockScope Lock(m_Lock);
-		m_vEntries = std::move(vEntries);
-		m_Completed = true;
-	}
+	void Run() override { m_vEntries = ScanThemeEntries(*m_pStorage, this); }
 
 public:
 	explicit CQmThemeListLoadJob(IStorage &Storage) :
-		m_pStorage(&Storage) {}
-
-	bool IsCompleted() const REQUIRES(!m_Lock)
+		m_pStorage(&Storage)
 	{
-		const CLockScope Lock(m_Lock);
-		return m_Completed || Finished();
+		Abortable(true);
 	}
 
-	bool Succeeded() const REQUIRES(!m_Lock)
-	{
-		const CLockScope Lock(m_Lock);
-		return m_Completed;
-	}
-
-	std::vector<SThemeFileEntry> Entries() const REQUIRES(!m_Lock)
-	{
-		const CLockScope Lock(m_Lock);
-		return m_vEntries;
-	}
+	// 完成发布后只读借用；主线程发布目录失败可直接用同一份结果重试。
+	const std::vector<SThemeFileEntry> &Entries() const { return m_vEntries; }
 };
 
 // 任务执行失败时保留当前目录并延迟重扫；完整结果的发布失败只重试发布。
@@ -99,15 +83,15 @@ public:
 	template<typename TAllocator>
 	bool Poll(std::vector<CTheme, TAllocator> &Themes, size_t PreservedCount, std::chrono::nanoseconds Now)
 	{
-		if(!m_pJob || !m_pJob->IsCompleted())
+		if(!m_pJob || !m_pJob->Finished())
 			return false;
-		if(!m_pJob->Succeeded())
+		if(m_pJob->State() != IJob::STATE_DONE)
 		{
 			m_pJob.reset();
 			m_RetryAt = Now + std::chrono::seconds(1);
 			return false;
 		}
-		if(!PublishThemeEntries(Themes, PreservedCount, [this] { return m_pJob->Entries(); }))
+		if(!PublishThemeEntries(Themes, PreservedCount, [this]() -> const auto & { return m_pJob->Entries(); }))
 			return false;
 		m_pJob.reset();
 		m_RetryAt = std::chrono::nanoseconds(0);
@@ -117,15 +101,15 @@ public:
 	template<typename TAllocator>
 	bool PollRefresh(std::vector<CTheme, TAllocator> &Themes, size_t PreservedCount, std::chrono::nanoseconds Now, IGraphics *pGraphics)
 	{
-		if(!m_pJob || !m_pJob->IsCompleted())
+		if(!m_pJob || !m_pJob->Finished())
 			return false;
-		if(!m_pJob->Succeeded())
+		if(m_pJob->State() != IJob::STATE_DONE)
 		{
 			m_pJob.reset();
 			m_RetryAt = Now + std::chrono::seconds(1);
 			return false;
 		}
-		if(!SyncThemeEntries(Themes, PreservedCount, [this] { return m_pJob->Entries(); }, pGraphics))
+		if(!SyncThemeEntries(Themes, PreservedCount, [this]() -> const auto & { return m_pJob->Entries(); }, pGraphics))
 			return false;
 		m_pJob.reset();
 		m_RetryAt = std::chrono::nanoseconds(0);
@@ -134,6 +118,8 @@ public:
 
 	void Reset()
 	{
+		if(m_pJob && !m_pJob->Finished())
+			m_pJob->Abort();
 		m_pJob.reset();
 		m_RetryAt = std::chrono::nanoseconds(0);
 	}

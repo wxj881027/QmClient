@@ -182,8 +182,15 @@ namespace MapRenderItems
 
 	// 文件工作线程预读在渲染阶段会借用的装饰数据。物理层由碰撞初始化独立处理。
 	template<typename TCanceled>
-	void PrefetchDesignResources(IMap &Map, TCanceled &&Canceled)
+	void PrefetchDesignResources(IMap &Map, TCanceled &&Canceled, bool PrefetchSoundSources = false)
 	{
+		// 仅游戏地图需要声源。预读只解压位置和形状，音频数据由独立解码任务按需读取。
+		int SoundStart = 0, SoundCount = 0;
+		if(PrefetchSoundSources)
+		{
+			Map.GetType(MAPITEMTYPE_SOUND, &SoundStart, &SoundCount);
+			SoundCount = std::min<int>(SoundCount, MAX_MAPSOUNDS);
+		}
 		int Start, Count;
 		Map.GetType(MAPITEMTYPE_LAYER, &Start, &Count);
 		for(int Index = Start; Index < Start + Count && !Canceled(); ++Index)
@@ -204,6 +211,14 @@ namespace MapRenderItems
 			{
 				if(const auto *pQuads = QuadLayer(Map, Index))
 					QuadData(Map, *pQuads);
+			}
+			else if(SoundCount > 0 && pLayer->m_Type == LAYERTYPE_SOUNDS)
+			{
+				const auto Layer = ReadSoundLayer(Map, Index);
+				if(!Layer || Layer->m_Version < 1 || Layer->m_Version > 2 || Layer->m_Sound < 0 || Layer->m_Sound >= SoundCount)
+					continue;
+				if(ReadSound(Map, SoundStart + Layer->m_Sound))
+					ReadDataItems<CSoundSource>(Map, Layer->m_Data, Layer->m_NumSources, EDataCountPolicy::ALLOW_PARTIAL);
 			}
 		}
 		Map.GetType(MAPITEMTYPE_IMAGE, &Start, &Count);

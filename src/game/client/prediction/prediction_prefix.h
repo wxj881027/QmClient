@@ -12,8 +12,8 @@
 #include <cstdint>
 #include <optional>
 
-// 仅指向当前快照中已经完成的常规预测区间。保存输入值而非输入环地址，
-// 同一槽位被复用、无输入变为输入、同 tick 修正都必须从快照重演。
+// 常规预测可从已发布的末 tick 继续。外推只接受整段相同的输入，不从中间 tick 续推。
+// 保存实际送给角色的值，输入环复用、同 tick 修正和分身开火次序都必须参与比较。
 class CPredictionPrefix
 {
 public:
@@ -69,17 +69,24 @@ public:
 			((Tick >= m_Context->m_FirstTick && Tick <= m_LastTick) ||
 				(ReplacedTick >= m_Context->m_FirstTick && ReplacedTick <= m_LastTick))))
 			Invalidate();
+		else if(m_HasFastInput && m_Context->m_ClAntiPingPreInput)
+		{
+			const int64_t Last = static_cast<int64_t>(m_LastTick) + m_Context->m_FastTicks;
+			if((Tick > m_LastTick && Tick <= Last) || (ReplacedTick > m_LastTick && ReplacedTick <= Last))
+				m_HasFastInput = false;
+		}
 	}
 
 	uint64_t Revision() const { return m_Revision; }
+	bool HasFastInput() const { return m_Context && m_HasFastInput; }
 	bool HasSmoothingCopy() const { return m_Context && m_HasSmoothingCopy; }
 
-	bool InputsMatch(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy) const
+	bool InputsMatch(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy, bool DummyFirst = false) const
 	{
 		if(Offset < 0 || Offset >= CAPACITY)
 			return false;
 		const SInputs &Inputs = m_aInputs[Offset];
-		return Inputs.m_Main.Matches(pMain) && Inputs.m_Dummy.Matches(pDummy);
+		return Inputs.m_DummyFirst == DummyFirst && Inputs.m_Main.Matches(pMain) && Inputs.m_Dummy.Matches(pDummy);
 	}
 
 	template<typename TRange>
@@ -95,22 +102,24 @@ public:
 		return true;
 	}
 
-	void Record(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy)
+	void Record(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy, bool DummyFirst = false)
 	{
 		dbg_assert(Offset >= 0 && Offset < CAPACITY, "Prediction input outside prefix");
 		SInputs &Inputs = m_aInputs[Offset];
 		Inputs.m_Main.Set(pMain);
 		Inputs.m_Dummy.Set(pDummy);
+		Inputs.m_DummyFirst = DummyFirst;
 	}
 
 	// 调用方在开始写入前撤销上一轮发布。失败、中断或中途收到消息均不发布半份区间。
-	void Publish(const SContext &Context, int LastTick, uint64_t Revision, bool HasSmoothingCopy)
+	void Publish(const SContext &Context, int LastTick, uint64_t Revision, bool HasSmoothingCopy, bool HasFastInput = false)
 	{
 		if(Revision != m_Revision || LastTick < Context.m_FirstTick || LastTick - Context.m_FirstTick >= CAPACITY)
 			return;
 		m_Context = Context;
 		m_LastTick = LastTick;
 		m_HasSmoothingCopy = HasSmoothingCopy;
+		m_HasFastInput = HasFastInput && Context.m_FastTicks > 0 && static_cast<int64_t>(LastTick) + Context.m_FastTicks - Context.m_FirstTick < CAPACITY;
 	}
 
 private:
@@ -135,10 +144,12 @@ private:
 	{
 		SInput m_Main;
 		SInput m_Dummy;
+		bool m_DummyFirst = false;
 	};
 	uint64_t m_Revision = 0;
 	int m_LastTick = -1;
 	bool m_HasSmoothingCopy = false;
+	bool m_HasFastInput = false;
 	std::optional<SContext> m_Context;
 	std::array<SInputs, CAPACITY> m_aInputs;
 };

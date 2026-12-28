@@ -190,9 +190,9 @@ TEST_F(MapSoundSourceQueue, LayersAndSourcesKeepTheirOrder)
 	std::vector<SMapSoundSource> vQueue;
 	ASSERT_TRUE(PrepareMapSoundSourceQueue(m_Layers, m_aSounds, vQueue));
 	ASSERT_EQ(vQueue.size(), 3u);
-	EXPECT_EQ(vQueue[0].m_Source.m_Position.x, 10);
-	EXPECT_EQ(vQueue[1].m_Source.m_Position.x, 20);
-	EXPECT_EQ(vQueue[2].m_Source.m_Position.x, 30);
+	EXPECT_EQ(vQueue[0].m_pSource->m_Position.x, 10);
+	EXPECT_EQ(vQueue[1].m_pSource->m_Position.x, 20);
+	EXPECT_EQ(vQueue[2].m_pSource->m_Position.x, 30);
 	EXPECT_EQ(vQueue[2].m_Sound, 1);
 }
 
@@ -206,11 +206,49 @@ TEST_F(MapSoundSourceQueue, GroupsKeepTheirOrderAndBorrowedIdentity)
 	ASSERT_EQ(vQueue.size(), 2u);
 	EXPECT_EQ(vQueue[0].m_pGroup, m_Layers.GetGroup(0));
 	EXPECT_EQ(vQueue[1].m_pGroup, m_Layers.GetGroup(1));
-	EXPECT_EQ(vQueue[0].m_Source.m_Position.x, 100);
-	EXPECT_EQ(vQueue[1].m_Source.m_Position.x, 200);
+	EXPECT_EQ(vQueue[0].m_pSource->m_Position.x, 100);
+	EXPECT_EQ(vQueue[1].m_pSource->m_Position.x, 200);
 }
 
-TEST_F(MapSoundSourceQueue, EntriesRetainSoundSourceValuesAfterBlockRelease)
+TEST_F(MapSoundSourceQueue, BackgroundsAndCancelledLoadsLeaveSoundSourcesCompressed)
+{
+	Load({SLayer{}});
+	const auto Layer = MapRenderItems::ReadSoundLayer(*m_pMap, m_pMap->FindItemIndex(MAPITEMTYPE_LAYER, 0));
+	ASSERT_TRUE(Layer);
+	std::vector<unsigned char> vData;
+	MapRenderItems::PrefetchDesignResources(*m_pMap, [] { return false; });
+	EXPECT_TRUE(m_pMap->ReadCompressedData(Layer->m_Data, vData));
+	MapRenderItems::PrefetchDesignResources(*m_pMap, [] { return true; }, true);
+	EXPECT_TRUE(m_pMap->ReadCompressedData(Layer->m_Data, vData));
+}
+
+TEST_F(MapSoundSourceQueue, LivePrefetchInflatesOnlySupportedSourcesAndLeavesAudioToDecoder)
+{
+	SLayer Invalid, Unsupported;
+	Invalid.m_Sound = 2;
+	Unsupported.m_Version = 3;
+	Load({SLayer{}, Invalid, Unsupported});
+	const auto Sound = MapRenderItems::ReadSound(*m_pMap, m_pMap->FindItemIndex(MAPITEMTYPE_SOUND, 0));
+	ASSERT_TRUE(Sound);
+	MapRenderItems::PrefetchDesignResources(*m_pMap, [] { return false; }, true);
+	// 独立压缩读取仅接受尚未载入地图缓存的 v4 数据块。
+	std::vector<unsigned char> vData;
+	EXPECT_TRUE(m_pMap->ReadCompressedData(Sound->m_SoundData, vData));
+	for(int i = 0; i < 3; ++i)
+	{
+		const int LayerIndex = m_pMap->FindItemIndex(MAPITEMTYPE_LAYER, i);
+		ASSERT_GE(LayerIndex, 0);
+		const auto *pLayer = static_cast<const CMapItemLayerSounds *>(m_pMap->GetItem(LayerIndex));
+		ASSERT_NE(pLayer, nullptr);
+		EXPECT_EQ(m_pMap->ReadCompressedData(pLayer->m_Data, vData), i != 0);
+	}
+	std::vector<SMapSoundSource> vQueue;
+	ASSERT_TRUE(PrepareMapSoundSourceQueue(m_Layers, m_aSounds, vQueue));
+	ASSERT_EQ(vQueue.size(), 1u);
+	EXPECT_EQ(vQueue.front().m_pSource->m_Position.x, 100);
+}
+
+TEST_F(MapSoundSourceQueue, QueueBorrowsPinnedLayerDataAcrossUnloadRequests)
 {
 	SLayer Layer;
 	Layer.m_vSources.front().m_TimeDelay = 3;
@@ -220,9 +258,13 @@ TEST_F(MapSoundSourceQueue, EntriesRetainSoundSourceValuesAfterBlockRelease)
 	ASSERT_EQ(vQueue.size(), 1u);
 	const auto MapLayer = MapRenderItems::ReadSoundLayer(*m_pMap, m_pMap->FindItemIndex(MAPITEMTYPE_LAYER, 0));
 	ASSERT_TRUE(MapLayer);
+	const auto *pSource = static_cast<const CSoundSource *>(m_pMap->GetDataSwapped(MapLayer->m_Data));
+	ASSERT_NE(pSource, nullptr);
+	EXPECT_EQ(vQueue[0].m_pSource, pSource);
 	m_pMap->UnloadData(MapLayer->m_Data);
-	EXPECT_EQ(vQueue[0].m_Source.m_Position.x, 100);
-	EXPECT_EQ(vQueue[0].m_Source.m_TimeDelay, 3);
+	ASSERT_EQ(m_pMap->GetDataSwapped(MapLayer->m_Data), pSource);
+	EXPECT_EQ(vQueue[0].m_pSource->m_Position.x, 100);
+	EXPECT_EQ(vQueue[0].m_pSource->m_TimeDelay, 3);
 	EXPECT_FALSE(vQueue[0].m_Voice.IsValid());
 }
 
@@ -290,7 +332,7 @@ TEST_F(MapSoundSourceQueue, VersionOneSourcesStillLoad)
 	std::vector<SMapSoundSource> vQueue;
 	ASSERT_TRUE(PrepareMapSoundSourceQueue(m_Layers, m_aSounds, vQueue));
 	ASSERT_EQ(vQueue.size(), 1u);
-	EXPECT_EQ(vQueue[0].m_Source.m_Position.x, 100);
+	EXPECT_EQ(vQueue[0].m_pSource->m_Position.x, 100);
 }
 
 TEST_F(MapSoundSourceQueue, TruncatedSourceArrayKeepsAvailablePrefix)
@@ -302,7 +344,7 @@ TEST_F(MapSoundSourceQueue, TruncatedSourceArrayKeepsAvailablePrefix)
 	std::vector<SMapSoundSource> vQueue;
 	ASSERT_TRUE(PrepareMapSoundSourceQueue(m_Layers, m_aSounds, vQueue));
 	ASSERT_EQ(vQueue.size(), 2u);
-	EXPECT_EQ(vQueue.back().m_Source.m_Position.x, 20);
+	EXPECT_EQ(vQueue.back().m_pSource->m_Position.x, 20);
 }
 
 TEST_F(MapSoundSourceQueue, ZeroCountPublishesNoSources)
@@ -426,5 +468,5 @@ TEST_F(MapSoundSourceQueue, AllocationFailureCanBeRetried)
 	State.m_Fail = false;
 	ASSERT_TRUE(PrepareMapSoundSourceQueue(m_Layers, m_aSounds, vQueue));
 	ASSERT_EQ(vQueue.size(), 1u);
-	EXPECT_EQ(vQueue[0].m_Source.m_Position.x, 100);
+	EXPECT_EQ(vQueue[0].m_pSource->m_Position.x, 100);
 }

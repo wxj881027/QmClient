@@ -16,7 +16,6 @@
 #include <vector>
 
 class CQmEntityBgMapRenderJob;
-class CQmThemeIconLoadJob;
 
 class CMenuMap : public CBackgroundEngineMap
 {
@@ -113,12 +112,8 @@ private:
 	bool EnsureThemeEntries();
 	void EnsureThemeListJob();
 	void ProcessThemeListJob();
-	void QueueNextThemeIconLoad();
-	void QueueThemeIconLoad(CTheme &Theme);
-	bool TryQueueThemeMapPreview(CTheme &Theme);
 	void ProcessThemeMapPreviewJob();
-	void InvalidateThemeMapPreviewCache(const CTheme &Theme);
-	void ProcessThemeIconJobs();
+	void CancelThemeRequests();
 	void UpdateThemeLoading();
 	void InvalidateCurrentPosition();
 	bool PreserveCurrentBackground();
@@ -132,10 +127,11 @@ private:
 
 	std::vector<CTheme> m_vThemes;
 	CQmThemeListLoadRequest m_ThemeListRequest;
-	std::vector<std::shared_ptr<CQmThemeIconLoadJob>> m_vThemeIconLoadJobs;
+	CQmThemeIconQueue m_ThemeIcons;
 	std::unique_ptr<CQmEntityBgMapRenderJob> m_pThemeMapPreviewJob;
-	std::string m_ThemeMapPreviewName;
-	std::string m_ThemeMapPreviewCachePath;
+	std::array<std::shared_ptr<CQmThemeMapPreviewSaveJob>, 2> m_apThemePreviewSaves;
+	size_t m_ThemeMapPreviewIndex = SIZE_MAX;
+	bool m_ThemePreviewCacheQueued = false;
 	bool m_ThemeListLoaded = false;
 	bool m_ThemeRescanActive = false;
 	bool m_ThemeRefreshPending = false;

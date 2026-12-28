@@ -2,9 +2,62 @@
 #ifndef GAME_CLIENT_COMPONENTS_HUD_FROZEN_TEE_STATE_H
 #define GAME_CLIENT_COMPONENTS_HUD_FROZEN_TEE_STATE_H
 
+#include <base/str.h>
+
+#include <engine/shared/protocol.h>
+
 #include <game/client/ui_rect.h>
+#include <game/teamscore.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
+#include <span>
+
+// 冻结列表、落水榜和相对进度共用队伍成员，保留同队内的客户端编号顺序。
+class CHudTeamRoster
+{
+	static_assert(MAX_CLIENTS <= 256);
+	uint64_t m_Revision = 0;
+	bool m_Ready = false;
+	std::array<uint8_t, MAX_CLIENTS> m_aIds{};
+	std::array<uint16_t, NUM_DDRACE_TEAMS + 1> m_aOffsets{};
+
+public:
+	template<typename TScene, typename TTeams>
+	std::span<const uint8_t> Members(const TScene &Scene, const TTeams &Teams, int Team)
+	{
+		if(Team < TEAM_FLOCK || Team >= NUM_DDRACE_TEAMS)
+			return {};
+		if(!m_Ready || m_Revision != Scene.TeamRevision())
+		{
+			m_aOffsets.fill(0);
+			const auto &Players = Scene.Players();
+			std::array<int, MAX_CLIENTS> aTeamById;
+			for(const int Id : Players)
+			{
+				const int PlayerTeam = Teams.Team(Id);
+				aTeamById[Id] = PlayerTeam;
+				if(PlayerTeam >= TEAM_FLOCK && PlayerTeam < NUM_DDRACE_TEAMS)
+					++m_aOffsets[PlayerTeam];
+			}
+			for(int i = 1; i <= NUM_DDRACE_TEAMS; ++i)
+				m_aOffsets[i] += m_aOffsets[i - 1];
+			// 倒序填充，把每组的末端下标就地变为起始下标。
+			auto It = Players.end();
+			while(It != Players.begin())
+			{
+				const auto Id = *--It;
+				const int PlayerTeam = aTeamById[Id];
+				if(PlayerTeam >= TEAM_FLOCK && PlayerTeam < NUM_DDRACE_TEAMS)
+					m_aIds[--m_aOffsets[PlayerTeam]] = static_cast<uint8_t>(Id);
+			}
+			m_Ready = true;
+			m_Revision = Scene.TeamRevision();
+		}
+		return {m_aIds.data() + m_aOffsets[Team], static_cast<size_t>(m_aOffsets[Team + 1] - m_aOffsets[Team])};
+	}
+};
 
 struct SHudFrozenTeamInfo
 {
@@ -12,6 +65,28 @@ struct SHudFrozenTeamInfo
 	int m_NumInTeam = 0;
 	int m_NumFrozen = 0;
 	int m_LocalTeamId = 0;
+};
+
+class CHudFrozenSummary
+{
+	int m_Count = -1;
+	int m_Total = -1;
+	char m_aText[32]{};
+
+public:
+	const char *Get(const SHudFrozenTeamInfo &Info, int Mode)
+	{
+		if(!Info.m_Available || (Mode != 1 && Mode != 2))
+			return "";
+		const int Count = Mode == 1 ? Info.m_NumInTeam - Info.m_NumFrozen : Info.m_NumFrozen;
+		if(m_Count != Count || m_Total != Info.m_NumInTeam)
+		{
+			m_Count = Count;
+			m_Total = Info.m_NumInTeam;
+			str_format(m_aText, sizeof(m_aText), "%d/%d", m_Count, m_Total);
+		}
+		return m_aText;
+	}
 };
 
 struct SHudFrozenTeeState

@@ -472,6 +472,10 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 	glGenBuffers(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawBufferId);
 	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aPrimitiveDrawVertexId);
 	glGenVertexArrays(MAX_STREAM_BUFFER_COUNT, m_aSolidVertexArrays);
+#if !defined(CONF_PLATFORM_EMSCRIPTEN) && defined(GL_TEXTURE_SWIZZLE_A)
+	const auto &Caps = *pCommand->m_pCapabilities;
+	pCommand->m_pCapabilities->m_MaskTextures = Caps.m_ContextMajor > 3 || (Caps.m_ContextMajor == 3 && (m_IsOpenGLES || Caps.m_ContextMinor >= 3));
+#endif
 	pCommand->m_pCapabilities->m_SolidStream = std::find(std::begin(m_aSolidVertexArrays), std::end(m_aSolidVertexArrays), 0) == std::end(m_aSolidVertexArrays);
 	glGenBuffers(1, &m_PrimitiveDrawBufferIdTex3D);
 	glGenVertexArrays(1, &m_PrimitiveDrawVertexIdTex3D);
@@ -597,6 +601,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 		m_pBackendCapabilities->m_MaterialTextureSlots = 1;
 		m_pBackendCapabilities->m_TextOutlines = false;
 		m_pBackendCapabilities->m_SolidStream = false;
+		m_pBackendCapabilities->m_MaskTextures = false;
 		m_pBackendCapabilities->m_TextStream = false;
 		m_pBackendCapabilities->m_ColoredSprites = false;
 		m_pBackendCapabilities->m_ProceduralRing.store(false, std::memory_order_release);
@@ -720,7 +725,9 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 
 	// resample if needed
 	int RescaleCount = 0;
-	if(GLFormat == GL_RGBA)
+	const bool Mask = (Flags & (TextureFlag::ALPHA_MASK | TextureFlag::GRAY_ALPHA_MASK)) != 0;
+	const size_t PixelSize = GLFormat == GL_RG ? 2 : GLFormatToPixelSize(GLFormat);
+	if(GLFormat == GL_RGBA || Mask)
 	{
 		if(Width > m_MaxTexSize || Height > m_MaxTexSize)
 		{
@@ -733,7 +740,7 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 				++RescaleCount;
 			} while(Width > m_MaxTexSize || Height > m_MaxTexSize);
 
-			pTexData.reset(ResizeImage(pTexData.get(), OldWidth, OldHeight, Width, Height, GLFormatToPixelSize(GLFormat)));
+			pTexData.reset(ResizeImage(pTexData.get(), OldWidth, OldHeight, Width, Height, PixelSize));
 			if(pTexData == nullptr)
 				return;
 		}
@@ -744,13 +751,22 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 
 	if(GLStoreFormat == GL_RED)
 		GLStoreFormat = GL_R8;
-	const size_t PixelSize = GLFormatToPixelSize(GLFormat);
 
 	if((Flags & TextureFlag::NO_2D_TEXTURE) == 0)
 	{
 		glGenTextures(1, &m_vTextures[Slot].m_Tex);
 		glGenSamplers(1, &m_vTextures[Slot].m_Sampler);
 		BindSampledTexture(0, GL_TEXTURE_2D, m_vTextures[Slot].m_Tex, m_vTextures[Slot].m_Sampler);
+#if !defined(CONF_PLATFORM_EMSCRIPTEN) && defined(GL_TEXTURE_SWIZZLE_A)
+		if(Mask)
+		{
+			const GLint Gray = GLFormat == GL_RG ? GL_RED : GL_ONE;
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, Gray);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, Gray);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, Gray);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GLFormat == GL_RG ? GL_GREEN : GL_RED);
+		}
+#endif
 	}
 
 	if(Flags & TextureFlag::NO_MIPMAPS)
@@ -813,7 +829,7 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 			{
 				int NewWidth = std::max<int>(HighestBit(ConvertWidth), 16);
 				int NewHeight = std::max<int>(HighestBit(ConvertHeight), 16);
-				CGraphicsUploadData<uint8_t> pNewTexData(ResizeImage(pTexData.get(), ConvertWidth, ConvertHeight, NewWidth, NewHeight, GLFormatToPixelSize(GLFormat)));
+				CGraphicsUploadData<uint8_t> pNewTexData(ResizeImage(pTexData.get(), ConvertWidth, ConvertHeight, NewWidth, NewHeight, PixelSize));
 				log_debug("gfx/opengl", "3D/2D array texture was resized. Slot=%d Size=(%d, %d) Resized=(%d, %d)", Slot, ConvertWidth, ConvertHeight, NewWidth, NewHeight);
 
 				ConvertWidth = NewWidth;
@@ -862,7 +878,9 @@ void CCommandProcessorFragment_OpenGL3_3::TextureCreate(int Slot, int Width, int
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Create(const CCommandBuffer::SCommand_Texture_Create *pCommand)
 {
 	auto Release = TakeGraphicsUploadRelease(pCommand->m_Release);
-	TextureCreate(pCommand->m_Slot, pCommand->m_Width, pCommand->m_Height, GL_RGBA, GL_RGBA, pCommand->m_Flags, TakeGraphicsUpload(pCommand->m_pData));
+	const int Flags = pCommand->m_Flags;
+	const int Format = Flags & TextureFlag::ALPHA_MASK ? GL_RED : Flags & TextureFlag::GRAY_ALPHA_MASK ? GL_RG : GL_RGBA;
+	TextureCreate(pCommand->m_Slot, pCommand->m_Width, pCommand->m_Height, Format, Format == GL_RG ? GL_RG8 : Format, Flags, TakeGraphicsUpload(pCommand->m_pData));
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand)

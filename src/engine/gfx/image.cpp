@@ -2,6 +2,7 @@
 
 #include <engine/image.h>
 
+#include <cstdlib>
 #include <limits>
 
 CImageInfo::CImageInfo(CImageInfo &&Other) noexcept
@@ -33,6 +34,24 @@ void CImageInfo::Free() noexcept
 	m_Format = FORMAT_UNDEFINED;
 	free(m_pData);
 	m_pData = nullptr;
+}
+
+bool COwnedImage::Allocate(size_t Width, size_t Height, CImageInfo::EImageFormat Format)
+{
+	if(Format < CImageInfo::FORMAT_RGB || Format > CImageInfo::FORMAT_RA)
+		return false;
+	CImageInfo Candidate;
+	Candidate.m_Width = Width;
+	Candidate.m_Height = Height;
+	Candidate.m_Format = Format;
+	size_t Size = 0;
+	if(!Candidate.DataSize(Size) || !Size)
+		return false;
+	Candidate.m_pData = static_cast<uint8_t *>(std::malloc(Size));
+	if(!Candidate.m_pData)
+		return false;
+	m_Image = std::move(Candidate);
+	return true;
 }
 
 size_t CImageInfo::PixelSize(EImageFormat Format)

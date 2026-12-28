@@ -84,7 +84,7 @@ TEST_F(CQmSkinOutlineImageTest, ExpansionAllocationFailurePreservesMaskForRetry)
 	SImageOwner Recovered(Outline.BuildImage(1));
 	ASSERT_NE(Recovered.m_Image.m_pData, nullptr);
 	EXPECT_EQ(Recovered.m_Image.m_Width, 6u);
-	EXPECT_EQ(Recovered.m_Image.m_pData[(2 * 6 + 1) * 4 + 3], 255);
+	EXPECT_EQ(Recovered.m_Image.m_pData[2 * 6 + 1], 255);
 	EXPECT_EQ(m_Allocation.m_Calls, 3);
 }
 
@@ -95,7 +95,7 @@ TEST_F(CQmSkinOutlineImageTest, OpaqueSquareProducesOnlyTheOuterCircularRing)
 	ASSERT_NE(Result.m_Image.m_pData, nullptr);
 	ASSERT_EQ(Result.m_Image.m_Width, 6u);
 	ASSERT_EQ(Result.m_Image.m_Height, 6u);
-	const auto Alpha = [&](int X, int Y) { return Result.m_Image.m_pData[(Y * 6 + X) * 4 + 3]; };
+	const auto Alpha = [&](int X, int Y) { return Result.m_Image.m_pData[Y * 6 + X]; };
 	EXPECT_EQ(Alpha(2, 2), 0);
 	EXPECT_EQ(Alpha(1, 2), 255);
 	EXPECT_EQ(Alpha(2, 1), 255);
@@ -109,10 +109,10 @@ TEST_F(CQmSkinOutlineImageTest, PreparedMaskOwnsPixelsIndependentOfSourceAndEarl
 	m_aPixels.fill(0);
 	SImageOwner First(Outline.BuildImage(1));
 	ASSERT_NE(First.m_Image.m_pData, nullptr);
-	First.m_Image.m_pData[(2 * 6 + 1) * 4 + 3] = 0;
+	First.m_Image.m_pData[2 * 6 + 1] = 0;
 	SImageOwner Second(Outline.BuildImage(1));
 	ASSERT_NE(Second.m_Image.m_pData, nullptr);
-	EXPECT_EQ(Second.m_Image.m_pData[(2 * 6 + 1) * 4 + 3], 255);
+	EXPECT_EQ(Second.m_Image.m_pData[2 * 6 + 1], 255);
 }
 
 TEST_F(CQmSkinOutlineImageTest, InvalidSourceRegionsDoNotAllocate)
@@ -170,8 +170,8 @@ TEST_F(CQmSkinOutlineImageTest, FillAndOutlineUseMaximumAlphaWithoutFillingTheIn
 	SImageOwner Result(Outline.BuildImage(1));
 	ASSERT_NE(Result.m_Image.m_pData, nullptr);
 	ASSERT_EQ(Result.m_Image.m_Width, 5u);
-	EXPECT_EQ(Result.m_Image.m_pData[(2 * 5 + 1) * 4 + 3], 128);
-	EXPECT_EQ(Result.m_Image.m_pData[(2 * 5 + 2) * 4 + 3], 0);
+	EXPECT_EQ(Result.m_Image.m_pData[2 * 5 + 1], 128);
+	EXPECT_EQ(Result.m_Image.m_pData[2 * 5 + 2], 0);
 }
 
 TEST_F(CQmSkinOutlineImageTest, GlowImageProducesPureWhiteSmoothRadialFalloffAndHollowInterior)
@@ -191,12 +191,19 @@ TEST_F(CQmSkinOutlineImageTest, GlowImageProducesPureWhiteSmoothRadialFalloffAnd
 	ASSERT_NE(Glow.m_Image.m_pData, nullptr);
 	ASSERT_EQ(Glow.m_Image.m_Width, 12u);
 	ASSERT_EQ(Glow.m_Image.m_Height, 12u);
-	const auto Alpha = [&](int X, int Y) { return Glow.m_Image.m_pData[(Y * 12 + X) * 4 + 3]; };
+	ASSERT_EQ(Glow.m_Image.m_Format, CImageInfo::FORMAT_R);
+	ASSERT_EQ(Glow.m_Image.DataSize(), 12u * 12u);
+	const auto Alpha = [&](int X, int Y) { return Glow.m_Image.m_pData[Y * 12 + X]; };
+	COwnedImage Expanded(Glow.m_Image.DeepCopy());
+	(void)ConvertToRgba(Expanded.Image());
+	ASSERT_EQ(Expanded.Image().m_Format, CImageInfo::FORMAT_RGBA);
+	ASSERT_NE(Expanded.Image().m_pData, nullptr);
 	for(size_t Offset = 0; Offset < 12 * 12 * 4; Offset += 4)
 	{
-		EXPECT_EQ(Glow.m_Image.m_pData[Offset], 255);
-		EXPECT_EQ(Glow.m_Image.m_pData[Offset + 1], 255);
-		EXPECT_EQ(Glow.m_Image.m_pData[Offset + 2], 255);
+		EXPECT_EQ(Expanded.Image().m_pData[Offset], 255);
+		EXPECT_EQ(Expanded.Image().m_pData[Offset + 1], 255);
+		EXPECT_EQ(Expanded.Image().m_pData[Offset + 2], 255);
+		EXPECT_EQ(Expanded.Image().m_pData[Offset + 3], Glow.m_Image.m_pData[Offset / 4]);
 	}
 	// 严格内部像素（4×4 的内 2×2，坐标 5..6）不填底色。
 	EXPECT_EQ(Alpha(5, 5), 0);
@@ -218,7 +225,7 @@ TEST_F(CQmSkinOutlineImageTest, GlowImageIgnoresLowAlphaCompressionNoise)
 	CQmSkinOutline Outline(m_Source, {0, 0}, {0, 0}, {2, 2}, {2, 2});
 	SImageOwner Glow(Outline.BuildGlowImage(3));
 	ASSERT_NE(Glow.m_Image.m_pData, nullptr);
-	for(size_t Offset = 3; Offset < Glow.m_Image.DataSize(); Offset += 4)
+	for(size_t Offset = 0; Offset < Glow.m_Image.DataSize(); ++Offset)
 		EXPECT_EQ(Glow.m_Image.m_pData[Offset], 0);
 }
 

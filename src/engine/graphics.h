@@ -611,6 +611,8 @@ public:
 		TEXLOAD_TO_2D_ARRAY_TEXTURE = 1 << 1,
 		TEXLOAD_NO_2D_TEXTURE = 1 << 2,
 		TEXLOAD_NO_MIPMAPS = 1 << 3,
+		// 只读二维材质遮罩。R 表示白色与透明度，RA 表示灰度与透明度，禁止用 RGBA 局部更新。
+		TEXLOAD_MASK = 1 << 4,
 	};
 
 	class CTextureHandle
@@ -670,16 +672,16 @@ public:
 	{
 		friend class IGraphics;
 		int m_Id;
+		uint32_t m_Generation;
 
 	public:
 		CRenderTargetHandle() :
-			m_Id(-1)
-		{
-		}
-
+			m_Id(-1), m_Generation(0) {}
 		bool IsValid() const { return Id() >= 0; }
 		int Id() const { return m_Id; }
-		void Invalidate() { m_Id = -1; }
+		uint32_t Generation() const { return m_Generation; }
+		void Invalidate() { *this = {}; }
+		bool operator==(const CRenderTargetHandle &) const = default;
 	};
 
 	enum class ERenderTargetReadbackState
@@ -860,6 +862,9 @@ public:
 	virtual int MultiSamplingCount() const { return 0; }
 	virtual const char *RenderTargetSupportReason() const = 0;
 	virtual CRenderTargetHandle CreateRenderTarget(int Width, int Height) = 0;
+	virtual bool IsRenderTargetHandleAllocated(CRenderTargetHandle Target) const { return Target.IsValid(); }
+	// 只用作 GaussianBlurRenderTarget 的临时层。调用前后都不能依赖其像素内容。
+	virtual CRenderTargetHandle CreateBlurIntermediate(int Width, int Height) { return CreateRenderTarget(Width, Height); }
 	// 默认退回单采样，旧后端与测试 fake 不需要感知多采样目标。
 	virtual CRenderTargetHandle CreateRenderTarget(int Width, int Height, int SampleCount)
 	{
@@ -1347,17 +1352,57 @@ public:
 		}
 	}
 	// 颜色按行给出，局部两条轴可独立缩放、旋转、翻转和错切。纹理及混合状态继承当前四边形批次。
+	// 采样表只描述顶点取色。共享同一行或同一列时仍保留原网格、纹理坐标和三角形顺序。
+	struct SMaterialSamples
+	{
+		enum class ELayout : unsigned char
+		{
+			GRID,
+			COLUMNS,
+			ROWS,
+			SOLID,
+		};
+		unsigned m_Divisions = 0;
+		std::span<const ColorRGBA> m_Colors;
+		ELayout m_Layout = ELayout::GRID;
+
+		static constexpr unsigned Count(unsigned N, ELayout Layout)
+		{
+			switch(Layout)
+			{
+			case ELayout::GRID: return (N + 1) * (N + 1);
+			case ELayout::COLUMNS:
+			case ELayout::ROWS: return N + 1;
+			case ELayout::SOLID: return 1;
+			}
+			return 0;
+		}
+
+		const ColorRGBA &At(unsigned X, unsigned Y) const
+		{
+			switch(m_Layout)
+			{
+			case ELayout::GRID: return m_Colors[Y * (m_Divisions + 1) + X];
+			case ELayout::COLUMNS: return m_Colors[X];
+			case ELayout::ROWS: return m_Colors[Y];
+			case ELayout::SOLID: return m_Colors[0];
+			}
+			return m_Colors[0];
+		}
+	};
+
 	struct SMaterialGrid
 	{
 		static constexpr unsigned MAX_DIVISIONS = 16;
 		vec2 m_Origin, m_X, m_Y;
 		float m_Alpha;
-		unsigned m_Divisions;
-		std::span<const ColorRGBA> m_Colors;
+		SMaterialSamples m_Samples;
 
 		bool Valid() const
 		{
-			return m_Divisions && m_Divisions <= MAX_DIVISIONS && m_Colors.size() == (m_Divisions + 1) * (m_Divisions + 1);
+			const unsigned N = m_Samples.m_Divisions;
+			return N && N <= MAX_DIVISIONS && !m_Samples.m_Colors.empty() &&
+			       m_Samples.m_Colors.size() == SMaterialSamples::Count(N, m_Samples.m_Layout);
 		}
 	};
 
@@ -1366,7 +1411,7 @@ public:
 		if(!Grid.Valid())
 			return;
 		// 兼容后端保留同样的三角形对角线、逐顶点量化和透明顺序。相邻行共享顶点。
-		const unsigned N = Grid.m_Divisions;
+		const unsigned N = Grid.m_Samples.m_Divisions;
 		std::array<TQuadVertices, SMaterialGrid::MAX_DIVISIONS> aRow;
 		std::array<GL_SVertex, SMaterialGrid::MAX_DIVISIONS + 1> aaPoints[2];
 		for(unsigned y = 0; y <= N; ++y)
@@ -1375,7 +1420,7 @@ public:
 			for(unsigned x = 0; x <= N; ++x)
 			{
 				const vec2 Uv(static_cast<float>(x) / N, static_cast<float>(y) / N);
-				const auto Color = Grid.m_Colors[y * (N + 1) + x].WithMultipliedAlpha(Grid.m_Alpha);
+				const auto Color = Grid.m_Samples.At(x, y).WithMultipliedAlpha(Grid.m_Alpha);
 				aCurrent[x] = {Grid.m_Origin + Grid.m_X * Uv.x + Grid.m_Y * Uv.y, {Uv.x, Uv.y}, NormalizeColor(Color)};
 			}
 			if(y)
@@ -1401,7 +1446,7 @@ public:
 		if(!Trail.m_Steps)
 			return;
 		const auto Color = Trail.m_Tint.WithAlpha(1.f);
-		const ColorRGBA aColors[] = {Color, Color, Color, Color};
+		const SMaterialSamples Tint{1, {&Color, 1}, SMaterialSamples::ELayout::SOLID};
 		for(unsigned i = Trail.m_Steps; i > 0; --i)
 		{
 			const float T = static_cast<float>(i) / (static_cast<float>(Trail.m_Steps) + 1.f);
@@ -1410,7 +1455,7 @@ public:
 			const vec2 X = Axis * Trail.m_Size.x;
 			const vec2 Y = vec2(-Axis.y, Axis.x) * Trail.m_Size.y;
 			const float Alpha = Trail.m_Tint.a * ((1.f - T) * Trail.m_Weight) * Trail.m_Alpha;
-			QuadsDrawMaterial({Center - (X + Y) * 0.5f, X, Y, Alpha, 1, aColors});
+			QuadsDrawMaterial({Center - (X + Y) * 0.5f, X, Y, Alpha, Tint});
 		}
 	}
 
@@ -1738,10 +1783,11 @@ protected:
 		return Tex;
 	}
 
-	CRenderTargetHandle CreateRenderTargetHandle(int Index)
+	CRenderTargetHandle CreateRenderTargetHandle(int Index, uint32_t Generation = 0)
 	{
 		CRenderTargetHandle Target;
 		Target.m_Id = Index;
+		Target.m_Generation = Generation;
 		return Target;
 	}
 

@@ -306,13 +306,14 @@ inline CUIRect QmLayoutInlineChatEmoji(CTextCursor &Cursor)
 	return Rect;
 }
 
-template<typename TText, typename TEmoji>
-void QmLayoutInlineChatEmojis(CTextCursor &Cursor, const char *pText, uint32_t ReadyMask, TText EmitText, TEmoji EmitEmoji)
+// 分段只依赖原文。图片就绪状态、字形测量和换行仍由本次布局决定。
+template<typename TVisit, typename TText, typename TEmoji>
+void QmLayoutInlineChatEmojiSegments(CTextCursor &Cursor, const char *pText, uint32_t ReadyMask, TVisit Visit, TText &EmitText, TEmoji &EmitEmoji)
 {
 	const char *pPending = pText;
 	if(ReadyMask != 0)
 	{
-		QmVisitChatEmojiSegments(pText, [&](const SQmChatEmojiSegment &Segment) {
+		Visit([&](const SQmChatEmojiSegment &Segment) {
 			if((ReadyMask & QmChatEmojiBit(Segment.m_Emoji)) == 0)
 				return;
 			const char *pToken = Segment.m_Text.data();
@@ -325,6 +326,13 @@ void QmLayoutInlineChatEmojis(CTextCursor &Cursor, const char *pText, uint32_t R
 		});
 	}
 	EmitText(pPending, -1);
+}
+
+template<typename TText, typename TEmoji>
+void QmLayoutInlineChatEmojis(CTextCursor &Cursor, const char *pText, uint32_t ReadyMask, TText EmitText, TEmoji EmitEmoji)
+{
+	QmLayoutInlineChatEmojiSegments(Cursor, pText, ReadyMask,
+		[pText](const auto &Emit) { QmVisitChatEmojiSegments(pText, Emit); }, EmitText, EmitEmoji);
 }
 
 constexpr bool QmChatEmojiShouldLoadTexture(EQmChatEmoji Emoji, bool LoadAttempted)

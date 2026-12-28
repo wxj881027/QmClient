@@ -1914,7 +1914,7 @@ const CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 		// TClient
 		if(GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
 		{
-			const CCharacterCore &RegularPredicted = ClientData.m_RegularPredicted;
+			const auto &RegularPredicted = ClientData.m_RegularPredicted;
 			WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;
 			Frozen = WeaponFrozen || RegularPredicted.m_LiveFrozen;
 		}

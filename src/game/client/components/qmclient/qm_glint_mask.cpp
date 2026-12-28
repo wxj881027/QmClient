@@ -2,6 +2,7 @@
 #include "qm_glint.h"
 
 #include <engine/image.h>
+#include <engine/shared/jobs.h>
 
 #include <algorithm>
 #include <cmath>
@@ -109,28 +110,6 @@ namespace qm_glint
 					vAlpha[Index] = 0;
 		}
 
-		// 按行、列分离计算精确的平方欧氏距离，临时空间只需一条扫描线。
-		void RoundDistance(std::vector<float> &vDistance, int W, int H)
-		{
-			const int Length = std::max(W, H);
-			std::vector<float> vInput(Length), vOutput(Length), vBounds(Length + 1);
-			std::vector<int> vSites(Length);
-			for(int y = 0; y < H; ++y)
-			{
-				float *pRow = vDistance.data() + y * W;
-				qm_distance_transform::Transform1D(pRow, vOutput.data(), W, 1.0f, vSites.data(), vBounds.data());
-				std::copy_n(vOutput.data(), W, pRow);
-			}
-			for(int x = 0; x < W; ++x)
-			{
-				for(int y = 0; y < H; ++y)
-					vInput[y] = vDistance[y * W + x];
-				qm_distance_transform::Transform1D(vInput.data(), vOutput.data(), H, 1.0f, vSites.data(), vBounds.data());
-				for(int y = 0; y < H; ++y)
-					vDistance[y * W + x] = std::sqrt(vOutput[y]);
-			}
-		}
-
 		void SquareDistance(std::vector<float> &vDistance, int W, int H)
 		{
 			for(int Step : {1, -1})
@@ -236,7 +215,7 @@ namespace qm_glint
 		RemoveSpecks(Source);
 	}
 
-	SMask BuildMask(const SSource &Source, const SGeometry &Geometry)
+	SMask BuildMask(const SSource &Source, const SGeometry &Geometry, const IJob *pJob)
 	{
 		SMask Mask;
 		if(!Valid(Source))
@@ -259,16 +238,18 @@ namespace qm_glint
 		const float Glow = RadiusRatio * Resolution;
 		const float Feather = 0.5f + std::clamp(Geometry.m_Softness, 0, 100) * 0.01f * Width;
 		const int Pad = (int)std::ceil(Width + std::max(Glow, Feather)) + 3;
-		Mask.m_Width = W + 2 * Pad;
-		Mask.m_Height = H + 2 * Pad;
-		Mask.m_Extent = vec2((float)Mask.m_Width / W, (float)Mask.m_Height / H);
-		const int Stride = Mask.m_Width * Samples;
-		const int Rows = Mask.m_Height * Samples;
+		const int WidthPx = W + 2 * Pad;
+		const int HeightPx = H + 2 * Pad;
+		Mask.m_Extent = vec2((float)WidthPx / W, (float)HeightPx / H);
+		const int Stride = WidthPx * Samples;
+		const int Rows = HeightPx * Samples;
 		const int Border = Pad * Samples;
 		std::vector<unsigned char> vCoverage(Stride * Rows, 0);
 		int MaxCoverage = 0;
 		for(int y = 0; y < H * Samples; ++y)
 		{
+			if(pJob && y % 16 == 0 && pJob->State() == IJob::STATE_ABORTED)
+				return {};
 			const SFootprint Fy(y, Source.m_Height, H * Samples);
 			for(int x = 0; x < W * Samples; ++x)
 			{
@@ -300,16 +281,23 @@ namespace qm_glint
 				vDistance[I] = Round ? Offset * Offset : Offset;
 			}
 		}
+		if(pJob && pJob->State() == IJob::STATE_ABORTED)
+			return {};
 		if(Round)
-			RoundDistance(vDistance, Stride, Rows);
+			qm_distance_transform::Transform2D(vDistance, Stride, Rows, 1.f, 1.f, Border, [](float Value) { return std::sqrt(Value); });
 		else
 			SquareDistance(vDistance, Stride, Rows);
 
-		Mask.m_vRgba.resize(Mask.m_Width * Mask.m_Height * 4, 255);
+		const bool Shaded = Geometry.m_Shape == 2;
+		if(!Mask.m_Pixels.Allocate(WidthPx, HeightPx, Shaded ? CImageInfo::FORMAT_RA : CImageInfo::FORMAT_R))
+			return {};
+		auto *pPixel = Mask.m_Pixels.Image().m_pData;
 		const float Intensity = std::clamp(Geometry.m_Intensity, 0, 200) * 0.005f;
-		for(int y = 0; y < Mask.m_Height; ++y)
+		for(int y = 0; y < HeightPx; ++y)
 		{
-			for(int x = 0; x < Mask.m_Width; ++x)
+			if(pJob && y % 16 == 0 && pJob->State() == IJob::STATE_ABORTED)
+				return {};
+			for(int x = 0; x < WidthPx; ++x)
 			{
 				float Alpha = 0, Shade = 0;
 				for(int Sy = 0; Sy < Samples; ++Sy)
@@ -342,10 +330,9 @@ namespace qm_glint
 							Shade += A * (0.18f - Light);
 						}
 					}
-				auto *pPixel = &Mask.m_vRgba[4 * (y * Mask.m_Width + x)];
-				pPixel[3] = (unsigned char)round_to_int(255 * Alpha / (Samples * Samples));
-				if(Shade > 0 && Alpha > 0)
-					pPixel[0] = pPixel[1] = pPixel[2] = (unsigned char)round_to_int(255 * (1 - Shade / Alpha));
+				if(Shaded)
+					*pPixel++ = Shade > 0 && Alpha > 0 ? (unsigned char)round_to_int(255 * (1 - Shade / Alpha)) : 255;
+				*pPixel++ = (unsigned char)round_to_int(255 * Alpha / (Samples * Samples));
 			}
 		}
 		return Mask;

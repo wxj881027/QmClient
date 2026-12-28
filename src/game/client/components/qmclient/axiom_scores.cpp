@@ -1028,6 +1028,7 @@ void CQmAxiomScores::SetMode(EQmAxiomMode Mode)
 
 void CQmAxiomScores::AbortScoreboardRequests() noexcept
 {
+	m_apScoreboardEntries.fill(nullptr);
 	for(const auto &[Name, pRequest] : m_PointsRequests)
 	{
 		TryAbortRequest(pRequest);
@@ -1074,24 +1075,47 @@ CQmAxiomScores::TCache::iterator CQmAxiomScores::FindOrCreateCacheEntry(const ch
 	// 先取得新节点；分配失败不能先丢掉旧记录。map 插入不使其余节点失效。
 	const auto Added = m_Cache.try_emplace(pPlayerName).first;
 	if(Oldest != m_Cache.end())
+	{
+		// 多名同名玩家可能共用这一项。插入不会移动其他节点，保留其余编号的快速路径。
+		for(auto *&pBound : m_apScoreboardEntries)
+			if(pBound == &*Oldest)
+				pBound = nullptr;
 		m_Cache.erase(Oldest);
+	}
 	return Added;
 }
 
-void CQmAxiomScores::EnsureScoreboardQueried(const char *pPlayerName) noexcept
+CQmAxiomScores::TCache::value_type *CQmAxiomScores::BoundScoreboardEntry(int ClientId, const char *pPlayerName) const noexcept
+{
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+		return nullptr;
+	auto *pBound = m_apScoreboardEntries[ClientId];
+	return pBound && pBound->first == pPlayerName ? pBound : nullptr;
+}
+
+void CQmAxiomScores::EnsureScoreboardQueried(const char *pPlayerName, int ClientId) noexcept
 {
 	SPointsEntry *pPoints = nullptr;
 	auto Pending = m_PointsRequests.end();
 	const int64_t Now = CurrentTick();
 	try
 	{
-		if(!pPlayerName || pPlayerName[0] == '\0' || static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName) || m_Mode == EQmAxiomMode::NONE)
+		if(!pPlayerName || pPlayerName[0] == '\0' || m_Mode == EQmAxiomMode::NONE)
 			return;
-		const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
-		if(CacheIt == m_Cache.end())
-			return;
-		const std::string &Name = CacheIt->first;
-		SCacheEntry &Entry = CacheIt->second;
+		auto *pBound = BoundScoreboardEntry(ClientId, pPlayerName);
+		if(!pBound)
+		{
+			if(static_cast<size_t>(str_length(pPlayerName)) > AXIOM_MAX_QUERY_NAME_BYTES || !str_utf8_check(pPlayerName))
+				return;
+			const auto CacheIt = FindOrCreateCacheEntry(pPlayerName);
+			if(CacheIt == m_Cache.end())
+				return;
+			pBound = &*CacheIt;
+			if(ClientId >= 0 && ClientId < MAX_CLIENTS)
+				m_apScoreboardEntries[ClientId] = pBound;
+		}
+		const std::string &Name = pBound->first;
+		SCacheEntry &Entry = pBound->second;
 		Entry.m_LastAccessTick = Now;
 		Entry.m_LastAccessOrder = ++m_AccessOrderClock;
 		pPoints = &Entry.m_aPoints[ModeIndex(m_Mode)];
@@ -1389,10 +1413,12 @@ EQmAxiomMode CQmAxiomScores::ModeFromIndex(int Index)
 	return Index == 1 ? EQmAxiomMode::AXRACE : EQmAxiomMode::GORES;
 }
 
-SQmAxiomLookupResult CQmAxiomScores::GetLookup(const char *pPlayerName) const
+SQmAxiomLookupResult CQmAxiomScores::GetLookup(const char *pPlayerName, int ClientId) const
 {
 	if(!pPlayerName || m_Mode == EQmAxiomMode::NONE)
 		return {};
+	if(const auto *pBound = BoundScoreboardEntry(ClientId, pPlayerName))
+		return pBound->second.m_aPoints[ModeIndex(m_Mode)].m_Lookup;
 	const auto It = m_Cache.find(pPlayerName);
 	if(It == m_Cache.end())
 		return {};

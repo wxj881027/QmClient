@@ -6,6 +6,63 @@
 #include <cmath>
 #include <string>
 
+TEST(QmHudFrozenTeeState, AllHudPanelsShareOrderedMembersUntilTeamRevisionChanges)
+{
+	struct SScene
+	{
+		std::array<uint8_t, 5> m_aPlayers{1, 2, 7, 8, MAX_CLIENTS - 1};
+		uint64_t m_Revision = 1;
+		uint64_t TeamRevision() const { return m_Revision; }
+		const auto &Players() const { return m_aPlayers; }
+	} Scene;
+	struct STeams
+	{
+		mutable int m_Reads = 0;
+		int m_FirstTeam = TEAM_FLOCK;
+		int Team(int Id) const
+		{
+			++m_Reads;
+			if(Id == 1)
+				return m_FirstTeam;
+			if(Id == MAX_CLIENTS - 1)
+				return TEAM_SUPER;
+			return Id % 2 ? TEAM_FLOCK : 5;
+		}
+	} Teams;
+	CHudTeamRoster Roster;
+	const auto Team = Roster.Members(Scene, Teams, 5);
+	ASSERT_EQ(Team.size(), 2u);
+	EXPECT_EQ(Team[0], 2);
+	EXPECT_EQ(Team[1], 8);
+	EXPECT_EQ(Roster.Members(Scene, Teams, TEAM_FLOCK).size(), 2u);
+	EXPECT_TRUE(Roster.Members(Scene, Teams, 3).empty());
+	EXPECT_TRUE(Roster.Members(Scene, Teams, -1).empty());
+	const auto Super = Roster.Members(Scene, Teams, TEAM_SUPER);
+	ASSERT_EQ(Super.size(), 1u);
+	EXPECT_EQ(Super[0], MAX_CLIENTS - 1);
+	EXPECT_EQ(Teams.m_Reads, 5);
+
+	Teams.m_FirstTeam = 5;
+	++Scene.m_Revision;
+	const auto Changed = Roster.Members(Scene, Teams, 5);
+	ASSERT_EQ(Changed.size(), 3u);
+	EXPECT_EQ(Changed.front(), 1);
+	EXPECT_EQ(Roster.Members(Scene, Teams, TEAM_FLOCK).size(), 1u);
+}
+
+TEST(QmHudFrozenTeeState, SummaryUsesCurrentCountsAndMode)
+{
+	CHudFrozenSummary Summary;
+	SHudFrozenTeamInfo Info{true, 9, 2, 1};
+	EXPECT_STREQ(Summary.Get(Info, 1), "7/9");
+	EXPECT_STREQ(Summary.Get(Info, 2), "2/9");
+	Info.m_NumFrozen = 3;
+	EXPECT_STREQ(Summary.Get(Info, 2), "3/9");
+	EXPECT_STREQ(Summary.Get(Info, 0), "");
+	Info.m_Available = false;
+	EXPECT_STREQ(Summary.Get(Info, 1), "");
+}
+
 TEST(QmHudFrozenTeeState, ConfirmedDeathSuppressesStaleTimedAndDeepFreeze)
 {
 	SHudFrozenTeeState State;

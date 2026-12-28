@@ -177,13 +177,16 @@ public:
 	// 常规预测以当前事件队列为准，同时同步回快照世界。
 	[[nodiscard]] bool CopyWorldKeepingEvents(CGameWorld &From) noexcept;
 	[[nodiscard]] bool ForkFastInput(CGameWorld &Regular) noexcept;
+	bool CanReuseFastInput(const CGameWorld &Regular, int FinalTick) const;
 	// 物品插值使用连续值数组；快速练习和切换中的旁观视角还需要角色核心。
 	[[nodiscard]] bool CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters = false) noexcept;
 	bool CanResumePrediction(const CGameWorld &From, int TickSpeed) const;
 	[[nodiscard]] bool TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept;
 	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept;
-	// 反卡模拟只保留指定角色，其他类型的实体仍完整复制。
+	// 位置校正分支不发布声音或特效。反卡只保留本地角色，平滑仍需全体角色。
+	[[nodiscard]] bool CopyWorldForSmoothing(CGameWorld &From) noexcept;
 	[[nodiscard]] bool CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept;
+	[[nodiscard]] bool PredictFreezeCorrection(CGameWorld &From, int ClientId, int Delay, bool Practice);
 	// 可选的模拟世界与上一 tick 渲染帧必须一起准备成功，避免镜头和角色取自不同 tick。
 	[[nodiscard]] bool PublishPracticeFrame(CPredictionRenderFrame &Frame, CGameWorld *pPredicted) noexcept;
 	void AdoptCleanWorld(CGameWorld &Candidate) noexcept;
@@ -317,6 +320,7 @@ private:
 		LINKED,
 		LINKED_KEEP_EVENTS,
 		FAST_INPUT,
+		SMOOTHING,
 		CLEAN,
 		CLEAN_FOR_CLIENT
 	};
@@ -330,8 +334,11 @@ private:
 	void InvalidateDoorOrder() noexcept;
 	void DetachEntityCopy(CEntity *pEnt);
 	// 单个实体的替换不影响其他实体回写销毁时间，但从旧集合推得的整段结果不再可续推。
-	void InvalidateChildPrediction() const
+	void InvalidateChildPrediction()
 	{
+		// 外推中实体增删还可能写回快照的销毁时刻，此类分支仍完整重演。
+		if(m_FastInputFork)
+			m_ResumeAllowed = false;
 		if(m_pChild)
 			m_pChild->m_ResumeAllowed = false;
 	}

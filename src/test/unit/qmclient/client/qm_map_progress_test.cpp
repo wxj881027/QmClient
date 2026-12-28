@@ -1,9 +1,12 @@
 #include <game/client/components/hud_editor.h>
 #include <game/client/components/qmclient/gores_relative_progress.h>
 #include <game/client/components/qmclient/map_progress.h>
+#include <game/client/components/tclient/tclient.h>
 
 #include <gtest/gtest.h>
 #include <test/test.h>
+
+#include <optional>
 
 namespace
 {
@@ -587,6 +590,54 @@ TEST(QmMapTerrain, EffortAndLengthSaturateBeforeOverflow)
 	EXPECT_EQ(Cost.m_Effort, 5005000000LL);
 	EXPECT_EQ(Cost.m_Risk, 5000);
 	EXPECT_EQ(Cost.m_Water, 5000);
+}
+
+TEST(QmGoresRelativeProgress, DistanceViewRejectsUnreachableAndOutOfBoundsTiles)
+{
+	const int aDistances[]{0, QmMapProgress::INF, 37};
+	CTClient::SGoresDistanceView View;
+	EXPECT_FALSE(View);
+	EXPECT_EQ(View.DistanceAt(0), -1);
+	View.m_Distances = aDistances;
+	EXPECT_EQ(View.DistanceAt(-1), -1);
+	EXPECT_EQ(View.DistanceAt(0), 0);
+	EXPECT_EQ(View.DistanceAt(1), -1);
+	EXPECT_EQ(View.DistanceAt(2), 37);
+	EXPECT_EQ(View.DistanceAt(3), -1);
+}
+
+TEST(QmGoresRelativeProgress, PanelTracksRelativeOrderDeathsAndPreviewExitWithoutWaitingForSnapshot)
+{
+	using namespace QmGoresRelativeProgress;
+	CPanelSummary Panel;
+	CPanelSummary::SView View{0, 1, 50, {}, 1};
+	const std::array<int, 3> aIds{1, 3, 5};
+	std::array<int, 6> aDistance{0, 43, 0, 48, 0, 55};
+	bool Frozen = false;
+	const auto Read = [&](int Id) -> std::optional<SPlayerSample> {
+		if(aDistance[Id] < 0)
+			return std::nullopt;
+		return SPlayerSample{Id, 1, aDistance[Id], Id == 3 && Frozen};
+	};
+	const auto &First = Panel.Prepare(View, aIds, Read);
+	ASSERT_EQ(First.m_AheadCount, 2);
+	EXPECT_EQ(First.m_aAhead[0].m_ClientId, 3);
+	EXPECT_EQ(Panel.Prepare(View, aIds, Read).m_BehindCount, 1);
+	Frozen = true;
+	EXPECT_TRUE(Panel.Prepare(View, aIds, Read).m_aAhead[0].m_Frozen);
+	View.m_Filter.m_UnfrozenOnly = true;
+	EXPECT_EQ(Panel.Prepare(View, aIds, Read).m_AheadCount, 1);
+	aDistance[1] = -1;
+	EXPECT_EQ(Panel.Prepare(View, aIds, Read).m_AheadCount, 0);
+	View.m_ReferenceDistance = 60;
+	View.m_VisibleTees = 0;
+	EXPECT_EQ(Panel.Prepare(View, aIds, Read).m_AheadCount, 1);
+	View.m_VisibleTees = 1;
+	EXPECT_EQ(Panel.Prepare(View, aIds, Read).m_aAhead[0].m_ClientId, 5);
+	EXPECT_EQ(Panel.Preview(true).m_BehindCount, 3);
+	const auto &Resumed = Panel.Prepare(View, aIds, Read);
+	EXPECT_EQ(Resumed.m_BehindCount, 0);
+	EXPECT_EQ(Resumed.m_aAhead[0].m_ClientId, 5);
 }
 
 TEST(QmGoresRelativeProgress, VisibilityRespectsGoresModeAndTeamOnly)

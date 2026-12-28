@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_BACKDROP_GRAPH_H
 #define GAME_CLIENT_BACKDROP_GRAPH_H
 
+#include <engine/client/optional_backdrop.h>
 #include <engine/gfx/material_filter.h>
 
 #include <algorithm>
@@ -12,6 +13,27 @@ class CBackdropGraph
 	using TTarget = IGraphics::CRenderTargetHandle;
 	material::CFilterTarget m_Capture;
 	material::CBlurFilter m_Filter;
+
+	// 附件创建和外部画面绘制必须保留。只有随后的捕获及滤镜可以按消费者裁剪或撤销。
+	struct SRecording
+	{
+		IOptionalBackdrop *m_pActive = nullptr;
+
+		void Begin(IOptionalBackdrop *pTracker)
+		{
+			if(pTracker)
+			{
+				pTracker->BeginBackdropCommands();
+				m_pActive = pTracker;
+			}
+		}
+
+		~SRecording()
+		{
+			if(m_pActive)
+				m_pActive->EndBackdropCommands();
+		}
+	};
 
 public:
 	// 显式来源沿用预览的三种模式，只有交换链和背景层需要原生分辨率的噪点合成。
@@ -33,11 +55,11 @@ public:
 
 	template<typename TFlush>
 	bool Execute(IGraphics &Graphics, TTarget Input, ivec2 Capture, ivec2 Source, ivec2 Destination,
-		const IGraphics::SGaussianBlurParams &Params, TFlush &&Flush)
+		const IGraphics::SGaussianBlurParams &Params, IOptionalBackdrop *pTracker, TFlush &&Flush)
 	{
 		m_Filter.InvalidateOutput();
 		// 重新分配前先查别名，防止把上一轮输出当成新的外部输入后又覆盖或释放它。
-		if(Input.IsValid() && (m_Capture.Get(Graphics).Id() == Input.Id() || m_Filter.Owns(Graphics, Input)))
+		if(Input.IsValid() && (!Graphics.IsRenderTargetHandleAllocated(Input) || m_Capture.Get(Graphics).Id() == Input.Id() || m_Filter.Owns(Graphics, Input)))
 			return false;
 		const auto Snapshot = m_Capture.Ensure(Graphics, Capture);
 		if(!Snapshot.IsValid())
@@ -45,6 +67,7 @@ public:
 			m_Filter.Release(&Graphics);
 			return false;
 		}
+		SRecording Recording;
 		return m_Filter.Execute(Graphics, Source, Destination, material::CBlurFilter::ESource::REUSE, Params, [&](TTarget Target) {
 			Flush();
 			Graphics.FlushVertices();
@@ -57,7 +80,8 @@ public:
 				if(!material::DrawToTarget(Graphics, Snapshot, Graphics.GetScreen(), Projection, [&] { Graphics.DrawRenderTarget(Input, Draw); }))
 					return false;
 			}
-			else if(!Graphics.CaptureBackbufferToRenderTarget(Snapshot))
+			Recording.Begin(pTracker);
+			if(!Input.IsValid() && !Graphics.CaptureBackbufferToRenderTarget(Snapshot))
 				return false;
 			return Graphics.KarisDownsampleRenderTarget(Snapshot, Target);
 		});

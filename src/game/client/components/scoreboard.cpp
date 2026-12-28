@@ -39,7 +39,6 @@
 #include <game/localization.h>
 
 #include <algorithm>
-#include <cinttypes>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -437,32 +436,28 @@ bool CScoreboard::HasQmAxiomScoreMode()
 	return m_QmAxiomScoreModeFrame != EQmAxiomMode::NONE;
 }
 
-void CScoreboard::QmAxiomScorePoints(const char *pPlayerName, bool Visible, char *pBuffer, int BufferSize) const
+const char *CScoreboard::QmAxiomScorePoints(int ClientId, bool Visible, scoreboard_score::CDecimalText &Text) const
 {
-	pBuffer[0] = '\0';
 	if(!Visible)
-		return;
+		return "";
 
-	const SQmAxiomLookupResult Lookup = GameClient()->m_QmAxiomScores.GetLookup(pPlayerName);
+	const SQmAxiomLookupResult Lookup = GameClient()->m_QmAxiomScores.GetLookup(GameClient()->m_aClients[ClientId].m_aName, ClientId);
 	switch(Lookup.m_Status)
 	{
 	case EQmAxiomScoreStatus::READY:
-		str_format(pBuffer, BufferSize, "%lld", (long long)Lookup.m_Points);
-		break;
+		return Text.Get(Lookup.m_Points);
 	case EQmAxiomScoreStatus::FETCHING:
 	case EQmAxiomScoreStatus::NOT_REQUESTED:
-		str_copy(pBuffer, "...", BufferSize);
-		break;
+		return "...";
 	case EQmAxiomScoreStatus::HTTP_ERROR:
 	case EQmAxiomScoreStatus::API_ERROR:
 	case EQmAxiomScoreStatus::INVALID_RESPONSE:
-		str_copy(pBuffer, "?", BufferSize);
-		break;
+		return "?";
 	case EQmAxiomScoreStatus::NOT_FOUND:
 	case EQmAxiomScoreStatus::AMBIGUOUS:
-		str_copy(pBuffer, "-", BufferSize);
-		break;
+		return "-";
 	}
+	return "";
 }
 
 void CScoreboard::ConToggleScoreboardCursor(IConsole::IResult *pResult, void *pUserData)
@@ -537,6 +532,7 @@ void CScoreboard::OnShutdown()
 
 void CScoreboard::OnReset()
 {
+	m_AxiomRoster.Invalidate();
 	m_BestClient.Reset();
 	m_Active = false;
 	m_ServerRecord = -1.0f;
@@ -564,6 +560,7 @@ void CScoreboard::OnReset()
 
 void CScoreboard::OnRelease()
 {
+	m_AxiomRoster.Invalidate();
 	m_MediaControls.Cancel(*Ui());
 	m_Active = false;
 	m_Visibility = 0.0f;
@@ -664,10 +661,11 @@ void CScoreboard::RenderTitle(CUIRect TitleLabel, int Team, const char *pTitle, 
 
 void CScoreboard::RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFontSize)
 {
-	char aScore[128] = "";
+	const char *pScore = "";
+	auto &TitleText = m_aTitleScore[Team == TEAM_BLUE ? 1 : 0];
 	const auto Title = scoreboard_score::ResolveTitleScore(GameClient()->m_Snap.m_ScoreColumn, GameClient()->IsTeamPlay(), GameClient()->m_Snap.m_pGameDataObj, Team);
 	if(Title.m_Source == scoreboard_score::ETitleSource::TEAM_SCORE)
-		str_format(aScore, sizeof(aScore), "%d", Title.m_TeamScore);
+		pScore = TitleText.Get({scoreboard_score::EKind::POINTS, Title.m_TeamScore});
 	else if(Title.m_Source == scoreboard_score::ETitleSource::MAP_BEST)
 	{
 		if(GameClient()->m_MapBestTimeSeconds != FinishTime::UNSET)
@@ -691,18 +689,18 @@ void CScoreboard::RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFont
 			GameClient()->m_Snap.m_SpecInfo.m_SpectatorId != SPEC_FREEVIEW &&
 			GameClient()->m_Snap.m_apPlayerInfos[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId])
 		{
-			GameClient()->m_Snap.m_aPlayerScores[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId].Format(aScore, sizeof(aScore));
+			pScore = TitleText.Get(GameClient()->m_Snap.m_aPlayerScores[GameClient()->m_Snap.m_SpecInfo.m_SpectatorId]);
 		}
 		else if(GameClient()->m_Snap.m_pLocalInfo)
 		{
-			GameClient()->m_Snap.m_aPlayerScores[GameClient()->m_Snap.m_pLocalInfo->m_ClientId].Format(aScore, sizeof(aScore));
+			pScore = TitleText.Get(GameClient()->m_Snap.m_aPlayerScores[GameClient()->m_Snap.m_pLocalInfo->m_ClientId]);
 		}
 	}
 
-	const float ScoreTextWidth = aScore[0] != '\0' ? TextRender()->TextWidth(TitleFontSize, aScore, -1, -1.0f, 0) : 0.0f;
+	const float ScoreTextWidth = pScore[0] != '\0' ? TextRender()->TextWidth(TitleFontSize, pScore, -1, -1.0f, 0) : 0.0f;
 	if(ScoreTextWidth != 0.0f)
 	{
-		Ui()->DoLabel(&ScoreLabel, aScore, TitleFontSize, Team == TEAM_RED ? TEXTALIGN_MR : TEXTALIGN_ML);
+		Ui()->DoLabel(&ScoreLabel, pScore, TitleFontSize, Team == TEAM_RED ? TEXTALIGN_MR : TEXTALIGN_ML);
 	}
 }
 
@@ -807,6 +805,23 @@ void CScoreboard::RenderGoals(CUIRect Goals)
 	}
 }
 
+CScoreboard::SRowText &CScoreboard::PrepareRowText(int ClientId, bool Spectator)
+{
+	auto &Text = m_aRowText[ClientId];
+	Text.m_Label.Prepare(*GameClient(), ClientId, m_LabelScope);
+	if(g_Config.m_ClShowIds && !Text.m_Label.m_Hidden)
+	{
+		const int Highest = GameClient()->m_Snap.m_HighestClientId;
+		const int Width = Spectator ? 1 : (Highest >= 100 ? 3 : Highest >= 10 ? 2 : 1);
+		if(Text.m_IdWidth != Width)
+		{
+			GameClient()->FormatClientId(ClientId, Text.m_aId, Spectator ? EClientIdFormat::NO_INDENT : EClientIdFormat::INDENT_AUTO);
+			Text.m_IdWidth = Width;
+		}
+	}
+	return Text;
+}
+
 CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 {
 	const float ContentAlpha = m_AnimContentAlpha;
@@ -815,7 +830,6 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	TextRender()->TextColor(BaseTextColor);
 	TextRender()->TextOutlineColor(BaseOutlineColor);
 
-	const bool IsTeamPlay = GameClient()->IsTeamPlay();
 	const float AvailableHeight = QmScoreboardFooterRemainingHeight(Area, CursorY);
 	if(AvailableHeight <= 0.0f)
 		return {};
@@ -828,30 +842,20 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 	Cursor.m_LineWidth = std::max(0.0f, Area.w - 2.0f * SCOREBOARD_FOOTER_PAD_X);
 	Cursor.m_MaxLines = std::max(1, round_truncate(AvailableHeight / Cursor.m_FontSize));
 
-	int RemainingSpectators = 0;
-	for(const CNetObj_PlayerInfo *pInfo : GameClient()->m_Snap.m_apInfoByName)
-	{
-		if(!pInfo || QmScoreboardEffectivePlayerTeam(pInfo->m_Team, GameClient()->m_aClients[pInfo->m_ClientId].m_Spec, IsTeamPlay) != TEAM_SPECTATORS)
-			continue;
-		++RemainingSpectators;
-	}
-
+	// 两次排版可能在不同的名字处截断。第二次按需补全，避免已测量的玩家再次走隐私判断。
+	int Prepared = 0;
 	auto RenderList = [&](CTextCursor &ListCursor) {
 		TextRender()->TextEx(&ListCursor, Localize("Spectators"));
 
-		if(RemainingSpectators > 0)
+		if(m_SpectatorCount > 0)
 		{
 			TextRender()->TextEx(&ListCursor, ": ");
 		}
 
-		int Remaining = RemainingSpectators;
-		bool CommaNeeded = false;
-		for(const CNetObj_PlayerInfo *pInfo : GameClient()->m_Snap.m_apInfoByName)
+		for(int i = 0; i < m_SpectatorCount; ++i)
 		{
-			if(!pInfo || QmScoreboardEffectivePlayerTeam(pInfo->m_Team, GameClient()->m_aClients[pInfo->m_ClientId].m_Spec, IsTeamPlay) != TEAM_SPECTATORS)
-				continue;
-
-			if(CommaNeeded)
+			const int Remaining = m_SpectatorCount - i;
+			if(i > 0)
 			{
 				TextRender()->TextEx(&ListCursor, ", ");
 			}
@@ -866,22 +870,18 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 				break;
 			}
 
-			const int ClientId = pInfo->m_ClientId;
-			const bool HideIdentity = GameClient()->ShouldHideStreamerIdentity(ClientId);
-			char aNameBuf[MAX_NAME_LENGTH];
-			char aClanBuf[MAX_CLAN_LENGTH];
-			GameClient()->FormatStreamerName(ClientId, aNameBuf, sizeof(aNameBuf));
-			GameClient()->FormatStreamerClan(ClientId, aClanBuf, sizeof(aClanBuf));
-
-			if(g_Config.m_ClShowIds && !HideIdentity)
+			const int ClientId = m_aSpectators[i];
+			if(i >= Prepared)
 			{
-				char aClientId[16];
-				GameClient()->FormatClientId(pInfo->m_ClientId, aClientId, EClientIdFormat::NO_INDENT);
-				TextRender()->TextEx(&ListCursor, aClientId);
+				PrepareRowText(ClientId, true);
+				++Prepared;
 			}
+			const auto &RowText = m_aRowText[ClientId];
+			if(g_Config.m_ClShowIds && !RowText.m_Label.m_Hidden)
+				TextRender()->TextEx(&ListCursor, RowText.m_aId);
 
 			{
-				const char *pClanName = aClanBuf;
+				const char *pClanName = RowText.m_Label.m_aClan;
 				if(pClanName[0] != '\0')
 				{
 					if(GameClient()->m_aLocalIds[g_Config.m_ClDummy] >= 0 && str_comp(pClanName, GameClient()->m_aClients[GameClient()->m_aLocalIds[g_Config.m_ClDummy]].m_aClan) == 0)
@@ -905,11 +905,8 @@ CUIRect CScoreboard::RenderSpectators(CUIRect Area, float &CursorY, float Gap)
 				TextRender()->TextColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClAuthedPlayerColor)).WithMultipliedAlpha(ContentAlpha));
 			}
 
-			TextRender()->TextEx(&ListCursor, aNameBuf);
+			TextRender()->TextEx(&ListCursor, RowText.m_Label.m_aName);
 			TextRender()->TextColor(BaseTextColor);
-
-			CommaNeeded = true;
-			--Remaining;
 		}
 	};
 
@@ -947,17 +944,7 @@ void CScoreboard::RenderFooter(CUIRect Footer)
 {
 	const float ContentAlpha = m_AnimContentAlpha;
 
-	bool HasSpectators = false;
-	for(const CNetObj_PlayerInfo *pInfo : GameClient()->m_Snap.m_apInfoByName)
-	{
-		if(!pInfo)
-			continue;
-		if(QmScoreboardEffectivePlayerTeam(pInfo->m_Team, GameClient()->m_aClients[pInfo->m_ClientId].m_Spec, GameClient()->IsTeamPlay()) == TEAM_SPECTATORS)
-		{
-			HasSpectators = true;
-			break;
-		}
-	}
+	const bool HasSpectators = m_SpectatorCount > 0;
 
 	char aMediaBuf[256] = "";
 	CSystemMediaControls::SState MediaState;
@@ -1376,6 +1363,13 @@ void CScoreboard::BuildPlayerRowPlans(bool TeamPlay)
 	std::array<int, MAX_CLIENTS> aDeadColumns;
 	int DeadCount = 0;
 	const auto &Snap = GameClient()->m_Snap;
+	// 旁观者沿用姓名顺序，和玩家分栏共享快照与队伍模式的失效边界。
+	m_SpectatorCount = 0;
+	for(const auto *pInfo : Snap.m_apInfoByName)
+	{
+		if(pInfo && QmScoreboardEffectivePlayerTeam(pInfo->m_Team, GameClient()->m_aClients[pInfo->m_ClientId].m_Spec, TeamPlay) == TEAM_SPECTATORS)
+			m_aSpectators[m_SpectatorCount++] = pInfo->m_ClientId;
+	}
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
 		const auto *pInfo = Snap.m_apInfoByDDTeamScore[i];
@@ -1830,25 +1824,15 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		}
 		else if(Score.m_Kind != scoreboard_score::EKind::NONE)
 		{
-			Score.Format(aBuf, sizeof(aBuf));
-			const float Width = TextRender()->TextWidth(FontSize, aBuf);
+			const char *pScore = m_aRowText[ClientId].m_Score.Get(Score);
+			const float Width = TextRender()->TextWidth(FontSize, pScore);
 			const float Scale = Score.m_Kind == scoreboard_score::EKind::POINTS && Width > ScoreLength ? ScoreLength / Width : 1.0f;
-			TextRender()->Text(ScoreOffset + ScoreLength - Width * Scale, TextY, FontSize * Scale, aBuf);
+			TextRender()->Text(ScoreOffset + ScoreLength - Width * Scale, TextY, FontSize * Scale, pScore);
 		}
-		const bool HideIdentity = GameClient()->ShouldHideStreamerIdentity(ClientId);
-		char aNameBuf[MAX_NAME_LENGTH];
-		char aClanBuf[MAX_CLAN_LENGTH];
-		GameClient()->FormatStreamerName(ClientId, aNameBuf, sizeof(aNameBuf));
-		GameClient()->FormatStreamerClan(ClientId, aClanBuf, sizeof(aClanBuf));
+		auto &RowText = PrepareRowText(ClientId, false);
+		const bool HideIdentity = RowText.m_Label.m_Hidden;
 		const bool IsFriend = ClientData.m_Friend;
-		bool IsSameClan = false;
-		if(aClanBuf[0] != '\0')
-		{
-			if(LocalClientId >= 0 && str_comp(aClanBuf, pLocalClan) == 0)
-			{
-				IsSameClan = true;
-			}
-		}
+		const bool IsSameClan = RowText.m_Label.m_aClan[0] != '\0' && LocalClientId >= 0 && str_comp(RowText.m_Label.m_aClan, pLocalClan) == 0;
 		const bool HasWar = !HideIdentity && g_Config.m_QmWarList && g_Config.m_QmWarListScoreboard && GameClient()->m_WarList.GetAnyWar(ClientId);
 
 		if(ShowClientBrand && !HideIdentity)
@@ -1867,18 +1851,16 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		}
 		if(ShowStatistics)
 		{
-			char aPointsValue[32];
+			const char *pPointsValue = "";
 			if(State.m_StatsColumn == EQmScoreboardStatsColumn::PLAYTIME)
 			{
-				if(HideIdentity)
-					aPointsValue[0] = '\0';
-				else
+				if(!HideIdentity)
 				{
 					const SPlayerPlaytimeResult Playtime = GameClient()->m_PlayerPoints.GetPlaytime(ClientData.m_aName);
 					if(Playtime.m_Status == EPointsStatus::READY)
-						str_format(aPointsValue, sizeof(aPointsValue), "%" PRId64, Playtime.m_Hours);
+						pPointsValue = RowText.m_Statistics.Get(Playtime.m_Hours);
 					else
-						str_copy(aPointsValue, Playtime.m_Status == EPointsStatus::FAILED ? "?" : "...");
+						pPointsValue = Playtime.m_Status == EPointsStatus::FAILED ? "?" : "...";
 					if(m_MouseUnlocked && m_RenderInteractions)
 					{
 						const CUIRect StatsRect{StatsOffset, Row.y, StatsLength, Row.h};
@@ -1891,30 +1873,23 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			else if(State.m_StatsColumn == EQmScoreboardStatsColumn::AXIOM)
 			{
 				// 隐藏主播身份的玩家不暴露 Axiom 分数。
-				const bool PointsVisible = !HideIdentity;
-				QmAxiomScorePoints(ClientData.m_aName, PointsVisible, aPointsValue, sizeof(aPointsValue));
+				pPointsValue = QmAxiomScorePoints(ClientId, !HideIdentity, RowText.m_Statistics);
 			}
 			else
 			{
-				SPlayerPointsResult PointsResult = GameClient()->m_PlayerPoints.GetPoints(ClientData.m_aName);
+				const SPlayerPointsResult PointsResult = GameClient()->m_PlayerPoints.GetPoints(ClientData.m_aName);
 				if(PointsResult.m_Status == EPointsStatus::READY)
-				{
-					str_format(aPointsValue, sizeof(aPointsValue), "%d", PointsResult.m_Points);
-				}
+					pPointsValue = RowText.m_Statistics.Get(PointsResult.m_Points);
 				else if(PointsResult.m_Status == EPointsStatus::FETCHING || PointsResult.m_Status == EPointsStatus::NOT_REQUESTED)
-				{
-					str_copy(aPointsValue, "...");
-				}
+					pPointsValue = "...";
 				else // FAILED
-				{
-					str_copy(aPointsValue, "?");
-				}
+					pPointsValue = "?";
 			}
-			if(aPointsValue[0] != '\0')
+			if(pPointsValue[0] != '\0')
 			{
-				const float ValueWidth = TextRender()->TextWidth(FontSize, aPointsValue);
+				const float ValueWidth = TextRender()->TextWidth(FontSize, pPointsValue);
 				const float ValueFontSize = ValueWidth > StatsLength ? FontSize * StatsLength / ValueWidth : FontSize;
-				TextRender()->Text(StatsOffset + StatsLength - std::min(ValueWidth, StatsLength), Row.y + (Row.h - ValueFontSize) / 2.0f, ValueFontSize, aPointsValue);
+				TextRender()->Text(StatsOffset + StatsLength - std::min(ValueWidth, StatsLength), Row.y + (Row.h - ValueFontSize) / 2.0f, ValueFontSize, pPointsValue);
 			}
 		}
 
@@ -1995,11 +1970,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			}
 			TextRender()->TextColor(NameColor);
 			if(g_Config.m_ClShowIds && !HideIdentity)
-			{
-				char aClientId[16];
-				GameClient()->FormatClientId(ClientId, aClientId, EClientIdFormat::INDENT_AUTO);
-				TextRender()->TextEx(&Cursor, aClientId);
-			}
+				TextRender()->TextEx(&Cursor, RowText.m_aId);
 
 			if(ClientId >= 0 && (GameClient()->m_aClients[ClientId].m_Foe || GameClient()->m_aClients[ClientId].m_ChatIgnore))
 			{
@@ -2030,7 +2001,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 			if(HasWar)
 				TextRender()->TextColor(GameClient()->m_WarList.GetNameplateColor(ClientId).WithMultipliedAlpha(ItemAlpha));
 
-			TextRender()->TextEx(&Cursor, aNameBuf);
+			TextRender()->TextEx(&Cursor, RowText.m_Label.m_aName);
 
 			// ready / watching
 			if(Client()->IsSixup() && Client()->m_TranslationContext.m_aClients[pInfo->m_ClientId].m_PlayerFlags7 & protocol7::PLAYERFLAG_READY)
@@ -2043,7 +2014,7 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		// clan
 		if(ClanLength > 0.0f)
 		{
-			const char *pClanName = aClanBuf;
+			const char *pClanName = RowText.m_Label.m_aClan;
 			if(IsSameClan)
 			{
 				TextRender()->TextColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClSameClanColor)).WithMultipliedAlpha(ItemAlpha));
@@ -2083,8 +2054,8 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 		{
 			TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ItemAlpha));
 		}
-		str_format(aBuf, sizeof(aBuf), "%d", std::clamp(pInfo->m_Latency, 0, 999));
-		TextRender()->Text(PingOffset + PingLength - TextRender()->TextWidth(FontSize, aBuf), TextY, FontSize, aBuf);
+		const char *pPing = RowText.m_Ping.Get(std::clamp(pInfo->m_Latency, 0, 999));
+		TextRender()->Text(PingOffset + PingLength - TextRender()->TextWidth(FontSize, pPing), TextY, FontSize, pPing);
 		TextRender()->TextColor(TextRender()->DefaultTextColor().WithMultipliedAlpha(ItemAlpha));
 	}
 	if(Scroll)
@@ -2204,22 +2175,18 @@ void CScoreboard::OnRender()
 		GameClient()->m_QmAxiomScores.SetMode(m_QmAxiomScoreModeFrame);
 		// 记分板打开时给足预算铺满一屏，否则只做少量预热；
 		// 真正发请求的速度由查分组件按 API 限额控制。
-		int Budget = IsActive() ? MAX_CLIENTS : AXIOM_SCOREBOARD_PREFETCH_BUDGET;
-		for(const int i : GameClient()->Scene().Players())
-		{
-			if(Budget <= 0)
-				break;
-			if(!GameClient()->m_aClients[i].m_Active)
-				continue;
-			if(GameClient()->ShouldHideStreamerIdentity(i))
-				continue;
-			Budget--;
-			GameClient()->m_QmAxiomScores.EnsureScoreboardQueried(GameClient()->m_aClients[i].m_aName);
-		}
+		const int Budget = IsActive() ? MAX_CLIENTS : AXIOM_SCOREBOARD_PREFETCH_BUDGET;
+		const auto Visible = [&](int Id) {
+			return GameClient()->m_aClients[Id].m_Active && !GameClient()->ShouldHideStreamerIdentity(Id);
+		};
+		const auto &Scene = GameClient()->Scene();
+		for(const int Id : m_AxiomRoster.Select(GameClient()->PlayerVisibilityRevision(), Scene.HasRelations(), Scene.Players(), Budget, Visible))
+			GameClient()->m_QmAxiomScores.EnsureScoreboardQueried(GameClient()->m_aClients[Id].m_aName, Id);
 	}
 	else
 	{
 		GameClient()->m_QmAxiomScores.SetMode(EQmAxiomMode::NONE);
+		m_AxiomRoster.Invalidate();
 	}
 	const bool NeedDdnetPoints = !HasQmAxiomScoreMode() && (g_Config.m_QmScoreboardPoints || (GameClient()->m_Snap.m_ScoreMode.AllowsRankSort() && g_Config.m_QmScoreboardSortMode));
 	if((g_Config.m_QmScoreboardPlaytime || NeedDdnetPoints) &&
@@ -2390,6 +2357,7 @@ void CScoreboard::OnRender()
 
 	const CNetObj_GameInfo *pGameInfoObj = GameClient()->m_Snap.m_pGameInfoObj;
 	const bool Teams = GameClient()->IsTeamPlay();
+	m_LabelScope = scoreboard_score::SLabelScope::Current(*GameClient(), g_Config.m_QmStreamerFilterWords != 0);
 	BuildPlayerRowPlans(Teams);
 	const auto &RedPlayerRows = m_aRowPlans[TEAM_RED];
 	const auto &BluePlayerRows = m_aRowPlans[TEAM_BLUE];

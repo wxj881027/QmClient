@@ -594,11 +594,7 @@ void CUi::BeginBackgroundFrame(bool AllowUnusedBackdrop)
 	// 没有离屏层（FSAA 关闭/后端不支持）才必须在此刻、文字之前捕获交换链。
 	if(m_BackgroundLayer.Get(*Graphics()).IsValid())
 		return;
-	if(AllowUnusedBackdrop && m_pOptionalBackdrop)
-		m_pOptionalBackdrop->BeginBackdropCommands();
-	PrepareGaussianBlur();
-	if(AllowUnusedBackdrop && m_pOptionalBackdrop)
-		m_pOptionalBackdrop->EndBackdropCommands();
+	PrepareGaussianBlur(false, AllowUnusedBackdrop);
 }
 
 bool CUi::BackgroundFrameBegun() const
@@ -637,7 +633,7 @@ void CUi::DestroyGaussianBlurTargets()
 		m_Backdrop.Release(*m_pGraphics);
 }
 
-bool CUi::ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource)
+bool CUi::ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource, bool TrackRegions)
 {
 	const uint64_t Frame = Client()->PerfFrame();
 	const int Width = Graphics()->ScreenWidth();
@@ -649,7 +645,7 @@ bool CUi::ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSou
 
 	m_GaussianBlurPrepared = false;
 	m_GaussianBlurSourceTarget.Invalidate();
-	if(!m_Backdrop.Execute(*Graphics(), Input, Capture, Source, Destination, Params, [this] { FlushQuadBatch(); }))
+	if(!m_Backdrop.Execute(*Graphics(), Input, Capture, Source, Destination, Params, TrackRegions ? m_pOptionalBackdrop : nullptr, [this] { FlushQuadBatch(); }))
 	{
 		m_GaussianBlurFailedFrame = Frame;
 		return false;
@@ -668,12 +664,12 @@ bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTar
 		return false;
 	if(m_pGraphics == nullptr || !Graphics()->IsRenderTargetGaussianBlurSupported())
 		return false;
-	if(m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget.Id() == SourceTarget.Id() && GaussianBlurTargetReady())
+	if(m_GaussianBlurPreparedFrame == PerfFrame && m_GaussianBlurSourceTarget == SourceTarget && Graphics()->IsRenderTargetHandleAllocated(SourceTarget) && GaussianBlurTargetReady())
 		return true;
 	if(m_GaussianBlurFailedFrame == PerfFrame)
 		return false;
 
-	return ExecuteBackdrop(SourceTarget, true);
+	return ExecuteBackdrop(SourceTarget, true, true);
 }
 
 bool CUi::PrepareGaussianBlur()
@@ -698,7 +694,7 @@ bool CUi::RefreshGaussianBlurFromCurrentBackbuffer()
 	return PrepareGaussianBlur(true);
 }
 
-bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
+bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer, bool AllowUnusedBackdrop)
 {
 	const uint64_t PerfFrame = Client()->PerfFrame();
 	// 有显式离屏来源时，后续面板继续复用，避免背景层覆盖已经生成的模糊。
@@ -735,7 +731,8 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 
 	if(!RefreshFromBackbuffer && m_GaussianBlurPreparedFrame == PerfFrame && GaussianBlurTargetReady())
 		return true;
-	return ExecuteBackdrop(RefreshFromBackbuffer ? IGraphics::CRenderTargetHandle{} : Layer, false);
+	const auto Input = RefreshFromBackbuffer ? IGraphics::CRenderTargetHandle{} : Layer;
+	return ExecuteBackdrop(Input, false, AllowUnusedBackdrop || Input.IsValid() || RefreshFromBackbuffer);
 }
 
 IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
@@ -905,9 +902,11 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 		1.0f - (MaskRect.y + MaskRect.h - ScreenY0) / MappedHeight);
 	if(m_pOptionalBackdrop)
 	{
-		// 聊天气泡滑入时可能有一部分在屏外，只有屏内的纹理坐标会被采样。
-		m_pOptionalBackdrop->UseBackdropRegion({std::max(DrawParams.m_U0, 0.0f), std::max(DrawParams.m_V1, 0.0f),
-			std::min(DrawParams.m_U1, 1.0f), std::min(DrawParams.m_V0, 1.0f)});
+		// 只计算面板与实际像素裁剪区的交集。向外取整的边界也覆盖圆角掩码对齐后的最后一列。
+		const float Width = static_cast<float>(Graphics()->ScreenWidth());
+		const float Height = static_cast<float>(Graphics()->ScreenHeight());
+		m_pOptionalBackdrop->UseBackdropRegion({std::max(DrawParams.m_U0, ClipX0 / Width), std::max(DrawParams.m_V1, 1.f - ClipY1 / Height),
+			std::min(DrawParams.m_U1, ClipX1 / Width), std::min(DrawParams.m_V0, 1.f - ClipY0 / Height)});
 	}
 	// 模糊目标在四分之一分辨率下完成全部 Dual Kawase 中间 pass（中间 pass 不做抖动，否则升采样后
 	// 会出现 2x2 斑点）；只有这里把模糊结果全分辨率合成到 8-bit 帧缓冲时才加静态 IGN 抖动。

@@ -6,6 +6,7 @@
 #include <game/layers.h>
 #include <game/map/map_render_items.h>
 
+#include <algorithm>
 #include <span>
 #include <vector>
 
@@ -15,11 +16,11 @@ struct SMapSoundSource
 	bool m_HighDetail = false;
 	ISound::CVoiceHandle m_Voice;
 	const CMapItemGroup *m_pGroup = nullptr;
-	CSoundSource m_Source{};
+	const CSoundSource *m_pSource = nullptr;
 };
 
 // 调用前须终结旧来源的播放，复用队列容量并在完整准备后发布。
-// 声源值可独立于原数据块使用，组元数据的借用在整张地图卸载时失效。
+// CLayers::Init 已固定声音层数据。声源与组元数据均只读借用至整张地图卸载，播放句柄仍逐项独立。
 template<typename TAllocator>
 bool PrepareMapSoundSourceQueue(const CLayers &Layers, std::span<const int> aSounds,
 	std::vector<SMapSoundSource, TAllocator> &vOutput) noexcept
@@ -32,6 +33,11 @@ bool PrepareMapSoundSourceQueue(const CLayers &Layers, std::span<const int> aSou
 		IMap *pMap = Layers.Map();
 		if(!pMap)
 			return false;
+		if(std::none_of(aSounds.begin(), aSounds.end(), [](int Id) { return Id >= 0; }))
+		{
+			vOutput.swap(vCandidate);
+			return true;
+		}
 		int LayersStart, LayersNum;
 		pMap->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersNum);
 		for(int GroupIndex = 0; GroupIndex < Layers.NumGroups(); ++GroupIndex)
@@ -51,10 +57,19 @@ bool PrepareMapSoundSourceQueue(const CLayers &Layers, std::span<const int> aSou
 					continue;
 				const auto Sources = MapRenderItems::ReadDataItems<CSoundSource>(*pMap, SoundLayer->m_Data,
 					SoundLayer->m_NumSources, MapRenderItems::EDataCountPolicy::ALLOW_PARTIAL);
+				if(Sources.size() > vCandidate.max_size() - vCandidate.size())
+					return false;
+				const size_t Required = vCandidate.size() + Sources.size();
+				if(Required > vCandidate.capacity())
+				{
+					const size_t Existing = vCandidate.capacity();
+					const size_t Growth = std::min(Existing, vCandidate.max_size() - Existing);
+					vCandidate.reserve(std::max(Required, Existing + Growth));
+				}
 				for(const auto &Source : Sources)
 				{
 					vCandidate.push_back({SoundLayer->m_Sound, (pLayer->m_Flags & LAYERFLAG_DETAIL) != 0,
-						{}, pGroup, Source});
+						{}, pGroup, &Source});
 				}
 			}
 		}

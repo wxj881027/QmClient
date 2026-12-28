@@ -14,6 +14,7 @@
 #include "qm_crash_monitor.h"
 #include "qm_crash_report_file.h"
 #include "qm_crash_report_marker.h"
+#include "qm_demo_snapshot.h"
 #include "qm_festive_message_box.h"
 #include "qm_forced_exit_watchdog.h"
 #include "qm_graphics_diagnostics.h"
@@ -170,6 +171,7 @@ class CMapLoadJob final : public IJob
 	std::string m_DownloadTemp;
 	std::optional<SHA256_DIGEST> m_WantedSha256;
 	unsigned m_WantedCrc;
+	bool m_PrefetchSoundSources;
 	std::unique_ptr<CMap> m_pLoadedMap;
 	CLayers m_LoadedLayers;
 	std::shared_ptr<CCollision> m_pPreparedCollision;
@@ -212,7 +214,7 @@ protected:
 				m_LoadedLayers.Init(pCandidate.get(), false, true, true);
 				m_pPreparedCollision = std::make_shared<CCollision>();
 				m_pPreparedCollision->Init(&m_LoadedLayers);
-				MapRenderItems::PrefetchDesignResources(*pCandidate, [this] { return State() == STATE_ABORTED; });
+				MapRenderItems::PrefetchDesignResources(*pCandidate, [this] { return State() == STATE_ABORTED; }, m_PrefetchSoundSources);
 				if(State() == STATE_ABORTED)
 					return false;
 				m_LoadedPath = Path;
@@ -244,13 +246,15 @@ protected:
 	}
 
 public:
-	CMapLoadJob(IStorage *pStorage, std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc, const char *pSearchMap, const char *pDownloadTemp) :
+	CMapLoadJob(IStorage *pStorage, std::vector<std::string> vPaths, const std::optional<SHA256_DIGEST> &WantedSha256, unsigned WantedCrc,
+		const char *pSearchMap, const char *pDownloadTemp, bool PrefetchSoundSources) :
 		m_pStorage(pStorage),
 		m_vPaths(std::move(vPaths)),
 		m_SearchMap(pSearchMap ? pSearchMap : ""),
 		m_DownloadTemp(pDownloadTemp ? pDownloadTemp : ""),
 		m_WantedSha256(WantedSha256),
-		m_WantedCrc(WantedCrc)
+		m_WantedCrc(WantedCrc),
+		m_PrefetchSoundSources(PrefetchSoundSources)
 	{
 		Abortable(true);
 	}
@@ -2633,7 +2637,8 @@ void CClient::StartMapLoad(std::vector<std::string> vPaths, const std::optional<
 {
 	try
 	{
-		m_pMapLoadJob = std::make_shared<CMapLoadJob>(Storage(), std::move(vPaths), WantedSha256, WantedCrc, pSearchMap, pDownloadTemp);
+		m_pMapLoadJob = std::make_shared<CMapLoadJob>(Storage(), std::move(vPaths), WantedSha256, WantedCrc, pSearchMap, pDownloadTemp,
+			Sound() && Sound()->IsSoundEnabled());
 	}
 	catch(const std::bad_alloc &)
 	{
@@ -3692,22 +3697,22 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 							m_SnapCrcErrors--;
 					}
 
+					CDemoSnapshotWriter DemoSnapshot(*TmpBuffer3.AsSnapshot());
 					int64_t SnapshotTime;
 					{
 						// 先验证并保存完整快照，失败时保留此前的快照和翻译状态。
 						int AltSnapSize = -1;
 						CSnapshotBuffer AltSnapBuffer;
-						CSnapshotBuffer TmpTransSnapBuffer;
+						CDemoSnapshotWriter *pDemo = Dummy ? nullptr : &DemoSnapshot;
 						std::optional<IGameClient::SSixupSnapshotTranslation> Translation;
 
 						if(IsSixup())
 						{
-							mem_copy(TmpTransSnapBuffer.m_aData, TmpBuffer3.m_aData, SnapSize);
-							AltSnapSize = GameClient()->TranslateSnap(&AltSnapBuffer, TmpTransSnapBuffer.AsSnapshot(), Conn, Dummy, &Translation.emplace());
+							AltSnapSize = GameClient()->TranslateSnap(&AltSnapBuffer, TmpBuffer3.AsSnapshot(), Conn, &Translation.emplace(), pDemo);
 						}
 						else
 						{
-							AltSnapSize = UnpackAndValidateSnapshot(TmpBuffer3.AsSnapshot(), &AltSnapBuffer);
+							AltSnapSize = UnpackAndValidateSnapshot(TmpBuffer3.AsSnapshot(), &AltSnapBuffer, pDemo);
 						}
 
 						if(AltSnapSize < 0)
@@ -3748,34 +3753,9 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 
 					if(!Dummy)
 					{
-						{
-							const CDemoSnapshotWriteGuard Guard(*TmpBuffer3.AsSnapshot());
-							GameClient()->ProcessDemoSnapshot(TmpBuffer3.AsSnapshot());
-						}
-
-						CSnapshotBuffer SnapSeven;
-						int DemoSnapSize = SnapSize;
-						if(IsSixup())
-						{
-							DemoSnapSize = GameClient()->OnDemoRecSnap7(TmpBuffer3.AsSnapshot(), &SnapSeven, Conn);
-							if(DemoSnapSize < 0)
-							{
-								dbg_msg("sixup", "demo snapshot failed. error=%d", DemoSnapSize);
-							}
-						}
-
-						if(DemoSnapSize >= 0)
-						{
-							// add snapshot to demo
-							for(auto &DemoRecorder : DemoRecorders())
-							{
-								if(DemoRecorder.IsRecording())
-								{
-									// write snapshot
-									DemoRecorder.RecordSnapshot(GameTick, IsSixup() ? SnapSeven.AsSnapshot() : TmpBuffer3.AsSnapshot(), DemoSnapSize);
-								}
-							}
-						}
+						const int DemoSize = DemoSnapshot.Record(*GameClient(), DemoRecorders(), GameTick, SnapSize, Conn, IsSixup());
+						if(DemoSize < 0)
+							dbg_msg("sixup", "demo snapshot failed. error=%d", DemoSize);
 					}
 
 					// apply snapshot, cycle pointers
@@ -3936,21 +3916,17 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 	}
 }
 
-int CClient::UnpackAndValidateSnapshot(CSnapshot *pFrom, CSnapshotBuffer *pTo)
+int CClient::UnpackAndValidateSnapshot(const CSnapshot *pFrom, CSnapshotBuffer *pTo, CDemoSnapshotWriter *pDemo)
 {
 	CUnpacker Unpacker;
 	CSnapshotBuilder Builder;
 	Builder.Init();
 	CNetObjHandler *pNetObjHandler = GameClient()->GetNetObjHandler();
+	CQmSnapshotReader Reader(*pFrom, pDemo);
 
-	int Num = pFrom->NumItems();
-	for(int Index = 0; Index < Num; Index++)
+	while(Reader.HasNext())
 	{
-		const CSnapshotItem *pFromItem = pFrom->GetItem(Index);
-		const int FromItemSize = pFrom->GetItemSize(Index);
-		const int ItemType = pFrom->GetItemType(Index);
-		const void *pData = pFromItem->Data();
-		Unpacker.Reset(pData, FromItemSize);
+		const auto [pFromItem, ItemType, FromItemSize] = Reader.Next();
 
 		if(ItemType <= 0)
 		{
@@ -3961,6 +3937,7 @@ int CClient::UnpackAndValidateSnapshot(CSnapshot *pFrom, CSnapshotBuffer *pTo)
 			continue;
 		}
 
+		Unpacker.Reset(pFromItem->Data(), FromItemSize);
 		const void *pSecuredData = pNetObjHandler->SecureUnpackObj(ItemType, &Unpacker);
 		if(!pSecuredData)
 		{
@@ -4442,7 +4419,7 @@ void CClient::OnDemoPlayerSnapshot(void *pData, int Size)
 
 	if(IsSixup())
 	{
-		AltSnapSize = GameClient()->TranslateSnap(&AltSnapBuffer, (CSnapshot *)pData, CONN_MAIN, false);
+		AltSnapSize = GameClient()->TranslateSnap(&AltSnapBuffer, (CSnapshot *)pData, CONN_MAIN);
 		if(AltSnapSize < 0)
 		{
 			dbg_msg("sixup", "failed to translate snapshot. error=%d", AltSnapSize);
@@ -4451,7 +4428,7 @@ void CClient::OnDemoPlayerSnapshot(void *pData, int Size)
 	}
 	else
 	{
-		AltSnapSize = UnpackAndValidateSnapshot((CSnapshot *)pData, &AltSnapBuffer);
+		AltSnapSize = UnpackAndValidateSnapshot(static_cast<const CSnapshot *>(pData), &AltSnapBuffer);
 		if(AltSnapSize < 0)
 		{
 			dbg_msg("client", "unpack snapshot and validate failed. error=%d", AltSnapSize);
@@ -4488,7 +4465,7 @@ bool CClient::ApplySyntheticSnapshot(const void *pData, int Size, int Tick)
 
 	// alt 快照按原样展开：合成快照本身就是完整快照，没有 delta 需要叠加。
 	CSnapshotBuffer AltSnapBuffer;
-	const int AltSnapSize = UnpackAndValidateSnapshot((CSnapshot *)pData, &AltSnapBuffer);
+	const int AltSnapSize = UnpackAndValidateSnapshot(static_cast<const CSnapshot *>(pData), &AltSnapBuffer);
 	if(AltSnapSize <= 0 || (size_t)AltSnapSize > sizeof(AltSnapBuffer))
 		return false;
 

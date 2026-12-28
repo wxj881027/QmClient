@@ -5,12 +5,16 @@
 #include <base/str.h>
 
 #include <engine/console.h>
+#include <engine/shared/protocol.h>
 #include <engine/storage.h>
 
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/scoreboard_score_format.h>
 
+#include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
 #include <span>
@@ -140,12 +144,119 @@ public:
 	}
 };
 
+class CStatboardOrder
+{
+	uint64_t m_Revision = 0;
+	bool m_TeamPlay = false;
+	bool m_Valid = false;
+	std::array<int, MAX_CLIENTS> m_aIndices{};
+	int m_Count = 0;
+
+public:
+	void Invalidate() { m_Valid = false; }
+
+	// 只存分数表下标，CSV 仍能读到原始分数，且不受屏幕行数上限影响。
+	template<typename TActiveTeam>
+	bool Prepare(uint64_t Revision, bool TeamPlay, const CNetObj_PlayerInfo *const (&apByScore)[MAX_CLIENTS], TActiveTeam ActiveTeam)
+	{
+		if(m_Valid && m_Revision == Revision && m_TeamPlay == TeamPlay)
+			return false;
+		m_Valid = true;
+		m_Revision = Revision;
+		m_TeamPlay = TeamPlay;
+		m_Count = 0;
+		std::array<int, MAX_CLIENTS> aBlue;
+		int BlueCount = 0;
+		for(int i = 0; i < MAX_CLIENTS; ++i)
+		{
+			if(!apByScore[i])
+				continue;
+			const int Team = ActiveTeam(apByScore[i]->m_ClientId);
+			if(Team == TEAM_RED)
+				m_aIndices[m_Count++] = i;
+			else if(TeamPlay && Team == TEAM_BLUE)
+				aBlue[BlueCount++] = i;
+		}
+		std::copy_n(aBlue.begin(), BlueCount, m_aIndices.begin() + m_Count);
+		m_Count += BlueCount;
+		return true;
+	}
+
+	std::span<const int> Indices() const { return {m_aIndices.data(), static_cast<size_t>(m_Count)}; }
+};
+
+class CStatboardRowText
+{
+	int m_Frags = 0;
+	int m_Deaths = 0;
+	float m_Fpm = 0;
+	struct SWeapon
+	{
+		int m_Frags = 0;
+		int m_Deaths = 0;
+		char m_aText[24]{};
+	};
+	std::array<SWeapon, NUM_WEAPONS> m_aWeapons{};
+
+public:
+	scoreboard_score::CPlayerLabel<false> m_Name;
+	scoreboard_score::CDecimalText m_Suicides, m_Spree, m_Best, m_Grabs, m_Captures;
+	char m_aFrags[16]{};
+	char m_aDeaths[16]{};
+	char m_aRatio[24]{};
+	char m_aNet[16]{};
+	char m_aFpm[48]{};
+
+	void UpdateFrags(int Frags, int Deaths)
+	{
+		if(m_aFrags[0] && m_Frags == Frags && m_Deaths == Deaths)
+			return;
+		m_Frags = Frags;
+		m_Deaths = Deaths;
+		str_format(m_aFrags, sizeof(m_aFrags), "%d", Frags);
+		str_format(m_aDeaths, sizeof(m_aDeaths), "%d", Deaths);
+		if(Deaths == 0)
+			str_copy(m_aRatio, "--");
+		else
+			str_format(m_aRatio, sizeof(m_aRatio), "%.2f", static_cast<float>(Frags) / Deaths);
+		str_format(m_aNet, sizeof(m_aNet), "%+d", Frags - Deaths);
+	}
+
+	void UpdateFpm(float Fpm)
+	{
+		if(m_aFpm[0] && m_Fpm == Fpm)
+			return;
+		m_Fpm = Fpm;
+		str_format(m_aFpm, sizeof(m_aFpm), "%.1f", Fpm);
+	}
+
+	const char *Weapon(int Index, int Frags, int Deaths)
+	{
+		auto &Entry = m_aWeapons[Index];
+		if(!Entry.m_aText[0] || Entry.m_Frags != Frags || Entry.m_Deaths != Deaths)
+		{
+			Entry.m_Frags = Frags;
+			Entry.m_Deaths = Deaths;
+			str_format(Entry.m_aText, sizeof(Entry.m_aText), "%d/%d", Frags, Deaths);
+		}
+		return Entry.m_aText;
+	}
+};
+
 class CStatboard : public CComponent
 {
 private:
 	bool m_Active;
 	bool m_ScreenshotTaken;
 	int64_t m_ScreenshotTime;
+	static constexpr int MAX_VISIBLE_ROWS = 32;
+	CStatboardOrder m_Order;
+	std::array<CStatboardRowText, MAX_VISIBLE_ROWS> m_aRowText{};
+	std::array<bool, NUM_WEAPONS> m_aDisplayWeapon{};
+	bool m_StatsDirty = true;
+	int m_LastTick = 0;
+	int m_LastTickSpeed = 0;
+	std::span<const int> PlayerRows();
 	static void ConKeyStats(IConsole::IResult *pResult, void *pUserData);
 	void RenderGlobalStats();
 	void AutoStatScreenshot();

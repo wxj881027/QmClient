@@ -183,6 +183,7 @@ struct SBackendCapabilities
 	bool m_ColoredSprites = false;
 	bool m_TextOutlines = false;
 	bool m_SolidStream = false;
+	bool m_MaskTextures = false;
 	bool m_TextStream = false;
 
 	bool m_MipMapping = false;
@@ -238,6 +239,7 @@ struct SBackendCapabilities
 		m_ColoredSprites = false;
 		m_TextOutlines = false;
 		m_SolidStream = false;
+		m_MaskTextures = false;
 		m_TextStream = false;
 		m_MipMapping = false;
 		m_NPOTTextures = false;
@@ -454,6 +456,7 @@ public:
 	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
 	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
 	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }
+	bool HasMaskTextures() const override { return m_Capabilities.m_MaskTextures; }
 	bool HasSolidStream() const override { return m_Capabilities.m_SolidStream; }
 	bool HasTextStream() const override { return m_Capabilities.m_TextStream; }
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }

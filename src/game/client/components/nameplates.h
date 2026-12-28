@@ -31,7 +31,7 @@ private:
 	void UpdateCoordXAlignFrameState();
 
 	struct SView;
-	void RenderNamePlateGame(const SView &View, vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool TrackCoordXAlign = true);
+	void RenderNamePlateGame(const SView &View, vec2 Position, const CNetObj_PlayerInfo *pPlayerInfo, float Alpha, bool SpectatorChar = false);
 	void RenderChatBubble(const SView &View, vec2 Position, int ClientId, float Alpha);
 
 public:

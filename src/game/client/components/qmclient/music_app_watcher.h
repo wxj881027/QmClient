@@ -36,6 +36,22 @@ public:
 	}
 };
 
+// 采集服务的唤醒与展示层的读取必须指向同一个来源。组件仍按主循环注册顺序执行。
+template<typename TClient, typename F>
+void QmVisitMusicIntegration(EQmMusicSource Source, TClient &Client, F &&Visit)
+{
+	switch(Source)
+	{
+	case EQmMusicSource::NETEASE: Visit(Client.m_NeteaseIntegration); break;
+	case EQmMusicSource::SODA:
+	case EQmMusicSource::KUGOU:
+	case EQmMusicSource::QQMUSIC: Visit(Client.m_MusicLyricsIntegration); break;
+	case EQmMusicSource::SPOTIFY: Visit(Client.m_SpotifyIntegration); break;
+	case EQmMusicSource::LX_MUSIC: Visit(Client.m_LxMusicIntegration); break;
+	case EQmMusicSource::NONE: break;
+	}
+}
+
 // 总开关控制所有播放器。自动选择的来源只在本次运行中有效。
 class CQmMusicAppWatcher : public CComponent
 {
@@ -45,12 +61,14 @@ public:
 	void OnUpdate() override;
 	void OnShutdown() override;
 
+	EQmMusicSource ResolveApp(const char *pAppId) { return m_Selection.ResolveApp(pAppId); }
 	EQmMusicSource ActiveSource() const
 	{
 		return m_Selection.Active(g_Config.m_QmLyricsEnable != 0);
 	}
 
 private:
+	void UpdateSource();
 	void CancelScan();
 	void StopFollowing();
 	std::shared_ptr<CQmMusicAppScanJob> m_pScanJob;

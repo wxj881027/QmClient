@@ -47,17 +47,12 @@ class CQmSkinOutline
 		auto &Cache = Glow ? m_Glow : m_Outline;
 		Spread = std::min(Spread, Glow ? MAX_GLOW_RADIUS : MAX_OUTLINE_WIDTH);
 		const bool Ready = Cache.Prepare(*pGraphics, Spread, [&]() -> material::SSurface {
-			// 移动上传会清空源图，失败或异常时仍由本地持有者释放剩余像素。
-			struct SImageOwner
-			{
-				CImageInfo m_Image;
-				~SImageOwner() { m_Image.Free(); }
-			} Owner{Glow ? BuildGlowImage(Spread) : BuildImage(Spread)};
-			CImageInfo &Image = Owner.m_Image;
+			COwnedImage Owner(Glow ? BuildGlowImage(Spread) : BuildImage(Spread));
+			CImageInfo &Image = Owner.Image();
 			if(!Image.m_pData)
 				return {};
 			const vec2 Extent((float)Image.m_Width / m_Mask.m_Width, (float)Image.m_Height / m_Mask.m_Height);
-			return {pGraphics->LoadTextureRawMove(Image, 0, Glow ? "qm_skin_glow" : "qm_skin_outline"), Extent};
+			return {pGraphics->LoadTextureRawMove(Image, IGraphics::TEXLOAD_MASK, Glow ? "qm_skin_glow" : "qm_skin_outline"), Extent};
 		});
 		if(!Ready)
 			return;
@@ -85,7 +80,7 @@ public:
 
 		m_Mask.m_Width = Size.x;
 		m_Mask.m_Height = Size.y;
-		m_Mask.m_Format = CImageInfo::FORMAT_RGBA;
+		m_Mask.m_Format = CImageInfo::FORMAT_R;
 		size_t MaskBytes = 0;
 		if(!m_Mask.DataSize(MaskBytes) || !(m_Mask.m_pData = static_cast<uint8_t *>(m_pAllocate(MaskBytes))))
 		{
@@ -96,11 +91,10 @@ public:
 		{
 			for(int x = 0; x < Size.x; ++x)
 			{
-				const size_t Dst = ((size_t)y * Size.x + x) * 4;
+				const size_t Dst = (size_t)y * Size.x + x;
 				const size_t Fill = (((size_t)FillPos.y + y) * Source.m_Width + FillPos.x + x) * 4;
 				const size_t Outline = (((size_t)OutlinePos.y + y) * Source.m_Width + OutlinePos.x + x) * 4;
-				m_Mask.m_pData[Dst] = m_Mask.m_pData[Dst + 1] = m_Mask.m_pData[Dst + 2] = 255;
-				m_Mask.m_pData[Dst + 3] = std::max(Source.m_pData[Fill + 3], Source.m_pData[Outline + 3]);
+				m_Mask.m_pData[Dst] = std::max(Source.m_pData[Fill + 3], Source.m_pData[Outline + 3]);
 			}
 		}
 		// 小素材也要能表达一单位细边；常规 96 像素皮肤保留原采样，大素材限制到 128 像素。
@@ -132,7 +126,7 @@ public:
 		const int PadY = RadiusY + 1;
 		Image.m_Width = m_Mask.m_Width + 2 * PadX;
 		Image.m_Height = m_Mask.m_Height + 2 * PadY;
-		Image.m_Format = CImageInfo::FORMAT_RGBA;
+		Image.m_Format = CImageInfo::FORMAT_R;
 		size_t ImageBytes = 0;
 		if(!Image.DataSize(ImageBytes))
 			return {};
@@ -140,11 +134,7 @@ public:
 		if(!pPixels)
 			return {};
 		Image.m_pData = pPixels.get();
-		for(size_t Offset = 0; Offset < ImageBytes; Offset += 4)
-		{
-			Image.m_pData[Offset] = Image.m_pData[Offset + 1] = Image.m_pData[Offset + 2] = 255;
-			Image.m_pData[Offset + 3] = 0;
-		}
+		std::fill_n(Image.m_pData, ImageBytes, 0);
 		// 每个圆盘截面用滑动最大值展开，避免高分辨率脚部逐像素扫描整个圆盘。
 		std::array<int, 128> aQueue;
 		for(int dy = 0; dy <= RadiusY; ++dy)
@@ -156,7 +146,7 @@ public:
 			for(int y = 0; y < (int)m_Mask.m_Height; ++y)
 			{
 				int Head = 0, Tail = 0, Next = 0;
-				const auto RowAlpha = [this, y](int x) { return m_Mask.m_pData[(y * m_Mask.m_Width + x) * 4 + 3]; };
+				const auto RowAlpha = [this, y](int x) { return m_Mask.m_pData[y * m_Mask.m_Width + x]; };
 				for(int x = 0; x < (int)Image.m_Width; ++x)
 				{
 					const int Right = std::min((int)m_Mask.m_Width - 1, x - PadX + SpanX);
@@ -173,30 +163,25 @@ public:
 					const uint8_t Value = RowAlpha(aQueue[Head]);
 					for(int TargetY : {y + PadY - dy, y + PadY + dy})
 					{
-						uint8_t &Alpha = Image.m_pData[(TargetY * Image.m_Width + x) * 4 + 3];
+						uint8_t &Alpha = Image.m_pData[TargetY * Image.m_Width + x];
 						Alpha = std::max(Alpha, Value);
 					}
 				}
 			}
 		}
-		const auto AlphaAt = [this](int x, int y) -> uint8_t {
-			return x >= 0 && y >= 0 && x < (int)m_Mask.m_Width && y < (int)m_Mask.m_Height ? m_Mask.m_pData[(y * m_Mask.m_Width + x) * 4 + 3] : 0;
-		};
-		for(int y = 0; y < (int)Image.m_Height; ++y)
+		// 只扣除原图覆盖的部分，扩展边界以外的像素无须重访。
+		for(size_t y = 0; y < m_Mask.m_Height; ++y)
 		{
-			for(int x = 0; x < (int)Image.m_Width; ++x)
-			{
-				const uint8_t Original = AlphaAt(x - PadX, y - PadY);
-				const size_t Offset = (y * Image.m_Width + x) * 4;
-				// 只留下外侧环带，半透明角色内部不会叠上一层纯色剪影。
-				Image.m_pData[Offset + 3] -= Original;
-			}
+			auto *pDst = Image.m_pData + (y + PadY) * Image.m_Width + PadX;
+			const auto *pSrc = m_Mask.m_pData + y * m_Mask.m_Width;
+			for(size_t x = 0; x < m_Mask.m_Width; ++x)
+				pDst[x] -= pSrc[x];
 		}
 		Image.m_pData = pPixels.release();
 		return Image;
 	}
 
-	// 生成纯白平滑径向衰减的外发光遮罩：RGB 固定为 255，由着色器乘以发光色，避免黑描边贴图乘色变黑。
+	// 只存储外发光透明度。采样时还原白色，避免黑描边贴图乘色变黑。
 	CImageInfo BuildGlowImage(int Radius) const
 	{
 		CImageInfo Image;
@@ -213,7 +198,7 @@ public:
 		const int H = (int)m_Mask.m_Height + 2 * PadY;
 		Image.m_Width = W;
 		Image.m_Height = H;
-		Image.m_Format = CImageInfo::FORMAT_RGBA;
+		Image.m_Format = CImageInfo::FORMAT_R;
 		size_t ImageBytes = 0;
 		if(!Image.DataSize(ImageBytes))
 			return {};
@@ -227,20 +212,13 @@ public:
 			constexpr float INF = 1e20f;
 			const size_t TotalPixels = (size_t)W * (size_t)H;
 			std::vector<float> vGrid(TotalPixels, INF);
-			std::vector<float> vPassX(TotalPixels, INF);
-			const int MaxDim = std::max(W, H);
-			std::vector<int> vV(MaxDim);
-			std::vector<float> vZ(MaxDim + 1);
-			std::vector<float> vColIn(H);
-			std::vector<float> vColOut(H);
-
 			// 忽略极低透明度噪点（压缩残留），保留抗锯齿边缘的亚像素距离。
 			const float AvgStep = 0.5f * (StepX + StepY);
 			for(int my = 0; my < (int)m_Mask.m_Height; ++my)
 			{
 				for(int mx = 0; mx < (int)m_Mask.m_Width; ++mx)
 				{
-					const uint8_t Alpha = m_Mask.m_pData[((size_t)my * m_Mask.m_Width + mx) * 4 + 3];
+					const uint8_t Alpha = m_Mask.m_pData[(size_t)my * m_Mask.m_Width + mx];
 					if(Alpha >= 24)
 					{
 						const float Frac = (255.0f - static_cast<float>(Alpha)) / 255.0f;
@@ -250,25 +228,10 @@ public:
 				}
 			}
 
-			const float StepXSq = StepX * StepX;
-			for(int y = PadY; y < PadY + (int)m_Mask.m_Height; ++y)
-			{
-				const size_t RowOffset = (size_t)y * W;
-				qm_distance_transform::Transform1D(&vGrid[RowOffset], &vPassX[RowOffset], W, StepXSq, vV.data(), vZ.data());
-			}
-
-			const float StepYSq = StepY * StepY;
-			for(int x = 0; x < W; ++x)
-			{
-				for(int y = 0; y < H; ++y)
-					vColIn[y] = vPassX[(size_t)y * W + x];
-				qm_distance_transform::Transform1D(vColIn.data(), vColOut.data(), H, StepYSq, vV.data(), vZ.data());
-				for(int y = 0; y < H; ++y)
-					vGrid[(size_t)y * W + x] = vColOut[y];
-			}
+			qm_distance_transform::Transform2D(vGrid, W, H, StepX * StepX, StepY * StepY, PadY, [](float Value) { return Value; });
 
 			const auto AlphaAt = [this](int x, int y) -> uint8_t {
-				return x >= 0 && y >= 0 && x < (int)m_Mask.m_Width && y < (int)m_Mask.m_Height ? m_Mask.m_pData[((size_t)y * m_Mask.m_Width + x) * 4 + 3] : 0;
+				return x >= 0 && y >= 0 && x < (int)m_Mask.m_Width && y < (int)m_Mask.m_Height ? m_Mask.m_pData[(size_t)y * m_Mask.m_Width + x] : 0;
 			};
 			const float InvRadius = 1.0f / static_cast<float>(Radius);
 			for(int y = 0; y < H; ++y)
@@ -290,11 +253,7 @@ public:
 						AlphaAt(mx, my + 1),
 					});
 					const float InteriorFade = MinNeighbor >= 240 ? (255.0f - static_cast<float>(MinNeighbor)) / 15.0f : 1.0f;
-					const size_t Offset = ((size_t)y * W + x) * 4;
-					Image.m_pData[Offset] = 255;
-					Image.m_pData[Offset + 1] = 255;
-					Image.m_pData[Offset + 2] = 255;
-					Image.m_pData[Offset + 3] = static_cast<uint8_t>(std::clamp((int)std::lround(Falloff * InteriorFade * 255.0f), 0, 255));
+					Image.m_pData[(size_t)y * W + x] = static_cast<uint8_t>(std::clamp((int)std::lround(Falloff * InteriorFade * 255.0f), 0, 255));
 				}
 			}
 		}

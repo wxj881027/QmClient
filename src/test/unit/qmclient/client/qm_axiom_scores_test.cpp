@@ -327,6 +327,61 @@ TEST(QmAxiomScoresComponent, ModeSwitchCancelsPrefetchAndKeepsOtherModeCache)
 	EXPECT_EQ(Scores.GetLookup("wolf_test").m_Points, 22);
 }
 
+TEST(QmAxiomScoresComponent, ScoreboardSlotReuseKeepsNameModeAndReconnectResultsSeparate)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.SetMode(EQmAxiomMode::GORES);
+	Scores.EnsureScoreboardQueried("first", 5);
+	Scores.EnsureScoreboardQueried("first", 5);
+	Scores.EnsureScoreboardQueried("first", 8);
+	ASSERT_EQ(Http.m_vRequests.size(), 1u);
+	EXPECT_EQ(Scores.GetLookup("second", 5).m_Status, EQmAxiomScoreStatus::NOT_REQUESTED);
+	Scores.EnsureScoreboardQueried("second", 5);
+	ASSERT_EQ(Http.m_vRequests.size(), 2u);
+	Http.Request(0).m_pRequest->Complete(PointsResponse("first", 14));
+	Http.Request(1).m_pRequest->Complete(PointsResponse("second", 27));
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.GetLookup("first", 8).m_Points, 14);
+	EXPECT_EQ(Scores.GetLookup("first", 5).m_Points, 14);
+	EXPECT_EQ(Scores.GetLookup("second", 5).m_Points, 27);
+
+	Scores.SetMode(EQmAxiomMode::AXRACE);
+	EXPECT_EQ(Scores.GetLookup("second", 5).m_Status, EQmAxiomScoreStatus::NOT_REQUESTED);
+	Scores.SetMode(EQmAxiomMode::GORES);
+	Scores.EnsureScoreboardQueried("second", 5);
+	ASSERT_EQ(Http.m_vRequests.size(), 2u);
+	Scores.OnStateChange(IClient::STATE_ONLINE, IClient::STATE_CONNECTING);
+	Scores.EnsureScoreboardQueried("second", 5);
+	ASSERT_EQ(Http.m_vRequests.size(), 3u);
+	EXPECT_EQ(Scores.GetLookup("second", 5).m_Points, 27);
+	Http.Request(2).m_pRequest->Complete(PointsResponse("second", 38));
+	Scores.OnUpdate();
+	EXPECT_EQ(Scores.GetLookup("second", 5).m_Points, 38);
+	Scores.AdvanceMs(31 * 60 * 1000);
+	Scores.EnsureScoreboardQueried("second", 5);
+	EXPECT_EQ(Http.m_vRequests.size(), 4u);
+}
+
+TEST(QmAxiomScoresComponent, EvictionAndShutdownReleaseAllBindingsToSharedName)
+{
+	CFakeAxiomHttp Http;
+	CTestAxiomScores Scores(&Http);
+	Scores.SetMode(EQmAxiomMode::GORES);
+	CompleteSuccessfulScoreboardQuery(Scores, Http, "row_to_evict", 47);
+	Scores.EnsureScoreboardQueried("row_to_evict", 0);
+	Scores.EnsureScoreboardQueried("row_to_evict", MAX_CLIENTS - 1);
+	for(int i = 0; i < 128; ++i)
+		Scores.EnsureScoreboardQueried(("fill_cache_" + std::to_string(i)).c_str());
+	EXPECT_EQ(Scores.GetLookup("row_to_evict", 0).m_Status, EQmAxiomScoreStatus::NOT_REQUESTED);
+	EXPECT_EQ(Scores.GetLookup("row_to_evict", MAX_CLIENTS - 1).m_Status, EQmAxiomScoreStatus::NOT_REQUESTED);
+	Scores.AdvanceMs(1100);
+	Scores.EnsureScoreboardQueried("row_to_evict", 0);
+	EXPECT_EQ(Scores.GetLookup("row_to_evict", 0).m_Status, EQmAxiomScoreStatus::FETCHING);
+	Scores.OnShutdown();
+	EXPECT_EQ(Scores.GetLookup("row_to_evict", 0).m_Status, EQmAxiomScoreStatus::NOT_REQUESTED);
+}
+
 TEST(QmAxiomScoresComponent, ResetCancelsPrefetchWithoutFailureBackoff)
 {
 	CFakeAxiomHttp Http;

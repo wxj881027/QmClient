@@ -86,6 +86,7 @@ private:
 	};
 	mutable std::atomic<ECompletion> m_Completion{ECompletion::PENDING};
 	void PublishFinished();
+	void RemoveAbortedJob();
 
 	// 一次提交可分多次执行。只有显式等待外部数据的作业会进入等待队列。
 	enum class EContinuation : unsigned char
@@ -106,6 +107,10 @@ protected:
 	// 生产者使用同一把锁追加数据，再调用 SignalInput。信号早于 Run 返回也不会丢失。
 	void WaitForInput();
 	void SignalInput();
+
+	// 仅限无外部依赖、不会挂起、允许取消的一次性 CPU 准备任务，由消费线程调用。
+	// 未开始时原子撤队，调用方自行计算。已开始时只接收这份结果，不再重复计算。
+	bool FinishPreparation();
 
 	/**
 	 * Sets whether this job can be aborted.

@@ -14,6 +14,7 @@
 
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
+#include <engine/shared/jobs.h>
 #include <engine/storage.h>
 
 #include <SDL3/SDL.h>
@@ -26,11 +27,15 @@ extern "C" {
 #include <wavpack.h>
 }
 
+#include <array>
+#include <bitset>
 #include <cinttypes>
 #include <cmath>
 #include <cstdio> // SEEK_*
 #include <cstring>
 #include <limits>
+#include <new>
+#include <utility>
 
 static constexpr int SAMPLE_INDEX_USED = -2;
 static constexpr int SAMPLE_INDEX_FULL = -1;
@@ -225,6 +230,8 @@ int CSound::InitPlayback(bool Enabled, int Rate, int BufferSize)
 	// the editor even if sound is disabled or failed to be enabled.
 	{
 		const CLockScope LockScope(m_SoundLock);
+		if(Enabled)
+			m_MixingRate.store(Rate, std::memory_order_relaxed);
 		m_FirstFreeSampleIndex = 0;
 		for(size_t i = 0; i < std::size(m_aSamples) - 1; ++i)
 		{
@@ -239,13 +246,11 @@ int CSound::InitPlayback(bool Enabled, int Rate, int BufferSize)
 	if(!Enabled)
 		return 0;
 
+	// The spec given to SDL_OpenAudioDeviceStream is the app's side of the stream: the
+	// callback has to produce data at this rate and SDL resamples it for the device.
 	m_AudioSpec.freq = Rate;
 	m_AudioSpec.format = SDL_AUDIO_S16;
 	m_AudioSpec.channels = 2;
-
-	// The spec given to SDL_OpenAudioDeviceStream is the app's side of the stream: the
-	// callback has to produce data at this rate and SDL resamples it for the device.
-	m_MixingRate = m_AudioSpec.freq;
 
 	m_MaxFrames = 2 * BufferSize;
 #if defined(CONF_VIDEORECORDER)
@@ -436,11 +441,12 @@ void CSound::AdvancePlayback()
 	// Drop the backlog after the client was blocked for a long time
 	m_PlaybackTime = std::max(m_PlaybackTime, Now - time_freq());
 
-	int64_t Frames = ((Now - m_PlaybackTime) * m_MixingRate) / time_freq();
+	const int Rate = MixingRate();
+	int64_t Frames = ((Now - m_PlaybackTime) * Rate) / time_freq();
 	if(Frames <= 0)
 		return;
 	// Only count the whole frames, keeping the remainder for the next update
-	m_PlaybackTime += (Frames * time_freq()) / m_MixingRate;
+	m_PlaybackTime += (Frames * time_freq()) / Rate;
 
 	const CLockScope LockScope(m_SoundLock);
 	while(Frames > 0)
@@ -481,12 +487,13 @@ void CSound::Shutdown()
 	free(m_pCallbackBuffer);
 	m_pCallbackBuffer = nullptr;
 
+	std::array<std::shared_ptr<const short[]>, NUM_SAMPLES> aRetired;
 	const CLockScope LockScope(m_SoundLock);
-	for(auto &Sample : m_aSamples)
-	{
-		free(Sample.m_pData);
-		Sample.m_pData = nullptr;
-	}
+	for(auto &Voice : m_aVoices)
+		if(Voice.m_pSample)
+			Voice.Release();
+	for(size_t i = 0; i < aRetired.size(); ++i)
+		aRetired[i] = std::move(m_aSamples[i].m_pData);
 
 	free(m_pMixBuffer);
 	m_pMixBuffer = nullptr;
@@ -496,6 +503,11 @@ void CSound::Shutdown()
 CSample *CSound::AllocSample()
 {
 	const CLockScope LockScope(m_SoundLock);
+	return AllocSampleLocked();
+}
+
+CSample *CSound::AllocSampleLocked()
+{
 	if(m_FirstFreeSampleIndex == SAMPLE_INDEX_FULL)
 		return nullptr;
 
@@ -503,21 +515,39 @@ CSample *CSound::AllocSample()
 	dbg_assert(
 		pSample->m_pData == nullptr && pSample->m_NextFreeSampleIndex != SAMPLE_INDEX_USED,
 		"Sample was not unloaded (index=%d, next=%d, duration=%f, data=%p)",
-		pSample->m_Index, pSample->m_NextFreeSampleIndex, pSample->TotalTime(), pSample->m_pData);
+		pSample->m_Index, pSample->m_NextFreeSampleIndex, pSample->TotalTime(), pSample->m_pData.get());
 	m_FirstFreeSampleIndex = pSample->m_NextFreeSampleIndex;
 	pSample->m_NextFreeSampleIndex = SAMPLE_INDEX_USED;
+	pSample->m_PausedAt = 0;
 	return pSample;
 }
 
-bool CSound::RateConvert(CSample &Sample) const
+bool CSound::AdoptPcm(CDecodedSample &Sample, short *pPcm)
 {
-	dbg_assert(Sample.IsLoaded(), "Sample not loaded: %d", Sample.m_Index);
-	// make sure that we need to convert this sound
-	if(Sample.m_Rate == m_MixingRate)
+	try
+	{
+		// 控制块分配失败时 shared_ptr 也会调用传入的释放器。
+		Sample.m_pData.reset(pPcm, &free);
+		return true;
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+}
+
+bool CSound::RateConvert(CDecodedSample &Sample, const IJob *pJob) const
+{
+	dbg_assert(Sample.IsLoaded(), "Sample not loaded");
+	if(pJob && pJob->State() == IJob::STATE_ABORTED)
+		return false;
+	// 设备热切换由 SDL 负责重采样。一次后台转换只读取一次应用侧采样率，发布时再核对。
+	const int OutputRate = MixingRate();
+	if(Sample.m_Rate == OutputRate)
 		return true;
 
 	// allocate new data
-	const int NumFrames = QmSoundResampledFrames(Sample.m_NumFrames, Sample.m_Channels, Sample.m_Rate, m_MixingRate);
+	const int NumFrames = QmSoundResampledFrames(Sample.m_NumFrames, Sample.m_Channels, Sample.m_Rate, OutputRate);
 	if(NumFrames <= 0)
 		return false;
 	short *pNewData = (short *)calloc((size_t)NumFrames * Sample.m_Channels, sizeof(short));
@@ -527,6 +557,11 @@ bool CSound::RateConvert(CSample &Sample) const
 	const double LastFrame = Sample.m_NumFrames - 1;
 	for(int i = 0; i < NumFrames; i++)
 	{
+		if(pJob && (i & 16383) == 0 && pJob->State() == IJob::STATE_ABORTED)
+		{
+			free(pNewData);
+			return false;
+		}
 		// 保留原有采样取整。长音频的结果可能越过 int 上限，先限制再转换。
 		const double Fraction = i / static_cast<double>(NumFrames);
 		const double SourceFrame = Fraction * Sample.m_NumFrames;
@@ -542,19 +577,19 @@ bool CSound::RateConvert(CSample &Sample) const
 		}
 	}
 
-	// adjust looping position, note that this is not precise
-	Sample.m_LoopStart = QmSoundResampledLoopStart(Sample.m_LoopStart, Sample.m_Rate, m_MixingRate, NumFrames);
-
-	// free old data and apply new
-	free(Sample.m_pData);
-	Sample.m_pData = pNewData;
+	if(!AdoptPcm(Sample, pNewData))
+		return false;
+	Sample.m_LoopStart = QmSoundResampledLoopStart(Sample.m_LoopStart, Sample.m_Rate, OutputRate, NumFrames);
 	Sample.m_NumFrames = NumFrames;
-	Sample.m_Rate = m_MixingRate;
+	Sample.m_Rate = OutputRate;
 	return true;
 }
 
-bool CSound::DecodeOpus(CSample &Sample, const void *pData, unsigned DataSize, const char *pContextName) const
+bool CSound::DecodeOpus(CDecodedSample &Sample, const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const
 {
+	const auto Cancelled = [pJob] { return pJob && pJob->State() == IJob::STATE_ABORTED; };
+	if(Cancelled())
+		return false;
 	int OpusError = 0;
 	OggOpusFile *pOpusFile = op_open_memory((const unsigned char *)pData, DataSize, &OpusError);
 	if(pOpusFile)
@@ -565,6 +600,8 @@ bool CSound::DecodeOpus(CSample &Sample, const void *pData, unsigned DataSize, c
 		const int NumLinks = op_link_count(pOpusFile);
 		for(int Link = 0; Link < NumLinks; ++Link)
 		{
+			if(Cancelled())
+				return false;
 			const int LinkChannels = op_channel_count(pOpusFile, Link);
 			if(LinkChannels < 1 || LinkChannels > 2)
 			{
@@ -585,10 +622,14 @@ bool CSound::DecodeOpus(CSample &Sample, const void *pData, unsigned DataSize, c
 			return false;
 		}
 
+		if(Cancelled())
+			return false;
 		int Pos = 0;
 		auto pSampleData = QmCreateSoundBuffer<short>(NumSamples, NumChannels, [&](short *pBuffer, int Count) {
 			while(Pos < NumSamples)
 			{
+				if(Cancelled())
+					return false;
 				const int Offset = Pos * NumChannels;
 				const int Read = MixedChannels ?
 							 op_read_stereo(pOpusFile, pBuffer + Offset, Count - Offset) :
@@ -604,18 +645,20 @@ bool CSound::DecodeOpus(CSample &Sample, const void *pData, unsigned DataSize, c
 			}
 			return Pos > 0;
 		});
+		if(Cancelled())
+			return false;
 		if(!pSampleData)
 		{
 			log_error("sound/opus", "Failed to allocate or decode sample data. Filename='%s'", pContextName);
 			return false;
 		}
 
-		Sample.m_pData = pSampleData.release();
+		if(!AdoptPcm(Sample, pSampleData.release()))
+			return false;
 		Sample.m_NumFrames = Pos;
 		Sample.m_Rate = 48000;
 		Sample.m_Channels = NumChannels;
 		Sample.m_LoopStart = 0;
-		Sample.m_PausedAt = 0;
 
 		const OpusTags *pTags = op_tags(pOpusFile, -1);
 		if(pTags)
@@ -785,7 +828,8 @@ bool CSound::DecodeWV(CSample &Sample, const void *pData, unsigned DataSize, con
 		if(!pSampleData)
 			return false;
 
-		Sample.m_pData = pSampleData.release();
+		if(!AdoptPcm(Sample, pSampleData.release()))
+			return false;
 		Sample.m_NumFrames = NumSamples;
 		Sample.m_Rate = SampleRate;
 		Sample.m_Channels = NumChannels;
@@ -799,6 +843,28 @@ bool CSound::DecodeWV(CSample &Sample, const void *pData, unsigned DataSize, con
 	}
 
 	return true;
+}
+
+ISound::CDecodedSample CSound::PrepareOpusSample(const void *pData, unsigned DataSize, const char *pContextName, const IJob *pJob) const
+{
+	CDecodedSample Sample;
+	if(!pData || !DataSize || !DecodeOpus(Sample, pData, DataSize, pContextName, pJob) || !RateConvert(Sample, pJob))
+		return {};
+	return Sample;
+}
+
+int CSound::RegisterSample(const CDecodedSample &Sample)
+{
+	if(!Sample.IsLoaded())
+		return -1;
+	const CLockScope LockScope(m_SoundLock);
+	if(Sample.m_Rate != MixingRate())
+		return -1;
+	auto *pSlot = AllocSampleLocked();
+	if(!pSlot)
+		return -1;
+	static_cast<CDecodedSample &>(*pSlot) = Sample;
+	return pSlot->m_Index;
 }
 
 int CSound::LoadOpus(const char *pFilename, int StorageType)
@@ -945,13 +1011,12 @@ int CSound::LoadRawPcmFromMem(const short *pSamples, int64_t NumFrames, int Samp
 		std::memcpy(pDecoded, pSamples, static_cast<size_t>(Count) * sizeof(short));
 		return true;
 	});
-	if(!pSampleData)
+	if(!pSampleData || !AdoptPcm(*pSample, pSampleData.release()))
 	{
 		UnloadSample(pSample->m_Index);
 		return -1;
 	}
 
-	pSample->m_pData = pSampleData.release();
 	pSample->m_NumFrames = NumFrames;
 	pSample->m_Rate = SampleRate;
 	pSample->m_Channels = Channels;
@@ -970,32 +1035,52 @@ void CSound::UnloadSample(int SampleId)
 {
 	if(SampleId == -1)
 		return;
+	std::shared_ptr<const short[]> pRetired;
+	RetireSamples({&SampleId, 1}, {&pRetired, 1});
+}
 
-	dbg_assert(SampleId >= 0 && SampleId < NUM_SAMPLES, "SampleId invalid: %d", SampleId);
-	const CLockScope LockScope(m_SoundLock);
-	CSample &Sample = m_aSamples[SampleId];
-
-	if(Sample.IsLoaded())
+void CSound::UnloadSamples(std::span<const int> SampleIds)
+{
+	// 一张地图最多 64 项。分批限制锁占用和临时空间，最后一份 PCM 在锁外交还。
+	while(!SampleIds.empty())
 	{
-		// Stop voices using this sample
+		std::array<std::shared_ptr<const short[]>, 64> aRetired;
+		const auto Batch = SampleIds.first(std::min(SampleIds.size(), aRetired.size()));
+		RetireSamples(Batch, aRetired);
+		SampleIds = SampleIds.subspan(Batch.size());
+	}
+}
+
+void CSound::RetireSamples(std::span<const int> SampleIds, std::span<std::shared_ptr<const short[]>> Retired)
+{
+	std::bitset<NUM_SAMPLES> Released;
+	const CLockScope LockScope(m_SoundLock);
+	for(size_t i = 0; i < SampleIds.size(); ++i)
+	{
+		const int Id = SampleIds[i];
+		if(Id == -1)
+			continue;
+		dbg_assert(Id >= 0 && Id < NUM_SAMPLES, "SampleId invalid: %d", Id);
+		if(Id < 0 || Id >= NUM_SAMPLES)
+			continue;
+		auto &Sample = m_aSamples[Id];
+		if(Sample.m_NextFreeSampleIndex != SAMPLE_INDEX_USED)
+			continue;
+		if(Sample.IsLoaded())
+		{
+			Released[Id] = true;
+			Retired[i] = std::move(Sample.m_pData);
+		}
+		Sample.m_NextFreeSampleIndex = m_FirstFreeSampleIndex;
+		m_FirstFreeSampleIndex = Id;
+	}
+	if(Released.any())
+	{
 		for(auto &Voice : m_aVoices)
 		{
-			if(Voice.m_pSample == &Sample)
-			{
+			if(Voice.m_pSample && Released[Voice.m_pSample->m_Index])
 				Voice.Release();
-			}
 		}
-
-		// Free data
-		free(Sample.m_pData);
-		Sample.m_pData = nullptr;
-	}
-
-	// Free slot
-	if(Sample.m_NextFreeSampleIndex == SAMPLE_INDEX_USED)
-	{
-		Sample.m_NextFreeSampleIndex = m_FirstFreeSampleIndex;
-		m_FirstFreeSampleIndex = Sample.m_Index;
 	}
 }
 
@@ -1120,16 +1205,24 @@ void CSound::SetVoiceTimeOffset(CVoiceHandle Voice, float TimeOffset)
 	if(m_aVoices[VoiceId].m_Age != Voice.Age())
 		return;
 
-	if(!m_aVoices[VoiceId].m_pSample)
+	SetVoiceTimeOffsetLocked(m_aVoices[VoiceId], TimeOffset);
+}
+
+void CSound::SetVoiceTimeOffsetLocked(CVoice &Voice, float TimeOffset)
+{
+	if(!Voice.m_pSample || !(TimeOffset >= 0.0f))
+		return;
+	const float FrameOffset = Voice.m_pSample->m_Rate * TimeOffset;
+	if(!(FrameOffset < 0x1p64f))
 		return;
 
 	int Tick = 0;
-	bool IsLooping = m_aVoices[VoiceId].m_Flags & ISound::FLAG_LOOP;
-	uint64_t TickOffset = m_aVoices[VoiceId].m_pSample->m_Rate * TimeOffset;
-	if(m_aVoices[VoiceId].m_pSample->m_NumFrames > 0 && IsLooping)
+	bool IsLooping = Voice.m_Flags & ISound::FLAG_LOOP;
+	const uint64_t TickOffset = static_cast<uint64_t>(FrameOffset);
+	if(Voice.m_pSample->m_NumFrames > 0 && IsLooping)
 	{
-		const int LoopStart = m_aVoices[VoiceId].m_pSample->m_LoopStart;
-		const int NumFrames = m_aVoices[VoiceId].m_pSample->m_NumFrames;
+		const int LoopStart = Voice.m_pSample->m_LoopStart;
+		const int NumFrames = Voice.m_pSample->m_NumFrames;
 		if(TickOffset < static_cast<uint64_t>(NumFrames))
 		{
 			// Still in first playthrough
@@ -1147,18 +1240,41 @@ void CSound::SetVoiceTimeOffset(CVoiceHandle Voice, float TimeOffset)
 	}
 	else
 	{
-		Tick = std::clamp<uint64_t>(TickOffset, 0, m_aVoices[VoiceId].m_pSample->m_NumFrames);
+		Tick = std::clamp<uint64_t>(TickOffset, 0, Voice.m_pSample->m_NumFrames);
 	}
 
 	// at least 200msec off, else depend on buffer size
-	float Threshold = std::max(0.2f * m_aVoices[VoiceId].m_pSample->m_Rate, (float)m_MaxFrames);
-	const int TickDistance = absolute(m_aVoices[VoiceId].m_Tick - Tick);
+	float Threshold = std::max(0.2f * Voice.m_pSample->m_Rate, (float)m_MaxFrames);
+	const int TickDistance = absolute(Voice.m_Tick - Tick);
 	if(TickDistance > Threshold)
 	{
 		// 先求合法帧位置的距离，避免先将当前位置与总帧数相加溢出。
-		if(!(IsLooping && (m_aVoices[VoiceId].m_pSample->m_NumFrames - TickDistance) <= Threshold))
+		if(!(IsLooping && (Voice.m_pSample->m_NumFrames - TickDistance) <= Threshold))
 		{
-			m_aVoices[VoiceId].m_Tick = Tick;
+			Voice.m_Tick = Tick;
+		}
+	}
+}
+
+void CSound::UpdateVoices(std::span<const SVoiceUpdate> Updates)
+{
+	while(!Updates.empty())
+	{
+		const auto Batch = Updates.first(std::min(Updates.size(), VOICE_BATCH_SIZE));
+		Updates = Updates.subspan(Batch.size());
+		const CLockScope LockScope(m_SoundLock);
+		for(const auto &Update : Batch)
+		{
+			const auto Handle = Update.m_Voice;
+			if(!Handle.IsValid() || Handle.Id() >= NUM_VOICES)
+				continue;
+			auto &Voice = m_aVoices[Handle.Id()];
+			if(Voice.m_Age != Handle.Age() || !Voice.m_pSample)
+				continue;
+			SetVoiceTimeOffsetLocked(Voice, Update.m_TimeOffset);
+			Voice.m_Position = Update.m_Position;
+			if(std::isfinite(Update.m_Volume))
+				Voice.m_Vol = static_cast<int>(std::clamp(Update.m_Volume, 0.0f, 1.0f) * 255.0f);
 		}
 	}
 }

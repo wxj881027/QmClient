@@ -183,7 +183,7 @@ namespace
 	{
 		try
 		{
-			screenshot_save::COwnedImage Image(MakeImage(Index == 0 ? 12 : 77));
+			COwnedImage Image(MakeImage(Index == 0 ? 12 : 77));
 			if(!Image.Image().m_pData)
 				return;
 			CConcurrentFiles Files(*pState, Index);
@@ -201,7 +201,7 @@ namespace
 	protected:
 		CTestInfo m_Info;
 		std::unique_ptr<IStorage> m_pStorage;
-		screenshot_save::COwnedImage m_Image{MakeImage()};
+		COwnedImage m_Image{MakeImage()};
 		CObservedFiles m_Files;
 		std::string m_Name;
 		char m_aResult[IO_MAX_PATH_LENGTH] = "unpublished";
@@ -231,7 +231,7 @@ namespace
 		void ExpectPixel(const char *pPath, uint8_t Red = 12)
 		{
 			const std::string Bytes = Read(*m_pStorage, pPath);
-			screenshot_save::COwnedImage Decoded(CImageInfo{});
+			COwnedImage Decoded(CImageInfo{});
 			ASSERT_TRUE(GetParam() ? CImageLoader::LoadWebP(Bytes.data(), Bytes.size(), pPath, Decoded.Image()) : CImageLoader::LoadPng(Bytes.data(), Bytes.size(), pPath, Decoded.Image()));
 			ASSERT_EQ(Decoded.Image().m_Width, 1u);
 			ASSERT_EQ(Decoded.Image().m_Height, 1u);
@@ -376,7 +376,7 @@ TEST_P(ScreenshotAtomicSave, ExhaustedCandidateRetriesPreserveEveryOccupiedFile)
 
 TEST_P(ScreenshotAtomicSave, ReentrantSameNameSavesPublishSeparateCompleteCandidates)
 {
-	screenshot_save::COwnedImage Second(MakeImage(77));
+	COwnedImage Second(MakeImage(77));
 	ASSERT_NE(Second.Image().m_pData, nullptr);
 	CObservedFiles OtherFiles;
 	bool OtherSaved = false;
@@ -518,7 +518,7 @@ TEST_P(ScreenshotAtomicSave, ConcurrentSameNameSavesLeaveOneCompleteImageAndNoOw
 		EXPECT_FALSE(pState->m_pStorage->FileExists(Candidate, IStorage::TYPE_ABSOLUTE));
 	}
 	const std::string Bytes = Read(*pState->m_pStorage, m_Name.c_str());
-	screenshot_save::COwnedImage Decoded(CImageInfo{});
+	COwnedImage Decoded(CImageInfo{});
 	ASSERT_TRUE(GetParam() ? CImageLoader::LoadWebP(Bytes.data(), Bytes.size(), m_Name.c_str(), Decoded.Image()) : CImageLoader::LoadPng(Bytes.data(), Bytes.size(), m_Name.c_str(), Decoded.Image()));
 	ASSERT_EQ(Decoded.Image().m_Format, CImageInfo::FORMAT_RGBA);
 	ASSERT_EQ(Decoded.Image().m_Width, 1u);

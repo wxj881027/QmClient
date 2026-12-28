@@ -39,6 +39,7 @@ namespace material
 
 	public:
 		const SSurface &Surface() const { return m_Surface; }
+		bool Ready(IGraphics &Graphics, const TKey &Key) const { return m_Key == Key && m_Surface.Valid(Graphics); }
 
 		void Clear(IGraphics &Graphics)
 		{
@@ -53,7 +54,7 @@ namespace material
 		{
 			if(m_Retired.IsValid())
 				ReleaseRetired(Graphics);
-			if(m_Key == Key && m_Surface.Valid(Graphics))
+			if(Ready(Graphics, Key))
 				return true;
 			// 上传成功后才替换。失败时保留上一种形状，不能拿它画当前请求。
 			const SSurface Candidate = Build();
@@ -101,8 +102,12 @@ namespace material
 		bool operator==(const SMapping &) const = default;
 	};
 
+	using TSamples = IGraphics::SMaterialSamples;
+
 	class CColorProgram
 	{
+		TSamples::ELayout m_Layout = TSamples::ELayout::GRID;
+		void CompileCoordinates(SMapping Mapping);
 		SMapping m_Mapping{};
 		SBrush m_Brush{};
 		float m_Offset = 0;
@@ -112,7 +117,7 @@ namespace material
 
 	public:
 		// 编译不随时间变化的采样坐标，只有实际使用的调色输入变化时才重算颜色。
-		std::span<const ColorRGBA> Evaluate(SMapping Mapping, SBrush Brush, std::span<const ColorRGBA> Palette, float Offset);
+		TSamples Evaluate(SMapping Mapping, SBrush Brush, std::span<const ColorRGBA> Palette, float Offset);
 	};
 
 	// 正方形精灵完整覆盖贴图，先绕中心旋转，再按实例缩放。单色段只上传几何。
@@ -193,7 +198,7 @@ namespace material
 		CBatch &operator=(const CBatch &) = delete;
 		~CBatch();
 
-		void Draw(const SSurface &Surface, const SPose &Pose, unsigned Divisions, std::span<const ColorRGBA> Colors);
+		void Draw(const SSurface &Surface, const SPose &Pose, TSamples Samples);
 		void Draw(const SSurface &Surface, const SPose &Pose, ColorRGBA Color);
 		void DrawTrail(const SSurface &Surface, const IGraphics::SMaterialTrail &Trail);
 	};
@@ -202,8 +207,7 @@ namespace material
 	struct SFillPass
 	{
 		SSurface m_Surface;
-		std::span<const ColorRGBA> m_Colors;
-		unsigned m_Divisions = 0;
+		TSamples m_Samples;
 		float m_Opacity = 1.f;
 
 		bool Draw(CBatch &Batch, SPose Pose) const;

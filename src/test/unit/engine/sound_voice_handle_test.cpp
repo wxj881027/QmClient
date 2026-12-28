@@ -1,11 +1,20 @@
 #include <engine/client/sound.h>
+#include <engine/shared/datafile.h>
+#include <engine/shared/jobs.h>
+#include <engine/storage.h>
+
+#include <game/client/components/map_sound_decode_job.h>
 
 #include <gtest/gtest.h>
+#include <test/support/job_wait.h>
+#include <test/test.h>
 
 #include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <limits>
+#include <memory>
+#include <vector>
 
 // 只准备内存 PCM 和混音缓冲；播放、回收、控制和混音均使用生产实现。
 class CSoundVoiceTestAccess
@@ -15,6 +24,8 @@ public:
 
 	static bool PrepareBuffer(CSound &Sound)
 	{
+		if(Sound.InitPlayback(false, 48000, 4) != 0)
+			return false;
 		Sound.m_MaxFrames = 4;
 		Sound.m_pMixBuffer = static_cast<int *>(std::calloc(8, sizeof(int)));
 		return Sound.m_pMixBuffer != nullptr;
@@ -22,22 +33,28 @@ public:
 
 	static int LoadPcm(CSound &Sound, int Frames = 8, int Channels = 2)
 	{
-		CSample *pSample = Sound.AllocSample();
-		if(!pSample)
-			return -1;
-		pSample->m_pData = static_cast<short *>(std::calloc(Frames * Channels, sizeof(short)));
-		if(!pSample->m_pData)
-		{
-			Sound.UnloadSample(pSample->m_Index);
-			return -1;
-		}
-		std::fill_n(pSample->m_pData, Frames * Channels, short{1024});
-		pSample->m_NumFrames = Frames;
-		pSample->m_Rate = 48000;
-		pSample->m_Channels = Channels;
-		pSample->m_LoopStart = 0;
-		pSample->m_PausedAt = 0;
-		return pSample->m_Index;
+		const std::vector<short> vSamples(static_cast<size_t>(Frames) * Channels, 1024);
+		return Sound.LoadRawPcmFromMem(vSamples.data(), Frames, 48000, Channels, true, "test");
+	}
+
+	static ISound::CDecodedSample Decoded(CSound &Sound, int Id)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		return Sound.m_aSamples[Id];
+	}
+
+	static ISound::CDecodedSample SampleAtRate(CSound &Sound, int Id, int Rate)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		auto Copy = Sound.m_aSamples[Id];
+		Copy.m_Rate = Rate;
+		return Copy;
+	}
+
+	static bool SamePcm(CSound &Sound, int First, int Second)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		return Sound.m_aSamples[First].m_pData == Sound.m_aSamples[Second].m_pData;
 	}
 
 	static int CurrentFrame(CSound &Sound, ISound::CVoiceHandle Voice)
@@ -426,4 +443,243 @@ TEST_F(SoundVoiceHandle, NonLoopingTimeOffsetAfterTheSampleClampsToTheEnd)
 	ASSERT_NO_FATAL_FAILURE(PrepareTiming(48000, 0, 0));
 	m_Sound.SetVoiceTimeOffset(m_Old, 2.0f);
 	EXPECT_FLOAT_EQ(m_Sound.GetSampleCurrentTime(m_SampleId), 1.0f);
+}
+
+TEST_F(SoundVoiceHandle, VoiceBatchKeepsLoopAndThresholdRules)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareTiming(48000, 0, ISound::FLAG_LOOP, 12000));
+	const ISound::SVoiceUpdate aUpdates[] = {{m_Old, 1.25f, vec2(0, 0), 1.0f}};
+	m_Sound.UpdateVoices(aUpdates);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 24000);
+	const ISound::SVoiceUpdate aClose[] = {{m_Old, 0.51f, vec2(0, 0), 1.0f}};
+	m_Sound.UpdateVoices(aClose);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 24000);
+	for(const auto Offset : {-1.0f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::max(), std::numeric_limits<float>::quiet_NaN()})
+	{
+		const ISound::SVoiceUpdate aKeepPosition[] = {{m_Old, Offset, vec2(0, 0), 1.0f}};
+		m_Sound.UpdateVoices(aKeepPosition);
+		EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 24000);
+	}
+}
+
+TEST_F(SoundVoiceHandle, VoiceBatchRejectsStaleHandlesAndKeepsOrderAcrossLockSlices)
+{
+	ReplaceStoppedVoice();
+	m_Sound.SetChannel(0, 1.0f, 1.0f);
+	std::array<ISound::SVoiceUpdate, ISound::VOICE_BATCH_SIZE + 1> aUpdates{};
+	aUpdates[0] = {m_Old, 0.0f, vec2(5000, 0), 0.0f};
+	m_Sound.UpdateVoices(aUpdates);
+	ExpectAudible();
+	aUpdates[0] = {m_Replacement, 0.0f, vec2(5000, 0), 1.0f};
+	m_Sound.UpdateVoices(aUpdates);
+	for(short Sample : Mix())
+		EXPECT_EQ(Sample, 0);
+	aUpdates.back() = {m_Replacement, 0.0f, vec2(0, 0), 1.0f};
+	m_Sound.UpdateVoices(aUpdates);
+	ExpectAudible();
+	aUpdates.back().m_Volume = 0.0f;
+	m_Sound.UpdateVoices(aUpdates);
+	for(short Sample : Mix())
+		EXPECT_EQ(Sample, 0);
+}
+
+TEST_F(SoundVoiceHandle, SharedPcmKeepsSeparatePausePositionsAndSurvivesSlotUnload)
+{
+	EXPECT_EQ(m_Sound.RegisterSample({}), -1);
+	EXPECT_EQ(m_Sound.RegisterSample(CSoundVoiceTestAccess::SampleAtRate(m_Sound, m_SampleId, 44100)), -1);
+	auto Decoded = CSoundVoiceTestAccess::Decoded(m_Sound, m_SampleId);
+	const int Second = m_Sound.RegisterSample(Decoded);
+	Decoded = {};
+	ASSERT_GE(Second, 0);
+	ASSERT_NE(Second, m_SampleId);
+	EXPECT_TRUE(CSoundVoiceTestAccess::SamePcm(m_Sound, m_SampleId, Second));
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ExpectAudible();
+	m_Sound.Pause(m_SampleId);
+	ASSERT_TRUE(m_Sound.Play(0, Second, ISound::FLAG_LOOP, 1.0f).IsValid());
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleCurrentTime(Second), 0.0f);
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleCurrentTime(m_SampleId), 4.0f / 48000.0f);
+	m_Sound.UnloadSample(m_SampleId);
+	m_SampleId = Second;
+	ExpectAudible();
+}
+
+TEST_F(SoundVoiceHandle, UnloadBatchStopsOnlyOwnedVoicesAndReturnsSlotsOnce)
+{
+	const auto Decoded = CSoundVoiceTestAccess::Decoded(m_Sound, m_SampleId);
+	const int First = m_Sound.RegisterSample(Decoded);
+	const int Second = m_Sound.RegisterSample(Decoded);
+	ASSERT_GE(First, 0);
+	ASSERT_GE(Second, 0);
+	ASSERT_NE(First, Second);
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, First, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, Second, ISound::FLAG_LOOP, 1.0f).IsValid());
+	std::array<int, 65> aRetire;
+	aRetire.fill(-1);
+	aRetire.front() = First;
+	aRetire[1] = First;
+	aRetire.back() = Second;
+	m_Sound.UnloadSamples(aRetire);
+	EXPECT_TRUE(m_Sound.IsPlaying(m_SampleId));
+	ExpectAudible();
+	const int Reused = m_Sound.RegisterSample(Decoded);
+	const int ReusedAgain = m_Sound.RegisterSample(Decoded);
+	ASSERT_EQ(Reused, Second);
+	ASSERT_EQ(ReusedAgain, First);
+	EXPECT_FALSE(m_Sound.IsPlaying(Reused));
+	EXPECT_FALSE(m_Sound.IsPlaying(ReusedAgain));
+	const int Third = m_Sound.RegisterSample(Decoded);
+	ASSERT_GE(Third, 0);
+	EXPECT_NE(Third, First);
+	EXPECT_NE(Third, Second);
+	const int aRest[] = {Reused, ReusedAgain, Third};
+	m_Sound.UnloadSamples(aRest);
+}
+
+namespace
+{
+	// 只替换 Opus 编码边界，地图读取、请求队列、混音器注册和独立槽位使用生产实现。
+	class CMapSoundCodec final : public CSound
+	{
+		CSound &m_Mixer;
+		CDecodedSample m_Sample;
+
+	public:
+		mutable int m_Decodes = 0;
+		int m_Registrations = 0;
+		std::weak_ptr<IJob> m_CancelDuringDecode;
+
+		CMapSoundCodec(CSound &Mixer, int SampleId) :
+			m_Mixer(Mixer), m_Sample(CSoundVoiceTestAccess::Decoded(Mixer, SampleId)) {}
+		CDecodedSample PrepareOpusSample(const void *pData, unsigned Size, const char *, const IJob *) const override
+		{
+			if(Size != 4 || !pData || static_cast<const unsigned char *>(pData)[0] != 42)
+				return {};
+			++m_Decodes;
+			if(auto pJob = m_CancelDuringDecode.lock())
+				pJob->Abort();
+			return m_Sample;
+		}
+		int RegisterSample(const CDecodedSample &Sample) override
+		{
+			++m_Registrations;
+			return m_Mixer.RegisterSample(Sample);
+		}
+	};
+}
+
+TEST_F(SoundVoiceHandle, MapSoundJobDecodesEachBlockOrPathOnceAndPublishesSeparateSlots)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	ASSERT_TRUE(pStorage->CreateFolder("mapres", IStorage::TYPE_SAVE));
+	const uint8_t aData[] = {42, 1, 2, 3};
+	auto File = pStorage->OpenFile("mapres/source.opus", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	ASSERT_NE(File, nullptr);
+	EXPECT_EQ(io_write(File, aData, sizeof(aData)), sizeof(aData));
+	ASSERT_EQ(io_close(File), 0);
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(pStorage.get(), "samples.map"));
+	const int Version = 1;
+	Writer.AddItem(0, 0, sizeof(Version), &Version);
+	const int Data = Writer.AddData(sizeof(aData), aData);
+	const int Name = Writer.AddDataString("source");
+	const int OtherName = Writer.AddDataString("source");
+	ASSERT_TRUE(Writer.Finish());
+
+	CMapSoundCodec Codec(m_Sound, m_SampleId);
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	std::vector<CQmMapSoundDecodeJob::SInput> vInputs = {
+		{0, Name, Data, false}, {1, OtherName, Data, false}, {2, Name, -1, true}, {3, OtherName, -1, true}};
+	auto pJob = std::make_shared<CQmMapSoundDecodeJob>(&Codec, pStorage.get(), "samples.map", std::move(vInputs), true);
+	std::array<int, 4> aIds{-1, -1, -1, -1};
+	EXPECT_FALSE(pJob->Publish(aIds));
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	EXPECT_EQ(Codec.m_Decodes, 2);
+	EXPECT_EQ(Codec.m_Registrations, 0);
+	ASSERT_TRUE(pJob->Publish(aIds));
+	EXPECT_FALSE(pJob->Publish(aIds));
+	EXPECT_EQ(Codec.m_Registrations, 4);
+	pJob.reset();
+	for(size_t i = 0; i < aIds.size(); ++i)
+	{
+		ASSERT_GE(aIds[i], 0);
+		for(size_t j = 0; j < i; ++j)
+			EXPECT_NE(aIds[i], aIds[j]);
+		EXPECT_TRUE(CSoundVoiceTestAccess::SamePcm(m_Sound, m_SampleId, aIds[i]));
+		m_Sound.UnloadSample(aIds[i]);
+	}
+}
+
+TEST_F(SoundVoiceHandle, StoppedPoolLeavesRejectedJobCancelledAndDecodesFreshInlineCopy)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(pStorage.get(), "inline.map"));
+	const int Version = 1;
+	Writer.AddItem(0, 0, sizeof(Version), &Version);
+	const uint8_t aData[] = {42, 1, 2, 3};
+	const int Data = Writer.AddData(sizeof(aData), aData);
+	ASSERT_TRUE(Writer.Finish());
+	CMapSoundCodec Codec(m_Sound, m_SampleId);
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	Pool.Shutdown();
+	std::vector<CQmMapSoundDecodeJob::SInput> vInputs = {{0, -1, Data, false}};
+	auto pRejected = std::make_shared<CQmMapSoundDecodeJob>(&Codec, pStorage.get(), "inline.map", std::move(vInputs), true);
+	ASSERT_FALSE(Pool.TryAdd(pRejected));
+	ASSERT_TRUE(pRejected->Finished());
+	ASSERT_EQ(pRejected->State(), IJob::STATE_ABORTED);
+	ASSERT_EQ(Codec.m_Decodes, 0);
+
+	auto pRetry = pRejected->DecodeRejectedInline();
+	ASSERT_NE(pRetry, pRejected);
+	EXPECT_TRUE(pRetry->Ready());
+	EXPECT_TRUE(pRetry->Successful());
+	EXPECT_EQ(Codec.m_Decodes, 1);
+	std::array<int, 1> aIds{-1};
+	EXPECT_EQ(pRejected->State(), IJob::STATE_ABORTED);
+	EXPECT_FALSE(pRejected->Publish(aIds));
+	ASSERT_TRUE(pRetry->Publish(aIds));
+	ASSERT_GE(aIds[0], 0);
+	EXPECT_EQ(Codec.m_Registrations, 1);
+	ASSERT_TRUE(m_Sound.Play(0, aIds[0], ISound::FLAG_LOOP, 1.0f).IsValid());
+	ExpectAudible();
+	m_Sound.UnloadSamples(aIds);
+}
+
+TEST_F(SoundVoiceHandle, AbortedMapSoundJobNeverRegistersPartialSamples)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(pStorage.get(), "cancel.map"));
+	const int Version = 1;
+	Writer.AddItem(0, 0, sizeof(Version), &Version);
+	const uint8_t aData[] = {42, 1, 2, 3};
+	const int First = Writer.AddData(sizeof(aData), aData);
+	const int Second = Writer.AddData(sizeof(aData), aData);
+	ASSERT_TRUE(Writer.Finish());
+	CMapSoundCodec Codec(m_Sound, m_SampleId);
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	std::vector<CQmMapSoundDecodeJob::SInput> vInputs = {{0, -1, First, false}, {1, -1, Second, false}};
+	auto pJob = std::make_shared<CQmMapSoundDecodeJob>(&Codec, pStorage.get(), "cancel.map", std::move(vInputs), false);
+	Codec.m_CancelDuringDecode = pJob;
+	ASSERT_TRUE(Pool.TryAdd(pJob));
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	ASSERT_EQ(pJob->State(), IJob::STATE_ABORTED);
+	std::array<int, 2> aIds{-1, -1};
+	EXPECT_FALSE(pJob->Publish(aIds));
+	EXPECT_EQ(Codec.m_Decodes, 1);
+	EXPECT_EQ(Codec.m_Registrations, 0);
+	EXPECT_EQ(aIds[0], -1);
+	EXPECT_EQ(aIds[1], -1);
 }

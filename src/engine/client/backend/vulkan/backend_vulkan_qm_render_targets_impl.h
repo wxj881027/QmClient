@@ -281,7 +281,7 @@ inline bool CCommandProcessorFragment_Vulkan::SubmitCurrentCommandsAndRestartSwa
 
 inline bool CCommandProcessorFragment_Vulkan::SubmitRecordedCommandsAndRestartSwapPass()
 {
-	UploadNonFlushedBuffers<true>();
+	UploadFrameStreams();
 	if(m_HasError || !SubmitGraphicsCommands(false))
 		return false;
 	auto &Frame = CurrentFrame();

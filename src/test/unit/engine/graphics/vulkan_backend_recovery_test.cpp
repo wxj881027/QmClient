@@ -279,40 +279,125 @@ TEST(VulkanMappedMemory, StreamRangesRetainBufferOrderAndNeverMergeAllocations)
 	EXPECT_EQ(aRanges[1].size, 64u);
 }
 
-TEST(VulkanStreamMemory, ReleasesAllDescriptorsBeforeReleasingEachAllocationOnce)
+TEST(VulkanStreamMemory, PacksVertexAndUniformWritesWithoutOverlappingTheDynamicDescriptor)
 {
-	struct SSlice
-	{
-		size_t m_OffsetInBuffer;
-		int m_Block;
-		int m_Descriptor;
+	vulkan_memory::SStreamCursor Cursor{1024};
+	EXPECT_EQ(Cursor.Reserve(11, 0, 4), 0u);
+	EXPECT_EQ(Cursor.Reserve(16, 256, 64), 768u);
+	EXPECT_EQ(Cursor.Reserve(16, 0, 4), 12u);
+	EXPECT_EQ(Cursor.Reserve(89, 256, 64), 640u);
+	EXPECT_FALSE(Cursor.Reserve(613, 0, 4));
+	EXPECT_FALSE(Cursor.Reserve(257, 256, 64));
+	EXPECT_FALSE(Cursor.Reserve(8, 256, 0));
+	EXPECT_FALSE(Cursor.Reserve(8, 256, 6));
+	EXPECT_EQ(Cursor.Reserve(612, 0, 4), 28u);
+	EXPECT_FALSE(Cursor.Reserve(1, 256, 64));
+	EXPECT_EQ(Cursor.m_VertexEnd, Cursor.m_UniformBegin);
+}
+
+TEST(VulkanStreamMemory, FlushesOnlyTheNewPortionAfterAnIntermediateSubmit)
+{
+	using TStream = vulkan_memory::CFrameStream<int>;
+	TStream Stream(2);
+	constexpr size_t End = TStream::PAGE_SIZE;
+	size_t Offset = 0;
+	const auto Allocate = [](int &Id, size_t) {
+		Id = 7;
+		return true;
+	};
+	std::vector<size_t> vRanges;
+	const auto Record = [&](int Id, size_t Start, size_t Bytes) {
+		EXPECT_EQ(Id, 7);
+		vRanges.insert(vRanges.end(), {Start, Bytes});
 	};
 
-	std::vector<SSlice> vSlices = {{0, 1, 1}, {8192, 1, 2}, {16384, 1, 3}, {0, 2, 4}};
-	std::vector<int> vDescriptors;
-	std::vector<int> vBlocks;
-	const auto Release = [&] {
-		vulkan_memory::ReleaseStreamSlices(vSlices, [&](const SSlice &Slice) {
-			vDescriptors.push_back(Slice.m_Descriptor);
-		}, [&](const SSlice &Owner) {
-			if(Owner.m_Block == 1)
-			{
-				EXPECT_NE(std::find(vDescriptors.begin(), vDescriptors.end(), 1), vDescriptors.end());
-				EXPECT_NE(std::find(vDescriptors.begin(), vDescriptors.end(), 2), vDescriptors.end());
-				EXPECT_NE(std::find(vDescriptors.begin(), vDescriptors.end(), 3), vDescriptors.end());
-			}
-			else
-				EXPECT_NE(std::find(vDescriptors.begin(), vDescriptors.end(), 4), vDescriptors.end());
-			vBlocks.push_back(Owner.m_Block);
-		});
+	auto *pFirst = Stream.Reserve(16, 256, 64, Offset, Allocate);
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_EQ(Stream.Reserve(12, 0, 4, Offset, Allocate), pFirst);
+	Stream.FlushWrites(Record);
+	EXPECT_EQ(vRanges, (std::vector<size_t>{0, 12, End - 256, 16}));
+	vRanges.clear();
+	Stream.FlushWrites(Record);
+	EXPECT_TRUE(vRanges.empty());
+
+	ASSERT_EQ(Stream.Reserve(32, 0, 4, Offset, Allocate), pFirst);
+	ASSERT_EQ(Stream.Reserve(48, 256, 64, Offset, Allocate), pFirst);
+	Stream.FlushWrites(Record);
+	EXPECT_EQ(vRanges, (std::vector<size_t>{12, 32, End - 320, 64}));
+	vRanges.clear();
+	ASSERT_NE(Stream.Reserve(End, 0, 4, Offset, Allocate), nullptr);
+	Stream.FlushWrites(Record);
+	EXPECT_EQ(vRanges, (std::vector<size_t>{0, End}));
+}
+
+TEST(VulkanStreamMemory, RetiresOnlyCompletedPagesAndReleasesEachAllocationOnce)
+{
+	struct STrackedPage
+	{
+		std::vector<int> *m_pReleased = nullptr;
+		int m_Id = 0;
+		~STrackedPage()
+		{
+			if(m_pReleased)
+				m_pReleased->push_back(m_Id);
+		}
 	};
-	Release();
-	EXPECT_TRUE(vSlices.empty());
-	Release();
-	std::sort(vDescriptors.begin(), vDescriptors.end());
-	std::sort(vBlocks.begin(), vBlocks.end());
-	EXPECT_EQ(vDescriptors, (std::vector<int>{1, 2, 3, 4}));
-	EXPECT_EQ(vBlocks, (std::vector<int>{1, 2}));
+	using TStream = vulkan_memory::CFrameStream<STrackedPage>;
+	std::vector<int> vReleased;
+	int Count = 0;
+	const auto Allocate = [&](STrackedPage &Page, size_t) {
+		Page.m_pReleased = &vReleased;
+		Page.m_Id = ++Count;
+		return true;
+	};
+	{
+		size_t Offset = 0;
+		TStream Stream(3);
+		const auto Reserve = [&] { return Stream.Reserve(16, 256, 64, Offset, Allocate); };
+		auto *pFirst = Reserve();
+		ASSERT_NE(pFirst, nullptr);
+		Stream.Submit(0, 1);
+		auto *pSecond = Reserve();
+		ASSERT_NE(pSecond, nullptr);
+		EXPECT_NE(pFirst, pSecond);
+		Stream.Submit(1, 2);
+		Stream.Complete(2);
+		EXPECT_EQ(Stream.Trim(100, 1), 0u);
+		Stream.Complete(0);
+		Stream.Complete(0);
+		EXPECT_EQ(Reserve(), pFirst);
+		Stream.Submit(2, 3);
+		Stream.Complete(1);
+		EXPECT_EQ(Stream.Trim(2, 1), 0u);
+		EXPECT_EQ(Stream.Trim(3, 1), 1u);
+		EXPECT_EQ(vReleased, (std::vector<int>{2}));
+		ASSERT_NE(Reserve(), nullptr);
+		Stream.DiscardRecording();
+		EXPECT_EQ(Stream.Trim(100, 1), 1u);
+		EXPECT_EQ(vReleased, (std::vector<int>{2, 3}));
+	}
+	EXPECT_EQ(vReleased, (std::vector<int>{2, 3, 1}));
+}
+
+TEST(VulkanStreamMemory, FailedAllocationDoesNotConsumeTheRecordingOrPinAnOversizePage)
+{
+	using TStream = vulkan_memory::CFrameStream<int>;
+	TStream Stream(1);
+	size_t Offset = 0;
+	std::vector<size_t> vSizes;
+	const auto Allocate = [&](int &, size_t Size) {
+		vSizes.push_back(Size);
+		return vSizes.size() != 2;
+	};
+	ASSERT_NE(Stream.Reserve(TStream::PAGE_SIZE, 0, 4, Offset, Allocate), nullptr);
+	EXPECT_EQ(Stream.Reserve(4, 0, 4, Offset, Allocate), nullptr);
+	ASSERT_NE(Stream.Reserve(TStream::PAGE_SIZE * 2, 0, 4, Offset, Allocate), nullptr);
+	Stream.Submit(0, 1);
+	Stream.Complete(0);
+	ASSERT_NE(Stream.Reserve(32, 0, 4, Offset, Allocate), nullptr);
+	EXPECT_EQ(Offset, 0u);
+	EXPECT_EQ(vSizes, (std::vector<size_t>{TStream::PAGE_SIZE, TStream::PAGE_SIZE, TStream::PAGE_SIZE * 2}));
+	EXPECT_EQ(Stream.Trim(2, 1), 1u);
 }
 
 TEST(VulkanSwapChainReadback, UsesSubmittedImageExtentAfterWindowGrows)

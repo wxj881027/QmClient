@@ -568,6 +568,142 @@ namespace
 	}
 }
 
+namespace
+{
+	class PredictionAuxiliaryWorld : public testing::Test
+	{
+	protected:
+		CPredictionCollisionMap m_Map;
+		CLayers m_Layers;
+		CCollision m_Collision;
+		CPredictionTestWorld m_Regular;
+		CPredictionTestWorld m_Aux;
+		CCharacter *m_pLocal = nullptr;
+		const int m_Debug = g_Config.m_Debug;
+		const int m_EventDebug = g_Config.m_DbgPredictEvents;
+		const int m_Delay = g_Config.m_QmUnfreezeLagDelayTicks;
+
+		void SetUp() override
+		{
+			g_Config.m_Debug = 0;
+			g_Config.m_DbgPredictEvents = 0;
+			g_Config.m_QmUnfreezeLagDelayTicks = 8;
+			m_Layers.Init(&m_Map, false);
+			m_Collision.Init(&m_Layers);
+			m_Regular.Init(&m_Collision, m_Regular.TuningList(), nullptr);
+			m_Aux.m_GameTick = 0;
+			m_Regular.TuningList()->m_Gravity = 0.0f;
+			m_Regular.m_WorldConfig.m_PredictEvents = true;
+			auto Input = CharacterInput();
+			Input.m_X = Input.m_Y = 80;
+			m_pLocal = new CCharacter(&m_Regular, 0, &Input);
+			m_Regular.InsertEntity(m_pLocal);
+			m_Regular.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, vec2(80, 80), 0, m_Regular.GameTick(), SOUND_GUN_FIRE});
+		}
+		void TearDown() override
+		{
+			g_Config.m_Debug = m_Debug;
+			g_Config.m_DbgPredictEvents = m_EventDebug;
+			g_Config.m_QmUnfreezeLagDelayTicks = m_Delay;
+		}
+	};
+}
+
+TEST_F(PredictionAuxiliaryWorld, NonpositiveFreezeBoundDoesNotAllocateOrKeepStaleCorrection)
+{
+	m_pLocal->m_FreezeTime = 5;
+	m_pLocal->m_FreezeAccumulation = 0;
+	bool Prepared, Allocated;
+	{
+		CPredictionAllocationFailure Fail;
+		Prepared = m_Aux.PredictFreezeCorrection(m_Regular, 0, 8, false);
+		Allocated = Fail.Triggered();
+	}
+	EXPECT_TRUE(Prepared);
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(m_Aux.GetCharacterById(0), nullptr);
+	m_pLocal->m_FreezeAccumulation = 4;
+	ASSERT_TRUE(m_Aux.PredictFreezeCorrection(m_Regular, 0, 8, false));
+	ASSERT_NE(m_Aux.GetCharacterById(0), nullptr);
+	m_pLocal->m_FreezeTime = 0;
+	ASSERT_TRUE(m_Aux.PredictFreezeCorrection(m_Regular, 0, 8, false));
+	EXPECT_EQ(m_Aux.GetCharacterById(0), nullptr);
+	ASSERT_TRUE(m_Aux.PredictFreezeCorrection(m_Regular, 0, 8, true));
+	EXPECT_EQ(m_Aux.GameTick(), m_Regular.GameTick() + 8);
+}
+
+TEST_F(PredictionAuxiliaryWorld, UnfreezeFinishesAccumulationWithoutReplayingVisibleEffects)
+{
+	m_pLocal->m_FreezeTime = 3;
+	m_pLocal->m_FreezeAccumulation = 3;
+	m_pLocal->m_AliveAccumulation = 0;
+	ASSERT_TRUE(m_Aux.PredictFreezeCorrection(m_Regular, 0, 8, false));
+	ASSERT_NE(m_Aux.GetCharacterById(0), nullptr);
+	// 前两步冻结，第三步解冻后首次累计为 2，其余五步只累计。
+	EXPECT_EQ(m_Aux.GameTick(), m_Regular.GameTick() + 3);
+	EXPECT_EQ(m_Aux.GetCharacterById(0)->m_AliveAccumulation, 7);
+	EXPECT_EQ(m_pLocal->m_AliveAccumulation, 0);
+	EXPECT_EQ(m_pLocal->m_FreezeTime, 3);
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
+	m_Aux.CreatePredictedHammerHitEvent(vec2(80, 80), 0, 1);
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
+	ASSERT_EQ(m_Regular.m_PredictedEvents.size(), 1u);
+	EXPECT_FALSE(m_Regular.m_PredictedEvents.front().m_Handled);
+	EXPECT_TRUE(m_Regular.m_WorldConfig.m_PredictEvents);
+}
+
+TEST_F(PredictionAuxiliaryWorld, SmoothingSuppressesEventHistoryAndPracticeStillReceivesIt)
+{
+	ASSERT_TRUE(m_Aux.CopyWorldForSmoothing(m_Regular));
+	m_Aux.CreatePredictedHammerHitEvent(vec2(80, 80), 0, 1);
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
+	ASSERT_TRUE(m_Aux.CopyWorldClean(&m_Regular));
+	ASSERT_EQ(m_Aux.m_PredictedEvents.size(), 1u);
+	EXPECT_TRUE(m_Aux.m_WorldConfig.m_PredictEvents);
+	EXPECT_FALSE(m_Aux.m_PredictedEvents.front().m_Handled);
+}
+
+TEST_F(PredictionAuxiliaryWorld, FastInputRequiresOriginalSourceEndTickAndUnchangedSwitches)
+{
+	ASSERT_TRUE(m_Aux.ForkFastInput(m_Regular));
+	const int Tick = m_Regular.GameTick() + 1;
+	m_Aux.m_GameTick = Tick;
+	m_Aux.Tick();
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
+	EXPECT_TRUE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick + 1));
+	EXPECT_FALSE(m_Aux.CanResumePrediction(m_Regular, SERVER_TICK_SPEED));
+	ASSERT_NE(m_Aux.GetCharacterById(0), nullptr);
+	m_Aux.GetCharacterById(0)->Destroy();
+	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	ASSERT_TRUE(m_Aux.ForkFastInput(m_Regular));
+	m_Aux.m_GameTick = Tick;
+	m_Aux.Tick();
+	ASSERT_TRUE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	m_Regular.EditSwitchers().resize(1);
+	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	ASSERT_TRUE(m_Aux.ForkFastInput(m_Regular));
+	m_Aux.m_GameTick = Tick;
+	m_Aux.Tick();
+	ASSERT_TRUE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	m_pLocal->Destroy();
+	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+}
+
+TEST(PredictionRenderFrame, RegularPositionAndFreezeStayIndependentOfFastInputCore)
+{
+	CCharacterCore Core;
+	Core.Reset();
+	Core.m_Pos = vec2(64.25f, 29.5f);
+	Core.m_FreezeEnd = -1;
+	Core.m_LiveFrozen = true;
+	const auto Regular = SRegularPrediction::Capture(Core);
+	Core.Reset();
+	EXPECT_EQ(Regular.m_Pos, vec2(64.25f, 29.5f));
+	EXPECT_EQ(Regular.m_FreezeEnd, -1);
+	EXPECT_TRUE(Regular.m_LiveFrozen);
+}
+
 TEST(PredictionWorldCharacters, OnlineInterpolationOmitsSimulationStateAndPracticeKeepsActors)
 {
 	CPredictionTestWorld Source, Current, ExistingChild;

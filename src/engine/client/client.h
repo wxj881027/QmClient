@@ -77,57 +77,6 @@ class INotifications;
 class IStorage;
 class IUpdater;
 
-// 输入快照已通过 CSnapshot::IsValid。只在录制改写期间隐藏容量不足的对象。
-class CDemoSnapshotWriteGuard
-{
-	struct SItemKey
-	{
-		int m_Index;
-		int m_Key;
-	};
-
-	CSnapshot &m_Snapshot;
-	SItemKey m_aHiddenItems[CSnapshot::MAX_ITEMS];
-	int m_NumHiddenItems = 0;
-
-public:
-	explicit CDemoSnapshotWriteGuard(CSnapshot &Snapshot) :
-		m_Snapshot(Snapshot)
-	{
-		// 旧服务器发送前四个字段，只有 SpectatorCount 是可选尾字段。
-		constexpr int CameraFieldsSize = offsetof(CNetObj_DDNetSpectatorInfo, m_SpectatorCount);
-		constexpr int ProjectileSize = sizeof(CNetObj_Projectile);
-		for(int Index = 0; Index < Snapshot.NumItems(); ++Index)
-		{
-			const int Size = Snapshot.GetItemSize(Index);
-			if(Size >= CameraFieldsSize && Size >= ProjectileSize)
-				continue;
-
-			const CSnapshotItem *pItem = Snapshot.GetItem(Index);
-			const int InternalType = pItem->InternalType();
-			const bool ShortProjectile = InternalType == NETOBJTYPE_PROJECTILE && Size < ProjectileSize;
-			const bool ShortSpectatorInfo = Size < CameraFieldsSize && InternalType >= CSnapshot::OFFSET_UUID_TYPE &&
-							Snapshot.GetItemType(Index) == NETOBJTYPE_DDNETSPECTATORINFO;
-			if(!ShortProjectile && !ShortSpectatorInfo)
-				continue;
-
-			m_aHiddenItems[m_NumHiddenItems++] = {Index, pItem->Key()};
-			Snapshot.InvalidateItem(Index);
-		}
-	}
-
-	CDemoSnapshotWriteGuard(const CDemoSnapshotWriteGuard &) = delete;
-
-	~CDemoSnapshotWriteGuard()
-	{
-		for(int i = 0; i < m_NumHiddenItems; ++i)
-		{
-			const SItemKey &Item = m_aHiddenItems[i];
-			const_cast<CSnapshotItem *>(m_Snapshot.GetItem(Item.m_Index))->m_TypeAndId = Item.m_Key;
-		}
-	}
-};
-
 #if defined(CONF_VIDEORECORDER)
 // 线程句柄由客户端主线程管理，后台只写入拼接结果。
 class CSegmentConcatWorker
@@ -704,7 +653,7 @@ public:
 	void ProcessServerInfo(int Type, NETADDR *pFrom, const void *pData, int DataSize);
 	void ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy);
 
-	int UnpackAndValidateSnapshot(CSnapshot *pFrom, CSnapshotBuffer *pTo);
+	int UnpackAndValidateSnapshot(const CSnapshot *pFrom, CSnapshotBuffer *pTo, CDemoSnapshotWriter *pDemo = nullptr);
 
 	void ResetMapDownload(bool ResetActive);
 	void FinishMapDownload(EMapLoadSource Source);

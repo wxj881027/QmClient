@@ -105,7 +105,7 @@ struct CLxMusicIntegration::SImpl
 
 	// 当前句。
 	int64_t m_PositionMs = 0;
-	std::string m_CurrentLyric;
+	QmMusicLyrics::CPlaybackLine m_Line;
 
 	// 「一键开启」的结果提示:短时优先展示,避免下一轮轮询立刻覆盖掉。
 	std::string m_SetupNotice;
@@ -143,7 +143,7 @@ struct CLxMusicIntegration::SImpl
 		m_LyricRetryCount = 0;
 		m_NextLyricRetryTick = 0;
 		m_PositionMs = 0;
-		m_CurrentLyric.clear();
+		m_Line.Reset();
 	}
 
 	void ResetConnection()
@@ -209,6 +209,7 @@ void CLxMusicIntegration::OnUpdate()
 	{
 		if(m_pImpl->m_HasStatus || !m_pImpl->m_Error.empty())
 			m_pImpl->ResetConnection();
+		SetUpdateActive(false);
 		return;
 	}
 
@@ -245,20 +246,11 @@ void CLxMusicIntegration::OnUpdate()
 	}
 	m_pImpl->m_PositionMs = std::max<int64_t>(0, PositionMs);
 
+	m_pImpl->m_ActiveLyrics = m_pImpl->m_HasLyrics;
 	if(m_pImpl->m_HasLyrics)
-	{
-		const NeteaseLyrics::SSelectedLine Selected = NeteaseLyrics::SelectCurrentLine(m_pImpl->m_Lyrics.m_Timeline, m_pImpl->m_PositionMs);
-		if(Selected.m_pLine == nullptr)
-			m_pImpl->m_CurrentLyric.clear();
-		else
-			m_pImpl->m_CurrentLyric = Selected.m_pLine->m_Text;
-		m_pImpl->m_ActiveLyrics = true;
-	}
+		m_pImpl->m_Line.Update(m_pImpl->m_Lyrics, m_pImpl->m_PositionMs);
 	else
-	{
-		m_pImpl->m_CurrentLyric.clear();
-		m_pImpl->m_ActiveLyrics = false;
-	}
+		m_pImpl->m_Line.Reset();
 }
 
 void CLxMusicIntegration::RefreshClientConfig()
@@ -447,16 +439,17 @@ bool CLxMusicIntegration::GetCurrentLyric(char *pBuffer, size_t BufferSize) cons
 	pBuffer[0] = '\0';
 	if(!g_Config.m_QmLyricsInMediaIsland)
 		return false;
-	if(!m_pImpl->m_HasIdentity || !m_pImpl->m_HasLyrics || m_pImpl->m_CurrentLyric.empty())
+	const auto Current = m_pImpl->m_Line.Text(m_pImpl->m_Lyrics);
+	if(!m_pImpl->m_HasIdentity || !m_pImpl->m_HasLyrics || Current.empty())
 		return false;
-	CopyUtf8(pBuffer, BufferSize, m_pImpl->m_CurrentLyric);
+	CopyUtf8(pBuffer, BufferSize, Current);
 	return pBuffer[0] != '\0';
 }
 
 bool CLxMusicIntegration::HasCurrentLyric() const
 {
 	return g_Config.m_QmLyricsInMediaIsland != 0 &&
-	       m_pImpl->m_HasIdentity && m_pImpl->m_HasLyrics && !m_pImpl->m_CurrentLyric.empty();
+	       m_pImpl->m_HasIdentity && m_pImpl->m_HasLyrics && !m_pImpl->m_Line.Text(m_pImpl->m_Lyrics).empty();
 }
 
 bool CLxMusicIntegration::HasActiveLyrics() const
@@ -474,11 +467,8 @@ QmMusicLyrics::SSourceSnapshot CLxMusicIntegration::LyricsSnapshot() const
 {
 	if(!m_pImpl->m_HasIdentity || !m_pImpl->m_HasLyrics)
 		return {};
-	const auto Selected = NeteaseLyrics::SelectCurrentLine(m_pImpl->m_Lyrics.m_Timeline, m_pImpl->m_PositionMs);
-	return {m_pImpl->m_SongId, 0, 0, m_pImpl->m_ActiveLyrics, &m_pImpl->m_Lyrics,
-		m_pImpl->m_CurrentLyric, QmMusicLyrics::TranslationAt(m_pImpl->m_Lyrics, Selected.m_Index),
-		Selected.m_pLine ? Selected.m_pLine->m_StartMs : -1,
-		Selected.m_pLine ? Selected.m_pLine->m_EndMs : -1, m_pImpl->m_PositionMs};
+	return m_pImpl->m_Line.Snapshot({m_pImpl->m_SongId, 0, 0, m_pImpl->m_ActiveLyrics, &m_pImpl->m_Lyrics,
+		{}, {}, -1, -1, m_pImpl->m_PositionMs, {}, false});
 }
 
 bool CLxMusicIntegration::GetStatus(char *pBuffer, size_t BufferSize) const

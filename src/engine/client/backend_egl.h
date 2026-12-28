@@ -171,6 +171,7 @@ public:
 	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
 	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
 	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }
+	bool HasMaskTextures() const override { return m_Capabilities.m_MaskTextures; }
 	bool HasSolidStream() const override { return m_Capabilities.m_SolidStream; }
 	bool HasTextStream() const override { return m_Capabilities.m_TextStream; }
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }

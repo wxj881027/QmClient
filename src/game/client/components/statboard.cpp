@@ -25,6 +25,8 @@ CStatboard::CStatboard()
 
 void CStatboard::OnReset()
 {
+	m_Order.Invalidate();
+	m_StatsDirty = true;
 	for(auto &Stat : GameClient()->m_aStats)
 		Stat.Reset();
 	m_Active = false;
@@ -59,6 +61,7 @@ void CStatboard::OnMessage(int MsgType, void *pRawMsg)
 
 	if(MsgType == NETMSGTYPE_SV_KILLMSG)
 	{
+		m_StatsDirty = true;
 		CNetMsg_Sv_KillMsg *pMsg = (CNetMsg_Sv_KillMsg *)pRawMsg;
 		CGameClient::CClientStats *pStats = GameClient()->m_aStats;
 
@@ -83,6 +86,7 @@ void CStatboard::OnMessage(int MsgType, void *pRawMsg)
 	}
 	else if(MsgType == NETMSGTYPE_SV_KILLMSGTEAM)
 	{
+		m_StatsDirty = true;
 		CNetMsg_Sv_KillMsgTeam *pMsg = (CNetMsg_Sv_KillMsgTeam *)pRawMsg;
 		CGameClient::CClientStats *pStats = GameClient()->m_aStats;
 
@@ -153,6 +157,17 @@ void CStatboard::OnRender()
 		RenderGlobalStats();
 }
 
+std::span<const int> CStatboard::PlayerRows()
+{
+	const auto &Snap = GameClient()->m_Snap;
+	const auto ActiveTeam = [&](int Id) {
+		return GameClient()->m_aStats[Id].IsActive() ? GameClient()->m_aClients[Id].m_Team : TEAM_SPECTATORS;
+	};
+	if(m_Order.Prepare(GameClient()->Scene().Revision(), GameClient()->IsTeamPlay(), Snap.m_apInfoByScore, ActiveTeam))
+		m_StatsDirty = true;
+	return m_Order.Indices();
+}
+
 void CStatboard::RenderGlobalStats()
 {
 	const float StatboardWidth = 400 * 3.0f * Graphics()->ScreenAspect();
@@ -160,33 +175,9 @@ void CStatboard::RenderGlobalStats()
 	float StatboardContentWidth = 260.0f;
 	float StatboardContentHeight = 750.0f;
 
-	const CNetObj_PlayerInfo *apPlayers[MAX_CLIENTS] = {nullptr};
-	int NumPlayers = 0;
-
-	// sort red or dm players by score
-	for(const auto *pInfo : GameClient()->m_Snap.m_apInfoByScore)
-	{
-		if(!pInfo || !GameClient()->m_aStats[pInfo->m_ClientId].IsActive() || GameClient()->m_aClients[pInfo->m_ClientId].m_Team != TEAM_RED)
-			continue;
-		apPlayers[NumPlayers] = pInfo;
-		NumPlayers++;
-	}
-
-	// sort blue players by score after
-	if(GameClient()->IsTeamPlay())
-	{
-		for(const auto *pInfo : GameClient()->m_Snap.m_apInfoByScore)
-		{
-			if(!pInfo || !GameClient()->m_aStats[pInfo->m_ClientId].IsActive() || GameClient()->m_aClients[pInfo->m_ClientId].m_Team != TEAM_BLUE)
-				continue;
-			apPlayers[NumPlayers] = pInfo;
-			NumPlayers++;
-		}
-	}
-
-	// Dirty hack. Do not show scoreboard if there are more than 32 players
-	// remove as soon as support of more than 32 players is required
-	if(NumPlayers > 32)
+	const auto Rows = PlayerRows();
+	const int NumPlayers = static_cast<int>(Rows.size());
+	if(NumPlayers > MAX_VISIBLE_ROWS)
 		return;
 
 	//clear motd if it is active
@@ -201,14 +192,31 @@ void CStatboard::RenderGlobalStats()
 	if(GameWithFlags)
 		StatboardContentWidth += 150; // Grabs & Flags
 
-	bool aDisplayWeapon[NUM_WEAPONS] = {false};
-	for(int i = 0; i < NumPlayers; i++)
+	// 击杀消息会在两个快照间到达。每分钟击杀数还依赖当前游戏时钟，暂停或回放跳转时也按实际值刷新。
+	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	const int TickSpeed = Client()->GameTickSpeed();
+	if(m_StatsDirty || m_LastTick != Tick || m_LastTickSpeed != TickSpeed)
 	{
-		const CGameClient::CClientStats *pStats = &GameClient()->m_aStats[apPlayers[i]->m_ClientId];
-		for(int j = 0; j < NUM_WEAPONS; j++)
-			aDisplayWeapon[j] = aDisplayWeapon[j] || pStats->m_aFragsWith[j] || pStats->m_aDeathsFrom[j];
+		if(m_StatsDirty)
+			m_aDisplayWeapon.fill(false);
+		for(int i = 0; i < NumPlayers; ++i)
+		{
+			const int Id = GameClient()->m_Snap.m_apInfoByScore[Rows[i]]->m_ClientId;
+			const auto &Stats = GameClient()->m_aStats[Id];
+			auto &Text = m_aRowText[i];
+			if(m_StatsDirty)
+			{
+				Text.UpdateFrags(Stats.m_Frags, Stats.m_Deaths);
+				for(int j = 0; j < NUM_WEAPONS; ++j)
+					m_aDisplayWeapon[j] = m_aDisplayWeapon[j] || Stats.m_aFragsWith[j] || Stats.m_aDeathsFrom[j];
+			}
+			Text.UpdateFpm(Stats.GetFPM(Tick, TickSpeed));
+		}
+		m_LastTick = Tick;
+		m_LastTickSpeed = TickSpeed;
+		m_StatsDirty = false;
 	}
-	for(bool DisplayWeapon : aDisplayWeapon)
+	for(bool DisplayWeapon : m_aDisplayWeapon)
 		if(DisplayWeapon)
 			StatboardContentWidth += 80;
 
@@ -245,7 +253,7 @@ void CStatboard::RenderGlobalStats()
 	px -= 40;
 	for(int i = 0; i < NUM_WEAPONS; i++)
 	{
-		if(!aDisplayWeapon[i])
+		if(!m_aDisplayWeapon[i])
 			continue;
 		float ScaleX, ScaleY;
 		Graphics()->GetSpriteScale(g_pData->m_Weapons.m_aId[i].m_pSpriteBody, ScaleX, ScaleY);
@@ -291,9 +299,10 @@ void CStatboard::RenderGlobalStats()
 		TeeSizemod = 0.7f;
 	}
 
+	const auto LabelScope = scoreboard_score::SLabelScope::Current(*GameClient(), g_Config.m_QmStreamerFilterWords != 0);
 	for(int j = 0; j < NumPlayers; j++)
 	{
-		const CNetObj_PlayerInfo *pInfo = apPlayers[j];
+		const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apInfoByScore[Rows[j]];
 		const CGameClient::CClientStats *pStats = &GameClient()->m_aStats[pInfo->m_ClientId];
 
 		if(GameClient()->m_Snap.m_LocalClientId == pInfo->m_ClientId || (GameClient()->m_Snap.m_SpecInfo.m_Active && pInfo->m_ClientId == GameClient()->m_Snap.m_SpecInfo.m_SpectatorId))
@@ -307,106 +316,46 @@ void CStatboard::RenderGlobalStats()
 
 		RenderTools()->RenderIdleTeeAtCenter(&Teeinfo, vec2(x + Teeinfo.m_Size / 2, y + LineHeight / 2.0f), EMOTE_NORMAL, vec2(1, 0));
 
-		char aBuf[128];
 		CTextCursor Cursor;
 		Cursor.SetPosition(vec2(x + 64, y + (LineHeight * 0.95f - FontSize) / 2.f));
 		Cursor.m_FontSize = FontSize;
 		Cursor.m_Flags |= TEXTFLAG_STOP_AT_END;
 		Cursor.m_LineWidth = 220;
-		char aNameBuf[MAX_NAME_LENGTH];
-		GameClient()->FormatStreamerName(pInfo->m_ClientId, aNameBuf, sizeof(aNameBuf));
-		TextRender()->TextEx(&Cursor, aNameBuf, -1);
+		auto &Text = m_aRowText[j];
+		Text.m_Name.Prepare(*GameClient(), pInfo->m_ClientId, LabelScope);
+		TextRender()->TextEx(&Cursor, Text.m_Name.m_aName, -1);
 
 		px = 325;
-
-		// FRAGS
-		{
-			str_format(aBuf, sizeof(aBuf), "%d", pStats->m_Frags);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
+		const float TextY = y + (LineHeight * 0.95f - FontSize) / 2.f;
+		const auto DrawRight = [&](const char *pText) {
+			const float Width = TextRender()->TextWidth(FontSize, pText, -1, -1.0f);
+			TextRender()->Text(x - Width + px, TextY, FontSize, pText, -1.0f);
 			px += 85;
-		}
-		// DEATHS
-		{
-			str_format(aBuf, sizeof(aBuf), "%d", pStats->m_Deaths);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// SUICIDES
-		{
-			px += 10;
-			str_format(aBuf, sizeof(aBuf), "%d", pStats->m_Suicides);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// RATIO
-		{
-			if(pStats->m_Deaths == 0)
-				str_copy(aBuf, "--");
-			else
-				str_format(aBuf, sizeof(aBuf), "%.2f", (float)(pStats->m_Frags) / pStats->m_Deaths);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// NET
-		{
-			str_format(aBuf, sizeof(aBuf), "%+d", pStats->m_Frags - pStats->m_Deaths);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// FPM
-		{
-			float Fpm = pStats->GetFPM(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
-			str_format(aBuf, sizeof(aBuf), "%.1f", Fpm);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// SPREE
-		{
-			str_format(aBuf, sizeof(aBuf), "%d", pStats->m_CurrentSpree);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// BEST SPREE
-		{
-			str_format(aBuf, sizeof(aBuf), "%d", pStats->m_BestSpree);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// GRABS
+		};
+		DrawRight(Text.m_aFrags);
+		DrawRight(Text.m_aDeaths);
+		px += 10;
+		DrawRight(Text.m_Suicides.Get(pStats->m_Suicides));
+		DrawRight(Text.m_aRatio);
+		DrawRight(Text.m_aNet);
+		DrawRight(Text.m_aFpm);
+		DrawRight(Text.m_Spree.Get(pStats->m_CurrentSpree));
+		DrawRight(Text.m_Best.Get(pStats->m_BestSpree));
 		if(GameWithFlags)
-		{
-			str_format(aBuf, sizeof(aBuf), "%d", pStats->m_FlagGrabs);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-			px += 85;
-		}
-		// WEAPONS
-		px -= 40;
-		for(int i = 0; i < NUM_WEAPONS; i++)
-		{
-			if(!aDisplayWeapon[i])
-				continue;
+			DrawRight(Text.m_Grabs.Get(pStats->m_FlagGrabs));
 
-			str_format(aBuf, sizeof(aBuf), "%d/%d", pStats->m_aFragsWith[i], pStats->m_aDeathsFrom[i]);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x + px - TextWidth / 2, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
+		px -= 40;
+		for(int i = 0; i < NUM_WEAPONS; ++i)
+		{
+			if(!m_aDisplayWeapon[i])
+				continue;
+			const char *pWeapon = Text.Weapon(i, pStats->m_aFragsWith[i], pStats->m_aDeathsFrom[i]);
+			const float Width = TextRender()->TextWidth(FontSize, pWeapon, -1, -1.0f);
+			TextRender()->Text(x + px - Width / 2, TextY, FontSize, pWeapon, -1.0f);
 			px += 80;
 		}
-		// FLAGS
 		if(GameWithFlags)
-		{
-			str_format(aBuf, sizeof(aBuf), "%d", pStats->m_FlagCaptures);
-			const float TextWidth = TextRender()->TextWidth(FontSize, aBuf, -1, -1.0f);
-			TextRender()->Text(x - TextWidth + px, y + (LineHeight * 0.95f - FontSize) / 2.f, FontSize, aBuf, -1.0f);
-		}
+			DrawRight(Text.m_Captures.Get(pStats->m_FlagCaptures));
 		y += LineHeight;
 	}
 }
@@ -445,35 +394,12 @@ CStatboardCsv CStatboard::FormatStats()
 	const CServerInfo &CurrentServerInfo = Client()->ServerInfo();
 	CStatboardCsv Csv(CurrentServerInfo.m_aName, CurrentServerInfo.m_aGameType, CurrentServerInfo.m_aMap);
 
-	// sort players
-	const CNetObj_PlayerInfo *apPlayers[MAX_CLIENTS] = {nullptr};
-	int NumPlayers = 0;
-
-	// sort red or dm players by score
-	for(const auto *pInfo : GameClient()->m_Snap.m_apInfoByScore)
-	{
-		if(!pInfo || !GameClient()->m_aStats[pInfo->m_ClientId].IsActive() || GameClient()->m_aClients[pInfo->m_ClientId].m_Team != TEAM_RED)
-			continue;
-		apPlayers[NumPlayers] = pInfo;
-		NumPlayers++;
-	}
-
-	// sort blue players by score after
-	if(GameClient()->IsTeamPlay())
-	{
-		for(const auto *pInfo : GameClient()->m_Snap.m_apInfoByScore)
-		{
-			if(!pInfo || !GameClient()->m_aStats[pInfo->m_ClientId].IsActive() || GameClient()->m_aClients[pInfo->m_ClientId].m_Team != TEAM_BLUE)
-				continue;
-			apPlayers[NumPlayers] = pInfo;
-			NumPlayers++;
-		}
-	}
-
 	const bool GameWithFlags = GameClient()->m_Snap.m_pGameInfoObj && (GameClient()->m_Snap.m_pGameInfoObj->m_GameFlags & GAMEFLAG_FLAGS);
-	for(int i = 0; i < NumPlayers; i++)
+	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	const int TickSpeed = Client()->GameTickSpeed();
+	for(const int Index : PlayerRows())
 	{
-		const CNetObj_PlayerInfo *pInfo = apPlayers[i];
+		const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apInfoByScore[Index];
 		const int ClientId = pInfo->m_ClientId;
 		const auto &ClientData = GameClient()->m_aClients[ClientId];
 		const auto &Stats = GameClient()->m_aStats[ClientId];
@@ -487,7 +413,7 @@ CStatboardCsv CStatboard::FormatStats()
 			.m_Frags = Stats.m_Frags,
 			.m_Deaths = Stats.m_Deaths,
 			.m_Suicides = Stats.m_Suicides,
-			.m_Fpm = Stats.GetFPM(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed()),
+			.m_Fpm = Stats.GetFPM(Tick, TickSpeed),
 			.m_Spree = Stats.m_CurrentSpree,
 			.m_BestSpree = Stats.m_BestSpree,
 			.m_FragsWith = Stats.m_aFragsWith,

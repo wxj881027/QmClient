@@ -3614,6 +3614,7 @@ if(CLIENT)
     map_download_file.h
     map_download_writer.h
     message_repack.h
+    qm_demo_snapshot.h
     qm_snapshot_lookup.h
     snapshot_ticks.h
     sixup_connless.h
@@ -4061,6 +4062,7 @@ if(CLIENT)
     components/maplayers.h
     components/mapsounds.cpp
     components/mapsounds.h
+    components/map_sound_decode_job.h
     components/map_sound_source_queue.h
     components/menu_background.cpp
     components/menu_background.h
@@ -4267,6 +4269,7 @@ if(CLIENT)
     components/qmclient/map_preview_panel.cpp
     components/qmclient/map_preview_panel.h
     components/qmclient/map_preview_upload.h
+    components/qmclient/preview_image_upload.h
     components/qmclient/entity_atlas.cpp
     components/qmclient/entity_atlas.h
     components/qmclient/map_image_decode_job.cpp
@@ -8045,6 +8048,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/settings/qm_warlist_card_layout_test.cpp
       src/game/client/components/qmclient/warlist_model.cpp
       src/game/client/components/qmclient/practice_tick_shift.cpp
+      src/game/client/components/qmclient/snapshot_entities.cpp
       src/test/integration/client/prediction_entity_copy_test.cpp
       src/test/integration/client/prediction_world_copy_test.cpp
       src/game/client/prediction/entity.cpp

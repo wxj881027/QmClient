@@ -9,6 +9,20 @@
 
 #include <vector>
 
+// 常规预测末 tick 只有平滑校正读取坐标，快速输入下的武器与皮肤读取冻结状态。
+// 之后的视觉外推可以覆盖渲染核心，不能同时覆盖这三个常规结果。
+struct SRegularPrediction
+{
+	vec2 m_Pos = vec2(0, 0);
+	int m_FreezeEnd = 0;
+	bool m_LiveFrozen = false;
+
+	static SRegularPrediction Capture(const CCharacterCore &Core)
+	{
+		return {Core.m_Pos, Core.m_FreezeEnd, Core.m_LiveFrozen};
+	}
+};
+
 // 上一 tick 只发布插值和爆炸归属所需的值。快照实体销毁、复用或更换世界后仍能独立读取。
 class CPredictionRenderFrame
 {

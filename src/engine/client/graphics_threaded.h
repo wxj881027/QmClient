@@ -50,6 +50,8 @@ namespace TextureFlag
 	inline constexpr uint32_t TO_3D_TEXTURE = 1 << 1;
 	inline constexpr uint32_t TO_2D_ARRAY_TEXTURE = 1 << 2;
 	inline constexpr uint32_t NO_2D_TEXTURE = 1 << 3;
+	inline constexpr uint32_t ALPHA_MASK = 1 << 4;
+	inline constexpr uint32_t GRAY_ALPHA_MASK = 1 << 5;
 };
 
 enum class EPrimitiveType
@@ -749,10 +751,18 @@ public:
 			int m_aTextures[MAX_TEXTURES];
 			unsigned m_NumTextures;
 			unsigned m_Count;
-			// 普通图层和材质网格共用纹理、裁剪和提交路径。网格调色表只记录一次。
+			// 普通图层和材质网格共用纹理、裁剪和提交路径。同一批内按原始浮点值复用色表和投影。
 			vec4 *m_pGridData = nullptr;
 			unsigned m_GridDivisions = 0;
 			unsigned m_TrailSteps = 0;
+			// [头][色表][逆序投影][实例]。表只在插入新条目时扩展，限制查找和搬移次数。
+			static constexpr unsigned MAX_TABLE_ENTRIES = 8;
+			static_assert(MAX_TEXTURES <= 8 && MAX_TABLE_ENTRIES <= 8);
+			unsigned char m_NumProjections = 0;
+			unsigned char m_NumPalettes = 0;
+			unsigned char m_LastPalette = 0;
+			using ELayout = IGraphics::SMaterialSamples::ELayout;
+			ELayout m_GridLayout = ELayout::GRID;
 			bool m_UnitSprites = false;
 			// 完整贴图的四角可由翻转位重建。任意裁切保留四个原始浮点坐标。
 			bool m_ExplicitUv = false;
@@ -815,25 +825,47 @@ public:
 					++Slot;
 				return Slot;
 			}
-			unsigned GridStride() const { return m_TrailSteps ? 5 : 3; }
+			unsigned PaletteSize() const { return IGraphics::SMaterialSamples::Count(m_GridDivisions, m_GridLayout); }
+			unsigned GridStart() const { return 1 + m_NumPalettes * PaletteSize() + m_NumProjections; }
+			bool InlineTint() const { return m_GridLayout == ELayout::SOLID; }
+			static unsigned RecordSize(unsigned Steps, ELayout Layout) { return Steps ? 4 : (Layout == ELayout::SOLID ? 3 : 2); }
+			unsigned GridStride() const { return RecordSize(m_TrailSteps, m_GridLayout); }
+			float GridSampling() const
+			{
+				if(m_UnitSprites)
+					return static_cast<float>(m_Count);
+				if(m_GridLayout == ELayout::COLUMNS)
+					return -1.f;
+				return m_GridLayout == ELayout::ROWS ? -2.f : 0.f;
+			}
+			float GridHeader() const
+			{
+				if(m_UnitSprites)
+					return 0;
+				const float Start = static_cast<float>(GridStart());
+				return InlineTint() ? -Start : Start;
+			}
 			unsigned GridInstanceCount() const { return m_TrailSteps ? m_TrailSteps * m_Count : m_Count; }
 			unsigned GridVectorCount() const
 			{
 				if(m_UnitSprites)
 					return UnitVectors(m_Count);
-				const unsigned Palette = m_TrailSteps ? 0 : (m_GridDivisions + 1) * (m_GridDivisions + 1);
-				return 1 + Palette + GridStride() * m_Count;
+				return GridStart() + GridStride() * m_Count;
 			}
 			bool ValidGrid(unsigned Capacity) const
 			{
 				if(!m_pGridData || !m_Count || !m_GridDivisions || m_GridDivisions > IGraphics::SMaterialGrid::MAX_DIVISIONS ||
 					m_Count > (m_UnitSprites ? MAX_UNIT_SPRITES : MAX_LAYERS) ||
 					m_TrailSteps > 16 || ((m_TrailSteps || m_UnitSprites) && m_GridDivisions != 1) ||
-					(m_TrailSteps && m_UnitSprites))
+					(m_TrailSteps && m_UnitSprites) || m_NumProjections > MAX_TABLE_ENTRIES ||
+					m_NumPalettes > MAX_TABLE_ENTRIES || (m_UnitSprites != (m_NumProjections == 0)) ||
+					((m_TrailSteps || m_UnitSprites) && m_GridLayout != ELayout::GRID) ||
+					(m_NumPalettes == 0) != (m_UnitSprites || m_TrailSteps || InlineTint()))
 					return false;
 				return GridVectorCount() <= Capacity && m_pGridData[0].x == static_cast<float>(m_GridDivisions) &&
 				       m_pGridData[0].y == static_cast<float>(m_TrailSteps) &&
-				       m_pGridData[0].z == static_cast<float>(m_UnitSprites ? m_Count : 0);
+				       m_pGridData[0].z == GridSampling() &&
+				       m_pGridData[0].w == GridHeader();
 			}
 		};
 		SBatch *m_pBatch = nullptr;
@@ -946,7 +978,7 @@ public:
 		size_t m_Width;
 		size_t m_Height;
 		int m_Flags;
-		// data must be in RGBA format
+		// 默认 RGBA。遮罩命令的标志明确区分 R 和 RA，文字图集另走专用命令。
 		mutable uint8_t *m_pData = nullptr;
 		mutable SGraphicsUploadRelease m_Release;
 	};
@@ -1115,6 +1147,8 @@ public:
 
 	void BeginBackdropCommands()
 	{
+		// 新的背景源即将覆盖旧输出。先按旧消费者完成上一条链，避免混用两次采样区域。
+		DiscardUnusedBackdrop(true);
 		m_pBackdropBefore = m_pCmdBufferTail;
 		m_pFinalBackdropPass = nullptr;
 		m_BackdropRegions = {};
@@ -1187,7 +1221,7 @@ public:
 	SCommand *Head() { return m_pCmdBufferHead; }
 
 	SCommand_RenderQuadContainerEx *PreviousSprite(const SCommand_RenderQuadContainerEx &Command, bool Material = false);
-	bool ExtendMaterialGrid(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Capacity);
+	bool ExtendMaterialGrid(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Extra, unsigned Capacity);
 	bool ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count, bool ExplicitUv);
 	bool AppendSprite(SCommand_RenderQuadContainerEx &Previous, const SCommand_RenderQuadContainerEx &Command,
 		const SVertex *pPrevious, const SVertex *pCurrent, unsigned MaxTextures);
@@ -1468,19 +1502,25 @@ private:
 		// 有跨提交、尺寸不符或无关绘制时仍处理完整输入。
 		using EMode = IGraphics::EBlurMode;
 		constexpr int MaxPasses = 2 * IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS + 1;
-		if(m_BackdropCommands < 4 || (m_BackdropCommands - 1) % 3 != 0 || m_BackdropCommands > 1 + 3 * MaxPasses)
-			return;
-		const int NumPasses = static_cast<int>((m_BackdropCommands - 1) / 3);
 		SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head();
-		if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_CAPTURE_BACKBUFFER)
+		if(!pCmd)
 			return;
-
-		auto *pCapture = static_cast<SCommand_RenderTarget_CaptureBackbuffer *>(pCmd);
-		int Source = pCapture->m_TargetId;
+		// 已完成的离屏层从第一次滤镜开始追踪。交换链则还要反推出捕获的范围。
+		auto *pCapture = pCmd->m_Cmd == CMD_RENDER_TARGET_CAPTURE_BACKBUFFER ?
+					 static_cast<SCommand_RenderTarget_CaptureBackbuffer *>(pCmd) : nullptr;
+		const size_t Prefix = pCapture ? 1 : 0;
+		if(m_BackdropCommands < Prefix + 3 || (m_BackdropCommands - Prefix) % 3 != 0 || m_BackdropCommands > Prefix + 3 * MaxPasses)
+			return;
+		const int NumPasses = static_cast<int>((m_BackdropCommands - Prefix) / 3);
+		int Source = -1;
+		if(pCapture)
+		{
+			Source = pCapture->m_TargetId;
+			pCmd = pCmd->m_pNext;
+		}
 		std::array<SCommand_RenderTarget_GaussianBlurPass *, MaxPasses> apPasses;
 		for(int i = 0; i < NumPasses; ++i)
 		{
-			pCmd = pCmd->m_pNext;
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_BEGIN)
 				return;
 			const int Destination = static_cast<SCommand_RenderTarget_Begin *>(pCmd)->m_TargetId;
@@ -1488,6 +1528,8 @@ private:
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
 				return;
 			auto *pPass = static_cast<SCommand_RenderTarget_GaussianBlurPass *>(pCmd);
+			if(i == 0 && !pCapture)
+				Source = pPass->m_SourceTargetId;
 			if(Source < 0 || Destination < 0 || Source == Destination || pPass->m_SourceTargetId != Source ||
 				pPass->m_SourceSize.x <= 0 || pPass->m_SourceSize.y <= 0 ||
 				pPass->m_DestinationSize.x <= 0 || pPass->m_DestinationSize.y <= 0 ||
@@ -1507,9 +1549,10 @@ private:
 			pCmd = pCmd->m_pNext;
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_END)
 				return;
+			pCmd = pCmd->m_pNext;
 		}
 
-		for(int i = NumPasses - 1; i >= 0; --i)
+		for(int i = NumPasses - 1; i >= (pCapture ? 0 : 1); --i)
 		{
 			const auto &Pass = *apPasses[i];
 			auto &Input = i == 0 ? pCapture->m_Regions : apPasses[i - 1]->m_Regions;
@@ -1662,6 +1705,7 @@ public:
 	virtual unsigned SpriteTextureSlots() const { return 0; }
 	virtual bool HasColoredSprites() const { return false; }
 	virtual bool HasTextOutlines() const { return false; }
+	virtual bool HasMaskTextures() const { return false; }
 	virtual bool HasSolidStream() const { return false; }
 	virtual bool HasTextStream() const { return false; }
 	virtual bool HasRenderTargets() { return false; }
@@ -1742,11 +1786,21 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_GLTextBufferingEnabled;
 	bool m_GLQuadContainerBufferingEnabled;
 	unsigned m_SpriteTextureSlots = 0;
+	// 一次只保留一个硬件批次。筛掉不可见层后才分配命令内存和纹理槽。
+	using TSpriteCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	struct SPreparedLayer
+	{
+		int m_Texture;
+		TSpriteCommand::SLayer m_Layer;
+	};
+	std::array<SPreparedLayer, TSpriteCommand::MAX_LAYERS> m_aPreparedLayers;
+	void SubmitSpriteLayers(std::span<SPreparedLayer> Layers, const CCommandBuffer::SState &State);
 	unsigned m_MaterialGridVectors = 0;
 	unsigned m_MaterialTextureSlots = 1;
 	bool m_ColoredSprites = false;
 	bool m_TextOutlines = false;
 	bool m_SolidStream = false;
+	bool m_MaskTextures = false;
 	bool m_TextStream = false;
 	bool m_GLUses2DTextureArrays;
 	bool m_GLHasTextureArraysSupport;
@@ -1987,9 +2041,9 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	struct SMaterialInstance
 	{
 		vec4 *m_pData;
-		float m_Slot;
+		float m_Selector;
 	};
-	SMaterialInstance BeginMaterialInstance(unsigned Divisions, std::span<const ColorRGBA> Colors, unsigned TrailSteps);
+	SMaterialInstance BeginMaterialInstance(const SMaterialSamples &Samples, unsigned TrailSteps, const vec4 &Projection);
 	void KickCommandBuffer(bool FrameEnd = false);
 	void FlushPendingBufferObjectDeletes();
 	void FlushPendingMesh3DDeletes();
@@ -2074,7 +2128,9 @@ public:
 	CRenderTargetHandle CreateRenderTarget(int Width, int Height) override;
 	CRenderTargetHandle CreateRenderTarget(int Width, int Height, int SampleCount) override;
 	CRenderTargetHandle CreateRenderTargetWithDepth(int Width, int Height, int SampleCount = 1) override;
-	CRenderTargetHandle CreateRenderTargetInternal(int Width, int Height, int SampleCount, bool WithDepth);
+	bool IsRenderTargetHandleAllocated(CRenderTargetHandle Target) const override { return m_RenderTargets.IsLive(Target.Id(), Target.Generation()); }
+	CRenderTargetHandle CreateBlurIntermediate(int Width, int Height) override;
+	CRenderTargetHandle CreateRenderTargetInternal(int Width, int Height, int SampleCount, bool WithDepth, bool BlurIntermediate = false);
 	void DestroyRenderTarget(CRenderTargetHandle *pTarget) override;
 	bool BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA ClearColor) override;
 	void TracyGpuMarker(const char *pName, bool Begin) override;
@@ -2175,8 +2231,8 @@ public:
 	void RenderQuadContainer(int ContainerIndex, int QuadDrawNum) override;
 	void RenderQuadContainer(int ContainerIndex, int QuadOffset, int QuadDrawNum, bool ChangeWrapMode = true) override;
 	void RenderQuadContainerEx(int ContainerIndex, int QuadOffset, int QuadDrawNum, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override;
-	template<typename TSprite, typename FUv, typename FPack>
-	void RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FUv &&Uv, FPack &&Pack);
+	template<typename TSprite, typename FPack>
+	void RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FPack &&Pack);
 	void QuadsDrawMaterial(const SMaterialGrid &Grid) override;
 	void QuadsDrawTrail(const SMaterialTrail &Trail) override;
 	void RenderSpriteRects(std::span<const SSpriteRect> Rects) override;

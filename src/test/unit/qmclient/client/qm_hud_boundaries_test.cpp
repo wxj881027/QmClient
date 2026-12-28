@@ -99,6 +99,42 @@ TEST(QmHudBoundaries, RaceEffectStillFadesCloseToTheLastIntTick)
 	EXPECT_FLOAT_EQ(QmHudRaceEffectAlpha(Current, Current - 250, 50), 0.5f);
 }
 
+TEST(QmHudBoundaries, ScoreHudSkipsSpectatorsAndTracksLocalViewAndSnapshotOrder)
+{
+	CNetObj_PlayerInfo aPlayers[5]{};
+	const CNetObj_PlayerInfo *apByScore[MAX_CLIENTS]{};
+	for(int i = 0; i < 5; ++i)
+	{
+		aPlayers[i].m_ClientId = 10 + i;
+		aPlayers[i].m_Team = i == 0 || i == 3 ? TEAM_SPECTATORS : TEAM_RED;
+		apByScore[i] = &aPlayers[i];
+	}
+	CHudScoreRows Rows;
+	Rows.Prepare(1, apByScore, 14, true);
+	EXPECT_EQ(Rows.m_aIds[0], 11);
+	EXPECT_EQ(Rows.m_aIds[1], 14);
+	EXPECT_EQ(Rows.m_LocalRow, 1);
+	EXPECT_STREQ(Rows.m_aaRank[1], "3.");
+
+	Rows.Prepare(1, apByScore, 11, true);
+	EXPECT_EQ(Rows.m_aIds[1], 12);
+	EXPECT_EQ(Rows.m_LocalRow, 0);
+	EXPECT_STREQ(Rows.m_aaRank[1], "2.");
+	Rows.Prepare(1, apByScore, 14, false);
+	EXPECT_EQ(Rows.m_LocalRow, -1);
+	EXPECT_EQ(Rows.m_aIds[1], 12);
+	Rows.Prepare(1, apByScore, 14, true);
+	EXPECT_EQ(Rows.m_aIds[1], 14);
+
+	apByScore[0] = &aPlayers[4];
+	apByScore[1] = nullptr;
+	Rows.Prepare(2, apByScore, 14, true);
+	EXPECT_EQ(Rows.m_LocalRow, 0);
+	EXPECT_EQ(Rows.m_aIds[0], 14);
+	EXPECT_EQ(Rows.m_aIds[1], -1);
+	EXPECT_STREQ(Rows.m_aaRank[1], "2.");
+}
+
 TEST(QmHudBoundaries, ScoreHudRecreatesUnchangedTextAfterAtlasInvalidation)
 {
 	auto pRevision = std::make_shared<uint64_t>(1);

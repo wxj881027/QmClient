@@ -95,9 +95,30 @@ bool IJob::Abort()
 		return false;
 
 	// 和接纳方按相反顺序发布、检查两个原子量，确保并发提交和取消至少有一方负责撤队。
-	if(m_State.exchange(STATE_ABORTED) != STATE_QUEUED || !m_Queued.load())
-		return true;
+	if(m_State.exchange(STATE_ABORTED) == STATE_QUEUED)
+		RemoveAbortedJob();
+	return true;
+}
 
+bool IJob::FinishPreparation()
+{
+	dbg_assert(IsAbortable(), "Only abortable preparations may be withdrawn");
+	// 与 worker 领取任务时的 QUEUED -> RUNNING 竞争。此时任务可能已经出队但尚未进入 Run。
+	auto Expected = STATE_QUEUED;
+	if(m_State.compare_exchange_strong(Expected, STATE_ABORTED))
+	{
+		RemoveAbortedJob();
+		return false;
+	}
+	if(Expected == STATE_RUNNING)
+		WaitFinished();
+	return State() == STATE_DONE;
+}
+
+void IJob::RemoveAbortedJob()
+{
+	if(!m_Queued.load())
+		return;
 	std::shared_ptr<IJob> pRemoved;
 	if(auto pQueues = m_pQueues.lock())
 	{
@@ -113,7 +134,6 @@ bool IJob::Abort()
 			PublishFinished();
 		}
 	}
-	return true;
 }
 
 void IJob::Abortable(bool Abortable)

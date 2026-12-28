@@ -15,6 +15,7 @@
 #include <game/client/components/qmclient/bestclient_detection.h>
 #include <game/client/components/qmclient/media_cover_spin.h>
 #include <game/client/components/qmclient/scoreboard_media_controls.h>
+#include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/scoreboard_team_modes.h>
 #include <game/client/ui.h>
 #include <game/client/ui_rect.h>
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 
 struct CNetObj_PlayerInfo;
 
@@ -230,6 +232,33 @@ inline CUIRect ScoreboardSoundInfoRect(const CUIRect &Screen, const CUIRect &Anc
 	return {std::clamp(X, MinX, MaxX), std::clamp(Y, MinY, MaxY), Width, Height};
 }
 
+// 玩家按原客户端编号顺序预热。只复用名单，不跳过限流、过期检查和请求重试。
+class CScoreboardQueryRoster
+{
+	uint64_t m_Revision = 0;
+	bool m_Valid = false;
+	std::array<int, MAX_CLIENTS> m_aIds{};
+	int m_Count = 0;
+
+public:
+	void Invalidate() { m_Valid = false; }
+
+	template<typename TPlayers, typename TVisible>
+	std::span<const int> Select(uint64_t Revision, bool Published, const TPlayers &Players, int Budget, TVisible Visible)
+	{
+		if(!m_Valid || !Published || m_Revision != Revision)
+		{
+			m_Count = 0;
+			for(const int Id : Players)
+				if(Visible(Id))
+					m_aIds[m_Count++] = Id;
+			m_Revision = Revision;
+			m_Valid = Published;
+		}
+		return {m_aIds.data(), static_cast<size_t>(std::clamp(Budget, 0, m_Count))};
+	}
+};
+
 class CScoreboard : public CComponent
 {
 	struct CScoreboardRenderState;
@@ -248,6 +277,16 @@ class CScoreboard : public CComponent
 		std::array<bool, NUM_DDRACE_TEAMS> m_aTeamHasPlayer{};
 		int m_Count = 0;
 	};
+	struct SRowText
+	{
+		scoreboard_score::CPlayerLabel<true> m_Label;
+		scoreboard_score::CScoreText<64> m_Score;
+		scoreboard_score::CDecimalText m_Ping;
+		scoreboard_score::CDecimalText m_Statistics;
+		int m_IdWidth = 0;
+		char m_aId[16]{};
+	};
+	SRowText &PrepareRowText(int ClientId, bool Spectator);
 
 	void RenderTitleScore(CUIRect ScoreLabel, int Team, float TitleFontSize);
 	void RenderTitle(CUIRect TitleLabel, int Team, const char *pTitle, float TitleFontSize, bool Subpixel);
@@ -300,6 +339,11 @@ class CScoreboard : public CComponent
 	IGraphics::CTextureHandle m_DeadTeeTexture;
 	std::array<SQmScoreboardTeamModeState, NUM_DDRACE_TEAMS> m_aCachedTeamModes{};
 	std::array<CScoreboardPlayerRowPlan, 2> m_aRowPlans{};
+	std::array<int, MAX_CLIENTS> m_aSpectators{};
+	int m_SpectatorCount = 0;
+	std::array<SRowText, MAX_CLIENTS> m_aRowText{};
+	scoreboard_score::SLabelScope m_LabelScope{};
+	scoreboard_score::CScoreText<128> m_aTitleScore[2];
 	uint64_t m_TeamRevision = 0;
 	uint64_t m_LockRevision = 0;
 	uint64_t m_DeadRevision = 0;
@@ -415,11 +459,12 @@ class CScoreboard : public CComponent
 	// 本帧解析出的 Axiom 积分模式（NONE 表示当前服务器不是 Axiom 积分服）。
 	// 每帧在 OnRender 开头刷新一次，渲染期由 HasQmAxiomScoreMode / QmAxiomScorePoints 复用。
 	EQmAxiomMode m_QmAxiomScoreModeFrame = EQmAxiomMode::NONE;
+	CScoreboardQueryRoster m_AxiomRoster;
 	bool m_QmAxiomScoreModeFrameValid = false;
 
 	void UpdateQmAxiomScoreMode();
 	bool HasQmAxiomScoreMode();
-	void QmAxiomScorePoints(const char *pPlayerName, bool Visible, char *pBuffer, int BufferSize) const;
+	const char *QmAxiomScorePoints(int ClientId, bool Visible, scoreboard_score::CDecimalText &Text) const;
 
 public:
 	CScoreboard();

@@ -1,12 +1,12 @@
 #include "mapsounds.h"
 
+#include "map_sound_decode_job.h"
+
 #include <base/log.h>
 
 #include <engine/demo.h>
 #include <engine/engine.h>
 #include <engine/shared/config.h>
-#include <engine/shared/datafile.h>
-#include <engine/shared/jobs.h>
 #include <engine/sound.h>
 
 #include <game/client/components/camera.h>
@@ -19,111 +19,10 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
-#include <string>
+#include <exception>
 #include <utility>
-
-class CQmMapSoundDecodeJob final : public IJob
-{
-public:
-	struct SInput
-	{
-		int m_SoundIndex = -1;
-		int m_NameIndex = -1;
-		int m_DataIndex = -1;
-		bool m_External = false;
-	};
-
-private:
-	ISound *m_pSound;
-	IStorage *m_pStorage;
-	std::string m_MapPath;
-	std::vector<SInput> m_vInputs;
-	std::vector<int> m_vSampleIds;
-	// 仅同步入口在主线程写入；异步解码必须等整个 Run（含地图读取器析构）返回。
-	bool m_InlineComplete = false;
-	bool m_InlineFailed = false;
-	int64_t m_StartNs = time_get_nanoseconds().count();
-	int64_t m_EndNs = 0;
-
-protected:
-	void Run() override { Decode(); }
-
-public:
-	CQmMapSoundDecodeJob(ISound *pSound, IStorage *pStorage, const char *pMapPath, std::vector<SInput> &&vInputs) :
-		m_pSound(pSound),
-		m_pStorage(pStorage),
-		m_MapPath(pMapPath),
-		m_vInputs(std::move(vInputs)),
-		m_vSampleIds(m_vInputs.size(), -1)
-	{
-		Abortable(true);
-	}
-
-private:
-	void Decode()
-	{
-		CDataFileReader Map;
-		if(State() != STATE_ABORTED && Map.Open(m_pStorage, m_MapPath.c_str(), IStorage::TYPE_ALL_OR_ABSOLUTE))
-		{
-			for(size_t Index = 0; Index < m_vInputs.size() && State() != STATE_ABORTED; ++Index)
-			{
-				const SInput &Input = m_vInputs[Index];
-				try
-				{
-					const char *pName = Map.GetDataString(Input.m_NameIndex);
-					if(Input.m_External)
-					{
-						char aPath[IO_MAX_PATH_LENGTH];
-						if(pName && pName[0] && str_length(pName) <= (int)(sizeof(aPath) - sizeof("mapres/.opus")))
-						{
-							str_format(aPath, sizeof(aPath), "mapres/%s.opus", pName);
-							m_vSampleIds[Index] = m_pSound->LoadOpus(aPath);
-						}
-					}
-					else
-					{
-						const int Size = Map.GetDataSize(Input.m_DataIndex);
-						if(Size > 0)
-							if(const auto *pData = Map.GetData(Input.m_DataIndex))
-								m_vSampleIds[Index] = m_pSound->LoadOpusFromMem(pData, Size, false, pName ? pName : "(error)");
-						Map.UnloadData(Input.m_DataIndex);
-					}
-				}
-				catch(...)
-				{
-					m_vSampleIds[Index] = -1;
-				}
-			}
-		}
-		else if(State() != STATE_ABORTED)
-			log_error("mapsounds", "Could not reopen map for sound decoding: '%s'.", m_MapPath.c_str());
-		m_EndNs = time_get_nanoseconds().count();
-	}
-
-public:
-	void DecodeInline()
-	{
-		try
-		{
-			Decode();
-		}
-		catch(...)
-		{
-			m_EndNs = time_get_nanoseconds().count();
-			m_InlineFailed = true;
-		}
-		m_InlineComplete = true;
-	}
-
-	bool Ready() const { return m_InlineComplete || Finished(); }
-	bool Successful() const { return m_InlineComplete ? !m_InlineFailed : State() == STATE_DONE; }
-	const std::vector<SInput> &Inputs() const { return m_vInputs; }
-	const std::vector<int> &SampleIds() const { return m_vSampleIds; }
-	double ElapsedMs() const { return (m_EndNs - m_StartNs) / 1000000.0; }
-};
-
-static float s_MapSoundTime = 0.0f;
 
 CMapSounds::CMapSounds()
 {
@@ -133,26 +32,7 @@ CMapSounds::CMapSounds()
 
 CMapSounds::~CMapSounds()
 {
-	if(m_pDecodeJob && !m_pDecodeJob->Ready())
-	{
-		m_pDecodeJob->Abort();
-		m_pDecodeJob->WaitFinished();
-	}
-	for(const auto &pJob : m_vRetiredDecodeJobs)
-		if(pJob && !pJob->Ready())
-			pJob->WaitFinished();
-	if(Sound())
-	{
-		for(int Index = 0; Index < m_Count; ++Index)
-			Sound()->UnloadSample(m_aSounds[Index]);
-		if(m_pDecodeJob)
-			for(int SampleId : m_pDecodeJob->SampleIds())
-				Sound()->UnloadSample(SampleId);
-		for(const auto &pJob : m_vRetiredDecodeJobs)
-			if(pJob)
-				for(int SampleId : pJob->SampleIds())
-					Sound()->UnloadSample(SampleId);
-	}
+	Clear();
 }
 
 void CMapSounds::Play(int Channel, int SoundId)
@@ -177,6 +57,9 @@ void CMapSounds::PlayAt(int Channel, int SoundId, vec2 Position)
 
 void CMapSounds::StopAll()
 {
+	if(!m_HasVoices)
+		return;
+	m_HasVoices = false;
 	for(auto &Source : m_vSourceQueue)
 	{
 		if(Source.m_Voice.IsValid())
@@ -227,103 +110,49 @@ void CMapSounds::OnMapLoad()
 	m_DecodeWarning = ShowWarning;
 	if(vInputs.empty())
 	{
-		m_DecodeReady = true;
-		if(!PrepareMapSoundSourceQueue(*Layers(), std::span<const int>(m_aSounds, m_Count), m_vSourceQueue))
-			m_DecodeWarning = true;
-		if(m_DecodeWarning)
-		{
-			try
-			{
-				Client()->AddWarning(SWarning(Localize("Some map sounds could not be loaded. Check the local console for details.")));
-			}
-			catch(...)
-			{
-			}
-		}
+		FinishLoading();
 		return;
 	}
-	m_DecodeReady = false;
+
+	const bool Demo = GameClient()->IsPreparingDemoMap();
+	const bool Live = Client()->State() == IClient::STATE_LOADING;
 	try
 	{
-		m_pDecodeJob = std::make_shared<CQmMapSoundDecodeJob>(Sound(), Storage(), Client()->GetCurrentMapPath(), std::move(vInputs));
-	}
-	catch(const std::bad_alloc &)
-	{
-		m_DecodeWarning = true;
-		m_DecodeReady = true;
-	}
-	if(m_pDecodeJob)
-	{
-		if(Client()->State() != IClient::STATE_LOADING)
-			m_pDecodeJob->DecodeInline();
-		else if(!Engine()->TryAddJob(m_pDecodeJob))
-		{
-			m_pDecodeJob.reset();
-			m_DecodeWarning = true;
-			m_DecodeReady = true;
-		}
-		if(m_pDecodeJob && QmPerfEnabled())
-		{
-			char aPayload[192];
-			str_format(aPayload, sizeof(aPayload), "event=map_sounds_decode_start count=%zu", m_pDecodeJob->Inputs().size());
-			QmPerfLogPayloadForce("perf/connect", aPayload, Client());
-		}
-	}
-	if(m_DecodeReady)
-	{
-		if(!PrepareMapSoundSourceQueue(*Layers(), std::span<const int>(m_aSounds, m_Count), m_vSourceQueue))
-			m_DecodeWarning = true;
-		if(m_DecodeWarning)
-		{
-			try
-			{
-				Client()->AddWarning(SWarning(Localize("Some map sounds could not be loaded. Check the local console for details.")));
-			}
-			catch(...)
-			{
-			}
-		}
-	}
-	PollDecode();
-}
-
-bool CMapSounds::PollDecode()
-{
-	for(auto It = m_vRetiredDecodeJobs.begin(); It != m_vRetiredDecodeJobs.end();)
-	{
-		if(!(*It)->Ready())
-		{
-			++It;
-			continue;
-		}
-		for(int SampleId : (*It)->SampleIds())
-			Sound()->UnloadSample(SampleId);
+		m_pDecodeJob = std::make_shared<CQmMapSoundDecodeJob>(Sound(), Storage(), Client()->GetCurrentMapPath(), std::move(vInputs), Demo);
+		m_DecodeReady = false;
 		if(QmPerfEnabled())
 		{
 			char aPayload[192];
-			str_format(aPayload, sizeof(aPayload), "event=map_sounds_decode_canceled count=%zu duration_ms=%.3f", (*It)->Inputs().size(), (*It)->ElapsedMs());
+			str_format(aPayload, sizeof(aPayload), "event=map_sounds_decode_start count=%zu", m_pDecodeJob->Count());
 			QmPerfLogPayloadForce("perf/connect", aPayload, Client());
 		}
-		It = m_vRetiredDecodeJobs.erase(It);
+		// 独立合影等没有加载循环，仍在调用返回前交付；普通回放准备期间允许刷新加载画面。
+		if(!Live && !Demo)
+			m_pDecodeJob->DecodeInline();
+		else if(!Engine()->TryAddJob(m_pDecodeJob))
+			m_pDecodeJob = m_pDecodeJob->DecodeRejectedInline();
 	}
-	if(m_DecodeReady || !m_pDecodeJob || !m_pDecodeJob->Ready())
-		return m_DecodeReady;
-	if(!m_pDecodeJob->Successful())
-		m_DecodeWarning = true;
-	const auto &vInputs = m_pDecodeJob->Inputs();
-	const auto &vSampleIds = m_pDecodeJob->SampleIds();
-	for(size_t Index = 0; Index < vInputs.size() && Index < vSampleIds.size(); ++Index)
+	catch(const std::exception &)
 	{
-		const int SoundIndex = vInputs[Index].m_SoundIndex;
-		if(SoundIndex < 0 || SoundIndex >= m_Count)
-		{
-			Sound()->UnloadSample(vSampleIds[Index]);
-			m_DecodeWarning = true;
-			continue;
-		}
-		m_aSounds[SoundIndex] = vSampleIds[Index];
-		m_DecodeWarning |= m_aSounds[SoundIndex] < 0;
+		m_pDecodeJob.reset();
+		m_DecodeWarning = true;
+		FinishLoading();
+		return;
 	}
+	if(Demo && !m_pDecodeJob->Ready())
+	{
+		GameClient()->PrepareDemoMapResources([this](auto Deadline) {
+			if(m_pDecodeJob)
+				m_pDecodeJob->WaitForDemoFrame(Deadline);
+			return PollDecode();
+		});
+	}
+	else
+		PollDecode();
+}
+
+void CMapSounds::FinishLoading()
+{
 	m_DecodeReady = true;
 	if(!PrepareMapSoundSourceQueue(*Layers(), std::span<const int>(m_aSounds, m_Count), m_vSourceQueue))
 	{
@@ -340,13 +169,21 @@ bool CMapSounds::PollDecode()
 		{
 		}
 	}
+}
+
+bool CMapSounds::PollDecode()
+{
+	if(m_DecodeReady || !m_pDecodeJob || !m_pDecodeJob->Ready())
+		return m_DecodeReady;
+	auto pJob = std::move(m_pDecodeJob);
+	m_DecodeWarning |= !pJob->Publish(std::span<int>(m_aSounds, m_Count));
+	FinishLoading();
 	if(QmPerfEnabled())
 	{
 		char aPayload[192];
-		str_format(aPayload, sizeof(aPayload), "event=map_sounds_decode_complete count=%zu duration_ms=%.3f", vInputs.size(), m_pDecodeJob->ElapsedMs());
+		str_format(aPayload, sizeof(aPayload), "event=map_sounds_decode_complete count=%zu duration_ms=%.3f", pJob->Count(), pJob->ElapsedMs());
 		QmPerfLogPayloadForce("perf/connect", aPayload, Client());
 	}
-	m_pDecodeJob.reset();
 	return true;
 }
 
@@ -362,137 +199,128 @@ void CMapSounds::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	bool DemoPlayerPaused = Client()->State() == IClient::STATE_DEMOPLAYBACK && DemoPlayer()->BaseInfo()->m_Paused;
+	if(m_vSourceQueue.empty())
+		return;
 	if(!SoundEnabled())
 	{
-		for(auto &Source : m_vSourceQueue)
-		{
-			if(Source.m_Voice.IsValid())
-			{
-				Sound()->StopVoice(Source.m_Voice);
-				Source.m_Voice = ISound::CVoiceHandle();
-			}
-		}
+		StopAll();
 		return;
 	}
 
-	if(const auto *pGameInfo = GameClient()->m_Snap.m_pGameInfoObj; !m_vSourceQueue.empty() && pGameInfo)
+	if(const auto *pGameInfo = GameClient()->m_Snap.m_pGameInfoObj)
 	{
 		const std::int64_t RoundStartTick = pGameInfo->m_RoundStartTick;
 		const float TickSpeed = static_cast<float>(Client()->GameTickSpeed());
-		s_MapSoundTime = mix(static_cast<float>(Client()->PrevGameTick(g_Config.m_ClDummy) - RoundStartTick) / TickSpeed,
+		m_MapSoundTime = mix(static_cast<float>(Client()->PrevGameTick(g_Config.m_ClDummy) - RoundStartTick) / TickSpeed,
 			static_cast<float>(Client()->GameTick(g_Config.m_ClDummy) - RoundStartTick) / TickSpeed,
 			Client()->IntraGameTick(g_Config.m_ClDummy));
 	}
-
-	// enqueue sounds
-	for(auto &Source : m_vSourceQueue)
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK && DemoPlayer()->BaseInfo()->m_Paused)
 	{
-		const CSoundSource &SoundSource = Source.m_Source;
-		const float Offset = s_MapSoundTime - SoundSource.m_TimeDelay;
-		if(!DemoPlayerPaused && Offset >= 0.0f && SoundEnabled() && (g_Config.m_GfxHighDetail || !Source.m_HighDetail))
-		{
-			if(Source.m_Voice.IsValid())
-			{
-				// currently playing, set offset
-				Sound()->SetVoiceTimeOffset(Source.m_Voice, Offset);
-			}
-			else
-			{
-				// need to enqueue
-				int Flags = 0;
-				if(SoundSource.m_Loop)
-					Flags |= ISound::FLAG_LOOP;
-				if(!SoundSource.m_Pan)
-					Flags |= ISound::FLAG_NO_PANNING;
-
-				Source.m_Voice = GameClient()->m_Sounds.PlaySampleAt(CSounds::CHN_MAPSOUND, m_aSounds[Source.m_Sound], Flags, 1.0f, vec2(fx2f(SoundSource.m_Position.x), fx2f(SoundSource.m_Position.y)));
-				Sound()->SetVoiceTimeOffset(Source.m_Voice, Offset);
-				Sound()->SetVoiceFalloff(Source.m_Voice, SoundSource.m_Falloff / 255.0f);
-				switch(SoundSource.m_Shape.m_Type)
-				{
-				case CSoundShape::SHAPE_CIRCLE:
-				{
-					Sound()->SetVoiceCircle(Source.m_Voice, SoundSource.m_Shape.m_Circle.m_Radius);
-					break;
-				}
-
-				case CSoundShape::SHAPE_RECTANGLE:
-				{
-					Sound()->SetVoiceRectangle(Source.m_Voice, fx2f(SoundSource.m_Shape.m_Rectangle.m_Width), fx2f(SoundSource.m_Shape.m_Rectangle.m_Height));
-					break;
-				}
-				};
-			}
-		}
-		else
-		{
-			// stop voice
-			Sound()->StopVoice(Source.m_Voice);
-			Source.m_Voice = ISound::CVoiceHandle();
-		}
+		StopAll();
+		return;
 	}
 
 	const vec2 Center = GameClient()->m_Camera.m_Center;
-	for(const auto &Source : m_vSourceQueue)
+	CEnvelopeState &EnvEvaluator = GameClient()->m_MapLayersBackground.EnvEvaluator();
+	std::array<ISound::SVoiceUpdate, ISound::VOICE_BATCH_SIZE> aUpdates;
+	size_t Count = 0;
+	const auto Flush = [&] {
+		if(Count)
+		{
+			Sound()->UpdateVoices({aUpdates.data(), Count});
+			Count = 0;
+		}
+	};
+
+	// 声源计算不持有混音锁。保持启动和停止的顺序，连续播放的声道一次交接时间、位置和音量。
+	m_HasVoices = false;
+	const CMapItemGroup *pLastGroup = nullptr;
+	vec2 Parallax(0, 0);
+	for(auto &Source : m_vSourceQueue)
 	{
-		if(!Source.m_Voice.IsValid())
+		const CSoundSource &SoundSource = *Source.m_pSource;
+		const float Offset = m_MapSoundTime - SoundSource.m_TimeDelay;
+		if(!(Offset >= 0.0f) || (!g_Config.m_GfxHighDetail && Source.m_HighDetail))
+		{
+			if(Source.m_Voice.IsValid())
+			{
+				Flush();
+				Sound()->StopVoice(Source.m_Voice);
+				Source.m_Voice = {};
+			}
 			continue;
+		}
 
-		const CSoundSource &SoundSource = Source.m_Source;
-		ColorRGBA Position = ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
-		CEnvelopeState &EnvEvaluator = GameClient()->m_MapLayersBackground.EnvEvaluator();
-		EnvEvaluator.EnvelopeEval(SoundSource.m_PosEnvOffset, SoundSource.m_PosEnv, Position, 2);
+		const vec2 Base(fx2f(SoundSource.m_Position.x), fx2f(SoundSource.m_Position.y));
+		const bool Starting = !Source.m_Voice.IsValid();
+		if(Starting)
+		{
+			Flush();
+			const int Flags = (SoundSource.m_Loop ? ISound::FLAG_LOOP : 0) | (SoundSource.m_Pan ? 0 : ISound::FLAG_NO_PANNING);
+			Source.m_Voice = GameClient()->m_Sounds.PlaySampleAt(CSounds::CHN_MAPSOUND, m_aSounds[Source.m_Sound], Flags, 1.0f, Base);
+			if(!Source.m_Voice.IsValid())
+				continue;
+			Sound()->SetVoiceTimeOffset(Source.m_Voice, Offset);
+			Sound()->SetVoiceFalloff(Source.m_Voice, SoundSource.m_Falloff / 255.0f);
+			switch(SoundSource.m_Shape.m_Type)
+			{
+			case CSoundShape::SHAPE_CIRCLE:
+				Sound()->SetVoiceCircle(Source.m_Voice, SoundSource.m_Shape.m_Circle.m_Radius);
+				break;
+			case CSoundShape::SHAPE_RECTANGLE:
+				Sound()->SetVoiceRectangle(Source.m_Voice, fx2f(SoundSource.m_Shape.m_Rectangle.m_Width), fx2f(SoundSource.m_Shape.m_Rectangle.m_Height));
+				break;
+			}
+		}
+		m_HasVoices = true;
+		ColorRGBA Position(0.0f, 0.0f, 0.0f, 0.0f);
+		if(SoundSource.m_PosEnv >= 0)
+			EnvEvaluator.EnvelopeEval(SoundSource.m_PosEnvOffset, SoundSource.m_PosEnv, Position, 2);
+		float x = Base.x + Position.r;
+		float y = Base.y + Position.g;
+		if(pLastGroup != Source.m_pGroup)
+		{
+			pLastGroup = Source.m_pGroup;
+			Parallax = vec2(1.0f - pLastGroup->m_ParallaxX / 100.0f, 1.0f - pLastGroup->m_ParallaxY / 100.0f);
+		}
+		x += Center.x * Parallax.x;
+		y += Center.y * Parallax.y;
+		x -= pLastGroup->m_OffsetX;
+		y -= pLastGroup->m_OffsetY;
 
-		float x = fx2f(SoundSource.m_Position.x) + Position.r;
-		float y = fx2f(SoundSource.m_Position.y) + Position.g;
-
-		x += Center.x * (1.0f - Source.m_pGroup->m_ParallaxX / 100.0f);
-		y += Center.y * (1.0f - Source.m_pGroup->m_ParallaxY / 100.0f);
-
-		x -= Source.m_pGroup->m_OffsetX;
-		y -= Source.m_pGroup->m_OffsetY;
-
-		Sound()->SetVoicePosition(Source.m_Voice, vec2(x, y));
-
-		ColorRGBA Volume = ColorRGBA(1.0f, 0.0f, 0.0f, 0.0f);
-		EnvEvaluator.EnvelopeEval(SoundSource.m_SoundEnvOffset, SoundSource.m_SoundEnv, Volume, 1);
-
-		Sound()->SetVoiceVolume(Source.m_Voice, std::clamp(Volume.r, 0.0f, 1.0f));
+		ColorRGBA Volume(1.0f, 0.0f, 0.0f, 0.0f);
+		if(SoundSource.m_SoundEnv >= 0)
+			EnvEvaluator.EnvelopeEval(SoundSource.m_SoundEnvOffset, SoundSource.m_SoundEnv, Volume, 1);
+		aUpdates[Count++] = {Source.m_Voice, Starting ? -1.0f : Offset, vec2(x, y), Volume.r};
+		if(Starting || Count == aUpdates.size())
+			Flush();
 	}
+	Flush();
 }
 
 void CMapSounds::Clear()
 {
-	s_MapSoundTime = 0.0f;
+	m_MapSoundTime = 0.0f;
+	m_HasVoices = false;
 	if(m_pDecodeJob)
 	{
 		if(!m_pDecodeJob->Ready())
 			m_pDecodeJob->Abort();
-		if(!m_pDecodeJob->Ready())
+		if(QmPerfEnabled())
 		{
-			try
-			{
-				m_vRetiredDecodeJobs.push_back(std::move(m_pDecodeJob));
-			}
-			catch(const std::bad_alloc &)
-			{
-				m_pDecodeJob->WaitFinished();
-			}
+			char aPayload[192];
+			str_format(aPayload, sizeof(aPayload), "event=map_sounds_decode_discarded count=%zu elapsed_ms=%.3f", m_pDecodeJob->Count(), m_pDecodeJob->ElapsedMs());
+			QmPerfLogPayloadForce("perf/connect", aPayload, Client());
 		}
-		if(m_pDecodeJob)
-		{
-			for(int SampleId : m_pDecodeJob->SampleIds())
-				Sound()->UnloadSample(SampleId);
-			m_pDecodeJob.reset();
-		}
+		m_pDecodeJob.reset();
 	}
 	// unload all samples
 	m_vSourceQueue.clear();
-	for(int i = 0; i < m_Count; i++)
+	if(m_Count > 0)
 	{
-		Sound()->UnloadSample(m_aSounds[i]);
-		m_aSounds[i] = -1;
+		Sound()->UnloadSamples({m_aSounds, static_cast<size_t>(m_Count)});
+		std::fill_n(m_aSounds, m_Count, -1);
 	}
 	m_Count = 0;
 	m_DecodeReady = true;

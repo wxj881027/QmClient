@@ -1,3 +1,4 @@
+#include <game/client/component_dispatch.h>
 #include <game/client/components/qmclient/music_app_watcher.h>
 #include <game/client/components/qmclient/qm_music_hook_registry.h>
 
@@ -8,6 +9,84 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
+
+TEST(QmMusicAppWatcher, SwitchingServicesWakesTheNewSourceBeforeThePreviousSourceSleeps)
+{
+	class CService final : public COnDemandUpdateComponent
+	{
+	public:
+		int Sizeof() const override { return sizeof(*this); }
+		void OnUpdate() override {}
+		void Stop() { SetUpdateActive(false); }
+	};
+	struct SClient
+	{
+		CService m_NeteaseIntegration;
+		CService m_MusicLyricsIntegration;
+		CService m_SpotifyIntegration;
+		CService m_LxMusicIntegration;
+	};
+	CComponentDispatch Dispatch;
+	CService Watcher;
+	SClient Client;
+	Dispatch.Register(&Watcher, "watcher");
+	Dispatch.Register(&Client.m_NeteaseIntegration, "netease");
+	Dispatch.Register(&Client.m_MusicLyricsIntegration, "shared");
+	Dispatch.Register(&Client.m_SpotifyIntegration, "spotify");
+	Dispatch.Register(&Client.m_LxMusicIntegration, "lx");
+	Watcher.RequestUpdate();
+	const auto Advance = [&](EQmMusicSource Source) {
+		std::vector<size_t> vUpdates;
+		CService *pFollowing = nullptr;
+		Dispatch.VisitUpdates([&](size_t Index) {
+			if(Index == 0)
+			{
+				QmVisitMusicIntegration(Source, Client, [&](CService &Service) {
+					Service.RequestUpdate();
+					pFollowing = &Service;
+				});
+				return;
+			}
+			vUpdates.push_back(Index);
+			auto *pService = static_cast<CService *>(Dispatch.All()[Index]);
+			if(pService != pFollowing)
+				pService->Stop();
+		});
+		return vUpdates;
+	};
+	EXPECT_TRUE(Advance(EQmMusicSource::NONE).empty());
+	EXPECT_EQ(Advance(EQmMusicSource::SPOTIFY), (std::vector<size_t>{3}));
+	EXPECT_EQ(Advance(EQmMusicSource::NETEASE), (std::vector<size_t>{1, 3}));
+	EXPECT_EQ(Advance(EQmMusicSource::SODA), (std::vector<size_t>{1, 2}));
+	EXPECT_EQ(Advance(EQmMusicSource::KUGOU), (std::vector<size_t>{2}));
+	EXPECT_EQ(Advance(EQmMusicSource::QQMUSIC), (std::vector<size_t>{2}));
+	EXPECT_EQ(Advance(EQmMusicSource::LX_MUSIC), (std::vector<size_t>{2, 4}));
+	EXPECT_EQ(Advance(EQmMusicSource::NONE), (std::vector<size_t>{4}));
+	EXPECT_TRUE(Advance(EQmMusicSource::NONE).empty());
+}
+
+TEST(QmMusicAppWatcher, ReadingANewerSessionDoesNotChangeTheAlreadySelectedSource)
+{
+	CQmMusicSourceSelection Selection;
+	std::string App = "Spotify.exe";
+	ASSERT_TRUE(Selection.UpdateSession(App.c_str(), true));
+	App = "QQMusic.exe";
+	EXPECT_EQ(Selection.ResolveApp(App.c_str()), EQmMusicSource::QQMUSIC);
+	EXPECT_EQ(Selection.Active(true), EQmMusicSource::SPOTIFY);
+	ASSERT_TRUE(Selection.UpdateSession(App.c_str(), false));
+	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NONE);
+	ASSERT_TRUE(Selection.UpdateSession(App.c_str(), true));
+	EXPECT_EQ(Selection.Active(true), EQmMusicSource::QQMUSIC);
+
+	const std::string Prefix(150, 'x');
+	EXPECT_EQ(Selection.ResolveApp((Prefix + "/cloudmusic.exe").c_str()), EQmMusicSource::NETEASE);
+	EXPECT_EQ(Selection.ResolveApp((Prefix + "/QQMusic.exe").c_str()), EQmMusicSource::QQMUSIC);
+	Selection.Reset();
+	EXPECT_EQ(Selection.ResolveApp(""), EQmMusicSource::NONE);
+	EXPECT_EQ(Selection.Active(true), EQmMusicSource::NONE);
+}
 
 TEST(QmMusicAppWatcher, SingleProcessSnapshotCombinesAllRegisteredApplications)
 {
