@@ -915,7 +915,7 @@ spanish = "AntiPing"
 french = "AntiPing"
 brazilian_portuguese = "AntiPing"
 portuguese = "AntiPing"
-turkish = "AntiPing"
+turkish = "Gecikme önleyici"
 polish = "AntiPing"
 
 [[message]]
@@ -23347,7 +23347,7 @@ spanish = "V-Sync"
 french = "V-Sync"
 brazilian_portuguese = "V-Sync"
 portuguese = "V-Sync"
-turkish = "V-Sync"
+turkish = "Dikey Senkronizasyon"
 polish = "V-Sync"
 
 [[message]]
@@ -25112,7 +25112,7 @@ spanish = "solo"
 french = "solo"
 brazilian_portuguese = "Solo"
 portuguese = "Solo"
-turkish = "solo"
+turkish = "tek"
 polish = "solo"
 
 [[message]]

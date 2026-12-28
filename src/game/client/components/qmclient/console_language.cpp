@@ -181,8 +181,6 @@ namespace QmConsoleLanguage
 				}
 				else
 					Configs.PossibleConfigVariables("", Flags, [](const SConfigVariable *pVariable, void *pUser) { static_cast<std::vector<std::string> *>(pUser)->emplace_back(pVariable->m_pScriptName); }, &vValues);
-				if(LocalFallback)
-					AppendMissingCommands(Console, vValues, Flags);
 				break;
 			case ESource::MAP:
 				vValues = Client.MaplistEntries();

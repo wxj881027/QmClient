@@ -195,6 +195,7 @@ void CEmoticon::OnReset()
 	std::fill(std::begin(m_aRemoteSuperHeadExpireTicks), std::end(m_aRemoteSuperHeadExpireTicks), -1);
 	for(auto &LocalBlinkState : m_aLocalBlinkStates)
 		LocalBlinkState.Reset();
+	m_TouchState = {};
 	m_TouchPressedOutside = false;
 	m_SuperLaunchPending = false;
 	for(auto &Projectile : m_aProjectiles)
@@ -203,16 +204,22 @@ void CEmoticon::OnReset()
 
 void CEmoticon::OnRelease()
 {
-	SetActive(false);
+	// Esc、计分板和失去焦点只取消选择。正常松键和触屏确认才提交。
+	Cancel();
 }
 
 void CEmoticon::Cancel()
 {
 	if(!m_Active)
 		return;
-	// 浮层互相切换时只关闭表情轮盘，不提交当前悬停项。
+	// 保留发射模式和已发出的表情，清理本次轮盘操作。
 	m_WasActive = true;
 	m_Active = false;
+	m_SelectedEmote = -1;
+	m_SelectedEyeEmote = -1;
+	m_SuperCharge.Reset();
+	m_SuperChargeProgress = 0.0f;
+	m_TouchState = {};
 	m_TouchPressedOutside = false;
 	m_SuperLaunchPending = false;
 }
@@ -247,6 +254,7 @@ void CEmoticon::SetActive(bool Active)
 	UpdateSelection();
 	m_Active = false;
 	m_WasActive = true;
+	m_TouchState = {};
 	if(!m_TouchPressedOutside && Client()->State() == IClient::STATE_ONLINE &&
 		!GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_pLocalCharacter)
 	{
@@ -337,8 +345,7 @@ void CEmoticon::OnRender()
 
 	if(GameClient()->m_Snap.m_SpecInfo.m_Active || !GameClient()->m_Snap.m_pLocalCharacter)
 	{
-		m_Active = false;
-		m_WasActive = false;
+		OnRelease();
 		return;
 	}
 
@@ -753,7 +760,7 @@ bool CEmoticon::IsLocalSuperHeadEmoticon(int ClientId, int Emoticon) const
 
 void CEmoticon::EyeEmote(int Emote, int Connection)
 {
-	if(Emote < EMOTE_NORMAL || Emote >= NUM_EMOTES)
+	if(!GameClient()->m_GameInfo.m_AllowEyeWheel || Emote < EMOTE_NORMAL || Emote >= NUM_EMOTES)
 		return;
 	static const char *const s_apNames[NUM_EMOTES] = {"normal", "pain", "happy", "surprise", "angry", "blink"};
 	char aBuf[32];

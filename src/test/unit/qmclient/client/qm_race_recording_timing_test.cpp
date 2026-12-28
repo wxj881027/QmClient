@@ -23,6 +23,21 @@ TEST(QmRaceRecordingTiming, PreparationStillExpiresAtTwentySeconds)
 	EXPECT_TRUE(qm_race_timing::PreparationExpired(1100, 100, 50));
 }
 
+TEST(QmRaceRecordingTiming, DeathAfterExpiredPreparationRearmsWithoutStoppingAClosedRecorder)
+{
+	using namespace qm_race_timing;
+	EXPECT_EQ(RecordingDeathAction(true, true, false), EDeathAction::REARM);
+	EXPECT_EQ(RecordingDeathAction(true, false, false), EDeathAction::NONE);
+	EXPECT_EQ(RecordingDeathAction(true, false, true), EDeathAction::STOP);
+}
+
+TEST(QmRaceRecordingTiming, AnotherPlayersDeathLeavesRecordingAndPreparationAlone)
+{
+	using namespace qm_race_timing;
+	EXPECT_EQ(RecordingDeathAction(false, true, false), EDeathAction::NONE);
+	EXPECT_EQ(RecordingDeathAction(false, false, true), EDeathAction::NONE);
+}
+
 TEST(QmRaceRecordingTiming, DeadlineAdditionNearMaximumDoesNotEnablePrematureRestart)
 {
 	EXPECT_FALSE(qm_race_timing::CanRestartRecording(MAX_TICK, MAX_TICK - 100, 50));

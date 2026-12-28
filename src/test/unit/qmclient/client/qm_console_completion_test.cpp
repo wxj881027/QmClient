@@ -14,6 +14,8 @@ namespace
 				return SCommand{"bind", "s[key] ?r[command]", "", {}};
 			if(Name == "toggle" || Name == "+toggle_restore")
 				return SCommand{std::string(Name), "s[setting] s[value]", "", {}};
+			if(Name == "echo_config")
+				return SCommand{"echo_config", "r[config]", "", {}};
 			if(Name == "vote")
 				return SCommand{"vote", "s['yes'|'no']", "", {}};
 			if(Name == "exec")
@@ -57,6 +59,18 @@ TEST(QmConsoleCompletion, ReplacesOnlyTokenAtCursorAcrossStatementsAndNestedQuot
 		const auto Edit = ApplyCompletion(Text, Context, Context.m_vCandidates.front(), Sources, 1024);
 		ASSERT_TRUE(Edit);
 		EXPECT_EQ(Edit->m_Text, Expected);
+	}
+}
+
+TEST(QmConsoleCompletion, EchoConfigOffersSettingsWithoutMixingInCommands)
+{
+	const auto Sources = CompletionSources();
+	for(const std::string_view Text : {"echo_config ", "echo_config cl_", "bind x \"echo_config cl_"})
+	{
+		SCOPED_TRACE(Text);
+		const auto Context = Analyze(Text, Text.size(), Sources).m_Completion;
+		EXPECT_EQ(Context.m_Source, ESource::SETTING);
+		EXPECT_EQ(Context.m_vCandidates, (std::vector<std::string>{"cl_dummy"}));
 	}
 }
 

@@ -1038,7 +1038,7 @@ Anti-spoof specific rate limit (0 = unlimited).
 == Sahteciliği önleme özel hız sınırı (0 = sınırsız).
 
 AntiPing
-== AntiPing
+== Gecikme önleyici
 
 AntiPing (latency compensation)
 == AntiPing (gecikme telafisi)
@@ -18762,7 +18762,7 @@ v = Velocity
 == v = Hız
 
 V-Sync
-== V-Sync
+== Dikey Senkronizasyon
 
 VAD allow list (comma-separated)
 == VAD izin listesi (virgülle ayrılmış)
@@ -20456,7 +20456,7 @@ required
 
 [Team status]
 solo
-== solo
+== tek
 
 [Touch button behavior]
 Bind

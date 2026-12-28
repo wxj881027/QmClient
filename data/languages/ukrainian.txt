@@ -974,7 +974,7 @@ Join blue
 == До синіх
 
 Join game
-== Приєднатися
+== Приєднатися до гри
 
 Join red
 == До червоних
@@ -4201,34 +4201,34 @@ You have probably only installed the TClient DDNet.exe which is not supported, p
 
 [Important alert message]
 Tap to dismiss…
-== 
+== Торкніться, щоб прибрати…
 
 Initializing layers
-== 
+== Ініціалізація шарів
 
 Credits
-== 
+== Розробники
 
 Join
-== 
+== Приєднатися
 
 Hold Shift to be more precise.
-== 
+== Утримуйте Shift для більшої точності.
 
 Dummy is not connected
-== 
+== Даммі не підключено
 
 Teleport to cursor
-== 
+== Телепортуватися до курсора
 
 Teleport dummy to cursor
-== 
+== Телепортувати даммі до курсору
 
 Practice
-== 
+== Практика
 
 not bound
-== 
+== Не прив'язано
 
 Show cursor
-== 
+== Показати курсор

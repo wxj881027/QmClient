@@ -445,6 +445,12 @@ void CSpectator::OnRender()
 	}
 
 	const bool ViewModeActive = GameClient()->ReplaySessionStatus().ViewMode();
+	if(!GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK && !ViewModeActive)
+	{
+		OnRelease();
+		return;
+	}
+
 	if(ViewModeActive && (GameClient()->m_Menus.IsActive() || GameClient()->m_GameConsole.IsActive() || GameClient()->m_Chat.IsActive() || GameClient()->m_Menus.OnlineReplayPopupActive()))
 	{
 		m_Active = false;
@@ -506,7 +512,8 @@ void CSpectator::OnRender()
 				if(!GameClient()->m_MultiView.IsActivated())
 					Spectate(m_SelectedSpectatorId);
 
-				if(GameClient()->m_MultiView.IsActivated() && m_SelectedSpectatorId != MULTI_VIEW && GameClient()->m_Teams.Team(m_SelectedSpectatorId) != GameClient()->m_MultiView.Team())
+				if(GameClient()->m_MultiView.IsActivated() && in_range(m_SelectedSpectatorId, 0, MAX_CLIENTS - 1) &&
+					GameClient()->m_Teams.Team(m_SelectedSpectatorId) != GameClient()->m_MultiView.Team())
 				{
 					GameClient()->m_MultiView.Reset();
 					Spectate(m_SelectedSpectatorId);
@@ -518,16 +525,6 @@ void CSpectator::OnRender()
 		if(!ExtraAnimations || !m_PresentationInitialized)
 		{
 			// 选择器收起；播放 HUD 由菜单组件统一绘制。
-			return;
-		}
-	}
-
-	if(!GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK && !ViewModeActive)
-	{
-		m_Active = false;
-		m_WasActive = false;
-		if(!ExtraAnimations)
-		{
 			return;
 		}
 	}
@@ -1297,7 +1294,7 @@ void CSpectator::SpectateClosest()
 	int SpectatorId = Snap.m_SpecInfo.m_SpectatorId;
 
 	vec2 CurPosition = GameClient()->m_Camera.m_Center;
-	if(SpectatorId != SPEC_FREEVIEW)
+	if(in_range(SpectatorId, 0, MAX_CLIENTS - 1) && Snap.m_aCharacters[SpectatorId].m_Active)
 	{
 		const CNetObj_Character &CurCharacter = Snap.m_aCharacters[SpectatorId].m_Cur;
 		CurPosition = vec2(CurCharacter.m_X, CurCharacter.m_Y);
