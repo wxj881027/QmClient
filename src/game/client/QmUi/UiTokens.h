@@ -2343,6 +2343,23 @@ namespace ui_token::hud::debug_graph
 	inline constexpr float GUIDE_ALPHA = 0.30f;
 } // namespace ui_token::hud::debug_graph
 
+// 计分板右侧的音量刻度共用面板前景色，亮度区分已调音量、剩余刻度和当前位置。
+namespace ui_token::scoreboard_volume
+{
+	inline constexpr float LABEL_HEIGHT = spacing::LG;
+	inline constexpr float LABEL_SIZE = font::SMALL;
+	inline constexpr int TICK_COUNT = 23;
+	inline constexpr float TICK_WIDTH = 8.0f;
+	inline constexpr float TICK_HEIGHT = 2.0f;
+	inline constexpr float MARKER_WIDTH = 15.0f;
+	inline constexpr float MARKER_HEIGHT = 3.0f;
+	inline constexpr float DRAG_EXTENSION = 7.0f;
+	inline constexpr float HOVER_LIFT = 0.35f;
+	inline constexpr float WAVE_RADIUS = 5.0f; // 以刻度间距为单位。
+	inline constexpr float LIT_ALPHA = 0.84f;
+	inline constexpr float REST_ALPHA = 0.30f;
+} // namespace ui_token::scoreboard_volume
+
 // 投票 HUD 与计分板内投票共用同一套排版：常规与计分板内只改变锚点，不改变行序、
 // 字号、圆角或底色来源；旧版小 HUD 只缩小面板和信息密度，不改变配色族。底色统一
 // 由 ResolveConfiguredInterfaceSurface() 从界面表面配置解析，与计分板保持同一份。

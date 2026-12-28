@@ -44,3 +44,75 @@ TEST(QmScoreboardMedia, LargeUiScaleKeepsWholeVolumeControlOnScreen)
 	EXPECT_GE(Rail.y, Screen.y);
 	EXPECT_LE(Rail.y + Rail.h, Screen.y + Screen.h);
 }
+
+TEST(QmScoreboardMedia, PercentageSitsAboveTrackAndBothEndpointsAreDraggable)
+{
+	const CUIRect Rail{310.0f, 42.0f, QmScoreboardMediaRailWidth, QmScoreboardMediaRailHeight};
+	const auto Layout = QmScoreboardVolumeLayout(Rail);
+	EXPECT_GE(Layout.m_Label.y, Layout.m_Area.y);
+	EXPECT_LE(Layout.m_Label.y + Layout.m_Label.h, Layout.m_Hit.y);
+	EXPECT_LT(Layout.m_Hit.y, Layout.m_Track.y);
+	EXPECT_GT(Layout.m_Hit.y + Layout.m_Hit.h, Layout.m_Track.y + Layout.m_Track.h);
+	EXPECT_LE(Layout.m_Hit.y + Layout.m_Hit.h, Rail.y + Rail.h);
+	for(const float Volume : {0.0f, 0.01f, 0.37f, 0.5f, 0.99f, 1.0f})
+	{
+		const auto Scale = QmScoreboardVolumeScale(Layout.m_Track, Volume, 1.0f, true);
+		const auto &Marker = Scale.m_Marker;
+		EXPECT_NEAR(QmScoreboardMediaVolumeAt(Marker.Center().y, Layout.m_Track), Volume, 0.00001f);
+		EXPECT_GE(Marker.x, Rail.x);
+		EXPECT_LE(Marker.x + Marker.w, Rail.x + Rail.w);
+		EXPECT_GE(Marker.y, Layout.m_Hit.y);
+		EXPECT_LE(Marker.y + Marker.h, Layout.m_Hit.y + Layout.m_Hit.h);
+	}
+}
+
+TEST(QmScoreboardMedia, TicksLightFromBottomAndRiseAroundOneMarker)
+{
+	const CUIRect Track{0.0f, 8.0f, QmScoreboardMediaRailWidth, 88.0f};
+	const auto Scale = QmScoreboardVolumeScale(Track, 0.5f, 0.0f, true);
+	const auto &Ticks = Scale.m_aTicks;
+	const auto Middle = Ticks.size() / 2;
+	EXPECT_GT(Ticks.front().m_Rect.y, Ticks.back().m_Rect.y);
+	EXPECT_GT(Ticks.front().m_Alpha, Ticks.back().m_Alpha);
+	EXPECT_FLOAT_EQ(Ticks[Middle].m_Alpha, 0.0f);
+	EXPECT_GT(Ticks[Middle - 1].m_Rect.w, Ticks.front().m_Rect.w);
+	EXPECT_FLOAT_EQ(Ticks[Middle - 1].m_Rect.w, Ticks[Middle + 1].m_Rect.w);
+	EXPECT_GT(Scale.m_Marker.w, Ticks[Middle - 1].m_Rect.w);
+}
+
+TEST(QmScoreboardMedia, HoverAndDragExtendTicksWithoutMovingTheVolume)
+{
+	const CUIRect Track{0.0f, 8.0f, QmScoreboardMediaRailWidth, 88.0f};
+	const auto Scale = QmScoreboardVolumeScale(Track, 0.5f, 0.0f, true);
+	const auto Hover = QmScoreboardVolumeScale(Track, 0.5f, ui_token::scoreboard_volume::HOVER_LIFT, true);
+	const auto Drag = QmScoreboardVolumeScale(Track, 0.5f, 1.0f, true);
+	const auto Neighbor = Scale.m_aTicks.size() / 2 + 1;
+	EXPECT_GT(Hover.m_Marker.w, Scale.m_Marker.w);
+	EXPECT_GT(Drag.m_Marker.w, Hover.m_Marker.w);
+	EXPECT_GT(Drag.m_aTicks[Neighbor].m_Rect.w, Scale.m_aTicks[Neighbor].m_Rect.w);
+	EXPECT_FLOAT_EQ(Hover.m_Marker.Center().y, Scale.m_Marker.Center().y);
+	EXPECT_FLOAT_EQ(Drag.m_Marker.Center().y, Scale.m_Marker.Center().y);
+}
+
+TEST(QmScoreboardMedia, UnavailableVolumeShowsNeutralTicksWithoutMarker)
+{
+	const auto Scale = QmScoreboardVolumeScale({0.0f, 0.0f, QmScoreboardMediaRailWidth, 88.0f}, 0.75f, 1.0f, false);
+	EXPECT_FLOAT_EQ(Scale.m_Marker.w, 0.0f);
+	for(const auto &Tick : Scale.m_aTicks)
+	{
+		EXPECT_GT(Tick.m_Alpha, 0.0f);
+		EXPECT_FLOAT_EQ(Tick.m_Alpha, Scale.m_aTicks.front().m_Alpha);
+		EXPECT_FLOAT_EQ(Tick.m_Rect.w, Scale.m_aTicks.front().m_Rect.w);
+	}
+}
+
+TEST(QmScoreboardMedia, WheelStepsOnePercentagePointAndStopsAtEnds)
+{
+	const float Up = QmScoreboardMediaWheelVolume(0.50f, 120.0f);
+	EXPECT_FLOAT_EQ(Up, 0.51f);
+	EXPECT_FLOAT_EQ(QmScoreboardMediaWheelVolume(0.50f, 360.0f), Up);
+	EXPECT_FLOAT_EQ(QmScoreboardMediaWheelVolume(Up, -120.0f), 0.50f);
+	EXPECT_FLOAT_EQ(QmScoreboardMediaWheelVolume(0.50f, 0.0f), 0.50f);
+	EXPECT_FLOAT_EQ(QmScoreboardMediaWheelVolume(0.995f, 120.0f), 1.0f);
+	EXPECT_FLOAT_EQ(QmScoreboardMediaWheelVolume(0.005f, -120.0f), 0.0f);
+}
