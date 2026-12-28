@@ -101,6 +101,7 @@
 #include "components/qmclient/finish_summary.h"
 #include "components/qmclient/friend_last_seen.h"
 #include "components/qmclient/hammer_hit_detection.h"
+#include "components/qmclient/impact_sources.h"
 #include "components/qmclient/hud_notifications/hud_notifications.h"
 #include "components/qmclient/input_overlay.h"
 #include "components/qmclient/island_messages/island_messages.h"
@@ -495,6 +496,7 @@ private:
 	CRaceHelper m_RaceHelper;
 	CQmHammerHitTracker m_HammerHitTracker;
 	CQmPendingHammerHits m_PendingHammerHits;
+	CQmExplosionSources m_ExplosionSources;
 	CQmSpectatorInterpolation m_SpectatorInterpolation;
 
 	// 主/分身连接的重复送达只有在攻击者和目标均已确定且一致时才合并。

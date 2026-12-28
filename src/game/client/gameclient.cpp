@@ -256,31 +256,8 @@ namespace
 
 	float QmKnownOwnerEventAlpha(CGameClient *pGameClient, int Owner)
 	{
-		if(g_Config.m_ClShowOthersAlpha == 100 || !QmCachedOtherTeam(pGameClient, Owner))
-			return 1.0f;
-		return g_Config.m_ClShowOthersAlpha / 100.0f;
-	}
-
-	void QmAddUniqueOwnerCandidate(int &Owner, bool &Ambiguous, int Candidate)
-	{
-		if(Candidate < 0 || Candidate >= MAX_CLIENTS || Ambiguous)
-			return;
-
-		if(Owner < 0)
-			Owner = Candidate;
-		else if(Owner != Candidate)
-			Ambiguous = true;
-	}
-
-	float QmDistancePointSegment(vec2 Pos, vec2 From, vec2 To)
-	{
-		const vec2 Segment = To - From;
-		const float SegmentLengthSquared = length_squared(Segment);
-		if(SegmentLengthSquared <= 0.000001f)
-			return distance(Pos, From);
-
-		const float Progress = std::clamp(dot(Pos - From, Segment) / SegmentLengthSquared, 0.0f, 1.0f);
-		return distance(Pos, From + Segment * Progress);
+		return QmImpactAlpha(g_Config.m_ClShowOthersAlpha, [Owner] { return Owner; },
+			[pGameClient](int Id) { return QmCachedOtherTeam(pGameClient, Id); });
 	}
 
 	bool QmProjectileMotion(const CProjectileData &Projectile, const CTuningParams *pTuning, float &Curvature, float &Speed)
@@ -306,7 +283,7 @@ namespace
 		return false;
 	}
 
-	void QmAddExplosionProjectileCandidate(CGameClient *pGameClient, int &Owner, bool &Ambiguous, const CProjectileData &Projectile, vec2 Pos)
+	void QmAddExplosionProjectileCandidate(CGameClient *pGameClient, CQmExplosionSources &Sources, const CProjectileData &Projectile)
 	{
 		if(!Projectile.HasValidStart() || !Projectile.m_ExtraInfo || !Projectile.m_Explosive || Projectile.m_Owner < 0 || Projectile.m_Owner >= MAX_CLIENTS)
 			return;
@@ -325,96 +302,21 @@ namespace
 		vec2 From, To;
 		if(!Projectile.TryCalcPositions(Curvature, Speed, FromTime, ToTime, From, To))
 			return;
-		constexpr float MaxExplosionOwnerDistance = 96.0f;
-		if(QmDistancePointSegment(Pos, From, To) <= MaxExplosionOwnerDistance)
-			QmAddUniqueOwnerCandidate(Owner, Ambiguous, Projectile.m_Owner);
+		Sources.Add(Projectile.m_Owner, From, To);
 	}
 
-	void QmAddExplosionWorldCandidates(CGameClient *pGameClient, CGameWorld &World, int &Owner, bool &Ambiguous, vec2 Pos)
+	void QmGatherExplosionSources(CGameClient *pGameClient, CQmExplosionSources &Sources)
 	{
-		CGameWorld::CEntityIterator ProjectileIterator(&World, CGameWorld::ENTTYPE_PROJECTILE);
-		while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
-		{
-			const CProjectileData Projectile = pProj->GetData();
-			QmAddExplosionProjectileCandidate(pGameClient, Owner, Ambiguous, Projectile, Pos);
-		}
-	}
-
-	int QmInferExplosionOwner(CGameClient *pGameClient, vec2 Pos)
-	{
-		int Owner = -1;
-		bool Ambiguous = false;
-
 		for(const auto &Projectile : pGameClient->SnapshotObjects().Projectiles())
-			QmAddExplosionProjectileCandidate(pGameClient, Owner, Ambiguous, Projectile, Pos);
-
-		QmAddExplosionWorldCandidates(pGameClient, pGameClient->m_GameWorld, Owner, Ambiguous, Pos);
-		QmAddExplosionWorldCandidates(pGameClient, pGameClient->m_PredictedWorld, Owner, Ambiguous, Pos);
-		for(const auto &Projectile : pGameClient->m_PreviousPrediction.Projectiles())
-			QmAddExplosionProjectileCandidate(pGameClient, Owner, Ambiguous, Projectile.m_Data, Pos);
-
-		return Ambiguous ? -1 : Owner;
-	}
-
-	void QmAddHammerAttackSample(
-		SQmHammerAttackSample *pSamples,
-		int &NumSamples,
-		int MaxSamples,
-		int ClientId,
-		const CNetObj_Character *pCurrent,
-		const CNetObj_Character *pPrevious,
-		bool HammerHitEnabled,
-		int DDTeam,
-		bool Solo,
-		bool Super)
-	{
-		if(pCurrent == nullptr || NumSamples >= MaxSamples)
-			return;
-		SQmHammerAttackSample &Sample = pSamples[NumSamples++];
-		Sample.m_ClientId = ClientId;
-		Sample.m_AttackTick = pCurrent->m_AttackTick;
-		Sample.m_Weapon = pCurrent->m_Weapon;
-		Sample.m_PrevWeapon = pPrevious != nullptr ? pPrevious->m_Weapon : pCurrent->m_Weapon;
-		Sample.m_HammerHitEnabled = HammerHitEnabled;
-		Sample.m_PrevPos = pPrevious != nullptr ? vec2(pPrevious->m_X, pPrevious->m_Y) : vec2(pCurrent->m_X, pCurrent->m_Y);
-		Sample.m_CurPos = vec2(pCurrent->m_X, pCurrent->m_Y);
-		Sample.m_Direction = direction(pCurrent->m_Angle / 256.0f);
-		Sample.m_ProximityRadius = CCharacterCore::PhysicalSize();
-		Sample.m_DDTeam = DDTeam;
-		Sample.m_Solo = Solo;
-		Sample.m_Super = Super;
-	}
-
-	SQmHammerHitMatch QmInferHammerHit(CGameClient *pGameClient, vec2 Pos, int EventTick)
-	{
-		SQmHammerAttackSample aAttackSamples[MAX_CLIENTS];
-		SQmHammerTargetSample aTargetSamples[MAX_CLIENTS];
-		int NumAttackSamples = 0;
-		int NumTargetSamples = 0;
-		for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+			QmAddExplosionProjectileCandidate(pGameClient, Sources, Projectile);
+		for(auto *pWorld : {&pGameClient->m_GameWorld, &pGameClient->m_PredictedWorld})
 		{
-			const auto *pCurrent = static_cast<const CNetObj_Character *>(pGameClient->Client()->SnapFindItem(IClient::SNAP_CURRENT, NETOBJTYPE_CHARACTER, ClientId));
-			const auto *pPrevious = static_cast<const CNetObj_Character *>(pGameClient->Client()->SnapFindItem(IClient::SNAP_PREV, NETOBJTYPE_CHARACTER, ClientId));
-			const CGameClient::CSnapState::CCharacterInfo &Character = pGameClient->m_Snap.m_aCharacters[ClientId];
-			const int CharacterFlags = Character.m_HasExtendedData ? Character.m_ExtendedData.m_Flags : 0;
-			const bool HammerHitEnabled = (CharacterFlags & CHARACTERFLAG_HAMMER_HIT_DISABLED) == 0;
-			const int DDTeam = pGameClient->m_Teams.Team(ClientId);
-			const bool Solo = (CharacterFlags & CHARACTERFLAG_SOLO) != 0;
-			const bool Super = (CharacterFlags & CHARACTERFLAG_SUPER) != 0 || QmIsHammerSuperTeam(DDTeam, pGameClient->m_Teams.m_NumDDRaceTeams);
-			QmAddHammerAttackSample(aAttackSamples, NumAttackSamples, std::size(aAttackSamples), ClientId, pCurrent, pPrevious, HammerHitEnabled, DDTeam, Solo, Super);
-			if((pCurrent == nullptr && pPrevious == nullptr) || NumTargetSamples >= MAX_CLIENTS)
-				continue;
-			SQmHammerTargetSample &Target = aTargetSamples[NumTargetSamples++];
-			Target.m_ClientId = ClientId;
-			Target.m_PrevPos = pPrevious != nullptr ? vec2(pPrevious->m_X, pPrevious->m_Y) : vec2(pCurrent->m_X, pCurrent->m_Y);
-			Target.m_CurPos = pCurrent != nullptr ? vec2(pCurrent->m_X, pCurrent->m_Y) : Target.m_PrevPos;
-			Target.m_ProximityRadius = CCharacterCore::PhysicalSize();
-			Target.m_DDTeam = DDTeam;
-			Target.m_Solo = Solo;
-			Target.m_Super = Super;
+			CGameWorld::CEntityIterator Iterator(pWorld, CGameWorld::ENTTYPE_PROJECTILE);
+			while(auto *pProjectile = static_cast<CProjectile *>(Iterator.Next()))
+				QmAddExplosionProjectileCandidate(pGameClient, Sources, pProjectile->GetData());
 		}
-
-		return QmMatchHammerHitEvent(Pos, EventTick, aAttackSamples, NumAttackSamples, aTargetSamples, NumTargetSamples);
+		for(const auto &Projectile : pGameClient->m_PreviousPrediction.Projectiles())
+			QmAddExplosionProjectileCandidate(pGameClient, Sources, Projectile.m_Data);
 	}
 
 	void SetDemoInputKeyState(unsigned char *pKeyStates, int Key, bool Pressed)
@@ -4226,6 +4128,15 @@ void CGameClient::ProcessEvents()
 		(void)m_PredictedWorld.TryAppendPredictedEvent(Event);
 	};
 
+	m_ExplosionSources.Reset();
+	const auto ExplosionOpacity = [this](int KnownOwner, vec2 Position) {
+		return QmImpactAlpha(g_Config.m_ClShowOthersAlpha, [&] {
+			if(KnownOwner >= 0)
+				return KnownOwner;
+			return m_ExplosionSources.OwnerAt(Position, [this](auto &Sources) { QmGatherExplosionSources(this, Sources); });
+		}, [this](int Id) { return QmCachedOtherTeam(this, Id); });
+	};
+
 	for(const auto &[Index, Item] : m_SnapEntities.Events())
 	{
 		// 收集时已按事件分类。提交音效和粒子前仍要校验公共坐标。
@@ -4266,14 +4177,14 @@ void CGameClient::ProcessEvents()
 			const bool PredictedHandled = m_PredictedWorld.CheckPredictedEventHandled(CGameWorld::CPredictedEvent(Item.m_Type, ExplosionPos, -1, Client()->GameTick(g_Config.m_ClDummy)), &UnplayedMatch, &Owner);
 			if(!PredictedHandled)
 			{
-				const float ExplosionAlpha = QmKnownOwnerEventAlpha(this, QmInferExplosionOwner(this, ExplosionPos));
+				const float ExplosionAlpha = ExplosionOpacity(-1, ExplosionPos);
 				m_Effects.Explosion(ExplosionPos, ExplosionAlpha);
 				RememberConfirmedEvent(Item.m_Type, ExplosionPos);
 			}
 			else if(UnplayedMatch)
 			{
 				// 确认先于预测播放到达：代播一次，防止爆炸特效/声音丢失。
-				const float ExplosionAlpha = QmKnownOwnerEventAlpha(this, Owner >= 0 ? Owner : QmInferExplosionOwner(this, ExplosionPos));
+				const float ExplosionAlpha = ExplosionOpacity(Owner, ExplosionPos);
 				m_Effects.Explosion(ExplosionPos, ExplosionAlpha);
 			}
 		}
@@ -4376,9 +4287,23 @@ void CGameClient::FinalizeHammerHitEvents()
 		(void)m_PredictedWorld.TryAppendPredictedEvent(Event);
 	};
 
-	for(const CQmPendingHammerHits::SEvent &Event : m_PendingHammerHits.Events())
+	const auto Events = m_PendingHammerHits.Events();
+	if(Events.empty())
+		return;
+	CQmHammerSources Sources;
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
 	{
-		const SQmHammerHitMatch Match = QmInferHammerHit(this, Event.m_Pos, Event.m_SnapshotTick);
+		const auto *pCurrent = static_cast<const CNetObj_Character *>(Client()->SnapFindItem(IClient::SNAP_CURRENT, NETOBJTYPE_CHARACTER, Id));
+		const auto *pPrevious = static_cast<const CNetObj_Character *>(Client()->SnapFindItem(IClient::SNAP_PREV, NETOBJTYPE_CHARACTER, Id));
+		if(!pCurrent && !pPrevious)
+			continue;
+		const auto &Character = m_Snap.m_aCharacters[Id];
+		const int Flags = Character.m_HasExtendedData ? Character.m_ExtendedData.m_Flags : 0;
+		Sources.Add(Id, pCurrent, pPrevious, Flags, m_Teams.Team(Id), m_Teams.m_NumDDRaceTeams);
+	}
+	for(const auto &Event : Events)
+	{
+		const SQmHammerHitMatch Match = Sources.Match(Event.m_Pos, Event.m_SnapshotTick);
 		bool TargetWoke = false;
 		if(Match.m_TargetId >= 0 && Match.m_TargetId < MAX_CLIENTS)
 		{

@@ -4226,6 +4226,7 @@ if(CLIENT)
     components/qmclient/dummy_distance_link_hook.h
     components/qmclient/hammer_hit_detection.cpp
     components/qmclient/hammer_hit_detection.h
+    components/qmclient/impact_sources.h
     components/qmclient/qm_hook_coll_geometry.h
     components/qmclient/qm_hook_coll_tuning.h
     components/qmclient/hook_countdown.h
@@ -6309,6 +6310,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/qmclient/client/qm_chat_message_merge_contract_test.cpp
     src/test/unit/qmclient/client/qm_gores_mode_test.cpp
     src/test/unit/qmclient/client/qm_hammer_hit_detection_test.cpp
+    src/test/unit/qmclient/client/qm_impact_sources_test.cpp
     src/test/unit/qmclient/client/qm_hammer_hit_boundaries_test.cpp
     src/test/unit/qmclient/client/qm_water_hammer_indicator_test.cpp
     src/test/unit/qmclient/client/qm_water_hammer_sampling_test.cpp
