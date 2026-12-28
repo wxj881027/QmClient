@@ -76,38 +76,31 @@ void CSnapshot::InvalidateItem(int Index)
 	((CSnapshotItem *)(DataStart() + Offsets()[Index]))->Invalidate();
 }
 
+int CSnapshot::GetInternalItemType(int Type) const
+{
+	if(Type < OFFSET_UUID)
+		return Type;
+	if(!g_UuidManager.IsValidId(Type))
+		return -1;
+	int aTypeUuidItem[UUID_INT_SIZE];
+	UuidToInts(g_UuidManager.GetUuid(Type), aTypeUuidItem);
+	for(int i = 0; i < m_NumItems; i++)
+	{
+		const CSnapshotItem *pItem = GetItem(i);
+		if(pItem->InternalType() == 0 && pItem->Id() >= OFFSET_UUID_TYPE && GetItemSize(i) >= (int)sizeof(CUuid) &&
+			mem_comp(pItem->Data(), aTypeUuidItem, sizeof(CUuid)) == 0)
+			return pItem->Id();
+	}
+	return -1;
+}
+
 const void *CSnapshot::FindItem(int Type, int Id) const
 {
-	if(Type < 0 || Id < 0 || Id > MAX_ID)
+	if(Id < 0 || Id > MAX_ID)
 		return nullptr;
-	int InternalType = Type;
-	if(Type >= OFFSET_UUID)
-	{
-		if(!g_UuidManager.IsValidId(Type))
-			return nullptr;
-		CUuid TypeUuid = g_UuidManager.GetUuid(Type);
-		int aTypeUuidItem[UUID_INT_SIZE];
-		UuidToInts(TypeUuid, aTypeUuidItem);
-
-		bool Found = false;
-		for(int i = 0; i < m_NumItems; i++)
-		{
-			const CSnapshotItem *pItem = GetItem(i);
-			if(pItem->InternalType() == 0 && pItem->Id() >= OFFSET_UUID_TYPE && GetItemSize(i) >= (int)sizeof(CUuid)) // NETOBJTYPE_EX
-			{
-				if(mem_comp(pItem->Data(), aTypeUuidItem, sizeof(CUuid)) == 0)
-				{
-					InternalType = pItem->Id();
-					Found = true;
-					break;
-				}
-			}
-		}
-		if(!Found)
-		{
-			return nullptr;
-		}
-	}
+	const int InternalType = GetInternalItemType(Type);
+	if(InternalType < 0)
+		return nullptr;
 	int Index = GetItemIndex(static_cast<int>((static_cast<unsigned>(InternalType) << 16) | static_cast<unsigned>(Id)));
 	return Index < 0 ? nullptr : GetItem(Index)->Data();
 }

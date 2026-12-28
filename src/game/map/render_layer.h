@@ -2,6 +2,7 @@
 #define GAME_MAP_RENDER_LAYER_H
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 
 using offset_ptr_size = char *;
@@ -122,6 +123,8 @@ public:
 	bool m_DebugRenderClusterClips;
 	bool m_DebugRenderTileClips;
 	bool m_DeferEntitySurfaceOutlines = false;
+	// 只有地图时钟稳定时，才复用同一采样时刻的动态四边形。
+	std::optional<std::chrono::nanoseconds> m_EnvelopeTime;
 };
 
 class CRenderLayer : public CRenderComponent
@@ -166,6 +169,7 @@ public:
 	CMapLoadTask Init() override;
 	void Render(const CRenderLayerParams &Params) override;
 	bool DoRender(const CRenderLayerParams &Params) override;
+	bool ApplyView(const CRenderLayerParams &Params, const std::array<float, 4> &aInterface);
 	bool IsValid() const override { return m_pGroup != nullptr; }
 	bool IsGroup() const override { return true; }
 	void Unload() override {}
@@ -173,7 +177,8 @@ public:
 protected:
 	IGraphics::CTextureHandle GetTexture() const override { return IGraphics::CTextureHandle(); }
 
-	std::optional<std::array<float, 4>> ScreenForGroup(const CRenderLayerParams &Params) const;
+	std::optional<std::array<float, 4>> ScreenForGroup(const CRenderLayerParams &Params, const std::array<float, 4> *pInterface = nullptr) const;
+	bool ApplyClip(const CRenderLayerParams &Params, const std::array<float, 4> *pInterface);
 	const CMapItemGroup *m_pGroup;
 };
 
@@ -272,6 +277,18 @@ protected:
 		std::vector<offset_ptr32> m_vBlockOffsets;
 		bool m_HasRepeatedTiles = false;
 
+		struct SDrawBatch
+		{
+			std::array<int, 4> m_aBlocks{};
+			std::vector<char *> m_vpOffsets;
+			std::vector<unsigned int> m_vCounts;
+		};
+
+		// 主视图与小窗可各自保留一组块范围。同一范围的裁剪、颜色和投影仍逐次提交。
+		std::array<SDrawBatch, 2> m_aDrawBatches;
+		unsigned int m_RecentBatch = 0;
+		SDrawBatch &DrawBatch(int X0, int Y0, int X1, int Y1, std::vector<STileLayerDrawRange> &vScratch);
+
 		CTileVisual m_BorderTopLeft;
 		CTileVisual m_BorderTopRight;
 		CTileVisual m_BorderBottomRight;
@@ -302,8 +319,6 @@ protected:
 	void RenderTileBorder(const ColorRGBA &Color, int BorderX0, int BorderY0, int BorderX1, int BorderY1, CTileLayerVisuals *pTileLayerVisuals);
 	void RenderKillTileBorder(const ColorRGBA &Color);
 
-	std::vector<char *> m_vpRenderTileLayerIndexOffsets;
-	std::vector<unsigned int> m_vRenderTileLayerDrawCounts;
 	std::vector<STileLayerDrawRange> m_vRenderTileLayerRanges;
 
 	std::optional<CRenderLayerTile::CTileLayerVisuals> m_VisualTiles;
@@ -361,6 +376,9 @@ protected:
 
 		std::vector<SQuadRenderInfo> m_vQuadRenderInfo;
 		std::optional<CClipRegion> m_ClipRegion;
+		std::optional<std::chrono::nanoseconds> m_PreparedTime;
+		float m_PreparedAlpha = 0.0f;
+		bool m_AnyVisible = false;
 	};
 	CMapLoadTask CalculateClipping(CQuadCluster &QuadCluster);
 	CMapLoadTask CalculateQuadClipping(const CQuadCluster &QuadCluster, float aQuadOffsetMin[2], float aQuadOffsetMax[2], bool &Available) const;
@@ -429,7 +447,8 @@ protected:
 	// 七段数字走同一条实体批量管线：每个亮段一个带圆角的 quad。
 	void RenderSdfDigits(int Value, float CenterX, float CenterY, float DigitHeight, int Variant, const CRenderLayerParams &Params);
 
-	std::vector<int> m_vProceduralGrid;
+	// 每格只保留材质。可见性、邻接、接缝及圆角由下方共享拓扑计算。
+	std::vector<uint8_t> m_vProceduralGrid;
 	qm_outline::CRegions m_GradientRegions;
 	std::vector<uint32_t> m_vProceduralSurfaceTopology;
 	CQmEntitySurfaceEdges m_ProceduralSurfaceEdges;
@@ -534,8 +553,7 @@ private:
 	bool m_HasCheckpointTiles = false;
 	const CTeleTile *m_pTeleTiles = nullptr;
 	std::array<int, 2> m_aProceduralSurfacePeerData{-1, -1};
-	CQmEntitySurfaceEdges m_ProceduralTeleCells;
-	std::vector<uint16_t> m_vProceduralTeleTopology;
+	CQmEntityTeleCells m_ProceduralTeleCells;
 	qm_outline::CRegions m_TeleGradientRegions;
 };
 

@@ -24,6 +24,7 @@
 
 #include <game/client/components/assets_resource_registry.h>
 #include <game/client/components/qmclient/map_image_decode_job.h>
+#include <game/client/components/qmclient/map_image_stream.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/gameclient.h>
 #include <game/layers.h>
@@ -34,6 +35,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <vector>
 
 static bool ImageDataSizeValid(const CImageInfo &Image, size_t &DataSize)
@@ -82,11 +86,13 @@ namespace
 	{
 	public:
 		CHookPreviewDecodeJob(IStorage *pStorage, const char *pEntitiesPath, int ModType, bool Masked) :
+			IJob(EPriority::BACKGROUND),
 			m_ModType(ModType),
 			m_Masked(Masked),
 			m_pStorage(pStorage)
 		{
 			str_copy(m_aEntitiesPath, pEntitiesPath, sizeof(m_aEntitiesPath));
+			Abortable(true);
 		}
 
 		~CHookPreviewDecodeJob() override
@@ -96,6 +102,8 @@ namespace
 
 		void Run() override
 		{
+			if(State() == STATE_ABORTED)
+				return;
 			const char *pModName = gs_apModEntitiesNames[m_ModType];
 			char aPath[IO_MAX_PATH_LENGTH];
 			// 与 GetEntities 相同的探测顺序；先 FileExists，避免对缺失路径刷解码报错
@@ -120,17 +128,19 @@ namespace
 				return;
 			}
 			str_copy(m_aSourcePath, aPath, sizeof(m_aSourcePath));
+			std::unique_ptr<void, decltype(&free)> pFile(pFileData, free);
+			if(State() == STATE_ABORTED)
+				return;
 
 			CImageInfo Info;
 			if(!CImageLoader::LoadPng(pFileData, FileSize, aPath, Info))
 			{
-				free(pFileData);
 				log_error("mapimages", "Hook preview tile decode: failed to decode '%s'.", aPath);
 				return;
 			}
-			free(pFileData);
+			pFile.reset();
 
-			if(Info.m_Width < 16 || Info.m_Height < 16 || Info.m_Format == CImageInfo::FORMAT_UNDEFINED)
+			if(State() == STATE_ABORTED || Info.m_Width < 16 || Info.m_Height < 16 || Info.m_Format == CImageInfo::FORMAT_UNDEFINED)
 			{
 				Info.Free();
 				return;
@@ -258,6 +268,9 @@ CMapImages::CMapImages()
 
 CMapImages::~CMapImages()
 {
+	CancelImageLoad();
+	if(m_pHookPreviewJob)
+		m_pHookPreviewJob->Abort();
 	CancelEntitiesPrewarm(false);
 }
 
@@ -282,9 +295,7 @@ void CMapImages::OnInit()
 
 void CMapImages::CancelImageLoad()
 {
-	if(m_pMapImageDecode)
-		m_pMapImageDecode->Abort();
-	m_pMapImageDecode.reset();
+	// 销毁协程帧时一并撤销所有尚未提交的解码槽。
 	m_ImageLoad = {};
 }
 
@@ -365,7 +376,37 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 		return Engine()->TryAddJob(pJob);
 	};
 
-	std::shared_ptr<CDataFileReader> pEmbeddedMap;
+	CMapImagePrefetch Prefetch;
+	const auto UploadNext = [&] {
+		const auto Slot = Prefetch.PopReady();
+		if(!Slot.m_pJob)
+			return false;
+		auto &Job = *Slot.m_pJob;
+		const bool External = !Job.m_pEmbeddedMap;
+		auto &Texture = m_aTextures[Slot.m_Index];
+		double SubmitMs = 0.0;
+		if(Job.State() == IJob::STATE_DONE)
+		{
+			CPerfTimer Timer(Slot.m_Trace);
+			if(External)
+				Texture = Graphics()->FinishExternalTexture(Job.m_Image, Slot.m_LoadFlags, Job.m_Path.c_str(), Job.m_PngliteIncompatible);
+			else if(Job.m_Image.m_pData)
+				Texture = Graphics()->LoadTextureRawMove(Job.m_Image, Slot.m_LoadFlags, Job.m_Path.c_str());
+			else
+				log_error("mapimages", "Failed to decompress embedded map image %d.", Slot.m_Index);
+			SubmitMs = Timer.ElapsedMs();
+		}
+		ShowWarning |= !Texture.IsValid() || Texture.IsNullTexture();
+		if(Slot.m_Trace)
+		{
+			char aExtra[224];
+			str_format(aExtra, sizeof(aExtra), "image=%d external=%d read_ms=%.3f decode_ms=%.3f submit_ms=%.3f read_includes_decode=%d",
+				Slot.m_Index, External ? 1 : 0, Job.m_ReadMs, Job.m_DecodeMs, SubmitMs, External ? 0 : 1);
+			QmPerfLogStage("perf/connect", "map_image_prepare", Job.m_ReadMs + Job.m_DecodeMs + SubmitMs, true, Client(), nullptr, nullptr, aExtra);
+		}
+		return true;
+	};
+
 	// load new textures
 	for(int i = 0; i < m_Count; i++)
 	{
@@ -387,18 +428,18 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 			continue;
 		}
 
-		const char *pName = pMap->GetDataString(ImageItem->m_ImageName);
-		if(pName == nullptr || pName[0] == '\0')
+		// 等待前一张纹理时协程可能被取消，不能在挂起期间持有地图借出的名字。
+		char aName[IO_MAX_PATH_LENGTH];
+		const char *pMapName = pMap->GetDataString(ImageItem->m_ImageName);
+		str_copy(aName, pMapName ? pMapName : "");
+		pMap->UnloadData(ImageItem->m_ImageName);
+		if(aName[0] == '\0' && ImageItem->m_External)
 		{
-			if(ImageItem->m_External)
-			{
-				log_error("mapimages", "Failed to load map image %d: failed to load name.", i);
-				ShowWarning = true;
-				continue;
-			}
-			pName = "(error)";
+			log_error("mapimages", "Failed to load map image %d: failed to load name.", i);
+			ShowWarning = true;
+			continue;
 		}
-
+		const char *pName = aName[0] ? aName : "(error)";
 		if(ImageItem->m_Version > 1 && ImageItem->m_MustBe1 != 1)
 		{
 			log_error("mapimages", "Failed to load map image %d '%s': invalid map image type.", i, pName);
@@ -406,32 +447,32 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 			continue;
 		}
 
+		if(!ImageItem->m_External && (ImageItem->m_Width <= 0 || ImageItem->m_Height <= 0))
+		{
+			log_error("mapimages", "Failed to load map image %d '%s': invalid image dimensions.", i, pName);
+			ShowWarning = true;
+			continue;
+		}
+
 		const bool Trace = Live && QmPerfEnabled();
-		double ReadMs = 0.0;
-		double DecodeMs = 0.0;
-		double SubmitMs = 0.0;
-		bool CombinedReadDecode = false;
+		const int FileDataSize = ImageItem->m_External ? 0 : pMap->GetDataSize(ImageItem->m_ImageData);
+		bool Uploaded = false;
+		if(!Prefetch.Prepare(FileDataSize))
+		{
+			while(!UploadNext())
+				co_await std::suspend_always{};
+			Uploaded = true;
+		}
 		SMapImageDecodeStart Decode;
 		using EDecodeStart = SMapImageDecodeStart::EResult;
 		if(ImageItem->m_External)
 		{
 			char aPath[IO_MAX_PATH_LENGTH];
-			bool Translated = false;
-			if(Client()->IsSixup())
-			{
-				Translated =
-					!str_comp(pName, "grass_doodads") ||
-					!str_comp(pName, "grass_main") ||
-					!str_comp(pName, "winter_main") ||
-					!str_comp(pName, "generic_shadows") ||
-					!str_comp(pName, "generic_unhookable") ||
-					!str_comp(pName, "easter");
-			}
-			str_format(aPath, sizeof(aPath), "mapres/%s%s.png", pName, Translated ? "_0.7" : "");
+			MapImageStream::ExternalPath(aPath, sizeof(aPath), pName, Client()->IsSixup());
 			if(Live)
 			{
 				Decode = TryStartMapImageDecode([&] {
-					auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace);
+					auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace, IJob::EPriority::INTERACTIVE);
 					pJob->m_MaxDimension = MaxTextureDimension;
 					return pJob;
 				},
@@ -442,19 +483,11 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 		}
 		else
 		{
-			if(ImageItem->m_Width <= 0 || ImageItem->m_Height <= 0)
-			{
-				log_error("mapimages", "Failed to load map image %d '%s': invalid image dimensions.", i, pName);
-				ShowWarning = true;
-				continue;
-			}
-
 			CImageInfo ImageInfo;
 			ImageInfo.m_Width = ImageItem->m_Width;
 			ImageInfo.m_Height = ImageItem->m_Height;
 			ImageInfo.m_Format = CImageInfo::FORMAT_RGBA;
 			size_t ImageDataSize = 0;
-			const int FileDataSize = pMap->GetDataSize(ImageItem->m_ImageData);
 			char aTexName[IO_MAX_PATH_LENGTH];
 			str_format(aTexName, sizeof(aTexName), "embedded: %s", pName);
 			if(Live)
@@ -462,14 +495,11 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 				if(FileDataSize > 0 && ImageInfo.DataSize(ImageDataSize) && (size_t)FileDataSize >= ImageDataSize)
 				{
 					Decode = TryStartMapImageDecode([&] {
-						if(!pEmbeddedMap)
-							pEmbeddedMap = std::make_shared<CDataFileReader>();
-						auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aTexName, Trace);
+						auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aTexName, Trace, IJob::EPriority::INTERACTIVE);
 						pJob->m_MaxDimension = MaxTextureDimension;
-						pJob->m_pEmbeddedMap = pEmbeddedMap;
+						pJob->m_pEmbeddedMap = Prefetch.NextReader();
 						pJob->m_MapPath = MapPath;
 						pJob->m_MapDataIndex = ImageItem->m_ImageData;
-						CombinedReadDecode = true;
 						pJob->m_Image = std::move(ImageInfo);
 						return pJob;
 					},
@@ -483,31 +513,23 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 			}
 			else
 			{
-				CPerfTimer Timer(Trace);
 				ImageInfo.m_pData = static_cast<uint8_t *>(pMap->GetData(ImageItem->m_ImageData));
 				const int LoadedSize = pMap->GetDataSize(ImageItem->m_ImageData);
-				ReadMs += Timer.ElapsedMs();
-				CombinedReadDecode = true;
 				if(ImageInfo.m_pData && LoadedSize >= 0 && ImageInfo.DataSize(ImageDataSize) && (size_t)LoadedSize >= ImageDataSize)
 				{
-					Timer.Reset();
-					if(MaxTextureDimension > 0 && ((int)ImageInfo.m_Width > MaxTextureDimension || (int)ImageInfo.m_Height > MaxTextureDimension))
+					int NewWidth = 0;
+					int NewHeight = 0;
+					if(MapImageStream::ResizeDimensions(ImageInfo, MaxTextureDimension, NewWidth, NewHeight))
 					{
-						// 同步路径（菜单背景）同样不能全尺寸上传：先在自有副本上缩放，
-						// 缩放失败则退回全尺寸上传，与旧行为一致。
+						// 地图持有原图直到 UnloadData。直接从借用像素缩放，只把新分配的结果交给图形队列。
 						CImageInfo OwnedImage;
-						OwnedImage.m_Width = ImageInfo.m_Width;
-						OwnedImage.m_Height = ImageInfo.m_Height;
+						OwnedImage.m_Width = NewWidth;
+						OwnedImage.m_Height = NewHeight;
 						OwnedImage.m_Format = ImageInfo.m_Format;
-						OwnedImage.m_pData = static_cast<uint8_t *>(malloc(ImageDataSize));
+						OwnedImage.m_pData = ResizeImage(ImageInfo.m_pData, (int)ImageInfo.m_Width, (int)ImageInfo.m_Height, NewWidth, NewHeight, 4);
 						if(OwnedImage.m_pData)
 						{
-							mem_copy(OwnedImage.m_pData, ImageInfo.m_pData, ImageDataSize);
-							const double Scale = std::min((double)MaxTextureDimension / (double)OwnedImage.m_Width, (double)MaxTextureDimension / (double)OwnedImage.m_Height);
-							const int NewWidth = std::max(1, (int)(OwnedImage.m_Width * Scale));
-							const int NewHeight = std::max(1, (int)(OwnedImage.m_Height * Scale));
-							ResizeImage(OwnedImage, NewWidth, NewHeight);
-							m_aTextures[i] = Graphics()->LoadTextureRaw(OwnedImage, LoadFlag, aTexName);
+							m_aTextures[i] = Graphics()->LoadTextureRawMove(OwnedImage, LoadFlag, aTexName);
 							OwnedImage.Free();
 						}
 						else
@@ -515,7 +537,6 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 					}
 					else
 						m_aTextures[i] = Graphics()->LoadTextureRaw(ImageInfo, LoadFlag, aTexName);
-					SubmitMs = Timer.ElapsedMs();
 				}
 				else
 				{
@@ -526,46 +547,35 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, 
 			}
 		}
 
-		if(const auto &pDecode = Decode.m_pJob)
+		if(Decode.m_pJob)
 		{
-			m_pMapImageDecode = pDecode;
-			do
+			Prefetch.Push({std::move(Decode.m_pJob), i, LoadFlag, FileDataSize, Trace});
+			if(Prefetch.Full())
 			{
-				co_await std::suspend_always{};
-			} while(!pDecode->Done());
-			if(pDecode->State() == IJob::STATE_DONE)
-			{
-				ReadMs += pDecode->m_ReadMs;
-				DecodeMs = pDecode->m_DecodeMs;
-				CPerfTimer SubmitTimer(Trace);
-				if(ImageItem->m_External)
-					m_aTextures[i] = Graphics()->FinishExternalTexture(pDecode->m_Image, LoadFlag, pDecode->m_Path.c_str(), pDecode->m_PngliteIncompatible);
-				else if(pDecode->m_Image.m_pData)
-					m_aTextures[i] = Graphics()->LoadTextureRawMove(pDecode->m_Image, LoadFlag, pDecode->m_Path.c_str());
-				else
-					log_error("mapimages", "Failed to decompress embedded map image %d.", i);
-				SubmitMs = SubmitTimer.ElapsedMs();
+				while(!UploadNext())
+					co_await std::suspend_always{};
+				Uploaded = true;
 			}
-			ShowWarning |= !m_aTextures[i].IsValid();
-			m_pMapImageDecode.reset();
+			// 已经提交过一张纹理时再让出；队列首项仍在后台准备下一张。
+			if(Uploaded)
+				co_await std::suspend_always{};
+			continue;
 		}
-		else if(Decode.m_Result != EDecodeStart::NO_JOB)
+		if(Decode.m_Result != EDecodeStart::NO_JOB)
 		{
 			const char *pReason = Decode.m_Result == EDecodeStart::REJECTED ? "decode queue unavailable" : "insufficient resources to start decoding";
 			log_error("mapimages", "Failed to prepare map image %d '%s': %s.", i, pName, pReason);
 			ShowWarning = true;
 		}
-		if(Trace)
-		{
-			char aExtra[224];
-			str_format(aExtra, sizeof(aExtra), "image=%d external=%d read_ms=%.3f decode_ms=%.3f submit_ms=%.3f read_includes_decode=%d",
-				i, ImageItem->m_External != 0, ReadMs, DecodeMs, SubmitMs, CombinedReadDecode ? 1 : 0);
-			QmPerfLogStage("perf/connect", "map_image_prepare", ReadMs + DecodeMs + SubmitMs, true, Client(), nullptr, nullptr, aExtra);
-		}
-		pMap->UnloadData(ImageItem->m_ImageName);
 		ShowWarning = ShowWarning || m_aTextures[i].IsNullTexture();
 		if(Live || CMapLoadTask::SliceExpired())
 			co_await std::suspend_always{};
+	}
+	while(!Prefetch.Empty())
+	{
+		while(!UploadNext())
+			co_await std::suspend_always{};
+		co_await std::suspend_always{};
 	}
 	if(ShowWarning)
 	{
@@ -667,6 +677,137 @@ static bool IsValidTile(int LayerType, bool EntitiesAreMasked, EMapImageModType 
 	return true;
 }
 
+// 每个图集只有一个所有者，完成后直接交给图形队列。未选中的砖和网格边缘保持透明。
+static bool AllocateEntityAtlas(const CImageInfo &Source, CImageInfo &Atlas)
+{
+	size_t Size = 0;
+	if(!ImageDataSizeValid(Source, Size))
+		return false;
+	Atlas.m_Width = Source.m_Width;
+	Atlas.m_Height = Source.m_Height;
+	Atlas.m_Format = Source.m_Format;
+	Atlas.m_pData = static_cast<uint8_t *>(calloc(1, Size));
+	return Atlas.m_pData != nullptr;
+}
+
+static bool BuildEntityLayer(const CImageInfo &Source, CImageInfo &Atlas, int Layer, bool Masked, EMapImageModType Mod,
+	const ColorRGBA &FreezeTint, const IJob *pJob = nullptr)
+{
+	if(!AllocateEntityAtlas(Source, Atlas))
+		return false;
+	const size_t Width = Source.m_Width / 16;
+	const size_t Height = Source.m_Height / 16;
+	bool aCopy[256]{};
+	bool aTint[256]{};
+	for(int Tile = 0; Tile < 256; ++Tile)
+	{
+		if(!IsValidTile(Layer, Masked, Mod, Tile))
+			continue;
+		const int Index = Layer == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH && Tile == TILE_SWITCHTIMEDOPEN ? 8 : Tile;
+		aCopy[Index] = true;
+		aTint[Index] = QmIsFreezeEntityOverlayTile(Tile);
+	}
+
+	// 同一行中连续可见的砖只遍历一次像素行，避免每一砖单独发起逐行复制。
+	for(int Row = 0; Row < 256; Row += 16)
+	{
+		if(pJob && pJob->State() == IJob::STATE_ABORTED)
+			return false;
+		const size_t Y = (Row / 16) * Height;
+		int Index = Row;
+		while(Index < Row + 16)
+		{
+			if(!aCopy[Index])
+			{
+				++Index;
+				continue;
+			}
+			const int First = Index;
+			while(Index < Row + 16 && aCopy[Index])
+				++Index;
+			const size_t X = (First - Row) * Width;
+			Atlas.CopyRectFrom(Source, X, Y, (Index - First) * Width, Height, X, Y);
+			for(int Tile = First; Tile < Index; ++Tile)
+				if(aTint[Tile])
+					ApplyEntityOverlayTintToTile(Atlas, (Tile - Row) * Width, Y, Width, Height, FreezeTint);
+		}
+	}
+	return true;
+}
+
+// 调用方已把 TILE_TUNE 转为灰度。同一个分区内只有灰度值影响 RGB，透明度原样保留。
+// 只对图中实际出现的灰度调用原着色函数，调色板和索引只在本次构建期间有效。
+static bool BuildTuneColors(const CImageInfo &Source, CImageInfo &Atlas, const IJob *pJob = nullptr)
+{
+	if(!AllocateEntityAtlas(Source, Atlas))
+		return false;
+	const size_t Width = Source.m_Width / 16;
+	const size_t Height = Source.m_Height / 16;
+	if(Width == 0 || Height == 0)
+		return true;
+	const size_t Step = Source.PixelSize();
+	const size_t SrcX = (TILE_TUNE % 16) * Width;
+	const size_t SrcY = (TILE_TUNE / 16) * Height;
+	const size_t Stride = Source.m_Width * Step;
+	const uint8_t *pTune = Source.m_pData + SrcY * Stride + SrcX * Step;
+
+	uint8_t aGray[256 * 3];
+	uint8_t aRgb[256 * 3];
+	size_t aOffset[256]{};
+	CImageInfo Palette;
+	Palette.m_Format = CImageInfo::FORMAT_RGB;
+	Palette.m_Height = 1;
+	Palette.m_pData = aRgb;
+	if(Step >= 3)
+	{
+		bool aUsed[256]{};
+		for(size_t Y = 0; Y < Height; ++Y)
+		{
+			if(pJob && pJob->State() == IJob::STATE_ABORTED)
+				return false;
+			const uint8_t *pRow = pTune + Y * Stride;
+			for(size_t X = 0; X < Width; ++X)
+				aUsed[pRow[X * Step]] = true;
+		}
+		for(int Value = 0; Value < 256; ++Value)
+		{
+			if(!aUsed[Value])
+				continue;
+			const size_t Offset = Palette.m_Width++ * 3;
+			aOffset[Value] = Offset;
+			aGray[Offset] = aGray[Offset + 1] = aGray[Offset + 2] = static_cast<uint8_t>(Value);
+		}
+	}
+
+	for(int Tile = 1; Tile < 256; ++Tile)
+	{
+		if(pJob && pJob->State() == IJob::STATE_ABORTED)
+			return false;
+		const size_t StartX = Width * (Tile % 16);
+		const size_t StartY = Height * (Tile / 16);
+		if(Step < 3)
+		{
+			Atlas.CopyRectFrom(Source, SrcX, SrcY, Width, Height, StartX, StartY);
+			continue;
+		}
+		mem_copy(aRgb, aGray, Palette.m_Width * 3);
+		const float Hue = std::fmod((Tile - 1) * normalized_golden_angle, 1.0f);
+		ColorizeWithHueRect(Palette, Hue, 0.75f, 0, 0, Palette.m_Width, 1);
+		for(size_t Y = 0; Y < Height; ++Y)
+		{
+			const uint8_t *pSrc = pTune + Y * Stride;
+			uint8_t *pDst = Atlas.m_pData + (StartY + Y) * Stride + StartX * Step;
+			for(size_t X = 0; X < Width; ++X, pSrc += Step, pDst += Step)
+			{
+				std::memcpy(pDst, aRgb + aOffset[pSrc[0]], 3);
+				if(Step == 4)
+					pDst[3] = pSrc[3];
+			}
+		}
+	}
+	return true;
+}
+
 static std::shared_ptr<CImageInfo> MakeEntityPrewarmImage(CImageInfo &&Image)
 {
 	return std::shared_ptr<CImageInfo>(
@@ -696,6 +837,7 @@ public:
 		int LayerType,
 		EKind Kind,
 		const ColorRGBA &FreezeTint) :
+		IJob(EPriority::BACKGROUND),
 		m_pSource(std::move(pSource)),
 		m_ModType(ModType),
 		m_Masked(Masked),
@@ -726,57 +868,12 @@ public:
 		if(CopyWidth == 0 || CopyHeight == 0)
 			return;
 
-		m_Build.m_Width = Source.m_Width;
-		m_Build.m_Height = Source.m_Height;
-		m_Build.m_Format = Source.m_Format;
-		size_t BuildDataSize = 0;
-		if(!m_Build.DataSize(BuildDataSize) || BuildDataSize == 0)
-			return;
-		m_Build.m_pData = static_cast<uint8_t *>(malloc(BuildDataSize));
-		if(m_Build.m_pData == nullptr)
-			return;
-		mem_zero(m_Build.m_pData, BuildDataSize);
-
 		if(m_Kind == EKind::TUNE_COLOR)
-		{
-			const size_t TuneTileX = static_cast<size_t>(TILE_TUNE % 16) * CopyWidth;
-			const size_t TuneTileY = static_cast<size_t>(TILE_TUNE / 16) * CopyHeight;
-			for(int TileIndex = 1; TileIndex < 256; ++TileIndex)
-			{
-				if(State() == STATE_ABORTED)
-				{
-					m_Build.Free();
-					return;
-				}
-				const size_t StartX = CopyWidth * (TileIndex % 16);
-				const size_t StartY = CopyHeight * (TileIndex / 16);
-				m_Build.CopyRectFrom(Source, TuneTileX, TuneTileY, CopyWidth, CopyHeight, StartX, StartY);
-				const float Hue = std::fmod((TileIndex - 1) * normalized_golden_angle, 1.0f);
-				ColorizeWithHueRect(m_Build, Hue, 0.75f, StartX, StartY, CopyWidth, CopyHeight);
-			}
-		}
+			m_Success = BuildTuneColors(Source, m_Build, this);
 		else
-		{
-			for(int TileIndex = 0; TileIndex < 256; ++TileIndex)
-			{
-				if(State() == STATE_ABORTED)
-				{
-					m_Build.Free();
-					return;
-				}
-				int SourceTileIndex = TileIndex;
-				if(!IsValidTile(m_LayerType, m_Masked, static_cast<EMapImageModType>(m_ModType), SourceTileIndex))
-					continue;
-				if(m_LayerType == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH && SourceTileIndex == TILE_SWITCHTIMEDOPEN)
-					SourceTileIndex = 8;
-				const size_t OffsetX = static_cast<size_t>(SourceTileIndex % 16) * CopyWidth;
-				const size_t OffsetY = static_cast<size_t>(SourceTileIndex / 16) * CopyHeight;
-				m_Build.CopyRectFrom(Source, OffsetX, OffsetY, CopyWidth, CopyHeight, OffsetX, OffsetY);
-				if(QmIsFreezeEntityOverlayTile(TileIndex))
-					ApplyEntityOverlayTintToTile(m_Build, OffsetX, OffsetY, CopyWidth, CopyHeight, m_FreezeTint);
-			}
-		}
-		m_Success = true;
+			m_Success = BuildEntityLayer(Source, m_Build, m_LayerType, m_Masked, static_cast<EMapImageModType>(m_ModType), m_FreezeTint, this);
+		if(!m_Success)
+			m_Build.Free();
 	}
 
 	CImageInfo TakeImage()
@@ -845,99 +942,32 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 
 		if(ImgInfo.m_pData != nullptr)
 		{
-			CImageInfo BuildImageInfo;
-			BuildImageInfo.m_Width = ImgInfo.m_Width;
-			BuildImageInfo.m_Height = ImgInfo.m_Height;
-			BuildImageInfo.m_Format = ImgInfo.m_Format;
-			size_t BuildImageDataSize = 0;
-			if(!ImageDataSizeValid(BuildImageInfo, BuildImageDataSize))
-			{
-				ImgInfo.Free();
-				log_error("mapimages", "Failed to build entity textures: invalid image size.");
-				return m_aaEntitiesTextures[(EntitiesModType * 2) + (int)EntitiesAreMasked][EntityLayerType];
-			}
-			BuildImageInfo.m_pData = static_cast<uint8_t *>(malloc(BuildImageDataSize));
-			if(BuildImageInfo.m_pData == nullptr)
-			{
-				ImgInfo.Free();
-				log_error("mapimages", "Failed to build entity textures: allocation failed.");
-				return m_aaEntitiesTextures[(EntitiesModType * 2) + (int)EntitiesAreMasked][EntityLayerType];
-			}
 			const size_t CopyWidth = ImgInfo.m_Width / 16;
 			const size_t CopyHeight = ImgInfo.m_Height / 16;
-			const size_t TuneTileX = static_cast<size_t>(TILE_TUNE % 16) * CopyWidth;
-			const size_t TuneTileY = static_cast<size_t>(TILE_TUNE / 16) * CopyHeight;
-
-			// The tune tile is recolored per tune zone below, so start from grayscale.
-			ConvertToGrayscaleRect(ImgInfo, TuneTileX, TuneTileY, CopyWidth, CopyHeight);
-
+			ConvertToGrayscaleRect(ImgInfo, (TILE_TUNE % 16) * CopyWidth, (TILE_TUNE / 16) * CopyHeight, CopyWidth, CopyHeight);
 			const ColorRGBA FreezeTint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor));
 
-			// build game layer
 			for(int LayerType = 0; LayerType < MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT; ++LayerType)
 			{
-				dbg_assert(!m_aaEntitiesTextures[(EntitiesModType * 2) + (int)EntitiesAreMasked][LayerType].IsValid(), "entities texture already loaded when it should not be");
-
-				// set everything transparent
-				mem_zero(BuildImageInfo.m_pData, BuildImageDataSize);
-
-				for(int i = 0; i < 256; ++i)
-				{
-					int TileIndex = i;
-					if(IsValidTile(LayerType, EntitiesAreMasked, EntitiesModType, TileIndex))
-					{
-						if(LayerType == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH && TileIndex == TILE_SWITCHTIMEDOPEN)
-						{
-							TileIndex = 8;
-						}
-
-						const size_t OffsetX = (size_t)(TileIndex % 16) * CopyWidth;
-						const size_t OffsetY = (size_t)(TileIndex / 16) * CopyHeight;
-						BuildImageInfo.CopyRectFrom(ImgInfo, OffsetX, OffsetY, CopyWidth, CopyHeight, OffsetX, OffsetY);
-						if(QmIsFreezeEntityOverlayTile(i))
-							ApplyEntityOverlayTintToTile(BuildImageInfo, OffsetX, OffsetY, CopyWidth, CopyHeight, FreezeTint);
-					}
-				}
-
-				m_aaEntitiesTextures[(EntitiesModType * 2) + (int)EntitiesAreMasked][LayerType] = Graphics()->LoadTextureRaw(BuildImageInfo, TextureLoadFlag, aPath);
+				auto &Texture = m_aaEntitiesTextures[EntityTextureSlot][LayerType];
+				dbg_assert(!Texture.IsValid(), "entities texture already loaded when it should not be");
+				CImageInfo Layer;
+				if(BuildEntityLayer(ImgInfo, Layer, LayerType, EntitiesAreMasked, EntitiesModType, FreezeTint))
+					Texture = Graphics()->LoadTextureRawMove(Layer, TextureLoadFlag, aPath);
+				else
+					log_error("mapimages", "Failed to allocate entity layer %d.", LayerType);
 			}
 
-			BuildImageInfo.Free();
-
-			// Build one colored tune tile per texture-array index.
 			if(Graphics()->HasTextureArraysSupport() && !m_TuneColorsIsLoaded)
 			{
-				CImageInfo TuneMapInfo;
-				TuneMapInfo.m_Width = ImgInfo.m_Width;
-				TuneMapInfo.m_Height = ImgInfo.m_Height;
-				TuneMapInfo.m_Format = ImgInfo.m_Format;
-				size_t TuneMapDataSize = 0;
-				if(!ImageDataSizeValid(TuneMapInfo, TuneMapDataSize))
+				CImageInfo TuneMap;
+				if(BuildTuneColors(ImgInfo, TuneMap))
 				{
-					log_error("mapimages", "Failed to build tune color texture: invalid image size.");
+					m_TuneColorMapTexture = Graphics()->LoadTextureRawMove(TuneMap, TextureLoadFlag);
+					m_TuneColorsIsLoaded = true;
 				}
 				else
-				{
-					TuneMapInfo.m_pData = static_cast<uint8_t *>(malloc(TuneMapDataSize));
-					if(TuneMapInfo.m_pData == nullptr)
-					{
-						log_error("mapimages", "Failed to build tune color texture: allocation failed.");
-					}
-					else
-					{
-						mem_zero(TuneMapInfo.m_pData, TuneMapDataSize);
-						for(int TileIndex = 1; TileIndex < 256; ++TileIndex)
-						{
-							const size_t StartX = CopyWidth * (TileIndex % 16);
-							const size_t StartY = CopyHeight * (TileIndex / 16);
-							TuneMapInfo.CopyRectFrom(ImgInfo, TuneTileX, TuneTileY, CopyWidth, CopyHeight, StartX, StartY);
-							const float Hue = std::fmod((TileIndex - 1) * normalized_golden_angle, 1.0f);
-							ColorizeWithHueRect(TuneMapInfo, Hue, 0.75f, StartX, StartY, CopyWidth, CopyHeight);
-						}
-						m_TuneColorMapTexture = Graphics()->LoadTextureRawMove(TuneMapInfo, TextureLoadFlag);
-						m_TuneColorsIsLoaded = true;
-					}
-				}
+					log_error("mapimages", "Failed to allocate tune color texture.");
 			}
 			ImgInfo.Free();
 		}
@@ -1010,7 +1040,7 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool Repl
 	try
 	{
 		const int64_t StartNs = time_get_nanoseconds().count();
-		auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, false);
+		auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, false, IJob::EPriority::BACKGROUND);
 		if(!Engine()->TryAddJob(pJob))
 		{
 			m_QmEntityPrewarmState = EQmEntityPrewarmState::FAILED;
@@ -1428,7 +1458,7 @@ void CMapImages::HookPreviewInvalidate()
 
 void CMapImages::HookPreviewKickJob()
 {
-	dbg_assert(!m_HookPreviewJobPending, "hook preview decode job already pending");
+	dbg_assert(!m_pHookPreviewJob, "hook preview decode job already pending");
 	HookPreviewInvalidate();
 
 	const bool Masked = !GameClient()->m_GameInfo.m_DontMaskEntities;
@@ -1436,34 +1466,39 @@ void CMapImages::HookPreviewKickJob()
 	m_HookPreviewModType = ModType;
 	m_HookPreviewMasked = Masked;
 	str_copy(m_aHookPreviewEntitiesPath, m_aEntitiesPath, sizeof(m_aHookPreviewEntitiesPath));
-	m_pHookPreviewJob = std::make_shared<CHookPreviewDecodeJob>(Storage(), m_aEntitiesPath, ModType, Masked);
-	Engine()->AddJob(m_pHookPreviewJob);
-	m_HookPreviewJobPending = true;
+	auto pJob = std::make_shared<CHookPreviewDecodeJob>(Storage(), m_aEntitiesPath, ModType, Masked);
+	if(Engine()->TryAddJob(pJob))
+		m_pHookPreviewJob = std::move(pJob);
 }
 
 void CMapImages::HookPreviewPollJob()
 {
-	if(!m_HookPreviewJobPending || m_pHookPreviewJob == nullptr || !m_pHookPreviewJob->Finished())
+	if(!m_pHookPreviewJob && !m_HookPreviewFailed)
 		return;
-
-	std::shared_ptr<IJob> pJob = std::move(m_pHookPreviewJob);
-	m_HookPreviewJobPending = false;
-	auto *pDecode = static_cast<CHookPreviewDecodeJob *>(pJob.get());
 
 	const bool Masked = !GameClient()->m_GameInfo.m_DontMaskEntities;
 	const int ModType = GetEntitiesModType(GameClient()->m_GameInfo);
-	// 发布前校验 key：解码期间实体包或游戏信息可能已变化，过期结果直接丢弃
+	if(!m_pHookPreviewJob)
+	{
+		m_HookPreviewFailed = HookPreviewKeyMatches(ModType, Masked);
+		return;
+	}
+	// 任务输入在提交后不变。过期立即撤销，不读工作线程尚未发布的输出。
+	auto *pDecode = static_cast<CHookPreviewDecodeJob *>(m_pHookPreviewJob.get());
 	if(m_EntitiesIsBlank || pDecode->m_ModType != ModType || pDecode->m_Masked != Masked ||
 		str_comp(pDecode->m_aEntitiesPath, m_aEntitiesPath) != 0)
 	{
-		pDecode->FreeTiles();
+		m_pHookPreviewJob->Abort();
+		m_pHookPreviewJob.reset();
 		return;
 	}
+	if(!m_pHookPreviewJob->Finished())
+		return;
+	auto pJob = std::move(m_pHookPreviewJob);
 	if(pJob->State() != IJob::STATE_DONE || !pDecode->m_Success)
 	{
 		// 包缺失/损坏：保持失败状态，key 变化前不再重试
 		m_HookPreviewFailed = true;
-		pDecode->FreeTiles();
 		return;
 	}
 
@@ -1481,7 +1516,7 @@ void CMapImages::HookPreviewPollJob()
 void CMapImages::RequestHookPreviewTileTextures()
 {
 	HookPreviewPollJob();
-	if(m_EntitiesIsBlank || m_HookPreviewJobPending || m_HookPreviewFailed)
+	if(m_EntitiesIsBlank || m_pHookPreviewJob || m_HookPreviewFailed)
 		return;
 
 	const bool Masked = !GameClient()->m_GameInfo.m_DontMaskEntities;
@@ -1520,7 +1555,7 @@ CMapImages::EHookPreviewTileSource CMapImages::GetHookPreviewTileSource(int Tile
 	}
 
 	// 兜底：预热未覆盖（如启动后实体包/游戏信息变化）时补一次后台解码
-	if(!m_HookPreviewJobPending && !m_HookPreviewFailed)
+	if(!m_pHookPreviewJob && !m_HookPreviewFailed)
 		HookPreviewKickJob();
 	return EHookPreviewTileSource::UNAVAILABLE;
 }

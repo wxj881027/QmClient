@@ -1,0 +1,97 @@
+#include <game/client/components/qmclient/prediction_smoothing_samples.h>
+#include <game/client/prediction/position_track.h>
+
+#include <gtest/gtest.h>
+
+#include <vector>
+
+TEST(QmPredictionSmoothing, CapturesOnlyRemoteSurvivorsInOriginalOrderBeforePrediction)
+{
+	const int Last = MAX_CLIENTS - 1;
+	const int aCharacters[] = {0, 1, 3, Last};
+	std::bitset<MAX_CLIENTS> aLastActive;
+	for(int Id : {0, 2, 3, Last})
+		aLastActive.set(Id);
+
+	std::vector<int> vReads;
+	vec2 Offset(1.5f, -0.25f);
+	SQmPredictionSmoothingSample aSamples[MAX_CLIENTS];
+	const auto Samples = QmCapturePredictionSmoothing(aCharacters, aLastActive, 3, [&](int Id) {
+		vReads.push_back(Id);
+		return Offset + vec2(Id, Id); }, aSamples);
+
+	Offset = vec2(99, 99);
+	EXPECT_EQ(vReads, (std::vector<int>{0, Last}));
+	ASSERT_EQ(Samples.size(), 2u);
+	EXPECT_EQ(Samples[0].m_ClientId, 0);
+	EXPECT_EQ(Samples[0].m_BeforeRender, vec2(1.5f, -0.25f));
+	EXPECT_EQ(Samples[1].m_ClientId, Last);
+	EXPECT_EQ(Samples[1].m_BeforeRender, vec2(Last + 1.5f, Last - 0.25f));
+}
+
+TEST(QmPredictionSmoothing, ReusedStorageDoesNotExposePreviousPlayers)
+{
+	std::vector<int> aCharacters;
+	std::bitset<MAX_CLIENTS> aLastActive;
+	aLastActive.set();
+	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+		aCharacters.push_back(Id);
+	SQmPredictionSmoothingSample aSamples[MAX_CLIENTS];
+	const auto PositionOf = [](int Id) { return vec2(Id, -Id); };
+	const auto Full = QmCapturePredictionSmoothing(aCharacters, aLastActive, 0, PositionOf, aSamples);
+	ASSERT_EQ(Full.size(), MAX_CLIENTS - 1u);
+	EXPECT_EQ(Full.front().m_ClientId, 1);
+	EXPECT_EQ(Full.back().m_ClientId, MAX_CLIENTS - 1);
+
+	aCharacters.clear();
+	const auto Empty = QmCapturePredictionSmoothing(aCharacters, aLastActive, 0, PositionOf, aSamples);
+	EXPECT_TRUE(Empty.empty());
+}
+
+TEST(QmPredictionSmoothing, MotionCrossesRingBoundaryAndCountsStationarySamples)
+{
+	CPositionTrack Track;
+	Track.Reset(vec2(0, 0));
+	Track.Record(197, vec2(0, 0));
+	Track.Record(198, vec2(3, 0));
+	Track.Record(199, vec2(3, 0));
+	Track.Record(200, vec2(3, 4));
+	Track.Record(202, vec2(-5, 10));
+	CPositionTrack::SMotion Motion;
+	ASSERT_TRUE(Track.Motion(200, 202, Motion));
+	EXPECT_EQ(Motion.m_Distance, 7.0f);
+	EXPECT_FLOAT_EQ(Motion.m_Direction.x, 0.6f);
+	EXPECT_FLOAT_EQ(Motion.m_Direction.y, 0.8f);
+	EXPECT_FLOAT_EQ(Motion.m_Variance, (0.8f + 1.0f + 0.4f) / 3.0f);
+	EXPECT_EQ(Motion.m_Min, vec2(-5, 0));
+	EXPECT_EQ(Motion.m_Max, vec2(3, 10));
+}
+
+TEST(QmPredictionSmoothing, OverwriteAndResetNeverJoinDifferentTicks)
+{
+	CPositionTrack Track;
+	Track.Reset(vec2(5, 5));
+	CPositionTrack::SMotion Motion;
+	EXPECT_FALSE(Track.Motion(0, 1, Motion));
+	Track.Record(1, vec2(10, 5));
+	ASSERT_TRUE(Track.Motion(1, 1, Motion));
+	Track.Record(200, vec2(10, 15));
+	EXPECT_FALSE(Track.Motion(1, 1, Motion));
+	EXPECT_FALSE(Track.Motion(200, 201, Motion));
+	Track.Reset(vec2(7, 7));
+	EXPECT_EQ(Track.At(-1).m_Pos, vec2(7, 7));
+	EXPECT_EQ(Track.At(1).m_Tick, 0);
+}
+
+TEST(QmPredictionSmoothing, InterpolationRejectsStaleRingSlotEvenInsidePredictionWindow)
+{
+	CPositionTrack Track;
+	const vec2 Fallback(4, 6);
+	Track.Record(1, vec2(0, 0));
+	Track.Record(200, vec2(7, 10));
+	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 202, Fallback), Fallback);
+	Track.Record(201, vec2(9, 12));
+	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 202, Fallback), vec2(8, 11));
+	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 201, 202, Fallback), Fallback);
+	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 200, Fallback), Fallback);
+}

@@ -55,6 +55,9 @@ namespace
 
 void CQmSpeedupReverseHint::ClearMap()
 {
+	SetUpdateActive(false);
+	m_DirtyZones.reset();
+	m_vDirtyRuns.clear();
 	m_MapPreparation.Reset();
 	m_vRuns.clear();
 	m_vThresholds.clear();
@@ -147,29 +150,43 @@ CMapLoadTask CQmSpeedupReverseHint::PrepareMap()
 	RebuildLabels();
 }
 
+void CQmSpeedupReverseHint::OnTuningChanged(int Zone)
+{
+	if(m_avRunsByZone[Zone].empty() || m_DirtyZones[Zone])
+		return;
+	if(MotionTuning(*GameClient()->GetTuning(Zone)) == MotionTuning(m_aCachedTuning[Zone]))
+		return;
+	m_DirtyZones.set(Zone);
+	SetUpdateActive(true);
+}
+
 void CQmSpeedupReverseHint::OnUpdate()
 {
 	if(!g_Config.m_QmSpeedupReverseHint || m_vThresholds.size() != m_vRuns.size() || m_MapPreparation.Pending())
 		return;
-	std::vector<bool> vDirty;
+	// 多个区域可能影响同一条路线。先发布所有参数，再按原顺序求解受影响的路线。
+	m_vDirtyRuns.clear();
 	for(int Zone : m_vTuneZones)
 	{
-		const CTuningParams &Tuning = *GameClient()->GetTuning(Zone);
-		if(MotionTuning(Tuning) == MotionTuning(m_aCachedTuning[Zone]))
+		if(!m_DirtyZones[Zone])
 			continue;
-		m_aCachedTuning[Zone] = Tuning;
-		if(vDirty.empty())
-			vDirty.resize(m_vRuns.size());
-		for(size_t Index : m_avRunsByZone[Zone])
-			vDirty[Index] = true;
+		const auto &Tuning = *GameClient()->GetTuning(Zone);
+		if(MotionTuning(Tuning) != MotionTuning(m_aCachedTuning[Zone]))
+		{
+			const auto &vIndices = m_avRunsByZone[Zone];
+			m_vDirtyRuns.insert(m_vDirtyRuns.end(), vIndices.begin(), vIndices.end());
+		}
 	}
-	if(vDirty.empty())
-		return;
+	for(int Zone : m_vTuneZones)
+		if(m_DirtyZones[Zone])
+			m_aCachedTuning[Zone] = *GameClient()->GetTuning(Zone);
+	m_DirtyZones.reset();
+	SetUpdateActive(false);
+	std::sort(m_vDirtyRuns.begin(), m_vDirtyRuns.end());
+	m_vDirtyRuns.erase(std::unique(m_vDirtyRuns.begin(), m_vDirtyRuns.end()), m_vDirtyRuns.end());
 	bool ResultChanged = false;
-	for(size_t Index = 0; Index < vDirty.size(); ++Index)
+	for(const size_t Index : m_vDirtyRuns)
 	{
-		if(!vDirty[Index])
-			continue;
 		const auto Thresholds = hint::Solve(m_vRuns[Index], m_aCachedTuning);
 		ResultChanged |= Thresholds != m_vThresholds[Index];
 		m_vThresholds[Index] = Thresholds;

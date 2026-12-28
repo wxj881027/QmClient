@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_ENTITY_BG_MAP_PREVIEW_H
 
 #include "browser_map_preview_loader.h"
+#include "map_preview_upload.h"
 #include "preview_image_file.h"
 #include "preview_image_framing.h"
 
@@ -152,20 +153,11 @@ namespace EntityBgPreview
 		IGraphics::CTextureHandle GetOverlayCenter() override { return {}; }
 
 		void Resize(int Count) { m_vTextures.resize(Count); }
-		bool Upload(int Index, const CImageInfo &Image, int Usage)
+		EQmMapPreviewUpload Upload(int Index, CImageInfo &Image, int Usage)
 		{
 			if(m_pGraphics == nullptr || Index < 0 || Index >= (int)m_vTextures.size())
-				return false;
-			if(Image.m_pData == nullptr || Image.m_Width == 0 || Image.m_Height == 0)
-				return true;
-			const int ArrayFlag = m_pGraphics->TextureLoadFlags();
-			const int Flags = ((Usage & 1) ? ArrayFlag : 0) |
-					  ((Usage & 2) ? 0 : (m_pGraphics->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0));
-			const auto Texture = m_pGraphics->LoadTextureRaw(Image, Flags, "entity-bg-preview");
-			if(!Texture.IsValid())
-				return false;
-			m_vTextures[Index] = Texture;
-			return true;
+				return EQmMapPreviewUpload::DISCARDED;
+			return QmUploadMapPreviewImage(*m_pGraphics, Image, Usage, "entity-bg-preview", m_vTextures[Index]);
 		}
 		void UnloadPreviewTextures()
 		{
@@ -289,7 +281,13 @@ public:
 	CQmEntityBgMapRenderJob(const CQmEntityBgMapRenderJob &) = delete;
 	CQmEntityBgMapRenderJob &operator=(const CQmEntityBgMapRenderJob &) = delete;
 
-	void Cancel() { m_Cancelled = true; }
+	void Cancel()
+	{
+		m_Cancelled = true;
+		m_ImageQueue.Cancel();
+		if(m_pLoadJob && !m_pLoadJob->Finished())
+			m_pLoadJob->Abort();
+	}
 	bool Finished() const { return m_State == EState::DONE || m_State == EState::FAILED; }
 	bool RenderFailed() const { return m_State == EState::FAILED; }
 	CImageInfo &Image() { return m_Image; }
@@ -375,7 +373,8 @@ private:
 		{
 			try
 			{
-				m_pLoadJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage, m_MapName.c_str(), m_SourcePath.c_str(), false, m_RenderType == RENDERTYPE_BACKGROUND_FORCE, m_MaxMapBytes);
+				m_pLoadJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage, m_MapName.c_str(), m_SourcePath.c_str(), false, m_RenderType == RENDERTYPE_BACKGROUND_FORCE, m_MaxMapBytes, MapImageQuadMaxDimension(0));
+				m_pLoadJob->BatchImages();
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -400,11 +399,36 @@ private:
 			return Fail("load_failed");
 		}
 
+		m_pImages = std::make_unique<EntityBgPreview::CPreviewImages>(m_pGraphics);
+		m_pImages->OnInterfacesInit(m_pGameClient);
+		m_pImages->Resize(static_cast<int>(m_pLoadJob->m_vImages.size()));
+		m_State = EState::UPLOAD_IMAGES;
+		return AdvanceUploadImages();
+	}
+
+	bool AdvanceUploadImages()
+	{
+		using EResult = CQmPreviewImageQueue::EResult;
+		const auto Result = m_ImageQueue.Advance(m_pLoadJob, IJob::EPriority::NORMAL,
+			[&](const auto &pBatch) { return m_pEngine->TryAddJob(pBatch); },
+			[&](int Index, CImageInfo &Image, int Usage) {
+				const auto Uploaded = m_pImages->Upload(Index, Image, Usage);
+				if(Uploaded == EQmMapPreviewUpload::RETRY)
+					++m_UploadAttempts;
+				else
+					m_UploadAttempts = 0;
+				return Uploaded;
+			});
+		if(Result == EResult::PENDING && m_UploadAttempts < 60)
+			return false;
+		if(Result == EResult::UNAVAILABLE)
+			return Fail("load_job_queue");
+		if(Result != EResult::COMPLETE)
+			return Fail(Result == EResult::DECODE_FAILED ? "load_failed" : "upload_failed");
+
 		// 地图对象由 CLayers 借用；只能整体搬走，不能复制。
 		m_pMap = std::move(m_pLoadJob->m_pMap);
 		m_pLayers = std::move(m_pLoadJob->m_pLayers);
-		m_vImages = std::move(m_pLoadJob->m_vImages);
-		m_vUsage = std::move(m_pLoadJob->m_vUsage);
 		const std::optional<vec2> Start = m_pLoadJob->m_Start;
 		m_pLoadJob.reset();
 		const auto Camera = EntityBgPreview::ResolveCamera(*m_pMap, *m_pLayers, *m_pGraphics, (float)m_RenderWidth / m_RenderHeight, Start, m_RenderType);
@@ -413,47 +437,6 @@ private:
 		if(g_Config.m_QmGraphicsTrace >= 1)
 			log_info("qm/entity-bg-preview", "camera=(%.0f,%.0f) zoom=%.3f mode=%d target=%dx%d render=%dx%d map='%s'", m_CameraCenter.x, m_CameraCenter.y,
 				m_CameraZoom, (int)m_RenderType, m_TargetWidth, m_TargetHeight, m_RenderWidth, m_RenderHeight, m_SourcePath.c_str());
-		m_State = EState::UPLOAD_IMAGES;
-		return false;
-	}
-
-	bool AdvanceUploadImages()
-	{
-		if(m_pImages == nullptr)
-		{
-			m_pImages = std::make_unique<EntityBgPreview::CPreviewImages>(m_pGraphics);
-			m_pImages->OnInterfacesInit(m_pGameClient);
-			m_pImages->Resize((int)m_vImages.size());
-		}
-
-		while(m_UploadIndex < m_vImages.size())
-		{
-			const size_t Index = m_UploadIndex++;
-			if(m_vUsage[Index] == 0)
-				continue;
-			CImageInfo &Image = m_vImages[Index];
-			// 与菜单背景一致：只有 quad 图允许按比例降采样；tile 图集 UV 依赖原始尺寸。
-			if((m_vUsage[Index] & 2) != 0 && (m_vUsage[Index] & 1) == 0)
-			{
-				const int MaxDimension = MapImageQuadMaxDimension(0);
-				if(Image.m_Width > (size_t)MaxDimension || Image.m_Height > (size_t)MaxDimension)
-				{
-					const double Scale = std::min((double)MaxDimension / (double)Image.m_Width, (double)MaxDimension / (double)Image.m_Height);
-					const int Width = std::max(1, (int)std::floor((double)Image.m_Width * Scale));
-					const int Height = std::max(1, (int)std::floor((double)Image.m_Height * Scale));
-					ResizeImage(Image, Width, Height);
-					if(Image.m_Width != (size_t)Width || Image.m_Height != (size_t)Height)
-						return Fail("image_resize_failed");
-				}
-			}
-			if(!m_pImages->Upload((int)Index, Image, m_vUsage[Index]))
-				return Fail("upload_failed");
-			m_vImages[Index].Free();
-			// 与地图预览面板一致：一帧只上传一张贴图，避免集中挤满命令缓冲。
-			return false;
-		}
-		m_vImages.clear();
-		m_vUsage.clear();
 		m_State = EState::PREPARE_LAYERS;
 		return false;
 	}
@@ -606,16 +589,13 @@ private:
 
 	void ReleaseGraphics()
 	{
+		m_ImageQueue.Cancel();
 		if(m_pLoadJob != nullptr)
 		{
-			m_pLoadJob->m_Cancelled.store(true);
+			if(!m_pLoadJob->Finished())
+				m_pLoadJob->Abort();
 			m_pLoadJob.reset();
 		}
-		for(auto &Image : m_vImages)
-			Image.Free();
-		m_vImages.clear();
-		m_vUsage.clear();
-
 		if(m_pGraphics != nullptr && m_GraphicsResetVersion == m_pGraphics->GraphicsResourcesResetVersion())
 			ReleaseMapGraphics();
 		else
@@ -650,15 +630,14 @@ private:
 	std::shared_ptr<CQmBrowserMapPreviewLoadJob> m_pLoadJob;
 	std::unique_ptr<CMap> m_pMap;
 	std::unique_ptr<CLayers> m_pLayers;
-	std::vector<CImageInfo> m_vImages;
-	std::vector<int> m_vUsage;
+	CQmPreviewImageQueue m_ImageQueue;
 	std::unique_ptr<EntityBgPreview::CPreviewImages> m_pImages;
 	std::unique_ptr<EntityBgPreview::CPreviewLayers> m_pRenderer;
 	IGraphics::CRenderTargetHandle m_RenderTarget;
 	CImageInfo m_Image;
 	vec2 m_CameraCenter{};
 	float m_CameraZoom = 1.0f;
-	size_t m_UploadIndex = 0;
+	int m_UploadAttempts = 0;
 	int m_RenderAttempts = 0;
 	bool m_Cancelled = false;
 };

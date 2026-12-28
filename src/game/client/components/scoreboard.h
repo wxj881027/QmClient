@@ -235,7 +235,7 @@ class CScoreboard : public CComponent
 	struct CScoreboardRenderState;
 	struct CScoreboardPlayerRow
 	{
-		const CNetObj_PlayerInfo *m_pInfo = nullptr;
+		int m_SourceIndex = -1;
 		int m_DDTeam = 0;
 		int m_PreviousSourceDDTeam = -1;
 		int m_NextSourceDDTeam = 0;
@@ -261,7 +261,7 @@ class CScoreboard : public CComponent
 	void RenderSoundMuteBar(CUIRect ScoreboardRect);
 	void RenderTeamModeIcons(float x, float y, float IconSize, const SQmScoreboardTeamModeState &State, float Alpha);
 	void UpdateTeamModeCache();
-	void BuildPlayerRowPlan(int Team, CScoreboardPlayerRowPlan &Plan);
+	void BuildPlayerRowPlans(bool TeamPlay);
 	// 分列绘制时用 NumPlayersForSize 固定行密度，短末列不能因实际人数少而放大字号。
 	void RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart, int CountEnd, const CScoreboardPlayerRowPlan &Plan, CScoreboardRenderState &State, bool Scroll = false, int NumPlayersForSize = -1);
 	void RenderRecordingNotification(float x);
@@ -299,6 +299,12 @@ class CScoreboard : public CComponent
 
 	IGraphics::CTextureHandle m_DeadTeeTexture;
 	std::array<SQmScoreboardTeamModeState, NUM_DDRACE_TEAMS> m_aCachedTeamModes{};
+	std::array<CScoreboardPlayerRowPlan, 2> m_aRowPlans{};
+	uint64_t m_TeamRevision = 0;
+	uint64_t m_LockRevision = 0;
+	uint64_t m_DeadRevision = 0;
+	bool m_RowTeamPlay = false;
+	bool m_RowsValid = false;
 
 	// 滚动状态由组件持有，离开滚动模式或释放客户端时复位。
 	CScrollRegion m_ScrollRegion;

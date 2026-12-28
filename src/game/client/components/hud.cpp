@@ -235,11 +235,8 @@ namespace
 				Result.m_LocalTeamId = GameClient.m_Teams.Team(GameClient.m_Snap.m_LocalClientId);
 		}
 
-		for(int i = 0; i < MAX_CLIENTS; i++)
+		for(const int i : GameClient.Scene().Players())
 		{
-			if(!GameClient.m_Snap.m_apPlayerInfos[i])
-				continue;
-
 			if(GameClient.m_Teams.Team(i) == Result.m_LocalTeamId)
 			{
 				Result.m_NumInTeam++;
@@ -942,9 +939,9 @@ namespace
 		str_copy(Out.m_aFromName, pFrom);
 		str_copy(Out.m_aToName, pTo);
 		int CounterpartId = -1;
-		for(int i = 0; i < MAX_CLIENTS; ++i)
+		for(const int i : GameClient.Scene().Active())
 		{
-			if(GameClient.m_aClients[i].m_Active && str_comp(GameClient.m_aClients[i].m_aName, pCounterpart) == 0)
+			if(str_comp(GameClient.m_aClients[i].m_aName, pCounterpart) == 0)
 			{
 				CounterpartId = i;
 				break;
@@ -999,16 +996,7 @@ namespace
 	{
 		int Count = 0;
 		if(Client.IsSixup())
-		{
-			for(int i = 0; i < MAX_CLIENTS; ++i)
-			{
-				if(i == GameClient.m_aLocalIds[0] || (Client.DummyConnected() && i == GameClient.m_aLocalIds[1]))
-					continue;
-
-				if(Client.m_TranslationContext.m_aClients[i].m_PlayerFlags7 & protocol7::PLAYERFLAG_WATCHING)
-					++Count;
-			}
-		}
+			Count = Client.m_TranslationContext.SpectatorCount(GameClient.m_aLocalIds[0], Client.DummyConnected() ? GameClient.m_aLocalIds[1] : -1);
 		else if(const CNetObj_SpectatorCount *pSpectatorCount = GameClient.m_Snap.m_pSpectatorCount)
 		{
 			Count = std::max(pSpectatorCount->m_NumSpectators, 0);
@@ -2046,36 +2034,13 @@ void CHud::RenderDummyMiniMap()
 				const float ZoomScale = std::max(0.1f, g_Config.m_QmDummyMiniViewZoom / 100.0f);
 				const float MiniZoom = GameClient()->m_Camera.m_Zoom * ZoomScale;
 
-				bool RenderedBackground = false;
-				if(g_Config.m_ClOverlayEntities == 100)
-					RenderedBackground = GameClient()->m_Background.RenderCustom(MiniPos, MiniZoom);
-				if(!RenderedBackground)
-					GameClient()->m_MapLayersBackground.RenderCustom(MiniPos, MiniZoom);
-
-				float aPoints[4];
-				Graphics()->MapScreenToWorld(MiniPos.x, MiniPos.y, 100.0f, 100.0f, 100.0f, 0, 0, Graphics()->GameScreenAspect(), MiniZoom, aPoints);
-				Graphics()->MapScreen(aPoints[0], aPoints[1], aPoints[2], aPoints[3]);
-
-				// 小窗只绘制已有状态，不新增特效或声音。
-				const bool PrevMiniRender = GameClient()->IsRenderingDummyMiniMap();
-				GameClient()->SetRenderingDummyMiniMap(true);
-
-				GameClient()->m_Particles.RenderGroup(CParticles::GROUP_PROJECTILE_TRAIL);
-				GameClient()->m_Particles.RenderGroup(CParticles::GROUP_TRAIL_EXTRA);
-				GameClient()->m_Items.OnRender();
-				GameClient()->m_Players.OnRender();
-				GameClient()->m_MapLayersForeground.RenderCustom(MiniPos, MiniZoom);
-				GameClient()->m_Particles.RenderGroup(CParticles::GROUP_EXPLOSIONS);
-				GameClient()->m_Particles.RenderGroup(CParticles::GROUP_EXTRA);
-				GameClient()->m_Particles.RenderGroup(CParticles::GROUP_GENERAL);
+				GameClient()->RenderDummyScene(MiniPos, MiniZoom);
 
 				if(!HasSnapshotSignal)
 				{
 					CTeeRenderInfo TeeInfo = MiniClient.m_RenderInfo;
 					RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, MiniPos);
 				}
-
-				GameClient()->SetRenderingDummyMiniMap(PrevMiniRender);
 
 				Graphics()->EndRenderTarget();
 				Graphics()->MapScreen(SavedX0, SavedY0, SavedX1, SavedY1);
@@ -2299,9 +2264,11 @@ void CHud::RenderFrozenHud()
 	int NumDisplayed = 0;
 	for(int Pass = 0; Pass < (Overflow ? 2 : 1); ++Pass)
 	{
-		for(int i = 0; i < MAX_CLIENTS && NumDisplayed < Layout.Capacity(); ++i)
+		for(const int i : GameClient()->Scene().Players())
 		{
-			if(!GameClient()->m_Snap.m_apPlayerInfos[i] || GameClient()->m_Teams.Team(i) != FrozenInfo.m_LocalTeamId)
+			if(NumDisplayed >= Layout.Capacity())
+				break;
+			if(GameClient()->m_Teams.Team(i) != FrozenInfo.m_LocalTeamId)
 				continue;
 
 			const auto &Player = GameClient()->m_aClients[i];
@@ -5837,18 +5804,7 @@ void CHud::RenderSpectatorCount()
 	const bool Preview = GameClient()->m_HudEditor.IsActive();
 	int Count = 0;
 	if(Client()->IsSixup())
-	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
-		{
-			if(i == GameClient()->m_aLocalIds[0] || (GameClient()->Client()->DummyConnected() && i == GameClient()->m_aLocalIds[1]))
-				continue;
-
-			if(Client()->m_TranslationContext.m_aClients[i].m_PlayerFlags7 & protocol7::PLAYERFLAG_WATCHING)
-			{
-				Count++;
-			}
-		}
-	}
+		Count = Client()->m_TranslationContext.SpectatorCount(GameClient()->m_aLocalIds[0], Client()->DummyConnected() ? GameClient()->m_aLocalIds[1] : -1);
 	else
 	{
 		const CNetObj_SpectatorCount *pSpectatorCount = GameClient()->m_Snap.m_pSpectatorCount;

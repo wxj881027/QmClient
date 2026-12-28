@@ -1,0 +1,68 @@
+#ifndef GAME_CLIENT_PREDICTION_RENDER_FRAME_H
+#define GAME_CLIENT_PREDICTION_RENDER_FRAME_H
+
+#include <generated/protocol.h>
+
+#include <game/client/laser_data.h>
+#include <game/client/projectile_data.h>
+#include <game/gamecore.h>
+
+#include <vector>
+
+// 上一 tick 只发布插值和爆炸归属所需的值。快照实体销毁、复用或更换世界后仍能独立读取。
+class CPredictionRenderFrame
+{
+	friend class CGameWorld;
+
+public:
+	struct SProjectile
+	{
+		int m_Id;
+		CProjectileData m_Data;
+	};
+	struct SPickup
+	{
+		CNetObj_Pickup m_Previous;
+		CNetObj_Pickup m_Current;
+		int m_SwitchNumber;
+		int m_Flags;
+	};
+
+	int GameTick() const { return m_GameTick; }
+	const std::vector<SProjectile> &Projectiles() const { return m_vProjectiles; }
+	const std::vector<CLaserData> &Lasers() const { return m_vLasers; }
+	const std::vector<SPickup> &Pickups() const { return m_vPickups; }
+	const CCharacterCore *FindCharacterCore(int ClientId) const
+	{
+		if(ClientId >= 0 && ClientId < MAX_CLIENTS)
+			for(const auto &Character : m_vCharacters)
+				if(Character.m_Id == ClientId)
+					return &Character.m_Core;
+		return nullptr;
+	}
+
+	void Clear()
+	{
+		m_GameTick = 0;
+		m_vProjectiles.clear();
+		m_vLasers.clear();
+		m_vPickups.clear();
+		m_vCharacters.clear();
+	}
+
+private:
+	struct SCharacter
+	{
+		int m_Id;
+		CCharacterCore m_Core;
+	};
+
+	int m_GameTick = 0;
+	std::vector<SProjectile> m_vProjectiles;
+	std::vector<CLaserData> m_vLasers;
+	std::vector<SPickup> m_vPickups;
+	// 仅快速练习保存角色核心。按主链顺序读取，与旧副本倒序登记时首个同 ID 获胜一致。
+	std::vector<SCharacter> m_vCharacters;
+};
+
+#endif

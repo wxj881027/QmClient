@@ -96,7 +96,7 @@ struct SQmAxiomClanSummaryResult
 	std::string m_ErrorDetail;
 };
 
-class CQmAxiomScores : public CComponent
+class CQmAxiomScores : public COnDemandUpdateComponent
 {
 	struct SPointsEntry
 	{

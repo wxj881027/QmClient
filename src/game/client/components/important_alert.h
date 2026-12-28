@@ -11,7 +11,7 @@
 #include <chrono>
 #include <optional>
 
-class CImportantAlert : public CComponent
+class CImportantAlert : public COnDemandComponent
 {
 	bool m_Active = false;
 	float m_ActiveSince;

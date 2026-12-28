@@ -32,7 +32,6 @@ private:
 	qm_tee_trail::CTrailClock m_Clock;
 	int m_aPositionSources[MAX_CLIENTS] = {};
 	std::vector<CTrailPart> m_vTrail;
-	std::vector<qm_tee_trail::SQuad> m_vQuads;
 	std::vector<qm_tee_trail::SQuad> m_vFrameQuads;
 	qm_tee_trail::CPixelNoiseCache m_PixelNoiseCache;
 	int m_LastDummy = -1;

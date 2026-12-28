@@ -1413,6 +1413,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 	};
 	static std::vector<int> s_vVisibleServerIndices;
+	static CQmBrowserSelection<sizeof(g_Config.m_UiServerAddress)> s_VisibleSelection;
 	static uint64_t s_VisibleSortedRevision = ~0ull;
 	static uint64_t s_VisibleCatalogRevision = ~0ull;
 	static std::set<std::string> s_VisibleFavoriteMaps;
@@ -1446,6 +1447,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	{
 		if(RebuildVisible)
 		{
+			s_VisibleSelection.Invalidate();
 			s_vVisibleServerIndices.clear();
 			s_vVisibleServerIndices.reserve(VisibleSortedCount);
 		}
@@ -1457,7 +1459,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			// 已知旧星级也会被筛掉，必须在过滤前检查官方评分，不能只对未知地图补查。
 			if(NeedDifficultyForList)
 				CheckRatings(*pServer);
-			const CQmMapDifficultyCatalog::SEntry *pDifficulty = m_MapDifficultyCatalog.FindForServer(*pServer, MapCategoryHintFromServer(pServer));
+			const char *pCategoryHint = NeedDifficultyForList ? MapCategoryHintFromServer(pServer) : nullptr;
+			const auto *pDifficulty = NeedDifficultyForList ? m_MapDifficultyCatalog.FindForServer(*pServer, pCategoryHint) : nullptr;
 			const int Stars = pDifficulty != nullptr ? pDifficulty->m_Stars : -1;
 			// 收藏只参与“只看收藏”分支；关闭时跳过集合查找，避免逐服务器构造字符串。
 			const bool IsFavorite = FavoriteOnly && GameClient()->m_TClient.IsFavoriteMap(pServer->m_aMap);
@@ -1468,7 +1471,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			if(!RebuildVisible)
 				continue;
 			// 目录条目给出权威类别；没有目录收录时退回服务器名/社区类型里解析出的类别。
-			const char *pCategory = pDifficulty != nullptr ? pDifficulty->m_Category.c_str() : MapCategoryHintFromServer(pServer);
+			const char *pCategory = pDifficulty != nullptr ? pDifficulty->m_Category.c_str() : pCategoryHint;
 			if(QmMapVotes::MatchesFilter(Stars, pCategory, pServer->m_NumFilteredPlayers, g_Config.m_QmMapBrowserEmptyOnly != 0, g_Config.m_QmMapBrowserStarMask, g_Config.m_QmMapBrowserCategoryMask, FavoriteOnly, IsFavorite))
 				s_vVisibleServerIndices.push_back(SortedIndex);
 		}
@@ -1553,16 +1556,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	s_ListBox.SetActive(!Ui()->IsPopupOpen());
 	const bool PerfListFrameEnabled = QmPerfEnabled();
 	const auto ListFrameStartTime = PerfListFrameEnabled ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
-	int SelectedServerIndex = -1;
-	for(int VisibleIndex = 0; VisibleIndex < NumServers; ++VisibleIndex)
-	{
-		const CServerInfo *pServer = ServerBrowser()->SortedGet(vVisibleServerIndices[VisibleIndex]);
-		if(pServer != nullptr && str_comp(pServer->m_aAddress, g_Config.m_UiServerAddress) == 0)
-		{
-			SelectedServerIndex = VisibleIndex;
-			break;
-		}
-	}
+	const int SelectedServerIndex = s_VisibleSelection.Find(g_Config.m_UiServerAddress, vVisibleServerIndices, [this](int SortedIndex) {
+		const CServerInfo *pServer = ServerBrowser()->SortedGet(SortedIndex);
+		return pServer ? pServer->m_aAddress : nullptr;
+	});
 	// 列表行和滚动条保留原有淡化，不影响上方表头及空列表提示中的按钮。
 	CUiBackgroundAlphaScaleScope ListOpacityScope(Ui(), SERVER_LIST_SCROLLBAR_RAIL_ALPHA_SCALE);
 	// 胶囊行：整行圆角、主题选中/悬浮填充与行内左右内退。行距已经并入

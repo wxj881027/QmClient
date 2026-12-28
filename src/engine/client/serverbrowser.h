@@ -490,7 +490,7 @@ private:
 	bool SortCompareNumPlayersAndPing(int Index1, int Index2) const;
 	bool SortCompareFavoritesNumPlayersAndPing(int Index1, int Index2) const;
 	bool SortCompareQmClients(int Index1, int Index2) const;
-	bool SortCompareDifficulty(int Index1, int Index2, bool Descending) const;
+	static bool SortCompareDifficulty(const SQmMapDifficultySortKey &Key1, const SQmMapDifficultySortKey &Key2, bool Descending);
 
 	//
 	const CCommunity *CurrentFavoriteCommunity() const;

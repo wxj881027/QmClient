@@ -98,6 +98,16 @@ class CQmSoloSplitLockHints
 {
 	std::array<int, NUM_DUMMIES> m_aPendingTeams;
 	std::array<int, NUM_DUMMIES> m_aLockedTeams;
+	uint64_t m_Revision = 0;
+
+	void SetLockedTeam(int Connection, int Team)
+	{
+		if(m_aLockedTeams[Connection] != Team)
+		{
+			m_aLockedTeams[Connection] = Team;
+			++m_Revision;
+		}
+	}
 
 public:
 	CQmSoloSplitLockHints()
@@ -106,10 +116,12 @@ public:
 		m_aLockedTeams.fill(-1);
 	}
 
+	uint64_t Revision() const { return m_Revision; }
+
 	void Reset()
 	{
-		m_aPendingTeams.fill(-1);
-		m_aLockedTeams.fill(-1);
+		for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
+			ResetConnection(Connection);
 	}
 
 	void ResetConnection(int Connection)
@@ -117,7 +129,7 @@ public:
 		if(Connection < 0 || Connection >= NUM_DUMMIES)
 			return;
 		m_aPendingTeams[Connection] = -1;
-		m_aLockedTeams[Connection] = -1;
+		SetLockedTeam(Connection, -1);
 	}
 
 	void ExpectLock(int Connection, int Team)
@@ -136,9 +148,9 @@ public:
 			return false;
 
 		if(Locked)
-			m_aLockedTeams[Connection] = PendingTeam;
+			SetLockedTeam(Connection, PendingTeam);
 		else if(m_aLockedTeams[Connection] == PendingTeam)
-			m_aLockedTeams[Connection] = -1;
+			SetLockedTeam(Connection, -1);
 		m_aPendingTeams[Connection] = -1;
 		return true;
 	}

@@ -50,11 +50,26 @@ protected:
 	CGLSLQuadProgram *m_pQuadProgramGrouped = nullptr;
 	CGLSLQuadProgram *m_pQuadProgramTexturedGrouped = nullptr;
 	CGLSLTextProgram *m_pTextProgram = nullptr;
+	CGLSLTextProgram *m_pTextStreamProgram = nullptr;
+	TWGLuint m_aTextStreamVertexArrays[MAX_STREAM_BUFFER_COUNT] = {};
+	CGLSLTextProgram *m_pTextOutlineProgram = nullptr;
+	int m_LocTextOutlines = -1;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgram = nullptr;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgramTextured = nullptr;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgramRotationless = nullptr;
 	CGLSLPrimitiveExProgram *m_pPrimitiveExProgramTexturedRotationless = nullptr;
 	CGLSLSpriteMultipleProgram *m_pSpriteProgramMultiple = nullptr;
+	CGLSLSpriteMultipleProgram *m_pColoredSpriteProgram = nullptr;
+	struct SSpriteLayerProgram
+	{
+		CGLSLTWProgram *m_pProgram = nullptr;
+		int m_Data = -1;
+		unsigned m_Capacity = 0;
+		unsigned m_Slots = 0;
+		unsigned m_BoundSlots = 0;
+		bool m_SplitByTexture = false;
+	};
+	SSpriteLayerProgram m_SpriteLayers;
 	CGLSLMediaIslandSdfProgram *m_pMediaIslandSdfProgram = nullptr;
 	bool m_MediaIslandSdfProgramValid = false;
 	CGLSLRoundedRectSdfProgram *m_pRoundedRectSdfProgram = nullptr;
@@ -85,6 +100,7 @@ protected:
 
 	TWGLuint m_aPrimitiveDrawVertexId[MAX_STREAM_BUFFER_COUNT] = {};
 	TWGLuint m_PrimitiveDrawVertexIdTex3D = 0;
+	TWGLuint m_QuadVertexArray = 0;
 	TWGLuint m_aPrimitiveDrawBufferId[MAX_STREAM_BUFFER_COUNT] = {};
 	TWGLuint m_PrimitiveDrawBufferIdTex3D = 0;
 
@@ -122,6 +138,8 @@ protected:
 	CCommandBuffer::SColorf m_ClearColor;
 	float m_MaxTextureAnisotropy = 1.0f;
 
+	void InitInstancedPrograms(const SCommand_Init *pCommand, class CGLSLCompiler &Compiler, int VertexUniformComponents);
+	void RenderSpriteLayers(const CCommandBuffer::SState &State, const CCommandBuffer::SCommand_RenderQuadContainerEx::SBatch &Batch);
 	void AllocateQmPrograms();
 	void LoadQmPrograms(const SCommand_Init *pCommand, class CGLSLCompiler &ShaderCompiler, int ShaderMajor, int ShaderMinor, int ShaderPatch);
 	void FreeQmPrograms();
@@ -133,7 +151,7 @@ protected:
 	// OpenGL 3 后端需要用同名 helper 替换基类的非虚实现，避免在热路径里改名扩散。
 	void UseProgram(CGLSLTWProgram *pProgram); // NOLINT(bugprone-derived-method-shadowing-base-method)
 	void UploadStreamBufferData(EPrimitiveType PrimitiveType, const void *pVertices, size_t VertSize, unsigned int PrimitiveCount, bool AsTex3D = false);
-	void RenderText(const CCommandBuffer::SState &State, int DrawNum, int TextTextureIndex, int TextOutlineTextureIndex, int TextureSize, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor);
+	void SetTextState(CGLSLTextProgram *pProgram, const CCommandBuffer::SCommand_RenderText &Command);
 
 	// These names intentionally match the base API so the OpenGL 3 backend can override the call sites without broader renaming.
 	void TextureUpdate(int Slot, int X, int Y, int Width, int Height, int GLFormat, CGraphicsUploadData<uint8_t> pTexData); // NOLINT(bugprone-derived-method-shadowing-base-method)
@@ -141,7 +159,6 @@ protected:
 
 	bool Cmd_Init(const SCommand_Init *pCommand) override;
 	void Cmd_Shutdown(const SCommand_Shutdown *pCommand) override;
-	void Cmd_Texture_Destroy(const CCommandBuffer::SCommand_Texture_Destroy *pCommand) override;
 	void Cmd_Texture_Create(const CCommandBuffer::SCommand_Texture_Create *pCommand) override;
 	void Cmd_Texture_Update(const CCommandBuffer::SCommand_Texture_Update *pCommand) override;
 	void Cmd_TextTexture_Update(const CCommandBuffer::SCommand_TextTexture_Update *pCommand) override;

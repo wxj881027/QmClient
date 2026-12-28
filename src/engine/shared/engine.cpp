@@ -130,6 +130,7 @@ namespace
 
 		~CEngine() override
 		{
+			m_JobPool.Shutdown();
 			CNetBase::CloseLog();
 		}
 
@@ -152,6 +153,16 @@ namespace
 		bool TryAddJob(std::shared_ptr<IJob> pJob) override
 		{
 			return m_JobPool.TryAdd(std::move(pJob));
+		}
+
+		size_t TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs) override
+		{
+			return m_JobPool.TryAddJobs(Jobs);
+		}
+
+		bool PromoteJob(IJob &Job, EJobPriority Priority) override
+		{
+			return m_JobPool.PromoteJob(Job, Priority);
 		}
 
 		void ShutdownJobs() override

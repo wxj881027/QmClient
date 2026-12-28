@@ -79,19 +79,21 @@ void CDamageInd::OnRender()
 	CScreenRect ScreenRect = Graphics()->GetScreen();
 	ScreenRect.Expand(m_ExpandSize);
 
-	float aFreezeAlpha[MAX_CLIENTS]{};
-	int aFreezeStarAmount[MAX_CLIENTS]{};
+	CClientScene::CIds Stars;
+	float aFreezeAlpha[MAX_CLIENTS];
+	int aFreezeStarAmount[MAX_CLIENTS];
 	int64_t aFreezeBurst[MAX_CLIENTS];
-	std::fill_n(aFreezeBurst, MAX_CLIENTS, -1);
 	if(g_Config.m_ClFreezeStars && !GameClient()->m_SuppressEvents && !GameClient()->ReplaySessionStatus().ViewMode())
 	{
 		const int TickSpeed = std::max(1, Client()->GameTickSpeed());
-		for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+		const bool Practice = GameClient()->m_FastPractice.Enabled();
+		const int GameTick = Client()->GameTick(g_Config.m_ClDummy);
+		for(const int ClientId : GameClient()->Scene().FreezeCandidates(Practice))
 		{
 			const auto &Character = GameClient()->m_Snap.m_aCharacters[ClientId];
 			const CCharacterCore *pPracticeCore = nullptr;
-			int Tick = Client()->GameTick(g_Config.m_ClDummy);
-			const bool InPractice = GameClient()->m_FastPractice.ResolvePracticeCharacterCore(ClientId, &pPracticeCore, Tick);
+			int Tick = GameTick;
+			const bool InPractice = Practice && GameClient()->m_FastPractice.ResolvePracticeCharacterCore(ClientId, &pPracticeCore, Tick);
 			if(!InPractice && (!Character.m_Active || !Character.m_HasExtendedData))
 				continue;
 
@@ -107,6 +109,9 @@ void CDamageInd::OnRender()
 			if(aFreezeAlpha[ClientId] > 0.0f)
 			{
 				aFreezeBurst[ClientId] = FreezeStarBurst(FreezeEnd, Tick, TickSpeed);
+				if(aFreezeBurst[ClientId] < 0)
+					continue;
+				Stars.Add(ClientId);
 				aFreezeStarAmount[ClientId] = std::min(FreezeStarAmount(FreezeEnd, static_cast<int64_t>(FreezeEnd) - Tick, TickSpeed), static_cast<int>(MAX_ITEMS));
 			}
 		}
@@ -117,19 +122,25 @@ void CDamageInd::OnRender()
 	m_vItems.erase(std::remove_if(m_vItems.begin(), m_vItems.end(),
 			       [&](const CItem &Item) {
 				       const int ClientId = Item.m_FreezeStarClientId;
-				       const bool BurstEnded = ClientId >= 0 && aFreezeBurst[ClientId] != m_aLastFreezeBurst[ClientId];
+				       const bool BurstEnded = ClientId >= 0 && (!Stars.Contains(ClientId) || aFreezeBurst[ClientId] != m_aLastFreezeBurst[ClientId]);
 				       return Item.m_RemainingLife <= 0.0f || BurstEnded;
 			       }),
 		m_vItems.end());
 
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+	for(const int ClientId : m_LastStars)
+		if(!Stars.Contains(ClientId))
+			m_aLastFreezeBurst[ClientId] = -1;
+	m_LastStars = Stars;
+	for(const int ClientId : Stars)
 	{
 		const int64_t Burst = aFreezeBurst[ClientId];
-		if(Burst >= 0 && Burst != m_aLastFreezeBurst[ClientId])
+		if(Burst != m_aLastFreezeBurst[ClientId])
 			AppendFreezeStars(m_vItems, GameClient()->m_aClients[ClientId].m_RenderPos, Burst, aFreezeStarAmount[ClientId], ClientId);
 		m_aLastFreezeBurst[ClientId] = Burst;
 	}
 
+	IGraphics::SSpriteLayer aLayers[64];
+	size_t Count = 0;
 	for(const CItem &Item : m_vItems)
 	{
 		const vec2 Pos = ItemPosition(Item, 1.0f);
@@ -137,8 +148,17 @@ void CDamageInd::OnRender()
 			continue;
 
 		const float Alpha = Item.m_FreezeStarClientId >= 0 ? aFreezeAlpha[Item.m_FreezeStarClientId] : 1.0f;
-		DrawItem(Item, Pos, 1.0f, Alpha);
+		aLayers[Count++] = {GameClient()->m_GameSkin.m_aSpriteStars[0], 0, Pos, vec2(1.f, 1.f),
+			Item.m_Color.WithMultipliedAlpha(std::min(Item.m_RemainingLife / 0.1f, 1.0f) * Alpha),
+			Item.m_StartAngle + Item.m_RemainingLife * 2.0f};
+		if(Count == std::size(aLayers))
+		{
+			Graphics()->RenderSpriteLayers(m_DamageIndQuadContainerIndex, aLayers);
+			Count = 0;
+		}
 	}
+	if(Count)
+		Graphics()->RenderSpriteLayers(m_DamageIndQuadContainerIndex, {aLayers, Count});
 
 	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -184,5 +204,6 @@ void CDamageInd::OnInit()
 void CDamageInd::OnReset()
 {
 	m_vItems.clear();
+	m_LastStars.Clear();
 	std::fill_n(m_aLastFreezeBurst, MAX_CLIENTS, -1);
 }

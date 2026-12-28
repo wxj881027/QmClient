@@ -31,10 +31,12 @@ CPlasma::CPlasma(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
 	m_Core = normalize(pTarget->m_Pos - m_Pos);
 }
 
-bool CPlasma::Match(const CPlasma *pPlasma) const
+bool CPlasma::Match(const CLaserData &Data) const
 {
-	return pPlasma->m_EvalTick == m_EvalTick && pPlasma->m_Number == m_Number &&
-	       pPlasma->m_Explosive == m_Explosive && pPlasma->m_Freeze == m_Freeze && pPlasma->m_ForClientId == m_ForClientId;
+	// 构造时非法子类型的爆炸和冻结标记均为假，已存在弹体的 Read 仍保留旧值。
+	const int Subtype = 0 <= Data.m_Subtype && Data.m_Subtype < NUM_LASERGUNTYPES ? Data.m_Subtype : 0;
+	return m_EvalTick == Data.m_StartTick && m_Number == Data.m_SwitchNumber &&
+	       m_Explosive == static_cast<bool>(Subtype & 1) && m_Freeze == static_cast<bool>(Subtype & 2) && m_ForClientId == Data.m_Owner;
 }
 
 void CPlasma::Read(const CLaserData *pData)

@@ -45,7 +45,6 @@
 #include <base/windows.h>
 
 #include <engine/client/backend/graphics_backend_contract.h>
-#include <engine/client/input_ring.h>
 #include <engine/config.h>
 #include <engine/console.h>
 #include <engine/discord.h>
@@ -946,7 +945,6 @@ CClient::CClient() :
 	for(auto &DemoRecorder : m_aDemoRecordersSixup)
 		DemoRecorder.Reset(&m_SnapshotDeltaSixup);
 	m_LastRenderTime = time_get();
-	mem_zero(m_aInputs, sizeof(m_aInputs));
 	mem_zero(m_aapSnapshots, sizeof(m_aapSnapshots));
 	for(auto &SnapshotStorage : m_aSnapshotStorage)
 		SnapshotStorage.Init();
@@ -1304,13 +1302,15 @@ void CClient::SendInput()
 			break;
 		}
 		int i = g_Config.m_ClDummy ^ Dummy;
-		int Size = GameClient()->OnSnapInput(m_aInputs[i][m_aCurrentInput[i]].m_aData, Dummy, Force);
+		auto &Ring = m_aInputs[i];
+		int *pInput = Ring.WriteBuffer();
+		int Size = GameClient()->OnSnapInput(pInput, Dummy, Force);
 
 		if(Size)
 		{
 			int aSendData[MAX_INPUT_SIZE];
 			dbg_assert(Size <= (int)sizeof(aSendData), "input size exceeds send buffer");
-			mem_copy(aSendData, m_aInputs[i][m_aCurrentInput[i]].m_aData, (size_t)Size);
+			mem_copy(aSendData, pInput, (size_t)Size);
 			GameClient()->PrepareInputForSend(aSendData, Size, Dummy);
 
 			// pack input
@@ -1319,12 +1319,9 @@ void CClient::SendInput()
 			Msg.AddInt(m_aPredTick[g_Config.m_ClDummy]);
 			Msg.AddInt(Size);
 
-			m_aInputs[i][m_aCurrentInput[i]].m_Tick = m_aPredTick[g_Config.m_ClDummy];
-			m_aInputs[i][m_aCurrentInput[i]].m_PredictedTime = m_PredictedTime.Get(Now);
-			m_aInputs[i][m_aCurrentInput[i]].m_PredictionMargin = m_PredictionMargin.count();
-			if(g_Config.m_QmSmoothPredictionMargin)
-				m_aInputs[i][m_aCurrentInput[i]].m_PredictionMargin = m_PredictedTime.GetMargin(Now);
-			m_aInputs[i][m_aCurrentInput[i]].m_Time = Now;
+			const int InputTick = m_aPredTick[g_Config.m_ClDummy];
+			const int64_t PredictedTime = m_PredictedTime.Get(Now);
+			const int64_t Margin = g_Config.m_QmSmoothPredictionMargin ? m_PredictedTime.GetMargin(Now) : m_PredictionMargin.count();
 
 			// pack it
 			for(int k = 0; k < Size / 4; k++)
@@ -1341,14 +1338,13 @@ void CClient::SendInput()
 				}
 			}
 
-			m_aCurrentInput[i]++;
-			m_aCurrentInput[i] %= 200;
+			Ring.Publish(InputTick, {PredictedTime, Margin, Now});
 
 			SendMsg(i, &Msg, MSGFLAG_FLUSH);
 			// ugly workaround for dummy. we need to send input with dummy to prevent
 			// prediction time resets. but if we do it too often, then it's
 			// impossible to use grenade with frozen dummy that gets hammered...
-			if(g_Config.m_ClDummyCopyMoves || m_aCurrentInput[i] % 2)
+			if(g_Config.m_ClDummyCopyMoves || Ring.NextSlot() % 2)
 				Force = true;
 		}
 	}
@@ -1360,18 +1356,14 @@ const char *CClient::LatestVersion() const
 }
 
 // TODO: OPT: do this a lot smarter!
-int *CClient::GetInput(int Tick, int IsDummy) const
+const int *CClient::GetInput(int Tick, int IsDummy) const
 {
-	const int d = IsDummy ^ g_Config.m_ClDummy;
-	const auto *pRecord = QmLatestInputRecord(m_aInputs[d], Tick);
-	if(pRecord != nullptr)
-		return (int *)pRecord->m_aData;
-	return nullptr;
+	return m_aInputs[IsDummy ^ g_Config.m_ClDummy].Latest(Tick);
 }
 
 void CClient::GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
 {
-	QmInputRange(m_aInputs[IsDummy ^ g_Config.m_ClDummy], FirstTick, Inputs);
+	m_aInputs[IsDummy ^ g_Config.m_ClDummy].Range(FirstTick, Inputs);
 }
 
 // ------ state handling -----
@@ -1425,12 +1417,7 @@ void CClient::SetState(EClientState State)
 // called when the map is loaded and we should init for a new round
 void CClient::OnEnterGame(bool Dummy)
 {
-	// reset input
-	for(int i = 0; i < 200; i++)
-	{
-		m_aInputs[Dummy][i].m_Tick = -1;
-	}
-	m_aCurrentInput[Dummy] = 0;
+	m_aInputs[Dummy].Reset();
 
 	// reset snapshots
 	if(!Dummy)
@@ -2151,11 +2138,6 @@ bool CClient::DummyAllowed() const
 const CServerInfo &CClient::ServerInfo() const
 {
 	return m_CurrentServerInfo;
-}
-
-void CClient::GetServerInfo(CServerInfo *pServerInfo) const
-{
-	*pServerInfo = m_CurrentServerInfo;
 }
 
 void CClient::SetCurrentServerInfo(const CServerInfo &ServerInfo)
@@ -3660,23 +3642,19 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 
 			// adjust our prediction time
 			int64_t Target = 0;
-			for(int k = 0; k < 200; k++)
+			if(const auto *pSent = m_aInputs[Conn].SentAt(InputPredTick))
 			{
-				if(m_aInputs[Conn][k].m_Tick == InputPredTick)
+				if(Conn == CONN_MAIN && m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin &&
+					!g_Config.m_QmSmoothPredictionMargin && !DummyConnected())
 				{
-					if(Conn == CONN_MAIN && m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin &&
-						!g_Config.m_QmSmoothPredictionMargin && !DummyConnected())
-					{
-						const int SentMarginMs = static_cast<int>(m_aInputs[Conn][k].m_PredictionMargin / (time_freq() / 1000));
-						m_InputMargin.Observe(InputPredTick, SentMarginMs, TimeLeft, std::chrono::nanoseconds(Now));
-					}
-					Target = m_aInputs[Conn][k].m_PredictedTime + (Now - m_aInputs[Conn][k].m_Time);
-					if(g_Config.m_QmSmoothPredictionMargin)
-						Target = Target - (int64_t)((TimeLeft / 1000.0f) * time_freq()) + m_aInputs[Conn][k].m_PredictionMargin;
-					else
-						Target = Target - (int64_t)((TimeLeft / 1000.0f) * time_freq());
-					break;
+					const int SentMarginMs = static_cast<int>(pSent->m_PredictionMargin / (time_freq() / 1000));
+					m_InputMargin.Observe(InputPredTick, SentMarginMs, TimeLeft, std::chrono::nanoseconds(Now));
 				}
+				Target = pSent->m_PredictedTime + (Now - pSent->m_Time);
+				if(g_Config.m_QmSmoothPredictionMargin)
+					Target = Target - (int64_t)((TimeLeft / 1000.0f) * time_freq()) + pSent->m_PredictionMargin;
+				else
+					Target = Target - (int64_t)((TimeLeft / 1000.0f) * time_freq());
 			}
 
 			if(Target)
@@ -4636,6 +4614,7 @@ bool CClient::ApplySyntheticSnapshot(const void *pData, int Size, int Tick)
 		m_aPrevGameTick[0] = Tick - 1;
 	}
 
+	CQmSnapshotLookup Lookup(m_pSnapshotLookup, SnapshotForGame(SNAP_CURRENT), SnapshotForGame(SNAP_PREV));
 	GameClient()->OnNewSnapshot(false);
 	log_info("poses", "applied synthetic snapshot tick=%d size=%d", Tick, Size);
 	return true;

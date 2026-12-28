@@ -26,7 +26,7 @@ CDoor::CDoor(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
 	Read(pData);
 }
 
-CDoor::CDoor(const CDoor &Other) :
+CDoor::CDoor(const CDoor &Other) noexcept :
 	CEntity(Other),
 	m_pCollisionNext(nullptr),
 	m_To(Other.m_To),
@@ -133,33 +133,18 @@ void CDoor::ResetCollision()
 	PrepareRenderGeometry();
 	if(!m_Active)
 		return;
-	for(int i = 0; i < m_Length - 1; i++)
-	{
-		vec2 CurrentPos = m_Pos + m_Direction * i;
-
-		if(Collision()->CheckPoint(CurrentPos))
-			break;
-		else
-			Collision()->SetDoorCollisionAt(CurrentPos.x, CurrentPos.y, TILE_STOPA, 0, m_Number);
-	}
+	Collision()->SetDoorCollisionLine(m_Pos, m_Direction, m_Length, TILE_STOPA, m_Number);
 	m_CollisionRegistered = true;
 }
 
-void CDoor::Destroy()
+CDoor::~CDoor()
 {
 	if(m_CollisionRegistered)
-	{
-		for(int i = 0; i < m_Length - 1; i++)
-		{
-			vec2 CurrentPos = m_Pos + m_Direction * i;
-			if(Collision()->CheckPoint(CurrentPos))
-				break;
-			else
-				Collision()->SetDoorCollisionAt(CurrentPos.x, CurrentPos.y, TILE_AIR, 0, 0);
-		}
-		m_CollisionRegistered = false;
-	}
-	delete this;
+		Collision()->SetDoorCollisionLine(m_Pos, m_Direction, m_Length, TILE_AIR, 0);
+	// 多扇门可能借用本对象的排序链接，必须在派生成员析构前解除。
+	// 整个世界被替换时已经先摘链，单门没有排序链接，均由基类收尾。
+	if(PreviousEntity() || NextEntity())
+		GameWorld()->RemoveEntity(this);
 }
 
 void CDoor::Read(const CLaserData *pData)
@@ -169,9 +154,10 @@ void CDoor::Read(const CLaserData *pData)
 	m_To = pData->m_From;
 }
 
-bool CDoor::Match(const CDoor *pDoor) const
+bool CDoor::Match(const CLaserData &Data) const
 {
-	return pDoor->m_Pos == m_Pos && pDoor->m_To == m_To && pDoor->m_Number == m_Number;
+	// 门的起点与激光快照方向相反。
+	return m_Pos == Data.m_To && m_To == Data.m_From && m_Number == Data.m_SwitchNumber;
 }
 
 CLaserData CDoor::RenderData(int Team)

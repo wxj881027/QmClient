@@ -195,6 +195,12 @@ namespace qm_card_catalog
 
 	bool BuildCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out)
 	{
+		return CCardBuildBatch(Ctx).Build(pStableId, Out);
+	}
+
+	bool CCardBuildBatch::Build(const char *pStableId, SSettingsCardDefinition &Out)
+	{
+		const auto &Ctx = m_Ctx;
 		if(IsTClientCard(pStableId))
 			return QmCardRenderHook::BuildTClientCard(Ctx, pStableId, Out);
 		if(ContainsStableId(ControlsCardStableIds(), pStableId))
@@ -213,8 +219,8 @@ namespace qm_card_catalog
 			return QmCardRenderHook::BuildNameplateCard(Ctx, pStableId, Out);
 		if(ContainsStableId(TeeCardStableIds(), pStableId))
 			return QmCardRenderHook::BuildTeeCard(Ctx, pStableId, Out);
-		if(IsStandardCard(pStableId))
-			return QmCardRenderHook::BuildStandardCard(Ctx, pStableId, Out);
+		if(const int Family = StandardCardFamily(pStableId); Family >= 0)
+			return BuildStandardCard(Family, pStableId, Out);
 		qm_module::EQmModuleId Id = qm_module::EQmModuleId::Info;
 		if(!qm_module::QmModuleIdFromStableId(pStableId, &Id))
 			return false;
@@ -271,11 +277,12 @@ namespace qm_card_catalog
 	void BuildCards(const SQmCardBuildContext &Ctx, const std::vector<const char *> &vStableIds, std::vector<SSettingsCardDefinition> &vOut)
 	{
 		vOut.reserve(vOut.size() + vStableIds.size());
+		CCardBuildBatch Batch(Ctx);
 		for(const char *pStableId : vStableIds)
 		{
 			const int64_t CardStartNs = time_get_nanoseconds().count();
 			SSettingsCardDefinition Definition;
-			const bool Built = BuildCard(Ctx, pStableId, Definition);
+			const bool Built = Batch.Build(pStableId, Definition);
 			const double CardMs = (time_get_nanoseconds().count() - CardStartNs) / 1000000.0;
 			s_CardBuildTiming.m_TotalMs += CardMs;
 			s_CardBuildTiming.m_BuildCount++;

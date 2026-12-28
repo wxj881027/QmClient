@@ -39,6 +39,7 @@ void CQmDdnetPlayerSearch::AbortRequest(const bool ResetFetchingState) noexcept
 			// 取消是外部边界；即使失败也要让本地 generation 失效。
 		}
 		m_pRequest.reset();
+		SetUpdateActive(false);
 	}
 	++m_Generation;
 	m_RequestGeneration = 0;
@@ -104,6 +105,7 @@ try
 
 	const uint64_t RequestGeneration = ++m_Generation;
 	m_pRequest = pRequest;
+	SetUpdateActive(true);
 	m_RequestGeneration = RequestGeneration;
 	m_Result.m_Status = EQmDdnetPlayerSearchStatus::FETCHING;
 	SubmitRequest(pRequest);
@@ -121,6 +123,7 @@ void CQmDdnetPlayerSearch::OnUpdate()
 		return;
 
 	std::shared_ptr<IHttpRequest> pRequest = std::move(m_pRequest);
+	SetUpdateActive(false);
 	const uint64_t ResponseGeneration = m_RequestGeneration;
 	m_RequestGeneration = 0;
 	if(ResponseGeneration == 0 || ResponseGeneration != m_Generation)

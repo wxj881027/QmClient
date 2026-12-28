@@ -44,6 +44,14 @@ public:
 private:
 	int GetLayerType(const CMapItemLayer *pLayer) const;
 
+	// 组只拥有投影与裁剪。成员在同一数组内按地图顺序连续存放。
+	struct SRenderGroup
+	{
+		CRenderLayerGroup m_View;
+		size_t m_First;
+		size_t m_End;
+	};
+	std::vector<SRenderGroup> m_vGroups;
 	std::vector<std::unique_ptr<CRenderLayer>> m_vpRenderLayers;
 	const CRenderLayer *m_pFirstWorldTile = nullptr;
 	CRenderLayerEntityGame *m_pSurfaceGame = nullptr;
@@ -55,7 +63,6 @@ private:
 	std::shared_ptr<CEnvelopeManager> m_pLoadEnvelopeManager;
 	std::shared_ptr<CRenderLayerEntityBase::SSharedSurfaceTopology> m_pSharedSurfaceTopology;
 	std::optional<FCallbackMapRendererInit> m_LoadCallback;
-	std::unique_ptr<CRenderLayer> m_pLoadGroup;
 	std::unique_ptr<CRenderLayer> m_pPreparingLayer;
 	CMapLoadTask m_LayerTask;
 	int m_LoadGroupId = 0;

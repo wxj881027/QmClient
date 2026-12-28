@@ -31,7 +31,7 @@ namespace
 			ASSERT_EQ(m_Collision.GetWidth(), 16);
 			ASSERT_EQ(m_Collision.GetHeight(), 16);
 			m_World.Init(&m_Collision, m_World.TuningList(), nullptr);
-			m_World.Switchers().resize(4);
+			m_World.EditSwitchers().resize(4);
 		}
 
 		CDoor *AddDoor(int Id, vec2 Pos, vec2 To, int Number)
@@ -145,13 +145,92 @@ TEST_F(PredictionDoorRebuild, RepeatedRebuildsKeepStableOrderAndCoverage)
 	}
 }
 
+TEST_F(PredictionDoorRebuild, ReusedOrderRewritesSharedCollisionAndRespondsToMovedOrigins)
+{
+	auto *pMoved = AddDoor(1, vec2(16, 16), vec2(112, 16), 1);
+	auto *pOther = AddDoor(2, vec2(48, 16), vec2(144, 16), 2);
+	m_World.ResetDoorCollision();
+	ASSERT_EQ(Tile(2).m_Number, 2);
+	m_Collision.SetDoorCollisionAt(80, 16, TILE_AIR, 0, 0);
+	ASSERT_EQ(Tile(2).m_Index, TILE_AIR);
+	m_World.ResetDoorCollision();
+	EXPECT_EQ(Tile(2).m_Index, TILE_STOPA);
+	EXPECT_EQ(Tile(2).m_Number, 2);
+
+	CLaserData Moved{};
+	Moved.m_To = vec2(80, 16);
+	Moved.m_From = vec2(176, 16);
+	pMoved->Read(&Moved);
+	m_World.ResetDoorCollision();
+	EXPECT_EQ(Tile(2).m_Number, 1);
+	EXPECT_EQ(Tile(3).m_Number, 1);
+	ExpectMainList({pOther, pMoved});
+}
+
+TEST_F(PredictionDoorRebuild, ReinsertedEqualKeyUsesCurrentOrderAfterWorldTransfer)
+{
+	auto *pFirst = AddDoor(1, vec2(16, 16), vec2(112, 16), 1);
+	auto *pSecond = AddDoor(2, vec2(16, 16), vec2(112, 16), 2);
+	m_World.ResetDoorCollision();
+	ASSERT_EQ(Tile(1).m_Number, 1);
+
+	CPredictionTestWorld Candidate;
+	Candidate.AdoptCleanWorld(m_World);
+	m_World.ResetDoorCollision();
+	Candidate.ResetDoorCollision();
+	EXPECT_EQ(Tile(1).m_Number, 1);
+	Candidate.RemoveEntity(pFirst);
+	Candidate.InsertEntity(pFirst);
+	Candidate.ResetDoorCollision();
+	EXPECT_EQ(Tile(1).m_Number, 2);
+	pSecond->Destroy();
+	Candidate.ResetDoorCollision();
+	EXPECT_EQ(Tile(1).m_Number, 1);
+	m_World.AdoptCleanWorld(Candidate);
+	ExpectMainList({pFirst});
+}
+
+TEST_F(PredictionDoorRebuild, ReplacingRegisteredCopiesClearsOnlyTheirOwnCollision)
+{
+	AddDoor(1, vec2(16, 16), vec2(112, 16), 1);
+	AddDoor(2, vec2(48, 16), vec2(144, 16), 2);
+	CPredictionTestWorld Copy;
+	ASSERT_TRUE(Copy.CopyWorldClean(&m_World));
+	Copy.ResetDoorCollision();
+	ASSERT_EQ(Tile(2).m_Number, 2);
+
+	// 来源只拥有几何数据。它的清空不应改写副本登记的碰撞。
+	m_World.Clear();
+	ASSERT_EQ(Tile(2).m_Number, 2);
+	AddDoor(3, vec2(240, 16), vec2(336, 16), 1);
+	AddDoor(4, vec2(272, 16), vec2(368, 16), 2);
+	ASSERT_TRUE(Copy.CopyWorldClean(&m_World));
+	EXPECT_EQ(Tile(2).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(9).m_Index, TILE_AIR);
+	Copy.ResetDoorCollision();
+	EXPECT_EQ(Tile(9).m_Number, 2);
+
+	// 基类指针直接销毁与世界替换都必须先解除排序链接并注销碰撞。
+	auto *pDoor = Copy.GetEntity(4, CGameWorld::ENTTYPE_DOOR);
+	ASSERT_NE(pDoor, nullptr);
+	delete pDoor;
+	EXPECT_EQ(Tile(11).m_Index, TILE_AIR);
+	Copy.ResetDoorCollision();
+	EXPECT_EQ(Tile(9).m_Number, 1);
+}
+
 TEST_F(PredictionDoorRebuild, CopyKeepsGeometryDataWithoutCopyingListIdentity)
 {
 	auto *pSource = AddDoor(1, vec2(16, 16), vec2(112, 16), 1);
 	m_World.ResetDoorCollision();
 	{
 		CDoor Copy(*pSource);
-		EXPECT_TRUE(Copy.Match(pSource));
+		CLaserData Data{};
+		Data.m_From = vec2(112, 16);
+		Data.m_To = vec2(16, 16);
+		Data.m_SwitchNumber = 1;
+		EXPECT_TRUE(pSource->Match(Data));
+		EXPECT_TRUE(Copy.Match(Data));
 		EXPECT_EQ(Copy.GetPos(), pSource->GetPos());
 		EXPECT_EQ(Copy.NextEntity(), nullptr);
 		EXPECT_EQ(Copy.PreviousEntity(), nullptr);
@@ -323,7 +402,7 @@ TEST_F(PredictionDoorRebuild, CharacterTilePredictionIgnoresDoorMissingFromWorld
 	AddDoor(1, vec2(48, 16), vec2(112, 16), 3);
 	m_World.ResetDoorCollision();
 	ASSERT_EQ(Tile(1).m_Index, TILE_STOPA);
-	m_World.Switchers()[3].m_aStatus[TEAM_FLOCK] = true;
+	m_World.EditSwitchers()[3].m_aStatus[TEAM_FLOCK] = true;
 
 	// 核心远离门，测的是角色通过 m_Pos 查询图块移动限制的路径。
 	CCharacterCore Core = pChar->GetCore();
@@ -333,7 +412,7 @@ TEST_F(PredictionDoorRebuild, CharacterTilePredictionIgnoresDoorMissingFromWorld
 	pChar->SetVelocity(vec2(2, 0));
 	EXPECT_EQ(pChar->Core()->m_Vel.x, 0.0f);
 
-	m_World.Switchers().resize(2);
+	m_World.EditSwitchers().resize(2);
 	pChar->m_PrevPos = pChar->m_Pos;
 	pChar->Tick();
 	pChar->SetVelocity(vec2(2, 0));

@@ -1,6 +1,7 @@
 #include <base/mem.h>
 
 #include <engine/gfx/image_loader.h>
+#include <engine/gfx/image_manipulation.h>
 #include <engine/shared/datafile.h>
 #include <engine/storage.h>
 
@@ -8,13 +9,295 @@
 #include <game/client/components/qmclient/map_image_decode_job.h>
 
 #include <gtest/gtest.h>
+#include <test/support/datafile_reader_operations.h>
+#include <test/support/job_wait.h>
 #include <test/test.h>
 
 #include <array>
+#include <cstdlib>
 #include <memory>
 #include <new>
 #include <stdexcept>
 #include <vector>
+
+namespace
+{
+	class MapImageStream : public ::testing::Test
+	{
+	protected:
+		class CReads final : public CTestDatafileReaderOperations
+		{
+		public:
+			IJob *m_pAbort = nullptr;
+			bool m_Corrupt = false;
+			int m_ShortReadAt = 0;
+
+			unsigned Read(IOHANDLE File, void *pData, unsigned Size) noexcept override
+			{
+				if(m_Reads + 1 == m_ShortReadAt && Size > 0)
+					--Size;
+				const unsigned Bytes = CTestDatafileReaderOperations::Read(File, pData, Size);
+				if(m_pAbort)
+					m_pAbort->Abort();
+				if(m_Corrupt && Bytes > 0)
+					static_cast<uint8_t *>(pData)[Bytes - 1] ^= 1;
+				return Bytes;
+			}
+		};
+
+		CTestInfo m_Info;
+		std::unique_ptr<IStorage> m_pStorage;
+		CReads m_Operations;
+		std::shared_ptr<CDataFileReader> m_pReader = std::make_shared<CDataFileReader>();
+		std::vector<uint8_t> m_vPixels;
+
+		void Prepare(int Width, int Height, size_t Extra = 0)
+		{
+			m_pStorage = m_Info.CreateTestStorage();
+			ASSERT_NE(m_pStorage, nullptr);
+			m_vPixels.resize(static_cast<size_t>(Width) * Height * 4 + Extra);
+			uint32_t Seed = 0x8d16e4a9u;
+			for(auto &Byte : m_vPixels)
+			{
+				Seed = Seed * 1664525u + 1013904223u;
+				Byte = static_cast<uint8_t>(Seed >> 24);
+			}
+			CDataFileWriter Writer;
+			ASSERT_TRUE(Writer.Open(m_pStorage.get(), "stream.map"));
+			ASSERT_EQ(Writer.AddData(m_vPixels.size(), m_vPixels.data()), 0);
+			ASSERT_TRUE(Writer.Finish());
+			ASSERT_TRUE(m_pReader->Open(m_pStorage.get(), "stream.map", IStorage::TYPE_SAVE, nullptr, &m_Operations));
+		}
+
+		void Configure(CMapImageDecodeJob &Job, int Width, int Height, int Limit)
+		{
+			Job.m_pEmbeddedMap = m_pReader;
+			Job.m_MapDataIndex = 0;
+			Job.m_Image.m_Width = Width;
+			Job.m_Image.m_Height = Height;
+			Job.m_Image.m_Format = CImageInfo::FORMAT_RGBA;
+			Job.m_MaxDimension = Limit;
+		}
+	};
+} // namespace
+
+TEST_F(MapImageStream, PrefetchKeepsUploadOrderAndReusesOnlyFinishedReaders)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(64, 32));
+	CMapImagePrefetch Queue;
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	const auto PrepareJob = [&](int Index, int Limit) {
+		auto pJob = std::make_shared<CMapImageDecodeJob>(m_pStorage.get(), "embedded", false);
+		Configure(*pJob, 64, 32, Limit);
+		pJob->m_MapPath = "stream.map";
+		pJob->m_pEmbeddedMap = Queue.NextReader();
+		Queue.Push({pJob, Index, Index * 7, static_cast<int>(m_vPixels.size()), true});
+		return pJob;
+	};
+	ASSERT_TRUE(Queue.Prepare(static_cast<int>(m_vPixels.size())));
+	const auto pFirst = PrepareJob(3, 0);
+	ASSERT_TRUE(Queue.Prepare(static_cast<int>(m_vPixels.size())));
+	const auto pSecond = PrepareJob(5, 16);
+	ASSERT_NE(pFirst->m_pEmbeddedMap, pSecond->m_pEmbeddedMap);
+	ASSERT_TRUE(Queue.Full());
+	EXPECT_FALSE(Queue.Prepare(4));
+
+	// 后一张先完成，不能抢走前一张的纹理槽，也不能复用仍在等待的读取器。
+	ASSERT_TRUE(Pool.TryAdd(pSecond));
+	ASSERT_TRUE(WaitForJobFinished(*pSecond));
+	EXPECT_FALSE(Queue.PopReady().m_pJob);
+	ASSERT_TRUE(Pool.TryAdd(pFirst));
+	ASSERT_TRUE(WaitForJobFinished(*pFirst));
+	const auto First = Queue.PopReady();
+	ASSERT_EQ(First.m_pJob, pFirst);
+	EXPECT_EQ(First.m_Index, 3);
+	EXPECT_EQ(First.m_LoadFlags, 21);
+	EXPECT_TRUE(First.m_Trace);
+	ASSERT_NE(pFirst->m_Image.m_pData, nullptr);
+	EXPECT_EQ(mem_comp(pFirst->m_Image.m_pData, m_vPixels.data(), m_vPixels.size()), 0);
+	ASSERT_TRUE(Queue.Prepare(32));
+	const auto pThird = PrepareJob(7, 4);
+	EXPECT_EQ(pThird->m_pEmbeddedMap, pFirst->m_pEmbeddedMap);
+	ASSERT_TRUE(Pool.TryAdd(pThird));
+	ASSERT_TRUE(WaitForJobFinished(*pThird));
+	ASSERT_EQ(Queue.PopReady().m_pJob, pSecond);
+	EXPECT_EQ(pSecond->m_Image.m_Width, 16u);
+	ASSERT_EQ(Queue.PopReady().m_pJob, pThird);
+	EXPECT_EQ(pThird->m_Image.m_Width, 4u);
+	EXPECT_TRUE(Queue.Empty());
+	EXPECT_FALSE(Queue.PopReady().m_pJob);
+	EXPECT_EQ(mem_comp(pFirst->m_Image.m_pData, m_vPixels.data(), m_vPixels.size()), 0);
+	Pool.Shutdown();
+}
+
+TEST(MapImageDecode, PrefetchSerializesUnknownAndLargeImagesAndCancelsEverySlot)
+{
+	auto pFirst = std::make_shared<CMapImageDecodeJob>(nullptr, "first", false);
+	auto pSecond = std::make_shared<CMapImageDecodeJob>(nullptr, "second", false);
+	constexpr int Limit = 8 * 1024 * 1024;
+	{
+		CMapImagePrefetch Queue;
+		ASSERT_TRUE(Queue.Prepare(Limit));
+		pFirst->m_pEmbeddedMap = Queue.NextReader();
+		Queue.Push({pFirst, 1, 0, Limit, false});
+		EXPECT_FALSE(Queue.Prepare(0));
+		EXPECT_FALSE(Queue.Prepare(Limit + 1));
+		ASSERT_TRUE(Queue.Prepare(Limit));
+		pSecond->m_pEmbeddedMap = Queue.NextReader();
+		Queue.Push({pSecond, 2, 0, Limit, false});
+	}
+	EXPECT_EQ(pFirst->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(pSecond->State(), IJob::STATE_ABORTED);
+	for(int Size : {0, Limit + 1})
+	{
+		CMapImagePrefetch Queue;
+		ASSERT_TRUE(Queue.Prepare(Size));
+		auto pJob = std::make_shared<CMapImageDecodeJob>(nullptr, "large", false);
+		Queue.Push({pJob, 0, 0, Size, false});
+		EXPECT_FALSE(Queue.Prepare(16));
+	}
+}
+
+TEST_F(MapImageStream, MultiChunkInputScalesExactlyWithoutWholeBlockReads)
+{
+	constexpr int Width = 1030;
+	constexpr int Height = 515;
+	ASSERT_NO_FATAL_FAILURE(Prepare(Width, Height, 9));
+	ASSERT_GT(m_pReader->GetStoredDataSize(0), 256 * 1024);
+	m_Operations.m_MaxRead = 256 * 1024;
+	m_Operations.m_MaxAllocation = 256 * 1024;
+	CMapImageDecodeJob Job(m_pStorage.get(), "stream", false);
+	Configure(Job, Width, Height, 512);
+	Job.Run();
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	ASSERT_EQ(Job.m_Image.m_Width, 512u);
+	ASSERT_EQ(Job.m_Image.m_Height, 256u);
+	std::unique_ptr<uint8_t, decltype(&std::free)> pExpected(ResizeImage(m_vPixels.data(), Width, Height, 512, 256, 4), &std::free);
+	ASSERT_NE(pExpected, nullptr);
+	EXPECT_EQ(mem_comp(Job.m_Image.m_pData, pExpected.get(), Job.m_Image.DataSize()), 0);
+	EXPECT_EQ(m_Operations.m_RejectedAllocations, 0);
+}
+
+TEST_F(MapImageStream, OversizedSourceRowRetainsTheSingleOutputRow)
+{
+	constexpr int Width = 131072;
+	ASSERT_NO_FATAL_FAILURE(Prepare(Width, 1));
+	CMapImageDecodeJob Job(m_pStorage.get(), "wide", false);
+	Configure(Job, Width, 1, 513);
+	Job.Run();
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	ASSERT_EQ(Job.m_Image.DataSize(), 513u * 4);
+	std::unique_ptr<uint8_t, decltype(&std::free)> pExpected(ResizeImage(m_vPixels.data(), Width, 1, 513, 1, 4), &std::free);
+	ASSERT_NE(pExpected, nullptr);
+	EXPECT_EQ(mem_comp(Job.m_Image.m_pData, pExpected.get(), Job.m_Image.DataSize()), 0);
+}
+
+TEST_F(MapImageStream, UnscaledMultiChunkPixelsAreReleasedToTheJobWithoutPadding)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(1024, 256, 3));
+	m_Operations.m_MaxRead = 256 * 1024;
+	CMapImageDecodeJob Job(m_pStorage.get(), "tile", false);
+	Configure(Job, 1024, 256, 0);
+	Job.Run();
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	ASSERT_EQ(Job.m_Image.DataSize(), 1024u * 256 * 4);
+	EXPECT_EQ(mem_comp(Job.m_Image.m_pData, m_vPixels.data(), Job.m_Image.DataSize()), 0);
+}
+
+TEST_F(MapImageStream, TransientShortReadResumesAtTheFailedChunk)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(1024, 128));
+	ASSERT_GT(m_pReader->GetStoredDataSize(0), 256 * 1024);
+	m_Operations.m_ShortReadAt = m_Operations.m_Reads + 2;
+	m_Operations.m_MaxAllocation = 256 * 1024;
+	CMapImageDecodeJob Job(m_pStorage.get(), "short", false);
+	Configure(Job, 1024, 128, 0);
+	Job.Run();
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(mem_comp(Job.m_Image.m_pData, m_vPixels.data(), m_vPixels.size()), 0);
+	EXPECT_EQ(m_Operations.m_RejectedAllocations, 0);
+}
+
+TEST_F(MapImageStream, PermanentShortReadStopsAfterOneRetry)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(64, 32));
+	m_Operations.m_MaxRead = 1;
+	const int Reads = m_Operations.m_Reads;
+	CMapImageDecodeJob Job(m_pStorage.get(), "short", false);
+	Configure(Job, 64, 32, 16);
+	Job.Run();
+	EXPECT_EQ(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(m_Operations.m_Reads - Reads, 2);
+}
+
+TEST_F(MapImageStream, CancellingShortReadSkipsRetry)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(64, 32));
+	m_Operations.m_MaxRead = 1;
+	const int Reads = m_Operations.m_Reads;
+	CMapImageDecodeJob Job(m_pStorage.get(), "abort", false);
+	Configure(Job, 64, 32, 16);
+	m_Operations.m_pAbort = &Job;
+	Job.Run();
+	EXPECT_EQ(Job.State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(m_Operations.m_Reads - Reads, 1);
+}
+
+TEST_F(MapImageStream, ShortenedProcessorOutputCannotPublishOriginalDimensions)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(2, 1));
+	m_pReader->AddDataProcessor(0, [](void *pData, size_t) {
+		return std::make_pair(pData, size_t{4});
+	});
+	CMapImageDecodeJob Job(m_pStorage.get(), "processed", false);
+	Configure(Job, 2, 1, 1);
+	Job.Run();
+	EXPECT_EQ(Job.m_Image.m_pData, nullptr);
+}
+
+TEST_F(MapImageStream, PreloadedBlockUsesTheReadersCurrentPixels)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(2, 1));
+	auto *pPixels = static_cast<uint8_t *>(m_pReader->GetData(0));
+	ASSERT_NE(pPixels, nullptr);
+	pPixels[0] ^= 1;
+	const uint8_t First = pPixels[0];
+	CMapImageDecodeJob Job(m_pStorage.get(), "preloaded", false);
+	Configure(Job, 2, 1, 0);
+	Job.Run();
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(Job.m_Image.m_pData[0], First);
+}
+
+TEST_F(MapImageStream, CancelDuringReadDoesNotPublishAndAllowsReuse)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(64, 32));
+	CMapImageDecodeJob Job(m_pStorage.get(), "cancel", false);
+	Configure(Job, 64, 32, 16);
+	m_Operations.m_pAbort = &Job;
+	Job.Run();
+	EXPECT_EQ(Job.State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(Job.m_Image.m_pData, nullptr);
+	m_Operations.m_pAbort = nullptr;
+	CMapImageDecodeJob Retry(m_pStorage.get(), "retry", false);
+	Configure(Retry, 64, 32, 16);
+	Retry.Run();
+	EXPECT_NE(Retry.m_Image.m_pData, nullptr);
+}
+
+TEST_F(MapImageStream, ChecksumErrorRejectsPixelsWithoutWholeBlockRetry)
+{
+	ASSERT_NO_FATAL_FAILURE(Prepare(64, 32));
+	m_Operations.m_Corrupt = true;
+	const int Allocations = m_Operations.m_Allocations;
+	CMapImageDecodeJob Job(m_pStorage.get(), "corrupt", false);
+	Configure(Job, 64, 32, 16);
+	Job.Run();
+	EXPECT_EQ(Job.m_Image.m_pData, nullptr);
+	EXPECT_EQ(m_Operations.m_Allocations, Allocations);
+}
 
 TEST(MapImageDecode, EmbeddedPixelsOutliveTheWorkerReader)
 {

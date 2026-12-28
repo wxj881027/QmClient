@@ -44,15 +44,15 @@ void QmProcessPredictedEvents(std::vector<CGameWorld::CPredictedEvent> &vEvents,
 }
 
 template<typename F>
-[[nodiscard]] bool QmFinishRegularPredictionTick(CGameWorld &World, CGameWorld &RegularWorld, int FinalTickRegular, F &&HandleEvents, bool SaveRegularWorld = true)
+[[nodiscard]] bool QmFinishRegularPredictionTick(CGameWorld &World, CGameWorld &FastInputWorld, int FinalTickRegular, F &&HandleEvents, bool ForkFastInput = true)
 {
 	const int Tick = World.GameTick();
 	if(Tick > FinalTickRegular)
 		return true;
 
 	HandleEvents(Tick);
-	// 快速输入外推结束后会恢复这个副本，常规末 tick 的已播放记录也要一起保存。
-	return Tick != FinalTickRegular || !SaveRegularWorld || RegularWorld.CopyWorldClean(&World);
+	// 常规末 tick 先消费事件。快速输入只在独立子世界继续，不再回拷常规世界。
+	return Tick != FinalTickRegular || !ForkFastInput || FastInputWorld.ForkFastInput(World);
 }
 
 #endif

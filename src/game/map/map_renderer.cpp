@@ -20,13 +20,14 @@ void CMapRenderer::Clear()
 		m_pPreparingLayer.reset();
 	}
 	for(auto &pLayer : m_vpRenderLayers)
-		pLayer->Unload();
+		if(pLayer)
+			pLayer->Unload();
+	m_vGroups.clear();
 	m_vpRenderLayers.clear();
 	m_pSharedSurfaceTopology.reset();
 	m_pFirstWorldTile = nullptr;
 	m_pSurfaceGame = nullptr;
 	m_pSurfaceFront = nullptr;
-	m_pLoadGroup.reset();
 	m_pLoadEnvelopeManager.reset();
 	m_pLoadLayers = nullptr;
 	m_pLoadImages = nullptr;
@@ -99,7 +100,6 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 		CMapItemGroup *pGroup = m_pLoadLayers->GetGroup(m_LoadGroupId);
 		if(pGroup == nullptr || m_LoadLayerId >= pGroup->m_NumLayers)
 		{
-			m_pLoadGroup.reset();
 			++m_LoadGroupId;
 			m_LoadLayerId = 0;
 			continue;
@@ -107,26 +107,11 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 
 		if(!m_pPreparingLayer)
 		{
-			if(!m_pLoadGroup)
-			{
-				m_pLoadGroup = std::make_unique<CRenderLayerGroup>(m_LoadGroupId, pGroup);
-				m_pLoadGroup->OnInit(Graphics(), TextRender(), RenderMap(), m_pLoadEnvelopeManager, m_pLoadLayers->Map(), m_pLoadImages, m_TileAndQuadBuffering);
-				if(!m_pLoadGroup->IsValid())
-				{
-					log_error("map_renderer", "error group was null, group number = %d, total groups = %d", m_LoadGroupId, m_pLoadLayers->NumGroups());
-					m_pLoadGroup.reset();
-					++m_LoadGroupId;
-					m_LoadLayerId = 0;
-					continue;
-				}
-			}
-
 			CMapItemLayer *pLayer = m_pLoadLayers->GetLayer(pGroup->m_StartLayer + m_LoadLayerId);
 			const int LayerType = GetLayerType(pLayer);
 			m_LoadPassedGameLayer |= LayerType == LAYER_GAME;
 			if((m_LoadType == ERenderType::RENDERTYPE_BACKGROUND_FORCE || m_LoadType == ERenderType::RENDERTYPE_BACKGROUND) && m_LoadPassedGameLayer)
 			{
-				m_pLoadGroup.reset();
 				m_LoadFinished = true;
 				return;
 			}
@@ -137,9 +122,11 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 				continue;
 			}
 
-			if(m_pLoadGroup)
+			if(m_vGroups.empty() || m_vGroups.back().m_View.GetGroup() != m_LoadGroupId)
 			{
-				m_vpRenderLayers.push_back(std::move(m_pLoadGroup));
+				const size_t First = m_vpRenderLayers.size();
+				m_vGroups.push_back({CRenderLayerGroup(m_LoadGroupId, pGroup), First, First});
+				m_vGroups.back().m_View.CRenderComponent::OnInit(this);
 			}
 
 			std::unique_ptr<CRenderLayer> pRenderLayer;
@@ -258,11 +245,13 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 				if(m_LoadLayerId > m_GameLayerId && pFront && pLayer == &pFront->m_Layer && GetLayerType(pLayer) == LAYER_FRONT)
 					m_pSurfaceFront = static_cast<CRenderLayerEntityFront *>(m_pPreparingLayer.get());
 			}
-			m_vpRenderLayers.push_back(std::move(m_pPreparingLayer));
 			if(pProfile)
 				pProfile->m_Complete = true;
 		}
 
+		// 无绘制内容的位置只保留空槽，调试裁剪叠加仍能按原始图层顺序显示。
+		m_vpRenderLayers.push_back(std::move(m_pPreparingLayer));
+		m_vGroups.back().m_End = m_vpRenderLayers.size();
 		++m_LoadLayerId;
 		++m_LoadCompletedWork;
 		if(m_LoadCallback.has_value())
@@ -272,7 +261,6 @@ void CMapRenderer::LoadStep(int MaxLayers, CMapLoadTask::TClock::time_point Dead
 
 	if(m_LoadGroupId >= m_pLoadLayers->NumGroups())
 	{
-		m_pLoadGroup.reset();
 		m_LoadFinished = true;
 	}
 }
@@ -290,57 +278,70 @@ void CMapRenderer::Render(const CRenderLayerParams &Params, const std::function<
 	std::array<float, 4> aRestoreScreen;
 	Graphics()->GetScreen(&aRestoreScreen[0], &aRestoreScreen[1], &aRestoreScreen[2], &aRestoreScreen[3]);
 
-	bool DoRenderGroup = true;
-	CRenderLayer *pGroup = nullptr;
+	std::array<float, 4> aInterface;
+	auto UpdateInterface = [&] {
+		Graphics()->MapScreenToWorld(Params.m_Center.x, Params.m_Center.y, 100.0f, 100.0f, 100.0f,
+			0, 0, Graphics()->GameScreenAspect(), Params.m_Zoom, aInterface.data());
+	};
+	UpdateInterface();
 	bool DrewBeforeTiles = false;
 	bool DeferredGameOutlines = false;
-	for(auto &pRenderLayer : m_vpRenderLayers)
+	for(auto &Group : m_vGroups)
 	{
-		if(!MapRenderLayerInPass(Params.m_RenderType, pRenderLayer->GetGroup(), pRenderLayer->IsGroup() ? -1 : pRenderLayer->GetLayer(), m_GameGroupId, m_GameLayerId))
-			continue;
-		if(pRenderLayer->IsGroup())
+		// 投影只能在本次相机调用内共享。主视图、小窗和离线预览可能使用不同宽高比。
+		bool Visible = false;
+		if(!Params.m_DebugRenderGroupClips)
 		{
-			pGroup = pRenderLayer.get();
-			DoRenderGroup = pRenderLayer->DoRender(Params);
+			Visible = Group.m_View.ApplyView(Params, aInterface);
+			if(!Visible && (!BeforeWorldTiles || DrewBeforeTiles || !m_pFirstWorldTile || m_pFirstWorldTile->GetGroup() != Group.m_View.GetGroup()))
+				continue;
 		}
-
-		if(BeforeWorldTiles && pRenderLayer.get() == m_pFirstWorldTile)
+		for(size_t i = Group.m_First; i < Group.m_End; ++i)
 		{
-			Graphics()->ClipDisable();
-			Graphics()->MapScreenToGameInterface(Params.m_Center.x, Params.m_Center.y, Params.m_Zoom);
-			BeforeWorldTiles();
-			DrewBeforeTiles = true;
-			if(pGroup && (DoRenderGroup = pGroup->DoRender(Params)))
-				pGroup->Render(Params);
-		}
+			// 旧的调试绘制在每层的两次裁剪判定中各叠加一次，保持其颜色和顺序。
+			if(Params.m_DebugRenderGroupClips)
+				Visible = Group.m_View.DoRender(Params) && Group.m_View.ApplyView(Params, aInterface);
+			const auto &pRenderLayer = m_vpRenderLayers[i];
+			if(!pRenderLayer || !MapRenderLayerInPass(Params.m_RenderType, pRenderLayer->GetGroup(), pRenderLayer->GetLayer(), m_GameGroupId, m_GameLayerId))
+				continue;
 
-		if(!DoRenderGroup)
-			continue;
+			if(BeforeWorldTiles && pRenderLayer.get() == m_pFirstWorldTile)
+			{
+				Graphics()->ClipDisable();
+				Graphics()->MapScreenToGameInterface(Params.m_Center.x, Params.m_Center.y, Params.m_Zoom);
+				BeforeWorldTiles();
+				DrewBeforeTiles = true;
+				UpdateInterface();
+				Visible = Group.m_View.ApplyView(Params, aInterface);
+			}
+			if(!Visible)
+				continue;
 
-		if(!pRenderLayer->DoRender(Params))
-			continue;
-		if(pRenderLayer.get() == m_pSurfaceGame && m_pSurfaceFront &&
-			MapRenderLayerInPass(Params.m_RenderType, m_pSurfaceFront->GetGroup(), m_pSurfaceFront->GetLayer(), m_GameGroupId, m_GameLayerId) &&
-			m_pSurfaceFront->DoRender(Params))
-		{
-			CRenderLayerParams FillParams = Params;
-			FillParams.m_DeferEntitySurfaceOutlines = true;
-			pRenderLayer->Render(FillParams);
-			DeferredGameOutlines = true;
-		}
-		else
-		{
-			if(DeferredGameOutlines && pRenderLayer.get() == m_pSurfaceFront)
+			if(!pRenderLayer->DoRender(Params))
+				continue;
+			if(pRenderLayer.get() == m_pSurfaceGame && m_pSurfaceFront &&
+				MapRenderLayerInPass(Params.m_RenderType, m_pSurfaceFront->GetGroup(), m_pSurfaceFront->GetLayer(), m_GameGroupId, m_GameLayerId) &&
+				m_pSurfaceFront->DoRender(Params))
 			{
 				CRenderLayerParams FillParams = Params;
 				FillParams.m_DeferEntitySurfaceOutlines = true;
 				pRenderLayer->Render(FillParams);
-				m_pSurfaceGame->RenderSurfaceOutlines(Params);
-				m_pSurfaceFront->RenderSurfaceOutlines(Params);
-				DeferredGameOutlines = false;
+				DeferredGameOutlines = true;
 			}
 			else
-				pRenderLayer->Render(Params);
+			{
+				if(DeferredGameOutlines && pRenderLayer.get() == m_pSurfaceFront)
+				{
+					CRenderLayerParams FillParams = Params;
+					FillParams.m_DeferEntitySurfaceOutlines = true;
+					pRenderLayer->Render(FillParams);
+					m_pSurfaceGame->RenderSurfaceOutlines(Params);
+					m_pSurfaceFront->RenderSurfaceOutlines(Params);
+					DeferredGameOutlines = false;
+				}
+				else
+					pRenderLayer->Render(Params);
+			}
 		}
 	}
 
@@ -351,13 +352,11 @@ void CMapRenderer::Render(const CRenderLayerParams &Params, const std::function<
 	{
 		Graphics()->MapScreenToGameInterface(Params.m_Center.x, Params.m_Center.y, Params.m_Zoom);
 		BeforeWorldTiles();
+		UpdateInterface();
 	}
 
 	if(Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND || Params.m_RenderType == ERenderType::RENDERTYPE_BACKGROUND_FORCE)
 	{
-		std::array<float, 4> aInterface;
-		Graphics()->MapScreenToWorld(Params.m_Center.x, Params.m_Center.y, 100.0f, 100.0f, 100.0f,
-			0, 0, Graphics()->GameScreenAspect(), Params.m_Zoom, aInterface.data());
 		if(MapRenderScreen::IsValidScreen(aInterface))
 			aRestoreScreen = aInterface;
 	}

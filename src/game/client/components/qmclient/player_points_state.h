@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -57,9 +58,21 @@ private:
 	uint64_t m_Generation = 1;
 	uint64_t m_RequestId = 0;
 
-	static bool WithinWindow(int64_t Timestamp, int64_t Now, int64_t Frequency, int64_t WindowMs)
+	static bool WithinWindow(int64_t Timestamp, int64_t Now, int64_t Frequency, int64_t Seconds, int64_t *pWake)
 	{
-		return Timestamp > 0 && Frequency > 0 && Now >= Timestamp && Now - Timestamp < WindowMs * Frequency / 1000;
+		if(Timestamp <= 0 || Frequency <= 0 || Now < Timestamp)
+			return false;
+		constexpr auto MaxTick = std::numeric_limits<int64_t>::max();
+		const auto Duration = Frequency > MaxTick / Seconds ? MaxTick : Frequency * Seconds;
+		if(Now - Timestamp >= Duration)
+			return false;
+		if(pWake)
+		{
+			const auto End = Timestamp > MaxTick - Duration ? MaxTick : Timestamp + Duration;
+			if(*pWake > End)
+				*pWake = End;
+		}
+		return true;
 	}
 
 	bool IsCurrent(const SEntry &Entry, SRequestToken Token) const
@@ -98,15 +111,16 @@ public:
 		return It == m_Entries.end() ? SPlayerPlaytimeResult{EPointsStatus::NOT_REQUESTED, -1} : SPlayerPlaytimeResult{It->second.m_PlaytimeStatus, It->second.m_PlaytimeHours};
 	}
 
-	bool ShouldQuery(std::string_view Name, int64_t Now, int64_t Frequency) const
+	// 只收紧下次检查时间。请求中的玩家由完成或取消事件唤醒。
+	bool ShouldQuery(std::string_view Name, int64_t Now, int64_t Frequency, int64_t *pWake = nullptr) const
 	{
 		const auto It = m_Entries.find(Name);
 		if(It == m_Entries.end())
 			return true;
 		const SEntry &Entry = It->second;
-		if(Entry.m_PendingRequestId != 0 || WithinWindow(Entry.m_LastFailureTick, Now, Frequency, 30 * 1000))
+		if(Entry.m_PendingRequestId != 0 || WithinWindow(Entry.m_LastFailureTick, Now, Frequency, 30, pWake))
 			return false;
-		return Entry.m_Status != EPointsStatus::READY || !WithinWindow(Entry.m_LastSuccessTick, Now, Frequency, 2 * 60 * 60 * 1000);
+		return Entry.m_Status != EPointsStatus::READY || !WithinWindow(Entry.m_LastSuccessTick, Now, Frequency, 2 * 60 * 60, pWake);
 	}
 
 	SRequestToken BeginRequest(const std::string &Name)

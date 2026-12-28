@@ -9,6 +9,7 @@ import csv
 import json
 import math
 import statistics
+from collections import Counter
 from pathlib import Path
 
 if __package__:
@@ -152,6 +153,23 @@ def motion(frames, role, threshold=.2, target_speed=None, min_ms=40):
 	return result
 
 
+def backend_presents(frames, start, end, hz):
+	"""只测相邻成功的后端 Present 调用入口。使用后端自己的时钟边界，不跨失败、漏帧或预热。"""
+	samples = []
+	prev = None
+	for row in frames:
+		tick = row["present_begin_qpc"]
+		if not row["present_ok"] or not 0 < tick <= row["present_end_qpc"] or not start <= tick < end:
+			prev = None
+			continue
+		ms = None
+		if prev and row["frame"] == prev["frame"] + 1:
+			ms = (tick - prev["present_begin_qpc"]) * 1000 / hz
+		samples.append(((tick - start) / hz, ms))
+		prev = row
+	return pm.intervals(samples)
+
+
 def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=None, min_ms=40):
 	if threshold <= 0 or min_ms < 0 or hz <= 0 or refresh <= 0 or start >= end:
 		raise ValueError("采样窗口、刷新率或速度阈值无效")
@@ -166,6 +184,12 @@ def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=
 		if not rows:
 			continue
 		phase["frames"] = len(rows)
+		phase["states"] = dict(Counter(int(row["state"]) for row in rows))
+		phase["backend_presents"] = backend_presents(frames, lower, upper, hz)
+		phase["present_failures"] = sum(not row["present_ok"] for row in rows)
+		phase["render_span_s"] = (rows[-1]["render_qpc"] - rows[0]["render_qpc"]) / hz
+		if "game_tick" in rows[0]:
+			phase["game_ticks"] = [int(rows[0]["game_tick"]), int(rows[-1]["game_tick"])]
 		phase["unfocused"] = sum(not r["focused"] for r in rows)
 		phase["render"] = pm.intervals(
 			((row["render_qpc"] - start) / hz, (row["render_ns"] - prev["render_ns"]) / 1e6

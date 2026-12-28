@@ -25,7 +25,7 @@ public:
 		return QmTickShift::TryShiftFields(TickDelta, Mode, {&m_EvalTick});
 	}
 	CLaser(CGameWorld *pGameWorld, int Id, const CLaserData *pLaser);
-	bool Match(CLaser *pLaser);
+	bool Match(const CLaserData &Data) const;
 	CLaserData GetData() const;
 
 protected:

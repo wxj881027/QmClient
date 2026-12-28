@@ -52,17 +52,21 @@ class CQmPreInputHistory
 	CNetMsg_Sv_PreInput m_aaInputs[HISTORY_SIZE][MAX_CLIENTS];
 
 public:
-	bool Store(const CNetMsg_Sv_PreInput &Input)
+	bool Store(const CNetMsg_Sv_PreInput &Input, int *pReplacedTick = nullptr)
 	{
 		const int Id = Input.m_Owner;
 		if(Id < 0 || Id >= MAX_CLIENTS || Input.m_IntendedTick < 0)
 			return false;
 		const int Index = Input.m_IntendedTick % HISTORY_SIZE;
 		SSlot &Slot = m_aSlots[Index];
+		// 同一槽位的其他玩家仍保留各自的 tick。只报告这个玩家被替换的记录。
+		const uint64_t Mask = uint64_t{1} << (Id % WORD_BITS);
+		if(pReplacedTick)
+			*pReplacedTick = (Slot.m_aOwners[Id / WORD_BITS] & Mask) ? m_aaInputs[Index][Id].m_IntendedTick : -1;
 		m_aaInputs[Index][Id] = Input;
 		if(Input.m_IntendedTick > Slot.m_NewestTick)
 			Slot.m_NewestTick = Input.m_IntendedTick;
-		Slot.m_aOwners[Id / WORD_BITS] |= uint64_t{1} << (Id % WORD_BITS);
+		Slot.m_aOwners[Id / WORD_BITS] |= Mask;
 		return true;
 	}
 

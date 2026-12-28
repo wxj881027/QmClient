@@ -15,6 +15,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -49,6 +50,7 @@ namespace
 		std::vector<CQuadItem> m_vFlatQuads;
 		std::vector<SRoundedRectSdfParams> m_vTeleRects;
 		std::vector<CFreeformItem> m_vTeleBorders;
+		std::vector<TQuadVertices> m_vOutlineVertices;
 		std::vector<ColorRGBA> m_vFreeformColors;
 		std::multimap<float, ColorRGBA> m_GradientColorsByX;
 		bool m_CaptureGradient = false;
@@ -144,6 +146,20 @@ namespace
 				}
 			}
 		}
+		void QuadsDrawVertices(std::span<const TQuadVertices> Quads) override
+		{
+			const auto ToColor = [](const GL_SColor &C) { return ColorRGBA(C.r / 255.f, C.g / 255.f, C.b / 255.f, C.a / 255.f); };
+			m_vOutlineVertices.insert(m_vOutlineVertices.end(), Quads.begin(), Quads.end());
+			for(const auto &Quad : Quads)
+			{
+				m_vSurfaceCommands.push_back(m_InTriangles ? 'F' : 'B');
+				m_vTeleBorders.emplace_back(Quad[0].m_Pos, Quad[1].m_Pos, Quad[3].m_Pos, Quad[2].m_Pos);
+				m_vFreeformColors.push_back(ToColor(Quad[0].m_Color));
+				if(m_CaptureGradient)
+					for(const auto &Vertex : Quad)
+						m_GradientColorsByX.emplace(Vertex.m_Pos.x, ToColor(Vertex.m_Color));
+			}
+		}
 		void QuadsTex3DBegin() override { ++m_AtlasPasses; }
 		void QuadsTex3DEnd() override {}
 		void QuadsTex3DDrawTL(const CQuadItem *, int Count) override
@@ -206,6 +222,7 @@ namespace
 		CMapItemLayerTilemap m_PeerItem{};
 		std::unique_ptr<CRenderLayerEntityGame> m_pLayer;
 		std::unique_ptr<CRenderLayerEntityTele> m_pTeleLayer;
+		int m_OldTeleInEffect = g_Config.m_QmEntityEffectTeleIn;
 		int m_OldTeleAlpha = g_Config.m_QmEntityOverlayTeleAlpha;
 		int m_OldCheckpointAlpha = g_Config.m_QmEntityOverlayTeleCheckpointAlpha;
 		int m_OldFreezeAlpha = 100;
@@ -308,6 +325,7 @@ namespace
 				m_pLayer->Unload();
 			if(m_pTeleLayer)
 				m_pTeleLayer->Unload();
+			g_Config.m_QmEntityEffectTeleIn = m_OldTeleInEffect;
 			g_Config.m_QmEntityOverlayTeleAlpha = m_OldTeleAlpha;
 			g_Config.m_QmEntityOverlayTeleCheckpointAlpha = m_OldCheckpointAlpha;
 			g_Config.m_QmEntityOverlayFreezeAlpha = m_OldFreezeAlpha;
@@ -617,6 +635,54 @@ TEST_F(MapEntityOverlayAlphaIntegration, AdjacentMatchingTeleEntrancesShareEdges
 	EXPECT_TRUE(m_Graphics.m_vTeleRects.empty());
 	EXPECT_EQ(m_Graphics.m_GeometryCircles, 2);
 	EXPECT_EQ(m_Graphics.m_GeometryBatches, 2);
+}
+
+TEST_F(MapEntityOverlayAlphaIntegration, TeleGlowKeepsGradientDirectionUvAndBodyOrderAcrossStreamBoundaries)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareTele(true, true));
+	g_Config.m_QmEntityRenderStyle = 1;
+	g_Config.m_QmEntityOverlayTeleAlpha = 100;
+	g_Config.m_QmEntitySurfaceOutline = 1;
+	g_Config.m_QmEntityCustomOutlineColors = 0;
+	g_Config.m_QmEntityEffectTeleIn = QM_ENTITY_EFFECT_GLOW;
+	CRenderLayerParams Params{};
+	Params.m_EntityOverlayVal = 100;
+	const auto Body = IGraphics::NormalizeColor(ColorRGBA(0x66D5F4, false).WithAlpha(0.95f));
+	const auto Glow = IGraphics::NormalizeColor(ColorRGBA(0x66D5F4, false).WithAlpha(0.95f * 0.42f));
+	const auto Faded = IGraphics::NormalizeColor(ColorRGBA(0x66D5F4, false).WithAlpha(0.0f));
+	for(int Rounded : {0, 1})
+	{
+		g_Config.m_QmEntityRoundedCorners = Rounded;
+		m_Graphics.m_vOutlineVertices.clear();
+		m_pTeleLayer->Render(Params);
+		const auto &vQuads = m_Graphics.m_vOutlineVertices;
+		ASSERT_EQ(vQuads.size() % 3, 0u);
+		if(Rounded)
+			ASSERT_GT(vQuads.size(), 32u);
+		else
+			ASSERT_EQ(vQuads.size(), 30u);
+		for(size_t i = 0; i < vQuads.size(); i += 3)
+		{
+			for(size_t Band = i; Band < i + 2; ++Band)
+			{
+				const auto &Quad = vQuads[Band];
+				EXPECT_EQ(Quad[0].m_Color, Glow);
+				EXPECT_EQ(Quad[1].m_Color, Glow);
+				EXPECT_EQ(Quad[2].m_Color, Faded);
+				EXPECT_EQ(Quad[3].m_Color, Faded);
+				EXPECT_EQ(Quad[0].m_Tex, vec2(0, 0));
+				EXPECT_EQ(Quad[1].m_Tex, vec2(1, 0));
+				EXPECT_EQ(Quad[2].m_Tex, vec2(0, 1));
+				EXPECT_EQ(Quad[3].m_Tex, vec2(1, 1));
+			}
+			for(const auto &Vertex : vQuads[i + 2])
+				EXPECT_EQ(Vertex.m_Color, Body);
+		}
+		EXPECT_EQ(vQuads[0][0].m_Pos, vQuads[2][0].m_Pos);
+		EXPECT_EQ(vQuads[0][1].m_Pos, vQuads[2][1].m_Pos);
+		EXPECT_LT(vQuads[0][2].m_Pos.y, vQuads[0][1].m_Pos.y);
+		EXPECT_GT(vQuads[1][2].m_Pos.y, vQuads[1][1].m_Pos.y);
+	}
 }
 
 TEST_F(MapEntityOverlayAlphaIntegration, TeleEntranceAndWallMeetAtSquareCorners)

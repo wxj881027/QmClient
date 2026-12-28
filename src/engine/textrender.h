@@ -724,6 +724,12 @@ public:
 	// 签名定位函数，改成引用只会让两边不一致，省下的也只是一次 shared_ptr 引用计数。
 	virtual void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) = 0;
 	virtual void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, float X, float Y) = 0;
+	virtual void RenderTextOutlines(STextContainerIndex Index, const IGraphics::STextOutlineLayer *pLayers, unsigned Count)
+	{
+		const ColorRGBA Transparent(0.f, 0.f, 0.f, 0.f);
+		for(unsigned i = 0; i < Count; ++i)
+			RenderTextContainer(Index, Transparent, pLayers[i].m_Color, pLayers[i].m_Offset.x, pLayers[i].m_Offset.y);
+	}
 	// 扫光只覆盖字形填充，复用容器布局和当前裁剪区域。
 	virtual void RenderTextContainerSweep(STextContainerIndex TextContainerIndex, const STextSweepParams &Params, float X, float Y) {} // NOLINT(performance-unnecessary-value-param)
 	// 同步取色并绘制已有布局的字形填充；采样坐标相对容器起点，不保存回调上下文。

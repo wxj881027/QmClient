@@ -1,7 +1,5 @@
 #include "practice_light.h"
 
-#include "character.h"
-
 #include <game/client/components/qmclient/practice_light_phase.h>
 #include <game/collision.h>
 #include <game/mapitems.h>
@@ -30,25 +28,6 @@ CPracticeLight::CPracticeLight(CGameWorld *pGameWorld, vec2 Pos, float Rotation,
 	m_PhaseOriginCaptured = true;
 	GameWorld()->InsertEntity(this);
 	RefreshGeometry();
-}
-
-bool CPracticeLight::HitCharacter()
-{
-	std::vector<CCharacter *> vpHitCharacters = GameWorld()->IntersectedCharacters(m_Pos, m_To, 0.0f, nullptr);
-	if(vpHitCharacters.empty())
-		return false;
-	for(CCharacter *pChar : vpHitCharacters)
-	{
-		if(m_Layer == LAYER_SWITCH && m_Number > 0)
-		{
-			const auto &vSwitchers = GameWorld()->Switchers();
-			const int Team = pChar->Team();
-			if(m_Number >= (int)vSwitchers.size() || Team < 0 || Team >= NUM_DDRACE_TEAMS || !vSwitchers[m_Number].m_aStatus[Team])
-				continue;
-		}
-		pChar->Freeze();
-	}
-	return true;
 }
 
 void CPracticeLight::Move()
@@ -161,5 +140,5 @@ void CPracticeLight::Tick()
 		m_Pos += m_Core;
 		Step();
 	}
-	HitCharacter();
+	GameWorld()->FreezeCharactersAlongLine(m_Pos, m_To, m_Layer == LAYER_SWITCH ? m_Number : 0);
 }

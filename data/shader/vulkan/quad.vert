@@ -43,7 +43,7 @@ layout(push_constant) uniform SPosBO {
 
 layout (location = 0) noperspective out vec4 QuadColor;
 #ifndef TW_QUAD_GROUPED
-layout (location = 1) flat out int QuadIndex;
+layout (location = 1) flat out vec4 QuadModulation;
 #endif
 
 #ifdef TW_QUAD_TEXTURED
@@ -76,7 +76,8 @@ void main()
 	gl_Position = vec4(gPosBO.gPos * vec4(FinalPos, 0.0, 1.0), 0.0, 1.0);
 	QuadColor = inColor;
 #ifndef TW_QUAD_GROUPED
-	QuadIndex = TmpQuadIndex;
+	// 四个顶点共享同一项，片元直接使用原始调制色并保留原来的乘法顺序。
+	QuadModulation = gQuadBO.gUniEls[TmpQuadIndex].gVertColor;
 #endif
 #ifdef TW_QUAD_TEXTURED
 	TexCoord = inVertexTexCoord;

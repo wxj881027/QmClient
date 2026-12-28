@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -341,31 +342,209 @@ TEST(VulkanRenderingRecovery, UnchangedImageCountPreservesFrameResources)
 	EXPECT_EQ(Calls, 0);
 }
 
-TEST(VulkanRenderTargetLifetime, ATargetDestroyedWhilePausedWaitsForEarlierGpuWork)
+namespace
 {
-	bool Idle = false;
-	bool Destroyed = false;
-	EXPECT_TRUE(DestroyQmVulkanRenderTargetAfterUse(true, Handle<VkImage>(1), [&] { Idle = true; return true; }, [] { ADD_FAILURE() << "paused rendering cannot submit a frame"; return false; }, [&] {
-			EXPECT_TRUE(Idle);
-			Destroyed = true; }));
-	EXPECT_TRUE(Destroyed);
+	struct STestRenderTarget
+	{
+		VkImage m_Image = VK_NULL_HANDLE;
+		VkFramebuffer m_Framebuffer = VK_NULL_HANDLE;
+	};
+
+	class VulkanRenderTargetLifetime : public testing::Test
+	{
+	protected:
+		CQmVulkanRenderTargetRetirement<STestRenderTarget, 2> m_Retirement;
+		int m_Waits = 0;
+		int m_Submits = 0;
+		bool m_Success = true;
+		std::vector<STestRenderTarget> m_vReleased;
+
+		bool Release(STestRenderTarget &Target, size_t Frame, bool Paused = false, bool Prepared = true)
+		{
+			return m_Retirement.Release(Target, Frame, Paused, Prepared, [this] { ++m_Waits; return m_Success; }, [this] { ++m_Submits; return m_Success; }, [this](STestRenderTarget &Old) {
+				m_vReleased.push_back(std::exchange(Old, {}));
+			});
+		}
+
+		void Complete(size_t Frame)
+		{
+			m_Retirement.Reclaim(Frame, [this](STestRenderTarget &Old) {
+				m_vReleased.push_back(std::exchange(Old, {}));
+			});
+		}
+
+		void CompleteAll()
+		{
+			m_Retirement.ReclaimAfterGraphicsIdle([this](STestRenderTarget &Old) {
+				m_vReleased.push_back(std::exchange(Old, {}));
+			});
+		}
+	};
 }
 
-TEST(VulkanRenderTargetLifetime, FailedIdleWaitKeepsThePausedTargetOwned)
+TEST_F(VulkanRenderTargetLifetime, ATargetDestroyedWhilePausedWaitsForEarlierGpuWork)
 {
-	bool Waited = false;
-	EXPECT_FALSE(DestroyQmVulkanRenderTargetAfterUse(true, Handle<VkImage>(1), [&] { Waited = true; return false; }, [] { ADD_FAILURE() << "paused rendering cannot submit a frame"; return false; }, [] { ADD_FAILURE() << "the GPU may still reference the target"; }));
-	EXPECT_TRUE(Waited);
+	STestRenderTarget Target{Handle<VkImage>(1)};
+	EXPECT_TRUE(Release(Target, 0, true));
+	EXPECT_EQ(m_Waits, 1);
+	EXPECT_EQ(m_Submits, 0);
+	ASSERT_EQ(m_vReleased.size(), 1u);
+	EXPECT_EQ(m_vReleased.front().m_Image, Handle<VkImage>(1));
 }
 
-TEST(VulkanRenderTargetLifetime, ActiveFrameSubmitsBeforeDestroyingATarget)
+TEST_F(VulkanRenderTargetLifetime, FailedIdleWaitKeepsThePausedTargetOwned)
 {
-	bool Submitted = false;
-	bool Destroyed = false;
-	EXPECT_TRUE(DestroyQmVulkanRenderTargetAfterUse(false, Handle<VkImage>(1), [] { ADD_FAILURE() << "the current frame must be submitted before waiting"; return false; }, [&] { Submitted = true; return true; }, [&] {
-			EXPECT_TRUE(Submitted);
-			Destroyed = true; }));
-	EXPECT_TRUE(Destroyed);
+	STestRenderTarget Target{Handle<VkImage>(1)};
+	m_Success = false;
+	EXPECT_FALSE(Release(Target, 0, true));
+	EXPECT_EQ(m_Waits, 1);
+	EXPECT_EQ(m_Submits, 0);
+	EXPECT_EQ(Target.m_Image, Handle<VkImage>(1));
+	Complete(0);
+	EXPECT_TRUE(m_vReleased.empty());
+}
+
+TEST_F(VulkanRenderTargetLifetime, ReusedSlotKeepsNewHandlesWhileOnlyCompletedFramesAreReleased)
+{
+	STestRenderTarget Target{Handle<VkImage>(1), Handle<VkFramebuffer>(11)};
+	ASSERT_TRUE(Release(Target, 4));
+	EXPECT_EQ(Target.m_Image, VK_NULL_HANDLE);
+	EXPECT_EQ(Target.m_Framebuffer, VK_NULL_HANDLE);
+	Target = {Handle<VkImage>(2), Handle<VkFramebuffer>(12)};
+	ASSERT_TRUE(Release(Target, 1));
+	Target = {Handle<VkImage>(3), Handle<VkFramebuffer>(13)};
+	EXPECT_EQ(m_Waits, 0);
+	EXPECT_EQ(m_Submits, 0);
+	Complete(0);
+	EXPECT_TRUE(m_vReleased.empty());
+	Complete(1);
+	Complete(1);
+	ASSERT_EQ(m_vReleased.size(), 1u);
+	EXPECT_EQ(m_vReleased[0].m_Image, Handle<VkImage>(2));
+	EXPECT_EQ(m_vReleased[0].m_Framebuffer, Handle<VkFramebuffer>(12));
+	Complete(4);
+	ASSERT_EQ(m_vReleased.size(), 2u);
+	EXPECT_EQ(m_vReleased[1].m_Image, Handle<VkImage>(1));
+	EXPECT_EQ(m_vReleased[1].m_Framebuffer, Handle<VkFramebuffer>(11));
+	EXPECT_EQ(Target.m_Image, Handle<VkImage>(3));
+	EXPECT_EQ(Target.m_Framebuffer, Handle<VkFramebuffer>(13));
+}
+
+TEST_F(VulkanRenderTargetLifetime, FullQueueSubmitsBeforeReleasingAndReusesReclaimedCapacity)
+{
+	STestRenderTarget First{Handle<VkImage>(1)};
+	STestRenderTarget Second{Handle<VkImage>(2)};
+	STestRenderTarget Third{Handle<VkImage>(3)};
+	ASSERT_TRUE(Release(First, 0));
+	ASSERT_TRUE(Release(Second, 1));
+	m_Success = false;
+	EXPECT_FALSE(Release(Third, 1));
+	EXPECT_EQ(m_Submits, 1);
+	EXPECT_EQ(Third.m_Image, Handle<VkImage>(3));
+	EXPECT_TRUE(m_vReleased.empty());
+	m_Success = true;
+	EXPECT_TRUE(Release(Third, 1));
+	EXPECT_EQ(m_Submits, 2);
+	ASSERT_EQ(m_vReleased.size(), 3u);
+	EXPECT_EQ(m_vReleased[0].m_Image, Handle<VkImage>(1));
+	EXPECT_EQ(m_vReleased[1].m_Image, Handle<VkImage>(2));
+	EXPECT_EQ(m_vReleased[2].m_Image, Handle<VkImage>(3));
+	STestRenderTarget Fourth{Handle<VkImage>(4)};
+	STestRenderTarget Fifth{Handle<VkImage>(5)};
+	EXPECT_TRUE(Release(Fourth, 1));
+	EXPECT_TRUE(Release(Fifth, 1));
+	EXPECT_EQ(m_Submits, 2);
+	Complete(0);
+	EXPECT_EQ(m_vReleased.size(), 3u);
+	Complete(1);
+	ASSERT_EQ(m_vReleased.size(), 5u);
+	EXPECT_EQ(m_vReleased[3].m_Image, Handle<VkImage>(4));
+	EXPECT_EQ(m_vReleased[4].m_Image, Handle<VkImage>(5));
+}
+
+TEST_F(VulkanRenderTargetLifetime, OnlySuccessfulPausedWaitDrainsEarlierFrames)
+{
+	STestRenderTarget Prior{Handle<VkImage>(1)};
+	STestRenderTarget Current{Handle<VkImage>(2)};
+	ASSERT_TRUE(Release(Prior, 2));
+	m_Success = false;
+	EXPECT_FALSE(Release(Current, 0, true));
+	EXPECT_EQ(Current.m_Image, Handle<VkImage>(2));
+	EXPECT_TRUE(m_vReleased.empty());
+	m_Success = true;
+	ASSERT_TRUE(Release(Current, 0, true));
+	EXPECT_EQ(m_Waits, 2);
+	EXPECT_EQ(m_Submits, 0);
+	Complete(2);
+	ASSERT_EQ(m_vReleased.size(), 2u);
+	EXPECT_EQ(m_vReleased[0].m_Image, Handle<VkImage>(1));
+	EXPECT_EQ(m_vReleased[1].m_Image, Handle<VkImage>(2));
+}
+
+TEST_F(VulkanRenderTargetLifetime, DeviceIdleBeforeSwapchainReplacementReleasesAllOldSlotsOnlyOnce)
+{
+	STestRenderTarget First{Handle<VkImage>(1)};
+	STestRenderTarget Second{Handle<VkImage>(2)};
+	ASSERT_TRUE(Release(First, 1));
+	ASSERT_TRUE(Release(Second, 3));
+	First = {Handle<VkImage>(3)};
+	CompleteAll();
+	CompleteAll();
+	Complete(3);
+	ASSERT_EQ(m_vReleased.size(), 2u);
+	EXPECT_EQ(First.m_Image, Handle<VkImage>(3));
+	ASSERT_TRUE(Release(First, 0));
+	EXPECT_EQ(m_Submits, 0);
+	Complete(0);
+	ASSERT_EQ(m_vReleased.size(), 3u);
+	EXPECT_EQ(m_vReleased[2].m_Image, Handle<VkImage>(3));
+}
+
+TEST_F(VulkanRenderTargetLifetime, InterruptedReclaimKeepsOnlyUnreleasedHandlesForShutdown)
+{
+	STestRenderTarget First{Handle<VkImage>(1), Handle<VkFramebuffer>(11)};
+	STestRenderTarget Second{Handle<VkImage>(2), Handle<VkFramebuffer>(12)};
+	ASSERT_TRUE(Release(First, 0));
+	ASSERT_TRUE(Release(Second, 1));
+	EXPECT_THROW(m_Retirement.ReclaimAfterGraphicsIdle([this](STestRenderTarget &Old) {
+		if(Old.m_Image == Handle<VkImage>(2))
+		{
+			Old.m_Framebuffer = VK_NULL_HANDLE;
+			throw std::bad_alloc();
+		}
+		m_vReleased.push_back(std::exchange(Old, {}));
+	}), std::bad_alloc);
+	ASSERT_EQ(m_vReleased.size(), 1u);
+	CompleteAll();
+	Complete(1);
+	ASSERT_EQ(m_vReleased.size(), 2u);
+	EXPECT_EQ(m_vReleased[0].m_Framebuffer, Handle<VkFramebuffer>(11));
+	EXPECT_EQ(m_vReleased[1].m_Image, Handle<VkImage>(2));
+	EXPECT_EQ(m_vReleased[1].m_Framebuffer, VK_NULL_HANDLE);
+}
+
+TEST_F(VulkanRenderTargetLifetime, UnpreparedFrameCannotOwnDeferredResources)
+{
+	STestRenderTarget Target{Handle<VkImage>(1)};
+	EXPECT_TRUE(Release(Target, 1, false, false));
+	EXPECT_EQ(m_Submits, 0);
+	EXPECT_EQ(m_Waits, 1);
+	ASSERT_EQ(m_vReleased.size(), 1u);
+	EXPECT_EQ(m_vReleased.front().m_Image, Handle<VkImage>(1));
+}
+
+TEST_F(VulkanRenderTargetLifetime, MemoryRecoveryDefersTargetsOwnedByTheRecordingImage)
+{
+	STestRenderTarget Recording{Handle<VkImage>(1)};
+	STestRenderTarget Completed{Handle<VkImage>(2)};
+	ASSERT_TRUE(Release(Recording, 0));
+	ASSERT_TRUE(Release(Completed, 2));
+	ReclaimQmVulkanCompletedFrames(3, 0, [this](size_t Index) { Complete(Index); });
+	ASSERT_EQ(m_vReleased.size(), 1u);
+	EXPECT_EQ(m_vReleased.front().m_Image, Handle<VkImage>(2));
+	Complete(0);
+	ASSERT_EQ(m_vReleased.size(), 2u);
+	EXPECT_EQ(m_vReleased.back().m_Image, Handle<VkImage>(1));
 }
 
 TEST(VulkanRenderingReadback, OffscreenReadbackInvalidatesTheWholeAllocationFromZero)

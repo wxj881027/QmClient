@@ -11,10 +11,11 @@
 #include <game/map/map_load_task.h>
 
 #include <array>
+#include <bitset>
 #include <optional>
 #include <vector>
 
-class CQmSpeedupReverseHint : public CComponent
+class CQmSpeedupReverseHint : public COnDemandUpdateComponent
 {
 	using SCluster = qm_speedup_reverse_hint::SCluster;
 	using EState = qm_speedup_reverse_hint::EState;
@@ -39,6 +40,8 @@ class CQmSpeedupReverseHint : public CComponent
 	std::vector<SCluster> m_vClusters;
 	std::vector<SLabel> m_vLabels;
 	std::vector<int> m_vTuneZones;
+	std::bitset<TuneZone::NUM> m_DirtyZones;
+	std::vector<size_t> m_vDirtyRuns;
 	std::array<std::vector<size_t>, TuneZone::NUM> m_avRunsByZone;
 	std::array<CTuningParams, TuneZone::NUM> m_aCachedTuning;
 
@@ -57,6 +60,7 @@ public:
 	int Sizeof() const override { return sizeof(*this); }
 	void OnMapLoad() override;
 	void OnStateChange(int NewState, int OldState) override;
+	void OnTuningChanged(int Zone);
 	void OnUpdate() override;
 	void OnRender() override;
 	void ClearMap();

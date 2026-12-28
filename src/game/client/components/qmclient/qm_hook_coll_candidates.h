@@ -11,12 +11,21 @@ class CQmHookCollCandidates
 {
 	std::array<std::vector<int>, MAX_CLIENTS> m_aCandidates;
 	std::array<bool, MAX_CLIENTS> m_aReady = {};
+	bool m_TargetsReady = false;
 
 public:
-	void Reset() { m_aReady.fill(false); }
-	template<typename F>
-	const std::vector<int> &Get(int OwnId, F &&Eligible)
+	void Reset() { m_TargetsReady = false; }
+
+	template<typename P, typename F>
+	const std::vector<int> &Get(int OwnId, P &&PrepareTargets, F &&Eligible)
 	{
+		if(!m_TargetsReady)
+		{
+			PrepareTargets();
+			m_aReady.fill(false);
+			m_TargetsReady = true;
+		}
+
 		auto &vCandidates = m_aCandidates[OwnId];
 		if(!m_aReady[OwnId])
 		{

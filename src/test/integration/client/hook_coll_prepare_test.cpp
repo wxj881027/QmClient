@@ -30,7 +30,7 @@ namespace
 
 		const std::vector<int> &Allowed(int Own = 0)
 		{
-			return m_Candidates.Get(Own, [&](int Id) { return m_aEligible[Id]; });
+			return m_Candidates.Get(Own, [&] { m_Index.Reset(); }, [&](int Id) { return m_aEligible[Id]; });
 		}
 
 		bool Prepare(int Own = 0)
@@ -173,7 +173,6 @@ TEST(HookCollPrepareIntegration, NextFrameResetAfterFailureUsesNewPositionsAndEl
 	Scenario.m_aEligible[1] = false;
 	Scenario.m_aPositions[2] = vec2(110, 0);
 	Scenario.m_Candidates.Reset();
-	Scenario.m_Index.Reset();
 	ASSERT_TRUE(Scenario.Prepare());
 	ASSERT_EQ(Scenario.m_Geometry.m_vLineQuadSegments.size(), 1u);
 	EXPECT_FLOAT_EQ(Scenario.m_Geometry.m_vLineQuadSegments.front().m_X0, 110);

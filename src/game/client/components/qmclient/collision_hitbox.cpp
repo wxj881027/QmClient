@@ -521,13 +521,8 @@ void CCollisionHitbox::RenderPickupHitboxes()
 	Graphics()->TextureClear();
 	Graphics()->QuadsBegin();
 
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Pickups())
 	{
-		const IClient::CSnapItem Item = Ent.m_Item;
-		if(Item.m_Type != NETOBJTYPE_PICKUP && Item.m_Type != NETOBJTYPE_DDNETPICKUP)
-			continue;
-
-		const CPickupData Data = ExtractPickupInfo(Item.m_Type, Item.m_pData, Ent.m_pDataEx);
 		if(!Data.HasValidPosition())
 			continue;
 		if(Data.m_Type != POWERUP_ARMOR)
@@ -604,13 +599,8 @@ void CCollisionHitbox::RenderProjectileHitboxes(const SQmCollisionHitboxVisibili
 	const int PlayableSwitcherTeam = std::clamp(GameClient()->SwitchStateTeam(), 0, NUM_DDRACE_TEAMS - 1);
 	const bool IsSuper = GameClient()->IsLocalCharSuper();
 
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Projectiles())
 	{
-		const IClient::CSnapItem Item = Ent.m_Item;
-		if(Item.m_Type != NETOBJTYPE_PROJECTILE && Item.m_Type != NETOBJTYPE_DDRACEPROJECTILE && Item.m_Type != NETOBJTYPE_DDNETPROJECTILE)
-			continue;
-
-		const CProjectileData Data = ExtractProjectileInfo(Item.m_Type, Item.m_pData, &GameClient()->m_GameWorld, Ent.m_pDataEx);
 		const bool FreezeActive = IsSuper || Data.m_SwitchNumber <= 0 || Data.m_SwitchNumber >= (int)aSwitchers.size() || aSwitchers[Data.m_SwitchNumber].m_aStatus[PlayableSwitcherTeam];
 		const SQmProjectileHitboxDisplay Display = ResolveQmProjectileHitboxDisplay(Data, Visibility.m_ProjectilesAndLasers, Visibility.m_FreezeProjectilesAndLasers, FreezeActive);
 		if(!Display.m_ShowTrail && Display.m_FreezeRadius <= 0.0f)
@@ -666,13 +656,8 @@ void CCollisionHitbox::RenderLaserHitboxes(const SQmCollisionHitboxVisibility &V
 			       (Data.m_Subtype == LASERGUNTYPE_FREEZE || Data.m_Subtype == LASERGUNTYPE_EXPFREEZE));
 	};
 
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Lasers())
 	{
-		const IClient::CSnapItem Item = Ent.m_Item;
-		if(Item.m_Type != NETOBJTYPE_LASER && Item.m_Type != NETOBJTYPE_DDNETLASER)
-			continue;
-
-		const CLaserData Data = ExtractLaserInfo(Item.m_Type, Item.m_pData, &GameClient()->m_GameWorld, Ent.m_pDataEx);
 		if(!Data.HasValidPositions())
 			continue;
 		if(Data.m_ExtraInfo && Data.m_Owner >= 0 && !ShouldRenderClient(Data.m_Owner))

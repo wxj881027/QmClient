@@ -2575,6 +2575,8 @@ set(EXPECTED_DATA
   shader/primex.vert
   shader/quad.frag
   shader/quad.vert
+  shader/spritelayers.frag
+  shader/spritelayers.vert
   shader/spritemulti.frag
   shader/spritemulti.vert
   shader/text.frag
@@ -2603,10 +2605,15 @@ set(EXPECTED_DATA
   shader/vulkan/primex.vert
   shader/vulkan/quad.frag
   shader/vulkan/quad.vert
+  shader/vulkan/spritelayers.frag
+  shader/vulkan/spritelayers.vert
   shader/vulkan/spritemulti.frag
   shader/vulkan/spritemulti.vert
   shader/vulkan/text.frag
   shader/vulkan/text.vert
+  shader/vulkan/text_outline.frag
+  shader/vulkan/text_outline.vert
+  shader/vulkan/text_stream.vert
   shader/vulkan/tile.frag
   shader/vulkan/tile.vert
   shader/vulkan/tile_border.frag
@@ -3544,6 +3551,7 @@ if(CLIENT)
     ghost.cpp
     ghost.h
     game_ping.h
+    input_ring.h
     link_probe.h
     gpu_upload_limiter.h
     graph.cpp
@@ -3677,6 +3685,7 @@ if(CLIENT)
     QmUi/QmAnimationBackend.h
     QmUi/QmSeasonalSidebar.cpp
     QmUi/QmSeasonalSidebar.h
+    QmUi/QmStableIdIndex.h
     QmUi/QmBadgeGeometry.cpp
     QmUi/QmBadgeGeometry.h
     QmUi/QmChatBubble.cpp
@@ -4243,9 +4252,11 @@ if(CLIENT)
     components/qmclient/map_download_index.h
     components/qmclient/map_preview_panel.cpp
     components/qmclient/map_preview_panel.h
+    components/qmclient/map_preview_upload.h
     components/qmclient/map_image_decode_job.cpp
     components/qmclient/background_image_load_job.cpp
     components/qmclient/map_image_decode_job.h
+    components/qmclient/map_image_stream.h
     components/qmclient/vote_map_library.cpp
     components/qmclient/vote_map_library.h
     components/qmclient/server_vote_list.h
@@ -4351,6 +4362,7 @@ if(CLIENT)
     components/qmclient/pie_menu_settings.cpp
     components/qmclient/pending_hammer_hits.h
     components/qmclient/predicted_event_queue.h
+    components/qmclient/prediction_smoothing_samples.h
     components/qmclient/practice_cursor.h
     components/qmclient/netease/netease_integration.cpp
     components/qmclient/netease/netease_integration.h
@@ -4488,6 +4500,7 @@ if(CLIENT)
     components/qmclient/skin_source_registry.cpp
     components/qmclient/skin_source_registry.h
     components/qmclient/sixup_damage_display.h
+    components/qmclient/snapshot_entities.cpp
     components/qmclient/snapshot_entities.h
     components/qmclient/snapshot_player_order.h
     components/qmclient/spawn_weapon.h
@@ -4684,6 +4697,11 @@ if(CLIENT)
     components/voting.h
     frame_scheduler.cpp
     frame_scheduler.h
+    backdrop_graph.h
+    client_scene.h
+    component_dispatch.h
+    ordered_spatial_index.h
+    player_directory.h
     gameclient.cpp
     gameclient.h
     laser_data.cpp
@@ -4713,6 +4731,10 @@ if(CLIENT)
     prediction/entity.h
     prediction/gameworld.cpp
     prediction/gameworld.h
+    prediction/position_track.h
+    prediction/prediction_prefix.h
+    prediction/render_frame.h
+    prediction/switch_timeline.h
     prediction/tick_shift.h
     projectile_data.cpp
     projectile_data.h
@@ -6357,6 +6379,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_vulkan_enhanced_test.cpp
     src/test/unit/qmclient/client/qm_hud_notifications_catalog_test.cpp
     src/test/unit/qmclient/client/qm_hud_notifications_formatting_test.cpp
+    src/test/unit/client/component_dispatch_test.cpp
     src/test/unit/qmclient/client/qm_hud_notifications_state_test.cpp
     src/test/unit/qmclient/client/qm_hud_notification_queue_test.cpp
     src/test/unit/qmclient/client/qm_colored_parts_test.cpp
@@ -6533,6 +6556,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/engine/console_script_storage_test.cpp
     src/test/contract/qmclient/client/qm_prediction_contract_test.cpp
     src/test/unit/qmclient/client/qm_predicted_event_queue_test.cpp
+    src/test/unit/qmclient/client/qm_prediction_smoothing_samples_test.cpp
     src/test/unit/client/prediction_copy_links_test.cpp
     src/test/unit/qmclient/client/qm_predicted_event_positions_test.cpp
     src/test/unit/qmclient/client/qm_predicted_event_matching_test.cpp
@@ -8191,6 +8215,9 @@ if(TARGET benchmark::benchmark AND SERVER AND FREETYPE_FOUND)
     src/test/benchmark/qm_chat_layout_benchmark.cpp
     src/test/benchmark/qm_browser_map_preview_benchmark.cpp
     src/test/benchmark/qm_physics_benchmark.cpp
+    src/test/benchmark/qm_image_resize_benchmark.cpp
+    src/test/benchmark/qm_snapshot_entities_benchmark.cpp
+    src/game/client/components/qmclient/map_image_decode_job.cpp
     src/test/benchmark/qm_scoreboard_layout_benchmark.cpp
     src/test/benchmark/qm_translate_benchmark.cpp
     src/game/client/components/qmclient/translate/translate_jobs.cpp

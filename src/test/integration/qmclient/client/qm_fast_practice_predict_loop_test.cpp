@@ -42,7 +42,7 @@ TEST(QmFastPracticePredictLoopRecovery, CatchUpPublishesOnlyAtTheFinalTick)
 	ASSERT_EQ(Plan.StepCount(), 4);
 
 	const SPracticePublishActions First = QmResolvePracticePublishActions(Plan, 4801);
-	EXPECT_FALSE(First.m_CopyPrevWorld);
+	EXPECT_FALSE(First.m_CapturePreviousFrame);
 	EXPECT_FALSE(First.m_PublishPrevRole);
 	EXPECT_FALSE(First.m_PublishPrevOthers);
 	EXPECT_FALSE(First.m_PublishPredRole);
@@ -54,7 +54,7 @@ TEST(QmFastPracticePredictLoopRecovery, CatchUpPublishesOnlyAtTheFinalTick)
 
 	// 末帧才发布上一世界与本体核心，其他玩家也在同一 tick 收口。
 	const SPracticePublishActions Last = QmResolvePracticePublishActions(Plan, 4804);
-	EXPECT_TRUE(Last.m_CopyPrevWorld);
+	EXPECT_TRUE(Last.m_CapturePreviousFrame);
 	EXPECT_TRUE(Last.m_PublishPrevRole);
 	EXPECT_TRUE(Last.m_PublishPrevOthers);
 	EXPECT_TRUE(Last.m_PublishPredRole);

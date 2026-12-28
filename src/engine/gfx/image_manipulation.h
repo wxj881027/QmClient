@@ -6,6 +6,7 @@
 #include <generated/data_types.h>
 
 #include <cstdint>
+#include <functional>
 
 // Destination must have appropriate size for RGBA data
 bool ConvertToRgba(uint8_t *pDest, const CImageInfo &SourceImage);
@@ -30,6 +31,11 @@ void DilateImageSub(uint8_t *pImageBuff, int w, int h, int x, int y, int SubWidt
 uint8_t *ResizeImage(const uint8_t *pImageData, int Width, int Height, int NewWidth, int NewHeight, int BPP);
 // Replaces existing image data with resized buffer
 void ResizeImage(CImageInfo &Image, int NewWidth, int NewHeight);
+
+// 解码器按行优先顺序依次提交完整像素，数量以像素计。处理失败时返回空指针。
+// 与 ResizeImage 共用双三次采样，输出同样由调用方用 free 释放。
+using FImagePixelSink = std::function<bool(const uint8_t *, size_t)>;
+uint8_t *ResizeImageStream(int Width, int Height, int NewWidth, int NewHeight, int BPP, const std::function<bool(const FImagePixelSink &)> &ReadPixels);
 
 int HighestBit(int OfVar);
 

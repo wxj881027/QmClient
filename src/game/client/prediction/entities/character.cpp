@@ -139,17 +139,14 @@ void CCharacter::HandleNinja()
 
 		// check if we Hit anything along the way
 		{
-			CEntity *apEnts[MAX_CLIENTS];
-			float Radius = m_ProximityRadius * 2.0f;
-			int Num = GameWorld()->FindEntities(OldPos, Radius, apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
-
-			// check that we're not in solo part
 			if(TeamsCore()->GetSolo(GetCid()))
 				return;
-
-			for(int i = 0; i < Num; ++i)
+			// MoveBox 推进核心位置，实体位置仍是本次移动前的 OldPos。
+			const float Radius = m_ProximityRadius * 2.0f;
+			CGameWorld::SCharacterHit aHits[MAX_CLIENTS];
+			for(const auto &Hit : GameWorld()->FindCharacters(OldPos, Radius, aHits))
 			{
-				auto *pChr = static_cast<CCharacter *>(apEnts[i]);
+				auto *pChr = Hit.m_pCharacter;
 				if(pChr == this)
 					continue;
 
@@ -168,7 +165,7 @@ void CCharacter::HandleNinja()
 					continue;
 
 				// check so we are sufficiently close
-				if(distance(pChr->m_Pos, m_Pos) > Radius)
+				if(Hit.m_Distance > Radius)
 					continue;
 
 				// Hit a player, give them damage and stuffs...
@@ -313,29 +310,22 @@ void CCharacter::FireWeapon()
 		const int HammerFire = FirePressed ? (((Fire - 1) & INPUT_STATE_MASK) | 1) : -1;
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_HAMMER_FIRE, GetCid(), HammerFire);
 
-		CEntity *apEnts[MAX_CLIENTS];
+		CGameWorld::SCharacterHit aHits[MAX_CLIENTS];
 		int Hits = 0;
-		int Num = GameWorld()->FindEntities(ProjStartPos, m_ProximityRadius * 0.5f, apEnts,
-			MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
-
-		for(int i = 0; i < Num; ++i)
+		for(const auto &Hit : GameWorld()->FindCharacters(ProjStartPos, m_ProximityRadius * 0.5f, aHits))
 		{
-			auto *pTarget = static_cast<CCharacter *>(apEnts[i]);
-
-			if((pTarget == this || !CanCollide(pTarget->GetCid())))
+			auto *pTarget = Hit.m_pCharacter;
+			if(pTarget == this || !CanCollide(pTarget->GetCid()))
 				continue;
 
-			// set their velocity to fast upward (for now)
-			if(length(pTarget->m_Pos - ProjStartPos) > 0.0f)
-				GameWorld()->CreatePredictedHammerHitEvent(pTarget->m_Pos - normalize(pTarget->m_Pos - ProjStartPos) * GetProximityRadius() * 0.5f, GetCid(), pTarget->GetCid(), HammerFire);
-			else
-				GameWorld()->CreatePredictedHammerHitEvent(ProjStartPos, GetCid(), pTarget->GetCid(), HammerFire);
+			const vec2 Contact = Hit.m_Distance > 0.0f ?
+				pTarget->m_Pos - Hit.NormalizeOffset(pTarget->m_Pos - ProjStartPos) * GetProximityRadius() * 0.5f :
+				ProjStartPos;
+			GameWorld()->CreatePredictedHammerHitEvent(Contact, GetCid(), pTarget->GetCid(), HammerFire);
 
-			vec2 Dir;
-			if(length(pTarget->m_Pos - m_Pos) > 0.0f)
-				Dir = normalize(pTarget->m_Pos - m_Pos);
-			else
-				Dir = vec2(0.f, -1.f);
+			const vec2 Delta = pTarget->m_Pos - m_Pos;
+			const float Distance = length(Delta);
+			const vec2 Dir = Distance > 0.0f ? Delta * (1.0f / Distance) : vec2(0.f, -1.f);
 
 			float Strength = GetTuning(GetOverriddenTuneZone())->m_HammerStrength;
 
@@ -1451,7 +1441,7 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 	m_Core.Reset();
 	m_Core.Init(&GameWorld()->m_Core, GameWorld()->Collision(), GameWorld()->Teams());
 	m_Core.m_Id = Id;
-	BindAntiPingInterferenceCallback();
+	m_Core.BindAntiPingInterference<&CCharacter::OnCoreInterference>(*this);
 	m_Core.m_ActiveWeapon = -1; // set by the first Read below
 	mem_zero(&m_Core.m_Ninja, sizeof(m_Core.m_Ninja));
 	m_Core.m_LeftWall = true;
@@ -1759,15 +1749,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 void CCharacter::SetCoreWorld(CGameWorld *pGameWorld)
 {
 	m_Core.SetCoreWorld(&pGameWorld->m_Core, pGameWorld->Collision(), pGameWorld->Teams());
-	BindAntiPingInterferenceCallback();
-}
-
-void CCharacter::BindAntiPingInterferenceCallback()
-{
-	// 预测世界复制角色时，不能继续捕获父世界角色的 this 指针。
-	m_Core.SetAntiPingInterfereCallback([this](int ClientId, bool DisallowReset) {
-		AntiPingInterference(ClientId, DisallowReset, true);
-	});
+	m_Core.BindAntiPingInterference<&CCharacter::OnCoreInterference>(*this);
 }
 
 bool CCharacter::Match(CCharacter *pChar) const

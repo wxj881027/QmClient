@@ -21,7 +21,7 @@ class IStorage;
 
 // 地图库与通关结算卡共用的封面图缓存。
 //
-// 数据流：官方缩略图 URL → 磁盘缓存（qmclient/cache/maps/covers）→ 工作线程解码/缩放/拖尾
+// 数据流：官方缩略图 URL → 工作线程读取磁盘缓存或复用 HTTP 响应、解码/缩放/拖尾
 // → 主线程上传纹理。纹理按「地图 + 用途（列表行 / 详情条 / 结算卡）」缓存：尺寸是固定值，
 // 不随窗口宽度和滚动条动画变化，所以来回滚动不会反复重合成。页面退出后继续完成已请求的封面，
 // 已下载的磁盘缓存和已生成的纹理继续复用。
@@ -132,9 +132,8 @@ private:
 	void MarkFailed(const STask &Task, const char *pReason);
 	void EraseQueued(const SKey &Key);
 	bool StartDownload(const STask &Task);
-	SJob PrepareComposeJob(const STask &Task, const unsigned char *pPngData, size_t PngSize);
+	SJob PrepareComposeJob(const STask &Task, std::shared_ptr<const unsigned char> pPngData = {}, size_t PngSize = 0);
 	bool SubmitComposeJob(SJob &Job);
-	bool StartComposeJob(const STask &Task, const unsigned char *pPngData, size_t PngSize);
 	bool AddTexture(SJob &Job);
 	void EvictTextures();
 	SEntry *FindEntry(const SKey &Key);

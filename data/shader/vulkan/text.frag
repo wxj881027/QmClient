@@ -16,8 +16,15 @@ layout(location = 0) out vec4 FragClr;
 
 void main()
 {
-	vec4 textColor = gFragConst.gVertColor * outVertColor * vec4(1.0, 1.0, 1.0, texture(gTextSampler, texCoord).r);
-	vec4 textOutlineTex = gFragConst.gVertOutlineColor * vec4(1.0, 1.0, 1.0, texture(gTextOutlineSampler, texCoord).r);
+	// 透明填充和透明描边分别跳过各自的图集采样。分支只依赖整次绘制共用的常量。
+	float Fill = 0.0;
+	float Outline = 0.0;
+	if(gFragConst.gVertColor.a != 0.0)
+		Fill = texture(gTextSampler, texCoord).r;
+	if(gFragConst.gVertOutlineColor.a != 0.0)
+		Outline = texture(gTextOutlineSampler, texCoord).r;
+	vec4 textColor = gFragConst.gVertColor * outVertColor * vec4(1.0, 1.0, 1.0, Fill);
+	vec4 textOutlineTex = gFragConst.gVertOutlineColor * vec4(1.0, 1.0, 1.0, Outline);
 
 	// ratio between the two textures
 	float OutlineBlend = (1.0 - textColor.a);

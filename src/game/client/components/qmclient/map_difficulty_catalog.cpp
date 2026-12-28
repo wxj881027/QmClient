@@ -521,9 +521,11 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 	{
 		try
 		{
+			if(State() == STATE_ABORTED)
+				return;
 			std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(m_pRequest->ResultJson(), json_value_free);
 			m_pRequest.reset();
-			if(!pRoot || pRoot->type != json_object)
+			if(State() == STATE_ABORTED || !pRoot || pRoot->type != json_object)
 				return;
 			const json_value *pTypes = json_object_get(pRoot.get(), "types");
 			if(pTypes->type != json_object || pTypes->u.object.length > 64)
@@ -547,6 +549,8 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 				const json_value *pMaps = json_object_get(Type.value, "maps");
 				for(unsigned j = 0; j < pMaps->u.object.length; ++j)
 				{
+					if((j & 255u) == 0 && State() == STATE_ABORTED)
+						return;
 					const auto &Map = pMaps->u.object.values[j];
 					const json_value *pPoints = json_object_get(Map.value, "points");
 					// 同一批里混有残缺记录时，不能用剩下的几张图覆盖之前的完整评分。
@@ -561,6 +565,8 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 						m_vEntries.push_back(std::move(Entry));
 				}
 			}
+			if(State() == STATE_ABORTED)
+				return;
 			std::sort(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &A, const SEntry &B) { return A.m_MapName < B.m_MapName; });
 			// 同名出现在多个分类时整批保留上次结果，避免发布互相矛盾的评级。
 			m_Success = !m_vEntries.empty() && std::adjacent_find(m_vEntries.begin(), m_vEntries.end(), [](const SEntry &A, const SEntry &B) {
@@ -575,7 +581,11 @@ class CQmMapDifficultyCatalog::CRatingsJob final : public IJob
 
 public:
 	explicit CRatingsJob(std::shared_ptr<IHttpRequest> pRequest) :
-		m_pRequest(std::move(pRequest)) {}
+		IJob(EPriority::BACKGROUND),
+		m_pRequest(std::move(pRequest))
+	{
+		Abortable(true);
+	}
 	std::vector<SEntry> m_vEntries;
 	bool m_Success = false;
 };
@@ -755,6 +765,8 @@ void CQmMapDifficultyCatalog::CancelDdnetRequests()
 	if(m_pRatingsRequest)
 		m_pRatingsRequest->Abort();
 	m_pRatingsRequest.reset();
+	if(m_pRatingsJob)
+		m_pRatingsJob->Abort();
 	m_pRatingsJob.reset();
 	m_NextRatingsRequest = m_NextRatingsRefresh = 0;
 	for(const auto &[Key, Request] : m_DdnetRequests)

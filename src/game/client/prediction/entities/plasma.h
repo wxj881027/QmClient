@@ -34,7 +34,7 @@ public:
 
 	CPlasma(CGameWorld *pGameWorld, int Id, const CLaserData *pData);
 
-	bool Match(const CPlasma *pPlasma) const;
+	bool Match(const CLaserData &Data) const;
 	void Read(const CLaserData *pData);
 	[[nodiscard]] bool ShiftEvalTick(int64_t TickDelta, QmTickShift::EMode Mode = QmTickShift::EMode::COMMIT)
 	{

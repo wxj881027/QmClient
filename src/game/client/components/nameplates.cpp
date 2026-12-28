@@ -480,6 +480,37 @@ static int s_NameplateTextRebuildBudget = NAMEPLATE_TEXT_REBUILD_BUDGET_PER_FRAM
 // 一个相机档位的有限采样余量，实际停点作为密度锚点，支持中途反向缩放。
 static const float QM_NAMEPLATE_BAKE_DENSITY_LOG_GRID = std::log(1.0f / CCamera::ZOOM_STEP);
 
+// 名牌按布局顺序遍历。跨行相邻的方向键、卡锤卡钩和强弱钩可以一起提交，
+// 遇到文字、徽章和其他独立绘制的部件时先提交此前的图标。
+class CNamePlateDraw
+{
+	CGameClient &m_Client;
+	std::array<IGraphics::SSpriteRect, 6> m_aIcons;
+	size_t m_Count = 0;
+
+public:
+	explicit CNamePlateDraw(CGameClient &Client) :
+		m_Client(Client) {}
+
+	void Icon(const IGraphics::SSpriteRect &Rect)
+	{
+		m_aIcons[m_Count++] = Rect;
+		if(m_Count == m_aIcons.size())
+			FlushIcons();
+	}
+
+	CGameClient &FlushIcons()
+	{
+		if(m_Count != 0)
+		{
+			m_Client.Graphics()->RenderSpriteRects({m_aIcons.data(), m_Count});
+			m_Client.Graphics()->QuadsSetRotation(0.f);
+			m_Count = 0;
+		}
+		return m_Client;
+	}
+};
+
 class CNamePlatePart : public CQmNameplatePartLayout
 {
 protected:
@@ -490,7 +521,7 @@ public:
 	virtual void Update(CGameClient &This, const CNamePlateData &Data) {}
 	virtual void Reset(CGameClient &This) {}
 	virtual int TextRebuildCost() const { return 0; }
-	virtual void Render(CGameClient &This, vec2 Pos) const {}
+	virtual void Render(CNamePlateDraw &Draw, vec2 Pos) const {}
 	CNamePlatePart() = delete;
 	virtual ~CNamePlatePart() = default;
 };
@@ -598,8 +629,9 @@ public:
 		m_BakedDensityRevision = 0;
 		m_TextBuild.Reset(*This.TextRender(), m_TextContainerIndex);
 	}
-	void Render(CGameClient &This, vec2 Pos) const override
+	void Render(CNamePlateDraw &Draw, vec2 Pos) const override
 	{
+		CGameClient &This = Draw.FlushIcons();
 		if(!m_TextContainerIndex.Valid())
 			return;
 
@@ -613,47 +645,16 @@ class CNamePlatePartIcon : public CNamePlatePart
 {
 protected:
 	IGraphics::CTextureHandle m_Texture;
+	vec4 m_Uv = vec4(0.f, 0.f, 1.f, 1.f);
 	float m_Rotation = 0.0f;
 	ColorRGBA m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 	CNamePlatePartIcon(CGameClient &This) :
 		CNamePlatePart(This) {}
 
 public:
-	void Render(CGameClient &This, vec2 Pos) const override
+	void Render(CNamePlateDraw &Draw, vec2 Pos) const override
 	{
-		IGraphics::CQuadItem QuadItem(Pos.x - Size().x / 2.0f, Pos.y - Size().y / 2.0f, Size().x, Size().y);
-		This.Graphics()->TextureSet(m_Texture);
-		This.Graphics()->QuadsBegin();
-		This.Graphics()->SetColor(m_Color);
-		This.Graphics()->QuadsSetRotation(m_Rotation);
-		This.Graphics()->QuadsDrawTL(&QuadItem, 1);
-		This.Graphics()->QuadsEnd();
-		This.Graphics()->QuadsSetRotation(0.0f);
-	}
-};
-
-class CNamePlatePartSprite : public CNamePlatePart
-{
-protected:
-	IGraphics::CTextureHandle m_Texture;
-	int m_Sprite = -1;
-	int m_SpriteFlags = 0;
-	float m_Rotation = 0.0f;
-	ColorRGBA m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-	CNamePlatePartSprite(CGameClient &This) :
-		CNamePlatePart(This) {}
-
-public:
-	void Render(CGameClient &This, vec2 Pos) const override
-	{
-		This.Graphics()->TextureSet(m_Texture);
-		This.Graphics()->QuadsSetRotation(m_Rotation);
-		This.Graphics()->QuadsBegin();
-		This.Graphics()->SetColor(m_Color);
-		This.Graphics()->SelectSprite(m_Sprite, m_SpriteFlags);
-		This.Graphics()->DrawSprite(Pos.x, Pos.y, Size().x, Size().y);
-		This.Graphics()->QuadsEnd();
-		This.Graphics()->QuadsSetRotation(0.0f);
+		Draw.Icon({m_Texture, Pos - Size() * 0.5f, Size(), m_Color, m_Rotation, m_Uv, true});
 	}
 };
 
@@ -832,8 +833,9 @@ public:
 		m_Alpha = Data.m_Color.a;
 	}
 
-	void Render(CGameClient &This, vec2 Pos) const override
+	void Render(CNamePlateDraw &Draw, vec2 Pos) const override
 	{
+		CGameClient &This = Draw.FlushIcons();
 		This.m_QmClient.DeveloperBadge().Render(This.Graphics(),
 			QmDeveloperNameplateBadge(Pos, m_Size.y), m_Alpha, This.m_QmClient.TitleAnimationTime());
 	}
@@ -913,8 +915,9 @@ public:
 			g_Config.m_QmTitleTextWave != 0, m_Visible ? BadgeSize().x : 0.0f);
 	}
 
-	void Render(CGameClient &This, vec2 Pos) const override
+	void Render(CNamePlateDraw &Draw, vec2 Pos) const override
 	{
+		CGameClient &This = Draw.FlushIcons();
 		if(!m_TextContainerIndex.Valid() || QmTitleOpacity(m_Appearance, m_Alpha) <= 0.0f)
 			return;
 		const vec2 Size = BadgeSize();
@@ -1068,7 +1071,7 @@ public:
 		CNamePlatePartText(This) {}
 };
 
-class CNamePlatePartHookStrongWeak : public CNamePlatePartSprite
+class CNamePlatePartHookStrongWeak : public CNamePlatePartIcon
 {
 protected:
 	void Update(CGameClient &This, const CNamePlateData &Data) override
@@ -1081,16 +1084,19 @@ protected:
 		// 五个方块外框一样大，内部图标也都按各自字号缩放，不会出现「钩子强度更大」。
 		m_Size = vec2(Data.m_FontSizeHookStrongWeak, Data.m_FontSizeHookStrongWeak);
 		m_Padding = vec2(DEFAULT_PADDING * 0.5f, DEFAULT_PADDING * 0.5f);
+		static const auto s_Strong = IGraphics::SpriteUv(g_pData->m_aSprites[SPRITE_HOOK_STRONG]);
+		static const auto s_Neutral = IGraphics::SpriteUv(g_pData->m_aSprites[SPRITE_HOOK_ICON]);
+		static const auto s_Weak = IGraphics::SpriteUv(g_pData->m_aSprites[SPRITE_HOOK_WEAK]);
 		switch(Data.m_HookStrongWeakState)
 		{
 		case EHookStrongWeakState::STRONG:
-			m_Sprite = SPRITE_HOOK_STRONG;
+			m_Uv = s_Strong;
 			break;
 		case EHookStrongWeakState::NEUTRAL:
-			m_Sprite = SPRITE_HOOK_ICON;
+			m_Uv = s_Neutral;
 			break;
 		case EHookStrongWeakState::WEAK:
-			m_Sprite = SPRITE_HOOK_WEAK;
+			m_Uv = s_Weak;
 			break;
 		}
 		m_Color = HookStrongWeakColor(Data.m_HookStrongWeakState, Data.m_Color.a);
@@ -1098,7 +1104,7 @@ protected:
 
 public:
 	CNamePlatePartHookStrongWeak(CGameClient &This) :
-		CNamePlatePartSprite(This)
+		CNamePlatePartIcon(This)
 	{
 		m_Texture = g_pData->m_aImages[IMAGE_STRONGWEAK].m_Id;
 		m_Padding = vec2(0.0f, 0.0f);
@@ -1205,8 +1211,9 @@ public:
 		m_Alpha = Data.m_Color.a;
 		m_Size = vec2(Data.m_FontSize / FLAG_RATIO, Data.m_FontSize);
 	}
-	void Render(CGameClient &This, vec2 Pos) const override
+	void Render(CNamePlateDraw &Draw, vec2 Pos) const override
 	{
+		CGameClient &This = Draw.FlushIcons();
 		if(!m_pCountryFlag)
 			return;
 		This.m_CountryFlags.Render(*m_pCountryFlag, ColorRGBA(1.0f, 1.0f, 1.0f, m_Alpha),
@@ -1246,8 +1253,9 @@ public:
 		int Ping = Data.m_InGame && pInfo ? pInfo->m_Latency : (1 + Data.m_ClientId) * 25;
 		m_Color = color_cast<ColorRGBA>(ColorHSLA((float)(300 - std::clamp(Ping, 0, 300)) / 1000.0f, 1.0f, 0.5f, Data.m_Color.a));
 	}
-	void Render(CGameClient &This, vec2 Pos) const override
+	void Render(CNamePlateDraw &Draw, vec2 Pos) const override
 	{
+		CGameClient &This = Draw.FlushIcons();
 		This.Graphics()->TextureClear();
 		This.Graphics()->QuadsBegin();
 		This.Graphics()->SetColor(m_Color);
@@ -1441,11 +1449,6 @@ protected:
 public:
 	CNamePlatePartIgnoreMark(CGameClient &This) :
 		CNamePlatePartText(This) {}
-
-	void Render(CGameClient &This, vec2 Pos) const override
-	{
-		CNamePlatePartText::Render(This, Pos);
-	}
 };
 
 // ***** Name Plates *****
@@ -1477,7 +1480,7 @@ private:
 		return QmNameplateCoreRowPositions(LayoutSizes(pLayoutReference), aOffsets);
 	}
 
-	void RenderLine(CGameClient &This, vec2 Pos, const CQmNameplateLines::SLine &Line) const
+	void RenderLine(CNamePlateDraw &Draw, vec2 Pos, const CQmNameplateLines::SLine &Line) const
 	{
 		Pos.x -= Line.m_Size.x / 2.0f;
 		Pos.y += Line.m_OffsetY;
@@ -1486,7 +1489,7 @@ private:
 			const CNamePlatePart &Part = *m_vpParts[i];
 			if(Part.Visible())
 			{
-				Part.Render(This, vec2(
+				Part.Render(Draw, vec2(
 							  Pos.x + (Part.Padding().x + Part.Size().x) / 2.0f,
 							  Pos.y - std::max(Line.m_Size.y, Part.Padding().y + Part.Size().y) / 2.0f));
 			}
@@ -1740,11 +1743,13 @@ public:
 			return;
 		dbg_assert(m_Inited, "Tried to render uninited nameplate");
 		const auto aPositions = CoreRowPositions(pLayoutReference);
+		CNamePlateDraw Draw(This);
 		for(const auto &Line : m_Layout.Lines())
 		{
 			if(Line.m_Size.x > 0.0f && Line.m_Size.y > 0.0f)
-				RenderLine(This, PositionBottomMiddle + aPositions[static_cast<size_t>(Line.m_Row)], Line);
+				RenderLine(Draw, PositionBottomMiddle + aPositions[static_cast<size_t>(Line.m_Row)], Line);
 		}
+		Draw.FlushIcons();
 		This.Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 	}
 	bool IsInitialized() const
@@ -1815,6 +1820,7 @@ public:
 	SChatBubbleAnimState m_aChatBubbleAnim[MAX_CLIENTS];
 	qm_chat_bubble::CCloudRenderer m_CloudRenderer;
 	SCoordXAlignState m_aCoordXAlign[MAX_CLIENTS];
+	uint64_t m_LastRosterRevision = ~uint64_t{0};
 	SCoordXAlignFrameState m_CoordXAlignFrame;
 	ENameplateCoreRow m_FreeMoveDragRow = ENameplateCoreRow::NUM_ROWS;
 	vec2 m_FreeMoveDragStartMouse = vec2(0.0f, 0.0f);
@@ -1886,14 +1892,9 @@ void CNamePlates::UpdateCoordXAlignFrameState()
 	const uint64_t MaxAllowedDiff = g_Config.m_QmNameplateCoordXAlignHintStrict ? 0 : 3;
 	const float WindowSeconds = std::clamp(g_Config.m_QmNameplateCoordXAlignHintWindowMs / 1000.0f, 0.1f, 3.0f);
 	const float Now = Client()->LocalTime();
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
+	for(const int ClientId : GameClient()->Scene().Players())
 	{
 		SCoordXAlignState &CoordXAlignState = m_pData->m_aCoordXAlign[ClientId];
-		if(!GameClient()->m_Snap.m_apPlayerInfos[ClientId])
-		{
-			CoordXAlignState = SCoordXAlignState();
-			continue;
-		}
 		if(!GameClient()->m_Snap.m_aCharacters[ClientId].m_Active || GameClient()->m_aClients[ClientId].m_IsVolleyBall)
 		{
 			CoordXAlignState = SCoordXAlignState();
@@ -3120,19 +3121,25 @@ void CNamePlates::OnRender()
 
 	if(RenderNameplates || RenderChatBubbles)
 	{
+		const auto &Scene = GameClient()->Scene();
+		// 空槽只在快照换代后清一次，避免每帧为所有离线 ID 创建气泡动画上下文。
+		if(m_pData->m_LastRosterRevision != Scene.Revision())
+		{
+			m_pData->m_LastRosterRevision = Scene.Revision();
+			for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+			{
+				if(Scene.Players().Contains(Id))
+					continue;
+				ResetChatBubbleAnimState(Id);
+				m_pData->m_aCoordXAlign[Id] = SCoordXAlignState();
+			}
+		}
 		if(RenderNameplates)
 			UpdateCoordXAlignFrameState();
 
-		for(int i = 0; i < MAX_CLIENTS; i++)
+		for(const int i : Scene.Players())
 		{
 			const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apPlayerInfos[i];
-			if(!pInfo)
-			{
-				ResetChatBubbleAnimState(i);
-				m_pData->m_aCoordXAlign[i] = SCoordXAlignState();
-				continue;
-			}
-
 			// Each player can also have a spectator char whose name plate is displayed independently
 			const bool FollowedCharacterWillRender =
 				GameClient()->m_Snap.m_SpecInfo.m_Active &&

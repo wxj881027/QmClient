@@ -326,7 +326,7 @@ public:
 	virtual int MapDownloadTotalsize() const = 0;
 
 	// input
-	virtual int *GetInput(int Tick, int IsDummy = 0) const = 0;
+	virtual const int *GetInput(int Tick, int IsDummy = 0) const = 0;
 	// 只借用当前输入环，调用方不得跨输入写入或连接切换保留指针。
 	virtual void GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
 	{
@@ -347,7 +347,6 @@ public:
 
 	// server info
 	virtual const class CServerInfo &ServerInfo() const = 0;
-	virtual void GetServerInfo(class CServerInfo *pServerInfo) const = 0;
 	virtual bool ServerCapAnyPlayerFlag() const = 0;
 
 	virtual int GetPredictionTime() = 0;

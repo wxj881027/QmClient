@@ -13,6 +13,9 @@
 
 #include <game/teamscore.h>
 
+#include <array>
+#include <bit>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <set>
@@ -177,12 +180,77 @@ public:
 	std::vector<SSwitchers> m_vSwitchers;
 };
 
-typedef std::function<void(int ClientId, bool DisallowReset)> FAntiPingInterfereCallback;
+// 角色登记与挂接关系都使用 [0, MAX_CLIENTS) 内的编号，副本直接复制位图。
+// 迭代保持编号升序，每次递增读取最新位图，允许快练删去当前回链后继续。
+class CClientIdSet
+{
+	static constexpr int WORD_BITS = 64;
+	std::array<uint64_t, (MAX_CLIENTS + WORD_BITS - 1) / WORD_BITS> m_aWords{};
+
+	int Next(int Id) const
+	{
+		if(Id >= MAX_CLIENTS)
+			return MAX_CLIENTS;
+		size_t Word = Id / WORD_BITS;
+		uint64_t Bits = m_aWords[Word] & (~uint64_t{0} << (Id % WORD_BITS));
+		while(!Bits)
+		{
+			if(++Word == m_aWords.size())
+				return MAX_CLIENTS;
+			Bits = m_aWords[Word];
+		}
+		return static_cast<int>(Word) * WORD_BITS + std::countr_zero(Bits);
+	}
+
+public:
+	class CIterator
+	{
+		friend class CClientIdSet;
+		const CClientIdSet *m_pSet;
+		int m_Id;
+		CIterator(const CClientIdSet *pSet, int Id) :
+			m_pSet(pSet), m_Id(Id) {}
+
+	public:
+		int operator*() const { return m_Id; }
+		bool operator==(const CIterator &) const = default;
+		CIterator &operator++()
+		{
+			m_Id = m_pSet->Next(m_Id + 1);
+			return *this;
+		}
+	};
+
+	CIterator begin() const { return CIterator(this, Next(0)); }
+	CIterator end() const { return CIterator(this, MAX_CLIENTS); }
+	bool empty() const { return begin() == end(); }
+	bool contains(int Id) const
+	{
+		return Id >= 0 && Id < MAX_CLIENTS && (m_aWords[Id / WORD_BITS] & (uint64_t{1} << (Id % WORD_BITS)));
+	}
+	size_t count(int Id) const { return contains(Id) ? 1u : 0u; }
+	void clear() { m_aWords.fill(0); }
+	void insert(int Id)
+	{
+		if(Id >= 0 && Id < MAX_CLIENTS)
+			m_aWords[Id / WORD_BITS] |= uint64_t{1} << (Id % WORD_BITS);
+	}
+	void erase(int Id)
+	{
+		if(Id >= 0 && Id < MAX_CLIENTS)
+			m_aWords[Id / WORD_BITS] &= ~(uint64_t{1} << (Id % WORD_BITS));
+	}
+	CIterator erase(CIterator It)
+	{
+		erase(*It);
+		return ++It;
+	}
+};
 
 class CCharacterCore
 {
 	CWorldCore *m_pWorld = nullptr;
-	CCollision *m_pCollision;
+	CCollision *m_pCollision = nullptr;
 
 public:
 	static constexpr float PhysicalSize() { return 28.0f; }
@@ -195,7 +263,7 @@ public:
 	vec2 m_HookTeleBase;
 	int m_HookTick;
 	int m_HookState;
-	std::set<int> m_AttachedPlayers;
+	CClientIdSet m_AttachedPlayers;
 	int HookedPlayer() const { return m_HookedPlayer; }
 	void SetHookedPlayer(int HookedPlayer);
 
@@ -275,16 +343,41 @@ public:
 	bool m_LiveFrozen;
 	CTuningParams m_Tuning;
 
-	// 客户端专用：antiping
-	void SetAntiPingInterfereCallback(FAntiPingInterfereCallback Callback);
+	// 借用核心所属的对象，禁止绑定临时对象。模拟副本发布时由新角色重新绑定。
+	template<auto Method, typename T>
+	void BindAntiPingInterference(T &Owner) noexcept
+	{
+		m_pInterferenceOwner = &Owner;
+		m_pInterferenceCallback = [](void *pOwner, int ClientId, bool DisallowReset) {
+			std::invoke(Method, *static_cast<T *>(pOwner), ClientId, DisallowReset);
+		};
+	}
+
+	// 渲染、插值和暂存核心可能比模拟世界活得更久，不得反向修改已复用的角色。
+	CCharacterCore DetachedCopy() const
+	{
+		CCharacterCore Copy = *this;
+		Copy.m_pWorld = nullptr;
+		Copy.m_pCollision = nullptr;
+		Copy.m_pTeams = nullptr;
+		Copy.m_pInterferenceOwner = nullptr;
+		Copy.m_pInterferenceCallback = nullptr;
+		return Copy;
+	}
 
 private:
-	CTeamsCore *m_pTeams;
+	CTeamsCore *m_pTeams = nullptr;
 	int m_MoveRestrictions;
 	int m_HookedPlayer = -1;
 	static bool IsSwitchActiveCb(unsigned char Number, void *pUser);
 
-	FAntiPingInterfereCallback m_AntiPingInterfereCallback = [](int ClientId, bool DisallowReset) {};
+	void *m_pInterferenceOwner = nullptr;
+	void (*m_pInterferenceCallback)(void *, int, bool) = nullptr;
+	void NotifyAntiPingInterference(int ClientId, bool DisallowReset)
+	{
+		if(m_pInterferenceCallback)
+			m_pInterferenceCallback(m_pInterferenceOwner, ClientId, DisallowReset);
+	}
 };
 
 // input count

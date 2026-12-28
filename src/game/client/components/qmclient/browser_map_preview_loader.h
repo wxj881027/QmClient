@@ -1,11 +1,14 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_MAP_PREVIEW_LOADER_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_MAP_PREVIEW_LOADER_H
 
+#include "map_image_stream.h"
+
 #include <base/mem.h>
 #include <base/system.h>
 
 #include <engine/client/map_download_resolver.h>
 #include <engine/gfx/image_loader.h>
+#include <engine/gfx/image_manipulation.h>
 #include <engine/shared/jobs.h>
 #include <engine/shared/map.h>
 #include <engine/storage.h>
@@ -15,16 +18,13 @@
 #include <game/map/map_render_items.h>
 #include <game/mapitems.h>
 
-#include <zlib.h>
-
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -58,11 +58,14 @@ struct SMapDownloadProbeContext
 	time_t m_BestTime;
 	IStorage *m_pStorage = nullptr;
 	int64_t m_MaxBytes = -1;
+	const IJob *m_pJob = nullptr;
 };
 
 inline int ProbeDownloadedMap(const CFsFileInfo *pInfo, int IsDir, int DirType, void *pUser)
 {
 	SMapDownloadProbeContext *pProbe = static_cast<SMapDownloadProbeContext *>(pUser);
+	if(pProbe->m_pJob && pProbe->m_pJob->State() == IJob::STATE_ABORTED)
+		return 1;
 	if(IsDir || pInfo->m_TimeModified <= pProbe->m_BestTime)
 		return 0;
 	const std::string_view Name = pInfo->m_pName;
@@ -83,9 +86,10 @@ inline int ProbeDownloadedMap(const CFsFileInfo *pInfo, int IsDir, int DirType, 
 // 1) 客户端刚加载过的地图直接用真实路径（哈希命名也能精确命中）；
 // 2) maps/<名>.map 精确命中；3) maps/ 子目录搜索；
 // 4) downloadedmaps/<名>_<sha256|crc>.map 前缀枚举，取修改时间最新。
-inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentMapPath, const char *pMapName, char *pOut, size_t OutSize, int64_t MaxBytes = -1)
+inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentMapPath, const char *pMapName, char *pOut, size_t OutSize, int64_t MaxBytes = -1, const IJob *pJob = nullptr)
 {
-	if(pStorage == nullptr || pMapName == nullptr || pOut == nullptr || OutSize == 0)
+	const auto Cancelled = [&] { return pJob && pJob->State() == IJob::STATE_ABORTED; };
+	if(pStorage == nullptr || pMapName == nullptr || pOut == nullptr || OutSize == 0 || Cancelled())
 		return false;
 	if(pCurrentMapPath != nullptr && pCurrentMapPath[0] != '\0')
 	{
@@ -103,18 +107,23 @@ inline bool ResolveLocalPreviewMapPath(IStorage *pStorage, const char *pCurrentM
 	}
 
 	char aLeaf[IO_MAX_PATH_LENGTH];
+	if(Cancelled())
+		return false;
 	str_format(aLeaf, sizeof(aLeaf), "%s.map", pMapName);
 	if(pStorage->FindFile(aLeaf, "maps", IStorage::TYPE_ALL, pOut, OutSize) && QmPreviewMapFileHasDataHeader(pStorage, pOut, MaxBytes))
 		return true;
 
 	SMapDownloadProbeContext Probe;
+	if(Cancelled())
+		return false;
+	Probe.m_pJob = pJob;
 	Probe.m_pStorage = pStorage;
 	Probe.m_MaxBytes = MaxBytes;
 	Probe.m_pPrefix = pMapName;
 	Probe.m_aBest[0] = '\0';
 	Probe.m_BestTime = 0;
 	pStorage->ListDirectoryInfo(IStorage::TYPE_ALL, "downloadedmaps", ProbeDownloadedMap, &Probe);
-	if(Probe.m_aBest[0] != '\0')
+	if(!Cancelled() && Probe.m_aBest[0] != '\0')
 	{
 		str_copy(pOut, Probe.m_aBest, OutSize);
 		return true;
@@ -148,94 +157,47 @@ inline bool QmPreviewLoadEmbeddedImageDownsampled(CDataFileReader &Reader, int D
 {
 	if(SrcWidth <= 0 || SrcHeight <= 0 || DstWidth <= 0 || DstHeight <= 0 || DstWidth > SrcWidth || DstHeight > SrcHeight)
 		return false;
-	const size_t RowBytes = static_cast<size_t>(SrcWidth) * 4;
-	const int64_t OutBytes64 = static_cast<int64_t>(DstWidth) * DstHeight * 4;
-	if(RowBytes > std::numeric_limits<uInt>::max() || OutBytes64 <= 0 ||
-		static_cast<uint64_t>(OutBytes64) > std::numeric_limits<size_t>::max())
+	if((pJob && pJob->State() == IJob::STATE_ABORTED) || !Reader.CanReadCompressedData(DataIndex))
 		return false;
-	const size_t OutBytes = static_cast<size_t>(OutBytes64);
-	std::unique_ptr<uint8_t, decltype(&free)> pRow(static_cast<uint8_t *>(malloc(RowBytes)), free);
-	std::unique_ptr<uint8_t, decltype(&free)> pOut(static_cast<uint8_t *>(malloc(OutBytes)), free);
-	if(!pRow || !pOut)
+	const uint64_t PixelBytes = static_cast<uint64_t>(SrcWidth) * SrcHeight * 4;
+	const int DataSize = Reader.GetDataSize(DataIndex);
+	if(DataSize <= 0 || static_cast<uint64_t>(DataSize) < PixelBytes)
 		return false;
 
-	z_stream Stream{};
-	if(inflateInit(&Stream) != Z_OK)
+	// 两个目标维度都不比来源大，字节数已经过上面的数据块长度校验。
+	const size_t OutBytes = static_cast<size_t>(DstWidth) * DstHeight * 4;
+	std::unique_ptr<uint8_t, decltype(&free)> pOut(static_cast<uint8_t *>(malloc(OutBytes)), free);
+	std::unique_ptr<int[]> pColumns(new(std::nothrow) int[DstWidth]);
+	if(!pOut || !pColumns)
 		return false;
-	Stream.next_out = pRow.get();
-	Stream.avail_out = static_cast<uInt>(RowBytes);
-	int SrcY = 0;
-	int LastDstY = -1;
-	bool Done = false;
-	bool Failed = false;
-	const bool Read = Reader.ReadCompressedDataChunked(DataIndex, [&](const unsigned char *pData, size_t Size) {
-		if(Done || Failed)
-			return !Failed;
-		if(Size > std::numeric_limits<uInt>::max())
+	for(int X = 0; X < DstWidth; ++X)
+		pColumns[X] = static_cast<int>((static_cast<int64_t>(X) * SrcWidth + SrcWidth / 2) / DstWidth);
+
+	// 横向取像素中心，纵向沿用映射到目标行的第一条源行。
+	// 只跟踪下一个采样的绝对像素下标，无需为超宽图片分配整行。
+	size_t Offset = 0;
+	size_t RowStart = 0;
+	int X = 0;
+	int Y = 0;
+	const bool Read = MapImageStream::Inflate(Reader, DataIndex, pJob, static_cast<size_t>(PixelBytes), nullptr, [&](const uint8_t *pPixels, size_t Count) {
+		while(Y < DstHeight)
 		{
-			Failed = true;
-			return false;
-		}
-		Stream.next_in = const_cast<Bytef *>(reinterpret_cast<const Bytef *>(pData));
-		Stream.avail_in = static_cast<uInt>(Size);
-		while(Stream.avail_in > 0 && !Done)
-		{
-			if(pJob != nullptr && pJob->State() == IJob::STATE_ABORTED)
-			{
-				Failed = true;
-				return false;
-			}
-			const uInt BeforeIn = Stream.avail_in;
-			const uInt BeforeOut = Stream.avail_out;
-			const int Result = inflate(&Stream, Z_NO_FLUSH);
-			if(Result != Z_OK && Result != Z_STREAM_END && Result != Z_BUF_ERROR)
-			{
-				Failed = true;
-				return false;
-			}
-			if(Result == Z_BUF_ERROR && Stream.avail_in == BeforeIn && Stream.avail_out == BeforeOut)
-			{
-				Failed = true;
-				return false;
-			}
-			if(Stream.avail_out == 0)
-			{
-				const int DstY = static_cast<int>(static_cast<int64_t>(SrcY) * DstHeight / SrcHeight);
-				if(DstY != LastDstY)
-				{
-					uint8_t *pDst = pOut.get() + static_cast<size_t>(DstY) * DstWidth * 4;
-					for(int DstX = 0; DstX < DstWidth; ++DstX)
-					{
-						const int SrcX = static_cast<int>((static_cast<int64_t>(DstX) * SrcWidth + SrcWidth / 2) / DstWidth);
-						const uint8_t *pSrc = pRow.get() + static_cast<size_t>(std::min(SrcX, SrcWidth - 1)) * 4;
-						mem_copy(pDst + static_cast<size_t>(DstX) * 4, pSrc, 4);
-					}
-					LastDstY = DstY;
-				}
-				++SrcY;
-				if(SrcY >= SrcHeight)
-				{
-					Done = true;
-					break;
-				}
-				Stream.next_out = pRow.get();
-				Stream.avail_out = static_cast<uInt>(RowBytes);
-			}
-			if(Result == Z_STREAM_END)
-			{
-				if(SrcY < SrcHeight)
-					Failed = true;
-				else
-					Done = true;
+			const size_t Index = RowStart + pColumns[X];
+			if(Index >= Offset + Count)
 				break;
+			mem_copy(pOut.get() + (static_cast<size_t>(Y) * DstWidth + X) * 4, pPixels + (Index - Offset) * 4, 4);
+			if(++X == DstWidth)
+			{
+				X = 0;
+				++Y;
+				const auto SrcY = (static_cast<int64_t>(Y) * SrcHeight + DstHeight - 1) / DstHeight;
+				RowStart = static_cast<size_t>(SrcY) * SrcWidth;
 			}
-			if(Result == Z_BUF_ERROR && Stream.avail_in == 0)
-				break;
 		}
-		return !Failed;
-	});
-	inflateEnd(&Stream);
-	if(!Read || Failed || !Done || SrcY < SrcHeight)
+		Offset += Count;
+		return true;
+	}, 4);
+	if(!Read || Y != DstHeight)
 		return false;
 	Out.m_Width = static_cast<size_t>(DstWidth);
 	Out.m_Height = static_cast<size_t>(DstHeight);
@@ -255,14 +217,15 @@ class CQmBrowserMapPreviewLoadJob : public IJob
 	// 不再解码它们的图片，减少 worker 和显存开销。
 	bool m_BackgroundOnly;
 	int64_t m_MaxBytes;
+	int m_MaxQuadDimension;
 
-	bool Cancelled() const { return m_Cancelled.load() || State() == STATE_ABORTED; }
+	bool Cancelled() const { return State() == STATE_ABORTED; }
 
 public:
 	void Run() override
 	{
 		char aPath[IO_MAX_PATH_LENGTH];
-		if(Cancelled() || !ResolveLocalPreviewMapPath(m_pStorage, m_aCurrentPath, m_aName, aPath, sizeof(aPath), m_MaxBytes) || Cancelled())
+		if(Cancelled() || !ResolveLocalPreviewMapPath(m_pStorage, m_aCurrentPath, m_aName, aPath, sizeof(aPath), m_MaxBytes, this) || Cancelled())
 			return;
 		m_pMap = std::make_unique<CMap>(m_pStorage);
 		if(!m_pMap->Load(aPath, IStorage::TYPE_ALL_OR_ABSOLUTE) || Cancelled())
@@ -330,28 +293,50 @@ public:
 			if(PassedGameLayer)
 				break;
 		}
-		for(int Index = 0; Index < Count && !Cancelled(); ++Index)
+		m_ImagesStart = Start;
+		m_FirstBatchEnd = DecodeImages(*this, 0);
+		m_Success = m_FirstBatchEnd >= 0;
+	}
+
+private:
+	friend class CQmPreviewImageQueue;
+	int m_ImagesStart = 0;
+	int m_FirstBatchEnd = 0;
+	size_t m_BatchBytes = 0;
+
+	// 数组在初次加载时一次分配。后续任务只写尚未发布的尾部，主线程仅消费完成的前缀。
+	int DecodeImages(const IJob &Job, int First)
+	{
+		const auto Stopped = [&] { return Job.State() == STATE_ABORTED; };
+		char aPath[IO_MAX_PATH_LENGTH];
+		const int Count = static_cast<int>(m_vUsage.size());
+		size_t Remaining = m_BatchBytes ? m_BatchBytes : SIZE_MAX;
+		for(int Index = First; Index < Count && !Stopped(); ++Index)
 		{
 			if(m_vUsage[Index] == 0)
 				continue;
-			const auto ImageItem = MapRenderItems::ReadImage(*m_pMap, Start + Index);
+			if(Remaining == 0)
+				return Index;
+			const auto ImageItem = MapRenderItems::ReadImage(*m_pMap, m_ImagesStart + Index);
 			if(!ImageItem)
-				return;
+				return -1;
 			if(ImageItem->m_Version > 1 && ImageItem->m_MustBe1 != 1)
 				continue;
-			const char *pName = m_pMap->GetDataString(ImageItem->m_ImageName);
 			if(ImageItem->m_External)
 			{
-				if(pName == nullptr || pName[0] == '\0')
+				const char *pName = m_pMap->GetDataString(ImageItem->m_ImageName);
+				const bool ValidName = pName && pName[0] != '\0';
+				if(ValidName)
+					MapImageStream::ExternalPath(aPath, sizeof(aPath), pName, m_Sixup);
+				m_pMap->UnloadData(ImageItem->m_ImageName);
+				if(!ValidName)
 					continue;
-				const bool Translate = m_Sixup && (!str_comp(pName, "grass_doodads") || !str_comp(pName, "grass_main") || !str_comp(pName, "winter_main") || !str_comp(pName, "generic_shadows") || !str_comp(pName, "generic_unhookable") || !str_comp(pName, "easter"));
-				str_format(aPath, sizeof(aPath), "mapres/%s%s.png", pName, Translate ? "_0.7" : "");
 				void *pData = nullptr;
 				unsigned Size = 0;
 				const bool Read = m_pStorage->ReadFile(aPath, IStorage::TYPE_ALL, &pData, &Size);
 				const std::unique_ptr<void, decltype(&free)> pFile(pData, free);
-				if(Cancelled())
-					return;
+				if(Stopped())
+					return -1;
 				if(Read)
 					CImageLoader::LoadPng(pFile.get(), Size, aPath, m_vImages[Index]);
 			}
@@ -362,51 +347,63 @@ public:
 				Image.m_Height = ImageItem->m_Height;
 				Image.m_Format = CImageInfo::FORMAT_RGBA;
 				const int DataSize = m_pMap->GetDataSize(ImageItem->m_ImageData);
-				const int64_t ExpectedSize = static_cast<int64_t>(ImageItem->m_Width) * ImageItem->m_Height * 4;
+				size_t ExpectedSize = 0;
+				const bool ValidSize = DataSize > 0 && Image.DataSize(ExpectedSize) && ExpectedSize == static_cast<size_t>(DataSize);
 				int DstWidth = 0;
 				int DstHeight = 0;
 				bool Loaded = false;
 				if((m_vUsage[Index] & 2) != 0 && (m_vUsage[Index] & 1) == 0 &&
-					DataSize == ExpectedSize &&
+					ValidSize &&
 					QmPreviewImageDownsampleSize(ImageItem->m_Width, ImageItem->m_Height, DstWidth, DstHeight))
 				{
 					Loaded = QmPreviewLoadEmbeddedImageDownsampled(
 						*m_pMap->GetReader(), ImageItem->m_ImageData,
-						ImageItem->m_Width, ImageItem->m_Height, DstWidth, DstHeight, Image, this);
-					if(Cancelled())
-						return;
+						ImageItem->m_Width, ImageItem->m_Height, DstWidth, DstHeight, Image, &Job);
+					if(Stopped())
+						return -1;
 				}
-				// 超大内嵌图流式解码失败时不回退 GetData，避免一次分配数 GB 缓冲。
-				if(!Loaded && !Cancelled() && DataSize == ExpectedSize &&
-					ExpectedSize <= QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT)
+				// 大图沿用上面的最近邻缩略规则。其余受限预览可直接解压到双三次缩放器。
+				if(!Loaded && !Stopped() && ValidSize && DataSize <= QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT)
 				{
-					const void *pData = m_pMap->GetData(ImageItem->m_ImageData);
-					if(Cancelled())
-						return;
-					size_t Size;
-					if(pData && Image.DataSize(Size) && DataSize >= 0 && Size <= static_cast<size_t>(DataSize))
-					{
-						Image.m_pData = static_cast<uint8_t *>(malloc(Size));
-						if(Image.m_pData)
-							mem_copy(Image.m_pData, pData, Size);
-					}
-					m_pMap->UnloadData(ImageItem->m_ImageData);
+					const int Limit = m_vUsage[Index] == 2 ? m_MaxQuadDimension : 0;
+					MapImageStream::ReadEmbedded(*m_pMap, *m_pMap->GetReader(), ImageItem->m_ImageData, Job,
+						Image, Limit, QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT);
 				}
 			}
+			if(Stopped())
+				return -1;
+			// 实体背景的外部图片沿用原有尺寸和双三次采样。浏览器未指定上限，
+			// 同时被 tile 层使用的图集也始终保留原尺寸。
+			CImageInfo &Image = m_vImages[Index];
+			int Width = 0;
+			int Height = 0;
+			if(m_vUsage[Index] == 2 && MapImageStream::ResizeDimensions(Image, m_MaxQuadDimension, Width, Height))
+			{
+				MapImageStream::Resize(Job, Image, Width, Height);
+				if(Image.m_Width != (size_t)Width || Image.m_Height != (size_t)Height)
+					return -1;
+			}
+			// 先按原通道数缩放，再在 worker 转换。内存不足时保留原图，交给上传路径重试。
+			if(!Stopped() && Image.m_pData && Image.m_Format != CImageInfo::FORMAT_RGBA)
+				(void)ConvertToRgba(Image);
+			size_t Bytes;
+			if(m_BatchBytes && Image.m_pData && Image.DataSize(Bytes))
+				Remaining -= std::min(Bytes, Remaining);
 		}
-		m_Success = !Cancelled();
+		return Stopped() ? -1 : Count;
 	}
 
 public:
-	std::atomic<bool> m_Cancelled{false};
+	// 提交前启用分批。独立调用者默认一次获得整张地图。
+	void BatchImages(size_t MaxBytes = 8 * 1024 * 1024) { m_BatchBytes = MaxBytes; }
 	std::unique_ptr<CMap> m_pMap;
 	std::unique_ptr<CLayers> m_pLayers;
 	std::vector<CImageInfo> m_vImages;
 	std::vector<int> m_vUsage;
 	bool m_Success = false;
 	std::optional<vec2> m_Start;
-	CQmBrowserMapPreviewLoadJob(IStorage *pStorage, const char *pName, const char *pCurrentPath, bool Sixup, bool BackgroundOnly = false, int64_t MaxBytes = -1) :
-		m_pStorage(pStorage), m_Sixup(Sixup), m_BackgroundOnly(BackgroundOnly), m_MaxBytes(MaxBytes)
+	CQmBrowserMapPreviewLoadJob(IStorage *pStorage, const char *pName, const char *pCurrentPath, bool Sixup, bool BackgroundOnly = false, int64_t MaxBytes = -1, int MaxQuadDimension = 0, EPriority Priority = EPriority::NORMAL) :
+		IJob(Priority), m_pStorage(pStorage), m_Sixup(Sixup), m_BackgroundOnly(BackgroundOnly), m_MaxBytes(MaxBytes), m_MaxQuadDimension(MaxQuadDimension)
 	{
 		str_copy(m_aName, pName);
 		str_copy(m_aCurrentPath, pCurrentPath);

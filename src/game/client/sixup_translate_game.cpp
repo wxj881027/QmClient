@@ -519,7 +519,7 @@ void *CGameClient::TranslateGameMsg(int *pMsgId, CUnpacker *pUnpacker, int Conn)
 		}
 		CTranslationContext::CClientData &Client = m_pClient->m_TranslationContext.m_aClients[pMsg7->m_ClientId];
 		const std::string DepartedName = Client.m_aName;
-		Client.Reset();
+		m_pClient->m_TranslationContext.DropClient(pMsg7->m_ClientId);
 
 		if(Conn != g_Config.m_ClDummy)
 			return nullptr;

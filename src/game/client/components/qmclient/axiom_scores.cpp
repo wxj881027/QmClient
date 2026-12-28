@@ -535,6 +535,8 @@ void CQmAxiomScores::SubmitNativeRequest(const std::shared_ptr<IHttpRequest> &pR
 
 std::shared_ptr<IQmAxiomHttpRequest> CQmAxiomScores::StartRequest(const char *pUrl, int TimeoutMs, const char *pApiKey) noexcept
 {
+	// 提交失败也需再处理一次空闲收尾；请求只在主线程发布。
+	SetUpdateActive(true);
 	std::shared_ptr<IHttpRequest> pRequest;
 	try
 	{
@@ -1672,6 +1674,8 @@ void CQmAxiomScores::OnUpdate()
 	ProcessPlayerSearchRequest();
 	ProcessClanSummaryRequest();
 	FinishActiveQueryIfIdle();
+	SetUpdateActive(!m_ActivePlayerName.empty() || !m_PointsRequests.empty() ||
+		m_PlayerSearchRequest.m_pRequest || m_ClanSummaryRequest.m_pRequest);
 }
 
 void CQmAxiomScores::OnReset()

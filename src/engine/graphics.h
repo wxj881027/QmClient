@@ -143,6 +143,23 @@ typedef ColorRGBA GL_SColorf;
 //use normalized color values
 typedef vector4_base<unsigned char> GL_SColor;
 
+struct STextCharQuadVertex
+{
+	STextCharQuadVertex()
+	{
+		m_Color.r = m_Color.g = m_Color.b = m_Color.a = 255;
+	}
+	float m_X, m_Y;
+	// 图集可以扩容，坐标保留原始像素值。
+	float m_U, m_V;
+	GL_SColor m_Color;
+};
+
+struct STextCharQuad
+{
+	STextCharQuadVertex m_aVertices[4];
+};
+
 struct GL_SVertex
 {
 	GL_SPoint m_Pos;
@@ -992,6 +1009,17 @@ public:
 	virtual void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) = 0;
 	virtual void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) = 0;
 	// 保留完整纹理句柄，前端校验代数后才生成后端编号命令。
+	struct STextOutlineLayer
+	{
+		vec2 m_Offset;
+		ColorRGBA m_Color;
+	};
+	static constexpr unsigned MAX_TEXT_OUTLINES = 64;
+	virtual bool SupportsTextStream() const { return false; }
+	virtual bool RenderTextStream(std::span<const STextCharQuad> Quads, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &TextColor, const ColorRGBA &OutlineColor) { return false; }
+	virtual bool SupportsTextOutlines() const { return false; }
+	virtual bool RenderTextOutlines(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const STextOutlineLayer *pLayers, unsigned Count) { return false; }
+
 	virtual void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) = 0;
 	// Render a media-island SDF quad in a supported programmable backend.
 	// Callers use a geometry approximation when HasMediaIslandSdf() is false.
@@ -1227,6 +1255,69 @@ public:
 		float m_Rotation;
 	};
 
+	// 旋转、平移、缩放与独立颜色组成一个有序的实例，直接匹配 GPU 的两个 vec4。
+	struct SColoredSprite
+	{
+		SRenderSpriteInfo m_Sprite;
+		ColorRGBA m_Color;
+	};
+	static constexpr int MAX_COLORED_SPRITES = 256;
+	virtual bool IsColoredSpriteBufferingEnabled() const { return false; }
+	virtual void RenderQuadContainerAsColoredSprites(int ContainerIndex, int QuadOffset, int DrawCount, const SColoredSprite *pSprites) {}
+	// 复用同一容器的几何，按给定顺序绘制不同贴图，不能按颜色或贴图重排。
+	struct SSpriteLayer
+	{
+		CTextureHandle m_Texture;
+		int m_QuadOffset;
+		vec2 m_Position;
+		vec2 m_Scale;
+		ColorRGBA m_Color;
+		float m_Rotation;
+		bool m_InheritStyle = false;
+	};
+	// 图集矩形先确定尺寸再旋转，和容器中先旋转再做非等比缩放的精灵不同。
+	struct SSpriteRect
+	{
+		CTextureHandle m_Texture;
+		vec2 m_Position;
+		vec2 m_Size;
+		ColorRGBA m_Color;
+		float m_Rotation;
+		vec4 m_Uv = vec4(0.f, 0.f, 1.f, 1.f);
+		bool m_TopLeft = false;
+	};
+
+	virtual void RenderSpriteRects(std::span<const SSpriteRect> Rects)
+	{
+		for(const auto &Rect : Rects)
+		{
+			TextureSet(Rect.m_Texture);
+			QuadsBegin();
+			QuadsSetRotation(Rect.m_Rotation);
+			SetColor(Rect.m_Color);
+			QuadsSetSubset(Rect.m_Uv.x, Rect.m_Uv.y, Rect.m_Uv.z, Rect.m_Uv.w);
+			CQuadItem Item(Rect.m_Position, Rect.m_Size);
+			if(Rect.m_TopLeft)
+				QuadsDrawTL(&Item, 1);
+			else
+				QuadsDraw(&Item, 1);
+			QuadsEnd();
+		}
+	}
+
+	virtual void RenderSpriteLayers(int ContainerIndex, std::span<const SSpriteLayer> Layers)
+	{
+		for(const auto &Layer : Layers)
+		{
+			if(!Layer.m_InheritStyle)
+			{
+				QuadsSetRotation(Layer.m_Rotation);
+				SetColor(Layer.m_Color);
+			}
+			TextureSet(Layer.m_Texture);
+			RenderQuadContainerAsSprite(ContainerIndex, Layer.m_QuadOffset, Layer.m_Position.x, Layer.m_Position.y, Layer.m_Scale.x, Layer.m_Scale.y);
+		}
+	}
 	virtual void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) = 0;
 
 	virtual void QuadsDrawFreeform(const CFreeformItem *pArray, int Num) = 0;
@@ -1241,6 +1332,23 @@ public:
 		SPRITE_FLAG_FLIP_Y = 1,
 		SPRITE_FLAG_FLIP_X = 2,
 	};
+	// 与即时绘制共用半像素收边和翻转规则。模板仅用于避免图形接口依赖生成的数据头。
+	template<typename TSprite>
+	static vec4 SpriteUv(const TSprite &Sprite, int Flags = 0)
+	{
+		const int GridX = Sprite.m_pSet->m_Gridx;
+		const int GridY = Sprite.m_pSet->m_Gridy;
+		const float Dx = 0.5f / (GridX * 32);
+		const float Dy = 0.5f / (GridY * 32);
+		vec4 Uv(Sprite.m_X / static_cast<float>(GridX) + Dx, Sprite.m_Y / static_cast<float>(GridY) + Dy,
+			(Sprite.m_X + Sprite.m_W) / static_cast<float>(GridX) - Dx, (Sprite.m_Y + Sprite.m_H) / static_cast<float>(GridY) - Dy);
+		if(Flags & SPRITE_FLAG_FLIP_X)
+			std::swap(Uv.x, Uv.z);
+		if(Flags & SPRITE_FLAG_FLIP_Y)
+			std::swap(Uv.y, Uv.w);
+		return Uv;
+	}
+
 	virtual void SelectSprite(int Id, int Flags = 0) = 0;
 	virtual void SelectSprite7(int Id, int Flags = 0) = 0;
 

@@ -9,8 +9,16 @@
 
 #include <algorithm>
 
+bool CWarList::PlayersCurrent() const
+{
+	return m_PlayersReady && GameClient()->Scene().HasRelations() &&
+	       m_LastIdentityRevision == GameClient()->PlayerIdentityRevision() && m_LastListRevision == Revision();
+}
+
 void CWarList::OnNewSnapshot()
 {
+	if(PlayersCurrent())
+		return;
 	UpdateWarPlayers();
 }
 
@@ -256,8 +264,12 @@ bool CWarList::GetClanWar(int ClientId)
 
 bool CWarList::IsEnemy(int ClientId) const
 {
-	return ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_Active &&
-	       MatchesEnemy(GameClient()->m_aClients[ClientId].m_aName, GameClient()->m_aClients[ClientId].m_aClan);
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !GameClient()->m_aClients[ClientId].m_Active)
+		return false;
+	if(PlayersCurrent())
+		return m_aEnemies[ClientId];
+	const auto &Player = GameClient()->m_aClients[ClientId];
+	return MatchesEnemy(Player.m_aName, Player.m_aClan);
 }
 
 void CWarList::GetReason(char *pReason, int ClientId)
@@ -278,7 +290,10 @@ void CWarList::SortWarEntries()
 void CWarList::UpdateWarPlayers()
 {
 	RefreshWarTypeIndices();
-	RebuildWarEntryLookup();
+	m_PlayersReady = RebuildWarEntryLookup() && GameClient()->Scene().HasRelations();
+	m_aEnemies.fill(false);
+	m_LastIdentityRevision = GameClient()->PlayerIdentityRevision();
+	m_LastListRevision = Revision();
 
 	const int WarTypeCount = (int)m_WarTypes.size();
 
@@ -289,9 +304,13 @@ void CWarList::UpdateWarPlayers()
 
 		CWarDataCache &WarData = m_WarPlayers[i];
 		if(!WarData.Reset(WarTypeCount))
+		{
+			m_PlayersReady = false;
 			continue;
+		}
 		VisitMatches(GameClient()->m_aClients[i].m_aName, GameClient()->m_aClients[i].m_aClan, [&](const CWarEntry &Entry, bool ByName) {
 			WarData.ApplyMatch(Entry, ByName);
+			m_aEnemies[i] |= IsEnemyType(Entry.m_pWarType);
 			return true;
 		});
 	}

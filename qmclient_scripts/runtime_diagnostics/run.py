@@ -34,6 +34,34 @@ else:
 	import presentmon
 
 
+def _process_sample(pid):
+	"""仅在测量窗口两端读取 Windows 进程累计量，不在逐帧路径轮询。"""
+	if os.name != "nt":
+		return None
+	from ctypes import wintypes
+	class MemoryCounters(ctypes.Structure):
+		_fields_ = [("size", wintypes.DWORD), ("faults", wintypes.DWORD)] + [
+			(key, ctypes.c_size_t) for key in ("peak_ws", "ws", "peak_pp", "pp", "peak_np", "np", "page", "peak_page", "private")]
+	kernel = ctypes.WinDLL("kernel32")
+	kernel.OpenProcess.restype = wintypes.HANDLE
+	handle = kernel.OpenProcess(0x0410, False, pid)
+	if not handle:
+		return None
+	handle = wintypes.HANDLE(handle)
+	try:
+		counters = MemoryCounters()
+		counters.size = ctypes.sizeof(counters)
+		times = [ctypes.c_uint64() for _ in range(4)]
+		if not kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+			return None
+		if not kernel.K32GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.size):
+			return None
+		return {"cpu_seconds": (times[2].value + times[3].value) / 1e7, "working_set_bytes": counters.ws,
+		        "peak_working_set_bytes": counters.peak_ws, "private_bytes": counters.private, "page_faults": counters.faults}
+	finally:
+		kernel.CloseHandle(handle)
+
+
 def _find_renderdoccmd() -> str | None:
 	candidates = [
 		shutil.which("renderdoccmd"),
@@ -327,6 +355,9 @@ def main() -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
 	parser.add_argument("--duration", type=float, required=True, help="进游戏后的采样时长（秒），必填")
+	parser.add_argument("--server-exe", type=Path, help="单独指定同工作区构建的本地服务端，可用 Debug 服务端搭配 Release 客户端")
+	parser.add_argument("--particles", type=int, default=0, help="隔离客户端的彩色烟雾粒子压力负载，限本地连接")
+	parser.add_argument("--dummies", type=int, default=0, help="本地多人压力场景，需支持 dbg_dummies 的服务端")
 	parser.add_argument("--map", help="默认 dm1，--motion-run 默认 Tsunami")
 	parser.add_argument("--renderdoc", action="store_true", help="连接后注入 RenderDoc 抓一帧")
 	parser.add_argument("--demo", type=Path, default=None, help="回放 demo 压帧（替代 connect；默认夹具 pumpl_stress.demo）")
@@ -344,6 +375,10 @@ def main() -> int:
 	parser.add_argument("--motion-run", action="store_true", help="Windows 本地进服，连接分身并向游戏窗口交替投递 D/A")
 	parser.add_argument("--motion-mouse", action="store_true", help="仅随 --motion-run，在本轮前台窗口内向系统注入微小鼠标相对位移")
 	args = parser.parse_args()
+	if not 0 <= args.particles <= 8192 or (args.particles and (args.demo or args.demo_fixture or args.motion_run or args.duration + args.warmup >= 120)):
+		parser.error("--particles 只用于不足 120 秒的本地连接，粒子数范围为 0 到 8192")
+	if not 0 <= args.dummies <= 127 or (args.dummies and (args.demo or args.demo_fixture or args.motion_run)):
+		parser.error("--dummies 只用于本地连接场景，人数范围为 0 到 127")
 	if args.motion_mouse and not args.motion_run:
 		parser.error("--motion-mouse 需要 --motion-run")
 	if not math.isfinite(args.duration) or args.duration <= 0 or not math.isfinite(args.warmup) or args.warmup < 0:
@@ -383,7 +418,7 @@ def main() -> int:
 
 	build_dir = args.build_dir.resolve()
 	client_exe = build_dir / "DDNet.exe" if os.name == "nt" else build_dir / "DDNet"
-	server_exe = build_dir / ("DDNet-Server.exe" if os.name == "nt" else "DDNet-Server")
+	server_exe = args.server_exe.resolve() if args.server_exe else build_dir / ("DDNet-Server.exe" if os.name == "nt" else "DDNet-Server")
 	for exe in (client_exe, server_exe):
 		if not exe.is_file():
 			raise SystemExit(f"构建产物不存在：{exe}")
@@ -423,7 +458,10 @@ def main() -> int:
 	capture = None
 	server = client = None
 	try:
-		server = env.server([f"sv_map {args.map}", "sv_port 0"])
+		server_commands = [f"sv_map {args.map}", "sv_port 0"]
+		if args.dummies:
+			server_commands += ["sv_max_clients 128", f"dbg_dummies {args.dummies}"]
+		server = env.server(server_commands)
 		startup = [
 			"gfx_backend Vulkan",
 			"gfx_fullscreen 0",
@@ -446,6 +484,27 @@ def main() -> int:
 		else:
 			client.command(f"connect localhost:{server.port}")
 			server.wait_for_log_prefix("server: player has entered the game", timeout=30)
+		if args.dummies:
+			server.command("status")
+			# 调试假人按倒序占槽。只认本次 status 返回的在线记录，避免把配置请求当作场景已生效。
+			online = set()
+			def crowd_ready(log):
+				match = re.search(r"^server: id=\d+ .* name='Debug dummy (\d+)' client=", log.line)
+				if match:
+					online.add(int(match.group(1)))
+				return len(online) == args.dummies
+			server.wait_for_log(crowd_ready, description="debug dummies in server status", timeout=10)
+		if args.particles:
+			# 服务端已进服时客户端可能仍在接收首个快照。
+			deadline = time.monotonic() + 15
+			while True:
+				client.command(f"qm_test_particles {args.particles}")
+				event = client.wait_for_log(lambda log: log.line.startswith("qm/test: particles="), "particle injection", timeout=5)
+				if event.line == f"qm/test: particles={args.particles} requested={args.particles}":
+					break
+				if not event.line.startswith("qm/test: particles=0 ") or time.monotonic() >= deadline:
+					raise RuntimeError(f"粒子注入不完整 {event.line}")
+				time.sleep(.05)
 		if args.motion_run:
 			client.command("dummy_connect")
 			server.wait_for_log_prefix("server: player has entered the game", timeout=15)
@@ -461,6 +520,7 @@ def main() -> int:
 			time.sleep(max(args.warmup, 1.0 if capture else 0))
 		if capture:
 			capture.check()
+		process_start = _process_sample(client.process.pid)
 		start, hz = presentmon.counter()
 		focused = _foreground(client.process.pid)
 		if args.motion_run:
@@ -468,6 +528,7 @@ def main() -> int:
 		else:
 			_sample(client, server, demo_src is None, args.duration, args.inject_chat, args.zoom_cycle, phases)
 		end, _ = presentmon.counter()
+		process_end = _process_sample(client.process.pid)
 		focused_end = _foreground(client.process.pid)
 		if args.renderdoc:
 			capture_file, capture_error = _renderdoc_capture_second_client(
@@ -504,8 +565,13 @@ def main() -> int:
 	commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True, capture_output=True).stdout.strip() if shutil.which("git") else None
 	report = {
 		"run_id": run_id,
+		"process": {"start": process_start, "end": process_end},
 		"condition": {
 			"client_exe": str(client_exe),
+			"client_sha256": hashlib.sha256(client_exe.read_bytes()).hexdigest(),
+			"server_sha256": hashlib.sha256(server_exe.read_bytes()).hexdigest(),
+			"demo_sha256": hashlib.sha256(demo_src.read_bytes()).hexdigest() if demo_src else None,
+			"dummies": args.dummies, "particles": args.particles, "inject_chat": args.inject_chat, "zoom_cycle": args.zoom_cycle,
 			"client_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(client_exe.stat().st_mtime)),
 			"map": args.map, "duration_s": args.duration, "backend": settings.get("gfx_backend", "Vulkan"),
 			"commit": commit, "pid": client.process.pid, "physical": physical[-1] if physical else None,

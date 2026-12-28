@@ -198,6 +198,7 @@ class CQmClient : public CComponent
 	bool m_QmClientPlaytimeManualRefreshFailed = false;
 	SQmClientDistributionSnapshot m_QmClientDistribution;
 	std::vector<SQmClientLocalModeStats> m_vQmClientLocalModeStats;
+	bool m_HasAxiomGoresStats = false;
 	std::vector<SQmClientDdnetPlayerStats> m_vQmClientDdnetPlayerStats;
 	std::string m_QmDdnetPrimaryPlayerName;
 	std::string m_QmClientActiveLocalMode;

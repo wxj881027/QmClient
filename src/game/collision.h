@@ -80,6 +80,7 @@ public:
 	void SetCollisionAt(float x, float y, int Index);
 	void SetDoorCollisionAt(float x, float y, unsigned char Type, unsigned char Flags, unsigned char Number);
 	void SetDoorCollisionAt(float x, float y, int Type, int Flags, int Number);
+	void SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int Type, int Number);
 	void GetDoorTile(int Index, CDoorTile *pDoorTile) const;
 	int GetFrontCollisionAt(float x, float y) const { return GetFrontTile(round_to_int(x), round_to_int(y)); }
 	int IntersectNoLaser(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const;

@@ -12,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace EnvelopeStateTime
 {
@@ -53,14 +54,26 @@ namespace EnvelopeStateTime
 class CEnvelopeState : public CComponent, public IEnvelopeEval
 {
 public:
-	CEnvelopeState() :
-		m_pEnvelopePoints(nullptr), m_pMap(nullptr) {}
+	CEnvelopeState() = default;
 	CEnvelopeState(IMap *pMap, bool OnlineOnly);
 	void EnvelopeEval(int TimeOffsetMillis, int EnvelopeIndex, ColorRGBA &Result, size_t Channels) const override;
 
+	// 离线包络按调用时的本机时钟取样，不能给整次渲染分配公共时刻。
+	std::optional<std::chrono::nanoseconds> OnlineSampleTime(int TimeOffsetMillis = 0) const;
 	int Sizeof() const override { return sizeof(*this); }
 
 private:
+	struct SEnvelope
+	{
+		int m_Start = 0;
+		int m_Count = 0;
+		int m_Channels = -1;
+		int m_EvaluatedChannels = 0;
+		std::chrono::nanoseconds m_Time{};
+		ColorRGBA m_Value{};
+	};
+	mutable std::vector<SEnvelope> m_vEnvelopes;
+	int m_EnvelopeStart = 0;
 	void EvalAtTime(int EnvelopeIndex, ColorRGBA &Result, size_t Channels,
 		std::chrono::nanoseconds Time) const;
 	std::shared_ptr<CMapBasedEnvelopePointAccess> m_pEnvelopePoints;

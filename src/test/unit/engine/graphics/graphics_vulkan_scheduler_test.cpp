@@ -81,6 +81,26 @@ TEST(GraphicsVulkanScheduler, LightOrExternalPassCannotReorderLaterHeavyWork)
 	EXPECT_EQ(Scheduler.ThreadIndex(false), 0u);
 }
 
+TEST(GraphicsVulkanScheduler, SplitFrameDoesNotReopenFinishedSecondaryBuffers)
+{
+	CQmVulkanRenderScheduler Scheduler;
+	Scheduler.StartCommands(5, 512);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 1u);
+	Scheduler.RecordDrawCalls(128);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 2u);
+	Scheduler.SealWorkers(2);
+	Scheduler.StartCommands(5, 512);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 3u);
+	Scheduler.RecordDrawCalls(256);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 4u);
+	Scheduler.SealWorkers(4);
+	Scheduler.StartCommands(5, 512);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 0u);
+	Scheduler.NewFrame();
+	Scheduler.StartCommands(5, 512);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 1u);
+}
+
 TEST(GraphicsVulkanScheduler, AssignmentNeverMovesBackwardsWithinFrame)
 {
 	CQmVulkanRenderScheduler Scheduler;

@@ -176,14 +176,22 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 	else
 		pError = &Error;
 #else
-	WaitForIdle();
 	{
+		// 空闲检查和领取缓冲在同一次加锁内完成。录像回调仍受同一把锁保护。
 		std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
+		WaitForIdleLocked(Lock);
+		if(m_SubmissionStopped.load(std::memory_order_acquire))
+		{
+			Lock.unlock();
+			pBuffer->CompleteReadbacks();
+			return;
+		}
 		const SGfxErrorContainer &Error = m_pProcessor->GetError();
 		if(Error.m_ErrorType == GFX_ERROR_TYPE_NONE)
 		{
 			m_pBuffer = pBuffer;
 			m_BufferInProcess.store(true, std::memory_order_relaxed);
+			Lock.unlock();
 			m_BufferSwapCond.notify_all();
 		}
 		else
@@ -235,6 +243,13 @@ void CGraphicsBackend_Threaded::WaitForIdle()
 {
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
 	std::unique_lock<std::mutex> Lock(m_BufferSwapMutex);
+	WaitForIdleLocked(Lock);
+#endif
+}
+
+#if !defined(CONF_PLATFORM_EMSCRIPTEN)
+void CGraphicsBackend_Threaded::WaitForIdleLocked(std::unique_lock<std::mutex> &Lock)
+{
 #if defined(CONF_PLATFORM_MACOS)
 	while(!m_BufferSwapCond.wait_for(Lock, std::chrono::milliseconds(1), [this]() { return m_pBuffer == nullptr; }))
 	{
@@ -245,8 +260,8 @@ void CGraphicsBackend_Threaded::WaitForIdle()
 #else
 	m_BufferSwapCond.wait(Lock, [this]() { return m_pBuffer == nullptr; });
 #endif
-#endif
 }
+#endif
 
 void CGraphicsBackend_Threaded::ProcessError(const SGfxErrorContainer &Error) noexcept
 {

@@ -29,12 +29,11 @@ public:
 		int Layer = 0,
 		int Number = 0);
 
-	vec2 GetPos(float Time);
 	CProjectileData GetData() const;
 
 	void Tick() override;
 
-	bool Match(CProjectile *pProj);
+	bool Match(const CProjectileData &Data) const;
 	void SetBouncing(int Value);
 
 	const vec2 &GetDirection() const { return m_Direction; }
@@ -48,6 +47,7 @@ public:
 	CProjectile(CGameWorld *pGameWorld, int Id, const CProjectileData *pProj);
 
 private:
+	int64_t CalcLifeSpan();
 	vec2 m_Direction;
 	int64_t m_LifeSpan;
 	int m_Owner;

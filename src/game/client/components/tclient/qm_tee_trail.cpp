@@ -58,13 +58,12 @@ namespace
 		ColorRGBA m_Color;
 	};
 
-	void EmitPreparedBand(std::vector<SQuad> &vOut, const SQmTrailBandSection &A, const SQmTrailBandSection &B)
+	void EmitPreparedBand(const CQuadOutput &Output, const SQmTrailBandSection &A, const SQmTrailBandSection &B)
 	{
 		for(int Strip = 0; Strip < 3; ++Strip)
 		{
 			const ColorRGBA Ca = A.m_aColor[Strip], Cb = B.m_aColor[Strip], Cc = B.m_aColor[Strip + 1], Cd = A.m_aColor[Strip + 1];
-			if(vOut.size() < MAX_QUADS && std::max({Ca.a, Cb.a, Cc.a, Cd.a}) >= 0.001f)
-				vOut.push_back({{A.m_aPos[Strip], B.m_aPos[Strip], B.m_aPos[Strip + 1], A.m_aPos[Strip + 1]}, {Ca, Cb, Cc, Cd}, false});
+			Output.Add(A.m_aPos[Strip], B.m_aPos[Strip], B.m_aPos[Strip + 1], A.m_aPos[Strip + 1], Ca, Cb, Cc, Cd, false);
 		}
 	}
 }
@@ -236,6 +235,11 @@ void qm_tee_trail::CTrailState::Update(vec2 Position, double Time, float Speed, 
 	m_LastSpeed = Speed;
 }
 
+static bool DistinctTrailPoint(const CTrailPart &A, const CTrailPart &B)
+{
+	return A.m_Segment != B.m_Segment || distance(A.m_Pos, B.m_Pos) > 0.001f;
+}
+
 void qm_tee_trail::CTrailState::Export(std::vector<CTrailPart> &vOut) const
 {
 	vOut.clear();
@@ -246,9 +250,40 @@ void qm_tee_trail::CTrailState::Export(std::vector<CTrailPart> &vOut) const
 	for(size_t i = m_Count; i > 0; --i)
 	{
 		const CTrailPart &Point = m_aPoints[(m_First + i - 1) % MAX_POINTS];
-		if(vOut.back().m_Segment != Point.m_Segment || distance(vOut.back().m_Pos, Point.m_Pos) > 0.001f)
+		if(DistinctTrailPoint(vOut.back(), Point))
 			vOut.push_back(Point);
 	}
+}
+
+bool qm_tee_trail::CTrailState::ExportVisible(std::vector<CTrailPart> &vOut, vec2 Min, vec2 Max) const
+{
+	// 只有全部采样点都落在同一条边之外才能剔除。头部入屏时不扫描历史，
+	// 整条出屏时不向暂存数组写入。去重条件与 Export 相同，边界上的点可见。
+	const auto Outside = [Min, Max](vec2 P) {
+		return int(P.x < Min.x) | (int(P.x > Max.x) << 1) | (int(P.y < Min.y) << 2) | (int(P.y > Max.y) << 3);
+	};
+	if(m_Count != 0)
+	{
+		int Mask = Outside(m_Head.m_Pos);
+		const CTrailPart *pPrevious = &m_Head;
+		for(size_t i = m_Count; Mask && i > 0; --i)
+		{
+			const auto &Point = m_aPoints[(m_First + i - 1) % MAX_POINTS];
+			if(DistinctTrailPoint(*pPrevious, Point))
+			{
+				Mask &= Outside(Point.m_Pos);
+				pPrevious = &Point;
+			}
+		}
+		if(!Mask)
+		{
+			Export(vOut);
+			if(vOut.size() >= 2)
+				return true;
+		}
+	}
+	vOut.clear();
+	return false;
 }
 
 int qm_tee_trail::ResolveStyle(int Style)
@@ -269,7 +304,7 @@ float qm_tee_trail::Lifetime(int Style, int Length, float Speed)
 
 namespace
 {
-	void BuildTrailSegment(std::span<const CTrailPart> Trail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
+	void BuildTrailSegment(std::span<const CTrailPart> Trail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, const CQuadOutput &Output, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
 	{
 		const size_t Count = Trail.size();
 		if(Count < 2)
@@ -334,7 +369,7 @@ namespace
 		}
 		if(SampleCount < 2)
 			return;
-		vOut.reserve(MAX_QUADS);
+		Output.Reserve();
 		if(Style != STYLE_ORIGINAL)
 		{
 			for(size_t i = 0; i < SampleCount; ++i)
@@ -344,7 +379,7 @@ namespace
 				const vec2 Tangent = Unit(After - Before);
 				aSamples[i].m_Normal = vec2(-Tangent.y, Tangent.x);
 			}
-			BuildStyledEffect(aSamples.data(), SampleCount, Style, UsePresetPalette, Width, PixelSize, unsigned(Seed) * 0x9e3779b9u, vOut, pPixelNoiseCache);
+			BuildStyledEffect(aSamples.data(), SampleCount, Style, UsePresetPalette, Width, PixelSize, unsigned(Seed) * 0x9e3779b9u, Output, pPixelNoiseCache);
 			return;
 		}
 
@@ -366,7 +401,7 @@ namespace
 		for(size_t i = 1; i < SampleCount; ++i)
 		{
 			const SQmTrailBandSection Current = PrepareSection(i);
-			EmitPreparedBand(vOut, Previous, Current);
+			EmitPreparedBand(Output, Previous, Current);
 			Previous = Current;
 		}
 	}
@@ -375,13 +410,19 @@ namespace
 void qm_tee_trail::BuildEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
 {
 	vOut.clear();
+	AppendEffect(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, vOut, PixelSize, Taper, Fade, pPixelNoiseCache);
+}
+
+void qm_tee_trail::AppendEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
+{
 	if(vTrail.size() < 2 || !std::isfinite(CurTime) || !std::isfinite(Width) || !std::isfinite(PixelSize))
 		return;
 	Style = ResolveStyle(Style);
 	PixelSize = std::clamp(PixelSize, 0.025f, 8.0f);
 	Width = Width > 0 ? Width : (Style == STYLE_ORIGINAL ? PixelSize * 0.5f : 4.0f);
 	const std::span<const CTrailPart> Trail(vTrail.data(), std::min(vTrail.size(), MAX_POINTS + 1));
-	size_t NormalCount = 0;
+	const CQuadOutput Output(vOut);
+	size_t NormalEnd = vOut.size();
 	for(size_t First = 0; First < Trail.size();)
 	{
 		size_t End = First + 1;
@@ -389,13 +430,16 @@ void qm_tee_trail::BuildEffect(const std::vector<CTrailPart> &vTrail, int Style,
 			++End;
 		// 分段只隔开位置来源的跳变；旧段仍按原始出生时间参与绘制和消散。
 		const size_t PreviousSize = vOut.size();
-		BuildTrailSegment(Trail.subspan(First, End - First), Style, UsePresetPalette, CurTime, Width, Seed, vOut, PixelSize, Taper, Fade, pPixelNoiseCache);
-		size_t NormalEnd = PreviousSize;
-		while(NormalEnd < vOut.size() && !vOut[NormalEnd].m_Additive)
-			++NormalEnd;
-		// 原地把新段主体移到发光层之前，重叠处不覆盖已有高光，也不分配临时缓存。
-		std::rotate(vOut.begin() + NormalCount, vOut.begin() + PreviousSize, vOut.begin() + NormalEnd);
-		NormalCount += NormalEnd - PreviousSize;
+		BuildTrailSegment(Trail.subspan(First, End - First), Style, UsePresetPalette, CurTime, Width, Seed, Output, PixelSize, Taper, Fade, pPixelNoiseCache);
+		if(First == 0 && End == Trail.size())
+			return;
+		// 只有发生断点才需要把新段主体移到本角色的发光层前面。
+		size_t BodyEnd = PreviousSize;
+		while(BodyEnd < vOut.size() && !vOut[BodyEnd].m_Additive)
+			++BodyEnd;
+		if(NormalEnd < PreviousSize && BodyEnd > PreviousSize)
+			std::rotate(vOut.begin() + NormalEnd, vOut.begin() + PreviousSize, vOut.begin() + BodyEnd);
+		NormalEnd += BodyEnd - PreviousSize;
 		First = End;
 	}
 }

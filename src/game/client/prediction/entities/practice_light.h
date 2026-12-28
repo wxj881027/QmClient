@@ -17,7 +17,6 @@ class CPracticeLight : public CEntity
 	int m_EvalTick;
 	int m_Tick;
 
-	bool HitCharacter();
 	void Move();
 	void Step();
 

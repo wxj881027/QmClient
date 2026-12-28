@@ -28,15 +28,14 @@ namespace qm_tclient_cards
 		{
 			if(pRect == nullptr)
 			{
-				std::vector<SSettingsContentRowDeclaration> vRows;
 				CUIRect Content{0, 0, Width, 0};
 				{
 					qm_settings_content::CContentDeclarationUiGuard Guard(pRegions->m_pUi);
-					CSettingsContentLayoutScope Scope(vRows, &Region.m_Cache.Animations());
+					CSettingsContentLayoutScope Scope(Region.m_Cache);
 					Render(Content);
 				}
 				auto *pText = pRegions->m_pText;
-				Region.m_pLayout = Region.m_Cache.Resolve(vRows, Width, pText ? pText->GlyphAtlasRevision() : 0, [pText](const char *pValue, float TextWidth, float LabelSize) { return pText ? pText->TextBoundingBox(LabelSize, pValue, -1, std::max(1.0f, TextWidth)).m_H + LabelSize * ui_token::tclient::page::TEXT_BASELINE_DESCENT_RATIO : LabelSize; }, [pText](const SSettingsContentRowDeclaration &Row, float TextWidth) {
+				Region.m_pLayout = Region.m_Cache.Resolve(Region.m_Cache.Declarations(), Width, pText ? pText->GlyphAtlasRevision() : 0, [pText](const char *pValue, float TextWidth, float LabelSize) { return pText ? pText->TextBoundingBox(LabelSize, pValue, -1, std::max(1.0f, TextWidth)).m_H + LabelSize * ui_token::tclient::page::TEXT_BASELINE_DESCENT_RATIO : LabelSize; }, [pText](const SSettingsContentRowDeclaration &Row, float TextWidth) {
 						const char *pValue = Row.m_Text.empty() ? " " : Row.m_Text.c_str();
 						return pText ? pText->TextBoundingBox(Row.m_FontSize, pValue, -1, std::max(1.0f, TextWidth - ui_token::tclient::DOUBLE * Row.m_TextPadding), Row.m_TextLineSpacing).m_H + ui_token::tclient::DOUBLE * Row.m_TextPadding : Row.m_MinimumHeight; });
 			}

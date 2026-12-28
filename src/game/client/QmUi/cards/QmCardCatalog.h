@@ -8,8 +8,10 @@
 #include <game/client/QmUi/UiContext.h>
 #include <game/client/ui.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -107,6 +109,24 @@ namespace qm_card_catalog
 		const SQmFunctionCardLayoutState *m_pFunctionLayout = nullptr;
 	};
 
+	// 同一次页面或搜索结果构建共享一套标准卡片定义，离开本次构建即释放剩余闭包。
+	inline constexpr size_t STANDARD_FAMILY_COUNT = 13;
+	class CCardBuildBatch
+	{
+		struct SFamily
+		{
+			std::vector<SSettingsCardDefinition> m_vDefinitions;
+			uint64_t m_Revision = 0;
+		};
+		const SQmCardBuildContext &m_Ctx;
+		std::array<std::optional<SFamily>, STANDARD_FAMILY_COUNT> m_aFamilies;
+		bool BuildStandardCard(int Family, const char *pStableId, SSettingsCardDefinition &Out);
+
+	public:
+		explicit CCardBuildBatch(const SQmCardBuildContext &Ctx) : m_Ctx(Ctx) {}
+		bool Build(const char *pStableId, SSettingsCardDefinition &Out);
+	};
+
 	// 按 stableId 构造一张卡片 definition；未注册（无卡片模块）时返回 false。
 	// 页面只做"取清单 → 逐张构造 → 交给 CSettingsCardDeck"。
 	bool BuildCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out);
@@ -152,7 +172,6 @@ namespace qm_card_catalog
 		static bool BuildTClientCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out);
 		static uint64_t PrepareStandardCardFamily(const SQmCardBuildContext &Ctx, int Family, std::vector<SSettingsCardDefinition> *pCards);
 		static uint64_t PrepareStandardCards(const SQmCardBuildContext &Ctx, const std::vector<const char *> &vStableIds);
-		static bool BuildStandardCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out);
 		static uint64_t PrepareControlsCards(CMenus *pMenus, float ContentWidth, bool ReadOnly, CScrollRegion *pScrollRegion);
 		static bool BuildControlsCard(const SQmCardBuildContext &Ctx, const char *pStableId, SSettingsCardDefinition &Out);
 		static void RenderScreenshotWatermarkSettings(const SQmCardBuildContext &Ctx, CUIRect Content, bool ShowEnable = true);

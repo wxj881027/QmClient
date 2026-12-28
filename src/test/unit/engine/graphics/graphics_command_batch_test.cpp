@@ -537,3 +537,253 @@ TEST_F(CGraphicsCommandBatchTest, BackdropCrossingSubmissionKeepsBothBuffers)
 	ASSERT_EQ(m_Buffer.m_CommandCount, 1u);
 	EXPECT_EQ(m_Buffer.Head()->m_Cmd, CCommandBuffer::CMD_RENDER_TARGET_END);
 }
+
+namespace
+{
+	CCommandBuffer::SCommand_RenderText MakeOutline()
+	{
+		CCommandBuffer::SCommand_RenderText Cmd;
+		Cmd.m_State.m_ScreenBR = {40, 20};
+		Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
+		Cmd.m_BufferContainerIndex = 5;
+		Cmd.m_DrawNum = 24;
+		Cmd.m_TextureSize = 1024;
+		Cmd.m_TextTextureIndex = 6;
+		Cmd.m_TextOutlineTextureIndex = 7;
+		Cmd.m_TextColor = ColorRGBA(0, 0, 0, 0);
+		Cmd.m_TextOutlineColor = ColorRGBA(1, 0, 1, 0.85f);
+		return Cmd;
+	}
+}
+
+TEST_F(CGraphicsCommandBatchTest, OutlineInstancesPreserveEveryProjectionAndBlendOrder)
+{
+	auto Cmd = MakeOutline();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Cmd));
+	m_Buffer.AddRenderCalls(1);
+	const auto *pBatch = static_cast<const CCommandBuffer::SCommand_RenderText *>(m_Buffer.Head());
+	EXPECT_EQ(pBatch->m_pOutlines, nullptr);
+	for(unsigned i = 1; i < Cmd.MAX_OUTLINES; ++i)
+	{
+		Cmd.m_State.m_ScreenTL = vec2(i, 2 * i);
+		Cmd.m_State.m_ScreenBR = Cmd.m_State.m_ScreenTL + vec2(40, 20);
+		Cmd.m_TextOutlineColor = ColorRGBA(0.125f, 1, 0, 0.85f / (i + 1));
+		ASSERT_TRUE(m_Buffer.TryMergeTextOutline(Cmd));
+	}
+	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(Cmd));
+	EXPECT_EQ(m_Buffer.m_RenderCallCount, 1u);
+	ASSERT_EQ(pBatch->m_OutlineCount, Cmd.MAX_OUTLINES);
+	for(unsigned i = 0; i < pBatch->m_OutlineCount; ++i)
+	{
+		const auto &Layer = pBatch->m_pOutlines[i];
+		EXPECT_EQ(Layer.m_Transform, vec4(0.05f, 0.1f, -(40.f + i * 2) / 40, -(20.f + i * 4) / 20));
+		EXPECT_EQ(Layer.m_Color.r, i == 0 ? 1.0f : 0.125f);
+		EXPECT_EQ(Layer.m_Color.a, 0.85f / (i + 1));
+	}
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Cmd));
+	EXPECT_NE(pBatch->m_pNext, nullptr);
+}
+
+TEST_F(CGraphicsCommandBatchTest, UnblendedOutlinesMustWriteTransparentPixels)
+{
+	auto Cmd = MakeOutline();
+	Cmd.m_State.m_BlendMode = EBlendMode::NONE;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Cmd));
+	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(Cmd));
+}
+
+TEST_F(CGraphicsCommandBatchTest, OutlineNeverCrossesBodyAtlasClipOrPassBoundary)
+{
+	const auto First = MakeOutline();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(First));
+	const auto RejectChange = [&](auto Change) {
+		auto Next = First;
+		Change(Next);
+		EXPECT_FALSE(m_Buffer.TryMergeTextOutline(Next));
+	};
+	RejectChange([](auto &Cmd) { Cmd.m_TextColor.a = 0.001f; });
+	RejectChange([](auto &Cmd) { Cmd.m_TextureSize *= 2; });
+	RejectChange([](auto &Cmd) { Cmd.m_BufferContainerIndex++; });
+	RejectChange([](auto &Cmd) { Cmd.m_DrawNum += 6; });
+	RejectChange([](auto &Cmd) { Cmd.m_TextTextureIndex++; });
+	RejectChange([](auto &Cmd) { Cmd.m_TextOutlineTextureIndex++; });
+	RejectChange([](auto &Cmd) { Cmd.m_State.m_BlendMode = EBlendMode::ADDITIVE; });
+	RejectChange([](auto &Cmd) { Cmd.m_State.m_ClipEnable = true; });
+	RejectChange([](auto &Cmd) { Cmd.m_State.m_ClipW++; });
+	m_Buffer.BeginBackdropCommands();
+	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(First));
+	m_Buffer.EndBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand(CCommandBuffer::CMD_TEXT_TEXTURE_UPDATE)));
+	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(First));
+	m_Buffer.Reset();
+	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(First));
+	auto Body = First;
+	Body.m_TextColor.a = 1.0f;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Body));
+	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(First));
+}
+
+TEST(GraphicsOutline, NoDataSpaceLeavesTheOriginalDrawIntact)
+{
+	CCommandBuffer Buffer{4096, 64};
+	auto Cmd = MakeOutline();
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Cmd));
+	Cmd.m_TextOutlineColor.a = 0.2f;
+	EXPECT_FALSE(Buffer.TryMergeTextOutline(Cmd));
+	const auto *pFirst = static_cast<const CCommandBuffer::SCommand_RenderText *>(Buffer.Head());
+	EXPECT_EQ(pFirst->m_pOutlines, nullptr);
+	EXPECT_EQ(pFirst->m_OutlineCount, 0u);
+	EXPECT_EQ(pFirst->m_TextOutlineColor.a, 0.85f);
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Cmd));
+	EXPECT_NE(pFirst->m_pNext, nullptr);
+}
+
+namespace
+{
+	using SSpriteBatch = CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple;
+
+	SSpriteBatch MakeSpriteBatch(IGraphics::SRenderSpriteInfo *pInfo, unsigned Count = 1)
+	{
+		SSpriteBatch Cmd;
+		Cmd.m_State.m_ScreenBR = {1920, 1080};
+		Cmd.m_State.m_Texture = 11;
+		Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
+		Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
+		Cmd.m_BufferContainerIndex = 5;
+		Cmd.m_DrawNum = 6;
+		Cmd.m_DrawCount = Count;
+		Cmd.m_pOffset = nullptr;
+		Cmd.m_pRenderInfo = pInfo;
+		Cmd.m_Center = {7.25f, 13.5f};
+		Cmd.m_VertexColor = ColorRGBA(18.f / 255.f, 90.f / 255.f, 1.f, 143.f / 255.f);
+		return Cmd;
+	}
+}
+
+TEST_F(CGraphicsCommandBatchTest, MixedSpriteRunsPreserveTransformsColorsAndOrder)
+{
+	std::array<IGraphics::SRenderSpriteInfo, 5> aInfo;
+	for(unsigned i = 0; i < aInfo.size(); ++i)
+		aInfo[i] = {vec2(37.f + i, 125.f - i), 3.f + i, 0.125f * i};
+	const auto First = MakeSpriteBatch(aInfo.data(), 2);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(First));
+	m_Buffer.AddRenderCalls(1);
+	const auto *pBatch = static_cast<const SSpriteBatch *>(m_Buffer.Head());
+	auto Next = MakeSpriteBatch(nullptr, 2);
+	EXPECT_FALSE(m_Buffer.TryMergeColoredSprites(Next, &aInfo[2]));
+	EXPECT_EQ(m_Buffer.m_DataBuffer.DataUsed(), 0u);
+	EXPECT_EQ(pBatch->m_pRenderInfo, aInfo.data());
+	ASSERT_EQ(pBatch->m_pColoredSprites, nullptr);
+
+	Next.m_VertexColor.a = 142.f / 255.f;
+	ASSERT_TRUE(m_Buffer.TryMergeColoredSprites(Next, &aInfo[2]));
+	auto Last = MakeSpriteBatch(nullptr);
+	Last.m_VertexColor = ColorRGBA(1.f, 0.25f, 0.f, 0.f);
+	ASSERT_TRUE(m_Buffer.TryMergeColoredSprites(Last, &aInfo[4]));
+	ASSERT_NE(pBatch->m_pColoredSprites, nullptr);
+	ASSERT_EQ(pBatch->m_DrawCount, aInfo.size());
+	ASSERT_EQ(pBatch->m_pRenderInfo, nullptr);
+	EXPECT_EQ(pBatch->m_Center, First.m_Center);
+	EXPECT_EQ(m_Buffer.m_DataBuffer.DataUsed(), aInfo.size() * sizeof(SSpriteBatch::SColoredSprite));
+	EXPECT_EQ(m_Buffer.m_CommandCount, 1u);
+	EXPECT_EQ(m_Buffer.m_RenderCallCount, 1u);
+	for(unsigned i = 0; i < aInfo.size(); ++i)
+	{
+		const auto &Instance = pBatch->m_pColoredSprites[i];
+		EXPECT_EQ(Instance.m_Sprite.m_Pos, aInfo[i].m_Pos);
+		EXPECT_EQ(Instance.m_Sprite.m_Scale, aInfo[i].m_Scale);
+		EXPECT_EQ(Instance.m_Sprite.m_Rotation, aInfo[i].m_Rotation);
+		EXPECT_EQ(Instance.m_Color, i < 2 ? First.m_VertexColor : (i < 4 ? Next.m_VertexColor : Last.m_VertexColor));
+	}
+}
+
+TEST_F(CGraphicsCommandBatchTest, MixedSpritesRespectMeshStateAndPassBoundaries)
+{
+	IGraphics::SRenderSpriteInfo Sprite{{1.f, 2.f}, 8.f, 0.f};
+	auto First = MakeSpriteBatch(&Sprite);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(First));
+	auto Next = MakeSpriteBatch(nullptr);
+	Next.m_VertexColor.r = 0.f;
+	const auto Reject = [&](auto Change) {
+		auto Other = Next;
+		Change(Other);
+		EXPECT_FALSE(m_Buffer.TryMergeColoredSprites(Other, &Sprite));
+	};
+	Reject([](auto &Cmd) { Cmd.m_DrawNum += 6; });
+	Reject([](auto &Cmd) { Cmd.m_DrawCount = 0; });
+	Reject([](auto &Cmd) { Cmd.m_DrawCount = SSpriteBatch::MAX_COLORED_SPRITES; });
+	Reject([](auto &Cmd) { Cmd.m_pOffset = &Cmd; });
+	Reject([](auto &Cmd) { Cmd.m_Center.y += 1.f; });
+	Reject([](auto &Cmd) { ++Cmd.m_BufferContainerIndex; });
+	Reject([](auto &Cmd) { ++Cmd.m_State.m_Texture; });
+	Reject([](auto &Cmd) { Cmd.m_State.m_ScreenTL.x += 1.f; });
+	Reject([](auto &Cmd) { Cmd.m_State.m_ScreenBR.y -= 1.f; });
+	Reject([](auto &Cmd) { Cmd.m_State.m_BlendMode = EBlendMode::ADDITIVE; });
+	Reject([](auto &Cmd) { Cmd.m_State.m_WrapMode = EWrapMode::REPEAT; });
+	Reject([](auto &Cmd) { Cmd.m_State.m_ClipEnable = true; });
+	Reject([](auto &Cmd) { ++Cmd.m_State.m_ClipW; });
+	EXPECT_FALSE(m_Buffer.TryMergeColoredSprites(Next, nullptr));
+	m_Buffer.BeginBackdropCommands();
+	EXPECT_FALSE(m_Buffer.TryMergeColoredSprites(Next, &Sprite));
+	m_Buffer.EndBackdropCommands();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand(CCommandBuffer::CMD_RENDER_TARGET_END)));
+	EXPECT_FALSE(m_Buffer.TryMergeColoredSprites(Next, &Sprite));
+	EXPECT_EQ(m_Buffer.m_DataBuffer.DataUsed(), 0u);
+	m_Buffer.Reset();
+	EXPECT_FALSE(m_Buffer.TryMergeColoredSprites(Next, &Sprite));
+}
+
+TEST_F(CGraphicsCommandBatchTest, MixedSpritesStopAtOneUniformSlice)
+{
+	IGraphics::SRenderSpriteInfo Sprite{{10.f, 1.f}, 6.f, 0.25f};
+	auto First = MakeSpriteBatch(&Sprite);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(First));
+	auto Next = MakeSpriteBatch(nullptr);
+	Next.m_VertexColor.b = 0.f;
+	for(unsigned i = 1; i < SSpriteBatch::MAX_COLORED_SPRITES; ++i)
+	{
+		Sprite.m_Pos.x += 1.f;
+		ASSERT_TRUE(m_Buffer.TryMergeColoredSprites(Next, &Sprite));
+	}
+	EXPECT_FALSE(m_Buffer.TryMergeColoredSprites(Next, &Sprite));
+	const auto *pBatch = static_cast<const SSpriteBatch *>(m_Buffer.Head());
+	EXPECT_EQ(pBatch->m_DrawCount, SSpriteBatch::MAX_COLORED_SPRITES);
+	EXPECT_EQ(pBatch->m_pColoredSprites[pBatch->m_DrawCount - 1].m_Sprite.m_Pos, Sprite.m_Pos);
+	EXPECT_EQ(m_Buffer.m_DataBuffer.DataUsed(), 8192u);
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(First));
+	ASSERT_NE(pBatch->m_pNext, nullptr);
+}
+
+TEST(GraphicsMixedSprites, FailedPromotionOrAppendLeavesEveryExistingInstanceIntact)
+{
+	IGraphics::SRenderSpriteInfo Sprite{{12.f, 1.f}, 7.f, -0.56f};
+	const auto First = MakeSpriteBatch(&Sprite);
+	auto Next = MakeSpriteBatch(nullptr);
+	Next.m_VertexColor.g = 0.f;
+	CCommandBuffer Small(1024, 63);
+	ASSERT_TRUE(Small.AddCommandUnsafe(First));
+	EXPECT_FALSE(Small.TryMergeColoredSprites(Next, &Sprite));
+	const auto *pFirst = static_cast<const SSpriteBatch *>(Small.Head());
+	EXPECT_EQ(pFirst->m_pRenderInfo, &Sprite);
+	EXPECT_EQ(pFirst->m_DrawCount, 1u);
+	EXPECT_EQ(pFirst->m_pColoredSprites, nullptr);
+	EXPECT_EQ(Small.m_DataBuffer.DataUsed(), 0u);
+	for(const unsigned Capacity : {64u, 512u})
+	{
+		CCommandBuffer Buffer(1024, Capacity);
+		ASSERT_TRUE(Buffer.AddCommandUnsafe(First));
+		ASSERT_TRUE(Buffer.TryMergeColoredSprites(Next, &Sprite));
+		EXPECT_EQ(Buffer.m_DataBuffer.DataUsed(), 64u);
+		if(Capacity > 64)
+			ASSERT_NE(Buffer.AllocData(4), nullptr);
+		const unsigned Used = Buffer.m_DataBuffer.DataUsed();
+		EXPECT_FALSE(Buffer.TryMergeColoredSprites(Next, &Sprite));
+		const auto *pBatch = static_cast<const SSpriteBatch *>(Buffer.Head());
+		EXPECT_EQ(pBatch->m_DrawCount, 2u);
+		EXPECT_EQ(pBatch->m_pColoredSprites[0].m_Color, First.m_VertexColor);
+		EXPECT_EQ(pBatch->m_pColoredSprites[1].m_Color, Next.m_VertexColor);
+		EXPECT_EQ(Buffer.m_DataBuffer.DataUsed(), Used);
+		ASSERT_TRUE(Buffer.AddCommandUnsafe(First));
+		EXPECT_NE(pBatch->m_pNext, nullptr);
+	}
+}

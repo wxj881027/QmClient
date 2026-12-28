@@ -313,7 +313,7 @@ int CGameClient::TranslateSnap(CSnapshotBuffer *pSnapDstSix, CSnapshot *pSnapSrc
 			if(pItem7->Id() >= 0 && pItem7->Id() < MAX_CLIENTS)
 			{
 				Info6.m_Team = TranslationContext.m_aClients[pItem7->Id()].m_Team;
-				TranslationContext.m_aClients[pItem7->Id()].m_PlayerFlags7 = pInfo7->m_PlayerFlags;
+				TranslationContext.SetPlayerFlags7(pItem7->Id(), pInfo7->m_PlayerFlags);
 			}
 			Info6.m_Score = pInfo7->m_Score;
 			Info6.m_Latency = pInfo7->m_Latency;

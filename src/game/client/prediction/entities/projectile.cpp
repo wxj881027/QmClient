@@ -46,8 +46,9 @@ CProjectile::CProjectile(
 	GameWorld()->InsertEntity(this);
 }
 
-vec2 CProjectile::GetPos(float Time)
+void CProjectile::Tick()
 {
+	// 一段轨迹的两个端点必须使用同一组调参，保留原来的浮点运算顺序。
 	float Curvature = 0;
 	float Speed = 0;
 	CTuningParams *pTuning = GetTuning(m_TuneZone);
@@ -70,15 +71,10 @@ vec2 CProjectile::GetPos(float Time)
 		break;
 	}
 
-	return CalcPos(m_Pos, m_Direction, Curvature, Speed, Time);
-}
-
-void CProjectile::Tick()
-{
-	float Pt = (static_cast<int64_t>(GameWorld()->GameTick()) - m_StartTick - 1) / (float)GameWorld()->GameTickSpeed();
-	float Ct = (static_cast<int64_t>(GameWorld()->GameTick()) - m_StartTick) / (float)GameWorld()->GameTickSpeed();
-	vec2 PrevPos = GetPos(Pt);
-	vec2 CurPos = GetPos(Ct);
+	const int64_t Ticks = static_cast<int64_t>(GameWorld()->GameTick()) - m_StartTick;
+	const float TickSpeed = GameWorld()->GameTickSpeed();
+	const vec2 PrevPos = CalcPos(m_Pos, m_Direction, Curvature, Speed, (Ticks - 1) / TickSpeed);
+	const vec2 CurPos = CalcPos(m_Pos, m_Direction, Curvature, Speed, Ticks / TickSpeed);
 	if(!QmCollision::CanQueryLine(PrevPos, CurPos))
 	{
 		m_MarkedForDestroy = true;
@@ -87,7 +83,7 @@ void CProjectile::Tick()
 	vec2 ColPos;
 	vec2 NewPos;
 	int Collide = Collision()->IntersectLine(PrevPos, CurPos, &ColPos, &NewPos);
-	CCharacter *pOwnerChar = GameWorld()->GetCharacterById(m_Owner);
+	CCharacter *const pOwnerChar = GameWorld()->GetCharacterById(m_Owner);
 
 	// solo 模式下投射物不命中角色，先判断再检测，跳过无用的角色遍历。
 	CCharacter *pTargetChr = nullptr;
@@ -97,16 +93,10 @@ void CProjectile::Tick()
 	if(m_LifeSpan > -1)
 		m_LifeSpan--;
 
-	bool IsWeaponCollide = false;
-	if(
-		pOwnerChar &&
-		pTargetChr &&
-		!pTargetChr->CanCollide(m_Owner))
-	{
-		IsWeaponCollide = true;
-	}
-
-	if(((pTargetChr && (pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit || m_Owner == -1 || pTargetChr == pOwnerChar)) || Collide || GameLayerClipped(CurPos)) && !IsWeaponCollide)
+	// IntersectCharacter 已按同一发射者过滤队伍；查询完成后还没有任何角色状态变化。
+	const bool Hit = pTargetChr && (pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit || m_Owner == -1);
+	const bool Clipped = !Hit && !Collide && GameLayerClipped(CurPos);
+	if(Hit || Collide || Clipped)
 	{
 		if(m_Explosive && (!pTargetChr || (!m_Freeze || (m_Type == WEAPON_SHOTGUN && Collide))))
 		{
@@ -117,15 +107,19 @@ void CProjectile::Tick()
 				GameWorld()->CreatePredictedSound(ColPos, m_SoundImpact, m_StartTick);
 			}
 		}
-		else if(m_Freeze)
+		else if(m_Freeze && GameWorld()->m_WorldConfig.m_PredictFreeze)
 		{
-			CEntity *apEnts[MAX_CLIENTS];
-			int Num = GameWorld()->FindEntities(CurPos, 1.0f, apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
-			for(int i = 0; i < Num; ++i)
+			const bool Switched = m_Layer == LAYER_SWITCH;
+			if(!Switched || (m_Number > 0 && static_cast<size_t>(m_Number) < Switchers().size()))
 			{
-				auto *pChr = static_cast<CCharacter *>(apEnts[i]);
-				if(pChr && (m_Layer != LAYER_SWITCH || (m_Layer == LAYER_SWITCH && m_Number > 0 && m_Number < (int)Switchers().size() && Switchers()[m_Number].m_aStatus[pChr->Team()])))
-					pChr->Freeze();
+				CEntity *apEnts[MAX_CLIENTS];
+				const int Num = GameWorld()->FindEntities(CurPos, 1.0f, apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_CHARACTER);
+				for(int i = 0; i < Num; ++i)
+				{
+					auto *pChr = static_cast<CCharacter *>(apEnts[i]);
+					if(!Switched || Switchers()[m_Number].m_aStatus[pChr->Team()])
+						pChr->Freeze();
+				}
 			}
 		}
 		if(Collide && m_Bouncing != 0)
@@ -148,7 +142,7 @@ void CProjectile::Tick()
 				GameWorld()->CreatePredictedDamageIndEvent(CurPos, -std::atan2(m_Direction.x, m_Direction.y), 10, m_StartTick, m_Owner);
 			m_MarkedForDestroy = true;
 		}
-		else if(!m_Freeze || GameLayerClipped(CurPos))
+		else if(!m_Freeze || Clipped || GameLayerClipped(CurPos))
 		{
 			m_MarkedForDestroy = true;
 		}
@@ -157,9 +151,6 @@ void CProjectile::Tick()
 	{
 		if(m_Explosive)
 		{
-			if(m_Owner >= 0)
-				pOwnerChar = GameWorld()->GetCharacterById(m_Owner);
-
 			GameWorld()->CreateExplosion(ColPos, m_Owner, m_Type, m_Owner == -1, (!pOwnerChar ? -1 : pOwnerChar->Team()), CClientMask().set(), m_StartTick);
 			GameWorld()->CreatePredictedSound(ColPos, m_SoundImpact, m_StartTick);
 		}
@@ -197,25 +188,23 @@ CProjectile::CProjectile(CGameWorld *pGameWorld, int Id, const CProjectileData *
 	m_StartTick = pProj->m_StartTick;
 	m_TuneZone = pProj->m_TuneZone;
 
-	int Lifetime = 20 * GameWorld()->GameTickSpeed();
-	m_SoundImpact = -1;
-	if(m_Type == WEAPON_GRENADE)
-	{
-		Lifetime = GetTuning(m_TuneZone)->m_GrenadeLifetime * GameWorld()->GameTickSpeed();
-		m_SoundImpact = SOUND_GRENADE_EXPLODE;
-	}
-	else if(m_Type == WEAPON_GUN)
-	{
-		Lifetime = GetTuning(m_TuneZone)->m_GunLifetime * GameWorld()->GameTickSpeed();
-	}
-	else if(m_Type == WEAPON_SHOTGUN && !GameWorld()->m_WorldConfig.m_IsDDRace)
-	{
-		Lifetime = GetTuning(m_TuneZone)->m_ShotgunLifetime * GameWorld()->GameTickSpeed();
-	}
-	m_LifeSpan = static_cast<int64_t>(Lifetime) - (static_cast<int64_t>(pGameWorld->GameTick()) - m_StartTick);
+	m_SoundImpact = m_Type == WEAPON_GRENADE ? SOUND_GRENADE_EXPLODE : -1;
+	m_LifeSpan = CalcLifeSpan();
 	m_Id = Id;
 	m_Number = pProj->m_SwitchNumber;
 	m_Layer = m_Number > 0 ? LAYER_SWITCH : LAYER_GAME;
+}
+
+int64_t CProjectile::CalcLifeSpan()
+{
+	int Lifetime = 20 * GameWorld()->GameTickSpeed();
+	if(m_Type == WEAPON_GRENADE)
+		Lifetime = GetTuning(m_TuneZone)->m_GrenadeLifetime * GameWorld()->GameTickSpeed();
+	else if(m_Type == WEAPON_GUN)
+		Lifetime = GetTuning(m_TuneZone)->m_GunLifetime * GameWorld()->GameTickSpeed();
+	else if(m_Type == WEAPON_SHOTGUN && !GameWorld()->m_WorldConfig.m_IsDDRace)
+		Lifetime = GetTuning(m_TuneZone)->m_ShotgunLifetime * GameWorld()->GameTickSpeed();
+	return static_cast<int64_t>(Lifetime) - (static_cast<int64_t>(GameWorld()->GameTick()) - m_StartTick);
 }
 
 CProjectileData CProjectile::GetData() const
@@ -235,15 +224,13 @@ CProjectileData CProjectile::GetData() const
 	return Result;
 }
 
-bool CProjectile::Match(CProjectile *pProj)
+bool CProjectile::Match(const CProjectileData &Data) const
 {
-	if(pProj->m_Type != m_Type)
+	if(m_Type != Data.m_Type || m_StartTick != Data.m_StartTick)
 		return false;
-	if(pProj->m_StartTick != m_StartTick)
+	if(distance(m_Pos, Data.m_StartPos) > 2.f)
 		return false;
-	if(distance(pProj->m_Pos, m_Pos) > 2.f)
-		return false;
-	if(distance(pProj->m_Direction, m_Direction) > 2.f)
+	if(distance(m_Direction, Data.m_StartVel) > 2.f)
 		return false;
 	return true;
 }

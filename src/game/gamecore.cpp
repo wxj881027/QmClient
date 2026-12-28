@@ -13,7 +13,6 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
-#include <new>
 
 const char *CTuningParams::ms_apNames[] =
 	{
@@ -144,11 +143,6 @@ void CCharacterCore::Init(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore
 
 	m_pTeams = pTeams;
 	m_Id = -1;
-}
-
-void CCharacterCore::SetAntiPingInterfereCallback(FAntiPingInterfereCallback Callback)
-{
-	m_AntiPingInterfereCallback = std::move(Callback);
 }
 
 void CCharacterCore::SetCoreWorld(CWorldCore *pWorld, CCollision *pCollision, CTeamsCore *pTeams)
@@ -376,15 +370,10 @@ void CCharacterCore::Tick(bool UseInput, bool DoDeferredTick)
 						if(m_HookedPlayer == -1 || distance(m_HookPos, pCharCore->m_Pos) < Distance)
 						{
 							SetHookedPlayer(i);
-							if(m_HookedPlayer != i)
-							{
-								m_TriggeredEvents &= ~COREEVENT_HOOK_ATTACH_PLAYER;
-								break;
-							}
 							m_TriggeredEvents |= COREEVENT_HOOK_ATTACH_PLAYER;
 							m_HookState = HOOK_GRABBED;
 							Distance = distance(m_HookPos, pCharCore->m_Pos);
-							m_AntiPingInterfereCallback(i, false);
+							NotifyAntiPingInterference(i, false);
 						}
 					}
 				}
@@ -487,25 +476,30 @@ void CCharacterCore::TickDeferred()
 		for(int i = 0; i < MAX_CLIENTS; i++)
 		{
 			CCharacterCore *pCharCore = m_pWorld->m_apCharacters[i];
-			if(!pCharCore)
+			if(!pCharCore || pCharCore == this)
 				continue;
 
-			if(pCharCore == this || (m_Id != -1 && !m_pTeams->CanCollide(m_Id, i)))
-				continue; // make sure that we don't nudge our self
+			// 任一轴的间距已达到推力半径就不可能接触。被钩住的人仍要处理远距离拉力。
+			constexpr float PushRadius = PhysicalSize() * 1.25f;
+			const vec2 Offset = m_Pos - pCharCore->m_Pos;
+			if(i != m_HookedPlayer && std::max(std::abs(Offset.x), std::abs(Offset.y)) >= PushRadius)
+				continue;
+
+			if(m_Id != -1 && !m_pTeams->CanCollide(m_Id, i))
+				continue;
 
 			if(!(m_Super || pCharCore->m_Super) && (m_Solo || pCharCore->m_Solo))
 				continue;
 
 			// handle player <-> player collision
-			float Distance = distance(m_Pos, pCharCore->m_Pos);
+			const float Distance = length(Offset);
 			if(Distance > 0)
 			{
-				vec2 Dir = normalize(m_Pos - pCharCore->m_Pos);
+				const bool CanCollide = (m_Super || pCharCore->m_Super) || (!m_CollisionDisabled && !pCharCore->m_CollisionDisabled && m_Tuning.m_PlayerCollision);
 
-				bool CanCollide = (m_Super || pCharCore->m_Super) || (!m_CollisionDisabled && !pCharCore->m_CollisionDisabled && m_Tuning.m_PlayerCollision);
-
-				if(CanCollide && Distance < PhysicalSize() * 1.25f)
+				if(CanCollide && Distance < PushRadius)
 				{
+					const vec2 Dir = normalize(Offset);
 					float a = (PhysicalSize() * 1.45f - Distance);
 					float Velocity = 0.5f;
 
@@ -517,7 +511,7 @@ void CCharacterCore::TickDeferred()
 					m_Vel += Dir * a * (Velocity * 0.75f);
 					m_Vel *= 0.85f;
 
-					m_AntiPingInterfereCallback(i, true);
+					NotifyAntiPingInterference(i, true);
 				}
 
 				// handle hook influence
@@ -526,6 +520,7 @@ void CCharacterCore::TickDeferred()
 					const float HookLength = m_Tuning.m_HookLength;
 					if(Distance > PhysicalSize() * 1.50f && HookLength != 0.0f)
 					{
+						const vec2 Dir = normalize(Offset);
 						float HookAccel = m_Tuning.m_HookDragAccel * (Distance / HookLength);
 						float DragSpeed = m_Tuning.m_HookDragSpeed;
 
@@ -602,13 +597,20 @@ void CCharacterCore::Move()
 		float Distance = distance(m_Pos, NewPos);
 		if(Distance > 0)
 		{
-			// 先筛出可碰撞角色，避免在每个采样点重复遍历 128 个槽位。
+			// mix 按轴单调。采样系数 i / Distance 即使因 Distance + 1 取整略过 1，也不会超过 2。
+			// 用精确的二倍位移包住全部采样点，边界上的角色仍走下方原始距离判断。
+			const vec2 SweepEnd = mix(m_Pos, NewPos, 2.0f);
+			const vec2 Min = vec2(std::min(m_Pos.x, SweepEnd.x), std::min(m_Pos.y, SweepEnd.y)) - PhysicalSizeVec2();
+			const vec2 Max = vec2(std::max(m_Pos.x, SweepEnd.x), std::max(m_Pos.y, SweepEnd.y)) + PhysicalSizeVec2();
 			const CCharacterCore *apColliders[MAX_CLIENTS];
 			int NumColliders = 0;
 			for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 			{
 				const CCharacterCore *pCharCore = m_pWorld->m_apCharacters[ClientId];
 				if(!pCharCore || pCharCore == this)
+					continue;
+				const vec2 Pos = pCharCore->m_Pos;
+				if(Pos.x < Min.x || Pos.x > Max.x || Pos.y < Min.y || Pos.y > Max.y)
 					continue;
 				if((!(pCharCore->m_Super || m_Super) && (m_Solo || pCharCore->m_Solo || pCharCore->m_CollisionDisabled || (m_Id != -1 && !m_pTeams->CanCollide(m_Id, ClientId)))))
 					continue;
@@ -617,7 +619,7 @@ void CCharacterCore::Move()
 
 			int End = Distance + 1;
 			vec2 LastPos = m_Pos;
-			for(int i = 0; i < End; i++)
+			for(int i = 0; NumColliders > 0 && i < End; i++)
 			{
 				float a = i / Distance;
 				vec2 Pos = mix(m_Pos, NewPos, a);
@@ -744,37 +746,20 @@ void CCharacterCore::Quantize()
 
 void CCharacterCore::SetHookedPlayer(int HookedPlayer)
 {
-	if(HookedPlayer != m_HookedPlayer)
+	if(HookedPlayer < 0 || HookedPlayer >= MAX_CLIENTS)
+		HookedPlayer = -1;
+	if(HookedPlayer == m_HookedPlayer)
+		return;
+	if(m_pWorld && m_Id >= 0 && m_Id < MAX_CLIENTS)
 	{
-		if(m_HookedPlayer != -1 && m_Id != -1 && m_pWorld)
-		{
-			CCharacterCore *pCharCore = m_pWorld->m_apCharacters[m_HookedPlayer];
-			if(pCharCore)
-			{
-				pCharCore->m_AttachedPlayers.erase(m_Id);
-			}
-		}
-		if(HookedPlayer != -1 && m_Id != -1 && m_pWorld)
-		{
-			CCharacterCore *pCharCore = m_pWorld->m_apCharacters[HookedPlayer];
-			if(pCharCore)
-			{
-				try
-				{
-					pCharCore->m_AttachedPlayers.insert(m_Id);
-				}
-				catch(const std::bad_alloc &)
-				{
-					// 回链创建失败时收回钩索，避免留下单向挂接。
-					HookedPlayer = -1;
-					m_HookState = HOOK_RETRACTED;
-					m_HookPos = m_Pos;
-					m_Reset = true;
-				}
-			}
-		}
-		m_HookedPlayer = HookedPlayer;
+		if(m_HookedPlayer != -1)
+			if(CCharacterCore *pPrevious = m_pWorld->m_apCharacters[m_HookedPlayer])
+				pPrevious->m_AttachedPlayers.erase(m_Id);
+		if(HookedPlayer != -1)
+			if(CCharacterCore *pNext = m_pWorld->m_apCharacters[HookedPlayer])
+				pNext->m_AttachedPlayers.insert(m_Id);
 	}
+	m_HookedPlayer = HookedPlayer;
 }
 
 // DDRace

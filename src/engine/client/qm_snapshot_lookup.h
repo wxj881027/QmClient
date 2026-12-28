@@ -1,12 +1,13 @@
 #ifndef ENGINE_CLIENT_QM_SNAPSHOT_LOOKUP_H
 #define ENGINE_CLIENT_QM_SNAPSHOT_LOOKUP_H
 
-#include <engine/shared/protocol.h>
 #include <engine/shared/snapshot.h>
+#include <engine/shared/uuid_manager.h>
 
-#include <generated/protocol.h>
-
+#include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdint>
 #include <utility>
 
 // 仅在发布这一对不可变快照时使用。下一次发布可能复用同一块内存。
@@ -23,8 +24,17 @@ class CQmSnapshotLookup
 	const CSnapshot *m_pCurrent;
 	const CSnapshot *m_pPrevious;
 	std::array<SType, 32> m_aTypes{};
-	std::array<const void *, MAX_CLIENTS> m_apPlayers{};
-	std::array<const void *, MAX_CLIENTS> m_apCharacters{};
+	// 当前帧按发送顺序读，上一帧按 (类型, ID) 查找。两帧 UUID 表可能完全不同。
+	mutable std::array<SType, 32> m_aPreviousTypes{};
+	std::array<uint16_t, 2 * CSnapshot::MAX_ITEMS> m_aPrevious;
+	unsigned m_Mask = 0;
+
+	unsigned Slot(unsigned Key) const
+	{
+		// 同一玩家的对象只有高位不同，先把类型混入低位。
+		unsigned Mixed = (Key ^ (Key >> 16)) * 0x9e3779b1u;
+		return (Mixed ^ (Mixed >> 16)) & m_Mask;
+	}
 
 public:
 	CQmSnapshotLookup(CQmSnapshotLookup *&pActive, const CSnapshot *pCurrent, const CSnapshot *pPrevious) :
@@ -33,19 +43,20 @@ public:
 		m_pCurrent(pCurrent),
 		m_pPrevious(pPrevious)
 	{
-		if(!pPrevious)
+		if(!pPrevious || pPrevious->NumItems() < 12 || pPrevious->NumItems() > CSnapshot::MAX_ITEMS)
 			return;
+		const unsigned Capacity = std::bit_ceil(2u * pPrevious->NumItems());
+		m_Mask = Capacity - 1;
+		std::fill_n(m_aPrevious.begin(), Capacity, 0);
 		for(int i = 0; i < pPrevious->NumItems(); ++i)
 		{
-			const CSnapshotItem *pItem = pPrevious->GetItem(i);
-			const int Id = pItem->Id();
-			if(Id >= MAX_CLIENTS)
-				continue;
-			// 与 FindItem 一致，重复键取首项。扩展对象仍由快照自身解析映射。
-			if(pItem->InternalType() == NETOBJTYPE_PLAYERINFO && !m_apPlayers[Id])
-				m_apPlayers[Id] = pItem->Data();
-			else if(pItem->InternalType() == NETOBJTYPE_CHARACTER && !m_apCharacters[Id])
-				m_apCharacters[Id] = pItem->Data();
+			const int Key = pPrevious->GetItem(i)->Key();
+			unsigned Index = Slot(Key);
+			while(m_aPrevious[Index] && pPrevious->GetItem(m_aPrevious[Index] - 1)->Key() != Key)
+				Index = (Index + 1) & m_Mask;
+			// 零保留为空槽，重复键与线性查询一致，始终返回第一项。
+			if(!m_aPrevious[Index])
+				m_aPrevious[Index] = static_cast<uint16_t>(i + 1);
 		}
 	}
 
@@ -67,14 +78,28 @@ public:
 
 	const void *Find(const CSnapshot &Snapshot, int Type, int Id) const
 	{
-		if(&Snapshot == m_pPrevious && Id >= 0 && Id < MAX_CLIENTS)
+		if(&Snapshot != m_pPrevious || !m_Mask)
+			return Snapshot.FindItem(Type, Id);
+		if(Type < 0 || Id < 0 || Id > CSnapshot::MAX_ID)
+			return nullptr;
+		int Internal = Type;
+		if(Type >= OFFSET_UUID)
 		{
-			if(Type == NETOBJTYPE_PLAYERINFO)
-				return m_apPlayers[Id];
-			if(Type == NETOBJTYPE_CHARACTER)
-				return m_apCharacters[Id];
+			auto &Entry = m_aPreviousTypes[Type % m_aPreviousTypes.size()];
+			if(Entry.m_External != Type)
+				Entry = {Snapshot.GetInternalItemType(Type), Type};
+			Internal = Entry.m_Internal;
+			if(Internal < 0)
+				return nullptr;
 		}
-		return Snapshot.FindItem(Type, Id);
+		const unsigned Key = (static_cast<unsigned>(Internal) << 16) | static_cast<unsigned>(Id);
+		for(unsigned Index = Slot(Key); m_aPrevious[Index]; Index = (Index + 1) & m_Mask)
+		{
+			const CSnapshotItem *pItem = Snapshot.GetItem(m_aPrevious[Index] - 1);
+			if(static_cast<unsigned>(pItem->Key()) == Key)
+				return pItem->Data();
+		}
+		return nullptr;
 	}
 };
 

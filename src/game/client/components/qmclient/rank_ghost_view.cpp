@@ -133,9 +133,8 @@ try
 	}
 	COnlineReplayMembers Members;
 	Members.Reset(m_vLoadedSlots.size());
-	auto vSwitchers = GameClient()->m_GameWorld.m_Core.m_vSwitchers;
 	auto pMechanismWorld = qm_map_mechanisms::BuildReplayWorld(GameClient()->Collision());
-	pMechanismWorld->Switchers() = vSwitchers;
+	pMechanismWorld->EditSwitchers() = GameClient()->m_GameWorld.Switchers();
 	std::vector<qm_shadow_gun::SGun> vGuns;
 	std::vector<qm_shadow_gun::SPlasma> vPlasmas;
 	qm_shadow_gun::Load(GameClient()->Collision(), vGuns);
@@ -181,10 +180,6 @@ try
 	m_ViewEventCursor = 0;
 	m_ViewMessageCursor = 0;
 	m_ViewAppliedSwitch = -1;
-	// 回放开关只画在自己的画布上：服务器世界和练习分支世界是两条可玩时间线的
-	// 权威状态，回放期间不允许改写它们，退出回放也就不需要还原。
-	m_vViewSwitchers = std::move(vSwitchers);
-	m_ViewSwitchersActive = true;
 	// 影子机关世界只保存地图几何和回放开关，不加入主世界 tick。
 	// 它只在查看模式存在，因此退出时整棵释放即可，不需要触碰共享 CCollision。
 	m_pViewMechanismWorld = std::move(pMechanismWorld);
@@ -313,8 +308,6 @@ void CRankGhost::EndViewSessionState()
 	m_ViewEventCursor = 0;
 	m_ViewMessageCursor = 0;
 	m_ViewAppliedSwitch = -1;
-	m_ViewSwitchersActive = false;
-	m_vViewSwitchers.clear();
 	m_pViewMechanismWorld.reset();
 	m_ViewSwitchTeam = -1;
 	m_vViewGuns.clear();
@@ -609,7 +602,7 @@ void CRankGhost::UpdateViewTimeline()
 		qm_map_mechanisms::AdvanceMechanisms(*m_pViewMechanismWorld, MechanismTick, RenderTick);
 	}
 
-	if(!m_vViewGuns.empty())
+	if(m_pViewMechanismWorld && !m_vViewGuns.empty())
 	{
 		if(CurTick < m_ViewGunTick)
 		{
@@ -642,7 +635,7 @@ void CRankGhost::UpdateViewTimeline()
 		while(m_ViewGunTick < CurTick)
 		{
 			++m_ViewGunTick;
-			qm_shadow_gun::Tick(m_vViewGuns, m_vViewPlasmas, m_ViewGunTick, m_vViewSwitchers,
+			qm_shadow_gun::Tick(m_vViewGuns, m_vViewPlasmas, m_ViewGunTick, m_pViewMechanismWorld->Switchers(),
 				m_ViewSwitchTeam >= 0 ? m_ViewSwitchTeam : GameClient()->SwitchStateTeam(),
 				GameClient()->Collision(), TargetProvider);
 		}
@@ -732,25 +725,19 @@ void CRankGhost::ApplyViewSwitchState(const SViewSwitchState &State)
 {
 	// 只改回放自己的开关画布。写 GameClient()->PlayableSwitchers() 会在练习开启时
 	// 落到分支世界的权威开关上，退出回放后 /setswitch 与地图开关会被回放状态顶掉。
-	std::vector<SSwitchers> *pViewSwitchers = ViewSwitchers();
-	if(pViewSwitchers == nullptr || pViewSwitchers->empty())
+	CGameWorld *pWorld = ViewMechanismWorld();
+	if(!pWorld || pWorld->Switchers().empty())
 		return;
-	auto &vSwitchers = *pViewSwitchers;
 	// 旧 QMGHEVT2 没有录制队伍，沿用查看者当前队伍。
 	const int Team = qmclient::rank_ghost::ResolveViewSwitchTeam(State.m_Team, GameClient()->SwitchStateTeam());
 	m_ViewSwitchTeam = Team;
-	const int Count = std::min(std::clamp(State.m_HighestSwitchNumber, 0, 255) + 1, (int)vSwitchers.size());
+	const int Count = std::min(std::clamp(State.m_HighestSwitchNumber, 0, 255) + 1, (int)pWorld->Switchers().size());
 	for(int j = 0; j < Count; j++)
 	{
 		const bool Status = (State.m_aStatus[j / 32] >> (j % 32)) & 1;
-		vSwitchers[j].m_aStatus[Team] = Status;
-		// demo 里的 endtick 是绝对 tick，放到本地时间轴会瞬间过期；
-		// 查看期间按稳定状态处理，定时开关的回关由后续状态变化记录覆盖
-		vSwitchers[j].m_aEndTick[Team] = 0;
-		vSwitchers[j].m_aType[Team] = Status ? TILE_SWITCHOPEN : TILE_SWITCHCLOSE;
+		// 录制的绝对期限不能用于本地时间轴，开关由后续记录驱动。
+		pWorld->ApplySwitchState(j, Team, Status, 0);
 	}
-	if(m_pViewMechanismWorld != nullptr)
-		m_pViewMechanismWorld->Switchers() = vSwitchers;
 }
 
 CGameWorld *CRankGhost::ViewMechanismWorld() const

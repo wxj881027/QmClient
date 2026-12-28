@@ -7,6 +7,7 @@
 
 #include <engine/shared/protocol.h>
 
+#include <game/client/client_scene.h>
 #include <game/client/component.h>
 
 #include <cstdint>
@@ -30,6 +31,7 @@ class CDamageInd : public CComponent
 	};
 
 	std::vector<CItem> m_vItems;
+	CClientScene::CIds m_LastStars;
 	int64_t m_aLastFreezeBurst[MAX_CLIENTS];
 	float m_ExpandSize;
 	int m_DamageIndQuadContainerIndex;

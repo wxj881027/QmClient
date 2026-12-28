@@ -56,7 +56,8 @@ struct SQmSkinSourceIdentity
 class CQmSkinSourceJob : public IQmSkinDataJob
 {
 public:
-	explicit CQmSkinSourceJob(const char *pName)
+	explicit CQmSkinSourceJob(const char *pName, EPriority Priority = EPriority::NORMAL) :
+		IQmSkinDataJob(Priority)
 	{
 		str_copy(m_aName, pName);
 		Abortable(true);
@@ -64,6 +65,7 @@ public:
 
 	SQmSkinSourceData m_Data;
 	bool HasData() const override { return m_Data.m_pPreparedTextures != nullptr; }
+	std::optional<time_t> CacheModified() const override { return m_Data.m_LastModified; }
 
 protected:
 	char m_aName[MAX_SKIN_LENGTH];
@@ -75,7 +77,7 @@ class CQmSkinDownloadJob : public CQmSkinSourceJob
 public:
 	using TPrepare = bool (*)(const char *, SQmSkinSourceData &);
 
-	CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse = nullptr);
+	CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse = nullptr, EPriority Priority = EPriority::NORMAL);
 
 protected:
 	void Run() override;

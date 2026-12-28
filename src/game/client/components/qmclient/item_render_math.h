@@ -6,6 +6,33 @@
 #include <cstdint>
 #include <limits>
 
+// 三种世界的取舍一次确定。练习接管拾取物和机关，预测开启时仍使用预测的弹道。
+enum class EItemWorld
+{
+	NONE,
+	PREDICTED,
+	PRACTICE,
+};
+
+struct SItemViewSources
+{
+	EItemWorld m_Shots;
+	EItemWorld m_Pickups;
+	bool m_Snapshot;
+	bool m_Shadow;
+	bool m_Recorded;
+
+	static constexpr SItemViewSources Resolve(bool Mini, bool Recorded, bool Practice, bool Predicted)
+	{
+		if(Mini)
+			return {EItemWorld::NONE, EItemWorld::NONE, true, false, false};
+		if(Recorded)
+			return {EItemWorld::NONE, EItemWorld::NONE, false, false, true};
+		const EItemWorld Shots = Predicted ? EItemWorld::PREDICTED : Practice ? EItemWorld::PRACTICE : EItemWorld::NONE;
+		return {Shots, Practice ? EItemWorld::PRACTICE : Shots, !Practice, true, false};
+	}
+};
+
 inline float QmItemTickDelta(int Tick, int StartTick, int Offset = 0) noexcept
 {
 	return static_cast<float>(static_cast<int64_t>(Tick) + Offset - static_cast<int64_t>(StartTick));

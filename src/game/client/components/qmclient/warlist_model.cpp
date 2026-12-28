@@ -322,10 +322,9 @@ bool CQmWarListModel::MatchesEnemy(const char *pName, const char *pClan) const
 {
 	RebuildWarEntryLookup();
 	// 分组可删除和重排，敌人身份跟随稳定内置对象，不按当前列表位置推断。
-	const CWarType *pEnemyType = &m_aBuiltinTypes[WARLIST_BUILTIN_GROUP_ENEMY];
 	bool Matched = false;
 	VisitMatches(pName, pClan, [&](const CWarEntry &Entry, bool) {
-		Matched = Entry.m_pWarType == pEnemyType;
+		Matched = IsEnemyType(Entry.m_pWarType);
 		return !Matched;
 	});
 	return Matched;

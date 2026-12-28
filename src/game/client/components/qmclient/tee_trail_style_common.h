@@ -11,10 +11,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 // 艺术样式的共享几何契约。样式实现按翻译单元分开，但仍遵守同一套输出规则：
-// 1. 只向 vOut 追加四边形，普通混合层必须全部排在加法混合层之前；
+// 1. 只向 Output 追加四边形，普通混合层必须全部排在加法混合层之前；
 // 2. 顶点透明度乘入采样透明度，源透明度为零时不得产生任何四边形；
 // 3. Preset 只替换颜色，形状、数量与透明度必须与自定义颜色完全一致；
 // 4. 随机量只来自 Seed 与样本字段，不读取时钟、全局状态或静态计数器；
@@ -80,21 +79,20 @@ namespace qm_tee_trail
 			return ColorRGBA(mix(A.r, B.r, T), mix(A.g, B.g, T), mix(A.b, B.b, T), 1.0f);
 		}
 
-		inline void Quad(std::vector<SQuad> &vOut, vec2 A, vec2 B, vec2 C, vec2 D, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc, ColorRGBA Cd, bool Additive)
+		inline void Quad(const CQuadOutput &Output, vec2 A, vec2 B, vec2 C, vec2 D, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc, ColorRGBA Cd, bool Additive)
 		{
-			if(vOut.size() < MAX_QUADS && std::max({Ca.a, Cb.a, Cc.a, Cd.a}) >= 0.001f)
-				vOut.push_back({{A, B, C, D}, {Ca, Cb, Cc, Cd}, Additive});
+			Output.Add(A, B, C, D, Ca, Cb, Cc, Cd, Additive);
 		}
 
-		inline void BandSegment(std::vector<SQuad> &vOut, const SQmTrailBandSection &A, const SQmTrailBandSection &B, bool Additive)
+		inline void BandSegment(const CQuadOutput &Output, const SQmTrailBandSection &A, const SQmTrailBandSection &B, bool Additive)
 		{
 			for(int Strip = 0; Strip < 3; ++Strip)
-				Quad(vOut, A.m_aPos[Strip], B.m_aPos[Strip], B.m_aPos[Strip + 1], A.m_aPos[Strip + 1],
+				Quad(Output, A.m_aPos[Strip], B.m_aPos[Strip], B.m_aPos[Strip + 1], A.m_aPos[Strip + 1],
 					A.m_aColor[Strip], B.m_aColor[Strip], B.m_aColor[Strip + 1], A.m_aColor[Strip + 1], Additive);
 		}
 
 		// 带宽截面三次细分：内部两边共用接缝，外侧两边做柔边。
-		inline void Band(std::vector<SQuad> &vOut, SBandPoint *pBand, size_t Count, float Softness, float PixelSize, bool Additive)
+		inline void Band(const CQuadOutput &Output, SBandPoint *pBand, size_t Count, float Softness, float PixelSize, bool Additive)
 		{
 			if(Count < 2)
 				return;
@@ -109,12 +107,12 @@ namespace qm_tee_trail
 			for(size_t i = 1; i < Count; ++i)
 			{
 				const SQmTrailBandSection Current = Section(i);
-				BandSegment(vOut, Previous, Current, Additive);
+				BandSegment(Output, Previous, Current, Additive);
 				Previous = Current;
 			}
 		}
 
-		inline void Stroke(std::vector<SQuad> &vOut, vec2 A, vec2 B, float StartWidth, float EndWidth, ColorRGBA Color, float PixelSize, bool Additive)
+		inline void Stroke(const CQuadOutput &Output, vec2 A, vec2 B, float StartWidth, float EndWidth, ColorRGBA Color, float PixelSize, bool Additive)
 		{
 			const vec2 Delta = B - A;
 			if(length(Delta) < 0.001f)
@@ -122,7 +120,7 @@ namespace qm_tee_trail
 			const vec2 Normal = Unit(vec2(-Delta.y, Delta.x), vec2(0, 1));
 			const auto Start = QmPrepareTrailBandSection(A, StartWidth, StartWidth, Color, Normal, 0.08f, PixelSize);
 			const auto End = QmPrepareTrailBandSection(B, EndWidth, EndWidth, Color, Normal, 0.08f, PixelSize);
-			BandSegment(vOut, Start, End, Additive);
+			BandSegment(Output, Start, End, Additive);
 		}
 
 		inline SStyleSample Interpolate(const SStyleSample &A, const SStyleSample &B, float T)
@@ -182,11 +180,11 @@ namespace qm_tee_trail
 		}
 
 		// 六款程序化艺术样式各自一个翻译单元，形状由样本驱动，不含全局状态。
-		void BuildAurora(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut);
-		void BuildInk(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut);
-		void BuildIgnis(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut);
-		void BuildStardust(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut);
-		void BuildBlackFlash(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut);
+		void BuildAurora(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output);
+		void BuildInk(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output);
+		void BuildIgnis(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output);
+		void BuildStardust(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output);
+		void BuildBlackFlash(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output);
 	}
 }
 

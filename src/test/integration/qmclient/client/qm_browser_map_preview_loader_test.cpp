@@ -1,6 +1,9 @@
+#include <base/mem.h>
+
 #include <engine/shared/datafile.h>
 
 #include <game/client/components/qmclient/browser_map_preview_loader.h>
+#include <game/client/components/qmclient/map_preview_upload.h>
 #include <game/gamecore.h>
 
 #include <gtest/gtest.h>
@@ -10,6 +13,8 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <span>
+#include <vector>
 
 class QmBrowserMapPreviewLoader : public ::testing::Test
 {
@@ -36,17 +41,18 @@ protected:
 		free(pData);
 		EXPECT_EQ(io_close(File), 0);
 	}
-	void Run(const std::shared_ptr<CQmBrowserMapPreviewLoadJob> &pJob)
+	void Run(const std::shared_ptr<CQmBrowserMapPreviewLoadJob> &pJob, IJob::EJobState Expected = IJob::STATE_DONE)
 	{
 		CJobPool Pool;
 		ASSERT_TRUE(Pool.TryInit(1));
 		ASSERT_TRUE(Pool.TryAdd(pJob));
 		ASSERT_TRUE(WaitForJobFinished(*pJob));
-		ASSERT_EQ(pJob->State(), IJob::STATE_DONE);
+		ASSERT_EQ(pJob->State(), Expected);
 		Pool.Shutdown();
 	}
 	// 保留有效游戏层，仅改变预览要读取的可选条目尺寸。
-	void WritePreviewMap(const CMapItemImage_v2 &Image, size_t ImageSize, int TileImage = 0, std::optional<size_t> QuadSize = std::nullopt)
+	void WritePreviewMap(const CMapItemImage_v2 &Image, size_t ImageSize, int TileImage = 0, std::optional<size_t> QuadSize = std::nullopt,
+		int QuadImage = -1, std::span<const uint8_t> Pixels = {}, std::span<const uint8_t> Second = {})
 	{
 		CDataFileWriter Writer;
 		ASSERT_TRUE(Writer.Open(m_pStorage.get(), "maps/preview.map"));
@@ -57,8 +63,16 @@ protected:
 		CMapItemImage_v2 ImageItem = Image;
 		ImageItem.m_ImageName = Writer.AddDataString("embedded");
 		const std::array<uint8_t, 4> aPixel{73, 2, 3, 255};
-		ImageItem.m_ImageData = Writer.AddData(aPixel.size(), aPixel.data());
+		if(Pixels.empty())
+			Pixels = aPixel;
+		ImageItem.m_ImageData = Writer.AddData(Pixels.size(), Pixels.data());
 		Writer.AddItem(MAPITEMTYPE_IMAGE, 0, ImageSize, &ImageItem);
+		if(!Second.empty())
+		{
+			ImageItem.m_ImageName = Writer.AddDataString("second");
+			ImageItem.m_ImageData = Writer.AddData(Second.size(), Second.data());
+			Writer.AddItem(MAPITEMTYPE_IMAGE, 1, ImageSize, &ImageItem);
+		}
 
 		std::array<CTile, 4> aTiles{};
 		CMapItemLayerTilemap Tilemap{};
@@ -82,7 +96,7 @@ protected:
 			Quads.m_Version = 1;
 			Quads.m_NumQuads = 1;
 			Quads.m_Data = Writer.AddDataSwapped(sizeof(Quad), &Quad);
-			Quads.m_Image = -1;
+			Quads.m_Image = QuadImage;
 			Writer.AddItem(MAPITEMTYPE_LAYER, 1, *QuadSize, &Quads);
 		}
 		CMapItemGroup Group{};
@@ -92,6 +106,30 @@ protected:
 		Writer.AddItem(MAPITEMTYPE_GROUP, 0, sizeof(Group), &Group);
 		Writer.Finish();
 	}
+	void WriteExternalQuadPreview(bool TileAlsoUsesImage)
+	{
+		ASSERT_TRUE(m_pStorage->CreateFolder("mapres", IStorage::TYPE_SAVE));
+		std::array<uint8_t, 8 * 4 * 3> aPixels{};
+		for(size_t i = 0; i < aPixels.size(); i += 3)
+		{
+			aPixels[i] = 24;
+			aPixels[i + 1] = 67;
+			aPixels[i + 2] = 211;
+		}
+		CImageInfo Image;
+		Image.m_Format = CImageInfo::FORMAT_RGB;
+		Image.m_Width = 8;
+		Image.m_Height = 4;
+		Image.m_pData = aPixels.data();
+		IOHANDLE File = m_pStorage->OpenFile("mapres/embedded.png", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+		ASSERT_NE(File, nullptr);
+		ASSERT_TRUE(CImageLoader::SavePng(File, "embedded", Image));
+		auto Item = EmbeddedImage(2);
+		Item.m_External = 1;
+		Item.m_Width = 8;
+		Item.m_Height = 4;
+		WritePreviewMap(Item, sizeof(Item), TileAlsoUsesImage ? 0 : -1, sizeof(CMapItemLayerQuads), 0);
+	}
 	static CMapItemImage_v2 EmbeddedImage(int Version)
 	{
 		CMapItemImage_v2 Image{};
@@ -100,7 +138,125 @@ protected:
 		Image.m_MustBe1 = 1;
 		return Image;
 	}
+	void WriteTwoImages()
+	{
+		const auto Item = EmbeddedImage(2);
+		const std::array<uint8_t, 4> aSecond{198, 5, 0, 255};
+		WritePreviewMap(Item, sizeof(Item), 0, sizeof(CMapItemLayerQuads), 1, {}, aSecond);
+	}
 };
+
+TEST_F(QmBrowserMapPreviewLoader, UploadCanRetryWhileNextBatchUsesTheSameMap)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteTwoImages());
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	pJob->BatchImages(4);
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	ASSERT_TRUE(pJob->m_Success);
+	ASSERT_EQ(pJob->m_vImages.size(), 2u);
+	auto *pFirst = pJob->m_vImages[0].m_pData;
+	ASSERT_NE(pFirst, nullptr);
+	ASSERT_EQ(pJob->m_vImages[1].m_pData, nullptr);
+
+	using EResult = CQmPreviewImageQueue::EResult;
+	CQmPreviewImageQueue Queue;
+	std::shared_ptr<IJob> pNext;
+	const auto Submit = [&](const std::shared_ptr<IJob> &pBatch) {
+		EXPECT_FALSE(pNext);
+		pNext = pBatch;
+		return true;
+	};
+	std::vector<int> vUploads;
+	bool Retry = true;
+	const auto Upload = [&](int Index, CImageInfo &Image, int Usage) {
+		vUploads.push_back(Index);
+		EXPECT_EQ(Usage, Index == 0 ? 1 : 2);
+		EXPECT_EQ(Image.m_pData[0], Index == 0 ? 73 : 198);
+		if(Retry)
+			return EQmMapPreviewUpload::RETRY;
+		Image.Free();
+		return EQmMapPreviewUpload::COMPLETE;
+	};
+	const auto Advance = [&] { return Queue.Advance(pJob, IJob::EPriority::INTERACTIVE, Submit, Upload); };
+	ASSERT_EQ(Advance(), EResult::PENDING);
+	ASSERT_NE(pNext, nullptr);
+	EXPECT_EQ(pJob->m_vImages[0].m_pData, pFirst);
+	Retry = false;
+	ASSERT_EQ(Advance(), EResult::PENDING);
+	EXPECT_EQ(pJob->m_vImages[0].m_pData, nullptr);
+	EXPECT_EQ(pJob->m_vImages[1].m_pData, nullptr);
+
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	ASSERT_TRUE(Pool.TryAdd(pNext));
+	ASSERT_TRUE(WaitForJobFinished(*pNext));
+	EXPECT_EQ(Advance(), EResult::COMPLETE);
+	EXPECT_EQ(Advance(), EResult::COMPLETE);
+	EXPECT_EQ(vUploads, (std::vector<int>{0, 0, 1}));
+	EXPECT_EQ(pJob->m_vImages[1].m_pData, nullptr);
+}
+
+TEST_F(QmBrowserMapPreviewLoader, CancellingQueuedBatchRetainsTheReaderUntilWorkerRelease)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteTwoImages());
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	pJob->BatchImages(4);
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	std::weak_ptr<CQmBrowserMapPreviewLoadJob> pOwner = pJob;
+	std::shared_ptr<IJob> pNext;
+	CQmPreviewImageQueue Queue;
+	const auto Result = Queue.Advance(pJob, IJob::EPriority::NORMAL,
+		[&](const auto &pBatch) {
+			pNext = pBatch;
+			return true;
+		},
+		[](int, CImageInfo &, int) { return EQmMapPreviewUpload::RETRY; });
+	ASSERT_EQ(Result, CQmPreviewImageQueue::EResult::PENDING);
+	ASSERT_NE(pNext, nullptr);
+	Queue.Cancel();
+	EXPECT_EQ(pNext->State(), IJob::STATE_ABORTED);
+	pJob.reset();
+	EXPECT_FALSE(pOwner.expired());
+	pNext.reset();
+	EXPECT_TRUE(pOwner.expired());
+}
+
+TEST_F(QmBrowserMapPreviewLoader, SmallMapsDecodeInOneSubmissionAndFailedAdmissionNeverConsumesPixels)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteTwoImages());
+	for(size_t Budget : {4u, 8u})
+	{
+		auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+		pJob->BatchImages(Budget);
+		ASSERT_NO_FATAL_FAILURE(Run(pJob));
+		CQmPreviewImageQueue Queue;
+		using EResult = CQmPreviewImageQueue::EResult;
+		int Uploads = 0;
+		const auto Advance = [&] {
+			return Queue.Advance(pJob, IJob::EPriority::NORMAL,
+				[](const auto &) { return false; },
+				[&](int Index, CImageInfo &Image, int) {
+					EXPECT_EQ(Index, Uploads++);
+					Image.Free();
+					return EQmMapPreviewUpload::COMPLETE;
+				});
+		};
+		auto Result = Advance();
+		if(Budget == 4)
+		{
+			EXPECT_EQ(Result, EResult::UNAVAILABLE);
+			EXPECT_EQ(Uploads, 0);
+			EXPECT_NE(pJob->m_vImages[0].m_pData, nullptr);
+		}
+		else
+		{
+			if(Result == EResult::PENDING)
+				Result = Advance();
+			EXPECT_EQ(Result, EResult::COMPLETE);
+			EXPECT_EQ(Uploads, 2);
+		}
+	}
+}
 
 TEST_F(QmBrowserMapPreviewLoader, WorkerPublishesIndependentMapLayersWithoutGraphics)
 {
@@ -140,10 +296,130 @@ TEST_F(QmBrowserMapPreviewLoader, CancelledCacheEntryDoesNotPublishMap)
 {
 	CopyMap("maps/preview.map");
 	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
-	pJob->m_Cancelled.store(true);
-	Run(pJob);
+	ASSERT_TRUE(pJob->Abort());
+	Run(pJob, IJob::STATE_ABORTED);
 	EXPECT_FALSE(pJob->m_Success);
 	EXPECT_EQ(pJob->m_pLayers, nullptr);
+}
+
+TEST_F(QmBrowserMapPreviewLoader, CancellingDuringInflateStopsPublicationAndAllowsAFreshRead)
+{
+	class CCancelRead : public CDataFileReader::IOperations
+	{
+	public:
+		IJob *m_pJob = nullptr;
+		unsigned Read(IOHANDLE File, void *pData, unsigned Size) noexcept override
+		{
+			const auto Bytes = IOperations::Read(File, pData, Size);
+			if(m_pJob)
+				m_pJob->Abort();
+			return Bytes;
+		}
+	} Operations;
+	constexpr int Width = 4097;
+	std::vector<uint8_t> vPixels(Width * 2 * 4, 87);
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "maps/large.map"));
+	const int Index = Writer.AddData(vPixels.size(), vPixels.data());
+	ASSERT_GE(Index, 0);
+	ASSERT_TRUE(Writer.Finish());
+	CDataFileReader Reader;
+	ASSERT_TRUE(Reader.Open(m_pStorage.get(), "maps/large.map", IStorage::TYPE_SAVE, nullptr, &Operations));
+	CQmBrowserMapPreviewLoadJob Cancelled(m_pStorage.get(), "large", "", false);
+	Operations.m_pJob = &Cancelled;
+	CImageInfo Image;
+	EXPECT_FALSE(QmPreviewLoadEmbeddedImageDownsampled(Reader, Index, Width, 2, Width - 1, 2, Image, &Cancelled));
+	EXPECT_EQ(Cancelled.State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(Image.m_pData, nullptr);
+	Operations.m_pJob = nullptr;
+	CQmBrowserMapPreviewLoadJob Retry(m_pStorage.get(), "large", "", false);
+	ASSERT_TRUE(QmPreviewLoadEmbeddedImageDownsampled(Reader, Index, Width, 2, Width - 1, 2, Image, &Retry));
+	ASSERT_NE(Image.m_pData, nullptr);
+	EXPECT_EQ(Image.m_pData[0], 87);
+	Image.Free();
+}
+
+TEST_F(QmBrowserMapPreviewLoader, ProcessorCannotExposeLessDataThanThePreviewCopies)
+{
+	CDataFileWriter Writer;
+	ASSERT_TRUE(Writer.Open(m_pStorage.get(), "maps/processed.map"));
+	const std::array<uint8_t, 8> aPixels{0, 1, 2, 255, 3, 4, 5, 255};
+	const int Index = Writer.AddData(aPixels.size(), aPixels.data());
+	ASSERT_GE(Index, 0);
+	ASSERT_TRUE(Writer.Finish());
+	CMap Map(m_pStorage.get());
+	auto &Reader = *Map.GetReader();
+	ASSERT_TRUE(Reader.Open(m_pStorage.get(), "maps/processed.map", IStorage::TYPE_SAVE));
+	Reader.AddDataProcessor(Index, [](void *pData, size_t) {
+		return std::make_pair(pData, size_t{4});
+	});
+	CQmBrowserMapPreviewLoadJob Job(m_pStorage.get(), "processed", "", false);
+	CImageInfo Image;
+	Image.m_Width = 2;
+	Image.m_Height = 1;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	for(const int Limit : {0, 1})
+	{
+		ASSERT_EQ(Map.GetDataSize(Index), 8);
+		EXPECT_FALSE(MapImageStream::ReadEmbedded(Map, Reader, Index, Job, Image, Limit, QM_PREVIEW_EMBEDDED_IMAGE_STREAM_LIMIT));
+		EXPECT_EQ(Image.m_pData, nullptr);
+		EXPECT_EQ(Image.m_Width, 2u);
+	}
+	Image.Free();
+}
+
+TEST_F(QmBrowserMapPreviewLoader, EmbeddedQuadUsesTheSameBicubicPixelsAsDecodedImages)
+{
+	auto Item = EmbeddedImage(2);
+	Item.m_Width = 41;
+	Item.m_Height = 19;
+	std::vector<uint8_t> vPixels(Item.m_Width * Item.m_Height * 4);
+	for(size_t i = 0; i < vPixels.size(); ++i)
+		vPixels[i] = static_cast<uint8_t>((i * 97) ^ (i >> 4));
+	ASSERT_NO_FATAL_FAILURE(WritePreviewMap(Item, sizeof(Item), -1, sizeof(CMapItemLayerQuads), 0, vPixels));
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false, false, -1, 17);
+	Run(pJob);
+	ASSERT_TRUE(pJob->m_Success);
+	ASSERT_EQ(pJob->m_vImages.size(), 1u);
+	const auto &Image = pJob->m_vImages[0];
+	ASSERT_NE(Image.m_pData, nullptr);
+	ASSERT_EQ(Image.m_Width, 17u);
+	ASSERT_EQ(Image.m_Height, 7u);
+	std::unique_ptr<uint8_t, decltype(&free)> pExpected(ResizeImage(vPixels.data(), 41, 19, 17, 7, 4), free);
+	ASSERT_NE(pExpected, nullptr);
+	EXPECT_EQ(mem_comp(Image.m_pData, pExpected.get(), 17 * 7 * 4), 0);
+}
+
+TEST_F(QmBrowserMapPreviewLoader, OnlyRequestedQuadPreviewIsScaledBeforeUpload)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteExternalQuadPreview(false));
+	for(const int Limit : {0, 4})
+	{
+		auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false, false, -1, Limit);
+		Run(pJob);
+		ASSERT_TRUE(pJob->m_Success);
+		ASSERT_EQ(pJob->m_vImages.size(), 1u);
+		const auto &Image = pJob->m_vImages[0];
+		ASSERT_NE(Image.m_pData, nullptr);
+		EXPECT_EQ(Image.m_Width, Limit ? 4u : 8u);
+		EXPECT_EQ(Image.m_Height, Limit ? 2u : 4u);
+		ASSERT_EQ(Image.m_Format, CImageInfo::FORMAT_RGBA);
+		const uint8_t aPixel[] = {24, 67, 211, 255};
+		EXPECT_EQ(mem_comp(Image.m_pData, aPixel, sizeof(aPixel)), 0);
+	}
+}
+
+TEST_F(QmBrowserMapPreviewLoader, SharedTileAtlasKeepsItsOriginalDimensions)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteExternalQuadPreview(true));
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false, false, -1, 4);
+	Run(pJob);
+	ASSERT_TRUE(pJob->m_Success);
+	ASSERT_EQ(pJob->m_vImages.size(), 1u);
+	const auto &Image = pJob->m_vImages[0];
+	ASSERT_NE(Image.m_pData, nullptr);
+	EXPECT_EQ(Image.m_Width, 8u);
+	EXPECT_EQ(Image.m_Height, 4u);
 }
 
 TEST_F(QmBrowserMapPreviewLoader, PoolShutdownDiscardsQueuedPreviewWithoutOpeningTheMap)

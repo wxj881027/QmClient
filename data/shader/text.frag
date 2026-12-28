@@ -1,15 +1,24 @@
-uniform sampler2D gTextSampler;
 uniform sampler2D gTextOutlineSampler;
-
+noperspective in vec2 texCoord;
+#ifdef TW_TEXT_OUTLINES
+flat in vec4 outline;
+#else
+uniform sampler2D gTextSampler;
 uniform vec4 gVertColor;
 uniform vec4 gVertOutlineColor;
-
-noperspective in vec2 texCoord;
 noperspective in vec4 outVertColor;
+#endif
 
 out vec4 FragClr;
 void main()
 {
+#ifdef TW_TEXT_OUTLINES
+	float alpha = outline.a * texture(gTextOutlineSampler, texCoord).r;
+	// 此变体只用于透明混合。零覆盖样本不读写目标，保留所有非零边缘。
+	if(!(alpha > 0.0))
+		discard;
+	FragClr = vec4(outline.rgb * alpha / alpha, alpha);
+#else
 	vec4 textColor = gVertColor * outVertColor * vec4(1.0, 1.0, 1.0, texture(gTextSampler, texCoord).r);
 	vec4 textOutlineTex = gVertOutlineColor * vec4(1.0, 1.0, 1.0, texture(gTextOutlineSampler, texCoord).r);
 
@@ -34,4 +43,5 @@ void main()
 		FragClr = vec4(finalFragColor / RealAlpha, RealAlpha);
 	else
 		FragClr = vec4(0.0, 0.0, 0.0, 0.0);
+#endif
 }

@@ -88,8 +88,15 @@ struct SBackdropRegions
 		// 从实际绘制的像素反推上一层的取样范围。上采样预留 1.5 个纹素，
 		// 覆盖两倍插值的 1.125 及噪点模式的 1 + 0.35。各层另留双线性边缘。
 		const float Radius = Upsample ? 1.5f : 0.5f;
-		const float PadX = Radius / Source.x;
-		const float PadY = Radius / Source.y;
+		return SampledSource(Source, Destination, vec2(Radius, Radius));
+	}
+
+	SBackdropRegions SampledSource(ivec2 Source, ivec2 Destination, vec2 TexelRadius) const
+	{
+		if(Source.x <= 0 || Source.y <= 0 || Destination.x <= 0 || Destination.y <= 0)
+			return {};
+		const float PadX = TexelRadius.x / Source.x;
+		const float PadY = TexelRadius.y / Source.y;
 		SBackdropRegions Required;
 		for(int i = 0; i < m_Count; ++i)
 		{

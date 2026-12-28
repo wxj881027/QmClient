@@ -47,8 +47,8 @@ namespace
 			m_apCharacters[0] = AddCharacter(Source, 0);
 			m_apCharacters[1] = AddCharacter(Source, 1);
 			Source.m_GameTick = 200;
-			Source.m_Core.m_vSwitchers.resize(2);
-			Source.m_Core.m_vSwitchers[1].m_aStatus[0] = true;
+			Source.EditSwitchers().resize(2);
+			Source.EditSwitchers()[1].m_aStatus[0] = true;
 			Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), 11, 200, 3);
 			AddPickup(OldParent, 91);
 			OldParent.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(30, 40), 91, 100);
@@ -113,18 +113,20 @@ TEST(PredictionWorldCopyFailure, SwitcherAllocationFailurePreservesBothWorldsAnd
 	ASSERT_TRUE(State.Prepare());
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 0));
 	State.ExpectUnchanged();
-	ASSERT_EQ(State.Source.m_Core.m_vSwitchers.size(), 2u);
-	EXPECT_TRUE(State.Source.m_Core.m_vSwitchers[1].m_aStatus[0]);
+	ASSERT_EQ(State.Source.Switchers().size(), 2u);
+	EXPECT_TRUE(State.Source.Switchers()[1].m_aStatus[0]);
 }
 
 TEST(PredictionWorldCopyFailure, EventAllocationFailurePreservesOldHistoryAndLinks)
 {
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
-	State.Source.m_Core.m_vSwitchers.clear();
+	State.Source.EditSwitchers().clear();
+	// 目的世界已有一条事件，增至两条以实际触发准备阶段扩容。
+	State.Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, 201);
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 0));
 	State.ExpectUnchanged();
-	ASSERT_EQ(State.Source.m_PredictedEvents.size(), 1u);
+	ASSERT_EQ(State.Source.m_PredictedEvents.size(), 2u);
 	EXPECT_EQ(State.Source.m_PredictedEvents[0].m_Id, 11);
 }
 
@@ -132,7 +134,7 @@ TEST(PredictionWorldCopyFailure, FirstEntityAllocationFailureIsReportedWithoutNu
 {
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
-	State.Source.m_Core.m_vSwitchers.clear();
+	State.Source.EditSwitchers().clear();
 	State.Source.m_PredictedEvents.clear();
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 0));
 	State.ExpectUnchanged();
@@ -142,7 +144,7 @@ TEST(PredictionWorldCopyFailure, LaterEntityFailureReclaimsCandidateWithoutDetac
 {
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
-	State.Source.m_Core.m_vSwitchers.clear();
+	State.Source.EditSwitchers().clear();
 	State.Source.m_PredictedEvents.clear();
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 1));
 	State.ExpectUnchanged();
@@ -152,7 +154,7 @@ TEST(PredictionWorldCopyFailure, CleanCopyFailurePreservesDestinationParentAndCh
 {
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
-	State.Source.m_Core.m_vSwitchers.clear();
+	State.Source.EditSwitchers().clear();
 	State.Source.m_PredictedEvents.clear();
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 1, true));
 	State.ExpectUnchanged();
@@ -187,6 +189,9 @@ TEST(PredictionWorldCopyFailure, EveryPreparationAllocationCanFailWithoutPublish
 		SCOPED_TRACE(BeforeFailure);
 		CScenario State;
 		ASSERT_TRUE(State.Prepare());
+		// 目的世界已经持有一个可复用拾取物槽和一条事件。扩大来源以覆盖这两类新增分配。
+		AddPickup(State.Source, 3);
+		State.Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, 201);
 		bool Result;
 		bool Triggered;
 		{
@@ -217,14 +222,77 @@ TEST(PredictionWorldCopyFailure, CleanCopyKeepsEventHistoryAndSwitchersWithoutPa
 	EXPECT_EQ(State.Destination.m_PredictedEvents[0].m_Id, 11);
 	EXPECT_EQ(State.Destination.m_PredictedEvents[0].m_ExtraInfo, 3);
 	EXPECT_FALSE(State.Destination.m_PredictedEvents[0].m_Handled);
-	ASSERT_EQ(State.Destination.m_Core.m_vSwitchers.size(), 2u);
-	EXPECT_TRUE(State.Destination.m_Core.m_vSwitchers[1].m_aStatus[0]);
+	ASSERT_EQ(State.Destination.Switchers().size(), 2u);
+	EXPECT_TRUE(State.Destination.Switchers()[1].m_aStatus[0]);
 	EXPECT_EQ(State.Destination.m_pParent, nullptr);
 	EXPECT_EQ(State.Source.m_pChild, &State.SourceOldCopy);
 	EXPECT_EQ(State.Source.GetCharacterById(0), State.m_apCharacters[0]);
 	ASSERT_NE(State.Destination.GetCharacterById(0), nullptr);
 	EXPECT_EQ(State.Destination.GetCharacterById(0)->GameWorld(), &State.Destination);
 	EXPECT_EQ(State.Destination.m_Core.m_apCharacters[0], State.Destination.GetCharacterById(0)->Core());
+}
+
+TEST(PredictionWorldCopyFailure, EqualSizeReplacementReusesStorageAndDetachesOldFamily)
+{
+	CPredictionTestWorld First, Second, Destination, Child;
+	auto *pFirst = AddPickup(First, 1);
+	auto *pSecond = AddPickup(Second, 2);
+	AddCharacter(First, 3);
+	AddCharacter(Second, 4);
+	First.EditSwitchers().resize(2);
+	Second.EditSwitchers().resize(2);
+	Second.EditSwitchers()[1].m_aStatus[0] = true;
+	First.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), 1, 100, 3);
+	Second.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(30, 40), 2, 200);
+	ASSERT_TRUE(Destination.CopyWorld(&First));
+	ASSERT_TRUE(Child.CopyWorld(&Destination));
+	auto *pChild = Child.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pChild, nullptr);
+	const void *pStorage = Destination.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pStorage, nullptr);
+	bool Result, Triggered;
+	{
+		CPredictionAllocationFailure Failure;
+		Result = Destination.CopyWorld(&Second);
+		Triggered = Failure.Triggered();
+	}
+	ASSERT_TRUE(Result);
+	EXPECT_FALSE(Triggered);
+	auto *pCurrent = Destination.GetEntity(2, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pCurrent, nullptr);
+	EXPECT_EQ(static_cast<const void *>(pCurrent), pStorage);
+	EXPECT_EQ(pChild->m_pParent, nullptr);
+	EXPECT_EQ(pFirst->m_pChild, nullptr);
+	EXPECT_EQ(pFirst->m_DestroyTick, -1);
+	EXPECT_EQ(pSecond->m_pChild, pCurrent);
+	EXPECT_EQ(pCurrent->m_pParent, pSecond);
+	EXPECT_EQ(Destination.GetEntity(1, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(Destination.GetCharacterById(3), nullptr);
+	EXPECT_NE(Destination.GetCharacterById(4), nullptr);
+	ASSERT_EQ(Destination.Switchers().size(), 2u);
+	EXPECT_TRUE(Destination.Switchers()[1].m_aStatus[0]);
+	ASSERT_EQ(Destination.m_PredictedEvents.size(), 1u);
+	EXPECT_EQ(Destination.m_PredictedEvents.front().m_Id, 2);
+}
+
+TEST(PredictionWorldCopyFailure, ExtraPredictionReservesOnlyTheRequestedCharacter)
+{
+	CPredictionTestWorld Source, Extra;
+	for(int Id = 0; Id < 32; ++Id)
+		AddCharacter(Source, Id);
+	bool Result, Triggered;
+	{
+		CPredictionAllocationFailure Failure(1);
+		Result = Extra.CopyWorldCleanForClient(Source, 21);
+		Triggered = Failure.Triggered();
+	}
+	ASSERT_TRUE(Result);
+	EXPECT_FALSE(Triggered);
+	ASSERT_NE(Extra.GetCharacterById(21), nullptr);
+	EXPECT_EQ(Extra.GetCharacterById(21)->NextEntity(), nullptr);
+	EXPECT_EQ(Extra.GetCharacterById(0), nullptr);
+	EXPECT_EQ(Extra.GetCharacterById(31), nullptr);
+	EXPECT_NE(Source.GetCharacterById(31), nullptr);
 }
 
 TEST(PredictionWorldCopyFailure, SelfAndNullCopyNeedNoAllocation)

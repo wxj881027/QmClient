@@ -878,13 +878,19 @@ int CDataFileReader::GetStoredDataSize(int Index) const
 	return m_pDataFile && Index >= 0 && Index < m_pDataFile->m_Header.m_NumRawData ? m_pDataFile->GetFileDataSize(Index) : 0;
 }
 
+bool CDataFileReader::CanReadCompressedData(int Index) const
+{
+	const CDatafile *pFile = m_pDataFile;
+	return pFile && Index >= 0 && Index < pFile->m_Header.m_NumRawData && pFile->m_Info.m_pDataSizes &&
+	       !pFile->m_ppDataProcessors[Index] && !pFile->m_ppDataPtrs[Index] && pFile->m_pDataSizes[Index] >= 0;
+}
+
 bool CDataFileReader::ReadCompressedData(int Index, std::vector<unsigned char> &vData) const
 {
 	vData.clear();
-	const CDatafile *pFile = m_pDataFile;
-	if(!pFile || Index < 0 || Index >= pFile->m_Header.m_NumRawData || !pFile->m_Info.m_pDataSizes ||
-		pFile->m_ppDataProcessors[Index] || pFile->m_ppDataPtrs[Index] || pFile->m_pDataSizes[Index] < 0)
+	if(!CanReadCompressedData(Index))
 		return false;
+	const CDatafile *pFile = m_pDataFile;
 	const int Size = pFile->GetFileDataSize(Index);
 	if(Size <= 0 || io_seek(pFile->m_File, pFile->m_DataStartOffset + pFile->m_Info.m_pDataOffsets[Index], IOSEEK_START) != 0)
 		return false;
@@ -904,26 +910,35 @@ bool CDataFileReader::ReadCompressedData(int Index, std::vector<unsigned char> &
 	return false;
 }
 
-bool CDataFileReader::ReadCompressedDataChunked(int Index, const std::function<bool(const unsigned char *, size_t)> &Consumer) const
+bool CDataFileReader::ReadCompressedDataChunked(int Index, const std::function<bool(const unsigned char *, size_t)> &Consumer, const std::function<bool()> &RetryIo) const
 {
-	const CDatafile *pFile = m_pDataFile;
-	if(!pFile || !Consumer || Index < 0 || Index >= pFile->m_Header.m_NumRawData || !pFile->m_Info.m_pDataSizes ||
-		pFile->m_ppDataProcessors[Index] || pFile->m_ppDataPtrs[Index] || pFile->m_pDataSizes[Index] < 0)
+	if(!Consumer || !CanReadCompressedData(Index))
 		return false;
+	const CDatafile *pFile = m_pDataFile;
 	const int Size = pFile->GetFileDataSize(Index);
-	if(Size <= 0 || io_seek(pFile->m_File, pFile->m_DataStartOffset + pFile->m_Info.m_pDataOffsets[Index], IOSEEK_START) != 0)
+	const int Begin = pFile->m_DataStartOffset + pFile->m_Info.m_pDataOffsets[Index];
+	bool Retried = false;
+	const auto RetryAt = [&](int Offset) {
+		if(Retried || !RetryIo || !RetryIo())
+			return false;
+		Retried = true;
+		return io_seek(pFile->m_File, Begin + Offset, IOSEEK_START) == 0;
+	};
+	if(Size <= 0 || (io_seek(pFile->m_File, Begin, IOSEEK_START) != 0 && !RetryAt(0)))
 		return false;
 	IOperations DefaultOperations;
 	auto &Operations = pFile->m_pOperations ? *pFile->m_pOperations : DefaultOperations;
 	constexpr int ChunkSize = 256 * 1024;
-	std::unique_ptr<unsigned char[]> pBuffer(new(std::nothrow) unsigned char[ChunkSize]);
+	std::unique_ptr<unsigned char[]> pBuffer(new(std::nothrow) unsigned char[std::min(Size, ChunkSize)]);
 	if(!pBuffer)
 		return false;
 	int Remaining = Size;
 	while(Remaining > 0)
 	{
 		const unsigned Want = static_cast<unsigned>(std::min(Remaining, ChunkSize));
-		const unsigned Got = Operations.Read(pFile->m_File, pBuffer.get(), Want);
+		unsigned Got = Operations.Read(pFile->m_File, pBuffer.get(), Want);
+		if(Got < Want && RetryAt(Size - Remaining))
+			Got = Operations.Read(pFile->m_File, pBuffer.get(), Want);
 		if(Got != Want || !Consumer(pBuffer.get(), Got))
 			return false;
 		Remaining -= static_cast<int>(Got);

@@ -94,6 +94,7 @@ namespace qm_tee_trail
 		// 时间以游戏 tick 为单位；切换控制权保留历史，预测位置跳变另起一段。
 		void Update(vec2 Position, double Time, float Speed, float Life, EUpdateMode Mode = EUpdateMode::NORMAL);
 		void Export(std::vector<CTrailPart> &vOut) const;
+		bool ExportVisible(std::vector<CTrailPart> &vOut, vec2 Min, vec2 Max) const;
 	};
 
 	// 顶点沿周界排列；普通混合保存暗主体，加法混合只用于发光层。
@@ -146,6 +147,8 @@ namespace qm_tee_trail
 	// 同一网格构建器服务全部样式，包括原版。输入从新到旧，输出缓存由调用者复用。
 	// PixelSize 是一个屏幕像素对应的世界单位，放大时增加曲线细分并缩窄抗锯齿边。
 	void BuildEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize = 1.0f, bool Taper = true, bool Fade = false, CPixelNoiseCache *pPixelNoiseCache = nullptr);
+	// 多角色按遍历顺序写入同一帧，保留之前角色的几何和混合顺序。
+	void AppendEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize = 1.0f, bool Taper = true, bool Fade = false, CPixelNoiseCache *pPixelNoiseCache = nullptr);
 }
 
 #endif

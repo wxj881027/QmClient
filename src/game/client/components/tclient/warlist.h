@@ -13,6 +13,12 @@
 
 class CWarList : public CComponent, public CQmWarListModel
 {
+	uint64_t m_LastIdentityRevision = 0;
+	uint64_t m_LastListRevision = 0;
+	bool m_PlayersReady = false;
+	std::array<bool, MAX_CLIENTS> m_aEnemies{};
+	bool PlayersCurrent() const;
+
 	// The war list will have these commands
 	//
 	// Preset Commands

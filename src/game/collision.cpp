@@ -1551,6 +1551,27 @@ void CCollision::SetDoorCollisionAt(float x, float y, int Type, int Flags, int N
 	SetDoorCollisionAt(x, y, static_cast<unsigned char>(Type), static_cast<unsigned char>(Flags), static_cast<unsigned char>(Number));
 }
 
+void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int Type, int Number)
+{
+	if(Length <= 1)
+		return;
+	// 门只采样 i < Length - 1。静态地图的阻挡和写入都以同一取整图块为准，
+	// 逐格定位下一次采样，仍保留斜线穿过短角点时恰好落入该格的原始采样。
+	const int End = Length - 2;
+	const auto PosAtSample = [&](int Sample) { return Pos + Direction * Sample; };
+	const auto CellAtSample = [&](int Sample) { return GetPureMapIndex(PosAtSample(Sample)); };
+	const int EndCell = !m_pQmAxiomQuads && End > 1 && CanSkipLineCells(Pos, PosAtSample(End)) ? CellAtSample(End) : -1;
+	for(int i = 0; i <= End; ++i)
+	{
+		const vec2 Current = PosAtSample(i);
+		if(CheckPoint(Current))
+			break;
+		SetDoorCollisionAt(Current.x, Current.y, Type, 0, Number);
+		if(EndCell >= 0 && i < End)
+			i = LastLineSampleInCell(i, End, GetPureMapIndex(Current), EndCell, CellAtSample);
+	}
+}
+
 void CCollision::GetDoorTile(int Index, CDoorTile *pDoorTile) const
 {
 	if(!pDoorTile)

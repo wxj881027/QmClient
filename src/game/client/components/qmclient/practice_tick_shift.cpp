@@ -15,11 +15,22 @@ bool QmPractice::ShiftWorldTicks(CGameWorld &World, int64_t Delta, std::span<int
 
 	if(!QmTickShift::TryShiftFields(Delta, Mode, {&World.m_GameTick}))
 		return false;
-	for(auto &Switcher : World.Switchers())
+	auto *pWrite = Mode == QmTickShift::EMode::COMMIT ? &World.EditSwitchers() : nullptr;
+	for(size_t i = 0; i < World.Switchers().size(); ++i)
 	{
+		const auto &Row = World.Switchers()[i];
 		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
-			if(!QmTickShift::TryShiftFields(Delta, Mode, {Switcher.m_aEndTick[Team] > 0 ? &Switcher.m_aEndTick[Team] : nullptr, Switcher.m_aLastUpdateTick[Team] > 0 ? &Switcher.m_aLastUpdateTick[Team] : nullptr}))
+		{
+			int End = Row.m_aEndTick[Team];
+			int Last = Row.m_aLastUpdateTick[Team];
+			if(!QmTickShift::TryShiftFields(Delta, Mode, {End > 0 ? &End : nullptr, Last > 0 ? &Last : nullptr}))
 				return false;
+			if(pWrite)
+			{
+				(*pWrite)[i].m_aEndTick[Team] = End;
+				(*pWrite)[i].m_aLastUpdateTick[Team] = Last;
+			}
+		}
 	}
 	for(int &Tick : LastAttackTicks)
 		if(!QmTickShift::TryShiftFields(Delta, Mode, {Tick >= 0 ? &Tick : nullptr}))

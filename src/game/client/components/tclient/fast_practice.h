@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-class CFastPractice : public CComponent
+class CFastPractice : public COnDemandComponent
 {
 public:
 	int Sizeof() const override { return sizeof(*this); }
@@ -333,7 +333,7 @@ public:
 	// 分支世界的开关状态是这条时间线的权威。渲染、HUD、命中盒和录制都读这一份；
 	// 服务器快照只写服务器世界，不会覆盖练习里的 /setswitch 结果。
 	// 未启用或世界未建好时返回 nullptr，调用方回落到服务器世界。
-	std::vector<SSwitchers> *PracticeSwitchers();
+	const std::vector<SSwitchers> *PracticeSwitchers();
 	int PracticeSwitchTeam() const;
 	// 练习参与者（本体/分身）的冻结状态来自分支世界：解冻进度条与 HUD 读它，
 	// 服务器快照里的 FreezeEnd 属于另一条世界线。返回 false 表示该 client
@@ -387,7 +387,7 @@ private:
 	bool PublishPracticeWorldSnapshot(CGameWorld &World, int LocalClientId, int DummyClientId);
 	void PublishPracticeWorldState();
 	// 两条预测循环共用的预测状态发布。主循环追赶真实 tick，视觉循环外推快速输入，
-	// 两者必须写出同一套 m_PrevPredictedWorld / m_PredictedChar / m_aClients 状态，
+	// 两者必须写出同一套 m_PreviousPrediction / m_PredictedChar / m_aClients 状态，
 	// 否则镜头插值、分身预测和位置回查会在两条循环之间跳变。
 	bool PublishPracticePredictionBeforeStep(CGameWorld &World, const SPracticePredictTickPlan &Plan, int Tick, bool CopyWorldToPredicted, int LocalClientId);
 	void PublishPracticePredictionAfterStep(CGameWorld &World, const SPracticePredictTickPlan &Plan, int Tick, int LocalClientId);

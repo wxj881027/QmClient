@@ -5,10 +5,14 @@
 #include <base/color.h>
 #include <base/vmath.h>
 
+#include <engine/graphics.h>
+
 #include <game/client/component.h>
 #include <game/client/components/qmclient/collision_position.h>
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 
 // particles
 struct CParticle
@@ -18,14 +22,19 @@ struct CParticle
 		return QmCollision::CanRoundPosition(Pos);
 	}
 
-	bool CanMove(vec2 Displacement) const
+	static bool CanMoveFrom(vec2 Pos, vec2 Displacement, bool Collides)
 	{
-		const vec2 NextPos = m_Pos + Displacement;
-		if(!std::isfinite(m_Pos.x) || !std::isfinite(m_Pos.y) ||
+		const vec2 NextPos = Pos + Displacement;
+		if(!std::isfinite(Pos.x) || !std::isfinite(Pos.y) ||
 			!std::isfinite(Displacement.x) || !std::isfinite(Displacement.y) ||
 			!std::isfinite(NextPos.x) || !std::isfinite(NextPos.y))
 			return false;
-		return !m_Collides || (CanCollideAt(m_Pos) && CanCollideAt(NextPos));
+		return !Collides || (CanCollideAt(Pos) && CanCollideAt(NextPos));
+	}
+
+	bool CanMove(vec2 Displacement) const
+	{
+		return CanMoveFrom(m_Pos, Displacement, m_Collides);
 	}
 
 	void SetDefault()
@@ -73,10 +82,10 @@ struct CParticle
 
 	bool m_Collides;
 
-	// set by the particle system
-	float m_Life;
-	int m_PrevPart;
-	int m_NextPart;
+	// 保留发射参数的旧字段，活跃粒子的寿命和顺序由粒子池管理。
+	float m_Life = 0.f;
+	int m_PrevPart = -1;
+	int m_NextPart = -1;
 };
 
 class CParticles : public CComponent
@@ -113,14 +122,60 @@ private:
 	int m_ParticleQuadContainerIndex;
 	int m_ExtraParticleQuadContainerIndex;
 
-	enum
+	static constexpr int MAX_PARTICLES = 1024 * 8;
+	static constexpr int PAGE_SIZE = 32;
+	// 每组仅首尾两页可能不满。额外页消化边界空位，所有组仍共用 8192 个名额。
+	static constexpr int MAX_GROUP_PAGES = MAX_PARTICLES / PAGE_SIZE + 1;
+	static constexpr int PAGE_COUNT = MAX_PARTICLES / PAGE_SIZE + 2 * NUM_GROUPS;
+
+	struct SMotion
 	{
-		MAX_PARTICLES = 1024 * 8,
+		vec2 m_Pos;
+		vec2 m_Vel;
+		float m_Life;
+		float m_LifeSpan;
+		float m_Rot;
+		float m_Rotspeed;
+		float m_Gravity;
+		float m_Friction;
+		bool m_Collides;
 	};
 
-	CParticle m_aParticles[MAX_PARTICLES];
-	int m_FirstFree;
-	int m_aFirstPart[NUM_GROUPS];
+	struct SAppearance
+	{
+		ColorRGBA m_Color;
+		float m_StartSize;
+		float m_EndSize;
+		float m_StartAlpha;
+		float m_EndAlpha;
+		int m_Spr;
+		bool m_UseAlphaFading;
+	};
+
+	struct SPage
+	{
+		SMotion m_aMotion[PAGE_SIZE];
+		SAppearance m_aAppearance[PAGE_SIZE];
+	};
+
+	struct SGroup
+	{
+		// 页内从旧到新追加，更新与绘制都从最新粒子向前走。
+		int m_Begin;
+		int m_End;
+		std::array<uint16_t, MAX_GROUP_PAGES> m_aPageIds;
+	};
+
+	SPage m_aPages[PAGE_COUNT];
+	SGroup m_aGroups[NUM_GROUPS];
+	void SetGroupActive(int Group, bool Active);
+	uint16_t m_aFreePages[PAGE_COUNT];
+	int m_FreePageCount;
+	int m_ActiveCount;
+
+	// 同一粒子组可能在世界、HUD 和预览中依次渲染，提交接口同步拷走实例。
+	std::array<IGraphics::SRenderSpriteInfo, gs_GraphicsMaxParticlesRenderCount> m_aSprites;
+	std::array<IGraphics::SColoredSprite, IGraphics::MAX_COLORED_SPRITES> m_aColoredSprites;
 
 	float m_FrictionFraction = 0.0f;
 	float m_PreviewFrictionFraction = 0.0f;
@@ -128,13 +183,16 @@ private:
 	int64_t m_LastPreviewTime = 0;
 
 	void Update(float TimePassed, int FirstGroup, int EndGroup, float &FrictionFraction);
-	void Remove(int Group, int Id);
+	void TrimFront(SGroup &Group, int NewBegin);
+	template<typename TVisit>
+	void VisitNewestFirst(const SGroup &Group, TVisit &&Visit);
 
 	template<int TGROUP>
-	class CRenderGroup : public CComponent
+	class CRenderGroup : public COnDemandComponent
 	{
 	public:
 		CParticles *m_pParts;
+		using COnDemandComponent::SetRenderActive;
 		int Sizeof() const override { return sizeof(*this); }
 		void OnRender() override { m_pParts->RenderGroup(TGROUP); }
 	};

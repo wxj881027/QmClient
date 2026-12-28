@@ -8,6 +8,7 @@ layout (set = 0, binding = 1) uniform SEntityParams {
 layout (location = 0) in vec2 vTexCoord;
 layout (location = 1) flat in int vPacked;
 layout (location = 2) in vec2 vWorldPos;
+layout (location = 3) flat in vec4 vEntityColor;
 
 layout (location = 0) out vec4 FragClr;
 
@@ -122,16 +123,7 @@ void main()
 	int Category = (Packed >> 4) & 7;
 	bool Horizontal = (Packed & 128) != 0;
 	bool Wall = Category <= 1 && (Packed & 256) != 0;
-	int Variant = (Packed >> 9) & 127;
-	vec4 Base;
-	if(Wall)
-		Base = gEntityParamsBO.gEntityParams[13 + clamp(Category, 0, 1)];
-	else if(Category == 7)
-		Base = gEntityParamsBO.gEntityParams[9 + clamp(Variant, 0, 3)];
-	else
-		Base = gEntityParamsBO.gEntityParams[2 + Category];
-	float Brightness = Category == 7 ? 1.0 : float(Variant) / 100.0;
-	Base.rgb = clamp(Base.rgb * Brightness, vec3(0.0), vec3(1.0));
+	vec4 Base = vEntityColor;
 
 	if(Wall || Category < CATEGORY_START)
 	{

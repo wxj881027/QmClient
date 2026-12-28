@@ -268,9 +268,7 @@ void CCommandProcessorFragment_OpenGL3_3::FreeQmPrograms()
 void CCommandProcessorFragment_OpenGL3_3::BindRenderTargetTexture(TWGLuint Texture)
 {
 	// 离屏纹理只有单层，必须清除上一笔绘制的 mipmap 采样器，并绑定到着色器使用的 0 号单元。
-	glActiveTexture(GL_TEXTURE0);
-	glBindSampler(0, 0);
-	glBindTexture(GL_TEXTURE_2D, Texture);
+	BindSampledTexture(0, GL_TEXTURE_2D, Texture, 0);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderMediaIslandSdf(const CCommandBuffer::SCommand_RenderMediaIslandSdf *pCommand)
@@ -508,7 +506,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Begin3D(const CCommandBuffer::SCom
 	if(pCommand->m_State.m_ClipEnable)
 	{
 		SetClipRect(pCommand->m_State);
-		glEnable(GL_SCISSOR_TEST);
+		if(!m_LastClipEnable)
+			glEnable(GL_SCISSOR_TEST);
 		m_LastClipEnable = true;
 	}
 	else if(m_LastClipEnable)
@@ -551,9 +550,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Begin3D(const CCommandBuffer::SCom
 		m_pRender3DProgram->SetUniform(m_pRender3DProgram->m_LocUseAtlas, 0);
 	if(HasAtlas)
 	{
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, m_vTextures[View.m_AtlasTexture].m_Tex);
-		glBindSampler(0, m_vTextures[View.m_AtlasTexture].m_Sampler);
+		const auto &Atlas = m_vTextures[View.m_AtlasTexture];
+		BindSampledTexture(0, GL_TEXTURE_2D, Atlas.m_Tex, Atlas.m_Sampler);
 	}
 }
 
@@ -643,7 +641,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_End3D(const CCommandBuffer::SComma
 	if(pCommand->m_State.m_ClipEnable)
 	{
 		SetClipRect(pCommand->m_State);
-		glEnable(GL_SCISSOR_TEST);
+		if(!m_LastClipEnable)
+			glEnable(GL_SCISSOR_TEST);
 		m_LastClipEnable = true;
 	}
 	else if(m_LastClipEnable)
@@ -734,7 +733,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 	if(SourceWidth <= 0 || SourceHeight <= 0)
 		return;
 
-	const GLboolean ScissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
+	const bool ScissorEnabled = m_LastClipEnable;
 	if(ScissorEnabled)
 		glDisable(GL_SCISSOR_TEST);
 
@@ -873,8 +872,11 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(cons
 		return;
 
 	UseProgram(m_pGaussianBlurProgram);
-	glDisable(GL_BLEND);
-	m_LastBlendMode = EBlendMode::NONE;
+	if(m_LastBlendMode != EBlendMode::NONE)
+	{
+		glDisable(GL_BLEND);
+		m_LastBlendMode = EBlendMode::NONE;
+	}
 	BindRenderTargetTexture(Source.m_Texture);
 	const bool Gaussian = pCommand->m_Mode == IGraphics::EBlurMode::GAUSSIAN;
 	const float aTexelOffset[2] = {
@@ -882,55 +884,42 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(cons
 		Gaussian && pCommand->m_Horizontal ? 0.0f : 1.0f / Source.m_Height,
 	};
 	m_pGaussianBlurProgram->SetUniformVec2(m_pGaussianBlurProgram->m_LocTexelOffset, 1, aTexelOffset);
-	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocRadius, pCommand->m_Radius);
 	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocMode, static_cast<int>(pCommand->m_Mode));
-	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocPass, pCommand->m_Pass);
-	m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocWeights, (int)pCommand->m_aWeights.size(), pCommand->m_aWeights.data());
-
-	CCommandBuffer::SVertex aVertices[4]{};
-	aVertices[0].m_Pos = vec2(-1.0f, -1.0f);
-	aVertices[0].m_Tex = vec2(0.0f, 0.0f);
-	aVertices[1].m_Pos = vec2(1.0f, -1.0f);
-	aVertices[1].m_Tex = vec2(1.0f, 0.0f);
-	aVertices[2].m_Pos = vec2(1.0f, 1.0f);
-	aVertices[2].m_Tex = vec2(1.0f, 1.0f);
-	aVertices[3].m_Pos = vec2(-1.0f, 1.0f);
-	aVertices[3].m_Tex = vec2(0.0f, 1.0f);
-	UploadStreamBufferData(EPrimitiveType::QUADS, aVertices, sizeof(CCommandBuffer::SVertex), 1);
-	glBindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
-	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
+	if(Gaussian)
 	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
+		m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocRadius, pCommand->m_Radius);
+		m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocWeights, pCommand->m_Radius + 1, pCommand->m_aWeights.data());
 	}
+	else
+		m_pGaussianBlurProgram->SetUniform(m_pGaussianBlurProgram->m_LocPass, pCommand->m_Pass);
+
+	// 扇形与原索引顺序一致，两个三角形仍是 (0, 1, 2) 和 (0, 2, 3)。
+	glBindVertexArray(m_QuadVertexArray);
 	const auto &Regions = pCommand->m_Regions;
 	if(Regions.m_Count == 0)
 	{
-		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+		glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 	}
 	else
 	{
 		// 与 Vulkan 后端一致：模糊 Pass 只在目标纹理的采样区域上输出，
 		// 采样坐标仍是整幅目标；scissor 坐标与目标纹理行号同向。
-		const GLboolean ScissorWasEnabled = glIsEnabled(GL_SCISSOR_TEST);
-		GLint aPreviousScissor[4] = {0, 0, 0, 0};
-		if(ScissorWasEnabled)
-			glGetIntegerv(GL_SCISSOR_BOX, aPreviousScissor);
-		glEnable(GL_SCISSOR_TEST);
+		const bool ScissorWasEnabled = m_LastClipEnable;
+		if(!ScissorWasEnabled)
+			glEnable(GL_SCISSOR_TEST);
 		for(int i = 0; i < Regions.m_Count; ++i)
 		{
 			const auto Rect = Regions.m_aRects[i].Scissor(Destination.m_Width, Destination.m_Height);
 			if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
 				continue;
 			glScissor(Rect.m_X0, Rect.m_Y0, Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
-			glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+			glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 		}
 		if(ScissorWasEnabled)
-			glScissor(aPreviousScissor[0], aPreviousScissor[1], aPreviousScissor[2], aPreviousScissor[3]);
+			glScissor(m_aLastScissor[0], m_aLastScissor[1], m_aLastScissor[2], m_aLastScissor[3]);
 		else
 			glDisable(GL_SCISSOR_TEST);
 	}
-	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
 }
 
 #endif

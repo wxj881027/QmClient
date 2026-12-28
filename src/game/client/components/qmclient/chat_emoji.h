@@ -533,7 +533,7 @@ public:
 	}
 };
 
-class CQmChatEmoji : public CComponent
+class CQmChatEmoji : public COnDemandUpdateComponent
 {
 	mutable std::array<IGraphics::CTextureHandle, QM_CHAT_EMOJI_COUNT> m_aTextures;
 	mutable CQmChatEmojiLoadState m_LoadState;

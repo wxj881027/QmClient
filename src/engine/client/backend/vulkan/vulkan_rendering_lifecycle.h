@@ -12,7 +12,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <memory>
+#include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -185,13 +188,181 @@ void FreeQmVulkanCommandBuffers(VkCommandPool Pool, std::vector<VkCommandBuffer>
 	Buffers.clear();
 }
 
-template<typename TWaitIdle, typename TSubmit, typename TDestroy>
-bool DestroyQmVulkanRenderTargetAfterUse(bool RenderingPaused, VkImage Image, TWaitIdle &&WaitIdle, TSubmit &&Submit, TDestroy &&Destroy)
+// 销毁命令到达后槽位可以立刻复用，旧的整组句柄由最后使用它的图形队列栅栏保护。
+// 只在图形线程进出此队列。固定容量用完时沿用同步提交路径，不在回收时扩容。
+template<typename TTarget, size_t Capacity>
+class CQmVulkanRenderTargetRetirement
 {
-	if(Image != VK_NULL_HANDLE && !(RenderingPaused ? WaitIdle() : Submit()))
+	struct SEntry
+	{
+		std::optional<size_t> m_FrameIndex;
+		TTarget m_Target{};
+	};
+
+	std::array<SEntry, Capacity> m_aEntries{};
+	size_t m_Count = 0;
+
+	template<typename TDestroy>
+	void ReclaimMatching(std::optional<size_t> FrameIndex, TDestroy &&Destroy)
+	{
+		if(m_Count == 0)
+			return;
+		for(auto &Entry : m_aEntries)
+		{
+			if(!Entry.m_FrameIndex || (FrameIndex && Entry.m_FrameIndex != FrameIndex))
+				continue;
+			Destroy(Entry.m_Target);
+			Entry.m_FrameIndex.reset();
+			--m_Count;
+		}
+	}
+
+public:
+	// 通道中途只允许转移所有权，绝不提交或等待。满队列由调用方延后到合法边界回收。
+	[[nodiscard]] bool TryRetire(TTarget &Target, size_t FrameIndex)
+	{
+		if(Target.m_Image == VK_NULL_HANDLE || m_Count >= Capacity)
+			return false;
+		for(auto &Entry : m_aEntries)
+		{
+			if(Entry.m_FrameIndex)
+				continue;
+			Entry.m_Target = std::exchange(Target, {});
+			Entry.m_FrameIndex = FrameIndex;
+			++m_Count;
+			return true;
+		}
 		return false;
-	Destroy();
-	return true;
+	}
+
+	template<typename TWaitIdle, typename TSubmit, typename TDestroy>
+	[[nodiscard]] bool Release(TTarget &Target, size_t FrameIndex, bool RenderingPaused, bool FramePrepared, TWaitIdle &&WaitIdle, TSubmit &&Submit, TDestroy &&Destroy)
+	{
+		if(Target.m_Image != VK_NULL_HANDLE)
+		{
+			const bool CanSubmit = !RenderingPaused && FramePrepared;
+			if(CanSubmit && TryRetire(Target, FrameIndex))
+				return true;
+
+			if(!(CanSubmit ? Submit() : WaitIdle()))
+				return false;
+
+			// 当前段已经提交并等到栅栏，或帧外设备已经空闲。此前所有目标都由同一图形队列使用。
+			// 一次回收腾出整批槽位，避免队满后同一帧中的每次销毁都再提交一次。
+			ReclaimAfterGraphicsIdle(Destroy);
+		}
+
+		Destroy(Target);
+		return true;
+	}
+
+	template<typename TDestroy>
+	void Reclaim(size_t FrameIndex, TDestroy &&Destroy)
+	{
+		ReclaimMatching(FrameIndex, Destroy);
+	}
+
+	// 仅限所有引用旧目标的命令均已提交并完成时调用。录制中途的内存恢复只能按帧回收。
+	template<typename TDestroy>
+	void ReclaimAfterGraphicsIdle(TDestroy &&Destroy)
+	{
+		ReclaimMatching(std::nullopt, Destroy);
+	}
+};
+
+namespace vulkan_memory
+{
+	// 每块映射内存的切片连续追加，偏移为零的首片持有分配。逆序释放时先清掉块内全部描述符。
+	template<typename TSlice, typename TReleaseDescriptors, typename TReleaseAllocation>
+	void ReleaseStreamSlices(std::vector<TSlice> &vSlices, TReleaseDescriptors &&ReleaseDescriptors, TReleaseAllocation &&ReleaseAllocation)
+	{
+		while(!vSlices.empty())
+		{
+			auto &Slice = vSlices.back();
+			ReleaseDescriptors(Slice);
+			if(Slice.m_OffsetInBuffer == 0)
+				ReleaseAllocation(Slice);
+			vSlices.pop_back();
+		}
+	}
+
+	struct SMemoryType
+	{
+		uint32_t m_Index;
+		VkMemoryPropertyFlags m_Properties;
+	};
+
+	inline std::optional<SMemoryType> FindType(const VkPhysicalDeviceMemoryProperties &Memory, uint32_t TypeBits, VkMemoryPropertyFlags Properties)
+	{
+		// HOST_CACHED 只是偏好。是否需要刷新取决于实际分配的内存类型。
+		const VkMemoryPropertyFlags Required = Properties & ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+		std::optional<SMemoryType> Fallback;
+		for(uint32_t i = 0; i < Memory.memoryTypeCount; ++i)
+		{
+			const auto Flags = Memory.memoryTypes[i].propertyFlags;
+			if((TypeBits & (uint32_t{1} << i)) == 0 || (Flags & Required) != Required)
+				continue;
+			if((Flags & Properties) == Properties)
+				return SMemoryType{i, Flags};
+			if(!Fallback)
+				Fallback = SMemoryType{i, Flags};
+		}
+		return Fallback;
+	}
+
+	inline bool IsHostCoherent(VkMemoryPropertyFlags Properties)
+	{
+		return (Properties & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+	}
+
+	inline std::optional<VkMappedMemoryRange> WriteRange(VkDeviceMemory Memory, VkMemoryPropertyFlags Properties, VkDeviceSize AllocationSize, VkDeviceSize Offset, VkDeviceSize Bytes, VkDeviceSize AtomSize)
+	{
+		if(IsHostCoherent(Properties) || Bytes == 0)
+			return std::nullopt;
+
+		// 传入的是整块映射中的实际写入区间。nonCoherentAtomSize 是二的幂。
+		const VkDeviceSize Mask = AtomSize - 1;
+		const VkDeviceSize End = Offset + Bytes;
+		const VkDeviceSize Padding = (AtomSize - (End & Mask)) & Mask;
+		VkMappedMemoryRange Range{};
+		Range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+		Range.memory = Memory;
+		Range.offset = Offset & ~Mask;
+		Range.size = Padding > AllocationSize - End ? VK_WHOLE_SIZE : End + Padding - Range.offset;
+		return Range;
+	}
+
+	// 流式缓冲按分配块连续追加，每块内的偏移递增。暂存堆会复用空洞，需要先排序。
+	inline size_t MergeRanges(std::span<VkMappedMemoryRange> Ranges, bool Ordered)
+	{
+		if(Ranges.size() <= 1)
+			return Ranges.size();
+		if(!Ordered)
+		{
+			std::sort(Ranges.begin(), Ranges.end(), [](const VkMappedMemoryRange &Left, const VkMappedMemoryRange &Right) {
+				if(Left.memory != Right.memory)
+					return std::less<VkDeviceMemory>{}(Left.memory, Right.memory);
+				return Left.offset < Right.offset;
+			});
+		}
+
+		size_t Count = 1;
+		for(size_t i = 1; i < Ranges.size(); ++i)
+		{
+			const auto &Range = Ranges[i];
+			auto &Last = Ranges[Count - 1];
+			if(Last.memory != Range.memory || (Last.size != VK_WHOLE_SIZE && Range.offset > Last.offset + Last.size))
+			{
+				Ranges[Count++] = Range;
+				continue;
+			}
+			if(Range.size == VK_WHOLE_SIZE)
+				Last.size = VK_WHOLE_SIZE;
+			else if(Last.size != VK_WHOLE_SIZE)
+				Last.size = std::max(Last.size, Range.offset + Range.size - Last.offset);
+		}
+		return Count;
+	}
 }
 
 inline VkMappedMemoryRange QmVulkanReadbackMemoryRange(VkDeviceMemory Memory)
@@ -223,6 +394,46 @@ bool CompleteQmVulkanRenderTargetReadback(CImageInfo &Image, const uint8_t *pSou
 	return true;
 }
 
+struct SQmVulkanBackdropScissors
+{
+	using SRect = SBackdropRegion::SScissor;
+	std::array<SRect, SBackdropRegions::MAX_REGIONS> m_aRects{};
+	int m_Count = 0;
+
+	// 向外扩展一圈以覆盖双线性取样后，原先分离的面板可能落到同一行/列。
+	// 仅合并并集恰好为矩形的情况，保留非矩形交叠时捕获整图的保守路径。
+	SQmVulkanBackdropScissors(const SBackdropRegions &Regions, int Width, int Height)
+	{
+		for(int i = 0; i < Regions.m_Count; ++i)
+		{
+			auto Rect = Regions.m_aRects[i].Scissor(Width, Height);
+			for(int j = 0; j < m_Count;)
+			{
+				const auto &Other = m_aRects[j];
+				const bool SameRow = Other.m_Y0 == Rect.m_Y0 && Other.m_Y1 == Rect.m_Y1;
+				const bool SameColumn = Other.m_X0 == Rect.m_X0 && Other.m_X1 == Rect.m_X1;
+				const auto Contains = [](const SRect &Outer, const SRect &Inner) {
+					return Outer.m_X0 <= Inner.m_X0 && Outer.m_Y0 <= Inner.m_Y0 && Outer.m_X1 >= Inner.m_X1 && Outer.m_Y1 >= Inner.m_Y1;
+				};
+				if((SameRow && Rect.m_X0 <= Other.m_X1 && Rect.m_X1 >= Other.m_X0) ||
+					(SameColumn && Rect.m_Y0 <= Other.m_Y1 && Rect.m_Y1 >= Other.m_Y0) ||
+					Contains(Other, Rect) || Contains(Rect, Other))
+				{
+					Rect = {std::min(Rect.m_X0, Other.m_X0), std::min(Rect.m_Y0, Other.m_Y0),
+						std::max(Rect.m_X1, Other.m_X1), std::max(Rect.m_Y1, Other.m_Y1)};
+					for(int k = j + 1; k < m_Count; ++k)
+						m_aRects[k - 1] = m_aRects[k];
+					--m_Count;
+					j = 0;
+				}
+				else
+					++j;
+			}
+			m_aRects[m_Count++] = Rect;
+		}
+	}
+};
+
 struct SQmVulkanCaptureBlits
 {
 	std::array<VkImageBlit, SBackdropRegions::MAX_REGIONS> m_aBlits{};
@@ -247,13 +458,14 @@ inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D 
 	const int32_t ScaleY = Height > 0 ? (int32_t)Source.height / Height : 0;
 	if(Regions.m_Count == 0 || ScaleX < 2 || ScaleY < 2 || (uint32_t)(ScaleX * Width) != Source.width || (uint32_t)(ScaleY * Height) != Source.height)
 		return Result;
-	for(int i = 0; i < Regions.m_Count; ++i)
+	const SQmVulkanBackdropScissors Scissors(Regions, Width, Height);
+	for(int i = 0; i < Scissors.m_Count; ++i)
 	{
-		const auto Rect = Regions.m_aRects[i].Scissor(Width, Height);
+		const auto Rect = Scissors.m_aRects[i];
 		for(int j = 0; j < i; ++j)
 		{
 			// 双线性边缘可能让原本分离的区域相交，不能向重叠的目标区域写入。
-			const auto Other = Regions.m_aRects[j].Scissor(Width, Height);
+			const auto Other = Scissors.m_aRects[j];
 			if(Rect.m_X0 < Other.m_X1 && Rect.m_X1 > Other.m_X0 && Rect.m_Y0 < Other.m_Y1 && Rect.m_Y1 > Other.m_Y0)
 			{
 				Result.m_aBlits[0] = Full;
@@ -267,7 +479,7 @@ inline SQmVulkanCaptureBlits QmVulkanCaptureBlits(VkExtent2D Source, VkExtent2D 
 		Blit.dstOffsets[0] = {Rect.m_X0, Rect.m_Y1, 0};
 		Blit.dstOffsets[1] = {Rect.m_X1, Rect.m_Y0, 1};
 	}
-	Result.m_Count = (uint32_t)Regions.m_Count;
+	Result.m_Count = (uint32_t)Scissors.m_Count;
 	return Result;
 }
 

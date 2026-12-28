@@ -15,12 +15,13 @@ class CQmVulkanRenderScheduler
 	size_t m_DrawsPerWorker = 1;
 	size_t m_RecordedDraws = 0;
 	size_t m_ThreadIndex = 1;
+	size_t m_FirstWorker = 1;
 	bool m_MainThreadOnly = false;
 
 public:
 	void StartCommands(size_t ThreadCount, size_t EstimatedDraws)
 	{
-		const size_t AvailableWorkers = ThreadCount > 1 ? ThreadCount - 1 : 0;
+		const size_t AvailableWorkers = ThreadCount > m_FirstWorker ? ThreadCount - m_FirstWorker : 0;
 		m_WorkerCount = std::min(AvailableWorkers, EstimatedDraws / MIN_DRAWS_PER_WORKER);
 		if(m_WorkerCount < 2)
 			m_WorkerCount = 0;
@@ -38,7 +39,7 @@ public:
 			return 0;
 		// 工作段保持单调，避免跨命令缓冲回到已经提交的线程。
 		const size_t Worker = std::min(m_RecordedDraws / m_DrawsPerWorker, m_WorkerCount - 1);
-		m_ThreadIndex = std::max(m_ThreadIndex, Worker + 1);
+		m_ThreadIndex = std::max(m_ThreadIndex, m_FirstWorker + Worker);
 		return m_ThreadIndex;
 	}
 
@@ -49,9 +50,21 @@ public:
 
 	void UseMainThread() { m_MainThreadOnly = true; }
 
+	// 工作线程各持有本帧唯一的次级命令缓冲。结束录制后必须等到下一帧才能重用。
+	// 前段只用了部分线程时，后续命令可以继续交给编号更大的空闲线程。
+	void SealWorkers(size_t LastWorker)
+	{
+		if(LastWorker < m_FirstWorker)
+			return;
+		m_FirstWorker = LastWorker + 1;
+		m_ThreadIndex = m_FirstWorker;
+		m_WorkerCount = 0;
+	}
+
 	void NewFrame()
 	{
 		// 主线程尾段执行在所有工作线程之后，只能在帧边界恢复工作线程。
+		m_FirstWorker = 1;
 		m_ThreadIndex = 1;
 		m_MainThreadOnly = false;
 	}

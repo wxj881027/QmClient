@@ -16,22 +16,29 @@ TEST(QmHookCollCandidates, ReusesTargetsForEverySimulatedSegmentAndPreservesOrde
 {
 	CQmHookCollCandidates Cache;
 	int Checks = 0;
+	int Preparations = 0;
+	const auto Prepare = [&] { ++Preparations; };
 	const auto Eligible = [&](int Id) {
 		++Checks;
 		return Id == 1 || Id == 3 || Id == 7;
 	};
 	const std::vector<int> Expected = {1, 7};
-	EXPECT_EQ(Cache.Get(3, Eligible), Expected);
+	EXPECT_EQ(Cache.Get(3, Prepare, Eligible), Expected);
 	const int FirstChecks = Checks;
 	for(int Tick = 0; Tick < 250; ++Tick)
-		EXPECT_EQ(Cache.Get(3, Eligible), Expected);
+		EXPECT_EQ(Cache.Get(3, Prepare, Eligible), Expected);
 	EXPECT_EQ(Checks, FirstChecks);
-	EXPECT_EQ(Cache.Get(1, Eligible), (std::vector<int>{3, 7}));
+	EXPECT_EQ(Cache.Get(1, Prepare, Eligible), (std::vector<int>{3, 7}));
 	EXPECT_GT(Checks, FirstChecks);
+	EXPECT_EQ(Preparations, 1);
 	Cache.Reset();
-	EXPECT_EQ(Cache.Get(3, [](int Id) { return Id == 8; }), (std::vector<int>{8}));
 	Cache.Reset();
-	EXPECT_TRUE(Cache.Get(3, [](int) { return false; }).empty());
+	EXPECT_EQ(Preparations, 1);
+	EXPECT_EQ(Cache.Get(3, Prepare, [](int Id) { return Id == 8; }), (std::vector<int>{8}));
+	EXPECT_EQ(Preparations, 2);
+	Cache.Reset();
+	EXPECT_TRUE(Cache.Get(3, Prepare, [](int) { return false; }).empty());
+	EXPECT_EQ(Preparations, 3);
 }
 
 TEST(QmHookCollGeometry, ReusedScratchPreservesSegmentAndCornerOrder)
@@ -411,6 +418,91 @@ TEST(QmHookCollSpatialIndex, UsesEitherAxisForRowsAndColumnsOfPlayers)
 	for(int Query = 0; Query < 250; ++Query)
 		Index.GetCandidates(Vertical, vAllowed, [](int Id) { return vec2(Id * 512.0f, 0); }, [](int) { return true; });
 	EXPECT_EQ(Index.GetCandidates(Vertical, vAllowed, [](int Id) { return vec2(Id * 512.0f, 0); }, [](int) { return true; }), (std::vector<int>{0}));
+}
+
+TEST(QmSnapshotEntities, SharedReadCollectsAllEntitiesAndDeathsWithoutRescanning)
+{
+	CNetObj_Projectile Projectile{};
+	CNetObj_EntityEx Extension{};
+	CNetEvent_Death Death{};
+	Death.m_ClientId = MAX_CLIENTS - 1;
+	CNetEvent_Death Invalid{};
+	Invalid.m_ClientId = MAX_CLIENTS;
+	const IClient::CSnapItem aItems[] = {
+		{NETOBJTYPE_PROJECTILE, 2, &Projectile, sizeof(Projectile)},
+		{NETEVENTTYPE_DEATH, 7, &Death, sizeof(Death)},
+		{NETOBJTYPE_ENTITYEX, 2, &Extension, sizeof(Extension)},
+		{NETEVENTTYPE_DEATH, 8, &Invalid, sizeof(Invalid)},
+		{NETEVENTTYPE_DEATH, 9, &Death, sizeof(Death)},
+	};
+	const CQmSnapshotEntities::SView View{0, IClient::STATE_ONLINE, (int)std::size(aItems), aItems[0].m_pData};
+	CQmSnapshotEntities Cache;
+	int Reads = 0;
+	const auto ItemAt = [&](int Index) {
+		++Reads;
+		return aItems[Index];
+	};
+	Cache.Collect(View, ItemAt);
+	const auto Deaths = Cache.Deaths(View, ItemAt);
+	Cache.Collect(View, ItemAt);
+	EXPECT_EQ(Reads, View.m_Count);
+	EXPECT_EQ(Deaths.count(), 1u);
+	EXPECT_TRUE(Deaths[MAX_CLIENTS - 1]);
+	ASSERT_EQ(Cache.Entities().size(), 1u);
+	EXPECT_EQ(Cache.Entities()[0].m_pDataEx, &Extension);
+	EXPECT_EQ(Cache.Entities()[0].m_Item.m_pData, &Projectile);
+}
+
+TEST(QmSnapshotEntities, NewPublicationReusingSameStorageCannotRetainOldDeathOrExtension)
+{
+	CNetObj_Laser Laser{};
+	CNetObj_EntityEx Extension{};
+	CNetEvent_Death Death{};
+	Death.m_ClientId = 3;
+	IClient::CSnapItem aItems[] = {
+		{NETOBJTYPE_LASER, 1, &Laser, sizeof(Laser)},
+		{NETOBJTYPE_ENTITYEX, 1, &Extension, sizeof(Extension)},
+		{NETEVENTTYPE_DEATH, 2, &Death, sizeof(Death)},
+	};
+	const auto ItemAt = [&](int Index) { return aItems[Index]; };
+	const CQmSnapshotEntities::SView View{0, IClient::STATE_DEMOPLAYBACK, (int)std::size(aItems), &Laser};
+	CQmSnapshotEntities Cache;
+	Cache.Collect(View, ItemAt);
+	ASSERT_EQ(Cache.Entities().size(), 1u);
+	EXPECT_EQ(Cache.Entities().front().m_pDataEx, &Extension);
+	EXPECT_TRUE(Cache.Deaths(View, ItemAt)[3]);
+
+	Cache.Reset();
+	EXPECT_TRUE(Cache.Entities().empty());
+	aItems[1].m_Id = 4;
+	Death.m_ClientId = -1;
+	Cache.Collect(View, ItemAt);
+	ASSERT_EQ(Cache.Entities().size(), 1u);
+	EXPECT_EQ(Cache.Entities().front().m_pDataEx, nullptr);
+	EXPECT_TRUE(Cache.Deaths(View, ItemAt).none());
+}
+
+TEST(QmSnapshotEntities, ChangedViewUsesIndependentDeathQueryUntilEntityRefresh)
+{
+	CNetObj_Pickup Pickup{};
+	CNetEvent_Death Death{};
+	Death.m_ClientId = 0;
+	const CQmSnapshotEntities::SView Source{0, IClient::STATE_ONLINE, 1, &Pickup};
+	const CQmSnapshotEntities::SView Dummy{1, IClient::STATE_ONLINE, 1, &Death};
+	const auto PickupAt = [&](int) { return IClient::CSnapItem{NETOBJTYPE_PICKUP, 7, &Pickup, sizeof(Pickup)}; };
+	const auto DeathAt = [&](int) { return IClient::CSnapItem{NETEVENTTYPE_DEATH, 0, &Death, sizeof(Death)}; };
+
+	CQmSnapshotEntities Cache;
+	Cache.Collect(Source, PickupAt);
+	EXPECT_TRUE(Cache.Deaths(Dummy, DeathAt)[0]);
+	ASSERT_EQ(Cache.Entities().size(), 1u);
+	EXPECT_EQ(Cache.Entities().front().m_Item.m_pData, &Pickup);
+	Cache.Collect(Dummy, DeathAt);
+	EXPECT_TRUE(Cache.Entities().empty());
+	const CQmSnapshotEntities::SView Replaced{1, IClient::STATE_ONLINE, 1, &Pickup};
+	Cache.Collect(Replaced, PickupAt);
+	ASSERT_EQ(Cache.Entities().size(), 1u);
+	EXPECT_TRUE(Cache.Deaths(Replaced, PickupAt).none());
 }
 
 TEST(QmSnapshotEntities, MatchesExtensionsByIdAndPreservesEntityPayloads)

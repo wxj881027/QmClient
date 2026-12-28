@@ -5,12 +5,17 @@
 #include <game/client/components/qmclient/predicted_event_queue.h>
 #include <game/client/pickup_data.h>
 #include <game/client/prediction/entities/character.h>
+#include <game/client/prediction/entities/laser.h>
 #include <game/client/prediction/entities/pickup.h>
+#include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
+#include <game/layers.h>
 #include <game/mapitems.h>
 
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
+#include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
 #include <memory>
@@ -183,6 +188,107 @@ TEST(PredictionWorldCopy, CleanCopyRemovalDoesNotPropagateDestroyTick)
 	EXPECT_EQ(pSource->m_pChild, nullptr);
 }
 
+TEST(PredictionWorldCopy, FastInputRemovalUpdatesSnapshotWithoutChangingRegularOrPreviousItems)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(0, 0, TILE_CP);
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld Snapshot, Regular, FastInput;
+	CPredictionRenderFrame Previous;
+	Snapshot.Init(&Collision, Snapshot.TuningList(), nullptr);
+	Snapshot.m_GameTick = 98;
+	auto *pSnapshot = AddPickup(Snapshot, 41);
+	pSnapshot->Tick();
+	ASSERT_TRUE(pSnapshot->InDDNetTile());
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	Regular.m_GameTick = 104;
+	ASSERT_TRUE(FastInput.ForkFastInput(Regular));
+	ASSERT_TRUE(FastInput.CaptureRenderFrame(Previous));
+	auto *pRegular = Regular.GetEntity(41, CGameWorld::ENTTYPE_PICKUP);
+	auto *pFast = FastInput.GetEntity(41, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pRegular, nullptr);
+	ASSERT_NE(pFast, nullptr);
+	ASSERT_EQ(Previous.Pickups().size(), 1u);
+	EXPECT_EQ(Previous.Pickups()[0].m_Current.m_Y, 16);
+	EXPECT_EQ(pFast->m_pChild, nullptr);
+
+	FastInput.m_GameTick = 105;
+	pFast->Destroy();
+	EXPECT_EQ(pSnapshot->m_DestroyTick, 105);
+	EXPECT_EQ(pRegular->m_DestroyTick, -1);
+	EXPECT_EQ(Previous.Pickups()[0].m_Current.m_Y, 16);
+	EXPECT_EQ(Previous.GameTick(), 104);
+	EXPECT_EQ(Regular.GameTick(), 104);
+	pSnapshot->m_LastRenderTick = 100;
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	EXPECT_EQ(pRegular->m_DestroyTick, 105);
+	EXPECT_EQ(pRegular->m_LastRenderTick, 100);
+}
+
+TEST(PredictionWorldCopy, ReplacingSnapshotIdCancelsResumeAndSeversOldForkWriteback)
+{
+	CPredictionTestWorld Snapshot, Regular, FastInput;
+	auto *pOriginal = AddPickup(Snapshot, 5);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	ASSERT_TRUE(FastInput.ForkFastInput(Regular));
+	ASSERT_TRUE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	pOriginal->Destroy();
+	EXPECT_FALSE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	auto *pReplacement = AddPickup(Snapshot, 5, vec2(80, 50));
+	EXPECT_FALSE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	auto *pOld = FastInput.GetEntity(5, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pOld, nullptr);
+	EXPECT_EQ(pOld->m_pParent, nullptr);
+	FastInput.m_GameTick = 106;
+	pOld->Destroy();
+	EXPECT_EQ(pReplacement->m_DestroyTick, -1);
+	ASSERT_NE(pReplacement->m_pChild, nullptr);
+	EXPECT_EQ(pReplacement->m_pChild->m_Pos, vec2(80, 50));
+}
+
+TEST(PredictionWorldCopy, ResumeRejectsUnplayedExpiredOrNewlyGeneratedEvents)
+{
+	CPredictionTestWorld Snapshot, Regular;
+	Snapshot.m_WorldConfig.m_PredictEvents = true;
+	Regular.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Snapshot.GameTick(), SOUND_GUN_FIRE);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	EXPECT_FALSE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	ASSERT_EQ(Regular.m_PredictedEvents.size(), 1u);
+	Regular.m_PredictedEvents.front().m_Handled = true;
+	Regular.m_GameTick = Snapshot.GameTick() + 3 * SERVER_TICK_SPEED;
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	ASSERT_EQ(Snapshot.m_PredictedEvents.size(), 1u);
+	EXPECT_TRUE(Snapshot.m_PredictedEvents.front().m_Handled);
+	Regular.m_GameTick++;
+	EXPECT_FALSE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
+
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	ASSERT_TRUE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	Regular.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Snapshot.GameTick(), SOUND_GUN_FIRE});
+	EXPECT_FALSE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
+}
+
+TEST(PredictionWorldCopy, SnapshotClockOrWorldRulesChangingForcesFullReplay)
+{
+	CPredictionTestWorld Snapshot, Regular;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	ASSERT_TRUE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	Snapshot.m_WorldConfig.m_PredictWeapons = true;
+	EXPECT_FALSE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	ASSERT_TRUE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	Snapshot.m_GameTick++;
+	EXPECT_FALSE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	Snapshot.Clear();
+	EXPECT_FALSE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+}
+
 TEST(PredictionWorldCopy, NullAndSelfCopyRemainNoOps)
 {
 	CPredictionTestWorld World;
@@ -220,7 +326,7 @@ TEST(PredictionWorldCopy, RegularPredictionProcessesEventsWithoutAllocatingAnUnu
 
 TEST(PredictionWorldCopy, FastInputRepredictionPlaysEachHammerSwingAndHitOnce)
 {
-	CPredictionTestWorld Predicted, Regular;
+	CPredictionTestWorld Predicted, FastInput;
 	Predicted.m_WorldConfig.m_PredictEvents = true;
 	const int SwingTick = Predicted.GameTick();
 	const vec2 AttackerPos(64, 32);
@@ -239,22 +345,22 @@ TEST(PredictionWorldCopy, FastInputRepredictionPlaysEachHammerSwingAndHitOnce)
 	};
 
 	Swing();
-	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, Regular, SwingTick, PlayEvents));
+	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, FastInput, SwingTick, PlayEvents));
 	ASSERT_EQ(vPlayed, vSwingEvents);
 	vPlayed.clear();
-	Predicted.m_GameTick++;
-	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, Regular, SwingTick, PlayEvents));
-	ASSERT_TRUE(Predicted.CopyWorld(&Regular));
+	FastInput.m_GameTick++;
+	ASSERT_TRUE(QmFinishRegularPredictionTick(FastInput, FastInput, SwingTick, PlayEvents));
+	FastInput.m_PredictedEvents.clear();
 	ASSERT_EQ(Predicted.GameTick(), SwingTick);
 
 	Swing();
-	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, Regular, SwingTick, PlayEvents));
+	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, FastInput, SwingTick, PlayEvents));
 	EXPECT_TRUE(vPlayed.empty());
 
 	// 同一位置的下一次挥锤仍要触发挥锤声和命中特效。
 	Predicted.m_GameTick += SERVER_TICK_SPEED;
 	Swing();
-	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, Regular, Predicted.GameTick(), PlayEvents));
+	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, FastInput, Predicted.GameTick(), PlayEvents));
 	EXPECT_EQ(vPlayed, vSwingEvents);
 }
 
@@ -426,22 +532,23 @@ TEST_F(PredictedHammerPlayback, LooseConfirmationBeforePlaybackDelegatesOnceToSn
 	EXPECT_EQ(m_Swings, 1);
 }
 
-TEST(PredictionWorldCopy, SnapshotAfterFastInputRestoreRecognizesPlayedGunfire)
+TEST(PredictionWorldCopy, SnapshotAfterFastInputForkRecognizesPlayedGunfire)
 {
-	CPredictionTestWorld Predicted, Regular;
+	CPredictionTestWorld Predicted, FastInput;
 	Predicted.m_WorldConfig.m_PredictEvents = true;
 	const int FireTick = Predicted.GameTick();
 	const vec2 Pos(64, 32);
 	Predicted.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, Pos, 2, FireTick, SOUND_GUN_FIRE});
 	int Played = 0;
-	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, Regular, FireTick, [&](int Tick) {
+	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, FastInput, FireTick, [&](int Tick) {
 		QmProcessPredictedEvents(Predicted.m_PredictedEvents, Tick, SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &) {
 			++Played;
 			return true;
 		});
 	}));
 	ASSERT_EQ(Played, 1);
-	ASSERT_TRUE(Predicted.CopyWorld(&Regular));
+	FastInput.m_GameTick++;
+	FastInput.m_PredictedEvents.clear();
 
 	bool NeedsSnapshotPlayback = true;
 	ASSERT_TRUE(Predicted.CheckPredictedEventHandled({NETEVENTTYPE_SOUNDWORLD, Pos, -1, FireTick + 1, SOUND_GUN_FIRE}, &NeedsSnapshotPlayback));
@@ -458,6 +565,221 @@ namespace
 		Input.m_Emote = EMOTE_NORMAL;
 		Input.m_Health = 10;
 		return Input;
+	}
+}
+
+TEST(PredictionWorldCharacters, OnlineInterpolationOmitsSimulationStateAndPracticeKeepsActors)
+{
+	CPredictionTestWorld Source, Current, ExistingChild;
+	CPredictionRenderFrame Previous;
+	auto Input = CharacterInput();
+	Input.m_X = 60;
+	Source.InsertEntity(new CCharacter(&Source, 4, &Input));
+	AddPickup(Source, 3, vec2(20, 12));
+	Source.EditSwitchers().resize(3);
+	Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Source.GameTick(), SOUND_GUN_FIRE);
+	ASSERT_TRUE(ExistingChild.CopyWorld(&Source));
+	ASSERT_TRUE(Source.CaptureRenderFrame(Previous));
+	EXPECT_EQ(Previous.FindCharacterCore(4), nullptr);
+	EXPECT_TRUE(Previous.Pickups().empty());
+	EXPECT_EQ(Source.m_pChild, &ExistingChild);
+
+	ASSERT_TRUE(Source.PublishPracticeFrame(Previous, &Current));
+	EXPECT_EQ(Source.m_pChild, &ExistingChild);
+	ASSERT_NE(Previous.FindCharacterCore(4), nullptr);
+	EXPECT_NE(Previous.FindCharacterCore(4), Source.GetCharacterById(4)->Core());
+	EXPECT_EQ(Previous.FindCharacterCore(4)->m_Pos, vec2(60, 0));
+	EditCharacterCore(Source.GetCharacterById(4), [](CCharacterCore &Core) { Core.m_Pos.x = 90; });
+	EXPECT_EQ(Previous.FindCharacterCore(4)->m_Pos, vec2(60, 0));
+	EXPECT_NE(Current.GetCharacterById(4), nullptr);
+	EXPECT_NE(Current.GetEntity(3, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(Current.m_PredictedEvents.size(), 1u);
+	EXPECT_EQ(Current.Switchers().size(), 3u);
+	ASSERT_TRUE(Source.CaptureRenderFrame(Previous));
+	EXPECT_EQ(Previous.FindCharacterCore(4), nullptr);
+}
+
+TEST(PredictionRenderFrame, PracticeUsesFirstLinkedCharacterAndKeepsTheSimulationIndex)
+{
+	CPredictionTestWorld World;
+	CPredictionRenderFrame Frame;
+	auto Input = CharacterInput();
+	Input.m_X = 56;
+	World.InsertEntity(new CCharacter(&World, 4, &Input), true);
+	Input.m_X = 88;
+	auto *pRegistered = new CCharacter(&World, 4, &Input);
+	World.InsertEntity(pRegistered, true);
+	ASSERT_EQ(World.GetCharacterById(4), pRegistered);
+	ASSERT_TRUE(World.PublishPracticeFrame(Frame, &World));
+	ASSERT_NE(Frame.FindCharacterCore(4), nullptr);
+	EXPECT_EQ(Frame.FindCharacterCore(4)->m_Pos, vec2(56, 0));
+	EXPECT_EQ(Frame.FindCharacterCore(-1), nullptr);
+	EXPECT_EQ(Frame.FindCharacterCore(MAX_CLIENTS), nullptr);
+	EXPECT_EQ(World.GetCharacterById(4), pRegistered);
+	World.Clear();
+	EXPECT_EQ(Frame.FindCharacterCore(4)->m_Pos, vec2(56, 0));
+}
+
+TEST(PredictionWorldCharacters, CopyRegistersFirstDuplicateAndSnapshotRegistersLast)
+{
+	CPredictionTestWorld Source, Copy;
+	auto Input = CharacterInput();
+	Input.m_X = 48;
+	Source.InsertEntity(new CCharacter(&Source, 5, &Input), true);
+	Input.m_X = 120;
+	Source.InsertEntity(new CCharacter(&Source, 5, &Input), true);
+	ASSERT_TRUE(Copy.CopyWorld(&Source));
+	ASSERT_NE(Copy.GetCharacterById(5), nullptr);
+	EXPECT_EQ(Copy.GetCharacterById(5)->m_Pos, vec2(48, 0));
+	EXPECT_EQ(Copy.m_Core.m_apCharacters[5], Copy.GetCharacterById(5)->Core());
+	EXPECT_TRUE(Copy.CharacterIds().contains(5));
+
+	Copy.NetObjBegin(CTeamsCore{}, 0);
+	{
+		CGameWorld::CEntityIterator Iterator(&Copy, CGameWorld::ENTTYPE_CHARACTER);
+		while(CEntity *pEntity = Iterator.Next())
+			pEntity->Keep();
+	}
+	ASSERT_TRUE(Copy.NetObjEnd());
+	ASSERT_NE(Copy.GetCharacterById(5), nullptr);
+	EXPECT_EQ(Copy.GetCharacterById(5)->m_Pos, vec2(120, 0));
+	EXPECT_EQ(Copy.m_Core.m_apCharacters[5], Copy.GetCharacterById(5)->Core());
+	EXPECT_TRUE(Copy.CharacterIds().contains(5));
+	ASSERT_NE(Copy.GetEntity(5, CGameWorld::ENTTYPE_CHARACTER), nullptr);
+	EXPECT_EQ(Copy.GetEntity(5, CGameWorld::ENTTYPE_CHARACTER)->m_Pos, vec2(48, 0));
+}
+
+TEST(PredictionRenderFrame, MovingPickupKeepsEarliestSameIdEvenWhenThatPickupIsStatic)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(1, 0, TILE_CP);
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	for(const int Count : {0, 32})
+	{
+		CPredictionTestWorld World;
+		World.Init(&Collision, World.TuningList(), nullptr);
+		World.m_GameTick = 98;
+		auto *pFirst = AddPickup(World, 41, vec2(120.75f, 27.25f));
+		for(int Id = 0; Id < Count; ++Id)
+			AddPickup(World, Id, vec2(320, 128));
+		auto *pMoving = AddPickup(World, 41, vec2(48.75f, 16.5f), PICKUPFLAG_ROTATE);
+		pMoving->m_Layer = LAYER_SWITCH;
+		pMoving->m_Number = 7;
+		World.Tick();
+		ASSERT_FALSE(pFirst->InDDNetTile());
+		ASSERT_TRUE(pMoving->InDDNetTile());
+
+		CPredictionRenderFrame Frame;
+		ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+		ASSERT_EQ(Frame.Pickups().size(), 1u);
+		const auto &Item = Frame.Pickups().front();
+		EXPECT_EQ(Item.m_Previous.m_X, 120);
+		EXPECT_EQ(Item.m_Previous.m_Y, 27);
+		EXPECT_EQ(Item.m_Current.m_X, 48);
+		EXPECT_EQ(Item.m_Current.m_Y, 12);
+		EXPECT_EQ(Item.m_SwitchNumber, 7);
+		EXPECT_EQ(Item.m_Flags, PICKUPFLAG_ROTATE);
+
+		pFirst->m_Pos.x = 2147483648.0f;
+		ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+		EXPECT_TRUE(Frame.Pickups().empty());
+		pFirst->Destroy();
+		ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+		ASSERT_EQ(Frame.Pickups().size(), 1u);
+		EXPECT_EQ(Frame.Pickups().front().m_Previous.m_X, 48);
+	}
+}
+
+TEST(PredictionRenderFrame, FailedGrowthKeepsOldValuesAndRetryPublishesInSourceOrder)
+{
+	CPredictionTestWorld Source;
+	CPredictionRenderFrame Frame;
+	CProjectileData Shot{};
+	Shot.m_StartTick = 99;
+	Shot.m_StartPos = vec2(64, 96);
+	Shot.m_StartVel = vec2(1, 0);
+	Shot.m_Type = WEAPON_GRENADE;
+	Shot.m_ExtraInfo = true;
+	Shot.m_Owner = 3;
+	Shot.m_Explosive = true;
+	Shot.m_SwitchNumber = 8;
+	Source.InsertEntity(new CProjectile(&Source, 17, &Shot));
+	ASSERT_TRUE(Source.CaptureRenderFrame(Frame));
+	ASSERT_EQ(Frame.Projectiles().size(), 1u);
+	const auto *pInitial = Frame.Projectiles().data();
+	Source.m_GameTick = 101;
+	Source.InsertEntity(new CProjectile(&Source, 15, &Shot));
+	CLaserData Beam{};
+	Beam.m_StartTick = 101;
+	Beam.m_From = vec2(24, 48);
+	Beam.m_To = vec2(200, 80);
+	Beam.m_Type = LASERTYPE_RIFLE;
+	Source.InsertEntity(new CLaser(&Source, 6, &Beam));
+
+	bool Result, Triggered;
+	{
+		CPredictionAllocationFailure Failure(1);
+		Result = Source.CaptureRenderFrame(Frame);
+		Triggered = Failure.Triggered();
+	}
+	ASSERT_TRUE(Triggered);
+	EXPECT_FALSE(Result);
+	EXPECT_EQ(Frame.GameTick(), 100);
+	ASSERT_EQ(Frame.Projectiles().size(), 1u);
+	EXPECT_EQ(Frame.Projectiles().data(), pInitial);
+	EXPECT_EQ(Frame.Projectiles()[0].m_Id, 17);
+	EXPECT_TRUE(Frame.Lasers().empty());
+
+	ASSERT_TRUE(Source.CaptureRenderFrame(Frame));
+	{
+		CPredictionAllocationFailure Failure;
+		Result = Source.CaptureRenderFrame(Frame);
+		Triggered = Failure.Triggered();
+	}
+	EXPECT_TRUE(Result);
+	EXPECT_FALSE(Triggered);
+	Source.Clear();
+	EXPECT_EQ(Frame.GameTick(), 101);
+	ASSERT_EQ(Frame.Projectiles().size(), 2u);
+	EXPECT_EQ(Frame.Projectiles()[0].m_Id, 15);
+	EXPECT_EQ(Frame.Projectiles()[1].m_Id, 17);
+	EXPECT_EQ(Frame.Projectiles()[1].m_Data.m_Owner, 3);
+	EXPECT_EQ(Frame.Projectiles()[1].m_Data.m_SwitchNumber, 8);
+	EXPECT_TRUE(Frame.Projectiles()[1].m_Data.m_Explosive);
+	ASSERT_EQ(Frame.Lasers().size(), 1u);
+	EXPECT_EQ(Frame.Lasers()[0].m_From, Beam.m_From);
+	EXPECT_EQ(Frame.Lasers()[0].m_To, Beam.m_To);
+	Frame.Clear();
+	EXPECT_EQ(Frame.GameTick(), 0);
+	EXPECT_TRUE(Frame.Projectiles().empty());
+	EXPECT_TRUE(Frame.Lasers().empty());
+}
+
+TEST(PredictionWorldCharacters, ReusedCopiesNotifyOnlyTheirOwnInterferenceTargets)
+{
+	CPredictionTestWorld Source, Copy;
+	auto Input = CharacterInput();
+	auto *pLocal = new CCharacter(&Source, 0, &Input);
+	Source.InsertEntity(pLocal);
+	pLocal->m_IsLocal = true;
+	Input.m_X = 20;
+	auto *pTarget = new CCharacter(&Source, 1, &Input);
+	Source.InsertEntity(pTarget);
+	Source.Teams()->Team(0, TEAM_FLOCK);
+	Source.Teams()->Team(1, TEAM_FLOCK);
+	for(int Iteration = 0; Iteration < 3; ++Iteration)
+	{
+		ASSERT_TRUE(Copy.CopyWorld(&Source));
+		auto *pCopyTarget = Copy.GetCharacterById(1);
+		ASSERT_NE(pCopyTarget, nullptr);
+		ASSERT_FALSE(pCopyTarget->IsInterfering());
+		ASSERT_NE(Copy.m_Core.m_apCharacters[0], nullptr);
+		Copy.m_Core.m_apCharacters[0]->TickDeferred();
+		EXPECT_TRUE(pCopyTarget->IsInterfering());
+		EXPECT_FALSE(pTarget->IsInterfering());
 	}
 }
 
@@ -502,7 +824,7 @@ TEST(PredictionWorldCharacters, RemovingOldSameIdCharacterKeepsReplacementRegist
 	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_CHARACTER).Next(), pCurrent);
 }
 
-TEST(PredictionWorldCharacters, HookBacklinkAllocationFailureRetractsAndAllowsAnotherLaunch)
+TEST(PredictionWorldCharacters, HookBacklinkRetargetsWithoutAllocatingAndAllowsAnotherLaunch)
 {
 	CCollision Collision;
 	CPredictionTestWorld World;
@@ -528,21 +850,22 @@ TEST(PredictionWorldCharacters, HookBacklinkAllocationFailureRetractsAndAllowsAn
 	Hooker.m_Input.m_Hook = 1;
 	bool Triggered;
 	{
-		CPredictionAllocationFailure Failure(1);
+		CPredictionAllocationFailure Failure;
 		Hooker.Tick(true);
 		Triggered = Failure.Triggered();
 	}
 
-	EXPECT_TRUE(Triggered);
-	EXPECT_EQ(Hooker.m_HookState, HOOK_RETRACTED);
-	EXPECT_EQ(Hooker.HookedPlayer(), -1);
-	EXPECT_EQ(Hooker.m_HookPos, Hooker.m_Pos);
-	EXPECT_EQ(Hooker.m_TriggeredEvents & COREEVENT_HOOK_ATTACH_PLAYER, 0);
+	EXPECT_FALSE(Triggered);
+	EXPECT_EQ(Hooker.m_HookState, HOOK_GRABBED);
+	EXPECT_EQ(Hooker.HookedPlayer(), 2);
+	EXPECT_NE(Hooker.m_TriggeredEvents & COREEVENT_HOOK_ATTACH_PLAYER, 0);
 	EXPECT_TRUE(pFarTarget->Core()->m_AttachedPlayers.empty());
-	EXPECT_TRUE(pNearTarget->Core()->m_AttachedPlayers.empty());
+	EXPECT_TRUE(pNearTarget->Core()->m_AttachedPlayers.contains(0));
 
 	Hooker.m_Input.m_Hook = 0;
 	Hooker.Tick(true);
+	EXPECT_EQ(Hooker.HookedPlayer(), -1);
+	EXPECT_TRUE(pNearTarget->Core()->m_AttachedPlayers.empty());
 	Hooker.m_Input.m_Hook = 1;
 	Hooker.Tick(true);
 

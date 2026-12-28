@@ -60,3 +60,32 @@ TEST(QmSnapshotLookup, ExtendedTypeMappingsBelongToOnePublication)
 	}
 	EXPECT_EQ(pActive, nullptr);
 }
+
+TEST(QmSnapshotLookup, IndexedPreviousHandlesDuplicatesAndReusedUuidSlots)
+{
+	CSnapshotBuffer Buffer;
+	CQmSnapshotLookup *pActive = nullptr;
+	for(const int Type : {NETOBJTYPE_DDNETCHARACTER, NETOBJTYPE_DDNETPLAYER})
+	{
+		CSnapshotBuilder Builder;
+		Builder.Init();
+		for(int Id = 0; Id < 64; ++Id)
+		{
+			const int Value = Id * 3;
+			ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_CHARACTER, Id, &Value, sizeof(Value)));
+		}
+		const int Duplicate = 999;
+		ASSERT_TRUE(Builder.NewItem(NETOBJTYPE_CHARACTER, 8, &Duplicate, sizeof(Duplicate)));
+		ASSERT_TRUE(Builder.NewItem(Type, 31, &Duplicate, sizeof(Duplicate)));
+		ASSERT_GT(Builder.Finish(&Buffer), 0);
+		const auto &Previous = *Buffer.AsSnapshot();
+		CQmSnapshotLookup Lookup(pActive, CSnapshot::EmptySnapshot(), &Previous);
+		for(int Id = 0; Id < 65; ++Id)
+		{
+			for(int Key : {int(NETOBJTYPE_CHARACTER), int(NETOBJTYPE_DDNETPLAYER), int(NETOBJTYPE_DDNETCHARACTER)})
+				EXPECT_EQ(Lookup.Find(Previous, Key, Id), Previous.FindItem(Key, Id));
+		}
+		EXPECT_EQ(Lookup.Find(Previous, Type, -1), nullptr);
+		EXPECT_EQ(Lookup.Find(Previous, Type, CSnapshot::MAX_ID + 1), nullptr);
+	}
+}

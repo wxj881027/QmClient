@@ -210,6 +210,10 @@ private:
 
 	struct SRuntimeState
 	{
+		uint64_t m_StableIdHash = 0;
+		uint64_t m_ReflowNodeKey = 0;
+		uint64_t m_HeightNodeKey = 0;
+		uint64_t m_WidthNodeKey = 0;
 		float m_DropFeedbackRemaining = 0.0f;
 		float m_LastReflowTargetY = 0.0f;
 		float m_AnimatedContentHeight = 0.0f;
@@ -313,6 +317,8 @@ private:
 	std::vector<uint64_t> m_vMeasureRevisions;
 	std::vector<std::shared_ptr<const CSettingsContentLayout>> m_vContentLayouts;
 	std::vector<CSettingsContentLayoutCache> m_vContentLayoutCaches;
+	// 仅存退场卡片的不可变几何，哈希只选候选槽，命中仍须核对每一行。
+	std::array<CSettingsContentLayoutCache::TGeometry, 64> m_aReusableGeometry;
 	CSettingsCardDefinitionsCache m_DefinitionsCache;
 	uint64_t m_MeasurementEnvironmentRevision = UINT64_MAX;
 	bool m_CachedDefinitionsDirty = false;

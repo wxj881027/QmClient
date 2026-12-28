@@ -84,7 +84,7 @@ public:
 //
 // 主循环把分支世界从 BaseTick 推进到本地时钟，视觉循环从本地末帧外推
 // FastInputTicks 帧，给快速输入提供预览。两条循环维护同一组预测状态
-// （m_PrevPredictedWorld、m_PredictedChar、m_aClients[].m_Predicted、
+// （m_PreviousPrediction、m_PredictedChar、m_aClients[].m_Predicted、
 // 分支位置记录），过去各自写一份 tick 判断，出过「末帧核心写错 tick」
 // 和「新预测 tick 反馈重复播放」的问题。这里只放不依赖 CGameClient 的
 // 纯判定，循环本身按判定结果发布，行为测试直接覆盖这些判定。
@@ -147,7 +147,7 @@ inline bool QmPracticeCatchUpNeedsShift(int StepCount, int GameTickSpeed)
 // 两条循环都按这份判定发布，避免某一处漏写或写错 tick。
 struct SPracticePublishActions
 {
-	bool m_CopyPrevWorld = false;
+	bool m_CapturePreviousFrame = false;
 	bool m_PublishPrevRole = false;
 	bool m_PublishPrevOthers = false;
 	bool m_PublishPredRole = false;
@@ -160,7 +160,7 @@ inline SPracticePublishActions QmResolvePracticePublishActions(const SPracticePr
 	// 步进前的世界就是上一帧：镜头插值与预测差分都从这里取。
 	if(Plan.PublishesSelfFinal(Tick))
 	{
-		Actions.m_CopyPrevWorld = true;
+		Actions.m_CapturePreviousFrame = true;
 		Actions.m_PublishPrevRole = true;
 		Actions.m_PublishPredRole = true;
 	}

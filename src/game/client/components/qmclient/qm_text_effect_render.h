@@ -17,7 +17,6 @@ inline void QmRenderTextContainerWithEffects(ITextRender &TextRender, const STex
 	if(Alpha <= 0.0f)
 		return;
 
-	const ColorRGBA EmptyText(0.0f, 0.0f, 0.0f, 0.0f);
 	const bool BorderEnabled = (Style.m_Effects & QM_TEXT_EFFECT_BORDER) != 0 && Style.m_BorderColor.a > 0.0f && Style.m_BorderRange > 0.0f;
 	const bool GlowEnabled = (Style.m_Effects & QM_TEXT_EFFECT_GLOW) != 0 && Style.m_GlowColor.a > 0.0f && Style.m_GlowRange > 0.0f;
 	const bool RainbowEnabled = (Style.m_Effects & QM_TEXT_EFFECT_RAINBOW) != 0;
@@ -25,8 +24,11 @@ inline void QmRenderTextContainerWithEffects(ITextRender &TextRender, const STex
 	const int BorderPasses = BorderEnabled ? std::clamp(round_to_int(Style.m_BorderRange), 1, 4) : 0;
 	const int GlowPasses = GlowEnabled ? std::clamp(round_to_int(Style.m_GlowRange), 1, 6) : 0;
 	const SQmNameplateEffectPasses Passes = QmNameplateEffectResolvePasses(Style.m_MaxEffectDraws, BorderPasses, GlowPasses);
-	auto RenderOutlineOnly = [&](ColorRGBA Color, float OffsetX, float OffsetY) {
-		TextRender.RenderTextContainer(TextContainerIndex, EmptyText, Color, X + OffsetX, Y + OffsetY);
+	static_assert(6 * 4 + 4 * 8 <= IGraphics::MAX_TEXT_OUTLINES);
+	IGraphics::STextOutlineLayer aLayers[IGraphics::MAX_TEXT_OUTLINES];
+	unsigned Count = 0;
+	const auto RenderOutlineOnly = [&](ColorRGBA Color, float OffsetX, float OffsetY) {
+		aLayers[Count++] = {vec2(X + OffsetX, Y + OffsetY), Color};
 	};
 	static constexpr vec2 s_aBorderDirections[] = {
 		vec2(1.0f, 0.0f),
@@ -71,6 +73,9 @@ inline void QmRenderTextContainerWithEffects(ITextRender &TextRender, const STex
 				RenderOutlineOnly(Border, Dir.x * Radius, Dir.y * Radius);
 		}
 	}
+
+	if(Count)
+		TextRender.RenderTextOutlines(TextContainerIndex, aLayers, Count);
 
 	ColorRGBA TextColor = Style.m_TextColor;
 	if(RainbowEnabled)

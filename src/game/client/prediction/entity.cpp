@@ -34,7 +34,7 @@ CEntity::CEntity(CGameWorld *pGameWorld, int ObjType, vec2 Pos, int ProximityRad
 	m_LastRenderTick = -1;
 }
 
-CEntity::CEntity(const CEntity &Other) :
+CEntity::CEntity(const CEntity &Other) noexcept :
 	m_pPrevTypeEntity(nullptr),
 	m_pNextTypeEntity(nullptr),
 	m_pGameWorld(Other.m_pGameWorld),

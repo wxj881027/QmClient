@@ -665,10 +665,8 @@ bool CServerBrowser::SortCompareQmClients(int Index1, int Index2) const
 	return m_vpServerlist[Index1]->m_Info.m_QmClientCount > m_vpServerlist[Index2]->m_Info.m_QmClientCount;
 }
 
-bool CServerBrowser::SortCompareDifficulty(int Index1, int Index2, bool Descending) const
+bool CServerBrowser::SortCompareDifficulty(const SQmMapDifficultySortKey &Key1, const SQmMapDifficultySortKey &Key2, bool Descending)
 {
-	const SQmMapDifficultySortKey Key1 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index1]->m_Info) : SQmMapDifficultySortKey{};
-	const SQmMapDifficultySortKey Key2 = m_MapDifficultySortKeyFunction ? m_MapDifficultySortKeyFunction(&m_vpServerlist[Index2]->m_Info) : SQmMapDifficultySortKey{};
 	// 未收录/无难度始终排在最后，不随升/降序翻转。
 	const bool Known1 = Key1.m_Stars >= 0;
 	const bool Known2 = Key2.m_Stars >= 0;
@@ -1154,10 +1152,25 @@ void CServerBrowser::Sort()
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareFavoritesNumPlayersAndPing, Descending));
 	else if(SortColumn == IServerBrowser::SORT_QM_CLIENTS)
 		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), CSortWrap(this, &CServerBrowser::SortCompareQmClients, Descending));
-	else if(SortColumn == IServerBrowser::SORT_DIFFICULTY)
-		std::stable_sort(m_vSortedServerlist.begin(), m_vSortedServerlist.end(), [this, Descending](int Index1, int Index2) {
-			return SortCompareDifficulty(Index1, Index2, Descending);
+	else if(SortColumn == IServerBrowser::SORT_DIFFICULTY && m_MapDifficultySortKeyFunction && m_vSortedServerlist.size() > 1)
+	{
+		// 分类解析和目录查询只需对筛选后的每台服务器做一次。键的生命周期限于本次
+		// 排序，下一次目录更新立即生效，同分时保留筛选顺序。
+		struct SRow
+		{
+			int m_Index;
+			SQmMapDifficultySortKey m_Key;
+		};
+		std::vector<SRow> vRows;
+		vRows.reserve(m_vSortedServerlist.size());
+		for(int Index : m_vSortedServerlist)
+			vRows.push_back({Index, m_MapDifficultySortKeyFunction(&m_vpServerlist[Index]->m_Info)});
+		std::stable_sort(vRows.begin(), vRows.end(), [Descending](const SRow &Left, const SRow &Right) {
+			return SortCompareDifficulty(Left.m_Key, Right.m_Key, Descending);
 		});
+		for(size_t i = 0; i < vRows.size(); ++i)
+			m_vSortedServerlist[i] = vRows[i].m_Index;
+	}
 
 	m_Sorthash = SortHash();
 	// 服务器筛选和排序完成后再整理社区，最后的资源交换不分配内存。

@@ -19,6 +19,7 @@
 #include <game/client/components/qmclient/dummy_mini_view_layout.h>
 #include <game/client/components/qmclient/map_download_index.h>
 #include <game/client/components/qmclient/map_preview_panel.h>
+#include <game/client/components/qmclient/map_preview_upload.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
@@ -54,18 +55,9 @@ namespace
 		IGraphics::CTextureHandle Get(int Index) const override { return m_vTextures[Index]; }
 		int Num() const override { return m_vTextures.size(); }
 		void Resize(int Count) { m_vTextures.resize(Count); }
-		bool Upload(int Index, const CImageInfo &Image, int Usage)
+		EQmMapPreviewUpload Upload(int Index, CImageInfo &Image, int Usage)
 		{
-			// 未使用或解码失败的图片沿原规则跳过；有像素的上传拒绝必须重试。
-			if(Image.m_pData == nullptr || Image.m_Width == 0 || Image.m_Height == 0)
-				return true;
-			const int ArrayFlag = Graphics()->TextureLoadFlags();
-			const int Flags = ((Usage & 1) ? ArrayFlag : 0) | ((Usage & 2) ? 0 : (Graphics()->HasTextureArraysSupport() ? IGraphics::TEXLOAD_NO_2D_TEXTURE : 0));
-			const auto Texture = Graphics()->LoadTextureRaw(Image, Flags, "map-preview");
-			if(!Texture.IsValid())
-				return false;
-			m_vTextures[Index] = Texture;
-			return true;
+			return QmUploadMapPreviewImage(*Graphics(), Image, Usage, "map-preview", m_vTextures[Index]);
 		}
 		void UnloadPreview()
 		{
@@ -109,7 +101,7 @@ namespace
 		std::unique_ptr<CMapPreviewImages> m_pImages;
 		std::shared_ptr<CQmBrowserMapPreviewLoadJob> m_pLoadJob;
 		std::weak_ptr<IHttpRequest> m_ValidationDownload;
-		int m_UploadIndex = 0;
+		CQmPreviewImageQueue m_ImageQueue;
 		std::unique_ptr<CMapPreviewLayers> m_pRenderer;
 		CQmMapPreviewLayerPreparation m_LayerPreparation;
 		IGraphics::CRenderTargetHandle m_RenderTarget;
@@ -136,8 +128,9 @@ namespace
 
 		void CancelLoad() noexcept
 		{
-			if(m_pLoadJob != nullptr)
-				m_pLoadJob->m_Cancelled.store(true);
+			m_ImageQueue.Cancel();
+			if(m_pLoadJob && !m_pLoadJob->Finished())
+				m_pLoadJob->Abort();
 		}
 	};
 
@@ -406,33 +399,49 @@ public:
 		auto &Job = *Entry.m_pLoadJob;
 		if(!Job.Finished())
 			return false;
-		const bool Loaded = Job.State() == IJob::STATE_DONE && Job.m_Success;
-		m_Download.LocalLoadResult(Entry.m_ValidationDownload, Loaded);
-		Entry.m_ValidationDownload.reset();
-		if(!Loaded)
-		{
-			Entry.m_LoadFailed = true;
-			Entry.m_RetryAfterTime = Now + MAP_PREVIEW_FAILED_RETRY_DELAY;
-			Entry.m_pLoadJob.reset();
-			return false;
-		}
-		if(!Entry.m_pImages)
+		using EResult = CQmPreviewImageQueue::EResult;
+		const CPerfTimer Timer(QmPerfEnabled());
+		if(Job.State() == IJob::STATE_DONE && Job.m_Success && !Entry.m_pImages)
 		{
 			auto pImages = std::make_unique<CMapPreviewImages>(pGameClient->m_MapImages);
 			pImages->OnInterfacesInit(pGameClient);
-			pImages->Resize(Job.m_vImages.size());
+			pImages->Resize(static_cast<int>(Job.m_vImages.size()));
 			Entry.m_pImages = std::move(pImages);
 		}
-		// 一帧最多上传一张贴图，不让高分辨率纹理集中复制并挤满图形命令缓冲。
-		if(Entry.m_UploadIndex < static_cast<int>(Job.m_vImages.size()))
-		{
-			const CPerfTimer Timer(QmPerfEnabled());
-			const int Index = Entry.m_UploadIndex;
-			if(!Entry.m_pImages->Upload(Index, Job.m_vImages[Index], Job.m_vUsage[Index]))
-				return false;
-			Job.m_vImages[Index].Free();
-			++Entry.m_UploadIndex;
+		bool Submitted = false;
+		const auto Result = Entry.m_ImageQueue.Advance(Entry.m_pLoadJob, IJob::EPriority::INTERACTIVE,
+			[&](const auto &pBatch) { return pGameClient->Engine()->TryAddJob(pBatch); },
+			[&](int Index, CImageInfo &Image, int Usage) {
+				Submitted = true;
+				return Entry.m_pImages->Upload(Index, Image, Usage);
+			});
+		if(Submitted)
 			QmPerfLogStage("perf/map_preview", "upload", Timer.ElapsedMs(), false, pGameClient->Client());
+		if(Result == EResult::PENDING)
+			return false;
+		if(Result == EResult::DISCARDED)
+		{
+			// 后端已消费像素但未创建纹理，下次 Acquire 先释放已上传的部分再重新加载。
+			Entry.m_Retiring = true;
+			Entry.CancelLoad();
+			return false;
+		}
+		// 队列关闭或资源不足没有验证文件内容，不能据此要求重新下载。
+		if(Result != EResult::UNAVAILABLE)
+			m_Download.LocalLoadResult(Entry.m_ValidationDownload, Result == EResult::COMPLETE);
+		Entry.m_ValidationDownload.reset();
+		if(Result == EResult::DECODE_FAILED || Result == EResult::UNAVAILABLE)
+		{
+			// 后续批次也可能失败。先收回已上传的前缀，再允许同名地图重试。
+			if(Entry.m_pImages)
+			{
+				Entry.m_pImages->UnloadPreview();
+				Entry.m_pImages.reset();
+			}
+			Entry.CancelLoad();
+			Entry.m_LoadFailed = true;
+			Entry.m_RetryAfterTime = Now + MAP_PREVIEW_FAILED_RETRY_DELAY;
+			Entry.m_pLoadJob.reset();
 			return false;
 		}
 		// OnMapLoad 在离线模式只 BeginLoad，尚未上传图层；失败候选可直接析构。
@@ -478,12 +487,13 @@ private:
 		{
 			// 先记录下载终态，再提交 worker；不能给早已开始的旧任务补挂新下载身份。
 			const auto ValidationDownload = m_Download.ValidationRequest(Entry.m_aMapName);
-			auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(pGameClient->Storage(), Entry.m_aMapName, Entry.m_aCurrentMapPath, Entry.m_Sixup);
+			auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(pGameClient->Storage(), Entry.m_aMapName, Entry.m_aCurrentMapPath,
+				Entry.m_Sixup, false, -1, 0, IJob::EPriority::INTERACTIVE);
+			pJob->BatchImages();
 			if(pGameClient->Engine()->TryAddJob(pJob))
 			{
 				Entry.m_pLoadJob = std::move(pJob);
 				Entry.m_ValidationDownload = ValidationDownload;
-				Entry.m_UploadIndex = 0;
 				return;
 			}
 		}

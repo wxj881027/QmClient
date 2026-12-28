@@ -3,11 +3,44 @@
 
 #include <game/client/components/tclient/qm_tee_trail.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace qm_tee_trail
 {
+	// 借用帧缓冲的尾部，当前玩家的所有分段共用一份预算。
+	// 只存起始下标，底层数组扩容时不会使已记录的区间失效。
+	class CQuadOutput
+	{
+		std::vector<SQuad> &m_vFrame;
+		const size_t m_First;
+
+	public:
+		CQuadOutput(std::vector<SQuad> &vFrame) :
+			m_vFrame(vFrame), m_First(vFrame.size()) {}
+
+		size_t Count() const { return m_vFrame.size() - m_First; }
+
+		void Reserve() const
+		{
+			// 整帧只预留一条拖尾的上限，后续按实际写入量增长，跨帧复用。
+			m_vFrame.reserve(MAX_QUADS);
+		}
+
+		void Rewind(size_t Count) const
+		{
+			m_vFrame.resize(m_First + Count);
+		}
+
+		void Add(vec2 A, vec2 B, vec2 C, vec2 D, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc, ColorRGBA Cd, bool Additive) const
+		{
+			if(Count() < MAX_QUADS && std::max({Ca.a, Cb.a, Cc.a, Cd.a}) >= 0.001f)
+				m_vFrame.push_back({{A, B, C, D}, {Ca, Cb, Cc, Cd}, Additive});
+		}
+	};
+
 	struct SPixelNoise
 	{
 		float m_Cluster;
@@ -44,7 +77,7 @@ namespace qm_tee_trail
 	// 距离整数部分的低32位用于重播种；非有限值没有有效索引。
 	std::optional<uint32_t> StyleCellId(double Distance);
 
-	void BuildStyledEffect(const SStyleSample *pSamples, size_t Count, int Style, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut, CPixelNoiseCache *pPixelNoiseCache = nullptr);
+	void BuildStyledEffect(const SStyleSample *pSamples, size_t Count, int Style, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output, CPixelNoiseCache *pPixelNoiseCache = nullptr);
 }
 
 #endif

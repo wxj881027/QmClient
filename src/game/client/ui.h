@@ -13,6 +13,7 @@
 #include "QmUi/QmUiFormFactor.h"
 #include "QmUi/QmUiLifetime.h"
 #include "QmUi/UiTokens.h"
+#include "backdrop_graph.h"
 #include "components/tooltips.h"
 #include "lineinput.h"
 #include "ui_rect.h"
@@ -898,10 +899,7 @@ private:
 	mutable std::vector<SQuadBatchRectContainer> m_vQuadBatchRectContainers;
 	std::vector<float> m_vGaussianBlurScopeAlphas;
 	int m_GaussianBlurSuppressionDepth = 0;
-	IGraphics::CRenderTargetHandle m_GaussianBlurSource;
-	IGraphics::CRenderTargetHandle m_GaussianBlurCapture;
-	std::array<IGraphics::CRenderTargetHandle, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS> m_aGaussianBlurTemporary;
-	IGraphics::CRenderTargetHandle m_GaussianBlurTarget;
+	CBackdropGraph m_Backdrop;
 	// 世界/菜单背景离屏层：多采样附件在 End 时 resolve，模糊只采样 resolve 图。
 	IGraphics::CRenderTargetHandle m_BackgroundLayerTarget;
 	int m_BackgroundLayerWidth = 0;
@@ -912,14 +910,6 @@ private:
 	// 背景边界和前景叠层各准备一次快照。
 	uint64_t m_BackgroundBlurFrame = 0;
 	uint64_t m_OverlayBlurFrame = 0;
-	int m_GaussianBlurWidth = 0;
-	int m_GaussianBlurHeight = 0;
-	int m_GaussianBlurCaptureWidth = 0;
-	int m_GaussianBlurCaptureHeight = 0;
-	int m_GaussianBlurTargetWidth = 0;
-	int m_GaussianBlurTargetHeight = 0;
-	int m_GaussianBlurMode = -1;
-	int m_GaussianBlurLevels = 0;
 	bool m_GaussianBlurPrepared = false;
 	uint64_t m_GaussianBlurPreparedFrame = 0;
 	// 记录显式指定的离屏目标。同一帧切换来源后要重新生成模糊。
@@ -1132,6 +1122,7 @@ private:
 	int QuadBatchRectContainer(float Width, float Height, float Rounding, int Corners) const;
 	void RenderQuadContainerBatchable(int QuadContainerIndex, float X, float Y, const ColorRGBA &Color) const;
 	void DestroyGaussianBlurTargets();
+	bool ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource);
 	void DestroyBackgroundLayerTarget();
 	bool PrepareGaussianBlur(bool RefreshFromBackbuffer);
 
@@ -1238,7 +1229,7 @@ public:
 	// 在页面绘制完成后、弹层遮罩之前调用。显式离屏来源仍有优先权。
 	bool RefreshGaussianBlurFromCurrentBackbuffer();
 	bool PrepareGaussianBlur();
-	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_GaussianBlurTarget.IsValid(); }
+	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_Backdrop.Output().IsValid(); }
 	IGraphics::CRenderTargetHandle GaussianBlurTarget() const;
 	// 显式来源只服务当前绘制片段；用完立即失效，避免同帧后续 tooltip/玻璃面板
 	// 把地图预览的模糊源当成自己的背景。

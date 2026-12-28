@@ -306,14 +306,9 @@ public:
 		}
 		if(!m_GlowTexture.IsValid() || m_GlowTexture.IsNullTexture() || !pGraphics->IsTextureHandleAllocated(m_GlowTexture))
 			return;
-		pGraphics->TextureSet(m_GlowTexture);
-		pGraphics->QuadsBegin();
-		pGraphics->QuadsSetSubset(Flip ? 1.0f : 0.0f, 0, Flip ? 0.0f : 1.0f, 1);
-		pGraphics->QuadsSetRotation(Angle);
-		pGraphics->SetColor(Color);
-		IGraphics::CQuadItem Quad(Position.x, Position.y, Size.x * m_GlowQuadScale.x, Size.y * m_GlowQuadScale.y);
-		pGraphics->QuadsDraw(&Quad, 1);
-		pGraphics->QuadsEnd();
+		const IGraphics::SSpriteRect Rect{m_GlowTexture, Position, Size * m_GlowQuadScale, Color, Angle,
+			vec4(Flip ? 1.f : 0.f, 0.f, Flip ? 0.f : 1.f, 1.f)};
+		pGraphics->RenderSpriteRects({&Rect, 1});
 		pGraphics->QuadsSetSubset(0, 0, 1, 1);
 	}
 
@@ -340,14 +335,9 @@ public:
 		// 句柄失效（设备重建、槽位复用）时画出来是实心块，当作不可绘制处理。
 		if(!m_Texture.IsValid() || m_Texture.IsNullTexture() || !pGraphics->IsTextureHandleAllocated(m_Texture))
 			return;
-		pGraphics->TextureSet(m_Texture);
-		pGraphics->QuadsBegin();
-		pGraphics->QuadsSetSubset(Flip ? 1.0f : 0.0f, 0, Flip ? 0.0f : 1.0f, 1);
-		pGraphics->QuadsSetRotation(Angle);
-		pGraphics->SetColor(Color);
-		IGraphics::CQuadItem Quad(Position.x, Position.y, Size.x * m_QuadScale.x, Size.y * m_QuadScale.y);
-		pGraphics->QuadsDraw(&Quad, 1);
-		pGraphics->QuadsEnd();
+		const IGraphics::SSpriteRect Rect{m_Texture, Position, Size * m_QuadScale, Color, Angle,
+			vec4(Flip ? 1.f : 0.f, 0.f, Flip ? 0.f : 1.f, 1.f)};
+		pGraphics->RenderSpriteRects({&Rect, 1});
 		pGraphics->QuadsSetSubset(0, 0, 1, 1);
 	}
 };

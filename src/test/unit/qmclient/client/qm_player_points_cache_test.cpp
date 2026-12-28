@@ -227,3 +227,23 @@ TEST(QmPlayerPointsCache, CancelledPlaytimeRequestCanRestart)
 	ASSERT_TRUE(Cache.CompleteSuccess("player", Retry, 53, 1001, 123));
 	EXPECT_EQ(Cache.GetPlaytime("player").m_Hours, 123);
 }
+
+TEST(QmPlayerPointsCache, RosterWakesAtFirstExpiryWithoutPollingPendingRequests)
+{
+	CQmPlayerPointsCache Cache;
+	const auto Good = Cache.BeginRequest("good");
+	const auto Failed = Cache.BeginRequest("failed");
+	Cache.BeginRequest("pending");
+	ASSERT_TRUE(Cache.CompleteSuccess("good", Good, 123, 1000));
+	ASSERT_TRUE(Cache.CompleteFailure("failed", Failed, 2000));
+	int64_t Wake = 10000000;
+	EXPECT_FALSE(Cache.ShouldQuery("pending", 3000, 1000, &Wake));
+	EXPECT_EQ(Wake, 10000000);
+	EXPECT_FALSE(Cache.ShouldQuery("good", 3000, 1000, &Wake));
+	EXPECT_EQ(Wake, 7201000);
+	EXPECT_FALSE(Cache.ShouldQuery("failed", 3000, 1000, &Wake));
+	EXPECT_EQ(Wake, 32000);
+	EXPECT_FALSE(Cache.ShouldQuery("good", 31000, 1000, &Wake));
+	EXPECT_EQ(Wake, 32000);
+	EXPECT_TRUE(Cache.ShouldQuery("failed", Wake, 1000));
+}

@@ -504,250 +504,126 @@ void CRenderTools::RenderTee7(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 		}
 	}
 
-	// first pass we draw the outline
-	// second pass we draw the filling
-	for(int Pass = 0; Pass < 2; Pass++)
-	{
-		bool OutLine = Pass == 0;
-		if(OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, TEE_PREVIEW_LAYER_OUTLINE))
-			continue;
+	const auto &Skin = pInfo->m_aSixup[g_Config.m_ClDummy];
+	const float Size = pInfo->m_Size;
+	const float Scale = Size / 64.0f;
+	const vec2 BodyPos = Position + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * Scale;
+	const vec2 BodySize = BodyScale * Size;
+	const float Rotation = pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle;
+	const auto &Body = Skin.PartTexture(protocol7::SKINPART_BODY);
+	const auto &Decoration = Skin.PartTexture(protocol7::SKINPART_DECORATION);
+	const auto &Marking = Skin.PartTexture(protocol7::SKINPART_MARKING);
+	const auto &Eyes = Skin.PartTexture(protocol7::SKINPART_EYES);
+	const auto &ColorableFeet = Skin.m_aColorableTextures[protocol7::SKINPART_FEET];
+	const bool HasWhiteFeet = g_Config.m_QmWhiteFeet && IsDrawableTextureAlive(Graphics(), ColorableFeet);
+	const auto &Feet = HasWhiteFeet && !Skin.m_aUseCustomColors[protocol7::SKINPART_FEET] ?
+		ColorableFeet : Skin.PartTexture(protocol7::SKINPART_FEET);
+	const bool HasFeet = IsDrawableTextureAlive(Graphics(), Feet);
+	const bool HasDecoration = IsDrawableTextureAlive(Graphics(), Decoration);
+	const ColorRGBA White(1.f, 1.f, 1.f, Alpha);
+	const auto OutlineTint = TeeOutlineRenderColor(pInfo, ColorRGBA(1.f, 1.f, 1.f), Alpha);
+	const auto Visible = [&](int Layer) { return HasTeePreviewLayer(pInfo->m_TeeRenderFlags, Layer); };
 
-		for(int Filling = 0; Filling < 2; Filling++)
+	// 图集布局是生成期常量。每个角色只写本次可见的图层，保持后脚、身体、前脚的混合顺序。
+	static const auto s_aUv = [] {
+		std::array<vec4, client_data7::NUM_SPRITES> aUv;
+		for(int i = 0; i < client_data7::NUM_SPRITES; ++i)
+			aUv[i] = IGraphics::SpriteUv(client_data7::g_pData->m_aSprites[i]);
+		return aUv;
+	}();
+	IGraphics::SSpriteRect aLayers[16];
+	size_t Count = 0;
+	const auto Add = [&](IGraphics::CTextureHandle Texture, int Sprite, vec2 Center, vec2 Dimensions, ColorRGBA Color, float Angle, bool Flip = false) {
+		dbg_assert(Count < std::size(aLayers), "tee layer limit");
+		auto Uv = Sprite < 0 ? vec4(0.f, 0.f, 1.f, 1.f) : s_aUv[Sprite];
+		if(Flip && Sprite >= 0)
+			std::swap(Uv.x, Uv.z);
+		aLayers[Count++] = {Texture, Center, Dimensions, Color, Angle, Uv};
+	};
+	const auto Foot = [&](bool Front, bool Outline) {
+		const int Layer = Outline ? (Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE) :
+					    (Front ? TEE_PREVIEW_LAYER_FRONT_FEET : TEE_PREVIEW_LAYER_BACK_FEET);
+		if(!HasFeet || !Visible(Layer))
+			return;
+		const CAnimKeyframe *pFoot = Front ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
+		ColorRGBA Color = OutlineTint;
+		if(!Outline)
 		{
-			float AnimScale = pInfo->m_Size * 1.0f / 64.0f;
-			float BaseSize = pInfo->m_Size;
-			if(Filling == 1)
-			{
-				vec2 BodyPos = Position + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale;
-				IGraphics::CQuadItem BodyItem(BodyPos.x, BodyPos.y, BaseSize * BodyScale.x, BaseSize * BodyScale.y);
-				IGraphics::CQuadItem Item;
-				const bool DrawBody = HasTeePreviewLayer(pInfo->m_TeeRenderFlags, OutLine ? TEE_PREVIEW_LAYER_BODY_OUTLINE : TEE_PREVIEW_LAYER_BODY);
-				const bool DrawEyes = !OutLine && HasTeePreviewLayer(pInfo->m_TeeRenderFlags, TEE_PREVIEW_LAYER_EYES);
-
-				if(DrawBody && IsBot && !OutLine)
-				{
-					IGraphics::CQuadItem BotItem(BodyPos.x + (2.f / 3.f) * AnimScale, BodyPos.y + (-16 + 2.f / 3.f) * AnimScale, BaseSize * BodyScale.x, BaseSize * BodyScale.y); // x+0.66, y+0.66 to correct some rendering bug
-
-					// draw bot visuals (background)
-					Graphics()->TextureSet(pInfo->m_aSixup[g_Config.m_ClDummy].m_BotTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-					Graphics()->SelectSprite7(client_data7::SPRITE_TEE_BOT_BACKGROUND);
-					Item = BotItem;
-					Graphics()->QuadsDraw(&Item, 1);
-					Graphics()->QuadsEnd();
-
-					// draw bot visuals (foreground)
-					Graphics()->TextureSet(pInfo->m_aSixup[g_Config.m_ClDummy].m_BotTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-					Graphics()->SelectSprite7(client_data7::SPRITE_TEE_BOT_FOREGROUND);
-					Item = BotItem;
-					Graphics()->QuadsDraw(&Item, 1);
-					Graphics()->SetColor(pInfo->m_aSixup[g_Config.m_ClDummy].m_BotColor.WithAlpha(Alpha));
-					Graphics()->SelectSprite7(client_data7::SPRITE_TEE_BOT_GLOW);
-					Item = BotItem;
-					Graphics()->QuadsDraw(&Item, 1);
-					Graphics()->QuadsEnd();
-				}
-
-				// draw decoration
-				const IGraphics::CTextureHandle &DecorationTexture = pInfo->m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_DECORATION);
-				if(DrawBody && IsDrawableTextureAlive(Graphics(), DecorationTexture))
-				{
-					Graphics()->TextureSet(DecorationTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
-					const ColorRGBA DecorationColor = pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_DECORATION];
-					Graphics()->SetColor(OutLine ? TeeOutlineRenderColor(pInfo, DecorationColor, Alpha) : DecorationColor.WithAlpha(Alpha));
-					Graphics()->SelectSprite7(OutLine ? client_data7::SPRITE_TEE_DECORATION_OUTLINE : client_data7::SPRITE_TEE_DECORATION);
-					Item = BodyItem;
-					Graphics()->QuadsDraw(&Item, 1);
-					Graphics()->QuadsEnd();
-				}
-
-				// draw body (behind marking)
-				const IGraphics::CTextureHandle &BodyTexture = pInfo->m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY);
-				if(DrawBody)
-				{
-					Graphics()->TextureSet(BodyTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
-					if(OutLine)
-					{
-						Graphics()->SetColor(TeeOutlineRenderColor(pInfo, ColorRGBA(1.0f, 1.0f, 1.0f), Alpha));
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_BODY_OUTLINE);
-					}
-					else
-					{
-						Graphics()->SetColor(pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_BODY].WithAlpha(Alpha));
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_BODY);
-					}
-					Item = BodyItem;
-					Graphics()->QuadsDraw(&Item, 1);
-					Graphics()->QuadsEnd();
-				}
-
-				// draw marking
-				const IGraphics::CTextureHandle &MarkingTexture = pInfo->m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_MARKING);
-				if(DrawBody && IsDrawableTextureAlive(Graphics(), MarkingTexture) && !OutLine)
-				{
-					Graphics()->TextureSet(MarkingTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
-					ColorRGBA MarkingColor = pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_MARKING];
-					Graphics()->SetColor(MarkingColor.r * MarkingColor.a, MarkingColor.g * MarkingColor.a, MarkingColor.b * MarkingColor.a, MarkingColor.a * Alpha);
-					Graphics()->SelectSprite7(client_data7::SPRITE_TEE_MARKING);
-					Item = BodyItem;
-					Graphics()->QuadsDraw(&Item, 1);
-					Graphics()->QuadsEnd();
-				}
-
-				// draw body (in front of marking)
-				if(DrawBody && !OutLine)
-				{
-					Graphics()->TextureSet(BodyTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-					for(int t = 0; t < 2; t++)
-					{
-						Graphics()->SelectSprite7(t == 0 ? client_data7::SPRITE_TEE_BODY_SHADOW : client_data7::SPRITE_TEE_BODY_UPPER_OUTLINE);
-						Item = BodyItem;
-						Graphics()->QuadsDraw(&Item, 1);
-					}
-					Graphics()->QuadsEnd();
-				}
-
-				// draw eyes
-				const IGraphics::CTextureHandle &EyesTexture = pInfo->m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_EYES);
-				if(DrawEyes && IsDrawableTextureAlive(Graphics(), EyesTexture))
-				{
-					Graphics()->TextureSet(EyesTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
-					if(IsBot)
-					{
-						Graphics()->SetColor(pInfo->m_aSixup[g_Config.m_ClDummy].m_BotColor.WithAlpha(Alpha));
-						Emote = EMOTE_SURPRISE;
-					}
-					else
-					{
-						Graphics()->SetColor(pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_EYES].WithAlpha(Alpha));
-					}
-					switch(Emote)
-					{
-					case EMOTE_PAIN:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_EYES_PAIN);
-						break;
-					case EMOTE_HAPPY:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_EYES_HAPPY);
-						break;
-					case EMOTE_SURPRISE:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_EYES_SURPRISE);
-						break;
-					case EMOTE_ANGRY:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_EYES_ANGRY);
-						break;
-					default:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_EYES_NORMAL);
-						break;
-					}
-
-					float EyeScale = BaseSize * 0.60f;
-					float h = Emote == EMOTE_BLINK ? BaseSize * 0.15f / 2.0f : EyeScale / 2.0f;
-					vec2 Offset = vec2(Direction.x * 0.125f, -0.05f + Direction.y * 0.10f) * BaseSize;
-					IGraphics::CQuadItem QuadItem(BodyPos.x + Offset.x, BodyPos.y + Offset.y, EyeScale, h);
-					Graphics()->QuadsDraw(&QuadItem, 1);
-					Graphics()->QuadsEnd();
-				}
-
-				// draw xmas hat
-				if(DrawBody && !OutLine && IsDrawableTextureAlive(Graphics(), pInfo->m_aSixup[g_Config.m_ClDummy].m_HatTexture))
-				{
-					Graphics()->TextureSet(pInfo->m_aSixup[g_Config.m_ClDummy].m_HatTexture);
-					Graphics()->QuadsBegin();
-					Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
-					Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-					int Flag = Direction.x < 0.0f ? IGraphics::SPRITE_FLAG_FLIP_X : 0;
-					switch(pInfo->m_aSixup[g_Config.m_ClDummy].m_HatSpriteIndex)
-					{
-					case 0:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_HATS_TOP1, Flag);
-						break;
-					case 1:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_HATS_TOP2, Flag);
-						break;
-					case 2:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_HATS_SIDE1, Flag);
-						break;
-					case 3:
-						Graphics()->SelectSprite7(client_data7::SPRITE_TEE_HATS_SIDE2, Flag);
-					}
-					Item = BodyItem;
-					Graphics()->QuadsDraw(&Item, 1);
-					Graphics()->QuadsEnd();
-				}
-			}
-
-			// draw feet
-			const int FootLayer = Filling ? TEE_PREVIEW_LAYER_FRONT_FEET : TEE_PREVIEW_LAYER_BACK_FEET;
-			const int FootOutlineLayer = Filling ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE;
-			if((OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, FootOutlineLayer)) ||
-				(!OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, FootLayer)))
-				continue;
-			const CTeeRenderInfo::CSixup &Sixup = pInfo->m_aSixup[g_Config.m_ClDummy];
-			const IGraphics::CTextureHandle &FeetTexture = (g_Config.m_QmWhiteFeet && !Sixup.m_aUseCustomColors[protocol7::SKINPART_FEET] &&
-									       IsDrawableTextureAlive(Graphics(), Sixup.m_aColorableTextures[protocol7::SKINPART_FEET])) ?
-									       Sixup.m_aColorableTextures[protocol7::SKINPART_FEET] :
-									       Sixup.PartTexture(protocol7::SKINPART_FEET);
-			if(!IsDrawableTextureAlive(Graphics(), FeetTexture))
-				continue;
-			Graphics()->TextureSet(FeetTexture);
-			Graphics()->QuadsBegin();
-			const CAnimKeyframe *pFoot = Filling ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
-
-			float w = (BaseSize / 2.1f) * FeetScale.x;
-			float h = (BaseSize / 2.1f) * FeetScale.y;
-
-			Graphics()->QuadsSetRotation(pFoot->m_Angle * pi * 2 + FeetAngle);
-
-			if(OutLine)
-			{
-				Graphics()->SetColor(TeeOutlineRenderColor(pInfo, ColorRGBA(1.0f, 1.0f, 1.0f), Alpha));
-				Graphics()->SelectSprite7(client_data7::SPRITE_TEE_FOOT_OUTLINE);
-			}
-			else
-			{
-				bool Indicate = !pInfo->m_GotAirJump && g_Config.m_ClAirjumpindicator;
-				float ColorScale = 1.0f;
-				if(Indicate)
-					ColorScale = 0.5f;
-				const bool WhiteFeet = g_Config.m_QmWhiteFeet && (pInfo->m_CustomColoredSkin || Sixup.m_aUseCustomColors[protocol7::SKINPART_FEET] ||
-											 IsDrawableTextureAlive(Graphics(), Sixup.m_aColorableTextures[protocol7::SKINPART_FEET]));
-				if(WhiteFeet)
-					Graphics()->SetColor(ColorScale, ColorScale, ColorScale, Alpha);
-				else
-					Graphics()->SetColor(
-						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].r * ColorScale,
-						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].g * ColorScale,
-						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].b * ColorScale,
-						pInfo->m_aSixup[g_Config.m_ClDummy].m_aColors[protocol7::SKINPART_FEET].a * Alpha);
-				Graphics()->SelectSprite7(client_data7::SPRITE_TEE_FOOT);
-			}
-
-			IGraphics::CQuadItem QuadItem(Position.x + pFoot->m_X * AnimScale, Position.y + pFoot->m_Y * AnimScale, w, h);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-			Graphics()->QuadsEnd();
+			const float Brightness = !pInfo->m_GotAirJump && g_Config.m_ClAirjumpindicator ? 0.5f : 1.0f;
+			const bool WhiteFeet = HasWhiteFeet || (g_Config.m_QmWhiteFeet && (pInfo->m_CustomColoredSkin || Skin.m_aUseCustomColors[protocol7::SKINPART_FEET]));
+			const auto Tint = Skin.m_aColors[protocol7::SKINPART_FEET];
+			Color = WhiteFeet ? ColorRGBA(Brightness, Brightness, Brightness, Alpha) :
+					    ColorRGBA(Tint.r * Brightness, Tint.g * Brightness, Tint.b * Brightness, Tint.a * Alpha);
 		}
+		Add(Feet, Outline ? client_data7::SPRITE_TEE_FOOT_OUTLINE : client_data7::SPRITE_TEE_FOOT,
+			Position + vec2(pFoot->m_X, pFoot->m_Y) * Scale, FeetScale * (Size / 2.1f), Color, pFoot->m_Angle * pi * 2 + FeetAngle);
+	};
+
+	if(Visible(TEE_PREVIEW_LAYER_OUTLINE))
+	{
+		Foot(false, true);
+		if(Visible(TEE_PREVIEW_LAYER_BODY_OUTLINE))
+		{
+			if(HasDecoration)
+				Add(Decoration, client_data7::SPRITE_TEE_DECORATION_OUTLINE, BodyPos, BodySize,
+					TeeOutlineRenderColor(pInfo, Skin.m_aColors[protocol7::SKINPART_DECORATION], Alpha), Rotation);
+			Add(Body, client_data7::SPRITE_TEE_BODY_OUTLINE, BodyPos, BodySize, OutlineTint, Rotation);
+		}
+		Foot(true, true);
 	}
+
+	Foot(false, false);
+	if(Visible(TEE_PREVIEW_LAYER_BODY))
+	{
+		if(IsBot)
+		{
+			const vec2 BotPos = BodyPos + vec2(2.f / 3.f, -16 + 2.f / 3.f) * Scale;
+			Add(Skin.m_BotTexture, client_data7::SPRITE_TEE_BOT_BACKGROUND, BotPos, BodySize, White, 0.f);
+			Add(Skin.m_BotTexture, client_data7::SPRITE_TEE_BOT_FOREGROUND, BotPos, BodySize, White, 0.f);
+			Add(Skin.m_BotTexture, client_data7::SPRITE_TEE_BOT_GLOW, BotPos, BodySize, Skin.m_BotColor.WithAlpha(Alpha), 0.f);
+		}
+		if(HasDecoration)
+			Add(Decoration, client_data7::SPRITE_TEE_DECORATION, BodyPos, BodySize, Skin.m_aColors[protocol7::SKINPART_DECORATION].WithAlpha(Alpha), Rotation);
+		Add(Body, client_data7::SPRITE_TEE_BODY, BodyPos, BodySize, Skin.m_aColors[protocol7::SKINPART_BODY].WithAlpha(Alpha), Rotation);
+		if(IsDrawableTextureAlive(Graphics(), Marking))
+		{
+			const auto Tint = Skin.m_aColors[protocol7::SKINPART_MARKING];
+			Add(Marking, client_data7::SPRITE_TEE_MARKING, BodyPos, BodySize, ColorRGBA(Tint.r * Tint.a, Tint.g * Tint.a, Tint.b * Tint.a, Tint.a * Alpha), Rotation);
+		}
+		Add(Body, client_data7::SPRITE_TEE_BODY_SHADOW, BodyPos, BodySize, White, Rotation);
+		Add(Body, client_data7::SPRITE_TEE_BODY_UPPER_OUTLINE, BodyPos, BodySize, White, Rotation);
+	}
+	if(Visible(TEE_PREVIEW_LAYER_EYES) && IsDrawableTextureAlive(Graphics(), Eyes))
+	{
+		if(IsBot)
+			Emote = EMOTE_SURPRISE;
+		int Sprite = client_data7::SPRITE_TEE_EYES_NORMAL;
+		switch(Emote)
+		{
+		case EMOTE_PAIN: Sprite = client_data7::SPRITE_TEE_EYES_PAIN; break;
+		case EMOTE_HAPPY: Sprite = client_data7::SPRITE_TEE_EYES_HAPPY; break;
+		case EMOTE_SURPRISE: Sprite = client_data7::SPRITE_TEE_EYES_SURPRISE; break;
+		case EMOTE_ANGRY: Sprite = client_data7::SPRITE_TEE_EYES_ANGRY; break;
+		}
+		const float Width = Size * 0.60f;
+		const float Height = Emote == EMOTE_BLINK ? Size * 0.15f / 2.0f : Width / 2.0f;
+		const vec2 Offset = vec2(Direction.x * 0.125f, -0.05f + Direction.y * 0.10f) * Size;
+		const auto Tint = IsBot ? Skin.m_BotColor : Skin.m_aColors[protocol7::SKINPART_EYES];
+		Add(Eyes, Sprite, BodyPos + Offset, vec2(Width, Height), Tint.WithAlpha(Alpha), Rotation);
+	}
+	if(Visible(TEE_PREVIEW_LAYER_BODY) && IsDrawableTextureAlive(Graphics(), Skin.m_HatTexture))
+	{
+		static constexpr int s_aHats[] = {client_data7::SPRITE_TEE_HATS_TOP1, client_data7::SPRITE_TEE_HATS_TOP2,
+			client_data7::SPRITE_TEE_HATS_SIDE1, client_data7::SPRITE_TEE_HATS_SIDE2};
+		const int Sprite = static_cast<size_t>(Skin.m_HatSpriteIndex) < std::size(s_aHats) ? s_aHats[Skin.m_HatSpriteIndex] : -1;
+		Add(Skin.m_HatTexture, Sprite, BodyPos, BodySize, White, Rotation, Direction.x < 0.f);
+	}
+	Foot(true, false);
+	Graphics()->RenderSpriteRects({aLayers, Count});
 }
 
 void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos, float Alpha, vec2 BodyScale, vec2 FeetScale, float BodyAngle, float FeetAngle) const
 {
-	vec2 Direction = Dir;
-	vec2 Position = Pos;
-
 	const float TinyBodyScale = 0.7f;
 	const float TinyFeetScale = 0.85f;
 	float SizeMultiplier = (g_Config.m_QmTinyTeeSize / 100.0f);
@@ -784,151 +660,126 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 			}
 		}
 	}
-	// first pass we draw the outline
-	// second pass we draw the filling
-	for(int Pass = 0; Pass < 2; Pass++)
+	// 各层共享姿态。小角色的脚沿用原始乘除顺序，避免位移和尺寸发生舍入变化。
+	const int Mask = ResolveTeePreviewLayers(pInfo->m_TeeRenderFlags);
+	const float BodyFactor = TinyBodyScale * SizeMultiplier;
+	float AnimScale, BaseSize;
+	GetRenderTeeAnimScaleAndBaseSize(pInfo, AnimScale, BaseSize);
+	if(TinyTee)
 	{
-		int OutLine = Pass == 0 ? 1 : 0;
-		if(OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, TEE_PREVIEW_LAYER_OUTLINE))
-			continue;
-
-		for(int Filling = 0; Filling < 2; Filling++)
-		{
-			float AnimScale, BaseSize;
-			GetRenderTeeAnimScaleAndBaseSize(pInfo, AnimScale, BaseSize);
-
-			if(TinyTee)
-			{
-				BaseSize *= TinyBodyScale * SizeMultiplier;
-				AnimScale *= TinyBodyScale * SizeMultiplier;
-			}
-
-			if(Filling == 1)
-			{
-				vec2 BodyPos = Position + vec2(pAnim->GetBody()->m_X, pAnim->GetBody()->m_Y) * AnimScale;
-				float RenderBodyScale;
-				GetRenderTeeBodyScale(BaseSize, RenderBodyScale);
-				if(HasTeePreviewLayer(pInfo->m_TeeRenderFlags, OutLine ? TEE_PREVIEW_LAYER_BODY_OUTLINE : TEE_PREVIEW_LAYER_BODY))
-				{
-					const IGraphics::CTextureHandle &BodyTexture = OutLine == 1 ? pSkinTextures->m_BodyOutline : pSkinTextures->m_Body;
-					if(IsDrawableTextureAlive(Graphics(), BodyTexture))
-					{
-						Graphics()->QuadsSetRotation(pAnim->GetBody()->m_Angle * pi * 2 + BodyAngle);
-						Graphics()->SetColor(OutLine ? TeeOutlineRenderColor(pInfo, pInfo->m_ColorBody, Alpha) : pInfo->m_ColorBody.WithAlpha(Alpha));
-						Graphics()->TextureSet(BodyTexture);
-						Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, OutLine, BodyPos.x, BodyPos.y, RenderBodyScale * BodyScale.x, RenderBodyScale * BodyScale.y);
-					}
-				}
-
-				// draw eyes
-				if(Pass == 1 && HasTeePreviewLayer(pInfo->m_TeeRenderFlags, TEE_PREVIEW_LAYER_EYES))
-				{
-					int QuadOffset = 2;
-					int EyeQuadOffset = 0;
-					int TeeEye = 0;
-
-					switch(Emote)
-					{
-					case EMOTE_PAIN:
-						EyeQuadOffset = 0;
-						TeeEye = SPRITE_TEE_EYE_PAIN - SPRITE_TEE_EYE_NORMAL;
-						break;
-					case EMOTE_HAPPY:
-						EyeQuadOffset = 1;
-						TeeEye = SPRITE_TEE_EYE_HAPPY - SPRITE_TEE_EYE_NORMAL;
-						break;
-					case EMOTE_SURPRISE:
-						EyeQuadOffset = 2;
-						TeeEye = SPRITE_TEE_EYE_SURPRISE - SPRITE_TEE_EYE_NORMAL;
-						break;
-					case EMOTE_ANGRY:
-						EyeQuadOffset = 3;
-						TeeEye = SPRITE_TEE_EYE_ANGRY - SPRITE_TEE_EYE_NORMAL;
-						break;
-					default:
-						EyeQuadOffset = 4;
-						break;
-					}
-
-					float EyeScale = BaseSize * 0.40f * BodyScale.x;
-					float h = (Emote == EMOTE_BLINK ? BaseSize * 0.15f : BaseSize * 0.40f) * BodyScale.y;
-					float EyeSeparation = (0.075f - 0.010f * absolute(Direction.x)) * BaseSize * BodyScale.x;
-					vec2 Offset = vec2(Direction.x * 0.125f * BodyScale.x, (-0.05f + Direction.y * 0.10f) * BodyScale.y) * BaseSize;
-
-					const IGraphics::CTextureHandle &EyesTexture = pSkinTextures->m_aEyes[TeeEye];
-					if(IsDrawableTextureAlive(Graphics(), EyesTexture))
-					{
-						Graphics()->TextureSet(EyesTexture);
-						Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, QuadOffset + EyeQuadOffset, BodyPos.x - EyeSeparation + Offset.x, BodyPos.y + Offset.y, EyeScale / (64.f * 0.4f), h / (64.f * 0.4f));
-						Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, QuadOffset + EyeQuadOffset, BodyPos.x + EyeSeparation + Offset.x, BodyPos.y + Offset.y, -EyeScale / (64.f * 0.4f), h / (64.f * 0.4f));
-					}
-				}
-			}
-
-			const int FootLayer = Filling ? TEE_PREVIEW_LAYER_FRONT_FEET : TEE_PREVIEW_LAYER_BACK_FEET;
-			const int FootOutlineLayer = Filling ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE;
-			if((OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, FootOutlineLayer)) ||
-				(!OutLine && !HasTeePreviewLayer(pInfo->m_TeeRenderFlags, FootLayer)))
-				continue;
-
-			if(TinyTee)
-			{
-				BaseSize /= TinyBodyScale * SizeMultiplier;
-				AnimScale /= TinyBodyScale * SizeMultiplier;
-			}
-
-			// draw feet
-			const CAnimKeyframe *pFoot = Filling ? pAnim->GetFrontFoot() : pAnim->GetBackFoot();
-
-			float w = BaseSize * FeetScale.x;
-			float h = (BaseSize / 2) * FeetScale.y;
-
-			if(TinyTee)
-			{
-				w *= TinyFeetScale * SizeMultiplier;
-				h *= TinyFeetScale * SizeMultiplier;
-			}
-
-			int QuadOffset = 7;
-			if(Dir.x < 0 && pInfo->m_FeetFlipped)
-			{
-				QuadOffset += 2;
-			}
-
-			Graphics()->QuadsSetRotation(pFoot->m_Angle * pi * 2 + FeetAngle);
-
-			bool Indicate = !pInfo->m_GotAirJump && g_Config.m_ClAirjumpindicator;
-			float ColorScale = 1.0f;
-
-			if(!OutLine)
-			{
-				++QuadOffset;
-				if(Indicate)
-					ColorScale = 0.5f;
-			}
-
-			// 白脚映射：保留当前皮肤自己的脚部色度贴图，只把乘色改成白色。
-			// 这样形状、锚点和脚部裁剪都与皮肤本身一致，不再借用 x_ninja 的脚部贴图。
-			const ColorRGBA FeetTint = WhiteFeet ? ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f) : pInfo->m_ColorFeet;
-			Graphics()->SetColor(OutLine ?
-						     TeeOutlineRenderColor(pInfo, FeetTint, Alpha) :
-						     (WhiteFeet ? ColorRGBA(ColorScale, ColorScale, ColorScale, Alpha) :
-								  ColorRGBA(pInfo->m_ColorFeet.r * ColorScale, pInfo->m_ColorFeet.g * ColorScale, pInfo->m_ColorFeet.b * ColorScale, Alpha)));
-
-			const IGraphics::CTextureHandle *pFeetTexture = OutLine == 1 ? &pSkinTextures->m_FeetOutline : &pSkinTextures->m_Feet;
-			if(WhiteFeet && !pInfo->m_CustomColoredSkin)
-			{
-				const IGraphics::CTextureHandle *pWhiteFeetTexture = OutLine == 1 ? &pInfo->m_ColorableRenderSkin.m_FeetOutline : &pInfo->m_ColorableRenderSkin.m_Feet;
-				if(IsDrawableTextureAlive(Graphics(), *pWhiteFeetTexture))
-					pFeetTexture = pWhiteFeetTexture;
-			}
-			if(!IsDrawableTextureAlive(Graphics(), *pFeetTexture))
-				continue;
-			Graphics()->TextureSet(*pFeetTexture);
-
-			Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, QuadOffset, Position.x + pFoot->m_X * AnimScale, Position.y + pFoot->m_Y * AnimScale, w / 64.f, h / 32.f);
-		}
+		BaseSize *= BodyFactor;
+		AnimScale *= BodyFactor;
 	}
+	const auto &Body = *pAnim->GetBody();
+	const vec2 BodyPos = Pos + vec2(Body.m_X, Body.m_Y) * AnimScale;
+	const float BodyRotation = Body.m_Angle * pi * 2 + BodyAngle;
+	float RenderBodyScale;
+	GetRenderTeeBodyScale(BaseSize, RenderBodyScale);
+	const vec2 BodyDimensions = BodyScale * RenderBodyScale;
+
+	const float FootSize = TinyTee ? BaseSize / BodyFactor : BaseSize;
+	const float FootAnimScale = TinyTee ? AnimScale / BodyFactor : AnimScale;
+	vec2 FootDimensions(FootSize * FeetScale.x, (FootSize / 2) * FeetScale.y);
+	if(TinyTee)
+		FootDimensions *= TinyFeetScale * SizeMultiplier;
+	FootDimensions = FootDimensions / vec2(64.f, 32.f);
+	const int FootQuad = Dir.x < 0 && pInfo->m_FeetFlipped ? 9 : 7;
+	const auto FootPosition = [&](const CAnimKeyframe *pFoot) {
+		return Pos + vec2(pFoot->m_X, pFoot->m_Y) * FootAnimScale;
+	};
+	const vec2 BackPos = FootPosition(pAnim->GetBackFoot());
+	const vec2 FrontPos = FootPosition(pAnim->GetFrontFoot());
+	const float BackRotation = pAnim->GetBackFoot()->m_Angle * pi * 2 + FeetAngle;
+	const float FrontRotation = pAnim->GetFrontFoot()->m_Angle * pi * 2 + FeetAngle;
+	const ColorRGBA FeetTint = WhiteFeet ? ColorRGBA(1.f, 1.f, 1.f, 1.f) : pInfo->m_ColorFeet;
+
+	// 背脚、身体、前脚各两层，另有两只眼睛。所有预览掩码都从同一有序序列筛选。
+	IGraphics::SSpriteLayer aLayers[8];
+	size_t Count = 0;
+	ColorRGBA Color(1.f, 1.f, 1.f, 1.f);
+	float Rotation = 0.f;
+	bool InheritStyle = true;
+	const auto Add = [&](IGraphics::CTextureHandle Texture, int Quad, vec2 Center, vec2 Scale) {
+		aLayers[Count++] = {Texture, Quad, Center, Scale, Color, Rotation, InheritStyle};
+	};
+
+	for(const bool Outline : {true, false})
+	{
+		if(Outline && !(Mask & TEE_PREVIEW_LAYER_OUTLINE))
+			continue;
+		auto Feet = Outline ? pSkinTextures->m_FeetOutline : pSkinTextures->m_Feet;
+		if(WhiteFeet && !pInfo->m_CustomColoredSkin)
+		{
+			const auto White = Outline ? pInfo->m_ColorableRenderSkin.m_FeetOutline : pInfo->m_ColorableRenderSkin.m_Feet;
+			if(IsDrawableTextureAlive(Graphics(), White))
+				Feet = White;
+		}
+		const bool FeetValid = IsDrawableTextureAlive(Graphics(), Feet);
+		const float Tint = !pInfo->m_GotAirJump && g_Config.m_ClAirjumpindicator ? 0.5f : 1.f;
+		const ColorRGBA FootColor = Outline ? TeeOutlineRenderColor(pInfo, FeetTint, Alpha) :
+			ColorRGBA(FeetTint.r * Tint, FeetTint.g * Tint, FeetTint.b * Tint, Alpha);
+		const auto AddFoot = [&](bool Front) {
+			const int Bit = Outline ? (Front ? TEE_PREVIEW_LAYER_FRONT_FEET_OUTLINE : TEE_PREVIEW_LAYER_BACK_FEET_OUTLINE) :
+				(Front ? TEE_PREVIEW_LAYER_FRONT_FEET : TEE_PREVIEW_LAYER_BACK_FEET);
+			if(!(Mask & Bit))
+				return;
+			InheritStyle = false;
+			Color = FootColor;
+			Rotation = Front ? FrontRotation : BackRotation;
+			if(FeetValid)
+				Add(Feet, FootQuad + !Outline, Front ? FrontPos : BackPos, FootDimensions);
+		};
+
+		AddFoot(false);
+		if(Mask & (Outline ? TEE_PREVIEW_LAYER_BODY_OUTLINE : TEE_PREVIEW_LAYER_BODY))
+		{
+			const auto Texture = Outline ? pSkinTextures->m_BodyOutline : pSkinTextures->m_Body;
+			if(IsDrawableTextureAlive(Graphics(), Texture))
+			{
+				InheritStyle = false;
+				Color = Outline ? TeeOutlineRenderColor(pInfo, pInfo->m_ColorBody, Alpha) : pInfo->m_ColorBody.WithAlpha(Alpha);
+				Rotation = BodyRotation;
+				Add(Texture, Outline ? 1 : 0, BodyPos, BodyDimensions);
+			}
+		}
+
+		if(!Outline && (Mask & TEE_PREVIEW_LAYER_EYES))
+		{
+			int EyeQuad = 6;
+			int Eye = 0;
+			switch(Emote)
+			{
+			case EMOTE_PAIN:
+				EyeQuad = 2;
+				Eye = SPRITE_TEE_EYE_PAIN - SPRITE_TEE_EYE_NORMAL;
+				break;
+			case EMOTE_HAPPY:
+				EyeQuad = 3;
+				Eye = SPRITE_TEE_EYE_HAPPY - SPRITE_TEE_EYE_NORMAL;
+				break;
+			case EMOTE_SURPRISE:
+				EyeQuad = 4;
+				Eye = SPRITE_TEE_EYE_SURPRISE - SPRITE_TEE_EYE_NORMAL;
+				break;
+			case EMOTE_ANGRY:
+				EyeQuad = 5;
+				Eye = SPRITE_TEE_EYE_ANGRY - SPRITE_TEE_EYE_NORMAL;
+				break;
+			}
+			const auto Texture = pSkinTextures->m_aEyes[Eye];
+			if(IsDrawableTextureAlive(Graphics(), Texture))
+			{
+				const float Width = BaseSize * 0.40f * BodyScale.x / (64.f * 0.4f);
+				const float Height = (Emote == EMOTE_BLINK ? BaseSize * 0.15f : BaseSize * 0.40f) * BodyScale.y / (64.f * 0.4f);
+				const float Separation = (0.075f - 0.010f * absolute(Dir.x)) * BaseSize * BodyScale.x;
+				const vec2 Offset = vec2(Dir.x * 0.125f * BodyScale.x, (-0.05f + Dir.y * 0.10f) * BodyScale.y) * BaseSize;
+				Add(Texture, EyeQuad, vec2(BodyPos.x - Separation + Offset.x, BodyPos.y + Offset.y), vec2(Width, Height));
+				Add(Texture, EyeQuad, vec2(BodyPos.x + Separation + Offset.x, BodyPos.y + Offset.y), vec2(-Width, Height));
+			}
+		}
+		AddFoot(true);
+	}
+	Graphics()->RenderSpriteLayers(m_TeeQuadContainerIndex, {aLayers, Count});
 }
 
 ColorRGBA CRenderTools::GetPingTextColor(int Latency)

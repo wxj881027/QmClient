@@ -9,6 +9,7 @@
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/qmclient/world_event_gate.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/tick_shift.h>
 
 #include <algorithm>
 #include <string_view>
@@ -281,19 +282,31 @@ inline void QmShiftPracticePredictedEventTicks(std::vector<CGameWorld::CPredicte
 // 重新 fork 会把分支世界换回服务器世界的开关状态，练习里 /setswitch 的改动会因此
 // 丢失。把旧分支的开关状态搬进新分支：定时开关的结束/更新时间按 tick 差平移，
 // 剩余时长保持不变；无限期开关的 tick 是 0，不平移。开关数量对不上（换图）时整份放弃。
-inline void QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std::vector<SSwitchers> &vSource, int TickDelta)
+inline void QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std::vector<SSwitchers> &vSource, int64_t TickDelta)
 {
 	if(vSource.size() != vTarget.size())
 		return;
+	// 整份预检后再发布。任何正数时间戳平移越界时保留新世界状态，避免混合两条时间轴。
+	for(const auto &Row : vSource)
+	{
+		for(int Team = 0; Team < NUM_DDRACE_TEAMS; ++Team)
+		{
+			const int End = Row.m_aEndTick[Team];
+			const int Last = Row.m_aLastUpdateTick[Team];
+			if((End > 0 && !QmTickShift::CanShift(End, TickDelta)) ||
+				(Last > 0 && !QmTickShift::CanShift(Last, TickDelta)))
+				return;
+		}
+	}
 	for(size_t Index = 0; Index < vTarget.size(); Index++)
 	{
 		SSwitchers Carried = vSource[Index];
 		for(int Team = 0; Team < NUM_DDRACE_TEAMS; Team++)
 		{
 			if(Carried.m_aEndTick[Team] > 0)
-				Carried.m_aEndTick[Team] += TickDelta;
+				Carried.m_aEndTick[Team] = static_cast<int>(Carried.m_aEndTick[Team] + TickDelta);
 			if(Carried.m_aLastUpdateTick[Team] > 0)
-				Carried.m_aLastUpdateTick[Team] += TickDelta;
+				Carried.m_aLastUpdateTick[Team] = static_cast<int>(Carried.m_aLastUpdateTick[Team] + TickDelta);
 		}
 		vTarget[Index] = Carried;
 	}

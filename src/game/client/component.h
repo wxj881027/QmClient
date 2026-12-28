@@ -9,6 +9,8 @@
 
 #include <engine/input.h>
 
+#include <cstdint>
+
 class CGameClient;
 
 class CComponentInterfaces
@@ -304,6 +306,55 @@ public:
 	{
 		return false;
 	}
+};
+
+// 主线程直接发布唤醒位。组件可在注册前请求运行，调度表扩容也不移动已经绑定的字。
+class CComponentActivity
+{
+	uint64_t *m_pReady = nullptr;
+	uint64_t m_Bit = 0;
+	bool m_Requested = false;
+
+public:
+	CComponentActivity() = default;
+	CComponentActivity(const CComponentActivity &) = delete;
+	CComponentActivity &operator=(const CComponentActivity &) = delete;
+
+	void Bind(uint64_t &Ready, uint64_t Bit)
+	{
+		m_pReady = &Ready;
+		m_Bit = Bit;
+		Set(m_Requested);
+	}
+
+	void Set(bool Active)
+	{
+		m_Requested = Active;
+		if(!m_pReady)
+			return;
+		if(Active)
+			*m_pReady |= m_Bit;
+		else
+			*m_pReady &= ~m_Bit;
+	}
+};
+
+class COnDemandComponent : public CComponent
+{
+	friend class CComponentDispatch;
+	CComponentActivity m_RenderActivity;
+
+protected:
+	void SetRenderActive(bool Active) { m_RenderActivity.Set(Active); }
+};
+
+class COnDemandUpdateComponent : public CComponent
+{
+	friend class CComponentDispatch;
+	mutable CComponentActivity m_UpdateActivity;
+
+protected:
+	void SetUpdateActive(bool Active) const { m_UpdateActivity.Set(Active); }
 };
 
 #endif

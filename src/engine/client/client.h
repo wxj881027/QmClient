@@ -5,6 +5,7 @@
 
 #include "game_ping.h"
 #include "graph.h"
+#include "input_ring.h"
 #include "link_probe.h"
 #include "map_download_file.h"
 #include "qm_hang_diagnostics.h"
@@ -376,17 +377,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	CSmoothTime m_aGameTime[NUM_DUMMIES];
 	CSmoothTime m_PredictedTime;
 
-	// input
-	struct // TODO: handle input better
-	{
-		int m_aData[MAX_INPUT_SIZE]; // the input data
-		int m_Tick; // the tick that the input is for
-		int64_t m_PredictedTime; // prediction latency when we sent this input
-		int64_t m_PredictionMargin; // prediction margin when we sent this input
-		int64_t m_Time;
-	} m_aInputs[NUM_DUMMIES][200];
-
-	int m_aCurrentInput[NUM_DUMMIES] = {0, 0};
+	CInputRing<MAX_INPUT_SIZE> m_aInputs[NUM_DUMMIES];
 	bool m_LastDummy = false;
 	bool m_DummySendConnInfo = false;
 	bool m_DummyConnecting = false;
@@ -627,7 +618,7 @@ public:
 	void SendInput();
 
 	// TODO: OPT: do this a lot smarter!
-	int *GetInput(int Tick, int IsDummy) const override;
+	const int *GetInput(int Tick, int IsDummy) const override;
 	void GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const override;
 
 	const char *LatestVersion() const override;
@@ -662,7 +653,6 @@ public:
 	bool DummyAllowed() const override;
 
 	const CServerInfo &ServerInfo() const override;
-	void GetServerInfo(CServerInfo *pServerInfo) const override;
 	void ServerInfoRequest();
 	void SetCurrentServerInfo(const CServerInfo &ServerInfo);
 

@@ -575,6 +575,7 @@ public:
 		ResetSoloSplitLockRetries();
 	}
 	bool IsSoloSplitPending() const { return m_SoloSplit.Pending(); }
+	uint64_t SoloSplitLockRevision() const { return m_SoloSplitLockHints.Revision(); }
 	bool IsSoloSplitTeamLocked(int Team) const { return m_SoloSplitLockHints.IsTeamLocked(Team); }
 	void OnShutdown() override;
 	void OnWindowResize() override;

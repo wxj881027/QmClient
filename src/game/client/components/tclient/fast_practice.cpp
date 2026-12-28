@@ -63,7 +63,7 @@ namespace
 			m_pGameClient(pGameClient) {}
 
 		CGameWorld &PredictedWorld() { return m_pGameClient->m_PredictedWorld; }
-		CGameWorld &PrevPredictedWorld() { return m_pGameClient->m_PrevPredictedWorld; }
+		CPredictionRenderFrame &PreviousPrediction() { return m_pGameClient->m_PreviousPrediction; }
 		CCharacterCore &PredictedChar() { return m_pGameClient->m_PredictedChar; }
 		CCharacterCore &PredictedPrevChar() { return m_pGameClient->m_PredictedPrevChar; }
 		CCharacterCore &ClientPredicted(int ClientId) { return m_pGameClient->m_aClients[ClientId].m_Predicted; }
@@ -221,6 +221,9 @@ namespace
 			const CProjectileData Data = pProj->GetData();
 			if(!IsTrackedProjectile(Data, LocalClientId, DummyClientId))
 				continue;
+			// DDNet 爆炸已由预测事件队列播放，不需要在这里再次追踪和计算碰撞点。
+			if(World.m_WorldConfig.m_IsDDRace && (Data.m_Explosive || Data.m_Type == WEAPON_GRENADE))
+				continue;
 
 			STrackedProjectile Proj;
 			Proj.m_Owner = Data.m_Owner;
@@ -270,6 +273,7 @@ void CFastPractice::ResetPracticeState()
 {
 	m_DuoPracticeRescue.Reset();
 	m_Enabled = false;
+	SetRenderActive(false);
 	m_Clock = {};
 	m_aLastFeedbackTick.fill(-1);
 	m_RequireDummy = false;
@@ -315,8 +319,7 @@ void CFastPractice::ResetPracticeState()
 	// 属于练习时间线。不清掉的话，下一帧正常预测会把最后一枪/爆炸带进主世界，
 	// 表现为退出瞬间莫名开枪或冒出粒子。
 	GameClient()->m_PredictedWorld.m_PredictedEvents.clear();
-	GameClient()->m_PrevPredictedWorld.m_PredictedEvents.clear();
-	GameClient()->m_RegularPredictedWorld.m_PredictedEvents.clear();
+	GameClient()->m_FastInputWorld.m_PredictedEvents.clear();
 	GameClient()->m_ExtraPredictedWorld.m_PredictedEvents.clear();
 	GameClient()->m_PredSmoothingWorld.m_PredictedEvents.clear();
 	m_PracticeBaseWorld.Clear();
@@ -779,11 +782,8 @@ void CFastPractice::LoadPracticeMapMechanisms(CGameWorld &World)
 	// 静态数据源，直接按服务端 IGameController::OnEntity 的规则重建这些
 	// 机制，机关炮仍由 m_vPracticeGuns 模拟（它们不是地图实体）。
 	std::vector<qm_map_mechanisms::SSnapshotLaser> vSnapshots;
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Lasers())
 	{
-		if(Ent.m_Item.m_Type != NETOBJTYPE_LASER && Ent.m_Item.m_Type != NETOBJTYPE_DDNETLASER)
-			continue;
-		const CLaserData Data = ExtractLaserInfo(Ent.m_Item.m_Type, Ent.m_Item.m_pData, &GameClient()->m_GameWorld, Ent.m_pDataEx);
 		if(Data.m_Type != LASERTYPE_FREEZE && Data.m_Type != LASERTYPE_DRAGGER &&
 			Data.m_Type != LASERTYPE_GUN && Data.m_Type != LASERTYPE_DOOR)
 			continue;
@@ -802,11 +802,8 @@ void CFastPractice::LoadPracticeGuns()
 	m_PracticeGunsLoaded = true;
 
 	std::vector<qm_map_mechanisms::SSnapshotLaser> vGunSnapshots;
-	for(const CSnapEntities &Ent : GameClient()->SnapEntities())
+	for(const auto &Data : GameClient()->SnapshotObjects().Lasers())
 	{
-		if(Ent.m_Item.m_Type != NETOBJTYPE_LASER && Ent.m_Item.m_Type != NETOBJTYPE_DDNETLASER)
-			continue;
-		const CLaserData Data = ExtractLaserInfo(Ent.m_Item.m_Type, Ent.m_Item.m_pData, &GameClient()->m_GameWorld, Ent.m_pDataEx);
 		if(Data.m_Type == LASERTYPE_GUN)
 			vGunSnapshots.push_back({Data.m_To, Data.m_From, Data.m_StartTick, Data.m_Type, Data.m_SwitchNumber});
 	}
@@ -1092,8 +1089,8 @@ bool CFastPractice::InitPracticeWorld()
 	if(m_Enabled)
 		m_PracticeBaseWorld.m_GameTick = m_Clock.Tick();
 	if(m_HasCarriedSwitchers)
-		QmCarryPracticeSwitchers(m_PracticeBaseWorld.Switchers(), m_CarriedSwitchers,
-			m_PracticeBaseWorld.GameTick() - m_CarriedSwitchersTick);
+		QmCarryPracticeSwitchers(m_PracticeBaseWorld.EditSwitchers(), m_CarriedSwitchers,
+			static_cast<int64_t>(m_PracticeBaseWorld.GameTick()) - m_CarriedSwitchersTick);
 	if(g_Config.m_Debug)
 		dbg_msg("fast_practice", "switch carry: live=%d has=%d count=%d status0=%d",
 			m_PracticeBranchLive ? 1 : 0, m_HasCarriedSwitchers ? 1 : 0, (int)m_PracticeBaseWorld.Switchers().size(),
@@ -1325,7 +1322,7 @@ int CFastPractice::ResolvePracticeEyeEmote(int ClientId, int ServerEmote, bool S
 		m_aPracticeCommandState[ClientId].m_EyeEmote, m_PracticeBaseWorld.GameTick());
 }
 
-std::vector<SSwitchers> *CFastPractice::PracticeSwitchers()
+const std::vector<SSwitchers> *CFastPractice::PracticeSwitchers()
 {
 	if(!m_Enabled || !m_PracticeWorldInitialized)
 		return nullptr;
@@ -1380,10 +1377,10 @@ const CCharacterCore *CFastPractice::ResolvePracticePreviousCore(int ClientId) c
 	// 只接受紧邻当前 tick 的上一 tick。重新 fork、时间线平移或刚进入旁观时，
 	// 旧快照可能停在很久以前；直接拿来插值会从旧位置拉出一道快速滑影。
 	const int CurrentTick = m_PracticeBaseWorld.GameTick();
-	if(ForcePredictPractice() && !IsPracticeServerPauseActive() && GameClient()->m_PrevPredictedWorld.GameTick() == CurrentTick - 1)
+	if(ForcePredictPractice() && !IsPracticeServerPauseActive() && GameClient()->m_PreviousPrediction.GameTick() == CurrentTick - 1)
 	{
-		if(CCharacter *pPrev = GameClient()->m_PrevPredictedWorld.GetCharacterById(ClientId))
-			return pPrev->Core();
+		if(const CCharacterCore *pPrev = GameClient()->m_PreviousPrediction.FindCharacterCore(ClientId))
+			return pPrev;
 	}
 	if(ClientId == m_EnableLocalClientId && m_aPracticePrevCoreValid[0] && m_aPracticePrevCoreTick[0] == CurrentTick - 1)
 		return &m_aPracticePrevCore[0];
@@ -1499,6 +1496,7 @@ void CFastPractice::Enable(bool PreserveHeldInput)
 {
 	if(m_Enabled || !CanEnable())
 		return;
+	GameClient()->m_PredictionPrefix.Invalidate();
 
 	GameClient()->m_Binds.RefreshActiveBinds();
 
@@ -1545,6 +1543,7 @@ void CFastPractice::Enable(bool PreserveHeldInput)
 		PreserveCurrentPracticeInputFilterStates();
 	ReleaseBufferedActionInputState();
 	m_Enabled = true;
+	SetRenderActive(true);
 	m_PracticeRunTicks = 0;
 	// 进入练习前的普通预测已经播到当前预测 tick，分支事件从它之后算起。
 	m_EventBarrierTick = m_PracticeBaseWorld.GameTick();
@@ -1638,6 +1637,7 @@ bool CFastPractice::TryAttachDummyFromSnapshot()
 
 void CFastPractice::Disable()
 {
+	GameClient()->m_PredictionPrefix.Invalidate();
 	const bool WasEnabled = m_Enabled;
 	if(WasEnabled)
 	{
@@ -2329,17 +2329,6 @@ bool CFastPractice::UpdateLocalPrediction()
 
 	SyncPracticeWorldConfig();
 
-	if(!GameClient()->m_PredictedWorld.CopyWorldClean(&m_PracticeBaseWorld))
-		return true;
-
-	CCharacter *pLocalChar = GameClient()->m_PredictedWorld.GetCharacterById(LocalClientId);
-	CCharacter *pDummyChar = m_RequireDummy ? GameClient()->m_PredictedWorld.GetCharacterById(DummyClientId) : nullptr;
-	if(!pLocalChar || (m_RequireDummy && !pDummyChar))
-		return SuspendPracticeForTransientFailure("missing practice character");
-
-	// 角色与输入映射都恢复了，之前的瞬态失败不再累计。
-	m_TransientFailureTicks = 0;
-
 	const int BaseGameTick = m_PracticeBaseWorld.GameTick();
 	const int FinalTickRegular = m_Clock.Tick();
 	const SPracticePredictTickPlan TickPlan = QmBuildPracticePredictTickPlan(BaseGameTick, FinalTickRegular, 0, true);
@@ -2347,13 +2336,22 @@ bool CFastPractice::UpdateLocalPrediction()
 	const int LocalTickSlot = LocalInputConn;
 	const int DummyTickSlot = m_RequireDummy ? DummyInputConn : (LocalTickSlot ^ 1);
 
+	// 空区间直接原子发布插值两端。先检查源角色，避免多做一次预测世界复制。
+	if(!m_PracticeBaseWorld.GetCharacterById(LocalClientId) || (m_RequireDummy && !m_PracticeBaseWorld.GetCharacterById(DummyClientId)))
+		return SuspendPracticeForTransientFailure("missing practice character");
 	if(TickPlan.Empty())
 	{
-		// 同一 tick 刚重建分支时，需要同时重置插值两端以及快速输入的位置历史。
+		m_TransientFailureTicks = 0;
 		PublishPracticeWorldSnapshot(m_PracticeBaseWorld, LocalClientId, DummyClientId);
 		return true;
 	}
 
+	// 时钟平移失败时保留平移前的完整分支，避免继续显示上一轮的视觉外推。
+	if(!GameClient()->m_PredictedWorld.CopyWorldClean(&m_PracticeBaseWorld))
+		return true;
+	m_TransientFailureTicks = 0;
+	CCharacter *pLocalChar = nullptr;
+	CCharacter *pDummyChar = nullptr;
 	// 分支长时间未能发布时只平移时钟，不在主线程集中补算。
 	if(QmPracticeCatchUpNeedsShift(TickPlan.StepCount(), Client()->GameTickSpeed()))
 	{
@@ -2375,11 +2373,11 @@ bool CFastPractice::UpdateLocalPrediction()
 	}
 
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseGameTick, Client()->GameTickSpeed());
+	std::vector<STrackedProjectile> vTrackedProjectilesBefore;
+	std::vector<STrackedProjectile> vTrackedProjectilesAfter;
 	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
 	{
 		Collision()->SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
-		std::vector<STrackedProjectile> vTrackedProjectilesBefore;
-		std::vector<STrackedProjectile> vTrackedProjectilesAfter;
 
 		pLocalChar = GameClient()->m_PredictedWorld.GetCharacterById(LocalClientId);
 		pDummyChar = m_RequireDummy ? GameClient()->m_PredictedWorld.GetCharacterById(DummyClientId) : nullptr;
@@ -2455,9 +2453,14 @@ bool CFastPractice::UpdateLocalPrediction()
 		if(pDummyChar)
 			TrackSafeRescuePosition(DummyClientId, pDummyChar);
 
-		CollectTrackedProjectiles(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId, vTrackedProjectilesAfter);
-		for(const auto &TrackedProj : vTrackedProjectilesBefore)
+		if(!vTrackedProjectilesBefore.empty())
+			CollectTrackedProjectiles(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId, vTrackedProjectilesAfter);
+		for(size_t Index = 0; Index < vTrackedProjectilesBefore.size(); ++Index)
 		{
+			const auto &TrackedProj = vTrackedProjectilesBefore[Index];
+			// 通常在途弹体保持原链序。增删或反弹后仍使用原始容差匹配，允许重复弹体。
+			if(Index < vTrackedProjectilesAfter.size() && SameProjectile(TrackedProj, vTrackedProjectilesAfter[Index]))
+				continue;
 			const bool StillExists = std::any_of(vTrackedProjectilesAfter.begin(), vTrackedProjectilesAfter.end(), [&](const STrackedProjectile &Candidate) {
 				return SameProjectile(TrackedProj, Candidate);
 			});
@@ -2474,15 +2477,11 @@ bool CFastPractice::UpdateLocalPrediction()
 
 			if(IsTrackedProjectileExplosive(TrackedProj))
 			{
-				// DDNet 预测世界会为爆炸创建标准预测事件，由统一消费路径播放。
-				// 非 DDNet 世界没有该事件，保留练习模式原有的即时反馈。
-				if(!GameClient()->m_PredictedWorld.m_WorldConfig.m_IsDDRace)
-				{
-					if(!GameClient()->m_SuppressEvents)
-						GameClient()->m_Effects.Explosion(ImpactPos, GameClient()->OtherTeamAlpha(TrackedProj.m_Owner));
-					if(g_Config.m_SndGame && !GameClient()->m_SuppressEvents)
-						GameClient()->m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_GRENADE_EXPLODE, 1.0f, ImpactPos);
-				}
+				// 这里只处理没有 DDNet 标准爆炸事件的练习世界。
+				if(!GameClient()->m_SuppressEvents)
+					GameClient()->m_Effects.Explosion(ImpactPos, GameClient()->OtherTeamAlpha(TrackedProj.m_Owner));
+				if(g_Config.m_SndGame && !GameClient()->m_SuppressEvents)
+					GameClient()->m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_GRENADE_EXPLODE, 1.0f, ImpactPos);
 			}
 			else
 			{
@@ -2529,7 +2528,9 @@ int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int Loca
 	if(FastInputTicks <= 0)
 		return FinalTickRegular;
 
-	CGameWorld VisualWorld;
+	// 练习接管时不会同时执行联网外推。沿用同一个工作世界和已析构的空槽，
+	// 干净复制保留练习机关且不继承联网世界的销毁回写关系。
+	CGameWorld &VisualWorld = GameClient()->m_FastInputWorld;
 	if(!VisualWorld.CopyWorldClean(&m_PracticeBaseWorld))
 		return FinalTickRegular;
 

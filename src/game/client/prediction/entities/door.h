@@ -6,6 +6,7 @@
 #include <game/client/prediction/entity.h>
 #include <game/teamscore.h>
 
+#include <cstdint>
 #include <optional>
 
 // 与客户端快照的 Inactive 判定保持一致：只有开关层、正编号、编号在范围内
@@ -36,17 +37,12 @@ inline vec2 QmPracticeDoorRenderEnd(vec2 Pos, vec2 SnapshotEnd, vec2 Direction, 
 	return QmPracticeDoorRenderEnd(Pos, SnapshotEnd, Direction, Length);
 }
 
-// 分支机关与服务器快照的 hub 去重容差，与服务端端点取整后的误差一致。
-inline bool QmPracticeLaserHubMatches(vec2 SnapshotHub, vec2 PracticeHub)
-{
-	return distance(SnapshotHub, PracticeHub) < 2.0f;
-}
-
 class CDoor : public CEntity
 {
 	friend class CGameWorld;
-	// 重建时临时借用，不参与实体主链，复制时重新清空。
+	// 仅世界持有有效排序链头时可读。主链变化后先覆盖全部链接再发布新链头。
 	CDoor *m_pCollisionNext = nullptr;
+	int64_t m_CollisionKey = 0;
 	vec2 m_To;
 	vec2 m_Direction;
 	int m_Length;
@@ -70,19 +66,18 @@ public:
 	CDoor(CGameWorld *pGameWorld, int Id, const CLaserData *pData);
 	// 副本只复制几何，不接管共享 CCollision 上的门碰撞端点：世界树里
 	// 同一扇门同时存在于多个 CGameWorld 副本，只有权威世界负责销毁清理。
-	CDoor(const CDoor &Other);
+	CDoor(const CDoor &Other) noexcept;
+	~CDoor() override;
 	// 只建立渲染几何，不写共享碰撞；影子世界使用。
 	void PrepareRenderGeometry();
 	void ResetCollision();
 	// 校验与诊断：只表示渲染几何是否成立，不代表当前开关是否打开。
 	bool Active() const { return m_Active; }
 	int Length() const { return m_Length; }
-	bool Match(const CDoor *pDoor) const;
+	bool Match(const CLaserData &Data) const;
 	void Read(const CLaserData *pData);
 	// 渲染层数据。几何与分支碰撞端点一致；开关关闭时折叠到 hub，与快照一致。
 	CLaserData RenderData(int Team);
-
-	void Destroy() override;
 };
 
 #endif // GAME_CLIENT_PREDICTION_ENTITIES_DOOR_H

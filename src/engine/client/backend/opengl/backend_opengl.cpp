@@ -46,6 +46,15 @@
 #endif
 
 // ------------ CCommandProcessorFragment_OpenGL
+void CCommandProcessorFragment_OpenGL::SetScissor(int X, int Y, int Width, int Height)
+{
+	const std::array<int, 4> aRect{X, Y, Width, Height};
+	if(m_LastClipEnable && m_aLastScissor == aRect)
+		return;
+	glScissor(X, Y, Width, Height);
+	m_aLastScissor = aRect;
+}
+
 void CCommandProcessorFragment_OpenGL::SetClipRect(const CCommandBuffer::SState &State)
 {
 	if(m_RenderTargetActive)
@@ -53,11 +62,11 @@ void CCommandProcessorFragment_OpenGL::SetClipRect(const CCommandBuffer::SState 
 		const auto &Target = m_vRenderTargets[m_ActiveRenderTargetId];
 		const auto Clip = render_target_geometry::MapScreenClip(State.m_ClipX, State.m_ClipY, State.m_ClipW, State.m_ClipH,
 			m_CanvasWidth, m_CanvasHeight, Target.m_Width, Target.m_Height);
-		glScissor(Clip.m_X, Target.m_Height - Clip.m_Y - Clip.m_H, Clip.m_W, Clip.m_H);
+		SetScissor(Clip.m_X, Target.m_Height - Clip.m_Y - Clip.m_H, Clip.m_W, Clip.m_H);
 	}
 	else
 	{
-		glScissor(m_ViewportX + State.m_ClipX, m_ViewportY + State.m_ClipY, State.m_ClipW, State.m_ClipH);
+		SetScissor(m_ViewportX + State.m_ClipX, m_ViewportY + State.m_ClipY, State.m_ClipW, State.m_ClipH);
 	}
 }
 
@@ -117,7 +126,8 @@ void CCommandProcessorFragment_OpenGL::SetState(const CCommandBuffer::SState &St
 	if(State.m_ClipEnable)
 	{
 		SetClipRect(State);
-		glEnable(GL_SCISSOR_TEST);
+		if(!m_LastClipEnable)
+			glEnable(GL_SCISSOR_TEST);
 		m_LastClipEnable = true;
 	}
 	else if(m_LastClipEnable)
@@ -778,6 +788,16 @@ void CCommandProcessorFragment_OpenGL::TextureUpdate(int Slot, int X, int Y, int
 
 void CCommandProcessorFragment_OpenGL::DestroyTexture(int Slot)
 {
+	// glDeleteTextures 会解除所有单元上的绑定，新对象可能立即复用同一编号。
+	const CTexture &Texture = m_vTextures[Slot];
+	if(Texture.m_Tex != 0 || Texture.m_Tex2DArray != 0)
+	{
+		for(auto &Bound : m_aSampledTextures)
+		{
+			if(Bound.m_Texture == Texture.m_Tex || Bound.m_Texture == Texture.m_Tex2DArray)
+				Bound = {};
+		}
+	}
 	// 能力探测异常时还未绑定计数器；无纹理的部分初始化也允许关闭。
 	if(m_pTextureMemoryUsage != nullptr)
 		m_pTextureMemoryUsage->store(m_pTextureMemoryUsage->load(std::memory_order_relaxed) - m_vTextures[Slot].m_MemSize, std::memory_order_relaxed);
@@ -1067,7 +1087,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_Clear(const CCommandBuffer::SCommand_
 	{
 		glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		glScissor(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight);
+		SetScissor(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight);
 		glEnable(GL_SCISSOR_TEST);
 	}
 	glClearColor(pCommand->m_Color.r, pCommand->m_Color.g, pCommand->m_Color.b, 0.0f);
@@ -1127,15 +1147,12 @@ void CCommandProcessorFragment_OpenGL::Cmd_ReadPixel(const CCommandBuffer::SComm
 	const int ViewportY = aViewport[1];
 	const int ViewportHeight = aViewport[3];
 
-	// fetch the pixel
-	uint8_t aPixelData[3];
-	GLint Alignment;
-	glGetIntegerv(GL_PACK_ALIGNMENT, &Alignment);
-	glPixelStorei(GL_PACK_ALIGNMENT, 1);
-	glReadPixels(ViewportX + pCommand->m_Position.x, ViewportY + ViewportHeight - 1 - pCommand->m_Position.y, 1, 1, GL_RGB, GL_UNSIGNED_BYTE, aPixelData);
-	glPixelStorei(GL_PACK_ALIGNMENT, Alignment);
+	// 单行 RGBA 不需要查询或更改行间对齐。OpenGL ES 也支持这个读取格式。
+	uint8_t aPixelData[4] = {255, 255, 255, 255};
+	const ivec2 Position = pCommand->m_Position;
+	if(Position.x >= 0 && Position.y >= 0 && Position.x < aViewport[2] && Position.y < ViewportHeight)
+		glReadPixels(ViewportX + Position.x, ViewportY + ViewportHeight - 1 - Position.y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, aPixelData);
 
-	// fill in the information
 	*pCommand->m_pColor = ColorRGBA(aPixelData[0] / 255.0f, aPixelData[1] / 255.0f, aPixelData[2] / 255.0f, 1.0f);
 }
 
@@ -1301,7 +1318,7 @@ void CCommandProcessorFragment_OpenGL2::UseProgram(CGLSLTWProgram *pProgram)
 	pProgram->UseProgram();
 }
 
-void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &State, CGLSLTWProgram *pProgram, bool Use2DArrayTextures)
+void CCommandProcessorFragment_OpenGL2::SetBlendAndClip(const CCommandBuffer::SState &State)
 {
 	if(State.m_BlendMode != m_LastBlendMode)
 	{
@@ -1330,7 +1347,8 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 	if(State.m_ClipEnable)
 	{
 		SetClipRect(State);
-		glEnable(GL_SCISSOR_TEST);
+		if(!m_LastClipEnable)
+			glEnable(GL_SCISSOR_TEST);
 		m_LastClipEnable = true;
 	}
 	else if(m_LastClipEnable)
@@ -1339,6 +1357,57 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 		glDisable(GL_SCISSOR_TEST);
 		m_LastClipEnable = false;
 	}
+}
+
+void CCommandProcessorFragment_OpenGL2::SelectTextureUnit(unsigned Unit)
+{
+	if(m_ActiveTextureUnit != Unit)
+	{
+		glActiveTexture(GL_TEXTURE0 + Unit);
+		m_ActiveTextureUnit = Unit;
+	}
+}
+
+void CCommandProcessorFragment_OpenGL2::BindSampledTexture(unsigned Unit, TWGLuint Target, TWGLuint Texture, TWGLuint Sampler)
+{
+	auto &Bound = m_aSampledTextures[Unit];
+	if(Bound.m_Target != Target || Bound.m_Texture != Texture)
+	{
+		SelectTextureUnit(Unit);
+		glBindTexture(Target, Texture);
+	}
+	// 同一单元的 2D 和数组纹理共用一个 sampler 绑定。
+	if(Bound.m_Target == 0 || Bound.m_Sampler != Sampler)
+		glBindSampler(Unit, Sampler);
+	Bound = {Target, Texture, Sampler};
+}
+
+void CCommandProcessorFragment_OpenGL2::BindTexture2D(CTexture &Texture, EWrapMode WrapMode, unsigned Unit)
+{
+	const bool Modern = IsNewApi();
+	if(Modern)
+		BindSampledTexture(Unit, GL_TEXTURE_2D, Texture.m_Tex, Texture.m_Sampler);
+	else
+	{
+		if(!m_HasShaders)
+			glEnable(GL_TEXTURE_2D);
+		glBindTexture(GL_TEXTURE_2D, Texture.m_Tex);
+	}
+	if(Texture.m_LastWrapMode == WrapMode)
+		return;
+	dbg_assert(WrapMode == EWrapMode::REPEAT || WrapMode == EWrapMode::CLAMP, "Invalid wrap mode: %d", (int)WrapMode);
+	if(Modern)
+	{
+		const GLint Wrap = WrapMode == EWrapMode::REPEAT ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+		glSamplerParameteri(Texture.m_Sampler, GL_TEXTURE_WRAP_S, Wrap);
+		glSamplerParameteri(Texture.m_Sampler, GL_TEXTURE_WRAP_T, Wrap);
+	}
+	Texture.m_LastWrapMode = WrapMode;
+}
+
+void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &State, CGLSLTWProgram *pProgram, bool Use2DArrayTextures)
+{
+	SetBlendAndClip(State);
 
 	if(!IsNewApi())
 	{
@@ -1359,30 +1428,18 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 	{
 		int Slot = 0;
 		if(!Use2DArrayTextures)
-		{
-			if(!IsNewApi() && !m_HasShaders)
-				glEnable(GL_TEXTURE_2D);
-			glBindTexture(GL_TEXTURE_2D, m_vTextures[State.m_Texture].m_Tex);
-			if(IsNewApi())
-				glBindSampler(Slot, m_vTextures[State.m_Texture].m_Sampler);
-		}
+			BindTexture2D(m_vTextures[State.m_Texture], State.m_WrapMode, Slot);
 		else
 		{
-			if(!m_Has2DArrayTextures)
-			{
-				if(!IsNewApi() && !m_HasShaders)
-					glEnable(GL_TEXTURE_3D);
-				glBindTexture(GL_TEXTURE_3D, m_vTextures[State.m_Texture].m_Tex2DArray);
-				if(IsNewApi())
-					glBindSampler(Slot, m_vTextures[State.m_Texture].m_Sampler2DArray);
-			}
+			const auto &Texture = m_vTextures[State.m_Texture];
+			const TWGLuint Target = m_Has2DArrayTextures ? m_2DArrayTarget : GL_TEXTURE_3D;
+			if(IsNewApi())
+				BindSampledTexture(Slot, Target, Texture.m_Tex2DArray, Texture.m_Sampler2DArray);
 			else
 			{
-				if(!IsNewApi() && !m_HasShaders)
-					glEnable(m_2DArrayTarget);
-				glBindTexture(m_2DArrayTarget, m_vTextures[State.m_Texture].m_Tex2DArray);
-				if(IsNewApi())
-					glBindSampler(Slot, m_vTextures[State.m_Texture].m_Sampler2DArray);
+				if(!m_HasShaders)
+					glEnable(Target);
+				glBindTexture(Target, Texture.m_Tex2DArray);
 			}
 		}
 
@@ -1391,30 +1448,6 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 			pProgram->SetUniform(pProgram->m_LocTextureSampler, Slot);
 			pProgram->m_LastTextureSampler = Slot;
 		}
-
-		if(m_vTextures[State.m_Texture].m_LastWrapMode != State.m_WrapMode && !Use2DArrayTextures)
-		{
-			switch(State.m_WrapMode)
-			{
-			case EWrapMode::REPEAT:
-				if(IsNewApi())
-				{
-					glSamplerParameteri(m_vTextures[State.m_Texture].m_Sampler, GL_TEXTURE_WRAP_S, GL_REPEAT);
-					glSamplerParameteri(m_vTextures[State.m_Texture].m_Sampler, GL_TEXTURE_WRAP_T, GL_REPEAT);
-				}
-				break;
-			case EWrapMode::CLAMP:
-				if(IsNewApi())
-				{
-					glSamplerParameteri(m_vTextures[State.m_Texture].m_Sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-					glSamplerParameteri(m_vTextures[State.m_Texture].m_Sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-				}
-				break;
-			default:
-				dbg_assert_failed("Invalid wrap mode: %d", (int)State.m_WrapMode);
-			};
-			m_vTextures[State.m_Texture].m_LastWrapMode = State.m_WrapMode;
-		}
 	}
 
 	if(pProgram->m_LastScreenTL != State.m_ScreenTL || pProgram->m_LastScreenBR != State.m_ScreenBR)
@@ -1422,22 +1455,15 @@ void CCommandProcessorFragment_OpenGL2::SetState(const CCommandBuffer::SState &S
 		pProgram->m_LastScreenTL = State.m_ScreenTL;
 		pProgram->m_LastScreenBR = State.m_ScreenBR;
 
-		// screen mapping
-		// orthographic projection matrix
-		// the z coordinate is the same for every vertex, so just ignore the z coordinate and set it in the shaders
-		float m[2 * 4] = {
-			2.f / (State.m_ScreenBR.x - State.m_ScreenTL.x),
-			0,
-			0,
+		// 直接按列存储投影，OpenGL ES 要求 transpose 为 GL_FALSE。
+		const float aProjection[] = {
+			2.f / (State.m_ScreenBR.x - State.m_ScreenTL.x), 0,
+			0, 2.f / (State.m_ScreenTL.y - State.m_ScreenBR.y),
+			0, 0,
 			-((State.m_ScreenBR.x + State.m_ScreenTL.x) / (State.m_ScreenBR.x - State.m_ScreenTL.x)),
-			0,
-			(2.f / (State.m_ScreenTL.y - State.m_ScreenBR.y)),
-			0,
 			-((State.m_ScreenTL.y + State.m_ScreenBR.y) / (State.m_ScreenTL.y - State.m_ScreenBR.y)),
 		};
-
-		// transpose bcs of column-major order of opengl
-		glUniformMatrix4x2fv(pProgram->m_LocPos, 1, true, (float *)&m);
+		glUniformMatrix4x2fv(pProgram->m_LocPos, 1, GL_FALSE, aProjection);
 	}
 }
 
@@ -1492,12 +1518,8 @@ bool CCommandProcessorFragment_OpenGL2::DoAnalyzeStep(size_t CheckCount, size_t 
 
 		pProgram->SetUniform(pProgram->m_LocTextureSampler, Slot);
 
-		float m[2 * 4] = {
-			1, 0, 0, 0,
-			0, 1, 0, 0};
-
-		// transpose bcs of column-major order of opengl
-		glUniformMatrix4x2fv(pProgram->m_LocPos, 1, true, (float *)&m);
+		constexpr float aIdentity[] = {1, 0, 0, 1, 0, 0, 0, 0};
+		glUniformMatrix4x2fv(pProgram->m_LocPos, 1, GL_FALSE, aIdentity);
 	}
 	else
 	{

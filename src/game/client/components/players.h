@@ -9,12 +9,14 @@
 #include <generated/protocol.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/jelly_tee.h>
 #include <game/client/components/qmclient/qm_hook_coll_geometry.h>
 #include <game/client/components/qmclient/qm_hook_coll_visibility.h>
 #include <game/client/components/qmclient/weapon_animation.h>
 #include <game/client/render.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -80,12 +82,23 @@ class CPlayers : public CComponent
 {
 	friend class CGhost;
 
-	CQmTeeRenderOverride m_aRenderInfo[MAX_CLIENTS];
+	struct SPreparedPlayer
+	{
+		uint64_t m_Frame = 0;
+		CNetObj_Character m_Current;
+		std::optional<float> m_AttackTime;
+		CQmTeeRenderOverride m_Appearance;
+	};
+	SPreparedPlayer m_aPlayers[MAX_CLIENTS];
+	const SPreparedPlayer &PreparePlayer(int ClientId);
+	std::optional<float> PracticeAttackTime(int ClientId);
 
 	void RenderHand6(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
 	void RenderHand7(const CTeeRenderInfo *pInfo, vec2 HandPos, float HandAngle, float Alpha);
 
 	void RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha);
+	bool DrawWeaponGlint(int Weapon, vec2 Center, float Rotation, bool Flipped, ColorRGBA Tint);
+	void RenderRangedWeapon(int Weapon, vec2 Position, vec2 Direction, vec2 SwitchOffset, float WeaponAngle, float Angle, float AttackTicksPassed, bool IsSit, bool ShowMuzzle, ColorRGBA Tint, bool LocalEffects);
 	// 游戏内持刀分支与设置页预览共用同一套贴图、挂点与旋转。
 	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, float SwitchAngle = 0.0f, bool Preview = false, bool Local = false);
 	// AttackTimeOverride：查看模式回放的播放头换算出的挥锤/开枪相位（秒）。
@@ -130,12 +143,26 @@ class CPlayers : public CComponent
 		vec2 m_Offset = vec2(0.0f, 0.0f);
 		float m_Angle = 0.0f;
 	};
+	// 正身与预测残影各有一个样本。同一帧的其他镜头只读已经推进的动画。
+	struct SAnimationSample
+	{
+		uint64_t m_JellyFrame = 0;
+		uint64_t m_WeaponFrame = 0;
+		SQmJellyDeform m_Jelly;
+		SWeaponAnimationPose m_Weapon;
+	};
+	SAnimationSample m_aaAnimationSamples[2][MAX_CLIENTS];
+	SQmJellyDeform SampleJelly(int ClientId, bool Ghost, vec2 Position, vec2 PrevVel, vec2 Vel, vec2 Direction, bool InAir, bool WantOtherDir);
+	SWeaponAnimationPose SampleWeapon(int ClientId, bool Ghost, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
 	SWeaponAnimationPose ResolveWeaponAnimation(int ClientId, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
 
 	SQmHookCollLineScratch m_HookCollLineScratch;
 	CQmHookCollVisibility m_HookCollVisibility;
 	int m_WeaponEmoteQuadContainerIndex;
-	int m_aWeaponSpriteMuzzleQuadContainerIndex[NUM_WEAPONS];
+	int m_HandQuadOffset;
+	int m_HookQuadOffset;
+	int m_EmoticonQuadOffset;
+	int m_aMuzzleQuadOffset[NUM_WEAPONS]{};
 	SQmWeaponAnimationState m_aWeaponAnimationStates[MAX_CLIENTS];
 
 	void CreateNinjaTeeRenderInfo();
@@ -148,7 +175,6 @@ class CPlayers : public CComponent
 	// 避免每名玩家每帧重新分配线段与四边形。
 
 public:
-	bool IsPlayerInfoAvailable(int ClientId) const;
 	float PlayerRenderAlpha(int ClientId) const;
 	std::optional<vec2> GetHookRenderPosition(const CNetObj_Character &Prev, const CNetObj_Character &Cur, int ClientId, float Intra = 0.0f) const;
 	float GetPlayerTargetAngle(
@@ -163,6 +189,7 @@ public:
 	void OnReset() override;
 	void OnInit() override;
 	void OnRender() override;
+	void RenderView(const CScreenRect &ScreenRect);
 
 	const std::shared_ptr<CManagedTeeRenderInfo> &NinjaTeeRenderInfo() const { return m_pNinjaTeeRenderInfo; }
 	const std::shared_ptr<CManagedTeeRenderInfo> &SpectatorTeeRenderInfo() const { return m_pSpectatorTeeRenderInfo; }

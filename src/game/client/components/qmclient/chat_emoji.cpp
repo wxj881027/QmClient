@@ -18,6 +18,7 @@ void CQmChatEmoji::StartNextLoad() const
 {
 	m_LoadState.TryStart([&](EQmChatEmoji Emoji) { return QmCreateChatEmojiLoadJob(Storage(), Emoji); },
 		[&](const std::shared_ptr<CQmChatEmojiLoadJob> &pJob) { return Engine() && Engine()->TryAddJob(pJob); });
+	SetUpdateActive(m_LoadState.Job() || m_LoadState.PendingCount() != 0);
 }
 
 void CQmChatEmoji::OnUpdate()
@@ -36,6 +37,7 @@ void CQmChatEmoji::OnUpdate()
 
 void CQmChatEmoji::OnShutdown()
 {
+	SetUpdateActive(false);
 	m_LoadState.Clear();
 	for(IGraphics::CTextureHandle &Texture : m_aTextures)
 	{

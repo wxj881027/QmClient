@@ -73,7 +73,7 @@ static void BM_PracticePredictPublishActions(benchmark::State &State)
 		for(int Tick = Plan.m_FirstTick; Tick <= Plan.m_FinalTickSelf; Tick++)
 		{
 			const SPracticePublishActions Resolved = QmResolvePracticePublishActions(Plan, Tick);
-			Actions += Resolved.m_CopyPrevWorld + Resolved.m_PublishPrevRole + Resolved.m_PublishPrevOthers +
+			Actions += Resolved.m_CapturePreviousFrame + Resolved.m_PublishPrevRole + Resolved.m_PublishPrevOthers +
 				   Resolved.m_PublishPredRole + Resolved.m_PublishPredOthers;
 		}
 		benchmark::DoNotOptimize(Actions);

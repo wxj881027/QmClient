@@ -26,6 +26,9 @@ private:
 	friend CGameWorld; // entity list handling
 	CEntity *m_pPrevTypeEntity;
 	CEntity *m_pNextTypeEntity;
+	CEntity *m_pNextLookup = nullptr;
+	// 仅由世界复制分配的实体可回收，栈上临时对象和普通实体不参与。
+	void *m_pCopyStorage = nullptr;
 
 protected:
 	CGameWorld *m_pGameWorld;
@@ -38,10 +41,11 @@ public:
 
 	CEntity(CGameWorld *pGameWorld, int Objtype, vec2 Pos = vec2(0, 0), int ProximityRadius = 0);
 	// 复制数据但不复制列表身份，派生成员准备失败时不能从源世界移除实体。
-	CEntity(const CEntity &Other);
+	CEntity(const CEntity &Other) noexcept;
+	CEntity &operator=(const CEntity &) = delete;
 	virtual ~CEntity();
 
-	std::vector<SSwitchers> &Switchers() { return m_pGameWorld->Switchers(); }
+	const std::vector<SSwitchers> &Switchers() const { return m_pGameWorld->Switchers(); }
 	CGameWorld *GameWorld() { return m_pGameWorld; }
 	CTuningParams *GlobalTuning() { return &GameWorld()->TuningList()[0]; }
 	CTuningParams *TuningList() { return GameWorld()->TuningList(); }

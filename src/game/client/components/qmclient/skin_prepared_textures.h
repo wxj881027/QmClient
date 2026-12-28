@@ -38,18 +38,24 @@ public:
 	}
 	CImageInfo &Image(size_t Variant, size_t Index) { return m_aaImages[Variant][Index]; }
 	bool Available(size_t Variant, size_t Index) const { return m_aaAvailable[Variant][Index]; }
-	void SetAvailable(size_t Variant, size_t Index, bool Available) { m_aaAvailable[Variant][Index] = Available; }
+	bool PrepareVariant(size_t Variant, const CImageInfo &Source, const CDataSprite *pSprites)
+	{
+		bool Complete = true;
+		for(size_t Index = 0; Index < m_aaImages[Variant].size(); ++Index)
+		{
+			m_aaAvailable[Variant][Index] = ExtractSpriteImage(Source, &pSprites[SpriteId(Index)], Image(Variant, Index));
+			if(!m_aaAvailable[Variant][Index])
+				Complete = false;
+		}
+		return Complete;
+	}
 };
 
 inline std::unique_ptr<CQmPreparedSkinTextures> QmPrepareSkinTextures(const CImageInfo &Original, const CImageInfo &Colorable, const CDataSprite *pSprites)
 {
 	auto pResult = std::make_unique<CQmPreparedSkinTextures>();
-	for(size_t Variant = 0; Variant < 2; ++Variant)
-	{
-		const CImageInfo &Source = Variant == 0 ? Original : Colorable;
-		for(size_t Index = 0; Index < 12; ++Index)
-			pResult->SetAvailable(Variant, Index, ExtractSpriteImage(Source, &pSprites[CQmPreparedSkinTextures::SpriteId(Index)], pResult->Image(Variant, Index)));
-	}
+	pResult->PrepareVariant(0, Original, pSprites);
+	pResult->PrepareVariant(1, Colorable, pSprites);
 	return pResult;
 }
 

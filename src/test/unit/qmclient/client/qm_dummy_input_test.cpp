@@ -1,5 +1,6 @@
 #include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/components/qmclient/input_state.h>
+#include <game/client/prediction/prediction_prefix.h>
 
 #include <gtest/gtest.h>
 
@@ -231,6 +232,101 @@ TEST(QmDummyHammer, DisablingHammerReleasesTheLastFireState)
 	EXPECT_EQ(QmReleasedFireState(5), 6);
 	EXPECT_EQ(QmReleasedFireState(6), 6);
 	EXPECT_EQ(QmReleasedFireState(0), 0);
+}
+
+namespace
+{
+	struct SPrefixInputs
+	{
+		int m_Tick;
+		CNetObj_PlayerInput m_Input{};
+		const CNetObj_PlayerInput *Get(int Tick) const { return Tick == m_Tick ? &m_Input : nullptr; }
+	};
+}
+
+TEST(PredictionPrefix, ComparesMainAndDummyValuesAndMissingTicksBeforeContinuing)
+{
+	CPredictionPrefix Prefix;
+	CPredictionPrefix::SContext Context{};
+	Context.m_FirstTick = 12;
+	Context.m_PredictDummy = true;
+	SPrefixInputs Main{12}, Dummy{13};
+	Main.m_Input.m_Direction = 1;
+	Dummy.m_Input.m_Fire = 17;
+	Prefix.Record(0, Main.Get(12), Dummy.Get(12));
+	Prefix.Record(1, Main.Get(13), Dummy.Get(13));
+	Prefix.Publish(Context, 13, Prefix.Revision(), true);
+	EXPECT_TRUE(Prefix.HasSmoothingCopy());
+	EXPECT_TRUE(Prefix.CanResume(Context, 13, 13, Main, &Dummy));
+	EXPECT_TRUE(Prefix.CanResume(Context, 13, 14, Main, &Dummy));
+	EXPECT_FALSE(Prefix.CanResume(Context, 13, 12, Main, &Dummy));
+	EXPECT_FALSE(Prefix.CanResume(Context, 12, 14, Main, &Dummy));
+
+	// 即使输入环还在原址，修正过的开火计数和曾经缺失的输入都必须重算。
+	Dummy.m_Input.m_Fire++;
+	EXPECT_FALSE(Prefix.CanResume(Context, 13, 14, Main, &Dummy));
+	Dummy.m_Input.m_Fire--;
+	Main.m_Tick = 13;
+	EXPECT_FALSE(Prefix.CanResume(Context, 13, 14, Main, &Dummy));
+	Main.m_Tick = 12;
+	Main.m_Input.m_TargetY++;
+	EXPECT_FALSE(Prefix.CanResume(Context, 13, 14, Main, &Dummy));
+}
+
+TEST(PredictionPrefix, RoleFreezeAndInterruptedPublicationCannotShareAReplay)
+{
+	CPredictionPrefix Prefix;
+	CPredictionPrefix::SContext Context{};
+	Context.m_FirstTick = 100;
+	Context.m_FreezeBoundary = 99;
+	SPrefixInputs Main{100};
+	Prefix.Record(0, Main.Get(100), nullptr);
+	Prefix.Publish(Context, 100, Prefix.Revision(), false);
+	ASSERT_TRUE(Prefix.CanResume<SPrefixInputs>(Context, 100, 101, Main, nullptr));
+	auto Changed = Context;
+	Changed.m_Swapping = !Context.m_Swapping;
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Changed, 100, 101, Main, nullptr));
+	Changed = Context;
+	Changed.m_FreezeBoundary++;
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Changed, 100, 101, Main, nullptr));
+	const uint64_t OldRevision = Prefix.Revision();
+	Prefix.Invalidate();
+	Prefix.Publish(Context, 100, OldRevision, true);
+	EXPECT_FALSE(Prefix.HasSmoothingCopy());
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 100, 101, Main, nullptr));
+}
+
+TEST(PredictionPrefix, FuturePreInputOnlyInvalidatesIfItReplacesAPublishedOwnerTick)
+{
+	auto pHistory = std::make_unique<CQmPreInputHistory>();
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_IntendedTick = 12;
+	Msg.m_Owner = 64;
+	ASSERT_TRUE(pHistory->Store(Msg));
+
+	CPredictionPrefix Prefix;
+	CPredictionPrefix::SContext Context{};
+	Context.m_FirstTick = 12;
+	Context.m_ClAntiPingPreInput = 1;
+	SPrefixInputs Main{12};
+	Prefix.Record(0, Main.Get(12), nullptr);
+	Prefix.Publish(Context, 12, Prefix.Revision(), false);
+	int ReplacedTick = -1;
+	Msg.m_IntendedTick = 212;
+	Msg.m_Owner = 63;
+	ASSERT_TRUE(pHistory->Store(Msg, &ReplacedTick));
+	EXPECT_EQ(ReplacedTick, -1);
+	Prefix.OnPreInput(Msg.m_IntendedTick, ReplacedTick);
+	EXPECT_TRUE(Prefix.CanResume<SPrefixInputs>(Context, 12, 13, Main, nullptr));
+	Msg.m_Owner = 64;
+	ASSERT_TRUE(pHistory->Store(Msg, &ReplacedTick));
+	EXPECT_EQ(ReplacedTick, 12);
+	Prefix.OnPreInput(Msg.m_IntendedTick, ReplacedTick);
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 12, 13, Main, nullptr));
+
+	Prefix.Publish(Context, 12, Prefix.Revision(), false);
+	Prefix.OnPreInput(12, 212);
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 12, 13, Main, nullptr));
 }
 
 TEST(QmPreInputHistory, ReplaysBothInputPhasesInClientOrderWithLastValuePerOwner)

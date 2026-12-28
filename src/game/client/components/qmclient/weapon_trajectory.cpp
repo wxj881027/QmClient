@@ -167,21 +167,20 @@ void CQmWeaponTrajectory::Render(
 		auto FindBlockingTee = [&](const vec2 &From, const vec2 &To, bool IgnoreShooter, vec2 &OutPos) -> bool {
 			float ClosestDistance = distance(From, To) + 1.0f;
 			bool Found = false;
-			for(int i = 0; i < MAX_CLIENTS; ++i)
-			{
+			GameClient()->VisitNearbyPlayers(From, To, CCharacterCore::PhysicalSize(), [&](int i) {
 				const CGameClient::CClientData &ClientData = GameClient()->m_aClients[i];
 				if(!ClientData.m_Active || ClientData.m_Team == TEAM_SPECTATORS)
-					continue;
+					return;
 				if(!GameClient()->m_Snap.m_aCharacters[i].m_Active)
-					continue;
+					return;
 				if(i == ClientId && IgnoreShooter)
-					continue;
+					return;
 				if(i != ClientId && !CanHitOtherPlayers)
-					continue;
+					return;
 				const bool IsOneSuper = ClientData.m_Super || ShooterData.m_Super;
 				const bool IsOneSolo = ClientData.m_Solo || ShooterData.m_Solo;
 				if(!IsOneSuper && (!GameClient()->m_Teams.SameTeam(i, ClientId) || IsOneSolo))
-					continue;
+					return;
 
 				vec2 ClosestPoint;
 				const vec2 TeePos = ClientData.m_RenderPos;
@@ -198,7 +197,7 @@ void CQmWeaponTrajectory::Render(
 						}
 					}
 				}
-			}
+			});
 			return Found;
 		};
 

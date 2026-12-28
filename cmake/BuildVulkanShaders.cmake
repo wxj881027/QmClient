@@ -96,6 +96,9 @@ generate_shader_file("" "" "prim3d_lit.vert" "prim3d_lit.vert.spv")
 # Text
 generate_shader_file("" "" "text.frag" "text.frag.spv")
 generate_shader_file("" "" "text.vert" "text.vert.spv")
+generate_shader_file("" "" "text_outline.frag" "text_outline.frag.spv")
+generate_shader_file("" "" "text_outline.vert" "text_outline.vert.spv")
+generate_shader_file("" "" "text_stream.vert" "text_stream.vert.spv")
 
 # Quad container
 generate_shader_file("" "" "primex.frag" "primex.frag.spv")
@@ -110,11 +113,17 @@ generate_shader_file("" "" "primex.vert" "primex_tex.vert.spv")
 generate_shader_file("-DTW_TEXTURED" "" "primex.frag" "primex_tex_rotationless.frag.spv")
 generate_shader_file("-DTW_ROTATIONLESS" "" "primex.vert" "primex_tex_rotationless.vert.spv")
 
+generate_shader_file("" "" "spritelayers.vert" "spritelayers.vert.spv")
+generate_shader_file("" "" "spritelayers.frag" "spritelayers.frag.spv")
+generate_shader_file("-DTW_WIDE" "" "spritelayers.frag" "spritelayers_wide.frag.spv")
 generate_shader_file("" "" "spritemulti.frag" "spritemulti.frag.spv")
 generate_shader_file("" "" "spritemulti.vert" "spritemulti.vert.spv")
 
 generate_shader_file("-DTW_PUSH_CONST" "" "spritemulti.frag" "spritemulti_push.frag.spv")
 generate_shader_file("-DTW_PUSH_CONST" "" "spritemulti.vert" "spritemulti_push.vert.spv")
+generate_shader_file("-DTW_SPRITE_COLORS" "" "spritemulti.frag" "spritemulti_colored.frag.spv")
+generate_shader_file("-DTW_SPRITE_COLORS" "" "spritemulti.vert" "spritemulti_colored.vert.spv")
+generate_shader_file("-DTW_SPRITE_COLORS" "-DTW_PUSH_CONST" "spritemulti.vert" "spritemulti_colored_push.vert.spv")
 
 # Tile layer
 generate_shader_file("" "" "tile.frag" "tile.frag.spv")

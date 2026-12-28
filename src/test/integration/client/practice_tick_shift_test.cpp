@@ -39,9 +39,9 @@ namespace
 
 		CScenario()
 		{
-			m_World.Switchers().resize(1);
-			m_World.Switchers()[0].m_aEndTick[0] = 120;
-			m_World.Switchers()[0].m_aLastUpdateTick[0] = 100;
+			m_World.EditSwitchers().resize(1);
+			m_World.EditSwitchers()[0].m_aEndTick[0] = 120;
+			m_World.EditSwitchers()[0].m_aLastUpdateTick[0] = 100;
 			CNetObj_Character Input{};
 			Input.m_HookedPlayer = -1;
 			Input.m_Weapon = WEAPON_HAMMER;
@@ -97,11 +97,10 @@ TEST(PracticeTickShift, ShiftsWorldAndAllExistingTimestampKindsTogether)
 	EXPECT_EQ(S.m_pCharacter->Core()->m_Ninja.m_ActivationTick, 20);
 	EXPECT_EQ(S.m_pProjectile->GetStartTick(), 35);
 	EXPECT_EQ(S.m_pProjectile->GetLifeSpan(), LifeSpan);
-	EXPECT_EQ(S.m_pProjectile->GetPos(0), vec2(10, 20));
+	EXPECT_EQ(S.m_pProjectile->GetPos(), vec2(10, 20));
 	EXPECT_EQ(S.m_pLaser->GetEvalTick(), 45);
 	auto Data = LaserData(55, LASERTYPE_PLASMA);
-	CPlasma Expected(&S.m_World, 10, &Data);
-	EXPECT_TRUE(S.m_pPlasma->Match(&Expected));
+	EXPECT_TRUE(S.m_pPlasma->Match(Data));
 	EXPECT_EQ(S.m_World.GetCharacterById(0), S.m_pCharacter);
 	EXPECT_EQ(S.m_World.m_Core.m_apCharacters[0], S.m_pCharacter->Core());
 }
@@ -131,7 +130,7 @@ TEST(PracticeTickShift, WorldTickOverflowKeepsEntitiesAndHistory)
 TEST(PracticeTickShift, LastTeamSwitcherOverflowKeepsEarlierFields)
 {
 	CScenario S;
-	S.m_World.Switchers()[0].m_aLastUpdateTick[NUM_DDRACE_TEAMS - 1] = std::numeric_limits<int>::max();
+	S.m_World.EditSwitchers()[0].m_aLastUpdateTick[NUM_DDRACE_TEAMS - 1] = std::numeric_limits<int>::max();
 	EXPECT_FALSE(QmPractice::TryShiftTicks(S.m_World, 1, S.m_Attacks));
 	S.ExpectOriginalOtherEntities();
 	EXPECT_EQ(S.m_World.Switchers()[0].m_aEndTick[0], 120);
@@ -192,15 +191,14 @@ TEST(PracticeTickShift, PlasmaOverflowKeepsAllEarlierEntitiesAndAttackHistory)
 	EXPECT_EQ(S.m_Attacks, (std::array<int, 3>{-1, 0, 80}));
 	EXPECT_EQ(S.m_World.Switchers()[0].m_aEndTick[0], 120);
 	auto Data = LaserData(std::numeric_limits<int>::max(), LASERTYPE_PLASMA);
-	CPlasma Expected(&S.m_World, 10, &Data);
-	EXPECT_TRUE(S.m_pPlasma->Match(&Expected));
+	EXPECT_TRUE(S.m_pPlasma->Match(Data));
 }
 
 TEST(PracticeTickShift, SentinelFieldsAreNotShifted)
 {
 	CScenario S;
-	S.m_World.Switchers()[0].m_aEndTick[0] = 0;
-	S.m_World.Switchers()[0].m_aLastUpdateTick[0] = -1;
+	S.m_World.EditSwitchers()[0].m_aEndTick[0] = 0;
+	S.m_World.EditSwitchers()[0].m_aLastUpdateTick[0] = -1;
 	EditCharacterCore(S.m_pCharacter, [](CCharacterCore &Core) {
 		Core.m_FreezeStart = 0;
 		Core.m_FreezeEnd = -1;

@@ -218,9 +218,6 @@ public:
 	// 当前查看模式是否带源 demo（Rank 1 回放）；练习影子组与独立影子文件没有源 demo，归入影子回放。
 	bool ViewIsRankReplay() const;
 	IDemoPlayer *ViewPlayer() { return &m_ViewPlayer; }
-	// 查看模式下的开关状态画布：进入时复制一份服务器世界的开关，回放时间线只改
-	// 这一份。非查看模式返回 nullptr，调用方回落到可玩时间线的权威开关。
-	std::vector<SSwitchers> *ViewSwitchers() { return m_ViewSwitchersActive && IsViewModeActive() ? &m_vViewSwitchers : nullptr; }
 	// 影子机关世界：只读几何，不接受 tick、不写共享碰撞。
 	CGameWorld *ViewMechanismWorld() const;
 	// 回放当前开关状态所属的录制队伍；无记录时返回 -1。
@@ -411,12 +408,7 @@ private:
 	const char *PlaybackFilename() const override { return m_aViewPlaybackFilename; }
 	IDemoPlayer *PlaybackMetadataReader() const override;
 	bool m_ViewMode = false;
-	// 回放的开关状态独立存放：服务器世界与练习分支世界都是可玩时间线的权威状态，
-	// 回放时间线只改自己的只读画布；主世界与练习机关、命中盒读取
-	// GameClient()->PlayableSwitchers()，两边不能共用同一个 vector。
-	std::vector<SSwitchers> m_vViewSwitchers;
-	bool m_ViewSwitchersActive = false;
-	// 影子机关世界与回放开关共用同一条只读时间线。
+	// 影子机关和枪共用查看世界中的开关，独立于服务器与练习世界。
 	std::unique_ptr<CGameWorld> m_pViewMechanismWorld;
 	int m_ViewSwitchTeam = -1;
 	std::vector<qm_shadow_gun::SGun> m_vViewGuns;

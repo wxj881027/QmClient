@@ -3,6 +3,34 @@
 using ServerBrowserSortRecovery = ServerBrowserTests::CServerBrowserFixture;
 using ServerBrowserTests::CPublicationLogger;
 
+TEST_F(ServerBrowserSortRecovery, FailedDifficultyLookupPreservesOrderAndRetryReadsNewKeys)
+{
+	Publish({Server("Alpha", 8301), Server("Beta", 8302), Server("Gamma", 8303)});
+	const auto Revision = m_Browser.FriendListRevision();
+	const auto *pFirst = m_Browser.SortedGet(0);
+	bool Fail = true;
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, [&](const CServerInfo *pInfo) {
+		if(Fail && pInfo->m_aName[0] == 'B')
+			throw std::bad_alloc();
+		return SQmMapDifficultySortKey{2, !Fail && pInfo->m_aName[0] == 'A' ? 20 : 10};
+	});
+	g_Config.m_BrSort = IServerBrowser::SORT_DIFFICULTY;
+	m_Browser.RequestResort();
+	EXPECT_NO_THROW(m_Browser.Update());
+	EXPECT_TRUE(m_Browser.IsServerlistError());
+	EXPECT_EQ(m_Browser.FriendListRevision(), Revision);
+	EXPECT_EQ(m_Browser.SortedGet(0), pFirst);
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Beta");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aName, "Gamma");
+
+	Fail = false;
+	Retry();
+	EXPECT_FALSE(m_Browser.IsServerlistError());
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Beta");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aName, "Gamma");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aName, "Alpha");
+}
+
 TEST_F(ServerBrowserSortRecovery, FailedResortKeepsVisibleOrderAndPlayerCountsUntilRetry)
 {
 	auto Alpha = Server("Alpha", 8301, 2);

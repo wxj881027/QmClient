@@ -23,6 +23,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -114,6 +115,12 @@ class CCommandBuffer
 			void *pPtr = &m_pData[m_Used + Offset];
 			m_Used += static_cast<unsigned>(Requested + Offset);
 			return pPtr;
+		}
+
+		void Rewind(unsigned Used)
+		{
+			dbg_assert(Used <= m_Used, "Invalid command data checkpoint");
+			m_Used = Used;
 		}
 
 		unsigned char *DataPtr() { return m_pData; }
@@ -262,6 +269,22 @@ public:
 		int m_ClipY = 0;
 		int m_ClipW = 0;
 		int m_ClipH = 0;
+
+		bool SameRenderState(const SState &Other) const
+		{
+			return m_BlendMode == Other.m_BlendMode && m_WrapMode == Other.m_WrapMode && m_Texture == Other.m_Texture &&
+			       m_ScreenTL == Other.m_ScreenTL && m_ScreenBR == Other.m_ScreenBR &&
+			       m_ClipEnable == Other.m_ClipEnable && m_ClipX == Other.m_ClipX && m_ClipY == Other.m_ClipY &&
+			       m_ClipW == Other.m_ClipW && m_ClipH == Other.m_ClipH;
+		}
+
+		vec4 ScreenTransform() const
+		{
+			const vec2 Size = m_ScreenBR - m_ScreenTL;
+			return vec4(2.f / Size.x, 2.f / Size.y,
+				-((m_ScreenTL.x + m_ScreenBR.x) / Size.x),
+				-((m_ScreenTL.y + m_ScreenBR.y) / Size.y));
+		}
 	};
 
 	struct SCommand_Clear : public SCommand
@@ -670,6 +693,27 @@ public:
 		int m_DrawNum;
 		ColorRGBA m_TextColor;
 		ColorRGBA m_TextOutlineColor;
+
+		// 临时文字直接进入帧内存。保留四角独立颜色和浮点纹理坐标。
+		struct SGlyph
+		{
+			vec4 m_Bounds;
+			vec4 m_Uv;
+			uint32_t m_aColors[4];
+		};
+		static constexpr unsigned MAX_GLYPHS = 128;
+		SGlyph *m_pGlyphs = nullptr;
+
+		// 同一字形网格的多层描边。第二层才从当前命令缓冲分配实例数据。
+		struct SOutline
+		{
+			vec4 m_Transform;
+			ColorRGBA m_Color;
+		};
+		static constexpr unsigned MAX_OUTLINES = IGraphics::MAX_TEXT_OUTLINES;
+		unsigned m_OutlineCapacity = MAX_OUTLINES;
+		SOutline *m_pOutlines = nullptr;
+		unsigned m_OutlineCount = 0;
 	};
 
 	struct SCommand_RenderQuadContainer : public SCommand
@@ -686,19 +730,36 @@ public:
 
 	struct SCommand_RenderQuadContainerEx : public SCommand
 	{
+		// 单个精灵继续使用原有顶点缓冲。相邻矩形才在命令数据区连续追加实例。
+		struct SLayer
+		{
+			vec4 m_Projection;
+			vec4 m_Geometry;
+			vec4 m_Uv;
+			SColorf m_Color;
+		};
+		static constexpr unsigned MAX_TEXTURES = 5;
+		static constexpr unsigned MAX_LAYERS = 128;
+		struct SBatch
+		{
+			SLayer *m_pLayers;
+			int m_aTextures[MAX_TEXTURES];
+			unsigned m_NumTextures;
+			unsigned m_Count;
+		};
+		SBatch *m_pBatch = nullptr;
+
 		SCommand_RenderQuadContainerEx() :
 			SCommand(CMD_RENDER_QUAD_CONTAINER_EX) {}
 		SState m_State;
 
-		int m_BufferContainerIndex;
-
-		float m_Rotation;
-		SPoint m_Center;
-
-		SColorf m_VertexColor;
-
-		unsigned int m_DrawNum;
-		void *m_pOffset;
+		// 直接提交图集矩形时无容器和索引偏移，全部几何信息都在 m_pBatch 中。
+		int m_BufferContainerIndex = -1;
+		float m_Rotation = 0.0f;
+		SPoint m_Center{};
+		SColorf m_VertexColor{};
+		unsigned int m_DrawNum = 0;
+		void *m_pOffset = nullptr;
 	};
 
 	struct SCommand_RenderQuadContainerAsSpriteMultiple : public SCommand
@@ -709,7 +770,11 @@ public:
 
 		int m_BufferContainerIndex;
 
-		IGraphics::SRenderSpriteInfo *m_pRenderInfo;
+		// 混色批次交替存放位置、缩放、旋转和逐实例颜色，合计不超过现有 8 KiB 统一缓冲切片。
+		using SColoredSprite = IGraphics::SColoredSprite;
+		static constexpr unsigned MAX_COLORED_SPRITES = IGraphics::MAX_COLORED_SPRITES;
+		IGraphics::SRenderSpriteInfo *m_pRenderInfo = nullptr;
+		SColoredSprite *m_pColoredSprites = nullptr;
 
 		SPoint m_Center;
 		SColorf m_VertexColor;
@@ -931,6 +996,33 @@ public:
 		return true;
 	}
 
+	// 命令与引用的数据属于同一缓冲。任一区域不足时不发布命令，不遗留已占用的数据。
+	// Bind 只写入当前命令的指针；成功后调用方直接填充最终地址，提交前无需二次复制。
+	template<typename T, typename F>
+	bool TryRecord(T &Command, size_t Bytes, F &&Bind)
+	{
+		const unsigned Checkpoint = m_DataBuffer.DataUsed();
+		constexpr bool IsStream = std::is_same_v<T, SCommand_Render> || std::is_same_v<T, SCommand_RenderTex3D> ||
+					  std::is_same_v<T, SCommand_RenderProceduralEntityBatch>;
+		void *pData;
+		if constexpr(IsStream)
+			pData = m_DataBuffer.Alloc(Bytes, alignof(std::remove_pointer_t<decltype(Command.m_pVertices)>));
+		else
+			pData = AllocData(Bytes);
+		if(!pData)
+			return false;
+		Bind(pData);
+		if constexpr(IsStream)
+		{
+			if(TryPublishVertices(Command))
+				return true;
+		}
+		else if(AddCommandUnsafe(Command))
+			return true;
+		m_DataBuffer.Rewind(Checkpoint);
+		return false;
+	}
+
 	void BeginBackdropCommands()
 	{
 		m_pBackdropBefore = m_pCmdBufferTail;
@@ -975,8 +1067,8 @@ public:
 	void UseBackdropRegion(SBackdropRegion Region)
 	{
 		m_pBackdropLast = nullptr;
-		if(m_pFinalBackdropPass)
-			m_BackdropRegions.Add(Region);
+		if(m_pFinalBackdropPass && !m_BackdropRegions.Add(Region))
+			m_pFinalBackdropPass = nullptr;
 	}
 
 	void DiscardUnusedBackdrop(bool ClipPyramid = false)
@@ -986,7 +1078,7 @@ public:
 		{
 			m_pFinalBackdropPass->m_Regions = m_BackdropRegions;
 			if(ClipPyramid)
-				ClipBackdropPyramid();
+				ClipBackdropInputs();
 		}
 		m_pFinalBackdropPass = nullptr;
 		if(!m_pBackdropLast)
@@ -1004,13 +1096,117 @@ public:
 	const SCommand *Head() const { return m_pCmdBufferHead; }
 	SCommand *Head() { return m_pCmdBufferHead; }
 
-	bool TryMergeRenderCommand(const SCommand_Render &Command)
+	SCommand_RenderQuadContainerEx *PreviousSprite(const SCommand_RenderQuadContainerEx &Command);
+	bool ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count);
+	bool AppendSprite(SCommand_RenderQuadContainerEx &Previous, const SCommand_RenderQuadContainerEx &Command,
+		const SVertex *pPrevious, const SVertex *pCurrent, unsigned MaxTextures);
+
+	SCommand_RenderText::SGlyph *AppendTextStream(const SCommand_RenderText &Command)
 	{
-		if(Command.m_Cmd != CMD_RENDER || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER)
+		using SText = SCommand_RenderText;
+		if(m_RecordingBackdrop || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER_TEXT)
+			return nullptr;
+		auto &Prev = *static_cast<SText *>(m_pCmdBufferTail);
+		if(!Prev.m_pGlyphs || Prev.m_DrawNum + Command.m_DrawNum > static_cast<int>(SText::MAX_GLYPHS * 6) ||
+			Prev.m_TextureSize != Command.m_TextureSize || Prev.m_TextTextureIndex != Command.m_TextTextureIndex ||
+			Prev.m_TextOutlineTextureIndex != Command.m_TextOutlineTextureIndex || Prev.m_TextColor != Command.m_TextColor ||
+			Prev.m_TextOutlineColor != Command.m_TextOutlineColor || !Prev.m_State.SameRenderState(Command.m_State))
+			return nullptr;
+		auto *pEnd = Prev.m_pGlyphs + Prev.m_DrawNum / 6;
+		if(reinterpret_cast<unsigned char *>(pEnd) != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed() ||
+			!m_DataBuffer.Alloc(sizeof(SText::SGlyph) * (Command.m_DrawNum / 6), alignof(SText::SGlyph)))
+			return nullptr;
+		Prev.m_DrawNum += Command.m_DrawNum;
+		return pEnd;
+	}
+
+	bool TryMergeTextOutline(const SCommand_RenderText &Command)
+	{
+		if(!m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER_TEXT || m_RecordingBackdrop)
 			return false;
-		auto *pPrevious = static_cast<SCommand_Render *>(m_pCmdBufferTail);
-		if(pPrevious->m_PrimType != Command.m_PrimType || !pPrevious->m_pVertices || !Command.m_pVertices ||
-			pPrevious->m_PrimCount == 0 || Command.m_PrimCount == 0)
+		auto &Previous = *static_cast<SCommand_RenderText *>(m_pCmdBufferTail);
+		if(Command.m_State.m_BlendMode != EBlendMode::ALPHA || Command.m_pGlyphs || Previous.m_pGlyphs || Command.m_TextColor.a != 0.f || Previous.m_TextColor.a != 0.f ||
+			Previous.m_OutlineCount >= Previous.m_OutlineCapacity ||
+			Previous.m_BufferContainerIndex != Command.m_BufferContainerIndex || Previous.m_DrawNum != Command.m_DrawNum ||
+			Previous.m_TextureSize != Command.m_TextureSize || Previous.m_TextTextureIndex != Command.m_TextTextureIndex ||
+			Previous.m_TextOutlineTextureIndex != Command.m_TextOutlineTextureIndex)
+			return false;
+		const auto &A = Previous.m_State;
+		const auto &B = Command.m_State;
+		if(A.m_Texture != B.m_Texture || A.m_BlendMode != B.m_BlendMode || A.m_WrapMode != B.m_WrapMode ||
+			A.m_ClipEnable != B.m_ClipEnable || A.m_ClipX != B.m_ClipX || A.m_ClipY != B.m_ClipY ||
+			A.m_ClipW != B.m_ClipW || A.m_ClipH != B.m_ClipH)
+			return false;
+
+		// 保留每层独立对齐后的投影和浮点颜色，按提交顺序混合，绝不跨资源操作。
+		using SOutline = SCommand_RenderText::SOutline;
+		if(!Previous.m_pOutlines)
+		{
+			Previous.m_pOutlines = static_cast<SOutline *>(AllocData(sizeof(SOutline) * SCommand_RenderText::MAX_OUTLINES));
+			if(!Previous.m_pOutlines)
+				return false;
+			Previous.m_pOutlines[Previous.m_OutlineCount++] = {A.ScreenTransform(), Previous.m_TextOutlineColor};
+		}
+		Previous.m_pOutlines[Previous.m_OutlineCount++] = {B.ScreenTransform(), Command.m_TextOutlineColor};
+		return true;
+	}
+
+	bool TryMergeColoredSprites(const SCommand_RenderQuadContainerAsSpriteMultiple &Command, const IGraphics::SRenderSpriteInfo *pSprites)
+	{
+		using SBatch = SCommand_RenderQuadContainerAsSpriteMultiple;
+		using SInstance = SBatch::SColoredSprite;
+		if(!m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER_QUAD_CONTAINER_SPRITE_MULTIPLE || m_RecordingBackdrop ||
+			!pSprites || !Command.m_DrawCount || Command.m_pColoredSprites || Command.m_State.m_Texture < 0)
+			return false;
+		auto &Previous = *static_cast<SBatch *>(m_pCmdBufferTail);
+		if(!Previous.m_DrawCount || Previous.m_DrawCount >= SBatch::MAX_COLORED_SPRITES ||
+			Command.m_DrawCount > SBatch::MAX_COLORED_SPRITES - Previous.m_DrawCount ||
+			Previous.m_BufferContainerIndex != Command.m_BufferContainerIndex || Previous.m_pOffset != Command.m_pOffset ||
+			Previous.m_DrawNum != Command.m_DrawNum || Previous.m_Center != Command.m_Center ||
+			!Previous.m_State.SameRenderState(Command.m_State))
+			return false;
+
+		// 首次遇到不同颜色才转换；同色单批继续使用原来的紧凑布局。
+		const bool Convert = Previous.m_pColoredSprites == nullptr;
+		if(Convert && (!Previous.m_pRenderInfo || Previous.m_VertexColor == Command.m_VertexColor))
+			return false;
+		if(!Convert)
+		{
+			const auto *pEnd = reinterpret_cast<const unsigned char *>(Previous.m_pColoredSprites) + Previous.m_DrawCount * sizeof(SInstance);
+			if(pEnd != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed())
+				return false;
+		}
+
+		// 每次只为新实例扩展末尾。空间不足时保持原命令和计数不变，走普通提交路径。
+		const unsigned CopyCount = Convert ? Previous.m_DrawCount : 0;
+		auto *pWrite = static_cast<SInstance *>(m_DataBuffer.Alloc((CopyCount + Command.m_DrawCount) * sizeof(SInstance), alignof(SInstance)));
+		if(!pWrite)
+			return false;
+		if(Convert)
+		{
+			Previous.m_pColoredSprites = pWrite;
+			for(unsigned i = 0; i < CopyCount; ++i)
+				*pWrite++ = {Previous.m_pRenderInfo[i], Previous.m_VertexColor};
+			Previous.m_pRenderInfo = nullptr;
+		}
+		for(unsigned i = 0; i < Command.m_DrawCount; ++i)
+			*pWrite++ = {pSprites[i], Command.m_VertexColor};
+		Previous.m_DrawCount += Command.m_DrawCount;
+		return true;
+	}
+
+	template<typename T>
+	bool TryMergeRenderCommand(const T &Command)
+	{
+		static_assert(std::is_same_v<T, SCommand_Render> || std::is_same_v<T, SCommand_RenderTex3D> ||
+			      std::is_same_v<T, SCommand_RenderProceduralEntityBatch>);
+		constexpr auto Id = std::is_same_v<T, SCommand_Render> ? CMD_RENDER :
+				    std::is_same_v<T, SCommand_RenderTex3D> ? CMD_RENDER_TEX3D : CMD_RENDER_PROCEDURAL_ENTITY_BATCH;
+		if(m_RecordingBackdrop || Command.m_Cmd != Id || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != Id)
+			return false;
+		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
+		if(Previous.m_PrimType != Command.m_PrimType || !Previous.m_pVertices || !Command.m_pVertices ||
+			Previous.m_PrimCount == 0 || Command.m_PrimCount == 0)
 			return false;
 
 		unsigned VerticesPerPrimitive;
@@ -1022,26 +1218,39 @@ public:
 		default: return false;
 		}
 		const unsigned MaxPrimitives = MAX_VERTICES / VerticesPerPrimitive;
-		if(pPrevious->m_PrimCount > MaxPrimitives || Command.m_PrimCount > MaxPrimitives - pPrevious->m_PrimCount)
+		if(Previous.m_PrimCount > MaxPrimitives || Command.m_PrimCount > MaxPrimitives - Previous.m_PrimCount ||
+			!Previous.m_State.SameRenderState(Command.m_State))
 			return false;
+		if constexpr(std::is_same_v<T, SCommand_RenderProceduralEntityBatch>)
+		{
+			// 这 15 个 vec4 原样上传，动画时间、位置、类别和调色板都必须一致。
+			static_assert(sizeof(Command.m_Params) == 15 * sizeof(vec4));
+			if(Command.m_PrimType != EPrimitiveType::QUADS || std::memcmp(&Previous.m_Params, &Command.m_Params, sizeof(Command.m_Params)) != 0)
+				return false;
+		}
 
-		const auto &PreviousState = pPrevious->m_State;
-		const auto &State = Command.m_State;
-		if(PreviousState.m_BlendMode != State.m_BlendMode || PreviousState.m_WrapMode != State.m_WrapMode ||
-			PreviousState.m_Texture != State.m_Texture || PreviousState.m_ScreenTL != State.m_ScreenTL ||
-			PreviousState.m_ScreenBR != State.m_ScreenBR || PreviousState.m_ClipEnable != State.m_ClipEnable ||
-			PreviousState.m_ClipX != State.m_ClipX || PreviousState.m_ClipY != State.m_ClipY ||
-			PreviousState.m_ClipW != State.m_ClipW || PreviousState.m_ClipH != State.m_ClipH)
+		// 只能扩展当前帧内存里实际相邻的两个区间。中间有填充、其他上传或已切换缓冲均不合并。
+		const size_t Stride = VerticesPerPrimitive * sizeof(*Command.m_pVertices);
+		const auto Offset = reinterpret_cast<uintptr_t>(Previous.m_pVertices) - reinterpret_cast<uintptr_t>(m_DataBuffer.DataPtr());
+		if(Offset > m_DataBuffer.DataUsed() || (Previous.m_PrimCount + Command.m_PrimCount) * Stride > m_DataBuffer.DataUsed() - Offset ||
+			m_DataBuffer.DataPtr() + Offset + Previous.m_PrimCount * Stride != reinterpret_cast<const unsigned char *>(Command.m_pVertices))
 			return false;
-
-		// 只延长当前命令缓冲中连续的尾批次，不改变图元顺序。
-		const auto *pPreviousEnd = reinterpret_cast<const unsigned char *>(pPrevious->m_pVertices) +
-					   static_cast<size_t>(pPrevious->m_PrimCount) * VerticesPerPrimitive * sizeof(SVertex);
-		if(pPreviousEnd != reinterpret_cast<const unsigned char *>(Command.m_pVertices))
-			return false;
-		pPrevious->m_PrimCount += Command.m_PrimCount;
+		Previous.m_PrimCount += Command.m_PrimCount;
 		return true;
 	}
+
+	template<typename T>
+	bool TryPublishVertices(const T &Command)
+	{
+		if(TryMergeRenderCommand(Command))
+			return true;
+		if(!AddCommandUnsafe(Command))
+			return false;
+		AddRenderCalls(1);
+		return true;
+	}
+
+	bool TryMergeQuadContainer(const SCommand_RenderQuadContainer &Command);
 
 	// 仅在该缓冲已经完成执行或尚未提交时回收；链表只包含上传命令，不遍历绘制命令。
 	template<typename TRelease = CGraphicsUploadDeleter>
@@ -1149,29 +1358,22 @@ public:
 	}
 
 private:
-	void ClipBackdropPyramid()
+	void ClipBackdropInputs()
 	{
-		// 只处理一次捕获和紧随其后的完整 Dual Kawase 链；半分辨率捕获先经过一次
-		// Karis 降采样再进入常规金字塔，因此允许链首多一个 pass。先验证所有连接，
-		// 避免对其他模式、交错绘制或中途失败的链裁剪输入。
-		constexpr int MaxLevels = IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS;
-		constexpr int MaxPasses = 2 * MaxLevels + 1;
-		if(m_BackdropCommands < 1 + 3 * 2 || (m_BackdropCommands - 1) % 3 != 0 ||
-			!IGraphics::UsesDualKawasePyramid(m_pFinalBackdropPass->m_Mode))
+		// 从最终消费者反推每一层真正需要的像素。只接受同一提交里的完整线性依赖，
+		// 有跨提交、尺寸不符或无关绘制时仍处理完整输入。
+		using EMode = IGraphics::EBlurMode;
+		constexpr int MaxPasses = 2 * IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS + 1;
+		if(m_BackdropCommands < 4 || (m_BackdropCommands - 1) % 3 != 0 || m_BackdropCommands > 1 + 3 * MaxPasses)
 			return;
 		const int NumPasses = static_cast<int>((m_BackdropCommands - 1) / 3);
-		const bool HasKarisDownsample = NumPasses % 2 != 0;
-		const int RegularPasses = NumPasses - (HasKarisDownsample ? 1 : 0);
-		const int Levels = RegularPasses / 2;
-		if(RegularPasses < 2 * IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS || RegularPasses > 2 * MaxLevels ||
-			NumPasses > MaxPasses || RegularPasses != Levels * 2)
-			return;
 		SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head();
 		if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_CAPTURE_BACKBUFFER)
 			return;
+
 		auto *pCapture = static_cast<SCommand_RenderTarget_CaptureBackbuffer *>(pCmd);
 		int Source = pCapture->m_TargetId;
-		std::array<SCommand_RenderTarget_GaussianBlurPass *, MaxPasses> apPasses{};
+		std::array<SCommand_RenderTarget_GaussianBlurPass *, MaxPasses> apPasses;
 		for(int i = 0; i < NumPasses; ++i)
 		{
 			pCmd = pCmd->m_pNext;
@@ -1182,18 +1384,19 @@ private:
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
 				return;
 			auto *pPass = static_cast<SCommand_RenderTarget_GaussianBlurPass *>(pCmd);
-			const int ChainIndex = i - (HasKarisDownsample ? 1 : 0);
-			const bool LeadingDownsample = HasKarisDownsample && i == 0;
-			const bool FinalNoise = ChainIndex == RegularPasses - 1 && pPass->m_Mode == IGraphics::EBlurMode::NOISE;
-			const bool ExpectedUpsample = ChainIndex >= Levels;
-			const int ExpectedPass = LeadingDownsample ? 0 : (ChainIndex < Levels ? (ChainIndex == 0 ? 0 : 4) : (FinalNoise ? 2 : 1));
 			if(Source < 0 || Destination < 0 || Source == Destination || pPass->m_SourceTargetId != Source ||
-				pPass->m_Mode != m_pFinalBackdropPass->m_Mode || pPass->m_Upsample != (LeadingDownsample ? false : ExpectedUpsample) ||
-				pPass->m_Pass != ExpectedPass ||
 				pPass->m_SourceSize.x <= 0 || pPass->m_SourceSize.y <= 0 ||
 				pPass->m_DestinationSize.x <= 0 || pPass->m_DestinationSize.y <= 0 ||
-				(LeadingDownsample && (pPass->m_DestinationSize.x >= pPass->m_SourceSize.x || pPass->m_DestinationSize.y >= pPass->m_SourceSize.y)) ||
 				(i > 0 && apPasses[i - 1]->m_DestinationSize != pPass->m_SourceSize))
+				return;
+			if(IGraphics::UsesDualKawasePyramid(pPass->m_Mode))
+			{
+				if(pPass->m_Upsample ? (pPass->m_Pass != 1 && pPass->m_Pass != 2) : (pPass->m_Pass != 0 && pPass->m_Pass != 4))
+					return;
+			}
+			else if((pPass->m_Mode != EMode::GAUSSIAN && pPass->m_Mode != EMode::KAWASE) ||
+				pPass->m_Radius <= 0 || pPass->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS ||
+				pPass->m_SourceSize != pPass->m_DestinationSize || (pPass->m_Pass != 0 && pPass->m_Pass != 1))
 				return;
 			apPasses[i] = pPass;
 			Source = Destination;
@@ -1201,11 +1404,22 @@ private:
 			if(!pCmd || pCmd->m_Cmd != CMD_RENDER_TARGET_END)
 				return;
 		}
+
 		for(int i = NumPasses - 1; i >= 0; --i)
 		{
-			const auto *pPass = apPasses[i];
+			const auto &Pass = *apPasses[i];
 			auto &Input = i == 0 ? pCapture->m_Regions : apPasses[i - 1]->m_Regions;
-			Input = pPass->m_Regions.DualKawaseSource(pPass->m_SourceSize, pPass->m_DestinationSize, pPass->m_Upsample);
+			if(IGraphics::UsesDualKawasePyramid(Pass.m_Mode))
+				Input = Pass.m_Regions.DualKawaseSource(Pass.m_SourceSize, Pass.m_DestinationSize, Pass.m_Upsample);
+			else
+			{
+				// 高斯核只向当前轴扩展。Kawase 两次四角采样的跨度分别为 1.5、2.5。
+				const float Step = Pass.m_Pass == 0 ? 1.5f : 2.5f;
+				const float Radius = static_cast<float>(Pass.m_Radius);
+				const vec2 Pad = Pass.m_Mode == EMode::KAWASE ? vec2(Step, Step) :
+					(Pass.m_Horizontal ? vec2(Radius, 0.f) : vec2(0.f, Radius));
+				Input = Pass.m_Regions.SampledSource(Pass.m_SourceSize, Pass.m_DestinationSize, Pad);
+			}
 			if(Input.m_Count == 0)
 				return;
 		}
@@ -1339,6 +1553,10 @@ public:
 	virtual bool HasQuadBuffering() { return false; }
 	virtual bool HasTextBuffering() { return false; }
 	virtual bool HasQuadContainerBuffering() { return false; }
+	virtual unsigned SpriteTextureSlots() const { return 0; }
+	virtual bool HasColoredSprites() const { return false; }
+	virtual bool HasTextOutlines() const { return false; }
+	virtual bool HasTextStream() const { return false; }
 	virtual bool HasRenderTargets() { return false; }
 	virtual bool HasRenderTargetGaussianBlur() { return false; }
 	virtual bool HasBackbufferCapture() { return false; }
@@ -1378,6 +1596,23 @@ public:
 	virtual std::optional<int> ShowMessageBox(const IGraphics::CMessageBox &MessageBox) = 0;
 };
 
+// 主线程只写当前槽。后端只借用上一批和它的同帧尾段，绝不排队下一帧。
+// 截图、读回、缓冲溢出仍经串行提交。异常退出也先归还完成信号，再销毁请求。
+class CFrameCommandStream
+{
+	std::array<std::unique_ptr<CCommandBuffer>, 2> m_apSlots;
+	std::unique_ptr<CCommandBuffer> m_pEnd;
+	CCommandBuffer *m_pWriter = nullptr;
+	unsigned m_Current = 0;
+
+public:
+	bool Initialize(bool Split);
+	void Release();
+	bool BeginOverlay(IGraphicsBackend &Backend);
+	void Submit(IGraphicsBackend &Backend, bool FrameEnd);
+	CCommandBuffer *Current() const { return m_pWriter; }
+};
+
 class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 {
 	enum class EDrawing
@@ -1399,6 +1634,10 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_GLQuadBufferingEnabled;
 	bool m_GLTextBufferingEnabled;
 	bool m_GLQuadContainerBufferingEnabled;
+	unsigned m_SpriteTextureSlots = 0;
+	bool m_ColoredSprites = false;
+	bool m_TextOutlines = false;
+	bool m_TextStream = false;
 	bool m_GLUses2DTextureArrays;
 	bool m_GLHasTextureArraysSupport;
 	bool m_GLUseTrianglesAsQuad;
@@ -1413,21 +1652,52 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	int m_PendingMultiSamplingCount;
 	bool m_RenderTargetActive;
 
-	CCommandBuffer *m_apCommandBuffers[2];
-	// 分段时普通缓冲保留世界命令，独立缓冲在同一帧内接续名牌和 HUD。
-	std::unique_ptr<CCommandBuffer> m_pFrameEndBuffer;
-	CCommandBuffer *m_pCommandBuffer;
-	unsigned m_CurrentCommandBuffer;
+	CFrameCommandStream m_FrameCommands;
 
 	//
 	class IStorage *m_pStorage;
 	class IEngine *m_pEngine;
 
-	int m_CurIndex;
+	int m_CurIndex = 0;
 
-	CCommandBuffer::SVertex m_aVertices[CCommandBuffer::MAX_VERTICES];
-	CCommandBuffer::SVertexTex3DStream m_aVerticesTex3D[CCommandBuffer::MAX_VERTICES];
+	// 立即图元在 Flush 时才确定投影、裁剪和混合状态。预先占用数据区并直接写入顶点，
+	// 不提前发布命令。其他上传打断连续空间、帧切换或调用方保留顶点时退回本地暂存。
+	template<typename TVertex>
+	struct SImmediateVertices
+	{
+		TVertex m_aScratch[CCommandBuffer::MAX_VERTICES];
+		TVertex *m_pFrame = nullptr;
+
+		TVertex *Data() { return m_pFrame ? m_pFrame : m_aScratch; }
+
+		void Detach(int Pending)
+		{
+			if(!m_pFrame)
+				return;
+			if(Pending)
+				mem_copy(m_aScratch, m_pFrame, Pending * sizeof(TVertex));
+			m_pFrame = nullptr;
+		}
+
+		TVertex *Prepare(CCommandBuffer *pBuffer, int Pending, int Count)
+		{
+			if(!pBuffer || (Pending && !m_pFrame))
+				return m_aScratch;
+			auto &Arena = pBuffer->m_DataBuffer;
+			if(!Pending)
+				m_pFrame = static_cast<TVertex *>(Arena.Alloc(Count * sizeof(TVertex), alignof(TVertex)));
+			else if(reinterpret_cast<unsigned char *>(m_pFrame + Pending) != Arena.DataPtr() + Arena.DataUsed() ||
+				!Arena.Alloc(Count * sizeof(TVertex), 1))
+				Detach(Pending);
+			return Data();
+		}
+	};
+	SImmediateVertices<CCommandBuffer::SVertex> m_Vertices;
+	SImmediateVertices<CCommandBuffer::SVertexTex3DStream> m_VerticesTex3D;
 	int m_NumVertices;
+
+	template<typename TCommand, typename TVertex>
+	void FlushVerticesImpl(SImmediateVertices<TVertex> &Vertices, bool KeepVertices);
 
 	CCommandBuffer::SColor m_aColor[4];
 	CCommandBuffer::STexCoord m_aTexture[4];
@@ -1561,6 +1831,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		};
 
 		std::vector<SQuad> m_vQuads;
+		size_t m_LayerPrefix = 0;
 
 		int m_QuadBufferObjectIndex;
 		int m_QuadBufferContainerIndex;
@@ -1578,11 +1849,9 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	// 「GPU 资源已经被丢弃」的版本号：设备重建、以及引擎自身重建内部资源时都会自增。
 	uint32_t m_GraphicsResourcesResetVersion = 0;
 
-	void *AllocCommandBufferData(size_t AllocSize);
+	template<typename TSprite>
+	void SubmitSprites(int ContainerIndex, int QuadOffset, int DrawCount, const TSprite *pSprites);
 
-	void AddVertices(int Count);
-	void AddVertices(int Count, CCommandBuffer::SVertex *pVertices);
-	void AddVertices(int Count, CCommandBuffer::SVertexTex3DStream *pVertices);
 
 	template<typename TName>
 	void Rotate(const CCommandBuffer::SPoint &Center, TName *pPoints, size_t NumPoints)
@@ -1598,17 +1867,30 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		}
 	}
 
-	template<typename TName, typename TFailFunc = bool (*)()>
-	void AddCmd(TName &Cmd, TFailFunc FailFunc = [] { return true; })
+	template<typename T>
+	void AddCmd(const T &Cmd)
 	{
-		if(m_pCommandBuffer->AddCommandUnsafe(Cmd))
+		if(m_FrameCommands.Current()->AddCommandUnsafe(Cmd))
 			return;
-
-		// kick command buffer and try again
 		KickCommandBuffer();
+		const bool Added = m_FrameCommands.Current()->AddCommandUnsafe(Cmd);
+		dbg_assert(Added, "graphics: command exceeds empty buffer: %s", typeid(T).name());
+	}
 
-		dbg_assert(FailFunc(), "graphics: failed to run fail handler for command '%s'", typeid(TName).name());
-		dbg_assert(m_pCommandBuffer->AddCommandUnsafe(Cmd), "graphics: failed to add command '%s' to command buffer", typeid(TName).name());
+	template<typename T, typename F>
+	void RecordCmd(T &Cmd, size_t Bytes, F &&Bind)
+	{
+		if(m_FrameCommands.Current()->TryRecord(Cmd, Bytes, Bind))
+			return;
+		KickCommandBuffer();
+		const bool Added = m_FrameCommands.Current()->TryRecord(Cmd, Bytes, Bind);
+		dbg_assert(Added, "graphics: command exceeds empty buffer: %s (%" PRIzu " bytes)", typeid(T).name(), Bytes);
+	}
+
+	template<typename T, typename U>
+	void AddCmdWithData(T &Cmd, U *&pTarget, size_t Bytes)
+	{
+		RecordCmd(Cmd, Bytes, [&](void *pData) { pTarget = static_cast<U *>(pData); });
 	}
 
 	void KickCommandBuffer(bool FrameEnd = false);
@@ -1699,10 +1981,10 @@ public:
 	void TracyGpuMarker(const char *pName, bool Begin) override;
 	void EndRenderTarget() override;
 	void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override;
-	void BeginBackdropCommands() override { m_pCommandBuffer->BeginBackdropCommands(); }
-	void EndBackdropCommands() override { m_pCommandBuffer->EndBackdropCommands(); }
-	void UseBackdropCommands() override { m_pCommandBuffer->UseBackdropCommands(); }
-	void UseBackdropRegion(SBackdropRegion Region) override { m_pCommandBuffer->UseBackdropRegion(Region); }
+	void BeginBackdropCommands() override { m_FrameCommands.Current()->BeginBackdropCommands(); }
+	void EndBackdropCommands() override { m_FrameCommands.Current()->EndBackdropCommands(); }
+	void UseBackdropCommands() override { m_FrameCommands.Current()->UseBackdropCommands(); }
+	void UseBackdropRegion(SBackdropRegion Region) override { m_FrameCommands.Current()->UseBackdropRegion(Region); }
 	bool CaptureBackbufferToRenderTarget(CRenderTargetHandle Target) override;
 	bool GaussianBlurRenderTarget(CRenderTargetHandle Source, const std::array<CRenderTargetHandle, DUAL_KAWASE_PYRAMID_MAX_LEVELS> &aTemporary, CRenderTargetHandle Destination, const SGaussianBlurParams &Params) override;
 	bool KarisDownsampleRenderTarget(CRenderTargetHandle Source, CRenderTargetHandle Destination) override;
@@ -1764,124 +2046,10 @@ public:
 	void QuadsDraw(CQuadItem *pArray, int Num) override;
 
 private:
-	template<typename TName>
-	void QuadsDrawTLBatch(TName *pVertices, const CQuadItem *pArray, int Num)
-	{
-		CCommandBuffer::SPoint Center;
-
-		dbg_assert(m_Drawing == EDrawing::QUADS, "called Graphics()->QuadsDrawTL without begin");
-
-		if constexpr(std::is_same_v<TName, CCommandBuffer::SVertexTex3DStream>)
-		{
-			const int VerticesPerItem = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
-			const float CurIndex = Uses2DTextureArrays() ? m_CurIndex : (m_CurIndex + 0.5f) / 256.0f;
-			for(int i = 0; i < Num * VerticesPerItem; ++i)
-				pVertices[m_NumVertices + i].m_Tex.w = CurIndex;
-		}
-
-		if(g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad)
-		{
-			for(int i = 0; i < Num; ++i)
-			{
-				// first triangle
-				pVertices[m_NumVertices + 6 * i].m_Pos.x = pArray[i].m_X;
-				pVertices[m_NumVertices + 6 * i].m_Pos.y = pArray[i].m_Y;
-				pVertices[m_NumVertices + 6 * i].m_Tex = m_aTexture[0];
-				pVertices[m_NumVertices + 6 * i].m_Color = m_aColor[0];
-
-				pVertices[m_NumVertices + 6 * i + 1].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
-				pVertices[m_NumVertices + 6 * i + 1].m_Pos.y = pArray[i].m_Y;
-				pVertices[m_NumVertices + 6 * i + 1].m_Tex = m_aTexture[1];
-				pVertices[m_NumVertices + 6 * i + 1].m_Color = m_aColor[1];
-
-				pVertices[m_NumVertices + 6 * i + 2].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
-				pVertices[m_NumVertices + 6 * i + 2].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
-				pVertices[m_NumVertices + 6 * i + 2].m_Tex = m_aTexture[2];
-				pVertices[m_NumVertices + 6 * i + 2].m_Color = m_aColor[2];
-
-				// second triangle
-				pVertices[m_NumVertices + 6 * i + 3].m_Pos.x = pArray[i].m_X;
-				pVertices[m_NumVertices + 6 * i + 3].m_Pos.y = pArray[i].m_Y;
-				pVertices[m_NumVertices + 6 * i + 3].m_Tex = m_aTexture[0];
-				pVertices[m_NumVertices + 6 * i + 3].m_Color = m_aColor[0];
-
-				pVertices[m_NumVertices + 6 * i + 4].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
-				pVertices[m_NumVertices + 6 * i + 4].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
-				pVertices[m_NumVertices + 6 * i + 4].m_Tex = m_aTexture[2];
-				pVertices[m_NumVertices + 6 * i + 4].m_Color = m_aColor[2];
-
-				pVertices[m_NumVertices + 6 * i + 5].m_Pos.x = pArray[i].m_X;
-				pVertices[m_NumVertices + 6 * i + 5].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
-				pVertices[m_NumVertices + 6 * i + 5].m_Tex = m_aTexture[3];
-				pVertices[m_NumVertices + 6 * i + 5].m_Color = m_aColor[3];
-
-				if(m_Rotation != 0)
-				{
-					Center.x = pArray[i].m_X + pArray[i].m_Width / 2;
-					Center.y = pArray[i].m_Y + pArray[i].m_Height / 2;
-
-					Rotate(Center, &pVertices[m_NumVertices + 6 * i], 6);
-				}
-			}
-
-			AddVertices(3 * 2 * Num, pVertices);
-		}
-		else
-		{
-			for(int i = 0; i < Num; ++i)
-			{
-				pVertices[m_NumVertices + 4 * i].m_Pos.x = pArray[i].m_X;
-				pVertices[m_NumVertices + 4 * i].m_Pos.y = pArray[i].m_Y;
-				pVertices[m_NumVertices + 4 * i].m_Tex = m_aTexture[0];
-				pVertices[m_NumVertices + 4 * i].m_Color = m_aColor[0];
-
-				pVertices[m_NumVertices + 4 * i + 1].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
-				pVertices[m_NumVertices + 4 * i + 1].m_Pos.y = pArray[i].m_Y;
-				pVertices[m_NumVertices + 4 * i + 1].m_Tex = m_aTexture[1];
-				pVertices[m_NumVertices + 4 * i + 1].m_Color = m_aColor[1];
-
-				pVertices[m_NumVertices + 4 * i + 2].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
-				pVertices[m_NumVertices + 4 * i + 2].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
-				pVertices[m_NumVertices + 4 * i + 2].m_Tex = m_aTexture[2];
-				pVertices[m_NumVertices + 4 * i + 2].m_Color = m_aColor[2];
-
-				pVertices[m_NumVertices + 4 * i + 3].m_Pos.x = pArray[i].m_X;
-				pVertices[m_NumVertices + 4 * i + 3].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
-				pVertices[m_NumVertices + 4 * i + 3].m_Tex = m_aTexture[3];
-				pVertices[m_NumVertices + 4 * i + 3].m_Color = m_aColor[3];
-
-				if(m_Rotation != 0)
-				{
-					Center.x = pArray[i].m_X + pArray[i].m_Width / 2;
-					Center.y = pArray[i].m_Y + pArray[i].m_Height / 2;
-
-					Rotate(Center, &pVertices[m_NumVertices + 4 * i], 4);
-				}
-			}
-
-			AddVertices(4 * Num, pVertices);
-		}
-	}
+	template<typename TVertex, typename TItem>
+	void DrawImmediateQuads(SImmediateVertices<TVertex> &Vertices, const TItem *pItems, size_t Count);
 
 public:
-	template<typename TName>
-	void QuadsDrawTLImpl(TName *pVertices, const CQuadItem *pArray, int Num)
-	{
-		if(Num <= 0 || pArray == nullptr)
-			return;
-		const int VerticesPerItem = g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad ? 6 : 4;
-		const auto Write = [&](size_t Offset, int Batch) {
-			QuadsDrawTLBatch(pVertices, pArray + Offset, Batch);
-		};
-		const auto Flush = [&] {
-			if constexpr(std::is_same_v<TName, CCommandBuffer::SVertexTex3DStream>)
-				FlushVerticesTex3D();
-			else
-				FlushVertices();
-		};
-		WriteGraphicsVertexBatches(static_cast<size_t>(Num), VerticesPerItem, m_NumVertices, Write, Flush);
-	}
-
 	void QuadsDrawTL(const CQuadItem *pArray, int Num) override;
 
 	void QuadsTex3DDrawTL(const CQuadItem *pArray, int Num) override;
@@ -1907,7 +2075,13 @@ public:
 	void RenderQuadContainer(int ContainerIndex, int QuadDrawNum) override;
 	void RenderQuadContainer(int ContainerIndex, int QuadOffset, int QuadDrawNum, bool ChangeWrapMode = true) override;
 	void RenderQuadContainerEx(int ContainerIndex, int QuadOffset, int QuadDrawNum, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override;
+	template<typename TSprite, typename FPack>
+	void RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FPack &&Pack);
+	void RenderSpriteRects(std::span<const SSpriteRect> Rects) override;
+	void RenderSpriteLayers(int ContainerIndex, std::span<const SSpriteLayer> Layers) override;
 	void RenderQuadContainerAsSprite(int ContainerIndex, int QuadOffset, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override;
+	bool IsColoredSpriteBufferingEnabled() const override;
+	void RenderQuadContainerAsColoredSprites(int ContainerIndex, int QuadOffset, int DrawCount, const SColoredSprite *pSprites) override;
 	void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) override;
 
 	// sprites
@@ -1939,74 +2113,16 @@ public:
 	int QuadContainerAddSprite(int QuadContainerIndex, float Width, float Height) override;
 	int QuadContainerAddSprite(int QuadContainerIndex, float X, float Y, float Width, float Height) override;
 
-	template<typename TName>
-	void FlushVerticesImpl(bool KeepVertices, EPrimitiveType &PrimType, size_t &PrimCount, size_t &NumVerts, TName &Command, size_t VertSize)
-	{
-		Command.m_pVertices = nullptr;
-		if(m_NumVertices == 0)
-			return;
-
-		NumVerts = m_NumVertices;
-
-		if(!KeepVertices)
-			m_NumVertices = 0;
-
-		if(m_Drawing == EDrawing::QUADS)
-		{
-			if(g_Config.m_GfxQuadAsTriangle && !m_GLUseTrianglesAsQuad)
-			{
-				PrimType = EPrimitiveType::TRIANGLES;
-				PrimCount = NumVerts / 3;
-			}
-			else
-			{
-				PrimType = EPrimitiveType::QUADS;
-				PrimCount = NumVerts / 4;
-			}
-		}
-		else if(m_Drawing == EDrawing::LINES)
-		{
-			PrimType = EPrimitiveType::LINES;
-			PrimCount = NumVerts / 2;
-		}
-		else if(m_Drawing == EDrawing::TRIANGLES)
-		{
-			PrimType = EPrimitiveType::TRIANGLES;
-			PrimCount = NumVerts / 3;
-		}
-		else
-		{
-			return;
-		}
-
-		Command.m_pVertices = (decltype(Command.m_pVertices))AllocCommandBufferData(VertSize * NumVerts);
-		Command.m_State = m_State;
-		if(m_pHudCapture)
-			ApplyHudProjection(Command.m_State);
-
-		Command.m_PrimType = PrimType;
-		Command.m_PrimCount = PrimCount;
-
-		if constexpr(std::is_same_v<TName, CCommandBuffer::SCommand_Render>)
-		{
-			if(m_pCommandBuffer->TryMergeRenderCommand(Command))
-				return;
-		}
-
-		AddCmd(Command, [&] {
-			Command.m_pVertices = (decltype(Command.m_pVertices))m_pCommandBuffer->AllocData(VertSize * NumVerts);
-			return Command.m_pVertices != nullptr;
-		});
-
-		m_pCommandBuffer->AddRenderCalls(1);
-	}
-
 	void FlushVertices(bool KeepVertices = false) override;
 	void FlushVerticesTex3D() override;
 
 	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) override;
 	void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) override;
 	void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) override;
+	bool SupportsTextStream() const override { return m_TextStream; }
+	bool RenderTextStream(std::span<const STextCharQuad> Quads, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &TextColor, const ColorRGBA &OutlineColor) override;
+	bool SupportsTextOutlines() const override;
+	bool RenderTextOutlines(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const STextOutlineLayer *pLayers, unsigned Count) override;
 	void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) override;
 	void RenderMediaIslandSdf(const IGraphics::SMediaIslandSdfParams &Params, CRenderTargetHandle Backdrop = CRenderTargetHandle()) override;
 	void RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfParams &Params) override;

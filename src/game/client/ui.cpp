@@ -619,8 +619,7 @@ bool CUi::BackgroundFrameBegun() const
 void CUi::BeginGaussianBlurScope(float Alpha)
 {
 	m_vGaussianBlurScopeAlphas.push_back(std::clamp(Alpha, 0.0f, 1.0f));
-	const bool HasTemporaryTarget = std::any_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.end(), [](const auto &Target) { return Target.IsValid(); });
-	if(!g_Config.m_QmGaussianBlur && (m_GaussianBlurCapture.IsValid() || m_GaussianBlurSource.IsValid() || HasTemporaryTarget || m_GaussianBlurTarget.IsValid()))
+	if(!g_Config.m_QmGaussianBlur && m_Backdrop.Allocated())
 		DestroyGaussianBlurTargets();
 	if(!g_Config.m_QmGaussianBlur)
 		DestroyBackgroundLayerTarget();
@@ -644,27 +643,41 @@ void CUi::DestroyGaussianBlurTargets()
 {
 	m_GaussianBlurPrepared = false;
 	m_GaussianBlurSourceTarget.Invalidate();
-	if(m_pGraphics == nullptr)
-		return;
-	Graphics()->DestroyRenderTarget(&m_GaussianBlurCapture);
-	Graphics()->DestroyRenderTarget(&m_GaussianBlurSource);
-	for(auto &Target : m_aGaussianBlurTemporary)
-		Graphics()->DestroyRenderTarget(&Target);
-	Graphics()->DestroyRenderTarget(&m_GaussianBlurTarget);
-	m_GaussianBlurWidth = 0;
-	m_GaussianBlurHeight = 0;
-	m_GaussianBlurCaptureWidth = 0;
-	m_GaussianBlurCaptureHeight = 0;
-	m_GaussianBlurTargetWidth = 0;
-	m_GaussianBlurTargetHeight = 0;
-	m_GaussianBlurMode = -1;
-	m_GaussianBlurLevels = 0;
+	if(m_pGraphics)
+		m_Backdrop.Release(*m_pGraphics);
 }
 
-// 四分之一分辨率下，高斯核半径 4 个纹素对应 16 个屏幕像素，标准差对应 8 个屏幕像素。
-static constexpr IGraphics::SGaussianBlurParams UiBackdropBlurParams(IGraphics::EBlurMode Mode, int Levels)
+bool CUi::ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSource)
 {
-	return {4, 2.0f, Mode, Levels};
+	const uint64_t Frame = Client()->PerfFrame();
+	const int Width = Graphics()->ScreenWidth();
+	const int Height = Graphics()->ScreenHeight();
+	// 预览沿用原来的三种模式和输出分辨率。背板独有的噪点合成需要原生像素。
+	const auto Mode = static_cast<IGraphics::EBlurMode>(std::clamp(g_Config.m_QmBlurMode, 0, ExplicitSource ? 2 : IGraphics::BLUR_MODE_COUNT - 1));
+	const int Levels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
+	const IGraphics::SGaussianBlurParams Params{4, 2.0f, Mode, Levels};
+	const ivec2 Capture(UiGaussianBlurCaptureDimension(Width), UiGaussianBlurCaptureDimension(Height));
+	const ivec2 Source(UiGaussianBlurTargetDimension(Width), UiGaussianBlurTargetDimension(Height));
+	const ivec2 Destination = UiBlurDestinationSize(Width, Height, Mode);
+
+	m_GaussianBlurPrepared = false;
+	m_GaussianBlurSourceTarget.Invalidate();
+	if(!m_Backdrop.Prepare(*Graphics(), Capture, Source, Destination, Params))
+	{
+		m_GaussianBlurFailedFrame = Frame;
+		return false;
+	}
+	FlushQuadBatch();
+	if(!m_Backdrop.Execute(*Graphics(), Input, Params))
+	{
+		m_GaussianBlurFailedFrame = Frame;
+		return false;
+	}
+	m_GaussianBlurPrepared = true;
+	m_GaussianBlurPreparedFrame = Frame;
+	if(ExplicitSource)
+		m_GaussianBlurSourceTarget = Input;
+	return true;
 }
 
 bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTarget)
@@ -679,84 +692,7 @@ bool CUi::PrepareGaussianBlurFromTarget(IGraphics::CRenderTargetHandle SourceTar
 	if(m_GaussianBlurFailedFrame == PerfFrame)
 		return false;
 
-	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
-	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
-	const int CaptureWidth = UiGaussianBlurCaptureDimension(Graphics()->ScreenWidth());
-	const int CaptureHeight = UiGaussianBlurCaptureDimension(Graphics()->ScreenHeight());
-	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, 2);
-	const int BlurLevels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
-	if(BlurWidth <= 0 || BlurHeight <= 0 || CaptureWidth <= 0 || CaptureHeight <= 0)
-		return false;
-	const bool DualKawase = BlurMode == static_cast<int>(IGraphics::EBlurMode::DUAL);
-	const int TemporaryCount = DualKawase ? BlurLevels : 1;
-	const bool TemporaryTargetsValid = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-	if(BlurWidth != m_GaussianBlurWidth || BlurHeight != m_GaussianBlurHeight ||
-		CaptureWidth != m_GaussianBlurCaptureWidth || CaptureHeight != m_GaussianBlurCaptureHeight ||
-		BlurMode != m_GaussianBlurMode ||
-		BlurLevels != m_GaussianBlurLevels || !m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
-	{
-		DestroyGaussianBlurTargets();
-		m_GaussianBlurCapture = Graphics()->CreateRenderTarget(CaptureWidth, CaptureHeight);
-		m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
-		for(int Level = 0; Level < TemporaryCount; ++Level)
-		{
-			const int TemporaryWidth = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurWidth, Level) : BlurWidth;
-			const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
-			m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
-		}
-		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
-		const bool CreatedTemporaryTargets = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-		if(!m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
-		{
-			DestroyGaussianBlurTargets();
-			m_GaussianBlurFailedFrame = PerfFrame;
-			return false;
-		}
-		m_GaussianBlurWidth = BlurWidth;
-		m_GaussianBlurHeight = BlurHeight;
-		m_GaussianBlurCaptureWidth = CaptureWidth;
-		m_GaussianBlurCaptureHeight = CaptureHeight;
-		m_GaussianBlurMode = BlurMode;
-		m_GaussianBlurLevels = BlurLevels;
-	}
-
-	FlushQuadBatch();
-	Graphics()->FlushVertices();
-	// 视口目标已经在离屏渲染完成，先以整像素两倍关系降到半分辨率捕获区，
-	// 再用 Karis 加权降到模糊源，避免四分之一采样漏掉细文字导致闪烁。
-	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-	if(!Graphics()->BeginRenderTarget(m_GaussianBlurCapture, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	Graphics()->MapScreen(0.0f, 0.0f, (float)CaptureWidth, (float)CaptureHeight);
-	IGraphics::SRenderTargetDrawParams DownsampleParams;
-	DownsampleParams.m_W = (float)CaptureWidth;
-	DownsampleParams.m_H = (float)CaptureHeight;
-	Graphics()->DrawRenderTarget(SourceTarget, DownsampleParams);
-	Graphics()->EndRenderTarget();
-	Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-	if(!Graphics()->KarisDownsampleRenderTarget(m_GaussianBlurCapture, m_GaussianBlurSource))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-
-	const auto BlurParams = UiBackdropBlurParams(static_cast<IGraphics::EBlurMode>(BlurMode), BlurLevels);
-	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	m_GaussianBlurPreparedFrame = PerfFrame;
-	m_GaussianBlurPrepared = true;
-	m_GaussianBlurSourceTarget = SourceTarget;
-	return true;
+	return ExecuteBackdrop(SourceTarget, true);
 }
 
 bool CUi::PrepareGaussianBlur()
@@ -798,8 +734,7 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 	{
 		// 没有背景层也没有帧边界时，宁可不模糊，也不能把已经画出的文字捕获进背板。
 		m_GaussianBlurPrepared = false;
-		const bool HasTemporaryTarget = std::any_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.end(), [](const auto &Target) { return Target.IsValid(); });
-		if(m_GaussianBlurCapture.IsValid() || m_GaussianBlurSource.IsValid() || HasTemporaryTarget || m_GaussianBlurTarget.IsValid())
+		if(m_Backdrop.Allocated())
 			DestroyGaussianBlurTargets();
 		return false;
 	}
@@ -807,8 +742,7 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 	{
 		m_BackgroundBlurFrame = PerfFrame;
 		m_GaussianBlurPrepared = false;
-		const bool HasTemporaryTarget = std::any_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.end(), [](const auto &Target) { return Target.IsValid(); });
-		if(m_GaussianBlurCapture.IsValid() || m_GaussianBlurSource.IsValid() || HasTemporaryTarget || m_GaussianBlurTarget.IsValid())
+		if(m_Backdrop.Allocated())
 			DestroyGaussianBlurTargets();
 		return false;
 	}
@@ -817,110 +751,16 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer)
 	if(m_GaussianBlurFailedFrame == PerfFrame)
 		return false;
 
-	const int BlurWidth = UiGaussianBlurTargetDimension(Graphics()->ScreenWidth());
-	const int BlurHeight = UiGaussianBlurTargetDimension(Graphics()->ScreenHeight());
-	const int CaptureWidth = UiGaussianBlurCaptureDimension(Graphics()->ScreenWidth());
-	const int CaptureHeight = UiGaussianBlurCaptureDimension(Graphics()->ScreenHeight());
-	const int BlurMode = std::clamp(g_Config.m_QmBlurMode, 0, IGraphics::BLUR_MODE_COUNT - 1);
-	const IGraphics::EBlurMode BlurModeEnum = static_cast<IGraphics::EBlurMode>(BlurMode);
-	const bool DualKawase = IGraphics::UsesDualKawasePyramid(BlurModeEnum);
-	const int BlurLevels = std::clamp(g_Config.m_QmBlurLevels, IGraphics::DUAL_KAWASE_PYRAMID_MIN_LEVELS, IGraphics::DUAL_KAWASE_PYRAMID_MAX_LEVELS);
-	const ivec2 DestinationSize = UiBlurDestinationSize(Graphics()->ScreenWidth(), Graphics()->ScreenHeight(), BlurModeEnum);
-	const int TemporaryCount = DualKawase ? BlurLevels : 1;
-	if(BlurWidth <= 0 || BlurHeight <= 0 || CaptureWidth <= 0 || CaptureHeight <= 0 || DestinationSize.x <= 0 || DestinationSize.y <= 0)
-	{
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-
-	const bool TemporaryTargetsValid = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-	if(BlurWidth != m_GaussianBlurWidth || BlurHeight != m_GaussianBlurHeight ||
-		CaptureWidth != m_GaussianBlurCaptureWidth || CaptureHeight != m_GaussianBlurCaptureHeight ||
-		DestinationSize.x != m_GaussianBlurTargetWidth || DestinationSize.y != m_GaussianBlurTargetHeight ||
-		BlurMode != m_GaussianBlurMode || BlurLevels != m_GaussianBlurLevels || !m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !TemporaryTargetsValid || !m_GaussianBlurTarget.IsValid())
-	{
-		DestroyGaussianBlurTargets();
-		m_GaussianBlurCapture = Graphics()->CreateRenderTarget(CaptureWidth, CaptureHeight);
-		m_GaussianBlurSource = Graphics()->CreateRenderTarget(BlurWidth, BlurHeight);
-		for(int Level = 0; Level < TemporaryCount; ++Level)
-		{
-			const int TemporaryWidth = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurWidth, Level) : BlurWidth;
-			const int TemporaryHeight = DualKawase ? IGraphics::DualKawasePyramidDimension(BlurHeight, Level) : BlurHeight;
-			m_aGaussianBlurTemporary[Level] = Graphics()->CreateRenderTarget(TemporaryWidth, TemporaryHeight);
-		}
-		m_GaussianBlurTarget = Graphics()->CreateRenderTarget(DestinationSize.x, DestinationSize.y);
-		const bool CreatedTemporaryTargets = std::all_of(m_aGaussianBlurTemporary.begin(), m_aGaussianBlurTemporary.begin() + TemporaryCount, [](const auto &Target) { return Target.IsValid(); });
-		if(!m_GaussianBlurCapture.IsValid() || !m_GaussianBlurSource.IsValid() || !CreatedTemporaryTargets || !m_GaussianBlurTarget.IsValid())
-		{
-			DestroyGaussianBlurTargets();
-			m_GaussianBlurFailedFrame = PerfFrame;
-			return false;
-		}
-		m_GaussianBlurWidth = BlurWidth;
-		m_GaussianBlurHeight = BlurHeight;
-		m_GaussianBlurCaptureWidth = CaptureWidth;
-		m_GaussianBlurCaptureHeight = CaptureHeight;
-		m_GaussianBlurTargetWidth = DestinationSize.x;
-		m_GaussianBlurTargetHeight = DestinationSize.y;
-		m_GaussianBlurMode = BlurMode;
-		m_GaussianBlurLevels = BlurLevels;
-	}
-
 	if(!RefreshFromBackbuffer && m_GaussianBlurPrepared && m_GaussianBlurPreparedFrame == PerfFrame)
 		return true;
-
-	FlushQuadBatch();
-	Graphics()->FlushVertices();
-	if(!RefreshFromBackbuffer && m_BackgroundLayerTarget.IsValid())
-	{
-		// 背景层已经 resolve 成单采样纹理，先以整像素两倍关系降到半分辨率捕获区，
-		// 再做 Karis 降采样，避免直接跳到四分之一分辨率漏采样。
-		float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
-		Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
-		if(!Graphics()->BeginRenderTarget(m_GaussianBlurCapture, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f)))
-		{
-			m_GaussianBlurFailedFrame = PerfFrame;
-			m_GaussianBlurPrepared = false;
-			return false;
-		}
-		Graphics()->MapScreen(0.0f, 0.0f, (float)CaptureWidth, (float)CaptureHeight);
-		IGraphics::SRenderTargetDrawParams DownsampleParams;
-		DownsampleParams.m_W = (float)CaptureWidth;
-		DownsampleParams.m_H = (float)CaptureHeight;
-		Graphics()->DrawRenderTarget(m_BackgroundLayerTarget, DownsampleParams);
-		Graphics()->EndRenderTarget();
-		Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
-	}
-	else if(!Graphics()->CaptureBackbufferToRenderTarget(m_GaussianBlurCapture))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	if(!Graphics()->KarisDownsampleRenderTarget(m_GaussianBlurCapture, m_GaussianBlurSource))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-
-	const auto BlurParams = UiBackdropBlurParams(BlurModeEnum, BlurLevels);
-	if(!Graphics()->GaussianBlurRenderTarget(m_GaussianBlurSource, m_aGaussianBlurTemporary, m_GaussianBlurTarget, BlurParams))
-	{
-		m_GaussianBlurFailedFrame = PerfFrame;
-		m_GaussianBlurPrepared = false;
-		return false;
-	}
-	m_GaussianBlurPreparedFrame = PerfFrame;
-	m_GaussianBlurPrepared = true;
-	return true;
+	return ExecuteBackdrop(RefreshFromBackbuffer ? IGraphics::CRenderTargetHandle{} : m_BackgroundLayerTarget, false);
 }
 
 IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
 {
 	if(m_pOptionalBackdrop)
 		m_pOptionalBackdrop->UseBackdropCommands();
-	return m_GaussianBlurTarget;
+	return m_Backdrop.Output();
 }
 
 void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, float Rounding)
@@ -1088,7 +928,7 @@ void CUi::RenderGaussianBlur(const CUIRect &Rect, float Alpha, int Corners, floa
 	// 会出现 2x2 斑点）；只有这里把模糊结果全分辨率合成到 8-bit 帧缓冲时才加静态 IGN 抖动。
 	// Noised 模糊模式（3）自带颗粒，不再重复叠加。
 	DrawParams.m_DitherBand = qm_dither::BlurPassDitherEnabled(true, g_Config.m_QmDitherBanding != 0, g_Config.m_QmBlurMode);
-	Graphics()->DrawRenderTarget(m_GaussianBlurTarget, DrawParams);
+	Graphics()->DrawRenderTarget(m_Backdrop.Output(), DrawParams);
 	if(IsClipped())
 		UpdateClipping();
 	else

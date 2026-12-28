@@ -22,6 +22,7 @@
 #include <engine/client/graphics_upload_data.h>
 #include <engine/graphics.h>
 
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -61,6 +62,16 @@ protected:
 		float m_ResizeHeight;
 	};
 	std::vector<CTexture> m_vTextures;
+
+	// 记录 GL 对象名，避免纹理表扩容时保留失效的元素地址。目标为 0 表示需要重新绑定。
+	struct SSampledTexture
+	{
+		TWGLuint m_Target = 0;
+		TWGLuint m_Texture = 0;
+		TWGLuint m_Sampler = 0;
+	};
+	std::array<SSampledTexture, CCommandBuffer::SCommand_RenderQuadContainerEx::MAX_TEXTURES> m_aSampledTextures{};
+	unsigned m_ActiveTextureUnit = 0;
 	std::atomic<uint64_t> *m_pTextureMemoryUsage = nullptr;
 	// OpenGL viewport 原点在 drawable 左下角，记录转换后的实际原点。
 	int m_ViewportX = 0;
@@ -101,6 +112,7 @@ protected:
 	bool m_HasShaders;
 	EBlendMode m_LastBlendMode; // avoid all possible opengl state changes
 	bool m_LastClipEnable;
+	std::array<int, 4> m_aLastScissor{};
 
 	int m_OpenGLTextureLodBIAS;
 
@@ -114,6 +126,7 @@ protected:
 
 	void SetState(const CCommandBuffer::SState &State, bool Use2DArrayTexture = false);
 	void SetClipRect(const CCommandBuffer::SState &State);
+	void SetScissor(int X, int Y, int Width, int Height);
 	virtual bool IsNewApi() { return false; }
 	void DestroyTexture(int Slot);
 
@@ -276,6 +289,10 @@ protected:
 	}
 #endif
 
+	void SetBlendAndClip(const CCommandBuffer::SState &State);
+	void SelectTextureUnit(unsigned Unit);
+	void BindSampledTexture(unsigned Unit, TWGLuint Target, TWGLuint Texture, TWGLuint Sampler);
+	void BindTexture2D(CTexture &Texture, EWrapMode WrapMode, unsigned Unit);
 	void SetState(const CCommandBuffer::SState &State, CGLSLTWProgram *pProgram, bool Use2DArrayTextures = false);
 	bool InitTileProgram(CGLSLTileProgram *pProgram, CGLSLCompiler &Compiler, IStorage *pStorage, bool Textured, bool Border);
 

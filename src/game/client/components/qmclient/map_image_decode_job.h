@@ -17,7 +17,7 @@ class CMapImageDecodeJob final : public IJob
 	bool m_Trace;
 
 public:
-	CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace);
+	CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace, EPriority Priority = EPriority::NORMAL);
 	~CMapImageDecodeJob() override;
 	void Run() override;
 
@@ -32,6 +32,40 @@ public:
 	int m_MaxDimension = 0;
 	double m_ReadMs = 0.0;
 	double m_DecodeMs = 0.0;
+};
+
+// 只允许相邻的小内嵌图并行。每个在途任务独占一个读取器，按地图顺序交给图形线程。
+class CMapImagePrefetch
+{
+public:
+	struct SItem
+	{
+		std::shared_ptr<CMapImageDecodeJob> m_pJob;
+		int m_Index = 0;
+		int m_LoadFlags = 0;
+		int m_DataSize = 0;
+		bool m_Trace = false;
+	};
+
+	CMapImagePrefetch() = default;
+	~CMapImagePrefetch();
+	CMapImagePrefetch(const CMapImagePrefetch &) = delete;
+	CMapImagePrefetch &operator=(const CMapImagePrefetch &) = delete;
+
+	bool Empty() const { return m_Count == 0; }
+	bool Full() const { return m_Count == 2; }
+	// 返回 false 时先等待并提交队首纹理。外部文件传 0，解码前无法估计像素量。
+	bool Prepare(int DataSize);
+	std::shared_ptr<CDataFileReader> NextReader();
+	void Push(SItem Item);
+	SItem PopReady();
+
+private:
+	int Next() const { return (m_First + m_Count) % 2; }
+	int m_First = 0;
+	int m_Count = 0;
+	SItem m_aItems[2];
+	std::shared_ptr<CDataFileReader> m_apReaders[2];
 };
 
 #endif

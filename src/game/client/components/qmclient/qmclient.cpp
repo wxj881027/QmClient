@@ -622,6 +622,7 @@ try
 	if(LoadResult == EQmStatisticsFileLoadResult::NOT_FOUND)
 	{
 		m_vQmClientLocalModeStats.clear();
+		m_HasAxiomGoresStats = false;
 		m_vQmClientDdnetPlayerStats.clear();
 		m_QmDdnetPrimaryPlayerName.clear();
 		m_QmClientServerPlaytimeSeconds = -1;
@@ -758,6 +759,9 @@ try
 	}
 	// 所有可分配候选均准备完成后，再以不分配的交换发布统计。
 	m_vQmClientLocalModeStats.swap(vLocalModes);
+	m_HasAxiomGoresStats = std::any_of(m_vQmClientLocalModeStats.begin(), m_vQmClientLocalModeStats.end(), [](const auto &Stats) {
+		return Stats.m_IsAxiom && str_find_nocase(Stats.m_GameMode.c_str(), "gores") != nullptr;
+	});
 	m_vQmClientDdnetPlayerStats.swap(vPlayers);
 	m_QmDdnetPrimaryPlayerName.swap(PrimaryPlayer);
 	m_QmClientServerPlaytimeSeconds = ServerPlaytimeSeconds;
@@ -1041,6 +1045,8 @@ void CQmClient::RecordQmClientLocalMapFinish(const char *pGameMode, int Score)
 	Stats.m_Maps = 1;
 	Stats.m_Score = Score;
 	m_vQmClientLocalModeStats.push_back(std::move(Stats));
+	const auto &Added = m_vQmClientLocalModeStats.back();
+	m_HasAxiomGoresStats |= Added.m_IsAxiom && str_find_nocase(Added.m_GameMode.c_str(), "gores") != nullptr;
 	m_QmStatisticsLocalStatsDirty = true;
 }
 
@@ -1125,6 +1131,8 @@ void CQmClient::AccumulateQmClientLocalModePlaytime(int64_t Now)
 	Stats.m_IsAxiom = m_QmClientActiveLocalIsAxiom;
 	Stats.m_PlaytimeSeconds = Seconds;
 	m_vQmClientLocalModeStats.push_back(std::move(Stats));
+	const auto &Added = m_vQmClientLocalModeStats.back();
+	m_HasAxiomGoresStats |= Added.m_IsAxiom && str_find_nocase(Added.m_GameMode.c_str(), "gores") != nullptr;
 	m_QmStatisticsLocalStatsDirty = true;
 }
 
@@ -1272,16 +1280,7 @@ void CQmClient::OnUpdate()
 	}
 
 	// Axiom 分数在后台按缓存 TTL 查询，统计页面只负责展示，不应成为唯一触发点。
-	bool HasAxiomGoresStats = false;
-	for(const SQmClientLocalModeStats &Stats : m_vQmClientLocalModeStats)
-	{
-		if(Stats.m_IsAxiom && str_find_nocase(Stats.m_GameMode.c_str(), "gores") != nullptr)
-		{
-			HasAxiomGoresStats = true;
-			break;
-		}
-	}
-	if((HasAxiomGoresStats || (GameClient() != nullptr && GameClient()->m_QmAxiomAutoLogin.IsAxiomCommunity())) && m_aQmDdnetPlayerName[0] != '\0')
+	if((m_HasAxiomGoresStats || (GameClient() != nullptr && GameClient()->m_QmAxiomAutoLogin.IsAxiomCommunity())) && m_aQmDdnetPlayerName[0] != '\0')
 		GameClient()->m_QmAxiomScores.EnsureQueried(m_aQmDdnetPlayerName);
 }
 
@@ -2237,6 +2236,7 @@ void CQmClient::QueueQmAnonymousEmoticonEvent(SQmRealtimeMessage Message)
 		LogQmWebSocketEvent("anonymous_emote", "event_dropped: queue_prepare_failed");
 		return;
 	}
+	GameClient()->m_Emoticon.WakeProjectiles();
 	if(WasFull)
 		LogQmWebSocketEvent("anonymous_emote", "event_dropped: queue_full");
 	LogQmWebSocketEvent("anonymous_emote", "emoticon_received");

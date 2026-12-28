@@ -60,6 +60,7 @@ public:
 	void InvalidateItem(int Index);
 	int GetItemType(int Index) const;
 	int GetExternalItemType(int InternalType) const;
+	int GetInternalItemType(int Type) const;
 	const void *FindItem(int Type, int Id) const;
 
 	unsigned Crc() const;

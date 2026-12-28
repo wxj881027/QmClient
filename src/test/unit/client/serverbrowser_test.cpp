@@ -819,6 +819,36 @@ TEST_F(CServerBrowserStateTest, QmClientCountSortFollowsPushedDistributionInBoth
 	EXPECT_EQ(m_Browser.SortedGet(2)->m_QmClientCount, 7);
 }
 
+TEST_F(CServerBrowserStateTest, DifficultySortSamplesVisibleRowsOnceAndRefreshesTies)
+{
+	AddServer("127.0.0.1:8303", "Show First", "A");
+	AddServer("127.0.0.1:8304", "Hidden", "B");
+	AddServer("127.0.0.1:8305", "Show Second", "C");
+	AddServer("127.0.0.1:8306", "Show Third", "D");
+	str_copy(g_Config.m_BrFilterString, "Show");
+	g_Config.m_BrSort = IServerBrowser::SORT_DIFFICULTY;
+	int Reads = 0;
+	int ThirdPoints = 20;
+	CServerBrowserTestAccess::SetDifficultySortKeyFunction(m_Browser, [&](const CServerInfo *pInfo) {
+		++Reads;
+		EXPECT_STRNE(pInfo->m_aMap, "B");
+		return SQmMapDifficultySortKey{2, pInfo->m_aMap[0] == 'D' ? ThirdPoints : 10};
+	});
+	CServerBrowserTestAccess::Sort(m_Browser);
+	ASSERT_EQ(m_Browser.NumSortedServers(), 3);
+	EXPECT_EQ(Reads, 3);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "A");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "C");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "D");
+
+	ThirdPoints = 5;
+	CServerBrowserTestAccess::Sort(m_Browser);
+	EXPECT_EQ(Reads, 6);
+	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aMap, "D");
+	EXPECT_STREQ(m_Browser.SortedGet(1)->m_aMap, "A");
+	EXPECT_STREQ(m_Browser.SortedGet(2)->m_aMap, "C");
+}
+
 TEST_F(CServerBrowserStateTest, DifficultySortUsesPointsAndKeepsUnknownsLast)
 {
 	// 难度排序依赖客户端注入的排序键：全局按分数排序，娱乐图的 0 分也参与；

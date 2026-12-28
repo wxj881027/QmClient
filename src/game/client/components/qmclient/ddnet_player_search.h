@@ -12,7 +12,7 @@ class IHttpRequest;
 
 // 好友页的官方 DDNet 精确玩家查询。请求与解析状态独立于菜单生命周期，
 // 晚到的旧响应按 generation 丢弃，不会覆盖新查询。
-class CQmDdnetPlayerSearch : public CComponent
+class CQmDdnetPlayerSearch : public COnDemandUpdateComponent
 {
 	std::shared_ptr<IHttpRequest> m_pRequest;
 	uint64_t m_RequestGeneration = 0;

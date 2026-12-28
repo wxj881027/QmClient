@@ -333,20 +333,15 @@ void CBackgroundParticles::ApplyPlayerPush(SParticle &Particle, float Delta) con
 	if(Radius <= 0.0f || Strength <= 0.0f)
 		return;
 
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-	{
-		const auto &ClientData = GameClient()->m_aClients[ClientId];
-		if(!ClientData.m_Active)
-			continue;
-
-		const vec2 Diff = Particle.m_Pos - ClientData.m_RenderPos;
+	GameClient()->VisitNearbyPlayers(Particle.m_Pos, Particle.m_Pos, Radius, [&](int ClientId) {
+		const vec2 Diff = Particle.m_Pos - GameClient()->m_aClients[ClientId].m_RenderPos;
 		const float Dist = length(Diff);
 		if(Dist <= 0.001f || Dist >= Radius)
-			continue;
+			return;
 
 		const float Force = 1.0f - Dist / Radius;
 		Particle.m_PushVel += normalize(Diff) * Strength * Force * Delta * 10.0f;
-	}
+	});
 }
 
 void CBackgroundParticles::UpdateParticle(SParticle &Particle, float Delta, float Left, float Top, float Right, float Bottom)
@@ -377,25 +372,42 @@ void CBackgroundParticles::ApplyParticleCollisions(float Delta)
 	if(!g_Config.m_Qm3DParticlesCollide)
 		return;
 
+	// 此阶段只改速度，整个碰撞循环的位置和大小不变。保持原有左右粒子配对次序。
+	COrderedSpatialIndex<MAX_BACKGROUND_PARTICLES, 64> Index;
+	const bool Indexed = m_vParticles.size() >= 32;
+	float Largest = 0.f;
+	if(Indexed)
+	{
+		Index.Reset();
+		for(size_t i = 0; i < m_vParticles.size(); ++i)
+		{
+			Index.Insert(static_cast<int>(i), m_vParticles[i].m_Pos);
+			Largest = std::max(Largest, m_vParticles[i].m_Size);
+		}
+	}
+
 	for(size_t LeftIndex = 0; LeftIndex < m_vParticles.size(); ++LeftIndex)
 	{
-		for(size_t RightIndex = LeftIndex + 1; RightIndex < m_vParticles.size(); ++RightIndex)
-		{
-			SParticle &Left = m_vParticles[LeftIndex];
+		SParticle &Left = m_vParticles[LeftIndex];
+		const auto Collide = [&](size_t RightIndex) {
 			SParticle &Right = m_vParticles[RightIndex];
 			const vec2 Diff = Right.m_Pos - Left.m_Pos;
 			const float MinDist = (Left.m_Size + Right.m_Size) * 0.45f;
 			if(absolute(Diff.x) >= MinDist || absolute(Diff.y) >= MinDist)
-				continue;
+				return;
 			const float Dist = length(Diff);
 			if(Dist <= 0.001f || Dist >= MinDist)
-				continue;
+				return;
 
 			const vec2 Dir = Diff / Dist;
 			const float Push = (MinDist - Dist) * Delta * 12.0f;
 			Left.m_PushVel -= Dir * Push;
 			Right.m_PushVel += Dir * Push;
-		}
+		};
+		if(Indexed && Index.Visit(Left.m_Pos, Left.m_Pos, (Left.m_Size + Largest) * 0.45f, static_cast<int>(LeftIndex + 1), Collide))
+			continue;
+		for(size_t RightIndex = LeftIndex + 1; RightIndex < m_vParticles.size(); ++RightIndex)
+			Collide(RightIndex);
 	}
 }
 

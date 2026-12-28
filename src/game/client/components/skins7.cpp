@@ -32,6 +32,8 @@
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
+#include <algorithm>
+
 const char *const CSkins7::ms_apSkinPartNamesLocalized[protocol7::NUM_SKINPARTS] = {Localizable("Body", "skins"), Localizable("Marking", "skins"), Localizable("Decoration", "skins"), Localizable("Hands", "skins"), Localizable("Feet", "skins"), Localizable("Eyes", "skins")};
 
 char *CSkins7::ms_apSkinNameVariables[NUM_DUMMIES] = {nullptr};
@@ -194,18 +196,22 @@ void CSkins7::ProcessCompletedJobs()
 		return;
 	// 后台扫描的结果分帧入队；文件多时不能一次创建全部任务阻塞输入。
 	const auto &Parts = m_pSkinInfoJob->Parts();
+	auto &UploadLimiter = *GameClient()->GpuUploadLimiter();
+	// 每个部件需要两次上传。按约两帧的容量提前解码，避免目录越大时积压越多双份像素。
+	const size_t MaxPending = static_cast<size_t>(std::clamp(UploadLimiter.MaxUploadsPerFrame(), 8, 64));
 	int Scheduled = 0;
-	while(m_NextPart < Parts.size() && QmSkinCanFinalize(Scheduled, time_get_nanoseconds() - Begin, std::chrono::milliseconds(1)))
+	while(m_NextPart < Parts.size() && m_PendingSkinPartJobs.size() < MaxPending &&
+		QmSkinCanFinalize(Scheduled, time_get_nanoseconds() - Begin, std::chrono::milliseconds(1)))
 	{
 		if(!QmTryQueueNextSkin7Part(Parts, m_NextPart, m_PendingSkinPartJobs, *Engine(), [this](const auto &Part) {
 			   return CreateSkinPartLoadJob(Part.m_Part, Part.m_Name.c_str(), Part.m_StorageType);
-		   }))
+		   },
+			   MaxPending - m_PendingSkinPartJobs.size(), Begin + std::chrono::milliseconds(1)))
 			break;
 		++Scheduled;
 	}
 	// GPU 句柄只能在主线程创建，读盘和解码已由描述任务完成。
 	// 1ms 是批处理软预算，单次驱动上传无法抢占，上传后不再开始超预算的下一项。
-	auto &UploadLimiter = *GameClient()->GpuUploadLimiter();
 	using ECompletion = CQmSkin7PartPublisher::ECompletion;
 	while(m_NextAccessory < 2 && time_get_nanoseconds() - Begin < std::chrono::milliseconds(1))
 	{

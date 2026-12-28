@@ -28,8 +28,8 @@ void SQmSkinSourceData::ReadLastModified(IStorage *pStorage, const char *pPath, 
 		m_LastModified = Modified;
 }
 
-CQmSkinDownloadJob::CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse) :
-	CQmSkinSourceJob(pName),
+CQmSkinDownloadJob::CQmSkinDownloadJob(IStorage *pStorage, const char *pName, TPrepare Prepare, std::shared_ptr<IHttpRequest> pResponse, EPriority Priority) :
+	CQmSkinSourceJob(pName, Priority),
 	m_pStorage(pStorage),
 	m_Prepare(Prepare),
 	m_pResponse(std::move(pResponse))
@@ -63,11 +63,12 @@ void CQmSkinDownloadJob::Run()
 		Data.ReadLastModified(m_pStorage, aPath, IStorage::TYPE_SAVE);
 		void *pPngData = nullptr;
 		unsigned PngSize = 0;
-		if(!m_pStorage->ReadFile(aPath, IStorage::TYPE_SAVE, &pPngData, &PngSize))
+		const bool Read = State() != STATE_ABORTED && m_pStorage->ReadFile(aPath, IStorage::TYPE_SAVE, &pPngData, &PngSize);
+		const std::unique_ptr<void, decltype(&free)> pFile(pPngData, free);
+		if(!Read)
 			return;
 		if(State() != STATE_ABORTED)
-			Decoded = CImageLoader::LoadPng(pPngData, PngSize, aPath, Data.m_Info);
-		free(pPngData);
+			Decoded = CImageLoader::LoadPng(pFile.get(), PngSize, aPath, Data.m_Info);
 	}
 	if(State() == STATE_ABORTED)
 		return;

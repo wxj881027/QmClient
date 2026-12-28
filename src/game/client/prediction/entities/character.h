@@ -98,14 +98,7 @@ public:
 	void SetReloadTimer(int Timer) { m_ReloadTimer = Timer; }
 	int GetActiveWeapon() const { return m_Core.m_ActiveWeapon; }
 	void SetActiveWeapon(int ActiveWeapon);
-	CCharacterCore GetCore()
-	{
-		// 角色核心副本可能在预测世界释放后继续使用。
-		CCharacterCore Core = m_Core;
-		Core.SetCoreWorld(nullptr, nullptr, nullptr);
-		Core.SetAntiPingInterfereCallback(+[](int, bool) {});
-		return Core;
-	}
+	CCharacterCore GetCore() const { return m_Core.DetachedCopy(); }
 	void SetCore(const CCharacterCore &Core)
 	{
 		// 快练编辑副本中的钩子，写回时同步实际世界的挂接关系。
@@ -179,7 +172,7 @@ private:
 	vec2 m_QmAxiomHookLocalPos = vec2(0, 0);
 	bool m_LastQmAxiomRefillJumps = false;
 
-	void BindAntiPingInterferenceCallback();
+	void OnCoreInterference(int ClientId, bool DisallowReset) { AntiPingInterference(ClientId, DisallowReset, true); }
 
 	// weapon info
 	std::bitset<MAX_CLIENTS> m_NinjaHitClients;

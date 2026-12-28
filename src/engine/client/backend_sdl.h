@@ -138,6 +138,7 @@ private:
 	ICommandProcessor *m_pProcessor;
 	std::atomic_bool m_Shutdown;
 #if !defined(CONF_PLATFORM_EMSCRIPTEN)
+	void WaitForIdleLocked(std::unique_lock<std::mutex> &Lock);
 	std::mutex m_BufferSwapMutex;
 	std::condition_variable m_BufferSwapCond;
 	CCommandBuffer *m_pBuffer;
@@ -176,6 +177,10 @@ struct SBackendCapabilities
 	bool m_QuadBuffering = false;
 	bool m_TextBuffering = false;
 	bool m_QuadContainerBuffering = false;
+	unsigned m_SpriteTextureSlots = 0;
+	bool m_ColoredSprites = false;
+	bool m_TextOutlines = false;
+	bool m_TextStream = false;
 
 	bool m_MipMapping = false;
 	bool m_NPOTTextures = false;
@@ -224,6 +229,10 @@ struct SBackendCapabilities
 		m_QuadBuffering = false;
 		m_TextBuffering = false;
 		m_QuadContainerBuffering = false;
+		m_SpriteTextureSlots = 0;
+		m_ColoredSprites = false;
+		m_TextOutlines = false;
+		m_TextStream = false;
 		m_MipMapping = false;
 		m_NPOTTextures = false;
 		m_3DTextures = false;
@@ -434,6 +443,10 @@ public:
 	bool HasQuadBuffering() override { return m_Capabilities.m_QuadBuffering; }
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
+	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
+	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
+	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }
+	bool HasTextStream() const override { return m_Capabilities.m_TextStream; }
 	bool HasRenderTargets() override { return m_Capabilities.m_RenderTargets; }
 	bool HasRenderTargetGaussianBlur() override { return m_Capabilities.m_RenderTargetGaussianBlur; }
 	bool HasBackbufferCapture() override { return m_Capabilities.m_BackbufferCapture; }

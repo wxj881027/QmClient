@@ -158,6 +158,8 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Create(const CCommandBuf
 		void DeleteTexture(TWGLuint Texture) noexcept override { glDeleteTextures(1, &Texture); }
 	};
 
+	// 创建可能替换同一目标的旧附件，导致 0 号单元缓存的 GL 对象名失效。
+	m_aSampledTextures[0] = {};
 	COperations Operations(IsNewApi());
 	if(!opengl_render_target::Create(m_vRenderTargets, pCommand->m_TargetId, pCommand->m_Width, pCommand->m_Height, Operations, pCommand->m_SampleCount, pCommand->m_WithDepth) &&
 		Operations.m_FramebufferChecked && Operations.m_Status != GL_FRAMEBUFFER_COMPLETE)
@@ -182,7 +184,11 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Destroy(const CCommandBu
 	if(Target.m_DepthRenderbuffer != 0)
 		glDeleteRenderbuffers(1, &Target.m_DepthRenderbuffer);
 	if(Target.m_Texture != 0)
+	{
+		if(m_aSampledTextures[0].m_Texture == Target.m_Texture)
+			m_aSampledTextures[0] = {};
 		glDeleteTextures(1, &Target.m_Texture);
+	}
 	Target = SOpenGLRenderTarget{};
 }
 

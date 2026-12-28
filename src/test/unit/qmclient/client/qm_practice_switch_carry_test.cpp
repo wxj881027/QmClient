@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <vector>
 
 // 练习分支重新 fork（分身接入/断开、重进、旁观返回）会把世界换回服务器那份，
@@ -95,4 +96,19 @@ TEST(QmPracticeSwitchCarry, CarriesEveryTeamSlot)
 		EXPECT_EQ(vTarget[0].m_aType[Team], TILE_SWITCHTIMEDOPEN) << "team " << Team;
 		EXPECT_EQ(vTarget[0].m_aLastUpdateTick[Team], 500 + Team) << "team " << Team;
 	}
+}
+
+TEST(QmPracticeSwitchCarry, LateOverflowPreservesAllServerRows)
+{
+	auto Last = MakeSwitcher(true, 100, 1);
+	Last.m_aEndTick[NUM_DDRACE_TEAMS - 1] = std::numeric_limits<int>::max();
+	const std::vector<SSwitchers> vSource = {MakeSwitcher(true, 200, 40), Last};
+	std::vector<SSwitchers> vTarget = {MakeSwitcher(false, 10, 20), MakeSwitcher(false, 30, 40)};
+	QmCarryPracticeSwitchers(vTarget, vSource, 1);
+	EXPECT_FALSE(vTarget[0].m_aStatus[0]);
+	EXPECT_EQ(vTarget[0].m_aEndTick[0], 10);
+	EXPECT_EQ(vTarget[1].m_aEndTick[0], 30);
+	EXPECT_EQ(vTarget[1].m_aEndTick[NUM_DDRACE_TEAMS - 1], 0);
+	QmCarryPracticeSwitchers(vTarget, vSource, -4294967295LL);
+	EXPECT_EQ(vTarget[0].m_aEndTick[0], 10);
 }

@@ -252,16 +252,14 @@ CLaser::CLaser(CGameWorld *pGameWorld, int Id, const CLaserData *pLaser) :
 	m_Id = Id;
 }
 
-bool CLaser::Match(CLaser *pLaser)
+bool CLaser::Match(const CLaserData &Data) const
 {
-	if(pLaser->m_EvalTick != m_EvalTick)
+	if(m_EvalTick != Data.m_StartTick || distance(m_From, Data.m_From) > 2.f)
 		return false;
-	if(distance(pLaser->m_From, m_From) > 2.f)
-		return false;
-	const vec2 ThisDiff = m_Pos - m_From;
-	const vec2 OtherDiff = pLaser->m_Pos - pLaser->m_From;
-	const float DirError = distance(normalize(OtherDiff) * length(ThisDiff), ThisDiff);
-	return DirError <= 2.f;
+	// 仍以快照射线的长度衡量方向误差，预测射线可能提前结束。
+	const vec2 Snapshot = Data.m_To - Data.m_From;
+	const vec2 Predicted = m_Pos - m_From;
+	return distance(normalize(Predicted) * length(Snapshot), Snapshot) <= 2.f;
 }
 
 CLaserData CLaser::GetData() const

@@ -35,6 +35,9 @@
 #include <game/client/components/qmclient/snapshot_entities.h>
 #include <game/client/components/qmclient/spectator_interpolation.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/position_track.h>
+#include <game/client/prediction/prediction_prefix.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/client/race.h>
 #include <game/collision.h>
 #include <game/gamecore.h>
@@ -45,6 +48,10 @@
 
 // components
 #include "QmUi/QmRt.h"
+#include "client_scene.h"
+#include "components/qmclient/player_display_privacy.h"
+#include "component_dispatch.h"
+#include "player_directory.h"
 #include "components/background.h"
 #include "components/binds.h"
 #include "components/broadcast.h"
@@ -239,6 +246,8 @@ enum class EClientIdFormat
 class CGameClient : public IGameClient
 {
 	// 预测世界和快速练习分支销毁激光门时仍会访问碰撞层。
+	// 调度表先于组件构造、晚于组件销毁，按需渲染的唤醒位不随注册扩容移动。
+	CComponentDispatch m_ComponentDispatch;
 	CLayers m_Layers;
 	CCollision m_Collision;
 	std::shared_ptr<CCollision> m_pPreparedMapCollision;
@@ -397,9 +406,11 @@ private:
 	void ProcessQmStutterFrame();
 	CQmStutterCapture::SFrame QmStutterFrameContext();
 
-	std::vector<class CComponent *> m_vpAll;
-	std::vector<const char *> m_vpAllPerfNames;
-	std::vector<class CComponent *> m_vpInput;
+	CClientScene m_Scene;
+	CPlayerDirectory m_PlayerDirectory;
+	mutable QmPlayerDisplayPrivacy::CView m_Visibility;
+	QmPlayerDisplayPrivacy::SScope VisibilityScope() const;
+	QmPlayerDisplayPrivacy::SDecisions PlayerVisibility(int ClientId) const;
 	CQmStutterCapture m_QmStutterCapture;
 	// OnUpdate 子阶段耗时；仅整帧超阈值时汇总成一条 gameclient_update_spike_detail。
 	struct SQmUpdatePhaseTimes
@@ -552,7 +563,9 @@ private:
 
 	// only used in OnPredict
 	vec2 m_aLastPos[MAX_CLIENTS];
-	bool m_aLastActive[MAX_CLIENTS];
+	std::bitset<MAX_CLIENTS> m_LastActive;
+	std::bitset<MAX_CLIENTS> m_SmoothedPlayers;
+	CPositionTrack m_aPositionTracks[MAX_CLIENTS];
 
 	// only used in OnNewSnapshot
 	bool m_GameOver = false;
@@ -760,6 +773,14 @@ public:
 	};
 
 	CSnapState m_Snap;
+	uint64_t PlayerVisibilityRevision() const { return m_Visibility.Sync(VisibilityScope()); }
+	uint64_t PlayerIdentityRevision() const { return m_PlayerDirectory.IdentityRevision(); }
+	const CClientScene &Scene() const { return m_Scene; }
+	template<typename F>
+	void VisitNearbyPlayers(vec2 From, vec2 To, float Radius, F &&Accept) const
+	{
+		m_Scene.VisitNearby(m_aClients, From, To, Radius, Accept);
+	}
 	int m_aLocalTuneZone[NUM_DUMMIES]; // current tunezone (0-255)
 	bool m_aReceivedTuning[NUM_DUMMIES]; // was tuning message received after zone change
 	int m_aExpectingTuningForZone[NUM_DUMMIES]; // tunezone changed, waiting for tuning for that zone
@@ -850,7 +871,6 @@ public:
 		// TClient
 		vec2 m_ImprovedPredPos = vec2(0, 0);
 		vec2 m_PrevImprovedPredPos = vec2(0, 0);
-		bool m_ValidAntipingSmooth = false;
 		//vec2 m_DebugVector = vec2(0, 0);
 		//vec2 m_DebugVector2 = vec2(0, 0);
 		//vec2 m_DebugVector3 = vec2(0, 0);
@@ -943,8 +963,6 @@ public:
 		bool m_IsPredictedLocal;
 		int64_t m_aSmoothStart[2];
 		int64_t m_aSmoothLen[2];
-		vec2 m_aPredPos[200];
-		int m_aPredTick[200];
 		bool m_SpecCharPresent;
 		vec2 m_SpecChar;
 
@@ -955,7 +973,7 @@ public:
 		void UpdateSkinChangeTransition(const CTeeRenderInfo &NewRenderInfo, const CSkinDescriptor &SkinDescriptor);
 		float SkinChangeTransitionProgress(std::chrono::nanoseconds Now) const;
 		const CTeeRenderInfo *SkinChangePreviousRenderInfo(std::chrono::nanoseconds Now) const;
-		void Reset();
+		void Reset(CPositionTrack &Track);
 		CSkinDescriptor ToSkinDescriptor() const;
 
 		int ClientId() const { return m_ClientId; }
@@ -1030,7 +1048,7 @@ public:
 
 	void OnReset();
 
-	size_t ComponentCount() const { return m_vpAll.size(); }
+	size_t ComponentCount() const { return m_ComponentDispatch.All().size(); }
 
 	// hooks
 	void OnConnected() override;
@@ -1179,12 +1197,8 @@ public:
 	// 主号和分身各自连接收到的队伍状态；UI 与通用锁队按连接读取，避免共享表被当前视角覆盖。
 	CTeamsCore m_aConnectionTeams[NUM_DUMMIES];
 
-	// 钩子碰撞线模拟会以「每 tick 一次」的频率调用 IntersectCharacter，而它每次都要遍历
-	// MAX_CLIENTS 个客户端并读取 m_aClients[i]（CClientData 步长上万字节，几乎每次迭代都会
-	// cache miss）。这些数据在两次渲染之间不会变化，因此在 CPlayers::OnRender 开头预处理成
-	// 紧凑数组，让热循环变成对连续内存的线性扫描。取值与直接读原始字段逐位一致。
-	// 调用约定：IntersectCharacter 只能由 CPlayers::OnRender 路径调用（当前唯一调用点），
-	// 以保证缓存已在本帧被刷新。
+	// 每轮 CPlayers::OnRender 重置候选缓存，第一次 IntersectCharacter 按当前视角
+	// 采集目标。后续所有玩家和模拟线段共享这份紧凑数组，避免反复遍历 m_aClients。
 	struct SHookCollTarget
 	{
 		vec2 m_Pos;
@@ -1239,7 +1253,7 @@ public:
 		return g_Config.m_ClPredictDummy && Client()->DummyConnected() && m_Snap.m_LocalClientId >= 0 && m_aLocalIds[!g_Config.m_ClDummy] >= 0 && !m_aClients[m_aLocalIds[!g_Config.m_ClDummy]].m_Paused;
 	}
 	bool IsRenderingDummyMiniMap() const { return m_RenderingDummyMiniMap; }
-	void SetRenderingDummyMiniMap(bool Rendering) { m_RenderingDummyMiniMap = Rendering; }
+	void RenderDummyScene(vec2 Center, float Zoom);
 	const CTuningParams *GetTuning(int i) const { return &m_aTuningList[i]; }
 	bool GetPotentialHammerHitArea(CCharacter *pChar, vec2 &HitPos, float &HitRadius);
 	int FindPotentialHammerHitTargets(CCharacter *pChar, vec2 HitPos, float HitRadius, int *pTargetIds, int MaxTargetIds);
@@ -1258,10 +1272,12 @@ public:
 
 	CGameWorld m_GameWorld;
 	CGameWorld m_PredictedWorld;
-	CGameWorld m_PrevPredictedWorld;
+	// 上一 tick 只保留物品与练习角色的插值值，独立于后续模拟世界的增删。
+	CPredictionRenderFrame m_PreviousPrediction;
 
-	// 快速输入回退或改进平滑需要常规末 tick 的独立副本。
-	CGameWorld m_RegularPredictedWorld;
+	// 常规预测停在真实末 tick，快速输入只推进独立分支。
+	CGameWorld m_FastInputWorld;
+	CPredictionPrefix m_PredictionPrefix;
 
 	// TClient
 	CGameWorld m_ExtraPredictedWorld;
@@ -1269,16 +1285,15 @@ public:
 
 	// 可玩时间线的开关画布：服务器世界或快速练习分支。
 	// 影子查看只读画布不从这里返回，调用方需要影子状态时显式使用
-	// CRankGhost::ViewSwitchers() 或查看机关世界。
-	std::vector<SSwitchers> &PlayableSwitchers()
+	// CRankGhost::ViewMechanismWorld() 中的开关。
+	const std::vector<SSwitchers> &PlayableSwitchers()
 	{
 		// 练习分支世界是当前客户端侧的权威时间线：开关状态读分支那一份，
 		// 服务器快照只写 m_GameWorld，不会把 /setswitch 的结果冲掉。
 		if(auto *pPracticeSwitchers = m_FastPractice.PracticeSwitchers())
 			return *pPracticeSwitchers;
-		return m_GameWorld.m_Core.m_vSwitchers;
+		return m_GameWorld.Switchers();
 	}
-	std::vector<SSwitchers> &PredSwitchers() { return m_PredictedWorld.m_Core.m_vSwitchers; }
 
 	void DummyResetInput() override;
 	void Echo(const char *pString) override;
@@ -1494,7 +1509,8 @@ public:
 
 	CExtrasSkin m_ExtrasSkin;
 
-	const std::vector<CSnapEntities> &SnapEntities() { return m_vSnapEntities; }
+	const CSnapshotObjects &SnapshotObjects() { return m_SnapEntities.Objects(m_GameWorld); }
+	CQmSnapshotEntities::TDeaths SnapDeaths() const;
 
 	float CharacterIntraTick(int ClientId) const;
 	bool SpectatorInterpolationActive() const { return m_SpectatorInterpolation.Active(); }
@@ -1522,13 +1538,12 @@ public:
 	EClientBrand ClientBrand(const char *pName) const;
 
 private:
-	std::vector<CSnapEntities> m_vSnapEntities;
+	CQmSnapshotEntities m_SnapEntities;
 	CConnectionResourcePreparation m_ConnectionResourcePreparation;
 	CMapLoadTask m_DesignTileSkips;
 	void CancelConnectionResourcePreparation();
 	void FinishConnectionResourcePreparation();
-	// 扩展信息暂存区：保留容量跨帧复用，只在构建快照时原地清空。
-	std::vector<CSnapEntities> m_vSnapEntityExtensionsScratch;
+	CQmSnapshotEntities::SView CurrentEntityView() const;
 	void SnapCollectEntities();
 	int GetFastInputPredictionAmountMs();
 	int GetFastInputPredictionTicks();
@@ -1548,6 +1563,7 @@ private:
 	void UpdateAutoTeamLock();
 	void ProcessTeamsState(int Conn, CUnpacker *pUnpacker);
 	void RefreshConnectionLocalIds();
+	void PublishTuning(int Zone, const CTuningParams &Params);
 	void UpdateLocalTuning();
 	void UpdatePrediction();
 	void UpdateSpectatorCursor();

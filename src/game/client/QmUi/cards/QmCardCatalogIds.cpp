@@ -228,6 +228,7 @@ namespace qm_card_catalog
 			"ddnet-prediction",
 			// 图像页「视觉效果」子页签：卡片效果 / 界面主题，实现仍在图像卡片构建器里。
 			"graphics-visual"};
+		static_assert(std::size(s_apStandardTabs) == STANDARD_FAMILY_COUNT);
 
 	}
 

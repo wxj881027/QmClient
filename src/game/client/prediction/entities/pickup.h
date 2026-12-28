@@ -16,7 +16,7 @@ public:
 
 	CPickup(CGameWorld *pGameWorld, int Id, const CPickupData *pPickup);
 	bool FillInfo(CNetObj_Pickup *pPickup);
-	bool Match(CPickup *pPickup);
+	bool Match(const CPickupData &Data) const;
 	bool InDDNetTile() const { return m_IsCoreActive; }
 
 	int Type() const { return m_Type; }

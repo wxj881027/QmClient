@@ -173,7 +173,6 @@ private:
 	void CancelImageLoad();
 	CMapLoadTask LoadMapImages(CLayers *pLayers, IMap *pMap, bool Live, std::string MapPath = {});
 	CMapLoadTask m_ImageLoad;
-	std::shared_ptr<IJob> m_pMapImageDecode;
 
 	bool m_aEntitiesIsLoaded[MAP_IMAGE_MOD_TYPE_COUNT * 2];
 	bool m_SpeedupArrowIsLoaded;
@@ -223,7 +222,6 @@ private:
 	int m_HookPreviewModType = -1;
 	bool m_HookPreviewMasked = false;
 	bool m_HookPreviewFailed = false; // 当前 key 下解码失败（包缺失/损坏），key 变化前不再重试
-	bool m_HookPreviewJobPending = false;
 	IGraphics::CTextureHandle m_aHookPreviewTileTextures[3]; // [0]=TILE_NOHOOK [1]=TILE_SOLID [2]=TILE_FREEZE
 	std::shared_ptr<IJob> m_pHookPreviewJob;
 

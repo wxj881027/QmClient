@@ -49,14 +49,13 @@ namespace qm_settings_content
 		const auto Content = Out.m_RenderMeasured;
 		Out.m_ResolveContentLayout = [Content, pText, pUi](CSettingsContentLayoutCache &Cache, float Width) {
 			// 复用缓存持有的声明缓冲，避免每帧每卡新建 vector。
-			std::vector<SSettingsContentRowDeclaration> &vRows = Cache.ScratchDeclarations();
 			{
 				CContentDeclarationUiGuard Guard(pUi);
-				CSettingsContentLayoutScope Scope(vRows, &Cache.Animations());
+				CSettingsContentLayoutScope Scope(Cache);
 				CUIRect Rect{0, 0, Width, 0};
 				Content(Rect);
 			}
-			return Cache.Resolve(vRows, Width, pText ? pText->GlyphAtlasRevision() : 0, [pText](const char *pValue, float TextWidth, float FontSize) { return pText ? pText->TextBoundingBox(FontSize, pValue, -1, TextWidth).m_H + FontSize * 0.25f : FontSize; }, [pText](const SSettingsContentRowDeclaration &Row, float TextWidth) {
+			return Cache.Resolve(Cache.Declarations(), Width, pText ? pText->GlyphAtlasRevision() : 0, [pText](const char *pValue, float TextWidth, float FontSize) { return pText ? pText->TextBoundingBox(FontSize, pValue, -1, TextWidth).m_H + FontSize * 0.25f : FontSize; }, [pText](const SSettingsContentRowDeclaration &Row, float TextWidth) {
 			const char *pValue = Row.m_Text.empty() ? " " : Row.m_Text.c_str();
 			const float HorizontalInset = Row.m_TextHorizontalInset >= 0.0f ? Row.m_TextHorizontalInset : Row.m_TextPadding;
 			return pText ? pText->TextBoundingBox(Row.m_FontSize, pValue, -1, std::max(1.0f, TextWidth - 2.0f * HorizontalInset), Row.m_TextLineSpacing).m_H + 2.0f * Row.m_TextPadding : Row.m_MinimumHeight; });

@@ -6,7 +6,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 // Aurora: Polar Veil（极光：极夜光幕）
 // 视觉参考：桌面演示 01_极光_Aurora.html。演示里五条冷色丝带沿法向做低频正弦起伏形成帘幕，
@@ -220,18 +219,18 @@ namespace
 
 	// 无贴图柔光菱形：以 Axis 为长轴，两尖端收透明、腰部最亮。
 	// 几条同向菱形叠起来就是头部辉光，不会出现贴图或锐利多边形。
-	void AuroraDiamond(std::vector<SQuad> &vOut, vec2 Center, vec2 Axis, float Length, float HalfWidth, ColorRGBA Color, bool Additive)
+	void AuroraDiamond(const CQuadOutput &Output, vec2 Center, vec2 Axis, float Length, float HalfWidth, ColorRGBA Color, bool Additive)
 	{
 		if(!(Length > 0.002f) || !(HalfWidth > 0.002f))
 			return;
 		const vec2 Long = Axis * Length;
 		const vec2 Side = vec2(-Axis.y, Axis.x) * HalfWidth;
-		Quad(vOut, Center + Long, Center + Side, Center - Long, Center - Side,
+		Quad(Output, Center + Long, Center + Side, Center - Long, Center - Side,
 			Color.WithMultipliedAlpha(0.10f), Color, Color.WithMultipliedAlpha(0.10f), Color, Additive);
 	}
 }
 
-void qm_tee_trail::style_detail::BuildAurora(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, std::vector<SQuad> &vOut)
+void qm_tee_trail::style_detail::BuildAurora(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, float PixelSize, unsigned Seed, const CQuadOutput &Output)
 {
 	if(pSamples == nullptr || Count < 2 || Count > MAX_RENDER_POINTS)
 		return;
@@ -263,28 +262,28 @@ void qm_tee_trail::style_detail::BuildAurora(const SStyleSample *pSamples, size_
 	{
 		const size_t Points = std::min(Count, AURORA_VEIL_POINTS);
 		FillAuroraVeil(pSamples, Count, Points, Preset, Seed, aBand.data());
-		Band(vOut, aBand.data(), Points, s_AuroraVeil.m_Softness, PixelSize, false);
+		Band(Output, aBand.data(), Points, s_AuroraVeil.m_Softness, PixelSize, false);
 	}
 	for(size_t Layer = 0; Layer < AURORA_LAYER_COUNT; ++Layer)
 	{
 		const SAuroraLayer &Spec = s_aAuroraLayers[Layer];
 		const size_t Points = std::min(Count, size_t(Spec.m_BaseCap));
 		FillAuroraRibbon(pSamples, Count, Points, Spec, Layer, Preset, true, Seed, aBand.data());
-		Band(vOut, aBand.data(), Points, std::min(0.88f, Spec.m_Softness + 0.22f), PixelSize, false);
+		Band(Output, aBand.data(), Points, std::min(0.88f, Spec.m_Softness + 0.22f), PixelSize, false);
 	}
 
 	// ---- 第二批：加法混合。空气光、发光丝带、头部亮核、头部辉光、锚点微光。 ----
 	{
 		const size_t Points = std::min(Count, AURORA_AIR_POINTS);
 		FillAuroraAir(pSamples, Count, Points, Preset, Seed, aBand.data());
-		Band(vOut, aBand.data(), Points, 0.85f, PixelSize, true);
+		Band(Output, aBand.data(), Points, 0.85f, PixelSize, true);
 	}
 	for(size_t Layer = 0; Layer < AURORA_LAYER_COUNT; ++Layer)
 	{
 		const SAuroraLayer &Spec = s_aAuroraLayers[Layer];
 		const size_t Points = std::min(Count, size_t(Spec.m_GlowCap));
 		FillAuroraRibbon(pSamples, Count, Points, Spec, Layer, Preset, false, Seed, aBand.data());
-		Band(vOut, aBand.data(), Points, Spec.m_Softness, PixelSize, true);
+		Band(Output, aBand.data(), Points, Spec.m_Softness, PixelSize, true);
 	}
 
 	// 头部亮核：演示里最先消失的那段近白核心，贴着中心线快速淡出，避免拖尾变成一根粗亮条。
@@ -304,7 +303,7 @@ void qm_tee_trail::style_detail::BuildAurora(const SStyleSample *pSamples, size_
 			const float Alpha = S.m_Alpha * 0.34f * HeadFade * (0.76f + 0.32f * AuroraClamp01(S.m_Energy));
 			aBand[i] = {Center, Half, Half, Color.WithAlpha(Alpha)};
 		}
-		Band(vOut, aBand.data(), CorePoints, 0.55f, PixelSize, true);
+		Band(Output, aBand.data(), CorePoints, 0.55f, PixelSize, true);
 	}
 
 	// 头部辉光：三层同轴菱形叠成柔光团，避免演示截断那种尖刺感。
@@ -316,9 +315,9 @@ void qm_tee_trail::style_detail::BuildAurora(const SStyleSample *pSamples, size_
 		// 年龄只参与慢速呼吸相位；不读时钟，所以冻结时也不会抖动。
 		const float Flare = std::max(Head.m_Alpha, 0.0f) * (0.85f + 0.15f * std::sin(Head.m_Age * 0.09f + Random(Seed + 7u) * 2.0f * pi));
 		const ColorRGBA FlareColor = Preset ? ColorRGBA(PALETTE_CORE_WHITE) : Tint(Head.m_Tint, ColorRGBA(PALETTE_CORE_WHITE), 0.62f);
-		AuroraDiamond(vOut, Head.m_Pos, HeadTangent, HeadWidth * 1.05f, HeadWidth * 0.70f, FlareColor.WithAlpha(Flare * 0.10f), true);
-		AuroraDiamond(vOut, Head.m_Pos, Unit(HeadTangent + HeadNormal), HeadWidth * 0.68f, HeadWidth * 0.46f, FlareColor.WithAlpha(Flare * 0.15f), true);
-		AuroraDiamond(vOut, Head.m_Pos, HeadNormal, HeadWidth * 0.40f, HeadWidth * 0.30f, FlareColor.WithAlpha(Flare * 0.22f), true);
+		AuroraDiamond(Output, Head.m_Pos, HeadTangent, HeadWidth * 1.05f, HeadWidth * 0.70f, FlareColor.WithAlpha(Flare * 0.10f), true);
+		AuroraDiamond(Output, Head.m_Pos, Unit(HeadTangent + HeadNormal), HeadWidth * 0.68f, HeadWidth * 0.46f, FlareColor.WithAlpha(Flare * 0.15f), true);
+		AuroraDiamond(Output, Head.m_Pos, HeadNormal, HeadWidth * 0.40f, HeadWidth * 0.30f, FlareColor.WithAlpha(Flare * 0.22f), true);
 	}
 
 	// 锚点微光：按累计弧长固定落在帘幕两侧，闪烁相位由锚点年龄与哈希给出。
@@ -340,7 +339,7 @@ void qm_tee_trail::style_detail::BuildAurora(const SStyleSample *pSamples, size_
 		const ColorRGBA Color = Preset ? Tint(ColorRGBA(PALETTE_MINT_CYAN), ColorRGBA(PALETTE_ICE_BLUE), HueMix) :
 						 Tint(S.m_Tint, ColorRGBA(PALETTE_MINT_CYAN), 0.55f);
 		const float Alpha = S.m_Alpha * (0.36f + 0.50f * Twinkle) * (0.80f + 0.28f * Energy);
-		AuroraDiamond(vOut, Center, Tangent, Extent * 1.85f, Extent * 0.34f, Color.WithAlpha(Alpha * 0.90f), true);
-		AuroraDiamond(vOut, Center, Normal, Extent * 1.25f, Extent * 0.30f, Color.WithAlpha(Alpha * 0.72f), true);
+		AuroraDiamond(Output, Center, Tangent, Extent * 1.85f, Extent * 0.34f, Color.WithAlpha(Alpha * 0.90f), true);
+		AuroraDiamond(Output, Center, Normal, Extent * 1.25f, Extent * 0.30f, Color.WithAlpha(Alpha * 0.72f), true);
 	});
 }

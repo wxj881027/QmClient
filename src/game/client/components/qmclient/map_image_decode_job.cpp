@@ -1,5 +1,8 @@
 #include "map_image_decode_job.h"
 
+#include "map_image_stream.h"
+
+#include <base/dbg.h>
 #include <base/log.h>
 #include <base/perf_timer.h>
 
@@ -8,65 +11,13 @@
 #include <engine/shared/datafile.h>
 #include <engine/storage.h>
 
-#include <zlib.h>
-
-#include <algorithm>
 #include <cstdlib>
-#include <cstring>
-#include <limits>
 #include <memory>
-#include <vector>
+#include <new>
+#include <utility>
 
-namespace
-{
-	// 将已读取的压缩数据直接解压到输出缓冲。旧路径经 GetData(uncompress) 再
-	// 整体 memcpy 一份，两次 1.5 GB 级分配与拷贝；流式 inflate 用 8 MiB 分片
-	// 输出并可中途响应中止。失败时释放输出并清空指针。
-	bool InflateEmbeddedImage(const std::vector<unsigned char> &vCompressed, uint8_t *&pOut, size_t OutSize, const IJob *pJob)
-	{
-		if(vCompressed.size() > std::numeric_limits<uInt>::max())
-			return false;
-		z_stream Stream{};
-		if(inflateInit(&Stream) != Z_OK)
-			return false;
-		Stream.next_in = const_cast<Bytef *>(vCompressed.data());
-		Stream.avail_in = static_cast<uInt>(vCompressed.size());
-		size_t OutPos = 0;
-		bool Success = true;
-		constexpr size_t ChunkSize = 8 * 1024 * 1024;
-		while(OutPos < OutSize)
-		{
-			if(pJob->State() == IJob::STATE_ABORTED)
-			{
-				Success = false;
-				break;
-			}
-			const uInt Chunk = static_cast<uInt>(std::min(ChunkSize, OutSize - OutPos));
-			Stream.next_out = pOut + OutPos;
-			Stream.avail_out = Chunk;
-			const int Result = inflate(&Stream, Z_NO_FLUSH);
-			OutPos += Chunk - Stream.avail_out;
-			if(Result == Z_STREAM_END)
-				break;
-			if(Result != Z_OK)
-			{
-				Success = false;
-				break;
-			}
-		}
-		inflateEnd(&Stream);
-		if(!Success || OutPos != OutSize)
-		{
-			free(pOut);
-			pOut = nullptr;
-			return false;
-		}
-		return true;
-	}
-} // namespace
-
-CMapImageDecodeJob::CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace) :
-	m_pStorage(pStorage), m_Trace(Trace), m_Path(pPath)
+CMapImageDecodeJob::CMapImageDecodeJob(IStorage *pStorage, const char *pPath, bool Trace, EPriority Priority) :
+	IJob(Priority), m_pStorage(pStorage), m_Trace(Trace), m_Path(pPath)
 {
 	Abortable(true);
 }
@@ -85,37 +36,16 @@ void CMapImageDecodeJob::Run()
 	{
 		if(!m_pEmbeddedMap->IsOpen() && !m_pEmbeddedMap->Open(m_pStorage, m_MapPath.c_str(), IStorage::TYPE_ALL_OR_ABSOLUTE))
 			return;
-		size_t PixelBytes;
-		const int DataSize = m_pEmbeddedMap->GetDataSize(m_MapDataIndex);
-		if(DataSize <= 0 || !m_Image.DataSize(PixelBytes) || PixelBytes == 0 || PixelBytes > static_cast<size_t>(DataSize))
+		if(State() == STATE_ABORTED)
 			return;
-		bool Decoded = false;
-		std::vector<unsigned char> vCompressed;
-		if(m_pEmbeddedMap->ReadCompressedData(m_MapDataIndex, vCompressed) && State() != STATE_ABORTED)
-		{
-			// 无处理器的普通块：压缩字节直接解压进任务自有缓冲，不再经
-			// GetData 的第二份全尺寸缓冲与整体拷贝。
-			m_Image.m_pData = static_cast<uint8_t *>(malloc(PixelBytes));
-			Decoded = m_Image.m_pData && InflateEmbeddedImage(vCompressed, m_Image.m_pData, PixelBytes, this);
-		}
-		if(!Decoded && State() != STATE_ABORTED)
-		{
-			// 带数据处理器的块（或直解压失败）回退 GetData 路径，保留处理器语义。
-			free(m_Image.m_pData);
-			m_Image.m_pData = nullptr;
-			const void *pData = m_pEmbeddedMap->GetData(m_MapDataIndex);
-			if(pData && State() != STATE_ABORTED)
-			{
-				m_Image.m_pData = static_cast<uint8_t *>(malloc(PixelBytes));
-				if(m_Image.m_pData)
-					std::memcpy(m_Image.m_pData, pData, PixelBytes);
-			}
-		}
-		m_pEmbeddedMap->UnloadData(m_MapDataIndex);
+		MapImageStream::ReadEmbedded(*m_pEmbeddedMap, *m_pEmbeddedMap, m_MapDataIndex, *this, m_Image, m_MaxDimension);
+		if(State() == STATE_ABORTED)
+			m_Image.Free();
+		// 内嵌图读取与缩放已交错进行，沿用上层的 read_includes_decode 计时口径。
 		m_ReadMs = Timer.ElapsedMs();
-		Timer.Reset();
+		return;
 	}
-	else if(m_pStorage)
+	if(m_pStorage)
 	{
 		void *pData = nullptr;
 		unsigned Size = 0;
@@ -135,9 +65,16 @@ void CMapImageDecodeJob::Run()
 			(m_Image.m_Format != CImageInfo::FORMAT_RGB && m_Image.m_Format != CImageInfo::FORMAT_RGBA))
 		{
 			m_Image.Free();
+			if(State() == STATE_ABORTED)
+				return;
 			m_PngliteIncompatible = 0;
 			if(!CImageLoader::LoadWebP(pData, Size, m_Path.c_str(), m_Image))
 				log_error("mapimages", "Failed to decode map texture '%s'.", m_Path.c_str());
+		}
+		if(State() == STATE_ABORTED)
+		{
+			m_Image.Free();
+			return;
 		}
 		if(m_Image.m_pData && m_Image.m_Format != CImageInfo::FORMAT_RGBA)
 		{
@@ -146,18 +83,70 @@ void CMapImageDecodeJob::Run()
 				m_Image.Free();
 		}
 	}
-	if(m_Image.m_pData && m_MaxDimension > 0)
+	int Width = 0;
+	int Height = 0;
+	if(State() == STATE_ABORTED)
+		m_Image.Free();
+	else if(m_Image.m_pData && MapImageStream::ResizeDimensions(m_Image, m_MaxDimension, Width, Height))
 	{
-		const int OldWidth = (int)m_Image.m_Width;
-		const int OldHeight = (int)m_Image.m_Height;
-		if(OldWidth > m_MaxDimension || OldHeight > m_MaxDimension)
-		{
-			const double Scale = std::min((double)m_MaxDimension / OldWidth, (double)m_MaxDimension / OldHeight);
-			const int NewWidth = std::max(1, (int)(OldWidth * Scale));
-			const int NewHeight = std::max(1, (int)(OldHeight * Scale));
-			if(NewWidth < OldWidth || NewHeight < OldHeight)
-				ResizeImage(m_Image, NewWidth, NewHeight);
-		}
+		MapImageStream::Resize(*this, m_Image, Width, Height);
+		if(State() == STATE_ABORTED)
+			m_Image.Free();
 	}
 	m_DecodeMs = Timer.ElapsedMs();
+}
+
+CMapImagePrefetch::~CMapImagePrefetch()
+{
+	for(auto &Item : m_aItems)
+	{
+		if(Item.m_pJob && !Item.m_pJob->Finished())
+			Item.m_pJob->Abort();
+	}
+}
+
+bool CMapImagePrefetch::Prepare(int DataSize)
+{
+	if(Empty())
+		return true;
+	constexpr int MaxParallelBytes = 8 * 1024 * 1024;
+	const int Previous = m_aItems[m_First].m_DataSize;
+	if(Full() || DataSize <= 0 || DataSize > MaxParallelBytes || Previous <= 0 || Previous > MaxParallelBytes)
+		return false;
+	// 缺少第二个读取器时，保留顺序读取的退路。
+	try
+	{
+		NextReader();
+		return true;
+	}
+	catch(const std::bad_alloc &)
+	{
+		return false;
+	}
+}
+
+std::shared_ptr<CDataFileReader> CMapImagePrefetch::NextReader()
+{
+	dbg_assert(!Full(), "Map image prefetch queue is full");
+	auto &pReader = m_apReaders[Next()];
+	if(!pReader)
+		pReader = std::make_shared<CDataFileReader>();
+	return pReader;
+}
+
+void CMapImagePrefetch::Push(SItem Item)
+{
+	dbg_assert(!Full() && Item.m_pJob, "Invalid map image prefetch submission");
+	m_aItems[Next()] = std::move(Item);
+	++m_Count;
+}
+
+CMapImagePrefetch::SItem CMapImagePrefetch::PopReady()
+{
+	if(Empty() || !m_aItems[m_First].m_pJob->Finished())
+		return {};
+	SItem Item = std::move(m_aItems[m_First]);
+	--m_Count;
+	m_First = Empty() ? 0 : 1 - m_First;
+	return Item;
 }

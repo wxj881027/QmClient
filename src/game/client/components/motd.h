@@ -12,7 +12,7 @@
 #include <chrono>
 #include <optional>
 
-class CMotd : public CComponent
+class CMotd : public COnDemandComponent
 {
 	char m_aServerMotd[std::size(g_Config.m_SvMotd)];
 	int64_t m_ServerMotdTime;

@@ -7,9 +7,21 @@
 #include <base/sphore.h>
 #include <base/thread.h>
 
+#include <array>
 #include <atomic>
+#include <cstddef>
 #include <memory>
+#include <span>
 #include <vector>
+
+class CJobPool;
+// 只影响尚未开始的工作。同一优先级按提交顺序取出，不抢占正在运行的作业。
+enum class EJobPriority
+{
+	INTERACTIVE,
+	NORMAL,
+	BACKGROUND,
+};
 
 /**
  * A job which runs in a worker thread of a job pool.
@@ -21,6 +33,8 @@ class IJob
 	friend class CJobPool;
 
 public:
+	using EPriority = EJobPriority;
+
 	/**
 	 * The state of a job in the job pool.
 	 */
@@ -55,6 +69,11 @@ public:
 
 private:
 	std::shared_ptr<IJob> m_pNext;
+	IJob *m_pPrevious = nullptr;
+	// 只用于判定调用方是否持有正确的队列锁，作业不借此访问任务池。
+	std::atomic<const CJobPool *> m_pQueuedIn{nullptr};
+	EPriority m_Priority;
+	std::atomic_flag m_Submitted = ATOMIC_FLAG_INIT;
 	std::atomic<EJobState> m_State;
 	std::atomic<bool> m_Abortable;
 	std::atomic<bool> m_Finished;
@@ -75,7 +94,7 @@ protected:
 	void Abortable(bool Abortable);
 
 public:
-	IJob();
+	explicit IJob(EPriority Priority = EPriority::NORMAL);
 	virtual ~IJob();
 
 	IJob(const IJob &Other) = delete;
@@ -136,22 +155,48 @@ public:
  */
 class CJobPool
 {
-	std::vector<void *> m_vpThreads;
-	std::atomic<bool> m_Shutdown;
+	struct SQueue
+	{
+		std::shared_ptr<IJob> m_pFirst;
+		IJob *m_pLast = nullptr; // 队首拥有整条链，队尾只借用最后一项。
+
+		void Push(std::shared_ptr<IJob> pJob);
+		std::shared_ptr<IJob> Unlink(IJob &Job);
+		std::shared_ptr<IJob> Pop();
+	};
+
+	struct SWorker
+	{
+		CJobPool *m_pPool = nullptr;
+		void *m_pThread = nullptr;
+		// 所有权在 RunLoop 栈内。只在队列锁下更新，关停取消阶段保持指针和所有权不变。
+		IJob *m_pCurrent = nullptr;
+	};
+
+	enum class EState
+	{
+		STOPPED,
+		RUNNING,
+		CANCELLING,
+		DRAINING,
+	};
 
 	CLock m_Lock;
 	SEMAPHORE m_Semaphore;
-	std::shared_ptr<IJob> m_pFirstJob GUARDED_BY(m_Lock);
-	std::shared_ptr<IJob> m_pLastJob GUARDED_BY(m_Lock);
+	std::vector<SWorker> m_vWorkers;
+	EState m_State GUARDED_BY(m_Lock) = EState::STOPPED;
+	size_t m_Waiting GUARDED_BY(m_Lock) = 0;
+	std::array<SQueue, 3> m_aQueues GUARDED_BY(m_Lock);
+	unsigned m_InteractiveBurst GUARDED_BY(m_Lock) = 0;
+	unsigned m_NormalBurst GUARDED_BY(m_Lock) = 0;
 
-	CLock m_LockRunning;
-	std::vector<std::shared_ptr<IJob>> m_RunningJobs GUARDED_BY(m_LockRunning);
-
-	static void WorkerThread(void *pUser) NO_THREAD_SAFETY_ANALYSIS;
-	void RunLoop() NO_THREAD_SAFETY_ANALYSIS;
+	std::shared_ptr<IJob> NextJob() REQUIRES(m_Lock);
+	static void WorkerThread(void *pUser);
+	void RunLoop(SWorker &Worker) REQUIRES(!m_Lock);
+	void JoinWorkers() REQUIRES(!m_Lock);
 
 public:
-	CJobPool();
+	CJobPool() = default;
 	~CJobPool();
 
 	/**
@@ -161,10 +206,10 @@ public:
 	 *
 	 * @remark Must be called on the main thread.
 	 */
-	void Init(int NumThreads) REQUIRES(!m_Lock) REQUIRES(!m_LockRunning);
+	void Init(int NumThreads) REQUIRES(!m_Lock);
 
 	// 失败时回收已启动线程并恢复关闭状态；可在主线程重新尝试。
-	bool TryInit(int NumThreads, THREAD_CREATE pfnCreate = thread_try_init) REQUIRES(!m_Lock) REQUIRES(!m_LockRunning);
+	bool TryInit(int NumThreads, THREAD_CREATE pfnCreate = thread_try_init) REQUIRES(!m_Lock);
 
 	/**
 	 * Shuts down the job pool. Aborts all abortable jobs. Then waits for all
@@ -172,7 +217,7 @@ public:
 	 *
 	 * @remark Must be called on the main thread.
 	 */
-	void Shutdown() REQUIRES(!m_Lock) REQUIRES(!m_LockRunning);
+	void Shutdown() REQUIRES(!m_Lock);
 
 	/**
 	 * Adds a job to the queue of the job pool.
@@ -184,5 +229,9 @@ public:
 	 */
 	void Add(std::shared_ptr<IJob> pJob) REQUIRES(!m_Lock);
 	bool TryAdd(std::shared_ptr<IJob> pJob) REQUIRES(!m_Lock);
+	// 顺序接纳并移走一个前缀，返回接纳数量。拒绝首项后的作业仍由提交方持有。
+	size_t TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs) REQUIRES(!m_Lock);
+	// 已经领取、撤回或属于其他池的作业不再动队列。
+	bool PromoteJob(IJob &Job, EJobPriority Priority) REQUIRES(!m_Lock);
 };
 #endif

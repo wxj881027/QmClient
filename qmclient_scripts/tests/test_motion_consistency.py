@@ -1,9 +1,10 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from qmclient_scripts.runtime_diagnostics import motion_consistency as motion
+from qmclient_scripts.runtime_diagnostics import compare_runs, motion_consistency as motion
 from qmclient_scripts.runtime_diagnostics import presentmon as pm
 
 
@@ -102,6 +103,26 @@ class MotionConsistencyTest(unittest.TestCase):
 
 
 class DisplayTimingTest(unittest.TestCase):
+	def test_lows_use_the_mean_of_the_slowest_intervals_rounded_up(self):
+		result = pm.intervals(enumerate([1] * 999 + [5, 15]))
+		self.assertAlmostEqual(result["fps"]["mean"], 1000 * 1001 / 1019)
+		self.assertAlmostEqual(result["fps"]["low_1pct"], 1000 * 11 / 29)
+		self.assertEqual(result["fps"]["low_0.1pct"], 100)
+		self.assertEqual(pm.intervals(enumerate([None, 0, float("nan")]))["fps"], {})
+
+	def test_present_intervals_use_backend_window_and_keep_gaps(self):
+		rows = [frame(i, i) for i in range(1, 10)]
+		rows[3]["present_ok"] = 0
+		rows[5]["present_begin_qpc"] += 2
+		del rows[6]
+		steady = motion.analyze(rows, [], 21, 91, 1000, 100)["steady"]
+		self.assertEqual(steady["present_failures"], 1)
+		self.assertEqual(steady["states"], {3: 6})
+		# 后端窗口包含帧 2 到 3，帧 5 到 6，不跨越失败的帧 4、缺失的帧 7 和结束边界。
+		self.assertEqual(steady["backend_presents"]["ms"]["n"], 2)
+		self.assertEqual(steady["backend_presents"]["ms"]["mean"], 11)
+		self.assertEqual(steady["backend_presents"]["abs_delta_ms"]["n"], 0)
+
 	def test_strict_thresholds_timestamps_and_differences(self):
 		result = pm.intervals([(i, ms) for i, ms in enumerate([8, 16, 33, 34])])
 		self.assertEqual(result["over_ms"], {"8": 3, "16": 2, "33": 1})
@@ -150,3 +171,47 @@ class DisplayTimingTest(unittest.TestCase):
 			self.assertEqual([r["TimeInQPC"] for r in rows], ["10", "20"])
 			with self.assertRaises(ValueError):
 				pm.read_csv(path)
+
+
+class RunComparisonTest(unittest.TestCase):
+	def setUp(self):
+		tmp = tempfile.TemporaryDirectory()
+		self.addCleanup(tmp.cleanup)
+		self.root = Path(tmp.name)
+
+	def sample(self, name, client, interval=10, first_tick=5, **changes):
+		folder = self.root / name
+		folder.mkdir()
+		condition = dict(mode="demo", backend="Vulkan", window="window", physical="1920x1080", refresh_hz=144,
+		                 duration_s=1, warmup_s=4, map="dm1", demo_sha256="demo", server_sha256="server",
+		                 dummies=0, inject_chat=0, zoom_cycle=False, motion_run=False, motion_mouse=False,
+		                 settings={}, set=[], client_sha256=client)
+		condition.update(changes)
+		rows = [frame(i, 0) for i in range(0, 1001, interval)]
+		for row in rows:
+			row.update(state=4, game_tick=first_tick + row["frame"] // 20)
+			row["render_qpc"] /= 10
+			row["present_begin_qpc"] /= 10
+			row["present_end_qpc"] /= 10
+		for i, row in enumerate(rows):
+			row["frame"] = i + 1
+		summary = motion.analyze(rows, [], 0, 1001, 1000, 144)
+		(folder / "smoothness.json").write_text(json.dumps(summary), encoding="utf-8")
+		(folder / "report.json").write_text(json.dumps(dict(run_id=name, condition=condition)), encoding="utf-8")
+		return folder
+
+	def test_repeats_use_run_medians_and_keep_raw_samples(self):
+		a = [self.sample("a1", "a"), self.sample("a2", "a", 20)]
+		b = [self.sample("b1", "b", 5), self.sample("b2", "b", 5)]
+		comparison = compare_runs.compare(a, b)
+		self.assertEqual(comparison["baseline"]["median"]["mean"], 75)
+		self.assertEqual(comparison["candidate"]["median"]["mean"], 200)
+		self.assertEqual(comparison["candidate"]["runs"][0]["intervals"], 200)
+		self.assertAlmostEqual(comparison["change_pct"]["p99_ms"], -200 / 3)
+
+	def test_mismatched_workloads_and_reused_samples_are_rejected(self):
+		a = self.sample("a", "base")
+		for other in (a, self.sample("b", "b", first_tick=12), self.sample("c", "b", physical="800x600"),
+		              self.sample("d", "b", demo_sha256="another"), self.sample("e", "b", set=["gfx_vsync=1"])):
+			with self.subTest(other=other), self.assertRaises(ValueError):
+				compare_runs.compare([a], [other])

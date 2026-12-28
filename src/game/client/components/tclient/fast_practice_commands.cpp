@@ -17,6 +17,7 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <limits>
 #include <cctype>
 #include <cstdarg>
 
@@ -496,7 +497,7 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 			EchoPractice("usage: /setswitch <switch> [0|1] [seconds]");
 			return true;
 		}
-		auto &vSwitchers = m_PracticeBaseWorld.Switchers();
+		const auto &vSwitchers = m_PracticeBaseWorld.Switchers();
 		// 与服务器 in_range(Switch, Switchers().size() - 1) 完全一致：闭区间，
 		// 最高编号也能设。练习世界是按同一张地图建的，编号范围相同。
 		if(!QmPracticeSwitchIndexValid(Switch, (int)vSwitchers.size()))
@@ -516,11 +517,13 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 		int Seconds = 0;
 		if(vArgs.size() > 3)
 			str_toint(vArgs[3].c_str(), &Seconds);
-		const int EndTick = vArgs.size() > 3 ? m_PracticeBaseWorld.GameTick() + 1 + Seconds * Client()->GameTickSpeed() : 0;
-
-		vSwitchers[Switch].m_aStatus[PracticeTeam] = NewState;
-		vSwitchers[Switch].m_aEndTick[PracticeTeam] = EndTick;
-		vSwitchers[Switch].m_aType[Team] = NewState ? (EndTick ? TILE_SWITCHTIMEDOPEN : TILE_SWITCHOPEN) : (EndTick ? TILE_SWITCHTIMEDCLOSE : TILE_SWITCHCLOSE);
+		const int64_t EndTick = vArgs.size() > 3 ? static_cast<int64_t>(m_PracticeBaseWorld.GameTick()) + 1 + static_cast<int64_t>(Seconds) * Client()->GameTickSpeed() : 0;
+		if(EndTick < std::numeric_limits<int>::min() || EndTick > std::numeric_limits<int>::max())
+		{
+			EchoPractice("invalid switch duration");
+			return true;
+		}
+		m_PracticeBaseWorld.ApplySwitchState(Switch, PracticeTeam, NewState, static_cast<int>(EndTick));
 		return true;
 	}
 
@@ -810,13 +813,7 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 			Count++;
 		return Count;
 	};
-	const auto CountSnapEntities = [pSelf](int aTypeA, int aTypeB) {
-		int Count = 0;
-		for(const CSnapEntities &Ent : pSelf->GameClient()->SnapEntities())
-			if(Ent.m_Item.m_Type == aTypeA || Ent.m_Item.m_Type == aTypeB)
-				Count++;
-		return Count;
-	};
+	const auto &Objects = pSelf->GameClient()->SnapshotObjects();
 	str_format(aBuf, sizeof(aBuf), "entities branch: pickups=%d doors=%d draggers=%d plasma=%d",
 		CountEntities(pSelf->m_PracticeBaseWorld, CGameWorld::ENTTYPE_PICKUP),
 		CountEntities(pSelf->m_PracticeBaseWorld, CGameWorld::ENTTYPE_DOOR),
@@ -826,8 +823,8 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 	str_format(aBuf, sizeof(aBuf), "entities main: pickups=%d doors=%d | snap: pickups=%d lasers=%d",
 		CountEntities(pSelf->GameClient()->m_GameWorld, CGameWorld::ENTTYPE_PICKUP),
 		CountEntities(pSelf->GameClient()->m_GameWorld, CGameWorld::ENTTYPE_DOOR),
-		CountSnapEntities(NETOBJTYPE_PICKUP, NETOBJTYPE_DDNETPICKUP),
-		CountSnapEntities(NETOBJTYPE_LASER, NETOBJTYPE_DDNETLASER));
+		static_cast<int>(Objects.Pickups().size()),
+		static_cast<int>(Objects.Lasers().size()));
 	Print(aBuf);
 
 	if(!pSelf->m_PracticeBaseWorld.Switchers().empty())

@@ -235,6 +235,7 @@ public:
 		if(Domain(pName, true, m_WarEntriesByName))
 			Domain(pClan, false, m_WarEntriesByClan);
 	}
+	bool IsEnemyType(const CWarType *pType) const { return pType == &m_aBuiltinTypes[WARLIST_BUILTIN_GROUP_ENEMY]; }
 	bool MatchesEnemy(const char *pName, const char *pClan) const;
 };
 

@@ -56,9 +56,9 @@ void CPlayerIndicator::OnRender()
 		const CWarType *pEnemyType = UseWarList && g_Config.m_QmWarListIndicatorEnemy ?
 						     WarList.FindActiveBuiltinWarType(WARLIST_BUILTIN_GROUP_ENEMY) :
 						     nullptr;
-		for(int i = 0; i < MAX_CLIENTS; ++i)
+		for(const int i : GameClient()->Scene().Players())
 		{
-			if(!GameClient()->m_Snap.m_apPlayerInfos[i] || i == LocalClientId)
+			if(i == LocalClientId)
 				continue;
 			const CGameClient::CClientData &OtherTee = GameClient()->m_aClients[i];
 			const CCharacterCore &OtherCharacter = OtherTee.m_Predicted;

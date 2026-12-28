@@ -61,7 +61,7 @@ public:
 	CEnvelopeState &EnvEvaluator() { return m_EnvEvaluator; }
 
 private:
-	CRenderLayerParams m_Params{};
+	CRenderLayerParams ViewParams(const vec2 &Center, float Zoom, ERenderType RenderType, int Overlay) const;
 	CMapRenderer m_MapRenderer;
 	CEnvelopeState m_EnvEvaluator;
 	bool m_MapLoaded = false;
