@@ -1,4 +1,5 @@
 #include <game/client/components/players.h>
+#include <game/client/components/qmclient/collision_hitbox.h>
 #include <game/client/components/qmclient/collision_hitbox_logic.h>
 #include <game/gamecore.h>
 
@@ -12,6 +13,87 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+TEST(CollisionHitboxView, KeepsOffscreenHooksAndOnlyExpandsHammerRange)
+{
+	SQmCollisionHitboxVisibility Visibility{};
+	Visibility.m_TeeCircle = true;
+	Visibility.m_HammerAndHook = true;
+	CQmHitboxView View(CScreenRect(0.f, 0.f, 100.f, 50.f), Visibility, 0.5f, 2, 4, 9);
+	int Samples = 0;
+	const auto TeamAlpha = [&](int Id) {
+		++Samples;
+		return Id == 8 ? 0.f : 0.5f;
+	};
+	View.AddPlayer(9, vec2(-129, 25), true, TeamAlpha);
+	View.AddPlayer(8, vec2(10, 25), true, TeamAlpha);
+	View.AddPlayer(7, vec2(-128, 25), false, TeamAlpha);
+	View.AddPlayer(6, vec2(-129, 25), false, TeamAlpha);
+	View.AddPlayer(4, vec2(100, 50), true, TeamAlpha);
+
+	EXPECT_EQ(Samples, 4);
+	EXPECT_FLOAT_EQ(View.m_aPlayerAlpha[4], 0.25f);
+	std::vector<int> vTeeIds, vHammerIds, vHookIds;
+	for(const int Id : View.m_Tees)
+		vTeeIds.push_back(Id);
+	for(const int Id : View.m_Hammers)
+		vHammerIds.push_back(Id);
+	for(const int Id : View.m_Hooks)
+		vHookIds.push_back(Id);
+	EXPECT_EQ(vTeeIds, (std::vector<int>{4}));
+	EXPECT_EQ(vHammerIds, (std::vector<int>{4, 7}));
+	EXPECT_EQ(vHookIds, (std::vector<int>{4, 9}));
+	EXPECT_TRUE(View.IsLineOnScreen(vec2(-129, 25), vec2(129, 25), 0.f));
+	EXPECT_FALSE(View.IsLineOnScreen(vec2(-129, 25), vec2(-29, 25), 28.f));
+}
+
+TEST(CollisionHitboxView, ScopeSwitchAndDisabledWeaponsDoNotCarryCandidatesAcrossViews)
+{
+	SQmCollisionHitboxVisibility Visibility{};
+	Visibility.m_TeeCheckPoints = true;
+	const CScreenRect Screen(0.f, 0.f, 50.f, 50.f);
+	CQmHitboxView Local(Screen, Visibility, 1.f, 0, 7, 3);
+	CQmHitboxView Switched(Screen, Visibility, 1.f, 0, 3, 7);
+	CQmHitboxView Both(Screen, Visibility, 1.f, 1, 3, 7);
+	for(auto *pView : {&Local, &Switched, &Both})
+	{
+		for(const int Id : {3, 5, 7})
+			pView->AddPlayer(Id, vec2(10, 20), true, [](int) { return 1.f; });
+		EXPECT_TRUE(pView->m_Hooks.empty());
+		EXPECT_TRUE(pView->m_Hammers.empty());
+		EXPECT_FALSE(pView->m_Tees.contains(5));
+		EXPECT_FALSE(pView->ShouldRenderClient(-1));
+		EXPECT_FALSE(pView->ShouldRenderClient(MAX_CLIENTS));
+	}
+	EXPECT_TRUE(Local.m_Tees.contains(7));
+	EXPECT_FALSE(Local.m_Tees.contains(3));
+	EXPECT_TRUE(Switched.m_Tees.contains(3));
+	EXPECT_FALSE(Switched.m_Tees.contains(7));
+	EXPECT_TRUE(Both.m_Tees.contains(3));
+	EXPECT_TRUE(Both.m_Tees.contains(7));
+}
+
+TEST(CollisionHitboxView, SwitchStatusFollowsThePlayableWorldAndCurrentTeam)
+{
+	std::array<SSwitchers, 2> aServer{};
+	std::array<SSwitchers, 2> aPractice{};
+	aServer[1].m_aStatus[2] = true;
+	aPractice[1].m_aStatus[3] = true;
+	CQmHitboxView View(CScreenRect(0.f, 0.f, 50.f, 50.f), {}, 1.f, 2, 3, 7);
+	View.SetSwitchers(aServer, 2, false);
+	EXPECT_TRUE(View.IsSwitchActive(1));
+	View.SetSwitchers(aPractice, 2, false);
+	EXPECT_FALSE(View.IsSwitchActive(1));
+	EXPECT_TRUE(View.IsSwitchActive(-1));
+	EXPECT_TRUE(View.IsSwitchActive(0));
+	EXPECT_TRUE(View.IsSwitchActive(2));
+	View.SetSwitchers(aPractice, 3, false);
+	EXPECT_TRUE(View.IsSwitchActive(1));
+	aPractice[1].m_aStatus[3] = false;
+	EXPECT_FALSE(View.IsSwitchActive(1));
+	View.SetSwitchers(aPractice, 3, true);
+	EXPECT_TRUE(View.IsSwitchActive(1));
+}
 
 TEST(CollisionHitboxLogic, FlyingHookFollowsTheInterpolatedSnapshots)
 {

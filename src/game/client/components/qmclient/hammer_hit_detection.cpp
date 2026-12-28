@@ -7,6 +7,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/gamecore.h>
 #include <game/teamscore.h>
 
 #include <algorithm>
@@ -50,7 +51,7 @@ namespace
 		// 因此当前或上一 tick 拿着锤都算候选。
 		if(Sample.m_Weapon != WEAPON_HAMMER && Sample.m_PrevWeapon != WEAPON_HAMMER)
 			return false;
-		const int AttackAge = EventTick - Sample.m_AttackTick;
+		const int64_t AttackAge = (int64_t)EventTick - Sample.m_AttackTick;
 		if(AttackAge < 0 || AttackAge > MAX_ATTACK_AGE)
 			return false;
 
@@ -125,45 +126,53 @@ SQmHammerHitMatch QmMatchHammerHitEvent(
 	const SQmHammerTargetSample *pTargetSamples,
 	int NumTargetSamples)
 {
-	const SQmHammerAttackSample *apAttacks[MAX_CLIENTS] = {};
-	const SQmHammerTargetSample *apTargets[MAX_CLIENTS] = {};
+	if(!pAttackSamples || !pTargetSamples || NumAttackSamples <= 0 || NumTargetSamples <= 0)
+		return {};
 
-	for(int Index = 0; pAttackSamples != nullptr && Index < NumAttackSamples; ++Index)
+	// 同一 ID 只认第一份通过几何判定的样本。没有人能挥中时不再投影所有目标的轨迹。
+	CClientIdSet Attackers;
+	const SQmHammerAttackSample *apAttacks[MAX_CLIENTS];
+	for(int Index = 0; Index < NumAttackSamples; ++Index)
 	{
-		const SQmHammerAttackSample &Sample = pAttackSamples[Index];
-		if(IsAttackCandidate(Sample, EventPos, EventTick) && apAttacks[Sample.m_ClientId] == nullptr)
-			apAttacks[Sample.m_ClientId] = &Sample;
+		const auto &Attack = pAttackSamples[Index];
+		if(Attackers.contains(Attack.m_ClientId) || !IsAttackCandidate(Attack, EventPos, EventTick))
+			continue;
+		Attackers.insert(Attack.m_ClientId);
+		apAttacks[Attack.m_ClientId] = &Attack;
 	}
+	if(Attackers.empty())
+		return {};
 
-	for(int Index = 0; pTargetSamples != nullptr && Index < NumTargetSamples; ++Index)
-	{
-		const SQmHammerTargetSample &Sample = pTargetSamples[Index];
-		if(IsTargetCandidate(Sample, EventPos) && apTargets[Sample.m_ClientId] == nullptr)
-			apTargets[Sample.m_ClientId] = &Sample;
-	}
-
+	// 归属只保留全部可行配对的公共 ID。两端都产生歧义后，后续样本不可能恢复唯一性。
+	CClientIdSet Targets;
 	SQmHammerHitMatch Result;
 	bool HaveCandidate = false;
-	for(int AttackerId = 0; AttackerId < MAX_CLIENTS; ++AttackerId)
+	for(int Index = 0; Index < NumTargetSamples; ++Index)
 	{
-		if(apAttacks[AttackerId] == nullptr)
+		const auto &Target = pTargetSamples[Index];
+		const int TargetId = Target.m_ClientId;
+		if(Targets.contains(TargetId) || !IsTargetCandidate(Target, EventPos))
 			continue;
-		for(int TargetId = 0; TargetId < MAX_CLIENTS; ++TargetId)
+		Targets.insert(TargetId);
+		for(const int AttackerId : Attackers)
 		{
-			if(apTargets[TargetId] == nullptr || !CanHammerTarget(*apAttacks[AttackerId], *apTargets[TargetId]))
+			if(!CanHammerTarget(*apAttacks[AttackerId], Target))
 				continue;
 			if(!HaveCandidate)
 			{
-				Result.m_AttackerId = AttackerId;
-				Result.m_TargetId = TargetId;
+				Result = {AttackerId, TargetId};
 				HaveCandidate = true;
+				continue;
 			}
-			else
+			if(Result.m_AttackerId != AttackerId)
+				Result.m_AttackerId = -1;
+			if(Result.m_TargetId != TargetId)
+				Result.m_TargetId = -1;
+			if(Result.m_AttackerId == -1)
 			{
-				if(Result.m_AttackerId != AttackerId)
-					Result.m_AttackerId = -1;
-				if(Result.m_TargetId != TargetId)
-					Result.m_TargetId = -1;
+				if(Result.m_TargetId == -1)
+					return Result;
+				break;
 			}
 		}
 	}
@@ -182,14 +191,14 @@ bool QmIsDuplicateHammerHitEffect(const SQmHammerHitRecord &Previous, const SQmH
 
 	constexpr int64_t DuplicateDeliveryWindowNs = 100 * 1000 * 1000;
 	return ElapsedNs >= 0 && ElapsedNs < DuplicateDeliveryWindowNs &&
-	       Current.m_SnapshotTick >= Previous.m_SnapshotTick && Current.m_SnapshotTick - Previous.m_SnapshotTick <= 3 &&
+	       Current.m_SnapshotTick >= Previous.m_SnapshotTick && (int64_t)Current.m_SnapshotTick - Previous.m_SnapshotTick <= 3 &&
 	       distance_squared(Previous.m_Pos, Current.m_Pos) < 32.0f * 32.0f;
 }
 
 void CQmHammerHitTracker::Reset()
 {
-	for(auto &Entry : m_aEntries)
-		Entry = SEntry();
+	m_Count = 0;
+	m_HighestObservedTick = -1;
 	m_NextEntry = 0;
 	m_NextSequence = 1;
 }
@@ -202,29 +211,32 @@ bool CQmHammerHitTracker::Record(const SQmHammerHitRecord &Record)
 	{
 		return false;
 	}
-	for(const SEntry &Entry : m_aEntries)
+	if(Record.m_SnapshotTick <= m_HighestObservedTick)
 	{
-		if(Entry.m_Sequence != 0 && Entry.m_Record.m_Connection == Record.m_Connection &&
-			Entry.m_Record.m_SnapshotTick == Record.m_SnapshotTick && Entry.m_Record.m_EventOrdinal == Record.m_EventOrdinal)
+		for(const SEntry &Entry : Entries())
 		{
-			return false;
+			if(Entry.m_Record.m_Connection == Record.m_Connection && Entry.m_Record.m_SnapshotTick == Record.m_SnapshotTick &&
+				Entry.m_Record.m_EventOrdinal == Record.m_EventOrdinal)
+				return false;
 		}
 	}
 
 	SEntry &Entry = m_aEntries[m_NextEntry];
-	Entry = SEntry();
-	Entry.m_Record = Record;
-	Entry.m_Sequence = m_NextSequence++;
+	Entry = {Record, m_NextSequence++};
+	m_Count = std::min(m_Count + 1, MAX_RECORDS);
+	m_HighestObservedTick = std::max(m_HighestObservedTick, Record.m_SnapshotTick);
 	m_NextEntry = (m_NextEntry + 1) % MAX_RECORDS;
 	return true;
 }
 
 bool CQmHammerHitTracker::FindLatest(int AttackerId, int TargetId, int MinSnapshotTick, SQmHammerHitRecord *pResult, int Connection) const
 {
+	if(MinSnapshotTick > m_HighestObservedTick)
+		return false;
 	const SEntry *pBest = nullptr;
-	for(const SEntry &Entry : m_aEntries)
+	for(const SEntry &Entry : Entries())
 	{
-		if(Entry.m_Sequence == 0 || Entry.m_Record.m_SnapshotTick < MinSnapshotTick ||
+		if(Entry.m_Record.m_SnapshotTick < MinSnapshotTick ||
 			!ClientMatchesFilter(Entry.m_Record.m_AttackerId, AttackerId) ||
 			!ClientMatchesFilter(Entry.m_Record.m_TargetId, TargetId) ||
 			!ConnectionMatchesFilter(Entry.m_Record.m_Connection, Connection))
@@ -246,48 +258,52 @@ bool CQmHammerHitTracker::FindLatest(int AttackerId, int TargetId, int MinSnapsh
 
 int CQmHammerHitTracker::FindLatestTargets(int AttackerId, int MinSnapshotTick, SQmHammerHitRecord *pResults, int MaxResults, int Connection) const
 {
-	if(AttackerId < 0 || AttackerId >= MAX_CLIENTS || pResults == nullptr || MaxResults <= 0)
+	if(AttackerId < 0 || AttackerId >= MAX_CLIENTS || MinSnapshotTick > m_HighestObservedTick || pResults == nullptr || MaxResults <= 0)
 		return 0;
-	const SEntry *apBest[MAX_CLIENTS] = {};
-	for(const SEntry &Entry : m_aEntries)
+	CClientIdSet Found;
+	const SEntry *apBest[MAX_CLIENTS];
+	for(const SEntry &Entry : Entries())
 	{
 		const int TargetId = Entry.m_Record.m_TargetId;
-		if(Entry.m_Sequence == 0 || Entry.m_Record.m_AttackerId != AttackerId || TargetId < 0 || TargetId >= MAX_CLIENTS ||
+		if(Entry.m_Record.m_AttackerId != AttackerId || TargetId < 0 || TargetId >= MAX_CLIENTS ||
 			Entry.m_Record.m_SnapshotTick < MinSnapshotTick || !ConnectionMatchesFilter(Entry.m_Record.m_Connection, Connection))
 		{
 			continue;
 		}
-		const SEntry *pBest = apBest[TargetId];
+		const SEntry *pBest = Found.contains(TargetId) ? apBest[TargetId] : nullptr;
 		if(pBest == nullptr || Entry.m_Record.m_SnapshotTick > pBest->m_Record.m_SnapshotTick ||
 			(Entry.m_Record.m_SnapshotTick == pBest->m_Record.m_SnapshotTick && Entry.m_Sequence > pBest->m_Sequence))
 		{
+			Found.insert(TargetId);
 			apBest[TargetId] = &Entry;
 		}
 	}
 
 	int NumResults = 0;
-	for(int TargetId = 0; TargetId < MAX_CLIENTS && NumResults < MaxResults; ++TargetId)
+	for(const int TargetId : Found)
 	{
-		if(apBest[TargetId] != nullptr)
-			pResults[NumResults++] = apBest[TargetId]->m_Record;
+		pResults[NumResults++] = apBest[TargetId]->m_Record;
+		if(NumResults == MaxResults)
+			break;
 	}
 	return NumResults;
 }
 
 int CQmHammerHitTracker::FindTargetHitsAtTick(int TargetId, int SnapshotTick, SQmHammerHitRecord *pResults, int MaxResults, int Connection) const
 {
-	if(TargetId < 0 || TargetId >= MAX_CLIENTS || SnapshotTick < 0 || pResults == nullptr || MaxResults <= 0)
+	if(TargetId < 0 || TargetId >= MAX_CLIENTS || SnapshotTick < 0 || SnapshotTick > m_HighestObservedTick || pResults == nullptr || MaxResults <= 0)
 		return 0;
 	int NumResults = 0;
-	for(const SEntry &Entry : m_aEntries)
+	for(const SEntry &Entry : Entries())
 	{
-		if(Entry.m_Sequence == 0 || Entry.m_Record.m_TargetId != TargetId || Entry.m_Record.m_SnapshotTick != SnapshotTick ||
+		if(Entry.m_Record.m_TargetId != TargetId || Entry.m_Record.m_SnapshotTick != SnapshotTick ||
 			!ConnectionMatchesFilter(Entry.m_Record.m_Connection, Connection))
 		{
 			continue;
 		}
-		if(NumResults < MaxResults)
-			pResults[NumResults++] = Entry.m_Record;
+		pResults[NumResults++] = Entry.m_Record;
+		if(NumResults == MaxResults)
+			break;
 	}
 	return NumResults;
 }

@@ -6,9 +6,14 @@
 
 #include <base/color.h>
 
+#include <engine/graphics.h>
+
 #include <game/client/component.h>
+#include <game/gamecore.h>
 #include <game/map/map_load_task.h>
 
+#include <algorithm>
+#include <span>
 #include <vector>
 
 class CTile;
@@ -22,6 +27,83 @@ enum ECollisionHitboxType
 	HITBOX_FREEZE,
 	HITBOX_DFREEZE,
 	HITBOX_DEATH,
+};
+
+// 同一视口按 ID 筛选一次。三组只存绘制者，不限制可被锤中或勾住的目标。
+class CQmHitboxView
+{
+	int m_Scope;
+	int m_LocalId;
+	int m_CounterpartId;
+	std::span<const SSwitchers> m_Switchers;
+	int m_SwitchTeam = 0;
+	bool m_Super = false;
+
+public:
+	CScreenRect m_Screen;
+	SQmCollisionHitboxVisibility m_Visibility;
+	float m_Alpha;
+	CClientIdSet m_Tees;
+	CClientIdSet m_Hammers;
+	CClientIdSet m_Hooks;
+	float m_aPlayerAlpha[MAX_CLIENTS]{};
+
+	CQmHitboxView(const CScreenRect &Screen, const SQmCollisionHitboxVisibility &Visibility, float Alpha, int Scope, int LocalId, int CounterpartId) :
+		m_Scope(std::clamp(Scope, 0, 2)), m_LocalId(LocalId), m_CounterpartId(CounterpartId),
+		m_Screen(Screen), m_Visibility(Visibility), m_Alpha(Alpha) {}
+
+	// 借用本次绘制所在时间线的开关。拾取物闪烁和冻结特效的显示规则分别在各自绘制处判断。
+	void SetSwitchers(std::span<const SSwitchers> Switchers, int Team, bool Super)
+	{
+		m_Switchers = Switchers;
+		m_SwitchTeam = std::clamp(Team, 0, NUM_DDRACE_TEAMS - 1);
+		m_Super = Super;
+	}
+
+	bool IsSwitchActive(int Number) const
+	{
+		return m_Super || Number <= 0 || static_cast<std::size_t>(Number) >= m_Switchers.size() || m_Switchers[Number].m_aStatus[m_SwitchTeam];
+	}
+
+	bool ShouldRenderClient(int Id) const
+	{
+		return Id >= 0 && Id < MAX_CLIENTS && (m_Scope == 2 || Id == m_LocalId || (m_Scope == 1 && Id == m_CounterpartId));
+	}
+
+	bool IsOnScreen(vec2 Position, float Margin) const
+	{
+		return Position.x >= m_Screen.m_TopLeft.x - Margin && Position.x <= m_Screen.m_BottomRight.x + Margin &&
+		       Position.y >= m_Screen.m_TopLeft.y - Margin && Position.y <= m_Screen.m_BottomRight.y + Margin;
+	}
+
+	bool IsLineOnScreen(vec2 From, vec2 To, float Margin) const
+	{
+		return std::max(From.x, To.x) >= m_Screen.m_TopLeft.x - Margin && std::min(From.x, To.x) <= m_Screen.m_BottomRight.x + Margin &&
+		       std::max(From.y, To.y) >= m_Screen.m_TopLeft.y - Margin && std::min(From.y, To.y) <= m_Screen.m_BottomRight.y + Margin;
+	}
+
+	template<typename F>
+	void AddPlayer(int Id, vec2 Position, bool HookActive, F &&TeamAlpha)
+	{
+		if(!ShouldRenderClient(Id))
+			return;
+		const bool Tee = (m_Visibility.m_TeeCircle || m_Visibility.m_TeeCheckPoints) && m_Screen.Inside(Position);
+		const bool Hammer = m_Visibility.m_HammerAndHook && IsOnScreen(Position, 128.0f);
+		// 钩线可能从屏幕外穿入，拿到练习或观战视角的实际终点后再裁剪。
+		const bool Hook = m_Visibility.m_HammerAndHook && HookActive;
+		if(!Tee && !Hammer && !Hook)
+			return;
+		const float Alpha = m_Alpha * TeamAlpha(Id);
+		if(Alpha <= 0.0f)
+			return;
+		m_aPlayerAlpha[Id] = Alpha;
+		if(Tee)
+			m_Tees.insert(Id);
+		if(Hammer)
+			m_Hammers.insert(Id);
+		if(Hook)
+			m_Hooks.insert(Id);
+	}
 };
 
 class CCollisionHitbox : public CComponent
@@ -38,9 +120,6 @@ private:
 
 	float HitboxAlpha() const;
 	bool HitboxModeEnabled() const;
-	bool ShouldRenderClient(int ClientId) const;
-	bool IsOnScreen(vec2 Position, float Margin = 0.0f) const;
-	bool IsLineOnScreen(vec2 From, vec2 To, float Margin = 0.0f) const;
 	ColorRGBA FreezeColor(float Alpha) const;
 	ColorRGBA TeeColor(int ClientId, float Alpha) const;
 	ColorRGBA WeaponColor(float Alpha) const;
@@ -49,16 +128,16 @@ private:
 	void DrawCircleOutline(vec2 Center, float Radius, ColorRGBA Color);
 	void DrawBoxOutline(vec2 Center, float Radius, ColorRGBA Color);
 	void DrawCapsuleOutline(vec2 From, vec2 To, float Radius, ColorRGBA Color);
-	bool GetProjectileRenderPosition(const class CProjectileData &Projectile, vec2 &Position, vec2 &PreviousPosition) const;
+	bool GetProjectileRenderPosition(const class CProjectileData &Projectile, bool IsOtherTeam, vec2 &Position, vec2 &PreviousPosition) const;
 
-	void RenderTileHitboxes();
-	void RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Visibility);
-	void RenderPickupHitboxes();
-	void RenderWeaponHitboxes(const SQmCollisionHitboxVisibility &Visibility);
-	void RenderHammerHitboxes();
-	void RenderProjectileHitboxes(const SQmCollisionHitboxVisibility &Visibility);
-	void RenderLaserHitboxes(const SQmCollisionHitboxVisibility &Visibility);
-	void RenderHookHitboxes();
+	void RenderTileHitboxes(const CQmHitboxView &View);
+	void RenderTeeHitboxes(const CQmHitboxView &View);
+	void RenderPickupHitboxes(const CQmHitboxView &View);
+	void RenderWeaponHitboxes(const CQmHitboxView &View);
+	void RenderHammerHitboxes(const CQmHitboxView &View);
+	void RenderProjectileHitboxes(const CQmHitboxView &View);
+	void RenderLaserHitboxes(const CQmHitboxView &View);
+	void RenderHookHitboxes(const CQmHitboxView &View);
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
