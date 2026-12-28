@@ -1224,7 +1224,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				NoHookTileRect.VSplitLeft(50.0f, &NoHookTileRect, nullptr);
 				NoHookTileRect.Margin(10.0f, &NoHookTileRect);
 
-				// Render unhookable tile
 				DrawHookPreviewTile(TILE_NOHOOK, NoHookTileRect);
 
 				// ***** Hookable Tile Preview *****
@@ -1239,7 +1238,6 @@ uint64_t CMenus::BuildAppearanceSettingsCards(const qm_card_catalog::SQmCardBuil
 				HookTileRect.VSplitLeft(50.0f, &HookTileRect, nullptr);
 				HookTileRect.Margin(10.0f, &HookTileRect);
 
-				// Render hookable tile
 				DrawHookPreviewTile(TILE_SOLID, HookTileRect);
 
 				// ***** Hook Dummy Preview *****

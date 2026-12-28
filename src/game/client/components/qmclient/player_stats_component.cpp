@@ -50,7 +50,6 @@ void CQmPlayerStats::ResetPlayerStats(int Dummy)
 {
 	if(Dummy < 0)
 	{
-		// 重置所有
 		for(auto &Stats : m_aPlayerStats)
 			Stats.Reset();
 	}

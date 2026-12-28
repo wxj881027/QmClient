@@ -205,7 +205,6 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 		ApplyUiSwitchOffset(MainView, TransitionStrength, s_Tee7TransitionDirection, false, 0.08f, 24.0f, 120.0f);
 	}
 
-	// validate skin parts for solo mode
 	char aSkinParts[protocol7::NUM_SKINPARTS][protocol7::MAX_SKIN_ARRAY_SIZE];
 	char *apSkinPartsPtr[protocol7::NUM_SKINPARTS];
 	int aUCCVars[protocol7::NUM_SKINPARTS];
@@ -276,7 +275,6 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 		}
 	}
 
-	// validate skin parts for team game mode
 	for(int Part = 0; Part < protocol7::NUM_SKINPARTS; Part++)
 	{
 		str_copy(aSkinParts[Part], CSkins7::ms_apSkinVariables[(int)m_Dummy][Part], protocol7::MAX_SKIN_ARRAY_SIZE);
@@ -363,7 +361,6 @@ void CMenus::RenderSettingsTee7Content(CUIRect MainView, const SSettingsContentM
 	if(!Ui()->RenderOnly() && (RefreshClicked ||
 					  (!Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive() && (Input()->KeyPress(KEY_F5) || (Input()->ModifierIsPressed() && Input()->KeyPress(KEY_R))))))
 	{
-		// reset render flags for possible loading screen
 		TextRender()->SetRenderFlags(0);
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 		GameClient()->RefreshSkins(CSkinDescriptor::FLAG_SEVEN);
@@ -671,10 +668,6 @@ void CMenus::RenderSkinPartSelection7(CUIRect MainView, float BodySize)
 		vec2 OffsetToMid;
 		CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Info, OffsetToMid);
 		const vec2 TeePos = Item.m_Rect.Center() + OffsetToMid;
-		if(m_TeePartSelected == protocol7::SKINPART_HANDS)
-		{
-			// RenderTools()->RenderTeeHand(&Info, TeePos, vec2(1.0f, 0.0f), -pi*0.5f, vec2(18, 0));
-		}
 		int TeePartEmote = EMOTE_NORMAL;
 		if(m_TeePartSelected == protocol7::SKINPART_EYES)
 		{

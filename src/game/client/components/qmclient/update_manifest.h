@@ -104,7 +104,7 @@ enum class EQmClientUpdateAutoHint
 	INSTALL_ON_EXIT, // 只开退出安装：已下载的更新退出时自动装（当前未必有已下载更新）
 	AUTO_CHECK_AND_INSTALL_ON_EXIT, // 自动检查与退出安装都开
 	AUTO_DOWNLOAD, // 自动下载更新
-	AUTO_RESTART, // 更新就绪后自动重启
+	AUTO_RESTART,
 	DOWNLOADING, // 正在后台下载（手动触发也会显示，与开关无关）
 };
 

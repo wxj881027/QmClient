@@ -237,7 +237,6 @@ void CQmChatAutomation::OnMessage(int MsgType, void *pRawMsg)
 		if(ClientId == LocalId && pMsg->m_pMessage != nullptr)
 			str_copy(m_PreviousOwnMessage, pMsg->m_pMessage);
 
-		// === 复读功能: 保存最新的公屏或队伍消息 ===
 		const bool IsRepeatChatChannel = pMsg->m_Team == 0 || pMsg->m_Team == 1;
 		if(ClientId >= 0 && ClientId < MAX_CLIENTS && IsRepeatChatChannel && pMsg->m_pMessage != nullptr)
 		{
@@ -245,7 +244,6 @@ void CQmChatAutomation::OnMessage(int MsgType, void *pRawMsg)
 			const bool IsValidCandidate = pMessage[0] != '\0' && pMessage[0] != '/';
 			const bool SenderIsActiveClient = GameClient()->m_aClients[ClientId].m_Active;
 			const bool IsRepeatCandidate = !IsOwnMessage && SenderIsActiveClient && IsValidCandidate;
-			// 保存最新的公屏或队伍消息（不是自己发的）
 			if(IsRepeatCandidate)
 			{
 				str_copy(m_aLastChatMessage, pMessage, sizeof(m_aLastChatMessage));
@@ -304,14 +302,12 @@ void CQmChatAutomation::ConRepeat(IConsole::IResult *pResult, void *pUserData)
 
 void CQmChatAutomation::RepeatLastMessage()
 {
-	// 检查是否有消息可以复读
 	if(m_aLastChatMessage[0] == '\0')
 	{
 		GameClient()->m_Chat.AddLine(-2, 0, Localize("No chat message available to repeat"));
 		return;
 	}
 
-	// 检查冷却时间（1秒）
 	int64_t Now = time_get();
 	if(Now - m_LastRepeatTime < time_freq())
 	{
@@ -319,6 +315,5 @@ void CQmChatAutomation::RepeatLastMessage()
 	}
 	m_LastRepeatTime = Now;
 
-	// 发送复读消息
 	GameClient()->m_Chat.SendChat(m_LastChatTeam, m_aLastChatMessage);
 }

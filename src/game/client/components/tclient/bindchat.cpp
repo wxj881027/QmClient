@@ -179,7 +179,6 @@ bool CBindChat::ChatDoBinds(const char *pText)
 			str_comp_nocase_num(pText, Bind.m_aName, SpaceIndex) == 0)
 		{
 			ExecuteBind(Bind, pSpace ? pSpace + 1 : nullptr);
-			// Add to history (see CChat::SendChatQueued)
 			QmAppendChatHistory(Chat.m_History, 0, pText);
 			return true;
 		}

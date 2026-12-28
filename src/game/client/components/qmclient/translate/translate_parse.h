@@ -17,10 +17,6 @@ struct _json_value;
 const struct _json_value *TranslateJsonObjectGet(const struct _json_value *pObject, const char *pName);
 bool TranslateJsonStringIs(const struct _json_value *pValue, const char *pExpected);
 
-// 解析 LLM API 的 JSON 响应
-// pObj: 解析后的 JSON 对象（来自 json_parse）
-// Out: 解析结果
-// 返回: true 表示解析成功，false 表示解析失败
 bool ParseLlmResponseJson(const struct _json_value *pObj, SLlmParseResult &Out);
 // 合并 Responses 所有文本片段，超出容量时报告错误而不截断。
 bool ParseLlmResponsesJson(const struct _json_value *pObj, SLlmParseResult &Out);

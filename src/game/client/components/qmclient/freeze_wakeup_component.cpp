@@ -155,7 +155,6 @@ void CQmFreezeWakeup::CheckFreeze()
 		if(!Client.m_Active)
 			continue;
 
-		// Check if player is currently frozen
 		bool IsInFreeze = Client.m_FreezeEnd != 0;
 
 		// Detect entering freeze (transition from not frozen to frozen)

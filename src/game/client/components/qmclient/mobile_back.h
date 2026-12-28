@@ -6,13 +6,11 @@
 enum class EQmMobileBackTarget
 {
 	NONE,
-	// 打开的 CUi 弹层
 	POPUP,
 	CHAT,
 	SCOREBOARD,
 	// 旁观者列表等旁观界面
 	SPECTATOR,
-	// 关闭菜单
 	MENU_CLOSE,
 	// 空栈：打开菜单（等价桌面 ESC）
 	MENU_OPEN,

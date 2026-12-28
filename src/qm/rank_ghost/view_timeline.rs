@@ -152,14 +152,10 @@ pub struct ViewMessage {
     pub data: [i32; 5],
 }
 
-/// Decoded timeline contents.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ViewTimeline {
-    /// Network events.
     pub events: Vec<ViewEvent>,
-    /// Switch-state snapshots.
     pub switch_states: Vec<ViewSwitchState>,
-    /// Chat/race messages.
     pub messages: Vec<ViewMessage>,
 }
 
@@ -241,7 +237,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Decode a `.qmevt` file.
 pub fn read_view_timeline(data: &[u8]) -> Result<ViewTimeline, TimelineError> {
     if data.len() > MAX_TIMELINE_BYTES {
         return Err(TimelineError::TooLarge);

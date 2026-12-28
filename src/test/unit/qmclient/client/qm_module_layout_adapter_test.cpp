@@ -404,9 +404,9 @@ TEST(QmModuleLayoutAdapter, MoveUpdatesModelAndSetsDirty)
 {
 	auto Defaults = MakeAllDefaults();
 	LoadQmLayoutIntoModel("chat_bubble:left:0;camera_view:right:0", Defaults);
-	EXPECT_FALSE(IsQmLayoutModelDirty()); // Load 后清 dirty
+	EXPECT_FALSE(IsQmLayoutModelDirty());
 	EXPECT_TRUE(MoveQmModuleInModel(EQmModuleId::ChatBubble, EQmModuleColumn::Right, 0));
-	EXPECT_TRUE(IsQmLayoutModelDirty()); // Move 置 dirty
+	EXPECT_TRUE(IsQmLayoutModelDirty());
 	char aBuf[2048];
 	SerializeQmLayoutFromModel(aBuf, sizeof(aBuf));
 	const std::string Result(aBuf);

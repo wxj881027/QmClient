@@ -449,10 +449,8 @@ TEST(QmCardOrderModel, StateIndexIsOLookupByStableId)
 {
 	qm_card_order::CModel M;
 	M.SetEntries({{"qm:a", "t", 1, 0}, {"qm:b", "t", 1, 1}, {"qm:c", "t", 1, 2}});
-	M.BuildStateIndex(); // 构建 stableId→连续 index
-	// 已知 id O(1) 命中
+	M.BuildStateIndex();
 	EXPECT_EQ(M.StateIndexForStableId("qm:b"), 1);
-	// 未知 id 返回 -1（容错，不崩溃）
 	EXPECT_EQ(M.StateIndexForStableId("qm:unknown"), -1);
 }
 

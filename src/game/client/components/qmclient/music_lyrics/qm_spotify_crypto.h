@@ -8,7 +8,6 @@
 // 输入仅在本次调用中借用，摘要按值返回。
 namespace QmSpotifyCrypto
 {
-	// 计算 HMAC-SHA1,返回 20 字节原始摘要。
 	std::string HmacSha1(const unsigned char *pKey, size_t KeyLen, const unsigned char *pData, size_t DataLen);
 } // namespace QmSpotifyCrypto
 

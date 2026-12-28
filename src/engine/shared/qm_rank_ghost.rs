@@ -81,7 +81,7 @@ fn handle_ref<'a>(handle: *const c_void) -> Option<&'a ManifestHandle> {
     }
 }
 
-/// Parses a watchable manifest and returns an owning handle, or null on failure.
+/// Returns an owning handle, or null on failure.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_manifest_parse(
     data: *const u8,
@@ -103,7 +103,6 @@ pub unsafe extern "C" fn qm_rank_manifest_parse(
     }
 }
 
-/// Returns the number of parsed manifest entries.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_manifest_count(handle: *const c_void) -> usize {
     handle_ref(handle).map_or(0, |manifest| manifest.entries.len())
@@ -184,7 +183,7 @@ fn timeline_handle_ref<'a>(handle: *const c_void) -> Option<&'a ViewTimelineHand
     }
 }
 
-/// Parses a `.qmevt` view timeline and returns an owning handle, or null on failure.
+/// Returns an owning handle, or null on failure.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_parse(
     data: *const u8,
@@ -203,13 +202,11 @@ pub unsafe extern "C" fn qm_rank_view_timeline_parse(
     }
 }
 
-/// Returns the number of network events in a parsed timeline.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_event_count(handle: *const c_void) -> usize {
     timeline_handle_ref(handle).map_or(0, |timeline| timeline.timeline.events.len())
 }
 
-/// Copies one network event from a parsed timeline.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_event(
     handle: *const c_void,
@@ -233,13 +230,11 @@ pub unsafe extern "C" fn qm_rank_view_timeline_event(
     true
 }
 
-/// Returns the number of switch-state snapshots in a parsed timeline.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_switch_count(handle: *const c_void) -> usize {
     timeline_handle_ref(handle).map_or(0, |timeline| timeline.timeline.switch_states.len())
 }
 
-/// Copies one switch-state snapshot from a parsed timeline.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_switch(
     handle: *const c_void,
@@ -264,13 +259,11 @@ pub unsafe extern "C" fn qm_rank_view_timeline_switch(
     true
 }
 
-/// Returns the number of recorded messages in a parsed timeline.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_message_count(handle: *const c_void) -> usize {
     timeline_handle_ref(handle).map_or(0, |timeline| timeline.timeline.messages.len())
 }
 
-/// Copies one recorded message from a parsed timeline.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_message(
     handle: *const c_void,
@@ -294,7 +287,6 @@ pub unsafe extern "C" fn qm_rank_view_timeline_message(
     true
 }
 
-/// Releases a timeline handle returned by [`qm_rank_view_timeline_parse`].
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_free(handle: *mut c_void) {
     if !handle.is_null() {
@@ -302,7 +294,7 @@ pub unsafe extern "C" fn qm_rank_view_timeline_free(handle: *mut c_void) {
     }
 }
 
-/// Encodes a `.qmevt` timeline into a newly allocated byte buffer.
+/// Returns a newly allocated byte buffer.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_write(
     events: *const QmRankViewEvent,
@@ -402,7 +394,6 @@ pub unsafe extern "C" fn qm_rank_view_timeline_write(
     }
 }
 
-/// Releases a buffer returned by [`qm_rank_view_timeline_write`].
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_view_timeline_free_bytes(data: *mut u8, size: usize) {
     if !data.is_null() {
@@ -410,7 +401,7 @@ pub unsafe extern "C" fn qm_rank_view_timeline_free_bytes(data: *mut u8, size: u
     }
 }
 
-/// Validates a demo cache file, unpacking gzip in place when needed.
+/// Unpacks gzip in place when needed.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_demo_validate_or_unpack(
     path: *const c_char,
@@ -523,7 +514,7 @@ fn validate_ghost_map(
     }
 }
 
-/// Opens and fully decodes a `.gho` file for streaming item reads.
+/// Fully decodes the file for streaming item reads.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_ghost_file_open(
     path: *const c_char,
@@ -565,7 +556,7 @@ pub unsafe extern "C" fn qm_rank_ghost_file_open(
     }
 }
 
-/// Reads only the header prefix to return ghost metadata (for menu listings).
+/// Reads only the header prefix for menu listings.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_ghost_read_info(
     path: *const c_char,
@@ -625,13 +616,12 @@ pub unsafe extern "C" fn qm_rank_ghost_read_info(
     }
 }
 
-/// Returns the number of decoded items in a ghost file handle.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_ghost_file_item_count(handle: *const c_void) -> usize {
     ghost_file_handle_ref(handle).map_or(0, |file| file.file.items.len())
 }
 
-/// Copies the next item's type and borrowed data pointer from a ghost handle.
+/// Data pointer is valid until the handle is freed.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_ghost_file_item(
     handle: *const c_void,
@@ -680,7 +670,6 @@ pub unsafe extern "C" fn qm_rank_ghost_file_item_type(
     true
 }
 
-/// Releases a decoded ghost file handle.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_ghost_file_free(handle: *mut c_void) {
     if !handle.is_null() {
@@ -688,7 +677,6 @@ pub unsafe extern "C" fn qm_rank_ghost_file_free(handle: *mut c_void) {
     }
 }
 
-/// Encodes one homogeneous raw chunk for the streaming recorder.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_ghost_encode_chunk(
     item_type: u32,
@@ -734,7 +722,6 @@ pub unsafe extern "C" fn qm_rank_ghost_encode_chunk(
     }
 }
 
-/// Releases a byte buffer returned by ghost encoding helpers.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_ghost_free_bytes(data: *mut u8, size: usize) {
     if !data.is_null() {
@@ -754,7 +741,7 @@ fn team_metadata_handle_ref<'a>(handle: *const c_void) -> Option<&'a TeamMetadat
     }
 }
 
-/// Parses a `QMGTEAM 1` team metadata sidecar into an owning handle.
+/// `QMGTEAM 1` sidecar; returns an owning handle.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_team_metadata_parse(
     data: *const u8,
@@ -782,13 +769,11 @@ pub unsafe extern "C" fn qm_rank_team_metadata_parse(
     }
 }
 
-/// Returns the number of entries in parsed team metadata.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_team_metadata_count(handle: *const c_void) -> usize {
     team_metadata_handle_ref(handle).map_or(0, |metadata| metadata.entries.len())
 }
 
-/// Copies one filename/team entry from parsed metadata.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_team_metadata_entry(
     handle: *const c_void,
@@ -813,7 +798,6 @@ pub unsafe extern "C" fn qm_rank_team_metadata_entry(
     true
 }
 
-/// Releases parsed team metadata.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_team_metadata_free(handle: *mut c_void) {
     if !handle.is_null() {
@@ -828,7 +812,7 @@ pub struct QmRankTeamEntryView {
     team: i32,
 }
 
-/// Formats one metadata sidecar into a newly allocated byte buffer.
+/// Returns a newly allocated byte buffer.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_team_metadata_write(
     entries: *const QmRankTeamEntryView,
@@ -874,7 +858,6 @@ pub unsafe extern "C" fn qm_rank_team_metadata_write(
     true
 }
 
-/// Releases a metadata byte buffer.
 #[no_mangle]
 pub unsafe extern "C" fn qm_rank_team_metadata_free_bytes(data: *mut u8, size: usize) {
     if !data.is_null() {

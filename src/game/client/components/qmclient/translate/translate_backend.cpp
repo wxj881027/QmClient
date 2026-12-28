@@ -1210,7 +1210,6 @@ private:
 protected:
 	bool ParseResponse(CTranslateResponse &Out) override
 	{
-		// 检查 HTTP 请求状态
 		EHttpState State = m_pHttpRequest->State();
 		if(State == EHttpState::ERROR)
 		{
@@ -1227,7 +1226,6 @@ protected:
 		if(StatusCode >= 400)
 		{
 			str_format(Out.m_Text, sizeof(Out.m_Text), "HTTP error %d", StatusCode);
-			// 尝试获取响应体中的错误信息
 			json_value *pObj = m_pHttpRequest->ResultJson();
 			if(pObj)
 			{
@@ -1272,7 +1270,6 @@ protected:
 		// 如果 JSON 解析失败，尝试获取原始响应内容
 		if(!pObj)
 		{
-			// 获取原始响应内容
 			unsigned char *pResult = nullptr;
 			size_t ResultLength = 0;
 			m_pHttpRequest->Result(&pResult, &ResultLength);
@@ -1463,7 +1460,6 @@ public:
 		int ProviderValue = std::clamp(g_Config.m_QmTranslateLlmProvider, ProviderMin, ProviderMax);
 		m_Provider = static_cast<ELlmProvider>(ProviderValue);
 
-		// 获取对应 Provider 的 API Key
 		const char *pApiKey = GetLlmApiKey(m_Provider);
 		const bool NoAuth = m_Provider == ELlmProvider::CUSTOM && g_Config.m_QmTranslateLlmCustomAuth == 1;
 		if(pApiKey[0] == '\0' && !NoAuth)

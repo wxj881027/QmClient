@@ -23,17 +23,11 @@ namespace qmclient::replay
 
 	struct SReplaySessionInputs
 	{
-		// CRankGhost::IsViewModeActive()
 		bool m_ViewModeActive = false;
-		// CGhost::ManualModeActive()
 		bool m_ManualActive = false;
-		// CGhost::ManualPlaying()
 		bool m_ManualPlaying = false;
-		// CGhost::ManualPlaybackTick()
 		int m_ManualTick = 0;
-		// CGhost::ManualEndTick()
 		int m_ManualEndTick = 0;
-		// CGhost::ManualSpeed()
 		float m_ManualSpeed = 1.0f;
 	};
 

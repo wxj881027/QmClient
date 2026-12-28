@@ -377,7 +377,6 @@ void CBgDraw::OnRender()
 
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
 	{
-		// Handle updating active item
 		const InputMode Input = m_aInputData[Dummy];
 		CBgDrawItem *&ActiveItem = m_apActiveItems[Dummy];
 		const vec2 Pos = QmBgDrawWorldPosition(GameClient()->m_Controls.m_aTargetPos[Dummy], GameClient()->m_Camera.m_Center,
@@ -421,14 +420,11 @@ void CBgDraw::OnRender()
 			LastPos = std::nullopt;
 		}
 	}
-	// Remove extra items
 	MakeSpaceFor(0);
-	// Update age of items, delete old items, render items
 	float ScreenX0, ScreenY0, ScreenX1, ScreenY1;
 	Graphics()->GetScreen(&ScreenX0, &ScreenY0, &ScreenX1, &ScreenY1);
 	for(CBgDrawItem &Item : *m_pvItems)
 	{
-		// If this item is currently active
 		if(std::any_of(std::begin(m_apActiveItems), std::end(m_apActiveItems), [&](const CBgDrawItem *pActiveItem) {
 			   return pActiveItem == &Item;
 		   }))
@@ -451,7 +447,6 @@ void CBgDraw::OnRender()
 		if(ActiveItem != nullptr && ActiveItem->m_Killed)
 			ActiveItem = nullptr;
 	}
-	// Remove killed items
 	if(m_pvItems->remove_if([&](CBgDrawItem &Item) { return Item.m_Killed; }))
 		m_Dirty = true;
 	Graphics()->SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f));

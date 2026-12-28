@@ -1884,7 +1884,6 @@ namespace ui_token::secondary_panel
 	inline constexpr float NEWS_WIDTH = 820.0f;
 	// 新闻面板底部动作按钮高度。
 	inline constexpr float NEWS_ACTION_HEIGHT = 26.0f;
-	// 更新提示面板宽度。
 	inline constexpr float UPDATE_WIDTH = 600.0f;
 	// 更新提示动作行的行高系数：行高 = 正文 × 2.4，两行文字加按钮刚好放下。
 	inline constexpr float UPDATE_ACTION_LINE_FACTOR = 2.4f;

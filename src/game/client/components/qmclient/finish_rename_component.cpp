@@ -72,7 +72,6 @@ void CQmFinishRename::DoFinishCheck()
 		return aHeights;
 	}();
 
-	// Check for finish tile.
 	const auto &NearFinishTile = [this](vec2 Pos, int Tile) -> bool {
 		const CCollision *pCollision = GameClient()->Collision();
 		if(!pCollision)

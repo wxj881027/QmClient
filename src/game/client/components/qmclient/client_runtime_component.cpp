@@ -61,8 +61,8 @@ void CQmClientRuntime::OnUpdate()
 	{
 		GameClient()->m_QmWaterFall.CheckWaterFall();
 		GameClient()->m_QmGores.UpdateGoresDrownCounts();
-		GameClient()->m_QmGores.UpdateGoresWeaponCycle(); // Gores 锤枪自动切换
-		GameClient()->m_QmGores.UpdateGoresMapProgress(); // 更新 Gores 地图路径进度
+		GameClient()->m_QmGores.UpdateGoresWeaponCycle();
+		GameClient()->m_QmGores.UpdateGoresMapProgress();
 	}
 	StageDone(StageGameplayMs);
 

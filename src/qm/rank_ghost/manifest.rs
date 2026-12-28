@@ -49,36 +49,29 @@ impl fmt::Display for ManifestError {
 
 impl std::error::Error for ManifestError {}
 
-/// One rank entry from the watchable manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RankEntry {
-    /// Map name.
     pub map: String,
-    /// Rank number, 1..=9999.
+    /// 1..=9999.
     pub rank: i32,
-    /// Formatting time string from the manifest, if present and valid.
     pub time: String,
-    /// Demo file name; guaranteed to be a safe single file name.
+    /// Guaranteed to be a safe single file name.
     pub demo: String,
-    /// Comma-separated display names.
     pub names: String,
-    /// Client id, 0..=63 when present.
+    /// 0..=63 when present.
     pub cid: i32,
-    /// Timestamp, or `i64::MIN` when absent/invalid.
+    /// `i64::MIN` when absent/invalid.
     pub ts: i64,
-    /// Mode (`solo`/`team`), when present.
     pub kind: String,
-    /// Team number, 0..=255 when present.
+    /// 0..=255 when present.
     pub team: i32,
-    /// Finisher client ids; invalid elements are skipped.
+    /// Invalid elements are skipped.
     pub finishers: Vec<i32>,
     /// Whether the source entry explicitly contained a `ghosts` array.
     pub has_ghosts: bool,
-    /// Deduplicated playable ghost client ids.
+    /// Deduplicated playable client ids.
     pub ghosts: Vec<i32>,
-    /// Entry uuid, when present.
     pub uuid: String,
-    /// Entry revision, when present.
     pub rev: String,
 }
 
@@ -309,7 +302,6 @@ fn parse_entry(value: &Value) -> Option<RankEntry> {
     Some(entry)
 }
 
-/// Check a manifest demo field for path-safe characters.
 pub fn is_safe_demo_name(demo: &str) -> bool {
     if demo.is_empty() || demo.len() > MAX_DEMO_NAME_BYTES {
         return false;
@@ -318,7 +310,6 @@ pub fn is_safe_demo_name(demo: &str) -> bool {
         .all(|byte| byte >= 0x20 && !matches!(byte, b'/' | b'\\' | b'?' | b'#'))
 }
 
-/// Remove a suffix case-insensitively when the name is longer than the suffix.
 pub fn strip_demo_suffix_nocase(name: &mut String, suffix: &str) {
     if suffix.is_empty() || name.len() <= suffix.len() {
         return;
@@ -379,7 +370,7 @@ pub fn browser_demo_file_name(map: &str, demo: &str, ts: i64, rank: i32) -> Opti
     }
 }
 
-/// Find the newest entry for a map/rank pair, ignoring ASCII case in map names.
+/// Map names compare ASCII case-insensitively.
 pub fn find_latest<'a>(entries: &'a [RankEntry], map: &str, rank: i32) -> Option<&'a RankEntry> {
     let mut best: Option<&RankEntry> = None;
     for entry in entries {
@@ -498,7 +489,6 @@ fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
         .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
-/// Parse a single JSON object line, primarily useful for tests and adapters.
 pub fn parse_entry_line(line: &[u8]) -> Option<RankEntry> {
     let trimmed = trim_line(line);
     if trimmed.first() != Some(&b'{') {

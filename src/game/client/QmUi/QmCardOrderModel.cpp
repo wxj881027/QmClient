@@ -563,7 +563,7 @@ namespace qm_card_order
 		}
 		m_Dirty = true;
 		++m_LayoutRevision;
-		BuildStateIndex(); // 解析后重建 stableId→index 注册表
+		BuildStateIndex();
 		return !RejectDuplicateValidIds || !DuplicateValidId;
 	}
 

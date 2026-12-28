@@ -35,11 +35,9 @@ void CQmMapLibrary::OnShutdown()
 
 void CQmMapLibrary::OnConsoleInit()
 {
-	// 收藏地图命令
 	Console()->Register("add_favorite_map", "s[map_name]", CFGFLAG_CLIENT, ConAddFavoriteMap, this, "Add a map to favorites");
 	Console()->Register("remove_favorite_map", "s[map_name]", CFGFLAG_CLIENT, ConRemoveFavoriteMap, this, "Remove a map from favorites");
 	Console()->Register("clear_favorite_maps", "", CFGFLAG_CLIENT, ConClearFavoriteMaps, this, "Clear all favorite maps");
-	// 注册保存回调
 	ConfigManager()->RegisterCallback(ConfigSaveFavoriteMaps, this);
 }
 

@@ -109,22 +109,18 @@ impl fmt::Display for GhostError {
 
 impl std::error::Error for GhostError {}
 
-/// Parsed ghost file header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GhostHeader {
-    /// File format version, 4..=6.
+    /// 4..=6.
     pub version: u8,
-    /// Owner display name.
     pub owner: String,
-    /// Map name.
     pub map: String,
     /// Bytes at the legacy CRC / zeroes position.
     pub legacy_crc: [u8; 4],
-    /// Number of recorded ticks.
     pub num_ticks: i32,
-    /// Duration in milliseconds.
+    /// In milliseconds.
     pub time: i32,
-    /// Map SHA-256, zeroed for versions below 6.
+    /// Zeroed for versions below 6.
     pub map_sha256: [u8; 32],
 }
 
@@ -157,34 +153,25 @@ impl GhostHeader {
     }
 }
 
-/// One generic chunk item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GhostItem {
-    /// Item type id, 0..=255.
+    /// 0..=255.
     pub item_type: u8,
-    /// Item payload; size must be 1..=128 and a multiple of 4.
+    /// Size must be 1..=128 and a multiple of 4.
     pub data: Vec<u8>,
 }
 
-/// Decoded ghost file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GhostFile {
-    /// File header.
     pub header: GhostHeader,
-    /// All chunk items in file order.
     pub items: Vec<GhostItem>,
 }
 
-/// Decoded skin item (`CGhostSkin`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GhostSkin {
-    /// Six skin id/name words.
     pub skin: [i32; 6],
-    /// Whether custom colors are enabled.
     pub use_custom_color: i32,
-    /// Body color.
     pub color_body: i32,
-    /// Feet color.
     pub color_feet: i32,
 }
 
@@ -422,9 +409,9 @@ pub fn parse_ghost_header(data: &[u8]) -> Result<(GhostHeader, usize), GhostErro
     parse_ghost_header_with_size(data, data.len())
 }
 
-/// Parse a header from `data` while validating tick count against the full
-/// file size. Used by `CGhostLoader::GetGhostInfo`, which reads only the
-/// header prefix instead of the whole ghost file.
+/// Validates tick count against the full file size; used by
+/// `CGhostLoader::GetGhostInfo`, which reads only the header prefix instead of
+/// the whole ghost file.
 pub fn parse_ghost_header_with_size(
     data: &[u8],
     file_size: usize,
@@ -966,7 +953,7 @@ pub fn huffman_decompress(input: &[u8], max_output: usize) -> Result<Vec<u8>, Gh
     Ok(output)
 }
 
-/// Encode one signed integer using DDNet's variable-int packing.
+/// DDNet variable-int packing.
 pub fn pack_varint(value: i32) -> Vec<u8> {
     let mut out = Vec::with_capacity(5);
     let sign = value < 0;
@@ -1028,7 +1015,6 @@ fn first_continuation(input: &[u8], index: usize) -> bool {
     input.get(index).is_some_and(|byte| byte & 0x80 != 0)
 }
 
-/// Encode little-endian 32-bit words with variable-int packing.
 pub fn compress_varints(bytes: &[u8], max_output: usize) -> Result<Vec<u8>, GhostError> {
     if !bytes.len().is_multiple_of(4) {
         return Err(GhostError::InvalidVarInt);
@@ -1046,7 +1032,6 @@ pub fn compress_varints(bytes: &[u8], max_output: usize) -> Result<Vec<u8>, Ghos
     Ok(output)
 }
 
-/// Decode variable-int words into little-endian 32-bit bytes.
 pub fn decompress_varints(input: &[u8], max_output: usize) -> Result<Vec<u8>, GhostError> {
     if !max_output.is_multiple_of(4) {
         return Err(GhostError::InvalidVarInt);
@@ -1188,12 +1173,10 @@ fn decode_chunk_payload(
     Ok(items)
 }
 
-/// Decode a complete ghost file using known item sizes.
 pub fn decode_ghost(data: &[u8]) -> Result<GhostFile, GhostError> {
     decode_ghost_with_size(data, ghost_item_size)
 }
 
-/// Decode a complete ghost file with a caller-supplied item-size resolver.
 pub fn decode_ghost_with_size<F>(data: &[u8], item_size: F) -> Result<GhostFile, GhostError>
 where
     F: Fn(u8) -> Option<usize>,
@@ -1248,15 +1231,12 @@ where
 /// headers, chunk bounds, compression, varints and delta compatibility.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenericGhostFile {
-    /// File header.
     pub header: GhostHeader,
-    /// Items in file order.
     pub items: Vec<GhostItem>,
     /// Items whose v4 delta base had an incompatible size.
     pub invalid_items: Vec<bool>,
 }
 
-/// Decode a ghost file without binding item payloads to fixed type sizes.
 pub fn decode_ghost_generic(data: &[u8]) -> Result<GenericGhostFile, GhostError> {
     let (header, mut offset) = parse_ghost_header(data)?;
     let mut previous: Option<GhostItem> = None;
@@ -1397,14 +1377,12 @@ pub fn encode_ghost(header: &GhostHeader, items: &[GhostItem]) -> Result<Vec<u8>
     Ok(output)
 }
 
-/// Convenience helper for parsing a header without reading chunks.
 pub fn ghost_header(data: &[u8]) -> Result<GhostHeader, GhostError> {
     parse_ghost_header(data).map(|(header, _)| header)
 }
 
 pub use parse_ghost_header as parse_header;
 
-/// Validate a pair of header fields without allocating a full decode.
 pub fn validate_header_for_file(data: &[u8]) -> Result<usize, GhostError> {
     parse_ghost_header(data).map(|(_, length)| length)
 }

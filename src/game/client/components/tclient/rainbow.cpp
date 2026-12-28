@@ -45,10 +45,10 @@ void CRainbow::OnRender()
 		break;
 	case COLORMODE_RANDOM:
 		static ColorHSLA s_Col1 = ColorHSLA(0.0f, 0.0f, 0.0f, 0.0f), s_Col2 = ColorHSLA(0.0f, 0.0f, 0.0f, 0.0f);
-		if(s_Col2.a == 0.0f) // Create first target
+		if(s_Col2.a == 0.0f)
 			s_Col2 = ColorHSLA((float)rand() / (float)RAND_MAX, 1.0f, (float)rand() / (float)RAND_MAX, 1.0f);
 		static float s_LastSwap = -INFINITY;
-		if(m_Time - s_LastSwap > 1.0f) // Shift target to source, create new target
+		if(m_Time - s_LastSwap > 1.0f)
 		{
 			s_LastSwap = m_Time;
 			s_Col1 = s_Col2;

@@ -28,9 +28,7 @@ static constexpr int LOCAL_SAVE_JOIN_HINT_MAX_ITEMS = 12;
 
 void CQmLocalSaves::OnConsoleInit()
 {
-	// 本地存档列表命令
 	Console()->Register("savelist", "?s[map]", CFGFLAG_CLIENT, ConSaveList, this, "List local saves for current map (or specified map)");
-	// 打开独立按键绑定工作区
 	Console()->Register("qm_bind_editor", "", CFGFLAG_CLIENT, ConBindEditor, this, "Bind editor");
 }
 
@@ -479,7 +477,6 @@ void CQmLocalSaves::ConSaveList(IConsole::IResult *pResult, void *pUserData)
 
 	int Count = 0;
 
-	// 显示标题
 	char aTitle[256];
 	if(pFilterMap && pFilterMap[0] != '\0')
 		str_format(aTitle, sizeof(aTitle), Localize("=== Saves for '%s' ==="), pFilterMap);
@@ -490,10 +487,8 @@ void CQmLocalSaves::ConSaveList(IConsole::IResult *pResult, void *pUserData)
 	const bool Private = CQmIslandMessages::PrivateMode();
 	for(const SLocalSaveEntry &Entry : vEntries)
 	{
-		// 过滤地图
 		if(pFilterMap && pFilterMap[0] != '\0')
 		{
-			// 精确匹配地图名（不区分大小写）
 			if(str_comp_nocase(Entry.m_Map.c_str(), pFilterMap) != 0)
 				continue;
 		}

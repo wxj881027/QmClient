@@ -156,13 +156,10 @@ void CQmClientCommands::AirRescue()
 	auto &AirRescuePositions = m_aAirRescuePositions[g_Config.m_ClDummy];
 	while(!AirRescuePositions.empty())
 	{
-		// Get latest pos from positions
 		const vec2 NewPos = AirRescuePositions.front();
 		AirRescuePositions.pop_front();
-		// Check for safety
 		if(!IsRadiusAirLike(NewPos, 2))
 			continue;
-		// Do it
 		char aBuf[256];
 		str_format(aBuf, sizeof(aBuf), "/tpxy %f %f", NewPos.x / 32.0f, NewPos.y / 32.0f);
 		GameClient()->m_Chat.SendChat(0, aBuf);
@@ -223,8 +220,6 @@ void CQmClientCommands::ConRandomTee(IConsole::IResult *pResult, void *pUserData
 void CQmClientCommands::ConchainRandomColor(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
 {
 	CQmClientCommands *pThis = static_cast<CQmClientCommands *>(pUserData);
-	// Resolve type to randomize
-	// Check length of type (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag)
 	bool RandomizeBody = false;
 	bool RandomizeFeet = false;
 	bool RandomizeSkin = false;
@@ -250,25 +245,21 @@ void CQmClientCommands::ConchainRandomColor(IConsole::IResult *pResult, void *pU
 		}
 		else if(Length == 1)
 		{
-			// Randomize body
 			RandomizeBody = Type[0] == '1';
 		}
 		else if(Length == 2)
 		{
-			// Check for body and feet
 			RandomizeBody = Type[0] == '1';
 			RandomizeFeet = Type[1] == '1';
 		}
 		else if(Length == 3)
 		{
-			// Check for body, feet and skin
 			RandomizeBody = Type[0] == '1';
 			RandomizeFeet = Type[1] == '1';
 			RandomizeSkin = Type[2] == '1';
 		}
 		else if(Length == 4)
 		{
-			// Check for body, feet, skin and flag
 			RandomizeBody = Type[0] == '1';
 			RandomizeFeet = Type[1] == '1';
 			RandomizeSkin = Type[2] == '1';

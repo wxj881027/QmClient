@@ -28,7 +28,6 @@ namespace QmSodaProbe
 	// 优先选 Node target，只接受同一发现端口上的回环 WebSocket。
 	std::string PickNodeTarget(std::string_view Json, uint16_t Port);
 
-	// 解析提取结果 JSON(ExtractionData 归一化格式)为播放态快照。
 	struct SPlaybackSnapshot
 	{
 		bool m_Ok = false;

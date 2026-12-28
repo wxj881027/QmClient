@@ -581,7 +581,6 @@ void CStatusBar::OnRender()
 	m_CursorY = m_BarY + (m_BarHeight - m_FontSize) / 2;
 
 	m_CursorX = m_Margin;
-	// Render items
 	for(int LayoutItemIndex = 0; LayoutItemIndex < LayoutItemCount; ++LayoutItemIndex)
 	{
 		const SStatusLayoutItem &LayoutItem = aLayoutItems[LayoutItemIndex];

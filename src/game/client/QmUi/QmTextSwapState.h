@@ -18,7 +18,7 @@ namespace qm_text_swap
 		bool m_Animating = false;
 		bool m_PendingRestart = false;
 
-		// 返回是否启动了一轮新过渡。纯状态机，不依赖 UI 运行时。
+		// 纯状态机，不依赖 UI 运行时。
 		bool Update(uint64_t ContentId, const char *pText);
 		void Reset();
 	};

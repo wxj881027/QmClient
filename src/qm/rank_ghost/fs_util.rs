@@ -1,5 +1,3 @@
-//! Small filesystem helpers for background workers and cache publication.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -7,7 +5,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Read a regular file while enforcing an upper byte limit before allocation.
 pub fn read_file_limited(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
     let metadata = fs::metadata(path)?;
     if !metadata.is_file() {
@@ -98,7 +95,6 @@ where
     }))
 }
 
-/// Write bytes atomically without an extra validation step.
 pub fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     write_atomic_validated(path, data, |_| Ok(()))
 }

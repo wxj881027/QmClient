@@ -6,7 +6,6 @@
 //! and fuzzed in isolation before C++ callers are switched over.
 
 #![deny(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod demo;
 pub mod fs_util;

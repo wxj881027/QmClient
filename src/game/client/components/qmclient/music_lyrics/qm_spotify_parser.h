@@ -12,7 +12,6 @@
 // color-lyrics 歌词、pathfinder//v1/search 搜索、server-time、token、lrclib 兜底。
 namespace QmSpotify
 {
-	// 搜索候选歌曲。
 	struct STrackCandidate
 	{
 		std::string m_Id;
@@ -30,10 +29,8 @@ namespace QmSpotify
 	// pathfinder searchDesktop 或 /v1/search 响应 → 候选列表。
 	bool ParseSearchResponse(std::string_view Json, std::vector<STrackCandidate> *pOut);
 
-	// open.spotify.com/api/server-time 响应。
 	bool ParseServerTime(std::string_view Json, int64_t *pOut);
 
-	// open.spotify.com/api/token 响应(accessToken + 过期时间戳)。
 	bool ParseTokenResponse(std::string_view Json, std::string *pAccessToken, int64_t *pExpirationMs);
 
 	// lrclib.net 响应(syncedLyrics LRC → 时间轴,并填充歌曲信息)。

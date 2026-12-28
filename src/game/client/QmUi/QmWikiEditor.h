@@ -51,11 +51,9 @@ struct SWikiEditorState
 	bool BeginEditing(size_t MaxDraftBytes);
 	// 退出编辑：草稿保留，再次进入编辑可以接着改。
 	void LeaveEditing();
-	// 编辑框内容变化时调用。
 	void SetDraft(const std::string &Text);
 	// 把草稿写入用户目录并重新载入；返回是否成功，失败原因进 m_aStatus。
 	bool Save();
-	// 删除用户覆盖并重新载入内置内容。
 	bool ResetToBuiltIn();
 	void SetStatus(const char *pText, bool Error);
 

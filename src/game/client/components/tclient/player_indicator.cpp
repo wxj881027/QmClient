@@ -165,6 +165,5 @@ void CPlayerIndicator::OnRender()
 		}
 	}
 
-	// reset texture color
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 }

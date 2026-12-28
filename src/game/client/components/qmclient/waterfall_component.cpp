@@ -41,7 +41,6 @@ void CQmWaterFall::CheckWaterFall()
 		if(!Char.m_Active)
 			continue;
 
-		// Check if player is in death tile
 		vec2 Pos = vec2(Char.m_Cur.m_X, Char.m_Cur.m_Y);
 		int Index = Collision()->GetPureMapIndex(Pos);
 		int TileIndex = Collision()->GetTileIndex(Index);

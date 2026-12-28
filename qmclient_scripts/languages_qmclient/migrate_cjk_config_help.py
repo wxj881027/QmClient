@@ -395,7 +395,6 @@ def rewrite_header(path: Path, old_to_new: dict[str, str]) -> int:
         # locate last arg span inside the call
         # rebuild args with replaced last string
         new_last = f'"{cpp_escape(new_desc)}"'
-        # find exact last-arg region by walking from open_paren
         arg_src = raw[open_paren + 1 : close_paren]
         # re-split to get offsets of last arg
         depth = 0
@@ -531,7 +530,6 @@ def remap_store(map_entries: list[dict[str, str]]) -> dict[str, int]:
                 if value and language not in merged:
                     merged[language] = value
 
-    # Remove old identities
     for old, spots in locations.items():
         for module_name, context in spots:
             if (old, context) in store.get(module_name, {}):

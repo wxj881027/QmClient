@@ -81,50 +81,34 @@ impl fmt::Display for DemoError {
 
 impl std::error::Error for DemoError {}
 
-/// Parsed demo header fields used by rank cache validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DemoHeader {
-    /// Demo format version.
     pub version: u8,
-    /// Network/protocol version string.
     pub netversion: String,
-    /// Embedded map name.
     pub map_name: String,
-    /// Embedded map size in bytes.
     pub map_size: u32,
-    /// Embedded map CRC.
     pub map_crc: u32,
-    /// Demo type string.
     pub kind: String,
-    /// Recorded length from the header.
     pub length: u32,
-    /// Timestamp string.
     pub timestamp: String,
 }
 
-/// One keyframe marker found during scanning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DemoKeyframe {
-    /// Byte offset of the keyframe chunk header in the demo.
     pub file_offset: usize,
-    /// Tick at the keyframe marker.
     pub tick: i32,
 }
 
-/// Demo scanning result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DemoInfo {
-    /// Parsed header.
     pub header: DemoHeader,
-    /// First recorded tick, or `-1` when none was found.
+    /// -1 when none was found.
     pub first_tick: i32,
-    /// Last recorded tick, or `-1` when none was found.
+    /// -1 when none was found.
     pub last_tick: i32,
-    /// Keyframes found during scan.
     pub keyframes: Vec<DemoKeyframe>,
-    /// Readable timeline markers (clamped to 64 by the C++ loader).
+    /// Clamped to 64 by the C++ loader.
     pub timeline_markers: Vec<u32>,
-    /// Offset where demo chunks begin.
     pub chunks_offset: usize,
 }
 
@@ -133,8 +117,8 @@ fn field_string(bytes: &[u8]) -> Option<String> {
     std::str::from_utf8(&bytes[..end]).ok().map(str::to_owned)
 }
 
-/// Validate a demo header and return its parsed form plus the offset to its
-/// timeline marker block (if the version has one).
+/// Second tuple element is the timeline marker block offset when the format
+/// version has one.
 fn parse_demo_header(data: &[u8]) -> Result<(DemoHeader, usize), DemoError> {
     if data.len() < DEMO_HEADER_BYTES || &data[..7] != DEMO_MAGIC {
         return Err(DemoError::InvalidHeader);
@@ -412,7 +396,6 @@ pub fn scan_demo(data: &[u8]) -> Result<DemoInfo, DemoError> {
     })
 }
 
-/// Validate that `data` is a loadable demo with a sane timeline.
 pub fn validate_demo_timeline(data: &[u8]) -> Result<DemoInfo, DemoError> {
     scan_demo(data)
 }

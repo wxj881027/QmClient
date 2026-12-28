@@ -772,11 +772,9 @@ void CMenus::RenderQmFunctionTranslateContent(CUIRect &Content, float LineHeight
 		}
 		Flow.Space(ui_token::settings::RowGap(LineSpacing));
 
-		// 显示当前有效并发数
 		{
 			const int EffectiveConcurrency = GetTranslateConcurrency();
 
-			// 显示有效并发数
 			char aBuf[64];
 			if(g_Config.m_QmTranslateLlmConcurrency == 0)
 			{
