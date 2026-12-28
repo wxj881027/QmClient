@@ -63,6 +63,23 @@ namespace qm_race_timing
 		return Centiseconds >= 3600LL * 100 ? Hours : Minutes;
 	}
 
+	enum class EDeathAction
+	{
+		NONE,
+		REARM,
+		STOP,
+	};
+
+	inline EDeathAction RecordingDeathAction(bool LocalDeath, bool WaitingForStart, bool Recording) noexcept
+	{
+		if(!LocalDeath)
+			return EDeathAction::NONE;
+		if(Recording)
+			return EDeathAction::STOP;
+		// 预录到期后录像器已关闭，只需让重生后的首个有效快照重新启动预录。
+		return WaitingForStart ? EDeathAction::REARM : EDeathAction::NONE;
+	}
+
 	inline bool CanRestartRecording(int Current, int Start, int TickSpeed) noexcept
 	{
 		return TickDifference(Current, Start) > static_cast<int64_t>(TickSpeed) * 10;

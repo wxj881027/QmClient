@@ -3,6 +3,7 @@
 #include "race_demo.h"
 
 #include <base/log.h>
+#include <base/math.h>
 #include <base/system.h>
 
 #include <engine/demo.h>
@@ -170,21 +171,19 @@ void CRaceDemo::OnUpdate()
 
 void CRaceDemo::OnMessage(int MsgType, void *pRawMsg)
 {
-	// check for messages from server
-	if(MsgType == NETMSGTYPE_SV_KILLMSG)
+	if(MsgType == NETMSGTYPE_SV_KILLMSG || MsgType == NETMSGTYPE_SV_KILLMSGTEAM)
 	{
-		CNetMsg_Sv_KillMsg *pMsg = (CNetMsg_Sv_KillMsg *)pRawMsg;
-		if(pMsg->m_Victim == GameClient()->m_Snap.m_LocalClientId && m_pRecorder && m_pRecorder->IsRecording())
+		const int LocalId = GameClient()->m_Snap.m_LocalClientId;
+		if(!in_range(LocalId, 0, MAX_CLIENTS - 1))
+			return;
+		const bool LocalDeath = MsgType == NETMSGTYPE_SV_KILLMSG ?
+						static_cast<const CNetMsg_Sv_KillMsg *>(pRawMsg)->m_Victim == LocalId :
+						static_cast<const CNetMsg_Sv_KillMsgTeam *>(pRawMsg)->m_Team == GameClient()->m_Teams.Team(LocalId);
+		const auto Action = qm_race_timing::RecordingDeathAction(LocalDeath, m_RaceState == RACE_IDLE, m_pRecorder && m_pRecorder->IsRecording());
+		if(Action == qm_race_timing::EDeathAction::STOP)
 			StopRecord(m_Time);
-	}
-	else if(MsgType == NETMSGTYPE_SV_KILLMSGTEAM)
-	{
-		CNetMsg_Sv_KillMsgTeam *pMsg = (CNetMsg_Sv_KillMsgTeam *)pRawMsg;
-		for(int i = 0; i < MAX_CLIENTS; i++)
-		{
-			if(GameClient()->m_Teams.Team(i) == pMsg->m_Team && i == GameClient()->m_Snap.m_LocalClientId && m_pRecorder && m_pRecorder->IsRecording())
-				StopRecord(m_Time);
-		}
+		else if(Action == qm_race_timing::EDeathAction::REARM)
+			ResetRaceState();
 	}
 	else if(MsgType == NETMSGTYPE_SV_CHAT)
 	{

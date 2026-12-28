@@ -473,8 +473,8 @@ tbody tr:last-child td { border-bottom: 0; }
 		<div class="hero-kicker">QmClient · DDNet upstream sync ledger</div>
 		<h1>DDNet 20.3 上游 PR 吸收台账</h1>
 		<p>
-			本页把“版本号声明”和“逐 PR 对齐”分开记录。维护者已决定把 QmClient 的 DDNet 基线版本声明为
-			<strong>20.3</strong>；但只有本表中被标为“吸收 / 不适用”的项才代表已完成核对，未处理项仍是实际缺口。
+			QmClient 已声明 DDNet <strong>20.3</strong>。本页保留 2026-12-02 的候选项和人工决定。
+			未处理的条目需要按当前源码复核。
 		</p>
 		<div class="hero-grid">
 			<div class="hero-stat"><strong id="statTotal">0</strong><span>候选 PR / 提交</span></div>
@@ -489,20 +489,18 @@ tbody tr:last-child td { border-bottom: 0; }
 		<div>
 			<strong>版本口径</strong>
 			<div>
-				上游最新核对到 <code>0f6fc435db</code>（2026-12-02）；本地实际吸收边界是
-				<code>f7d36b195a</code>（2026-11-13，已含 #13102）。因此：
-				20.2 是“已发布稳定基线”，20.3 是“当前 nightly / 未正式发布基线”。
-				仅吸收本页 P0/P1，不等于自动完成 20.3 全量对齐；版本号可以先按维护者决定声明为 20.3，
-				但发布说明应同时标注“逐项吸收状态见本台账”。
+				2026-12-28 核对了 <a href="https://github.com/ddnet/ddnet/releases/tag/20.3">20.3 正式标签</a>
+				<code>fbe42487e3</code> 和 QmClient <code>6006212dc0</code>。
+				竞速预录、控制台、表情、观战和翻译的处理结果见
+				<a href="../架构/上游同步与基线跟踪.md">上游同步与基线跟踪第 3.5 节</a>。
 			</div>
 		</div>
 	</section>
 
 	<section class="version-panel">
-		<h2>官方版本核对（20.1 → 20.2.1）</h2>
+		<h2>官方版本核对（20.1 → 20.3）</h2>
 		<p>
-			以下内容以 ddnet.org 下载页 Changelog、Git 标签和实际提交为准。官方当前最新正式版是
-			<strong>20.2.1</strong>；20.3 只有 nightly / 开发分支，没有正式 20.3 标签。
+			版本信息来自 <a href="https://ddnet.org/downloads/">DDNet 更新记录</a>和正式标签。
 		</p>
 		<div class="version-grid">
 			<div class="version-card">
@@ -528,12 +526,11 @@ tbody tr:last-child td { border-bottom: 0; }
 				</ul>
 			</div>
 			<div class="version-card">
-				<h3>20.3 开发分支</h3>
-				<div class="date">2026-10-19 起 nightly，尚未正式发布</div>
+				<h3>20.3 正式版</h3>
+				<div class="date">2026-12-23 发布</div>
 				<ul>
-					<li>已合入：MultiView 重写 <code>#13000</code>、编辑器 Quad 交互拆分 <code>#13052</code>、实体遍历重构 <code>#13163</code> 等。</li>
-					<li>仍开放：编辑器 Undo/Redo、图层搜索、STUN、练习存档、HUD checkpoint、控制台富链接等。</li>
-					<li>已关闭未合入：稀疏地图 <code>#13010</code>/<code>#13011</code>、一次性文本容器优化 <code>#13074</code>、Quad 手柄扩大 <code>#13048</code>、本地配置分离 <code>#13083</code>。</li>
+					<li>支持预测冻结条、多人观战和 <code>echo_config</code> 查询，伤害指示器上限增至 1024。</li>
+					<li>修复自动竞速预录、强制关闭表情轮盘和选择最近观战玩家时的问题。</li>
 				</ul>
 			</div>
 		</div>
@@ -564,9 +561,9 @@ tbody tr:last-child td { border-bottom: 0; }
 				<span>PR 已于 2026-09-07 合并，标题为 “Tool: Standalone map renderer with headless backend”。</span>
 			</div>
 			<div class="claim-row">
-				<strong>20.3 开放 PR</strong>
+				<strong>2026-12-02 的 PR 快照</strong>
 				<span class="claim-warn">状态需区分</span>
-				<span>#12974、#13009、#12964、#12973、#13045、#13034、#13047、#12992、#13036、#13012、#12983、#12980 仍开放；#13010、#13011、#13074、#13048、#13083 已关闭但未合并。它们不能算作已进入 20.3。</span>
+				<span>#12974、#13009、#12964、#12973、#13045、#13034、#13047、#12992、#13036、#13012、#12983、#12980 当时仍开放。#13010、#13011、#13074、#13048、#13083 已关闭但未合并。正式版是否包含相关改动需按标签复核。</span>
 			</div>
 		</div>
 	</section>
@@ -578,14 +575,14 @@ tbody tr:last-child td { border-bottom: 0; }
 		</div>
 		<div class="field">
 			<label for="reviewDate">复核日期</label>
-			<input id="reviewDate" type="date" value="2026-12-02">
+			<input id="reviewDate" type="date" value="2026-12-28">
 		</div>
 		<div class="field">
 			<label for="targetVersion">版本口径</label>
 			<select id="targetVersion">
-				<option value="20.3-dev" selected>20.3 开发基线（维护者决定）</option>
+				<option value="20.3-dev">20.3 开发基线（历史）</option>
 				<option value="20.2">20.2 稳定基线</option>
-				<option value="20.3-release">20.3 正式版（待发布）</option>
+				<option value="20.3-release" selected>20.3 正式版</option>
 			</select>
 		</div>
 	</section>
@@ -692,7 +689,7 @@ tbody tr:last-child td { border-bottom: 0; }
 		</p>
 		<ol>
 			<li><strong>先读上游跟踪总纲：</strong>读取 <code>docs/架构/上游同步与基线跟踪.md</code>、本页及 <code>docs/规格/2026-11-14-上游PR吸收决策表.md</code>，再核对当前源码；不要仅凭 git ancestry 或缺失提交主题列表重复摘取已吸收/等价实现。</li>
-			<li><strong>先确认边界：</strong>读取 <code>AGENTS.md</code>、当前工作树和分支；保留与本任务无关的未提交改动。版本号已声明为 20.3，但逐 PR 对齐仍以本页为准。</li>
+			<li><strong>先确认边界：</strong>读取 <code>AGENTS.md</code>、当前工作树和分支；保留与本任务无关的未提交改动。对照正式标签、同步记录和当前源码核实候选项。</li>
 			<li><strong>再读人工决定：</strong>只处理决定为“吸收”或“改造后吸收”的项；尊重“延后 / 跳过 / 不适用”。当前 <code>#13157</code>、<code>#13163</code> 明确延后，<code>#13151</code>、<code>#13000</code>、<code>#13052</code> 不进入本批。</li>
 			<li><strong>第一批先做小修：</strong>优先 <code>#13143</code>、<code>#13144</code>、<code>#13145</code>、<code>#13113</code>、<code>#13126</code>、<code>#13121</code>、<code>#13129</code>、<code>#13128</code>、<code>#13118</code>、<code>#13137</code>、<code>#13127</code>，按条目备注逐项核对当前源码。</li>
 			<li><strong>第二批做崩溃/预测：</strong><code>#13153</code>、<code>#13186</code>、<code>#13164</code>、<code>#13165</code>、<code>#13179</code>、<code>#13183</code>；每项补最小行为测试或明确说明无法自动验证的边界。</li>
@@ -703,7 +700,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 	<footer class="footer">
 		<span>生成日期：2026-12-02 · QmClient 上游同步台账</span>
-		<span>版本声明：DDNet 20.3 · 逐 PR 对齐状态以本页人工决定为准</span>
+		<span>版本声明：DDNet 20.3 · 本页保留历史人工决定</span>
 	</footer>
 </div>
 
@@ -1462,8 +1459,8 @@ const state = {
 	items: {},
 	meta: {
 		reviewer: "",
-		reviewDate: "2026-12-02",
-		targetVersion: "20.3-dev"
+		reviewDate: "2026-12-28",
+		targetVersion: "20.3-release"
 	}
 };
 
@@ -1554,8 +1551,8 @@ function load() {
 		if(rawMeta) {
 			const meta = JSON.parse(rawMeta);
 			state.meta.reviewer = typeof meta.reviewer === "string" ? meta.reviewer : "";
-			state.meta.reviewDate = meta.reviewDate || "2026-12-02";
-			state.meta.targetVersion = meta.targetVersion || "20.3-dev";
+			state.meta.reviewDate = meta.reviewDate || "2026-12-28";
+			state.meta.targetVersion = meta.targetVersion || "20.3-release";
 		}
 	} catch(error) {
 		console.warn("加载本地草稿失败", error);
@@ -1568,7 +1565,7 @@ function load() {
 let saveTimer = 0;
 function save() {
 	state.meta.reviewer = els.reviewer.value;
-	state.meta.reviewDate = els.reviewDate.value || "2026-12-02";
+	state.meta.reviewDate = els.reviewDate.value || "2026-12-28";
 	state.meta.targetVersion = els.targetVersion.value;
 	clearTimeout(saveTimer);
 	saveTimer = window.setTimeout(() => {

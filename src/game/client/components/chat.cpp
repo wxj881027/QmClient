@@ -14,6 +14,7 @@
 #include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
 #include <engine/shared/csv.h>
+#include <engine/shared/qm_legacy_config.h>
 #include <engine/shared/qm_storage_layout.h>
 #include <engine/textrender.h>
 
@@ -1370,7 +1371,7 @@ void CChat::ConEchoConfig(IConsole::IResult *pResult, void *pUserData)
 void CChat::EchoConfig(const char *pName)
 {
 	char aBuf[2048];
-	const SConfigVariable *pVariable = GameClient()->ConfigManager()->FindVariable(pName);
+	const SConfigVariable *pVariable = GameClient()->ConfigManager()->FindVariable(QmLegacyConfig::CanonicalName(pName));
 	if(pVariable == nullptr)
 	{
 		str_format(aBuf, sizeof(aBuf), "Invalid config variable: %s", pName);

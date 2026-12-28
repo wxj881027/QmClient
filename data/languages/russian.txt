@@ -10650,7 +10650,7 @@ OK
 == OK
 
 Ok
-== ОК
+== Ок
 
 Old chat style: no tee icons, no background
 == Старый стиль чата: без иконок ти, без фона

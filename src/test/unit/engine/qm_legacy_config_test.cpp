@@ -32,6 +32,15 @@ TEST(QmLegacyConfig, QueryDoesNotBlockOldFileAndFreshSessionDoesNotInheritPreced
 	EXPECT_TRUE(FreshWrites.ShouldExecute("tc_show_chat_client", true, true));
 }
 
+TEST(QmLegacyBind, EchoConfigMigratesOnlySettingNamesEvenInNestedBinds)
+{
+	const char *pOld = R"(bind x "echo_config tc_jump_hint;echo tc_jump_hint;echo_config \"tc_show_chat_client\"")";
+	const char *pNew = R"(bind x "echo_config qm_jump_hint;echo tc_jump_hint;echo_config \"qm_show_chat_client\"")";
+	EXPECT_EQ(QmLegacyConfig::MigrateBindCommand(pOld), pNew);
+	EXPECT_EQ(QmLegacyConfig::MigrateBindCommand(pNew), pNew);
+	EXPECT_EQ(QmLegacyConfig::MigrateBindCommand("echo_config tc_unknown_future_option"), "echo_config tc_unknown_future_option");
+}
+
 TEST(QmLegacyBind, MigratesOnlyConfigCommandsAndConfigNameArguments)
 {
 	const char *pOld = "tc_show_chat_client 0; toggle tc_frozen_tees_hud 0 1;+toggle tc_jump_hint 1 0;+toggle_restore tc_jump_hint 1; reset tc_jump_hint";
