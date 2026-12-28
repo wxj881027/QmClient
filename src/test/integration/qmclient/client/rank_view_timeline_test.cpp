@@ -178,6 +178,79 @@ TEST(RankViewTimeline, RejectsTrailingData)
 	EXPECT_FALSE(ReadData(TimelineData() + "x", Timeline));
 }
 
+TEST(RankViewTimeline, RejectsEmptyShortAndUnknownVersionData)
+{
+	SViewTimeline Timeline;
+	EXPECT_FALSE(ReadData("", Timeline));
+	const std::string Valid = TimelineData({{1, NETEVENTTYPE_SPAWN, 0, 0, 0}});
+	EXPECT_FALSE(ReadData(Valid.substr(0, 7), Timeline));
+	EXPECT_FALSE(ReadData(TimelineData({{1, NETEVENTTYPE_SPAWN, 0, 0, 0}}, {}, {}, "QMGHEVT1"), Timeline));
+	EXPECT_FALSE(ReadData(std::string("\0\0\0\0\0\0\0\0", 8), Timeline));
+}
+
+TEST(RankViewTimeline, RejectsEveryTruncatedPrefixAndClearsOutput)
+{
+	const std::string Valid = TimelineData(
+		{{0, NETEVENTTYPE_SPAWN, 1, 2, 3}},
+		{{2, 7, 3, 1, 0, 0, 0, 0, 0, 0, 0}},
+		{{3, 1, 5, 0, 0, 0, 0}});
+	SViewTimeline Complete;
+	ASSERT_TRUE(ReadData(Valid, Complete));
+	for(size_t End = 0; End < Valid.size(); ++End)
+	{
+		SCOPED_TRACE(End);
+		SViewTimeline Truncated;
+		SViewEvent StaleEvent = {};
+		Truncated.m_vEvents.push_back(StaleEvent);
+		EXPECT_FALSE(ReadData(Valid.substr(0, End), Truncated));
+		EXPECT_TRUE(Truncated.m_vEvents.empty());
+		EXPECT_TRUE(Truncated.m_vSwitchStates.empty());
+		EXPECT_TRUE(Truncated.m_vMessages.empty());
+	}
+}
+
+TEST(RankViewTimeline, AcceptsBoundaryEventSwitchAndMessageValues)
+{
+	SViewTimeline Timeline;
+	const std::string Data = TimelineData(
+		{
+			{0, NETEVENTTYPE_DEATH, 0, 0, 0},
+			{0, NETEVENTTYPE_DEATH, 0, 0, MAX_CLIENTS - 1},
+			{0, NETEVENTTYPE_SPAWN, -1, -2, -3},
+		},
+		{
+			{0, 255, NUM_DDRACE_TEAMS - 1, 0, 0, 0, 0, 0, 0, 0, 0},
+			{0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0},
+		},
+		{
+			{0, 0, 0, 0, 0, 0, 0},
+			{0, 0, MAX_CLIENTS - 1, 0, 0, 0, 0},
+			{0, 1, -1000, 0, 0, 0, 0},
+			{0, 2, 0, 0, 0, 0, 0},
+			{0, 3, 0, 0, 0, 0, 0},
+		});
+	ASSERT_TRUE(ReadData(Data, Timeline));
+	ASSERT_EQ(Timeline.m_vEvents.size(), 3U);
+	EXPECT_EQ(Timeline.m_vEvents[1].m_aData[2], MAX_CLIENTS - 1);
+	ASSERT_EQ(Timeline.m_vSwitchStates.size(), 2U);
+	EXPECT_EQ(Timeline.m_vSwitchStates[0].m_Team, NUM_DDRACE_TEAMS - 1);
+	EXPECT_EQ(Timeline.m_vSwitchStates[1].m_Team, -1);
+	ASSERT_EQ(Timeline.m_vMessages.size(), 5U);
+	EXPECT_EQ(Timeline.m_vMessages[1].m_aData[0], MAX_CLIENTS - 1);
+	EXPECT_EQ(Timeline.m_vMessages[2].m_aData[0], -1000);
+}
+
+TEST(RankViewTimeline, RejectsNegativeOrUnorderedTicksInEverySection)
+{
+	SViewTimeline Timeline;
+	EXPECT_FALSE(ReadData(TimelineData({{-1, NETEVENTTYPE_SPAWN, 0, 0, 0}}), Timeline));
+	EXPECT_FALSE(ReadData(TimelineData({}, {{2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}), Timeline));
+	EXPECT_FALSE(ReadData(TimelineData({}, {}, {{2, 1, 0, 0, 0, 0, 0}, {1, 1, 0, 0, 0, 0, 0}}), Timeline));
+	EXPECT_FALSE(ReadData(TimelineData({}, {}, {{-1, 1, 0, 0, 0, 0, 0}}), Timeline));
+	// 各段 tick 只要求段内非递减，不同段之间互不比较。
+	EXPECT_TRUE(ReadData(TimelineData({{10, NETEVENTTYPE_SPAWN, 0, 0, 0}}, {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}, {{0, 1, 0, 0, 0, 0, 0}}), Timeline));
+}
+
 TEST(RankViewTimeline, WriteAndReadRoundTripsAllSections)
 {
 	SViewTimeline Source;

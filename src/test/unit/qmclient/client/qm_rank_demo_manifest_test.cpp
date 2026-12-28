@@ -247,6 +247,40 @@ TEST(QmRankDemoManifest, TeamRecordMergeRetainsSimilarMembersAndSkipsExactDuplic
 	EXPECT_EQ(Collected[0].m_Demo, "team.demo.gz");
 }
 
+TEST(QmRankDemoManifest, ParseManifestClearsOutputOnEmptyTruncatedAndOversizedInput)
+{
+	std::vector<qmclient::rank_demo::SEntry> Entries;
+	auto SeedStale = [&Entries]() {
+		Entries.clear();
+		Entries.push_back({"Stale", 1, "1.0", "stale.demo.gz", "stale", 0, 1});
+	};
+
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(nullptr, 0, Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(nullptr, 16, Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	const std::string Truncated = R"({"status":"ok","map":"Map","rank":1,"ts":1,"demo":"map.demo.gz")";
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Truncated.data()), Truncated.size(), Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	// 超过大小上限的输入必须在 FFI 边界拒绝，不能扫描整个缓冲区。
+	const std::vector<unsigned char> Oversized(16U * 1024U * 1024U + 1U, ' ');
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(Oversized.data(), Oversized.size(), Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	// 合法输入仍能正常解析，确认上面的失败不会污染后续状态。
+	const std::string Valid = R"({"status":"ok","map":"Map","rank":1,"ts":1,"demo":"map.demo.gz"})";
+	EXPECT_TRUE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Valid.data()), Valid.size(), Entries));
+	ASSERT_EQ(Entries.size(), 1U);
+	EXPECT_EQ(Entries[0].m_Demo, "map.demo.gz");
+}
+
 TEST(QmRankDemoManifest, IdentifiesKeptRunsWithoutMarkingOlderManifestsAsHistory)
 {
 	const std::string Manifest = R"({"status":"ok","map":"Map","rank":2,"kept":true,"demo":"history.demo.gz"}

@@ -67,11 +67,15 @@ namespace qmclient::rank_ghost
 	// 统一事务写入路径；失败由调用方记录到可见状态，不再静默吞掉。
 	bool WriteViewTimelineFile(IStorage *pStorage, const char *pGhostStoragePath, const SViewTimeline &Timeline)
 	{
-		if(Timeline.m_vEvents.empty() && Timeline.m_vSwitchStates.empty() && Timeline.m_vMessages.empty())
-			return true;
 		char aPath[IO_MAX_PATH_LENGTH];
 		if(pStorage == nullptr || !ViewTimelinePathFor(pStorage, pGhostStoragePath, aPath, sizeof(aPath)))
 			return false;
+		// 空时间线也要清掉旧 sidecar，否则损坏的旧缓存会让下次加载持续失败并反复触发重建。
+		if(Timeline.m_vEvents.empty() && Timeline.m_vSwitchStates.empty() && Timeline.m_vMessages.empty())
+		{
+			pStorage->RemoveFile(aPath, IStorage::TYPE_SAVE);
+			return true;
+		}
 		try
 		{
 			demo_output::CTransaction Output;
@@ -541,6 +545,7 @@ private:
 
 		const int RunEnd = Parse.m_HasRunMarkers ? Parse.m_RunEnd : std::max(Parse.m_LastSeenTick, Parse.m_RunStart + 1);
 		const bool TruncatedTail = Parse.m_HasRunMarkers && Parse.m_LastSeenTick > Parse.m_RunStart &&
+					   Parse.m_LastSeenTick < Parse.m_RunEnd &&
 					   Parse.m_RunEnd - Parse.m_LastSeenTick <= SERVER_TICK_SPEED;
 		const int EffectiveRunEnd = TruncatedTail ? Parse.m_LastSeenTick : RunEnd;
 		const int64_t RunTicks = static_cast<int64_t>(EffectiveRunEnd) - Parse.m_RunStart;
@@ -778,7 +783,20 @@ void CRankGhost::UpdateParseLoadStage()
 	m_pParseLoadJob.reset();
 	if(pJob->State() != IJob::STATE_DONE)
 	{
+		// 作业异常退出时释放已加载的播放器，避免预留句柄阻止清理损坏缓存。
+		std::unique_ptr<SParseState> pFailedState = pJob->TakeState();
+		if(pFailedState && pFailedState->m_Context.m_pPlayer)
+			pFailedState->m_Context.m_pPlayer->Stop();
+		pFailedState.reset();
 		m_Stage = EStage::IDLE;
+		if(m_EventRebuildOnly)
+		{
+			m_EventRebuildOnly = false;
+			log_error("rank_ghost", "view timeline rebuild failed to load the cached replay");
+			return;
+		}
+		Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to load the replay"));
 		return;
 	}
 	m_pParse = pJob->TakeState();
@@ -815,6 +833,10 @@ void CRankGhost::ContinueParseAfterLoad()
 	const IDemoPlayer::CInfo *pInfo = Parse.m_pPlayer->BaseInfo();
 	if(pInfo->m_FirstTick < 0 || pInfo->m_LastTick <= pInfo->m_FirstTick || pInfo->m_LastTick == std::numeric_limits<int>::max())
 	{
+		Parse.m_pPlayer->Stop();
+		m_pParse.reset();
+		if(!m_EventRebuildOnly)
+			Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
 		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 		return;
 	}
@@ -869,6 +891,10 @@ void CRankGhost::ContinueParseAfterLoad()
 	}
 	if(!Parse.m_pPlayer->Play())
 	{
+		Parse.m_pPlayer->Stop();
+		m_pParse.reset();
+		if(!m_EventRebuildOnly)
+			Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
 		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 		return;
 	}
@@ -934,6 +960,11 @@ void CRankGhost::UpdateParseStage()
 	}
 	if(m_pParse->m_Context.m_LimitExceeded || (m_pImport && (Failed || !pPlayer->IsPlaying() || Stalled)))
 	{
+		const bool EventRebuildOnly = m_EventRebuildOnly;
+		pPlayer->Stop();
+		m_pParse.reset();
+		if(!EventRebuildOnly)
+			Storage()->RemoveFile(m_aDemoStoragePath, IStorage::TYPE_SAVE);
 		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: the replay has an invalid run range"));
 		return;
 	}
@@ -989,7 +1020,15 @@ void CRankGhost::UpdateFinishStage()
 	m_pWriteJob.reset();
 	if(pJob->State() != IJob::STATE_DONE)
 	{
+		const bool EventRebuildOnly = m_EventRebuildOnly;
+		m_EventRebuildOnly = false;
 		m_Stage = EStage::IDLE;
+		if(EventRebuildOnly)
+		{
+			log_error("rank_ghost", "view timeline rebuild failed");
+			return;
+		}
+		Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to write the ghost file"));
 		return;
 	}
 	if(pJob->TimelineWriteFailed())

@@ -229,3 +229,52 @@ TEST(MovingTileGeometry, PointInQuadKeepsCoincidentAndConcaveSafety)
 	const std::array<vec2, 4> Degenerate = {vec2(8.0f, 8.0f), vec2(8.0f, 8.0f), vec2(8.0f, 8.0f), vec2(8.0f, 8.0f)};
 	EXPECT_FALSE(QmPointInMovingTileQuad(Degenerate, vec2(8.0f, 8.0f)));
 }
+
+TEST(MovingTileGeometry, PointInQuadKeepsEdgesAndCornersInside)
+{
+	const std::array<vec2, 4> Square = {vec2(0.0f, 0.0f), vec2(64.0f, 0.0f), vec2(0.0f, 64.0f), vec2(64.0f, 64.0f)};
+	for(const vec2 OnBoundary : {vec2(0.0f, 0.0f), vec2(64.0f, 0.0f), vec2(0.0f, 64.0f), vec2(64.0f, 64.0f), vec2(32.0f, 0.0f), vec2(64.0f, 32.0f), vec2(32.0f, 64.0f), vec2(0.0f, 32.0f)})
+		EXPECT_TRUE(QmPointInMovingTileQuad(Square, OnBoundary)) << OnBoundary.x << "," << OnBoundary.y;
+	for(const vec2 Outside : {vec2(32.0f, -0.01f), vec2(64.01f, 32.0f), vec2(32.0f, 64.01f), vec2(-0.01f, 32.0f)})
+		EXPECT_FALSE(QmPointInMovingTileQuad(Square, Outside)) << Outside.x << "," << Outside.y;
+}
+
+TEST(MovingTileGeometry, PointInQuadRejectsConcaveNotchAndZeroAreaShapes)
+{
+	// 角点顺序与 CQuad 一致：TL、TR、BL、BR；周长顺序为 TL→TR→BR→BL。
+	const std::array<vec2, 4> Concave = {vec2(0.0f, 0.0f), vec2(64.0f, 0.0f), vec2(0.0f, 64.0f), vec2(16.0f, 16.0f)};
+	EXPECT_TRUE(QmPointInMovingTileQuad(Concave, vec2(10.0f, 10.0f)));
+	EXPECT_FALSE(QmPointInMovingTileQuad(Concave, vec2(40.0f, 20.0f)));
+	EXPECT_FALSE(QmPointInMovingTileQuad(Concave, vec2(40.0f, 10.0f)));
+
+	// 重复角点产生零长度边时必须跳过该边，仍按三角形区域判定。
+	const std::array<vec2, 4> DuplicateEdge = {vec2(0.0f, 0.0f), vec2(64.0f, 0.0f), vec2(0.0f, 64.0f), vec2(64.0f, 0.0f)};
+	EXPECT_TRUE(QmPointInMovingTileQuad(DuplicateEdge, vec2(16.0f, 16.0f)));
+	EXPECT_FALSE(QmPointInMovingTileQuad(DuplicateEdge, vec2(50.0f, 50.0f)));
+
+	// 全部共线没有面积，不能把线段上的点当成在四边形内。
+	const std::array<vec2, 4> Collinear = {vec2(0.0f, 0.0f), vec2(0.0f, 1.0f), vec2(0.0f, 2.0f), vec2(0.0f, 3.0f)};
+	EXPECT_FALSE(QmPointInMovingTileQuad(Collinear, vec2(0.0f, 2.0f)));
+}
+
+TEST(MovingTileGeometry, QuadRotationCombinesBaseAndEnvelopeAnglesWithOffset)
+{
+	// 非正方形后绕中心旋转 90 度，角点顺序保持 TL、TR、BL、BR。
+	const vec2 aSource[5] = {vec2(0.0f, 0.0f), vec2(64.0f, 0.0f), vec2(0.0f, 32.0f), vec2(64.0f, 32.0f), vec2(32.0f, 16.0f)};
+	vec2 aRotated[4];
+	QmBuildMovingTileQuad(aSource, pi * 0.5f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f), aRotated);
+	const vec2 aExpected[4] = {vec2(48.0f, -16.0f), vec2(48.0f, 48.0f), vec2(16.0f, -16.0f), vec2(16.0f, 48.0f)};
+	for(int Index = 0; Index < 4; ++Index)
+	{
+		EXPECT_NEAR(aRotated[Index].x, aExpected[Index].x, 0.001f);
+		EXPECT_NEAR(aRotated[Index].y, aExpected[Index].y, 0.001f);
+	}
+	// envelope 的 90 度与 base 90 度等价，再叠加位置偏移。
+	vec2 aEnvelope[4];
+	QmBuildMovingTileQuad(aSource, 0.0f, ColorRGBA(5.0f, -3.0f, 90.0f, 0.0f), aEnvelope);
+	for(int Index = 0; Index < 4; ++Index)
+	{
+		EXPECT_NEAR(aEnvelope[Index].x, aExpected[Index].x + 5.0f, 0.001f);
+		EXPECT_NEAR(aEnvelope[Index].y, aExpected[Index].y - 3.0f, 0.001f);
+	}
+}

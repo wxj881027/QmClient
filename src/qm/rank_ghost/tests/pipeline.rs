@@ -4,8 +4,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use qm_rank_ghost::{
     browser_demo_file_name, collect_rank_entries, decode_ghost, encode_ghost, find_latest,
-    parse_manifest, read_view_timeline, write_view_timeline, DemoInfo, GhostHeader, GhostItem,
-    RankEntry, ViewEvent, ViewMessage, ViewMessageType, ViewSwitchState, ViewTimeline,
+    format_manifest_meta, load_manifest_cache, manifest_cache_sha256, parse_manifest,
+    parse_manifest_meta, parse_team_metadata, read_view_timeline, unpack_demo,
+    validate_demo_timeline, write_view_timeline, DemoError, DemoInfo, GhostHeader, GhostItem,
+    ManifestError, ManifestMeta, RankEntry, TimelineError, ViewEvent, ViewMessage, ViewMessageType,
+    ViewSwitchState, ViewTimeline, MAX_MANIFEST_CACHE_BYTES, MAX_MANIFEST_META_BYTES,
 };
 
 static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
@@ -181,10 +184,8 @@ fn view_timeline_cache_round_trips_and_rejects_corruption() {
     assert!(read_view_timeline(&corrupt).is_err());
 }
 
-#[test]
-fn demo_validation_public_api_accepts_minimal_demo_and_rejects_truncation() {
-    // Minimal v4 demo: 176-byte header + 260-byte timeline markers = 436
-    // bytes, then one keyframe tick marker with an uncompressed 4-byte tick.
+// 最小 v4 demo：176 字节头 + 260 字节时间线标记 + 一个关键帧 tick 标记。
+fn minimal_demo() -> Vec<u8> {
     let mut demo = vec![0u8; 176];
     demo[..7].copy_from_slice(b"TWDEMO\0");
     demo[7] = 4;
@@ -195,7 +196,12 @@ fn demo_validation_public_api_accepts_minimal_demo_and_rejects_truncation() {
     demo.extend_from_slice(&[0u8; 260]);
     demo.push(0x80 | 0x40); // tick marker + keyframe
     demo.extend_from_slice(&42u32.to_be_bytes());
+    demo
+}
 
+#[test]
+fn demo_validation_public_api_accepts_minimal_demo_and_rejects_truncation() {
+    let demo = minimal_demo();
     let info: DemoInfo = qm_rank_ghost::validate_demo_timeline(&demo).unwrap();
     assert_eq!(info.first_tick, 42);
     assert_eq!(info.last_tick, 42);
@@ -223,4 +229,278 @@ fn team_metadata_public_api_round_trips() {
         qm_rank_ghost::team_metadata::find_team(&parsed, "00.GHO"),
         Some(3)
     );
+}
+
+#[test]
+fn public_parsers_reject_empty_truncated_and_oversized_inputs() {
+    assert_eq!(parse_manifest(b""), Err(ManifestError::Empty));
+    assert_eq!(parse_manifest(b"  \n\t\r\n"), Err(ManifestError::NoEntries));
+    // 截断的 JSON 行按坏行跳过，不能产生任何条目。
+    assert_eq!(
+        parse_manifest(br#"{"status":"ok","map":"Apex","rank":1"#),
+        Err(ManifestError::NoEntries)
+    );
+    assert_eq!(
+        parse_manifest(&vec![
+            b'x';
+            qm_rank_ghost::manifest::MAX_MANIFEST_BYTES + 1
+        ]),
+        Err(ManifestError::TooLarge)
+    );
+
+    use qm_rank_ghost::team_metadata::TeamMetadataError;
+    assert_eq!(parse_team_metadata(b""), Err(TeamMetadataError::InvalidSize));
+    assert_eq!(
+        parse_team_metadata(b"QMGTEAM"),
+        Err(TeamMetadataError::MissingHeader)
+    );
+    assert_eq!(
+        parse_team_metadata(b"QMGTEAM 1\n00.gho\t2\n\xff"),
+        Err(TeamMetadataError::InvalidUtf8)
+    );
+    assert_eq!(
+        parse_team_metadata(&vec![
+            b' ';
+            qm_rank_ghost::team_metadata::MAX_TEAM_METADATA_BYTES + 1
+        ]),
+        Err(TeamMetadataError::InvalidSize)
+    );
+
+    assert_eq!(read_view_timeline(b""), Err(TimelineError::TruncatedMagic));
+    assert_eq!(
+        read_view_timeline(b"QMGHEVT"),
+        Err(TimelineError::TruncatedMagic)
+    );
+    assert_eq!(
+        read_view_timeline(b"QMGHEVT1"),
+        Err(TimelineError::InvalidMagic)
+    );
+
+    assert_eq!(
+        validate_demo_timeline(b"").unwrap_err(),
+        DemoError::InvalidHeader
+    );
+    assert_eq!(unpack_demo(b"").unwrap_err(), DemoError::NotDemo);
+    assert_eq!(unpack_demo(b"TWDEMO").unwrap_err(), DemoError::NotDemo);
+    // 截断的 gzip 流不能当成合法 demo 通过。
+    assert_eq!(
+        unpack_demo(&[0x1f, 0x8b, 0x08]).unwrap_err(),
+        DemoError::InvalidGzip
+    );
+}
+
+#[test]
+fn demo_validation_rejects_every_truncated_prefix() {
+    let demo = minimal_demo();
+    assert!(validate_demo_timeline(&demo).is_ok());
+    for end in 0..demo.len() {
+        assert!(
+            validate_demo_timeline(&demo[..end]).is_err(),
+            "end={end}"
+        );
+    }
+}
+
+#[test]
+fn ghost_header_and_file_reject_truncation_and_garbage() {
+    let header = GhostHeader {
+        version: 6,
+        owner: "Alice".into(),
+        map: "Apex".into(),
+        legacy_crc: [0; 4],
+        num_ticks: 1,
+        time: 1000,
+        map_sha256: [7; 32],
+    };
+    let header_bytes = qm_rank_ghost::encode_ghost_header(&header).unwrap();
+    assert!(qm_rank_ghost::parse_ghost_header(&header_bytes).is_ok());
+    for end in 0..header_bytes.len() {
+        assert!(
+            qm_rank_ghost::parse_ghost_header_with_size(&header_bytes[..end], header_bytes.len())
+                .is_err(),
+            "end={end}"
+        );
+    }
+
+    let file_bytes = encode_ghost(&header, &[]).unwrap();
+    assert_eq!(decode_ghost(&file_bytes).unwrap().header, header);
+    for end in 0..file_bytes.len() {
+        assert!(decode_ghost(&file_bytes[..end]).is_err(), "end={end}");
+    }
+    assert!(decode_ghost(&[]).is_err());
+    assert!(decode_ghost(&[0u8; 32]).is_err());
+}
+
+fn hex_digest(digest: &[u8; 32]) -> String {
+    use std::fmt::Write;
+    let mut text = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(&mut text, "{byte:02x}");
+    }
+    text
+}
+
+#[test]
+fn manifest_cache_sha256_and_metadata_edge_cases() {
+    // sha256("abc") 的标准向量，防止摘要实现被替换成错误算法。
+    assert_eq!(
+        manifest_cache_sha256(b"abc"),
+        [
+            0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae,
+            0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61,
+            0xf2, 0x00, 0x15, 0xad,
+        ]
+    );
+
+    let dir = TestDir::new();
+    let manifest_path = dir.path().join("watchable.jsonl");
+    let meta_path = dir.path().join("watchable.meta");
+    let body = br#"{"status":"ok","map":"Apex","rank":1,"time":"1m 2s","demo":"a.demo","names":["Alice"]}"#;
+    fs::write(&manifest_path, body).unwrap();
+    let digest = manifest_cache_sha256(body);
+
+    // 缺少元数据时清单仍可解析，但不信任 Last-Modified。
+    let cache = load_manifest_cache(&manifest_path, &meta_path).unwrap();
+    assert_eq!(cache.entries.len(), 1);
+    assert_eq!(cache.sha256, digest);
+    assert_eq!(cache.remote_last_modified, None);
+
+    // 摘要与正文匹配且时间戳为正时信任。
+    fs::write(
+        &meta_path,
+        format_manifest_meta(1_700_000_000, &digest).unwrap(),
+    )
+    .unwrap();
+    let cache = load_manifest_cache(&manifest_path, &meta_path).unwrap();
+    assert_eq!(cache.remote_last_modified, Some(1_700_000_000));
+
+    // 大写十六进制摘要按同一字节值解析。
+    fs::write(
+        &meta_path,
+        format!("QMWM1 1700000000 {}\n", hex_digest(&digest).to_uppercase()),
+    )
+    .unwrap();
+    assert_eq!(
+        load_manifest_cache(&manifest_path, &meta_path)
+            .unwrap()
+            .remote_last_modified,
+        Some(1_700_000_000)
+    );
+
+    // 0 是“无值”哨兵，负数非法，两者都不能被信任。
+    fs::write(
+        &meta_path,
+        format_manifest_meta(0, &digest).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        load_manifest_cache(&manifest_path, &meta_path)
+            .unwrap()
+            .remote_last_modified,
+        None
+    );
+    fs::write(
+        &meta_path,
+        format!("QMWM1 -5 {}\n", hex_digest(&digest)),
+    )
+    .unwrap();
+    assert_eq!(
+        load_manifest_cache(&manifest_path, &meta_path)
+            .unwrap()
+            .remote_last_modified,
+        None
+    );
+
+    // 摘要不匹配、损坏或超长元数据都只丢弃 Last-Modified，清单条目仍返回。
+    fs::write(
+        &meta_path,
+        format_manifest_meta(99, &[0u8; 32]).unwrap(),
+    )
+    .unwrap();
+    let cache = load_manifest_cache(&manifest_path, &meta_path).unwrap();
+    assert_eq!(cache.entries.len(), 1);
+    assert_eq!(cache.remote_last_modified, None);
+
+    fs::write(&meta_path, b"garbage").unwrap();
+    assert_eq!(
+        load_manifest_cache(&manifest_path, &meta_path)
+            .unwrap()
+            .remote_last_modified,
+        None
+    );
+
+    fs::write(
+        &meta_path,
+        vec![b' '; MAX_MANIFEST_META_BYTES as usize + 1],
+    )
+    .unwrap();
+    assert_eq!(
+        load_manifest_cache(&manifest_path, &meta_path)
+            .unwrap()
+            .remote_last_modified,
+        None
+    );
+
+    // 正文缺失、空、损坏或超限时整个缓存读取失败。
+    let missing = dir.path().join("missing.jsonl");
+    assert!(load_manifest_cache(&missing, &meta_path).is_err());
+    let empty = dir.path().join("empty.jsonl");
+    fs::write(&empty, b"").unwrap();
+    assert!(load_manifest_cache(&empty, &meta_path).is_err());
+    let invalid = dir.path().join("invalid.jsonl");
+    fs::write(&invalid, b"not json").unwrap();
+    assert!(load_manifest_cache(&invalid, &meta_path).is_err());
+    let huge = dir.path().join("huge.jsonl");
+    fs::write(
+        &huge,
+        vec![b'x'; MAX_MANIFEST_CACHE_BYTES as usize + 1],
+    )
+    .unwrap();
+    assert!(load_manifest_cache(&huge, &meta_path).is_err());
+}
+
+#[test]
+fn manifest_meta_parser_and_formatter_enforce_boundaries() {
+    let digest: [u8; 32] = core::array::from_fn(|index| index as u8);
+    let text = format_manifest_meta(0, &digest).unwrap();
+    assert_eq!(
+        parse_manifest_meta(text.as_bytes()),
+        Some(ManifestMeta {
+            last_modified: 0,
+            sha256: digest,
+        })
+    );
+
+    assert_eq!(parse_manifest_meta(b""), None);
+    assert_eq!(parse_manifest_meta(b"   \n"), None);
+    assert_eq!(parse_manifest_meta(&[0xff; 3]), None);
+
+    let valid_hash = "0".repeat(64);
+    for malformed in [
+        "QMWM1 1".to_owned(),
+        format!("QMWM2 1 {valid_hash}"),
+        format!("QMWM1 -1 {valid_hash}"),
+        format!("QMWM1 nope {valid_hash}"),
+        format!("QMWM1 999999999999999999999999 {valid_hash}"),
+        format!("QMWM1 1 {}", "0".repeat(63)),
+        format!("QMWM1 1 {}", "0".repeat(65)),
+        format!("QMWM1 1 {}g", "0".repeat(63)),
+    ] {
+        assert_eq!(parse_manifest_meta(malformed.as_bytes()), None, "{malformed}");
+    }
+
+    let uppercase = format!("QMWM1 7 {}", "A".repeat(64));
+    let parsed = parse_manifest_meta(uppercase.as_bytes()).unwrap();
+    assert_eq!(parsed.last_modified, 7);
+    assert_eq!(parsed.sha256, [0xaa; 32]);
+
+    let oversized = format!(
+        "QMWM1 1 {valid_hash}{}",
+        " ".repeat(MAX_MANIFEST_META_BYTES as usize)
+    );
+    assert!(oversized.len() > MAX_MANIFEST_META_BYTES as usize);
+    assert_eq!(parse_manifest_meta(oversized.as_bytes()), None);
+
+    assert!(format_manifest_meta(-1, &digest).is_none());
+    assert!(format_manifest_meta(i64::MIN, &digest).is_none());
 }

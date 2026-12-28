@@ -795,4 +795,323 @@ mod tests {
         assert_eq!(resolve_view_switch_team(128, 200), 128);
         assert_eq!(resolve_view_switch_team(129, -5), 0);
     }
+
+    #[test]
+    fn empty_short_and_unknown_version_headers_are_rejected() {
+        assert_eq!(read_view_timeline(b""), Err(TimelineError::TruncatedMagic));
+        assert_eq!(
+            read_view_timeline(b"QMGHEVT"),
+            Err(TimelineError::TruncatedMagic)
+        );
+        assert_eq!(
+            read_view_timeline(b"QMGHEVT1"),
+            Err(TimelineError::InvalidMagic)
+        );
+        // 只有 8 字节 magic 时三个段的计数都缺失，属于数据截断。
+        assert_eq!(
+            read_view_timeline(VIEW_TIMELINE_MAGIC),
+            Err(TimelineError::Truncated)
+        );
+    }
+
+    #[test]
+    fn rejects_section_count_overflow_and_version_layout_mismatch() {
+        let mut switches = Vec::new();
+        switches.extend_from_slice(VIEW_TIMELINE_MAGIC);
+        switches.extend_from_slice(&0u32.to_le_bytes());
+        switches.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(
+            read_view_timeline(&switches),
+            Err(TimelineError::InvalidCount)
+        );
+
+        let mut messages = Vec::new();
+        messages.extend_from_slice(VIEW_TIMELINE_MAGIC);
+        messages.extend_from_slice(&0u32.to_le_bytes());
+        messages.extend_from_slice(&0u32.to_le_bytes());
+        messages.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(
+            read_view_timeline(&messages),
+            Err(TimelineError::InvalidCount)
+        );
+
+        // 把带 team 字段的 v3 开关记录标成旧 v2：记录长度不同，不能静默误读。
+        let mut mixed = packet(
+            &[],
+            &[vec![0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1]],
+            &[],
+        );
+        mixed[..8].copy_from_slice(LEGACY_VIEW_TIMELINE_MAGIC);
+        assert!(read_view_timeline(&mixed).is_err());
+    }
+
+    #[test]
+    fn validates_all_event_and_message_boundaries() {
+        for event in [
+            [0, view_event_type::SPAWN, -1, -2, -3],
+            [0, view_event_type::HAMMERHIT, -1, 0, 1],
+            [0, view_event_type::EXPLOSION, i32::MIN, i32::MAX, -1],
+            [0, view_event_type::BIRTHDAY, -1, -1, -1],
+            [0, view_event_type::FINISH, -1, -1, -1],
+            [0, view_event_type::DAMAGEIND, -1, -1, -1],
+            [0, view_event_type::SOUNDWORLD, 0, 0, 0],
+            [0, view_event_type::MAPSOUNDWORLD, 0, 0, i32::MAX],
+            [0, view_event_type::DEATH, 0, 0, 0],
+            [0, view_event_type::DEATH, 0, 0, MAX_CLIENTS - 1],
+        ] {
+            let bytes = packet(&[event], &[], &[]);
+            assert!(read_view_timeline(&bytes).is_ok(), "event={event:?}");
+        }
+        for event in [
+            [0, -1, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [0, 13, 0, 0, 0],
+            [0, 21, 0, 0, 0],
+            [0, 65594, 0, 0, 0],
+            [0, 65597, 0, 0, 0],
+            [0, view_event_type::DEATH, 0, 0, -1],
+            [0, view_event_type::DEATH, 0, 0, MAX_CLIENTS],
+            [0, view_event_type::SOUNDWORLD, 0, 0, -1],
+            [0, view_event_type::MAPSOUNDWORLD, 0, 0, -1],
+        ] {
+            let bytes = packet(&[event], &[], &[]);
+            assert_eq!(
+                read_view_timeline(&bytes),
+                Err(TimelineError::InvalidEvent),
+                "event={event:?}"
+            );
+        }
+
+        for message in [
+            [0, 0, 0, 0, 0, 0, 0],
+            [0, 0, MAX_CLIENTS - 1, 0, 0, 0, 0],
+            [0, 1, i32::MIN, 0, 0, 0, 0],
+            [0, 2, 0, 0, 0, 0, 0],
+            [0, 3, 0, 0, 0, 0, 0],
+        ] {
+            let bytes = packet(&[], &[], &[message]);
+            assert!(read_view_timeline(&bytes).is_ok(), "message={message:?}");
+        }
+        for message in [
+            [0, -1, 0, 0, 0, 0, 0],
+            [0, 4, 0, 0, 0, 0, 0],
+            [0, 0, -1, 0, 0, 0, 0],
+            [0, 0, MAX_CLIENTS, 0, 0, 0, 0],
+            [0, 2, -1, 0, 0, 0, 0],
+            [0, 3, -1, 0, 0, 0, 0],
+        ] {
+            let bytes = packet(&[], &[], &[message]);
+            assert_eq!(
+                read_view_timeline(&bytes),
+                Err(TimelineError::InvalidMessage),
+                "message={message:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn validates_switch_boundaries_and_per_section_tick_order() {
+        for state in [
+            vec![0, 0, -1],
+            vec![0, 255, 0],
+            vec![0, 255, NUM_DDRACE_TEAMS - 1],
+        ] {
+            let mut record = state;
+            record.extend([0; 8]);
+            let bytes = packet(&[], &[record], &[]);
+            assert!(read_view_timeline(&bytes).is_ok());
+        }
+        for state in [
+            vec![0, -1, 0],
+            vec![0, 256, 0],
+            vec![0, 0, -2],
+            vec![0, 0, NUM_DDRACE_TEAMS],
+        ] {
+            let mut record = state;
+            record.extend([0; 8]);
+            let bytes = packet(&[], &[record], &[]);
+            assert_eq!(
+                read_view_timeline(&bytes),
+                Err(TimelineError::InvalidSwitchState)
+            );
+        }
+
+        // 各段的 tick 只要求段内非递减，不同段互不比较。
+        let bytes = packet(
+            &[[100, view_event_type::SPAWN, 0, 0, 0]],
+            &[{
+                let mut record = vec![0, 0, -1];
+                record.extend([0; 8]);
+                record
+            }],
+            &[[0, 1, 0, 0, 0, 0, 0]],
+        );
+        assert!(read_view_timeline(&bytes).is_ok());
+
+        let mut switch_a = vec![5, 0, -1];
+        switch_a.extend([0; 8]);
+        let mut switch_b = vec![4, 0, -1];
+        switch_b.extend([0; 8]);
+        let bytes = packet(&[], &[switch_a, switch_b], &[]);
+        assert_eq!(
+            read_view_timeline(&bytes),
+            Err(TimelineError::InvalidTickOrder)
+        );
+
+        let bytes = packet(&[], &[], &[[3, 1, 0, 0, 0, 0, 0], [2, 1, 0, 0, 0, 0, 0]]);
+        assert_eq!(
+            read_view_timeline(&bytes),
+            Err(TimelineError::InvalidTickOrder)
+        );
+
+        let mut negative_switch = vec![-1, 0, -1];
+        negative_switch.extend([0; 8]);
+        let bytes = packet(&[], &[negative_switch], &[]);
+        assert_eq!(
+            read_view_timeline(&bytes),
+            Err(TimelineError::InvalidTickOrder)
+        );
+
+        let bytes = packet(&[], &[], &[[-1, 1, 0, 0, 0, 0, 0]]);
+        assert_eq!(
+            read_view_timeline(&bytes),
+            Err(TimelineError::InvalidTickOrder)
+        );
+    }
+
+    #[test]
+    fn write_rejects_invalid_tick_order_and_accepts_boundaries() {
+        let mut timeline = ViewTimeline::default();
+        timeline.events.push(ViewEvent {
+            rel_tick: -1,
+            event_type: view_event_type::SPAWN,
+            data: [0; 3],
+        });
+        assert_eq!(
+            write_view_timeline(&timeline),
+            Err(TimelineError::InvalidTickOrder)
+        );
+
+        let mut timeline = ViewTimeline::default();
+        timeline.events.extend([
+            ViewEvent {
+                rel_tick: 5,
+                event_type: view_event_type::SPAWN,
+                data: [0; 3],
+            },
+            ViewEvent {
+                rel_tick: 4,
+                event_type: view_event_type::SPAWN,
+                data: [0; 3],
+            },
+        ]);
+        assert_eq!(
+            write_view_timeline(&timeline),
+            Err(TimelineError::InvalidTickOrder)
+        );
+
+        let mut timeline = ViewTimeline::default();
+        timeline.switch_states.extend([
+            ViewSwitchState {
+                rel_tick: 1,
+                highest_switch_number: 0,
+                team: -1,
+                status: [0; 8],
+            },
+            ViewSwitchState {
+                rel_tick: 1,
+                highest_switch_number: 255,
+                team: NUM_DDRACE_TEAMS - 1,
+                status: [u32::MAX; 8],
+            },
+        ]);
+        let bytes = write_view_timeline(&timeline).unwrap();
+        assert_eq!(decode(&bytes), timeline);
+
+        let mut timeline = ViewTimeline::default();
+        timeline.switch_states.extend([
+            ViewSwitchState {
+                rel_tick: 1,
+                highest_switch_number: 0,
+                team: -1,
+                status: [0; 8],
+            },
+            ViewSwitchState {
+                rel_tick: 0,
+                highest_switch_number: 0,
+                team: -1,
+                status: [0; 8],
+            },
+        ]);
+        assert_eq!(
+            write_view_timeline(&timeline),
+            Err(TimelineError::InvalidTickOrder)
+        );
+
+        let mut timeline = ViewTimeline::default();
+        timeline.messages.extend([
+            ViewMessage {
+                rel_tick: 0,
+                message_type: ViewMessageType::RaceFinish,
+                data: [0, 0, 0, 0, 0],
+            },
+            ViewMessage {
+                rel_tick: 0,
+                message_type: ViewMessageType::RaceTime,
+                data: [i32::MIN, 0, 0, 0, 0],
+            },
+            ViewMessage {
+                rel_tick: 1,
+                message_type: ViewMessageType::MapSoundGlobal,
+                data: [0, 0, 0, 0, 0],
+            },
+        ]);
+        let bytes = write_view_timeline(&timeline).unwrap();
+        assert_eq!(decode(&bytes), timeline);
+
+        let mut timeline = ViewTimeline::default();
+        timeline.messages.extend([
+            ViewMessage {
+                rel_tick: 2,
+                message_type: ViewMessageType::RaceTime,
+                data: [0; 5],
+            },
+            ViewMessage {
+                rel_tick: 1,
+                message_type: ViewMessageType::RaceTime,
+                data: [0; 5],
+            },
+        ]);
+        assert_eq!(
+            write_view_timeline(&timeline),
+            Err(TimelineError::InvalidTickOrder)
+        );
+
+        let mut timeline = ViewTimeline::default();
+        timeline.messages.push(ViewMessage {
+            rel_tick: 2,
+            message_type: ViewMessageType::SoundGlobal,
+            data: [-1, 0, 0, 0, 0],
+        });
+        assert_eq!(
+            write_view_timeline(&timeline),
+            Err(TimelineError::InvalidRecordData)
+        );
+    }
+
+    #[test]
+    fn helper_lag_and_team_boundaries_clamp_like_cpp() {
+        // lag 下界为 1，0 或负数不能退化成只接受同 tick。
+        assert!(view_event_fresh(100, 100, 0));
+        assert!(view_event_fresh(99, 100, 0));
+        assert!(!view_event_fresh(98, 100, 0));
+        assert!(view_event_fresh(99, 100, -5));
+        assert!(!view_event_fresh(98, 100, -5));
+        assert!(!view_event_fresh(101, 100, -5));
+
+        assert_eq!(resolve_view_switch_team(-1, i32::MIN), 0);
+        assert_eq!(resolve_view_switch_team(-1, i32::MAX), 128);
+        assert_eq!(resolve_view_switch_team(129, 5), 5);
+        assert_eq!(resolve_view_switch_team(0, 5), 0);
+    }
 }

@@ -48,6 +48,48 @@ TEST(QmGhostTeamMetadata, RejectsCorruptOrUnversionedFiles)
 	EXPECT_TRUE(vEntries.empty());
 }
 
+TEST(QmGhostTeamMetadata, RejectsMissingEmptyOversizedAndInvalidUtf8Files)
+{
+	CTestInfo Info;
+	std::unique_ptr<IStorage> pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+
+	std::vector<SGhostTeamEntry> vEntries = {{"stale.gho", 4}};
+	EXPECT_FALSE(QmReadGhostTeamMetadata(pStorage.get(), "missing.qmtm", vEntries));
+	EXPECT_TRUE(vEntries.empty());
+
+	auto WriteBytes = [&](const char *pName, const std::string &Data) {
+		IOHANDLE File = pStorage->OpenFile(pName, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+		ASSERT_NE(File, nullptr);
+		ASSERT_EQ(io_write(File, Data.data(), (unsigned)Data.size()), (unsigned)Data.size());
+		ASSERT_EQ(io_close(File), 0);
+	};
+
+	WriteBytes("empty.qmtm", "");
+	vEntries = {{"stale.gho", 4}};
+	EXPECT_FALSE(QmReadGhostTeamMetadata(pStorage.get(), "empty.qmtm", vEntries));
+	EXPECT_TRUE(vEntries.empty());
+
+	std::string InvalidUtf8 = "QMGTEAM 1\n";
+	InvalidUtf8.push_back((char)0xff);
+	InvalidUtf8.push_back('\n');
+	WriteBytes("invalid_utf8.qmtm", InvalidUtf8);
+	vEntries = {{"stale.gho", 4}};
+	EXPECT_FALSE(QmReadGhostTeamMetadata(pStorage.get(), "invalid_utf8.qmtm", vEntries));
+	EXPECT_TRUE(vEntries.empty());
+
+	WriteBytes("oversized.qmtm", std::string(1024 * 1024 + 1, 'x'));
+	vEntries = {{"stale.gho", 4}};
+	EXPECT_FALSE(QmReadGhostTeamMetadata(pStorage.get(), "oversized.qmtm", vEntries));
+	EXPECT_TRUE(vEntries.empty());
+
+	// 只有版本头是合法 sidecar，读取成功但没有任何队伍条目。
+	WriteBytes("header_only.qmtm", "QMGTEAM 1\n");
+	vEntries = {{"stale.gho", 4}};
+	EXPECT_TRUE(QmReadGhostTeamMetadata(pStorage.get(), "header_only.qmtm", vEntries));
+	EXPECT_TRUE(vEntries.empty());
+}
+
 TEST(QmGhostTeamMetadata, UnknownTeamsAreNotPublished)
 {
 	CTestInfo Info;

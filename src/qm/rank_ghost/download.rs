@@ -34,10 +34,11 @@ mod tests {
     #[test]
     fn concurrent_candidates_do_not_collide() {
         let mut handles = Vec::new();
-        for _ in 0..8 {
-            handles.push(std::thread::spawn(|| {
+        // 同时变化线程与进程号，覆盖候选路径里的两个身份维度。
+        for index in 0..8u32 {
+            handles.push(std::thread::spawn(move || {
                 (0..64)
-                    .map(|_| next_candidate_path("demos", 7).unwrap())
+                    .map(|_| next_candidate_path("demos", 7 + index).unwrap())
                     .collect::<Vec<_>>()
             }));
         }
@@ -47,5 +48,14 @@ mod tests {
                 assert!(seen.insert(path), "duplicate candidate path");
             }
         }
+    }
+
+    #[test]
+    fn candidate_path_rejects_embedded_nul_and_keeps_parent_directory() {
+        assert!(next_candidate_path("demos\0sub", 1).is_none());
+        assert!(next_candidate_path("", 1).is_none());
+        let path = next_candidate_path("qmclient/cache/rank1/demos", 0).unwrap();
+        assert!(path.starts_with("qmclient/cache/rank1/demos/.r0-"));
+        assert!(!path.contains('\0'));
     }
 }

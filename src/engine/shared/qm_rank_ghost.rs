@@ -10,11 +10,12 @@ use qm_rank_ghost::download::{next_candidate_path, MAX_CONCURRENT_DOWNLOADS};
 use qm_rank_ghost::fs_util::{read_file_limited, write_atomic};
 use qm_rank_ghost::ghost::{
     decode_ghost_generic, encode_ghost_chunk, parse_ghost_header_with_size, GhostHeader,
-    HEADER_V6_BYTES,
+    HEADER_V6_BYTES, MAX_ITEM_SIZE, NUM_ITEMS_PER_CHUNK,
 };
-use qm_rank_ghost::manifest::{parse_manifest, RankEntry};
+use qm_rank_ghost::manifest::{parse_manifest, RankEntry, MAX_MANIFEST_BYTES};
 use qm_rank_ghost::manifest_cache::{
     format_manifest_meta, load_manifest_cache, parse_manifest_meta, ManifestCache,
+    MAX_MANIFEST_META_BYTES,
 };
 use qm_rank_ghost::team_metadata::{
     parse_team_metadata, write_team_metadata, TeamEntry, MAX_TEAM_METADATA_BYTES,
@@ -120,6 +121,10 @@ pub unsafe extern "C" fn qm_rank_manifest_parse(
 ) -> *mut c_void {
     if data.is_null() || data_size == 0 {
         write_error(error, error_size, "manifest data is empty");
+        return ptr::null_mut();
+    }
+    if data_size > MAX_MANIFEST_BYTES {
+        write_error(error, error_size, "manifest exceeds the size limit");
         return ptr::null_mut();
     }
     let bytes = slice::from_raw_parts(data, data_size);
@@ -253,6 +258,9 @@ pub unsafe extern "C" fn qm_rank_manifest_parse_meta(
     if out_last_modified.is_null() || out_sha256.is_null() {
         return false;
     }
+    if data_size as u64 > MAX_MANIFEST_META_BYTES {
+        return false;
+    }
     let bytes = if data_size == 0 {
         &[][..]
     } else if data.is_null() {
@@ -366,6 +374,9 @@ pub unsafe extern "C" fn qm_rank_view_timeline_parse(
     data: *const u8,
     data_size: usize,
 ) -> *mut c_void {
+    if data_size > MAX_TIMELINE_BYTES {
+        return ptr::null_mut();
+    }
     let bytes = if data_size == 0 {
         &[][..]
     } else if data.is_null() {
@@ -878,9 +889,18 @@ pub unsafe extern "C" fn qm_rank_ghost_encode_chunk(
         if item_count == 0 || raw_items.is_null() {
             return Err("chunk input is empty".to_owned());
         }
+        if item_count > NUM_ITEMS_PER_CHUNK {
+            return Err("chunk has too many items".to_owned());
+        }
+        if item_size == 0 || item_size > MAX_ITEM_SIZE || !item_size.is_multiple_of(4) {
+            return Err("chunk item size is invalid".to_owned());
+        }
         let total = item_count
             .checked_mul(item_size)
             .ok_or_else(|| "chunk size overflow".to_owned())?;
+        if total > isize::MAX as usize {
+            return Err("chunk size overflow".to_owned());
+        }
         let raw = slice::from_raw_parts(raw_items, total);
         encode_ghost_chunk(item_type as u8, raw, item_count, item_size)
             .map_err(|err| format!("failed to encode ghost chunk: {err}"))
@@ -1005,13 +1025,19 @@ pub unsafe extern "C" fn qm_rank_team_metadata_write(
     if count != 0 && entries.is_null() {
         return false;
     }
-    let mut parsed = Vec::with_capacity(count);
+    if count > isize::MAX as usize / std::mem::size_of::<QmRankTeamEntryView>() {
+        return false;
+    }
+    let mut parsed = Vec::new();
+    if parsed.try_reserve(count).is_err() {
+        return false;
+    }
     if count != 0 {
         let views = slice::from_raw_parts(entries, count);
         for view in views {
             let filename = if view.filename_len == 0 {
                 "".to_owned()
-            } else if view.filename.is_null() {
+            } else if view.filename.is_null() || view.filename_len > MAX_TEAM_METADATA_BYTES {
                 return false;
             } else {
                 match std::str::from_utf8(slice::from_raw_parts(
