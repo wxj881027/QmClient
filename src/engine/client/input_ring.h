@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 
 // 输入按发送序号占槽，按游戏 tick 读取。连续写入只移动首尾，时钟回调时只搬小索引。
 // 同 tick 按槽号降序排列，区间的最后一项仍是原来从 0 开始扫描时最先命中的输入。
@@ -22,18 +23,29 @@ public:
 	};
 
 private:
+	using TIndex = std::conditional_t<(Capacity <= UINT16_MAX), uint16_t, size_t>;
 	struct SKey
 	{
 		int m_Tick;
-		size_t m_Slot;
+		TIndex m_Slot;
+		TIndex m_Data;
 	};
 	std::array<SKey, Capacity> m_aOrder;
 	std::array<STiming, Capacity> m_aTiming;
-	int m_aaData[Capacity][Words]{};
+	// 写入槽始终在已发布的 Capacity 次输入之外。组包取消时不覆盖最旧输入，也不推进版本。
+	int m_aaData[Capacity + 1][Words]{};
 	std::array<bool, Capacity> m_aValid{};
 	size_t m_Head = 0;
 	size_t m_Count = 0;
 	size_t m_Next = 0;
+	size_t m_Write = 0;
+	uint64_t m_Revision = 1;
+
+	void AdvanceRevision()
+	{
+		if(++m_Revision == 0)
+			++m_Revision;
+	}
 
 	size_t Index(size_t Offset) const
 	{
@@ -74,12 +86,14 @@ private:
 public:
 	void Reset()
 	{
-		m_Head = m_Count = m_Next = 0;
+		m_Head = m_Count = m_Next = m_Write = 0;
 		m_aValid.fill(false);
+		AdvanceRevision();
 	}
 
 	size_t NextSlot() const { return m_Next; }
-	int *WriteBuffer() { return m_aaData[m_Next]; }
+	uint64_t Revision() const { return m_Revision; }
+	int *WriteBuffer() { return m_aaData[m_Write]; }
 
 	void Publish(int Tick, STiming Timing)
 	{
@@ -96,11 +110,13 @@ public:
 				m_aOrder[Index(Pos)] = Prev;
 				--Pos;
 			}
-			m_aOrder[Index(Pos)] = {Tick, m_Next};
+			m_aOrder[Index(Pos)] = {Tick, static_cast<TIndex>(m_Next), static_cast<TIndex>(m_Write)};
 			m_aTiming[m_Next] = Timing;
 			++m_Count;
 		}
 		m_Next = (m_Next + 1) % Capacity;
+		m_Write = (m_Write + 1) % (Capacity + 1);
+		AdvanceRevision();
 	}
 
 	// 服务器反馈只允许精确匹配，不能使用之前按住的输入对应的发送时间。
@@ -115,18 +131,18 @@ public:
 	const int *Latest(int Tick) const
 	{
 		const size_t End = After(Tick);
-		return End ? m_aaData[Key(End - 1).m_Slot] : nullptr;
+		return End ? m_aaData[Key(End - 1).m_Data] : nullptr;
 	}
 
 	void Range(int FirstTick, std::span<const int *> Inputs) const
 	{
 		size_t End = After(FirstTick);
-		const int *pInput = End ? m_aaData[Key(End - 1).m_Slot] : nullptr;
+		const int *pInput = End ? m_aaData[Key(End - 1).m_Data] : nullptr;
 		int64_t Tick = FirstTick;
 		for(auto &pOut : Inputs)
 		{
 			while(End < m_Count && Key(End).m_Tick <= Tick)
-				pInput = m_aaData[Key(End++).m_Slot];
+				pInput = m_aaData[Key(End++).m_Data];
 			pOut = pInput;
 			++Tick;
 		}

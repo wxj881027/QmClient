@@ -122,3 +122,35 @@ TEST(QpiFrame, TimeRemainsContinuousWhenSwitchingInterpolationIntervals)
 	EXPECT_TRUE(B.m_Ahead);
 	EXPECT_FLOAT_EQ(B.m_Intra, 0.0f);
 }
+
+TEST(QpiFrame, ARealHammerHitSurvivesReaimButThePreviousPreviewTargetDoesNot)
+{
+	CQpiFrame Frame;
+	CQpiFrame::SCharacter Character{};
+	Character.m_Core.m_HookedPlayer = -1;
+	Frame.BeginRegular(601, 3).Link(3, 4);
+	const auto Publish = [&](int Tick, int PreviewTarget) {
+		Frame.Begin(Tick, 3).Link(4, PreviewTarget);
+		for(int Id : {3, 4, 5, 6})
+			Frame.Capture(Id, -1, -1, Character);
+		Frame.Publish(Tick, 3);
+	};
+	Publish(601, 5);
+	EXPECT_NE(Frame.Find(5, false), nullptr);
+	Publish(601, 6);
+	EXPECT_NE(Frame.Find(4, false), nullptr);
+	EXPECT_EQ(Frame.Find(5, false), nullptr);
+	EXPECT_NE(Frame.Find(6, false), nullptr);
+	Publish(602, 5);
+	EXPECT_EQ(Frame.Find(4, false), nullptr);
+	EXPECT_EQ(Frame.Find(5, false), nullptr);
+}
+
+TEST(QpiClock, LargeMapCoordinatesKeepSingleUnitCorrections)
+{
+	SQpiOutcome A{};
+	A.m_X = 2147483600;
+	auto B = A;
+	--B.m_X;
+	EXPECT_FLOAT_EQ(A.Difference(B, false), 1.0f / 14.0f);
+}

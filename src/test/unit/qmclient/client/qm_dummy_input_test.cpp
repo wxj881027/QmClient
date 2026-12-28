@@ -529,3 +529,36 @@ TEST(QmPreInputHistory, LateOverwriteRemovesOnlyItsOwnerFromTheNewestTick)
 	pHistory->ForEach(402, Record);
 	EXPECT_EQ(vOwners, (std::vector<int>{1, 64, 65}));
 }
+
+TEST(PredictionPrefix, OnlyAnUnchangedPairOfPublishedRingsCanSkipHistoryReads)
+{
+	struct SCountingRange
+	{
+		mutable int m_Reads = 0;
+		CNetObj_PlayerInput m_Value{};
+		const CNetObj_PlayerInput *Get(int) const
+		{
+			++m_Reads;
+			return &m_Value;
+		}
+	};
+	CPredictionPrefix Prefix;
+	CPredictionPrefix::SContext Context{};
+	Context.m_FirstTick = 80;
+	Context.m_PredictDummy = true;
+	SCountingRange Main, Dummy;
+	for(int i = 0; i < 12; ++i)
+		Prefix.Record(i, &Main.m_Value, &Dummy.m_Value);
+	Prefix.Publish(Context, 91, Prefix.Revision(), false, false, {14, 88});
+	EXPECT_TRUE(Prefix.CanResume(Context, 91, 92, Main, &Dummy, {14, 88}));
+	EXPECT_EQ(Main.m_Reads, 0);
+	EXPECT_EQ(Dummy.m_Reads, 0);
+	EXPECT_TRUE(Prefix.CanResume(Context, 91, 92, Main, &Dummy, {15, 88}));
+	EXPECT_EQ(Main.m_Reads, 12);
+	EXPECT_EQ(Dummy.m_Reads, 12);
+	Dummy.m_Value.m_Hook = 1;
+	EXPECT_FALSE(Prefix.CanResume(Context, 91, 92, Main, &Dummy, {14, 89}));
+	EXPECT_FALSE(Prefix.CanResume(Context, 91, 92, Main, &Dummy, {14, 0}));
+	Prefix.Invalidate();
+	EXPECT_FALSE(Prefix.CanResume(Context, 91, 92, Main, &Dummy, {14, 88}));
+}

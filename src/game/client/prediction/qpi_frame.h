@@ -25,6 +25,9 @@ public:
 	};
 
 private:
+	CCharacterInteractions m_RegularInteractions;
+	int m_RegularTick = -1;
+	int m_RegularLocalId = -1;
 	CCharacterInteractions m_Interactions;
 	std::array<SCharacter, MAX_CLIENTS> m_aCharacters{};
 	std::bitset<MAX_CLIENTS> m_Present;
@@ -35,10 +38,23 @@ public:
 	void Invalidate() { m_Tick = -1; }
 	bool Ready(int Tick, int LocalId) const { return Tick >= 0 && m_Tick == Tick && m_LocalId == LocalId; }
 
-	CCharacterInteractions &Begin()
+	CCharacterInteractions &BeginRegular(int Tick, int LocalId)
+	{
+		m_RegularTick = Tick;
+		m_RegularLocalId = LocalId;
+		m_RegularInteractions.Reset();
+		return m_RegularInteractions;
+	}
+
+	CCharacterInteractions &Begin(int RegularTick = -1, int LocalId = -1)
 	{
 		Invalidate();
-		m_Interactions.Reset();
+		// 上一端点的锤醒、推挤可能只发生一次。同一拍重瞄时从常规接触关系重新开始，
+		// 不能丢掉真实接触，也不能继承刚被替换的预览钩点。
+		if(RegularTick >= 0 && RegularTick == m_RegularTick && LocalId == m_RegularLocalId)
+			m_Interactions = m_RegularInteractions;
+		else
+			m_Interactions.Reset();
 		m_Present.reset();
 		return m_Interactions;
 	}

@@ -187,25 +187,34 @@ namespace
 		int m_Dummy;
 		int m_FirstTick;
 		int m_Count;
-		const int *m_apInputs[CAPACITY];
+		mutable int m_LoadedFrom;
+		mutable const int *m_apInputs[CAPACITY];
 
 	public:
 		CPredictionInputRange(const IClient *pClient, int Dummy, int FirstTick, int LastTick) :
 			m_pClient(pClient),
 			m_Dummy(Dummy),
 			m_FirstTick(FirstTick),
-			m_Count(static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(LastTick) - FirstTick + 1, 0, CAPACITY)))
+			m_Count(static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(LastTick) - FirstTick + 1, 0, CAPACITY))),
+			m_LoadedFrom(m_Count)
 		{
-			if(m_Count > 0)
-				pClient->GetInputRange(FirstTick, Dummy, std::span(m_apInputs).first(static_cast<size_t>(m_Count)));
 		}
+
+		uint64_t Revision() const { return m_pClient->InputRevision(m_Dummy); }
 
 		const CNetObj_PlayerInput *Get(int Tick) const
 		{
-			const int Offset = Tick - m_FirstTick;
-			// 超过缓冲区的 tick 仍按原规则逐个查询，不裁剪预测。
-			const int *pInput = Offset >= 0 && Offset < m_Count ? m_apInputs[Offset] : m_pClient->GetInput(Tick, m_Dummy);
-			return reinterpret_cast<const CNetObj_PlayerInput *>(pInput);
+			const int64_t Offset = static_cast<int64_t>(Tick) - m_FirstTick;
+			if(Offset < 0 || Offset >= m_Count)
+				return reinterpret_cast<const CNetObj_PlayerInput *>(m_pClient->GetInput(Tick, m_Dummy));
+			if(Offset < m_LoadedFrom)
+			{
+				// 只读取实际重演的后缀，同时带回紧邻前一拍供 QPI 对照。
+				const int Begin = std::max(0, static_cast<int>(Offset) - 1);
+				m_pClient->GetInputRange(m_FirstTick + Begin, m_Dummy, std::span(m_apInputs).subspan(Begin, m_LoadedFrom - Begin));
+				m_LoadedFrom = Begin;
+			}
+			return reinterpret_cast<const CNetObj_PlayerInput *>(m_apInputs[Offset]);
 		}
 	};
 
@@ -2057,6 +2066,7 @@ void CGameClient::OnInput(const IInput::CEvent &Event)
 
 void CGameClient::OnDummySwap()
 {
+	m_QpiBranch.Reset();
 	m_QpiClock.Reset();
 	m_QpiFrame.Invalidate();
 	m_Scene.ResetTime();
@@ -5870,8 +5880,9 @@ void CGameClient::OnPredict()
 				 !m_Snap.m_SpecInfo.m_Active && !m_Collision.QmAxiomQuadCollisionEnabled() &&
 				 !g_Config.m_Debug && !g_Config.m_DbgPredictEvents && !g_Config.m_QmRandomEmoteOnHit &&
 				 FirstTick > 0 && FirstTick <= FinalTickRegular && FinalTickSelf - FirstTick < CPredictionPrefix::CAPACITY;
+	const CPredictionPrefix::SHistory History{Inputs.Revision(), DummyInputs ? DummyInputs->Revision() : 0};
 	const bool SameInputs = TrackPrefix && m_PredictedTick == m_PredictedWorld.GameTick() &&
-				m_PredictionPrefix.CanResume(Context, m_PredictedTick, FinalTickRegular, Inputs, DummyInputs ? &*DummyInputs : nullptr);
+				m_PredictionPrefix.CanResume(Context, m_PredictedTick, FinalTickRegular, Inputs, DummyInputs ? &*DummyInputs : nullptr, History);
 	const double InputRangeMs = PhaseTimer.ElapsedMs();
 
 	PhaseTimer.Reset();
@@ -6017,21 +6028,25 @@ void CGameClient::OnPredict()
 
 		// 比较已提交边沿与实时预览。保持上一份真实输入一拍，分身只在复制移动时一起延后。
 		bool CompareQpi = false;
-		if(Qpi && Tick >= FinalTickRegular && pInputData)
+		const int QpiDummyId = pDummyChar ? pDummyChar->GetCid() : -1;
+		if(Qpi && Tick >= FinalTickRegular)
 		{
 			const auto *pHeld = Inputs.Get(Tick - 1);
-			if(pHeld && CQpiBranch::HasEdge(*pInputData, *pHeld))
-			{
-				const auto *pHeldDummy = DummyInputs && g_Config.m_ClDummyCopyMoves && !g_Config.m_ClDummyHammer ?
-								 DummyInputs->Get(Tick - 1) :
-								 pDummyInputData;
-				const int DummyId = pDummyChar ? pDummyChar->GetCid() : -1;
-				const bool HeldDummyFirst = pHeldDummy && DummyId >= 0 && DummyId < pLocalChar->GetCid();
-				CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), DummyId,
-					{pHeld, pHeldDummy, HeldDummyFirst}, CaptureQpi && MatchingFastSource, PreInputs);
-			}
+			const auto *pHeldDummy = DummyInputs && g_Config.m_ClDummyCopyMoves && !g_Config.m_ClDummyHammer ?
+							 DummyInputs->Get(Tick - 1) :
+							 pDummyInputData;
+			const SPredictionInputs Held{pHeld, pHeldDummy, pHeldDummy && QpiDummyId >= 0 && QpiDummyId < pLocalChar->GetCid()};
+			if(!CaptureQpi && m_QpiBranch.TrackingHook())
+				Divergence = std::max(Divergence, m_QpiBranch.AdvanceHook(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, PreInputs));
+			if(pInputData && pHeld && CQpiBranch::HasEdge(*pInputData, *pHeld))
+				CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, CaptureQpi && MatchingFastSource, PreInputs);
 		}
-		CGameWorld::CInteractionScope InteractionScope(World, CaptureQpi ? &m_QpiFrame.Begin() : nullptr);
+		CCharacterInteractions *pContacts = nullptr;
+		if(CaptureQpi)
+			pContacts = &m_QpiFrame.Begin(FinalTickRegular, m_Snap.m_LocalClientId);
+		else if(Qpi && Tick == FinalTickRegular)
+			pContacts = &m_QpiFrame.BeginRegular(Tick, m_Snap.m_LocalClientId);
+		CGameWorld::CInteractionScope InteractionScope(World, pContacts);
 		// Disable predicted events during fast input overrun ticks because these ticks are not real.
 		bool TempPredEventState = World.m_WorldConfig.m_PredictEvents;
 		if(Tick > FinalTickRegular)
@@ -6045,6 +6060,8 @@ void CGameClient::OnPredict()
 		World.m_WorldConfig.m_PredictEvents = TempPredEventState;
 		if(CompareQpi)
 			Divergence = std::max(Divergence, m_QpiBranch.Difference(World, m_Snap.m_LocalClientId));
+		if(Qpi && Tick == FinalTickRegular && (CompareQpi || m_QpiBranch.TrackingHook()))
+			m_QpiBranch.ObserveHook(World, m_Snap.m_LocalClientId, QpiDummyId, pInputData, CompareQpi);
 		if(Tick <= FinalTickRegular)
 		{
 			HandleRandomGrenadeEmoteOnHit(pLocalChar, 0);
@@ -6436,7 +6453,7 @@ void CGameClient::OnPredict()
 	}
 	m_PreviousPrediction.ConfirmView();
 	if(TrackPrefix && m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed))
-		m_PredictionPrefix.Publish(Context, FinalTickRegular, Revision, SmoothingReady, ForkFastInput);
+		m_PredictionPrefix.Publish(Context, FinalTickRegular, Revision, SmoothingReady, ForkFastInput, History);
 
 	if(m_NewPredictedTick)
 		m_Ghost.OnNewPredictedSnapshot();

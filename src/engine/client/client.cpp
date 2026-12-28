@@ -1254,6 +1254,11 @@ const int *CClient::GetInput(int Tick, int IsDummy) const
 	return m_aInputs[IsDummy ^ g_Config.m_ClDummy].Latest(Tick);
 }
 
+uint64_t CClient::InputRevision(int IsDummy) const
+{
+	return m_aInputs[IsDummy ^ g_Config.m_ClDummy].Revision();
+}
+
 void CClient::GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const
 {
 	m_aInputs[IsDummy ^ g_Config.m_ClDummy].Range(FirstTick, Inputs);

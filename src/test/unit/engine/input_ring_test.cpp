@@ -145,3 +145,42 @@ TEST(QmInputRing, RangeHandlesTickLimitsAndSingleSlot)
 	EXPECT_EQ(apInputs[1], pLast);
 	EXPECT_EQ(apInputs[2], pLast);
 }
+
+TEST(QmInputRing, UnsentWritesNeverReplaceTheOldestPublishedInput)
+{
+	CInputRing<2, 2> Ring;
+	const auto Begin = Ring.Revision();
+	const auto *pFirst = Send(Ring, 18, 100);
+	const auto *pSecond = Send(Ring, 21, 200);
+	const auto Full = Ring.Revision();
+	EXPECT_NE(Begin, Full);
+	for(int i = 0; i < 50; ++i)
+		Ring.WriteBuffer()[0] = i;
+	EXPECT_EQ(Ring.Revision(), Full);
+	EXPECT_EQ(Ring.Latest(18), pFirst);
+	EXPECT_EQ(*pFirst, 100);
+	EXPECT_EQ(*pSecond, 200);
+	Ring.Publish(23, {23, 0, 0});
+	EXPECT_NE(Ring.Revision(), Full);
+	EXPECT_EQ(Ring.Latest(18), nullptr);
+	EXPECT_EQ(*Ring.Latest(23), 49);
+	const auto Sent = Ring.Revision();
+	Ring.Reset();
+	EXPECT_NE(Ring.Revision(), Sent);
+	EXPECT_EQ(Ring.Latest(23), nullptr);
+}
+
+TEST(QmInputRing, SkippedRecordsAndDataBuffersWrapIndependentlyOfLogicalSlots)
+{
+	CInputRing<2, 3> Ring;
+	for(int i = 0; i < 40; ++i)
+	{
+		const auto *pFirst = Send(Ring, 7, i);
+		Send(Ring, -1, -1);
+		const auto *pOther = Send(Ring, 7, 100 + i);
+		EXPECT_EQ(Ring.Latest(7), pFirst);
+		EXPECT_EQ(*Ring.Latest(7), i);
+		EXPECT_EQ(*pOther, 100 + i);
+		EXPECT_EQ(Ring.SentAt(7)->m_PredictionMargin, i);
+	}
+}

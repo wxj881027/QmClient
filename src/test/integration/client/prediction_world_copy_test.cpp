@@ -1325,3 +1325,63 @@ TEST_F(PredictionAuxiliaryWorld, QpiDelayProbeCanFailWithoutDiscardingNormalPred
 	EXPECT_EQ(m_Regular.GetCharacterById(0), m_pLocal);
 	EXPECT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Input, nullptr, false}, false, PreInputs));
 }
+
+TEST_F(PredictionAuxiliaryWorld, HookFlightComparesTheSameFlightAgeOnlyOncePerCommittedTick)
+{
+	CQpiBranch Branch;
+	CNetObj_PlayerInput Held{};
+	Held.m_TargetX = 100;
+	auto Hook = Held;
+	Hook.m_Hook = 1;
+	const int Tick = m_Regular.GameTick() + 1;
+	const auto PreInputs = [](int, bool, CGameWorld &) {};
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Held, nullptr, false}, false, PreInputs));
+	const SPredictionInputs Launch{&Hook, nullptr, false};
+	Launch.Apply(m_Regular, Tick, *m_pLocal, nullptr, PreInputs);
+	m_Regular.Tick();
+	ASSERT_EQ(m_pLocal->Core()->m_HookState, HOOK_FLYING);
+	Branch.ObserveHook(m_Regular, 0, -1, &Hook, true);
+	ASSERT_TRUE(Branch.TrackingHook());
+	const vec2 Pos = m_pLocal->Core()->m_HookPos;
+	int DirectCalls = 0;
+	const auto Observe = [&](int Step, bool Direct, CGameWorld &World) {
+		EXPECT_EQ(Step, Tick + 1);
+		EXPECT_NE(&World, &m_Regular);
+		EXPECT_FALSE(World.m_WorldConfig.m_PredictEvents);
+		if(Direct)
+			++DirectCalls;
+	};
+	for(int i = 0; i < 40; ++i)
+		EXPECT_FLOAT_EQ(Branch.AdvanceHook(m_Regular, Tick + 1, 0, -1, Launch, Observe), 0.0f);
+	EXPECT_EQ(DirectCalls, 1);
+	EXPECT_EQ(m_pLocal->Core()->m_HookPos, Pos);
+	EXPECT_EQ(m_Regular.GameTick(), Tick);
+	Launch.Apply(m_Regular, Tick + 1, *m_pLocal, nullptr, PreInputs);
+	m_Regular.Tick();
+	Branch.ObserveHook(m_Regular, 0, -1, &Hook, false);
+	EXPECT_TRUE(Branch.TrackingHook());
+	Branch.ObserveHook(m_Regular, 0, -1, &Held, false);
+	EXPECT_FALSE(Branch.TrackingHook());
+}
+
+TEST_F(PredictionAuxiliaryWorld, CorrectedRegularPositionDiscardsTheOldFlightBeforeApplyingMoreInput)
+{
+	CQpiBranch Branch;
+	CNetObj_PlayerInput Held{};
+	Held.m_TargetX = 100;
+	auto Hook = Held;
+	Hook.m_Hook = 1;
+	const auto PreInputs = [](int, bool, CGameWorld &) {};
+	const int Tick = m_Regular.GameTick() + 1;
+	ASSERT_TRUE(Branch.Simulate(m_Regular, Tick, 0, -1, {&Held, nullptr, false}, false, PreInputs));
+	const SPredictionInputs Launch{&Hook, nullptr, false};
+	Launch.Apply(m_Regular, Tick, *m_pLocal, nullptr, PreInputs);
+	m_Regular.Tick();
+	Branch.ObserveHook(m_Regular, 0, -1, &Hook, true);
+	ASSERT_TRUE(Branch.TrackingHook());
+	EditCharacterCore(m_pLocal, [](CCharacterCore &Core) { Core.m_Pos.x += 2.0f; });
+	int Calls = 0;
+	EXPECT_EQ(Branch.AdvanceHook(m_Regular, Tick + 1, 0, -1, Launch, [&](int, bool, CGameWorld &) { ++Calls; }), 0.0f);
+	EXPECT_EQ(Calls, 0);
+	EXPECT_FALSE(Branch.TrackingHook());
+}

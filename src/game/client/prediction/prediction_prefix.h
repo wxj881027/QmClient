@@ -19,6 +19,17 @@ class CPredictionPrefix
 public:
 	static constexpr int CAPACITY = 2 * SERVER_TICK_SPEED;
 
+	struct SHistory
+	{
+		uint64_t m_Main;
+		uint64_t m_Dummy;
+
+		bool Matches(SHistory Other, bool WithDummy) const
+		{
+			return m_Main != 0 && m_Main == Other.m_Main && (!WithDummy || (m_Dummy != 0 && m_Dummy == Other.m_Dummy));
+		}
+	};
+
 	struct SContext
 	{
 		int m_FirstTick;
@@ -91,10 +102,13 @@ public:
 	}
 
 	template<typename TRange>
-	bool CanResume(const SContext &Context, int LastPublishedTick, int RegularTick, const TRange &Main, const TRange *pDummy) const
+	bool CanResume(const SContext &Context, int LastPublishedTick, int RegularTick, const TRange &Main, const TRange *pDummy, SHistory History = {}) const
 	{
 		if(!m_Context || *m_Context != Context || m_LastTick != LastPublishedTick || m_LastTick > RegularTick)
 			return false;
+		// 未提交新输入时整个区间不可变。写入过新包也可能只影响未来，仍按值核对历史部分。
+		if(m_History.Matches(History, Context.m_PredictDummy))
+			return true;
 		for(int Tick = Context.m_FirstTick; Tick <= m_LastTick; ++Tick)
 		{
 			if(!InputsMatch(Tick - Context.m_FirstTick, Main.Get(Tick), pDummy ? pDummy->Get(Tick) : nullptr))
@@ -113,11 +127,12 @@ public:
 	}
 
 	// 调用方在开始写入前撤销上一轮发布。失败、中断或中途收到消息均不发布半份区间。
-	void Publish(const SContext &Context, int LastTick, uint64_t Revision, bool HasSmoothingCopy, bool HasFastInput = false)
+	void Publish(const SContext &Context, int LastTick, uint64_t Revision, bool HasSmoothingCopy, bool HasFastInput = false, SHistory History = {})
 	{
 		if(Revision != m_Revision || LastTick < Context.m_FirstTick || LastTick - Context.m_FirstTick >= CAPACITY)
 			return;
 		m_Context = Context;
+		m_History = History;
 		m_LastTick = LastTick;
 		m_HasSmoothingCopy = HasSmoothingCopy;
 		m_HasFastInput = HasFastInput && Context.m_FastTicks > 0 && static_cast<int64_t>(LastTick) + Context.m_FastTicks - Context.m_FirstTick < CAPACITY;
@@ -151,6 +166,7 @@ private:
 	int m_LastTick = -1;
 	bool m_HasSmoothingCopy = false;
 	bool m_HasFastInput = false;
+	SHistory m_History{};
 	std::optional<SContext> m_Context;
 	std::array<SInputs, CAPACITY> m_aInputs;
 };

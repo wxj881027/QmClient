@@ -22,6 +22,32 @@ class CQpiBranch
 	bool m_DummyFirst = false;
 	bool m_Valid = false;
 
+	// 首钩已发出时把刚计算好的延迟世界交给飞行跟踪。后续每个真实输入 tick 至多前进一次。
+	// 不猜未来鼠标角度，也不会在甩钩的每个渲染帧一次算完整段轨迹。
+	struct SHookFlight
+	{
+		std::unique_ptr<CGameWorld> m_pWorld;
+		int m_FirstTick = -1;
+		int m_AnchorTick = -1;
+		int m_LocalId = -1;
+		int m_DummyId = -1;
+		CNetObj_PlayerInput m_Input{};
+		SQpiOutcome m_Anchor{};
+		bool m_ComparePull = false;
+
+		void Stop() { m_FirstTick = -1; }
+		bool Active() const { return m_FirstTick >= 0; }
+	};
+	SHookFlight m_Flight;
+
+	static SQpiOutcome Outcome(const CCharacter &Player)
+	{
+		CNetObj_CharacterCore Net{};
+		const auto &Core = *Player.Core();
+		Core.Write(&Net);
+		return SQpiOutcome::Read(Net, Core.m_DeepFrozen || Player.m_FreezeTime > 0, Core.m_LiveFrozen);
+	}
+
 	static bool Equal(const CNetObj_PlayerInput &A, const CNetObj_PlayerInput &B)
 	{
 		return mem_comp(&A, &B, sizeof(A)) == 0;
@@ -56,6 +82,7 @@ public:
 	void Reset()
 	{
 		m_pDelayed.reset();
+		m_Flight = {};
 		m_Valid = false;
 	}
 
@@ -104,6 +131,83 @@ public:
 		m_DummyFirst = Held.m_DummyFirst;
 		m_Valid = true;
 		return true;
+	}
+
+	bool TrackingHook() const { return m_Flight.Active(); }
+
+	// 上一拍的真实输入在本拍才交给延迟世界。此时常规世界尚未推进，两边的钩头正好飞了相同拍数。
+	// 这样不会把正常的一拍飞行距离误当作钩点偏差。
+	template<typename TPreInputs>
+	float AdvanceHook(CGameWorld &Source, int Tick, int LocalId, int DummyId, const SPredictionInputs &Held, TPreInputs &&PreInputs)
+	{
+		auto &Flight = m_Flight;
+		if(!Flight.Active() || Tick <= Flight.m_AnchorTick || Tick <= Flight.m_pWorld->GameTick())
+			return 0.0f;
+		const int Start = Flight.m_FirstTick;
+		Flight.Stop();
+		if(!Held.m_pMain || !Held.m_pMain->m_Hook || !Equal(*Held.m_pMain, Flight.m_Input) ||
+			LocalId != Flight.m_LocalId || DummyId != Flight.m_DummyId || Source.m_Core.m_pPrng ||
+			g_Config.m_Debug || g_Config.m_DbgPredictEvents || static_cast<int64_t>(Tick) - Start > SERVER_TICK_SPEED ||
+			static_cast<int64_t>(Tick) - Flight.m_AnchorTick != 1 || Source.GameTick() != Flight.m_AnchorTick)
+			return 0.0f;
+
+		auto &Late = *Flight.m_pWorld;
+		auto Config = Source.m_WorldConfig;
+		Config.m_PredictEvents = false;
+		const auto *pNow = Source.GetCharacterById(LocalId);
+		auto *pLate = Late.GetCharacterById(LocalId);
+		auto *pDummy = Late.GetCharacterById(DummyId);
+		if(Late.GameTick() != Source.GameTick() || Late.Collision() != Source.Collision() || Late.m_WorldConfig != Config ||
+			!pNow || !pLate || (Held.m_pDummy && !pDummy) || (Held.m_DummyFirst && !Held.m_pDummy) ||
+			pNow->m_PredictedDead || Outcome(*pNow) != Flight.m_Anchor)
+			return 0.0f;
+
+		pLate->m_CanMoveInFreeze = pNow->m_CanMoveInFreeze;
+		Held.Apply(Late, Tick, *pLate, pDummy, PreInputs);
+		Late.Tick();
+		pLate = Late.GetCharacterById(LocalId);
+		if(!pLate || pNow->Core()->m_HookState != pLate->Core()->m_HookState)
+			return 1.0f;
+		const float Risk = CompareActor(*pNow, *pLate);
+		const auto State = pNow->Core()->m_HookState;
+		if(State == HOOK_FLYING || (State == HOOK_GRABBED && !Flight.m_ComparePull && Risk < 1.0f))
+		{
+			Flight.m_ComparePull = State == HOOK_GRABBED;
+			Flight.m_FirstTick = Start;
+		}
+		return Risk;
+	}
+
+	void ObserveHook(CGameWorld &Actual, int LocalId, int DummyId, const CNetObj_PlayerInput *pInput, bool Compared)
+	{
+		auto &Flight = m_Flight;
+		const int Tick = Actual.GameTick();
+		const auto *pMain = Actual.GetCharacterById(LocalId);
+		if(!pInput || !pInput->m_Hook || !pMain || pMain->m_PredictedDead ||
+			(pMain->Core()->m_HookState != HOOK_FLYING && pMain->Core()->m_HookState != HOOK_GRABBED))
+		{
+			Flight.Stop();
+			return;
+		}
+		if(Compared && m_Valid && !m_Previous.m_Hook && m_pDelayed->GameTick() == Tick)
+		{
+			Flight.m_pWorld.swap(m_pDelayed);
+			m_Valid = false;
+			Flight.m_FirstTick = Tick;
+			Flight.m_LocalId = LocalId;
+			Flight.m_DummyId = DummyId;
+			Flight.m_ComparePull = false;
+		}
+		else if(!Flight.Active() || Tick <= Flight.m_AnchorTick)
+			return;
+		if(Flight.m_pWorld->GameTick() != Tick)
+		{
+			Flight.Stop();
+			return;
+		}
+		Flight.m_AnchorTick = Tick;
+		Flight.m_Anchor = Outcome(*pMain);
+		Flight.m_Input = *pInput;
 	}
 
 	float Difference(CGameWorld &Actual, int LocalId) const

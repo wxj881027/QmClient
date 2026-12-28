@@ -23,6 +23,7 @@ struct SQpiOutcome
 	int m_HookY;
 	bool m_Frozen;
 	bool m_LiveFrozen;
+	bool operator==(const SQpiOutcome &) const = default;
 
 	static SQpiOutcome Read(const CNetObj_CharacterCore &Core, bool Frozen, bool LiveFrozen)
 	{
@@ -36,8 +37,8 @@ struct SQpiOutcome
 			(CompareFreeze && (m_Frozen != Other.m_Frozen || m_LiveFrozen != Other.m_LiveFrozen)))
 			return 1.0f;
 
-		// 使用绝对误差，避免慢速贴边时接近零的速度放大噪声。先转浮点再相减以容纳极端坐标。
-		const auto Delta = [](int A, int B) { return std::abs((float)A - (float)B); };
+		// 先用宽整数计算协议坐标差，极端坐标相差一个单位时也不能在转浮点时被抹掉。
+		const auto Delta = [](int A, int B) { return std::abs(static_cast<float>(static_cast<int64_t>(A) - B)); };
 		const float Position = std::max(Delta(m_X, Other.m_X), Delta(m_Y, Other.m_Y)) / 14.0f;
 		const float Velocity = std::max(Delta(m_VelX, Other.m_VelX), Delta(m_VelY, Other.m_VelY)) / (8.0f * 256.0f);
 		const float Hook = m_HookState > 0 && m_HookedPlayer < 0 ?
