@@ -57,10 +57,9 @@ std::span<const GL_SVertex> material::CSurfaceMeshCache::Prepare(const TParams &
 		}
 	};
 
-	const auto AddQuad = [&](vec2 Point0, vec2 Point1, vec2 Point2, vec2 Point3) {
+	const auto AddRect = [&](vec2 Point0, vec2 Point1, vec2 Point2, vec2 Point3) {
 		// 圆角扇形已有密集采样，直边与中心额外细分以近似透视纹理插值。
-		const bool Rectangle = Point0.y == Point1.y && Point1.x == Point2.x && Point2.y == Point3.y && Point3.x == Point0.x;
-		if(!Projected || !Rectangle)
+		if(!Projected)
 		{
 			AddVertices(Point0, Point1, Point2, Point3);
 			return;
@@ -122,7 +121,7 @@ std::span<const GL_SVertex> material::CSurfaceMeshCache::Prepare(const TParams &
 	}
 	else if(Params.m_Corners == IGraphics::CORNER_NONE || Rounding <= 0.0f)
 	{
-		AddQuad(
+		AddRect(
 			vec2(Params.m_X, Params.m_Y),
 			vec2(Params.m_X + Params.m_W, Params.m_Y),
 			vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H),
@@ -149,25 +148,25 @@ std::span<const GL_SVertex> material::CSurfaceMeshCache::Prepare(const TParams &
 			const float Sa2 = aCorner[i + 1].y;
 			const float Sa3 = aCorner[i + 2].y;
 			if(Params.m_Corners & IGraphics::CORNER_TL)
-				AddQuad(
+				AddVertices(
 					vec2(Params.m_X + Inset, Params.m_Y + Inset),
 					vec2(Params.m_X + (1.0f - Ca1) * Inset, Params.m_Y + (1.0f - Sa1) * Inset),
 					vec2(Params.m_X + (1.0f - Ca2) * Inset, Params.m_Y + (1.0f - Sa2) * Inset),
 					vec2(Params.m_X + (1.0f - Ca3) * Inset, Params.m_Y + (1.0f - Sa3) * Inset));
 			if(Params.m_Corners & IGraphics::CORNER_TR)
-				AddQuad(
+				AddVertices(
 					vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Inset),
 					vec2(Params.m_X + Params.m_W - Inset + Ca1 * Inset, Params.m_Y + (1.0f - Sa1) * Inset),
 					vec2(Params.m_X + Params.m_W - Inset + Ca2 * Inset, Params.m_Y + (1.0f - Sa2) * Inset),
 					vec2(Params.m_X + Params.m_W - Inset + Ca3 * Inset, Params.m_Y + (1.0f - Sa3) * Inset));
 			if(Params.m_Corners & IGraphics::CORNER_BL)
-				AddQuad(
+				AddVertices(
 					vec2(Params.m_X + Inset, Params.m_Y + Params.m_H - Inset),
 					vec2(Params.m_X + (1.0f - Ca1) * Inset, Params.m_Y + Params.m_H - Inset + Sa1 * Inset),
 					vec2(Params.m_X + (1.0f - Ca2) * Inset, Params.m_Y + Params.m_H - Inset + Sa2 * Inset),
 					vec2(Params.m_X + (1.0f - Ca3) * Inset, Params.m_Y + Params.m_H - Inset + Sa3 * Inset));
 			if(Params.m_Corners & IGraphics::CORNER_BR)
-				AddQuad(
+				AddVertices(
 					vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset),
 					vec2(Params.m_X + Params.m_W - Inset + Ca1 * Inset, Params.m_Y + Params.m_H - Inset + Sa1 * Inset),
 					vec2(Params.m_X + Params.m_W - Inset + Ca2 * Inset, Params.m_Y + Params.m_H - Inset + Sa2 * Inset),
@@ -179,39 +178,39 @@ std::span<const GL_SVertex> material::CSurfaceMeshCache::Prepare(const TParams &
 		// 不能用「两条覆盖整高/整宽、互相重叠 1 像素」的写法：那样交集处会把同一块
 		// 模糊底合成两次。胶囊的短边正好是两倍圆角，交集就是横贯垂直中线的一条窄带，
 		// 合成 alpha 不是 1 时（模糊纹理带透明度）会显出一条亮/暗横条。
-		AddQuad(
+		AddRect(
 			vec2(Params.m_X + Inset, Params.m_Y + Inset),
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Inset),
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset),
 			vec2(Params.m_X + Inset, Params.m_Y + Params.m_H - Inset));
-		AddQuad(
+		AddRect(
 			vec2(Params.m_X + Inset, Params.m_Y),
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y),
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Inset),
 			vec2(Params.m_X + Inset, Params.m_Y + Inset));
-		AddQuad(
+		AddRect(
 			vec2(Params.m_X + Inset, Params.m_Y + Params.m_H - Inset),
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset),
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H),
 			vec2(Params.m_X + Inset, Params.m_Y + Params.m_H));
-		AddQuad(
+		AddRect(
 			vec2(Params.m_X, Params.m_Y + Inset),
 			vec2(Params.m_X + Inset, Params.m_Y + Inset),
 			vec2(Params.m_X + Inset, Params.m_Y + Params.m_H - Inset),
 			vec2(Params.m_X, Params.m_Y + Params.m_H - Inset));
-		AddQuad(
+		AddRect(
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Inset),
 			vec2(Params.m_X + Params.m_W, Params.m_Y + Inset),
 			vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H - Inset),
 			vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset));
 		if(!(Params.m_Corners & IGraphics::CORNER_TL))
-			AddQuad(vec2(Params.m_X, Params.m_Y), vec2(Params.m_X + Inset, Params.m_Y), vec2(Params.m_X + Inset, Params.m_Y + Inset), vec2(Params.m_X, Params.m_Y + Inset));
+			AddRect(vec2(Params.m_X, Params.m_Y), vec2(Params.m_X + Inset, Params.m_Y), vec2(Params.m_X + Inset, Params.m_Y + Inset), vec2(Params.m_X, Params.m_Y + Inset));
 		if(!(Params.m_Corners & IGraphics::CORNER_TR))
-			AddQuad(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y), vec2(Params.m_X + Params.m_W, Params.m_Y), vec2(Params.m_X + Params.m_W, Params.m_Y + Inset), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Inset));
+			AddRect(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y), vec2(Params.m_X + Params.m_W, Params.m_Y), vec2(Params.m_X + Params.m_W, Params.m_Y + Inset), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Inset));
 		if(!(Params.m_Corners & IGraphics::CORNER_BL))
-			AddQuad(vec2(Params.m_X, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Inset, Params.m_Y + Params.m_H), vec2(Params.m_X, Params.m_Y + Params.m_H));
+			AddRect(vec2(Params.m_X, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Inset, Params.m_Y + Params.m_H), vec2(Params.m_X, Params.m_Y + Params.m_H));
 		if(!(Params.m_Corners & IGraphics::CORNER_BR))
-			AddQuad(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H));
+			AddRect(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H));
 	}
 
 	if(Cache && NumVertices)

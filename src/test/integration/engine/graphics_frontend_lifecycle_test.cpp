@@ -2,6 +2,7 @@
 #include <engine/client/graphics_threaded.h>
 #include <engine/client/screenshot_save.h>
 #include <engine/engine.h>
+#include <engine/gfx/material.h>
 #include <engine/shared/config.h>
 #include <engine/storage.h>
 
@@ -62,6 +63,7 @@ namespace
 		unsigned m_Submissions = 0;
 		unsigned m_SpriteTextureSlots = 0;
 		unsigned m_MaterialGridVectors = 0;
+		unsigned m_MaterialTextureSlots = 1;
 		bool m_QuadContainers = false;
 		bool m_ArrayTextures = false;
 		std::optional<CPredictionAllocationFailure> m_AllocationFailure;
@@ -103,6 +105,7 @@ namespace
 		bool HasRenderTargets() override { return true; }
 		unsigned SpriteTextureSlots() const override { return m_Probe.m_SpriteTextureSlots; }
 		unsigned MaterialGridVectors() const override { return m_Probe.m_MaterialGridVectors; }
+		unsigned MaterialTextureSlots() const override { return m_Probe.m_MaterialTextureSlots; }
 		bool HasQuadContainerBuffering() override { return m_Probe.m_QuadContainers; }
 		bool Uses2DTextureArrays() override { return m_Probe.m_ArrayTextures; }
 		bool HasRenderTargetDepth() override { return m_Probe.m_HasRenderTargetDepth; }
@@ -539,6 +542,21 @@ TEST_F(CGraphicsFrontendTest, DisabledTracyKeepsMapAndHudVerticesInOneBatch)
 		EXPECT_FLOAT_EQ(pRender->m_pVertices[4].m_Pos.x, 30.0f);
 	}
 	EXPECT_EQ(RenderCommands, 1);
+}
+
+TEST_F(CGraphicsFrontendTest, RoundedPanelCornerFansStayBoundedWhenCoordinatesCollapse)
+{
+	material::CSurfaceMeshCache Cache;
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = Panel.m_H = 64.f;
+	Panel.m_Rounding = 0.125f;
+	Panel.m_Corners = IGraphics::CORNER_ALL;
+	Panel.m_TiltX = 0.1f;
+	const auto Count = Cache.Prepare(Panel).size();
+	ASSERT_GT(Count, 0u);
+	// 这里的坐标间隔已经大于半径，四个相同的角点不能被当成四边形再次细分。
+	Panel.m_X = Panel.m_Y = 16777216.f;
+	EXPECT_EQ(Cache.Prepare(Panel).size(), Count);
 }
 
 TEST_F(CGraphicsFrontendTest, RoundedPanelReusesOnlyGeometryAndKeepsEachDrawIndependent)
@@ -1014,6 +1032,58 @@ TEST_F(CGraphicsFrontendTest, MaterialGridSharesOnlyIdenticalColorsAndKeepsSprit
 	EXPECT_EQ(pData[10], vec4(11, 12, 0.25f, 0));
 }
 
+TEST_F(CGraphicsFrontendTest, GridAndMotionReuseTextureSlotsInSubmissionOrderUntilFull)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_MaterialGridVectors = 512;
+	m_Probe.m_MaterialTextureSlots = 3;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	screenshot_save::COwnedImage Atlas(MakePixel());
+	std::array<IGraphics::CTextureHandle, 4> aTextures;
+	for(auto &Texture : aTextures)
+	{
+		Texture = Graphics.LoadTextureRaw(Atlas.Image(), 0);
+		ASSERT_TRUE(Texture.IsValid());
+	}
+	const std::array<ColorRGBA, 4> aColors{};
+	for(const bool Motion : {false, true})
+	{
+		for(const int Id : {1, 2, 0, 1, 0, 3, 1})
+		{
+			Graphics.TextureSet(aTextures[Id]);
+			Graphics.QuadsBegin();
+			if(Motion)
+				Graphics.QuadsDrawTrail({{20, 10}, {8, -2}, {8, 4}, 0, 0, 1, 1, {1, 0, 0, 1}, 4});
+			else
+				Graphics.QuadsDrawMaterial({{0, 0}, {1, 0}, {0, 1}, 1, 1, aColors});
+			Graphics.QuadsEnd();
+		}
+	}
+	m_pGraphics->Swap();
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 4u);
+	for(unsigned i = 0; i < vDraws.size(); ++i)
+	{
+		SCOPED_TRACE(i);
+		const bool Motion = i >= 2;
+		const bool Full = i % 2 == 0;
+		const auto *pBatch = vDraws[i]->m_pBatch;
+		ASSERT_NE(pBatch, nullptr);
+		ASSERT_NE(pBatch->m_pGridData, nullptr);
+		ASSERT_EQ(pBatch->m_NumTextures, Full ? 3u : 2u);
+		ASSERT_EQ(pBatch->m_Count, Full ? 5u : 2u);
+		EXPECT_EQ(pBatch->GridInstanceCount(), pBatch->m_Count * (Motion ? 4u : 1u));
+		EXPECT_EQ(pBatch->m_aTextures[0], aTextures[Full ? 1 : 3].Id());
+		EXPECT_EQ(pBatch->m_aTextures[1], aTextures[Full ? 2 : 1].Id());
+		if(Full)
+			EXPECT_EQ(pBatch->m_aTextures[2], aTextures[0].Id());
+		constexpr float aSlots[] = {0, 1, 2, 0, 2};
+		for(unsigned j = 0; j < pBatch->m_Count; ++j)
+			EXPECT_EQ(pBatch->m_pGridData[Motion ? 5 + j * 5 : 7 + j * 3].w, aSlots[j]);
+	}
+}
+
 TEST_F(CGraphicsFrontendTest, MaterialGridSplitsAtUniformAndInstanceLimitsWithoutDroppingCells)
 {
 	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
@@ -1111,6 +1181,76 @@ TEST_F(CGraphicsFrontendTest, MaterialTrailsUploadOneMotionPerSpriteAndPreserveS
 	EXPECT_EQ(vDraws[1]->m_pBatch->GridInstanceCount(), 3u);
 	EXPECT_EQ(vDraws[2]->m_pBatch->GridInstanceCount(), 4u);
 	EXPECT_EQ(vDraws[3]->m_pBatch->m_TrailSteps, 0u);
+}
+
+TEST_F(CGraphicsFrontendTest, MixedUnitSpritesShareProjectionKeepPackedColorsAndSplitWithoutReordering)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_MaterialGridVectors = 512;
+	m_Probe.m_MaterialTextureSlots = 5;
+	m_Probe.m_QuadContainers = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	screenshot_save::COwnedImage Atlas(MakePixel());
+	std::array<IGraphics::CTextureHandle, 5> aTextures;
+	for(auto &Texture : aTextures)
+	{
+		Texture = Graphics.LoadTextureRaw(Atlas.Image(), 0);
+		ASSERT_TRUE(Texture.IsValid());
+	}
+	Graphics.MapScreen(-64, -16, 64, 16);
+	Graphics.SetColor(ColorRGBA(1, 1, 1, 1));
+	Graphics.QuadsSetSubset(0, 0, 1, 1);
+	const int Unit = Graphics.CreateQuadContainer();
+	ASSERT_EQ(Graphics.QuadContainerAddSprite(Unit, 1.f), 0);
+	material::CUnitSpriteStream Stream;
+	for(unsigned i = 0; i < 343; ++i)
+	{
+		const auto Tint = i % 5 == 4 ? ColorRGBA(1, 1, 1, 1) : ColorRGBA(0, 1, 0.5f, 0.25f);
+		Stream.Add(Graphics, Unit, aTextures[i % 5], {{static_cast<float>(i), 4}, 9, -0.25f}, Tint);
+	}
+	Stream.Flush(Graphics, Unit);
+	// 空提交不改变前一个包。同色的完整长段仍应只上传几何。
+	Stream.Flush(Graphics, Unit);
+	for(unsigned i = 0; i < 512; ++i)
+		Stream.Add(Graphics, Unit, aTextures[1], {{0, 1}, 3, 0}, {1, 0, 0, 0.75f});
+	Stream.Flush(Graphics, Unit);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	unsigned Next = 0;
+	for(const auto *pDraw : vDraws)
+	{
+		const auto *pBatch = pDraw->m_pBatch;
+		ASSERT_NE(pBatch, nullptr);
+		ASSERT_TRUE(pBatch->m_UnitSprites);
+		ASSERT_TRUE(pBatch->ValidGrid(512));
+		ASSERT_EQ(pBatch->m_Count, Next ? 3u : 340u);
+		EXPECT_EQ(pBatch->GridVectorCount(), Next ? 7u : 512u);
+		EXPECT_FALSE(pBatch->ValidGrid(pBatch->GridVectorCount() - 1));
+		EXPECT_EQ(pDraw->m_State.m_WrapMode, EWrapMode::CLAMP);
+		const auto *pData = pBatch->m_pGridData;
+		ASSERT_NE(pData, nullptr);
+		EXPECT_EQ(pData[1], vec4(1.0f / 64, 1.0f / 16, 0, 0));
+		for(unsigned j = 0; j < pBatch->m_Count; ++j, ++Next)
+		{
+			EXPECT_EQ(pData[2 + j], vec4(static_cast<float>(Next), 4, 9, -0.25f));
+			const auto &Pair = pData[2 + pBatch->m_Count + j / 2];
+			const auto RG = static_cast<unsigned>(j % 2 ? Pair.z : Pair.x);
+			const auto BA = static_cast<unsigned>(j % 2 ? Pair.w : Pair.y);
+			ASSERT_LT(RG >> 16, pBatch->m_NumTextures);
+			EXPECT_EQ(pBatch->m_aTextures[RG >> 16], aTextures[Next % 5].Id());
+			EXPECT_EQ(RG & 65535u, Next % 5 == 4 ? 65535u : 255u);
+			EXPECT_EQ(BA, Next % 5 == 4 ? 65535u : 32832u);
+		}
+	}
+	const auto vSingle = Submitted<CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple>();
+	ASSERT_EQ(vSingle.size(), 1u);
+	EXPECT_EQ(vSingle[0]->m_DrawCount, 512u);
+	EXPECT_NE(vSingle[0]->m_pRenderInfo, nullptr);
+	EXPECT_EQ(vSingle[0]->m_pColoredSprites, nullptr);
+	EXPECT_EQ(vSingle[0]->m_State.m_Texture, aTextures[1].Id());
 }
 
 TEST_F(CGraphicsFrontendTest, MaterialTrailFallbackBlendsFromFarthestToNearestWithFlippedHeight)

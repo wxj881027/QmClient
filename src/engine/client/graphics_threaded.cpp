@@ -2294,36 +2294,36 @@ void CGraphics_Threaded::QuadsDrawMaterial(const SMaterialGrid &Grid)
 {
 	if(!Grid.Valid())
 		return;
-	auto *pData = BeginMaterialInstance(Grid.m_Divisions, Grid.m_Colors, 0);
+	const auto [pData, Slot] = BeginMaterialInstance(Grid.m_Divisions, Grid.m_Colors, 0);
 	if(!pData)
 		return IGraphics::QuadsDrawMaterial(Grid);
 	pData[0] = m_State.ScreenTransform();
 	pData[1] = vec4(Grid.m_X.x, Grid.m_X.y, Grid.m_Y.x, Grid.m_Y.y);
-	pData[2] = vec4(Grid.m_Origin.x, Grid.m_Origin.y, Grid.m_Alpha, 0);
+	pData[2] = vec4(Grid.m_Origin.x, Grid.m_Origin.y, Grid.m_Alpha, Slot);
 }
 
 void CGraphics_Threaded::QuadsDrawTrail(const SMaterialTrail &Trail)
 {
 	if(!Trail.m_Steps)
 		return;
-	auto *pData = Trail.m_Steps <= 16 ? BeginMaterialInstance(1, {}, Trail.m_Steps) : nullptr;
+	const auto [pData, Slot] = Trail.m_Steps <= 16 ? BeginMaterialInstance(1, {}, Trail.m_Steps) : SMaterialInstance{};
 	if(!pData)
 		return IGraphics::QuadsDrawTrail(Trail);
 	pData[0] = m_State.ScreenTransform();
 	pData[1] = vec4(Trail.m_Center.x, Trail.m_Center.y, Trail.m_Size.x, Trail.m_Size.y);
 	pData[2] = vec4(Trail.m_Delta.x, Trail.m_Delta.y, Trail.m_Angle, Trail.m_Rotation);
 	pData[3] = vec4(Trail.m_Tint.r, Trail.m_Tint.g, Trail.m_Tint.b, Trail.m_Tint.a);
-	pData[4] = vec4(Trail.m_Alpha, Trail.m_Weight, 0, 0);
+	pData[4] = vec4(Trail.m_Alpha, Trail.m_Weight, 0, Slot);
 }
 
-vec4 *CGraphics_Threaded::BeginMaterialInstance(unsigned Divisions, std::span<const ColorRGBA> Colors, unsigned TrailSteps)
+CGraphics_Threaded::SMaterialInstance CGraphics_Threaded::BeginMaterialInstance(unsigned Divisions, std::span<const ColorRGBA> Colors, unsigned TrailSteps)
 {
 	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
 	using TBatch = TCommand::SBatch;
 	// 捕获中的 HUD 必须保留可重放的顶点。容量不足时保持原网格密度和残影样本数。
 	const unsigned Vectors = TrailSteps ? 6 : 4 + static_cast<unsigned>(Colors.size());
 	if(Vectors > m_MaterialGridVectors || m_pHudCapture || m_State.m_Texture < 0)
-		return nullptr;
+		return {};
 	if(m_NumVertices)
 		FlushVertices();
 
@@ -2335,14 +2335,14 @@ vec4 *CGraphics_Threaded::BeginMaterialInstance(unsigned Divisions, std::span<co
 	auto *pBatch = pLast ? pLast->m_pBatch : nullptr;
 	static_assert(sizeof(ColorRGBA) == sizeof(vec4) && sizeof(vec4) == 4 * sizeof(float));
 	// 不保存调用者的指针。即使同一地址的颜色在两次绘制间改变，也必须新开一批。
-	if(!pBatch || pBatch->m_aTextures[0] != m_State.m_Texture || pBatch->m_TrailSteps != TrailSteps ||
+	unsigned Slot = pBatch ? pBatch->TextureSlot(m_State.m_Texture) : 0;
+	if(!pBatch || Slot >= m_MaterialTextureSlots || pBatch->m_TrailSteps != TrailSteps ||
 		(!Colors.empty() && mem_comp(pBatch->m_pGridData + 1, Colors.data(), Colors.size_bytes()) != 0) ||
 		!pBuffer->ExtendMaterialGrid(*pBatch, m_MaterialGridVectors))
 	{
 		AddCmdWithData(Cmd, Cmd.m_pBatch, sizeof(TBatch) + Vectors * sizeof(vec4));
 		pBatch = new(Cmd.m_pBatch) TBatch{};
-		pBatch->m_NumTextures = 1;
-		pBatch->m_aTextures[0] = m_State.m_Texture;
+		Slot = 0;
 		pBatch->m_GridDivisions = Divisions;
 		pBatch->m_TrailSteps = TrailSteps;
 		pBatch->m_pGridData = reinterpret_cast<vec4 *>(pBatch + 1);
@@ -2351,9 +2351,11 @@ vec4 *CGraphics_Threaded::BeginMaterialInstance(unsigned Divisions, std::span<co
 			mem_copy(pBatch->m_pGridData + 1, Colors.data(), Colors.size_bytes());
 		m_FrameCommands.Current()->AddRenderCalls(1);
 	}
+	if(Slot == pBatch->m_NumTextures)
+		pBatch->m_aTextures[pBatch->m_NumTextures++] = m_State.m_Texture;
 	auto *pInstance = pBatch->m_pGridData + pBatch->GridVectorCount();
 	++pBatch->m_Count;
-	return pInstance;
+	return {pInstance, static_cast<float>(Slot)};
 }
 
 void CGraphics_Threaded::QuadsText(float x, float y, float Size, const char *pText)
@@ -3845,7 +3847,8 @@ CCommandBuffer::SCommand_RenderQuadContainerEx *CCommandBuffer::PreviousSprite(c
 	auto *pLast = static_cast<SCommand_RenderQuadContainerEx *>(m_pCmdBufferTail);
 	const auto &A = pLast->m_State;
 	const auto &B = Command.m_State;
-	if(pLast->m_DrawNum != Command.m_DrawNum || Material != (pLast->m_pBatch && pLast->m_pBatch->m_GridDivisions != 0) ||
+	if((pLast->m_pBatch && pLast->m_pBatch->m_UnitSprites) || pLast->m_DrawNum != Command.m_DrawNum ||
+		Material != (pLast->m_pBatch && pLast->m_pBatch->m_GridDivisions != 0) ||
 		(!pLast->m_pBatch && pLast->m_BufferContainerIndex != Command.m_BufferContainerIndex) ||
 		A.m_Texture < 0 || A.m_BlendMode != B.m_BlendMode || A.m_WrapMode != B.m_WrapMode ||
 		A.m_ClipEnable != B.m_ClipEnable || A.m_ClipX != B.m_ClipX || A.m_ClipY != B.m_ClipY ||
@@ -3899,9 +3902,7 @@ void CGraphics_Threaded::RecordSpriteLayers(std::span<const TSprite> Layers, CCo
 		while(Count < Layers.size() && First + Count < TCommand::MAX_LAYERS)
 		{
 			const int Texture = Layers[Count].m_Texture.Id();
-			unsigned Slot = 0;
-			while(Slot < Layout.m_NumTextures && Layout.m_aTextures[Slot] != Texture)
-				++Slot;
+			const unsigned Slot = Layout.TextureSlot(Texture);
 			if(Slot == Slots)
 				break;
 			if(Slot == Layout.m_NumTextures)
@@ -4038,9 +4039,7 @@ bool CCommandBuffer::AppendSprite(SCommand_RenderQuadContainerEx &Previous, cons
 		pBatch->m_pLayers[pBatch->m_Count++] = Pack(Previous, pPrevious, 0);
 		Previous.m_pBatch = pBatch;
 	}
-	unsigned Slot = 0;
-	while(Slot < pBatch->m_NumTextures && pBatch->m_aTextures[Slot] != Command.m_State.m_Texture)
-		++Slot;
+	const unsigned Slot = pBatch->TextureSlot(Command.m_State.m_Texture);
 	if(Slot >= MaxTextures || (Existing && !ExtendSpriteBatch(*pBatch, 1)))
 		return false;
 	if(Slot == pBatch->m_NumTextures)
@@ -4170,6 +4169,79 @@ void CGraphics_Threaded::RenderQuadContainerAsSprite(int ContainerIndex, int Qua
 bool CGraphics_Threaded::IsColoredSpriteBufferingEnabled() const
 {
 	return m_ColoredSprites;
+}
+
+size_t CGraphics_Threaded::TryRenderUnitSprites(std::span<const SRenderSpriteInfo> Sprites, std::span<const SUnitSpriteRun> Runs)
+{
+	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	using TBatch = TCommand::SBatch;
+	if(Runs.size() < 2 || m_pHudCapture || m_MaterialGridVectors < TBatch::UnitVectors(2))
+		return 0;
+
+	TBatch Layout{};
+	Layout.m_GridDivisions = 1;
+	Layout.m_UnitSprites = true;
+	uint8_t aSlots[TBatch::MAX_UNIT_SPRITES];
+	size_t Consumed = 0;
+	for(const auto &Run : Runs)
+	{
+		if(!Run.m_Count || Run.m_Count > TBatch::MAX_UNIT_SPRITES - Layout.m_Count ||
+			Layout.m_Count + Run.m_Count > Sprites.size() || TBatch::UnitVectors(Layout.m_Count + Run.m_Count) > m_MaterialGridVectors)
+			break;
+		const auto Slot = Layout.TextureSlot(Run.m_Texture.Id());
+		if(Slot >= m_MaterialTextureSlots || !IsTextureHandleAllocated(Run.m_Texture))
+			break;
+		if(Slot == Layout.m_NumTextures)
+			Layout.m_aTextures[Layout.m_NumTextures++] = Run.m_Texture.Id();
+		aSlots[Consumed++] = static_cast<uint8_t>(Slot);
+		Layout.m_Count += Run.m_Count;
+	}
+	if(Consumed < 2 || (Layout.m_NumTextures == 1 && m_ColoredSprites && Layout.GridVectorCount() > 2 * Layout.m_Count))
+		return 0;
+
+	TCommand Cmd{};
+	Cmd.m_State = m_State;
+	Cmd.m_State.m_Texture = Layout.m_aTextures[0];
+	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Cmd.m_DrawNum = 6;
+	Cmd.m_BufferContainerIndex = -1;
+	AddCmdWithData(Cmd, Cmd.m_pBatch, sizeof(TBatch) + Layout.GridVectorCount() * sizeof(vec4));
+	auto *pBatch = new(Cmd.m_pBatch) TBatch(Layout);
+	auto *pData = pBatch->m_pGridData = reinterpret_cast<vec4 *>(pBatch + 1);
+	pData[0] = vec4(1, 0, static_cast<float>(Layout.m_Count), 0);
+	pData[1] = m_State.ScreenTransform();
+	static_assert(sizeof(SRenderSpriteInfo) == sizeof(vec4) && offsetof(SRenderSpriteInfo, m_Scale) == 2 * sizeof(float) &&
+		      offsetof(SRenderSpriteInfo, m_Rotation) == 3 * sizeof(float));
+	mem_copy(pData + 2, Sprites.data(), Layout.m_Count * sizeof(vec4));
+
+	// 纹理槽和两个 8 位通道共用一个精确整数，最大 327679，浮点数能无损表示。
+	// 每次写完整的 vec4，奇数批次的最后两个空分量也会初始化。
+	auto *pColors = pData + 2 + Layout.m_Count;
+	unsigned Index = 0;
+	for(size_t i = 0; i < Consumed; ++i)
+	{
+		const auto &Run = Runs[i];
+		const auto Color = Run.m_Color;
+		const float RG = static_cast<float>((aSlots[i] << 16) | (Color.r << 8) | Color.g);
+		const float BA = static_cast<float>((Color.b << 8) | Color.a);
+		for(unsigned j = 0; j < Run.m_Count; ++j, ++Index)
+		{
+			auto &Pair = pColors[Index / 2];
+			if(Index % 2 == 0)
+				Pair = vec4(RG, BA, 0, 0);
+			else
+			{
+				Pair.z = RG;
+				Pair.w = BA;
+			}
+		}
+	}
+	m_FrameCommands.Current()->AddRenderCalls(1);
+	const auto &Last = Runs[Consumed - 1];
+	m_State.m_Texture = Last.m_Texture.Id();
+	std::fill(std::begin(m_aColor), std::end(m_aColor), Last.m_Color);
+	WrapNormal();
+	return Consumed;
 }
 
 void CGraphics_Threaded::RenderQuadContainerAsColoredSprites(int ContainerIndex, int QuadOffset, int DrawCount, const SColoredSprite *pSprites)
@@ -4605,6 +4677,7 @@ int CGraphics_Threaded::IssueInit()
 		m_GLQuadContainerBufferingEnabled = m_pBackend->HasQuadContainerBuffering();
 		m_SpriteTextureSlots = m_pBackend->SpriteTextureSlots();
 		m_MaterialGridVectors = std::min(m_pBackend->MaterialGridVectors(), 512u);
+		m_MaterialTextureSlots = std::clamp(m_pBackend->MaterialTextureSlots(), 1u, CCommandBuffer::SCommand_RenderQuadContainerEx::MAX_TEXTURES);
 		m_GLTextBufferingEnabled = (m_GLQuadContainerBufferingEnabled && m_pBackend->HasTextBuffering());
 		m_ColoredSprites = m_GLQuadContainerBufferingEnabled && m_pBackend->HasColoredSprites();
 		m_TextOutlines = m_GLTextBufferingEnabled && m_pBackend->HasTextOutlines();

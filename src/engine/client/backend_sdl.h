@@ -179,6 +179,7 @@ struct SBackendCapabilities
 	bool m_QuadContainerBuffering = false;
 	unsigned m_SpriteTextureSlots = 0;
 	unsigned m_MaterialGridVectors = 0;
+	unsigned m_MaterialTextureSlots = 1;
 	bool m_ColoredSprites = false;
 	bool m_TextOutlines = false;
 	bool m_TextStream = false;
@@ -232,6 +233,7 @@ struct SBackendCapabilities
 		m_QuadContainerBuffering = false;
 		m_SpriteTextureSlots = 0;
 		m_MaterialGridVectors = 0;
+		m_MaterialTextureSlots = 1;
 		m_ColoredSprites = false;
 		m_TextOutlines = false;
 		m_TextStream = false;
@@ -446,6 +448,7 @@ public:
 	bool HasTextBuffering() override { return m_Capabilities.m_TextBuffering; }
 	bool HasQuadContainerBuffering() override { return m_Capabilities.m_QuadContainerBuffering; }
 	unsigned MaterialGridVectors() const override { return m_Capabilities.m_MaterialGridVectors; }
+	unsigned MaterialTextureSlots() const override { return m_Capabilities.m_MaterialTextureSlots; }
 	unsigned SpriteTextureSlots() const override { return m_Capabilities.m_SpriteTextureSlots; }
 	bool HasColoredSprites() const override { return m_Capabilities.m_ColoredSprites; }
 	bool HasTextOutlines() const override { return m_Capabilities.m_TextOutlines; }

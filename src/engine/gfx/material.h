@@ -3,6 +3,7 @@
 
 #include <engine/graphics.h>
 
+#include <array>
 #include <optional>
 #include <span>
 #include <vector>
@@ -112,6 +113,20 @@ namespace material
 	public:
 		// 编译不随时间变化的采样坐标，只有实际使用的调色输入变化时才重算颜色。
 		std::span<const ColorRGBA> Evaluate(SMapping Mapping, SBrush Brush, std::span<const ColorRGBA> Palette, float Offset);
+	};
+
+	// 正方形精灵完整覆盖贴图，先绕中心旋转，再按实例缩放。单色段只上传几何。
+	class CUnitSpriteStream
+	{
+		std::array<IGraphics::SRenderSpriteInfo, gs_GraphicsMaxParticlesRenderCount> m_aSprites;
+		std::array<IGraphics::SUnitSpriteRun, gs_GraphicsMaxParticlesRenderCount> m_aRuns;
+		unsigned m_Count = 0;
+		unsigned m_NumRuns = 0;
+
+	public:
+		void Reset() { m_Count = m_NumRuns = 0; }
+		void Add(IGraphics &Graphics, int UnitContainer, IGraphics::CTextureHandle Texture, const IGraphics::SRenderSpriteInfo &Sprite, ColorRGBA Color);
+		void Flush(IGraphics &Graphics, int UnitContainer);
 	};
 
 	class CBatch

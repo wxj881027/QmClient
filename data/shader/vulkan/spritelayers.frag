@@ -10,7 +10,11 @@ layout(set = 5, binding = 0) uniform sampler2D tex4;
 #endif
 
 layout(location = 0) noperspective in vec2 texCoord;
+#ifdef TW_MATERIAL_GRID
+layout(location = 1) noperspective in vec4 tint;
+#else
 layout(location = 1) flat in vec4 tint;
+#endif
 layout(location = 2) flat in int slot;
 layout(location = 0) out vec4 FragClr;
 
@@ -30,5 +34,10 @@ void main()
 #endif
 	default: color = textureGrad(tex0, texCoord, dx, dy); break;
 	}
+	#ifdef TW_MATERIAL_GRID
+	color *= tint;
+	FragClr = vec4(clamp(color.rgb, 0.0, 1.0), color.a);
+#else
 	FragClr = color * tint;
+#endif
 }

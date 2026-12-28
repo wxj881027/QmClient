@@ -2557,7 +2557,6 @@ set(EXPECTED_DATA
   race_flag.png
   shader/gaussian_blur.frag
   shader/gaussian_blur.vert
-  shader/materialgrid.frag
   shader/materialgrid.vert
   shader/media_island_sdf.frag
   shader/media_island_sdf.vert
@@ -2589,7 +2588,6 @@ set(EXPECTED_DATA
   shader/tile_border.vert
   shader/vulkan/gaussian_blur.frag
   shader/vulkan/gaussian_blur.vert
-  shader/vulkan/materialgrid.frag
   shader/vulkan/materialgrid.vert
   shader/vulkan/media_island_sdf.frag
   shader/vulkan/media_island_sdf.vert

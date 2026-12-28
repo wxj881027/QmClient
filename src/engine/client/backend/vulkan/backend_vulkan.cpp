@@ -6507,7 +6507,8 @@ public:
 		if(m_VulkanInitializationComplete && !m_MaterialGridEnabled)
 			return true;
 		const bool Created = CreateSpriteBatchPipeline<Slots>(m_MaterialGridPipeline,
-			"shader/vulkan/materialgrid.vert.spv", "shader/vulkan/materialgrid.frag.spv", m_VulkanInitializationComplete);
+			"shader/vulkan/materialgrid.vert.spv", Slots == 5 ? "shader/vulkan/materialgrid_wide.frag.spv" : "shader/vulkan/materialgrid.frag.spv",
+			m_VulkanInitializationComplete);
 		if(m_VulkanInitializationComplete)
 			return Created;
 		m_MaterialGridEnabled = Created;
@@ -8958,6 +8959,7 @@ public:
 		SyncProceduralRingCapability();
 		pCommand->m_pCapabilities->m_SpriteTextureSlots = m_SpriteTextureSlots;
 		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGridEnabled ? MATERIAL_GRID_VECTORS : 0;
+		pCommand->m_pCapabilities->m_MaterialTextureSlots = m_MaterialGridEnabled ? m_SpriteTextureSlots : 1;
 		pCommand->m_pCapabilities->m_ColoredSprites = true;
 		pCommand->m_pCapabilities->m_TextOutlines = true;
 		pCommand->m_pCapabilities->m_TextStream = true;
@@ -9854,13 +9856,8 @@ public:
 			return;
 		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
 		const size_t Mode = GetAddressModeIndex(pCommand->m_State);
-		if(pBatch->m_GridDivisions)
-		{
-			// 网格只有一张纹理，直接随录制任务传递，避免占用工作线程的多纹理数组。
-			if(pBatch->m_NumTextures == 1 && pBatch->m_aTextures[0] == pCommand->m_State.m_Texture && static_cast<size_t>(pBatch->m_aTextures[0]) < m_vTextures.size())
-				ExecBuffer.m_TextureDescriptor = m_vTextures[pBatch->m_aTextures[0]].m_aVKStandardTexturedDescrSets[Mode].m_Descriptor;
+		if(!pBatch->m_NumTextures || pBatch->m_NumTextures > m_SpriteTextureSlots)
 			return;
-		}
 		auto *pSets = &m_MainSpriteSets;
 		if(ExecBuffer.m_ThreadIndex)
 		{
@@ -9884,17 +9881,14 @@ public:
 		constexpr unsigned MaxDivisions = IGraphics::SMaterialGrid::MAX_DIVISIONS;
 		static_assert(4 * MaxDivisions * MaxDivisions <= CCommandBuffer::MAX_VERTICES);
 		const unsigned N = Batch.m_GridDivisions;
+		if(!Batch.m_NumTextures || Batch.m_NumTextures > m_SpriteTextureSlots)
+			return true;
 		SDescriptorBinding Uniform;
 		if(N)
 		{
-			if(!m_MaterialGridEnabled || !Batch.m_pGridData || ExecBuffer.m_TextureDescriptor == VK_NULL_HANDLE ||
-				N > MaxDivisions || !Batch.m_Count || Batch.m_Count > TSpriteCommand::MAX_LAYERS ||
-				Batch.m_TrailSteps > 16 || (Batch.m_TrailSteps && N != 1))
+			if(!m_MaterialGridEnabled || !Batch.ValidGrid(MATERIAL_GRID_VECTORS))
 				return true;
 			const unsigned Vectors = Batch.GridVectorCount();
-			if(Vectors > MATERIAL_GRID_VECTORS || Batch.m_pGridData[0].x != static_cast<float>(N) ||
-				Batch.m_pGridData[0].y != static_cast<float>(Batch.m_TrailSteps))
-				return true;
 			if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pGridData, Vectors * sizeof(vec4)))
 				return false;
 		}
@@ -9912,17 +9906,9 @@ public:
 			return false;
 		BindPipeline(Thread, *pBuffer, ExecBuffer, Pipeline);
 		BindIndexBuffer(Thread, *pBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-		if(N)
-		{
-			const VkDescriptorSet aSets[] = {Uniform.m_Descriptor, ExecBuffer.m_TextureDescriptor};
-			BindSetRange(Thread, *pBuffer, Layout, aSets, 2, 0, Uniform.m_Offset);
-		}
-		else
-		{
-			auto &Sets = Thread ? m_vWorkerBatches[Thread - 1].m_vSpriteSets[ExecBuffer.m_SpriteSetIndex] : m_MainSpriteSets;
-			Sets[0] = Uniform.m_Descriptor;
-			BindSetRange(Thread, *pBuffer, Layout, Sets.data(), m_SpriteTextureSlots + 1, 0, Uniform.m_Offset);
-		}
+		auto &Sets = Thread ? m_vWorkerBatches[Thread - 1].m_vSpriteSets[ExecBuffer.m_SpriteSetIndex] : m_MainSpriteSets;
+		Sets[0] = Uniform.m_Descriptor;
+		BindSetRange(Thread, *pBuffer, Layout, Sets.data(), m_SpriteTextureSlots + 1, 0, Uniform.m_Offset);
 		DrawIndexed(Thread, *pBuffer, N ? 6 * N * N : 6, Batch.GridInstanceCount(), 0, 0, 0);
 		return true;
 	}

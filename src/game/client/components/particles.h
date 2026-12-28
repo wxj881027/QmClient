@@ -5,6 +5,7 @@
 #include <base/color.h>
 #include <base/vmath.h>
 
+#include <engine/gfx/material.h>
 #include <engine/graphics.h>
 
 #include <game/client/component.h>
@@ -174,8 +175,7 @@ private:
 	int m_ActiveCount;
 
 	// 同一粒子组可能在世界、HUD 和预览中依次渲染，提交接口同步拷走实例。
-	std::array<IGraphics::SRenderSpriteInfo, gs_GraphicsMaxParticlesRenderCount> m_aSprites;
-	std::array<IGraphics::SColoredSprite, IGraphics::MAX_COLORED_SPRITES> m_aColoredSprites;
+	material::CUnitSpriteStream m_SpriteStream;
 
 	// 仅多层特效组需要暂存后续通道，所有粒子组和视图共用同一段连续内存。
 	struct SPreparedParticle

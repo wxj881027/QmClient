@@ -239,16 +239,6 @@ void CParticles::OnInit()
 	Graphics()->QuadContainerUpload(m_ParticleQuadContainerIndex);
 }
 
-namespace
-{
-	ColorRGBA ParticleInstanceColor(ColorRGBA Color)
-	{
-		// 与 SetColor 和 RenderQuadContainerAsSpriteMultiple 一致，先量化，再逐通道除以 255。
-		const GL_SColor Channels = IGraphics::NormalizeColor(Color);
-		return ColorRGBA(Channels.r / 255.f, Channels.g / 255.f, Channels.b / 255.f, Channels.a / 255.f);
-	}
-}
-
 void CParticles::RenderGroup(int Group)
 {
 	const auto &Active = m_aGroups[Group];
@@ -402,45 +392,9 @@ void CParticles::RenderGroup(int Group)
 		return;
 	}
 
-	int Count = 0;
-	bool Mixed = false;
-	ColorRGBA LastColor;
-	const auto Flush = [&] {
-		if(Count == 0)
-			return;
-		pGraphics->TextureSet(pTextures[Texture]);
-		pGraphics->SetColor(LastColor);
-		if(Mixed)
-			pGraphics->RenderQuadContainerAsColoredSprites(m_ParticleQuadContainerIndex, 0, Count, m_aColoredSprites.data());
-		else
-			pGraphics->RenderQuadContainerAsSpriteMultiple(m_ParticleQuadContainerIndex, 0, Count, m_aSprites.data());
-		Count = 0;
-		Mixed = false;
-	};
-
+	m_SpriteStream.Reset();
 	VisitVisible([&](int Sprite, const IGraphics::SRenderSpriteInfo &Info, ColorRGBA Color) {
-		if(Count != 0 && (Texture != Sprite || (Mixed ? Count == IGraphics::MAX_COLORED_SPRITES : static_cast<size_t>(Count) == m_aSprites.size())))
-			Flush();
-		if(Count != 0 && !Mixed && Color != LastColor)
-		{
-			if(ColoredInstances && Count < IGraphics::MAX_COLORED_SPRITES)
-			{
-				// 只有同贴图内第一次变色时才展开已有实例。纯同色段保留完整的 512 粒容量。
-				const ColorRGBA FirstColor = ParticleInstanceColor(LastColor);
-				for(int i = 0; i < Count; ++i)
-					m_aColoredSprites[i] = {m_aSprites[i], FirstColor};
-				Mixed = true;
-			}
-			else
-				Flush();
-		}
-		Texture = Sprite;
-		LastColor = Color;
-		if(Mixed)
-			m_aColoredSprites[Count] = {Info, ParticleInstanceColor(Color)};
-		else
-			m_aSprites[Count] = Info;
-		++Count;
+		m_SpriteStream.Add(*pGraphics, m_ParticleQuadContainerIndex, pTextures[Sprite], Info, Color);
 	});
-	Flush();
+	m_SpriteStream.Flush(*pGraphics, m_ParticleQuadContainerIndex);
 }

@@ -95,6 +95,82 @@ namespace material
 		return m_vColors;
 	}
 
+	static ColorRGBA ExpandColor(GL_SColor C)
+	{
+		return ColorRGBA(C.r / 255.f, C.g / 255.f, C.b / 255.f, C.a / 255.f);
+	}
+
+	static bool SameTexture(IGraphics::CTextureHandle A, IGraphics::CTextureHandle B)
+	{
+		return A.Id() == B.Id() && A.Generation() == B.Generation();
+	}
+
+	void CUnitSpriteStream::Add(IGraphics &Graphics, int UnitContainer, IGraphics::CTextureHandle Texture, const IGraphics::SRenderSpriteInfo &Sprite, ColorRGBA Color)
+	{
+		if(m_Count == m_aSprites.size())
+			Flush(Graphics, UnitContainer);
+		const GL_SColor Tint = IGraphics::NormalizeColor(Color);
+		if(!m_NumRuns || !SameTexture(m_aRuns[m_NumRuns - 1].m_Texture, Texture) || m_aRuns[m_NumRuns - 1].m_Color != Tint)
+			m_aRuns[m_NumRuns++] = {Texture, Tint, 0};
+		++m_aRuns[m_NumRuns - 1].m_Count;
+		m_aSprites[m_Count++] = Sprite;
+	}
+
+	// 老设备仍可一次提交同一贴图的多种颜色，只有在回退时才展开颜色。
+	static void SubmitColored(IGraphics &Graphics, int UnitContainer, std::span<const IGraphics::SRenderSpriteInfo> Sprites, std::span<const IGraphics::SUnitSpriteRun> Runs)
+	{
+		IGraphics::SColoredSprite aColored[IGraphics::MAX_COLORED_SPRITES];
+		unsigned Count = 0;
+		for(const auto &Run : Runs)
+		{
+			const auto Tint = ExpandColor(Run.m_Color);
+			for(unsigned i = 0; i < Run.m_Count; ++i)
+			{
+				aColored[Count] = {Sprites[Count], Tint};
+				++Count;
+			}
+		}
+		Graphics.RenderQuadContainerAsColoredSprites(UnitContainer, 0, static_cast<int>(Count), aColored);
+	}
+
+	void CUnitSpriteStream::Flush(IGraphics &Graphics, int UnitContainer)
+	{
+		auto Sprites = std::span(m_aSprites).first(m_Count);
+		auto Runs = std::span(m_aRuns).first(m_NumRuns);
+		Reset();
+		while(!Runs.empty())
+		{
+			// 单色长段不拆成小批。异色或多纹理时先尝试按设备上限直接写入材质命令。
+			size_t Consumed = Runs.size() > 1 ? Graphics.TryRenderUnitSprites(Sprites, Runs) : 0;
+			unsigned Count = 0;
+			if(Consumed)
+			{
+				for(const auto &Run : Runs.first(Consumed))
+					Count += Run.m_Count;
+			}
+			else
+			{
+				const auto &First = Runs.front();
+				Consumed = 1;
+				Count = First.m_Count;
+				if(Runs.size() > 1 && Graphics.IsColoredSpriteBufferingEnabled())
+				{
+					while(Consumed < Runs.size() && SameTexture(First.m_Texture, Runs[Consumed].m_Texture) &&
+						Count + Runs[Consumed].m_Count <= IGraphics::MAX_COLORED_SPRITES)
+						Count += Runs[Consumed++].m_Count;
+				}
+				Graphics.TextureSet(First.m_Texture);
+				Graphics.SetColor(ExpandColor(Runs[Consumed - 1].m_Color));
+				if(Consumed == 1)
+					Graphics.RenderQuadContainerAsSpriteMultiple(UnitContainer, 0, static_cast<int>(Count), Sprites.data());
+				else
+					SubmitColored(Graphics, UnitContainer, Sprites.first(Count), Runs.first(Consumed));
+			}
+			Sprites = Sprites.subspan(Count);
+			Runs = Runs.subspan(Consumed);
+		}
+	}
+
 	CBatch::~CBatch()
 	{
 		if(m_Texture.IsValid())
@@ -105,7 +181,7 @@ namespace material
 	{
 		if(!Surface.m_Texture.IsValid() || Surface.m_Texture.IsNullTexture())
 			return false;
-		if(m_Texture.Id() != Surface.m_Texture.Id() || m_Texture.Generation() != Surface.m_Texture.Generation())
+		if(!SameTexture(m_Texture, Surface.m_Texture))
 		{
 			if(m_Texture.IsValid())
 				m_Graphics.QuadsEnd();

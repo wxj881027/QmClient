@@ -1243,6 +1243,15 @@ public:
 		float m_Rotation;
 	};
 
+	// 连续相同的纹理和颜色只记一次。接收方按原顺序消费完整的段，返回已经提交的段数。
+	struct SUnitSpriteRun
+	{
+		CTextureHandle m_Texture;
+		GL_SColor m_Color;
+		unsigned m_Count;
+	};
+	virtual size_t TryRenderUnitSprites(std::span<const SRenderSpriteInfo> Sprites, std::span<const SUnitSpriteRun> Runs) { return 0; }
+
 	// 旋转、平移、缩放与独立颜色组成一个有序的实例，直接匹配 GPU 的两个 vec4。
 	struct SColoredSprite
 	{

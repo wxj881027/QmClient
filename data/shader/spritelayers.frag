@@ -5,7 +5,11 @@ precision highp int;
 uniform sampler2D gTextures[TW_TEXTURE_SLOTS];
 
 noperspective in vec2 texCoord;
+#ifdef TW_GRID_VECTORS
+noperspective in vec4 tint;
+#else
 flat in vec4 tint;
+#endif
 #if TW_TEXTURE_SLOTS > 1
 flat in int slot;
 #endif

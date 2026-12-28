@@ -752,12 +752,37 @@ public:
 			vec4 *m_pGridData = nullptr;
 			unsigned m_GridDivisions = 0;
 			unsigned m_TrailSteps = 0;
+			bool m_UnitSprites = false;
+			// 两个公共向量，每粒一个位置向量，每两粒共用一个颜色与纹理向量。
+			static constexpr unsigned UnitVectors(unsigned Count) { return 2 + Count + (Count + 1) / 2; }
+			static constexpr unsigned MAX_UNIT_SPRITES = (512 - 2) * 2 / 3;
+			// 已占用的槽位固定不动，新纹理只允许在批尾加入。
+			unsigned TextureSlot(int Texture) const
+			{
+				unsigned Slot = 0;
+				while(Slot < m_NumTextures && m_aTextures[Slot] != Texture)
+					++Slot;
+				return Slot;
+			}
 			unsigned GridStride() const { return m_TrailSteps ? 5 : 3; }
 			unsigned GridInstanceCount() const { return m_TrailSteps ? m_TrailSteps * m_Count : m_Count; }
 			unsigned GridVectorCount() const
 			{
+				if(m_UnitSprites)
+					return UnitVectors(m_Count);
 				const unsigned Palette = m_TrailSteps ? 0 : (m_GridDivisions + 1) * (m_GridDivisions + 1);
 				return 1 + Palette + GridStride() * m_Count;
+			}
+			bool ValidGrid(unsigned Capacity) const
+			{
+				if(!m_pGridData || !m_Count || !m_GridDivisions || m_GridDivisions > IGraphics::SMaterialGrid::MAX_DIVISIONS ||
+					m_Count > (m_UnitSprites ? MAX_UNIT_SPRITES : MAX_LAYERS) ||
+					m_TrailSteps > 16 || ((m_TrailSteps || m_UnitSprites) && m_GridDivisions != 1) ||
+					(m_TrailSteps && m_UnitSprites))
+					return false;
+				return GridVectorCount() <= Capacity && m_pGridData[0].x == static_cast<float>(m_GridDivisions) &&
+				       m_pGridData[0].y == static_cast<float>(m_TrailSteps) &&
+				       m_pGridData[0].z == static_cast<float>(m_UnitSprites ? m_Count : 0);
 			}
 		};
 		SBatch *m_pBatch = nullptr;
@@ -1570,6 +1595,7 @@ public:
 	virtual bool HasTextBuffering() { return false; }
 	virtual bool HasQuadContainerBuffering() { return false; }
 	virtual unsigned MaterialGridVectors() const { return 0; }
+	virtual unsigned MaterialTextureSlots() const { return 1; }
 	virtual unsigned SpriteTextureSlots() const { return 0; }
 	virtual bool HasColoredSprites() const { return false; }
 	virtual bool HasTextOutlines() const { return false; }
@@ -1653,6 +1679,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_GLQuadContainerBufferingEnabled;
 	unsigned m_SpriteTextureSlots = 0;
 	unsigned m_MaterialGridVectors = 0;
+	unsigned m_MaterialTextureSlots = 1;
 	bool m_ColoredSprites = false;
 	bool m_TextOutlines = false;
 	bool m_TextStream = false;
@@ -1892,7 +1919,12 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		RecordCmd(Cmd, Bytes, [&](void *pData) { pTarget = static_cast<U *>(pData); });
 	}
 
-	vec4 *BeginMaterialInstance(unsigned Divisions, std::span<const ColorRGBA> Colors, unsigned TrailSteps);
+	struct SMaterialInstance
+	{
+		vec4 *m_pData;
+		float m_Slot;
+	};
+	SMaterialInstance BeginMaterialInstance(unsigned Divisions, std::span<const ColorRGBA> Colors, unsigned TrailSteps);
 	void KickCommandBuffer(bool FrameEnd = false);
 	void FlushPendingBufferObjectDeletes();
 	void FlushPendingMesh3DDeletes();
@@ -2085,6 +2117,7 @@ public:
 	void RenderSpriteLayers(int ContainerIndex, std::span<const SSpriteLayer> Layers) override;
 	void RenderQuadContainerAsSprite(int ContainerIndex, int QuadOffset, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override;
 	bool IsColoredSpriteBufferingEnabled() const override;
+	size_t TryRenderUnitSprites(std::span<const SRenderSpriteInfo> Sprites, std::span<const SUnitSpriteRun> Runs) override;
 	void RenderQuadContainerAsColoredSprites(int ContainerIndex, int QuadOffset, int DrawCount, const SColoredSprite *pSprites) override;
 	void RenderQuadContainerAsSpriteMultiple(int ContainerIndex, int QuadOffset, int DrawCount, SRenderSpriteInfo *pRenderInfo) override;
 
