@@ -3891,19 +3891,31 @@ static bool CanPackSprite(const GL_SVertex *p)
 	       p[0].m_Color == White && p[1].m_Color == White && p[2].m_Color == White && p[3].m_Color == White;
 }
 
-bool CCommandBuffer::ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count)
+bool CCommandBuffer::ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count, bool ExplicitUv)
 {
 	using TCommand = SCommand_RenderQuadContainerEx;
 	if(!Batch.m_pLayers || !Count || Batch.m_Count >= TCommand::MAX_LAYERS || Count > TCommand::MAX_LAYERS - Batch.m_Count ||
-		reinterpret_cast<const unsigned char *>(Batch.m_pLayers + Batch.m_Count) != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed())
+		reinterpret_cast<const unsigned char *>(Batch.m_pLayers) + Batch.LayerBytes() != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed())
 		return false;
-	return m_DataBuffer.Alloc(sizeof(TCommand::SLayer) * Count, alignof(TCommand::SLayer)) != nullptr;
+	const bool Expand = ExplicitUv && !Batch.m_ExplicitUv;
+	const size_t Vectors = Expand ? Batch.m_Count + Count * 4 : Count * Batch.LayerStride();
+	if(!m_DataBuffer.Alloc(sizeof(vec4) * Vectors, alignof(vec4)))
+		return false;
+	if(Expand)
+	{
+		// 同批首次出现局部裁切才升为四向量。倒序原地展开，已记录的图层仍保持先后次序。
+		auto Compact = Batch;
+		Batch.m_ExplicitUv = true;
+		for(unsigned i = Batch.m_Count; i > 0; --i)
+			Batch.WriteLayer(i - 1, Compact.ReadLayer(i - 1));
+	}
+	return true;
 }
 
 // 不按贴图重排。只延长状态兼容且仍在帧内存尾部的批次，空槽用尽即原地切段。
 // 写入实例前一次性取得整段空间，跨命令缓冲后不再访问上一个批次的指针。
-template<typename TSprite, typename FPack>
-void CGraphics_Threaded::RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FPack &&Pack)
+template<typename TSprite, typename FUv, typename FPack>
+void CGraphics_Threaded::RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FUv &&Uv, FPack &&Pack)
 {
 	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
 	const unsigned Slots = std::min(m_SpriteTextureSlots, TCommand::MAX_TEXTURES);
@@ -3931,25 +3943,27 @@ void CGraphics_Threaded::RecordSpriteLayers(std::span<const TSprite> Layers, CCo
 				break;
 			if(Slot == Layout.m_NumTextures)
 				Layout.m_aTextures[Layout.m_NumTextures++] = Texture;
+			if(!Layout.m_ExplicitUv && !TCommand::SBatch::FullTexture(Uv(Layers[Count])))
+				Layout.m_ExplicitUv = true;
 			aSlots[Count++] = static_cast<uint8_t>(Slot);
 		}
 
 		CanExtend = false;
 		if(pBatch)
 		{
-			if(!Count || !pBuffer->ExtendSpriteBatch(*pBatch, Count))
+			if(!Count || !pBuffer->ExtendSpriteBatch(*pBatch, Count, Layout.m_ExplicitUv))
 				continue;
 			*pBatch = Layout;
 		}
 		else
 		{
-			AddCmdWithData(Cmd, Cmd.m_pBatch, sizeof(Layout) + sizeof(TCommand::SLayer) * Count);
+			AddCmdWithData(Cmd, Cmd.m_pBatch, sizeof(Layout) + sizeof(vec4) * Layout.LayerStride() * Count);
 			pBatch = new(Cmd.m_pBatch) TCommand::SBatch(Layout);
-			pBatch->m_pLayers = reinterpret_cast<TCommand::SLayer *>(pBatch + 1);
+			pBatch->m_pLayers = reinterpret_cast<vec4 *>(pBatch + 1);
 			m_FrameCommands.Current()->AddRenderCalls(1);
 		}
 		for(unsigned i = 0; i < Count; ++i)
-			pBatch->m_pLayers[First + i] = Pack(Layers[i], static_cast<float>(aSlots[i]));
+			pBatch->WriteLayer(First + i, Pack(Layers[i], static_cast<float>(aSlots[i])));
 		pBatch->m_Count += Count;
 		Layers = Layers.subspan(Count);
 	}
@@ -3963,7 +3977,7 @@ void CGraphics_Threaded::RenderSpriteRects(std::span<const SSpriteRect> Rects)
 		return IGraphics::RenderSpriteRects(Rects);
 
 	const auto Projection = m_State.ScreenTransform();
-	RecordSpriteLayers(Rects, m_State, [&](const SSpriteRect &Rect, float Slot) -> CCommandBuffer::SCommand_RenderQuadContainerEx::SLayer {
+	RecordSpriteLayers(Rects, m_State, [](const SSpriteRect &Rect) { return Rect.m_Uv; }, [&](const SSpriteRect &Rect, float Slot) -> CCommandBuffer::SCommand_RenderQuadContainerEx::SLayer {
 		const auto Color = NormalizeColor(Rect.m_Color);
 		const ColorRGBA Tint(Color.r / 255.f, Color.g / 255.f, Color.b / 255.f, Color.a / 255.f);
 		if(Rect.m_TopLeft && Rect.m_Rotation == 0.f)
@@ -4015,7 +4029,11 @@ void CGraphics_Threaded::RenderSpriteLayers(int ContainerIndex, std::span<const 
 
 	auto State = m_State;
 	State.m_WrapMode = EWrapMode::CLAMP;
-	RecordSpriteLayers(Layers, State, [&](const SSpriteLayer &Layer, float Slot) -> CCommandBuffer::SCommand_RenderQuadContainerEx::SLayer {
+	const auto Uv = [&](const SSpriteLayer &Layer) {
+		const auto *p = Container.m_vQuads[Layer.m_QuadOffset].m_aVertices;
+		return vec4(p[0].m_Tex.x, p[0].m_Tex.y, p[2].m_Tex.x, p[2].m_Tex.y);
+	};
+	RecordSpriteLayers(Layers, State, Uv, [&](const SSpriteLayer &Layer, float Slot) -> CCommandBuffer::SCommand_RenderQuadContainerEx::SLayer {
 		if(!Layer.m_InheritStyle)
 		{
 			SetColor(Layer.m_Color);
@@ -4027,8 +4045,7 @@ void CGraphics_Threaded::RenderSpriteLayers(int ContainerIndex, std::span<const 
 		State.m_ScreenTL = (m_State.m_ScreenTL - Layer.m_Position) / Layer.m_Scale;
 		State.m_ScreenBR = (m_State.m_ScreenBR - Layer.m_Position) / Layer.m_Scale;
 		return {State.ScreenTransform(), vec4(p[2].m_Pos.x, p[2].m_Pos.y, m_Rotation, Slot),
-			vec4(p[0].m_Tex.x, p[0].m_Tex.y, p[2].m_Tex.x, p[2].m_Tex.y),
-			ColorRGBA(Color.r / 255.f, Color.g / 255.f, Color.b / 255.f, Color.a / 255.f)};
+			Uv(Layer), ColorRGBA(Color.r / 255.f, Color.g / 255.f, Color.b / 255.f, Color.a / 255.f)};
 	});
 	m_State.m_Texture = Layers.back().m_Texture.Id();
 	WrapNormal();
@@ -4048,27 +4065,32 @@ bool CCommandBuffer::AppendSprite(SCommand_RenderQuadContainerEx &Previous, cons
 	};
 	SBatch *pBatch = Previous.m_pBatch;
 	const bool Existing = pBatch != nullptr;
+	const auto Full = [](const SVertex *p) {
+		return SBatch::FullTexture(vec4(p[0].m_Tex.x, p[0].m_Tex.y, p[2].m_Tex.x, p[2].m_Tex.y));
+	};
 	if(!pBatch)
 	{
 		if(!pPrevious || !CanPackSprite(pPrevious) || (MaxTextures == 1 && Command.m_State.m_Texture != Previous.m_State.m_Texture))
 			return false;
-		static_assert(alignof(SBatch) >= alignof(SLayer) && sizeof(SLayer) == 64);
-		void *pData = m_DataBuffer.Alloc(sizeof(SBatch) + 2 * sizeof(SLayer), alignof(SBatch));
+		static_assert(alignof(SBatch) >= alignof(vec4) && sizeof(vec4) == 16);
+		const bool Explicit = !Full(pPrevious) || !Full(pCurrent);
+		void *pData = m_DataBuffer.Alloc(sizeof(SBatch) + 2 * (Explicit ? 4 : 3) * sizeof(vec4), alignof(SBatch));
 		if(!pData)
 			return false;
 		pBatch = new(pData) SBatch{};
-		pBatch->m_pLayers = reinterpret_cast<SLayer *>(pBatch + 1);
+		pBatch->m_ExplicitUv = Explicit;
+		pBatch->m_pLayers = reinterpret_cast<vec4 *>(pBatch + 1);
 		pBatch->m_aTextures[0] = Previous.m_State.m_Texture;
 		pBatch->m_NumTextures = 1;
-		pBatch->m_pLayers[pBatch->m_Count++] = Pack(Previous, pPrevious, 0);
+		pBatch->WriteLayer(pBatch->m_Count++, Pack(Previous, pPrevious, 0));
 		Previous.m_pBatch = pBatch;
 	}
 	const unsigned Slot = pBatch->TextureSlot(Command.m_State.m_Texture);
-	if(Slot >= MaxTextures || (Existing && !ExtendSpriteBatch(*pBatch, 1)))
+	if(Slot >= MaxTextures || (Existing && !ExtendSpriteBatch(*pBatch, 1, !Full(pCurrent))))
 		return false;
 	if(Slot == pBatch->m_NumTextures)
 		pBatch->m_aTextures[pBatch->m_NumTextures++] = Command.m_State.m_Texture;
-	pBatch->m_pLayers[pBatch->m_Count++] = Pack(Command, pCurrent, Slot);
+	pBatch->WriteLayer(pBatch->m_Count++, Pack(Command, pCurrent, Slot));
 	return true;
 }
 

@@ -745,7 +745,7 @@ public:
 		static constexpr unsigned MAX_LAYERS = 128;
 		struct SBatch
 		{
-			SLayer *m_pLayers;
+			vec4 *m_pLayers = nullptr;
 			int m_aTextures[MAX_TEXTURES];
 			unsigned m_NumTextures;
 			unsigned m_Count;
@@ -754,6 +754,56 @@ public:
 			unsigned m_GridDivisions = 0;
 			unsigned m_TrailSteps = 0;
 			bool m_UnitSprites = false;
+			// 完整贴图的四角可由翻转位重建。任意裁切保留四个原始浮点坐标。
+			bool m_ExplicitUv = false;
+			unsigned LayerStride() const { return m_ExplicitUv ? 4 : 3; }
+			size_t LayerBytes() const { return m_Count * LayerStride() * sizeof(vec4); }
+			static bool FullTexture(vec4 Uv)
+			{
+				return ((Uv.x == 0.f && Uv.z == 1.f) || (Uv.x == 1.f && Uv.z == 0.f)) &&
+				       ((Uv.y == 0.f && Uv.w == 1.f) || (Uv.y == 1.f && Uv.w == 0.f));
+			}
+			static constexpr unsigned SLOT_BITS = 4;
+			static_assert(MAX_TEXTURES <= 1u << SLOT_BITS);
+			unsigned LayerSlot(unsigned Index) const
+			{
+				const float Code = m_pLayers[Index * LayerStride() + 1].w;
+				return m_ExplicitUv ? static_cast<unsigned>(Code) : static_cast<unsigned>(-Code - 1.f) & ((1u << SLOT_BITS) - 1);
+			}
+			void WriteLayer(unsigned Index, const SLayer &Layer)
+			{
+				auto *p = m_pLayers + Index * LayerStride();
+				p[0] = Layer.m_Projection;
+				p[1] = Layer.m_Geometry;
+				if(m_ExplicitUv)
+					p[2] = Layer.m_Uv;
+				else
+				{
+					dbg_assert(FullTexture(Layer.m_Uv), "Unexpected cropped sprite");
+					// 负号区分紧凑布局。片段着色器仍收到普通的纹理槽号。
+					const unsigned Flip = (Layer.m_Uv.x == 1.f ? 1u : 0u) | (Layer.m_Uv.y == 1.f ? 2u : 0u);
+					p[1].w = -(1.f + p[1].w + static_cast<float>(Flip << SLOT_BITS));
+				}
+				const auto &Color = Layer.m_Color;
+				p[LayerStride() - 1] = vec4(Color.r, Color.g, Color.b, Color.a);
+			}
+			SLayer ReadLayer(unsigned Index) const
+			{
+				const auto *p = m_pLayers + Index * LayerStride();
+				const auto &Color = p[LayerStride() - 1];
+				SLayer Result{p[0], p[1], {}, {Color.x, Color.y, Color.z, Color.w}};
+				if(m_ExplicitUv)
+					Result.m_Uv = p[2];
+				else
+				{
+					const unsigned Flip = static_cast<unsigned>(-p[1].w - 1.f) >> SLOT_BITS;
+					const float U = static_cast<float>(Flip & 1u);
+					const float V = static_cast<float>((Flip >> 1) & 1u);
+					Result.m_Uv = vec4(U, V, 1.f - U, 1.f - V);
+					Result.m_Geometry.w = static_cast<float>(LayerSlot(Index));
+				}
+				return Result;
+			}
 			// 两个公共向量，每粒一个位置向量，每两粒共用一个颜色与纹理向量。
 			static constexpr unsigned UnitVectors(unsigned Count) { return 2 + Count + (Count + 1) / 2; }
 			static constexpr unsigned MAX_UNIT_SPRITES = (512 - 2) * 2 / 3;
@@ -1138,7 +1188,7 @@ public:
 
 	SCommand_RenderQuadContainerEx *PreviousSprite(const SCommand_RenderQuadContainerEx &Command, bool Material = false);
 	bool ExtendMaterialGrid(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Capacity);
-	bool ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count);
+	bool ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &Batch, unsigned Count, bool ExplicitUv);
 	bool AppendSprite(SCommand_RenderQuadContainerEx &Previous, const SCommand_RenderQuadContainerEx &Command,
 		const SVertex *pPrevious, const SVertex *pCurrent, unsigned MaxTextures);
 
@@ -2125,8 +2175,8 @@ public:
 	void RenderQuadContainer(int ContainerIndex, int QuadDrawNum) override;
 	void RenderQuadContainer(int ContainerIndex, int QuadOffset, int QuadDrawNum, bool ChangeWrapMode = true) override;
 	void RenderQuadContainerEx(int ContainerIndex, int QuadOffset, int QuadDrawNum, float X, float Y, float ScaleX = 1.f, float ScaleY = 1.f) override;
-	template<typename TSprite, typename FPack>
-	void RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FPack &&Pack);
+	template<typename TSprite, typename FUv, typename FPack>
+	void RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FUv &&Uv, FPack &&Pack);
 	void QuadsDrawMaterial(const SMaterialGrid &Grid) override;
 	void QuadsDrawTrail(const SMaterialTrail &Trail) override;
 	void RenderSpriteRects(std::span<const SSpriteRect> Rects) override;

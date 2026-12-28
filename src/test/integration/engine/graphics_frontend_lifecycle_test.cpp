@@ -899,18 +899,72 @@ TEST_F(CGraphicsFrontendTest, SpriteBatchesExtendAcrossContainersWithoutReusingT
 	ASSERT_EQ(vDraws.size(), 2u);
 	ASSERT_NE(vDraws[0]->m_pBatch, nullptr);
 	ASSERT_EQ(vDraws[0]->m_pBatch->m_Count, 3u);
-	EXPECT_FLOAT_EQ(vDraws[0]->m_pBatch->m_pLayers[1].m_Geometry.x, 12.0f);
-	EXPECT_FLOAT_EQ(vDraws[0]->m_pBatch->m_pLayers[2].m_Geometry.x, 4.0f);
+	EXPECT_FLOAT_EQ(vDraws[0]->m_pBatch->ReadLayer(1).m_Geometry.x, 12.0f);
+	EXPECT_FLOAT_EQ(vDraws[0]->m_pBatch->ReadLayer(2).m_Geometry.x, 4.0f);
 	EXPECT_TRUE(vDraws[1]->m_State.m_ClipEnable);
 	EXPECT_EQ(vDraws[1]->m_BufferContainerIndex, -1);
 	EXPECT_EQ(vDraws[1]->m_pOffset, nullptr);
 	const auto *pBatch = vDraws[1]->m_pBatch;
 	ASSERT_NE(pBatch, nullptr);
 	ASSERT_EQ(pBatch->m_Count, 2u);
-	EXPECT_EQ(pBatch->m_pLayers[0].m_Geometry, vec4(7, 8, 0.5f, 0));
-	EXPECT_EQ(pBatch->m_pLayers[0].m_Uv, Rect.m_Uv);
-	EXPECT_EQ(pBatch->m_pLayers[1].m_Geometry, vec4(4, 4, 0.5f, 0));
-	EXPECT_EQ(pBatch->m_pLayers[1].m_Color, Rect.m_Color);
+	EXPECT_EQ(pBatch->ReadLayer(0).m_Geometry, vec4(7, 8, 0.5f, 0));
+	EXPECT_EQ(pBatch->ReadLayer(0).m_Uv, Rect.m_Uv);
+	EXPECT_EQ(pBatch->ReadLayer(1).m_Geometry, vec4(4, 4, 0.5f, 0));
+	EXPECT_EQ(pBatch->ReadLayer(1).m_Color, Rect.m_Color);
+}
+
+TEST_F(CGraphicsFrontendTest, FullSpritesUseThreeVectorsUntilTheFirstArbitraryCrop)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_SpriteTextureSlots = 3;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	Graphics.MapScreen(0, 0, 800, 600);
+	screenshot_save::COwnedImage Atlas(MakePixel());
+	const auto A = Graphics.LoadTextureRaw(Atlas.Image(), 0);
+	const auto B = Graphics.LoadTextureRaw(Atlas.Image(), 0);
+	ASSERT_TRUE(A.IsValid());
+	ASSERT_TRUE(B.IsValid());
+	const IGraphics::SSpriteRect aRects[] = {
+		{A, {90, 30}, {80, 60}, {1, 0, 1, 1}, 0.f, {0, 0, 1, 1}},
+		{B, {24, 23}, {40, 20}, {1, 1, 0, 1}, 0.4f, {1, 0, 0, 1}},
+		{A, {75, 13}, {24, 14}, {0, 1, 1, 1}, 0.7f, {0, 1, 1, 0}},
+		{B, {10, 20}, {36, 12}, {0, 0, 0, 1}, -0.7f, {1, 1, 0, 0}},
+	};
+	Graphics.RenderSpriteRects(aRects);
+	Graphics.ClipEnable(0, 0, 512, 256);
+	Graphics.RenderSpriteRects(aRects);
+	auto Crop = aRects[0];
+	Crop.m_Uv = vec4(0.1234567f, 0.2345678f, 0.8765432f, 1.0f);
+	Graphics.RenderSpriteRects({&Crop, 1});
+	Graphics.RenderSpriteRects(aRects);
+	m_pGraphics->Swap();
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	const auto *pCompact = vDraws[0]->m_pBatch;
+	const auto *pExpanded = vDraws[1]->m_pBatch;
+	ASSERT_NE(pCompact, nullptr);
+	ASSERT_NE(pExpanded, nullptr);
+	ASSERT_EQ(pCompact->m_Count, 4u);
+	ASSERT_EQ(pExpanded->m_Count, 9u);
+	EXPECT_EQ(pCompact->LayerBytes(), 4u * 48u);
+	EXPECT_EQ(pExpanded->LayerBytes(), 9u * 64u);
+	EXPECT_EQ(pExpanded->ReadLayer(4).m_Uv, Crop.m_Uv);
+	for(unsigned i = 0; i < 4; ++i)
+	{
+		const auto Full = pCompact->ReadLayer(i);
+		EXPECT_EQ(Full.m_Uv, aRects[i].m_Uv);
+		EXPECT_EQ(Full.m_Color, aRects[i].m_Color);
+		EXPECT_EQ(pCompact->LayerSlot(i), i % 2);
+		for(unsigned j : {i, i + 5})
+		{
+			const auto Expanded = pExpanded->ReadLayer(j);
+			EXPECT_EQ(Full.m_Uv, Expanded.m_Uv);
+			EXPECT_EQ(Full.m_Projection, Expanded.m_Projection);
+			EXPECT_EQ(Full.m_Geometry, Expanded.m_Geometry);
+			EXPECT_EQ(Full.m_Color, Expanded.m_Color);
+		}
+	}
 }
 
 TEST_F(CGraphicsFrontendTest, SpriteStreamSplitsAtTextureAndInstanceLimitsWithoutChangingLayerOrder)
@@ -948,7 +1002,7 @@ TEST_F(CGraphicsFrontendTest, SpriteStreamSplitsAtTextureAndInstanceLimitsWithou
 		ASSERT_LE(pBatch->m_NumTextures, 3u);
 		for(unsigned Layer = 0; Layer < pBatch->m_Count; ++Layer, ++Next)
 		{
-			const auto Geometry = pBatch->m_pLayers[Layer].m_Geometry;
+			const auto Geometry = pBatch->ReadLayer(Layer).m_Geometry;
 			const auto Slot = static_cast<unsigned>(Geometry.w);
 			ASSERT_LT(Slot, pBatch->m_NumTextures);
 			EXPECT_EQ(pBatch->m_aTextures[Slot], vRects[Next].m_Texture.Id());
@@ -1016,7 +1070,7 @@ TEST_F(CGraphicsFrontendTest, MaterialGridSharesOnlyIdenticalColorsAndKeepsSprit
 			EXPECT_EQ(pBatch->m_GridDivisions, 0u);
 			EXPECT_EQ(pBatch->m_pGridData, nullptr);
 			ASSERT_NE(pBatch->m_pLayers, nullptr);
-			EXPECT_EQ(pBatch->m_pLayers[0].m_Geometry, vec4(5, 6, 0, 0));
+			EXPECT_EQ(pBatch->ReadLayer(0).m_Geometry, vec4(5, 6, 0, 0));
 			continue;
 		}
 		ASSERT_EQ(pBatch->m_GridDivisions, 1u);
@@ -1355,8 +1409,8 @@ TEST_F(CGraphicsFrontendTest, TopLeftSpriteSlicesKeepSharedEndpointsAcrossWorldP
 	ASSERT_EQ(pBatch->m_Count, 4u);
 	for(int i : {0, 2})
 	{
-		const auto &Left = pBatch->m_pLayers[i];
-		const auto &Right = pBatch->m_pLayers[i + 1];
+		const auto &Left = pBatch->ReadLayer(i);
+		const auto &Right = pBatch->ReadLayer(i + 1);
 		EXPECT_EQ(Left.m_Projection, i == 0 ? vec4(0, 0, -0.5f, -0.5f) : vec4(0, 0, -0.75f, -0.75f));
 		EXPECT_EQ(Left.m_Geometry.x, Right.m_Projection.z);
 		EXPECT_EQ(Left.m_Geometry.y, Right.m_Geometry.y);
@@ -1425,7 +1479,7 @@ TEST_F(CGraphicsFrontendTest, HudSpriteRectUsesClippedCaptureAndDoesNotChangeFol
 	EXPECT_FALSE(vWorld[0]->m_State.m_ClipEnable);
 	EXPECT_EQ(vWorld[0]->m_State.m_ScreenBR, vec2(800, 600));
 	ASSERT_NE(vWorld[0]->m_pBatch, nullptr);
-	EXPECT_EQ(vWorld[0]->m_pBatch->m_pLayers[0].m_Uv, Rect.m_Uv);
+	EXPECT_EQ(vWorld[0]->m_pBatch->ReadLayer(0).m_Uv, Rect.m_Uv);
 }
 
 TEST_F(CGraphicsFrontendTest, PackedQuadsMatchFreeformCornersAndLeaveFollowingDrawStateIntact)

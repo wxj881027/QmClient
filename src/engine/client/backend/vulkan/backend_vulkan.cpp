@@ -9921,7 +9921,7 @@ public:
 	{
 		const auto &Batch = *Command.m_pBatch;
 		const size_t Thread = ExecBuffer.m_ThreadIndex;
-		static_assert(TSpriteCommand::MAX_LAYERS * sizeof(TSpriteCommand::SLayer) <= UNIFORM_RANGE);
+		static_assert(TSpriteCommand::MAX_LAYERS * 4 * sizeof(vec4) <= UNIFORM_RANGE && TSpriteCommand::SBatch::SLOT_BITS == 4);
 		static_assert(sizeof(vec4) == 16 && MATERIAL_GRID_VECTORS * sizeof(vec4) <= UNIFORM_RANGE);
 		constexpr unsigned MaxDivisions = IGraphics::SMaterialGrid::MAX_DIVISIONS;
 		static_assert(4 * MaxDivisions * MaxDivisions <= CCommandBuffer::MAX_VERTICES);
@@ -9937,7 +9937,7 @@ public:
 			if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pGridData, Vectors * sizeof(vec4)))
 				return false;
 		}
-		else if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pLayers, Batch.m_Count * sizeof(TSpriteCommand::SLayer)))
+		else if(!GetUniformBufferObject(Thread, false, Uniform, Batch.m_pLayers, Batch.LayerBytes()))
 			return false;
 
 		bool Textured;

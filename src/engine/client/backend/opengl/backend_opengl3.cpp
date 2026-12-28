@@ -1531,7 +1531,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainer(const CCommand
 void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffer::SState &State, const CCommandBuffer::SCommand_RenderQuadContainerEx::SBatch &Batch)
 {
 	using TCommand = CCommandBuffer::SCommand_RenderQuadContainerEx;
-	static_assert(sizeof(TCommand::SLayer) == 16 * sizeof(float));
+	static_assert(TCommand::SBatch::SLOT_BITS == 4);
 	const unsigned N = Batch.m_GridDivisions;
 	auto &Pipeline = N ? m_MaterialGrid : m_SpriteLayers;
 	if(!Pipeline.m_pProgram || !Batch.m_Count ||
@@ -1578,21 +1578,21 @@ void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffe
 	}
 	for(unsigned First = 0; First < Batch.m_Count;)
 	{
-		const auto *pLayers = Batch.m_pLayers + First;
+		const auto *pLayers = Batch.m_pLayers + First * Batch.LayerStride();
 		unsigned Count = std::min(Batch.m_Count - First, Pipeline.m_Capacity);
 		if(Pipeline.m_SplitByTexture)
 		{
 			// ES 通过 texture 的第三个参数偏置 LOD。整次绘制绑定同一张贴图以保持隐式导数。
-			const float Slot = pLayers[0].m_Geometry.w;
-			if(!(Slot >= 0.0f && Slot < static_cast<float>(Batch.m_NumTextures)))
+			const unsigned Slot = Batch.LayerSlot(First);
+			if(Slot >= Batch.m_NumTextures)
 				return;
-			BindTexture2D(m_vTextures[Batch.m_aTextures[static_cast<unsigned>(Slot)]], State.m_WrapMode, 0);
+			BindTexture2D(m_vTextures[Batch.m_aTextures[Slot]], State.m_WrapMode, 0);
 			unsigned Run = 1;
-			while(Run < Count && pLayers[Run].m_Geometry.w == Slot)
+			while(Run < Count && Batch.LayerSlot(First + Run) == Slot)
 				++Run;
 			Count = Run;
 		}
-		Pipeline.m_pProgram->SetUniformVec4(Pipeline.m_Data, static_cast<int>(Count * 4), &pLayers[0].m_Projection.x);
+		Pipeline.m_pProgram->SetUniformVec4(Pipeline.m_Data, static_cast<int>(Count * Batch.LayerStride()), &pLayers[0].x);
 		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Count);
 		First += Count;
 	}
