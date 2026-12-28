@@ -297,6 +297,14 @@ int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size
 int net_udp_recv(NETSOCKET sock, NETADDR *addr, unsigned char **data);
 
 /**
+ * 合并查询一组 UDP 接收队列，不等待也不取走数据。
+ * 只有已确认没有待处理数据时才返回 true。查询出错或不适用时仍需正常收包。
+ *
+ * @ingroup Network-UDP
+ */
+bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count);
+
+/**
  * 检查 UDP socket 是否已被系统关闭。
  *
  * @ingroup Network-UDP

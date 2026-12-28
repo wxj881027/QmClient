@@ -91,7 +91,12 @@ namespace
 				const char *pTestRoot = std::getenv("QMCLIENT_TEST_STORAGE_ROOT");
 				if(InitializationType == EInitializationType::CLIENT_TEST)
 				{
-					if(!pTestRoot || !AddPath(pTestRoot))
+					if(!pTestRoot || !pTestRoot[0])
+					{
+						log_error("storage", "This isolated test client requires QMCLIENT_TEST_STORAGE_ROOT. Start it from the test runner or use a normal or portable client to play.");
+						return false;
+					}
+					if(!AddPath(pTestRoot))
 						return false;
 					AddPath("$DATADIR");
 				}

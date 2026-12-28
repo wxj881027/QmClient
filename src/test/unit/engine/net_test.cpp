@@ -117,6 +117,37 @@ namespace
 
 } // namespace
 
+TEST(Net, IdleCheckPreservesDatagramsAndDoesNotHideBufferedBatches)
+{
+	using TSocket = std::unique_ptr<NETSOCKET_INTERNAL, decltype(&net_udp_close)>;
+	NETADDR Target{};
+	ASSERT_EQ(net_addr_from_str(&Target, "127.0.0.1"), 0);
+	TSocket Sender(net_udp_create(Target), net_udp_close);
+	TSocket Receiver(nullptr, net_udp_close);
+	ASSERT_NE(Sender, nullptr);
+	for(int i = 0; i < 25 && !Receiver; ++i)
+	{
+		Target.port = secure_rand_below(65535 - 1024) + 1024;
+		Receiver.reset(net_udp_create(Target));
+	}
+	ASSERT_NE(Receiver, nullptr);
+	const NETSOCKET aSockets[] = {Sender.get(), nullptr, Receiver.get()};
+	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
+	ASSERT_EQ(net_udp_send(Sender.get(), &Target, "a", 1), 1);
+	ASSERT_EQ(net_udp_send(Sender.get(), &Target, "b", 1), 1);
+	ASSERT_EQ(net_socket_read_wait(Receiver.get(), 1s), 1);
+	for(const unsigned char Expected : {'a', 'b'})
+	{
+		ASSERT_FALSE(net_udp_queues_empty(aSockets, std::size(aSockets)));
+		NETADDR From{};
+		unsigned char *pData = nullptr;
+		ASSERT_EQ(net_udp_recv(Receiver.get(), &From, &pData), 1);
+		ASSERT_NE(pData, nullptr);
+		EXPECT_EQ(*pData, Expected);
+	}
+	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
+}
+
 TEST(Net, Ipv4AndIpv6Work)
 {
 	NETADDR Bindaddr = {};

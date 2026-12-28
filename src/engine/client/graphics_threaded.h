@@ -478,12 +478,20 @@ public:
 		SCommand_RenderTarget_Draw() :
 			SCommand(CMD_RENDER_TARGET_DRAW) {}
 		int m_TargetId = -1;
-		float m_X = 0.0f;
-		float m_Y = 0.0f;
-		float m_W = 0.0f;
-		float m_H = 0.0f;
-		float m_Alpha = 1.0f;
+		// 位置、透明度和 UV 已写入顶点，同一目标的相邻片段可串接。
+		static constexpr EPrimitiveType m_PrimType = EPrimitiveType::QUADS;
+		material::ESurfacePattern m_Pattern = material::ESurfacePattern::QUADS;
 		unsigned m_PrimCount = 0;
+
+		bool Indexed() const { return m_Pattern != material::ESurfacePattern::QUADS; }
+		unsigned VertexCount() const
+		{
+			if(!Indexed())
+				return m_PrimCount * 4;
+			const auto &Layout = material::surface::Layout(m_Pattern);
+			return m_PrimCount / Layout.m_Quads * Layout.m_Vertices;
+		}
+
 		SVertex *m_pVertices = nullptr;
 		SState m_State;
 		// 8-bit 帧缓冲输出前的静态 IGN 抖动开关（UI 模糊最终全分辨率合成使用）。
@@ -1137,7 +1145,7 @@ public:
 	{
 		const unsigned Checkpoint = m_DataBuffer.DataUsed();
 		constexpr bool IsStream = std::is_same_v<T, SCommand_Render> || std::is_same_v<T, SCommand_RenderTex3D> ||
-					  std::is_same_v<T, SCommand_RenderProceduralEntityBatch>;
+					  std::is_same_v<T, SCommand_RenderProceduralEntityBatch> || std::is_same_v<T, SCommand_RenderTarget_Draw>;
 		void *pData;
 		if constexpr(IsStream)
 			pData = m_DataBuffer.Alloc(Bytes, alignof(std::remove_pointer_t<decltype(Command.m_pVertices)>));
@@ -1336,9 +1344,10 @@ public:
 	bool TryMergeRenderCommand(const T &Command)
 	{
 		static_assert(std::is_same_v<T, SCommand_Render> || std::is_same_v<T, SCommand_RenderTex3D> ||
-			      std::is_same_v<T, SCommand_RenderProceduralEntityBatch>);
+			      std::is_same_v<T, SCommand_RenderProceduralEntityBatch> || std::is_same_v<T, SCommand_RenderTarget_Draw>);
 		constexpr auto Id = std::is_same_v<T, SCommand_Render> ? CMD_RENDER :
-				    std::is_same_v<T, SCommand_RenderTex3D> ? CMD_RENDER_TEX3D : CMD_RENDER_PROCEDURAL_ENTITY_BATCH;
+				    std::is_same_v<T, SCommand_RenderTex3D> ? CMD_RENDER_TEX3D :
+				    std::is_same_v<T, SCommand_RenderTarget_Draw> ? CMD_RENDER_TARGET_DRAW : CMD_RENDER_PROCEDURAL_ENTITY_BATCH;
 		if(m_RecordingBackdrop || Command.m_Cmd != Id || !m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != Id)
 			return false;
 		auto &Previous = *static_cast<T *>(m_pCmdBufferTail);
@@ -1370,6 +1379,22 @@ public:
 		if(Previous.m_PrimCount > MaxPrimitives || Command.m_PrimCount > MaxPrimitives - Previous.m_PrimCount ||
 			!Previous.m_State.SameRenderState(Command.m_State))
 			return false;
+		size_t FirstVertices = Previous.m_PrimCount * VerticesPerPrimitive;
+		size_t NextVertices = Command.m_PrimCount * VerticesPerPrimitive;
+		if constexpr(std::is_same_v<T, SCommand_RenderTarget_Draw>)
+		{
+			if(Command.m_TargetId < 0 || Previous.m_TargetId != Command.m_TargetId || Previous.m_DitherBand != Command.m_DitherBand ||
+				Previous.m_Pattern != Command.m_Pattern)
+				return false;
+			if(Command.Indexed())
+			{
+				const auto &Layout = material::surface::Layout(Command.m_Pattern);
+				if(Previous.m_PrimCount + Command.m_PrimCount > Layout.m_Quads * material::surface::MAX_BATCH)
+					return false;
+				FirstVertices = Previous.VertexCount();
+				NextVertices = Command.VertexCount();
+			}
+		}
 		if constexpr(std::is_same_v<T, SCommand_RenderProceduralEntityBatch>)
 		{
 			// 这 15 个 vec4 原样上传，动画时间、位置、类别和调色板都必须一致。
@@ -1379,10 +1404,9 @@ public:
 		}
 
 		// 只能扩展当前帧内存里实际相邻的两个区间。中间有填充、其他上传或已切换缓冲均不合并。
-		const size_t Stride = VerticesPerPrimitive * VertexSize;
 		const auto Offset = reinterpret_cast<uintptr_t>(pFirst) - reinterpret_cast<uintptr_t>(m_DataBuffer.DataPtr());
-		if(Offset > m_DataBuffer.DataUsed() || (Previous.m_PrimCount + Command.m_PrimCount) * Stride > m_DataBuffer.DataUsed() - Offset ||
-			m_DataBuffer.DataPtr() + Offset + Previous.m_PrimCount * Stride != static_cast<const unsigned char *>(pNext))
+		if(Offset > m_DataBuffer.DataUsed() || (FirstVertices + NextVertices) * VertexSize > m_DataBuffer.DataUsed() - Offset ||
+			m_DataBuffer.DataPtr() + Offset + FirstVertices * VertexSize != static_cast<const unsigned char *>(pNext))
 			return false;
 		Previous.m_PrimCount += Command.m_PrimCount;
 		return true;
@@ -1829,7 +1853,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_GLRenderTargetExternalPassRequiresSingleSample;
 	uint32_t m_MultiSamplingCount;
 	int m_PendingMultiSamplingCount;
-	bool m_RenderTargetActive;
+	CRenderTargetHandle m_ActiveRenderTarget;
 
 	CFrameCommandStream m_FrameCommands;
 

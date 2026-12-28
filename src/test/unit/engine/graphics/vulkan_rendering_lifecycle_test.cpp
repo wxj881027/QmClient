@@ -462,6 +462,84 @@ TEST(VulkanRenderingRecovery, CachedHeapIsRemovedBeforeBackingMemoryIsReleased)
 	EXPECT_EQ(**Next, 3);
 }
 
+TEST(VulkanRecordingLane, APassConsumesSegmentsAndOnlyAFenceRecyclesThem)
+{
+	CQmVulkanRecordingLane Lane;
+	unsigned Pools = 0, Resets = 0, Buffers = 0, Begins = 0, Destroys = 0;
+	const auto Record = [&] {
+		return Lane.GetOrBegin([&](VkCommandPool &Pool) {
+			Pool = Handle<VkCommandPool>(++Pools);
+			return true;
+		}, [&](VkCommandPool) {
+			++Resets;
+			return true;
+		}, [&](VkCommandPool, VkCommandBuffer &Buffer) {
+			Buffer = Handle<VkCommandBuffer>(++Buffers);
+			return true;
+		}, [&](VkCommandBuffer) {
+			++Begins;
+			return true;
+		});
+	};
+	const auto Destroy = [&](VkCommandPool) { ++Destroys; };
+	ASSERT_NE(Record(), nullptr);
+	const auto First = Lane.Pending();
+	ASSERT_EQ(*Record(), First);
+	ASSERT_EQ(Lane.Consume(), First);
+	EXPECT_EQ(Lane.Pending(), VK_NULL_HANDLE);
+	ASSERT_NE(Record(), nullptr);
+	const auto Second = Lane.Consume();
+	EXPECT_NE(Second, First);
+	EXPECT_EQ(Resets, 0u);
+	EXPECT_EQ(Begins, 2u);
+	Lane.Retire(Destroy);
+	EXPECT_EQ(Resets, 0u);
+	ASSERT_EQ(*Record(), First);
+	EXPECT_EQ(Lane.Consume(), First);
+	ASSERT_EQ(*Record(), Second);
+	EXPECT_EQ(Lane.Consume(), Second);
+	EXPECT_EQ(Resets, 1u);
+	EXPECT_EQ(Begins, 4u);
+	EXPECT_EQ(Buffers, 2u);
+	EXPECT_EQ(Pools, 1u);
+	Lane.Retire(Destroy);
+	for(int i = 0; i < 128; ++i)
+		Lane.Retire(Destroy);
+	EXPECT_EQ(Destroys, 1u);
+	Lane.Release(Destroy);
+	EXPECT_EQ(Destroys, 1u);
+}
+
+TEST(VulkanRecordingLane, FailedCreationResetAllocationOrBeginNeverPublishesABuffer)
+{
+	CQmVulkanRecordingLane Lane;
+	int Created = 0, Destroyed = 0;
+	const auto Record = [&](int Fail) {
+		return Lane.GetOrBegin([&](VkCommandPool &Pool) {
+			Pool = Handle<VkCommandPool>(1);
+			if(Fail == 1)
+				return false;
+			++Created;
+			return true;
+		}, [&](VkCommandPool) { return Fail != 2; }, [&](VkCommandPool, VkCommandBuffer &Buffer) {
+			Buffer = Handle<VkCommandBuffer>(2);
+			return Fail != 3;
+		}, [&](VkCommandBuffer) { return Fail != 4; });
+	};
+	const auto Destroy = [&](VkCommandPool) { ++Destroyed; };
+	for(int Fail : {1, 3, 4, 2})
+	{
+		EXPECT_EQ(Record(Fail), nullptr);
+		EXPECT_EQ(Lane.Pending(), VK_NULL_HANDLE);
+		Lane.Retire(Destroy);
+	}
+	ASSERT_NE(Record(0), nullptr);
+	EXPECT_EQ(Lane.Consume(), Handle<VkCommandBuffer>(2));
+	Lane.Release(Destroy);
+	EXPECT_EQ(Created, 1);
+	EXPECT_EQ(Destroyed, 1);
+}
+
 TEST(VulkanRenderingRecovery, PartialCommandBufferAllocationFreesOnlyCreatedHandles)
 {
 	std::vector<VkCommandBuffer> vBuffers{Handle<VkCommandBuffer>(1), VK_NULL_HANDLE, Handle<VkCommandBuffer>(2)};
@@ -472,7 +550,7 @@ TEST(VulkanRenderingRecovery, PartialCommandBufferAllocationFreesOnlyCreatedHand
 		vFreed.assign(pBuffers, pBuffers + Count);
 	});
 	EXPECT_EQ(vFreed, (std::vector<VkCommandBuffer>{Handle<VkCommandBuffer>(1), Handle<VkCommandBuffer>(2)}));
-	EXPECT_TRUE(vBuffers.empty());
+	EXPECT_EQ(vBuffers, std::vector<VkCommandBuffer>(3));
 	FreeQmVulkanCommandBuffers(Pool, vBuffers, [](VkCommandPool, uint32_t, const VkCommandBuffer *) { ADD_FAILURE(); });
 }
 
@@ -481,7 +559,7 @@ TEST(VulkanRenderingRecovery, FailedAllocationBatchDoesNotCallFreeWithZeroHandle
 	std::vector<VkCommandBuffer> vBuffers(3, VK_NULL_HANDLE);
 	FreeQmVulkanCommandBuffers(Handle<VkCommandPool>(1), vBuffers,
 		[](VkCommandPool, uint32_t, const VkCommandBuffer *) { ADD_FAILURE(); });
-	EXPECT_TRUE(vBuffers.empty());
+	EXPECT_EQ(vBuffers, std::vector<VkCommandBuffer>(3));
 }
 
 TEST(VulkanRenderingRecovery, SwapFailureDoesNotReinitializeFrameResources)
@@ -1122,4 +1200,21 @@ TEST_F(CVulkanBackgroundQuad, RequiresOneFullScreenQuadInScreenOrder)
 	m_Draw.m_pVertices = nullptr;
 	EXPECT_FALSE(Fold());
 	EXPECT_EQ(m_Clear.color.float32[0], 0.5f);
+}
+
+TEST(VulkanTargetSampling, ReadOnlyTargetsDoNotInterruptRecording)
+{
+	constexpr auto Ready = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	EXPECT_EQ(QmVulkanTargetSamplePlan(1, -1, Ready), EQmVulkanTargetSample::READY);
+	EXPECT_EQ(QmVulkanTargetSamplePlan(1, 0, Ready), EQmVulkanTargetSample::READY);
+	EXPECT_EQ(QmVulkanTargetSamplePlan(1, 1, Ready), EQmVulkanTargetSample::SKIP);
+	EXPECT_EQ(QmVulkanTargetSamplePlan(-1, -1, Ready), EQmVulkanTargetSample::SKIP);
+}
+
+TEST(VulkanTargetSampling, OnlyTransitionPopulatedImagesOutsideAnOffscreenPass)
+{
+	EXPECT_EQ(QmVulkanTargetSamplePlan(0, -1, VK_IMAGE_LAYOUT_UNDEFINED), EQmVulkanTargetSample::SKIP);
+	EXPECT_EQ(QmVulkanTargetSamplePlan(0, -1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL), EQmVulkanTargetSample::TRANSITION);
+	EXPECT_EQ(QmVulkanTargetSamplePlan(0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL), EQmVulkanTargetSample::SKIP);
+	EXPECT_EQ(QmVulkanTargetSamplePlan(0, 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), EQmVulkanTargetSample::SKIP);
 }

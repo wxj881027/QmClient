@@ -551,19 +551,47 @@ TEST_F(CGraphicsFrontendTest, DisabledTracyKeepsMapAndHudVerticesInOneBatch)
 	EXPECT_EQ(RenderCommands, 1);
 }
 
-TEST_F(CGraphicsFrontendTest, RoundedPanelCornerFansStayBoundedWhenCoordinatesCollapse)
+TEST_F(CGraphicsFrontendTest, ProjectedPanelsShareIndicesButRetainPerPanelOpacityAndOrder)
 {
-	material::CSurfaceMeshCache Cache;
+	m_Probe.m_MaterialGridVectors = 512;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(320, 240);
+	ASSERT_TRUE(Target.IsValid());
 	IGraphics::SRenderTargetDrawParams Panel;
-	Panel.m_W = Panel.m_H = 64.f;
-	Panel.m_Rounding = 0.125f;
+	Panel.m_W = 128.f;
+	Panel.m_H = 64.f;
+	Panel.m_Rounding = 16.f;
 	Panel.m_Corners = IGraphics::CORNER_ALL;
-	Panel.m_TiltX = 0.1f;
-	const auto Count = Cache.Prepare(Panel).size();
-	ASSERT_GT(Count, 0u);
-	// 这里的坐标间隔已经大于半径，四个相同的角点不能被当成四边形再次细分。
-	Panel.m_X = Panel.m_Y = 16777216.f;
-	EXPECT_EQ(Cache.Prepare(Panel).size(), Count);
+	Panel.m_TiltX = 0.25f;
+	Panel.m_EdgeFeather = 1.f;
+	constexpr unsigned Capacity = material::surface::MAX_BATCH;
+	for(unsigned i = 0; i <= Capacity; ++i)
+	{
+		Panel.m_Alpha = i % 2 ? 0.25f : 0.5f;
+		Panel.m_X = 10.f * i;
+		Graphics.DrawRenderTarget(Target, Panel);
+	}
+	Panel.m_Corners = IGraphics::CORNER_TL;
+	Graphics.DrawRenderTarget(Target, Panel);
+	m_pGraphics->Swap();
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vDraws.size(), 3u);
+	const auto &Shape = material::surface::Layout(material::ESurfacePattern::FEATHER_GRID);
+	ASSERT_EQ(vDraws[0]->m_Pattern, material::ESurfacePattern::FEATHER_GRID);
+	ASSERT_EQ(vDraws[0]->VertexCount(), Shape.m_Vertices * Capacity);
+	ASSERT_EQ(vDraws[1]->VertexCount(), Shape.m_Vertices);
+	EXPECT_EQ(vDraws[2]->m_Pattern, material::ESurfacePattern::ROUND_GRID_1);
+	for(unsigned i = 0; i <= Capacity; ++i)
+	{
+		const auto *pPoints = vDraws[i / Capacity]->m_pVertices + i % Capacity * Shape.m_Vertices;
+		EXPECT_EQ(pPoints[0].m_Color.a, 0);
+		const auto *pInner = std::find_if(pPoints, pPoints + Shape.m_Vertices, [](const auto &V) { return V.m_Color.a != 0; });
+		ASSERT_NE(pInner, pPoints + Shape.m_Vertices);
+		EXPECT_EQ(pInner->m_Color.a, i % 2 ? 64 : 128);
+		EXPECT_NEAR(pPoints[0].m_Pos.x, vDraws[0]->m_pVertices[0].m_Pos.x + 10.f * i, 0.0001f);
+	}
+	Graphics.DestroyRenderTarget(&Target);
 }
 
 TEST_F(CGraphicsFrontendTest, RoundedPanelReusesOnlyGeometryAndKeepsEachDrawIndependent)
@@ -619,14 +647,18 @@ TEST_F(CGraphicsFrontendTest, RoundedPanelReusesOnlyGeometryAndKeepsEachDrawInde
 			vpDraws.push_back(pDraw);
 		}
 	}
-	ASSERT_EQ(vpDraws.size(), 30u);
+	ASSERT_EQ(vpDraws.size(), 3u);
 	EXPECT_EQ(vpDraws[0]->m_TargetId, Target.Id());
 	EXPECT_EQ(vpDraws[1]->m_TargetId, Other.Id());
+	EXPECT_EQ(vpDraws[2]->m_TargetId, Target.Id());
 	EXPECT_NE(vpDraws[0]->m_State.m_BlendMode, vpDraws[1]->m_State.m_BlendMode);
 	EXPECT_EQ(vpDraws[0]->m_State.m_ScreenTL, vec2(0, 0));
 	EXPECT_EQ(vpDraws[1]->m_State.m_ScreenTL, vec2(40, 20));
-	ASSERT_EQ(vpDraws[0]->m_PrimCount, vpDraws[1]->m_PrimCount);
-	for(unsigned i = 0; i < vpDraws[0]->m_PrimCount * 4; ++i)
+	const unsigned Quads = vpDraws[0]->m_PrimCount;
+	ASSERT_EQ(vpDraws[1]->m_PrimCount, Quads * 5);
+	ASSERT_EQ(vpDraws[2]->m_PrimCount, Quads * 24);
+	const unsigned Stride = Quads * 4;
+	for(unsigned i = 0; i < Stride; ++i)
 	{
 		const auto &First = vpDraws[0]->m_pVertices[i];
 		const auto &Second = vpDraws[1]->m_pVertices[i];
@@ -637,13 +669,74 @@ TEST_F(CGraphicsFrontendTest, RoundedPanelReusesOnlyGeometryAndKeepsEachDrawInde
 	EXPECT_EQ(vpDraws[0]->m_pVertices[0].m_Pos, vec2(24, 32));
 	EXPECT_EQ(vpDraws[0]->m_pVertices[0].m_Tex, vec2(0.125f, 0.75f));
 	EXPECT_EQ(vpDraws[0]->m_pVertices[0].m_Color.a, 255);
-	EXPECT_EQ(vpDraws[2]->m_pVertices[0].m_Color.a, 128);
-	EXPECT_EQ(vpDraws[3]->m_pVertices[0].m_Tex, vec2(0.5625f, 0.25f));
-	EXPECT_EQ(vpDraws[4]->m_pVertices[0].m_Pos, vec2(16, 24));
-	EXPECT_LT(vpDraws[5]->m_pVertices[0].m_Color.r, 255);
-	EXPECT_EQ(vpDraws.back()->m_pVertices[0].m_Pos, vec2(40, 24));
+	EXPECT_EQ(vpDraws[1]->m_pVertices[Stride].m_Color.a, 128);
+	EXPECT_EQ(vpDraws[1]->m_pVertices[2 * Stride].m_Tex, vec2(0.5625f, 0.25f));
+	EXPECT_EQ(vpDraws[1]->m_pVertices[3 * Stride].m_Pos, vec2(16, 24));
+	EXPECT_LT(vpDraws[1]->m_pVertices[4 * Stride].m_Color.r, 255);
+	for(unsigned i = 0; i < 24; ++i)
+		EXPECT_EQ(vpDraws[2]->m_pVertices[i * Stride].m_Pos, vec2(17.f + i, 24.f));
 	Graphics.DestroyRenderTarget(&Other);
 	Graphics.DestroyRenderTarget(&Target);
+}
+
+TEST_F(CGraphicsFrontendTest, TargetDrawBatchesKeepDitherClipAndDrawOrder)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto A = Graphics.CreateRenderTarget(100, 80);
+	ASSERT_TRUE(A.IsValid());
+	Graphics.MapScreen(0, 0, 100, 80);
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = Panel.m_H = 10;
+	Graphics.DrawRenderTarget(A, Panel);
+	Panel.m_X = 18;
+	Graphics.DrawRenderTarget(A, Panel);
+	Panel.m_DitherBand = true;
+	Graphics.DrawRenderTarget(A, Panel);
+	Graphics.ClipEnable(1, 1, 8, 8);
+	Graphics.DrawRenderTarget(A, Panel);
+	Graphics.ClipDisable();
+	Graphics.DrawRenderTarget(A, Panel);
+	m_pGraphics->Swap();
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vDraws.size(), 4u);
+	ASSERT_EQ(vDraws[0]->m_PrimCount, 2u);
+	EXPECT_FLOAT_EQ(vDraws[0]->m_pVertices[0].m_Pos.x, 0.f);
+	EXPECT_FLOAT_EQ(vDraws[0]->m_pVertices[4].m_Pos.x, 18.f);
+	EXPECT_FALSE(vDraws[0]->m_DitherBand);
+	EXPECT_TRUE(vDraws[1]->m_DitherBand);
+	EXPECT_FALSE(vDraws[1]->m_State.m_ClipEnable);
+	EXPECT_TRUE(vDraws[2]->m_State.m_ClipEnable);
+	EXPECT_FALSE(vDraws[3]->m_State.m_ClipEnable);
+	Graphics.DestroyRenderTarget(&A);
+}
+
+TEST_F(CGraphicsFrontendTest, NestedPassAndSamplingTheBoundAttachmentAreRejected)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto A = Graphics.CreateRenderTarget(100, 80);
+	auto B = Graphics.CreateRenderTarget(100, 80);
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_W = Panel.m_H = 10;
+	ASSERT_TRUE(Graphics.BeginRenderTarget(A, ColorRGBA(0, 0, 0, 0)));
+	EXPECT_FALSE(Graphics.BeginRenderTarget(B, ColorRGBA(0, 0, 0, 0)));
+	Graphics.DrawRenderTarget(A, Panel);
+	Graphics.DrawRenderTarget(B, Panel);
+	Graphics.EndRenderTarget();
+	Graphics.EndRenderTarget();
+	ASSERT_TRUE(Graphics.BeginRenderTarget(B, ColorRGBA(0, 0, 0, 0)));
+	Graphics.DrawRenderTarget(A, Panel);
+	Graphics.EndRenderTarget();
+	m_pGraphics->Swap();
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_Begin>().size(), 2u);
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_RenderTarget_End>().size(), 2u);
+	const auto vDraws = Submitted<CCommandBuffer::SCommand_RenderTarget_Draw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	EXPECT_EQ(vDraws[0]->m_TargetId, B.Id());
+	EXPECT_EQ(vDraws[1]->m_TargetId, A.Id());
+	Graphics.DestroyRenderTarget(&B);
+	Graphics.DestroyRenderTarget(&A);
 }
 
 TEST_F(CGraphicsFrontendTest, RoundedPanelAllocationFailureStillDrawsAndNextFrameCanReuseTheMask)

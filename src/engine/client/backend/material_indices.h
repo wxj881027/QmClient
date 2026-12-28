@@ -1,6 +1,7 @@
 #ifndef ENGINE_CLIENT_BACKEND_MATERIAL_INDICES_H
 #define ENGINE_CLIENT_BACKEND_MATERIAL_INDICES_H
 
+#include <engine/client/material_surface_pattern.h>
 #include <engine/graphics.h>
 
 #include <cstdint>
@@ -36,5 +37,43 @@ struct SMaterialIndices
 		}
 	}
 };
+
+// 规则材质网格与面板共用一次只读缓冲上传，原网格的字节偏移保持不变。
+struct SDeviceMaterialIndices
+{
+	SMaterialIndices m_Grid;
+	uint16_t m_aSurfaces[material::surface::INDEX_COUNT];
+
+	static constexpr unsigned SurfaceFirst(material::ESurfacePattern Pattern)
+	{
+		return sizeof(SMaterialIndices) / sizeof(uint16_t) + material::surface::Layout(Pattern).m_FirstIndex;
+	}
+
+	SDeviceMaterialIndices()
+	{
+		using namespace material::surface;
+		for(size_t i = 0; i < LAYOUTS.size(); ++i)
+		{
+			const auto &Entry = LAYOUTS[i];
+			auto *pWrite = m_aSurfaces + Entry.m_FirstIndex;
+			for(unsigned Instance = 0; Instance < MAX_BATCH; ++Instance)
+			{
+				const unsigned Base = Instance * Entry.m_Vertices;
+				Visit(static_cast<EPattern>(i), [&](unsigned A, unsigned B, unsigned C, unsigned D) {
+					for(const auto Offset : {A, B, C, A, C, D})
+						*pWrite++ = static_cast<uint16_t>(Base + Offset);
+				});
+			}
+		}
+	}
+
+	static const SDeviceMaterialIndices &Shared()
+	{
+		static const SDeviceMaterialIndices s_Table;
+		return s_Table;
+	}
+};
+
+static_assert(offsetof(SDeviceMaterialIndices, m_aSurfaces) == sizeof(SMaterialIndices));
 
 #endif

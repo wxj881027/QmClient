@@ -20,6 +20,26 @@
 #include <utility>
 #include <vector>
 
+enum class EQmVulkanTargetSample
+{
+	SKIP,
+	READY,
+	TRANSITION,
+};
+
+// 只读附件可以像普通贴图一样交给录制线程。正在写入的附件不能同时采样，
+// 离屏通道内部也不能为了切换另一张图的布局而结束窗口通道。
+inline EQmVulkanTargetSample QmVulkanTargetSamplePlan(int Target, int ActiveTarget, VkImageLayout Layout)
+{
+	if(Target < 0 || Target == ActiveTarget)
+		return EQmVulkanTargetSample::SKIP;
+	if(Layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+		return EQmVulkanTargetSample::READY;
+	if(ActiveTarget >= 0 || Layout == VK_IMAGE_LAYOUT_UNDEFINED)
+		return EQmVulkanTargetSample::SKIP;
+	return EQmVulkanTargetSample::TRANSITION;
+}
+
 class CQmVulkanSwapPassPlan
 {
 	enum class EState
@@ -180,13 +200,99 @@ auto ReleaseQmVulkanCacheHeap(std::vector<std::unique_ptr<THeap>> &vpHeaps, type
 	return Next;
 }
 
-template<typename TFree>
-void FreeQmVulkanCommandBuffers(VkCommandPool Pool, std::vector<VkCommandBuffer> &Buffers, TFree &&Free)
+// 每个交换链图像的每个录制线程独占一个池。切换离屏目标只消费当前段，
+// 已写入主命令缓冲的段在提交栅栏完成前不能被重置。
+class CQmVulkanRecordingLane
 {
-	Buffers.erase(std::remove(Buffers.begin(), Buffers.end(), VkCommandBuffer{}), Buffers.end());
-	if(Pool != VK_NULL_HANDLE && !Buffers.empty())
-		Free(Pool, static_cast<uint32_t>(Buffers.size()), Buffers.data());
-	Buffers.clear();
+	VkCommandPool m_Pool = VK_NULL_HANDLE;
+	std::vector<VkCommandBuffer> m_vBuffers;
+	VkCommandBuffer m_Pending = VK_NULL_HANDLE;
+	size_t m_Next = 0;
+	bool m_NeedsReset = false;
+	unsigned m_UnderusedFrames = 0;
+
+public:
+	VkCommandBuffer Pending() const { return m_Pending; }
+	VkCommandBuffer Consume() { return std::exchange(m_Pending, VkCommandBuffer{}); }
+
+	template<typename TCreate, typename TReset, typename TAllocate, typename TBegin>
+	[[nodiscard]] VkCommandBuffer *GetOrBegin(TCreate &&Create, TReset &&Reset, TAllocate &&Allocate, TBegin &&Begin)
+	{
+		if(m_Pending != VK_NULL_HANDLE)
+			return &m_Pending;
+
+		if(m_Pool == VK_NULL_HANDLE)
+		{
+			VkCommandPool Pool = VK_NULL_HANDLE;
+			if(!Create(Pool))
+				return nullptr;
+			m_Pool = Pool;
+		}
+		// 整池重置只发生在实际再次录制时。休眠线程和空白帧不调用驱动。
+		if(m_NeedsReset)
+		{
+			if(!Reset(m_Pool))
+				return nullptr;
+			m_NeedsReset = false;
+		}
+		if(m_Next == m_vBuffers.size())
+		{
+			// 先保证句柄有落点，避免分配容器失败后遗留单个设备对象。
+			m_vBuffers.emplace_back();
+			if(!Allocate(m_Pool, m_vBuffers.back()))
+			{
+				m_vBuffers.pop_back();
+				return nullptr;
+			}
+		}
+		const auto Buffer = m_vBuffers[m_Next++];
+		if(!Begin(Buffer))
+			return nullptr;
+		m_Pending = Buffer;
+		return &m_Pending;
+	}
+
+	template<typename TDestroy>
+	void Release(TDestroy &&Destroy)
+	{
+		if(m_Pool != VK_NULL_HANDLE)
+			Destroy(std::exchange(m_Pool, VkCommandPool{}));
+		m_vBuffers.clear();
+		m_NeedsReset = false;
+		m_UnderusedFrames = 0;
+		m_Pending = VK_NULL_HANDLE;
+		m_Next = 0;
+	}
+
+	template<typename TDestroy>
+	void Retire(TDestroy &&Destroy)
+	{
+		if(m_Pool == VK_NULL_HANDLE)
+			return;
+		// 大量离屏段造成的峰值不常驻。按同一交换链槽位的回收次数计，避免频繁伸缩。
+		if(m_Next == 0 || (m_vBuffers.size() > 8 && m_Next < m_vBuffers.size() / 4))
+		{
+			if(++m_UnderusedFrames >= 120)
+			{
+				Release(Destroy);
+				return;
+			}
+		}
+		else
+			m_UnderusedFrames = 0;
+		m_NeedsReset |= m_Next != 0;
+		m_Next = 0;
+		m_Pending = VK_NULL_HANDLE;
+	}
+};
+
+template<typename TFree>
+void FreeQmVulkanCommandBuffers(VkCommandPool Pool, std::span<VkCommandBuffer> Buffers, TFree &&Free)
+{
+	const auto End = std::remove(Buffers.begin(), Buffers.end(), VkCommandBuffer{});
+	if(Pool != VK_NULL_HANDLE && End != Buffers.begin())
+		Free(Pool, static_cast<uint32_t>(End - Buffers.begin()), Buffers.data());
+	std::fill(Buffers.begin(), Buffers.end(), VkCommandBuffer{});
 }
 
 // 销毁命令到达后槽位可以立刻复用，旧的整组句柄由最后使用它的图形队列栅栏保护。

@@ -345,7 +345,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_Draw(const CCommandBu
 	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size())
 		return;
 	const SOpenGLRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	if(Target.m_Texture == 0 || pCommand->m_W <= 0.0f || pCommand->m_H <= 0.0f || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0)
+	if(Target.m_Texture == 0 || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0)
 		return;
 
 	UseProgram(m_pPrimitiveProgramTextured);

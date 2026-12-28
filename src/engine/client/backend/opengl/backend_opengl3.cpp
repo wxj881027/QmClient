@@ -562,14 +562,14 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		GLint Bytes = 0;
 		if(m_MaterialIndexBuffer)
 		{
-			const SMaterialIndices Grid;
+			const auto &Grid = SDeviceMaterialIndices::Shared();
 			glBindVertexArray(m_QuadVertexArray);
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
-			glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(Grid.m_aIndices), Grid.m_aIndices, GL_STATIC_DRAW);
+			glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(Grid), &Grid, GL_STATIC_DRAW);
 			glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &Bytes);
 			glBindVertexArray(0);
 		}
-		if(Bytes != static_cast<GLint>(sizeof(SMaterialIndices::m_aIndices)))
+		if(Bytes != static_cast<GLint>(sizeof(SDeviceMaterialIndices)))
 		{
 			// 仅撤销网格能力。前端仍可按原有密度展开顶点，普通精灵继续实例化。
 			glDeleteBuffers(1, &m_MaterialIndexBuffer);
@@ -963,7 +963,18 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 
 	const int Slot = m_CurrentStreamBuffer;
 	glBindVertexArray(Tex3D ? m_PrimitiveDrawVertexIdTex3D : Solid ? m_aSolidVertexArrays[Slot] : m_aPrimitiveDrawVertexId[Slot]);
-	if(Draw.m_Primitive == EPrimitiveType::QUADS)
+	if(Draw.m_Layout == CGraphicsStreamRun::ELayout::SURFACE)
+	{
+		const auto &Surface = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw &>(Command);
+		if(m_aLastIndexBufferBound[Slot] != m_MaterialIndexBuffer)
+		{
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_MaterialIndexBuffer);
+			m_aLastIndexBufferBound[Slot] = m_MaterialIndexBuffer;
+		}
+		const uintptr_t Offset = SDeviceMaterialIndices::SurfaceFirst(Surface.m_Pattern) * sizeof(uint16_t);
+		glDrawElements(GL_TRIANGLES, Surface.m_PrimCount * 6, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>(Offset));
+	}
+	else if(Draw.m_Primitive == EPrimitiveType::QUADS)
 	{
 		// 共用索引表的偏移按四边形计，兼容没有 BaseVertex 的 GLES 和 WebGL。
 		if(Tex3D || Solid)

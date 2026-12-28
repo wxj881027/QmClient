@@ -4289,7 +4289,23 @@ void CClient::PumpNetwork()
 	int NetworkChunksProcessed = 0;
 	const int FirstConn = m_NetworkPumpFirstConn;
 	m_NetworkPumpFirstConn = (FirstConn + 1) % NUM_CONNS;
-	for(int ConnIndex = 0; ConnIndex < NUM_CONNS; ConnIndex++)
+	// 未拆完的分块、内核已交给 Linux 批量缓冲的数据都优先于本轮空闲判断。
+	// 只用一次查询排除整组空队列。有任一连接可读时仍按原轮转顺序接收，避免为其他连接保留过时的可读标志。
+	const bool QueuesEmpty = [&] {
+		if(m_pMapDownloadWriter)
+			return false;
+		NETSOCKET aSockets[NUM_CONNS];
+		for(int i = 0; i < NUM_CONNS; ++i)
+		{
+			if(m_aNetClient[i].HasBufferedPacket())
+				return false;
+			aSockets[i] = m_aNetClient[i].m_Socket;
+		}
+		return net_udp_queues_empty(aSockets, std::size(aSockets));
+	}();
+	if(QueuesEmpty && TrackSnapshotGap)
+		SnapshotConnDrained = m_aNetClient[SnapshotConn].m_Socket != nullptr;
+	for(int ConnIndex = 0; !QueuesEmpty && ConnIndex < NUM_CONNS; ConnIndex++)
 	{
 		const int Conn = (FirstConn + ConnIndex) % NUM_CONNS;
 		while(NetworkChunksProcessed < gs_NetworkPumpMaxChunksPerFrame &&
@@ -9862,7 +9878,12 @@ int main(int argc, const char **argv)
 		if(!pStorage)
 		{
 			log_error("client", "Failed to initialize the storage location (see details above)");
-			std::string Message = std::string("Failed to initialize the storage location. See details below.\n\n") + MemoryLogger.ConcatenatedLines();
+			const std::string Details = MemoryLogger.ConcatenatedLines();
+			std::string Message = "Failed to initialize the storage location.";
+			if(!Details.empty())
+				Message += "\n\n" + Details;
+			else
+				Message += " Check storage.cfg and the permissions of your save directory.";
 			pClient->ShowMessageBox({.m_pTitle = "Storage Error", .m_pMessage = Message.c_str()});
 			PerformAllCleanup();
 			return -1;

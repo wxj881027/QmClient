@@ -324,7 +324,7 @@ CGraphics_Threaded::CGraphics_Threaded()
 	m_GLRenderTargetExternalPassRequiresSingleSample = false;
 	m_MultiSamplingCount = 0;
 	m_PendingMultiSamplingCount = -1;
-	m_RenderTargetActive = false;
+	m_ActiveRenderTarget.Invalidate();
 
 	m_RenderEnable = true;
 	m_DoScreenshot = false;
@@ -1060,7 +1060,7 @@ void CGraphics_Threaded::DestroyRenderTarget(CRenderTargetHandle *pTarget)
 	}
 
 	FlushVertices();
-	m_RenderTargets.Release(TargetId, pTarget->Generation(), m_RenderTargetActive, [this](int Id) {
+	m_RenderTargets.Release(TargetId, pTarget->Generation(), m_ActiveRenderTarget.IsValid(), [this](int Id) {
 		CCommandBuffer::SCommand_RenderTarget_Destroy Cmd;
 		Cmd.m_TargetId = Id;
 		AddCmd(Cmd);
@@ -1070,7 +1070,7 @@ void CGraphics_Threaded::DestroyRenderTarget(CRenderTargetHandle *pTarget)
 
 bool CGraphics_Threaded::BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA ClearColor)
 {
-	if(!IsRenderTargetSupported() || m_RenderTargetActive || !Target.IsValid())
+	if(!IsRenderTargetSupported() || m_ActiveRenderTarget.IsValid() || !Target.IsValid())
 		return false;
 	const size_t TargetId = Target.Id();
 	if(!IsRenderTargetHandleAllocated(Target))
@@ -1088,7 +1088,7 @@ bool CGraphics_Threaded::BeginRenderTarget(CRenderTargetHandle Target, ColorRGBA
 	Cmd.m_State = m_State;
 	Cmd.m_State.m_ClipEnable = false;
 	AddCmd(Cmd);
-	m_RenderTargetActive = true;
+	m_ActiveRenderTarget = Target;
 	return true;
 }
 
@@ -1111,7 +1111,7 @@ void CGraphics_Threaded::TracyGpuMarker(const char *pName, bool Begin)
 
 void CGraphics_Threaded::EndRenderTarget()
 {
-	if(!IsRenderTargetSupported() || !m_RenderTargetActive)
+	if(!IsRenderTargetSupported() || !m_ActiveRenderTarget.IsValid())
 		return;
 	if(m_In3DPass)
 		End3D();
@@ -1120,7 +1120,7 @@ void CGraphics_Threaded::EndRenderTarget()
 	CCommandBuffer::SCommand_RenderTarget_End Cmd;
 	Cmd.m_State = m_State;
 	AddCmd(Cmd);
-	m_RenderTargetActive = false;
+	m_ActiveRenderTarget.Invalidate();
 	m_RenderTargets.FlushDeferred([this](int Id) {
 		CCommandBuffer::SCommand_RenderTarget_Destroy DestroyCmd;
 		DestroyCmd.m_TargetId = Id;
@@ -1130,7 +1130,7 @@ void CGraphics_Threaded::EndRenderTarget()
 
 void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &InputParams)
 {
-	if(!IsRenderTargetSupported() || !Target.IsValid() || InputParams.m_W <= 0.0f || InputParams.m_H <= 0.0f)
+	if(!IsRenderTargetSupported() || !Target.IsValid() || Target == m_ActiveRenderTarget || InputParams.m_W <= 0.0f || InputParams.m_H <= 0.0f)
 		return;
 	const size_t TargetId = Target.Id();
 	if(!IsRenderTargetHandleAllocated(Target))
@@ -1142,16 +1142,13 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	FlushVertices();
 	CCommandBuffer::SCommand_RenderTarget_Draw Cmd;
 	Cmd.m_TargetId = TargetId;
-	Cmd.m_X = Params.m_X;
-	Cmd.m_Y = Params.m_Y;
-	Cmd.m_W = Params.m_W;
-	Cmd.m_H = Params.m_H;
-	Cmd.m_Alpha = std::clamp(Params.m_Alpha, 0.0f, 1.0f);
 	Cmd.m_DitherBand = Params.m_DitherBand ? 1 : 0;
 	Cmd.m_State = m_State;
-	if(m_pHudCapture && Cmd.m_Alpha > 0)
+	// 采样源只由目标句柄决定，外部遗留纹理不参与绑定或分批。
+	Cmd.m_State.m_Texture = -1;
+	if(m_pHudCapture && Params.m_Alpha > 0.0f)
 	{
-		IncludeHudBounds(vec2(Cmd.m_X, Cmd.m_Y), vec2(Cmd.m_X + Cmd.m_W, Cmd.m_Y + Cmd.m_H));
+		IncludeHudBounds(vec2(Params.m_X, Params.m_Y), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H));
 		ApplyHudProjection(Cmd.m_State);
 	}
 	Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
@@ -1159,16 +1156,19 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 		Cmd.m_State.m_BlendMode = EBlendMode::NONE;
 
 	const auto Mesh = m_SurfaceMeshes.Prepare(Params);
-	if(Mesh.empty())
+	if(Mesh.m_Points.empty())
 		return;
-	Cmd.m_PrimCount = static_cast<unsigned>(Mesh.size() / 4);
-	AddCmdWithData(Cmd, Cmd.m_pVertices, Mesh.size_bytes());
-	material::CSurfaceMeshCache::Write(Mesh, Params, Cmd.m_pVertices);
+	// 规则材质网格和面板共用同一份设备索引表。缺少该能力时按原顺序展开。
+	if(m_MaterialGridVectors)
+		Cmd.m_Pattern = Mesh.m_Pattern;
+	Cmd.m_PrimCount = material::surface::Layout(Mesh.m_Pattern).m_Quads;
+	AddCmdWithData(Cmd, Cmd.m_pVertices, Cmd.VertexCount() * sizeof(*Cmd.m_pVertices));
+	material::CSurfaceMeshCache::Write(Mesh, Params, Cmd.Indexed(), Cmd.m_pVertices);
 }
 
 bool CGraphics_Threaded::CaptureBackbufferToRenderTarget(CRenderTargetHandle Target)
 {
-	if(!IsBackbufferCaptureSupported() || m_RenderTargetActive || !Target.IsValid())
+	if(!IsBackbufferCaptureSupported() || m_ActiveRenderTarget.IsValid() || !Target.IsValid())
 		return false;
 	const size_t TargetId = Target.Id();
 	if(!IsRenderTargetHandleAllocated(Target))
@@ -1365,7 +1365,7 @@ IGraphics::CRenderTargetReadbackHandle CGraphics_Threaded::BeginRenderTargetRead
 
 IGraphics::CRenderTargetReadbackHandle CGraphics_Threaded::QueueRenderTargetReadback(CRenderTargetHandle Target, ivec2 Extent)
 {
-	if(!IsRenderTargetSupported() || m_RenderTargetActive || !Target.IsValid())
+	if(!IsRenderTargetSupported() || m_ActiveRenderTarget.IsValid() || !Target.IsValid())
 		return CRenderTargetReadbackHandle();
 	const size_t TargetId = Target.Id();
 	if(!IsRenderTargetHandleAllocated(Target))
@@ -1485,7 +1485,7 @@ bool CGraphics_Threaded::BeginOffscreenTileFrame(int TileWidth, int TileHeight, 
 		(int64_t)TileOriginY + TileHeight > LogicalHeight)
 		return false;
 	// 后端同一时间只能有一个活动渲染目标：已经处在离屏帧或别的离屏层里时不再嵌套。
-	if(m_OffscreenFrameTarget.IsValid() || m_RenderTargetActive)
+	if(m_OffscreenFrameTarget.IsValid() || m_ActiveRenderTarget.IsValid())
 		return false;
 	if(!IsRenderTargetSupported())
 		return false;
@@ -1560,7 +1560,7 @@ bool CGraphics_Threaded::BeginVideoFrame(int Width, int Height, int SampleCount)
 	// 后端同一时间只能有一个活动渲染目标：本帧的视频离屏已开始、静帧离屏或别的
 	// 离屏层进行中时不嵌套。目标句柄有效只代表「可跨帧复用」，不是进行中的标志
 	//（否则第二帧起会被误判为嵌套，每帧都失败）。
-	if(m_VideoFrameActive || m_RenderTargetActive || m_OffscreenFrameTarget.IsValid())
+	if(m_VideoFrameActive || m_ActiveRenderTarget.IsValid() || m_OffscreenFrameTarget.IsValid())
 		return false;
 	if(!IsRenderTargetSupported())
 		return false;
@@ -1999,7 +1999,7 @@ void CFrameCommandStream::CompleteSubmittedReadbacks()
 void CGraphics_Threaded::SubmitWorldCommands()
 {
 	if(!g_Config.m_GfxAsyncRenderOld || m_Drawing != EDrawing::NONE || m_NumVertices != 0 ||
-		m_In3DPass || m_VideoFrameActive || m_RenderTargetActive || m_OffscreenFrameTarget.IsValid())
+		m_In3DPass || m_VideoFrameActive || m_ActiveRenderTarget.IsValid() || m_OffscreenFrameTarget.IsValid())
 		return;
 #if defined(CONF_VIDEORECORDER)
 	if(IVideo::Current())
@@ -2529,7 +2529,7 @@ void CGraphics_Threaded::QuadsDrawMaterial(const SMaterialGrid &Grid)
 	const vec4 Projection = m_State.ScreenTransform();
 	if(!m_pHudCapture)
 	{
-		const CSpriteClip Clip(m_State, ScreenWidth(), ScreenHeight(), m_RenderTargetActive);
+		const CSpriteClip Clip(m_State, ScreenWidth(), ScreenHeight(), m_ActiveRenderTarget.IsValid());
 		const vec2 Half((std::abs(Grid.m_X.x) + std::abs(Grid.m_Y.x)) * 0.5f, (std::abs(Grid.m_X.y) + std::abs(Grid.m_Y.y)) * 0.5f);
 		if(Clip.Excludes(Projection, Grid.m_Origin + (Grid.m_X + Grid.m_Y) * 0.5f, Half))
 			return;
@@ -2552,7 +2552,7 @@ void CGraphics_Threaded::QuadsDrawTrail(const SMaterialTrail &Trail)
 	if(!m_pHudCapture)
 	{
 		// 连同两端之间全部旋转姿态一起判断。本体在画面外时，较早的样本仍可能可见。
-		const CSpriteClip Clip(m_State, ScreenWidth(), ScreenHeight(), m_RenderTargetActive);
+		const CSpriteClip Clip(m_State, ScreenWidth(), ScreenHeight(), m_ActiveRenderTarget.IsValid());
 		const float Extent = std::abs(Trail.m_Size.x) + std::abs(Trail.m_Size.y);
 		const vec2 Half((Extent + std::abs(Trail.m_Delta.x)) * 0.5f, (Extent + std::abs(Trail.m_Delta.y)) * 0.5f);
 		if(Clip.Excludes(Projection, Trail.m_Center - Trail.m_Delta * 0.5f, Half))
@@ -4192,7 +4192,7 @@ bool CCommandBuffer::ExtendSpriteBatch(SCommand_RenderQuadContainerEx::SBatch &B
 template<typename TSprite, typename FPack>
 void CGraphics_Threaded::RecordSpriteLayers(std::span<const TSprite> Layers, CCommandBuffer::SState State, FPack &&Pack)
 {
-	const CSpriteClip Clip(State, ScreenWidth(), ScreenHeight(), m_RenderTargetActive);
+	const CSpriteClip Clip(State, ScreenWidth(), ScreenHeight(), m_ActiveRenderTarget.IsValid());
 	unsigned Count = 0;
 	for(const auto &Sprite : Layers)
 	{
@@ -4446,7 +4446,7 @@ void CGraphics_Threaded::RenderQuadContainerEx(int ContainerIndex, int QuadOffse
 			(static_cast<size_t>(QuadOffset) < Container.m_LayerPrefix || CanPackSprite(Quad.m_aVertices)))
 		{
 			const vec2 Half = Quad.m_aVertices[2].m_Pos;
-			const CSpriteClip Clip(Cmd.m_State, ScreenWidth(), ScreenHeight(), m_RenderTargetActive);
+			const CSpriteClip Clip(Cmd.m_State, ScreenWidth(), ScreenHeight(), m_ActiveRenderTarget.IsValid());
 			if((Cmd.m_VertexColor.a == 0.f && Cmd.m_State.m_BlendMode == EBlendMode::ALPHA) ||
 				Clip.Excludes({Cmd.m_State.ScreenTransform(), vec4(Half.x, Half.y, m_Rotation, 0.f), {}, Cmd.m_VertexColor}))
 			{
@@ -5428,9 +5428,9 @@ void CGraphics_Threaded::Shutdown()
 	m_RenderTargetReadbacks.Clear();
 	m_VideoFrameReadbacks.Reset();
 	m_RenderTargets.Clear();
-	if(m_RenderTargetActive)
+	if(m_ActiveRenderTarget.IsValid())
 		m_State = m_RenderTargetSavedState;
-	m_RenderTargetActive = false;
+	m_ActiveRenderTarget.Invalidate();
 	m_GLRenderTargetsSupported = false;
 	m_GLRenderTargetGaussianBlurSupported = false;
 	m_GLBackbufferCaptureSupported = false;

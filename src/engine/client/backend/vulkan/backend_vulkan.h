@@ -14,6 +14,7 @@ class CQmVulkanRenderScheduler
 	size_t m_WorkerCount = 0;
 	size_t m_DrawsPerWorker = 1;
 	size_t m_RecordedDraws = 0;
+	size_t m_EstimatedDraws = 0;
 	size_t m_ThreadIndex = 1;
 	size_t m_FirstWorker = 1;
 	bool m_MainThreadOnly = false;
@@ -33,6 +34,15 @@ public:
 			m_WorkerCount = 0;
 		m_DrawsPerWorker = m_WorkerCount > 0 ? EstimatedDraws / m_WorkerCount + (EstimatedDraws % m_WorkerCount != 0) : 1;
 		m_RecordedDraws = 0;
+		m_EstimatedDraws = EstimatedDraws;
+	}
+
+	// 只有上一段的全部次级缓冲已按顺序嵌入主命令流，才可从第一条录制通道重新分配。
+	void ResumeSwapPass(size_t ThreadCount)
+	{
+		const size_t Remaining = m_EstimatedDraws - std::min(m_EstimatedDraws, m_RecordedDraws);
+		NewFrame();
+		StartCommands(ThreadCount, Remaining);
 	}
 
 	size_t CurrentThreadIndex() const { return m_MainThreadOnly ? 0 : m_ThreadIndex; }
@@ -56,7 +66,7 @@ public:
 
 	void UseMainThread() { m_MainThreadOnly = true; }
 
-	// 工作线程各持有本帧唯一的次级命令缓冲。结束录制后必须等到下一帧才能重用。
+	// 同一绘制段内，已完成的次级缓冲还在等待按线程顺序执行。
 	// 前段只用了部分线程时，后续命令可以继续交给编号更大的空闲线程。
 	void SealWorkers(size_t LastWorker)
 	{
@@ -69,7 +79,7 @@ public:
 
 	void NewFrame()
 	{
-		// 主线程尾段执行在所有工作线程之后，只能在帧边界恢复工作线程。
+		// 主线程尾段执行在所有工作线程之后，完整结束绘制段后才能恢复工作线程。
 		m_FirstWorker = 1;
 		m_ThreadIndex = 1;
 		m_MainThreadOnly = false;

@@ -107,35 +107,6 @@ TEST(GraphicsRenderTargetGaussianBlur, ThreadedFrontendBuildsModeSpecificPassCha
 	EXPECT_NE(Body.find("Command.m_Upsample = Upsample"), std::string::npos);
 }
 
-TEST(GraphicsRenderTargetBackbufferCapture, VulkanRecordsPostCaptureDrawsInline)
-{
-	const std::string Source = ReadFile("src/engine/client/backend/vulkan/backend_vulkan.cpp");
-	const std::string Body = ExtractFunctionBody(Source, "[[nodiscard]] bool GetGraphicCommandBuffer");
-	const std::string StartBody = ExtractFunctionBody(Source, "void StartCommands");
-	const std::string PrepareBody = ExtractFunctionBody(Source, "[[nodiscard]] bool PrepareFrame");
-	ASSERT_FALSE(Body.empty());
-	ASSERT_FALSE(StartBody.empty());
-	ASSERT_FALSE(PrepareBody.empty());
-	EXPECT_NE(Body.find("if(m_RenderTargetActive)"), std::string::npos);
-	EXPECT_NE(Body.find("if(RenderThreadIndex == 0)"), std::string::npos);
-	EXPECT_NE(Body.find("m_vMainDrawCommandBuffers[m_CurImageIndex]"), std::string::npos);
-	EXPECT_EQ(StartBody.find("m_ForceSingleThreadedRender = false"), std::string::npos);
-	EXPECT_NE(PrepareBody.find("m_ForceSingleThreadedRender = false"), std::string::npos);
-}
-
-TEST(GraphicsRenderTargetGaussianBlur, FrontendRejectsNestedRenderTargets)
-{
-	const std::string Source = ReadFile("src/engine/client/graphics_threaded.cpp");
-	const std::string BeginBody = ExtractFunctionBody(Source, "bool CGraphics_Threaded::BeginRenderTarget");
-	const std::string EndBody = ExtractFunctionBody(Source, "void CGraphics_Threaded::EndRenderTarget");
-	ASSERT_FALSE(BeginBody.empty());
-	ASSERT_FALSE(EndBody.empty());
-	EXPECT_NE(BeginBody.find("m_RenderTargetActive"), std::string::npos);
-	EXPECT_NE(BeginBody.find("m_RenderTargetActive = true"), std::string::npos);
-	EXPECT_NE(EndBody.find("!m_RenderTargetActive"), std::string::npos);
-	EXPECT_NE(EndBody.find("m_RenderTargetActive = false"), std::string::npos);
-}
-
 TEST(GraphicsRenderTargetBackgroundLayer, MediaIslandReusesSharedBackdropWithoutSwapchainCapture)
 {
 	// HUD 无法在无 GPU 的单元测试里观察真实模糊纹理；这里只锁定迁移终态：

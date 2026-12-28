@@ -3574,6 +3574,7 @@ if(CLIENT)
     graphics_threaded.h
     material_surface.cpp
     material_surface.h
+    material_surface_pattern.h
     buffer_container_pool.h
     buffer_object_pool.h
     graphics_buffer_pair.h
@@ -4531,6 +4532,8 @@ if(CLIENT)
     components/qmclient/skin_pixel_prepare.h
     components/qmclient/skin_prepared_textures.h
     components/qmclient/skin_prepared_visuals.h
+    components/qmclient/skin_queue_roster.h
+    components/qmclient/skin_queue_rotation.h
     components/qmclient/skin_source.h
     components/qmclient/skin_source_registry.cpp
     components/qmclient/skin_source_registry.h
@@ -5714,6 +5717,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/android_jni_calls_test.cpp
     src/test/unit/client/android_jni_string_test.cpp
     src/test/unit/client/client_scene_test.cpp
+    src/test/unit/client/player_profiles_test.cpp
     src/test/unit/client/controls_input_reset_test.cpp
     src/test/unit/client/local_server_launch_test.cpp
     src/test/unit/client/android_jni_server_string_test.cpp
@@ -7647,6 +7651,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/qmclient/client/qm_map_upload_file_failure_test.cpp
       src/test/integration/qmclient/client/qm_sponsors_publication_allocation_test.cpp
       src/test/integration/engine/graphics_frontend_lifecycle_test.cpp
+      src/test/unit/engine/graphics/material_surface_test.cpp
       src/test/integration/qmclient/settings/qm_tclient_config_string_edit_test.cpp
       src/test/integration/qmclient/settings/settings_card_width_allocation_test.cpp
       src/test/integration/qmclient/settings/qm_warlist_card_removal_test.cpp

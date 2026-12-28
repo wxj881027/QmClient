@@ -10,6 +10,7 @@
 
 #include <sys/types.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <iterator> // std::size
@@ -37,6 +38,7 @@ static constexpr unsigned char LOOPBACKADDR_IPV6[16] = {0, 0, 0, 0, 0, 0, 0, 0, 
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 
@@ -1221,7 +1223,9 @@ void net_buffer_init(NETSOCKET_BUFFER *buffer)
 void net_buffer_reinit(NETSOCKET_BUFFER *buffer)
 {
 #if defined(CONF_PLATFORM_LINUX)
-	for(int i = 0; i < VLEN; i++)
+	// recvmmsg 只改写本次返回的地址长度。额外恢复下一个可能中途出错的槽位。
+	const int Count = std::clamp(buffer->size + 1, 1, VLEN);
+	for(int i = 0; i < Count; i++)
 	{
 		buffer->msgs[i].msg_hdr.msg_namelen = sizeof(buffer->sockaddrs[i]);
 	}
@@ -1236,6 +1240,54 @@ void net_buffer_simple(NETSOCKET_BUFFER *buffer, char **buf, int *size)
 #else
 	*buf = buffer->buf;
 	*size = sizeof(buffer->buf);
+#endif
+}
+
+bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count)
+{
+#if defined(CONF_FAMILY_WINDOWS)
+	WSAPOLLFD aDescriptors[16];
+	constexpr short Read = POLLRDNORM;
+#else
+	pollfd aDescriptors[16];
+	constexpr short Read = POLLIN;
+#endif
+	size_t Used = 0;
+	for(size_t i = 0; i < Count; ++i)
+	{
+		const auto Socket = pSockets[i];
+		if(!Socket)
+			continue;
+#if defined(CONF_PLATFORM_LINUX)
+		// 已经从内核取回的批量数据跨越本轮收包预算时，内核队列可能已空。
+		if(Socket->buffer.pos < Socket->buffer.size)
+			return false;
+#endif
+#if defined(CONF_WEBSOCKETS)
+		// WebSocket 自带接收队列，不由原生 UDP 文件描述符反映。
+		if(Socket->web_ipv4sock >= 0 || Socket->web_ipv6sock >= 0)
+			return false;
+#endif
+		for(const int Fd : {Socket->ipv4sock, Socket->ipv6sock})
+		{
+			if(Fd < 0)
+				continue;
+			if(Used == std::size(aDescriptors))
+				return false;
+			auto &Entry = aDescriptors[Used++];
+			Entry.fd = Fd;
+			Entry.events = Read;
+			Entry.revents = 0;
+		}
+	}
+
+	if(!Used)
+		return true;
+	// 零超时。错误也走原接收路径，以便保留各平台原有的错误处理。
+#if defined(CONF_FAMILY_WINDOWS)
+	return WSAPoll(aDescriptors, static_cast<ULONG>(Used), 0) == 0;
+#else
+	return poll(aDescriptors, static_cast<nfds_t>(Used), 0) == 0;
 #endif
 }
 

@@ -185,10 +185,32 @@ def scenario_normal_build_rejects_test_override(build: Path, cwd: Path, workspac
 		raise AssertionError("normal client accepted a runtime storage override")
 
 
+def scenario_isolated_build_reports_missing_root(build: Path, workspace: Path) -> None:
+	# 模拟直接双击测试版。即便旁边的配置有可写路径，也不得悄悄改用它。
+	directory = workspace / "isolated-client"
+	save = workspace / "isolated-fallback"
+	directory.mkdir()
+	save.mkdir()
+	shutil.copy2(build / "DDNet.exe", directory / "DDNet.exe")
+	for dll in build.glob("*.dll"):
+		shutil.copy2(dll, directory / dll.name)
+	(directory / "storage.cfg").write_text(f"add_path {save.as_posix()}\n", encoding="utf-8")
+	client = Process("client", [str(directory / "DDNet.exe")], directory, env={"QMCLIENT_TEST_STORAGE_ROOT": ""})
+	try:
+		client.wait_for(lambda line: "requires QMCLIENT_TEST_STORAGE_ROOT" in line, "missing isolated profile diagnostic", 10)
+		client.wait_for(lambda line: "Failed to initialize the storage location" in line, "isolated startup guard", 10)
+		client.kill()
+	finally:
+		client.stop()
+	if any(save.iterdir()) or (directory / "profile").exists():
+		raise AssertionError("missing test root unexpectedly selected a fallback profile")
+
+
 def main() -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("build_dir", type=Path)
 	parser.add_argument("--normal-build", type=Path)
+	parser.add_argument("--isolated-build", type=Path)
 	args = parser.parse_args()
 	build = args.build_dir.resolve(strict=True)
 	workspace = REPO_ROOT / "tmp" / f"portable-storage-{uuid.uuid4().hex}"
@@ -211,6 +233,8 @@ def main() -> int:
 	scenario_unreadable_executable_config_does_not_fallback(moved, workspace)
 	if args.normal_build is not None:
 		scenario_normal_build_rejects_test_override(args.normal_build.resolve(strict=True), cwd, workspace)
+	if args.isolated_build is not None:
+		scenario_isolated_build_reports_missing_root(args.isolated_build.resolve(strict=True), workspace)
 	print("portable defaults, explicit storage paths, relocation and failure isolation: passed")
 	return 0
 

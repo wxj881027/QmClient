@@ -88,9 +88,11 @@ TEST(Network, UnpackChunks)
 	Connection.m_Sixup = false;
 
 	CPacketChunkUnpacker Unpacker;
+	ASSERT_FALSE(Unpacker.HasPacket());
 	Unpacker.FeedPacket(NETADDR{}, Packet, &Connection, 0);
 	for(int i = 0; i < NumChunks; i++)
 	{
+		ASSERT_TRUE(Unpacker.HasPacket());
 		CNetChunk Chunk;
 		ASSERT_TRUE(Unpacker.UnpackNextChunk(&Chunk));
 		EXPECT_EQ(Chunk.m_DataSize, aSizes[i]);
@@ -99,6 +101,7 @@ TEST(Network, UnpackChunks)
 	}
 	CNetChunk Chunk;
 	EXPECT_FALSE(Unpacker.UnpackNextChunk(&Chunk));
+	EXPECT_FALSE(Unpacker.HasPacket());
 }
 
 TEST(Network, UnpackChunksRejectsTruncatedHeadersAndPayloads)

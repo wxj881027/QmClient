@@ -451,6 +451,7 @@ class CPacketChunkUnpacker
 public:
 	void FeedPacket(const NETADDR &Addr, const CNetPacketConstruct &Packet, CNetConnection *pConnection, int ClientId);
 	bool UnpackNextChunk(CNetChunk *pChunk);
+	bool HasPacket() const { return m_Valid; }
 	void Reset();
 
 private:
@@ -716,6 +717,7 @@ public:
 	void Connect7(const NETADDR *pAddr, int NumAddrs);
 
 	// communication
+	bool HasBufferedPacket() const { return m_PacketChunkUnpacker.HasPacket(); }
 	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr);
 	int Send(CNetChunk *pChunk);
 	void SetQmUpstreamCopies(int Copies) { m_Connection.SetQmUpstreamCopies(Copies); }

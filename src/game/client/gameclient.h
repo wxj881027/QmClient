@@ -779,6 +779,7 @@ public:
 	CSnapState m_Snap;
 	uint64_t PlayerVisibilityRevision() const { return m_Visibility.Sync(VisibilityScope()); }
 	uint64_t PlayerIdentityRevision() const { return m_PlayerDirectory.IdentityRevision(); }
+	uint64_t PlayerAppearanceRevision() const { return m_PlayerDirectory.AppearanceRevision(); }
 	const CClientScene &Scene() const { return m_Scene; }
 	vec2 ServerPosition(int Id, float Intra) const { return m_Scene.ServerPosition(Id, m_Snap.m_aCharacters[Id], Intra); }
 	void InvalidateRenderedPrediction() { m_Scene.InvalidatePredictions(); }
@@ -830,6 +831,7 @@ public:
 		friend class CGameClient;
 		CGameClient *m_pGameClient;
 		int m_ClientId;
+		CPlayerDirectory::SProfileFlags DecodeProfile(const CNetObj_ClientInfo &Info, CPlayerDirectory::SProfileContext ProfileContext);
 		int LocalSkinConfigIndex() const;
 		void BuildLocalSkinDescriptor(CSkinDescriptor &SkinDescriptor, int Dummy) const;
 

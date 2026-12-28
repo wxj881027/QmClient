@@ -56,6 +56,29 @@ TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)
 	EXPECT_EQ(Stream.Take(*p->m_pNext).m_First, 16u);
 }
 
+TEST(GraphicsStreamRun, IndexedPanelsUploadOnlyUniquePointsBetweenRegularQuads)
+{
+	T Buffer(4096, 32768);
+	auto First = Quad();
+	auto Last = Quad();
+	T::SCommand_RenderTarget_Draw Panel;
+	Panel.m_Pattern = material::ESurfacePattern::FEATHER_GRID;
+	const auto &Layout = material::surface::Layout(Panel.m_Pattern);
+	Panel.m_PrimCount = Layout.m_Quads * 2;
+	ASSERT_TRUE(Record(Buffer, First, 4));
+	ASSERT_TRUE(Record(Buffer, Panel, Layout.m_Vertices * 2));
+	ASSERT_TRUE(Record(Buffer, Last, 4));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	auto *p = Buffer.Head();
+	EXPECT_EQ(Stream.Take(*p).m_UploadBytes, 4 * sizeof(T::SVertex));
+	const auto Surface = Stream.Take(*p->m_pNext);
+	EXPECT_EQ(Surface.m_Layout, ELayout::SURFACE);
+	EXPECT_EQ(Surface.m_First, 0u);
+	EXPECT_EQ(Surface.m_UploadBytes, 2 * Layout.m_Vertices * sizeof(T::SVertex));
+	EXPECT_EQ(Stream.Take(*p->m_pNext->m_pNext).m_UploadBytes, 4 * sizeof(T::SVertex));
+}
+
 TEST(GraphicsStreamRun, SeparateLayoutsNeverShareADeviceBinding)
 {
 	T Buffer(4096, 4096);

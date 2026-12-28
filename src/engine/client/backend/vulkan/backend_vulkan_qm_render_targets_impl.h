@@ -235,7 +235,10 @@ inline void CCommandProcessorFragment_Vulkan::BeginSwapRenderPass(VkRenderPass R
 #if defined(QMCLIENT_TRACY_ENABLED)
 	Inline = Inline && m_pTracyVkCtx == nullptr;
 #endif
-	m_SwapPassPlan.Begin(RenderPass == m_VKRenderPassLoad, Inline);
+	const bool Resume = RenderPass == m_VKRenderPassLoad;
+	if(Resume && m_ThreadCount > 1)
+		m_RenderScheduler.ResumeSwapPass(m_ThreadCount);
+	m_SwapPassPlan.Begin(Resume, Inline);
 	m_SwapPassClearColor = {{{m_aClearColor[0], m_aClearColor[1], m_aClearColor[2], m_aClearColor[3]}}};
 	m_SwapRenderPassActive = true;
 	ResetDrawCommandState(0);
@@ -248,9 +251,7 @@ inline bool CCommandProcessorFragment_Vulkan::FlushSwapRenderPass(bool PreserveM
 		vkCmdEndRenderPass(GetMainGraphicCommandBuffer());
 		return true;
 	}
-	const auto &Frame = CurrentFrame();
-	const bool HasDraws = Frame.m_RecordingSegment != VK_NULL_HANDLE ||
-		std::any_of(Frame.m_vWorkers.begin(), Frame.m_vWorkers.end(), [](const SWorkerRecording &Worker) { return Worker.m_Used; });
+	const bool HasDraws = CurrentFrame().HasPendingDraws();
 	return m_SwapPassPlan.Flush(HasDraws, PreserveMultisampling, [&](bool Load, bool Store) {
 		auto &CommandBuffer = GetMainGraphicCommandBuffer();
 		const auto Info = SwapPassBeginInfo(Load, Store);
@@ -269,7 +270,6 @@ inline bool CCommandProcessorFragment_Vulkan::EndSwapRenderPassForExternalWork()
 	if(m_HasError || !FlushSwapRenderPass(true))
 		return false;
 	m_SwapRenderPassActive = false;
-	m_ForceSingleThreadedRender = true;
 	ResetDrawCommandState(0);
 	return true;
 }
@@ -292,7 +292,7 @@ inline bool CCommandProcessorFragment_Vulkan::SubmitRecordedCommandsAndRestartSw
 	if(!PublishTargetReadback(m_CurImageIndex))
 		return false;
 	ReadMemoryTimestampQuery(m_CurImageIndex);
-	Frame.m_NextSegment = 0;
+	RetireRecordingLanes();
 	auto &CommandBuffer = Frame.Draw();
 	if(!CheckVulkanResult(vkResetCommandBuffer(CommandBuffer, 0), GFX_ERROR_TYPE_RENDER_RECORDING, "vkResetCommandBuffer (intermediate frame) failed."))
 		return false;
@@ -657,60 +657,48 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Readback(const CC
 	return Deferred || FlushTargetReadback();
 }
 
-inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand)
+inline ERunCommandReturnTypes CCommandProcessorFragment_Vulkan::DispatchTargetDraw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand)
 {
-	if(m_RenderingPaused)
-		return true;
-	if(pCommand->m_TargetId < 0 || (size_t)pCommand->m_TargetId >= m_vRenderTargets.size() || pCommand->m_W <= 0.0f || pCommand->m_H <= 0.0f || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0)
-		return true;
-	SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
-	const VkImage SampleImage = Target.m_ResolveImage != VK_NULL_HANDLE ? Target.m_ResolveImage : Target.m_Image;
-	if(SampleImage == VK_NULL_HANDLE || Target.m_aVKStandardTexturedDescrSets[0].m_Descriptor == VK_NULL_HANDLE)
-		return true;
-	FinishRenderThreads();
-	if(m_HasError)
-		return false;
-	// 缓存目标可直接绘制而不先捕获；已结束的 worker secondary 不能再追加绘制。
-	m_ForceSingleThreadedRender = true;
-	if(Target.m_Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+	const int Id = pCommand->m_TargetId;
+	if(m_RenderingPaused || Id < 0 || static_cast<size_t>(Id) >= m_vRenderTargets.size() || !pCommand->m_pVertices || !pCommand->m_PrimCount)
+		return RUN_COMMAND_COMMAND_HANDLED;
+	auto &Target = m_vRenderTargets[Id];
+	const VkImage Image = Target.m_ResolveImage != VK_NULL_HANDLE ? Target.m_ResolveImage : Target.m_Image;
+	if(Image == VK_NULL_HANDLE || Target.m_aVKStandardTexturedDescrSets[GetAddressModeIndex(pCommand->m_State)].m_Descriptor == VK_NULL_HANDLE)
+		return RUN_COMMAND_COMMAND_HANDLED;
+
+	const auto Plan = QmVulkanTargetSamplePlan(Id, m_ActiveRenderTargetId, Target.m_Layout);
+	if(Plan == EQmVulkanTargetSample::SKIP)
+		return RUN_COMMAND_COMMAND_HANDLED;
+	if(Plan == EQmVulkanTargetSample::TRANSITION)
 	{
-		if(!EndSwapRenderPassForExternalWork())
-			return false;
-		if(!ImageBarrier(GetMainGraphicCommandBuffer(), SampleImage, 0, 1, 0, 1, Target.m_Format, Target.m_Layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
-			return false;
+		const auto Start = m_FrameProfilingActive ? time_get_nanoseconds() : 0ns;
+		if(!EndSwapRenderPassForExternalWork() ||
+			!ImageBarrier(GetMainGraphicCommandBuffer(), Image, 0, 1, 0, 1, Target.m_Format, Target.m_Layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
+			return FinishMainCommand(pCommand, false, Start);
 		Target.m_Layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		BeginSwapRenderPass(m_VKRenderPassLoad);
+		if(m_FrameProfilingActive)
+			m_FrameProfileStats.m_CPUMainCommandRecordTime += time_get_nanoseconds() - Start;
 	}
-	VkCommandBuffer *pCommandBuffer;
-	if(!GetGraphicCommandBuffer(pCommandBuffer, 0))
-		return false;
-	auto &CommandBuffer = *pCommandBuffer;
 
-	SRenderCommandExecuteBuffer ExecBuffer;
-	ExecBuffer.m_ThreadIndex = 0;
+	using TBackend = CCommandProcessorFragment_Vulkan;
+	return DispatchDraw<CCommandBuffer::SCommand_RenderTarget_Draw, &TBackend::Cmd_RenderTarget_Draw_FillExecuteBuffer, &TBackend::Cmd_RenderTarget_Draw>(pCommand);
+}
+
+inline void CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Draw_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand)
+{
+	// 主线程固定本次采样的实际句柄。目标表可能扩容或复用逻辑编号，旧对象随帧栅栏退役。
+	const auto &Target = m_vRenderTargets[pCommand->m_TargetId];
+	ExecBuffer.m_TextureDescriptor = Target.m_aVKStandardTexturedDescrSets[GetAddressModeIndex(pCommand->m_State)].m_Descriptor;
+	ExecBuffer.m_IndexBuffer = m_IndexBuffer;
+	ExecBuffer.m_EstimatedRenderCallCount = 1;
 	ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
-	const size_t BlendModeIndex = GetBlendModeIndex(pCommand->m_State);
-	const size_t DynamicIndex = GetDynamicModeIndexFromExecBuffer(ExecBuffer);
-	const size_t AddressModeIndex = GetAddressModeIndex(pCommand->m_State);
-	auto &PipeLayout = GetStandardPipeLayout(false, true, BlendModeIndex, DynamicIndex);
-	auto &PipeLine = GetStandardPipe(false, true, BlendModeIndex, DynamicIndex);
-	BindPipeline(0, CommandBuffer, ExecBuffer, PipeLine);
+}
 
-	VkBuffer VKBuffer;
-
-	size_t BufferOff = 0;
-	if(!CreateStreamVertexBuffer(0, VKBuffer, BufferOff, pCommand->m_pVertices, sizeof(CCommandBuffer::SVertex) * pCommand->m_PrimCount * 4))
-		return false;
-	const int32_t FirstVertex = BindStreamVertices<CCommandBuffer::SVertex>(0, CommandBuffer, VKBuffer, BufferOff);
-	BindIndexBuffer(0, CommandBuffer, RenderIndexBuffer(), 0, VK_INDEX_TYPE_UINT32);
-	BindDescriptors(0, CommandBuffer, PipeLayout, {Target.m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor});
-
-	std::array<float, (size_t)4 * 2> m;
-	GetStateMatrix(pCommand->m_State, m);
-	// UI 模糊最终全分辨率合成输出到 8-bit 帧缓冲前叠加静态 IGN 抖动；其余离屏合成传 0。
-	PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), pCommand->m_DitherBand ? 1.0f : 0.0f);
-	DrawIndexed(0, CommandBuffer, pCommand->m_PrimCount * 6, 1, 0, FirstVertex, 0);
-	return true;
+inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
+{
+	return RenderStandard(ExecBuffer, *pCommand, pCommand->m_pVertices);
 }
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer(const CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer *pCommand)

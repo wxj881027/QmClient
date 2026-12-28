@@ -17,6 +17,7 @@ public:
 		STANDARD,
 		SOLID,
 		TEX3D,
+		SURFACE,
 	};
 
 	struct SProjection
@@ -85,7 +86,12 @@ private:
 		case T::CMD_RENDER_TARGET_DRAW:
 		{
 			const auto &Draw = static_cast<const T::SCommand_RenderTarget_Draw &>(Command);
-			return Vertices(Draw.m_pVertices, ELayout::STANDARD, EPrimitiveType::QUADS, Draw.m_PrimCount);
+			if(!Draw.Indexed())
+				return Standard<T::SCommand_RenderTarget_Draw>(Command);
+			const auto &Layout = material::surface::Layout(Draw.m_Pattern);
+			if(!Draw.m_pVertices || Draw.m_PrimCount % Layout.m_Quads || Draw.m_PrimCount > Layout.m_Quads * material::surface::MAX_BATCH)
+				return {};
+			return {Draw.m_pVertices, ELayout::SURFACE, EPrimitiveType::QUADS, Draw.VertexCount()};
 		}
 		case T::CMD_RENDER_MEDIA_ISLAND_SDF: return Standard<T::SCommand_RenderMediaIslandSdf>(Command);
 		case T::CMD_RENDER_ROUNDED_RECT_SDF: return Standard<T::SCommand_RenderRoundedRectSdf>(Command);
@@ -126,7 +132,7 @@ public:
 
 		Draw.m_UploadBytes = Draw.m_Count * Stride;
 		const size_t Offset = Address - m_Base;
-		if(!Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
+		if(Draw.m_Layout == ELayout::SURFACE || !Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
 			return Draw;
 		unsigned Total = Draw.m_Count;
 		auto *pNext = Command.m_pNext;

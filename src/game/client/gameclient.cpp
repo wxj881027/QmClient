@@ -2447,6 +2447,7 @@ void CGameClient::OnReset()
 	{
 		m_Scene.ResetCharacter(Id);
 		m_NamePlates.ClearChatBubble(Id);
+		m_PlayerDirectory.InvalidateProfile(Id);
 		m_aClients[Id].Reset(m_aPositionTracks[Id]);
 	}
 	m_PreInputs.Reset();
@@ -4604,40 +4605,17 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				{
 					CClientData *pClient = &m_aClients[ClientId];
 
-					char aName[MAX_NAME_LENGTH];
-					m_Snap.m_aClientInfoValid[ClientId] = IntsToStr(pInfo->m_aName, std::size(pInfo->m_aName), aName, std::size(aName));
-					if(!m_Snap.m_aClientInfoValid[ClientId])
-						str_copy(aName, "nameless tee");
-					if(str_comp(aName, pClient->m_aName) != 0)
-						m_Players.ResetWeaponAnimation(ClientId);
-					str_copy(pClient->m_aName, aName);
-					IntsToStr(pInfo->m_aClan, std::size(pInfo->m_aClan), pClient->m_aClan, std::size(pClient->m_aClan));
-					// 归一化国旗前读取公开标记。每份快照独立保存，换人后不会继承旧标记。
-					using namespace scoreboard_client_marker;
-					if(Sixup)
-					{
-						if(ReadClientMarkers || g_Config.m_QmClientDetectBestclient)
-							m_Snap.m_aScoreboardClientMarkers[ClientId] = Detect07(pClient->m_aSixup[g_Config.m_ClDummy].m_aaSkinPartNames, &m_Snap.m_aPublicClientSignal[ClientId]);
-					}
-					else
-					{
-						if(ReadClientMarkers)
-							m_Snap.m_aScoreboardClientMarkers[ClientId] = Detect06(pInfo->m_ColorBody, pInfo->m_ColorFeet, pInfo->m_Country);
-						m_Snap.m_aPublicClientSignal[ClientId] = HasPublicSignal06(pInfo->m_ColorBody, pInfo->m_ColorFeet, pInfo->m_Country);
-						m_Snap.m_aAnnouncesQm[ClientId] = ColorId(pInfo->m_ColorBody) == CCID_COLOR_BODY_QMCLIENT && ColorId(pInfo->m_ColorFeet) == CCID_COLOR_FEET_QMCLIENT;
-					}
-					pClient->m_Country = QmNormalizeCountryCode(pInfo->m_Country);
-
-					IntsToStr(pInfo->m_aSkin, std::size(pInfo->m_aSkin), pClient->m_aSkinName, std::size(pClient->m_aSkinName));
-					if(!CSkin::IsValidName(pClient->m_aSkinName) ||
-						(!m_GameInfo.m_AllowXSkins && CSkins::IsSpecialSkin(pClient->m_aSkinName)))
-					{
-						str_copy(pClient->m_aSkinName, "default");
-					}
-
-					pClient->m_UseCustomColor = pInfo->m_UseCustomColor;
-					pClient->m_ColorBody = Sixup ? pInfo->m_ColorBody : static_cast<int>(VisibleColor(pInfo->m_ColorBody));
-					pClient->m_ColorFeet = Sixup ? pInfo->m_ColorFeet : static_cast<int>(VisibleColor(pInfo->m_ColorFeet));
+					// 同一快照中的游戏规则可能在此玩家记录之前刚刚更新。
+					const CPlayerDirectory::SProfileContext ProfileContext{
+						Sixup ? g_Config.m_ClDummy : -1, m_GameInfo.m_AllowXSkins != 0,
+						ReadClientMarkers || (Sixup && g_Config.m_QmClientDetectBestclient)};
+					const auto &Profile = m_PlayerDirectory.PublishProfile(ClientId, *pInfo, ProfileContext, [&] {
+						return pClient->DecodeProfile(*pInfo, ProfileContext);
+					});
+					m_Snap.m_aClientInfoValid[ClientId] = Profile.m_NameValid;
+					m_Snap.m_aScoreboardClientMarkers[ClientId] = Profile.m_Marker;
+					m_Snap.m_aPublicClientSignal[ClientId] = Profile.m_PublicSignal;
+					m_Snap.m_aAnnouncesQm[ClientId] = Profile.m_AnnouncesQm;
 				}
 			}
 			else if(Item.m_Type == NETOBJTYPE_PLAYERINFO)
@@ -5032,6 +5010,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		{
 			m_Scene.ResetCharacter(i);
 			m_NamePlates.ClearChatBubble(i);
+			m_PlayerDirectory.InvalidateProfile(i);
 			m_aClients[i].Reset(m_aPositionTracks[i]);
 			m_SmoothedPlayers.reset(i);
 			m_PreInputs.ResetClient(i);
@@ -6450,6 +6429,47 @@ void CGameClient::CClientStats::Reset()
 
 	m_FlagGrabs = 0;
 	m_FlagCaptures = 0;
+}
+
+CPlayerDirectory::SProfileFlags CGameClient::CClientData::DecodeProfile(const CNetObj_ClientInfo &Info, CPlayerDirectory::SProfileContext ProfileContext)
+{
+	const bool IsSixup = ProfileContext.m_SixupConnection >= 0;
+	CPlayerDirectory::SProfileFlags Flags;
+	char aName[MAX_NAME_LENGTH];
+	Flags.m_NameValid = IntsToStr(Info.m_aName, std::size(Info.m_aName), aName, std::size(aName));
+	if(!Flags.m_NameValid)
+		str_copy(aName, "nameless tee");
+	if(str_comp(aName, m_aName) != 0)
+		m_pGameClient->m_Players.ResetWeaponAnimation(m_ClientId);
+	str_copy(m_aName, aName);
+	IntsToStr(Info.m_aClan, std::size(Info.m_aClan), m_aClan, std::size(m_aClan));
+	// 归一化国旗前读取公开标记。每份快照独立保存，换人后不会继承旧标记。
+	using namespace scoreboard_client_marker;
+	if(IsSixup)
+	{
+		if(ProfileContext.m_ReadMarkers)
+			Flags.m_Marker = Detect07(m_aSixup[ProfileContext.m_SixupConnection].m_aaSkinPartNames, &Flags.m_PublicSignal);
+	}
+	else
+	{
+		if(ProfileContext.m_ReadMarkers)
+			Flags.m_Marker = Detect06(Info.m_ColorBody, Info.m_ColorFeet, Info.m_Country);
+		Flags.m_PublicSignal = HasPublicSignal06(Info.m_ColorBody, Info.m_ColorFeet, Info.m_Country);
+		Flags.m_AnnouncesQm = ColorId(Info.m_ColorBody) == CCID_COLOR_BODY_QMCLIENT && ColorId(Info.m_ColorFeet) == CCID_COLOR_FEET_QMCLIENT;
+	}
+	m_Country = QmNormalizeCountryCode(Info.m_Country);
+
+	IntsToStr(Info.m_aSkin, std::size(Info.m_aSkin), m_aSkinName, std::size(m_aSkinName));
+	if(!CSkin::IsValidName(m_aSkinName) ||
+		(!ProfileContext.m_AllowSpecial && CSkins::IsSpecialSkin(m_aSkinName)))
+	{
+		str_copy(m_aSkinName, "default");
+	}
+
+	m_UseCustomColor = Info.m_UseCustomColor;
+	m_ColorBody = IsSixup ? Info.m_ColorBody : static_cast<int>(VisibleColor(Info.m_ColorBody));
+	m_ColorFeet = IsSixup ? Info.m_ColorFeet : static_cast<int>(VisibleColor(Info.m_ColorFeet));
+	return Flags;
 }
 
 int CGameClient::CClientData::LocalSkinConfigIndex() const

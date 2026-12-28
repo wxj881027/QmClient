@@ -101,6 +101,41 @@ TEST(GraphicsVulkanScheduler, SplitFrameDoesNotReopenFinishedSecondaryBuffers)
 	EXPECT_EQ(Scheduler.ThreadIndex(false), 1u);
 }
 
+TEST(GraphicsVulkanScheduler, ResumedSwapPassSplitsOnlyTheRemainingWork)
+{
+	CQmVulkanRenderScheduler Scheduler;
+	Scheduler.StartCommands(5, 768);
+	ASSERT_EQ(Scheduler.ThreadIndex(false), 1u);
+	Scheduler.RecordDrawCalls(192);
+	ASSERT_EQ(Scheduler.ThreadIndex(false), 2u);
+	Scheduler.SealWorkers(2);
+	ASSERT_EQ(Scheduler.ThreadIndex(true), 0u);
+	Scheduler.RecordDrawCalls(320);
+	Scheduler.ResumeSwapPass(5);
+	ASSERT_EQ(Scheduler.ThreadIndex(false), 1u);
+	Scheduler.RecordDrawCalls(64);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 2u);
+	Scheduler.RecordDrawCalls(192);
+	Scheduler.ResumeSwapPass(5);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 0u);
+}
+
+TEST(GraphicsVulkanScheduler, AShortOverlayDoesNotRestartWorkersOrUnderflowTheBudget)
+{
+	CQmVulkanRenderScheduler Scheduler;
+	Scheduler.StartCommands(3, 600);
+	Scheduler.RecordDrawCalls(550);
+	Scheduler.ResumeSwapPass(3);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 0u);
+	Scheduler.RecordDrawCalls(100);
+	Scheduler.ResumeSwapPass(3);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 0u);
+	Scheduler.StartCommands(3, 500);
+	Scheduler.ResumeSwapPass(3);
+	EXPECT_EQ(Scheduler.ThreadIndex(true), 0u);
+	EXPECT_EQ(Scheduler.ThreadIndex(false), 0u);
+}
+
 TEST(GraphicsVulkanScheduler, AssignmentNeverMovesBackwardsWithinFrame)
 {
 	CQmVulkanRenderScheduler Scheduler;

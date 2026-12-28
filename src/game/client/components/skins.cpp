@@ -1757,83 +1757,33 @@ void CSkins::SyncSkinQueueFromMapPlayers(int Dummy)
 		return;
 	}
 
-	std::array<CSkinQueueEntry, MAX_CLIENTS> aMapSkins;
-	size_t DesiredCount = 0;
-
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ++ClientId)
-	{
-		const CNetObj_PlayerInfo *pPlayerInfo = GameClient()->m_Snap.m_apPlayerInfos[ClientId];
-		if(!pPlayerInfo || !GameClient()->m_aClients[ClientId].m_Active || pPlayerInfo->m_Team == TEAM_SPECTATORS || GameClient()->IsLocalClientId(ClientId))
+	const auto &Game = *GameClient();
+	const auto &Scene = Game.Scene();
+	const int Connection = Client()->IsSixup() ? g_Config.m_ClDummy : -1;
+	const CQmSkinQueueRoster::SKey Key{Game.PlayerAppearanceRevision(), Game.m_aLocalIds[0], Game.m_aLocalIds[1], Connection};
+	auto &Server = m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue;
+	m_ServerSkinRoster.Publish(Key, Server, [&](const auto &Add) {
+		for(const int Id : Scene.HasRelations() ? Scene.Players() : CClientScene::CIds::All())
 		{
-			continue;
+			const auto *pPlayer = Game.m_Snap.m_apPlayerInfos[Id];
+			const auto &ClientData = Game.m_aClients[Id];
+			if(!pPlayer || !ClientData.m_Active || pPlayer->m_Team == TEAM_SPECTATORS || Game.IsLocalClientId(Id) ||
+				!CSkin::IsValidName(ClientData.m_aSkinName))
+				continue;
+			if(Connection >= 0)
+				Add(MakeSkinQueueEntry(ClientData, Connection));
+			else
+				Add(MakeSkinQueueEntry(ClientData.m_aSkinName, ClientData.m_UseCustomColor != 0, ClientData.m_ColorBody, ClientData.m_ColorFeet));
 		}
+	});
 
-		const auto &ClientData = GameClient()->m_aClients[ClientId];
-		const char *pSkinName = ClientData.m_aSkinName;
-		if(!CSkin::IsValidName(pSkinName))
-		{
-			continue;
-		}
-
-		const CSkinQueueEntry Entry = Client()->IsSixup() ? MakeSkinQueueEntry(ClientData, g_Config.m_ClDummy) : MakeSkinQueueEntry(pSkinName, ClientData.m_UseCustomColor != 0, ClientData.m_ColorBody, ClientData.m_ColorFeet);
-		if(std::find(aMapSkins.begin(), aMapSkins.begin() + DesiredCount, Entry) != aMapSkins.begin() + DesiredCount)
-		{
-			continue;
-		}
-
-		aMapSkins[DesiredCount++] = Entry;
-	}
-
-	auto &Queue = m_aSkinQueue[Dummy];
-	// Sync only runs in server-rotation mode (caller opens RotateMap then calls
-	// this), so the playing queue is always attributed to the Server preset.
-	if(Queue.size() == DesiredCount && std::equal(Queue.begin(), Queue.end(), aMapSkins.begin()))
+	const auto Change = m_ServerSkinRoster.Sync(Dummy, Server, m_aSkinQueue[Dummy], SkinQueueIndexVar(Dummy));
+	if(Change != CQmSkinQueueRoster::ESync::UNCHANGED)
 	{
-		// Map-player skins belong to the Server preset (index 1), not the
-		// Default preset (index 0), so the Default preset stays user-owned.
-		// Only re-assign the Server template when it actually differs: this is a
-		// per-frame, per-dummy hot path and the steady state (no player-skin
-		// change) hits this branch every frame.
-		auto &ServerTemplate = m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue;
-		if(ServerTemplate.size() != DesiredCount || !std::equal(ServerTemplate.begin(), ServerTemplate.end(), aMapSkins.begin()))
-		{
-			m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue.assign(aMapSkins.begin(), aMapSkins.begin() + DesiredCount);
-		}
-		m_aAppliedSkinQueuePresetIndex[Dummy] = (int)SKIN_QUEUE_SERVER_PRESET;
-		m_aSkinQueuePresetIdentityKnown[Dummy] = true;
-		return;
-	}
-
-	std::optional<CSkinQueueEntry> CurrentSkin;
-	if(!Queue.empty())
-	{
-		ClampSkinQueueIndex(Dummy);
-		CurrentSkin = Queue[SkinQueueIndexVar(Dummy)];
-	}
-
-	Queue.assign(aMapSkins.begin(), aMapSkins.begin() + DesiredCount);
-	m_vSkinQueuePresets[SKIN_QUEUE_SERVER_PRESET].m_Queue = Queue;
-	m_SkinList.ForceRefresh();
-
-	int &QueueIndex = SkinQueueIndexVar(Dummy);
-	if(Queue.empty())
-	{
-		QueueIndex = 0;
-	}
-	else if(CurrentSkin.has_value())
-	{
-		const auto It = std::find(Queue.begin(), Queue.end(), CurrentSkin.value());
-		QueueIndex = It != Queue.end() ? (int)(It - Queue.begin()) : 0;
-		if(It == Queue.end())
+		m_SkinList.ForceRefresh();
+		if(Change == CQmSkinQueueRoster::ESync::APPLY_FIRST)
 			m_aSkinQueueRotation[Dummy].RequestApply();
 	}
-	else
-	{
-		// 刚选中空的服务器预设时，首个玩家可能在下一帧才出现。暂停轮换时也要应用首项。
-		QueueIndex = 0;
-		m_aSkinQueueRotation[Dummy].RequestApply();
-	}
-	ClampSkinQueueIndex(Dummy);
 	m_aAppliedSkinQueuePresetIndex[Dummy] = (int)SKIN_QUEUE_SERVER_PRESET;
 	m_aSkinQueuePresetIdentityKnown[Dummy] = true;
 }
@@ -4061,6 +4011,7 @@ bool CSkins::AddSkinQueue(const char *pName, bool UseCustomColor, int ColorBody,
 	}
 
 	Queue.push_back(MakeSkinQueueEntry(pName, UseCustomColor, ColorBody, ColorFeet));
+	m_ServerSkinRoster.Edited(Dummy);
 	m_aSkinQueueDirty[Dummy] = true;
 	if(!m_RestoringSkinQueues)
 		ClampSkinQueueIndex(Dummy);
@@ -4263,12 +4214,17 @@ bool CSkins::AddSkinQueuePresetItem(int PresetIndex, const char *pSkinName, bool
 		return false;
 	CSkinQueueEntry Entry = MakeSkinQueueEntry(pSkinName, UseCustomColor, ColorBody, ColorFeet);
 	if(std::find(Queue.begin(), Queue.end(), Entry) == Queue.end())
+	{
 		Queue.push_back(std::move(Entry));
+		if(PresetIndex == (int)SKIN_QUEUE_SERVER_PRESET)
+			m_ServerSkinRoster.Invalidate();
+	}
 	return true;
 }
 
 void CSkins::PrepareSkinQueueEdit(int Dummy, int Applied)
 {
+	m_ServerSkinRoster.Edited(Dummy);
 	if(Applied == (int)SKIN_QUEUE_SERVER_PRESET || SkinQueueRotateMapVar(Dummy))
 	{
 		// 手动编辑服务器队列后，停止同步，保留当前快照。
@@ -4451,6 +4407,7 @@ bool CSkins::ApplySkinQueuePreset(size_t PresetIndex, int Dummy)
 	if(SkinQueueDirty(Dummy) && !AddSkinQueuePresetFromCurrent(Dummy))
 		return false;
 	const auto &Presets = m_vSkinQueuePresets;
+	m_ServerSkinRoster.Edited(Dummy);
 	// 显式应用只更新指定目标；列表选择本身不改变正在使用的队列。
 	if(PresetIndex == SKIN_QUEUE_SERVER_PRESET)
 	{

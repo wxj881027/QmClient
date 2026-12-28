@@ -802,7 +802,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		{
 			ReleaseMetalObject(m_MaterialIndexBuffer);
 			m_MaterialIndexBuffer = nil;
-			SubBufferMemory(sizeof(SMaterialIndices));
+			SubBufferMemory(sizeof(SDeviceMaterialIndices));
 		}
 		m_RepeatSampler = nil;
 		m_ClampSampler = nil;
@@ -1932,8 +1932,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		m_FrameStream.emplace(gs_FrameSlotCount, gs_StreamIdleBudget);
 		if(HasLayerPipelines(m_aPipelineStates) && (m_MultiSamplingCount == 0 || HasLayerPipelines(m_aMultiSamplePipelineStates)))
 		{
-			const SMaterialIndices Indices;
-			m_MaterialIndexBuffer = [m_Device newBufferWithBytes:Indices.m_aIndices length:sizeof(Indices) options:MTLResourceStorageModeShared];
+			const auto &Indices = SDeviceMaterialIndices::Shared();
+			m_MaterialIndexBuffer = [m_Device newBufferWithBytes:&Indices length:sizeof(Indices) options:MTLResourceStorageModeShared];
 			if(m_MaterialIndexBuffer != nil)
 				AddBufferMemory(sizeof(Indices));
 		}
@@ -2943,7 +2943,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			[m_CurrentRenderEncoder setFragmentSamplerState:Sampler atIndex:0];
 		}
 		SetScissor(State);
-		if(Draw.m_Primitive == EPrimitiveType::QUADS)
+		if(Draw.m_Layout == CGraphicsStreamRun::ELayout::SURFACE)
+		{
+			const auto &Surface = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw &>(Command);
+			const size_t Offset = SDeviceMaterialIndices::SurfaceFirst(Surface.m_Pattern) * sizeof(uint16_t);
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Surface.m_PrimCount * 6 indexType:MTLIndexTypeUInt16 indexBuffer:m_MaterialIndexBuffer indexBufferOffset:Offset];
+		}
+		else if(Draw.m_Primitive == EPrimitiveType::QUADS)
 			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Draw.m_Count / 4 * 6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:Draw.m_First / 4 * 6 * sizeof(uint32_t)];
 		else
 			[m_CurrentRenderEncoder drawPrimitives:Draw.m_Primitive == EPrimitiveType::LINES ? MTLPrimitiveTypeLine : MTLPrimitiveTypeTriangle vertexStart:Draw.m_First vertexCount:Draw.m_Count];
@@ -3582,7 +3588,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	bool Cmd_RenderTarget_Draw(const CCommandBuffer::SCommand_RenderTarget_Draw *pCommand)
 	{
-		if(pCommand->m_TargetId < 0 || static_cast<size_t>(pCommand->m_TargetId) >= m_vRenderTargets.size() || pCommand->m_W <= 0.0f || pCommand->m_H <= 0.0f || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || !m_RenderTargetState.CanDraw(pCommand->m_TargetId))
+		if(pCommand->m_TargetId < 0 || static_cast<size_t>(pCommand->m_TargetId) >= m_vRenderTargets.size() || pCommand->m_pVertices == nullptr || pCommand->m_PrimCount == 0 || !m_RenderTargetState.CanDraw(pCommand->m_TargetId))
 			return true;
 		const SRenderTarget &Target = m_vRenderTargets[pCommand->m_TargetId];
 		const auto Blend = static_cast<EMetalBlendMode>(pCommand->m_State.m_BlendMode);
