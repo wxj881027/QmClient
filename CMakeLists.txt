@@ -4710,6 +4710,7 @@ if(CLIENT)
     frame_scheduler.h
     backdrop_graph.h
     client_scene.h
+    client_map_settings.h
     component_dispatch.h
     ordered_spatial_index.h
     player_directory.h
@@ -4742,6 +4743,9 @@ if(CLIENT)
     prediction/entity.h
     prediction/gameworld.cpp
     prediction/gameworld.h
+    prediction/practice_gun_settings.h
+    prediction/practice_guns.cpp
+    prediction/practice_guns.h
     prediction/position_track.h
     prediction/prediction_prefix.h
     prediction/render_frame.h
@@ -5840,6 +5844,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/client/qm_community_icon_store_test.cpp
     src/test/integration/client/emoticon_collision_inputs_test.cpp
     src/test/integration/client/spectator_selection_inputs_test.cpp
+    src/test/integration/client/practice_gun_settings_test.cpp
     src/test/integration/client/vote_option_packet_test.cpp
     src/test/integration/client/translated_game_message_test.cpp
     src/test/integration/client/sound_pack_storage_test.cpp
@@ -7881,6 +7886,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/client/prediction_entity_numeric_test.cpp
       src/test/integration/client/prediction_projectile_snapshot_test.cpp
       src/test/integration/client/practice_tick_shift_test.cpp
+      src/test/integration/client/practice_guns_test.cpp
       src/test/integration/client/prediction_owner_inference_test.cpp
       src/test/integration/client/prediction_character_timing_test.cpp
       src/test/integration/client/prediction_switch_state_test.cpp
@@ -8035,6 +8041,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/client/prediction_world_copy_test.cpp
       src/game/client/prediction/entity.cpp
       src/game/client/prediction/gameworld.cpp
+      src/game/client/prediction/practice_guns.cpp
       src/game/client/prediction/entities/character.cpp
       src/game/client/prediction/entities/door.cpp
       src/game/client/prediction/entities/dragger.cpp

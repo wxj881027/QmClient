@@ -36,6 +36,7 @@
 #include <game/client/components/qmclient/spectator_interpolation.h>
 #include <game/client/prediction/gameworld.h>
 #include <game/client/prediction/position_track.h>
+#include <game/client/prediction/practice_gun_settings.h>
 #include <game/client/prediction/prediction_prefix.h>
 #include <game/client/prediction/render_frame.h>
 #include <game/client/race.h>
@@ -1248,6 +1249,7 @@ public:
 	bool IsRenderingDummyMiniMap() const { return m_RenderingDummyMiniMap; }
 	void RenderDummyScene(vec2 Center, float Zoom);
 	const CTuningParams *GetTuning(int i) const { return &m_aTuningList[i]; }
+	const SPracticeGunSettings &PracticeGunSettings() const { return m_PracticeGunSettings; }
 	bool GetPotentialHammerHitArea(CCharacter *pChar, vec2 &HitPos, float &HitRadius);
 	int FindPotentialHammerHitTargets(CCharacter *pChar, vec2 HitPos, float HitRadius, int *pTargetIds, int MaxTargetIds);
 	int HammerHitConnectionFilter() const;
@@ -1597,6 +1599,7 @@ private:
 
 	void LoadMapSettings();
 	CMapBugs m_MapBugs;
+	SPracticeGunSettings m_PracticeGunSettings;
 
 	// tunings for every zone on the map, 0 is a global tune
 	CTuningParams m_aTuningList[TuneZone::NUM];

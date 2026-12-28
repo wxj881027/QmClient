@@ -213,31 +213,6 @@ private:
 	CGameWorld m_PracticeStartWorld;
 	bool m_HasPracticeStartSnapshot = false;
 
-	// 分支世界里的机关炮（地图实体层的 ENTITY_PLASMA*）。服务器由 CGun 驱动，
-	// 客户端预测世界没有这套实体，练习世界必须自己复刻发射逻辑。
-	struct SPracticeGun
-	{
-		vec2 m_Pos = vec2(0.0f, 0.0f);
-		vec2 m_Core = vec2(0.0f, 0.0f);
-		bool m_Freeze = false;
-		bool m_Explosive = false;
-		int m_Layer = 0;
-		int m_Number = 0;
-		int m_EvalTick = 0;
-		int m_aLastFireTeam[MAX_CLIENTS] = {};
-		int m_aLastFireSolo[MAX_CLIENTS] = {};
-	};
-
-	std::vector<SPracticeGun> m_vPracticeGuns;
-	// 入口快照中的机关炮状态。世界树不含机关炮，/restart 必须单独恢复，
-	// 否则移动炮位会停在重开前的位置继续开火。
-	std::vector<SPracticeGun> m_PracticeStartGuns;
-	bool m_PracticeGunsLoaded = false;
-	int m_NextPracticePlasmaId = 100000;
-	void LoadPracticeGuns();
-	void TickPracticeGuns(CGameWorld &World, int Tick);
-	void FirePracticeGun(CGameWorld &World, SPracticeGun &Gun, int Tick);
-
 	static void ConFastPracticeToggle(IConsole::IResult *pResult, void *pUserData);
 	// 控制页可绑定的"重开练习世界"按键：不设默认键，只提供命令。
 	static void ConPracticeRestart(IConsole::IResult *pResult, void *pUserData);
@@ -257,7 +232,7 @@ private:
 	void SyncPracticeWorldConfig();
 	// 分支世界必须自洽：主世界只按客户端预测开关创建拾取物与激光类实体，
 	// 快照又只覆盖镜头附近。这里直接从地图图层重建整张地图的拾取物、门与
-	// 拖拉，机关炮由 m_vPracticeGuns 单独模拟。
+	// 拖拉和机关炮，统一由分支世界推进。
 	void LoadPracticeMapMechanisms(CGameWorld &World);
 	// fork 前清掉从主世界复制过来的同类实体，避免与地图重建的机制重复生效。
 	void ResetPracticeMapEntities(CGameWorld &World);
@@ -268,7 +243,6 @@ private:
 	bool ResolvePracticeRoles(int &LocalClientId, int &DummyClientId) const;
 	bool IsPracticeServerPauseActive() const;
 	bool ShiftPracticeWorldTicks(int64_t TickDelta);
-	static bool ShiftPracticeGunTicks(std::vector<SPracticeGun> &vGuns, int64_t TickDelta, QmTickShift::EMode Mode);
 	// 旁观时 m_PredictedWorld 归服务器预测所有；这里直接推进分支世界，
 	// 用中性输入继续计时、机关与轨迹采样，退出旁观无需追赶。
 	void TickPracticeWorldDuringSpectate();

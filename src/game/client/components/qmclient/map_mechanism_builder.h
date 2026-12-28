@@ -33,6 +33,8 @@ namespace qm_map_mechanisms
 		// 练习分支可继承快照里同位置的激光相位；影子世界没有源世界，默认关闭。
 		bool m_InheritSnapshotLights = true;
 		std::vector<SSnapshotLaser> *m_pSnapshots = nullptr;
+		// 只在创建可玩分支时填入。回放有独立的播放头和机关状态。
+		const SPracticeGunSettings *m_pGunSettings = nullptr;
 	};
 
 	struct SBuildCounts
@@ -41,6 +43,7 @@ namespace qm_map_mechanisms
 		int m_Doors = 0;
 		int m_Draggers = 0;
 		int m_Lights = 0;
+		int m_Guns = 0;
 	};
 
 	// NextEntityId 由调用方独占；返回实际构建数量，并推进 NextEntityId。

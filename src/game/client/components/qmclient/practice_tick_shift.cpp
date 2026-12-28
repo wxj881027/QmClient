@@ -13,7 +13,7 @@ bool QmPractice::ShiftWorldTicks(CGameWorld &World, int64_t Delta, std::span<int
 	if(Delta == 0)
 		return true;
 
-	if(!QmTickShift::TryShiftFields(Delta, Mode, {&World.m_GameTick}))
+	if(!QmTickShift::TryShiftFields(Delta, Mode, {&World.m_GameTick}) || !World.m_PracticeGuns.ShiftTicks(Delta, Mode))
 		return false;
 	auto *pWrite = Mode == QmTickShift::EMode::COMMIT ? &World.EditSwitchers() : nullptr;
 	for(size_t i = 0; i < World.Switchers().size(); ++i)

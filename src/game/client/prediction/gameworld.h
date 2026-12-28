@@ -4,6 +4,7 @@
 #define GAME_CLIENT_PREDICTION_GAMEWORLD_H
 
 #include <game/client/components/qmclient/collision_position.h>
+#include <game/client/prediction/practice_guns.h>
 #include <game/client/prediction/switch_timeline.h>
 #include <game/gamecore.h>
 #include <game/teamscore.h>
@@ -92,6 +93,8 @@ public:
 	CCharacter *IntersectCharacter(vec2 Pos0, vec2 Pos1, float Radius, vec2 &NewPos, const CCharacter *pNotThis = nullptr, int CollideWith = -1, const CCharacter *pThisOnly = nullptr);
 	CEntity *IntersectEntity(vec2 Pos0, vec2 Pos1, float Radius, int Type, vec2 &NewPos, const CEntity *pNotThis = nullptr, int CollideWith = -1, const CEntity *pThisOnly = nullptr);
 	// 快照、练习和地图预览共享实体构造与所有权，插入顺序由对应实体决定。
+	CPracticeGuns m_PracticeGuns;
+	void SpawnPlasma(int Id, const CLaserData &Data);
 	void SpawnPickup(int Id, const CPickupData &Data);
 	void SpawnDragger(int Id, const CLaserData &Data);
 	void SpawnDoor(int Id, const CLaserData &Data, bool GeometryOnly);

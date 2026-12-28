@@ -49,12 +49,6 @@
 
 namespace
 {
-	// sv_plasma_per_sec 与 sv_plasma_range 是服务器端配置，不随协议下发，客户端无从
-	// 得知当前服务器改成了多少。练习世界只能按 DDNet 默认值模拟机关炮；服务器改过
-	// 这两项时，练习里的射速与射程会与真实世界不同，这是协议层面的已知边界。
-	constexpr int PRACTICE_PLASMA_PER_SEC = 3;
-	constexpr int PRACTICE_PLASMA_RANGE = 700;
-
 	// 预测写回的 CGameClient 适配器：模板只认字段槽位，不依赖客户端类型。
 	class CPracticePredictStateSink
 	{
@@ -100,7 +94,7 @@ namespace
 	}
 
 	// 两个预测循环共用的单 tick 推进：PreInputs → 输入 → PreInputs。
-	// 调用方负责额外步骤（机关炮、事件消费、采样）与最后的 World.Tick()。
+	// 调用方负责额外步骤（事件消费、采样）与最后的 World.Tick()。
 	void StepPracticeWorld(CGameClient *pGameClient, CGameWorld &World, int Tick, CCharacter *pLocalChar, CCharacter *pDummyChar, CNetObj_PlayerInput *pLocalInput, CNetObj_PlayerInput *pDummyInput)
 	{
 		pGameClient->ApplyPreInputs(Tick, true, World);
@@ -296,12 +290,7 @@ void CFastPractice::ResetPracticeState()
 	m_HasCarriedSwitchers = false;
 	m_CarriedSwitchersTick = 0;
 	m_CarriedSwitchers.clear();
-	// 机关炮缓存绑定当前地图，录制会话绑定这条练习时间线。换图、重进和 OnReset
-	// 都只走这里、不经过 Disable，所以收尾必须放在这里：否则旧图的炮会在新图上
-	// 按旧坐标开火，录制轨迹也会跨会话继续累计。
-	m_PracticeGunsLoaded = false;
-	m_vPracticeGuns.clear();
-	m_PracticeStartGuns.clear();
+	// 换图、重进和 OnReset 不一定经过 Disable，录制状态也必须在这里结束。
 	m_Recorder.End(GameClient()->m_LocalWorld);
 	m_SuppressFireOnNextPredictTick = false;
 	m_InputSuppressTicks = 0;
@@ -632,7 +621,6 @@ bool CFastPractice::ShiftPracticeWorldTicks(int64_t TickDelta)
 	const auto Shift = [&](EMode Mode) {
 		if(!QmPractice::ShiftWorldTicks(m_PracticeBaseWorld, TickDelta, m_aLastAttackTick, Mode) ||
 			!GameClient()->m_LocalWorld.ShiftTrackTicks(TickDelta, Mode) ||
-			!ShiftPracticeGunTicks(m_vPracticeGuns, TickDelta, Mode) ||
 			!QmTickShift::TryShiftFields(TickDelta, Mode, {m_EventBarrierTick >= 0 ? &m_EventBarrierTick : nullptr}))
 			return false;
 		for(auto &Event : m_PracticeBaseWorld.m_PredictedEvents)
@@ -653,24 +641,6 @@ bool CFastPractice::ShiftPracticeWorldTicks(int64_t TickDelta)
 			(long long)TickDelta, m_PracticeBaseWorld.GameTick(), GameClient()->m_LocalWorld.TrackStartTick(),
 			GameClient()->m_LocalWorld.CurrentFrameCount());
 	return Shift(EMode::COMMIT);
-}
-
-bool CFastPractice::ShiftPracticeGunTicks(std::vector<SPracticeGun> &vGuns, int64_t TickDelta, QmTickShift::EMode Mode)
-{
-	if(TickDelta == 0)
-		return true;
-	for(SPracticeGun &Gun : vGuns)
-	{
-		if(!QmTickShift::TryShiftFields(TickDelta, Mode, {&Gun.m_EvalTick}))
-			return false;
-		for(int &LastFire : Gun.m_aLastFireTeam)
-			if(!QmTickShift::TryShiftFields(TickDelta, Mode, {&LastFire}))
-				return false;
-		for(int &LastFire : Gun.m_aLastFireSolo)
-			if(!QmTickShift::TryShiftFields(TickDelta, Mode, {&LastFire}))
-				return false;
-	}
-	return true;
 }
 
 void CFastPractice::FreezePracticeWorldForServerPause()
@@ -780,7 +750,7 @@ void CFastPractice::LoadPracticeMapMechanisms(CGameWorld &World)
 	// 分支世界从服务器世界 fork，而快照只覆盖镜头附近；练习路线一旦走出
 	// 网络裁剪范围，武器、门与拖拉就会凭空消失。地图图层是整张地图的
 	// 静态数据源，直接按服务端 IGameController::OnEntity 的规则重建这些
-	// 机制，机关炮仍由 m_vPracticeGuns 模拟（它们不是地图实体）。
+	// 机制。机关炮在同一遍地图扫描中创建，后续随分支世界复制。
 	std::vector<qm_map_mechanisms::SSnapshotLaser> vSnapshots;
 	for(const auto &Data : GameClient()->SnapshotObjects().Lasers())
 	{
@@ -791,200 +761,11 @@ void CFastPractice::LoadPracticeMapMechanisms(CGameWorld &World)
 	}
 	qm_map_mechanisms::SBuildOptions Options;
 	Options.m_pSnapshots = &vSnapshots;
+	if(!m_PracticeBranchLive)
+		Options.m_pGunSettings = &GameClient()->PracticeGunSettings();
 	const qm_map_mechanisms::SBuildCounts Counts = qm_map_mechanisms::Build(World, m_NextPracticeMapEntityId, Options);
-	dbg_msg("fast_practice", "map mechanisms: pickups=%d doors=%d draggers=%d lights=%d",
-		Counts.m_Pickups, Counts.m_Doors, Counts.m_Draggers, Counts.m_Lights);
-}
-
-void CFastPractice::LoadPracticeGuns()
-{
-	m_vPracticeGuns.clear();
-	m_PracticeGunsLoaded = true;
-
-	std::vector<qm_map_mechanisms::SSnapshotLaser> vGunSnapshots;
-	for(const auto &Data : GameClient()->SnapshotObjects().Lasers())
-	{
-		if(Data.m_Type == LASERTYPE_GUN)
-			vGunSnapshots.push_back({Data.m_To, Data.m_From, Data.m_StartTick, Data.m_Type, Data.m_SwitchNumber});
-	}
-	std::vector<bool> vUsedGunSnapshots(vGunSnapshots.size(), false);
-
-	const CTile *pGame = Collision()->GameLayer();
-	const CTile *pFront = Collision()->FrontLayer();
-	const CSwitchTile *pSwitch = Collision()->SwitchLayer();
-	if(!pGame)
-		return;
-
-	// 与 CGameContext::CreateAllEntities 一致：实体层的 tile index 减 ENTITY_OFFSET
-	// 就是实体编号，冻结/爆炸属性由 ENTITY_PLASMA* 决定。
-	const int Width = Collision()->GetWidth();
-	const int Height = Collision()->GetHeight();
-	for(int y = 0; y < Height; y++)
-	{
-		for(int x = 0; x < Width; x++)
-		{
-			const int Index = y * Width + x;
-			const vec2 Pos(x * 32.0f + 16.0f, y * 32.0f + 16.0f);
-
-			const auto AddGun = [&](int EntityIndex, int Layer, int Number) {
-				SPracticeGun Gun;
-				switch(EntityIndex)
-				{
-				case ENTITY_PLASMAE:
-					Gun.m_Freeze = false;
-					Gun.m_Explosive = true;
-					break;
-				case ENTITY_PLASMAF:
-					Gun.m_Freeze = true;
-					Gun.m_Explosive = false;
-					break;
-				case ENTITY_PLASMA:
-					Gun.m_Freeze = true;
-					Gun.m_Explosive = true;
-					break;
-				case ENTITY_PLASMAU:
-					Gun.m_Freeze = false;
-					Gun.m_Explosive = false;
-					break;
-				default: return;
-				}
-				Gun.m_Pos = Pos;
-				Gun.m_Layer = Layer;
-				Gun.m_Number = Number;
-				Gun.m_EvalTick = m_PracticeBaseWorld.GameTick();
-				float BestDistance = 512.0f;
-				size_t BestSnapshot = vGunSnapshots.size();
-				for(size_t SnapshotIndex = 0; SnapshotIndex < vGunSnapshots.size(); ++SnapshotIndex)
-				{
-					if(vUsedGunSnapshots[SnapshotIndex])
-						continue;
-					const qm_map_mechanisms::SSnapshotLaser &Snapshot = vGunSnapshots[SnapshotIndex];
-					if(Snapshot.m_SwitchNumber != Number)
-						continue;
-					const float Distance = distance(Snapshot.m_Hub, Pos);
-					if(Distance > BestDistance)
-						continue;
-					BestDistance = Distance;
-					BestSnapshot = SnapshotIndex;
-				}
-				if(BestSnapshot < vGunSnapshots.size())
-				{
-					vUsedGunSnapshots[BestSnapshot] = true;
-					Gun.m_Pos = vGunSnapshots[BestSnapshot].m_Hub;
-				}
-				// CGun 构造时把两个冷却数组初始化为 0；不是负 tick。
-				std::fill(std::begin(Gun.m_aLastFireTeam), std::end(Gun.m_aLastFireTeam), 0);
-				std::fill(std::begin(Gun.m_aLastFireSolo), std::end(Gun.m_aLastFireSolo), 0);
-				m_vPracticeGuns.push_back(Gun);
-			};
-
-			if(pGame[Index].m_Index >= ENTITY_OFFSET)
-				AddGun(pGame[Index].m_Index - ENTITY_OFFSET, LAYER_GAME, 0);
-			if(pFront && pFront[Index].m_Index >= ENTITY_OFFSET)
-				AddGun(pFront[Index].m_Index - ENTITY_OFFSET, LAYER_FRONT, 0);
-			if(pSwitch && pSwitch[Index].m_Type >= ENTITY_OFFSET)
-				AddGun(pSwitch[Index].m_Type - ENTITY_OFFSET, LAYER_SWITCH, pSwitch[Index].m_Number);
-		}
-	}
-}
-
-void CFastPractice::TickPracticeGuns(CGameWorld &World, int Tick)
-{
-	if(!m_PracticeGunsLoaded)
-		LoadPracticeGuns();
-	if(m_vPracticeGuns.empty())
-		return;
-
-	const int TickSpeed = Client()->GameTickSpeed();
-	const int MoveInterval = (int)(TickSpeed * 0.15f);
-	for(SPracticeGun &Gun : m_vPracticeGuns)
-	{
-		// 与 CGun::Tick 一致：机关坐标每 0.15 秒跟随一次移动平台。
-		if(MoveInterval > 0 && Tick % MoveInterval == 0)
-		{
-			Gun.m_EvalTick = Tick;
-			Collision()->MoverSpeed(Gun.m_Pos.x, Gun.m_Pos.y, &Gun.m_Core);
-			Gun.m_Pos += Gun.m_Core;
-		}
-		if constexpr(PRACTICE_PLASMA_PER_SEC > 0)
-			FirePracticeGun(World, Gun, Tick);
-	}
-}
-
-void CFastPractice::FirePracticeGun(CGameWorld &World, SPracticeGun &Gun, int Tick)
-{
-	const int FireDelay = Client()->GameTickSpeed() / PRACTICE_PLASMA_PER_SEC;
-
-	// 复刻 CGun::Fire：solo 玩家单独计时，其余按队伍取最近目标。
-	int aMinDistInTeam[MAX_CLIENTS] = {};
-	int aTargetIdInTeam[MAX_CLIENTS];
-	bool aIsTarget[MAX_CLIENTS] = {};
-	std::fill(std::begin(aTargetIdInTeam), std::end(aTargetIdInTeam), -1);
-
-	CGameWorld::CEntityIterator CharacterIterator(&World, CGameWorld::ENTTYPE_CHARACTER);
-	while(CCharacter *pTarget = static_cast<CCharacter *>(CharacterIterator.Next()))
-	{
-		const int TargetClientId = pTarget->GetCid();
-		if(TargetClientId < 0 || TargetClientId >= MAX_CLIENTS)
-			continue;
-		const int TargetTeam = pTarget->Team();
-		if(TargetTeam == TEAM_SUPER)
-			continue;
-		if(Gun.m_Layer == LAYER_SWITCH && Gun.m_Number > 0 &&
-			(Gun.m_Number >= (int)World.Switchers().size() ||
-				!World.Switchers()[Gun.m_Number].m_aStatus[TargetTeam]))
-			continue;
-
-		const bool TargetIsSolo = World.m_Teams.GetSolo(TargetClientId);
-		if((TargetIsSolo && Gun.m_aLastFireSolo[TargetClientId] + FireDelay > Tick) ||
-			(!TargetIsSolo && Gun.m_aLastFireTeam[TargetTeam] + FireDelay > Tick))
-			continue;
-
-		if(distance(pTarget->m_Pos, Gun.m_Pos) > PRACTICE_PLASMA_RANGE)
-			continue;
-		if(Collision()->IntersectLine(Gun.m_Pos, pTarget->m_Pos, nullptr, nullptr))
-			continue;
-
-		if(TargetIsSolo)
-		{
-			aIsTarget[TargetClientId] = true;
-			Gun.m_aLastFireSolo[TargetClientId] = Tick;
-		}
-		else
-		{
-			const int Distance = distance(pTarget->m_Pos, Gun.m_Pos);
-			if(aMinDistInTeam[TargetTeam] == 0 || aMinDistInTeam[TargetTeam] > Distance)
-			{
-				aMinDistInTeam[TargetTeam] = Distance;
-				aTargetIdInTeam[TargetTeam] = TargetClientId;
-			}
-		}
-	}
-
-	for(int Team = 0; Team < MAX_CLIENTS; Team++)
-	{
-		if(aTargetIdInTeam[Team] != -1)
-		{
-			aIsTarget[aTargetIdInTeam[Team]] = true;
-			Gun.m_aLastFireTeam[Team] = Tick;
-		}
-	}
-
-	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-	{
-		if(!aIsTarget[ClientId])
-			continue;
-		CCharacter *pTarget = World.GetCharacterById(ClientId);
-		if(!pTarget)
-			continue;
-		CLaserData Data = {};
-		Data.m_From = Gun.m_Pos;
-		Data.m_StartTick = Tick;
-		Data.m_Owner = ClientId;
-		Data.m_SwitchNumber = Gun.m_Number;
-		Data.m_Subtype = (Gun.m_Explosive ? 1 : 0) | (Gun.m_Freeze ? 2 : 0);
-		new CPlasma(&World, m_NextPracticePlasmaId++, &Data);
-	}
+	dbg_msg("fast_practice", "map mechanisms: pickups=%d doors=%d draggers=%d lights=%d guns=%d",
+		Counts.m_Pickups, Counts.m_Doors, Counts.m_Draggers, Counts.m_Lights, Counts.m_Guns);
 }
 
 bool CFastPractice::EnsurePracticeParticipants()
@@ -1079,7 +860,14 @@ bool CFastPractice::InitPracticeWorld()
 		Carry.m_Valid = Weapon >= 0 && Weapon < NUM_WEAPONS && Carry.m_Core.m_aWeapons[Weapon].m_Got;
 	}
 
-	if(!m_PracticeBaseWorld.CopyWorldClean(&GameClient()->m_GameWorld))
+	// 分身重连和重设锚点只重建角色来源。保留当前分支的移动炮位与冷却。
+	CPracticeGuns CarriedGuns;
+	if(m_PracticeBranchLive)
+		std::swap(CarriedGuns, m_PracticeBaseWorld.m_PracticeGuns);
+	const bool Copied = m_PracticeBaseWorld.CopyWorldClean(&GameClient()->m_GameWorld);
+	if(m_PracticeBranchLive)
+		std::swap(CarriedGuns, m_PracticeBaseWorld.m_PracticeGuns);
+	if(!Copied)
 		return false;
 	// 主世界只按客户端预测开关创建拾取物与激光类实体，快照又只覆盖镜头
 	// 附近；练习世界必须整张地图自洽，因此清掉继承来的同类实体后按地图重建。
@@ -1181,11 +969,6 @@ bool CFastPractice::InitPracticeWorld()
 		// 重开快照只取第一次 fork 的结果。主世界一直在推进，之后的 InitPracticeWorld
 		// 重新 fork 出来的是“现在”；练习里 /setswitch 的改动按 tick 差接回，
 		// 与这份“进入练习那一刻”的重开快照互不影响。
-		// 机关炮不在世界树里。入口快照必须同时保存它们的炮位、移动速度与开火
-		// 计时，否则 /restart 只还原地图与世界实体，炮仍停在重开前的位置。
-		if(!m_PracticeGunsLoaded)
-			LoadPracticeGuns();
-		m_PracticeStartGuns = m_vPracticeGuns;
 		if(!m_PracticeStartWorld.CopyWorldClean(&m_PracticeBaseWorld))
 			return false;
 		m_HasPracticeStartSnapshot = true;
@@ -1835,21 +1618,11 @@ bool CFastPractice::RestartPracticeFromStart()
 	CGameWorld RestartedWorld;
 	if(!RestartedWorld.CopyWorldClean(&m_PracticeStartWorld))
 		return false;
-	std::vector<SPracticeGun> vRestartedGuns;
-	try
-	{
-		vRestartedGuns = m_PracticeStartGuns;
-	}
-	catch(const std::bad_alloc &)
-	{
-		return false;
-	}
+	// 一起平移入口快照中的开关、弹道和机关炮冷却，避免重开后立刻过期。
 	const int64_t TickDelta = static_cast<int64_t>(m_Clock.Tick()) - RestartedWorld.GameTick();
 	using QmTickShift::EMode;
 	if(!QmPractice::ShiftWorldTicks(RestartedWorld, TickDelta, {}, EMode::CHECK) ||
-		!ShiftPracticeGunTicks(vRestartedGuns, TickDelta, EMode::CHECK) ||
-		!QmPractice::ShiftWorldTicks(RestartedWorld, TickDelta, {}, EMode::COMMIT) ||
-		!ShiftPracticeGunTicks(vRestartedGuns, TickDelta, EMode::COMMIT))
+		!QmPractice::ShiftWorldTicks(RestartedWorld, TickDelta, {}, EMode::COMMIT))
 		return false;
 	m_PracticeBaseWorld.AdoptCleanWorld(RestartedWorld);
 	// 重开只重置世界实体；队伍与 solo 是整段练习会话的分支配置，不随入口快照回退。
@@ -1883,13 +1656,6 @@ bool CFastPractice::RestartPracticeFromStart()
 		NeutralizeRestartedInput(m_PracticeBaseWorld.GetCharacterById(m_EnableDummyClientId), DummyFire);
 
 	ResetPracticeTimelineState();
-	// 入口快照里的实体保留着启用练习那一刻的绝对 tick。把世界时钟直接改到现在
-	// 会让投射物、定时开关与激光/等离子相位全部过期；先按时间差平移实体，
-	// 再落世界时钟，重开后机关仍从入口相位继续。
-	// 机关炮独立于世界树，按入口快照整体恢复。开火计时回到入口值，
-	// 移动炮位也从入口位置重新跟随平台，而不是沿用重开前的坐标。
-	m_vPracticeGuns.swap(vRestartedGuns);
-	m_PracticeGunsLoaded = true;
 	PublishPracticeWorldState();
 
 	// 重开是一次瞬移。轨迹历史保留，只切段，避免回放里连出一条穿墙直线。
@@ -2163,7 +1929,6 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		CapturePracticePrevCores();
 		ApplyPracticeActorInputs(pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, Tick, TargetTick);
 		StepPracticeWorld(GameClient(), m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr);
-		TickPracticeGuns(m_PracticeBaseWorld, Tick);
 		m_PracticeBaseWorld.Tick();
 
 		m_PracticeRunTicks++;
@@ -2432,8 +2197,6 @@ bool CFastPractice::UpdateLocalPrediction()
 		StepPracticeWorld(GameClient(), GameClient()->m_PredictedWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData);
 
 		CollectTrackedProjectiles(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId, vTrackedProjectilesBefore);
-		// 机关炮在实体 tick 之前发射，新生成的 plasma 同一 tick 就开始移动。
-		TickPracticeGuns(GameClient()->m_PredictedWorld, Tick);
 		GameClient()->m_PredictedWorld.Tick();
 		// 死亡 tile 反馈与回退必须在角色前进之后判断：Before/After 两点才能区分
 		// “刚踩进去”和“一直停在上面”。回退后紧跟的 TrackSafeRescuePosition 会

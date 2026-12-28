@@ -152,7 +152,7 @@ struct CGameWorld::SCharacterGrid
 		const size_t Actors = Lists[ENTTYPE_CHARACTER].m_Count;
 		if(Actors < MIN_INDEXED_COUNT || Actors > MAX_CLIENTS)
 			return;
-		const size_t Queries = Lists[ENTTYPE_PROJECTILE].m_Count + Lists[ENTTYPE_LASER].m_Count +
+		const size_t Queries = World.m_PracticeGuns.Size() + Lists[ENTTYPE_PROJECTILE].m_Count + Lists[ENTTYPE_LASER].m_Count +
 				       Lists[ENTTYPE_PICKUP].m_Count + Lists[ENTTYPE_PLASMA].m_Count + Lists[ENTTYPE_DRAGGER].m_Count +
 				       (World.m_WorldConfig.m_PredictFreeze ? Lists[ENTTYPE_LIGHT].m_Count : 0);
 		if(Queries >= MIN_BATCH_COUNT)
@@ -322,6 +322,11 @@ void CGameWorld::SEntityList::Remove(CEntity *pEnt) noexcept
 		m_pLast = pEnt->m_pPrevTypeEntity;
 	--m_Count;
 	m_ReusableCount -= pEnt->m_pStorage != nullptr;
+}
+
+void CGameWorld::SpawnPlasma(int Id, const CLaserData &Data)
+{
+	InsertEntity(NewEntity<CPlasma>(Id, &Data));
 }
 
 void CGameWorld::SpawnPickup(int Id, const CPickupData &Data)
@@ -603,6 +608,9 @@ void CGameWorld::Tick()
 	SCharacterGrid Grid(*this);
 	for(int i = 0; i < NUM_ENTTYPES; i++)
 	{
+		// 旧炮弹先移动，新炮弹只在发射点入链，下一 tick 才第一次移动。
+		if(i == ENTTYPE_PLASMA + 1 && m_PracticeGuns.Size())
+			m_PracticeGuns.Tick(*this);
 		if(i == ENTTYPE_CHARACTER)
 			m_pCharacterGrid = nullptr;
 		if(!m_aEntities[i].m_pFirst)
@@ -1059,7 +1067,7 @@ try
 			pPlasma->Read(&Data);
 			return;
 		}
-		InsertEntity(NewEntity<CPlasma>(ObjId, &Data));
+		SpawnPlasma(ObjId, Data);
 	}
 }
 catch(const std::bad_alloc &)
@@ -1230,8 +1238,8 @@ struct CGameWorld::SPreparedCopy
 		{
 			const size_t Capacity = vLive.capacity();
 			// 事件在开火和空闲帧之间反复清空。保留小队列容量，开关表仍按地图大小收缩。
-			const bool KeepEvents = std::is_same_v<T, CPredictedEvent> && Capacity <= MAX_CLIENTS;
-			if(Capacity >= vSource.size() && (KeepEvents || Capacity / 2 <= vSource.size()))
+			const bool KeepTransient = (std::is_same_v<T, CPredictedEvent> || std::is_same_v<T, CPracticeGuns::SCooldown>) && Capacity <= MAX_CLIENTS;
+			if(Capacity >= vSource.size() && (KeepTransient || Capacity / 2 <= vSource.size()))
 			{
 				m_pSource = &vSource;
 				return;
@@ -1263,6 +1271,7 @@ struct CGameWorld::SPreparedCopy
 	std::array<SSlots, NUM_ENTTYPES> m_aSlots;
 	SValues<SSwitchers> m_Switchers;
 	SValues<CPredictedEvent> m_Events;
+	SValues<CPracticeGuns::SCooldown> m_GunCooldowns;
 	ECopyMode m_Mode;
 	int m_ClientId;
 
@@ -1568,6 +1577,7 @@ bool CGameWorld::PublishPracticeFrame(CPredictionRenderFrame &Frame, CGameWorld 
 void CGameWorld::PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From)
 {
 	Copy.m_Switchers.Prepare(m_Core.m_vSwitchers, From.m_Core.m_vSwitchers);
+	Copy.m_GunCooldowns.Prepare(m_PracticeGuns.m_vCooldowns, From.m_PracticeGuns.m_vCooldowns);
 	if(Copy.m_Mode != ECopyMode::LINKED_KEEP_EVENTS)
 		Copy.m_Events.Prepare(m_PredictedEvents, From.m_PredictedEvents);
 
@@ -1604,6 +1614,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	m_Core.m_vSwitchers.swap(Candidate.m_Core.m_vSwitchers);
 	std::swap(m_SwitchTimeline, Candidate.m_SwitchTimeline);
 	m_PredictedEvents.swap(Candidate.m_PredictedEvents);
+	m_PracticeGuns = std::exchange(Candidate.m_PracticeGuns, CPracticeGuns{});
 	for(const int Id : m_CharacterIds)
 	{
 		m_apCharacters[Id] = std::exchange(Candidate.m_apCharacters[Id], nullptr);
@@ -1621,6 +1632,9 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 		QmCopyLinks::Attach(*pParent, *this);
 	}
 	TransferEntities<false>(Copy, From);
+	m_PracticeGuns.m_State = From.m_PracticeGuns.m_State;
+	Copy.m_GunCooldowns.Publish(m_PracticeGuns.m_vCooldowns);
+	m_PracticeGuns.m_vNext.clear();
 	// 收缩后只保留相当于当前同型实体数量的一批空槽，低水位留给短暂消失的弹道。
 	for(int Type = 0; Type < NUM_ENTTYPES; ++Type)
 		if(m_aFreeSlots[Type].m_Count > MIN_BATCH_COUNT)
@@ -1734,6 +1748,7 @@ void CGameWorld::Clear()
 	InvalidateChildPrediction();
 	m_ResumeAllowed = false;
 	ClearEntities(false);
+	m_PracticeGuns = {};
 	// 清图时逐个摘链会临时取消唯一性。外部单独摘下的角色仍在索引中时保留慢路径。
 	m_CharacterIdsUnique = m_CharacterIds.empty();
 }

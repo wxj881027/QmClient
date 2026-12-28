@@ -164,13 +164,13 @@ namespace
 #include <generated/protocol7.h>
 #include <generated/protocolglue.h>
 
+#include <game/client/client_map_settings.h>
 #include <game/client/components/jump_hint_utils.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/components/qmclient/sponsor_nudge.h>
 #include <game/client/frame_scheduler.h>
 #include <game/client/projectile_data.h>
 #include <game/localization.h>
-#include <game/map_settings.h>
 #include <game/mapitems.h>
 #include <game/teamscore.h>
 #include <game/version.h>
@@ -8947,13 +8947,9 @@ void CGameClient::ConchainRefreshEventSkins(IConsole::IResult *pResult, void *pU
 	}
 }
 
-static bool UnknownMapSettingCallback(const char *pCommand, void *pUser)
-{
-	return true;
-}
-
 void CGameClient::LoadMapSettings()
 {
+	m_PracticeGunSettings = {};
 	IEngineMap *pMap = Kernel()->RequestInterface<IEngineMap>();
 	m_MapBugs = CMapBugs::Create(Client()->GetCurrentMap(), 0, SHA256_DIGEST{});
 
@@ -9005,12 +9001,7 @@ void CGameClient::LoadMapSettings()
 		if(pSettings)
 		{
 			const int Size = pMap->GetDataSize(SettingsIndex);
-			IConsole *pConsole = Console();
-			pConsole->SetUnknownCommandCallback(UnknownMapSettingCallback, nullptr);
-			ForEachMapSetting(static_cast<const char *>(pSettings), Size, [pConsole](const char *pCommand) {
-				pConsole->ExecuteLine(pCommand, IConsole::CLIENT_ID_GAME);
-			});
-			pConsole->SetUnknownCommandCallback(IConsole::EmptyUnknownCommandCallback, nullptr);
+			m_PracticeGunSettings = ApplyClientMapSettings(*Console(), static_cast<const char *>(pSettings), Size);
 		}
 		if(!BorrowedByCollision)
 			pMap->UnloadData(SettingsIndex);

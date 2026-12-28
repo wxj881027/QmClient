@@ -105,6 +105,8 @@ namespace qm_map_mechanisms
 	SBuildCounts Build(CGameWorld &World, int &NextEntityId, const SBuildOptions &Options)
 	{
 		SBuildCounts Counts;
+		if(Options.m_pGunSettings)
+			World.m_PracticeGuns.Reset(*Options.m_pGunSettings);
 		CCollision *pCollision = World.Collision();
 		if(pCollision == nullptr)
 			return Counts;
@@ -125,6 +127,21 @@ namespace qm_map_mechanisms
 				const vec2 Pos(x * 32.0f + 16.0f, y * 32.0f + 16.0f);
 
 				const auto HandleEntity = [&](int EntityIndex, int Layer, int Number, int TileFlags) {
+					if(Options.m_pGunSettings && (EntityIndex == ENTITY_PLASMAE || EntityIndex == ENTITY_PLASMAF ||
+								     EntityIndex == ENTITY_PLASMA || EntityIndex == ENTITY_PLASMAU))
+					{
+						const bool Explosive = EntityIndex == ENTITY_PLASMAE || EntityIndex == ENTITY_PLASMA;
+						const bool Freeze = EntityIndex == ENTITY_PLASMAF || EntityIndex == ENTITY_PLASMA;
+						vec2 GunPos = Pos;
+						if(Options.m_pSnapshots)
+						{
+							if(const auto *pSnapshot = FindNearestSnapshotLaser(*Options.m_pSnapshots, LASERTYPE_GUN, Pos, Number, 512.0f))
+								GunPos = pSnapshot->m_Hub;
+						}
+						World.m_PracticeGuns.Add(*pCollision, GunPos, Number, (Explosive ? 1 : 0) | (Freeze ? 2 : 0));
+						++Counts.m_Guns;
+						return;
+					}
 					int PickupType = -1;
 					int PickupSubtype = 0;
 					if(EntityIndex == ENTITY_ARMOR_1)
