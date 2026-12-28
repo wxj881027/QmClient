@@ -1747,8 +1747,8 @@ namespace
 
 		if(GameClient.m_Snap.m_aCharacters[MiniViewClientId].m_Active)
 		{
-			OutPos = MiniClient.m_RenderPos;
-			if(MiniClient.m_RenderCur.m_Tick < 0 && MiniClient.m_RenderPrev.m_Tick < 0)
+			OutPos = MiniClient.RenderPos();
+			if(MiniClient.RenderFrame().m_Cur.m_Tick < 0 && MiniClient.RenderFrame().m_Prev.m_Tick < 0)
 				OutPos = vec2(MiniClient.m_Snapped.m_X, MiniClient.m_Snapped.m_Y);
 			if(pFromSnapshot != nullptr)
 				*pFromSnapshot = true;
@@ -2145,7 +2145,7 @@ void CHud::RenderTextInfo()
 		else if(!FreeView && g_Config.m_ClShowhudHealthAmmo)
 			OffsetY += 27.0f;
 
-		const vec2 Pos = FreeView ? GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy] : GameClient()->m_aClients[PlayerId].m_RenderPos;
+		const vec2 Pos = FreeView ? GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy] : GameClient()->Scene().Position(PlayerId);
 
 		str_format(aBuf, sizeof(aBuf), "X: %.2f", Pos.x / 32.0f);
 		TextRender()->Text(4, OffsetY, FontSize, aBuf, -1.0f);
@@ -2156,7 +2156,7 @@ void CHud::RenderTextInfo()
 		if(!FreeView)
 		{
 			OffsetY += TextHeight;
-			str_format(aBuf, sizeof(aBuf), "Angle: %d", GameClient()->m_aClients[PlayerId].m_RenderCur.m_Angle);
+			str_format(aBuf, sizeof(aBuf), "Angle: %d", GameClient()->Scene().Character(PlayerId).m_Cur.m_Angle);
 			TextRender()->Text(4.0f, OffsetY, FontSize, aBuf, -1.0f);
 
 			OffsetY += TextHeight;
@@ -2263,7 +2263,7 @@ void CHud::RenderFrozenHud()
 				TeeInfo.m_ColorFeet.g *= 0.4f;
 				TeeInfo.m_ColorFeet.b *= 0.4f;
 			}
-			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Frozen ? EMOTE_PAIN : Player.m_RenderCur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(NumDisplayed), Alpha);
+			RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, Frozen ? EMOTE_PAIN : Player.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), Layout.TeePosition(NumDisplayed), Alpha);
 			++NumDisplayed;
 		}
 	}
@@ -2757,7 +2757,7 @@ void CHud::RenderFollowSwitchCountdowns()
 			Ring.m_Seen = false;
 		if(Ring.m_Seen)
 		{
-			const vec2 TeePosition = GameClient()->m_aClients[Ring.m_ClientId].m_RenderPos;
+			const vec2 TeePosition = GameClient()->Scene().Position(Ring.m_ClientId);
 			const bool PetVisible = g_Config.m_QmPetShow > 0 && GameClient()->m_Pet.IsVisibleForClient(Ring.m_ClientId);
 			const vec2 PetPosition = PetVisible ? GameClient()->m_Pet.Position() : vec2();
 			const int Side = QmHudSwitchCountdownFollowSide(TeePosition.x, PetVisible, PetPosition.x);
@@ -2828,8 +2828,8 @@ void CHud::UpdateHookCountdownTracker()
 	}
 
 	const auto &Local = GameClient()->m_aClients[ClientId];
-	const CNetObj_Character &Character = Local.m_RenderCur;
-	const CNetObj_Character &Previous = Local.m_RenderPrev;
+	const CNetObj_Character &Character = Local.RenderFrame().m_Cur;
+	const CNetObj_Character &Previous = Local.RenderFrame().m_Prev;
 	SQmHookCountdownInput Input;
 	Input.m_ClientId = ClientId;
 	Input.m_Connection = Connection;
@@ -2838,16 +2838,16 @@ void CHud::UpdateHookCountdownTracker()
 	if(Input.m_HookAttached && in_range(HookedPlayer, MAX_CLIENTS - 1) && GameClient()->m_Snap.m_aCharacters[HookedPlayer].m_Active)
 	{
 		Input.m_HookedPlayer = HookedPlayer;
-		Input.m_SourcePosition = Local.m_RenderPos;
-		Input.m_TargetPosition = GameClient()->m_aClients[HookedPlayer].m_RenderPos;
+		Input.m_SourcePosition = Local.RenderPos();
+		Input.m_TargetPosition = GameClient()->Scene().Position(HookedPlayer);
 		// 与 CPlayers::RenderHook 共用位置来源，平滑幽灵模式下也贴住可见钩链。
 		if(GameClient()->PlayerGhostSettings().m_Swap && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			Input.m_TargetPosition = GameClient()->GetSmoothPos(HookedPlayer);
-		const float Intra = Local.m_IsPredicted ? Client()->PredIntraGameTick(Connection) : Client()->IntraGameTick(Connection);
+		const float Intra = Local.RenderFrame().m_IsPredicted ? Client()->PredIntraGameTick(Connection) : Client()->IntraGameTick(Connection);
 		const bool SameGrab = Previous.m_HookState == HOOK_GRABBED && Previous.m_HookedPlayer == HookedPlayer;
 		Input.m_HookTick = QmHookCountdownInterpolatedTick(Previous.m_HookTick, Character.m_HookTick, Intra, SameGrab);
 		Input.m_HookDurationSeconds = GameClient()->m_aTuning[Connection].m_HookDuration;
-		Input.m_EndlessHook = Local.m_IsPredictedLocal ? Local.m_Predicted.m_EndlessHook : Local.m_EndlessHook;
+		Input.m_EndlessHook = Local.RenderFrame().m_IsPredictedLocal ? Local.m_Predicted.m_EndlessHook : Local.m_EndlessHook;
 	}
 	m_HookCountdownRing.Update(Input, GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt);
 }
@@ -4700,7 +4700,7 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	if(RenderFinishActive && FinishClientId >= 0 && FinishClientId < MAX_CLIENTS && !GameClient()->m_Snap.m_SpecInfo.m_Active &&
 		GameClient()->m_Snap.m_aCharacters[FinishClientId].m_Active)
 	{
-		if(GameClient()->m_aClients[FinishClientId].m_IsPredictedLocal)
+		if(GameClient()->Scene().Character(FinishClientId).m_IsPredictedLocal)
 		{
 			const auto &Player = GameClient()->m_aClients[FinishClientId];
 			FinishVelocity = Player.m_Predicted.m_Pos - Player.m_PrevPredicted.m_Pos;
@@ -5331,7 +5331,7 @@ void CHud::RenderPlayerState(const int ClientId)
 
 	// pCharacter contains the predicted character for local players or the last snap for players who are spectated
 	CCharacterCore *pCharacter = &GameClient()->m_aClients[ClientId].m_Predicted;
-	CNetObj_Character *pPlayer = &GameClient()->m_aClients[ClientId].m_RenderCur;
+	const CNetObj_Character *pPlayer = &GameClient()->Scene().Character(ClientId).m_Cur;
 	int TotalJumpsToDisplay = 0;
 	if(g_Config.m_ClShowhudJumpsIndicator)
 	{
@@ -7926,7 +7926,7 @@ try
 				vec2 OffsetToMid;
 				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeInfo, OffsetToMid);
 				float Alpha = RenderAlpha;
-				int Emote = (Entry.m_ClientId >= 0 && Entry.m_ClientId < MAX_CLIENTS) ? GameClient()->m_aClients[Entry.m_ClientId].m_RenderCur.m_Emote : EMOTE_NORMAL;
+				int Emote = (Entry.m_ClientId >= 0 && Entry.m_ClientId < MAX_CLIENTS) ? GameClient()->Scene().Character(Entry.m_ClientId).m_Cur.m_Emote : EMOTE_NORMAL;
 				if(Entry.m_Frozen)
 				{
 					Alpha *= 0.6f;

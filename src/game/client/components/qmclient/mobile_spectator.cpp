@@ -298,7 +298,7 @@ void CQmMobileSpectator::PerformAction(int Action)
 			Candidate.m_Active = true;
 			// 自己与纯旁观者没有实体，不作为「最近的 Tee」候选。
 			Candidate.m_Local = GameClient()->IsLocalClientId(ClientId) || pInfo->m_Team == TEAM_SPECTATORS;
-			Candidate.m_Pos = ClientData.m_RenderPos;
+			Candidate.m_Pos = ClientData.RenderPos();
 		}
 		const int NearestId = QmNearestTeeClientId(aCandidates, NumCandidates, GameClient()->m_Camera.m_Center);
 		if(NearestId < 0)

@@ -52,11 +52,11 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 		// 分支世界有自己的时钟，服务器暂停时两者会分叉。
 		Tick = PracticeTick;
 	}
-	else if(GameClient()->m_aClients[ClientId].m_IsPredictedLocal)
+	else if(GameClient()->Scene().Character(ClientId).m_IsPredictedLocal)
 	{
 		Tick = Client()->PredGameTick(g_Config.m_ClDummy);
 	}
-	else if(GameClient()->m_aClients[ClientId].m_IsPredicted)
+	else if(GameClient()->Scene().Character(ClientId).m_IsPredicted)
 	{
 		Tick = Client()->GetPredictionTick();
 	}
@@ -71,7 +71,7 @@ void CFreezeBars::RenderFreezeBar(const int ClientId)
 	const bool InFreezeArea = pCharacter->m_IsInFreeze || (!InPractice &&
 								      (GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_IN_FREEZE) != 0);
 	const float Alpha = FreezeOverlayAlpha(GameClient()->OtherTeamAlpha(ClientId), InFreezeArea, g_Config.m_ClFreezeBarsAlphaInsideFreeze);
-	RenderBarAt(GameClient()->m_aClients[ClientId].m_RenderPos, FreezeProgress, Alpha);
+	RenderBarAt(GameClient()->Scene().Position(ClientId), FreezeProgress, Alpha);
 }
 
 void CFreezeBars::RenderFreezeBarPos(float x, const float y, const float Width, const float Height, float Progress, const float Alpha)
@@ -179,8 +179,8 @@ void CFreezeBars::OnRender()
 		}
 
 		//don't render if the tee is offscreen
-		vec2 *pRenderPos = &GameClient()->m_aClients[ClientId].m_RenderPos;
-		if(pRenderPos->x < ScreenX0 || pRenderPos->x > ScreenX1 || pRenderPos->y < ScreenY0 || pRenderPos->y > ScreenY1)
+		const vec2 &RenderPos = GameClient()->Scene().Position(ClientId);
+		if(RenderPos.x < ScreenX0 || RenderPos.x > ScreenX1 || RenderPos.y < ScreenY0 || RenderPos.y > ScreenY1)
 		{
 			continue;
 		}

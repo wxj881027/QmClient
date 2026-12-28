@@ -583,8 +583,8 @@ void CEmoticon::RenderProjectiles()
 					m_aRemoteSuperHeadExpireTicks[PlayerId] = QmEmoticon::SuperHeadExpireTick(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
 					continue;
 				}
-				const vec2 Position = GameClient()->m_aClients[PlayerId].m_RenderPos - vec2(0.0f, 20.0f);
-				const vec2 Direction = direction(GameClient()->m_aClients[PlayerId].m_RenderCur.m_Angle / 256.0f);
+				const vec2 Position = GameClient()->Scene().Position(PlayerId) - vec2(0.0f, 20.0f);
+				const vec2 Direction = direction(GameClient()->Scene().Character(PlayerId).m_Cur.m_Angle / 256.0f);
 				SpawnProjectile(Position, Direction, Message.m_Emoticon, Effect == QmEmoticon::EEffect::SUPER_PROJECTILE, PlayerId);
 				continue;
 			}
@@ -618,7 +618,7 @@ void CEmoticon::RenderProjectiles()
 	{
 		auto &Box = aPlayerBoxes[NumPlayerBoxes++];
 		Box.m_ClientId = ClientId;
-		Box.m_Pos = GameClient()->m_aClients[ClientId].m_RenderPos;
+		Box.m_Pos = GameClient()->Scene().Position(ClientId);
 		Box.m_Half = CCharacterCore::PhysicalSize() * 0.5f;
 	}
 

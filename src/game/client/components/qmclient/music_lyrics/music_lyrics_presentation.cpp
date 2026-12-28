@@ -147,7 +147,7 @@ void CQmLyricsPresentation::RenderWorldLyrics(QmMusicLyrics::EWorldLyricLayer La
 	const int Target = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
 	if(g_Config.m_QmWorldLyricsPlayerGap > 0 && Target >= 0 && Target < MAX_CLIENTS && Snap.m_aCharacters[Target].m_Active)
 	{
-		Pass.m_Player.m_Center = GameClient()->m_aClients[Target].m_RenderPos;
+		Pass.m_Player.m_Center = GameClient()->Scene().Position(Target);
 		Pass.m_Player.m_Radius = CCharacterCore::PhysicalSize() * 0.5f + g_Config.m_QmWorldLyricsPlayerGap * Camera.m_Zoom;
 	}
 	m_WorldLyricsRenderer.Render(*TextRender(), *Graphics(), m_WorldLyrics,

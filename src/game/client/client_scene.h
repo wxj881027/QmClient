@@ -5,13 +5,15 @@
 
 #include <engine/shared/protocol.h>
 
+#include <generated/protocol.h>
+
 #include <game/teamscore.h>
 
 #include <array>
 #include <bitset>
 #include <cstdint>
 
-// 按客户端 ID 升序发布。只存编号，不把快照指针、皮肤或预测对象带到下一次发布。
+// 按客户端 ID 升序发布。渲染只读取值与编号，不能带出快照指针、皮肤或预测世界。
 class CClientScene
 {
 public:
@@ -48,6 +50,8 @@ public:
 	{
 		++m_Revision;
 		++m_TeamRevision;
+		m_Ready.reset();
+		m_FromPrediction.reset();
 		m_HasRelations = false;
 		m_Players.Clear();
 		m_Active.Clear();
@@ -119,6 +123,87 @@ public:
 	bool HasRelations() const { return m_HasRelations; }
 	bool OtherTeam(int Id) const { return Id >= 0 && Id < MAX_CLIENTS && m_OtherTeams[Id]; }
 
+	// 两个完整状态只在来源变化时发布。高频位置单独连续存放，空间查询无需跨过皮肤与物理核心。
+	struct SCharacter
+	{
+		CNetObj_Character m_Prev{};
+		CNetObj_Character m_Cur{};
+		bool m_IsPredicted = false;
+		bool m_IsPredictedLocal = false;
+		bool m_PredictedDead = false;
+	};
+	enum class ESource
+	{
+		SNAPSHOT,
+		PREDICTED_LOCAL,
+		PREDICTED_REMOTE,
+	};
+
+	const SCharacter &Character(int Id) const { return m_aFrames[Id]; }
+	const vec2 &Position(int Id) const { return m_aPositions[Id]; }
+	const auto &Positions() const { return m_aPositions; }
+
+	void ResetCharacter(int Id)
+	{
+		m_Ready.reset(Id);
+		m_FromPrediction.reset(Id);
+		auto &Frame = m_aFrames[Id];
+		Frame = {};
+		Frame.m_Prev.m_Tick = Frame.m_Cur.m_Tick = -1;
+		m_aPositions[Id] = vec2(0, 0);
+		m_IndexReady = false;
+	}
+
+	// 同一个游戏 tick 也可能重算输入或发生校正。只丢弃用过预测核心的发布结果。
+	void InvalidatePredictions()
+	{
+		m_Ready &= ~m_FromPrediction;
+		m_FromPrediction.reset();
+	}
+
+	void DiscardPredictionView()
+	{
+		m_Ready.reset();
+		m_FromPrediction.reset();
+		for(auto &Frame : m_aFrames)
+			Frame.m_IsPredicted = Frame.m_IsPredictedLocal = Frame.m_PredictedDead = false;
+	}
+
+	template<typename TSnap, typename TClient, typename F>
+	SCharacter &PrepareCharacter(int Id, ESource Source, bool Transient, const TSnap &Snap, const TClient &Client, F &&Initialize)
+	{
+		auto &Frame = m_aFrames[Id];
+		const bool Predicted = Source != ESource::SNAPSHOT;
+		const bool Local = Source == ESource::PREDICTED_LOCAL;
+		if(Transient || !m_Ready[Id] || Frame.m_IsPredicted != Predicted || Frame.m_IsPredictedLocal != Local)
+		{
+			m_Ready.reset(Id);
+			Initialize(Frame);
+			if(Predicted)
+			{
+				Client.m_Predicted.Write(&Frame.m_Cur);
+				Client.m_PrevPredicted.Write(&Frame.m_Prev);
+				if(!Local)
+				{
+					Frame.m_Prev.m_Angle = Snap.m_Prev.m_Angle;
+					Frame.m_Cur.m_Angle = Snap.m_Cur.m_Angle;
+				}
+			}
+			Frame.m_IsPredicted = Predicted;
+			Frame.m_IsPredictedLocal = Local;
+			m_FromPrediction.set(Id, Predicted);
+			m_Ready.set(Id, !Transient);
+		}
+		else if(Local)
+		{
+			// 武器预测的开关可以在两次模拟之间改变，每帧从原始值决定是否覆盖。
+			Frame.m_Cur.m_Weapon = Snap.m_Cur.m_Weapon;
+			Frame.m_Cur.m_AttackTick = Snap.m_Cur.m_AttackTick;
+		}
+		Frame.m_PredictedDead = false;
+		return Frame;
+	}
+
 	// 渲染视角可以比服务器多出练习角色。预测死亡状态也可能在两个快照之间变化。
 	void BeginFrame()
 	{
@@ -129,22 +214,24 @@ public:
 		m_Hooks.Clear();
 	}
 
-	void PublishPosition(int Id, bool PredictedDead, bool Practice, bool HookActive)
+	void PublishPosition(int Id, vec2 Position, bool Practice)
 	{
-		const bool Live = m_Interpolated.Contains(Id) && !PredictedDead;
+		m_aPositions[Id] = Position;
+		const auto &Frame = m_aFrames[Id];
+		const bool Live = m_Interpolated.Contains(Id) && !Frame.m_PredictedDead;
 		if(Live)
 			m_Live.Add(Id);
 		if(Live || Practice)
 		{
 			m_Bodies.Add(Id);
-			if(HookActive)
+			if(Frame.m_Cur.m_HookState > 0)
 				m_Hooks.Add(Id);
 		}
 	}
 
 	// 只在有空间查询的视角按需建表。背景粒子推力和武器轨迹共享同一次构建。
-	template<typename TClients, typename F>
-	void VisitNearby(const TClients &aClients, vec2 From, vec2 To, float Radius, F &&Accept) const
+	template<typename F>
+	void VisitNearby(vec2 From, vec2 To, float Radius, F &&Accept) const
 	{
 		if(m_Active.Size() >= 16)
 		{
@@ -152,7 +239,7 @@ public:
 			{
 				m_Index.Reset();
 				for(const int Id : m_Active)
-					m_Index.Insert(Id, aClients[Id].m_RenderPos);
+					m_Index.Insert(Id, m_aPositions[Id]);
 				m_IndexReady = true;
 			}
 			if(m_Index.Visit(From, To, Radius, 0, Accept))
@@ -191,6 +278,10 @@ public:
 	}
 
 private:
+	std::array<vec2, MAX_CLIENTS> m_aPositions{};
+	std::array<SCharacter, MAX_CLIENTS> m_aFrames{};
+	std::bitset<MAX_CLIENTS> m_Ready;
+	std::bitset<MAX_CLIENTS> m_FromPrediction;
 	bool m_HasRelations = false;
 	std::bitset<MAX_CLIENTS> m_OtherTeams;
 	uint64_t m_Frame = 0;

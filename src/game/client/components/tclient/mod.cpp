@@ -56,16 +56,16 @@ void CMod::OnRender()
 					m_ModWeaponActiveId = -1;
 				}
 			}
-			float Y = Player.m_RenderPos.y + 20.0f;
+			float Y = Player.RenderPos().y + 20.0f;
 			{
 				char aBuf[32];
 				str_format(aBuf, sizeof(aBuf), "%.2f", m_ModWeaponActiveTimeLeft);
 				const auto Color = color_cast<ColorRGBA>(ColorHSLA(m_ModWeaponActiveTimeLeft / MOD_WEAPON_TIME, 0.5f, 0.5f, 1.0f));
-				const auto Height = QmRenderModWeaponText(*TextRender(), aBuf, 25.0f, {Player.m_RenderPos.x, Y}, Color);
+				const auto Height = QmRenderModWeaponText(*TextRender(), aBuf, 25.0f, {Player.RenderPos().x, Y}, Color);
 				if(Height)
 					Y += *Height + 15.0f;
 			}
-			QmRenderModWeaponText(*TextRender(), g_Config.m_QmModWeaponCommand, 15.0f, {Player.m_RenderPos.x, Y}, {1, 1, 1, 1});
+			QmRenderModWeaponText(*TextRender(), g_Config.m_QmModWeaponCommand, 15.0f, {Player.RenderPos().x, Y}, {1, 1, 1, 1});
 		}
 	}
 
@@ -101,14 +101,14 @@ void CMod::OnRender()
 			if(Player.m_Team < 0)
 				continue;
 
-			if(!(in_range(Player.m_RenderPos.x, ScreenX0, ScreenX1) && in_range(Player.m_RenderPos.y, ScreenY0, ScreenY1)))
+			if(!(in_range(Player.RenderPos().x, ScreenX0, ScreenX1) && in_range(Player.RenderPos().y, ScreenY0, ScreenY1)))
 				continue;
 
 			float Alpha = 1.0f;
 			if(GameClient()->IsOtherTeam(ClientId))
 				Alpha *= (float)g_Config.m_ClShowOthersAlpha / 100.0f;
 
-			RenderHitbox(Player.m_RenderPos, Alpha);
+			RenderHitbox(Player.RenderPos(), Alpha);
 
 			if(g_Config.m_QmShowPlayerHitBoxes > 1)
 			{
@@ -175,7 +175,7 @@ void CMod::OnFire(bool Pressed)
 		{
 			if(!Other.m_Active || !GameClient()->m_Snap.m_aCharacters[Other.ClientId()].m_Active)
 				continue;
-			const float PosDelta = distance(Other.m_RenderPos, Pos);
+			const float PosDelta = distance(Other.RenderPos(), Pos);
 			const float MaxRange = 250.0f;
 			if(PosDelta > MaxRange)
 				continue;
@@ -189,17 +189,17 @@ void CMod::OnFire(bool Pressed)
 	}
 	else
 	{
-		const vec2 Pos = Player.m_RenderPos;
+		const vec2 Pos = Player.RenderPos();
 		const vec2 Angle = normalize(GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy]);
 		for(const CGameClient::CClientData &Other : GameClient()->m_aClients)
 		{
 			if(!Other.m_Active || !GameClient()->m_Snap.m_aCharacters[Other.ClientId()].m_Active || Player.ClientId() == Other.ClientId() || GameClient()->IsOtherTeam(Other.ClientId()))
 				continue;
-			const float PosDelta = distance(Other.m_RenderPos, Pos);
+			const float PosDelta = distance(Other.RenderPos(), Pos);
 			const float MaxRange = 750.0f;
 			if(PosDelta > MaxRange)
 				continue;
-			const float AngleDelta = dot(normalize(Other.m_RenderPos - Pos), Angle);
+			const float AngleDelta = dot(normalize(Other.RenderPos() - Pos), Angle);
 			if(AngleDelta < 0.9f)
 				continue;
 			const float Score = (AngleDelta - 1.0f) * 10.0f * MaxRange + (MaxRange - PosDelta);

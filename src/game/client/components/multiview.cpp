@@ -266,7 +266,7 @@ bool CMultiView::Init(int Team)
 
 			vec2 PlayerPos;
 			if(GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-				PlayerPos = vec2(GameClient()->m_aClients[ClientId].m_RenderPos.x, GameClient()->m_aClients[ClientId].m_RenderPos.y);
+				PlayerPos = vec2(GameClient()->Scene().Position(ClientId).x, GameClient()->Scene().Position(ClientId).y);
 			else if(GameClient()->m_aClients[ClientId].m_Spec) // tee is in spec
 				PlayerPos = GameClient()->m_aClients[ClientId].m_SpecChar;
 			else
@@ -322,7 +322,7 @@ void CMultiView::UpdateView()
 
 		vec2 PlayerPos;
 		if(GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-			PlayerPos = GameClient()->m_aClients[ClientId].m_RenderPos;
+			PlayerPos = GameClient()->Scene().Position(ClientId);
 		else if(GameClient()->m_aClients[ClientId].m_Spec) // tee is in spec
 			PlayerPos = GameClient()->m_aClients[ClientId].m_SpecChar;
 		else

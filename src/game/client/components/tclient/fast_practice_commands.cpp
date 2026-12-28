@@ -878,8 +878,8 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 		Print(aBuf);
 		// 渲染位置与镜头中心：辅助线起点与碰撞目标都取渲染位置。三者对不上时，
 		// 画面上看到的人和这条线判断的人不在同一个坐标，排查先看这一行。
-		const vec2 LocalRender = pSelf->m_EnableLocalClientId >= 0 ? pSelf->GameClient()->m_aClients[pSelf->m_EnableLocalClientId].m_RenderPos : vec2(0.0f, 0.0f);
-		const vec2 DummyRender = pSelf->m_EnableDummyClientId >= 0 ? pSelf->GameClient()->m_aClients[pSelf->m_EnableDummyClientId].m_RenderPos : vec2(0.0f, 0.0f);
+		const vec2 LocalRender = pSelf->m_EnableLocalClientId >= 0 ? pSelf->GameClient()->Scene().Position(pSelf->m_EnableLocalClientId) : vec2(0.0f, 0.0f);
+		const vec2 DummyRender = pSelf->m_EnableDummyClientId >= 0 ? pSelf->GameClient()->Scene().Position(pSelf->m_EnableDummyClientId) : vec2(0.0f, 0.0f);
 		const vec2 CameraCenter = pSelf->GameClient()->m_Camera.m_Center;
 		str_format(aBuf, sizeof(aBuf), "render_pos: local=%d,%d dummy=%d,%d camera=%d,%d",
 			round_to_int(LocalRender.x), round_to_int(LocalRender.y),

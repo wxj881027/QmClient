@@ -679,7 +679,7 @@ namespace
 		{
 			const auto &Player = m_Game.m_aClients[Id];
 			if(m_Game.m_FastPractice.IsPracticeParticipant(Id))
-				return Player.m_RenderPos;
+				return m_Game.Scene().Position(Id);
 			const int Extra = IsLocal(Id) || m_FastOthers ? m_ExtraTicks : 0;
 			vec2 Pos = Base(Id);
 			const int64_t Now = time_get();
@@ -2508,9 +2508,6 @@ static void DiscardPredictionWorld(CGameWorld &World, bool KeepEvents = false)
 
 static void ResetPredictionSamples(CGameClient::CClientData &Client, CPositionTrack &Track, vec2 SnapshotPos)
 {
-	Client.m_PredictedDead = false;
-	Client.m_IsPredicted = false;
-	Client.m_IsPredictedLocal = false;
 	Client.m_Uncertainty = 0.0f;
 	Client.m_ImprovedPredPos = SnapshotPos;
 	Client.m_PrevImprovedPredPos = SnapshotPos;
@@ -2519,8 +2516,9 @@ static void ResetPredictionSamples(CGameClient::CClientData &Client, CPositionTr
 	Track.Reset(SnapshotPos);
 }
 
-static void DiscardPredictionView(CGameClient &Game, CPositionTrack (&aTracks)[MAX_CLIENTS], bool KeepEvents)
+static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPositionTrack (&aTracks)[MAX_CLIENTS], bool KeepEvents)
 {
+	Scene.DiscardPredictionView();
 	Game.m_PredictionPrefix.Invalidate();
 	Game.m_NewPredictedTick = false;
 	Game.Client()->m_IsLocalFrozen = false;
@@ -2615,7 +2613,10 @@ void CGameClient::OnReset()
 	m_ActiveRecordings.reset();
 
 	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
+	{
+		m_Scene.ResetCharacter(Id);
 		m_aClients[Id].Reset(m_aPositionTracks[Id]);
+	}
 	m_PreInputs.Reset();
 
 	for(auto &Stats : m_aStats)
@@ -2795,7 +2796,7 @@ void CGameClient::OnRender()
 		m_PredictedTick = PREDICTION_SNAPSHOT_UNAVAILABLE;
 		m_LastActive.reset();
 		m_SmoothedPlayers.reset();
-		DiscardPredictionView(*this, m_aPositionTracks, true);
+		DiscardPredictionView(*this, m_Scene, m_aPositionTracks, true);
 	}
 	m_Menus.AdvanceDemoClipPreview();
 	// 地图库和结算卡共享封面缓存，菜单关闭时仍完成后台任务。
@@ -5176,6 +5177,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			m_Players.ResetWeaponAnimation(i);
 		if(!m_Snap.m_apPlayerInfos[i] && m_aClients[i].m_Active)
 		{
+			m_Scene.ResetCharacter(i);
 			m_aClients[i].Reset(m_aPositionTracks[i]);
 			m_SmoothedPlayers.reset(i);
 			m_PreInputs.ResetClient(i);
@@ -5950,6 +5952,8 @@ void CGameClient::OnPredict()
 		return;
 	}
 
+	// 同 tick 内也可能因输入或校正重跑。任何中途退出都不能留下上一份预测的渲染核心。
+	InvalidateRenderedPrediction();
 	// 预测会改写角色位置，快照和上一次的活跃标记则一直保留到校正结束。
 	// 保留预测前的取样时点，跳过本轮不会被校正读取的玩家。
 	const bool SmoothPlayers = g_Config.m_ClAntiPingSmooth && m_NewTick && m_PredictedTick >= MIN_TICK;
@@ -7212,10 +7216,7 @@ void CGameClient::CClientData::Reset(CPositionTrack &Track)
 	m_Snapped.m_Tick = -1;
 	m_Evolved.m_Tick = -1;
 
-	m_RenderCur.m_Tick = -1;
-	m_RenderPrev.m_Tick = -1;
-	m_RenderPos = vec2(0.0f, 0.0f);
-	ResetPredictionSamples(*this, Track, m_RenderPos);
+	ResetPredictionSamples(*this, Track, vec2(0, 0));
 	m_SpecCharPresent = false;
 	m_SpecChar = vec2(0.0f, 0.0f);
 
@@ -7803,7 +7804,7 @@ IGameClient *CreateGameClient()
 const CTuningParams &CGameClient::HookCollTuning(int ClientId) const
 {
 	const int Active = g_Config.m_ClDummy;
-	const bool IsPredicted = ClientId >= 0 && ClientId < MAX_CLIENTS && m_aClients[ClientId].m_IsPredicted;
+	const bool IsPredicted = ClientId >= 0 && ClientId < MAX_CLIENTS && m_Scene.Character(ClientId).m_IsPredicted;
 	const auto Source = QmHookCollTuningClient(IsPredicted, ClientId, m_aLocalIds[Active]);
 	return Source ? m_aClients[*Source].m_Predicted.m_Tuning : m_aTuning[Active];
 }
@@ -8099,7 +8100,7 @@ void CGameClient::UpdatePrediction()
 	m_PreviousPrediction.Clear();
 	m_LastActive.reset();
 	m_SmoothedPlayers.reset();
-	DiscardPredictionView(*this, m_aPositionTracks, false);
+	DiscardPredictionView(*this, m_Scene, m_aPositionTracks, false);
 }
 
 void CGameClient::UpdateSpectatorCursor()
@@ -8136,7 +8137,7 @@ void CGameClient::UpdateSpectatorCursor()
 	}
 
 	m_CursorInfo.m_Available = true;
-	m_CursorInfo.m_Position = CursorOwnerClient.m_RenderPos;
+	m_CursorInfo.m_Position = CursorOwnerClient.RenderPos();
 	m_CursorInfo.m_Weapon = CharInfo.m_Cur.m_Weapon;
 
 	const vec2 Target = vec2(CharInfo.m_ExtendedData.m_TargetX, CharInfo.m_ExtendedData.m_TargetY);
@@ -8255,7 +8256,7 @@ float CGameClient::CharacterIntraTick(int ClientId) const
 		return m_SpectatorInterpolation.Intra();
 	if(!IsRenderingDummyMiniMap() && m_FastPractice.IsPracticeParticipant(ClientId))
 		return m_FastPractice.PracticeIntraTick();
-	return m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+	return m_Scene.Character(ClientId).m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
 }
 
 void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
@@ -8294,49 +8295,54 @@ void CGameClient::UpdateRenderedCharacters()
 	m_Scene.BeginFrame();
 	m_HookCollCandidates.Reset();
 	const bool Practice = m_FastPractice.Enabled();
+	const bool Predicting = Predict();
+	const int AntiPing = AntiPingPlayers();
+	const bool Gunfire = AntiPingGunfire();
+	const bool Spectator = m_SpectatorInterpolation.Active();
+	const int Connection = g_Config.m_ClDummy;
+	const float Intra = Client()->IntraGameTick(Connection);
+	const float PredIntra = Client()->PredIntraGameTick(Connection);
+	const int PredTick = Client()->PredGameTick(Connection);
+	using ESource = CClientScene::ESource;
 	CScenePositionSampler Sampler(*this, m_aPositionTracks);
 	for(const int i : m_Scene.PositionCandidates(Practice))
 	{
 		// 练习参与者不随服务器世界失活：快照里的死亡、暂停或短暂离线只描述主世界，
 		// 分支世界仍在模拟这名 tee。照常发布渲染数据，否则画面上人会消失、碰撞体还在。
 		CCharacter *pPracticeChar = Practice ? m_FastPractice.ResolvePracticeCharacter(i) : nullptr;
-		if(!m_Snap.m_aCharacters[i].m_Active && pPracticeChar == nullptr)
+		const auto &Snap = m_Snap.m_aCharacters[i];
+		if(!Snap.m_Active && !pPracticeChar)
 			continue;
-		vec2 UnpredPos;
-		if(m_SpectatorInterpolation.Active())
-			UnpredPos = m_SpectatorInterpolation.Character(i, m_aClients[i].m_RenderPrev, m_aClients[i].m_RenderCur);
-		else
-		{
-			if(m_Snap.m_aCharacters[i].m_Active)
-			{
-				m_aClients[i].m_RenderCur = m_Snap.m_aCharacters[i].m_Cur;
-				m_aClients[i].m_RenderPrev = m_Snap.m_aCharacters[i].m_Prev;
-			}
-			UnpredPos = mix(
-				vec2(m_Snap.m_aCharacters[i].m_Prev.m_X, m_Snap.m_aCharacters[i].m_Prev.m_Y),
-				vec2(m_Snap.m_aCharacters[i].m_Cur.m_X, m_Snap.m_aCharacters[i].m_Cur.m_Y),
-				Client()->IntraGameTick(g_Config.m_ClDummy));
-		}
-		m_aClients[i].m_PredictedDead = false;
-		m_aClients[i].m_IsPredicted = false;
-		m_aClients[i].m_IsPredictedLocal = false;
-		vec2 Pos = UnpredPos;
+		auto &Player = m_aClients[i];
+		const bool IsPracticeParticipant = Practice && m_FastPractice.IsPracticeParticipant(i);
 		CCharacter *pChar = m_PredictedWorld.GetCharacterById(i);
-
-		// TClient
 		if(i == m_Snap.m_LocalClientId)
 			Client()->m_IsLocalFrozen = pChar && pChar->m_FreezeTime > 0;
 
-		const bool IsPracticeParticipant = m_FastPractice.Enabled() && m_FastPractice.IsPracticeParticipant(i);
-		const bool IsDummy = Sampler.IsDummy(i);
-		bool AntiPingPlayer = AntiPingPlayers() == 1 || (AntiPingPlayers() >= 2 && (IsDummy || (pChar && pChar->IsInterfering())));
-		if(Predict() && (i == m_Snap.m_LocalClientId || IsPracticeParticipant || (AntiPingPlayer && !IsOtherTeam(i))) && pChar)
+		const bool AntiPingPlayer = AntiPing == 1 || (AntiPing >= 2 && (Sampler.IsDummy(i) || (pChar && pChar->IsInterfering())));
+		const bool UsePrediction = Predicting && pChar && (i == m_Snap.m_LocalClientId || IsPracticeParticipant || (AntiPingPlayer && !IsOtherTeam(i)));
+		const bool Local = Sampler.IsLocal(i) || IsPracticeParticipant;
+		const auto Source = !UsePrediction ? ESource::SNAPSHOT : (Local ? ESource::PREDICTED_LOCAL : ESource::PREDICTED_REMOTE);
+		// 旁观插值和练习分支有独立时钟，不能套用主世界的发布周期。
+		vec2 SpectatorPos{};
+		auto &Frame = m_Scene.PrepareCharacter(i, Source, Spectator || IsPracticeParticipant || !Snap.m_Active, Snap, Player, [&](auto &Out) {
+			if(Spectator)
+				SpectatorPos = m_SpectatorInterpolation.Character(i, Out.m_Prev, Out.m_Cur);
+			else if(Snap.m_Active)
+			{
+				Out.m_Prev = Snap.m_Prev;
+				Out.m_Cur = Snap.m_Cur;
+			}
+		});
+		const auto SnapshotPos = [&] {
+			return Spectator ? SpectatorPos : mix(vec2(Snap.m_Prev.m_X, Snap.m_Prev.m_Y), vec2(Snap.m_Cur.m_X, Snap.m_Cur.m_Y), Intra);
+		};
+		vec2 Pos;
+		if(!UsePrediction)
+			Pos = SnapshotPos();
+		else
 		{
-			m_aClients[i].m_PredictedDead = !IsPracticeParticipant && pChar->m_PredictedDead && m_PredictedTick == Client()->PredGameTick(g_Config.m_ClDummy);
-			m_aClients[i].m_Predicted.Write(&m_aClients[i].m_RenderCur);
-			m_aClients[i].m_PrevPredicted.Write(&m_aClients[i].m_RenderPrev);
-
-			m_aClients[i].m_IsPredicted = true;
+			Frame.m_PredictedDead = !IsPracticeParticipant && pChar->m_PredictedDead && m_PredictedTick == PredTick;
 
 			// 武器与挥锤相位不在核心字段里，Write 不会带上；练习参与者的这两项
 			// 必须来自分支角色。旁观/暂停时反向预测不再接管，否则渲染会一直沿用
@@ -8345,18 +8351,18 @@ void CGameClient::UpdateRenderedCharacters()
 			{
 				if(pPracticeChar)
 				{
-					m_aClients[i].m_RenderCur.m_Weapon = pPracticeChar->GetActiveWeapon();
-					m_aClients[i].m_RenderPrev.m_Weapon = pPracticeChar->GetActiveWeapon();
-					m_aClients[i].m_RenderCur.m_AttackTick = pPracticeChar->GetAttackTick();
+					Frame.m_Cur.m_Weapon = pPracticeChar->GetActiveWeapon();
+					Frame.m_Prev.m_Weapon = pPracticeChar->GetActiveWeapon();
+					Frame.m_Cur.m_AttackTick = pPracticeChar->GetAttackTick();
 				}
 			}
 
 			Pos = mix(
-				vec2(m_aClients[i].m_RenderPrev.m_X, m_aClients[i].m_RenderPrev.m_Y),
-				vec2(m_aClients[i].m_RenderCur.m_X, m_aClients[i].m_RenderCur.m_Y),
-				CharacterIntraTick(i));
+				vec2(Frame.m_Prev.m_X, Frame.m_Prev.m_Y),
+				vec2(Frame.m_Cur.m_X, Frame.m_Cur.m_Y),
+				(Spectator || IsPracticeParticipant) ? CharacterIntraTick(i) : PredIntra);
 
-			if(Sampler.IsLocal(i) || IsPracticeParticipant)
+			if(Local)
 			{
 				if(IsPracticeParticipant)
 				{
@@ -8368,30 +8374,25 @@ void CGameClient::UpdateRenderedCharacters()
 				else if(Sampler.m_Fast)
 					Pos = Sampler.Fast(i);
 
-				m_aClients[i].m_IsPredictedLocal = true;
-				if(AntiPingGunfire() && ((pChar->m_NinjaJetpack && pChar->m_FreezeTime == 0) || m_Snap.m_aCharacters[i].m_Cur.m_Weapon != WEAPON_NINJA || m_Snap.m_aCharacters[i].m_Cur.m_Weapon == m_aClients[i].m_Predicted.m_ActiveWeapon))
+				if(Gunfire && ((pChar->m_NinjaJetpack && pChar->m_FreezeTime == 0) || Snap.m_Cur.m_Weapon != WEAPON_NINJA || Snap.m_Cur.m_Weapon == Player.m_Predicted.m_ActiveWeapon))
 				{
-					m_aClients[i].m_RenderCur.m_AttackTick = pChar->GetAttackTick();
-					if(m_Snap.m_aCharacters[i].m_Cur.m_Weapon != WEAPON_NINJA && !(pChar->m_NinjaJetpack && pChar->Core()->m_ActiveWeapon == WEAPON_GUN))
-						m_aClients[i].m_RenderCur.m_Weapon = m_aClients[i].m_Predicted.m_ActiveWeapon;
+					Frame.m_Cur.m_AttackTick = pChar->GetAttackTick();
+					if(Snap.m_Cur.m_Weapon != WEAPON_NINJA && !(pChar->m_NinjaJetpack && pChar->Core()->m_ActiveWeapon == WEAPON_GUN))
+						Frame.m_Cur.m_Weapon = Player.m_Predicted.m_ActiveWeapon;
 				}
 			}
 			else
 			{
-				// use unpredicted values for other players
-				m_aClients[i].m_RenderPrev.m_Angle = m_Snap.m_aCharacters[i].m_Prev.m_Angle;
-				m_aClients[i].m_RenderCur.m_Angle = m_Snap.m_aCharacters[i].m_Cur.m_Angle;
-
 				// 按最终显示优先级只选择一个来源。镜像和冻结覆盖时不再先计算会被丢弃的插值。
-				const bool ShowOriginal = Ghosts.m_ShowOthers && Ghosts.m_Swap && !(m_aClients[i].m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
+				const bool ShowOriginal = Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Player.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
 				if(ShowOriginal || (g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen))
-					Pos = UnpredPos;
+					Pos = SnapshotPos();
 				else if(g_Config.m_QmRemoveAnti && Client()->m_IsLocalFrozen)
 					Pos = Sampler.Freeze(i);
 				else if(Sampler.m_FastOthers && !g_Config.m_QmAntiPingImproved)
 					Pos = Sampler.Fast(i);
 				else if(g_Config.m_QmAntiPingImproved && m_SmoothedPlayers[i])
-					Pos = mix(m_aClients[i].m_PrevImprovedPredPos, m_aClients[i].m_ImprovedPredPos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
+					Pos = mix(Player.m_PrevImprovedPredPos, Player.m_ImprovedPredPos, PredIntra);
 				else if(g_Config.m_ClAntiPingSmooth)
 					Pos = Sampler.Smooth(i);
 				else if(g_Config.m_QmRemoveAnti)
@@ -8400,30 +8401,30 @@ void CGameClient::UpdateRenderedCharacters()
 		}
 		// 练习中旁观时常规预测停摆，但分支世界仍是权威：参与者的渲染核心
 		// 切回分支世界，镜头跟随与画面才落在练习位置而不是服务器位置。
-		if(IsPracticeParticipant && !Predict())
+		if(IsPracticeParticipant && !Predicting)
 		{
 			const CCharacterCore *pPracticeCore = nullptr;
 			int PracticeTick = 0;
 			if(m_FastPractice.ResolvePracticeCharacterCore(i, &pPracticeCore, PracticeTick) && pPracticeCore)
 			{
-				m_aClients[i].m_Predicted = pPracticeCore->DetachedCopy();
+				Player.m_Predicted = pPracticeCore->DetachedCopy();
 				const CCharacterCore *pPrevPracticeCore = m_FastPractice.ResolvePracticePreviousCore(i);
-				m_aClients[i].m_PrevPredicted = pPrevPracticeCore ? pPrevPracticeCore->DetachedCopy() : m_aClients[i].m_Predicted;
-				pPracticeCore->Write(&m_aClients[i].m_RenderCur);
+				Player.m_PrevPredicted = pPrevPracticeCore ? pPrevPracticeCore->DetachedCopy() : Player.m_Predicted;
+				pPracticeCore->Write(&Frame.m_Cur);
 				if(pPrevPracticeCore)
-					pPrevPracticeCore->Write(&m_aClients[i].m_RenderPrev);
+					pPrevPracticeCore->Write(&Frame.m_Prev);
 				else
-					pPracticeCore->Write(&m_aClients[i].m_RenderPrev);
-				m_aClients[i].m_IsPredicted = true;
-				m_aClients[i].m_IsPredictedLocal = true;
+					pPracticeCore->Write(&Frame.m_Prev);
+				Frame.m_IsPredicted = true;
+				Frame.m_IsPredictedLocal = true;
 				Pos = pPrevPracticeCore ? QmPracticeInterpolatedPosition(*pPrevPracticeCore, *pPracticeCore, m_FastPractice.PracticeIntraTick()) : pPracticeCore->m_Pos;
 				// 武器与挥锤相位不在核心字段里：旁观时反向预测（AntiPingGunfire）
 				// 不再接管，RenderCur 会保留服务器快照里的武器，分身会从锤子跳成手枪。
 				if(pPracticeChar)
 				{
-					m_aClients[i].m_RenderCur.m_Weapon = pPracticeChar->GetActiveWeapon();
-					m_aClients[i].m_RenderPrev.m_Weapon = pPracticeChar->GetActiveWeapon();
-					m_aClients[i].m_RenderCur.m_AttackTick = pPracticeChar->GetAttackTick();
+					Frame.m_Cur.m_Weapon = pPracticeChar->GetActiveWeapon();
+					Frame.m_Prev.m_Weapon = pPracticeChar->GetActiveWeapon();
+					Frame.m_Cur.m_AttackTick = pPracticeChar->GetAttackTick();
 				}
 			}
 		}
@@ -8431,22 +8432,21 @@ void CGameClient::UpdateRenderedCharacters()
 		{
 			// 表情同样来自服务器快照，但练习输入锁会让服务器把参与者长期判成 AFK，
 			// 快照就固定返回眨眼。渲染统一在预测/旁观数据写完之后覆盖，所有路径一致。
-			const bool ServerActive = m_Snap.m_aCharacters[i].m_Active;
-			const int ServerEmote = ServerActive ? m_Snap.m_aCharacters[i].m_Cur.m_Emote : -1;
-			const int Emote = m_FastPractice.ResolvePracticeEyeEmote(i, ServerEmote, ServerActive, m_aClients[i].m_Afk);
-			m_aClients[i].m_RenderCur.m_Emote = Emote;
-			m_aClients[i].m_RenderPrev.m_Emote = Emote;
+			const bool ServerActive = Snap.m_Active;
+			const int ServerEmote = ServerActive ? Snap.m_Cur.m_Emote : -1;
+			const int Emote = m_FastPractice.ResolvePracticeEyeEmote(i, ServerEmote, ServerActive, Player.m_Afk);
+			Frame.m_Cur.m_Emote = Emote;
+			Frame.m_Prev.m_Emote = Emote;
 			// 冻结状态也只有分支世界知道：快照里的 FreezeEnd 属于服务器时间线。
 			// 本地/分身 Tee 的冻结皮肤与武器隐藏读 m_Predicted，HUD 读 ClientData；
 			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖。
 			if(pPracticeChar)
 			{
-				QmApplyPracticeRenderFreeze(m_aClients[i], QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
+				QmApplyPracticeRenderFreeze(Player, QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
 			}
 		}
-		m_aClients[i].m_RenderPos = Pos;
-		m_Scene.PublishPosition(i, m_aClients[i].m_PredictedDead, pPracticeChar != nullptr, m_aClients[i].m_RenderCur.m_HookState > 0);
-		if(i == m_Snap.m_LocalClientId && (Predict() || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice())))
+		m_Scene.PublishPosition(i, Pos, pPracticeChar != nullptr);
+		if(i == m_Snap.m_LocalClientId && (Predicting || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice())))
 			m_LocalCharacterPos = Pos;
 	}
 }

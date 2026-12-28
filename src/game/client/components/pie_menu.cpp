@@ -134,8 +134,8 @@ int CPieMenu::FindNearestPlayer()
 
 		// Get player position
 		vec2 PlayerPos = vec2(
-			GameClient()->m_aClients[i].m_RenderPos.x,
-			GameClient()->m_aClients[i].m_RenderPos.y);
+			GameClient()->Scene().Position(i).x,
+			GameClient()->Scene().Position(i).y);
 
 		// Calculate squared distance (avoid sqrt for performance)
 		float DistanceSq = length_squared(ReferencePos - PlayerPos);

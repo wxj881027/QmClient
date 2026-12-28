@@ -92,13 +92,13 @@ void CQmWeaponTrajectory::Render(
 			return true;
 		};
 
-		float Intra = GameClient()->m_aClients[ClientId].m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
+		float Intra = GameClient()->Scene().Character(ClientId).m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
 		const float Angle = GameClient()->m_Players.GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
 		const vec2 Direction = direction(Angle);
 		if(length(Direction) < 0.0001f)
 			return false;
 
-		const vec2 Position = GameClient()->m_aClients[ClientId].m_RenderPos;
+		const vec2 Position = GameClient()->Scene().Position(ClientId);
 		if(!QmCollision::CanRoundPosition(Position))
 			return false;
 		int TuneZone = 0;
@@ -183,7 +183,7 @@ void CQmWeaponTrajectory::Render(
 					return;
 
 				vec2 ClosestPoint;
-				const vec2 TeePos = ClientData.m_RenderPos;
+				const vec2 TeePos = ClientData.RenderPos();
 				if(closest_point_on_line(From, To, TeePos, ClosestPoint))
 				{
 					if(distance(TeePos, ClosestPoint) < CCharacterCore::PhysicalSize())

@@ -947,7 +947,7 @@ void CRankGhost::LocateView()
 	const auto &Snap = GameClient()->m_Snap;
 	const int Focus = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : Snap.m_LocalClientId;
 	const bool Follow = Focus >= 0 && Focus < MAX_CLIENTS && Snap.m_aCharacters[Focus].m_Active;
-	const vec2 Position = Follow ? GameClient()->m_aClients[Focus].m_RenderPos : GameClient()->m_Camera.m_Center;
+	const vec2 Position = Follow ? GameClient()->Scene().Position(Focus) : GameClient()->m_Camera.m_Center;
 	LocateTrack(Position, Follow ? GameClient()->m_aClients[Focus].m_aName : "", -1, true);
 }
 

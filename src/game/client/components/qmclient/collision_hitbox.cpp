@@ -452,8 +452,8 @@ void CCollisionHitbox::RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Vis
 			continue;
 
 		// 检查是否在屏幕范围内
-		if(!(Player.m_RenderPos.x >= ScreenX0 && Player.m_RenderPos.x <= ScreenX1 &&
-			   Player.m_RenderPos.y >= ScreenY0 && Player.m_RenderPos.y <= ScreenY1))
+		if(!(Player.RenderPos().x >= ScreenX0 && Player.RenderPos().x <= ScreenX1 &&
+			   Player.RenderPos().y >= ScreenY0 && Player.RenderPos().y <= ScreenY1))
 			continue;
 
 		float PlayerAlpha = Alpha;
@@ -463,7 +463,7 @@ void CCollisionHitbox::RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Vis
 		if(PlayerAlpha <= 0.0f)
 			continue;
 
-		vec2 Position = Player.m_RenderPos;
+		vec2 Position = Player.RenderPos();
 		if(!QmCollision::CanRoundPosition(Position))
 			continue;
 		if(Visibility.m_TeeCircle)
@@ -556,10 +556,10 @@ void CCollisionHitbox::RenderHammerHitboxes()
 			continue;
 
 		CCharacter *pChar = GameClient()->m_PredictedWorld.GetCharacterById(ClientId);
-		if(!pChar || !IsOnScreen(Player.m_RenderPos, 128.0f))
+		if(!pChar || !IsOnScreen(Player.RenderPos(), 128.0f))
 			continue;
 
-		const vec2 RenderDelta = Player.m_RenderPos - pChar->GetPos();
+		const vec2 RenderDelta = Player.RenderPos() - pChar->GetPos();
 		vec2 HitPosition;
 		float HitRadius = 0.0f;
 		if(!GameClient()->GetPotentialHammerHitArea(pChar, HitPosition, HitRadius))
@@ -573,7 +573,7 @@ void CCollisionHitbox::RenderHammerHitboxes()
 			continue;
 
 		const ColorRGBA HammerColor = WeaponColor(PlayerAlpha);
-		DrawLine(Player.m_RenderPos, RenderHitPosition, HammerColor.WithMultipliedAlpha(0.6f));
+		DrawLine(Player.RenderPos(), RenderHitPosition, HammerColor.WithMultipliedAlpha(0.6f));
 		DrawCircleOutline(RenderHitPosition, HitRadius, HammerColor);
 		DrawCross(RenderHitPosition, 4.0f, HammerColor);
 
@@ -583,9 +583,9 @@ void CCollisionHitbox::RenderHammerHitboxes()
 		{
 			const int TargetId = aTargetIds[TargetIndex];
 			CCharacter *pTarget = GameClient()->m_PredictedWorld.GetCharacterById(TargetId);
-			if(!pTarget || !IsOnScreen(GameClient()->m_aClients[TargetId].m_RenderPos, CCharacterCore::PhysicalSize()))
+			if(!pTarget || !IsOnScreen(GameClient()->Scene().Position(TargetId), CCharacterCore::PhysicalSize()))
 				continue;
-			DrawCircleOutline(GameClient()->m_aClients[TargetId].m_RenderPos, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.25f, 0.25f, PlayerAlpha));
+			DrawCircleOutline(GameClient()->Scene().Position(TargetId), CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.25f, 0.25f, PlayerAlpha));
 		}
 	}
 }
@@ -706,8 +706,8 @@ void CCollisionHitbox::RenderHookHitboxes()
 		if(!ShouldRenderClient(ClientId))
 			continue;
 
-		const auto HookPosition = GameClient()->m_Players.GetHookRenderPosition(Player.m_RenderPrev, Player.m_RenderCur, ClientId);
-		const vec2 StartPosition = Player.m_RenderPos;
+		const auto HookPosition = GameClient()->m_Players.GetHookRenderPosition(Player.RenderFrame().m_Prev, Player.RenderFrame().m_Cur, ClientId);
+		const vec2 StartPosition = Player.RenderPos();
 		if(!HookPosition || !IsLineOnScreen(StartPosition, *HookPosition, CCharacterCore::PhysicalSize()))
 			continue;
 
@@ -721,7 +721,7 @@ void CCollisionHitbox::RenderHookHitboxes()
 		DrawLine(StartPosition, *HookPosition, HookColor);
 		DrawCircleOutline(*HookPosition, 6.0f, HookColor);
 
-		if(Player.m_RenderCur.m_HookedPlayer != -1 && IsOnScreen(*HookPosition, CCharacterCore::PhysicalSize()))
+		if(Player.RenderFrame().m_Cur.m_HookedPlayer != -1 && IsOnScreen(*HookPosition, CCharacterCore::PhysicalSize()))
 			DrawCircleOutline(*HookPosition, CCharacterCore::PhysicalSize(), ColorRGBA(1.0f, 0.55f, 0.1f, HookAlpha));
 	}
 }

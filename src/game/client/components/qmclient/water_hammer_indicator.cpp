@@ -92,7 +92,7 @@ SQmWaterHeldState CQmWaterHammerIndicator::MarkedInputs(const int ClientId) cons
 		return {};
 
 	return {
-		QmShouldMarkWaterHammer(ClientData.m_FreezeEnd, ClientData.m_LiveFrozen, ClientData.m_RenderCur.m_Weapon, m_aInputs[ClientId], pLocalInput),
+		QmShouldMarkWaterHammer(ClientData.m_FreezeEnd, ClientData.m_LiveFrozen, ClientData.RenderFrame().m_Cur.m_Weapon, m_aInputs[ClientId], pLocalInput),
 		QmShouldMarkWaterHook(ClientData.m_FreezeEnd, ClientData.m_LiveFrozen, m_aInputs[ClientId], pLocalInput),
 	};
 }

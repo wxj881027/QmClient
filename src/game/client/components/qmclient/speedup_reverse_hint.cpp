@@ -238,7 +238,7 @@ std::optional<CQmSpeedupReverseHint::SMotion> CQmSpeedupReverseHint::CharacterMo
 	if(!IsTrackedCharacter(ClientId))
 		return std::nullopt;
 	const auto &ClientData = GameClient()->m_aClients[ClientId];
-	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Snap.m_SpecInfo.m_Active && ClientData.m_IsPredictedLocal)
+	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Snap.m_SpecInfo.m_Active && ClientData.RenderFrame().m_IsPredictedLocal)
 	{
 		const auto &Core = ClientData.m_Predicted;
 		return SMotion{Core.m_Pos, Core.m_Vel, &Core.m_Tuning};

@@ -1872,7 +1872,7 @@ void CNamePlates::UpdateCoordXAlignFrameState()
 
 		const vec2 LocalPos = LocalClientId == GameClient()->m_Snap.m_LocalClientId ?
 					      GameClient()->m_LocalCharacterPos :
-					      GameClient()->m_aClients[LocalClientId].m_RenderPos;
+					      GameClient()->Scene().Position(LocalClientId);
 		const auto RoundedX = QmNameplateCentitiles(LocalPos.x / 32.0f);
 		if(!RoundedX)
 			continue;
@@ -1906,7 +1906,7 @@ void CNamePlates::UpdateCoordXAlignFrameState()
 			continue;
 		}
 
-		auto RoundedX = QmNameplateCentitiles(GameClient()->m_aClients[ClientId].m_RenderPos.x / 32.0f);
+		auto RoundedX = QmNameplateCentitiles(GameClient()->Scene().Position(ClientId).x / 32.0f);
 		for(int i = 0; i < NumLocalRefs; ++i)
 		{
 			if(aLocalRefs[i].m_ClientId == ClientId)
@@ -3160,14 +3160,14 @@ void CNamePlates::OnRender()
 				RenderNamePlateGame(RenderPos, pInfo, 0.4f * SpecCharAlpha, false);
 			}
 			// Only render name plates for active characters
-			if(GameClient()->m_Snap.m_aCharacters[i].m_Active && !GameClient()->m_aClients[i].m_PredictedDead)
+			if(GameClient()->m_Snap.m_aCharacters[i].m_Active && !GameClient()->Scene().Character(i).m_PredictedDead)
 			{
 				// TClient
 				if(GameClient()->m_aClients[i].m_IsVolleyBall)
 					continue;
 				// if(g_Config.m_QmRenderNameplateSpec > 0)
 				//	continue;
-				const vec2 RenderPos = GameClient()->m_aClients[i].m_RenderPos;
+				const vec2 RenderPos = GameClient()->Scene().Position(i);
 				const bool RenderPlayerNameplate = RenderRegularNameplates || (RenderSpeedupHint && GameClient()->m_QmSpeedupReverseHint.IsTrackedCharacter(i));
 				if(RenderPlayerNameplate || RenderChatBubbles)
 					RenderNamePlateGame(RenderPos, pInfo, RenderPlayerNameplate ? 1.0f : 0.0f);

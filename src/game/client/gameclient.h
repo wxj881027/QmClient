@@ -776,10 +776,11 @@ public:
 	uint64_t PlayerVisibilityRevision() const { return m_Visibility.Sync(VisibilityScope()); }
 	uint64_t PlayerIdentityRevision() const { return m_PlayerDirectory.IdentityRevision(); }
 	const CClientScene &Scene() const { return m_Scene; }
+	void InvalidateRenderedPrediction() { m_Scene.InvalidatePredictions(); }
 	template<typename F>
 	void VisitNearbyPlayers(vec2 From, vec2 To, float Radius, F &&Accept) const
 	{
-		m_Scene.VisitNearby(m_aClients, From, To, Radius, Accept);
+		m_Scene.VisitNearby(From, To, Radius, Accept);
 	}
 	int m_aLocalTuneZone[NUM_DUMMIES]; // current tunezone (0-255)
 	bool m_aReceivedTuning[NUM_DUMMIES]; // was tuning message received after zone change
@@ -954,13 +955,8 @@ public:
 		CNetObj_Character m_Snapped;
 		CNetObj_Character m_Evolved;
 
-		// rendered characters
-		CNetObj_Character m_RenderCur;
-		CNetObj_Character m_RenderPrev;
-		vec2 m_RenderPos;
-		bool m_IsPredicted;
-		bool m_PredictedDead = false;
-		bool m_IsPredictedLocal;
+		const CClientScene::SCharacter &RenderFrame() const { return m_pGameClient->Scene().Character(m_ClientId); }
+		const vec2 &RenderPos() const { return m_pGameClient->Scene().Position(m_ClientId); }
 		int64_t m_aSmoothStart[2];
 		int64_t m_aSmoothLen[2];
 		bool m_SpecCharPresent;

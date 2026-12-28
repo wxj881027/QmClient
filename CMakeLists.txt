@@ -5683,6 +5683,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/android_asset_integrity_test.cpp
     src/test/unit/client/android_jni_calls_test.cpp
     src/test/unit/client/android_jni_string_test.cpp
+    src/test/unit/client/client_scene_test.cpp
     src/test/unit/client/controls_input_reset_test.cpp
     src/test/unit/client/local_server_launch_test.cpp
     src/test/unit/client/android_jni_server_string_test.cpp

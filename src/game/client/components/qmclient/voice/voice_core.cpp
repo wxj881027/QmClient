@@ -1175,9 +1175,9 @@ void CRClientVoice::UpdateClientSnapshot(bool Force) NO_THREAD_SAFETY_ANALYSIS
 		m_LastClientSnapshotUpdate = 0;
 		return;
 	}
+	m_aClientPosSnap = m_pGameClient->Scene().Positions();
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
-		m_aClientPosSnap[i] = m_pGameClient->m_aClients[i].m_RenderPos;
 		const char *pName = m_pGameClient->m_aClients[i].m_aName;
 		if(str_comp(m_aClientNameSnap[i].data(), pName) != 0)
 		{

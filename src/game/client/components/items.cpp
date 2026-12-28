@@ -301,7 +301,7 @@ void CItems::RenderFlag(const CNetObj_Flag *pPrev, const CNetObj_Flag *pCurrent,
 		int FlagCarrier = (pCurrent->m_Team == TEAM_RED) ? pCurGameData->m_FlagCarrierRed : pCurGameData->m_FlagCarrierBlue;
 		// use the flagcarriers position if available
 		if(FlagCarrier >= 0 && GameClient()->m_Snap.m_aCharacters[FlagCarrier].m_Active)
-			Pos = GameClient()->m_aClients[FlagCarrier].m_RenderPos;
+			Pos = GameClient()->Scene().Position(FlagCarrier);
 
 		// make sure that the flag isn't interpolated between capture and return
 		if(pPrevGameData &&
@@ -714,7 +714,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 			RenderProjectile(Sprites, &Data, Id, ScreenRectProjectile);
 	};
 	const auto DrawLaser = [&](const CLaserData &Data) {
-		if(UsePredicted && (Data.m_Owner < 0 || Data.m_Owner >= MAX_CLIENTS || !GameClient()->m_aClients[Data.m_Owner].m_IsPredictedLocal))
+		if(UsePredicted && (Data.m_Owner < 0 || Data.m_Owner >= MAX_CLIENTS || !GameClient()->Scene().Character(Data.m_Owner).m_IsPredictedLocal))
 			return;
 		if(IsLaserInside(Data))
 			RenderLaser(Sprites, &Data, true);
@@ -873,7 +873,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 						bool IsOtherTeam = GameClient()->IsOtherTeam(pProj->GetOwner());
 						if(pProj->m_LastRenderTick <= 0 && (pProj->m_Type != WEAPON_SHOTGUN || (!pProj->m_Freeze && !pProj->m_Explosive)) // skip ddrace shotgun bullets
 							&& (pProj->m_Type == WEAPON_SHOTGUN || absolute(length(pProj->m_Direction) - 1.f) < 0.02f) // workaround to skip grenades on ball mod
-							&& (pProj->GetOwner() < 0 || !GameClient()->m_aClients[pProj->GetOwner()].m_IsPredictedLocal || IsOtherTeam) // skip locally predicted projectiles
+							&& (pProj->GetOwner() < 0 || !GameClient()->Scene().Character(pProj->GetOwner()).m_IsPredictedLocal || IsOtherTeam) // skip locally predicted projectiles
 							&& !Ent.m_pPrevious)
 						{
 							ReconstructSmokeTrail(&Data, pProj->m_DestroyTick);
@@ -919,7 +919,7 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 						static_cast<CLaser *>(World.GetEntity(Item.m_Id, CGameWorld::ENTTYPE_LASER)) : nullptr;
 					if(pLaser && !pLaser->Match(Data))
 						pLaser = nullptr;
-					if(pLaser && pLaser->GetOwner() >= 0 && GameClient()->m_aClients[pLaser->GetOwner()].m_IsPredictedLocal)
+					if(pLaser && pLaser->GetOwner() >= 0 && GameClient()->Scene().Character(pLaser->GetOwner()).m_IsPredictedLocal)
 						continue;
 				}
 				const bool Inactive = InactiveSwitch(Data.m_SwitchNumber);

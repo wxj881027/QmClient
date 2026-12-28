@@ -558,7 +558,7 @@ void CPlayers::RenderHookCollLine(
 	float Angle = GetPlayerTargetAngle(pPrevChar, pPlayerChar, ClientId, Intra);
 
 	vec2 Direction = direction(Angle);
-	vec2 Position = GameClient()->m_aClients[ClientId].m_RenderPos;
+	vec2 Position = GameClient()->Scene().Position(ClientId);
 
 	static constexpr float HOOK_START_DISTANCE = CCharacterCore::PhysicalSize() * 1.5f;
 
@@ -841,7 +841,7 @@ std::optional<vec2> CPlayers::GetHookRenderPosition(const CNetObj_Character &Pre
 			return std::nullopt;
 		if(GameClient()->PlayerGhostSettings().m_Swap && !GameClient()->SpectatorInterpolationActive() && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			return GameClient()->GetSmoothPos(HookedPlayer);
-		return GameClient()->m_aClients[HookedPlayer].m_RenderPos;
+		return GameClient()->Scene().Position(HookedPlayer);
 	});
 }
 
@@ -870,7 +870,7 @@ void CPlayers::RenderHook(
 
 	vec2 Position;
 	if(in_range(ClientId, MAX_CLIENTS - 1))
-		Position = GameClient()->m_aClients[ClientId].m_RenderPos;
+		Position = GameClient()->Scene().Position(ClientId);
 	else
 		Position = mix(vec2(pPrevChar->m_X, pPrevChar->m_Y), vec2(pPlayerChar->m_X, pPlayerChar->m_Y), Intra);
 
@@ -1051,7 +1051,7 @@ void CPlayers::RenderPlayer(
 	bool PredictLocalWeapons = false;
 	float AttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)Client()->GameTickSpeed() + Client()->GameTickTime(g_Config.m_ClDummy);
 	float LastAttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)Client()->GameTickSpeed() + s_LastGameTickTime;
-	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsPredictedLocal && GameClient()->AntiPingGunfire())
+	if(ClientId >= 0 && GameClient()->Scene().Character(ClientId).m_IsPredictedLocal && GameClient()->AntiPingGunfire())
 	{
 		PredictLocalWeapons = true;
 		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
@@ -1074,7 +1074,7 @@ void CPlayers::RenderPlayer(
 	vec2 Direction = direction(Angle);
 	vec2 Position;
 	if(in_range(ClientId, MAX_CLIENTS - 1))
-		Position = GameClient()->m_aClients[ClientId].m_RenderPos;
+		Position = GameClient()->Scene().Position(ClientId);
 	else
 		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), Intra);
 	vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
@@ -1133,7 +1133,7 @@ void CPlayers::RenderPlayer(
 				   IsTeeInAir(Collision(), Player);
 	if((g_Config.m_QmMotionProbe || g_Config.m_QmInputLatencyProbe) && AllowEffects && ClientId >= 0)
 	{
-		const bool Predicted = GameClient()->m_aClients[ClientId].m_IsPredicted;
+		const bool Predicted = GameClient()->Scene().Character(ClientId).m_IsPredicted;
 		const bool Snapshot = !Predicted && !GameClient()->SpectatorInterpolationActive();
 		qm_smoothness::Player(*Graphics(), ClientId, Local, Predicted, Snapshot, Position, Vel, !InAir, Player.m_Direction);
 	}
@@ -1514,7 +1514,7 @@ void CPlayers::RenderPlayerGhost(
 	bool PredictLocalWeapons = false;
 	float AttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)SERVER_TICK_SPEED + Client()->GameTickTime(g_Config.m_ClDummy);
 	float LastAttackTime = (Client()->PrevGameTick(g_Config.m_ClDummy) - Player.m_AttackTick) / (float)SERVER_TICK_SPEED + s_LastGameTickTime;
-	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsPredictedLocal && GameClient()->AntiPingGunfire())
+	if(ClientId >= 0 && GameClient()->Scene().Character(ClientId).m_IsPredictedLocal && GameClient()->AntiPingGunfire())
 	{
 		PredictLocalWeapons = true;
 		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)SERVER_TICK_SPEED;
@@ -1551,7 +1551,7 @@ void CPlayers::RenderPlayerGhost(
 	vec2 Direction = direction(Angle);
 	vec2 Position;
 	if(in_range(ClientId, MAX_CLIENTS - 1))
-		Position = GameClient()->m_aClients[ClientId].m_RenderPos;
+		Position = GameClient()->Scene().Position(ClientId);
 	else
 		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), IntraTick);
 
@@ -1904,7 +1904,7 @@ const CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	const auto &ClientData = GameClient()->m_aClients[i];
 	Result.m_Appearance.SetSource(&ClientData.m_RenderInfo);
 	int Flags = 0;
-	Result.m_Current = ClientData.m_RenderCur;
+	Result.m_Current = ClientData.RenderFrame().m_Cur;
 	if(GameClient()->m_Emoticon.ShouldRenderLocalBlink(i))
 		Result.m_Current.m_Emote = EMOTE_BLINK;
 
@@ -1997,8 +1997,8 @@ void CPlayers::RenderView(const CScreenRect &ScreenRect)
 	if(!GameClient()->IsRenderingDummyMiniMap())
 		GameClient()->m_Glint.BeginFrame(LocalClientId);
 	const auto DrawHook = [&](int ClientId) {
-		const auto &ClientData = GameClient()->m_aClients[ClientId];
-		RenderHook(ScreenRect, &ClientData.m_RenderPrev, &ClientData.m_RenderCur, nullptr, ClientId);
+		const auto &Frame = GameClient()->Scene().Character(ClientId);
+		RenderHook(ScreenRect, &Frame.m_Prev, &Frame.m_Cur, nullptr, ClientId);
 	};
 	for(const int ClientId : Hooks)
 		if(ClientId != LocalClientId)
@@ -2048,28 +2048,29 @@ void CPlayers::RenderView(const CScreenRect &ScreenRect)
 			continue;
 		}
 
-		RenderHookCollLine(ScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &GameClient()->m_aClients[ClientId].m_RenderCur, ClientId);
+		const auto &Frame = GameClient()->Scene().Character(ClientId);
+		RenderHookCollLine(ScreenRect, &Frame.m_Prev, &Frame.m_Cur, ClientId);
 
-		if(!PlayerScreenRect.Inside(GameClient()->m_aClients[ClientId].m_RenderPos) && !(Ghosts.m_ShowOthers && Ghosts.m_Swap))
+		if(!PlayerScreenRect.Inside(GameClient()->Scene().Position(ClientId)) && !(Ghosts.m_ShowOthers && Ghosts.m_Swap))
 			continue;
 
 		const auto &Player = PreparePlayer(ClientId);
 		const bool HideFrozenGhost = !Ghosts.m_Swap && g_Config.m_QmHideFrozenGhosts && GameClient()->m_aClients[ClientId].m_FreezeEnd > 0;
 		const bool UnpredictedInFreeze = g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen;
 		if(Ghosts.m_ShowOthers && !HideFrozenGhost && !UnpredictedInFreeze && !GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK)
-			RenderPlayerGhost(&GameClient()->m_aClients[ClientId].m_RenderPrev, &Player.m_Current, Player.m_Appearance.Get(), ClientId, 0.0f, Player.m_AttackTime, true);
+			RenderPlayerGhost(&Frame.m_Prev, &Player.m_Current, Player.m_Appearance.Get(), ClientId, 0.0f, Player.m_AttackTime, true);
 
 		CQmTeeRenderOverride Body(Player.m_Appearance.Get());
-		RenderPlayer(PlayerScreenRect, &GameClient()->m_aClients[ClientId].m_RenderPrev, &Player.m_Current, Body, ClientId, 0.0f, Player.m_AttackTime, true);
+		RenderPlayer(PlayerScreenRect, &Frame.m_Prev, &Player.m_Current, Body, ClientId, 0.0f, Player.m_AttackTime, true);
 	}
 	if(Bodies.Contains(RenderLastId))
 	{
-		const CGameClient::CClientData *pClientData = &GameClient()->m_aClients[RenderLastId];
-		RenderHookCollLine(ScreenRect, &pClientData->m_RenderPrev, &pClientData->m_RenderCur, RenderLastId);
-		RenderWeaponTrajectory(&pClientData->m_RenderPrev, &pClientData->m_RenderCur, RenderLastId);
+		const auto &Frame = GameClient()->Scene().Character(RenderLastId);
+		RenderHookCollLine(ScreenRect, &Frame.m_Prev, &Frame.m_Cur, RenderLastId);
+		RenderWeaponTrajectory(&Frame.m_Prev, &Frame.m_Cur, RenderLastId);
 		const auto &Player = PreparePlayer(RenderLastId);
 		CQmTeeRenderOverride Body(Player.m_Appearance.Get());
-		RenderPlayer(PlayerScreenRect, &pClientData->m_RenderPrev, &Player.m_Current, Body, RenderLastId, 0.0f, Player.m_AttackTime, true);
+		RenderPlayer(PlayerScreenRect, &Frame.m_Prev, &Player.m_Current, Body, RenderLastId, 0.0f, Player.m_AttackTime, true);
 	}
 }
 

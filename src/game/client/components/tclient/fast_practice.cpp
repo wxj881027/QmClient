@@ -1292,9 +1292,9 @@ bool CFastPractice::ResolvePracticeHookCollTarget(int ClientId, vec2 &Pos, bool 
 	if(!ResolvePracticeCharacterCore(ClientId, &pCore, Tick) || pCore == nullptr)
 		return false;
 
-	// 取渲染位置而不是核心位置：辅助线起点同样用 m_RenderPos 绘制，
+	// 取场景发布的最终位置，与辅助线的绘制起点保持一致，
 	// 目标与起点必须落在同一帧的画面上，插值误差才不会让线贴着身体边缘漏过去。
-	Pos = GameClient()->m_aClients[ClientId].m_RenderPos;
+	Pos = GameClient()->Scene().Position(ClientId);
 	Solo = m_PracticeBaseWorld.m_Teams.GetSolo(ClientId);
 	Super = pCore->m_Super;
 	HookHitDisabled = pCore->m_HookHitDisabled;
@@ -1965,6 +1965,7 @@ void CFastPractice::PublishPracticeWorldState()
 
 bool CFastPractice::PublishPracticeWorldSnapshot(CGameWorld &World, int LocalClientId, int DummyClientId)
 {
+	GameClient()->InvalidateRenderedPrediction();
 	CPracticePredictStateSink Sink(GameClient());
 	if(!QmPublishPracticeWorldSnapshot(Sink, World, LocalClientId, DummyClientId, GameClient()->m_PredictedTick))
 		return false;
@@ -2209,6 +2210,8 @@ bool CFastPractice::UpdateLocalPrediction()
 	if(!Advanced)
 		return m_PracticeWorldInitialized && Playing;
 
+	// 分支独立推进，远端角色也可能在本次步进中重新发布。
+	GameClient()->InvalidateRenderedPrediction();
 	GameClient()->UpdateQmAxiomPrediction();
 
 	// 旁观优先于“服务器暂停”判断：pause 型旁观在快照里同样带 paused 标记。

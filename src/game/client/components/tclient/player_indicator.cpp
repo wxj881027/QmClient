@@ -34,7 +34,7 @@ void CPlayerIndicator::OnRender()
 		return;
 
 	const CGameClient::CClientData &LocalClient = GameClient()->m_aClients[LocalClientId];
-	const vec2 Position = LocalClient.m_RenderPos;
+	const vec2 Position = LocalClient.RenderPos();
 
 	Graphics()->TextureClear();
 	ColorRGBA Col = ColorRGBA(0.0f, 0.0f, 0.0f, 1.0f);
@@ -71,16 +71,16 @@ void CPlayerIndicator::OnRender()
 					continue;
 
 				// Hide tees on our screen if the config is set to do so
-				if(HideVisible && in_range(OtherTee.m_RenderPos.x, ScreenX0, ScreenX1) && in_range(OtherTee.m_RenderPos.y, ScreenY0, ScreenY1))
+				if(HideVisible && in_range(OtherTee.RenderPos().x, ScreenX0, ScreenX1) && in_range(OtherTee.RenderPos().y, ScreenY0, ScreenY1))
 					continue;
 
-				const vec2 Norm = DirectionTo(OtherTee.m_RenderPos, Position) * (-1.0f);
+				const vec2 Norm = DirectionTo(OtherTee.RenderPos(), Position) * (-1.0f);
 
 				float Offset = g_Config.m_QmIndicatorOffset;
 				if(g_Config.m_QmIndicatorVariableDistance && g_Config.m_QmIndicatorMaxDistance > 0)
 				{
 					Offset = mix((float)g_Config.m_QmIndicatorOffset, (float)g_Config.m_QmIndicatorOffsetMax,
-						std::min(distance(Position, OtherTee.m_RenderPos) / (float)g_Config.m_QmIndicatorMaxDistance, 1.0f));
+						std::min(distance(Position, OtherTee.RenderPos()) / (float)g_Config.m_QmIndicatorMaxDistance, 1.0f));
 				}
 
 				vec2 IndicatorPos(Norm.x * Offset + Position.x, Norm.y * Offset + Position.y);
@@ -152,7 +152,7 @@ void CPlayerIndicator::OnRender()
 
 				if(g_Config.m_QmIndicatorTees)
 				{
-					RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, OtherTee.m_RenderCur.m_Emote, vec2(1.0f, 0.0f), IndicatorPos, Col.a);
+					RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, OtherTee.RenderFrame().m_Cur.m_Emote, vec2(1.0f, 0.0f), IndicatorPos, Col.a);
 				}
 				else
 				{

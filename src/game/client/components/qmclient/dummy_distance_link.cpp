@@ -37,7 +37,7 @@ namespace qm_dummy_link
 		const bool LegacySolo = !Tuning.m_PlayerHooking && !Tuning.m_PlayerCollision;
 		if(Character.m_Active)
 		{
-			auto Endpoint = SnapshotEndpoint(GameClient.m_aClients[ClientId].m_RenderPos, Character.m_HasExtendedData ? &Character.m_ExtendedData : nullptr, LegacySolo);
+			auto Endpoint = SnapshotEndpoint(GameClient.Scene().Position(ClientId), Character.m_HasExtendedData ? &Character.m_ExtendedData : nullptr, LegacySolo);
 			Endpoint.m_HookTargetPos = GameClient.HookCollTargetPosition(ClientId, GameClient.Client()->IntraGameTick(g_Config.m_ClDummy));
 			return Endpoint;
 		}
@@ -136,7 +136,7 @@ namespace qm_dummy_link
 		const auto Dummy = CurrentEndpoint(GameClient, IClient::CONN_DUMMY);
 		const auto Tuning = [&](int Connection) -> const CTuningParams & {
 			const int Id = GameClient.m_aLocalIds[Connection];
-			if(Id >= 0 && Id < MAX_CLIENTS && GameClient.m_aClients[Id].m_IsPredicted)
+			if(Id >= 0 && Id < MAX_CLIENTS && GameClient.Scene().Character(Id).m_IsPredicted)
 				return GameClient.HookCollTuning(Id);
 			return GameClient.m_aTuning[Connection];
 		};

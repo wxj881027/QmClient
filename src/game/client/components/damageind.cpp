@@ -135,7 +135,7 @@ void CDamageInd::OnRender()
 	{
 		const int64_t Burst = aFreezeBurst[ClientId];
 		if(Burst != m_aLastFreezeBurst[ClientId])
-			AppendFreezeStars(m_vItems, GameClient()->m_aClients[ClientId].m_RenderPos, Burst, aFreezeStarAmount[ClientId], ClientId);
+			AppendFreezeStars(m_vItems, GameClient()->Scene().Position(ClientId), Burst, aFreezeStarAmount[ClientId], ClientId);
 		m_aLastFreezeBurst[ClientId] = Burst;
 	}
 

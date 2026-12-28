@@ -1264,7 +1264,7 @@ void CTClient::DoFinishCheck()
 		m_aFinishRenameAttempts[Dummy] = 0;
 		return;
 	}
-	if(!NearFinishTile(Player.m_RenderPos, TILE_FINISH))
+	if(!NearFinishTile(Player.RenderPos(), TILE_FINISH))
 	{
 		m_aFinishRenamePending[Dummy] = false;
 		m_aFinishRenameAttempts[Dummy] = 0;
@@ -1640,7 +1640,7 @@ void CTClient::RenderFreezeWakeupPopups()
 		const float PopIn = std::clamp(Elapsed / 0.12f, 0.0f, 1.0f);
 		const float FadeOut = (1.0f - std::clamp((Progress - 0.7f) / 0.3f, 0.0f, 1.0f)) * GameClient()->OtherTeamAlpha(Popup.m_AnchorClientId);
 		const float Rise = (1.0f - PopIn) * 6.0f;
-		const vec2 AnchorPos = GameClient()->m_aClients[Popup.m_AnchorClientId].m_RenderPos +
+		const vec2 AnchorPos = GameClient()->Scene().Position(Popup.m_AnchorClientId) +
 				       vec2(QMCLIENT_FREEZE_WAKEUP_POPUP_OFFSET.x * Popup.m_HorizontalSign, QMCLIENT_FREEZE_WAKEUP_POPUP_OFFSET.y) +
 				       vec2(QMCLIENT_FREEZE_WAKEUP_POPUP_DRIFT.x * Popup.m_HorizontalSign, QMCLIENT_FREEZE_WAKEUP_POPUP_DRIFT.y) * Progress;
 		const vec2 Pos =

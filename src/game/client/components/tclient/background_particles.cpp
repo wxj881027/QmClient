@@ -334,7 +334,7 @@ void CBackgroundParticles::ApplyPlayerPush(SParticle &Particle, float Delta) con
 		return;
 
 	GameClient()->VisitNearbyPlayers(Particle.m_Pos, Particle.m_Pos, Radius, [&](int ClientId) {
-		const vec2 Diff = Particle.m_Pos - GameClient()->m_aClients[ClientId].m_RenderPos;
+		const vec2 Diff = Particle.m_Pos - GameClient()->Scene().Position(ClientId);
 		const float Dist = length(Diff);
 		if(Dist <= 0.001f || Dist >= Radius)
 			return;
