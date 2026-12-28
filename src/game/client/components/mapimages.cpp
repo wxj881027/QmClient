@@ -30,6 +30,7 @@
 #include <game/localization.h>
 #include <game/map/map_render_items.h>
 #include <game/map/qm_entity_overlay_tint.h>
+#include <game/map/qm_moving_tiles.h>
 #include <game/mapitems.h>
 
 #include <algorithm>
@@ -948,6 +949,133 @@ IGraphics::CTextureHandle CMapImages::GetEntities(EMapImageEntityLayerType Entit
 	return m_aaEntitiesTextures[EntityTextureSlot][EntityLayerType];
 }
 
+void CMapImages::BuildMovingTile2DTextures(int Slot, int ModType, bool Masked, const CImageInfo &Source, size_t CopyWidth, size_t CopyHeight, const char *pPath, const ColorRGBA &FreezeTint)
+{
+	bool aBuilt[256] = {};
+	for(int TypeValue = 0; TypeValue < static_cast<int>(EQmMovingTileType::NUM); ++TypeValue)
+	{
+		const int TileIndex = QmMovingTileEntityTile(static_cast<EQmMovingTileType>(TypeValue));
+		if(TileIndex < 0 || TileIndex >= 256 || aBuilt[TileIndex])
+			continue;
+		aBuilt[TileIndex] = true;
+		if(!IsValidTile(MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH, Masked, static_cast<EMapImageModType>(ModType), TileIndex))
+			continue;
+		IGraphics::CTextureHandle &Texture = m_aaEntities2DTextures[Slot][MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH][TileIndex];
+		if(Texture.IsValid())
+		{
+			Graphics()->UnloadTexture(&Texture);
+			Texture.Invalidate();
+		}
+
+		CImageInfo TileImage;
+		TileImage.m_Width = CopyWidth;
+		TileImage.m_Height = CopyHeight;
+		TileImage.m_Format = Source.m_Format;
+		size_t TileImageDataSize = 0;
+		if(!ImageDataSizeValid(TileImage, TileImageDataSize))
+			continue;
+		TileImage.m_pData = static_cast<uint8_t *>(malloc(TileImageDataSize));
+		if(TileImage.m_pData == nullptr)
+			continue;
+		mem_zero(TileImage.m_pData, TileImageDataSize);
+		const size_t OffsetX = static_cast<size_t>(TileIndex % 16) * CopyWidth;
+		const size_t OffsetY = static_cast<size_t>(TileIndex / 16) * CopyHeight;
+		TileImage.CopyRectFrom(Source, OffsetX, OffsetY, CopyWidth, CopyHeight, 0, 0);
+		if(QmIsFreezeEntityOverlayTile(TileIndex))
+			ApplyEntityOverlayTintToTile(TileImage, 0, 0, CopyWidth, CopyHeight, FreezeTint);
+		Texture = Graphics()->LoadTextureRaw(TileImage, 0, pPath);
+		TileImage.Free();
+		if(!Texture.IsValid())
+			continue;
+		SQmEntityTile2DInfo Info;
+		Info.m_UVInset = 0.5f / static_cast<float>(CopyWidth);
+		m_aaEntities2DTileInfo[Slot][MAP_IMAGE_ENTITY_LAYER_TYPE_ALL_EXCEPT_SWITCH][TileIndex] = Info;
+	}
+}
+
+IGraphics::CTextureHandle CMapImages::GetEntities2DTile(EMapImageEntityLayerType EntityLayerType, int TileIndex)
+{
+	if(EntityLayerType < 0 || EntityLayerType >= MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT || TileIndex < 0 || TileIndex >= 256)
+		return {};
+	const bool EntitiesAreMasked = !GameClient()->m_GameInfo.m_DontMaskEntities;
+	const EMapImageModType EntitiesModType = GetEntitiesModType(GameClient()->m_GameInfo);
+	const int Slot = (EntitiesModType * 2) + (int)EntitiesAreMasked;
+	IGraphics::CTextureHandle &Texture = m_aaEntities2DTextures[Slot][EntityLayerType][TileIndex];
+	if(Texture.IsValid())
+		return Texture;
+	// 预热会在主线程外解码实体图并直接建好移动砖用的单格纹理；预热未完成时
+	// 宁可晚几帧出现，也不要在渲染帧里同步再解码 4096 实体 PNG 造成百毫秒尖峰。
+	if((m_QmEntityPrewarmState == EQmEntityPrewarmState::DECODING || m_QmEntityPrewarmState == EQmEntityPrewarmState::BUILDING) &&
+		m_QmEntityPrewarmModType * 2 + (int)m_QmEntityPrewarmMasked == Slot)
+		return Texture;
+	if(!IsValidTile(EntityLayerType, EntitiesAreMasked, EntitiesModType, TileIndex))
+		return Texture;
+
+	CImageInfo ImgInfo;
+	char aPath[IO_MAX_PATH_LENGTH] = "";
+	if(!ResolveEntitiesImagePath(Storage(), m_aEntitiesPath, EntitiesModType, aPath, sizeof(aPath)))
+		return Texture;
+	Graphics()->LoadPng(ImgInfo, aPath, IStorage::TYPE_ALL);
+	if(m_EntitiesIsBlank && ImgInfo.m_pData != nullptr)
+		ClearImageToTransparent(ImgInfo);
+	if(ImgInfo.m_pData == nullptr || ImgInfo.m_Width == 0 || ImgInfo.m_Height == 0)
+	{
+		ImgInfo.Free();
+		return Texture;
+	}
+
+	const size_t CopyWidth = ImgInfo.m_Width / 16;
+	const size_t CopyHeight = ImgInfo.m_Height / 16;
+	CImageInfo TileImage;
+	TileImage.m_Width = CopyWidth;
+	TileImage.m_Height = CopyHeight;
+	TileImage.m_Format = ImgInfo.m_Format;
+	size_t TileImageDataSize = 0;
+	if(CopyWidth == 0 || CopyHeight == 0 || !ImageDataSizeValid(TileImage, TileImageDataSize))
+	{
+		ImgInfo.Free();
+		return Texture;
+	}
+	TileImage.m_pData = static_cast<uint8_t *>(malloc(TileImageDataSize));
+	if(TileImage.m_pData == nullptr)
+	{
+		ImgInfo.Free();
+		return Texture;
+	}
+	mem_zero(TileImage.m_pData, TileImageDataSize);
+
+	int SourceTileIndex = TileIndex;
+	if(EntityLayerType == MAP_IMAGE_ENTITY_LAYER_TYPE_SWITCH && SourceTileIndex == TILE_SWITCHTIMEDOPEN)
+		SourceTileIndex = 8;
+	const size_t OffsetX = static_cast<size_t>(SourceTileIndex % 16) * CopyWidth;
+	const size_t OffsetY = static_cast<size_t>(SourceTileIndex / 16) * CopyHeight;
+	TileImage.CopyRectFrom(ImgInfo, OffsetX, OffsetY, CopyWidth, CopyHeight, 0, 0);
+	if(QmIsFreezeEntityOverlayTile(TileIndex))
+	{
+		const ColorRGBA FreezeTint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_QmEntityOverlayFreezeColor));
+		ApplyEntityOverlayTintToTile(TileImage, 0, 0, CopyWidth, CopyHeight, FreezeTint);
+	}
+
+	// 单格独立纹理可以安全启用 mipmap：缩远时角点/底色与静态实体层一致，且不会跨格采样。
+	Texture = Graphics()->LoadTextureRaw(TileImage, 0, aPath);
+	SQmEntityTile2DInfo Info;
+	Info.m_UVInset = 0.5f / static_cast<float>(CopyWidth);
+	m_aaEntities2DTileInfo[Slot][EntityLayerType][TileIndex] = Info;
+	TileImage.Free();
+	ImgInfo.Free();
+	return Texture;
+}
+
+CMapImages::SQmEntityTile2DInfo CMapImages::GetEntities2DTileInfo(EMapImageEntityLayerType EntityLayerType, int TileIndex)
+{
+	if(EntityLayerType < 0 || EntityLayerType >= MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT || TileIndex < 0 || TileIndex >= 256)
+		return {};
+	const bool EntitiesAreMasked = !GameClient()->m_GameInfo.m_DontMaskEntities;
+	const EMapImageModType EntitiesModType = GetEntitiesModType(GameClient()->m_GameInfo);
+	const int Slot = (EntitiesModType * 2) + (int)EntitiesAreMasked;
+	return m_aaEntities2DTileInfo[Slot][EntityLayerType][TileIndex];
+}
+
 void CMapImages::PrewarmEntities()
 {
 	if(Engine() == nullptr || Storage() == nullptr)
@@ -1146,6 +1274,12 @@ bool CMapImages::AdvanceEntitiesPrewarmStep()
 			m_QmEntityPrewarmCopyHeight = Source.m_Height / 16;
 			if(m_QmEntityPrewarmCopyWidth == 0 || m_QmEntityPrewarmCopyHeight == 0)
 				throw std::runtime_error("entity image is smaller than its tile grid");
+
+			// 在 Tune 变灰之前从同一份已解码源图切出移动砖单格 2D 纹理，
+			// 避免首次渲染移动水时在 Render 内同步解码整张实体 PNG。
+			BuildMovingTile2DTextures(Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked,
+				*m_pQmEntityPrewarmSource, m_QmEntityPrewarmCopyWidth, m_QmEntityPrewarmCopyHeight,
+				m_aQmEntityPrewarmPath, m_QmEntityPrewarmFreezeTint);
 
 			const size_t TuneTileX = static_cast<size_t>(TILE_TUNE % 16) * m_QmEntityPrewarmCopyWidth;
 			const size_t TuneTileY = static_cast<size_t>(TILE_TUNE / 16) * m_QmEntityPrewarmCopyHeight;
@@ -1367,6 +1501,17 @@ void CMapImages::ConchainClTextEntitiesSize(IConsole::IResult *pResult, void *pU
 void CMapImages::ReloadEntitiesTextures()
 {
 	CancelEntitiesPrewarm();
+	for(auto &aaSlots : m_aaEntities2DTextures)
+	{
+		for(auto &aTiles : aaSlots)
+		{
+			for(auto &Texture : aTiles)
+			{
+				if(Texture.IsValid())
+					Graphics()->UnloadTexture(&Texture);
+			}
+		}
+	}
 	const CGameInfo &GameInfo = GameClient()->m_GameInfo;
 	const int ActiveSlot = GetEntitiesModType(GameInfo) * 2 + (int)!GameInfo.m_DontMaskEntities;
 	for(int ModType = 0; ModType < MAP_IMAGE_MOD_TYPE_COUNT * 2; ++ModType)

@@ -130,7 +130,17 @@ void CCamera::ScaleZoom(float Factor)
 {
 	RemoveDynamicFovZoom();
 	float CurrentTarget = QmCameraEffects::ZoomTargetBaseOnRetarget(m_Zoom, m_ZoomSmoothingTarget, Factor, m_Zooming, g_Config.m_QmZoomInstantReverse != 0, m_ZoomSmoothingIsReset);
-	ChangeZoom(CurrentTarget * Factor, GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_MultiView.IsActivated() ? g_Config.m_ClMultiViewZoomSmoothness : g_Config.m_ClSmoothZoomTime, true);
+	// 滚轮/按键一次就是整档；以当前档位取整后再加减，避免相对倍乘的浮点漂移
+	// 或从非整数档（捏合/旁观缩放）出发时永远回不到整数静息缩放。
+	float Target = CurrentTarget * Factor;
+	const float StepAmount = std::log(Factor) / std::log(ZOOM_STEP);
+	if(std::fabs(StepAmount - std::round(StepAmount)) < 1e-3f && std::fabs(StepAmount) >= 0.5f)
+	{
+		const float CurrentStep = std::log(CurrentTarget) / std::log(ZOOM_STEP);
+		const float TargetStep = std::round(CurrentStep) + std::round(StepAmount);
+		Target = ZoomStepsToValue(TargetStep);
+	}
+	ChangeZoom(Target, GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_MultiView.IsActivated() ? g_Config.m_ClMultiViewZoomSmoothness : g_Config.m_ClSmoothZoomTime, true);
 
 	m_AutoSpecCamera = false;
 }
@@ -943,6 +953,9 @@ void CCamera::SetZoom(float Target, int Smoothness, bool IsUser)
 bool CCamera::ZoomAllowed() const
 {
 	return GhostMultiViewZoomActive() ||
+	       // 查看模式 / 手动影子回放都在线进行（服务器会话未断开），
+	       // 自由视角与成员视角必须和普通旁观一样允许缩放。
+	       GameClient()->ReplaySessionStatus().m_Active ||
 	       GameClient()->m_Snap.m_SpecInfo.m_Active ||
 	       GameClient()->m_GameInfo.m_AllowZoom ||
 	       Client()->State() == IClient::STATE_DEMOPLAYBACK;

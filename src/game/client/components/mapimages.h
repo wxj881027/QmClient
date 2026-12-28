@@ -164,6 +164,16 @@ public:
 	};
 	// 取钩子碰撞预览 tile 纹理；返回来源状态，SMALL_TEXTURE 时填充 Texture。
 	EHookPreviewTileSource GetHookPreviewTileSource(int TileIndex, IGraphics::CTextureHandle &Texture);
+
+	// 移动砖按 tile 平铺用的 UV 半像素内缩（占单格比例），避免线性/mip 采样到贴图边缘外。
+	struct SQmEntityTile2DInfo
+	{
+		float m_UVInset = 0.0f;
+	};
+	// 按需构建单格 2D 纹理（带 mipmap）：与静态实体层的 texture array 一样每格独立，
+	// 缩远时不会把相邻图集格的透明像素混进来，也能保留 Enamel 等皮肤的角点。
+	IGraphics::CTextureHandle GetEntities2DTile(EMapImageEntityLayerType EntityLayerType, int TileIndex);
+	SQmEntityTile2DInfo GetEntities2DTileInfo(EMapImageEntityLayerType EntityLayerType, int TileIndex);
 	// 空闲预热：确保预览小图后台解码 job 在跑（幂等），把解码成本挪离首次点击。
 	void RequestHookPreviewTileTextures();
 
@@ -179,6 +189,9 @@ private:
 	bool m_SpeedupArrowIsLoaded;
 	bool m_TuneColorsIsLoaded;
 	IGraphics::CTextureHandle m_aaEntitiesTextures[MAP_IMAGE_MOD_TYPE_COUNT * 2][MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT];
+	IGraphics::CTextureHandle m_aaEntities2DTextures[MAP_IMAGE_MOD_TYPE_COUNT * 2][MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT][256];
+	SQmEntityTile2DInfo m_aaEntities2DTileInfo[MAP_IMAGE_MOD_TYPE_COUNT * 2][MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT][256];
+	void BuildMovingTile2DTextures(int Slot, int ModType, bool Masked, const CImageInfo &Source, size_t CopyWidth, size_t CopyHeight, const char *pPath, const ColorRGBA &FreezeTint);
 	IGraphics::CTextureHandle m_SpeedupArrowTexture;
 	IGraphics::CTextureHandle m_TuneColorMapTexture;
 	IGraphics::CTextureHandle m_OverlayBottomTexture;
