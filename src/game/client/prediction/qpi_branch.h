@@ -86,14 +86,6 @@ public:
 		m_Valid = false;
 	}
 
-	static bool HasEdge(const CNetObj_PlayerInput &Now, const CNetObj_PlayerInput &Previous)
-	{
-		return Now.m_Hook != Previous.m_Hook || Now.m_Jump != Previous.m_Jump ||
-		       Now.m_Direction != Previous.m_Direction || Now.m_Fire != Previous.m_Fire ||
-		       Now.m_WantedWeapon != Previous.m_WantedWeapon || Now.m_NextWeapon != Previous.m_NextWeapon ||
-		       Now.m_PrevWeapon != Previous.m_PrevWeapon;
-	}
-
 	template<typename TPreInputs>
 	bool Simulate(CGameWorld &Source, int Tick, int LocalId, int DummyId, const SPredictionInputs &Held, bool SameSource, TPreInputs &&PreInputs)
 	{

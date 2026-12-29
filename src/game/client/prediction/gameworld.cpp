@@ -1409,7 +1409,7 @@ namespace
 	};
 }
 
-bool CGameWorld::CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters) noexcept
+bool CGameWorld::CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters, bool TrackShots) noexcept
 try
 {
 	const auto &Pickups = m_aEntities[ENTTYPE_PICKUP];
@@ -1431,10 +1431,23 @@ try
 	CharacterRoom.BeginWrite();
 
 	// 此后只向已预留的数组追加值。队伍、开关、眨眼和视口仍由当前绘制帧判定。
+	const size_t MaxSlots = std::numeric_limits<int>::max();
+	TrackShots = TrackShots && m_aEntities[ENTTYPE_PROJECTILE].m_Count <= MaxSlots && m_aEntities[ENTTYPE_LASER].m_Count <= MaxSlots;
+	Frame.ResetShots(TrackShots);
 	for(CEntity *pEnt = m_aEntities[ENTTYPE_PROJECTILE].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
-		Frame.m_vProjectiles.push_back({pEnt->GetId(), static_cast<CProjectile *>(pEnt)->GetData()});
+	{
+		auto *pShot = static_cast<CProjectile *>(pEnt);
+		if(TrackShots)
+			pShot->m_RenderSlot = static_cast<int>(Frame.m_vProjectiles.size());
+		Frame.m_vProjectiles.push_back({pEnt->GetId(), pShot->GetData()});
+	}
 	for(CEntity *pEnt = m_aEntities[ENTTYPE_LASER].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
-		Frame.m_vLasers.push_back(static_cast<CLaser *>(pEnt)->GetData());
+	{
+		auto *pShot = static_cast<CLaser *>(pEnt);
+		if(TrackShots)
+			pShot->m_RenderSlot = static_cast<int>(Frame.m_vLasers.size());
+		Frame.m_vLasers.push_back(pShot->GetData());
+	}
 	if(PickupCount)
 	{
 		for(CEntity *pEnt = Pickups.m_pFirst; pEnt; pEnt = pEnt->NextEntity())
@@ -1463,6 +1476,81 @@ try
 catch(...)
 {
 	return false;
+}
+
+void CGameWorld::CaptureDirectShots(CPredictionRenderFrame &Frame, bool Ahead) const noexcept
+try
+{
+	using EShots = CPredictionRenderFrame::EShots;
+	if(Frame.m_Shots == EShots::NONE)
+		return;
+	// 同拍重瞄只替换后一拍的直接射击，不能再次叠加上一次预览。
+	const bool Expected = Ahead ? Frame.m_Shots == EShots::ADVANCED || Frame.m_Shots == EShots::READY : Frame.m_Shots == EShots::BASE;
+	if(!Expected || static_cast<int64_t>(Frame.GameTick()) + 1 + int(Ahead) != GameTick())
+	{
+		Frame.ResetShots(false);
+		return;
+	}
+
+	const auto &Projectiles = m_aEntities[ENTTYPE_PROJECTILE];
+	CEntity *pNext = Projectiles.m_pFirst;
+	const bool ProjectilesReady = Frame.m_ProjectileStep.Direct(Ahead, Frame.m_vProjectiles.size(), Projectiles.m_Count, [&] {
+		const auto *pShot = static_cast<const CProjectile *>(pNext);
+		pNext = pNext->NextEntity();
+		return CPredictionRenderFrame::SProjectile{pShot->GetId(), pShot->GetData()};
+	});
+	const auto &Lasers = m_aEntities[ENTTYPE_LASER];
+	pNext = Lasers.m_pFirst;
+	const bool LasersReady = Frame.m_LaserStep.Direct(Ahead, Frame.m_vLasers.size(), Lasers.m_Count, [&] {
+		const auto *pShot = static_cast<const CLaser *>(pNext);
+		pNext = pNext->NextEntity();
+		return pShot->GetData();
+	});
+	if(ProjectilesReady && LasersReady)
+		Frame.m_Shots = Ahead ? EShots::READY : EShots::DIRECT;
+	else
+		Frame.ResetShots(false);
+}
+catch(...)
+{
+	// 可选的提前显示不能中断物理或输入。保留已完整发布的基础帧。
+	Frame.ResetShots(false);
+}
+
+void CGameWorld::CaptureAdvancedShots(CPredictionRenderFrame &Frame) const noexcept
+try
+{
+	using EShots = CPredictionRenderFrame::EShots;
+	if(Frame.m_Shots != EShots::DIRECT || static_cast<int64_t>(Frame.GameTick()) + 1 != GameTick())
+	{
+		Frame.ResetShots(false);
+		return;
+	}
+	for(CEntity *pEnt = m_aEntities[ENTTYPE_PROJECTILE].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+	{
+		const auto *pShot = static_cast<const CProjectile *>(pEnt);
+		if(!Frame.m_ProjectileStep.Append(Frame.m_vProjectiles, pShot->m_RenderSlot, {pShot->GetId(), pShot->GetData()}))
+		{
+			Frame.ResetShots(false);
+			return;
+		}
+	}
+	for(CEntity *pEnt = m_aEntities[ENTTYPE_LASER].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+	{
+		const auto *pShot = static_cast<const CLaser *>(pEnt);
+		if(!Frame.m_LaserStep.Append(Frame.m_vLasers, pShot->m_RenderSlot, pShot->GetData()))
+		{
+			Frame.ResetShots(false);
+			return;
+		}
+	}
+	Frame.m_ProjectileStep.Finish(Frame.m_vProjectiles.size());
+	Frame.m_LaserStep.Finish(Frame.m_vLasers.size());
+	Frame.m_Shots = EShots::ADVANCED;
+}
+catch(...)
+{
+	Frame.ResetShots(false);
 }
 
 bool CGameWorld::CanResumePrediction(const CGameWorld &From, int TickSpeed) const

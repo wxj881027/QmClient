@@ -1,7 +1,7 @@
 #ifndef GAME_CLIENT_PREDICTION_QPI_INPUT_H
 #define GAME_CLIENT_PREDICTION_QPI_INPUT_H
 
-#include <generated/protocol.h>
+#include <game/client/components/qmclient/input_state.h>
 
 #include <array>
 
@@ -92,6 +92,14 @@ public:
 	bool HookHeld(bool Physical) const
 	{
 		return m_CommitTick >= 0 ? m_Committed.m_Hook != 0 : Physical;
+	}
+
+	bool ShouldReaim(const CNetObj_PlayerInput &Preview, const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Last) const
+	{
+		if(Preview.m_TargetX == Previous.m_TargetX && Preview.m_TargetY == Previous.m_TargetY)
+			return false;
+		// 未发出的首钩、甩锤和短按射击继续跟随实际发包角度。持续牵引或单纯松开无需重演。
+		return (Preview.m_Hook && !HookHeld(Last.m_Hook != 0)) || QmInputHasPress(Last.m_Fire, Preview.m_Fire);
 	}
 
 	void Cancel()

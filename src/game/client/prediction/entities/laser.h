@@ -49,6 +49,7 @@ private:
 	vec2 m_PrevPos;
 	int m_Type;
 	int m_TuneZone;
+	int m_RenderSlot = -1;
 };
 
 #endif

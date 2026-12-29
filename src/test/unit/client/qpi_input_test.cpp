@@ -1,4 +1,5 @@
 #include <game/client/prediction/qpi_input.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 
@@ -182,4 +183,48 @@ TEST(QpiInput, RehookCanAimAgainWhileThePhysicalButtonStaysDown)
 	EXPECT_TRUE(Input.HookHeld(true));
 	Input.Cancel();
 	EXPECT_FALSE(Input.Sampling());
+}
+
+TEST(QpiInput, PendingShotsAndFirstHooksReaimUntilSent)
+{
+	CQpiInput Queue;
+	CNetObj_PlayerInput Last{};
+	Last.m_TargetX = 40;
+	Last.m_Fire = INPUT_STATE_MASK - 1;
+	auto Current = Last;
+	++Current.m_TargetY;
+	EXPECT_FALSE(Queue.ShouldReaim(Current, Last, Last));
+	Current.m_Fire = 0;
+	EXPECT_TRUE(Queue.ShouldReaim(Current, Last, Last));
+	EXPECT_FALSE(Queue.ShouldReaim(Current, Current, Last));
+	Last.m_Fire = INPUT_STATE_MASK;
+	EXPECT_FALSE(Queue.ShouldReaim(Current, Last, Last));
+	Current.m_Hook = 1;
+	EXPECT_TRUE(Queue.ShouldReaim(Current, Last, Last));
+	Queue.Commit(20, true, false, Current);
+	EXPECT_FALSE(Queue.ShouldReaim(Current, Last, Last));
+}
+
+TEST(QpiInput, FireEdgeMatchesTheProtocolAcrossEveryCounterPair)
+{
+	for(int Before = 0; Before <= INPUT_STATE_MASK; ++Before)
+		for(int After = 0; After <= INPUT_STATE_MASK; ++After)
+			EXPECT_EQ(QmInputHasPress(Before, After), CountInput(Before, After).m_Presses != 0);
+}
+
+TEST(QpiInput, OnlyActionFieldsInvalidateAnIdlePreview)
+{
+	CNetObj_PlayerInput Before{}, After{};
+	After.m_PlayerFlags = PLAYERFLAG_SCOREBOARD;
+	After.m_TargetX = 123;
+	After.m_TargetY = -52;
+	EXPECT_FALSE(QmInputActionsChanged(After, Before));
+	for(auto Field : {&CNetObj_PlayerInput::m_Direction, &CNetObj_PlayerInput::m_Hook, &CNetObj_PlayerInput::m_Jump,
+		    &CNetObj_PlayerInput::m_Fire, &CNetObj_PlayerInput::m_WantedWeapon, &CNetObj_PlayerInput::m_NextWeapon,
+		    &CNetObj_PlayerInput::m_PrevWeapon})
+	{
+		After.*Field = 1;
+		EXPECT_TRUE(QmInputActionsChanged(After, Before));
+		After.*Field = 0;
+	}
 }

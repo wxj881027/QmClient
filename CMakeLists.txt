@@ -4781,12 +4781,14 @@ if(CLIENT)
     prediction/input_step.h
     prediction/interactions.h
     prediction/position_track.h
+    prediction/pre_input_history.h
     prediction/prediction_prefix.h
     prediction/qpi_branch.h
     prediction/qpi_clock.h
     prediction/qpi_frame.h
     prediction/qpi_input.h
     prediction/render_frame.h
+    prediction/shot_interval.h
     prediction/switch_timeline.h
     prediction/tick_shift.h
     projectile_data.cpp
@@ -5738,6 +5740,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/controls_input_reset_test.cpp
     src/test/unit/client/qpi_input_test.cpp
     src/test/unit/client/qpi_prediction_test.cpp
+    src/test/unit/client/shot_interval_test.cpp
     src/test/unit/client/local_server_launch_test.cpp
     src/test/unit/client/android_jni_server_string_test.cpp
     src/test/unit/client/android_jni_server_test.cpp
@@ -8102,6 +8105,8 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/components/qmclient/practice_tick_shift.cpp
       src/game/client/components/qmclient/snapshot_entities.cpp
       src/test/integration/client/prediction_entity_copy_test.cpp
+      src/test/integration/client/prediction_input_step_test.cpp
+      src/test/integration/client/prediction_shots_test.cpp
       src/test/integration/client/prediction_world_copy_test.cpp
       src/game/client/prediction/entity.cpp
       src/game/client/prediction/gameworld.cpp

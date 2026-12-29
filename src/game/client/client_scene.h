@@ -196,10 +196,8 @@ public:
 	void PublishTime(const CClientSceneTime::SSample &Sample, float Lead) { m_Time.Publish(Sample, Lead); }
 	void ResetTime() { m_Time = {}; }
 	const CClientSceneTime::SPhase &Phase(int Id) const { return m_Time.Phase(m_aFrames[Id].m_UsesQpi); }
-	const CClientSceneTime::SPhase &ItemPhase(int Owner) const
-	{
-		return m_Time.Phase(m_Characters.Contains(Owner) && m_aFrames[Owner].m_UsesQpi);
-	}
+	bool UsesQpi(int Owner) const { return m_Characters.Contains(Owner) && m_aFrames[Owner].m_UsesQpi; }
+	const CClientSceneTime::SPhase &ItemPhase(int Owner) const { return m_Time.Phase(UsesQpi(Owner)); }
 
 	template<typename TProjectile>
 	float ProjectileTime(const TProjectile &Projectile, bool OtherTeam) const

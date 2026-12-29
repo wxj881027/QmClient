@@ -61,6 +61,7 @@ public:
 
 	const SPhase &Phase(bool Qpi) const { return Qpi ? m_Qpi : m_Predicted; }
 	int ItemTick() const { return m_Sample.m_ItemTick; }
+	bool PredictProjectiles() const { return m_Sample.m_Projectiles; }
 	int PredTick() const { return m_Sample.m_PredTick; }
 
 	// 回放的整 tick 和连续时间来自两个采样点。保留原有半帧容差，避免刚发射的弹丸消失。

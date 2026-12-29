@@ -2,6 +2,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/qmclient/predicted_event_queue.h>
 #include <game/client/pickup_data.h>
 #include <game/client/prediction/entities/character.h>
@@ -1285,7 +1286,7 @@ TEST_F(PredictionAuxiliaryWorld, QpiDelayProbeHasNoPublishedEventsAndDoesNotOwnT
 
 	auto Now = Held;
 	Now.m_Direction = 1;
-	ASSERT_TRUE(CQpiBranch::HasEdge(Now, Held));
+	ASSERT_TRUE(QmInputActionsChanged(Now, Held));
 	SPredictionInputs{&Now, nullptr, false}.Apply(m_Regular, Tick, *m_pLocal, nullptr, [](int, bool, CGameWorld &) {});
 	m_Regular.Tick();
 	EXPECT_GT(Branch.Difference(m_Regular, 0), 0.0f);

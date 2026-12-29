@@ -46,7 +46,9 @@ public:
 		// 允许冻结移动时，分界 tick 会随常规预测终点变化。
 		int m_FreezeBoundary;
 
-		int m_QmQpi = g_Config.m_QmQpi;
+		// 同样外推一拍时，QPI 和普通快速输入的取样点不同；开火预测也决定是否需要保留两段射击。
+		bool m_QpiActive = false;
+		bool m_QpiShots = false;
 		int m_ClDummy = g_Config.m_ClDummy;
 		int m_ClPredict = g_Config.m_ClPredict;
 		int m_ClPredictFreeze = g_Config.m_ClPredictFreeze;

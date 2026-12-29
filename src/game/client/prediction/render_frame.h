@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_PREDICTION_RENDER_FRAME_H
 #define GAME_CLIENT_PREDICTION_RENDER_FRAME_H
 
+#include "shot_interval.h"
+
 #include <generated/protocol.h>
 
 #include <game/client/laser_data.h>
@@ -33,6 +35,7 @@ public:
 	{
 		int m_Id;
 		CProjectileData m_Data;
+		bool operator==(const SProjectile &) const = default;
 	};
 	struct SPickup
 	{
@@ -46,6 +49,24 @@ public:
 	const std::vector<SProjectile> &Projectiles() const { return m_vProjectiles; }
 	const std::vector<CLaserData> &Lasers() const { return m_vLasers; }
 	const std::vector<SPickup> &Pickups() const { return m_vPickups; }
+
+	// 只有完整匹配当前物品时钟的一对状态才能混合。反延迟配置若将物品留在更早的 tick，沿用原始值帧。
+	template<typename FSelect, typename FProjectile, typename FLaser>
+	void VisitShots(int ItemTick, bool Ahead, bool PredictProjectiles, FSelect &&Selected, FProjectile &&Projectile, FLaser &&Laser) const
+	{
+		const bool Paired = m_Shots == EShots::READY && static_cast<int64_t>(m_GameTick) + 1 == ItemTick;
+		if(Paired && PredictProjectiles)
+			m_ProjectileStep.Visit(m_vProjectiles, Ahead, [&](const SProjectile &Shot) { return Selected(Shot.m_Data.m_Owner); }, Projectile);
+		else
+			for(const auto &Shot : m_vProjectiles)
+				Projectile(Shot);
+		if(Paired)
+			m_LaserStep.Visit(m_vLasers, Ahead, [&](const CLaserData &Shot) { return Selected(Shot.m_Owner); }, Laser);
+		else
+			for(const auto &Shot : m_vLasers)
+				Laser(Shot);
+	}
+
 	// 两个连接可能停在同一 tick。采集上一帧时本轮模拟尚未完成，只有整轮成功才确认新视角。
 	void BeginViewChange() { m_AwaitingView = true; }
 	void ConfirmView() { m_AwaitingView = false; }
@@ -73,6 +94,7 @@ public:
 	{
 		m_AwaitingView = false;
 		m_GameTick = 0;
+		ResetShots(false);
 		m_vProjectiles.clear();
 		m_vLasers.clear();
 		m_vPickups.clear();
@@ -85,6 +107,28 @@ private:
 		int m_Id;
 		CCharacterCore m_Core;
 	};
+
+	enum class EShots
+	{
+		NONE,
+		BASE,
+		DIRECT,
+		ADVANCED,
+		READY,
+	};
+	EShots m_Shots = EShots::NONE;
+	CShotInterval<SProjectile> m_ProjectileStep;
+	CShotInterval<CLaserData> m_LaserStep;
+
+	void ResetShots(bool Track)
+	{
+		if(m_Shots != EShots::NONE)
+		{
+			m_ProjectileStep.Clear();
+			m_LaserStep.Clear();
+		}
+		m_Shots = Track ? EShots::BASE : EShots::NONE;
+	}
 
 	int m_GameTick = 0;
 	bool m_AwaitingView = false;

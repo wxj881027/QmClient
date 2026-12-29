@@ -3,6 +3,61 @@
 
 #include "entities/character.h"
 #include "gameworld.h"
+#include "pre_input_history.h"
+
+// 只在一次模拟调用内借用输入页。直接输入、预测输入和同拍对照分支共享已经排好序的记录，
+// 角色指针则必须从各自世界重新取得。消息改写或玩家离开时版本号使旧引用立即失效。
+class CPreInputPlayback
+{
+	struct SEntry
+	{
+		int m_Id;
+		const CNetObj_PlayerInput *m_pInput;
+	};
+	const CQmPreInputHistory *m_pHistory;
+	int m_MainId;
+	int m_DummyId;
+	int m_Tick = -1;
+	uint64_t m_Revision = 0;
+	int m_Count = 0;
+	SEntry m_aEntries[MAX_CLIENTS];
+
+public:
+	CPreInputPlayback(const CQmPreInputHistory *pHistory, int MainId, int DummyId) :
+		m_pHistory(pHistory), m_MainId(MainId), m_DummyId(DummyId)
+	{
+	}
+
+	CPreInputPlayback(const CPreInputPlayback &) = delete;
+	CPreInputPlayback &operator=(const CPreInputPlayback &) = delete;
+
+	void operator()(int Tick, bool Direct, CGameWorld &World)
+	{
+		if(!m_pHistory)
+			return;
+		if(m_Tick != Tick || m_Revision != m_pHistory->Revision())
+		{
+			m_Tick = Tick;
+			m_Revision = m_pHistory->Revision();
+			m_Count = 0;
+			m_pHistory->ForEach(Tick, [&](int Id, const CNetObj_PlayerInput &Input) {
+				if(Id != m_MainId && Id != m_DummyId)
+					m_aEntries[m_Count++] = {Id, &Input};
+			});
+		}
+		for(int i = 0; i < m_Count; ++i)
+		{
+			const auto &Entry = m_aEntries[i];
+			auto *pChar = World.GetCharacterById(Entry.m_Id);
+			if(!pChar)
+				continue;
+			if(Direct)
+				pChar->OnDirectInput(Entry.m_pInput);
+			else
+				pChar->OnPredictedInput(Entry.m_pInput);
+		}
+	}
+};
 
 // 联网、快速练习和只读预测分支使用同一顺序。直接输入仍发生在世界时钟推进之前，
 // 主号与分身只有在直接输入阶段按角色编号决定先后。
@@ -15,18 +70,19 @@ struct SPredictionInputs
 	template<typename TPreInputs>
 	void Apply(CGameWorld &World, int Tick, CCharacter &Main, CCharacter *pDummy, TPreInputs &&PreInputs) const
 	{
-		if(m_DummyFirst)
+		const bool WithDummy = m_pDummy && pDummy;
+		if(WithDummy && m_DummyFirst)
 			pDummy->OnDirectInput(m_pDummy);
 		if(m_pMain)
 			Main.OnDirectInput(m_pMain);
-		if(m_pDummy && !m_DummyFirst)
+		if(WithDummy && !m_DummyFirst)
 			pDummy->OnDirectInput(m_pDummy);
 
 		PreInputs(Tick, true, World);
 		World.m_GameTick = Tick;
 		if(m_pMain)
 			Main.OnPredictedInput(m_pMain);
-		if(m_pDummy)
+		if(WithDummy)
 			pDummy->OnPredictedInput(m_pDummy);
 		PreInputs(Tick, false, World);
 	}

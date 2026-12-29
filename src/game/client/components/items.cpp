@@ -686,10 +686,9 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 	};
 	if(UsePredicted)
 	{
-		for(const auto &Projectile : Previous.Projectiles())
-			DrawProjectile(Projectile.m_Data, Projectile.m_Id);
-		for(const auto &Laser : Previous.Lasers())
-			DrawLaser(Laser);
+		const auto &Scene = GameClient()->Scene();
+		const auto &Time = Scene.Time();
+		Previous.VisitShots(Time.ItemTick(), Time.Phase(true).m_Ahead, Time.PredictProjectiles(), [&](int Owner) { return Scene.UsesQpi(Owner) && !GameClient()->IsOtherTeam(Owner); }, [&](const auto &Shot) { DrawProjectile(Shot.m_Data, Shot.m_Id); }, DrawLaser);
 	}
 	else if(Sources.m_Shots == EItemWorld::PRACTICE)
 	{

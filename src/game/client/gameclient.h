@@ -38,8 +38,10 @@
 #include <game/client/components/qmclient/snapshot_entities.h>
 #include <game/client/components/qmclient/spectator_interpolation.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/input_step.h>
 #include <game/client/prediction/position_track.h>
 #include <game/client/prediction/practice_gun_settings.h>
+#include <game/client/prediction/pre_input_history.h>
 #include <game/client/prediction/prediction_prefix.h>
 #include <game/client/prediction/qpi_branch.h>
 #include <game/client/prediction/qpi_clock.h>
@@ -1133,7 +1135,7 @@ public:
 	// 当前正在分发的是否为按键自动重复事件：连按放行只认真实按下，按住 K 不计数。
 	bool m_QmInputDispatchRepeat = false;
 
-	void ApplyPreInputs(int Tick, bool Direct, CGameWorld &GameWorld);
+	CPreInputPlayback PredictionPreInputs() const;
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;
 
 	int m_aNextChangeInfo[NUM_DUMMIES];

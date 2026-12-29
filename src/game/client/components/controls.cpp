@@ -564,13 +564,7 @@ int CControls::SnapInput(int *pData)
 		}
 
 		// check if we need to send input
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Direction != m_aLastData[g_Config.m_ClDummy].m_Direction;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Jump != m_aLastData[g_Config.m_ClDummy].m_Jump;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Fire != m_aLastData[g_Config.m_ClDummy].m_Fire;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_Hook != m_aLastData[g_Config.m_ClDummy].m_Hook;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_WantedWeapon != m_aLastData[g_Config.m_ClDummy].m_WantedWeapon;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_NextWeapon != m_aLastData[g_Config.m_ClDummy].m_NextWeapon;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_PrevWeapon != m_aLastData[g_Config.m_ClDummy].m_PrevWeapon;
+		Send = Send || QmInputActionsChanged(m_aInputData[Slot], m_aLastData[Slot]);
 		Send = Send || time_get() > m_LastSendTime + time_freq() / 25; // send at least 25 Hz
 		Send = Send || (GameClient()->m_Snap.m_pLocalCharacter && GameClient()->m_Snap.m_pLocalCharacter->m_Weapon == WEAPON_NINJA && (m_aInputData[g_Config.m_ClDummy].m_Direction || m_aInputData[g_Config.m_ClDummy].m_Jump || m_aInputData[g_Config.m_ClDummy].m_Hook));
 	}
@@ -793,27 +787,11 @@ bool CControls::CheckNewInput()
 			const bool LockAim = g_Config.m_ClSubTickAiming && m_aMousePosOnAction[Dummy] != vec2(0.0f, 0.0f);
 			SetInputTarget(TestInput, LockAim ? m_aMousePosOnAction[Dummy] : m_aMousePos[Dummy]);
 			TestInput = m_aQpi[Dummy].Preview(TestInput, g_Config.m_ClSubTickAiming && TestInput.m_Fire == m_aLastData[Dummy].m_Fire);
-			// 非子 tick 瞄准采用最终发包时的角度。只在首钩尚未发送且协议坐标已改变时重算。
-			if(!g_Config.m_ClSubTickAiming && TestInput.m_Hook && !m_aQpi[Dummy].HookHeld(m_aLastData[Dummy].m_Hook != 0) &&
-				(TestInput.m_TargetX != m_aFastInput[Dummy].m_TargetX || TestInput.m_TargetY != m_aFastInput[Dummy].m_TargetY))
+			if(!g_Config.m_ClSubTickAiming && m_aQpi[Dummy].ShouldReaim(TestInput, m_aFastInput[Dummy], m_aLastData[Dummy]))
 				aNewInput[Dummy] = true;
 		}
 
-		if(m_aFastInput[Dummy].m_Direction != TestInput.m_Direction)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_Hook != TestInput.m_Hook)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_Fire != TestInput.m_Fire)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_Jump != TestInput.m_Jump)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_NextWeapon != TestInput.m_NextWeapon)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_PrevWeapon != TestInput.m_PrevWeapon)
-			aNewInput[Dummy] = true;
-		if(m_aFastInput[Dummy].m_WantedWeapon != TestInput.m_WantedWeapon)
-			aNewInput[Dummy] = true;
-
+		aNewInput[Dummy] |= QmInputActionsChanged(TestInput, m_aFastInput[Dummy]);
 		if(Preview)
 		{
 			m_aFastInput[Dummy] = TestInput;

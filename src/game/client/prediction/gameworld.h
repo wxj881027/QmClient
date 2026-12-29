@@ -206,7 +206,9 @@ public:
 	[[nodiscard]] bool ForkFastInput(CGameWorld &Regular) noexcept;
 	bool CanReuseFastInput(const CGameWorld &Regular, int FinalTick) const;
 	// 物品插值使用连续值数组；快速练习和切换中的旁观视角还需要角色核心。
-	[[nodiscard]] bool CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters = false) noexcept;
+	[[nodiscard]] bool CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters = false, bool TrackShots = false) noexcept;
+	void CaptureDirectShots(CPredictionRenderFrame &Frame, bool Ahead) const noexcept;
+	void CaptureAdvancedShots(CPredictionRenderFrame &Frame) const noexcept;
 	bool CanResumePrediction(const CGameWorld &From, int TickSpeed) const;
 	[[nodiscard]] bool TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept;
 	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept;

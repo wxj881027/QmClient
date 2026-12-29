@@ -25,6 +25,8 @@ public:
 	// TuneZone is introduced locally
 	int m_TuneZone;
 
+	bool operator==(const CLaserData &) const = default;
+
 	// 端点须可安全取整；可表示的地图外坐标仍有效。
 	bool HasValidPositions() const;
 };

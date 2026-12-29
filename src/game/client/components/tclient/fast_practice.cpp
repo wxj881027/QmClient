@@ -78,15 +78,14 @@ namespace
 			DummyInput.m_TargetY = -1;
 	}
 
-	void StepPracticeWorld(CGameClient *pGameClient, CGameWorld &World, int Tick, CCharacter *pLocalChar, CCharacter *pDummyChar, const CNetObj_PlayerInput *pLocalInput, const CNetObj_PlayerInput *pDummyInput, int FreezeReferenceTick)
+	void StepPracticeWorld(CPreInputPlayback &PreInputs, CGameWorld &World, int Tick, CCharacter *pLocalChar, CCharacter *pDummyChar, const CNetObj_PlayerInput *pLocalInput, const CNetObj_PlayerInput *pDummyInput, int FreezeReferenceTick)
 	{
 		pLocalChar->m_CanMoveInFreeze = g_Config.m_ClPredictFreeze == 2 && FreezeReferenceTick - 1 - FreezeReferenceTick % 2 <= Tick;
 		if(pDummyChar)
 			pDummyChar->m_CanMoveInFreeze = false;
 
 		const bool DummyFirst = pLocalInput && pDummyInput && pDummyChar && pDummyChar->GetCid() < pLocalChar->GetCid();
-		SPredictionInputs{pLocalInput, pDummyInput, DummyFirst}.Apply(World, Tick, *pLocalChar, pDummyChar,
-			[pGameClient](int Step, bool Direct, CGameWorld &Target) { pGameClient->ApplyPreInputs(Step, Direct, Target); });
+		SPredictionInputs{pLocalInput, pDummyInput, DummyFirst}.Apply(World, Tick, *pLocalChar, pDummyChar, PreInputs);
 	}
 
 	float EffectiveFastInputOffsetTicks(const CGameClient *pGameClient)
@@ -1791,6 +1790,7 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 	}
 
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseTick, Client()->GameTickSpeed());
+	auto PreInputs = GameClient()->PredictionPreInputs();
 	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
 	{
 		Collision()->SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
@@ -1813,7 +1813,7 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 		const vec2 LocalPosBeforeTick = pLocalChar->Core()->m_Pos;
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
 		CapturePracticePrevCores();
-		StepPracticeWorld(GameClient(), m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, TargetTick);
+		StepPracticeWorld(PreInputs, m_PracticeBaseWorld, Tick, pLocalChar, pDummyChar, &LocalInput, pDummyChar ? &DummyInput : nullptr, TargetTick);
 		m_PracticeBaseWorld.Tick();
 
 		m_PracticeRunTicks++;
@@ -2042,6 +2042,7 @@ bool CFastPractice::UpdateLocalPrediction()
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseGameTick, Client()->GameTickSpeed());
 	std::vector<STrackedProjectile> vTrackedProjectilesBefore;
 	std::vector<STrackedProjectile> vTrackedProjectilesAfter;
+	auto PreInputs = GameClient()->PredictionPreInputs();
 	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
 	{
 		Collision()->SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
@@ -2092,7 +2093,7 @@ bool CFastPractice::UpdateLocalPrediction()
 
 		const vec2 LocalPosBeforeTick = pLocalChar->Core()->m_Pos;
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
-		StepPracticeWorld(GameClient(), GameClient()->m_PredictedWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData, FinalTickRegular);
+		StepPracticeWorld(PreInputs, GameClient()->m_PredictedWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData, FinalTickRegular);
 
 		CollectTrackedProjectiles(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId, vTrackedProjectilesBefore);
 		GameClient()->m_PredictedWorld.Tick();
@@ -2219,6 +2220,7 @@ int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int Loca
 	const int DummyTee = ResolveInputSlotByClientId(DummyClientId, LocalTee ^ 1);
 
 	CQmAxiomQuadTimeScope VisualQuadTime(Collision(), FinalTickRegular, Client()->GameTickSpeed());
+	auto PreInputs = GameClient()->PredictionPreInputs();
 	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
 	{
 		Collision()->SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
@@ -2248,7 +2250,7 @@ int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int Loca
 		const bool TempPredEventState = VisualWorld.m_WorldConfig.m_PredictEvents;
 		VisualWorld.m_WorldConfig.m_PredictEvents = false;
 
-		StepPracticeWorld(GameClient(), VisualWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData, FinalTickRegular);
+		StepPracticeWorld(PreInputs, VisualWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData, FinalTickRegular);
 
 		VisualWorld.Tick();
 		VisualWorld.m_WorldConfig.m_PredictEvents = TempPredEventState;

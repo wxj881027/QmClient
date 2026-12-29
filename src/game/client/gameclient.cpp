@@ -3672,9 +3672,11 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 	{
 		CNetMsg_Sv_PreInput *pMsg = (CNetMsg_Sv_PreInput *)pRawMsg;
 		int ReplacedTick = -1;
-		if(m_PreInputs.Store(*pMsg, &ReplacedTick))
+		bool Changed = false;
+		if(m_PreInputs.Store(*pMsg, &ReplacedTick, &Changed))
 		{
-			m_PredictionPrefix.OnPreInput(pMsg->m_IntendedTick, ReplacedTick);
+			if(Changed)
+				m_PredictionPrefix.OnPreInput(pMsg->m_IntendedTick, ReplacedTick);
 			m_QmWaterHammerIndicator.OnPreInput(*pMsg);
 		}
 	}
@@ -5755,23 +5757,10 @@ void CGameClient::HandleRandomGrenadeEmoteOnHit(CCharacter *pLocalChar, int Dumm
 	}
 }
 
-void CGameClient::ApplyPreInputs(int Tick, bool Direct, CGameWorld &GameWorld)
+CPreInputPlayback CGameClient::PredictionPreInputs() const
 {
-	if(!g_Config.m_ClAntiPingPreInput)
-		return;
-
-	m_PreInputs.ForEach(Tick, [&](int ClientId, const CNetObj_PlayerInput &Input) {
-		if(ClientId == m_aLocalIds[0] || (ClientId == m_aLocalIds[1] && Client()->DummyConnected()))
-			return;
-		CCharacter *pChar = GameWorld.GetCharacterById(ClientId);
-		if(!pChar)
-			return;
-
-		if(Direct)
-			pChar->OnDirectInput(&Input);
-		else
-			pChar->OnPredictedInput(&Input);
-	});
+	return {g_Config.m_ClAntiPingPreInput ? &m_PreInputs : nullptr, m_aLocalIds[0],
+		Client()->DummyConnected() ? m_aLocalIds[1] : -1};
 }
 
 void CGameClient::OnPredict()
@@ -5867,7 +5856,7 @@ void CGameClient::OnPredict()
 	const CPredictionPrefix::SContext Context{
 		FirstTick, Client()->GameTickSpeed(), m_Snap.m_LocalClientId, m_aLocalIds[0], m_aLocalIds[1],
 		Client()->DummyConnected(), WithDummy, m_IsDummySwapping != 0, AntiPingPlayers() != 0,
-		FastInputTicks, FastInputTicksOthers, FreezeBoundary};
+		FastInputTicks, FastInputTicksOthers, FreezeBoundary, Qpi, Qpi && AntiPingGunfire()};
 	const bool TrackPrefix = Client()->State() == IClient::STATE_ONLINE && !m_FastPractice.Enabled() &&
 				 !m_Snap.m_SpecInfo.m_Active && !m_Collision.QmAxiomQuadCollisionEnabled() &&
 				 !g_Config.m_Debug && !g_Config.m_DbgPredictEvents && !g_Config.m_QmRandomEmoteOnHit &&
@@ -5950,7 +5939,7 @@ void CGameClient::OnPredict()
 		m_QpiBranch.Invalidate();
 	if(Qpi && !ReuseFastInput)
 		m_QpiFrame.Invalidate();
-	const auto PreInputs = [this](int Step, bool Direct, CGameWorld &Target) { ApplyPreInputs(Step, Direct, Target); };
+	auto PreInputs = PredictionPreInputs();
 	float Divergence = 0.0f;
 	bool RealPredTick = false;
 	double PrevCopyMs = 0.0;
@@ -5987,7 +5976,7 @@ void CGameClient::OnPredict()
 		{
 			PhaseTimer.Reset();
 			// 练习切换、旁观回退仍保留角色。普通联网只读取上一 tick 的物品。
-			if(!World.CaptureRenderFrame(m_PreviousPrediction, m_FastPractice.Enabled()))
+			if(!World.CaptureRenderFrame(m_PreviousPrediction, m_FastPractice.Enabled(), Context.m_QpiShots))
 				return;
 			PrevCopyMs = PhaseTimer.ElapsedMs();
 		}
@@ -6030,7 +6019,7 @@ void CGameClient::OnPredict()
 			const SPredictionInputs Held{pHeld, pHeldDummy, pHeldDummy && QpiDummyId >= 0 && QpiDummyId < pLocalChar->GetCid()};
 			if(!CaptureQpi && m_QpiBranch.TrackingHook())
 				Divergence = std::max(Divergence, m_QpiBranch.AdvanceHook(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, PreInputs));
-			if(pInputData && pHeld && CQpiBranch::HasEdge(*pInputData, *pHeld))
+			if(pInputData && pHeld && QmInputActionsChanged(*pInputData, *pHeld))
 				CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, CaptureQpi && MatchingFastSource, PreInputs);
 		}
 		CCharacterInteractions *pContacts = nullptr;
@@ -6044,10 +6033,15 @@ void CGameClient::OnPredict()
 		if(Tick > FinalTickRegular)
 			World.m_WorldConfig.m_PredictEvents = false;
 		SPredictionInputs{pInputData, pDummyInputData, DummyFirst}.Apply(World, Tick, *pLocalChar, pDummyChar, PreInputs);
+		// 直接输入用上一拍的时间开火。先保留枪口处的新物体，物理推进后才发布碰撞与消失。
+		if(Context.m_QpiShots && Tick >= FinalTickRegular)
+			World.CaptureDirectShots(m_PreviousPrediction, CaptureQpi);
 
 		ApplyInputMs += PhaseTimer.ElapsedMs();
 		PhaseTimer.Reset();
 		World.Tick();
+		if(Context.m_QpiShots && Tick == FinalTickRegular)
+			World.CaptureAdvancedShots(m_PreviousPrediction);
 		WorldTickMs += PhaseTimer.ElapsedMs();
 		World.m_WorldConfig.m_PredictEvents = TempPredEventState;
 		if(CompareQpi)
@@ -6281,18 +6275,8 @@ void CGameClient::OnPredict()
 		else
 		{
 			const bool DummyFirst = pSmoothDummyChar && pSmoothDummyChar->GetCid() < pSmoothLocalChar->GetCid();
-			if(DummyFirst && pDummyInputData)
-				pSmoothDummyChar->OnDirectInput(pDummyInputData);
-			pSmoothLocalChar->OnDirectInput(pInputData);
-			if(!DummyFirst && pSmoothDummyChar && pDummyInputData)
-				pSmoothDummyChar->OnDirectInput(pDummyInputData);
-
-			ApplyPreInputs(SmoothTick, true, m_PredSmoothingWorld);
-			m_PredSmoothingWorld.m_GameTick = SmoothTick;
-			pSmoothLocalChar->OnPredictedInput(pInputData);
-			if(pDummyInputData && pSmoothDummyChar)
-				pSmoothDummyChar->OnPredictedInput(pDummyInputData);
-			ApplyPreInputs(SmoothTick, false, m_PredSmoothingWorld);
+			SPredictionInputs{pInputData, pDummyInputData, DummyFirst}.Apply(
+				m_PredSmoothingWorld, SmoothTick, *pSmoothLocalChar, pSmoothDummyChar, PreInputs);
 			m_PredSmoothingWorld.Tick();
 		}
 
@@ -7586,26 +7570,14 @@ void CGameClient::UpdatePrediction()
 		std::optional<CPredictionInputRange> DummyInputs;
 		if(pDummyChar)
 			DummyInputs.emplace(Client(), 1, FirstTick, LastTick);
+		auto PreInputs = PredictionPreInputs();
 		for(int Tick = FirstTick; Tick <= LastTick; Tick++)
 		{
 			m_Collision.SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
 			const CNetObj_PlayerInput *pInput = Inputs.Get(Tick);
 			const CNetObj_PlayerInput *pDummyInput = DummyInputs ? DummyInputs->Get(Tick) : nullptr;
-			if(pInput)
-				pLocalChar->OnDirectInput(pInput);
-			if(pDummyInput)
-				pDummyChar->OnDirectInput(pDummyInput);
-
-			ApplyPreInputs(Tick, true, m_GameWorld);
-
-			m_GameWorld.m_GameTick = Tick;
-			if(pInput)
-				pLocalChar->OnPredictedInput(pInput);
-			if(pDummyInput)
-				pDummyChar->OnPredictedInput(pDummyInput);
-
-			ApplyPreInputs(Tick, false, m_GameWorld);
-
+			// 快照世界保留主号先手，不能套用前向预测按角色编号排序的规则。
+			SPredictionInputs{pInput, pDummyInput, false}.Apply(m_GameWorld, Tick, *pLocalChar, pDummyChar, PreInputs);
 			m_GameWorld.Tick();
 
 			// 末帧与跳帧分支统一发布，避免同一个 tick 写入两次。

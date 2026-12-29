@@ -63,6 +63,7 @@ private:
 	int m_Bouncing;
 	bool m_Freeze;
 	int m_TuneZone;
+	int m_RenderSlot = -1;
 };
 
 #endif

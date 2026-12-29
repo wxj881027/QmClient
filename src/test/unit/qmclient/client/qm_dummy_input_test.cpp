@@ -1,5 +1,6 @@
 #include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/components/qmclient/input_state.h>
+#include <game/client/prediction/pre_input_history.h>
 #include <game/client/prediction/prediction_prefix.h>
 
 #include <gtest/gtest.h>
@@ -289,6 +290,13 @@ TEST(PredictionPrefix, RoleFreezeAndInterruptedPublicationCannotShareAReplay)
 	Changed = Context;
 	Changed.m_FreezeBoundary++;
 	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Changed, 100, 101, Main, nullptr));
+	Changed = Context;
+	Changed.m_QpiActive = true;
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Changed, 100, 101, Main, nullptr));
+	Prefix.Publish(Changed, 100, Prefix.Revision(), false);
+	ASSERT_TRUE(Prefix.CanResume<SPrefixInputs>(Changed, 100, 101, Main, nullptr));
+	Changed.m_QpiShots = true;
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Changed, 100, 101, Main, nullptr));
 	const uint64_t OldRevision = Prefix.Revision();
 	Prefix.Invalidate();
 	Prefix.Publish(Context, 100, OldRevision, true);
@@ -561,4 +569,62 @@ TEST(PredictionPrefix, OnlyAnUnchangedPairOfPublishedRingsCanSkipHistoryReads)
 	EXPECT_FALSE(Prefix.CanResume(Context, 91, 92, Main, &Dummy, {14, 0}));
 	Prefix.Invalidate();
 	EXPECT_FALSE(Prefix.CanResume(Context, 91, 92, Main, &Dummy, {14, 88}));
+}
+
+TEST(QmPreInputHistory, EmptyGroupsReleasePagesWithoutDisturbingOtherPlayers)
+{
+	CQmPreInputHistory History;
+	EXPECT_EQ(History.ResidentBytes(), 0u);
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_Owner = 2;
+	Msg.m_IntendedTick = 120;
+	ASSERT_TRUE(History.Store(Msg));
+	const auto First = History.ResidentBytes();
+	EXPECT_GT(First, 0u);
+	Msg.m_Owner = 3;
+	Msg.m_IntendedTick = 121;
+	ASSERT_TRUE(History.Store(Msg));
+	EXPECT_EQ(History.ResidentBytes(), First);
+	Msg.m_Owner = MAX_CLIENTS - 1;
+	ASSERT_TRUE(History.Store(Msg));
+	EXPECT_GT(History.ResidentBytes(), First);
+	History.ResetClient(3);
+	History.ResetClient(2);
+	EXPECT_EQ(History.ResidentBytes(), First);
+	std::vector<int> vPlayers;
+	History.ForEach(121, [&](int Id, const auto &) { vPlayers.push_back(Id); });
+	EXPECT_EQ(vPlayers, (std::vector<int>{MAX_CLIENTS - 1}));
+	History.Reset();
+	EXPECT_EQ(History.ResidentBytes(), 0u);
+}
+
+TEST(QmPreInputHistory, RetransmissionKeepsPublishedInputsButAimAndTimingCorrectionsInvalidateThem)
+{
+	CQmPreInputHistory History;
+	CNetMsg_Sv_PreInput Msg{};
+	Msg.m_Owner = 64;
+	Msg.m_TargetX = -1;
+	Msg.m_IntendedTick = 48;
+	int Replaced = 0;
+	bool Changed = false;
+	ASSERT_TRUE(History.Store(Msg, &Replaced, &Changed));
+	ASSERT_TRUE(Changed);
+	EXPECT_EQ(Replaced, -1);
+	const auto Version = History.Revision();
+	ASSERT_TRUE(History.Store(Msg, &Replaced, &Changed));
+	EXPECT_FALSE(Changed);
+	EXPECT_EQ(Replaced, 48);
+	EXPECT_EQ(History.Revision(), Version);
+	Msg.m_TargetX = 1;
+	ASSERT_TRUE(History.Store(Msg, &Replaced, &Changed));
+	EXPECT_TRUE(Changed);
+	EXPECT_NE(History.Revision(), Version);
+	Msg.m_IntendedTick += 200;
+	ASSERT_TRUE(History.Store(Msg, &Replaced, &Changed));
+	EXPECT_TRUE(Changed);
+	EXPECT_EQ(Replaced, 48);
+	History.ResetClient(64);
+	ASSERT_TRUE(History.Store(Msg, &Replaced, &Changed));
+	EXPECT_TRUE(Changed);
+	EXPECT_EQ(Replaced, -1);
 }
