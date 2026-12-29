@@ -4,12 +4,59 @@
 
 #include <game/client/frame_scheduler.h>
 
+#include <algorithm>
 #include <array>
+#include <bitset>
 
 class CFrameScheduler : public IFrameScheduler
 {
-	std::array<SSettingsAdaptiveBudgetState, FRAME_SCHEDULER_CONSUMER_COUNT> m_aState{};
-	std::array<SSettingsAdaptiveBudgetOutput, FRAME_SCHEDULER_CONSUMER_COUNT> m_aLastOutput{};
+	struct SConsumer
+	{
+		SSettingsAdaptiveBudgetState m_State;
+		SSettingsAdaptiveBudgetState m_FrameStart;
+		SSettingsAdaptiveBudgetOutput m_LastOutput;
+		bool m_JumpScroll = false;
+		bool m_TabSwitch = false;
+		int m_Backlog = 0;
+		int m_VisibleWaiting = 0;
+
+		SSettingsAdaptiveBudgetOutput Step(const SSettingsAdaptiveBudgetInput &Input)
+		{
+			m_LastOutput = SettingsAdaptiveBudgetStep(Input, m_State);
+			return m_LastOutput;
+		}
+
+		SSettingsAdaptiveBudgetOutput UpdateFrame(SSettingsAdaptiveBudgetInput Input)
+		{
+			// 同一帧的预热、列表和详情可能先后请求预算。保留已观察到的限制，
+			// 从帧初窗口重新计算，避免重复扩容、减半或被后来的空队列抹去积压。
+			using EMode = ESettingsAdaptiveBudgetMode;
+			Input.m_WindowActive = Input.m_WindowActive && m_LastOutput.m_Mode != EMode::WINDOW_INACTIVE;
+			Input.m_FramePressure = Input.m_FramePressure || m_LastOutput.m_Mode == EMode::FRAME_PRESSURE;
+			Input.m_ScrollActive = Input.m_ScrollActive || m_LastOutput.m_Mode == EMode::SCROLL_ACTIVE;
+			if(m_LastOutput.m_Mode == EMode::POST_SCROLL_RECOVERY)
+				Input.m_PostScrollRecoveryFrames = std::max(Input.m_PostScrollRecoveryFrames, 1);
+			Input.m_JumpScrollActive = Input.m_JumpScrollActive || m_JumpScroll;
+			Input.m_TabSwitchFirstFrame = Input.m_TabSwitchFirstFrame || m_TabSwitch;
+			Input.m_BackgroundBacklog = std::max(Input.m_BackgroundBacklog, m_Backlog);
+			Input.m_VisibleWaiting = std::max(Input.m_VisibleWaiting, m_VisibleWaiting);
+			m_State = m_FrameStart;
+			return StepInFrame(Input);
+		}
+
+		SSettingsAdaptiveBudgetOutput StepInFrame(const SSettingsAdaptiveBudgetInput &Input)
+		{
+			m_JumpScroll = Input.m_JumpScrollActive;
+			m_TabSwitch = Input.m_TabSwitchFirstFrame;
+			m_Backlog = Input.m_BackgroundBacklog;
+			m_VisibleWaiting = Input.m_VisibleWaiting;
+			return Step(Input);
+		}
+	};
+
+	std::array<SConsumer, FRAME_SCHEDULER_CONSUMER_COUNT> m_aConsumers{};
+	std::bitset<FRAME_SCHEDULER_CONSUMER_COUNT> m_Sampled;
+	bool m_InFrame = false;
 	int m_CurrentFrameId = 0;
 
 	static size_t ConsumerIndex(EFrameSchedulerConsumer Consumer)
@@ -25,35 +72,45 @@ public:
 		const SSettingsAdaptiveBudgetInput &Input) override
 	{
 		const size_t Index = ConsumerIndex(Consumer);
-		const SSettingsAdaptiveBudgetOutput Output = SettingsAdaptiveBudgetStep(Input, m_aState[Index]);
-		m_aLastOutput[Index] = Output;
-		return Output;
+		auto &Budget = m_aConsumers[Index];
+		if(!m_InFrame)
+			return Budget.Step(Input);
+		if(m_Sampled[Index])
+			return Budget.UpdateFrame(Input);
+
+		m_Sampled[Index] = true;
+		Budget.m_FrameStart = Budget.m_State;
+		return Budget.StepInFrame(Input);
 	}
 
 	void Reset() override
 	{
-		m_aState = {};
-		m_aLastOutput = {};
+		m_aConsumers = {};
+		m_InFrame = false;
+		m_Sampled.reset();
 		m_CurrentFrameId = 0;
 	}
 
 	const SSettingsAdaptiveBudgetState &State(EFrameSchedulerConsumer Consumer) const override
 	{
-		return m_aState[ConsumerIndex(Consumer)];
+		return m_aConsumers[ConsumerIndex(Consumer)].m_State;
 	}
 
 	const SSettingsAdaptiveBudgetOutput &LastOutput(EFrameSchedulerConsumer Consumer) const override
 	{
-		return m_aLastOutput[ConsumerIndex(Consumer)];
+		return m_aConsumers[ConsumerIndex(Consumer)].m_LastOutput;
 	}
 
 	void BeginFrame(int FrameId) override
 	{
 		m_CurrentFrameId = FrameId;
+		m_InFrame = true;
+		m_Sampled.reset();
 	}
 
 	void EndFrame() override
 	{
+		m_InFrame = false;
 	}
 
 	int CurrentFrameId() const override

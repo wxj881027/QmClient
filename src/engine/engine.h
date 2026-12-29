@@ -3,6 +3,7 @@
 #ifndef ENGINE_ENGINE_H
 #define ENGINE_ENGINE_H
 
+#include "job_policy.h"
 #include "kernel.h"
 
 #include <base/thread.h>
@@ -13,7 +14,6 @@
 
 class CFutureLogger;
 class IJob;
-enum class EJobPriority;
 class ILogger;
 
 class IEngine : public IInterface
@@ -54,7 +54,7 @@ public:
 };
 
 // 工作线程初始化失败返回空，不发布尚未就绪的引擎。
-extern IEngine *CreateEngine(const char *pAppname, std::shared_ptr<CFutureLogger> pFutureLogger);
+extern IEngine *CreateEngine(const char *pAppname, std::shared_ptr<CFutureLogger> pFutureLogger, EJobPoolPolicy Policy = EJobPoolPolicy::THROUGHPUT);
 extern IEngine *CreateTestEngine(const char *pAppname, THREAD_CREATE pfnCreate = thread_try_init);
 
 #endif

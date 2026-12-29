@@ -10,26 +10,22 @@
 class CEffects : public CComponent
 {
 private:
-	bool m_Add5hz;
+	bool m_Add5hz = false;
 	int64_t m_LastUpdate5hz = 0;
 
-	bool m_Add50hz;
+	bool m_Add50hz = false;
 	int64_t m_LastUpdate50hz = 0;
 	bool m_AddPreview5hz = false;
 	bool m_AddPreview50hz = false;
 	int64_t m_LastPreview5hz = 0;
 	int64_t m_LastPreview50hz = 0;
 
-	bool m_Add25hz;
-	int64_t m_LastUpdate25hz = 0;
-
-	bool m_Add100hz;
+	bool m_Add100hz = false;
 	int64_t m_LastUpdate100hz = 0;
 
 	int64_t m_SkidSoundTimer = 0;
 
 public:
-	CEffects();
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnRender() override;
@@ -47,7 +43,5 @@ public:
 	void FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale = 1.0f, bool Preview = false);
 	void SparkleTrail(vec2 Pos, float Alpha);
 	void Confetti(vec2 Pos, float Alpha);
-
-	void Update();
 };
 #endif

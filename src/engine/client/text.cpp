@@ -3249,11 +3249,8 @@ class CTextRender : public IEngineTextRender
 		std::string m_Text;
 		CTextCursor m_Input;
 		STextDrawCursorResult m_Output{};
-		FT_Face m_PreviewFace = nullptr;
-		vec2 m_PixelScale{};
+		STextContainerLayout m_Layout;
 		vec2 m_PixelOrigin{};
-		EFontPreset m_Preset{};
-		unsigned m_Flags = 0;
 		ColorRGBA m_Fill{};
 	};
 	// 每桶保留最近两项。列表滚动或播放进度不断改变时，旧文字占用的 GPU 容器有上限。
@@ -3266,7 +3263,6 @@ class CTextRender : public IEngineTextRender
 		STextContainerLayout m_Layout;
 		vec2 m_Origin;
 		vec2 m_Start;
-		FT_Face m_PreviewFace;
 		uint64_t m_AtlasRevision;
 		float m_FontSize;
 		float m_LineWidth;
@@ -5202,15 +5198,18 @@ public:
 
 	void SetIconFontWeight(int Weight) override
 	{
-		ClearDrawCache();
+		const auto Previous = m_pGlyphMap->IconFace();
 		m_pGlyphMap->SetIconFontWeight(Weight);
-		if(m_FontPreset == EFontPreset::ICON_FONT)
-			m_pGlyphMap->SetFontPreset(EFontPreset::ICON_FONT);
+		if(Previous != m_pGlyphMap->IconFace())
+			ClearDrawCache();
+		// 实心图标缺少独立字面时也跟随当前图标字重。
+		if(m_FontPreset == EFontPreset::ICON_FONT || m_FontPreset == EFontPreset::ICON_FONT_FILL)
+			m_pGlyphMap->SetFontPreset(m_FontPreset);
 	}
 
 	void SetFontLanguageVariant(const char *pLanguageFile) override
 	{
-		ClearDrawCache();
+		// 真正换面时 SetVariantFaceByName 会更新图集代次，重复设置不必逐项释放。
 		for(const auto &Variant : m_vVariants)
 		{
 			if(str_comp(pLanguageFile, Variant.m_aLanguageFile) == 0)
@@ -5318,9 +5317,16 @@ public:
 		return m_SelectionColor;
 	}
 
+	STextContainerLayout TextLayout(vec2 Scale) const
+	{
+		return {Scale, m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE, m_FontPreset,
+			reinterpret_cast<uintptr_t>(m_pGlyphMap->PreviewFace()),
+			reinterpret_cast<uintptr_t>(m_pGlyphMap->IconFace())};
+	}
+
 	STextContainerLayout GetTextContainerLayout() const override
 	{
-		return {m_pGraphics->ScreenPixelScale(), m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE, m_FontPreset};
+		return TextLayout(m_pGraphics->ScreenPixelScale());
 	}
 
 	enum class ELayoutMode
@@ -5397,8 +5403,8 @@ public:
 		return {Scale, Advance, Kerning, BearingX, BearingY, Width, Height, PenStep, ApplyBearingX};
 	}
 
-	// 滚动、淡入和逐字动画经常让整段绘制缓存失效。单行字形的步进、字距和
-	// 字形边距与屏幕位置、颜色无关，保留它们，坐标仍在原循环按原顺序逐字累加。
+	// 单行的字距、边距和步进与位置、颜色、截断宽度无关。只保留原文已解析的连续前缀，
+	// 每趟仍按原顺序加坐标、判定截断和省略号。放宽列宽时从前缀末尾接着解析。
 	struct SGlyphRun
 	{
 		struct SKey
@@ -5424,6 +5430,7 @@ public:
 		std::array<SCell, MAX_GLYPHS> m_aCells;
 		std::array<char, MAX_GLYPHS * 4> m_aText;
 		size_t m_Length = 0;
+		size_t m_Count = 0;
 	};
 	std::array<std::unique_ptr<SGlyphRun>, 256> m_apGlyphRuns{};
 
@@ -5432,13 +5439,14 @@ public:
 	{
 		std::unique_ptr<SGlyphRun> *m_ppSlot = nullptr;
 		std::unique_ptr<SGlyphRun> m_pRun;
-		const SGlyphRun::SCell *m_pNext = nullptr;
+		size_t m_Read = 0;
 		size_t m_Recorded = 0;
+		bool m_CanExtend = false;
 		uint64_t m_Before = 0;
 
 		void Begin(CTextRender &Render, const CTextCursor &Cursor, std::string_view Text, unsigned Flags, int ActualSize, bool IsRendered)
 		{
-			if(Text.empty() || Text.size() > SGlyphRun::MAX_GLYPHS * 4 || Cursor.m_LineWidth > 0.f ||
+			if(Text.empty() || Text.size() > SGlyphRun::MAX_GLYPHS * 4 ||
 				Cursor.m_GlyphCount || Cursor.m_CharCount || Cursor.m_pfnColorSampler ||
 				Cursor.m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE || Cursor.m_CalculateSelectionMode != TEXT_CURSOR_SELECTION_MODE_NONE ||
 				Text.find('\n') != std::string_view::npos)
@@ -5449,49 +5457,57 @@ public:
 			const size_t Hash = std::hash<std::string_view>{}(Text) + static_cast<size_t>(ActualSize) * 31 +
 				(Key.m_Flags ^ (Key.m_Flags >> 8)) + static_cast<size_t>(Key.m_Preset) * 131;
 			auto &pSlot = Render.m_apGlyphRuns[Hash % Render.m_apGlyphRuns.size()];
-			if(pSlot && pSlot->m_Length == Text.size() && pSlot->m_Key == Key && std::string_view(pSlot->m_aText.data(), Text.size()) == Text)
+			const bool Hit = pSlot && pSlot->m_Length == Text.size() && pSlot->m_Key == Key &&
+					 std::string_view(pSlot->m_aText.data(), Text.size()) == Text;
+			if(!Hit && !IsRendered)
+				return;
+
+			m_ppSlot = &pSlot;
+			m_pRun = std::move(pSlot);
+			if(!m_pRun)
+				m_pRun.reset(new(std::nothrow) SGlyphRun);
+			if(!m_pRun)
+				return;
+			if(!Hit)
 			{
-				m_ppSlot = &pSlot;
-				m_pRun = std::move(pSlot);
-				m_pNext = m_pRun->m_aCells.data();
+				m_pRun->m_Length = m_pRun->m_Count = 0;
+				m_pRun->m_Key = Key;
 			}
-			else if(IsRendered)
-			{
-				m_ppSlot = &pSlot;
-				m_pRun = std::move(pSlot);
-				if(!m_pRun)
-					m_pRun.reset(new(std::nothrow) SGlyphRun);
-				if(m_pRun)
-				{
-					m_pRun->m_Length = 0;
-					m_pRun->m_Key = Key;
-					m_Before = Render.m_pGlyphMap->UnsettledMeasurements();
-				}
-			}
+			m_Recorded = m_pRun->m_Count;
+			m_CanExtend = IsRendered;
+			m_Before = Render.m_pGlyphMap->UnsettledMeasurements();
+		}
+
+		const SGlyphRun::SCell *Next()
+		{
+			// 只读进入本趟之前就已发布的部分，当前趟新增的项不能再消费一次。
+			return m_pRun && m_Read < m_pRun->m_Count ? &m_pRun->m_aCells[m_Read++] : nullptr;
 		}
 
 		void Record(const SGlyph *pGlyph, const SGlyphPlacement &Placement, int Character, int End)
 		{
-			if(!m_pRun || m_pNext || m_Recorded > SGlyphRun::MAX_GLYPHS)
+			if(!m_CanExtend || m_Recorded == SGlyphRun::MAX_GLYPHS)
 				return;
-			if(m_Recorded == SGlyphRun::MAX_GLYPHS || pGlyph->m_State != SGlyph::EState::RENDERED || pGlyph->m_Chr != Character)
+			if(pGlyph->m_State != SGlyph::EState::RENDERED || pGlyph->m_Chr != Character)
 			{
-				m_Recorded = SGlyphRun::MAX_GLYPHS + 1;
+				m_CanExtend = false;
 				return;
 			}
 			m_pRun->m_aCells[m_Recorded++] = {pGlyph, Placement, Character, End};
 		}
 
-		void Finish(const CTextRender &Render, const CTextCursor &Cursor, std::string_view Text)
+		void Finish(const CTextRender &Render, std::string_view Text)
 		{
 			if(!m_pRun || *m_ppSlot || m_pRun->m_Key.m_AtlasRevision != Render.GlyphAtlasRevision())
 				return;
-			if(!m_pNext && !Cursor.m_Truncated && Cursor.m_CharCount == static_cast<int>(Text.size()) &&
-				m_Recorded == static_cast<size_t>(Cursor.m_GlyphCount) && m_Recorded != 0 && m_Recorded <= SGlyphRun::MAX_GLYPHS &&
-				m_Before == Render.m_pGlyphMap->UnsettledMeasurements())
+			if(m_Recorded > m_pRun->m_Count && m_Before == Render.m_pGlyphMap->UnsettledMeasurements())
 			{
-				mem_copy(m_pRun->m_aText.data(), Text.data(), Text.size());
-				m_pRun->m_Length = Text.size();
+				if(!m_pRun->m_Length)
+				{
+					mem_copy(m_pRun->m_aText.data(), Text.data(), Text.size());
+					m_pRun->m_Length = Text.size();
+				}
+				m_pRun->m_Count = m_Recorded;
 			}
 			*m_ppSlot = std::move(m_pRun);
 		}
@@ -5577,8 +5593,8 @@ public:
 		{
 			const unsigned Flags = m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
 			const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : View.m_Origin;
-			Key = {{View.m_PixelScale, Flags, m_FontPreset}, Origin,
-				{Cursor.m_StartX, Cursor.m_StartY}, m_pGlyphMap->PreviewFace(), GlyphAtlasRevision(),
+			Key = {TextLayout(View.m_PixelScale), Origin,
+				{Cursor.m_StartX, Cursor.m_StartY}, GlyphAtlasRevision(),
 				Cursor.m_FontSize, Cursor.m_LineWidth, Cursor.m_LineSpacing, Cursor.m_MaxLines, Cursor.m_Flags, Cursor.m_CalculateVisualBoundingBox};
 			const size_t Hash = LayoutHash(Text, Cursor, Flags, m_FontPreset);
 			pBucket = &m_aMeasuredText[Hash % m_aMeasuredText.size()];
@@ -5648,8 +5664,8 @@ public:
 		if(Text.size() > 1024)
 			return nullptr;
 		const auto View = LayoutViewport();
-		const vec2 Scale = View.m_PixelScale;
-		const unsigned Flags = m_RenderFlags & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
+		const auto Layout = TextLayout(View.m_PixelScale);
+		const unsigned Flags = Layout.m_RenderFlags;
 		// 此缓存直接绘制绝对坐标；即使投影尺度相同，原点变化也可能改变像素相位。
 		const vec2 Origin = (Flags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) != 0 ? vec2{} : View.m_Origin;
 		const size_t Hash = LayoutHash(Text, *pCursor, Flags, m_FontPreset);
@@ -5657,7 +5673,7 @@ public:
 		for(auto &pEntry : Bucket)
 		{
 			if(pEntry && pEntry->m_Container.Valid() &&
-				pEntry->m_PixelScale == Scale && pEntry->m_PixelOrigin == Origin && pEntry->m_Flags == Flags && pEntry->m_Preset == m_FontPreset && pEntry->m_PreviewFace == m_pGlyphMap->PreviewFace() &&
+				pEntry->m_Layout == Layout && pEntry->m_PixelOrigin == Origin &&
 				pEntry->m_Fill == m_Color && pEntry->m_Text == Text && pEntry->m_Input == *pCursor)
 			{
 				pEntry->m_Output.Apply(*pCursor);
@@ -5674,11 +5690,8 @@ public:
 		{
 			DeleteTextContainer(pEntry->m_Container);
 			pEntry->m_Text = Text;
-			pEntry->m_Flags = Flags;
-			pEntry->m_Preset = m_FontPreset;
-			pEntry->m_PreviewFace = m_pGlyphMap->PreviewFace();
+			pEntry->m_Layout = Layout;
 			pEntry->m_Fill = m_Color;
-			pEntry->m_PixelScale = Scale;
 			pEntry->m_PixelOrigin = Origin;
 			pEntry->m_Input = *pCursor;
 			m_RenderFlags = Flags;
@@ -6072,10 +6085,20 @@ public:
 		// QmClient：逐字符顶点偏移的游标，按字符顺序消费 m_vCharOffsets。
 		int OffsetOption = 0;
 
-		SGlyphRunAccess Run;
-		if(Mode != ELayoutMode::APPEND)
-			Run.Begin(*this, *pCursor, Text, RenderFlags, ActualSize, IsRendered);
 		const bool Wrap = pCursor->m_LineWidth > 0.0f && !(pCursor->m_Flags & (TEXTFLAG_STOP_AT_END | TEXTFLAG_ELLIPSIS_AT_END));
+		const bool Interactive = pCursor->m_CursorMode != TEXT_CURSOR_CURSOR_MODE_NONE ||
+					 pCursor->m_CalculateSelectionMode != TEXT_CURSOR_SELECTION_MODE_NONE;
+		// 不创建顶点且不需要选区的度量只推进游标。有色段时保留旧入口推进色段的副作用。
+		const bool MetricsOnly = !IsRendered && !Interactive && pCursor->m_vColorSplits.empty() && !pCursor->m_CalculateVisualBoundingBox;
+		const auto AdvanceGlyph = [&](const SGlyphPlacement &Placement) {
+			pCursor->m_MaxCharacterHeight = std::max(pCursor->m_MaxCharacterHeight, Placement.m_Height + Placement.m_BearingY);
+			DrawX += Placement.m_PenStep;
+			++pCursor->m_GlyphCount;
+			pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
+		};
+		SGlyphRunAccess Run;
+		if(!Wrap && Mode != ELayoutMode::APPEND)
+			Run.Begin(*this, *pCursor, Text, RenderFlags, ActualSize, IsRendered);
 		// 追加时容器与当前字体标志可能不同，采样回调也可能重入文字系统。
 		const bool ReuseWordGlyphs = Mode != ELayoutMode::APPEND && !pCursor->m_pfnColorSampler;
 		CTextWordBuffer<SGlyph> Word;
@@ -6127,7 +6150,8 @@ public:
 				const int PrevCharCount = pCursor->m_CharCount;
 				ByteOffset = PrevCharCount;
 				const bool IsEllipsis = std::exchange(EllipsisPending, false);
-				const auto *pSaved = Run.m_pNext ? Run.m_pNext++ : nullptr;
+				// 省略号替换当前字，不占原文的下一格。
+				const auto *pSaved = IsEllipsis ? nullptr : Run.Next();
 				const SGlyph *pMeasured = nullptr;
 				int Character;
 				if(pSaved)
@@ -6188,19 +6212,22 @@ public:
 				if(!pGlyph)
 					pGlyph = m_pGlyphMap->GetGlyph(Character, ActualSize, Nameplate, RenderGlyphData);
 				if(!pGlyph)
-					Run.m_Recorded = SGlyphRun::MAX_GLYPHS + 1;
-				if(pGlyph)
+				{
+					Run.m_CanExtend = false;
+					pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
+				}
+				else
 				{
 					if(Mode != ELayoutMode::MEASURE && RenderGlyphData)
 						m_pGlyphMap->QmRecordGlyphUse(Character, ActualSize);
 					// LayoutText 已截到首个 NUL，只有整个段落的末字采用末尾墨迹宽度。
 					const auto Placement = pSaved ? pSaved->m_Placement : PlaceGlyph(*pGlyph, pLastGlyph, RenderFlags, pCursor->m_AlignedFontSize, pCursor->m_GlyphCount == 0, pCurrent == pEnd && Character != ' ');
-					Run.Record(pGlyph, Placement, Character, pCursor->m_CharCount);
+					if(!pSaved && !IsEllipsis)
+						Run.Record(pGlyph, Placement, Character, pCursor->m_CharCount);
 					const float Scale = Placement.m_Scale;
 					const float Advance = Placement.m_Advance;
 					const float CharKerning = Placement.m_Kerning;
 					const bool ApplyBearingX = Placement.m_ApplyBearingX;
-					const float OutLineRealDiff = (pGlyph->m_Width - pGlyph->m_CharWidth) * Scale * pCursor->m_AlignedFontSize;
 
 					if((pCursor->m_Flags & TEXTFLAG_ELLIPSIS_AT_END) != 0 && pCursor->m_LineWidth > 0.0f && pCurrent < pBatchEnd)
 					{
@@ -6262,6 +6289,11 @@ public:
 					}
 
 					pLastGlyph = pGlyph;
+					if(MetricsOnly)
+					{
+						AdvanceGlyph(Placement);
+						continue;
+					}
 					const float BearingX = Placement.m_BearingX;
 					const float BearingY = Placement.m_BearingY;
 					const float CharWidth = Placement.m_Width;
@@ -6413,8 +6445,15 @@ public:
 						}
 					}
 
+					if(!Interactive)
+					{
+						AdvanceGlyph(Placement);
+						continue;
+					}
+
 					// 推进量从排版原点算起。CharX 已包含左侧留白，从它再推进会让
 					// 全角左括号后的光标越过右括号。字形伸出字符格时仍包住可见笔画。
+					const float OutLineRealDiff = (pGlyph->m_Width - pGlyph->m_CharWidth) * Scale * pCursor->m_AlignedFontSize;
 					const float AdvanceEnd = DrawX + CharKerning + Advance;
 					const float InkEnd = CharX + CharWidth - OutLineRealDiff / 2;
 					const float SelX = LastSelX + LastSelWidth;
@@ -6452,10 +6491,7 @@ public:
 						CheckCursorAtCharacter(SelX, DrawY);
 					}
 
-					pCursor->m_MaxCharacterHeight = std::max(pCursor->m_MaxCharacterHeight, CharHeight + BearingY);
-
-					DrawX += Placement.m_PenStep;
-					pCursor->m_GlyphCount++;
+					AdvanceGlyph(Placement);
 
 					if(SelectionStarted)
 					{
@@ -6478,8 +6514,6 @@ public:
 					LastCharX = CharX;
 					LastCharWidth = CharWidth;
 				}
-
-				pCursor->m_LongestLineWidth = std::max(pCursor->m_LongestLineWidth, DrawX - pCursor->m_StartX);
 			}
 
 			if(NewLine)
@@ -6499,7 +6533,7 @@ public:
 				GotNewLineLast = false;
 		}
 
-		Run.Finish(*this, *pCursor, Text);
+		Run.Finish(*this, Text);
 		if(!TextContainer.m_StringInfo.m_vCharacterQuads.empty() && IsRendered)
 		{
 			// setup the buffers

@@ -116,7 +116,7 @@ namespace
 			m_Logging = false;
 		}
 
-		bool StartJobs(THREAD_CREATE pfnCreate)
+		bool StartJobs(THREAD_CREATE pfnCreate, EJobPoolPolicy Policy)
 		{
 #if defined(CONF_PLATFORM_EMSCRIPTEN)
 			// Make sure we don't use more threads than allowed in total (see PTHREAD_POOL_SIZE in Emscripten.toolchain)
@@ -125,7 +125,7 @@ namespace
 #else
 			const size_t ThreadCount = std::max(4, (int)std::thread::hardware_concurrency()) - 2;
 #endif
-			return m_JobPool.TryInit(ThreadCount, pfnCreate);
+			return m_JobPool.TryInit(ThreadCount, pfnCreate, Policy);
 		}
 
 		~CEngine() override
@@ -178,10 +178,10 @@ namespace
 
 } // namespace
 
-IEngine *CreateEngine(const char *pAppname, std::shared_ptr<CFutureLogger> pFutureLogger)
+IEngine *CreateEngine(const char *pAppname, std::shared_ptr<CFutureLogger> pFutureLogger, EJobPoolPolicy Policy)
 {
 	auto pEngine = std::make_unique<CEngine>(false, pAppname, std::move(pFutureLogger));
-	if(!pEngine->StartJobs(thread_try_init))
+	if(!pEngine->StartJobs(thread_try_init, Policy))
 		return nullptr;
 	return pEngine.release();
 }
@@ -189,7 +189,7 @@ IEngine *CreateEngine(const char *pAppname, std::shared_ptr<CFutureLogger> pFutu
 IEngine *CreateTestEngine(const char *pAppname, THREAD_CREATE pfnCreate)
 {
 	auto pEngine = std::make_unique<CEngine>(true, pAppname, nullptr);
-	if(!pEngine->StartJobs(pfnCreate))
+	if(!pEngine->StartJobs(pfnCreate, EJobPoolPolicy::THROUGHPUT))
 		return nullptr;
 	return pEngine.release();
 }

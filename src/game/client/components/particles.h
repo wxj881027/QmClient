@@ -16,6 +16,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 // particles
 struct CParticle
@@ -84,11 +85,6 @@ struct CParticle
 	ColorRGBA m_Color;
 
 	bool m_Collides;
-
-	// 保留发射参数的旧字段，活跃粒子的寿命和顺序由粒子池管理。
-	float m_Life = 0.f;
-	int m_PrevPart = -1;
-	int m_NextPart = -1;
 };
 
 namespace qm_particles
@@ -174,13 +170,268 @@ namespace qm_particles
 		template<typename TVisit>
 		void Visit(bool Shell, TVisit &&VisitSlot) const
 		{
-			uint32_t Bits = Shell ? m_Shell : m_Body;
+			VisitNewest(Shell ? m_Shell : m_Body, VisitSlot);
+		}
+
+		template<typename TVisit>
+		static void VisitNewest(uint32_t Bits, TVisit &&VisitSlot)
+		{
 			while(Bits)
 			{
 				const int Slot = PAGE_SIZE - 1 - std::countl_zero(Bits);
 				VisitSlot(Slot);
 				Bits ^= uint32_t{1} << Slot;
 			}
+		}
+	};
+
+	struct SView
+	{
+		vec2 m_Min, m_Max;
+
+		static float HalfSize(float Scale) { return (static_cast<float>(std::sqrt(2)) * Scale) / 2; }
+
+		bool Visible(const IGraphics::SRenderSpriteInfo &Info, float Factor = 1.f) const
+		{
+			const float Half = HalfSize(Info.m_Scale * Factor);
+			return Info.m_Pos.x + Half >= m_Min.x && Info.m_Pos.x - Half <= m_Max.x &&
+			       Info.m_Pos.y + Half >= m_Min.y && Info.m_Pos.y - Half <= m_Max.y;
+		}
+	};
+
+	// 一页只发布中心范围和最大尺寸，主视口、小窗和各层的外扩倍数分别判断。
+	struct SPageBounds
+	{
+		static constexpr float LIMIT = std::numeric_limits<float>::max();
+		vec2 m_Min = vec2(LIMIT, LIMIT);
+		vec2 m_Max = vec2(-LIMIT, -LIMIT);
+		float m_MaxScale = 0.f;
+		bool m_Valid = true;
+
+		void Include(const IGraphics::SRenderSpriteInfo &Info)
+		{
+			// 带初始年龄的粒子可能已经超过寿命，负尺寸仍走逐粒的原始判定。
+			if(!(Info.m_Scale >= 0.f) || !std::isfinite(Info.m_Pos.x) || !std::isfinite(Info.m_Pos.y))
+				m_Valid = false;
+			m_Min.x = std::min(m_Min.x, Info.m_Pos.x);
+			m_Min.y = std::min(m_Min.y, Info.m_Pos.y);
+			m_Max.x = std::max(m_Max.x, Info.m_Pos.x);
+			m_Max.y = std::max(m_Max.y, Info.m_Pos.y);
+			m_MaxScale = std::max(m_MaxScale, Info.m_Scale);
+		}
+
+		bool AllInside(const SView &View) const
+		{
+			return m_Valid && m_Min.x >= View.m_Min.x && m_Min.y >= View.m_Min.y &&
+			       m_Max.x <= View.m_Max.x && m_Max.y <= View.m_Max.y;
+		}
+
+		bool Outside(const SView &View, float Factor) const
+		{
+			const float Half = SView::HalfSize(m_MaxScale * Factor);
+			return m_Valid &&
+			       (m_Max.x + Half < View.m_Min.x || m_Min.x - Half > View.m_Max.x ||
+				       m_Max.y + Half < View.m_Min.y || m_Min.y - Half > View.m_Max.y);
+		}
+	};
+
+	struct SPage
+	{
+		static constexpr int SIZE = SVisibleSlots::PAGE_SIZE;
+		uint32_t m_Live;
+		SPageBounds m_Bounds;
+		SVisibleSlots m_Visible;
+		SMotion m_aMotion[SIZE];
+		SSprite m_aSprites[SIZE];
+
+		void Publish(int Slot)
+		{
+			m_Live |= uint32_t{1} << Slot;
+			m_Bounds.Include(m_aSprites[Slot].m_Info);
+		}
+
+		template<typename TVisit>
+		void VisitVisible(const SView &View, float Factor, TVisit &&Visit) const
+		{
+			const bool Inside = m_Bounds.AllInside(View);
+			if(!Inside && m_Bounds.Outside(View, Factor))
+				return;
+			SVisibleSlots::VisitNewest(m_Live, [&](int Slot) {
+				const auto &Info = m_aSprites[Slot].m_Info;
+				const bool Body = Inside || View.Visible(Info);
+				if(Body || (Factor > 1.f && View.Visible(Info, Factor)))
+					Visit(Slot, Body);
+			});
+		}
+	};
+
+	// 页按出生顺序排列，组内空洞只清位。追加耗尽空页时才按原顺序压实，
+	// 避免每帧为一个较新的过期粒子搬动所有较老的运动参数和颜色。
+	template<int TGroups, int TCapacity = 8192>
+	class CParticlePool
+	{
+		// 每组压实后至多浪费一页，另留一轮追加空间。所有组共用原来的名额。
+		static constexpr int PAGE_COUNT = (TCapacity + SPage::SIZE - 1) / SPage::SIZE + 2 * TGroups;
+		static_assert(TGroups > 0 && TCapacity > 0 && PAGE_COUNT <= std::numeric_limits<uint16_t>::max());
+
+		struct SGroup
+		{
+			int m_Count;
+			std::array<uint16_t, PAGE_COUNT> m_aIds;
+		};
+		SPage m_aPages[PAGE_COUNT];
+		SGroup m_aGroups[TGroups];
+		uint16_t m_aFreePages[PAGE_COUNT];
+		int m_FreePageCount;
+		int m_ActiveCount;
+
+		SPage &Last(const SGroup &Group) { return m_aPages[Group.m_aIds[Group.m_Count - 1]]; }
+
+		void ReleaseAfter(SGroup &Group, int Count)
+		{
+			while(Group.m_Count > Count)
+				m_aFreePages[m_FreePageCount++] = Group.m_aIds[--Group.m_Count];
+		}
+
+		void Compact()
+		{
+			for(auto &Group : m_aGroups)
+			{
+				// 单页组无法归还整页。密集前缀也无需重算边界或重写槽位。
+				if(Group.m_Count < 2)
+					continue;
+				int Write = 0;
+				for(int i = 0; i < Group.m_Count; ++i)
+				{
+					auto &Source = m_aPages[Group.m_aIds[i]];
+					// 写入位置永远不超过当前读取位置。同页覆盖前先取出旧位集。
+					uint32_t Bits = Source.m_Live;
+					if(Write == i * SPage::SIZE && Bits == std::numeric_limits<uint32_t>::max())
+					{
+						Write += SPage::SIZE;
+						continue;
+					}
+					while(Bits)
+					{
+						const int Slot = std::countr_zero(Bits);
+						Bits &= Bits - 1;
+						auto &Dest = m_aPages[Group.m_aIds[Write / SPage::SIZE]];
+						const int To = Write++ % SPage::SIZE;
+						if(To == 0)
+						{
+							Dest.m_Live = 0;
+							Dest.m_Bounds = {};
+						}
+						if(&Source != &Dest || Slot != To)
+						{
+							Dest.m_aMotion[To] = Source.m_aMotion[Slot];
+							Dest.m_aSprites[To] = Source.m_aSprites[Slot];
+						}
+						Dest.Publish(To);
+					}
+				}
+				ReleaseAfter(Group, (Write + SPage::SIZE - 1) / SPage::SIZE);
+			}
+		}
+
+	public:
+		CParticlePool() { Reset(); }
+
+		void Reset()
+		{
+			m_ActiveCount = 0;
+			m_FreePageCount = PAGE_COUNT;
+			for(int i = 0; i < PAGE_COUNT; ++i)
+				m_aFreePages[i] = static_cast<uint16_t>(PAGE_COUNT - 1 - i);
+			for(auto &Group : m_aGroups)
+				Group.m_Count = 0;
+		}
+
+		int Available() const { return TCapacity - m_ActiveCount; }
+		bool Empty() const { return !m_ActiveCount; }
+		bool Empty(int Group) const { return m_aGroups[Group].m_Count == 0; }
+
+		void Clear(int Group)
+		{
+			auto &Active = m_aGroups[Group];
+			for(int i = 0; i < Active.m_Count; ++i)
+				m_ActiveCount -= std::popcount(m_aPages[Active.m_aIds[i]].m_Live);
+			ReleaseAfter(Active, 0);
+		}
+
+		bool Append(int Group, const CParticle &Particle, float TimePassed)
+		{
+			if(!Available())
+				return false;
+			auto &Active = m_aGroups[Group];
+			const auto NextSlot = [&]() -> int {
+				return Empty(Group) ? SPage::SIZE : std::bit_width(Last(Active).m_Live);
+			};
+			int Slot = NextSlot();
+			if(Slot == SPage::SIZE && !m_FreePageCount)
+			{
+				Compact();
+				Slot = NextSlot();
+			}
+			if(Slot == SPage::SIZE)
+			{
+				Active.m_aIds[Active.m_Count++] = m_aFreePages[--m_FreePageCount];
+				auto &Page = Last(Active);
+				Page.m_Live = 0;
+				Page.m_Bounds = {};
+				Slot = 0;
+			}
+			auto &Page = Last(Active);
+			Page.m_aMotion[Slot].Start(Particle, TimePassed, Page.m_aSprites[Slot]);
+			Page.Publish(Slot);
+			++m_ActiveCount;
+			return true;
+		}
+
+		template<typename TUpdate>
+		void Update(int Group, TUpdate &&Advance)
+		{
+			auto &Active = m_aGroups[Group];
+			int First = Active.m_Count;
+			for(int i = Active.m_Count - 1; i >= 0; --i)
+			{
+				const uint16_t Id = Active.m_aIds[i];
+				auto &Page = m_aPages[Id];
+				Page.m_Bounds = {};
+				SVisibleSlots::VisitNewest(Page.m_Live, [&](int Slot) {
+					if(Advance(Page.m_aMotion[Slot], Page.m_aSprites[Slot]))
+						Page.m_Bounds.Include(Page.m_aSprites[Slot].m_Info);
+					else
+					{
+						Page.m_Live &= ~(uint32_t{1} << Slot);
+						--m_ActiveCount;
+					}
+				});
+				if(Page.m_Live)
+					Active.m_aIds[--First] = Id;
+				else
+					m_aFreePages[m_FreePageCount++] = Id;
+			}
+			if(First)
+			{
+				auto &Ids = Active.m_aIds;
+				std::move(Ids.begin() + First, Ids.begin() + Active.m_Count, Ids.begin());
+				Active.m_Count -= First;
+			}
+		}
+
+		const SSprite &Newest(int Group)
+		{
+			const auto &Page = Last(m_aGroups[Group]);
+			return Page.m_aSprites[std::bit_width(Page.m_Live) - 1];
+		}
+
+		template<typename TVisit>
+		void VisitPages(int Group, TVisit &&Visit)
+		{
+			const auto &Active = m_aGroups[Group];
+			for(int i = Active.m_Count - 1; i >= 0; --i)
+				Visit(m_aPages[Active.m_aIds[i]]);
 		}
 	};
 }
@@ -210,7 +461,7 @@ public:
 	template<typename TGenerate>
 	int AddGeneralBurst(vec2 Pos, int Count, TGenerate &&Generate)
 	{
-		const int Available = CanEmit() ? MAX_PARTICLES - m_ActiveCount : 0;
+		const int Available = CanEmit() ? m_Pool.Available() : 0;
 		return qm_particles::EmitBurst(Pos, Count, Available, Generate, [&](const CParticle &Particle) {
 			Append(GROUP_GENERAL, Particle, 0.f);
 		});
@@ -226,35 +477,10 @@ public:
 private:
 	int m_ParticleQuadContainerIndex;
 
-	static constexpr int MAX_PARTICLES = 1024 * 8;
-	static constexpr int PAGE_SIZE = qm_particles::SVisibleSlots::PAGE_SIZE;
-	// 每组仅首尾两页可能不满。额外页消化边界空位，所有组仍共用 8192 个名额。
-	static constexpr int MAX_GROUP_PAGES = MAX_PARTICLES / PAGE_SIZE + 1;
-	static constexpr int PAGE_COUNT = MAX_PARTICLES / PAGE_SIZE + 2 * NUM_GROUPS;
-
-	struct SPage
-	{
-		qm_particles::SMotion m_aMotion[PAGE_SIZE];
-		qm_particles::SSprite m_aSprites[PAGE_SIZE];
-		qm_particles::SVisibleSlots m_Visible;
-	};
-
-	struct SGroup
-	{
-		// 页内从旧到新追加，更新与绘制都从最新粒子向前走。
-		int m_Begin;
-		int m_End;
-		std::array<uint16_t, MAX_GROUP_PAGES> m_aPageIds;
-	};
-
-	SPage m_aPages[PAGE_COUNT];
-	SGroup m_aGroups[NUM_GROUPS];
+	qm_particles::CParticlePool<NUM_GROUPS> m_Pool;
 	bool CanEmit() const;
-	void Append(int Group, const CParticle &Particle, float TimePassed);
+	bool Append(int Group, const CParticle &Particle, float TimePassed);
 	void SetGroupActive(int Group, bool Active);
-	uint16_t m_aFreePages[PAGE_COUNT];
-	int m_FreePageCount;
-	int m_ActiveCount;
 
 	// 同一粒子组可能在世界、HUD 和预览中依次渲染，提交接口同步拷走实例。
 	material::CUnitSpriteStream m_SpriteStream;
@@ -265,11 +491,6 @@ private:
 	int64_t m_LastPreviewTime = 0;
 
 	void Update(float TimePassed, int FirstGroup, int EndGroup, float &FrictionFraction);
-	void TrimFront(SGroup &Group, int NewBegin);
-	template<typename TVisit>
-	void VisitPages(const SGroup &Group, TVisit &&Visit);
-	template<typename TVisit>
-	void VisitNewestFirst(const SGroup &Group, TVisit &&Visit);
 
 	template<int TGROUP>
 	class CRenderGroup : public COnDemandComponent

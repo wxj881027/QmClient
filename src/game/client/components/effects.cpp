@@ -15,14 +15,6 @@
 #include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
 
-CEffects::CEffects()
-{
-	m_Add5hz = false;
-	m_Add25hz = false;
-	m_Add50hz = false;
-	m_Add100hz = false;
-}
-
 void CEffects::AirJump(vec2 Pos, float Alpha, float Volume)
 {
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
@@ -421,13 +413,13 @@ void CEffects::OnRender()
 {
 	const float Speed = GameClient()->GetAnimationPlaybackSpeed();
 	const int64_t Now = time();
+	const float ClockFrequency = static_cast<float>(time_freq());
 	auto UpdateClock = [&](bool &Add, int64_t &LastUpdate, int Frequency, float PlaybackSpeed) {
-		Add = (Now - LastUpdate) / (float)time_freq() * PlaybackSpeed > 1.0f / Frequency;
+		Add = (Now - LastUpdate) / ClockFrequency * PlaybackSpeed > 1.0f / Frequency;
 		if(Add)
 			LastUpdate = Now;
 	};
 	UpdateClock(m_Add5hz, m_LastUpdate5hz, 5, Speed);
-	UpdateClock(m_Add25hz, m_LastUpdate25hz, 25, Speed);
 	UpdateClock(m_Add50hz, m_LastUpdate50hz, 50, Speed);
 	UpdateClock(m_Add100hz, m_LastUpdate100hz, 100, Speed);
 	UpdateClock(m_AddPreview5hz, m_LastPreview5hz, 5, 1.0f);

@@ -12,6 +12,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <span>
 #include <stdexcept>
@@ -85,6 +86,216 @@ namespace
 			m_pGate(std::move(pGate)) { Abortable(true); }
 		void Supply() { SignalInput(); }
 	};
+}
+
+TEST(JobPoolScheduling, ThroughputPoolRunsOrdinaryJobsOnEveryWorker)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2));
+	auto pGate = std::make_shared<SJobGate>();
+	auto pBlocked = std::make_shared<CFunctionJob>([pGate] { pGate->Block(); });
+	ASSERT_TRUE(Pool.TryAdd(pBlocked));
+	ASSERT_TRUE(pGate->Entered());
+	auto pBackground = std::make_shared<CFunctionJob>([] {}, false, EJobPriority::BACKGROUND);
+	ASSERT_TRUE(Pool.TryAdd(pBackground));
+	EXPECT_TRUE(WaitForJobFinished(*pBackground));
+	pGate->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pBlocked));
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+}
+
+TEST(JobPoolScheduling, InteractiveWorkAndPromotionBypassBlockedBackgroundWork)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2, thread_try_init, EJobPoolPolicy::INTERACTIVE));
+	auto pGate = std::make_shared<SJobGate>();
+	auto pBlocked = std::make_shared<CFunctionJob>([pGate] { pGate->Block(); }, false, EJobPriority::BACKGROUND);
+	ASSERT_TRUE(Pool.TryAdd(pBlocked));
+	ASSERT_TRUE(pGate->Entered());
+
+	auto pRuns = std::make_shared<std::atomic<int>>(0);
+	auto pOld = std::make_shared<CFunctionJob>([pRuns] { *pRuns += 100; }, true);
+	auto pPromoted = std::make_shared<CFunctionJob>([pRuns] { *pRuns += 10; }, true, EJobPriority::BACKGROUND);
+	auto pInteractive = std::make_shared<CFunctionJob>([pRuns] { ++*pRuns; }, false, EJobPriority::INTERACTIVE);
+	std::array<std::shared_ptr<IJob>, 3> apJobs{pOld, pPromoted, pInteractive};
+	ASSERT_EQ(Pool.TryAddJobs(apJobs), apJobs.size());
+	ASSERT_TRUE(WaitForJobFinished(*pInteractive));
+	EXPECT_EQ(pOld->State(), IJob::STATE_QUEUED);
+	EXPECT_TRUE(pOld->Abort());
+	EXPECT_TRUE(pOld->Finished());
+	ASSERT_TRUE(Pool.PromoteJob(*pPromoted, EJobPriority::INTERACTIVE));
+	EXPECT_TRUE(WaitForJobFinished(*pPromoted));
+	EXPECT_EQ(pPromoted->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pRuns->load(), 11);
+	pGate->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pBlocked));
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+}
+
+TEST(JobPoolScheduling, PromotedInputResumesOnceWhileNormalSlotIsBusy)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2, thread_try_init, EJobPoolPolicy::INTERACTIVE));
+	auto pInput = std::make_shared<CInputJob>();
+	auto pGate = std::make_shared<SJobGate>();
+	auto pBlocked = std::make_shared<CFunctionJob>([pGate] { pGate->Block(); });
+	std::array<std::shared_ptr<IJob>, 2> apBatch{pInput, pBlocked};
+	ASSERT_EQ(Pool.TryAddJobs(apBatch), apBatch.size());
+	// 后一项接手普通名额时，前一项已把执行权交给等待队列。
+	ASSERT_TRUE(pGate->Entered());
+	ASSERT_EQ(pInput->m_Runs.load(), 1);
+	ASSERT_TRUE(Pool.PromoteJob(*pInput, EJobPriority::INTERACTIVE));
+	EXPECT_EQ(pInput->State(), IJob::STATE_QUEUED);
+	pInput->Supply();
+	pInput->Supply();
+	EXPECT_TRUE(WaitForJobFinished(*pInput));
+	EXPECT_EQ(pInput->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pInput->m_Runs.load(), 2);
+	pGate->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pBlocked));
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+}
+
+TEST(JobPoolScheduling, SuccessiveInputsAreConsumedOnceAcrossWorkerHandoffs)
+{
+	constexpr int LastValue = 128;
+	class CStreamJob final : public IJob
+	{
+		std::mutex m_Lock;
+		int m_Next = 0;
+
+		void Run() override
+		{
+			const std::lock_guard Lock(m_Lock);
+			m_vReceived.push_back(m_Next);
+			if(m_Next == LastValue)
+				return;
+			WaitForInput();
+			m_Requested = m_Next + 1;
+		}
+
+	public:
+		std::atomic<int> m_Requested{0};
+		std::vector<int> m_vReceived;
+
+		CStreamJob() { Abortable(true); }
+
+		void Supply(int Value)
+		{
+			const std::lock_guard Lock(m_Lock);
+			m_Next = Value;
+			SignalInput();
+		}
+	};
+
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2, thread_try_init, EJobPoolPolicy::INTERACTIVE));
+	auto pStream = std::make_shared<CStreamJob>();
+	ASSERT_TRUE(Pool.TryAdd(pStream));
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+	for(int i = 1; i <= LastValue; ++i)
+	{
+		while(pStream->m_Requested.load() < i && std::chrono::steady_clock::now() < Deadline)
+			std::this_thread::yield();
+		ASSERT_EQ(pStream->m_Requested.load(), i);
+		pStream->Supply(i);
+	}
+	ASSERT_TRUE(WaitForJobFinished(*pStream));
+	ASSERT_EQ(pStream->State(), IJob::STATE_DONE);
+	ASSERT_EQ(pStream->m_vReceived.size(), static_cast<size_t>(LastValue + 1));
+	for(int i = 0; i <= LastValue; ++i)
+		EXPECT_EQ(pStream->m_vReceived[i], i);
+}
+
+TEST(JobPoolScheduling, FailedNormalJobReturnsCapacityWhileInteractiveJobIsRunning)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2, thread_try_init, EJobPoolPolicy::INTERACTIVE));
+	auto pGate = std::make_shared<SJobGate>();
+	auto pBlocked = std::make_shared<CFunctionJob>([pGate] { pGate->Block(); }, false, EJobPriority::INTERACTIVE);
+	ASSERT_TRUE(Pool.TryAdd(pBlocked));
+	ASSERT_TRUE(pGate->Entered());
+	auto pFailed = std::make_shared<CFunctionJob>([] { throw std::bad_alloc(); });
+	auto pNext = std::make_shared<CFunctionJob>([] {}, false, EJobPriority::BACKGROUND);
+	ASSERT_TRUE(Pool.TryAdd(pFailed));
+	ASSERT_TRUE(WaitForJobFinished(*pFailed));
+	EXPECT_EQ(pFailed->State(), IJob::STATE_FAILED);
+	ASSERT_TRUE(Pool.TryAdd(pNext));
+	EXPECT_TRUE(WaitForJobFinished(*pNext));
+	EXPECT_EQ(pNext->State(), IJob::STATE_DONE);
+	pGate->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pBlocked));
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+}
+
+TEST(JobPoolScheduling, ShutdownDrainsRequiredQueueWithAllWorkersAndRestartsWithOne)
+{
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(2, thread_try_init, EJobPoolPolicy::INTERACTIVE));
+	auto pGate = std::make_shared<SJobGate>();
+	auto pBlocked = std::make_shared<CFunctionJob>([pGate] { pGate->Block(); });
+	ASSERT_TRUE(Pool.TryAdd(pBlocked));
+	ASSERT_TRUE(pGate->Entered());
+	auto pRequired = std::make_shared<CFunctionJob>([pGate] { pGate->m_Release.set_value(); }, false, EJobPriority::BACKGROUND);
+	ASSERT_TRUE(Pool.TryAdd(pRequired));
+	EXPECT_EQ(pRequired->State(), IJob::STATE_QUEUED);
+	Pool.Shutdown();
+	EXPECT_FALSE(pGate->m_TimedOut.load());
+	EXPECT_EQ(pRequired->State(), IJob::STATE_DONE);
+	EXPECT_TRUE(pBlocked->Finished());
+
+	ASSERT_TRUE(Pool.TryInit(1));
+	auto pRetry = std::make_shared<CFunctionJob>([] {});
+	ASSERT_TRUE(Pool.TryAdd(pRetry));
+	ASSERT_TRUE(WaitForJobFinished(*pRetry));
+	EXPECT_EQ(pRetry->State(), IJob::STATE_DONE);
+}
+
+TEST_F(JobPoolFailure, InteractiveCancellationDoesNotWaitForPreviousPayloadDestruction)
+{
+	class CSlowRelease final : public CFunctionJob
+	{
+		std::shared_ptr<SJobGate> m_pCleanup;
+
+	public:
+		CSlowRelease(std::shared_ptr<SJobGate> pRun, std::shared_ptr<SJobGate> pCleanup) :
+			CFunctionJob([pRun] { pRun->Block(); }), m_pCleanup(std::move(pCleanup)) {}
+		~CSlowRelease() override { m_pCleanup->Block(); }
+	};
+
+	auto pRun = std::make_shared<SJobGate>();
+	auto pCleanup = std::make_shared<SJobGate>();
+	ASSERT_TRUE(m_Pool.TryAdd(std::make_shared<CSlowRelease>(pRun, pCleanup)));
+	ASSERT_TRUE(pRun->Entered());
+	auto pExpired = std::make_shared<CFunctionJob>([] {}, true, EJobPriority::INTERACTIVE);
+	ASSERT_TRUE(m_Pool.TryAdd(pExpired));
+	pRun->m_Release.set_value();
+	ASSERT_TRUE(pCleanup->Entered());
+	EXPECT_TRUE(pExpired->Abort());
+	EXPECT_TRUE(pExpired->Finished());
+	EXPECT_EQ(pExpired->State(), IJob::STATE_ABORTED);
+	pCleanup->m_Release.set_value();
+	m_Pool.Shutdown();
+	m_Started = false;
+	EXPECT_FALSE(pRun->m_TimedOut.load());
+	EXPECT_FALSE(pCleanup->m_TimedOut.load());
+}
+
+TEST_F(JobPoolFailure, EarlyInputCannotRescheduleAnAbortedRun)
+{
+	auto pGate = std::make_shared<SJobGate>();
+	auto pJob = std::make_shared<CInputJob>(pGate);
+	ASSERT_TRUE(m_Pool.TryAdd(pJob));
+	ASSERT_TRUE(pGate->Entered());
+	pJob->Supply();
+	ASSERT_TRUE(pJob->Abort());
+	EXPECT_FALSE(pJob->Finished());
+	pGate->m_Release.set_value();
+	ASSERT_TRUE(WaitForJobFinished(*pJob));
+	pJob->Supply();
+	EXPECT_EQ(pJob->State(), IJob::STATE_ABORTED);
+	EXPECT_EQ(pJob->m_Runs.load(), 1);
+	EXPECT_FALSE(pGate->m_TimedOut.load());
 }
 
 TEST_F(JobPoolFailure, InputBeforeWorkerReturnsResumesExactlyOnce)

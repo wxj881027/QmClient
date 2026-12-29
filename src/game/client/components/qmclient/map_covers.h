@@ -7,11 +7,11 @@
 #include <engine/graphics.h>
 
 #include <cstdint>
-#include <deque>
+#include <list>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 class IEngine;
@@ -72,10 +72,7 @@ private:
 		std::string m_Url;
 		ERole m_Role = ERole::ROW;
 
-		bool operator==(const SKey &Other) const
-		{
-			return m_Role == Other.m_Role && m_Url == Other.m_Url;
-		}
+		bool Matches(std::string_view Url, ERole Role) const { return m_Role == Role && m_Url == Url; }
 	};
 
 	struct SEntry
@@ -89,7 +86,17 @@ private:
 	{
 		SKey m_Key;
 		std::string m_CachePath;
-		std::string m_PendingKey;
+		int64_t m_RequestedFrame;
+		bool m_CacheMissing = false;
+		std::shared_ptr<const unsigned char> m_pSharedPng;
+		size_t m_PngSize = 0;
+
+		bool Before(const STask &Other) const
+		{
+			if(m_RequestedFrame != Other.m_RequestedFrame)
+				return m_RequestedFrame > Other.m_RequestedFrame;
+			return m_Key.m_Role > Other.m_Key.m_Role;
+		}
 	};
 
 	struct SDownload
@@ -105,6 +112,7 @@ private:
 		STask m_Task;
 		std::shared_ptr<CComposeJob> m_pJob;
 		bool m_FailureRecorded = false;
+		bool m_Promoted = false;
 	};
 
 	// 每帧/总量预算：打开页面时一屏十几行，分帧补齐避免卡顿；纹理缓存要足够大，
@@ -119,7 +127,6 @@ private:
 	inline static constexpr float FAILURE_RETRY_SECONDS = 120.0f;
 	inline static constexpr int MAX_RESPONSE_BYTES = 512 * 1024;
 
-	static std::string MakeKeyString(const SKey &Key);
 	static QmMapCover::SArt StyleForUrl(const char *pUrl, ERole Role);
 	static void ComposeSize(ERole Role, int *pWidth, int *pHeight);
 
@@ -130,15 +137,13 @@ private:
 	void StartQueued();
 	void EnsureCacheFolder();
 	void MarkFailed(const STask &Task, const char *pReason);
-	void EraseQueued(const SKey &Key);
 	bool StartDownload(const STask &Task);
-	SJob PrepareComposeJob(const STask &Task, std::shared_ptr<const unsigned char> pPngData = {}, size_t PngSize = 0);
+	SJob PrepareComposeJob(const STask &Task, std::shared_ptr<const unsigned char> pPngData, size_t PngSize);
 	bool SubmitComposeJob(SJob &Job);
 	bool AddTexture(SJob &Job);
 	void EvictTextures();
-	SEntry *FindEntry(const SKey &Key);
-	SJob *FindJob(const SKey &Key);
-	bool IsDownloading(const std::string &Url) const;
+	void CheckGraphicsGeneration(IGraphics &Graphics);
+	bool IsDownloading(std::string_view Url) const;
 
 	IHttp *m_pHttp = nullptr;
 	IEngine *m_pEngine = nullptr;
@@ -149,13 +154,15 @@ private:
 	int64_t m_Frame = 0;
 	bool m_CacheFolderReady = false;
 	bool m_ShutdownPending = false;
+	uint32_t m_GraphicsResetVersion = 0;
+	size_t m_Summaries = 0;
+	float m_NextFailureExpiry = 0.0f;
+	bool m_QueueOrderDirty = false;
 
 	std::vector<SEntry> m_vEntries;
-	std::deque<STask> m_vQueue;
+	std::list<STask> m_Queue;
 	std::vector<SJob> m_vJobs;
 	std::vector<SDownload> m_vDownloads;
-	std::unordered_set<std::string> m_PendingKeys;
-	std::unordered_set<std::string> m_DownloadingUrls;
 	std::unordered_map<std::string, float> m_vFailedUntil;
 };
 

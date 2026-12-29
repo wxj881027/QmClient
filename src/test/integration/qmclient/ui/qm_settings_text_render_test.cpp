@@ -276,3 +276,158 @@ TEST_F(QmSettingsTextRender, PrewarmUsesMenuPixelsAndRestoresPerformanceGraphPro
 	EXPECT_EQ(Cached.m_TextLayout.m_PixelScale, Graphics.ScreenPixelScale());
 	EXPECT_FLOAT_EQ(Cached.m_Cursor.m_LongestLineWidth, m_Ui.TextRender()->TextWidth(Size, pTitle));
 }
+
+TEST_F(QmSettingsTextRender, StreamedLabelRepositionsWithoutUploadingItsMeshAgain)
+{
+	m_Ui.MapScreen();
+	CUIElement Element;
+	Element.Init(&m_Ui, 1);
+	auto &Label = *Element.Rect(0);
+	SLabelProperties Props;
+	Props.m_EnableWidthCheck = false;
+	const CUIRect First{5, 10, 160, 30};
+	const CUIRect Second{10, 20, 260, 60};
+	m_Ui.DoLabelStreamed(Label, &First, "Server", 12, TEXTALIGN_TL, Props);
+	ASSERT_TRUE(Label.m_UITextContainer.Valid());
+	ASSERT_FALSE(Graphics().m_vTextSubmissions.empty());
+	const auto Original = Graphics().m_vTextSubmissions.back().m_Screen;
+	const auto Bytes = Graphics().m_BufferBytes;
+	const auto Handle = Label.m_UITextContainer;
+	m_Ui.DoLabelStreamed(Label, &Second, "Server", 12, TEXTALIGN_BR, Props);
+	EXPECT_TRUE(Handle.Valid());
+	EXPECT_EQ(Graphics().m_BufferBytes, Bytes);
+	const auto Moved = Graphics().m_vTextSubmissions.back().m_Screen;
+	EXPECT_LT(Moved.x, Original.x);
+	EXPECT_LT(Moved.y, Original.y);
+
+	// 同一位置新建的标签应当提交相同的像素对齐结果。
+	CUIElement Fresh;
+	Fresh.Init(&m_Ui, 1);
+	m_Ui.DoLabelStreamed(*Fresh.Rect(0), &Second, "Server", 12, TEXTALIGN_BR, Props);
+	const auto &Expected = Graphics().m_vTextSubmissions.back().m_Screen;
+	EXPECT_EQ(Moved.x, Expected.x);
+	EXPECT_EQ(Moved.y, Expected.y);
+}
+
+TEST_F(QmSettingsTextRender, EqualLengthServerPrefixesMoveTheFollowingHighlight)
+{
+	m_Ui.MapScreen();
+	m_Ui.TextRender()->SetCustomFace("DejaVu Sans");
+	CUIElement Element;
+	Element.Init(&m_Ui, 2);
+	const CUIRect Rect{12, 24, 400, 25};
+	SLabelProperties Props;
+	Props.m_EnableWidthCheck = false;
+	Props.m_StopAtEnd = true;
+	Props.m_MaxWidth = Rect.w;
+	const auto Draw = [&](const char *pName) {
+		m_Ui.DoLabelStreamed(*Element.Rect(0), &Rect, pName, 16, TEXTALIGN_ML, Props, 2);
+		m_Ui.DoLabelStreamed(*Element.Rect(1), &Rect, pName + 2, 16, TEXTALIGN_ML, Props, 5, &Element.Rect(0)->m_Cursor);
+		return Element.Rect(1)->m_Cursor;
+	};
+	const auto Narrow = Draw("iiMatch");
+	ASSERT_EQ(Narrow.m_CharCount, 7);
+	const auto First = Element.Rect(1)->m_UITextContainer;
+	const auto Wide = Draw("WWMatch");
+	EXPECT_FALSE(First.Valid());
+	EXPECT_EQ(Wide.m_GlyphCount, Narrow.m_GlyphCount);
+	EXPECT_GT(Wide.m_X, Narrow.m_X);
+	const auto Bytes = Graphics().m_BufferBytes;
+	EXPECT_EQ(Draw("WWMatch"), Wide);
+	EXPECT_EQ(Graphics().m_BufferBytes, Bytes);
+	EXPECT_EQ(Draw("iiMatch"), Narrow);
+}
+
+TEST_F(QmSettingsTextRender, StreamedLabelReactsToLineSpacingAndFitPolicy)
+{
+	m_Ui.MapScreen();
+	CUIElement Element;
+	Element.Init(&m_Ui, 1);
+	const CUIRect Rect{0, 0, 70, 80};
+	SLabelProperties Props;
+	Props.m_EnableWidthCheck = false;
+	auto Draw = [&] {
+		m_Ui.DoLabelStreamed(*Element.Rect(0), &Rect, "WWWWWWWWWW\nWord", 18, TEXTALIGN_ML, Props);
+		return Element.Rect(0)->m_Cursor;
+	};
+	const auto Original = Draw();
+	ASSERT_EQ(Original.m_LineCount, 2);
+	Props.m_LineSpacing = 4;
+	const auto Spaced = Draw();
+	EXPECT_GT(Spaced.m_Y, Original.m_Y);
+	EXPECT_GT(Spaced.Height(), Original.Height());
+	Props.m_EnableWidthCheck = true;
+	const auto Fitted = Draw();
+	EXPECT_LT(Fitted.m_FontSize, Spaced.m_FontSize);
+	Props.m_MinimumFontSize = 17;
+	const auto Limited = Draw();
+	EXPECT_GE(Limited.m_FontSize, 17.0f);
+	EXPECT_GT(Limited.m_FontSize, Fitted.m_FontSize);
+}
+
+TEST_F(QmSettingsTextRender, StreamedLabelRebuildsWhenEnteringAndLeavingFontPreview)
+{
+	m_Ui.MapScreen();
+	auto &Text = *m_Ui.TextRender();
+	ASSERT_TRUE(Text.QmHasCustomFace("DejaVu Sans"));
+	CUIElement Element;
+	Element.Init(&m_Ui, 1);
+	const CUIRect Rect{0, 0, 200, 20};
+	auto Draw = [&] {
+		m_Ui.DoLabelStreamed(*Element.Rect(0), &Rect, "Sample", 14, TEXTALIGN_ML);
+		return Element.Rect(0)->m_UITextContainer;
+	};
+	const auto Original = Draw();
+	ASSERT_TRUE(Original.Valid());
+	Text.SetFontPreviewFace("DejaVu Sans");
+	const auto Preview = Draw();
+	EXPECT_FALSE(Original.Valid());
+	EXPECT_TRUE(Preview.Valid());
+	Draw();
+	EXPECT_TRUE(Preview.Valid());
+	Text.SetFontPreviewFace(nullptr);
+	EXPECT_TRUE(Draw().Valid());
+	EXPECT_FALSE(Preview.Valid());
+}
+
+TEST_F(QmSettingsTextRender, PartialUploadCannotBecomeAStreamedLabelHit)
+{
+	m_Ui.MapScreen();
+	CUIElement Element;
+	Element.Init(&m_Ui, 1);
+	const CUIRect Rect{0, 0, 120, 20};
+	const auto Prepare = [&] {
+		m_Ui.DoLabelStreamed(*Element.Rect(0), &Rect, "Retry", 14, TEXTALIGN_ML, {}, -1, nullptr, false);
+	};
+	const auto Buffers = Graphics().m_Buffers.size();
+	Graphics().m_FailBufferContainerCreate = true;
+	Graphics().m_BufferObjectDeleteFailure = qm_ui_test::CRealUiTestGraphics::EDeleteFailure::ALLOCATION;
+	EXPECT_THROW(Prepare(), std::bad_alloc);
+	EXPECT_FALSE(Element.Rect(0)->m_UITextContainer.Valid());
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers + 1);
+	m_Ui.TextRender()->QmTextFrameEnd();
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
+	Prepare();
+	ASSERT_TRUE(Element.Rect(0)->m_UITextContainer.Valid());
+	EXPECT_EQ(Element.Rect(0)->m_Cursor.m_GlyphCount, 5);
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers + 1);
+}
+
+TEST_F(QmSettingsTextRender, FailedCachedTimeDeletionIsRetriedAfterItsOwnerLeavesScope)
+{
+	m_Ui.MapScreen();
+	const auto Buffers = Graphics().m_Buffers.size();
+	const auto Containers = Graphics().m_Containers.size();
+	{
+		CCachedText Time;
+		Time.Update(m_Ui.TextRender(), "1:23", 15);
+		ASSERT_GT(Time.Width(), 0.f);
+		ASSERT_EQ(Graphics().m_Containers.size(), Containers + 1);
+		Graphics().m_FailBufferContainerDelete = true;
+	}
+	EXPECT_FALSE(Graphics().m_FailBufferContainerDelete);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers + 1);
+	m_Ui.TextRender()->QmTextFrameEnd();
+	EXPECT_EQ(Graphics().m_Buffers.size(), Buffers);
+	EXPECT_EQ(Graphics().m_Containers.size(), Containers);
+}

@@ -33,7 +33,9 @@ public:
 	virtual void Reset() = 0;
 	virtual const SSettingsAdaptiveBudgetState &State(EFrameSchedulerConsumer Consumer) const = 0;
 	virtual const SSettingsAdaptiveBudgetOutput &LastOutput(EFrameSchedulerConsumer Consumer) const = 0;
-	// CGameClient::OnRender 调用帧入口/出口；EndFrame 当前不需要清理。
+	// OnRender 的每次 BeginFrame 到 EndFrame 为一个独立渲染帧，帧号只用于记录。
+	// 同帧同一消费者的重复请求共享一次窗口调整，仍即时响应滚动、失焦和压力。
+	// 加载等帧外调用依旧按每次请求推进。
 	virtual void BeginFrame(int FrameId) = 0;
 	virtual void EndFrame() = 0;
 	virtual int CurrentFrameId() const = 0;

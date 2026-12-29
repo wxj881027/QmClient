@@ -153,6 +153,14 @@ namespace
 	constexpr size_t PIXEL_HASH_SIZE = MAX_PIXEL_CELLS * 2;
 	constexpr size_t MAX_PIXEL_VISITS = MAX_RENDER_POINTS * 512;
 
+	unsigned PixelHash(int X, int Y, unsigned Seed)
+	{
+		return Hash(unsigned(X) * 0x9e3779b9u ^ unsigned(Y) * 0x85ebca6bu ^ Seed);
+	}
+}
+
+namespace qm_tee_trail
+{
 	struct SPixelCell
 	{
 		int m_X, m_Y;
@@ -160,22 +168,19 @@ namespace
 		float m_Strength, m_Radius, m_Integrity, m_Heat, m_Glow;
 	};
 
-	unsigned PixelHash(int X, int Y, unsigned Seed)
-	{
-		return Hash(unsigned(X) * 0x9e3779b9u ^ unsigned(Y) * 0x85ebca6bu ^ Seed);
-	}
-
 	// 固定容量的稀疏网格只扫描轨迹附近；折返的像素共享一份能量，不重复叠亮。
 	struct SPixelGrid
 	{
 		std::array<SPixelCell, MAX_PIXEL_CELLS> m_aCells;
 		std::array<uint16_t, PIXEL_HASH_SIZE> m_aSlots;
 		size_t m_Count;
+		size_t m_VisibleCount;
 
 		void Reset()
 		{
 			m_aSlots.fill(0);
 			m_Count = 0;
+			m_VisibleCount = 0;
 		}
 
 		SPixelCell *FindOrAdd(int X, int Y)
@@ -199,6 +204,20 @@ namespace
 		}
 	};
 
+	CPixelNoiseCache::CPixelNoiseCache() = default;
+	CPixelNoiseCache::~CPixelNoiseCache() = default;
+
+	SPixelGrid &CPixelNoiseCache::Grid()
+	{
+		// 每个渲染组件只需一份暂存区。建立下一段前重置哈希表，新格子逐个初始化。
+		if(!m_pGrid)
+			m_pGrid = std::make_unique<SPixelGrid>();
+		return *m_pGrid;
+	}
+}
+
+namespace
+{
 	float PixelClusterNoise(double X, double Y, unsigned Seed)
 	{
 		const int Ix = int(std::floor(X)), Iy = int(std::floor(Y));
@@ -280,10 +299,7 @@ namespace
 			const float Boundary = 0.94f + Cluster * 0.16f;
 			const float Threshold = (0.08f + Cluster * 0.70f + Grain * 0.22f) * (0.65f + 0.35f * std::min(Cell.m_Radius, 1.0f));
 			if(Cell.m_Radius > Boundary || Cell.m_Integrity <= Threshold)
-			{
-				Cell.m_Color.a = 0.0f;
 				continue;
-			}
 			// 同一簇的生存阈值不随时间重播种；临近消失只改变整格透明度，不柔化边缘。
 			const float Alpha = Cell.m_Color.a * std::min(1.0f, (Cell.m_Integrity - Threshold) * 20.0f);
 			const float Light = Cell.m_Radius + (1.0f - Cell.m_Heat) * 0.20f + (Cluster - 0.5f) * 0.16f;
@@ -300,8 +316,12 @@ namespace
 				Base, Tint(Base, White, 0.48f), Tint(Base, White, 0.92f)};
 			Cell.m_Color = Palette[Tier].WithAlpha(Alpha);
 			Cell.m_Glow = Tier >= 3 ? Cell.m_Heat * (Tier == 4 ? 0.32f : 0.10f) : 0.0f;
+			// 栅格化后不再查哈希表。复用槽位按行排列有效格子的索引，保留完整浮点颜色。
+			Grid.m_aSlots[Grid.m_VisibleCount++] = static_cast<uint16_t>(i);
 		}
-		std::sort(Grid.m_aCells.begin(), Grid.m_aCells.begin() + Grid.m_Count, [](const SPixelCell &A, const SPixelCell &B) {
+		std::sort(Grid.m_aSlots.begin(), Grid.m_aSlots.begin() + Grid.m_VisibleCount, [&](uint16_t Left, uint16_t Right) {
+			const auto &A = Grid.m_aCells[Left];
+			const auto &B = Grid.m_aCells[Right];
 			return A.m_Y != B.m_Y ? A.m_Y < B.m_Y : A.m_X < B.m_X;
 		});
 	}
@@ -309,16 +329,16 @@ namespace
 	template<typename TEmit>
 	void PixelPass(const SPixelGrid &Grid, bool Additive, TEmit Emit)
 	{
-		for(size_t i = 0; i < Grid.m_Count;)
+		for(size_t i = 0; i < Grid.m_VisibleCount;)
 		{
-			const auto &First = Grid.m_aCells[i++];
+			const auto &First = Grid.m_aCells[Grid.m_aSlots[i++]];
 			const ColorRGBA Color = First.m_Color.WithMultipliedAlpha(Additive ? First.m_Glow : 1.0f);
 			if(Color.a < 0.001f)
 				continue;
 			int EndX = First.m_X + 1;
-			while(i < Grid.m_Count)
+			while(i < Grid.m_VisibleCount)
 			{
-				const auto &Next = Grid.m_aCells[i];
+				const auto &Next = Grid.m_aCells[Grid.m_aSlots[i]];
 				if(Next.m_Y != First.m_Y || Next.m_X != EndX || Next.m_Color.WithMultipliedAlpha(Additive ? Next.m_Glow : 1.0f) != Color)
 					break;
 				++EndX;
@@ -330,7 +350,10 @@ namespace
 
 	void Pixels(const SStyleSample *pSamples, size_t Count, bool Preset, float Width, unsigned Seed, const CQuadOutput &Output, CPixelNoiseCache *pPixelNoiseCache)
 	{
-		SPixelGrid Grid;
+		std::unique_ptr<SPixelGrid> pTemporary;
+		if(!pPixelNoiseCache)
+			pTemporary = std::make_unique<SPixelGrid>();
+		SPixelGrid &Grid = pPixelNoiseCache ? pPixelNoiseCache->Grid() : *pTemporary;
 		const size_t Available = MAX_QUADS - Output.Count();
 		// 世界网格仅由设置宽度确定；普通移动、缩放和老化不会改变像素尺度。
 		float CellSize = std::max(2.0f, std::ceil(std::sqrt(Width)));
@@ -341,7 +364,7 @@ namespace
 			ShadePixels(Grid, Preset, Seed, pPixelNoiseCache);
 			// 每个格子最多贡献主体与发光各一面。只有上界超额才精确预数合并后的行，
 			// 避免整条轨迹重试时回滚已写入的网格和混合状态。
-			if(Grid.m_Count * 2 > Available)
+			if(Grid.m_VisibleCount * 2 > Available)
 			{
 				size_t Quads = 0;
 				const auto CountRun = [&](int, int, int, ColorRGBA, bool) { ++Quads; };
@@ -353,7 +376,7 @@ namespace
 			const auto Emit = [&](int X, int Y, int EndX, ColorRGBA Color, bool Additive) {
 				const vec2 A(float(X) * CellSize, float(Y) * CellSize);
 				const vec2 B(float(EndX) * CellSize, A.y + CellSize);
-				Quad(Output, A, vec2(B.x, A.y), B, vec2(A.x, B.y), Color, Color, Color, Color, Additive);
+				Output.PixelRow(A, B, Color, Additive);
 			};
 			PixelPass(Grid, false, Emit);
 			PixelPass(Grid, true, Emit);

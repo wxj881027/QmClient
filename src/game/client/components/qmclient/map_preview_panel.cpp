@@ -37,6 +37,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -311,8 +312,10 @@ public:
 	}
 
 	// 返回命中的缓存项；没有可回收槽位时返回空，由画布显示初始化占位。
-	SMapPreviewEntry *Acquire(const char *pMapName, float NowTime, CGameClient *pGameClient)
+	SMapPreviewEntry *Acquire(const char *pMapName, float NowTime, CGameClient *pGameClient, bool BeginSelection)
 	{
+		if(BeginSelection)
+			m_Entries.RetireSuperseded(pMapName);
 		const auto *pClient = pGameClient->Client();
 		const char *pCurrentMapPath = str_comp(pClient->GetCurrentMap(), pMapName) == 0 ? pClient->GetCurrentMapPath() : "";
 		const bool Sixup = pClient->IsSixup();
@@ -370,13 +373,9 @@ public:
 			Entry.m_pImages = std::move(pImages);
 		}
 		bool Submitted = false;
-		const auto Result = Entry.m_ImageQueue.Advance(Entry.m_pLoadJob, IJob::EPriority::INTERACTIVE,
-			[&](const auto &pBatch) { return pGameClient->Engine()->TryAddJob(pBatch); },
-			[&](int Index, CImageInfo &Image, int Usage) {
+		const auto Result = Entry.m_ImageQueue.Advance(Entry.m_pLoadJob, IJob::EPriority::INTERACTIVE, [&](const auto &pBatch) { return pGameClient->Engine()->TryAddJob(pBatch); }, [&](int Index, CImageInfo &Image, int Usage) {
 				Submitted = true;
-				return Entry.m_pImages->Upload(Index, Image, Usage);
-			},
-			[&](int Index, int Source) { return Entry.m_pImages->Reuse(Index, Source); });
+				return Entry.m_pImages->Upload(Index, Image, Usage); }, [&](int Index, int Source) { return Entry.m_pImages->Reuse(Index, Source); }, &CQmPreviewUploadBudget::ForFrame(*m_pGraphics, pGameClient->Client()->PerfFrame()));
 		if(Submitted)
 			QmPerfLogStage("perf/map_preview", "upload", Timer.ElapsedMs(), false, pGameClient->Client());
 		if(Result == EResult::PENDING)
@@ -552,7 +551,7 @@ namespace
 		const float Now = pGameClient->Client()->GlobalTime();
 		const float InputDt = pCtx->m_LastInputTime > 0.0f ? std::clamp(Now - pCtx->m_LastInputTime, 0.0f, 0.1f) : 0.0f;
 		pCtx->m_LastInputTime = Now;
-		SMapPreviewEntry *pEntry = pCache->Acquire(pCtx->m_Target.m_aMapName, Now, pGameClient);
+		SMapPreviewEntry *pEntry = pCache->Acquire(pCtx->m_Target.m_aMapName, Now, pGameClient, std::exchange(pCtx->m_BeginSelection, false));
 		if(CQmMapPreviewCacheEntries<SMapPreviewEntry>::IsInitializing(pEntry) || pEntry->m_LayerPreparation.HasFailed())
 		{
 			pUi->DoLabel(&Preview, Localize("Initializing map layers"), 10.0f, TEXTALIGN_MC);

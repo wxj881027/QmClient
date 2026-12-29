@@ -292,6 +292,7 @@ namespace
 		IGraphics::CRenderTargetHandle m_RenderTarget;
 		uint32_t m_GraphicsResetVersion = 0;
 		bool m_Retiring = false, m_LoadFailed = false;
+		uint64_t m_RenderSerial = 1;
 		float m_LastUseTime = 0.0f, m_RetryAfterTime = 0.0f;
 		std::shared_ptr<SPreviewCacheObservation> m_pObservation = std::make_shared<SPreviewCacheObservation>();
 
@@ -696,6 +697,29 @@ TEST_F(MapPreviewLayerRetryIntegration, ClearRetainsOnlyTheFailedOwnerAndStillRe
 	EXPECT_TRUE(m_Graphics.m_Buffers.empty());
 	EXPECT_TRUE(m_Graphics.m_Textures.empty());
 	EXPECT_TRUE(m_Graphics.m_Targets.empty());
+}
+
+TEST_F(MapPreviewLayerRetryIntegration, ReselectionCancelsOnlyUnpublishedMapsAndKeepsFailedReleasesForRetry)
+{
+	auto *pComplete = m_Cache.Insert(CreateCacheEntry("complete", 1.0f));
+	auto *pLoading = m_Cache.Insert(CreateCacheEntry("loading", 1.0f));
+	auto *pSelected = m_Cache.Insert(CreateCacheEntry("selected", 1.0f));
+	pLoading->m_RenderSerial = pSelected->m_RenderSerial = 0;
+	const auto pObservation = pLoading->m_pObservation;
+	m_Graphics.m_TextureFailure = CPreviewPreparationGraphics::EFailure::ALLOCATION;
+	m_Cache.RetireSuperseded("selected");
+	EXPECT_TRUE(pObservation->m_Cancelled);
+	EXPECT_EQ(pObservation->m_Destroyed, 0);
+	EXPECT_TRUE(pLoading->m_Retiring);
+	EXPECT_FALSE(pComplete->m_pObservation->m_Cancelled);
+	EXPECT_FALSE(pSelected->m_pObservation->m_Cancelled);
+	m_Cache.RetireSuperseded("selected");
+	EXPECT_EQ(pObservation->m_Destroyed, 1);
+	EXPECT_EQ(m_Cache.Find("loading"), nullptr);
+	EXPECT_EQ(m_Cache.Find("selected"), pSelected);
+	EXPECT_EQ(m_Cache.Find("complete"), pComplete);
+	EXPECT_TRUE(m_Cache.MakeRoom(1.01f));
+	EXPECT_TRUE(m_Cache.Clear());
 }
 
 TEST_F(MapPreviewLayerRetryIntegration, RecentFullCacheWaitsWithoutRetiringACompletePreview)

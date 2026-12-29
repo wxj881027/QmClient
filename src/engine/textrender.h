@@ -84,8 +84,16 @@ struct STextContainerLayout
 	vec2 m_PixelScale{};
 	unsigned m_RenderFlags = 0;
 	EFontPreset m_FontPreset = EFontPreset::DEFAULT_FONT;
+	// 预览和图标字重可直接换面，不一定清空图集。仅用于比较身份，不借出字体对象。
+	uintptr_t m_PreviewFace = 0;
+	uintptr_t m_IconFace = 0;
 
-	bool operator==(const STextContainerLayout &) const = default;
+	bool operator==(const STextContainerLayout &Other) const
+	{
+		return m_PixelScale == Other.m_PixelScale && m_RenderFlags == Other.m_RenderFlags &&
+		       m_FontPreset == Other.m_FontPreset && m_PreviewFace == Other.m_PreviewFace &&
+		       (m_FontPreset == EFontPreset::DEFAULT_FONT || m_IconFace == Other.m_IconFace);
+	}
 };
 
 namespace FontIcons

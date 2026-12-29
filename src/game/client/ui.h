@@ -395,14 +395,20 @@ public:
 		int m_Corners;
 		float m_BackgroundAlphaScale;
 
+		// 分段标签按整段测高，按字节上限建网格。续接位置还取决于前段字宽和换行。
 		std::string m_Text;
+		int m_LabelLength;
 		int m_ReadCursorGlyphCount;
+		std::shared_ptr<const CTextCursor> m_pReadCursor;
 		std::array<EQmIcon, 8> m_aQmIcons;
 		int m_NumQmIcons;
 		STextContainerLayout m_TextLayout;
 		float m_FontSize;
 		int m_TextAlign;
 		float m_LabelMaxWidth;
+		float m_MinimumFontSize;
+		float m_FontSizeStep;
+		bool m_EnableWidthCheck;
 		int m_LabelFlags;
 		int m_LineCount;
 		float m_BiggestCharacterHeight;
@@ -413,8 +419,7 @@ public:
 		ColorRGBA m_TextOutlineColor;
 
 		// 容器顶点里已经烘入逐字色段（SLabelProperties::m_vColorSplits）。
-		// 色段指纹直接取 m_Cursor.m_vColorSplits：它和建容器用的是同一份光标数据，
-		// 精确可比较，也不必再复制一份色段。
+		// 建容器后将 m_Cursor.m_vColorSplits 恢复为请求色段，避免比较已推进的色段。
 		bool m_TextColorBaked;
 		// 建容器时烘入的调用方文字颜色：色段没覆盖到的字符用它，绘制时不再乘色。
 		ColorRGBA m_TextColorBakedBase;
@@ -1101,16 +1106,14 @@ private:
 	{
 		std::string m_Text;
 		float m_FontSize;
-		float m_PixelScale;
-		float m_PixelScaleX;
+		STextContainerLayout m_Layout;
 		int m_Weight;
-		EFontPreset m_Preset;
-		unsigned m_Flags;
 		STextContainerIndex m_Container;
 		vec2 m_Size;
 		float m_BiggestCharacterHeight;
 	};
-	mutable std::vector<SQmCachedIconLabel> m_vQmCachedIconLabels;
+	using TIconLabelBucket = std::array<std::unique_ptr<SQmCachedIconLabel>, 4>;
+	mutable std::vector<TIconLabelBucket> m_vQmCachedIconLabels;
 	bool DrawCachedQmIconLabel(const CUIRect &Rect, const char *pText, float Size, int Align, int Count) const;
 
 	std::vector<CUIElement *> m_vpOwnUIElements; // ui elements maintained by CUi class

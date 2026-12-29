@@ -1,8 +1,11 @@
 // 真实 UI 元素与文字引擎的资源生命周期协作；仅替换 GPU 设备提交。
+#include <game/client/ui_listbox.h>
+
 #include <test/support/qm_real_ui_fixture.h>
 
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 namespace
 {
@@ -110,4 +113,52 @@ TEST_F(QmUiElementLifetime, ElementCanBeDestroyedAfterUiShutdown)
 	EXPECT_EQ(m_Ui.TextRender(), nullptr);
 	pElement.reset();
 	EXPECT_FALSE(PreviousContainer.Valid());
+}
+
+TEST_F(QmUiElementLifetime, ScrollingAndResortingKeepVisibleRowsAndBoundTextResources)
+{
+	m_Ui.MapScreen();
+	const auto Initial = Graphics().m_Buffers.size();
+	CListBoxRowSlots Rows;
+	std::vector<CUIElement *> vpElements;
+	const auto Show = [&](int Index) {
+		const size_t Slot = Rows.Acquire(Index);
+		if(Slot == vpElements.size())
+			vpElements.push_back(m_Ui.GetNewUIElement(1));
+		auto *pElement = vpElements.at(Slot);
+		const auto Label = std::to_string(Index);
+		Populate(*pElement, Label.c_str());
+		EXPECT_EQ(pElement->Rect(0)->m_Text, Label);
+		return pElement->Rect(0)->m_UITextContainer;
+	};
+
+	Rows.BeginPass(10000);
+	const auto First = Show(300);
+	const auto Second = Show(750);
+	ASSERT_TRUE(First.Valid());
+	ASSERT_TRUE(Second.Valid());
+	Rows.BeginPass(10000);
+	Show(900);
+	const auto Bytes = Graphics().m_BufferBytes;
+	Show(750);
+	Show(300);
+	EXPECT_TRUE(First.Valid());
+	EXPECT_TRUE(Second.Valid());
+	EXPECT_EQ(Bytes, Graphics().m_BufferBytes);
+
+	// 每次都切换为完全不同的三行，列表大小和排序也会变化。
+	for(int Page = 0; Page < 100; ++Page)
+	{
+		Rows.BeginPass(Page % 2 ? 10000 : 400);
+		for(int Column = 0; Column < 3; ++Column)
+			EXPECT_TRUE(Show(Page * 3 + Column).Valid());
+		ASSERT_LE(vpElements.size(), 6u);
+		ASSERT_LE(Graphics().m_Buffers.size(), Initial + 6);
+	}
+	EXPECT_FALSE(First.Valid());
+	EXPECT_FALSE(Second.Valid());
+	m_Ui.OnElementsReset();
+	EXPECT_EQ(Graphics().m_Buffers.size(), Initial);
+	Rows.BeginPass(1);
+	EXPECT_TRUE(Show(0).Valid());
 }

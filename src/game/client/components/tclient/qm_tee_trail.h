@@ -107,6 +107,8 @@ namespace qm_tee_trail
 		float m_LastSpeed = 0.0f;
 		STrailPalette m_Palette;
 		size_t m_Uncolored = 0;
+		vec2 m_MinPos{}, m_MaxPos{};
+		void IncludePosition(vec2 Pos);
 		void Push(const CTrailPart &Point);
 		void PrepareColors(const STrailPalette &Palette);
 

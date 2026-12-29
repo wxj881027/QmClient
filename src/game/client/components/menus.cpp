@@ -7361,6 +7361,7 @@ void CMenus::OnShutdown()
 	m_BrowserFriendList = {};
 	m_BrowserFollowSearch = {};
 	m_FriendsCategoryNamesRevision = UINT64_MAX;
+	m_aBrowserPageRows = {};
 	m_qBrowserRows.clear();
 	m_vBrowserPlayers.clear();
 	m_MapPreviewPanel.Shutdown();

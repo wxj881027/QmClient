@@ -7,6 +7,7 @@
 #include <base/str.h>
 #include <base/thread.h>
 
+#include <algorithm>
 #include <exception>
 #include <utility>
 
@@ -68,25 +69,23 @@ void IJob::WaitForInput()
 
 void IJob::SignalInput()
 {
-	if(m_Continuation.load(std::memory_order_acquire) != EContinuation::WAIT_INPUT)
+	auto Continuation = m_Continuation.load(std::memory_order_acquire);
+	// 交接期间只发布一次，不让提供输入的线程和仍在退出 Run 的线程争队列锁。
+	if(Continuation == EContinuation::WAIT_INPUT &&
+		m_Continuation.compare_exchange_strong(Continuation, EContinuation::INPUT_READY, std::memory_order_acq_rel))
+		return;
+	if(Continuation != EContinuation::SUSPENDED)
 		return;
 	auto pQueues = m_pQueues.lock();
 	if(!pQueues)
 		return;
 	const CLockScope LockScope(pQueues->m_Lock);
-	if(pQueues->m_State != SQueues::EState::RUNNING || m_Continuation.load(std::memory_order_relaxed) != EContinuation::WAIT_INPUT)
+	if(pQueues->m_State != SQueues::EState::RUNNING || m_Continuation.load(std::memory_order_relaxed) != EContinuation::SUSPENDED ||
+		State() != STATE_QUEUED || !m_Queued.load(std::memory_order_relaxed))
 		return;
-	if(State() == STATE_RUNNING)
-	{
-		// Run 正在退出，由持有该作业的 worker 在归还执行权时重新入队。
-		m_Continuation.store(EContinuation::INPUT_READY, std::memory_order_relaxed);
-	}
-	else if(State() == STATE_QUEUED && m_Queued.load(std::memory_order_relaxed))
-	{
-		m_Continuation.store(EContinuation::NONE, std::memory_order_relaxed);
-		pQueues->m_aQueues[static_cast<size_t>(m_Priority)].Push(pQueues->m_Suspended.Unlink(*this));
-		pQueues->Wake(1);
-	}
+	m_Continuation.store(EContinuation::NONE, std::memory_order_relaxed);
+	pQueues->m_aQueues[static_cast<size_t>(m_Priority)].Push(pQueues->m_Suspended.Unlink(*this));
+	pQueues->WakeReady();
 }
 
 bool IJob::Abort()
@@ -126,7 +125,7 @@ void IJob::RemoveAbortedJob()
 		// 停机时原队列已交给 Shutdown；已领取的作业由 worker 发布 Finished。
 		if(pQueues->m_State == SQueues::EState::RUNNING && m_Queued.load(std::memory_order_relaxed))
 		{
-			auto &Queue = m_Continuation.load(std::memory_order_relaxed) == EContinuation::WAIT_INPUT ?
+			auto &Queue = m_Continuation.load(std::memory_order_relaxed) == EContinuation::SUSPENDED ?
 					      pQueues->m_Suspended :
 					      pQueues->m_aQueues[static_cast<size_t>(m_Priority)];
 			pRemoved = Queue.Unlink(*this);
@@ -164,11 +163,26 @@ CJobPool::~CJobPool()
 	Shutdown();
 }
 
-void IJob::SQueues::Wake(size_t Count)
+size_t IJob::SQueues::InteractiveCount() const
 {
-	for(size_t i = 0; i < Count && m_Waiting; ++i)
+	return m_aQueues[static_cast<size_t>(EPriority::INTERACTIVE)].m_Size;
+}
+
+size_t IJob::SQueues::RegularCount() const
+{
+	return m_aQueues[static_cast<size_t>(EPriority::NORMAL)].m_Size + m_aQueues[static_cast<size_t>(EPriority::BACKGROUND)].m_Size;
+}
+
+void IJob::SQueues::WakeReady()
+{
+	if(m_Waiting == m_Notified)
+		return;
+	// 已发信号但尚未重新取得锁的线程也能领活。重复提交、提级和撤队不应积累唤醒。
+	const size_t Ready = InteractiveCount() + std::min(m_FreeRegularSlots, RegularCount());
+	const size_t Needed = m_State == EState::DRAINING ? m_Waiting : Ready;
+	while(m_Notified < m_Waiting && m_Notified < Needed)
 	{
-		--m_Waiting;
+		++m_Notified;
 		sphore_signal(&m_Semaphore);
 	}
 }
@@ -182,6 +196,7 @@ void IJob::SQueues::SQueue::Push(std::shared_ptr<IJob> pJob)
 	else
 		m_pFirst = std::move(pJob);
 	m_pLast = pTail;
+	++m_Size;
 }
 
 std::shared_ptr<IJob> IJob::SQueues::SQueue::Unlink(IJob &Job)
@@ -194,6 +209,7 @@ std::shared_ptr<IJob> IJob::SQueues::SQueue::Unlink(IJob &Job)
 	else
 		m_pLast = Job.m_pPrevious;
 	Job.m_pPrevious = nullptr;
+	--m_Size;
 	return pJob;
 }
 
@@ -211,7 +227,11 @@ std::shared_ptr<IJob> CJobPool::NextJob()
 	auto &Interactive = m_pQueues->m_aQueues[static_cast<size_t>(IJob::EPriority::INTERACTIVE)];
 	auto &Normal = m_pQueues->m_aQueues[static_cast<size_t>(IJob::EPriority::NORMAL)];
 	auto &Background = m_pQueues->m_aQueues[static_cast<size_t>(IJob::EPriority::BACKGROUND)];
-	// 只在有竞争时累计连续取出的数量。三个队列持续非空时，每 15 次调度至少取一次后台任务。
+	// 当前没有普通名额时，交互作业仍可运行。关停排空时所有线程都可接手剩余工作。
+	if(!m_pQueues->m_FreeRegularSlots && m_pQueues->m_State == EState::RUNNING)
+		return Interactive.Pop();
+
+	// 只在能领取低优先级作业且有竞争时累计配额，持续竞争时每 15 次至少取一次后台任务。
 	const bool HasLower = Normal.m_pFirst || Background.m_pFirst;
 	if(Interactive.m_pFirst && (!HasLower || m_InteractiveBurst < 4))
 	{
@@ -245,7 +265,9 @@ void CJobPool::FinishRun(std::shared_ptr<IJob> &pJob, bool Failed)
 		auto Expected = IJob::STATE_RUNNING;
 		if(pJob->m_State.compare_exchange_strong(Expected, IJob::STATE_QUEUED))
 		{
-			if(Continuation == IJob::EContinuation::WAIT_INPUT)
+			// 生产者可能在检查 Continuation 之后刚好送来输入。只有交接成功才挂起。
+			auto Waiting = IJob::EContinuation::WAIT_INPUT;
+			if(pJob->m_Continuation.compare_exchange_strong(Waiting, IJob::EContinuation::SUSPENDED, std::memory_order_acq_rel))
 				m_pQueues->m_Suspended.Push(std::move(pJob));
 			else
 			{
@@ -268,13 +290,19 @@ void CJobPool::RunLoop(SWorker &Worker)
 	std::shared_ptr<IJob> pJob;
 	bool Failed = false;
 	bool Published = false;
+	bool HoldsRegularSlot = false;
+	bool Wait = false;
 	while(true)
 	{
 		std::shared_ptr<IJob> pCompleted;
-		bool Wait = false;
 		bool Draining = false;
 		{
 			const CLockScope LockScope(m_pQueues->m_Lock);
+			if(Wait)
+			{
+				--m_pQueues->m_Waiting;
+				--m_pQueues->m_Notified;
+			}
 			// 取消回调可能等待另一项作业退出。先发布完成，再等待关停方交还队列。
 			if(pJob && !Published)
 			{
@@ -287,11 +315,30 @@ void CJobPool::RunLoop(SWorker &Worker)
 				// 停机回调结束前保持登记和所有权不变，避免读到已析构的作业。
 				pCompleted = std::move(pJob);
 				Published = false;
+				Worker.m_pCurrent = nullptr;
+				Draining = m_pQueues->m_State == EState::DRAINING;
+				if(pCompleted && !Draining)
+				{
+					// 旧任务析构可能刷盘。释放前不预领交互任务，也不把自己登记为空闲线程。
+					// 连续处理普通任务时仍合并归还和领取，省去一次加锁。
+					const bool CanChainRegular = (HoldsRegularSlot || m_pQueues->m_FreeRegularSlots) &&
+								     m_pQueues->RegularCount() && !m_pQueues->InteractiveCount();
+					if(!CanChainRegular)
+						continue;
+				}
+
+				if(HoldsRegularSlot)
+					++m_pQueues->m_FreeRegularSlots;
 				pJob = NextJob();
 				Worker.m_pCurrent = pJob.get();
-				Draining = m_pQueues->m_State == EState::DRAINING;
 				if(!pJob && Draining)
 					break;
+				HoldsRegularSlot = !Draining && pJob && pJob->m_Priority != EJobPriority::INTERACTIVE;
+				if(HoldsRegularSlot)
+					--m_pQueues->m_FreeRegularSlots;
+				// 原线程可能改领了交互作业，或刚把提前收到输入的作业送回就绪队列。
+				if(pJob && !Draining)
+					m_pQueues->WakeReady();
 				Wait = !pJob;
 			}
 			if(Wait)
@@ -342,7 +389,7 @@ void CJobPool::Init(int NumThreads)
 	dbg_assert(TryInit(NumThreads), "Job pool initialization failed");
 }
 
-bool CJobPool::TryInit(int NumThreads, THREAD_CREATE pfnCreate)
+bool CJobPool::TryInit(int NumThreads, THREAD_CREATE pfnCreate, EJobPoolPolicy Policy)
 {
 	if(NumThreads <= 0 || !pfnCreate)
 		return false;
@@ -360,7 +407,10 @@ bool CJobPool::TryInit(int NumThreads, THREAD_CREATE pfnCreate)
 		}
 		if(!sphore_try_init(&m_pQueues->m_Semaphore))
 			return false;
+		const int Reserved = Policy == EJobPoolPolicy::INTERACTIVE && NumThreads > 1 ? 1 : 0;
+		m_pQueues->m_FreeRegularSlots = static_cast<size_t>(NumThreads - Reserved);
 		m_pQueues->m_Waiting = 0;
+		m_pQueues->m_Notified = 0;
 		m_InteractiveBurst = m_NormalBurst = 0;
 		m_pQueues->m_State = EState::RUNNING;
 		for(int i = 0; i < NumThreads; ++i)
@@ -445,7 +495,7 @@ void CJobPool::Shutdown()
 		const CLockScope LockScope(m_pQueues->m_Lock);
 		m_pQueues->m_aQueues = std::move(Queues);
 		m_pQueues->m_State = EState::DRAINING;
-		m_pQueues->Wake(m_pQueues->m_Waiting);
+		m_pQueues->WakeReady();
 	}
 	// 不可取消任务持有引擎资源，必须等到所有线程真正退出。
 	JoinWorkers();
@@ -471,7 +521,6 @@ size_t CJobPool::TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs)
 		const CLockScope LockScope(m_pQueues->m_Lock);
 		if(m_pQueues->m_State == EState::RUNNING)
 		{
-			size_t Queued = 0;
 			for(auto &pJob : Jobs)
 			{
 				if(!pJob || pJob->m_Submitted.test_and_set(std::memory_order_relaxed))
@@ -490,10 +539,8 @@ size_t CJobPool::TryAddJobs(std::span<std::shared_ptr<IJob>> Jobs)
 					continue;
 				}
 				m_pQueues->m_aQueues[static_cast<size_t>(pJob->m_Priority)].Push(std::move(pJob));
-				++Queued;
 			}
-			// 积压时 worker 会直接继续领取。仅唤醒有新工作可做的空闲线程。
-			m_pQueues->Wake(Queued);
+			m_pQueues->WakeReady();
 			if(!Cancelled.m_pFirst)
 				return Accepted;
 		}
@@ -525,7 +572,7 @@ bool CJobPool::PromoteJob(IJob &Job, EJobPriority Priority)
 	if(m_pQueues->m_State != EState::RUNNING || !Job.m_Queued.load() || Job.m_pQueues.lock() != m_pQueues ||
 		Job.State() != IJob::STATE_QUEUED || static_cast<size_t>(Priority) >= static_cast<size_t>(Job.m_Priority))
 		return false;
-	if(Job.m_Continuation.load(std::memory_order_relaxed) == IJob::EContinuation::WAIT_INPUT)
+	if(Job.m_Continuation.load(std::memory_order_relaxed) == IJob::EContinuation::SUSPENDED)
 	{
 		Job.m_Priority = Priority;
 		return true;
@@ -533,5 +580,7 @@ bool CJobPool::PromoteJob(IJob &Job, EJobPriority Priority)
 	auto pJob = m_pQueues->m_aQueues[static_cast<size_t>(Job.m_Priority)].Unlink(Job);
 	Job.m_Priority = Priority;
 	m_pQueues->m_aQueues[static_cast<size_t>(Priority)].Push(std::move(pJob));
+	if(Priority == EJobPriority::INTERACTIVE)
+		m_pQueues->WakeReady();
 	return true;
 }

@@ -9,6 +9,7 @@
 #include <cstdint>
 
 class CPngReadAllocator;
+class IJob;
 
 // 地图库条目的封面图：把官方地图缩略图缩成条目左侧的小图，并在右侧接一段
 // 参差的拖尾渐隐到没有。这里只做纯计算与解码，不接触图形接口，因此可以在
@@ -23,6 +24,7 @@ namespace QmMapCover
 		SUCCESS,
 		INVALID,
 		RESOURCE_ERROR,
+		CANCELLED,
 	};
 
 	// 仅在同步合成期间借用，用于输出及结算模糊缓冲。返回的内存须与 free 兼容。
@@ -73,11 +75,11 @@ namespace QmMapCover
 	// （按目标高度等比缩放并居中裁切），右侧采样缩略图靠右的列拉出参差拖尾。
 	// 输出总是 FORMAT_RGBA，尺寸为 OutWidth×OutHeight。失败时不修改 Out。
 	bool Compose(const CImageInfo &Source, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out);
-	EPrepareResult ComposeChecked(const CImageInfo &Source, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out, const SOutputAllocation *pAllocation = nullptr);
+	EPrepareResult ComposeChecked(const CImageInfo &Source, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out, const SOutputAllocation *pAllocation = nullptr, const IJob *pJob = nullptr);
 	// 在工作线程里先解码 PNG，再走 Compose。pContextName 只用于解码日志。
 	bool DecodeAndCompose(const void *pPngData, size_t DataSize, const char *pContextName, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out);
 	EPrepareResult DecodeAndComposeChecked(const void *pPngData, size_t DataSize, const char *pContextName, int OutWidth, int OutHeight, const SArt &Art, CImageInfo &Out,
-		CPngReadAllocator *pPngAllocator = nullptr, const SOutputAllocation *pOutputAllocation = nullptr);
+		CPngReadAllocator *pPngAllocator = nullptr, const SOutputAllocation *pOutputAllocation = nullptr, const IJob *pJob = nullptr);
 
 	// 同一张地图的行条目与详情条共用同一个种子，让拖尾走向保持一致。
 	uint32_t SeedForUrl(const char *pUrl);

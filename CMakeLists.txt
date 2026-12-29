@@ -3174,6 +3174,7 @@ set_src(ENGINE_INTERFACE GLOB src/engine
   http_response_validation.h
   image.h
   input.h
+  job_policy.h
   kernel.h
   keys.h
   map.h
@@ -4284,6 +4285,8 @@ if(CLIENT)
     components/qmclient/map_download_index.h
     components/qmclient/map_preview_panel.cpp
     components/qmclient/map_preview_panel.h
+    components/qmclient/map_preview_save.h
+    components/qmclient/map_preview_tiles.h
     components/qmclient/map_preview_upload.h
     components/qmclient/preview_image_upload.h
     components/qmclient/preview_map_images.h
@@ -5738,6 +5741,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/android_jni_calls_test.cpp
     src/test/unit/client/android_jni_string_test.cpp
     src/test/unit/client/client_scene_test.cpp
+    src/test/unit/client/frame_scheduler_test.cpp
     src/test/unit/client/player_profiles_test.cpp
     src/test/unit/client/controls_input_reset_test.cpp
     src/test/unit/client/qpi_input_test.cpp

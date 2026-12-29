@@ -9,6 +9,7 @@
 #include <game/client/components/mapimages.h>
 #include <game/client/components/qmclient/background_map_load_job.h>
 #include <game/client/components/qmclient/map_image_decode_job.h>
+#include <game/client/components/qmclient/map_preview_tiles.h>
 
 #include <gtest/gtest.h>
 #include <test/support/datafile_reader_operations.h>
@@ -139,6 +140,71 @@ namespace
 		ASSERT_TRUE(Direct.DataSize(Bytes));
 		EXPECT_EQ(mem_comp(Result.m_pData, Direct.m_pData, Bytes), 0);
 	}
+}
+
+TEST(HookPreviewTiles, RejectedSecondUploadResumesWithoutReplacingTheFirstOrBorrowingAtlasPixels)
+{
+	COwnedImage Source;
+	ASSERT_TRUE(Source.Allocate(16, 16, CImageInfo::FORMAT_RGB));
+	auto &Image = Source.Image();
+	mem_zero(Image.m_pData, Image.DataSize());
+	Image.m_pData[TILE_NOHOOK * 3] = 61;
+	Image.m_pData[TILE_SOLID * 3] = 93;
+	Image.m_pData[TILE_FREEZE * 3] = 121;
+	CMapImageDecodeJob Job(nullptr, "preview", false);
+	CQmHookPreviewTiles Tiles;
+	ASSERT_TRUE(Tiles.Extract(Image, Job));
+	Image.Free();
+
+	class CRecorder final : public CIconBenchmarkGraphics
+	{
+	public:
+		std::vector<uint8_t> m_vPixels;
+		bool m_Reject = true;
+		bool TryLoadTextureRawMoveOwned(CImageInfo &Tile, int Flags, const char *pName, SGraphicsUploadRelease &Release, CTextureHandle &Texture) override
+		{
+			if(m_vPixels.size() == 1 && m_Reject)
+				return false;
+			EXPECT_EQ(Tile.m_Width, 1u);
+			EXPECT_EQ(Tile.m_Height, 1u);
+			EXPECT_EQ(Tile.m_Format, CImageInfo::FORMAT_RGBA);
+			EXPECT_EQ(Tile.m_pData[3], 255);
+			EXPECT_EQ(Flags, 0);
+			m_vPixels.push_back(Tile.m_pData[0]);
+			return CIconBenchmarkGraphics::TryLoadTextureRawMoveOwned(Tile, Flags, pName, Release, Texture);
+		}
+		CTextureHandle LoadTextureRaw(const CImageInfo &, int, const char *) override { return {}; }
+	} Graphics;
+	IGraphics::CTextureHandle aTextures[3];
+	EXPECT_EQ(Tiles.Upload(Graphics, "preview", aTextures), EQmMapPreviewUpload::RETRY);
+	const int First = aTextures[0].Id();
+	EXPECT_TRUE(aTextures[0].IsValid());
+	EXPECT_FALSE(aTextures[1].IsValid());
+	EXPECT_FALSE(aTextures[2].IsValid());
+	Graphics.m_Reject = false;
+	ASSERT_EQ(Tiles.Upload(Graphics, "preview", aTextures), EQmMapPreviewUpload::COMPLETE);
+	EXPECT_EQ(aTextures[0].Id(), First);
+	EXPECT_EQ(Tiles.Upload(Graphics, "preview", aTextures), EQmMapPreviewUpload::COMPLETE);
+	EXPECT_EQ(Graphics.m_Uploads, 3u);
+	ASSERT_EQ(Graphics.m_vPixels.size(), 3u);
+	EXPECT_EQ(Graphics.m_vPixels[CQmHookPreviewTiles::Slot(TILE_NOHOOK)], 61);
+	EXPECT_EQ(Graphics.m_vPixels[CQmHookPreviewTiles::Slot(TILE_SOLID)], 93);
+	EXPECT_EQ(Graphics.m_vPixels[CQmHookPreviewTiles::Slot(TILE_FREEZE)], 121);
+	EXPECT_EQ(CQmHookPreviewTiles::Slot(TILE_AIR), -1);
+}
+
+TEST(HookPreviewTiles, CancelledExtractionDoesNotConsumeTheSource)
+{
+	auto pAtlas = AtlasSource();
+	ASSERT_NE(pAtlas->m_pData, nullptr);
+	auto *pPixels = pAtlas->m_pData;
+	CMapImageDecodeJob Job(nullptr, "preview", false);
+	ASSERT_TRUE(Job.Abort());
+	CQmHookPreviewTiles Tiles;
+	EXPECT_FALSE(Tiles.Extract(*pAtlas, Job));
+	EXPECT_EQ(pAtlas->m_pData, pPixels);
+	CMapImageDecodeJob Replacement(nullptr, "preview", false);
+	EXPECT_TRUE(Tiles.Extract(*pAtlas, Replacement));
 }
 
 TEST(EntityAtlasQueue, DecodePreparesNativePngAndTransparentSelectionBeforePublication)

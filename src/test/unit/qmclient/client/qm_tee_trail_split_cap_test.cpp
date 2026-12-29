@@ -70,7 +70,8 @@ TEST(QmTeeTrailMesh, DirectAndSplitTrailsMatchFullGeometryInPlayerOrder)
 	material::CSolidMesh Expected;
 	material::CSolidMesh Actual;
 	const SVisibleMesh Target{Actual, {-80, -2}, {125, 20}};
-	std::vector<SQuad> vReference, vSplit;
+	std::vector<SQuad> vReference;
+	std::vector<IGraphics::TSolidQuad> vSplit;
 	for(int Style = STYLE_ORIGINAL; Style < STYLE_COUNT; ++Style)
 	{
 		for(const bool Split : {false, true})
@@ -107,8 +108,7 @@ TEST(QmTeeTrailMesh, ClippedFacesConsumeBudgetBeforeTheLastPartialBand)
 	using namespace qm_tee_trail;
 	material::CSolidMesh Mesh;
 	const SVisibleMesh Target{Mesh, {-20, -20}, {20, 20}};
-	std::vector<SQuad> vScratch;
-	const CQuadOutput Output(vScratch, &Target);
+	const CQuadOutput Output(Target);
 	const ColorRGBA Color(0.1f, 0.3f, 0.8f, 0.6f);
 	const vec2 Offscreen(32, 0);
 	for(size_t i = 0; i < MAX_QUADS - 2; ++i)
@@ -119,7 +119,9 @@ TEST(QmTeeTrailMesh, ClippedFacesConsumeBudgetBeforeTheLastPartialBand)
 	Output.BandSegment(B, A, false);
 	EXPECT_EQ(Output.Count(), MAX_QUADS);
 	EXPECT_EQ(Mesh.Size(), 2u);
-	EXPECT_TRUE(vScratch.empty());
+	CTrailMeshGraphics Recorded;
+	Mesh.Draw(Recorded);
+	EXPECT_EQ(Recorded.m_vAdditive, (std::vector<bool>{true, true}));
 }
 
 TEST(QmTeeTrailState, RecolorsHistoryAfterWrapHiddenSamplesAndAppearanceChanges)
@@ -176,4 +178,89 @@ TEST(QmTeeTrailState, SplitRecolorsTheReplacedCapBeforeTheNextAppend)
 	ASSERT_EQ(vVisible.size(), 3u);
 	EXPECT_DOUBLE_EQ(vVisible[1].m_Time, 103.0);
 	EXPECT_EQ(vVisible[1].m_Col, Palette.Sample(vVisible[1]));
+}
+
+TEST(QmTeeTrailMesh, SplitTrailsDeferOnlyVisibleGlowAndClearItForTheNextPlayer)
+{
+	using namespace qm_tee_trail;
+	std::vector<CTrailPart> vTrail(24);
+	for(size_t i = 0; i < vTrail.size(); ++i)
+	{
+		auto &Part = vTrail[i];
+		Part.m_Segment = unsigned(i / 8);
+		Part.m_Pos = {120.f - float(i % 8) * 15.f, 100.f * Part.m_Segment};
+		Part.m_Time = 100.0 - double(i);
+		Part.m_Distance = 360.0 - double(i) * 15.0;
+		Part.m_Life = 80.f;
+		Part.m_Speed = 15.f;
+	}
+	material::CSolidMesh Mesh;
+	const SVisibleMesh Target{Mesh, {20, 80}, {110, 120}};
+	std::vector<IGraphics::TSolidQuad> vGlow;
+	BuildVisibleEffect(vTrail, STYLE_MAGIC, true, 100, 16, 8, Target, vGlow, 1.f, true, false, nullptr);
+	CTrailMeshGraphics Recorded;
+	Mesh.Draw(Recorded);
+	ASSERT_FALSE(vGlow.empty());
+	ASSERT_GT(Recorded.m_vQuads.size(), vGlow.size());
+	const size_t Bodies = Recorded.m_vQuads.size() - vGlow.size();
+	for(size_t i = 0; i < Recorded.m_vQuads.size(); ++i)
+		EXPECT_EQ(Recorded.m_vAdditive[i], i >= Bodies);
+	for(size_t i = 0; i < vGlow.size(); ++i)
+		for(int Corner = 0; Corner < 4; ++Corner)
+		{
+			EXPECT_EQ(Recorded.m_vQuads[Bodies + i][Corner].m_Pos, vGlow[i][Corner].m_Pos);
+			EXPECT_EQ(Recorded.m_vQuads[Bodies + i][Corner].m_Color, vGlow[i][Corner].m_Color);
+		}
+	const SVisibleMesh Hidden{Mesh, {500, 500}, {600, 600}};
+	BuildVisibleEffect(vTrail, STYLE_MAGIC, true, 100, 16, 8, Hidden, vGlow, 1.f, true, false, nullptr);
+	EXPECT_TRUE(vGlow.empty());
+	EXPECT_EQ(Mesh.Size(), Recorded.m_vQuads.size());
+}
+
+TEST(QmTeeTrailMesh, PixelRowsRetainTheBoundaryAndQuantizeAllCornersAfterClipping)
+{
+	using namespace qm_tee_trail;
+	material::CSolidMesh Mesh;
+	const SVisibleMesh Target{Mesh, {0, 0}, {10, 10}};
+	const CQuadOutput Output(Target);
+	const ColorRGBA Color(0.34567f, 0.87654f, 0.12345f, 0.45678f);
+	Output.PixelRow({-8, 2}, {-1, 4}, Color, false);
+	Output.PixelRow({-8, 2}, {0, 4}, Color, true);
+	Output.PixelRow({2, 2}, {4, 4}, Color.WithAlpha(0.0009f), false);
+	EXPECT_EQ(Output.Count(), 2u);
+	CTrailMeshGraphics Recorded;
+	Mesh.Draw(Recorded);
+	ASSERT_EQ(Recorded.m_vQuads.size(), 1u);
+	EXPECT_TRUE(Recorded.m_vAdditive[0]);
+	EXPECT_EQ(Recorded.m_vQuads[0][0].m_Pos, vec2(-8, 2));
+	EXPECT_EQ(Recorded.m_vQuads[0][2].m_Pos, vec2(0, 4));
+	for(const auto &Vertex : Recorded.m_vQuads[0])
+		EXPECT_EQ(Vertex.m_Color, IGraphics::NormalizeColor(Color));
+}
+
+TEST(QmTeeTrailState, OffscreenHistoryCanReenterAtTheMovingCapOrASurvivingSample)
+{
+	using namespace qm_tee_trail;
+	CTrailState State;
+	std::vector<CTrailPart> vVisible;
+	const vec2 Min(0, -2), Max(1, 2);
+	State.Update({-14, 0}, 10, 6, 5);
+	State.Update({-2, 0}, 12, 6, 5);
+	EXPECT_FALSE(State.ExportVisible(vVisible, Min, Max));
+	State.Update({0, 0}, 13, 2, 5);
+	ASSERT_TRUE(State.ExportVisible(vVisible, Min, Max));
+	EXPECT_EQ(vVisible.front().m_Pos, vec2(0, 0));
+	State.Update({10, 0}, 14, 10, 5);
+	ASSERT_TRUE(State.ExportVisible(vVisible, Min, Max));
+	EXPECT_EQ(vVisible.front().m_Pos, vec2(10, 0));
+	State.Update({28, 0}, 18, 6, 5);
+	EXPECT_FALSE(State.ExportVisible(vVisible, Min, Max));
+	EXPECT_FALSE(State.ExportVisible(vVisible, Min, Max));
+	ASSERT_TRUE(State.ExportVisible(vVisible, {10, -2}, {11, 2}));
+	EXPECT_EQ(vVisible.back().m_Pos, vec2(4, 0));
+	State.Reset();
+	State.Update({-12, 1}, 100, 6, 30);
+	State.Update({0, 1}, 102, 6, 30);
+	ASSERT_TRUE(State.ExportVisible(vVisible, Min, Max));
+	EXPECT_EQ(vVisible.back().m_Pos, vec2(-12, 1));
 }

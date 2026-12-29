@@ -2595,7 +2595,12 @@ private:
 	int m_SelectedIndex;
 	int m_SelectedServerIndex = -1;
 	bool m_ServerBrowserShouldRevealSelection;
-	std::vector<CUIElement *> m_avpServerBrowserUiElements[IServerBrowser::NUM_TYPES];
+	struct SBrowserPageRows
+	{
+		CListBoxRowSlots m_Slots;
+		std::vector<CUIElement *> m_vpElements;
+	};
+	std::array<SBrowserPageRows, IServerBrowser::NUM_TYPES> m_aBrowserPageRows;
 	void RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated);
 	void RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItemActivated, bool TextInputWasActive);
 	// 地图预览弹窗：行内触发（悬停 200ms / 右键）与弹层内容。

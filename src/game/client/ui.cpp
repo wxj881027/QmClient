@@ -52,11 +52,39 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 using namespace FontIcons;
 
 namespace
 {
+	// 析构和异常回滚不能再次抛出。设备删除指令无法提交时把完整所有权交给帧末重试。
+	void ReleaseUiTextContainer(ITextRender &TextRender, STextContainerIndex &Index) noexcept
+	{
+		try
+		{
+			TextRender.DeleteTextContainer(Index);
+		}
+		catch(...)
+		{
+			TextRender.ReleaseTemporaryTextContainer(Index);
+		}
+	}
+
+	// 自动上传可能在已经取得合法槽位后失败。未完成的网格不能成为下一帧的命中项。
+	void CreateUiTextContainer(ITextRender &TextRender, STextContainerIndex &Index, CTextCursor &Cursor, const char *pText, int Length = -1)
+	{
+		try
+		{
+			TextRender.CreateTextContainer(Index, &Cursor, pText, Length);
+		}
+		catch(...)
+		{
+			ReleaseUiTextContainer(TextRender, Index);
+			throw;
+		}
+	}
+
 	void MeasureEditBoxText(ITextRender *pTextRender, CLineInput *pLineInput, float FontSize, float LineWidth = -1.0f, float LineSpacing = 0.0f)
 	{
 		// 纯测量只收集字形和尺寸，不运行真实输入框的选区、光标及 IME 生命周期。
@@ -254,6 +282,11 @@ void CUIElement::SUIElementRect::Reset()
 	m_FontSize = -1.0f;
 	m_TextAlign = -1;
 	m_LabelMaxWidth = -2.0f;
+	m_MinimumFontSize = -1.0f;
+	m_FontSizeStep = -1.0f;
+	m_EnableWidthCheck = false;
+	m_LabelLength = -1;
+	m_pReadCursor.reset();
 	m_LabelFlags = -1;
 	m_LineCount = 0;
 	m_BiggestCharacterHeight = 0.0f;
@@ -456,15 +489,17 @@ void CUi::ResetUIElement(CUIElement &UIElement) const
 	for(CUIElement::SUIElementRect &Rect : UIElement.m_vUIRects)
 	{
 		Graphics()->DeleteQuadContainer(Rect.m_UIRectQuadContainer);
-		TextRender()->DeleteTextContainer(Rect.m_UITextContainer);
+		ReleaseUiTextContainer(*TextRender(), Rect.m_UITextContainer);
 		Rect.Reset();
 	}
 }
 
 void CUi::OnElementsReset()
 {
-	for(auto &Label : m_vQmCachedIconLabels)
-		TextRender()->DeleteTextContainer(Label.m_Container);
+	for(auto &Bucket : m_vQmCachedIconLabels)
+		for(auto &pLabel : Bucket)
+			if(pLabel)
+				ReleaseUiTextContainer(*TextRender(), pLabel->m_Container);
 	m_vQmCachedIconLabels.clear();
 	for(CUIElement *pEl : m_vpUIElements)
 	{
@@ -2213,62 +2248,50 @@ static SCursorAndBoundingBox CalcFontSizeCursorHeightAndBoundingBox(ITextRender 
 	const int FlagsWithoutStop = Flags & ~(TEXTFLAG_STOP_AT_END | TEXTFLAG_ELLIPSIS_AT_END);
 	const float MaxTextWidthWithoutStop = Flags == FlagsWithoutStop ? LabelProps.m_MaxWidth : -1.0f;
 
-	float TextBoundingHeight = 0.0f;
-	float TextHeight = 0.0f;
-	int LineCount = 0;
-	STextSizeProperties TextSizeProps{};
-	TextSizeProps.m_pHeight = &TextHeight;
-	TextSizeProps.m_pMaxCharacterHeightInLine = &TextBoundingHeight;
-	TextSizeProps.m_pLineCount = &LineCount;
-
 	const float Minimum = std::max(0.0f, LabelProps.m_MinimumFontSize);
-	Size = std::max(Size, Minimum);
-	const float StartSize = Size;
-
-	// 一次测量：宽度按候选字号算，同时把高度 / 行高 / 行数出参刷新到最新一档。
-	// 测量次数就是这个函数的全部成本，所以绝大多数标签只走下面第一次调用。
-	// 只有真正落在下限时才放开 STOP/ELLIPSIS（判据换成含省略号的真实宽度）；
-	// 二分中间档必须和起点用同一套 flags，否则宽度不再随字号单调。
-	auto Measure = [&](const float Candidate, const bool AtMinimum) {
-		Size = Candidate;
-		if((AtMinimum || !LabelProps.m_EnableWidthCheck) && Flags != FlagsWithoutStop)
-			return pTextRender->TextWidth(Candidate, pText, -1, LabelProps.m_MaxWidth, Flags, TextSizeProps);
-		return pTextRender->TextWidth(Candidate, pText, -1, MaxTextWidthWithoutStop, FlagsWithoutStop, TextSizeProps);
+	const float StartSize = std::max(Size, Minimum);
+	// 下限才按实际截断方式测量。其它候选使用相同的首尾留白和换行规则。
+	const auto Measure = [&](float Candidate, bool AtMinimum) {
+		SCursorAndBoundingBox Bounds{};
+		STextSizeProperties Props{};
+		Props.m_pHeight = &Bounds.m_TextSize.y;
+		Props.m_pMaxCharacterHeightInLine = &Bounds.m_BiggestCharacterHeight;
+		Props.m_pLineCount = &Bounds.m_LineCount;
+		const bool Stop = (AtMinimum || !LabelProps.m_EnableWidthCheck) && Flags != FlagsWithoutStop;
+		Bounds.m_TextSize.x = pTextRender->TextWidth(Candidate, pText, -1, Stop ? LabelProps.m_MaxWidth : MaxTextWidthWithoutStop, Stop ? Flags : FlagsWithoutStop, Props);
+		return Bounds;
 	};
 
-	float TextWidth = Measure(StartSize, StartSize <= Minimum + 0.0001f);
-	// 起始字号已经贴着下限（例如「不缩字号」的元数据行）时没有可行区间，
-	// 直接交给截断/省略号，省掉一次无意义的下限测量。
-	if(LabelProps.m_EnableWidthCheck && StartSize > Minimum + 0.0001f && TextWidth > MaxTextWidth + 0.001f)
+	Size = StartSize;
+	auto Best = Measure(StartSize, StartSize <= Minimum + 0.0001f);
+	if(LabelProps.m_EnableWidthCheck && StartSize > Minimum + 0.0001f && Best.m_TextSize.x > MaxTextWidth + 0.001f)
 	{
-		// 需要缩字号。先探下限：连最下一档也放不下时没有可行解，
-		// 再逐档递减只是白花测量，直接交给调用方的截断 / 省略号。
-		const float MinimumWidth = Measure(Minimum, true);
-		if(MinimumWidth > MaxTextWidth + 0.001f)
+		Size = Minimum;
+		Best = Measure(Minimum, true);
+		if(Best.m_TextSize.x <= MaxTextWidth + 0.001f)
 		{
-			TextWidth = MinimumWidth;
-		}
-		else
-		{
-			// 可行区间 [Minimum, StartSize] 上二分夹逼。档位只当精度用：
-			// 步进 0.5 时字号可以落在半档上，视觉上是连续缩放而不是一格一格跳；
-			// 步进 1 时最后量化回整数档，与历史行为逐值相同。
-			Size = ResolveFittedFontSize(StartSize, Minimum, MaxTextWidth, LabelProps.m_FontSizeStep, [&](const float Candidate) {
-				return Measure(Candidate, false);
+			// 二分中的可行下界只会向上移动。保留该档的所有度量，供末次复核和对齐直接使用。
+			float BestSize = Minimum;
+			Size = ResolveFittedFontSize(StartSize, Minimum, MaxTextWidth, LabelProps.m_FontSizeStep, [&](float Candidate) {
+				if(Candidate == BestSize)
+					return Best.m_TextSize.x;
+				const auto Bounds = Measure(Candidate, false);
+				if(Bounds.m_TextSize.x <= MaxTextWidth + 0.001f)
+				{
+					BestSize = Candidate;
+					Best = Bounds;
+				}
+				return Bounds.m_TextSize.x;
 			});
-			TextWidth = Measure(Size, Size <= Minimum + 0.0001f);
+			if(Size != BestSize)
+				Best = Measure(Size, Size <= Minimum + 0.0001f);
 		}
 	}
 
-	// 测量用的 TextWidth 不带行距，多行标签按调用方的行距补齐总高，
-	// 否则 MC/MR 对齐会按更矮的盒子居中。
-	if(LineCount > 1 && LabelProps.m_LineSpacing > 0.0f)
-		TextHeight += (LineCount - 1) * LabelProps.m_LineSpacing;
-	SCursorAndBoundingBox Res{};
-	Res.m_TextSize = vec2(TextWidth, TextHeight);
-	Res.m_BiggestCharacterHeight = TextBoundingHeight;
-	Res.m_LineCount = LineCount;
-	return Res;
+	// TextWidth 不带行距，多行标签按调用方的行距补齐总高。
+	if(Best.m_LineCount > 1 && LabelProps.m_LineSpacing > 0.0f)
+		Best.m_TextSize.y += (Best.m_LineCount - 1) * LabelProps.m_LineSpacing;
+	return Best;
 }
 
 static int GetFlagsForLabelProperties(const SLabelProperties &LabelProps, const CTextCursor *pReadCursor)
@@ -2319,68 +2342,39 @@ bool CUi::DrawCachedQmIconLabel(const CUIRect &Rect, const char *pText, float Si
 {
 	if(Count <= 0 || !std::isfinite(Size) || Size <= 0.0f)
 		return false;
-	float X0, Y0, X1, Y1;
-	Graphics()->GetScreen(&X0, &Y0, &X1, &Y1);
-	const float PixelScale = Y1 > Y0 ? Graphics()->ScreenHeight() / (Y1 - Y0) : 1.0f;
-	const float PixelScaleX = X1 > X0 ? Graphics()->ScreenWidth() / (X1 - X0) : 1.0f;
 	const int Weight = NormalizeQmIconWeight(g_Config.m_QmUiIconWeight);
-	const EFontPreset Preset = TextRender()->GetFontPreset();
-	const unsigned Flags = TextRender()->GetRenderFlags() & ~TEXT_RENDER_FLAG_ONE_TIME_USE;
-	SQmCachedIconLabel *pLabel = nullptr;
-	for(auto &Label : m_vQmCachedIconLabels)
+	const auto Layout = TextRender()->GetTextContainerLayout();
+	// 每个图标只查同桶的四项。连续字号动画仍限制在 256 项内，淘汰不搬移其它桶。
+	if(m_vQmCachedIconLabels.empty())
+		m_vQmCachedIconLabels.resize(64);
+	const size_t Hash = std::hash<std::string_view>{}(pText) ^ std::hash<float>{}(Size) ^ static_cast<size_t>(Layout.m_FontPreset);
+	auto &Bucket = m_vQmCachedIconLabels[Hash % m_vQmCachedIconLabels.size()];
+	auto It = std::find_if(Bucket.begin(), Bucket.end(), [&](const auto &pEntry) {
+		return pEntry && pEntry->m_FontSize == Size && pEntry->m_Weight == Weight && pEntry->m_Layout == Layout && pEntry->m_Text == pText;
+	});
+	if(It == Bucket.end())
 	{
-		if(Label.m_FontSize == Size && Label.m_PixelScale == PixelScale && Label.m_PixelScaleX == PixelScaleX && Label.m_Weight == Weight && Label.m_Preset == Preset && Label.m_Flags == Flags && Label.m_Text == pText)
-		{
-			pLabel = &Label;
-			break;
-		}
+		It = Bucket.end() - 1;
+		if(!*It)
+			*It = std::make_unique<SQmCachedIconLabel>();
+		else
+			TextRender()->DeleteTextContainer((*It)->m_Container);
+		(*It)->m_Text = pText;
+		(*It)->m_FontSize = Size;
+		(*It)->m_Layout = Layout;
+		(*It)->m_Weight = Weight;
 	}
-	if(pLabel == nullptr)
-	{
-		// 动画连续字号不能让容器无限增长；淘汰时先归还对应 GPU 资源。
-		if(m_vQmCachedIconLabels.size() >= 256)
-		{
-			TextRender()->DeleteTextContainer(m_vQmCachedIconLabels.front().m_Container);
-			m_vQmCachedIconLabels.erase(m_vQmCachedIconLabels.begin());
-		}
-		m_vQmCachedIconLabels.push_back({pText, Size, PixelScale, PixelScaleX, Weight, Preset, Flags, {}, {}, 0.0f});
-		pLabel = &m_vQmCachedIconLabels.back();
-	}
+	std::rotate(Bucket.begin(), It, It + 1);
+	auto *pLabel = Bucket.front().get();
 	if(!pLabel->m_Container.Valid())
 	{
 		CTextCursor Cursor;
 		Cursor.m_FontSize = Size;
-		const ColorRGBA PreviousColor = TextRender()->GetTextColor();
-		const ColorRGBA PreviousOutline = TextRender()->GetTextOutlineColor();
-		const unsigned PreviousFlags = TextRender()->GetRenderFlags();
+		const CUiScopedTextRenderState TextState(*TextRender());
 		TextRender()->TextColor(ColorRGBA(1, 1, 1, 1));
 		TextRender()->TextOutlineColor(ColorRGBA(1, 1, 1, 1));
-		TextRender()->SetRenderFlags(Flags);
-		try
-		{
-			TextRender()->CreateTextContainer(pLabel->m_Container, &Cursor, pText);
-		}
-		catch(...)
-		{
-			// CreateTextContainer 也可能在自动上传阶段失败；失败身份不能留在缓存里。
-			try
-			{
-				TextRender()->DeleteTextContainer(pLabel->m_Container);
-			}
-			catch(...)
-			{
-			}
-			pLabel->m_Container = {};
-			pLabel->m_Size = {};
-			pLabel->m_BiggestCharacterHeight = 0.0f;
-			TextRender()->SetRenderFlags(PreviousFlags);
-			TextRender()->TextColor(PreviousColor);
-			TextRender()->TextOutlineColor(PreviousOutline);
-			throw;
-		}
-		TextRender()->SetRenderFlags(PreviousFlags);
-		TextRender()->TextColor(PreviousColor);
-		TextRender()->TextOutlineColor(PreviousOutline);
+		TextRender()->SetRenderFlags(Layout.m_RenderFlags);
+		CreateUiTextContainer(*TextRender(), pLabel->m_Container, Cursor, pText);
 		pLabel->m_Size = vec2(Cursor.m_LongestLineWidth, Cursor.Height());
 		pLabel->m_BiggestCharacterHeight = Cursor.m_MaxCharacterHeight;
 	}
@@ -2400,15 +2394,7 @@ bool CUi::DrawCachedQmIconLabel(const CUIRect &Rect, const char *pText, float Si
 	}
 	catch(...)
 	{
-		// 绘制中途失败时清掉缓存身份，避免下一帧复用只有半套 GPU 资源的容器。
-		try
-		{
-			TextRender()->DeleteTextContainer(pLabel->m_Container);
-		}
-		catch(...)
-		{
-		}
-		pLabel->m_Container = {};
+		ReleaseUiTextContainer(*TextRender(), pLabel->m_Container);
 		throw;
 	}
 	CQmIconDrawDiagnostics::Record(Count);
@@ -2507,7 +2493,12 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 
 	RectEl.m_TextAlign = Align;
 	RectEl.m_LabelMaxWidth = LabelProps.m_MaxWidth;
-	RectEl.m_LabelFlags = Flags;
+	RectEl.m_MinimumFontSize = LabelProps.m_MinimumFontSize;
+	RectEl.m_FontSizeStep = LabelProps.m_FontSizeStep;
+	RectEl.m_EnableWidthCheck = LabelProps.m_EnableWidthCheck;
+	RectEl.m_LabelLength = StrLen;
+	RectEl.m_ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
+	RectEl.m_pReadCursor = pReadCursor && !pReadCursor->m_pfnColorSampler ? std::make_shared<CTextCursor>(*pReadCursor) : nullptr;
 	RectEl.m_LineCount = TextBounds.m_LineCount;
 	RectEl.m_BiggestCharacterHeight = TextBounds.m_BiggestCharacterHeight;
 	RectEl.m_TextColor = TextRender()->GetTextColor();
@@ -2520,10 +2511,14 @@ void CUi::DoLabel(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, cons
 	TextRender()->SetRenderFlags(RectEl.m_TextLayout.m_RenderFlags);
 	if(!RectEl.m_TextColorBaked)
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
-	TextRender()->CreateTextContainer(RectEl.m_UITextContainer, &Cursor, pText, StrLen);
+	CreateUiTextContainer(*TextRender(), RectEl.m_UITextContainer, Cursor, pText, StrLen);
+	RectEl.m_LabelFlags = Flags;
+	// 排版过程中会用下一段覆盖已消费的色段，缓存应比较调用者的原始请求。
+	if(LabelProps.m_vColorSplits.size() > 1)
+		Cursor.m_vColorSplits = LabelProps.m_vColorSplits;
 	// 底色只在烘色时参与重建判定（色段没覆盖全文才有字符用它）。
 	RectEl.m_TextColorBakedBase = RectEl.m_TextColorBaked ? RectEl.m_TextColor : ColorRGBA(-1, -1, -1, -1);
-	RectEl.m_Cursor = Cursor;
+	RectEl.m_Cursor = std::move(Cursor);
 }
 
 void CUi::RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, int Align) const
@@ -2561,24 +2556,29 @@ void CUi::RenderLabelTextContainerAligned(const CUIElement::SUIElementRect &Rect
 	CQmIconDrawDiagnostics::Record(RectEl.m_NumQmIcons);
 }
 
-bool CUi::LabelStreamedNeedsBuild(const CUIElement::SUIElementRect &RectEl, const CUIRect &Rect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const
+bool CUi::LabelStreamedNeedsBuild(const CUIElement::SUIElementRect &RectEl, const CUIRect &Rect, const char *pText, float Size, int /*Align*/, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor) const
 {
 	const int Flags = GetFlagsForLabelProperties(LabelProps, pReadCursor);
-	const int ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
+	// 容器在局部原点创建，高度和对齐只影响提交位置。仅自动缩字且没有显式行宽时，
+	// 外框宽度才参与字号选择。显式行宽始终参与换行和截断判定。
+	const bool FitToRect = LabelProps.m_EnableWidthCheck && LabelProps.m_MaxWidth == -1.0f;
+	const bool SameCursor = pReadCursor ?
+					!pReadCursor->m_pfnColorSampler && RectEl.m_pReadCursor && *RectEl.m_pReadCursor == *pReadCursor :
+					RectEl.m_ReadCursorGlyphCount == -1;
 	auto Layout = TextRender()->GetTextContainerLayout();
 	const auto Icons = pReadCursor == nullptr ? QmIconLabelGlyphs(Layout.m_FontPreset, pText, StrLen) : SQmIconLabelGlyphs{};
 	Layout.m_FontPreset = Icons.FontPreset(Layout.m_FontPreset);
 	if((!RectEl.m_UITextContainer.Valid() && pText[0] != '\0' && StrLen != 0) ||
-		RectEl.m_Width != Rect.w || RectEl.m_Height != Rect.h ||
-		RectEl.m_ReadCursorGlyphCount != ReadCursorGlyphCount || RectEl.m_TextLayout != Layout ||
-		RectEl.m_NumQmIcons != Icons.m_Count || RectEl.m_aQmIcons != Icons.m_aIcons ||
-		RectEl.m_FontSize != Size || RectEl.m_TextAlign != Align || RectEl.m_LabelMaxWidth != LabelProps.m_MaxWidth || RectEl.m_LabelFlags != Flags ||
+		(FitToRect && RectEl.m_Width != Rect.w) || RectEl.m_TextLayout != Layout ||
+		RectEl.m_EnableWidthCheck != LabelProps.m_EnableWidthCheck || RectEl.m_MinimumFontSize != LabelProps.m_MinimumFontSize ||
+		(LabelProps.m_EnableWidthCheck && RectEl.m_FontSizeStep != LabelProps.m_FontSizeStep) ||
+		RectEl.m_Cursor.m_LineSpacing != LabelProps.m_LineSpacing || RectEl.m_LabelLength != StrLen ||
+		!SameCursor || RectEl.m_NumQmIcons != Icons.m_Count || RectEl.m_aQmIcons != Icons.m_aIcons ||
+		RectEl.m_FontSize != Size || RectEl.m_LabelMaxWidth != LabelProps.m_MaxWidth || RectEl.m_LabelFlags != Flags ||
 		!RectEl.BakedColorMatches(LabelProps.m_vColorSplits, TextRender()->GetTextColor()))
 		return true;
 
-	if(StrLen < 0)
-		return str_comp(RectEl.m_Text.c_str(), pText) != 0;
-	return StrLen != (int)RectEl.m_Text.size() || str_comp_num(RectEl.m_Text.c_str(), pText, StrLen) != 0;
+	return RectEl.m_Text != pText;
 }
 
 void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRect, const char *pText, float Size, int Align, const SLabelProperties &LabelProps, int StrLen, const CTextCursor *pReadCursor, bool Render, bool *pTextContainerRecreated) const
@@ -2599,17 +2599,9 @@ void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRe
 	{
 		TextRender()->DeleteTextContainer(RectEl.m_UITextContainer);
 
-		RectEl.m_Width = pRect->w;
-		RectEl.m_Height = pRect->h;
-
-		if(StrLen > 0)
-			RectEl.m_Text = std::string(pText, StrLen);
-		else if(StrLen < 0)
-			RectEl.m_Text = pText;
-		else
-			RectEl.m_Text.clear();
-
-		RectEl.m_ReadCursorGlyphCount = pReadCursor == nullptr ? -1 : pReadCursor->m_GlyphCount;
+		// 只在整次构建完成后发布有效标志，空分段即使没有网格也要保留正确游标。
+		RectEl.m_LabelFlags = -1;
+		RectEl.m_Text = pText;
 
 		CUIRect TmpRect;
 		TmpRect.x = 0;
@@ -2618,9 +2610,10 @@ void CUi::DoLabelStreamed(CUIElement::SUIElementRect &RectEl, const CUIRect *pRe
 		TmpRect.h = pRect->h;
 
 		DoLabel(RectEl, &TmpRect, pText, Size, TEXTALIGN_TL, LabelProps, StrLen, pReadCursor);
-		// 容器按左上角创建，缓存记录调用者的实际对齐，避免每帧重复重建。
-		RectEl.m_TextAlign = Align;
 	}
+	RectEl.m_Width = pRect->w;
+	RectEl.m_Height = pRect->h;
+	RectEl.m_TextAlign = Align;
 
 	if(Render && RectEl.m_UITextContainer.Valid())
 	{
@@ -3768,7 +3761,7 @@ void CCachedText::Update(ITextRender *pTextRender, const char *pText, float Font
 	const CUiScopedTextRenderState TextState(*pTextRender);
 	pTextRender->SetRenderFlags(Layout.m_RenderFlags);
 	pTextRender->TextColor(pTextRender->DefaultTextColor());
-	pTextRender->CreateTextContainer(m_TextContainerIndex, &Cursor, m_Text.c_str());
+	CreateUiTextContainer(*pTextRender, m_TextContainerIndex, Cursor, m_Text.c_str());
 
 	// 空文本不会留下容器，此时不记录所有者，析构时也就无需归还。
 	if(m_TextContainerIndex.Valid())
@@ -3804,7 +3797,7 @@ CCachedText::~CCachedText()
 	// 由 Update/Reset 传入的渲染器归还容器；渲染器生命周期长于所有 CCachedText
 	// （客户端关闭时 CUi 会先清空缓存并停止使用文本渲染器）。
 	if(m_pTextContainerOwner != nullptr)
-		m_pTextContainerOwner->DeleteTextContainer(m_TextContainerIndex);
+		ReleaseUiTextContainer(*m_pTextContainerOwner, m_TextContainerIndex);
 }
 
 void CUi::RenderTime(CUIRect TimeRect, float FontSize, int Seconds, bool NotFinished, int Millis, bool TrueMilliseconds, CCachedText &SecondsText, CCachedText &MillisText, ColorRGBA Color) const

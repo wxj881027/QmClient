@@ -153,8 +153,21 @@ void qm_tee_trail::CTrailState::Reset()
 	m_Head = CTrailPart();
 }
 
+void qm_tee_trail::CTrailState::IncludePosition(vec2 Pos)
+{
+	m_MinPos.x = std::min(m_MinPos.x, Pos.x);
+	m_MinPos.y = std::min(m_MinPos.y, Pos.y);
+	m_MaxPos.x = std::max(m_MaxPos.x, Pos.x);
+	m_MaxPos.y = std::max(m_MaxPos.y, Pos.y);
+}
+
 void qm_tee_trail::CTrailState::Push(const CTrailPart &Point)
 {
+	// 只扩张固定采样点的范围。过期和环形覆盖最多让范围偏大，移动端帽单独检查。
+	if(m_Count == 0)
+		m_MinPos = m_MaxPos = Point.m_Pos;
+	else
+		IncludePosition(Point.m_Pos);
 	if(m_Count == MAX_POINTS)
 	{
 		m_First = (m_First + 1) % MAX_POINTS;
@@ -205,6 +218,7 @@ void qm_tee_trail::CTrailState::Update(vec2 Position, double Time, float Speed, 
 			else
 			{
 				LastPoint = m_Head;
+				IncludePosition(m_Head.m_Pos);
 				m_Uncolored = std::max(m_Uncolored, size_t{1});
 			}
 		}
@@ -297,14 +311,25 @@ bool qm_tee_trail::CTrailState::ExportVisible(std::vector<CTrailPart> &vOut, vec
 	if(m_Count != 0)
 	{
 		int Mask = Outside(m_Head.m_Pos);
-		const CTrailPart *pPrevious = &m_Head;
-		for(size_t i = m_Count; Mask && i > 0; --i)
+		if(Mask && !(Mask & Outside(m_MinPos) & Outside(m_MaxPos)))
 		{
-			const auto &Point = m_aPoints[(m_First + i - 1) % MAX_POINTS];
-			if(DistinctTrailPoint(*pPrevious, Point))
+			// 旧尾端可能已经出队。仅在范围跨过视口边缘时检查去重后的实际采样。
+			const CTrailPart *pPrevious = &m_Head;
+			for(size_t i = m_Count; Mask && i > 0; --i)
 			{
-				Mask &= Outside(Point.m_Pos);
-				pPrevious = &Point;
+				const auto &Point = m_aPoints[(m_First + i - 1) % MAX_POINTS];
+				if(DistinctTrailPoint(*pPrevious, Point))
+				{
+					Mask &= Outside(Point.m_Pos);
+					pPrevious = &Point;
+				}
+			}
+			if(Mask)
+			{
+				// 收紧一次即可让后续屏外帧跳过整条历史。
+				m_MinPos = m_MaxPos = m_aPoints[m_First].m_Pos;
+				for(size_t i = 1; i < m_Count; ++i)
+					IncludePosition(m_aPoints[(m_First + i) % MAX_POINTS].m_Pos);
 			}
 		}
 		if(!Mask)
@@ -446,8 +471,9 @@ void qm_tee_trail::BuildEffect(const std::vector<CTrailPart> &vTrail, int Style,
 	AppendEffect(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, vOut, PixelSize, Taper, Fade, pPixelNoiseCache);
 }
 
+template<typename TSubmit>
 static void GenerateTrail(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed,
-	std::vector<qm_tee_trail::SQuad> &vOut, float PixelSize, bool Taper, bool Fade, qm_tee_trail::CPixelNoiseCache *pPixelNoiseCache, const qm_tee_trail::SVisibleMesh *pTarget)
+	float PixelSize, bool Taper, bool Fade, qm_tee_trail::CPixelNoiseCache *pPixelNoiseCache, TSubmit &&Submit)
 {
 	using namespace qm_tee_trail;
 	if(vTrail.size() < 2 || !std::isfinite(CurTime) || !std::isfinite(Width) || !std::isfinite(PixelSize))
@@ -456,43 +482,48 @@ static void GenerateTrail(const std::vector<CTrailPart> &vTrail, int Style, bool
 	PixelSize = std::clamp(PixelSize, 0.025f, 8.0f);
 	Width = Width > 0 ? Width : (Style == STYLE_ORIGINAL ? PixelSize * 0.5f : 4.0f);
 	const std::span<const CTrailPart> Trail(vTrail.data(), std::min(vTrail.size(), MAX_POINTS + 1));
-	const CQuadOutput Output(vOut);
-	size_t NormalEnd = vOut.size();
 	for(size_t First = 0; First < Trail.size();)
 	{
 		size_t End = First + 1;
 		while(End < Trail.size() && Trail[End].m_Segment == Trail[First].m_Segment)
 			++End;
-		if(First == 0 && End == Trail.size())
-		{
-			BuildTrailSegment(Trail, Style, UsePresetPalette, CurTime, Width, Seed, CQuadOutput(vOut, pTarget), PixelSize, Taper, Fade, pPixelNoiseCache);
-			return;
-		}
-		// 分段只隔开位置来源的跳变；旧段仍按原始出生时间参与绘制和消散。
+		// 分段只隔开位置来源的跳变，全部段共用本角色的裁剪前预算。
+		Submit(First != 0 || End != Trail.size(), [&](const CQuadOutput &Output) {
+			BuildTrailSegment(Trail.subspan(First, End - First), Style, UsePresetPalette, CurTime, Width, Seed, Output, PixelSize, Taper, Fade, pPixelNoiseCache);
+		});
+		First = End;
+	}
+}
+
+void qm_tee_trail::AppendEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
+{
+	const CQuadOutput Output(vOut);
+	size_t NormalEnd = vOut.size();
+	GenerateTrail(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, PixelSize, Taper, Fade, pPixelNoiseCache, [&](bool Split, auto &&Build) {
 		const size_t PreviousSize = vOut.size();
-		BuildTrailSegment(Trail.subspan(First, End - First), Style, UsePresetPalette, CurTime, Width, Seed, Output, PixelSize, Taper, Fade, pPixelNoiseCache);
-		// 只有发生断点才需要把新段主体移到本角色的发光层前面。
+		Build(Output);
+		if(!Split)
+			return;
+		// 预览仍需完整浮点几何用于坐标变换，保留各段主体在前、发光在后的顺序。
 		size_t BodyEnd = PreviousSize;
 		while(BodyEnd < vOut.size() && !vOut[BodyEnd].m_Additive)
 			++BodyEnd;
 		if(NormalEnd < PreviousSize && BodyEnd > PreviousSize)
 			std::rotate(vOut.begin() + NormalEnd, vOut.begin() + PreviousSize, vOut.begin() + BodyEnd);
 		NormalEnd += BodyEnd - PreviousSize;
-		First = End;
-	}
-	if(pTarget)
-		for(const auto &Quad : vOut)
-			pTarget->Add(Quad);
-}
-
-void qm_tee_trail::AppendEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed, std::vector<SQuad> &vOut, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
-{
-	GenerateTrail(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, vOut, PixelSize, Taper, Fade, pPixelNoiseCache, nullptr);
+	});
 }
 
 void qm_tee_trail::BuildVisibleEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed,
-	const SVisibleMesh &Target, std::vector<SQuad> &vSplitQuads, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
+	const SVisibleMesh &Target, std::vector<IGraphics::TSolidQuad> &vSplitGlow, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache)
 {
-	vSplitQuads.clear();
-	GenerateTrail(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, vSplitQuads, PixelSize, Taper, Fade, pPixelNoiseCache, &Target);
+	vSplitGlow.clear();
+	auto Layers = Target;
+	const CQuadOutput Output(Layers);
+	GenerateTrail(vTrail, Style, UsePresetPalette, CurTime, Width, Seed, PixelSize, Taper, Fade, pPixelNoiseCache, [&](bool Split, auto &&Build) {
+		Layers.m_pDeferredGlow = Split ? &vSplitGlow : nullptr;
+		Build(Output);
+	});
+	for(const auto &Quad : vSplitGlow)
+		Target.m_Mesh.Add(Quad, true);
 }

@@ -7,6 +7,8 @@
 #include <base/sphore.h>
 #include <base/thread.h>
 
+#include <engine/job_policy.h>
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -15,13 +17,6 @@
 #include <vector>
 
 class CJobPool;
-// 只影响尚未开始的工作。同一优先级按提交顺序取出，不抢占正在运行的作业。
-enum class EJobPriority
-{
-	INTERACTIVE,
-	NORMAL,
-	BACKGROUND,
-};
 
 /**
  * A job which runs in a worker thread of a job pool.
@@ -92,8 +87,9 @@ private:
 	enum class EContinuation : unsigned char
 	{
 		NONE,
-		WAIT_INPUT,
+		WAIT_INPUT, // Run 正在交还执行权，生产者可以直接交付信号。
 		INPUT_READY,
+		SUSPENDED, // 已交给等待队列，修改链表需要持有队列锁。
 	};
 	std::atomic<EContinuation> m_Continuation{EContinuation::NONE};
 
@@ -186,6 +182,7 @@ struct IJob::SQueues
 	{
 		std::shared_ptr<IJob> m_pFirst;
 		IJob *m_pLast = nullptr; // 队首拥有整条链，队尾只借用最后一项。
+		size_t m_Size = 0;
 
 		void Push(std::shared_ptr<IJob> pJob);
 		std::shared_ptr<IJob> Unlink(IJob &Job);
@@ -205,8 +202,14 @@ struct IJob::SQueues
 	std::array<SQueue, 3> m_aQueues GUARDED_BY(m_Lock);
 	SQueue m_Suspended GUARDED_BY(m_Lock);
 	SEMAPHORE m_Semaphore;
+	// 任意线程均可领取交互作业。只有普通和后台作业需要占用下列名额。
+	size_t m_FreeRegularSlots GUARDED_BY(m_Lock) = 0;
+	// 等待总数包含已收到信号但还没重新取得队列锁的线程。
 	size_t m_Waiting GUARDED_BY(m_Lock) = 0;
-	void Wake(size_t Count) REQUIRES(m_Lock);
+	size_t m_Notified GUARDED_BY(m_Lock) = 0;
+	size_t InteractiveCount() const REQUIRES(m_Lock);
+	size_t RegularCount() const REQUIRES(m_Lock);
+	void WakeReady() REQUIRES(m_Lock);
 };
 
 /**
@@ -255,7 +258,7 @@ public:
 	void Init(int NumThreads) REQUIRES(!m_pQueues->m_Lock);
 
 	// 失败时回收已启动线程并恢复关闭状态；可在主线程重新尝试。
-	bool TryInit(int NumThreads, THREAD_CREATE pfnCreate = thread_try_init) REQUIRES(!m_pQueues->m_Lock);
+	bool TryInit(int NumThreads, THREAD_CREATE pfnCreate = thread_try_init, EJobPoolPolicy Policy = EJobPoolPolicy::THROUGHPUT) REQUIRES(!m_pQueues->m_Lock);
 
 	/**
 	 * Shuts down the job pool. Aborts all abortable jobs. Then waits for all

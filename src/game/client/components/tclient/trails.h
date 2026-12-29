@@ -13,6 +13,7 @@
 
 #include <array>
 #include <memory>
+#include <new>
 
 // 只为参与绘制的玩家按需创建历史。稳定名单只比较位集，切换视角不会搬动存活的队列。
 class CTrailHistories
@@ -22,27 +23,33 @@ class CTrailHistories
 
 public:
 	const CClientScene::CIds &Tracked() const { return m_Tracked; }
-	void Select(const CClientScene::CIds &Next)
+	bool Select(const CClientScene::CIds &Next)
 	{
 		if(Next.Members() == m_Tracked.Members())
-			return;
+			return true;
+
+		// 在推进时钟或采样前准备整批历史。失败时旧名单中的每条轨迹都留在同一帧。
+		try
+		{
+			for(int Id : Next)
+				if(!m_apStates[Id])
+					m_apStates[Id] = std::make_unique<qm_tee_trail::CTrailState>();
+		}
+		catch(const std::bad_alloc &)
+		{
+			for(int Id : Next)
+				if(!m_Tracked.Contains(Id))
+					m_apStates[Id].reset();
+			return false;
+		}
 		for(int Id : m_Tracked)
 			if(!Next.Contains(Id))
 				m_apStates[Id].reset();
 		m_Tracked = Next;
+		return true;
 	}
-	void Reset(int Id)
-	{
-		if(m_apStates[Id])
-			m_apStates[Id]->Reset();
-	}
-	qm_tee_trail::CTrailState &State(int Id)
-	{
-		auto &pState = m_apStates[Id];
-		if(!pState)
-			pState = std::make_unique<qm_tee_trail::CTrailState>();
-		return *pState;
-	}
+	void Reset(int Id) { State(Id).Reset(); }
+	qm_tee_trail::CTrailState &State(int Id) { return *m_apStates[Id]; }
 };
 
 class CTrails : public CComponent
@@ -69,12 +76,13 @@ private:
 	qm_tee_trail::CTrailClock m_Clock;
 	int m_aPositionSources[MAX_CLIENTS] = {};
 	std::vector<CTrailPart> m_vTrail;
-	std::vector<qm_tee_trail::SQuad> m_vSplitQuads;
+	std::vector<IGraphics::TSolidQuad> m_vSplitGlow;
 	material::CSolidMesh m_Frame;
 	std::unique_ptr<qm_tee_trail::CPixelNoiseCache> m_pPixelNoiseCache;
 	int m_LastDummy = -1;
 	int m_LastStyle = -1;
 	int m_LastLength = -1;
+	void UpdateHistories(int Style, double Time, bool DummyChanged);
 	void RenderTeeTrails();
 };
 

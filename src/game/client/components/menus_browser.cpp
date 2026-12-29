@@ -751,6 +751,8 @@ void CMenus::OpenMapPreviewPopup(const CServerInfo *pItem)
 
 void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemActivated)
 {
+	// 离线浏览时也复用表头和即时标签，行内文字继续使用独立的流式容器。
+	const ITextRender::CScopedDrawCache BrowserText(*TextRender(), !Ui()->DrawingSuppressed());
 	static CListBox s_ListBox;
 	static CQmBrowserHeaderGesture s_HeaderGesture;
 	static int s_ReorderColIndex = -1;
@@ -893,9 +895,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 
 	enum
 	{
-		UI_ELEM_LOCK_ICON = 0,
-		UI_ELEM_FAVORITE_ICON,
-		UI_ELEM_NAME_1,
+		UI_ELEM_NAME_1 = 0,
 		UI_ELEM_NAME_2,
 		UI_ELEM_NAME_3,
 		UI_ELEM_DIFFICULTY,
@@ -903,13 +903,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		UI_ELEM_MAP_1,
 		UI_ELEM_MAP_2,
 		UI_ELEM_MAP_3,
-		UI_ELEM_FINISH_ICON,
-		UI_ELEM_MAP_PREVIEW_ICON,
 		UI_ELEM_PLAYERS,
-		UI_ELEM_FRIEND_ICON,
 		UI_ELEM_QM_CLIENTS,
 		UI_ELEM_PING,
-		UI_ELEM_KEY_ICON,
 		NUM_UI_ELEMS,
 	};
 
@@ -1623,32 +1619,21 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	const auto SetRowTextColor = [this](ColorRGBA Color) {
 		TextRender()->TextColor(Ui()->ScaleControlAlpha(Color));
 	};
-	const auto &&RenderBrowserIcons = [this, &SetRowTextColor](CUIElement::SUIElementRect &UIRect, CUIRect *pRect, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, EQmIcon Icon, const char *pText, int TextAlign, float FontSize = 14.0f) {
+	const auto RenderBrowserIcons = [this, &SetRowTextColor](CUIRect *pRect, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, EQmIcon Icon, const char *pText, int TextAlign, float FontSize = 14.0f) {
 		SetRowTextColor(TextColor);
 		TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(TextOutlineColor));
-		if(Icon != EQmIcon::COUNT)
-		{
-			// 图集优先；pText 为回退字形。
-			Ui()->DoLabel_QmIcon(pRect, Icon, pText, FontSize, TextAlign);
-		}
-		else
-		{
-			TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
-			TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-			Ui()->DoLabelStreamed(UIRect, pRect, pText, FontSize, TextAlign);
-			TextRender()->SetRenderFlags(0);
-			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-		}
+		// 所有图标都已有语义 ID，图集和字体回退都通过同一个入口绘制。
+		Ui()->DoLabel_QmIcon(pRect, Icon, pText, FontSize, TextAlign);
 		TextRender()->TextOutlineColor(Ui()->ScaleControlAlpha(BrowserTextOutlineColor()));
 		SetRowTextColor(BrowserTextColor());
 	};
 
-	std::vector<CUIElement *> &vpServerBrowserUiElements = m_avpServerBrowserUiElements[ServerBrowser()->GetCurrentType()];
-	// 按服务器稳定索引保存文本容器，而不是按排序后位置保存。排序按延迟/玩家
-	// 数变化时，位置会频繁交换；按位置缓存会让滚动每帧重建可见行的文字。
-	const int ServerCacheSize = std::max(ServerBrowser()->NumServers(), NumServers);
-	if(vpServerBrowserUiElements.size() < (size_t)ServerCacheSize)
-		vpServerBrowserUiElements.resize(ServerCacheSize, nullptr);
+	// 当前菜单持有各页的行索引和网格引用，网格本身随 UI 释放。
+	auto &PageRows = m_aBrowserPageRows[ServerBrowser()->GetCurrentType()];
+	auto &RowSlots = PageRows.m_Slots;
+	auto &vpServerBrowserUiElements = PageRows.m_vpElements;
+	const int ServerCount = ServerBrowser()->NumServers();
+	RowSlots.BeginPass(std::max(ServerCount, ServerBrowser()->NumSortedServers()));
 
 	const auto MeasureColumn = [&](int ColumnId, const char *pText, float FontSize, float Padding = 0.0f) {
 		if(MeasureColumnContent)
@@ -1662,7 +1647,6 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	int RowsRendered = 0;
 	int RowsIterated = 0;
 	m_BrowserHighlight.Set(g_Config.m_BrFilterString);
-	size_t VisibleRow = 0;
 	for(int i = FirstVisibleItem; i < EndVisibleItem; i++)
 	{
 		const CServerInfo *pItem = ServerBrowser()->SortedGet(vVisibleServerIndices[i]);
@@ -1688,9 +1672,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		// 几秒内把地区估算换成真实数值；结果写入 ping 缓存，之后打开直接显示。
 		// 同一行重复调用由 RequestServerPing 的队列/失败/同 IP 窗口判断去重。
 		ServerBrowser()->RequestServerPing(pItem->m_aAddresses[0]);
-		if(VisibleRow == m_qBrowserRows.size())
-			m_qBrowserRows.emplace_back();
-		CQmBrowserRowCache &RowText = m_qBrowserRows[VisibleRow++];
+		const int ServerIndex = pItem->m_ServerIndex >= 0 && pItem->m_ServerIndex < ServerCount ? pItem->m_ServerIndex : vVisibleServerIndices[i];
+		const size_t Slot = RowSlots.Acquire(ServerIndex);
+		if(Slot >= m_qBrowserRows.size())
+			m_qBrowserRows.resize(Slot + 1);
+		CQmBrowserRowCache &RowText = m_qBrowserRows[Slot];
 		const bool Shorten = g_Config.m_QmShortServerNames && ServerBrowser()->IsChineseServer(*pItem);
 		RowText.Update(*pItem, Shorten, Filter.m_CatalogRevision, LanguageRevision, m_BrowserHighlight, [&](auto &Labels) {
 			PrepareBrowserRow(Labels, *pItem, Shorten, m_MapDifficultyCatalog);
@@ -1707,10 +1693,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		// lookups and allocating the streamed UI element for every hidden row
 		// made the server browser pay an unnecessary per-frame cost.
 		const CCommunity *pCommunity = ServerBrowser()->Community(pItem->m_aCommunityId);
-		const int CacheIndex = pItem->m_ServerIndex >= 0 && pItem->m_ServerIndex < ServerCacheSize ? pItem->m_ServerIndex : vVisibleServerIndices[i];
-		if(vpServerBrowserUiElements[CacheIndex] == nullptr)
-			vpServerBrowserUiElements[CacheIndex] = Ui()->GetNewUIElement(NUM_UI_ELEMS);
-		CUIElement *pUiElement = vpServerBrowserUiElements[CacheIndex];
+		if(Slot >= vpServerBrowserUiElements.size())
+			vpServerBrowserUiElements.resize(Slot + 1, nullptr);
+		if(vpServerBrowserUiElements[Slot] == nullptr)
+			vpServerBrowserUiElements[Slot] = Ui()->GetNewUIElement(NUM_UI_ELEMS);
+		CUIElement *pUiElement = vpServerBrowserUiElements[Slot];
 
 		if(PerfListFrameEnabled)
 		{
@@ -1745,11 +1732,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			{
 				if(pItem->m_Flags & SERVER_FLAG_PASSWORD)
 				{
-					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_LOCK_ICON), &Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), BrowserTextOutlineColor(), EQmIcon::LOCK, FONT_ICON_LOCK, TEXTALIGN_MC);
+					RenderBrowserIcons(&Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), BrowserTextOutlineColor(), EQmIcon::LOCK, FONT_ICON_LOCK, TEXTALIGN_MC);
 				}
 				else if(pItem->m_RequiresLogin)
 				{
-					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_KEY_ICON), &Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), BrowserTextOutlineColor(), EQmIcon::KEY, FONT_ICON_KEY, TEXTALIGN_MC);
+					RenderBrowserIcons(&Button, ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f), BrowserTextOutlineColor(), EQmIcon::KEY, FONT_ICON_KEY, TEXTALIGN_MC);
 				}
 			}
 			else if(Id == COL_FLAG_FAV)
@@ -1769,7 +1756,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					if(StarIt == s_StarGrow.end())
 					{
 						// 没有进场请求（启动时就已收藏、或刚播完）：按完成态绘制。
-						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FAVORITE_ICON), &Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), BrowserTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
+						RenderBrowserIcons(&Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), BrowserTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
 					}
 					else
 					{
@@ -1791,7 +1778,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 						if(StarGrow >= 1.0f)
 						{
 							// 落位后回到共享绘制路径，像素与静态状态完全一致，并清掉条目。
-							RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FAVORITE_ICON), &Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), BrowserTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
+							RenderBrowserIcons(&Button, ColorRGBA(1.0f, 0.85f, 0.3f, 1.0f), BrowserTextOutlineColor(), EQmIcon::STAR, FONT_ICON_STAR, TEXTALIGN_MC);
 							s_StarGrow.erase(StarIt);
 						}
 						else
@@ -1840,7 +1827,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				Props.m_StopAtEnd = true;
 				Props.m_EnableWidthCheck = false;
 				// 名称列可能被搜索高亮拆成多段流式绘制；裁剪时统一用完整名称提示。
-				Props.m_pTooltipId = pUiElement->Rect(UI_ELEM_NAME_1);
+				// 提示计时跟随服务器字段，不能随缓存槽位转交给下一行。
+				Props.m_pTooltipId = &pItem->m_aName;
 				Props.m_pTooltipText = pDisplayServerName;
 
 				bool Printed = false;
@@ -1867,10 +1855,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					Props.m_StopAtEnd = true;
 					Props.m_EllipsisAtEnd = true;
 					Props.m_EnableWidthCheck = false;
-					Props.m_pTooltipId = pUiElement->Rect(UI_ELEM_DIFFICULTY);
+					Props.m_pTooltipId = &pItem->m_HasRank;
 					Props.m_pTooltipText = pTooltip;
 					Ui()->DoLabelStreamed(*pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, pDifficultyText, FontSize, TEXTALIGN_ML, Props);
-					GameClient()->m_Tooltips.DoToolTipDelayed(pUiElement->Rect(UI_ELEM_DIFFICULTY), &Button, pTooltip);
+					GameClient()->m_Tooltips.DoToolTipDelayed(Props.m_pTooltipId, &Button, pTooltip);
 				}
 				else
 				{
@@ -1892,7 +1880,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				Props.m_MaxWidth = Button.w;
 				Props.m_StopAtEnd = true;
 				Props.m_EnableWidthCheck = false;
-				Props.m_pTooltipId = pUiElement->Rect(UI_ELEM_GAMETYPE);
+				Props.m_pTooltipId = &pItem->m_aGameType;
 				if(g_Config.m_UiColorizeGametype)
 				{
 					SetRowTextColor(pItem->m_GametypeColor);
@@ -1923,7 +1911,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 								OpenMapPreviewPopup(pItem);
 						}
 						const bool IconHot = SamePreviewTarget || Ui()->HotItem() == &pItem->m_RequiresLogin;
-						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_MAP_PREVIEW_ICON), &PreviewIcon,
+						RenderBrowserIcons(&PreviewIcon,
 							IconHot ? BrowserTextColor() : BrowserTextColor().WithAlpha(0.75f),
 							BrowserTextOutlineColor(), EQmIcon::SEARCH, FONT_ICON_MAGNIFYING_GLASS, TEXTALIGN_MC, 14.0f * 1.2f);
 						GameClient()->m_Tooltips.DoToolTip(&pItem->m_RequiresLogin, &PreviewIcon, Localize("Toggle map preview"));
@@ -1933,7 +1921,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					if(Icon.w > 4.0f && g_Config.m_BrIndicateFinished && pItem->m_HasRank == CServerInfo::RANK_RANKED)
 					{
 						Icon.Margin(2.0f, &Icon);
-						RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FINISH_ICON), &Icon, BrowserTextColor(), BrowserTextOutlineColor(), EQmIcon::FLAG_CHECKERED, FONT_ICON_FLAG_CHECKERED, TEXTALIGN_MC);
+						RenderBrowserIcons(&Icon, BrowserTextColor(), BrowserTextOutlineColor(), EQmIcon::FLAG_CHECKERED, FONT_ICON_FLAG_CHECKERED, TEXTALIGN_MC);
 					}
 				}
 
@@ -1949,7 +1937,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 					Props.m_MaxWidth = Button.w;
 					Props.m_StopAtEnd = true;
 					Props.m_EnableWidthCheck = false;
-					Props.m_pTooltipId = pUiElement->Rect(UI_ELEM_MAP_1);
+					// 地图备注已经使用地图名地址，截断提示保留独立身份。
+					Props.m_pTooltipId = &pItem->m_MapCrc;
 					Props.m_pTooltipText = pItem->m_aMap;
 					bool Printed = false;
 					if(g_Config.m_BrFilterString[0] && (pItem->m_QuickSearchHit & IServerBrowser::QUICK_MAPNAME))
@@ -1980,7 +1969,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			{
 				if(pItem->m_FriendState != IFriends::FRIEND_NO)
 				{
-					RenderBrowserIcons(*pUiElement->Rect(UI_ELEM_FRIEND_ICON), &Button, ColorRGBA(0.94f, 0.4f, 0.4f, 1.0f), BrowserTextOutlineColor(), EQmIcon::HEART, FONT_ICON_HEART, TEXTALIGN_MC);
+					RenderBrowserIcons(&Button, ColorRGBA(0.94f, 0.4f, 0.4f, 1.0f), BrowserTextOutlineColor(), EQmIcon::HEART, FONT_ICON_HEART, TEXTALIGN_MC);
 
 					if(pItem->m_FriendNum > 1)
 					{
@@ -2708,6 +2697,7 @@ void CMenus::RenderServerbrowserDDNetFilter(CUIRect View,
 
 void CMenus::RenderServerbrowserCommunitiesFilter(CUIRect View, const float ExpandT)
 {
+	const ITextRender::CScopedDrawCache BrowserText(*TextRender(), !Ui()->DrawingSuppressed());
 	CUIRect Tab;
 	View.HSplitTop(ui_token::server_browser::COMMUNITY_FILTER_TITLE_HEIGHT, &Tab, &View);
 	const bool CollapsedTarget = m_CommunitiesFilterCollapsed;
@@ -3083,6 +3073,7 @@ void CMenus::SLocalEasedProgress::Retarget(float Target, int64_t Now, int64_t Fr
 
 void CMenus::RenderServerbrowserInfo(CUIRect View)
 {
+	const ITextRender::CScopedDrawCache BrowserText(*TextRender(), !Ui()->DrawingSuppressed());
 	const CServerInfo *pSelectedServer = ServerBrowser()->SortedGet(m_SelectedServerIndex);
 
 	// 本页不再另造一套尺寸：信息行、开关行和复制按钮统一吃设置卡片那份内容度量

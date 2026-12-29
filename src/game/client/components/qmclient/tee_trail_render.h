@@ -24,6 +24,15 @@ namespace qm_tee_trail
 		material::CSolidMesh &m_Mesh;
 		vec2 m_Min;
 		vec2 m_Max;
+		std::vector<IGraphics::TSolidQuad> *m_pDeferredGlow = nullptr;
+
+		void Emit(const IGraphics::TSolidQuad &Quad, bool Additive) const
+		{
+			if(Additive && m_pDeferredGlow)
+				m_pDeferredGlow->push_back(Quad);
+			else
+				m_Mesh.Add(Quad, Additive);
+		}
 
 		bool Visible(vec2 A, vec2 B, vec2 C, vec2 D) const
 		{
@@ -41,7 +50,7 @@ namespace qm_tee_trail
 
 			// 底边的着色顺序沿用自由四边形旧接口，保留四角独立的渐变。
 			const auto Colors = NormalizeQuadColors(Quad);
-			m_Mesh.Add({{{P[0], Colors[0]}, {P[1], Colors[1]}, {P[2], Colors[3]}, {P[3], Colors[2]}}}, Quad.m_Additive);
+			Emit({{{P[0], Colors[0]}, {P[1], Colors[1]}, {P[2], Colors[3]}, {P[3], Colors[2]}}}, Quad.m_Additive);
 		}
 	};
 
@@ -52,9 +61,9 @@ namespace qm_tee_trail
 			Output.Add(Quad);
 	}
 
-	// 单段直接写入帧网格。跨段时暂存一名玩家的几何，主体排在该玩家全部发光层之前。
+	// 跨段时主体仍直接入网格，只暂存这名玩家裁剪后的发光层，等全部主体写完再提交。
 	void BuildVisibleEffect(const std::vector<CTrailPart> &vTrail, int Style, bool UsePresetPalette, double CurTime, float Width, int Seed,
-		const SVisibleMesh &Target, std::vector<SQuad> &vSplitQuads, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache);
+		const SVisibleMesh &Target, std::vector<IGraphics::TSolidQuad> &vSplitGlow, float PixelSize, bool Taper, bool Fade, CPixelNoiseCache *pPixelNoiseCache);
 }
 
 #endif

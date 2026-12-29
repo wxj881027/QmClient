@@ -25,7 +25,6 @@
 #include <utility>
 
 class CMapImageDecodeJob;
-class IJob;
 class CLayers;
 class IMap;
 class CGameInfo;
@@ -76,7 +75,7 @@ public:
 	void OnMapLoad() override;
 	void OnInit() override;
 	void OnStateChange(int NewState, int OldState) override;
-	void OnShutdown() override { Unload(); }
+	void OnShutdown() override;
 	void Unload();
 	void LoadBackground(class CLayers *pLayers, class IMap *pMap);
 
@@ -135,6 +134,7 @@ private:
 	CMapLoadTask m_ImageLoad;
 
 	bool m_aEntitiesIsLoaded[MAP_IMAGE_MOD_TYPE_COUNT * 2];
+	int m_StaleEntitySlot = -1; // 切包时仅保留正在绘制的旧图集，预览和后续预热不能命中它。
 	bool m_SpeedupArrowIsLoaded;
 	bool m_TuneColorsIsLoaded;
 	IGraphics::CTextureHandle m_aaEntitiesTextures[MAP_IMAGE_MOD_TYPE_COUNT * 2][MAP_IMAGE_ENTITY_LAYER_TYPE_COUNT];
@@ -180,13 +180,14 @@ private:
 	bool m_HookPreviewMasked = false;
 	bool m_HookPreviewFailed = false; // 当前 key 下解码失败（包缺失/损坏），key 变化前不再重试
 	IGraphics::CTextureHandle m_aHookPreviewTileTextures[3]; // [0]=TILE_NOHOOK [1]=TILE_SOLID [2]=TILE_FREEZE
-	std::shared_ptr<IJob> m_pHookPreviewJob;
+	class CHookPreviewDecodeJob;
+	std::shared_ptr<CHookPreviewDecodeJob> m_pHookPreviewJob;
 
 	static void ConchainClTextEntitiesSize(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 	void InitOverlayTextures();
 	void ReloadEntitiesTextures();
 	bool HookPreviewKeyMatches(int ModType, bool Masked) const;
-	void HookPreviewKickJob();
+	void HookPreviewKickJob(bool Interactive = false);
 	void HookPreviewPollJob();
 	void HookPreviewInvalidate();
 	void CancelEntitiesPrewarm(bool UnloadPartialTextures = true);

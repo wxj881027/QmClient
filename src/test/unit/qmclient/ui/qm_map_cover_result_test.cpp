@@ -1,6 +1,7 @@
 #include <base/mem.h>
 
 #include <engine/gfx/image_loader.h>
+#include <engine/shared/jobs.h>
 
 #include <game/client/components/qmclient/map_cover_art.h>
 
@@ -80,6 +81,37 @@ namespace
 		ASSERT_NE(Image.m_pData, nullptr);
 		EXPECT_EQ(mem_comp(Image.m_pData, aOriginal, sizeof(aOriginal)), 0);
 	}
+}
+
+TEST(QmMapCoverResult, CancellationAfterOutputAllocationKeepsThePreviousCoverAndSkipsBlur)
+{
+	class CCancelJob final : public IJob
+	{
+	public:
+		CCancelJob() { Abortable(true); }
+		void Run() override {}
+		int m_Allocations = 0;
+	} Job;
+	QmMapCover::SOutputAllocation Allocation{
+		[](size_t Size, void *pUser) noexcept {
+			auto &Owner = *static_cast<CCancelJob *>(pUser);
+			++Owner.m_Allocations;
+			Owner.Abort();
+			return std::malloc(Size);
+		},
+		&Job};
+	CScopedImage Source(4, 2), Output(1, 1);
+	ASSERT_NE(Source.m_Image.m_pData, nullptr);
+	ASSERT_NE(Output.m_Image.m_pData, nullptr);
+	const auto *pOriginal = Output.m_Image.m_pData;
+	QmMapCover::SArt Art;
+	Art.m_SummaryBlur = true;
+	Art.m_ImageFraction = 1.0f;
+	EXPECT_EQ(QmMapCover::ComposeChecked(Source.m_Image, 64, 32, Art, Output.m_Image, &Allocation, &Job), EResult::CANCELLED);
+	EXPECT_EQ(Job.m_Allocations, 1);
+	ExpectOriginalOutput(Output.m_Image, pOriginal);
+	EXPECT_EQ(QmMapCover::ComposeChecked(Source.m_Image, 64, 32, Art, Output.m_Image), EResult::SUCCESS);
+	EXPECT_EQ(Output.m_Image.m_Width, 64u);
 }
 
 TEST(QmMapCoverResult, OutputAllocationRefusalPreservesTheImageAndRetryMatchesNormalCompose)

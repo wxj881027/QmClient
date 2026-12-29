@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -14,13 +15,13 @@ namespace qm_tee_trail
 	// 预算针对单个玩家裁剪之前的输出。屏外四边形也占用额度，镜头不能影响尾端形状。
 	class CQuadOutput
 	{
-		std::vector<SQuad> &m_vFrame;
-		const SVisibleMesh *m_pVisible;
+		std::vector<SQuad> *m_pFrame = nullptr;
+		const SVisibleMesh *m_pVisible = nullptr;
 		mutable size_t m_Count = 0;
 
 	public:
-		CQuadOutput(std::vector<SQuad> &vFrame, const SVisibleMesh *pVisible = nullptr) :
-			m_vFrame(vFrame), m_pVisible(pVisible) {}
+		CQuadOutput(std::vector<SQuad> &vFrame) : m_pFrame(&vFrame) {}
+		explicit CQuadOutput(const SVisibleMesh &Visible) : m_pVisible(&Visible) {}
 
 		size_t Count() const { return m_Count; }
 
@@ -28,7 +29,7 @@ namespace qm_tee_trail
 		{
 			// 整帧只预留一条拖尾的上限，后续按实际写入量增长，跨帧复用。
 			if(!m_pVisible)
-				m_vFrame.reserve(MAX_QUADS);
+				m_pFrame->reserve(MAX_QUADS);
 		}
 
 		void Add(vec2 A, vec2 B, vec2 C, vec2 D, ColorRGBA Ca, ColorRGBA Cb, ColorRGBA Cc, ColorRGBA Cd, bool Additive) const
@@ -39,7 +40,25 @@ namespace qm_tee_trail
 			if(m_pVisible)
 				m_pVisible->Add({{A, B, C, D}, {Ca, Cb, Cc, Cd}, Additive});
 			else
-				m_vFrame.push_back({{A, B, C, D}, {Ca, Cb, Cc, Cd}, Additive});
+				m_pFrame->push_back({{A, B, C, D}, {Ca, Cb, Cc, Cd}, Additive});
+		}
+
+		// 像素合并后是轴对齐、纯色的一行，四角只需一次颜色转换。
+		void PixelRow(vec2 Min, vec2 Max, ColorRGBA Color, bool Additive) const
+		{
+			if(!m_pVisible)
+			{
+				Add(Min, {Max.x, Min.y}, Max, {Min.x, Max.y}, Color, Color, Color, Color, Additive);
+				return;
+			}
+			if(m_Count >= MAX_QUADS || !(Color.a >= 0.001f))
+				return;
+			++m_Count;
+			if(Max.x < m_pVisible->m_Min.x || Min.x > m_pVisible->m_Max.x ||
+				Max.y < m_pVisible->m_Min.y || Min.y > m_pVisible->m_Max.y)
+				return;
+			const auto Tint = IGraphics::NormalizeColor(Color);
+			m_pVisible->Emit({{{Min, Tint}, {{Max.x, Min.y}, Tint}, {Max, Tint}, {{Min.x, Max.y}, Tint}}}, Additive);
 		}
 
 		void BandSegment(const SQmTrailBandSection &A, const SQmTrailBandSection &B, bool Additive) const
@@ -67,8 +86,9 @@ namespace qm_tee_trail
 				const auto &Pa = A.m_aPos;
 				const auto &Pb = B.m_aPos;
 				if(m_pVisible->Visible(Pa[i], Pb[i], Pb[i + 1], Pa[i + 1]))
-					m_pVisible->m_Mesh.Add({{{Pa[i], i == 0 ? ClearA : Ca}, {Pb[i], i == 0 ? ClearB : Cb},
-						{Pb[i + 1], i == 2 ? ClearA : Ca}, {Pa[i + 1], i == 2 ? ClearB : Cb}}}, Additive);
+					m_pVisible->Emit({{{Pa[i], i == 0 ? ClearA : Ca}, {Pb[i], i == 0 ? ClearB : Cb},
+								 {Pb[i + 1], i == 2 ? ClearA : Ca}, {Pa[i + 1], i == 2 ? ClearB : Cb}}},
+						Additive);
 			}
 		}
 	};
@@ -81,6 +101,8 @@ namespace qm_tee_trail
 
 	SPixelNoise SamplePixelNoise(int X, int Y, unsigned Seed);
 
+	struct SPixelGrid;
+
 	// 世界格与种子决定的噪声不随时间、颜色或宽度变化，缓存由渲染组件持有。
 	class CPixelNoiseCache
 	{
@@ -92,8 +114,12 @@ namespace qm_tee_trail
 			SPixelNoise m_Noise{};
 		};
 		std::array<SEntry, 4096> m_aEntries{};
+		std::unique_ptr<SPixelGrid> m_pGrid;
 
 	public:
+		CPixelNoiseCache();
+		~CPixelNoiseCache();
+		SPixelGrid &Grid();
 		const SPixelNoise &Get(int X, int Y, unsigned Seed);
 	};
 

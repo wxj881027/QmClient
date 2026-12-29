@@ -195,6 +195,7 @@ class CQmBrowserMapPreviewLoadJob : public IJob
 	char m_aName[MAX_MAP_LENGTH];
 	char m_aCurrentPath[IO_MAX_PATH_LENGTH];
 	bool m_Sixup;
+	bool m_ExactSource = false;
 	// 实体背景缩略图只需要游戏层之前的背景图层；跳过 game/front 后
 	// 不再解码它们的图片，减少 worker 和显存开销。
 	bool m_BackgroundOnly;
@@ -207,7 +208,18 @@ public:
 	void Run() override
 	{
 		char aPath[IO_MAX_PATH_LENGTH];
-		if(Cancelled() || !ResolveLocalPreviewMapPath(m_pStorage, m_aCurrentPath, m_aName, aPath, sizeof(aPath), m_MaxBytes, this) || Cancelled())
+		if(Cancelled())
+			return;
+		if(m_ExactSource)
+		{
+			// 主题、实体背景和编辑器已选定具体文件。缺失或超限时不能拿同名游戏地图填缓存。
+			if(!QmPreviewMapFileHasDataHeader(m_pStorage, m_aCurrentPath, m_MaxBytes))
+				return;
+			str_copy(aPath, m_aCurrentPath);
+		}
+		else if(!ResolveLocalPreviewMapPath(m_pStorage, m_aCurrentPath, m_aName, aPath, sizeof(aPath), m_MaxBytes, this))
+			return;
+		if(Cancelled())
 			return;
 		m_pMap = std::make_unique<CMap>(m_pStorage);
 		if(!m_pMap->Load(aPath, IStorage::TYPE_ALL_OR_ABSOLUTE) || Cancelled())
@@ -223,7 +235,10 @@ public:
 		{
 			if(Cancelled())
 				return;
-			if(m_Start || !pLayer)
+			// 完整设计图按游戏层尺寸取景，不需要扫描出生点。
+			if(m_Start || (m_ExactSource && !m_BackgroundOnly))
+				break;
+			if(!pLayer)
 				continue;
 			const int DataIndex = pLayer == m_pLayers->GameLayer() ? pLayer->m_Data : pLayer->m_Front;
 			const auto *pTiles = static_cast<const CTile *>(m_pMap->GetData(DataIndex));
@@ -238,20 +253,21 @@ public:
 		// 仅分批上传方能消费别名。独立解码仍逐项交出可单独释放的像素。
 		if(m_BatchBytes && m_Usage.m_Count > 1)
 			m_pRequests.reset(new(std::nothrow) CMapImageRequests);
-		m_FirstBatchEnd = DecodeImages(*this, 0);
+		m_FirstBatchEnd = DecodeImages(*this, 0, m_FirstOversized);
 		m_Success = m_FirstBatchEnd >= 0;
 	}
 
 private:
 	friend class CQmPreviewImageQueue;
 	int m_FirstBatchEnd = 0;
+	bool m_FirstOversized = false;
 	size_t m_BatchBytes = 0;
 	std::unique_ptr<CMapImageRequests> m_pRequests;
 	// 工作线程只读已发布的来源编号，不能再读主线程可能已移走的像素。
 	std::array<int, MAX_MAPIMAGES> m_aSource;
 
 	// 数组在初次加载时一次分配。后续任务只写尚未发布的尾部，主线程仅消费完成的前缀。
-	int DecodeImages(const IJob &Job, int First)
+	int DecodeImages(const IJob &Job, int First, bool &Oversized)
 	{
 		const auto Stopped = [&] { return Job.State() == STATE_ABORTED; };
 		char aPath[IO_MAX_PATH_LENGTH];
@@ -283,11 +299,21 @@ private:
 			if(m_pRequests)
 			{
 				const int Previous = m_pRequests->Previous(Index, *ImageItem, ImageItem->m_External ? aPath : "", Usage, Limit);
-				if(Previous >= 0 && m_aSource[Previous] >= 0)
+				if(Previous >= 0 && Previous < Index && m_aSource[Previous] >= 0)
 				{
 					m_aSource[Index] = m_aSource[Previous];
 					continue;
 				}
+			}
+			// 已识别的别名不占像素预算。若需切批，恢复时 Previous 会返回当前下标，不能复用自身。
+			if(m_BatchBytes && Remaining < m_BatchBytes)
+			{
+				// 外部图的实际尺寸由文件决定，单独开始一批。内嵌图按原始尺寸保守估算。
+				if(ImageItem->m_External)
+					return Index;
+				const int DataSize = m_pMap->GetDataSize(ImageItem->m_ImageData);
+				if(DataSize > 0 && static_cast<size_t>(DataSize) > Remaining)
+					return Index;
 			}
 			if(ImageItem->m_External)
 			{
@@ -351,7 +377,10 @@ private:
 				m_aSource[Index] = Index;
 				size_t Bytes;
 				if(m_BatchBytes && Image.DataSize(Bytes))
+				{
+					Oversized = Bytes > m_BatchBytes;
 					Remaining -= std::min(Bytes, Remaining);
+				}
 			}
 		}
 		m_pRequests.reset();
@@ -361,6 +390,16 @@ private:
 public:
 	// 提交前启用分批。独立调用者默认一次获得整张地图。
 	void BatchImages(size_t MaxBytes = 8 * 1024 * 1024) { m_BatchBytes = MaxBytes; }
+
+	// 文件预览只接受调用方选定的路径，浏览器仍按地图名搜索本地目录。
+	static std::shared_ptr<CQmBrowserMapPreviewLoadJob> ForFile(IStorage *pStorage, const char *pPath, bool BackgroundOnly, int64_t MaxBytes, int MaxQuadDimension)
+	{
+		auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(pStorage, "", pPath, false, BackgroundOnly, MaxBytes, MaxQuadDimension, EPriority::BACKGROUND);
+		pJob->m_ExactSource = true;
+		pJob->BatchImages();
+		return pJob;
+	}
+
 	std::unique_ptr<CMap> m_pMap;
 	std::unique_ptr<CLayers> m_pLayers;
 	std::vector<CImageInfo> m_vImages;

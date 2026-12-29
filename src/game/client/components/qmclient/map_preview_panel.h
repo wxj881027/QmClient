@@ -448,6 +448,19 @@ public:
 		return m_vEntries.empty();
 	}
 
+	// 快速重选时未出过画面的地图不占用最近预览的保护期。删除失败的条目留在原位重试。
+	void RetireSuperseded(const char *pSelected)
+	{
+		for(auto It = m_vEntries.begin(); It != m_vEntries.end();)
+		{
+			auto &Entry = **It;
+			if(str_comp(Entry.m_aMapName, pSelected) != 0 && (Entry.m_Retiring || (!Entry.m_RenderSerial && !Entry.m_LoadFailed)) && Release(Entry))
+				It = m_vEntries.erase(It);
+			else
+				++It;
+		}
+	}
+
 	bool MakeRoom(float Now)
 	{
 		if(m_vEntries.size() < CAPACITY)
@@ -569,6 +582,7 @@ public:
 		STarget m_Target;
 		CQmBrowserMapPreviewView m_View;
 		bool m_InitialViewSet = false;
+		bool m_BeginSelection = false;
 		int m_RetryButton = 0;
 		float m_LastInputTime = 0.0f;
 	};
@@ -614,6 +628,8 @@ public:
 		pContext->m_pUi = Ctx.m_pUi;
 		pContext->m_pPanel = this;
 		pContext->m_Target = Target;
+		pContext->m_BeginSelection = true;
+		pContext->m_LastInputTime = 0.0f;
 
 		const SPopupMenuProperties Props = ui_widget::SecondaryPanelProperties();
 		const CUIRect PanelRect = ResolveSettingsSecondaryPanelRect(*Ctx.m_pUi->Screen());

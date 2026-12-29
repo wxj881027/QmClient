@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <memory>
 #include <vector>
 
 TEST(QmParticlePosition, OrdinaryAndOffMapCoordinatesCanCollide)
@@ -209,4 +210,148 @@ TEST(QmParticleBurst, CapacityAndInvalidPositionsDoNotShortenTheGeneratorSequenc
 	EXPECT_EQ(qm_particles::EmitBurst(Pos, 2, 4, Generate, Store), 2);
 	EXPECT_EQ(Generated, 14);
 	EXPECT_EQ(vStored, (std::vector<int>{0, 1, 12, 13}));
+}
+
+namespace
+{
+	CParticle ParticleWithId(int Id)
+	{
+		CParticle Particle;
+		Particle.SetDefault();
+		Particle.m_Spr = Id;
+		Particle.m_LifeSpan = 5.f;
+		Particle.m_Pos = vec2(float(Id), 0);
+		Particle.m_Vel = vec2(-float(Id), 1.f);
+		Particle.m_StartSize = Particle.m_EndSize = 8.f;
+		Particle.m_Color = ColorRGBA(0.123456f, 0.765432f, 0.2f, float(Id) / 2048.f);
+		return Particle;
+	}
+}
+
+TEST(QmParticlePool, ExpiryDropsAMiddlePageWithoutReorderingTheSurvivingInstances)
+{
+	using namespace qm_particles;
+	CParticlePool<2, 128> Pool;
+	for(int Id = 0; Id < 98; ++Id)
+		ASSERT_TRUE(Pool.Append(0, ParticleWithId(Id), 0.f));
+	int Next = 97;
+	Pool.Update(0, [&](SMotion &, SSprite &Sprite) {
+		EXPECT_EQ(Sprite.m_Spr, Next--);
+		return Sprite.m_Spr == 0 || Sprite.m_Spr == 31 || Sprite.m_Spr == 64 || Sprite.m_Spr == 97;
+	});
+	EXPECT_EQ(Next, -1);
+	ASSERT_TRUE(Pool.Append(0, ParticleWithId(98), 0.f));
+	ASSERT_TRUE(Pool.Append(1, ParticleWithId(99), 0.f));
+
+	std::vector<int> vIds;
+	Pool.VisitPages(0, [&](const SPage &Page) {
+		Page.VisitVisible({{-10, -10}, {120, 10}}, 1.f, [&](int Slot, bool Body) {
+			EXPECT_TRUE(Body);
+			vIds.push_back(Page.m_aSprites[Slot].m_Spr);
+		});
+	});
+	EXPECT_EQ(vIds, (std::vector<int>{98, 97, 64, 31, 0}));
+	EXPECT_EQ(Pool.Available(), 122);
+	EXPECT_EQ(Pool.Newest(1).m_Spr, 99);
+}
+
+TEST(QmParticlePool, SparseBurstsKeepMotionAndUnroundedColorWhenSpaceRunsOut)
+{
+	using namespace qm_particles;
+	CParticlePool<2, 96> Pool;
+	ASSERT_TRUE(Pool.Append(1, ParticleWithId(1700), 2.f));
+	// 每轮只保留最后一粒。总发射量多次超过池容量，另一组始终保留一粒。
+	for(int Burst = 0; Burst < 40; ++Burst)
+	{
+		for(int i = 0; i < 32; ++i)
+			ASSERT_TRUE(Pool.Append(0, ParticleWithId(Burst * 32 + i), 0.25f));
+		Pool.Update(0, [](SMotion &, SSprite &Sprite) { return Sprite.m_Spr % 32 == 31; });
+		ASSERT_EQ(Pool.Available(), 94 - Burst);
+	}
+	int Expected = 1279;
+	Pool.Update(0, [&](SMotion &Motion, SSprite &Sprite) {
+		const auto Original = ParticleWithId(Expected);
+		EXPECT_EQ(Sprite.m_Spr, Original.m_Spr);
+		EXPECT_EQ(Sprite.m_Info.m_Pos, Original.m_Pos);
+		EXPECT_EQ(Sprite.m_Color, Original.m_Color);
+		EXPECT_EQ(Motion.m_Vel, Original.m_Vel);
+		EXPECT_EQ(Motion.m_Life, 0.25f);
+		Expected -= 32;
+		return true;
+	});
+	EXPECT_EQ(Expected, -1);
+	EXPECT_EQ(Pool.Newest(1).m_Color, ParticleWithId(1700).m_Color);
+}
+
+TEST(QmParticlePool, WorldAndPreviewShareCapacityAndReleaseOnlyTheirOwnSlots)
+{
+	using TPool = qm_particles::CParticlePool<CParticles::NUM_GROUPS>;
+	auto pPool = std::make_unique<TPool>();
+	const auto Particle = ParticleWithId(7);
+	constexpr int World = CParticles::GROUP_GENERAL;
+	constexpr int Preview = CParticles::GROUP_PREVIEW_EXTRA;
+	ASSERT_EQ(pPool->Available(), 8192);
+	for(int i = 0; i < 8192; ++i)
+		ASSERT_TRUE(pPool->Append(i % 2 ? World : Preview, Particle, 0.f));
+	EXPECT_FALSE(pPool->Append(World, Particle, 0.f));
+	pPool->Clear(Preview);
+	pPool->Clear(Preview);
+	EXPECT_EQ(pPool->Available(), 4096);
+	EXPECT_TRUE(pPool->Empty(Preview));
+	EXPECT_FALSE(pPool->Empty(World));
+	for(int i = 0; i < 4096; ++i)
+		ASSERT_TRUE(pPool->Append(World, Particle, 0.f));
+	EXPECT_FALSE(pPool->Append(Preview, Particle, 0.f));
+	pPool->Reset();
+	EXPECT_TRUE(pPool->Empty());
+	EXPECT_EQ(pPool->Available(), 8192);
+	ASSERT_TRUE(pPool->Append(Preview, ParticleWithId(12), 0.f));
+	EXPECT_EQ(pPool->Newest(Preview).m_Spr, 12);
+	EXPECT_TRUE(pPool->Empty(World));
+}
+
+TEST(QmParticlePool, TheSamePageHasIndependentBodyShellAndBlurVisibilityInEachView)
+{
+	using namespace qm_particles;
+	CParticlePool<1, 32> Pool;
+	const SView Main{{-20, -20}, {20, 20}};
+	const SView Mini{{38, -10}, {42, 10}};
+	const auto Visible = [&](const SView &View, float Factor) {
+		std::vector<int> vIds;
+		Pool.VisitPages(0, [&](const SPage &Page) {
+			Page.VisitVisible(View, Factor, [&](int Slot, bool Body) {
+				const int Id = Page.m_aSprites[Slot].m_Spr;
+				vIds.push_back(Body ? Id : -Id);
+			});
+		});
+		return vIds;
+	};
+	ASSERT_TRUE(Pool.Append(0, ParticleWithId(40), 0.f));
+	EXPECT_TRUE(Visible(Main, 2.f).empty());
+	EXPECT_EQ(Visible(Main, 4.f), (std::vector<int>{-40}));
+	EXPECT_EQ(Visible(Mini, 1.f), (std::vector<int>{40}));
+	ASSERT_TRUE(Pool.Append(0, ParticleWithId(29), 0.f));
+	EXPECT_EQ(Visible(Main, 2.f), (std::vector<int>{-29}));
+	EXPECT_EQ(Visible(Main, 4.f), (std::vector<int>{-29, -40}));
+	Pool.Update(0, [](SMotion &, SSprite &Sprite) {
+		Sprite.m_Info.m_Pos = vec2(-20, -20);
+		Sprite.m_Info.m_Scale = 0.f;
+		return Sprite.m_Spr == 40;
+	});
+	EXPECT_EQ(Visible(Main, 1.f), (std::vector<int>{40}));
+	EXPECT_TRUE(Visible(Mini, 4.f).empty());
+	EXPECT_EQ(Pool.Newest(0).m_Spr, 40);
+}
+
+TEST(QmParticlePool, AnOveragedShrinkingSpriteStillUsesTheSignedSizeAtTheViewportEdge)
+{
+	using namespace qm_particles;
+	CParticlePool<1, 32> Pool;
+	CParticle Particle = ParticleWithId(20);
+	Particle.m_EndSize = 0.f;
+	ASSERT_TRUE(Pool.Append(0, Particle, 6.f));
+	ASSERT_LT(Pool.Newest(0).m_Info.m_Scale, 0.f);
+	Pool.VisitPages(0, [](const SPage &Page) {
+		Page.VisitVisible({{-20, -20}, {20, 20}}, 1.f, [](int, bool) { ADD_FAILURE(); });
+	});
 }

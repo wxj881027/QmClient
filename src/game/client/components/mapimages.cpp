@@ -25,6 +25,7 @@
 #include <game/client/components/assets_resource_registry.h>
 #include <game/client/components/qmclient/map_image_decode_job.h>
 #include <game/client/components/qmclient/map_image_stream.h>
+#include <game/client/components/qmclient/map_preview_tiles.h>
 #include <game/client/components/qmclient/perf_logging.h>
 #include <game/client/gameclient.h>
 #include <game/layers.h>
@@ -43,136 +44,6 @@ static bool ImageDataSizeValid(const CImageInfo &Image, size_t &DataSize)
 	return Image.DataSize(DataSize) && DataSize != 0;
 }
 
-namespace
-{
-	// 设置页的实体预览 tile（下标即 CMapImages::m_aHookPreviewTileTextures 槽位）：
-	// 钩子碰撞要看可钩/不可钩，Tee 落水预览还要看 freeze 水面。
-	constexpr int gs_aHookPreviewTileIndices[] = {TILE_NOHOOK, TILE_SOLID, TILE_FREEZE};
-
-	static int HookPreviewTileSlot(int TileIndex)
-	{
-		for(size_t i = 0; i < std::size(gs_aHookPreviewTileIndices); ++i)
-		{
-			if(gs_aHookPreviewTileIndices[i] == TileIndex)
-				return static_cast<int>(i);
-		}
-		return -1;
-	}
-
-	// 钩子碰撞预览小图解码 job：worker 只做文件探测/读取与 PNG 解码，不触碰 GPU；
-	// 自包含（不回指 CMapImages），主线程 poll 到完成后校验 key 仍一致才上传。
-	class CHookPreviewDecodeJob : public IJob
-	{
-	public:
-		CHookPreviewDecodeJob(IStorage *pStorage, const char *pEntitiesPath, int ModType, bool Masked) :
-			IJob(EPriority::BACKGROUND),
-			m_ModType(ModType),
-			m_Masked(Masked),
-			m_pStorage(pStorage)
-		{
-			str_copy(m_aEntitiesPath, pEntitiesPath, sizeof(m_aEntitiesPath));
-			Abortable(true);
-		}
-
-		~CHookPreviewDecodeJob() override
-		{
-			FreeTiles();
-		}
-
-		void Run() override
-		{
-			if(State() == STATE_ABORTED)
-				return;
-			const char *pModName = gs_apModEntitiesNames[m_ModType];
-			char aPath[IO_MAX_PATH_LENGTH];
-			// 与 GetEntities 相同的探测顺序；先 FileExists，避免对缺失路径刷解码报错
-			str_format(aPath, sizeof(aPath), "%s/%s.png", m_aEntitiesPath, pModName);
-			if(!m_pStorage->FileExists(aPath, IStorage::TYPE_ALL))
-			{
-				bool Found = false;
-				if(m_ModType == MAP_IMAGE_MOD_TYPE_DDNET)
-				{
-					str_format(aPath, sizeof(aPath), "%s.png", m_aEntitiesPath);
-					Found = m_pStorage->FileExists(aPath, IStorage::TYPE_ALL);
-				}
-				if(!Found)
-					str_format(aPath, sizeof(aPath), "editor/entities_clear/%s.png", pModName);
-			}
-
-			void *pFileData = nullptr;
-			unsigned FileSize = 0;
-			if(!m_pStorage->ReadFile(aPath, IStorage::TYPE_ALL, &pFileData, &FileSize))
-			{
-				log_error("mapimages", "Hook preview tile decode: failed to read '%s'.", aPath);
-				return;
-			}
-			str_copy(m_aSourcePath, aPath, sizeof(m_aSourcePath));
-			std::unique_ptr<void, decltype(&free)> pFile(pFileData, free);
-			if(State() == STATE_ABORTED)
-				return;
-
-			CImageInfo Info;
-			if(!CImageLoader::LoadPng(pFileData, FileSize, aPath, Info))
-			{
-				log_error("mapimages", "Hook preview tile decode: failed to decode '%s'.", aPath);
-				return;
-			}
-			pFile.reset();
-
-			if(State() == STATE_ABORTED || Info.m_Width < 16 || Info.m_Height < 16 || Info.m_Format == CImageInfo::FORMAT_UNDEFINED)
-			{
-				Info.Free();
-				return;
-			}
-
-			const size_t TileWidth = Info.m_Width / 16;
-			const size_t TileHeight = Info.m_Height / 16;
-			for(size_t i = 0; i < std::size(gs_aHookPreviewTileIndices); ++i)
-			{
-				CImageInfo &Tile = m_aTileImages[i];
-				Tile.m_Width = TileWidth;
-				Tile.m_Height = TileHeight;
-				Tile.m_Format = Info.m_Format;
-				size_t TileDataSize = 0;
-				if(!Tile.DataSize(TileDataSize) || TileDataSize == 0)
-				{
-					Info.Free();
-					FreeTiles();
-					return;
-				}
-				Tile.m_pData = static_cast<uint8_t *>(malloc(TileDataSize));
-				if(Tile.m_pData == nullptr)
-				{
-					Info.Free();
-					FreeTiles();
-					return;
-				}
-				const size_t OffsetX = static_cast<size_t>(gs_aHookPreviewTileIndices[i] % 16) * TileWidth;
-				const size_t OffsetY = static_cast<size_t>(gs_aHookPreviewTileIndices[i] / 16) * TileHeight;
-				Tile.CopyRectFrom(Info, OffsetX, OffsetY, TileWidth, TileHeight, 0, 0);
-			}
-			Info.Free();
-			m_Success = true;
-		}
-
-		void FreeTiles()
-		{
-			for(auto &Tile : m_aTileImages)
-				Tile.Free();
-		}
-
-		CImageInfo m_aTileImages[std::size(gs_aHookPreviewTileIndices)];
-		char m_aSourcePath[IO_MAX_PATH_LENGTH] = "";
-		char m_aEntitiesPath[IO_MAX_PATH_LENGTH] = "";
-		int m_ModType = MAP_IMAGE_MOD_TYPE_DDNET;
-		bool m_Masked = false;
-		bool m_Success = false;
-
-	private:
-		IStorage *m_pStorage;
-	};
-} // namespace
-
 static bool ResolveEntitiesImagePath(IStorage *pStorage, const char *pEntitiesPath, int ModType, char *pOut, size_t OutSize)
 {
 	if(pStorage == nullptr || pEntitiesPath == nullptr || ModType < 0 || ModType >= MAP_IMAGE_MOD_TYPE_COUNT)
@@ -190,6 +61,46 @@ static bool ResolveEntitiesImagePath(IStorage *pStorage, const char *pEntitiesPa
 	str_format(pOut, OutSize, "editor/entities_clear/%s.png", pModName);
 	return pStorage->FileExists(pOut, IStorage::TYPE_ALL);
 }
+
+class CMapImages::CHookPreviewDecodeJob final : public IJob
+{
+	IStorage *m_pStorage;
+	char m_aEntitiesPath[IO_MAX_PATH_LENGTH];
+	int m_ModType;
+
+	void Run() override
+	{
+		if(State() == STATE_ABORTED || !ResolveEntitiesImagePath(m_pStorage, m_aEntitiesPath, m_ModType, m_aSourcePath, sizeof(m_aSourcePath)))
+			return;
+		void *pFileData = nullptr;
+		unsigned FileSize = 0;
+		if(State() == STATE_ABORTED || !m_pStorage->ReadFile(m_aSourcePath, IStorage::TYPE_ALL, &pFileData, &FileSize))
+			return;
+		std::unique_ptr<void, decltype(&free)> pFile(pFileData, free);
+		COwnedImage Source;
+		if(State() == STATE_ABORTED || !CImageLoader::LoadPng(pFileData, FileSize, m_aSourcePath, Source.Image()))
+			return;
+		pFile.reset();
+		m_Success = m_Tiles.Extract(Source.Image(), *this);
+	}
+
+public:
+	CHookPreviewDecodeJob(IStorage *pStorage, const char *pEntitiesPath, int ModType, bool Interactive) :
+		IJob(Interactive ? EPriority::INTERACTIVE : EPriority::BACKGROUND),
+		m_pStorage(pStorage),
+		m_ModType(ModType),
+		m_Interactive(Interactive)
+	{
+		str_copy(m_aEntitiesPath, pEntitiesPath);
+		Abortable(true);
+	}
+
+	CQmHookPreviewTiles m_Tiles;
+	char m_aSourcePath[IO_MAX_PATH_LENGTH] = "";
+	bool m_Success = false;
+	bool m_Interactive; // 仅主线程在真正请求预览时更新优先级。
+	uint64_t m_LastUploadFrame = 0;
+};
 
 static void LogEntityTexturePrewarm(
 	const IClient *pClient,
@@ -298,6 +209,13 @@ void CMapImages::OnStateChange(int NewState, int OldState)
 		Unload();
 }
 
+void CMapImages::OnShutdown()
+{
+	HookPreviewInvalidate();
+	CancelEntitiesPrewarm();
+	Unload();
+}
+
 void CMapImages::Unload()
 {
 	CancelImageLoad();
@@ -346,6 +264,8 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, EImageLoadM
 {
 	const bool Live = Mode == EImageLoadMode::ASYNC;
 	const bool Demo = Mode == EImageLoadMode::DEMO;
+	// 连接和回放要等待实际地图。独立的背景加载不能挤占同一优先级队列。
+	const auto Priority = (Demo || this == &GameClient()->m_MapImages) ? IJob::EPriority::INTERACTIVE : IJob::EPriority::NORMAL;
 	if(Usage.m_Count < 0 && !Usage.Collect(*pLayers))
 		co_return;
 	m_Count = Usage.m_Count;
@@ -491,7 +411,7 @@ CMapLoadTask CMapImages::LoadMapImages(CLayers *pLayers, IMap *pMap, EImageLoadM
 			}
 			const bool Trace = QmPerfEnabled();
 			const auto Prepare = [&] {
-				auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace, IJob::EPriority::INTERACTIVE, Demo);
+				auto pJob = std::make_shared<CMapImageDecodeJob>(Storage(), aPath, Trace, Priority, Demo);
 				pJob->m_MaxDimension = MaxTextureDimension;
 				if(!ImageItem->m_External)
 				{
@@ -701,6 +621,7 @@ void CMapImages::OnEntityGraphicsReset()
 		for(auto &Texture : aSet)
 			Texture.Invalidate();
 	std::fill(std::begin(m_aEntitiesIsLoaded), std::end(m_aEntitiesIsLoaded), false);
+	m_StaleEntitySlot = -1;
 	m_TuneColorMapTexture.Invalidate();
 	m_TuneColorsIsLoaded = false;
 	m_SpeedupArrowTexture.Invalidate();
@@ -759,6 +680,7 @@ void CMapImages::PrewarmEntitiesForGameInfo(const CGameInfo &GameInfo, bool Repl
 	else if(m_QmEntityPrewarmState != EQmEntityPrewarmState::NONE)
 		CancelEntitiesPrewarm(false);
 
+	ReplaceLoaded = ReplaceLoaded || Slot == m_StaleEntitySlot;
 	if(m_aEntitiesIsLoaded[Slot] && !ReplaceLoaded)
 	{
 		m_QmEntityPrewarmModType = ModType;
@@ -963,6 +885,8 @@ bool CMapImages::AdvanceEntitiesPrewarmStep(bool Required)
 		}
 
 		m_aEntitiesIsLoaded[Slot] = true;
+		if(m_StaleEntitySlot == Slot)
+			m_StaleEntitySlot = -1;
 		m_QmEntityPrewarmState = EQmEntityPrewarmState::COMPLETE;
 		const int64_t NowNs = time_get_nanoseconds().count();
 		LogEntityTexturePrewarm(Client(), "complete", Slot, m_QmEntityPrewarmModType, m_QmEntityPrewarmMasked, m_EntitiesIsBlank,
@@ -1070,7 +994,6 @@ void CMapImages::ChangeEntitiesPath(const char *pPath)
 	ReloadEntitiesTextures();
 	// 空白开关变化也会改变预览可见性；清除失败状态和旧纹理后按新选择预热。
 	HookPreviewInvalidate();
-	// 实体包变化：预览小图缓存随之失效，后台重新解码（key 不变时为幂等空操作）
 	RequestHookPreviewTileTextures();
 }
 
@@ -1089,6 +1012,7 @@ void CMapImages::ReloadEntitiesTextures()
 	CancelEntitiesPrewarm();
 	const CGameInfo &GameInfo = GameClient()->m_GameInfo;
 	const int ActiveSlot = GetEntitiesModType(GameInfo) * 2 + (int)!GameInfo.m_DontMaskEntities;
+	m_StaleEntitySlot = m_aEntitiesIsLoaded[ActiveSlot] ? ActiveSlot : -1;
 	for(int ModType = 0; ModType < MAP_IMAGE_MOD_TYPE_COUNT * 2; ++ModType)
 	{
 		if(ModType != ActiveSlot && m_aEntitiesIsLoaded[ModType])
@@ -1135,10 +1059,17 @@ bool CMapImages::HookPreviewKeyMatches(int ModType, bool Masked) const
 
 void CMapImages::HookPreviewInvalidate()
 {
+	// 同路径重新加载也可能已替换素材。先断开老任务，避免回到相同路径时误收旧像素。
+	if(m_pHookPreviewJob)
+	{
+		m_pHookPreviewJob->Abort();
+		m_pHookPreviewJob.reset();
+	}
 	for(auto &Texture : m_aHookPreviewTileTextures)
 	{
-		if(Texture.IsValid())
+		if(Texture.IsValid() && !Texture.IsNullTexture())
 			Graphics()->UnloadTexture(&Texture);
+		Texture.Invalidate();
 	}
 	m_aHookPreviewEntitiesPath[0] = '\0';
 	m_HookPreviewModType = -1;
@@ -1146,7 +1077,7 @@ void CMapImages::HookPreviewInvalidate()
 	m_HookPreviewFailed = false;
 }
 
-void CMapImages::HookPreviewKickJob()
+void CMapImages::HookPreviewKickJob(bool Interactive)
 {
 	dbg_assert(!m_pHookPreviewJob, "hook preview decode job already pending");
 	HookPreviewInvalidate();
@@ -1156,9 +1087,18 @@ void CMapImages::HookPreviewKickJob()
 	m_HookPreviewModType = ModType;
 	m_HookPreviewMasked = Masked;
 	str_copy(m_aHookPreviewEntitiesPath, m_aEntitiesPath, sizeof(m_aHookPreviewEntitiesPath));
-	auto pJob = std::make_shared<CHookPreviewDecodeJob>(Storage(), m_aEntitiesPath, ModType, Masked);
-	if(Engine()->TryAddJob(pJob))
-		m_pHookPreviewJob = std::move(pJob);
+	try
+	{
+		auto pJob = std::make_shared<CHookPreviewDecodeJob>(Storage(), m_aEntitiesPath, ModType, Interactive);
+		if(Engine()->TryAddJob(pJob))
+			m_pHookPreviewJob = std::move(pJob);
+	}
+	catch(const std::bad_alloc &)
+	{
+	}
+	catch(const std::length_error &)
+	{
+	}
 }
 
 void CMapImages::HookPreviewPollJob()
@@ -1173,34 +1113,39 @@ void CMapImages::HookPreviewPollJob()
 		m_HookPreviewFailed = HookPreviewKeyMatches(ModType, Masked);
 		return;
 	}
-	// 任务输入在提交后不变。过期立即撤销，不读工作线程尚未发布的输出。
-	auto *pDecode = static_cast<CHookPreviewDecodeJob *>(m_pHookPreviewJob.get());
-	if(m_EntitiesIsBlank || pDecode->m_ModType != ModType || pDecode->m_Masked != Masked ||
-		str_comp(pDecode->m_aEntitiesPath, m_aEntitiesPath) != 0)
+	if(m_EntitiesIsBlank || !HookPreviewKeyMatches(ModType, Masked))
 	{
-		m_pHookPreviewJob->Abort();
-		m_pHookPreviewJob.reset();
+		HookPreviewInvalidate();
 		return;
 	}
 	if(!m_pHookPreviewJob->Finished())
 		return;
-	auto pJob = std::move(m_pHookPreviewJob);
-	if(pJob->State() != IJob::STATE_DONE || !pDecode->m_Success)
+	auto *pDecode = m_pHookPreviewJob.get();
+	if(pDecode->State() != IJob::STATE_DONE || !pDecode->m_Success)
 	{
-		// 包缺失/损坏：保持失败状态，key 变化前不再重试
-		m_HookPreviewFailed = true;
+		// 只有完整执行的解码失败才记为素材失败，撤队后可重新请求。
+		m_HookPreviewFailed = pDecode->State() == IJob::STATE_DONE;
+		m_pHookPreviewJob.reset();
 		return;
 	}
-
-	// 相同默认源的任务可跨开关切换复用；失效过的缓存 key 在成功发布时恢复。
-	m_HookPreviewModType = ModType;
-	m_HookPreviewMasked = Masked;
-	str_copy(m_aHookPreviewEntitiesPath, m_aEntitiesPath);
-	for(size_t i = 0; i < std::size(gs_aHookPreviewTileIndices); ++i)
+	const uint64_t Frame = Client()->PerfFrame();
+	if(Frame != 0 && pDecode->m_LastUploadFrame == Frame)
+		return;
+	pDecode->m_LastUploadFrame = Frame;
+	try
 	{
-		m_aHookPreviewTileTextures[i] = Graphics()->LoadTextureRawMove(pDecode->m_aTileImages[i], 0, pDecode->m_aSourcePath);
+		const auto Result = pDecode->m_Tiles.Upload(*Graphics(), pDecode->m_aSourcePath, m_aHookPreviewTileTextures);
+		if(Result == EQmMapPreviewUpload::DISCARDED)
+			HookPreviewInvalidate();
+		else if(Result == EQmMapPreviewUpload::COMPLETE)
+			m_pHookPreviewJob.reset();
 	}
-	m_HookPreviewFailed = false;
+	catch(const std::bad_alloc &)
+	{
+	}
+	catch(const std::length_error &)
+	{
+	}
 }
 
 void CMapImages::RequestHookPreviewTileTextures()
@@ -1224,29 +1169,34 @@ CMapImages::EHookPreviewTileSource CMapImages::GetHookPreviewTileSource(int Tile
 	const bool Masked = !GameClient()->m_GameInfo.m_DontMaskEntities;
 	const int ModType = GetEntitiesModType(GameClient()->m_GameInfo);
 
-	// 完整 entities 已在显存：GetEntities 直接命中加载闩，零成本，沿用原渲染路径
-	if(m_aEntitiesIsLoaded[(ModType * 2) + (int)Masked])
-		return EHookPreviewTileSource::FULL_ENTITIES_LOADED;
-
-	// 空白包：完整路径会造全透明层，预览等价于不绘制
 	if(m_EntitiesIsBlank)
 		return EHookPreviewTileSource::UNAVAILABLE;
 
-	HookPreviewPollJob();
+	const int AtlasSlot = ModType * 2 + (int)Masked;
+	if(m_aEntitiesIsLoaded[AtlasSlot] && m_StaleEntitySlot != AtlasSlot)
+		return EHookPreviewTileSource::FULL_ENTITIES_LOADED;
 
-	if(HookPreviewKeyMatches(ModType, Masked))
+	const int Slot = CQmHookPreviewTiles::Slot(TileIndex);
+	if(Slot < 0)
+		return EHookPreviewTileSource::UNAVAILABLE;
+	HookPreviewPollJob();
+	if(m_pHookPreviewJob)
 	{
-		const int Slot = HookPreviewTileSlot(TileIndex);
-		if(Slot != -1 && m_aHookPreviewTileTextures[Slot].IsValid())
-		{
-			Texture = m_aHookPreviewTileTextures[Slot];
-			return EHookPreviewTileSource::SMALL_TEXTURE;
-		}
+		auto &Job = *m_pHookPreviewJob;
+		if(!Job.m_Interactive && Job.State() == IJob::STATE_QUEUED)
+			Job.m_Interactive = Engine()->PromoteJob(Job, IJob::EPriority::INTERACTIVE);
+		return EHookPreviewTileSource::UNAVAILABLE;
+	}
+
+	if(HookPreviewKeyMatches(ModType, Masked) && m_aHookPreviewTileTextures[Slot].IsValid())
+	{
+		Texture = m_aHookPreviewTileTextures[Slot];
+		return EHookPreviewTileSource::SMALL_TEXTURE;
 	}
 
 	// 兜底：预热未覆盖（如启动后实体包/游戏信息变化）时补一次后台解码
-	if(!m_pHookPreviewJob && !m_HookPreviewFailed)
-		HookPreviewKickJob();
+	if(!m_HookPreviewFailed)
+		HookPreviewKickJob(true);
 	return EHookPreviewTileSource::UNAVAILABLE;
 }
 

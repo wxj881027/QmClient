@@ -430,6 +430,115 @@ TEST_F(QmBrowserMapPreviewLoader, SmallMapsDecodeInOneSubmissionAndFailedAdmissi
 	}
 }
 
+TEST_F(QmBrowserMapPreviewLoader, FilePreviewNeverFallsBackToThePlayableMapWithTheSameName)
+{
+	ASSERT_NO_FATAL_FAILURE(CopyMap("maps/preview.map"));
+	auto pMissing = CQmBrowserMapPreviewLoadJob::ForFile(m_pStorage.get(), "themes/preview.map", false, -1, 4096);
+	ASSERT_NO_FATAL_FAILURE(Run(pMissing));
+	EXPECT_FALSE(pMissing->m_Success);
+	EXPECT_EQ(pMissing->m_pMap, nullptr);
+
+	auto pTooLarge = CQmBrowserMapPreviewLoadJob::ForFile(m_pStorage.get(), "maps/preview.map", true, 4, 4096);
+	ASSERT_NO_FATAL_FAILURE(Run(pTooLarge));
+	EXPECT_FALSE(pTooLarge->m_Success);
+	EXPECT_EQ(pTooLarge->m_pMap, nullptr);
+
+	auto pNamed = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "themes/preview.map", false);
+	ASSERT_NO_FATAL_FAILURE(Run(pNamed));
+	EXPECT_TRUE(pNamed->m_Success);
+	auto pExact = CQmBrowserMapPreviewLoadJob::ForFile(m_pStorage.get(), "maps/preview.map", false, -1, 4096);
+	ASSERT_NO_FATAL_FAILURE(Run(pExact));
+	EXPECT_TRUE(pExact->m_Success);
+	ASSERT_NE(pExact->m_pMap, nullptr);
+	EXPECT_NE(pNamed->m_pMap, pExact->m_pMap);
+}
+
+TEST_F(QmBrowserMapPreviewLoader, NextImageStartsANewBatchWhenItWouldExceedTheRemainingBytes)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteTwoImages());
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	pJob->BatchImages(6);
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	ASSERT_TRUE(pJob->m_Success);
+	ASSERT_NE(pJob->m_vImages[0].m_pData, nullptr);
+	ASSERT_EQ(pJob->m_vImages[1].m_pData, nullptr);
+	CQmPreviewImageQueue Queue;
+	std::shared_ptr<IJob> pNext;
+	std::vector<uint8_t> vColors;
+	const auto Advance = [&] {
+		return Queue.Advance(pJob, IJob::EPriority::NORMAL, [&](const auto &pBatch) {
+				pNext = pBatch;
+				return true; }, [&](int, CImageInfo &Image, int) {
+				vColors.push_back(Image.m_pData[0]);
+				Image.Free();
+				return EQmMapPreviewUpload::COMPLETE; }, UnexpectedReuse);
+	};
+	ASSERT_EQ(Advance(), CQmPreviewImageQueue::EResult::PENDING);
+	ASSERT_NE(pNext, nullptr);
+	CJobPool Pool;
+	ASSERT_TRUE(Pool.TryInit(1));
+	ASSERT_TRUE(Pool.TryAdd(pNext));
+	ASSERT_TRUE(WaitForJobFinished(*pNext));
+	EXPECT_EQ(Advance(), CQmPreviewImageQueue::EResult::COMPLETE);
+	EXPECT_EQ(vColors, (std::vector<uint8_t>{73, 198}));
+}
+
+TEST_F(QmBrowserMapPreviewLoader, OversizedUploadMustReleaseItsPixelsBeforeMoreDecodingStarts)
+{
+	ASSERT_NO_FATAL_FAILURE(WriteTwoImages());
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	pJob->BatchImages(3);
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	ASSERT_TRUE(pJob->m_Success);
+	CQmPreviewImageQueue Queue;
+	std::shared_ptr<IJob> pNext;
+	bool Retry = true;
+	const auto Advance = [&] {
+		return Queue.Advance(pJob, IJob::EPriority::NORMAL, [&](const auto &pBatch) {
+				EXPECT_EQ(pJob->m_vImages[0].m_pData, nullptr);
+				pNext = pBatch;
+				return true; }, [&](int, CImageInfo &Image, int) {
+				if(Retry)
+					return EQmMapPreviewUpload::RETRY;
+				Image.Free();
+				return EQmMapPreviewUpload::COMPLETE; }, UnexpectedReuse);
+	};
+	EXPECT_EQ(Advance(), CQmPreviewImageQueue::EResult::PENDING);
+	EXPECT_EQ(pNext, nullptr);
+	EXPECT_NE(pJob->m_vImages[0].m_pData, nullptr);
+	Retry = false;
+	EXPECT_EQ(Advance(), CQmPreviewImageQueue::EResult::PENDING);
+	ASSERT_NE(pNext, nullptr);
+	Queue.Cancel();
+	EXPECT_EQ(pNext->State(), IJob::STATE_ABORTED);
+}
+
+TEST_F(QmBrowserMapPreviewLoader, MultiplePreviewsShareAnUploadAllowanceAndResumeOnTheNextFrame)
+{
+	const auto Item = EmbeddedImage(2);
+	ASSERT_NO_FATAL_FAILURE(WritePreviewMap(Item, sizeof(Item)));
+	auto pJob = std::make_shared<CQmBrowserMapPreviewLoadJob>(m_pStorage.get(), "preview", "", false);
+	ASSERT_NO_FATAL_FAILURE(Run(pJob));
+	ASSERT_TRUE(pJob->m_Success);
+	CIconBenchmarkGraphics Graphics;
+	CQmPreviewImageQueue Queue;
+	int Uploads = 0;
+	const auto Advance = [&](uint64_t Frame) {
+		return Queue.Advance(pJob, IJob::EPriority::INTERACTIVE, [](const auto &) { return false; }, [&](int, CImageInfo &Image, int) {
+				++Uploads;
+				Image.Free();
+				return EQmMapPreviewUpload::COMPLETE; }, UnexpectedReuse, &CQmPreviewUploadBudget::ForFrame(Graphics, Frame));
+	};
+	CQmPreviewUploadBudget::ForFrame(Graphics, 0);
+	ASSERT_TRUE(CQmPreviewUploadBudget::ForFrame(Graphics, 1).Reserve(9 * 1024 * 1024));
+	EXPECT_EQ(Advance(1), CQmPreviewImageQueue::EResult::PENDING);
+	EXPECT_EQ(Uploads, 0);
+	EXPECT_NE(pJob->m_vImages[0].m_pData, nullptr);
+	EXPECT_EQ(Advance(2), CQmPreviewImageQueue::EResult::COMPLETE);
+	EXPECT_EQ(Uploads, 1);
+	CQmPreviewUploadBudget::ForFrame(Graphics, 0);
+}
+
 TEST_F(QmBrowserMapPreviewLoader, WorkerPublishesIndependentMapLayersWithoutGraphics)
 {
 	CopyMap("maps/preview.map");
