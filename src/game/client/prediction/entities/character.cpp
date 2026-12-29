@@ -92,6 +92,9 @@ void CCharacter::HandleJetpack()
 		if(m_Core.m_Jetpack)
 		{
 			float Strength = GetTuning(GetOverriddenTuneZone())->m_JetpackStrength;
+			// 喷气推力在装填检查前生效，不能只靠本拍是否生成弹体判断。
+			if(Strength != 0.0f)
+				GameWorld()->ObserveWeaponAim(GetCid(), m_LatestInput);
 			TakeDamage(Direction * -1.0f * (Strength / 100.0f / 6.11f), 0, GetCid(), m_Core.m_ActiveWeapon);
 		}
 	}
@@ -299,6 +302,8 @@ void CCharacter::FireWeapon()
 		return;
 	}
 
+	// 只登记真正读取方向的路径。锤子这次即使挥空了，重瞄后也可能击中另一侧的角色。
+	const auto ObserveAim = [this] { GameWorld()->ObserveWeaponAim(GetCid(), m_LatestInput); };
 	vec2 ProjStartPos = m_Pos + Direction * m_ProximityRadius * 0.75f;
 
 	switch(m_Core.m_ActiveWeapon)
@@ -313,6 +318,7 @@ void CCharacter::FireWeapon()
 		const int HammerFire = FirePressed ? (((Fire - 1) & INPUT_STATE_MASK) | 1) : -1;
 		GameWorld()->CreatePredictedSound(m_Pos, SOUND_HAMMER_FIRE, GetCid(), HammerFire);
 
+		ObserveAim();
 		CGameWorld::SCharacterHit aHits[MAX_CLIENTS];
 		int Hits = 0;
 		for(const auto &Hit : GameWorld()->FindCharacters(ProjStartPos, m_ProximityRadius * 0.5f, aHits))
@@ -378,6 +384,7 @@ void CCharacter::FireWeapon()
 	{
 		if(!m_Core.m_Jetpack || !m_NinjaJetpack || m_Core.m_HasTelegunGun)
 		{
+			ObserveAim();
 			int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GunLifetime);
 
 			GameWorld()->NewEntity<CProjectile>(
@@ -401,6 +408,7 @@ void CCharacter::FireWeapon()
 	{
 		if(GameWorld()->m_WorldConfig.m_IsVanilla)
 		{
+			ObserveAim();
 			int ShotSpread = 2;
 			for(int i = -ShotSpread; i <= ShotSpread; ++i)
 			{
@@ -423,6 +431,7 @@ void CCharacter::FireWeapon()
 		}
 		else if(GameWorld()->m_WorldConfig.m_IsDDRace)
 		{
+			ObserveAim();
 			float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
 			GameWorld()->NewEntity<CLaser>(m_Pos, Direction, LaserReach, GetCid(), WEAPON_SHOTGUN);
@@ -434,6 +443,7 @@ void CCharacter::FireWeapon()
 
 	case WEAPON_GRENADE:
 	{
+		ObserveAim();
 		int Lifetime = (int)(GameWorld()->GameTickSpeed() * GetTuning(GetOverriddenTuneZone())->m_GrenadeLifetime);
 
 		GameWorld()->NewEntity<CProjectile>(
@@ -453,6 +463,7 @@ void CCharacter::FireWeapon()
 
 	case WEAPON_LASER:
 	{
+		ObserveAim();
 		float LaserReach = GetTuning(GetOverriddenTuneZone())->m_LaserReach;
 
 		GameWorld()->NewEntity<CLaser>(m_Pos, Direction, LaserReach, GetCid(), WEAPON_LASER);
@@ -465,6 +476,7 @@ void CCharacter::FireWeapon()
 		// reset Hit objects
 		m_NinjaHitClients.reset();
 
+		ObserveAim();
 		m_Core.m_Ninja.m_ActivationDir = Direction;
 		m_Core.m_Ninja.m_CurrentMoveTime = g_pData->m_Weapons.m_Ninja.m_Movetime * GameWorld()->GameTickSpeed() / 1000;
 

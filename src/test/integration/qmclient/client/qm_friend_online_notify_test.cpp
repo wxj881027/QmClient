@@ -16,7 +16,7 @@ namespace
 		const qm_friend_notify::CFriend m_Bob{"Bob\tClan", "Bob", "Other", "server"};
 		std::vector<std::string> m_vNames;
 
-		bool Update(const std::vector<qm_friend_notify::CFriend> &vFriends, float Now)
+		bool Update(const std::vector<qm_friend_notify::CFriend> &vFriends, double Now)
 		{
 			m_Notifier.Prune(Now);
 			return m_Notifier.Update(vFriends, {"server"}, Now, [&](const auto &Friend) { m_vNames.push_back(Friend.m_Name); });
@@ -50,6 +50,18 @@ TEST_F(QmFriendOnlineNotify, ReturnAfterTenSecondsNotifies)
 	ASSERT_TRUE(Update({}, 2.0f));
 	ASSERT_TRUE(Update({m_Alice}, 10.01f));
 	EXPECT_EQ(m_vNames, std::vector<std::string>{"Alice"});
+}
+
+TEST_F(QmFriendOnlineNotify, LongSessionStillDistinguishesTheFirstMillisecondAfterSuppression)
+{
+	constexpr double Start = 24.0 * 60.0 * 60.0;
+	ASSERT_TRUE(Update({m_Alice, m_Bob}, Start));
+	ASSERT_TRUE(Update({}, Start + 1.0));
+	ASSERT_TRUE(Update({}, Start + 2.0));
+	ASSERT_TRUE(Update({m_Alice}, Start + 10.0));
+	EXPECT_TRUE(m_vNames.empty());
+	ASSERT_TRUE(Update({m_Alice, m_Bob}, Start + 10.001));
+	EXPECT_EQ(m_vNames, std::vector<std::string>{"Bob"});
 }
 
 TEST_F(QmFriendOnlineNotify, UnmatchedClanPresenceDoesNotExtendSuppressionTimestamp)

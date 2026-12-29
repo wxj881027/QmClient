@@ -105,12 +105,19 @@ public:
 	{
 		if(Id == m_LocalId)
 			m_Motion.Reset();
+		m_Interactions.ForgetWeaponAim(Id);
 		m_Linked.erase(Id);
 		m_PendingRelease.erase(Id);
 		m_Releasing.erase(Id);
 		m_Present.erase(Id);
 	}
 	bool Ready(int Tick, int LocalId) const { return Tick >= 0 && m_Tick == Tick && m_LocalId == LocalId; }
+
+	// 即使分身不在当前显示组，它的瞄准仍可能决定下一次救援能否命中。
+	bool UsedWeaponAim(int Tick, int LocalId, int Id) const
+	{
+		return Ready(Tick, LocalId) && m_Interactions.UsedWeaponAim(Id);
+	}
 
 	CCharacterInteractions &BeginRegular(int Tick, int LocalId)
 	{

@@ -55,6 +55,14 @@ public:
 	// 好友身份、分组与置顶变化的版本；备注在显示时直接读取。
 	virtual uint64_t Revision() const = 0;
 	virtual const CFriendInfo *GetFriend(int Index) const = 0;
+	// 返回保存顺序中的首个匹配项。空名字只查独立关注的战队，具名查询不回退到战队。
+	// 同名但战队不符时，上线跟踪仍需要区分“改了战队”和“从未关注过”。
+	struct SIdentity
+	{
+		int m_Index = -1;
+		bool m_KnownName = false;
+	};
+	virtual SIdentity MatchIdentity(const char *pName, const char *pClan, bool IgnoreClan) const = 0;
 	virtual int GetFriendState(const char *pName, const char *pClan) const = 0;
 	virtual bool IsFriend(const char *pName, const char *pClan, bool PlayersOnly) const = 0;
 	virtual bool IsFriendPinned(const char *pName, const char *pClan) const = 0;

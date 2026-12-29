@@ -1722,11 +1722,11 @@ void CTClient::CheckFriendOnline()
 		m_FriendNotifyPrevEnabled = Enabled;
 		m_FriendNotifyPrevIgnoreClan = IgnoreClanSetting;
 		m_FriendNotifyPrevRevision = FriendRevision;
-		m_FriendNotifyNextCheck = 0.0f;
+		m_FriendNotifyNextCheck = 0.0;
 		m_FriendOnlineNotifier.Reset();
-		m_FriendPruneThrough = 0.0f;
+		m_FriendPruneThrough = 0.0;
 		m_FriendOnlineScanner.Reset();
-		m_FriendAutoRefreshNext = 0.0f;
+		m_FriendAutoRefreshNext = 0.0;
 	}
 
 	if(!Enabled)
@@ -1742,10 +1742,10 @@ void CTClient::CheckFriendOnline()
 	{
 		m_FriendAutoRefreshPrevEnabled = g_Config.m_QmFriendOnlineAutoRefresh;
 		m_FriendAutoRefreshPrevSeconds = g_Config.m_QmFriendOnlineRefreshSeconds;
-		m_FriendAutoRefreshNext = 0.0f;
+		m_FriendAutoRefreshNext = 0.0;
 	}
 
-	const float RefreshInterval = std::max(5.0f, (float)g_Config.m_QmFriendOnlineRefreshSeconds);
+	const int RefreshInterval = std::max(5, g_Config.m_QmFriendOnlineRefreshSeconds);
 	if(Now >= m_FriendAutoRefreshNext && !pServerBrowser->IsGettingServerlist())
 	{
 		const int CurrentType = pServerBrowser->GetCurrentType();
@@ -1767,9 +1767,10 @@ void CTClient::CheckFriendOnline()
 
 	// 扫描结果发布前不会读取离线记录。保留这段时间观察到的最晚时刻，
 	// 即使本地时钟回退，也不让本应到期的旧记录压掉一条新通知。
-	const float SeenAt = static_cast<float>(Now);
-	m_FriendPruneThrough = std::max(m_FriendPruneThrough, SeenAt);
+	m_FriendPruneThrough = std::max(m_FriendPruneThrough, Now);
 
+	if(!m_FriendOnlineScanner.Running() && Now < m_FriendNotifyNextCheck)
+		return;
 	const bool IgnoreClan = IgnoreClanSetting != 0;
 	if(pServerBrowser->IsGettingServerlist() || pServerBrowser->IsServerlistError())
 	{
@@ -1777,27 +1778,24 @@ void CTClient::CheckFriendOnline()
 			m_FriendOnlineScanner.Reset();
 		return;
 	}
-	if(!m_FriendOnlineScanner.Running() && Now < m_FriendNotifyNextCheck)
-		return;
 
 	const auto *pSnapshot = m_FriendOnlineScanner.Step(*GameClient()->Friends(), *pServerBrowser, IgnoreClan);
 	if(pSnapshot == nullptr)
 	{
 		if(!m_FriendOnlineScanner.Running())
-			m_FriendNotifyNextCheck = Now + 1.0f;
+			m_FriendNotifyNextCheck = Now + 1.0;
 		return;
 	}
 	// 仅在同一来源的整轮扫描后提交快照，首次看到某服务器时只建立静默基线。
 	m_FriendOnlineNotifier.Prune(m_FriendPruneThrough);
-	m_FriendPruneThrough = SeenAt;
-	m_FriendOnlineNotifier.Update(pSnapshot->m_vFriends, pSnapshot->m_AvailableServers, SeenAt, [&](const qm_friend_notify::CFriend &Friend) {
+	m_FriendPruneThrough = Now;
+	m_FriendOnlineNotifier.Update(pSnapshot->m_vFriends, pSnapshot->m_AvailableServers, Now, [&](const qm_friend_notify::CFriend &Friend) {
 		char aBuf[256];
 		const char *pMap = Friend.m_Map.empty() ? Localize("Unknown") : Friend.m_Map.c_str();
 		str_format(aBuf, sizeof(aBuf), Localize("Your friend %s is online and currently on map %s!"), Friend.m_Name.c_str(), pMap);
 		GameClient()->m_Chat.Echo(aBuf);
 	});
-	m_FriendOnlineScanner.Reset();
-	m_FriendNotifyNextCheck = Now + 1.0f;
+	m_FriendNotifyNextCheck = Now + 1.0;
 }
 
 void CTClient::ResetFriendEnter()
@@ -1957,9 +1955,9 @@ void CTClient::OnStateChange(int NewState, int OldState)
 		}
 		InvalidateGoresDistanceField();
 		m_FriendOnlineNotifier.Reset();
-		m_FriendPruneThrough = 0.0f;
+		m_FriendPruneThrough = 0.0;
 		m_FriendOnlineScanner.Reset();
-		m_FriendNotifyNextCheck = 0.0f;
+		m_FriendNotifyNextCheck = 0.0;
 		ResetFriendEnter();
 		m_aLastLocalSaveHintMap[0] = '\0';
 	}

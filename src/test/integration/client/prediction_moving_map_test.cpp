@@ -483,6 +483,61 @@ TEST_F(PredictionMovingMap, ReaimReplaysEveryActualShotAndRetainsOnlyTheUnchange
 	EXPECT_EQ(pRegular->GetReloadTimer(), 0);
 }
 
+TEST_F(PredictionMovingMap, CommittingAHookReusesOnlyTheHeldBranchFromThatPreview)
+{
+	CQmAxiomQuadTimeScope Time(&m_Collision);
+	m_Collision.SetQmAxiomQuadTick(101, SERVER_TICK_SPEED);
+	CQpiBranch Branch, Fresh;
+	auto Released = m_Hold;
+	Released.m_Hook = 0;
+	const SPredictionInputs Previous{&Released, nullptr, false};
+	int Calls = 0;
+	const auto Count = [&](int, bool Direct, CGameWorld &) { Calls += Direct; };
+	ASSERT_TRUE(m_Preview.ForkFastInput(m_Regular));
+	ASSERT_TRUE(Branch.Simulate(m_Preview, 101, 0, -1, Previous, false, Count));
+	EXPECT_FALSE(Branch.CanPromotePreview(m_Preview, m_Regular, 101));
+	ASSERT_NO_FATAL_FAILURE(Step(m_Preview));
+
+	ASSERT_TRUE(m_Regular.TryResumePrediction(m_Snapshot, SERVER_TICK_SPEED));
+	const bool Reuse = Branch.CanPromotePreview(m_Preview, m_Regular, 101);
+	ASSERT_TRUE(Reuse);
+	EXPECT_FALSE(Branch.CanPromotePreview(m_Preview, m_Regular, 102));
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, -1, Previous, Reuse, Count));
+	EXPECT_EQ(Calls, 1);
+	ASSERT_TRUE(Fresh.Simulate(m_Regular, 101, 0, -1, Previous, false, Count));
+	EXPECT_EQ(Calls, 2);
+	ASSERT_NO_FATAL_FAILURE(Step(m_Regular));
+	EXPECT_FLOAT_EQ(Branch.Difference(m_Regular, 0), Fresh.Difference(m_Regular, 0));
+	for(auto *pBranch : {&Branch, &Fresh})
+	{
+		pBranch->ObserveHook(m_Regular, 0, -1, &m_Hold, true);
+		EXPECT_TRUE(pBranch->TrackingHook());
+	}
+	m_Collision.SetQmAxiomQuadTick(102, SERVER_TICK_SPEED);
+	const SPredictionInputs Held{&m_Hold, nullptr, false};
+	const auto Ignore = [](int, bool, CGameWorld &) {};
+	EXPECT_FLOAT_EQ(Branch.AdvanceHook(m_Regular, 102, 0, -1, Held, Ignore),
+		Fresh.AdvanceHook(m_Regular, 102, 0, -1, Held, Ignore));
+}
+
+TEST_F(PredictionMovingMap, PromotedBranchStillChecksHeldInputAndSourceGeometry)
+{
+	CQpiBranch Branch;
+	int Calls = 0;
+	const auto Count = [&](int, bool Direct, CGameWorld &) { Calls += Direct; };
+	ASSERT_TRUE(m_Preview.ForkFastInput(m_Regular));
+	ASSERT_TRUE(Branch.Simulate(m_Preview, 101, 0, -1, {&m_Hold, nullptr, false}, false, Count));
+	ASSERT_NO_FATAL_FAILURE(Step(m_Preview));
+	const bool Reuse = Branch.CanPromotePreview(m_Preview, m_Regular, 101);
+	ASSERT_TRUE(Reuse);
+	auto Changed = m_Hold;
+	Changed.m_Direction = 1;
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, -1, {&Changed, nullptr, false}, Reuse, Count));
+	EXPECT_EQ(Calls, 2);
+	m_Collision.SetQmAxiomQuadRoundStartTick(101);
+	EXPECT_FALSE(Branch.CanPromotePreview(m_Preview, m_Regular, 101));
+}
+
 TEST_F(PredictionMovingMap, ChangingTheSourceSwitchPermanentlyRevokesAnAlreadyModifiedPreview)
 {
 	using EReuse = CGameWorld::EPredictionReuse;

@@ -38,6 +38,7 @@ public:
 	int NumFriends() const override { return m_Count; }
 	uint64_t Revision() const override { return m_Revision; }
 	const CFriendInfo *GetFriend(int Index) const override { return &m_aFriends[Index]; }
+	SIdentity MatchIdentity(const char *, const char *, bool) const override { return {}; }
 	int GetFriendState(const char *, const char *) const override { return FRIEND_NO; }
 	bool IsFriend(const char *, const char *, bool) const override { return false; }
 	bool IsFriendPinned(const char *, const char *) const override { return false; }

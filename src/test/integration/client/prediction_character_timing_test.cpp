@@ -564,6 +564,39 @@ TEST_F(PredictionTilePath, FrozenInputRemainsBlockedOnThawAndResumesWithoutAnoth
 	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Hook, 1);
 }
 
+TEST_F(PredictionTilePath, HeldHammerUsesAimOnTheThawStepEvenAfterAMiss)
+{
+	Initialize();
+	for(int Direction : {-1, 1})
+	{
+		CRun S(m_Collision, 48, 48);
+		S.ArmGun();
+		auto Held = *S.m_pCharacter->LatestInput();
+		Held.m_TargetX = Direction;
+		S.m_pCharacter->RebaseInput(Held);
+		S.m_pCharacter->SetReloadTimer(0);
+		S.m_pCharacter->m_FreezeTime = 2;
+
+		auto Target = S.m_Input;
+		Target.m_X += 45;
+		auto *pTarget = new CCharacter(&S.m_World, 1, &Target);
+		S.m_World.InsertEntity(pTarget);
+		S.m_World.Teams()->Team(1, S.m_World.Teams()->Team(0));
+		pTarget->m_FreezeTime = 10;
+		CCharacterInteractions Contacts;
+		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
+		S.m_pCharacter->OnDirectInput(&Held);
+		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		S.m_pCharacter->OnPredictedInput(&Held);
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+		EXPECT_EQ(S.m_pCharacter->GetAttackTick(), S.m_World.GameTick());
+		EXPECT_TRUE(Contacts.UsedWeaponAim(0));
+		EXPECT_FALSE(Contacts.UsedWeaponAim(1));
+		EXPECT_EQ(pTarget->Rescuer(), Direction > 0 ? 0 : -1);
+	}
+}
+
 TEST_F(PredictionTilePath, OnlyCenterPenaltyCountsTowardsGroundedFreezeDelay)
 {
 	m_Map.SetGameTile(2, 2, TILE_DEATH);
@@ -882,6 +915,68 @@ TEST(PredictionCharacterTiming, OrdinaryReloadWaitsUntilTheLastRemainingStep)
 	S.m_pCharacter->FireWeapon();
 	EXPECT_NE(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
 	EXPECT_EQ(S.m_pCharacter->GetAttackTick(), 60);
+}
+
+TEST(PredictionCharacterTiming, JetpackUsesHeldAimDuringReloadButNotWhenFrozenOrWithoutThrust)
+{
+	for(int Direction : {-1, 1})
+	{
+		CScenario S(100, WEAPON_GUN);
+		S.m_World.TuningList()->m_JetpackStrength = 400.0f;
+		S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+		S.ArmGun();
+		auto Held = *S.m_pCharacter->LatestInput();
+		Held.m_TargetX = Direction;
+		S.m_pCharacter->RebaseInput(Held);
+		S.m_pCharacter->SetReloadTimer(9);
+		CCharacterInteractions Contacts;
+		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
+		S.m_pCharacter->OnDirectInput(&Held);
+		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		S.m_pCharacter->HandleWeapons();
+		EXPECT_TRUE(Contacts.UsedWeaponAim(0));
+		EXPECT_LT(S.m_pCharacter->Core()->m_Vel.x * Direction, 0.0f);
+
+		Contacts.Reset();
+		S.m_pCharacter->m_FreezeTime = 10;
+		S.m_pCharacter->HandleWeapons();
+		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		S.m_pCharacter->m_FreezeTime = 0;
+		S.m_World.TuningList()->m_JetpackStrength = 0.0f;
+		S.m_pCharacter->HandleWeapons();
+		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
+	}
+}
+
+TEST(PredictionCharacterTiming, HeldGrenadeOnlyUsesLiveAimOnTheActualShot)
+{
+	for(bool SpecCam : {false, true})
+	{
+		CScenario S(100, WEAPON_GRENADE);
+		S.ArmGun();
+		auto Held = *S.m_pCharacter->LatestInput();
+		S.m_pCharacter->RebaseInput(Held);
+		S.m_pCharacter->SetReloadTimer(1);
+		CCharacterInteractions Contacts;
+		CGameWorld::CInteractionScope Observe(S.m_World, &Contacts);
+		S.m_pCharacter->OnDirectInput(&Held);
+		S.m_pCharacter->HandleWeapons();
+		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		EXPECT_EQ(S.m_pCharacter->GetReloadTimer(), 0);
+		S.m_pCharacter->SetWeaponAmmo(WEAPON_GRENADE, 0);
+		S.m_pCharacter->OnDirectInput(&Held);
+		EXPECT_FALSE(Contacts.UsedWeaponAim(0));
+		S.m_pCharacter->SetWeaponAmmo(WEAPON_GRENADE, -1);
+
+		Held.m_TargetX = -1;
+		Held.m_PlayerFlags = SpecCam ? PLAYERFLAG_SPEC_CAM : PLAYERFLAG_PLAYING;
+		S.m_pCharacter->OnDirectInput(&Held);
+		EXPECT_EQ(Contacts.UsedWeaponAim(0), !SpecCam);
+		const auto *pShot = static_cast<CProjectile *>(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next());
+		ASSERT_NE(pShot, nullptr);
+		EXPECT_FLOAT_EQ(pShot->GetDirection().x, SpecCam ? 1.0f : -1.0f);
+	}
 }
 
 TEST(PredictionCharacterTiming, FreshWeaponHistoryAtUpperTickDoesNotReconstructReload)

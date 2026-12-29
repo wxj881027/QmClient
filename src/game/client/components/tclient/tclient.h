@@ -603,13 +603,13 @@ class CTClient : public CComponent
 
 	// 好友上线提醒
 	qm_friend_notify::COnlineNotifier m_FriendOnlineNotifier;
-	float m_FriendPruneThrough = 0.0f;
+	double m_FriendPruneThrough = 0.0;
 	qm_friend_notify::COnlineScanner m_FriendOnlineScanner;
-	float m_FriendNotifyNextCheck = 0.0f;
+	double m_FriendNotifyNextCheck = 0.0;
 	int m_FriendNotifyPrevEnabled = -1;
 	int m_FriendNotifyPrevIgnoreClan = -1;
 	uint64_t m_FriendNotifyPrevRevision = 0;
-	double m_FriendAutoRefreshNext = 0.0f;
+	double m_FriendAutoRefreshNext = 0.0;
 	int m_FriendAutoRefreshPrevEnabled = -1;
 	int m_FriendAutoRefreshPrevSeconds = -1;
 	void CheckFriendOnline();

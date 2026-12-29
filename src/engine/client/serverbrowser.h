@@ -459,7 +459,6 @@ private:
 	friend class CServerBrowserTestAccess;
 	class CServerListUpdate;
 	struct CSortBackup;
-	class CFriendIndex;
 	class CSortUpdate;
 	class CCommunityUpdate;
 
@@ -521,7 +520,6 @@ private:
 		void ClearChanges();
 	};
 	SFilteredRows m_Filtered;
-	std::unique_ptr<CFriendIndex> m_pFriendIndex;
 	std::unordered_map<NETADDR, int> m_ByAddr;
 	// 主号和分身可轮流查询。只记地址对应的下标（包括未命中），延迟直接读条目。
 	struct SMeasuredServer

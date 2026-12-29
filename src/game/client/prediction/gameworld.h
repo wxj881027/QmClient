@@ -62,6 +62,13 @@ public:
 			m_pInteractions->Link(From, To);
 	}
 
+	void ObserveWeaponAim(int Id, const CNetObj_PlayerInput &Input)
+	{
+		// 旁观镜头的直接输入沿用上次方向。移动鼠标不会改变这次武器判定。
+		if(m_pInteractions && (Input.m_Fire & 1) && !(Input.m_PlayerFlags & PLAYERFLAG_SPEC_CAM))
+			m_pInteractions->ObserveWeaponAim(Id);
+	}
+
 	enum
 	{
 		ENTTYPE_PROJECTILE = 0,

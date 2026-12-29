@@ -223,6 +223,72 @@ TEST_F(QmFriendOnlineScanIntegration, IgnoreClanChangeRestartsAndRebuildsIdentit
 	EXPECT_TRUE(pSnapshot->m_vFriends[0].m_IsFriend);
 }
 
+TEST_F(QmFriendOnlineScanIntegration, PublishedResultsReuseUnchangedSourceAndInvalidateOnEveryIdentityInput)
+{
+	m_pFriends->AddFriend("Alice", "Clan");
+	auto vServers = Servers(33);
+	AddClient(vServers[0], "Alice", "Other");
+	AddClient(vServers[32], "Bob");
+	Publish(vServers);
+	EXPECT_EQ(Step(), nullptr);
+	const auto *pSnapshot = Step();
+	ASSERT_NE(pSnapshot, nullptr);
+	ASSERT_EQ(pSnapshot->m_vFriends.size(), 1U);
+	EXPECT_FALSE(pSnapshot->m_vFriends[0].m_IsFriend);
+	m_pHttp->m_vReads.clear();
+	for(int i = 0; i < 3; ++i)
+		EXPECT_EQ(Step(), pSnapshot);
+	EXPECT_TRUE(m_pHttp->m_vReads.empty());
+	EXPECT_FALSE(m_Scanner.Running());
+
+	g_Config.m_ClFriendsIgnoreClan = 1;
+	EXPECT_EQ(Step(), nullptr);
+	pSnapshot = Step();
+	ASSERT_NE(pSnapshot, nullptr);
+	ASSERT_EQ(pSnapshot->m_vFriends.size(), 1U);
+	EXPECT_TRUE(pSnapshot->m_vFriends[0].m_IsFriend);
+	m_pFriends->AddFriend("Bob", "Clan");
+	EXPECT_EQ(Step(), nullptr);
+	pSnapshot = Step();
+	ASSERT_NE(pSnapshot, nullptr);
+	EXPECT_EQ(pSnapshot->m_vFriends.size(), 2U);
+
+	str_copy(vServers[32].m_aMap, "Changed");
+	Publish(std::move(vServers));
+	EXPECT_EQ(Step(), nullptr);
+	pSnapshot = Step();
+	ASSERT_NE(pSnapshot, nullptr);
+	ASSERT_EQ(pSnapshot->m_vFriends.size(), 2U);
+	EXPECT_EQ(pSnapshot->m_vFriends[1].m_Map, "Changed");
+	EXPECT_EQ(m_pHttp->m_vReads.size(), 33U);
+}
+
+TEST_F(QmFriendOnlineScanIntegration, ReusingACompleteListStillAdvancesOfflineConfirmation)
+{
+	m_pFriends->AddFriend("Alice", "Clan");
+	auto vServers = Servers(1);
+	AddClient(vServers[0], "Alice");
+	qm_friend_notify::COnlineTracker Tracker;
+	Publish(vServers);
+	const auto *pSnapshot = Step();
+	ASSERT_NE(pSnapshot, nullptr);
+	EXPECT_TRUE(QmFriendTests::UpdateOnline(Tracker, pSnapshot->m_vFriends, pSnapshot->m_AvailableServers).empty());
+	Publish(Servers(1));
+	for(int i = 0; i < 2; ++i)
+	{
+		pSnapshot = Step();
+		ASSERT_NE(pSnapshot, nullptr);
+		EXPECT_TRUE(QmFriendTests::UpdateOnline(Tracker, pSnapshot->m_vFriends, pSnapshot->m_AvailableServers).empty());
+	}
+	EXPECT_EQ(m_pHttp->m_vReads.size(), 1U);
+	Publish(std::move(vServers));
+	pSnapshot = Step();
+	ASSERT_NE(pSnapshot, nullptr);
+	const auto vNotified = QmFriendTests::UpdateOnline(Tracker, pSnapshot->m_vFriends, pSnapshot->m_AvailableServers);
+	ASSERT_EQ(vNotified.size(), 1U);
+	EXPECT_EQ(vNotified.front().m_Name, "Alice");
+}
+
 TEST_F(QmFriendOnlineScanIntegration, ResetCancelsIncompleteCandidateAndNextScanStartsOver)
 {
 	m_pFriends->AddFriend("Alice", "Clan");

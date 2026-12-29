@@ -5838,7 +5838,12 @@ void CGameClient::OnPredict()
 				     m_PreviousPrediction.GameTick() == (Qpi ? FinalTickRegular : FinalTickSelf) - int(!SnapshotBase) &&
 				     (!Qpi || m_QpiFrame.Ready(FinalTickRegular, m_Snap.m_LocalClientId));
 	const auto Reuse = MatchingPreview ? m_FastInputWorld.FastInputReuse(m_PredictedWorld, FinalTickSelf) : EReuse::NONE;
-	const bool MatchingFastSource = Reuse != EReuse::NONE;
+	// 预览进入下一拍时，重新模拟真实输入和事件。只有完全相同的延迟分支可跨过提交边界。
+	// 队友的预输入被覆盖时 HasFastInput 会撤销，常规前缀仍可继续使用。
+	const bool PromoteDelayed = Qpi && Resume && !SameRegularTick && m_PredictionPrefix.HasFastInput() &&
+				    m_QpiFrame.Ready(m_PredictedTick, m_Snap.m_LocalClientId) &&
+				    m_QpiBranch.CanPromotePreview(m_FastInputWorld, m_PredictedWorld, StartTick);
+	const bool MatchingFastSource = Reuse != EReuse::NONE || PromoteDelayed;
 	const bool MatchingSmoothingSource = Resume && m_PredictionPrefix.HasSmoothingCopy() &&
 					     m_PredSmoothingWorld.GameTick() == m_PredictedTick && !m_PredSmoothingWorld.m_Core.m_pPrng &&
 					     m_PredSmoothingWorld.MatchesPredictionMap(m_GameWorld);
@@ -5993,7 +5998,7 @@ void CGameClient::OnPredict()
 			const bool NewAction = pInputData && pHeld && QmInputActionsChanged(*pInputData, *pHeld);
 			// 已发出的首钩需要保留第二条轨迹，直到能排除飞行或牵引过程中的差异。
 			const bool Launch = NewAction && !CaptureQpi && pInputData->m_Hook && !pHeld->m_Hook;
-			const bool Probe = NewAction && (Launch || m_QpiClock.NeedsBranch(CaptureQpi ? FinalTickRegular : Tick));
+			const bool Probe = NewAction && (Launch || (CaptureQpi ? m_QpiClock.NeedsPreviewBranch(FinalTickRegular) : m_QpiClock.NeedsBranch(Tick)));
 			if(TrackHook || Probe)
 			{
 				const auto *pHeldDummy = pDummyInputData;
@@ -6011,7 +6016,7 @@ void CGameClient::OnPredict()
 				if(TrackHook)
 					Divergence = std::max(Divergence, m_QpiBranch.AdvanceHook(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, PreInputs));
 				if(Probe)
-					CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, CaptureQpi && MatchingFastSource, PreInputs);
+					CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, Tick == StartTick && MatchingFastSource, PreInputs);
 			}
 		}
 		CCharacterInteractions *pContacts = nullptr;
@@ -6077,7 +6082,7 @@ void CGameClient::OnPredict()
 			m_PlayerMotion.RecordCore(i, Tick, Core);
 		};
 		if(CompareQpi && CaptureQpi)
-			Divergence = std::max(Divergence, m_QpiBranch.DifferenceAndVisit(World, m_Snap.m_LocalClientId, PublishCharacter));
+			QpiReplay.RecordPreview(m_QpiBranch.DifferenceAndVisit(World, m_Snap.m_LocalClientId, PublishCharacter));
 		else
 			World.VisitCharacters(PublishCharacter);
 		if(PublishLocal)

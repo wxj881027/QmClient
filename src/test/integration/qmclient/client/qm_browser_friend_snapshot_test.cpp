@@ -419,6 +419,42 @@ TEST_F(BrowserFriendSnapshot, ClanAndPlayerRowsKeepTheSameSkinAfterSortingAndRef
 	EXPECT_EQ(Saved.ServerInfo()->m_Latency, 0);
 }
 
+TEST_F(BrowserFriendSnapshot, RosterMutationWhilePreparingRowsPreservesPreviousPublication)
+{
+	m_Browser.SetServers({Server("Before", {"Alice"})});
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 1U);
+	m_Browser.SetServers({Server("After", {"Bob"})});
+	EXPECT_FALSE(m_List.Update(*m_pFriends, m_Browser, false, [&](const CServerInfo &Server) {
+		m_pFriends->RemoveFriend("Alice", "Clan");
+		return std::make_shared<const CServerInfo>(Server);
+	}));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_STREQ(Online().front().Name(), "Alice");
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_STREQ(Online().front().Name(), "Bob");
+}
+
+TEST_F(BrowserFriendSnapshot, ChangingClanPolicyResolvesTheFirstSavedPlayerWithoutMergingClanRows)
+{
+	m_pFriends->AddFriend("Alice", "Other");
+	m_pFriends->AddFriend("", "Other");
+	ASSERT_TRUE(m_pFriends->SetFriendPinned("Alice", "Other", true));
+	auto Info = Server("Example", {"Alice"});
+	str_copy(Info.m_vClients.front().m_aClan, "Other");
+	m_Browser.SetServers({Info});
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_TRUE(Online().front().IsPinned());
+	EXPECT_EQ(m_List.ClanMembers(), 1);
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, true));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_FALSE(Online().front().IsPinned());
+	EXPECT_EQ(m_List.ClanMembers(), 1);
+	EXPECT_EQ(m_List.PlayerItems(), 2);
+}
+
 TEST_F(BrowserFriendSnapshot, NotesRemainLiveWhenTheRosterIsUnchangedOrAnOldRowOutlivesItsIndex)
 {
 	m_pFriends->AddFriend("Alice", "Other");

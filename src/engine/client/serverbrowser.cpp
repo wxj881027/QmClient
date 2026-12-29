@@ -53,20 +53,6 @@ namespace
 		bool operator()(int a, int b) { return m_Descending ? (m_pThis->*m_pfnSort)(b, a) : (m_pThis->*m_pfnSort)(a, b); }
 	};
 
-	template<typename TLookup>
-	void ResolveFriends(CServerInfo &Info, TLookup Lookup)
-	{
-		Info.m_FriendState = IFriends::FRIEND_NO;
-		Info.m_FriendNum = 0;
-		for(auto &Client : Info.m_vClients)
-		{
-			Client.m_FriendState = Lookup(Client.m_aName, Client.m_aClan);
-			Info.m_FriendState = std::max(Info.m_FriendState, Client.m_FriendState);
-			if(Client.m_FriendState != IFriends::FRIEND_NO)
-				++Info.m_FriendNum;
-		}
-	}
-
 	template<typename T>
 	bool SameExclusions(const std::vector<T> &vPrevious, const std::set<T> *pCurrent)
 	{
@@ -273,67 +259,6 @@ CCommunity *CServerCommunityList::Find(const char *pId)
 	return It == m_ById.end() ? nullptr : &m_vEntries[It->second];
 }
 
-// 较大的好友名单按版本建立一次索引。键持有自己的字节，好友数组移动或替换不留下悬空引用。
-class CServerBrowser::CFriendIndex
-{
-	struct SKey
-	{
-		char m_aName[MAX_NAME_LENGTH];
-		char m_aClan[MAX_CLAN_LENGTH];
-
-		SKey(const char *pName, const char *pClan)
-		{
-			str_copy(m_aName, pName);
-			str_copy(m_aClan, pClan);
-		}
-
-		bool operator==(const SKey &Other) const
-		{
-			return str_comp(m_aName, Other.m_aName) == 0 && str_comp(m_aClan, Other.m_aClan) == 0;
-		}
-	};
-	struct SHash
-	{
-		size_t operator()(const SKey &Key) const noexcept
-		{
-			return str_quickhash(Key.m_aName) * 33u + str_quickhash(Key.m_aClan);
-		}
-	};
-
-	std::unordered_set<SKey, SHash> m_Keys;
-	uint64_t m_Revision;
-	bool m_IgnoreClan;
-	bool m_HasClans = false;
-
-public:
-	CFriendIndex(const IFriends &Friends, uint64_t Revision, bool IgnoreClan) :
-		m_Revision(Revision), m_IgnoreClan(IgnoreClan)
-	{
-		const int Count = Friends.NumFriends();
-		m_Keys.reserve(Count);
-		for(int Index = 0; Index < Count; ++Index)
-		{
-			const CFriendInfo *pFriend = Friends.GetFriend(Index);
-			const bool ClanOnly = !pFriend->m_aName[0];
-			m_HasClans |= ClanOnly;
-			m_Keys.emplace(pFriend->m_aName, IgnoreClan && !ClanOnly ? "" : pFriend->m_aClan);
-		}
-	}
-
-	bool Current(uint64_t Revision, bool IgnoreClan) const
-	{
-		return m_Revision == Revision && m_IgnoreClan == IgnoreClan;
-	}
-
-	int Lookup(const char *pName, const char *pClan) const
-	{
-		// 单独关注优先于战队。忽略战队仅适用于具名好友。
-		if(pName[0] && m_Keys.contains(SKey(pName, m_IgnoreClan ? "" : pClan)))
-			return IFriends::FRIEND_PLAYER;
-		return m_HasClans && m_Keys.contains(SKey("", pClan)) ? IFriends::FRIEND_CLAN : IFriends::FRIEND_NO;
-	}
-};
-
 // 只备份筛选与排序会改写的字段；容量跨次复用，不复制服务器文本和客户端数组。
 struct CServerBrowser::CSortBackup
 {
@@ -408,7 +333,6 @@ void CServerBrowser::SetBaseInfo(class CNetClient *pClient, const char *pNetVers
 	m_pFavorites = Kernel()->RequestInterface<IFavorites>();
 	m_FavoritesRevision = 0;
 	m_pFriends = Kernel()->RequestInterface<IFriends>();
-	m_pFriendIndex.reset();
 	m_pStorage = Kernel()->RequestInterface<IStorage>();
 	m_pHttpClient = Kernel()->RequestInterface<IHttp>();
 	m_pPingCache = CreateServerBrowserPingCache(m_pConsole, m_pStorage);
@@ -974,12 +898,6 @@ void CServerBrowser::Filter()
 	m_Filtered.m_vChanged.clear();
 	m_Filtered.m_vChanged.reserve(m_vpServerlist.size());
 
-	if(m_pFriendIndex && !m_pFriendIndex->Current(FriendsRevision, IgnoreClan))
-		m_pFriendIndex.reset();
-	// 短名单继续使用原有线性查询，避免为少量玩家准备整套哈希表。
-	constexpr int MIN_INDEXED_FRIENDS = 32;
-	bool TryIndex = !m_pFriendIndex && m_pFriends->NumFriends() >= MIN_INDEXED_FRIENDS;
-
 	for(auto &Community : m_Communities.m_vEntries)
 	{
 		Community.m_NumPlayers = 0;
@@ -1056,22 +974,7 @@ void CServerBrowser::Filter()
 
 		if(!pEntry->m_FriendStateValid || pEntry->m_FriendStateRevision != FriendsRevision || pEntry->m_FriendStateIgnoreClan != IgnoreClan)
 		{
-			if(TryIndex && !Info.m_vClients.empty())
-			{
-				TryIndex = false;
-				try
-				{
-					m_pFriendIndex = std::make_unique<CFriendIndex>(*m_pFriends, FriendsRevision, IgnoreClan);
-				}
-				catch(const std::bad_alloc &)
-				{
-					// 索引只用于加速，本次剩余服务器沿用逐个查询。
-				}
-			}
-			if(m_pFriendIndex)
-				ResolveFriends(Info, [this](const char *pName, const char *pClan) { return m_pFriendIndex->Lookup(pName, pClan); });
-			else
-				UpdateServerFriends(&Info);
+			UpdateServerFriends(&Info);
 			pEntry->m_FriendStateRevision = FriendsRevision;
 			pEntry->m_FriendStateIgnoreClan = IgnoreClan;
 			pEntry->m_FriendStateValid = true;
@@ -2861,7 +2764,15 @@ void CServerBrowser::UpdateServerFilteredPlayers(CServerInfo *pInfo) const
 
 void CServerBrowser::UpdateServerFriends(CServerInfo *pInfo) const
 {
-	ResolveFriends(*pInfo, [this](const char *pName, const char *pClan) { return m_pFriends->GetFriendState(pName, pClan); });
+	pInfo->m_FriendState = IFriends::FRIEND_NO;
+	pInfo->m_FriendNum = 0;
+	for(auto &Client : pInfo->m_vClients)
+	{
+		Client.m_FriendState = m_pFriends->GetFriendState(Client.m_aName, Client.m_aClan);
+		pInfo->m_FriendState = std::max(pInfo->m_FriendState, Client.m_FriendState);
+		if(Client.m_FriendState != IFriends::FRIEND_NO)
+			++pInfo->m_FriendNum;
+	}
 }
 
 void CServerBrowser::UpdateServerCommunity(CServerInfo *pInfo) const

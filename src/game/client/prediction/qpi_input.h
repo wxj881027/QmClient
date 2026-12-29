@@ -222,12 +222,12 @@ public:
 		return SubTickAiming && !QmInputHasPress(LastFire, Fire);
 	}
 
-	bool ShouldReaim(const CNetObj_PlayerInput &Preview, const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Last) const
+	bool ShouldReaim(const CNetObj_PlayerInput &Preview, const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Last, bool HeldWeaponAim = false) const
 	{
 		if(Preview.m_TargetX == Previous.m_TargetX && Preview.m_TargetY == Previous.m_TargetY)
 			return false;
-		// 未发出的首钩、甩锤和短按射击继续跟随实际发包角度。持续牵引或单纯松开无需重演。
-		return (Preview.m_Hook && !HookHeld(Last.m_Hook != 0)) || QmInputHasPress(Last.m_Fire, Preview.m_Fire);
+		// 首钩和新开火始终跟随待发送的方向。按住开火时只重演实际依赖准星的那一拍。
+		return HeldWeaponAim || (Preview.m_Hook && !HookHeld(Last.m_Hook != 0)) || QmInputHasPress(Last.m_Fire, Preview.m_Fire);
 	}
 
 	void Cancel()

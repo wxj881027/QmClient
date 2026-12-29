@@ -166,12 +166,21 @@ public:
 		m_Valid = false;
 	}
 
+	// 上一份预览中“保持原键”的对照结果，可以在该拍真正发出时复用。
+	// 只允许直接来自当前常规世界的那一拍。对照世界本身和两份输入还要由 Simulate 核对。
+	bool CanPromotePreview(const CGameWorld &Preview, const CGameWorld &Regular, int Tick) const
+	{
+		return m_Valid && m_pDelayed->GameTick() == Tick && m_SourceTick == Regular.GameTick() &&
+		       static_cast<int64_t>(Tick) == static_cast<int64_t>(m_SourceTick) + 1 &&
+		       Preview.FastInputReuse(Regular, Tick) != CGameWorld::EPredictionReuse::NONE;
+	}
+
 	template<typename TPreInputs>
 	bool Simulate(CGameWorld &Source, int Tick, int LocalId, int DummyId, const SPredictionInputs &Held, bool SameSource, TPreInputs &&PreInputs)
 	{
 		if(!Held.m_pMain || (Held.m_DummyFirst && !Held.m_pDummy) || Source.m_Core.m_pPrng || g_Config.m_DbgPredictEvents || g_Config.m_Debug)
 			return false;
-		// 同一首钩换角度时，尚未按下的那条轨迹不会变。常规世界、分身或预输入变动就重建。
+		// 重瞄或提交首钩时，尚未按下的那条轨迹不会变。常规世界、分身或预输入变动就重建。
 		if(SameSource && m_Valid && m_pDelayed->GameTick() == Tick && m_SourceTick == Source.GameTick() &&
 			LocalId == m_LocalId && DummyId == m_DummyId && m_pDelayed->MatchesPredictionMap(Source) &&
 			m_pDelayed->TuningList() == Source.TuningList() && Equal(*Held.m_pMain, m_Previous) &&

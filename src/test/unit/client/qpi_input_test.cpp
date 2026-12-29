@@ -260,6 +260,19 @@ TEST(QpiInput, PendingShotsAndFirstHooksReaimUntilSent)
 	EXPECT_FALSE(Queue.ShouldReaim(Current, Last, Last));
 }
 
+TEST(QpiInput, HeldFireReaimsOnlyWhenThePreviewActuallyUsedTheDirection)
+{
+	CQpiInput Queue;
+	CNetObj_PlayerInput Held{};
+	Held.m_Fire = 1;
+	Held.m_TargetX = 45;
+	auto Moved = Held;
+	Moved.m_TargetX = -45;
+	EXPECT_FALSE(Queue.ShouldReaim(Moved, Held, Held, false));
+	EXPECT_TRUE(Queue.ShouldReaim(Moved, Held, Held, true));
+	EXPECT_FALSE(Queue.ShouldReaim(Held, Held, Held, true));
+}
+
 TEST(QpiInput, FireEdgeMatchesTheProtocolAcrossEveryCounterPair)
 {
 	for(int Before = 0; Before <= INPUT_STATE_MASK; ++Before)

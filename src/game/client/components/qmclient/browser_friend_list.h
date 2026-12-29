@@ -11,11 +11,9 @@
 
 #include <algorithm>
 #include <array>
-#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -234,7 +232,7 @@ private:
 	// 单独补测延迟不改变玩家归属。只读取有关注对象的服务器，先准备所有新快照，
 	// 再一次替换个人分组和战队的引用，失败时继续使用整份旧视图。
 	template<typename F>
-	bool RefreshSnapshots(const IServerBrowser &Browser, F &&CopyServer)
+	bool RefreshSnapshots(const IServerBrowser &Browser, uint64_t Revision, F &&CopyServer)
 	{
 		std::vector<std::shared_ptr<const CServerInfo>> vpNext;
 		for(size_t Index = 0; Index < m_vSnapshots.size(); ++Index)
@@ -250,7 +248,8 @@ private:
 			if(vpNext.empty())
 				vpNext.resize(m_vSnapshots.size());
 			vpNext[Index] = CopyServer(*pServer);
-			if(!vpNext[Index] || vpNext[Index]->m_vClients.size() != Old.m_pServer->m_vClients.size())
+			if(!vpNext[Index] || m_pFriends->Revision() != m_FriendsRevision || Browser.FriendListRevision() != Revision ||
+				Browser.SourceRowsRevision() != m_SourceRevision || vpNext[Index]->m_vClients.size() != Old.m_pServer->m_vClients.size())
 				return false;
 		}
 		if(vpNext.empty())
@@ -304,7 +303,7 @@ public:
 			if(m_pFriends == &Friends && m_pBrowser == &Browser && m_FriendsRevision == FriendsRevision &&
 				m_SourceRevision == SourceRevision && m_IgnoreClan == IgnoreClan)
 			{
-				if(m_BrowserRevision != BrowserRevision && !RefreshSnapshots(Browser, CopyServer))
+				if(m_BrowserRevision != BrowserRevision && !RefreshSnapshots(Browser, BrowserRevision, CopyServer))
 					return false;
 				m_BrowserRevision = BrowserRevision;
 				return true;
@@ -317,34 +316,20 @@ public:
 			int NumPlayerItems = 0;
 			const int OfflineCategoryIndex = std::max(0, Friends.FindCategory(IFriends::OFFLINE_CATEGORY));
 			std::vector<SFollowedClanGroup> vFollowedClans;
-			std::unordered_map<std::string_view, size_t> ClanIndices;
-			struct SPlayerFollow
-			{
-				int m_Index;
-				bool m_Pinned;
-				int m_CategoryIndex;
-				bool m_Online = false;
-			};
-			using TPlayerKey = std::pair<std::string_view, std::string_view>;
-			std::map<TPlayerKey, SPlayerFollow> Players;
-			const auto PlayerKey = [IgnoreClan](const char *pName, const char *pClan) -> TPlayerKey {
-				return {pName, IgnoreClan ? "" : pClan};
-			};
+			const int NumFriends = Friends.NumFriends();
+			// 身份由引擎维护。战队项保存组下标，具名项在首次遇到在线玩家时填入分类。
+			std::vector<int> vGroups(NumFriends, -1);
 			const int DefaultCategoryIndex = std::max(0, Friends.FindCategory(Friends.DefaultCategory()));
-			for(int FriendIndex = 0; FriendIndex < Friends.NumFriends(); ++FriendIndex)
+			for(int Index = 0; Index < NumFriends; ++Index)
 			{
-				const CFriendInfo *pFriendInfo = Friends.GetFriend(FriendIndex);
-				if(pFriendInfo->m_aName[0] != '\0')
+				const auto *pFriend = Friends.GetFriend(Index);
+				if(!pFriend->m_aName[0] && pFriend->m_aClan[0])
 				{
-					int CategoryIndex = Friends.FindCategory(pFriendInfo->m_aCategory);
-					if(CategoryIndex < 0 || CategoryIndex == OfflineCategoryIndex)
-						CategoryIndex = DefaultCategoryIndex;
-					Players.try_emplace(PlayerKey(pFriendInfo->m_aName, pFriendInfo->m_aClan), SPlayerFollow{FriendIndex, pFriendInfo->m_Pinned, CategoryIndex});
+					vGroups[Index] = static_cast<int>(vFollowedClans.size());
+					vFollowedClans.push_back({pFriend->m_aClan, {}});
 				}
-				else if(pFriendInfo->m_aClan[0] != '\0' && ClanIndices.try_emplace(pFriendInfo->m_aClan, vFollowedClans.size()).second)
-					vFollowedClans.push_back({pFriendInfo->m_aClan, {}});
 			}
-			const int NumServers = Players.empty() && ClanIndices.empty() ? 0 : Browser.NumServers();
+			const int NumServers = NumFriends == 0 ? 0 : Browser.NumServers();
 			for(int ServerIndex = 0; ServerIndex < NumServers; ++ServerIndex)
 			{
 				const CServerInfo *pServer = Browser.Get(ServerIndex);
@@ -364,44 +349,53 @@ public:
 					if(Current && Client.m_FriendState == IFriends::FRIEND_NO)
 						continue;
 					// 服务器只保存最高的关注状态，单独关注的玩家仍可能同时属于已关注战队。
-					const auto Clan = ClanIndices.empty() ? ClanIndices.end() : ClanIndices.find(Client.m_aClan);
-					const auto Player = Current && Client.m_FriendState == IFriends::FRIEND_CLAN ? Players.end() : Players.find(PlayerKey(Client.m_aName, Client.m_aClan));
-					const int FollowIndex = Player != Players.end() ? Player->second.m_Index : -1;
-					if(Clan == ClanIndices.end() && FollowIndex < 0)
+					const int Clan = vFollowedClans.empty() ? -1 : Friends.MatchIdentity("", Client.m_aClan, false).m_Index;
+					const int FollowIndex = !Client.m_aName[0] || (Current && Client.m_FriendState == IFriends::FRIEND_CLAN) ?
+									-1 :
+									Friends.MatchIdentity(Client.m_aName, Client.m_aClan, IgnoreClan).m_Index;
+					if(Clan < 0 && FollowIndex < 0)
 						continue;
 					if(!pSnapshot)
 					{
 						// 同服条目共用自有只读快照，不为每个玩家重复复制整份名单。
 						pSnapshot = CopyServer(*pServer);
-						if(!pSnapshot || pSnapshot->m_vClients.size() != pServer->m_vClients.size())
+						// 外部复制调用后先核对来源，再访问借用的玩家和名单下标。
+						if(!pSnapshot || Friends.Revision() != FriendsRevision || Browser.FriendListRevision() != BrowserRevision ||
+							Browser.SourceRowsRevision() != SourceRevision || pSnapshot->m_vClients.size() != pServer->m_vClients.size())
 							return false;
 						vSnapshots.push_back({ServerIndex, pSnapshot});
 					}
 					const size_t SnapshotIndex = vSnapshots.size() - 1;
-					if(Clan != ClanIndices.end())
+					if(Clan >= 0)
 					{
-						vFollowedClans[Clan->second].m_vMembers.emplace_back(ClientIndex, pSnapshot, SnapshotIndex, IFriends::CLAN_MEMBERS_CATEGORY, IFriends::FRIEND_CLAN, FollowIndex, false);
+						vFollowedClans[vGroups[Clan]].m_vMembers.emplace_back(ClientIndex, pSnapshot, SnapshotIndex, IFriends::CLAN_MEMBERS_CATEGORY, IFriends::FRIEND_CLAN, FollowIndex, false);
 						++NumClanMembers;
 					}
 					if(FollowIndex >= 0)
 					{
-						Player->second.m_Online = true;
-						const int CategoryIndex = Player->second.m_CategoryIndex;
-						vvFriends[CategoryIndex].emplace_back(ClientIndex, pSnapshot, SnapshotIndex, Friends.GetCategory(CategoryIndex), IFriends::FRIEND_PLAYER, FollowIndex, Player->second.m_Pinned);
+						const auto *pFriend = Friends.GetFriend(FollowIndex);
+						int &CategoryIndex = vGroups[FollowIndex];
+						if(CategoryIndex < 0)
+						{
+							CategoryIndex = Friends.FindCategory(pFriend->m_aCategory);
+							if(CategoryIndex < 0 || CategoryIndex == OfflineCategoryIndex)
+								CategoryIndex = DefaultCategoryIndex;
+						}
+						vvFriends[CategoryIndex].emplace_back(ClientIndex, pSnapshot, SnapshotIndex, Friends.GetCategory(CategoryIndex), IFriends::FRIEND_PLAYER, FollowIndex, pFriend->m_Pinned);
 						++vOnlineCounts[CategoryIndex];
 						++NumPlayerItems;
 					}
 				}
 			}
-			for(int FriendIndex = 0; FriendIndex < Friends.NumFriends(); ++FriendIndex)
+			for(int FriendIndex = 0; FriendIndex < NumFriends; ++FriendIndex)
 			{
 				const CFriendInfo *pFriendInfo = Friends.GetFriend(FriendIndex);
 				if(!pFriendInfo->m_aName[0])
 					continue;
-				const auto &Follow = Players.find(PlayerKey(pFriendInfo->m_aName, pFriendInfo->m_aClan))->second;
-				if(!Follow.m_Online)
+				const int FollowIndex = IgnoreClan ? Friends.MatchIdentity(pFriendInfo->m_aName, pFriendInfo->m_aClan, true).m_Index : FriendIndex;
+				if(FollowIndex >= 0 && vGroups[FollowIndex] < 0)
 				{
-					vvFriends[OfflineCategoryIndex].emplace_back(*pFriendInfo, Follow.m_Index);
+					vvFriends[OfflineCategoryIndex].emplace_back(*pFriendInfo, FollowIndex);
 					++NumPlayerItems;
 				}
 			}
@@ -470,7 +464,6 @@ public:
 		{
 			// 一台服务器只保留首个同名玩家。同服延迟相同，后续同名项不会优于首项。
 			m_pBrowser = nullptr;
-			m_pSavedFriends = nullptr;
 			m_Query = Query;
 			m_ClanMode = ClanMode;
 			m_ClanPreview = {};
@@ -531,33 +524,12 @@ public:
 	}
 
 	// 离线和忽略战队时按名字取首个关注项；在线时也可以要求战队精确匹配。
-	// 只缓存下标，备注等无需切换修订号的字段在调用时读取。
-	const CFriendInfo *SavedPlayer(const IFriends &Friends, const char *pRequiredClan)
+	const CFriendInfo *SavedPlayer(const IFriends &Friends, const char *pRequiredClan) const
 	{
-		if(m_ClanMode || m_Query.empty())
+		if(m_ClanMode || m_Query.empty() || m_Query.find('\0') != std::string::npos)
 			return nullptr;
-		const bool AnyClan = pRequiredClan == nullptr;
-		const std::string_view Clan = AnyClan ? "" : pRequiredClan;
-		const uint64_t Revision = Friends.Revision();
-		if(m_pSavedFriends != &Friends || m_FriendsRevision != Revision || m_AnyClan != AnyClan || m_SavedClan != Clan)
-		{
-			m_SavedClan = Clan;
-			m_AnyClan = AnyClan;
-			m_SavedIndex = -1;
-			const int Count = Friends.NumFriends();
-			for(int Index = 0; Index < Count; ++Index)
-			{
-				const auto *pFriend = Friends.GetFriend(Index);
-				if(m_Query == pFriend->m_aName && (AnyClan || Clan == pFriend->m_aClan))
-				{
-					m_SavedIndex = Index;
-					break;
-				}
-			}
-			m_pSavedFriends = &Friends;
-			m_FriendsRevision = Revision;
-		}
-		return m_SavedIndex < 0 ? nullptr : Friends.GetFriend(m_SavedIndex);
+		const int Index = Friends.MatchIdentity(m_Query.c_str(), pRequiredClan ? pRequiredClan : "", pRequiredClan == nullptr).m_Index;
+		return Index < 0 ? nullptr : Friends.GetFriend(Index);
 	}
 
 	const SClanPreview &ClanPreview() const { return m_ClanPreview; }
@@ -576,11 +548,6 @@ private:
 	std::vector<SMatch> m_vMatches;
 	SMatch m_Best;
 	SClanPreview m_ClanPreview;
-	const IFriends *m_pSavedFriends = nullptr;
-	uint64_t m_FriendsRevision = 0;
-	bool m_AnyClan = false;
-	std::string m_SavedClan;
-	int m_SavedIndex = -1;
 };
 
 #endif

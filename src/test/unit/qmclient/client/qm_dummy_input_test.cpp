@@ -1163,6 +1163,26 @@ TEST(DummyInputRoute, CopiedAimTracksAnIndependentActionOnlyUntilItsFirstSample)
 	EXPECT_FALSE(Route.NeedsReplay(Aimed, Shot, Dummy));
 }
 
+TEST(DummyInputRoute, HeldFireUsesDummyAimDependencyWithBothCopyModes)
+{
+	for(bool Independent : {false, true})
+	{
+		SDummyInputRoute Route{true, Independent, 0, 1, 0};
+		CNetObj_PlayerInput Dummy{}, Main{};
+		Dummy.m_Fire = 1;
+		Main.m_TargetX = 80;
+		const auto First = Route.Preview(Dummy, Main, Main);
+		Main.m_TargetX = -80;
+		const auto Next = Route.Preview(Dummy, Main, Main);
+		ASSERT_EQ(Next.m_Fire, Dummy.m_Fire);
+		EXPECT_FALSE(Route.NeedsReplay(Next, First, Dummy, false));
+		EXPECT_TRUE(Route.NeedsReplay(Next, First, Dummy, true));
+		EXPECT_FALSE(Route.NeedsReplay(Next, Next, Dummy, true));
+		Route.m_Copy = false;
+		EXPECT_FALSE(Route.NeedsReplay(Next, First, Dummy, true));
+	}
+}
+
 TEST(DummyInputRoute, IndependentControlLeavesDirectionAndWeaponCountersUntouched)
 {
 	const SDummyInputRoute Route{false, true, 1, 0, 0};

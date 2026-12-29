@@ -222,6 +222,39 @@ TEST(QpiFrame, TimeRemainsContinuousWhenSwitchingInterpolationIntervals)
 	EXPECT_FLOAT_EQ(B.m_Intra, 0.0f);
 }
 
+TEST(QpiFrame, AimUseBelongsToTheLatestPreviewEvenForAnUnlinkedDummy)
+{
+	CQpiFrame Frame;
+	auto &Regular = Frame.BeginRegular(52, 3);
+	Regular.Link(3, 5);
+	Regular.ObserveWeaponAim(3);
+	const auto Publish = [&] {
+		for(int Id : {3, 5, 8})
+			Frame.Track(Id, -1, -1, -1, -1, -1);
+		Frame.Publish(52, 3, false, [](int, CQpiFrame::SCharacter &) {});
+	};
+	Frame.Begin(52, 3).ObserveWeaponAim(8);
+	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 8));
+	Publish();
+	EXPECT_NE(Frame.Select(5, false).m_pCharacter, nullptr);
+	EXPECT_EQ(Frame.Select(8, false).m_pCharacter, nullptr);
+	EXPECT_TRUE(Frame.UsedWeaponAim(52, 3, 8));
+	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 3));
+	EXPECT_FALSE(Frame.UsedWeaponAim(53, 3, 8));
+	EXPECT_FALSE(Frame.UsedWeaponAim(52, 8, 8));
+
+	Frame.Begin(52, 3).ObserveWeaponAim(3);
+	Publish();
+	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 8));
+	EXPECT_TRUE(Frame.UsedWeaponAim(52, 3, 3));
+	Frame.Forget(3);
+	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 3));
+	Frame.Begin(52, 3).ObserveWeaponAim(8);
+	Publish();
+	Frame.OnSnapshot();
+	EXPECT_FALSE(Frame.UsedWeaponAim(52, 3, 8));
+}
+
 TEST(QpiFrame, ARealHammerHitSurvivesReaimButThePreviousPreviewTargetDoesNot)
 {
 	CQpiFrame Frame;
@@ -684,6 +717,88 @@ TEST(QpiFrame, RescueLinksLastUntilCorrectionButOnlyTheDisplayedIntervalCanRevea
 	EXPECT_FALSE(Frame.Select(7, true).m_pCharacter->Rescued(false));
 }
 
+TEST(QpiClock, DiscardedHookPreviewCannotChangeTheNextTick)
+{
+	CQpiClock Reaim, Single;
+	for(auto *pClock : {&Reaim, &Single})
+	{
+		pClock->Bind(0, 1, 98);
+		EXPECT_TRUE(pClock->NeedsPreviewBranch(100));
+		pClock->Publish(100, 0.0f);
+		EXPECT_FALSE(pClock->NeedsPreviewBranch(100));
+	}
+	// 首钩先对准近墙，发出前又移向空处。另一份时钟只见到最终朝向。
+	const auto Lag = [](float) { return 0.0f; };
+	for(float Difference : {1.0f, 0.0f})
+	{
+		CQpiClock::CReplay Replay;
+		Replay.RecordPreview(Difference);
+		Replay.Publish(Reaim, 100, 0.0f, {}, 0, 0, Lag);
+		EXPECT_FLOAT_EQ(Reaim.Lead(1.0f), Single.Lead(1.0f));
+	}
+	EXPECT_TRUE(Reaim.NeedsPreviewBranch(101));
+	for(int Tick = 101; Tick <= 108; ++Tick)
+	{
+		Reaim.Publish(Tick, 0.0f);
+		Single.Publish(Tick, 0.0f);
+		EXPECT_FLOAT_EQ(Reaim.Lead(0.0f), Single.Lead(0.0f));
+		EXPECT_FLOAT_EQ(Reaim.Lead(1.0f), Single.Lead(1.0f));
+	}
+}
+
+TEST(QpiClock, PreviewAffectsOnlyFirstPublicationAndKeepsCommittedRisk)
+{
+	CQpiClock Preview, Committed;
+	const auto Lag = [](float) { return 0.0f; };
+	for(auto *pClock : {&Preview, &Committed})
+	{
+		pClock->Bind(0, 1, 98);
+		CQpiClock::CReplay First;
+		First.RecordPreview(1.0f);
+		First.Publish(*pClock, 100, 0.0f, {}, 0, 0, Lag);
+	}
+	const float End = Preview.Lead(1.0f);
+	ASSERT_LT(End, 1.0f);
+	// 同拍补到的常规结果必须保留，之后没有新动作也不能清掉它。
+	Committed.Publish(100, 1.0f);
+	for(auto *pClock : {&Preview, &Committed})
+	{
+		pClock->Publish(100, 0.0f);
+		EXPECT_FLOAT_EQ(pClock->Lead(1.0f), End);
+		pClock->Publish(101, 0.0f);
+		EXPECT_FLOAT_EQ(pClock->Lead(0.0f), End);
+	}
+	EXPECT_GT(Preview.Lead(1.0f), Committed.Lead(1.0f));
+}
+
+TEST(QpiClock, CatchUpDoesNotApplyTheFinalPreviewToMissingIntervals)
+{
+	CQpiClock Every, Grouped;
+	for(auto *pClock : {&Every, &Grouped})
+	{
+		pClock->Bind(0, 1, 98);
+		pClock->Publish(100, 0.0f);
+		pClock->ObserveArrival(0, 101, 3);
+	}
+	const auto Lag = [](float) { return 0.0f; };
+	Every.Publish(101, 0.0f);
+	Every.Publish(102, 0.5f);
+	Every.Publish(103, 0.0f);
+	CQpiClock::CReplay Last;
+	Last.RecordPreview(1.0f);
+	Last.Publish(Every, 104, 0.0f, {}, 0, 0, Lag);
+	CQpiClock::CReplay Replay;
+	Replay.Record(102, 0.5f, {});
+	Replay.RecordPreview(1.0f);
+	Replay.Publish(Grouped, 104, 0.0f, {}, 0, 0, Lag);
+	for(float Intra : {0.0f, 0.5f, 1.0f})
+		EXPECT_FLOAT_EQ(Every.Lead(Intra), Grouped.Lead(Intra));
+	EXPECT_TRUE(Grouped.Bind(0, 1, 99, 100));
+	EXPECT_TRUE(Grouped.NeedsPreviewBranch(100));
+	Grouped.Publish(100, 0.0f);
+	EXPECT_FLOAT_EQ(Grouped.Lead(1.0f), 1.0f);
+}
+
 TEST(QpiClock, CatchUpAppliesShortHookRiskAtTheOriginalTickAndCommitsOnlyAfterSuccess)
 {
 	CQpiClock Timely, Delayed;
@@ -973,6 +1088,9 @@ TEST(QpiClock, ConfirmedActionsSkipOnlyPhysicallyIrrelevantDelayedBranches)
 	Full.ObserveArrival(0, 101, 10);
 	EXPECT_FALSE(Full.NeedsBranch(102));
 	EXPECT_TRUE(Full.NeedsBranch(101 + SERVER_TICK_SPEED / 2));
+	// 最后一拍仍有可靠回报。已发动作需要留历史，尚未发出的准星不用提前模拟回报过期。
+	EXPECT_FALSE(Full.NeedsPreviewBranch(101 + SERVER_TICK_SPEED / 2));
+	EXPECT_TRUE(Full.NeedsPreviewBranch(102 + SERVER_TICK_SPEED / 2));
 	auto Filtered = Full;
 	for(int Tick = 102; Tick <= 200; ++Tick)
 	{

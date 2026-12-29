@@ -148,15 +148,15 @@ struct SDummyInputRoute
 		return Dummy;
 	}
 
-	// 复制瞄准时，分身可以在主号不按键时单独甩钩或出锤。首次采样完成后
-	// 单纯移动准星不改变已飞出的钩子，也不再触发物理重演。
-	bool NeedsReplay(const CNetObj_PlayerInput &Current, const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Sampled) const
+	// 复制瞄准时分身也可独立开火。连发和解冻首锤按分身自己的物理结果判定，
+	// 即使两个角色共用开火键，装填进度也可能不同。
+	bool NeedsReplay(const CNetObj_PlayerInput &Current, const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Sampled, bool HeldWeaponAim = false) const
 	{
 		if(QmInputActionsChanged(Current, Previous))
 			return true;
-		if(!m_Copy || !m_Control || (Current.m_TargetX == Previous.m_TargetX && Current.m_TargetY == Previous.m_TargetY))
+		if(!m_Copy || (Current.m_TargetX == Previous.m_TargetX && Current.m_TargetY == Previous.m_TargetY))
 			return false;
-		return (Current.m_Hook && !Sampled.m_Hook) || QmInputHasPress(Sampled.m_Fire, Current.m_Fire);
+		return HeldWeaponAim || (m_Control && ((Current.m_Hook && !Sampled.m_Hook) || QmInputHasPress(Sampled.m_Fire, Current.m_Fire)));
 	}
 
 	// QPI 同时复制移动和独立控制时，复制的方向与切枪延后一拍。独立按键沿用

@@ -307,6 +307,13 @@ public:
 		return RiskAt(Tick, 1.0f) > RiskAt(Tick, 0.0f);
 	}
 
+	// 已发布的区间不能再改端点。重瞄仍要模拟新的动作，但不会再用到延迟一拍的对照世界。
+	bool NeedsPreviewBranch(int Tick) const
+	{
+		// 临时输入不会进入后续区间，只比较这一拍能达到的两个极值。
+		return Tick > m_Lead.m_Predicted && RiskAt(Tick, 1.0f) > RiskAt(Tick, 0.0f);
+	}
+
 	// 初次进入、长时间暂停和重复重瞄不重算整段历史。连续追帧则处理之前没显示过的每一拍。
 	int FirstProbeTick(int FinalTick) const
 	{
@@ -316,7 +323,7 @@ public:
 
 	SAdvance BeginAdvance() const { return {m_Lead, m_Freeze}; }
 
-	void Advance(SAdvance &Pending, int Tick, float Divergence, std::optional<float> FreezeLag = std::nullopt) const
+	void Advance(SAdvance &Pending, int Tick, float Divergence, std::optional<float> FreezeLag = std::nullopt, float Preview = 0.0f) const
 	{
 		auto &Lead = Pending.m_Lead;
 		const bool First = Lead.m_Predicted < 0;
@@ -329,7 +336,10 @@ public:
 				return;
 			Lead.m_Start = Lead.m_End;
 			Lead.m_Predicted = Current;
-			const float Desired = 1.0f - 0.75f * RiskAt(Current, Lead.m_Divergence.m_Value);
+			// 未发出的动作只参与当前区间首次选取端点。下一拍按实际输入比较，
+			// 不让同拍换钩、改向或跳拍覆盖掉的预览进入常规风险的衰减历史。
+			const float Difference = Current == Tick ? std::max(Lead.m_Divergence.m_Value, Preview) : Lead.m_Divergence.m_Value;
+			const float Desired = 1.0f - 0.75f * RiskAt(Current, Difference);
 			Lead.m_End = std::clamp(Desired, Lead.m_Start - MAX_RETREAT, Lead.m_Start + MAX_RECOVERY);
 		};
 		// 有些拍已被新快照覆盖，无需补做物理模拟，但提前量仍按实际经过的时间恢复。
@@ -341,11 +351,11 @@ public:
 		Pending.m_Freeze.Publish(Lead, FreezeLag, First);
 	}
 
-	void Publish(int Tick, float Divergence, SAdvance Pending, std::optional<float> FreezeLag = std::nullopt)
+	void Publish(int Tick, float Divergence, SAdvance Pending, std::optional<float> FreezeLag = std::nullopt, float Preview = 0.0f)
 	{
 		if(Tick < m_Lead.m_Predicted || Tick < Pending.m_Lead.m_Predicted)
 			return;
-		Advance(Pending, Tick, Divergence, FreezeLag);
+		Advance(Pending, Tick, Divergence, FreezeLag, Preview);
 		m_Lead = Pending.m_Lead;
 		m_Freeze = Pending.m_Freeze;
 	}
@@ -384,8 +394,11 @@ public:
 		};
 		std::array<SStep, CAPACITY> m_aSteps;
 		int m_Count = 0;
+		float m_Preview = 0.0f;
 
 	public:
+		void RecordPreview(float Divergence) { m_Preview = std::clamp(Divergence, 0.0f, 1.0f); }
+
 		void Record(int Tick, float Divergence, SFreezeSample Freeze)
 		{
 			// FirstProbeTick 最多回看 CAPACITY - 1 拍，末拍由 Publish 单独处理。
@@ -409,7 +422,7 @@ public:
 				const auto &Step = m_aSteps[i];
 				Clock.Advance(Pending, Step.m_Tick, Step.m_Divergence, Freeze(Step.m_Freeze, Tick - Step.m_Tick));
 			}
-			Clock.Publish(Tick, Divergence, Pending, Freeze(Final, 0));
+			Clock.Publish(Tick, Divergence, Pending, Freeze(Final, 0), m_Preview);
 		}
 	};
 
