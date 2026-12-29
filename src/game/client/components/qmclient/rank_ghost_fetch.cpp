@@ -913,7 +913,6 @@ void CRankGhost::UpdateDemoStage()
 	CHttpResponseValidation Validation(*pRequest);
 	if(pRequest->StatusCode() != 200 || !Validation.Commit())
 	{
-		Fail(Localize("Failed to download the rank 1 demo"), Localize("Rank ghost: failed to download the replay"));
 		return;
 	}
 
