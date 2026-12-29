@@ -39,8 +39,11 @@ TEST(QmConsoleLogFilter, ServerMessagesAreServerCategory)
 	// 服务器播报与投票走 chat/server，与玩家说话、客户端命令回复分开
 	EXPECT_EQ(QmClassifyConsoleLogSystem("chat/server"), QM_CONSOLE_LOG_CATEGORY_SERVER);
 	EXPECT_EQ(QmClassifyConsoleLogSystem("server"), QM_CONSOLE_LOG_CATEGORY_SERVER);
+	// 服务器下发的 MOTD 属于服务器消息
+	EXPECT_EQ(QmClassifyConsoleLogSystem("motd"), QM_CONSOLE_LOG_CATEGORY_SERVER);
 	// 名字相近的客户端 system 不能被吞进服务器类
 	EXPECT_EQ(QmClassifyConsoleLogSystem("serverbrowser"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
+	EXPECT_EQ(QmClassifyConsoleLogSystem("motd_cache"), QM_CONSOLE_LOG_CATEGORY_CLIENT);
 }
 
 TEST(QmConsoleLogFilter, ClientDebugLogsAreClientCategory)
@@ -72,6 +75,9 @@ TEST(QmConsoleLogFilter, ClassifiesWholeLogLineBySystemName)
 
 	const char *pServerLine = "2026-09-11 20:50:40 I chat/server: *** 服务器已重置";
 	EXPECT_EQ(QmClassifyConsoleLogLine(pServerLine, str_length(pServerLine)), QM_CONSOLE_LOG_CATEGORY_SERVER);
+
+	const char *pMotdLine = "2026-09-11 20:50:40 I motd: DDraceNetwork - ddnet.org";
+	EXPECT_EQ(QmClassifyConsoleLogLine(pMotdLine, str_length(pMotdLine)), QM_CONSOLE_LOG_CATEGORY_SERVER);
 
 	const char *pClientLine = "2026-09-11 20:50:40 I demo_recorder: Recording to 'demos/auto/run.demo'";
 	EXPECT_EQ(QmClassifyConsoleLogLine(pClientLine, str_length(pClientLine)), QM_CONSOLE_LOG_CATEGORY_CLIENT);

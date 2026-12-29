@@ -59,9 +59,10 @@ inline int QmClassifyConsoleLogSystem(const char *pSystem)
 		QmConsoleLogSystemIs(pSystem, "chat/whisper"))
 		return QM_CONSOLE_LOG_CATEGORY_PLAYER;
 
-	// 服务器发来的消息：服务器播报、投票与服务器回复
+	// 服务器发来的消息：服务器播报、投票、服务器回复与 MOTD
 	if(QmConsoleLogSystemIs(pSystem, "chat/server") ||
-		QmConsoleLogSystemIs(pSystem, "server"))
+		QmConsoleLogSystemIs(pSystem, "server") ||
+		QmConsoleLogSystemIs(pSystem, "motd"))
 		return QM_CONSOLE_LOG_CATEGORY_SERVER;
 
 	// 客户端命令回复、exec/echo 回显、脚本与菜单输出
