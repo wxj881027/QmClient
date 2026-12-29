@@ -150,7 +150,7 @@ protected:
 	/**
 	 * Gets the local time.
 	 */
-	float LocalTime() const;
+	double LocalTime() const;
 
 	/**
 	 * Get the HTTP interface

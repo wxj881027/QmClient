@@ -43,20 +43,39 @@ namespace QmCameraEffects
 	{
 		vec2 m_LastTarget{0, 0};
 		vec2 m_TargetOffset{0, 0};
-		vec2 m_Offset{0, 0};
-		vec2 m_Drift{0, 0};
+		// 只在交给渲染和准星时转回 float。高帧率下每步可能小于当前坐标的浮点间距。
+		using TPosition = vector2_base<double>;
+		TPosition m_Offset{0, 0};
+		TPosition m_Drift{0, 0};
 		float m_SpeedBias = 0.5f;
-		float m_DynamicFov = 1.0f;
+		double m_DynamicFov = 1.0;
+
+		static void Approach(TPosition &Current, vec2 Target, float Amount)
+		{
+			const TPosition Goal{Target.x, Target.y};
+			if(Amount >= 1.0f)
+				Current = Goal;
+			else if(Amount > 0.0f)
+				Current += (Goal - Current) * Amount;
+		}
+
+		static vec2 Visible(TPosition Value)
+		{
+			return vec2(static_cast<float>(Value.x), static_cast<float>(Value.y));
+		}
+
+		vec2 Offset() const { return Visible(m_Offset); }
+		float DynamicFov() const { return static_cast<float>(m_DynamicFov); }
 
 		SLocalView View(vec2 Position, float Zoom) const
 		{
-			return {Position, m_Offset, m_TargetOffset, m_Drift, Zoom};
+			return {Position, Offset(), m_TargetOffset, Visible(m_Drift), Zoom};
 		}
 
 		void ResetEffects()
 		{
-			m_Drift = vec2(0, 0);
-			m_DynamicFov = 1.0f;
+			m_Drift = {0, 0};
+			m_DynamicFov = 1.0;
 		}
 	};
 
@@ -155,10 +174,10 @@ namespace QmCameraEffects
 		Zooming = false;
 	}
 
-	inline float TransitionProgress(float Now, float Start, float End)
+	inline float TransitionProgress(double Now, double Start, double End)
 	{
 		// 零时长或浮点时间戳重合表示过渡已经结束，不再用零作分母。
-		return End > Start ? (Now - Start) / (End - Start) : 1.0f;
+		return End > Start ? static_cast<float>((Now - Start) / (End - Start)) : 1.0f;
 	}
 
 	inline float ZoomWithoutDynamicFov(float EffectiveZoom, float AppliedFactor)
@@ -166,7 +185,7 @@ namespace QmCameraEffects
 		return AppliedFactor > 0.0f ? EffectiveZoom / AppliedFactor : EffectiveZoom;
 	}
 
-	inline float UpdateDynamicFovFactor(float Current, float Target, float DeltaTime, int Smoothness, bool Fng)
+	inline double UpdateDynamicFovFactor(double Current, float Target, float DeltaTime, int Smoothness, bool Fng)
 	{
 		// 进 FNG 时立即清除上一帧倍率，避免平滑过渡继续扩大视野。
 		if(Fng)
@@ -174,7 +193,7 @@ namespace QmCameraEffects
 		if(Smoothness <= 0)
 			return std::max(1.0f, Target);
 		const float SmoothFactor = std::max(0.1f, (1.0f - (Smoothness / 100.0f)) * 10.0f);
-		return std::max(1.0f, Current + (Target - Current) * std::min(DeltaTime * SmoothFactor, 1.0f));
+		return std::max(1.0, Current + (Target - Current) * std::clamp(DeltaTime * SmoothFactor, 0.0f, 1.0f));
 	}
 
 	// 输入为已移除上一帧效果的 base；普通范围保持原 float 乘除。
@@ -402,20 +421,20 @@ private:
 	vec2 m_CameraSmoothingTarget;
 	CCubicBezier m_CameraSmoothingBezierX;
 	CCubicBezier m_CameraSmoothingBezierY;
-	float m_CameraSmoothingStart;
-	float m_CameraSmoothingEnd;
+	double m_CameraSmoothingStart = 0.0;
+	double m_CameraSmoothingEnd = 0.0;
 	vec2 m_CenterBeforeSmoothing;
 
-	float CameraSmoothingProgress(float CurrentTime) const;
+	float CameraSmoothingProgress(double CurrentTime) const;
 
 	QmCameraEffects::CZoomSmoothingCurve m_ZoomSmoothing;
-	float m_ZoomSmoothingStart;
-	float m_ZoomSmoothingEnd;
+	double m_ZoomSmoothingStart = 0.0;
+	double m_ZoomSmoothingEnd = 0.0;
 	bool m_ZoomSmoothingIsReset;
 
 	void ScaleZoom(float Factor);
 	std::optional<float> ChangeZoom(float Target, int Smoothness, bool IsUser, bool IsReset = false);
-	float ZoomProgress(float CurrentTime) const;
+	float ZoomProgress(double CurrentTime) const;
 
 	float MinZoomLevel();
 	float MaxZoomLevel();

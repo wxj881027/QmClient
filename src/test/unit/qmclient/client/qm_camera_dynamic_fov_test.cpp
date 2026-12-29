@@ -175,9 +175,9 @@ TEST(QmDynamicFovZoom, EnteringFngDropsSmoothedZoomImmediatelyAndKeepsTheBase)
 TEST(QmFollowMotion, CameraDriftChangesTheViewWithoutChangingAimOrPersistingThroughReset)
 {
 	QmCameraEffects::SFollowMotion Motion;
-	Motion.m_Offset = vec2(10, 8);
+	Motion.m_Offset = {10, 8};
 	Motion.m_TargetOffset = vec2(24, -10);
-	Motion.m_Drift = vec2(-13, 0);
+	Motion.m_Drift = {-13, 0};
 	Motion.m_DynamicFov = 1.5f;
 	const auto During = Motion.View(vec2(100, 50), 2.0f);
 	const vec2 Mouse(30, 80);
@@ -193,12 +193,35 @@ TEST(QmFollowMotion, CameraDriftChangesTheViewWithoutChangingAimOrPersistingThro
 TEST(QmFollowMotion, SwitchingTeeKeepsIndependentOffsetAndSpeedHistory)
 {
 	QmCameraEffects::SFollowMotion aTee[2]{};
-	aTee[0].m_Offset = vec2(-10, 4);
+	aTee[0].m_Offset = {-10, 4};
 	aTee[0].m_SpeedBias = 7.0f;
-	aTee[0].m_Drift = vec2(-50, 0);
+	aTee[0].m_Drift = {-50, 0};
 	const vec2 Origin(30, 40);
 	EXPECT_EQ(aTee[1].View(Origin, 1).Center(), Origin);
 	EXPECT_FLOAT_EQ(aTee[1].m_SpeedBias, 0.5f);
-	aTee[1].m_Offset = vec2(9, 8);
+	aTee[1].m_Offset = {9, 8};
 	EXPECT_EQ(aTee[0].View(Origin, 1).Center(), vec2(-30, 44));
+}
+
+TEST(QmFollowMotion, AccumulatesSmallCorrectionsBeforePublishingTheView)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Offset = {200.0, -200.0};
+	Motion.m_Drift = {40.0, 0.0};
+	Motion.m_DynamicFov = 1.002;
+	constexpr float FrameTime = 1.0f / 6000;
+	for(int Frame = 0; Frame < 6000; ++Frame)
+	{
+		Motion.Approach(Motion.m_Offset, vec2(200.05f, -200.05f), FrameTime * 0.5f);
+		Motion.Approach(Motion.m_Drift, vec2(40.05f, 0), FrameTime * 0.1f);
+		Motion.m_DynamicFov = QmCameraEffects::UpdateDynamicFovFactor(Motion.m_DynamicFov, 1.0f, FrameTime, 100, false);
+	}
+	const auto View = Motion.View(vec2(0, 0), 1.0f);
+	EXPECT_NEAR(View.m_Follow.x, 200.01967f, 0.00002f);
+	EXPECT_EQ(View.m_Follow.y, -View.m_Follow.x);
+	EXPECT_NEAR(View.m_Drift.x, 40.00476f, 0.00001f);
+	EXPECT_NEAR(Motion.DynamicFov(), 1.00181f, 0.000001f);
+	Motion.Approach(Motion.m_Offset, vec2(-80, 8), 1.5f);
+	Motion.Approach(Motion.m_Offset, vec2(50, 50), 0.0f);
+	EXPECT_EQ(Motion.Offset(), vec2(-80, 8));
 }

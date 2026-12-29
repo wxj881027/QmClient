@@ -228,6 +228,13 @@ public:
 	const SCharacter &Character(int Id) const { return m_aFrames[Id]; }
 	std::chrono::nanoseconds PresentationTime() const { return m_PresentationTime; }
 	const CClientSceneTime &Time() const { return m_Time; }
+	const CSceneAnimationTime &Animation() const { return m_Animation; }
+	void ResetAnimation() { m_Animation = {}; }
+	void BeginPresentation(uint64_t SpectatorRevision, int64_t WallNs, float Speed, std::optional<int64_t> VideoNs)
+	{
+		BeginFrame(SpectatorRevision, std::chrono::nanoseconds(WallNs));
+		m_Animation.Publish(WallNs, Speed, VideoNs);
+	}
 	void PublishTime(const CClientSceneTime::SSample &Sample, float Lead) { m_Time.Publish(Sample, Lead); }
 	void ResetTime() { m_Time = {}; }
 	CClientSceneTime::SPhase Phase(int Id) const
@@ -574,6 +581,7 @@ private:
 	bool m_HasRelations = false;
 	CClientIdSet m_OtherTeams;
 	CClientSceneTime m_Time;
+	CSceneAnimationTime m_Animation;
 	std::chrono::nanoseconds m_PresentationTime{};
 	uint64_t m_Frame = 0;
 	uint64_t m_Revision = 0;

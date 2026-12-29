@@ -2,7 +2,105 @@
 #define GAME_CLIENT_CLIENT_SCENE_TIME_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <numbers>
+#include <optional>
+
+// 动画在发布画面时前进一次。网络快照、角色预测、主视图和小窗都不能再次推进它。
+class CSceneAnimationTime
+{
+public:
+	struct SPulses
+	{
+		bool m_Hz5 = false;
+		bool m_Hz50 = false;
+		bool m_Hz100 = false;
+
+		// 同一帧只发射一轮，保留跨过周期边界的余量，避免帧率不能整除时节拍不断后移。
+		static SPulses Between(double PreviousNs, double NowNs)
+		{
+			const double Before = std::floor(PreviousNs / 10000000.0);
+			const double Now = std::floor(NowNs / 10000000.0);
+			if(Now <= Before)
+				return {};
+			return {std::floor(Now / 20) != std::floor(Before / 20), std::floor(Now / 2) != std::floor(Before / 2), true};
+		}
+	};
+
+	// 同类物品共享角度。第一次实际出现时从零开始，之后即使暂时不可见也跟随场景时间。
+	class CPhase
+	{
+		double m_Start = -1.0;
+		double m_Last = -1.0;
+		float m_Angle = 0;
+		const double m_RadiansPerSecond;
+
+	public:
+		explicit CPhase(double RadiansPerSecond) :
+			m_RadiansPerSecond(RadiansPerSecond) {}
+
+		void Reset() { m_Start = m_Last = -1.0; }
+
+		float Angle(double Seconds)
+		{
+			if(m_Last != Seconds)
+			{
+				if(m_Start < 0.0 || Seconds < m_Last)
+					m_Start = Seconds;
+				m_Last = Seconds;
+				m_Angle = static_cast<float>(std::fmod((Seconds - m_Start) * m_RadiansPerSecond, 2.0 * std::numbers::pi));
+			}
+			return m_Angle;
+		}
+	};
+
+	void Publish(int64_t WallNs, float Speed, std::optional<int64_t> VideoNs = std::nullopt)
+	{
+		const bool Recording = VideoNs.has_value();
+		const int64_t Now = VideoNs.value_or(WallNs);
+		const bool Continuous = m_Ready && Recording == m_Recording && m_Last >= 0 && Now >= m_Last;
+		const int64_t FrameNs = Continuous ? Now - m_Last : 0;
+		m_FrameSeconds = static_cast<float>(FrameNs / 1e9);
+		const bool WasPlaying = m_Speed > 0.0f;
+		m_Speed = Speed > 0.0f && std::isfinite(Speed) ? Speed : 0.0f;
+		const double DeltaNs = WasPlaying ? static_cast<double>(FrameNs) * m_Speed : 0.0;
+		m_Delta = static_cast<float>(DeltaNs / 1e9);
+		const double Previous = m_ElapsedNs;
+		m_ElapsedNs += DeltaNs;
+		m_World = SPulses::Between(Previous, m_ElapsedNs);
+		if(!m_Started && m_Speed > 0.0f)
+		{
+			m_World = {true, true, true};
+			m_Started = true;
+		}
+		// 设置预览继续按墙钟运行，暂停或导出录像不会让预览跟着停住。
+		m_Preview = m_Ready ? SPulses::Between(static_cast<double>(m_LastWall), static_cast<double>(WallNs)) : SPulses{true, true, true};
+		m_LastWall = WallNs;
+		m_Recording = Recording;
+		m_Last = Now;
+		m_Ready = true;
+	}
+
+	double Seconds() const { return m_ElapsedNs / 1e9; }
+	float Delta() const { return m_Delta; }
+	float Speed() const { return m_Speed; }
+	float PresentationDelta(float RenderFrameTime) const { return m_Recording ? m_FrameSeconds : RenderFrameTime; }
+	const SPulses &Pulses(bool Preview = false) const { return Preview ? m_Preview : m_World; }
+
+private:
+	bool m_Ready = false;
+	bool m_Recording = false;
+	bool m_Started = false;
+	int64_t m_Last = 0;
+	int64_t m_LastWall = 0;
+	double m_ElapsedNs = 0.0;
+	float m_Delta = 0.0f;
+	float m_FrameSeconds = 0.0f;
+	float m_Speed = 1.0f;
+	SPulses m_World;
+	SPulses m_Preview;
+};
 
 // 一次发布主视图和分身视图共用的时钟。先用整数做 tick 差，再转秒，避免长局丢失亚 tick 精度。
 class CClientSceneTime

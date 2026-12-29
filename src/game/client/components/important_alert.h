@@ -14,9 +14,9 @@
 class CImportantAlert : public COnDemandComponent
 {
 	bool m_Active = false;
-	float m_ActiveSince;
+	double m_ActiveSince;
 	std::chrono::nanoseconds m_ActiveSinceNanos{0};
-	float m_FadeOutSince;
+	double m_FadeOutSince;
 	char m_aTitleText[128];
 	char m_aMessageText[1024];
 	STextContainerIndex m_TitleTextContainerIndex;

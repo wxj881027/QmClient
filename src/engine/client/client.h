@@ -329,7 +329,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	bool m_DummySendConnInfo = false;
 	bool m_DummyConnecting = false;
 	bool m_DummyConnected = false;
-	float m_LastDummyConnectTime = 0.0f;
+	double m_LastDummyConnectTime = 0.0;
 	bool m_DummyReconnectOnReload = false;
 	bool m_DummyDeactivateOnReconnect = false;
 #if defined(CONF_PLATFORM_IOS)

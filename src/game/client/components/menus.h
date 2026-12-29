@@ -2367,8 +2367,8 @@ protected:
 	bool m_PausedBeforeSeeking;
 	bool m_DemoTouchSeeking = false;
 	float m_PrevSeekAmount;
-	float m_LastPauseChange = -1.0f;
-	float m_LastSpeedChange = -1.0f;
+	double m_LastPauseChange = -1.0f;
+	double m_LastSpeedChange = -1.0f;
 	static constexpr int DEFAULT_SKIP_DURATION_INDEX = 3;
 	int m_SkipDurationIndex = DEFAULT_SKIP_DURATION_INDEX;
 	bool FetchHeader(CDemoItem &Item);

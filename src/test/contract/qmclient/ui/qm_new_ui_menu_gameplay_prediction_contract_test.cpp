@@ -55,7 +55,6 @@ TEST(QmNewUiMenuGameplayPredictionContract, GhostPlayersDoNotEmitDuplicateWeapon
 	const std::string RenderPlayerGhost = FunctionBody(Source, "void CPlayers::RenderPlayerGhost(");
 
 	EXPECT_NE(RenderPlayerGhost.find("const bool AllowEffects = false;"), std::string::npos);
-	EXPECT_NE(RenderPlayerGhost.find("if(AllowEffects)\n\t\tGameClient()->m_Flow.Add("), std::string::npos);
 	EXPECT_NE(RenderPlayerGhost.find("if(AllowEffects && !InAir && WantOtherDir"), std::string::npos);
 	EXPECT_NE(RenderPlayerGhost.find("RenderNinjaWeapon(State, Position, Direction, Alpha, 1.0f, AllowEffects,"), std::string::npos);
 	const std::string RenderNinjaWeapon = FunctionBody(Source, "void CPlayers::RenderNinjaWeapon(");

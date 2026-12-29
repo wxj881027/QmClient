@@ -55,7 +55,6 @@ struct CParticle
 		m_Rotspeed = 0;
 		m_Gravity = 0;
 		m_Friction = 0;
-		m_FlowAffected = 1.0f;
 		m_Color = ColorRGBA(1, 1, 1, 1);
 		m_Collides = true;
 	}
@@ -65,7 +64,6 @@ struct CParticle
 
 	int m_Spr;
 
-	float m_FlowAffected;
 
 	float m_LifeSpan;
 
@@ -487,7 +485,6 @@ private:
 
 	float m_FrictionFraction = 0.0f;
 	float m_PreviewFrictionFraction = 0.0f;
-	int64_t m_LastRenderTime = 0;
 	int64_t m_LastPreviewTime = 0;
 
 	void Update(float TimePassed, int FirstGroup, int EndGroup, float &FrictionFraction);

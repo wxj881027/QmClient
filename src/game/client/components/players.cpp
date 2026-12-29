@@ -21,7 +21,6 @@
 #include <game/client/animstate.h>
 #include <game/client/components/controls.h>
 #include <game/client/components/effects.h>
-#include <game/client/components/flow.h>
 #include <game/client/components/qmclient/afk_presentation.h>
 #include <game/client/components/qmclient/collision_position.h>
 #include <game/client/components/qmclient/jelly_tee.h>
@@ -1077,9 +1076,6 @@ void CPlayers::RenderPlayer(
 	if(!ScreenRect.Inside(Position))
 		return;
 
-	if(AllowEffects)
-		GameClient()->m_Flow.Add(Position, Vel * 100.0f, 10.0f);
-
 	// TClient
 	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsVolleyBall)
 	{
@@ -1541,9 +1537,6 @@ void CPlayers::RenderPlayerGhost(
 	vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
 	vec2 Vel = mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), IntraTick);
 
-	if(AllowEffects)
-		GameClient()->m_Flow.Add(Position, Vel * 100.0f, 10.0f);
-
 	RenderInfo.m_GotAirJump = Player.m_Jumped & 2 ? false : true;
 
 	const bool InAir = IsTeeInAir(Collision(), Player);
@@ -1769,7 +1762,7 @@ SQmJellyDeform CPlayers::SampleJelly(int ClientId, bool Ghost, vec2 Position, ve
 		vec2 ExtraDeformImpulse;
 		float ExtraCompression = 0.0f;
 		BuildQmJellyExtraImpulse(GameClient(), Collision(), ClientId, Position, PrevVel, Vel, Direction, InAir, ExtraDeformImpulse, ExtraCompression);
-		Sample.m_Jelly = pJelly->GetDeform(ClientId, PrevVel, Vel, Direction, InAir, WantOtherDir, Client()->RenderFrameTime(), ExtraDeformImpulse, ExtraCompression);
+		Sample.m_Jelly = pJelly->GetDeform(ClientId, PrevVel, Vel, Direction, InAir, WantOtherDir, GameClient()->Scene().Animation().PresentationDelta(Client()->RenderFrameTime()), ExtraDeformImpulse, ExtraCompression);
 		Sample.m_JellyFrame = Frame;
 	}
 	return Sample.m_Jelly;

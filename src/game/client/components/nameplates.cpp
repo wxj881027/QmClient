@@ -95,7 +95,7 @@ struct SCoordXAlignState
 {
 	bool m_Active = false;
 	bool m_Aligned = false;
-	float m_WindowStartTime = 0.0f;
+	double m_WindowStartTime = 0.0;
 	int m_ReferenceClientId = -1;
 };
 
@@ -1790,7 +1790,7 @@ void CNamePlates::UpdateCoordXAlignFrameState()
 	m_pData->m_Aligned.clear();
 	const uint64_t MaxAllowedDiff = g_Config.m_QmNameplateCoordXAlignHintStrict ? 0 : 3;
 	const float WindowSeconds = std::clamp(g_Config.m_QmNameplateCoordXAlignHintWindowMs / 1000.0f, 0.1f, 3.0f);
-	const float Now = Client()->LocalTime();
+	const double Now = Client()->LocalTime();
 	for(const int ClientId : GameClient()->Scene().Players())
 	{
 		SCoordXAlignState &CoordXAlignState = m_pData->m_aCoordXAlign[ClientId];

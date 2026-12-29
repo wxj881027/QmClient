@@ -374,7 +374,7 @@ class CTClient : public CComponent
 		bool m_Active = false;
 		int m_AnchorClientId = -1;
 		int m_TextType = 0;
-		float m_StartTime = 0.0f;
+		double m_StartTime = 0.0f;
 		float m_HorizontalSign = 1.0f;
 		float m_ColorPhase = 0.0f;
 		bool m_UseRollingColor = false;
@@ -609,7 +609,7 @@ class CTClient : public CComponent
 	int m_FriendNotifyPrevEnabled = -1;
 	int m_FriendNotifyPrevIgnoreClan = -1;
 	uint64_t m_FriendNotifyPrevRevision = 0;
-	float m_FriendAutoRefreshNext = 0.0f;
+	double m_FriendAutoRefreshNext = 0.0f;
 	int m_FriendAutoRefreshPrevEnabled = -1;
 	int m_FriendAutoRefreshPrevSeconds = -1;
 	void CheckFriendOnline();

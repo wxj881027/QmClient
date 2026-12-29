@@ -9,6 +9,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/client_scene_time.h>
 #include <game/client/component.h>
 
 class CProjectileData;
@@ -26,9 +27,16 @@ class CItems : public CComponent
 	void RenderLaser(CSpriteBatch &Sprites, const CLaserData *pCurrent, bool IsPredicted = false, float AlphaScale = 1.0f, int ViewTick = -1);
 
 	int m_ItemsQuadContainerIndex;
+	CSceneAnimationTime::CPhase m_GrenadeSpin{4.0 * std::numbers::pi};
+	CSceneAnimationTime::CPhase m_PickupBob{2.0};
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
+	void OnReset() override
+	{
+		m_GrenadeSpin.Reset();
+		m_PickupBob.Reset();
+	}
 	void OnRender() override;
 	void RenderView(const CScreenRect &ScreenRect);
 	void OnInit() override;

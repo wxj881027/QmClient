@@ -3688,6 +3688,7 @@ if(CLIENT)
     updater_data.h
     video_frame_capture.h
     video_frame_index_queue.h
+    video_frame_time.h
     video_recorder_lifecycle.h
     warning.cpp
   )
@@ -4057,8 +4058,6 @@ if(CLIENT)
     components/emoticon.h
     components/envelope_state.cpp
     components/envelope_state.h
-    components/flow.cpp
-    components/flow.h
     components/freeze_overlay.h
     components/freezebars.cpp
     components/freezebars.h

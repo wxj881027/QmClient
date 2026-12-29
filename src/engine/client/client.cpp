@@ -3838,12 +3838,11 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 		m_aCurGameTick[Conn] = Stream.Current()->m_Tick;
 		if(Conn == CONN_MAIN)
 		{
-			m_LocalStartTime = time_get();
+			m_LocalStartTime = FrameTime;
+			m_LocalTime = 0.0;
 #if defined(CONF_VIDEORECORDER)
-			if(IVideo::Current())
-			{
-				IVideo::Current()->SetLocalStartTime(m_LocalStartTime);
-			}
+			if(auto *pVideo = IVideo::Current())
+				pVideo->SetLocalStartTime(pVideo->Time());
 #endif
 		}
 		if(!Dummy)
@@ -5810,6 +5809,10 @@ void CClient::Run()
 		const IFrameScheduler::CFrame FrameScope(Scheduler, ++m_PerfFrame);
 		QM_TRACY_FRAME_MARK();
 		set_new_tick();
+		// 输入、预测、镜头和所有视图使用本轮的同一份时间。实际耗时与网络截止时间仍用单调时钟。
+		const int64_t FrameStart = time_get();
+		m_LocalTime = static_cast<double>(FrameStart - m_LocalStartTime) / time_freq();
+		m_GlobalTime = static_cast<double>(FrameStart - m_GlobalStartTime) / time_freq();
 		UpdateHangHeartbeat();
 
 		// QmClient: 测试专用注入点（--qm-test-main-thread-stall）。主循环内阻塞一次，
@@ -6595,10 +6598,6 @@ void CClient::Run()
 			if(m_QmPerfFileLoggerActive && Deadline > WaitStart)
 				FrameIdleWaitMs += (time_get_nanoseconds() - WaitStart).count() / 1000000.0;
 		}
-
-		// update local and global time
-		m_LocalTime = (time_get() - m_LocalStartTime) / (float)time_freq();
-		m_GlobalTime = (time_get() - m_GlobalStartTime) / (float)time_freq();
 	}
 
 	UpdateHangHeartbeat(QmHangDiagnostics::EMainStage::SHUTDOWN);
@@ -8949,7 +8948,7 @@ void CClient::UpdateAndSwap()
 	Graphics()->Clear(0, 0, 0);
 	if(g_Config.m_QmGraphicsTrace >= 3)
 		dbg_msg("gfx/swap", "swap source=loading state=%d", State());
-	m_GlobalTime = (time_get() - m_GlobalStartTime) / (float)time_freq();
+	m_GlobalTime = static_cast<double>(time_get_impl() - m_GlobalStartTime) / time_freq();
 	// 加载帧完成也是主线程进展，保留当前启动阶段或主循环期限。
 	UpdateHangHeartbeat();
 }

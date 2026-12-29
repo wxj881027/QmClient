@@ -77,7 +77,6 @@
 #include "components/debughud.h"
 #include "components/effects.h"
 #include "components/emoticon.h"
-#include "components/flow.h"
 #include "components/freezebars.h"
 #include "components/ghost.h"
 #include "components/hud.h"
@@ -310,7 +309,6 @@ public:
 	CSkins m_Skins;
 	CSkins7 m_Skins7;
 	CCountryFlags m_CountryFlags;
-	CFlow m_Flow;
 	CHud m_Hud;
 	CImportantAlert m_ImportantAlert;
 	CDebugHud m_DebugHud;
@@ -641,7 +639,7 @@ public:
 	class IEditor *Editor() { return m_pEditor; }
 	class IFriends *Friends() { return m_pFriends; }
 	class IFriends *Foes() { return m_pFoes; }
-	float GlobalTimeOrZero() const { return m_pClient != nullptr ? m_pClient->GlobalTime() : 0.0f; }
+	double GlobalTimeOrZero() const { return m_pClient != nullptr ? m_pClient->GlobalTime() : 0.0f; }
 	uint64_t PerfFrameOrOne() const { return m_pClient != nullptr && m_pClient->PerfFrame() > 0 ? m_pClient->PerfFrame() : 1; }
 	bool ClientStateOnline() const;
 	bool ClientStateAtLeastOnline() const;
@@ -1167,9 +1165,6 @@ public:
 	}
 	int MinTeamSize() const;
 	int MaxTeamSize() const;
-	bool IsWorldPaused() const;
-	bool IsDemoPlaybackPaused() const;
-	float GetAnimationPlaybackSpeed() const;
 
 	int AntiPingPlayers() const
 	{
@@ -1510,6 +1505,7 @@ private:
 	void UpdatePrediction();
 	void SampleSpectatorCursor();
 	void ProjectSpectatorCursor();
+	void BeginScenePresentation();
 	void UpdateRenderedCharacters();
 	void RefreshStreamerSkinPrivacyAfterStateChange();
 	void HandlePredictedEvents(int Tick);

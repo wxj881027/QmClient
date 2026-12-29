@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+#include <numbers>
+
 namespace
 {
 	class CCharacterPublication : public testing::Test
@@ -390,4 +393,105 @@ TEST_F(CCharacterPublication, DelayedPeerKeepsServerAimAndYieldsToAnAheadOrSnaps
 	const auto &Snap = Publish(1, ESource::SNAPSHOT, false, nullptr, Pose);
 	EXPECT_EQ(Snap.m_Cur.m_X, 2);
 	EXPECT_EQ(Snap.m_PoseTick, -1);
+}
+
+TEST(ClientSceneAnimation, ViewsAndConnectionChangesShareOneClockWithoutMovingSnapshotTime)
+{
+	CClientScene Scene;
+	constexpr int64_t Start = 43200000000000LL;
+	Scene.BeginPresentation(0, Start, 1.0f, std::nullopt);
+	EXPECT_EQ(Scene.Animation().Delta(), 0.0f);
+	EXPECT_TRUE(Scene.Animation().Pulses().m_Hz5);
+	Scene.BeginPresentation(0, Start + 250000, 1.0f, std::nullopt);
+	EXPECT_FLOAT_EQ(Scene.Animation().Delta(), 0.00025f);
+	EXPECT_EQ(Scene.PresentationTime().count(), Start + 250000);
+	Scene.Invalidate();
+	Scene.ResetTime();
+	Scene.BeginPresentation(1, Start + 500000, 1.0f, std::nullopt);
+	EXPECT_DOUBLE_EQ(Scene.Animation().Seconds(), 0.0005);
+	EXPECT_FALSE(Scene.Animation().Pulses().m_Hz100);
+	Scene.ResetAnimation();
+	Scene.BeginPresentation(1, Start + 4000000000LL, 1.0f, std::nullopt);
+	EXPECT_DOUBLE_EQ(Scene.Animation().Seconds(), 0.0);
+	EXPECT_EQ(Scene.Animation().Delta(), 0.0f);
+}
+
+TEST(ClientSceneAnimation, PulsesKeepRemainderAtUnevenFrameRatesAndNeverDuplicate)
+{
+	for(int Fps : {144, 241, 1000, 6000})
+	{
+		CSceneAnimationTime Clock;
+		Clock.Publish(0, 1.0f);
+		int Rare = 0, Normal = 0, Fast = 0;
+		for(int Frame = 1; Frame <= Fps; ++Frame)
+		{
+			const int64_t Now = Frame * 1000000000LL / Fps;
+			Clock.Publish(Now, 1.0f);
+			Rare += Clock.Pulses().m_Hz5;
+			Normal += Clock.Pulses().m_Hz50;
+			Fast += Clock.Pulses().m_Hz100;
+			Clock.Publish(Now, 1.0f);
+			ASSERT_FALSE(Clock.Pulses().m_Hz100);
+		}
+		EXPECT_DOUBLE_EQ(Clock.Seconds(), 1.0);
+		EXPECT_EQ(Rare, 5);
+		EXPECT_EQ(Normal, 50);
+		EXPECT_EQ(Fast, 100);
+	}
+}
+
+TEST(ClientSceneAnimation, DemoSpeedAndPauseDoNotAdvancePreviewOrGameOnTheWrongTimeline)
+{
+	CSceneAnimationTime Clock;
+	Clock.Publish(0, 0.5f);
+	Clock.Publish(20000000, 0.5f);
+	EXPECT_TRUE(Clock.Pulses().m_Hz100);
+	EXPECT_FALSE(Clock.Pulses().m_Hz50);
+	EXPECT_TRUE(Clock.Pulses(true).m_Hz50);
+	Clock.Publish(500000000, 0.0f);
+	EXPECT_TRUE(Clock.Pulses(true).m_Hz5);
+	EXPECT_FALSE(Clock.Pulses().m_Hz100);
+	Clock.Publish(7500000000LL, 2.0f);
+	EXPECT_DOUBLE_EQ(Clock.Seconds(), 0.01);
+	EXPECT_EQ(Clock.Delta(), 0.0f);
+	Clock.Publish(7505000000LL, 2.0f);
+	EXPECT_DOUBLE_EQ(Clock.Seconds(), 0.02);
+	EXPECT_TRUE(Clock.Pulses().m_Hz50);
+	EXPECT_FLOAT_EQ(Clock.Delta(), 0.01f);
+}
+
+TEST(ClientSceneAnimation, RecorderSwitchAndRewindKeepParticlesAndCameraOnTheSameFrame)
+{
+	CSceneAnimationTime Clock;
+	Clock.Publish(4000000000LL, 1.0f);
+	Clock.Publish(5000000000LL, 1.0f, 20000000);
+	EXPECT_EQ(Clock.Delta(), 0.0f);
+	Clock.Publish(6000000000LL, 1.0f, 25000000);
+	EXPECT_FLOAT_EQ(Clock.PresentationDelta(1.0f), 0.005f);
+	EXPECT_FLOAT_EQ(Clock.Delta(), 0.005f);
+	Clock.Publish(7000000000LL, 1.0f, 100);
+	EXPECT_EQ(Clock.Delta(), 0.0f);
+	Clock.Publish(8000000000LL, 1.0f);
+	EXPECT_EQ(Clock.PresentationDelta(0.25f), 0.25f);
+	EXPECT_DOUBLE_EQ(Clock.Seconds(), 0.005);
+	Clock.Publish(8200000000LL, -1.0f);
+	EXPECT_EQ(Clock.Speed(), 0.0f);
+	Clock.Publish(8500000000LL, std::numeric_limits<float>::quiet_NaN());
+	EXPECT_DOUBLE_EQ(Clock.Seconds(), 0.005);
+}
+
+TEST(ClientSceneAnimation, GrenadesAndPickupsUseIndependentOriginsAcrossViews)
+{
+	CSceneAnimationTime::CPhase Spin(4.0 * std::numbers::pi), Bob(2);
+	EXPECT_EQ(Spin.Angle(100.0), 0.0f);
+	EXPECT_EQ(Bob.Angle(100.125), 0.0f);
+	EXPECT_FLOAT_EQ(Spin.Angle(100.125), static_cast<float>(std::numbers::pi / 2));
+	EXPECT_FLOAT_EQ(Spin.Angle(43300.125), static_cast<float>(std::numbers::pi / 2));
+	const float Previous = Spin.Angle(43300.125);
+	EXPECT_GT(Spin.Angle(43300.12525), Previous);
+	EXPECT_FLOAT_EQ(Bob.Angle(100.25), 0.25f);
+	EXPECT_FLOAT_EQ(Bob.Angle(100.25), 0.25f);
+	Spin.Reset();
+	EXPECT_EQ(Spin.Angle(43300.25), 0.f);
+	EXPECT_EQ(Bob.Angle(0.0), 0.f);
 }

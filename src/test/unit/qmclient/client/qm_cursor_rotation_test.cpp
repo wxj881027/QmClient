@@ -35,3 +35,11 @@ TEST(QmCursorRotation, NegativeSpeedRotatesBackwards)
 	const float Wrapped = QmCursorRotationRadians(-45, 8.0f);
 	EXPECT_NEAR(Wrapped, 0.0f, 1e-5f);
 }
+
+TEST(QmCursorRotation, KeepsSubmillisecondMotionAfterTwelveHours)
+{
+	constexpr double Start = 12 * 3600.0;
+	constexpr double Frame = 1.0 / 6000.0;
+	EXPECT_NEAR(QmCursorRotationRadians(720, Start + Frame), 4.0 * pi * Frame, 1e-7);
+	EXPECT_NEAR(QmCursorRotationRadians(-720, Start + Frame), -4.0 * pi * Frame, 1e-7);
+}

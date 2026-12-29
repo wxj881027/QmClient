@@ -9,7 +9,6 @@
 #include <generated/client_data.h>
 
 #include <game/client/components/damageind.h>
-#include <game/client/components/flow.h>
 #include <game/client/components/particles.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/sounds.h>
@@ -38,7 +37,6 @@ void CEffects::AirJump(vec2 Pos, float Alpha, float Volume)
 	p.m_Rotspeed = pi * 2.0f;
 	p.m_Gravity = 500.0f;
 	p.m_Friction = 0.7f;
-	p.m_FlowAffected = 0.0f;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
 	GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
@@ -57,7 +55,7 @@ void CEffects::DamageIndicator(vec2 Pos, vec2 Dir, float Alpha)
 
 void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale, bool Preview)
 {
-	if(!(Preview ? m_AddPreview50hz : m_Add50hz))
+	if(!GameClient()->Scene().Animation().Pulses(Preview).m_Hz50)
 		return;
 
 	CParticle p;
@@ -72,7 +70,6 @@ void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale, bool 
 	p.m_Rotspeed = pi * 2.0f;
 	p.m_Gravity = 500.0f * Scale;
 	p.m_Friction = 0.9f;
-	p.m_FlowAffected = 0.0f;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
 	p.m_Collides = !Preview;
@@ -81,7 +78,7 @@ void CEffects::PowerupShine(vec2 Pos, vec2 Size, float Alpha, float Scale, bool 
 
 void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale, bool Preview)
 {
-	if(!(Preview ? m_AddPreview5hz : m_Add5hz))
+	if(!GameClient()->Scene().Animation().Pulses(Preview).m_Hz5)
 		return;
 
 	// 预览不受对局专注模式影响，否则设置页永远看不到冻结雪花。
@@ -103,7 +100,6 @@ void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale, boo
 	p.m_Rotspeed = pi;
 	p.m_Gravity = random_float(250.0f) * Scale;
 	p.m_Friction = 0.9f;
-	p.m_FlowAffected = 0.0f;
 	p.m_Collides = false;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
@@ -112,7 +108,7 @@ void CEffects::FreezingFlakes(vec2 Pos, vec2 Size, float Alpha, float Scale, boo
 
 void CEffects::SparkleTrail(vec2 Pos, float Alpha)
 {
-	if(!m_Add50hz)
+	if(!GameClient()->Scene().Animation().Pulses().m_Hz50)
 		return;
 
 	CParticle p;
@@ -132,7 +128,7 @@ void CEffects::SparkleTrail(vec2 Pos, float Alpha)
 
 bool CEffects::SmokeTrail(vec2 Pos, vec2 Vel, float Alpha, float TimePassed)
 {
-	if(!m_Add50hz && TimePassed < 0.001f)
+	if(!GameClient()->Scene().Animation().Pulses().m_Hz50 && TimePassed < 0.001f)
 		return false;
 
 	CParticle p;
@@ -152,7 +148,7 @@ bool CEffects::SmokeTrail(vec2 Pos, vec2 Vel, float Alpha, float TimePassed)
 
 void CEffects::SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float Volume)
 {
-	if(m_Add100hz)
+	if(GameClient()->Scene().Animation().Pulses().m_Hz100)
 	{
 		CParticle p;
 		p.SetDefault();
@@ -170,8 +166,8 @@ void CEffects::SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float V
 	}
 	if(g_Config.m_SndGame)
 	{
-		int64_t Now = time();
-		if(Now - m_SkidSoundTimer > time_freq() / 10)
+		const int64_t Now = time();
+		if(Now < m_SkidSoundTimer || Now - m_SkidSoundTimer > time_freq() / 10)
 		{
 			m_SkidSoundTimer = Now;
 			GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_PLAYER_SKID, Volume, Pos);
@@ -181,7 +177,7 @@ void CEffects::SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float V
 
 bool CEffects::BulletTrail(vec2 Pos, float Alpha, float TimePassed)
 {
-	if(!m_Add100hz && TimePassed < 0.001f)
+	if(!GameClient()->Scene().Animation().Pulses().m_Hz100 && TimePassed < 0.001f)
 		return false;
 
 	CParticle p;
@@ -335,8 +331,6 @@ void CEffects::Explosion(vec2 Pos, float Alpha)
 	if(!CParticle::CanCollideAt(Pos))
 		return;
 
-	GameClient()->m_Flow.AddExplosion(Pos);
-
 	// add the explosion
 	CParticle p;
 	p.SetDefault();
@@ -407,24 +401,4 @@ void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume)
 	}
 	if(g_Config.m_SndGame && !MuteSound && Volume > 0.0f)
 		GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_HAMMER_HIT, Volume, Pos);
-}
-
-void CEffects::OnRender()
-{
-	const float Speed = GameClient()->GetAnimationPlaybackSpeed();
-	const int64_t Now = time();
-	const float ClockFrequency = static_cast<float>(time_freq());
-	auto UpdateClock = [&](bool &Add, int64_t &LastUpdate, int Frequency, float PlaybackSpeed) {
-		Add = (Now - LastUpdate) / ClockFrequency * PlaybackSpeed > 1.0f / Frequency;
-		if(Add)
-			LastUpdate = Now;
-	};
-	UpdateClock(m_Add5hz, m_LastUpdate5hz, 5, Speed);
-	UpdateClock(m_Add50hz, m_LastUpdate50hz, 50, Speed);
-	UpdateClock(m_Add100hz, m_LastUpdate100hz, 100, Speed);
-	UpdateClock(m_AddPreview5hz, m_LastPreview5hz, 5, 1.0f);
-	UpdateClock(m_AddPreview50hz, m_LastPreview50hz, 50, 1.0f);
-
-	if(m_Add50hz)
-		GameClient()->m_Flow.Update();
 }

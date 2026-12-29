@@ -2232,6 +2232,7 @@ void CGameClient::PrepareDemoMapResources(const std::function<bool(CMapLoadTask:
 
 void CGameClient::OnConnected()
 {
+	m_Scene.ResetAnimation();
 	m_PredictionPrefix.Invalidate();
 	const bool PerfEnabled = QmPerfEnabled();
 	CPerfTimer ConnectTimer(PerfEnabled);
@@ -2384,6 +2385,7 @@ void CGameClient::OnReset()
 	m_QpiClock.Reset();
 	m_QpiFrame.Reset();
 	m_Scene.ResetTime();
+	m_Scene.ResetAnimation();
 	std::fill(std::begin(m_aLastNewPredictedTick), std::end(m_aLastNewPredictedTick), -1);
 	std::fill(std::begin(m_aLastPredictedAirJumpTick), std::end(m_aLastPredictedAirJumpTick), -1);
 	std::fill(std::begin(m_aLastHammerSkinSwapHitTick), std::end(m_aLastHammerSkinSwapHitTick), -1);
@@ -3009,29 +3011,25 @@ int CGameClient::MaxTeamSize() const
 	return m_GameInfo.m_MaxTeamSize != 0 ? m_GameInfo.m_MaxTeamSize : Config()->m_SvMaxTeamSize;
 }
 
-bool CGameClient::IsWorldPaused() const
+void CGameClient::BeginScenePresentation()
 {
-	return m_Snap.m_pGameInfoObj &&
-	       (m_Snap.m_pGameInfoObj->m_GameStateFlags & (GAMESTATEFLAG_GAMEOVER | GAMESTATEFLAG_PAUSED)) != 0;
-}
-
-bool CGameClient::IsDemoPlaybackPaused() const
-{
-	return Client()->State() == IClient::STATE_DEMOPLAYBACK &&
-	       DemoPlayer()->BaseInfo()->m_Paused;
-}
-
-float CGameClient::GetAnimationPlaybackSpeed() const
-{
-	if(IsWorldPaused() || IsDemoPlaybackPaused())
+	float Speed = 0.0f;
+	if(!m_Snap.m_pGameInfoObj || !(m_Snap.m_pGameInfoObj->m_GameStateFlags & (GAMESTATEFLAG_GAMEOVER | GAMESTATEFLAG_PAUSED)))
 	{
-		return 0.0f;
+		if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		{
+			const auto *pInfo = DemoPlayer()->BaseInfo();
+			Speed = pInfo->m_Paused ? 0.0f : pInfo->m_Speed;
+		}
+		else if(Client()->State() == IClient::STATE_ONLINE)
+			Speed = 1.0f;
 	}
-	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
-	{
-		return DemoPlayer()->BaseInfo()->m_Speed;
-	}
-	return 1.0f;
+	std::optional<int64_t> VideoTime;
+#if defined(CONF_VIDEORECORDER)
+	if(auto *pVideo = IVideo::Current())
+		VideoTime = pVideo->Time();
+#endif
+	m_Scene.BeginPresentation(m_SpectatorInterpolation.Revision(), time_get(), Speed, VideoTime);
 }
 
 bool CGameClient::QpiActive() const
@@ -7637,7 +7635,7 @@ void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
 void CGameClient::UpdateRenderedCharacters()
 {
 	const auto Ghosts = PlayerGhostSettings();
-	m_Scene.BeginFrame(m_SpectatorInterpolation.Revision(), time_get_nanoseconds());
+	BeginScenePresentation();
 	m_HookCollCandidates.Reset();
 	const bool Practice = m_FastPractice.Enabled();
 	const bool Predicting = Predict();

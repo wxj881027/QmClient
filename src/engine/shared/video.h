@@ -57,7 +57,7 @@ public:
 	virtual void NextAudioFrameTimeline(ISoundMixFunc Mix) = 0;
 
 	virtual int64_t Time() const = 0;
-	virtual float LocalTime() const = 0;
+	virtual double LocalTime() const = 0;
 	virtual void SetLocalStartTime(int64_t LocalStartTime) = 0;
 
 	// 最近一次 Stop() 的最终结果（对象在 Stop 内自删除，调用方只能静态查询）：

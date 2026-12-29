@@ -41,7 +41,7 @@ void CParticles::SetGroupActive(int Group, bool Active)
 
 void CParticles::OnReset()
 {
-	m_LastRenderTime = time_get();
+	m_FrictionFraction = 0.0f;
 	m_LastPreviewTime = 0;
 	m_PreviewFrictionFraction = 0.0f;
 	m_Pool.Reset();
@@ -149,10 +149,7 @@ void CParticles::OnRender()
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	set_new_tick();
-	const int64_t Now = time();
-	Update((float)((Now - m_LastRenderTime) / (double)time_freq()) * GameClient()->GetAnimationPlaybackSpeed(), 0, GROUP_PREVIEW_EXTRA, m_FrictionFraction);
-	m_LastRenderTime = Now;
+	Update(GameClient()->Scene().Animation().Delta(), 0, GROUP_PREVIEW_EXTRA, m_FrictionFraction);
 }
 
 void CParticles::UpdatePreview(bool Frozen, bool Katana)
@@ -211,7 +208,8 @@ void CParticles::RenderGroup(int Group)
 	const auto Settings = qm_glint::Style(g_Config, Target);
 	const bool Shell = Settings.m_Enabled && Settings.m_Strength;
 	const float Exposure = Settings.Blur() && Settings.m_Strength ?
-		Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->GetAnimationPlaybackSpeed()) : 0.f;
+				       Settings.m_Exposure * 0.001f * (Group >= GROUP_PREVIEW_EXTRA ? 1.0f : GameClient()->Scene().Animation().Speed()) :
+				       0.f;
 	const bool Blur = Exposure > 0;
 	// 每页只保留本视口的两个可见位集。每次进入先重建，避免小窗继承主视口的裁剪结果。
 	const auto VisitSelected = [&](bool ShellPass, auto &&Draw) {

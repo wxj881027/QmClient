@@ -114,7 +114,7 @@ namespace
 		void NextAudioFrame(ISoundMixFunc) override { ADD_FAILURE() << "unexpected audio frame"; }
 		void NextAudioFrameTimeline(ISoundMixFunc) override { ADD_FAILURE() << "unexpected audio timeline update"; }
 		int64_t Time() const override { return 0; }
-		float LocalTime() const override { return 0; }
+		double LocalTime() const override { return 0; }
 		void SetLocalStartTime(int64_t) override {}
 	};
 #endif

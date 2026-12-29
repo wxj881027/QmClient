@@ -110,7 +110,6 @@ namespace
 		Particle.m_Rot = length(Direction) > 0.001f ? angle(Direction) + pi : random_angle();
 		Particle.m_Color.a = 0.85f;
 		Particle.m_StartAlpha = 0.85f;
-		Particle.m_FlowAffected = 0.0f;
 		Particle.m_Collides = false;
 		pGameClient->m_Particles.Add(CParticles::GROUP_EXPLOSIONS, &Particle);
 	}

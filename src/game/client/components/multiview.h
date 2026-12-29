@@ -151,7 +151,7 @@ private:
 	bool m_Teleported;
 	vec2 m_OldPos;
 	float m_OldPersonalZoom;
-	float m_SecondChance;
+	double m_SecondChance;
 	float m_OldCameraDistance;
 };
 

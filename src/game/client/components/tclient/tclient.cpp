@@ -1460,9 +1460,9 @@ bool CTClient::AddTextPopup(int AnchorClientId, int TextType, bool UseRollingCol
 	if(!EnsureTextPopupCache(TextType))
 		return false;
 
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	int PopupIndex = -1;
-	float OldestStartTime = Now;
+	double OldestStartTime = Now;
 	for(int i = 0; i < FREEZE_WAKEUP_POPUP_MAX; ++i)
 	{
 		const auto &Popup = m_aFreezeWakeupPopups[i];
@@ -1590,7 +1590,7 @@ void CTClient::CheckHammerWakeupActions()
 
 bool CTClient::HasFreezeWakeupPopups() const
 {
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	for(const auto &Popup : m_aFreezeWakeupPopups)
 	{
 		if(Popup.m_Active && Now - Popup.m_StartTime < TextPopupDuration(Popup.m_TextType))
@@ -1604,7 +1604,7 @@ void CTClient::RenderFreezeWakeupPopups()
 	if(!HasFreezeWakeupPopups())
 		return;
 
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	for(auto &Popup : m_aFreezeWakeupPopups)
 	{
 		if(!Popup.m_Active)
@@ -1736,7 +1736,7 @@ void CTClient::CheckFriendOnline()
 	if(!pServerBrowser)
 		return;
 
-	const float Now = LocalTime();
+	const double Now = LocalTime();
 	if(g_Config.m_QmFriendOnlineAutoRefresh != m_FriendAutoRefreshPrevEnabled ||
 		g_Config.m_QmFriendOnlineRefreshSeconds != m_FriendAutoRefreshPrevSeconds)
 	{

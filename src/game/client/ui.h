@@ -846,7 +846,7 @@ public:
 		friend class CUi;
 
 		bool m_SecondaryPressedNext = false;
-		float m_SecondaryActivationTime = 0.0f;
+		double m_SecondaryActivationTime = 0.0;
 		vec2 m_SecondaryActivationDelta = vec2(0.0f, 0.0f);
 		bool m_DirectTracking = false;
 		bool m_DirectBlocked = false;

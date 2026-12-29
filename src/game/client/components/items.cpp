@@ -36,7 +36,7 @@
 #include <cmath>
 
 // 每个视图按遍历顺序收集连续的子弹和拾取物。只延后图形提交，
-// 烟迹、闪光和动画时钟仍在遍历到该实体时更新。
+// 烟迹和闪光仍按实体顺序触发，动画时间由场景统一发布。
 class CItems::CSpriteBatch
 {
 	IGraphics &m_Graphics;
@@ -131,11 +131,7 @@ void CItems::RenderProjectile(CSpriteBatch &Sprites, const CProjectileData *pCur
 	{
 		if(AllowEffects && !Focus.m_HideExplosionEffects)
 			GameClient()->m_Effects.SmokeTrail(Pos, Vel * -1, Alpha, 0.0f);
-		static float s_Time = 0.0f;
-		static float s_LastLocalTime = LocalTime();
-		s_Time += (LocalTime() - s_LastLocalTime) * GameClient()->GetAnimationPlaybackSpeed();
-		s_LastLocalTime = LocalTime();
-		Rotation = (ViewTick >= 0 ? Ct : s_Time) * pi * 2 * 2 + ItemId;
+		Rotation = (ViewTick >= 0 ? Ct * pi * 2 * 2 : m_GrenadeSpin.Angle(GameClient()->Scene().Animation().Seconds())) + ItemId;
 	}
 	else
 	{
@@ -241,13 +237,10 @@ void CItems::RenderPickup(CSpriteBatch &Sprites, const CNetObj_Pickup *pPrev, co
 		}
 	}
 
-	static float s_Time = 0.0f;
-	static float s_LastLocalTime = LocalTime();
-	float Offset = Pos.y / 32.0f + Pos.x / 32.0f;
-	s_Time += (LocalTime() - s_LastLocalTime) * GameClient()->GetAnimationPlaybackSpeed();
-	s_LastLocalTime = LocalTime();
-	const float Time = ViewTick >= 0 ? (ViewTick + GameClient()->m_Ghost.ManualRenderIntra()) / Client()->GameTickSpeed() : s_Time;
-	Pos += direction(Time * 2.0f + Offset) * 2.5f;
+	const float Offset = Pos.y / 32.0f + Pos.x / 32.0f;
+	const float Phase = ViewTick >= 0 ? (ViewTick + GameClient()->m_Ghost.ManualRenderIntra()) / Client()->GameTickSpeed() * 2.0f :
+					    m_PickupBob.Angle(GameClient()->Scene().Animation().Seconds());
+	Pos += direction(Phase + Offset) * 2.5f;
 
 	Sprites.Add({Texture, QuadOffset, Pos, Scale, ColorRGBA(1.f, 1.f, 1.f, 1.f), Rotation}, true);
 }
@@ -389,7 +382,7 @@ void CItems::RenderLaser(CSpriteBatch &Sprites, const CLaserData *pCurrent, bool
 		// 每个拉扯器的转向和转速独立，直接从当前相位回推，不在多个地图实体间共用轨迹。
 		if(g_Config.m_QmGlintExtrasBlur && g_Config.m_QmGlintExtrasStrength && std::isfinite(TicksHead))
 		{
-			const float Turn = Speed * Client()->GameTickSpeed() * GameClient()->GetAnimationPlaybackSpeed() * g_Config.m_QmGlintExtrasExposure * 0.001f;
+			const float Turn = Speed * Client()->GameTickSpeed() * GameClient()->Scene().Animation().Speed() * g_Config.m_QmGlintExtrasExposure * 0.001f;
 			float X, Y;
 			Graphics()->GetSpriteScale(SPRITE_PART_PULLEY, X, Y);
 			const auto Trail = GameClient()->m_Glint.PrepareTrail(*Graphics(), qm_glint::EXTRAS, SPRITE_PART_PULLEY - SPRITE_PART_SNOWFLAKE,
@@ -568,7 +561,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 			const qm_glint::SPose Pose{Pos, vec2(Size, Size), SplatFrame.m_Rotation, Optics ? Optics->m_Settings.m_Opacity : OuterColor.a};
 			if(g_Config.m_QmGlintParticlesBlur)
 			{
-				const float Dt = TickSpeed * GameClient()->GetAnimationPlaybackSpeed() * g_Config.m_QmGlintParticlesExposure * 0.001f;
+				const float Dt = TickSpeed * GameClient()->Scene().Animation().Speed() * g_Config.m_QmGlintParticlesExposure * 0.001f;
 				const float Turn = SplatFrame.m_Rotation - QmLaserSplatFrame(TicksHead - Dt).m_Rotation;
 				GameClient()->m_Glint.Blur(*Graphics(), qm_glint::PARTICLES, Variant, GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle],
 					Pose, {vec2(0, 0), Turn}, OuterColor.WithAlpha(1));

@@ -114,7 +114,7 @@ class CSpectator : public CComponent
 
 	CUi::CTouchState m_TouchState;
 
-	float m_MultiViewActivateDelay;
+	double m_MultiViewActivateDelay;
 
 	qm_spectator_friends::CServerRows m_ServerRows;
 	struct SSelectorCache;

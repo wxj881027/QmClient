@@ -3677,7 +3677,7 @@ void CMenus::RenderStatistics(CUIRect MainView)
 
 	// 客户端打开时长只代表本次客户端进程的实际运行时间，不使用远程
 	// QmClient open_seconds 或服务器时间校正。
-	const int64_t ClientOpenSeconds = static_cast<int64_t>(std::max(0.0f, Client()->LocalTime()));
+	const int64_t ClientOpenSeconds = static_cast<int64_t>(std::max(0.0, Client()->LocalTime()));
 
 	// 顶部「游玩时间」只汇总主要 ID 的远程统计；本地其它模式时长
 	// 仅用于模式分布，不混入远程账号总时长。

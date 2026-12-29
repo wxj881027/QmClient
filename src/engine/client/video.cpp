@@ -6,6 +6,7 @@
 #include "video_encoder.h"
 #include "video_export.h"
 #include "video_frame_convert.h"
+#include "video_frame_time.h"
 
 #include <base/log.h>
 
@@ -132,9 +133,7 @@ CVideo::CVideo(IGraphics *pGraphics, ISound *pSound, IStorage *pStorage, int Wid
 	str_copy(m_aName, pName);
 
 	m_FPS = g_Config.m_ClVideoRecorderFPS;
-	m_TickTime = time_freq() / m_FPS;
 	m_LocalStartTime = LocalStartTime;
-	m_LocalTime = 0.0f;
 	m_Time = 0;
 
 	m_Recording = false;
@@ -327,7 +326,7 @@ bool CVideo::Start()
 	m_Started = true;
 	m_Stopped = false;
 	m_Time = time_get();
-	m_LocalTime = (m_Time - m_LocalStartTime) / (float)time_freq();
+	m_TimeRemainder = 0;
 	return true;
 }
 
@@ -593,13 +592,15 @@ void CVideo::SubmitOffscreenFrame(CImageInfo &&Image)
 	PublishCaptureSlot(SlotIndex);
 }
 
+double CVideo::LocalTime() const
+{
+	return m_Time > m_LocalStartTime ? static_cast<double>(m_Time - m_LocalStartTime) / time_freq() : 0.0;
+}
+
 void CVideo::NextVideoFrame()
 {
 	if(IsRecording())
-	{
-		m_Time += m_TickTime;
-		m_LocalTime = (m_Time - m_LocalStartTime) / (float)time_freq();
-	}
+		AdvanceVideoTimeline(m_Time, m_TimeRemainder, time_freq(), m_FPS);
 }
 
 void CVideo::NextAudioFrameTimeline(ISoundMixFunc Mix)
@@ -610,7 +611,7 @@ void CVideo::NextAudioFrameTimeline(ISoundMixFunc Mix)
 		{
 			NextAudioFrame(Mix);
 		}
-		AdvanceVideoAudioTimeline(m_AudioStream.m_SamplesFrameCount, m_AudioStream.m_SamplesFrameRemainder,
+		AdvanceVideoTimeline(m_AudioStream.m_SamplesFrameCount, m_AudioStream.m_SamplesFrameRemainder,
 			m_AudioStream.m_pCodecContext->sample_rate, m_FPS);
 	}
 }

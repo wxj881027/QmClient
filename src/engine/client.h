@@ -151,8 +151,9 @@ protected:
 	int m_aPredTick[NUM_DUMMIES] = {0, 0};
 	float m_aPredIntraTick[NUM_DUMMIES] = {0.0f, 0.0f};
 
-	float m_LocalTime = 0.0f;
-	float m_GlobalTime = 0.0f;
+	// 长时间运行后相邻帧可能只相差几十微秒，先做差再转为渲染参数。
+	double m_LocalTime = 0.0;
+	double m_GlobalTime = 0.0;
 	float m_RenderFrameTime = 0.0001f;
 	float m_FrameTimeAverage = 0.0001f;
 	// 主循环实际 CPU 忙时，不含 vsync/休眠等待。后台预热按它与刷新周期
@@ -235,9 +236,9 @@ public:
 
 	// Time in seconds since a map was joined, or `GlobalTime` if that
 	// hasn't happened yet.
-	float LocalTime() const { return m_LocalTime; }
+	double LocalTime() const { return m_LocalTime; }
 	// Time in seconds since the client was opened.
-	float GlobalTime() const { return m_GlobalTime; }
+	double GlobalTime() const { return m_GlobalTime; }
 
 	// Render statistics.
 

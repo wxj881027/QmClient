@@ -10,25 +10,12 @@
 class CEffects : public CComponent
 {
 private:
-	bool m_Add5hz = false;
-	int64_t m_LastUpdate5hz = 0;
-
-	bool m_Add50hz = false;
-	int64_t m_LastUpdate50hz = 0;
-	bool m_AddPreview5hz = false;
-	bool m_AddPreview50hz = false;
-	int64_t m_LastPreview5hz = 0;
-	int64_t m_LastPreview50hz = 0;
-
-	bool m_Add100hz = false;
-	int64_t m_LastUpdate100hz = 0;
-
 	int64_t m_SkidSoundTimer = 0;
 
 public:
 	int Sizeof() const override { return sizeof(*this); }
 
-	void OnRender() override;
+	void OnReset() override { m_SkidSoundTimer = 0; }
 
 	bool BulletTrail(vec2 Pos, float Alpha, float TimePassed);
 	bool SmokeTrail(vec2 Pos, vec2 Vel, float Alpha, float TimePassed);
