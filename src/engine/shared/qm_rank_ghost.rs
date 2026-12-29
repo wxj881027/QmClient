@@ -99,7 +99,7 @@ fn entry_view(entry: &RankEntry) -> QmRankEntryView {
         rank: entry.rank,
         cid: entry.cid,
         team: entry.team,
-        flags: u32::from(entry.has_ghosts),
+        flags: u32::from(entry.has_ghosts) | (u32::from(entry.kept) << 1),
     }
 }
 

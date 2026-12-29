@@ -31,6 +31,7 @@ struct QmRankEntryView
 };
 
 static constexpr uint32_t QM_RANK_ENTRY_HAS_GHOSTS = 1u << 0;
+static constexpr uint32_t QM_RANK_ENTRY_KEPT = 1u << 1;
 
 struct QmRankViewEvent
 {

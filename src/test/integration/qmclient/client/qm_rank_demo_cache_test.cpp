@@ -249,10 +249,27 @@ TEST_F(CQmRankManifestCache, LoadsEntriesAndTrustedMetadata)
 	ASSERT_TRUE(Cache.m_Parsed);
 	ASSERT_EQ(Cache.m_vEntries.size(), 1U);
 	EXPECT_EQ(Cache.m_vEntries[0].m_Demo, "demo.demo.gz");
+	EXPECT_FALSE(Cache.m_vEntries[0].m_Kept);
 	EXPECT_TRUE(Cache.m_HasSha256);
 	EXPECT_TRUE(Cache.m_Sha256 == Sha);
 	EXPECT_TRUE(Cache.m_HasRemoteLastModified);
 	EXPECT_EQ(Cache.m_RemoteLastModified, REMOTE_LAST_MODIFIED);
+}
+
+TEST_F(CQmRankManifestCache, PreservesKeptHistoryFlag)
+{
+	const std::string Manifest =
+		std::string(R"({"status":"ok","map":"Map","rank":2,"kept":true,"ts":1700,"demo":"history.demo.gz"})") +
+		"\n" + R"({"status":"ok","map":"Map","rank":2,"ts":1600,"demo":"current.demo.gz"})";
+	WriteText(MANIFEST_PATH, Manifest);
+
+	qmclient::rank_demo::SManifestCacheData Cache;
+	ASSERT_TRUE(qmclient::rank_demo::LoadManifestCache(
+		CompletePath(MANIFEST_PATH).c_str(), CompletePath("rankcache/missing.meta").c_str(), Cache));
+	ASSERT_TRUE(Cache.m_Parsed);
+	ASSERT_EQ(Cache.m_vEntries.size(), 2U);
+	EXPECT_TRUE(Cache.m_vEntries[0].m_Kept);
+	EXPECT_FALSE(Cache.m_vEntries[1].m_Kept);
 }
 
 TEST_F(CQmRankManifestCache, IgnoresMetadataWhoseShaDoesNotMatchCachedBody)

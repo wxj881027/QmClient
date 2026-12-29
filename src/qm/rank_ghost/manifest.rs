@@ -54,6 +54,8 @@ pub struct RankEntry {
     pub map: String,
     /// 1..=9999.
     pub rank: i32,
+    /// 历史保留场次标记；缺失或非布尔值时为 false。
+    pub kept: bool,
     pub time: String,
     /// Guaranteed to be a safe single file name.
     pub demo: String,
@@ -80,6 +82,7 @@ impl Default for RankEntry {
         Self {
             map: String::new(),
             rank: 0,
+            kept: false,
             time: String::new(),
             demo: String::new(),
             names: String::new(),
@@ -229,6 +232,9 @@ fn parse_entry(value: &Value) -> Option<RankEntry> {
         demo,
         ..RankEntry::default()
     };
+    entry.kept = field(value, "kept")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     entry.time = read_time(value).unwrap_or_default();
 
     if let Some(cid) = read_int(value, "cid") {
@@ -602,6 +608,21 @@ mod tests {
             parse_entry_line(br#"{"status":"ok","map":"M","rank":1,"time":true,"demo":"x"}"#)
                 .unwrap();
         assert!(entry.time.is_empty());
+    }
+
+    #[test]
+    fn kept_flag_only_accepts_boolean_true() {
+        let kept =
+            parse_entry_line(br#"{"status":"ok","map":"M","rank":2,"kept":true,"demo":"x"}"#)
+                .unwrap();
+        assert!(kept.kept);
+        for text in [
+            br#"{"status":"ok","map":"M","rank":2,"kept":false,"demo":"x"}"#.as_slice(),
+            br#"{"status":"ok","map":"M","rank":2,"kept":1,"demo":"x"}"#.as_slice(),
+            br#"{"status":"ok","map":"M","rank":2,"demo":"x"}"#.as_slice(),
+        ] {
+            assert!(!parse_entry_line(text).unwrap().kept);
+        }
     }
 
     #[test]

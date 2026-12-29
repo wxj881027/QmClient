@@ -3,7 +3,6 @@
 
 #include <base/str.h>
 
-#include <engine/shared/json.h>
 #include <engine/shared/protocol.h>
 #include <engine/shared/qm_rank_ghost.h>
 
@@ -12,7 +11,6 @@
 #include <cstring>
 #include <limits>
 #include <map>
-#include <memory>
 #include <new>
 #include <set>
 #include <string>
@@ -64,6 +62,7 @@ namespace qmclient::rank_demo
 		Entry.m_Team = View.m_Team;
 		Entry.m_Ts = View.m_Ts;
 		Entry.m_HasGhosts = (View.m_Flags & QM_RANK_ENTRY_HAS_GHOSTS) != 0;
+		Entry.m_Kept = (View.m_Flags & QM_RANK_ENTRY_KEPT) != 0;
 		if(View.m_FinisherCount != 0 && View.m_pFinishers != nullptr)
 			Entry.m_vFinishers.assign(View.m_pFinishers, View.m_pFinishers + View.m_FinisherCount);
 		if(View.m_GhostCount != 0 && View.m_pGhosts != nullptr)
@@ -78,212 +77,12 @@ namespace qmclient::rank_demo
 		return Entry.m_Kind == "team";
 	}
 
-	inline const json_value *Field(const json_value *pObject, const char *pName)
-	{
-		if(pObject == nullptr || pObject->type != json_object)
-			return nullptr;
-		return json_object_get(pObject, pName);
-	}
-
-	inline bool ReadString(const json_value *pObject, const char *pName, std::string &Out, size_t MaxLength)
-	{
-		const json_value *pValue = Field(pObject, pName);
-		if(pValue == nullptr || pValue->type != json_string)
-			return false;
-		const char *pString = json_string_get(pValue);
-		if(pString == nullptr || pString[0] == '\0' || static_cast<size_t>(str_length(pString)) > MaxLength)
-			return false;
-		Out = pString;
-		return true;
-	}
-
-	inline bool ReadInt(const json_value *pObject, const char *pName, int64_t &Out)
-	{
-		const json_value *pValue = Field(pObject, pName);
-		if(pValue == nullptr || pValue->type != json_integer)
-			return false;
-		Out = pValue->u.integer;
-		return true;
-	}
-
-	inline bool ReadTime(const json_value *pObject, const char *pName, std::string &Out)
-	{
-		const json_value *pValue = Field(pObject, pName);
-		if(pValue == nullptr)
-			return false;
-		if(pValue->type == json_string)
-		{
-			const char *pString = json_string_get(pValue);
-			if(pString == nullptr || pString[0] == '\0' || str_length(pString) > 32)
-				return false;
-			Out = pString;
-			return true;
-		}
-		if(pValue->type == json_double || pValue->type == json_integer)
-		{
-			char aBuffer[32];
-			if(pValue->type == json_double)
-				str_format(aBuffer, sizeof(aBuffer), "%.2f", pValue->u.dbl);
-			else
-				str_format(aBuffer, sizeof(aBuffer), "%lld", (long long)pValue->u.integer);
-			Out = aBuffer;
-			return true;
-		}
-		return false;
-	}
-
-	inline bool IsSafeDemoName(const std::string &Demo)
-	{
-		if(Demo.empty() || Demo.size() > 256)
-			return false;
-		for(const char Character : Demo)
-		{
-			if(static_cast<unsigned char>(Character) < 0x20 || Character == '/' || Character == '\\' || Character == '?' || Character == '#')
-				return false;
-		}
-		return true;
-	}
-
-	inline bool ParseEntry(const json_value *pRoot, SEntry &Entry)
-	{
-		std::string Status;
-		if(!ReadString(pRoot, "status", Status, 16) || Status != "ok")
-			return false;
-		if(!ReadString(pRoot, "map", Entry.m_Map, 128) || !ReadString(pRoot, "demo", Entry.m_Demo, 256) || !IsSafeDemoName(Entry.m_Demo))
-			return false;
-
-		int64_t Value = 0;
-		if(!ReadInt(pRoot, "rank", Value) || Value <= 0 || Value > 9999)
-			return false;
-		Entry.m_Rank = static_cast<int>(Value);
-		const auto *pKept = Field(pRoot, "kept");
-		Entry.m_Kept = pKept && pKept->type == json_boolean && pKept->u.boolean;
-		if(ReadTime(pRoot, "time", Entry.m_Time) == false)
-			Entry.m_Time.clear();
-		if(ReadInt(pRoot, "cid", Value) && Value >= 0 && Value <= 63)
-			Entry.m_Cid = static_cast<int>(Value);
-		if(ReadInt(pRoot, "team", Value) && Value >= 0 && Value <= 255)
-			Entry.m_Team = static_cast<int>(Value);
-		if(ReadInt(pRoot, "ts", Value))
-			Entry.m_Ts = Value;
-
-		// 模式与标识字段都是可选的（老记录或 error 行可能缺失）
-		if(!ReadString(pRoot, "kind", Entry.m_Kind, 16))
-			Entry.m_Kind.clear();
-		if(!ReadString(pRoot, "uuid", Entry.m_Uuid, 64))
-			Entry.m_Uuid.clear();
-		if(!ReadString(pRoot, "rev", Entry.m_Rev, 32))
-			Entry.m_Rev.clear();
-
-		const json_value *pFinishers = Field(pRoot, "finishers");
-		if(pFinishers != nullptr && pFinishers->type == json_array)
-		{
-			for(unsigned i = 0; i < pFinishers->u.array.length; ++i)
-			{
-				const json_value *pFinisher = pFinishers->u.array.values[i];
-				if(pFinisher == nullptr || pFinisher->type != json_integer || pFinisher->u.integer < 0 || pFinisher->u.integer > 63)
-					continue;
-				Entry.m_vFinishers.push_back(static_cast<int>(pFinisher->u.integer));
-			}
-		}
-
-		const json_value *pNames = Field(pRoot, "names");
-		if(pNames != nullptr && pNames->type == json_array)
-		{
-			for(unsigned i = 0; i < pNames->u.array.length && Entry.m_Names.size() < 256; ++i)
-			{
-				const json_value *pName = pNames->u.array.values[i];
-				if(pName == nullptr || pName->type != json_string)
-					continue;
-				const char *pString = json_string_get(pName);
-				if(pString == nullptr || pString[0] == '\0' || str_length(pString) > 64)
-					continue;
-				if(!Entry.m_Names.empty())
-					Entry.m_Names += ", ";
-				Entry.m_Names += pString;
-			}
-		}
-		const json_value *pGhosts = Field(pRoot, "ghosts");
-		if(pGhosts != nullptr && pGhosts->type == json_array)
-		{
-			Entry.m_HasGhosts = true;
-			for(unsigned i = 0; i < pGhosts->u.array.length; ++i)
-			{
-				const json_value *pGhost = pGhosts->u.array.values[i];
-				if(pGhost == nullptr || pGhost->type != json_integer || pGhost->u.integer < 0 || pGhost->u.integer >= MAX_CLIENTS)
-					continue;
-				const int Cid = static_cast<int>(pGhost->u.integer);
-				if(std::find(Entry.m_vGhosts.begin(), Entry.m_vGhosts.end(), Cid) == Entry.m_vGhosts.end())
-					Entry.m_vGhosts.push_back(Cid);
-			}
-		}
-		return true;
-	}
-
-	// 带 kept 字段的清单由 C++ 路径解析，补出 Rust FFI 尚未暴露的历史记录标记；
-	// 其余清单仍走 Rust 快速解析，边界校验与宽容语义保持一致。
-	inline bool ParseManifestJson(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
-	try
-	{
-		Entries.clear();
-		if(pData == nullptr || DataSize == 0 || DataSize > 16U * 1024U * 1024U)
-			return false;
-
-		const char *pCurrent = reinterpret_cast<const char *>(pData);
-		const char *pEnd = pCurrent + DataSize;
-		if(pEnd - pCurrent >= 3 && (unsigned char)pCurrent[0] == 0xef && (unsigned char)pCurrent[1] == 0xbb && (unsigned char)pCurrent[2] == 0xbf)
-			pCurrent += 3;
-		while(pCurrent < pEnd)
-		{
-			const char *pLineEnd = static_cast<const char *>(memchr(pCurrent, '\n', static_cast<size_t>(pEnd - pCurrent)));
-			if(pLineEnd == nullptr)
-				pLineEnd = pEnd;
-			const char *pLineBegin = pCurrent;
-			while(pLineBegin < pLineEnd && (pLineBegin[0] == ' ' || pLineBegin[0] == '\t' || pLineBegin[0] == '\r'))
-				++pLineBegin;
-			const char *pTrimmedEnd = pLineEnd;
-			while(pTrimmedEnd > pLineBegin && (pTrimmedEnd[-1] == ' ' || pTrimmedEnd[-1] == '\t' || pTrimmedEnd[-1] == '\r'))
-				--pTrimmedEnd;
-			const size_t LineSize = static_cast<size_t>(pTrimmedEnd - pLineBegin);
-			if(LineSize > 1 && pLineBegin[0] == '{')
-			{
-				const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(JsonParse(pLineBegin, LineSize), json_value_free);
-				if(pRoot)
-				{
-					SEntry Entry;
-					if(ParseEntry(pRoot.get(), Entry))
-						Entries.push_back(std::move(Entry));
-				}
-			}
-			if(pLineEnd == pEnd)
-				break;
-			pCurrent = pLineEnd + 1;
-		}
-		return !Entries.empty();
-	}
-	catch(const std::bad_alloc &)
-	{
-		Entries.clear();
-		return false;
-	}
-
-	inline bool HasKeptField(const unsigned char *pData, size_t DataSize)
-	{
-		static constexpr char s_aNeedle[] = "\"kept\"";
-		if(pData == nullptr || DataSize < sizeof(s_aNeedle) - 1)
-			return false;
-		const auto *pNeedleBegin = reinterpret_cast<const unsigned char *>(s_aNeedle);
-		return std::search(pData, pData + DataSize, pNeedleBegin, pNeedleBegin + sizeof(s_aNeedle) - 1) != pData + DataSize;
-	}
-
 	inline bool ParseManifest(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
 	try
 	{
 		Entries.clear();
 		if(pData == nullptr || DataSize == 0)
 			return false;
-		if(HasKeptField(pData, DataSize))
-			return ParseManifestJson(pData, DataSize, Entries);
 
 		void *pHandle = qm_rank_manifest_parse(pData, DataSize, nullptr, 0);
 		if(pHandle == nullptr)
