@@ -2,6 +2,7 @@
 #include <engine/client/deferred_target_readback.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/client/screenshot_save.h>
+#include <engine/client/text_geometry.h>
 #include <engine/engine.h>
 #include <engine/gfx/material.h>
 #include <engine/shared/config.h>
@@ -254,6 +255,77 @@ TEST_F(CGraphicsFrontendTest, ShutsDownAfterFrameBufferAllocationFailure)
 
 	m_Probe.m_FailFrameAllocation = false;
 	EXPECT_EQ(m_pGraphics->Init(), 0);
+}
+
+TEST_F(CGraphicsFrontendTest, MissingTextBufferUploadsOnFirstUseAndReplacesOnlyFinalGeometry)
+{
+	m_Probe.m_QuadContainers = true;
+	m_Probe.m_TextBuffering = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	IGraphics::CTextureHandle Fill, Outline;
+	ASSERT_TRUE(Graphics.LoadTextTextures(1, 1, Fill, Outline, static_cast<uint8_t *>(std::calloc(1, 1)), static_cast<uint8_t *>(std::calloc(1, 1))));
+	m_pGraphics->Swap();
+	CTextGeometry Mesh;
+	STextCharQuad aScratch[8];
+	SBufferContainerInfo Layout{sizeof(STextCharQuadVertex), -1, {{2, GRAPHICS_TYPE_FLOAT, false, nullptr, 0}}};
+	const auto Append = [&](float X, float Width) {
+		auto &Quad = Mesh.AppendGlyph(Width, Width);
+		for(int i = 0; i < 4; ++i)
+		{
+			auto &Corner = Quad.m_aVertices[i];
+			Corner.m_X = Corner.m_U = i == 1 || i == 2 ? X + Width : X;
+			Corner.m_Y = Corner.m_V = i >= 2 ? Width : 0.f;
+		}
+	};
+	const auto Draw = [&] {
+		Mesh.RenderBuffered(Graphics, true, 1, Fill, Outline, ColorRGBA(1, 1, 1, 1), ColorRGBA(0, 0, 0, 0), [&] {
+			EXPECT_TRUE(Mesh.Upload(Graphics, Layout, aScratch, false));
+		});
+	};
+	Graphics.MapScreen(0, 0, 320, 240);
+	Draw();
+	EXPECT_FALSE(Mesh.Upload(Graphics, Layout, aScratch, false));
+	Append(1, 10);
+	Append(20, 0);
+	ASSERT_TRUE(Mesh.NeedsUpload());
+	Draw();
+	const int Buffer = Mesh.m_QuadBufferObjectIndex;
+	const int Container = Mesh.m_QuadBufferContainerIndex;
+	ASSERT_GE(Buffer, 0);
+	ASSERT_GE(Container, 0);
+	EXPECT_EQ(Mesh.ResidentQuads(), 1u);
+	Mesh.Clear();
+	Mesh.BeginAppend(true);
+	Append(5, 2);
+	Mesh.BeginAppend(true);
+	Append(20, 6);
+	Draw();
+	Draw();
+	EXPECT_EQ(Mesh.m_QuadBufferObjectIndex, Buffer);
+	EXPECT_EQ(Mesh.m_QuadBufferContainerIndex, Container);
+	EXPECT_EQ(Mesh.ResidentQuads(), 2u);
+	Graphics.DeleteBufferContainer(Mesh.m_QuadBufferContainerIndex);
+	Graphics.UnloadTextTextures(Fill, Outline);
+	m_pGraphics->Swap();
+
+	const auto vCreate = Submitted<CCommandBuffer::SCommand_CreateBufferObject>();
+	const auto vReplace = Submitted<CCommandBuffer::SCommand_RecreateBufferObject>();
+	const auto vDraw = Submitted<CCommandBuffer::SCommand_RenderText>();
+	ASSERT_EQ(vCreate.size(), 1u);
+	ASSERT_EQ(vReplace.size(), 1u);
+	EXPECT_EQ(Submitted<CCommandBuffer::SCommand_CreateBufferContainer>().size(), 1u);
+	EXPECT_EQ(vCreate[0]->m_BufferIndex, Buffer);
+	EXPECT_EQ(vCreate[0]->m_DataSize, sizeof(STextCharQuad));
+	EXPECT_EQ(vReplace[0]->m_BufferIndex, Buffer);
+	EXPECT_EQ(vReplace[0]->m_DataSize, 2 * sizeof(STextCharQuad));
+	ASSERT_EQ(vDraw.size(), 3u);
+	EXPECT_EQ(vDraw[0]->m_DrawNum, 6u);
+	EXPECT_EQ(vDraw[1]->m_DrawNum, 12u);
+	EXPECT_EQ(vDraw[2]->m_DrawNum, 12u);
+	for(const auto *pDraw : vDraw)
+		EXPECT_EQ(pDraw->m_BufferContainerIndex, Container);
+	EXPECT_TRUE(Submitted<CCommandBuffer::SCommand_Render>().empty());
 }
 
 TEST_F(CGraphicsFrontendTest, TextLayersUseOneCommandAndKeepIndependentProjections)

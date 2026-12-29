@@ -24,6 +24,15 @@ namespace
 	{
 		vec2 m_Size = vec2(40, 10);
 		int m_Created = 0;
+		int m_Uploads = 0;
+		bool m_RejectUpload = false;
+		void PublishTextContainer(const STextContainerIndex &Index)
+		{
+			ASSERT_TRUE(Index.Valid());
+			++m_Uploads;
+			if(m_RejectUpload)
+				throw std::bad_alloc();
+		}
 		uint64_t m_Revision = 7;
 		bool CreateTextContainer(STextContainerIndex &Index, CTextCursor *, const char *)
 		{
@@ -74,10 +83,12 @@ TEST(QmChatBubbleState, LiveContainerRebuildsWhenGlyphAtlasChanges)
 	State.PrepareLayout(Text, 14, 230, "text");
 	State.PrepareLayout(Text, 14, 230, "text");
 	EXPECT_EQ(Text.m_Created, 1);
+	EXPECT_EQ(Text.m_Uploads, 1);
 	++Text.m_Revision;
 	Text.m_Size.x = 80;
 	State.PrepareLayout(Text, 14, 230, "text");
 	EXPECT_EQ(Text.m_Created, 2);
+	EXPECT_EQ(Text.m_Uploads, 2);
 	EXPECT_EQ(State.m_CachedTextWidth, 80);
 	State.Reset(Text);
 }
@@ -186,6 +197,31 @@ TEST(QmChatBubbleState, InvalidRefreshDoesNotPublishItsMetricsAndCanRecover)
 	EXPECT_TRUE(State.m_TextContainerIndex.Valid());
 	EXPECT_EQ(State.m_CachedFontSize, 16);
 	EXPECT_EQ(State.m_CachedTextHeight, 12);
+	EXPECT_STREQ(State.m_aLayoutText, "new");
+	State.Reset(Text);
+}
+
+TEST(QmChatBubbleState, RejectedUploadKeepsOldDimensionsAndDoesNotPublishReplacementKey)
+{
+	SLayoutText Text;
+	CQmChatBubbleState State;
+	State.PrepareLayout(Text, 14, 230, "old");
+	Text.m_Size = vec2(110, 23);
+	Text.m_RejectUpload = true;
+	EXPECT_THROW(State.PrepareLayout(Text, 16, 320, "new"), std::bad_alloc);
+	EXPECT_FALSE(State.m_TextContainerIndex.Valid());
+	EXPECT_EQ(State.m_CachedTextWidth, 40);
+	EXPECT_EQ(State.m_CachedTextHeight, 10);
+	EXPECT_EQ(State.m_CachedFontSize, 14);
+	EXPECT_EQ(State.m_CachedLineWidth, 230);
+	EXPECT_STREQ(State.m_aLayoutText, "old");
+	Text.m_RejectUpload = false;
+	State.PrepareLayout(Text, 16, 320, "new");
+	EXPECT_TRUE(State.m_TextContainerIndex.Valid());
+	EXPECT_EQ(State.m_CachedTextWidth, 110);
+	EXPECT_EQ(State.m_CachedTextHeight, 23);
+	EXPECT_EQ(State.m_CachedFontSize, 16);
+	EXPECT_EQ(State.m_CachedLineWidth, 320);
 	EXPECT_STREQ(State.m_aLayoutText, "new");
 	State.Reset(Text);
 }

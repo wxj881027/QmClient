@@ -250,25 +250,27 @@ public:
 		if(!m_Cache.NeedsUpdate(true, Dirty))
 			return;
 		bool Reuse = false;
+		bool Created = false;
+		STextBoundingBox Bounds{};
 		m_Build.Run(Text, m_TextContainerIndex, Reuse, false, m_Cache, [&] {
 			CTextCursor Cursor;
 			Cursor.m_FontSize = FontSize;
 			Cursor.m_LineWidth = LineWidth;
-			const bool Created = Text.CreateTextContainer(m_TextContainerIndex, &Cursor, pText);
-			STextBoundingBox Bounds{};
+			Created = Text.CreateTextContainer(m_TextContainerIndex, &Cursor, pText);
 			if(Created)
 				Bounds = Text.GetBoundingBoxTextContainer(m_TextContainerIndex);
 			if(Created && !QmChatBubbleValidTextSize(vec2(Bounds.m_W, Bounds.m_H)))
 				throw std::length_error("invalid chat bubble text metrics");
-			m_CachedTextWidth = Created ? Bounds.m_W : 0.0f;
-			m_CachedTextHeight = Created ? Bounds.m_H : 0.0f;
-			m_CachedFontSize = FontSize;
-			m_CachedLineWidth = LineWidth;
-			if(Created)
-				str_copy(m_aLayoutText, pText);
-			else
-				m_aLayoutText[0] = '\0';
 		});
+		// 上传和布局一起成功后再发布缓存键，失败时保留上次可信的尺寸。
+		m_CachedTextWidth = Created ? Bounds.m_W : 0.0f;
+		m_CachedTextHeight = Created ? Bounds.m_H : 0.0f;
+		m_CachedFontSize = FontSize;
+		m_CachedLineWidth = LineWidth;
+		if(Created)
+			str_copy(m_aLayoutText, pText);
+		else
+			m_aLayoutText[0] = '\0';
 		m_Cache.OnUpdate(Text.GlyphAtlasRevision());
 	}
 };

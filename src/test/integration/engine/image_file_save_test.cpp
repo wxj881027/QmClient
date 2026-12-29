@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -130,6 +131,63 @@ TEST_P(ImageFileSave, MissingFileDoesNotReachWriteOrClose)
 INSTANTIATE_TEST_SUITE_P(Png, ImageFileSave, ::testing::Values(false));
 #if defined(CONF_WEBP)
 INSTANTIATE_TEST_SUITE_P(Webp, ImageFileSave, ::testing::Values(true));
+
+TEST(ImageFileRead, MultiblockWebPMatchesMemoryAndDoesNotPublishTruncatedOrCancelledImages)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CImageInfo Source;
+	Source.m_Width = 257;
+	Source.m_Height = 193;
+	Source.m_Format = CImageInfo::FORMAT_RGBA;
+	std::vector<uint8_t> vPixels(Source.DataSize());
+	uint32_t Value = 41;
+	for(auto &Byte : vPixels)
+	{
+		Value = Value * 1664525u + 1013904223u;
+		Byte = static_cast<uint8_t>(Value >> 24);
+	}
+	Source.m_pData = vPixels.data();
+	CByteBufferWriter WebP;
+	ASSERT_TRUE(CImageLoader::SaveWebP(WebP, Source));
+	ASSERT_GT(WebP.Size(), 128u * 1024u);
+	COwnedImage Memory;
+	CByteBufferReader Reader(WebP.Data(), WebP.Size());
+	ASSERT_TRUE(CImageLoader::LoadWebP(Reader, "memory", Memory.Image()));
+	EXPECT_FALSE(Reader.Error());
+	EXPECT_TRUE(Reader.Take(1).empty());
+	EXPECT_TRUE(Reader.Error());
+
+	const auto Write = [&](unsigned Size) {
+		IOHANDLE File = pStorage->OpenFile("stream.webp", IOFLAG_WRITE, IStorage::TYPE_SAVE);
+		ASSERT_NE(File, nullptr);
+		EXPECT_EQ(io_write(File, WebP.Data(), Size), Size);
+		ASSERT_EQ(io_close(File), 0);
+	};
+	const auto Open = [&] { return pStorage->OpenFile("stream.webp", IOFLAG_READ, IStorage::TYPE_SAVE); };
+	COwnedImage Result;
+	Write(static_cast<unsigned>(WebP.Size() / 2));
+	EXPECT_FALSE(CImageLoader::LoadWebP(Open(), "stream.webp", Result.Image()));
+	EXPECT_EQ(Result.Image().m_pData, nullptr);
+	Write(static_cast<unsigned>(WebP.Size()));
+	IOHANDLE File = Open();
+	ASSERT_NE(File, nullptr);
+	bool Native = true;
+	int Incompatible = -1;
+	const auto Stop = [&] { return io_tell(File) > 4096; };
+	EXPECT_FALSE(CImageLoader::LoadTextureFile(File, "stream.webp", Result.Image(), Incompatible, Native, Stop));
+	EXPECT_EQ(Result.Image().m_pData, nullptr);
+	EXPECT_FALSE(Native);
+	ASSERT_TRUE(CImageLoader::LoadTextureFile(Open(), "stream.webp", Result.Image(), Incompatible, Native, {}));
+	EXPECT_FALSE(Native);
+	EXPECT_EQ(Incompatible, 0);
+	EXPECT_TRUE(Result.Image().DataEquals(Memory.Image()));
+	COwnedImage Direct;
+	ASSERT_TRUE(CImageLoader::LoadWebP(Open(), "stream.webp", Direct.Image()));
+	EXPECT_TRUE(Direct.Image().DataEquals(Memory.Image()));
+	EXPECT_TRUE(pStorage->RemoveFile("stream.webp", IStorage::TYPE_SAVE));
+}
 #endif
 
 TEST(ImageFileRead, TruncatedFileReleasesResourcesAndReplacementDecodesAllRows)
@@ -178,7 +236,43 @@ TEST(ImageFileRead, TruncatedFileReleasesResourcesAndReplacementDecodesAllRows)
 	EXPECT_TRUE(pStorage->RemoveFile("image.png", IStorage::TYPE_SAVE));
 }
 
-TEST(ImageFileRead, GrayscaleRemainsRestrictedToMemoryReaders)
+TEST(ImageFileRead, CancelledTextureDiscardsPartialPixelsAndCanBeReloaded)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	CImageInfo Source;
+	Source.m_Width = 33;
+	Source.m_Height = 513;
+	Source.m_Format = CImageInfo::FORMAT_RGBA;
+	std::vector<uint8_t> vPixels(Source.DataSize(), 191);
+	Source.m_pData = vPixels.data();
+	ASSERT_TRUE(CImageLoader::SavePng(pStorage->OpenFile("cancel.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "cancel.png", Source));
+
+	COwnedImage Result;
+	int Incompatible = -1;
+	bool Native = true;
+	bool CancelledDuringPixels = false;
+	const auto Load = [&](const std::function<bool()> &Cancelled) {
+		IOHANDLE File = pStorage->OpenFile("cancel.png", IOFLAG_READ, IStorage::TYPE_SAVE);
+		return CImageLoader::LoadTextureFile(File, "cancel.png", Result.Image(), Incompatible, Native, Cancelled);
+	};
+	EXPECT_FALSE(Load([&] {
+		CancelledDuringPixels = Result.Image().m_pData != nullptr;
+		return CancelledDuringPixels;
+	}));
+	EXPECT_TRUE(CancelledDuringPixels);
+	EXPECT_EQ(Result.Image().m_pData, nullptr);
+	EXPECT_EQ(Incompatible, -1);
+	EXPECT_FALSE(Native);
+	ASSERT_TRUE(Load([] { return false; }));
+	EXPECT_TRUE(Native);
+	EXPECT_EQ(Incompatible, 0);
+	EXPECT_TRUE(Result.Image().DataEquals(Source));
+	EXPECT_TRUE(pStorage->RemoveFile("cancel.png", IStorage::TYPE_SAVE));
+}
+
+TEST(ImageFileRead, GrayscaleRemainsAvailableToRawReadersOnly)
 {
 	CTestInfo Info;
 	auto pStorage = Info.CreateTestStorage();
@@ -194,5 +288,12 @@ TEST(ImageFileRead, GrayscaleRemainsRestrictedToMemoryReaders)
 	EXPECT_FALSE(CImageLoader::LoadPng(pStorage->OpenFile("gray.png", IOFLAG_READ, IStorage::TYPE_SAVE), "gray.png", Result, Incompatible));
 	EXPECT_EQ(Result.m_pData, nullptr);
 	EXPECT_EQ(Incompatible, 0);
+	bool Native = true;
+	EXPECT_FALSE(CImageLoader::LoadTextureFile(pStorage->OpenFile("gray.png", IOFLAG_READ, IStorage::TYPE_SAVE), "gray.png", Result, Incompatible, Native, {}));
+	EXPECT_FALSE(Native);
+	EXPECT_EQ(Result.m_pData, nullptr);
+	COwnedImage Raw;
+	ASSERT_TRUE(CImageLoader::LoadPngRaw(pStorage->OpenFile("gray.png", IOFLAG_READ, IStorage::TYPE_SAVE), "gray.png", Raw.Image(), Incompatible, {}));
+	EXPECT_TRUE(Raw.Image().DataEquals(Source));
 	EXPECT_TRUE(pStorage->RemoveFile("gray.png", IStorage::TYPE_SAVE));
 }

@@ -14,8 +14,11 @@
 #include <test/test.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <span>
 #include <string>
+#include <string_view>
 
 TEST(Keyboard2DModelTest, ShippedKeycapAtlasLoadsWithTransparencyAndWithoutPngliteWarnings)
 {
@@ -52,6 +55,52 @@ TEST(BindSwitchSoundTest, SynthesizedSwitchAudioProducesValidNonSilentPcmFrames)
 	for(const int16_t S : vMouse)
 		MouseMaxAmp = std::max(MouseMaxAmp, std::abs(static_cast<int>(S)));
 	EXPECT_GT(MouseMaxAmp, 1500);
+}
+
+TEST(BindSwitchSoundTest, FirstClickRegistersOnlyItsVariantAndReleaseForgetsAllIds)
+{
+	using namespace qm_bind_studio;
+	CSwitchSoundCache Cache;
+	int Registered = 0;
+	const auto Expected = SynthesizeSwitchClickPcm(ESwitchSoundVariant::SPACE_THOCK);
+	const auto Register = [&](std::span<const int16_t> Pcm, const char *pName) {
+		EXPECT_STREQ(pName, "qm_bind_space");
+		EXPECT_TRUE(std::equal(Pcm.begin(), Pcm.end(), Expected.begin(), Expected.end()));
+		return Registered++;
+	};
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 0);
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 0);
+	EXPECT_EQ(Registered, 1);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, -1, 0, -1}));
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::SPACE_THOCK, Register), 1);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, -1, 1, -1}));
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{-1, -1, -1, -1}));
+}
+
+TEST(BindSwitchSoundTest, UnavailableVariantUsesAlphaThenRetriesWithoutLosingItsPcm)
+{
+	using namespace qm_bind_studio;
+	CSwitchSoundCache Cache;
+	bool Full = true;
+	int Calls = 0;
+	const int16_t *pPending = nullptr;
+	const auto Register = [&](std::span<const int16_t> Pcm, const char *pName) {
+		++Calls;
+		if(std::string_view(pName) == "qm_bind_alpha")
+			return 11;
+		EXPECT_STREQ(pName, "qm_bind_mouse");
+		if(!pPending)
+			pPending = Pcm.data();
+		EXPECT_EQ(Pcm.data(), pPending);
+		return Full ? -1 : 24;
+	};
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::ALPHA, Register), 11);
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MOUSE_MICROSWITCH, Register), 11);
+	Full = false;
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MOUSE_MICROSWITCH, Register), 24);
+	EXPECT_EQ(Cache.Resolve(ESwitchSoundVariant::MOUSE_MICROSWITCH, Register), 24);
+	EXPECT_EQ(Calls, 3);
+	EXPECT_EQ(Cache.Release(), (std::array<int, 4>{11, -1, -1, 24}));
 }
 
 TEST(Keyboard2DModelTest, EachLayoutHitTestsItsRenderedKeysAndMouseButtons)

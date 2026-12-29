@@ -98,6 +98,10 @@ void AppendTextGradientQuads(const STextCharQuad &Glyph, CTextCursor::FColorSamp
 	const auto Quantize = [Base](ColorRGBA Color) { return QuantizeTextGradient(Color, Base); };
 	const auto &First = Glyph.m_aVertices[3];
 	const auto &Last = Glyph.m_aVertices[1];
+	// 空格等没有墨迹和图集区域的字形仍要保留一个位置，供光带、选区与字符跟踪使用。
+	// 退化为同一点的格子共用全部坐标，无需重复保存最多 64 份相同几何。
+	if(First.m_X == Last.m_X && First.m_Y == Last.m_Y && First.m_U == Last.m_U && First.m_V == Last.m_V)
+		Columns = Rows = 1;
 	// Append 可能使源容器扩容；进入回调前已按值取得全部布局数据。
 	ForEachTextGradientCell(vec2(First.m_X, First.m_Y), vec2(Last.m_X, Last.m_Y), vec2(First.m_U, First.m_V), vec2(Last.m_U, Last.m_V),
 		pfnSample, pContext, Columns, Rows, [&](const STextGradientCellData<STextGradientSample> &Cell) {

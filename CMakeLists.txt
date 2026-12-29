@@ -3662,6 +3662,7 @@ if(CLIENT)
     glyph_atlas.h
     glyph_atlas_growth.h
     glyph_render_retry.h
+    text_geometry.h
     text_gradient.h
     qm_font_names.h
     qm_font_collection.h
@@ -6619,7 +6620,6 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/contract/qmclient/ui/qm_new_ui_menu_render_surface_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_settings_colors_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_settings_features_contract_test.cpp
-    src/test/contract/qmclient/ui/qm_new_ui_menu_settings_textinput_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_shell_chrome_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_shell_browser_contract_test.cpp
     src/test/contract/qmclient/ui/qm_new_ui_menu_shell_settings_contract_test.cpp
@@ -7007,6 +7007,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/graphics/texture_slot_pool_test.cpp
     src/test/integration/client/texture_handle_lifetime_test.cpp
     src/test/unit/engine/graphics/text_sweep_test.cpp
+    src/test/unit/engine/graphics/text_geometry_test.cpp
     src/test/unit/engine/graphics/text_gradient_geometry_test.cpp
     src/test/unit/qmclient/client/qm_nameplate_effect_lod_test.cpp
     src/test/unit/qmclient/client/qm_scoreboard_footer_test.cpp

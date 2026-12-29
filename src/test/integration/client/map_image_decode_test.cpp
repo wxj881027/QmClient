@@ -1038,6 +1038,34 @@ TEST(MapImageDecode, ExternalRgbPngIsReadyForAMoveOnlyRgbaUpload)
 	EXPECT_EQ(Job.m_Image.m_pData[3], 255);
 }
 
+#if defined(CONF_WEBP)
+TEST(MapImageDecode, ExternalWebpWithPngSuffixIsNotReusableAsNativePng)
+{
+	CTestInfo Info;
+	auto pStorage = Info.CreateTestStorage();
+	ASSERT_NE(pStorage, nullptr);
+	std::array<uint8_t, 8> aPixels = {20, 30, 40, 150, 105, 20, 15, 255};
+	CImageInfo Source;
+	Source.m_Width = 2;
+	Source.m_Height = 1;
+	Source.m_Format = CImageInfo::FORMAT_RGBA;
+	Source.m_pData = aPixels.data();
+	ASSERT_TRUE(CImageLoader::SaveWebP(pStorage->OpenFile("alias.png", IOFLAG_WRITE, IStorage::TYPE_SAVE), "alias.png", Source));
+
+	CMapImageDecodeJob Job(pStorage.get(), "alias.png", false);
+	Job.Run();
+	EXPECT_FALSE(Job.m_NativeRgbaPng);
+	EXPECT_EQ(Job.m_PngliteIncompatible, 0);
+	ASSERT_NE(Job.m_Image.m_pData, nullptr);
+	EXPECT_TRUE(Job.m_Image.DataEquals(Source));
+	COwnedImage Preview;
+	int Incompatible = -1;
+	EXPECT_FALSE(CImageLoader::LoadPngRaw(pStorage->OpenFile("alias.png", IOFLAG_READ, IStorage::TYPE_SAVE), "alias.png", Preview.Image(), Incompatible, {}));
+	EXPECT_EQ(Preview.Image().m_pData, nullptr);
+	EXPECT_TRUE(pStorage->RemoveFile("alias.png", IStorage::TYPE_SAVE));
+}
+#endif
+
 TEST(MapImageDecode, EmptyPreparationDoesNotSubmitAJob)
 {
 	const auto Start = TryStartMapImageDecode(

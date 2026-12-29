@@ -22,23 +22,26 @@
 #include <memory>
 #include <new>
 
-bool CByteBufferReader::Read(void *pData, size_t Size)
+std::span<const uint8_t> CByteBufferReader::Take(size_t Size)
 {
-	if(m_Error)
-		return false;
-
-	if(Size <= m_Size - m_ReadOffset)
-	{
-		if(Size != 0)
-			mem_copy(pData, &m_pData[m_ReadOffset], Size);
-		m_ReadOffset += Size;
-		return true;
-	}
-	else
+	if(m_Error || Size > m_Size - m_ReadOffset || (Size && !m_pData))
 	{
 		m_Error = true;
-		return false;
+		return {};
 	}
+	if(!Size)
+		return {};
+	const std::span<const uint8_t> Bytes(m_pData + m_ReadOffset, Size);
+	m_ReadOffset += Size;
+	return Bytes;
+}
+
+bool CByteBufferReader::Read(void *pData, size_t Size)
+{
+	const auto Bytes = Take(Size);
+	if(!Bytes.empty())
+		mem_copy(pData, Bytes.data(), Bytes.size());
+	return !m_Error;
 }
 
 // 字节分配函数在此提供外部定义，供 Clang sanitizer 构建链接。
@@ -130,6 +133,12 @@ namespace
 			m_Remaining -= Size;
 			return true;
 		}
+	};
+
+	struct STexturePngRead
+	{
+		bool m_TryWebP = false;
+		bool m_AddedAlpha = false;
 	};
 
 	class CUserErrorStruct
@@ -320,7 +329,7 @@ bool CImageLoader::LoadPng(CByteBufferReader &Reader, const char *pContextName, 
 	return LoadPngChecked(Reader, pContextName, Image, PngliteIncompatible, MaxDecodedBytes) == EPngLoadResult::SUCCESS;
 }
 
-static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pContextName, CImageInfo &Image, int &PngliteIncompatible, size_t MaxDecodedBytes, CPngReadAllocator *pAllocator)
+static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pContextName, CImageInfo &Image, int &PngliteIncompatible, size_t MaxDecodedBytes, CPngReadAllocator *pAllocator, const std::function<bool()> &Cancelled = {}, STexturePngRead *pTexture = nullptr)
 {
 	using EPngLoadResult = CImageLoader::EPngLoadResult;
 	CPngReadAllocator DefaultAllocator;
@@ -346,7 +355,10 @@ static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pCo
 	png_byte aSignature[8];
 	if(!Reader.Read(aSignature, sizeof(aSignature)) || png_sig_cmp(aSignature, 0, sizeof(aSignature)) != 0)
 	{
-		log_error("png", "file is not a valid PNG file (signature mismatch).");
+		if(pTexture)
+			pTexture->m_TryWebP = true;
+		else
+			log_error("png", "file is not a valid PNG file (signature mismatch).");
 		return EPngLoadResult::INVALID;
 	}
 
@@ -384,6 +396,10 @@ static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pCo
 		return EPngLoadResult::INVALID;
 	}
 
+	// 灰度 PNG 仅允许预览等原始通道读取者使用，正式贴图无需先解完整张再丢弃。
+	if(pTexture && (ColorType == PNG_COLOR_TYPE_GRAY || ColorType == PNG_COLOR_TYPE_GRAY_ALPHA))
+		return EPngLoadResult::INVALID;
+
 	if(BitDepth == 16)
 	{
 		png_set_strip_16(pState->m_pPng);
@@ -408,6 +424,14 @@ static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pCo
 	{
 		png_set_tRNS_to_alpha(pState->m_pPng);
 	}
+#if defined(PNG_READ_FILLER_SUPPORTED)
+	else if(pTexture && (ColorType == PNG_COLOR_TYPE_RGB || ColorType == PNG_COLOR_TYPE_PALETTE))
+	{
+		// 正式贴图在缩放前就需要不透明的 RGBA。让 libpng 直接写最终布局，避免同时保留 RGB 和 RGBA。
+		png_set_filler(pState->m_pPng, 0xff, PNG_FILLER_AFTER);
+		pTexture->m_AddedAlpha = true;
+	}
+#endif
 
 	// Adam7 的每一遍都按完整图高提交各行，保留前一遍已经写入的像素。
 #if defined(PNG_READ_INTERLACING_SUPPORTED)
@@ -429,13 +453,18 @@ static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pCo
 		return EPngLoadResult::INVALID;
 	}
 
+	if(Cancelled && Cancelled())
+		return EPngLoadResult::INVALID;
 	Image.m_pData = static_cast<uint8_t *>(Allocator.Allocate(CPngReadAllocator::EKind::PIXELS, ExpectedDataSize));
 	if(Image.m_pData == nullptr)
 	{
 		log_error("png", "failed to allocate image data. width=%d height=%d bytes=%" PRIzu, Width, Height, ExpectedDataSize);
 		return EPngLoadResult::RESOURCE_ERROR;
 	}
-	const int RowCapacity = std::min(Height, 128);
+	// 在 libpng 调用之间检查取消。宽图每批约 1 MiB，至少读一整行，逐遍保留 Adam7 的前序像素。
+	int RowCapacity = std::min(Height, 128);
+	if(Cancelled)
+		RowCapacity = std::min(RowCapacity, std::max(1, static_cast<int>((1024 * 1024) / BytesInRow)));
 	pState->m_pRows = static_cast<png_bytepp>(Allocator.Allocate(CPngReadAllocator::EKind::ROWS, static_cast<size_t>(RowCapacity) * sizeof(png_bytep)));
 	if(pState->m_pRows == nullptr)
 	{
@@ -451,6 +480,11 @@ static CImageLoader::EPngLoadResult DecodePng(CPngInput &Reader, const char *pCo
 			for(int y = 0; y < Rows; ++y)
 				pState->m_pRows[y] = &Image.m_pData[static_cast<size_t>(First + y) * BytesInRow];
 			png_read_rows(pState->m_pPng, pState->m_pRows, nullptr, static_cast<png_uint_32>(Rows));
+			if(Cancelled && Cancelled())
+			{
+				Image.Free();
+				return EPngLoadResult::INVALID;
+			}
 			First += Rows;
 		}
 	}
@@ -470,7 +504,11 @@ CImageLoader::EPngLoadResult CImageLoader::LoadPngChecked(CByteBufferReader &Rea
 	return DecodePng(Input, pContextName, Image, PngliteIncompatible, MaxDecodedBytes, pAllocator);
 }
 
-bool CImageLoader::LoadPng(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible)
+#if defined(CONF_WEBP)
+static bool DecodeWebPFile(IOHANDLE File, int64_t Length, const char *pFilename, CImageInfo &Image, const std::function<bool()> &Cancelled);
+#endif
+
+static bool DecodeImageFile(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible, const std::function<bool()> &Cancelled, bool *pNativeRgbaPng)
 {
 	if(!File)
 	{
@@ -479,6 +517,8 @@ bool CImageLoader::LoadPng(IOHANDLE File, const char *pFilename, CImageInfo &Ima
 	}
 
 	const std::unique_ptr<void, decltype(&io_close)> OwnedFile(File, io_close);
+	if(Cancelled && Cancelled())
+		return false;
 	const int64_t Length = io_length(File);
 	if(Length > CPngInput::MAX_FILE_SIZE)
 	{
@@ -486,27 +526,81 @@ bool CImageLoader::LoadPng(IOHANDLE File, const char *pFilename, CImageInfo &Ima
 		return false;
 	}
 
-	bool LoadResult;
+	// 不可定位的输入只读取一次。普通 PNG 直接按 libpng 请求的长度读取。
+	std::unique_ptr<void, decltype(&free)> pBytes(nullptr, free);
+	unsigned Size = 0;
 	if(Length < 0)
 	{
-		// 不可定位的输入沿用整文件读取，保留原有的整文件上限和 EOF 检查。
-		void *pFileData;
-		unsigned FileDataSize;
-		if(!io_read_all(File, &pFileData, &FileDataSize))
+		void *pData;
+		if(!io_read_all(File, &pData, &Size))
 		{
 			log_error("png", "failed to read file. filename='%s'", pFilename);
 			return false;
 		}
-		CByteBufferReader Reader(static_cast<const uint8_t *>(pFileData), FileDataSize);
-		LoadResult = LoadPng(Reader, pFilename, Image, PngliteIncompatible);
-		free(pFileData);
+		pBytes.reset(pData);
+		if(Cancelled && Cancelled())
+			return false;
 	}
-	else
+	CByteBufferReader Memory(static_cast<const uint8_t *>(pBytes.get()), Size);
+	CPngInput Input = Length < 0 ? CPngInput(Memory) : CPngInput(File);
+	STexturePngRead Texture;
+	if(DecodePng(Input, pFilename, Image, PngliteIncompatible, std::numeric_limits<size_t>::max(), nullptr, Cancelled, pNativeRgbaPng ? &Texture : nullptr) == CImageLoader::EPngLoadResult::SUCCESS)
 	{
-		CPngInput Input(File);
-		LoadResult = DecodePng(Input, pFilename, Image, PngliteIncompatible, std::numeric_limits<size_t>::max(), nullptr) == EPngLoadResult::SUCCESS;
+		if(!pNativeRgbaPng)
+			return true;
+		// 不支持 PNG_READ_FILLER_SUPPORTED 的构建仍走原来的 RGB 转换。
+		*pNativeRgbaPng = Image.m_Format == CImageInfo::FORMAT_RGBA && !Texture.m_AddedAlpha;
+		if(Image.m_Format == CImageInfo::FORMAT_RGB)
+			ConvertToRgba(Image);
+		if(Image.m_Format == CImageInfo::FORMAT_RGBA)
+			return true;
+		Image.Free();
+		PngliteIncompatible = 0;
+		return false;
 	}
-	if(!LoadResult)
+
+	// 只有签名不匹配时才尝试 WebP。复用同一文件，避免切图取消或损坏的 PNG 再次分配整份输入。
+	if(!Texture.m_TryWebP || (Cancelled && Cancelled()))
+		return false;
+	if(Length >= 0)
+	{
+		if(io_seek(File, 0, IOSEEK_START) != 0)
+			return false;
+#if !defined(CONF_WEBP)
+		// 只读到 RIFF 的格式标识，保留不支持 WebP 的原有诊断。
+		std::array<uint8_t, 12> aHeader;
+		const unsigned Read = io_read(File, aHeader.data(), static_cast<unsigned>(aHeader.size()));
+		return CImageLoader::LoadWebP(aHeader.data(), Read, pFilename, Image);
+#else
+		if(!DecodeWebPFile(File, Length, pFilename, Image, Cancelled))
+			return false;
+#endif
+	}
+	else if(!CImageLoader::LoadWebP(pBytes.get(), Size, pFilename, Image))
+		return false;
+	if(Cancelled && Cancelled())
+	{
+		Image.Free();
+		return false;
+	}
+	PngliteIncompatible = 0;
+	return true;
+}
+
+bool CImageLoader::LoadTextureFile(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible, bool &NativeRgbaPng, const std::function<bool()> &Cancelled)
+{
+	NativeRgbaPng = false;
+	return DecodeImageFile(File, pFilename, Image, PngliteIncompatible, Cancelled, &NativeRgbaPng);
+}
+
+bool CImageLoader::LoadPngRaw(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible, const std::function<bool()> &Cancelled)
+{
+	return DecodeImageFile(File, pFilename, Image, PngliteIncompatible, Cancelled, nullptr);
+}
+
+bool CImageLoader::LoadPng(IOHANDLE File, const char *pFilename, CImageInfo &Image, int &PngliteIncompatible)
+{
+	if(!LoadPngRaw(File, pFilename, Image, PngliteIncompatible, {}))
 	{
 		log_error("png", "failed to load image from file. filename='%s'", pFilename);
 		return false;
@@ -751,6 +845,38 @@ bool CImageLoader::SaveWebP(IOHANDLE File, const char *pFilename, const CImageIn
 }
 
 #if defined(CONF_WEBP)
+template<typename TDecode>
+static bool DecodeWebPInto(int Width, int Height, const char *pContextName, CImageInfo &Image, size_t MaxDecodedBytes, TDecode Decode)
+{
+	if(Width == 0 || Height == 0)
+	{
+		log_error("webp", "invalid image dimensions for '%s': %dx%d", pContextName, Width, Height);
+		return false;
+	}
+
+	// 先验证预算，再直接解码到最终缓冲，避免同时持有两份完整 RGBA。
+	size_t DataSizeOut = 0;
+	if(Width < 0 || Height < 0 || Width > std::numeric_limits<int>::max() / 4 ||
+		!ImageDataSize(Width, Height, CImageInfo::FORMAT_RGBA, DataSizeOut) || DataSizeOut > MaxDecodedBytes)
+	{
+		log_error("webp", "image exceeds decoded byte budget for '%s': %dx%d", pContextName, Width, Height);
+		return false;
+	}
+	std::unique_ptr<uint8_t, decltype(&free)> pOutput(static_cast<uint8_t *>(malloc(DataSizeOut)), free);
+	if(!pOutput)
+	{
+		log_error("webp", "failed to allocate output buffer for '%s'", pContextName);
+		return false;
+	}
+	if(!Decode(pOutput.get(), DataSizeOut, Width * 4))
+		return false;
+	Image.m_Width = Width;
+	Image.m_Height = Height;
+	Image.m_Format = CImageInfo::FORMAT_RGBA;
+	Image.m_pData = pOutput.release();
+	return true;
+}
+
 static bool LoadWebPData(const uint8_t *pData, size_t DataSize, const char *pContextName, CImageInfo &Image, size_t MaxDecodedBytes)
 {
 	if(pData == nullptr || DataSize == 0)
@@ -766,62 +892,78 @@ static bool LoadWebPData(const uint8_t *pData, size_t DataSize, const char *pCon
 		return false;
 	}
 
-	if(Width == 0 || Height == 0)
-	{
-		log_error("webp", "invalid image dimensions for '%s': %dx%d", pContextName, Width, Height);
-		return false;
-	}
-
-	// 先验证预算，再直接解码到最终缓冲，避免同时持有两份完整 RGBA。
-	size_t DataSizeOut = 0;
-	if(Width < 0 || Height < 0 || Width > std::numeric_limits<int>::max() / 4 ||
-		!ImageDataSize(Width, Height, CImageInfo::FORMAT_RGBA, DataSizeOut) || DataSizeOut > MaxDecodedBytes)
-	{
-		log_error("webp", "image exceeds decoded byte budget for '%s': %dx%d", pContextName, Width, Height);
-		return false;
-	}
-	uint8_t *pDestData = (uint8_t *)malloc(DataSizeOut);
-	if(!pDestData)
-	{
-		log_error("webp", "failed to allocate output buffer for '%s'", pContextName);
-		return false;
-	}
-	if(!WebPDecodeRGBAInto(pData, DataSize, pDestData, DataSizeOut, Width * 4))
-	{
-		free(pDestData);
+	return DecodeWebPInto(Width, Height, pContextName, Image, MaxDecodedBytes, [&](uint8_t *pOutput, size_t Size, int Stride) {
+		if(WebPDecodeRGBAInto(pData, DataSize, pOutput, Size, Stride))
+			return true;
 		log_error("webp", "failed to decode WebP for '%s'", pContextName);
 		return false;
-	}
+	});
+}
 
-	// Fill image info
-	Image.m_Width = Width;
-	Image.m_Height = Height;
-	Image.m_Format = CImageInfo::FORMAT_RGBA;
-	Image.m_pData = pDestData;
+static bool DecodeWebPFile(IOHANDLE File, int64_t Length, const char *pFilename, CImageInfo &Image, const std::function<bool()> &Cancelled)
+{
+	const auto Stopped = [&] { return Cancelled && Cancelled(); };
+	if(Length == 0 || Length > CPngInput::MAX_FILE_SIZE || Stopped())
+		return false;
 
-	return true;
+	// 小文件一次读完。不可定位输入和超长扩展头仍交给完整解码入口。
+	constexpr unsigned BLOCK = 64 * 1024;
+	constexpr size_t LIMIT = std::numeric_limits<size_t>::max();
+	const auto WholeFile = [&] {
+		void *pData = nullptr;
+		unsigned Size = 0;
+		if(!io_read_all(File, &pData, &Size))
+			return false;
+		const std::unique_ptr<void, decltype(&free)> pBytes(pData, free);
+		return !Stopped() && LoadWebPData(static_cast<const uint8_t *>(pData), Size, pFilename, Image, LIMIT);
+	};
+	if(Length <= BLOCK)
+		return WholeFile();
+
+	const std::unique_ptr<uint8_t, decltype(&free)> pBuffer(static_cast<uint8_t *>(malloc(BLOCK)), free);
+	if(!pBuffer || io_read(File, pBuffer.get(), BLOCK) != BLOCK || io_error(File) || Stopped())
+		return false;
+	WebPBitstreamFeatures Features{};
+	const auto Status = WebPGetFeatures(pBuffer.get(), BLOCK, &Features);
+	if(Status == VP8_STATUS_NOT_ENOUGH_DATA)
+		return io_seek(File, 0, IOSEEK_START) == 0 && WholeFile();
+	if(Status != VP8_STATUS_OK)
+		return false;
+	// 增量解码由 libwebp 持有尚未消费的压缩数据。像素直接写最终布局，取消后不发布半张图。
+	return DecodeWebPInto(Features.width, Features.height, pFilename, Image, LIMIT, [&](uint8_t *pOutput, size_t Size, int Stride) {
+		const std::unique_ptr<WebPIDecoder, decltype(&WebPIDelete)> pDecoder(WebPINewRGB(MODE_RGBA, pOutput, Size, Stride), WebPIDelete);
+		if(!pDecoder)
+			return false;
+		int64_t Remaining = Length;
+		unsigned Read = BLOCK;
+		for(;;)
+		{
+			const auto Result = WebPIAppend(pDecoder.get(), pBuffer.get(), Read);
+			if(Stopped())
+				return false;
+			if(Result == VP8_STATUS_OK)
+				return true;
+			Remaining -= Read;
+			if(Result != VP8_STATUS_SUSPENDED || Remaining <= 0)
+				return false;
+			Read = static_cast<unsigned>(std::min<int64_t>(Remaining, BLOCK));
+			if(io_read(File, pBuffer.get(), Read) != Read || io_error(File) || Stopped())
+				return false;
+		}
+	});
 }
 #endif
 
 bool CImageLoader::LoadWebP(CByteBufferReader &Reader, const char *pContextName, CImageInfo &Image, size_t MaxDecodedBytes)
 {
 #if defined(CONF_WEBP)
-	const size_t DataSize = Reader.Size();
-	if(DataSize == 0)
-		return LoadWebPData(nullptr, 0, pContextName, Image, MaxDecodedBytes);
-
-	const std::unique_ptr<uint8_t, decltype(&free)> Data(static_cast<uint8_t *>(malloc(DataSize)), free);
-	if(!Data)
-	{
-		log_error("webp", "failed to allocate input buffer for '%s'", pContextName);
-		return false;
-	}
-	if(!Reader.Read(Data.get(), DataSize))
+	const auto Bytes = Reader.Take(Reader.Size());
+	if(Reader.Error())
 	{
 		log_error("webp", "failed to read data for '%s'", pContextName);
 		return false;
 	}
-	return LoadWebPData(Data.get(), DataSize, pContextName, Image, MaxDecodedBytes);
+	return LoadWebPData(Bytes.data(), Bytes.size(), pContextName, Image, MaxDecodedBytes);
 #else
 	(void)Image;
 	(void)MaxDecodedBytes;
@@ -859,18 +1001,8 @@ bool CImageLoader::LoadWebP(IOHANDLE File, const char *pFilename, CImageInfo &Im
 		return false;
 	}
 
-	void *pFileData;
-	unsigned FileDataSize;
-	const bool ReadSuccess = io_read_all(File, &pFileData, &FileDataSize);
-	io_close(File);
-	if(!ReadSuccess)
-	{
-		log_error("webp", "failed to read file. filename='%s'", pFilename);
-		return false;
-	}
-
-	const std::unique_ptr<void, decltype(&free)> FileData(pFileData, free);
-	if(!LoadWebP(FileData.get(), FileDataSize, pFilename, Image))
+	const std::unique_ptr<void, decltype(&io_close)> OwnedFile(File, io_close);
+	if(!DecodeWebPFile(File, io_length(File), pFilename, Image, {}))
 	{
 		log_error("webp", "failed to load image from file. filename='%s'", pFilename);
 		return false;

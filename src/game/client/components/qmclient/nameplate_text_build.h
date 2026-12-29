@@ -133,6 +133,9 @@ public:
 			else if(!Reuse)
 				Text.DeleteTextContainer(Index);
 			std::forward<TBuild>(Build)();
+			// 名牌和气泡在这里发布缓存；所有分段只上传一次，异常时旧密度仍有所有者。
+			if(Index.Valid())
+				Text.PublishTextContainer(Index);
 			Reuse = PreviousReuse;
 			if(KeepPrevious)
 			{

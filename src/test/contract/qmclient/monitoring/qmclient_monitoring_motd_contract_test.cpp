@@ -12,7 +12,7 @@ TEST(QmMonitoringMotdContract, TextRuntimeTelemetryFlushesOncePerUiFrame)
 	const std::string Text = ReadRepoFile("src/engine/client/text.cpp");
 	const std::string Menus = ReadRepoFile("src/game/client/components/menus.cpp");
 	const std::string CreateBody = ExtractSourceFunctionBody(Text, "bool CreateTextContainer(STextContainerIndex &TextContainerIndex, CTextCursor *pCursor, const char *pText, int Length = -1) override");
-	const std::string UploadBody = ExtractSourceFunctionBody(Text, "void UploadTextContainer(STextContainerIndex TextContainerIndex) override");
+	const std::string UploadBody = ExtractSourceFunctionBody(Text, "bool UploadTextContainer(STextContainerIndex TextContainerIndex) override");
 	const std::string OnRenderBody = ExtractSourceFunctionBody(Menus, "void CMenus::OnRender()");
 	ASSERT_FALSE(CreateBody.empty());
 	ASSERT_FALSE(UploadBody.empty());

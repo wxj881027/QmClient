@@ -71,12 +71,13 @@ namespace
 		}
 	}
 
-	// 自动上传可能在已经取得合法槽位后失败。未完成的网格不能成为下一帧的命中项。
+	// 持久控件在发布标签前完成上传，异常时整项作废，避免下帧命中半成品。
 	void CreateUiTextContainer(ITextRender &TextRender, STextContainerIndex &Index, CTextCursor &Cursor, const char *pText, int Length = -1)
 	{
 		try
 		{
-			TextRender.CreateTextContainer(Index, &Cursor, pText, Length);
+			if(TextRender.CreateTextContainer(Index, &Cursor, pText, Length) && (Cursor.m_Flags & TEXTFLAG_RENDER) != 0)
+				TextRender.PublishTextContainer(Index);
 		}
 		catch(...)
 		{

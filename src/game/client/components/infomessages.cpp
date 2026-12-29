@@ -205,7 +205,10 @@ void CInfoMessages::CreateTextContainersIfNotCreated(CInfoMsg &InfoMsg)
 		CTextCursor Cursor;
 		Cursor.m_FontSize = FONT_SIZE;
 		TextRender()->TextColor(Color);
-		if(!TryInfoMessageOperation([&] { TextRender()->CreateTextContainer(Index, &Cursor, pText); }))
+		if(!TryInfoMessageOperation([&] {
+			   if(TextRender()->CreateTextContainer(Index, &Cursor, pText))
+				   TextRender()->PublishTextContainer(Index);
+		   }))
 			TextRender()->ReleaseTemporaryTextContainer(Index);
 	};
 

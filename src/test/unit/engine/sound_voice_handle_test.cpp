@@ -342,6 +342,76 @@ TEST_F(SoundMixing, FullMixerSharesSynchronousStereoReadsWithoutStealingOrNarrow
 	EXPECT_EQ(aOutput, (std::array<short, 8>{}));
 }
 
+TEST_F(SoundMixing, AliasedPcmMixesOnceAndKeepsIndependentGainsAndOwnership)
+{
+	const short aPcm[] = {12928, -12928, 0, 25856};
+	const int First = m_Sound.LoadRawPcmFromMem(aPcm, 4, 48000, 1, true, "first");
+	ASSERT_GE(First, 0);
+	const int Second = m_Sound.RegisterSample(CSoundVoiceTestAccess::Decoded(m_Sound, First));
+	ASSERT_GE(Second, 0);
+	ASSERT_NE(First, Second);
+	ASSERT_TRUE(m_Sound.Play(0, First, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, Second, ISound::FLAG_LOOP, 0.5f).IsValid());
+
+	std::array<short, 8> aOutput{};
+	EXPECT_EQ(CSoundVoiceTestAccess::MixAndCountRuns(m_Sound, aOutput), 1u);
+	EXPECT_EQ(aOutput, (std::array<short, 8>{19100, 19100, -19100, -19100, 0, 0, 32767, 32767}));
+	m_Sound.UnloadSample(First);
+	EXPECT_TRUE(m_Sound.IsPlaying(Second));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{6350, 6350, -6350, -6350, 0, 0, 12700, 12700}));
+	m_Sound.UnloadSample(Second);
+}
+
+TEST_F(SoundMixing, InterleavedOneShotDoesNotSplitMatchingLoopsOrExtendItsOwnTail)
+{
+	const short aPcm[] = {12928, -12928};
+	const int Sample = m_Sound.LoadRawPcmFromMem(aPcm, 2, 48000, 1, true, "loop");
+	ASSERT_GE(Sample, 0);
+	ASSERT_TRUE(m_Sound.Play(0, Sample, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, Sample, 0, 1.0f).IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, Sample, ISound::FLAG_LOOP, 1.0f).IsValid());
+	std::array<short, 8> aOutput{};
+	EXPECT_EQ(CSoundVoiceTestAccess::MixAndCountRuns(m_Sound, aOutput), 2u);
+	EXPECT_EQ(aOutput, (std::array<short, 8>{32767, 32767, -32768, -32768, 25500, 25500, -25500, -25500}));
+	EXPECT_EQ(CSoundVoiceTestAccess::MixAndCountRuns(m_Sound, aOutput), 1u);
+	EXPECT_EQ(aOutput, (std::array<short, 8>{25500, 25500, -25500, -25500, 25500, 25500, -25500, -25500}));
+	m_Sound.UnloadSample(Sample);
+}
+
+TEST_F(SoundMixing, SharedPcmWithDifferentLoopStartsKeepsBothTails)
+{
+	const short aPcm[] = {12928, 0, -12928};
+	const int First = m_Sound.LoadRawPcmFromMem(aPcm, 3, 48000, 1, true, "intro");
+	ASSERT_GE(First, 0);
+	const int Second = m_Sound.RegisterSample(CSoundVoiceTestAccess::SampleWithBounds(m_Sound, First, 3, 1));
+	ASSERT_GE(Second, 0);
+	ASSERT_TRUE(m_Sound.Play(0, First, ISound::FLAG_LOOP, 1.0f).IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, Second, ISound::FLAG_LOOP, 1.0f).IsValid());
+	std::array<short, 8> aOutput{};
+	EXPECT_EQ(CSoundVoiceTestAccess::MixAndCountRuns(m_Sound, aOutput), 2u);
+	EXPECT_EQ(aOutput, (std::array<short, 8>{25500, 25500, 0, 0, -25500, -25500, 12750, 12750}));
+	m_Sound.UnloadSample(First);
+	m_Sound.UnloadSample(Second);
+}
+
+TEST_F(SoundMixing, SingleMonoReadAppliesBothGainsAndClearsTheUnwrittenTail)
+{
+	const short aPcm[] = {12928, -12928};
+	const int Sample = m_Sound.LoadRawPcmFromMem(aPcm, 2, 48000, 1, true, "panned");
+	ASSERT_GE(Sample, 0);
+	m_Sound.SetChannel(1, 1.0f, 1.0f);
+	ISound::SVoiceStart Start{};
+	Start.m_Shape = ISound::SHAPE_CIRCLE;
+	Start.m_Circle.m_Radius = 100.0f;
+	Start.m_Falloff = 1.0f;
+	ASSERT_TRUE(m_Sound.PlayAt(1, Sample, 0, 1.0f, vec2(50, 0), &Start).IsValid());
+	std::array<short, 8> aOutput;
+	aOutput.fill(123);
+	EXPECT_EQ(CSoundVoiceTestAccess::MixAndCountRuns(m_Sound, aOutput), 1u);
+	EXPECT_EQ(aOutput, (std::array<short, 8>{6350, 12750, -6350, -12750, 0, 0, 0, 0}));
+	m_Sound.UnloadSample(Sample);
+}
+
 TEST_F(SoundMixing, SharedLoopsDoNotExtendOneShotsOrBorrowAnotherPlayheadsOffset)
 {
 	const short aPcm[] = {25856, 12928, -12928};

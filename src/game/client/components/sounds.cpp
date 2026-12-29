@@ -20,7 +20,9 @@
 #include <game/client/gameclient.h>
 #include <game/localization.h>
 
+#include <algorithm>
 #include <new>
+#include <span>
 #include <utility>
 
 CSoundLoading::CSoundLoading(CGameClient *pGameClient, bool Render, bool StageSamples, const char *pSoundPack) :
@@ -381,6 +383,13 @@ void CSounds::UpdateReload()
 	}
 }
 
+void CSounds::OnShutdown()
+{
+	const auto aIds = m_BindSwitchSounds.Release();
+	if(ISound *pSound = Sound(); pSound && std::any_of(aIds.begin(), aIds.end(), [](int Id) { return Id >= 0; }))
+		pSound->UnloadSamples(aIds);
+}
+
 void CSounds::OnReset()
 {
 	if(GameClient()->ClientStateAtLeastOnline())
@@ -466,6 +475,18 @@ void CSounds::PlayAndRecord(int Channel, int SetId, float Volume, vec2 Position)
 	CNetMsg_Sv_SoundGlobal Msg;
 	Msg.m_SoundId = SetId;
 	Client()->SendPackMsgActive(&Msg, MSGFLAG_NOSEND | MSGFLAG_RECORD);
+}
+
+void CSounds::PlayBindSwitch(qm_bind_studio::ESwitchSoundVariant Variant)
+{
+	ISound *pSound = Sound();
+	if(!pSound || !pSound->IsSoundEnabled() || GameClient()->m_SuppressEvents)
+		return;
+	const int SampleId = m_BindSwitchSounds.Resolve(Variant, [pSound](std::span<const int16_t> Pcm, const char *pName) {
+		return pSound->LoadRawPcmFromMem(Pcm.data(), static_cast<int64_t>(Pcm.size()), 48000, 1, false, pName);
+	});
+	if(SampleId >= 0)
+		PlaySample(CHN_GUI, SampleId, 0, 0.42f);
 }
 
 void CSounds::Play(int Channel, int SetId, float Volume)

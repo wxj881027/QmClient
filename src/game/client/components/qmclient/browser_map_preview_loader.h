@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <new>
 #include <optional>
@@ -333,14 +334,12 @@ private:
 			}
 			if(ImageItem->m_External)
 			{
-				void *pData = nullptr;
-				unsigned Size = 0;
-				const bool Read = m_pStorage->ReadFile(m_aReadPath, IStorage::TYPE_ALL, &pData, &Size);
-				const std::unique_ptr<void, decltype(&free)> pFile(pData, free);
-				if(Stopped())
-					return -1;
-				if(Read)
-					CImageLoader::LoadPng(pFile.get(), Size, m_aReadPath, m_vImages[Index]);
+				const std::function<bool()> Cancelled = Stopped;
+				if(IOHANDLE File = m_pStorage->OpenFile(m_aReadPath, IOFLAG_READ, IStorage::TYPE_ALL))
+				{
+					int Incompatible = 0;
+					CImageLoader::LoadPngRaw(File, m_aReadPath, m_vImages[Index], Incompatible, Cancelled);
+				}
 			}
 			else if(ImageItem->m_Width > 0 && ImageItem->m_Height > 0)
 			{

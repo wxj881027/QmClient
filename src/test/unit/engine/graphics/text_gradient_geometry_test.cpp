@@ -287,3 +287,32 @@ TEST(TextGradientGeometry, EffectBatchesKeepDrawOrderAcrossBoundariesAndReuseWor
 	EXPECT_EQ(Count, 2 * Limit + 4);
 	EXPECT_EQ(vScratch.capacity(), Capacity);
 }
+
+TEST(TextGradientGeometry, EmptyAtlasPointKeepsOneRecordAndDoesNotCollapseRealGlyphs)
+{
+	STextCharQuad Glyph;
+	for(auto &Vertex : Glyph.m_aVertices)
+	{
+		Vertex.m_X = 12.f;
+		Vertex.m_Y = 4.f;
+		Vertex.m_U = Vertex.m_V = 0.f;
+	}
+	const float Alpha = 0.5f;
+	std::vector<STextCharQuad> vOutput;
+	const auto Draw = [&]() {
+		AppendTextGradientQuads(Glyph, SamplePosition, &Alpha, 8, 8, GL_SColor(255, 255, 255, 255), 0.f, false,
+			[&]() -> STextCharQuad & { return vOutput.emplace_back(); });
+	};
+	Draw();
+	ASSERT_EQ(vOutput.size(), 1u);
+	for(const auto &Vertex : vOutput.front().m_aVertices)
+	{
+		EXPECT_FLOAT_EQ(Vertex.m_X, 12.f);
+		EXPECT_FLOAT_EQ(Vertex.m_Y, 4.f);
+		EXPECT_EQ(Vertex.m_Color, GL_SColor(191, 127, 0, 127));
+	}
+	Glyph.m_aVertices[1].m_X = 15.f;
+	Glyph.m_aVertices[1].m_Y = 7.f;
+	Draw();
+	EXPECT_EQ(vOutput.size(), 65u);
+}

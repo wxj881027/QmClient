@@ -166,7 +166,6 @@ class CSound : public IEngineSound
 		unsigned m_Frames;
 		unsigned m_LoopFrames;
 		int m_Channels;
-		int m_SampleId;
 		CChannel m_Channel;
 		CVoiceSettings m_Settings;
 	};
@@ -177,7 +176,6 @@ class CSound : public IEngineSound
 		unsigned m_Frames;
 		vec2 m_Listener;
 		int m_MasterVolume;
-		bool m_RepeatedSample;
 	};
 	// 同步起音的声部各自保留播放状态。只在锁外合并相同 PCM 片段已经取整的左右增益。
 	struct SMixRun

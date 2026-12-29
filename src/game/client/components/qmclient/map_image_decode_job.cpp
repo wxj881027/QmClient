@@ -4,11 +4,11 @@
 #include "map_image_stream.h"
 
 #include <base/dbg.h>
+#include <base/io.h>
 #include <base/log.h>
 #include <base/perf_timer.h>
 
 #include <engine/gfx/image_loader.h>
-#include <engine/gfx/image_manipulation.h>
 #include <engine/shared/datafile.h>
 #include <engine/shared/qm_loading_frame_budget.h>
 #include <engine/storage.h>
@@ -18,7 +18,7 @@
 
 #include <algorithm>
 #include <bitset>
-#include <cstdlib>
+#include <functional>
 #include <memory>
 #include <new>
 #include <utility>
@@ -161,42 +161,19 @@ void CMapImageDecodeJob::Run()
 	}
 	if(m_pStorage)
 	{
-		void *pData = nullptr;
-		unsigned Size = 0;
-		const bool Read = m_pStorage->ReadFile(m_Path.c_str(), IStorage::TYPE_ALL, &pData, &Size);
-		std::unique_ptr<void, decltype(&free)> pFile(pData, free);
+		const std::function<bool()> Cancelled = [this] { return State() == STATE_ABORTED; };
+		IOHANDLE File = m_pStorage->OpenFile(m_Path.c_str(), IOFLAG_READ, IStorage::TYPE_ALL);
 		m_ReadMs = Timer.ElapsedMs();
-		if(!Read || State() == STATE_ABORTED)
+		if(!File)
 		{
-			if(!Read)
+			if(!Cancelled())
 				log_error("mapimages", "Failed to read map texture '%s'.", m_Path.c_str());
 			return;
 		}
+		// 解码器持有同一个文件，流式读取耗时计入解码阶段。
 		Timer.Reset();
-		CByteBufferReader Reader(static_cast<const uint8_t *>(pData), Size);
-		// 文件贴图沿用 LoadTexture 的 RGB/RGBA PNG 与 WebP 回退语义。
-		const bool Png = CImageLoader::LoadPng(Reader, m_Path.c_str(), m_Image, m_PngliteIncompatible);
-		m_NativeRgbaPng = Png && m_Image.m_Format == CImageInfo::FORMAT_RGBA;
-		if(!Png || (m_Image.m_Format != CImageInfo::FORMAT_RGB && m_Image.m_Format != CImageInfo::FORMAT_RGBA))
-		{
-			m_Image.Free();
-			if(State() == STATE_ABORTED)
-				return;
-			m_PngliteIncompatible = 0;
-			if(!CImageLoader::LoadWebP(pData, Size, m_Path.c_str(), m_Image))
-				log_error("mapimages", "Failed to decode map texture '%s'.", m_Path.c_str());
-		}
-		if(State() == STATE_ABORTED)
-		{
-			m_Image.Free();
-			return;
-		}
-		if(m_Image.m_pData && m_Image.m_Format != CImageInfo::FORMAT_RGBA)
-		{
-			ConvertToRgba(m_Image);
-			if(m_Image.m_Format != CImageInfo::FORMAT_RGBA)
-				m_Image.Free();
-		}
+		if(!CImageLoader::LoadTextureFile(File, m_Path.c_str(), m_Image, m_PngliteIncompatible, m_NativeRgbaPng, Cancelled) && !Cancelled())
+			log_error("mapimages", "Failed to decode map texture '%s'.", m_Path.c_str());
 	}
 	int Width = 0;
 	int Height = 0;

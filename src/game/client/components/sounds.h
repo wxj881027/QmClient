@@ -10,6 +10,7 @@
 #include <engine/sound.h>
 
 #include <game/client/component.h>
+#include <game/client/components/qmclient/bind_switch_sound.h>
 #include <game/client/sound_pack.h>
 
 #include <array>
@@ -104,6 +105,7 @@ public:
 
 private:
 	CQueue m_Queue;
+	qm_bind_studio::CSwitchSoundCache m_BindSwitchSounds;
 	std::shared_ptr<CSoundLoading> m_pSoundJob;
 	std::shared_ptr<CSoundLoading> m_pReloadJob;
 	bool m_ReloadRestartPending = false;
@@ -127,6 +129,7 @@ private:
 public:
 	int Sizeof() const override { return sizeof(*this); }
 	void OnInit() override;
+	void OnShutdown() override;
 	void OnReset() override;
 	void OnStateChange(int NewState, int OldState) override;
 	void OnUpdate() override;
@@ -138,6 +141,7 @@ public:
 
 	void ClearQueue();
 	void Enqueue(int Channel, int SetId);
+	void PlayBindSwitch(qm_bind_studio::ESwitchSoundVariant Variant);
 	void Play(int Channel, int SetId, float Volume);
 	void PlayAt(int Channel, int SetId, float Volume, vec2 Position);
 	void PlayAndRecord(int Channel, int SetId, float Volume, vec2 Position);

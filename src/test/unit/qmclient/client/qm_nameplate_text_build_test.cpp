@@ -22,6 +22,13 @@ namespace
 			if(std::exchange(m_FailFlags, false))
 				throw 9;
 		}
+		int m_UploadedIndex = -1;
+		int m_DeletedAtUpload = -1;
+		void PublishTextContainer(const STextContainerIndex &Index)
+		{
+			m_UploadedIndex = Index.m_Index;
+			m_DeletedAtUpload = m_DeletedCount;
+		}
 		void DeleteTextContainer(STextContainerIndex &Index)
 		{
 			if(Index.m_Index < 0)
@@ -175,6 +182,8 @@ TEST_F(QmNameplateTextBuild, DensitySuccessDeletesOldContainerAndRestoresReuseMo
 		m_Index = m_Candidate;
 	}));
 	EXPECT_TRUE(ForcedCreation);
+	EXPECT_EQ(m_Text.m_UploadedIndex, 2);
+	EXPECT_EQ(m_Text.m_DeletedAtUpload, 0);
 	EXPECT_TRUE(m_Reuse);
 	EXPECT_EQ(m_Index.m_Index, 2);
 	ASSERT_EQ(m_Text.m_DeletedCount, 1);

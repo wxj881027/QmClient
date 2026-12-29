@@ -219,6 +219,8 @@ void SQmTitleBadgePlacement::UpdateText(ITextRender &TextRender, const char *pTe
 		Cursor.m_CalculateVisualBoundingBox = true;
 		m_TextRun.Apply(Cursor, m_DisplayText.c_str(), m_Appearance, Wave, std::max(0, Frame) / static_cast<double>(QM_TITLE_TEXT_WAVE_FPS));
 		TextRender.RecreateTextContainerSoft(m_TextContainerIndex, &Cursor, m_DisplayText.c_str());
+		if(m_TextContainerIndex.Valid())
+			TextRender.PublishTextContainer(m_TextContainerIndex);
 		m_TextVisualBounds = QmTitleBadgeVisualBounds(Cursor);
 		m_LastFrame = Frame;
 		m_LastWave = Wave;

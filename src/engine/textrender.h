@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -685,7 +686,14 @@ public:
 	// 仅接管未发布的独占临时句柄；不申请或提交 GPU，沿已有队列延期回收并清空句柄。
 	virtual void ReleaseTemporaryTextContainer(STextContainerIndex &TextContainerIndex) noexcept = 0;
 
-	virtual void UploadTextContainer(STextContainerIndex TextContainerIndex) = 0;
+	// 句柄失效或设备拒绝分配时返回 false。图集待恢复时可保留布局，首次可见再上传。
+	virtual bool UploadTextContainer(STextContainerIndex TextContainerIndex) = 0;
+	// 需要同时发布布局和图形资源的缓存，沿原有分配失败路径回滚。
+	void PublishTextContainer(const STextContainerIndex &Index)
+	{
+		if(Index.Valid() && !UploadTextContainer(Index))
+			throw std::bad_alloc();
+	}
 	virtual void FlushQmTextRuntimeBudgetLog() {}
 	virtual SQmTextRuntimeBudgetSnapshot QmTextRuntimeBudgetSnapshot() const { return {}; }
 	// QmClient: 渲染帧结束时由主循环调用，统计当帧的文本容器创建数与字形

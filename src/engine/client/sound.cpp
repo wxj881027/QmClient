@@ -115,11 +115,10 @@ unsigned CSound::AdvanceVoice(int VoiceId, unsigned Frames)
 CSound::SMixBlock CSound::CaptureBlock(unsigned Frames, vec2 Listener)
 {
 	if(m_ActiveVoiceCount.load(std::memory_order_acquire) == 0)
-		return {{}, Frames, vec2(0, 0), 0, false};
+		return {{}, Frames, vec2(0, 0), 0};
 
 	const int MasterVol = m_SoundVolume.load(std::memory_order_relaxed);
 	size_t Count = 0;
-	bool RepeatedSample = false;
 	// 一次取走本块的播放区间。此后允许控制线程复用声部，混音完成时无需回写。
 	const CLockScope LockScope(m_SoundLock);
 	const CPlaybackBatch Publish(m_PlaybackRevision);
@@ -136,17 +135,16 @@ CSound::SMixBlock CSound::CaptureBlock(unsigned Frames, vec2 Listener)
 
 		const unsigned LoopFrames = Length < Frames && Voice.m_pSample ? static_cast<unsigned>(pSample->m_NumFrames - pSample->m_LoopStart) : 0;
 		const int Channels = pSample->m_Channels;
-		RepeatedSample |= pSample->m_LastRead == m_ReadSerial;
 		pSample->m_LastRead = m_ReadSerial;
 		auto &Source = m_aMixVoices[Count++];
-		Source = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, pSample->m_Index, *Voice.m_pChannel, Voice};
+		Source = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, *Voice.m_pChannel, Voice};
 		// 只投影本块的副本。与声场衰减使用同一个听者位置，镜头跳转不会读到上一帧的视差。
 		if(Voice.m_Projection)
 			Source.m_Settings.m_Position = Voice.m_Projection->WorldPosition(Voice.m_Position, Listener);
 	}
 	if(Count)
 		m_ReadingBlock.store(m_ReadSerial, std::memory_order_release);
-	return {{m_aMixVoices, Count}, Frames, Listener, MasterVol, RepeatedSample};
+	return {{m_aMixVoices, Count}, Frames, Listener, MasterVol};
 }
 
 namespace
@@ -245,7 +243,7 @@ std::span<const CSound::SMixRun> CSound::PrepareMixRuns(const SMixBlock &Block)
 {
 	CVoiceFields Fields;
 	unsigned Count = 0;
-	bool CanShare = Block.m_RepeatedSample;
+	bool CanShare = true;
 	for(unsigned i = 0; i < Block.m_Voices.size(); ++i)
 	{
 		const auto &Source = Block.m_Voices[i];
@@ -266,23 +264,38 @@ std::span<const CSound::SMixRun> CSound::PrepareMixRuns(const SMixBlock &Block)
 		CanShare &= static_cast<unsigned>(VolumeL) <= 255 && static_cast<unsigned>(VolumeR) <= 255;
 	}
 
-	if(!CanShare || Count < 2)
+	if(!CanShare || Count < 2 ||
+		(Count == 2 && Block.m_Voices[m_aMixRuns[0].m_Source].m_pData != Block.m_Voices[m_aMixRuns[1].m_Source].m_pData))
 		return {m_aMixRuns, Count};
 
 	// 增益在声场、平移和取整之后才相加。即使所有声部同相满幅，任意部分和也在 int 范围内，
 	// 可先按同一采样合并增益。超出常规增益的通道已在上面退回原顺序。
 	static_assert(int64_t{NUM_VOICES} * 255 * -int64_t{std::numeric_limits<short>::min()} <= std::numeric_limits<int>::max());
 	static_assert(NUM_VOICES <= std::numeric_limits<uint16_t>::max());
-	std::array<uint16_t, NUM_SAMPLES> aBySample{};
+	// 同一份只读 PCM 可以登记在多个槽位，同一槽位也可以交错播放多个起点。
+	// 只在当前快照内按实际读段查找；混音结束后，地址不能再充当缓存键。
+	static_assert(std::has_single_bit(static_cast<unsigned>(NUM_VOICES)));
+	std::array<uint16_t, 2 * NUM_VOICES> aByPcm;
+	const unsigned Capacity = std::bit_ceil(2u * Count);
+	const unsigned Shift = 32u - static_cast<unsigned>(std::bit_width(Capacity - 1));
+	std::fill_n(aByPcm.begin(), Capacity, uint16_t{0});
 	unsigned Unique = 0;
 	for(unsigned i = 0; i < Count; ++i)
 	{
 		const auto Run = m_aMixRuns[i];
 		const auto &Source = Block.m_Voices[Run.m_Source];
-		// 只记每个样本最近一段，交错的不同起点允许少合并，不回扫前面的声部。
-		auto &Previous = aBySample[Source.m_SampleId];
-		if(Previous)
+		const auto Offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(Source.m_pData) / sizeof(short));
+		unsigned Slot = (Offset * 2654435769u) >> Shift;
+		bool Shared = false;
+		// 限制探测次数。碰撞过多只会少合并，不丢声部，也不在回调中回扫整张表。
+		for(unsigned Probe = 0; Probe < 8; ++Probe)
 		{
+			auto &Previous = aByPcm[Slot];
+			if(!Previous)
+			{
+				Previous = static_cast<uint16_t>(Unique + 1);
+				break;
+			}
 			auto &Target = m_aMixRuns[Previous - 1];
 			const auto &Other = Block.m_Voices[Target.m_Source];
 			if(Source.m_pData == Other.m_pData && Source.m_Frames == Other.m_Frames &&
@@ -290,11 +303,13 @@ std::span<const CSound::SMixRun> CSound::PrepareMixRuns(const SMixBlock &Block)
 			{
 				Target.m_Left += Run.m_Left;
 				Target.m_Right += Run.m_Right;
-				continue;
+				Shared = true;
+				break;
 			}
+			Slot = (Slot + 1) & (Capacity - 1);
 		}
-		m_aMixRuns[Unique++] = Run;
-		Previous = static_cast<uint16_t>(Unique);
+		if(!Shared)
+			m_aMixRuns[Unique++] = Run;
 	}
 	return {m_aMixRuns, Unique};
 }
@@ -380,6 +395,35 @@ size_t CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 	unsigned Written = 0;
 	int *pMix = m_pMixBuffer.get();
 	const auto Runs = PrepareMixRuns(Block);
+	// 单段直读包括合并后的同相声部。没有后续累加时直接写最终采样，避免往返整数缓冲。
+	if(Runs.size() == 1)
+	{
+		const auto &Run = Runs.front();
+		const auto &Source = Block.m_Voices[Run.m_Source];
+		if(!Source.m_LoopFrames)
+		{
+			if(Source.m_Channels == 1 && Run.m_Left == Run.m_Right)
+			{
+				for(unsigned i = 0; i < Source.m_Frames; ++i)
+				{
+					const short Sample = QmSoundMixSample(Source.m_pData[i] * Run.m_Left, Block.m_MasterVolume);
+					pFinalOut[2 * i] = pFinalOut[2 * i + 1] = Sample;
+				}
+			}
+			else
+			{
+				const short *pIn = Source.m_pData;
+				for(unsigned i = 0; i < Source.m_Frames; ++i, pIn += Source.m_Channels)
+				{
+					pFinalOut[2 * i] = QmSoundMixSample(pIn[0] * Run.m_Left, Block.m_MasterVolume);
+					pFinalOut[2 * i + 1] = QmSoundMixSample(pIn[Source.m_Channels - 1] * Run.m_Right, Block.m_MasterVolume);
+				}
+			}
+			m_ReadingBlock.store(0, std::memory_order_release);
+			std::fill(pFinalOut + Source.m_Frames * 2, pFinalOut + Frames * 2, short{0});
+			return 1;
+		}
+	}
 	for(size_t i = 0; i < Runs.size(); ++i)
 	{
 		const auto &Run = Runs[i];

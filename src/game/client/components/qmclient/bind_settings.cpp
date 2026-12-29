@@ -282,36 +282,17 @@ namespace
 
 	void PlayBindStudioKeySound(CGameClient *pGameClient, int DdnetKey)
 	{
-		if(pGameClient == nullptr || pGameClient->Sound() == nullptr || !pGameClient->Sound()->IsSoundEnabled())
+		if(!pGameClient)
 			return;
-
-		static ISound *s_pBoundSound = nullptr;
-		static int s_aSampleIds[4] = {-1, -1, -1, -1};
-		ISound *pSound = pGameClient->Sound();
-		if(s_pBoundSound != pSound || s_aSampleIds[0] < 0)
-		{
-			s_pBoundSound = pSound;
-			const auto LoadVariant = [pSound](qm_bind_studio::ESwitchSoundVariant Variant, const char *pName) -> int {
-				const std::vector<int16_t> vPcm = qm_bind_studio::SynthesizeSwitchClickPcm(Variant, 48000);
-				return pSound->LoadRawPcmFromMem(vPcm.data(), static_cast<int64_t>(vPcm.size()), 48000, 1, false, pName);
-			};
-			s_aSampleIds[0] = LoadVariant(qm_bind_studio::ESwitchSoundVariant::ALPHA, "qm_bind_alpha");
-			s_aSampleIds[1] = LoadVariant(qm_bind_studio::ESwitchSoundVariant::MODIFIER, "qm_bind_mod");
-			s_aSampleIds[2] = LoadVariant(qm_bind_studio::ESwitchSoundVariant::SPACE_THOCK, "qm_bind_space");
-			s_aSampleIds[3] = LoadVariant(qm_bind_studio::ESwitchSoundVariant::MOUSE_MICROSWITCH, "qm_bind_mouse");
-		}
-
-		int VariantIdx = 0;
+		using qm_bind_studio::ESwitchSoundVariant;
+		ESwitchSoundVariant Variant = ESwitchSoundVariant::ALPHA;
 		if(DdnetKey >= KEY_MOUSE_1 && DdnetKey <= KEY_MOUSE_WHEEL_RIGHT)
-			VariantIdx = 3;
+			Variant = ESwitchSoundVariant::MOUSE_MICROSWITCH;
 		else if(DdnetKey == KEY_SPACE || DdnetKey == KEY_RETURN || DdnetKey == KEY_BACKSPACE || DdnetKey == KEY_KP_ENTER)
-			VariantIdx = 2;
+			Variant = ESwitchSoundVariant::SPACE_THOCK;
 		else if(DdnetKey == KEY_TAB || DdnetKey == KEY_CAPSLOCK || DdnetKey == KEY_ESCAPE || (DdnetKey >= KEY_LCTRL && DdnetKey <= KEY_RGUI))
-			VariantIdx = 1;
-
-		const int SampleId = s_aSampleIds[VariantIdx] >= 0 ? s_aSampleIds[VariantIdx] : s_aSampleIds[0];
-		if(SampleId >= 0)
-			pGameClient->m_Sounds.PlaySample(CSounds::CHN_GUI, SampleId, 0, 0.42f);
+			Variant = ESwitchSoundVariant::MODIFIER;
+		pGameClient->m_Sounds.PlayBindSwitch(Variant);
 	}
 
 	void StudioToolTip(CTooltips *pTooltips, const void *pId, const CUIRect *pRect, const char *pText)
