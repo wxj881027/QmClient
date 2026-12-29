@@ -275,10 +275,8 @@ JMRF32qui2SI+JV7fIUf3FAHP03CB7Q6
 	{
 		if(Json.empty() || Json.size() > MAX_BYTES || !Server.port)
 			return {};
-		json_settings Settings{};
-		Settings.max_memory = 16 * 1024 * 1024;
-		const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(
-			JsonParseEx(&Settings, Json.data(), Json.size(), nullptr), json_value_free);
+		CJsonDocument Document;
+		const auto *pRoot = Document.Parse(Json.data(), Json.size(), 16 * 1024 * 1024);
 		if(!pRoot)
 			return {};
 		return CReader(Server, Players).Read(*pRoot);

@@ -906,7 +906,8 @@ int CClient::SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt
 
 	if(!(Flags & MSGFLAG_NOSEND))
 	{
-		return m_aNetClient[Conn].Send(&Packet, pSentAt);
+		const bool Input = pMsg->m_System && pMsg->m_MsgId == NETMSG_INPUT && (Flags & MSGFLAG_FLUSH);
+		return m_aNetClient[Conn].Send(&Packet, pSentAt, Input ? ENetSubmission::PLAYER_INPUT : ENetSubmission::STANDARD);
 	}
 
 	return 0;
@@ -5705,12 +5706,26 @@ void CClient::Run()
 	const std::unique_ptr<void, decltype(&CloseHandle)> IdleTimer(
 		CreateWaitableTimerExW(nullptr, nullptr, HighResolution, TIMER_MODIFY_STATE | SYNCHRONIZE), &CloseHandle);
 	CNetworkWait::CInputHint WindowInput;
-	const auto TryWaitForIdle = [&IdleTimer](int64_t DueTime, uint32_t TimeoutMs) {
+	CQmWindowsIdle WindowsIdle;
+	const auto TryWaitForIdle = [&IdleTimer](int64_t DueTime, uint32_t TimeoutMs, bool WatchFocus) {
+		using EWake = CQmWindowsIdle::EWake;
+		if(WatchFocus && (SDL_HasEvent(SDL_EVENT_WINDOW_FOCUS_GAINED) || SDL_HasEvent(SDL_EVENT_QUIT)))
+			return EWake::WINDOW;
+
 		LARGE_INTEGER RelativeTime;
 		RelativeTime.QuadPart = DueTime;
-		if(!IdleTimer || !SetWaitableTimer(IdleTimer.get(), &RelativeTime, 0, nullptr, nullptr, FALSE))
-			return false;
-		return WaitForSingleObject(IdleTimer.get(), TimeoutMs) != WAIT_FAILED;
+		HANDLE Timer = IdleTimer.get();
+		const bool Armed = Timer && SetWaitableTimer(Timer, &RelativeTime, 0, nullptr, nullptr, FALSE);
+		if(!WatchFocus)
+			return Armed && WaitForSingleObject(Timer, TimeoutMs) != WAIT_FAILED ? EWake::ELAPSED : EWake::FAILED;
+
+		// 激活通知可能是同步窗口消息。排除原始鼠标移动和绘制通知，避免后台响应每次移动。
+		// 不取走或分发消息。没有高精度计时器的系统仍能由窗口通知提前唤醒。
+		const DWORD Count = Armed ? 1 : 0;
+		const DWORD Wake = MsgWaitForMultipleObjectsEx(Count, Armed ? &Timer : nullptr, TimeoutMs, QS_SENDMESSAGE | QS_KEY | QS_MOUSEBUTTON, 0);
+		if(Wake == WAIT_FAILED)
+			return EWake::FAILED;
+		return Wake == WAIT_OBJECT_0 + Count ? EWake::WINDOW : EWake::ELAPSED;
 	};
 #endif
 	int LastIdleRenderThrottleRate = -1;
@@ -6495,7 +6510,7 @@ void CClient::Run()
 			const auto SleepFor = [&](std::chrono::nanoseconds Delay) {
 #if defined(CONF_FAMILY_WINDOWS)
 				// 避免 SDL 精确延时在截止时间过后仍循环等待，阻塞下一次主循环心跳。
-				QmWaitForWindowsIdle(Delay, TryWaitForIdle, ::Sleep);
+				WindowsIdle.Wait(Delay, Deadline, Inactive, TryWaitForIdle, ::Sleep);
 #else
 				if(Delay > 0ns)
 					SDL_DelayPrecise(Delay.count());

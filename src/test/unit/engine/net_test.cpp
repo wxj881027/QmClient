@@ -1182,6 +1182,92 @@ TEST(CNetResendQueue, ResumedConnectionOwnsTheTransferredReliableChunks)
 	EXPECT_EQ(Old.PendingResendCount(), 8);
 }
 
+TEST(NetInputSubmission, FirstLocalRefusalReusesTheWholeEncodedDatagramAndTheAcceptedTime)
+{
+	InitNetBase();
+	for(const bool Sixup : {false, true})
+	{
+		auto Packet = BuildTestPacket(Sixup);
+		ASSERT_EQ(Packet.m_NumChunks, 2);
+		unsigned char aWire[NET_MAX_PACKETSIZE];
+		const int Size = CNetBase::PackPacket(aWire, sizeof(aWire), &Packet, Sixup ? 0x1234567 : NET_SECURITY_TOKEN_UNSUPPORTED, Sixup);
+		ASSERT_GT(Size, 0);
+		const std::vector<unsigned char> vOriginal(aWire, aWire + Size);
+		int Attempts = 0;
+		int64_t Now = 1000;
+		const auto Submit = [&](std::span<const unsigned char> Wire, bool *pTransient) {
+			// 首个可靠分块、后续操作和包头在重试及副本间都必须保持原样。
+			EXPECT_EQ(Wire.data(), &aWire[0]);
+			EXPECT_EQ(Wire.size(), vOriginal.size());
+			if(Wire.size() == vOriginal.size())
+				EXPECT_EQ(mem_comp(Wire.data(), vOriginal.data(), Wire.size()), 0);
+			Now += 100;
+			if(++Attempts == 1)
+			{
+				EXPECT_NE(pTransient, nullptr);
+				if(pTransient)
+					*pTransient = true;
+				return -1;
+			}
+			EXPECT_EQ(pTransient, nullptr);
+			return Size;
+		};
+		int64_t SentAt = -1;
+		CNetBase::SubmitDatagram({aWire, static_cast<size_t>(Size)}, 3, ENetSubmission::PLAYER_INPUT, &SentAt, Submit, [&] { return Now; });
+		EXPECT_EQ(Attempts, 4);
+		EXPECT_EQ(SentAt, 1100);
+	}
+}
+
+TEST(NetInputSubmission, RetryIsBoundedAndOnlyForConfirmedTransientInputFailures)
+{
+	const unsigned char aData[] = {1, 2};
+	for(const auto Policy : {ENetSubmission::STANDARD, ENetSubmission::PLAYER_INPUT})
+	{
+		for(const bool Transient : {false, true})
+		{
+			int Attempts = 0;
+			const auto Reject = [&](std::span<const unsigned char>, bool *pTransient) {
+				++Attempts;
+				if(pTransient)
+					*pTransient = Transient;
+				return -1;
+			};
+			int64_t SentAt = 42;
+			CNetBase::SubmitDatagram(aData, 3, Policy, &SentAt, Reject, [] { return 1000; });
+			EXPECT_EQ(Attempts, Policy == ENetSubmission::PLAYER_INPUT && Transient ? 2 : 1);
+			EXPECT_EQ(SentAt, -1);
+		}
+	}
+}
+
+TEST(NetInputSubmission, FailedCopyNeverReplaysTheFirstSuccessfulSubmission)
+{
+	const unsigned char aData[] = {1};
+	int Attempts = 0;
+	int64_t SentAt = -1;
+	const auto Send = [&](std::span<const unsigned char>, bool *pTransient) {
+		if(++Attempts == 1)
+			return 1;
+		EXPECT_EQ(pTransient, nullptr);
+		return -1;
+	};
+	CNetBase::SubmitDatagram(aData, 3, ENetSubmission::PLAYER_INPUT, &SentAt, Send, [&] { return 1234 + Attempts; });
+	EXPECT_EQ(Attempts, 2);
+	EXPECT_EQ(SentAt, 1234);
+}
+
+TEST_F(CClientReceiveQueues, NativeSendClearsOldFailureHintsOnSuccessOrAnUnsupportedTarget)
+{
+	bool Transient = true;
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "a", 1, &Transient), 1);
+	EXPECT_FALSE(Transient);
+	NETADDR NoTarget{};
+	Transient = true;
+	EXPECT_EQ(net_udp_send(m_Sender.get(), &NoTarget, "b", 1, &Transient), -1);
+	EXPECT_FALSE(Transient);
+}
+
 TEST_F(CClientReceiveQueues, OnlySubmittedDataGetsATimestampAcrossFlushesAndCopies)
 {
 	InitNetBase();

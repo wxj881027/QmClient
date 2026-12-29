@@ -429,7 +429,7 @@ CNetClient::EReceive CNetClient::ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN 
 	}
 }
 
-int CNetClient::Send(CNetChunk *pChunk, int64_t *pSentAt)
+int CNetClient::Send(CNetChunk *pChunk, int64_t *pSentAt, ENetSubmission Submission)
 {
 	if(pSentAt)
 		*pSentAt = -1;
@@ -465,7 +465,7 @@ int CNetClient::Send(CNetChunk *pChunk, int64_t *pSentAt)
 
 		if(pChunk->m_Flags & NETSENDFLAG_FLUSH)
 		{
-			const int FlushResult = m_Connection.Flush(pSentAt);
+			const int FlushResult = m_Connection.Flush(pSentAt, Submission);
 			if(FlushResult < 0)
 				return FlushResult;
 		}

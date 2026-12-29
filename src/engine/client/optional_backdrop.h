@@ -1,11 +1,13 @@
 #ifndef ENGINE_CLIENT_OPTIONAL_BACKDROP_H
 #define ENGINE_CLIENT_OPTIONAL_BACKDROP_H
 
+#include <base/dbg.h>
 #include <base/vmath.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numeric>
 
 // 使用回贴时的纹理坐标，避免屏幕原点、奇数分辨率和降采样取整带来的偏移。
@@ -25,19 +27,26 @@ struct SBackdropRegion
 		return {std::min(m_U0, Other.m_U0), std::min(m_V0, Other.m_V0), std::max(m_U1, Other.m_U1), std::max(m_V1, Other.m_V1)};
 	}
 
+	float UnionArea(const SBackdropRegion &Other) const
+	{
+		const float OverlapX = std::max(0.f, std::min(m_U1, Other.m_U1) - std::max(m_U0, Other.m_U0));
+		const float OverlapY = std::max(0.f, std::min(m_V1, Other.m_V1) - std::max(m_V0, Other.m_V0));
+		return Area() + Other.Area() - OverlapX * OverlapY;
+	}
+
 	bool CanMerge(const SBackdropRegion &Other) const
 	{
 		const float GapX = std::max(m_U0, Other.m_U0) - std::min(m_U1, Other.m_U1);
 		const float GapY = std::max(m_V0, Other.m_V0) - std::min(m_V1, Other.m_V1);
-		if(GapX <= 0 && GapY <= 0)
-			return true;
+		// 分离的面板仍然要求共享边线。相交的窄条也不能仅凭一个交点就模糊整个包围盒。
+		if((GapX > 0 && m_V0 != Other.m_V0 && m_V1 != Other.m_V1) ||
+			(GapY > 0 && m_U0 != Other.m_U0 && m_U1 != Other.m_U1))
+			return false;
 
-		// 共用一侧边线的 HUD 面板可以合批，间距最多占合并后该方向长度的四分之一。
-		if(m_U0 == Other.m_U0 || m_U1 == Other.m_U1)
-			return 3 * GapY <= (m_V1 - m_V0) + (Other.m_V1 - Other.m_V0);
-		if(m_V0 == Other.m_V0 || m_V1 == Other.m_V1)
-			return 3 * GapX <= (m_U1 - m_U0) + (Other.m_U1 - Other.m_U0);
-		return false;
+		// 延续原先等宽面板的空白预算，每次合并最多带入包围盒四分之一的空白。
+		// 面积只决定是否分块，保留舍入边界；真实取样仍使用原始坐标并向外扩边。
+		const float Box = Enclosing(Other).Area();
+		return UnionArea(Other) >= (0.75f - std::numeric_limits<float>::epsilon()) * Box;
 	}
 
 	SScissor Scissor(int Width, int Height) const
@@ -84,7 +93,7 @@ struct SBackdropRegions
 				for(int j = i + 1; j <= m_Count; ++j)
 				{
 					const auto &B = j == m_Count ? Rect : m_aRects[j];
-					const float Extra = A.Enclosing(B).Area() - A.Area() - B.Area();
+					const float Extra = std::max(0.f, A.Enclosing(B).Area() - A.UnionArea(B));
 					if(Extra < Best)
 					{
 						Best = Extra;
@@ -137,12 +146,14 @@ struct SBackdropRegions
 struct SBackdropScissors
 {
 	using SRect = SBackdropRegion::SScissor;
-	static constexpr int MAX_RECTS = 2 * SBackdropRegions::MAX_REGIONS;
+	// 按纵向边界扫描。每个矩形开始时最多新增一段，第 k 个矩形结束时最多露出 N-k 段。
+	// 上下两带中未改变的段会直接延长，所以总上界为 N + (N-1) + ... + 1。
+	static constexpr int MAX_RECTS = SBackdropRegions::MAX_REGIONS * (SBackdropRegions::MAX_REGIONS + 1) / 2;
 	std::array<SRect, MAX_RECTS> m_aRects{};
 	int m_Count = 0;
 
 	SBackdropScissors(const SBackdropRegions &Regions, ivec2 Size) :
-		SBackdropScissors(Regions, Size, ivec2(1, 1), false)
+		SBackdropScissors(Regions, Size, ivec2(1, 1))
 	{
 	}
 
@@ -167,36 +178,70 @@ private:
 		return A.m_X0 <= B.m_X0 && A.m_Y0 <= B.m_Y0 && A.m_X1 >= B.m_X1 && A.m_Y1 >= B.m_Y1;
 	}
 
-	// 只扣掉已经输出的交集。递归深度受当前区域数限制，且每一层都前进到下一块。
-	bool Insert(const SRect &Rect, int First, int End)
+	void ExtendBand(const SRect &Span)
 	{
-		if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
-			return true;
-		for(int i = First; i < End; ++i)
+		for(int i = m_Count - 1; i >= 0; --i)
 		{
-			const auto &Other = m_aRects[i];
-			const int X0 = std::max(Rect.m_X0, Other.m_X0);
-			const int X1 = std::min(Rect.m_X1, Other.m_X1);
-			const int Y0 = std::max(Rect.m_Y0, Other.m_Y0);
-			const int Y1 = std::min(Rect.m_Y1, Other.m_Y1);
-			if(X0 >= X1 || Y0 >= Y1)
-				continue;
-			return Insert({Rect.m_X0, Rect.m_Y0, Rect.m_X1, Y0}, i + 1, End) &&
-			       Insert({Rect.m_X0, Y1, Rect.m_X1, Rect.m_Y1}, i + 1, End) &&
-			       Insert({Rect.m_X0, Y0, X0, Y1}, i + 1, End) &&
-			       Insert({X1, Y0, Rect.m_X1, Y1}, i + 1, End);
+			auto &Previous = m_aRects[i];
+			if(Previous.m_Y1 == Span.m_Y0 && Previous.m_X0 == Span.m_X0 && Previous.m_X1 == Span.m_X1)
+			{
+				Previous.m_Y1 = Span.m_Y1;
+				return;
+			}
 		}
-		if(m_Count == MAX_RECTS)
-			return false;
-		m_aRects[m_Count++] = Rect;
-		return true;
+		dbg_assert(m_Count < MAX_RECTS, "Backdrop span count exceeds the sweep bound");
+		m_aRects[m_Count++] = Span;
 	}
 
-	SBackdropScissors(const SBackdropRegions &Regions, ivec2 Size, ivec2 Grid, bool Capture)
+	// 输入已经在最终采样网格上取整。扫描只使用这些端点，不改变像素中心或双线性邻域。
+	void SplitOverlaps()
+	{
+		const int Count = m_Count;
+		std::array<SRect, SBackdropRegions::MAX_REGIONS> aInput;
+		std::array<int, SBackdropRegions::MAX_REGIONS * 2> aEdges;
+		for(int i = 0; i < Count; ++i)
+		{
+			aInput[i] = m_aRects[i];
+			aEdges[2 * i] = aInput[i].m_Y0;
+			aEdges[2 * i + 1] = aInput[i].m_Y1;
+		}
+		std::sort(aInput.begin(), aInput.begin() + Count, [](const SRect &A, const SRect &B) { return A.m_X0 < B.m_X0; });
+		std::sort(aEdges.begin(), aEdges.begin() + 2 * Count);
+
+		m_Count = 0;
+		for(int i = 1; i < 2 * Count; ++i)
+		{
+			const int Top = aEdges[i - 1];
+			const int Bottom = aEdges[i];
+			if(Top == Bottom)
+				continue;
+
+			SRect Span{0, Top, 0, Bottom};
+			for(int j = 0; j < Count; ++j)
+			{
+				const auto &Rect = aInput[j];
+				if(Rect.m_Y0 > Top || Rect.m_Y1 <= Top)
+					continue;
+				if(Span.m_X0 == Span.m_X1 || Rect.m_X0 > Span.m_X1)
+				{
+					if(Span.m_X0 != Span.m_X1)
+						ExtendBand(Span);
+					Span.m_X0 = Rect.m_X0;
+					Span.m_X1 = Rect.m_X1;
+				}
+				else
+					Span.m_X1 = std::max(Span.m_X1, Rect.m_X1);
+			}
+			if(Span.m_X0 != Span.m_X1)
+				ExtendBand(Span);
+		}
+	}
+
+	SBackdropScissors(const SBackdropRegions &Regions, ivec2 Size, ivec2 Grid)
 	{
 		if(Size.x <= 0 || Size.y <= 0)
 			return;
-		if(Regions.m_Count == 0)
+		if(Regions.m_Count <= 0 || Regions.m_Count > SBackdropRegions::MAX_REGIONS)
 		{
 			m_aRects[m_Count++] = {0, 0, Size.x, Size.y};
 			return;
@@ -206,9 +251,12 @@ private:
 			return SRect{Raw.m_X0 / Grid.x * Grid.x, Raw.m_Y0 / Grid.y * Grid.y,
 				((Raw.m_X1 - 1) / Grid.x + 1) * Grid.x, ((Raw.m_Y1 - 1) / Grid.y + 1) * Grid.y};
 		};
+		bool Overlaps = false;
 		for(int i = 0; i < Regions.m_Count; ++i)
 		{
 			auto Rect = Aligned(i);
+			if(Rect.m_X0 >= Rect.m_X1 || Rect.m_Y0 >= Rect.m_Y1)
+				continue;
 			for(int j = 0; j < m_Count;)
 			{
 				const auto &Other = m_aRects[j];
@@ -223,22 +271,16 @@ private:
 					j = 0;
 				}
 				else
+				{
+					Overlaps |= Rect.m_X0 < Other.m_X1 && Rect.m_X1 > Other.m_X0 && Rect.m_Y0 < Other.m_Y1 && Rect.m_Y1 > Other.m_Y0;
 					++j;
+				}
 			}
-			if(Insert(Rect, 0, m_Count))
-				continue;
-
-			// 极端碎片化时不再拆分。滤镜仍按原区域逐块覆盖，捕获只复制这些区域的外接矩形。
-			m_Count = Regions.m_Count;
-			for(int j = 0; j < m_Count; ++j)
-				m_aRects[j] = Aligned(j);
-			if(Capture)
-			{
-				m_aRects[0] = Bounds();
-				m_Count = 1;
-			}
-			break;
+			m_aRects[m_Count++] = Rect;
 		}
+		// 常见的单面板、分离角落和对齐连续区域不必排序。
+		if(Overlaps && m_Count > 1)
+			SplitOverlaps();
 	}
 };
 
@@ -273,7 +315,7 @@ private:
 	SBackdropCapture(const SBackdropRegions &Regions, ivec2 Source, ivec2 Target, ivec2 Counts) :
 		m_SourceStep(Source.x / Counts.x, Source.y / Counts.y),
 		m_TargetStep(Target.x / Counts.x, Target.y / Counts.y),
-		m_Target(Regions, Source.x > 0 && Source.y > 0 ? Target : ivec2(0, 0), m_TargetStep, true)
+		m_Target(Regions, Source.x > 0 && Source.y > 0 ? Target : ivec2(0, 0), m_TargetStep)
 	{
 	}
 };

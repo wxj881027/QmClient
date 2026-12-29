@@ -37,53 +37,50 @@ TEST(Sdl3InputMapping, NewOrInvalidScancodesCannotTriggerMouseOrJoystickBindings
 	EXPECT_EQ(SdlScancodeToKey(SDL_SCANCODE_COUNT), KEY_UNKNOWN);
 }
 
-TEST(Sdl3KeyboardSnapshot, CaptureOwnsStateAndNeverReturnsKeysBeyondTheLatestArray)
+TEST(Sdl3InputMapping, MuteTapAndRepeatPublishBothLegacyWindowBindingsInOrder)
 {
-	CSdlKeyboardSnapshot Keyboard;
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
-	bool aDown[SDL_SCANCODE_COUNT]{};
-	aDown[SDL_SCANCODE_A] = aDown[SDL_SCANCODE_RCTRL] = aDown[SDL_SCANCODE_ENDCALL] = true;
-	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
-	aDown[SDL_SCANCODE_A] = false;
-	EXPECT_TRUE(Keyboard.IsPressed(KEY_A));
-	EXPECT_TRUE(Keyboard.IsPressed(KEY_RCTRL));
-	EXPECT_TRUE(Keyboard.IsPressed(KEY_ENDCALL));
-	Keyboard.Capture(aDown, SDL_SCANCODE_RCTRL);
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_RCTRL));
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_ENDCALL));
-	aDown[SDL_SCANCODE_A] = true;
-	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
-	Keyboard.Capture(nullptr, SDL_SCANCODE_COUNT);
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
-	Keyboard.Capture(aDown, -1);
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
+	std::vector<IInput::CEvent> vEvents;
+	bool aCurrent[KEY_LAST]{};
+	bool aFrame[KEY_LAST]{};
+	const int Mute = SdlScancodeToKey(SDL_SCANCODE_MUTE);
+	ASSERT_EQ(Mute, KEY_MUTE);
+	const int aFlags[] = {IInput::FLAG_PRESS, IInput::FLAG_PRESS | IInput::FLAG_REPEAT, IInput::FLAG_RELEASE};
+	for(const int Flags : aFlags)
+	{
+		const auto First = vEvents.size();
+		AppendSdlKeyEvent(vEvents, Mute, Flags, 23, aCurrent, aFrame);
+		ASSERT_EQ(vEvents.size(), First + 2);
+		EXPECT_EQ(vEvents[First].m_Key, KEY_MUTE);
+		EXPECT_EQ(vEvents[First + 1].m_Key, KEY_AUDIOMUTE);
+		for(size_t i = First; i < vEvents.size(); ++i)
+		{
+			EXPECT_EQ(vEvents[i].m_Flags, Flags);
+			EXPECT_EQ(vEvents[i].m_InputCount, 23u);
+			EXPECT_EQ(aCurrent[vEvents[i].m_Key], Flags != IInput::FLAG_RELEASE);
+			EXPECT_TRUE(aFrame[vEvents[i].m_Key]);
+		}
+	}
 }
 
-TEST(Sdl3KeyboardSnapshot, MediaAliasesShareTheCurrentStateWithoutOverwritingOtherKeys)
+TEST(Sdl3InputMapping, MediaAndOrdinaryWindowKeysDoNotGenerateExtraMuteEvents)
 {
-	CSdlKeyboardSnapshot Keyboard;
-	bool aDown[SDL_SCANCODE_COUNT]{};
-	aDown[SDL_SCANCODE_MEDIA_PLAY] = aDown[SDL_SCANCODE_MUTE] = true;
-	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
-	EXPECT_TRUE(Keyboard.IsPressed(KEY_AUDIOPLAY));
-	EXPECT_TRUE(Keyboard.IsPressed(KEY_MUTE));
-	EXPECT_TRUE(Keyboard.IsPressed(KEY_AUDIOMUTE));
-	aDown[SDL_SCANCODE_MEDIA_PLAY] = aDown[SDL_SCANCODE_MUTE] = false;
-	aDown[SDL_SCANCODE_MEDIA_PLAY_PAUSE] = true;
-	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
-	EXPECT_TRUE(Keyboard.IsPressed(KEY_AUDIOPLAY));
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_MUTE));
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_AUDIOMUTE));
-	aDown[SDL_SCANCODE_MEDIA_PLAY_PAUSE] = false;
-	aDown[SDL_SCANCODE_MEDIA_PAUSE] = aDown[SDL_SCANCODE_MEDIA_RECORD] = true;
-	aDown[SDL_SCANCODE_UNKNOWN] = aDown[KEY_MOUSE_1] = true;
-	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_AUDIOPLAY));
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_MOUSE_1));
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_UNKNOWN));
-	EXPECT_FALSE(Keyboard.IsPressed(-1));
-	EXPECT_FALSE(Keyboard.IsPressed(KEY_LAST));
+	std::vector<IInput::CEvent> vEvents;
+	bool aCurrent[KEY_LAST]{};
+	bool aFrame[KEY_LAST]{};
+	for(const auto Scan : {SDL_SCANCODE_MEDIA_PLAY, SDL_SCANCODE_MEDIA_PLAY_PAUSE, SDL_SCANCODE_A})
+	{
+		const int Key = SdlScancodeToKey(Scan);
+		const auto First = vEvents.size();
+		AppendSdlKeyEvent(vEvents, Key, IInput::FLAG_PRESS, 1, aCurrent, aFrame);
+		AppendSdlKeyEvent(vEvents, Key, IInput::FLAG_RELEASE, 1, aCurrent, aFrame);
+		ASSERT_EQ(vEvents.size(), First + 2);
+		EXPECT_EQ(vEvents[First].m_Key, Key);
+		EXPECT_EQ(vEvents[First + 1].m_Key, Key);
+		EXPECT_FALSE(aCurrent[Key]);
+		EXPECT_TRUE(aFrame[Key]);
+	}
+	EXPECT_FALSE(aFrame[KEY_MUTE]);
+	EXPECT_FALSE(aFrame[KEY_AUDIOMUTE]);
 }
 
 TEST(Sdl3TextInput, LongAsciiCommitPreservesAllTextAndEventMetadata)

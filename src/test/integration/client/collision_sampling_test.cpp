@@ -92,6 +92,54 @@ TEST_F(CollisionSampling, DeathCornersKeepEdgeRoundingAndExcludeFreezeTiles)
 	EXPECT_FALSE(m_Collision.HasDeathAtCorners(vec2(22.5f, 22.5f), vec2(9, -9)));
 }
 
+TEST_F(CollisionSampling, CharacterCheckPointsKeepCornerOrderAndSeparateTheCenterSwitch)
+{
+	m_Map.SetGameTile(1, 1, TILE_DEATH);
+	m_Map.SetGameTile(0, 1, TILE_DEATH);
+	auto *pSwitch = static_cast<CSwitchTile *>(m_Map.GetData(1));
+	pSwitch[17] = {2, TILE_LFREEZE, 0, 17};
+	Initialize();
+
+	const vec2 Center(31.5f, 31.5f);
+	const auto Samples = m_Collision.CharacterCheckPoints(Center, 9.25f);
+	EXPECT_TRUE(Samples.m_Freeze);
+	EXPECT_EQ(Samples.m_DeathMask, 0b0101);
+	EXPECT_EQ(Samples.m_aCorners[0], vec2(40.75f, 40.75f));
+	EXPECT_EQ(Samples.m_aCorners[1], vec2(40.75f, 22.25f));
+	EXPECT_EQ(Samples.m_aCorners[2], vec2(22.25f, 40.75f));
+	EXPECT_EQ(Samples.m_aCorners[3], vec2(22.25f, 22.25f));
+	EXPECT_FALSE(m_Collision.CharacterCheckPoints(vec2(31.49f, 31.49f), 9.25f).m_Freeze);
+	EXPECT_EQ(m_Collision.CharacterCheckPoints(vec2(48, 48), 9.25f).m_DeathMask, 0b1111);
+
+	m_Collision.Unload();
+	const auto Empty = m_Collision.CharacterCheckPoints(Center, 9.25f);
+	EXPECT_EQ(Empty.m_aCorners, Samples.m_aCorners);
+	EXPECT_FALSE(Empty.m_Freeze);
+	EXPECT_EQ(Empty.m_DeathMask, 0);
+}
+
+TEST_F(CollisionSampling, RoundedDeathEntryChecksTheLandingAndOnlyRecordsNewContacts)
+{
+	m_Map.SetGameTile(1, 1, TILE_DEATH);
+	Initialize();
+	const vec2 Safe(22.49f, 22.49f);
+	const vec2 Edge(22.5f, 22.5f);
+	const vec2 Inside(48, 48);
+	EXPECT_TRUE(m_Collision.EnteredDeathAtRoundedBox(Safe, Edge, 9.0f));
+	EXPECT_FALSE(m_Collision.EnteredDeathAtRoundedBox(Edge, Inside, 9.0f));
+	EXPECT_FALSE(m_Collision.EnteredDeathAtRoundedBox(Inside, Inside, 9.0f));
+	EXPECT_FALSE(m_Collision.EnteredDeathAtRoundedBox(Inside, Safe, 9.0f));
+	EXPECT_FALSE(m_Collision.EnteredDeathAtRoundedBox(Safe, vec2(80, 80), 9.0f));
+
+	// 偏移后再取整，22.2 + 28 / 3 触及 32，先把中心截成整数会漏掉这次接触。
+	EXPECT_TRUE(m_Collision.EnteredDeathAtRoundedBox(vec2(22, 22), vec2(22.2f, 22.2f), 28.0f / 3.0f));
+	// 大范围下中心可以是唯一命中点。
+	EXPECT_FALSE(m_Collision.HasDeathAtCorners(Inside, vec2(20, -20)));
+	EXPECT_TRUE(m_Collision.EnteredDeathAtRoundedBox(vec2(-100, -100), Inside, 20.0f));
+	m_Collision.Unload();
+	EXPECT_FALSE(m_Collision.EnteredDeathAtRoundedBox(Safe, Edge, 9.0f));
+}
+
 TEST_F(CollisionSampling, FrontDeathUnderSolidAndCenterOnlyPenaltyRemainDistinct)
 {
 	CExtraLayerMap<CTile> Map;
@@ -101,6 +149,9 @@ TEST_F(CollisionSampling, FrontDeathUnderSolidAndCenterOnlyPenaltyRemainDistinct
 	m_Layers.Init(&Map, false);
 	m_Collision.Init(&m_Layers);
 	EXPECT_TRUE(m_Collision.HasDeathAtCorners(vec2(56, 56), vec2(-9, -9)));
+	EXPECT_TRUE(m_Collision.EnteredDeathAtRoundedBox(vec2(16, 16), vec2(56, 56), 9.0f));
+	EXPECT_EQ(m_Collision.CharacterCheckPoints(vec2(56, 56), 9.0f).m_DeathMask, 0b0001);
+	EXPECT_TRUE(m_Collision.CharacterCheckPoints(vec2(16, 16), 9.0f).m_Freeze);
 	EXPECT_TRUE(m_Collision.HasPenaltyAt(vec2(16, 16)));
 	EXPECT_FALSE(m_Collision.HasDeathAtCorners(vec2(16, 16), vec2(9, -9)));
 }

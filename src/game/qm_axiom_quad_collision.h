@@ -122,6 +122,7 @@ public:
 	bool HasDeathLayer() const { return (m_LayerMask & MASK_DEATH) != 0; }
 	bool HasPenaltyLayer() const { return (m_LayerMask & MASK_PENALTY) != 0; }
 	bool HasDeathAtAny(std::span<const vec2> Points) const;
+	uint8_t DeathCornerMask(const std::array<vec2, 4> &aCorners, uint8_t VisibleMask) const;
 	// 只在本次调用内借用访问器，按地图顺序分发，允许嵌套只读查询。
 	void VisitTilesAt(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
 	int TuneZoneAt(vec2 Pos) const;
@@ -172,6 +173,7 @@ private:
 		int m_Skip; // 按前序连续存储，未命中可直接跳过整棵子树。
 	};
 	int FirstTile(vec2 Pos, int Mask) const;
+	CQuery AllLayersAt(std::span<const vec2> Points) const;
 	bool UpdateQuad(int Index);
 	void BuildTree(int Begin, int End);
 	void RefitMovingTree();

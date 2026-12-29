@@ -1019,6 +1019,72 @@ TEST(QmAxiomQuadCollision, DeathCornersPreserveLayerPriorityAndMovingEdgesWithin
 	}
 }
 
+TEST(QmAxiomQuadCollision, CharacterCheckPointsFollowEveryVisibleCornerWithSparseAndDenseOverlaps)
+{
+	for(size_t Count : {1u, 40u})
+	{
+		SCOPED_TRACE(Count);
+		SQuadFixture F;
+		const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {-36, 0, 0, 0})});
+		F.m_vLayers.push_back({"QFr", {MakeQuad(vec2(46, 46), vec2(50, 50))}});
+		F.m_vLayers.push_back({"QFinish", std::vector<CQuad>(Count, MakeQuad(vec2(38, 38), vec2(40, 40)))});
+		F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(38, 38), vec2(40, 40)), MakeQuad(vec2(56, 56), vec2(58, 58), Env)}});
+		F.Init();
+		const vec2 Center(48, 48);
+		for(double Time : {0.0, 0.5, 0.0})
+		{
+			SCOPED_TRACE(Time);
+			F.m_Collision.SetQmAxiomQuadTime(Time);
+			const auto Samples = F.m_Collision.CharacterCheckPoints(Center, 9.0f);
+			// 动态冻结区不点亮只表示静态冻结格的中心标记，左上角的终点遮挡死亡区。
+			EXPECT_FALSE(Samples.m_Freeze);
+			EXPECT_EQ(Samples.m_DeathMask, Time == 0.0 ? 0b0001 : 0b0100);
+		}
+		F.m_Collision.SetCollisionAt(48, 48, TILE_DFREEZE);
+		const auto StaticFreeze = F.m_Collision.CharacterCheckPoints(Center, 9.0f);
+		EXPECT_TRUE(StaticFreeze.m_Freeze);
+		EXPECT_EQ(StaticFreeze.m_DeathMask, 0b0001);
+		F.m_Collision.SetCollisionAt(48, 48, TILE_NOLASER);
+		EXPECT_EQ(F.m_Collision.CharacterCheckPoints(Center, 9.0f).m_DeathMask, 0);
+	}
+}
+
+TEST(QmAxiomQuadCollision, RoundedPracticeCornerAndExactCharacterCornerRemainDistinctAcrossRewinds)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {128, 0, 0, 0})});
+	F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(56.9f, 56.9f), vec2(60, 60), Env)}});
+	F.Init();
+	const vec2 Before(47.4f, 47.4f);
+	const vec2 After(47.6f, 47.6f);
+	for(double Time : {0.0, 0.5, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		EXPECT_FALSE(F.m_Collision.HasDeathAtCorners(After, vec2(9, -9)));
+		EXPECT_EQ(F.m_Collision.CharacterCheckPoints(After, 9.0f).m_DeathMask, 0);
+		EXPECT_EQ(F.m_Collision.EnteredDeathAtRoundedBox(Before, After, 9.0f), Time == 0.0);
+		EXPECT_FALSE(F.m_Collision.EnteredDeathAtRoundedBox(After, vec2(48, 48), 9.0f));
+	}
+}
+
+TEST(QmAxiomQuadCollision, RoundedPracticeCenterKeepsFirstVisibleLayerAndIgnoresStationaryContacts)
+{
+	SQuadFixture F;
+	F.m_vLayers.push_back({"QFinish", {MakeQuad(vec2(46, 46), vec2(47.25f, 50))}});
+	F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(46, 46), vec2(50, 50))}});
+	F.Init();
+	const vec2 Before(47.49f, 48);
+	const vec2 After(47.51f, 48);
+	EXPECT_EQ(F.m_Collision.GetCollisionAt(47, 48), TILE_FINISH);
+	EXPECT_EQ(F.m_Collision.GetCollisionAt(48, 48), TILE_DEATH);
+	EXPECT_FALSE(F.m_Collision.HasDeathAtCorners(After, vec2(9, -9)));
+	EXPECT_TRUE(F.m_Collision.EnteredDeathAtRoundedBox(Before, After, 9.0f));
+	EXPECT_FALSE(F.m_Collision.EnteredDeathAtRoundedBox(After, After, 9.0f));
+	F.m_Collision.SetCollisionAt(48, 48, TILE_NOLASER);
+	EXPECT_FALSE(F.m_Collision.EnteredDeathAtRoundedBox(Before, After, 9.0f));
+}
+
 TEST(QmAxiomQuadCollision, HiddenGroundAndDeathReturnWhenAnimatingAndRewinding)
 {
 	for(bool ExtraLayers : {false, true})
@@ -1064,6 +1130,7 @@ TEST(QmAxiomQuadCollision, DeathWithFrontLayerKeepsGameOnlyOcclusionAndIndepende
 			F.m_Collision.SetCollisionAt(48, 48, Wall);
 			EXPECT_EQ(F.m_Collision.GetCollisionAt(57, 57), Wall);
 			EXPECT_EQ(F.m_Collision.HasDeathAtCorners(vec2(48, 48), vec2(-9, -9)), Front == TILE_DEATH);
+			EXPECT_EQ(F.m_Collision.EnteredDeathAtRoundedBox(vec2(16, 16), vec2(48, 48), 9.0f), Front == TILE_DEATH);
 		}
 	}
 }

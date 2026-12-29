@@ -40,7 +40,6 @@ namespace
 			m_vNativeCalls.push_back(Button);
 			return m_aMouse.at(Button);
 		}
-		bool GlobalKeyIsPressed(int Key) const override { return Key == KEY_LCTRL; }
 	};
 
 	TEST(QmDemoInputRecord, SharedTickGateKeepsWheelEventsAndForcedStateIndependent)
@@ -134,7 +133,7 @@ namespace
 		EXPECT_TRUE(CQmDemoInputRecord::KeyPressed(CQmDemoInputRecord::CaptureKeys(Input), KEY_LCTRL));
 
 		Input.m_aCurrent.fill(false);
-		EXPECT_TRUE(Input.GlobalKeyIsPressed(KEY_LCTRL));
+		EXPECT_FALSE(Input.KeyIsPressed(KEY_LCTRL));
 		EXPECT_TRUE(Input.ModifierIsPressed());
 		EXPECT_EQ(CQmDemoInputRecord::CaptureKeys(Input), CQmDemoInputRecord::TKeyBytes{});
 		EXPECT_EQ(CQmDemoInputRecord::WheelMask(Input), 2);

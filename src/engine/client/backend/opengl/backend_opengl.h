@@ -84,6 +84,8 @@ protected:
 	TWGLint m_RenderTargetPreviousFramebuffer = 0;
 	float m_aRenderTargetPreviousClearColor[4] = {};
 	bool m_RenderTargetActive = false;
+	// 旧版 GL 不创建滤镜程序，离屏入口也必须据此保留清空。
+	bool m_GaussianBlurProgramValid = false;
 	bool m_ContinueRenderTargets = false;
 	int m_ActiveRenderTargetId = -1;
 

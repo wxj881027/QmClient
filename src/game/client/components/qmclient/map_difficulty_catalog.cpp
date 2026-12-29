@@ -989,11 +989,12 @@ try
 {
 	if(!pJson || Length == 0 || Length > MAX_DDNET_CACHE_BYTES)
 		return false;
-	std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(JsonParse(pJson, Length), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pJson, Length, 0);
 	if(!pRoot || pRoot->type != json_object)
 		return false;
-	const auto *pVersion = json_object_get(pRoot.get(), "version");
-	const auto *pEntries = json_object_get(pRoot.get(), "entries");
+	const auto *pVersion = json_object_get(pRoot, "version");
+	const auto *pEntries = json_object_get(pRoot, "entries");
 	if(pVersion->type != json_integer || pVersion->u.integer != 1 || pEntries->type != json_array ||
 		pEntries->u.array.length > MAX_DDNET_ENTRIES)
 		return false;
@@ -1224,11 +1225,12 @@ try
 {
 	if(pJson == nullptr || Length == 0 || Length > MAX_AXIOM_CACHE_BYTES)
 		return false;
-	std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(JsonParse(pJson, Length), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pJson, Length, 0);
 	if(!pRoot || pRoot->type != json_object)
 		return false;
-	const json_value *pVersion = json_object_get(pRoot.get(), "version");
-	const json_value *pEntries = json_object_get(pRoot.get(), "entries");
+	const json_value *pVersion = json_object_get(pRoot, "version");
+	const json_value *pEntries = json_object_get(pRoot, "entries");
 	if(pVersion == nullptr || pEntries == nullptr || pVersion->type != json_integer ||
 		(pVersion->u.integer != 1 && pVersion->u.integer != 2) ||
 		pEntries->type != json_array || pEntries->u.array.length > MAX_AXIOM_ENTRIES)

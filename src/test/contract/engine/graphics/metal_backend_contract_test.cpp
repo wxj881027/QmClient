@@ -396,10 +396,15 @@ TEST(MetalBackendContract, GaussianBlurUsesSingleSamplePingPongPasses)
 	EXPECT_NE(Source.find("qmclient_gaussian_blur_fragment"), std::string::npos);
 	EXPECT_NE(Source.find("pPipelineDescriptor.rasterSampleCount = 1"), std::string::npos);
 	EXPECT_NE(Source.find("bool Cmd_RenderTarget_GaussianBlurPass"), std::string::npos);
-	EXPECT_NE(Source.find("pCommand->m_SourceTargetId == DestinationTargetId"), std::string::npos);
-	EXPECT_NE(Source.find("Source.m_Width != Destination.m_Width"), std::string::npos);
-	EXPECT_NE(Source.find("EndActiveEncoders();\n\t\tif(!BeginRenderEncoder"), std::string::npos);
-	EXPECT_NE(Source.find("setFragmentBuffer:Frame.m_VertexBuffer offset:FragmentUniformOffset atIndex:1"), std::string::npos);
+	// 同目标反馈、尺寸和命令链由 CFilterLoadTest 覆盖，这里只约束 Metal 接口与着色器绑定。
+	EXPECT_NE(Source.find("pCommand->CanDraw(DestinationTargetId, m_vRenderTargets)"), std::string::npos);
+	EXPECT_NE(Source.find("CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets)"), std::string::npos);
+	EXPECT_NE(Source.find("Overwrite ? MTLLoadActionDontCare : MTLLoadActionClear"), std::string::npos);
+	EXPECT_NE(Source.find("setRenderPipelineState:m_GaussianBlurPipeline"), std::string::npos);
+	EXPECT_NE(Source.find("setVertexBuffer:m_FilterPlaneBuffer offset:0 atIndex:0"), std::string::npos);
+	EXPECT_NE(Source.find("setVertexBuffer:m_FilterPlaneBuffer offset:offsetof(SMetalFilterPlane, m_Uniforms) atIndex:1"), std::string::npos);
+	EXPECT_NE(Source.find("setVertexBytes:gs_MetalFilterPlane.m_aVertices.data()"), std::string::npos);
+	EXPECT_NE(Source.find("setFragmentBytes:&FragmentUniforms length:sizeof(FragmentUniforms) atIndex:1"), std::string::npos);
 	EXPECT_NE(Source.find("CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS"), std::string::npos);
 	EXPECT_NE(Source.find("m_RenderTargetGaussianBlur = true"), std::string::npos);
 

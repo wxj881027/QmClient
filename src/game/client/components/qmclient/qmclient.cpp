@@ -242,11 +242,8 @@ namespace
 				unsigned char *pBody;
 				size_t BodySize;
 				m_pTask->Result(&pBody, &BodySize);
-				json_settings Settings{};
-				Settings.max_memory = QM_STATISTICS_MAX_JSON_MEMORY;
-				const std::unique_ptr<json_value, decltype(&json_value_free)> Root(
-					pBody && BodySize > 0 ? JsonParseEx(&Settings, reinterpret_cast<const char *>(pBody), BodySize, nullptr) : nullptr, json_value_free);
-				const json_value *pRoot = Root.get();
+				CJsonDocument Document;
+				const auto *pRoot = pBody && BodySize > 0 ? Document.Parse(reinterpret_cast<const char *>(pBody), BodySize, QM_STATISTICS_MAX_JSON_MEMORY) : nullptr;
 				if(pRoot && pRoot->type == json_object)
 				{
 					const json_value *pPoints = JsonObjectField(pRoot, "points");
@@ -1183,7 +1180,7 @@ void CQmClient::OnShutdown()
 	if(m_pQmRealtimeTransport)
 		m_pQmRealtimeTransport->Disconnect();
 	StopQmAnonymousEmotes();
-	m_QmRealtimeEvents.clear();
+	m_RealtimeInbox.Reset();
 	m_QmRealtimeEmoticonEvents.clear();
 	m_pQmRealtimeUsersPayload.reset();
 	EndQmClientLocalModePlaytime();
@@ -1842,7 +1839,7 @@ void CQmClient::UpdateQmRealtime()
 		LogQmWebSocketEvent("realtime", "endpoint_changed");
 		str_copy(m_aQmRealtimeUrl, pConfiguredUrl);
 		m_QmRealtimeFailureLogged = false;
-		m_QmRealtimeEvents.clear();
+		m_RealtimeInbox.Reset();
 		m_pQmRealtimeUsersPayload.reset();
 		m_QmRealtimeHelloSent = false;
 		m_QmRealtimeTitleRevision = -1;
@@ -1891,6 +1888,7 @@ void CQmClient::UpdateQmRealtime()
 
 	if(m_pQmRealtimeTransport->State() != EQmWebSocketState::CONNECTED)
 	{
+		m_RealtimeInbox.Reset();
 		if(m_QmRealtimeConnectedTick != 0)
 			LogQmWebSocketEvent("realtime", "disconnected");
 		m_QmRealtimeHelloSent = false;
@@ -1908,7 +1906,7 @@ void CQmClient::UpdateQmRealtime()
 		m_QmRealtimeTitleRevision = -1;
 		m_QmRealtimePresenceBody.clear();
 		m_QmRealtimeNextPresenceCheck = 0;
-		m_QmRealtimeEvents.clear();
+		m_RealtimeInbox.Reset();
 		m_pQmRealtimeUsersPayload.reset();
 		m_QmRealtimeUsersState.Reset();
 		m_QmRealtimeNextUsersResync = 0;
@@ -1920,62 +1918,14 @@ void CQmClient::UpdateQmRealtime()
 			m_QmRealtimeLastPresence = time_get();
 	}
 
-	SQmWebSocketMessage Incoming;
-	for(int Count = 0; Count < 8 && m_pQmRealtimeTransport->PollMessage(Incoming); ++Count)
+	if(!m_RealtimeInbox.Pump(*Engine(), *m_pQmRealtimeTransport, ConnectedTick, true, [this](SQmRealtimeMessage &Message) {
+		   ReceiveQmRealtimeMessage(Message);
+	   }))
 	{
-		if(Incoming.m_Type == EQmWebSocketMessageType::TEXT)
-			EnqueueQmRealtimeMessage(Incoming.m_Data.data(), Incoming.m_Data.size());
-		else if(Incoming.m_Type == EQmWebSocketMessageType::BINARY)
-			EnqueueQmRealtimeMessage(Incoming.m_Data.data(), Incoming.m_Data.size(), true);
-	}
-	if(m_pQmRealtimeTransport->State() != EQmWebSocketState::CONNECTED ||
-		m_pQmRealtimeTransport->LastConnectedTick() != ConnectedTick)
-	{
-		m_QmRealtimeEvents.clear();
+		m_RealtimeInbox.Reset();
 		m_pQmRealtimeUsersPayload.reset();
 		m_QmRealtimeHelloSent = false;
 		return;
-	}
-
-	SQmRealtimeMessage RealtimeMessage;
-	while(PopQmRealtimeMessage(RealtimeMessage))
-	{
-		if(RealtimeMessage.m_Event == EQmRealtimeEvent::BROADCAST)
-			ApplyQmRealtimeBroadcast(RealtimeMessage);
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::SPONSORS && RealtimeMessage.m_HasRealtimeData)
-			ApplyQmSponsorsPayload(RealtimeMessage.m_pPayload.get(), true);
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::TITLES)
-			ApplyQmRealtimeTitles(RealtimeMessage);
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::USERS)
-			ApplyQmRealtimeUsers(RealtimeMessage);
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::USERS_SYNC)
-			ApplyQmRealtimeUsersSync(RealtimeMessage);
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::DEVELOPERS)
-			ApplyQmRealtimeDevelopers(RealtimeMessage);
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::TIME || RealtimeMessage.m_Event == EQmRealtimeEvent::PLAYTIME ||
-			RealtimeMessage.m_Event == EQmRealtimeEvent::TITLE_PROFILE || RealtimeMessage.m_Event == EQmRealtimeEvent::TITLE_STATUS)
-			ApplyQmRealtimeServiceData(RealtimeMessage);
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::STATE && RealtimeMessage.m_StatePayloadValid)
-		{
-			if(RealtimeMessage.m_HasOnlineUsers)
-				m_QmClientDistribution.m_OnlineUserCount = RealtimeMessage.m_OnlineUsers;
-			if(RealtimeMessage.m_HasOnlineDummies)
-				m_QmClientDistribution.m_OnlineDummyCount = RealtimeMessage.m_OnlineDummies;
-		}
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::PING)
-		{
-			static constexpr const char *pPong = "{\"type\":\"pong\"}";
-			m_pQmRealtimeTransport->SendText(pPong, str_length(pPong));
-		}
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::ERROR)
-		{
-			// 服务端错误字段可能含有用户数据；只记录稳定类别，不输出完整帧。
-			LogQmWebSocketEvent("realtime", "service_error");
-		}
-		else if(RealtimeMessage.m_Event == EQmRealtimeEvent::UNKNOWN)
-		{
-			LogQmWebSocketEvent("realtime", "unknown_event");
-		}
 	}
 
 	const int64_t Tick = time_get();
@@ -1998,6 +1948,7 @@ void CQmClient::UpdateQmRealtime()
 
 void CQmClient::StopQmAnonymousEmotes()
 {
+	m_AnonymousInbox.Reset();
 	if(m_pQmAnonymousEmote)
 	{
 		m_pQmAnonymousEmote->Disconnect();
@@ -2103,6 +2054,7 @@ void CQmClient::UpdateQmAnonymousEmotes()
 	}
 	if(m_pQmAnonymousEmote->State() != EQmWebSocketState::CONNECTED)
 	{
+		m_AnonymousInbox.Reset();
 		if(m_QmAnonymousConnectedTick != 0)
 			LogQmWebSocketEvent("anonymous_emote", "disconnected");
 		m_QmAnonymousConnectedTick = 0;
@@ -2122,29 +2074,11 @@ void CQmClient::UpdateQmAnonymousEmotes()
 		secure_random_password(m_aQmAnonymousSessionId, sizeof(m_aQmAnonymousSessionId), sizeof(m_aQmAnonymousSessionId) - 1);
 		SendQmAnonymousEmoteHello(true);
 	}
-	SQmWebSocketMessage Incoming;
-	for(int Count = 0; Count < 8 && m_pQmAnonymousEmote->PollMessage(Incoming); ++Count)
+	if(!m_AnonymousInbox.Pump(*Engine(), *m_pQmAnonymousEmote, ConnectedTick, false, [this](SQmRealtimeMessage &Message) {
+		   ReceiveQmAnonymousMessage(Message);
+	   }))
 	{
-		if(Incoming.m_Type != EQmWebSocketMessageType::TEXT)
-			continue;
-		SQmRealtimeMessage Message;
-		if(!ParseQmRealtimeMessage(Incoming.m_Data.c_str(), Incoming.m_Data.size(), Message))
-		{
-			LogQmWebSocketEvent("anonymous_emote", "event_dropped: invalid_message");
-			continue;
-		}
-		if(Message.m_Type == "hello_ack")
-			LogQmWebSocketEvent("anonymous_emote", "hello_ack");
-		else if(Message.m_Event == EQmRealtimeEvent::ERROR)
-			LogQmWebSocketEvent("anonymous_emote", "server_error");
-		else if(Message.m_Event == EQmRealtimeEvent::PING)
-			m_pQmAnonymousEmote->SendText("{\"type\":\"pong\"}", 15);
-		else if(Message.m_Event == EQmRealtimeEvent::EMOTICON)
-			QueueQmAnonymousEmoticonEvent(std::move(Message));
-	}
-	if(m_pQmAnonymousEmote->State() != EQmWebSocketState::CONNECTED ||
-		m_pQmAnonymousEmote->LastConnectedTick() != ConnectedTick)
-	{
+		m_AnonymousInbox.Reset();
 		m_QmRealtimeEmoticonEvents.clear();
 		m_QmAnonymousHelloBody.clear();
 		return;
@@ -2157,15 +2091,58 @@ void CQmClient::UpdateQmAnonymousEmotes()
 	}
 }
 
-void CQmClient::EnqueueQmRealtimeMessage(const char *pData, size_t Size, bool Compressed)
+void CQmClient::ReceiveQmRealtimeMessage(SQmRealtimeMessage &RealtimeMessage)
 {
-	SQmRealtimeMessage Message;
-	if(!(Compressed ? ParseQmCompressedUsersMessage(pData, Size, Message) : ParseQmRealtimeMessage(pData, Size, Message)))
-		return;
-	// 账号通道不承载匿名表情；两条连接的消息不可互相代送。
-	if(Message.m_Event == EQmRealtimeEvent::EMOTICON)
-		return;
-	TryQueueQmRealtimeMessage(m_QmRealtimeEvents, std::move(Message));
+	if(RealtimeMessage.m_Event == EQmRealtimeEvent::BROADCAST)
+		ApplyQmRealtimeBroadcast(RealtimeMessage);
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::SPONSORS && RealtimeMessage.m_HasRealtimeData)
+		ApplyQmSponsorsPayload(RealtimeMessage.m_pPayload.get(), true);
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::TITLES)
+		ApplyQmRealtimeTitles(RealtimeMessage);
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::USERS)
+		ApplyQmRealtimeUsers(RealtimeMessage);
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::USERS_SYNC)
+		ApplyQmRealtimeUsersSync(RealtimeMessage);
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::DEVELOPERS)
+		ApplyQmRealtimeDevelopers(RealtimeMessage);
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::TIME || RealtimeMessage.m_Event == EQmRealtimeEvent::PLAYTIME ||
+		RealtimeMessage.m_Event == EQmRealtimeEvent::TITLE_PROFILE || RealtimeMessage.m_Event == EQmRealtimeEvent::TITLE_STATUS)
+		ApplyQmRealtimeServiceData(RealtimeMessage);
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::STATE && RealtimeMessage.m_StatePayloadValid)
+	{
+		if(RealtimeMessage.m_HasOnlineUsers)
+			m_QmClientDistribution.m_OnlineUserCount = RealtimeMessage.m_OnlineUsers;
+		if(RealtimeMessage.m_HasOnlineDummies)
+			m_QmClientDistribution.m_OnlineDummyCount = RealtimeMessage.m_OnlineDummies;
+	}
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::PING)
+	{
+		static constexpr const char *pPong = "{\"type\":\"pong\"}";
+		m_pQmRealtimeTransport->SendText(pPong, str_length(pPong));
+	}
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::ERROR)
+	{
+		// 服务端错误字段可能含有用户数据；只记录稳定类别，不输出完整帧。
+		LogQmWebSocketEvent("realtime", "service_error");
+	}
+	else if(RealtimeMessage.m_Event == EQmRealtimeEvent::UNKNOWN)
+	{
+		LogQmWebSocketEvent("realtime", "unknown_event");
+	}
+}
+
+void CQmClient::ReceiveQmAnonymousMessage(SQmRealtimeMessage &Message)
+{
+	if(Message.m_Event == EQmRealtimeEvent::INVALID)
+		LogQmWebSocketEvent("anonymous_emote", "event_dropped: invalid_message");
+	else if(Message.m_Type == "hello_ack")
+		LogQmWebSocketEvent("anonymous_emote", "hello_ack");
+	else if(Message.m_Event == EQmRealtimeEvent::ERROR)
+		LogQmWebSocketEvent("anonymous_emote", "server_error");
+	else if(Message.m_Event == EQmRealtimeEvent::PING)
+		m_pQmAnonymousEmote->SendText("{\"type\":\"pong\"}", 15);
+	else if(Message.m_Event == EQmRealtimeEvent::EMOTICON)
+		QueueQmAnonymousEmoticonEvent(std::move(Message));
 }
 
 void CQmClient::QueueQmAnonymousEmoticonEvent(SQmRealtimeMessage Message)
@@ -2218,15 +2195,6 @@ void CQmClient::QueueQmAnonymousEmoticonEvent(SQmRealtimeMessage Message)
 	if(WasFull)
 		LogQmWebSocketEvent("anonymous_emote", "event_dropped: queue_full");
 	LogQmWebSocketEvent("anonymous_emote", "emoticon_received");
-}
-
-bool CQmClient::PopQmRealtimeMessage(SQmRealtimeMessage &Message)
-{
-	if(m_QmRealtimeEvents.empty())
-		return false;
-	Message = std::move(m_QmRealtimeEvents.front());
-	m_QmRealtimeEvents.pop_front();
-	return true;
 }
 
 bool CQmClient::PopQmRealtimeEmoticon(SQmRealtimeMessage &Message)
@@ -2285,7 +2253,7 @@ void CQmClient::OnStateChange(int NewState, int OldState)
 		ResetQmDeveloperPresenceTasks();
 		ResetTitlePresences();
 		m_pQmRealtimeUsersPayload.reset();
-		m_QmRealtimeEvents.clear();
+		m_RealtimeInbox.Reset();
 		m_QmRealtimeEmoticonEvents.clear();
 		GameClient()->ClearQ1menGSyncMarks();
 		GameClient()->ClearQmVoiceSyncMarks();

@@ -9,6 +9,7 @@
 #include "qm_markdown_broadcast.h"
 #include "qm_markdown_broadcast_payload.h"
 #include "qm_realtime.h"
+#include "qm_realtime_inbox.h"
 #include "qm_realtime_users.h"
 #include "qm_sponsors.h"
 #include "qm_title_badge.h"
@@ -195,7 +196,8 @@ class CQmClient : public CComponent
 	int64_t m_QmAnonymousConnectedTick = 0;
 	int64_t m_QmAnonymousNextHelloCheck = 0;
 	std::string m_QmAnonymousHelloBody;
-	std::deque<SQmRealtimeMessage> m_QmRealtimeEvents;
+	CQmRealtimeInbox m_RealtimeInbox;
+	CQmRealtimeInbox m_AnonymousInbox;
 	std::deque<SQmRealtimeMessage> m_QmRealtimeEmoticonEvents;
 	std::shared_ptr<const json_value> m_pQmRealtimeUsersPayload;
 	CQmRealtimeUsersState m_QmRealtimeUsersState;
@@ -372,8 +374,8 @@ public:
 	int QmMarkdownBroadcastRevision() const { return m_QmMarkdownBroadcast.Revision(); }
 	bool HasUnreadQmNews() const;
 	void MarkQmNewsRead();
-	void EnqueueQmRealtimeMessage(const char *pData, size_t Size, bool Compressed = false);
-	bool PopQmRealtimeMessage(SQmRealtimeMessage &Message);
+	void ReceiveQmRealtimeMessage(SQmRealtimeMessage &Message);
+	void ReceiveQmAnonymousMessage(SQmRealtimeMessage &Message);
 	bool PopQmRealtimeEmoticon(SQmRealtimeMessage &Message);
 	void SendQmAnonymousEmoticon(int Emoticon, int PlayerId, bool LaunchMode, bool SuperLaunch);
 	int Sizeof() const override { return sizeof(*this); }

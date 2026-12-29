@@ -518,14 +518,18 @@ TEST(MetalBackendRuntime, RenderTargetGaussianBlurAndReadbackUseNativeGpu)
 	CCommandBuffer::SCommand_RenderTarget_Begin BeginTemporary;
 	BeginTemporary.m_TargetId = 1;
 	BeginTemporary.m_ClearColor = {0.0f, 0.0f, 0.0f, 0.0f};
-	ASSERT_TRUE(RunCommand(pBackend, &BeginTemporary));
 	CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass Horizontal;
 	Horizontal.m_SourceTargetId = 0;
 	Horizontal.m_Radius = Params.m_Radius;
 	Horizontal.m_Horizontal = true;
 	Horizontal.m_aWeights = aWeights;
-	ASSERT_TRUE(RunCommand(pBackend, &Horizontal));
+	Horizontal.m_SourceSize = Horizontal.m_DestinationSize = ivec2(16, 16);
 	CCommandBuffer::SCommand_RenderTarget_End EndTemporary;
+	// 第一遍在同一命令链内省略清空，第二遍保留没有后继信息的独立命令路径。
+	BeginTemporary.m_pNext = &Horizontal;
+	Horizontal.m_pNext = &EndTemporary;
+	ASSERT_TRUE(RunCommand(pBackend, &BeginTemporary));
+	ASSERT_TRUE(RunCommand(pBackend, &Horizontal));
 	ASSERT_TRUE(RunCommand(pBackend, &EndTemporary));
 
 	CCommandBuffer::SCommand_RenderTarget_Begin BeginDestination;
@@ -536,7 +540,9 @@ TEST(MetalBackendRuntime, RenderTargetGaussianBlurAndReadbackUseNativeGpu)
 	Vertical.m_SourceTargetId = 1;
 	Vertical.m_Radius = Params.m_Radius;
 	Vertical.m_Horizontal = false;
+	Vertical.m_Pass = 1;
 	Vertical.m_aWeights = aWeights;
+	Vertical.m_SourceSize = Vertical.m_DestinationSize = ivec2(16, 16);
 	ASSERT_TRUE(RunCommand(pBackend, &Vertical));
 	CCommandBuffer::SCommand_RenderTarget_End EndDestination;
 	ASSERT_TRUE(RunCommand(pBackend, &EndDestination));
@@ -553,10 +559,13 @@ TEST(MetalBackendRuntime, RenderTargetGaussianBlurAndReadbackUseNativeGpu)
 	ASSERT_EQ(Image.m_Height, 16);
 	ASSERT_EQ(Image.m_Format, CImageInfo::FORMAT_RGBA);
 	const auto *pPixels = static_cast<const uint8_t *>(Image.m_pData);
-	EXPECT_GE(pPixels[0], 250);
-	EXPECT_LE(pPixels[1], 2);
-	EXPECT_LE(pPixels[2], 2);
-	EXPECT_GE(pPixels[3], 250);
+	for(size_t i = 0; i < 16 * 16; ++i)
+	{
+		EXPECT_GE(pPixels[4 * i], 250);
+		EXPECT_LE(pPixels[4 * i + 1], 2);
+		EXPECT_LE(pPixels[4 * i + 2], 2);
+		EXPECT_GE(pPixels[4 * i + 3], 250);
+	}
 	Image.Free();
 }
 

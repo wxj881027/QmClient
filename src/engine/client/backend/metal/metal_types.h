@@ -431,6 +431,42 @@ struct alignas(16) SMetalGaussianBlurUniforms
 };
 
 #if !defined(__METAL_VERSION__)
+// 所有离屏滤镜共用同一个满屏四边形和单位变换。Metal 的纹理首行位于上方，
+// 顶点按原索引顺序布置，保持每层相同的取样方向，不反复翻转上下两行。
+struct SMetalFilterPlane
+{
+	struct SVertex
+	{
+		float m_X, m_Y;
+		float m_U, m_V;
+		uint32_t m_Color = 0xffffffffu;
+	};
+
+	std::array<SVertex, 4> m_aVertices{{
+		{-1.f, -1.f, 0.f, 1.f},
+		{1.f, -1.f, 1.f, 1.f},
+		{1.f, 1.f, 1.f, 0.f},
+		{-1.f, 1.f, 0.f, 0.f},
+	}};
+	std::array<uint8_t, 256 - sizeof(m_aVertices)> m_aPadding{};
+	SMetalUniforms m_Uniforms{
+		{{1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f}},
+		{{1.f, 1.f, 1.f, 1.f}},
+		{}};
+};
+inline constexpr SMetalFilterPlane gs_MetalFilterPlane{};
+static_assert(offsetof(SMetalFilterPlane, m_Uniforms) == 256);
+static_assert(sizeof(SMetalFilterPlane::SVertex) == 20);
+
+// 最后一项是滤镜遍数。逐向量填充，避免从第一个四元素数组跨成员写入。
+inline SMetalGaussianBlurUniforms MetalFilterUniforms(float TexelX, float TexelY, int Radius, int Mode, int Pass, const std::array<float, 11> &Weights)
+{
+	return {{{TexelX, TexelY, static_cast<float>(Radius), static_cast<float>(Mode)}},
+		{{Weights[0], Weights[1], Weights[2], Weights[3]}},
+		{{Weights[4], Weights[5], Weights[6], Weights[7]}},
+		{{Weights[8], Weights[9], Weights[10], static_cast<float>(Pass)}}};
+}
+
 // 常量和实例在同一页内连续分配。零长度和溢出均不能向帧分配器申请内存。
 constexpr size_t MetalInstanceBytes(size_t Header, size_t Count, size_t Stride)
 {

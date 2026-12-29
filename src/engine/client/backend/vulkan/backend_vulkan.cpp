@@ -572,6 +572,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkImageView m_DepthImageView = VK_NULL_HANDLE;
 		bool m_HasDepth = false;
 		std::array<SDeviceDescriptorSet, 2> m_aVKStandardTexturedDescrSets;
+
+		bool CanDiscardForFilter() const { return m_SampleCount == 1 && !m_HasDepth; }
+
+		bool CanFilterInto(const SRenderTarget &Destination) const
+		{
+			return m_Image != VK_NULL_HANDLE && m_Image != Destination.m_Image && m_Layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
+			       m_aVKStandardTexturedDescrSets[VULKAN_BACKEND_ADDRESS_MODE_CLAMP_EDGES].m_Descriptor != VK_NULL_HANDLE &&
+			       Destination.m_Framebuffer != VK_NULL_HANDLE;
+		}
 	};
 
 	struct SBufferObject
@@ -1411,6 +1420,7 @@ private:
 	VkRenderPass m_VKRenderPassDiscard = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderPassLoadDiscard = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetRenderPass = VK_NULL_HANDLE;
+	VkRenderPass m_VKFilterOverwritePass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetMsaaRenderPass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetDepthRenderPass = VK_NULL_HANDLE;
 	VkRenderPass m_VKRenderTargetDepthMsaaRenderPass = VK_NULL_HANDLE;
@@ -5218,7 +5228,7 @@ public:
 	[[nodiscard]] bool SupportsRenderTargetDepth() const;
 	[[nodiscard]] bool CreateRenderTargetDepthRenderPass(VkRenderPass &RenderPass, bool Multisampled, VkFormat ColorFormat, VkFormat DepthFormat);
 
-	[[nodiscard]] bool CreateRenderPass(VkRenderPass &RenderPass, bool ClearAttachments, bool LoadAttachments = false, VkImageLayout FinalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VkImageLayout InitialLayout = VK_IMAGE_LAYOUT_UNDEFINED, bool ForceSingleSample = false, VkFormat AttachmentFormat = VK_FORMAT_UNDEFINED, bool PreserveMultisampling = true)
+	[[nodiscard]] bool CreateRenderPass(VkRenderPass &RenderPass, bool ClearAttachments, bool LoadAttachments = false, VkImageLayout FinalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VkImageLayout InitialLayout = VK_IMAGE_LAYOUT_UNDEFINED, bool ForceSingleSample = false, VkFormat AttachmentFormat = VK_FORMAT_UNDEFINED, bool PreserveMultisampling = true, VkRenderPass *pOverwritePass = nullptr)
 	{
 		if(AttachmentFormat == VK_FORMAT_UNDEFINED)
 			AttachmentFormat = m_VKSurfFormat.format;
@@ -5286,6 +5296,15 @@ public:
 			return false;
 		}
 
+		if(pOverwritePass && !HasMultiSamplingTargets)
+		{
+			// 只改变颜色附件的加载动作，复用原有帧缓冲、管线、布局转换及读写依赖。
+			// 额外通道创建失败时仍可用刚才创建的清空通道执行同一个滤镜。
+			aAttachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+			VkRenderPass Variant = VK_NULL_HANDLE;
+			if(vkCreateRenderPass(m_VKDevice, &CreateRenderPassInfo, nullptr, &Variant) == VK_SUCCESS)
+				*pOverwritePass = Variant;
+		}
 		return true;
 	}
 
@@ -5301,6 +5320,8 @@ public:
 			vkDestroyRenderPass(m_VKDevice, m_VKRenderPassLoadDiscard, nullptr);
 		m_VKRenderPassDiscard = VK_NULL_HANDLE;
 		m_VKRenderPassLoadDiscard = VK_NULL_HANDLE;
+		if(m_VKFilterOverwritePass != VK_NULL_HANDLE)
+			vkDestroyRenderPass(m_VKDevice, std::exchange(m_VKFilterOverwritePass, {}), nullptr);
 		if(m_VKRenderTargetRenderPass != VK_NULL_HANDLE)
 			vkDestroyRenderPass(m_VKDevice, m_VKRenderTargetRenderPass, nullptr);
 		if(m_VKRenderTargetMsaaRenderPass != VK_NULL_HANDLE)
@@ -7187,7 +7208,7 @@ public:
 			return -1;
 		if(!CreateRenderPass(m_VKRenderPassLoadDiscard, false, true, FinalLayout, FinalLayout, false, VK_FORMAT_UNDEFINED, false))
 			return -1;
-		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat()))
+		if(!CreateRenderPass(m_VKRenderTargetRenderPass, true, false, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true, RenderTargetReadbackFormat(), true, &m_VKFilterOverwritePass))
 			return -1;
 		// 背景层使用与交换链同采样数的离屏目标：世界渲染进 MSAA 附件，render pass
 		// 结束时 resolve 到单采样图像，模糊/合成只读取该图像，文字随后直接写交换链。

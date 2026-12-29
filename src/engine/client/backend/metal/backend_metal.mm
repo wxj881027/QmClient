@@ -127,6 +127,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		uint32_t m_Height = 0;
 		size_t m_DataBytes = 0;
 		bool m_Allocated = false;
+
+		bool CanDiscardForFilter() const { return m_Texture.sampleCount == 1; }
+
+		bool CanFilterInto(const SRenderTarget &Destination) const
+		{
+			return m_Allocated && m_Texture != nil && Destination.m_Allocated && Destination.m_Texture != nil && m_Texture != Destination.m_Texture;
+		}
 	};
 
 	struct STargetTransfer
@@ -183,6 +190,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	id<MTLDevice> m_Device = nil;
 	id<MTLCommandQueue> m_CommandQueue = nil;
 	id<MTLBuffer> m_QuadIndexBuffer = nil;
+	id<MTLBuffer> m_FilterPlaneBuffer = nil;
 	id<MTLBuffer> m_MaterialIndexBuffer = nil;
 	size_t m_QuadIndexCount = 0;
 	id<MTLLibrary> m_ShaderLibrary = nil;
@@ -981,6 +989,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		ReleaseMetalObject(m_QuadIndexBuffer);
 		m_QuadIndexBuffer = nil;
 		m_QuadIndexCount = 0;
+		if(m_FilterPlaneBuffer != nil)
+		{
+			ReleaseMetalObject(m_FilterPlaneBuffer);
+			m_FilterPlaneBuffer = nil;
+			SubBufferMemory(sizeof(SMetalFilterPlane));
+		}
 		if(m_MaterialIndexBuffer != nil)
 		{
 			ReleaseMetalObject(m_MaterialIndexBuffer);
@@ -1758,15 +1772,15 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		MTLVertexDescriptor *pVertexDescriptor = [[MTLVertexDescriptor alloc] init];
 		pVertexDescriptor.attributes[0].format = MTLVertexFormatFloat2;
-		pVertexDescriptor.attributes[0].offset = offsetof(GL_SVertex, m_Pos);
+		pVertexDescriptor.attributes[0].offset = offsetof(SMetalFilterPlane::SVertex, m_X);
 		pVertexDescriptor.attributes[0].bufferIndex = 0;
 		pVertexDescriptor.attributes[1].format = MTLVertexFormatFloat2;
-		pVertexDescriptor.attributes[1].offset = offsetof(GL_SVertex, m_Tex);
+		pVertexDescriptor.attributes[1].offset = offsetof(SMetalFilterPlane::SVertex, m_U);
 		pVertexDescriptor.attributes[1].bufferIndex = 0;
 		pVertexDescriptor.attributes[2].format = MTLVertexFormatUChar4Normalized;
-		pVertexDescriptor.attributes[2].offset = offsetof(GL_SVertex, m_Color);
+		pVertexDescriptor.attributes[2].offset = offsetof(SMetalFilterPlane::SVertex, m_Color);
 		pVertexDescriptor.attributes[2].bufferIndex = 0;
-		pVertexDescriptor.layouts[0].stride = sizeof(GL_SVertex);
+		pVertexDescriptor.layouts[0].stride = sizeof(SMetalFilterPlane::SVertex);
 		pVertexDescriptor.layouts[0].stepFunction = MTLVertexStepFunctionPerVertex;
 		MTLRenderPipelineDescriptor *pPipelineDescriptor = [[MTLRenderPipelineDescriptor alloc] init];
 		pPipelineDescriptor.vertexFunction = VertexFunction;
@@ -2098,6 +2112,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	bool CreateFrameResources()
 	{
 		m_FrameMemory.emplace();
+		m_FilterPlaneBuffer = [m_Device newBufferWithBytes:&gs_MetalFilterPlane length:sizeof(SMetalFilterPlane) options:MTLResourceStorageModeShared];
+		if(m_FilterPlaneBuffer != nil)
+			AddBufferMemory(sizeof(SMetalFilterPlane));
 		if(HasLayerPipelines(m_aPipelineStates) && (m_MultiSamplingCount == 0 || HasLayerPipelines(m_aMultiSamplePipelineStates)))
 		{
 			const auto &Indices = SDeviceMaterialIndices::Shared();
@@ -3763,7 +3780,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		EndActiveEncoders();
 		if(!m_RenderTargetState.Begin(pCommand->m_TargetId))
 			return true;
-		if(BeginRenderEncoderForTexture(Target.m_Texture, Target.m_Width, Target.m_Height, MTLClearColorMake(pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a), MTLLoadActionClear, false))
+		const bool Overwrite = m_GaussianBlurPipeline != nil && m_QuadIndexBuffer != nil && m_ClampSampler != nil &&
+				       CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets);
+		const MTLLoadAction Load = Overwrite ? MTLLoadActionDontCare : MTLLoadActionClear;
+		if(BeginRenderEncoderForTexture(Target.m_Texture, Target.m_Width, Target.m_Height, MTLClearColorMake(pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a), Load, false))
 			return true;
 		m_RenderTargetState.Reset();
 		return false;
@@ -3811,60 +3831,35 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	bool Cmd_RenderTarget_GaussianBlurPass(const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *pCommand)
 	{
-		if(!m_RenderTargetState.IsActive() || m_GaussianBlurPipeline == nil || pCommand->m_SourceTargetId < 0 || pCommand->m_Radius < 1 || pCommand->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS)
-			return false;
 		const int DestinationTargetId = m_RenderTargetState.ActiveTargetId();
-		if(DestinationTargetId < 0 || pCommand->m_SourceTargetId == DestinationTargetId || static_cast<size_t>(pCommand->m_SourceTargetId) >= m_vRenderTargets.size() || static_cast<size_t>(DestinationTargetId) >= m_vRenderTargets.size())
+		if(!m_RenderTargetState.IsActive() || m_GaussianBlurPipeline == nil || m_QuadIndexBuffer == nil || m_ClampSampler == nil ||
+			m_CurrentCommandBuffer == nil || !pCommand->CanDraw(DestinationTargetId, m_vRenderTargets))
 			return false;
 		const SRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
 		const SRenderTarget &Destination = m_vRenderTargets[DestinationTargetId];
-		const bool DualKawase = IGraphics::UsesDualKawasePyramid(pCommand->m_Mode);
-		if(!Source.m_Allocated || !Destination.m_Allocated || Source.m_Texture == nil || Destination.m_Texture == nil || Source.m_Width == 0 || Source.m_Height == 0 || Destination.m_Width == 0 || Destination.m_Height == 0 ||
-			(!DualKawase && (Source.m_Width != Destination.m_Width || Source.m_Height != Destination.m_Height)) ||
-			(DualKawase && (pCommand->m_Upsample ? (Source.m_Width >= Destination.m_Width || Source.m_Height >= Destination.m_Height) : (Source.m_Width <= Destination.m_Width || Source.m_Height <= Destination.m_Height))) || m_CurrentCommandBuffer == nil)
-			return false;
 
-		std::array<CCommandBuffer::SVertex, 4> aVertices{};
-		// Metal 的 NDC 原点在下方、纹理 v=0 是首行；按目标纹理自身方向取样（不逐 Pass 上下翻转），
-		// 与 Vulkan/OpenGL 保持同一采样方向，区域裁剪才能按目标纹理行号直接生效。
-		aVertices[0].m_Pos = vec2(-1.0f, -1.0f);
-		aVertices[0].m_Tex = vec2(0.0f, 1.0f);
-		aVertices[1].m_Pos = vec2(1.0f, -1.0f);
-		aVertices[1].m_Tex = vec2(1.0f, 1.0f);
-		aVertices[2].m_Pos = vec2(1.0f, 1.0f);
-		aVertices[2].m_Tex = vec2(1.0f, 0.0f);
-		aVertices[3].m_Pos = vec2(-1.0f, 1.0f);
-		aVertices[3].m_Tex = vec2(0.0f, 0.0f);
-		for(CCommandBuffer::SVertex &Vertex : aVertices)
-			Vertex.m_Color = CCommandBuffer::SColor{255, 255, 255, 255};
-
-		SFrameSlot &Frame = m_aFrameSlots[m_CurrentFrameSlot];
-		const size_t VertexBytes = sizeof(aVertices);
-		size_t VertexOffset, VertexUniformOffset, FragmentUniformOffset;
-		if(!ReserveDraw(VertexBytes, VertexOffset, VertexUniformOffset, sizeof(SMetalGaussianBlurUniforms), &FragmentUniformOffset))
-			return false;
-		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + VertexOffset, aVertices.data(), VertexBytes);
-		SMetalUniforms VertexUniforms{};
-		VertexUniforms.m_MVP.m_v[0] = 1.0f;
-		VertexUniforms.m_MVP.m_v[5] = 1.0f;
-		VertexUniforms.m_MVP.m_v[10] = 1.0f;
-		VertexUniforms.m_MVP.m_v[15] = 1.0f;
-		VertexUniforms.m_Color = {{1.0f, 1.0f, 1.0f, 1.0f}};
-		SMetalGaussianBlurUniforms FragmentUniforms{};
 		const bool Gaussian = pCommand->m_Mode == IGraphics::EBlurMode::GAUSSIAN;
-		FragmentUniforms.m_TexelOffsetRadius = {{Gaussian && !pCommand->m_Horizontal ? 0.0f : 1.0f / static_cast<float>(Source.m_Width), Gaussian && pCommand->m_Horizontal ? 0.0f : 1.0f / static_cast<float>(Source.m_Height), static_cast<float>(pCommand->m_Radius), static_cast<float>(pCommand->m_Mode)}};
-		mem_copy(FragmentUniforms.m_Weights0.m_v, pCommand->m_aWeights.data(), sizeof(pCommand->m_aWeights));
-		FragmentUniforms.m_Weights2.m_v[3] = static_cast<float>(pCommand->m_Pass);
-		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + VertexUniformOffset, &VertexUniforms, sizeof(VertexUniforms));
-		mem_copy(static_cast<uint8_t *>(Frame.m_VertexBuffer.contents) + FragmentUniformOffset, &FragmentUniforms, sizeof(FragmentUniforms));
+		const auto FragmentUniforms = MetalFilterUniforms(
+			Gaussian && !pCommand->m_Horizontal ? 0.0f : 1.0f / static_cast<float>(Source.m_Width),
+			Gaussian && pCommand->m_Horizontal ? 0.0f : 1.0f / static_cast<float>(Source.m_Height),
+			pCommand->m_Radius, static_cast<int>(pCommand->m_Mode), pCommand->m_Pass, pCommand->m_aWeights);
 
-		// Begin 已在目标上创建编码器。沿用当前通道，避免清空后立即写回、再重新载入整张纹理。
+		// 沿用 Begin 的编码器。只更新本次的采样参数，不在帧内反复申请相同的顶点和单位矩阵。
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 0.0}))
 			return false;
 		[m_CurrentRenderEncoder setRenderPipelineState:m_GaussianBlurPipeline];
-		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:VertexOffset atIndex:0];
-		[m_CurrentRenderEncoder setVertexBuffer:Frame.m_VertexBuffer offset:VertexUniformOffset atIndex:1];
-		[m_CurrentRenderEncoder setFragmentBuffer:Frame.m_VertexBuffer offset:FragmentUniformOffset atIndex:1];
+		if(m_FilterPlaneBuffer != nil)
+		{
+			[m_CurrentRenderEncoder setVertexBuffer:m_FilterPlaneBuffer offset:0 atIndex:0];
+			[m_CurrentRenderEncoder setVertexBuffer:m_FilterPlaneBuffer offset:offsetof(SMetalFilterPlane, m_Uniforms) atIndex:1];
+		}
+		else
+		{
+			// 独立缓冲不可用时由编码器复制同一份小数据，不增加启动依赖。
+			[m_CurrentRenderEncoder setVertexBytes:gs_MetalFilterPlane.m_aVertices.data() length:sizeof(gs_MetalFilterPlane.m_aVertices) atIndex:0];
+			[m_CurrentRenderEncoder setVertexBytes:&gs_MetalFilterPlane.m_Uniforms length:sizeof(SMetalUniforms) atIndex:1];
+		}
+		[m_CurrentRenderEncoder setFragmentBytes:&FragmentUniforms length:sizeof(FragmentUniforms) atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTexture:Source.m_Texture atIndex:0];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
 		DrawBackdropRegions(pCommand->m_Regions, Destination);

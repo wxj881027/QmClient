@@ -83,20 +83,6 @@ public:
 	// 本次练习会话的累计用时（百分之一秒）：只累计分支世界真正推进的 tick，
 	// 进入练习起算，/r、传送、重开、死亡回退都不清零。
 	int64_t PracticeRunCentiseconds() const;
-	struct SPracticeTileFeedbackDecision
-	{
-		bool m_RecordDeath = false;
-		bool m_PlayDeathFeedback = false;
-	};
-	// 传送 tile 不产生任何命令记录：服务器只把斜杠传送写进 m_LastTeleTee，
-	// 地图传送对 /lasttp 与 /back 都是透明的。
-	static SPracticeTileFeedbackDecision EvaluatePracticeTileFeedback(bool WasInDeath, bool IsInDeath)
-	{
-		SPracticeTileFeedbackDecision Decision;
-		Decision.m_RecordDeath = IsInDeath && !WasInDeath;
-		Decision.m_PlayDeathFeedback = Decision.m_RecordDeath;
-		return Decision;
-	}
 	void OnReset() override;
 	void OnMapLoad() override;
 	void OnStateChange(int NewState, int OldState) override;

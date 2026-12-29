@@ -228,6 +228,8 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuff
 	glViewport(0, 0, Target.m_Width, Target.m_Height);
 	glDisable(GL_SCISSOR_TEST);
 	m_LastClipEnable = false;
+	if(m_GaussianBlurProgramValid && CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets))
+		return;
 	glClearColor(pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a);
 	if(Target.m_HasDepth)
 	{

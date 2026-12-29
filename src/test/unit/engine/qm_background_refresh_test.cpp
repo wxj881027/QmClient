@@ -91,3 +91,62 @@ TEST(QmBackgroundRefresh, ExcessiveDeadlineCannotExceedOneHertzFrame)
 			return true; }, [](uint32_t) { ADD_FAILURE(); });
 	EXPECT_EQ(Calls, 1);
 }
+
+TEST(QmBackgroundRefresh, WindowNotificationReturnsToSdlOncePerBackgroundDeadline)
+{
+	CQmWindowsIdle Idle;
+	using EWake = CQmWindowsIdle::EWake;
+	int Calls = 0;
+	const auto Wait = [&](int64_t DueTime, uint32_t TimeoutMs, bool WatchFocus) {
+		++Calls;
+		EXPECT_EQ(WatchFocus, Calls != 2);
+		if(Calls == 2)
+		{
+			EXPECT_EQ(DueTime, -3000000);
+			EXPECT_EQ(TimeoutMs, 300u);
+		}
+		return WatchFocus ? EWake::WINDOW : EWake::ELAPSED;
+	};
+	const auto NoSleep = [](uint32_t) { ADD_FAILURE(); };
+	Idle.Wait(1s, 3s, true, Wait, NoSleep);
+	EXPECT_EQ(Calls, 1);
+	Idle.Wait(300ms, 3s, true, Wait, NoSleep);
+	Idle.Wait(1s, 4s, true, Wait, NoSleep);
+	EXPECT_EQ(Calls, 3);
+}
+
+TEST(QmBackgroundRefresh, ForegroundIdleDoesNotConsumeBackgroundNotifications)
+{
+	CQmWindowsIdle Idle;
+	using EWake = CQmWindowsIdle::EWake;
+	int Watches = 0;
+	for(const bool Inactive : {true, false, true})
+	{
+		Idle.Wait(400us, 2s, Inactive, [&](int64_t DueTime, uint32_t TimeoutMs, bool WatchFocus) {
+			EXPECT_EQ(DueTime, -4000);
+			EXPECT_EQ(TimeoutMs, 1u);
+			EXPECT_EQ(WatchFocus, Inactive);
+			if(WatchFocus)
+				++Watches;
+			return WatchFocus ? EWake::WINDOW : EWake::ELAPSED; }, [](uint32_t) { ADD_FAILURE(); });
+	}
+	EXPECT_EQ(Watches, 2);
+}
+
+TEST(QmBackgroundRefresh, FailedWindowWaitFallsBackOnceAndExpiredDeadlineNeverBlocks)
+{
+	CQmWindowsIdle Idle;
+	int Attempts = 0;
+	int Sleeps = 0;
+	for(const auto Delay : {std::chrono::nanoseconds(1s), 0ns, -1ns})
+	{
+		Idle.Wait(Delay, 3s, true, [&](int64_t, uint32_t, bool WatchFocus) {
+			++Attempts;
+			EXPECT_TRUE(WatchFocus);
+			return CQmWindowsIdle::EWake::FAILED; }, [&](uint32_t Milliseconds) {
+			++Sleeps;
+			EXPECT_EQ(Milliseconds, 1000u); });
+	}
+	EXPECT_EQ(Attempts, 1);
+	EXPECT_EQ(Sleeps, 1);
+}

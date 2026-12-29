@@ -40,7 +40,7 @@ TEST(IosRuntime, SocketBreakageIsOnlyDetectedFromIosEpipeFailures)
 {
 	const std::string SystemSource = ReadTestSourceFile("src/base/system.cpp");
 	const std::string SystemHeader = ReadTestSourceFile("src/base/system.h");
-	const std::string SendBody = ExtractFunctionBody(SystemSource, "int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size)");
+	const std::string SendBody = ExtractFunctionBody(SystemSource, "int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size, bool *pTransientFailure)");
 
 	ASSERT_FALSE(SendBody.empty());
 	EXPECT_NE(SystemHeader.find("bool net_udp_is_broken(NETSOCKET sock);"), std::string::npos);

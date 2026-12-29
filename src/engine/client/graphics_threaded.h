@@ -506,14 +506,19 @@ public:
 		SColorf m_ClearColor;
 		SState m_State;
 
-		// 仅由完整的背板依赖链设置。其他目标、跨提交或目标尺寸已变时始终清空整张附件。
+		// 仅由完整的背板依赖链设置。没有证实局部取样时，附件操作保留完整范围。
 		SBackdropRegion::SScissor m_FilterArea{};
 		ivec2 m_FilterSize = ivec2(0, 0);
-		bool HasFilterArea(int Width, int Height) const
+		bool ValidFilterBounds(int Width, int Height) const
 		{
 			return m_FilterSize == ivec2(Width, Height) &&
 			       m_FilterArea.m_X0 >= 0 && m_FilterArea.m_X0 < m_FilterArea.m_X1 && m_FilterArea.m_X1 <= Width &&
-			       m_FilterArea.m_Y0 >= 0 && m_FilterArea.m_Y0 < m_FilterArea.m_Y1 && m_FilterArea.m_Y1 <= Height &&
+			       m_FilterArea.m_Y0 >= 0 && m_FilterArea.m_Y0 < m_FilterArea.m_Y1 && m_FilterArea.m_Y1 <= Height;
+		}
+
+		bool HasFilterArea(int Width, int Height) const
+		{
+			return ValidFilterBounds(Width, Height) &&
 			       (m_FilterArea.m_X0 != 0 || m_FilterArea.m_Y0 != 0 || m_FilterArea.m_X1 != Width || m_FilterArea.m_Y1 != Height);
 		}
 	};
@@ -582,7 +587,58 @@ public:
 		ivec2 m_DestinationSize = ivec2(0, 0);
 		SBackdropRegions m_Regions;
 		std::array<float, IGraphics::GAUSSIAN_BLUR_MAX_RADIUS + 1> m_aWeights{};
+
+		// 开始离屏绘制时和执行滤镜时使用同一套判断，避免跳过清空后才发现源纹理无法读取。
+		template<typename TTargets>
+		bool CanDraw(int DestinationId, const TTargets &Targets) const
+		{
+			if(m_Radius < 1 || m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS || DestinationId < 0 || m_SourceTargetId < 0 ||
+				m_SourceTargetId == DestinationId || static_cast<size_t>(DestinationId) >= Targets.size() ||
+				static_cast<size_t>(m_SourceTargetId) >= Targets.size())
+				return false;
+			const auto &Source = Targets[m_SourceTargetId];
+			const auto &Destination = Targets[DestinationId];
+			if(Source.m_Width <= 0 || Source.m_Height <= 0 || Destination.m_Width <= 0 || Destination.m_Height <= 0 ||
+				!Source.CanFilterInto(Destination))
+				return false;
+			if(!IGraphics::UsesDualKawasePyramid(m_Mode))
+				return Source.m_Width == Destination.m_Width && Source.m_Height == Destination.m_Height;
+			return m_Upsample ? (Source.m_Width < Destination.m_Width && Source.m_Height < Destination.m_Height) :
+					    (Source.m_Width > Destination.m_Width && Source.m_Height > Destination.m_Height);
+		}
+
+		bool KnownKernel() const
+		{
+			if(IGraphics::UsesDualKawasePyramid(m_Mode))
+				return m_Upsample ? (m_Pass == 1 || m_Pass == 2) : (m_Pass == 0 || m_Pass == 4);
+			return (m_Mode == IGraphics::EBlurMode::GAUSSIAN || m_Mode == IGraphics::EBlurMode::KAWASE) &&
+			       (m_Pass == 0 || m_Pass == 1);
+		}
 	};
+
+	// 单采样、无深度的目标仅含一次不混合的滤镜时，所需像素都会被完整覆盖。
+	// 局部滤镜必须有反向依赖分析的尺寸标记，跨提交、重建或其他局部绘制仍按原规则清空。
+	template<typename TTargets>
+	static bool CanOverwriteWithFilter(const SCommand_RenderTarget_Begin &Begin, const TTargets &Targets)
+	{
+		const SCommand *pNext = Begin.m_pNext;
+		if(!pNext || pNext->m_Cmd != CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS ||
+			!pNext->m_pNext || pNext->m_pNext->m_Cmd != CMD_RENDER_TARGET_END)
+			return false;
+		const auto &Pass = *static_cast<const SCommand_RenderTarget_GaussianBlurPass *>(pNext);
+		if(!Pass.KnownKernel() || !Pass.CanDraw(Begin.m_TargetId, Targets))
+			return false;
+		const auto &Source = Targets[Pass.m_SourceTargetId];
+		const auto &Destination = Targets[Begin.m_TargetId];
+		if(!Destination.CanDiscardForFilter() ||
+			Pass.m_SourceSize != ivec2(static_cast<int>(Source.m_Width), static_cast<int>(Source.m_Height)) ||
+			Pass.m_DestinationSize != ivec2(static_cast<int>(Destination.m_Width), static_cast<int>(Destination.m_Height)))
+			return false;
+		if(Pass.m_Regions.m_Count == 0)
+			return Begin.m_FilterSize == ivec2(0, 0);
+		return Pass.m_Regions.m_Count > 0 && Pass.m_Regions.m_Count <= SBackdropRegions::MAX_REGIONS &&
+		       Begin.ValidFilterBounds(Pass.m_DestinationSize.x, Pass.m_DestinationSize.y);
+	}
 
 	struct SCommand_RenderTarget_Readback : public SCommand
 	{
@@ -1776,14 +1832,8 @@ private:
 				pPass->m_DestinationSize.x <= 0 || pPass->m_DestinationSize.y <= 0 ||
 				(i > 0 && apPasses[i - 1]->m_DestinationSize != pPass->m_SourceSize))
 				return;
-			if(IGraphics::UsesDualKawasePyramid(pPass->m_Mode))
-			{
-				if(pPass->m_Upsample ? (pPass->m_Pass != 1 && pPass->m_Pass != 2) : (pPass->m_Pass != 0 && pPass->m_Pass != 4))
-					return;
-			}
-			else if((pPass->m_Mode != EMode::GAUSSIAN && pPass->m_Mode != EMode::KAWASE) ||
-				pPass->m_Radius <= 0 || pPass->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS ||
-				pPass->m_SourceSize != pPass->m_DestinationSize || (pPass->m_Pass != 0 && pPass->m_Pass != 1))
+			if(!pPass->KnownKernel() || (!IGraphics::UsesDualKawasePyramid(pPass->m_Mode) &&
+				(pPass->m_Radius <= 0 || pPass->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS || pPass->m_SourceSize != pPass->m_DestinationSize)))
 				return;
 			apPasses[i] = pPass;
 			Source = Destination;
@@ -1812,7 +1862,7 @@ private:
 				return;
 		}
 
-		// 目标外的像素不被后续滤镜、回贴或整图消费者读取。保持原视口，在整数像素边界内清空附件。
+		// 目标外的像素不被后续滤镜、回贴或整图消费者读取。保持原视口，标记附件实际需要的范围。
 		for(int i = 0; i < NumPasses; ++i)
 		{
 			const auto &Pass = *apPasses[i];

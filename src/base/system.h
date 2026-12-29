@@ -278,10 +278,11 @@ void net_qos_remove_socket(NETQOS qos);
  * @param addr Where to send the packet.
  * @param data Pointer to the packet data to send.
  * @param size Size of the packet.
+ * @param pTransientFailure 可选。仅单个原生 UDP 目标明确未提交且可立即重试时置为 true。
  *
  * @return On success it returns the number of bytes sent. Returns `-1` on error.
  */
-int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size);
+int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size, bool *pTransientFailure = nullptr);
 
 /**
  * Receives a packet over an UDP socket.

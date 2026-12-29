@@ -1,4 +1,5 @@
 // 图形命令合并的生产接口行为回归测试。
+#include <engine/client/backend/opengl/render_target_create.h>
 #include <engine/client/graphics_threaded.h>
 
 #include <gtest/gtest.h>
@@ -427,6 +428,172 @@ TEST_F(CBackdropSinglePanelTest, InterruptedSourcePreservesFullClears)
 			EXPECT_EQ(static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(p)->m_FilterSize, ivec2(0, 0));
 }
 
+namespace
+{
+	class CFilterLoadTest : public ::testing::Test
+	{
+	protected:
+		std::array<opengl_render_target::STarget, 2> m_aTargets{};
+		CCommandBuffer::SCommand_RenderTarget_Begin m_Begin;
+		CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass m_Filter;
+		CCommandBuffer::SCommand_RenderTarget_End m_End;
+
+		void SetUp() override
+		{
+			m_aTargets[0].m_Texture = 41;
+			m_aTargets[1].m_Texture = 42;
+			m_aTargets[1].m_Framebuffer = 5;
+			for(auto &Target : m_aTargets)
+			{
+				Target.m_Width = 320;
+				Target.m_Height = 180;
+			}
+			m_Begin.m_TargetId = 1;
+			m_Begin.m_pNext = &m_Filter;
+			m_Filter.m_SourceTargetId = 0;
+			m_Filter.m_SourceSize = m_Filter.m_DestinationSize = ivec2(320, 180);
+			m_Filter.m_Radius = 4;
+			m_Filter.m_pNext = &m_End;
+		}
+
+		bool Overwrites() const { return CCommandBuffer::CanOverwriteWithFilter(m_Begin, m_aTargets); }
+	};
+}
+
+TEST_F(CFilterLoadTest, FullPassNeedsContiguousCommandsAndBothTextures)
+{
+	ASSERT_TRUE(Overwrites());
+	m_Filter.m_pNext = nullptr;
+	EXPECT_FALSE(Overwrites());
+	CCommandBuffer::SCommand_Clear Clear;
+	m_Filter.m_pNext = &Clear;
+	Clear.m_pNext = &m_End;
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_pNext = &m_End;
+	m_Begin.m_pNext = &m_End;
+	EXPECT_FALSE(Overwrites());
+	m_Begin.m_pNext = &m_Filter;
+	ASSERT_TRUE(Overwrites());
+
+	m_aTargets[0].m_Texture = m_aTargets[1].m_Texture;
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[0].m_Texture = 0;
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[0].m_Texture = 41;
+	m_aTargets[1].m_Texture = 0;
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[1].m_Texture = 42;
+	m_aTargets[1].m_Framebuffer = 0;
+	EXPECT_FALSE(Overwrites());
+}
+
+TEST_F(CFilterLoadTest, RejectsFeedbackMissingTargetsAndInvalidKernels)
+{
+	m_Filter.m_SourceTargetId = m_Begin.m_TargetId;
+	EXPECT_FALSE(m_Filter.CanDraw(1, m_aTargets));
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_SourceTargetId = -1;
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_SourceTargetId = 2;
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_SourceTargetId = 0;
+	m_Begin.m_TargetId = 2;
+	EXPECT_FALSE(Overwrites());
+	m_Begin.m_TargetId = 1;
+	m_Filter.m_Radius = 0;
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_Radius = IGraphics::GAUSSIAN_BLUR_MAX_RADIUS + 1;
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_Radius = IGraphics::GAUSSIAN_BLUR_MAX_RADIUS;
+	ASSERT_TRUE(Overwrites());
+	m_Filter.m_Pass = 2;
+	EXPECT_FALSE(Overwrites());
+}
+
+TEST_F(CFilterLoadTest, RetainsClearsForDepthMultisampleAndReusedSlots)
+{
+	m_aTargets[1].m_HasDepth = true;
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[1].m_HasDepth = false;
+	m_aTargets[1].m_SampleCount = 4;
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[1].m_SampleCount = 1;
+	ASSERT_TRUE(Overwrites());
+
+	m_aTargets[1].m_Height = 181;
+	EXPECT_FALSE(m_Filter.CanDraw(1, m_aTargets));
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[0].m_Height = 181;
+	EXPECT_TRUE(m_Filter.CanDraw(1, m_aTargets));
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_DestinationSize.y = 181;
+	EXPECT_FALSE(Overwrites());
+	m_Filter.m_SourceSize.y = 181;
+	EXPECT_TRUE(Overwrites());
+}
+
+TEST_F(CFilterLoadTest, DualPassNeedsBothAxesAndAConsistentDirection)
+{
+	m_Filter.m_Mode = IGraphics::EBlurMode::DUAL;
+	m_Filter.m_Pass = 4;
+	ASSERT_FALSE(Overwrites());
+	m_aTargets[1].m_Width = m_Filter.m_DestinationSize.x = 160;
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[1].m_Height = m_Filter.m_DestinationSize.y = 90;
+	EXPECT_TRUE(Overwrites());
+	m_Filter.m_Upsample = true;
+	m_Filter.m_Pass = 1;
+	EXPECT_FALSE(Overwrites());
+	m_aTargets[1].m_Width = m_Filter.m_DestinationSize.x = 640;
+	m_aTargets[1].m_Height = m_Filter.m_DestinationSize.y = 360;
+	EXPECT_TRUE(Overwrites());
+	m_Filter.m_Pass = 4;
+	EXPECT_FALSE(Overwrites());
+}
+
+TEST_F(CFilterLoadTest, PartialFilterNeedsProofThatNoReaderObservesTheGaps)
+{
+	ASSERT_TRUE(m_Filter.m_Regions.Add({0.125f, 0.125f, 0.875f, 0.875f}));
+	EXPECT_FALSE(Overwrites());
+	m_Begin.m_FilterArea = m_Filter.m_Regions.m_aRects[0].Scissor(320, 180);
+	m_Begin.m_FilterSize = ivec2(320, 179);
+	EXPECT_FALSE(Overwrites());
+	m_Begin.m_FilterSize = m_Filter.m_DestinationSize;
+	EXPECT_TRUE(Overwrites());
+	m_Begin.m_FilterArea.m_X1 = 321;
+	EXPECT_FALSE(Overwrites());
+}
+
+TEST_F(CBackdropPyramidTest, EveryLevelOverwritesTheProvenRegionsEvenWhenTheirEnvelopeIsFullScreen)
+{
+	std::array<opengl_render_target::STarget, 4> aTargets{};
+	for(auto *pPass : m_apPasses)
+	{
+		pPass->m_Radius = 4;
+		auto &Source = aTargets[pPass->m_SourceTargetId];
+		Source.m_Texture = pPass->m_SourceTargetId + 1;
+		Source.m_Width = pPass->m_SourceSize.x;
+		Source.m_Height = pPass->m_SourceSize.y;
+	}
+	aTargets[3].m_Texture = 4;
+	aTargets[3].m_Width = 1921;
+	aTargets[3].m_Height = 1081;
+	for(auto &Target : aTargets)
+		Target.m_Framebuffer = Target.m_Texture;
+	m_Buffer.DiscardUnusedBackdrop(true);
+	ASSERT_EQ(m_apPasses.back()->m_Regions.m_Count, 2);
+	int Passes = 0;
+	for(const auto *p = m_Buffer.Head(); p; p = p->m_pNext)
+	{
+		if(p->m_Cmd != CCommandBuffer::CMD_RENDER_TARGET_BEGIN)
+			continue;
+		const auto &Begin = *static_cast<const CCommandBuffer::SCommand_RenderTarget_Begin *>(p);
+		EXPECT_TRUE(CCommandBuffer::CanOverwriteWithFilter(Begin, aTargets));
+		++Passes;
+	}
+	EXPECT_EQ(Passes, 4);
+}
+
 TEST_F(CBackdropPyramidTest, FourSeparateHudAreasStayClippedThroughTheWholePyramid)
 {
 	m_Buffer.UseBackdropRegion({0.9f, 0.0f, 1.0f, 0.1f});
@@ -684,6 +851,61 @@ TEST_F(CGraphicsCommandBatchTest, ExternalSourceClipsAllBlurStagesAndKeepsEarlie
 			EXPECT_FLOAT_EQ(Rect.m_V0, 0.25f);
 	}
 	EXPECT_EQ(Passes, 2);
+}
+
+TEST_F(CGraphicsCommandBatchTest, CrossingPanelsRetainBlurTapsWithoutCapturingUnrelatedCorners)
+{
+	using TCapture = CCommandBuffer::SCommand_RenderTarget_CaptureBackbuffer;
+	using TPass = CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass;
+	m_Buffer.BeginBackdropCommands();
+	TCapture Capture;
+	Capture.m_TargetId = 0;
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Capture));
+	for(int i = 0; i < 2; ++i)
+	{
+		CCommandBuffer::SCommand_RenderTarget_Begin Begin;
+		Begin.m_TargetId = i + 1;
+		TPass Pass;
+		Pass.m_SourceTargetId = i;
+		Pass.m_SourceSize = Pass.m_DestinationSize = ivec2(128, 128);
+		Pass.m_Pass = i;
+		Pass.m_Horizontal = i == 0;
+		Pass.m_Radius = 4;
+		ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Begin));
+		ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Pass));
+		ASSERT_TRUE(m_Buffer.AddCommandUnsafe(CCommandBuffer::SCommand_RenderTarget_End{}));
+	}
+	m_Buffer.EndBackdropCommands();
+	m_Buffer.UseBackdropRegion({0.f, 0.4375f, 1.f, 0.5625f});
+	m_Buffer.UseBackdropRegion({0.4375f, 0.f, 0.5625f, 1.f});
+	m_Buffer.DiscardUnusedBackdrop(true);
+
+	const auto Writes = [](const SBackdropRegions &Regions, int X, int Y) {
+		const SBackdropScissors Clips(Regions, ivec2(128, 128));
+		int Count = 0;
+		for(int i = 0; i < Clips.m_Count; ++i)
+		{
+			const auto &R = Clips.m_aRects[i];
+			Count += X >= R.m_X0 && X < R.m_X1 && Y >= R.m_Y0 && Y < R.m_Y1;
+		}
+		return Count;
+	};
+	int Stage = 0;
+	for(const auto *p = m_Buffer.Head(); p; p = p->m_pNext)
+	{
+		if(p->m_Cmd != CCommandBuffer::CMD_RENDER_TARGET_CAPTURE_BACKBUFFER && p->m_Cmd != CCommandBuffer::CMD_RENDER_TARGET_GAUSSIAN_BLUR_PASS)
+			continue;
+		const bool IsCapture = p->m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_CAPTURE_BACKBUFFER;
+		ASSERT_EQ(IsCapture, Stage == 0);
+		const auto &Regions = IsCapture ? static_cast<const TCapture *>(p)->m_Regions : static_cast<const TPass *>(p)->m_Regions;
+		EXPECT_EQ(Writes(Regions, 64, 64), 1);
+		EXPECT_EQ(Writes(Regions, 8, 8), 0);
+		// 第一遍横向滤镜读左右邻居，第二遍纵向滤镜读上下邻居。
+		EXPECT_EQ(Writes(Regions, 51, 8), Stage == 0 ? 1 : 0);
+		EXPECT_EQ(Writes(Regions, 8, 51), Stage < 2 ? 1 : 0);
+		++Stage;
+	}
+	EXPECT_EQ(Stage, 3);
 }
 
 TEST_F(CGraphicsCommandBatchTest, KarisCapturePrepassStillClipsBackToHalfResolutionCapture)

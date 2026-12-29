@@ -343,39 +343,144 @@ bool CCollision::HasPenaltyAt(int Index, vec2 Pos) const
 	return QmCollision::HasPenaltyTile(*this, Index) || HasQmAxiomQuadPenalty(Pos);
 }
 
-bool CCollision::HasDeathAtCorners(vec2 Center, vec2 FirstOffset) const
+namespace
+{
+	// 四角只需计算两列和两行。坐标与静态图格分开保存，单格内的动态边界仍逐点判断。
+	struct SDeathBox
+	{
+		const CTile *m_pGame;
+		const CTile *m_pFront;
+		float m_aX[2];
+		float m_aY[2];
+		int m_aColumns[2];
+		int m_aRows[2];
+
+		SDeathBox(const CCollision &Map, vec2 Center, vec2 FirstOffset) :
+			m_pGame(Map.GameLayer()), m_pFront(Map.FrontLayer()), m_aX{Center.x + FirstOffset.x, Center.x - FirstOffset.x}, m_aY{Center.y + FirstOffset.y, Center.y - FirstOffset.y}
+		{
+		}
+
+		template<bool Rounded>
+		void Project(int Width, int Height)
+		{
+			// 与 GetTile 和 GetFrontTile 一致。先偏移再取整，不能平移取整后的中心。
+			for(int i = 0; i < 2; ++i)
+			{
+				const int X = round_to_int(m_aX[i]);
+				const int Y = round_to_int(m_aY[i]);
+				m_aColumns[i] = std::clamp(X / 32, 0, Width - 1);
+				m_aRows[i] = std::clamp(Y / 32, 0, Height - 1) * Width;
+				if constexpr(Rounded)
+				{
+					m_aX[i] = static_cast<float>(X);
+					m_aY[i] = static_cast<float>(Y);
+				}
+			}
+		}
+
+		bool Death(int Index) const
+		{
+			return m_pGame[Index].m_Index == TILE_DEATH || (m_pFront && m_pFront[Index].m_Index == TILE_DEATH);
+		}
+		bool Visible(int Index) const
+		{
+			// 实体、死亡、禁钩或禁激光格优先于动态层，前景只独立贡献死亡判定。
+			const int Tile = m_pGame[Index].m_Index;
+			return Tile < TILE_SOLID || Tile > TILE_NOLASER;
+		}
+	};
+}
+
+template<bool RoundedWithCenter>
+bool CCollision::HasDeathAtBox(vec2 Center, vec2 FirstOffset) const
 {
 	if(!m_pTiles || m_Width <= 0 || m_Height <= 0)
 		return false;
-	const float aX[] = {Center.x + FirstOffset.x, Center.x - FirstOffset.x};
-	const float aY[] = {Center.y + FirstOffset.y, Center.y - FirstOffset.y};
-	// 与 GetTile 和 GetFrontTile 一致，每条边只舍入、夹取一次。
-	const int aColumns[] = {std::clamp(round_to_int(aX[0]) / 32, 0, m_Width - 1), std::clamp(round_to_int(aX[1]) / 32, 0, m_Width - 1)};
-	const int aRows[] = {std::clamp(round_to_int(aY[0]) / 32, 0, m_Height - 1) * m_Width, std::clamp(round_to_int(aY[1]) / 32, 0, m_Height - 1) * m_Width};
-	const auto Death = [&](int Index) {
-		return m_pTiles[Index].m_Index == TILE_DEATH || (m_pFront && m_pFront[Index].m_Index == TILE_DEATH);
-	};
-	if(!m_pQmAxiomQuads || !m_pQmAxiomQuads->HasDeathLayer())
+	SDeathBox Box(*this, Center, FirstOffset);
+	ivec2 RoundedCenter;
+	int CenterIndex = -1;
+	if constexpr(RoundedWithCenter)
 	{
-		const bool TwoRows = aRows[0] != aRows[1];
-		const auto ColumnDeath = [&](int X) { return Death(X + aRows[0]) || (TwoRows && Death(X + aRows[1])); };
-		return ColumnDeath(aColumns[0]) || (aColumns[0] != aColumns[1] && ColumnDeath(aColumns[1]));
+		RoundedCenter = ivec2(round_to_int(Center.x), round_to_int(Center.y));
+		CenterIndex = std::clamp(RoundedCenter.x / 32, 0, m_Width - 1) +
+			      std::clamp(RoundedCenter.y / 32, 0, m_Height - 1) * m_Width;
+		if(Box.Death(CenterIndex))
+			return true;
 	}
 
-	// 实体、死亡、禁钩或禁激光格优先于动态层。同一格内也必须保留各个角的精确位置。
-	std::array<vec2, 4> aPoints;
+	Box.Project<RoundedWithCenter>(m_Width, m_Height);
+	if(!m_pQmAxiomQuads || !m_pQmAxiomQuads->HasDeathLayer())
+	{
+		const auto CornerDeath = [&](int Index) {
+			if constexpr(RoundedWithCenter)
+				if(Index == CenterIndex)
+					return false;
+			return Box.Death(Index);
+		};
+		const bool TwoRows = Box.m_aRows[0] != Box.m_aRows[1];
+		const auto ColumnDeath = [&](int X) { return CornerDeath(X + Box.m_aRows[0]) || (TwoRows && CornerDeath(X + Box.m_aRows[1])); };
+		return ColumnDeath(Box.m_aColumns[0]) || (Box.m_aColumns[0] != Box.m_aColumns[1] && ColumnDeath(Box.m_aColumns[1]));
+	}
+
+	std::array<vec2, RoundedWithCenter ? 5 : 4> aPoints;
 	size_t Count = 0;
+	if constexpr(RoundedWithCenter)
+	{
+		if(Box.Visible(CenterIndex))
+			aPoints[Count++] = vec2(RoundedCenter.x, RoundedCenter.y);
+	}
 	for(int x = 0; x < 2; ++x)
 		for(int y = 0; y < 2; ++y)
 		{
-			const int Index = aColumns[x] + aRows[y];
-			if(Death(Index))
+			const int Index = Box.m_aColumns[x] + Box.m_aRows[y];
+			if(Box.Death(Index))
 				return true;
-			const int Tile = m_pTiles[Index].m_Index;
-			if(Tile < TILE_SOLID || Tile > TILE_NOLASER)
-				aPoints[Count++] = vec2(aX[x], aY[y]);
+			if(Box.Visible(Index))
+				aPoints[Count++] = vec2(Box.m_aX[x], Box.m_aY[y]);
 		}
 	return m_pQmAxiomQuads->HasDeathAtAny(std::span<const vec2>(aPoints.data(), Count));
+}
+
+CCollision::SCharacterCheckPoints CCollision::CharacterCheckPoints(vec2 Center, float CornerOffset) const
+{
+	SCharacterCheckPoints Result;
+	SDeathBox Box(*this, Center, vec2(CornerOffset, CornerOffset));
+	for(size_t i = 0; i < Result.m_aCorners.size(); ++i)
+		Result.m_aCorners[i] = vec2(Box.m_aX[i / 2], Box.m_aY[i % 2]);
+
+	const int Index = GetPureMapIndex(Center);
+	if(Index < 0)
+		return Result;
+	const auto Freeze = [](int Tile) { return Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE; };
+	Result.m_Freeze = Freeze(m_pTiles[Index].m_Index) || (m_pFront && Freeze(m_pFront[Index].m_Index)) ||
+			  (m_pSwitch && Freeze(m_pSwitch[Index].m_Type));
+
+	Box.Project<false>(m_Width, m_Height);
+	const bool Dynamic = m_pQmAxiomQuads && m_pQmAxiomQuads->HasDeathLayer();
+	uint8_t Visible = 0;
+	for(size_t i = 0; i < Result.m_aCorners.size(); ++i)
+	{
+		const int Corner = Box.m_aColumns[i / 2] + Box.m_aRows[i % 2];
+		if(Box.Death(Corner))
+			Result.m_DeathMask |= 1u << i;
+		else if(Dynamic && Box.Visible(Corner))
+			Visible |= 1u << i;
+	}
+	if(Visible)
+		Result.m_DeathMask |= m_pQmAxiomQuads->DeathCornerMask(Result.m_aCorners, Visible);
+	return Result;
+}
+
+bool CCollision::HasDeathAtCorners(vec2 Center, vec2 FirstOffset) const
+{
+	return HasDeathAtBox<false>(Center, FirstOffset);
+}
+
+bool CCollision::EnteredDeathAtRoundedBox(vec2 Before, vec2 After, float CornerOffset) const
+{
+	// 两端均按步进后的地图判定，静止时不会新进入。终点安全时无须再查起点。
+	const vec2 FirstOffset(CornerOffset, -CornerOffset);
+	return Before != After && HasDeathAtBox<true>(After, FirstOffset) && !HasDeathAtBox<true>(Before, FirstOffset);
 }
 
 CQmAxiomPenaltyArea CCollision::PrepareQuadPenaltyArea(vec2 Center, float Radius) const

@@ -153,6 +153,14 @@ void AppendSdlKeyEvents(TEvents &vEvents, const SSdlKeyEvent *pKeys, size_t NumK
 	}
 }
 
+// SDL3 合并了两个静音扫描码。按下、重复和松开都将两个旧键名作为同一批事件提交。
+template<typename TEvents>
+void AppendSdlKeyEvent(TEvents &vEvents, int Key, int Flags, uint32_t InputCount, bool (&aCurrent)[KEY_LAST], bool (&aFrame)[KEY_LAST])
+{
+	const SSdlKeyEvent aKeys[] = {{Key, Flags}, {KEY_AUDIOMUTE, Flags}};
+	AppendSdlKeyEvents(vEvents, aKeys, Key == KEY_MUTE ? 2 : 1, InputCount, aCurrent, aFrame);
+}
+
 // SDL3文本按完整UTF-8分块；同一访问器用于预计算和实际提交，源文本须在期间稳定。
 template<typename TEmit>
 void VisitSdlTextEvents(const char *pText, uint32_t InputCount, TEmit &&Emit)
@@ -234,43 +242,5 @@ constexpr int SdlScancodeToKey(int Scancode)
 	default: return KEY_UNKNOWN;
 	}
 }
-
-// 全局查询供界面显示，独立于失焦时清空的窗口按键。只复制 SDL 本轮的原始状态，
-// 查询普通按键时直接索引。媒体键等旧绑定只在实际读取时合并别名。
-class CSdlKeyboardSnapshot
-{
-	static constexpr int SCANCODES = [] {
-		int Count = static_cast<int>(SDL_SCANCODE_COUNT);
-		while(Count > 0 && SdlScancodeToKey(Count - 1) == KEY_UNKNOWN)
-			--Count;
-		return Count;
-	}();
-	bool m_aPressed[SCANCODES]{};
-	int m_Count = 0;
-
-public:
-	void Capture(const bool *pState, int Count)
-	{
-		m_Count = pState ? std::clamp(Count, 0, SCANCODES) : 0;
-		if(m_Count)
-			std::copy_n(pState, m_Count, m_aPressed);
-	}
-
-	bool IsPressed(int Key) const
-	{
-		if(Key <= KEY_UNKNOWN || Key >= KEY_LAST)
-			return false;
-		if(Key == KEY_AUDIOMUTE)
-			Key = KEY_MUTE;
-		if(Key <= SDL_SCANCODE_MODE)
-			return Key < m_Count && m_aPressed[Key];
-		for(int Scan = SDL_SCANCODE_MODE + 1; Scan < m_Count; ++Scan)
-		{
-			if(m_aPressed[Scan] && SdlScancodeToKey(Scan) == Key)
-				return true;
-		}
-		return false;
-	}
-};
 
 #endif // ENGINE_CLIENT_INPUT_SDL3_H

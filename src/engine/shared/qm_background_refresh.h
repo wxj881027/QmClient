@@ -71,4 +71,32 @@ void QmWaitForWindowsIdle(std::chrono::nanoseconds Delay, FTryWait TryWait, FSle
 		SleepFor(TimeoutMs);
 }
 
+// 后台一帧可能持续整秒。窗口重新激活时允许提前一次回到 SDL，若没有真正切回
+// 前台，同一个帧截止点仍按原节拍等待，避免无关窗口消息让后台循环持续空转。
+class CQmWindowsIdle
+{
+	using TTime = std::chrono::nanoseconds;
+	TTime m_Interrupted = TTime::min();
+
+public:
+	enum class EWake
+	{
+		ELAPSED,
+		WINDOW,
+		FAILED,
+	};
+
+	template<typename TWait, typename TSleep>
+	void Wait(TTime Delay, TTime Deadline, bool Inactive, TWait TryWait, TSleep SleepFor)
+	{
+		if(!Inactive)
+			m_Interrupted = TTime::min();
+		QmWaitForWindowsIdle(Delay, [&](int64_t DueTime, uint32_t TimeoutMs) {
+			const auto Result = TryWait(DueTime, TimeoutMs, Inactive && Deadline != m_Interrupted);
+			if(Result == EWake::WINDOW)
+				m_Interrupted = Deadline;
+			return Result != EWake::FAILED; }, SleepFor);
+	}
+};
+
 #endif // ENGINE_SHARED_QM_BACKGROUND_REFRESH_H

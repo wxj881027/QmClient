@@ -1089,8 +1089,31 @@ static void priv_net_udp_send_failed(NETSOCKET sock, const NETADDR *addr)
 }
 #endif
 
-int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size)
+static bool priv_net_would_block(int Error)
 {
+#if defined(CONF_FAMILY_WINDOWS)
+	return Error == WSAEWOULDBLOCK;
+#elif EWOULDBLOCK != EAGAIN
+	return Error == EWOULDBLOCK || Error == EAGAIN;
+#else
+	return Error == EWOULDBLOCK;
+#endif
+}
+
+static bool priv_net_transient_send_error(int Error)
+{
+	// 仅接受系统明确拒绝本次提交的错误。网络不可达、地址异常和连接关闭都不重试。
+#if defined(CONF_FAMILY_WINDOWS)
+	return priv_net_would_block(Error) || Error == WSAENOBUFS;
+#else
+	return priv_net_would_block(Error) || Error == EINTR || Error == ENOBUFS;
+#endif
+}
+
+int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size, bool *pTransientFailure)
+{
+	if(pTransientFailure)
+		*pTransientFailure = false;
 	int d = -1;
 	bool AnySuccess = false;
 	int SuccessfulResult = -1;
@@ -1113,6 +1136,8 @@ int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size
 			}
 
 			d = sendto(sock->ipv4sock, (const char *)data, size, 0, (sockaddr *)&sa, sizeof(sa));
+			if(d < 0 && pTransientFailure && (addr->type & ~NETTYPE_TW7) == NETTYPE_IPV4)
+				*pTransientFailure = priv_net_transient_send_error(net_errno());
 #if defined(CONF_PLATFORM_IOS)
 			if(d < 0)
 			{
@@ -1173,6 +1198,8 @@ int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size
 			}
 
 			d = sendto(sock->ipv6sock, (const char *)data, size, 0, (sockaddr *)&sa, sizeof(sa));
+			if(d < 0 && pTransientFailure && (addr->type & ~NETTYPE_TW7) == NETTYPE_IPV6)
+				*pTransientFailure = priv_net_transient_send_error(net_errno());
 #if defined(CONF_PLATFORM_IOS)
 			if(d < 0)
 			{
@@ -1388,17 +1415,6 @@ ENetUdpWake net_udp_wait_input(const NETSOCKET *pSockets, size_t Count, std::chr
 	return priv_net_udp_wait(pSockets, Count, Timeout, &Input);
 }
 #endif
-
-static bool priv_net_would_block(int Error)
-{
-#if defined(CONF_FAMILY_WINDOWS)
-	return Error == WSAEWOULDBLOCK;
-#elif EWOULDBLOCK != EAGAIN
-	return Error == EWOULDBLOCK || Error == EAGAIN;
-#else
-	return Error == EWOULDBLOCK;
-#endif
-}
 
 ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pData, int &Bytes)
 {

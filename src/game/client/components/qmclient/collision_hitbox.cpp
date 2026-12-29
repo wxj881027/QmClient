@@ -344,10 +344,6 @@ void CCollisionHitbox::RenderTeeHitboxes(const CQmHitboxView &View)
 	const float PointSize = 3.0f;
 	const float SampleOffset = CCharacterCore::PhysicalSize() / 3.0f;
 
-	auto IsFreezeTile = [](int Tile) {
-		return Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE;
-	};
-
 	const auto &Scene = GameClient()->Scene();
 	for(const int ClientId : View.m_Tees)
 	{
@@ -360,28 +356,14 @@ void CCollisionHitbox::RenderTeeHitboxes(const CQmHitboxView &View)
 
 		if(View.m_Visibility.m_TeeCheckPoints)
 		{
-			// 冻结判定取角色中心所在的地图格。
-			const int Index = Collision()->GetPureMapIndex(Position);
-			const int Tile = Collision()->GetTileIndex(Index);
-			const int FrontTile = Collision()->GetFrontTileIndex(Index);
-			const int SwitchTile = Collision()->GetSwitchType(Index);
-			const bool FreezeHit = IsFreezeTile(Tile) || IsFreezeTile(FrontTile) || IsFreezeTile(SwitchTile);
-			const float FreezeAlpha = FreezeHit ? PlayerAlpha : PlayerAlpha * 0.35f;
+			const auto Samples = Collision()->CharacterCheckPoints(Position, SampleOffset);
+			const float FreezeAlpha = Samples.m_Freeze ? PlayerAlpha : PlayerAlpha * 0.35f;
 			DrawCross(Position, PointSize, FreezeColor(FreezeAlpha));
-
-			// 死亡判定取角色周围的四个采样点。
-			const vec2 DeathOffsets[4] = {
-				{SampleOffset, SampleOffset},
-				{SampleOffset, -SampleOffset},
-				{-SampleOffset, SampleOffset},
-				{-SampleOffset, -SampleOffset}};
-			for(const vec2 &Offset : DeathOffsets)
+			for(size_t i = 0; i < Samples.m_aCorners.size(); ++i)
 			{
-				const vec2 SamplePos = Position + Offset;
-				const bool DeathHit = Collision()->GetCollisionAt(SamplePos.x, SamplePos.y) == TILE_DEATH ||
-						      Collision()->GetFrontCollisionAt(SamplePos.x, SamplePos.y) == TILE_DEATH;
+				const bool DeathHit = (Samples.m_DeathMask & (1u << i)) != 0;
 				const float DeathAlpha = DeathHit ? PlayerAlpha : PlayerAlpha * 0.35f;
-				DrawCross(SamplePos, PointSize, ColorRGBA(0.0f, 0.0f, 0.0f, DeathAlpha));
+				DrawCross(Samples.m_aCorners[i], PointSize, ColorRGBA(0.0f, 0.0f, 0.0f, DeathAlpha));
 			}
 		}
 	}

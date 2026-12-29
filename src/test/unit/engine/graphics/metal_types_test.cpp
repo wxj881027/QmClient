@@ -29,6 +29,45 @@ TEST(MetalTypes, SpritePacketsGrowWithActualPoseAndColorCount)
 	EXPECT_EQ(MetalSpritePacketBytes(std::numeric_limits<size_t>::max(), false), 0u);
 }
 
+TEST(MetalTypes, FilterPlaneKeepsTheSameTexelRowsAcrossPasses)
+{
+	const auto &Plane = gs_MetalFilterPlane;
+	const auto &Mvp = Plane.m_Uniforms.m_MVP.m_v;
+	const float aExpectedUv[][2] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+	for(size_t i = 0; i < Plane.m_aVertices.size(); ++i)
+	{
+		const auto &V = Plane.m_aVertices[i];
+		const float X = Mvp[0] * V.m_X + Mvp[4] * V.m_Y + Mvp[12];
+		const float Y = Mvp[1] * V.m_X + Mvp[5] * V.m_Y + Mvp[13];
+		EXPECT_EQ((X + 1.f) * 0.5f, V.m_U);
+		EXPECT_EQ((1.f - Y) * 0.5f, V.m_V);
+		EXPECT_EQ(V.m_U, aExpectedUv[i][0]);
+		EXPECT_EQ(V.m_V, aExpectedUv[i][1]);
+		EXPECT_EQ(V.m_Color, 0xffffffffu);
+		EXPECT_EQ(Plane.m_Uniforms.m_Color.m_v[i], 1.f);
+	}
+	EXPECT_EQ(Mvp[15], 1.f);
+	EXPECT_EQ(offsetof(SMetalFilterPlane, m_Uniforms) % 256, 0u);
+}
+
+TEST(MetalTypes, FilterPassPreservesTheLastTwoTapsAlongsideThePassNumber)
+{
+	const std::array<float, 11> Weights = {1.f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.3f, 0.2f, 0.1f, 0.01f};
+	const auto Data = MetalFilterUniforms(0.f, 1.f / 1081.f, 10, 0, 1, Weights);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[0], 0.f);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[1], 1.f / 1081.f);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[2], 10.f);
+	EXPECT_EQ(Data.m_TexelOffsetRadius.m_v[3], 0.f);
+	EXPECT_EQ(Data.m_Weights0.m_v[0], 1.f);
+	EXPECT_EQ(Data.m_Weights0.m_v[3], 0.7f);
+	EXPECT_EQ(Data.m_Weights1.m_v[0], 0.6f);
+	EXPECT_EQ(Data.m_Weights1.m_v[3], 0.3f);
+	EXPECT_EQ(Data.m_Weights2.m_v[0], 0.2f);
+	EXPECT_EQ(Data.m_Weights2.m_v[1], 0.1f);
+	EXPECT_EQ(Data.m_Weights2.m_v[2], 0.01f);
+	EXPECT_EQ(Data.m_Weights2.m_v[3], 1.f);
+}
+
 TEST(MetalTypes, StreamLayoutReservesOneContiguousDrawWithOptionalFragmentData)
 {
 	SMetalStreamLayout Layout{};

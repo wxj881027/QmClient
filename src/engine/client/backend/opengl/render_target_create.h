@@ -20,6 +20,13 @@ namespace opengl_render_target
 		TWGLuint m_DepthRenderbuffer = 0;
 		TWGLuint m_MultisampleDepthRenderbuffer = 0;
 		bool m_HasDepth = false;
+
+		bool CanDiscardForFilter() const { return m_SampleCount == 1 && !m_HasDepth; }
+
+		bool CanFilterInto(const STarget &Destination) const
+		{
+			return m_Texture != 0 && Destination.m_Texture != 0 && m_Texture != Destination.m_Texture && Destination.m_Framebuffer != 0;
+		}
 	};
 
 	struct SBindings

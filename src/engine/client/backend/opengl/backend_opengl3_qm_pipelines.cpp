@@ -769,17 +769,10 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *pCommand)
 {
-	if(!m_GaussianBlurProgramValid || !m_RenderTargetActive || m_ActiveRenderTargetId < 0 || pCommand->m_SourceTargetId < 0 ||
-		(size_t)m_ActiveRenderTargetId >= m_vRenderTargets.size() || (size_t)pCommand->m_SourceTargetId >= m_vRenderTargets.size() ||
-		pCommand->m_SourceTargetId == m_ActiveRenderTargetId || pCommand->m_Radius < 1 || pCommand->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS)
+	if(!m_GaussianBlurProgramValid || !m_RenderTargetActive || !pCommand->CanDraw(m_ActiveRenderTargetId, m_vRenderTargets))
 		return;
 	const SOpenGLRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
 	const SOpenGLRenderTarget &Destination = m_vRenderTargets[m_ActiveRenderTargetId];
-	const bool DualKawase = IGraphics::UsesDualKawasePyramid(pCommand->m_Mode);
-	if(Source.m_Texture == 0 || Destination.m_Texture == 0 || Source.m_Width <= 0 || Source.m_Height <= 0 || Destination.m_Width <= 0 || Destination.m_Height <= 0 ||
-		(!DualKawase && (Source.m_Width != Destination.m_Width || Source.m_Height != Destination.m_Height)) ||
-		(DualKawase && (pCommand->m_Upsample ? (Source.m_Width >= Destination.m_Width || Source.m_Height >= Destination.m_Height) : (Source.m_Width <= Destination.m_Width || Source.m_Height <= Destination.m_Height))))
-		return;
 
 	UseProgram(m_pGaussianBlurProgram);
 	if(m_LastBlendMode != EBlendMode::NONE)

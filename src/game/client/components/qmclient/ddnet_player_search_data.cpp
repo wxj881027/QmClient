@@ -69,19 +69,17 @@ try
 	if(Response.empty() || Response.size() > MAX_DDNET_PLAYER_SEARCH_JSON_BYTES)
 		return EQmDdnetPlayerSearchStatus::INVALID_RESPONSE;
 
-	json_settings Settings{};
-	char aError[json_error_max] = {};
-	const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(
-		JsonParseEx(&Settings, Response.data(), Response.size(), aError), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(Response.data(), Response.size(), 0);
 	if(!pRoot || pRoot->type != json_object)
 		return EQmDdnetPlayerSearchStatus::INVALID_RESPONSE;
 
-	const json_value *pPlayer = JsonField(pRoot.get(), "player");
+	const json_value *pPlayer = JsonField(pRoot, "player");
 	std::string PlayerName;
 	if(!ReadText(pPlayer, MAX_DDNET_PLAYER_SEARCH_NAME_BYTES, PlayerName) || PlayerName.empty())
 		return EQmDdnetPlayerSearchStatus::NOT_FOUND;
 
-	const json_value *pPoints = JsonField(pRoot.get(), "points");
+	const json_value *pPoints = JsonField(pRoot, "points");
 	const json_value *pTotalPoints = JsonField(pPoints, "points");
 	if(pTotalPoints == nullptr || pTotalPoints->type != json_integer || pTotalPoints->u.integer < 0)
 		return EQmDdnetPlayerSearchStatus::INVALID_RESPONSE;

@@ -830,12 +830,8 @@ int CQmAxiomQuadCollision::TileAt(vec2 Pos, bool SolidOnly) const
 	return FirstTile(Pos, SolidOnly ? MASK_SOLID : MASK_ALL);
 }
 
-bool CQmAxiomQuadCollision::HasDeathAtAny(std::span<const vec2> Points) const
+CQmAxiomQuadCollision::CQuery CQmAxiomQuadCollision::AllLayersAt(std::span<const vec2> Points) const
 {
-	if(!HasDeathLayer() || Points.empty())
-		return false;
-	if(Points.size() == 1)
-		return TileAt(Points.front()) == TILE_DEATH;
 	vec2 Min = Points.front(), Max = Min;
 	for(vec2 Point : Points.subspan(1))
 	{
@@ -846,11 +842,32 @@ bool CQmAxiomQuadCollision::HasDeathAtAny(std::span<const vec2> Points) const
 	}
 	// 与 GetCollisionAt 相同，所有图层中第一个命中的四边形决定结果。
 	// 不能只筛死亡区，否则重叠于上层的终点、冻结区或实体会失去遮挡作用。
-	const CQuery Query(*this, Min, Max, MASK_ALL);
+	return CQuery(*this, Min, Max, MASK_ALL);
+}
+
+bool CQmAxiomQuadCollision::HasDeathAtAny(std::span<const vec2> Points) const
+{
+	if(!HasDeathLayer() || Points.empty())
+		return false;
+	if(Points.size() == 1)
+		return TileAt(Points.front()) == TILE_DEATH;
+	const CQuery Query = AllLayersAt(Points);
 	for(vec2 Point : Points)
 		if(Query.FirstTileWithin(Point, MASK_ALL, m_Revision) == TILE_DEATH)
 			return true;
 	return false;
+}
+
+uint8_t CQmAxiomQuadCollision::DeathCornerMask(const std::array<vec2, 4> &aCorners, uint8_t VisibleMask) const
+{
+	if(!VisibleMask || !HasDeathLayer())
+		return 0;
+	const CQuery Query = AllLayersAt(aCorners);
+	uint8_t Mask = 0;
+	for(size_t i = 0; i < aCorners.size(); ++i)
+		if((VisibleMask & (1u << i)) && Query.FirstTileWithin(aCorners[i], MASK_ALL, m_Revision) == TILE_DEATH)
+			Mask |= 1u << i;
+	return Mask;
 }
 
 bool CQmAxiomQuadCollision::HasTile(vec2 Pos, int Tile) const

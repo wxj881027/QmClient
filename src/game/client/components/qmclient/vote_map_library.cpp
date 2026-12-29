@@ -18,7 +18,6 @@
 
 namespace
 {
-	using CJson = std::unique_ptr<json_value, decltype(&json_value_free)>;
 	constexpr size_t MAX_CATALOG_BYTES = 8 * 1024 * 1024;
 
 	std::string StringField(const json_value *pObject, const char *pKey, size_t MaxLength)
@@ -197,7 +196,8 @@ bool QmVoteMaps::ParseCatalog(const char *pJson, size_t Length, std::vector<SMap
 {
 	if(pJson == nullptr || Length == 0 || Length > MAX_CATALOG_BYTES)
 		return false;
-	CJson pRoot(JsonParse(pJson, Length), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pJson, Length, 0);
 	if(!pRoot || pRoot->type != json_array || pRoot->u.array.length > 20000)
 		return false;
 	std::vector<SMap> vParsed;
@@ -231,16 +231,17 @@ bool QmVoteMaps::ParseDetails(const char *pJson, size_t Length, const SMap &Map,
 {
 	if(pJson == nullptr || Length == 0 || Length > 2 * 1024 * 1024)
 		return false;
-	CJson pRoot(JsonParse(pJson, Length), json_value_free);
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pJson, Length, 0);
 	if(!pRoot || pRoot->type != json_object ||
-		StringField(pRoot.get(), "name", MAX_MAP_LENGTH - 1) != Map.m_Name ||
-		StringField(pRoot.get(), "type", 64) != Map.m_Category)
+		StringField(pRoot, "name", MAX_MAP_LENGTH - 1) != Map.m_Name ||
+		StringField(pRoot, "type", 64) != Map.m_Category)
 		return false;
 	SDetails Parsed;
-	Parsed.m_Finishers = IntField(pRoot.get(), "finishers", std::numeric_limits<int>::max());
-	Parsed.m_Stars = IntField(pRoot.get(), "difficulty", 5);
-	Parsed.m_Points = IntField(pRoot.get(), "points", 10000);
-	const json_value *pAverage = json_object_get(pRoot.get(), "average_time");
+	Parsed.m_Finishers = IntField(pRoot, "finishers", std::numeric_limits<int>::max());
+	Parsed.m_Stars = IntField(pRoot, "difficulty", 5);
+	Parsed.m_Points = IntField(pRoot, "points", 10000);
+	const json_value *pAverage = json_object_get(pRoot, "average_time");
 	if(pAverage->type == json_integer || pAverage->type == json_double)
 	{
 		const double Value = pAverage->type == json_integer ? (double)pAverage->u.integer : pAverage->u.dbl;
@@ -255,10 +256,11 @@ bool QmVoteMaps::ParseAxiomDetails(const char *pJson, size_t Length, const SMap 
 {
 	if(!pJson || !Length || Length > 2 * 1024 * 1024)
 		return false;
-	CJson pRoot(JsonParse(pJson, Length), json_value_free);
-	if(!pRoot || pRoot->type != json_object || IntField(pRoot.get(), "code", 200) != 200)
+	CJsonDocument Document;
+	const auto *pRoot = Document.Parse(pJson, Length, 0);
+	if(!pRoot || pRoot->type != json_object || IntField(pRoot, "code", 200) != 200)
 		return false;
-	const json_value *pData = json_object_get(pRoot.get(), "data");
+	const json_value *pData = json_object_get(pRoot, "data");
 	if(pData->type != json_object || StringField(pData, "map", MAX_MAP_LENGTH - 1) != Map.m_Name)
 		return false;
 	SDetails Parsed;

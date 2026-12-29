@@ -110,6 +110,16 @@ public:
 	bool HasPenaltyAt(int Index, vec2 Pos) const;
 	// 先检查指定的角，再依次翻转纵横偏移，保留调用点原有的采样顺序。
 	bool HasDeathAtCorners(vec2 Center, vec2 FirstOffset) const;
+	// 碰撞点显示需要所有角的独立结果，顺序为右下、右上、左下、左上。中心只读静态冻结层。
+	struct SCharacterCheckPoints
+	{
+		std::array<vec2, 4> m_aCorners;
+		uint8_t m_DeathMask = 0;
+		bool m_Freeze = false;
+	};
+	SCharacterCheckPoints CharacterCheckPoints(vec2 Center, float CornerOffset) const;
+	// 两端同一地图时刻，中心和四角先取整再查动态层。只判断新进入，不把沿途穿越算作落点。
+	bool EnteredDeathAtRoundedBox(vec2 Before, vec2 After, float CornerOffset) const;
 	CQmAxiomPenaltyArea PrepareQuadPenaltyArea(vec2 Center, float Radius) const;
 	// 按原图顺序同步访问，位置按值固定。可嵌套只读查询，访问期间不能更换地图或推进包络。
 	template<typename TVisit>
@@ -336,6 +346,8 @@ private:
 	bool CheckQmAxiomQuadPoint(vec2 Pos) const;
 	void VisitQmAxiomQuadTilesImpl(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
 	bool TestTileBox(vec2 Pos, vec2 Size) const;
+	template<bool RoundedWithCenter>
+	bool HasDeathAtBox(vec2 Center, vec2 FirstOffset) const;
 	void PushBoxOutsideQmAxiomQuads(const CQmAxiomSolidSweep &Sweep, vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const;
 	void InvalidatePrediction() noexcept;
 	uint64_t m_PredictionRevision = 0;

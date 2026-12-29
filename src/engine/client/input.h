@@ -5,7 +5,6 @@
 
 #include "input_ime.h"
 #include "input_mouse_motion.h"
-#include "input_sdl3.h"
 #include "input_tsf.h"
 
 #include <engine/console.h>
@@ -116,11 +115,7 @@ private:
 	// quick access to input
 	bool m_aCurrentKeyStates[KEY_LAST];
 	bool m_aFrameKeyStates[KEY_LAST];
-	CSdlKeyboardSnapshot m_GlobalKeyboard;
 	uint32_t m_InputCounter;
-	vec2 m_GlobalMousePos;
-	vec2 m_GlobalMouseDelta;
-	bool m_HasGlobalMousePos;
 	std::vector<CTouchFingerState> m_vTouchFingerStates;
 
 	void HandleJoystickAxisMotionEvent(const SDL_JoyAxisEvent &Event);
@@ -134,7 +129,6 @@ private:
 	void HandleTouchUpEvent(const SDL_TouchFingerEvent &Event);
 	void HandleTouchMotionEvent(const SDL_TouchFingerEvent &Event);
 	void HandleTextEditingEvent(const char *pText, int Start, int Length);
-	void UpdateGlobalInputState();
 
 	char m_aDropFile[IO_MAX_PATH_LENGTH];
 
@@ -171,7 +165,6 @@ public:
 	bool AltIsPressed() const override { return KeyIsPressed(KEY_LALT) || KeyIsPressed(KEY_RALT); }
 	bool KeyIsPressed(int Key) const override;
 	SKeyStateView KeyStates() const override { return {m_aCurrentKeyStates, m_aFrameKeyStates}; }
-	bool GlobalKeyIsPressed(int Key) const override;
 	bool KeyPress(int Key) const override;
 	const char *KeyName(int Key) const override;
 	int FindKeyByName(const char *pKeyName) const override;
@@ -189,10 +182,6 @@ public:
 	void MouseModeRelative() override;
 	vec2 NativeMousePos() const override;
 	bool NativeMousePressed(int Index) const override;
-	vec2 GlobalMousePos() const override;
-	bool GlobalMousePressed(int Index) const override;
-	vec2 GlobalMouseDelta() const override;
-	bool HasGlobalInput() const override { return true; }
 
 	const std::vector<CTouchFingerState> &TouchFingerStates() const override;
 	void ClearTouchDeltas() override;

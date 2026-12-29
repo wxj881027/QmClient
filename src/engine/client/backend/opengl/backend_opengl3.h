@@ -196,7 +196,6 @@ protected:
 	CGLSLProceduralEntityProgram *m_pProceduralEntityProgram = nullptr;
 	bool m_ProceduralEntityProgramValid = false;
 	CGLSLGaussianBlurProgram *m_pGaussianBlurProgram = nullptr;
-	bool m_GaussianBlurProgramValid = false;
 	CGLSLRender3DProgram *m_pRender3DProgram = nullptr;
 	bool m_Render3DProgramValid = false;
 	bool m_In3DPass = false;

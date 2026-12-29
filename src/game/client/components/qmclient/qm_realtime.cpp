@@ -1,7 +1,6 @@
 #include "qm_realtime.h"
 
 #include "qm_json_fields.h"
-#include "qm_json_tracked_allocator.h"
 
 #include <engine/shared/json.h>
 #include <engine/shared/jsonwriter.h>
@@ -12,7 +11,6 @@
 #include <game/client/components/emoticon.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <memory>
 #include <new>
 #include <utility>
@@ -48,15 +46,6 @@ namespace
 		return true;
 	}
 
-	// 实时消息只在内存里过一遍，分配直接走 libc；记账由基类负责。
-	class CMessageJsonAllocator : public qm_json::CTrackedJsonAllocator
-	{
-	protected:
-		void *Allocate(size_t Size, int Zero) noexcept override
-		{
-			return Zero != 0 ? std::calloc(1, Size) : std::malloc(Size);
-		}
-	};
 }
 
 static bool PrepareQmRealtimeMessage(const char *pData, size_t Size, SQmRealtimeMessage &OutMessage)
@@ -64,22 +53,12 @@ static bool PrepareQmRealtimeMessage(const char *pData, size_t Size, SQmRealtime
 	OutMessage = {};
 	if(!pData || !Size || Size > QMCLIENT_REALTIME_MAX_BYTES)
 		return false;
-	// 记账分配器：预算拒绝一条密集数组时，json-parser 会把半成品树留在堆上，
-	// 单条 64KB 消息能漏十几 MB；由 allocator 统一回收（见头文件说明）。
-	auto pAllocator = std::make_shared<CMessageJsonAllocator>();
-	json_settings Settings{};
-	Settings.max_memory = static_cast<unsigned long>(QMCLIENT_REALTIME_JSON_MEMORY_BUDGET);
-	pAllocator->Bind(&Settings);
-	std::unique_ptr<json_value, qm_json::STrackedJsonDeleter> pOwner(
-		json_parse_ex(&Settings, pData, Size, nullptr),
-		qm_json::STrackedJsonDeleter{pAllocator, Settings});
-	json_value *pRoot = pOwner.get();
+	auto pDocument = std::make_shared<CJsonDocument>();
+	const json_value *pRoot = pDocument->Parse(pData, Size, QMCLIENT_REALTIME_JSON_MEMORY_BUDGET, nullptr, CJsonDocument::EValidation::BY_FIELD);
 	if(!pRoot || pRoot->type != json_object)
 		return false;
-	const auto RetainPayload = [&pOwner](const json_value *pPayload) {
-		// 控制块分配完成才移交整棵树；别名只指向其内部稳定节点。
-		std::shared_ptr<const json_value> Root(std::move(pOwner));
-		return std::shared_ptr<const json_value>(Root, pPayload);
+	const auto RetainPayload = [&pDocument](const json_value *pPayload) {
+		return std::shared_ptr<const json_value>(pDocument, pPayload);
 	};
 	const json_value *pType = qm_json::Field(pRoot, "type");
 	if(!qm_json::Text(pType, false))

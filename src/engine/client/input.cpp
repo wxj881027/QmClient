@@ -2,6 +2,7 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "input.h"
 
+#include "input_sdl3.h"
 #include "keyboard.h"
 
 #include <base/log.h>
@@ -44,8 +45,7 @@ namespace
 
 void CInput::AddKeyEvent(int Key, int Flags)
 {
-	const SSdlKeyEvent Request{Key, Flags};
-	AppendSdlKeyEvents(m_vInputEvents, &Request, 1, m_InputCounter, m_aCurrentKeyStates, m_aFrameKeyStates);
+	AppendSdlKeyEvent(m_vInputEvents, Key, Flags, m_InputCounter, m_aCurrentKeyStates, m_aFrameKeyStates);
 }
 
 void CInput::AddTextEvent(const char *pText)
@@ -64,9 +64,6 @@ CInput::CInput()
 
 	m_InputCounter = 1;
 	m_InputGrabbed = false;
-	m_GlobalMousePos = vec2(0.0f, 0.0f);
-	m_GlobalMouseDelta = vec2(0.0f, 0.0f);
-	m_HasGlobalMousePos = false;
 
 	m_MouseFocus = true;
 
@@ -379,26 +376,6 @@ int CInput::GamepadPlayerIndex() const
 	return m_pActiveJoystick == nullptr ? 0 : std::clamp(m_pActiveJoystick->GetIndex(), 0, 2);
 }
 
-vec2 CInput::GlobalMousePos() const
-{
-	return m_GlobalMousePos;
-}
-
-bool CInput::GlobalMousePressed(int Index) const
-{
-#if SDL_VERSION_ATLEAST(2, 0, 4)
-	const Uint32 Buttons = SDL_GetGlobalMouseState(nullptr, nullptr);
-	return SdlMouseButtonPressed(Buttons, Index);
-#else
-	return NativeMousePressed(Index);
-#endif
-}
-
-vec2 CInput::GlobalMouseDelta() const
-{
-	return m_GlobalMouseDelta;
-}
-
 const std::vector<IInput::CTouchFingerState> &CInput::TouchFingerStates() const
 {
 	return m_vTouchFingerStates;
@@ -500,11 +477,6 @@ bool CInput::KeyIsPressed(int Key) const
 {
 	dbg_assert(Key >= KEY_FIRST && Key < KEY_LAST, "Key invalid: %d", Key);
 	return m_aCurrentKeyStates[Key];
-}
-
-bool CInput::GlobalKeyIsPressed(int Key) const
-{
-	return m_GlobalKeyboard.IsPressed(Key);
 }
 
 bool CInput::KeyPress(int Key) const
@@ -849,10 +821,8 @@ int CInput::Update()
 				const int64_t Time = Stamp && Stamp <= Now ? time_get_impl() - (int64_t)(Now - Stamp) : 0;
 				qm_smoothness::g_Input.Key(m_InputCounter, Key, Event.type == SDL_EVENT_KEY_DOWN, Time);
 			}
-			// SDL3 合并了两个静音扫描码，两个旧键名必须成组提交。
-			const SSdlKeyEvent aKeys[] = {{Key, Flags}, {KEY_AUDIOMUTE, Flags}};
 			const size_t First = m_vInputEvents.size();
-			AppendSdlKeyEvents(m_vInputEvents, aKeys, Key == KEY_MUTE ? 2 : 1, m_InputCounter, m_aCurrentKeyStates, m_aFrameKeyStates);
+			AddKeyEvent(Key, Flags);
 			if(m_OrderedMouse)
 				for(size_t i = First; i < m_vInputEvents.size(); ++i)
 					m_ActionMotion.Attach(m_vInputEvents[i]);
@@ -1129,28 +1099,8 @@ int CInput::Update()
 		str_format(aExtra, sizeof(aExtra), "events=%d has_composition=%d", EventCount, HasComposition() ? 1 : 0);
 		LogPerfStage(m_pClient, "sdl_poll_events", EventPumpTimer.ElapsedMs(), EventCount > 64, aExtra);
 	}
-	UpdateGlobalInputState();
 
 	return 0;
-}
-
-void CInput::UpdateGlobalInputState()
-{
-	int NumKeys = 0;
-	const bool *pKeyboardState = SDL_GetKeyboardState(&NumKeys);
-	m_GlobalKeyboard.Capture(pKeyboardState, NumKeys);
-
-#if SDL_VERSION_ATLEAST(2, 0, 4)
-	float X = 0;
-	float Y = 0;
-	SDL_GetGlobalMouseState(&X, &Y);
-	const vec2 NewPosition((float)X, (float)Y);
-	m_GlobalMouseDelta = m_HasGlobalMousePos ? NewPosition - m_GlobalMousePos : vec2(0.0f, 0.0f);
-	m_GlobalMousePos = NewPosition;
-	m_HasGlobalMousePos = true;
-#else
-	m_GlobalMouseDelta = vec2(0.0f, 0.0f);
-#endif
 }
 
 #if defined(CONF_FAMILY_WINDOWS)

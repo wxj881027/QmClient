@@ -344,26 +344,24 @@ int CNetBase::PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConst
 	return FinalSize;
 }
 
-void CNetBase::SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup, int NumCopies, int64_t *pSentAt)
+void CNetBase::SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup, int NumCopies, int64_t *pSentAt, ENetSubmission Submission)
 {
-	if(pSentAt)
-		*pSentAt = -1;
 	// 在编码成 0.6/0.7 包头之前判断，避免把 0.7 的压缩标志当成控制包。
-	const int Copies = pPacket->m_NumChunks > 0 && (pPacket->m_Flags & NET_PACKETFLAG_CONTROL) == 0 ? std::clamp(NumCopies, 1, 3) : 1;
+	const bool HasChunks = pPacket->m_NumChunks > 0 && (pPacket->m_Flags & NET_PACKETFLAG_CONTROL) == 0;
+	const int Copies = HasChunks ? NumCopies : 1;
 	unsigned char aBuffer[NET_MAX_PACKETSIZE];
 	const int FinalSize = PackPacket(aBuffer, sizeof(aBuffer), pPacket, SecurityToken, Sixup);
-	if(FinalSize >= 0)
+	if(FinalSize < 0)
 	{
-		// 输入回报对应首份提交。组包、压缩和本地日志耗时都不计入上行，后续副本不覆盖它。
-		const int64_t Submitted = pSentAt ? time_get_impl() : -1;
-		for(int Copy = 0; Copy < Copies; ++Copy)
-		{
-			if(net_udp_send(Socket, pAddr, aBuffer, FinalSize) < 0)
-				break;
-			if(pSentAt && Copy == 0)
-				*pSentAt = Submitted;
-		}
+		if(pSentAt)
+			*pSentAt = -1;
+		return;
 	}
+
+	const auto Send = [&](std::span<const unsigned char> Wire, bool *pTransientFailure) {
+		return net_udp_send(Socket, pAddr, Wire.data(), static_cast<int>(Wire.size()), pTransientFailure);
+	};
+	SubmitDatagram({aBuffer, static_cast<size_t>(FinalSize)}, Copies, HasChunks ? Submission : ENetSubmission::STANDARD, pSentAt, Send, time_get_impl);
 }
 
 std::optional<int> CNetBase::UnpackPacketFlags(unsigned char *pBuffer, int Size)

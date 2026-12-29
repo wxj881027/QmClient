@@ -164,9 +164,8 @@ TEST_F(CInputAdmission, AliasReleaseReservationFailureKeepsBothKeysAndTheQueueUn
 {
 	ExistingPrefix(2);
 	m_aCurrent[KEY_MUTE] = m_aCurrent[KEY_AUDIOMUTE] = true;
-	const SSdlKeyEvent aKeys[] = {{KEY_MUTE, IInput::FLAG_RELEASE}, {KEY_AUDIOMUTE, IInput::FLAG_RELEASE}};
 	m_Failure.m_FailAllocation = true;
-	EXPECT_THROW(AppendKeys(aKeys, 2), std::bad_alloc);
+	EXPECT_THROW(AppendSdlKeyEvent(m_vEvents, KEY_MUTE, IInput::FLAG_RELEASE, 7, m_aCurrent, m_aFrame), std::bad_alloc);
 	ExpectPrefixOnly();
 	EXPECT_TRUE(m_aCurrent[KEY_MUTE]);
 	EXPECT_TRUE(m_aCurrent[KEY_AUDIOMUTE]);
@@ -177,11 +176,10 @@ TEST_F(CInputAdmission, RetriedAliasReleasesKeepTheirOrderWithoutDuplicatePublic
 {
 	ExistingPrefix(2);
 	m_aCurrent[KEY_MUTE] = m_aCurrent[KEY_AUDIOMUTE] = true;
-	const SSdlKeyEvent aKeys[] = {{KEY_MUTE, IInput::FLAG_RELEASE}, {KEY_AUDIOMUTE, IInput::FLAG_RELEASE}};
 	m_Failure.m_FailAllocation = true;
-	EXPECT_THROW(AppendKeys(aKeys, 2), std::bad_alloc);
+	EXPECT_THROW(AppendSdlKeyEvent(m_vEvents, KEY_MUTE, IInput::FLAG_RELEASE, 7, m_aCurrent, m_aFrame), std::bad_alloc);
 	m_Failure.m_FailAllocation = false;
-	AppendKeys(aKeys, 2);
+	AppendSdlKeyEvent(m_vEvents, KEY_MUTE, IInput::FLAG_RELEASE, 7, m_aCurrent, m_aFrame);
 	ASSERT_EQ(m_vEvents.size(), 3u);
 	EXPECT_EQ(m_vEvents[1].m_Key, KEY_MUTE);
 	EXPECT_EQ(m_vEvents[2].m_Key, KEY_AUDIOMUTE);

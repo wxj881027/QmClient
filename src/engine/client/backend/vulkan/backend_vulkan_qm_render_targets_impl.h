@@ -528,7 +528,14 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 
 	VkRenderPassBeginInfo RenderPassInfo{};
 	RenderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	RenderPassInfo.renderPass = Multisampled ? (Target.m_HasDepth ? m_VKRenderTargetDepthMsaaRenderPass : m_VKRenderTargetMsaaRenderPass) : (Target.m_HasDepth ? m_VKRenderTargetDepthRenderPass : m_VKRenderTargetRenderPass);
+	const bool Overwrite = m_GaussianBlurPipelineValid && m_VKFilterOverwritePass != VK_NULL_HANDLE &&
+			       CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets);
+	if(Overwrite)
+		RenderPassInfo.renderPass = m_VKFilterOverwritePass;
+	else if(Multisampled)
+		RenderPassInfo.renderPass = Target.m_HasDepth ? m_VKRenderTargetDepthMsaaRenderPass : m_VKRenderTargetMsaaRenderPass;
+	else
+		RenderPassInfo.renderPass = Target.m_HasDepth ? m_VKRenderTargetDepthRenderPass : m_VKRenderTargetRenderPass;
 	RenderPassInfo.framebuffer = Target.m_Framebuffer;
 	RenderPassInfo.renderArea.offset = {0, 0};
 	RenderPassInfo.renderArea.extent = {Target.m_Width, Target.m_Height};
@@ -544,8 +551,11 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Begin(const CComm
 	aClearValues[2].depthStencil = {1.0f, 0};
 	if(Target.m_HasDepth && !Multisampled)
 		aClearValues[1].depthStencil = {1.0f, 0};
-	RenderPassInfo.clearValueCount = Target.m_HasDepth ? (Multisampled ? 3u : 2u) : 1u;
-	RenderPassInfo.pClearValues = aClearValues.data();
+	if(!Overwrite)
+	{
+		RenderPassInfo.clearValueCount = Target.m_HasDepth ? (Multisampled ? 3u : 2u) : 1u;
+		RenderPassInfo.pClearValues = aClearValues.data();
+	}
 	vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 #if defined(QMCLIENT_TRACY_ENABLED)
 	// 离屏 RT 区跨 Begin/End 两函数，用成员指针持有（Begin 处创建、End 处析构）。
@@ -809,18 +819,10 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 	if(m_RenderingPaused)
 		return true;
 	// 模糊始终使用单采样离屏管线，交换链的 FSAA 不影响此通道。
-	if(!m_GaussianBlurPipelineValid || !m_RenderTargetActive || m_ActiveRenderTargetId < 0 || pCommand->m_SourceTargetId < 0 ||
-		(size_t)m_ActiveRenderTargetId >= m_vRenderTargets.size() || (size_t)pCommand->m_SourceTargetId >= m_vRenderTargets.size() ||
-		pCommand->m_SourceTargetId == m_ActiveRenderTargetId || pCommand->m_Radius < 1 || pCommand->m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS)
+	if(!m_GaussianBlurPipelineValid || !m_RenderTargetActive || !pCommand->CanDraw(m_ActiveRenderTargetId, m_vRenderTargets))
 		return true;
 	SRenderTarget &Source = m_vRenderTargets[pCommand->m_SourceTargetId];
 	const SRenderTarget &Destination = m_vRenderTargets[m_ActiveRenderTargetId];
-	const bool DualKawase = IGraphics::UsesDualKawasePyramid(pCommand->m_Mode);
-	if(Source.m_Image == VK_NULL_HANDLE || Source.m_Layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
-		(!DualKawase && (Source.m_Width != Destination.m_Width || Source.m_Height != Destination.m_Height)) ||
-		(DualKawase && (pCommand->m_Upsample ? (Source.m_Width >= Destination.m_Width || Source.m_Height >= Destination.m_Height) : (Source.m_Width <= Destination.m_Width || Source.m_Height <= Destination.m_Height))) ||
-		Source.m_aVKStandardTexturedDescrSets[VULKAN_BACKEND_ADDRESS_MODE_CLAMP_EDGES].m_Descriptor == VK_NULL_HANDLE)
-		return true;
 
 	// Begin 已结束交换链绘制并等待录制线程，离屏通道只在主命令缓冲内录制。
 	if(m_HasError)

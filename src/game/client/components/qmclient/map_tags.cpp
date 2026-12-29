@@ -56,20 +56,21 @@ bool QmMapTags::ParseSnapshot(const char *pData, size_t Size, SSnapshot &Out)
 {
 	if(!pData || Size == 0 || Size > MAX_RESPONSE_BYTES)
 		return false;
-	CJson Root(JsonParse(pData, Size), json_value_free);
+	CJsonDocument Document;
+	const auto *Root = Document.Parse(pData, Size, 0);
 	if(!Root || Root->type != json_object)
 		return false;
-	const json_value *pOk = json_object_get(Root.get(), "ok");
-	const json_value *pEligible = json_object_get(Root.get(), "eligible");
-	const json_value *pTags = json_object_get(Root.get(), "tags");
+	const json_value *pOk = json_object_get(Root, "ok");
+	const json_value *pEligible = json_object_get(Root, "eligible");
+	const json_value *pTags = json_object_get(Root, "tags");
 	SSnapshot Next;
 	std::string Error;
 	if(pOk->type != json_boolean || !pOk->u.boolean || pEligible->type != json_boolean ||
 		pTags->type != json_array || pTags->u.array.length > MAX_TAGS ||
-		!ReadString(Root.get(), "community", Next.m_Community, 32) ||
-		!ReadString(Root.get(), "map", Next.m_Map, 512) ||
-		!ReadString(Root.get(), "player", Next.m_Player, 128) ||
-		!ReadString(Root.get(), "eligibility_error", Error, 64))
+		!ReadString(Root, "community", Next.m_Community, 32) ||
+		!ReadString(Root, "map", Next.m_Map, 512) ||
+		!ReadString(Root, "player", Next.m_Player, 128) ||
+		!ReadString(Root, "eligibility_error", Error, 64))
 		return false;
 	Next.m_Eligible = pEligible->u.boolean;
 	Next.m_EligibilityUnavailable = !Error.empty();

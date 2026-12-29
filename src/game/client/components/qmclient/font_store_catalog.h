@@ -96,12 +96,8 @@ namespace fontstore
 		if(!File.Read(*pStorage, "fonts/fonts_store/font_catalog.json", IStorage::TYPE_ALL, MAX_CATALOG_FILE_BYTES))
 			return;
 
-		json_settings Settings{};
-		Settings.max_memory = MAX_CATALOG_JSON_BYTES;
-		const std::string_view Text(static_cast<const char *>(File.Data()), File.Size());
-		const std::unique_ptr<json_value, decltype(&json_value_free)> pJson(
-			Text.find('\0') == std::string_view::npos ? JsonParseEx(&Settings, Text.data(), Text.size(), nullptr) : nullptr,
-			json_value_free);
+		CJsonDocument Document;
+		const auto *pJson = Document.Parse(static_cast<const char *>(File.Data()), File.Size(), MAX_CATALOG_JSON_BYTES);
 		// 同一对候选完成后才替换调用方状态，异常不能留下先写入的族索引。
 		std::vector<SEntry, TEntryAllocator> vCandidateEntries(vEntries, vEntries.get_allocator());
 		std::vector<SFamily, TFamilyAllocator> vCandidateFamilies(vFamilies, vFamilies.get_allocator());

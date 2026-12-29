@@ -86,8 +86,6 @@ public:
 		std::span<const bool> m_Frame;
 	};
 	virtual SKeyStateView KeyStates() const { return {}; }
-	// 不受窗口焦点影响的显示查询。未提供平台级状态时退化到窗口输入。
-	virtual bool GlobalKeyIsPressed(int Key) const { return KeyIsPressed(Key); }
 	/**
 	 * Returns whether the given key was pressed down during input updates for current frame. This state is
 	 * cleared at the end of each frame by calling the @link Clear @endlink function.
@@ -130,10 +128,6 @@ public:
 	// mouse
 	virtual vec2 NativeMousePos() const = 0;
 	virtual bool NativeMousePressed(int Index) const = 0;
-	virtual vec2 GlobalMousePos() const { return NativeMousePos(); }
-	virtual bool GlobalMousePressed(int Index) const { return NativeMousePressed(Index); }
-	virtual vec2 GlobalMouseDelta() const { return vec2(0.0f, 0.0f); }
-	virtual bool HasGlobalInput() const { return false; }
 	virtual void MouseModeRelative() = 0;
 	virtual void MouseModeAbsolute() = 0;
 	virtual bool MouseRelative(float *pX, float *pY) = 0;

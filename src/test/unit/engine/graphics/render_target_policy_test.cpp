@@ -174,6 +174,71 @@ TEST(BackdropScissors, PaddedUnionCoversEachRequestedPixelExactlyOnce)
 		}
 }
 
+TEST(BackdropScissors, CrossingStripsNeverFillTheEmptyCorners)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.f, 0.4375f, 1.f, 0.5625f}));
+	ASSERT_TRUE(Regions.Add({0.4375f, 0.f, 0.5625f, 1.f}));
+	ASSERT_EQ(Regions.m_Count, 2);
+	const SBackdropScissors Result(Regions, ivec2(128, 128));
+	ASSERT_EQ(Result.m_Count, 3);
+	int Pixels = 0;
+	for(int i = 0; i < Result.m_Count; ++i)
+	{
+		const auto &Rect = Result.m_aRects[i];
+		Pixels += (Rect.m_X1 - Rect.m_X0) * (Rect.m_Y1 - Rect.m_Y0);
+	}
+	// 两条各宽 16 的色带，两侧各保留一个纹素。交叉处 18x18 只处理一次。
+	EXPECT_EQ(Pixels, 2 * 18 * 128 - 18 * 18);
+}
+
+TEST(BackdropScissors, DenseCrossingsKeepEveryPixelDisjointBeyondSixteenPieces)
+{
+	constexpr int Side = 128;
+	SBackdropRegions Regions;
+	for(int i = 0; i < 4; ++i)
+	{
+		const float Start = (16.f + i * 32.f) / Side;
+		const float End = Start + 4.f / Side;
+		ASSERT_TRUE(Regions.Add({0.f, Start, 1.f, End}));
+		ASSERT_TRUE(Regions.Add({Start, 0.f, End, 1.f}));
+	}
+	ASSERT_EQ(Regions.m_Count, 8);
+	const SBackdropScissors Result(Regions, ivec2(Side, Side));
+	ASSERT_GT(Result.m_Count, 16);
+	ASSERT_LE(Result.m_Count, SBackdropScissors::MAX_RECTS);
+	std::array<unsigned char, Side * Side> aWrites{};
+	for(int i = 0; i < Result.m_Count; ++i)
+	{
+		const auto &Rect = Result.m_aRects[i];
+		ASSERT_GE(Rect.m_X0, 0);
+		ASSERT_GE(Rect.m_Y0, 0);
+		ASSERT_LE(Rect.m_X1, Side);
+		ASSERT_LE(Rect.m_Y1, Side);
+		for(int Y = Rect.m_Y0; Y < Rect.m_Y1; ++Y)
+			for(int X = Rect.m_X0; X < Rect.m_X1; ++X)
+				++aWrites[Y * Side + X];
+	}
+	const auto InStrip = [](int Pixel) { return Pixel % 32 >= 15 && Pixel % 32 < 21; };
+	for(int Y = 0; Y < Side; ++Y)
+		for(int X = 0; X < Side; ++X)
+			ASSERT_EQ(aWrites[Y * Side + X], static_cast<int>(InStrip(X) || InStrip(Y))) << X << ", " << Y;
+}
+
+TEST(BackdropScissors, AlmostCoincidentPanelsStillCollapseToOneDraw)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.125f, 0.125f, 0.75f, 0.75f}));
+	ASSERT_TRUE(Regions.Add({0.15625f, 0.15625f, 0.78125f, 0.78125f}));
+	ASSERT_EQ(Regions.m_Count, 1);
+	const SBackdropScissors Result(Regions, ivec2(128, 128));
+	ASSERT_EQ(Result.m_Count, 1);
+	EXPECT_EQ(Result.m_aRects[0].m_X0, 15);
+	EXPECT_EQ(Result.m_aRects[0].m_Y0, 15);
+	EXPECT_EQ(Result.m_aRects[0].m_X1, 101);
+	EXPECT_EQ(Result.m_aRects[0].m_Y1, 101);
+}
+
 TEST(BackdropCapture, FractionalRatioKeepsAlignedPixelCentersEvenWhenOnlyOneAxisCanBeClipped)
 {
 	SBackdropRegions Panel;

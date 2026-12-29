@@ -362,6 +362,43 @@ TEST(VulkanRenderingPipelines, PaddedOverlapUsesDisjointWritesOnTheOriginalSampl
 				  (A.m_X1 - B.m_X0) * (A.m_Y1 - B.m_Y0));
 }
 
+TEST(VulkanRenderingPipelines, CrossingBarsKeepDisjointAlignedBlitsInsteadOfFullCapture)
+{
+	SBackdropRegions Regions;
+	for(int i = 0; i < 4; ++i)
+	{
+		const float Start = (16.f + i * 32.f) / 128.f;
+		const float End = Start + 4.f / 128.f;
+		ASSERT_TRUE(Regions.Add({0.f, Start, 1.f, End}));
+		ASSERT_TRUE(Regions.Add({Start, 0.f, End, 1.f}));
+	}
+	// 3:2 缩放时，双线性留白后的 6 像素色带向偶数网格扩张到 8 个像素。
+	const auto Copy = QmVulkanCaptureBlits({192, 192}, {128, 128}, Regions);
+	ASSERT_GT(Copy.m_Count, 16u);
+	ASSERT_LE(Copy.m_Count, Copy.m_aBlits.size());
+	int Pixels = 0;
+	for(uint32_t i = 0; i < Copy.m_Count; ++i)
+	{
+		const auto &Blit = Copy.m_aBlits[i];
+		const auto &A = Blit.dstOffsets[0];
+		const auto &B = Blit.dstOffsets[1];
+		ASSERT_LT(A.x, B.x);
+		ASSERT_GT(A.y, B.y);
+		EXPECT_EQ(2 * Blit.srcOffsets[0].x, 3 * A.x);
+		EXPECT_EQ(2 * Blit.srcOffsets[1].x, 3 * B.x);
+		EXPECT_EQ(2 * Blit.srcOffsets[0].y, 3 * (128 - A.y));
+		EXPECT_EQ(2 * Blit.srcOffsets[1].y, 3 * (128 - B.y));
+		Pixels += (B.x - A.x) * (A.y - B.y);
+		for(uint32_t j = 0; j < i; ++j)
+		{
+			const auto &Previous = Copy.m_aBlits[j];
+			EXPECT_TRUE(A.x >= Previous.dstOffsets[1].x || B.x <= Previous.dstOffsets[0].x ||
+				    B.y >= Previous.dstOffsets[0].y || A.y <= Previous.dstOffsets[1].y);
+		}
+	}
+	EXPECT_EQ(Pixels, 128 * 128 - 96 * 96);
+}
+
 TEST(VulkanRenderingPipelines, CoprimeCaptureDimensionsKeepSingleFullCapture)
 {
 	SBackdropRegions Panel;

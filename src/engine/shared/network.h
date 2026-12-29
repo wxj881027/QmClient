@@ -8,6 +8,7 @@
 
 #include <base/types.h>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
@@ -56,6 +57,13 @@ enum
 	NETSENDFLAG_CONNLESS = 1 << 1,
 	NETSENDFLAG_FLUSH = 1 << 2,
 	NETSENDFLAG_EXTENDED = 1 << 3,
+};
+
+// 仅决定本机提交策略，不占用协议标记。
+enum class ENetSubmission
+{
+	STANDARD,
+	PLAYER_INPUT,
 };
 
 enum
@@ -351,7 +359,7 @@ public:
 	void SetTimedOut(const char *pReason);
 
 	int Update();
-	int Flush(int64_t *pSentAt = nullptr);
+	int Flush(int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
 	bool HasPendingPacketData() const { return m_Construct.m_NumChunks > 0 || (m_Construct.m_Flags & NET_PACKETFLAG_RESEND) != 0; }
 
 	int Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_TOKEN SecurityToken = NET_SECURITY_TOKEN_UNSUPPORTED, SECURITY_TOKEN ResponseToken = NET_SECURITY_TOKEN_UNSUPPORTED);
@@ -779,7 +787,7 @@ public:
 	// 独立调用者只关心是否收到分块和底层队列是否确实收空。
 	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr, int64_t Deadline = -1);
 	// 只有本次立即提交的连接数据报才返回发送时刻。未提交或全部提交失败时写入 -1。
-	int Send(CNetChunk *pChunk, int64_t *pSentAt = nullptr);
+	int Send(CNetChunk *pChunk, int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
 	void SetQmUpstreamCopies(int Copies) { m_Connection.SetQmUpstreamCopies(Copies); }
 
 	// pumping
@@ -849,7 +857,34 @@ public:
 	static void SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE]);
 	static void SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken);
 	static int PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false);
-	static void SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false, int NumCopies = 1, int64_t *pSentAt = nullptr);
+	static void SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false, int NumCopies = 1, int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
+
+	// 上行副本计数只包含已提交的报文。首份输入被系统暂时拒绝时，原地补交同一份
+	// 已编码报文一次，不重新分配可靠序号、不拆开同包的其他消息，也不跨帧保存输入。
+	template<typename TSend, typename TClock>
+	static void SubmitDatagram(std::span<const unsigned char> Data, int Copies, ENetSubmission Submission, int64_t *pSentAt, TSend &&Send, TClock &&Clock)
+	{
+		if(pSentAt)
+			*pSentAt = -1;
+		bool TransientFailure = false;
+		int64_t Submitted = pSentAt ? Clock() : -1;
+		if(Send(Data, Submission == ENetSubmission::PLAYER_INPUT ? &TransientFailure : nullptr) < 0)
+		{
+			if(!TransientFailure)
+				return;
+			Submitted = pSentAt ? Clock() : -1;
+			if(Send(Data, nullptr) < 0)
+				return;
+		}
+		if(pSentAt)
+			*pSentAt = Submitted;
+		const int Count = std::clamp(Copies, 1, 3);
+		for(int Copy = 1; Copy < Count; ++Copy)
+		{
+			if(Send(Data, nullptr) < 0)
+				break;
+		}
+	}
 
 	static std::optional<int> UnpackPacketFlags(unsigned char *pBuffer, int Size);
 	static int UnpackPacket(unsigned char *pBuffer, int Size, CNetPacketConstruct *pPacket, bool &Sixup, bool AllowDecompression = true, SECURITY_TOKEN *pSecurityToken = nullptr, SECURITY_TOKEN *pResponseToken = nullptr, bool *pDecompressed = nullptr);

@@ -115,27 +115,6 @@ namespace
 		pGameClient->m_Particles.Add(CParticles::GROUP_EXPLOSIONS, &Particle);
 	}
 
-	bool IsDeathTileAt(CCollision *pCollision, const vec2 &Pos)
-	{
-		if(!pCollision)
-			return false;
-
-		const int X = round_to_int(Pos.x);
-		const int Y = round_to_int(Pos.y);
-		return pCollision->GetCollisionAt(X, Y) == TILE_DEATH ||
-		       pCollision->GetFrontCollisionAt(X, Y) == TILE_DEATH;
-	}
-
-	bool IsCharacterTouchingDeathTile(CCollision *pCollision, const vec2 &Pos, float ProximityRadius)
-	{
-		const float Offset = ProximityRadius / 3.0f;
-		return IsDeathTileAt(pCollision, Pos) ||
-		       IsDeathTileAt(pCollision, Pos + vec2(Offset, -Offset)) ||
-		       IsDeathTileAt(pCollision, Pos + vec2(Offset, Offset)) ||
-		       IsDeathTileAt(pCollision, Pos + vec2(-Offset, -Offset)) ||
-		       IsDeathTileAt(pCollision, Pos + vec2(-Offset, Offset));
-	}
-
 	vec2 CalcTrackedProjectilePos(const CProjectileData &Proj, int Tick, int TickSpeed, const CTuningParams *pTuning)
 	{
 		float Curvature = 0.0f;
@@ -1613,10 +1592,9 @@ void CFastPractice::TrackPracticeTileFeedback(int ClientId, CCharacter *pChar, c
 		return;
 
 	const vec2 AfterPos = pChar->Core()->m_Pos;
-	const bool WasInDeath = IsCharacterTouchingDeathTile(Collision(), BeforePos, pChar->GetProximityRadius());
-	const bool IsInDeath = IsCharacterTouchingDeathTile(Collision(), AfterPos, pChar->GetProximityRadius());
-	const SPracticeTileFeedbackDecision FeedbackDecision = EvaluatePracticeTileFeedback(WasInDeath, IsInDeath);
-	if(!FeedbackDecision.m_RecordDeath)
+	const CCollision *pCollision = Collision();
+	const bool EnteredDeath = pCollision && pCollision->EnteredDeathAtRoundedBox(BeforePos, AfterPos, pChar->GetProximityRadius() / 3.0f);
+	if(!EnteredDeath)
 		return;
 
 	// 死亡只写 /back 记录，来源是死亡前最后一次自动救援快照，与服务器
@@ -1636,7 +1614,7 @@ void CFastPractice::TrackPracticeTileFeedback(int ClientId, CCharacter *pChar, c
 
 	const CCharacterCore *pCore = pChar->Core();
 	const SQmPracticeDeathTileDecision DeathDecision = QmEvaluatePracticeDeathTile(
-		FeedbackDecision.m_RecordDeath, pCore->m_Super || pCore->m_Invincible, pTee != nullptr || pStartChar != nullptr);
+		EnteredDeath, pCore->m_Super || pCore->m_Invincible, pTee != nullptr || pStartChar != nullptr);
 	if(!DeathDecision.m_PlayFeedback)
 		return;
 
@@ -2030,9 +2008,7 @@ bool CFastPractice::UpdateLocalPrediction()
 
 		m_ProjectileImpacts.BeginStep(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId);
 		GameClient()->m_PredictedWorld.Tick();
-		// 死亡 tile 反馈与回退必须在角色前进之后判断：Before/After 两点才能区分
-		// “刚踩进去”和“一直停在上面”。回退后紧跟的 TrackSafeRescuePosition 会
-		// 在下一 tick 重新采样安全点。
+		// 两端都按步进后的地图判断是否刚踩入死亡区。回退后再采样安全点。
 		// 分支世界每推进一 tick 记一次练习用时；服务器暂停时这个循环不跑，计时随之停住。
 		// 计时跨 /r、传送、重开与死亡回退持续累计，只有进入/退出练习才归零。
 		m_PracticeRunTicks++;
