@@ -821,7 +821,8 @@ void CPlayers::RenderHook(
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
 	const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers ?
-		GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) : ColorRGBA(1, 1, 1, 1);
+				       GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) :
+				       ColorRGBA(1, 1, 1, 1);
 	static IGraphics::SRenderSpriteInfo s_aHookChainRenderInfo[1024];
 	int HookChainCount = 0;
 	for(int Chain = 1; Chain * 24 < d && HookChainCount < 1024; ++Chain, ++HookChainCount)

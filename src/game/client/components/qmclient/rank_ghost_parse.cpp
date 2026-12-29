@@ -884,23 +884,23 @@ void CRankGhost::SParseState::RecordViewItems(const CSnapshot &Snapshot, int Tic
 				Hud.m_Ammo = pChar->m_AmmoCount;
 				Hud.m_Weapon = pChar->m_Weapon;
 				Hud.m_Jumped = pChar->m_Jumped;
-				const int ExtIndex = FindObjItemIndex(&Snapshot, NETOBJTYPE_DDNETCHARACTER, Parse.m_Cid);
-				if(ExtIndex >= 0)
+			}
+			const int ExtIndex = FindObjItemIndex(&Snapshot, NETOBJTYPE_DDNETCHARACTER, Parse.m_Cid);
+			if(ExtIndex >= 0)
+			{
+				CUnpacker ExtUnpacker;
+				ExtUnpacker.Reset(Snapshot.GetItem(ExtIndex)->Data(), Snapshot.GetItemSize(ExtIndex));
+				const void *pRaw = Parse.m_NetObjHandler.SecureUnpackObj(NETOBJTYPE_DDNETCHARACTER, &ExtUnpacker);
+				if(pRaw != nullptr)
 				{
-					CUnpacker ExtUnpacker;
-					ExtUnpacker.Reset(Snapshot.GetItem(ExtIndex)->Data(), Snapshot.GetItemSize(ExtIndex));
-					const void *pRaw = Parse.m_NetObjHandler.SecureUnpackObj(NETOBJTYPE_DDNETCHARACTER, &ExtUnpacker);
-					if(pRaw != nullptr)
-					{
-						CNetObj_DDNetCharacter ExtData;
-						mem_copy(&ExtData, pRaw, sizeof(ExtData));
-						Hud.m_HasExtendedData = true;
-						Hud.m_Flags = ExtData.m_Flags;
-						Hud.m_JumpedTotal = ExtData.m_JumpedTotal;
-						Hud.m_Jumps = ExtData.m_Jumps;
-						Hud.m_NinjaActivationTick = ExtData.m_NinjaActivationTick;
-						Hud.m_FreezeEnd = ExtData.m_FreezeEnd;
-					}
+					CNetObj_DDNetCharacter ExtData;
+					mem_copy(&ExtData, pRaw, sizeof(ExtData));
+					Hud.m_HasExtendedData = true;
+					Hud.m_Flags = ExtData.m_Flags;
+					Hud.m_JumpedTotal = ExtData.m_JumpedTotal;
+					Hud.m_Jumps = ExtData.m_Jumps;
+					Hud.m_NinjaActivationTick = ExtData.m_NinjaActivationTick;
+					Hud.m_FreezeEnd = ExtData.m_FreezeEnd;
 				}
 			}
 			World.m_vHud.push_back(Hud);

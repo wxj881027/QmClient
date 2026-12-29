@@ -3,6 +3,8 @@
 #include <engine/image.h>
 #include <engine/shared/config.h>
 
+#include <game/client/QmUi/UiTokens.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -15,8 +17,6 @@ namespace qm_glint
 		Config.m_QmGlint##Name##Flow, Config.m_QmGlint##Name##Speed, Config.m_QmGlint##Name##Angle, Config.m_QmGlint##Name##Shape, \
 		Config.m_QmGlint##Name##Width, Config.m_QmGlint##Name##Opacity, Config.m_QmGlint##Name##Softness, Config.m_QmGlint##Name##Bloom, \
 		Config.m_QmGlint##Name##Intensity, Config.m_QmGlint##Name##Quality, Config.m_QmGlint##Name##Blur, Config.m_QmGlint##Name##Exposure, Config.m_QmGlint##Name##Strength
-#define QM_POINTER(Name) \
-	QM_STYLE(Name), nullptr, &Config.m_QmGlint##Name##Adaptive, &Config.m_QmGlint##Name##Radius
 		switch(Target)
 		{
 		case HOOK: return {QM_STYLE(Hook)};
@@ -28,11 +28,10 @@ namespace qm_glint
 		case SLASH: return {QM_STYLE(Slash), &Config.m_QmGlintSlashHollow};
 		case PARTICLES: return {QM_STYLE(Particles)};
 		case EXTRAS: return {QM_STYLE(Extras)};
-		case CURSOR: return {QM_POINTER(Cursor)};
-		case CROSSHAIR: return {QM_POINTER(Crosshair)};
+		case CURSOR: return {QM_STYLE(Cursor), nullptr, &Config.m_QmGlintCursorAdaptive, &Config.m_QmGlintCursorRadius};
+		case CROSSHAIR: return {QM_STYLE(Crosshair), nullptr, &Config.m_QmGlintCrosshairAdaptive, &Config.m_QmGlintCrosshairRadius};
 		default: return {QM_STYLE(Hammer), &Config.m_QmGlintHammerHollow};
 		}
-#undef QM_POINTER
 #undef QM_STYLE
 	}
 
@@ -307,7 +306,7 @@ namespace qm_glint
 				if(Settings.m_Flow)
 				{
 					const float Band = std::max(0.0f, 1 - std::abs(T - 0.5f) * 6);
-					C = Ramp(C, ColorRGBA(1, 1, 1, 1), Band * 0.72f);
+					C = Ramp(C, ui_token::color::NEUTRAL_WHITE, Band * 0.72f);
 					C.a = 0.78f + 0.22f * Band;
 				}
 				vColors[y * (N + 1) + x] = C;
@@ -437,7 +436,7 @@ namespace qm_glint
 			const vec2 Trail = Preview ? vec2(std::cos(Time * 3) * Size * Settings.m_Exposure * 0.03f, 0) :
 						     State.m_Motion.Update(Pixels, Time, Settings.m_Exposure);
 			if(length(Trail) > 0.5f)
-				Blur(Graphics, Target, Variant, Texture, Pose, {Trail / Scale}, ColorRGBA(1, 1, 1, 1));
+				Blur(Graphics, Target, Variant, Texture, Pose, {Trail / Scale}, ui_token::color::NEUTRAL_WHITE);
 		}
 		else if(!Preview)
 			State.m_Motion = {};
@@ -455,7 +454,7 @@ namespace qm_glint
 				m_NextSample = Time + 0.1;
 			}
 			const ColorRGBA Foreground = Entry.m_Source.m_aPalette[0];
-			ColorRGBA Color = Preview ? ContrastColor(ColorRGBA(0.1f, 0.1f, 0.1f, 1), Foreground) : State.m_Contrast.Update(State.m_Background, Foreground, Time);
+			ColorRGBA Color = Preview ? ContrastColor(ui_token::color::NEUTRAL_BLACK, Foreground) : State.m_Contrast.Update(State.m_Background, Foreground, Time);
 			Color.a *= Settings.m_Strength * 0.01f;
 			auto &Highlight = Preview ? Entry.m_PreviewHighlight : Entry.m_Highlight;
 			const SGeometry Geometry{0, round_to_int(1600 / Size), 25, round_to_int(100 * Radius / Size), 150, Settings.m_Quality};
