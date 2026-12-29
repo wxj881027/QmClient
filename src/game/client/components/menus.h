@@ -2108,8 +2108,8 @@ protected:
 	char m_aRankDemoDestinationPath[IO_MAX_PATH_LENGTH] = "";
 	// Rank 1 页面：待播放的官方回放缓存路径（断线确认后播放）
 	char m_aPendingRankDemoPlayPath[IO_MAX_PATH_LENGTH] = "";
-	// Rank 1 / 地图回放页面各自独立的地图搜索框（[0] = Rank 1，[1] = 地图回放）
-	CLineInputBuffered<64> m_aReplaySearchInput[2];
+	// 地图回放页面：地图搜索框
+	CLineInputBuffered<64> m_MapReplaySearchInput;
 	// 影子页面：按玩家名过滤当前影子列表（只影响展示，不改动底层条目）
 	CLineInputBuffered<64> m_GhostSearchInput;
 
@@ -2861,7 +2861,6 @@ public:
 		PAGE_NETWORK,
 		PAGE_GHOST,
 		PAGE_MAP_REPLAYS,
-		PAGE_RANK_DEMO,
 		PAGE_UNFINISHED_MAPS,
 		PAGE_STATS,
 
@@ -3213,7 +3212,6 @@ public:
 	static constexpr float INGAME_GAME_BUTTON_HEIGHT = 25.0f;
 	float IngameGameButtonMeasureFontSize() const;
 	static const char *IngamePracticeLabel(bool Enabled);
-	static const char *IngameRankTabLabel();
 	void PrewarmIngameMenuGlyphs();
 	uint64_t m_IngameGlyphPrewarmRevision = 0;
 	unsigned m_IngameGlyphPrewarmLanguage = 0;
@@ -3663,8 +3661,6 @@ private:
 	void RenderInGameNetwork(CUIRect MainView);
 	void RenderGhost(CUIRect MainView);
 	void RenderMapReplays(CUIRect MainView);
-	void RenderRankDemo(CUIRect MainView);
-	void RenderReplayPage(CUIRect MainView, bool MapReplays);
 	void PopupConfirmRankDemoPlay();
 	void PopupConfirmDeleteRankDemoCache();
 
