@@ -177,7 +177,7 @@ void CQmMonitoring::OnRender()
 	if(m_LastSampleTick != 0 && Now - m_LastSampleTick < time_freq() / 20)
 		return;
 
-	PushFrameTimeSample(Client()->RenderFrameTime() * 1000.0f, Client()->MainThreadFrameTime() * 1000.0f);
+	PushFrameTimeSample(Client()->RenderFrameTime() * 1000.0f, Client()->MainThreadFrameTimeRaw() * 1000.0f);
 	UpdateSnapshot();
 	m_aGameTimeMarginHistory[m_HistoryHead] = m_Snapshot.m_Network.m_GameTimeMarginMs;
 	m_HistoryHead = (m_HistoryHead + 1) % QM_MONITORING_HISTORY_CAPACITY;
