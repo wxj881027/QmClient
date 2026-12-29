@@ -1189,10 +1189,10 @@ void CClient::RequestSnapshot(int Conn)
 		return SendInputPacket(Conn, Ack, InputTick, Payload);
 	};
 	if(!m_aInputs[Conn].Resync(Tick, Transmit))
-		SendInput();
+		m_aInputs[Conn].RequestSnapshot();
 }
 
-void CClient::SendInput()
+void CClient::SendInput(bool RecoveryOnly)
 {
 	const int ViewConn = g_Config.m_ClDummy;
 	const int InputTick = m_aPredTick[ViewConn];
@@ -1211,8 +1211,13 @@ void CClient::SendInput()
 		const auto &Stream = m_aSnapshotStreams[Conn];
 		const uint64_t Generation = Stream.Generation();
 		auto &Ring = m_aInputs[Conn];
+		if(RecoveryOnly && !Ring.NeedsSample(InputTick))
+			continue;
+		const bool Recover = Ring.BeginSample(InputTick, Stream.AckTick());
+		if(RecoveryOnly && !Recover)
+			continue;
 		int *pInput = Ring.WriteBuffer();
-		const int Size = GameClient()->OnSnapInput(pInput, Dummy, Force);
+		const int Size = GameClient()->OnSnapInput(pInput, Dummy, Force || Recover);
 		if(ViewConn != g_Config.m_ClDummy || Generation != Stream.Generation())
 			return;
 
@@ -5124,6 +5129,12 @@ void CClient::Update()
 
 					// send input
 					SendInput();
+				}
+				else if(m_aInputs[ViewConn].NeedsSample(m_aPredTick[ViewConn]) ||
+					(DummyConnected() && m_aInputs[OtherConn].NeedsSample(m_aPredTick[ViewConn])))
+				{
+					// 只补本拍还没采样的物理连接。期间若已收到完整快照，自动取消请求。
+					SendInput(true);
 				}
 
 				if(!LocalPrediction && GameClient()->IsFastInputActive() && GameClient()->CheckNewInput())
@@ -10451,7 +10462,8 @@ void CClient::UpdatePredictionMargin()
 	const int Conn = m_aSnapshotStreams[g_Config.m_ClDummy].Current() ? g_Config.m_ClDummy : CONN_MAIN;
 	const int64_t Now = time_get();
 	// 自适应采样不能把已经应用的预测边距再次计入延迟。
-	const int64_t Difference = m_PredictedTime.GetWithoutMargin(Now) - m_aGameTime[Conn].Get(Now);
+	const int64_t WithoutMargin = m_PredictedTime.GetWithoutMargin(Now);
+	const int64_t Difference = WithoutMargin - m_aGameTime[Conn].Get(Now);
 	const int LivePredictionMs = static_cast<int>(std::clamp<int64_t>(Difference / (time_freq() / 1000), 0, std::numeric_limits<int>::max()));
 	const auto &Latency = m_InputTiming.ObserveLatency(Conn, (float)LivePredictionMs, std::chrono::nanoseconds(Now));
 
@@ -10462,8 +10474,11 @@ void CClient::UpdatePredictionMargin()
 	const bool HasMeasuredPing = pCurrentServerEntry != nullptr && !pCurrentServerEntry->m_Info.m_LatencyIsEstimated && pCurrentServerEntry->m_Info.m_Latency >= 0;
 	const float MeasuredPingMargin = HasMeasuredPing ? pCurrentServerEntry->m_Info.m_Latency * 0.5f : 0.0f;
 	const int EstimateMs = QmComputeAutoPredictionMargin(BaseMargin, MeasuredPingMargin, Latency.m_AverageMs, (float)LivePredictionMs, Latency.m_JitterMs, ConnectionProblems);
+	const CInputTiming::SPhase Phase{
+		std::chrono::nanoseconds(WithoutMargin), std::chrono::nanoseconds(time_freq() / GameTickSpeed()),
+		std::max(m_aPredTick[CONN_MAIN], m_aPredTick[CONN_DUMMY])};
 	m_PredictionMargin = m_InputTiming.Apply(std::clamp(BaseMargin, 1, 300), EstimateMs, std::chrono::nanoseconds(Now),
-		ConnectionProblems, g_Config.m_QmSmoothPredictionMargin, DummyConnected(), Latency.m_JitterMs > 2.0f);
+		ConnectionProblems, g_Config.m_QmSmoothPredictionMargin, DummyConnected(), Latency.m_JitterMs > 2.0f, Phase);
 }
 
 int CClient::PredictionMargin() const

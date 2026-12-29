@@ -34,6 +34,7 @@ private:
 		SLatency m_Latency;
 		int m_LastTick = -1;
 		TTime m_LastCritical{};
+		int m_LastCriticalTick = -1;
 		int m_LastRequiredMs = 0;
 		TTime m_ReserveUntil{};
 		TTime m_Reserve{};
@@ -45,13 +46,16 @@ private:
 				return;
 			// 一次卡顿不增加网络延迟。半秒内两份不同输入都险些错过时，以较小的证据补足余量。
 			const int RequiredMs = (int)std::clamp<int64_t>((int64_t)SentMs - LeftMs + 2, 1, 300);
-			if(m_LastRequiredMs && Now >= m_LastCritical && Now - m_LastCritical <= TMs(500))
+			// 一次收包可能读到先前积压的多份反馈。接收时刻接近还不够，输入本身也必须发生在半秒内。
+			if(m_LastRequiredMs && Now >= m_LastCritical && Now - m_LastCritical <= TMs(500) &&
+				(int64_t)Tick - m_LastCriticalTick <= SERVER_TICK_SPEED / 2)
 			{
 				const TTime Confirmed = TMs(std::min(m_LastRequiredMs, RequiredMs));
 				m_Reserve = std::max(Reserve(Now), Confirmed);
 				m_ReserveUntil = Now + TMs(2000);
 			}
 			m_LastCritical = Now;
+			m_LastCriticalTick = Tick;
 			m_LastRequiredMs = RequiredMs;
 		}
 
@@ -71,6 +75,7 @@ private:
 	int m_LastBaseMs = 0;
 	TTime m_LastUpdate{};
 	TTime m_Applied{};
+	TTime m_RiseUntil{};
 
 public:
 	struct SReply
@@ -87,6 +92,29 @@ public:
 		const int64_t Distance = static_cast<int64_t>(Tick) - Snapshot;
 		return Distance < Limit && (Distance > 0 || (Preview && Distance == 0 && Tick > 0));
 	}
+
+	struct SPhase
+	{
+		TTime m_WithoutMargin;
+		TTime m_TickDuration;
+		int m_PredictedTick;
+
+		TTime BoundIncrease(TTime Applied, TTime Target) const
+		{
+			if(Target <= Applied || m_PredictedTick <= 0 || m_TickDuration <= TTime::zero())
+				return Target;
+			const TTime Current = m_WithoutMargin + Applied;
+			if(Current < TTime::zero())
+				return Target;
+
+			// 时钟本身已经越过发包边界时，余量增长不能再越过下一拍。
+			// 卡顿造成的自然追帧照常进行，只约束本次自动新增的部分。
+			TTime Available = m_TickDuration - TTime(1);
+			if(Current / m_TickDuration >= m_PredictedTick)
+				Available -= Current % m_TickDuration;
+			return std::min(Target, Applied + Available);
+		}
+	};
 
 	struct SPrediction
 	{
@@ -161,6 +189,7 @@ public:
 		}
 		m_Applied = {};
 		m_LastUpdate = {};
+		m_RiseUntil = {};
 	}
 
 	SReply Observe(int Slot, int Tick, int SentMs, int LeftMs, TTime Now, bool Adaptive, bool Dual)
@@ -194,7 +223,7 @@ public:
 			m_RetryClock = true;
 	}
 
-	TTime Apply(int BaseMs, int EstimateMs, TTime Now, bool ConnectionProblems, bool Smooth, bool Dual, bool Unstable)
+	TTime Apply(int BaseMs, int EstimateMs, TTime Now, bool ConnectionProblems, bool Smooth, bool Dual, bool Unstable, const SPhase &Phase = {})
 	{
 		if(m_Precision && m_LastBaseMs > 0 && (m_Smooth != Smooth || m_LastBaseMs != BaseMs))
 			ClearMargin();
@@ -212,7 +241,8 @@ public:
 
 		TTime Target = TMs(BaseMs);
 		// 只使用实际收包余量。单次波动最多加一个 tick 以内，平滑开关仍由原时钟处理。
-		const TTime Limit = TMs(std::min(300, EstimateMs + 1000 / SERVER_TICK_SPEED - 1));
+		constexpr int MAX_RISE_MS = 1000 / SERVER_TICK_SPEED - 1;
+		const TTime Limit = TMs(std::min(300, EstimateMs + MAX_RISE_MS));
 		for(int Slot = 0; Slot < (Dual ? NUM_DUMMIES : 1); ++Slot)
 		{
 			auto &Connection = m_aConnections[Slot];
@@ -225,10 +255,21 @@ public:
 
 		if(m_Applied != TTime::zero() && Now >= m_LastUpdate)
 		{
+			// 同帧收到多份迟到回报，可能同时撤销此前的收缩并增加保护，二者合计会超过一拍。
+			if(!Smooth && Target > m_Applied && Phase.m_PredictedTick > 0)
+			{
+				// 未能一次补齐的余量按真实时间恢复增长空间。高帧率下不能靠多次调用在数百微秒内连跳多拍。
+				const TTime Used = std::max(TTime::zero(), m_RiseUntil - Now);
+				const TTime Available = std::max(TTime::zero(), TMs(MAX_RISE_MS) - Used);
+				Target = Phase.BoundIncrease(m_Applied, std::min(Target, m_Applied + Available));
+				m_RiseUntil = Now + Used + (Target - m_Applied);
+			}
 			// 即使两条连接在同一帧恢复，也不能因骤减边距把预测时钟拨回上一个 tick。
 			const TTime Elapsed = Now - m_LastUpdate;
 			Target = std::max(Target, m_Applied - Elapsed / 8);
 		}
+		else
+			m_RiseUntil = {};
 		m_LastUpdate = Now;
 		m_Applied = Target;
 		return Target;

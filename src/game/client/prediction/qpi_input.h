@@ -60,6 +60,8 @@ class CQpiInput
 	CButton m_Hook;
 	CButton m_Jump;
 	int m_TapDirection = 0;
+	int m_PhysicalDirection = 0;
+	int m_OverlappingPress = 0;
 	int m_CommitTick = -1;
 	CNetObj_PlayerInput m_Committed{};
 	bool m_Restore = false;
@@ -77,21 +79,37 @@ public:
 
 	void Direction(bool Pressed, bool Left, bool Right)
 	{
-		// 反打以最新实按方向为准。双键抵消、松开已发送的长按都不能制造一次新点按。
+		const int Current = (int)Right - (int)Left;
 		if(Left && Right)
+		{
+			// 反打先按新键、再松旧键时，两键重叠期间仍相互抵消。
+			// 只有本拍新按下的键随后单独生效，才允许它成为一次短按。
+			m_OverlappingPress = Pressed ? -m_PhysicalDirection : 0;
 			m_TapDirection = 0;
-		else if(Pressed)
-			m_TapDirection = (int)Right - (int)Left;
+		}
+		else
+		{
+			if(Pressed || (m_OverlappingPress && Current == m_OverlappingPress))
+				m_TapDirection = Current;
+			m_OverlappingPress = 0;
+		}
+		m_PhysicalDirection = Current;
 	}
 
 	bool Sampling() const
 	{
-		return m_CommitTick >= 0 || m_Hook.Pending() || m_Jump.Pending() || m_TapDirection != 0;
+		return m_CommitTick >= 0 || m_Hook.Pending() || m_Jump.Pending() || m_TapDirection != 0 || m_OverlappingPress != 0;
 	}
 
 	bool HookHeld(bool Physical) const
 	{
 		return m_CommitTick >= 0 ? m_Committed.m_Hook != 0 : Physical;
+	}
+
+	// 一份输入只有一个瞄准坐标。只有真正的新开火才需要占用它，单纯松开不能覆盖排队短钩的落点。
+	static bool CanUseHookAim(bool SubTickAiming, int LastFire, int Fire)
+	{
+		return SubTickAiming && !QmInputHasPress(LastFire, Fire);
 	}
 
 	bool ShouldReaim(const CNetObj_PlayerInput &Preview, const CNetObj_PlayerInput &Previous, const CNetObj_PlayerInput &Last) const
@@ -107,6 +125,8 @@ public:
 		m_Hook.Reset();
 		m_Jump.Reset();
 		m_TapDirection = 0;
+		m_PhysicalDirection = 0;
+		m_OverlappingPress = 0;
 		m_CommitTick = -1;
 	}
 
@@ -142,7 +162,7 @@ public:
 			Input.m_Hook = m_Committed.m_Hook;
 			Input.m_Jump = m_Committed.m_Jump;
 			Input.m_Direction = m_Committed.m_Direction;
-			if(Input.m_Hook && Input.m_Fire == m_Committed.m_Fire)
+			if(Input.m_Hook && !QmInputHasPress(m_Committed.m_Fire, Input.m_Fire))
 			{
 				Input.m_TargetX = m_Committed.m_TargetX;
 				Input.m_TargetY = m_Committed.m_TargetY;
@@ -154,6 +174,8 @@ public:
 			m_Hook.Consume(Physical.m_Hook != 0);
 			m_Jump.Consume(Physical.m_Jump != 0);
 			m_TapDirection = 0;
+			m_PhysicalDirection = Physical.m_Direction;
+			m_OverlappingPress = 0;
 			m_CommitTick = Tick;
 			m_Committed = Input;
 		}

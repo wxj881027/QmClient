@@ -318,3 +318,63 @@ TEST(QmInputRing, FailedTransmissionCanPredictLocallyWithoutBeingAttributedNetwo
 	ASSERT_NE(Ring.FirstSentAt(120), nullptr);
 	EXPECT_EQ(Ring.FirstSentAt(120)->m_PredictionMargin, 17);
 }
+
+TEST(QmInputRing, MissingSnapshotDefersSamplingUntilInputDispatchAndOnlyForThatConnection)
+{
+	CInputRing<2, 3> Main, Dummy;
+	Dummy.RequestSnapshot();
+	Dummy.RequestSnapshot();
+	EXPECT_FALSE(Main.NeedsSample(101));
+	EXPECT_TRUE(Dummy.NeedsSample(101));
+	EXPECT_TRUE(Dummy.BeginSample(101, -1));
+	EXPECT_FALSE(Dummy.NeedsSample(101));
+	Dummy.PacketBuffer()[0] = 5;
+	Dummy.Send(101, {1010, 10, 1000}, -1, 1, [](int, int, std::span<const int>) { return true; });
+	EXPECT_FALSE(Dummy.NeedsSample(102));
+	EXPECT_FALSE(Main.BeginSample(101, 97));
+}
+
+TEST(QmInputRing, IdleInputAlreadySampledDoesNotConsumeAnotherActionInTheSameTick)
+{
+	CInputRing<2, 3> Ring;
+	ASSERT_FALSE(Ring.BeginSample(101, 97));
+	Ring.RequestSnapshot();
+	EXPECT_FALSE(Ring.NeedsSample(101));
+	EXPECT_TRUE(Ring.NeedsSample(102));
+	EXPECT_TRUE(Ring.BeginSample(102, -1));
+	// 这一拍的分身锤没有载荷，仍然不能重复推进计数器。
+	EXPECT_FALSE(Ring.NeedsSample(102));
+	EXPECT_TRUE(Ring.BeginSample(103, -1));
+	Ring.PacketBuffer()[0] = 7;
+	Ring.Send(103, {1030, 10, 1020}, -1, 1, [](int, int, std::span<const int>) { return true; });
+	EXPECT_FALSE(Ring.BeginSample(104, -1));
+}
+
+TEST(QmInputRing, RecoveryBeforeSamplingOrConnectionChangeCancelsOutstandingRequest)
+{
+	CInputRing<2, 3> Ring;
+	Ring.RequestSnapshot();
+	EXPECT_FALSE(Ring.BeginSample(100, 98));
+	EXPECT_FALSE(Ring.NeedsSample(101));
+	Ring.RequestSnapshot();
+	Ring.Reset();
+	EXPECT_FALSE(Ring.NeedsSample(101));
+	Ring.RequestSnapshot();
+	Ring.Rebase(102);
+	EXPECT_TRUE(Ring.BeginSample(102, -1));
+}
+
+TEST(QmInputRing, FailedSnapshotRequestRetriesOnTheNextNormalSampleWithoutAnotherBadPacket)
+{
+	CInputRing<2, 3> Ring;
+	const auto Failed = [](int, int, std::span<const int>) { return false; };
+	Ring.PacketBuffer()[0] = 3;
+	Ring.Send(101, {1010, 10, 1000}, 98, 1, [](int, int, std::span<const int>) { return true; });
+	ASSERT_TRUE(Ring.Resync(101, Failed));
+	EXPECT_FALSE(Ring.NeedsSample(101));
+	ASSERT_TRUE(Ring.BeginSample(102, -1));
+	Ring.PacketBuffer()[0] = 4;
+	Ring.Send(102, {1020, 10, 1010}, -1, 1, Failed);
+	EXPECT_FALSE(Ring.NeedsSample(102));
+	EXPECT_TRUE(Ring.BeginSample(103, -1));
+}

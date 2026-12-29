@@ -560,7 +560,7 @@ public:
 
 	bool SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload);
 	void RequestSnapshot(int Conn);
-	void SendInput();
+	void SendInput(bool RecoveryOnly = false);
 
 	// TODO: OPT: do this a lot smarter!
 	const int *GetInput(int Tick, int IsDummy) const override;

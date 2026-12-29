@@ -1,6 +1,7 @@
 #include <game/client/prediction/qpi_clock.h>
 #include <game/client/prediction/qpi_frame.h>
 #include <game/client/prediction/qpi_samples.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 
@@ -493,4 +494,45 @@ TEST(QpiClock, RewoundPredictionRestartsEvenIfSnapshotMovesForward)
 	Clock.ObserveArrival(0, 217, -5);
 	Clock.Publish(217, 0.0f);
 	EXPECT_LT(Clock.Lead(1.0f), 1.0f);
+}
+
+TEST(QpiClock, ReliableCorrectionsKeepReversalsAndRepeatedHooksAtConstantSpeed)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 2, 100);
+	for(int Tick = 101; Tick <= 180; ++Tick)
+	{
+		SQpiOutcome Expected{};
+		Expected.m_VelX = (Tick % 2 ? 1 : -1) * 2560;
+		Expected.m_HookState = Tick % 2 ? HOOK_FLYING : HOOK_IDLE;
+		ASSERT_TRUE(Clock.Record(Tick, [&] { return Expected; }));
+		ASSERT_TRUE(Clock.Confirm(Tick, [&](int) { return std::optional{Expected}; }));
+		Clock.ObserveArrival(0, Tick, 9);
+		Clock.Publish(Tick, 1.0f);
+		for(float Fraction : {0.0f, 0.2f, 0.75f, 1.0f})
+			EXPECT_FLOAT_EQ(Clock.Lead(Fraction), 1.0f);
+	}
+	Clock.ObserveArrival(0, 181, -2);
+	Clock.Publish(181, 1.0f);
+	EXPECT_LT(Clock.Lead(1.0f), 1.0f);
+	EXPECT_GE(Clock.Lead(1.0f), 0.9375f);
+}
+
+TEST(QpiClock, ConfirmedTrajectoryDoesNotJumpWhenSnapshotArrivesExactlyAtTheRenderedTick)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 1, 308);
+	Clock.Publish(310, 0.0f);
+	auto Position = [&](int Tick, float Fraction) {
+		const auto Phase = CClientSceneTime::SPhase::Sample(Fraction, Clock.Lead(Fraction));
+		return 10.0f * Phase.Elapsed(Tick, 308);
+	};
+	const float Before = Position(310, .84f);
+	EXPECT_FALSE(Clock.Bind(0, 1, 310, 310));
+	Clock.Publish(310, 1.0f);
+	const float After = Position(310, .86f);
+	EXPECT_NEAR(After - Before, .2f, 0.00001f);
+	const float Boundary = Position(310, 1.0f);
+	Clock.Publish(311, 0.0f);
+	EXPECT_FLOAT_EQ(Boundary, Position(311, 0.0f));
 }

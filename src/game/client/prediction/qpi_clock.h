@@ -66,6 +66,9 @@ class CQpiClock
 	static constexpr float CORRECTION_DECAY = 0.95f;
 	static constexpr float ARRIVAL_DECAY = 0.925f;
 	static constexpr float BRANCH_DECAY = 0.75f;
+	// 控制视觉时钟速度，正常操作无需变速。校正最多每拍收回 1.25ms，恢复最多每拍 0.625ms。
+	static constexpr float MAX_RETREAT = 1.0f / 16.0f;
+	static constexpr float MAX_RECOVERY = 1.0f / 32.0f;
 	int m_Slot = -1;
 	int m_LocalId = -1;
 	int m_Snapshot = -1;
@@ -82,6 +85,24 @@ class CQpiClock
 		float m_End = 1.0f;
 	};
 	SLead m_Lead;
+
+	float RiskAt(int Tick, float Difference) const
+	{
+		// 反打、跳跃、松钩本来就会和“再按一拍”得到不同轨迹。只要服务器持续
+		// 确认本地结果且输入按时到达，就不因玩家主动改变操作而让镜头减速。
+		const auto Recent = [Tick](int Sample) {
+			return Sample >= 0 && static_cast<int64_t>(Tick) - Sample <= SERVER_TICK_SPEED / 2;
+		};
+		const float Correction = m_Correction.At(Tick, CORRECTION_DECAY);
+		const float Arrival = m_ArrivalRisk.At(Tick, ARRIVAL_DECAY);
+		const float Observed = std::max(Correction, Arrival);
+		const bool Confirmed = Recent(m_Correction.m_Tick) && Recent(m_LastTiming);
+		// 实际分歧和迟到共同决定分支结果的权重。回报不足时保留小幅预警，
+		// 证据稳定后消除指数衰减的尾巴，让提前量准确回到一拍。
+		const float ConfidenceRisk = Confirmed ? Observed : std::max(Observed, 0.10f);
+		const float Risk = std::max({Correction, Arrival * 0.75f, Difference * ConfidenceRisk});
+		return Risk < 0.01f ? 0.0f : Risk;
+	}
 
 public:
 	void Reset()
@@ -205,11 +226,8 @@ public:
 				return;
 			Lead.m_Start = Lead.m_End;
 			Lead.m_Predicted = Current;
-			const float Arrival = m_ArrivalRisk.At(Current, ARRIVAL_DECAY);
-			const float Risk = std::max({m_Correction.At(Current, CORRECTION_DECAY), Arrival * 0.75f,
-				Lead.m_Divergence.m_Value * (0.30f + 0.70f * Arrival)});
-			const float Desired = 1.0f - 0.75f * Risk;
-			Lead.m_End = std::clamp(Desired, Lead.m_Start - 0.125f, Lead.m_Start + 0.025f);
+			const float Desired = 1.0f - 0.75f * RiskAt(Current, Lead.m_Divergence.m_Value);
+			Lead.m_End = std::clamp(Desired, Lead.m_Start - MAX_RETREAT, Lead.m_Start + MAX_RECOVERY);
 		};
 		// 有些拍已被新快照覆盖，无需补做物理模拟，但提前量仍按实际经过的时间恢复。
 		if(Lead.m_Predicted >= 0 && static_cast<int64_t>(Tick) - Lead.m_Predicted < CAPACITY)

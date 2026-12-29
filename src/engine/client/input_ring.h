@@ -39,6 +39,8 @@ private:
 	size_t m_PacketWords = 0;
 	int m_PacketTick = -1;
 	int m_PacketAck = -1;
+	int m_SampledTick = -1;
+	bool m_SnapshotRequested = false;
 	enum class ESlot : uint8_t
 	{
 		EMPTY,
@@ -99,6 +101,8 @@ public:
 	{
 		m_Head = m_Count = m_Next = m_Write = 0;
 		m_PacketWords = 0;
+		m_SampledTick = -1;
+		m_SnapshotRequested = false;
 		m_aSlots.fill(ESlot::EMPTY);
 		AdvanceRevision();
 	}
@@ -108,6 +112,7 @@ public:
 	void Rebase(int FirstTick)
 	{
 		m_PacketWords = 0;
+		m_SampledTick = -1;
 		while(m_Count && Key(m_Count - 1).m_Tick >= FirstTick)
 			m_aSlots[Key(--m_Count).m_Slot] = ESlot::EMPTY;
 		for(size_t i = 0; i < m_Count; ++i)
@@ -146,6 +151,20 @@ public:
 		AdvanceRevision();
 	}
 
+	// 收包阶段早于本帧输入分发。没有可复用载荷时只记请求，不在这里读取控制器。
+	// 当拍已经采样过但处于空闲时，保留请求到下一拍，避免多消费一次短按或分身锤。
+	void RequestSnapshot() { m_SnapshotRequested = true; }
+	bool NeedsSample(int Tick) const { return m_SnapshotRequested && m_SampledTick != Tick; }
+
+	bool BeginSample(int Tick, int Ack)
+	{
+		m_SampledTick = Tick;
+		// 分身锤等控制器即使被要求同步也可能没有可发载荷。请求保留到发包成功或快照恢复。
+		if(Ack >= 0)
+			m_SnapshotRequested = false;
+		return m_SnapshotRequested;
+	}
+
 	std::span<int, Words> PacketBuffer()
 	{
 		m_PacketWords = 0;
@@ -158,6 +177,8 @@ public:
 		const bool Sent = Count && Count <= Words && Transmit(Ack, Tick, std::span<const int>(m_aPacket).first(Count));
 		// 发送失败仍保留本地输入，但不能伪造网络回报样本。
 		Publish(Tick, Timing, Sent);
+		m_SampledTick = Tick;
+		m_SnapshotRequested = !Sent && Ack < 0;
 		if(Sent)
 		{
 			m_PacketWords = Count;
@@ -171,9 +192,10 @@ public:
 	{
 		if(!m_PacketWords || Tick != m_PacketTick)
 			return false;
-		// 同一拍只补发一次。发送失败则允许下一个缺基准包重试，不推进输入槽或分身计数。
+		// 同一拍只补发一次。发送失败则允许下一个缺基准包重试，或由下次正常采样携带请求。
 		if(m_PacketAck != -1 && Transmit(-1, Tick, std::span<const int>(m_aPacket).first(m_PacketWords)))
 			m_PacketAck = -1;
+		m_SnapshotRequested = m_PacketAck != -1;
 		return true;
 	}
 

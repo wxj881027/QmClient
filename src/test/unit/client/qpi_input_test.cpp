@@ -228,3 +228,121 @@ TEST(QpiInput, OnlyActionFieldsInvalidateAnIdlePreview)
 		After.*Field = 0;
 	}
 }
+
+TEST(QpiInput, FireReleasePreservesEachQueuedHookAimAcrossCounterWrap)
+{
+	CQpiInput Queue;
+	Queue.Hook(true, 33, 14);
+	Queue.Hook(false, 0, 0);
+	Queue.Hook(true, -99, 17);
+	Queue.Hook(false, 0, 0);
+	CNetObj_PlayerInput Raw{};
+	Raw.m_Fire = 0;
+	Raw.m_TargetX = -99;
+	Raw.m_TargetY = 17;
+	const bool UseAim = CQpiInput::CanUseHookAim(true, INPUT_STATE_MASK, Raw.m_Fire);
+	ASSERT_TRUE(UseAim);
+	EXPECT_EQ(Queue.Preview(Raw, UseAim).m_TargetX, 33);
+	auto Out = Raw;
+	ASSERT_TRUE(Queue.Commit(501, true, UseAim, Out));
+	EXPECT_EQ(Out.m_TargetX, 33);
+	EXPECT_EQ(Out.m_Fire, 0);
+	Out = Raw;
+	ASSERT_TRUE(Queue.Commit(502, true, true, Out));
+	EXPECT_EQ(Out.m_Hook, 0);
+	Out = Raw;
+	ASSERT_TRUE(Queue.Commit(503, true, true, Out));
+	EXPECT_EQ(Out.m_TargetX, -99);
+	EXPECT_EQ(Out.m_TargetY, 17);
+	EXPECT_FALSE(CQpiInput::CanUseHookAim(false, 0, 0));
+	EXPECT_FALSE(CQpiInput::CanUseHookAim(true, INPUT_STATE_MASK - 1, 0));
+}
+
+TEST(QpiInput, RepeatedCommitKeepsOriginalHookTargetOnReleaseButNotOnNewFire)
+{
+	CQpiInput Queue;
+	CNetObj_PlayerInput Raw{};
+	Raw.m_Fire = 1;
+	Raw.m_Hook = 1;
+	Raw.m_TargetX = 30;
+	Queue.Hook(true, 30, 0);
+	Queue.Commit(411, true, true, Raw);
+	Raw.m_TargetX = 91;
+	Raw.m_Fire = 2;
+	Queue.Commit(411, true, true, Raw);
+	EXPECT_EQ(Raw.m_TargetX, 30);
+	EXPECT_EQ(Raw.m_Fire, 2);
+	Raw.m_TargetX = -38;
+	Raw.m_Fire = 3;
+	Queue.Commit(411, true, false, Raw);
+	EXPECT_EQ(Raw.m_TargetX, -38);
+}
+
+TEST(QpiInput, ReplacingPendingTapRetargetsPreviewOnlyWhenItsEffectiveAngleChanges)
+{
+	CQpiInput Queue;
+	const auto Tap = [&](int X) {
+		Queue.Hook(true, X, 77);
+		Queue.Hook(false, 0, 0);
+	};
+	Tap(11);
+	Tap(22);
+	CNetObj_PlayerInput Raw{}, Last{};
+	const auto Before = Queue.Preview(Raw, true);
+	Raw.m_TargetX = 45;
+	EXPECT_FALSE(Queue.ShouldReaim(Queue.Preview(Raw, true), Before, Last));
+	Tap(33);
+	const auto After = Queue.Preview(Raw, true);
+	EXPECT_FALSE(QmInputActionsChanged(Before, After));
+	EXPECT_TRUE(Queue.ShouldReaim(After, Before, Last));
+	EXPECT_EQ(After.m_TargetX, 22);
+	auto Wire = Raw;
+	ASSERT_TRUE(Queue.Commit(412, true, true, Wire));
+	EXPECT_EQ(Wire.m_TargetX, After.m_TargetX);
+	EXPECT_EQ(Wire.m_TargetY, After.m_TargetY);
+}
+
+TEST(QpiInput, OverlappedReversalKeepsOnlyTheNewKeyThatBecameActiveBeforeRelease)
+{
+	for(const int Initial : {-1, 1})
+	{
+		CQpiInput Queue;
+		CNetObj_PlayerInput Raw{};
+		Raw.m_Direction = Initial;
+		Queue.Commit(410, true, true, Raw);
+		Queue.Direction(true, true, true);
+		Raw.m_Direction = 0;
+		EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, 0);
+		Queue.Direction(false, Initial > 0, Initial < 0);
+		Queue.Direction(false, false, false);
+		for(int i = 0; i < 40; ++i)
+			EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, -Initial);
+		auto Out = Raw;
+		EXPECT_TRUE(Queue.Commit(411, true, true, Out));
+		EXPECT_EQ(Out.m_Direction, -Initial);
+		Out = Raw;
+		EXPECT_TRUE(Queue.Commit(412, true, true, Out));
+		EXPECT_EQ(Out.m_Direction, 0);
+		EXPECT_FALSE(Queue.Commit(413, true, true, Out));
+	}
+}
+
+TEST(QpiInput, ReleasingNewKeyFirstOrHoldingBothAcrossATickDoesNotInventMovement)
+{
+	for(const bool BothAcrossTick : {false, true})
+	{
+		CQpiInput Queue;
+		CNetObj_PlayerInput Raw{};
+		Raw.m_Direction = -1;
+		Queue.Commit(420, true, true, Raw);
+		Queue.Direction(true, true, true);
+		Raw.m_Direction = 0;
+		if(BothAcrossTick)
+			Queue.Commit(421, true, true, Raw);
+		Queue.Direction(false, !BothAcrossTick, BothAcrossTick);
+		Queue.Direction(false, false, false);
+		EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, 0);
+		EXPECT_FALSE(Queue.Commit(422, true, true, Raw));
+		EXPECT_EQ(Raw.m_Direction, 0);
+	}
+}

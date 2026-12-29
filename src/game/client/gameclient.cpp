@@ -2095,10 +2095,7 @@ int CGameClient::OnSnapInput(int *pData, bool Dummy, bool Force)
 int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 {
 	if(!Dummy)
-	{
-		const int Size = m_Controls.SnapInput(pData);
-		return Size;
-	}
+		return m_Controls.SnapInput(pData, Force);
 	if(m_aLocalIds[!g_Config.m_ClDummy] < 0)
 	{
 		return 0;

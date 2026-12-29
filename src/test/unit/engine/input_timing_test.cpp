@@ -197,3 +197,72 @@ TEST(InputClock, LivePreviewSurvivesAnAuthoritativeSnapshotCatchingThePrediction
 	EXPECT_FALSE(CInputTiming::NeedsPrediction(0, 0, 50, true));
 	EXPECT_TRUE(CInputTiming::NeedsPrediction(std::numeric_limits<int>::max(), std::numeric_limits<int>::max() - 1, 50, true));
 }
+
+TEST_F(InputTiming, BatchedLateRepliesCannotSkipAnInputAfterStableReduction)
+{
+	auto Now = 1s;
+	auto Applied = m_Timing.Apply(10, 40, Now, false, false, false, false);
+	for(int Tick = 1; Tick <= 150; ++Tick)
+	{
+		Now += 40ms;
+		const int Sent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(Applied).count();
+		m_Timing.Observe(0, Tick, Sent, Sent, Now, true, false);
+		Applied = m_Timing.Apply(10, 40, Now, false, false, false, false);
+	}
+	ASSERT_EQ(Applied, 21ms);
+
+	Now += 40ms;
+	m_Timing.Observe(0, 151, 21, -48, Now, true, false);
+	m_Timing.Observe(0, 152, 21, -48, Now, true, false);
+	// 旧时间已到了发第 154 拍的窗口，不能由自动余量直接推到第 155 拍。
+	const CInputTiming::SPhase Phase{3058ms, 20ms, 153};
+	const auto Protected = m_Timing.Apply(10, 40, Now, false, false, false, false, Phase);
+	EXPECT_GT(Protected, Applied);
+	EXPECT_LT(Phase.m_WithoutMargin + Protected, 3080ms);
+	EXPECT_EQ(m_Timing.Apply(10, 40, Now, false, false, false, false, Phase), Protected);
+	const auto Next = m_Timing.Apply(10, 40, Now + 1ms, false, false, false, false, {3059ms, 20ms, 154});
+	EXPECT_GT(Next, Protected);
+	EXPECT_LT(3059ms + Next, 3100ms);
+	const auto Fast = m_Timing.Apply(10, 40, Now + 2ms, false, false, false, false, {3060ms, 20ms, 155});
+	EXPECT_LE(Fast, Applied + 19ms + 2ms);
+	EXPECT_EQ(m_Timing.Apply(10, 40, Now + 21ms, false, false, false, false, {3079ms, 20ms, 156}), 59ms);
+}
+
+TEST(InputPhase, BoundsOnlyAdditionalAutomaticLeadWithoutDelayingClockCatchUp)
+{
+	const CInputTiming::SPhase Before{1989ms, 20ms, 100};
+	EXPECT_EQ(Before.BoundIncrease(10ms, 16ms), 16ms);
+	EXPECT_LT(Before.BoundIncrease(10ms, 45ms), 30ms);
+	const CInputTiming::SPhase AtBoundary{1990ms, 20ms, 100};
+	EXPECT_EQ(AtBoundary.BoundIncrease(10ms, 16ms), 16ms);
+	const CInputTiming::SPhase CatchUp{2089ms, 20ms, 100};
+	const auto Increase = CatchUp.BoundIncrease(10ms, 30ms);
+	EXPECT_GE(Increase, 10ms);
+	EXPECT_LT(2089ms + Increase, 2100ms);
+	EXPECT_EQ(CatchUp.BoundIncrease(10ms, 8ms), 8ms);
+	const CInputTiming::SPhase NoHistory{};
+	EXPECT_EQ(NoHistory.BoundIncrease(10ms, 50ms), 50ms);
+}
+
+TEST_F(InputTiming, BufferedRepliesFromDistantInputTicksDoNotConfirmTheSameBurst)
+{
+	m_Timing.Observe(0, 100, 12, -9, 1200ms, true, false);
+	m_Timing.Observe(0, 150, 12, -9, 1200ms, true, false);
+	EXPECT_EQ(ApplyAt(1200ms), 12ms);
+	m_Timing.Observe(0, 151, 12, -4, 1200ms, true, false);
+	EXPECT_EQ(ApplyAt(1200ms), 18ms);
+}
+
+TEST_F(InputTiming, RepeatedRenderSamplesDoNotIncreaseRiseBudget)
+{
+	auto Fast = m_Timing;
+	const CInputTiming::SPhase Phase{2000ms, 20ms, 101};
+	const auto Raise = [&](CInputTiming &Timing, std::chrono::nanoseconds At) {
+		return Timing.Apply(10, 70, At, false, false, false, false, Phase);
+	};
+	EXPECT_EQ(Raise(m_Timing, 1100ms), 31ms);
+	EXPECT_EQ(Raise(Fast, 1100ms), 31ms);
+	for(int i = 1; i < 40; ++i)
+		EXPECT_LE(Raise(Fast, 1100ms + i * 250us), 31ms + i * 250us);
+	EXPECT_EQ(Raise(m_Timing, 1110ms), Raise(Fast, 1110ms));
+}

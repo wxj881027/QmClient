@@ -68,7 +68,7 @@ public:
 	void OnConsoleInit() override;
 	virtual void OnPlayerDeath();
 
-	int SnapInput(int *pData);
+	int SnapInput(int *pData, bool Force = false);
 	bool SampleDummyInput(CNetObj_PlayerInput &Output);
 	void ClampMousePos();
 	static void ResetHeldInput(CNetObj_PlayerInput &LastInput, CNetObj_PlayerInput &Input, EHookReset HookReset, bool RebaseCounters = false)

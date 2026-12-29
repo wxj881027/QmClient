@@ -419,7 +419,7 @@ bool CControls::SampleDummyInput(CNetObj_PlayerInput &Output)
 	return m_aQpi[!Slot].CommitDummy(m_CopyQpi ? &m_aQpi[Slot] : nullptr, g_Config.m_ClDummyControl, Output);
 }
 
-int CControls::SnapInput(int *pData)
+int CControls::SnapInput(int *pData, bool Force)
 {
 	const int Slot = g_Config.m_ClDummy;
 	m_CopyQpi = false;
@@ -465,7 +465,8 @@ int CControls::SnapInput(int *pData)
 		for(auto &InputData : m_aInputData)
 			InputData.m_PlayerFlags |= PLAYERFLAG_SCOREBOARD;
 
-	bool Send = m_aLastData[g_Config.m_ClDummy].m_PlayerFlags != m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
+	// 即使角色没有操作变化，缺基准时也要把重新同步请求带给服务器。
+	bool Send = Force || m_aLastData[g_Config.m_ClDummy].m_PlayerFlags != m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
 	m_aLastData[g_Config.m_ClDummy].m_PlayerFlags = m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
@@ -504,7 +505,7 @@ int CControls::SnapInput(int *pData)
 
 		// 网络、复制移动和本地预测共用同一个采样器。短按不会写回实体键，松开时无需伪造按键事件。
 		Output = m_aInputData[Slot];
-		const bool UseHookAim = g_Config.m_ClSubTickAiming && Output.m_Fire == m_aLastData[Slot].m_Fire;
+		const bool UseHookAim = CQpiInput::CanUseHookAim(g_Config.m_ClSubTickAiming, m_aLastData[Slot].m_Fire, Output.m_Fire);
 		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), GameClient()->QpiActive(), UseHookAim, Output);
 
 		CNetObj_PlayerInput *pDummyInput = &GameClient()->m_DummyInput;
@@ -783,8 +784,10 @@ bool CControls::CheckNewInput()
 		{
 			const bool LockAim = g_Config.m_ClSubTickAiming && m_aMousePosOnAction[Dummy] != vec2(0.0f, 0.0f);
 			SetInputTarget(TestInput, LockAim ? m_aMousePosOnAction[Dummy] : m_aMousePos[Dummy]);
-			TestInput = m_aQpi[Dummy].Preview(TestInput, g_Config.m_ClSubTickAiming && TestInput.m_Fire == m_aLastData[Dummy].m_Fire);
-			if(!g_Config.m_ClSubTickAiming && m_aQpi[Dummy].ShouldReaim(TestInput, m_aFastInput[Dummy], m_aLastData[Dummy]))
+			const bool UseHookAim = CQpiInput::CanUseHookAim(g_Config.m_ClSubTickAiming, m_aLastData[Dummy].m_Fire, TestInput.m_Fire);
+			TestInput = m_aQpi[Dummy].Preview(TestInput, UseHookAim);
+			// 同拍积压的短钩可能更换待发角度。只比较最终会发出的目标，锁定瞄准后移动鼠标不触发重演。
+			if(m_aQpi[Dummy].ShouldReaim(TestInput, m_aFastInput[Dummy], m_aLastData[Dummy]))
 				aNewInput[Dummy] = true;
 		}
 
