@@ -540,6 +540,7 @@ class CHud : public CComponent
 
 	void PreparePlayerStateQuads();
 	void RenderPlayerState(int ClientId);
+	void RenderPlayerStateCore(const class CCharacterCore &Character, const struct CNetObj_Character &Player, int AnimClientId, bool FastPracticeParticipant, bool HasExtendedDisplayInfo, uint32_t ExtendedFlags, int ExtendedJumps, int CurrentTick);
 	void EnsureMediaIslandFrameCache() const;
 	bool HasVisibleMediaIsland() const;
 	bool HasIncomingSwapSlice() const;

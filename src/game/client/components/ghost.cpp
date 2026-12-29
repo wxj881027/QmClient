@@ -74,7 +74,8 @@ void CGhost::GetNetObjCharacter(CNetObj_Character *pChar, const CGhostCharacter 
 	pChar->m_VelY = 0;
 	pChar->m_Angle = pGhostChar->m_Angle;
 	pChar->m_Direction = QmDecodeGhostDirection(pGhostChar->m_Direction);
-	pChar->m_Jumped = QmDecodeGhostJumped(pGhostChar->m_Direction) ? 1 : 0;
+	pChar->m_Jumped = (QmDecodeGhostJumped(pGhostChar->m_Direction) ? 1 : 0) |
+			  (QmDecodeGhostAirJumped(pGhostChar->m_Direction) ? 2 : 0);
 	pChar->m_Weapon = pGhostChar->m_Weapon;
 	pChar->m_HookState = pGhostChar->m_HookState;
 	pChar->m_HookX = pGhostChar->m_HookX;

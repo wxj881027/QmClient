@@ -892,9 +892,13 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			if(*pCh >= '0' && *pCh <= '9')
 				*pCh = '8';
 		}
-		m_DemoCachedCurrentTimeWidth = TextRender()->TextWidth(ui_token::font::CAPTION, aTransportWidest);
-		m_DemoCachedTimeSeparatorWidth = TextRender()->TextWidth(ui_token::font::CAPTION, " / ");
-		m_DemoCachedTotalTimeWidth = TextRender()->TextWidth(ui_token::font::CAPTION, aTransportTotal);
+		const auto MeasureTimeWidth = [this](const char *pText) {
+			// 固定槽位宽度留 1px 余量，避免等宽测量命中行宽边界被自动换行。
+			return std::ceil(TextRender()->TextWidth(ui_token::font::CAPTION, pText)) + 1.0f;
+		};
+		m_DemoCachedCurrentTimeWidth = MeasureTimeWidth(aTransportWidest);
+		m_DemoCachedTimeSeparatorWidth = MeasureTimeWidth(" / ");
+		m_DemoCachedTotalTimeWidth = MeasureTimeWidth(aTransportTotal);
 		m_DemoCachedTimeLabelWidth = m_DemoCachedCurrentTimeWidth + m_DemoCachedTimeSeparatorWidth + m_DemoCachedTotalTimeWidth + ui_token::spacing::XS;
 		m_DemoTransportCacheTotalTicks = TotalTicks;
 		m_DemoTransportCacheTickSpeed = TickSpeed;
@@ -1024,6 +1028,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	{
 		SLabelProperties TimeProps;
 		TimeProps.m_EnableWidthCheck = false;
+		TimeProps.m_DisallowNewline = true;
 		CUIRect CurrentRect{TimeRect.x, TimeRect.y, m_DemoCachedCurrentTimeWidth, TimeRect.h};
 		CUIRect SeparatorRect{CurrentRect.x + CurrentRect.w, TimeRect.y, m_DemoCachedTimeSeparatorWidth, TimeRect.h};
 		CUIRect TotalRect{SeparatorRect.x + SeparatorRect.w, TimeRect.y, m_DemoCachedTotalTimeWidth, TimeRect.h};

@@ -5351,22 +5351,34 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 
 void CHud::RenderPlayerState(const int ClientId)
 {
+	const auto &CharacterData = GameClient()->m_Snap.m_aCharacters[ClientId];
+	const auto &ClientData = GameClient()->m_aClients[ClientId];
+	RenderPlayerStateCore(
+		ClientData.m_Predicted, ClientData.m_RenderCur, ClientId,
+		GameClient()->m_FastPractice.IsPracticeParticipant(ClientId),
+		CharacterData.m_HasExtendedDisplayInfo,
+		CharacterData.m_HasExtendedDisplayInfo ? CharacterData.m_ExtendedData.m_Flags : 0,
+		CharacterData.m_ExtendedData.m_Jumps,
+		Client()->GameTick(g_Config.m_ClDummy));
+}
+
+void CHud::RenderPlayerStateCore(const CCharacterCore &Character, const CNetObj_Character &Player, const int AnimClientId, const bool FastPracticeParticipant, const bool HasExtendedDisplayInfo, const uint32_t ExtendedFlags, const int ExtendedJumps, const int CurrentTick)
+{
 	CQmPlayerStateHudBounds VisibleBounds;
 	const auto RenderStatusIcon = [&](int QuadOffset, float X, float Y) {
 		Graphics()->RenderQuadContainerAsSprite(m_HudQuadContainerIndex, QuadOffset, X, Y);
 		VisibleBounds.AddRect({X, Y, 12.0f, 12.0f});
 	};
 	Graphics()->SetColor(1.f, 1.f, 1.f, 1.f);
-	const bool FastPracticeParticipant = GameClient()->m_FastPractice.IsPracticeParticipant(ClientId);
 
-	// pCharacter contains the predicted character for local players or the last snap for players who are spectated
-	CCharacterCore *pCharacter = &GameClient()->m_aClients[ClientId].m_Predicted;
-	CNetObj_Character *pPlayer = &GameClient()->m_aClients[ClientId].m_RenderCur;
+	// 在线玩家用预测角色/快照渲染；回放模式传入由录制状态重建的只读副本。
+	const CCharacterCore *pCharacter = &Character;
+	const CNetObj_Character *pPlayer = &Player;
 	int TotalJumpsToDisplay = 0;
 	if(g_Config.m_ClShowhudJumpsIndicator)
 	{
 		int AvailableJumpsToDisplay;
-		if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
+		if(HasExtendedDisplayInfo)
 		{
 			const bool Grounded = Collision()->IsOnGround(vec2(pPlayer->m_X, pPlayer->m_Y), CCharacterCore::PhysicalSize());
 			int UsedJumps = pCharacter->m_JumpedTotal;
@@ -5402,7 +5414,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		else
 		{
 			// 服务器下发的跳跃数可能越界，直接当绘制数量会越界读取 quad。
-			TotalJumpsToDisplay = AvailableJumpsToDisplay = std::clamp(absolute(GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Jumps), 0, 10);
+			TotalJumpsToDisplay = AvailableJumpsToDisplay = std::clamp(absolute(ExtendedJumps), 0, 10);
 		}
 
 		// render available and used jumps
@@ -5450,7 +5462,7 @@ void CHud::RenderPlayerState(const int ClientId)
 		}
 
 		const float Dt = std::clamp(GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt, 0.0f, qm_hud_weapon_bar::MAX_FRAME_DT);
-		m_WeaponBarAnim.Update(ClientId, pPlayer->m_Weapon, aWeaponTargets, g_Config.m_QmUiMotionLevel, Dt);
+		m_WeaponBarAnim.Update(AnimClientId, pPlayer->m_Weapon, aWeaponTargets, g_Config.m_QmUiMotionLevel, Dt);
 		VisibleBounds.AddWeaponBar(m_WeaponBarAnim, y, m_aWeaponHudSize);
 		const int ActiveWeapon = m_WeaponBarAnim.ActiveWeapon();
 		const auto RenderWeapon = [&](int Weapon) {
@@ -5478,8 +5490,8 @@ void CHud::RenderPlayerState(const int ClientId)
 		{
 			const int DurationTicks = g_pData->m_Weapons.m_Ninja.m_Duration * Client()->GameTickSpeed() / 1000;
 			const int64_t EndTick = static_cast<int64_t>(pCharacter->m_Ninja.m_ActivationTick) + DurationTicks;
-			const float NinjaProgress = QmHudNinjaProgress(EndTick, Client()->GameTick(g_Config.m_ClDummy), DurationTicks);
-			if(NinjaProgress > 0.0f && GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo)
+			const float NinjaProgress = QmHudNinjaProgress(EndTick, CurrentTick, DurationTicks);
+			if(NinjaProgress > 0.0f && HasExtendedDisplayInfo)
 			{
 				RenderNinjaBarPos(x, y - 12, 6.f, 24.f, NinjaProgress);
 				VisibleBounds.AddRect({x, y - 12.0f, 6.0f, 24.0f});
@@ -5613,19 +5625,19 @@ void CHud::RenderPlayerState(const int ClientId)
 	{
 		y += 12;
 	}
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_LOCK_MODE)
+	if(HasExtendedDisplayInfo && (ExtendedFlags & CHARACTERFLAG_LOCK_MODE))
 	{
 		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudLockMode);
 		RenderStatusIcon(m_LockModeOffset, x, y);
 		x += 12;
 	}
-	if((GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_PRACTICE_MODE) || FastPracticeParticipant)
+	if((HasExtendedDisplayInfo && (ExtendedFlags & CHARACTERFLAG_PRACTICE_MODE)) || FastPracticeParticipant)
 	{
 		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudPracticeMode);
 		RenderStatusIcon(m_PracticeModeOffset, x, y);
 		x += 12;
 	}
-	if(GameClient()->m_Snap.m_aCharacters[ClientId].m_HasExtendedDisplayInfo && GameClient()->m_Snap.m_aCharacters[ClientId].m_ExtendedData.m_Flags & CHARACTERFLAG_TEAM0_MODE)
+	if(HasExtendedDisplayInfo && (ExtendedFlags & CHARACTERFLAG_TEAM0_MODE))
 	{
 		Graphics()->TextureSet(GameClient()->m_HudSkin.m_SpriteHudTeam0Mode);
 		RenderStatusIcon(m_Team0ModeOffset, x, y);
@@ -7267,11 +7279,30 @@ void CHud::OnRender()
 				if(GameClient()->m_RankGhost.GetViewHudState(ViewHud))
 				{
 					CNetObj_Character ViewChar{};
+					ViewChar.m_X = ViewHud.m_X;
+					ViewChar.m_Y = ViewHud.m_Y;
 					ViewChar.m_Health = ViewHud.m_Health;
 					ViewChar.m_Armor = ViewHud.m_Armor;
 					ViewChar.m_AmmoCount = ViewHud.m_Ammo;
 					ViewChar.m_Weapon = ViewHud.m_Weapon;
+					ViewChar.m_Jumped = ViewHud.m_Jumped;
 					RenderHudMain(&ViewChar);
+					CCharacterCore ViewCore{};
+					CNetObj_DDNetCharacter ViewDDNet{};
+					ViewDDNet.m_Flags = ViewHud.m_Flags;
+					ViewDDNet.m_JumpedTotal = ViewHud.m_JumpedTotal;
+					ViewDDNet.m_Jumps = ViewHud.m_Jumps;
+					ViewDDNet.m_NinjaActivationTick = ViewHud.m_NinjaActivationTick;
+					ViewDDNet.m_FreezeEnd = ViewHud.m_FreezeEnd;
+					ViewCore.ReadDDNet(&ViewDDNet);
+					if(ViewHud.m_HasExtendedData && g_Config.m_ClShowhudDDRace)
+					{
+						const bool ViewExtendedDisplay = ViewHud.m_JumpedTotal != -1;
+						const auto HudPlayerStateScope = GameClient()->m_HudEditor.BeginTransform(EHudEditorElement::HudPlayerState, {0.0f, 5.0f, 180.0f, 110.0f});
+						RenderPlayerStateCore(ViewCore, ViewChar, MAX_CLIENTS, false, ViewExtendedDisplay, ViewHud.m_Flags, ViewHud.m_Jumps, ViewHud.m_Tick);
+						PlayerStateRendered = true;
+						GameClient()->m_HudEditor.EndTransform(HudPlayerStateScope);
+					}
 				}
 			}
 			if(SpectatorId != SPEC_FREEVIEW)

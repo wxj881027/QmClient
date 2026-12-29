@@ -172,14 +172,23 @@ public:
 		float m_CpDiffSeconds = 0.0f;
 		float m_CpDiffAgeSeconds = 0.0f;
 	};
-	// 回放时主选手的生命/护甲/弹药状态（来自源 demo 快照；只在内存中重建）。
+	// 回放时主选手的状态（来自源 demo 快照；只在内存中重建）。
 	struct SViewHudState
 	{
 		int m_Tick = 0;
+		int m_X = 0;
+		int m_Y = 0;
 		int m_Health = 0;
 		int m_Armor = 0;
 		int m_Ammo = 0;
 		int m_Weapon = 0;
+		int m_Jumped = 0;
+		bool m_HasExtendedData = false;
+		int m_Flags = 0;
+		int m_JumpedTotal = -1;
+		int m_Jumps = 0;
+		int m_NinjaActivationTick = -1;
+		int m_FreezeEnd = 0;
 	};
 
 	CRankGhost();

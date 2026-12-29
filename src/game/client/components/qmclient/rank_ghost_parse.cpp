@@ -866,18 +866,42 @@ void CRankGhost::SParseState::RecordViewItems(const CSnapshot &Snapshot, int Tic
 			if(Sixup)
 			{
 				const auto *pChar = static_cast<const protocol7::CNetObj_Character *>(pData);
+				Hud.m_X = pChar->m_X;
+				Hud.m_Y = pChar->m_Y;
 				Hud.m_Health = pChar->m_Health;
 				Hud.m_Armor = pChar->m_Armor;
 				Hud.m_Ammo = pChar->m_AmmoCount;
 				Hud.m_Weapon = pChar->m_Weapon;
+				Hud.m_Jumped = pChar->m_Jumped;
 			}
 			else
 			{
 				const auto *pChar = static_cast<const CNetObj_Character *>(pData);
+				Hud.m_X = pChar->m_X;
+				Hud.m_Y = pChar->m_Y;
 				Hud.m_Health = pChar->m_Health;
 				Hud.m_Armor = pChar->m_Armor;
 				Hud.m_Ammo = pChar->m_AmmoCount;
 				Hud.m_Weapon = pChar->m_Weapon;
+				Hud.m_Jumped = pChar->m_Jumped;
+				const int ExtIndex = FindObjItemIndex(&Snapshot, NETOBJTYPE_DDNETCHARACTER, Parse.m_Cid);
+				if(ExtIndex >= 0)
+				{
+					CUnpacker ExtUnpacker;
+					ExtUnpacker.Reset(Snapshot.GetItem(ExtIndex)->Data(), Snapshot.GetItemSize(ExtIndex));
+					const void *pRaw = Parse.m_NetObjHandler.SecureUnpackObj(NETOBJTYPE_DDNETCHARACTER, &ExtUnpacker);
+					if(pRaw != nullptr)
+					{
+						CNetObj_DDNetCharacter ExtData;
+						mem_copy(&ExtData, pRaw, sizeof(ExtData));
+						Hud.m_HasExtendedData = true;
+						Hud.m_Flags = ExtData.m_Flags;
+						Hud.m_JumpedTotal = ExtData.m_JumpedTotal;
+						Hud.m_Jumps = ExtData.m_Jumps;
+						Hud.m_NinjaActivationTick = ExtData.m_NinjaActivationTick;
+						Hud.m_FreezeEnd = ExtData.m_FreezeEnd;
+					}
+				}
 			}
 			World.m_vHud.push_back(Hud);
 			continue;
