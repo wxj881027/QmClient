@@ -2,6 +2,7 @@
 #define GAME_CLIENT_COMPONENTS_COMMUNITY_ICONS_H
 
 #include <base/hash.h>
+#include <base/str.h>
 
 #include <engine/graphics.h>
 #include <engine/http_response_validation.h>
@@ -14,9 +15,54 @@
 #include <game/client/components/qmclient/community_icon_store.h>
 #include <game/client/ui_rect.h>
 
+#include <array>
 #include <deque>
 #include <optional>
 #include <utility>
+
+namespace qm_community_icons
+{
+	// 同一帧的服务器行、好友和标签经常引用同一社区。只借用当前已发布的结果，
+	// 包括尚未下载的空结果；下一次主线程更新可能移动图标存储，必须先解除借用。
+	class CFrameLookup
+	{
+		struct SEntry
+		{
+			char m_aId[CServerInfo::MAX_COMMUNITY_ID_LENGTH]{};
+			const CCommunityIcon *m_pIcon = nullptr;
+			bool m_Valid = false;
+		};
+		std::array<SEntry, 16> m_aEntries{};
+		bool m_Used = false;
+
+	public:
+		template<typename F>
+		const CCommunityIcon *Find(const char *pId, F &&Lookup)
+		{
+			if(!pId)
+				return nullptr;
+			auto &Entry = m_aEntries[str_quickhash(pId) % m_aEntries.size()];
+			if(Entry.m_Valid && str_comp(Entry.m_aId, pId) == 0)
+				return Entry.m_pIcon;
+			const auto *pIcon = Lookup(pId);
+			if(str_length(pId) < CServerInfo::MAX_COMMUNITY_ID_LENGTH)
+			{
+				str_copy(Entry.m_aId, pId);
+				Entry.m_pIcon = pIcon;
+				Entry.m_Valid = true;
+				m_Used = true;
+			}
+			return pIcon;
+		}
+
+		void Reset()
+		{
+			if(m_Used)
+				m_aEntries = {};
+			m_Used = false;
+		}
+	};
+}
 
 class CCommunityIcons : public CComponentInterfaces
 {
@@ -86,6 +132,7 @@ private:
 	};
 
 	qm_community_icons::CStore m_Icons;
+	qm_community_icons::CFrameLookup m_FrameLookup;
 	qm_community_icons::CLoadQueue<CCommunityIconLoadJob> m_CommunityIconLoadJobs;
 	std::deque<std::shared_ptr<CCommunityIconDownloadJob>> m_CommunityIconDownloadJobs;
 	qm_community_icons::CScan m_IconScan;

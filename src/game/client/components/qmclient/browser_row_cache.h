@@ -80,6 +80,33 @@ public:
 	bool PrintClan(F &&PrintFn) const { return m_ClanHit.Print(m_aClan, PrintFn); }
 };
 
+// 全局地图筛选和可见行共用一套来源字段。排序下标可以随时改变，编号也可能被新服务器复用。
+struct SQmBrowserMapSource
+{
+	char m_aName[sizeof(CServerInfo::m_aName)]{};
+	char m_aMap[sizeof(CServerInfo::m_aMap)]{};
+	char m_aGameType[sizeof(CServerInfo::m_aGameType)]{};
+	char m_aCommunityId[sizeof(CServerInfo::m_aCommunityId)]{};
+	char m_aCommunityType[sizeof(CServerInfo::m_aCommunityType)]{};
+
+	bool Matches(const CServerInfo &Server) const
+	{
+		return str_comp(m_aMap, Server.m_aMap) == 0 && str_comp(m_aName, Server.m_aName) == 0 &&
+		       str_comp(m_aGameType, Server.m_aGameType) == 0 && str_comp(m_aCommunityId, Server.m_aCommunityId) == 0 &&
+		       str_comp(m_aCommunityType, Server.m_aCommunityType) == 0;
+	}
+
+	void Set(const CServerInfo &Server)
+	{
+		// 同尺寸字段按原字节保存，高亮边界与来源保持一致。
+		std::memcpy(m_aName, Server.m_aName, sizeof(m_aName));
+		std::memcpy(m_aMap, Server.m_aMap, sizeof(m_aMap));
+		std::memcpy(m_aGameType, Server.m_aGameType, sizeof(m_aGameType));
+		std::memcpy(m_aCommunityId, Server.m_aCommunityId, sizeof(m_aCommunityId));
+		std::memcpy(m_aCommunityType, Server.m_aCommunityType, sizeof(m_aCommunityType));
+	}
+};
+
 // 每个可见槽位只保存值。排序、滚动、语言切换或后台原位替换同一服务器后，
 // 以当前字段重新判定，绝不跨帧保存服务器、翻译或目录条目的指针。
 class CQmBrowserRowCache
@@ -109,11 +136,7 @@ private:
 			return m_aText;
 		}
 	};
-	char m_aName[sizeof(CServerInfo::m_aName)]{};
-	char m_aMap[sizeof(CServerInfo::m_aMap)]{};
-	char m_aGameType[sizeof(CServerInfo::m_aGameType)]{};
-	char m_aCommunityId[sizeof(CServerInfo::m_aCommunityId)]{};
-	char m_aCommunityType[sizeof(CServerInfo::m_aCommunityType)]{};
+	SQmBrowserMapSource m_Source;
 	SLabels m_Labels;
 	CQmBrowserHighlight m_NameHit;
 	CQmBrowserHighlight m_MapHit;
@@ -136,20 +159,13 @@ public:
 	void Update(const CServerInfo &Server, bool Shorten, uint64_t Catalog, uint64_t Language, const CServerBrowserFilter &Search, F &&Prepare)
 	{
 		const bool Changed = !m_Ready || m_Shorten != Shorten || m_Catalog != Catalog || m_Language != Language ||
-			str_comp(m_aName, Server.m_aName) != 0 || str_comp(m_aMap, Server.m_aMap) != 0 ||
-			str_comp(m_aGameType, Server.m_aGameType) != 0 || str_comp(m_aCommunityId, Server.m_aCommunityId) != 0 ||
-			str_comp(m_aCommunityType, Server.m_aCommunityType) != 0;
+			!m_Source.Matches(Server);
 		if(Changed)
 		{
 			SLabels Next;
 			Prepare(Next);
 			m_Labels = Next;
-			// 同尺寸字段按原字节保存，高亮边界与来源保持一致。
-			std::memcpy(m_aName, Server.m_aName, sizeof(m_aName));
-			std::memcpy(m_aMap, Server.m_aMap, sizeof(m_aMap));
-			std::memcpy(m_aGameType, Server.m_aGameType, sizeof(m_aGameType));
-			std::memcpy(m_aCommunityId, Server.m_aCommunityId, sizeof(m_aCommunityId));
-			std::memcpy(m_aCommunityType, Server.m_aCommunityType, sizeof(m_aCommunityType));
+			m_Source.Set(Server);
 			m_Catalog = Catalog;
 			m_Language = Language;
 			m_Shorten = Shorten;
@@ -160,27 +176,27 @@ public:
 		{
 			m_Search = Search.Revision();
 			m_NameHit.Resolve(Search, Name());
-			m_MapHit.Resolve(Search, m_aMap);
+			m_MapHit.Resolve(Search, m_Source.m_aMap);
 		}
 	}
 
 	const SLabels &Labels() const { return m_Labels; }
-	const char *Name() const { return m_Labels.m_aShortName[0] ? m_Labels.m_aShortName : m_aName; }
+	const char *Name() const { return m_Labels.m_aShortName[0] ? m_Labels.m_aShortName : m_Source.m_aName; }
 
 	template<typename F>
 	bool PrintHighlight(bool Map, F &&PrintFn) const
 	{
-		return Map ? m_MapHit.Print(m_aMap, PrintFn) : m_NameHit.Print(Name(), PrintFn);
+		return Map ? m_MapHit.Print(m_Source.m_aMap, PrintFn) : m_NameHit.Print(Name(), PrintFn);
 	}
 
-	const char *Map() const { return m_aMap; }
+	const char *Map() const { return m_Source.m_aMap; }
 
 	template<typename F>
 	bool IsFavorite(uint64_t Revision, F &&Lookup)
 	{
 		if(!m_FavoriteReady || m_Favorites != Revision)
 		{
-			m_Favorite = Lookup(m_aMap);
+			m_Favorite = Lookup(m_Source.m_aMap);
 			m_Favorites = Revision;
 			m_FavoriteReady = true;
 		}

@@ -89,7 +89,7 @@ bool CCommunityIcons::QueueLoadJob(const char *pCommunityId, int StorageType, st
 
 const CCommunityIcon *CCommunityIcons::Find(const char *pCommunityId)
 {
-	return m_Icons.Find(pCommunityId);
+	return m_FrameLookup.Find(pCommunityId, [this](const char *pId) { return m_Icons.Find(pId); });
 }
 
 bool CCommunityIcons::CCommunityIconLoadJob::LoadFile()
@@ -177,6 +177,7 @@ void CCommunityIcons::Render(const CCommunityIcon *pIcon, CUIRect Rect, bool Act
 
 void CCommunityIcons::CancelPending()
 {
+	m_FrameLookup.Reset();
 	m_IconScan.Reset();
 	m_ScanPreparationFailed = false;
 	// 正在解码的作业只借用引擎存储，自持响应和像素，不再访问菜单或在工作线程发布。
@@ -204,6 +205,8 @@ void CCommunityIcons::Shutdown()
 
 void CCommunityIcons::Update()
 {
+	// Drain 重试删除时也可能移动幸存图标，不能等到上传成功后再清理。
+	m_FrameLookup.Reset();
 	if(!m_Icons.Drain(Graphics()))
 	{
 		if(!m_CleanupFailed)

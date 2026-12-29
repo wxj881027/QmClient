@@ -333,3 +333,175 @@ TEST_F(BrowserFriendSnapshot, CategoryChangeIsPublishedOnlyWithTheCompleteSnapsh
 	ASSERT_EQ(Team.size(), 1U);
 	EXPECT_STREQ(Team[0].Name(), "Alice");
 }
+
+TEST_F(BrowserFriendSnapshot, ClanAndPlayerRowsKeepTheSameSkinAfterSortingAndRefreshing)
+{
+	m_pFriends->AddFriend("", "Clan");
+	auto Info = Server("Shared", {"Bob", "Alice"});
+	auto &Alice = Info.m_vClients[1];
+	Alice.m_Player = true;
+	Alice.m_Afk = true;
+	str_copy(Alice.m_aSkin, "bluekitty");
+	Alice.m_CustomSkinColors = true;
+	Alice.m_CustomSkinColorBody = 123;
+	Alice.m_CustomSkinColorFeet = 456;
+	str_copy(Alice.m_aaSkin7[0], "standard");
+	Alice.m_aUseCustomSkinColor7[0] = true;
+	Alice.m_aCustomSkinColor7[0] = 789;
+	m_Browser.SetServers({Info});
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 2U);
+	ASSERT_EQ(m_List.FollowedClans().size(), 1U);
+	const auto &vMembers = m_List.FollowedClans()[0].m_vMembers;
+	ASSERT_EQ(vMembers.size(), 2U);
+	const auto Saved = Online()[0];
+	ASSERT_STREQ(Saved.Name(), "Alice");
+	ASSERT_STREQ(vMembers[0].Name(), "Alice");
+	EXPECT_NE(Saved.UiIdBase(), vMembers[0].UiIdBase());
+	EXPECT_EQ(Saved.Skin(), vMembers[0].Skin());
+	EXPECT_EQ(Saved.Skin7(0), vMembers[0].Skin7(0));
+	EXPECT_TRUE(Saved.IsPlayer());
+	EXPECT_TRUE(Saved.IsAfk());
+	EXPECT_TRUE(Saved.CustomSkinColors());
+	EXPECT_EQ(Saved.CustomSkinColorBody(), 123);
+	EXPECT_EQ(Saved.CustomSkinColorFeet(), 456);
+	EXPECT_TRUE(Saved.UseCustomSkinColor7(0));
+	EXPECT_EQ(Saved.CustomSkinColor7(0), 789);
+
+	m_Browser.Ping(0, 77);
+	EXPECT_FALSE(m_List.Update(*m_pFriends, m_Browser, false, [](const CServerInfo &) { return std::make_shared<CServerInfo>(); }));
+	EXPECT_EQ(Online()[0].ServerInfo(), Saved.ServerInfo());
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	EXPECT_EQ(Online()[0].UiIdBase(), Saved.UiIdBase());
+	EXPECT_EQ(Online()[0].Skin7(0), vMembers[0].Skin7(0));
+	EXPECT_STREQ(Online()[0].Skin7(0), "standard");
+	EXPECT_EQ(Online()[0].ServerInfo()->m_Latency, 77);
+	m_List = {};
+	m_Browser.SetServers({});
+	EXPECT_STREQ(Saved.Skin(), "bluekitty");
+	EXPECT_STREQ(Saved.Skin7(0), "standard");
+	EXPECT_EQ(Saved.ServerInfo()->m_Latency, 0);
+}
+
+TEST_F(BrowserFriendSnapshot, NotesRemainLiveWhenTheRosterIsUnchangedOrAnOldRowOutlivesItsIndex)
+{
+	m_pFriends->AddFriend("Alice", "Other");
+	ASSERT_TRUE(m_pFriends->SetFriendNote("Alice", "Other", "second"));
+	ASSERT_TRUE(m_pFriends->SetFriendNote("Alice", "Clan", "first"));
+	auto Info = Server("Shared", {"Alice", "Bob"});
+	str_copy(Info.m_vClients.front().m_aClan, "Other");
+	m_Browser.SetServers({Info});
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 2U);
+	const auto Saved = Online().front();
+	EXPECT_STREQ(m_List.Note(*m_pFriends, Saved, false), "second");
+	const auto Revision = m_pFriends->Revision();
+	ASSERT_TRUE(m_pFriends->SetFriendNote("Alice", "Other", "updated"));
+	EXPECT_EQ(Revision, m_pFriends->Revision());
+	EXPECT_STREQ(m_List.Note(*m_pFriends, Saved, false), "updated");
+
+	g_Config.m_ClFriendsIgnoreClan = 1;
+	EXPECT_STREQ(m_List.Note(*m_pFriends, Saved, true), "first");
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, true));
+	EXPECT_STREQ(m_List.Note(*m_pFriends, Online().front(), true), "first");
+	g_Config.m_ClFriendsIgnoreClan = 0;
+	m_pFriends->RemoveFriend("Alice", "Other");
+	EXPECT_STREQ(m_List.Note(*m_pFriends, Saved, false), "");
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	EXPECT_STREQ(m_List.Note(*m_pFriends, Saved, false), "");
+}
+
+TEST(BrowserClanLayout, ScrollingReusesHeightsButAnimationAndExplicitRevealKeepTheirFullRange)
+{
+	CQmBrowserClanLayout Layout;
+	float aHeights[] = {0.0f, 20.0f, 10.0f};
+	int Reads = 0;
+	bool Settled = true;
+	const auto Body = [&](size_t Index) {
+		++Reads;
+		return CQmBrowserClanLayout::SBody{aHeights[Index], Settled || Index != 1};
+	};
+	using TRange = std::pair<size_t, size_t>;
+	EXPECT_FLOAT_EQ(Layout.Measure(3, 10.0f, 2.0f, 8.0f, Body), 60.0f);
+	EXPECT_EQ(Layout.Range(21.0f, 49.0f, false), TRange(1, 2));
+	EXPECT_EQ(Layout.Range(20.0f, 50.0f, false), TRange(0, 3));
+	EXPECT_EQ(Layout.Range(500.0f, 520.0f, false), TRange(3, 3));
+	EXPECT_EQ(Layout.Range(500.0f, 520.0f, true), TRange(0, 3));
+	EXPECT_FLOAT_EQ(Layout.Measure(3, -10.0f, 2.0f, 8.0f, Body), 60.0f);
+	EXPECT_EQ(Layout.Range(1.0f, 29.0f, false), TRange(1, 2));
+	EXPECT_FLOAT_EQ(Layout.Row(1).m_Top, 0.0f);
+	EXPECT_EQ(Reads, 3);
+
+	Layout.Invalidate();
+	Settled = false;
+	aHeights[1] = 10.0f;
+	EXPECT_FLOAT_EQ(Layout.Measure(3, -10.0f, 2.0f, 8.0f, Body), 50.0f);
+	EXPECT_FLOAT_EQ(Layout.Row(2).m_Top, 20.0f);
+	aHeights[1] = 0.0f;
+	Settled = true;
+	EXPECT_FLOAT_EQ(Layout.Measure(3, -10.0f, 2.0f, 8.0f, Body), 40.0f);
+	EXPECT_FLOAT_EQ(Layout.Row(2).m_Top, 10.0f);
+	EXPECT_FLOAT_EQ(Layout.Measure(3, -10.0f, 2.0f, 8.0f, Body), 40.0f);
+	EXPECT_EQ(Reads, 9);
+	EXPECT_FLOAT_EQ(Layout.Measure(0, -10.0f, 2.0f, 8.0f, Body), 0.0f);
+	EXPECT_EQ(Layout.Range(0.0f, 20.0f, true), TRange(0, 0));
+}
+
+TEST_F(BrowserFriendSnapshot, FilteredServersUseOnlyFriendResultsPublishedForTheCurrentEntryAndRoster)
+{
+	class CFilteredBrowser : public CServerBrowser
+	{
+	public:
+		CServerEntry m_Hidden{};
+		CServerEntry m_Duplicate{};
+		bool m_DuplicateAddress = false;
+		uint64_t m_Revision = 1;
+
+		int NumServers() const override { return 1; }
+		const CServerInfo *Get(int Index) const override { return Index == 0 ? &m_Hidden.m_Info : nullptr; }
+		CServerEntry *Find(const NETADDR &) override { return m_DuplicateAddress ? &m_Duplicate : &m_Hidden; }
+		uint64_t FriendListRevision() const override { return m_Revision; }
+		uint64_t SortedRowsRevision() const override { return m_Revision; }
+	};
+	auto pBrowser = std::make_unique<CFilteredBrowser>();
+	auto &Entry = pBrowser->m_Hidden;
+	m_pFriends->AddFriend("", "Clan");
+	Entry.m_Info = Server("Hidden", {"Alice", "Charlie"});
+	Entry.m_Info.m_NumAddresses = 1;
+	Entry.m_FriendStateRevision = m_pFriends->Revision();
+	Entry.m_FriendStateValid = true;
+	ASSERT_EQ(pBrowser->NumSortedServers(), 0);
+	ASSERT_TRUE(m_List.Update(*m_pFriends, *pBrowser, false));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_STREQ(Online()[0].Name(), "Alice");
+	EXPECT_EQ(m_List.ClanMembers(), 2);
+
+	// 本帧的关注早于下一次引擎筛选，旧的战队命中尚未升级为个人命中。
+	m_pFriends->AddFriend("Charlie", "Clan");
+	ASSERT_TRUE(m_List.Update(*m_pFriends, *pBrowser, false));
+	EXPECT_EQ(Online().size(), 2U);
+	m_pFriends->RemoveFriend("", "Clan");
+	m_pFriends->RemoveFriend("Alice", "Clan");
+	m_pFriends->RemoveFriend("Charlie", "Clan");
+	m_pFriends->AddFriend("Alice", "Other");
+	Entry.m_Info = Server("Hidden", {"Alice", "Charlie"});
+	Entry.m_Info.m_NumAddresses = 1;
+	Entry.m_FriendStateRevision = m_pFriends->Revision();
+	++pBrowser->m_Revision;
+	ASSERT_TRUE(m_List.Update(*m_pFriends, *pBrowser, false));
+	EXPECT_TRUE(Online().empty());
+	g_Config.m_ClFriendsIgnoreClan = 1;
+	ASSERT_TRUE(m_List.Update(*m_pFriends, *pBrowser, true));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_STREQ(Online()[0].Name(), "Alice");
+
+	// 地址查找可能指向后加入的同地址服务器，不能用其空结果排除当前条目。
+	pBrowser->m_DuplicateAddress = true;
+	pBrowser->m_Duplicate.m_FriendStateValid = true;
+	pBrowser->m_Duplicate.m_FriendStateIgnoreClan = true;
+	pBrowser->m_Duplicate.m_FriendStateRevision = m_pFriends->Revision();
+	++pBrowser->m_Revision;
+	ASSERT_TRUE(m_List.Update(*m_pFriends, *pBrowser, true));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_STREQ(Online()[0].Name(), "Alice");
+}

@@ -441,3 +441,52 @@ TEST_F(CommunityIconImage, ColoredDownloadKeepsBothImagesAfterComparison)
 	ASSERT_NE(m_Gray.m_pData, nullptr);
 	EXPECT_NE(m_Gray.m_pData[0], m_Original.m_pData[0]);
 }
+
+TEST(CommunityIconLookup, MissPublicationAndReplacementAreScopedToOneUpdate)
+{
+	qm_community_icons::CFrameLookup Lookup;
+	CCommunityIcon First, Replacement;
+	const CCommunityIcon *pPublished = nullptr;
+	int Reads = 0;
+	const auto Find = [&](const char *pId) -> const CCommunityIcon * {
+		++Reads;
+		return str_comp(pId, "ddnet") == 0 ? pPublished : nullptr;
+	};
+	EXPECT_EQ(Lookup.Find("ddnet", Find), nullptr);
+	EXPECT_EQ(Lookup.Find("ddnet", Find), nullptr);
+	EXPECT_EQ(Reads, 1);
+
+	Lookup.Reset();
+	pPublished = &First;
+	char aId[] = "ddnet";
+	EXPECT_EQ(Lookup.Find(aId, Find), &First);
+	str_copy(aId, "other");
+	EXPECT_EQ(Lookup.Find("ddnet", Find), &First);
+	EXPECT_EQ(Reads, 2);
+	EXPECT_EQ(Lookup.Find("DDNet", Find), nullptr);
+	EXPECT_EQ(Lookup.Find(aId, Find), nullptr);
+	EXPECT_EQ(Lookup.Find("ddnet", Find), &First);
+
+	Lookup.Reset();
+	pPublished = &Replacement;
+	EXPECT_EQ(Lookup.Find("ddnet", Find), &Replacement);
+	Lookup.Reset();
+	pPublished = nullptr;
+	EXPECT_EQ(Lookup.Find("ddnet", Find), nullptr);
+}
+
+TEST(CommunityIconLookup, LongCommunityIdsCannotAliasTheirTruncatedPrefix)
+{
+	qm_community_icons::CFrameLookup Lookup;
+	CCommunityIcon Prefix;
+	char aLong[CServerInfo::MAX_COMMUNITY_ID_LENGTH + 1];
+	std::fill_n(aLong, CServerInfo::MAX_COMMUNITY_ID_LENGTH, 'a');
+	aLong[CServerInfo::MAX_COMMUNITY_ID_LENGTH] = '\0';
+	char aPrefix[CServerInfo::MAX_COMMUNITY_ID_LENGTH];
+	str_copy(aPrefix, aLong);
+	const auto Find = [&](const char *pId) { return str_comp(pId, aPrefix) == 0 ? &Prefix : nullptr; };
+	EXPECT_EQ(Lookup.Find(aLong, Find), nullptr);
+	EXPECT_EQ(Lookup.Find(aPrefix, Find), &Prefix);
+	EXPECT_EQ(Lookup.Find(aLong, Find), nullptr);
+	EXPECT_EQ(Lookup.Find(nullptr, Find), nullptr);
+}

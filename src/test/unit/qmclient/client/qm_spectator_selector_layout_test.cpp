@@ -1,7 +1,9 @@
 #include <game/client/components/qmclient/spectator_friend_priority.h>
 #include <game/client/components/qmclient/spectator_selector_layout.h>
+#include <game/client/components/spectator.h>
 
 #include <gtest/gtest.h>
+#include <test/support/icon_benchmark_graphics.h>
 
 namespace
 {
@@ -287,4 +289,70 @@ TEST(QmSpectatorSelectorLayout, TallSkinsStayInsideEveryDensityRow)
 				EXPECT_LT(Bottom, Density.m_RowHeight / 2.0f);
 			}
 		}
+}
+
+TEST(QmSpectatorSelectorLayout, RowFitMatchesFreshGeometryAfterSkinDensityAndDummyChanges)
+{
+	struct SRestoreConfig
+	{
+		int m_Fat = g_Config.m_ClFatSkins;
+		int m_Dummy = g_Config.m_ClDummy;
+		~SRestoreConfig()
+		{
+			g_Config.m_ClFatSkins = m_Fat;
+			g_Config.m_ClDummy = m_Dummy;
+		}
+	} RestoreConfig;
+	class CHandleFactory : public CIconBenchmarkGraphics
+	{
+	public:
+		using IGraphics::CreateTextureHandle;
+	} Graphics;
+	g_Config.m_ClFatSkins = 0;
+	g_Config.m_ClDummy = 0;
+	CTeeRenderInfo Source;
+	Source.m_Size = 64.0f;
+	auto &Body = Source.m_SkinMetrics.m_Body;
+	Body.m_Width = Body.m_MaxWidth = Body.m_MaxHeight = 128;
+	Body.m_Height = 100;
+	Body.m_OffsetX = Body.m_OffsetY = 0;
+	auto &Feet = Source.m_SkinMetrics.m_Feet;
+	Feet.m_Width = Feet.m_MaxWidth = 64;
+	Feet.m_MaxHeight = 32;
+	Feet.m_Height = 30;
+	Feet.m_OffsetX = Feet.m_OffsetY = 0;
+
+	qm_spectator_layout::CTeeRowFit Fit;
+	const auto Check = [&](float RowHeight) {
+		CTeeRenderInfo Reference = Source;
+		qm_spectator_layout::FitTeeToRow(Reference, RowHeight);
+		vec2 Offset;
+		CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Reference, Offset);
+		CTeeRenderInfo Actual = Source;
+		EXPECT_EQ(Fit.Apply(Actual, RowHeight), Offset.y);
+		EXPECT_EQ(Actual.m_Size, Reference.m_Size);
+	};
+	Check(44.0f);
+	Check(44.0f);
+	Check(30.0f);
+	Body.m_OffsetY.m_Value = 10;
+	Check(30.0f);
+	Feet.m_Height.m_Value = 22;
+	Check(30.0f);
+	Feet.m_OffsetY.m_Value = 6;
+	Check(30.0f);
+	Feet.m_MaxHeight = 48;
+	Check(30.0f);
+	g_Config.m_ClFatSkins = 1;
+	Check(30.0f);
+	Check(120.0f);
+	Source.m_Size = 48.0f;
+	Check(120.0f);
+	auto &Sixup = Source.m_aSixup[1];
+	Sixup.m_aOriginalTextures[protocol7::SKINPART_BODY] = Graphics.CreateTextureHandle(1);
+	g_Config.m_ClDummy = 1;
+	Check(120.0f);
+	Check(36.0f);
+	Sixup.m_aUseCustomColors[protocol7::SKINPART_BODY] = true;
+	Check(36.0f);
 }

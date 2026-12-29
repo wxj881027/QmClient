@@ -9,6 +9,7 @@
 #include <game/client/component.h>
 #include <game/client/components/qmclient/online_replay_player.h>
 #include <game/client/components/qmclient/spectator_friend_priority.h>
+#include <game/client/components/qmclient/spectator_selector_layout.h>
 #include <game/client/components/qmclient/spectator_tele_search.h>
 #include <game/client/ui.h>
 
@@ -17,11 +18,77 @@
 
 namespace qm_spectator_layout
 {
-	struct SSelectorLayout;
-}
+	// 仅复用静止姿势在当前行高下的尺寸和垂直居中量。每帧仍取当前皮肤、颜色与纹理。
+	class CTeeRowFit
+	{
+		struct SKey
+		{
+			float m_Size;
+			float m_RowHeight;
+			bool m_Sixup;
+			bool m_Fat;
+			int m_BodyOffsetY, m_BodyHeight, m_BodyMaxHeight;
+			int m_FeetOffsetY, m_FeetHeight, m_FeetMaxHeight;
+			bool operator==(const SKey &) const = default;
+		};
+		std::optional<SKey> m_Key;
+		float m_Size = 0.0f;
+		float m_OffsetY = 0.0f;
+
+	public:
+		float Apply(CTeeRenderInfo &Info, float RowHeight)
+		{
+			const auto &Body = Info.m_SkinMetrics.m_Body;
+			const auto &Feet = Info.m_SkinMetrics.m_Feet;
+			const bool Sixup = Info.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY).IsValid();
+			const SKey Key{Info.m_Size, RowHeight, Sixup, g_Config.m_ClFatSkins != 0,
+				Body.m_OffsetY.m_Value, Body.m_Height.m_Value, Body.m_MaxHeight.m_Value,
+				Feet.m_OffsetY.m_Value, Feet.m_Height.m_Value, Feet.m_MaxHeight.m_Value};
+			if(m_Key != Key)
+			{
+				FitTeeToRow(Info, RowHeight);
+				vec2 Offset;
+				CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Info, Offset);
+				m_Size = Info.m_Size;
+				m_OffsetY = Offset.y;
+				m_Key = Key;
+			}
+			Info.m_Size = m_Size;
+			return m_OffsetY;
+		}
+	};
+} // namespace qm_spectator_layout
 
 namespace QmSpectatorSelection
 {
+	// 上下键按服务器的队伍和名称顺序移动，独立于选择器里的好友优先排序。
+	// 顺序表的空位通常集中在尾部，反向切换也从表头找，遇到当前项就能返回上一名玩家。
+	inline int NextPlayer(const CNetObj_PlayerInfo *const (&apPlayers)[MAX_CLIENTS], int Current, bool Reverse)
+	{
+		int Fallback = SPEC_FREEVIEW;
+		bool AfterCurrent = Current < 0 || Current >= MAX_CLIENTS;
+		for(const auto *pPlayer : apPlayers)
+		{
+			if(!pPlayer)
+				continue;
+			const bool CurrentRow = pPlayer->m_ClientId == Current;
+			if(Reverse && CurrentRow && Fallback != SPEC_FREEVIEW)
+				return Fallback;
+			if(pPlayer->m_Team != TEAM_SPECTATORS)
+			{
+				if(!Reverse && AfterCurrent)
+					return pPlayer->m_ClientId;
+				// 回绕或当前玩家离开时，正向取首人，反向取末人。
+				if(Reverse || Fallback == SPEC_FREEVIEW)
+					Fallback = pPlayer->m_ClientId;
+			}
+			// 旁观者也能作为当前项定位，但不成为新的目标。
+			if(CurrentRow)
+				AfterCurrent = true;
+		}
+		return Fallback;
+	}
+
 	template<typename TIsSnapshotPlayerActive>
 	bool ShouldDimDemoPlayer(bool DemoPlayback, bool RankViewActive, TIsSnapshotPlayerActive IsSnapshotPlayerActive)
 	{
@@ -50,7 +117,8 @@ class CSpectator : public CComponent
 	float m_MultiViewActivateDelay;
 
 	qm_spectator_friends::CServerRows m_ServerRows;
-	std::unique_ptr<qm_spectator_friends::CSelectorLabels> m_pSelectorLabels;
+	struct SSelectorCache;
+	std::unique_ptr<SSelectorCache> m_pSelectorCache;
 	std::optional<qm_spectator_tele::CNumberGrid> m_TeleGrid;
 	// 自由视角切换需要一帧才生效，位置留到生效后再设置，避免被跟随镜头覆盖。
 	bool m_TeleSearchPending = false;
@@ -72,6 +140,7 @@ class CSpectator : public CComponent
 
 public:
 	CSpectator();
+	~CSpectator() override;
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnConsoleInit() override;

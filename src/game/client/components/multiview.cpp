@@ -12,7 +12,6 @@
 #include <game/client/gameclient.h>
 
 #include <algorithm>
-#include <limits>
 
 static float MapValue(float MaxValue, float MinValue, float MaxRange, float MinRange, float Value)
 {
@@ -38,12 +37,22 @@ void CMultiView::OnReset()
 	m_OldCameraDistance = 0.0f;
 	m_PersonalZoom = 0.0f;
 	m_Activated = false;
-	m_IsInit = false;
+}
+
+float CMultiView::DefaultZoom()
+{
+	const int Step = g_Config.m_ClDefaultZoom - 10;
+	if(m_DefaultZoomStep != Step)
+	{
+		m_DefaultZoom = CCamera::ZoomStepsToValue(Step);
+		m_DefaultZoomStep = Step;
+	}
+	return m_DefaultZoom;
 }
 
 void CMultiView::Reset()
 {
-	GameClient()->m_Camera.SetZoom(CCamera::ZoomStepsToValue(g_Config.m_ClDefaultZoom - 10), g_Config.m_ClSmoothZoomTime, true);
+	GameClient()->m_Camera.SetZoom(DefaultZoom(), g_Config.m_ClSmoothZoomTime, true);
 	OnReset();
 }
 
@@ -120,115 +129,22 @@ void CMultiView::CheckReset()
 
 bool CMultiView::Init(int Team)
 {
-	float Width, Height;
-	m_Targets.Reset();
 	m_IsInit = true;
-
-	// get the current view coordinates
-	Graphics()->CalcScreenParams(Graphics()->ScreenAspect(), GameClient()->m_Camera.m_Zoom, &Width, &Height);
-	vec2 AxisX = vec2(GameClient()->m_Camera.m_Center.x - (Width / 2.0f), GameClient()->m_Camera.m_Center.x + (Width / 2.0f));
-	vec2 AxisY = vec2(GameClient()->m_Camera.m_Center.y - (Height / 2.0f), GameClient()->m_Camera.m_Center.y + (Height / 2.0f));
-
-	if(Team > 0)
+	auto &Game = *GameClient();
+	vec2 HalfExtent(0.0f, 0.0f);
+	if(Team <= 0)
 	{
-		m_Team = Team;
-		for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-		{
-			if(GameClient()->m_Teams.Team(ClientId) == Team)
-			{
-				ViewPlayer(ClientId);
-			}
-		}
+		Graphics()->CalcScreenParams(Graphics()->ScreenAspect(), Game.m_Camera.m_Zoom, &HalfExtent.x, &HalfExtent.y);
+		HalfExtent *= 0.5f;
 	}
-	else
-	{
-		// we want to allow spectating players in teams directly if there is no other team on screen
-		// to do that, -1 is used temporarily for "we don't know which team to spectate yet"
-		m_Team = -1;
-
-		int Count = 0;
-		for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-		{
-			vec2 PlayerPos;
-
-			// get the position of the player
-			if(GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-				PlayerPos = vec2(GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_X, GameClient()->m_Snap.m_aCharacters[ClientId].m_Cur.m_Y);
-			else if(GameClient()->m_aClients[ClientId].m_Spec)
-				PlayerPos = GameClient()->m_aClients[ClientId].m_SpecChar;
-			else
-				continue;
-
-			// skip players that aren't in view
-			if(PlayerPos.x <= AxisX.x || PlayerPos.x >= AxisX.y || PlayerPos.y <= AxisY.x || PlayerPos.y >= AxisY.y)
-				continue;
-
-			if(m_Team == -1)
-			{
-				// use the current player's team for now, but it might switch to team 0 if any other team is found
-				m_Team = GameClient()->m_Teams.Team(ClientId);
-			}
-			else if(m_Team != 0 && GameClient()->m_Teams.Team(ClientId) != m_Team)
-			{
-				// mismatched teams; remove all previously added players again and switch to team 0 instead
-				ClearViews();
-				m_Team = 0;
-			}
-
-			ViewPlayer(ClientId);
-			Count++;
-		}
-
-		// might still be -1 if not a single player was in view; fallback to team 0 in that case
-		if(m_Team == -1)
-			m_Team = 0;
-
-		// we are spectating only one player
-		m_OnlyOnePlayer = Count == 1;
-	}
-
-	if(m_Targets.Any())
-	{
-		int SpectatorId = GameClient()->m_Snap.m_SpecInfo.m_SpectatorId;
-		int NewSpectatorId = SPEC_FREEVIEW;
-
-		vec2 CurPosition = GameClient()->m_Camera.m_Center;
-		if(SpectatorId >= 0 && SpectatorId < MAX_CLIENTS && GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Active)
-		{
-			const CNetObj_Character &CurCharacter = GameClient()->m_Snap.m_aCharacters[SpectatorId].m_Cur;
-			CurPosition.x = CurCharacter.m_X;
-			CurPosition.y = CurCharacter.m_Y;
-		}
-
-		float ClosestDistance = std::numeric_limits<float>::max();
-		const auto &Scene = GameClient()->Scene();
-		const auto &Players = Scene.HasRelations() ? Scene.Players() : CClientScene::CIds::All();
-		for(const int ClientId : Players)
-		{
-			if(!IsViewed(ClientId) || !GameClient()->m_Snap.m_apPlayerInfos[ClientId] || GameClient()->m_Snap.m_apPlayerInfos[ClientId]->m_Team == TEAM_SPECTATORS || GameClient()->m_Teams.Team(ClientId) != m_Team)
-				continue;
-
-			vec2 PlayerPos;
-			if(GameClient()->m_Snap.m_aCharacters[ClientId].m_Active)
-				PlayerPos = Scene.Position(ClientId);
-			else if(GameClient()->m_aClients[ClientId].m_Spec) // tee is in spec
-				PlayerPos = GameClient()->m_aClients[ClientId].m_SpecChar;
-			else
-				continue;
-
-			const float Distance = distance(CurPosition, PlayerPos);
-			if(NewSpectatorId == SPEC_FREEVIEW || Distance < ClosestDistance)
-			{
-				NewSpectatorId = ClientId;
-				ClosestDistance = Distance;
-			}
-		}
-
-		if(NewSpectatorId != SPEC_FREEVIEW)
-			GameClient()->m_Spectator.Spectate(NewSpectatorId);
-		return true;
-	}
-	return false;
+	const auto View = QmSpectatorSelection::SelectInitialView(m_Targets, Game.Scene(), Game.m_Snap, Game.m_aClients, Game.m_Teams, Team, Game.m_Camera.m_Center, HalfExtent);
+	m_Team = View.m_Team;
+	m_OnlyOnePlayer = View.m_OnlyOnePlayer;
+	if(!m_Targets.Any())
+		return false;
+	if(View.m_Target != SPEC_FREEVIEW)
+		Game.m_Spectator.Spectate(View.m_Target);
+	return true;
 }
 
 void CMultiView::UpdateView()
@@ -265,10 +181,9 @@ void CMultiView::UpdateView()
 	// get the average velocity
 	float AvgVel = std::clamp(Frame.m_SumVel / AmountPlayers, 0.0f, 1000.0f);
 
-	if(m_OldPersonalZoom == m_PersonalZoom)
-		GameClient()->m_Camera.SetZoom(CalculateZoom(MinPos, MaxPos, AvgVel), g_Config.m_ClMultiViewZoomSmoothness, false);
-	else
-		GameClient()->m_Camera.SetZoom(CalculateZoom(MinPos, MaxPos, AvgVel), 50, false);
+	// 先确定平滑时间，CalculateZoom 会更新上一次的个人缩放值。
+	const int SmoothTime = m_OldPersonalZoom == m_PersonalZoom ? g_Config.m_ClMultiViewZoomSmoothness : 50;
+	GameClient()->m_Camera.SetZoom(CalculateZoom(MinPos, MaxPos, AvgVel), SmoothTime, false);
 
 	GameClient()->m_Snap.m_SpecInfo.m_Position = m_OldPos + ((TargetPos - m_OldPos) * CalculateMultiplier(TargetPos));
 	m_OldPos = GameClient()->m_Snap.m_SpecInfo.m_Position;
@@ -316,7 +231,7 @@ float CMultiView::CalculateZoom(vec2 MinPos, vec2 MaxPos, float Vel)
 	// zoom should stay between 1.1 and 20.0
 	Zoom = std::clamp(Zoom + Diff, 1.1f, 20.0f);
 	// dont go below default zoom
-	Zoom = std::max(CCamera::ZoomStepsToValue(g_Config.m_ClDefaultZoom - 10), Zoom);
+	Zoom = std::max(DefaultZoom(), Zoom);
 	// add the user preference
 	Zoom -= Zoom * 0.1f * m_PersonalZoom;
 	m_OldPersonalZoom = m_PersonalZoom;

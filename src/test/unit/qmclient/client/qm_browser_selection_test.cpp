@@ -336,3 +336,149 @@ TEST(BrowserSelection, RefilteringUsesTheNewMappingAndRejectsRemovedRows)
 	vVisible.clear();
 	EXPECT_EQ(QmBrowserSelectedSortedIndex(vVisible, 0), -1);
 }
+
+namespace
+{
+	struct SBrowserOrder
+	{
+		std::vector<CServerInfo> m_vServers;
+		std::vector<int> m_vOrder;
+
+		int NumServers() const { return static_cast<int>(m_vServers.size()); }
+		const CServerInfo *SortedGet(int Index) const { return &m_vServers.at(m_vOrder.at(Index)); }
+	};
+}
+
+TEST(BrowserSelection, ReorderingReusesMapResultsButMovesHiddenRequestsAndSelection)
+{
+	SBrowserOrder Browser;
+	Browser.m_vServers.resize(4);
+	Browser.m_vOrder = {0, 1, 2, 3};
+	for(int Index : Browser.m_vOrder)
+	{
+		auto &Server = Browser.m_vServers[Index];
+		Server.m_ServerIndex = Index;
+		str_copy(Server.m_aMap, Index % 2 ? "Unknown" : "Known");
+		str_copy(Server.m_aCommunityId, Index < 2 ? "ddnet" : "other");
+	}
+	CQmBrowserServerRows Rows;
+	CQmBrowserServerRows::SFilter Filter{1, 1, 0, 4, 4, 0, false, false, false};
+	int Reads = 0;
+	const auto Classify = [&](const CServerInfo &Server) {
+		++Reads;
+		const bool Known = str_comp(Server.m_aMap, "Known") == 0;
+		return CQmBrowserServerRows::SMatch{Known, str_comp(Server.m_aCommunityId, "ddnet") == 0, !Known};
+	};
+	std::vector<int> vRatings, vUnknown;
+	const auto Request = [&](int Index, bool Ratings, bool Unknown) {
+		if(Ratings)
+			vRatings.push_back(Index);
+		if(Unknown)
+			vUnknown.push_back(Index);
+	};
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	ASSERT_EQ(Rows.size(), 2U);
+	EXPECT_EQ(QmBrowserSelectedSortedIndex(Rows, 0), 0);
+	Rows.RequestDue(1, 10, 1, Request);
+	EXPECT_EQ(vRatings, (std::vector<int>{0}));
+	EXPECT_EQ(vUnknown, (std::vector<int>{1, 3}));
+	vRatings.clear();
+	vUnknown.clear();
+
+	Browser.m_vOrder = {3, 2, 1, 0};
+	Browser.m_vServers[0].m_Latency = 23;
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Reads, 4);
+	ASSERT_EQ(Rows.size(), 2U);
+	EXPECT_EQ(QmBrowserSelectedSortedIndex(Rows, 0), 1);
+	EXPECT_EQ(QmBrowserSelectedSortedIndex(Rows, 1), 3);
+	Rows.RequestDue(2, 10, 1, Request);
+	EXPECT_EQ(vRatings, (std::vector<int>{2}));
+	EXPECT_EQ(vUnknown, (std::vector<int>{0, 2}));
+
+	Browser.m_vOrder = {3, 0};
+	Filter.m_Count = 2;
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Reads, 4);
+	str_copy(Browser.m_vServers[1].m_aMap, "Known");
+	str_copy(Browser.m_vServers[2].m_aCommunityId, "ddnet");
+	Browser.m_vOrder = {2, 3, 0, 1};
+	Filter.m_Count = 4;
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Reads, 6);
+	ASSERT_EQ(Rows.size(), 3U);
+	EXPECT_EQ(Rows[2], 3);
+	vRatings.clear();
+	vUnknown.clear();
+	Rows.RequestDue(3, 10, 1, Request);
+	EXPECT_EQ(vRatings, (std::vector<int>{0}));
+	EXPECT_EQ(vUnknown, (std::vector<int>{1}));
+}
+
+TEST(BrowserSelection, FiltersInvalidateExcludedServersAndFallbackForUnindexedRows)
+{
+	SBrowserOrder Browser;
+	Browser.m_vServers.resize(2);
+	Browser.m_vOrder = {0, 1};
+	Browser.m_vServers[0].m_ServerIndex = 0;
+	Browser.m_vServers[1].m_ServerIndex = -1;
+	CQmBrowserServerRows Rows;
+	CQmBrowserServerRows::SFilter Filter{1, 1, 0, 2, 0, 0, true, true, false};
+	int Reads = 0;
+	bool Favorite = true;
+	bool InCategory = true;
+	const auto Classify = [&](const CServerInfo &Server) {
+		++Reads;
+		return CQmBrowserServerRows::SMatch{Favorite && InCategory && Server.m_NumFilteredPlayers == 0, false, false};
+	};
+	auto &First = Browser.m_vServers[0];
+	First.m_NumFilteredPlayers = 2;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	ASSERT_EQ(Rows.size(), 1U);
+	EXPECT_EQ(Rows[0], 1);
+	++Filter.m_CatalogRevision;
+	EXPECT_FALSE(Rows.UpdateServers(Filter, Browser, Classify));
+	First.m_NumFilteredPlayers = 1;
+	++Filter.m_SortedRevision;
+	EXPECT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Reads, 3);
+	First.m_NumFilteredPlayers = 0;
+	++Filter.m_SortedRevision;
+	EXPECT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Reads, 5);
+	EXPECT_EQ(Rows.size(), 2U);
+
+	Favorite = false;
+	++Filter.m_FavoriteRevision;
+	EXPECT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 0U);
+	Favorite = true;
+	++Filter.m_FavoriteRevision;
+	Filter.m_CategoryMask = 1;
+	InCategory = false;
+	EXPECT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 0U);
+	InCategory = true;
+	++Filter.m_CatalogRevision;
+	EXPECT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 2U);
+	EXPECT_EQ(Reads, 11);
+
+	// 重新出现时即使原始服务器字段没动，也要看到隐藏期间发布的新目录。
+	Browser.m_vOrder = {1};
+	Filter.m_Count = 1;
+	++Filter.m_SortedRevision;
+	++Filter.m_CatalogRevision;
+	InCategory = false;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 0U);
+	Browser.m_vOrder = {0, 1};
+	Filter.m_Count = 2;
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 0U);
+	EXPECT_EQ(Reads, 14);
+}

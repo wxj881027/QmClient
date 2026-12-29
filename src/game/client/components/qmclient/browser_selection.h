@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_SELECTION_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_SELECTION_H
 
+#include "browser_row_cache.h"
+
 #include <base/str.h>
 
 #include <algorithm>
@@ -9,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <new>
 #include <set>
 #include <string>
 #include <vector>
@@ -122,6 +125,16 @@ private:
 		bool m_Ratings;
 		bool m_Request;
 	};
+	struct SClassification
+	{
+		SQmBrowserMapSource m_Source;
+		uint64_t m_Generation = 0;
+		bool m_Populated = false;
+		SMatch m_Match{};
+	};
+	std::vector<SClassification> m_vClassifications;
+	SFilter m_ClassificationFilter{};
+	uint64_t m_Generation = 0;
 	SFilter m_Filter{};
 	std::vector<int> m_vIndices;
 	std::vector<SCheck> m_vChecks;
@@ -130,14 +143,76 @@ private:
 	int64_t m_LastCheck = 0;
 	uint64_t m_RequestRevision = 0;
 
-public:
-	template<typename F>
-	bool Update(SFilter Filter, F &&Classify)
+	static SFilter RelevantFilter(SFilter Filter)
 	{
 		if(!Filter.m_FavoriteOnly)
 			Filter.m_FavoriteRevision = 0;
 		if(!Filter.NeedsDifficulty())
 			Filter.m_CatalogRevision = 0;
+		return Filter;
+	}
+
+public:
+	// 引擎只移动排序下标时，复用原服务器的分类；仍按本次完整顺序生成可见索引和补查顺序。
+	template<typename TBrowser, typename F>
+	bool UpdateServers(SFilter Filter, const TBrowser &Browser, F &&Classify)
+	{
+		Filter = RelevantFilter(Filter);
+		if(m_Ready && m_Filter == Filter)
+			return false;
+		const bool Cache = Filter.NeedsDifficulty() || Filter.m_FavoriteOnly;
+		if(Cache && Filter.m_Count > 0)
+		{
+			SFilter Key = Filter;
+			Key.m_SortedRevision = 0;
+			Key.m_Count = 0;
+			if(Key != m_ClassificationFilter)
+			{
+				m_ClassificationFilter = Key;
+				++m_Generation;
+			}
+			try
+			{
+				const int Count = Browser.NumServers();
+				if(Count > 0 && static_cast<size_t>(Count) <= m_vClassifications.max_size())
+					m_vClassifications.resize(Count);
+			}
+			catch(const std::bad_alloc &)
+			{
+				// 缓存空间不足的编号仍走完整分类。
+			}
+		}
+		else if(!Cache || Browser.NumServers() == 0)
+		{
+			// 临时筛到零行仍保留分类，关闭筛选或清空服务器列表时释放大列表占用。
+			std::vector<SClassification>().swap(m_vClassifications);
+		}
+
+		return Update(Filter, [&](int SortedIndex) -> SMatch {
+			const auto *pServer = Browser.SortedGet(SortedIndex);
+			if(!pServer)
+				return {};
+			const int Id = pServer->m_ServerIndex;
+			if(!Cache || Id < 0 || static_cast<size_t>(Id) >= m_vClassifications.size())
+				return Classify(*pServer);
+
+			auto &Row = m_vClassifications[Id];
+			const bool Populated = Filter.m_EmptyOnly && pServer->m_NumFilteredPlayers != 0;
+			if(Row.m_Generation != m_Generation || Row.m_Populated != Populated || !Row.m_Source.Matches(*pServer))
+			{
+				Row.m_Match = Classify(*pServer);
+				Row.m_Source.Set(*pServer);
+				Row.m_Populated = Populated;
+				Row.m_Generation = m_Generation;
+			}
+			return Row.m_Match;
+		});
+	}
+
+	template<typename F>
+	bool Update(SFilter Filter, F &&Classify)
+	{
+		Filter = RelevantFilter(Filter);
 		if(m_Ready && m_Filter == Filter)
 			return false;
 

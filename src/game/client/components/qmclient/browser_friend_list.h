@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_FRIEND_LIST_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_FRIEND_LIST_H
 
+#include "browser_friend_ui_id.h"
+
 #include <base/math.h>
 #include <base/system.h>
 
@@ -36,7 +38,7 @@ public:
 		for(int Index = 0; Index < NumServers; ++Index)
 		{
 			const auto *pServer = Browser.SortedGet(Index);
-			if(!pServer)
+			if(!pServer || pServer->m_FriendState != IFriends::FRIEND_PLAYER)
 				continue;
 			for(const auto &Player : pServer->m_vClients)
 			{
@@ -55,6 +57,81 @@ public:
 	}
 };
 
+// 战队列表的逐项高度取决于展开进度。稳定后只在滚动时重算绝对坐标，
+// 不从头重放所有战队的动画，也不借用可能在好友变动时失效的控件状态。
+class CQmBrowserClanLayout
+{
+public:
+	struct SBody
+	{
+		float m_Height;
+		bool m_Settled;
+	};
+	struct SRow
+	{
+		float m_Top;
+		float m_BodyHeight;
+		float m_Bottom;
+	};
+
+	void Invalidate() { m_Settled = false; }
+
+	template<typename F>
+	float Measure(size_t Count, float Top, float Spacing, float Header, F &&Body)
+	{
+		const bool Refresh = !m_Settled || Count != m_vRows.size();
+		if(!Refresh && Top == m_Top && Spacing == m_Spacing && Header == m_Header)
+			return m_Height;
+		m_Settled = false;
+		m_vRows.resize(Count);
+		float Y = Top;
+		float Height = 0.0f;
+		bool Settled = true;
+		for(size_t i = 0; i < Count; ++i)
+		{
+			auto &Row = m_vRows[i];
+			if(Refresh)
+			{
+				const SBody Result = Body(i);
+				Row.m_BodyHeight = Result.m_Height;
+				Settled &= Result.m_Settled;
+			}
+			// 与 HSplitTop 逐步推进的浮点顺序一致，内容总高度则沿用原先的分组累加。
+			Row.m_Top = Y;
+			Y += Spacing;
+			Y += Header;
+			Y += Row.m_BodyHeight;
+			Row.m_Bottom = Y;
+			Height += Spacing + Header + Row.m_BodyHeight;
+		}
+		m_Top = Top;
+		m_Header = Header;
+		m_Spacing = Spacing;
+		m_Settled = Settled;
+		m_Height = Height;
+		return Height;
+	}
+
+	const SRow &Row(size_t Index) const { return m_vRows[Index]; }
+
+	std::pair<size_t, size_t> Range(float Top, float Bottom, bool Locate) const
+	{
+		if(Locate)
+			return {0, m_vRows.size()};
+		const auto First = std::lower_bound(m_vRows.begin(), m_vRows.end(), Top, [](const SRow &Row, float Y) { return Row.m_Bottom < Y; });
+		const auto End = std::upper_bound(First, m_vRows.end(), Bottom, [](float Y, const SRow &Row) { return Y < Row.m_Top; });
+		return {static_cast<size_t>(First - m_vRows.begin()), static_cast<size_t>(End - m_vRows.begin())};
+	}
+
+private:
+	std::vector<SRow> m_vRows;
+	float m_Top = 0.0f;
+	float m_Height = 0.0f;
+	float m_Header = 0.0f;
+	float m_Spacing = 0.0f;
+	bool m_Settled = false;
+};
+
 // 好友面板只在源数据变化时重建。在线条目保存服务器值快照，避免列表刷新后引用失效。
 class CQmBrowserFriendList
 {
@@ -67,66 +144,59 @@ public:
 		char m_aCategory[IFriends::MAX_FRIEND_CATEGORY_LENGTH];
 		std::shared_ptr<const CServerInfo> m_pServerInfo;
 		size_t m_SnapshotIndex = 0;
-		bool m_IsPinned;
+		size_t m_ClientIndex = 0;
+		int m_FollowIndex;
 		int m_FriendState;
-		bool m_IsIndividuallyFollowed;
-		bool m_IsPlayer;
-		bool m_IsAfk;
-		char m_aSkin[MAX_SKIN_LENGTH];
-		bool m_CustomSkinColors;
-		int m_CustomSkinColorBody;
-		int m_CustomSkinColorFeet;
-		char m_aaSkin7[protocol7::NUM_SKINPARTS][protocol7::MAX_SKIN_LENGTH];
-		bool m_aUseCustomSkinColor7[protocol7::NUM_SKINPARTS];
-		int m_aCustomSkinColor7[protocol7::NUM_SKINPARTS];
+		bool m_IsPinned;
+		uintptr_t m_UiIdBase;
 
-	public:
-		CItem(const CFriendInfo *pFriendInfo) :
-			m_IsPinned(pFriendInfo->m_Pinned), m_FriendState(IFriends::FRIEND_PLAYER), m_IsIndividuallyFollowed(true), m_IsPlayer(false), m_IsAfk(false), m_CustomSkinColors(false), m_CustomSkinColorBody(0), m_CustomSkinColorFeet(0)
+		// 个人行和战队行共用同一份服务器快照，皮肤及 0.7 部件只保存一次。
+		const CServerInfo::CClient &Client() const
 		{
-			str_copy(m_aName, pFriendInfo->m_aName);
-			str_copy(m_aClan, pFriendInfo->m_aClan);
-			str_copy(m_aCategory, pFriendInfo->m_aCategory[0] != '\0' ? pFriendInfo->m_aCategory : IFriends::DEFAULT_CATEGORY);
-			m_aSkin[0] = '\0';
-			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-			{
-				m_aaSkin7[Part][0] = '\0';
-				m_aUseCustomSkinColor7[Part] = false;
-				m_aCustomSkinColor7[Part] = 0;
-			}
+			static const CServerInfo::CClient s_Offline{};
+			return m_pServerInfo ? m_pServerInfo->m_vClients[m_ClientIndex] : s_Offline;
 		}
 
-		CItem(const CServerInfo::CClient &Client, std::shared_ptr<const CServerInfo> pServerInfo, size_t SnapshotIndex, const char *pCategory, int FriendState, const CFriendInfo *pPlayerFollow) :
-			m_pServerInfo(std::move(pServerInfo)), m_SnapshotIndex(SnapshotIndex), m_IsPinned(FriendState == IFriends::FRIEND_PLAYER && pPlayerFollow && pPlayerFollow->m_Pinned), m_FriendState(FriendState), m_IsIndividuallyFollowed(pPlayerFollow != nullptr), m_IsPlayer(Client.m_Player), m_IsAfk(Client.m_Afk), m_CustomSkinColors(Client.m_CustomSkinColors), m_CustomSkinColorBody(Client.m_CustomSkinColorBody), m_CustomSkinColorFeet(Client.m_CustomSkinColorFeet)
+		void SetIdentity(const char *pName, const char *pClan, const char *pCategory)
 		{
-			str_copy(m_aName, Client.m_aName);
-			str_copy(m_aClan, Client.m_aClan);
-			str_copy(m_aCategory, pCategory != nullptr && pCategory[0] != '\0' ? pCategory : IFriends::DEFAULT_CATEGORY);
-			str_copy(m_aSkin, Client.m_aSkin);
-			for(int Part = 0; Part < protocol7::NUM_SKINPARTS; ++Part)
-			{
-				str_copy(m_aaSkin7[Part], Client.m_aaSkin7[Part]);
-				m_aUseCustomSkinColor7[Part] = Client.m_aUseCustomSkinColor7[Part];
-				m_aCustomSkinColor7[Part] = Client.m_aCustomSkinColor7[Part];
-			}
+			str_copy(m_aName, pName);
+			str_copy(m_aClan, pClan);
+			str_copy(m_aCategory, pCategory && pCategory[0] ? pCategory : IFriends::DEFAULT_CATEGORY);
+			m_UiIdBase = QmBrowserFriendUiIdBase(str_quickhash(m_aName), str_quickhash(m_aClan),
+				m_pServerInfo ? str_quickhash(m_pServerInfo->m_aAddress) : 0, m_FriendState);
+		}
+
+	public:
+		CItem(const CFriendInfo &Friend, int FollowIndex) :
+			m_FollowIndex(FollowIndex), m_FriendState(IFriends::FRIEND_PLAYER), m_IsPinned(Friend.m_Pinned)
+		{
+			SetIdentity(Friend.m_aName, Friend.m_aClan, Friend.m_aCategory);
+		}
+
+		CItem(size_t ClientIndex, std::shared_ptr<const CServerInfo> pServerInfo, size_t SnapshotIndex, const char *pCategory, int FriendState, int FollowIndex, bool Pinned) :
+			m_pServerInfo(std::move(pServerInfo)), m_SnapshotIndex(SnapshotIndex), m_ClientIndex(ClientIndex),
+			m_FollowIndex(FollowIndex), m_FriendState(FriendState), m_IsPinned(FriendState == IFriends::FRIEND_PLAYER && Pinned)
+		{
+			SetIdentity(Client().m_aName, Client().m_aClan, pCategory);
 		}
 
 		const char *Name() const { return m_aName; }
 		const char *Clan() const { return m_aClan; }
 		const char *Category() const { return m_aCategory; }
+		uintptr_t UiIdBase() const { return m_UiIdBase; }
 		bool IsPinned() const { return m_IsPinned; }
 		const CServerInfo *ServerInfo() const { return m_pServerInfo.get(); }
 		int FriendState() const { return m_FriendState; }
-		bool IsIndividuallyFollowed() const { return m_IsIndividuallyFollowed; }
-		bool IsPlayer() const { return m_IsPlayer; }
-		bool IsAfk() const { return m_IsAfk; }
-		const char *Skin() const { return m_aSkin; }
-		bool CustomSkinColors() const { return m_CustomSkinColors; }
-		int CustomSkinColorBody() const { return m_CustomSkinColorBody; }
-		int CustomSkinColorFeet() const { return m_CustomSkinColorFeet; }
-		const char *Skin7(int Part) const { return m_aaSkin7[Part]; }
-		bool UseCustomSkinColor7(int Part) const { return m_aUseCustomSkinColor7[Part]; }
-		int CustomSkinColor7(int Part) const { return m_aCustomSkinColor7[Part]; }
+		bool IsIndividuallyFollowed() const { return m_FollowIndex >= 0; }
+		bool IsPlayer() const { return Client().m_Player; }
+		bool IsAfk() const { return Client().m_Afk; }
+		const char *Skin() const { return Client().m_aSkin; }
+		bool CustomSkinColors() const { return Client().m_CustomSkinColors; }
+		int CustomSkinColorBody() const { return Client().m_CustomSkinColorBody; }
+		int CustomSkinColorFeet() const { return Client().m_CustomSkinColorFeet; }
+		const char *Skin7(int Part) const { return Client().m_aaSkin7[Part]; }
+		bool UseCustomSkinColor7(int Part) const { return Client().m_aUseCustomSkinColor7[Part]; }
+		int CustomSkinColor7(int Part) const { return Client().m_aCustomSkinColor7[Part]; }
 
 		bool operator<(const CItem &Other) const
 		{
@@ -154,6 +224,7 @@ private:
 	uint64_t m_SortedRevision = 0;
 	std::vector<std::vector<CItem>> m_vvFriends;
 	std::vector<SFollowedClanGroup> m_vFollowedClans;
+	CQmBrowserClanLayout m_ClanLayout;
 	const IFriends *m_pFriends = nullptr;
 	const IServerBrowser *m_pBrowser = nullptr;
 	uint64_t m_FriendsRevision = 0;
@@ -179,7 +250,7 @@ private:
 			if(vpNext.empty())
 				vpNext.resize(m_vSnapshots.size());
 			vpNext[Index] = CopyServer(*pServer);
-			if(!vpNext[Index])
+			if(!vpNext[Index] || vpNext[Index]->m_vClients.size() != Old.m_pServer->m_vClients.size())
 				return false;
 		}
 		if(vpNext.empty())
@@ -203,12 +274,27 @@ private:
 public:
 	const std::vector<std::vector<CItem>> &Groups() const { return m_vvFriends; }
 	int OnlineCount(int Group) const { return m_vOnlineCounts[Group]; }
+	CQmBrowserClanLayout &ClanLayout() { return m_ClanLayout; }
 	int ClanMembers() const { return m_ClanMembers; }
 	int PlayerItems() const { return m_PlayerItems; }
 	const std::vector<SFollowedClanGroup> &FollowedClans() const { return m_vFollowedClans; }
 
+	// 备注修改不会提升好友版本。只复用下标，当前帧若已增删好友则回到实时查找。
+	const char *Note(const IFriends &Friends, const CItem &Item, bool IgnoreClan) const
+	{
+		if(!Item.IsIndividuallyFollowed())
+			return "";
+		if(m_pFriends == &Friends && m_FriendsRevision == Friends.Revision() && IgnoreClan == m_IgnoreClan && Item.m_FollowIndex < Friends.NumFriends())
+		{
+			const auto *pFriend = Friends.GetFriend(Item.m_FollowIndex);
+			if(pFriend && str_comp(pFriend->m_aName, Item.Name()) == 0 && (IgnoreClan || str_comp(pFriend->m_aClan, Item.Clan()) == 0))
+				return pFriend->m_aNote;
+		}
+		return Friends.GetFriendNote(Item.Name(), Item.Clan());
+	}
+
 	template<typename TCopyServer>
-	bool Update(const IFriends &Friends, const IServerBrowser &Browser, bool IgnoreClan, TCopyServer &&CopyServer) noexcept
+	bool Update(const IFriends &Friends, IServerBrowser &Browser, bool IgnoreClan, TCopyServer &&CopyServer) noexcept
 	{
 		try
 		{
@@ -234,7 +320,8 @@ public:
 			std::unordered_map<std::string_view, size_t> ClanIndices;
 			struct SPlayerFollow
 			{
-				const CFriendInfo *m_pInfo;
+				int m_Index;
+				bool m_Pinned;
 				int m_CategoryIndex;
 				bool m_Online = false;
 			};
@@ -252,7 +339,7 @@ public:
 					int CategoryIndex = Friends.FindCategory(pFriendInfo->m_aCategory);
 					if(CategoryIndex < 0 || CategoryIndex == OfflineCategoryIndex)
 						CategoryIndex = DefaultCategoryIndex;
-					Players.try_emplace(PlayerKey(pFriendInfo->m_aName, pFriendInfo->m_aClan), SPlayerFollow{pFriendInfo, CategoryIndex});
+					Players.try_emplace(PlayerKey(pFriendInfo->m_aName, pFriendInfo->m_aClan), SPlayerFollow{FriendIndex, pFriendInfo->m_Pinned, CategoryIndex});
 				}
 				else if(pFriendInfo->m_aClan[0] != '\0' && ClanIndices.try_emplace(pFriendInfo->m_aClan, vFollowedClans.size()).second)
 					vFollowedClans.push_back({pFriendInfo->m_aClan, {}});
@@ -261,36 +348,46 @@ public:
 			for(int ServerIndex = 0; ServerIndex < NumServers; ++ServerIndex)
 			{
 				const CServerInfo *pServer = Browser.Get(ServerIndex);
-				if(pServer == nullptr)
+				if(!pServer || pServer->m_vClients.empty())
+					continue;
+				// 全局好友面板也包含被筛掉的服务器。只借用属于本条目且与好友名单同步的匹配结果。
+				// 同地址覆盖、尚未筛选或本帧刚修改关注时，仍按实时名单完整匹配。
+				const auto *pEntry = pServer->m_NumAddresses > 0 ? Browser.Find(pServer->m_aAddresses[0]) : nullptr;
+				const bool Current = pEntry && &pEntry->m_Info == pServer && pEntry->m_FriendStateValid &&
+					pEntry->m_FriendStateRevision == FriendsRevision && pEntry->m_FriendStateIgnoreClan == IgnoreClan;
+				if(Current && pServer->m_FriendState == IFriends::FRIEND_NO)
 					continue;
 				std::shared_ptr<const CServerInfo> pSnapshot;
-				for(const CServerInfo::CClient &Client : pServer->m_vClients)
+				for(size_t ClientIndex = 0; ClientIndex < pServer->m_vClients.size(); ++ClientIndex)
 				{
-					// 服务器条目只保留最高的关注状态。分别查两种身份，单独关注的玩家也能出现在战队里。
-					const auto Clan = ClanIndices.find(Client.m_aClan);
-					const auto Player = Players.find(PlayerKey(Client.m_aName, Client.m_aClan));
-					const CFriendInfo *pPlayerFollow = Player != Players.end() ? Player->second.m_pInfo : nullptr;
-					if(Clan == ClanIndices.end() && pPlayerFollow == nullptr)
+					const auto &Client = pServer->m_vClients[ClientIndex];
+					if(Current && Client.m_FriendState == IFriends::FRIEND_NO)
+						continue;
+					// 服务器只保存最高的关注状态，单独关注的玩家仍可能同时属于已关注战队。
+					const auto Clan = ClanIndices.empty() ? ClanIndices.end() : ClanIndices.find(Client.m_aClan);
+					const auto Player = Current && Client.m_FriendState == IFriends::FRIEND_CLAN ? Players.end() : Players.find(PlayerKey(Client.m_aName, Client.m_aClan));
+					const int FollowIndex = Player != Players.end() ? Player->second.m_Index : -1;
+					if(Clan == ClanIndices.end() && FollowIndex < 0)
 						continue;
 					if(!pSnapshot)
 					{
 						// 同服条目共用自有只读快照，不为每个玩家重复复制整份名单。
 						pSnapshot = CopyServer(*pServer);
-						if(!pSnapshot)
+						if(!pSnapshot || pSnapshot->m_vClients.size() != pServer->m_vClients.size())
 							return false;
 						vSnapshots.push_back({ServerIndex, pSnapshot});
 					}
 					const size_t SnapshotIndex = vSnapshots.size() - 1;
 					if(Clan != ClanIndices.end())
 					{
-						vFollowedClans[Clan->second].m_vMembers.emplace_back(Client, pSnapshot, SnapshotIndex, IFriends::CLAN_MEMBERS_CATEGORY, IFriends::FRIEND_CLAN, pPlayerFollow);
+						vFollowedClans[Clan->second].m_vMembers.emplace_back(ClientIndex, pSnapshot, SnapshotIndex, IFriends::CLAN_MEMBERS_CATEGORY, IFriends::FRIEND_CLAN, FollowIndex, false);
 						++NumClanMembers;
 					}
-					if(pPlayerFollow != nullptr)
+					if(FollowIndex >= 0)
 					{
 						Player->second.m_Online = true;
 						const int CategoryIndex = Player->second.m_CategoryIndex;
-						vvFriends[CategoryIndex].emplace_back(Client, pSnapshot, SnapshotIndex, Friends.GetCategory(CategoryIndex), IFriends::FRIEND_PLAYER, pPlayerFollow);
+						vvFriends[CategoryIndex].emplace_back(ClientIndex, pSnapshot, SnapshotIndex, Friends.GetCategory(CategoryIndex), IFriends::FRIEND_PLAYER, FollowIndex, Player->second.m_Pinned);
 						++vOnlineCounts[CategoryIndex];
 						++NumPlayerItems;
 					}
@@ -299,9 +396,12 @@ public:
 			for(int FriendIndex = 0; FriendIndex < Friends.NumFriends(); ++FriendIndex)
 			{
 				const CFriendInfo *pFriendInfo = Friends.GetFriend(FriendIndex);
-				if(pFriendInfo->m_aName[0] != '\0' && !Players.find(PlayerKey(pFriendInfo->m_aName, pFriendInfo->m_aClan))->second.m_Online)
+				if(!pFriendInfo->m_aName[0])
+					continue;
+				const auto &Follow = Players.find(PlayerKey(pFriendInfo->m_aName, pFriendInfo->m_aClan))->second;
+				if(!Follow.m_Online)
 				{
-					vvFriends[OfflineCategoryIndex].emplace_back(pFriendInfo);
+					vvFriends[OfflineCategoryIndex].emplace_back(*pFriendInfo, Follow.m_Index);
 					++NumPlayerItems;
 				}
 			}
@@ -326,6 +426,7 @@ public:
 			m_SortedRevision = SortedRevision;
 			m_vvFriends.swap(vvFriends);
 			m_vFollowedClans.swap(vFollowedClans);
+			m_ClanLayout.Invalidate();
 			m_pFriends = &Friends;
 			m_pBrowser = &Browser;
 			m_FriendsRevision = FriendsRevision;
@@ -339,7 +440,7 @@ public:
 		}
 	}
 
-	bool Update(const IFriends &Friends, const IServerBrowser &Browser, bool IgnoreClan) noexcept
+	bool Update(const IFriends &Friends, IServerBrowser &Browser, bool IgnoreClan) noexcept
 	{
 		return Update(Friends, Browser, IgnoreClan, [](const CServerInfo &Info) { return std::make_shared<CServerInfo>(Info); });
 	}

@@ -41,7 +41,6 @@
 #include <game/client/components/countryflags.h>
 #include <game/client/components/qmclient/browser_column_layout.h>
 #include <game/client/components/qmclient/browser_friend_actions.h>
-#include <game/client/components/qmclient/browser_friend_ui_id.h>
 #include <game/client/components/qmclient/browser_map_preview.h>
 #include <game/client/components/qmclient/browser_map_preview_loader.h>
 #include <game/client/components/qmclient/browser_row_reflow.h>
@@ -1070,6 +1069,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	};
 	static std::vector<SResizeHandle> s_vResizeHandles;
 	static std::array<SQmBrowserColumnSizing, NumCols> s_aSizing;
+	static std::array<int, NumCols> s_aDrawColumns;
+	static int s_NumDrawColumns = 0;
 	static CUIRect s_LastHeaderRect{0.0f, 0.0f, -1.0f, 0.0f};
 
 	bool ConfigChanged = false;
@@ -1123,6 +1124,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 		// 保留精确显示宽度；松手后不因整数存档重新分配，内容测量也只影响本次按压。
 		s_LastHeaderRect = Headers;
+		s_NumDrawColumns = 0;
 		float ColumnX = Headers.x;
 		for(int i = 0; i < NumCols; ++i)
 		{
@@ -1132,6 +1134,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			s_aLayoutConfigById[Id] = pConfig != nullptr ? *pConfig : 0;
 			// 极窄窗口会暂时压缩固定图标列。保留默认宽度供窗口重新展开时使用。
 			s_aCols[i].m_Rect = {ColumnX, Headers.y, s_aSizing[i].m_Width, Headers.h};
+			// 所有行共用相同的横向裁剪和列顺序。垂直落位和命中仍由本行决定。
+			const auto &Rect = s_aCols[i].m_Rect;
+			if(Rect.w > 0.0f && Rect.x + Rect.w > Headers.x && Rect.x < Headers.x + Headers.w)
+				s_aDrawColumns[s_NumDrawColumns++] = i;
 			ColumnX += s_aSizing[i].m_Width + ColGap;
 		}
 		s_vResizeHandles.clear();
@@ -1460,22 +1466,19 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		g_Config.m_QmMapBrowserEmptyOnly != 0, g_Config.m_QmMapBrowserFavoriteOnly != 0,
 		ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY};
 	const bool NeedDifficultyForList = Filter.NeedsDifficulty();
-	const bool RebuildVisible = m_BrowserServerRows.Update(Filter, [&](int SortedIndex) -> CQmBrowserServerRows::SMatch {
-		const CServerInfo *pServer = ServerBrowser()->SortedGet(SortedIndex);
-		if(!pServer)
-			return {};
+	const bool RebuildVisible = m_BrowserServerRows.UpdateServers(Filter, *ServerBrowser(), [&](const CServerInfo &Server) -> CQmBrowserServerRows::SMatch {
 		// 官方评分可能修正已知地图的星级，在空服与收藏过滤之前记录首个官方服务器。
-		const bool Official = NeedDifficultyForList && str_comp(pServer->m_aCommunityId, IServerBrowser::COMMUNITY_DDNET) == 0;
-		if((Filter.m_EmptyOnly && pServer->m_NumFilteredPlayers != 0) ||
-			(Filter.m_FavoriteOnly && !FavoriteOwner.IsFavoriteMap(pServer->m_aMap)))
+		const bool Official = NeedDifficultyForList && str_comp(Server.m_aCommunityId, IServerBrowser::COMMUNITY_DDNET) == 0;
+		if((Filter.m_EmptyOnly && Server.m_NumFilteredPlayers != 0) ||
+			(Filter.m_FavoriteOnly && !FavoriteOwner.IsFavoriteMap(Server.m_aMap)))
 			return {false, Official, false};
-		const auto *pDifficulty = NeedDifficultyForList ? m_MapDifficultyCatalog.FindForBrowser(*pServer, MapCategoryHintFromServer) : nullptr;
+		const auto *pDifficulty = NeedDifficultyForList ? m_MapDifficultyCatalog.FindForBrowser(Server, MapCategoryHintFromServer) : nullptr;
 		const int Stars = pDifficulty ? pDifficulty->m_Stars : -1;
 		const char *pCategory = pDifficulty ? pDifficulty->m_Category.c_str() : nullptr;
 		if(!pCategory && Filter.m_CategoryMask)
-			pCategory = MapCategoryHintFromServer(pServer);
-		const bool Visible = QmMapVotes::MatchesFilter(Stars, pCategory, pServer->m_NumFilteredPlayers, false, Filter.m_StarMask, Filter.m_CategoryMask, false, false);
-		return {Visible, Official, NeedDifficultyForList && !pDifficulty && CQmMapDifficultyCatalog::NeedsServerRequest(*pServer, nullptr)};
+			pCategory = MapCategoryHintFromServer(&Server);
+		const bool Visible = QmMapVotes::MatchesFilter(Stars, pCategory, Server.m_NumFilteredPlayers, false, Filter.m_StarMask, Filter.m_CategoryMask, false, false);
+		return {Visible, Official, NeedDifficultyForList && !pDifficulty && CQmMapDifficultyCatalog::NeedsServerRequest(Server, nullptr)};
 	});
 	if(RebuildVisible)
 		m_BrowserServerSelection.Invalidate();
@@ -1688,11 +1691,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 				RequestDifficulty(*pItem);
 		}
 
-		// Resolve row-only data after visibility is known. The list can contain
-		// hundreds of servers while only a few rows are on screen; doing these
-		// lookups and allocating the streamed UI element for every hidden row
-		// made the server browser pay an unnecessary per-frame cost.
-		const CCommunity *pCommunity = ServerBrowser()->Community(pItem->m_aCommunityId);
+		// 只有可见服务器需要常驻的流式文字网格。
 		if(Slot >= vpServerBrowserUiElements.size())
 			vpServerBrowserUiElements.resize(Slot + 1, nullptr);
 		if(vpServerBrowserUiElements[Slot] == nullptr)
@@ -1714,17 +1713,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		RowContent.HMargin(ui_token::list::ROW_SPACING * 0.5f, &RowContent);
 		const CUIRect RowClip{Headers.x, RowContent.y, Headers.w, RowContent.h};
 		Ui()->ClipEnable(&RowClip);
-		for(const auto &Col : s_aCols)
+		for(int ColumnIndex = 0; ColumnIndex < s_NumDrawColumns; ++ColumnIndex)
 		{
-			if(Col.m_Rect.x + Col.m_Rect.w <= Headers.x || Col.m_Rect.x >= Headers.x + Headers.w)
-				continue;
-			CUIRect Button;
-			Button.x = Col.m_Rect.x;
-			Button.y = RowContent.y;
-			Button.h = RowContent.h;
-			Button.w = Col.m_Rect.w;
-			if(Button.w <= 0.0f)
-				continue;
+			const auto &Col = s_aCols[s_aDrawColumns[ColumnIndex]];
+			CUIRect Button{Col.m_Rect.x, RowContent.y, Col.m_Rect.w, RowContent.h};
 			Ui()->ClipEnable(&Button);
 
 			const int Id = Col.m_Id;
@@ -1806,7 +1798,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			}
 			else if(Id == COL_COMMUNITY)
 			{
-				if(pCommunity != nullptr)
+				if(const auto *pCommunity = ServerBrowser()->Community(pItem->m_aCommunityId))
 				{
 					const CCommunityIcon *pIcon = m_CommunityIcons.Find(pCommunity->Id());
 					if(pIcon != nullptr)
@@ -3494,6 +3486,7 @@ void CMenus::LocateBrowserFollowedClan(const char *pTag)
 {
 	ExpandBrowserFriendsCategory(GameClient()->Friends()->FindCategory(IFriends::CLAN_MEMBERS_CATEGORY));
 	m_FollowedClanUi[pTag].m_Expanded = true;
+	m_BrowserFriendList.ClanLayout().Invalidate();
 	str_copy(m_aFollowedClanLocateTag, pTag);
 	m_aFriendLocateName[0] = '\0';
 }
@@ -4010,7 +4003,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		Ui()->SetHotItem(&s_FriendDragState);
 
 	std::vector<SFriendsCategoryHeaderInfo> vCategoryHeaders;
-	vCategoryHeaders.reserve(NumCategories);
+	if(DraggingAnyHeader)
+		vCategoryHeaders.reserve(NumCategories);
 	m_vFriendsCategoryManageButtons.resize(NumCategories);
 
 	// 折叠/展开进度用文件级的本地时间状态机（同一份 0.15s + smoothstep）。菜单会被
@@ -4062,14 +4056,11 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				continue;
 			++VisibleFriendItems;
 			const bool IsPlayerFriend = Friend.FriendState() == IFriends::FRIEND_PLAYER;
-			const char *pNote = Friend.IsIndividuallyFollowed() ? Friends.GetFriendNote(Friend.Name(), Friend.Clan()) : "";
+			const char *pNote = m_BrowserFriendList.Note(Friends, Friend, IgnoreClan);
 			const bool HasNote = pNote[0] != '\0';
 			const bool ShowLastSeen = g_Config.m_QmFriendLastSeen && IsPlayerFriend && Friend.ServerInfo() == nullptr;
 			const SQmFriendLastSeenEntry *pProfile = IsPlayerFriend && Friend.ServerInfo() == nullptr ? GameClient()->m_QmFriendLastSeen.GetProfile(Friend.Name()) : nullptr;
-			const unsigned NameHash = str_quickhash(Friend.Name());
-			const unsigned ClanHash = str_quickhash(Friend.Clan());
-			const unsigned AddrHash = Friend.ServerInfo() != nullptr ? str_quickhash(Friend.ServerInfo()->m_aAddress) : 0;
-			const uintptr_t FriendUiIdBase = QmBrowserFriendUiIdBase(NameHash, ClanHash, AddrHash, Friend.FriendState());
+			const uintptr_t FriendUiIdBase = Friend.UiIdBase();
 			const void *pListItemId = reinterpret_cast<const void *>(FriendUiIdBase | 0x1);
 			const void *pRemoveButtonId = reinterpret_cast<const void *>(FriendUiIdBase | 0x3);
 			const void *pCopyButtonId = reinterpret_cast<const void *>(FriendUiIdBase | 0x9);
@@ -4338,7 +4329,8 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 		CUIRect Header, HeaderAction, GroupIcon, GroupLabel, ManageButton, AddClanButton;
 		List.HSplitTop(FRIENDS_CATEGORY_HEIGHT, &Header, &List);
 		s_ScrollRegion.AddRect(Header);
-		vCategoryHeaders.push_back({CategoryIndex, Header});
+		if(DraggingAnyHeader)
+			vCategoryHeaders.push_back({CategoryIndex, Header});
 		const char *pCategoryName = Friends.GetCategory(CategoryIndex);
 		const bool ClanCategory = IsClanMembersCategory(pCategoryName);
 		const bool CanReorderCategory = QmFriendsCategoryCanReorder(pCategoryName);
@@ -4441,19 +4433,20 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 							  TextRender()->TextBoundingBox(FontSize, pEmptyText, -1, std::max(0.0f, List.w - 2.0f * FRIENDS_CARD_PADDING)).m_H + 2.0f * FRIENDS_CARD_PADDING :
 							  0.0f;
 			float GroupHeight = EmptyHeight + (QuickClan ? FRIENDS_SEARCH_QUICK_HEIGHT : 0.0f);
-			std::vector<float> vClanBodyHeights;
+			auto &ClanLayout = m_BrowserFriendList.ClanLayout();
 			if(ClanCategory)
 			{
-				vClanBodyHeights.reserve(vFollowedClans.size());
-				for(const auto &Clan : vFollowedClans)
-				{
+				GroupHeight += ClanLayout.Measure(vFollowedClans.size(), List.y, SpacingH, FRIENDS_CATEGORY_HEIGHT, [&](size_t Index) {
+					const auto &Clan = vFollowedClans[Index];
 					auto &State = m_FollowedClanUi[Clan.m_Tag];
 					const float BodyHeight = Clan.m_vMembers.empty() ? FRIENDS_CLAN_EMPTY_ROW_HEIGHT :
 											   Clan.m_vMembers.size() * (FRIENDS_CARD_ONLINE_HEIGHT + SpacingH);
-					const float VisibleBody = BodyHeight * ExpandProgress(State.m_Progress, State.m_Expanded);
-					vClanBodyHeights.push_back(VisibleBody);
-					GroupHeight += SpacingH + FRIENDS_CATEGORY_HEIGHT + VisibleBody;
-				}
+					const float T = ExpandProgress(State.m_Progress, State.m_Expanded);
+					const float Target = State.m_Expanded ? 1.0f : 0.0f;
+					// 测量趟直接使用目标高度。实际动效也到达终点后，后续各趟才能共用高度。
+					const float Current = ExpandMotion ? T : State.m_Progress.Current(ExpandNow, ExpandFreq);
+					return CQmBrowserClanLayout::SBody{BodyHeight * T, Current == Target && State.m_Progress.m_To == Target};
+				});
 			}
 			else
 			{
@@ -4491,14 +4484,18 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 				{
 					const float Indent = std::min(FRIENDS_CLAN_GROUP_INDENT, GroupArea.w);
 					GroupArea.VSplitLeft(Indent, nullptr, &GroupArea);
-					for(size_t Index = 0; Index < vFollowedClans.size() && GroupArea.y < GroupClip.y + GroupClip.h; ++Index)
+					const bool LocateClan = !Ui()->RenderOnly() && ExpandT >= 1.0f && m_aFollowedClanLocateTag[0];
+					const auto [FirstClan, EndClan] = ClanLayout.Range(ListViewport.y, ListViewport.y + ListViewport.h, LocateClan);
+					if(FirstClan < EndClan)
+						GroupArea.y = ClanLayout.Row(FirstClan).m_Top;
+					for(size_t Index = FirstClan; Index < EndClan && GroupArea.y < GroupClip.y + GroupClip.h; ++Index)
 					{
 						const auto &Clan = vFollowedClans[Index];
 						auto &State = m_FollowedClanUi[Clan.m_Tag];
 						CUIRect ClanHeader, ClanBody;
 						GroupArea.HSplitTop(SpacingH, nullptr, &GroupArea);
 						GroupArea.HSplitTop(FRIENDS_CATEGORY_HEIGHT, &ClanHeader, &GroupArea);
-						GroupArea.HSplitTop(vClanBodyHeights[Index], &ClanBody, &GroupArea);
+						GroupArea.HSplitTop(ClanLayout.Row(Index).m_BodyHeight, &ClanBody, &GroupArea);
 						if(!Ui()->RenderOnly() && ExpandT >= 1.0f && Clan.m_Tag == m_aFollowedClanLocateTag)
 						{
 							s_ScrollRegion.AddRect(ClanHeader, true);
@@ -4521,7 +4518,10 @@ void CMenus::RenderServerbrowserFriends(CUIRect View)
 							RenderBrowserFriendLabel(Ui(), Label, aBuf, FontSize);
 							RenderSettingsCardCollapseButton(GroupIconCtx, Chevron, !State.m_Expanded, 1.0f, &State.m_Expanded);
 							if(Ui()->DoButtonLogic(&State.m_Expanded, 0, Hovered ? &Toggle : &ClanHeader, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT))
+							{
 								State.m_Expanded = !State.m_Expanded;
+								ClanLayout.Invalidate();
+							}
 							if(Hovered)
 							{
 								if(Ui()->DoButton_QmIcon(&State.m_CopyButton, EQmIcon::COPY, FONT_ICON_COPY, 0, &Copy, BUTTONFLAG_LEFT | BUTTONFLAG_CURRENT_HIT))
@@ -4974,6 +4974,7 @@ CUi::EPopupMenuFunctionResult CMenus::PopupFriendsCategory(void *pContext, CUIRe
 					pMenus->ExpandBrowserFriendsCategory(pFriends->FindCategory(IFriends::CLAN_MEMBERS_CATEGORY));
 				for(const auto &Clan : pMenus->m_BrowserFriendList.FollowedClans())
 					pMenus->m_FollowedClanUi[Clan.m_Tag].m_Expanded = Expand;
+				pMenus->m_BrowserFriendList.ClanLayout().Invalidate();
 				return CUi::POPUP_CLOSE_CURRENT;
 			}
 			return CUi::POPUP_KEEP_OPEN;

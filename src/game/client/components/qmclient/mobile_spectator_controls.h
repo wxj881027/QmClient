@@ -10,6 +10,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/client_scene.h>
 #include <game/client/ui_rect.h>
 
 #include <algorithm>
@@ -50,30 +51,24 @@ namespace qm_mobile_spectator
 		NUM_ACTIONS,
 	};
 
-	// 视野中心最近的 Tee：跳过自己、旁观者（没有实体的项由调用方过滤）。
-	struct SQmNearestTeeCandidate
-	{
-		int m_ClientId = 0;
-		bool m_Active = false;
-		bool m_Local = false;
-		vec2 m_Pos = vec2(0.0f, 0.0f);
-	};
-
-	inline int QmNearestTeeClientId(const SQmNearestTeeCandidate *pCandidates, int NumCandidates, vec2 Center)
+	// 按场景发布的玩家顺序直接比较渲染位置。移动端按钮沿用浮点距离和先到优先，
+	// 与地图轻点的快照坐标、排除当前跟随目标等规则独立。
+	template<typename TClients, typename FLocal>
+	int QmNearestTeeClientId(const CClientScene &Scene, const CNetObj_PlayerInfo *const (&apInfos)[MAX_CLIENTS],
+		const TClients &aClients, vec2 Center, FLocal &&IsLocal)
 	{
 		int Best = -1;
 		float BestDist = 0.0f;
-		for(int i = 0; i < NumCandidates; ++i)
+		const auto &Players = Scene.HasRelations() ? Scene.Players() : CClientScene::CIds::All();
+		for(const int Id : Players)
 		{
-			const SQmNearestTeeCandidate &Candidate = pCandidates[i];
-			if(!Candidate.m_Active || Candidate.m_Local)
+			const auto *pInfo = apInfos[Id];
+			if(!pInfo || !aClients[Id].m_Active || IsLocal(Id) || pInfo->m_Team == TEAM_SPECTATORS)
 				continue;
-			const float Dist = distance(Candidate.m_Pos, Center);
-			if(!std::isfinite(Dist))
-				continue;
-			if(Best < 0 || Dist < BestDist)
+			const float Dist = distance(Scene.Position(Id), Center);
+			if(std::isfinite(Dist) && (Best < 0 || Dist < BestDist))
 			{
-				Best = Candidate.m_ClientId;
+				Best = Id;
 				BestDist = Dist;
 			}
 		}
@@ -173,13 +168,24 @@ namespace qm_mobile_spectator
 		}
 	};
 
-	inline bool InsideControl(const SLayout &Layout, vec2 Position)
+	struct SControlHit
 	{
-		if(Layout.m_JoystickActive && distance(Position, Layout.m_Joystick.Center()) <= Layout.m_Joystick.w * 0.5f)
-			return true;
-		if(Layout.m_Island.Inside(Position))
-			return true;
-		return std::any_of(Layout.m_aButtons.begin(), Layout.m_aButtons.end(), [&](const CUIRect &Button) { return Button.Inside(Position); });
+		unsigned m_Buttons = 0;
+		bool m_Joystick = false;
+		bool m_Island = false;
+
+		bool Inside() const { return m_Buttons != 0 || m_Joystick || m_Island; }
+	};
+
+	inline SControlHit ControlHit(const SLayout &Layout, vec2 Position)
+	{
+		SControlHit Hit;
+		Hit.m_Joystick = Layout.m_JoystickActive && distance(Position, Layout.m_Joystick.Center()) <= Layout.m_Joystick.w * 0.5f;
+		Hit.m_Island = Layout.m_Island.Inside(Position);
+		for(int i = 0; i < NUM_ACTIONS; ++i)
+			if(Layout.m_aButtons[i].Inside(Position))
+				Hit.m_Buttons |= 1U << i;
+		return Hit;
 	}
 
 	// 手指身份类型独立于输入后端，生产路径使用 IInput 的不透明身份。
@@ -244,8 +250,13 @@ namespace qm_mobile_spectator
 
 	class CTouchState
 	{
-		std::vector<IInput::CTouchFinger> m_vPrevious;
-		std::vector<IInput::CTouchFinger> m_vMapFingers;
+		struct SFinger
+		{
+			IInput::CTouchFinger m_Id;
+			bool m_OnMap;
+		};
+		std::vector<SFinger> m_vPrevious;
+		std::vector<SFinger> m_vCurrent;
 		std::optional<IInput::CTouchFinger> m_JoystickFinger;
 		CPinchState<IInput::CTouchFinger> m_Pinch;
 		float m_ZoomFactor = 1.0f;
@@ -264,7 +275,7 @@ namespace qm_mobile_spectator
 		std::optional<SMapTap> m_MapTap;
 		bool m_MapTapped = false;
 
-		void UpdateMapTap(const std::vector<IInput::CTouchFingerState> &vFingers, const SLayout &Layout, vec2 Screen, double Now)
+		void UpdateMapTap(const std::vector<IInput::CTouchFingerState> &vFingers, bool OnMap, vec2 Screen, double Now)
 		{
 			const bool WithinTapTime = m_MapTap.has_value() && std::isfinite(Now) && Now >= m_MapTap->m_Time && Now - m_MapTap->m_Time < 0.5;
 			if(vFingers.empty())
@@ -273,7 +284,7 @@ namespace qm_mobile_spectator
 				m_MapTap.reset();
 				return;
 			}
-			if(vFingers.size() != 1)
+			if(vFingers.size() != 1 || !OnMap)
 			{
 				m_MapTap.reset();
 				return;
@@ -281,7 +292,7 @@ namespace qm_mobile_spectator
 			const auto &Finger = vFingers.front();
 			const vec2 Position = Finger.m_Position * Screen;
 			const bool MapPosition = std::isfinite(Position.x) && std::isfinite(Position.y) &&
-						 Position.x >= 0.0f && Position.x < Screen.x && Position.y >= 0.0f && Position.y < Screen.y && !InsideControl(Layout, Position);
+						 Position.x >= 0.0f && Position.x < Screen.x && Position.y >= 0.0f && Position.y < Screen.y;
 			if(m_MapTap.has_value())
 			{
 				if(WithinTapTime && MapPosition && m_MapTap->m_Finger == Finger.m_Finger && m_MapTap->m_PressTime == Finger.m_PressTime && distance(m_MapTap->m_Position, Position) <= 8.0f)
@@ -293,19 +304,13 @@ namespace qm_mobile_spectator
 				m_MapTap = SMapTap{Finger.m_Finger, Finger.m_PressTime, Position, Now};
 		}
 
-		void RememberFingers(const std::vector<IInput::CTouchFingerState> &vFingers)
-		{
-			m_vPrevious.clear();
-			for(const auto &Finger : vFingers)
-				m_vPrevious.push_back(Finger.m_Finger);
-		}
-
 	public:
 		void Cancel()
 		{
 			m_JoystickFinger.reset();
 			m_Pinch.Reset();
-			m_vMapFingers.clear();
+			m_vPrevious.clear();
+			m_vCurrent.clear();
 			m_ZoomFactor = 1.0f;
 			m_Direction = vec2(0.0f, 0.0f);
 			m_PanDelta = vec2(0.0f, 0.0f);
@@ -333,62 +338,53 @@ namespace qm_mobile_spectator
 					return 0;
 				m_WaitForRelease = false;
 			}
-			UpdateMapTap(vFingers, Layout, Screen, Now);
-			m_vMapFingers.erase(std::remove_if(m_vMapFingers.begin(), m_vMapFingers.end(), [&](const auto &Identity) {
-				return std::none_of(vFingers.begin(), vFingers.end(), [&](const auto &Finger) { return Finger.m_Finger == Identity; });
-			}),
-				m_vMapFingers.end());
+			// 每根手指只查一次上帧归属。拖动、捏合沿用起手区域，轻点还要检查当前位置。
+			m_vCurrent.clear();
+			const bool CheckTap = vFingers.size() == 1 && (m_MapTap.has_value() || m_vPrevious.empty());
+			bool CanPinch = vFingers.size() == 2;
+			bool TapOnMap = false;
+			bool JoystickPresent = false;
 			for(const auto &Finger : vFingers)
-				if(std::find(m_vPrevious.begin(), m_vPrevious.end(), Finger.m_Finger) == m_vPrevious.end() && !InsideControl(Layout, Finger.m_Position * Screen))
-					m_vMapFingers.push_back(Finger.m_Finger);
-			const bool CanPinch = vFingers.size() == 2 &&
-					      std::all_of(vFingers.begin(), vFingers.end(), [&](const auto &Finger) {
-						      return std::find(m_vMapFingers.begin(), m_vMapFingers.end(), Finger.m_Finger) != m_vMapFingers.end();
-					      });
+			{
+				const auto Previous = std::find_if(m_vPrevious.begin(), m_vPrevious.end(), [&](const SFinger &Entry) { return Entry.m_Id == Finger.m_Finger; });
+				const bool NewPress = Previous == m_vPrevious.end();
+				const vec2 Position = Finger.m_Position * Screen;
+				const auto Hit = NewPress || CheckTap ? ControlHit(Layout, Position) : SControlHit{};
+				const bool OnMap = NewPress ? !Hit.Inside() : Previous->m_OnMap;
+				m_vCurrent.push_back({Finger.m_Finger, OnMap});
+				CanPinch = CanPinch && OnMap;
+				TapOnMap = CheckTap && !Hit.Inside();
+				if(vFingers.size() == 1 && OnMap)
+					m_PanDelta += Finger.m_Delta;
+				if(NewPress && Hit.m_Joystick && !m_JoystickFinger.has_value())
+					m_JoystickFinger = Finger.m_Finger;
+				if(!OnMap && m_JoystickFinger.has_value() && Finger.m_Finger == *m_JoystickFinger)
+				{
+					JoystickPresent = true;
+					m_Direction = Direction(Position - Layout.m_Joystick.Center(), Layout.m_Joystick.w * 0.5f);
+				}
+				else if(NewPress)
+					Actions |= Hit.m_Buttons;
+			}
+			UpdateMapTap(vFingers, TapOnMap, Screen, Now);
+			m_vPrevious.swap(m_vCurrent);
 			if(m_Pinch.Active() && !CanPinch)
 			{
 				// 捏合结束后不把剩余手指转交给摇杆或按钮。
 				Cancel();
-				if(vFingers.empty())
-				{
-					m_WaitForRelease = false;
-					RememberFingers(vFingers);
-				}
+				m_WaitForRelease = !vFingers.empty();
 				return 0;
 			}
 			if(CanPinch)
 			{
 				m_ZoomFactor = m_Pinch.Update(vFingers[0].m_Finger, vFingers[0].m_Position * Screen,
 					vFingers[1].m_Finger, vFingers[1].m_Position * Screen);
-				RememberFingers(vFingers);
 				return 0;
 			}
-			bool JoystickPresent = false;
-			for(const auto &Finger : vFingers)
+			if(Actions & (1U << SELECT))
 			{
-				const vec2 Position = Finger.m_Position * Screen;
-				const bool NewPress = std::find(m_vPrevious.begin(), m_vPrevious.end(), Finger.m_Finger) == m_vPrevious.end();
-				// 拖动取景：只有落在空白区域的那一根手指算镜头手势，按钮与摇杆优先。
-				if(vFingers.size() == 1 && std::find(m_vMapFingers.begin(), m_vMapFingers.end(), Finger.m_Finger) != m_vMapFingers.end())
-					m_PanDelta += Finger.m_Delta;
-				if(NewPress && Layout.m_JoystickActive && !m_JoystickFinger.has_value() && distance(Position, Layout.m_Joystick.Center()) <= Layout.m_Joystick.w * 0.5f)
-					m_JoystickFinger = Finger.m_Finger;
-				if(m_JoystickFinger.has_value() && Finger.m_Finger == *m_JoystickFinger)
-				{
-					JoystickPresent = true;
-					m_Direction = Direction(Position - Layout.m_Joystick.Center(), Layout.m_Joystick.w * 0.5f);
-				}
-				else if(NewPress)
-				{
-					for(int i = 0; i < NUM_ACTIONS; ++i)
-						if(Layout.m_aButtons[i].Inside(Position))
-						{
-							if(i == SELECT)
-								m_OpenSelectorOnRelease = true;
-							else
-								Actions |= 1U << i;
-						}
-				}
+				m_OpenSelectorOnRelease = true;
+				Actions &= ~(1U << SELECT);
 			}
 			// 选择器会读取原始触摸；等打开按钮的手指松开，避免同次点击误选或关闭面板。
 			if(m_OpenSelectorOnRelease)
@@ -403,7 +399,6 @@ namespace qm_mobile_spectator
 			}
 			if(!JoystickPresent)
 				m_JoystickFinger.reset();
-			RememberFingers(vFingers);
 			return Actions;
 		}
 	};

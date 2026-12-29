@@ -130,10 +130,10 @@ TEST(QmMobileSpectator, HeldButtonFiresOnceAndCanBePressedAgain)
 TEST(QmMobileSpectator, ControlsAreExcludedFromMapGestureStarts)
 {
 	const auto Geometry = Layout(Screen);
-	EXPECT_TRUE(InsideControl(Geometry, Geometry.m_Joystick.Center()));
+	EXPECT_TRUE(ControlHit(Geometry, Geometry.m_Joystick.Center()).Inside());
 	for(const auto &Button : Geometry.m_aButtons)
-		EXPECT_TRUE(InsideControl(Geometry, Button.Center()));
-	EXPECT_FALSE(InsideControl(Geometry, Screen * 0.5f));
+		EXPECT_TRUE(ControlHit(Geometry, Button.Center()).Inside());
+	EXPECT_FALSE(ControlHit(Geometry, Screen * 0.5f).Inside());
 }
 
 TEST(QmMobileSpectator, MapTapFiresOnlyOnReleaseAndCanBePressedAgain)
@@ -440,7 +440,7 @@ TEST(QmMobileSpectator, DragModeHandsTheJoystickAreaOverToPanning)
 	// 拖动模式下摇杆不再绘制，也不能继续吞掉左下的拖动起手。
 	// Layout 第二参是 Demo（决定暂停键），第三参才是摇杆是否参与命中。
 	const auto DragLayout = Layout(Screen, true, false);
-	EXPECT_FALSE(InsideControl(DragLayout, DragLayout.m_Joystick.Center()));
+	EXPECT_FALSE(ControlHit(DragLayout, DragLayout.m_Joystick.Center()).Inside());
 
 	CTouchState Touch;
 	auto Fingers = FingerAt(DragLayout.m_Joystick.Center());
@@ -453,21 +453,58 @@ TEST(QmMobileSpectator, DragModeHandsTheJoystickAreaOverToPanning)
 
 TEST(QmMobileSpectator, NearestTeePicksClosestVisiblePlayerAndSkipsSelf)
 {
-	SQmNearestTeeCandidate aCandidates[5];
-	aCandidates[0] = {3, true, false, vec2(1000.0f, 0.0f)};
-	aCandidates[1] = {4, true, false, vec2(120.0f, 10.0f)};
-	aCandidates[2] = {5, true, true, vec2(0.0f, 0.0f)}; // 自己：永远不选
-	aCandidates[3] = {6, false, false, vec2(5.0f, 5.0f)}; // 不活跃
-	aCandidates[4] = {7, true, false, vec2(400.0f, 400.0f)};
+	struct SClient
+	{
+		bool m_Active = false;
+	} aClients[MAX_CLIENTS]{};
+	CNetObj_PlayerInfo aInfos[MAX_CLIENTS]{};
+	const CNetObj_PlayerInfo *apInfos[MAX_CLIENTS]{};
+	CClientScene Scene;
+	const auto SetPlayer = [&](int Id, bool Active, vec2 Position, int Team = TEAM_RED) {
+		aClients[Id].m_Active = Active;
+		aInfos[Id].m_Team = Team;
+		aInfos[Id].m_ClientId = Id;
+		apInfos[Id] = &aInfos[Id];
+		Scene.PublishPosition(Id, Position, false);
+	};
+	const auto Nearest = [&](vec2 Center) {
+		return QmNearestTeeClientId(Scene, apInfos, aClients, Center, [](int Id) { return Id == 5; });
+	};
+	// 首次场景发布前也要能使用快照和已写入的渲染位置。
+	const vec2 Origin(0, 0);
+	EXPECT_EQ(Nearest(Origin), -1);
+	SetPlayer(5, true, Origin);
+	EXPECT_EQ(Nearest(Origin), -1);
+	SetPlayer(6, false, vec2(5, 5));
+	SetPlayer(1, true, Origin, TEAM_SPECTATORS);
+	SetPlayer(2, true, vec2(std::numeric_limits<float>::quiet_NaN(), 0));
+	EXPECT_EQ(Nearest(Origin), -1);
+	SetPlayer(3, true, vec2(1000, 0));
+	SetPlayer(4, true, vec2(120, 10));
+	SetPlayer(7, true, vec2(400, 400));
+	EXPECT_EQ(Nearest(Origin), 4);
+	EXPECT_EQ(Nearest(vec2(900, 0)), 3);
+	Scene.PublishPosition(7, vec2(-120, -10), false);
+	EXPECT_EQ(Nearest(Origin), 4);
+}
 
-	// 视野中心在原点附近时选最近的活跃玩家。
-	EXPECT_EQ(QmNearestTeeClientId(aCandidates, 5, vec2(0.0f, 0.0f)), 4);
-	// 中心移到大坐标一侧就换成那个更近的。
-	EXPECT_EQ(QmNearestTeeClientId(aCandidates, 5, vec2(900.0f, 0.0f)), 3);
-	// 没有可用候选时返回 -1，由调用方给出提示，不能乱切目标。
-	EXPECT_EQ(QmNearestTeeClientId(aCandidates, 0, vec2(0.0f, 0.0f)), -1);
-	const SQmNearestTeeCandidate aOnlySelf[1] = {{5, true, true, vec2(0.0f, 0.0f)}};
-	EXPECT_EQ(QmNearestTeeClientId(aOnlySelf, 1, vec2(0.0f, 0.0f)), -1);
+TEST(QmMobileSpectator, MapDragCrossingAButtonKeepsPanningWithoutPressOrTap)
+{
+	CTouchState Touch;
+	const auto Geometry = Layout(Screen);
+	const auto Button = Geometry.m_aButtons[NEXT];
+	const vec2 Start(Button.x - 2.0f, Button.Center().y);
+	const vec2 End(Button.x + 2.0f, Button.Center().y);
+	ASSERT_FALSE(ControlHit(Geometry, Start).Inside());
+	ASSERT_EQ(ControlHit(Geometry, End).m_Buttons, 1U << NEXT);
+	EXPECT_EQ(Touch.Update(FingerAt(Start), Geometry, Screen, 1.0), 0U);
+	auto Fingers = FingerAt(End);
+	Fingers.front().m_Delta = (End - Start) / Screen;
+	EXPECT_EQ(Touch.Update(Fingers, Geometry, Screen, 1.1), 0U);
+	EXPECT_EQ(Touch.PanDelta(), Fingers.front().m_Delta);
+	EXPECT_EQ(Touch.Update({}, Geometry, Screen, 1.2), 0U);
+	EXPECT_FALSE(Touch.MapTapped());
+	EXPECT_EQ(Touch.Update(FingerAt(End, 1), Geometry, Screen, 1.3), 1U << NEXT);
 }
 
 TEST(QmMobileSpectator, SpectatorButtonsStayOnScreenAndApart)
@@ -489,10 +526,10 @@ TEST(QmMobileSpectator, SpectatorButtonsStayOnScreenAndApart)
 			EXPECT_FALSE(Overlap) << i << " overlaps " << j;
 		}
 	}
-	EXPECT_TRUE(InsideControl(Geometry, Geometry.m_aButtons[SCOREBOARD].Center()));
-	EXPECT_TRUE(InsideControl(Geometry, Geometry.m_aButtons[ENTITY_LAYER].Center()));
-	EXPECT_TRUE(InsideControl(Geometry, Geometry.m_aButtons[CAMERA_MODE].Center()));
-	EXPECT_TRUE(InsideControl(Geometry, Geometry.m_Island.Center()));
+	EXPECT_TRUE(ControlHit(Geometry, Geometry.m_aButtons[SCOREBOARD].Center()).Inside());
+	EXPECT_TRUE(ControlHit(Geometry, Geometry.m_aButtons[ENTITY_LAYER].Center()).Inside());
+	EXPECT_TRUE(ControlHit(Geometry, Geometry.m_aButtons[CAMERA_MODE].Center()).Inside());
+	EXPECT_TRUE(ControlHit(Geometry, Geometry.m_Island.Center()).Inside());
 	// 灵动岛在底部居中，不能压到右下按钮网格，也不能吃掉摇杆。
 	EXPECT_GE(Geometry.m_Island.x, 0.0f);
 	EXPECT_LE(Geometry.m_Island.x + Geometry.m_Island.w, Screen.x);

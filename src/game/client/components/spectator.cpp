@@ -4,6 +4,7 @@
 #include "spectator.h"
 
 #include "camera.h"
+#include "multiview.h"
 
 #include <base/log.h>
 
@@ -28,6 +29,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace
@@ -115,54 +117,11 @@ void CSpectator::SpectateNext(bool Reverse)
 		}
 		return;
 	}
-	int CurIndex = -1;
-	const CNetObj_PlayerInfo **paPlayerInfos = GameClient()->m_Snap.m_apInfoByDDTeamName;
-
-	// m_SpectatorId may be uninitialized if m_Active is false
-	if(GameClient()->m_Snap.m_SpecInfo.m_Active)
-	{
-		for(int i = 0; i < MAX_CLIENTS; i++)
-		{
-			if(paPlayerInfos[i] && paPlayerInfos[i]->m_ClientId == GameClient()->m_Snap.m_SpecInfo.m_SpectatorId)
-			{
-				CurIndex = i;
-				break;
-			}
-		}
-	}
-
-	int Start;
-	if(CurIndex != -1)
-	{
-		if(Reverse)
-			Start = CurIndex - 1;
-		else
-			Start = CurIndex + 1;
-	}
-	else
-	{
-		if(Reverse)
-			Start = -1;
-		else
-			Start = 0;
-	}
-
-	int Increment = Reverse ? -1 : 1;
-
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		int PlayerIndex = (Start + i * Increment) % MAX_CLIENTS;
-		// % in C++ takes the sign of the dividend, not divisor
-		if(PlayerIndex < 0)
-			PlayerIndex += MAX_CLIENTS;
-
-		const CNetObj_PlayerInfo *pPlayerInfo = paPlayerInfos[PlayerIndex];
-		if(pPlayerInfo && pPlayerInfo->m_Team != TEAM_SPECTATORS)
-		{
-			Spectate(pPlayerInfo->m_ClientId);
-			break;
-		}
-	}
+	const auto &Snap = GameClient()->m_Snap;
+	const int Current = Snap.m_SpecInfo.m_Active ? Snap.m_SpecInfo.m_SpectatorId : SPEC_FREEVIEW;
+	const int Next = QmSpectatorSelection::NextPlayer(Snap.m_apInfoByDDTeamName, Current, Reverse);
+	if(Next != SPEC_FREEVIEW)
+		Spectate(Next);
 }
 
 void CSpectator::ConKeySpectator(IConsole::IResult *pResult, void *pUserData)
@@ -241,6 +200,14 @@ void CSpectator::ConMultiView(IConsole::IResult *pResult, void *pUserData)
 	else if(Input < MAX_CLIENTS && Input >= 0)
 		pSelf->GameClient()->m_MultiView.ToggleView(Input); // activate or deactivate one player from multiview
 }
+
+struct CSpectator::SSelectorCache
+{
+	qm_spectator_friends::CSelectorLabels m_Labels;
+	std::array<qm_spectator_layout::CTeeRowFit, CGhost::MAX_ACTIVE_GHOSTS> m_aTeeFits;
+};
+
+CSpectator::~CSpectator() = default;
 
 CSpectator::CSpectator()
 {
@@ -573,11 +540,11 @@ void CSpectator::OnRender()
 	const int FriendCount = m_ServerRows.FriendCount();
 	const int GhostCount = std::min(GameClient()->m_RankGhost.LoadedGhostCount(), (int)CGhost::MAX_ACTIVE_GHOSTS - GhostStartOrder);
 	const int DisplayCount = GhostStartOrder + GhostCount;
-	if(DisplayCount > 0 && !m_pSelectorLabels)
-		m_pSelectorLabels = std::make_unique<qm_spectator_friends::CSelectorLabels>();
+	if(DisplayCount > 0 && !m_pSelectorCache)
+		m_pSelectorCache = std::make_unique<SSelectorCache>();
 	const uint64_t LanguageRevision = g_Localization.Revision();
 	const auto TeamLabel = [&](int Id) {
-		return m_pSelectorLabels->Team(Id, LanguageRevision, [Id](char (&aTeam)[32]) {
+		return m_pSelectorCache->m_Labels.Team(Id, LanguageRevision, [Id](char (&aTeam)[32]) {
 			str_format(aTeam, sizeof(aTeam), Localize("Team %d"), Id);
 		});
 	};
@@ -796,6 +763,7 @@ void CSpectator::OnRender()
 	const float BandRadius = std::min(RoundRadius, LineHeight * 0.5f);
 	const auto TeamAt = [&](int Row) { return RowAt(Row).m_DDTeam; };
 	int ColumnRow = 0;
+	CTeeRenderInfo TeeInfo;
 	for(int i = 0; i < DisplayCount; ++i)
 	{
 		// 影子成员从独立列开始，不与任何服务器玩家的队伍色带连在一起。
@@ -954,7 +922,7 @@ void CSpectator::OnRender()
 		}
 		else
 		{
-			auto &Player = m_pSelectorLabels->Player(*GameClient(), ClientId, LabelScope);
+			auto &Player = m_pSelectorCache->m_Labels.Player(*GameClient(), ClientId, LabelScope);
 			pName = Player.m_Label.m_aName;
 			if(g_Config.m_ClShowIds && !ViewModeActive && !Player.m_Label.m_Hidden)
 			{
@@ -1051,15 +1019,17 @@ void CSpectator::OnRender()
 			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 		}
 
-		CTeeRenderInfo TeeInfo;
 		if(IsGhost)
-			GameClient()->m_RankGhost.ViewMemberRenderInfo(pInfo->m_Id, &TeeInfo);
+		{
+			if(!GameClient()->m_RankGhost.ViewMemberRenderInfo(ClientId, &TeeInfo))
+				TeeInfo = CTeeRenderInfo{};
+		}
 		else
-			TeeInfo = GameClient()->m_aClients[pInfo->m_Id].m_RenderInfo;
+			TeeInfo = GameClient()->m_aClients[ClientId].m_RenderInfo;
 		TeeInfo.m_Size *= TeeSizeMod;
-		qm_spectator_layout::FitTeeToRow(TeeInfo, LineHeight);
-
-		RenderTools()->RenderIdleTeeAtCenter(&TeeInfo, vec2(CenterX + x + TeeOffsetX, RowRect.y + LineHeight / 2.0f), EMOTE_NORMAL, vec2(1.0f, 0.0f), TeeAlpha);
+		const float OffsetY = m_pSelectorCache->m_aTeeFits[i].Apply(TeeInfo, LineHeight);
+		const vec2 Center(CenterX + x + TeeOffsetX, RowRect.y + LineHeight / 2.0f);
+		RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), Center + vec2(0.0f, OffsetY), TeeAlpha);
 
 		float IconX = CenterX + x - TeeInfo.m_Size / 2.0f;
 		const float IconY = RowRect.y + (LineHeight - FontSize) / 2.0f;
@@ -1202,7 +1172,7 @@ void CSpectator::OnReset()
 {
 	OnRelease();
 	m_ServerRows.Reset();
-	m_pSelectorLabels.reset();
+	m_pSelectorCache.reset();
 	m_TeleGrid.reset();
 	m_ReplayUi.ClosePanel();
 }
@@ -1295,16 +1265,9 @@ void CSpectator::SpectateClosest()
 		return;
 
 	const CGameClient::CSnapState &Snap = GameClient()->m_Snap;
-	int SpectatorId = Snap.m_SpecInfo.m_SpectatorId;
-
-	vec2 CurPosition = GameClient()->m_Camera.m_Center;
-	if(in_range(SpectatorId, 0, MAX_CLIENTS - 1) && Snap.m_aCharacters[SpectatorId].m_Active)
-	{
-		const CNetObj_Character &CurCharacter = Snap.m_aCharacters[SpectatorId].m_Cur;
-		CurPosition = vec2(CurCharacter.m_X, CurCharacter.m_Y);
-	}
-
-	QmSpectatorSelection::CClosest Closest(CurPosition);
+	const int SpectatorId = Snap.m_SpecInfo.m_SpectatorId;
+	const bool Demo = Client()->State() == IClient::STATE_DEMOPLAYBACK;
+	QmSpectatorSelection::CClosest Closest(QmSpectatorSelection::SpectatorOrigin(Snap, GameClient()->m_Camera.m_Center));
 	const auto &Scene = GameClient()->Scene();
 	const auto &Characters = Scene.HasRelations() ? Scene.Characters() : CClientScene::CIds::All();
 	for(const int ClientId : Characters)
@@ -1312,7 +1275,7 @@ void CSpectator::SpectateClosest()
 		if(ClientId == SpectatorId || !Snap.m_aCharacters[ClientId].m_Active || !Snap.m_apPlayerInfos[ClientId] || Snap.m_apPlayerInfos[ClientId]->m_Team == TEAM_SPECTATORS)
 			continue;
 
-		if(Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId == Snap.m_LocalClientId)
+		if(!Demo && ClientId == Snap.m_LocalClientId)
 			continue;
 
 		const CNetObj_Character &MaybeClosestCharacter = Snap.m_aCharacters[ClientId].m_Cur;

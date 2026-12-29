@@ -293,22 +293,9 @@ void CQmMobileSpectator::PerformAction(int Action)
 	else if(Action == NEAREST_TEE)
 	{
 		// 视野中心最近的 Tee：拖着画面看人时一下就跟上去，不用回列表按 ID 找。
-		SQmNearestTeeCandidate aCandidates[MAX_CLIENTS];
-		int NumCandidates = 0;
-		for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
-		{
-			const CGameClient::CClientData &ClientData = GameClient()->m_aClients[ClientId];
-			const CNetObj_PlayerInfo *pInfo = GameClient()->m_Snap.m_apPlayerInfos[ClientId];
-			if(!ClientData.m_Active || pInfo == nullptr)
-				continue;
-			SQmNearestTeeCandidate &Candidate = aCandidates[NumCandidates++];
-			Candidate.m_ClientId = ClientId;
-			Candidate.m_Active = true;
-			// 自己与纯旁观者没有实体，不作为「最近的 Tee」候选。
-			Candidate.m_Local = GameClient()->IsLocalClientId(ClientId) || pInfo->m_Team == TEAM_SPECTATORS;
-			Candidate.m_Pos = ClientData.RenderPos();
-		}
-		const int NearestId = QmNearestTeeClientId(aCandidates, NumCandidates, GameClient()->m_Camera.m_Center);
+		const auto &Game = *GameClient();
+		const int NearestId = QmNearestTeeClientId(Game.Scene(), Game.m_Snap.m_apPlayerInfos, Game.m_aClients, Game.m_Camera.m_Center,
+			[&Game](int Id) { return Game.IsLocalClientId(Id); });
 		if(NearestId < 0)
 		{
 			ShowToast(Localize("No tee nearby"));
@@ -560,9 +547,13 @@ bool CQmMobileSpectator::OnTouchState(std::vector<IInput::CTouchFingerState> &vF
 	// 取景方式：轮盘用左下摇杆推进，拖动用空白区域单指拖画面；两种都直接改 m_aMousePos。
 	const vec2 Direction = DragCameraActive ? vec2(0.0f, 0.0f) : m_Touch.JoystickDirection();
 	// 1:1 跟手：位移按当前缩放下的可见世界尺寸换算（CalcScreenParams 与摄像机渲染同一来源）。
-	vec2 WorldExtent(0.0f, 0.0f);
-	Graphics()->CalcScreenParams(Graphics()->GameScreenAspect(), GameClient()->m_Camera.m_Zoom, &WorldExtent.x, &WorldExtent.y);
-	const vec2 DragDelta = DragCameraActive ? DragPan(m_Touch.PanDelta(), WorldExtent) : vec2(0.0f, 0.0f);
+	vec2 DragDelta(0.0f, 0.0f);
+	if(DragCameraActive && m_Touch.PanDelta() != vec2(0.0f, 0.0f))
+	{
+		vec2 WorldExtent;
+		Graphics()->CalcScreenParams(Graphics()->GameScreenAspect(), GameClient()->m_Camera.m_Zoom, &WorldExtent.x, &WorldExtent.y);
+		DragDelta = DragPan(m_Touch.PanDelta(), WorldExtent);
+	}
 	const bool CameraMoving = Direction != vec2(0.0f, 0.0f) || DragDelta != vec2(0.0f, 0.0f);
 	if(CameraMoving && ControlsAvailable() &&
 		(Client()->State() == IClient::STATE_DEMOPLAYBACK || GameClient()->m_Snap.m_SpecInfo.m_Active))

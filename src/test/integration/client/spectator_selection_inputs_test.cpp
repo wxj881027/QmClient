@@ -2,8 +2,11 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/components/multiview.h>
+#include <game/client/components/qmclient/mobile_spectator_controls.h>
 #include <game/client/components/qmclient/spectator_friend_priority.h>
 #include <game/client/components/qmclient/spectator_selection.h>
+#include <game/client/components/spectator.h>
 
 #include <gtest/gtest.h>
 
@@ -303,4 +306,136 @@ TEST_F(CSpectatorScene, RowsKeepTeamNameOrderAndReactToFriendAndTeamChangesBetwe
 	m_Snap.m_apInfoByDDTeamName[4] = nullptr;
 	Rows(1, false, 1);
 	EXPECT_EQ(m_Rows.Count(), 0);
+}
+
+TEST_F(CSpectatorScene, MixedTeamsDiscardProvisionalMainTargetAndKeepTheOriginalViewCount)
+{
+	for(int Id : {1, 3, 5})
+	{
+		Player(Id, Id);
+		m_Snap.m_aCharacters[Id].m_Active = true;
+	}
+	m_Teams.Team(1, 4);
+	m_Teams.Team(3, 2);
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Scene.PublishPosition(1, vec2(0, 0), false);
+	m_Scene.PublishPosition(3, vec2(1, 0), false);
+	m_Scene.PublishPosition(5, vec2(20, 0), false);
+	const auto Select = [&] {
+		return QmSpectatorSelection::SelectInitialView(m_Targets, m_Scene, m_Snap, m_Clients, m_Teams, 0, vec2(0, 0), vec2(100, 100));
+	};
+	const auto Mixed = Select();
+	EXPECT_EQ(Mixed.m_Team, 0);
+	EXPECT_EQ(Mixed.m_Target, 5);
+	EXPECT_FALSE(m_Targets.Contains(1));
+	EXPECT_TRUE(m_Targets.Contains(3));
+	EXPECT_TRUE(m_Targets.Contains(5));
+
+	// 初始化按入画人数判断单人保护，混队清空后只留下一人仍按两人处理。
+	m_Snap.m_aCharacters[3].m_Cur.m_X = 100;
+	const auto Pair = Select();
+	EXPECT_FALSE(Pair.m_OnlyOnePlayer);
+	EXPECT_EQ(Pair.m_Target, 5);
+	EXPECT_FALSE(m_Targets.Contains(3));
+	m_Snap.m_aCharacters[5].m_Cur.m_Y = -100;
+	const auto Only = Select();
+	EXPECT_TRUE(Only.m_OnlyOnePlayer);
+	EXPECT_EQ(Only.m_Team, 4);
+	EXPECT_EQ(Only.m_Target, 1);
+	EXPECT_FALSE(m_Targets.Contains(5));
+	m_Snap.m_aCharacters[1].m_Cur.m_Y = 100;
+	const auto Empty = Select();
+	EXPECT_FALSE(m_Targets.Any());
+	EXPECT_EQ(Empty.m_Team, 0);
+	EXPECT_EQ(Empty.m_Target, SPEC_FREEVIEW);
+	EXPECT_FALSE(Empty.m_OnlyOnePlayer);
+}
+
+TEST_F(CSpectatorScene, ExplicitTeamKeepsUnspawnedMembersAndUsesSpecPositionWithoutDisplayFlag)
+{
+	for(int Id : {3, 7, 8})
+		m_Teams.Team(Id, 2);
+	Player(0, 7, TEAM_SPECTATORS);
+	Player(1, 8);
+	m_Snap.m_aCharacters[7].m_Active = true;
+	m_Clients[8].m_Spec = true;
+	m_Clients[8].m_SpecChar = vec2(850, 100);
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Scene.PublishPosition(7, vec2(0, 0), false);
+	ASSERT_TRUE(m_Scene.SpectatorCharacters().Empty());
+	const auto View = QmSpectatorSelection::SelectInitialView(m_Targets, m_Scene, m_Snap, m_Clients, m_Teams, 2, vec2(0, 0), vec2(10, 10));
+	EXPECT_EQ(View.m_Team, 2);
+	EXPECT_EQ(View.m_Target, 8);
+	EXPECT_TRUE(m_Targets.Contains(3));
+	EXPECT_TRUE(m_Targets.Contains(7));
+	EXPECT_TRUE(m_Targets.Contains(8));
+	EXPECT_FALSE(m_Targets.Contains(0));
+}
+
+TEST_F(CSpectatorScene, InitialDistanceUsesSnapshotOriginAndRenderPositionsWithStableTies)
+{
+	m_Snap.m_SpecInfo.m_SpectatorId = 9;
+	m_Snap.m_aCharacters[9].m_Active = true;
+	m_Snap.m_aCharacters[9].m_Cur.m_X = 100;
+	for(int Id : {7, 4, 2})
+	{
+		Player(7 - Id, Id);
+		m_Snap.m_aCharacters[Id].m_Active = true;
+	}
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Scene.PublishPosition(9, vec2(0, 0), false);
+	m_Scene.PublishPosition(7, vec2(5, 0), false);
+	m_Scene.PublishPosition(4, vec2(99, 0), false);
+	m_Scene.PublishPosition(2, vec2(101, 0), false);
+	const auto Select = [&] {
+		return QmSpectatorSelection::SelectInitialView(m_Targets, m_Scene, m_Snap, m_Clients, m_Teams, 0, vec2(0, 0), vec2(50, 50));
+	};
+	EXPECT_EQ(Select().m_Target, 2);
+	EXPECT_FALSE(m_Targets.Contains(9));
+	m_Snap.m_SpecInfo.m_SpectatorId = SPEC_FREEVIEW;
+	EXPECT_EQ(Select().m_Target, 7);
+	m_Snap.m_SpecInfo.m_SpectatorId = MAX_CLIENTS;
+	EXPECT_EQ(Select().m_Target, 7);
+}
+
+TEST_F(CSpectatorScene, MobileNearestTracksRenderFramesAndSnapshotChanges)
+{
+	Player(0, 7);
+	Player(1, 3);
+	m_Clients[7].m_Active = true;
+	m_Clients[3].m_Active = true;
+	const auto Nearest = [&] {
+		return qm_mobile_spectator::QmNearestTeeClientId(m_Scene, m_Snap.m_apPlayerInfos, m_Clients, vec2(0, 0), [](int) { return false; });
+	};
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	m_Scene.PublishPosition(3, vec2(20, 0), false);
+	m_Scene.PublishPosition(7, vec2(10, 0), false);
+	EXPECT_EQ(Nearest(), 7);
+	m_Scene.BeginFrame();
+	m_Scene.PublishPosition(3, vec2(-10, 0), false);
+	m_Scene.PublishPosition(7, vec2(10, 0), false);
+	EXPECT_EQ(Nearest(), 3);
+	m_Snap.m_apPlayerInfos[3] = nullptr;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	EXPECT_EQ(Nearest(), 7);
+}
+
+TEST_F(CSpectatorScene, PlayerSteppingWrapsInServerOrderAcrossEmptySlotsAndSpectators)
+{
+	using QmSpectatorSelection::NextPlayer;
+	const auto &Order = m_Snap.m_apInfoByDDTeamName;
+	Player(0, 8, TEAM_SPECTATORS);
+	EXPECT_EQ(NextPlayer(Order, SPEC_FREEVIEW, false), SPEC_FREEVIEW);
+	Player(1, 5);
+	EXPECT_EQ(NextPlayer(Order, 5, true), 5);
+	Player(4, 3, TEAM_SPECTATORS);
+	Player(MAX_CLIENTS - 1, 2);
+	EXPECT_EQ(NextPlayer(Order, 3, true), 5);
+	EXPECT_EQ(NextPlayer(Order, 3, false), 2);
+	EXPECT_EQ(NextPlayer(Order, 2, false), 5);
+	EXPECT_EQ(NextPlayer(Order, 5, true), 2);
+	EXPECT_EQ(NextPlayer(Order, SPEC_FREEVIEW, false), 5);
+	EXPECT_EQ(NextPlayer(Order, SPEC_FREEVIEW, true), 2);
+	EXPECT_EQ(NextPlayer(Order, 4, false), 5);
+	EXPECT_EQ(NextPlayer(Order, 4, true), 2);
 }
