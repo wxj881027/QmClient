@@ -113,6 +113,68 @@ namespace
 		EXPECT_EQ(Shots(Frame, 101, true, Owner + 1), (std::vector<int>{16}));
 	}
 
+	TEST(PredictionShots, ExpiringTailKeepsTheSelectedViewWhenNoHistoryAllocationIsAvailable)
+	{
+		CPredictionTestWorld World;
+		CPredictionRenderFrame Frame;
+		std::vector<CProjectile *> vExpired;
+		for(int X = 1; X <= 64; ++X)
+			vExpired.push_back(AddShot(World, X % 2, X));
+		AddShot(World, 1, 100);
+		ASSERT_TRUE(World.CaptureRenderFrame(Frame, false, true));
+		++World.m_GameTick;
+		World.CaptureDirectShots(Frame, false);
+		for(auto *pExpired : vExpired)
+			pExpired->Destroy();
+		bool Allocated;
+		{
+			CPredictionAllocationFailure Failure;
+			World.CaptureAdvancedShots(Frame);
+			++World.m_GameTick;
+			World.CaptureDirectShots(Frame, true);
+			Allocated = Failure.Triggered();
+		}
+		EXPECT_FALSE(Allocated);
+		EXPECT_EQ(Shots(Frame, 101, false, 1).size(), 65u);
+		auto vPreview = Shots(Frame, 101, true, 1);
+		ASSERT_EQ(vPreview.size(), 33u);
+		EXPECT_EQ(vPreview.front(), 100);
+		EXPECT_EQ(vPreview[1], 64);
+		EXPECT_EQ(vPreview.back(), 2);
+		vPreview = Shots(Frame, 101, true, 0);
+		ASSERT_EQ(vPreview.size(), 33u);
+		EXPECT_EQ(vPreview.front(), 100);
+		EXPECT_EQ(vPreview[1], 63);
+		EXPECT_EQ(vPreview.back(), 1);
+	}
+
+	TEST(PredictionShots, SingleInteriorGapCanKeepBothNeighborsWithOneAllocation)
+	{
+		CPredictionTestWorld World;
+		CPredictionRenderFrame Frame;
+		AddShot(World, 1, 10);
+		std::vector<CProjectile *> vExpired;
+		for(int X = 20; X < 120; ++X)
+			vExpired.push_back(AddShot(World, 1, X));
+		AddShot(World, 1, 120);
+		ASSERT_TRUE(World.CaptureRenderFrame(Frame, false, true));
+		++World.m_GameTick;
+		World.CaptureDirectShots(Frame, false);
+		for(auto *pExpired : vExpired)
+			pExpired->Destroy();
+		bool Triggered;
+		{
+			CPredictionAllocationFailure Failure(1);
+			World.CaptureAdvancedShots(Frame);
+			Triggered = Failure.Triggered();
+		}
+		EXPECT_FALSE(Triggered);
+		++World.m_GameTick;
+		World.CaptureDirectShots(Frame, true);
+		EXPECT_EQ(Shots(Frame, 101, true, 1), (std::vector<int>{120, 10}));
+		EXPECT_EQ(Shots(Frame, 101, true, 0).size(), 102u);
+	}
+
 	TEST(PredictionShots, OptionalAllocationFailureRetainsThePublishedBase)
 	{
 		CPredictionTestWorld World;

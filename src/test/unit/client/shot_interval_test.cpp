@@ -33,6 +33,36 @@ namespace
 		EXPECT_EQ(Read(Step, vBefore, true, 2), (std::vector<int>{6, 11, 20, 30, 50, 60}));
 	}
 
+	TEST(ShotInterval, ConsecutiveGapsKeepUnselectedOwnersInOriginalOrderAcrossBounceAndBirth)
+	{
+		const std::vector<SValue> vBefore{{1, 10}, {2, 20}, {1, 30}, {2, 40}, {1, 50}, {2, 60}, {1, 70}, {2, 80}, {1, 90}};
+		CShotInterval<SValue> Step;
+		ASSERT_TRUE(Step.Append(vBefore, 2, {1, 30}));
+		ASSERT_TRUE(Step.Append(vBefore, 5, {2, 61}));
+		ASSERT_TRUE(Step.Append(vBefore, -1, {1, 66}));
+		ASSERT_TRUE(Step.Append(vBefore, 6, {1, 70}));
+		Step.Finish(vBefore.size());
+		EXPECT_EQ(Read(Step, vBefore, true, 1), (std::vector<int>{20, 30, 40, 60, 66, 70, 80}));
+		EXPECT_EQ(Read(Step, vBefore, true, 2), (std::vector<int>{10, 30, 50, 61, 70, 90}));
+		EXPECT_EQ(Read(Step, vBefore, false, 2), (std::vector<int>{10, 20, 30, 40, 50, 60, 70, 80, 90}));
+	}
+
+	TEST(ShotInterval, FinishedTailCannotBeReusedAndClearDoesNotHideNextBase)
+	{
+		const std::vector<SValue> vBefore{{1, 10}, {2, 20}, {1, 30}};
+		CShotInterval<SValue> Step;
+		Step.Finish(vBefore.size());
+		Step.Finish(vBefore.size());
+		EXPECT_FALSE(Step.Append(vBefore, 2, {1, 31}));
+		EXPECT_EQ(Read(Step, vBefore, true, 1), (std::vector<int>{20}));
+		EXPECT_EQ(Read(Step, vBefore, true, 2), (std::vector<int>{10, 30}));
+		Step.Clear();
+		EXPECT_EQ(Read(Step, vBefore, true, 1), (std::vector<int>{10, 20, 30}));
+		ASSERT_TRUE(Step.Append(vBefore, 0, {1, 11}));
+		Step.Finish(vBefore.size());
+		EXPECT_EQ(Read(Step, vBefore, true, 1), (std::vector<int>{11, 20}));
+	}
+
 	TEST(ShotInterval, DirectInputHeadCanBeReplacedOrReleasedInTheSameTick)
 	{
 		const std::vector<SValue> vBefore{{2, 9}};

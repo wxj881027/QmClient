@@ -96,7 +96,7 @@ public:
 	void BeginInputFrame();
 	void SetPressMotion(int Slot, vec2 Before, vec2 Delta);
 	void ClearPressMotion() { m_PressSlot = -1; }
-	bool CheckNewInput();
+	bool CheckNewInput(bool Precision);
 
 private:
 	CQpiInput m_aQpi[NUM_DUMMIES];
@@ -106,6 +106,7 @@ private:
 	vec2 m_PressPos = vec2(0, 0);
 	void StoreActionAim(int Slot);
 	void ClampMousePosition(vec2 &Position) const;
+	bool CanPreviewInput() const;
 	bool AcceptQpiInput() const;
 	void RecordQpiEdge(const int *pVariable, bool Pressed);
 	void SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const;

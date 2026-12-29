@@ -1,7 +1,9 @@
 #ifndef GAME_CLIENT_PREDICTION_SHOT_INTERVAL_H
 #define GAME_CLIENT_PREDICTION_SHOT_INTERVAL_H
 
+#include <algorithm>
 #include <cstddef>
+#include <variant>
 #include <vector>
 
 // 预测弹丸的网络 ID 经常都是 -1。用本次取样前的链表槽位配对，既不借用实体指针，也不重排透明物体。
@@ -9,32 +11,30 @@
 template<typename T>
 class CShotInterval
 {
-	enum class EChange
+	struct SInsert
 	{
-		INSERT,
-		REMOVE,
-		REPLACE,
+		T m_Value;
+	};
+	struct SReplace
+	{
+		T m_Value;
+	};
+	struct SRemove
+	{
+		size_t m_End;
 	};
 	struct SChange
 	{
 		size_t m_Index;
-		EChange m_Kind;
-		T m_Value;
+		std::variant<SInsert, SReplace, SRemove> m_Action;
 	};
 
 	std::vector<T> m_avDirect[2];
 	std::vector<SChange> m_vChanges;
+	// 采集时两者都指向下一个源槽。完成后 [m_Tail, m_Next) 表示消失的末段。
 	size_t m_Next = 0;
+	size_t m_Tail = 0;
 	size_t m_AfterCount = 0;
-
-	void DropUntil(size_t End)
-	{
-		while(m_Next < End)
-		{
-			m_vChanges.push_back({m_Next, EChange::REMOVE, {}});
-			++m_Next;
-		}
-	}
 
 public:
 	void Clear()
@@ -42,7 +42,7 @@ public:
 		for(auto &vDirect : m_avDirect)
 			vDirect.clear();
 		m_vChanges.clear();
-		m_Next = m_AfterCount = 0;
+		m_Next = m_Tail = m_AfterCount = 0;
 	}
 
 	// 直接输入发生在物理推进前，只会向链首插入实体。重新瞄准时只覆盖后一拍新生的这一段。
@@ -54,6 +54,9 @@ public:
 		const size_t Existing = Ahead ? m_AfterCount : Before;
 		if(Count < Existing)
 			return false;
+		const size_t Needed = Count - Existing;
+		if(Needed > vDirect.capacity())
+			vDirect.reserve(std::max(Needed, vDirect.capacity() + vDirect.capacity() / 2));
 		for(size_t i = Existing; i < Count; ++i)
 			vDirect.push_back(ReadNext());
 		return true;
@@ -61,23 +64,27 @@ public:
 
 	bool Append(const std::vector<T> &vBefore, int Slot, const T &Value)
 	{
+		const size_t Index = Slot < 0 ? m_Next : static_cast<size_t>(Slot);
+		if(Slot >= 0 && (Index < m_Next || Index >= vBefore.size()))
+			return false;
+		// 两个保留槽位之间的连续消失段只存首尾，不为每发被销毁的弹体构造空值。
+		if(m_Tail < Index)
+			m_vChanges.push_back({m_Tail, SRemove{Index}});
 		if(Slot < 0)
-			m_vChanges.push_back({m_Next, EChange::INSERT, Value});
+			m_vChanges.push_back({Index, SInsert{Value}});
 		else
 		{
-			const size_t Index = static_cast<size_t>(Slot);
-			if(Index < m_Next || Index >= vBefore.size())
-				return false;
-			DropUntil(Index);
 			if(!(vBefore[Index] == Value))
-				m_vChanges.push_back({Index, EChange::REPLACE, Value});
-			++m_Next;
+				m_vChanges.push_back({Index, SReplace{Value}});
+			m_Next = Index + 1;
 		}
+		m_Tail = m_Next;
 		++m_AfterCount;
 		return true;
 	}
 
-	void Finish(size_t Before) { DropUntil(Before); }
+	// 末尾自然过期只保留区间上下界，整批消失时也不需要分配。
+	void Finish(size_t Before) { m_Next = std::max(m_Next, Before); }
 
 	template<typename FSelect, typename FDraw>
 	void Visit(const std::vector<T> &vBefore, bool Ahead, FSelect &&Selected, FDraw &&Draw) const
@@ -88,23 +95,36 @@ public:
 		size_t Next = 0;
 		if(Ahead)
 		{
-			for(const auto &Change : m_vChanges)
-			{
-				while(Next < Change.m_Index)
-					Draw(vBefore[Next++]);
-				if(Change.m_Kind == EChange::INSERT)
-				{
-					if(Selected(Change.m_Value))
-						Draw(Change.m_Value);
-				}
-				else
+			const auto DropUntil = [&](size_t End) {
+				while(Next < End)
 				{
 					const auto &Old = vBefore[Next++];
 					if(!Selected(Old))
 						Draw(Old);
-					else if(Change.m_Kind == EChange::REPLACE)
-						Draw(Change.m_Value);
 				}
+			};
+			for(const auto &Change : m_vChanges)
+			{
+				while(Next < Change.m_Index)
+					Draw(vBefore[Next++]);
+				if(const auto *pRemoved = std::get_if<SRemove>(&Change.m_Action))
+					DropUntil(pRemoved->m_End);
+				else if(const auto *pInserted = std::get_if<SInsert>(&Change.m_Action))
+				{
+					if(Selected(pInserted->m_Value))
+						Draw(pInserted->m_Value);
+				}
+				else
+				{
+					const auto &Old = vBefore[Next++];
+					Draw(Selected(Old) ? std::get<SReplace>(Change.m_Action).m_Value : Old);
+				}
+			}
+			if(m_Tail < m_Next)
+			{
+				while(Next < m_Tail)
+					Draw(vBefore[Next++]);
+				DropUntil(m_Next);
 			}
 		}
 		while(Next < vBefore.size())

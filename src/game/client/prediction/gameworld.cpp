@@ -368,6 +368,13 @@ CPracticeLight *CGameWorld::SpawnLight(vec2 Position, float Rotation, int Length
 void CGameWorld::InsertEntity(CEntity *pEnt, bool Last)
 {
 	const int Type = pEnt->m_ObjType;
+	if(Type == ENTTYPE_CHARACTER && pEnt->m_pGameWorld && pEnt->m_pGameWorld != this)
+	{
+		// 摘链仍保留角色编号，便于同世界重排。跨世界移交前必须解除原登记和反向挂接。
+		auto *pChar = static_cast<CCharacter *>(pEnt);
+		pEnt->m_pGameWorld->RemoveCharacter(pChar);
+		pChar->m_Core.m_AttachedPlayers.clear();
+	}
 	InvalidateChildPrediction();
 	pEnt->m_pGameWorld = this;
 	m_aEntities[Type].Insert(pEnt, Last);
@@ -527,6 +534,11 @@ void CGameWorld::RemoveCharacter(CCharacter *pChar)
 			// 析构不会再走松钩输入。只移除本世界真实登记角色留下的挂接记录。
 			if(auto *pTarget = GetCharacterById(pChar->m_Core.HookedPlayer()))
 				pTarget->m_Core.m_AttachedPlayers.erase(Id);
+			// 尚未松钩的角色保留自己的目标编号。若目标在下一次物理推进前重建，
+			// 只按届时仍有效的正向关系恢复反向挂接。
+			for(const int Hooker : pChar->m_Core.m_AttachedPlayers)
+				m_PendingHookLinks.insert(Hooker);
+			m_PendingHookLinks.erase(Id);
 			m_apCharacters[Id] = nullptr;
 			m_CharacterIds.erase(Id);
 		}
@@ -1931,10 +1943,14 @@ bool CGameWorld::AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticip
 		return Ids.m_Local >= 0 && Ids.m_Local < MAX_CLIENTS && Ids.m_Dummy >= -1 &&
 		       Ids.m_Dummy < MAX_CLIENTS && Ids.m_Dummy != Ids.m_Local;
 	};
+	const auto HasParticipant = [&](int Id) {
+		const auto *pChar = Candidate.GetCharacterById(Id);
+		return pChar && pChar->m_InList && pChar->m_pGameWorld == &Candidate;
+	};
 	if(&Candidate == this || Candidate.m_pCollision != m_pCollision || !Valid(Previous) || !Valid(Next) ||
 		m_pActiveIterator || Candidate.m_pActiveIterator || m_pParent || m_pChild || Candidate.m_pParent || Candidate.m_pChild ||
 		Candidate.m_aEntities[ENTTYPE_PLASMA].m_pFirst || Candidate.m_PracticeGuns.Size() ||
-		!Candidate.GetCharacterById(Next.m_Local) || (Next.m_Dummy >= 0 && !Candidate.GetCharacterById(Next.m_Dummy)))
+		!HasParticipant(Next.m_Local) || (Next.m_Dummy >= 0 && !HasParticipant(Next.m_Dummy)))
 		return false;
 
 	// 重绑等待期间分支没有实际步进。只平移绝对时刻，不扣弹体寿命，也不多走一次轨迹。
@@ -2025,8 +2041,31 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	Candidate.m_PracticeGuns.Reset({});
 	for(const int Id : m_CharacterIds)
 	{
+		// 只有实体链上的对象随世界一起移动。单独摘下的对象仍归调用方，
+		// 保留在原世界登记，避免它析构时新世界的编号表仍指向已释放的内存。
+		if(!m_CharacterIdsUnique && !Candidate.m_apCharacters[Id]->m_InList)
+		{
+			m_CharacterIds.erase(Id);
+			Candidate.m_CharacterIds.insert(Id);
+			Candidate.m_CharacterIdsUnique = false;
+			continue;
+		}
 		m_apCharacters[Id] = std::exchange(Candidate.m_apCharacters[Id], nullptr);
 		m_Core.m_apCharacters[Id] = std::exchange(Candidate.m_Core.m_apCharacters[Id], nullptr);
+	}
+	if(!Candidate.m_CharacterIds.empty())
+	{
+		// 一条钩绳的两端可能分到了不同世界。按双方仍登记的角色分别恢复挂接，
+		// 保留缺失目标的等待状态，绝不借用另一世界同编号的角色。
+		const auto RebindHooks = [](CGameWorld &World) {
+			World.m_PendingHookLinks.clear();
+			for(const int Id : World.m_CharacterIds)
+				World.m_apCharacters[Id]->m_Core.m_AttachedPlayers.clear();
+			for(const int Id : World.m_CharacterIds)
+				World.LinkCharacterHook(*World.m_apCharacters[Id]);
+		};
+		RebindHooks(*this);
+		RebindHooks(Candidate);
 	}
 }
 

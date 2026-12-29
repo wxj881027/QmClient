@@ -5121,7 +5121,9 @@ void CClient::Update()
 					}
 				}
 
-				m_aPredIntraTick[ViewConn] = Prediction.m_Intra;
+				m_aPredIntraTick[ViewConn] = g_Config.m_QmQpi && !LocalPrediction ?
+								     Prediction.PresentationIntra(m_aPredTick[ViewConn], m_aPredIntraTick[ViewConn]) :
+								     Prediction.m_Intra;
 				if(NewPredTick > m_aPredTick[ViewConn])
 				{
 					m_aPredTick[ViewConn] = NewPredTick;
@@ -5137,10 +5139,9 @@ void CClient::Update()
 					SendInput(true);
 				}
 
-				if(!LocalPrediction && GameClient()->IsFastInputActive() && GameClient()->CheckNewInput())
-				{
-					Repredict = true;
-				}
+				// 快照、配置和实时按键都到齐后再处理本轮预测。已有请求时仍须更新预览输入。
+				if(!LocalPrediction && Active())
+					Repredict |= GameClient()->UpdatePredictionInputs();
 			}
 
 			// only do sane predictions

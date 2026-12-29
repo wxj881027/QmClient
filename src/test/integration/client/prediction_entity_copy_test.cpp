@@ -15,6 +15,7 @@
 #include <test/support/prediction_world.h>
 
 #include <cmath>
+#include <memory>
 #include <new>
 #include <utility>
 #include <vector>
@@ -476,6 +477,109 @@ TEST(PredictionEntityCopy, PracticeParticipantsCanFillAMissingHookTargetOutsideS
 	World.NetCharAdd(1, &Data, nullptr, 0, true, true);
 	ASSERT_NE(World.GetCharacterById(1), nullptr);
 	EXPECT_TRUE(World.GetCharacterById(1)->Core()->m_AttachedPlayers.contains(0));
+}
+
+TEST(PredictionEntityCopy, HandoffDoesNotAdoptAnIndividuallyDetachedTarget)
+{
+	CPredictionTestWorld Candidate, Adopted;
+	CNetObj_Character Input{};
+	Input.m_Weapon = WEAPON_HAMMER;
+	Input.m_HookedPlayer = 1;
+	Input.m_HookState = HOOK_GRABBED;
+	Candidate.NetCharAdd(0, &Input, nullptr, 0, true, true);
+	Input.m_HookedPlayer = -1;
+	Input.m_HookState = HOOK_IDLE;
+	Candidate.NetCharAdd(1, &Input, nullptr, 0, false, true);
+	auto *pHooker = Candidate.GetCharacterById(0);
+	ASSERT_NE(pHooker, nullptr);
+	std::unique_ptr<CCharacter> pDetached(Candidate.GetCharacterById(1));
+	ASSERT_NE(pDetached, nullptr);
+	Candidate.RemoveEntity(pDetached.get());
+	EXPECT_EQ(Candidate.GetCharacterById(1), pDetached.get());
+	EXPECT_EQ(Candidate.GetEntity(1, CGameWorld::ENTTYPE_CHARACTER), nullptr);
+	Adopted.AdoptCleanWorld(Candidate);
+	EXPECT_EQ(Adopted.GetCharacterById(0), pHooker);
+	EXPECT_EQ(Adopted.GetCharacterById(1), nullptr);
+	EXPECT_EQ(Adopted.m_Core.m_apCharacters[1], nullptr);
+	EXPECT_FALSE(Adopted.CharacterIds().contains(1));
+	EXPECT_EQ(Candidate.GetCharacterById(0), nullptr);
+	EXPECT_EQ(Candidate.GetCharacterById(1), pDetached.get());
+	EXPECT_EQ(Candidate.m_Core.m_apCharacters[1], pDetached->Core());
+	EXPECT_EQ(Candidate.GetEntity(1, CGameWorld::ENTTYPE_CHARACTER), nullptr);
+	EXPECT_TRUE(pDetached->Core()->m_AttachedPlayers.empty());
+	EXPECT_EQ(pHooker->Core()->HookedPlayer(), 1);
+	Adopted.NetCharAdd(1, &Input, nullptr, 0, false, true);
+	auto *pNew = Adopted.GetCharacterById(1);
+	ASSERT_NE(pNew, nullptr);
+	ASSERT_NE(pNew, pDetached.get());
+	EXPECT_TRUE(pNew->Core()->m_AttachedPlayers.contains(0));
+	pDetached.reset();
+	EXPECT_TRUE(Candidate.CharacterIds().empty());
+	EXPECT_EQ(Candidate.m_Core.m_apCharacters[1], nullptr);
+	EXPECT_EQ(Adopted.GetCharacterById(1), pNew);
+	EXPECT_TRUE(pNew->Core()->m_AttachedPlayers.contains(0));
+}
+
+TEST(PredictionEntityCopy, ReinsertedHookerReleasesTheOldTargetAndBindsOnlyTheNewWorld)
+{
+	CPredictionTestWorld Source, Destination;
+	CNetObj_Character Input{};
+	Input.m_Weapon = WEAPON_HAMMER;
+	Input.m_HookedPlayer = -1;
+	Source.NetCharAdd(1, &Input, nullptr, 0, false, true);
+	Destination.NetCharAdd(1, &Input, nullptr, 0, false, true);
+	Input.m_HookedPlayer = 1;
+	Input.m_HookState = HOOK_GRABBED;
+	Source.NetCharAdd(0, &Input, nullptr, 0, true, true);
+	auto *pHooker = Source.GetCharacterById(0);
+	ASSERT_NE(pHooker, nullptr);
+	ASSERT_TRUE(Source.GetCharacterById(1)->Core()->m_AttachedPlayers.contains(0));
+	Source.RemoveEntity(pHooker);
+	Destination.InsertEntity(pHooker);
+	EXPECT_EQ(Source.GetCharacterById(0), nullptr);
+	EXPECT_EQ(Source.m_Core.m_apCharacters[0], nullptr);
+	EXPECT_FALSE(Source.CharacterIds().contains(0));
+	EXPECT_TRUE(Source.GetCharacterById(1)->Core()->m_AttachedPlayers.empty());
+	EXPECT_EQ(Destination.GetCharacterById(0), pHooker);
+	EXPECT_EQ(Destination.m_Core.m_apCharacters[0], pHooker->Core());
+	EXPECT_TRUE(Destination.GetCharacterById(1)->Core()->m_AttachedPlayers.contains(0));
+	pHooker->Destroy();
+	EXPECT_EQ(Destination.GetCharacterById(0), nullptr);
+	EXPECT_TRUE(Destination.GetCharacterById(1)->Core()->m_AttachedPlayers.empty());
+	EXPECT_EQ(Source.GetCharacterById(0), nullptr);
+}
+
+TEST(PredictionEntityCopy, MovingTargetRebindsOnlyLiveHookersAfterSameIdReappears)
+{
+	CPredictionTestWorld Source, Destination;
+	CNetObj_Character Input{};
+	Input.m_Weapon = WEAPON_HAMMER;
+	Input.m_HookedPlayer = 1;
+	Input.m_HookState = HOOK_GRABBED;
+	Source.NetCharAdd(0, &Input, nullptr, 0, true, true);
+	Source.NetCharAdd(2, &Input, nullptr, 0, false, true);
+	Destination.NetCharAdd(3, &Input, nullptr, 0, true, true);
+	Input.m_HookedPlayer = -1;
+	Input.m_HookState = HOOK_IDLE;
+	Source.NetCharAdd(1, &Input, nullptr, 0, false, true);
+	auto *pTarget = Source.GetCharacterById(1);
+	ASSERT_NE(pTarget, nullptr);
+	ASSERT_TRUE(pTarget->Core()->m_AttachedPlayers.contains(0));
+	ASSERT_TRUE(pTarget->Core()->m_AttachedPlayers.contains(2));
+	Source.RemoveEntity(pTarget);
+	Destination.InsertEntity(pTarget);
+	ASSERT_EQ(Source.GetCharacterById(1), nullptr);
+	EXPECT_TRUE(pTarget->Core()->m_AttachedPlayers.contains(3));
+	EXPECT_FALSE(pTarget->Core()->m_AttachedPlayers.contains(0));
+	EXPECT_FALSE(pTarget->Core()->m_AttachedPlayers.contains(2));
+	Source.GetCharacterById(2)->ReleaseHook();
+	Source.NetCharAdd(1, &Input, nullptr, 0, false, true);
+	auto *pReplacement = Source.GetCharacterById(1);
+	ASSERT_NE(pReplacement, nullptr);
+	EXPECT_TRUE(pReplacement->Core()->m_AttachedPlayers.contains(0));
+	EXPECT_FALSE(pReplacement->Core()->m_AttachedPlayers.contains(2));
+	EXPECT_FALSE(pReplacement->Core()->m_AttachedPlayers.contains(3));
+	EXPECT_TRUE(pTarget->Core()->m_AttachedPlayers.contains(3));
 }
 
 TEST(PredictionEntityCopy, InvalidSnapshotIdsCannotEnterTeamOrCharacterTables)

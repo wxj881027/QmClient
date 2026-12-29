@@ -6,6 +6,7 @@
 #include <game/client/components/envelope_state.h>
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/gameclient.h>
+#include <game/client/prediction/entities/character.h>
 
 namespace
 {
@@ -44,12 +45,20 @@ double CGameClient::QmMovingQuadTime(const CNetObj_GameInfo *pInfo)
 	const bool Online = Client()->State() == IClient::STATE_ONLINE;
 	const bool Spectating = m_Snap.m_SpecInfo.m_Active;
 	if(Online && m_FastPractice.PracticeWorldClockActive())
-		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, m_FastPractice.PracticeTick(), 0, m_FastPractice.PracticeIntraTick(), true, Spectating ? 0 : GetFastInputRenderAmountMs());
+		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, m_FastPractice.PracticeTick(), 0, m_FastPractice.PracticeIntraTick(), true, Spectating ? 0 : SInputPreview::Configured(false).m_FastMillis);
 
 	const bool Predicted = Online && g_Config.m_ClPredict && !Spectating && m_PredictedTick >= 0 && m_Snap.m_pLocalCharacter &&
 			       !(pInfo->m_GameStateFlags & (GAMESTATEFLAG_GAMEOVER | GAMESTATEFLAG_PAUSED));
 	if(Predicted)
-		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Client()->PredGameTick(Conn), 0, Client()->PredIntraGameTick(Conn), true, GetFastInputRenderAmountMs());
+	{
+		const int Tick = Client()->PredGameTick(Conn);
+		const float Intra = Client()->PredIntraGameTick(Conn);
+		const auto *pLocal = m_PredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
+		// 移动水面与角色使用同一个连续时刻。提前量不能先四舍五入到整毫秒，
+		// 也不能在冻结回退、切换视角或预览尚未就绪时单独让水面走到下一拍。
+		const float Lead = UseQpiFrame(Tick, pLocal && pLocal->m_FreezeTime > 0) ? m_QpiClock.Lead(Intra) : 0.0f;
+		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Tick, 0, static_cast<double>(Intra) + Lead, true, m_InputPreview.m_FastMillis);
+	}
 	return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Client()->GameTick(Conn), Client()->PrevGameTick(Conn), Client()->IntraGameTick(Conn), false, 0);
 }
 

@@ -151,7 +151,12 @@ struct CInputState
 
 bool CControls::AcceptQpiInput() const
 {
-	return GameClient()->QpiActive() && !GameClient()->m_Chat.IsActive() &&
+	return GameClient()->QpiActive() && CanPreviewInput();
+}
+
+bool CControls::CanPreviewInput() const
+{
+	return !GameClient()->m_Chat.IsActive() &&
 	       (!GameClient()->m_Menus.IsActive() || GameClient()->m_Menus.IsClosing());
 }
 
@@ -762,9 +767,9 @@ float CControls::GetMaxMouseDistance() const
 	return std::min((FollowFactor != 0 ? CameraMaxDistance / FollowFactor + DeadZone : MaxDistance), MaxDistance);
 }
 
-bool CControls::CheckNewInput()
+bool CControls::CheckNewInput(bool Precision)
 {
-	const bool Qpi = AcceptQpiInput();
+	const bool Qpi = Precision && CanPreviewInput();
 	bool aNewInput[NUM_DUMMIES] = {};
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
 	{

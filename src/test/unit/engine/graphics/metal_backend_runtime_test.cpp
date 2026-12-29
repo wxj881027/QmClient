@@ -180,6 +180,7 @@ namespace
 			return m_ReadPresentedImageData && m_ReadPresentedImageData(Width, Height, Format, vData);
 		}
 
+		bool HasTextOutlines() const { return m_Capabilities.m_TextOutlines; }
 		bool HasProceduralEntityBatch() const { return m_Capabilities.m_ProceduralEntityBatch.load(std::memory_order_acquire); }
 		bool HasProceduralRing() const { return m_Capabilities.m_ProceduralRing.load(std::memory_order_acquire); }
 		const std::string &Error() const { return m_Error; }
@@ -297,7 +298,7 @@ namespace
 		return RunCommand(pBackend, &Render);
 	}
 
-	bool RenderQuadContainerEx(CCommandProcessorFragment_GLBase *pBackend, float Width, float Height, CCommandBuffer::SColorf Color)
+	bool CreateStandardQuad(CCommandProcessorFragment_GLBase *pBackend, float Width, float Height)
 	{
 		std::array<CCommandBuffer::SVertex, 4> aVertices{};
 		aVertices[0].m_Pos = {0.0f, 0.0f};
@@ -329,7 +330,12 @@ namespace
 		CreateContainer.m_VertBufferBindingIndex = 0;
 		CreateContainer.m_AttrCount = aAttributes.size();
 		CreateContainer.m_pAttributes = aAttributes.data();
-		if(!RunCommand(pBackend, &CreateContainer))
+		return RunCommand(pBackend, &CreateContainer);
+	}
+
+	bool RenderQuadContainerEx(CCommandProcessorFragment_GLBase *pBackend, float Width, float Height, CCommandBuffer::SColorf Color)
+	{
+		if(!CreateStandardQuad(pBackend, Width, Height))
 			return false;
 
 		CCommandBuffer::SCommand_RenderQuadContainerEx Render;
@@ -1097,6 +1103,55 @@ TEST(MetalBackendRuntime, RetainedEntitySharesOnlyGeometryAcrossViewsAndFrames)
 	}
 }
 
+TEST(MetalBackendRuntime, TextOutlineInstancesUseOnlyOutlineMaskAndPreserveLayerOrder)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasTextOutlines());
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	ASSERT_TRUE(CreateStandardQuad(pBackend, 32.0f, 32.0f));
+
+	std::unique_ptr<uint8_t, decltype(&std::free)> pFill(static_cast<uint8_t *>(std::malloc(1)), std::free);
+	std::unique_ptr<uint8_t, decltype(&std::free)> pOutline(static_cast<uint8_t *>(std::malloc(1)), std::free);
+	ASSERT_NE(pFill, nullptr);
+	ASSERT_NE(pOutline, nullptr);
+	*pFill = 0;
+	*pOutline = 255;
+	CCommandBuffer::SCommand_TextTextures_Create Textures;
+	Textures.m_Slot = 0;
+	Textures.m_SlotOutline = 1;
+	Textures.m_Width = Textures.m_Height = 1;
+	Textures.m_pTextData = pFill.release();
+	Textures.m_pTextOutlineData = pOutline.release();
+	ASSERT_TRUE(RunCommand(pBackend, &Textures));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	// 红层覆盖整块，绿层只覆盖右半。若顺序错误，右半会被红层遮住。
+	CCommandBuffer::SCommand_RenderText Render;
+	Render.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Render.m_State.m_Texture = -1;
+	Render.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Render.m_State.m_ClipEnable = false;
+	Render.m_State.m_ScreenTL = {0.0f, 0.0f};
+	Render.m_State.m_ScreenBR = {32.0f, 32.0f};
+	Render.m_TextureSize = 1;
+	Render.m_TextTextureIndex = 0;
+	Render.m_TextOutlineTextureIndex = 1;
+	Render.m_BufferContainerIndex = 0;
+	Render.m_DrawNum = 6;
+	auto Shifted = Render.m_State;
+	Shifted.m_ScreenTL.x -= 16.0f;
+	Shifted.m_ScreenBR.x -= 16.0f;
+	CCommandBuffer::SCommand_RenderText::SOutline aLayers[] = {
+		{Render.m_State.ScreenTransform(), ColorRGBA(1.f, 0.f, 0.f, 1.f)},
+		{Shifted.ScreenTransform(), ColorRGBA(0.f, 1.f, 0.f, 1.f)}};
+	Render.m_pOutlines = aLayers;
+	Render.m_OutlineCount = std::size(aLayers);
+	ASSERT_TRUE(RunCommand(pBackend, &Render));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
 TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources)
 {
 	CMetalRuntimeBackend Runtime;
@@ -1120,6 +1175,8 @@ TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources
 		ASSERT_EQ(ActualCount, RequestedCount);
 		pBackend->EndCommands();
 		ASSERT_TRUE(Runtime.HasProceduralRing());
+		ASSERT_TRUE(Runtime.HasProceduralEntityBatch());
+		ASSERT_TRUE(Runtime.HasTextOutlines());
 
 		Runtime.StartCommands();
 		CCommandBuffer::SCommand_Clear Clear;

@@ -87,24 +87,6 @@ namespace
 		SPredictionInputs{pLocalInput, pDummyInput, DummyFirst}.Apply(World, Tick, *pLocalChar, pDummyChar, PreInputs);
 	}
 
-	float EffectiveFastInputOffsetTicks(const CGameClient *pGameClient)
-	{
-		SQmFastInputSettings Settings;
-		Settings.m_Enabled = pGameClient->TClientComponent().IsFastInputActive();
-		Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
-		return QmEffectiveFastInputOffsetTicks(Settings);
-	}
-
-	int FastInputPredictionTicks(float OffsetTicks)
-	{
-		return QmFastInputPredictionTicks(OffsetTicks);
-	}
-
-	bool EffectiveFastInputOthers(const CGameClient *pGameClient)
-	{
-		return QmEffectiveFastInputOthers(pGameClient->TClientComponent().IsFastInputActive(), g_Config.m_QmFastInputOthers != 0);
-	}
-
 	bool IsFrozenState(const CCharacter *pChar)
 	{
 		if(!pChar)
@@ -1648,7 +1630,7 @@ vec2 CFastPractice::FastInputPosition(int ClientId, vec2 Fallback) const
 {
 	int Tick = PracticeTick();
 	float Intra = PracticeIntraTick();
-	QmApplyFastInputOffset(EffectiveFastInputOffsetTicks(GameClient()), Tick, Intra);
+	QmApplyFastInputOffset(SInputPreview::Configured(false).FastOffset(), Tick, Intra);
 	return m_aPositionHistory[ClientId == m_EnableLocalClientId ? 0 : 1].Interpolate(Tick, Intra, Fallback);
 }
 
@@ -1853,8 +1835,8 @@ bool CFastPractice::UpdateLocalPrediction()
 	if(Advanced)
 		SamplePracticeInputs();
 	const bool Playing = ForcePredictPractice() && !IsPracticeServerPauseActive();
-	if(Playing && GameClient()->IsFastInputActive())
-		GameClient()->CheckNewInput();
+	if(Playing && SInputPreview::Configured(false).Enabled())
+		GameClient()->m_Controls.CheckNewInput(false);
 	if(!Advanced)
 		return m_PracticeWorldInitialized && Playing;
 
@@ -2186,8 +2168,8 @@ bool CFastPractice::UpdateLocalPrediction()
 
 int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int LocalClientId, int DummyClientId, int LocalInputConn, int DummyInputConn)
 {
-	const float FastInputOffsetTicks = EffectiveFastInputOffsetTicks(GameClient());
-	const int FastInputTicks = FastInputPredictionTicks(FastInputOffsetTicks);
+	const auto Preview = SInputPreview::Configured(false);
+	const int FastInputTicks = Preview.Ticks();
 	if(FastInputTicks <= 0)
 		return FinalTickRegular;
 
@@ -2204,7 +2186,7 @@ int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int Loca
 
 	// 视觉外推从真实末帧继续往前跑；他人是否一起外推由快速输入设置决定，
 	// 关闭时停在真实末帧，避免把其他玩家画到未来位置。
-	const SPracticePredictTickPlan TickPlan = QmBuildPracticePredictTickPlan(FinalTickRegular, FinalTickRegular, FastInputTicks, EffectiveFastInputOthers(GameClient()));
+	const SPracticePredictTickPlan TickPlan = QmBuildPracticePredictTickPlan(FinalTickRegular, FinalTickRegular, FastInputTicks, Preview.m_AllPlayers);
 
 	const auto ResolveInputSlotByClientId = [&](int ClientId, int FallbackSlot) {
 		for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)

@@ -1112,13 +1112,45 @@ fragment float4 qmclient_tex_array_fragment(SMetalTex3DVertexOut Input [[stage_i
 fragment float4 qmclient_text_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> TextTexture [[texture(0)]], texture2d<float> OutlineTexture [[texture(1)]], sampler Sampler [[sampler(0)]], constant SMetalTextUniforms &Uniforms [[buffer(1)]])
 {
 	const float2 TexCoord = Input.m_TexCoord / Uniforms.m_Params.x;
-	const float TextAlpha = TextTexture.sample(Sampler, TexCoord).r * Input.m_Color.a;
-	const float OutlineAlpha = OutlineTexture.sample(Sampler, TexCoord).r * Uniforms.m_OutlineColor.a;
+	const float TextAlpha = Uniforms.m_Color.a != 0.0f ? TextTexture.sample(Sampler, TexCoord).r * Input.m_Color.a : 0.0f;
+	const float OutlineAlpha = Uniforms.m_OutlineColor.a != 0.0f ? OutlineTexture.sample(Sampler, TexCoord).r * Uniforms.m_OutlineColor.a : 0.0f;
 	const float OutlineBlend = 1.0 - TextAlpha;
 	const float3 OutlinePremultiplied = Uniforms.m_OutlineColor.rgb * OutlineAlpha * OutlineBlend;
 	const float3 TextPremultiplied = Input.m_Color.rgb * TextAlpha;
 	const float Alpha = OutlineAlpha * OutlineBlend + TextAlpha;
 	return Alpha > 0.0 ? float4((OutlinePremultiplied + TextPremultiplied) / Alpha, Alpha) : float4(0.0);
+}
+
+struct SMetalTextOutline
+{
+	float4 m_Transform;
+	float4 m_Color;
+};
+
+struct SMetalTextOutlineOut
+{
+	float4 m_Position [[position]];
+	float2 m_TexCoord;
+	float4 m_Color [[flat]];
+};
+
+vertex SMetalTextOutlineOut qmclient_text_outline_vertex(SMetalVertex Vertex [[stage_in]], constant SMetalTextOutline *Layers [[buffer(1)]], uint InstanceId [[instance_id]])
+{
+	const SMetalTextOutline Layer = Layers[InstanceId];
+	const float2 Position = Vertex.m_Position * Layer.m_Transform.xy + Layer.m_Transform.zw;
+	SMetalTextOutlineOut Out;
+	Out.m_Position = float4(Position.x, -Position.y, 0.0f, 1.0f);
+	Out.m_TexCoord = Vertex.m_TexCoord;
+	Out.m_Color = Layer.m_Color;
+	return Out;
+}
+
+fragment float4 qmclient_text_outline_fragment(SMetalTextOutlineOut Input [[stage_in]], texture2d<float> OutlineTexture [[texture(1)]], sampler Sampler [[sampler(0)]], constant float &TextureSize [[buffer(1)]])
+{
+	const float Alpha = OutlineTexture.sample(Sampler, Input.m_TexCoord / TextureSize).r * Input.m_Color.a;
+	if(!(Alpha > 0.0f))
+		discard_fragment();
+	return float4(Input.m_Color.rgb * Alpha / Alpha, Alpha);
 }
 
 struct SMetalTileVertexOut

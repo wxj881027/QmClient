@@ -184,6 +184,26 @@ TEST_F(InputTiming, PreviousViewRepliesStillCorrectSharedClockWithoutAdjustingNe
 	EXPECT_TRUE(m_Timing.Observe(0, 80, 12, 6, 1080ms, true, false).m_CurrentView);
 }
 
+TEST(InputClock, ACorrectionAcrossTheSentTickBoundaryCannotReplayThePreviousPhase)
+{
+	const auto Sample = [](int64_t Now) {
+		return CInputTiming::SamplePrediction(Now, 98, 2000000000, 50, 50, 1000000000);
+	};
+	const auto Before = Sample(2002000000);
+	ASSERT_EQ(Before.m_Tick, 101);
+	EXPECT_FLOAT_EQ(Before.m_Intra, .1f);
+	const auto Earlier = Sample(1999000000);
+	EXPECT_EQ(Earlier.m_Tick, 100);
+	EXPECT_FLOAT_EQ(Earlier.m_Intra, .95f);
+	EXPECT_FLOAT_EQ(Earlier.PresentationIntra(101, .1f), .1f);
+	EXPECT_FLOAT_EQ(Sample(2001000000).PresentationIntra(101, .1f), .1f);
+	EXPECT_FLOAT_EQ(Sample(2003000000).PresentationIntra(101, .1f), .15f);
+	EXPECT_FLOAT_EQ(Sample(2020000000).PresentationIntra(101, .99f), 0.0f);
+	const auto Reset = Sample(0);
+	ASSERT_NE(Reset.m_ResetTime, 0);
+	EXPECT_FLOAT_EQ(Reset.PresentationIntra(1000, .9f), Reset.m_Intra);
+}
+
 TEST(InputClock, LivePreviewSurvivesAnAuthoritativeSnapshotCatchingThePrediction)
 {
 	// 本机 50Hz 预测中，快照从 308 一次推进到 310，预测端点仍是 310。

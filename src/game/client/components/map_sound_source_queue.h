@@ -14,6 +14,7 @@ struct SMapSoundSource
 {
 	int m_Sound = -1;
 	bool m_HighDetail = false;
+	bool m_Finished = false;
 	ISound::CVoiceHandle m_Voice;
 	const CMapItemGroup *m_pGroup = nullptr;
 	const CSoundSource *m_pSource = nullptr;
@@ -69,7 +70,7 @@ bool PrepareMapSoundSourceQueue(const CLayers &Layers, std::span<const int> aSou
 				for(const auto &Source : Sources)
 				{
 					vCandidate.push_back({SoundLayer->m_Sound, (pLayer->m_Flags & LAYERFLAG_DETAIL) != 0,
-						{}, pGroup, &Source});
+						false, {}, pGroup, &Source});
 				}
 			}
 		}

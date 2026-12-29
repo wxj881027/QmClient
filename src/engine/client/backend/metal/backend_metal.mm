@@ -167,7 +167,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	static constexpr size_t gs_LayerBase = 57;
 	static constexpr unsigned gs_GridVectors = 512;
 	static constexpr size_t gs_SolidBase = gs_LayerBase + 6;
-	using TPipelineStates = std::array<id<MTLRenderPipelineState>, gs_SolidBase + 3>;
+	static constexpr size_t gs_TextOutline = gs_SolidBase + 3;
+	using TPipelineStates = std::array<id<MTLRenderPipelineState>, gs_TextOutline + 1>;
 	using TSdfPipelineStates = std::array<id<MTLRenderPipelineState>, static_cast<size_t>(EMetalBlendMode::ADDITIVE) + 1>;
 
 	EMetalBackendState m_State = EMetalBackendState::UNINITIALIZED;
@@ -545,7 +546,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	static bool HasSolidPipelines(const TPipelineStates &States)
 	{
-		for(size_t i = gs_SolidBase; i < States.size(); ++i)
+		for(size_t i = gs_SolidBase; i < gs_TextOutline; ++i)
 			if(States[i] == nil)
 				return false;
 		return true;
@@ -1477,9 +1478,12 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 
 		bool Success = true;
-		auto CreatePipeline = [this, &Success, SampleCount, &NewPipelineStates](size_t Index, id<MTLFunction> Vertex, id<MTLFunction> Fragment, MTLVertexDescriptor *pDescriptor) {
-			for(int Blend = 0; Blend <= static_cast<int>(EMetalBlendMode::ADDITIVE); ++Blend)
+		auto CreatePipeline = [this, &Success, SampleCount, &NewPipelineStates](size_t Index, id<MTLFunction> Vertex, id<MTLFunction> Fragment, MTLVertexDescriptor *pDescriptor, bool AlphaOnly = false) {
+			const int FirstBlend = AlphaOnly ? static_cast<int>(EMetalBlendMode::ALPHA) : 0;
+			const int LastBlend = AlphaOnly ? FirstBlend : static_cast<int>(EMetalBlendMode::ADDITIVE);
+			for(int Blend = FirstBlend; Blend <= LastBlend; ++Blend)
 			{
+				const size_t Slot = Index + static_cast<size_t>(Blend - FirstBlend);
 				MTLRenderPipelineDescriptor *pPipeline = [[MTLRenderPipelineDescriptor alloc] init];
 				pPipeline.vertexFunction = Vertex;
 				pPipeline.fragmentFunction = Fragment;
@@ -1493,10 +1497,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				pPipeline.colorAttachments[0].sourceAlphaBlendFactor = MetalBlendFactor(BlendState.m_Source);
 				pPipeline.colorAttachments[0].destinationAlphaBlendFactor = MetalBlendFactor(BlendState.m_Destination);
 				NSError *pError = nil;
-				NewPipelineStates[Index + static_cast<size_t>(Blend)] = [m_Device newRenderPipelineStateWithDescriptor:pPipeline error:&pError];
-				if(NewPipelineStates[Index + static_cast<size_t>(Blend)] == nil && pError != nil)
+				NewPipelineStates[Slot] = [m_Device newRenderPipelineStateWithDescriptor:pPipeline error:&pError];
+				if(NewPipelineStates[Slot] == nil && pError != nil)
 					dbg_msg("gfx/metal", "pipeline %zu blend %d failed: %s", Index, Blend, [[pError localizedDescription] UTF8String]);
-				Success = Success && NewPipelineStates[Index + static_cast<size_t>(Blend)] != nil;
+				Success = Success && NewPipelineStates[Slot] != nil;
 #if !__has_feature(objc_arc)
 				[pPipeline release];
 #endif
@@ -1640,6 +1644,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			if(Solid != nil)
 				CreatePipeline(gs_SolidBase, Solid, ColorFunction, nil);
 			ReleaseMetalObject(Solid);
+
+			// 多层描边保留原始透明混合顺序，其他混合模式仍由普通文字管线绘制。
+			id<MTLFunction> OutlineVertex = [m_ShaderLibrary newFunctionWithName:@"qmclient_text_outline_vertex"];
+			id<MTLFunction> OutlineFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_text_outline_fragment"];
+			if(OutlineVertex != nil && OutlineFragment != nil)
+				CreatePipeline(gs_TextOutline, OutlineVertex, OutlineFragment, pVertexDescriptor, true);
+			ReleaseMetalObject(OutlineVertex);
+			ReleaseMetalObject(OutlineFragment);
 			Success = (m_MaterialIndexBuffer == nil || HasLayerPipelines(NewPipelineStates)) &&
 				  (!m_pCapabilities || !m_pCapabilities->m_SolidStream || HasSolidPipelines(NewPipelineStates));
 		}
@@ -2634,6 +2646,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				m_pCapabilities->m_ColoredSprites = true;
 			}
 			m_pCapabilities->m_TextBuffering = true;
+			m_pCapabilities->m_TextOutlines = m_aPipelineStates[gs_TextOutline] != nil && (m_MultiSamplingCount == 0 || m_aMultiSamplePipelineStates[gs_TextOutline] != nil);
 			m_pCapabilities->m_TrianglesAsQuads = true;
 			m_pCapabilities->m_MediaIslandSdf = SdfPipelinesAvailable;
 			m_pCapabilities->m_RoundedRectSdf = SdfPipelinesAvailable;
@@ -3324,22 +3337,57 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			return false;
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
 			return false;
-		SMetalTextUniforms Uniforms;
-		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
+		using TCommand = CCommandBuffer::SCommand_RenderText;
+		const bool Outlines = Command.m_OutlineCount != 0 || Command.m_pOutlines != nullptr;
+		if(Outlines && (!Command.m_pOutlines || Command.m_OutlineCount == 0 || Command.m_OutlineCount > TCommand::MAX_OUTLINES || Command.m_State.m_BlendMode != EBlendMode::ALPHA))
 			return false;
-		Uniforms.m_Color = {{Command.m_TextColor.r, Command.m_TextColor.g, Command.m_TextColor.b, Command.m_TextColor.a}};
-		Uniforms.m_OutlineColor = {{Command.m_TextOutlineColor.r, Command.m_TextOutlineColor.g, Command.m_TextOutlineColor.b, Command.m_TextOutlineColor.a}};
-		Uniforms.m_Params = {{static_cast<float>(Command.m_TextureSize), 0.0f, 0.0f, 0.0f}};
-		size_t UniformOffset = 0;
-		if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, PipelineIndex(true, true, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
-			return false;
-		[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
-		[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_TextTextureIndex].m_Texture atIndex:0];
+
+		const float TextureSize = static_cast<float>(Command.m_TextureSize);
+		const NSUInteger IndexOffset = QuadOffset * 6 * sizeof(uint32_t);
 		[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_TextOutlineTextureIndex].m_Texture atIndex:1];
 		[m_CurrentRenderEncoder setFragmentSamplerState:m_ClampSampler atIndex:0];
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_DrawNum) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:QuadOffset * 6 * sizeof(uint32_t)];
-		(void)pContainer;
-		(void)QuadCount;
+		if(Outlines && CurrentPipeline(gs_TextOutline) != nil)
+		{
+			static_assert(sizeof(TCommand::SOutline) == 2 * sizeof(vec4));
+			size_t Offset = 0;
+			if(!AllocateUniformData(Command.m_pOutlines, Command.m_OutlineCount * sizeof(TCommand::SOutline), Offset) || !PrepareContainerPipeline(Command.m_State, gs_TextOutline, *pBuffer, Offset))
+				return false;
+			[m_CurrentRenderEncoder setFragmentBytes:&TextureSize length:sizeof(TextureSize) atIndex:1];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_DrawNum) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:IndexOffset instanceCount:Command.m_OutlineCount];
+			return true;
+		}
+
+		// 热切换到缺少描边变体的采样数时，仍按层使用普通文字管线，保留用户选择的抗锯齿。
+		[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_TextTextureIndex].m_Texture atIndex:0];
+		SMetalTextUniforms Uniforms{};
+		Uniforms.m_Params = {{TextureSize, 0.0f, 0.0f, 0.0f}};
+		const size_t Pipeline = PipelineIndex(true, true, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode));
+		for(unsigned i = 0; i < (Outlines ? Command.m_OutlineCount : 1U); ++i)
+		{
+			if(Outlines)
+			{
+				const vec4 &Transform = Command.m_pOutlines[i].m_Transform;
+				Uniforms.m_MVP.m_v[0] = Transform.x;
+				Uniforms.m_MVP.m_v[5] = -Transform.y;
+				Uniforms.m_MVP.m_v[10] = 1.0f;
+				Uniforms.m_MVP.m_v[12] = Transform.z;
+				Uniforms.m_MVP.m_v[13] = -Transform.w;
+				Uniforms.m_MVP.m_v[15] = 1.0f;
+			}
+			else
+			{
+				if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
+					return false;
+				Uniforms.m_Color = {{Command.m_TextColor.r, Command.m_TextColor.g, Command.m_TextColor.b, Command.m_TextColor.a}};
+			}
+			const ColorRGBA &Color = Outlines ? Command.m_pOutlines[i].m_Color : Command.m_TextOutlineColor;
+			Uniforms.m_OutlineColor = {{Color.r, Color.g, Color.b, Color.a}};
+			size_t UniformOffset = 0;
+			if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, Pipeline, *pBuffer, UniformOffset))
+				return false;
+			[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_DrawNum) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:IndexOffset];
+		}
 		return true;
 	}
 
@@ -4177,11 +4225,18 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			dbg_msg("gfx/metal", "Procedural ring MSAA pipelines unavailable after FSAA change; using the existing geometry fallback");
 			ReleasePipelineStates(m_aMultiSampleProceduralRingPipelines);
 		}
+		if(SupportedCount > 0 && HasSdfPipelines(m_aProceduralEntityPipelines) &&
+			!CreateProceduralEntityPipelineStates(SupportedCount, m_aMultiSampleProceduralEntityPipelines))
+		{
+			dbg_msg("gfx/metal", "Procedural entity MSAA pipelines unavailable after FSAA change; using the existing geometry fallback");
+			ReleasePipelineStates(m_aMultiSampleProceduralEntityPipelines);
+		}
 		if(SupportedCount == 0)
 		{
 			ReleasePipelineStates(m_aMultiSampleMediaIslandSdfPipelines);
 			ReleasePipelineStates(m_aMultiSampleRoundedRectSdfPipelines);
 			ReleasePipelineStates(m_aMultiSampleProceduralRingPipelines);
+			ReleasePipelineStates(m_aMultiSampleProceduralEntityPipelines);
 		}
 		// Sample-count changes invalidate every in-flight attachment. Drain first
 		// so no completed handler or GPU pass can still reference the old textures.
@@ -4194,6 +4249,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_pCapabilities->m_MediaIslandSdf = SdfPipelinesAvailable;
 			m_pCapabilities->m_RoundedRectSdf = SdfPipelinesAvailable;
 			m_pCapabilities->m_ProceduralRing.store(HasProceduralRingSupportForCurrentSampleCount(), std::memory_order_release);
+			m_pCapabilities->m_ProceduralEntityBatch.store(HasProceduralEntitySupportForCurrentSampleCount(), std::memory_order_release);
 		}
 		*pCommand->m_pRetMultiSamplingCount = SupportedCount;
 		*pCommand->m_pRetOk = true;

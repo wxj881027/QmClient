@@ -67,6 +67,31 @@ public:
 		return Copy;
 	}
 
+	static ISound::CDecodedSample SampleWithBounds(CSound &Sound, int Id, int Frames, int LoopStart)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		auto Copy = Sound.m_aSamples[Id];
+		Copy.m_NumFrames = Frames;
+		Copy.m_LoopStart = LoopStart;
+		return Copy;
+	}
+
+	static std::weak_ptr<const short[]> PcmLifetime(CSound &Sound, int Id)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		return Sound.m_aSamples[Id].m_pData;
+	}
+
+	static void AdvanceWithoutDevice(CSound &Sound, unsigned Frames)
+	{
+		Sound.AdvanceSilentPlayback(Frames);
+	}
+
+	static void CollectPcm(CSound &Sound)
+	{
+		Sound.CollectPcm();
+	}
+
 	static bool SamePcm(CSound &Sound, int First, int Second)
 	{
 		const CLockScope LockScope(Sound.m_SoundLock);
@@ -266,6 +291,293 @@ TEST_F(SoundMixing, MonoAndStereoAccumulateBeforeClippingWithIndependentChannels
 	EXPECT_EQ(Mix(), (std::array<short, 8>{32767, -12750, 25500, 0, 0, 0, 0, 0}));
 	m_Sound.UnloadSample(Stereo);
 	m_Sound.UnloadSample(Mono);
+}
+
+TEST_F(SoundMixing, IntroAndLoopPlayContinuouslyAcrossDifferentCallbackSizes)
+{
+	const short aMono[] = {25856, 12928, -12928};
+	const int Raw = m_Sound.LoadRawPcmFromMem(aMono, 3, 48000, 1, true, "intro");
+	ASSERT_GE(Raw, 0);
+	const int Id = m_Sound.RegisterSample(CSoundVoiceTestAccess::SampleWithBounds(m_Sound, Raw, 3, 1));
+	m_Sound.UnloadSample(Raw);
+	ASSERT_GE(Id, 0);
+	const auto First = m_Sound.Play(0, Id, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(First.IsValid());
+	std::array<short, 22> aWhole{};
+	m_Sound.Mix(aWhole.data(), 11);
+	EXPECT_EQ(aWhole, (std::array<short, 22>{25500, 25500, 12750, 12750, -12750, -12750,
+				  12750, 12750, -12750, -12750, 12750, 12750, -12750, -12750,
+				  12750, 12750, -12750, -12750, 12750, 12750, -12750, -12750}));
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, First), 1);
+	m_Sound.StopVoice(First);
+
+	const auto Second = m_Sound.Play(0, Id, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Second.IsValid());
+	std::array<short, 22> aParts{};
+	m_Sound.Mix(aParts.data(), 1);
+	m_Sound.Mix(aParts.data() + 2, 2);
+	m_Sound.Mix(aParts.data() + 6, 3);
+	m_Sound.Mix(aParts.data() + 12, 5);
+	EXPECT_EQ(aParts, aWhole);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Second), 1);
+	m_Sound.UnloadSample(Id);
+}
+
+TEST_F(SoundMixing, SingleStereoFrameLoopAfterIntroFillsBothChannels)
+{
+	const short aStereo[] = {25856, -25856, -12928, 12928};
+	const int Raw = m_Sound.LoadRawPcmFromMem(aStereo, 2, 48000, 2, true, "stereo");
+	ASSERT_GE(Raw, 0);
+	const int Id = m_Sound.RegisterSample(CSoundVoiceTestAccess::SampleWithBounds(m_Sound, Raw, 2, 1));
+	m_Sound.UnloadSample(Raw);
+	ASSERT_GE(Id, 0);
+	const auto Voice = m_Sound.Play(0, Id, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Voice.IsValid());
+	EXPECT_EQ(Mix(), (std::array<short, 8>{25500, -25500, -12750, 12750, -12750, 12750, -12750, 12750}));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{-12750, 12750, -12750, 12750, -12750, 12750, -12750, 12750}));
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Voice), 1);
+	m_Sound.UnloadSample(Id);
+}
+
+TEST_F(SoundMixing, MutedShortLoopKeepsItsPhaseThroughSeveralWraps)
+{
+	const short aMono[] = {12928, 25856, -12928};
+	const int Id = m_Sound.LoadRawPcmFromMem(aMono, 3, 48000, 1, true, "muted");
+	ASSERT_GE(Id, 0);
+	const auto Voice = m_Sound.Play(0, Id, ISound::FLAG_LOOP, 0.0f);
+	ASSERT_TRUE(Voice.IsValid());
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Voice), 2);
+	m_Sound.SetVoiceVolume(Voice, 1.0f);
+	EXPECT_EQ(Mix(), (std::array<short, 8>{-12750, -12750, 12750, 12750, 25500, 25500, -12750, -12750}));
+	m_Sound.UnloadSample(Id);
+}
+
+TEST_F(SoundMixing, DisconnectedDeviceKeepsLoopPhaseAndEndsOneShotsWithoutReplaying)
+{
+	const short aMono[] = {12928, 25856, -12928};
+	const int Id = m_Sound.LoadRawPcmFromMem(aMono, 3, 48000, 1, true, "disconnected");
+	ASSERT_GE(Id, 0);
+	const auto Loop = m_Sound.Play(0, Id, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Loop.IsValid());
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, 0, 1.0f).IsValid());
+	CSoundVoiceTestAccess::AdvanceWithoutDevice(m_Sound, 11);
+	EXPECT_FALSE(m_Sound.IsPlaying(m_SampleId));
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Loop), 2);
+	EXPECT_EQ(Mix(), (std::array<short, 8>{-12750, -12750, 12750, 12750, 25500, 25500, -12750, -12750}));
+
+	m_Sound.SetSampleCurrentTime(Id, 1.0f);
+	CSoundVoiceTestAccess::AdvanceWithoutDevice(m_Sound, 11);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Loop), 1);
+	EXPECT_EQ(Mix(), (std::array<short, 8>{25500, 25500, -12750, -12750, 12750, 12750, 25500, 25500}));
+	m_Sound.UnloadSample(Id);
+}
+
+TEST_F(SoundMixing, InvalidLengthsCannotEnterTheMixerOrReplacePlayingSamples)
+{
+	ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	for(const auto &Bad : {CSoundVoiceTestAccess::SampleWithBounds(m_Sound, m_SampleId, 0, 0),
+		    CSoundVoiceTestAccess::SampleWithBounds(m_Sound, m_SampleId, -1, 0),
+		    CSoundVoiceTestAccess::SampleWithBounds(m_Sound, m_SampleId, 8, -1),
+		    CSoundVoiceTestAccess::SampleWithBounds(m_Sound, m_SampleId, 8, 8)})
+	{
+		EXPECT_EQ(m_Sound.RegisterSample(Bad), -1);
+		ISound::SSoundPackSample aPack[] = {{m_SampleId, Bad}};
+		m_Sound.SnapshotSoundPack(aPack);
+		EXPECT_FALSE(m_Sound.ReplaceSoundPack(aPack));
+		EXPECT_TRUE(m_Sound.IsPlaying(m_SampleId));
+		ExpectAudible();
+	}
+}
+
+TEST_F(SoundMixing, InitialMapSettingsMatchPositionShapeAndOffsetOnTheFirstBlock)
+{
+	std::vector<short> vPcm(24000);
+	std::fill_n(vPcm.begin() + 12000, 4, short{12928});
+	const int Id = m_Sound.LoadRawPcmFromMem(vPcm.data(), 24000, 48000, 1, true, "offset");
+	ASSERT_GE(Id, 0);
+	m_Sound.SetChannel(0, 1.0f, 1.0f);
+	m_Sound.SetListenerPosition(vec2(0, 0));
+	const auto Reference = m_Sound.PlayAt(0, Id, 0, 0.75f, vec2(75, 0));
+	ASSERT_TRUE(Reference.IsValid());
+	m_Sound.SetVoiceFalloff(Reference, 0.5f);
+	m_Sound.SetVoiceRectangle(Reference, 200.0f, 40.0f);
+	m_Sound.SetVoiceTimeOffset(Reference, 0.25f);
+	const auto aExpected = Mix();
+	ASSERT_GT(aExpected[0], 0);
+	ASSERT_GT(aExpected[1], aExpected[0]);
+	m_Sound.StopVoice(Reference);
+
+	ISound::SVoiceStart Start;
+	Start.m_Falloff = 0.5f;
+	Start.m_TimeOffset = 0.25f;
+	Start.m_Shape = ISound::SHAPE_RECTANGLE;
+	Start.m_Rectangle = {200.0f, 40.0f};
+	ASSERT_TRUE(m_Sound.PlayAt(0, Id, 0, 0.75f, vec2(75, 0), &Start).IsValid());
+	EXPECT_EQ(Mix(), aExpected);
+	m_Sound.UnloadSample(Id);
+}
+
+TEST_F(SoundMixing, FullMixerReusesScatteredHolesInRotationOrderWithoutStealing)
+{
+	std::vector<ISound::CVoiceHandle> vHandles;
+	for(int i = 0; i < CSoundVoiceTestAccess::VoiceCount(); ++i)
+	{
+		ASSERT_TRUE(m_Sound.HasFreeVoice());
+		const auto Handle = m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 0.0f);
+		ASSERT_TRUE(Handle.IsValid());
+		ASSERT_EQ(Handle.Id(), i);
+		vHandles.push_back(Handle);
+	}
+	EXPECT_FALSE(m_Sound.HasFreeVoice());
+	ASSERT_FALSE(m_Sound.Play(0, m_SampleId, 0, 1.0f).IsValid());
+	ASSERT_GE(vHandles.size(), 256u);
+	for(int Id : {255, 0, 64, 63, 192, 191, 128, 127})
+		m_Sound.StopVoice(vHandles[Id]);
+	for(int Id : {0, 63, 64, 127, 128, 191, 192, 255})
+	{
+		ASSERT_TRUE(m_Sound.HasFreeVoice());
+		const auto Next = m_Sound.Play(0, m_SampleId, 0, 1.0f);
+		ASSERT_EQ(Next.Id(), Id);
+		EXPECT_FALSE(Next == vHandles[Id]);
+		m_Sound.StopVoice(vHandles[Id]);
+	}
+	EXPECT_FALSE(m_Sound.HasFreeVoice());
+	ExpectAudible();
+	ExpectAudible();
+	EXPECT_TRUE(m_Sound.HasFreeVoice());
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	m_Sound.StopVoice(vHandles[3]);
+	const auto Wrapped = m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_EQ(Wrapped.Id(), 0);
+	m_Sound.StopVoice(Wrapped);
+	EXPECT_EQ(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).Id(), 3);
+}
+
+TEST_F(SoundMixing, SampleUsesFirstVoiceForSeekAndLastVoiceForPauseAfterWrapping)
+{
+	const int Id = CSoundVoiceTestAccess::LoadPcm(m_Sound, 48000, 1);
+	ASSERT_GE(Id, 0);
+	for(int i = 0; i + 1 < CSoundVoiceTestAccess::VoiceCount(); ++i)
+		ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 0.0f).IsValid());
+	const auto High = m_Sound.Play(0, Id, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(High.IsValid());
+	m_Sound.Stop(m_SampleId);
+	const auto Low = m_Sound.Play(0, Id, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Low.IsValid());
+	ASSERT_LT(Low.Id(), High.Id());
+	m_Sound.SetVoiceTimeOffset(High, 0.5f);
+	m_Sound.SetSampleCurrentTime(Id, 0.25f);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Low), 12000);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, High), 24000);
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleCurrentTime(Id), 0.25f);
+	m_Sound.Pause(Id);
+	EXPECT_FALSE(m_Sound.IsPlaying(Id));
+	EXPECT_FLOAT_EQ(m_Sound.GetSampleCurrentTime(Id), 0.5f);
+	m_Sound.UnloadSample(Id);
+}
+
+TEST_F(SoundMixing, BatchReportsEndedHandlesWithoutMutingTheirReplacements)
+{
+	ASSERT_NO_FATAL_FAILURE(FillVoices(0));
+	ExpectAudible();
+	ExpectAudible();
+	ASSERT_NO_FATAL_FAILURE(PlayReplacement(0));
+	bool OldFinished = false;
+	bool NewFinished = true;
+	bool InvalidFinished = false;
+	const ISound::SVoiceUpdate aUpdates[] = {
+		{m_Replacement, -1.0f, vec2(0, 0), 1.0f, &NewFinished},
+		{m_Old, -1.0f, vec2(0, 0), 0.0f, &OldFinished},
+		{{}, -1.0f, vec2(0, 0), 0.0f, &InvalidFinished}};
+	m_Sound.UpdateVoices(aUpdates);
+	EXPECT_TRUE(OldFinished);
+	EXPECT_FALSE(NewFinished);
+	EXPECT_TRUE(InvalidFinished);
+	ExpectAudible();
+	ExpectAudible();
+	m_Sound.UpdateVoices(aUpdates);
+	EXPECT_TRUE(NewFinished);
+}
+
+TEST_F(SoundMixing, RetiredPcmSurvivesRepeatedReuseOnlyUntilTheCapturedBlockFinishes)
+{
+	const int Raw = CSoundVoiceTestAccess::LoadPcm(m_Sound, 1, 1);
+	ASSERT_GE(Raw, 0);
+	const auto OldPcm = CSoundVoiceTestAccess::PcmLifetime(m_Sound, Raw);
+	ASSERT_TRUE(m_Sound.Play(0, Raw, 0, 1.0f).IsValid());
+	std::array<short, 8> aPrevious{};
+	std::promise<void> Entered;
+	std::promise<void> Resume;
+	auto Wait = Resume.get_future();
+	auto Mixer = std::async(std::launch::async, [&] { return CSoundVoiceTestAccess::MixWithPause(m_Sound, aPrevious, Entered, Wait); });
+	ASSERT_EQ(Entered.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+
+	// 最后一段 PCM 已交给混音器，即使此时声部已经释放，卸载也要保留这一段。
+	EXPECT_FALSE(m_Sound.IsPlaying(Raw));
+	m_Sound.UnloadSample(Raw);
+	EXPECT_FALSE(OldPcm.expired());
+	const int Intermediate = CSoundVoiceTestAccess::LoadPcm(m_Sound, 2, 1);
+	EXPECT_EQ(Intermediate, Raw);
+	if(Intermediate >= 0)
+	{
+		const auto UnusedPcm = CSoundVoiceTestAccess::PcmLifetime(m_Sound, Intermediate);
+		m_Sound.UnloadSample(Intermediate);
+		EXPECT_TRUE(UnusedPcm.expired());
+	}
+	const short aNew[] = {-12928};
+	const int New = m_Sound.LoadRawPcmFromMem(aNew, 1, 48000, 1, true, "replacement");
+	EXPECT_EQ(New, Raw);
+	if(New >= 0)
+		EXPECT_TRUE(m_Sound.Play(0, New, ISound::FLAG_LOOP, 1.0f).IsValid());
+	CSoundVoiceTestAccess::CollectPcm(m_Sound);
+	ASSERT_FALSE(OldPcm.expired());
+	Resume.set_value();
+	ASSERT_TRUE(Mixer.get());
+	EXPECT_GT(aPrevious[0], 0);
+	EXPECT_EQ(aPrevious[1], aPrevious[0]);
+	EXPECT_EQ(aPrevious[2], 0);
+	EXPECT_FALSE(OldPcm.expired());
+	CSoundVoiceTestAccess::CollectPcm(m_Sound);
+	EXPECT_TRUE(OldPcm.expired());
+	for(short Sample : Mix())
+		EXPECT_EQ(Sample, -12750);
+	m_Sound.UnloadSample(New);
+}
+
+TEST_F(SoundMixing, PackReplacementDoesNotWaitForTheOldBlockOrReleaseItsPcm)
+{
+	const short aNew[] = {-12928, -12928};
+	const int Other = m_Sound.LoadRawPcmFromMem(aNew, 2, 48000, 1, true, "pack");
+	ASSERT_GE(Other, 0);
+	ISound::SSoundPackSample aPack[] = {{m_SampleId, CSoundVoiceTestAccess::Decoded(m_Sound, Other)}};
+	m_Sound.SnapshotSoundPack(aPack);
+	const auto OldPcm = CSoundVoiceTestAccess::PcmLifetime(m_Sound, m_SampleId);
+	const auto OldVoice = m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(OldVoice.IsValid());
+
+	std::array<short, 8> aPrevious{};
+	std::promise<void> Entered;
+	std::promise<void> Resume;
+	auto Wait = Resume.get_future();
+	auto Mixer = std::async(std::launch::async, [&] { return CSoundVoiceTestAccess::MixWithPause(m_Sound, aPrevious, Entered, Wait); });
+	ASSERT_EQ(Entered.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+	EXPECT_TRUE(m_Sound.ReplaceSoundPack(aPack));
+	aPack[0].m_Sample = {};
+	ASSERT_FALSE(OldPcm.expired());
+	EXPECT_FALSE(m_Sound.IsPlaying(m_SampleId));
+	EXPECT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f).IsValid());
+	m_Sound.StopVoice(OldVoice);
+	Resume.set_value();
+	ASSERT_TRUE(Mixer.get());
+	for(short Sample : aPrevious)
+		EXPECT_GT(Sample, 0);
+	for(short Sample : Mix())
+		EXPECT_EQ(Sample, -12750);
+	EXPECT_FALSE(OldPcm.expired());
+	m_Sound.Shutdown();
+	EXPECT_TRUE(OldPcm.expired());
 }
 
 TEST_F(SoundMixing, ShutdownRetiresAllVoicesAndLateMixGetsSilence)

@@ -458,6 +458,19 @@ TEST_F(MapSoundSourceQueue, ExistingCapacityCanBeReusedWithoutAllocating)
 	EXPECT_GE(vQueue.capacity(), 8u);
 }
 
+TEST_F(MapSoundSourceQueue, RebuildingTheQueueRearmsCompletedSources)
+{
+	Load({SLayer{}});
+	std::vector<SMapSoundSource> vQueue;
+	ASSERT_TRUE(PrepareMapSoundSourceQueue(m_Layers, m_aSounds, vQueue));
+	ASSERT_EQ(vQueue.size(), 1u);
+	vQueue.front().m_Finished = true;
+	ASSERT_TRUE(PrepareMapSoundSourceQueue(m_Layers, m_aSounds, vQueue));
+	ASSERT_EQ(vQueue.size(), 1u);
+	EXPECT_FALSE(vQueue.front().m_Finished);
+	EXPECT_FALSE(vQueue.front().m_Voice.IsValid());
+}
+
 TEST_F(MapSoundSourceQueue, AllocationFailureCanBeRetried)
 {
 	Load({SLayer{}});

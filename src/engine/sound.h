@@ -103,6 +103,16 @@ public:
 		uint64_t m_SlotGeneration = 0;
 	};
 
+	// 首次播放时连同位置和音量一次提交，避免混音线程读到尚未配置的地图声源。
+	struct SVoiceStart
+	{
+		float m_TimeOffset = -1.0f;
+		float m_Falloff = 0.0f;
+		int m_Shape = SHAPE_CIRCLE;
+		CVoiceShapeCircle m_Circle{1500.0f};
+		CVoiceShapeRectangle m_Rectangle{};
+	};
+
 	static constexpr size_t VOICE_BATCH_SIZE = 32;
 	struct SVoiceUpdate
 	{
@@ -110,6 +120,8 @@ public:
 		float m_TimeOffset; // 小于 0 时保留当前播放位置。
 		vec2 m_Position;
 		float m_Volume;
+		// 调用期间同步返回声部是否已经结束或被复用，不保存调用方指针。
+		bool *m_pFinished = nullptr;
 	};
 
 	virtual bool IsSoundEnabled() = 0;
@@ -146,7 +158,9 @@ public:
 	virtual void SetVoiceCircle(CVoiceHandle Voice, float Radius) = 0;
 	virtual void SetVoiceRectangle(CVoiceHandle Voice, float Width, float Height) = 0;
 
-	virtual CVoiceHandle PlayAt(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position) = 0;
+	// 用于跳过确定无法启动的声源。实际分配仍由播放调用在状态锁内确认。
+	virtual bool HasFreeVoice() const = 0;
+	virtual CVoiceHandle PlayAt(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position, const SVoiceStart *pStart = nullptr) = 0;
 	virtual CVoiceHandle Play(int ChannelId, int SampleId, int Flags, float Volume) = 0;
 	virtual void Pause(int SampleId) = 0;
 	virtual void Stop(int SampleId) = 0;

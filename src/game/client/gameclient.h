@@ -39,6 +39,7 @@
 #include <game/client/components/qmclient/spectator_cursor.h>
 #include <game/client/components/qmclient/spectator_interpolation.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/client/prediction/input_preview.h>
 #include <game/client/prediction/input_step.h>
 #include <game/client/prediction/position_track.h>
 #include <game/client/prediction/practice_gun_settings.h>
@@ -440,7 +441,6 @@ private:
 		double m_InputEventsMs = 0.0;
 		double m_ComponentsTotalMs = 0.0;
 		double m_RepairTeeMs = 0.0;
-		double m_PredictionRefreshMs = 0.0;
 	};
 	SQmUpdatePhaseTimes m_QmUpdatePhaseTimes;
 	// OnUpdate 阶段耗时的秒级汇总：低日志量地暴露每次 3–5ms 的常态更新开销。
@@ -450,7 +450,7 @@ private:
 		int m_Samples = 0;
 		double m_TotalMs = 0.0;
 		double m_SumUnaccountedMs = 0.0;
-		double m_aSumMs[13] = {};
+		double m_aSumMs[12] = {};
 		double m_MaxTotalMs = 0.0;
 		double m_MaxUnaccountedMs = 0.0;
 	};
@@ -1038,7 +1038,7 @@ public:
 	bool IsCrossServerFollowing() const override { return m_CrossServerFollow.IsActive(); }
 	bool IsBindEditorActive() const override { return m_Menus.BindEditorWorkspaceActive(); }
 	void EvolveSnapshotCharacter(CNetObj_Character *pCharacter, int Tick);
-	bool UpdateLocalPrediction() override { return m_FastPractice.UpdateLocalPrediction(); }
+	bool UpdateLocalPrediction() override;
 	bool PredictAtSnapshot() const override;
 	void OnPredict() override;
 	void OnActivateEditor() override;
@@ -1496,9 +1496,7 @@ private:
 	void FinishConnectionResourcePreparation();
 	CQmSnapshotEntities::SView CurrentEntityView() const;
 	void SnapCollectEntities();
-	int GetFastInputPredictionAmountMs();
-	int GetFastInputPredictionTicks();
-	int GetFastInputRenderAmountMs();
+	bool UseQpiFrame(int Tick, bool Frozen) const;
 
 	bool m_aDDRaceMsgSent[NUM_DUMMIES];
 	int m_aShowOthers[NUM_DUMMIES];
@@ -1521,8 +1519,6 @@ private:
 	void ProjectSpectatorCursor();
 	void UpdateRenderedCharacters();
 	void RefreshStreamerSkinPrivacyAfterStateChange();
-	void RefreshPredictionAfterConfigChange();
-	void RequestPredictionRefreshAfterConfigChange();
 	void HandlePredictedEvents(int Tick);
 
 	void OnInput(const IInput::CEvent &Event);
@@ -1534,7 +1530,8 @@ private:
 
 	int m_IsDummySwapping;
 	int m_aLastProcessedEventTick[NUM_DUMMIES] = {-1, -1};
-	bool m_RequestPredictionRefreshAfterConfigChange = false;
+	SInputPreview m_InputPreview;
+	bool m_PredictionRefreshPending = false;
 	int m_LastStreamerHideSkins = -1;
 	int m_LastWarListBlockEnemies = -1;
 	uint64_t m_LastWarListPrivacyRevision = std::numeric_limits<uint64_t>::max();
@@ -1576,10 +1573,9 @@ private:
 
 public:
 	// TClient
-	bool CheckNewInput() override;
-	bool IsFastInputActive() const override;
+	bool UpdatePredictionInputs() override;
 	void OnInputTiming(int Conn, int Tick, int TimeLeftMs) override { m_QpiClock.ObserveArrival(Conn, Tick, TimeLeftMs); }
-	void RequestPredictionRefresh() { RequestPredictionRefreshAfterConfigChange(); }
+	void RequestPredictionRefresh();
 	std::optional<CServerInfo> m_ConnectServerInfo = std::nullopt;
 	void SetConnectInfo(const NETADDR *pAddress) override;
 };

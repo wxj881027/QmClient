@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <utility>
@@ -64,7 +65,9 @@ void CMapSounds::StopAll()
 	{
 		if(Source.m_Voice.IsValid())
 		{
-			Sound()->StopVoice(Source.m_Voice);
+			if(!Source.m_Finished)
+				Sound()->StopVoice(Source.m_Voice);
+			Source.m_Finished = false;
 			Source.m_Voice = ISound::CVoiceHandle();
 		}
 	}
@@ -245,35 +248,27 @@ void CMapSounds::OnRender()
 		{
 			if(Source.m_Voice.IsValid())
 			{
-				Flush();
-				Sound()->StopVoice(Source.m_Voice);
+				if(!Source.m_Finished)
+				{
+					Flush();
+					Sound()->StopVoice(Source.m_Voice);
+				}
+				Source.m_Finished = false;
 				Source.m_Voice = {};
 			}
 			continue;
 		}
 
-		const vec2 Base(fx2f(SoundSource.m_Position.x), fx2f(SoundSource.m_Position.y));
-		const bool Starting = !Source.m_Voice.IsValid();
-		if(Starting)
+		// 已播完的一次性声音不再反复计算包络。停止、回到延迟之前或重新进入该层时仍可再次播放。
+		if(Source.m_Finished)
 		{
-			Flush();
-			const int Flags = (SoundSource.m_Loop ? ISound::FLAG_LOOP : 0) | (SoundSource.m_Pan ? 0 : ISound::FLAG_NO_PANNING);
-			Source.m_Voice = GameClient()->m_Sounds.PlaySampleAt(CSounds::CHN_MAPSOUND, m_aSounds[Source.m_Sound], Flags, 1.0f, Base);
-			if(!Source.m_Voice.IsValid())
-				continue;
-			Sound()->SetVoiceTimeOffset(Source.m_Voice, Offset);
-			Sound()->SetVoiceFalloff(Source.m_Voice, SoundSource.m_Falloff / 255.0f);
-			switch(SoundSource.m_Shape.m_Type)
-			{
-			case CSoundShape::SHAPE_CIRCLE:
-				Sound()->SetVoiceCircle(Source.m_Voice, SoundSource.m_Shape.m_Circle.m_Radius);
-				break;
-			case CSoundShape::SHAPE_RECTANGLE:
-				Sound()->SetVoiceRectangle(Source.m_Voice, fx2f(SoundSource.m_Shape.m_Rectangle.m_Width), fx2f(SoundSource.m_Shape.m_Rectangle.m_Height));
-				break;
-			}
+			m_HasVoices = true;
+			continue;
 		}
-		m_HasVoices = true;
+		// 声部用尽时暂不计算尚未启动的来源，下一帧按当前时间重试。
+		if(!Source.m_Voice.IsValid() && !Sound()->HasFreeVoice())
+			continue;
+		const vec2 Base(fx2f(SoundSource.m_Position.x), fx2f(SoundSource.m_Position.y));
 		ColorRGBA Position(0.0f, 0.0f, 0.0f, 0.0f);
 		if(SoundSource.m_PosEnv >= 0)
 			EnvEvaluator.EnvelopeEval(SoundSource.m_PosEnvOffset, SoundSource.m_PosEnv, Position, 2);
@@ -292,9 +287,36 @@ void CMapSounds::OnRender()
 		ColorRGBA Volume(1.0f, 0.0f, 0.0f, 0.0f);
 		if(SoundSource.m_SoundEnv >= 0)
 			EnvEvaluator.EnvelopeEval(SoundSource.m_SoundEnvOffset, SoundSource.m_SoundEnv, Volume, 1);
-		aUpdates[Count++] = {Source.m_Voice, Starting ? -1.0f : Offset, vec2(x, y), Volume.r};
-		if(Starting || Count == aUpdates.size())
+		if(!Source.m_Voice.IsValid())
+		{
+			// 与已有声部的更新保持顺序。首次混音即可看到最终位置、形状和时间，避免先按默认值播放一块。
 			Flush();
+			const int Flags = (SoundSource.m_Loop ? ISound::FLAG_LOOP : 0) | (SoundSource.m_Pan ? 0 : ISound::FLAG_NO_PANNING);
+			ISound::SVoiceStart Start;
+			Start.m_TimeOffset = Offset;
+			Start.m_Falloff = SoundSource.m_Falloff / 255.0f;
+			switch(SoundSource.m_Shape.m_Type)
+			{
+			case CSoundShape::SHAPE_CIRCLE:
+				Start.m_Circle.m_Radius = SoundSource.m_Shape.m_Circle.m_Radius;
+				break;
+			case CSoundShape::SHAPE_RECTANGLE:
+				Start.m_Shape = ISound::SHAPE_RECTANGLE;
+				Start.m_Rectangle = {fx2f(SoundSource.m_Shape.m_Rectangle.m_Width), fx2f(SoundSource.m_Shape.m_Rectangle.m_Height)};
+				break;
+			}
+			Source.m_Voice = GameClient()->m_Sounds.PlaySampleAt(CSounds::CHN_MAPSOUND, m_aSounds[Source.m_Sound], Flags,
+				std::isfinite(Volume.r) ? Volume.r : 1.0f, vec2(x, y), &Start);
+			if(!Source.m_Voice.IsValid())
+				continue;
+		}
+		else
+		{
+			aUpdates[Count++] = {Source.m_Voice, Offset, vec2(x, y), Volume.r, &Source.m_Finished};
+			if(Count == aUpdates.size())
+				Flush();
+		}
+		m_HasVoices = true;
 	}
 	Flush();
 }

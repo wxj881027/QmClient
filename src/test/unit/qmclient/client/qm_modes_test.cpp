@@ -11,6 +11,7 @@
 #include <game/client/components/qmclient/modes.h>
 #include <game/client/components/qmclient/route_start_index.h>
 #include <game/client/components/qmclient/statistics_ring_geometry.h>
+#include <game/client/prediction/input_preview.h>
 
 #include <gtest/gtest.h>
 #include <test/test.h>
@@ -283,6 +284,26 @@ TEST(LocalSkinSource, OnlinePlayUsesMatchingLocalConfiguration)
 	EXPECT_EQ(ResolveLocalSkinConfigIndex(false, DummyClientId, MainClientId, DummyClientId), 1);
 	EXPECT_EQ(ResolveLocalSkinConfigIndex(false, 23, MainClientId, DummyClientId), -1);
 	EXPECT_EQ(ResolveLocalSkinConfigIndex(false, -1, -1, -1), -1);
+}
+
+TEST(QmFastInput, PrecisionTracksPeersWithoutMovingTheRegularPredictionEnd)
+{
+	const auto Precision = SInputPreview::Resolve(true, true, 80, true);
+	EXPECT_TRUE(Precision.Enabled());
+	EXPECT_EQ(Precision.Ticks(), 1);
+	EXPECT_EQ(Precision.OtherTicks(), 0);
+	EXPECT_FLOAT_EQ(Precision.FastOffset(), 0.0f);
+	EXPECT_TRUE(Precision.m_AllPlayers);
+	EXPECT_EQ(Precision, SInputPreview::Resolve(true, true, 25, true));
+	EXPECT_NE(Precision, SInputPreview::Resolve(true, true, 25, false));
+	const auto Practice = SInputPreview::Resolve(false, true, 25, true);
+	EXPECT_EQ(Practice.Ticks(), 2);
+	EXPECT_EQ(Practice.OtherTicks(), 2);
+	EXPECT_FLOAT_EQ(Practice.FastOffset(), 1.25f);
+	const auto Disabled = SInputPreview::Resolve(false, false, 25, true);
+	EXPECT_FALSE(Disabled.Enabled());
+	EXPECT_FALSE(Disabled.m_AllPlayers);
+	EXPECT_EQ(Disabled.OtherTicks(), 0);
 }
 
 TEST(QmFastInput, DisabledInputHasNoOffset)

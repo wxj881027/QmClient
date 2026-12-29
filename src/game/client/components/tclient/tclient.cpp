@@ -2377,16 +2377,6 @@ bool CTClient::IsGoresModuleEnabled() const
 	return g_Config.m_QmGores != 0;
 }
 
-bool CTClient::IsFastInputActive() const
-{
-	return g_Config.m_QmFastInput != 0;
-}
-
-bool CTClient::IsFastInputOthersActive() const
-{
-	return g_Config.m_QmFastInputOthers != 0;
-}
-
 bool CTClient::ShouldHideGoresGuides(bool ManualGuideVisible) const
 {
 	return ShouldHideGoresGuide(IsGoresModuleEnabled(), g_Config.m_QmGoresHideGuides != 0, ManualGuideVisible);

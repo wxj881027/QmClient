@@ -19,8 +19,13 @@ void main()
 		discard;
 	FragClr = vec4(outline.rgb * alpha / alpha, alpha);
 #else
-	vec4 textColor = gVertColor * outVertColor * vec4(1.0, 1.0, 1.0, texture(gTextSampler, texCoord).r);
-	vec4 textOutlineTex = gVertOutlineColor * vec4(1.0, 1.0, 1.0, texture(gTextOutlineSampler, texCoord).r);
+	vec4 textColor = gVertColor * outVertColor;
+	vec4 textOutlineTex = gVertOutlineColor;
+	// 用整批共享的颜色判断，避免在透明填充或透明描边时读取无贡献的纹理。
+	if(gVertColor.a != 0.0)
+		textColor.a *= texture(gTextSampler, texCoord).r;
+	if(gVertOutlineColor.a != 0.0)
+		textOutlineTex.a *= texture(gTextOutlineSampler, texCoord).r;
 
 	// ratio between the two textures
 	float OutlineBlend = (1.0 - textColor.a);	

@@ -10,7 +10,9 @@
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_events.h>
 
+#include <array>
 #include <atomic>
+#include <bit>
 #include <limits>
 #include <memory>
 #include <span>
@@ -22,6 +24,7 @@ struct CSample : public ISound::CDecodedSample
 	int m_Index = 0;
 	int m_NextFreeSampleIndex = 0;
 	int m_PausedAt = 0;
+	uint64_t m_LastRead = 0;
 };
 
 struct CChannel
@@ -52,6 +55,8 @@ struct CVoice : public CVoiceSettings
 	int m_Age; // increases when reused
 	int m_Tick;
 
+private:
+	friend class CSound;
 	void Release()
 	{
 		// 结束当前播放并使旧句柄失效；共享样本仍由声音引擎持有。
@@ -86,8 +91,8 @@ class CSound : public IEngineSound
 	int64_t m_NextDeviceCheck = 0;
 	int64_t m_FeedDeadline = 0;
 	int64_t m_FeedTimeout = 0;
-	// 混音器独占临时缓冲和本块借用的只读 PCM。仅撤销 PCM 时也需要等它读完。
-	// 两把锁同时使用时先取混音锁。播放、停止和位置更新只需要状态锁。
+	// 混音锁仅串行化声卡和录像对临时缓冲的使用。播放、停止、换包和卸载只需要状态锁。
+	// 初始化和退出同时使用两把锁时先取混音锁。
 	CLock m_MixLock;
 	CLock m_SoundLock ACQUIRED_AFTER(m_MixLock);
 
@@ -95,12 +100,49 @@ class CSound : public IEngineSound
 	uint64_t m_aSampleGenerations[NUM_SAMPLES] GUARDED_BY(m_SoundLock) = {};
 	int m_FirstFreeSampleIndex GUARDED_BY(m_SoundLock) = 0;
 
+	// 全局和每个样本各自维护占用位。按槽号递增读取，保留多次播放同一样本时原有的暂停和定位顺序。
+	class CVoiceSet
+	{
+		static constexpr int BITS = std::numeric_limits<uint64_t>::digits;
+		static_assert(NUM_VOICES % BITS == 0);
+		std::array<uint64_t, NUM_VOICES / BITS> m_aBits{};
+
+		int Find(int Start, uint64_t Invert) const
+		{
+			if(Start >= NUM_VOICES)
+				return -1;
+			int Word = Start / BITS;
+			uint64_t Bits = (m_aBits[Word] ^ Invert) & (~uint64_t{0} << (Start % BITS));
+			while(!Bits)
+			{
+				if(++Word == NUM_VOICES / BITS)
+					return -1;
+				Bits = m_aBits[Word] ^ Invert;
+			}
+			return Word * BITS + std::countr_zero(Bits);
+		}
+
+	public:
+		void Add(int Id) { m_aBits[Id / BITS] |= uint64_t{1} << (Id % BITS); }
+		void Remove(int Id) { m_aBits[Id / BITS] &= ~(uint64_t{1} << (Id % BITS)); }
+		int Next(int Start = 0) const { return Find(Start, 0); }
+		int FreeFrom(int Start) const
+		{
+			const int Id = Find(Start, ~uint64_t{0});
+			return Id < 0 && Start ? Find(0, ~uint64_t{0}) : Id;
+		}
+	};
+
+	CVoiceSet m_ActiveVoices GUARDED_BY(m_SoundLock);
+	CVoiceSet m_aSampleVoices[NUM_SAMPLES] GUARDED_BY(m_SoundLock);
+	// 增减都在状态锁内串行完成，空闲和满载判断无需争锁。
+	std::atomic<int> m_ActiveVoiceCount{0};
 	CVoice m_aVoices[NUM_VOICES] GUARDED_BY(m_SoundLock) = {};
 	CChannel m_aChannels[NUM_CHANNELS] GUARDED_BY(m_SoundLock) = {{255, 0}};
 	int m_NextVoice GUARDED_BY(m_SoundLock) = 0;
 	uint32_t m_MaxFrames = 0;
 
-	vec2 m_ListenerPosition GUARDED_BY(m_SoundLock) = vec2(0, 0);
+	std::atomic<vec2> m_ListenerPosition{vec2(0, 0)};
 	std::atomic<int> m_SoundVolume = 100;
 	std::atomic<int> m_MixingRate{48000};
 
@@ -111,6 +153,7 @@ class CSound : public IEngineSound
 	{
 		const short *m_pData;
 		unsigned m_Frames;
+		unsigned m_LoopFrames;
 		int m_Channels;
 		CChannel m_Channel;
 		CVoiceSettings m_Settings;
@@ -128,13 +171,28 @@ class CSound : public IEngineSound
 	std::unique_ptr<short[]> m_pCallbackBuffer;
 	int64_t m_PlaybackTime = 0;
 
+	// 同时只有一个混音块读 PCM。仅在撤销正在被读的样本时由控制线程保留引用，
+	// 回调不操作共享指针，也不会成为大块 PCM 的最后一个释放者。
+	using TPcmHolds = std::array<std::shared_ptr<const short[]>, NUM_VOICES>;
+	TPcmHolds m_apHeldPcm GUARDED_BY(m_SoundLock);
+	size_t m_HeldCount GUARDED_BY(m_SoundLock) = 0;
+	uint64_t m_ReadSerial GUARDED_BY(m_SoundLock) = 0;
+	std::atomic<uint64_t> m_ReadingBlock{0};
+	std::atomic<uint64_t> m_HeldBlock{0};
+	uint64_t CollectPcmLocked(TPcmHolds &Released) REQUIRES(m_SoundLock);
+	void HoldPcmLocked(CSample &Sample, uint64_t Reading) REQUIRES(m_SoundLock);
+	void CollectPcm() REQUIRES(!m_SoundLock);
+
 	bool PrepareMixBuffers(unsigned MaxFrames) REQUIRES(!m_MixLock, !m_SoundLock);
 	SMixBlock CaptureBlock(unsigned Frames) REQUIRES(m_MixLock, !m_SoundLock);
 	bool MixBlock(short *pFinalOut, const SMixBlock &Block) REQUIRES(m_MixLock);
 	bool MixFrames(short *pFinalOut, unsigned Frames) REQUIRES(!m_MixLock, !m_SoundLock);
+	void ReleaseVoiceLocked(int VoiceId) REQUIRES(m_SoundLock);
+	void StopSampleLocked(int SampleId, bool PausePlayback) REQUIRES(m_SoundLock);
 	void StopAllLocked() REQUIRES(m_SoundLock);
 	CSample *AllocSampleLocked() REQUIRES(m_SoundLock);
 	void RetireSamples(std::span<const int> SampleIds, std::span<std::shared_ptr<const short[]>> Retired) REQUIRES(!m_MixLock, !m_SoundLock);
+	static bool ValidSample(const CDecodedSample &Sample);
 	static bool AdoptPcm(CDecodedSample &Sample, short *pPcm);
 	bool FinishPcm(CDecodedSample &Sample, const IJob *pJob, const short *pBorrowed = nullptr) const;
 	void SetVoiceTimeOffsetLocked(CVoice &Voice, float TimeOffset) REQUIRES(m_SoundLock);
@@ -145,8 +203,9 @@ class CSound : public IEngineSound
 	void CloseDevice();
 	void UpdateDevice(int64_t Now) REQUIRES(!m_SoundLock);
 	bool HasAudioOutput() const;
-	// Returns how many frames the voice advanced, looping or freeing it at the end of its sample
-	unsigned AdvanceVoice(CVoice &Voice, unsigned Frames) REQUIRES(m_SoundLock);
+	// 返回第一段连续 PCM 的帧数，游标则按整块推进。
+	unsigned AdvanceVoice(int VoiceId, unsigned Frames) REQUIRES(m_SoundLock);
+	void AdvanceSilentPlayback(unsigned Frames) REQUIRES(!m_SoundLock);
 	void AdvancePlayback() REQUIRES(!m_SoundLock);
 
 	// pContextName used for error
@@ -191,8 +250,9 @@ public:
 	void SetVoiceCircle(CVoiceHandle Voice, float Radius) override REQUIRES(!m_SoundLock);
 	void SetVoiceRectangle(CVoiceHandle Voice, float Width, float Height) override REQUIRES(!m_SoundLock);
 
-	CVoiceHandle Play(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position) REQUIRES(!m_SoundLock);
-	CVoiceHandle PlayAt(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position) override REQUIRES(!m_SoundLock);
+	CVoiceHandle Play(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position, const SVoiceStart *pStart = nullptr) REQUIRES(!m_SoundLock);
+	bool HasFreeVoice() const override { return m_ActiveVoiceCount.load(std::memory_order_acquire) < NUM_VOICES; }
+	CVoiceHandle PlayAt(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position, const SVoiceStart *pStart = nullptr) override REQUIRES(!m_SoundLock);
 	CVoiceHandle Play(int ChannelId, int SampleId, int Flags, float Volume) override REQUIRES(!m_SoundLock);
 	void Pause(int SampleId) override REQUIRES(!m_SoundLock);
 	void Stop(int SampleId) override REQUIRES(!m_SoundLock);

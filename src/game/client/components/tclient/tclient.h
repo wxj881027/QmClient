@@ -834,8 +834,6 @@ public:
 	SQmFocusConfigOverrideState m_GoresFastInputOthersOverride;
 	SQmFocusConfigOverrideState m_GoresDummyHammerOverride;
 	void ResetGoresConfigOverrides();
-	bool IsFastInputActive() const;
-	bool IsFastInputOthersActive() const;
 	void ApplyGoresFastInputLink();
 };
 

@@ -1879,7 +1879,7 @@ const CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 
 	bool WeaponFrozen = Effects.m_FreezeEnd != 0;
 	bool Frozen = WeaponFrozen || Effects.m_LiveFrozen;
-	if(Local && !Character.m_UsesQpi && GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
+	if(Local && !Character.m_UsesQpi && g_Config.m_QmFastInput && GameClient()->Predict())
 	{
 		const auto &RegularPredicted = ClientData.m_RegularPredicted;
 		WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;

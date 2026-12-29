@@ -45,50 +45,74 @@ static constexpr int SAMPLE_INDEX_FULL = -1;
 // 调试开关来自全局配置，由主线程发布给后台音效加载任务。
 static std::atomic<bool> s_DebugSoundLoads = false;
 
-unsigned CSound::AdvanceVoice(CVoice &Voice, unsigned Frames)
+void CSound::ReleaseVoiceLocked(int VoiceId)
 {
-	// make sure that we don't go outside the sound data
-	const unsigned Advanced = std::min(Frames, (unsigned)(Voice.m_pSample->m_NumFrames - Voice.m_Tick));
-	Voice.m_Tick += Advanced;
+	auto &Voice = m_aVoices[VoiceId];
+	if(!Voice.m_pSample)
+		return;
+	m_aSampleVoices[Voice.m_pSample->m_Index].Remove(VoiceId);
+	m_ActiveVoices.Remove(VoiceId);
+	Voice.Release();
+	m_ActiveVoiceCount.store(m_ActiveVoiceCount.load(std::memory_order_relaxed) - 1, std::memory_order_release);
+}
 
-	// free voice if not used any more
-	if(Voice.m_Tick == Voice.m_pSample->m_NumFrames)
+unsigned CSound::AdvanceVoice(int VoiceId, unsigned Frames)
+{
+	auto &Voice = m_aVoices[VoiceId];
+	const auto &Sample = *Voice.m_pSample;
+	if(Sample.m_NumFrames <= 0 || Voice.m_Tick < 0 || Voice.m_Tick > Sample.m_NumFrames)
 	{
-		if(Voice.m_Flags & ISound::FLAG_LOOP)
-		{
-			Voice.m_Tick = Voice.m_pSample->m_LoopStart;
-		}
-		else
-		{
-			Voice.Release();
-		}
+		ReleaseVoiceLocked(VoiceId);
+		return 0;
+	}
+	const unsigned Remaining = static_cast<unsigned>(Sample.m_NumFrames - Voice.m_Tick);
+	if(Frames < Remaining)
+	{
+		Voice.m_Tick += static_cast<int>(Frames);
+		return Frames;
 	}
 
-	return Advanced;
+	if((Voice.m_Flags & ISound::FLAG_LOOP) && Sample.m_LoopStart >= 0 && Sample.m_LoopStart < Sample.m_NumFrames)
+	{
+		const unsigned Period = static_cast<unsigned>(Sample.m_NumFrames - Sample.m_LoopStart);
+		// 显式拖到结尾时保留原来下一块才开始的行为。自然循环则用本块余下的帧继续播放。
+		Voice.m_Tick = Sample.m_LoopStart;
+		if(Remaining && Frames > Remaining)
+			Voice.m_Tick += static_cast<int>((Frames - Remaining) % Period);
+	}
+	else
+		ReleaseVoiceLocked(VoiceId);
+	return Remaining;
 }
 
 CSound::SMixBlock CSound::CaptureBlock(unsigned Frames)
 {
+	if(m_ActiveVoiceCount.load(std::memory_order_acquire) == 0)
+		return {{}, Frames, vec2(0, 0), 0};
+
 	const int MasterVol = m_SoundVolume.load(std::memory_order_relaxed);
 	size_t Count = 0;
 	// 一次取走本块的播放区间。此后允许控制线程复用声部，混音完成时无需回写。
 	const CLockScope LockScope(m_SoundLock);
-	const vec2 Listener = m_ListenerPosition;
-	for(auto &Voice : m_aVoices)
+	const vec2 Listener = m_ListenerPosition.load(std::memory_order_relaxed);
+	if(++m_ReadSerial == 0)
+		++m_ReadSerial;
+	for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
 	{
-		const CSample *pSample = Voice.m_pSample;
-		if(!pSample)
-			continue;
-
+		auto &Voice = m_aVoices[Id];
+		CSample *pSample = Voice.m_pSample;
 		const int StartTick = Voice.m_Tick;
-		const unsigned Length = AdvanceVoice(Voice, Frames);
+		const unsigned Length = AdvanceVoice(Id, Frames);
 		if(!Length || !MasterVol || !Voice.m_Vol || !Voice.m_pChannel->m_Vol)
 			continue;
 
-		// 样本由槽位持有至混音锁释放。回调不增减共享引用，也不会负责回收 PCM。
+		const unsigned LoopFrames = Length < Frames && Voice.m_pSample ? static_cast<unsigned>(pSample->m_NumFrames - pSample->m_LoopStart) : 0;
 		const int Channels = pSample->m_Channels;
-		m_aMixVoices[Count++] = {pSample->m_pData.get() + StartTick * Channels, Length, Channels, *Voice.m_pChannel, Voice};
+		pSample->m_LastRead = m_ReadSerial;
+		m_aMixVoices[Count++] = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, *Voice.m_pChannel, Voice};
 	}
+	if(Count)
+		m_ReadingBlock.store(m_ReadSerial, std::memory_order_release);
 	return {{m_aMixVoices, Count}, Frames, Listener, MasterVol};
 }
 
@@ -184,25 +208,54 @@ bool CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 		}
 
 		int *pOut = m_pMixBuffer.get();
-		const short *pIn = Source.m_pData;
-		if(Source.m_Channels == 1)
-		{
-			for(unsigned s = 0; s < Source.m_Frames; ++s)
+		const auto Accumulate = [&](const short *pIn, unsigned Length) {
+			if(Source.m_Channels == 1)
 			{
-				*pOut++ += pIn[s] * VolumeL;
-				*pOut++ += pIn[s] * VolumeR;
+				for(unsigned s = 0; s < Length; ++s)
+				{
+					*pOut++ += pIn[s] * VolumeL;
+					*pOut++ += pIn[s] * VolumeR;
+				}
 			}
+			else
+			{
+				for(unsigned s = 0; s < Length; ++s)
+				{
+					*pOut++ += *pIn++ * VolumeL;
+					*pOut++ += *pIn++ * VolumeR;
+				}
+			}
+		};
+		Accumulate(Source.m_pData, Source.m_Frames);
+		if(!Source.m_LoopFrames)
+			continue;
+
+		// 第一段恰好抵达样本末尾，从循环起点继续填满本块，不按设备分块插入静音。
+		const short *pEnd = Source.m_pData + Source.m_Frames * Source.m_Channels;
+		const short *pLoop = pEnd - Source.m_LoopFrames * Source.m_Channels;
+		unsigned Left = Frames - Source.m_Frames;
+		if(Source.m_LoopFrames == 1)
+		{
+			const int L = pLoop[0] * VolumeL;
+			const int R = pLoop[Source.m_Channels - 1] * VolumeR;
+			for(unsigned i = 0; i < Left; ++i)
+			{
+				*pOut++ += L;
+				*pOut++ += R;
+			}
+			continue;
 		}
-		else
+		while(Left)
 		{
-			for(unsigned s = 0; s < Source.m_Frames; ++s)
-			{
-				*pOut++ += *pIn++ * VolumeL;
-				*pOut++ += *pIn++ * VolumeR;
-			}
+			const unsigned Run = std::min(Left, Source.m_LoopFrames);
+			Accumulate(pLoop, Run);
+			Left -= Run;
 		}
 	}
 
+	// 此后只读混音缓冲。控制线程可以回收本块撤销的 PCM，无需等待主音量转换。
+	if(!Block.m_Voices.empty())
+		m_ReadingBlock.store(0, std::memory_order_release);
 	if(!HasInput)
 	{
 		std::fill_n(pFinalOut, Frames * 2, short{0});
@@ -312,14 +365,14 @@ int CSound::InitPlayback(bool Enabled, int Rate, int BufferSize)
 		if(Enabled)
 			m_MixingRate.store(Rate, std::memory_order_relaxed);
 		m_FirstFreeSampleIndex = 0;
-		for(size_t i = 0; i < std::size(m_aSamples) - 1; ++i)
+		StopAllLocked();
+		for(int i = 0; i < NUM_SAMPLES; ++i)
 		{
 			m_aSamples[i].m_Index = i;
-			m_aSamples[i].m_NextFreeSampleIndex = i + 1;
+			m_aSamples[i].m_NextFreeSampleIndex = i + 1 == NUM_SAMPLES ? SAMPLE_INDEX_FULL : i + 1;
 			m_aSamples[i].m_pData = nullptr;
+			m_aSamples[i].m_LastRead = 0;
 		}
-		m_aSamples[std::size(m_aSamples) - 1].m_Index = std::size(m_aSamples) - 1;
-		m_aSamples[std::size(m_aSamples) - 1].m_NextFreeSampleIndex = SAMPLE_INDEX_FULL;
 	}
 
 	if(!Enabled)
@@ -491,6 +544,9 @@ int CSound::Update()
 	UpdateVolume();
 	UpdateDevice(time_get());
 	AdvancePlayback();
+	const uint64_t Held = m_HeldBlock.load(std::memory_order_acquire);
+	if(Held && Held != m_ReadingBlock.load(std::memory_order_acquire))
+		CollectPcm();
 	return 0;
 }
 
@@ -515,23 +571,35 @@ void CSound::AdvancePlayback()
 	m_PlaybackTime = std::max(m_PlaybackTime, Now - time_freq());
 
 	const int Rate = MixingRate();
-	int64_t Frames = ((Now - m_PlaybackTime) * Rate) / time_freq();
+	const int64_t Frames = ((Now - m_PlaybackTime) * Rate) / time_freq();
 	if(Frames <= 0)
 		return;
 	// Only count the whole frames, keeping the remainder for the next update
 	m_PlaybackTime += (Frames * time_freq()) / Rate;
+	AdvanceSilentPlayback(static_cast<unsigned>(Frames));
+}
+
+void CSound::AdvanceSilentPlayback(unsigned Frames)
+{
+	if(!Frames || m_ActiveVoiceCount.load(std::memory_order_acquire) == 0)
+		return;
 
 	const CLockScope LockScope(m_SoundLock);
-	while(Frames > 0)
+	if(!m_MaxFrames)
+		return;
+	// 无设备时只需最后的播放位置。跨越多块的循环直接取余，每个活跃声部只遍历一次。
+	for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
 	{
-		// Advance in the same chunks as the mixer, so voices loop at the same points
-		const unsigned ChunkFrames = std::min<unsigned>(Frames, m_MaxFrames);
-		for(auto &Voice : m_aVoices)
+		const auto &Voice = m_aVoices[Id];
+		if(Frames > m_MaxFrames && Voice.m_Tick == Voice.m_pSample->m_NumFrames)
 		{
+			// 编辑器拖到结尾的循环声部会让第一块保持静音，然后才回到循环起点。
+			AdvanceVoice(Id, m_MaxFrames);
 			if(Voice.m_pSample)
-				AdvanceVoice(Voice, ChunkFrames);
+				AdvanceVoice(Id, Frames - m_MaxFrames);
 		}
-		Frames -= ChunkFrames;
+		else
+			AdvanceVoice(Id, Frames);
 	}
 }
 
@@ -560,12 +628,14 @@ void CSound::Shutdown()
 	m_pCallbackBuffer.reset();
 
 	std::array<std::shared_ptr<const short[]>, NUM_SAMPLES> aRetired;
+	TPcmHolds Released;
 	const CLockScope MixScope(m_MixLock);
 	m_pMixBuffer.reset();
 	const CLockScope LockScope(m_SoundLock);
-	for(auto &Voice : m_aVoices)
-		if(Voice.m_pSample)
-			Voice.Release();
+	StopAllLocked();
+	// 此时设备已关闭，录像也已交还混音锁，不再有借用 PCM 的读者。
+	m_ReadingBlock.store(0, std::memory_order_release);
+	CollectPcmLocked(Released);
 	for(size_t i = 0; i < aRetired.size(); ++i)
 		aRetired[i] = std::move(m_aSamples[i].m_pData);
 
@@ -587,7 +657,40 @@ CSample *CSound::AllocSampleLocked()
 	pSample->m_NextFreeSampleIndex = SAMPLE_INDEX_USED;
 	++m_aSampleGenerations[pSample->m_Index];
 	pSample->m_PausedAt = 0;
+	pSample->m_LastRead = 0;
 	return pSample;
+}
+
+uint64_t CSound::CollectPcmLocked(TPcmHolds &Released)
+{
+	// 状态锁内不会开始下一块，但当前块可能同时读完。沿用本次读到的编号至多多保留一帧。
+	const uint64_t Reading = m_ReadingBlock.load(std::memory_order_acquire);
+	if(m_HeldCount && m_HeldBlock.load(std::memory_order_relaxed) != Reading)
+	{
+		std::move(m_apHeldPcm.begin(), m_apHeldPcm.begin() + m_HeldCount, Released.begin());
+		m_HeldCount = 0;
+		m_HeldBlock.store(0, std::memory_order_release);
+	}
+	return Reading;
+}
+
+void CSound::HoldPcmLocked(CSample &Sample, uint64_t Reading)
+{
+	if(Reading && Sample.m_LastRead == Reading)
+	{
+		// 每个槽位在被当前块读到之后只会被撤销一次，涉及的独立样本不会多于声部数量。
+		dbg_assert(m_HeldCount < m_apHeldPcm.size(), "Too many outstanding audio samples");
+		m_apHeldPcm[m_HeldCount++] = Sample.m_pData;
+		m_HeldBlock.store(Reading, std::memory_order_release);
+	}
+	Sample.m_LastRead = 0;
+}
+
+void CSound::CollectPcm()
+{
+	TPcmHolds Released;
+	const CLockScope LockScope(m_SoundLock);
+	CollectPcmLocked(Released);
 }
 
 bool CSound::AdoptPcm(CDecodedSample &Sample, short *pPcm)
@@ -976,9 +1079,16 @@ void CSound::SnapshotSoundPack(std::span<SSoundPackSample> Samples)
 	}
 }
 
+bool CSound::ValidSample(const CDecodedSample &Sample)
+{
+	size_t Count;
+	return Sample.IsLoaded() && Sample.m_Rate > 0 && Sample.m_LoopStart >= 0 && Sample.m_LoopStart < Sample.m_NumFrames &&
+	       QmSoundSampleCount(Sample.m_NumFrames, Sample.m_Channels, Count);
+}
+
 int CSound::RegisterSample(const CDecodedSample &Sample)
 {
-	if(!Sample.IsLoaded())
+	if(!ValidSample(Sample))
 		return -1;
 	const CLockScope LockScope(m_SoundLock);
 	if(Sample.m_Rate != MixingRate())
@@ -997,13 +1107,13 @@ bool CSound::ReplaceSoundPack(std::span<SSoundPackSample> Samples)
 
 	// 验证和提交共用一次锁。只读遍历空闲链，保证缺失的旧样本也有足够槽位。
 	std::bitset<NUM_SAMPLES> Seen;
-	const CLockScope MixScope(m_MixLock);
+	TPcmHolds Released;
 	const CLockScope LockScope(m_SoundLock);
 	const int OutputRate = MixingRate();
 	int Free = m_FirstFreeSampleIndex;
 	for(const auto &Entry : Samples)
 	{
-		if(!Entry.m_Sample.IsLoaded() || Entry.m_Sample.m_Rate != OutputRate)
+		if(!ValidSample(Entry.m_Sample) || Entry.m_Sample.m_Rate != OutputRate)
 			return false;
 		const int Id = Entry.m_Id;
 		if(Id == -1)
@@ -1021,12 +1131,16 @@ bool CSound::ReplaceSoundPack(std::span<SSoundPackSample> Samples)
 	}
 
 	// 先撤销旧播放句柄，再交换只读 PCM。锁内不分配、不销毁缓冲，也不让回调看到半套声音。
+	const uint64_t Reading = CollectPcmLocked(Released);
 	StopAllLocked();
 	for(auto &Entry : Samples)
 	{
 		CSample *pSlot = Entry.m_Id == -1 ? AllocSampleLocked() : &m_aSamples[Entry.m_Id];
 		if(Entry.m_Id != -1)
+		{
+			HoldPcmLocked(*pSlot, Reading);
 			++m_aSampleGenerations[Entry.m_Id];
+		}
 		Entry.m_Id = pSlot->m_Index;
 		std::swap(static_cast<CDecodedSample &>(*pSlot), Entry.m_Sample);
 		pSlot->m_PausedAt = 0;
@@ -1095,9 +1209,9 @@ void CSound::UnloadSamples(std::span<const int> SampleIds)
 
 void CSound::RetireSamples(std::span<const int> SampleIds, std::span<std::shared_ptr<const short[]>> Retired)
 {
-	std::bitset<NUM_SAMPLES> Released;
-	const CLockScope MixScope(m_MixLock);
+	TPcmHolds Released;
 	const CLockScope LockScope(m_SoundLock);
+	const uint64_t Reading = CollectPcmLocked(Released);
 	for(size_t i = 0; i < SampleIds.size(); ++i)
 	{
 		const int Id = SampleIds[i];
@@ -1111,19 +1225,13 @@ void CSound::RetireSamples(std::span<const int> SampleIds, std::span<std::shared
 			continue;
 		if(Sample.IsLoaded())
 		{
-			Released[Id] = true;
+			HoldPcmLocked(Sample, Reading);
+			for(int VoiceId = m_aSampleVoices[Id].Next(); VoiceId >= 0; VoiceId = m_aSampleVoices[Id].Next(VoiceId + 1))
+				ReleaseVoiceLocked(VoiceId);
 			Retired[i] = std::move(Sample.m_pData);
 		}
 		Sample.m_NextFreeSampleIndex = m_FirstFreeSampleIndex;
 		m_FirstFreeSampleIndex = Id;
-	}
-	if(Released.any())
-	{
-		for(auto &Voice : m_aVoices)
-		{
-			if(Voice.m_pSample && Released[Voice.m_pSample->m_Index])
-				Voice.Release();
-		}
 	}
 }
 
@@ -1143,13 +1251,9 @@ float CSound::GetSampleCurrentTime(int SampleId)
 	const CLockScope LockScope(m_SoundLock);
 	dbg_assert(m_aSamples[SampleId].IsLoaded(), "Sample not loaded: %d", SampleId);
 	CSample *pSample = &m_aSamples[SampleId];
-	for(auto &Voice : m_aVoices)
-	{
-		if(Voice.m_pSample == pSample)
-		{
-			return Voice.m_Tick / (float)pSample->m_Rate;
-		}
-	}
+	const int VoiceId = m_aSampleVoices[SampleId].Next();
+	if(VoiceId >= 0)
+		return m_aVoices[VoiceId].m_Tick / (float)pSample->m_Rate;
 
 	return pSample->m_PausedAt / (float)pSample->m_Rate;
 }
@@ -1166,16 +1270,11 @@ void CSound::SetSampleCurrentTime(int SampleId, float Time)
 
 	// 编辑器传入播放进度比例。保留总帧数的精度，拖到末尾时才能恰好停在最后一帧之后。
 	const int Tick = static_cast<int>(pSample->m_NumFrames * std::clamp(static_cast<double>(Time), 0.0, 1.0));
-	for(auto &Voice : m_aVoices)
-	{
-		if(Voice.m_pSample == pSample)
-		{
-			Voice.m_Tick = Tick;
-			return;
-		}
-	}
-
-	pSample->m_PausedAt = Tick;
+	const int VoiceId = m_aSampleVoices[SampleId].Next();
+	if(VoiceId >= 0)
+		m_aVoices[VoiceId].m_Tick = Tick;
+	else
+		pSample->m_PausedAt = Tick;
 }
 
 void CSound::SetChannel(int ChannelId, float Vol, float Pan)
@@ -1189,8 +1288,8 @@ void CSound::SetChannel(int ChannelId, float Vol, float Pan)
 
 void CSound::SetListenerPosition(vec2 Position)
 {
-	const CLockScope LockScope(m_SoundLock);
-	m_ListenerPosition = Position;
+	// 摄像机按渲染帧更新，一次发布一对坐标，混音不用与每帧位置写入争用状态锁。
+	m_ListenerPosition.store(Position, std::memory_order_relaxed);
 }
 
 void CSound::SetVoiceVolume(CVoiceHandle Voice, float Volume)
@@ -1309,11 +1408,13 @@ void CSound::UpdateVoices(std::span<const SVoiceUpdate> Updates)
 		for(const auto &Update : Batch)
 		{
 			const auto Handle = Update.m_Voice;
-			if(!Handle.IsValid() || Handle.Id() >= NUM_VOICES)
+			const bool Active = Handle.IsValid() && Handle.Id() < NUM_VOICES &&
+					    m_aVoices[Handle.Id()].m_Age == Handle.Age() && m_aVoices[Handle.Id()].m_pSample;
+			if(Update.m_pFinished)
+				*Update.m_pFinished = !Active;
+			if(!Active)
 				continue;
 			auto &Voice = m_aVoices[Handle.Id()];
-			if(Voice.m_Age != Handle.Age() || !Voice.m_pSample)
-				continue;
 			SetVoiceTimeOffsetLocked(Voice, Update.m_TimeOffset);
 			Voice.m_Position = Update.m_Position;
 			if(std::isfinite(Update.m_Volume))
@@ -1353,7 +1454,7 @@ void CSound::SetVoiceRectangle(CVoiceHandle Voice, float Width, float Height)
 	m_aVoices[VoiceId].m_Rectangle.m_Height = std::max(0.0f, Height);
 }
 
-ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position)
+ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position, const SVoiceStart *pStart)
 {
 	dbg_assert(ChannelId >= 0 && ChannelId < NUM_CHANNELS, "ChannelId invalid: %d", ChannelId);
 	dbg_assert(SampleId >= 0 && SampleId < NUM_SAMPLES, "SampleId invalid: %d", SampleId);
@@ -1364,51 +1465,50 @@ ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float 
 	if(ChannelId < 0 || ChannelId >= NUM_CHANNELS || SampleId < 0 || SampleId >= NUM_SAMPLES || !m_aSamples[SampleId].IsLoaded())
 		return {};
 
-	// search for voice
-	int VoiceId = -1;
-	for(int i = 0; i < NUM_VOICES; i++)
-	{
-		int NextId = (m_NextVoice + i) % NUM_VOICES;
-		if(!m_aVoices[NextId].m_pSample)
-		{
-			VoiceId = NextId;
-			m_NextVoice = NextId + 1;
-			break;
-		}
-	}
-	if(VoiceId == -1)
-	{
-		return CreateVoiceHandle(-1, -1);
-	}
+	// 继续按原轮转顺序分配。全部占用时不夺取仍在播放的声部。
+	const int Active = m_ActiveVoiceCount.load(std::memory_order_relaxed);
+	if(Active == NUM_VOICES)
+		return {};
+	const int VoiceId = m_ActiveVoices.FreeFrom(m_NextVoice);
+	if(VoiceId < 0)
+		return {};
+	// 在初始化参数前预占声部。空闲中的混音器此时若开始取块，会等到整套参数发布后才混音。
+	m_ActiveVoiceCount.store(Active + 1, std::memory_order_release);
+	m_NextVoice = (VoiceId + 1) % NUM_VOICES;
 
-	// voice found, use it
-	m_aVoices[VoiceId].m_pSample = &m_aSamples[SampleId];
-	m_aVoices[VoiceId].m_pChannel = &m_aChannels[ChannelId];
-	if(Flags & FLAG_LOOP)
+	auto &Sample = m_aSamples[SampleId];
+	auto &Voice = m_aVoices[VoiceId];
+	Voice.m_pSample = &Sample;
+	Voice.m_pChannel = &m_aChannels[ChannelId];
+	Voice.m_Tick = (Flags & (FLAG_LOOP | FLAG_PREVIEW)) ? Sample.m_PausedAt : 0;
+	if((Flags & FLAG_PREVIEW) && !(Flags & FLAG_LOOP))
+		Sample.m_PausedAt = 0;
+	Voice.m_Vol = static_cast<int>(std::clamp(Volume, 0.0f, 1.0f) * 255.0f);
+	Voice.m_Flags = Flags;
+	Voice.m_Position = Position;
+	Voice.m_Falloff = pStart ? std::clamp(pStart->m_Falloff, 0.0f, 1.0f) : 0.0f;
+	if(pStart && pStart->m_Shape == SHAPE_RECTANGLE)
 	{
-		m_aVoices[VoiceId].m_Tick = m_aSamples[SampleId].m_PausedAt;
-	}
-	else if(Flags & FLAG_PREVIEW)
-	{
-		m_aVoices[VoiceId].m_Tick = m_aSamples[SampleId].m_PausedAt;
-		m_aSamples[SampleId].m_PausedAt = 0;
+		Voice.m_Shape = SHAPE_RECTANGLE;
+		Voice.m_Rectangle.m_Width = std::max(0.0f, pStart->m_Rectangle.m_Width);
+		Voice.m_Rectangle.m_Height = std::max(0.0f, pStart->m_Rectangle.m_Height);
 	}
 	else
 	{
-		m_aVoices[VoiceId].m_Tick = 0;
+		Voice.m_Shape = SHAPE_CIRCLE;
+		Voice.m_Circle.m_Radius = pStart ? std::max(0.0f, pStart->m_Circle.m_Radius) : 1500.0f;
 	}
-	m_aVoices[VoiceId].m_Vol = (int)(std::clamp(Volume, 0.0f, 1.0f) * 255.0f);
-	m_aVoices[VoiceId].m_Flags = Flags;
-	m_aVoices[VoiceId].m_Position = Position;
-	m_aVoices[VoiceId].m_Falloff = 0.0f;
-	m_aVoices[VoiceId].m_Shape = ISound::SHAPE_CIRCLE;
-	m_aVoices[VoiceId].m_Circle.m_Radius = 1500;
-	return CreateVoiceHandle(VoiceId, m_aVoices[VoiceId].m_Age);
+	if(pStart)
+		SetVoiceTimeOffsetLocked(Voice, pStart->m_TimeOffset);
+
+	m_ActiveVoices.Add(VoiceId);
+	m_aSampleVoices[SampleId].Add(VoiceId);
+	return CreateVoiceHandle(VoiceId, Voice.m_Age);
 }
 
-ISound::CVoiceHandle CSound::PlayAt(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position)
+ISound::CVoiceHandle CSound::PlayAt(int ChannelId, int SampleId, int Flags, float Volume, vec2 Position, const SVoiceStart *pStart)
 {
-	return Play(ChannelId, SampleId, Flags | ISound::FLAG_POS, Volume, Position);
+	return Play(ChannelId, SampleId, Flags | ISound::FLAG_POS, Volume, Position, pStart);
 }
 
 ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float Volume)
@@ -1416,43 +1516,29 @@ ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float 
 	return Play(ChannelId, SampleId, Flags, Volume, vec2(0.0f, 0.0f));
 }
 
-void CSound::Pause(int SampleId)
+void CSound::StopSampleLocked(int SampleId, bool PausePlayback)
 {
 	dbg_assert(SampleId >= 0 && SampleId < NUM_SAMPLES, "SampleId invalid: %d", SampleId);
-
-	// TODO: a nice fade out
-	const CLockScope LockScope(m_SoundLock);
-	CSample *pSample = &m_aSamples[SampleId];
 	dbg_assert(m_aSamples[SampleId].IsLoaded(), "Sample not loaded: %d", SampleId);
-	for(auto &Voice : m_aVoices)
+	const auto &Voices = m_aSampleVoices[SampleId];
+	for(int Id = Voices.Next(); Id >= 0; Id = Voices.Next(Id + 1))
 	{
-		if(Voice.m_pSample == pSample)
-		{
-			Voice.m_pSample->m_PausedAt = Voice.m_Tick;
-			Voice.Release();
-		}
+		const auto &Voice = m_aVoices[Id];
+		m_aSamples[SampleId].m_PausedAt = (PausePlayback || (Voice.m_Flags & FLAG_LOOP)) ? Voice.m_Tick : 0;
+		ReleaseVoiceLocked(Id);
 	}
+}
+
+void CSound::Pause(int SampleId)
+{
+	const CLockScope LockScope(m_SoundLock);
+	StopSampleLocked(SampleId, true);
 }
 
 void CSound::Stop(int SampleId)
 {
-	dbg_assert(SampleId >= 0 && SampleId < NUM_SAMPLES, "SampleId invalid: %d", SampleId);
-
-	// TODO: a nice fade out
 	const CLockScope LockScope(m_SoundLock);
-	CSample *pSample = &m_aSamples[SampleId];
-	dbg_assert(m_aSamples[SampleId].IsLoaded(), "Sample not loaded: %d", SampleId);
-	for(auto &Voice : m_aVoices)
-	{
-		if(Voice.m_pSample == pSample)
-		{
-			if(Voice.m_Flags & FLAG_LOOP)
-				Voice.m_pSample->m_PausedAt = Voice.m_Tick;
-			else
-				Voice.m_pSample->m_PausedAt = 0;
-			Voice.Release();
-		}
-	}
+	StopSampleLocked(SampleId, false);
 }
 
 void CSound::StopAll()
@@ -1463,22 +1549,17 @@ void CSound::StopAll()
 
 void CSound::StopAllLocked()
 {
-	for(auto &Voice : m_aVoices)
+	for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
 	{
-		if(Voice.m_pSample)
-		{
-			if(Voice.m_Flags & FLAG_LOOP)
-				Voice.m_pSample->m_PausedAt = Voice.m_Tick;
-			else
-				Voice.m_pSample->m_PausedAt = 0;
-			Voice.Release();
-		}
+		const auto &Voice = m_aVoices[Id];
+		Voice.m_pSample->m_PausedAt = (Voice.m_Flags & FLAG_LOOP) ? Voice.m_Tick : 0;
+		ReleaseVoiceLocked(Id);
 	}
 }
 
 void CSound::StopVoice(CVoiceHandle Voice)
 {
-	if(!Voice.IsValid())
+	if(!Voice.IsValid() || m_ActiveVoiceCount.load(std::memory_order_acquire) == 0)
 		return;
 
 	int VoiceId = Voice.Id();
@@ -1487,16 +1568,15 @@ void CSound::StopVoice(CVoiceHandle Voice)
 	if(m_aVoices[VoiceId].m_Age != Voice.Age())
 		return;
 
-	m_aVoices[VoiceId].Release();
+	ReleaseVoiceLocked(VoiceId);
 }
 
 bool CSound::IsPlaying(int SampleId)
 {
 	dbg_assert(SampleId >= 0 && SampleId < NUM_SAMPLES, "SampleId invalid: %d", SampleId);
 	const CLockScope LockScope(m_SoundLock);
-	const CSample *pSample = &m_aSamples[SampleId];
 	dbg_assert(m_aSamples[SampleId].IsLoaded(), "Sample not loaded: %d", SampleId);
-	return std::any_of(std::begin(m_aVoices), std::end(m_aVoices), [pSample](const auto &Voice) { return Voice.m_pSample == pSample; });
+	return m_aSampleVoices[SampleId].Next() >= 0;
 }
 
 void CSound::PauseAudioDevice()

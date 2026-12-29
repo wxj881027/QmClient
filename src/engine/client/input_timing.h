@@ -121,6 +121,15 @@ public:
 		int m_Tick;
 		float m_Intra;
 		int64_t m_ResetTime;
+
+		// 每拍的输入只发一次。校时短暂退过边界时，上一拍的 99% 不能用在已发送的新一拍。
+		// 保留最后一次有效进度，等时钟追上。真正的时间线重置不继承旧进度。
+		float PresentationIntra(int PublishedTick, float PublishedIntra) const
+		{
+			if(m_ResetTime || m_Tick > PublishedTick)
+				return m_Intra;
+			return m_Tick == PublishedTick ? std::max(PublishedIntra, m_Intra) : PublishedIntra;
+		}
 	};
 
 	// 时钟偏差过大时，本轮发包和插值必须一起改用新时间，不能再发布校正前的 tick。

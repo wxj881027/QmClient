@@ -159,6 +159,30 @@ TEST_F(PracticeGunRebind, FailedPreparationAndMissingParticipantLeaveLiveBranchU
 	EXPECT_EQ(vRetried[0].m_Owner, 3);
 }
 
+TEST_F(PracticeGunRebind, DetachedParticipantCannotConsumeTheRunningBranch)
+{
+	Add(m_World, 0, 300);
+	Step(m_World, 100);
+	Add(m_Candidate, 2, 300);
+	Add(m_Candidate, 3, 380);
+	auto *pDummy = m_Candidate.GetCharacterById(3);
+	ASSERT_NE(pDummy, nullptr);
+	m_Candidate.RemoveEntity(pDummy);
+	EXPECT_EQ(m_Candidate.GetCharacterById(3), pDummy);
+	EXPECT_FALSE(m_World.AdoptPracticeRebind(m_Candidate, {0, -1}, {2, 3}));
+	m_Candidate.InsertEntity(pDummy);
+	EXPECT_EQ(m_World.m_PracticeGuns.Size(), 1u);
+	EXPECT_EQ(m_Candidate.m_PracticeGuns.Size(), 0u);
+	const auto vShots = Shots(m_World);
+	ASSERT_EQ(vShots.size(), 1u);
+	EXPECT_EQ(vShots[0].m_Owner, 0);
+	ASSERT_TRUE(m_World.AdoptPracticeRebind(m_Candidate, {0, -1}, {2, 3}));
+	EXPECT_EQ(m_World.GetCharacterById(3), pDummy);
+	const auto vMoved = Shots(m_World);
+	ASSERT_EQ(vMoved.size(), 1u);
+	EXPECT_EQ(vMoved[0].m_Owner, 2);
+}
+
 TEST_F(PracticeGunRebind, OverflowInLaterProjectileRejectsEntireTransfer)
 {
 	Add(m_World, 0, 300);

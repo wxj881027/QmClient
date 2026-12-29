@@ -4790,6 +4790,7 @@ if(CLIENT)
     prediction/practice_gun_settings.h
     prediction/practice_guns.cpp
     prediction/practice_guns.h
+    prediction/input_preview.h
     prediction/input_step.h
     prediction/interactions.h
     prediction/position_track.h

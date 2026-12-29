@@ -548,9 +548,6 @@ class IGameClient : public IInterface
 	MACRO_INTERFACE("gameclient")
 protected:
 public:
-	// TClient
-	virtual bool CheckNewInput() = 0;
-	virtual bool IsFastInputActive() const = 0;
 	virtual void OnInputTiming(int, int, int) {}
 	virtual void SetConnectInfo(const NETADDR *pAddress) = 0;
 
@@ -609,6 +606,7 @@ public:
 	virtual void ResetDemoPlaybackState() = 0;
 	// 本地模拟按客户端帧更新，返回 true 时本帧的预测世界已由本地模拟接管。
 	virtual bool UpdateLocalPrediction() { return false; }
+	virtual bool UpdatePredictionInputs() = 0;
 	// 只有还需预览下一拍输入的客户端才在预测时钟与快照相遇时继续取样。
 	virtual bool PredictAtSnapshot() const { return false; }
 	virtual void OnPredict() = 0;
