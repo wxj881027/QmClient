@@ -146,17 +146,15 @@ TEST(QmDummySwap, ResetSlotFollowsTheConfiguredMode)
 
 TEST(QmDummySwap, HeldFireMovesToTheNewlyControlledTee)
 {
-	// 旧分身正按住开火（计数器 5 为奇数）。
-	CNetObj_PlayerInput DummyInput = {};
-	DummyInput.m_Fire = 5;
-	CNetObj_PlayerInput InactiveInput = {};
-	InactiveInput.m_Direction = 1;
-	InactiveInput.m_Jump = 1;
-	InactiveInput.m_TargetX = 30;
-	CNetObj_PlayerInput ActiveInput = {};
-	ActiveInput.m_Fire = 0;
-
-	QmApplyDummySwap(InactiveInput, DummyInput, ActiveInput);
+	CQmDummyInputOwner Owner;
+	CNetObj_PlayerInput aInput[2]{}, aLast[2]{};
+	aInput[1].m_Fire = 5;
+	aInput[0].m_Direction = 1;
+	aInput[0].m_Jump = 1;
+	aInput[0].m_TargetX = 30;
+	Owner.Handoff(1, 0, aInput, aLast, [](int) {});
+	const auto &ActiveInput = aInput[Owner.Slot()];
+	const auto &DummyInput = aInput[!Owner.Slot()];
 
 	// 新受控连接沿用按下状态，切换瞬间不会松手；后续松开只产生一个边沿。
 	EXPECT_EQ(ActiveInput.m_Fire, 5);
@@ -170,15 +168,13 @@ TEST(QmDummySwap, HeldFireMovesToTheNewlyControlledTee)
 
 TEST(QmDummySwap, ReleasedFireDoesNotTriggerOnSwitch)
 {
-	// 旧分身没有按住开火：切过去不能凭空产生一次按下。
-	CNetObj_PlayerInput DummyInput = {};
-	DummyInput.m_Fire = 4;
-	CNetObj_PlayerInput InactiveInput = {};
-	CNetObj_PlayerInput ActiveInput = {};
-	ActiveInput.m_Fire = 3;
-
-	QmApplyDummySwap(InactiveInput, DummyInput, ActiveInput);
-
+	CQmDummyInputOwner Owner;
+	CNetObj_PlayerInput aInput[2]{}, aLast[2]{};
+	aInput[1].m_Fire = 4;
+	aLast[1].m_Fire = 3;
+	Owner.Handoff(1, 0, aInput, aLast, [](int) {});
+	const auto &ActiveInput = aInput[Owner.Slot()];
+	EXPECT_EQ(aLast[1].m_Fire, 4);
 	EXPECT_EQ(ActiveInput.m_Fire, 4);
 	EXPECT_EQ(ActiveInput.m_Fire & 1, 0);
 }
@@ -188,15 +184,14 @@ TEST(QmDummySwap, FirstTapSurvivesLateViewNotificationAndCopiesOnlyItsOwnEdges)
 	CQmDummyInputOwner Owner;
 	CNetObj_PlayerInput aInput[2]{};
 	CNetObj_PlayerInput aLast[2]{};
-	CNetObj_PlayerInput Dummy{};
 	aInput[0].m_Fire = 10;
-	Dummy.m_Fire = 62;
+	aInput[1].m_Fire = 62;
 	aLast[1].m_Fire = 3;
 	CQpiDummyActions Actions;
 	const SDummyInputRoute Copy{true, false, 0, 0, 0};
 	const SDummyInputRoute Hook{true, true, 0, 0, 1};
 	const auto Switch = [&]() {
-		Owner.Handoff(1, 0, aInput, Dummy, aLast, [&](int Reset) {
+		Owner.Handoff(1, 0, aInput, aLast, [&](int Reset) {
 			EXPECT_EQ(Reset, -1);
 			Actions.Cancel();
 		});
@@ -211,7 +206,7 @@ TEST(QmDummySwap, FirstTapSurvivesLateViewNotificationAndCopiesOnlyItsOwnEdges)
 	Switch();
 	EXPECT_EQ(aInput[1].m_Fire, 0);
 	EXPECT_EQ(aLast[1].m_Fire, 62);
-	EXPECT_EQ(Copy.Preview(Dummy, aInput[1], aLast[1]).m_Fire, 12);
+	EXPECT_EQ(Copy.Preview(aInput[0], aInput[1], aLast[1]).m_Fire, 12);
 	EXPECT_EQ(Actions.Commit(50, Copy).m_Hook, 1);
 	EXPECT_EQ(Actions.Commit(51, Copy).m_Hook, 0);
 }
@@ -223,29 +218,29 @@ TEST(QmDummySwap, ResetRunsBeforeTheFirstKeyAndOnlyOnRealHandoffs)
 		CQmDummyInputOwner Owner;
 		Owner.Reset(1);
 		CNetObj_PlayerInput aInput[2]{};
-		CNetObj_PlayerInput Dummy{};
+		CNetObj_PlayerInput aLast[2]{};
 		aInput[0].m_Hook = 1;
 		aInput[1].m_Hook = 1;
-		Dummy.m_Fire = 63;
+		aInput[0].m_Fire = 63;
 		int Count = 0;
 		const auto Reset = [&](int Slot) {
 			++Count;
 			aInput[Slot].m_Hook = 0;
 		};
-		Owner.Handoff(0, Mode, aInput, Dummy, nullptr, Reset);
+		Owner.Handoff(0, Mode, aInput, aLast, Reset);
 		EXPECT_EQ(Owner.Slot(), 0);
-		EXPECT_EQ(Dummy.m_Hook, Mode == 1 ? 0 : 1);
+		EXPECT_EQ(aInput[!Owner.Slot()].m_Hook, Mode == 1 ? 0 : 1);
 		EXPECT_EQ(aInput[0].m_Hook, Mode == 2 ? 0 : 1);
 		aInput[0].m_Hook = 1;
 		aInput[0].m_Fire = QmInputCounterAfterEvent(aInput[0].m_Fire, 0);
-		Owner.Handoff(0, Mode, aInput, Dummy, nullptr, Reset);
+		Owner.Handoff(0, Mode, aInput, aLast, Reset);
 		EXPECT_EQ(aInput[0].m_Hook, 1);
 		EXPECT_EQ(aInput[0].m_Fire, 0);
 		EXPECT_EQ(Count, 1);
-		Owner.Handoff(1, Mode, aInput, Dummy, nullptr, Reset);
+		Owner.Handoff(1, Mode, aInput, aLast, Reset);
 		EXPECT_EQ(Count, 2);
 		EXPECT_EQ(Owner.Slot(), 1);
-		EXPECT_EQ(Dummy.m_Fire, 0);
+		EXPECT_EQ(aInput[!Owner.Slot()].m_Fire, 0);
 	}
 }
 
@@ -873,7 +868,7 @@ TEST(DummyInputRoute, DedicatedButtonsApplyOnceToTheNextSampleIncludingTheLastRe
 TEST(QpiDummyActions, CompleteHookTapKeepsItsAimUntilThePhysicalConnectionIsSampled)
 {
 	CQpiDummyActions Actions;
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Dummy{}, Main{};
 	Main.m_TargetX = 800;
 	const SDummyInputRoute Off{true, false, 0, 0, 0};
@@ -904,7 +899,7 @@ TEST(QpiDummyActions, CompleteHookTapKeepsItsAimUntilThePhysicalConnectionIsSamp
 TEST(QpiDummyActions, IndependentTapKeepsItsOwnTimingDuringDelayedCopiedMovement)
 {
 	CQpiDummyActions Actions;
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	const SDummyInputRoute Copy{true, false, 0, 0, 0};
 	const SDummyInputRoute Press{true, true, 0, 1, 1};
 	Actions.Record(Copy, Press, -340, 27);
@@ -953,7 +948,7 @@ TEST(QpiDummyActions, IndependentTapKeepsItsOwnTimingDuringDelayedCopiedMovement
 
 TEST(QpiDummyActions, EndingIndependentControlCanResumeAnAlreadyHeldMainHook)
 {
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Previous{}, Main{}, Current{};
 	ASSERT_TRUE(Buttons.Apply(Previous, 1, 0, 1));
 	Main.m_Hook = 1;
@@ -985,7 +980,7 @@ TEST(PredictionPrefix, MatchingButtonValuesCannotReuseAPreviewWithDifferentOwner
 TEST(QpiDummyActions, SimultaneousJumpAndFireShareOneTickAndLeaveHammerOnlyOnce)
 {
 	CQpiDummyActions Actions;
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Dummy{};
 	Buttons.LeaveHammer(Dummy, INPUT_STATE_MASK);
 	EXPECT_EQ(Dummy.m_Fire, 0);
@@ -1025,7 +1020,7 @@ TEST(DummyInputRoute, ReleasingTheControlAndItsLastButtonTogetherStillSendsNeutr
 {
 	const SDummyInputRoute Held{false, true, 1, 1, 1};
 	const SDummyInputRoute Off{};
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Dummy{};
 	Dummy.m_Fire = 16;
 	const auto Preview = Held.Preview(Dummy, {}, {}, Buttons);
@@ -1060,7 +1055,7 @@ TEST(DummyInputRoute, ReleasingTheControlAndItsLastButtonTogetherStillSendsNeutr
 TEST(DummyInputRoute, IndependentFireKeepsCountingThroughReleaseAndWrap)
 {
 	SDummyInputRoute Route{false, true, 0, 1, 0};
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Dummy{};
 	Dummy.m_Fire = INPUT_STATE_MASK - 3;
 	for(int Step = 1; Step <= 5; ++Step)
@@ -1080,7 +1075,7 @@ TEST(DummyInputRoute, SwitchingToCopyReleasesOwnedFireBeforeApplyingTheNewShot)
 {
 	const SDummyInputRoute Held{false, true, 0, 1, 1};
 	const SDummyInputRoute Copy{true, false, 0, 0, 0};
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Dummy{}, Main{}, Last{};
 	Dummy.m_Fire = 8;
 	ASSERT_TRUE(Held.Apply(Dummy, {}, {}, {}, &Buttons));
@@ -1103,7 +1098,7 @@ TEST(DummyInputRoute, SwitchingToCopyReleasesOwnedFireBeforeApplyingTheNewShot)
 TEST(DummyInputRoute, OnlyIndependentButtonsAreReleasedOnMenuOrSlotHandoff)
 {
 	const SDummyInputRoute Held{false, true, 1, 1, 1};
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Dummy{};
 	Dummy.m_Hook = 1;
 	Dummy.m_TargetX = 45;
@@ -1118,9 +1113,11 @@ TEST(DummyInputRoute, OnlyIndependentButtonsAreReleasedOnMenuOrSlotHandoff)
 	EXPECT_EQ(Dummy.m_Direction, -1);
 	EXPECT_EQ(Dummy.m_TargetX, 45);
 	EXPECT_EQ(Dummy.m_Fire, 30);
-	CNetObj_PlayerInput Active{};
-	QmApplyDummySwap({}, Dummy, Active);
-	EXPECT_EQ(Active.m_Fire, 30);
+	CQmDummyInputOwner Owner;
+	CNetObj_PlayerInput aInput[2] = {{}, Dummy};
+	CNetObj_PlayerInput aLast[2]{};
+	Owner.Handoff(1, 0, aInput, aLast, [](int) {});
+	EXPECT_EQ(aInput[Owner.Slot()].m_Fire, 30);
 	EXPECT_TRUE(Buttons.TakeSend());
 	EXPECT_FALSE(Buttons.TakeSend());
 }
@@ -1128,7 +1125,7 @@ TEST(DummyInputRoute, OnlyIndependentButtonsAreReleasedOnMenuOrSlotHandoff)
 TEST(DummyInputRoute, ADeliberatelyHeldHookOutlivesControlUntilTheKeyIsReleased)
 {
 	SDummyInputRoute Route{false, true, 0, 0, 1};
-	CQpiDummyButtons Buttons;
+	CQmDummyButtons Buttons;
 	CNetObj_PlayerInput Dummy{};
 	ASSERT_TRUE(Route.Apply(Dummy, {}, {}, {}, &Buttons));
 	ASSERT_TRUE(Buttons.TakeSend());

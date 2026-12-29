@@ -58,7 +58,7 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 	{
 		m_aQpiBoundHook[Dummy] = false;
 		m_aQpi[Dummy] = {};
-		m_aQpiDummyButtons[Dummy] = {};
+		m_InputOwner.Rebase(Dummy, {});
 	}
 	else if(Dummy != g_Config.m_ClDummy)
 		ReleaseDummyButtons(Dummy);
@@ -72,19 +72,7 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 
 void CControls::ReleaseDummyButtons(int Slot)
 {
-	auto &Buttons = m_aQpiDummyButtons[Slot];
-	if(!Buttons.Held())
-		return;
-	auto &Dummy = GameClient()->m_DummyInput;
-	const auto Previous = Dummy;
-	Buttons.Release(Dummy);
-	// 切换主控时角色会沿用实体键，菜单重置又会读取上次输入。只同步此次实际释放的键。
-	if(Dummy.m_Jump != Previous.m_Jump)
-		m_aLastData[Slot].m_Jump = m_aInputData[Slot].m_Jump = Dummy.m_Jump;
-	if(Dummy.m_Fire != Previous.m_Fire)
-		m_aLastData[Slot].m_Fire = m_aInputData[Slot].m_Fire = Dummy.m_Fire;
-	if(Dummy.m_Hook != Previous.m_Hook)
-		m_aLastData[Slot].m_Hook = m_aInputData[Slot].m_Hook = Dummy.m_Hook;
+	m_InputOwner.ReleaseButtons(Slot, m_aInputData[Slot], m_aLastData[Slot]);
 }
 
 void CControls::CancelQpi(int Slot)
@@ -115,16 +103,18 @@ void CControls::OnPlayerDeath()
 
 void CControls::PrepareInputOwner()
 {
-	if(m_InputOwner.Slot() != g_Config.m_ClDummy && g_Config.m_QmQpi && Client()->DummyConnected() && GameClient()->QpiActive())
+	if(m_InputOwner.Slot() != g_Config.m_ClDummy && Client()->DummyConnected())
 		OnDummySwap();
+	// 必须先结清自动锤，再接收这次独立开火。即使只补发分身也走同一条路径。
+	if(!g_Config.m_ClDummyHammer)
+		m_InputOwner.LeaveHammer(m_aInputData, m_aLastData);
 }
 
 void CControls::OnDummySwap()
 {
 	const int Slot = g_Config.m_ClDummy;
-	m_InputOwner.Handoff(Slot, g_Config.m_ClDummyResetOnSwitch, m_aInputData, GameClient()->m_DummyInput, g_Config.m_QmQpi ? m_aLastData : nullptr, [&](int ResetSlot) {
+	m_InputOwner.Handoff(Slot, g_Config.m_ClDummyResetOnSwitch, m_aInputData, m_aLastData, [&](int ResetSlot) {
 		m_aQpiBoundHook[!Slot] = false;
-		ReleaseDummyButtons(Slot);
 		CancelQpi(!Slot);
 		for(auto &SpawnWeapon : m_aSpawnWeapon)
 			SpawnWeapon.Cancel();
@@ -565,35 +555,78 @@ void CControls::RecordDummyActions(int Slot, const SDummyInputRoute &Before)
 	m_DummyActions.Record(Before, After, Aim.m_TargetX, Aim.m_TargetY);
 }
 
-void CControls::LeaveDummyHammer(int LastHammer)
+void CControls::ResetDummyInput()
 {
 	PrepareInputOwner();
-	const int Slot = !g_Config.m_ClDummy;
-	auto &Dummy = GameClient()->m_DummyInput;
-	m_aQpiDummyButtons[Slot].LeaveHammer(Dummy, LastHammer);
-	m_aLastData[Slot].m_Fire = m_aInputData[Slot].m_Fire = Dummy.m_Fire;
+	const int Other = !m_InputOwner.Slot();
+	ReleaseDummyButtons(Other);
+	const auto Counters = SQmInputCounters::From(m_aInputData[Other]).Released();
+	ResetInput(Other, EHookReset::RELEASE_HELD);
+	Counters.Store(m_aInputData[Other]);
+	Counters.Store(m_aLastData[Other]);
+	m_InputOwner.Buttons(Other).RequestSend();
 }
 
 void CControls::OnDummyDisconnect()
 {
-	m_DummyActions.Cancel();
-	// 断开通知到来时配置已指回主号，缓冲仍可能属于主号。
-	ReleaseDummyButtons(!m_InputOwner.Slot());
-	if(g_Config.m_QmQpi)
-		OnDummySwap();
-	// 主号可能刚刚松开独立按键，下一包还要发送这次变化。
-	m_aQpiDummyButtons[IClient::CONN_DUMMY] = {};
-	m_QpiDummySlot = -1;
-	m_DummyLink = {};
+	// 通知到达时配置已指回主号。先结清主号在分身视角下的操作，再丢弃已断开的槽。
+	OnDummySwap();
+	constexpr int Slot = IClient::CONN_DUMMY;
+	m_aLastData[Slot] = {};
+	ResetInput(Slot, EHookReset::RELEASE_HELD, true);
+	m_aFastInput[Slot] = {};
+	m_aSpawnWeapon[Slot] = {};
+	m_aLastSpawnWeapon[Slot] = 0;
 }
 
-bool CControls::SampleDummyInput(CNetObj_PlayerInput &Output)
+void CControls::RebaseActions(int Slot, const SQmInputCounters &Counters, bool ResetMovement)
 {
-	const int Slot = g_Config.m_ClDummy;
+	CancelQpi(Slot);
+	m_aQpi[Slot] = {};
+	m_aQpiBoundHook[Slot] = false;
+	m_aFastInputHookAction[Slot] = false;
+	m_aFastInputFireAction[Slot] = false;
+	for(auto *pInput : {&m_aInputData[Slot], &m_aLastData[Slot], &m_aFastInput[Slot]})
+	{
+		Counters.Store(*pInput);
+		pInput->m_WantedWeapon = 0;
+		if(ResetMovement)
+		{
+			pInput->m_Direction = 0;
+			pInput->m_Jump = 0;
+			pInput->m_Hook = 0;
+		}
+	}
+	if(ResetMovement)
+	{
+		m_aInputDirectionLeft[Slot] = 0;
+		m_aInputDirectionRight[Slot] = 0;
+	}
+	m_InputOwner.Rebase(Slot, m_aInputData[Slot]);
+}
+
+int CControls::SnapDummyInput(int *pData, bool Force)
+{
+	const int Slot = m_InputOwner.Slot();
+	const int Other = !Slot;
+	auto &Physical = m_aInputData[Other];
+	if(g_Config.m_ClDummyHammer)
+	{
+		const auto *pHammer = m_InputOwner.SampleHammer(Physical, g_Config.m_ClDummyRestoreWeapon, [&] { return GameClient()->DummyHammerDirection(); });
+		if(!pHammer)
+			return 0;
+		mem_copy(pData, pHammer, sizeof(*pHammer));
+		return sizeof(*pHammer);
+	}
+	auto Output = Physical;
 	const auto *pMain = m_DummyLink.m_Copy ? &m_aQpi[Slot] : nullptr;
-	const bool Restore = m_aQpi[!Slot].CommitDummy(pMain, m_DummyLink.m_OwnButtons, Output);
-	const bool Buttons = m_aQpiDummyButtons[!Slot].TakeSend();
-	return Restore || Buttons;
+	const bool Restore = m_aQpi[Other].CommitDummy(pMain, m_DummyLink.m_OwnButtons, Output);
+	if(!m_InputOwner.CommitDummy(Output, Force || Restore))
+		return 0;
+	// 短按只写入发包副本，切人和菜单重置沿用实体键。
+	m_aLastData[Other] = Physical;
+	mem_copy(pData, &Output, sizeof(Output));
+	return sizeof(Output);
 }
 
 int CControls::SnapInput(int *pData, bool Force)
@@ -645,7 +678,7 @@ int CControls::SnapInput(int *pData, bool Force)
 	// 即使角色没有操作变化，缺基准时也要把重新同步请求带给服务器。
 	bool Send = Force || m_aLastData[g_Config.m_ClDummy].m_PlayerFlags != m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
-	Send |= m_aQpiDummyButtons[Slot].TakeSend();
+	Send |= m_InputOwner.Buttons(Slot).TakeSend();
 
 	m_aLastData[g_Config.m_ClDummy].m_PlayerFlags = m_aInputData[g_Config.m_ClDummy].m_PlayerFlags;
 
@@ -687,18 +720,12 @@ int CControls::SnapInput(int *pData, bool Force)
 			Route = m_DummyActions.Commit(Client()->PredGameTick(Slot), Route);
 		else
 			m_DummyActions.Cancel();
-		auto &Buttons = m_aQpiDummyButtons[!Slot];
-		m_DummyLink = Route.Link(Buttons);
-		if(g_Config.m_ClDummyCopyMoves || Route.m_Control || Buttons.Held())
+		if(Client()->DummyConnected() && !g_Config.m_ClDummyHammer)
 		{
-			auto &Dummy = GameClient()->m_DummyInput;
-			// QPI 关闭后仍要收完本次独立按键的松开，不能等下一次主号保活再发。
-			const bool TrackButtons = Precision || Buttons.Held();
-			const bool Changed = Route.Apply(Dummy, m_aInputData[Slot], Output, m_aLastData[Slot], TrackButtons ? &Buttons : nullptr);
-			// 接管分身后，复制移动只能计算这次新增的按键，不能重发已经采样的独立开火。
-			if(TrackButtons && Changed)
-				m_aLastData[!Slot].m_Fire = Dummy.m_Fire;
-			m_aInputData[!Slot] = Dummy;
+			auto &Buttons = m_InputOwner.Buttons(!Slot);
+			m_DummyLink = Route.Link(Buttons);
+			if(Route.Active() || Buttons.Held())
+				(void)Route.Apply(m_aInputData[!Slot], m_aInputData[Slot], Output, m_aLastData[Slot], &Buttons);
 		}
 
 		// stress testing
@@ -737,6 +764,7 @@ int CControls::SnapInput(int *pData, bool Force)
 		return 0;
 
 	m_LastSendTime = time_get();
+	m_InputOwner.Record(Slot, Output);
 	mem_copy(pData, &Output, sizeof(Output));
 	return sizeof(m_aInputData[0]);
 }
@@ -937,6 +965,7 @@ bool CControls::UpdateFastInput(int Slot, bool Local)
 
 bool CControls::CheckNewInput(bool Precision)
 {
+	PrepareInputOwner();
 	const int Slot = g_Config.m_ClDummy;
 	const int Other = Slot ^ 1;
 	const int OldDummy = m_QpiDummySlot;
@@ -957,12 +986,12 @@ bool CControls::CheckNewInput(bool Precision)
 	bool Changed = false;
 	// 单人操作和上锤模式都没有需要采样的分身键。分身和主控使用同一次鼠标取样，
 	// 独立控制的钩、跳、开火则使用分身自己的实时按键。
-	const auto &Buttons = m_aQpiDummyButtons[Other];
+	const auto &Buttons = m_InputOwner.Buttons(Other);
 	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl || Buttons.Held() || m_DummyActions.Pending()) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
 	{
 		m_QpiDummySlot = Other;
 		const auto Route = m_DummyActions.Preview(DummyRoute(true));
-		const auto &Dummy = GameClient()->m_DummyInput;
+		const auto &Dummy = m_aInputData[Other];
 		const auto Preview = Route.Preview(Dummy, Input, m_aLastData[Slot], Buttons);
 		const auto Link = Route.Link(Buttons);
 		Changed = Link != m_QpiDummyPreviewLink || Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy);

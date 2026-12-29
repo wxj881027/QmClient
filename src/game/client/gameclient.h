@@ -1116,6 +1116,7 @@ public:
 	bool HasSnapshotCharacter() const;
 	CPreInputPlayback PredictionPreInputs() const;
 	[[nodiscard]] bool PrepareSnapshotPrediction(int Tick, bool TrackShots);
+	vec2 DummyHammerDirection();
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;
 
 	int m_aNextChangeInfo[NUM_DUMMIES];
@@ -1123,10 +1124,6 @@ public:
 	// DDRace
 
 	int m_aLocalIds[NUM_DUMMIES];
-	CNetObj_PlayerInput m_DummyInput;
-	CNetObj_PlayerInput m_HammerInput;
-	unsigned int m_DummyFire;
-	int m_DummyHammerResends;
 	bool m_ReceivedDDNetPlayer;
 	bool m_ReceivedDDNetPlayerFinishTimes;
 	bool m_ReceivedDDNetPlayerFinishTimesMillis;

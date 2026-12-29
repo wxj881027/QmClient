@@ -27,22 +27,20 @@ inline int QmPracticeReleasedFireState(int FireState)
 }
 
 // 旁观时仍会执行 OnDirectInput。计数器直接归零会让 CountInput 把回绕算成按下，
-// 因此只释放当前角色的开火键，其余输入保持中性。
+// 因此释放当前角色的开火和滚轮键，其余输入保持中性。
 inline CNetObj_PlayerInput QmBuildPracticeSpectatorInput(const CNetObj_PlayerInput &Latest)
 {
 	CNetObj_PlayerInput Input = {};
 	Input.m_TargetY = -1;
-	Input.m_Fire = QmPracticeReleasedFireState(Latest.m_Fire);
+	SQmInputCounters::From(Latest).Released().Store(Input);
 	return Input;
 }
 
 // 压制动作请求：只改开火位图与换武器请求，不动瞄准、移动或钩子。
-inline void QmPracticeSuppressActionInput(CNetObj_PlayerInput &Input, int FireState)
+inline void QmPracticeSuppressActionInput(CNetObj_PlayerInput &Input, const SQmInputCounters &Released)
 {
-	Input.m_Fire = FireState & INPUT_STATE_MASK;
+	Released.Store(Input);
 	Input.m_WantedWeapon = 0;
-	Input.m_NextWeapon = 0;
-	Input.m_PrevWeapon = 0;
 }
 
 // 练习期间发往真实服务器的输入：保留瞄准与钩子（挂墙本体不会松钩掉落），
@@ -56,7 +54,7 @@ inline CNetObj_PlayerInput QmBuildPracticeServerLockedInput(const CNetObj_Player
 		Input.m_TargetX = 1;
 	Input.m_Direction = 0;
 	Input.m_Jump = 0;
-	QmPracticeSuppressActionInput(Input, QmPracticeReleasedFireState(Input.m_Fire));
+	QmPracticeSuppressActionInput(Input, SQmInputCounters::From(Input).Released());
 	Input.m_WantedWeapon = WantedWeapon;
 	return Input;
 }
@@ -68,7 +66,7 @@ inline void QmNeutralizePracticeInput(CNetObj_PlayerInput &Input)
 	Input.m_Direction = 0;
 	Input.m_Jump = 0;
 	Input.m_Hook = 0;
-	QmPracticeSuppressActionInput(Input, QmPracticeReleasedFireState(Input.m_Fire));
+	QmPracticeSuppressActionInput(Input, SQmInputCounters::From(Input).Released());
 	if(Input.m_TargetX == 0 && Input.m_TargetY == 0)
 	{
 		Input.m_TargetX = 1;

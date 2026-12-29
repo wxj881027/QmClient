@@ -588,10 +588,13 @@ namespace
 			struct
 			{
 				CNetObj_PlayerInput m_aInputData[2]{};
+				CNetObj_PlayerInput m_HammerInput{};
+				const CNetObj_PlayerInput &DummyInput(int Slot, bool Hammer) const
+				{
+					return Hammer ? m_HammerInput : m_aInputData[Slot];
+				}
 			} m_Controls;
 			int m_aLocalIds[2] = {1, 2};
-			CNetObj_PlayerInput m_DummyInput{};
-			CNetObj_PlayerInput m_HammerInput{};
 			CTeamsCore m_Teams;
 			CClientScene m_Scene;
 			const CClientScene &Scene() const { return m_Scene; }
@@ -719,9 +722,9 @@ TEST_F(QmWaterInputReader, DummySwitchAndHammerModeUseCurrentControlsAndRetained
 	auto &Other = m_Game.m_Controls.m_aInputData[1];
 	Other.m_Direction = -1;
 	Other.m_Jump = 1;
-	m_Game.m_DummyInput.m_Hook = 1;
-	m_Game.m_HammerInput.m_WantedWeapon = WEAPON_HAMMER + 1;
-	m_Game.m_HammerInput.m_Fire = 1;
+	Other.m_Hook = 1;
+	m_Game.m_Controls.m_HammerInput.m_WantedWeapon = WEAPON_HAMMER + 1;
+	m_Game.m_Controls.m_HammerInput.m_Fire = 1;
 	const auto Dummy = Read(2);
 	EXPECT_TRUE(Dummy.m_Icons.m_Hook);
 	EXPECT_FALSE(Dummy.m_Icons.m_Hammer);

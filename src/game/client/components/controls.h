@@ -69,12 +69,21 @@ public:
 	virtual void OnPlayerDeath();
 
 	int SnapInput(int *pData, bool Force = false);
-	bool SampleDummyInput(CNetObj_PlayerInput &Output);
+	int SnapDummyInput(int *pData, bool Force);
+	const CNetObj_PlayerInput &SampledInput(int Slot) const { return m_InputOwner.Sampled(Slot); }
+	const CNetObj_PlayerInput *HammerInput(int Slot) const { return m_InputOwner.Hammer(Slot); }
+	const CNetObj_PlayerInput &DummyInput(int Slot, bool Hammer) const
+	{
+		if(const auto *pPacket = Hammer ? HammerInput(Slot) : nullptr)
+			return *pPacket;
+		return m_aInputData[Slot];
+	}
+	void RebaseActions(int Slot, const SQmInputCounters &Counters, bool ResetMovement);
 	SInputLink SampledDummyLink() const { return m_DummyLink; }
 	SInputLink PreviewDummyLink(int Slot) const { return Slot == m_QpiDummySlot ? m_QpiDummyPreviewLink : DummyRoute(true).Link(); }
 	static SDummyInputRoute DummyRoute(bool AllowCopy);
 	void RecordDummyActions(int Slot, const SDummyInputRoute &Before);
-	void LeaveDummyHammer(int LastHammer);
+	void ResetDummyInput();
 	void OnDummyDisconnect();
 	void ClampMousePos();
 	static void ResetHeldInput(CNetObj_PlayerInput &LastInput, CNetObj_PlayerInput &Input, EHookReset HookReset, bool RebaseCounters = false)
@@ -115,7 +124,6 @@ private:
 	SInputLink m_QpiDummyPreviewLink = {};
 	CQmDummyInputOwner m_InputOwner;
 	CQpiDummyActions m_DummyActions;
-	CQpiDummyButtons m_aQpiDummyButtons[NUM_DUMMIES];
 	int m_QpiDummySlot = -1;
 	CNetObj_PlayerInput m_QpiDummyPreview{};
 	bool UpdateFastInput(int Slot, bool Local);

@@ -2101,57 +2101,16 @@ IGameClient::SInputSample CGameClient::OnSnapInput(int *pData, bool Dummy, bool 
 
 int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 {
+	m_Controls.PrepareInputOwner();
 	if(!Dummy)
-	{
-		// 退出自动上锤先同步松开的计数，再采本拍的独立开火，避免在分身发包时覆盖新按下。
-		if(!g_Config.m_ClDummyHammer && m_DummyFire != 0 && Client()->DummyConnected() && QpiActive())
-		{
-			m_Controls.LeaveDummyHammer(m_HammerInput.m_Fire);
-			m_DummyFire = 0;
-			m_DummyHammerResends = 0;
-		}
 		return m_Controls.SnapInput(pData, Force);
-	}
 	if(m_aLocalIds[!g_Config.m_ClDummy] < 0)
-	{
 		return 0;
-	}
+	return m_Controls.SnapDummyInput(pData, Force);
+}
 
-	if(!g_Config.m_ClDummyHammer)
-	{
-		m_DummyHammerResends = 0;
-		if(m_DummyFire != 0)
-		{
-			m_DummyInput.m_Fire = QmReleasedFireState(m_HammerInput.m_Fire);
-			m_DummyFire = 0;
-		}
-
-		auto Output = m_DummyInput;
-		const bool QpiChange = m_Controls.SampleDummyInput(Output);
-		if(!Force && !QpiChange && !Output.m_Direction && !Output.m_Jump && !Output.m_Hook)
-			return 0;
-
-		mem_copy(pData, &Output, sizeof(Output));
-		return sizeof(Output);
-	}
-
-	const SDummyHammerSnapDecision HammerSnap = QmResolveDummyHammerSnap(m_DummyFire, m_DummyHammerResends);
-	m_DummyFire = HammerSnap.m_DummyFire;
-	m_DummyHammerResends = HammerSnap.m_DummyHammerResends;
-	if(HammerSnap.m_Action == EDummyHammerSnapAction::NONE)
-		return 0;
-	if(HammerSnap.m_Action == EDummyHammerSnapAction::RESEND)
-	{
-		// 重复发送最新的 Fire counter，避免单个非 Vital 输入包丢失导致吞锤。
-		mem_copy(pData, &m_HammerInput, sizeof(m_HammerInput));
-		return sizeof(m_HammerInput);
-	}
-
-	m_HammerInput.m_Fire = QmPressedFireState(m_HammerInput.m_Fire);
-	m_HammerInput.m_WantedWeapon = WEAPON_HAMMER + 1;
-	if(!g_Config.m_ClDummyRestoreWeapon)
-		m_DummyInput.m_WantedWeapon = WEAPON_HAMMER + 1;
-
+vec2 CGameClient::DummyHammerDirection()
+{
 	const int DummyId = m_aLocalIds[!g_Config.m_ClDummy];
 	vec2 Dir = m_LocalInputPos - m_aClients[DummyId].m_Predicted.m_Pos;
 	// 直接开火发生在输入拍推进之前。QPI 的显示提前量、冻结延迟和上一帧插值都不能改变锤子的方向。
@@ -2174,11 +2133,7 @@ int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 				Dir = pLocalChar->Core()->m_Pos - pDummyChar->Core()->m_Pos;
 		}
 	}
-	m_HammerInput.m_TargetX = (int)Dir.x;
-	m_HammerInput.m_TargetY = (int)Dir.y;
-
-	mem_copy(pData, &m_HammerInput, sizeof(m_HammerInput));
-	return sizeof(m_HammerInput);
+	return Dir;
 }
 
 bool CGameClient::GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const CCharacter *pDummyChar, int LocalTee, int DummyTee) const
@@ -2188,7 +2143,10 @@ bool CGameClient::GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const C
 
 	if(g_Config.m_ClDummyHammer)
 	{
-		DummyFastInput = m_HammerInput;
+		const auto *pHammer = m_Controls.HammerInput(DummyTee);
+		if(!pHammer)
+			return false;
+		DummyFastInput = *pHammer;
 		return true;
 	}
 
@@ -2463,10 +2421,6 @@ void CGameClient::OnReset()
 	std::fill(std::begin(m_aNextChangeInfo), std::end(m_aNextChangeInfo), -1);
 	std::fill(std::begin(m_aLocalIds), std::end(m_aLocalIds), -1);
 	m_QmDummyDistanceLink = {};
-	m_DummyInput = {};
-	m_HammerInput = {};
-	m_DummyFire = 0;
-	m_DummyHammerResends = 0;
 	m_ReceivedDDNetPlayer = false;
 	m_ReceivedDDNetPlayerFinishTimes = false;
 	m_ReceivedDDNetPlayerFinishTimesMillis = false;
@@ -2978,7 +2932,7 @@ void CGameClient::OnDummyDisconnect()
 	m_HammerHitTracker.Reset();
 	m_PendingHammerHits.Reset();
 	std::fill(std::begin(m_aConfirmedHammerHitEvent), std::end(m_aConfirmedHammerHitEvent), false);
-	m_FastPractice.InvalidateBufferedInputState();
+	m_FastPractice.OnDummyDisconnect();
 }
 
 void CGameClient::OnDummyManualDisconnect()
@@ -8447,16 +8401,7 @@ void CGameClient::DummyResetInput()
 	if(!Client()->DummyConnected())
 		return;
 
-	m_Controls.PrepareInputOwner();
-	if((m_DummyInput.m_Fire & 1) != 0)
-		m_DummyInput.m_Fire++;
-	m_DummyInput.m_Fire &= INPUT_STATE_MASK;
-
-	m_Controls.ResetInput(!g_Config.m_ClDummy);
-	m_Controls.m_aInputData[!g_Config.m_ClDummy].m_Hook = 0;
-	m_Controls.m_aInputData[!g_Config.m_ClDummy].m_Fire = m_DummyInput.m_Fire;
-
-	m_DummyInput = m_Controls.m_aInputData[!g_Config.m_ClDummy];
+	m_Controls.ResetDummyInput();
 }
 
 bool CGameClient::CanDisplayWarning() const

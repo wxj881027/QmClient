@@ -1980,7 +1980,7 @@ bool CFastPractice::UpdateLocalPrediction()
 		CNetObj_PlayerInput LocalPracticeInput = GameClient()->m_Controls.m_aInputData[g_Config.m_ClDummy];
 		CNetObj_PlayerInput DummyPracticeInput = {};
 		if(pDummyChar)
-			DummyPracticeInput = g_Config.m_ClDummyHammer ? GameClient()->m_HammerInput : GameClient()->m_DummyInput;
+			DummyPracticeInput = GameClient()->m_Controls.DummyInput(!g_Config.m_ClDummy, g_Config.m_ClDummyHammer);
 		CNetObj_PlayerInput *pInputData = &LocalPracticeInput;
 		CNetObj_PlayerInput *pDummyInputData = pDummyChar ? &DummyPracticeInput : nullptr;
 
@@ -1989,9 +1989,9 @@ bool CFastPractice::UpdateLocalPrediction()
 		if(SuppressTransitionTick || SuppressCooldownTick)
 		{
 			// 开火状态沿用上一 tick，避免把松手边沿当成一次开火。
-			QmPracticeSuppressActionInput(*pInputData, pLocalChar->LatestInput()->m_Fire);
+			QmPracticeSuppressActionInput(*pInputData, SQmInputCounters::From(*pLocalChar->LatestInput()).Released());
 			if(pDummyInputData)
-				QmPracticeSuppressActionInput(*pDummyInputData, pDummyChar->LatestInput()->m_Fire);
+				QmPracticeSuppressActionInput(*pDummyInputData, SQmInputCounters::From(*pDummyChar->LatestInput()).Released());
 			if(m_InputSuppressTicks > 0)
 				m_InputSuppressTicks--;
 			m_SuppressFireOnNextPredictTick = false;
@@ -2133,7 +2133,7 @@ int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int Loca
 
 		CNetObj_PlayerInput LocalFastInput = GameClient()->m_Controls.m_aFastInput[LocalTee];
 		CNetObj_PlayerInput DummyFastInput = {};
-		CNetObj_PlayerInput DummyVisualInput = pDummyChar ? GameClient()->m_DummyInput : CNetObj_PlayerInput{};
+		CNetObj_PlayerInput DummyVisualInput = pDummyChar ? GameClient()->m_Controls.DummyInput(!g_Config.m_ClDummy, g_Config.m_ClDummyHammer) : CNetObj_PlayerInput{};
 		CNetObj_PlayerInput *pInputData = &LocalFastInput;
 		CNetObj_PlayerInput *pDummyInputData = pDummyChar ? &DummyVisualInput : nullptr;
 		FilterPracticeInput(*pInputData, LocalInputConn, false);

@@ -1,5 +1,6 @@
 #include <game/client/components/qmclient/practice_branch_state.h>
 #include <game/client/prediction/gameworld.h>
+#include <game/gamecore.h>
 
 #include <gtest/gtest.h>
 
@@ -38,8 +39,10 @@ TEST(QmFastPracticeServerInput, LockReleasesMovementJumpAndWeaponRequests)
 	EXPECT_EQ(Locked.m_Direction, 0);
 	EXPECT_EQ(Locked.m_Jump, 0);
 	EXPECT_EQ(Locked.m_WantedWeapon, 0);
-	EXPECT_EQ(Locked.m_NextWeapon, 0);
+	EXPECT_EQ(Locked.m_NextWeapon, 2);
+	EXPECT_EQ(CountInput(1, Locked.m_NextWeapon).m_Presses, 0);
 	EXPECT_EQ(Locked.m_PrevWeapon, 0);
+	EXPECT_EQ(CountInput(-1, Locked.m_PrevWeapon).m_Presses, 0);
 }
 
 TEST(QmFastPracticeServerInput, LockKeepsAimAndHookSoTheRealTeeStaysAttached)

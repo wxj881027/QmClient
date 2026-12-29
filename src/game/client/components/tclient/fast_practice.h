@@ -60,6 +60,7 @@ public:
 	// 「练习开启且不在旁观」判定，统一成一个入口，避免口径在四处漂移。
 	bool ForcePredictPractice() const;
 	void InvalidateBufferedInputState();
+	void OnDummyDisconnect();
 	bool IsPracticeParticipant(int ClientId) const;
 	// 使用与 IsPracticeParticipant 相同的连接绑定，不从当前视角或上一份分支世界反推。
 	std::array<int, 2> ParticipantIds() const

@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_DUMMY_INPUT_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_DUMMY_INPUT_H
 
+#include <base/vmath.h>
+
 #include <engine/client/enums.h>
 
 #include <generated/protocol.h>
@@ -8,16 +10,9 @@
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/prediction/qpi_input.h>
 
-// 分身切换与分身自动上锤的纯判定。
-//
-// 切换时新受控连接必须继承旧分身的开火位图：否则按住的开火键会在切换
-// 瞬间丢失按下状态，玩家要再按一次才能继续开火。自动上锤按固定节拍刷新
-// 并按同一份输入重发若干包，单个非关键包丢失时不能吞锤。
-// CGameClient 只负责把这里的判定结果写入输入缓冲并发送。
-
 // 只跟踪由独立控制实际按下的键。临时关闭控制、菜单或切换视角时，
 // 手动留给分身的钩子仍归玩家。松开请求跟着物理连接，直到该连接真正被取样。
-class CQpiDummyButtons
+class CQmDummyButtons
 {
 	bool m_Jump = false;
 	bool m_Fire = false;
@@ -42,6 +37,8 @@ public:
 		Dummy.m_Fire = QmInputCounterAfterEvent(LastHammer, 0);
 		m_Send = true;
 	}
+
+	void RequestSend() { m_Send = true; }
 
 	bool TakeSend()
 	{
@@ -105,14 +102,11 @@ struct SDummyInputRoute
 
 	bool Active() const { return m_Copy || m_Control; }
 
-	SInputLink Link(const CQpiDummyButtons &Buttons = {}) const { return Buttons.Link(m_Copy, m_Control); }
+	SInputLink Link(const CQmDummyButtons &Buttons = {}) const { return Buttons.Link(m_Copy, m_Control); }
 
 	// 返回独立控制的按钮是否发生变化。普通复制移动仍由主号发包节拍驱动。
-	[[nodiscard]] bool Apply(CNetObj_PlayerInput &Dummy, const CNetObj_PlayerInput &Physical, const CNetObj_PlayerInput &Sample, const CNetObj_PlayerInput &Last, CQpiDummyButtons *pButtons = nullptr) const
+	[[nodiscard]] bool Apply(CNetObj_PlayerInput &Dummy, const CNetObj_PlayerInput &Physical, const CNetObj_PlayerInput &Sample, const CNetObj_PlayerInput &Last, CQmDummyButtons *pButtons = nullptr) const
 	{
-		const int OldJump = Dummy.m_Jump;
-		const int OldFire = Dummy.m_Fire;
-		const int OldHook = Dummy.m_Hook;
 		bool Released = false;
 		if(pButtons && !m_Control && pButtons->Held())
 		{
@@ -147,18 +141,11 @@ struct SDummyInputRoute
 		if(!m_Control)
 			return Released;
 
-		if(pButtons)
-			return pButtons->Apply(Dummy, m_Jump, m_Fire, m_Hook);
-		Dummy.m_Jump = m_Jump;
-		Dummy.m_Hook = m_Hook;
-		if(m_Fire)
-			Dummy.m_Fire = m_Fire;
-		else if((Dummy.m_Fire & 1) != 0)
-			Dummy.m_Fire = QmInputCounterAfterEvent(Dummy.m_Fire, 0);
-		return OldJump != Dummy.m_Jump || OldFire != Dummy.m_Fire || OldHook != Dummy.m_Hook;
+		CQmDummyButtons Temporary;
+		return (pButtons ? *pButtons : Temporary).Apply(Dummy, m_Jump, m_Fire, m_Hook);
 	}
 
-	CNetObj_PlayerInput Preview(CNetObj_PlayerInput Dummy, const CNetObj_PlayerInput &Sample, const CNetObj_PlayerInput &Last, CQpiDummyButtons Buttons = {}) const
+	CNetObj_PlayerInput Preview(CNetObj_PlayerInput Dummy, const CNetObj_PlayerInput &Sample, const CNetObj_PlayerInput &Last, CQmDummyButtons Buttons = {}) const
 	{
 		// 预览不修改计数器或消费输入队列。主号已经解析过短按，直接把本拍的最终按钮交给副本。
 		(void)Apply(Dummy, Sample, Sample, Last, &Buttons);
@@ -313,40 +300,6 @@ inline int QmDummyResetSlot(int ResetMode, int Dummy)
 	return ResetMode == 2 ? Dummy : 1 - Dummy;
 }
 
-// 分身切换的输入交接。DummyInput 是发往新分身的输入缓冲，
-// InactiveInputData 是刚被切出去的连接的历史输入，
-// ActiveInputData 是刚受控连接的输入。新受控连接沿用旧分身的开火位图。
-inline void QmApplyDummySwap(const CNetObj_PlayerInput &InactiveInputData, CNetObj_PlayerInput &DummyInput, CNetObj_PlayerInput &ActiveInputData)
-{
-	const int PrevDummyFire = DummyInput.m_Fire;
-	DummyInput = InactiveInputData;
-	ActiveInputData.m_Fire = PrevDummyFire;
-}
-
-// 按键回调可能在引擎切换视角之前执行。缓冲归属独立于视角，
-// 首个新操作和随后的视角通知只交接一次，不能覆盖新槽位已经收到的输入。
-class CQmDummyInputOwner
-{
-	int m_Slot = 0;
-
-public:
-	int Slot() const { return m_Slot; }
-	void Reset(int Slot) { m_Slot = Slot; }
-
-	template<typename TPrepare>
-	void Handoff(int Slot, int ResetMode, CNetObj_PlayerInput *pInputs, CNetObj_PlayerInput &Dummy, CNetObj_PlayerInput *pLast, TPrepare Prepare)
-	{
-		if(m_Slot == Slot)
-			return;
-		Prepare(QmDummyResetSlot(ResetMode, Slot));
-		QmApplyDummySwap(pInputs[m_Slot], Dummy, pInputs[Slot]);
-		// 复制移动和短按瞄准都按上次已发送的开火计数来识别新边沿。
-		if(pLast)
-			pLast[Slot].m_Fire = pInputs[Slot].m_Fire;
-		m_Slot = Slot;
-	}
-};
-
 // 分身自动上锤：每 QM_DUMMY_HAMMER_INTERVAL 个 SnapInput 刷新一锤，
 // 之后的 QM_DUMMY_HAMMER_RESENDS 包重发同一发锤输入。
 inline constexpr int QM_DUMMY_HAMMER_INTERVAL = 25;
@@ -385,5 +338,134 @@ inline SDummyHammerSnapDecision QmResolveDummyHammerSnap(unsigned int DummyFire,
 	Decision.m_Action = EDummyHammerSnapAction::REFRESH;
 	return Decision;
 }
+
+// 按键、预览和网络采样共享物理连接编号。分身直接使用该连接的实体键；
+// 自动锤只替换当次采样，不会覆盖关掉自动锤后应恢复的方向、钩子和武器。
+class CQmDummyInputOwner
+{
+	int m_Slot = 0;
+	CQmDummyButtons m_aButtons[NUM_DUMMIES]{};
+	CNetObj_PlayerInput m_aSampled[NUM_DUMMIES]{};
+	bool m_HammerActive = false;
+	unsigned m_HammerStep = 0;
+	int m_Resends = 0;
+
+	void CancelHammer()
+	{
+		m_HammerActive = false;
+		m_HammerStep = 0;
+		m_Resends = 0;
+	}
+
+public:
+	int Slot() const { return m_Slot; }
+	void Reset(int Slot)
+	{
+		*this = {};
+		m_Slot = Slot;
+	}
+	void Rebase(int Slot, const CNetObj_PlayerInput &Sample)
+	{
+		if(Slot != m_Slot)
+			CancelHammer();
+		m_aButtons[Slot] = {};
+		m_aSampled[Slot] = Sample;
+	}
+	CQmDummyButtons &Buttons(int Slot) { return m_aButtons[Slot]; }
+	const CNetObj_PlayerInput &Sampled(int Slot) const { return m_aSampled[Slot]; }
+	void Record(int Slot, const CNetObj_PlayerInput &Output) { m_aSampled[Slot] = Output; }
+
+	const CNetObj_PlayerInput *Hammer(int Slot) const
+	{
+		return m_HammerActive && Slot != m_Slot ? &m_aSampled[Slot] : nullptr;
+	}
+
+	// 生成新一锤才需要查询两个角色的位置。补发必须逐字段相同，不能用新的准星。
+	template<typename TAim>
+	const CNetObj_PlayerInput *SampleHammer(CNetObj_PlayerInput &Physical, bool RestoreWeapon, TAim Aim)
+	{
+		const auto Snap = QmResolveDummyHammerSnap(m_HammerStep, m_Resends);
+		m_HammerStep = Snap.m_DummyFire % QM_DUMMY_HAMMER_INTERVAL;
+		m_Resends = Snap.m_DummyHammerResends;
+		if(Snap.m_Action == EDummyHammerSnapAction::NONE)
+			return nullptr;
+		auto &Packet = m_aSampled[!m_Slot];
+		if(Snap.m_Action == EDummyHammerSnapAction::REFRESH)
+		{
+			auto Counters = SQmInputCounters::From(Packet).Released();
+			Counters.m_Fire = QmPressedFireState(Packet.m_Fire) & INPUT_STATE_MASK;
+			Packet = {};
+			Counters.Store(Packet);
+			Packet.m_WantedWeapon = WEAPON_HAMMER + 1;
+			if(!RestoreWeapon)
+				Physical.m_WantedWeapon = Packet.m_WantedWeapon;
+			const vec2 Direction = Aim();
+			Packet.m_TargetX = static_cast<int>(Direction.x);
+			Packet.m_TargetY = static_cast<int>(Direction.y);
+			m_HammerActive = true;
+		}
+		return &Packet;
+	}
+
+	void ReleaseButtons(int Slot, CNetObj_PlayerInput &Physical, CNetObj_PlayerInput &Last)
+	{
+		auto &Buttons = m_aButtons[Slot];
+		if(!Buttons.Held())
+			return;
+		const auto Previous = Physical;
+		Buttons.Release(Physical);
+		// 菜单重置会读上次实体键，不能再恢复已释放的独立按键。
+		if(Physical.m_Jump != Previous.m_Jump)
+			Last.m_Jump = Physical.m_Jump;
+		if(Physical.m_Fire != Previous.m_Fire)
+			Last.m_Fire = Physical.m_Fire;
+		if(Physical.m_Hook != Previous.m_Hook)
+			Last.m_Hook = Physical.m_Hook;
+	}
+
+	void LeaveHammer(CNetObj_PlayerInput *pInputs, CNetObj_PlayerInput *pLast)
+	{
+		if(!m_HammerActive)
+			return;
+		const int Other = !m_Slot;
+		const auto &Packet = m_aSampled[Other];
+		auto &Physical = pInputs[Other];
+		m_aButtons[Other].LeaveHammer(Physical, Packet.m_Fire);
+		Physical.m_NextWeapon = Packet.m_NextWeapon;
+		Physical.m_PrevWeapon = Packet.m_PrevWeapon;
+		SQmInputCounters::From(Physical).Store(pLast[Other]);
+		CancelHammer();
+	}
+
+	// 分身静止时也必须送出最后一次松开。只移动准星依然沿用原来的保活节拍。
+	bool CommitDummy(const CNetObj_PlayerInput &Output, bool Force)
+	{
+		const int Other = !m_Slot;
+		const bool Requested = m_aButtons[Other].TakeSend();
+		if(!Force && !Requested && !Output.m_Direction && !Output.m_Jump && !Output.m_Hook &&
+			!QmInputActionsChanged(Output, m_aSampled[Other]))
+			return false;
+		Record(Other, Output);
+		return true;
+	}
+
+	// 按键回调可能先于视角通知。交接一次后，迟到的通知不能覆盖首个新操作。
+	template<typename TPrepare>
+	void Handoff(int Slot, int ResetMode, CNetObj_PlayerInput *pInputs, CNetObj_PlayerInput *pLast, TPrepare Prepare)
+	{
+		if(m_Slot == Slot)
+			return;
+		LeaveHammer(pInputs, pLast);
+		ReleaseButtons(Slot, pInputs[Slot], pLast[Slot]);
+		const auto Counters = SQmInputCounters::From(pInputs[Slot]);
+		Prepare(QmDummyResetSlot(ResetMode, Slot));
+		// 复制移动按本次计数与历史之差工作。交接时同步三项，避免再次复制已送出的滚轮。
+		Counters.Store(pInputs[Slot]);
+		Counters.Store(pLast[Slot]);
+		if(QmInputActionsChanged(pInputs[Slot], m_aSampled[Slot]))
+			m_aButtons[Slot].RequestSend();
+		m_Slot = Slot;
+	}
+};
 
 #endif

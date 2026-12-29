@@ -192,7 +192,7 @@ TEST(QmPracticeInputLock, ExitResumesFromTheLockedFireCounterOfEachConnection)
 	{
 		SCOPED_TRACE(Slot);
 		const int ServerFire = Slot == 0 ? Main.m_Fire : Dummy.m_Fire;
-		EXPECT_EQ(Lock.ReleasedFireState(Slot), ServerFire);
+		EXPECT_EQ(Lock.Released(Slot).m_Fire, ServerFire);
 		for(int PracticeFire : {27, 28})
 		{
 			CNetObj_PlayerInput Packet = MakeInput();

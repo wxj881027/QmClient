@@ -302,7 +302,7 @@ public:
 		if(Id == Local)
 			pLocalInput = &Game.m_Controls.m_aInputData[Dummy];
 		else if(Own)
-			pLocalInput = Config.m_ClDummyHammer ? &Game.m_HammerInput : &Game.m_DummyInput;
+			pLocalInput = &Game.m_Controls.DummyInput(!Dummy, Config.m_ClDummyHammer);
 		if(Requested.m_Hammer)
 			Result.m_Icons.m_Hammer = QmShouldMarkWaterHammer(Player.m_FreezeEnd, Player.m_LiveFrozen, Game.Scene().Character(Id).m_Cur.m_Weapon, Pre, pLocalInput);
 		if(Requested.m_Hook)

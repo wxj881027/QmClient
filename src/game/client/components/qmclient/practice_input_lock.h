@@ -22,6 +22,16 @@ public:
 		m_aPostPracticeWaitFireRelease.fill(false);
 	}
 
+	void Forget(int Slot)
+	{
+		m_aLockedInputs[Slot] = {};
+		m_aHasLockedInputs[Slot] = false;
+		m_aPendingSend[Slot] = false;
+		m_aReleased[Slot] = {};
+		m_aPostPracticeSuppressTicks[Slot] = 0;
+		m_aPostPracticeWaitFireRelease[Slot] = false;
+	}
+
 	void ClearLocks()
 	{
 		m_aLockedInputs = {};
@@ -54,7 +64,7 @@ public:
 			return false;
 		m_aLockedInputs[Slot] = QmBuildPracticeServerLockedInput(ServerInput, WantedWeapon);
 		// 退出时接续这条连接实际锁定的计数，练习中的开火和旁观都不能覆盖它。
-		m_aReleasedFireStates[Slot] = m_aLockedInputs[Slot].m_Fire;
+		m_aReleased[Slot] = SQmInputCounters::From(m_aLockedInputs[Slot]);
 		m_aHasLockedInputs[Slot] = true;
 		return true;
 	}
@@ -64,9 +74,9 @@ public:
 		return Slot >= 0 && Slot < NUM_DUMMIES && m_aHasLockedInputs[Slot];
 	}
 
-	int ReleasedFireState(int Slot) const
+	SQmInputCounters Released(int Slot) const
 	{
-		return Slot >= 0 && Slot < NUM_DUMMIES ? m_aReleasedFireStates[Slot] : 0;
+		return Slot >= 0 && Slot < NUM_DUMMIES ? m_aReleased[Slot] : SQmInputCounters{};
 	}
 
 	// 退出练习后按槽位压制的 tick 数；每个槽位独立倒计时。
@@ -92,7 +102,7 @@ public:
 				// m_Fire 是计数器，只有 bit0 表示本 tick 按下；偶数（包括已释放
 				// 计数器 2/4…）仍然是松开状态，不能用整个位图判断。
 				const bool FireHeld = (Input.m_Fire & 1) != 0;
-				QmPracticeSuppressActionInput(Input, m_aReleasedFireStates[Slot]);
+				QmPracticeSuppressActionInput(Input, m_aReleased[Slot]);
 				if(!FireHeld)
 					m_aPostPracticeWaitFireRelease[Slot] = false;
 				if(m_aPostPracticeSuppressTicks[Slot] > 0)
@@ -101,7 +111,7 @@ public:
 			}
 			if(m_aPostPracticeSuppressTicks[Slot] > 0)
 			{
-				QmPracticeSuppressActionInput(Input, m_aReleasedFireStates[Slot]);
+				QmPracticeSuppressActionInput(Input, m_aReleased[Slot]);
 				m_aPostPracticeSuppressTicks[Slot]--;
 			}
 			return;
@@ -116,7 +126,7 @@ private:
 	std::array<CNetObj_PlayerInput, NUM_DUMMIES> m_aLockedInputs{};
 	std::array<bool, NUM_DUMMIES> m_aHasLockedInputs{};
 	std::array<bool, NUM_DUMMIES> m_aPendingSend{};
-	std::array<int, NUM_DUMMIES> m_aReleasedFireStates{};
+	std::array<SQmInputCounters, NUM_DUMMIES> m_aReleased{};
 	std::array<int, NUM_DUMMIES> m_aPostPracticeSuppressTicks{};
 	std::array<bool, NUM_DUMMIES> m_aPostPracticeWaitFireRelease{};
 };

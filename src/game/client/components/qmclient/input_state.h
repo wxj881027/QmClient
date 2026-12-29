@@ -36,6 +36,32 @@ inline int QmInputCounterAfterEvent(int CurrentState, int PressedState)
 	return CurrentState & INPUT_STATE_MASK;
 }
 
+// 开火和两种滚轮切枪都使用循环计数。切换输入来源时必须一起移交，
+// 把非零值直接清空会被服务器解释成跨越回绕点的多次按键。
+struct SQmInputCounters
+{
+	int m_Fire = 0;
+	int m_NextWeapon = 0;
+	int m_PrevWeapon = 0;
+
+	static SQmInputCounters From(const CNetObj_PlayerInput &Input)
+	{
+		return {Input.m_Fire & INPUT_STATE_MASK, Input.m_NextWeapon & INPUT_STATE_MASK, Input.m_PrevWeapon & INPUT_STATE_MASK};
+	}
+
+	SQmInputCounters Released() const
+	{
+		return {QmInputCounterAfterEvent(m_Fire, 0), QmInputCounterAfterEvent(m_NextWeapon, 0), QmInputCounterAfterEvent(m_PrevWeapon, 0)};
+	}
+
+	void Store(CNetObj_PlayerInput &Input) const
+	{
+		Input.m_Fire = m_Fire;
+		Input.m_NextWeapon = m_NextWeapon;
+		Input.m_PrevWeapon = m_PrevWeapon;
+	}
+};
+
 // 生成「本 tick 按下」的计数器：保证为奇数并与旧值不同。
 inline int QmPressedFireState(int FireState)
 {
