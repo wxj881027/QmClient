@@ -38,11 +38,14 @@ private:
 	float m_aAdjustSpeed[NUM_ADJUSTDIRECTIONS];
 
 public:
+	static constexpr bool IsSpike(int TimeLeft) { return TimeLeft < -50; }
+
 	void Init(int64_t Target);
 	void SetAdjustSpeed(EAdjustDirection Direction, float Value);
 
 	int64_t Get(int64_t Now) const;
 	int64_t GetWithoutMargin(int64_t Now) const;
+	int64_t AppliedMargin(int64_t Now) const;
 
 	void UpdateInt(int64_t Target);
 	EUpdateStatus Update(CGraph *pGraph, int64_t Target, int TimeLeft, EAdjustDirection AdjustDirection);

@@ -369,9 +369,6 @@ class CClient : public IClient, public CDemoPlayer::IListener
 
 	std::chrono::nanoseconds m_PredictionMargin = std::chrono::milliseconds(10);
 	CInputTiming m_InputTiming;
-	int64_t m_AutoMarginLastSampleTime = 0;
-	float m_AutoMarginLatencyAverageMs = 0.0f;
-	float m_AutoMarginLatencyJitterMs = 0.0f;
 
 	//
 	bool m_CanReceiveServerCapabilities = false;
@@ -561,6 +558,8 @@ public:
 
 	IGraphics::CTextureHandle GetDebugFont() const override { return m_DebugFont; }
 
+	bool SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload);
+	void RequestSnapshot(int Conn);
 	void SendInput();
 
 	// TODO: OPT: do this a lot smarter!

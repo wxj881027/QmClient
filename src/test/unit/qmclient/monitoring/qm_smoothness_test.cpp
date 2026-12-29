@@ -63,3 +63,19 @@ TEST(QmSmoothness, MouseUsesLatestAcceptedMotionAndResetsOnInterruption)
 	Samples.Reset();
 	EXPECT_EQ(Samples.DrawCursor(0), 0);
 }
+
+TEST(QmSmoothness, SnapshotCanOnlyBackfillTheRequestedLiveFrame)
+{
+	qm_smoothness::CRing<int, 2> Ring;
+	EXPECT_EQ(Ring.Find(0), nullptr);
+	Ring.Append() = 10;
+	EXPECT_EQ(Ring.Find(2), nullptr);
+	Ring.Append() = 20;
+	ASSERT_NE(Ring.Find(1), nullptr);
+	*Ring.Find(1) = 11;
+	EXPECT_EQ(Ring.At(0), 11);
+	Ring.Append() = 30;
+	EXPECT_EQ(Ring.Find(1), nullptr);
+	EXPECT_EQ(Ring.Find(3), &Ring.At(1));
+	EXPECT_EQ(Ring.At(1), 30);
+}

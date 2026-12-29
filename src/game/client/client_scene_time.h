@@ -111,10 +111,15 @@ struct SSceneCharacterEffects
 	bool m_IsInFreeze = false;
 	bool m_Invincible = false;
 
+	static SSceneCharacterEffects Capture(const SSceneCharacterEffects &Effects) { return Effects; }
+
 	template<typename TCore>
 	static SSceneCharacterEffects Capture(const TCore &Core)
 	{
-		return {Core.m_FreezeStart, Core.m_FreezeEnd, Core.m_LiveFrozen, Core.m_IsInFreeze, Core.m_Invincible};
+		// 同一拍可先计时冻再深冻。保留物理倒计时，发布时与服务端一样以深冻优先。
+		// 关闭冻结预测时仍保留没有倒计时的快照，不凭地图格额外显示冻结。
+		const int End = Core.m_DeepFrozen && Core.m_FreezeEnd > 0 ? -1 : Core.m_FreezeEnd;
+		return {Core.m_FreezeStart, End, Core.m_LiveFrozen, Core.m_IsInFreeze, Core.m_Invincible};
 	}
 };
 

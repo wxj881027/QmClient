@@ -45,7 +45,7 @@ void CPickup::Tick()
 		if(!PredictDDRace)
 			return;
 		ForEachCharacter([&](CCharacter *pChr) {
-			if(pChr->IsSuper())
+			if(pChr->Team() == pChr->TeamsCore()->TeamSuper())
 				return;
 			bool CreateSound = false;
 			for(int Weapon = WEAPON_SHOTGUN; Weapon < NUM_WEAPONS; ++Weapon)
@@ -132,9 +132,10 @@ void CPickup::Move()
 {
 	if(GameWorld()->GameTick() % (int)(GameWorld()->GameTickSpeed() * 0.15f) == 0)
 	{
-		if(Collision()->MoverSpeed(m_Pos.x, m_Pos.y, &m_Core))
+		if(Collision()->MoverSpeed(m_Pos.x, m_Pos.y, &m_Core) && !m_IsCoreActive)
 		{
 			m_IsCoreActive = true;
+			GameWorld()->PickupStartedMoving(*this);
 		}
 		m_Pos += m_Core;
 	}
@@ -143,15 +144,21 @@ void CPickup::Move()
 CPickup::CPickup(CGameWorld *pGameWorld, int Id, const CPickupData *pPickup) :
 	CEntity(pGameWorld, ENTITY_TYPE, vec2(0, 0), gs_PickupPhysSize)
 {
-	m_Pos = pPickup->m_Pos;
-	m_Type = pPickup->m_Type;
-	m_Subtype = pPickup->m_Subtype;
 	m_Core = vec2(0.f, 0.f);
 	m_IsCoreActive = false;
 	m_Id = Id;
-	m_Number = pPickup->m_SwitchNumber;
+	Read(*pPickup);
+}
+
+void CPickup::Read(const CPickupData &Data)
+{
+	// 同编号、同位置的拾取物仍可能更换开关或显示标记。保留平台赋予的运动速度。
+	m_Pos = Data.m_Pos;
+	m_Type = Data.m_Type;
+	m_Subtype = Data.m_Subtype;
+	m_Number = Data.m_SwitchNumber;
 	m_Layer = m_Number > 0 ? LAYER_SWITCH : LAYER_GAME;
-	m_Flags = pPickup->m_Flags;
+	m_Flags = Data.m_Flags;
 }
 
 bool CPickup::FillInfo(CNetObj_Pickup *pPickup)

@@ -88,9 +88,8 @@ CGameWorld::CGameWorld()
 
 CGameWorld::~CGameWorld()
 {
+	DetachPrediction();
 	ClearEntities(false);
-	OnModified();
-	QmCopyLinks::Unlink(*this);
 }
 
 void CGameWorld::Init(CCollision *pCollision, CTuningParams *pTuningList, const CMapBugs *pMapBugs)
@@ -372,6 +371,8 @@ void CGameWorld::InsertEntity(CEntity *pEnt, bool Last)
 	InvalidateChildPrediction();
 	pEnt->m_pGameWorld = this;
 	m_aEntities[Type].Insert(pEnt, Last);
+	if(Type == ENTTYPE_PICKUP && static_cast<CPickup *>(pEnt)->InDDNetTile())
+		PickupStartedMoving(*static_cast<CPickup *>(pEnt));
 	if(Type == ENTTYPE_DOOR)
 		InvalidateDoorOrder();
 	if(m_IndexedTypes[Type])
@@ -383,6 +384,10 @@ void CGameWorld::InsertEntity(CEntity *pEnt, bool Last)
 		auto *pChar = static_cast<CCharacter *>(pEnt);
 		RegisterCharacter(pChar);
 		pChar->SetCoreWorld(this);
+		// 快速练习会在快照之外补建本体或分身，不能等下一次 NetObjEnd。
+		if(!m_ReadingSnapshot && !m_PendingHookLinks.empty())
+			ResolvePendingHooks();
+		LinkCharacterHook(*pChar);
 	}
 }
 
@@ -401,6 +406,13 @@ void CGameWorld::RemoveEntity(CEntity *pEnt)
 		UnlinkLookup(pEnt);
 	InvalidateChildPrediction();
 	m_aEntities[Type].Remove(pEnt);
+	if(Type == ENTTYPE_PICKUP && m_MovingPickupCount != 0)
+	{
+		if(m_aEntities[Type].m_Count)
+			m_MovingPickupCount.reset();
+		else
+			m_MovingPickupCount = 0;
+	}
 	if(Type == ENTTYPE_DOOR)
 		InvalidateDoorOrder();
 	if(Type == ENTTYPE_CHARACTER)
@@ -481,6 +493,29 @@ void CGameWorld::RegisterCharacter(CCharacter *pChar)
 		m_CharacterIdsUnique = false;
 }
 
+void CGameWorld::LinkCharacterHook(CCharacter &Character)
+{
+	const int TargetId = Character.m_Core.HookedPlayer();
+	if(TargetId == -1)
+		return;
+	// 目标可能在另一份快照里才恢复。钩子编号不变时核心不会再次触发换钩。
+	if(auto *pTarget = GetCharacterById(TargetId))
+		pTarget->m_Core.m_AttachedPlayers.insert(Character.GetCid());
+	else
+		m_PendingHookLinks.insert(Character.GetCid());
+}
+
+void CGameWorld::ResolvePendingHooks()
+{
+	const CClientIdSet Pending = std::exchange(m_PendingHookLinks, CClientIdSet{});
+	for(const int Id : Pending)
+	{
+		// 同一编号可能在快照中重读、换钩或被移除，始终采用最终登记结果。
+		if(auto *pChar = GetCharacterById(Id))
+			LinkCharacterHook(*pChar);
+	}
+}
+
 void CGameWorld::RemoveCharacter(CCharacter *pChar)
 {
 	int Id = pChar->GetCid();
@@ -489,6 +524,9 @@ void CGameWorld::RemoveCharacter(CCharacter *pChar)
 		// 临时匹配对象和未登记副本也会析构，只解除仍属于该对象的索引。
 		if(m_apCharacters[Id] == pChar)
 		{
+			// 析构不会再走松钩输入。只移除本世界真实登记角色留下的挂接记录。
+			if(auto *pTarget = GetCharacterById(pChar->m_Core.HookedPlayer()))
+				pTarget->m_Core.m_AttachedPlayers.erase(Id);
 			m_apCharacters[Id] = nullptr;
 			m_CharacterIds.erase(Id);
 		}
@@ -855,6 +893,8 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 	CCharacter *pOwnerChar = GetCharacterById(Owner);
 	const float Strength = pOwnerChar ? pOwnerChar->GetTuning(pOwnerChar->CurrentTuneZone())->m_ExplosionStrength : GlobalTuning()->m_ExplosionStrength;
 	const bool CanHitOthers = pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit;
+	const bool LimitPerTeam = !CanHitOthers || NoDamage;
+	CClientIdSet HitTeams;
 	for(const auto &Hit : Hits)
 	{
 		auto *pChar = Hit.m_pCharacter;
@@ -867,23 +907,33 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 		if(Owner == -1 && ActivatedTeam != -1 && pChar->Team() != ActivatedTeam)
 			continue;
 
+		// 与服务端一致，机关爆炸按实体顺序给每队的首名合格角色施力，超级玩家不占名额。
+		if(LimitPerTeam)
+		{
+			const int Team = pChar->Team();
+			if(Team < 0 || Team >= MAX_CLIENTS || Team == m_Teams.TeamSuper() || HitTeams.contains(Team))
+				continue;
+			HitTeams.insert(Team);
+		}
+
 		const vec2 ForceDir = Hit.m_Distance != 0.0f ? Hit.NormalizeOffset(pChar->m_Pos - Pos) : vec2(0, 1);
 		pChar->TakeDamage(ForceDir * Dmg * 2, (int)Dmg, Owner, Weapon);
 		if(pOwnerChar)
 			pOwnerChar->AntiPingInterference(pChar->GetCid());
-		if(!CanHitOthers || NoDamage)
-			break;
 	}
 }
 
 bool CGameWorld::IsLocalTeam(int OwnerId) const
 {
-	return OwnerId < 0 || m_Teams.CanCollide(m_LocalClientId, OwnerId);
+	return OwnerId == -1 || (OwnerId >= 0 && OwnerId < MAX_CLIENTS && m_LocalClientId >= 0 && m_LocalClientId < MAX_CLIENTS &&
+					m_Teams.CanCollide(m_LocalClientId, OwnerId));
 }
 
 void CGameWorld::NetObjBegin(const CTeamsCore &Teams, int LocalClientId)
 {
 	m_SnapshotUpdateFailed = false;
+	m_ReadingSnapshot = true;
+	m_PendingHookLinks.clear();
 	m_Teams = Teams;
 	m_LocalClientId = LocalClientId;
 
@@ -895,20 +945,23 @@ void CGameWorld::NetObjBegin(const CTeamsCore &Teams, int LocalClientId)
 void CGameWorld::NetCharAdd(int ObjId, CNetObj_Character *pCharObj, CNetObj_DDNetCharacter *pExtended, int GameTeam, bool IsLocal, bool ForceAdd)
 try
 {
-	if(m_SnapshotUpdateFailed || (!ForceAdd && !IsLocalTeam(ObjId)))
+	if(m_SnapshotUpdateFailed || ObjId < 0 || ObjId >= MAX_CLIENTS || (!ForceAdd && !IsLocalTeam(ObjId)))
 		return;
 
 	if(auto *pChar = static_cast<CCharacter *>(GetEntity(ObjId, ENTTYPE_CHARACTER)))
 	{
 		pChar->Read(pCharObj, pExtended, IsLocal);
+		LinkCharacterHook(*pChar);
 		pChar->Keep();
 		pChar->m_GameTeam = GameTeam;
 	}
 	else
 	{
 		std::unique_ptr<CCharacter> pNewChar(NewEntity<CCharacter>(ObjId, pCharObj, pExtended));
-		InsertEntity(pNewChar.get());
+		// 第一份快照没有可沿用的输入，构造时仍从快照恢复按键，首次物理交互前登记本地身份。
+		pNewChar->m_IsLocal = IsLocal;
 		pNewChar->m_GameTeam = GameTeam;
+		InsertEntity(pNewChar.get());
 		pNewChar.release();
 	}
 }
@@ -1041,7 +1094,7 @@ try
 	auto *pPickup = static_cast<CPickup *>(GetEntity(ObjId, ENTTYPE_PICKUP));
 	if(pPickup && pPickup->Match(Data))
 	{
-		pPickup->m_Pos = Data.m_Pos;
+		pPickup->Read(Data);
 		pPickup->Keep();
 		return;
 	}
@@ -1191,6 +1244,7 @@ void CGameWorld::ResetDoorCollision()
 
 bool CGameWorld::NetObjEnd()
 {
+	m_ReadingSnapshot = false;
 	if(m_SnapshotUpdateFailed)
 	{
 		// 角色和实体可能已经部分更新，先撤销门写入，再清空本次预测结果。
@@ -1229,6 +1283,8 @@ bool CGameWorld::NetObjEnd()
 		for(CEntity *pEnt = m_aEntities[ENTTYPE_CHARACTER].m_pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 			RegisterCharacter(static_cast<CCharacter *>(pEnt));
 	}
+	if(!m_PendingHookLinks.empty())
+		ResolvePendingHooks();
 	return true;
 }
 
@@ -1359,14 +1415,21 @@ bool CGameWorld::ForkFastInput(CGameWorld &Regular) noexcept
 	return TryCopyWorld(Regular, ECopyMode::FAST_INPUT);
 }
 
+bool CGameWorld::HasCurrentPredictionSource(const CGameWorld &From) const
+{
+	// 同地址实体也可能已经被替换。父子双向关系、快照完整性、输入身份和物理依赖都须一致。
+	return m_ResumeAllowed && m_IsValidCopy && m_pParent == &From && From.m_pChild == this &&
+	       !m_ReadingSnapshot && !From.m_ReadingSnapshot && !m_SnapshotUpdateFailed && !From.m_SnapshotUpdateFailed &&
+	       m_ResumeSourceTick == From.GameTick() && m_LocalClientId == From.m_LocalClientId &&
+	       m_CharacterIdsUnique && From.m_CharacterIdsUnique && !m_Core.m_pPrng && !From.m_Core.m_pPrng &&
+	       m_pCollision == From.m_pCollision && m_pTuningList == From.m_pTuningList && m_pMapBugs == From.m_pMapBugs &&
+	       m_WorldConfig == From.m_WorldConfig;
+}
+
 bool CGameWorld::CanReuseFastInput(const CGameWorld &Regular, int FinalTick) const
 {
-	// 两次预测之间允许发生同地址实体替换，只有完整的双向分叉关系与同一份源状态才有效。
-	return m_FastInputFork && m_ResumeAllowed && m_IsValidCopy && m_pParent == &Regular && Regular.m_pChild == this &&
-	       m_ResumeSourceTick == Regular.GameTick() && GameTick() == FinalTick && FinalTick > Regular.GameTick() &&
-	       m_CharacterIdsUnique && Regular.m_CharacterIdsUnique && !m_Core.m_pPrng && !Regular.m_Core.m_pPrng &&
-	       m_pCollision == Regular.m_pCollision && m_pTuningList == Regular.m_pTuningList && m_pMapBugs == Regular.m_pMapBugs &&
-	       m_WorldConfig == Regular.m_WorldConfig && m_PredictedEvents.Entries().empty();
+	return m_FastInputFork && GameTick() == FinalTick && FinalTick > Regular.GameTick() &&
+	       HasCurrentPredictionSource(Regular) && m_PredictedEvents.Entries().empty();
 }
 
 namespace
@@ -1398,18 +1461,29 @@ namespace
 	};
 }
 
+void CGameWorld::PickupStartedMoving(const CPickup &Pickup)
+{
+	if(Pickup.m_InList && m_MovingPickupCount)
+		++*m_MovingPickupCount;
+}
+
+size_t CGameWorld::MovingPickupCount() const
+{
+	if(!m_MovingPickupCount)
+	{
+		size_t Count = 0;
+		for(CEntity *pEnt = m_aEntities[ENTTYPE_PICKUP].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+			Count += static_cast<const CPickup *>(pEnt)->InDDNetTile();
+		m_MovingPickupCount = Count;
+	}
+	return *m_MovingPickupCount;
+}
+
 bool CGameWorld::CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters, bool TrackShots) noexcept
 try
 {
-	const auto &Pickups = m_aEntities[ENTTYPE_PICKUP];
-	size_t PickupCount = Pickups.m_Count;
-	if(PickupCount > Frame.m_vPickups.capacity())
-	{
-		// 静态拾取物由服务器快照或练习分支绘制，不为它们预留插值缓冲。
-		PickupCount = 0;
-		for(CEntity *pEnt = Pickups.m_pFirst; pEnt; pEnt = pEnt->NextEntity())
-			PickupCount += static_cast<CPickup *>(pEnt)->InDDNetTile();
-	}
+	// 静态拾取物由快照或练习分支绘制。整张地图上没有运动物品时无需遍历拾取物链。
+	const size_t PickupCount = MovingPickupCount();
 	CRenderListReservation ProjectileRoom(Frame.m_vProjectiles, m_aEntities[ENTTYPE_PROJECTILE].m_Count);
 	CRenderListReservation LaserRoom(Frame.m_vLasers, m_aEntities[ENTTYPE_LASER].m_Count);
 	CRenderListReservation PickupRoom(Frame.m_vPickups, PickupCount);
@@ -1439,7 +1513,7 @@ try
 	}
 	if(PickupCount)
 	{
-		for(CEntity *pEnt = Pickups.m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+		for(CEntity *pEnt = m_aEntities[ENTTYPE_PICKUP].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
 		{
 			auto *pPickup = static_cast<CPickup *>(pEnt);
 			CPredictionRenderFrame::SPickup Item{};
@@ -1474,8 +1548,10 @@ try
 	if(Frame.m_Shots == EShots::NONE)
 		return;
 	// 同拍重瞄只替换后一拍的直接射击，不能再次叠加上一次预览。
-	const bool Expected = Ahead ? Frame.m_Shots == EShots::ADVANCED || Frame.m_Shots == EShots::READY : Frame.m_Shots == EShots::BASE;
-	if(!Expected || static_cast<int64_t>(Frame.GameTick()) + 1 + int(Ahead) != GameTick())
+	const bool FromSnapshot = Ahead && (Frame.m_Shots == EShots::SNAPSHOT || Frame.m_Shots == EShots::SNAPSHOT_PREVIEW);
+	const bool SecondStep = Ahead && !FromSnapshot;
+	const bool Expected = SecondStep ? Frame.m_Shots == EShots::ADVANCED || Frame.m_Shots == EShots::READY : FromSnapshot || Frame.m_Shots == EShots::BASE;
+	if(!Expected || static_cast<int64_t>(Frame.GameTick()) + 1 + int(SecondStep) != GameTick())
 	{
 		Frame.ResetShots(false);
 		return;
@@ -1483,20 +1559,21 @@ try
 
 	const auto &Projectiles = m_aEntities[ENTTYPE_PROJECTILE];
 	CEntity *pNext = Projectiles.m_pFirst;
-	const bool ProjectilesReady = Frame.m_ProjectileStep.Direct(Ahead, Frame.m_vProjectiles.size(), Projectiles.m_Count, [&] {
+	const bool ProjectilesReady = Frame.m_ProjectileStep.Direct(SecondStep, Frame.m_vProjectiles.size(), Projectiles.m_Count, [&] {
 		const auto *pShot = static_cast<const CProjectile *>(pNext);
 		pNext = pNext->NextEntity();
 		return CPredictionRenderFrame::SProjectile{pShot->GetId(), pShot->GetData()};
 	});
 	const auto &Lasers = m_aEntities[ENTTYPE_LASER];
 	pNext = Lasers.m_pFirst;
-	const bool LasersReady = Frame.m_LaserStep.Direct(Ahead, Frame.m_vLasers.size(), Lasers.m_Count, [&] {
+	const bool LasersReady = Frame.m_LaserStep.Direct(SecondStep, Frame.m_vLasers.size(), Lasers.m_Count, [&] {
 		const auto *pShot = static_cast<const CLaser *>(pNext);
 		pNext = pNext->NextEntity();
 		return pShot->GetData();
 	});
 	if(ProjectilesReady && LasersReady)
-		Frame.m_Shots = Ahead ? EShots::READY : EShots::DIRECT;
+		Frame.m_Shots = FromSnapshot ? EShots::SNAPSHOT_PREVIEW : Ahead ? EShots::READY :
+										  EShots::DIRECT;
 	else
 		Frame.ResetShots(false);
 }
@@ -1544,10 +1621,7 @@ catch(...)
 
 bool CGameWorld::CanResumePrediction(const CGameWorld &From, int TickSpeed) const
 {
-	if(m_FastInputFork || !m_ResumeAllowed || !m_IsValidCopy || m_pParent != &From || From.m_pChild != this || m_ResumeSourceTick != From.GameTick() ||
-		!m_CharacterIdsUnique || !From.m_CharacterIdsUnique || m_Core.m_pPrng || From.m_Core.m_pPrng ||
-		m_pCollision != From.m_pCollision || m_pTuningList != From.m_pTuningList || m_pMapBugs != From.m_pMapBugs ||
-		m_WorldConfig != From.m_WorldConfig)
+	if(m_FastInputFork || !HasCurrentPredictionSource(From))
 		return false;
 	// 过期记录可能刚在末 tick 被处理，下次完整重演会删除，不能直接跳过。
 	return m_PredictedEvents.CanResume(GameTick(), TickSpeed);
@@ -1873,6 +1947,16 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	if(&Candidate == this)
 		return;
 	ResetForReplacement(Candidate, false);
+	const bool DetachFamily = Candidate.m_pParent || Candidate.m_pChild;
+	Candidate.DetachPrediction();
+	// 原世界不再拥有这些实体，仍在使用的迭代器不能继续借用移交后的地址。
+	for(auto *pIt = Candidate.m_pActiveIterator; pIt; pIt = pIt->m_pOuter)
+		pIt->m_pNext = nullptr;
+	Candidate.m_ChangedEntityTimes.reset();
+	Candidate.m_ReadingSnapshot = false;
+	Candidate.m_SnapshotUpdateFailed = false;
+	Candidate.m_PendingHookLinks.clear();
+	Candidate.m_MovingPickupCount = 0;
 	m_aEntities = std::exchange(Candidate.m_aEntities, TEntityLists{});
 	m_pDoorOrder = std::exchange(Candidate.m_pDoorOrder, nullptr);
 	const size_t Count = m_aEntities[ENTTYPE_CHARACTER].m_Count;
@@ -1881,6 +1965,8 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	for(int Type = 0; Type < NUM_ENTTYPES; Type++)
 		for(CEntity *pEnt = m_aEntities[Type].m_pFirst; pEnt; pEnt = pEnt->m_pNextTypeEntity)
 		{
+			if(DetachFamily)
+				QmCopyLinks::Unlink(*pEnt);
 			pEnt->m_pGameWorld = this;
 			pEnt->m_pNextLookup = nullptr;
 			if(Type == ENTTYPE_CHARACTER)
@@ -1952,16 +2038,28 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 	}
 }
 
-void CGameWorld::ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept
+void CGameWorld::DetachPrediction() noexcept
 {
+	// 丢弃整段模拟不代表其中的实体被击中。逐个析构前先禁止向快照回写销毁时刻。
 	m_IsValidCopy = false;
 	m_ResumeAllowed = false;
 	m_FastInputFork = false;
 	OnModified();
 	QmCopyLinks::Unlink(*this);
+}
+
+void CGameWorld::ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept
+{
+	DetachPrediction();
 	ClearEntities(KeepStorage);
 	ResetCharacterIndex();
 	m_GameTick = From.m_GameTick;
+	m_LocalClientId = From.m_LocalClientId;
+	m_ReadingSnapshot = From.m_ReadingSnapshot;
+	m_SnapshotUpdateFailed = From.m_SnapshotUpdateFailed;
+	m_PendingHookLinks = From.m_PendingHookLinks;
+	// 所有分支都保留完整拾取物链，源世界和各分叉只需共同确认一次运动数量。
+	m_MovingPickupCount = From.MovingPickupCount();
 	m_pCollision = From.m_pCollision;
 	m_WorldConfig = From.m_WorldConfig;
 	m_pTuningList = From.m_pTuningList;
@@ -1976,9 +2074,8 @@ CEntity *CGameWorld::FindMatch(int ObjId, int ObjType, const void *pObjData)
 	case NETOBJTYPE_CHARACTER:
 	{
 		auto *pEnt = static_cast<CCharacter *>(GetEntity(ObjId, ENTTYPE_CHARACTER));
-		if(pEnt && CCharacter(this, ObjId, (CNetObj_Character *)pObjData).Match(pEnt))
-			return pEnt;
-		return nullptr;
+		// 构造临时角色会改写队伍的单人标记和被钩角色的反向记录。
+		return pEnt && pEnt->Match(*static_cast<const CNetObj_Character *>(pObjData)) ? pEnt : nullptr;
 	}
 	case NETOBJTYPE_PROJECTILE:
 	case NETOBJTYPE_DDRACEPROJECTILE:
@@ -2045,8 +2142,9 @@ void CGameWorld::OnModified() const
 
 void CGameWorld::Clear()
 {
-	InvalidateChildPrediction();
-	m_ResumeAllowed = false;
+	DetachPrediction();
+	m_ReadingSnapshot = false;
+	m_PendingHookLinks.clear();
 	ClearEntities(false);
 	m_PracticeGuns = {};
 	// 清图时逐个摘链会临时取消唯一性。外部单独摘下的角色仍在索引中时保留慢路径。
@@ -2097,6 +2195,7 @@ void CGameWorld::ClearEntities(bool KeepStorage)
 				delete pEntity; // NOLINT(clang-analyzer-cplusplus.NewDelete)
 		}
 	}
+	m_MovingPickupCount = 0;
 }
 
 bool CGameWorld::EmulateBug(int Bug) const

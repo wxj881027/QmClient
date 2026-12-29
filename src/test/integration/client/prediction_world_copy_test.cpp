@@ -1106,15 +1106,27 @@ TEST(PredictionWorldCharacters, UnregisteredCharacterCopyDestructionKeepsCanonic
 	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_CHARACTER).Next(), pSource);
 }
 
-TEST(PredictionWorldCharacters, MatchingTemporaryDoesNotUnregisterExistingCharacter)
+TEST(PredictionWorldCharacters, MatchingPositionCannotChangeRegisteredCharacterSoloOrHookLinks)
 {
 	CPredictionTestWorld World;
 	auto Input = CharacterInput();
 	auto *pSource = new CCharacter(&World, 0, &Input);
 	World.InsertEntity(pSource);
+	auto *pOther = new CCharacter(&World, 1, &Input);
+	World.InsertEntity(pOther);
+	pSource->SetSolo(true);
+
+	Input.m_HookedPlayer = 1;
+	Input.m_HookState = HOOK_GRABBED;
+	Input.m_X = 32;
 	EXPECT_EQ(World.FindMatch(0, NETOBJTYPE_CHARACTER, &Input), pSource);
+	Input.m_X = 33;
+	EXPECT_EQ(World.FindMatch(0, NETOBJTYPE_CHARACTER, &Input), nullptr);
 	EXPECT_EQ(World.GetCharacterById(0), pSource);
 	EXPECT_EQ(World.m_Core.m_apCharacters[0], pSource->Core());
+	EXPECT_TRUE(World.Teams()->GetSolo(0));
+	EXPECT_EQ(pSource->Core()->HookedPlayer(), -1);
+	EXPECT_TRUE(pOther->Core()->m_AttachedPlayers.empty());
 }
 
 TEST(PredictionWorldCharacters, RemovingOldSameIdCharacterKeepsReplacementRegistered)

@@ -6,10 +6,14 @@
 #include <engine/client.h>
 #include <engine/graphics.h>
 
+#include <game/client/prediction/entities/character.h>
+#include <game/client/prediction/qpi_samples.h>
+
 #include <SDL3/SDL_timer.h>
 
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <locale>
 
 namespace qm_smoothness
@@ -52,9 +56,15 @@ namespace qm_smoothness
 			int m_Direction;
 			int64_t m_KeyNs;
 			int64_t m_MouseNs;
+			float m_Lead = -1.0f;
+			int m_HookState = -1;
+			CQpiSamples::SResult m_aChecks[2];
 		};
 
-		using CFrames = CRing<SFrame, 131072>;
+		struct CFrames : CRing<SFrame, 131072>
+		{
+			CQpiSamples m_Prediction;
+		};
 		std::unique_ptr<CFrames> s_pFrames;
 		SFrame *s_pFrame = nullptr;
 		uint64_t s_Frequency = 0;
@@ -87,6 +97,38 @@ namespace qm_smoothness
 		Row.m_FrameTime = Client.RenderFrameTime();
 		if(!Input || !Row.m_Focused || Row.m_State != IClient::STATE_ONLINE)
 			g_Input.Reset();
+	}
+
+	void ResetPrediction()
+	{
+		if(s_pFrames)
+			s_pFrames->m_Prediction.Reset();
+	}
+
+	void Prediction(int Slot, int Id, int SnapshotTick, int Tick, float Lead, const CCharacter &Regular, const CCharacter *pAhead)
+	{
+		if(!s_pFrame || !s_pFrame->m_Motion || s_pFrame->m_Lead >= 0.0f)
+			return;
+		auto &Frame = *s_pFrame;
+		auto &Trace = s_pFrames->m_Prediction;
+		Trace.Bind(Slot, Id, SnapshotTick);
+		Frame.m_Lead = Lead;
+		Frame.m_HookState = (pAhead ? pAhead : &Regular)->Core()->m_HookState;
+		if(Trace.Record(Tick, false, Frame.m_Frame, [&] { return SQpiOutcome::Predicted(Regular); }))
+			Frame.m_aChecks[0].m_Distance = CQpiSamples::SResult::WAITING;
+		if(pAhead && Tick < std::numeric_limits<int>::max() &&
+			Trace.Record(Tick + 1, true, Frame.m_Frame, [&] { return SQpiOutcome::Predicted(*pAhead); }))
+			Frame.m_aChecks[1].m_Distance = CQpiSamples::SResult::WAITING;
+	}
+
+	void ConfirmPrediction(int Slot, int Id, int Tick, const SQpiOutcome &Actual)
+	{
+		if(!s_pFrames)
+			return;
+		s_pFrames->m_Prediction.Confirm(Slot, Id, Tick, Actual, [&](uint64_t Sequence, bool Ahead, CQpiSamples::SResult Result) {
+			if(auto *pRow = s_pFrames->Find(Sequence))
+				pRow->m_aChecks[Ahead] = Result;
+		});
 	}
 
 	void Camera(vec2 Center)
@@ -156,7 +198,8 @@ namespace qm_smoothness
 		     << "frame,render_ns,render_real_ns,render_qpc,swap_ns,present_begin_qpc,present_end_qpc,present_ns,present_ok,counter_hz,state,focused,motion,input,dummy,"
 			"game_tick,pred_tick,intra,pred_intra,intra_since_prev,render_frame_s,camera_x,camera_y,origin_x,origin_y,scale_x,scale_y,"
 			"local_id,local_path,local_x,local_y,local_vx,local_vy,local_ground,other_id,other_path,other_x,other_y,other_vx,other_vy,other_ground,"
-			"direction,key_ns,mouse_read_ns\n";
+			"direction,key_ns,mouse_read_ns,qpi_lead_ticks,hook_state,"
+			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error\n";
 		for(size_t i = 0; i < pFrames->Size(); ++i)
 		{
 			const auto &R = pFrames->At(i);
@@ -168,7 +211,10 @@ namespace qm_smoothness
 			     << R.m_Center.x << ',' << R.m_Center.y << ',' << R.m_Origin.x << ',' << R.m_Origin.y << ',' << R.m_Scale.x << ',' << R.m_Scale.y;
 			for(const STee *pTee : {&R.m_Local, &R.m_Other})
 				File << ',' << pTee->m_Id << ',' << pTee->m_Path << ',' << pTee->m_Pos.x << ',' << pTee->m_Pos.y << ',' << pTee->m_Vel.x << ',' << pTee->m_Vel.y << ',' << pTee->m_Ground;
-			File << ',' << R.m_Direction << ',' << R.m_KeyNs << ',' << R.m_MouseNs << '\n';
+			File << ',' << R.m_Direction << ',' << R.m_KeyNs << ',' << R.m_MouseNs << ',' << R.m_Lead << ',' << R.m_HookState;
+			for(const auto &Check : R.m_aChecks)
+				File << ',' << Check.m_Distance << ',' << static_cast<int>(Check.m_HookError) << ',' << static_cast<int>(Check.m_FreezeError);
+			File << '\n';
 		}
 		File.close();
 		if(!File)

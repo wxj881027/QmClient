@@ -6022,6 +6022,16 @@ void CGraphics_Threaded::Swap(uint64_t ClientFrame)
 		Cmd.m_PixelSample = std::exchange(m_PendingSample, CFramePixelRequest{});
 		Cmd.m_ClientFrame = ClientFrame;
 		Cmd.m_pProbe = qm_smoothness::g_pPresent;
+		// 只有主循环可在图形线程忙碌时继续处理输入，才提前回收前一帧。
+		Cmd.m_LimitGpuQueue = g_Config.m_GfxAsyncRenderOld && !g_Config.m_GfxVsync;
+#if defined(CONF_VIDEORECORDER)
+		if(IVideo::Current())
+			Cmd.m_LimitGpuQueue = false;
+#endif
+#if defined(CONF_PLATFORM_MACOS)
+		if(graphics_backend::RequiresFrameSerializationWorkaround(m_pBackend->GetBackendType()))
+			Cmd.m_LimitGpuQueue = false;
+#endif
 		AddCmd(Cmd);
 	}
 	else

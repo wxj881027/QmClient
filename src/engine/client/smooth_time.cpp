@@ -33,10 +33,12 @@ void CSmoothTime::SetAdjustSpeed(EAdjustDirection Direction, float Value)
 
 int64_t CSmoothTime::Get(int64_t Now) const
 {
-	int64_t r = GetWithoutMargin(Now);
-	if(g_Config.m_QmSmoothPredictionMargin)
-		return r + GetMargin(Now);
-	return r + m_Margin;
+	return GetWithoutMargin(Now) + AppliedMargin(Now);
+}
+
+int64_t CSmoothTime::AppliedMargin(int64_t Now) const
+{
+	return g_Config.m_QmSmoothPredictionMargin ? GetMargin(Now) : m_Margin;
 }
 
 int64_t CSmoothTime::GetWithoutMargin(int64_t Now) const
@@ -81,17 +83,15 @@ CSmoothTime::EUpdateStatus CSmoothTime::Update(CGraph *pGraph, int64_t Target, i
 
 	if(TimeLeft < 0)
 	{
-		bool IsSpike = false;
-		if(TimeLeft < -50)
+		const bool Spike = IsSpike(TimeLeft);
+		if(Spike)
 		{
-			IsSpike = true;
-
 			m_SpikeCounter += 5;
 			if(m_SpikeCounter > 50)
 				m_SpikeCounter = 50;
 		}
 
-		if(IsSpike && m_SpikeCounter < 15)
+		if(Spike && m_SpikeCounter < 15)
 		{
 			// ignore this ping spike
 			UpdateTimer = false;

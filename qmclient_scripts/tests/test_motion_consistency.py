@@ -25,6 +25,71 @@ def event(t, latency="1", interval="10"):
 	        "MsBetweenDisplayChange": interval, "FrameType": "Application"}
 
 
+class PredictionCheckTest(unittest.TestCase):
+	def test_posts_use_first_responding_frame_and_respect_missing_release_and_frame_gaps(self):
+		rows = [frame(i, i) for i in range(10)]
+		for i, row in enumerate(rows):
+			row.update(direction=int(2 <= i < 6), qpi_lead_ticks=1, hook_state=int(i >= 7))
+		posts = [{"label": label, "post_qpc": t, "posted_qpc": t + 1} for label, t in
+		         (("D down", 15), ("K down", 21), ("K up", 36), ("D up", 51), ("K down", 64))]
+		stats = motion.posted_responses(rows, posts, 0, 100, 1000)
+		self.assertEqual([item["frame"] for item in stats["direction"]["events"]], [2, 6])
+		self.assertEqual(stats["direction"]["events"][0]["to_present_ms"], 8)
+		self.assertEqual(stats["direction"]["to_display_ms"]["n"], 0)
+		self.assertEqual(stats["hook"]["posted"], 3)
+		self.assertEqual(stats["hook"]["transitions"], 2)
+		self.assertEqual([item["frame"] for item in stats["hook"]["events"]], [7])
+		self.assertEqual(motion.posted_responses(rows[:2] + rows[3:], posts, 0, 100, 1000)["direction"]["to_present_ms"]["n"], 1)
+
+	def test_sparse_authority_and_unknown_freeze_are_not_zero_errors(self):
+		rows = [frame(i, i) for i in range(8)]
+		for row in rows:
+			row.update(qpi_lead_ticks=.5, hook_state=0, regular_distance=-2, regular_hook_error=-1,
+			           regular_freeze_error=-1, ahead_distance=-2, ahead_hook_error=-1, ahead_freeze_error=-1)
+		rows[0].update(regular_distance=999, regular_hook_error=0)
+		rows[1].update(regular_distance=5, regular_hook_error=1, regular_freeze_error=1, ahead_distance=-1)
+		rows[2].update(regular_distance=0, regular_hook_error=0, ahead_distance=3, ahead_hook_error=0, hook_state=4)
+		rows[3].update(regular_distance=-1)
+		rows[4].update(qpi_lead_ticks=0)
+		rows[5].update(qpi_lead_ticks=-1)
+		rows[7].update(regular_distance=999)
+		result = motion.analyze(rows, [], 10, 70, 1000, 100)["steady"]["prediction"]
+		self.assertEqual(result["frames"], 5)
+		self.assertEqual(result["advanced_frames"], 4)
+		self.assertEqual(result["hook_states"], {0: 4, 4: 1})
+		self.assertEqual(result["regular"]["recorded"], 3)
+		self.assertEqual(result["regular"]["confirmed"], 2)
+		self.assertEqual(result["regular"]["distance"]["p50"], 2.5)
+		self.assertEqual(result["regular"]["hook"], {"known": 2, "mismatches": 1})
+		self.assertEqual(result["regular"]["freeze"], {"known": 1, "mismatches": 1})
+		self.assertEqual(result["ahead"]["confirmed"], 1)
+		self.assertEqual(result["ahead"]["unconfirmed"], 1)
+		self.assertEqual(result["ahead"]["freeze"]["known"], 0)
+
+	def test_old_rows_do_not_fabricate_prediction_measurements(self):
+		result = motion.analyze([frame(i, i) for i in range(6)], [], 1, 70, 1000, 100)
+		self.assertNotIn("prediction", result["steady"])
+
+	def test_hook_scenario_keeps_direction_events_and_releases_all_keys(self):
+		from qmclient_scripts.runtime_diagnostics.run import _movement_events
+		events = list(_movement_events(3.0, True))
+		self.assertEqual([e for e in events if e[1] != ord("K")], list(_movement_events(3.0, False)))
+		self.assertEqual(events, sorted(events))
+		held = {}
+		taps = []
+		for when, key, down in events:
+			if down:
+				self.assertNotIn(key, held)
+				held[key] = when
+			else:
+				duration = when - held.pop(key)
+				if key == ord("K"):
+					taps.append(duration)
+		self.assertFalse(held)
+		self.assertLess(min(taps), .02)
+		self.assertGreater(max(taps), .25)
+
+
 class MotionConsistencyTest(unittest.TestCase):
 	def test_population_cv_and_undefined_motion(self):
 		self.assertEqual(motion.cv([1, 3]), .5)
@@ -212,6 +277,7 @@ class RunComparisonTest(unittest.TestCase):
 	def test_mismatched_workloads_and_reused_samples_are_rejected(self):
 		a = self.sample("a", "base")
 		for other in (a, self.sample("b", "b", first_tick=12), self.sample("c", "b", physical="800x600"),
-		              self.sample("d", "b", demo_sha256="another"), self.sample("e", "b", set=["gfx_vsync=1"])):
+		              self.sample("d", "b", demo_sha256="another"), self.sample("e", "b", set=["gfx_vsync=1"]),
+		              self.sample("f", "b", motion_hook=True)):
 			with self.subTest(other=other), self.assertRaises(ValueError):
 				compare_runs.compare([a], [other])

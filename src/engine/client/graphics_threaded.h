@@ -950,6 +950,7 @@ public:
 		CFramePixelRequest m_PixelSample;
 		uint64_t m_ClientFrame = 0;
 		qm_smoothness::SPresent *m_pProbe = nullptr;
+		bool m_LimitGpuQueue = false;
 
 		SCommand_Swap() :
 			SCommand(CMD_SWAP) {}

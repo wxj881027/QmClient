@@ -131,7 +131,11 @@ public:
 	// 调用方在开始写入前撤销上一轮发布。失败、中断或中途收到消息均不发布半份区间。
 	void Publish(const SContext &Context, int LastTick, uint64_t Revision, bool HasSmoothingCopy, bool HasFastInput = false, SHistory History = {})
 	{
-		if(Revision != m_Revision || LastTick < Context.m_FirstTick || LastTick - Context.m_FirstTick >= CAPACITY)
+		// QPI 可直接从已确认的服务器世界分叉。此时常规前缀没有输入，槽 0 只属于预览。
+		const bool SnapshotBase = Context.m_QpiActive && Context.m_FastTicks == 1 && HasFastInput &&
+					  static_cast<int64_t>(LastTick) + 1 == Context.m_FirstTick;
+		if(Revision != m_Revision || (LastTick < Context.m_FirstTick && !SnapshotBase) ||
+			static_cast<int64_t>(LastTick) - Context.m_FirstTick >= CAPACITY)
 			return;
 		m_Context = Context;
 		m_History = History;

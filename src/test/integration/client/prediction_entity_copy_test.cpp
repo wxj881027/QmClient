@@ -5,10 +5,13 @@
 #include <game/client/prediction/entities/pickup.h>
 #include <game/client/prediction/entities/practice_light.h>
 #include <game/client/prediction/entity.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
+#include <game/layers.h>
 #include <game/mapitems.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_collision_map.h>
 #include <test/support/prediction_world.h>
 
 #include <cmath>
@@ -288,6 +291,233 @@ TEST(PredictionEntityTraversal, EachItemPhaseUsesCurrentPositionsAndHandlesWideN
 	EXPECT_EQ(Probe.m_pLineHit, pMoved);
 }
 
+TEST(PredictionEntityCopy, DisposingOfPredictionDoesNotPublishFalseEntityDeaths)
+{
+	CPredictionTestWorld Snapshot, Regular;
+	CPickupData Data{};
+	Data.m_Pos = vec2(64, 32);
+	Data.m_Type = POWERUP_HEALTH;
+	Snapshot.SpawnPickup(17, Data);
+	auto *pSource = Snapshot.GetEntity(17, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pSource, nullptr);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	{
+		CPredictionTestWorld Fast;
+		ASSERT_TRUE(Fast.ForkFastInput(Regular));
+		Fast.m_GameTick = 103;
+	}
+	EXPECT_EQ(Regular.m_pChild, nullptr);
+	EXPECT_EQ(pSource->DestroyTick(), -1);
+	Regular.m_GameTick = 102;
+	Regular.Clear();
+	EXPECT_EQ(Snapshot.m_pChild, nullptr);
+	EXPECT_EQ(Regular.m_pParent, nullptr);
+	EXPECT_EQ(pSource->m_pChild, nullptr);
+	EXPECT_EQ(pSource->DestroyTick(), -1);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	Regular.m_GameTick = 104;
+	Regular.GetEntity(17, CGameWorld::ENTTYPE_PICKUP)->Destroy();
+	EXPECT_EQ(pSource->DestroyTick(), 104);
+}
+
+TEST(PredictionEntityCopy, HandoffDetachesOldWorldFamilyAndStopsBorrowingIterators)
+{
+	CPredictionTestWorld Source, Candidate, Child, Adopted;
+	CPickupData Data{};
+	Data.m_Type = POWERUP_HEALTH;
+	Data.m_Pos = vec2(20, 20);
+	Source.SpawnPickup(6, Data);
+	ASSERT_TRUE(Candidate.CopyWorldKeepingEvents(Source));
+	ASSERT_TRUE(Child.CopyWorldKeepingEvents(Candidate));
+	auto *pSource = Source.GetEntity(6, CGameWorld::ENTTYPE_PICKUP);
+	auto *pChild = Child.GetEntity(6, CGameWorld::ENTTYPE_PICKUP);
+	auto *pMoved = Candidate.GetEntity(6, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pSource, nullptr);
+	ASSERT_NE(pChild, nullptr);
+	ASSERT_NE(pMoved, nullptr);
+	CGameWorld::CEntityIterator It(&Candidate, CGameWorld::ENTTYPE_PICKUP);
+	It.AllowEntityRemoval();
+	Adopted.AdoptCleanWorld(Candidate);
+	EXPECT_EQ(It.Next(), nullptr);
+	EXPECT_EQ(Candidate.m_pParent, nullptr);
+	EXPECT_EQ(Candidate.m_pChild, nullptr);
+	EXPECT_EQ(Source.m_pChild, nullptr);
+	EXPECT_EQ(Child.m_pParent, nullptr);
+	EXPECT_FALSE(Child.CanResumePrediction(Candidate, SERVER_TICK_SPEED));
+	EXPECT_EQ(pSource->m_pChild, nullptr);
+	EXPECT_EQ(pChild->m_pParent, nullptr);
+	ASSERT_EQ(Adopted.GetEntity(6, CGameWorld::ENTTYPE_PICKUP), pMoved);
+	EXPECT_EQ(pMoved->m_pParent, nullptr);
+	EXPECT_EQ(pMoved->m_pChild, nullptr);
+	Child.m_GameTick = 111;
+	pChild->Destroy();
+	EXPECT_EQ(pMoved->DestroyTick(), -1);
+	EXPECT_EQ(pSource->DestroyTick(), -1);
+}
+
+TEST(PredictionEntityCopy, PartialSnapshotOrChangedLocalIdentityForcesRegularAndFastReplay)
+{
+	CPredictionTestWorld Source, Regular, Fast;
+	Source.NetObjBegin(CTeamsCore{}, 0);
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Source));
+	ASSERT_FALSE(Regular.CanResumePrediction(Source, SERVER_TICK_SPEED));
+	ASSERT_TRUE(Fast.ForkFastInput(Regular));
+	Fast.m_GameTick = Regular.GameTick() + 1;
+	EXPECT_FALSE(Fast.CanReuseFastInput(Regular, Fast.GameTick()));
+	ASSERT_TRUE(Source.NetObjEnd());
+	EXPECT_FALSE(Regular.CanResumePrediction(Source, SERVER_TICK_SPEED));
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Source));
+	ASSERT_TRUE(Fast.ForkFastInput(Regular));
+	Fast.m_GameTick = Regular.GameTick() + 1;
+	ASSERT_TRUE(Regular.CanResumePrediction(Source, SERVER_TICK_SPEED));
+	ASSERT_TRUE(Fast.CanReuseFastInput(Regular, Fast.GameTick()));
+	Regular.m_LocalClientId = 1;
+	EXPECT_FALSE(Regular.TryResumePrediction(Source, SERVER_TICK_SPEED));
+	EXPECT_FALSE(Fast.CanReuseFastInput(Regular, Fast.GameTick()));
+}
+
+TEST(PredictionEntityCopy, FirstSnapshotKeepsLocalAndDummyInteractionsInTheirOwnFork)
+{
+	CPredictionTestWorld Source, Regular, Fast;
+	CNetObj_Character Data{};
+	Data.m_Weapon = WEAPON_HAMMER;
+	Data.m_HookedPlayer = -1;
+	Source.NetObjBegin(CTeamsCore{}, 0);
+	for(int Id = 0; Id < 4; ++Id)
+		Source.NetCharAdd(Id, &Data, nullptr, Id, Id < 2, true);
+	ASSERT_TRUE(Source.NetObjEnd());
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Source));
+	ASSERT_TRUE(Fast.ForkFastInput(Regular));
+
+	for(int Id = 0; Id < 2; ++Id)
+	{
+		auto *pLocal = Fast.GetCharacterById(Id);
+		auto *pOther = Fast.GetCharacterById(Id + 2);
+		ASSERT_NE(pLocal, nullptr);
+		ASSERT_NE(pOther, nullptr);
+		EXPECT_TRUE(pLocal->m_IsLocal);
+		EXPECT_FALSE(pOther->m_IsLocal);
+		pLocal->AntiPingInterference(Id + 2);
+		EXPECT_TRUE(pOther->IsInterfering());
+		EXPECT_FALSE(Regular.GetCharacterById(Id + 2)->IsInterfering());
+		EXPECT_FALSE(Source.GetCharacterById(Id + 2)->IsInterfering());
+	}
+}
+
+TEST(PredictionEntityCopy, LateHookTargetAndDisappearingHookerStayLocalToEachWorld)
+{
+	CPredictionTestWorld Source, Fork;
+	CNetObj_Character Idle{};
+	Idle.m_Weapon = WEAPON_HAMMER;
+	Idle.m_HookedPlayer = -1;
+	auto Hook = Idle;
+	Hook.m_HookState = HOOK_GRABBED;
+	Hook.m_HookedPlayer = MAX_CLIENTS - 1;
+
+	Source.NetObjBegin(CTeamsCore{}, 0);
+	Source.NetCharAdd(0, &Hook, nullptr, 0, true, true);
+	Source.NetCharAdd(MAX_CLIENTS - 1, &Idle, nullptr, 0, false, true);
+	ASSERT_TRUE(Source.NetObjEnd());
+	auto *pTarget = Source.GetCharacterById(MAX_CLIENTS - 1);
+	ASSERT_NE(pTarget, nullptr);
+	ASSERT_TRUE(pTarget->Core()->m_AttachedPlayers.contains(0));
+	ASSERT_TRUE(Fork.CopyWorldKeepingEvents(Source));
+	auto *pForkTarget = Fork.GetCharacterById(MAX_CLIENTS - 1);
+	ASSERT_NE(pForkTarget, nullptr);
+	ASSERT_TRUE(pForkTarget->Core()->m_AttachedPlayers.contains(0));
+
+	Source.NetObjBegin(CTeamsCore{}, 0);
+	Source.NetCharAdd(MAX_CLIENTS - 1, &Idle, nullptr, 0, false, true);
+	ASSERT_TRUE(Source.NetObjEnd());
+	ASSERT_EQ(Source.GetCharacterById(0), nullptr);
+	ASSERT_EQ(Source.GetCharacterById(MAX_CLIENTS - 1), pTarget);
+	EXPECT_TRUE(pTarget->Core()->m_AttachedPlayers.empty());
+	EXPECT_TRUE(pForkTarget->Core()->m_AttachedPlayers.contains(0));
+	EXPECT_FALSE(Fork.CanResumePrediction(Source, Source.GameTickSpeed()));
+}
+
+TEST(PredictionEntityCopy, PartialSnapshotCarriesTeamFilterAndDeferredHookAcrossHandoff)
+{
+	CPredictionTestWorld Source, Copy, Adopted;
+	CTeamsCore Teams;
+	Teams.Team(0, TEAM_FLOCK);
+	Teams.Team(6, 1);
+	Teams.Team(7, 1);
+	CNetObj_Character Data{};
+	Data.m_Weapon = WEAPON_HAMMER;
+	Data.m_HookState = HOOK_GRABBED;
+	Data.m_HookedPlayer = 7;
+	Source.NetObjBegin(Teams, 6);
+	Source.NetCharAdd(6, &Data, nullptr, 0, true);
+	ASSERT_TRUE(Copy.CopyWorldClean(&Source));
+	Adopted.AdoptCleanWorld(Copy);
+	Data.m_HookState = HOOK_IDLE;
+	Data.m_HookedPlayer = -1;
+	Adopted.NetCharAdd(0, &Data, nullptr, 0, false);
+	Adopted.NetCharAdd(7, &Data, nullptr, 0, false);
+	ASSERT_TRUE(Adopted.NetObjEnd());
+	EXPECT_EQ(Adopted.GetCharacterById(0), nullptr);
+	ASSERT_NE(Adopted.GetCharacterById(7), nullptr);
+	EXPECT_TRUE(Adopted.GetCharacterById(7)->Core()->m_AttachedPlayers.contains(6));
+	EXPECT_EQ(Source.GetCharacterById(7), nullptr);
+	ASSERT_TRUE(Source.NetObjEnd());
+}
+
+TEST(PredictionEntityCopy, PracticeParticipantsCanFillAMissingHookTargetOutsideSnapshots)
+{
+	CPredictionTestWorld World;
+	CNetObj_Character Data{};
+	Data.m_Weapon = WEAPON_HAMMER;
+	Data.m_HookedPlayer = 1;
+	Data.m_HookState = HOOK_GRABBED;
+	World.NetCharAdd(0, &Data, nullptr, 0, true, true);
+	Data.m_HookState = HOOK_IDLE;
+	Data.m_HookedPlayer = -1;
+	World.NetCharAdd(1, &Data, nullptr, 0, true, true);
+	ASSERT_NE(World.GetCharacterById(1), nullptr);
+	EXPECT_TRUE(World.GetCharacterById(1)->Core()->m_AttachedPlayers.contains(0));
+}
+
+TEST(PredictionEntityCopy, InvalidSnapshotIdsCannotEnterTeamOrCharacterTables)
+{
+	CPredictionTestWorld World;
+	CNetObj_Character Data{};
+	Data.m_Weapon = WEAPON_HAMMER;
+	Data.m_HookedPlayer = -1;
+	World.NetObjBegin(CTeamsCore{}, -1);
+	EXPECT_TRUE(World.IsLocalTeam(-1));
+	EXPECT_FALSE(World.IsLocalTeam(0));
+	World.NetCharAdd(0, &Data, nullptr, 0, false);
+	World.NetCharAdd(-1, &Data, nullptr, 0, true, true);
+	World.NetCharAdd(MAX_CLIENTS, &Data, nullptr, 0, true, true);
+	ASSERT_TRUE(World.NetObjEnd());
+	EXPECT_TRUE(World.CharacterIds().empty());
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_CHARACTER).Next(), nullptr);
+	World.NetObjBegin(CTeamsCore{}, 0);
+	EXPECT_FALSE(World.IsLocalTeam(-2));
+	EXPECT_FALSE(World.IsLocalTeam(MAX_CLIENTS));
+	ASSERT_TRUE(World.NetObjEnd());
+}
+
+TEST(PredictionEntityCopy, ReplacedSnapshotDoesNotPublishAbandonedHook)
+{
+	CPredictionTestWorld World;
+	CNetObj_Character Data{};
+	Data.m_Weapon = WEAPON_HAMMER;
+	Data.m_HookedPlayer = 1;
+	Data.m_HookState = HOOK_GRABBED;
+	World.NetObjBegin(CTeamsCore{}, 0);
+	World.NetCharAdd(0, &Data, nullptr, 0, true, true);
+	World.NetObjBegin(CTeamsCore{}, 0);
+	Data.m_HookState = HOOK_IDLE;
+	Data.m_HookedPlayer = -1;
+	World.NetCharAdd(0, &Data, nullptr, 0, true, true);
+	World.NetCharAdd(1, &Data, nullptr, 0, false, true);
+	ASSERT_TRUE(World.NetObjEnd());
+	ASSERT_NE(World.GetCharacterById(1), nullptr);
+	EXPECT_TRUE(World.GetCharacterById(1)->Core()->m_AttachedPlayers.empty());
+}
+
 TEST(PredictionEntityTraversal, CharacterIdsTrackOnlyRegisteredObjectsAcrossRemovalAndHandoff)
 {
 	CPredictionTestWorld World, Copy, Adopted;
@@ -375,7 +605,7 @@ TEST(PredictionEntityTraversal, PracticeLightFreezesEveryEnabledHitWithStrictBou
 	}
 }
 
-TEST(PredictionEntityTraversal, ExplosionReusesExactDistanceAndStopsAfterFirstEligibleHit)
+TEST(PredictionEntityTraversal, ExplosionReusesExactDistanceAndStopsAfterFirstEligibleHitPerTeam)
 {
 	CPredictionTestWorld World;
 	PopulateAreaQueryWorld(World, 3, 0);
@@ -397,6 +627,133 @@ TEST(PredictionEntityTraversal, ExplosionReusesExactDistanceAndStopsAfterFirstEl
 	World.Teams()->Team(1, 1);
 	World.CreateExplosion(vec2(0, 0), -1, WEAPON_GRENADE, true, 1, CClientMask().set());
 	EXPECT_EQ(pSecond->Core()->m_Vel, vec2(0, Strength * 2));
+}
+
+TEST(PredictionEntityCopy, MovingPickupHistorySurvivesDetachCopyAndIndependentActivation)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(0, 0, TILE_CP);
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld Source, Copy, Adopted;
+	Source.Init(&Collision, Source.TuningList(), nullptr);
+	Source.m_GameTick = 98;
+	CPredictionRenderFrame Frame;
+	CPickupData Data{};
+	Data.m_Type = POWERUP_HEALTH;
+	Data.m_Pos = vec2(10, 20);
+	Source.SpawnPickup(1, Data);
+	Data.m_Pos = vec2(90, 90);
+	Source.SpawnPickup(2, Data);
+	ASSERT_TRUE(Source.CaptureRenderFrame(Frame));
+	ASSERT_TRUE(Frame.Pickups().empty());
+
+	ASSERT_TRUE(Copy.CopyWorldClean(&Source));
+	auto *pMoving = static_cast<CPickup *>(Copy.GetEntity(1, CGameWorld::ENTTYPE_PICKUP));
+	ASSERT_NE(pMoving, nullptr);
+	pMoving->Tick();
+	pMoving->Tick();
+	ASSERT_TRUE(Copy.CaptureRenderFrame(Frame));
+	ASSERT_EQ(Frame.Pickups().size(), 1u);
+	EXPECT_EQ(Frame.Pickups()[0].m_Current.m_Y, 12);
+	ASSERT_TRUE(Source.CaptureRenderFrame(Frame));
+	EXPECT_TRUE(Frame.Pickups().empty());
+
+	Copy.RemoveEntity(pMoving);
+	Source.InsertEntity(pMoving);
+	ASSERT_TRUE(Copy.CaptureRenderFrame(Frame));
+	EXPECT_TRUE(Frame.Pickups().empty());
+	ASSERT_TRUE(Source.CaptureRenderFrame(Frame));
+	ASSERT_EQ(Frame.Pickups().size(), 1u);
+	EXPECT_EQ(Frame.Pickups()[0].m_Current.m_Y, 12);
+
+	ASSERT_TRUE(Copy.CopyWorldClean(&Source));
+	Adopted.AdoptCleanWorld(Copy);
+	ASSERT_TRUE(Adopted.CaptureRenderFrame(Frame));
+	ASSERT_EQ(Frame.Pickups().size(), 1u);
+	EXPECT_EQ(Frame.Pickups()[0].m_Current.m_Y, 12);
+	ASSERT_TRUE(Copy.CaptureRenderFrame(Frame));
+	EXPECT_TRUE(Frame.Pickups().empty());
+	Adopted.GetEntity(1, CGameWorld::ENTTYPE_PICKUP)->Destroy();
+	ASSERT_TRUE(Adopted.CaptureRenderFrame(Frame));
+	EXPECT_TRUE(Frame.Pickups().empty());
+}
+
+TEST(PredictionEntityCopy, MatchingPickupRefreshesSwitchAndFlagsWithoutLosingMover)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(0, 0, TILE_CP);
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld World;
+	World.Init(&Collision, World.TuningList(), nullptr);
+	World.m_GameTick = 98;
+	World.m_WorldConfig.m_PredictWeapons = true;
+	World.InitSwitchers(2);
+	World.ApplySwitchState(1, TEAM_FLOCK, false, 0);
+	World.ApplySwitchState(2, TEAM_FLOCK, true, 0);
+	CTeamsCore Teams;
+	Teams.Team(0, TEAM_FLOCK);
+	CNetObj_Character Input{};
+	Input.m_Weapon = WEAPON_HAMMER;
+	Input.m_HookedPlayer = -1;
+	Input.m_X = 10;
+	Input.m_Y = 20;
+	CPickupData Data{};
+	Data.m_Pos = vec2(10, 20);
+	Data.m_Type = POWERUP_WEAPON;
+	Data.m_Subtype = WEAPON_GRENADE;
+	Data.m_SwitchNumber = 1;
+	World.NetObjBegin(Teams, 0);
+	World.NetCharAdd(0, &Input, nullptr, 0, true);
+	World.NetObjAdd(1, Data);
+	ASSERT_TRUE(World.NetObjEnd());
+	auto *pPickup = static_cast<CPickup *>(World.GetEntity(1, CGameWorld::ENTTYPE_PICKUP));
+	ASSERT_NE(pPickup, nullptr);
+	ASSERT_NE(World.GetCharacterById(0), nullptr);
+	pPickup->Tick();
+	ASSERT_TRUE(pPickup->InDDNetTile());
+	EXPECT_FALSE(World.GetCharacterById(0)->GetWeaponGot(WEAPON_GRENADE));
+
+	World.m_GameTick = 99;
+	Data.m_Pos = pPickup->m_Pos;
+	Data.m_SwitchNumber = 2;
+	Data.m_Flags = PICKUPFLAG_XFLIP | PICKUPFLAG_ROTATE;
+	World.NetObjBegin(Teams, 0);
+	World.NetCharAdd(0, &Input, nullptr, 0, true);
+	World.NetObjAdd(1, Data);
+	ASSERT_TRUE(World.NetObjEnd());
+	ASSERT_EQ(World.GetEntity(1, CGameWorld::ENTTYPE_PICKUP), pPickup);
+	pPickup->Tick();
+	EXPECT_TRUE(World.GetCharacterById(0)->GetWeaponGot(WEAPON_GRENADE));
+	CPredictionRenderFrame Frame;
+	ASSERT_TRUE(World.CaptureRenderFrame(Frame));
+	ASSERT_EQ(Frame.Pickups().size(), 1u);
+	EXPECT_EQ(Frame.Pickups()[0].m_SwitchNumber, 2);
+	EXPECT_EQ(Frame.Pickups()[0].m_Flags, Data.m_Flags);
+}
+
+TEST(PredictionEntityTraversal, ArmorRespectsSnapshotSuperTeamBeforeExtendedFlagsArrive)
+{
+	CPredictionTestWorld World;
+	PopulateAreaQueryWorld(World, 2, 0);
+	World.m_WorldConfig.m_IsDDRace = true;
+	World.m_WorldConfig.m_PredictDDRace = true;
+	World.Teams()->Team(0, TEAM_FLOCK);
+	World.Teams()->Team(1, World.Teams()->TeamSuper());
+	for(int Id = 0; Id < 2; ++Id)
+		World.GetCharacterById(Id)->SetWeaponGot(WEAPON_GRENADE, true);
+	CPickupData Data{};
+	Data.m_Type = POWERUP_ARMOR;
+	Data.m_Pos = vec2(128, 128);
+	CPickup Pickup(&World, 5, &Data);
+	Pickup.Tick();
+	EXPECT_FALSE(World.GetCharacterById(0)->GetWeaponGot(WEAPON_GRENADE));
+	EXPECT_TRUE(World.GetCharacterById(1)->GetWeaponGot(WEAPON_GRENADE));
 }
 
 TEST(PredictionEntityTraversal, SpecificArmorRemovesOnlyItsWeaponForEligiblePlayers)

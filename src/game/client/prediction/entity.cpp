@@ -32,7 +32,6 @@ void *CEntity::AllocateSlots(size_t Size, size_t Count, size_t &Stride)
 	if(Count > Limit / Stride)
 		throw std::bad_alloc();
 	auto *pBase = static_cast<std::byte *>(::operator new(Stride * Count));
-	mem_zero(pBase, Stride * Count);
 	auto *pFirst = ::new (pBase) SEntitySlotHeader{nullptr, Count};
 	if(Count > 1)
 	{
@@ -46,7 +45,10 @@ void *CEntity::AllocateSlots(size_t Size, size_t Count, size_t &Stride)
 void *CEntity::operator new(size_t Size)
 {
 	size_t Stride;
-	return AllocateSlots(Size, 1, Stride);
+	// 普通实体保留初始化前清零的约定。批量槽位随后直接复制构造，与复用旧槽相同。
+	void *pStorage = AllocateSlots(Size, 1, Stride);
+	mem_zero(pStorage, Size);
+	return pStorage;
 }
 
 void CEntity::operator delete(void *pMemory) noexcept

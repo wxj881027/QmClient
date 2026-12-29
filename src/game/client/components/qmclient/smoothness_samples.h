@@ -25,6 +25,14 @@ namespace qm_smoothness
 			return Row;
 		}
 
+		// 后续快照按序号回填。槽位一旦回绕，旧序号不能写到下一轮的帧。
+		T *Find(uint64_t Sequence)
+		{
+			return Sequence && Sequence <= m_Written && m_Written - Sequence < Capacity ?
+				       &m_pRows[(Sequence - 1) % Capacity] :
+				       nullptr;
+		}
+
 		uint64_t Written() const { return m_Written; }
 		size_t Size() const { return std::min<uint64_t>(m_Written, Capacity); }
 		const T &At(size_t Index) const { return m_pRows[(m_Written - Size() + Index) % Capacity]; }

@@ -11,6 +11,30 @@
 
 namespace graphics_memory
 {
+	// 最新帧提交后只约束前一帧。图形线程归还空闲时，主线程可读取新输入，
+	// 同时 GPU 正在处理最新帧。帧槽回转、重建和切换同步路径后不追等旧工作。
+	class CFrameOverlap
+	{
+		size_t m_Slot = 0;
+		uint64_t m_Submission = 0;
+
+	public:
+		template<typename TSlots, typename TPending>
+		[[nodiscard]] std::optional<size_t> Submit(bool Limit, const TSlots &Slots, size_t Current, TPending &&Pending)
+		{
+			if(!Limit)
+			{
+				m_Submission = 0;
+				return std::nullopt;
+			}
+			const size_t Previous = std::exchange(m_Slot, Current);
+			const uint64_t Ticket = std::exchange(m_Submission, Pending(Slots[Current]));
+			if(!Ticket || !m_Submission || Previous == Current || Previous >= Slots.size() || Pending(Slots[Previous]) != Ticket)
+				return std::nullopt;
+			return Previous;
+		}
+	};
+
 	// 同一页由两端向中间写入。顶点保持连续，常量偏移单独对齐，动态描述符始终能覆盖完整声明范围。
 	struct SStreamCursor
 	{

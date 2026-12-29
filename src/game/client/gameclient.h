@@ -1039,6 +1039,7 @@ public:
 	bool IsBindEditorActive() const override { return m_Menus.BindEditorWorkspaceActive(); }
 	void EvolveSnapshotCharacter(CNetObj_Character *pCharacter, int Tick);
 	bool UpdateLocalPrediction() override { return m_FastPractice.UpdateLocalPrediction(); }
+	bool PredictAtSnapshot() const override;
 	void OnPredict() override;
 	void OnActivateEditor() override;
 	void OnDummySwap() override;
@@ -1124,6 +1125,7 @@ public:
 	bool m_QmInputDispatchRepeat = false;
 
 	CPreInputPlayback PredictionPreInputs() const;
+	[[nodiscard]] bool PrepareSnapshotPrediction(int Tick, bool TrackShots);
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;
 
 	int m_aNextChangeInfo[NUM_DUMMIES];

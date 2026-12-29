@@ -4,6 +4,7 @@
 
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
 #include <game/layers.h>
 
@@ -254,7 +255,60 @@ TEST_F(PredictionTilePath, NormalFreezeRunsBeforeDeepFreezeRegardlessOfLayerOrde
 		EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 150);
 		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, 250);
 		EXPECT_TRUE(S.m_pCharacter->Core()->m_DeepFrozen);
+		EXPECT_EQ(SRegularPrediction::Capture(*S.m_pCharacter->Core()).m_FreezeEnd, -1);
+		EXPECT_EQ(SSceneCharacterEffects::Capture(*S.m_pCharacter->Core()).m_FreezeEnd, -1);
 	}
+}
+
+TEST_F(PredictionTilePath, DeepFreezePublishesOnContactAndRestoresFiniteTimerOnExit)
+{
+	m_Map.SetGameTile(1, 1, TILE_DFREEZE);
+	Initialize();
+	CRun S(m_Collision, 48, 48);
+	S.m_pCharacter->Tick();
+	ASSERT_TRUE(S.m_pCharacter->Core()->m_DeepFrozen);
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+	EXPECT_EQ(SSceneCharacterEffects::Capture(*S.m_pCharacter->Core()).m_FreezeEnd, -1);
+
+	m_Collision.SetCollisionAt(48, 48, TILE_DUNFREEZE);
+	++S.m_World.m_GameTick;
+	S.m_pCharacter->Tick();
+	EXPECT_FALSE(S.m_pCharacter->Core()->m_DeepFrozen);
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 150);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, 251);
+	EXPECT_EQ(SRegularPrediction::Capture(*S.m_pCharacter->Core()).m_FreezeEnd, 251);
+}
+
+TEST_F(PredictionTilePath, DisabledFreezePredictionKeepsSnapshotDisplayOnDeepFreeze)
+{
+	m_Map.SetGameTile(1, 1, TILE_DFREEZE);
+	Initialize();
+	CRun S(m_Collision, 48, 48);
+	S.m_World.m_WorldConfig.m_PredictFreeze = false;
+	S.m_pCharacter->Tick();
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+	EXPECT_EQ(SSceneCharacterEffects::Capture(*S.m_pCharacter->Core()).m_FreezeEnd, 0);
+}
+
+TEST_F(PredictionTilePath, ExpiredSnapshotRestrictsExactlyOneStepAndClearsDisplayedFreeze)
+{
+	Initialize();
+	CRun S(m_Collision, 48, 48);
+	S.ReadFreezeEnd(200, 100);
+	CNetObj_PlayerInput Input{};
+	Input.m_Direction = Input.m_Jump = Input.m_Hook = Input.m_TargetX = 1;
+	S.m_pCharacter->OnPredictedInput(&Input);
+	S.m_pCharacter->PreTick();
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Direction, 0);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Hook, 0);
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+	EXPECT_FALSE(S.m_pCharacter->m_FrozenLastTick);
+	EXPECT_EQ(SRegularPrediction::Capture(*S.m_pCharacter->Core()).m_FreezeEnd, 0);
+	++S.m_World.m_GameTick;
+	S.m_pCharacter->PreTick();
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Direction, 1);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Jump, 1);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Input.m_Hook, 1);
 }
 
 TEST_F(PredictionTilePath, CheckpointTeleportPreservesTheRemainingOriginalPathAndVelocityRule)
@@ -757,6 +811,40 @@ TEST(PredictionCharacterTiming, FreezeKeepsStrictCooldownThreshold)
 	}
 }
 
+TEST(PredictionCharacterTiming, DDRaceFirstFreezeIsImmediateButRefreshKeepsStrictCooldown)
+{
+	for(int Tick : {0, 1, 49, 50, 51})
+	{
+		SCOPED_TRACE(Tick);
+		CScenario S(Tick);
+		S.m_World.m_WorldConfig.m_PredictFreeze = true;
+		S.m_World.m_WorldConfig.m_PredictDDRace = true;
+		ASSERT_TRUE(S.m_pCharacter->Freeze(3));
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeStart, Tick);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, Tick + 150);
+		S.m_World.m_GameTick += SERVER_TICK_SPEED;
+		EXPECT_FALSE(S.m_pCharacter->Freeze(3));
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, Tick + 150);
+		++S.m_World.m_GameTick;
+		EXPECT_TRUE(S.m_pCharacter->Freeze(3));
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, S.m_World.GameTick() + 150);
+	}
+}
+
+TEST(PredictionCharacterTiming, DDRaceRefreezeAfterEarlyHammerWakeupClearsRescue)
+{
+	CScenario S(17);
+	S.m_World.m_WorldConfig.m_PredictFreeze = true;
+	S.m_World.m_WorldConfig.m_PredictDDRace = true;
+	ASSERT_TRUE(S.m_pCharacter->Freeze(3));
+	ASSERT_TRUE(S.m_pCharacter->Unfreeze(1));
+	ASSERT_EQ(S.m_pCharacter->Rescuer(), 1);
+	ASSERT_TRUE(S.m_pCharacter->Freeze(2));
+	EXPECT_EQ(S.m_pCharacter->Rescuer(), -1);
+	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 100);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, 117);
+}
+
 TEST(PredictionCharacterTiming, MinimumGameTickDoesNotWrapFreezeCooldownIntoTheFuture)
 {
 	CScenario S(std::numeric_limits<int>::min());
@@ -820,6 +908,61 @@ TEST(PredictionCharacterTiming, AlreadyExpiredSnapshotKeepsOneRemainingStep)
 	CScenario S;
 	S.ReadFreezeEnd(200, 100);
 	EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 1);
+}
+
+TEST(PredictionCharacterTiming, RefreezeDuringRescueTickDropsPreviousRescuerWithoutChangingTilePhysics)
+{
+	for(int Tile : {TILE_DFREEZE, TILE_LFREEZE})
+	{
+		SCOPED_TRACE(Tile);
+		CPredictionCollisionMap Map;
+		Map.SetGameTile(2, 2, Tile);
+		CLayers Layers;
+		Layers.Init(&Map, false);
+		CCollision Collision;
+		Collision.Init(&Layers);
+		CScenario S(100, WEAPON_HAMMER, &Collision);
+		S.m_World.m_WorldConfig.m_PredictDDRace = true;
+		S.m_World.m_WorldConfig.m_PredictTiles = true;
+		S.m_World.m_WorldConfig.m_PredictFreeze = true;
+		S.m_Input.m_X = S.m_Input.m_Y = 80;
+		S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+		S.m_pCharacter->m_PrevPos = vec2(80, 80);
+		ASSERT_TRUE(S.m_pCharacter->Freeze(3));
+		ASSERT_TRUE(S.m_pCharacter->Unfreeze(1));
+		ASSERT_EQ(S.m_pCharacter->Rescuer(), 1);
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->Core()->m_DeepFrozen, Tile == TILE_DFREEZE);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_LiveFrozen, Tile == TILE_LFREEZE);
+		EXPECT_EQ(S.m_pCharacter->Rescuer(), -1);
+		EditCharacterCore(S.m_pCharacter, [](CCharacterCore &Core) {
+			Core.m_DeepFrozen = false;
+			Core.m_LiveFrozen = false;
+		});
+		EXPECT_EQ(S.m_pCharacter->Rescuer(), -1);
+	}
+}
+
+TEST(PredictionCharacterTiming, DeathClearsFreezeDeadlineAndCorrectionBeforeNextSnapshot)
+{
+	for(int Deadline : {150, -1})
+	{
+		SCOPED_TRACE(Deadline);
+		CScenario S;
+		S.ReadFreezeEnd(100, Deadline);
+		S.m_pCharacter->m_FreezeAccumulation = 4;
+		S.m_pCharacter->m_AliveAccumulation = -3;
+		S.m_pCharacter->m_CanMoveInFreeze = true;
+		ASSERT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, Deadline);
+		S.m_pCharacter->ResetPrediction();
+		EXPECT_EQ(S.m_pCharacter->m_FreezeTime, 0);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeStart, 0);
+		EXPECT_EQ(S.m_pCharacter->Core()->m_FreezeEnd, 0);
+		EXPECT_FALSE(S.m_pCharacter->Core()->m_DeepFrozen);
+		EXPECT_FALSE(S.m_pCharacter->m_CanMoveInFreeze);
+		EXPECT_EQ(S.m_pCharacter->m_FreezeAccumulation, 0);
+		EXPECT_EQ(S.m_pCharacter->m_AliveAccumulation, 0);
+	}
 }
 
 TEST(PredictionCharacterTiming, UnfreezeClearsWideCounterAndFiniteCoreDeadline)

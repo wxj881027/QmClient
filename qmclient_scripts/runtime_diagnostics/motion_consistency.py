@@ -170,6 +170,81 @@ def backend_presents(frames, start, end, hz):
 	return pm.intervals(samples)
 
 
+def posted_responses(frames, phases, start, end, hz):
+	"""从本次窗口消息投递到首次呈现，按方向与钩子分别对齐，不跨下一次同类输入追认。"""
+	rows = [r for r in frames if start <= r["render_qpc"] < end]
+	times = [r["render_qpc"] for r in rows]
+	result = {}
+	for name, keys in (("direction", "AD"), ("hook", "K")):
+		posts = [p for p in phases if "post_qpc" in p and p["label"][0] in keys and start <= p["post_qpc"] < end]
+		if not posts:
+			continue
+		events = []
+		observed = 0
+		for i, post in enumerate(posts):
+			t = post["post_qpc"]
+			stop = posts[i + 1]["post_qpc"] if i + 1 < len(posts) else end
+			key, action = post["label"].split()
+			want = (1 if key != "A" else -1) if action == "down" else 0
+			index = bisect.bisect_left(times, t)
+			if not index or index == len(rows):
+				continue
+			def value(row):
+				if not (row["focused"] and row["input"] and row["present_ok"] and row["dummy"] == 0 and row["local_id"] >= 0):
+					return None
+				if name == "direction":
+					return row["direction"]
+				if row.get("qpi_lead_ticks", -1) < 0:
+					return None
+				return int(row["hook_state"] > 0)
+			previous = value(rows[index - 1])
+			if previous is None or previous == want:
+				continue
+			observed += 1
+			for j in range(index, bisect.bisect_left(times, stop)):
+				row = rows[j]
+				seen = value(row)
+				if seen is None or row["frame"] != rows[j - 1]["frame"] + 1 or row["local_id"] != rows[index - 1]["local_id"]:
+					break
+				if seen != want:
+					continue
+				if row["present_end_qpc"] < row["render_qpc"]:
+					break
+				item = {"label": post["label"], "frame": int(row["frame"]), "at_s": (t - start) / hz,
+				        "post_cost_ms": (post["posted_qpc"] - t) * 1000 / hz,
+				        "to_render_ms": (row["render_qpc"] - t) * 1000 / hz,
+				        "to_present_ms": (row["present_end_qpc"] - t) * 1000 / hz}
+				if "display_qpc" in row:
+					item["to_display_ms"] = (row["display_qpc"] - t) * 1000 / hz
+				events.append(item)
+				break
+		result[name] = {"posted": len(posts), "transitions": observed, "events": events,
+		                **{metric: pm.distribution([r[metric] for r in events if metric in r])
+		                   for metric in ("post_cost_ms", "to_render_ms", "to_present_ms", "to_display_ms")}}
+	return result
+
+
+def prediction(rows):
+	"""逐帧统计实际取景提前量，每个预测端点只用服务器同一 tick 的回报核对一次。"""
+	samples = [row for row in rows if row["qpi_lead_ticks"] >= 0]
+	lead = [row["qpi_lead_ticks"] for row in samples]
+	result = {"frames": len(samples), "lead_ticks": pm.distribution(lead),
+	          "advanced_frames": sum(value > 0 for value in lead),
+	          "hook_states": dict(Counter(int(row["hook_state"]) for row in samples))}
+	for endpoint in ("regular", "ahead"):
+		distance = f"{endpoint}_distance"
+		# -2 从未采到这个端点，-1 在窗口结束前未得到同 tick 确认，不能当作误差为零。
+		confirmed = [row for row in samples if row[distance] >= 0]
+		unconfirmed = sum(row[distance] == -1 for row in samples)
+		check = result[endpoint] = {"recorded": len(confirmed) + unconfirmed, "confirmed": len(confirmed),
+		                            "unconfirmed": unconfirmed, "distance": pm.distribution([row[distance] for row in confirmed])}
+		for kind in ("hook", "freeze"):
+			field = f"{endpoint}_{kind}_error"
+			values = [row[field] for row in confirmed if row[field] >= 0]
+			check[kind] = {"known": len(values), "mismatches": sum(value != 0 for value in values)}
+	return result
+
+
 def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=None, min_ms=40):
 	if threshold <= 0 or min_ms < 0 or hz <= 0 or refresh <= 0 or start >= end:
 		raise ValueError("采样窗口、刷新率或速度阈值无效")
@@ -196,6 +271,8 @@ def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=
 			 if row["frame"] == prev["frame"] + 1 else None) for prev, row in zip(rows, rows[1:]))
 		if label == "warmup":
 			continue
+		if "qpi_lead_ticks" in rows[0]:
+			phase["prediction"] = prediction(rows)
 		matching = phase["matching"] = match_displays(rows, pm_rows)
 		# 驱动可异步提交，少量时间重叠可能纯属巧合。按两端较大样本数保守检查覆盖率。
 		matching["present_coverage"] = matching["matched_presents"] / max(len(rows), len(pm_rows))

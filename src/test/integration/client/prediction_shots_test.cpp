@@ -29,6 +29,32 @@ namespace
 		return vOutput;
 	}
 
+	TEST(PredictionShots, ConfirmedWorldSkipsTheRegularStepAndReplacesOnlyPreviewShots)
+	{
+		CPredictionTestWorld Snapshot, Fast;
+		CPredictionRenderFrame Frame;
+		AddShot(Snapshot, 1, 5);
+		const int Tick = Snapshot.GameTick();
+		ASSERT_TRUE(Snapshot.CaptureRenderFrame(Frame, false, true));
+		Frame.UseSnapshotBase();
+		ASSERT_TRUE(Frame.CanRetainPrevious(Tick));
+		for(int X : {10, 20})
+		{
+			ASSERT_TRUE(Fast.ForkFastInput(Snapshot));
+			++Fast.m_GameTick;
+			AddShot(Fast, 1, X);
+			Fast.CaptureDirectShots(Frame, true);
+			EXPECT_EQ(Shots(Frame, Tick, false, 1), (std::vector<int>{5}));
+			EXPECT_EQ(Shots(Frame, Tick, true, 1), (std::vector<int>{X, 5}));
+			EXPECT_EQ(Shots(Frame, Tick, true, 2), (std::vector<int>{5}));
+			EXPECT_EQ(Shots(Frame, Tick + 1, true, 1), (std::vector<int>{5}));
+			EXPECT_EQ(Shots(Frame, Tick, true, 1, false), (std::vector<int>{5}));
+			EXPECT_EQ(Snapshot.GameTick(), Tick);
+		}
+		Frame.BeginViewChange();
+		EXPECT_FALSE(Frame.CanRetainPrevious(Tick));
+	}
+
 	TEST(PredictionShots, SameNetworkIdDoesNotConflateDifferentBulletsOrOwners)
 	{
 		CPredictionTestWorld Regular, FastInput;

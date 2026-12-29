@@ -295,6 +295,24 @@ TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyO
 	}
 }
 
+TEST_F(CGraphicsFrontendTest, OnlyUnpacedAsyncFramesAskForGpuQueueBackpressure)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	for(int Async : {0, 1})
+	{
+		for(int VSync : {0, 1})
+		{
+			g_Config.m_GfxAsyncRenderOld = Async;
+			g_Config.m_GfxVsync = VSync;
+			m_pGraphics->Swap();
+			const auto vCommands = Submitted<CCommandBuffer::SCommand_Swap>();
+			ASSERT_EQ(vCommands.size(), 1u);
+			EXPECT_EQ(vCommands.front()->m_LimitGpuQueue, Async && !VSync);
+			m_pGraphics->WaitForIdle();
+		}
+	}
+}
+
 TEST_F(CGraphicsFrontendTest, SplitFrameWindowScreenshotWaitsForDrawingAndPresentsOnce)
 {
 	m_Probe.m_SplitFrame = true;

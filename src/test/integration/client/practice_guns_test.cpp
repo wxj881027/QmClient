@@ -113,6 +113,36 @@ TEST(PracticeGuns, TileControlsFreezeUnfreezeExplosionAndFirstMovement)
 	}
 }
 
+TEST(PracticeGuns, SuperPlayerNearBlastCannotAbsorbTargetImpulse)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 2, ENTITY_OFFSET + ENTITY_PLASMA);
+	ASSERT_EQ(S.Build(), 1);
+	auto *pTarget = S.Add(0, 104);
+	auto *pSuper = S.Add(1, 176, S.m_World.Teams()->TeamSuper());
+	Step(S.m_World, 101);
+	ASSERT_EQ(Shots(S.m_World).size(), 1u);
+	Step(S.m_World, 102);
+	EXPECT_TRUE(Shots(S.m_World).empty());
+	EXPECT_GT(pTarget->m_FreezeTime, 0);
+	EXPECT_GT(pTarget->Core()->m_Vel.x, 0.0f);
+	EXPECT_EQ(pSuper->Core()->m_Vel.x, 0.0f);
+}
+
+TEST(PracticeGuns, MapExplosionPushesFirstEligibleCharacterPerTeam)
+{
+	SScenario S;
+	auto *pEarlier = S.Add(0, 88);
+	auto *pFirst = S.Add(1, 128);
+	auto *pOther = S.Add(2, 64, 1);
+	auto *pSuper = S.Add(3, 104, S.m_World.Teams()->TeamSuper());
+	S.m_World.CreateExplosion(vec2(80, 80), -1, WEAPON_GRENADE, true, -1, CClientMask().set());
+	EXPECT_EQ(pEarlier->Core()->m_Vel.x, 0.0f);
+	EXPECT_GT(pFirst->Core()->m_Vel.x, 0.0f);
+	EXPECT_LT(pOther->Core()->m_Vel.x, 0.0f);
+	EXPECT_EQ(pSuper->Core()->m_Vel.x, 0.0f);
+}
+
 TEST(PracticeGuns, SelectsNearestPerTeamPlusSoloInServerOrder)
 {
 	SScenario S;

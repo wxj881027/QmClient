@@ -105,3 +105,95 @@ TEST_F(InputTiming, LegacyModeKeepsItsSingleAndDualConnectionBehavior)
 		EXPECT_EQ(ApplyAt(Now, true), 12ms);
 	}
 }
+
+TEST_F(InputTiming, IgnoredSpikeLeavesSameTickAvailableForHealthyPeer)
+{
+	ASSERT_TRUE(m_Timing.Observe(1, 100, 12, -70, 1020ms, false, true).m_CorrectClock);
+	m_Timing.ClockSampleIgnored(100);
+	EXPECT_FALSE(m_Timing.Observe(1, 100, 12, 9, 1021ms, false, true).m_Fresh);
+	EXPECT_FALSE(m_Timing.Observe(0, 99, 12, 7, 1022ms, false, true).m_CorrectClock);
+	EXPECT_TRUE(m_Timing.Observe(0, 100, 12, 7, 1023ms, false, true).m_CorrectClock);
+	m_Timing.DisconnectDummy();
+	EXPECT_FALSE(m_Timing.Observe(1, 100, 12, 12, 1024ms, false, true).m_CorrectClock);
+}
+
+TEST_F(InputTiming, DuplicateSpikesAndDelayedRetriesNeverCorrectNewerClock)
+{
+	ASSERT_TRUE(m_Timing.Observe(0, 100, 12, -60, 1020ms, false, true).m_CorrectClock);
+	m_Timing.ClockSampleIgnored(100);
+	EXPECT_FALSE(m_Timing.Observe(1, 100, 12, -65, 1021ms, false, true).m_CorrectClock);
+	ASSERT_TRUE(m_Timing.Observe(1, 101, 12, 9, 1040ms, false, true).m_CorrectClock);
+	m_Timing.ClockSampleIgnored(100);
+	EXPECT_FALSE(m_Timing.Observe(0, 101, 12, 10, 1041ms, false, true).m_CorrectClock);
+}
+
+TEST(InputClock, DriftRepairSelectsSendTickAndInterpolationFromSameClock)
+{
+	const int64_t aSamples[] = {0, 4000000000LL, 42949672960000000LL, std::numeric_limits<int64_t>::min(), std::numeric_limits<int64_t>::max()};
+	for(const int64_t Now : aSamples)
+	{
+		const auto Prediction = CInputTiming::SamplePrediction(Now, 99, 2000000000, 50, 50, 1000000000);
+		EXPECT_EQ(Prediction.m_ResetTime, 2040000000);
+		EXPECT_EQ(Prediction.m_Tick, 103);
+		EXPECT_FLOAT_EQ(Prediction.m_Intra, 0.0f);
+	}
+}
+
+TEST(InputClock, ValidInterpolationAtLatencyBoundaryIsNotRebased)
+{
+	const auto Early = CInputTiming::SamplePrediction(965, 99, 2000, 50, 50, 1000);
+	EXPECT_EQ(Early.m_ResetTime, 0);
+	EXPECT_EQ(Early.m_Tick, 49);
+	EXPECT_FLOAT_EQ(Early.m_Intra, 0.25f);
+	const auto Late = CInputTiming::SamplePrediction(2975, 99, 2000, 50, 50, 1000);
+	EXPECT_EQ(Late.m_ResetTime, 0);
+	EXPECT_EQ(Late.m_Tick, 149);
+	EXPECT_FLOAT_EQ(Late.m_Intra, 0.75f);
+}
+
+TEST_F(InputTiming, ViewChangeNeverBecomesNetworkJitter)
+{
+	m_Timing.ObserveLatency(0, 40.0f, 1s);
+	m_Timing.ObserveLatency(1, 95.0f, 1060ms);
+	EXPECT_FLOAT_EQ(m_Timing.JitterMs(0), 0.0f);
+	EXPECT_FLOAT_EQ(m_Timing.JitterMs(1), 0.0f);
+	const auto &Main = m_Timing.ObserveLatency(0, 60.0f, 1120ms);
+	EXPECT_FLOAT_EQ(Main.m_AverageMs, 43.0f);
+	EXPECT_FLOAT_EQ(Main.m_JitterMs, 3.0f);
+	m_Timing.ObserveLatency(1, 55.0f, 1180ms);
+	EXPECT_FLOAT_EQ(m_Timing.JitterMs(1), 6.0f);
+	m_Timing.DisconnectDummy();
+	EXPECT_FLOAT_EQ(m_Timing.JitterMs(1), 0.0f);
+	EXPECT_FLOAT_EQ(m_Timing.JitterMs(0), 3.0f);
+	EXPECT_FLOAT_EQ(m_Timing.ObserveLatency(1, 25.0f, 1190ms).m_AverageMs, 25.0f);
+	EXPECT_FLOAT_EQ(m_Timing.ObserveLatency(0, 90.0f, 3s).m_JitterMs, 0.0f);
+}
+
+TEST_F(InputTiming, PreviousViewRepliesStillCorrectSharedClockWithoutAdjustingNewVisualLead)
+{
+	m_Timing.BeginView(110);
+	const auto Old = m_Timing.Observe(1, 110, 12, -2, 1040ms, true, true);
+	EXPECT_TRUE(Old.m_Fresh);
+	EXPECT_TRUE(Old.m_CorrectClock);
+	EXPECT_FALSE(Old.m_CurrentView);
+	const auto New = m_Timing.Observe(1, 111, 12, 6, 1060ms, true, true);
+	EXPECT_TRUE(New.m_CurrentView);
+	EXPECT_FALSE(m_Timing.Observe(1, 111, 12, -1, 1061ms, true, true).m_CurrentView);
+	m_Timing.Reset();
+	m_Timing.SetPrecision(true);
+	EXPECT_TRUE(m_Timing.Observe(0, 80, 12, 6, 1080ms, true, false).m_CurrentView);
+}
+
+TEST(InputClock, LivePreviewSurvivesAnAuthoritativeSnapshotCatchingThePrediction)
+{
+	// 本机 50Hz 预测中，快照从 308 一次推进到 310，预测端点仍是 310。
+	EXPECT_TRUE(CInputTiming::NeedsPrediction(310, 308, 50, true));
+	EXPECT_TRUE(CInputTiming::NeedsPrediction(310, 310, 50, true));
+	EXPECT_TRUE(CInputTiming::NeedsPrediction(311, 310, 50, true));
+	EXPECT_FALSE(CInputTiming::NeedsPrediction(310, 310, 50, false));
+	EXPECT_TRUE(CInputTiming::NeedsPrediction(311, 310, 50, false));
+	EXPECT_FALSE(CInputTiming::NeedsPrediction(310, 311, 50, true));
+	EXPECT_FALSE(CInputTiming::NeedsPrediction(360, 310, 50, true));
+	EXPECT_FALSE(CInputTiming::NeedsPrediction(0, 0, 50, true));
+	EXPECT_TRUE(CInputTiming::NeedsPrediction(std::numeric_limits<int>::max(), std::numeric_limits<int>::max() - 1, 50, true));
+}

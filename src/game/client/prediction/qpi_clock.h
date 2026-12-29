@@ -90,15 +90,27 @@ public:
 			*this = {};
 	}
 
-	void Bind(int Slot, int LocalId, int Snapshot)
+	bool Bind(int Slot, int LocalId, int Snapshot, int Predicted = -1)
 	{
-		if(m_Slot != Slot || m_LocalId != LocalId || Snapshot < m_Snapshot || (int64_t)Snapshot - m_Snapshot >= CAPACITY)
+		// 网络时钟可能在快照仍向前推进时单独回拨。旧分支的误差与回包不能压住新时间线。
+		if(m_Slot != Slot || m_LocalId != LocalId || Snapshot < m_Snapshot || (int64_t)Snapshot - m_Snapshot >= CAPACITY ||
+			(Predicted >= 0 && Predicted < m_Lead.m_Predicted))
 		{
 			Reset();
 			m_Slot = Slot;
 			m_LocalId = LocalId;
 			m_Snapshot = Snapshot > 0 ? Snapshot - 1 : -1;
+			return true;
 		}
+		return false;
+	}
+
+	void Disconnect(int Slot, int Id)
+	{
+		if(m_Slot == Slot)
+			Reset();
+		else if(Id >= 0 && Id != m_LocalId)
+			Forget(Id);
 	}
 
 	template<typename F>

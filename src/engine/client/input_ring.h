@@ -34,7 +34,18 @@ private:
 	std::array<STiming, Capacity> m_aTiming;
 	// 写入槽始终在已发布的 Capacity 次输入之外。组包取消时不覆盖最旧输入，也不推进版本。
 	int m_aaData[Capacity + 1][Words]{};
-	std::array<bool, Capacity> m_aValid{};
+	// 仅保留最近一份已经过练习输入过滤、协议转换的载荷。请求全量快照不再消耗按键。
+	std::array<int, Words> m_aPacket{};
+	size_t m_PacketWords = 0;
+	int m_PacketTick = -1;
+	int m_PacketAck = -1;
+	enum class ESlot : uint8_t
+	{
+		EMPTY,
+		HELD,
+		SENT,
+	};
+	std::array<ESlot, Capacity> m_aSlots{};
 	size_t m_Head = 0;
 	size_t m_Count = 0;
 	size_t m_Next = 0;
@@ -72,7 +83,7 @@ private:
 
 	void Evict()
 	{
-		if(!m_aValid[m_Next])
+		if(m_aSlots[m_Next] == ESlot::EMPTY)
 			return;
 		size_t Pos = 0;
 		while(Key(Pos).m_Slot != m_Next)
@@ -87,20 +98,36 @@ public:
 	void Reset()
 	{
 		m_Head = m_Count = m_Next = m_Write = 0;
-		m_aValid.fill(false);
+		m_PacketWords = 0;
+		m_aSlots.fill(ESlot::EMPTY);
+		AdvanceRevision();
+	}
+
+	// 预测时钟重建后，旧输入仍可延续按住状态，旧发送时间却不能再校正新时钟。
+	// 删除错误时间线上尚未到达的输入，保留发送槽位和分身强制发送的奇偶节奏。
+	void Rebase(int FirstTick)
+	{
+		m_PacketWords = 0;
+		while(m_Count && Key(m_Count - 1).m_Tick >= FirstTick)
+			m_aSlots[Key(--m_Count).m_Slot] = ESlot::EMPTY;
+		for(size_t i = 0; i < m_Count; ++i)
+			m_aSlots[Key(i).m_Slot] = ESlot::HELD;
 		AdvanceRevision();
 	}
 
 	size_t NextSlot() const { return m_Next; }
+	int LatestTick() const { return m_Count ? Key(m_Count - 1).m_Tick : -1; }
 	uint64_t Revision() const { return m_Revision; }
 	int *WriteBuffer() { return m_aaData[m_Write]; }
 
-	void Publish(int Tick, STiming Timing)
+	void Publish(int Tick, STiming Timing, bool Sent = true)
 	{
+		m_PacketWords = 0;
 		Evict();
-		m_aValid[m_Next] = Tick != -1;
+		m_aSlots[m_Next] = ESlot::EMPTY;
 		if(Tick != -1)
 		{
+			m_aSlots[m_Next] = Sent ? ESlot::SENT : ESlot::HELD;
 			size_t Pos = m_Count;
 			while(Pos)
 			{
@@ -119,13 +146,67 @@ public:
 		AdvanceRevision();
 	}
 
+	std::span<int, Words> PacketBuffer()
+	{
+		m_PacketWords = 0;
+		return m_aPacket;
+	}
+
+	template<typename TSend>
+	void Send(int Tick, STiming Timing, int Ack, size_t Count, TSend &&Transmit)
+	{
+		const bool Sent = Count && Count <= Words && Transmit(Ack, Tick, std::span<const int>(m_aPacket).first(Count));
+		// 发送失败仍保留本地输入，但不能伪造网络回报样本。
+		Publish(Tick, Timing, Sent);
+		if(Sent)
+		{
+			m_PacketWords = Count;
+			m_PacketTick = Tick;
+			m_PacketAck = Ack;
+		}
+	}
+
+	template<typename TSend>
+	bool Resync(int Tick, TSend &&Transmit)
+	{
+		if(!m_PacketWords || Tick != m_PacketTick)
+			return false;
+		// 同一拍只补发一次。发送失败则允许下一个缺基准包重试，不推进输入槽或分身计数。
+		if(m_PacketAck != -1 && Transmit(-1, Tick, std::span<const int>(m_aPacket).first(m_PacketWords)))
+			m_PacketAck = -1;
+		return true;
+	}
+
 	// 服务器反馈只允许精确匹配，不能使用之前按住的输入对应的发送时间。
 	const STiming *SentAt(int Tick) const
 	{
-		const size_t End = After(Tick);
-		if(!End || Key(End - 1).m_Tick != Tick)
-			return nullptr;
-		return &m_aTiming[Key(End - 1).m_Slot];
+		size_t End = After(Tick);
+		while(End && Key(End - 1).m_Tick == Tick)
+		{
+			const size_t Slot = Key(--End).m_Slot;
+			if(m_aSlots[Slot] == ESlot::SENT)
+				return &m_aTiming[Slot];
+		}
+		return nullptr;
+	}
+
+	// 服务器只对首次超过已收 tick 的输入回报余量。重发跨过槽尾时，按发送先后
+	// 选首份样本，不改变本地预测读取同 tick 输入的规则。
+	const STiming *FirstSentAt(int Tick) const
+	{
+		size_t End = After(Tick);
+		const STiming *pFirst = nullptr;
+		while(End && Key(End - 1).m_Tick == Tick)
+		{
+			const size_t Slot = Key(--End).m_Slot;
+			if(m_aSlots[Slot] != ESlot::SENT)
+				continue;
+			if(Slot >= m_Next)
+				return &m_aTiming[Slot];
+			if(!pFirst)
+				pFirst = &m_aTiming[Slot];
+		}
+		return pFirst;
 	}
 
 	const int *Latest(int Tick) const

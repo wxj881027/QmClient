@@ -1091,7 +1091,7 @@ float CClient::PredictionJitterMs() const
 {
 	if(!IsGameConnectionAlive())
 		return -1.0f;
-	return std::max(0.0f, m_AutoMarginLatencyJitterMs);
+	return m_InputTiming.JitterMs(g_Config.m_ClDummy);
 }
 
 float CClient::GameTimeMarginMs() const
@@ -1170,61 +1170,68 @@ int CClient::PendingResendCount() const
 	return m_aNetClient[g_Config.m_ClDummy].PendingResendCount();
 }
 
+bool CClient::SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload)
+{
+	CMsgPacker Msg(NETMSG_INPUT, true);
+	Msg.AddInt(AckTick);
+	Msg.AddInt(InputTick);
+	Msg.AddInt(static_cast<int>(Payload.size_bytes()));
+	for(int Word : Payload)
+		Msg.AddInt(Word);
+	return SendMsg(Conn, &Msg, MSGFLAG_FLUSH) == 0;
+}
+
+void CClient::RequestSnapshot(int Conn)
+{
+	const int Tick = m_aPredTick[g_Config.m_ClDummy];
+	// 已经发送过这一拍时，只重发缺失快照的连接，避免同一拍重复消费输入或触发分身锤。
+	const auto Transmit = [this, Conn](int Ack, int InputTick, std::span<const int> Payload) {
+		return SendInputPacket(Conn, Ack, InputTick, Payload);
+	};
+	if(!m_aInputs[Conn].Resync(Tick, Transmit))
+		SendInput();
+}
+
 void CClient::SendInput()
 {
-	int64_t Now = time_get();
-
-	if(m_aPredTick[g_Config.m_ClDummy] <= 0)
+	const int ViewConn = g_Config.m_ClDummy;
+	const int InputTick = m_aPredTick[ViewConn];
+	if(InputTick <= 0)
 		return;
 
+	const int64_t Now = time_get();
+	const int64_t Margin = m_PredictedTime.AppliedMargin(Now);
+	const int64_t PredictedTime = m_PredictedTime.GetWithoutMargin(Now) + Margin;
 	bool Force = false;
-	// fetch input
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
 	{
 		if(!DummyConnected() && Dummy != 0)
-		{
 			break;
-		}
-		int i = g_Config.m_ClDummy ^ Dummy;
-		auto &Ring = m_aInputs[i];
+		const int Conn = ViewConn ^ Dummy;
+		const auto &Stream = m_aSnapshotStreams[Conn];
+		const uint64_t Generation = Stream.Generation();
+		auto &Ring = m_aInputs[Conn];
 		int *pInput = Ring.WriteBuffer();
-		int Size = GameClient()->OnSnapInput(pInput, Dummy, Force);
+		const int Size = GameClient()->OnSnapInput(pInput, Dummy, Force);
+		if(ViewConn != g_Config.m_ClDummy || Generation != Stream.Generation())
+			return;
 
 		if(Size)
 		{
-			int aSendData[MAX_INPUT_SIZE];
-			dbg_assert(Size <= (int)sizeof(aSendData), "input size exceeds send buffer");
-			mem_copy(aSendData, pInput, (size_t)Size);
-			GameClient()->PrepareInputForSend(aSendData, Size, Dummy);
+			auto Payload = Ring.PacketBuffer();
+			dbg_assert(Size > 0 && Size % (int)sizeof(int) == 0 && (size_t)Size <= Payload.size_bytes(), "invalid input size");
+			mem_copy(Payload.data(), pInput, (size_t)Size);
+			GameClient()->PrepareInputForSend(Payload.data(), Size, Dummy);
+			if(ViewConn != g_Config.m_ClDummy || Generation != Stream.Generation())
+				return;
+			const size_t Count = (size_t)Size / sizeof(int);
+			static constexpr size_t FLAGS_OFFSET = offsetof(CNetObj_PlayerInput, m_PlayerFlags) / sizeof(int);
+			if(Count > FLAGS_OFFSET && IsSixup())
+				Payload[FLAGS_OFFSET] = PlayerFlags_SixToSeven(Payload[FLAGS_OFFSET]);
 
-			// pack input
-			CMsgPacker Msg(NETMSG_INPUT, true);
-			Msg.AddInt(m_aSnapshotStreams[i].AckTick());
-			Msg.AddInt(m_aPredTick[g_Config.m_ClDummy]);
-			Msg.AddInt(Size);
-
-			const int InputTick = m_aPredTick[g_Config.m_ClDummy];
-			const int64_t PredictedTime = m_PredictedTime.Get(Now);
-			const int64_t Margin = g_Config.m_QmSmoothPredictionMargin ? m_PredictedTime.GetMargin(Now) : m_PredictionMargin.count();
-
-			// pack it
-			for(int k = 0; k < Size / 4; k++)
-			{
-				static const int FlagsOffset = offsetof(CNetObj_PlayerInput, m_PlayerFlags) / sizeof(int);
-				if(k == FlagsOffset && IsSixup())
-				{
-					int PlayerFlags = aSendData[k];
-					Msg.AddInt(PlayerFlags_SixToSeven(PlayerFlags));
-				}
-				else
-				{
-					Msg.AddInt(aSendData[k]);
-				}
-			}
-
-			Ring.Publish(InputTick, {PredictedTime, Margin, Now});
-
-			SendMsg(i, &Msg, MSGFLAG_FLUSH);
+			Ring.Send(InputTick, {PredictedTime, Margin, Now}, Stream.AckTick(), Count, [&](int Ack, int Tick, std::span<const int> Data) {
+				return SendInputPacket(Conn, Ack, Tick, Data);
+			});
 			// ugly workaround for dummy. we need to send input with dummy to prevent
 			// prediction time resets. but if we do it too often, then it's
 			// impossible to use grenade with frozen dummy that gets hammered...
@@ -1305,6 +1312,10 @@ void CClient::SetState(EClientState State)
 
 void CClient::ResetSnapshotStream(int Conn)
 {
+	// 输入历史、反馈和快照属于同一条连接。切图或断开即失效，不能等下一次入服才清理。
+	m_aInputs[Conn].Reset();
+	m_aPredTick[Conn] = 0;
+	m_aPredIntraTick[Conn] = 0.0f;
 	m_aSnapshotStreams[Conn].Reset();
 	if(Conn == CONN_MAIN)
 		m_PoseLookup.Reset();
@@ -1331,8 +1342,6 @@ void CClient::ReclaimDetachedSnapshots()
 // called when the map is loaded and we should init for a new round
 void CClient::OnEnterGame(bool Dummy)
 {
-	m_aInputs[Dummy].Reset();
-
 	// reset snapshots
 	if(!Dummy)
 		m_PoseCurrentSnapshot = -1;
@@ -1345,19 +1354,16 @@ void CClient::OnEnterGame(bool Dummy)
 	m_aGameIntraTick[Dummy] = 0.0f;
 	m_aGameTickTime[Dummy] = 0.0f;
 	m_aGameIntraTickSincePrev[Dummy] = 0.0f;
-	m_aPredTick[Dummy] = 0;
-	m_aPredIntraTick[Dummy] = 0.0f;
 	m_aGameTime[Dummy].Init(0);
-	m_PredictedTime.Init(0);
-	if(!Dummy)
-		ResetAutoPredictionMargin();
-	else
-		m_InputTiming.DisconnectDummy();
-
+	// 两个物理连接共用预测时钟。分身进服时主号仍在连续发送输入。
 	if(!Dummy)
 	{
+		m_PredictedTime.Init(0);
+		ResetAutoPredictionMargin();
 		m_LastDummyConnectTime = 0.0f;
 	}
+	else
+		m_InputTiming.DisconnectDummy();
 
 	GameClient()->OnEnterGame();
 }
@@ -3533,13 +3539,14 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 
 			// adjust our prediction time
 			int64_t Target = 0;
-			if(const auto *pSent = m_aInputs[Conn].SentAt(InputPredTick))
+			const auto &Inputs = m_aInputs[Conn];
+			if(const auto *pSent = g_Config.m_QmQpi ? Inputs.FirstSentAt(InputPredTick) : Inputs.SentAt(InputPredTick))
 			{
 				m_InputTiming.SetPrecision(g_Config.m_QmQpi != 0);
 				const int SentMarginMs = (int)(pSent->m_PredictionMargin / (time_freq() / 1000));
 				const bool Adaptive = m_ServerCapabilities.m_SyncWeaponInput && g_Config.m_QmAutoMargin && !g_Config.m_QmSmoothPredictionMargin;
 				const auto Reply = m_InputTiming.Observe(Conn, InputPredTick, SentMarginMs, TimeLeft, std::chrono::nanoseconds(Now), Adaptive, DummyConnected());
-				if(g_Config.m_QmQpi && Reply.m_Fresh)
+				if(Reply.m_CurrentView && Conn == g_Config.m_ClDummy)
 					GameClient()->OnInputTiming(Conn, InputPredTick, TimeLeft);
 				if(!Reply.m_CorrectClock)
 				{
@@ -3555,7 +3562,11 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 			}
 
 			if(Target)
-				m_PredictedTime.Update(&m_aInputtimeMarginGraphs[Conn], Target, TimeLeft, CSmoothTime::ADJUSTDIRECTION_UP);
+			{
+				const auto Status = m_PredictedTime.Update(&m_aInputtimeMarginGraphs[Conn], Target, TimeLeft, CSmoothTime::ADJUSTDIRECTION_UP);
+				if(Status == CSmoothTime::EUpdateStatus::IGNORED_SPIKE)
+					m_InputTiming.ClockSampleIgnored(InputPredTick);
+			}
 		}
 		else if(Msg == NETMSG_SNAP || Msg == NETMSG_SNAPSINGLE || Msg == NETMSG_SNAPEMPTY)
 		{
@@ -3693,7 +3704,7 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 	{
 		if(g_Config.m_Debug)
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_DEBUG, "client", "error, couldn't find the delta snapshot");
-		SendInput();
+		RequestSnapshot(Conn);
 		return;
 	}
 	if(Decoded.m_DeltaSize < 0)
@@ -3726,7 +3737,7 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 		log_error("client", "snapshot crc error #%d - tick=%d wantedcrc=%d gotcrc=%d compressed_size=%d delta_tick=%d",
 			PreviousCrcErrors, GameTick, Crc, Result.m_ActualCrc, (int)Compressed.size(), DeltaTick);
 		if(Result.m_Resync)
-			SendInput();
+			RequestSnapshot(Conn);
 		return;
 	case EStore::INVALID_ALT:
 		dbg_msg("client", "unpack snapshot and validate failed. error=%d", Result.m_AltSize);
@@ -3788,8 +3799,8 @@ void CClient::ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, u
 	if(Received == 2)
 	{
 		m_aGameTime[Conn].Init((GameTick - 1) * time_freq() / GameTickSpeed());
-		// start at 200ms and work from there
-		if(!Dummy)
+		// 共享时钟只由主号初始化，与此时正在显示哪一个角色无关。
+		if(Conn == CONN_MAIN)
 		{
 			m_PredictedTime.Init(GameTick * time_freq() / GameTickSpeed());
 			m_PredictedTime.SetAdjustSpeed(CSmoothTime::ADJUSTDIRECTION_UP, 1000.0f);
@@ -5028,6 +5039,7 @@ void CClient::Update()
 		{
 			// 记录已处理的视角。回调或重连在本轮稍后切回主号时，下轮仍会重新发布主号快照。
 			m_LastDummy = ViewConn != 0;
+			m_InputTiming.BeginView(m_aInputs[ViewConn].LatestTick());
 			m_PublishedSnapshotConn = -1;
 			GameClient()->InvalidateSnapshot();
 			GameClient()->OnDummySwap();
@@ -5081,25 +5093,30 @@ void CClient::Update()
 			{
 				const int64_t CurTickStart = View.CurrentStart();
 				const int64_t PrevTickStart = View.PreviousStart();
-				int PrevPredTick = (int)(PredNow * GameTickSpeed() / time_freq());
-				int NewPredTick = PrevPredTick + 1;
+				const auto Prediction = CInputTiming::SamplePrediction(PredNow, View.Previous()->m_Tick, CurTickStart, MaxLatencyTicks(), GameTickSpeed(), time_freq());
+				const int NewPredTick = Prediction.m_Tick;
 
 				m_aGameIntraTick[ViewConn] = (Now - PrevTickStart) / (float)(CurTickStart - PrevTickStart);
 				m_aGameTickTime[ViewConn] = (Now - PrevTickStart) / (float)time_freq();
 				m_aGameIntraTickSincePrev[ViewConn] = (Now - PrevTickStart) / (float)(time_freq() / GameTickSpeed());
 
-				int64_t CurPredTickStart = NewPredTick * time_freq() / GameTickSpeed();
-				int64_t PrevPredTickStart = PrevPredTick * time_freq() / GameTickSpeed();
-				m_aPredIntraTick[ViewConn] = (PredNow - PrevPredTickStart) / (float)(CurPredTickStart - PrevPredTickStart);
-
-				if(absolute(NewPredTick - View.Previous()->m_Tick) > MaxLatencyTicks())
+				if(Prediction.m_ResetTime)
 				{
 					m_pConsole->Print(IConsole::OUTPUT_LEVEL_ADDINFO, "client", "prediction time reset!");
-					m_PredictedTime.Init(CurTickStart + 2 * time_freq() / GameTickSpeed());
-					if(g_Config.m_QmQpi)
-						m_InputTiming.Reset();
+					m_PredictedTime.Init(Prediction.m_ResetTime);
+					m_InputTiming.Reset();
+					for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+					{
+						m_aInputs[Conn].Rebase(NewPredTick);
+						if(m_aPredTick[Conn] >= NewPredTick)
+						{
+							m_aPredTick[Conn] = NewPredTick - 1;
+							m_aPredIntraTick[Conn] = 0.0f;
+						}
+					}
 				}
 
+				m_aPredIntraTick[ViewConn] = Prediction.m_Intra;
 				if(NewPredTick > m_aPredTick[ViewConn])
 				{
 					m_aPredTick[ViewConn] = NewPredTick;
@@ -5118,7 +5135,9 @@ void CClient::Update()
 			// only do sane predictions
 			if(Repredict && !LocalPrediction && Active())
 			{
-				if(m_aPredTick[ViewConn] > m_aCurGameTick[ViewConn] && m_aPredTick[ViewConn] < m_aCurGameTick[ViewConn] + MaxLatencyTicks())
+				const int Predicted = m_aPredTick[ViewConn];
+				const int Snapshot = m_aCurGameTick[ViewConn];
+				if(CInputTiming::NeedsPrediction(Predicted, Snapshot, MaxLatencyTicks(), Predicted == Snapshot && GameClient()->PredictAtSnapshot()))
 				{
 					CPerfTimer Timer(PerfEnabled);
 					GameClient()->OnPredict();
@@ -6383,8 +6402,6 @@ void CClient::Run()
 				WakeTime = std::min(WakeTime, NextRenderTime);
 			if(IdleRenderThrottleRate > 0 && !RefreshRate && WakeTime == std::numeric_limits<int64_t>::max())
 				WakeTime = Now + time_freq() / IdleRenderThrottleRate;
-			if(State() == IClient::STATE_ONLINE && m_aPredTick[g_Config.m_ClDummy] > 0 && !Inactive && WakeTime != std::numeric_limits<int64_t>::max())
-				WakeTime = std::min(WakeTime, Now + (m_aPredTick[g_Config.m_ClDummy] * time_freq() / GameTickSpeed() - m_PredictedTime.Get(Now)));
 #if defined(CONF_PLATFORM_HARMONYOS)
 			// 鸿蒙上图形线程与主线程共享有限的大核预算。完全无限循环时主循环会以
 			// 一万赫兹以上空转；渲染已到期但图形后端尚未空闲时（例如设置页这类
@@ -6429,13 +6446,18 @@ void CClient::Run()
 		)
 		{
 			m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::IDLE_WAIT);
+			const auto WaitStart = time_get_nanoseconds();
+			if(State() == IClient::STATE_ONLINE && m_aPredTick[g_Config.m_ClDummy] > 0 && !Inactive && WakeTime != std::numeric_limits<int64_t>::max())
+			{
+				const int64_t TickStart = m_aPredTick[g_Config.m_ClDummy] * time_freq() / GameTickSpeed();
+				WakeTime = CNetworkWait::PredictionDeadline(WaitStart.count(), WakeTime, TickStart, [this](int64_t At) { return m_PredictedTime.Get(At); });
+			}
 			const int64_t EffectiveWakeTime =
 #if defined(CONF_PLATFORM_HARMONYOS)
 				QmHarmonyYieldLoop ? time_get() + time_freq() / 1000 :
 #endif
 						     WakeTime;
 			const std::chrono::nanoseconds Deadline(EffectiveWakeTime);
-			const auto WaitStart = time_get_nanoseconds();
 			std::chrono::nanoseconds WaitTime = Deadline - WaitStart;
 #if defined(CONF_PLATFORM_HARMONYOS)
 			// OpenHarmony 的 select 在 UDP/WebSocket 组合下会立即返回就绪，主循环
@@ -10401,9 +10423,6 @@ void CClient::ResetAutoPredictionMargin()
 {
 	m_InputTiming.Reset();
 	m_PredictionMargin = 10ms;
-	m_AutoMarginLastSampleTime = 0;
-	m_AutoMarginLatencyAverageMs = 0.0f;
-	m_AutoMarginLatencyJitterMs = 0.0f;
 }
 
 void CClient::UpdatePredictionMargin()
@@ -10428,34 +10447,23 @@ void CClient::UpdatePredictionMargin()
 		m_PredictionMargin = std::chrono::milliseconds(std::clamp(BaseMargin, 1, 300));
 		return;
 	}
+	// 分身收齐前两份快照之前，自己的游戏时钟仍为零。此时只能使用主号的有效样本。
+	const int Conn = m_aSnapshotStreams[g_Config.m_ClDummy].Current() ? g_Config.m_ClDummy : CONN_MAIN;
 	const int64_t Now = time_get();
 	// 自适应采样不能把已经应用的预测边距再次计入延迟。
-	const int LivePredictionMs = std::max(0, (int)((m_PredictedTime.GetWithoutMargin(Now) - m_aGameTime[g_Config.m_ClDummy].Get(Now)) * 1000 / (float)time_freq()));
-
-	if(m_AutoMarginLastSampleTime == 0)
-	{
-		m_AutoMarginLastSampleTime = Now;
-		m_AutoMarginLatencyAverageMs = LivePredictionMs;
-		m_AutoMarginLatencyJitterMs = 0.0f;
-	}
-	else if(Now > m_AutoMarginLastSampleTime + time_freq() / 20)
-	{
-		// Track current latency and its spread so auto margin can react to unstable links in real time.
-		const float LatencyDelta = std::abs((float)LivePredictionMs - m_AutoMarginLatencyAverageMs);
-		m_AutoMarginLatencyAverageMs += (LivePredictionMs - m_AutoMarginLatencyAverageMs) * 0.15f;
-		m_AutoMarginLatencyJitterMs += (LatencyDelta - m_AutoMarginLatencyJitterMs) * 0.15f;
-		m_AutoMarginLastSampleTime = Now;
-	}
+	const int64_t Difference = m_PredictedTime.GetWithoutMargin(Now) - m_aGameTime[Conn].Get(Now);
+	const int LivePredictionMs = static_cast<int>(std::clamp<int64_t>(Difference / (time_freq() / 1000), 0, std::numeric_limits<int>::max()));
+	const auto &Latency = m_InputTiming.ObserveLatency(Conn, (float)LivePredictionMs, std::chrono::nanoseconds(Now));
 
 	const int BaseMaxLatencyTicks = GameTickSpeed() + (BaseMargin * GameTickSpeed()) / 1000;
-	const bool ConnectionProblems = m_aNetClient[g_Config.m_ClDummy].GotProblems(BaseMaxLatencyTicks * time_freq() / GameTickSpeed());
+	const bool ConnectionProblems = m_aNetClient[Conn].GotProblems(BaseMaxLatencyTicks * time_freq() / GameTickSpeed());
 	const NETADDR *pServerAddr = ServerAddress();
 	const CServerBrowser::CServerEntry *pCurrentServerEntry = pServerAddr ? const_cast<CServerBrowser &>(m_ServerBrowser).Find(*pServerAddr) : nullptr;
 	const bool HasMeasuredPing = pCurrentServerEntry != nullptr && !pCurrentServerEntry->m_Info.m_LatencyIsEstimated && pCurrentServerEntry->m_Info.m_Latency >= 0;
 	const float MeasuredPingMargin = HasMeasuredPing ? pCurrentServerEntry->m_Info.m_Latency * 0.5f : 0.0f;
-	const int EstimateMs = QmComputeAutoPredictionMargin(BaseMargin, MeasuredPingMargin, m_AutoMarginLatencyAverageMs, (float)LivePredictionMs, m_AutoMarginLatencyJitterMs, ConnectionProblems);
+	const int EstimateMs = QmComputeAutoPredictionMargin(BaseMargin, MeasuredPingMargin, Latency.m_AverageMs, (float)LivePredictionMs, Latency.m_JitterMs, ConnectionProblems);
 	m_PredictionMargin = m_InputTiming.Apply(std::clamp(BaseMargin, 1, 300), EstimateMs, std::chrono::nanoseconds(Now),
-		ConnectionProblems, g_Config.m_QmSmoothPredictionMargin, DummyConnected(), m_AutoMarginLatencyJitterMs > 2.0f);
+		ConnectionProblems, g_Config.m_QmSmoothPredictionMargin, DummyConnected(), Latency.m_JitterMs > 2.0f);
 }
 
 int CClient::PredictionMargin() const

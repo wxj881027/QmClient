@@ -3,11 +3,14 @@
 
 #include "enums.h"
 #include "qm_input_margin.h"
+#include "smooth_time.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 
 // 两个连接发送的输入可以指向同一个服务器 tick。各自的到达余量都有效，
 // 但重复修正共享时钟会使双开时的调速依赖回包顺序和包数。
@@ -16,9 +19,19 @@ class CInputTiming
 	using TTime = std::chrono::nanoseconds;
 	using TMs = std::chrono::milliseconds;
 
+public:
+	struct SLatency
+	{
+		TTime m_At{};
+		float m_AverageMs = 0.0f;
+		float m_JitterMs = 0.0f;
+	};
+
+private:
 	struct SConnection
 	{
 		CQmInputMargin m_Margin;
+		SLatency m_Latency;
 		int m_LastTick = -1;
 		TTime m_LastCritical{};
 		int m_LastRequiredMs = 0;
@@ -50,6 +63,8 @@ class CInputTiming
 	};
 	std::array<SConnection, NUM_DUMMIES> m_aConnections{};
 	int m_LastClockTick = -1;
+	int m_LastPreviousViewTick = -1;
+	bool m_RetryClock = false;
 	bool m_Precision = false;
 	bool m_HasHistory = false;
 	bool m_Smooth = false;
@@ -62,7 +77,41 @@ public:
 	{
 		bool m_Fresh;
 		bool m_CorrectClock;
+		bool m_CurrentView = false;
 	};
+
+	// 服务器已追到本拍时，常规预测区间为空，但实时输入仍能预览下一拍。
+	// 绝不回放落后于快照的输入，也不为预览改变发包时钟。
+	static bool NeedsPrediction(int Tick, int Snapshot, int Limit, bool Preview)
+	{
+		const int64_t Distance = static_cast<int64_t>(Tick) - Snapshot;
+		return Distance < Limit && (Distance > 0 || (Preview && Distance == 0 && Tick > 0));
+	}
+
+	struct SPrediction
+	{
+		int m_Tick;
+		float m_Intra;
+		int64_t m_ResetTime;
+	};
+
+	// 时钟偏差过大时，本轮发包和插值必须一起改用新时间，不能再发布校正前的 tick。
+	static SPrediction SamplePrediction(int64_t Predicted, int PreviousSnapshot, int64_t CurrentStart, int Limit, int Speed, int64_t Frequency)
+	{
+		const bool Outside = Predicted < 0 || Predicted > std::numeric_limits<int64_t>::max() / Speed;
+		int64_t Previous = Outside ? 0 : Predicted * Speed / Frequency;
+		int64_t ResetTime = 0;
+		const int64_t Offset = Previous + 1 - PreviousSnapshot;
+		if(Outside || Offset > Limit || Offset < -Limit)
+		{
+			ResetTime = CurrentStart + 2 * Frequency / Speed;
+			Predicted = ResetTime;
+			Previous = Predicted * Speed / Frequency;
+		}
+		const int64_t Start = Previous * Frequency / Speed;
+		const int64_t End = (Previous + 1) * Frequency / Speed;
+		return {static_cast<int>(Previous + 1), (Predicted - Start) / (float)(End - Start), ResetTime};
+	}
 
 	void Reset() { *this = {}; }
 	void SetPrecision(bool Enabled)
@@ -75,6 +124,28 @@ public:
 	}
 
 	void DisconnectDummy() { m_aConnections[1] = {}; }
+
+	// 物理连接继续接收在途回报，但切视角前发出的输入不再影响当前画面的提前量。
+	void BeginView(int LastSentTick) { m_LastPreviousViewTick = LastSentTick; }
+
+	float JitterMs(int Slot) const { return m_aConnections[Slot].m_Latency.m_JitterMs; }
+
+	// 两条连接的快照时钟各自平滑。切换视角时不能把两者之间的固定偏差算成网络抖动。
+	const SLatency &ObserveLatency(int Slot, float LiveMs, TTime Now)
+	{
+		m_HasHistory = true;
+		auto &Latency = m_aConnections[Slot].m_Latency;
+		if(Latency.m_At == TTime::zero() || Now < Latency.m_At || Now - Latency.m_At >= TMs(1000))
+			Latency = {Now, LiveMs, 0.0f};
+		else if(Now - Latency.m_At > TMs(50))
+		{
+			const float Delta = LiveMs - Latency.m_AverageMs;
+			Latency.m_AverageMs += Delta * 0.15f;
+			Latency.m_JitterMs += (std::abs(Delta) - Latency.m_JitterMs) * 0.15f;
+			Latency.m_At = Now;
+		}
+		return Latency;
+	}
 
 	void ClearMargin()
 	{
@@ -107,9 +178,20 @@ public:
 		Connection.m_LastTick = Tick;
 		if(Adaptive)
 			Connection.Observe(Tick, SentMs, LeftMs, Now);
-		const bool CorrectClock = Tick > m_LastClockTick;
-		m_LastClockTick = std::max(m_LastClockTick, Tick);
-		return {true, CorrectClock};
+		const bool CorrectClock = Tick > m_LastClockTick || (Tick == m_LastClockTick && m_RetryClock && !CSmoothTime::IsSpike(LeftMs));
+		if(CorrectClock)
+		{
+			m_LastClockTick = Tick;
+			m_RetryClock = false;
+		}
+		return {true, CorrectClock, Tick > m_LastPreviousViewTick};
+	}
+
+	// 第一份回报被平滑时钟判为尖峰并忽略时，另一条连接仍可用同拍的正常回报校正一次。
+	void ClockSampleIgnored(int Tick)
+	{
+		if(m_Precision && Tick == m_LastClockTick)
+			m_RetryClock = true;
 	}
 
 	TTime Apply(int BaseMs, int EstimateMs, TTime Now, bool ConnectionProblems, bool Smooth, bool Dual, bool Unstable)

@@ -640,6 +640,21 @@ void CCharacter::Tick()
 	HandleQmAxiomQuads();
 
 	DDRacePostCoreTick(Pre);
+	// 跨过深冻与解深冻格时，普通冻结的倒计时仍独立推进。只补齐显示标记，不改变输入限制。
+	if(m_Core.m_DeepFrozen)
+	{
+		if(m_Core.m_FreezeEnd == 0 && GameWorld()->m_WorldConfig.m_PredictFreeze)
+			m_Core.m_FreezeEnd = -1;
+	}
+	else if(m_Core.m_FreezeEnd == -1 && GameWorld()->m_WorldConfig.m_PredictFreeze)
+	{
+		if(m_FreezeTime <= 0)
+			m_Core.m_FreezeEnd = 0;
+		else if(QmTickShift::CanShift(GameWorld()->GameTick(), m_FreezeTime))
+			m_Core.m_FreezeEnd = static_cast<int>(GameWorld()->GameTick() + m_FreezeTime);
+	}
+	// 同一拍锤醒后还可能进入深冻、活冻或死亡区域，这些判定不一定调用 Freeze。
+	ClearBlockedRescue();
 
 	// antiping
 	if(IsInterfering())
@@ -1108,6 +1123,11 @@ CCharacter::SPreTickContact CCharacter::DDRaceTick()
 		}
 		if(m_FreezeTime == 1)
 			Unfreeze();
+		else if(m_FreezeTime == 0)
+		{
+			// 已过期的快照仍限输入一拍，扣到零后不能继续显示旧倒计时或多触发一次解冻。
+			m_Core.m_FreezeEnd = m_Core.m_DeepFrozen ? -1 : 0;
+		}
 
 		m_AliveAccumulation = std::min(m_AliveAccumulation - 1, 0);
 		m_AliveAccumulation = std::max(m_AliveAccumulation, -g_Config.m_QmUnfreezeLagDelayTicks);
@@ -1226,7 +1246,9 @@ bool CCharacter::Freeze(int Seconds)
 	const int64_t FreezeTicks = static_cast<int64_t>(Seconds) * GameWorld()->GameTickSpeed();
 	if(Seconds <= 0 || m_Core.m_Super || m_Core.m_Invincible || m_FreezeTime > FreezeTicks)
 		return false;
-	if(m_Core.m_FreezeStart >= static_cast<int64_t>(GameWorld()->GameTick()) - GameWorld()->GameTickSpeed())
+	// DDRace 的一秒冷却只限制续冻。新开局、锤醒后同一拍再入冻都按服务端的首冻处理。
+	const bool FirstFreeze = GameWorld()->m_WorldConfig.m_PredictDDRace && GameWorld()->GameTick() >= MIN_TICK && m_FreezeTime == 0;
+	if(!FirstFreeze && m_Core.m_FreezeStart >= static_cast<int64_t>(GameWorld()->GameTick()) - GameWorld()->GameTickSpeed())
 		return false;
 	// 核心结束 tick 保持原 int 字段，无法表示时不发布半份冻结状态。
 	if(!m_Core.m_DeepFrozen && !QmTickShift::CanShift(GameWorld()->GameTick(), FreezeTicks))
@@ -1252,7 +1274,8 @@ bool CCharacter::Unfreeze(int Rescuer)
 		m_FreezeTime = 0;
 		m_Core.m_FreezeStart = 0;
 		m_Core.m_FreezeEnd = m_Core.m_DeepFrozen ? -1 : 0;
-		m_Rescuer = !m_Core.m_DeepFrozen && Rescuer != GetCid() && Rescuer >= 0 && Rescuer < MAX_CLIENTS ? Rescuer : -1;
+		m_Rescuer = Rescuer != GetCid() && Rescuer >= 0 && Rescuer < MAX_CLIENTS ? Rescuer : -1;
+		ClearBlockedRescue();
 		if(GameWorld()->m_WorldConfig.m_PredictDDRace)
 			m_FrozenLastTick = true;
 		return true;
@@ -1363,7 +1386,6 @@ CCharacter::CCharacter(CGameWorld *pGameWorld, int Id, CNetObj_Character *pChar,
 	m_LastDamageWeapon = -1;
 	m_NinjaHitClients.reset();
 	m_LastRefillJumps = false;
-	m_CanMoveInFreeze = false;
 	m_TeleCheckpoint = 0;
 	m_StrongWeakId = 0;
 	m_TuneZone = 0;
@@ -1429,7 +1451,12 @@ void CCharacter::ResetPrediction()
 	m_NumInputs = 0;
 	m_Rescuer = -1;
 	m_FreezeTime = 0;
+	// 死亡消息可以早于下一份角色快照，旧的冻结倒计时和反卡累计不能进入下一条命。
+	m_FreezeAccumulation = 0;
+	m_AliveAccumulation = 0;
+	m_CanMoveInFreeze = false;
 	m_Core.m_FreezeStart = 0;
+	m_Core.m_FreezeEnd = 0;
 	m_Core.m_IsInFreeze = false;
 	m_Core.m_DeepFrozen = false;
 	m_Core.m_LiveFrozen = false;
@@ -1667,9 +1694,9 @@ void CCharacter::SetCoreWorld(CGameWorld *pGameWorld)
 	m_Core.BindAntiPingInterference<&CCharacter::OnCoreInterference>(*this);
 }
 
-bool CCharacter::Match(CCharacter *pChar) const
+bool CCharacter::Match(const CNetObj_Character &Data) const
 {
-	return distance(pChar->m_Core.m_Pos, m_Core.m_Pos) <= 32.f;
+	return distance(m_Core.m_Pos, vec2(Data.m_X, Data.m_Y)) <= 32.f;
 }
 
 void CCharacter::SetActiveWeapon(int ActiveWeapon)

@@ -171,3 +171,30 @@ TEST(NetworkWait, PastDeadlineDoesNotPollAndFinalSliceDoesNotBlock)
 	EXPECT_EQ(Driver.m_LongestRead, 0ns);
 	EXPECT_FALSE(Driver.m_Wait.ConsumeReadWake());
 }
+
+TEST(NetworkWait, AcceleratingPredictionWakesBeforeTheOriginalRenderDeadline)
+{
+	const auto Accelerating = [](int64_t Now) { return 1000 + 3 * (Now - 100); };
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(100, 200, 1060, Accelerating), 120);
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(100, 130, 1061, Accelerating), 121);
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(100, 115, 1060, Accelerating), 115);
+	const auto CatchUp = [](int64_t Now) { return Now + std::min<int64_t>(4 * Now, 40); };
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(0, 200, 100, CatchUp), 60);
+}
+
+TEST(NetworkWait, SteadyAndSlowerPredictionsKeepTheOldUpperBound)
+{
+	int Samples = 0;
+	const auto Steady = [&](int64_t Now) {
+		++Samples;
+		return Now + 500;
+	};
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(100, 90, 650, Steady), 90);
+	EXPECT_EQ(Samples, 0);
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(100, 200, 650, Steady), 150);
+	EXPECT_EQ(Samples, 2);
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(160, 200, 650, Steady), 160);
+	EXPECT_EQ(Samples, 3);
+	const auto Slowing = [](int64_t Now) { return 500 + Now / 2; };
+	EXPECT_EQ(CNetworkWait::PredictionDeadline(100, 200, 620, Slowing), 170);
+}

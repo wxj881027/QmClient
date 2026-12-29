@@ -1246,6 +1246,7 @@ private:
 		VkCommandBuffer &Draw() { return m_aPrimary[1]; }
 	};
 	CQmVulkanQueueProgress m_GraphicsProgress;
+	graphics_memory::CFrameOverlap m_FrameOverlap;
 	// 窗口暂停时沿用当前槽位，最多保留一批传输，恢复前必须归还。
 	enum class EPausedUpload
 	{
@@ -2489,7 +2490,7 @@ protected:
 		ShrinkUnusedCaches();
 	}
 
-	[[nodiscard]] bool WaitFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool CaptureSnapshot = false, bool *pPresented = nullptr)
+	[[nodiscard]] bool WaitFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool CaptureSnapshot = false, bool *pPresented = nullptr, bool LimitGpuQueue = false)
 	{
 		FinishRenderThreads();
 		// 工作线程失败时 secondary 缓冲可能仍在录制，不能执行或提交本帧。
@@ -2592,6 +2593,16 @@ protected:
 		}
 
 		if(CapturePixel && pPixel && !FinishPixelReadback(Position, *pPixel->m_pColor))
+			return false;
+
+		// FIFO 交换链已经按显示器节拍等待。异步模式下，仅在呈现之后仍有
+		// 两帧未结算时等待较早的提交，避免把 GPU 积压留给下一次输入采集之后。
+		const bool AsyncPresent = m_PresentMode == VK_PRESENT_MODE_IMMEDIATE_KHR || m_PresentMode == VK_PRESENT_MODE_MAILBOX_KHR;
+		const auto Previous = m_FrameOverlap.Submit(LimitGpuQueue && AsyncPresent && Presented && !CaptureSnapshot,
+			m_vFrames, m_CurImageIndex, [this](const auto &Slot) {
+				return m_GraphicsProgress.Complete(Slot.m_Submission) ? uint64_t{0} : Slot.m_Submission;
+			});
+		if(Previous && !WaitGraphicsSubmission(*Previous, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Waiting for the previous graphics frame failed."))
 			return false;
 		if(m_FrameProfilingActive)
 		{
@@ -2830,12 +2841,12 @@ protected:
 		return true;
 	}
 
-	[[nodiscard]] bool NextFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool Screenshot = false)
+	[[nodiscard]] bool NextFrame(const CCommandBuffer::SCommand_TrySwapAndReadPixel *pPixel = nullptr, CFramePixelRequest Sample = {}, bool Screenshot = false, bool LimitGpuQueue = false)
 	{
 		if(!m_RenderingPaused)
 		{
 			bool Presented = false;
-			if(!WaitFrame(pPixel, Sample, Screenshot, &Presented))
+			if(!WaitFrame(pPixel, Sample, Screenshot, &Presented, LimitGpuQueue))
 				return false;
 			if(Presented)
 				MarkFramePresented();
@@ -8690,7 +8701,7 @@ public:
 	{
 		m_ProfileClientFrame = pCommand->m_ClientFrame;
 		m_pProbe = pCommand->m_pProbe;
-		const bool Result = NextFrame(nullptr, pCommand->m_PixelSample);
+		const bool Result = NextFrame(nullptr, pCommand->m_PixelSample, false, pCommand->m_LimitGpuQueue);
 		m_pProbe = nullptr;
 		if(Result)
 			UpdateDeviceMemoryBudget();

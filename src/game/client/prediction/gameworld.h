@@ -14,6 +14,7 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -281,6 +282,11 @@ private:
 
 	friend class CEntity;
 	friend class CCharacter;
+	friend class CPickup;
+	// 运动状态只会从静止变到活动。摘链时派生类可能已析构，延迟到下次读取才重新计数。
+	mutable std::optional<size_t> m_MovingPickupCount = 0;
+	size_t MovingPickupCount() const;
+	void PickupStartedMoving(const CPickup &Pickup);
 	template<typename T, typename... TArgs>
 	T *NewEntity(TArgs &&...Args);
 	void RetireEntity(CEntity *pEntity, bool Replacing = false) noexcept;
@@ -348,11 +354,15 @@ private:
 			m_pChild->m_ResumeAllowed = false;
 	}
 	void RegisterCharacter(CCharacter *pChar);
+	void LinkCharacterHook(CCharacter &Character);
+	void ResolvePendingHooks();
 	void ResetCharacterIndex();
 	bool TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId = -1) noexcept;
 	void PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From);
 	void CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWorld *pParent) noexcept;
 	void ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept;
+	void DetachPrediction() noexcept;
+	bool HasCurrentPredictionSource(const CGameWorld &From) const;
 
 	// 外推世界只借用常规世界作为起点，销毁记录仍属于最初的快照实体。
 	bool m_FastInputFork = false;
@@ -362,6 +372,9 @@ private:
 	uint64_t m_ParentEvents = 0;
 	void SyncPredictedEvents(CGameWorld &From);
 	bool m_SnapshotUpdateFailed = false;
+	bool m_ReadingSnapshot = false;
+	// 目标尚未登记时只保留出钩者编号，批量接收快照后再一次性补齐。
+	CClientIdSet m_PendingHookLinks;
 	CEntityIterator *m_pActiveIterator = nullptr;
 	TEntityLists m_aEntities;
 	CDoor *m_pDoorOrder = nullptr;

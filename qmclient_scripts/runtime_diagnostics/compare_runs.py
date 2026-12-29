@@ -27,6 +27,7 @@ def measurement(condition, steady):
 	        "motion_run", "motion_mouse", "settings", "set")
 	context = {key: condition[key] for key in keys}
 	context["particles"] = condition.get("particles", 0)
+	context["motion_hook"] = condition.get("motion_hook", False)
 	context["focused"] = steady["unfocused"] == 0
 	values = {**submissions["fps"], **{p + "_ms": submissions["ms"][p] for p in ("p50", "p95", "p99", "p99.9")}}
 	return context, values

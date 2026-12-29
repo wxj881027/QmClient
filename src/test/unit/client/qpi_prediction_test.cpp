@@ -1,5 +1,6 @@
 #include <game/client/prediction/qpi_clock.h>
 #include <game/client/prediction/qpi_frame.h>
+#include <game/client/prediction/qpi_samples.h>
 
 #include <gtest/gtest.h>
 
@@ -370,4 +371,126 @@ TEST(QpiClock, SnapshotSkippingIdleInputsKeepsLeadRecoveryIndependentOfRenderCad
 	EXPECT_FLOAT_EQ(Sparse.Lead(0.5f), BeforeCorrection);
 	Sparse.Bind(1, 2, 34);
 	EXPECT_EQ(Sparse.FirstProbeTick(39), 39);
+}
+
+TEST(QpiSamples, ComparesTheFirstRegularAndAheadEndpointsOfTheSameTickOnce)
+{
+	CQpiSamples Samples;
+	Samples.Bind(0, 7, 100);
+	SQpiOutcome Prediction{};
+	Prediction.m_Freeze.m_Known = true;
+	Prediction.m_X = 3;
+	Prediction.m_Y = 4;
+	Prediction.m_HookedPlayer = 12;
+	ASSERT_TRUE(Samples.Record(103, true, 14, [&] { return Prediction; }));
+	Prediction.m_X = 0;
+	Prediction.m_Y = 0;
+	Prediction.m_HookedPlayer = -1;
+	Prediction.m_Freeze.m_Remaining = 1;
+	ASSERT_TRUE(Samples.Record(103, false, 32, [&] { return Prediction; }));
+	EXPECT_FALSE(Samples.Record(103, true, 33, [&] {
+		ADD_FAILURE() << "A later prediction cannot replace the original";
+		return Prediction;
+	}));
+	SQpiOutcome Actual = Prediction;
+	Actual.m_Freeze.m_Remaining = 0;
+	int Seen = 0;
+	auto Check = [&](uint64_t Frame, bool Ahead, CQpiSamples::SResult Result) {
+		EXPECT_EQ(Frame, Ahead ? 14u : 32u);
+		EXPECT_EQ(Result.m_Distance, Ahead ? 5.0f : 0.0f);
+		EXPECT_EQ(Result.m_HookError, Ahead ? 1 : 0);
+		EXPECT_EQ(Result.m_FreezeError, Ahead ? 0 : 1);
+		++Seen;
+	};
+	Samples.Confirm(0, 7, 102, Actual, Check);
+	EXPECT_EQ(Seen, 0);
+	Samples.Confirm(0, 7, 103, Actual, Check);
+	Samples.Confirm(0, 7, 103, Actual, Check);
+	EXPECT_EQ(Seen, 2);
+	EXPECT_FALSE(Samples.Record(103, false, 56, [&] { return Actual; }));
+}
+
+TEST(QpiSamples, NewLifeDummyRewindAndOldSlotsNeverCrossMatch)
+{
+	CQpiSamples Samples;
+	const auto Read = [] { return SQpiOutcome{}; };
+	const auto Unexpected = [](uint64_t, bool, CQpiSamples::SResult) { ADD_FAILURE(); };
+	Samples.Bind(0, 4, 100);
+	ASSERT_TRUE(Samples.Record(102, false, 5, Read));
+	Samples.Confirm(1, 4, 102, Read(), Unexpected);
+	ASSERT_TRUE(Samples.Record(105, false, 6, Read));
+	Samples.Confirm(1, 8, 105, Read(), Unexpected);
+	ASSERT_TRUE(Samples.Record(107, false, 7, Read));
+	Samples.Bind(1, 8, 80);
+	Samples.Confirm(1, 8, 107, Read(), Unexpected);
+	ASSERT_TRUE(Samples.Record(108, true, 8, Read));
+	Samples.Reset();
+	Samples.Confirm(1, 8, 108, Read(), Unexpected);
+	EXPECT_FALSE(Samples.Record(108 + SERVER_TICK_SPEED * 2, false, 10, Read));
+}
+
+TEST(QpiSamples, MissingServerFreezeFlagsRemainUnknown)
+{
+	CQpiSamples Samples;
+	Samples.Bind(0, 1, 20);
+	SQpiOutcome Predicted{};
+	Predicted.m_Freeze.m_Known = true;
+	Predicted.m_Freeze.m_Remaining = 5;
+	ASSERT_TRUE(Samples.Record(21, false, 1, [&] { return Predicted; }));
+	bool Confirmed = false;
+	Samples.Confirm(0, 1, 21, {}, [&](uint64_t, bool, CQpiSamples::SResult Result) {
+		Confirmed = true;
+		EXPECT_EQ(Result.m_FreezeError, -1);
+	});
+	EXPECT_TRUE(Confirmed);
+}
+
+TEST(QpiClock, DisconnectingAnUnidentifiedActiveDummyDiscardsItsTimeline)
+{
+	CQpiClock Clock;
+	Clock.Bind(1, 3, 200);
+	ASSERT_TRUE(Clock.Record(204, [] { return SQpiOutcome{}; }));
+	Clock.ObserveArrival(1, 204, -10);
+	Clock.Publish(204, 0.0f);
+	ASSERT_LT(Clock.Lead(1.0f), 1.0f);
+	Clock.Disconnect(1, -1);
+	Clock.Bind(1, 3, 202);
+	EXPECT_FALSE(Clock.Confirm(204, [](int) { return std::optional{SQpiOutcome{}}; }));
+	Clock.Publish(205, 0.0f);
+	EXPECT_FLOAT_EQ(Clock.Lead(1.0f), 1.0f);
+}
+
+TEST(QpiClock, DisconnectingInactiveDummyRetainsLocalAndOtherPeerEvidence)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 3, 200);
+	ASSERT_TRUE(Clock.Record(204, [] { return SQpiOutcome{}; }));
+	Clock.RecordPeer(204, 5, {});
+	Clock.RecordPeer(204, 7, {});
+	Clock.Disconnect(1, 5);
+	int Reads = 0;
+	EXPECT_TRUE(Clock.Confirm(204, [&](int Id) {
+		++Reads;
+		EXPECT_TRUE(Id == 3 || Id == 7);
+		return std::optional{SQpiOutcome{}};
+	}));
+	EXPECT_EQ(Reads, 2);
+}
+
+TEST(QpiClock, RewoundPredictionRestartsEvenIfSnapshotMovesForward)
+{
+	CQpiClock Clock;
+	const auto Read = [](int) { return std::optional{SQpiOutcome{}}; };
+	Clock.Bind(0, 7, 210);
+	ASSERT_TRUE(Clock.Record(216, [] { return SQpiOutcome{}; }));
+	Clock.ObserveArrival(0, 222, -5);
+	Clock.Publish(222, 0.0f);
+	EXPECT_FALSE(Clock.Bind(0, 7, 211, 222));
+	ASSERT_LT(Clock.Lead(1.0f), 1.0f);
+	EXPECT_TRUE(Clock.Bind(0, 7, 212, 215));
+	EXPECT_FLOAT_EQ(Clock.Lead(1.0f), 1.0f);
+	EXPECT_FALSE(Clock.Confirm(216, Read));
+	Clock.ObserveArrival(0, 217, -5);
+	Clock.Publish(217, 0.0f);
+	EXPECT_LT(Clock.Lead(1.0f), 1.0f);
 }

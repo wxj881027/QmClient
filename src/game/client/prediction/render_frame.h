@@ -5,6 +5,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/client_scene_time.h>
 #include <game/client/laser_data.h>
 #include <game/client/projectile_data.h>
 #include <game/gamecore.h>
@@ -21,7 +22,8 @@ struct SRegularPrediction
 
 	static SRegularPrediction Capture(const CCharacterCore &Core)
 	{
-		return {Core.m_Pos, Core.m_FreezeEnd, Core.m_LiveFrozen};
+		const auto Effects = SSceneCharacterEffects::Capture(Core);
+		return {Core.m_Pos, Effects.m_FreezeEnd, Effects.m_LiveFrozen};
 	}
 };
 
@@ -46,6 +48,17 @@ public:
 	};
 
 	int GameTick() const { return m_GameTick; }
+	bool CanRetainPrevious(int Tick) const
+	{
+		return !m_AwaitingView && (static_cast<int64_t>(m_GameTick) + 1 == Tick || m_GameTick == Tick);
+	}
+
+	// 快照已经包含本拍全部实体。只需要记录 T 到 T+1 的直接开火，不重复推进已确认的实体。
+	void UseSnapshotBase()
+	{
+		if(m_Shots == EShots::BASE)
+			m_Shots = EShots::SNAPSHOT;
+	}
 	const std::vector<SProjectile> &Projectiles() const { return m_vProjectiles; }
 	const std::vector<CLaserData> &Lasers() const { return m_vLasers; }
 	const std::vector<SPickup> &Pickups() const { return m_vPickups; }
@@ -55,13 +68,14 @@ public:
 	void VisitShots(int ItemTick, bool Ahead, bool PredictProjectiles, FSelect &&Selected, FProjectile &&Projectile, FLaser &&Laser) const
 	{
 		const bool Paired = m_Shots == EShots::READY && static_cast<int64_t>(m_GameTick) + 1 == ItemTick;
-		if(Paired && PredictProjectiles)
-			m_ProjectileStep.Visit(m_vProjectiles, Ahead, [&](const SProjectile &Shot) { return Selected(Shot.m_Data.m_Owner); }, Projectile);
+		const bool FromSnapshot = m_Shots == EShots::SNAPSHOT_PREVIEW && m_GameTick == ItemTick && Ahead;
+		if((Paired || FromSnapshot) && PredictProjectiles)
+			m_ProjectileStep.Visit(m_vProjectiles, Paired && Ahead, [&](const SProjectile &Shot) { return Selected(Shot.m_Data.m_Owner); }, Projectile);
 		else
 			for(const auto &Shot : m_vProjectiles)
 				Projectile(Shot);
-		if(Paired)
-			m_LaserStep.Visit(m_vLasers, Ahead, [&](const CLaserData &Shot) { return Selected(Shot.m_Owner); }, Laser);
+		if(Paired || FromSnapshot)
+			m_LaserStep.Visit(m_vLasers, Paired && Ahead, [&](const CLaserData &Shot) { return Selected(Shot.m_Owner); }, Laser);
 		else
 			for(const auto &Shot : m_vLasers)
 				Laser(Shot);
@@ -115,6 +129,8 @@ private:
 		DIRECT,
 		ADVANCED,
 		READY,
+		SNAPSHOT,
+		SNAPSHOT_PREVIEW,
 	};
 	EShots m_Shots = EShots::NONE;
 	CShotInterval<SProjectile> m_ProjectileStep;

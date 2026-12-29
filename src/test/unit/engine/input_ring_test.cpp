@@ -184,3 +184,137 @@ TEST(QmInputRing, SkippedRecordsAndDataBuffersWrapIndependentlyOfLogicalSlots)
 		EXPECT_EQ(Ring.SentAt(7)->m_PredictionMargin, i);
 	}
 }
+
+TEST(QmInputRing, TimingReplyUsesFirstRetainedSendAcrossSlotWrap)
+{
+	CInputRing<2, 4> Ring;
+	Send(Ring, 8, 1);
+	Send(Ring, 9, 2);
+	Send(Ring, 10, 3);
+	Send(Ring, 10, 4);
+	const auto *pWrapped = Send(Ring, 10, 5);
+	ASSERT_NE(Ring.FirstSentAt(10), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(10)->m_PredictionMargin, 3);
+	EXPECT_EQ(Ring.Latest(10), pWrapped);
+	Send(Ring, 11, 6);
+	Send(Ring, 12, 7);
+	ASSERT_NE(Ring.FirstSentAt(10), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(10)->m_PredictionMargin, 4);
+	Send(Ring, 13, 8);
+	ASSERT_NE(Ring.FirstSentAt(10), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(10)->m_PredictionMargin, 5);
+	Send(Ring, 14, 9);
+	EXPECT_EQ(Ring.FirstSentAt(10), nullptr);
+}
+
+TEST(QmInputRing, ClockRebaseKeepsHeldControlsButDiscardsFutureAndOldFeedback)
+{
+	CInputRing<2, 5> Ring;
+	Send(Ring, 91, 1);
+	Send(Ring, 120, 2);
+	const auto *pHeld = Send(Ring, 97, 3);
+	Send(Ring, 100, 4);
+	Send(Ring, 110, 5);
+	Send(Ring, 100, 6);
+	const size_t Next = Ring.NextSlot();
+	const auto Revision = Ring.Revision();
+	EXPECT_EQ(Ring.LatestTick(), 120);
+	Ring.Rebase(100);
+	EXPECT_EQ(Ring.LatestTick(), 97);
+	EXPECT_NE(Ring.Revision(), Revision);
+	EXPECT_EQ(Ring.NextSlot(), Next);
+	EXPECT_EQ(Ring.Latest(120), pHeld);
+	EXPECT_EQ(Ring.SentAt(97), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(97), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(100), nullptr);
+	const auto *pFresh = Send(Ring, 100, 7);
+	EXPECT_EQ(Ring.Latest(99), pHeld);
+	EXPECT_EQ(Ring.Latest(120), pFresh);
+	ASSERT_NE(Ring.SentAt(100), nullptr);
+	EXPECT_EQ(Ring.SentAt(100)->m_PredictionMargin, 7);
+	Send(Ring, 101, 8);
+	EXPECT_EQ(Ring.Latest(99), nullptr);
+	for(int Tick = 102; Tick < 130; ++Tick)
+		Send(Ring, Tick, Tick);
+	EXPECT_EQ(Ring.Latest(124), nullptr);
+	ASSERT_NE(Ring.FirstSentAt(125), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(125)->m_PredictionMargin, 125);
+}
+
+TEST(QmInputRing, SnapshotResyncReusesOnlyTheTransmittedInputOnceWithoutAdvancingHistory)
+{
+	CInputRing<2, 3> Ring;
+	Ring.WriteBuffer()[0] = 17;
+	auto Payload = Ring.PacketBuffer();
+	Payload[0] = 42;
+	Payload[1] = 75;
+	int Packets = 0;
+	const auto Transmit = [&](int Ack, int Tick, std::span<const int> Data) {
+		EXPECT_EQ(Ack, Packets ? -1 : 97);
+		EXPECT_EQ(Tick, 103);
+		EXPECT_EQ(Data.size(), 2u);
+		EXPECT_EQ(Data[0], 42);
+		EXPECT_EQ(Data[1], 75);
+		++Packets;
+		return true;
+	};
+	Ring.Send(103, {1010, 10, 1000}, 97, 2, Transmit);
+	ASSERT_EQ(Packets, 1);
+	const auto Revision = Ring.Revision();
+	const size_t Slot = Ring.NextSlot();
+	ASSERT_NE(Ring.Latest(103), nullptr);
+	EXPECT_EQ(*Ring.Latest(103), 17);
+	EXPECT_FALSE(Ring.Resync(102, Transmit));
+	EXPECT_TRUE(Ring.Resync(103, Transmit));
+	EXPECT_TRUE(Ring.Resync(103, Transmit));
+	EXPECT_FALSE(Ring.Resync(104, Transmit));
+	EXPECT_EQ(Packets, 2);
+	EXPECT_EQ(Ring.Revision(), Revision);
+	EXPECT_EQ(Ring.NextSlot(), Slot);
+	ASSERT_NE(Ring.FirstSentAt(103), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(103)->m_Time, 1000);
+	Ring.Rebase(104);
+	EXPECT_FALSE(Ring.Resync(103, Transmit));
+}
+
+TEST(QmInputRing, ResyncRetriesTransportFailureAndDropsPayloadOnDisconnect)
+{
+	CInputRing<2, 3> Ring;
+	int Attempts = 0;
+	const auto Retry = [&](int Ack, int Tick, std::span<const int> Data) {
+		EXPECT_EQ(Tick, 110);
+		EXPECT_EQ(Data.size(), 1u);
+		if(Ack >= 0)
+			return true;
+		return ++Attempts >= 2;
+	};
+	Ring.PacketBuffer()[0] = 8;
+	Ring.Send(110, {1100, 8, 1090}, 100, 1, Retry);
+	EXPECT_TRUE(Ring.Resync(110, Retry));
+	EXPECT_TRUE(Ring.Resync(110, Retry));
+	EXPECT_TRUE(Ring.Resync(110, Retry));
+	EXPECT_EQ(Attempts, 2);
+	Ring.Reset();
+	EXPECT_FALSE(Ring.Resync(110, Retry));
+	Ring.PacketBuffer()[0] = 9;
+	Ring.Send(110, {1105, 8, 1095}, -1, 1, [](int, int, std::span<const int>) { return true; });
+	EXPECT_TRUE(Ring.Resync(110, Retry));
+	EXPECT_EQ(Attempts, 2);
+}
+
+TEST(QmInputRing, FailedTransmissionCanPredictLocallyWithoutBeingAttributedNetworkFeedback)
+{
+	CInputRing<2, 3> Ring;
+	Ring.WriteBuffer()[0] = 15;
+	Ring.PacketBuffer()[0] = 16;
+	const auto Failed = [](int, int, std::span<const int>) { return false; };
+	Ring.Send(120, {1200, 10, 1190}, 101, 1, Failed);
+	ASSERT_NE(Ring.Latest(120), nullptr);
+	EXPECT_EQ(*Ring.Latest(120), 15);
+	EXPECT_EQ(Ring.SentAt(120), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(120), nullptr);
+	EXPECT_FALSE(Ring.Resync(120, Failed));
+	Send(Ring, 120, 17);
+	ASSERT_NE(Ring.FirstSentAt(120), nullptr);
+	EXPECT_EQ(Ring.FirstSentAt(120)->m_PredictionMargin, 17);
+}

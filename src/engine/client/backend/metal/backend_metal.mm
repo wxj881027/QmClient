@@ -207,6 +207,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	std::vector<SRetiredBuffer> m_vRetiredBuffers;
 	size_t m_TransientBufferPoolBytes = 0;
 	CMetalFrameState m_FrameState{gs_FrameSlotCount};
+	graphics_memory::CFrameOverlap m_FrameOverlap;
 	size_t m_CurrentFrameSlot = 0;
 	id<MTLCommandBuffer> m_CurrentCommandBuffer = nil;
 	id<MTLRenderCommandEncoder> m_CurrentRenderEncoder = nil;
@@ -4051,6 +4052,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 		if(RowBytes)
 			StoreLastPresentedReadback(RowBytes);
+		const auto Previous = m_FrameOverlap.Submit(pCommand->m_LimitGpuQueue && !m_VSync && !RecordingActive(),
+			m_aFrameSlots, m_CurrentFrameSlot, [](const auto &Frame) { return Frame.m_FrameId; });
+		if(Previous)
+		{
+			ReclaimFrameSlot(*Previous);
+			if(SetGpuFailureError())
+				return RUN_COMMAND_COMMAND_ERROR;
+		}
 		return RUN_COMMAND_COMMAND_HANDLED;
 	}
 
@@ -4150,16 +4159,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return (m_CurrentCommandBuffer != nil && !m_CommandBufferCommitted) || BeginFrameSlice();
 	}
 
-	bool BeginFrameSlice()
+	void ReclaimFrameSlot(size_t Slot)
 	{
-		// 已完成的槽位可立即提供上传页和共享缓冲，无需等到轮转回原槽。
-		for(size_t Index = 0; Index < m_aFrameSlots.size(); ++Index)
-			ReleaseFrameSlotResources(Index);
-		// 同一队列按提交顺序读写受跟踪的私有附件。继续绘制时交接纹理所有权，
-		// 顶点页仍按帧槽轮转，不为复用上一段的画面等待刚提交的工作。
-		const bool ContinueBackbufferFrame = m_CommandBufferCommitted && m_BackbufferContinuationPending && CurrentBackbufferHasContents();
-		const size_t Slot = m_FrameId == 0 ? 0 : (m_CurrentFrameSlot + 1) % gs_FrameSlotCount;
-		SFrameSlot &Frame = m_aFrameSlots[Slot];
+		auto &Frame = m_aFrameSlots[Slot];
 		if(m_FrameState.SlotState(Slot) == CMetalFrameState::ESlotState::IN_FLIGHT && Frame.m_CommandBuffer != nil)
 		{
 			// GPU 状态完成时，回调可能还在发布错误或读取统计。等待回调归还该槽，
@@ -4173,6 +4175,19 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			}
 		}
 		ReleaseFrameSlotResources(Slot);
+	}
+
+	bool BeginFrameSlice()
+	{
+		// 已完成的槽位可立即提供上传页和共享缓冲，无需等到轮转回原槽。
+		for(size_t Index = 0; Index < m_aFrameSlots.size(); ++Index)
+			ReleaseFrameSlotResources(Index);
+		// 同一队列按提交顺序读写受跟踪的私有附件。继续绘制时交接纹理所有权，
+		// 顶点页仍按帧槽轮转，不为复用上一段的画面等待刚提交的工作。
+		const bool ContinueBackbufferFrame = m_CommandBufferCommitted && m_BackbufferContinuationPending && CurrentBackbufferHasContents();
+		const size_t Slot = m_FrameId == 0 ? 0 : (m_CurrentFrameSlot + 1) % gs_FrameSlotCount;
+		SFrameSlot &Frame = m_aFrameSlots[Slot];
+		ReclaimFrameSlot(Slot);
 		if(!m_FrameState.BeginFrame(Slot))
 			return false;
 		EndActiveEncoders();

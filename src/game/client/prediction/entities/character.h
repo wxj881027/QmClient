@@ -89,8 +89,8 @@ public:
 	vec2 m_PrevPrevPos;
 	int m_TeleCheckpoint;
 
-	int m_TileIndex;
-	int m_TileFIndex;
+	int m_TileIndex = 0;
+	int m_TileFIndex = 0;
 
 	bool m_LastRefillJumps;
 
@@ -109,6 +109,7 @@ public:
 		// 快练编辑副本中的钩子，写回时同步实际世界的挂接关系。
 		m_Core.SetHookedPlayer(Core.HookedPlayer());
 		m_Core = Core;
+		ClearBlockedRescue();
 		SetCoreWorld(GameWorld());
 	}
 	const CCharacterCore *Core() const { return &m_Core; }
@@ -142,10 +143,10 @@ public:
 	void SetCoreWorld(CGameWorld *pGameWorld);
 
 	int m_LastSnapWeapon;
-	int m_GameTeam;
+	int m_GameTeam = 0;
 	bool m_CanMoveInFreeze;
 
-	bool Match(CCharacter *pChar) const;
+	bool Match(const CNetObj_Character &Data) const;
 	void ResetPrediction();
 	void SetTuneZone(int Zone);
 	int GetOverriddenTuneZone() const;
@@ -190,9 +191,9 @@ private:
 	int m_LastDamageFrom;
 	int m_LastDamageWeapon;
 
-	int m_MoveRestrictions;
+	int m_MoveRestrictions = 0;
 
-	int m_PainSoundTimer;
+	int m_PainSoundTimer = 0;
 
 	// these are non-heldback inputs
 	CNetObj_PlayerInput m_LatestPrevInput;
@@ -205,9 +206,15 @@ private:
 
 	int m_NumInputs;
 
-	// tune
 	// 只跟随本次预测分支，重读服务器或再次冻结后不沿用旧的施救关系。
 	int m_Rescuer = -1;
+	void ClearBlockedRescue()
+	{
+		if(m_Rescuer >= 0 && (m_Core.m_DeepFrozen || m_Core.m_LiveFrozen || m_PredictedDead))
+			m_Rescuer = -1;
+	}
+
+	// tune
 	int m_TuneZone;
 	int m_TuneZoneOverride;
 

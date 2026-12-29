@@ -628,3 +628,31 @@ TEST(QmPreInputHistory, RetransmissionKeepsPublishedInputsButAimAndTimingCorrect
 	EXPECT_TRUE(Changed);
 	EXPECT_EQ(Replaced, -1);
 }
+
+TEST(PredictionPrefix, SnapshotAnchorNeverTreatsAnUnsentPreviewAsCommittedInput)
+{
+	CPredictionPrefix Prefix;
+	CPredictionPrefix::SContext Context{};
+	Context.m_FirstTick = 311;
+	Context.m_ClAntiPingPreInput = 1;
+	Context.m_QpiActive = true;
+	Context.m_FastTicks = 1;
+	SPrefixInputs Live{311};
+	Live.m_Input.m_Direction = 1;
+	Prefix.Record(0, Live.Get(311), nullptr);
+	Prefix.Publish(Context, 310, Prefix.Revision(), false, true);
+	ASSERT_TRUE(Prefix.HasFastInput());
+	ASSERT_TRUE(Prefix.CanResume<SPrefixInputs>(Context, 310, 310, Live, nullptr));
+	Live.m_Input.m_Direction = -1;
+	EXPECT_FALSE(Prefix.InputsMatch(0, Live.Get(311), nullptr));
+	EXPECT_TRUE(Prefix.CanResume<SPrefixInputs>(Context, 310, 311, Live, nullptr));
+	Prefix.OnPreInput(311, -1);
+	EXPECT_FALSE(Prefix.HasFastInput());
+	Prefix.Invalidate();
+	EXPECT_FALSE(Prefix.CanResume<SPrefixInputs>(Context, 310, 310, Live, nullptr));
+	Prefix.Publish(Context, 309, Prefix.Revision(), false, true);
+	EXPECT_FALSE(Prefix.HasFastInput());
+	Context.m_QpiActive = false;
+	Prefix.Publish(Context, 310, Prefix.Revision(), false, true);
+	EXPECT_FALSE(Prefix.HasFastInput());
+}

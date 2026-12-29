@@ -4,6 +4,43 @@
 
 #include <vector>
 
+TEST(GraphicsFrameOverlap, RetiresOnlyThePriorSubmissionAndNeverWaitsForTheOneJustIssued)
+{
+	graphics_memory::CFrameOverlap Frames;
+	std::vector<uint64_t> vSlots{0, 0, 1};
+	const auto Pending = [](uint64_t Ticket) { return Ticket; };
+	EXPECT_FALSE(Frames.Submit(true, vSlots, 2, Pending));
+	vSlots[0] = 2;
+	EXPECT_EQ(Frames.Submit(true, vSlots, 0, Pending), 2u);
+	vSlots[0] = 0;
+	vSlots[1] = 3;
+	EXPECT_FALSE(Frames.Submit(true, vSlots, 1, Pending));
+	vSlots[1] = 4;
+	EXPECT_FALSE(Frames.Submit(true, vSlots, 1, Pending));
+	vSlots[2] = 5;
+	EXPECT_EQ(Frames.Submit(true, vSlots, 2, Pending), 1u);
+}
+
+TEST(GraphicsFrameOverlap, ChangingPacingOrRebuildingTheSwapChainForgetsObsoleteTickets)
+{
+	graphics_memory::CFrameOverlap Frames;
+	std::vector<uint64_t> vSlots{0, 0, 1};
+	const auto Pending = [](uint64_t Ticket) { return Ticket; };
+	EXPECT_FALSE(Frames.Submit(true, vSlots, 2, Pending));
+	vSlots.resize(2);
+	vSlots[1] = 2;
+	EXPECT_FALSE(Frames.Submit(true, vSlots, 1, Pending));
+	vSlots[1] = 3;
+	vSlots[0] = 4;
+	EXPECT_FALSE(Frames.Submit(true, vSlots, 0, Pending));
+	vSlots[1] = 5;
+	EXPECT_FALSE(Frames.Submit(false, vSlots, 1, Pending));
+	vSlots[0] = 6;
+	EXPECT_FALSE(Frames.Submit(true, vSlots, 0, Pending));
+	vSlots[1] = 7;
+	EXPECT_EQ(Frames.Submit(true, vSlots, 1, Pending), 0u);
+}
+
 TEST(GraphicsFrameStream, PacksVertexAndUniformWritesWithoutOverlappingTheDynamicDescriptor)
 {
 	graphics_memory::SStreamCursor Cursor{1024};

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <utility>
 
 // 收包预算和等待使用同一个时间窗口。等待只传递一次有包提示，不保存套接字或数据指针。
@@ -33,6 +34,30 @@ public:
 		bool m_Loading;
 		bool m_WriterPaused;
 	};
+
+	// 调速中的预测时钟可能先于等速估算跨过发送边界。只在确实会越界时查找更早的
+	// 唤醒时刻，绝不延后原本的渲染、网络或等速截止时间。
+	template<typename TClock>
+	static int64_t PredictionDeadline(int64_t Start, int64_t Deadline, int64_t TickStart, TClock &&Predicted)
+	{
+		if(Start >= Deadline)
+			return Deadline;
+		const int64_t Current = Predicted(Start);
+		if(Current >= TickStart)
+			return Start;
+		int64_t Upper = Start + std::min(Deadline - Start, TickStart - Current);
+		if(Predicted(Upper) <= TickStart)
+			return Upper;
+		while(Upper - Start > 1)
+		{
+			const int64_t Mid = Start + (Upper - Start) / 2;
+			if(Predicted(Mid) >= TickStart)
+				Upper = Mid;
+			else
+				Start = Mid;
+		}
+		return Upper;
+	}
 
 	TTime BeginPump(TTime Now, bool Loading, int DisplayRate, TTime OnlineBudget)
 	{

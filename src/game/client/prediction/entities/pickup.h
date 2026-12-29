@@ -17,6 +17,7 @@ public:
 	void Tick() override;
 
 	CPickup(CGameWorld *pGameWorld, int Id, const CPickupData *pPickup);
+	void Read(const CPickupData &Data);
 	bool FillInfo(CNetObj_Pickup *pPickup);
 	bool Match(const CPickupData &Data) const;
 	bool InDDNetTile() const { return m_IsCoreActive; }
