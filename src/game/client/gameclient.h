@@ -902,6 +902,7 @@ public:
 
 		std::shared_ptr<CManagedTeeRenderInfo> m_pSkinInfo = nullptr; // this is what the server reports
 		CTeeRenderInfo m_RenderInfo; // this is what we use
+		CRainbowTeeOverride m_RainbowTee;
 		CSkinDescriptor m_RenderInfoSkinDescriptor;
 		CSkinDescriptor m_RenderInfoFallbackResidencyDescriptor;
 		uint64_t m_RenderInfoSkinGeneration = 0;

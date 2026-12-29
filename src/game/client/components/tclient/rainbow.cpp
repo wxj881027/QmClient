@@ -5,7 +5,6 @@
 
 #include <game/client/animstate.h>
 #include <game/client/gameclient.h>
-#include <game/client/render.h>
 
 template<typename T>
 static T color_lerp(T a, T b, float c)
@@ -18,16 +17,29 @@ static T color_lerp(T a, T b, float c)
 
 void CRainbow::OnRender()
 {
-	// 彩虹总开关关闭时禁用全部彩虹渲染
-	if(!g_Config.m_QmRainbowEnabled)
+	const bool Enabled = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowMode != 0;
+	if(Enabled && (g_Config.m_QmRainbowTees || g_Config.m_QmRainbowWeapon || g_Config.m_QmRainbowHook))
+		UpdateColor();
+
+	// 关闭后的第一帧仍需撤销之前的配色，之后跳过玩家遍历。
+	const bool WasEnabled = m_TeeScope.m_Enabled;
+	m_TeeScope = {Enabled && g_Config.m_QmRainbowTees, g_Config.m_QmRainbowOthers != 0};
+	if(!m_TeeScope.m_Enabled && !WasEnabled)
 		return;
 
-	if(!g_Config.m_QmRainbowTees && !g_Config.m_QmRainbowWeapon && !g_Config.m_QmRainbowHook)
-		return;
+	const auto &Snap = GameClient()->m_Snap;
+	for(int i = 0; i < MAX_CLIENTS; ++i)
+	{
+		auto &Client = GameClient()->m_aClients[i];
+		if(Snap.m_aCharacters[i].m_Active)
+			Client.m_RainbowTee.Update(Client.m_RenderInfo, m_TeeScope, i == Snap.m_LocalClientId, m_RainbowColor);
+		else
+			Client.m_RainbowTee.Restore(Client.m_RenderInfo);
+	}
+}
 
-	if(g_Config.m_QmRainbowMode == 0)
-		return;
-
+void CRainbow::UpdateColor()
+{
 	m_Time += GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt * ((float)g_Config.m_QmRainbowSpeed / 100.0f);
 	float DefTick = std::fmod(m_Time, 1.0f);
 	ColorRGBA Col;
@@ -59,22 +71,4 @@ void CRainbow::OnRender()
 	}
 
 	m_RainbowColor = Col;
-
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		if(!GameClient()->m_Snap.m_aCharacters[i].m_Active)
-			continue;
-		// check if local player
-		bool Local = GameClient()->m_Snap.m_LocalClientId == i;
-		CTeeRenderInfo *RenderInfo = &GameClient()->m_aClients[i].m_RenderInfo;
-
-		// check if rainbow is enabled
-		if(g_Config.m_QmRainbowEnabled && (Local ? g_Config.m_QmRainbowTees : (g_Config.m_QmRainbowTees && g_Config.m_QmRainbowOthers)))
-		{
-			RenderInfo->m_BloodColor = Col;
-			RenderInfo->m_ColorBody = Col;
-			RenderInfo->m_ColorFeet = Col;
-			RenderInfo->m_CustomColoredSkin = true;
-		}
-	}
 }

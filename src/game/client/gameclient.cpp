@@ -6833,6 +6833,8 @@ namespace
 
 void CGameClient::CClientData::UpdateRenderInfo()
 {
+	// 换肤过渡和贴图回退都可能复用上一份渲染信息，先移除临时彩虹色。
+	m_RainbowTee.Restore(m_RenderInfo);
 	// 异步贴图提交、隐私切换或失效修复都会单独调用此处，下次更新需重新应用配色。
 	m_AppliedRemoteSixSkin = false;
 	const CSkinDescriptor SkinDescriptor = ToSkinDescriptor();
@@ -7196,6 +7198,7 @@ void CGameClient::CClientData::Reset()
 		m_pSkinInfo = nullptr;
 	}
 	m_RenderInfo.Reset();
+	m_RainbowTee = {};
 	m_SkinTransitionPreviousRenderInfo.Reset();
 	m_SkinTransitionStart.reset();
 	m_HasSkinTransitionKey = false;
