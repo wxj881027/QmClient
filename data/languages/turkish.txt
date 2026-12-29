@@ -9413,6 +9413,9 @@ Map Progress: %.1f%%
 Map Progress: --
 == Harita İlerlemesi: --
 
+Map replays
+== Harita tekrarları
+
 Map size
 == Harita boyutu
 

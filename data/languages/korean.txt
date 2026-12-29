@@ -9413,6 +9413,9 @@ Map Progress: %.1f%%
 Map Progress: --
 == 맵 진행률: --
 
+Map replays
+== 맵 리플레이
+
 Map size
 == 맵 크기
 

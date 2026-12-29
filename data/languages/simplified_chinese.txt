@@ -9644,6 +9644,9 @@ Map Progress: %.1f%%
 Map Progress: --
 == 地图进度：--
 
+Map replays
+== 地图回放
+
 Map size
 == 地图占用空间
 

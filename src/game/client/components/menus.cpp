@@ -865,6 +865,7 @@ namespace
 		case CMenus::PAGE_SERVER_INFO: return "server_info";
 		case CMenus::PAGE_NETWORK: return "browser";
 		case CMenus::PAGE_GHOST: return "ghost";
+		case CMenus::PAGE_MAP_REPLAYS: return "map_replays";
 		case CMenus::PAGE_RANK_DEMO: return "rank_demo";
 		case CMenus::PAGE_CALLVOTE: return "call_vote";
 		case CMenus::PAGE_SETTINGS: return "settings";
@@ -3043,13 +3044,14 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		const float ServerInfoButtonWidth = (CompactOnlineMenuTabs ? 94.0f : 104.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float BrowserButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float GhostButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
+		const float MapReplaysButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float RankDemoButtonWidth = (CompactOnlineMenuTabs ? 56.0f : 64.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float CallVoteButtonWidth = (CompactOnlineMenuTabs ? 80.0f : 88.0f) * MENU_MENUBAR_CONTENT_SCALE_NEW;
 		const float OnlineTabGap = 4.0f;
 
 		// 胶囊 Tabbar：先把所有页签槽位算完，再画容器与滑块，最后画页签文字。
 		// 滑块必须压在文字之下，所以布局与绘制不能混在同一遍里做。
-		static CButtonContainer s_aOnlineTabButtons[7];
+		static CButtonContainer s_aOnlineTabButtons[8];
 		struct SOnlineTab
 		{
 			int m_Page;
@@ -3065,6 +3067,7 @@ bool CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			{PAGE_SERVER_INFO, "ingame-tab-server-info", Localize("Server info"), ServerInfoButtonWidth, true},
 			{PAGE_NETWORK, "ingame-tab-browser", Localize("Browser"), BrowserButtonWidth, true},
 			{PAGE_GHOST, "ingame-tab-ghost", Localize("Ghost"), GhostButtonWidth, ShowGhostTab},
+			{PAGE_MAP_REPLAYS, "ingame-tab-map-replays", Localize("Map replays"), MapReplaysButtonWidth, ShowGhostTab},
 			{PAGE_RANK_DEMO, "ingame-tab-rank-demo", IngameRankTabLabel(), RankDemoButtonWidth, ShowGhostTab},
 			{PAGE_CALLVOTE, "ingame-tab-call-vote", Localize("Call vote"), CallVoteButtonWidth, true},
 		};
@@ -5257,6 +5260,12 @@ void CMenus::Render()
 				{
 					CPerfTimer StageTimer;
 					RenderGhost(MainView);
+					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
+				}
+				else if(m_GamePage == PAGE_MAP_REPLAYS)
+				{
+					CPerfTimer StageTimer;
+					RenderMapReplays(MainView);
 					LogPerfStage(Client(), "ingame_esc_tab_content", StageTimer.ElapsedMs(), TransitionActive, aEscPerfExtra);
 				}
 				else if(m_GamePage == PAGE_RANK_DEMO)
@@ -10005,7 +10014,7 @@ void CMenus::PrewarmIngameMenuGlyphs()
 		m_IngameGlyphPrewarmRetryAt = 0;
 	}
 
-	constexpr unsigned ALL_SCHEDULED = (1u << 5) - 1;
+	constexpr unsigned ALL_SCHEDULED = (1u << 6) - 1;
 	if(m_IngameGlyphPrewarmScheduled == ALL_SCHEDULED)
 		return;
 	const int64_t Now = time_get();
@@ -10020,6 +10029,7 @@ void CMenus::PrewarmIngameMenuGlyphs()
 	const char *pPractice = IngamePracticeLabel(false);
 	const char *pStopPractice = IngamePracticeLabel(true);
 	const std::pair<const char *, float> aLabels[] = {
+		{Localize("Map replays"), ui_token::settings::MENU_NAV_FONT_SIZE},
 		{IngameRankTabLabel(), ui_token::settings::MENU_NAV_FONT_SIZE},
 		{pPractice, ButtonMeasureSize},
 		{pPractice, ButtonDrawSize},

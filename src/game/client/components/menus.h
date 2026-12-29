@@ -2857,6 +2857,7 @@ public:
 		PAGE_SETTINGS,
 		PAGE_NETWORK,
 		PAGE_GHOST,
+		PAGE_MAP_REPLAYS,
 		PAGE_RANK_DEMO,
 		PAGE_UNFINISHED_MAPS,
 		PAGE_STATS,
@@ -3658,7 +3659,9 @@ private:
 	// found in menus_ingame.cpp
 	void RenderInGameNetwork(CUIRect MainView);
 	void RenderGhost(CUIRect MainView);
+	void RenderMapReplays(CUIRect MainView);
 	void RenderRankDemo(CUIRect MainView);
+	void RenderReplayPage(CUIRect MainView, bool MapReplays);
 	void PopupConfirmRankDemoPlay();
 	void PopupConfirmDeleteRankDemoCache();
 

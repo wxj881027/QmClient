@@ -9413,6 +9413,9 @@ Map Progress: %.1f%%
 Map Progress: --
 == Progreso del mapa: --
 
+Map replays
+== Repeticiones del mapa
+
 Map size
 == Tamaño del mapa
 

@@ -9413,6 +9413,9 @@ Map Progress: %.1f%%
 Map Progress: --
 == 地圖進度：--
 
+Map replays
+== 地圖重播
+
 Map size
 == 地圖佔用空間
 

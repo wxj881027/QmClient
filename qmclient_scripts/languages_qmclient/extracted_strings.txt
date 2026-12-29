@@ -3212,6 +3212,7 @@ Map progress bar vertical position (top edge, % of screen height)
 Map progress bar width (percentage of screen width)
 Map Progress: %.1f%%
 Map Progress: --
+Map replays
 Map size
 Map sound volume
 Map tags
