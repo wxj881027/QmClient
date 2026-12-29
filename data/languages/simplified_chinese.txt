@@ -13199,9 +13199,6 @@ Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
 == Rank 影子：回放的跑图区间无效
 
-Rank ghost: the replay list is empty or malformed
-== Rank 影子：回放列表为空或格式有误
-
 Rank ghost: this replay has no playable tee
 == Rank 1 影子：该回放没有可播放的 Tee
 

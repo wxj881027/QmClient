@@ -12890,9 +12890,6 @@ Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
 == Fantôme de rang : la rediffusion a une plage de course invalide
 
-Rank ghost: the replay list is empty or malformed
-== Fantôme de rang : la liste des rediffusions est vide ou incorrecte
-
 Rank ghost: this replay has no playable tee
 == Fantôme Rank 1 : cette rediffusion ne contient aucun Tee lisible
 

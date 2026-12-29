@@ -12890,9 +12890,6 @@ Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
 == Ghost ранга: у реплея недопустимый диапазон прохождения
 
-Rank ghost: the replay list is empty or malformed
-== Ghost ранга: список реплеев пуст или повреждён
-
 Rank ghost: this replay has no playable tee
 == Призрак Rank 1: в этом повторе нет воспроизводимого Tee
 

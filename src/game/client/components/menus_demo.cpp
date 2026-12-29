@@ -872,21 +872,30 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const float PlayerPanelWidth = std::min(qm_demo_ui::PLAYER_MAX_WIDTH, std::max(0.0f, MainView.w - qm_demo_ui::PLAYER_SCREEN_MARGIN));
 	const float DisplayContentWidth = std::max(0.0f, PlayerPanelWidth - 2.0f * qm_demo_ui::PLAYER_MARGIN);
 	const float DisplayHeight = qm_demo_ui::DisplaySettingsHeight(DisplayContentWidth);
-	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (DisplayHeight + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress);
+	const float CutControlsHeight = ShowCutControls ? ui_token::settings::ROW_HEIGHT + ui_token::settings::ROW_GAP : 0.0f;
+	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, CutControlsHeight + (DisplayHeight + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress);
 	const float SeekBarHeight = qm_demo_ui::SEEK_BAR_HEIGHT;
-	char aTransportCurrent[32], aTransportTotal[32], aTransportTime[128];
+	char aTransportCurrent[32], aTransportTotal[32];
 	const int TickSpeed = Client()->GameTickSpeed();
 	const int UiScaleKey = g_Config.m_QmUiScale;
 	str_time(qm_demo_clips::ToCentiseconds(CurrentTick, TickSpeed), TIME_HOURS_CENTISECS, aTransportCurrent, sizeof(aTransportCurrent));
 	str_time(qm_demo_clips::ToCentiseconds(TotalTicks, TickSpeed), TIME_HOURS_CENTISECS, aTransportTotal, sizeof(aTransportTotal));
-	str_format(aTransportTime, sizeof(aTransportTime), "%s / %s", aTransportCurrent, aTransportTotal);
-	// 时间槽/倍速触发器宽度按总时长、倍速与 UI 缩放缓存，逐帧只重排版一次。
+	// 时间槽拆成当前时间/分隔符/总时长三段固定槽位：当前时间右对齐，总时长起点固定，
+	// 数字变化不会推动右侧总时长；宽度按总时长与界面缩放缓存。
 	constexpr int MAX_DROPDOWN_SPEEDS = 12; // DEMO_SPEEDS 中 <= 8x 的档位数
 	if(m_DemoTransportCacheTotalTicks != TotalTicks || m_DemoTransportCacheTickSpeed != TickSpeed || m_DemoTransportCacheUiScale != UiScaleKey)
 	{
 		char aTransportWidest[160];
-		str_format(aTransportWidest, sizeof(aTransportWidest), "%s / %s", aTransportTotal, aTransportTotal);
-		m_DemoCachedTimeLabelWidth = std::max(TextRender()->TextWidth(ui_token::font::CAPTION, aTransportTime), TextRender()->TextWidth(ui_token::font::CAPTION, aTransportWidest)) + ui_token::spacing::XS;
+		str_copy(aTransportWidest, aTransportTotal, sizeof(aTransportWidest));
+		for(char *pCh = aTransportWidest; *pCh != '\0'; ++pCh)
+		{
+			if(*pCh >= '0' && *pCh <= '9')
+				*pCh = '8';
+		}
+		m_DemoCachedCurrentTimeWidth = TextRender()->TextWidth(ui_token::font::CAPTION, aTransportWidest);
+		m_DemoCachedTimeSeparatorWidth = TextRender()->TextWidth(ui_token::font::CAPTION, " / ");
+		m_DemoCachedTotalTimeWidth = TextRender()->TextWidth(ui_token::font::CAPTION, aTransportTotal);
+		m_DemoCachedTimeLabelWidth = m_DemoCachedCurrentTimeWidth + m_DemoCachedTimeSeparatorWidth + m_DemoCachedTotalTimeWidth + ui_token::spacing::XS;
 		m_DemoTransportCacheTotalTicks = TotalTicks;
 		m_DemoTransportCacheTickSpeed = TickSpeed;
 		m_DemoTransportCacheUiScale = UiScaleKey;
@@ -1014,9 +1023,16 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	if(TimeRect.w > 0.0f)
 	{
 		SLabelProperties TimeProps;
-		TimeProps.m_MaxWidth = TimeRect.w;
 		TimeProps.m_EnableWidthCheck = false;
-		Ui()->DoLabel(&TimeRect, aTransportTime, ui_token::font::CAPTION, TEXTALIGN_ML, TimeProps);
+		CUIRect CurrentRect{TimeRect.x, TimeRect.y, m_DemoCachedCurrentTimeWidth, TimeRect.h};
+		CUIRect SeparatorRect{CurrentRect.x + CurrentRect.w, TimeRect.y, m_DemoCachedTimeSeparatorWidth, TimeRect.h};
+		CUIRect TotalRect{SeparatorRect.x + SeparatorRect.w, TimeRect.y, m_DemoCachedTotalTimeWidth, TimeRect.h};
+		TimeProps.m_MaxWidth = CurrentRect.w;
+		Ui()->DoLabel(&CurrentRect, aTransportCurrent, ui_token::font::CAPTION, TEXTALIGN_MR, TimeProps);
+		TimeProps.m_MaxWidth = SeparatorRect.w;
+		Ui()->DoLabel(&SeparatorRect, " / ", ui_token::font::CAPTION, TEXTALIGN_ML, TimeProps);
+		TimeProps.m_MaxWidth = TotalRect.w;
+		Ui()->DoLabel(&TotalRect, aTransportTotal, ui_token::font::CAPTION, TEXTALIGN_ML, TimeProps);
 	}
 	ControlsRow.VSplitLeft(ui_token::spacing::SM, nullptr, &ControlsRow);
 	ButtonBar = ControlsRow;

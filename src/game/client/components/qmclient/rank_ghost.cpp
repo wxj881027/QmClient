@@ -12,6 +12,7 @@
 
 #include <engine/client.h>
 #include <engine/client/ghost.h>
+#include <engine/engine.h>
 #include <engine/graphics.h>
 #include <engine/http_response_validation.h>
 #include <engine/map.h>
@@ -190,7 +191,6 @@ namespace
 		return pStorage->FolderExists(aGroupDir, IStorage::TYPE_SAVE) && !ListCacheFiles(pStorage, aGroupDir, ".gho").empty();
 	}
 
-	// 删除条目的 ghost 缓存（单文件与多轨目录内的轨迹都清掉）
 	void RemoveGhostCacheFiles(IStorage *pStorage, const char *pGhostPath)
 	{
 		char aGroupDir[IO_MAX_PATH_LENGTH];
@@ -215,6 +215,348 @@ namespace
 	}
 
 } // namespace
+
+// 影子文件解压、轨迹预处理和查看时间线读取放到后台工作线程；
+// 主线程只把准备好的 CGhostItem 发布到槽位并应用时间线。
+class CQmRankGhostFileLoadJob final : public IJob
+{
+public:
+	struct STrack
+	{
+		std::string m_Path;
+		CGhost::CGhostItem m_Item;
+	};
+
+private:
+	IStorage *m_pStorage;
+	char m_aGhostStoragePath[IO_MAX_PATH_LENGTH] = "";
+	char m_aGroupDir[IO_MAX_PATH_LENGTH] = "";
+	char m_aMapName[64] = "";
+	SHA256_DIGEST m_MapSha{};
+	unsigned m_MapCrc = 0;
+	bool m_Group = false;
+	bool m_AnyTarget = false;
+	int m_ReadFailed = 0;
+	std::vector<std::unique_ptr<STrack>> m_vTracks;
+	std::vector<SGhostTeamEntry> m_vTeams;
+	bool m_HaveTimeline = false;
+	qmclient::rank_ghost::SViewTimeline m_Timeline;
+
+	void LoadTimeline()
+	{
+		char aPath[IO_MAX_PATH_LENGTH];
+		if(!qmclient::rank_ghost::ViewTimelinePathFor(m_pStorage, m_aGhostStoragePath, aPath, sizeof(aPath)))
+			return;
+		IOHANDLE File = m_pStorage->OpenFile(aPath, IOFLAG_READ, IStorage::TYPE_SAVE);
+		if(File == nullptr)
+			return;
+		m_HaveTimeline = qmclient::rank_ghost::ReadViewTimeline(File, m_Timeline);
+		io_close(File);
+		if(m_HaveTimeline)
+			log_info("rank_ghost", "view timeline loaded: %d events, %d switch states, %d messages ('%s')",
+				(int)m_Timeline.m_vEvents.size(), (int)m_Timeline.m_vSwitchStates.size(), (int)m_Timeline.m_vMessages.size(), aPath);
+		else
+			log_error("rank_ghost", "failed to read view timeline '%s'", aPath);
+	}
+
+	void Run() override
+	{
+		if(State() == STATE_ABORTED)
+			return;
+		str_copy(m_aGroupDir, m_aGhostStoragePath, sizeof(m_aGroupDir));
+		const size_t Len = str_length(m_aGroupDir);
+		if(Len > 4 && str_endswith(m_aGroupDir, ".gho"))
+			m_aGroupDir[Len - 4] = '\0';
+		const bool HasGroup = m_pStorage->FolderExists(m_aGroupDir, IStorage::TYPE_SAVE) && !qmclient::rank_demo::ListCacheFiles(m_pStorage, m_aGroupDir, ".gho").empty();
+		if(HasGroup)
+		{
+			m_Group = true;
+			m_AnyTarget = true;
+			std::vector<qmclient::rank_demo::SCacheNameTime> vFiles = qmclient::rank_demo::ListCacheFiles(m_pStorage, m_aGroupDir, ".gho");
+			std::sort(vFiles.begin(), vFiles.end(), [](const qmclient::rank_demo::SCacheNameTime &A, const qmclient::rank_demo::SCacheNameTime &B) {
+				return str_comp(A.m_Name.c_str(), B.m_Name.c_str()) < 0;
+			});
+			for(const auto &File : vFiles)
+			{
+				if(State() == STATE_ABORTED)
+					return;
+				char aPath[IO_MAX_PATH_LENGTH];
+				str_format(aPath, sizeof(aPath), "%s/%s", m_aGroupDir, File.m_Name.c_str());
+				auto pTrack = std::make_unique<STrack>();
+				pTrack->m_Path = aPath;
+				if(CGhost::ReadTrackFile(m_pStorage, aPath, m_aMapName, m_MapSha, m_MapCrc, pTrack->m_Item))
+					m_vTracks.push_back(std::move(pTrack));
+				else
+					m_ReadFailed++;
+			}
+			if(m_vTracks.empty())
+				return;
+			char aMetadataPath[IO_MAX_PATH_LENGTH];
+			str_format(aMetadataPath, sizeof(aMetadataPath), "%s/%s", m_aGroupDir, QmGhostTeamMetadataName());
+			QmReadGhostTeamMetadata(m_pStorage, aMetadataPath, m_vTeams);
+		}
+		else if(m_pStorage->FileExists(m_aGhostStoragePath, IStorage::TYPE_SAVE))
+		{
+			m_AnyTarget = true;
+			auto pTrack = std::make_unique<STrack>();
+			pTrack->m_Path = m_aGhostStoragePath;
+			if(!CGhost::ReadTrackFile(m_pStorage, m_aGhostStoragePath, m_aMapName, m_MapSha, m_MapCrc, pTrack->m_Item))
+				return;
+			m_vTracks.push_back(std::move(pTrack));
+			const std::string MetadataPath = QmGhostTeamMetadataForSingleFile(m_aGhostStoragePath);
+			QmReadGhostTeamMetadata(m_pStorage, MetadataPath.c_str(), m_vTeams);
+		}
+		else
+		{
+			return;
+		}
+		LoadTimeline();
+	}
+
+public:
+	CQmRankGhostFileLoadJob(IStorage *pStorage, const char *pGhostStoragePath, const char *pMapName, const SHA256_DIGEST &MapSha, unsigned MapCrc) :
+		m_pStorage(pStorage),
+		m_MapSha(MapSha),
+		m_MapCrc(MapCrc)
+	{
+		Abortable(true);
+		str_copy(m_aGhostStoragePath, pGhostStoragePath);
+		str_copy(m_aMapName, pMapName);
+	}
+
+	bool AnyTarget() const { return m_AnyTarget; }
+	bool Group() const { return m_Group; }
+	bool HaveTimeline() const { return m_HaveTimeline; }
+	int ReadFailed() const { return m_ReadFailed; }
+	const char *GroupDir() const { return m_aGroupDir; }
+	const std::vector<std::unique_ptr<STrack>> &Tracks() const { return m_vTracks; }
+	const std::vector<SGhostTeamEntry> &Teams() const { return m_vTeams; }
+	qmclient::rank_ghost::SViewTimeline TakeTimeline() { return std::move(m_Timeline); }
+};
+
+void CRankGhost::StartGhostTargetLoadAfterParse(const char *pOwner, int Tracks, int TimeMs, SRecordedWorld &&World)
+{
+	str_copy(m_aPendingGhostOwner, pOwner != nullptr ? pOwner : "", sizeof(m_aPendingGhostOwner));
+	m_PendingGhostTracks = Tracks;
+	m_PendingGhostTimeMs = TimeMs;
+	m_PendingGhostWorld = std::move(World);
+	StartGhostTargetLoad(EGhostLoadPurpose::AFTER_PARSE);
+}
+
+void CRankGhost::StartGhostTargetLoad(EGhostLoadPurpose Purpose)
+{
+	m_RecordedWorld = {};
+	m_GhostLoadPurpose = Purpose;
+	char aMapName[MAX_NAME_LENGTH] = "";
+	SHA256_DIGEST MapSha{};
+	unsigned MapCrc = 0;
+	if(!QueryMapInfo(aMapName, sizeof(aMapName), MapSha, MapCrc))
+	{
+		CompleteGhostLoadResult(Purpose, false, false);
+		return;
+	}
+	std::shared_ptr<CQmRankGhostFileLoadJob> pJob;
+	try
+	{
+		pJob = std::make_shared<CQmRankGhostFileLoadJob>(Storage(), m_aGhostStoragePath, aMapName, MapSha, MapCrc);
+	}
+	catch(const std::bad_alloc &)
+	{
+		CompleteGhostLoadResult(Purpose, false, false);
+		return;
+	}
+	if(!Engine()->TryAddJob(pJob))
+	{
+		CompleteGhostLoadResult(Purpose, false, false);
+		return;
+	}
+	m_pGhostLoadJob = pJob;
+	m_Stage = EStage::GHOST_LOADING;
+}
+
+void CRankGhost::UpdateGhostLoadStage()
+{
+	if(!m_pGhostLoadJob)
+	{
+		m_Stage = EStage::IDLE;
+		return;
+	}
+	if(!m_pGhostLoadJob->Finished())
+		return;
+	auto pJob = std::static_pointer_cast<CQmRankGhostFileLoadJob>(m_pGhostLoadJob);
+	m_pGhostLoadJob.reset();
+	const EGhostLoadPurpose Purpose = m_GhostLoadPurpose;
+	m_Stage = EStage::IDLE;
+	bool TargetLoaded = false;
+	bool HaveTimeline = false;
+	if(pJob->State() == IJob::STATE_DONE && pJob->AnyTarget() && !pJob->Tracks().empty())
+	{
+		UnloadGhost();
+		m_GhostTeamsByFile.clear();
+		m_aLoadingGroupPrefix[0] = '\0';
+		for(const SGhostTeamEntry &Entry : pJob->Teams())
+			m_GhostTeamsByFile[Entry.m_Filename] = Entry.m_Team;
+		if(pJob->Group())
+		{
+			str_format(m_aLoadingGroupPrefix, sizeof(m_aLoadingGroupPrefix), "%s/", pJob->GroupDir());
+			const int FreeSlots = TestFreeGhostSlots();
+			const bool Truncated = (int)pJob->Tracks().size() > FreeSlots;
+			int Failed = pJob->ReadFailed();
+			int Loaded = 0;
+			for(const auto &pTrack : pJob->Tracks())
+			{
+				if(Loaded >= FreeSlots)
+					break;
+				const int Slot = PublishPreparedGhost(&pTrack->m_Item);
+				if(Slot < 0)
+				{
+					Failed++;
+					continue;
+				}
+				RegisterLoadedGhost(pTrack->m_Path.c_str(), Slot);
+				Loaded++;
+			}
+			if(Loaded == 0)
+			{
+				m_aLoadingGroupPrefix[0] = '\0';
+				m_GhostTeamsByFile.clear();
+			}
+			else
+			{
+				if(Truncated)
+					Echo(Localize("Rank ghost: some tees were not loaded (not enough ghost slots)"));
+				if(Failed > 0)
+				{
+					char aBuf[128];
+					str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: %d tees could not be loaded"), Failed);
+					Echo(aBuf);
+				}
+				log_info("rank_ghost", "ghost group loaded: %d tracks from '%s'", Loaded, pJob->GroupDir());
+				AfterGhostLoaded();
+				TargetLoaded = true;
+			}
+		}
+		else
+		{
+			const auto &pTrack = pJob->Tracks().front();
+			const int Slot = PublishPreparedGhost(&pTrack->m_Item);
+			if(Slot >= 0)
+			{
+				RegisterLoadedGhost(pTrack->m_Path.c_str(), Slot);
+				AfterGhostLoaded();
+				TargetLoaded = true;
+			}
+		}
+		if(TargetLoaded)
+		{
+			m_vViewEvents.clear();
+			m_vViewSwitchStates.clear();
+			m_vViewMessages.clear();
+			m_ViewEventCursor = 0;
+			m_ViewMessageCursor = 0;
+			m_ViewAppliedSwitch = -1;
+			m_ViewLastTick = -1;
+			if(pJob->HaveTimeline())
+			{
+				qmclient::rank_ghost::SViewTimeline Timeline = pJob->TakeTimeline();
+				m_vViewEvents = std::move(Timeline.m_vEvents);
+				m_vViewSwitchStates = std::move(Timeline.m_vSwitchStates);
+				m_vViewMessages = std::move(Timeline.m_vMessages);
+				if(!m_vViewSwitchStates.empty())
+				{
+					const int FallbackTeam = m_vViewSwitchStates.front().m_Team;
+					if(FallbackTeam >= TEAM_FLOCK && FallbackTeam < NUM_DDRACE_TEAMS)
+						for(int &Team : m_vLoadedGhostTeams)
+							if(Team < TEAM_FLOCK)
+								Team = FallbackTeam;
+				}
+				HaveTimeline = true;
+			}
+		}
+	}
+	CompleteGhostLoadResult(Purpose, TargetLoaded, HaveTimeline);
+}
+
+void CRankGhost::CompleteGhostLoadResult(EGhostLoadPurpose Purpose, bool TargetLoaded, bool HaveTimeline)
+{
+	switch(Purpose)
+	{
+	case EGhostLoadPurpose::LOOKUP:
+		if(TargetLoaded)
+		{
+			NotifyLoaded(m_ActiveEntry.m_Names.c_str(), m_ActiveEntry.m_Time.c_str());
+			if(!HaveTimeline || (IsViewModeActive() && m_RecordedWorld.m_vFrames.empty()))
+				KickViewTimelineRebuild();
+			return;
+		}
+		if(Client()->GetCurrentMap()[0] != '\0' && str_comp_nocase(Client()->GetCurrentMap(), m_ActiveEntry.m_Map.c_str()) == 0)
+		{
+			RemoveGhostCacheFiles(Storage(), m_aGhostStoragePath);
+			if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
+				StartParse();
+			else
+				StartDemoFetch();
+		}
+		else
+		{
+			m_RetryLoadPending = true;
+			m_RetryLoadDeadline = time_get() + time_freq() * 30;
+			m_RetryLoadNextAttempt = time_get() + time_freq() / 2;
+			ClearPendingRequest();
+			m_PendingNotify = Localize("Rank ghost: replay converted, waiting for the map to load ...");
+		}
+		break;
+	case EGhostLoadPurpose::RETRY:
+		if(TargetLoaded)
+		{
+			m_RetryLoadPending = false;
+			NotifyLoaded(m_ActiveEntry.m_Names.c_str(), m_ActiveEntry.m_Time.c_str());
+			if(!HaveTimeline || (IsViewModeActive() && m_RecordedWorld.m_vFrames.empty()))
+				KickViewTimelineRebuild();
+			return;
+		}
+		RemoveGhostCacheFiles(Storage(), m_aGhostStoragePath);
+		m_RetryLoadPending = false;
+		m_RetryLoadDeadline = 0;
+		m_RetryLoadNextAttempt = 0;
+		if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
+			StartParse();
+		else
+			StartDemoFetch();
+		break;
+	case EGhostLoadPurpose::AFTER_PARSE:
+		if(TargetLoaded)
+		{
+			m_RecordedWorld = std::move(m_PendingGhostWorld);
+			m_PendingGhostWorld = {};
+			log_info("rank_ghost", "ghost loaded: %d tracks, %d ms", m_PendingGhostTracks, m_PendingGhostTimeMs);
+			char aName[MAX_NAME_LENGTH];
+			str_copy(aName, m_aPendingGhostOwner, sizeof(aName));
+			if(aName[0] == '\0')
+				str_copy(aName, m_ActiveEntry.m_Names.c_str(), sizeof(aName));
+			char aTime[32];
+			str_format(aTime, sizeof(aTime), "%.2f", m_PendingGhostTimeMs / 1000.0f);
+			if(!m_pLoadedImport)
+				NotifyLoaded(aName, aTime);
+			return;
+		}
+		m_PendingGhostWorld = {};
+		{
+			const std::string &TargetMap = !m_PendingMap.empty() ? m_PendingMap : m_ActiveEntry.m_Map;
+			if(!m_pImport && (Client()->GetCurrentMap()[0] == '\0' || str_comp_nocase(Client()->GetCurrentMap(), TargetMap.c_str()) != 0))
+			{
+				m_RetryLoadPending = true;
+				m_RetryLoadDeadline = time_get() + time_freq() * 30;
+				m_RetryLoadNextAttempt = time_get() + time_freq() / 2;
+				m_PendingNotify = Localize("Rank ghost: replay converted, waiting for the map to load ...");
+				return;
+			}
+			log_error("rank_ghost", "ghost written but loading failed (map is loaded)");
+			Fail(m_pImport ? Localize("Error playing demo") : Localize("Rank ghost: failed to load the generated ghost (join the map first)"));
+		}
+		break;
+	}
+}
 
 // 源文件始终只读。目录由本任务独占，释放时只清理本次生成的固定文件名。
 struct CRankGhost::SDemoImport
@@ -355,6 +697,107 @@ void CRankGhost::UpdateImport()
 	StartParse();
 }
 
+IStorage *CRankGhost::Storage() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pStorage ? m_pTestHooks->m_pStorage : CComponentInterfaces::Storage();
+}
+
+IHttp *CRankGhost::Http() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pHttp ? m_pTestHooks->m_pHttp : CComponentInterfaces::Http();
+}
+
+IEngine *CRankGhost::Engine() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pEngine ? m_pTestHooks->m_pEngine : CComponentInterfaces::Engine();
+}
+
+IClient *CRankGhost::Client() const
+{
+	return m_pTestHooks && m_pTestHooks->m_pClient ? m_pTestHooks->m_pClient : CComponentInterfaces::Client();
+}
+
+std::unique_ptr<IHttpRequest> CRankGhost::CreateRequest(int Kind, const char *pUrl, const char *pFile)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pCreateRequest)
+		return m_pTestHooks->m_pCreateRequest(m_pTestHooks->m_pUser, Kind, pUrl, pFile);
+	switch(Kind)
+	{
+	case RANK_GHOST_TEST_REQUEST_HEAD:
+		return HttpHead(pUrl);
+	case RANK_GHOST_TEST_REQUEST_GET_BOTH:
+		return HttpGetBoth(pUrl, Storage(), pFile, IStorage::TYPE_SAVE);
+	case RANK_GHOST_TEST_REQUEST_GET_FILE:
+		return HttpGetFile(pUrl, Storage(), pFile, IStorage::TYPE_SAVE);
+	default:
+		return nullptr;
+	}
+}
+
+void CRankGhost::ShowToast(EQmToastKind Kind, const char *pMessage)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pToast)
+	{
+		m_pTestHooks->m_pToast(m_pTestHooks->m_pUser, static_cast<int>(Kind), pMessage);
+		return;
+	}
+	qm_ui::Toast(Kind, pMessage);
+}
+
+bool CRankGhost::QueryMapInfo(char *pName, size_t NameSize, SHA256_DIGEST &Sha, unsigned &Crc) const
+{
+	if(m_pTestHooks && m_pTestHooks->m_pGetMapInfo)
+		return m_pTestHooks->m_pGetMapInfo(m_pTestHooks->m_pUser, pName, NameSize, &Sha, &Crc);
+	const auto *pMap = GameClient()->Map();
+	if(pMap == nullptr)
+		return false;
+	str_copy(pName, Client()->GetCurrentMap(), NameSize);
+	Sha = pMap->Sha256();
+	Crc = pMap->Crc();
+	return true;
+}
+
+int CRankGhost::TestFreeGhostSlots() const
+{
+	if(m_pTestHooks && m_pTestHooks->m_pFreeGhostSlots)
+		return m_pTestHooks->m_pFreeGhostSlots(m_pTestHooks->m_pUser);
+	return GameClient()->m_Ghost.FreeSlots();
+}
+
+int CRankGhost::PublishPreparedGhost(void *pItem)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pPublishGhost)
+		return m_pTestHooks->m_pPublishGhost(m_pTestHooks->m_pUser, pItem);
+	return GameClient()->m_Ghost.PublishPreparedTrack(*static_cast<CGhost::CGhostItem *>(pItem));
+}
+
+void CRankGhost::UnloadGhostSlot(int Slot)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pUnloadGhost)
+	{
+		m_pTestHooks->m_pUnloadGhost(m_pTestHooks->m_pUser, Slot);
+		return;
+	}
+	GameClient()->m_Ghost.Unload(Slot);
+}
+
+void CRankGhost::StartRenderGhost(int Tick)
+{
+	if(m_pTestHooks && m_pTestHooks->m_pStartRenderGhost)
+	{
+		m_pTestHooks->m_pStartRenderGhost(m_pTestHooks->m_pUser, Tick);
+		return;
+	}
+	GameClient()->m_Ghost.StartRender(Tick);
+}
+
+int CRankGhost::LastRaceTick() const
+{
+	if(m_pTestHooks && m_pTestHooks->m_pLastRaceTick)
+		return m_pTestHooks->m_pLastRaceTick(m_pTestHooks->m_pUser);
+	return GameClient()->LastRaceTick();
+}
+
 CRankGhost::CRankGhost() = default;
 
 CRankGhost::~CRankGhost()
@@ -409,6 +852,11 @@ void CRankGhost::Echo(const char *pMessage) const
 {
 	if(pMessage == nullptr || pMessage[0] == '\0')
 		return;
+	if(m_pTestHooks && m_pTestHooks->m_pEcho)
+	{
+		m_pTestHooks->m_pEcho(m_pTestHooks->m_pUser, pMessage);
+		return;
+	}
 	GameClient()->m_Chat.Echo(pMessage);
 }
 
@@ -426,9 +874,10 @@ void CRankGhost::Fail(const char *pMessage)
 	const bool UserFacingDownload = m_PendingMode == EPendingMode::DEMO_ONLY &&
 					(!m_PendingMap.empty() || !m_PendingDemo.empty());
 	if((UserFacingDownload || m_pImport || m_RunSwitch) && pMessage != nullptr)
-		qm_ui::Toast(EQmToastKind::FAILED, pMessage);
-	// 任务失败后不应再自动进入查看模式
+		ShowToast(EQmToastKind::FAILED, pMessage);
+	// 任务失败后不应再自动进入查看模式；等待清单的排队请求也一并取消
 	m_PendingView = false;
+	m_StartPending = false;
 	ClearPendingRequest();
 	AbortTask();
 }
@@ -444,10 +893,10 @@ void CRankGhost::AbortTask()
 		ClearPendingRequest();
 	}
 	AbortFetchJobs();
-	if(m_pManifestRequest)
+	if(m_pGhostLoadJob)
 	{
-		m_pManifestRequest->Abort();
-		m_pManifestRequest = nullptr;
+		m_pGhostLoadJob->Abort();
+		m_pGhostLoadJob.reset();
 	}
 	if(m_pDemoRequest)
 	{
@@ -479,6 +928,9 @@ void CRankGhost::OnUpdate()
 		m_PendingNotify.clear();
 	}
 
+	// 清单缓存与后台校验独立于主任务状态机：磁盘缓存先立即可查，网络只在后台校验更新。
+	UpdateManifest();
+
 	if(m_UnloadPending)
 	{
 		m_UnloadPending = false;
@@ -497,11 +949,19 @@ void CRankGhost::OnUpdate()
 
 	if(m_StartPending)
 	{
-		m_StartPending = false;
-		if(m_ManifestLoaded && time_get() - m_ManifestLoadedAt < time_freq() * MANIFEST_CACHE_TTL_SECONDS)
+		if(m_ManifestLoaded && m_Stage == EStage::IDLE)
+		{
+			m_StartPending = false;
 			LookupInManifest();
+			// 磁盘缓存可立即查询；过期时只在后台发 HEAD/GET 校验，不阻塞查表。
+			EnsureManifest();
+		}
 		else
-			StartManifestFetch();
+		{
+			EnsureManifest();
+			if(m_StartPending && !m_ManifestLoaded && m_ManifestFailed && !ManifestIOInProgress())
+				Fail(Localize("Failed to fetch the replay list"));
+		}
 	}
 
 	if(m_RetryLoadPending)
@@ -513,29 +973,10 @@ void CRankGhost::OnUpdate()
 		const bool MapReady = pMap != nullptr && pMap->IsLoaded();
 		// 按 demo 名发起的请求没有登记地图名，改用条目自带的地图名
 		const std::string &TargetMap = !m_PendingMap.empty() ? m_PendingMap : m_ActiveEntry.m_Map;
-		if(MapReady && Client()->GetCurrentMap()[0] != '\0' && str_comp_nocase(Client()->GetCurrentMap(), TargetMap.c_str()) == 0 && Now >= m_RetryLoadNextAttempt)
+		if(MapReady && Client()->GetCurrentMap()[0] != '\0' && str_comp_nocase(Client()->GetCurrentMap(), TargetMap.c_str()) == 0 &&
+			Now >= m_RetryLoadNextAttempt && m_Stage == EStage::IDLE && !m_pGhostLoadJob)
 		{
-			bool HaveTimeline = false;
-			if(LoadGhostTarget(&HaveTimeline))
-			{
-				m_RetryLoadPending = false;
-				NotifyLoaded(m_ActiveEntry.m_Names.c_str(), m_ActiveEntry.m_Time.c_str());
-				if(!HaveTimeline)
-					KickViewTimelineRebuild();
-			}
-			else
-			{
-				// 地图已加载仍无法读取，说明缓存影子损坏或与地图不匹配；
-				// 删除后从缓存回放重建，避免在同一坏文件上无限重试。
-				RemoveGhostCacheFiles(Storage(), m_aGhostStoragePath);
-				m_RetryLoadPending = false;
-				m_RetryLoadDeadline = 0;
-				m_RetryLoadNextAttempt = 0;
-				if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
-					StartParse();
-				else
-					StartDemoFetch();
-			}
+			StartGhostTargetLoad(EGhostLoadPurpose::RETRY);
 		}
 		if(m_RetryLoadPending && Now >= m_RetryLoadDeadline)
 		{
@@ -555,9 +996,6 @@ void CRankGhost::OnUpdate()
 	case EStage::COPY_DEMO:
 		UpdateImport();
 		break;
-	case EStage::FETCH_MANIFEST:
-		UpdateManifestStage();
-		break;
 	case EStage::FETCH_DEMO:
 	case EStage::FETCH_DEMO_ONLY:
 		UpdateDemoStage();
@@ -565,8 +1003,13 @@ void CRankGhost::OnUpdate()
 	case EStage::PARSE:
 		UpdateParseStage();
 		break;
+	case EStage::GHOST_LOADING:
+		UpdateGhostLoadStage();
+		break;
+	default:
+		break;
 	}
-	StartNextQueuedDemoDownload();
+	UpdateDemoDownloads();
 
 	// 查看时间线必须在 Items 之前更新：Items 组件先于 RankGhost 渲染，
 	// 否则拖动进度或切换开关后的首帧仍会使用上一帧的机关状态。
@@ -607,6 +1050,7 @@ void CRankGhost::OnReset()
 	// 避免之后误卸载别的影子。
 	m_pLoadedImport.reset();
 	m_RecordedWorld = {};
+	m_PendingGhostWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
 	m_vLoadedSlots.clear();
 	m_vLoadedGhostPaths.clear();
@@ -617,7 +1061,7 @@ void CRankGhost::OnReset()
 	m_EventRebuildOnly = false;
 	m_LastAlignedRaceTick = -1;
 	m_ViewZoomPersonal = 0.0f;
-	m_vDemoDownloadQueue.clear();
+	CancelDemoDownloads();
 }
 
 void CRankGhost::OnShutdown()
@@ -626,7 +1070,8 @@ void CRankGhost::OnShutdown()
 	if(m_StartPending || m_Stage != EStage::IDLE)
 		AbortTask();
 	m_StartPending = false;
-	m_vDemoDownloadQueue.clear();
+	CancelManifestIO();
+	CancelDemoDownloads();
 	UnloadGhost();
 }
 
@@ -664,6 +1109,9 @@ void CRankGhost::StartLookup(const char *pMap, int Rank)
 	m_PendingRank = std::clamp(Rank, 1, 9999);
 	m_PendingDemo.clear();
 	m_PendingMode = EPendingMode::GHOST;
+	// 显式请求不能被上一次后台清单失败冷却阻塞。
+	if(!m_ManifestLoaded)
+		m_ManifestFailed = false;
 	m_StartPending = true;
 	log_info("rank_ghost", "lookup queued: map='%s' rank=%d", aMap, m_PendingRank);
 }
@@ -685,48 +1133,50 @@ void CRankGhost::StartPendingLookup(const char *pDemoName, EPendingMode Mode)
 	m_PendingMap.clear();
 	m_PendingDemo = pDemoName;
 	m_PendingMode = Mode;
+	if(!m_ManifestLoaded)
+		m_ManifestFailed = false;
 	m_StartPending = true;
 	log_info("rank_ghost", "request queued: demo='%s' mode=%s", pDemoName, Mode == EPendingMode::DEMO_ONLY ? "demo" : "ghost");
 }
 
-void CRankGhost::StartNextQueuedDemoDownload()
-{
-	if(m_vDemoDownloadQueue.empty() || m_Stage != EStage::IDLE || m_StartPending ||
-		m_UnloadPending || m_RetryLoadPending || m_PendingView)
-		return;
-	while(!m_vDemoDownloadQueue.empty())
-	{
-		const std::string Demo = std::move(m_vDemoDownloadQueue.front());
-		m_vDemoDownloadQueue.pop_front();
-		if(Demo.empty())
-			continue;
-		StartPendingLookup(Demo.c_str(), EPendingMode::DEMO_ONLY);
-		if(m_StartPending)
-			return;
-	}
-}
-
 CRankGhost::EManifestState CRankGhost::ManifestState() const
 {
-	if(m_Stage == EStage::FETCH_MANIFEST)
-		return EManifestState::LOADING;
+	// 磁盘缓存或内存索引已就绪即可立即查询；后台校验不把列表打回加载中。
 	if(m_ManifestLoaded)
 		return EManifestState::READY;
+	if(ManifestIOInProgress())
+		return EManifestState::LOADING;
 	if(m_ManifestFailed)
 		return EManifestState::FAILED;
 	return EManifestState::UNKNOWN;
 }
 
-void CRankGhost::EnsureManifest()
+void CRankGhost::EnsureManifest(bool Force)
 {
-	if(m_Stage != EStage::IDLE || m_StartPending)
+	if(ManifestIOInProgress())
 		return;
-	if(m_ManifestLoaded && time_get() - m_ManifestLoadedAt < time_freq() * MANIFEST_CACHE_TTL_SECONDS)
+	const int64_t Now = time_get();
+	if(m_ManifestLoaded)
+	{
+		// 磁盘缓存载入后 LoadedAt 为 0：立即在后台向服务端确认一次。
+		if(!Force && m_ManifestLoadedAt != 0 && Now - m_ManifestLoadedAt < time_freq() * MANIFEST_CACHE_TTL_SECONDS)
+			return;
+		// 失败后冷却一段时间再自动重试，避免页面每帧都发起请求
+		if(!Force && m_ManifestFailed && Now - m_ManifestFailedAt < time_freq() * 60)
+			return;
+		StartManifestRefresh(m_ManifestHasRemoteLastModified);
 		return;
+	}
 	// 失败后冷却一段时间再自动重试，避免页面每帧都发起请求
-	if(m_ManifestFailed && time_get() - m_ManifestFailedAt < time_freq() * 60)
+	if(!Force && m_ManifestFailed && Now - m_ManifestFailedAt < time_freq() * 60)
 		return;
-	StartManifestFetch();
+	if(!m_ManifestCacheLoadAttempted)
+	{
+		m_ManifestCacheLoadAttempted = true;
+		if(StartManifestCacheLoad())
+			return;
+	}
+	StartManifestRefresh(false);
 }
 
 void CRankGhost::RefreshManifest()
@@ -734,9 +1184,11 @@ void CRankGhost::RefreshManifest()
 	CancelRunSwitch();
 	if(m_Stage != EStage::IDLE)
 		AbortTask();
-	m_ManifestLoaded = false;
+	CancelManifestIO();
 	m_ManifestFailed = false;
-	StartManifestFetch();
+	m_ManifestFailedAt = 0;
+	// 强制刷新时也走 HEAD/GET 校验；已加载的缓存保留到新内容验证通过为止。
+	StartManifestRefresh(m_ManifestLoaded && m_ManifestHasRemoteLastModified);
 }
 
 std::vector<qmclient::rank_demo::SEntry> CRankGhost::CollectRankEntries(const char *pMap, int Rank) const
@@ -801,8 +1253,8 @@ void CRankGhost::RequestGhostViewForDemo(const char *pDemoName)
 		if(!IsEntryDemoCached(Entry, aDemoPath, sizeof(aDemoPath)))
 		{
 			// 新行为：先只下载回放，下载完成后由玩家再点一次进入查看模式。
-			// 下载结束自动切画面会让“下载”变成不可预期的整屏跳转。
-			StartPendingLookup(pDemoName, EPendingMode::DEMO_ONLY);
+			// 下载走并行下载队列，不占用影子转换状态机；另一条下载进行中也能继续。
+			RequestDemoDownload(pDemoName);
 			return;
 		}
 		break;
@@ -827,19 +1279,36 @@ void CRankGhost::RequestDemoDownload(const char *pDemoName)
 {
 	if(pDemoName == nullptr || pDemoName[0] == '\0')
 		return;
-	if(m_PendingMode == EPendingMode::DEMO_ONLY && m_PendingDemo == pDemoName)
-		return;
 	if(IsDemoDownloadQueued(pDemoName))
 		return;
-	m_vDemoDownloadQueue.emplace_back(pDemoName);
-	StartNextQueuedDemoDownload();
+	SDemoDownloadTask Task;
+	Task.m_Demo = pDemoName;
+	try
+	{
+		m_vDemoDownloads.push_back(std::move(Task));
+	}
+	catch(const std::bad_alloc &)
+	{
+		ShowToast(EQmToastKind::FAILED, Localize("Failed to download the rank 1 demo"));
+		return;
+	}
+	// 清单尚未就绪时先拉取；显式入队应跳过后台失败冷却。
+	// UpdateDemoDownloads 会在清单到达后统一启动所有请求。
+	if(!m_ManifestLoaded)
+	{
+		m_ManifestFailed = false;
+		EnsureManifest();
+	}
+	UpdateDemoDownloads();
 }
 
 bool CRankGhost::IsDemoDownloadQueued(const char *pDemoName) const
 {
 	if(pDemoName == nullptr || pDemoName[0] == '\0')
 		return false;
-	return std::find(m_vDemoDownloadQueue.begin(), m_vDemoDownloadQueue.end(), pDemoName) != m_vDemoDownloadQueue.end();
+	return std::any_of(m_vDemoDownloads.begin(), m_vDemoDownloads.end(), [&](const SDemoDownloadTask &Task) {
+		return Task.m_Demo == pDemoName;
+	});
 }
 
 bool CRankGhost::IsBusy() const
@@ -864,6 +1333,13 @@ CRankGhost::STaskProgress CRankGhost::TaskProgress() const
 		if(m_pParse)
 			Progress.m_Percent = m_pParse->m_Percent.load(std::memory_order_relaxed);
 		break;
+	case EStage::PARSE_LOADING:
+	case EStage::PARSE_WRITING:
+	case EStage::GHOST_LOADING:
+		break;
+	case EStage::DEMO_VALIDATING:
+		Progress.m_Percent = 100;
+		break;
 	default:
 		break;
 	}
@@ -877,25 +1353,56 @@ bool CRankGhost::EntryTaskProgress(const SEntry &Entry, EEntryTaskPhase &Phase, 
 	// 按 demo 名请求时以 m_PendingDemo 为准；按地图/名次请求时
 	// 清单解析完成后以 m_ActiveEntry 为准。
 	const bool Matches = !m_PendingDemo.empty() ? Entry.m_Demo == m_PendingDemo : Entry.m_Demo == m_ActiveEntry.m_Demo;
-	if(!Matches)
-		return false;
-	// 请求已登记但主循环还没开始下载（m_StartPending / m_PendingView）不是下载进度，
-	// 不能先报一个 0%；等真正进入 FETCH_DEMO 再显示。
-	const STaskProgress Progress = TaskProgress();
-	switch(Progress.m_Stage)
+	if(Matches)
 	{
-	case EStage::FETCH_DEMO:
-	case EStage::FETCH_DEMO_ONLY:
-		Phase = EEntryTaskPhase::DOWNLOAD;
-		Percent = Progress.m_Percent;
-		return true;
-	case EStage::PARSE:
-		Phase = EEntryTaskPhase::CONVERT;
-		Percent = Progress.m_Percent;
-		return true;
-	default:
+		// 请求已登记但主循环还没开始下载（m_StartPending / m_PendingView）不是下载进度，
+		// 不能先报一个 0%；等真正进入 FETCH_DEMO 再显示。
+		const STaskProgress Progress = TaskProgress();
+		switch(Progress.m_Stage)
+		{
+		case EStage::FETCH_DEMO:
+		case EStage::FETCH_DEMO_ONLY:
+			Phase = EEntryTaskPhase::DOWNLOAD;
+			Percent = Progress.m_Percent;
+			return true;
+		case EStage::PARSE:
+		case EStage::PARSE_LOADING:
+		case EStage::PARSE_WRITING:
+			Phase = EEntryTaskPhase::CONVERT;
+			Percent = Progress.m_Percent;
+			return true;
+		case EStage::GHOST_LOADING:
+			Phase = EEntryTaskPhase::CONVERT;
+			Percent = 100;
+			return true;
+		case EStage::DEMO_VALIDATING:
+			Phase = EEntryTaskPhase::DOWNLOAD;
+			Percent = 100;
+			return true;
+		default:
+			break;
+		}
+	}
+	// 并行下载任务独立于主状态机，逐条按 demo 名匹配。
+	for(const SDemoDownloadTask &Task : m_vDemoDownloads)
+	{
+		if(Task.m_Demo != Entry.m_Demo)
+			continue;
+		if(Task.m_Phase == SDemoDownloadTask::EPhase::DOWNLOADING)
+		{
+			Phase = EEntryTaskPhase::DOWNLOAD;
+			Percent = Task.m_pRequest ? std::clamp(Task.m_pRequest->Progress(), 0, 100) : 0;
+			return true;
+		}
+		if(Task.m_Phase == SDemoDownloadTask::EPhase::VALIDATING)
+		{
+			Phase = EEntryTaskPhase::DOWNLOAD;
+			Percent = 100;
+			return true;
+		}
 		return false;
 	}
+	return false;
 }
 
 bool CRankGhost::DescribeTask(char *pBuf, size_t BufSize) const
@@ -904,9 +1411,6 @@ bool CRankGhost::DescribeTask(char *pBuf, size_t BufSize) const
 	const STaskProgress Progress = TaskProgress();
 	switch(Progress.m_Stage)
 	{
-	case EStage::FETCH_MANIFEST:
-		str_copy(pBuf, Localize("Rank ghost: fetching the replay list ..."), BufSize);
-		return true;
 	case EStage::FETCH_DEMO:
 	case EStage::FETCH_DEMO_ONLY:
 		if(!m_pDemoRequest && !m_pPrepareJob)
@@ -924,9 +1428,40 @@ bool CRankGhost::DescribeTask(char *pBuf, size_t BufSize) const
 		else
 			str_format(pBuf, BufSize, Localize("Rank ghost: converting the replay (%d%%)"), Progress.m_Percent);
 		return true;
+	case EStage::PARSE_LOADING:
+	case EStage::PARSE_WRITING:
+		if(m_pImport)
+			str_copy(pBuf, Localize("Loading Demo"), BufSize);
+		else
+			str_copy(pBuf, Localize("Rank ghost: converting the replay ..."), BufSize);
+		return true;
+	case EStage::GHOST_LOADING:
+		str_copy(pBuf, Localize("Rank ghost: converting the replay ..."), BufSize);
+		return true;
+	case EStage::DEMO_VALIDATING:
+		str_copy(pBuf, Localize("Rank ghost: downloading the replay ..."), BufSize);
+		return true;
 	default:
-		return false;
+		break;
 	}
+	for(const SDemoDownloadTask &Task : m_vDemoDownloads)
+	{
+		if(Task.m_Phase == SDemoDownloadTask::EPhase::DOWNLOADING && Task.m_pRequest)
+		{
+			const int Percent = std::clamp(Task.m_pRequest->Progress(), 0, 100);
+			if(Percent > 0)
+				str_format(pBuf, BufSize, Localize("Rank ghost: downloading the replay (%d%%)"), Percent);
+			else
+				str_copy(pBuf, Localize("Rank ghost: downloading the replay ..."), BufSize);
+			return true;
+		}
+		if(Task.m_Phase == SDemoDownloadTask::EPhase::VALIDATING)
+		{
+			str_copy(pBuf, Localize("Rank ghost: downloading the replay ..."), BufSize);
+			return true;
+		}
+	}
+	return false;
 }
 
 void CRankGhost::BuildEntryCachePaths(const SEntry &Entry, char *pDemoPath, size_t DemoPathSize, char *pGhostPath, size_t GhostPathSize)
@@ -947,8 +1482,9 @@ void CRankGhost::BuildEntryCachePaths(const SEntry &Entry, char *pDemoPath, size
 	str_format(pDemoPath, DemoPathSize, "%s/%s_rank%d_%s_%ss_%s.demo",
 		DEMO_CACHE_DIR, aSafeMap, Entry.m_Rank,
 		IsTeamEntry(Entry) ? "team" : "solo", aSafeTime, aSafeDemo);
-	// 旧版按名单截掉了深冻分身。只更新受名单限制的影子缓存，复用原 demo 重新分轨。
-	const int GhostVersion = Entry.m_HasGhosts ? 3 : 2;
+	// 影子缓存版本只影响派生轨迹，不影响 demo 缓存身份。v4 增加二段跳判定位与
+	// 深度冻结独立标记；旧缓存会被重新分轨，已下载的 demo 直接复用。
+	const int GhostVersion = 4;
 	str_format(pGhostPath, GhostPathSize, "%s/%s/%s_rank%d_%s_%ss_%s_v%d.gho",
 		RANK1_ROOT, GHOST_SUBDIR, aSafeMap, Entry.m_Rank,
 		IsTeamEntry(Entry) ? "team" : "solo", aSafeTime, aSafeDemo, GhostVersion);
@@ -1043,10 +1579,7 @@ void CRankGhost::LookupInManifest()
 
 	// 仅预热清单的浏览请求（地图回放页 EnsureManifest）没有待执行目标
 	if(m_PendingMap.empty() && m_PendingDemo.empty())
-	{
-		m_Stage = EStage::IDLE;
 		return;
-	}
 
 	// 精确匹配：地图回放页按 manifest 的 demo 名发起（同一 demo 可能有
 	// 多条成员记录，任取其一即可，缓存路径与内容都相同）
@@ -1357,6 +1890,97 @@ bool CRankGhost::LoadGhostGroup(const char *pDir, SParseState *pPrepared)
 	return true;
 }
 
+bool CRankGhost::LoadGhostFile(const char *pStoragePath)
+{
+	UnloadGhost();
+	m_aLoadingGroupPrefix[0] = '\0';
+	m_GhostTeamsByFile.clear();
+	{
+		std::vector<SGhostTeamEntry> vEntries;
+		const std::string MetadataPath = QmGhostTeamMetadataForSingleFile(pStoragePath);
+		if(QmReadGhostTeamMetadata(Storage(), MetadataPath.c_str(), vEntries))
+			for(const SGhostTeamEntry &Entry : vEntries)
+				m_GhostTeamsByFile[Entry.m_Filename] = Entry.m_Team;
+	}
+	const int Slot = GameClient()->m_Ghost.Load(pStoragePath);
+	if(Slot < 0)
+		return false;
+	RegisterLoadedGhost(pStoragePath, Slot);
+	AfterGhostLoaded();
+	return true;
+}
+
+bool CRankGhost::LoadGhostGroup(const char *pDir)
+{
+	std::vector<SCacheNameTime> vFiles = ListCacheFiles(Storage(), pDir, ".gho");
+	std::sort(vFiles.begin(), vFiles.end(), [](const SCacheNameTime &A, const SCacheNameTime &B) {
+		return str_comp(A.m_Name.c_str(), B.m_Name.c_str()) < 0;
+	});
+
+	std::vector<std::string> vValidFiles;
+	int Failed = 0;
+	for(const SCacheNameTime &File : vFiles)
+	{
+		char aPath[IO_MAX_PATH_LENGTH];
+		str_format(aPath, sizeof(aPath), "%s/%s", pDir, File.m_Name.c_str());
+		if(GameClient()->m_Ghost.CanLoad(aPath))
+			vValidFiles.emplace_back(aPath);
+		else
+			Failed++;
+	}
+	if(vValidFiles.empty())
+	{
+		if(Failed > 0)
+		{
+			char aBuf[128];
+			str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: %d tees could not be loaded"), Failed);
+			Echo(aBuf);
+		}
+		return false;
+	}
+
+	UnloadGhost();
+	const int FreeSlots = GameClient()->m_Ghost.FreeSlots();
+	const bool Truncated = (int)vValidFiles.size() > FreeSlots;
+	std::vector<std::pair<size_t, int>> vLoaded;
+	vLoaded.reserve(std::min(vValidFiles.size(), static_cast<size_t>(FreeSlots)));
+	for(size_t i = 0; i < vValidFiles.size() && (int)vLoaded.size() < FreeSlots; ++i)
+	{
+		const int Slot = GameClient()->m_Ghost.Load(vValidFiles[i].c_str());
+		if(Slot >= 0)
+			vLoaded.emplace_back(i, Slot);
+		else
+			++Failed;
+	}
+	if(vLoaded.empty())
+		return false;
+	str_format(m_aLoadingGroupPrefix, sizeof(m_aLoadingGroupPrefix), "%s/", pDir);
+	m_GhostTeamsByFile.clear();
+	{
+		char aMetadataPath[IO_MAX_PATH_LENGTH];
+		str_format(aMetadataPath, sizeof(aMetadataPath), "%s/%s", pDir, QmGhostTeamMetadataName());
+		std::vector<SGhostTeamEntry> vEntries;
+		if(QmReadGhostTeamMetadata(Storage(), aMetadataPath, vEntries))
+			for(const SGhostTeamEntry &Entry : vEntries)
+				m_GhostTeamsByFile[Entry.m_Filename] = Entry.m_Team;
+	}
+
+	for(const auto &[Index, Slot] : vLoaded)
+		RegisterLoadedGhost(vValidFiles[Index].c_str(), Slot);
+	const int Loaded = static_cast<int>(vLoaded.size());
+	if(Truncated)
+		Echo(Localize("Rank ghost: some tees were not loaded (not enough ghost slots)"));
+	if(Failed > 0)
+	{
+		char aBuf[128];
+		str_format(aBuf, sizeof(aBuf), Localize("Rank ghost: %d tees could not be loaded"), Failed);
+		Echo(aBuf);
+	}
+	log_info("rank_ghost", "ghost group loaded: %d tracks from '%s'", Loaded, pDir);
+	AfterGhostLoaded();
+	return true;
+}
+
 void CRankGhost::RegisterLoadedGhost(const char *pStoragePath, int Slot)
 {
 	m_vLoadedSlots.push_back(Slot);
@@ -1454,7 +2078,7 @@ void CRankGhost::UnloadGhost()
 	// 第一步就会调用本函数卸载旧影子，而 m_PendingView 正是"加载完成后进入查看
 	// 模式"的请求标记；显式卸载/失败路径各自负责清除它。
 	for(int Slot : m_vLoadedSlots)
-		GameClient()->m_Ghost.Unload(Slot);
+		UnloadGhostSlot(Slot);
 	m_pLoadedImport.reset();
 	m_RecordedWorld = {};
 	m_aLoadedReplayFilename[0] = '\0';
@@ -1479,6 +2103,11 @@ void CRankGhost::UnloadGhost()
 // 否则玩家打开 Ghost 页会看到影子文件显示为“未激活”。
 void CRankGhost::RefreshGhostList()
 {
+	if(m_pTestHooks && m_pTestHooks->m_pRefreshGhostList)
+	{
+		m_pTestHooks->m_pRefreshGhostList(m_pTestHooks->m_pUser);
+		return;
+	}
 	GameClient()->m_Menus.GhostlistPopulate();
 	for(CMenus::CGhostItem &Item : GameClient()->m_Menus.m_vGhosts)
 	{
@@ -1515,7 +2144,7 @@ void CRankGhost::AlignToCurrentRun()
 		return;
 	}
 
-	const int RaceTick = GameClient()->LastRaceTick();
+	const int RaceTick = LastRaceTick();
 	if(RaceTick < 0)
 	{
 		// 还没出发：等玩家跨过起点线时由 CGhost 自行开始
@@ -1525,14 +2154,14 @@ void CRankGhost::AlignToCurrentRun()
 	if(RaceTick == m_LastAlignedRaceTick)
 		return;
 
-	GameClient()->m_Ghost.StartRender(RaceTick);
+	StartRenderGhost(RaceTick);
 	m_LastAlignedRaceTick = RaceTick;
 }
 
 void CRankGhost::NotifyLoaded(const char *pOwner, const char *pTimeText)
 {
 	char aBuf[320];
-	if(Client()->State() == IClient::STATE_ONLINE && GameClient()->LastRaceTick() >= 0)
+	if(Client()->State() == IClient::STATE_ONLINE && LastRaceTick() >= 0)
 	{
 		// 玩家已在跑图中：影子会立即按当前进度对齐播放
 		str_format(aBuf, sizeof(aBuf), Localize("Rank ghost loaded: %s, %s s. It follows your current run."),
@@ -1578,36 +2207,6 @@ const CRankGhost::SViewMessage *CRankGhost::FindLatestViewMessage(EViewMessageTy
 
 void CRankGhost::LoadCachedGhost()
 {
-	if(m_RunSwitch && GameClient()->m_Ghost.FreeSlots() == 0)
-	{
-		Fail(Localize("Rank ghost: some tees were not loaded (not enough ghost slots)"));
-		return;
-	}
-	bool HaveTimeline = false;
-	if(LoadGhostTarget(&HaveTimeline))
-	{
-		NotifyLoaded(m_ActiveEntry.m_Names.c_str(), m_ActiveEntry.m_Time.c_str());
-		// 旧版本缓存没有查看时间线：后台重放一次回放补齐
-		if(!HaveTimeline)
-			KickViewTimelineRebuild();
-		return;
-	}
-	if(Client()->GetCurrentMap()[0] != '\0' && str_comp_nocase(Client()->GetCurrentMap(), m_ActiveEntry.m_Map.c_str()) == 0)
-	{
-		// 地图已加载仍加载失败：缓存损坏，删掉后从回放重建
-		RemoveGhostCacheFiles(Storage(), m_aGhostStoragePath);
-		if(Storage()->FileExists(m_aDemoStoragePath, IStorage::TYPE_SAVE))
-			StartParse();
-		else
-			StartDemoFetch();
-	}
-	else
-	{
-		m_RetryLoadPending = true;
-		m_RetryLoadDeadline = time_get() + time_freq() * 30;
-		m_RetryLoadNextAttempt = time_get() + time_freq() / 2;
-		// 等待地图属于终态：后续重试按 m_ActiveEntry 的地图名匹配
-		ClearPendingRequest();
-		m_PendingNotify = Localize("Rank ghost: replay converted, waiting for the map to load ...");
-	}
+	// 影子文件读取/解压放到后台任务，主线程只发布准备好的轨迹。
+	StartGhostTargetLoad(EGhostLoadPurpose::LOOKUP);
 }

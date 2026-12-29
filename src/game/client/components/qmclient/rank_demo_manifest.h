@@ -5,6 +5,7 @@
 
 #include <engine/shared/json.h>
 #include <engine/shared/protocol.h>
+#include <engine/shared/qm_rank_ghost.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -40,6 +41,34 @@ namespace qmclient::rank_demo
 		std::string m_Rev;
 		bool m_Kept = false;
 	};
+
+	inline void AssignSpan(std::string &Out, const QmRankSpan &Span)
+	{
+		if(Span.m_Length != 0 && Span.m_pData != nullptr)
+			Out.assign(reinterpret_cast<const char *>(Span.m_pData), Span.m_Length);
+		else
+			Out.clear();
+	}
+
+	inline void FillEntryFromView(const QmRankEntryView &View, SEntry &Entry)
+	{
+		AssignSpan(Entry.m_Map, View.m_Map);
+		AssignSpan(Entry.m_Time, View.m_Time);
+		AssignSpan(Entry.m_Demo, View.m_Demo);
+		AssignSpan(Entry.m_Names, View.m_Names);
+		AssignSpan(Entry.m_Kind, View.m_Kind);
+		AssignSpan(Entry.m_Uuid, View.m_Uuid);
+		AssignSpan(Entry.m_Rev, View.m_Rev);
+		Entry.m_Rank = View.m_Rank;
+		Entry.m_Cid = View.m_Cid;
+		Entry.m_Team = View.m_Team;
+		Entry.m_Ts = View.m_Ts;
+		Entry.m_HasGhosts = (View.m_Flags & QM_RANK_ENTRY_HAS_GHOSTS) != 0;
+		if(View.m_FinisherCount != 0 && View.m_pFinishers != nullptr)
+			Entry.m_vFinishers.assign(View.m_pFinishers, View.m_pFinishers + View.m_FinisherCount);
+		if(View.m_GhostCount != 0 && View.m_pGhosts != nullptr)
+			Entry.m_vGhosts.assign(View.m_pGhosts, View.m_pGhosts + View.m_GhostCount);
+	}
 
 	// 条目是否为 team 模式记录
 	inline bool IsTeamEntry(const SEntry &Entry)
@@ -191,11 +220,13 @@ namespace qmclient::rank_demo
 		return true;
 	}
 
-	inline bool ParseManifest(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
+	// 带 kept 字段的清单由 C++ 路径解析，补出 Rust FFI 尚未暴露的历史记录标记；
+	// 其余清单仍走 Rust 快速解析，边界校验与宽容语义保持一致。
+	inline bool ParseManifestJson(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
 	try
 	{
 		Entries.clear();
-		if(pData == nullptr || DataSize == 0)
+		if(pData == nullptr || DataSize == 0 || DataSize > 16U * 1024U * 1024U)
 			return false;
 
 		const char *pCurrent = reinterpret_cast<const char *>(pData);
@@ -229,6 +260,59 @@ namespace qmclient::rank_demo
 			pCurrent = pLineEnd + 1;
 		}
 		return !Entries.empty();
+	}
+	catch(const std::bad_alloc &)
+	{
+		Entries.clear();
+		return false;
+	}
+
+	inline bool HasKeptField(const unsigned char *pData, size_t DataSize)
+	{
+		static constexpr char s_aNeedle[] = "\"kept\"";
+		if(pData == nullptr || DataSize < sizeof(s_aNeedle) - 1)
+			return false;
+		const auto *pNeedleBegin = reinterpret_cast<const unsigned char *>(s_aNeedle);
+		return std::search(pData, pData + DataSize, pNeedleBegin, pNeedleBegin + sizeof(s_aNeedle) - 1) != pData + DataSize;
+	}
+
+	inline bool ParseManifest(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
+	try
+	{
+		Entries.clear();
+		if(pData == nullptr || DataSize == 0)
+			return false;
+		if(HasKeptField(pData, DataSize))
+			return ParseManifestJson(pData, DataSize, Entries);
+
+		void *pHandle = qm_rank_manifest_parse(pData, DataSize, nullptr, 0);
+		if(pHandle == nullptr)
+			return false;
+		struct SHandleGuard
+		{
+			void *m_pHandle;
+			~SHandleGuard() { qm_rank_manifest_free(m_pHandle); }
+		} Guard{pHandle};
+
+		const size_t Count = qm_rank_manifest_count(pHandle);
+		if(Count == 0)
+			return false;
+		std::vector<SEntry> Parsed;
+		Parsed.reserve(Count);
+		for(size_t Index = 0; Index < Count; ++Index)
+		{
+			QmRankEntryView View{};
+			if(!qm_rank_manifest_entry(pHandle, Index, &View))
+			{
+				Entries.clear();
+				return false;
+			}
+			SEntry Entry;
+			FillEntryFromView(View, Entry);
+			Parsed.push_back(std::move(Entry));
+		}
+		Entries = std::move(Parsed);
+		return true;
 	}
 	catch(const std::bad_alloc &)
 	{

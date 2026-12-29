@@ -1952,6 +1952,9 @@ protected:
 	int m_DemoTransportCacheTickSpeed = 0;
 	int m_DemoTransportCacheUiScale = 0;
 	float m_DemoCachedTimeLabelWidth = 0.0f;
+	float m_DemoCachedCurrentTimeWidth = 0.0f;
+	float m_DemoCachedTimeSeparatorWidth = 0.0f;
+	float m_DemoCachedTotalTimeWidth = 0.0f;
 	int m_DemoSpeedWidthCacheKey = -1;
 	int m_DemoSpeedWidthCacheUiScale = 0;
 	float m_DemoCachedSpeedDropDownWidth = 0.0f;

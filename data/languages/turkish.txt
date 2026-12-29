@@ -12890,9 +12890,6 @@ Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
 == Rank hayaleti: tekrarın koşu aralığı geçersiz
 
-Rank ghost: the replay list is empty or malformed
-== Rank hayaleti: tekrar listesi boş veya bozuk
-
 Rank ghost: this replay has no playable tee
 == Rank 1 hayaleti: bu tekrarda oynatılabilir Tee yok
 

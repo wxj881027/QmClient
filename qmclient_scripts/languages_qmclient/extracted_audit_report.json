@@ -1,7 +1,7 @@
 {
   "summary": {
-    "must_i18n": 12244,
-    "business_data": 15302,
+    "must_i18n": 12265,
+    "business_data": 15398,
     "test_only": 11014,
     "needs_review": 6106,
     "violation": 0
@@ -52866,91 +52866,91 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7615,
+      "line": 7628,
       "text": "Drown deaths",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7641,
+      "line": 7654,
       "text": "Teammate",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7646,
+      "line": 7659,
       "text": "More teammates...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7831,
+      "line": 7844,
       "text": "Ahead",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7832,
+      "line": 7845,
       "text": "Behind",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8017,
+      "line": 8030,
       "text": "Server best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8036,
+      "line": 8049,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8051,
+      "line": 8064,
       "text": "Personal best:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8085,
+      "line": 8098,
       "text": "Lyrics",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8085,
+      "line": 8098,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8086,
+      "line": 8099,
       "text": "Lyrics translation",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8115,
+      "line": 8128,
       "text": "Available practice commands: ",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8115,
+      "line": 8128,
       "text": "Fast practice",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -57087,1099 +57087,1099 @@
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1086,
+      "line": 1102,
       "text": "Go to Live",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1086,
+      "line": 1102,
       "text": "Live",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1237,
+      "line": 1253,
       "text": "Pause the current demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1237,
+      "line": 1253,
       "text": "Play the current demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1248,
+      "line": 1264,
       "text": "Stop the current demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1258,
+      "line": 1274,
       "text": "Go back the specified duration",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1275,
+      "line": 1291,
       "text": "%s min.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1277,
+      "line": 1293,
       "text": "%s sec.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1288,
+      "line": 1304,
       "text": "Change the skip duration",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1299,
+      "line": 1315,
       "text": "Go forward the specified duration",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1309,
+      "line": 1325,
       "text": "Go back one tick",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1319,
+      "line": 1335,
       "text": "Go forward one tick",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1329,
+      "line": 1345,
       "text": "Go back one marker",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1339,
+      "line": 1355,
       "text": "Go forward one marker",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1357,
+      "line": 1373,
       "text": "Add marker",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1399,
+      "line": 1415,
       "text": "Playback speed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1407,
+      "line": 1423,
       "text": "Slow down the demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1415,
+      "line": 1431,
       "text": "Speed up the demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1436,
+      "line": 1452,
       "text": "Close the demo player",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1447,
+      "line": 1463,
       "text": "Hide HUD",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1460,
+      "line": 1476,
       "text": "Go back the specified duration",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1460,
+      "line": 1476,
       "text": "Go forward the specified duration",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1460,
+      "line": 1476,
       "text": "Toggle keyboard shortcuts",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1461,
+      "line": 1477,
       "text": "Slow down the demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1461,
+      "line": 1477,
       "text": "Speed up the demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1465,
+      "line": 1481,
       "text": "Hide HUD",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1465,
+      "line": 1481,
       "text": "Ingame Menu",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1471,
+      "line": 1487,
       "text": "Play/Pause",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1485,
+      "line": 1501,
       "text": "Toggle auto camera",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1490,
+      "line": 1506,
       "text": "Demo display",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1521,
+      "line": 1537,
       "text": "Camera path",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1546,
+      "line": 1562,
       "text": "Solo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1546,
+      "line": 1562,
       "text": "Team",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1547,
+      "line": 1563,
       "text": "History",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1571,
+      "line": 1587,
       "text": "Next replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1573,
+      "line": 1589,
       "text": "Previous replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1576,
+      "line": 1592,
       "text": "Go to current position",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1940,
+      "line": 1956,
       "text": "Parent Folder",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1972,
+      "line": 1988,
       "text": "Rank 1 replays",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1991,
+      "line": 2007,
       "text": "Parent Folder",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2059,
+      "line": 2075,
       "text": "All combined",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2606,
+      "line": 2622,
       "text": "HTTP is not available",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2616,
+      "line": 2632,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2646,
+      "line": 2662,
       "text": "Failed to fetch the replay list",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2657,
+      "line": 2673,
       "text": "The replay list is empty or malformed",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2667,
+      "line": 2683,
       "text": "No rank 1 replay was found for this map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2677,
+      "line": 2693,
       "text": "Rank 1 demo already cached under 'Rank 1 replays': %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2689,
+      "line": 2705,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2700,
+      "line": 2716,
       "text": "Failed to save demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2708,
+      "line": 2724,
       "text": "The rank 1 demo is already downloaded",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2732,
+      "line": 2748,
       "text": "Failed to download the rank 1 demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2738,
+      "line": 2754,
       "text": "The downloaded file is not a valid demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2743,
+      "line": 2759,
       "text": "Rank 1 demo downloaded to '%s'",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2836,
+      "line": 2852,
       "text": "Demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2838,
+      "line": 2854,
       "text": "Markers",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2840,
+      "line": 2856,
       "text": "Length",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2842,
+      "line": 2858,
       "text": "Date",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2958,
+      "line": 2974,
       "text": "Loading demo files",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2958,
+      "line": 2974,
       "text": "Loading screenshot files",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3088,
+      "line": 3104,
       "text": "No Rank 1 replays cached yet. Search and download from the Rank 1 page.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3209,
+      "line": 3225,
       "text": "No demo selected",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3209,
-      "text": "No screenshot selected",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3211,
-      "text": "Selection",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3213,
-      "text": "No demo selected",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3213,
-      "text": "No screenshot selected",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3215,
-      "text": "Parent Folder",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3217,
-      "text": "Folder Link",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3219,
-      "text": "Folder",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3221,
-      "text": "Loading Demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3223,
-      "text": "Invalid Demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
       "line": 3225,
-      "text": "Pose file",
+      "text": "No screenshot selected",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
       "line": 3227,
-      "text": "Screenshot",
+      "text": "Selection",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
       "line": 3229,
-      "text": "Demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3235,
-      "text": "%d items selected",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3255,
-      "text": "Created",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3256,
-      "text": "Size",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3276,
-      "text": "Loading demo info",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3286,
-      "text": "Type",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3287,
-      "text": "Version",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3297,
-      "text": "Length",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3298,
-      "text": "Markers",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3308,
-      "text": "Netversion",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3314,
-      "text": "Map",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3320,
-      "text": "Map size",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3324,
-      "text": "map not included",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3326,
-      "text": "%.2f MiB",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3328,
-      "text": "%.2f KiB",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3400,
-      "text": "Rank 1 replays",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3500,
-      "text": "Batch render (%d)",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3502,
-      "text": "Export %d replays",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3570,
-      "text": "Refresh the demo list",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3586,
-      "text": "Demos directory",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3586,
-      "text": "Screenshots directory",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3598,
-      "text": "Open the folder containing demo files",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3598,
-      "text": "Open the folder containing screenshots",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3613,
-      "text": "Open the selected folder",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3613,
-      "text": "Open the selected screenshot",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3613,
-      "text": "Play the selected demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3613,
-      "text": "View the selected pose file",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3643,
-      "text": "Are you sure that you want to disconnect and play this demo?",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3666,
-      "text": "Unable to save the watermarked screenshot",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3692,
-      "text": "Loading Demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3692,
-      "text": "View replay",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3712,
-      "text": "Download the rank 1 demo for this map",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3712,
-      "text": "Downloading rank 1 demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3744,
-      "text": "Rename demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3744,
-      "text": "Rename folder",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3744,
-      "text": "Rename screenshot",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3770,
-      "text": "Are you sure that you want to delete the demo '%s'?",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3770,
-      "text": "Are you sure that you want to delete the folder '%s'?",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3770,
-      "text": "Are you sure that you want to delete the screenshot '%s'?",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3776,
-      "text": "Are you sure that you want to delete %d selected items?",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3781,
-      "text": "Delete demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3781,
-      "text": "Delete folder",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3781,
-      "text": "Delete screenshot",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3781,
-      "text": "Delete selected items",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3808,
-      "text": "Export to downloads",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3817,
-      "text": "Batch render (%d)",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3819,
-      "text": "Export %d replays",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3842,
-      "text": "Render pose file",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3843,
-      "text": "Export replay",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3853,
       "text": "No demo selected",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3861,
+      "line": 3229,
+      "text": "No screenshot selected",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3231,
+      "text": "Parent Folder",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3233,
+      "text": "Folder Link",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3235,
+      "text": "Folder",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3237,
+      "text": "Loading Demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3239,
+      "text": "Invalid Demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3241,
+      "text": "Pose file",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3243,
+      "text": "Screenshot",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3245,
+      "text": "Demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3251,
+      "text": "%d items selected",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3271,
+      "text": "Created",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3272,
+      "text": "Size",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3292,
+      "text": "Loading demo info",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3302,
+      "text": "Type",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3303,
+      "text": "Version",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3313,
+      "text": "Length",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3314,
+      "text": "Markers",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3324,
+      "text": "Netversion",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3330,
+      "text": "Map",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3336,
+      "text": "Map size",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3340,
+      "text": "map not included",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3342,
+      "text": "%.2f MiB",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3344,
+      "text": "%.2f KiB",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3416,
+      "text": "Rank 1 replays",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3516,
+      "text": "Batch render (%d)",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3518,
+      "text": "Export %d replays",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3586,
+      "text": "Refresh the demo list",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3602,
+      "text": "Demos directory",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3602,
+      "text": "Screenshots directory",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3614,
+      "text": "Open the folder containing demo files",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3614,
+      "text": "Open the folder containing screenshots",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3629,
+      "text": "Open the selected folder",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3629,
+      "text": "Open the selected screenshot",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3629,
+      "text": "Play the selected demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3629,
+      "text": "View the selected pose file",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3659,
+      "text": "Are you sure that you want to disconnect and play this demo?",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3682,
+      "text": "Unable to save the watermarked screenshot",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3708,
+      "text": "Loading Demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3708,
+      "text": "View replay",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3728,
+      "text": "Download the rank 1 demo for this map",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3728,
+      "text": "Downloading rank 1 demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3760,
+      "text": "Rename demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3760,
+      "text": "Rename folder",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3760,
+      "text": "Rename screenshot",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3786,
+      "text": "Are you sure that you want to delete the demo '%s'?",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3786,
+      "text": "Are you sure that you want to delete the folder '%s'?",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3786,
+      "text": "Are you sure that you want to delete the screenshot '%s'?",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3792,
+      "text": "Are you sure that you want to delete %d selected items?",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3797,
+      "text": "Delete demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3797,
+      "text": "Delete folder",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3797,
+      "text": "Delete screenshot",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3797,
+      "text": "Delete selected items",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3824,
+      "text": "Export to downloads",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3833,
+      "text": "Batch render (%d)",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3835,
+      "text": "Export %d replays",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3858,
+      "text": "Render pose file",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3859,
+      "text": "Export replay",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3869,
+      "text": "No demo selected",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3877,
       "text": "Failed to open file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4099,
+      "line": 4115,
       "text": "Pose preview",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4099,
+      "line": 4115,
       "text": "Poses",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4119,
+      "line": 4135,
       "text": "No map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4177,
+      "line": 4193,
       "text": "Fit view",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4190,
+      "line": 4206,
       "text": "Show entity layer",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4234,
+      "line": 4250,
       "text": "Take photo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4236,
+      "line": 4252,
       "text": "Render",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4243,
+      "line": 4259,
       "text": "Leave preview",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4385,
+      "line": 4401,
       "text": "Abort",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4391,
+      "line": 4407,
       "text": "Preview",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4397,
+      "line": 4413,
       "text": "Render",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4411,
+      "line": 4427,
       "text": "This pose file does not record a map. Choose the map used for rendering.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4421,
+      "line": 4437,
       "text": "Map folders",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4421,
+      "line": 4437,
       "text": "Search results",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4428,
+      "line": 4444,
       "text": "Map name or path:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4441,
+      "line": 4457,
       "text": "Type a map name or pick one below",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4456,
+      "line": 4472,
       "text": "Output:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4480,
+      "line": 4496,
       "text": "Entities",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4490,
+      "line": 4506,
       "text": "Resolution:",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4515,
+      "line": 4531,
       "text": "Sharpen",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4532,
+      "line": 4548,
       "text": "Pixel budget",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4534,
+      "line": 4550,
       "text": "Pixel budget",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4534,
+      "line": 4550,
       "text": "Unlimited",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4626,
+      "line": 4642,
       "text": "No .map files in this folder",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4626,
+      "line": 4642,
       "text": "No map matches the typed name",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4626,
+      "line": 4642,
       "text": "Scanning the map folders...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4635,
+      "line": 4651,
       "text": "Type a map name or choose one from the list.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4638,
+      "line": 4654,
       "text": "No map named '%s' was found in maps/ or downloadedmaps/",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4641,
+      "line": 4657,
       "text": "This map path cannot be used.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4705,
+      "line": 4721,
       "text": "Unable to delete the demo '%s'",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4705,
+      "line": 4721,
       "text": "Unable to delete the folder '%s'. Make sure it's empty first.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4705,
+      "line": 4721,
       "text": "Unable to delete the screenshot '%s'",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4709,
+      "line": 4725,
       "text": "Unable to delete %d selected items. The first failing item was '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4713,
+      "line": 4729,
       "text": "%d selected items were deleted, but %d items could not be deleted. The first failing item was '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -71598,525 +71598,672 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 313,
-      "text": "Loading Demo",
+      "line": 427,
+      "text": "Rank ghost: some tees were not loaded (not enough ghost slots)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 318,
+      "line": 431,
+      "text": "Rank ghost: %d tees could not be loaded",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 506,
+      "text": "Rank ghost: replay converted, waiting for the map to load ...",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 551,
+      "text": "Rank ghost: replay converted, waiting for the map to load ...",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 555,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 325,
+      "line": 555,
+      "text": "Rank ghost: failed to load the generated ghost (join the map first)",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 655,
+      "text": "Loading Demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 660,
+      "text": "Error playing demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 667,
       "text": "Failed to open file '%s'.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 343,
+      "line": 685,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 374,
+      "line": 817,
       "text": "Load the official rank replay of a map as a ghost (default: current map, rank 1)",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 376,
+      "line": 819,
       "text": "Unload the rank ghost",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 377,
+      "line": 820,
       "text": "Toggle ghost view mode or import a local demo for the current map",
       "category": "must_i18n",
       "reason": "active source key (register_help)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 405,
+      "line": 848,
       "text": "Rank ghost: load a ghost first (Map replays or qm_rank_ghost)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 495,
+      "line": 947,
       "text": "Rank ghost unloaded",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 545,
+      "line": 963,
+      "text": "Failed to fetch the replay list",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 986,
       "text": "Rank ghost: timed out waiting for the map to load",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 642,
+      "line": 1087,
       "text": "Rank ghost: another task is already running",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 654,
+      "line": 1099,
       "text": "Rank ghost: specify a map name when not in a game",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 677,
+      "line": 1125,
       "text": "Rank ghost: another task is already running",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 812,
+      "line": 1264,
       "text": "Rank ghost: another task is already running",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 908,
-      "text": "Rank ghost: fetching the replay list ...",
+      "line": 1292,
+      "text": "Failed to download the rank 1 demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 915,
+      "line": 1419,
       "text": "Rank ghost: downloading the replay (%d%%)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 917,
+      "line": 1421,
       "text": "Rank ghost: downloading the replay ...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 923,
+      "line": 1427,
       "text": "Loading Demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 925,
+      "line": 1429,
       "text": "Rank ghost: converting the replay (%d%%)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1067,
+      "line": 1434,
+      "text": "Loading Demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1436,
+      "text": "Rank ghost: converting the replay ...",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1439,
+      "text": "Rank ghost: converting the replay ...",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1442,
+      "text": "Rank ghost: downloading the replay ...",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1453,
+      "text": "Rank ghost: downloading the replay (%d%%)",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1455,
+      "text": "Rank ghost: downloading the replay ...",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1460,
+      "text": "Rank ghost: downloading the replay ...",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1600,
       "text": "Rank ghost: no official replay found for '%s'",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1080,
+      "line": 1613,
       "text": "Rank ghost: no official replay for '%s' rank %d",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1091,
+      "line": 1624,
       "text": "Rank ghost: this replay has no playable tee",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1309,
+      "line": 1842,
       "text": "Rank ghost: %d tees could not be loaded",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1348,
+      "line": 1881,
       "text": "Rank ghost: some tees were not loaded (not enough ghost slots)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1352,
+      "line": 1885,
       "text": "Rank ghost: %d tees could not be loaded",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1538,
+      "line": 1936,
+      "text": "Rank ghost: %d tees could not be loaded",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1972,
+      "text": "Rank ghost: some tees were not loaded (not enough ghost slots)",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1976,
+      "text": "Rank ghost: %d tees could not be loaded",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 2167,
       "text": "Rank ghost loaded: %s, %s s. It follows your current run.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1543,
+      "line": 2172,
       "text": "Rank ghost loaded: %s, %s s. It plays when you cross the start line.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1583,
-      "text": "Rank ghost: some tees were not loaded (not enough ghost slots)",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1611,
-      "text": "Rank ghost: replay converted, waiting for the map to load ...",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 186,
-      "text": "HTTP is not available",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 186,
-      "text": "Rank ghost: HTTP is not available",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 200,
+      "line": 451,
       "text": "Rank ghost: fetching the replay list ...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 217,
-      "text": "Failed to fetch the replay list",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 227,
-      "text": "Rank ghost: the replay list is empty or malformed",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 227,
-      "text": "The replay list is empty or malformed",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 246,
+      "line": 706,
       "text": "HTTP is not available",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 246,
+      "line": 706,
       "text": "Rank ghost: HTTP is not available",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 255,
+      "line": 712,
       "text": "Rank ghost: failed to download the replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 275,
+      "line": 732,
       "text": "Rank ghost: failed to download the replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 291,
+      "line": 748,
+      "text": "Downloading rank 1 demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 750,
       "text": "Rank ghost: downloading the replay ...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 293,
-      "text": "Rank ghost: downloading the replay ...",
+      "line": 778,
+      "text": "Rank ghost: HTTP is not available",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 309,
+      "line": 795,
+      "text": "No rank 1 replay was found for this map",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 804,
+      "text": "Failed to download the rank 1 demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 827,
+      "text": "Failed to download the rank 1 demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 836,
+      "text": "Failed to download the rank 1 demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 872,
+      "text": "Failed to fetch the replay list",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 901,
+      "text": "No rank 1 replay was found for this map",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 914,
+      "text": "Rank 1 demo already cached under 'Rank 1 replays': %s",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 943,
       "text": "Rank ghost: failed to download the replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 315,
+      "line": 953,
       "text": "Rank ghost: failed to download the replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 335,
-      "text": "Error playing demo",
+      "line": 962,
+      "text": "Rank ghost: failed to download the replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 346,
-      "text": "Rank ghost: the downloaded replay is not a valid demo",
+      "line": 986,
+      "text": "Failed to download the rank 1 demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 346,
+      "line": 986,
       "text": "The downloaded file is not a valid demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 359,
+      "line": 993,
+      "text": "Rank 1 demo downloaded to '%s'",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1041,
+      "text": "Rank ghost: failed to download the replay",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1047,
+      "text": "Rank ghost: failed to download the replay",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1067,
+      "text": "Error playing demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1078,
+      "text": "Rank ghost: the downloaded replay is not a valid demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1078,
+      "text": "The downloaded file is not a valid demo",
+      "category": "must_i18n",
+      "reason": "active source key (localize_or_localizable)"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1091,
       "text": "Replay downloaded",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 437,
+      "line": 480,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 456,
+      "line": 499,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 456,
+      "line": 499,
       "text": "Rank ghost: this replay has no playable tee",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 465,
+      "line": 508,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 465,
+      "line": 508,
       "text": "Rank ghost: this replay has no playable tee",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 476,
+      "line": 519,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 481,
+      "line": 524,
       "text": "Loading Demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 481,
+      "line": 524,
       "text": "Rank ghost: converting the replay ...",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 694,
+      "line": 743,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 708,
+      "line": 757,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 716,
+      "line": 765,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 716,
+      "line": 765,
       "text": "Map",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 720,
+      "line": 769,
       "text": "Invalid Demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 720,
+      "line": 769,
       "text": "Rank ghost: could not extract the runner's path from the replay",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 722,
+      "line": 771,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 722,
+      "line": 771,
       "text": "Rank ghost: failed to write the ghost file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 727,
+      "line": 776,
       "text": "Invalid Demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 727,
+      "line": 776,
       "text": "Rank ghost: the replay has an invalid run range",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 767,
+      "line": 816,
       "text": "Error playing demo",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 767,
+      "line": 816,
       "text": "Rank ghost: failed to write the ghost file",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 787,
-      "text": "Rank ghost: replay converted, waiting for the map to load ...",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 791,
-      "text": "Error playing demo",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 791,
-      "text": "Rank ghost: failed to load the generated ghost (join the map first)",
-      "category": "must_i18n",
-      "reason": "active source key (localize_or_localizable)"
-    },
-    {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 79,
+      "line": 73,
       "text": "Rank ghost: another task is already running",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 100,
+      "line": 94,
       "text": "Rank ghost: failed to load the replay: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 111,
+      "line": 105,
       "text": "Rank ghost: failed to load the replay: %s",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 347,
+      "line": 342,
       "text": "Ghost view mode off. The ghost follows your runs again.",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 930,
+      "line": 917,
       "text": "Rank ghost: some tees were not loaded (not enough ghost slots)",
       "category": "must_i18n",
       "reason": "active source key (localize_or_localizable)"
@@ -122952,119 +123099,112 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7391,
+      "line": 7404,
       "text": "race_effects",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7413,
+      "line": 7426,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7423,
+      "line": 7436,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7428,
+      "line": 7441,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7458,
+      "line": 7471,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7464,
+      "line": 7477,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7495,
+      "line": 7508,
       "text": "Finish time: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7511,
+      "line": 7524,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7517,
+      "line": 7530,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7538,
+      "line": 7551,
       "text": "-%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7543,
+      "line": 7556,
       "text": "+%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7642,
+      "line": 7655,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7646,
+      "line": 7659,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7845,
+      "line": 7858,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7846,
+      "line": 7859,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7862,
-      "text": "+%d",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 7864,
+      "line": 7875,
       "text": "+%d",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -123072,62 +123212,48 @@
     {
       "file": "src/game/client/components/hud.cpp",
       "line": 7877,
+      "text": "+%d",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 7890,
       "text": "%s %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7878,
+      "line": 7891,
       "text": "%s %d",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 7954,
+      "line": 7967,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8021,
+      "line": 8034,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8021,
+      "line": 8034,
       "text": "%s%s",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8021,
-      "text": "   ",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 8041,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 8041,
-      "text": "%s%s",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/hud.cpp",
-      "line": 8041,
+      "line": 8034,
       "text": "   ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -123155,14 +123281,35 @@
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8124,
+      "line": 8067,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 8067,
+      "text": "%s%s",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 8067,
+      "text": "   ",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/hud.cpp",
+      "line": 8137,
       "text": "island_message",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/hud.cpp",
-      "line": 8151,
+      "line": 8164,
       "text": "practice_island",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -129490,28 +129637,14 @@
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2004,
+      "line": 2007,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2022,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/menus.h",
-      "line": 2028,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/menus.h",
-      "line": 2030,
+      "line": 2025,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -129525,28 +129658,28 @@
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2086,
+      "line": 2033,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2103,
+      "line": 2034,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2104,
+      "line": 2089,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2105,
+      "line": 2106,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -129560,49 +129693,49 @@
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2555,
+      "line": 2108,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2564,
+      "line": 2110,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2565,
+      "line": 2558,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2718,
+      "line": 2567,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2737,
+      "line": 2568,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2744,
+      "line": 2721,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2746,
+      "line": 2740,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -129616,13 +129749,6 @@
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2748,
-      "text": "",
-      "category": "business_data",
-      "reason": "empty or whitespace literal"
-    },
-    {
-      "file": "src/game/client/components/menus.h",
       "line": 2749,
       "text": "",
       "category": "business_data",
@@ -129630,56 +129756,77 @@
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 2760,
-      "text": "..",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/menus.h",
-      "line": 2762,
-      "text": "..",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/menus.h",
-      "line": 3203,
+      "line": 2750,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 3204,
+      "line": 2751,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 3272,
+      "line": 2752,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/menus.h",
+      "line": 2763,
+      "text": "..",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/menus.h",
+      "line": 2765,
+      "text": "..",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/menus.h",
+      "line": 3206,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/menus.h",
+      "line": 3207,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/menus.h",
+      "line": 3275,
       "text": "settings_open",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 3272,
+      "line": 3275,
       "text": "target_settings",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 3589,
+      "line": 3592,
       "text": "page_switch",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus.h",
-      "line": 3881,
+      "line": 3884,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -131849,560 +131996,546 @@
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 882,
-      "text": "%s / %s",
+      "line": 896,
+      "text": " / ",
       "category": "business_data",
-      "reason": "display formatting template"
+      "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 888,
-      "text": "%s / %s",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 904,
+      "line": 913,
       "text": "×%g",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 948,
+      "line": 957,
       "text": "×%.2f",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1086,
+      "line": 1033,
+      "text": " / ",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 1102,
       "text": "Demo playback",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1275,
+      "line": 1291,
       "text": "Demo player duration",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1277,
+      "line": 1293,
       "text": "Demo player duration",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1369,
+      "line": 1385,
       "text": "×%g",
       "category": "business_data",
       "reason": "command, diagnostic, or payload format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1447,
+      "line": 1463,
       "text": "%s (R)",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1465,
+      "line": 1481,
       "text": "\\nESC · %s\\nR · %s",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1465,
+      "line": 1481,
       "text": "Predefined touch button behaviors",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1546,
+      "line": 1562,
       "text": "%s %s%s#%d  %s  %ss",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1547,
+      "line": 1563,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1547,
+      "line": 1563,
       "text": " ",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1607,
+      "line": 1623,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1624,
+      "line": 1640,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1642,
+      "line": 1658,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1650,
+      "line": 1666,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1651,
+      "line": 1667,
       "text": "ensure_dates",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1736,
+      "line": 1752,
       "text": "event=demo_browser_header_fetch items_total=%d items_scanned=%d items_done=%d visible_first=%d visible_end=%d visible_scanned=%d visible_done=%d background_scanned=%d background_done=%d remaining=%d budget=%d dur_ms=%.3f trigger=%s source=%s sort=%d fetch_info=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1738,
+      "line": 1754,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1738,
+      "line": 1754,
       "text": "perf/interaction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1801,
+      "line": 1817,
       "text": "event=demo_browser_date_fetch items_total=%d items_scanned=%d items_done=%d visible_first=%d visible_end=%d visible_scanned=%d visible_done=%d background_scanned=%d background_done=%d remaining=%d budget=%d dur_ms=%.3f trigger=%s source=%s sort=%d fetch_info=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1803,
+      "line": 1819,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1803,
+      "line": 1819,
       "text": "perf/interaction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1925,
+      "line": 1941,
       "text": ".",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1926,
-      "text": "..",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1931,
-      "text": "..",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1939,
-      "text": "..",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
       "line": 1942,
+      "text": "..",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 1947,
+      "text": "..",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 1955,
+      "text": "..",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 1958,
       "text": "%s/",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1990,
+      "line": 2006,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2033,
+      "line": 2049,
       "text": "event=demo_browser_startup items_total=%d items_scanned=%d items_done=%d remaining=%d metadata_remaining=%d budget=%d dur_ms=%.3f trigger=populate source=%s sort=%d fetch_info=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2035,
+      "line": 2051,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2035,
+      "line": 2051,
       "text": "perf/interaction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2080,
+      "line": 2096,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2136,
+      "line": 2152,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2393,
+      "line": 2409,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2403,
+      "line": 2419,
       "text": "event=demo_browser_preview_load items_total=1 items_scanned=1 items_done=%d remaining=0 budget=1 dur_ms=%.3f trigger=preview source=%s sort=%d fetch_info=%d",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2405,
+      "line": 2421,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2405,
+      "line": 2421,
       "text": "perf/interaction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2461,
+      "line": 2477,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2489,
+      "line": 2505,
       "text": "fetch_info",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2612,
+      "line": 2628,
       "text": "demos/.qm_rank_watchable.jsonl",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2613,
+      "line": 2629,
       "text": "demos/.qm_rank1_download.demo.gz",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2715,
+      "line": 2731,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2833,
+      "line": 2849,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2834,
+      "line": 2850,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2835,
+      "line": 2851,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2837,
+      "line": 2853,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2839,
+      "line": 2855,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2841,
+      "line": 2857,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2843,
+      "line": 2859,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3002,
+      "line": 3018,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3050,
+      "line": 3066,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3059,
+      "line": 3075,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3068,
+      "line": 3084,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3134,
+      "line": 3150,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3147,
+      "line": 3163,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3159,
+      "line": 3175,
       "text": "list_frame",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3169,
+      "line": 3185,
       "text": "event=list_frame page=demo_browser items_total=%d rows_visible=%d rows_processed=%d rows_skipped=%d dur_ms=%.3f",
       "category": "business_data",
       "reason": "log or telemetry payload"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3171,
+      "line": 3187,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3171,
+      "line": 3187,
       "text": "perf/interaction",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3175,
+      "line": 3191,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3175,
+      "line": 3191,
       "text": "demo_browser_scroll",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3177,
+      "line": 3193,
       "text": "demo_browser",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3178,
+      "line": 3194,
       "text": "demo_browser_scroll",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3214,
+      "line": 3230,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3258,
+      "line": 3274,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3265,
+      "line": 3281,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3277,
+      "line": 3293,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3291,
+      "line": 3307,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3303,
+      "line": 3319,
       "text": "%d",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3324,
+      "line": 3340,
       "text": "Demo details",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3349,
+      "line": 3365,
       "text": "%08x",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3371,
+      "line": 3387,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3383,
+      "line": 3399,
       "text": "demo_browser_search",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3388,
+      "line": 3404,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3405,
-      "text": "/",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3416,
-      "text": "/",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3424,
+      "line": 3421,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -132416,266 +132549,280 @@
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3446,
+      "line": 3440,
+      "text": "/",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3448,
+      "text": "/",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/menus_demo.cpp",
+      "line": 3462,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3517,
+      "line": 3533,
       "text": ".png",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3517,
+      "line": 3533,
       "text": ".webp",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3633,
+      "line": 3649,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3641,
+      "line": 3657,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3657,
+      "line": 3673,
       "text": ".png",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3657,
+      "line": 3673,
       "text": ".webp",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3695,
+      "line": 3711,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3804,
+      "line": 3820,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3833,
+      "line": 3849,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3857,
+      "line": 3873,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 3861,
+      "line": 3877,
       "text": "Editor",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4099,
+      "line": 4115,
       "text": "%s · %s",
       "category": "business_data",
       "reason": "localization context metadata"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4145,
+      "line": 4161,
       "text": "%d%%",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4154,
+      "line": 4170,
       "text": "qm_pose_hud",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4173,
+      "line": 4189,
       "text": "-",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4175,
+      "line": 4191,
       "text": "+",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4229,
+      "line": 4245,
       "text": "poses_%s.%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4248,
+      "line": 4264,
       "text": "poses_close",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4257,
+      "line": 4273,
       "text": ".",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4257,
+      "line": 4273,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4265,
+      "line": 4281,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4292,
+      "line": 4308,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4337,
+      "line": 4353,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4352,
+      "line": 4368,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4438,
+      "line": 4454,
       "text": "qm_pose_map_input",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4497,
+      "line": 4513,
       "text": "1x",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4497,
+      "line": 4513,
       "text": "2x",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4497,
+      "line": 4513,
       "text": "4x",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4515,
+      "line": 4531,
       "text": "%s: %d%%",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4532,
+      "line": 4548,
       "text": "%s: %d MP",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4534,
+      "line": 4550,
       "text": "%s: %s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4571,
+      "line": 4587,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4597,
+      "line": 4613,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4629,
+      "line": 4645,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4668,
+      "line": 4684,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4672,
+      "line": 4688,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4721,
+      "line": 4737,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -161067,91 +161214,98 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_cache.h",
-      "line": 74,
+      "line": 97,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_demo_cache.h",
+      "line": 157,
       "text": ".gz",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_cache.h",
-      "line": 76,
+      "line": 159,
       "text": ".demo",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_cache.h",
-      "line": 87,
+      "line": 170,
       "text": "_%016llx",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_cache.h",
-      "line": 105,
+      "line": 190,
       "text": ".demo",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 97,
+      "line": 126,
       "text": "%.2f",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 99,
+      "line": 128,
       "text": "%lld",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 173,
+      "line": 202,
       "text": ", ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 266,
+      "line": 350,
       "text": ".gz",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 267,
+      "line": 351,
       "text": ".demo",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 274,
+      "line": 358,
       "text": "%s_rank%d_%lld_%s.demo",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 303,
+      "line": 387,
       "text": ", ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 312,
+      "line": 396,
       "text": ", ",
       "category": "business_data",
       "reason": "numeric display format template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_demo_manifest.h",
-      "line": 344,
+      "line": 428,
       "text": ", ",
       "category": "business_data",
       "reason": "numeric display format template"
@@ -161207,91 +161361,91 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 73,
+      "line": 74,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 74,
+      "line": 75,
       "text": ".gz",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 77,
+      "line": 78,
       "text": ".demo",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 97,
+      "line": 98,
       "text": "_solo_",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 97,
+      "line": 98,
       "text": "_team_",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 115,
+      "line": 116,
       "text": ".demo",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 135,
+      "line": 136,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 153,
+      "line": 154,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 158,
+      "line": 159,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 163,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
       "line": 164,
-      "text": ".demo",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 188,
       "text": ".gho",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 190,
+      "line": 165,
+      "text": ".demo",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 189,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 191,
       "text": ".gho",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
@@ -161326,322 +161480,518 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 230,
-      "text": ".demo",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 260,
-      "text": "%s/import-%d-%llu",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 296,
-      "text": "/tracks",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 297,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 298,
-      "text": ".qmevt",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 325,
-      "text": "Editor",
-      "category": "business_data",
-      "reason": "localization context metadata"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 353,
-      "text": "%s/source.demo",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 354,
-      "text": "%s/tracks.gho",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 374,
-      "text": "?s[map] ?i[rank]",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 374,
-      "text": "qm_rank_ghost",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 376,
+      "line": 232,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 376,
-      "text": "qm_rank_ghost_off",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 377,
-      "text": "?r[demo]",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 377,
-      "text": "qm_rank_ghost_view",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 422,
-      "text": "%s",
-      "category": "business_data",
-      "reason": "numeric display format template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 422,
-      "text": "rank_ghost",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 422,
-      "text": "unknown error",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 646,
+      "line": 233,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 668,
-      "text": "lookup queued: map='%s' rank=%d",
+      "line": 234,
+      "text": "",
       "category": "business_data",
-      "reason": "log or telemetry key/value payload"
+      "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 668,
+      "line": 256,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 689,
-      "text": "demo",
+      "line": 256,
+      "text": "view timeline loaded: %d events, %d switch states, %d messages ('%s')",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 689,
-      "text": "ghost",
+      "line": 259,
+      "text": "failed to read view timeline '%s'",
       "category": "business_data",
-      "reason": "machine/log/matcher call argument"
+      "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 689,
+      "line": 259,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 689,
-      "text": "request queued: demo='%s' mode=%s",
+      "line": 268,
+      "text": ".gho",
       "category": "business_data",
-      "reason": "log or telemetry key/value payload"
+      "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 773,
+      "line": 270,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 275,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 284,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 923,
-      "text": "%s (%d%%)",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 947,
-      "text": "%s/%s_rank%d_%s_%ss_%s.demo",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 952,
-      "text": "%s/%s/%s_rank%d_%s_%ss_%s_v%d.gho",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 999,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1001,
-      "text": "/",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1087,
-      "text": "entry found: demo='%s' time='%s' cid=%d",
-      "category": "business_data",
-      "reason": "log or telemetry key/value payload"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1087,
-      "text": "rank_ghost",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1106,
+      "line": 295,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1110,
-      "text": "%s/%s_%lld.demo",
+      "line": 339,
+      "text": "",
       "category": "business_data",
-      "reason": "display formatting template"
+      "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1121,
-      "text": "%s/%s",
+      "line": 350,
+      "text": "",
       "category": "business_data",
-      "reason": "display formatting template"
+      "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1133,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1135,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1179,
-      "text": "%s/%s/",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1221,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1224,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1288,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1298,
-      "text": "%s/%s",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1333,
+      "line": 401,
       "text": "%s/",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1337,
-      "text": "%s/%s",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1355,
+      "line": 434,
       "text": "ghost group loaded: %d tracks from '%s'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 1355,
+      "line": 434,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 532,
+      "text": "ghost loaded: %d tracks, %d ms",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 532,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 538,
+      "text": "%.2f",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 554,
+      "text": "ghost written but loading failed (map is loaded)",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 554,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 572,
+      "text": ".demo",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 602,
+      "text": "%s/import-%d-%llu",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 638,
+      "text": "/tracks",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 639,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 640,
+      "text": ".qmevt",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 667,
+      "text": "Editor",
+      "category": "business_data",
+      "reason": "localization context metadata"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 695,
+      "text": "%s/source.demo",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 696,
+      "text": "%s/tracks.gho",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 817,
+      "text": "?s[map] ?i[rank]",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 817,
+      "text": "qm_rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 819,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 819,
+      "text": "qm_rank_ghost_off",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 820,
+      "text": "?r[demo]",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 820,
+      "text": "qm_rank_ghost_view",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 870,
+      "text": "%s",
+      "category": "business_data",
+      "reason": "numeric display format template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 870,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 870,
+      "text": "unknown error",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1091,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1116,
+      "text": "lookup queued: map='%s' rank=%d",
+      "category": "business_data",
+      "reason": "log or telemetry key/value payload"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1116,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1139,
+      "text": "demo",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1139,
+      "text": "ghost",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1139,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1139,
+      "text": "request queued: demo='%s' mode=%s",
+      "category": "business_data",
+      "reason": "log or telemetry key/value payload"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1225,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1427,
+      "text": "%s (%d%%)",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1482,
+      "text": "%s/%s_rank%d_%s_%ss_%s.demo",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1488,
+      "text": "%s/%s/%s_rank%d_%s_%ss_%s_v%d.gho",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1535,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1537,
+      "text": "/",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1620,
+      "text": "entry found: demo='%s' time='%s' cid=%d",
+      "category": "business_data",
+      "reason": "log or telemetry key/value payload"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1620,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1639,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1643,
+      "text": "%s/%s_%lld.demo",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1654,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1666,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1668,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1712,
+      "text": "%s/%s/",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1754,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1757,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1821,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1831,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1866,
+      "text": "%s/",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1870,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1888,
+      "text": "ghost group loaded: %d tracks from '%s'",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1888,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1915,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1925,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1957,
+      "text": "%s/",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1961,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1979,
+      "text": "ghost group loaded: %d tracks from '%s'",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.cpp",
+      "line": 1979,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -161683,105 +162033,126 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 97,
+      "line": 131,
       "text": ".",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 97,
+      "line": 131,
       "text": "..",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 100,
+      "line": 134,
       "text": ".gho",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 108,
+      "line": 142,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 114,
+      "line": 148,
       "text": "/",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 309,
+      "line": 355,
       "text": "ghosts/rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 310,
+      "line": 356,
       "text": "demos/rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 341,
+      "line": 409,
       "text": "https://ddnet.org/watch/watchable.jsonl",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 342,
+      "line": 410,
       "text": "https://ddnet.org/watch/demos",
       "category": "business_data",
       "reason": "path, file name, or URL data"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 376,
+      "line": 428,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 377,
+      "line": 429,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 391,
+      "line": 472,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 404,
+      "line": 473,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 405,
+      "line": 487,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.h",
-      "line": 445,
+      "line": 502,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.h",
+      "line": 515,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.h",
+      "line": 516,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost.h",
+      "line": 556,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -161816,77 +162187,490 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 199,
-      "text": "fetching manifest from '%s'",
+      "line": 85,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 86,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 117,
+      "text": "",
+      "category": "business_data",
+      "reason": "empty or whitespace literal"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 387,
+      "text": "demo validation failed: %s",
+      "category": "business_data",
+      "reason": "log or telemetry payload"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 387,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 404,
+      "text": "HTTP is not available; reusing cached manifest",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 199,
+      "line": 404,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 238,
-      "text": "manifest loaded: %d entries",
+      "line": 406,
+      "text": "HTTP is not available; manifest fetch failed",
       "category": "business_data",
-      "reason": "console command format template"
+      "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 238,
+      "line": 406,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 251,
-      "text": "%s/.r%x-%llx",
+      "line": 418,
+      "text": "checking manifest last-modified",
       "category": "business_data",
-      "reason": "display formatting template"
+      "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 269,
+      "line": 418,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 433,
+      "text": "HTTP is not available; reusing cached manifest",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 433,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 435,
+      "text": "HTTP is not available; manifest fetch failed",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 435,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 449,
+      "text": "downloading manifest from '%s'",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 449,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 474,
+      "text": "loading manifest from disk cache",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 474,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 526,
+      "text": "manifest disk cache unreadable; falling back to network",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 526,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 544,
+      "text": "manifest loaded from disk cache: %d entries (last-modified=%lld)",
+      "category": "business_data",
+      "reason": "log or telemetry key/value payload"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 544,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 558,
+      "text": "manifest check failed; reusing cached manifest",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 558,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 564,
+      "text": "manifest HEAD not supported (status %d); falling back to GET",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 564,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 572,
+      "text": "manifest check failed (status %d); reusing cached manifest",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 572,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 581,
+      "text": "manifest unchanged (last-modified=%lld), reusing disk cache",
+      "category": "business_data",
+      "reason": "log or telemetry key/value payload"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 581,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 585,
+      "text": "manifest changed (last-modified %lld -> %lld), downloading",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 585,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 605,
+      "text": "manifest parse failed; %s",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 605,
+      "text": "no cache available",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 605,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 605,
+      "text": "reusing cached manifest",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 614,
+      "text": "failed to publish manifest disk cache",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 614,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 632,
+      "text": "failed to write manifest cache metadata",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 632,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 636,
+      "text": "manifest updated: %d entries (last-modified=%lld)",
+      "category": "business_data",
+      "reason": "log or telemetry key/value payload"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 636,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 656,
+      "text": "failed to fetch manifest; %s",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 656,
+      "text": "no cache available",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 656,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 656,
+      "text": "reusing cached manifest",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 668,
+      "text": "failed to publish manifest disk cache",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 668,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 677,
+      "text": "failed to write manifest cache metadata",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 677,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 678,
+      "text": "manifest content unchanged (sha256 match), reusing cached entries",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 678,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 726,
       "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 289,
+      "line": 746,
       "text": "downloading demo from '%s'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 289,
+      "line": 746,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 359,
-      "text": "%s  %s",
+      "line": 814,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 814,
+      "text": "reusing demo downloaded by demo browser: '%s'",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 818,
+      "text": "failed to reuse demo '%s', falling back to download",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 818,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 822,
+      "text": "%s/%s",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 362,
+      "line": 851,
+      "text": "downloading demo from '%s' (parallel)",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 851,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 920,
+      "text": "cached demo is not a valid demo, re-downloading: '%s'",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 920,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 996,
       "text": "demo cached: '%s'",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 362,
+      "line": 996,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1091,
+      "text": "%s  %s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1094,
+      "text": "demo cached: '%s'",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
+      "line": 1094,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
@@ -161921,143 +162705,213 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 228,
-      "text": "%02d.gho",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 236,
-      "text": "%s/%s",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 538,
-      "text": "demo has no run start/end markers, using the whole replay",
-      "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 538,
-      "text": "rank_ghost",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 609,
-      "text": "rank_ghost",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 609,
-      "text": "replay ends %d ticks before the run end marker, using the last seen tick",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 647,
-      "text": "Tee %",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 668,
-      "text": "%s/%02d.gho",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 684,
-      "text": ".qmevt",
+      "line": 55,
+      "text": ".gho",
       "category": "business_data",
       "reason": "HTML or CSS template fragment"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 716,
-      "text": "%s: %s (%s: %s)",
+      "line": 57,
+      "text": ".gho",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 59,
+      "text": "%s/events.qmevt",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 743,
+      "line": 62,
+      "text": "%s.qmevt",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 83,
+      "text": "failed to prepare view timeline transaction '%s'",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 83,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 89,
+      "text": "failed to open view timeline '%s'",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 89,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 97,
       "text": "failed to publish view timeline '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 743,
+      "line": 97,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 764,
+      "line": 100,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 100,
+      "text": "view timeline written: %d events, %d switch states, %d messages ('%s')",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 106,
+      "text": "failed to publish view timeline: %s",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 106,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 268,
+      "text": "%02d.gho",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 276,
+      "text": "%s/%s",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 581,
+      "text": "demo has no run start/end markers, using the whole replay",
+      "category": "business_data",
+      "reason": "machine/log/matcher call argument"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 581,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 652,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 652,
+      "text": "replay ends %d ticks before the run end marker, using the last seen tick",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 696,
+      "text": "Tee %",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 717,
       "text": "%s/%02d.gho",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 773,
+      "line": 733,
+      "text": ".qmevt",
+      "category": "business_data",
+      "reason": "HTML or CSS template fragment"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 765,
+      "text": "%s: %s (%s: %s)",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 792,
+      "text": "failed to publish view timeline '%s'",
+      "category": "business_data",
+      "reason": "diagnostic or assertion message"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 792,
+      "text": "rank_ghost",
+      "category": "business_data",
+      "reason": "command, config, or machine token"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 813,
+      "text": "%s/%02d.gho",
+      "category": "business_data",
+      "reason": "display formatting template"
+    },
+    {
+      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
+      "line": 822,
       "text": "failed to write ghost team metadata for '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 773,
+      "line": 822,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 790,
-      "text": "ghost written but loading failed (map is loaded)",
+      "line": 829,
+      "text": "",
       "category": "business_data",
-      "reason": "machine/log/matcher call argument"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 790,
-      "text": "rank_ghost",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 795,
-      "text": "ghost loaded: %d tracks, %d ms",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 795,
-      "text": "rank_ghost",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_parse.cpp",
-      "line": 802,
-      "text": "%.2f",
-      "category": "business_data",
-      "reason": "numeric display format template"
+      "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.h",
@@ -162068,14 +162922,14 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.h",
-      "line": 61,
+      "line": 62,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_parse.h",
-      "line": 137,
+      "line": 157,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -162083,174 +162937,139 @@
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
       "line": 5,
-      "text": "rank_demo_cache.h",
-      "category": "business_data",
-      "reason": "command, config, or machine token"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 6,
       "text": "rank_ghost.h",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 7,
+      "line": 6,
       "text": "rank_ghost_parse.h",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 8,
+      "line": 7,
       "text": "rank_view_camera.h",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 9,
+      "line": 8,
       "text": "rank_view_timeline.h",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 91,
+      "line": 85,
       "text": "%s.gho",
       "category": "business_data",
       "reason": "display formatting template"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 146,
+      "line": 140,
       "text": "could not prepare ghost view samples or timeline range",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 146,
+      "line": 140,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 225,
+      "line": 220,
       "text": "not enough memory to prepare ghost view state",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 225,
+      "line": 220,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 229,
+      "line": 224,
       "text": "ghost view state size is not representable",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 229,
+      "line": 224,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 433,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 438,
-      "text": ".gho",
-      "category": "business_data",
-      "reason": "HTML or CSS template fragment"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 440,
-      "text": "%s/events.qmevt",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 443,
-      "text": "%s.qmevt",
-      "category": "business_data",
-      "reason": "display formatting template"
-    },
-    {
-      "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 464,
+      "line": 445,
       "text": "failed to prepare view timeline: %s",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 464,
+      "line": 445,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 498,
+      "line": 479,
       "text": "failed to read view timeline '%s'",
       "category": "business_data",
       "reason": "diagnostic or assertion message"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 498,
+      "line": 479,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 514,
+      "line": 495,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 514,
+      "line": 495,
       "text": "view timeline loaded: %d events, %d switch states, %d messages ('%s')",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 525,
+      "line": 506,
       "text": "rank_ghost",
       "category": "business_data",
       "reason": "command, config, or machine token"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 525,
+      "line": 506,
       "text": "view timeline missing, rebuilding from the cached replay",
       "category": "business_data",
       "reason": "machine/log/matcher call argument"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_view.cpp",
-      "line": 964,
+      "line": 951,
       "text": "",
       "category": "business_data",
       "reason": "empty or whitespace literal"
@@ -286259,35 +287078,35 @@
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1459,
+      "line": 1475,
       "text": "%s\\n← / → · %s / %s\\n↓ / ↑ · %s / %s",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 1470,
+      "line": 1486,
       "text": "\\nSPACE / K · ",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2630,
+      "line": 2646,
       "text": "QmClient demo browser",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 2722,
+      "line": 2738,
       "text": "QmClient demo browser",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/menus_demo.cpp",
-      "line": 4130,
+      "line": 4146,
       "text": "%s · %dx · %s · %dx%d",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
@@ -292776,28 +293595,28 @@
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 352,
+      "line": 694,
       "text": "Tee 0",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 375,
+      "line": 818,
       "text": "Load the official rank replay of a map as a ghost (default: current map, rank 1)",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost.cpp",
-      "line": 378,
+      "line": 821,
       "text": "Toggle ghost view mode or import a local demo for the current map",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"
     },
     {
       "file": "src/game/client/components/qmclient/rank_ghost_fetch.cpp",
-      "line": 39,
+      "line": 42,
       "text": "QmClient (https://github.com/wxj881027/QmClient)",
       "category": "needs_review",
       "reason": "unclassified human-readable client string"

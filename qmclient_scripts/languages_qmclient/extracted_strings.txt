@@ -4397,7 +4397,6 @@ Rank ghost: some tees were not loaded (not enough ghost slots)
 Rank ghost: specify a map name when not in a game
 Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
-Rank ghost: the replay list is empty or malformed
 Rank ghost: this replay has no playable tee
 Rank ghost: timed out waiting for the map to load
 Ratio

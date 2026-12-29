@@ -12890,9 +12890,6 @@ Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
 == Fantasma de rank: la repetición tiene un rango de carrera inválido
 
-Rank ghost: the replay list is empty or malformed
-== Fantasma de rank: la lista de repeticiones está vacía o mal formada
-
 Rank ghost: this replay has no playable tee
 == Fantasma Rank 1: esta repetición no tiene ningún Tee reproducible
 

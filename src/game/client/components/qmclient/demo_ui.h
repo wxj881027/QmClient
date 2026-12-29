@@ -194,11 +194,11 @@ namespace qm_demo_ui
 	inline float PlaybackGroupHeight(const SSettingsContentMetrics &Metrics) { return SettingsGroupHeight(Metrics, 3); }
 	inline float EncodeGroupHeight(const SSettingsContentMetrics &Metrics) { return SettingsGroupHeight(Metrics, 7); }
 
-	inline CUIRect PlayerRect(const CUIRect &Screen, float DisplayExtraHeight, float CameraExpandProgress = 0.0f)
+	inline CUIRect PlayerRect(const CUIRect &Screen, float ExtraContentHeight, float CameraExpandProgress = 0.0f)
 	{
 		const float Width = std::min(PLAYER_MAX_WIDTH, std::max(0.0f, Screen.w - PLAYER_SCREEN_MARGIN));
 		const float CameraProgress = std::clamp(CameraExpandProgress, 0.0f, 1.0f);
-		const float Height = PLAYER_PANEL_HEIGHT + std::max(0.0f, DisplayExtraHeight) +
+		const float Height = PLAYER_PANEL_HEIGHT + std::max(0.0f, ExtraContentHeight) +
 				     (CAMERA_HEIGHT + ui_token::settings::ROW_GAP) * CameraProgress;
 		return {Screen.x + (Screen.w - Width) * 0.5f, Screen.y + Screen.h - Height - PLAYER_BOTTOM_MARGIN, Width, Height};
 	}

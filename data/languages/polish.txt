@@ -12890,9 +12890,6 @@ Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
 == Duch rangi: nagranie ma nieprawidłowy zakres przebiegu
 
-Rank ghost: the replay list is empty or malformed
-== Duch rangi: lista nagrań jest pusta lub uszkodzona
-
 Rank ghost: this replay has no playable tee
 == Duch Rank 1: ta powtórka nie zawiera odtwarzalnego Tee
 

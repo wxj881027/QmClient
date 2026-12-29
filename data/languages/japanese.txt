@@ -12890,9 +12890,6 @@ Rank ghost: the downloaded replay is not a valid demo
 Rank ghost: the replay has an invalid run range
 == Rankゴースト：リプレイの走行範囲が無効です
 
-Rank ghost: the replay list is empty or malformed
-== Rankゴースト：リプレイ一覧が空か壊れています
-
 Rank ghost: this replay has no playable tee
 == Rank 1 ゴースト: このリプレイには再生可能な Tee がありません
 
