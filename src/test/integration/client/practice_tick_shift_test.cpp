@@ -318,3 +318,66 @@ TEST(PracticeTickShift, LastDamageTimestampOverflowRejectsWholeShift)
 	EXPECT_EQ(S.m_pCharacter->GetLastDamageTick(), std::numeric_limits<int>::max());
 	EXPECT_EQ(S.m_pCharacter->GetLastDamageFrom(), 14);
 }
+
+TEST(PracticeTickShift, EarlierSnapshotRebindPreservesRemainingTimesAndRestoresOriginOnUndo)
+{
+	CScenario S;
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(S.m_World, 96));
+	EXPECT_EQ(S.m_World.GameTick(), 96);
+	EXPECT_EQ(S.m_World.Switchers()[0].m_aEndTick[0], 116);
+	EXPECT_EQ(S.m_pCharacter->GetAttackTick(), 16);
+	EXPECT_EQ(S.m_pCharacter->Core()->m_Ninja.m_ActivationTick, 11);
+	EXPECT_EQ(S.m_pProjectile->GetStartTick(), 26);
+	EXPECT_EQ(S.m_pLaser->GetEvalTick(), 36);
+	EXPECT_TRUE(S.m_pPlasma->Match(LaserData(46, LASERTYPE_PLASMA)));
+	S.m_World.m_GameTick = 101;
+	EXPECT_TRUE(S.m_World.IsMoverTick());
+	S.m_World.m_GameTick = 96;
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(S.m_World, 100));
+	S.ExpectOriginalOtherEntities();
+	EXPECT_EQ(S.m_World.Switchers()[0].m_aEndTick[0], 120);
+	S.m_World.m_GameTick = 105;
+	EXPECT_TRUE(S.m_World.IsMoverTick());
+}
+
+TEST(PracticeTickShift, LateOverflowLeavesTheRunningWorldAndAnUnpublishedCandidateUnchanged)
+{
+	CScenario S;
+	CPredictionTestWorld Candidate;
+	ASSERT_TRUE(Candidate.CopyWorldClean(&S.m_World));
+	Candidate.EditSwitchers()[0].m_aEndTick[NUM_DDRACE_TEAMS - 1] = std::numeric_limits<int>::max();
+	ASSERT_FALSE(QmPractice::TrySetWorldTick(Candidate, 104));
+	EXPECT_EQ(Candidate.GameTick(), 100);
+	EXPECT_EQ(Candidate.Switchers()[0].m_aEndTick[0], 120);
+	ASSERT_NE(Candidate.GetCharacterById(0), nullptr);
+	EXPECT_EQ(Candidate.GetCharacterById(0)->GetAttackTick(), 20);
+	S.ExpectOriginalOtherEntities();
+	Candidate.m_GameTick = 105;
+	EXPECT_TRUE(Candidate.IsMoverTick());
+	Candidate.m_GameTick = 100;
+	Candidate.EditSwitchers()[0].m_aEndTick[NUM_DDRACE_TEAMS - 1] = 0;
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(Candidate, 104));
+	S.m_World.AdoptCleanWorld(Candidate);
+	S.m_World.m_GameTick = 105;
+	EXPECT_FALSE(S.m_World.IsMoverTick());
+	Candidate.m_GameTick = 105;
+	EXPECT_TRUE(Candidate.IsMoverTick());
+	S.m_World.Clear();
+	EXPECT_TRUE(S.m_World.IsMoverTick());
+}
+
+TEST(PracticeTickShift, CheckedOnlyAndWideSignedRebasesRetainTheSameMoverPhase)
+{
+	CPredictionTestWorld World;
+	World.m_GameTick = 105;
+	ASSERT_TRUE(QmPractice::ShiftWorldTicks(World, 3, {}, QmTickShift::EMode::CHECK));
+	EXPECT_TRUE(World.IsMoverTick());
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(World, std::numeric_limits<int>::min()));
+	EXPECT_TRUE(World.IsMoverTick());
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(World, std::numeric_limits<int>::max()));
+	EXPECT_TRUE(World.IsMoverTick());
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(World, 105));
+	EXPECT_TRUE(World.IsMoverTick());
+	World.m_GameTick = 106;
+	EXPECT_FALSE(World.IsMoverTick());
+}

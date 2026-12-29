@@ -36,6 +36,8 @@ class CGameWorld
 {
 	// 只在指定模拟步骤内订阅交互，复制世界时不携带观察者。
 	CCharacterInteractions *m_pInteractions = nullptr;
+	// 服务器按全局拍移动平台。练习暂停、重开和重绑只平移时钟，保留离下一步的间隔。
+	int m_MoverPhase = 0;
 
 public:
 	class CInteractionScope
@@ -143,6 +145,14 @@ public:
 	// getter for server variables
 	int GameTick() const { return m_GameTick; }
 	int GameTickSpeed() const { return SERVER_TICK_SPEED; }
+	static constexpr int MOVER_INTERVAL = static_cast<int>(SERVER_TICK_SPEED * 0.15f);
+	static_assert(MOVER_INTERVAL > 0);
+	bool IsMoverTick() const { return (static_cast<int64_t>(m_GameTick) - m_MoverPhase) % MOVER_INTERVAL == 0; }
+	void ShiftMoverPhase(int64_t Delta) noexcept
+	{
+		// 先取余，支持跨越整个 int 范围的正负时差，避免长期平移积累绝对偏移。
+		m_MoverPhase = static_cast<int>((m_MoverPhase + MOVER_INTERVAL + Delta % MOVER_INTERVAL) % MOVER_INTERVAL);
+	}
 	const CCollision *Collision() const { return m_pCollision; }
 	CCollision *Collision() { return m_pCollision; }
 	CTeamsCore *Teams() { return &m_Teams; }

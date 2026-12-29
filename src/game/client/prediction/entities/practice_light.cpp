@@ -15,7 +15,6 @@ CPracticeLight::CPracticeLight(CGameWorld *pGameWorld, vec2 Pos, float Rotation,
 	m_Core = vec2(0.0f, 0.0f);
 	m_Layer = Layer;
 	m_Number = Number;
-	m_Tick = (float)SERVER_TICK_SPEED * 0.15f;
 	m_Pos = Pos;
 	m_Rotation = Rotation;
 	m_Length = Length;
@@ -33,7 +32,7 @@ CPracticeLight::CPracticeLight(CGameWorld *pGameWorld, vec2 Pos, float Rotation,
 void CPracticeLight::Move()
 {
 	qm_practice_light::SPhase Phase{m_Rotation, m_CurveLength, m_LengthL, m_Speed};
-	qm_practice_light::Step(Phase, m_Length, m_AngularSpeed, m_Tick);
+	qm_practice_light::Step(Phase, m_Length, m_AngularSpeed, CGameWorld::MOVER_INTERVAL);
 	m_Rotation = Phase.m_Rotation;
 	m_CurveLength = Phase.m_CurveLength;
 	m_LengthL = Phase.m_LengthL;
@@ -79,9 +78,9 @@ void CPracticeLight::SetPhaseTick(int Tick, int RenderTick)
 		m_Speed = m_PhaseStartSpeed;
 		m_PhaseTick = 0;
 	}
-	while(m_PhaseTick + m_Tick <= Tick)
+	while(static_cast<int64_t>(m_PhaseTick) + CGameWorld::MOVER_INTERVAL <= Tick)
 	{
-		m_PhaseTick += m_Tick;
+		m_PhaseTick += CGameWorld::MOVER_INTERVAL;
 		Collision()->MoverSpeed(m_Pos.x, m_Pos.y, &m_Core);
 		m_Pos += m_Core;
 		Move();
@@ -133,7 +132,7 @@ std::optional<CLaserData> CPracticeLight::RenderData(int Team)
 
 void CPracticeLight::Tick()
 {
-	if(GameWorld()->GameTick() % m_Tick == 0)
+	if(GameWorld()->IsMoverTick())
 	{
 		m_EvalTick = GameWorld()->GameTick();
 		Collision()->MoverSpeed(m_Pos.x, m_Pos.y, &m_Core);

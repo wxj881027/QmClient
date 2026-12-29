@@ -1,7 +1,13 @@
+#include <engine/shared/config.h>
+
 #include <generated/protocol.h>
 
 #include <game/client/components/qmclient/practice_tick_shift.h>
+#include <game/client/pickup_data.h>
+#include <game/client/prediction/entities/dragger.h>
 #include <game/client/prediction/entities/plasma.h>
+#include <game/client/prediction/entities/practice_light.h>
+#include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
 #include <game/layers.h>
 
@@ -231,4 +237,141 @@ TEST_F(PracticeGunRebind, PausePreservesRemainingTicksToMoverStep)
 	ASSERT_EQ(vShots.size(), 2u);
 	EXPECT_EQ(vShots[0].m_From, vec2(84, 80));
 	EXPECT_EQ(vShots[1].m_From, vec2(81, 80));
+}
+
+TEST_F(PracticeGunRebind, RebindingKeepsThePhaseAndMovingStateOfTheRunningBranch)
+{
+	struct CRangeScope
+	{
+		int m_Previous = g_Config.m_SvDraggerRange;
+		CRangeScope() { g_Config.m_SvDraggerRange = 512; }
+		~CRangeScope() { g_Config.m_SvDraggerRange = m_Previous; }
+	} Range;
+	for(int X : {2, 4, 6, 8})
+		m_Map.SetGameTile(X, 2, TILE_CP);
+	m_World.m_PracticeGuns.Reset({700, 0});
+	m_World.m_PracticeGuns.Add(vec2(80, 80), 0, 2, vec2(0, -4));
+	auto *pLight = m_World.SpawnLight(vec2(144, 80), 0.0f, 96, 0, 0);
+	pLight->m_CurveLength = 96;
+	pLight->m_AngularSpeed = 0.01f;
+	CLaserData Dragger{};
+	Dragger.m_From = Dragger.m_To = vec2(208, 80);
+	Dragger.m_Owner = -1;
+	m_World.SpawnDragger(10, Dragger);
+	CPickupData Pickup{};
+	Pickup.m_Pos = vec2(272, 80);
+	Pickup.m_Type = POWERUP_WEAPON;
+	Pickup.m_Subtype = WEAPON_SHOTGUN;
+	m_World.SpawnPickup(11, Pickup);
+	Add(m_World, 0, 400);
+	Step(m_World, 105);
+	const auto Before = pLight->RenderData(0);
+	ASSERT_TRUE(Before.has_value());
+	auto *pDragger = static_cast<CDragger *>(m_World.GetEntity(10, CGameWorld::ENTTYPE_DRAGGER));
+	ASSERT_NE(pDragger, nullptr);
+	ASSERT_TRUE(pDragger->RenderData(0).has_value());
+	ASSERT_EQ(pDragger->RenderData(0)->m_Owner, 0);
+	Add(m_Candidate, 1, 400);
+	m_Candidate.m_GameTick = 202;
+	bool Success;
+	bool Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Success = m_World.AdoptPracticeRebind(m_Candidate, {0, -1}, {1, -1});
+		Allocated = Failure.Triggered();
+	}
+	ASSERT_TRUE(Success);
+	EXPECT_FALSE(Allocated);
+	auto *pPickup = m_World.GetEntity(11, CGameWorld::ENTTYPE_PICKUP);
+	ASSERT_NE(pPickup, nullptr);
+	ASSERT_EQ(m_World.GetEntity(10, CGameWorld::ENTTYPE_DRAGGER), pDragger);
+	ASSERT_TRUE(pDragger->RenderData(0).has_value());
+	EXPECT_EQ(pDragger->RenderData(0)->m_Owner, 1);
+	{
+		CGameWorld::CEntityIterator Lights(&m_World, CGameWorld::ENTTYPE_LIGHT);
+		ASSERT_EQ(Lights.Next(), pLight);
+	}
+	const auto After = pLight->RenderData(0);
+	ASSERT_TRUE(After.has_value());
+	EXPECT_EQ(After->m_StartTick, 202);
+	EXPECT_EQ(After->m_To, Before->m_To);
+	EXPECT_EQ(After->m_From, Before->m_From);
+	CPredictionRenderFrame Frame;
+	ASSERT_TRUE(m_World.CaptureRenderFrame(Frame));
+	ASSERT_EQ(Frame.Pickups().size(), 1u);
+	EXPECT_EQ(Frame.Pickups().front().m_Current.m_Y, 76);
+
+	// 离开移动格后仍按旧速度走。重绑后的第七步才移动，不能赶上全局第 203 拍。
+	for(int X : {2, 4, 6, 8})
+		m_Map.SetGameTile(X, 2, TILE_AIR);
+	for(int Tick = 203; Tick <= 209; ++Tick)
+	{
+		Step(m_World, Tick);
+		const float Y = Tick < 209 ? 76.0f : 72.0f;
+		EXPECT_EQ(pLight->GetPos(), vec2(144, Y));
+		EXPECT_EQ(pDragger->GetPos(), vec2(208, Y));
+		EXPECT_EQ(pPickup->GetPos(), vec2(272, Y));
+		int Guns = 0;
+		m_World.m_PracticeGuns.ForEachVisible(vec2(0, 0), vec2(512, 512), [&](const auto &Gun) {
+			EXPECT_EQ(Gun.m_Pos, vec2(80, Y));
+			++Guns;
+		});
+		EXPECT_EQ(Guns, 1);
+	}
+}
+
+TEST_F(PracticeGunRebind, ResetToAnchorDropsTheOldDraggerLockButKeepsItsPlatform)
+{
+	Add(m_World, 1, 300);
+	CLaserData Dragger{};
+	Dragger.m_From = Dragger.m_To = vec2(208, 80);
+	Dragger.m_Owner = 1;
+	m_World.SpawnDragger(10, Dragger);
+	Add(m_Candidate, 2, 300);
+	ASSERT_TRUE(m_World.AdoptPracticeRebind(m_Candidate, {1, -1}, {2, -1}, false));
+	auto *pDragger = static_cast<CDragger *>(m_World.GetEntity(10, CGameWorld::ENTTYPE_DRAGGER));
+	ASSERT_NE(pDragger, nullptr);
+	ASSERT_TRUE(pDragger->RenderData(0).has_value());
+	EXPECT_EQ(pDragger->RenderData(0)->m_Owner, -1);
+	EXPECT_EQ(pDragger->GetPos(), Dragger.m_From);
+}
+
+TEST_F(PracticeGunRebind, ADepartingDraggerTargetDoesNotFollowAReusedClientId)
+{
+	Add(m_World, 1, 300);
+	Add(m_World, 2, 380);
+	CLaserData Dragger{};
+	Dragger.m_From = Dragger.m_To = vec2(208, 80);
+	Dragger.m_Owner = 2;
+	m_World.SpawnDragger(10, Dragger);
+	Add(m_Candidate, 2, 300);
+	ASSERT_TRUE(m_World.AdoptPracticeRebind(m_Candidate, {1, 2}, {2, -1}));
+	auto *pDragger = static_cast<CDragger *>(m_World.GetEntity(10, CGameWorld::ENTTYPE_DRAGGER));
+	ASSERT_NE(pDragger, nullptr);
+	ASSERT_TRUE(pDragger->RenderData(0).has_value());
+	EXPECT_EQ(pDragger->RenderData(0)->m_Owner, -1);
+}
+
+TEST_F(PracticeGunRebind, LightClockOverflowDoesNotPartiallyTransferMovers)
+{
+	Add(m_World, 1, 300);
+	Add(m_Candidate, 2, 300);
+	Step(m_World, 100);
+	m_World.m_GameTick = std::numeric_limits<int>::max();
+	auto *pLate = m_World.SpawnLight(vec2(144, 80), 0.0f, 96, 0, 0);
+	m_World.m_GameTick = 100;
+	auto *pEarly = m_World.SpawnLight(vec2(208, 80), 0.0f, 96, 0, 0);
+	m_Candidate.m_GameTick = 101;
+	ASSERT_FALSE(m_World.AdoptPracticeRebind(m_Candidate, {1, -1}, {2, -1}));
+	EXPECT_EQ(m_World.GameTick(), 100);
+	EXPECT_EQ(m_World.m_PracticeGuns.Size(), 1u);
+	EXPECT_EQ(m_Candidate.m_PracticeGuns.Size(), 0u);
+	EXPECT_EQ(Shots(m_World).size(), 1u);
+	EXPECT_TRUE(Shots(m_Candidate).empty());
+	ASSERT_TRUE(pEarly->RenderData(0).has_value());
+	ASSERT_TRUE(pLate->RenderData(0).has_value());
+	EXPECT_EQ(pEarly->RenderData(0)->m_StartTick, 100);
+	EXPECT_EQ(pLate->RenderData(0)->m_StartTick, std::numeric_limits<int>::max());
+	m_Candidate.m_GameTick = 100;
+	EXPECT_TRUE(m_World.AdoptPracticeRebind(m_Candidate, {1, -1}, {2, -1}));
 }

@@ -3,8 +3,11 @@
 #include <generated/protocol.h>
 
 #include <game/client/components/qmclient/map_mechanism_builder.h>
+#include <game/client/components/qmclient/practice_predict_plan.h>
 #include <game/client/components/qmclient/practice_tick_shift.h>
+#include <game/client/pickup_data.h>
 #include <game/client/prediction/entities/plasma.h>
+#include <game/client/prediction/entities/practice_light.h>
 #include <game/client/prediction/practice_guns.h>
 #include <game/collision.h>
 #include <game/layers.h>
@@ -207,6 +210,94 @@ TEST(PracticeGuns, SwitchGatesLaunchButDoesNotDisarmAnExistingShot)
 	Step(S.m_World, 102);
 	EXPECT_GT(pChar->m_FreezeTime, 0);
 	EXPECT_TRUE(Shots(S.m_World).empty());
+}
+
+TEST(PracticeGuns, EntryVisualForkAndRestartKeepEveryPlatformOnTheOriginalSchedule)
+{
+	SScenario S;
+	for(int X : {2, 4, 6, 8})
+		S.m_Map.SetGameTile(X, 2, TILE_CP);
+	S.m_World.m_PracticeGuns.Reset({700, 0});
+	S.m_World.m_PracticeGuns.Add(vec2(80, 80), 0, 2, vec2(0, -4));
+	auto *pLight = S.m_World.SpawnLight(vec2(144, 80), 0.0f, 96, 0, 0);
+	pLight->m_CurveLength = 96;
+	pLight->m_AngularSpeed = 0.01f;
+	pLight->RefreshGeometry();
+	CLaserData Dragger{};
+	Dragger.m_From = Dragger.m_To = vec2(208, 80);
+	Dragger.m_Owner = -1;
+	S.m_World.SpawnDragger(20, Dragger);
+	CPickupData Pickup{};
+	Pickup.m_Pos = vec2(272, 80);
+	Pickup.m_Type = POWERUP_WEAPON;
+	Pickup.m_Subtype = WEAPON_SHOTGUN;
+	S.m_World.SpawnPickup(21, Pickup);
+	S.m_World.InitSwitchers(1);
+	S.m_World.ApplySwitchState(1, 0, true, 110);
+
+	// 服务器第 100 拍进入，预测第 104 拍；下一次移动仍应在进入后第 5 步。
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(S.m_World, QmPracticeClockTarget(104, S.m_World.GameTick())));
+	ASSERT_EQ(S.m_World.GameTick(), 104);
+	EXPECT_EQ(S.m_World.Switchers()[1].m_aEndTick[0], 114);
+	CPredictionTestWorld Start;
+	CPredictionTestWorld Visual;
+	ASSERT_TRUE(Start.CopyWorldClean(&S.m_World));
+	ASSERT_TRUE(Visual.CopyWorldClean(&S.m_World));
+	CPredictionTestWorld Restart;
+	ASSERT_TRUE(Restart.CopyWorldClean(&Start));
+	ASSERT_TRUE(QmPractice::TrySetWorldTick(Restart, 200));
+	EXPECT_EQ(Restart.Switchers()[1].m_aEndTick[0], 210);
+	for(int StepIndex = 1; StepIndex <= 12; ++StepIndex)
+	{
+		const float Y = StepIndex < 5 ? 80.0f : (StepIndex < 12 ? 76.0f : 72.0f);
+		for(CGameWorld *pWorld : {&S.m_World, &Visual, &Restart})
+		{
+			Step(*pWorld, pWorld->GameTick() + 1);
+			EXPECT_EQ(pWorld->Switchers()[1].m_aStatus[0], StepIndex < 10);
+			const vec2 GunPos(80, Y);
+			EXPECT_EQ(VisibleGuns(*pWorld, GunPos, GunPos).size(), 1u) << StepIndex;
+			for(const auto &[Type, X] : {std::pair{CGameWorld::ENTTYPE_LIGHT, 144}, std::pair{CGameWorld::ENTTYPE_DRAGGER, 208},
+				    std::pair{CGameWorld::ENTTYPE_PICKUP, 272}})
+			{
+				CGameWorld::CEntityIterator It(pWorld, Type);
+				const auto *pEntity = It.Next();
+				ASSERT_NE(pEntity, nullptr);
+				EXPECT_EQ(pEntity->GetPos(), vec2(X, Y)) << StepIndex;
+			}
+		}
+	}
+	const vec2 Origin(80, 80);
+	EXPECT_EQ(VisibleGuns(Start, Origin, Origin).size(), 1u);
+	EXPECT_EQ(Start.GameTick(), 104);
+}
+
+TEST(PracticeGuns, RebindingRebuildsOnlyDoorsAndRetainsTheRunningMechanisms)
+{
+	SScenario S;
+	S.m_Map.SetGameTile(2, 2, ENTITY_OFFSET + ENTITY_DOOR);
+	S.m_Map.SetGameTile(2, 3, ENTITY_OFFSET + ENTITY_LASER_SHORT);
+	S.m_Map.SetGameTile(6, 2, ENTITY_OFFSET + ENTITY_LASER_STOP);
+	S.m_Map.SetGameTile(6, 3, ENTITY_OFFSET + ENTITY_LASER_SHORT);
+	S.m_Map.SetGameTile(10, 2, ENTITY_OFFSET + ENTITY_DRAGGER_WEAK);
+	S.m_Map.SetGameTile(2, 8, ENTITY_OFFSET + ENTITY_HEALTH_1);
+	S.m_Map.SetGameTile(6, 8, ENTITY_OFFSET + ENTITY_PLASMAF);
+	S.m_World.m_PracticeGuns.Reset({700, 0});
+	const vec2 Existing(104, 140);
+	S.m_World.m_PracticeGuns.Add(Existing, 0, 2);
+	SPracticeGunSettings Settings{};
+	qm_map_mechanisms::SBuildOptions Options;
+	Options.m_DoorsOnly = true;
+	Options.m_RegisterDoorCollision = false;
+	Options.m_pGunSettings = &Settings;
+	int Next = 100;
+	const auto Counts = qm_map_mechanisms::Build(S.m_World, Next, Options);
+	EXPECT_EQ(Counts.m_Doors, 1);
+	EXPECT_EQ(Counts.m_Lights, 0);
+	EXPECT_EQ(Counts.m_Draggers, 0);
+	EXPECT_EQ(Counts.m_Pickups, 0);
+	EXPECT_EQ(Counts.m_Guns, 0);
+	EXPECT_EQ(Next, 101);
+	EXPECT_EQ(VisibleGuns(S.m_World, Existing, Existing).size(), 1u);
 }
 
 TEST(PracticeGuns, ForkPauseAndRewindKeepIndependentFireDeadlines)

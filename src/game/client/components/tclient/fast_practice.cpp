@@ -615,8 +615,8 @@ void CFastPractice::LoadPracticeMapMechanisms(CGameWorld &World, int &NextEntity
 	std::vector<qm_map_mechanisms::SSnapshotLaser> vSnapshots;
 	for(const auto &Data : GameClient()->SnapshotObjects().Lasers())
 	{
-		if(Data.m_Type != LASERTYPE_FREEZE && Data.m_Type != LASERTYPE_DRAGGER &&
-			Data.m_Type != LASERTYPE_GUN && Data.m_Type != LASERTYPE_DOOR)
+		if(Data.m_Type != LASERTYPE_DOOR && (m_PracticeBranchLive ||
+							    (Data.m_Type != LASERTYPE_FREEZE && Data.m_Type != LASERTYPE_DRAGGER && Data.m_Type != LASERTYPE_GUN)))
 			continue;
 		vSnapshots.push_back({Data.m_To, Data.m_From, Data.m_StartTick, Data.m_Type, Data.m_SwitchNumber, false, Data.m_Subtype});
 	}
@@ -624,6 +624,7 @@ void CFastPractice::LoadPracticeMapMechanisms(CGameWorld &World, int &NextEntity
 	Options.m_pSnapshots = &vSnapshots;
 	// 暂存世界不能提前改写共享碰撞，成功移交后统一登记所有门。
 	Options.m_RegisterDoorCollision = false;
+	Options.m_DoorsOnly = m_PracticeBranchLive;
 	if(!m_PracticeBranchLive)
 		Options.m_pGunSettings = &GameClient()->PracticeGunSettings();
 	const qm_map_mechanisms::SBuildCounts Counts = qm_map_mechanisms::Build(World, NextEntityId, Options);
@@ -666,6 +667,7 @@ try
 		CCharacterCore m_Core;
 		int m_LastWeapon = -1;
 		int m_QueuedWeapon = -1;
+		int m_SourceTick = 0;
 	};
 	std::array<SPracticeWeaponCarry, NUM_DUMMIES> aWeaponCarry{};
 	const int aWeaponClientIds[NUM_DUMMIES] = {m_EnableLocalClientId, m_EnableDummyClientId};
@@ -680,12 +682,14 @@ try
 			Carry.m_Core = pPredicted->GetCore();
 			Carry.m_LastWeapon = pPredicted->GetLastWeapon();
 			Carry.m_QueuedWeapon = pPredicted->GetQueuedWeapon();
+			Carry.m_SourceTick = pPredicted->GameWorld()->GameTick();
 		}
 		else
 		{
 			Carry.m_Core = GameClient()->m_aClients[ClientId].m_Predicted;
 			Carry.m_LastWeapon = Carry.m_Core.m_ActiveWeapon;
 			Carry.m_QueuedWeapon = -1;
+			Carry.m_SourceTick = GameClient()->m_GameWorld.GameTick();
 		}
 		const int Weapon = Carry.m_Core.m_ActiveWeapon;
 		Carry.m_Valid = Weapon >= 0 && Weapon < NUM_WEAPONS && Carry.m_Core.m_aWeapons[Weapon].m_Got;
@@ -698,11 +702,7 @@ try
 	ResetPracticeMapEntities(Candidate);
 	int NextEntityId = m_NextPracticeMapEntityId;
 	LoadPracticeMapMechanisms(Candidate, NextEntityId);
-	if(m_Enabled)
-		Candidate.m_GameTick = m_Clock.Tick();
-	if(m_PracticeBranchLive)
-		QmCarryPracticeSwitchers(Candidate.EditSwitchers(), m_PracticeBaseWorld.Switchers(),
-			static_cast<int64_t>(Candidate.GameTick()) - m_PracticeBaseWorld.GameTick());
+	// 先用快照原拍恢复角色。提前改世界时间会让补建分身读到错误的冻结和装填剩余时间。
 	Candidate.m_PredictedEvents.Clear();
 	PrunePracticeWorld(Candidate);
 	EnsurePracticeParticipants(Candidate);
@@ -722,6 +722,11 @@ try
 		std::copy(std::begin(Carry.m_Core.m_aWeapons), std::end(Carry.m_Core.m_aWeapons), std::begin(Core.m_aWeapons));
 		Core.m_ActiveWeapon = Carry.m_Core.m_ActiveWeapon;
 		Core.m_Ninja = Carry.m_Core.m_Ninja;
+		// 武器可能来自已经向前预测的世界。先还原到快照时钟，随后与角色一起平移。
+		if(Core.m_aWeapons[WEAPON_NINJA].m_Got &&
+			!QmTickShift::TryShiftFields(static_cast<int64_t>(Candidate.GameTick()) - Carry.m_SourceTick,
+				QmTickShift::EMode::COMMIT, {&Core.m_Ninja.m_ActivationTick}))
+			return false;
 		pChar->SetCore(Core);
 		pChar->SetLastWeapon(Carry.m_LastWeapon >= 0 && Carry.m_LastWeapon < NUM_WEAPONS ? Carry.m_LastWeapon : Core.m_ActiveWeapon);
 		pChar->SetQueuedWeapon(Carry.m_QueuedWeapon);
@@ -739,7 +744,30 @@ try
 	}
 	SanitizePracticeWorldHooks(Candidate);
 	SyncPracticeWorldConfig(Candidate);
-	if(m_HasPendingLocalTee)
+	SAnchorData MainAnchor;
+	SAnchorData DummyAnchor;
+	if(!KeepShots)
+	{
+		// 复位按当前快照重采锚点。在候选世界的原拍读入，失败时保留整条旧分支。
+		CaptureAnchorFromSnapshot(Next.m_Local, MainAnchor);
+		CaptureAnchorFromSnapshot(Next.m_Dummy, DummyAnchor);
+		if(!ApplyAnchorToCharacter(Candidate, MainAnchor) ||
+			(m_RequireDummy && !ApplyAnchorToCharacter(Candidate, DummyAnchor)))
+			return false;
+	}
+
+	// 首次进入先平移全部绝对时间，再封存入口。之后重绑只对齐到练习自己的时钟。
+	const int TargetTick = m_PracticeBranchLive ? m_Clock.Tick() :
+						      QmPracticeClockTarget(Client()->PredGameTick(g_Config.m_ClDummy), Candidate.GameTick());
+	if(!QmPractice::TrySetWorldTick(Candidate, TargetTick))
+		return false;
+	if(m_PracticeBranchLive)
+	{
+		const int64_t Delta = static_cast<int64_t>(Candidate.GameTick()) - m_PracticeBaseWorld.GameTick();
+		if(!QmCarryPracticeSwitchers(Candidate.EditSwitchers(), m_PracticeBaseWorld.Switchers(), Delta))
+			return false;
+	}
+	if(KeepShots && m_HasPendingLocalTee)
 		ApplyPracticeRescueTee(Candidate.GetCharacterById(Next.m_Local), m_PendingLocalTee);
 
 	// 封存轨迹可能分配，须在世界移交前完成。
@@ -758,6 +786,12 @@ try
 	}
 	m_PracticeBaseWorld.ResetDoorCollision(Client()->GameTickSpeed());
 	m_NextPracticeMapEntityId = NextEntityId;
+	if(!KeepShots)
+	{
+		m_MainAnchor = MainAnchor;
+		m_DummyAnchor = DummyAnchor;
+		m_HasDummyAnchor = DummyAnchor.m_Valid;
+	}
 	m_BranchParticipants = Next;
 	m_PracticeBranchLive = true;
 	m_PracticeWorldInitialized = true;
@@ -1073,7 +1107,6 @@ void CFastPractice::Enable(bool PreserveHeldInput)
 {
 	if(m_Enabled || !CanEnable())
 		return;
-	GameClient()->m_PredictionPrefix.Invalidate();
 
 	GameClient()->m_Binds.RefreshActiveBinds();
 
@@ -1092,21 +1125,21 @@ void CFastPractice::Enable(bool PreserveHeldInput)
 	}
 	m_RequireDummy = m_EnableDummyClientId >= 0;
 
-	if(!InitPracticeWorld())
-	{
-		ResetPracticeState();
-		return;
-	}
-
 	CaptureAnchorsFromSnapshot();
-	if(!m_MainAnchor.m_Valid || (m_RequireDummy && !m_HasDummyAnchor))
+	if(!m_MainAnchor.m_Valid || (m_RequireDummy && !m_HasDummyAnchor) || !InitPracticeWorld())
 	{
-		ResetPracticeState();
+		// 尚未接管实战世界，不走清空预测事件和重挂碰撞的退出路径。
+		m_EnableLocalConn = -1;
+		m_EnableLocalClientId = -1;
+		m_EnableDummyClientId = -1;
+		m_RequireDummy = false;
+		m_MainAnchor = {};
+		m_DummyAnchor = {};
+		m_HasDummyAnchor = false;
 		return;
 	}
 
-	// 只在入口与联机时间对齐。切换分身、重新建立分支和重开都沿用这只时钟。
-	m_PracticeBaseWorld.m_GameTick = QmPracticeClockTarget(Client()->PredGameTick(g_Config.m_ClDummy), m_PracticeBaseWorld.GameTick());
+	GameClient()->m_PredictionPrefix.Invalidate();
 	m_Clock.Start(m_PracticeBaseWorld.GameTick(), time_get());
 	if(!PublishPracticeWorldSnapshot(m_PracticeBaseWorld, m_EnableLocalClientId, m_RequireDummy ? m_EnableDummyClientId : -1))
 	{
@@ -1314,36 +1347,8 @@ void CFastPractice::ResetPracticeToAnchor()
 	if(!m_Enabled)
 		return;
 
-	// 复位目标由锚点决定，丢弃可能残留的分身重 fork 待还原 tee。
-	m_HasPendingLocalTee = false;
-	m_PendingLocalTee = {};
-
 	if(!InitPracticeWorld(false))
-	{
-		Disable();
 		return;
-	}
-
-	// 与远程一致：每次 /r 都按当前快照重新捕获锚点，而不是沿用开启练习时的旧锚点。
-	CaptureAnchorsFromSnapshot();
-
-	if(!m_MainAnchor.m_Valid || (m_RequireDummy && !m_HasDummyAnchor))
-	{
-		Disable();
-		return;
-	}
-
-	if(!ApplyAnchorToCharacter(m_PracticeBaseWorld, m_MainAnchor))
-	{
-		Disable();
-		return;
-	}
-
-	if(m_RequireDummy && !ApplyAnchorToCharacter(m_PracticeBaseWorld, m_DummyAnchor))
-	{
-		Disable();
-		return;
-	}
 
 	if(CCharacter *pMain = m_PracticeBaseWorld.GetCharacterById(m_EnableLocalClientId))
 		NormalizeCharacterAfterReset(pMain, false);
@@ -1405,10 +1410,7 @@ bool CFastPractice::RestartPracticeFromStart()
 	if(!RestartedWorld.CopyWorldClean(&m_PracticeStartWorld))
 		return false;
 	// 一起平移入口快照中的开关、弹道和机关炮冷却，避免重开后立刻过期。
-	const int64_t TickDelta = static_cast<int64_t>(m_Clock.Tick()) - RestartedWorld.GameTick();
-	using QmTickShift::EMode;
-	if(!QmPractice::ShiftWorldTicks(RestartedWorld, TickDelta, {}, EMode::CHECK) ||
-		!QmPractice::ShiftWorldTicks(RestartedWorld, TickDelta, {}, EMode::COMMIT))
+	if(!QmPractice::TrySetWorldTick(RestartedWorld, m_Clock.Tick()))
 		return false;
 	m_PracticeBaseWorld.AdoptCleanWorld(RestartedWorld);
 	// 重开只重置世界实体；队伍与 solo 是整段练习会话的分支配置，不随入口快照回退。
@@ -1693,8 +1695,9 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseTick, Client()->GameTickSpeed());
 	m_PracticeBaseWorld.ResetDoorCollision();
 	auto PreInputs = GameClient()->PredictionPreInputs();
-	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
+	for(int64_t Cursor = TickPlan.m_FirstTick; Cursor <= TickPlan.m_FinalTickSelf; ++Cursor)
 	{
+		const int Tick = static_cast<int>(Cursor);
 		Collision()->SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
 		pLocalChar = m_PracticeBaseWorld.GetCharacterById(LocalClientId);
 		pDummyChar = DummyClientId >= 0 ? m_PracticeBaseWorld.GetCharacterById(DummyClientId) : nullptr;
@@ -1932,7 +1935,7 @@ bool CFastPractice::UpdateLocalPrediction()
 	if(QmPracticeCatchUpNeedsShift(TickPlan.StepCount(), Client()->GameTickSpeed()))
 	{
 		if(g_Config.m_Debug)
-			dbg_msg("fast_practice", "catch-up guard: %d steps, shifting branch clock", TickPlan.StepCount());
+			dbg_msg("fast_practice", "catch-up guard: %lld steps, shifting branch clock", static_cast<long long>(TickPlan.StepCount()));
 		if(!ShiftPracticeWorldTicks(static_cast<int64_t>(TickPlan.m_FinalTickSelf) - BaseGameTick) ||
 			!GameClient()->m_PredictedWorld.CopyWorldClean(&m_PracticeBaseWorld))
 			return true;
@@ -1953,8 +1956,9 @@ bool CFastPractice::UpdateLocalPrediction()
 	// 网络快照只覆盖镜头附近。先用分支的门推进物理，不能等步进完成后才切换。
 	m_PracticeBaseWorld.ResetDoorCollision();
 	auto PreInputs = GameClient()->PredictionPreInputs();
-	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
+	for(int64_t Cursor = TickPlan.m_FirstTick; Cursor <= TickPlan.m_FinalTickSelf; ++Cursor)
 	{
+		const int Tick = static_cast<int>(Cursor);
 		Collision()->SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
 
 		pLocalChar = GameClient()->m_PredictedWorld.GetCharacterById(LocalClientId);
@@ -2115,8 +2119,9 @@ int CFastPractice::ApplyVisualFastInputPrediction(int FinalTickRegular, int Loca
 
 	CQmAxiomQuadTimeScope VisualQuadTime(Collision(), FinalTickRegular, Client()->GameTickSpeed());
 	auto PreInputs = GameClient()->PredictionPreInputs();
-	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
+	for(int64_t Cursor = TickPlan.m_FirstTick; Cursor <= TickPlan.m_FinalTickSelf; ++Cursor)
 	{
+		const int Tick = static_cast<int>(Cursor);
 		Collision()->SetQmAxiomQuadTick(Tick, Client()->GameTickSpeed());
 		pLocalChar = VisualWorld.GetCharacterById(LocalClientId);
 		pDummyChar = m_RequireDummy ? VisualWorld.GetCharacterById(DummyClientId) : nullptr;

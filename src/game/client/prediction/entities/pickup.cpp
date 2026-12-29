@@ -26,7 +26,7 @@ struct CPickup::STickContext
 
 	explicit STickContext(CGameWorld &World) :
 		m_World(World),
-		m_Move(World.GameTick() % static_cast<int>(World.GameTickSpeed() * 0.15f) == 0),
+		m_Move(World.IsMoverTick()),
 		m_NumCharacters(World.m_aEntities[CGameWorld::ENTTYPE_CHARACTER].m_Count)
 	{
 		const auto &Players = World.m_aEntities[CGameWorld::ENTTYPE_CHARACTER];

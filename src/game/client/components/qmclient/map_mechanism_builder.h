@@ -36,6 +36,8 @@ namespace qm_map_mechanisms
 		std::vector<SSnapshotLaser> *m_pSnapshots = nullptr;
 		// 只在创建可玩分支时填入。回放有独立的播放头和机关状态。
 		const SPracticeGunSettings *m_pGunSettings = nullptr;
+		// 同图重绑从旧练习世界接管全部运动机关，只重建静态门。
+		bool m_DoorsOnly = false;
 	};
 
 	struct SBuildCounts

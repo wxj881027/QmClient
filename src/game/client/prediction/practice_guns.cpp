@@ -105,9 +105,7 @@ void CPracticeGuns::Move(CGameWorld &World)
 	auto &pMovers = m_State.m_pMovers;
 	if(!pMovers || pMovers->empty())
 		return;
-	const int Interval = static_cast<int>(World.GameTickSpeed() * 0.15f);
-	// 暂停和重开会整体平移世界时间，移动炮位也沿用原来距下一步的间隔。
-	if(Interval <= 0 || (static_cast<int64_t>(World.GameTick()) - m_State.m_InitialTick) % Interval != 0)
+	if(!World.IsMoverTick())
 		return;
 	if(pMovers.use_count() != 1)
 		pMovers = std::make_shared<std::vector<SMover>>(*pMovers);

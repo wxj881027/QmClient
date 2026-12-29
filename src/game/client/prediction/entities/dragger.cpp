@@ -75,7 +75,7 @@ void CDragger::Tick()
 		return;
 	}
 
-	const bool Retarget = GameWorld()->GameTick() % m_Tick == 0;
+	const bool Retarget = GameWorld()->IsMoverTick();
 	CGameWorld::SCharacterHit Selected{};
 	if(Retarget)
 	{
@@ -123,7 +123,6 @@ CDragger::CDragger(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
 	m_Core = vec2(0.f, 0.f);
 	m_Id = Id;
 	m_TargetId = -1;
-	m_Tick = std::max(1, (int)(pGameWorld->GameTickSpeed() * 0.15f));
 
 	m_Strength = StrengthForSubtype(pData->m_Subtype);
 	m_IgnoreWalls = m_Strength > 0 && (pData->m_Subtype & 1);
@@ -151,9 +150,9 @@ void CDragger::SetPlaybackTick(int Tick)
 		m_PlaybackTick = 0;
 		m_TargetId = -1;
 	}
-	while(m_PlaybackTick + m_Tick <= Tick)
+	while(static_cast<int64_t>(m_PlaybackTick) + CGameWorld::MOVER_INTERVAL <= Tick)
 	{
-		m_PlaybackTick += m_Tick;
+		m_PlaybackTick += CGameWorld::MOVER_INTERVAL;
 		Collision()->MoverSpeed(m_Pos.x, m_Pos.y, &m_Core);
 		m_Pos += m_Core;
 	}

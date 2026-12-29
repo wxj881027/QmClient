@@ -28,7 +28,7 @@ TEST(QmPracticeSwitchCarry, TimedSwitchMovesToNewWorldWithRemainingDuration)
 	std::vector<SSwitchers> vTarget = {MakeSwitcher(false, 0, 0)};
 
 	// 新分支比旧分支晚 250 tick：结束与更新时间一起后移，剩余时长不变。
-	QmCarryPracticeSwitchers(vTarget, vSource, 250);
+	EXPECT_TRUE(QmCarryPracticeSwitchers(vTarget, vSource, 250));
 
 	ASSERT_EQ(vTarget.size(), 1u);
 	EXPECT_TRUE(vTarget[0].m_aStatus[0]);
@@ -41,7 +41,7 @@ TEST(QmPracticeSwitchCarry, IndefiniteSwitchKeepsZeroTicks)
 	const std::vector<SSwitchers> vSource = {MakeSwitcher(true, 0, 0)};
 	std::vector<SSwitchers> vTarget = {MakeSwitcher(false, 0, 0)};
 
-	QmCarryPracticeSwitchers(vTarget, vSource, -400);
+	EXPECT_TRUE(QmCarryPracticeSwitchers(vTarget, vSource, -400));
 
 	ASSERT_EQ(vTarget.size(), 1u);
 	EXPECT_TRUE(vTarget[0].m_aStatus[0]);
@@ -54,7 +54,7 @@ TEST(QmPracticeSwitchCarry, EarlierReforkShiftsTimedSwitchBackwards)
 	const std::vector<SSwitchers> vSource = {MakeSwitcher(true, 1000, 900)};
 	std::vector<SSwitchers> vTarget = {MakeSwitcher(false, 0, 0)};
 
-	QmCarryPracticeSwitchers(vTarget, vSource, -300);
+	EXPECT_TRUE(QmCarryPracticeSwitchers(vTarget, vSource, -300));
 
 	ASSERT_EQ(vTarget.size(), 1u);
 	EXPECT_EQ(vTarget[0].m_aEndTick[0], 700);
@@ -67,7 +67,7 @@ TEST(QmPracticeSwitchCarry, SwitchCountMismatchLeavesTargetAsServerState)
 	const std::vector<SSwitchers> vSource = {MakeSwitcher(true, 1000, 900), MakeSwitcher(true, 2000, 1900)};
 	std::vector<SSwitchers> vTarget = {MakeSwitcher(false, 0, 0)};
 
-	QmCarryPracticeSwitchers(vTarget, vSource, 250);
+	EXPECT_FALSE(QmCarryPracticeSwitchers(vTarget, vSource, 250));
 
 	ASSERT_EQ(vTarget.size(), 1u);
 	EXPECT_FALSE(vTarget[0].m_aStatus[0]);
@@ -86,7 +86,7 @@ TEST(QmPracticeSwitchCarry, CarriesEveryTeamSlot)
 		vSource[0].m_aLastUpdateTick[Team] = 400 + Team;
 	}
 
-	QmCarryPracticeSwitchers(vTarget, vSource, 100);
+	EXPECT_TRUE(QmCarryPracticeSwitchers(vTarget, vSource, 100));
 
 	ASSERT_EQ(vTarget.size(), 1u);
 	for(int Team = 0; Team < NUM_DDRACE_TEAMS; Team++)
@@ -104,11 +104,11 @@ TEST(QmPracticeSwitchCarry, LateOverflowPreservesAllServerRows)
 	Last.m_aEndTick[NUM_DDRACE_TEAMS - 1] = std::numeric_limits<int>::max();
 	const std::vector<SSwitchers> vSource = {MakeSwitcher(true, 200, 40), Last};
 	std::vector<SSwitchers> vTarget = {MakeSwitcher(false, 10, 20), MakeSwitcher(false, 30, 40)};
-	QmCarryPracticeSwitchers(vTarget, vSource, 1);
+	EXPECT_FALSE(QmCarryPracticeSwitchers(vTarget, vSource, 1));
 	EXPECT_FALSE(vTarget[0].m_aStatus[0]);
 	EXPECT_EQ(vTarget[0].m_aEndTick[0], 10);
 	EXPECT_EQ(vTarget[1].m_aEndTick[0], 30);
 	EXPECT_EQ(vTarget[1].m_aEndTick[NUM_DDRACE_TEAMS - 1], 0);
-	QmCarryPracticeSwitchers(vTarget, vSource, -4294967295LL);
+	EXPECT_FALSE(QmCarryPracticeSwitchers(vTarget, vSource, -4294967295LL));
 	EXPECT_EQ(vTarget[0].m_aEndTick[0], 10);
 }

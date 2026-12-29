@@ -316,8 +316,9 @@ namespace qm_map_mechanisms
 	SBuildCounts Build(CGameWorld &World, int &NextEntityId, const SBuildOptions &Options)
 	{
 		SBuildCounts Counts;
-		if(Options.m_pGunSettings)
-			World.m_PracticeGuns.Reset(*Options.m_pGunSettings);
+		const auto *pGunSettings = Options.m_DoorsOnly ? nullptr : Options.m_pGunSettings;
+		if(pGunSettings)
+			World.m_PracticeGuns.Reset(*pGunSettings);
 		CCollision *pCollision = World.Collision();
 		if(pCollision == nullptr)
 			return Counts;
@@ -328,7 +329,7 @@ namespace qm_map_mechanisms
 		if(pGame == nullptr)
 			return Counts;
 
-		CGunPlacements Guns(Options.m_pGunSettings ? Options.m_pSnapshots : nullptr);
+		CGunPlacements Guns(pGunSettings ? Options.m_pSnapshots : nullptr);
 		const int Width = pCollision->GetWidth();
 		const int Height = pCollision->GetHeight();
 		for(int y = 0; y < Height; ++y)
@@ -339,8 +340,10 @@ namespace qm_map_mechanisms
 				const vec2 Pos(x * 32.0f + 16.0f, y * 32.0f + 16.0f);
 
 				const auto HandleEntity = [&](int EntityIndex, int Layer, int Number, int TileFlags) {
-					if(Options.m_pGunSettings && (EntityIndex == ENTITY_PLASMAE || EntityIndex == ENTITY_PLASMAF ||
-								     EntityIndex == ENTITY_PLASMA || EntityIndex == ENTITY_PLASMAU))
+					if(Options.m_DoorsOnly && EntityIndex != ENTITY_DOOR)
+						return;
+					if(pGunSettings && (EntityIndex == ENTITY_PLASMAE || EntityIndex == ENTITY_PLASMAF ||
+								   EntityIndex == ENTITY_PLASMA || EntityIndex == ENTITY_PLASMAU))
 					{
 						const bool Explosive = EntityIndex == ENTITY_PLASMAE || EntityIndex == ENTITY_PLASMA;
 						const bool Freeze = EntityIndex == ENTITY_PLASMAF || EntityIndex == ENTITY_PLASMA;

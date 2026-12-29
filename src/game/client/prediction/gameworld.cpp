@@ -141,6 +141,7 @@ void CGameWorld::Init(CCollision *pCollision, CTuningParams *pTuningList, const 
 	InvalidateChildPrediction();
 	if(m_pCollision != pCollision)
 	{
+		m_MoverPhase = 0;
 		// 独立世界可直接改绑碰撞层。新地图没有门缓冲时也要撤销旧地图上的登记。
 		for(auto *pDoor = m_aEntities[ENTTYPE_DOOR].m_pFirst; pDoor; pDoor = pDoor->m_pNextTypeEntity)
 			static_cast<CDoor *>(pDoor)->m_DoorLine.Remove();
@@ -1595,7 +1596,7 @@ bool CGameWorld::HasCurrentPredictionSource(const CGameWorld &From) const
 	       m_ResumeSourceTick == From.GameTick() && m_LocalClientId == From.m_LocalClientId &&
 	       m_CharacterIdsUnique && From.m_CharacterIdsUnique && !m_Core.m_pPrng && !From.m_Core.m_pPrng &&
 	       MatchesPredictionMap(From) && m_pTuningList == From.m_pTuningList && m_pMapBugs == From.m_pMapBugs &&
-	       m_WorldConfig == From.m_WorldConfig;
+	       m_MoverPhase == From.m_MoverPhase && m_WorldConfig == From.m_WorldConfig;
 }
 
 CGameWorld::EPredictionReuse CGameWorld::FastInputReuse(const CGameWorld &Regular, int FinalTick) const
@@ -2240,6 +2241,8 @@ bool CGameWorld::AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticip
 	if(&Candidate == this || Candidate.m_pCollision != m_pCollision || !Valid(Previous) || !Valid(Next) ||
 		m_pActiveIterator || Candidate.m_pActiveIterator || m_pParent || m_pChild || Candidate.m_pParent || Candidate.m_pChild ||
 		Candidate.m_aEntities[ENTTYPE_PLASMA].m_pFirst || Candidate.m_PracticeGuns.Size() ||
+		Candidate.m_aEntities[ENTTYPE_LIGHT].m_pFirst || Candidate.m_aEntities[ENTTYPE_DRAGGER].m_pFirst ||
+		Candidate.m_aEntities[ENTTYPE_PICKUP].m_pFirst ||
 		!HasParticipant(Next.m_Local) || (Next.m_Dummy >= 0 && !HasParticipant(Next.m_Dummy)))
 		return false;
 
@@ -2248,6 +2251,16 @@ bool CGameWorld::AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticip
 	const int64_t Delta = static_cast<int64_t>(Candidate.GameTick()) - GameTick();
 	if(!m_PracticeGuns.ShiftTicks(Delta, EMode::CHECK))
 		return false;
+	// 角色回到锚点可以清除在途弹体，平台上的灯、拖拽和拾取物仍属于当前练习时间线。
+	for(auto *pEnt = m_aEntities[ENTTYPE_LIGHT].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+	{
+		auto *pLight = dynamic_cast<CPracticeLight *>(pEnt);
+		if(!pLight || !pLight->ShiftEvalTick(Delta, EMode::CHECK))
+			return false;
+	}
+	for(auto *pEnt = m_aEntities[ENTTYPE_DRAGGER].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+		if(!dynamic_cast<CDragger *>(pEnt))
+			return false;
 	auto &Plasmas = m_aEntities[ENTTYPE_PLASMA];
 	if(KeepShots)
 	{
@@ -2264,6 +2277,23 @@ bool CGameWorld::AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticip
 	dbg_assert(Shifted, "Prechecked practice gun timestamps must fit");
 	m_PracticeGuns.RebindCooldowns(Previous, Next);
 	Candidate.m_PracticeGuns = std::move(m_PracticeGuns);
+	Candidate.m_MoverPhase = m_MoverPhase;
+	Candidate.ShiftMoverPhase(Delta);
+	for(auto *pEnt = m_aEntities[ENTTYPE_LIGHT].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+	{
+		const bool ShiftedLight = static_cast<CPracticeLight *>(pEnt)->ShiftEvalTick(Delta, EMode::COMMIT);
+		dbg_assert(ShiftedLight, "Prechecked practice light timestamps must fit");
+	}
+	for(auto *pEnt = m_aEntities[ENTTYPE_DRAGGER].m_pFirst; pEnt; pEnt = pEnt->NextEntity())
+	{
+		auto *pDragger = static_cast<CDragger *>(pEnt);
+		// 回到锚点时解除原牵引，等下一次平台步进重新选人。普通重绑保留同一参与者。
+		pDragger->m_TargetId = KeepShots ? Previous.Rebind(pDragger->m_TargetId, Next) : -1;
+	}
+	// 按整链保留原顺序、平台离格速度和旋转角。AdoptCleanWorld 统一接管指针及索引。
+	for(int Type : {ENTTYPE_LIGHT, ENTTYPE_DRAGGER, ENTTYPE_PICKUP})
+		Candidate.m_aEntities[Type] = std::exchange(m_aEntities[Type], SEntityList{});
+	Candidate.m_MovingPickupCount = m_MovingPickupCount;
 	if(KeepShots)
 	{
 		for(auto *pEntity = Plasmas.m_pFirst; pEntity;)
@@ -2303,6 +2333,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	Candidate.m_SnapshotUpdateFailed = false;
 	Candidate.m_PendingHookLinks.clear();
 	Candidate.m_MovingPickupCount = 0;
+	Candidate.m_MoverPhase = 0;
 	m_aEntities = std::exchange(Candidate.m_aEntities, TEntityLists{});
 	m_pDoorOrder = std::exchange(Candidate.m_pDoorOrder, nullptr);
 	const size_t Count = m_aEntities[ENTTYPE_CHARACTER].m_Count;
@@ -2430,6 +2461,7 @@ void CGameWorld::ResetForReplacement(const CGameWorld &From, const SPreparedCopy
 		!m_CharacterIdsUnique || !From.HasInternalCharacterIndex() || m_CharacterIds != From.m_CharacterIds)
 		ResetCharacterIndex();
 	m_GameTick = From.m_GameTick;
+	m_MoverPhase = From.m_MoverPhase;
 	m_LocalClientId = From.m_LocalClientId;
 	m_ReadingSnapshot = From.m_ReadingSnapshot;
 	m_SnapshotUpdateFailed = From.m_SnapshotUpdateFailed;
@@ -2523,6 +2555,7 @@ void CGameWorld::Clear()
 	m_PendingHookLinks.clear();
 	ClearEntities(nullptr);
 	m_PracticeGuns = {};
+	m_MoverPhase = 0;
 	// 清图时逐个摘链会临时取消唯一性。外部单独摘下的角色仍在索引中时保留慢路径。
 	m_CharacterIdsUnique = m_CharacterIds.empty();
 }

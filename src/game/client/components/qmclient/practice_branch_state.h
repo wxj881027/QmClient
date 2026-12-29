@@ -274,10 +274,10 @@ inline EQmPracticeTransientFailureAction QmResolvePracticeTransientFailure(int C
 // 重新 fork 会把分支世界换回服务器世界的开关状态，练习里 /setswitch 的改动会因此
 // 丢失。把旧分支的开关状态搬进新分支：定时开关的结束/更新时间按 tick 差平移，
 // 剩余时长保持不变；无限期开关的 tick 是 0，不平移。开关数量对不上（换图）时整份放弃。
-inline void QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std::vector<SSwitchers> &vSource, int64_t TickDelta)
+[[nodiscard]] inline bool QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std::vector<SSwitchers> &vSource, int64_t TickDelta)
 {
 	if(vSource.size() != vTarget.size())
-		return;
+		return false;
 	// 整份预检后再发布。任何正数时间戳平移越界时保留新世界状态，避免混合两条时间轴。
 	for(const auto &Row : vSource)
 	{
@@ -287,7 +287,7 @@ inline void QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std
 			const int Last = Row.m_aLastUpdateTick[Team];
 			if((End > 0 && !QmTickShift::CanShift(End, TickDelta)) ||
 				(Last > 0 && !QmTickShift::CanShift(Last, TickDelta)))
-				return;
+				return false;
 		}
 	}
 	for(size_t Index = 0; Index < vTarget.size(); Index++)
@@ -302,6 +302,7 @@ inline void QmCarryPracticeSwitchers(std::vector<SSwitchers> &vTarget, const std
 		}
 		vTarget[Index] = Carried;
 	}
+	return true;
 }
 
 // 事件屏障：<= BarrierTick 的分支 tick 已经创建并消费过预测事件。

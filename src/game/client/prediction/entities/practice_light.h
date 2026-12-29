@@ -17,7 +17,6 @@ class CPracticeLight : public CEntity
 	vec2 m_To;
 	vec2 m_Core;
 	int m_EvalTick;
-	int m_Tick;
 
 	void Move();
 	void Step();

@@ -5,6 +5,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 // 预测循环的 tick 范围与发布节拍。主循环按本地时钟推进，
 // 视觉循环负责快速输入外推；两条循环共用这里的判定。
 TEST(QmPracticePredictPlan, MainLoopCatchesUpEveryMissingTick)
@@ -170,6 +172,45 @@ TEST(QmPracticeClock, LongLocalSuspensionDoesNotCreateSimulationBacklog)
 	EXPECT_EQ(Clock.Tick(), 800);
 	EXPECT_TRUE(Clock.Advance(60 * time_freq() + time_freq() / 50, 50));
 	EXPECT_EQ(Clock.Tick(), 801);
+}
+
+TEST(QmPracticeClock, OverflowPreservesThePreviousWholeAndFractionalSample)
+{
+	CPracticeClock Clock;
+	Clock.Start(std::numeric_limits<int>::max() - 1, 0);
+	EXPECT_FALSE(Clock.Advance(time_freq() / 100, 50));
+	const float Intra = Clock.IntraTick();
+	EXPECT_FALSE(Clock.Advance(time_freq(), 50));
+	EXPECT_EQ(Clock.Tick(), std::numeric_limits<int>::max() - 1);
+	EXPECT_EQ(Clock.IntraTick(), Intra);
+	EXPECT_TRUE(Clock.Advance((time_freq() + 49) / 50, 50));
+	EXPECT_EQ(Clock.Tick(), std::numeric_limits<int>::max());
+}
+
+TEST(QmPracticeClock, LargeTimeDiscontinuityKeepsThePhaseAndCanResume)
+{
+	CPracticeClock Clock;
+	Clock.Start(100, std::numeric_limits<int64_t>::min());
+	const auto Now = std::numeric_limits<int64_t>::max() - time_freq();
+	EXPECT_FALSE(Clock.Advance(Now, 50));
+	EXPECT_EQ(Clock.Tick(), 100);
+	EXPECT_TRUE(Clock.Advance(Now + time_freq(), 50));
+	EXPECT_EQ(Clock.Tick(), 150);
+}
+
+TEST(QmPracticePredictPlan, LastRepresentableTickIsExecutedOnceWithoutWrappingThePreview)
+{
+	constexpr int Last = std::numeric_limits<int>::max();
+	const auto Plan = QmBuildPracticePredictTickPlan(Last - 1, Last, 0, true);
+	EXPECT_EQ(Plan.StepCount(), 1);
+	EXPECT_TRUE(Plan.Covers(Last));
+	EXPECT_TRUE(QmBuildPracticePredictTickPlan(Last, Last, 0, true).Empty());
+	const auto Preview = QmBuildPracticePredictTickPlan(Last - 1, Last - 1, 3, true);
+	EXPECT_TRUE(Preview.Empty());
+	EXPECT_EQ(Preview.m_FinalTickSelf, Last - 1);
+	const auto Gap = QmBuildPracticePredictTickPlan(std::numeric_limits<int>::min(), Last, 0, true);
+	EXPECT_EQ(Gap.StepCount(), 4294967295LL);
+	EXPECT_TRUE(QmPracticeCatchUpNeedsShift(Gap.StepCount(), 50));
 }
 
 TEST(QmPracticePredictPlan, ClockTargetKeepsBranchTickWhenPredTickUninitialized)

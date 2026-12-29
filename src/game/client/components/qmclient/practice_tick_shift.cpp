@@ -55,6 +55,8 @@ bool QmPractice::ShiftWorldTicks(CGameWorld &World, int64_t Delta, std::span<int
 	while(CEntity *pEnt = LightIterator.Next())
 		if(auto *pLight = dynamic_cast<CPracticeLight *>(pEnt); pLight && !pLight->ShiftEvalTick(Delta, Mode))
 			return false;
+	if(Mode == QmTickShift::EMode::COMMIT)
+		World.ShiftMoverPhase(Delta);
 	return true;
 }
 
@@ -64,4 +66,13 @@ bool QmPractice::TryShiftTicks(CGameWorld &World, int64_t Delta, std::span<int> 
 		return true;
 	// 同一主线程内无回调/分配，检查与提交之间各时间字段不被其它 owner 改写。
 	return ShiftWorldTicks(World, Delta, LastAttackTicks, QmTickShift::EMode::CHECK) && ShiftWorldTicks(World, Delta, LastAttackTicks, QmTickShift::EMode::COMMIT);
+}
+
+bool QmPractice::TrySetWorldTick(CGameWorld &World, int TargetTick)
+{
+	const int64_t Delta = static_cast<int64_t>(TargetTick) - World.GameTick();
+	if(Delta >= 0)
+		return TryShiftTicks(World, Delta, {});
+	using QmTickShift::EMode;
+	return ShiftWorldTicks(World, Delta, {}, EMode::CHECK) && ShiftWorldTicks(World, Delta, {}, EMode::COMMIT);
 }

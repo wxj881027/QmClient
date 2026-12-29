@@ -26,7 +26,6 @@ class CDragger : public CEntity
 	int m_TargetId;
 	vec2 m_PlaybackStartPos;
 	int m_PlaybackTick;
-	int m_Tick;
 
 	bool SwitchEnabled(int Team) const;
 	bool CanReach(vec2 Target);
