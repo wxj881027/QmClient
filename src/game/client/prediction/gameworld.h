@@ -158,6 +158,16 @@ public:
 	// 按值返回进入循环时的登记集合。循环内可删除角色，访问前仍用 ID 查当前对象。
 	CClientIdSet CharacterIds() const { return m_CharacterIds; }
 
+	// 按玩家编号顺序读取本次发布开始时的登记集合。只在回调期间借用当前角色。
+	template<typename F>
+	void VisitCharacters(const F &Visit) const
+	{
+		CharacterIds().VisitSnapshot([&](int Id) {
+			if(const auto *pCharacter = m_apCharacters[Id])
+				Visit(Id, *pCharacter);
+		});
+	}
+
 	// from gamecontext
 	void CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage, int ActivatedTeam, CClientMask Mask, int Id = -1);
 

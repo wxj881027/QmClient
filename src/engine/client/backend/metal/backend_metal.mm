@@ -2944,13 +2944,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			m_StreamRun.Discard();
 			return false;
 		};
-		const auto Draw = m_StreamRun.Take<true>(Command);
+		const auto Draw = m_StreamRun.Take<true, sizeof(SMetalTextUniforms), gs_StreamAlignment>(Command);
 		if(!Draw.m_Count)
 			return Fail();
 		const CGraphicsStreamRun::SProjection Projection{State.m_ScreenTL, State.m_ScreenBR, Dither};
 		SFrameSlot &Frame = m_aFrameSlots[m_CurrentFrameSlot];
 		size_t ParamOffset = 0;
-		if(Draw.m_UploadBytes || !(Projection == m_StreamProjection))
+		if(Draw.m_UploadBytes || m_StreamUniforms == nil || !(Projection == m_StreamProjection))
 		{
 			SMetalUniforms Uniforms{};
 			if(!BuildMvp(State, Uniforms.m_MVP))
@@ -3008,10 +3008,10 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		{
 			const auto &Surface = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw &>(Command);
 			const size_t Offset = SDeviceMaterialIndices::SurfaceFirst(Surface.m_Pattern) * sizeof(uint16_t);
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Surface.m_PrimCount * 6 indexType:MTLIndexTypeUInt16 indexBuffer:m_MaterialIndexBuffer indexBufferOffset:Offset];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Surface.m_PrimCount * 6 indexType:MTLIndexTypeUInt16 indexBuffer:m_MaterialIndexBuffer indexBufferOffset:Offset instanceCount:1 baseVertex:Draw.m_First baseInstance:0];
 		}
 		else if(Draw.m_Primitive == EPrimitiveType::QUADS)
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Draw.m_Count / 4 * 6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:Draw.m_First / 4 * 6 * sizeof(uint32_t)];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Draw.m_Count / 4 * 6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:0 instanceCount:1 baseVertex:Draw.m_First baseInstance:0];
 		else
 			[m_CurrentRenderEncoder drawPrimitives:Draw.m_Primitive == EPrimitiveType::LINES ? MTLPrimitiveTypeLine : MTLPrimitiveTypeTriangle vertexStart:Draw.m_First vertexCount:Draw.m_Count];
 		return true;
@@ -3239,14 +3239,15 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 	}
 
-	bool PrepareContainerPipeline(const CCommandBuffer::SState &State, size_t Pipeline, SBufferSlot &Buffer, size_t UniformOffset, size_t InstanceOffset = 0)
+	bool PrepareContainerPipeline(const CCommandBuffer::SState &State, size_t Pipeline, SBufferSlot &Buffer, size_t UniformOffset,
+		size_t InstanceOffset = 0, id<MTLBuffer> UniformPage = nil)
 	{
 		id<MTLRenderPipelineState> pPipeline = CurrentPipeline(Pipeline);
 		if(static_cast<size_t>(State.m_BlendMode) > static_cast<size_t>(EMetalBlendMode::ADDITIVE) || pPipeline == nil)
 			return false;
 		[m_CurrentRenderEncoder setRenderPipelineState:pPipeline];
 		const auto Stream = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
-		__unsafe_unretained id<MTLBuffer> aBuffers[] = {Buffer.m_Buffer, Stream, Stream};
+		__unsafe_unretained id<MTLBuffer> aBuffers[] = {Buffer.m_Buffer, UniformPage != nil ? UniformPage : Stream, Stream};
 		const NSUInteger aOffsets[] = {0, UniformOffset, InstanceOffset};
 		[m_CurrentRenderEncoder setVertexBuffers:aBuffers offsets:aOffsets withRange:NSMakeRange(0, InstanceOffset ? 3 : 2)];
 		MarkBufferUse(Buffer);
@@ -3498,6 +3499,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			mem_copy(pDst + sizeof(Uniforms), Draw.m_pVertices, GlyphBytes);
 			m_StreamVertices = Data;
 			m_StreamVertexOffset = Offset + sizeof(Uniforms);
+			// 以文字开头的连续区还没有普通绘制常量，不能沿用上一段的页和投影。
+			m_StreamUniforms = nil;
 		}
 
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
@@ -3539,11 +3542,24 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(Outlines)
 		{
 			static_assert(sizeof(TCommand::SOutline) == 2 * sizeof(vec4));
-			size_t Offset = 0;
-			if(!AllocateUniformData(Command.m_pOutlines, Command.m_OutlineCount * sizeof(TCommand::SOutline), Offset) || !PrepareContainerPipeline(Command.m_State, gs_TextOutline, *pBuffer, Offset))
+			// Metal 着色器通过指针读取实例，允许相邻文字共用最多 8 KiB。正文常量可以切页，描边必须沿用首批页。
+			constexpr unsigned LayerLimit = 8192 / sizeof(TCommand::SOutline);
+			const auto Draw = m_StreamRun.TakeText(Command, nullptr, LayerLimit);
+			if(!Draw.m_Count)
+				return false;
+			if(Draw.m_UploadBytes)
+			{
+				if(!AllocateUniformData(Draw.m_pVertices, Draw.m_UploadBytes, m_StreamUniformOffset))
+				{
+					m_StreamRun.Discard();
+					return false;
+				}
+				m_StreamUniforms = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+			}
+			if(!PrepareContainerPipeline(Command.m_State, gs_TextOutline, *pBuffer, m_StreamUniformOffset, 0, m_StreamUniforms))
 				return false;
 			[m_CurrentRenderEncoder setFragmentBytes:&TextureSize length:sizeof(TextureSize) atIndex:1];
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_DrawNum) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:IndexOffset instanceCount:Command.m_OutlineCount];
+			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(Command.m_DrawNum) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:IndexOffset instanceCount:Draw.m_Count baseVertex:0 baseInstance:Draw.m_First];
 			if(!Command.m_BodyAfterOutlines)
 				return true;
 		}
@@ -4423,7 +4439,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	void StartCommands(const CCommandBuffer &Buffer) override
 	{
 		m_ContinuesOnOverlay = Buffer.m_ContinuesOnOverlay;
-		m_StreamRun.Begin(Buffer);
+		m_StreamRun.Begin(Buffer, true);
 		const size_t EstimatedRenderCallCount = Buffer.m_RenderCallCount;
 		const bool PerfEnabled = g_Config.m_QmMacosGraphicsDiagnostics != 0 || g_Config.m_QmGraphicsTrace != 0;
 		if(PerfEnabled != m_MetalPerfEnabled)

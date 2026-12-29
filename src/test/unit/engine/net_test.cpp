@@ -188,6 +188,11 @@ TEST_F(CClientReceiveQueues, DummyCanWakeAnIdleMainAndPrefetchNeverOverwritesThe
 	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
 	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "first", 5), 5);
 	ASSERT_FALSE(net_udp_queues_empty(aSockets, std::size(aSockets), 1s));
+#if defined(CONF_FAMILY_WINDOWS)
+	// 已到达的分身报文无需启动计时器，重复查询也不能消费报文。
+	EXPECT_EQ(net_udp_wait_input(aSockets, std::size(aSockets), 500us, nullptr, false), ENetUdpWake::READABLE);
+	EXPECT_EQ(net_udp_wait_input(&aSockets[1], 1, 500us, nullptr, true), ENetUdpWake::READABLE);
+#endif
 	EXPECT_EQ(net_socket_read_wait(m_Main.get(), 0ns), 0);
 	NETADDR From{};
 	unsigned char *pData = nullptr;
@@ -338,6 +343,40 @@ TEST_F(CClientReceiveQueues, ExpiredReadBudgetLeavesTheNextDatagramQueuedWithout
 	EXPECT_FALSE(Drained);
 	EXPECT_EQ(Client.Recv(&Chunk, &Token, false, &Drained, 0), 0);
 	EXPECT_TRUE(Drained);
+}
+
+TEST_F(CClientReceiveQueues, ResumedControlOnlyReadsKeepTheirLimitAndAChunkResetsIt)
+{
+	InitNetBase();
+	m_Dummy.reset();
+	CNetClient Client;
+	ASSERT_TRUE(Client.Open(m_Target));
+	CNetChunk Chunk{};
+	SECURITY_TOKEN Token{};
+	CNetClient::CReceiveTurn Turn;
+	using EReceive = CNetClient::EReceive;
+
+	// 过去的截止时间确保每次仅消费一报。逐次送入避免依赖系统 UDP 缓冲大小。
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "", 0), 0);
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	ASSERT_EQ(Client.ReceiveChunk(&Chunk, &Token, false, Turn, 0), EReceive::YIELDED);
+	CNetBase::SendPacketConnless(m_Sender.get(), &m_Target, "ok", 2, false, nullptr);
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	ASSERT_EQ(Client.ReceiveChunk(&Chunk, &Token, false, Turn, 0), EReceive::CHUNK);
+	ASSERT_EQ(Chunk.m_DataSize, 2);
+	EXPECT_EQ(mem_comp(Chunk.m_pData, "ok", 2), 0);
+
+	for(int i = 1; i <= 64; ++i)
+	{
+		ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "", 0), 0);
+		ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+		ASSERT_EQ(Client.ReceiveChunk(&Chunk, &Token, false, Turn, 0), i == 64 ? EReceive::STOPPED : EReceive::YIELDED);
+	}
+
+	CNetClient::CReceiveTurn Next;
+	EXPECT_EQ(Client.ReceiveChunk(&Chunk, &Token, false, Next, 0), EReceive::DRAINED);
+	Client.Close();
+	EXPECT_EQ(Client.ReceiveChunk(&Chunk, &Token, false, Next, 0), EReceive::STOPPED);
 }
 
 TEST_F(CClientReceiveQueues, ClosingAConnectingClientDetachesAllSocketUsersBeforeReopen)
@@ -1219,6 +1258,49 @@ TEST_F(CClientReceiveQueues, FailedReliableEnqueueDoesNotReserveSequenceOrForget
 	Ack.m_Ack = Count + 1;
 	ASSERT_EQ(Connection.Feed(&Ack, &m_Target), 1);
 	EXPECT_EQ(Connection.PendingResendCount(), 0);
+}
+
+TEST_F(CClientReceiveQueues, ControlOnlyHandshakeAndCloseRequireServiceEvenWithAnEmptyQueue)
+{
+	InitNetBase();
+	using ETransition = CNetClient::ETransition;
+	NETADDR Bind = m_Target;
+	Bind.port = 0;
+	CNetClient Client;
+	EXPECT_EQ(Client.PendingTransition(true), ETransition::NONE);
+	ASSERT_TRUE(Client.Open(Bind));
+	Client.Connect(&m_Target, 1);
+	ASSERT_EQ(Client.PendingTransition(true), ETransition::NONE);
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	NETADDR Peer{};
+	unsigned char *pConnect = nullptr;
+	ASSERT_GT(net_udp_recv(m_Dummy.get(), &Peer, &pConnect), 0);
+
+	CNetChunk Chunk{};
+	SECURITY_TOKEN Token{};
+	bool Drained = false;
+	CNetBase::SendControlMsg(m_Dummy.get(), &Peer, 0, NET_CTRLMSG_CONNECTACCEPT, nullptr, 0, NET_SECURITY_TOKEN_UNSUPPORTED);
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 0);
+	ASSERT_TRUE(Drained);
+	EXPECT_FALSE(Client.HasBufferedPacket());
+	ASSERT_EQ(Client.State(), NETSTATE_ONLINE);
+	EXPECT_EQ(Client.PendingTransition(true), ETransition::CONNECTED);
+	// 握手变化未消费前可重复查询。资料发送后，已在线的连接不再触发空转。
+	EXPECT_EQ(Client.PendingTransition(true), ETransition::CONNECTED);
+	EXPECT_EQ(Client.PendingTransition(false), ETransition::NONE);
+
+	CNetBase::SendControlMsg(m_Dummy.get(), &Peer, 0, NET_CTRLMSG_CLOSE, nullptr, 0, NET_SECURITY_TOKEN_UNSUPPORTED);
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 0);
+	ASSERT_TRUE(Drained);
+	EXPECT_EQ(Client.PendingTransition(false), ETransition::DISCONNECT);
+	EXPECT_EQ(Client.PendingTransition(true), ETransition::DISCONNECT);
+	Client.Update();
+	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
+	EXPECT_EQ(Client.PendingTransition(false), ETransition::NONE);
+	Client.Close();
+	EXPECT_EQ(Client.PendingTransition(true), ETransition::NONE);
 }
 
 TEST_F(CClientReceiveQueues, ClientDrainsBorrowedChunksBeforeReadingAnotherDatagramOrClosing)

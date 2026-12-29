@@ -10118,15 +10118,8 @@ void CMenus::OnUpdate()
 		if(auto *pBrowser = dynamic_cast<CServerBrowser *>(ServerBrowser()))
 			pBrowser->RequestResort();
 	}
-	if((m_MapDifficultyCatalog.DdnetCacheDirty() || m_MapDifficultyCatalog.AxiomCacheDirty()) && Now >= m_NextDifficultySave)
-	{
-		// 多个房间连续返回时合并落盘，写入失败则保留内存数据等待重试。
-		m_NextDifficultySave = Now + 10 * time_freq();
-		if(m_MapDifficultyCatalog.DdnetCacheDirty() && !m_MapDifficultyCatalog.SaveDdnetCache(Storage()))
-			log_warn("map_difficulty", "could not save DDNet map difficulty cache");
-		if(m_MapDifficultyCatalog.AxiomCacheDirty() && !m_MapDifficultyCatalog.SaveAxiomCache(Storage()))
-			log_warn("map_difficulty", "could not save Axiom map difficulty cache");
-	}
+	if(m_MapDifficultyCatalog.DdnetCacheDirty() || m_MapDifficultyCatalog.AxiomCacheDirty())
+		m_MapDifficultyCatalog.PollCacheWrites(*Storage(), *Engine(), Now);
 
 	// QmClient: 游戏中菜单关闭时的空闲帧，提前完成 ESC 文本 plan 收集与预建
 	// （operation 固定为 ingame_esc_open 以命中打开时的缓存），避免打开时同步

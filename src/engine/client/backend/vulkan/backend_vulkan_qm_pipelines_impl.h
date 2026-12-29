@@ -483,7 +483,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_DrawMesh3D(const CCommandBuffe
 	ExecBuffer.m_HasDynamicState = true;
 	BindPipeline(MAIN_THREAD_INDEX, CommandBuffer, ExecBuffer, PipeLine);
 
-	BindVertexBuffer(MAIN_THREAD_INDEX, CommandBuffer, Mesh.m_Buffer, Mesh.m_Offset);
+	const auto FirstVertex = BindVertices<GL_SVertex3D>(MAIN_THREAD_INDEX, CommandBuffer, Mesh.m_Buffer, Mesh.m_Offset);
 
 	SDeviceDescriptorSet TexDescriptor = m_Render3DFallbackTexture.m_aVKStandardTexturedDescrSets[1];
 	bool UseAtlas = false;
@@ -501,7 +501,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_DrawMesh3D(const CCommandBuffe
 	PushConstants.m_PressScale = m_Active3DPressScale;
 	PushConstants.m_UseAtlas = (UseAtlas && pCommand->m_Options.m_UseAtlas) ? 1 : 0;
 	PushDrawConstants(MAIN_THREAD_INDEX, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, PushConstants);
-	Draw(MAIN_THREAD_INDEX, CommandBuffer, Mesh.m_VertexCount, 1, 0, 0);
+	Draw(MAIN_THREAD_INDEX, CommandBuffer, Mesh.m_VertexCount, 1, static_cast<uint32_t>(FirstVertex), 0);
 	return true;
 }
 
@@ -672,7 +672,7 @@ inline bool CCommandProcessorFragment_Vulkan::DrawProcedural(const T *pCommand, 
 	if(VKBuffer == VK_NULL_HANDLE && !UploadVertexRun(ExecBuffer.m_ThreadIndex, *pCommand, VKBuffer, BufferOff, pCommand->m_pInstances, sizeof(SInstance) * pCommand->m_Count))
 		return false;
 	// 每个实例固定使用同一个四边形；偏移只作用于实例属性，不改变着色器中的角点编号。
-	const auto FirstInstance = static_cast<uint32_t>(BindStreamVertices<SInstance>(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, BufferOff));
+	const auto FirstInstance = static_cast<uint32_t>(BindVertices<SInstance>(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, BufferOff));
 	BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 	if constexpr(Entity)
 	{

@@ -1993,6 +1993,9 @@ void CClient::DummyConnect()
 		return;
 	}
 
+	const NETADDR *pMainAddr = m_aNetClient[CONN_MAIN].ServerAddress();
+	if(!pMainAddr)
+		return;
 	m_LastDummyConnectTime = GlobalTime();
 	m_aDidPostConnect[CONN_DUMMY] = false;
 	m_aRconAuthed[1] = 0;
@@ -2001,9 +2004,6 @@ void CClient::DummyConnect()
 	g_Config.m_ClDummyCopyMoves = 0;
 	g_Config.m_ClDummyHammer = 0;
 
-	const NETADDR *pMainAddr = m_aNetClient[CONN_MAIN].ServerAddress();
-	if(!pMainAddr)
-		return;
 	m_DummyConnecting = true;
 	// connect to the server
 	if(IsSixup())
@@ -2024,6 +2024,7 @@ void CClient::DummyDisconnect(const char *pReason)
 	ResetSnapshotStream(CONN_DUMMY);
 	m_aGamePingProbes[CONN_DUMMY].Reset();
 	m_InputTiming.DisconnectDummy();
+	m_DummySendConnInfo = false;
 	m_DummyConnected = false;
 	m_DummyConnecting = false;
 	m_DummyReconnectOnReload = false;
@@ -4146,6 +4147,14 @@ int CClient::ConnectNetTypes() const
 	return NetType;
 }
 
+CNetClient::ETransition CClient::ConnectionTransition(int Conn) const
+{
+	if(State() == IClient::STATE_DEMOPLAYBACK)
+		return CNetClient::ETransition::NONE;
+	const bool AwaitingConnect = Conn == CONN_MAIN ? State() == IClient::STATE_CONNECTING : m_DummySendConnInfo;
+	return m_aNetClient[Conn].PendingTransition(AwaitingConnect);
+}
+
 void CClient::PumpNetwork()
 {
 	PollConnectionLookup();
@@ -4188,7 +4197,7 @@ void CClient::PumpNetwork()
 		}
 
 		// check if main was connected
-		if(State() == IClient::STATE_CONNECTING && m_aNetClient[CONN_MAIN].State() == NETSTATE_ONLINE)
+		if(ConnectionTransition(CONN_MAIN) == CNetClient::ETransition::CONNECTED)
 		{
 			// we switched to online
 			m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", "connected, sending info", gs_ClientNetworkPrintColor);
@@ -4197,7 +4206,7 @@ void CClient::PumpNetwork()
 			SendInfo(CONN_MAIN);
 		}
 		// progress on dummy connect when the connection is online
-		if(m_DummySendConnInfo && m_aNetClient[CONN_DUMMY].State() == NETSTATE_ONLINE)
+		if(ConnectionTransition(CONN_DUMMY) == CNetClient::ETransition::CONNECTED)
 		{
 			m_DummySendConnInfo = false;
 			SendInfo(CONN_DUMMY);
@@ -4270,24 +4279,26 @@ void CClient::PumpNetwork()
 	SQmPerfWireMessage SlowestNetworkMessage;
 	int SlowestNetworkSixup = -1;
 	const auto Generation = m_ConnectionGeneration;
-	const auto Receive = [&](int Conn, std::chrono::nanoseconds Deadline) {
+	const auto Receive = [&](int Conn, std::chrono::nanoseconds SliceEnd, CNetClient::CReceiveTurn &Turn) {
 		if(Generation != m_ConnectionGeneration ||
 			(Conn == CONN_MAIN && m_pMapDownloadWriter && m_pMapDownloadWriter->Backlogged()))
-			return false;
-		int HasPacket;
+			return CNetClient::EReceive::STOPPED;
+		const auto Read = [&] { return m_aNetClient[Conn].ReceiveChunk(&Packet, &ResponseToken, IsSixup(), Turn, SliceEnd.count()); };
+		CNetClient::EReceive Status;
 		if(PerfEnabled)
 		{
 			CPerfTimer RecvTimer;
-			HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup(),
-				TrackSnapshotGap && Conn == SnapshotConn ? &SnapshotConnDrained : nullptr, Deadline.count());
+			Status = Read();
 			aNetworkRecvMs[Conn] += RecvTimer.ElapsedMs();
+			if(TrackSnapshotGap && Conn == SnapshotConn)
+				SnapshotConnDrained = Status == CNetClient::EReceive::DRAINED;
 		}
 		else
 		{
-			HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup(), nullptr, Deadline.count());
+			Status = Read();
 		}
-		if(!HasPacket)
-			return false;
+		if(Status != CNetClient::EReceive::CHUNK)
+			return Status;
 
 		if(PerfEnabled)
 		{
@@ -4297,7 +4308,7 @@ void CClient::PumpNetwork()
 		if(Packet.m_ClientId == -1)
 		{
 			if(ResponseToken != NET_SECURITY_TOKEN_UNKNOWN && !PreprocessConnlessPacket7(&Packet))
-				return true;
+				return Status;
 
 			if(PerfEnabled)
 			{
@@ -4318,7 +4329,7 @@ void CClient::PumpNetwork()
 			{
 				ProcessConnlessPacket(&Packet);
 			}
-			return true;
+			return Status;
 		}
 		if(Conn == CONN_MAIN || Conn == CONN_DUMMY)
 		{
@@ -4346,7 +4357,7 @@ void CClient::PumpNetwork()
 				ProcessServerPacket(&Packet, Conn, g_Config.m_ClDummy ^ Conn);
 			}
 		}
-		return true;
+		return Status;
 	};
 
 	int NetworkChunksProcessed = 0;
@@ -5693,6 +5704,7 @@ void CClient::Run()
 	constexpr DWORD HighResolution = 0x00000002;
 	const std::unique_ptr<void, decltype(&CloseHandle)> IdleTimer(
 		CreateWaitableTimerExW(nullptr, nullptr, HighResolution, TIMER_MODIFY_STATE | SYNCHRONIZE), &CloseHandle);
+	CNetworkWait::CInputHint WindowInput;
 	const auto TryWaitForIdle = [&IdleTimer](int64_t DueTime, uint32_t TimeoutMs) {
 		LARGE_INTEGER RelativeTime;
 		RelativeTime.QuadPart = DueTime;
@@ -6444,12 +6456,14 @@ void CClient::Run()
 		if(State() == IClient::STATE_QUITTING || State() == IClient::STATE_RESTARTING)
 			break;
 
-		// beNice
-		if(WakeTime != std::numeric_limits<int64_t>::max()
+		// 收到握手确认或关闭后，下一次 PumpNetwork 已能推进。保留原有连接处理顺序，
+		// 只跳过这次帧尾等待，避免限帧时双方都在等客户端发下一条消息。
+		bool WaitScheduled = WakeTime != std::numeric_limits<int64_t>::max();
 #if defined(CONF_PLATFORM_HARMONYOS)
-			|| QmHarmonyYieldLoop
+		WaitScheduled = WaitScheduled || QmHarmonyYieldLoop;
 #endif
-		)
+		if(WaitScheduled && ConnectionTransition(CONN_MAIN) == CNetClient::ETransition::NONE &&
+			ConnectionTransition(CONN_DUMMY) == CNetClient::ETransition::NONE)
 		{
 			m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::IDLE_WAIT);
 			const auto WaitStart = time_get_nanoseconds();
@@ -6501,23 +6515,41 @@ void CClient::Run()
 					DummyConnecting(),
 					State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING,
 					m_pMapDownloadWriter && m_pMapDownloadWriter->Backlogged()};
-				const auto PendingInput = [] {
+				const auto PendingInput = [&] {
 #if defined(CONF_FAMILY_WINDOWS)
-					// 系统键鼠和原始输入可能还没转换到 SDL 队列。只取提示，不派发消息。
-					if(HIWORD(GetQueueStatus(QS_INPUT)))
+					// 原始输入可能尚未转换成 SDL 事件。只观察提示，不提前取走或派发系统消息。
+					const DWORD Status = GetQueueStatus(QS_INPUT);
+					if(WindowInput.Observe(HIWORD(Status) & QS_INPUT, LOWORD(Status) & QS_INPUT))
 						return true;
 #endif
 					return SDL_HasEvents(SDL_EVENT_QUIT, SDL_EVENT_FINGER_CANCELED);
 				};
-				const auto WaitForRead = [Main, Dummy](bool ReadMain, bool ReadDummy, std::chrono::nanoseconds Slice) {
-					if(ReadMain && ReadDummy)
-					{
-						const NETSOCKET aSockets[] = {Main, Dummy};
-						return !net_udp_queues_empty(aSockets, std::size(aSockets), Slice);
-					}
-					return net_socket_read_wait(ReadMain ? Main : Dummy, Slice) != 0;
+				const auto WaitForRead = [&](bool ReadMain, bool ReadDummy, std::chrono::nanoseconds Slice, [[maybe_unused]] bool WatchInput) {
+					const NETSOCKET aSockets[] = {ReadMain ? Main : Dummy, Dummy};
+					const bool Both = ReadMain && ReadDummy;
+#if defined(CONF_FAMILY_WINDOWS)
+					if(WatchInput && Slice > 0ns)
+						return net_udp_wait_input(aSockets, Both ? 2 : 1, Slice, IdleTimer.get(), WindowInput.NewInputOnly());
+#endif
+					const bool Ready = Both ? !net_udp_queues_empty(aSockets, std::size(aSockets), Slice) :
+								  net_socket_read_wait(aSockets[0], Slice) != 0;
+					return Ready ? ENetUdpWake::READABLE : ENetUdpWake::QUIET;
 				};
-				m_NetworkWait.Wait(WaitStart, Deadline, Sources, time_get_nanoseconds, PendingInput, WaitForRead, SleepFor);
+				const auto WaitWhilePaused = [&](std::chrono::nanoseconds Delay) {
+#if defined(CONF_FAMILY_WINDOWS)
+					// 下载写盘或加载预算暂停网络时，仍允许窗口输入打断这一次短等待。
+					if(IdleTimer && Delay >= 100ns)
+					{
+						const auto Before = time_get_nanoseconds();
+						const auto Wake = net_udp_wait_input(nullptr, 0, Delay, IdleTimer.get(), WindowInput.NewInputOnly());
+						if(Wake == ENetUdpWake::QUIET || PendingInput())
+							return;
+						Delay -= time_get_nanoseconds() - Before;
+					}
+#endif
+					SleepFor(Delay);
+				};
+				m_NetworkWait.Wait(WaitStart, Deadline, Sources, time_get_nanoseconds, PendingInput, WaitForRead, WaitWhilePaused);
 			}
 #endif
 			if(m_QmPerfFileLoggerActive && Deadline > WaitStart)

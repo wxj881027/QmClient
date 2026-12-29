@@ -456,6 +456,9 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 #if !defined(BACKEND_AS_OPENGL_ES) && defined(GLEW_ARB_base_instance) && defined(GLEW_VERSION_4_2) && defined(glDrawArraysInstancedBaseInstance)
 	m_BaseInstance = (GLEW_VERSION_4_2 || GLEW_ARB_base_instance) && glDrawArraysInstancedBaseInstance != nullptr;
 #endif
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glDrawElementsBaseVertex)
+	m_BaseVertex = glDrawElementsBaseVertex != nullptr;
+#endif
 	m_LastStreamBuffer = 0;
 
 	if(m_ProceduralRingProgramValid || m_ProceduralEntityProgramValid)
@@ -1113,11 +1116,18 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 			m_aLastIndexBufferBound[Slot] = m_MaterialIndexBuffer;
 		}
 		const uintptr_t Offset = SDeviceMaterialIndices::SurfaceFirst(Surface.m_Pattern) * sizeof(uint16_t);
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glDrawElementsBaseVertex)
+		if(Draw.m_First)
+		{
+			glDrawElementsBaseVertex(GL_TRIANGLES, Surface.m_PrimCount * 6, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>(Offset), Draw.m_First);
+			return;
+		}
+#endif
 		glDrawElements(GL_TRIANGLES, Surface.m_PrimCount * 6, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>(Offset));
 	}
 	else if(Draw.m_Primitive == EPrimitiveType::QUADS)
 	{
-		// 共用索引表的偏移按四边形计，兼容没有 BaseVertex 的 GLES 和 WebGL。
+		// 对齐时继续直接定位四边形索引。非对齐起点只能来自支持基顶点的连续区。
 		if(Tex3D || Solid)
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		else if(m_aLastIndexBufferBound[Slot] != m_QuadDrawIndexBufferId)
@@ -1125,6 +1135,13 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 			m_aLastIndexBufferBound[Slot] = m_QuadDrawIndexBufferId;
 		}
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glDrawElementsBaseVertex)
+		if(Draw.m_First % 4)
+		{
+			glDrawElementsBaseVertex(GL_TRIANGLES, Draw.m_Count / 4 * 6, GL_UNSIGNED_INT, nullptr, Draw.m_First);
+			return;
+		}
+#endif
 		glDrawElements(GL_TRIANGLES, Draw.m_Count / 4 * 6, GL_UNSIGNED_INT, GraphicsQuadIndexOffset(Draw.m_First / 4));
 	}
 	else

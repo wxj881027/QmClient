@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <test/test.h>
 
+#include <limits>
 #include <type_traits>
 #include <vector>
 
@@ -39,6 +40,88 @@ namespace
 			std::memcpy(m_vData.data(), &Driver, sizeof(Driver));
 		}
 	};
+}
+
+TEST(VulkanVertexAddress, AdjacentTextContainersShareTheBindingAndKeepTheirByteOrigin)
+{
+	const auto Text = SQmVulkanVertexAddress::Split<20>(176);
+	const auto Sprite = SQmVulkanVertexAddress::Split<20>(256);
+	EXPECT_EQ(Text.m_BindingOffset, 16u);
+	EXPECT_EQ(Sprite.m_BindingOffset, Text.m_BindingOffset);
+	EXPECT_EQ(Text.m_First, 8);
+	EXPECT_EQ(Sprite.m_First, 12);
+	EXPECT_EQ(Sprite.m_BindingOffset + 20u * (Sprite.m_First + 7), 256u + 7u * 20u);
+}
+
+TEST(VulkanVertexAddress, TileStrideHandlesTexturedAndPositionOnlyStorage)
+{
+	EXPECT_EQ(SQmVulkanVertexAddress::TileStride(false), 8u);
+	EXPECT_EQ(SQmVulkanVertexAddress::TileStride(true), 12u);
+	const auto Plain = SQmVulkanVertexAddress::Tiles(160, false);
+	const auto Textured = SQmVulkanVertexAddress::Tiles(160, true);
+	EXPECT_EQ(Plain.m_BindingOffset, 0u);
+	EXPECT_EQ(Plain.m_First, 20);
+	EXPECT_EQ(Textured.m_BindingOffset, 4u);
+	EXPECT_EQ(Textured.m_First, 13);
+}
+
+TEST(VulkanVertexAddress, LargeOffsetsKeepEveryBitAndFallbackBeforeSignedIndexOverflow)
+{
+	constexpr VkDeviceSize High = (VkDeviceSize{1} << 32) + 16;
+	const auto Large = SQmVulkanVertexAddress::Split<40>(High);
+	EXPECT_EQ(Large.m_BindingOffset + 40u * static_cast<VkDeviceSize>(Large.m_First), High);
+
+	constexpr VkDeviceSize Limit = std::numeric_limits<int32_t>::max();
+	constexpr VkDeviceSize Last = (Limit - 3) * 20 + 4;
+	const auto Fits = SQmVulkanVertexAddress::Split<20>(Last, 3);
+	EXPECT_EQ(Fits.m_BindingOffset, 4u);
+	EXPECT_EQ(Fits.m_First, std::numeric_limits<int32_t>::max() - 3);
+	const auto Overflow = SQmVulkanVertexAddress::Split<20>(Last, 4);
+	EXPECT_EQ(Overflow.m_BindingOffset, Last);
+	EXPECT_EQ(Overflow.m_First, 0);
+	const auto Max = SQmVulkanVertexAddress::Split<20>(std::numeric_limits<VkDeviceSize>::max());
+	EXPECT_EQ(Max.m_BindingOffset, std::numeric_limits<VkDeviceSize>::max());
+	EXPECT_EQ(Max.m_First, 0);
+}
+
+TEST(VulkanVertexAddress, QuadChunksSelectTheirOwnParametersAfterRebasing)
+{
+	for(const bool Textured : {false, true})
+	{
+		const VkDeviceSize Stride = Textured ? 28 : 20;
+		const VkDeviceSize Offset = Textured ? 816 : 576;
+		const auto Range = SQmVulkanQuadRange::Make(Offset, Textured, 13, 515);
+		ASSERT_TRUE(Range);
+		EXPECT_EQ(SQmVulkanQuadRange::Stride(Textured), Stride);
+		EXPECT_EQ(Range->m_FirstIndex, 78u);
+		EXPECT_EQ(Range->m_FirstParameter, 20);
+		EXPECT_EQ(Range->m_Vertices.m_First, 28);
+		EXPECT_EQ(Range->m_Vertices.m_BindingOffset, Textured ? 32u : 16u);
+		// 着色器在每段内从零取参数。第二段中的第四个四边形须使用本段第三号参数。
+		for(const int Corner : {0, 1, 2, 3})
+		{
+			const int LocalVertex = 4 * (13 + 256 + 3) + Corner;
+			const int VertexIndex = LocalVertex + Range->m_Vertices.m_First;
+			EXPECT_EQ(VertexIndex / 4 - (Range->m_FirstParameter + 256), 3);
+			EXPECT_EQ(Range->m_Vertices.m_BindingOffset + Stride * VertexIndex, Offset + Stride * LocalVertex);
+		}
+	}
+}
+
+TEST(VulkanVertexAddress, InvalidMapRangesAreRejectedAndHugeBasesStayInBytes)
+{
+	EXPECT_FALSE(SQmVulkanQuadRange::Make(0, true, -1, 1));
+	EXPECT_FALSE(SQmVulkanQuadRange::Make(0, true, 0, 0));
+	EXPECT_FALSE(SQmVulkanQuadRange::Make(0, false, 1, GRAPHICS_MAX_CONTAINER_QUADS));
+	EXPECT_FALSE(SQmVulkanQuadRange::Make(0, false, 0, std::numeric_limits<size_t>::max()));
+	EXPECT_TRUE(SQmVulkanQuadRange::Make(0, false, 1, GRAPHICS_MAX_CONTAINER_QUADS - 1));
+
+	constexpr VkDeviceSize Offset = (VkDeviceSize{1} << 31) * 20 - 80;
+	const auto Range = SQmVulkanQuadRange::Make(Offset, false, 0, 2);
+	ASSERT_TRUE(Range);
+	EXPECT_EQ(Range->m_Vertices.m_First, 0);
+	EXPECT_EQ(Range->m_Vertices.m_BindingOffset, Offset);
+	EXPECT_EQ(Range->m_FirstParameter, 0);
 }
 
 TEST(VulkanDrawConstants, SubrangesRespectBothLayoutAndStageVisibility)

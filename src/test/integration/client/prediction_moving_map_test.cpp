@@ -1,5 +1,6 @@
 #include <base/mem.h>
 
+#include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/laser_data.h>
 #include <game/client/prediction/entities/projectile.h>
 #include <game/client/prediction/input_step.h>
@@ -9,8 +10,11 @@
 #include <game/mapitems.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_allocation_failure.h>
 #include <test/support/prediction_quad_map.h>
 #include <test/support/prediction_world.h>
+
+#include <array>
 
 namespace
 {
@@ -50,6 +54,17 @@ namespace
 			ASSERT_TRUE(m_Regular.CanResumePrediction(m_Snapshot, SERVER_TICK_SPEED));
 			m_Hold.m_TargetX = 100;
 			m_Hold.m_Hook = 1;
+		}
+
+		void AddPeer(int Id, int X)
+		{
+			CNetObj_Character Other{};
+			Other.m_X = X;
+			Other.m_Y = 256;
+			Other.m_HookedPlayer = -1;
+			Other.m_Weapon = WEAPON_HAMMER;
+			m_Regular.NetCharAdd(Id, &Other, nullptr, 0, false, true);
+			ASSERT_NE(m_Regular.GetCharacterById(Id), nullptr);
 		}
 
 		void ObserveFirstHook(CQpiBranch &Branch, bool WithTarget = false)
@@ -493,4 +508,145 @@ TEST_F(PredictionMovingMap, ChangingActorIdentityForcesNewProbeEvenWithAnIdentic
 	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 1, 0, Previous, true, Record));
 	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 1, 0, Previous, true, Record));
 	EXPECT_EQ(Calls, 3);
+}
+
+TEST_F(PredictionMovingMap, DelayedCopiedDirectionKeepsTheDummyShotAndHookOnTheCurrentAim)
+{
+	m_Regular.m_WorldConfig.m_PredictWeapons = true;
+	m_Regular.m_WorldConfig.m_InfiniteAmmo = true;
+	m_Regular.GlobalTuning()->m_JetpackStrength = 0.0f;
+	CNetObj_Character Other{};
+	Other.m_X = Other.m_Y = 256;
+	Other.m_HookedPlayer = -1;
+	Other.m_Weapon = WEAPON_GUN;
+	m_Regular.NetCharAdd(1, &Other, nullptr, 0, false, true);
+	auto *pDummy = m_Regular.GetCharacterById(1);
+	ASSERT_NE(pDummy, nullptr);
+	pDummy->SetWeaponGot(WEAPON_GUN, true);
+	pDummy->SetWeaponAmmo(WEAPON_GUN, -1);
+	pDummy->SetActiveWeapon(WEAPON_GUN);
+	pDummy->SetReloadTimer(0);
+
+	CNetObj_PlayerInput Previous{}, Main{};
+	Previous.m_Direction = -1;
+	Previous.m_TargetX = 100;
+	pDummy->OnDirectInput(&Previous);
+	pDummy->OnDirectInput(&Previous);
+	Main.m_Direction = 1;
+	Main.m_TargetY = -100;
+	const SDummyInputRoute Route{true, true, 0, 1, 1};
+	const auto Actual = Route.Preview(Previous, Main, Previous);
+	const auto Held = SDummyInputRoute::DelayedCopyWithIndependentButtons(Previous, Actual);
+	CQpiBranch Branch;
+	CGameWorld *pDelayed = nullptr;
+	const auto Capture = [&](int, bool, CGameWorld &World) { pDelayed = &World; };
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, 1, {&m_Hold, &Held, false}, false, Capture));
+	ASSERT_NE(pDelayed, nullptr);
+	const auto *pOther = pDelayed->GetCharacterById(1);
+	ASSERT_NE(pOther, nullptr);
+	EXPECT_EQ(pOther->Core()->m_Direction, -1);
+	ASSERT_EQ(pOther->Core()->m_HookState, HOOK_FLYING);
+	EXPECT_EQ(pOther->Core()->m_HookDir, vec2(0, -1));
+	const auto *pShot = static_cast<CProjectile *>(CGameWorld::CEntityIterator(pDelayed, CGameWorld::ENTTYPE_PROJECTILE).Next());
+	ASSERT_NE(pShot, nullptr);
+	EXPECT_EQ(pShot->GetOwner(), 1);
+	EXPECT_EQ(pShot->GetDirection(), pOther->Core()->m_HookDir);
+	EXPECT_EQ(pShot->NextEntity(), nullptr);
+	EXPECT_EQ(pDummy->Core()->m_HookState, HOOK_IDLE);
+	EXPECT_EQ(CGameWorld::CEntityIterator(&m_Regular, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
+}
+
+TEST_F(PredictionMovingMap, PreviewComparisonStillPublishesEveryActorAfterTheFirstDivergentPeer)
+{
+	ASSERT_NO_FATAL_FAILURE(AddPeer(MAX_CLIENTS - 1, 256));
+	ASSERT_NO_FATAL_FAILURE(AddPeer(3, 96));
+	ASSERT_NO_FATAL_FAILURE(AddPeer(MAX_CLIENTS / 2, 176));
+	CQpiBranch Branch;
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, -1, {&m_Hold, nullptr, false}, false, [](int, bool, CGameWorld &) {}));
+	ASSERT_NO_FATAL_FAILURE(Step(m_Regular));
+	ASSERT_EQ(Branch.Difference(m_Regular, 0), 0.0f);
+	m_Regular.GetCharacterById(3)->m_FreezeTime = 50;
+	const float Independent = Branch.Difference(m_Regular, 0);
+	ASSERT_FLOAT_EQ(Independent, 1.0f);
+
+	std::array<int, MAX_CLIENTS> aVisited{};
+	size_t Count = 0;
+	size_t Unfrozen = 0;
+	bool Allocated;
+	float Combined;
+	{
+		CPredictionAllocationFailure Failure;
+		Combined = Branch.DifferenceAndVisit(m_Regular, 0, [&](int Id, const CCharacter &Actor) {
+			aVisited[Count++] = Id;
+			if(Actor.m_FreezeTime)
+				return;
+			++Unfrozen;
+		});
+		Allocated = Failure.Triggered();
+	}
+	EXPECT_FALSE(Allocated);
+	EXPECT_FLOAT_EQ(Combined, Independent);
+	ASSERT_EQ(Count, 4u);
+	EXPECT_EQ(Unfrozen, 3u);
+	EXPECT_EQ(aVisited[0], 0);
+	EXPECT_EQ(aVisited[1], 3);
+	EXPECT_EQ(aVisited[2], MAX_CLIENTS / 2);
+	EXPECT_EQ(aVisited[3], MAX_CLIENTS - 1);
+}
+
+TEST_F(PredictionMovingMap, PreviewPublishesOnlyActualActorsWhenProbeMembershipChangesOrIsDiscarded)
+{
+	ASSERT_NO_FATAL_FAILURE(AddPeer(8, 96));
+	ASSERT_NO_FATAL_FAILURE(AddPeer(5, 192));
+	CQpiBranch Branch;
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, -1, {&m_Hold, nullptr, false}, false, [](int, bool, CGameWorld &) {}));
+	ASSERT_NO_FATAL_FAILURE(Step(m_Regular));
+	m_Regular.GetCharacterById(5)->Destroy();
+	int Calls = 0;
+	const auto Publish = [&](int Id, const CCharacter &Actor) {
+		EXPECT_EQ(&Actor, m_Regular.GetCharacterById(Id));
+		EXPECT_EQ(Id, Calls++ == 0 ? 0 : 8);
+	};
+	EXPECT_FLOAT_EQ(Branch.DifferenceAndVisit(m_Regular, 0, Publish), 1.0f);
+	EXPECT_EQ(Calls, 2);
+	Calls = 0;
+	Branch.Reset();
+	EXPECT_FLOAT_EQ(Branch.DifferenceAndVisit(m_Regular, 0, Publish), 0.0f);
+	EXPECT_EQ(Calls, 2);
+}
+
+TEST_F(PredictionMovingMap, CharacterVisitKeepsOriginalMembershipButChecksEachCurrentSlot)
+{
+	ASSERT_NO_FATAL_FAILURE(AddPeer(4, 112));
+	ASSERT_NO_FATAL_FAILURE(AddPeer(9, 192));
+	int Calls = 0;
+	m_Regular.VisitCharacters([&](int Id, const CCharacter &Actor) {
+		++Calls;
+		EXPECT_EQ(&Actor, m_Regular.GetCharacterById(Id));
+		if(Id == 0)
+		{
+			m_Regular.GetCharacterById(4)->Destroy();
+			AddPeer(7, 160);
+			return;
+		}
+		EXPECT_EQ(Id, 9);
+	});
+	EXPECT_EQ(Calls, 2);
+	EXPECT_NE(m_Regular.GetCharacterById(7), nullptr);
+}
+
+TEST_F(PredictionMovingMap, DiscardingTheDelayedProbeDuringPublicationStillVisitsActualPeers)
+{
+	ASSERT_NO_FATAL_FAILURE(AddPeer(3, 208));
+	CQpiBranch Branch;
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, -1, {&m_Hold, nullptr, false}, false, [](int, bool, CGameWorld &) {}));
+	ASSERT_NO_FATAL_FAILURE(Step(m_Regular));
+	int Calls = 0;
+	const auto Discard = [&](int Id, const CCharacter &) {
+		if(Id == 0)
+			Branch.Reset();
+		++Calls;
+	};
+	EXPECT_FLOAT_EQ(Branch.DifferenceAndVisit(m_Regular, 0, Discard), 0.0f);
+	EXPECT_EQ(Calls, 2);
 }

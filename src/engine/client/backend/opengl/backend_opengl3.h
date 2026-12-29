@@ -224,6 +224,7 @@ protected:
 	int m_LastStreamBuffer;
 	int m_CurrentStreamBuffer = 0;
 	bool m_BaseInstance = false;
+	bool m_BaseVertex = false;
 	CGraphicsStreamRun m_StreamRun;
 
 	TWGLuint m_QuadDrawIndexBufferId = 0;
@@ -268,7 +269,7 @@ protected:
 
 	// OpenGL 3 后端需要用同名 helper 替换基类的非虚实现，避免在热路径里改名扩散。
 	void UseProgram(CGLSLTWProgram *pProgram); // NOLINT(bugprone-derived-method-shadowing-base-method)
-	void StartCommands(const CCommandBuffer &Buffer) override { m_StreamRun.Begin(Buffer); }
+	void StartCommands(const CCommandBuffer &Buffer) override { m_StreamRun.Begin(Buffer, m_BaseVertex); }
 	void DrawStream(const CCommandBuffer::SCommand &Command);
 	void DrawStream(const CCommandBuffer::SCommand &Command, const CGraphicsStreamRun::SDraw &Draw);
 	void SetTextState(CGLSLTextProgram *pProgram, const CCommandBuffer::SCommand_RenderText &Command);

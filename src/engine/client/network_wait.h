@@ -1,6 +1,9 @@
 #ifndef ENGINE_CLIENT_NETWORK_WAIT_H
 #define ENGINE_CLIENT_NETWORK_WAIT_H
 
+#include <base/system.h>
+
+#include <engine/shared/network.h>
 #include <engine/shared/qm_loading_frame_budget.h>
 
 #include <algorithm>
@@ -21,6 +24,23 @@ class CNetworkWait
 	bool m_ReadWake = false;
 
 public:
+	// Win32 在同一队列里分别报告“已有”和“刚新增”的输入类型。残留的同一条提示只唤醒一次，
+	// 即使类型未变，新到的移动或按键依旧必须立即唤醒。SDL 自己的队列独立检查。
+	class CInputHint
+	{
+		uint32_t m_Observed = 0;
+
+	public:
+		bool Observe(uint32_t Pending, uint32_t Added)
+		{
+			const uint32_t New = Pending & (Added | ~m_Observed);
+			m_Observed = Pending;
+			return New != 0;
+		}
+
+		bool NewInputOnly() const { return m_Observed != 0; }
+	};
+
 	struct SConnection
 	{
 		bool m_Open;
@@ -86,7 +106,7 @@ public:
 	};
 
 	// 正常流量仍按轮转顺序排空各连接。积压时为尚未轮到的连接同时保留时间和块数，
-	// 空闲连接只探测一次，剩余额度可在本轮回给仍有包的连接。每次回调完整消费一个块。
+	// 空闲连接只探测一次。连续跳过控制包的连接也服从时间片，并可在其他连接之后接着读取。
 	template<int Connections, typename TClock, typename TReceive>
 	static SPumpResult PumpConnections(int First, TTime Start, TTime Budget, int MaxChunks, TClock &&Clock, TReceive &&Receive)
 	{
@@ -97,6 +117,7 @@ public:
 
 		const TTime Deadline = Start + Budget;
 		TTime Now = Start;
+		CNetClient::CReceiveTurn aTurns[Connections];
 		unsigned Active = (1u << Connections) - 1;
 		while(Active)
 		{
@@ -113,10 +134,10 @@ public:
 				--Waiting;
 				do
 				{
-					const bool Delivered = Receive(Conn, Deadline);
-					if(Delivered)
+					const auto Status = Receive(Conn, SliceEnd, aTurns[Conn]);
+					if(Status == CNetClient::EReceive::CHUNK)
 						++Result.m_Chunks;
-					else
+					else if(Status != CNetClient::EReceive::YIELDED)
 					{
 						Active &= ~Bit;
 						if(!Active)
@@ -132,7 +153,7 @@ public:
 							Result.m_NextFirst = (Conn + 1) % Connections;
 						return Result;
 					}
-					if(!Delivered)
+					if(Status != CNetClient::EReceive::CHUNK)
 						break;
 				} while(Result.m_Chunks < ChunkEnd && Now < SliceEnd);
 			}
@@ -175,8 +196,9 @@ public:
 			return;
 		}
 
-		// 系统套接字等待无法同时监听 SDL 事件。限制一次阻塞的长度，尾段保留调度余量。
-		// 收包只看就绪状态，键鼠事件仍全部由输入阶段按原顺序读取。
+		// 系统消息和 SDL 自身的队列并不等价。即便平台支持键鼠唤醒也保留原来的检查和尾段余量。
+		// 这里只看就绪状态，事件仍全部由输入阶段按原顺序读取。
+		bool WatchInput = true;
 		TTime CheckInputAt = Start + 250us;
 		while(Now < Deadline)
 		{
@@ -186,11 +208,25 @@ public:
 					return;
 				CheckInputAt = Now + 250us;
 			}
-			const auto Slice = std::clamp(Deadline - Now - 500us, 0ns, TTime(1ms));
-			if(Read(Main, Dummy, Slice))
+			auto Slice = std::clamp(Deadline - Now - 500us, 0ns, TTime(1ms));
+#if defined(CONF_FAMILY_WINDOWS)
+			// 旧的 Winsock 等待会把不足一毫秒的尾段截断成轮询。改用计时器后不能跨过
+			// 下一次 SDL 检查，手柄和后台推送的 SDL 事件未必能唤醒窗口消息队列。
+			if(WatchInput && Slice < 1ms)
+				Slice = std::min(Slice, CheckInputAt - Now);
+#endif
+			const auto Wake = Read(Main, Dummy, Slice, WatchInput);
+			if(Wake == ENetUdpWake::READABLE)
 			{
 				m_ReadWake = true;
 				return;
+			}
+			if(Wake == ENetUdpWake::LOCAL_INPUT || Wake == ENetUdpWake::FALLBACK)
+			{
+				if(PendingInput())
+					return;
+				// 系统也可能为非输入通知唤醒。遇到空唤醒或平台等待失败，本轮回退普通网络等待。
+				WatchInput = false;
 			}
 			Now = Clock();
 		}

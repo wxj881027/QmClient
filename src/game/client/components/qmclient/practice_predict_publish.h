@@ -75,13 +75,10 @@ bool QmPublishPracticePredictionBeforeStep(TSink &Sink, CGameWorld &World, const
 	}
 	if(Actions.m_PublishPrevOthers)
 	{
-		for(const int i : World.CharacterIds())
-		{
-			if(i == LocalClientId && Actions.m_PublishPrevRole)
-				continue;
-			if(CCharacter *pChar = World.GetCharacterById(i))
-				Sink.ClientPrevPredicted(i) = pChar->GetCore();
-		}
+		World.VisitCharacters([&](int Id, const CCharacter &Character) {
+			if(Id != LocalClientId || !Actions.m_PublishPrevRole)
+				Sink.ClientPrevPredicted(Id) = Character.GetCore();
+		});
 	}
 	return true;
 }
@@ -100,13 +97,10 @@ void QmPublishPracticePredictionAfterStep(TSink &Sink, CGameWorld &World, const 
 	}
 	if(Actions.m_PublishPredOthers)
 	{
-		for(const int i : World.CharacterIds())
-		{
-			if(i == LocalClientId && Actions.m_PublishPredRole)
-				continue;
-			if(CCharacter *pChar = World.GetCharacterById(i))
-				Sink.ClientPredicted(i) = pChar->GetCore();
-		}
+		World.VisitCharacters([&](int Id, const CCharacter &Character) {
+			if(Id != LocalClientId || !Actions.m_PublishPredRole)
+				Sink.ClientPredicted(Id) = Character.GetCore();
+		});
 	}
 }
 

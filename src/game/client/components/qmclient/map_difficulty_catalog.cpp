@@ -26,10 +26,12 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace
@@ -480,7 +482,7 @@ try
 	if(It == m_AxiomEntries.end() && m_AxiomEntries.size() >= MAX_AXIOM_ENTRIES)
 		return false;
 	m_AxiomEntries.insert_or_assign(Key, std::move(Entry));
-	m_AxiomCacheDirty = true;
+	m_AxiomCache.Changed();
 	++m_Revision;
 	return true;
 }
@@ -491,6 +493,214 @@ catch(const std::bad_alloc &)
 catch(const std::length_error &)
 {
 	return false;
+}
+
+namespace
+{
+	int RecordMode(const std::string &) { return 0; }
+	int RecordMode(const std::pair<int, std::string> &Key) { return Key.first; }
+	int RecordMode(int Mode) { return Mode; }
+
+	template<typename TEntries>
+	std::string SerializeRecords(bool Axiom, const TEntries &Entries)
+	{
+		CJsonStringWriter Writer;
+		Writer.BeginObject();
+		Writer.WriteAttribute("version");
+		Writer.WriteIntValue(Axiom ? 2 : 1);
+		Writer.WriteAttribute("entries");
+		Writer.BeginArray();
+		for(const auto &[Key, Entry] : Entries)
+		{
+			Writer.BeginObject();
+			if(Axiom)
+			{
+				Writer.WriteAttribute("mode");
+				Writer.WriteStrValue(RecordMode(Key) == (int)EAxiomMode::GORES ? "Gores" : "AXRace");
+			}
+			Writer.WriteAttribute(Axiom ? "map" : "name");
+			Writer.WriteStrValue(Entry.m_MapName.c_str());
+			Writer.WriteAttribute(Axiom ? "category" : "type");
+			Writer.WriteStrValue(Entry.m_Category.c_str());
+			Writer.WriteAttribute(Axiom ? "stars" : "difficulty");
+			Writer.WriteIntValue(Entry.m_Stars);
+			if(Axiom)
+			{
+				Writer.WriteAttribute("max_stars");
+				Writer.WriteIntValue(Entry.m_MaxStars);
+			}
+			Writer.WriteAttribute("points");
+			Writer.WriteIntValue(Entry.m_Points);
+			Writer.EndObject();
+		}
+		Writer.EndArray();
+		Writer.EndObject();
+		return Writer.GetOutputString();
+	}
+}
+
+class CQmMapDifficultyCatalog::CCacheWrite final : public IJob
+{
+	IStorage *m_pStorage;
+	const bool m_Axiom;
+	SCacheState::TRecords m_vRecords;
+	std::mutex m_Mutex;
+	bool m_Success = false;
+
+	void Run() override { Finish(); }
+
+public:
+	CCacheWrite(IStorage &Storage, bool Axiom, SCacheState::TRecords &&vRecords) :
+		IJob(EPriority::BACKGROUND),
+		m_pStorage(&Storage),
+		m_Axiom(Axiom),
+		m_vRecords(std::move(vRecords))
+	{
+	}
+
+	// 退出时池可能已经停接任务。同步接手尚未开始的写入，迟到的工作线程不再访问存储。
+	bool Finish()
+	{
+		const std::lock_guard Lock(m_Mutex);
+		if(auto *pStorage = std::exchange(m_pStorage, nullptr))
+		{
+			const auto vRecords = std::move(m_vRecords);
+			try
+			{
+				const std::string Json = SerializeRecords(m_Axiom, vRecords);
+				m_Success = Json.size() <= (m_Axiom ? MAX_AXIOM_CACHE_BYTES : MAX_DDNET_CACHE_BYTES) &&
+					    SaveCacheFile(*pStorage, m_Axiom ? AXIOM_CACHE_PATH : qm_storage::DDNET_MAP_DIFFICULTY_CACHE_FILE, Json);
+			}
+			catch(...)
+			{
+				m_Success = false;
+			}
+		}
+		return m_Success;
+	}
+};
+
+void CQmMapDifficultyCatalog::SCacheState::Changed()
+{
+	m_Dirty = true;
+	m_ChangedDuringSave = m_pWrite != nullptr;
+	// 已捕获的记录可能被更改，下一轮从头覆盖并复用字符串空间。
+	m_Captured = 0;
+}
+
+bool CQmMapDifficultyCatalog::SCacheState::Drain()
+{
+	m_Captured = 0;
+	m_vRecords.clear();
+	if(!m_pWrite)
+		return false;
+	const bool Saved = m_pWrite->Finish();
+	m_pWrite.reset();
+	if(Saved && !m_ChangedDuringSave)
+		m_Dirty = false;
+	return !m_Dirty;
+}
+
+template<typename TMap>
+void CQmMapDifficultyCatalog::SCacheState::Poll(const TMap &Entries, IStorage &Storage, IEngine &Engine, int64_t Now)
+{
+	if(!m_Dirty)
+		return;
+	constexpr bool Axiom = std::is_same_v<TMap, TAxiomEntryMap>;
+	const auto Failed = [&] {
+		m_NextSave = Now + 10 * time_freq();
+		log_warn("map_difficulty", "could not save %s map difficulty cache", Axiom ? "Axiom" : "DDNet");
+	};
+	if(m_pWrite)
+	{
+		if(!m_pWrite->Finished())
+			return;
+		// 只有退出时可以接手写盘。异步任务未执行就被撤回的情形保留待写状态。
+		const bool Saved = m_pWrite->State() == IJob::STATE_DONE && m_pWrite->Finish();
+		m_pWrite.reset();
+		if(!Saved)
+		{
+			Failed();
+			return;
+		}
+		if(!m_ChangedDuringSave)
+		{
+			m_Dirty = false;
+			return;
+		}
+	}
+	if(Now < m_NextSave)
+		return;
+	try
+	{
+		// 不跨帧借用目录节点，按上一条记录的有序键恢复，整批始终属于同一次修订。
+		constexpr size_t SLICE = 64;
+		auto It = Entries.begin();
+		if(!m_Captured)
+			m_vRecords.reserve(Entries.size());
+		else
+		{
+			if constexpr(Axiom)
+				It = Entries.upper_bound(std::make_pair(m_vRecords[m_Captured - 1].first, std::string_view(m_ResumeKey)));
+			else
+				It = Entries.upper_bound(m_ResumeKey);
+		}
+		size_t Count = m_Captured;
+		for(size_t i = 0; i < SLICE && It != Entries.end(); ++i, ++It, ++Count)
+		{
+			const auto &[Key, Entry] = *It;
+			if(Count < m_vRecords.size())
+			{
+				m_vRecords[Count].first = RecordMode(Key);
+				m_vRecords[Count].second = Entry;
+			}
+			else
+				m_vRecords.emplace_back(RecordMode(Key), Entry);
+		}
+		if(It != Entries.end())
+		{
+			// 接口返回的显示名可能与查询键大小写不同。只使用目录的原始键续读。
+			--It;
+			if constexpr(Axiom)
+				m_ResumeKey = It->first.second;
+			else
+				m_ResumeKey = It->first;
+			m_Captured = Count;
+			return;
+		}
+		m_vRecords.resize(Count);
+		m_Captured = 0;
+		auto pWrite = std::make_shared<CCacheWrite>(Storage, Axiom, std::move(m_vRecords));
+		if(Engine.TryAddJob(pWrite))
+		{
+			m_ChangedDuringSave = false;
+			m_pWrite = std::move(pWrite);
+			m_NextSave = Now + 10 * time_freq();
+			return;
+		}
+	}
+	catch(...)
+	{
+		// 未入队时磁盘仍是原文件。稍后从最新目录继续。
+	}
+	Failed();
+}
+
+CQmMapDifficultyCatalog::~CQmMapDifficultyCatalog()
+{
+	m_DdnetCache.Drain();
+	m_AxiomCache.Drain();
+}
+
+void CQmMapDifficultyCatalog::PollCacheWrites(IStorage &Storage, IEngine &Engine, int64_t Now)
+{
+	m_DdnetCache.Poll(m_DdnetEntries, Storage, Engine, Now);
+	m_AxiomCache.Poll(m_AxiomEntries, Storage, Engine, Now);
+}
+
+void CQmMapDifficultyCatalog::RequestAxiomCacheWrite()
+{
+	m_AxiomCache.m_NextSave = 0;
 }
 
 CQmMapDifficultyCatalog::CQmMapDifficultyCatalog(TRequestFactory CreateRequest) :
@@ -718,7 +928,7 @@ try
 	if(m_DdnetEntries.size() >= MAX_DDNET_ENTRIES)
 		return false;
 	m_DdnetEntries.insert_or_assign(Map, std::move(Entry));
-	m_DdnetCacheDirty = true;
+	m_DdnetCache.Changed();
 	++m_Revision;
 	return true;
 }
@@ -797,8 +1007,9 @@ try
 		if(!Entries.emplace(Key, std::move(Entry)).second)
 			return false;
 	}
+	m_DdnetCache.Drain();
+	m_DdnetCache = {};
 	m_DdnetEntries.swap(Entries);
-	m_DdnetCacheDirty = false;
 	++m_Revision;
 	return true;
 }
@@ -813,28 +1024,7 @@ catch(const std::length_error &)
 
 std::string CQmMapDifficultyCatalog::SerializeDdnetCache() const
 {
-	CJsonStringWriter Writer;
-	Writer.BeginObject();
-	Writer.WriteAttribute("version");
-	Writer.WriteIntValue(1);
-	Writer.WriteAttribute("entries");
-	Writer.BeginArray();
-	for(const auto &[Key, Entry] : m_DdnetEntries)
-	{
-		Writer.BeginObject();
-		Writer.WriteAttribute("name");
-		Writer.WriteStrValue(Entry.m_MapName.c_str());
-		Writer.WriteAttribute("type");
-		Writer.WriteStrValue(Entry.m_Category.c_str());
-		Writer.WriteAttribute("difficulty");
-		Writer.WriteIntValue(Entry.m_Stars);
-		Writer.WriteAttribute("points");
-		Writer.WriteIntValue(Entry.m_Points);
-		Writer.EndObject();
-	}
-	Writer.EndArray();
-	Writer.EndObject();
-	return Writer.GetOutputString();
+	return SerializeRecords(false, m_DdnetEntries);
 }
 
 void CQmMapDifficultyCatalog::LoadDdnetCache(IStorage *pStorage)
@@ -857,10 +1047,12 @@ try
 {
 	if(!pStorage)
 		return false;
+	if(m_DdnetCache.Drain())
+		return true;
 	const std::string Json = SerializeDdnetCache();
 	if(Json.size() > MAX_DDNET_CACHE_BYTES || !SaveCacheFile(*pStorage, qm_storage::DDNET_MAP_DIFFICULTY_CACHE_FILE, Json))
 		return false;
-	m_DdnetCacheDirty = false;
+	m_DdnetCache.m_Dirty = false;
 	return true;
 }
 catch(const std::bad_alloc &)
@@ -968,7 +1160,7 @@ try
 		if(Existing->second.m_Points >= 0 || Points < 0)
 			return false;
 		Existing->second.m_Points = Points;
-		m_AxiomCacheDirty = true;
+		m_AxiomCache.Changed();
 		++m_Revision;
 		return true;
 	}
@@ -1125,8 +1317,9 @@ try
 	TAxiomEntryMap Entries;
 	if(!ParseAxiomCacheJson(pJson, Length, Entries))
 		return false;
+	m_AxiomCache.Drain();
+	m_AxiomCache = {};
 	m_AxiomEntries = std::move(Entries);
-	m_AxiomCacheDirty = false;
 	++m_Revision;
 	return true;
 }
@@ -1155,7 +1348,7 @@ try
 	}
 	if(Added)
 	{
-		m_AxiomCacheDirty = true;
+		m_AxiomCache.Changed();
 		++m_Revision;
 	}
 	return true;
@@ -1171,32 +1364,7 @@ catch(const std::length_error &)
 
 std::string CQmMapDifficultyCatalog::SerializeAxiomCache() const
 {
-	CJsonStringWriter Writer;
-	Writer.BeginObject();
-	Writer.WriteAttribute("version");
-	Writer.WriteIntValue(2);
-	Writer.WriteAttribute("entries");
-	Writer.BeginArray();
-	for(const auto &[Key, Entry] : m_AxiomEntries)
-	{
-		Writer.BeginObject();
-		Writer.WriteAttribute("mode");
-		Writer.WriteStrValue(Key.first == (int)EAxiomMode::GORES ? "Gores" : "AXRace");
-		Writer.WriteAttribute("map");
-		Writer.WriteStrValue(Entry.m_MapName.c_str());
-		Writer.WriteAttribute("category");
-		Writer.WriteStrValue(Entry.m_Category.c_str());
-		Writer.WriteAttribute("stars");
-		Writer.WriteIntValue(Entry.m_Stars);
-		Writer.WriteAttribute("max_stars");
-		Writer.WriteIntValue(Entry.m_MaxStars);
-		Writer.WriteAttribute("points");
-		Writer.WriteIntValue(Entry.m_Points);
-		Writer.EndObject();
-	}
-	Writer.EndArray();
-	Writer.EndObject();
-	return Writer.GetOutputString();
+	return SerializeRecords(true, m_AxiomEntries);
 }
 
 void CQmMapDifficultyCatalog::LoadAxiomCache(IStorage *pStorage)
@@ -1246,11 +1414,13 @@ try
 {
 	if(pStorage == nullptr)
 		return false;
+	if(m_AxiomCache.Drain())
+		return true;
 	// 候选内容先准备，资源失败不能截断候选文件或留下未关闭的句柄。
 	const std::string Json = SerializeAxiomCache();
 	if(!SaveCacheFile(*pStorage, AXIOM_CACHE_PATH, Json))
 		return false;
-	m_AxiomCacheDirty = false;
+	m_AxiomCache.m_Dirty = false;
 	return true;
 }
 catch(const std::bad_alloc &)
@@ -1381,7 +1551,7 @@ void CQmMapDifficultyCatalog::EnrichDdnetPointsFromSql()
 		Changed = true;
 	}
 	if(Changed)
-		m_DdnetCacheDirty = true;
+		m_DdnetCache.Changed();
 }
 
 bool CQmMapDifficultyCatalog::Load(IStorage *pStorage, IConsole *pConsole)

@@ -76,6 +76,22 @@ struct SDummyInputRoute
 		return (Current.m_Hook && !Sampled.m_Hook) || QmInputHasPress(Sampled.m_Fire, Current.m_Fire);
 	}
 
+	// QPI 同时复制移动和独立控制时，复制的方向与切枪延后一拍。独立按键沿用
+	// 本拍已经采样的计数器和玩家标记。出钩、连发或拍内短按共享包里唯一的准星。
+	static CNetObj_PlayerInput DelayedCopyWithIndependentButtons(CNetObj_PlayerInput Previous, const CNetObj_PlayerInput &Current)
+	{
+		if(Current.m_Hook || (Current.m_Fire & 1) || QmInputHasPress(Previous.m_Fire, Current.m_Fire))
+		{
+			Previous.m_TargetX = Current.m_TargetX;
+			Previous.m_TargetY = Current.m_TargetY;
+		}
+		Previous.m_PlayerFlags = Current.m_PlayerFlags;
+		Previous.m_Jump = Current.m_Jump;
+		Previous.m_Fire = Current.m_Fire;
+		Previous.m_Hook = Current.m_Hook;
+		return Previous;
+	}
+
 	// 普通快速输入与快速练习沿用已发送的独立按键，不能在一次外推中重复推进计数器。
 	CNetObj_PlayerInput FastPreview(const CNetObj_PlayerInput &Main, const CNetObj_PlayerInput &Other, const CNetObj_PlayerInput *pSent) const
 	{

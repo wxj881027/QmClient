@@ -95,39 +95,6 @@ namespace
 		return QmPracticeIsFrozenForRescue(pChar->m_FreezeTime, Core.m_DeepFrozen, Core.m_LiveFrozen, Core.m_FreezeEnd);
 	}
 
-	struct STrackedProjectile
-	{
-		int m_Owner = -1;
-		int m_StartTick = 0;
-		int m_Type = WEAPON_GUN;
-		int m_TuneZone = 0;
-		bool m_Explosive = false;
-		vec2 m_StartPos = vec2(0.0f, 0.0f);
-		vec2 m_StartVel = vec2(0.0f, 0.0f);
-	};
-
-	bool SameProjectile(const STrackedProjectile &A, const STrackedProjectile &B)
-	{
-		return A.m_Owner == B.m_Owner &&
-		       A.m_StartTick == B.m_StartTick &&
-		       A.m_Type == B.m_Type &&
-		       A.m_TuneZone == B.m_TuneZone &&
-		       A.m_Explosive == B.m_Explosive &&
-		       distance(A.m_StartPos, B.m_StartPos) < 0.01f &&
-		       distance(A.m_StartVel, B.m_StartVel) < 0.01f;
-	}
-
-	bool IsTrackedProjectile(const CProjectileData &Data, int LocalClientId, int DummyClientId)
-	{
-		const bool PracticeOwned = Data.m_Owner == LocalClientId || (DummyClientId >= 0 && Data.m_Owner == DummyClientId);
-		return PracticeOwned && (Data.m_Explosive || Data.m_Type == WEAPON_GRENADE || Data.m_Type == WEAPON_GUN || Data.m_Type == WEAPON_SHOTGUN);
-	}
-
-	bool IsTrackedProjectileExplosive(const STrackedProjectile &Proj)
-	{
-		return Proj.m_Explosive || Proj.m_Type == WEAPON_GRENADE;
-	}
-
 	void AddProjectileHitEffect(CGameClient *pGameClient, vec2 Pos, vec2 Direction)
 	{
 		if(!pGameClient || pGameClient->m_SuppressEvents)
@@ -169,32 +136,7 @@ namespace
 		       IsDeathTileAt(pCollision, Pos + vec2(-Offset, Offset));
 	}
 
-	void CollectTrackedProjectiles(CGameWorld &World, int LocalClientId, int DummyClientId, std::vector<STrackedProjectile> &vOut)
-	{
-		vOut.clear();
-		CGameWorld::CEntityIterator ProjectileIterator(&World, CGameWorld::ENTTYPE_PROJECTILE);
-		while(CProjectile *pProj = static_cast<CProjectile *>(ProjectileIterator.Next()))
-		{
-			const CProjectileData Data = pProj->GetData();
-			if(!IsTrackedProjectile(Data, LocalClientId, DummyClientId))
-				continue;
-			// DDNet 爆炸已由预测事件队列播放，不需要在这里再次追踪和计算碰撞点。
-			if(World.m_WorldConfig.m_IsDDRace && (Data.m_Explosive || Data.m_Type == WEAPON_GRENADE))
-				continue;
-
-			STrackedProjectile Proj;
-			Proj.m_Owner = Data.m_Owner;
-			Proj.m_StartTick = Data.m_StartTick;
-			Proj.m_Type = Data.m_Type;
-			Proj.m_TuneZone = Data.m_TuneZone;
-			Proj.m_Explosive = Data.m_Explosive;
-			Proj.m_StartPos = Data.m_StartPos;
-			Proj.m_StartVel = Data.m_StartVel;
-			vOut.push_back(Proj);
-		}
-	}
-
-	vec2 CalcTrackedProjectilePos(const STrackedProjectile &Proj, int Tick, int TickSpeed, const CTuningParams *pTuning)
+	vec2 CalcTrackedProjectilePos(const CProjectileData &Proj, int Tick, int TickSpeed, const CTuningParams *pTuning)
 	{
 		float Curvature = 0.0f;
 		float Speed = 0.0f;
@@ -268,6 +210,7 @@ void CFastPractice::ResetPracticeState()
 	GameClient()->m_FastInputWorld.m_PredictedEvents.Clear();
 	GameClient()->m_ExtraPredictedWorld.m_PredictedEvents.Clear();
 	GameClient()->m_PredSmoothingWorld.m_PredictedEvents.Clear();
+	m_ProjectileImpacts = {};
 	m_PracticeBaseWorld.Clear();
 	// 分支里的门在销毁时会清掉共享 CCollision 上的门碰撞端点；主世界的门
 	// 需要立即重新装回，否则退出练习后要等下一次快照才恢复实体碰撞。
@@ -2021,7 +1964,7 @@ bool CFastPractice::UpdateLocalPrediction()
 		if(!pLocalChar || (m_RequireDummy && !pDummyChar))
 			return SuspendPracticeForTransientFailure("catch-up guard lost character");
 		GameClient()->m_PredictedChar = pLocalChar->GetCore();
-		GameClient()->m_aClients[LocalClientId].m_Predicted = pLocalChar->GetCore();
+		GameClient()->m_aClients[LocalClientId].m_Predicted = GameClient()->m_PredictedChar;
 		if(pDummyChar)
 			GameClient()->m_aClients[DummyClientId].m_Predicted = pDummyChar->GetCore();
 		m_PracticeBaseWorld.ResetDoorCollision(Client()->GameTickSpeed());
@@ -2032,8 +1975,6 @@ bool CFastPractice::UpdateLocalPrediction()
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseGameTick, Client()->GameTickSpeed());
 	// 网络快照只覆盖镜头附近。先用分支的门推进物理，不能等步进完成后才切换。
 	m_PracticeBaseWorld.ResetDoorCollision();
-	std::vector<STrackedProjectile> vTrackedProjectilesBefore;
-	std::vector<STrackedProjectile> vTrackedProjectilesAfter;
 	auto PreInputs = GameClient()->PredictionPreInputs();
 	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
 	{
@@ -2087,7 +2028,7 @@ bool CFastPractice::UpdateLocalPrediction()
 		const vec2 DummyPosBeforeTick = pDummyChar ? pDummyChar->Core()->m_Pos : vec2(0.0f, 0.0f);
 		StepPracticeWorld(PreInputs, GameClient()->m_PredictedWorld, Tick, pLocalChar, pDummyChar, pInputData, pDummyInputData, FinalTickRegular);
 
-		CollectTrackedProjectiles(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId, vTrackedProjectilesBefore);
+		m_ProjectileImpacts.BeginStep(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId);
 		GameClient()->m_PredictedWorld.Tick();
 		// 死亡 tile 反馈与回退必须在角色前进之后判断：Before/After 两点才能区分
 		// “刚踩进去”和“一直停在上面”。回退后紧跟的 TrackSafeRescuePosition 会
@@ -2110,20 +2051,8 @@ bool CFastPractice::UpdateLocalPrediction()
 		if(pDummyChar)
 			TrackSafeRescuePosition(DummyClientId, pDummyChar);
 
-		if(!vTrackedProjectilesBefore.empty())
-			CollectTrackedProjectiles(GameClient()->m_PredictedWorld, LocalClientId, DummyClientId, vTrackedProjectilesAfter);
-		for(size_t Index = 0; Index < vTrackedProjectilesBefore.size(); ++Index)
+		for(const auto &TrackedProj : m_ProjectileImpacts.FinishStep(GameClient()->m_PredictedWorld))
 		{
-			const auto &TrackedProj = vTrackedProjectilesBefore[Index];
-			// 通常在途弹体保持原链序。增删或反弹后仍使用原始容差匹配，允许重复弹体。
-			if(Index < vTrackedProjectilesAfter.size() && SameProjectile(TrackedProj, vTrackedProjectilesAfter[Index]))
-				continue;
-			const bool StillExists = std::any_of(vTrackedProjectilesAfter.begin(), vTrackedProjectilesAfter.end(), [&](const STrackedProjectile &Candidate) {
-				return SameProjectile(TrackedProj, Candidate);
-			});
-			if(StillExists)
-				continue;
-
 			const int TickSpeed = Client()->GameTickSpeed();
 			const int TuneZone = std::clamp(TrackedProj.m_TuneZone, 0, NUM_TUNEZONES - 1);
 			const CTuningParams *pTuning = GameClient()->GetTuning(TuneZone);
@@ -2132,7 +2061,7 @@ bool CFastPractice::UpdateLocalPrediction()
 			vec2 ImpactPos = CurPos;
 			Collision()->IntersectLine(PrevPos, CurPos, &ImpactPos, nullptr);
 
-			if(IsTrackedProjectileExplosive(TrackedProj))
+			if(TrackedProj.m_Explosive || TrackedProj.m_Type == WEAPON_GRENADE)
 			{
 				// 这里只处理没有 DDNet 标准爆炸事件的练习世界。
 				if(!GameClient()->m_SuppressEvents)

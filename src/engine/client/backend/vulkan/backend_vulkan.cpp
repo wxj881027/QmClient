@@ -1481,7 +1481,7 @@ private:
 	{
 		CGraphicsStreamRun m_Source;
 		const CCommandBuffer::SCommand *m_pEnd = nullptr;
-		SDescriptorBinding m_GlyphUniform;
+		SDescriptorBinding m_TextUniform;
 		VkBuffer m_Buffer = VK_NULL_HANDLE;
 		size_t m_Offset = 0;
 	};
@@ -3788,7 +3788,8 @@ protected:
 
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer,
+			SQmVulkanVertexAddress::Tiles(ExecBuffer.m_BufferOff, IsTextured));
 
 		if(IsTextured)
 		{
@@ -3831,7 +3832,7 @@ protected:
 			}
 
 			VkDeviceSize IndexOffset = (VkDeviceSize)(IndexOffsetBytes / sizeof(uint32_t));
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(MergedDrawCount), 1, IndexOffset, 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(MergedDrawCount), 1, IndexOffset, VertexOffset, 0);
 			i = MergeIndex;
 		}
 
@@ -3886,7 +3887,7 @@ protected:
 		if(!UploadVertexRun(ExecBuffer.m_ThreadIndex, Command, VKBuffer, BufferOff, pVertices, VertexCount * sizeof(TName)))
 			return false;
 
-		const int32_t FirstVertex = BindStreamVertices<TName>(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, BufferOff);
+		const int32_t FirstVertex = BindVertices<TName>(ExecBuffer.m_ThreadIndex, CommandBuffer, VKBuffer, BufferOff);
 
 		if(IsIndexed)
 			BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, FirstIndex ? offsetof(SInitialIndices, m_Material) : 0,
@@ -5753,9 +5754,13 @@ public:
 		m_TextDescriptorSetLayout = VK_NULL_HANDLE;
 	}
 
+	// 文字、精灵和四边形容器沿用同一组位置、UV 和归一化颜色属性。
+	static_assert(sizeof(CCommandBuffer::SVertex) == 20 && offsetof(CCommandBuffer::SVertex, m_Pos) == 0 &&
+		      offsetof(CCommandBuffer::SVertex, m_Tex) == 8 && offsetof(CCommandBuffer::SVertex, m_Color) == 16);
+
 	[[nodiscard]] bool CreateTextGraphicsPipeline(const char *pVertName, const char *pFragName)
 	{
-		constexpr uint32_t Stride = sizeof(float) * 4 + sizeof(uint8_t) * 4;
+		constexpr uint32_t Stride = sizeof(CCommandBuffer::SVertex);
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
 		aAttributeDescriptions[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
@@ -5829,7 +5834,7 @@ public:
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT, 0, VertPushConstantSize};
 		aPushConstants[1] = {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign), FragPushConstantSize};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, HasSampler ? (sizeof(float) * 2 + sizeof(uint8_t) * 4) : (sizeof(float) * 2), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, SQmVulkanVertexAddress::TileStride(HasSampler), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
 
 	template<bool HasSampler>
@@ -6021,7 +6026,7 @@ public:
 
 	[[nodiscard]] bool CreateSpriteMultiGraphicsPipeline(const char *pVertName, const char *pFragName)
 	{
-		constexpr uint32_t Stride = sizeof(float) * 4 + sizeof(uint8_t) * 4;
+		constexpr uint32_t Stride = sizeof(CCommandBuffer::SVertex);
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
 		aAttributeDescriptions[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
@@ -6054,7 +6059,7 @@ public:
 
 	[[nodiscard]] bool CreateSpriteMultiPushGraphicsPipeline(const char *pVertName, const char *pFragName)
 	{
-		constexpr uint32_t Stride = sizeof(float) * 4 + sizeof(uint8_t) * 4;
+		constexpr uint32_t Stride = sizeof(CCommandBuffer::SVertex);
 		std::array<VkVertexInputAttributeDescription, 3> aAttributeDescriptions = {};
 		aAttributeDescriptions[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, 0};
 		aAttributeDescriptions[1] = {1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof(float) * 2};
@@ -6110,7 +6115,7 @@ public:
 		std::array<VkPushConstantRange, 1> aPushConstants{};
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, PushConstantSize};
 
-		return CreateGraphicsPipeline<true>(pVertName, pFragName, PipeContainer, sizeof(float) * 4 + sizeof(uint8_t) * 4 + (IsTextured ? (sizeof(float) * 2) : 0), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<true>(pVertName, pFragName, PipeContainer, SQmVulkanQuadRange::Stride(IsTextured), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
 
 	template<bool HasSampler>
@@ -6158,7 +6163,7 @@ public:
 		std::array<VkPushConstantRange, 1> aPushConstants{};
 		aPushConstants[0] = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, PushConstantSize};
 
-		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, sizeof(float) * 4 + sizeof(uint8_t) * 4 + (IsTextured ? (sizeof(float) * 2) : 0), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
+		return CreateGraphicsPipeline<false>(pVertName, pFragName, PipeContainer, SQmVulkanQuadRange::Stride(IsTextured), aAttributeDescriptions, aSetLayouts, aPushConstants, TexMode, BlendMode, DynamicMode);
 	}
 
 	template<bool HasSampler>
@@ -7527,7 +7532,8 @@ public:
 			// 不跨录制线程，只前瞻确定使用同一流布局的命令。圆角矩形由后端单独打包。
 			return &Next != Run.m_pEnd &&
 				(Next.m_Cmd == CCommandBuffer::CMD_RENDER || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEX3D || Next.m_Cmd == CCommandBuffer::CMD_RENDER_TEXT ||
-					Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_RING || Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH);
+					Next.m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_DRAW || Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_RING ||
+					Next.m_Cmd == CCommandBuffer::CMD_RENDER_PROCEDURAL_ENTITY_BATCH);
 		});
 		if(!Draw.m_Count || Draw.m_pVertices != pData || Draw.m_Count * Draw.Stride() != Bytes)
 			return false;
@@ -7571,6 +7577,23 @@ public:
 		if(!pMapped)
 			return false;
 		mem_copy(pMapped, pData, DataSize);
+		return true;
+	}
+
+	// 字形和描边均使用顶点阶段的动态描述符。录制线程只前瞻本段，切换布局后重新上传。
+	[[nodiscard]] bool UploadTextRun(size_t Thread, const CCommandBuffer::SCommand_RenderText &Command, SDescriptorBinding &Uniform, uint32_t &First)
+	{
+		auto &Run = VertexRun(Thread);
+		const auto Draw = Run.m_Source.TakeText(Command, Run.m_pEnd);
+		if(!Draw.m_Count)
+			return false;
+		if(Draw.m_UploadBytes && !GetUniformBufferObject(Thread, false, Run.m_TextUniform, Draw.m_pVertices, Draw.m_UploadBytes))
+		{
+			Run.m_Source.Discard();
+			return false;
+		}
+		Uniform = Run.m_TextUniform;
+		First = Draw.m_First;
 		return true;
 	}
 
@@ -7812,34 +7835,29 @@ public:
 			m_vFrameTimestampQueriesPending[ImageIndex] = m_TimestampProbe.Submitted(m_pProbe ? m_pProbe->m_Gpu : qm_smoothness::SGpuTarget{});
 	}
 
-	void BindVertexBuffer(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, VkDeviceSize Offset)
+	[[nodiscard]] int32_t BindVertices(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, SQmVulkanVertexAddress Address)
 	{
 		auto &Stats = DrawProfileStats(RenderThreadIndex);
 		if(RenderThreadIndex < m_vDrawCommandStates.size())
 		{
 			auto &State = m_vDrawCommandStates[RenderThreadIndex];
-			if(State.m_VertexBuffer == Buffer && State.m_VertexBufferOffset == Offset)
+			if(State.m_VertexBuffer == Buffer && State.m_VertexBufferOffset == Address.m_BindingOffset)
 			{
 				Stats.m_VertexBufferBindSkips++;
-				return;
+				return Address.m_First;
 			}
 			State.m_VertexBuffer = Buffer;
-			State.m_VertexBufferOffset = Offset;
+			State.m_VertexBufferOffset = Address.m_BindingOffset;
 		}
-
-		std::array<VkBuffer, 1> aVertexBuffers = {Buffer};
-		std::array<VkDeviceSize, 1> aOffsets = {Offset};
-		vkCmdBindVertexBuffers(CommandBuffer, 0, 1, aVertexBuffers.data(), aOffsets.data());
+		vkCmdBindVertexBuffers(CommandBuffer, 0, 1, &Buffer, &Address.m_BindingOffset);
 		Stats.m_VertexBufferBinds++;
+		return Address.m_First;
 	}
 
-	// 不同顶点格式共用流缓冲。仅把步长余数放进绑定，完整顶点位移交给 draw，
-	// 相邻同格式提交不再为每一段重绑。依赖 gl_VertexIndex 的地图网格不走这条路径。
 	template<typename TVertex>
-	int32_t BindStreamVertices(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, size_t Offset)
+	[[nodiscard]] int32_t BindVertices(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, VkDeviceSize Offset)
 	{
-		BindVertexBuffer(RenderThreadIndex, CommandBuffer, Buffer, Offset % sizeof(TVertex));
-		return static_cast<int32_t>(Offset / sizeof(TVertex));
+		return BindVertices(RenderThreadIndex, CommandBuffer, Buffer, SQmVulkanVertexAddress::Split<sizeof(TVertex)>(Offset));
 	}
 
 	void BindIndexBuffer(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, VkDeviceSize Offset, VkIndexType IndexType)
@@ -8955,6 +8973,9 @@ public:
 		size_t DynamicIndex;
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
+		const auto Range = SQmVulkanQuadRange::Make(ExecBuffer.m_BufferOff, IsTextured, pCommand->m_QuadOffset, pCommand->m_QuadNum);
+		if(!Range || !pCommand->m_pQuadInfo)
+			return true;
 		auto &PipeLayout = GetPipeLayout(CanBeGrouped ? m_QuadGroupedPipeline : m_QuadPipeline, IsTextured, BlendModeIndex, DynamicIndex);
 		auto &PipeLine = GetPipeline(CanBeGrouped ? m_QuadGroupedPipeline : m_QuadPipeline, IsTextured, BlendModeIndex, DynamicIndex);
 
@@ -8965,7 +8986,7 @@ public:
 
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, Range->m_Vertices);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
@@ -8983,14 +9004,13 @@ public:
 			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
 			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantVertex);
 
-			VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)(pCommand->m_QuadOffset) * 6);
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(DrawCount * 6), 1, IndexOffset, 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(DrawCount * 6), 1, Range->m_FirstIndex, VertexOffset, 0);
 		}
 		else
 		{
 			SUniformQuadGPos PushConstantVertex{};
 			mem_copy(PushConstantVertex.m_aPos, m.data(), sizeof(PushConstantVertex.m_aPos));
-			PushConstantVertex.m_QuadOffset = pCommand->m_QuadOffset;
+			PushConstantVertex.m_QuadOffset = Range->m_FirstParameter;
 			PushConstantVertex.m_Dither = pCommand->m_DitherBand ? 1.0f : 0.0f;
 
 			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantVertex);
@@ -8999,7 +9019,7 @@ public:
 			while(DrawCount > 0)
 			{
 				uint32_t RealDrawCount = (DrawCount > gs_GraphicsMaxQuadsRenderCount ? gs_GraphicsMaxQuadsRenderCount : DrawCount);
-				VkDeviceSize IndexOffset = (VkDeviceSize)((ptrdiff_t)(pCommand->m_QuadOffset + RenderOffset) * 6);
+				const VkDeviceSize IndexOffset = Range->m_FirstIndex + static_cast<VkDeviceSize>(RenderOffset) * 6;
 
 				// create uniform buffer
 				SDescriptorBinding UniDescrSet;
@@ -9012,11 +9032,11 @@ public:
 					BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, UniDescrSet);
 				if(RenderOffset > 0)
 				{
-					int32_t QuadOffset = pCommand->m_QuadOffset + RenderOffset;
+					const int32_t QuadOffset = Range->m_FirstParameter + static_cast<int32_t>(RenderOffset);
 					PushDrawConstants<offsetof(SUniformQuadGPos, m_QuadOffset)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, QuadOffset);
 				}
 
-				DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(RealDrawCount * 6), 1, IndexOffset, 0, 0);
+				DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(RealDrawCount * 6), 1, IndexOffset, VertexOffset, 0);
 				RenderOffset += RealDrawCount;
 				DrawCount -= RealDrawCount;
 			}
@@ -9128,6 +9148,7 @@ public:
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
 
+		int32_t VertexOffset = 0;
 		const bool Grid = !pCommand->m_Grid.m_Words.empty();
 		if(pCommand->m_pFreeform)
 		{
@@ -9136,10 +9157,10 @@ public:
 			size_t Offset;
 			if(!UploadVertexRun(ExecBuffer.m_ThreadIndex, *pCommand, Vertices, Offset, pCommand->m_pFreeform, Bytes))
 				return false;
-			BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, Vertices, Offset);
+			VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, Vertices, Offset);
 		}
 		else if(!pCommand->m_pGlyphs && !Grid)
-			BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+			VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, Grid ? offsetof(SInitialIndices, m_Material) : 0,
 			Grid ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
@@ -9148,16 +9169,17 @@ public:
 		{
 			using SText = CCommandBuffer::SCommand_RenderText;
 			static_assert(sizeof(SText::SOutline) == 32 && offsetof(SText::SOutline, m_Color) == 16);
-			static_assert(SText::MAX_OUTLINES * sizeof(SText::SOutline) <= 512 * sizeof(IGraphics::SRenderSpriteInfo));
+			static_assert(SText::MAX_OUTLINES == 64 && SText::MAX_OUTLINES * sizeof(SText::SOutline) <= UNIFORM_RANGE);
 			SDescriptorBinding Uniform;
-			if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, pCommand->m_pOutlines, pCommand->m_OutlineCount * sizeof(SText::SOutline)))
+			uint32_t First;
+			if(!UploadTextRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
 				return false;
 			auto &PipeLayout = GetPipeLayout(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex);
 			BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex));
 			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 			const float TextureSize = static_cast<float>(pCommand->m_TextureSize);
 			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, TextureSize);
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), pCommand->m_OutlineCount, 0, 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), pCommand->m_OutlineCount, 0, VertexOffset, First);
 			if(!pCommand->m_BodyAfterOutlines)
 				return true;
 		}
@@ -9166,7 +9188,6 @@ public:
 		auto &Container = Grid ? m_TextGridPipeline : (pCommand->m_pGlyphs ? m_TextStreamPipeline : m_TextPipeline);
 		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex));
-		int32_t VertexOffset = 0;
 		if(pCommand->m_pGlyphs || Grid)
 		{
 			using SText = CCommandBuffer::SCommand_RenderText;
@@ -9181,18 +9202,11 @@ public:
 			}
 			else
 			{
-				// 每条录制线程只前瞻本段。共享同一份动态描述符偏移，由 gl_VertexIndex 选择首字形。
-				auto &Run = VertexRun(ExecBuffer.m_ThreadIndex);
-				const auto Draw = Run.m_Source.TakeText(*pCommand, Run.m_pEnd);
-				if(!Draw.m_Count)
+				uint32_t First;
+				if(!UploadTextRun(ExecBuffer.m_ThreadIndex, *pCommand, Uniform, First))
 					return false;
-				if(Draw.m_UploadBytes && !GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Run.m_GlyphUniform, Draw.m_pVertices, Draw.m_UploadBytes))
-				{
-					Run.m_Source.Discard();
-					return false;
-				}
-				Uniform = Run.m_GlyphUniform;
-				VertexOffset = static_cast<int32_t>(Draw.m_First * 4);
+				// 压缩字形由 gl_VertexIndex 选取，每字形对应四个顶点。
+				VertexOffset = static_cast<int32_t>(First * 4);
 			}
 			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 		}
@@ -9268,7 +9282,7 @@ public:
 
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
@@ -9279,7 +9293,7 @@ public:
 
 		PushGPosConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, m.data(), 0.0f);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
 
 		return true;
 	}
@@ -9379,7 +9393,7 @@ public:
 
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
@@ -9408,7 +9422,7 @@ public:
 		PushDrawBytes(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, VertexPushConstantSize, &PushConstantVertex);
 		PushDrawConstants<sizeof(SUniformPrimExGPos) + sizeof(SUniformPrimExGVertColorAlign)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, PushConstantColor);
 
-		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
 
 		return true;
 	}
@@ -9444,7 +9458,7 @@ public:
 
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
-		BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
+		const int32_t VertexOffset = BindVertices<CCommandBuffer::SVertex>(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, ExecBuffer.m_BufferOff);
 
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
@@ -9470,7 +9484,7 @@ public:
 					return false;
 				BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 			}
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_DrawNum, pCommand->m_DrawCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_DrawNum, pCommand->m_DrawCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
 			return true;
 		}
 
@@ -9522,7 +9536,7 @@ public:
 				BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, UniDescrSet);
 			}
 
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), UniformCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), UniformCount, GraphicsQuadFirstIndex(pCommand->m_pOffset), VertexOffset, 0);
 
 			RenderOffset += RSPCount;
 			DrawCount -= RSPCount;
@@ -9691,7 +9705,7 @@ public:
 	void StartCommands(const CCommandBuffer &Buffer) override
 	{
 		// 工作线程只读本次命令区边界，各自保留上传游标。主线程不会改写已交接的段。
-		m_VertexSource.Begin(Buffer);
+		m_VertexSource.Begin(Buffer, true);
 		m_MainVertices.m_Source = m_VertexSource;
 		const size_t CommandCount = Buffer.m_CommandCount;
 		const size_t EstimatedRenderCallCount = Buffer.m_RenderCallCount;

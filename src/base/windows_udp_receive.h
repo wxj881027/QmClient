@@ -6,10 +6,50 @@
 #if defined(CONF_FAMILY_WINDOWS)
 
 #include "dbg.h"
+#include "system.h"
 
 #include <winsock2.h>
 
 #include <windows.h>
+
+#include <algorithm>
+#include <chrono>
+#include <limits>
+
+// 在套接字事件后预留一格给主线程已有的自动复位计时器。计时器和窗口通知只唤醒调用者，
+// 不读取报文或派发消息。注入系统调用，便于在不生成桌面键鼠输入的情况下验证等待边界。
+template<size_t Capacity, typename TArmTimer, typename TWait>
+ENetUdpWake WindowsWaitForUdpInput(WSAEVENT (&aEvents)[Capacity], DWORD EventCount, std::chrono::nanoseconds Timeout,
+	HANDLE pTimer, bool NewInputOnly, TArmTimer ArmTimer, TWait Wait)
+{
+	using namespace std::chrono;
+	static_assert(Capacity < MAXIMUM_WAIT_OBJECTS);
+	dbg_assert(EventCount < Capacity, "Missing timer slot");
+	DWORD WaitCount = EventCount;
+	DWORD TimeoutMs = static_cast<DWORD>(std::clamp<int64_t>(duration_cast<milliseconds>(Timeout).count(), 0, std::numeric_limits<int>::max()));
+	if(pTimer && Timeout >= nanoseconds(100))
+	{
+		LARGE_INTEGER Due;
+		Due.QuadPart = -(Timeout.count() / 100);
+		if(ArmTimer(pTimer, &Due, 0, nullptr, nullptr, FALSE))
+		{
+			aEvents[WaitCount++] = pTimer;
+			// 计时器负责精确唤醒。附加有限超时，避免计时器失效后无限阻塞。
+			TimeoutMs = std::max<DWORD>(TimeoutMs, 1);
+		}
+	}
+	// 缺少高精度计时器时，不能把亚毫秒尾段改为整毫秒阻塞。
+	if(!TimeoutMs)
+		return ENetUdpWake::FALLBACK;
+	const auto Wake = Wait(WaitCount, aEvents, TimeoutMs, QS_INPUT, NewInputOnly ? 0 : MWMO_INPUTAVAILABLE);
+	if(Wake == WAIT_FAILED)
+		return ENetUdpWake::FALLBACK;
+	if(Wake == WAIT_TIMEOUT || (WaitCount > EventCount && Wake == WAIT_OBJECT_0 + EventCount))
+		return ENetUdpWake::QUIET;
+	if(Wake == WAIT_OBJECT_0 + WaitCount)
+		return ENetUdpWake::LOCAL_INPUT;
+	return ENetUdpWake::READABLE;
+}
 
 // 一个地址族独占一条有界接收队列。完成通知可能乱序，只按投递顺序读取队首。
 // 主线程照常解包与确认，绘图期间 Winsock 可同时接收连续的快照分片。

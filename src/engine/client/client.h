@@ -173,6 +173,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	IEngineHttp *m_pHttp = nullptr;
 
 	CNetClient m_aNetClient[NUM_CONNS];
+	CNetClient::ETransition ConnectionTransition(int Conn) const;
 	CDemoPlayer m_DemoPlayer;
 	CDemoRecorder m_aDemoRecorders[RECORDER_MAX];
 	CDemoRecorder m_aDemoRecordersSixup[RECORDER_MAX];

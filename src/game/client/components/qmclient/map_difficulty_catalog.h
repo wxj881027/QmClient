@@ -41,6 +41,13 @@ public:
 
 	using TRequestFactory = std::unique_ptr<IHttpRequest> (*)(const char *);
 	explicit CQmMapDifficultyCatalog(TRequestFactory CreateRequest = nullptr);
+	~CQmMapDifficultyCatalog();
+	CQmMapDifficultyCatalog(const CQmMapDifficultyCatalog &) = delete;
+	CQmMapDifficultyCatalog &operator=(const CQmMapDifficultyCatalog &) = delete;
+
+	// 更新循环每次只摘取一小段稳定记录，文件生成和替换交由工作线程。
+	void PollCacheWrites(IStorage &Storage, IEngine &Engine, int64_t Now);
+	void RequestAxiomCacheWrite();
 	// 服务器列表和官服投票共用一份实时评分。只在相关页面发起请求，后台完成解析。
 	void RequestDdnetRatings(IHttp &Http, int64_t Now, bool Refresh = false);
 	bool DdnetRatingsPending() const { return m_pRatingsRequest || m_pRatingsJob; }
@@ -61,14 +68,14 @@ public:
 	bool LoadDdnetCacheJson(const char *pJson, size_t Length);
 	std::string SerializeDdnetCache() const;
 	bool SaveDdnetCache(IStorage *pStorage);
-	bool DdnetCacheDirty() const { return m_DdnetCacheDirty; }
+	bool DdnetCacheDirty() const { return m_DdnetCache.m_Dirty; }
 	// 只记录已确认属于 Axiom 的当前地图公告；没有变化或资源失败时返回 false。
 	// 同时支持旧公告的「类型 + 星级」和当前公告的「难度 + 星级」两种写法。
 	bool RecordAxiomMotd(const CServerInfo &Server, const char *pMotd);
 	bool LoadAxiomCacheJson(const char *pJson, size_t Length);
 	std::string SerializeAxiomCache() const;
 	bool SaveAxiomCache(IStorage *pStorage);
-	bool AxiomCacheDirty() const { return m_AxiomCacheDirty; }
+	bool AxiomCacheDirty() const { return m_AxiomCache.m_Dirty; }
 
 	const SEntry *Find(const char *pMapName, const char *pCategoryHint = nullptr) const;
 	const SEntry *FindForServer(const CServerInfo &Server, const char *pCategoryHint = nullptr) const;
@@ -113,7 +120,24 @@ private:
 	TDdnetRetryMap m_DdnetRetryAfter;
 	TDdnetEntryMap m_DdnetEntries;
 	int64_t m_NextDdnetRequestTime = 0;
-	bool m_DdnetCacheDirty = false;
+	class CCacheWrite;
+	struct SCacheState
+	{
+		bool m_Dirty = false;
+		bool m_ChangedDuringSave = false;
+		int64_t m_NextSave = 0;
+		size_t m_Captured = 0;
+		std::string m_ResumeKey;
+		using TRecords = std::vector<std::pair<int, SEntry>>;
+		TRecords m_vRecords;
+		std::shared_ptr<CCacheWrite> m_pWrite;
+
+		void Changed();
+		bool Drain();
+		template<typename TMap>
+		void Poll(const TMap &Entries, IStorage &Storage, IEngine &Engine, int64_t Now);
+	};
+	SCacheState m_DdnetCache;
 	void LoadAxiomCache(IStorage *pStorage);
 	struct SAxiomKeyLess
 	{
@@ -138,7 +162,7 @@ private:
 	std::map<TAxiomKey, SAxiomRequest, SAxiomKeyLess> m_AxiomRequests;
 	TAxiomRetryMap m_AxiomRetryAfter;
 	TAxiomEntryMap m_AxiomEntries;
-	bool m_AxiomCacheDirty = false;
+	SCacheState m_AxiomCache;
 	std::vector<SEntry> m_vEntries;
 	uint64_t m_Revision = 0;
 };

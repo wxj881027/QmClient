@@ -1368,6 +1368,53 @@ TEST(MetalBackendRuntime, TextBodyDrawsLastWithItsOwnProjectionAfterOutlineInsta
 	ExpectRedAndGreenHalves(pBackend);
 }
 
+TEST(MetalBackendRuntime, ConsecutiveOutlinesRetainTheirInstanceOffsetAcrossABodyDraw)
+{
+	CCommandBuffer Commands(4096, 4096);
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasTextOutlines());
+	auto *pBackend = Runtime.Backend();
+	using TText = CCommandBuffer::SCommand_RenderText;
+	for(unsigned Half = 0; Half < 2; ++Half)
+	{
+		TText Draw;
+		Draw.m_State = {};
+		Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+		Draw.m_State.m_WrapMode = EWrapMode::CLAMP;
+		Draw.m_State.m_Texture = -1;
+		Draw.m_State.m_ScreenBR = {32.f, 32.f};
+		if(Half)
+		{
+			Draw.m_State.m_ScreenTL.x -= 16.f;
+			Draw.m_State.m_ScreenBR.x -= 16.f;
+		}
+		Draw.m_TextureSize = 1;
+		Draw.m_TextTextureIndex = 0;
+		Draw.m_TextOutlineTextureIndex = 1;
+		Draw.m_BufferContainerIndex = 0;
+		Draw.m_DrawNum = 6;
+		Draw.m_BodyAfterOutlines = Half == 0;
+		Draw.m_TextColor = ColorRGBA(1.f, 0.f, 0.f, 1.f);
+		Draw.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
+		Draw.m_OutlineCount = 2;
+		Draw.m_pOutlines = static_cast<TText::SOutline *>(Commands.m_DataBuffer.Alloc(2 * sizeof(TText::SOutline), alignof(TText::SOutline)));
+		ASSERT_NE(Draw.m_pOutlines, nullptr);
+		const auto Transform = Draw.m_State.ScreenTransform();
+		Draw.m_pOutlines[0] = {Transform, ColorRGBA(0.f, 0.f, 1.f, 1.f)};
+		Draw.m_pOutlines[1] = {Transform, Half ? ColorRGBA(0.f, 1.f, 0.f, 1.f) : ColorRGBA(0.f, 0.f, 1.f, 1.f)};
+		ASSERT_TRUE(Commands.AddCommandUnsafe(Draw));
+		Commands.AddRenderCalls(Draw.RenderCalls());
+	}
+	pBackend->StartCommands(Commands);
+	ASSERT_TRUE(CreateStandardQuad(pBackend, 32.f, 32.f));
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 255));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+	for(const auto *pDraw = Commands.Head(); pDraw; pDraw = pDraw->m_pNext)
+		ASSERT_TRUE(RunCommand(pBackend, pDraw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
 TEST(MetalBackendRuntime, TemporaryFreeformTextUsesFullVertexPositionsAndAllIndices)
 {
 	CMetalRuntimeBackend Runtime;
@@ -1404,6 +1451,67 @@ TEST(MetalBackendRuntime, TemporaryFreeformTextUsesFullVertexPositionsAndAllIndi
 	Draw.m_pFreeform = aQuads;
 	Draw.m_DrawNum = 12;
 	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, FreeformTextThenUnalignedGeometryKeepTheirOwnProjection)
+{
+	CCommandBuffer Commands(4096, 4096);
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+
+	CCommandBuffer::SCommand_RenderText Label;
+	Label.m_State = {};
+	Label.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Label.m_State.m_Texture = -1;
+	Label.m_State.m_ScreenBR = {32.f, 32.f};
+	Label.m_TextureSize = 1;
+	Label.m_TextTextureIndex = 0;
+	Label.m_TextOutlineTextureIndex = 1;
+	Label.m_BufferContainerIndex = -1;
+	Label.m_TextColor = ColorRGBA(1.f, 0.f, 0.f, 1.f);
+	Label.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
+	Label.m_DrawNum = 6;
+	Label.m_pFreeform = static_cast<STextCharQuad *>(Commands.m_DataBuffer.Alloc(sizeof(STextCharQuad), alignof(STextCharQuad)));
+	ASSERT_NE(Label.m_pFreeform, nullptr);
+	for(unsigned i = 0; i < 4; ++i)
+	{
+		auto &Vertex = Label.m_pFreeform->m_aVertices[i];
+		Vertex.m_X = i == 1 || i == 2 ? 16.f : 0.f;
+		Vertex.m_Y = i >= 2 ? 32.f : 0.f;
+		Vertex.m_U = Vertex.m_V = 0.5f;
+		Vertex.m_Color = GL_SColor(255, 255, 255, 255);
+	}
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Label));
+
+	// 三个重合点不覆盖像素，但把后面的绿色矩形推到第七个顶点。普通绘制的视口宽度是文字的两倍。
+	using SVertex = CCommandBuffer::SVertex;
+	CCommandBuffer::SCommand_Render Shape;
+	Shape.m_State = Label.m_State;
+	Shape.m_State.m_ScreenBR.x = 64.f;
+	Shape.m_PrimType = EPrimitiveType::TRIANGLES;
+	Shape.m_PrimCount = 1;
+	Shape.m_pVertices = static_cast<SVertex *>(Commands.m_DataBuffer.Alloc(7 * sizeof(SVertex), alignof(SVertex)));
+	ASSERT_NE(Shape.m_pVertices, nullptr);
+	for(unsigned i = 0; i < 7; ++i)
+		Shape.m_pVertices[i] = {};
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Shape));
+	Shape.m_pVertices += 3;
+	Shape.m_PrimType = EPrimitiveType::QUADS;
+	for(unsigned i = 0; i < 4; ++i)
+	{
+		Shape.m_pVertices[i].m_Pos = {i == 1 || i == 2 ? 64.f : 32.f, i >= 2 ? 32.f : 0.f};
+		Shape.m_pVertices[i].m_Color = GL_SColor(0, 255, 0, 255);
+	}
+	ASSERT_TRUE(Commands.AddCommandUnsafe(Shape));
+	Commands.AddRenderCalls(3);
+
+	pBackend->StartCommands(Commands);
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 0));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+	for(const auto *pDraw = Commands.Head(); pDraw; pDraw = pDraw->m_pNext)
+		ASSERT_TRUE(RunCommand(pBackend, pDraw));
 	ExpectRedAndGreenHalves(pBackend);
 }
 

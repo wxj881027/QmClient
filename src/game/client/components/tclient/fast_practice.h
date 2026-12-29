@@ -16,6 +16,7 @@
 #include <game/client/components/qmclient/practice_hook_input.h>
 #include <game/client/components/qmclient/practice_input_lock.h>
 #include <game/client/components/qmclient/practice_predict_plan.h>
+#include <game/client/components/qmclient/practice_projectile_impacts.h>
 #include <game/client/components/qmclient/practice_recorder.h>
 #include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/prediction/gameworld.h>
@@ -208,6 +209,7 @@ private:
 	std::array<int, MAX_CLIENTS> m_aLastAttackTick{};
 	std::array<SPracticeCommandState, MAX_CLIENTS> m_aPracticeCommandState{};
 
+	CPracticeProjectileImpacts m_ProjectileImpacts;
 	CGameWorld m_PracticeBaseWorld;
 	// 启用练习那一刻的分支世界。主世界持续推进，之后无法再从 m_GameWorld 取回这一刻的
 	// 机关、移动方块与开关状态，所以“重开练习”只能回到这里的深拷贝。

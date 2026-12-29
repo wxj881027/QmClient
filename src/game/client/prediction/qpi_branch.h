@@ -124,6 +124,38 @@ class CQpiBranch
 		return std::max(CompareMotion(Now, Late), CompareHook(*Now.Core(), *Late.Core(), false));
 	}
 
+	// 先比较本人。锤醒和救援有时只影响队友，未达风险上限时按原顺序继续检查。
+	struct SComparison
+	{
+		const CQpiBranch *m_pBranch;
+		int m_LocalId;
+		float m_Risk;
+
+		bool Complete() const { return !m_pBranch || !m_pBranch->m_Valid || m_Risk >= 1.0f; }
+
+		void Include(int Id, const CCharacter *pActor)
+		{
+			if(Id == m_LocalId)
+				return;
+			const auto *pOther = m_pBranch->m_pDelayed->GetCharacterById(Id);
+			if(pActor && pOther)
+				m_Risk = std::max(m_Risk, CompareActor(*pActor, *pOther));
+			else if(pActor || pOther)
+				m_Risk = 1.0f;
+		}
+	};
+
+	SComparison BeginComparison(CGameWorld &Actual, int LocalId) const
+	{
+		if(!m_Valid || Actual.GameTick() != m_pDelayed->GameTick())
+			return {nullptr, LocalId, 0.0f};
+		const auto *pMain = Actual.GetCharacterById(LocalId);
+		const auto *pOther = m_pDelayed->GetCharacterById(LocalId);
+		if(!pMain || !pOther || Actual.CharacterIds() != m_pDelayed->CharacterIds())
+			return {nullptr, LocalId, 1.0f};
+		return {this, LocalId, CompareActor(*pMain, *pOther)};
+	}
+
 public:
 	void Invalidate() { m_Valid = false; }
 
@@ -280,28 +312,28 @@ public:
 
 	float Difference(CGameWorld &Actual, int LocalId) const
 	{
-		if(!m_Valid || Actual.GameTick() != m_pDelayed->GameTick())
-			return 0.0f;
-		const auto *pMain = Actual.GetCharacterById(LocalId);
-		const auto *pOther = m_pDelayed->GetCharacterById(LocalId);
-		if(!pMain || !pOther || Actual.CharacterIds() != m_pDelayed->CharacterIds())
-			return 1.0f;
-		float Risk = CompareActor(*pMain, *pOther);
-		// 锤醒、救援时可能只有对方的冻结或速度改变。两个世界共用同一份出发状态和远端输入。
+		auto Comparison = BeginComparison(Actual, LocalId);
 		for(const int Id : Actual.CharacterIds())
 		{
-			if(Risk >= 1.0f)
+			if(Comparison.Complete())
 				break;
-			if(Id == LocalId)
-				continue;
-			const auto *pA = Actual.GetCharacterById(Id);
-			const auto *pB = m_pDelayed->GetCharacterById(Id);
-			if(pA && pB)
-				Risk = std::max(Risk, CompareActor(*pA, *pB));
-			else if(pA || pB)
-				return 1.0f;
+			Comparison.Include(Id, Actual.GetCharacterById(Id));
 		}
-		return Risk;
+		return Comparison.m_Risk;
+	}
+
+	// 预览的比较和画面发布之间没有时钟或事件回调。即使对照失效或风险已经达到上限，
+	// 也只停止比较，仍然按序向画面提供实际世界的每一名角色。
+	template<typename F>
+	float DifferenceAndVisit(CGameWorld &Actual, int LocalId, const F &Visit) const
+	{
+		auto Comparison = BeginComparison(Actual, LocalId);
+		Actual.VisitCharacters([&](int Id, const CCharacter &Actor) {
+			if(!Comparison.Complete())
+				Comparison.Include(Id, &Actor);
+			Visit(Id, Actor);
+		});
+		return Comparison.m_Risk;
 	}
 };
 

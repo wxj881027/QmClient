@@ -778,6 +778,76 @@ TEST(DummyInputRoute, IndependentControlLeavesDirectionAndWeaponCountersUntouche
 	EXPECT_EQ(Dummy.m_Fire, 12);
 }
 
+TEST(DummyInputRoute, DelayedMirroredMotionKeepsTheIndependentHammerAndHookOnOneSampledAim)
+{
+	const SDummyInputRoute Route{true, true, 1, 11, 1};
+	CNetObj_PlayerInput Previous{}, Main{}, Last{};
+	Previous.m_Direction = -1;
+	Previous.m_TargetX = 44;
+	Previous.m_TargetY = 5;
+	Previous.m_WantedWeapon = 2;
+	Previous.m_NextWeapon = 10;
+	Previous.m_PrevWeapon = 4;
+	Previous.m_Fire = 10;
+	Previous.m_PlayerFlags = PLAYERFLAG_CHATTING;
+	Main.m_Direction = 1;
+	Main.m_TargetX = -127;
+	Main.m_TargetY = 63;
+	Main.m_WantedWeapon = 3;
+	Main.m_NextWeapon = 2;
+	Main.m_PrevWeapon = 2;
+	const auto Actual = Route.Preview(Previous, Main, Last);
+	const auto Held = Route.DelayedCopyWithIndependentButtons(Previous, Actual);
+	EXPECT_EQ(Held.m_Direction, -1);
+	EXPECT_EQ(Held.m_WantedWeapon, 2);
+	EXPECT_EQ(Held.m_NextWeapon, 10);
+	EXPECT_EQ(Held.m_PrevWeapon, 4);
+	EXPECT_EQ(Held.m_Jump, 1);
+	EXPECT_EQ(Held.m_Hook, 1);
+	EXPECT_EQ(Held.m_Fire, 11);
+	EXPECT_EQ(Held.m_TargetX, Actual.m_TargetX);
+	EXPECT_EQ(Held.m_TargetY, Actual.m_TargetY);
+	EXPECT_EQ(Held.m_PlayerFlags, Actual.m_PlayerFlags);
+	EXPECT_EQ(Previous.m_Fire, 10);
+	EXPECT_EQ(Actual.m_Direction, 1);
+	EXPECT_EQ(Actual.m_NextWeapon, 12);
+}
+
+TEST(DummyInputRoute, DelayedCopyUsesCurrentAimForWrappedFireTapsAndHeldAutofire)
+{
+	CNetObj_PlayerInput Previous{}, Current{};
+	Previous.m_TargetX = -50;
+	Current.m_TargetX = 80;
+	Current.m_TargetY = 32;
+	Previous.m_Fire = INPUT_STATE_MASK - 1;
+	Current.m_Fire = 0;
+	const auto Tap = SDummyInputRoute::DelayedCopyWithIndependentButtons(Previous, Current);
+	EXPECT_EQ(Tap.m_Fire, 0);
+	EXPECT_EQ(Tap.m_TargetX, 80);
+	EXPECT_EQ(Tap.m_TargetY, 32);
+	Previous.m_Fire = Current.m_Fire = 5;
+	const auto Autofire = SDummyInputRoute::DelayedCopyWithIndependentButtons(Previous, Current);
+	EXPECT_EQ(Autofire.m_Fire, 5);
+	EXPECT_EQ(Autofire.m_TargetX, 80);
+	EXPECT_EQ(Autofire.m_TargetY, 32);
+}
+
+TEST(DummyInputRoute, DelayedCopyRetainsIndependentReleasesWithoutInventingAnotherShot)
+{
+	CNetObj_PlayerInput Previous{}, Current{};
+	Previous.m_TargetX = -21;
+	Previous.m_Fire = INPUT_STATE_MASK;
+	Previous.m_Hook = 1;
+	Current.m_TargetX = 33;
+	Current.m_Jump = 1;
+	const auto Held = SDummyInputRoute::DelayedCopyWithIndependentButtons(Previous, Current);
+	EXPECT_EQ(Held.m_Hook, 0);
+	EXPECT_EQ(Held.m_Fire, 0);
+	EXPECT_EQ(Held.m_Jump, 1);
+	EXPECT_FALSE(QmInputHasPress(Previous.m_Fire, Held.m_Fire));
+	EXPECT_EQ(Held.m_TargetX, -21);
+}
+
 TEST(DummyInputRoute, NonPrecisionPreviewKeepsPacketButtonsAndOtherWeaponCounters)
 {
 	const SDummyInputRoute Route{true, true, 0, 0, 0};

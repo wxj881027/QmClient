@@ -1279,10 +1279,16 @@ bool net_udp_prime_receive(NETSOCKET sock)
 #endif
 }
 
-bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout)
+struct SNetUdpInputWait
+{
+	void *m_pTimer;
+	bool m_NewInputOnly;
+};
+
+static ENetUdpWake priv_net_udp_wait(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout, [[maybe_unused]] const SNetUdpInputWait *pInput)
 {
 #if defined(CONF_FAMILY_WINDOWS)
-	WSAEVENT aEvents[16];
+	WSAEVENT aEvents[17];
 	DWORD EventCount = 0;
 	WSAPOLLFD aDescriptors[16];
 	constexpr short Read = POLLRDNORM;
@@ -1298,11 +1304,11 @@ bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::
 			continue;
 		// 已经从内核取回的批量数据跨越本轮收包预算时，内核队列可能已空。
 		if(Socket->pBuffer && Socket->pBuffer->Pending())
-			return false;
+			return ENetUdpWake::READABLE;
 #if defined(CONF_WEBSOCKETS)
 		// WebSocket 自带接收队列，不由原生 UDP 文件描述符反映。
 		if(Socket->web_ipv4sock >= 0 || Socket->web_ipv6sock >= 0)
-			return false;
+			return ENetUdpWake::READABLE;
 #endif
 		for(int Family = 0; Family < 2; ++Family)
 		{
@@ -1313,24 +1319,30 @@ bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::
 			if(Socket->pReceivers && Socket->pReceivers[Family].Active())
 			{
 				if(Socket->pReceivers[Family].Ready())
-					return false;
+					return ENetUdpWake::READABLE;
 				if(Timeout.count() > 0)
 				{
-					if(EventCount == std::size(aEvents))
-						return false;
+					if(EventCount == std::size(aEvents) - 1)
+						return ENetUdpWake::READABLE;
 					aEvents[EventCount++] = Socket->pReceivers[Family].Event();
 				}
 				continue;
 			}
 #endif
 			if(Used == std::size(aDescriptors))
-				return false;
+				return ENetUdpWake::READABLE;
 			auto &Entry = aDescriptors[Used++];
 			Entry.fd = Fd;
 			Entry.events = Read;
 			Entry.revents = 0;
 		}
 	}
+
+#if defined(CONF_FAMILY_WINDOWS)
+	// 窗口线程同时监听全部预投递的接收。混合或纯原生套接字保留原来的轮询路径。
+	if(pInput && !Used && Timeout > std::chrono::nanoseconds::zero())
+		return WindowsWaitForUdpInput(aEvents, EventCount, Timeout, pInput->m_pTimer, pInput->m_NewInputOnly, SetWaitableTimer, MsgWaitForMultipleObjectsEx);
+#endif
 
 	// 亚毫秒尾段交还主循环，避免向上取整让已采集的输入多等一帧。查询失败仍走收包路径。
 	using namespace std::chrono;
@@ -1339,23 +1351,43 @@ bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::
 	if(EventCount && Milliseconds > 0)
 	{
 		if(!Used)
-			return WSAWaitForMultipleEvents(EventCount, aEvents, FALSE, Milliseconds, FALSE) == WSA_WAIT_TIMEOUT;
+			return WSAWaitForMultipleEvents(EventCount, aEvents, FALSE, Milliseconds, FALSE) == WSA_WAIT_TIMEOUT ? ENetUdpWake::QUIET : ENetUdpWake::READABLE;
 		// 只有部分地址族未能投递异步 I/O 时才需要混合等待。
 		const auto Start = steady_clock::now();
 		while(WSAPoll(aDescriptors, static_cast<ULONG>(Used), 0) == 0)
 		{
 			if(steady_clock::now() - Start >= milliseconds(Milliseconds))
-				return true;
+				return ENetUdpWake::QUIET;
 			if(WSAWaitForMultipleEvents(EventCount, aEvents, FALSE, 1, FALSE) != WSA_WAIT_TIMEOUT)
-				return false;
+				return ENetUdpWake::READABLE;
 		}
-		return false;
+		return ENetUdpWake::READABLE;
 	}
-	return !Used || WSAPoll(aDescriptors, static_cast<ULONG>(Used), Milliseconds) == 0;
+	const bool Empty = !Used || WSAPoll(aDescriptors, static_cast<ULONG>(Used), Milliseconds) == 0;
 #else
-	return !Used || poll(aDescriptors, static_cast<nfds_t>(Used), Milliseconds) == 0;
+	const bool Empty = !Used || poll(aDescriptors, static_cast<nfds_t>(Used), Milliseconds) == 0;
 #endif
+	return Empty ? ENetUdpWake::QUIET : ENetUdpWake::READABLE;
 }
+
+bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout)
+{
+	return priv_net_udp_wait(pSockets, Count, Timeout, nullptr) == ENetUdpWake::QUIET;
+}
+
+#if defined(CONF_FAMILY_WINDOWS)
+ENetUdpWake net_udp_wait_input(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout, void *pTimer, bool NewInputOnly)
+{
+	if(Count == 1 && pSockets[0])
+	{
+		const auto *pReceivers = pSockets[0]->pReceivers;
+		if(!pReceivers || (!pReceivers[0].Active() && !pReceivers[1].Active()))
+			return net_socket_read_wait(pSockets[0], Timeout) ? ENetUdpWake::READABLE : ENetUdpWake::QUIET;
+	}
+	const SNetUdpInputWait Input{pTimer, NewInputOnly};
+	return priv_net_udp_wait(pSockets, Count, Timeout, &Input);
+}
+#endif
 
 static bool priv_net_would_block(int Error)
 {

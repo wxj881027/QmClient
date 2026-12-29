@@ -29,6 +29,18 @@ namespace
 		return Cmd.m_pGlyphs && Buffer.AddCommandUnsafe(Cmd);
 	}
 
+	bool RecordOutlines(T &Buffer, unsigned Count, int Container, bool Body)
+	{
+		TText Cmd;
+		Cmd.m_DrawNum = 6;
+		Cmd.m_BufferContainerIndex = Container;
+		Cmd.m_State.m_BlendMode = EBlendMode::ALPHA;
+		Cmd.m_BodyAfterOutlines = Body;
+		Cmd.m_OutlineCount = Count;
+		Cmd.m_pOutlines = static_cast<TText::SOutline *>(Buffer.m_DataBuffer.Alloc(Count * sizeof(TText::SOutline), alignof(TText::SOutline)));
+		return Cmd.m_pOutlines && Buffer.AddCommandUnsafe(Cmd);
+	}
+
 	const TText &Text(const T::SCommand *pCommand)
 	{
 		return *static_cast<const TText *>(pCommand);
@@ -72,7 +84,7 @@ TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)
 	EXPECT_EQ(Stream.Take(*p->m_pNext).m_First, 16u);
 }
 
-TEST(GraphicsStreamRun, FreeformTextSharesVerticesAcrossTintsAndStopsAtPackedGlyphs)
+TEST(GraphicsStreamRun, FreeformTextSharesOrdinaryVerticesAcrossTintsAndStopsAtPackedGlyphs)
 {
 	T Buffer(8192, 4096);
 	const auto Add = [&](float Tint, unsigned Quads) {
@@ -96,15 +108,16 @@ TEST(GraphicsStreamRun, FreeformTextSharesVerticesAcrossTintsAndStopsAtPackedGly
 	CGraphicsStreamRun Stream;
 	Stream.Begin(Buffer);
 	auto *p = Buffer.Head();
-	EXPECT_EQ(Stream.Take(*p).m_UploadBytes, sizeof(T::SVertex) * 4);
+	EXPECT_EQ(Stream.Take(*p).m_UploadBytes, 4 * sizeof(T::SVertex) + 5 * sizeof(STextCharQuad));
 	p = p->m_pNext;
 	const auto First = Stream.Take(*p);
 	EXPECT_EQ(First.m_Layout, ELayout::TEXT);
+	EXPECT_EQ(First.m_First, 4u);
 	EXPECT_EQ(First.m_Count, 8u);
-	EXPECT_EQ(First.m_UploadBytes, 5 * sizeof(STextCharQuad));
+	EXPECT_EQ(First.m_UploadBytes, 0u);
 	p = p->m_pNext;
 	const auto Second = Stream.Take(*p);
-	EXPECT_EQ(Second.m_First, 8u);
+	EXPECT_EQ(Second.m_First, 12u);
 	EXPECT_EQ(Second.m_Count, 12u);
 	EXPECT_EQ(Second.m_UploadBytes, 0u);
 	p = p->m_pNext;
@@ -216,6 +229,70 @@ TEST(GraphicsStreamRun, InvalidPackedGlyphDataNeverExtendsAValidUpload)
 	TextWithPartialQuad.m_pGlyphs = Text(p).m_pGlyphs;
 	TextWithPartialQuad.m_DrawNum = 7;
 	EXPECT_EQ(Stream.TakeText(TextWithPartialQuad).m_Count, 0u);
+}
+
+TEST(GraphicsStreamRun, AdjacentOutlinesKeepSeparateTextContainersAndStopAtGlyphs)
+{
+	T Buffer(8192, 4096);
+	ASSERT_TRUE(RecordOutlines(Buffer, 12, 5, true));
+	ASSERT_TRUE(RecordOutlines(Buffer, 16, 7, false));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 4));
+	ASSERT_TRUE(RecordOutlines(Buffer, 2, 5, true));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	const auto First = Stream.TakeText(Text(p));
+	EXPECT_EQ(First.m_Layout, ELayout::OUTLINE);
+	EXPECT_TRUE(First.Instanced());
+	EXPECT_EQ(First.Stride(), sizeof(TText::SOutline));
+	EXPECT_EQ(First.m_Count, 12u);
+	EXPECT_EQ(First.m_UploadBytes, 28 * sizeof(TText::SOutline));
+	p = p->m_pNext;
+	const auto Second = Stream.TakeText(Text(p));
+	EXPECT_EQ(Second.m_UploadBytes, 0u);
+	EXPECT_EQ(Second.m_First, 12u);
+	EXPECT_EQ(Second.m_Count, 16u);
+	EXPECT_EQ(Second.m_pVertices, static_cast<const TText::SOutline *>(First.m_pVertices) + 12);
+	p = p->m_pNext;
+	EXPECT_EQ(Stream.TakeText(Text(p)).m_UploadBytes, 4 * sizeof(TText::SGlyph));
+	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext)).m_UploadBytes, 2 * sizeof(TText::SOutline));
+}
+
+TEST(GraphicsStreamRun, OutlineRunsRespectHardwareArrayAndRecordingBoundaries)
+{
+	T Buffer(8192, 8192);
+	ASSERT_TRUE(RecordOutlines(Buffer, 24, 0, true));
+	ASSERT_TRUE(RecordOutlines(Buffer, 40, 1, true));
+	ASSERT_TRUE(RecordOutlines(Buffer, 56, 2, true));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	const auto *pLast = p->m_pNext->m_pNext;
+	EXPECT_EQ(Stream.TakeText(Text(p)).m_UploadBytes, 64 * sizeof(TText::SOutline));
+	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext)).m_First, 24u);
+	const auto Last = Stream.TakeText(Text(pLast));
+	EXPECT_EQ(Last.m_First, 0u);
+	EXPECT_EQ(Last.m_UploadBytes, 56 * sizeof(TText::SOutline));
+
+	Stream.Begin(Buffer);
+	EXPECT_EQ(Stream.TakeText(Text(p), nullptr, 256).m_UploadBytes, 120 * sizeof(TText::SOutline));
+	EXPECT_EQ(Stream.TakeText(Text(pLast), nullptr, 256).m_First, 64u);
+	Stream.Begin(Buffer);
+	EXPECT_EQ(Stream.TakeText(Text(p), p->m_pNext).m_UploadBytes, 24 * sizeof(TText::SOutline));
+	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext), pLast).m_UploadBytes, 40 * sizeof(TText::SOutline));
+}
+
+TEST(GraphicsStreamRun, InvalidOutlineSourceCannotExtendAnEarlierUpload)
+{
+	T Buffer(8192, 8192);
+	ASSERT_TRUE(RecordOutlines(Buffer, 8, 0, true));
+	ASSERT_TRUE(RecordOutlines(Buffer, TText::MAX_OUTLINES + 1, 1, true));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	EXPECT_EQ(Stream.TakeText(Text(p), nullptr, 256).m_UploadBytes, 8 * sizeof(TText::SOutline));
+	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext), nullptr, 256).m_Count, 0u);
+	EXPECT_EQ(Stream.TakeText(Text(p), nullptr, 4).m_Count, 0u);
 }
 
 TEST(GraphicsStreamRun, RingInstancesNeverAliasNeighbouringOrdinaryQuads)
@@ -384,6 +461,17 @@ TEST(GraphicsStreamRun, IndexedPanelsUploadOnlyUniquePointsBetweenRegularQuads)
 	EXPECT_EQ(Surface.m_First, 0u);
 	EXPECT_EQ(Surface.m_UploadBytes, 2 * Layout.m_Vertices * sizeof(T::SVertex));
 	EXPECT_EQ(Stream.Take(*p->m_pNext->m_pNext).m_UploadBytes, 4 * sizeof(T::SVertex));
+
+	// 支持基顶点后，面板可以引用同一块数据，但保留自己的索引图案。
+	Stream.Begin(Buffer, true);
+	EXPECT_EQ(Stream.Take(*p).m_UploadBytes, (8 + 2 * Layout.m_Vertices) * sizeof(T::SVertex));
+	const auto Shared = Stream.Take(*p->m_pNext);
+	EXPECT_EQ(Shared.m_Layout, ELayout::SURFACE);
+	EXPECT_EQ(Shared.m_First, 4u);
+	EXPECT_EQ(Shared.m_UploadBytes, 0u);
+	const auto Tail = Stream.Take(*p->m_pNext->m_pNext);
+	EXPECT_EQ(Tail.m_First, 4 + 2 * Layout.m_Vertices);
+	EXPECT_EQ(Tail.m_UploadBytes, 0u);
 }
 
 TEST(GraphicsStreamRun, SeparateLayoutsNeverShareADeviceBinding)
@@ -431,6 +519,64 @@ TEST(GraphicsStreamRun, QuadsRequireAnAlignedStartButArraysMayFollowQuads)
 	p = p->m_pNext;
 	EXPECT_EQ(Stream.Take(*p).m_UploadBytes, 6 * sizeof(T::SVertex));
 	EXPECT_EQ(Stream.Take(*p->m_pNext).m_First, 4u);
+}
+
+TEST(GraphicsStreamRun, BaseVertexKeepsUnalignedOffsetsAcrossTextAndIndexedQuads)
+{
+	T Buffer(4096, 4096);
+	TText Label;
+	Label.m_pFreeform = static_cast<STextCharQuad *>(Buffer.AllocData(sizeof(STextCharQuad)));
+	Label.m_DrawNum = 6;
+	ASSERT_NE(Label.m_pFreeform, nullptr);
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Label));
+	auto Triangle = Quad();
+	Triangle.m_PrimType = EPrimitiveType::TRIANGLES;
+	auto Tail = Quad(7);
+	ASSERT_TRUE(Record(Buffer, Triangle, 3));
+	ASSERT_TRUE(Record(Buffer, Tail, 4));
+
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer, true);
+	const auto *p = Buffer.Head();
+	const auto TextDraw = Stream.TakeText<112, 256>(Text(p));
+	EXPECT_EQ(TextDraw.m_UploadBytes, 11 * sizeof(T::SVertex));
+	const auto Middle = Stream.Take<true, 112, 256>(*p->m_pNext);
+	EXPECT_EQ(Middle.m_First, 4u);
+	EXPECT_EQ(Middle.m_Count, 3u);
+	EXPECT_EQ(Middle.m_UploadBytes, 0u);
+	const auto Last = Stream.Take<true, 112, 256>(*p->m_pNext->m_pNext);
+	EXPECT_EQ(Last.m_First, 7u);
+	EXPECT_EQ(Last.m_Count, 4u);
+	EXPECT_EQ(Last.m_UploadBytes, 0u);
+
+	Stream.Begin(Buffer);
+	EXPECT_EQ(Stream.TakeText(Text(p)).m_UploadBytes, 7 * sizeof(T::SVertex));
+	EXPECT_EQ(Stream.Take(*p->m_pNext->m_pNext).m_UploadBytes, 4 * sizeof(T::SVertex));
+}
+
+TEST(GraphicsStreamRun, SharedUploadCannotWasteAnExtraTextConstantBlock)
+{
+	T Buffer(4096, 4096);
+	auto First = Quad();
+	First.m_PrimCount = 3;
+	ASSERT_TRUE(Record(Buffer, First, 12));
+	TText Label;
+	Label.m_DrawNum = 6;
+	Label.m_pFreeform = static_cast<STextCharQuad *>(Buffer.m_DataBuffer.Alloc(sizeof(STextCharQuad), alignof(STextCharQuad)));
+	ASSERT_NE(Label.m_pFreeform, nullptr);
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Label));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer, true);
+	const auto *p = Buffer.Head();
+	// 240 字节普通顶点和 192 字节文字包各自占一块。若把文字顶点搬到第一块，会使两块变三块。
+	const auto Draw = Stream.Take<true, 112, 256>(*p);
+	EXPECT_EQ(Draw.m_UploadBytes, 12 * sizeof(T::SVertex));
+	const auto Separate = Stream.TakeText<112, 256>(Text(p->m_pNext));
+	EXPECT_EQ(Separate.m_First, 0u);
+	EXPECT_EQ(Separate.m_UploadBytes, sizeof(STextCharQuad));
+
+	Stream.Begin(Buffer, true);
+	EXPECT_EQ(Stream.Take(*p).m_UploadBytes, 16 * sizeof(T::SVertex));
 }
 
 TEST(GraphicsStreamRun, DataGapsAndNonDrawCommandsSplitRuns)

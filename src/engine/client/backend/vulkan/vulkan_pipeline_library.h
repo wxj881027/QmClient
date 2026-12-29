@@ -1,6 +1,8 @@
 #ifndef ENGINE_CLIENT_BACKEND_VULKAN_VULKAN_PIPELINE_LIBRARY_H
 #define ENGINE_CLIENT_BACKEND_VULKAN_VULKAN_PIPELINE_LIBRARY_H
 
+#include <engine/client/quad_container_render.h>
+
 #include <vulkan/vulkan_core.h>
 
 #include <algorithm>
@@ -8,11 +10,67 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
+
+// 子分配的起点未必是顶点步长的整数倍。只把余数用于绑定，完整顶点位移留给绘制命令。
+// 超出有符号顶点索引的地址仍绑定原始字节位置，不能截断大缓冲的高位。
+struct SQmVulkanVertexAddress
+{
+	VkDeviceSize m_BindingOffset;
+	int32_t m_First;
+
+	template<uint32_t Stride, uint32_t Group = 1>
+	static constexpr SQmVulkanVertexAddress Split(VkDeviceSize Offset, VkDeviceSize LastLocalIndex = 0)
+	{
+		static_assert(Stride && Group);
+		constexpr VkDeviceSize BlockBytes = static_cast<VkDeviceSize>(Stride) * Group;
+		constexpr VkDeviceSize MaxIndex = std::numeric_limits<int32_t>::max();
+		const VkDeviceSize Blocks = Offset / BlockBytes;
+		if(LastLocalIndex > MaxIndex || Blocks > (MaxIndex - LastLocalIndex) / Group)
+			return {Offset, 0};
+		return {Offset % BlockBytes, static_cast<int32_t>(Blocks * Group)};
+	}
+
+	static constexpr uint32_t TileStride(bool Textured)
+	{
+		return sizeof(float) * 2 + (Textured ? sizeof(uint8_t) * 4 : 0);
+	}
+
+	static constexpr SQmVulkanVertexAddress Tiles(VkDeviceSize Offset, bool Textured)
+	{
+		return Textured ? Split<TileStride(true)>(Offset) : Split<TileStride(false)>(Offset);
+	}
+};
+
+// 地图着色器由 gl_VertexIndex / 4 得出参数索引。基顶点只按完整四边形平移，
+// 参数起点随之移动，索引缓冲起点仍然只由地图内的序号决定。
+struct SQmVulkanQuadRange
+{
+	SQmVulkanVertexAddress m_Vertices;
+	uint32_t m_FirstIndex;
+	int32_t m_FirstParameter;
+
+	static constexpr uint32_t Stride(bool Textured)
+	{
+		return sizeof(float) * 4 + sizeof(uint8_t) * 4 + (Textured ? sizeof(float) * 2 : 0);
+	}
+
+	static constexpr std::optional<SQmVulkanQuadRange> Make(VkDeviceSize Offset, bool Textured, int First, size_t Count)
+	{
+		if(First < 0 || !Count || Count > GRAPHICS_MAX_CONTAINER_QUADS || static_cast<size_t>(First) > GRAPHICS_MAX_CONTAINER_QUADS - Count)
+			return std::nullopt;
+		const VkDeviceSize LastVertex = (static_cast<VkDeviceSize>(First) + Count) * 4 - 1;
+		const auto Address = Textured ? SQmVulkanVertexAddress::Split<Stride(true), 4>(Offset, LastVertex) :
+					       SQmVulkanVertexAddress::Split<Stride(false), 4>(Offset, LastVertex);
+		return SQmVulkanQuadRange{Address, static_cast<uint32_t>(First) * 6u, First + Address.m_First / 4};
+	}
+};
 
 // 每条命令缓冲独立记住已推送的字节。布局相同的混合与裁剪变体可沿用参数。
 // 按 4 字节区分顶点和片元可见范围，重叠写入只使被覆盖的字失效。

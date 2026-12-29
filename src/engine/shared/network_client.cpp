@@ -334,37 +334,49 @@ void CNetClient::ResetErrorString()
 
 int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained, int64_t Deadline)
 {
+	CReceiveTurn Turn;
+	const auto Result = ReceiveChunk(pChunk, pResponseToken, Sixup, Turn, Deadline);
 	if(pQueueDrained)
-		*pQueueDrained = false;
-	if(!m_Socket)
-		return 0;
+		*pQueueDrained = Result == EReceive::DRAINED;
+	return Result == EReceive::CHUNK;
+}
 
-	int NumDatagrams = 0;
+CNetClient::EReceive CNetClient::ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, CReceiveTurn &Turn, int64_t Deadline)
+{
+	const int Skipped = std::exchange(Turn.m_Skipped, 0);
+	if(!m_Socket)
+		return EReceive::STOPPED;
+
+	int NumDatagrams = Skipped;
 	while(true)
 	{
 		// Unpack next chunk from stored packet if available
 		if(m_PacketChunkUnpacker.UnpackNextChunk(pChunk))
 		{
 			if(m_Connection.State() != CNetConnection::EState::OFFLINE)
-				return 1;
+				return EReceive::CHUNK;
 			m_PacketChunkUnpacker.Reset();
 		}
 		// 连续控制包或重复包不会交给外层计时。只在准备取下一报时看截止时间，
 		// 不拆开已经取得的报文，也不能把本轮让出时间误报成队列已空。
-		if(NumDatagrams >= CNET_MAX_DATAGRAMS_PER_RECV || (NumDatagrams && Deadline >= 0 && time_get_impl() >= Deadline))
-			return 0;
+		if(NumDatagrams >= CNET_MAX_DATAGRAMS_PER_RECV)
+			return EReceive::STOPPED;
+		if(NumDatagrams > Skipped && Deadline >= 0 && time_get_impl() >= Deadline)
+		{
+			// 让出时间不等于收空。恢复时不重置 64 报限制，也不保留已消费的报文内容。
+			Turn.m_Skipped = NumDatagrams;
+			return EReceive::YIELDED;
+		}
 
 		// 一个空包或超长包也消耗一份预算。遇到这些包时继续取后面的有效数据，不能将队列误报为空。
 		NETADDR Addr;
 		unsigned char *pData;
 		int Bytes;
 		const auto Result = net_udp_recv_one(m_Socket, Addr, pData, Bytes);
-		if(Result == ENetUdpRead::DRAINED || Result == ENetUdpRead::FAILED)
-		{
-			if(pQueueDrained)
-				*pQueueDrained = Result == ENetUdpRead::DRAINED;
-			return 0;
-		}
+		if(Result == ENetUdpRead::DRAINED)
+			return EReceive::DRAINED;
+		if(Result == ENetUdpRead::FAILED)
+			return EReceive::STOPPED;
 		++NumDatagrams;
 		if(Result != ENetUdpRead::PACKET)
 			continue;
@@ -396,7 +408,7 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 				pChunk->m_Flags |= NETSENDFLAG_EXTENDED;
 				mem_copy(pChunk->m_aExtraData, Packet->m_pExtraData, sizeof(pChunk->m_aExtraData));
 			}
-			return 1;
+			return EReceive::CHUNK;
 		}
 
 		if(PacketSixup &&

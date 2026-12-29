@@ -159,8 +159,8 @@ void CMotd::OnMessage(int MsgType, void *pRawMsg)
 				if(auto *pServerBrowserImpl = dynamic_cast<CServerBrowser *>(ServerBrowser()))
 					pServerBrowserImpl->RequestResort();
 			}
-			if(DifficultyCatalog.AxiomCacheDirty() && !DifficultyCatalog.SaveAxiomCache(Storage()))
-				log_warn("map_difficulty", "could not save Axiom map stars; current session data remains available");
+			if(DifficultyCatalog.AxiomCacheDirty())
+				DifficultyCatalog.RequestAxiomCacheWrite();
 		}
 		catch(const std::bad_alloc &)
 		{

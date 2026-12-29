@@ -331,6 +331,25 @@ bool net_udp_prime_receive(NETSOCKET sock);
  */
 bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout = std::chrono::nanoseconds::zero());
 
+enum class ENetUdpWake
+{
+	QUIET,
+	READABLE,
+	LOCAL_INPUT,
+	FALLBACK,
+};
+
+#if defined(CONF_FAMILY_WINDOWS)
+/**
+ * 只在客户端窗口线程等待。已预投递的 UDP 接收、窗口输入和可选的高精度计时器共享一次等待。
+ * 不取走消息或数据。NewInputOnly 表示此前已通知过队列中尚未取走的输入。
+ * pTimer 由调用者独占，等待期间借用。返回 FALLBACK 时应按剩余时间使用普通等待。
+ *
+ * @ingroup Network-UDP
+ */
+ENetUdpWake net_udp_wait_input(const NETSOCKET *pSockets, size_t Count, std::chrono::nanoseconds Timeout, void *pTimer, bool NewInputOnly);
+#endif
+
 /**
  * 检查 UDP socket 是否已被系统关闭。
  *

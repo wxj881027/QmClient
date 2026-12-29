@@ -759,7 +759,24 @@ public:
 	// communication
 	bool HasBufferedPacket() const { return m_PacketChunkUnpacker.HasPacket(); }
 	int64_t ReceivedAt() const { return m_PacketChunkUnpacker.ReceivedAt(); }
+	// 每个连接在一次轮转内独占一份进度。只保存连续跳过的报文数，不借用报文或套接字。
+	class CReceiveTurn
+	{
+		friend class CNetClient;
+		int m_Skipped = 0;
+	};
+
+	enum class EReceive
+	{
+		CHUNK,
+		DRAINED,
+		YIELDED, // 时间片用完，其他连接处理后仍可继续
+		STOPPED, // 未打开、读取失败或本轮已到连续报文上限
+	};
+
 	// 首个数据报和已取出的分块总能继续处理。仅连续跳过内部包时，按 time_get_impl 的时间域限制本次读取。
+	EReceive ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, CReceiveTurn &Turn, int64_t Deadline);
+	// 独立调用者只关心是否收到分块和底层队列是否确实收空。
 	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr, int64_t Deadline = -1);
 	// 只有本次立即提交的连接数据报才返回发送时刻。未提交或全部提交失败时写入 -1。
 	int Send(CNetChunk *pChunk, int64_t *pSentAt = nullptr);
@@ -775,6 +792,27 @@ public:
 	int NetType() const { return m_Socket ? net_socket_type(m_Socket) : NETTYPE_INVALID; }
 	bool SocketIsBroken() const { return m_Socket != nullptr && net_udp_is_broken(m_Socket); }
 	int State() const;
+
+	// 控制报文可以独立完成握手或关闭连接，此时队列里可能没有业务分块。
+	// 保持 State() 原有的对外状态，单独告诉主循环下一轮是否已有工作可做。
+	enum class ETransition
+	{
+		NONE,
+		CONNECTED,
+		DISCONNECT,
+	};
+
+	ETransition PendingTransition(bool AwaitingConnect) const
+	{
+		if(!m_Socket)
+			return ETransition::NONE;
+		if(m_Connection.State() == CNetConnection::EState::ERROR)
+			return ETransition::DISCONNECT;
+		if(AwaitingConnect && m_Connection.State() == CNetConnection::EState::ONLINE)
+			return ETransition::CONNECTED;
+		return ETransition::NONE;
+	}
+
 	const NETADDR *ServerAddress() const { return m_Connection.PeerAddress(); }
 	void ConnectAddresses(const NETADDR **ppAddrs, int *pNumAddrs) const { m_Connection.ConnectAddresses(ppAddrs, pNumAddrs); }
 	bool GotProblems(int64_t MaxLatency) const;

@@ -5702,22 +5702,18 @@ bool CGameClient::PrepareSnapshotPrediction(int Tick, bool TrackShots)
 	if(!m_PredictedWorld.CaptureRenderFrame(m_PreviousPrediction, false, TrackShots))
 		return false;
 	m_PreviousPrediction.UseSnapshotBase();
-	for(const int Id : m_PredictedWorld.CharacterIds())
-	{
-		const CCharacter *pChar = m_PredictedWorld.GetCharacterById(Id);
-		if(!pChar)
-			continue;
+	m_PredictedWorld.VisitCharacters([&](int Id, const CCharacter &Actor) {
 		auto &Player = m_aClients[Id];
 		const auto &Snap = m_Snap.m_aCharacters[Id];
 		// 连续同拍保留 T-1。换视角、重生或跳过多个 tick 时不能借用旧角色的起点。
 		if(Shift && Snap.m_Active && m_PlayerMotion.Active()[Id])
 			Player.m_PrevPredicted = Player.m_Predicted;
 		else if(!KeepPrevious || !Snap.m_Active || !m_PlayerMotion.Active()[Id])
-			Player.m_PrevPredicted = pChar->GetCore();
-		Player.m_Predicted = pChar->GetCore();
-		Player.m_RegularPredicted = SRegularPrediction::Capture(*pChar->Core());
-		m_PlayerMotion.RecordCore(Id, Tick, *pChar->Core());
-	}
+			Player.m_PrevPredicted = Actor.GetCore();
+		Player.m_Predicted = Actor.GetCore();
+		Player.m_RegularPredicted = SRegularPrediction::Capture(*Actor.Core());
+		m_PlayerMotion.RecordCore(Id, Tick, *Actor.Core());
+	});
 	const auto &Local = m_aClients[m_Snap.m_LocalClientId];
 	m_PredictedPrevChar = Local.m_PrevPredicted;
 	m_PredictedChar = Local.m_Predicted;
@@ -5963,9 +5959,7 @@ void CGameClient::OnPredict()
 			PrevCopyMs = PhaseTimer.ElapsedMs();
 		}
 		if(PublishOthers)
-			for(const int i : World.CharacterIds())
-				if(CCharacter *pChar = World.GetCharacterById(i))
-					m_aClients[i].m_PrevPredicted = pChar->GetCore();
+			World.VisitCharacters([&](int i, const CCharacter &Actor) { m_aClients[i].m_PrevPredicted = Actor.GetCore(); });
 		if(PublishLocal)
 		{
 			auto &Prev = m_aClients[m_Snap.m_LocalClientId].m_PrevPredicted;
@@ -5996,17 +5990,30 @@ void CGameClient::OnPredict()
 		if(ProbeTick)
 		{
 			const auto *pHeld = Inputs.Get(Tick - 1);
-			const auto *pHeldDummy = DummyInputs && g_Config.m_ClDummyCopyMoves && !g_Config.m_ClDummyHammer ?
-							 DummyInputs->Get(Tick - 1) :
-							 pDummyInputData;
-			const SPredictionInputs Held{pHeld, pHeldDummy, pHeldDummy && QpiDummyId >= 0 && QpiDummyId < pLocalChar->GetCid()};
-			if(!CaptureQpi && m_QpiBranch.TrackingHook())
-				Divergence = std::max(Divergence, m_QpiBranch.AdvanceHook(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, PreInputs));
-			if(pInputData && pHeld && QmInputActionsChanged(*pInputData, *pHeld))
+			const bool TrackHook = !CaptureQpi && m_QpiBranch.TrackingHook();
+			const bool NewAction = pInputData && pHeld && QmInputActionsChanged(*pInputData, *pHeld);
+			// 已发出的首钩需要保留第二条轨迹，直到能排除飞行或牵引过程中的差异。
+			const bool Launch = NewAction && !CaptureQpi && pInputData->m_Hook && !pHeld->m_Hook;
+			const bool Probe = NewAction && (Launch || m_QpiClock.NeedsBranch(CaptureQpi ? FinalTickRegular : Tick));
+			if(TrackHook || Probe)
 			{
-				// 已发出的首钩需要保留第二条轨迹，直到能排除飞行或牵引过程中的差异。
-				const bool Launch = !CaptureQpi && pInputData->m_Hook && !pHeld->m_Hook;
-				if(Launch || m_QpiClock.NeedsBranch(CaptureQpi ? FinalTickRegular : Tick))
+				const auto *pHeldDummy = pDummyInputData;
+				CNetObj_PlayerInput Combined;
+				if(DummyInputs && pDummyChar && g_Config.m_ClDummyCopyMoves && !g_Config.m_ClDummyHammer)
+				{
+					pHeldDummy = DummyInputs->Get(Tick - 1);
+					if(g_Config.m_ClDummyControl && pDummyInputData)
+					{
+						// 刚接管分身时输入环里可能还没有上一包，方向和切枪沿用物理世界中的上一份输入。
+						const auto &Previous = pHeldDummy ? *pHeldDummy : *pDummyChar->LatestInput();
+						Combined = SDummyInputRoute::DelayedCopyWithIndependentButtons(Previous, *pDummyInputData);
+						pHeldDummy = &Combined;
+					}
+				}
+				const SPredictionInputs Held{pHeld, pHeldDummy, pHeldDummy && DummyFirst};
+				if(TrackHook)
+					Divergence = std::max(Divergence, m_QpiBranch.AdvanceHook(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, PreInputs));
+				if(Probe)
 					CompareQpi = m_QpiBranch.Simulate(World, Tick, pLocalChar->GetCid(), QpiDummyId, Held, CaptureQpi && MatchingFastSource, PreInputs);
 			}
 		}
@@ -6032,7 +6039,8 @@ void CGameClient::OnPredict()
 			World.CaptureAdvancedShots(m_PreviousPrediction);
 		WorldTickMs += PhaseTimer.ElapsedMs();
 		World.m_WorldConfig.m_PredictEvents = TempPredEventState;
-		if(CompareQpi)
+		// 常规拍先完成比较，追钩会接走对照世界，时钟也要立刻使用本拍差异。
+		if(CompareQpi && !CaptureQpi)
 			Divergence = std::max(Divergence, m_QpiBranch.Difference(World, m_Snap.m_LocalClientId));
 		if(ProbeTick && !CaptureQpi)
 		{
@@ -6053,26 +6061,28 @@ void CGameClient::OnPredict()
 
 		const bool FirstOutcome = Qpi && !CaptureQpi && m_QpiClock.Record(Tick, [&] { return SQpiOutcome::Predicted(*pLocalChar); });
 		// 核心、历史坐标和本次互动的校正样本读取同一模拟结果，共享一次遍历。
-		for(const int i : World.CharacterIds())
-			if(CCharacter *pChar = World.GetCharacterById(i))
+		const auto PublishCharacter = [&](int i, const CCharacter &Actor) {
+			if(PublishOthers)
+				m_aClients[i].m_Predicted = Actor.GetCore();
+			const auto &Core = *Actor.Core();
+			if(CaptureQpi)
 			{
-				if(PublishOthers)
-					m_aClients[i].m_Predicted = pChar->GetCore();
-				const auto &Core = *pChar->Core();
-				if(CaptureQpi)
-				{
-					const auto *pRegular = m_PredictedWorld.GetCharacterById(i);
-					m_QpiFrame.Track(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(),
-						Core.HookedPlayer(), pRegular ? pRegular->Rescuer() : -1, pChar->Rescuer());
-				}
-				else if(FirstOutcome && pChar != pLocalChar &&
-					((pContacts && pContacts->Linked(m_Snap.m_LocalClientId, i)) ||
-						Core.HookedPlayer() == m_Snap.m_LocalClientId || pLocalChar->Core()->HookedPlayer() == i))
-					m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(*pChar));
-				if(!ForkFastInput && Tick == FinalTickRegular)
-					m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(Core);
-				m_PlayerMotion.RecordCore(i, Tick, Core);
+				const auto *pRegular = m_PredictedWorld.GetCharacterById(i);
+				m_QpiFrame.Track(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(),
+					Core.HookedPlayer(), pRegular ? pRegular->Rescuer() : -1, Actor.Rescuer());
 			}
+			else if(FirstOutcome && pLocalChar != &Actor &&
+				((pContacts && pContacts->Linked(m_Snap.m_LocalClientId, i)) ||
+					Core.HookedPlayer() == m_Snap.m_LocalClientId || pLocalChar->Core()->HookedPlayer() == i))
+				m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(Actor));
+			if(!ForkFastInput && Tick == FinalTickRegular)
+				m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(Core);
+			m_PlayerMotion.RecordCore(i, Tick, Core);
+		};
+		if(CompareQpi && CaptureQpi)
+			Divergence = std::max(Divergence, m_QpiBranch.DifferenceAndVisit(World, m_Snap.m_LocalClientId, PublishCharacter));
+		else
+			World.VisitCharacters(PublishCharacter);
 		if(PublishLocal)
 		{
 			auto &Current = m_aClients[m_Snap.m_LocalClientId].m_Predicted;
@@ -6146,9 +6156,7 @@ void CGameClient::OnPredict()
 		{
 			ForkMs = PhaseTimer.ElapsedMs();
 			// 分叉可能因分配失败中断，成功后才替换上一份常规状态。
-			for(const int i : World.CharacterIds())
-				if(CCharacter *pChar = World.GetCharacterById(i))
-					m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(*pChar->Core());
+			World.VisitCharacters([&](int i, const CCharacter &Actor) { m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(*Actor.Core()); });
 		}
 	}
 
@@ -7446,9 +7454,7 @@ void CGameClient::UpdatePrediction()
 
 			// 末帧与跳帧分支统一发布，避免同一个 tick 写入两次。
 			if(Tick < LastTick)
-				for(const int i : m_GameWorld.CharacterIds())
-					if(CCharacter *pChar = m_GameWorld.GetCharacterById(i))
-						m_PlayerMotion.RecordCore(i, Tick, *pChar->Core());
+				m_GameWorld.VisitCharacters([&](int i, const CCharacter &Actor) { m_PlayerMotion.RecordCore(i, Tick, *Actor.Core()); });
 		}
 	}
 	else
@@ -7464,9 +7470,7 @@ void CGameClient::UpdatePrediction()
 	}
 
 	const int SnapshotTick = Client()->GameTick(g_Config.m_ClDummy);
-	for(const int i : m_GameWorld.CharacterIds())
-		if(CCharacter *pChar = m_GameWorld.GetCharacterById(i))
-			m_PlayerMotion.RecordCore(i, SnapshotTick, *pChar->Core());
+	m_GameWorld.VisitCharacters([&](int i, const CCharacter &Actor) { m_PlayerMotion.RecordCore(i, SnapshotTick, *Actor.Core()); });
 
 	// update the local gameworld with the new snapshot
 	m_GameWorld.NetObjBegin(m_Teams, m_Snap.m_LocalClientId);

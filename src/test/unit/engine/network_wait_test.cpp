@@ -1,5 +1,9 @@
 #include <engine/client/network_wait.h>
 
+#if defined(CONF_FAMILY_WINDOWS)
+#include <base/windows_udp_receive.h>
+#endif
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -20,22 +24,33 @@ namespace
 		std::array<int, 3> m_aAvailable{};
 		std::array<int, 3> m_aAttempts{};
 		std::array<int, 3> m_aDelivered{};
+		std::array<int, 3> m_aYields{};
+		std::array<TTime, 3> m_aFirstDeadline{};
 		std::vector<int> m_vOrder;
 
 		CNetworkWait::SPumpResult Run(int First, TTime Budget, int MaxChunks = 256)
 		{
 			const auto End = m_Now + Budget;
-			const auto Receive = [&](int Conn, TTime Deadline) {
-				EXPECT_EQ(Deadline, End);
+			const auto Receive = [&](int Conn, TTime Deadline, CNetClient::CReceiveTurn &) {
+				EXPECT_LE(m_Now, Deadline);
+				EXPECT_LE(Deadline, End);
 				EXPECT_LT(m_Now, End);
+				if(!m_aAttempts[Conn])
+					m_aFirstDeadline[Conn] = Deadline;
 				++m_aAttempts[Conn];
+				if(m_aYields[Conn])
+				{
+					--m_aYields[Conn];
+					m_Now = Deadline;
+					return CNetClient::EReceive::YIELDED;
+				}
 				m_Now += m_aCost[Conn];
 				if(!m_aAvailable[Conn])
-					return false;
+					return CNetClient::EReceive::DRAINED;
 				--m_aAvailable[Conn];
 				++m_aDelivered[Conn];
 				m_vOrder.push_back(Conn);
-				return true;
+				return CNetClient::EReceive::CHUNK;
 			};
 			return CNetworkWait::PumpConnections<3>(First, m_Now, Budget, MaxChunks, [&] { return m_Now; }, Receive);
 		}
@@ -54,18 +69,26 @@ namespace
 		bool m_MainPolled = false;
 		bool m_DummyPolled = false;
 		bool m_Ready = false;
+		ENetUdpWake m_WindowWake = ENetUdpWake::QUIET;
+		int m_WindowWaits = 0;
 
 		void Run(TTime Duration)
 		{
 			const auto Clock = [&] { return m_Now; };
 			const auto Input = [&] { return m_Now >= m_InputAt; };
-			const auto Read = [&](bool Main, bool Dummy, TTime Timeout) {
+			const auto Read = [&](bool Main, bool Dummy, TTime Timeout, bool WatchInput) {
 				++m_Reads;
 				m_MainPolled |= Main;
 				m_DummyPolled |= Dummy;
 				m_LongestRead = std::max(m_LongestRead, Timeout);
+				if(WatchInput && m_WindowWake != ENetUdpWake::QUIET)
+				{
+					++m_WindowWaits;
+					m_Now += 80us;
+					return m_WindowWake;
+				}
 				m_Now += std::max(TTime(100us), Timeout);
-				return m_Ready;
+				return m_Ready ? ENetUdpWake::READABLE : ENetUdpWake::QUIET;
 			};
 			const auto Sleep = [&](TTime Delay) {
 				m_Slept += Delay;
@@ -124,6 +147,35 @@ TEST(NetworkPump, SharedTimeLimitProtectsBothPlayersWhenBrowserGoesFirst)
 	EXPECT_EQ(Result.m_Chunks, 9);
 	EXPECT_EQ(Driver.m_Now - Start, 900us);
 	EXPECT_EQ(Driver.m_aDelivered, (std::array<int, 3>{3, 3, 3}));
+}
+
+TEST(NetworkPump, ControlOnlyTrafficYieldsToBothPlayersAndCanResumeInTheSameFrame)
+{
+	CPumpDriver Driver;
+	Driver.m_aAvailable = {1, 1, 1};
+	Driver.m_aCost = {100us, 100us, 0ns};
+	Driver.m_aYields[2] = 1;
+	const auto Start = Driver.m_Now;
+	const auto Result = Driver.Run(2, 900us);
+	EXPECT_EQ(Driver.m_aFirstDeadline[2], Start + 300us);
+	EXPECT_EQ(Driver.m_aFirstDeadline[0], Start + 600us);
+	EXPECT_EQ(Driver.m_aFirstDeadline[1], Start + 900us);
+	EXPECT_EQ(Driver.m_vOrder, (std::vector<int>{0, 1, 2}));
+	EXPECT_EQ(Driver.m_aAttempts, (std::array<int, 3>{2, 2, 3}));
+	EXPECT_EQ(Result.m_Chunks, 3);
+	EXPECT_EQ(Driver.m_Now, Start + 700us);
+}
+
+TEST(NetworkPump, YieldDoesNotUseTheOnlyChunkSlotOrPretendTheQueueIsEmpty)
+{
+	CPumpDriver Driver;
+	Driver.m_aYields[0] = 1;
+	Driver.m_aAvailable = {1, 1, 0};
+	const auto Result = Driver.Run(0, 3ms, 1);
+	EXPECT_EQ(Result.m_Chunks, 1);
+	EXPECT_EQ(Driver.m_vOrder, (std::vector<int>{1}));
+	EXPECT_EQ(Result.m_NextFirst, 2);
+	EXPECT_EQ(Driver.m_aAvailable[0], 1);
 }
 
 TEST(NetworkPump, OverrunFromControlOnlyOrSlowChunkResumesAtTheUnvisitedPeer)
@@ -272,6 +324,134 @@ TEST(NetworkWait, InputArrivingDuringALongWaitInterruptsFurtherBlocking)
 	EXPECT_LE(Driver.m_LongestRead, 1ms);
 	EXPECT_FALSE(Driver.m_Wait.ConsumeReadWake());
 }
+
+TEST(NetworkWait, WindowInputInterruptsBeforePeriodicCheckWithoutInventingNetworkTraffic)
+{
+	CWaitDriver Driver;
+	Driver.m_WindowWake = ENetUdpWake::LOCAL_INPUT;
+	Driver.m_InputAt = Driver.m_Now + 80us;
+	Driver.Run(50ms);
+	EXPECT_EQ(Driver.m_Now, Driver.m_InputAt);
+	EXPECT_EQ(Driver.m_Reads, 1);
+	EXPECT_FALSE(Driver.m_Wait.ConsumeReadWake());
+}
+
+TEST(NetworkWait, EmptyWindowWakeOrFailureFallsBackOnceAndRearmsNextWait)
+{
+	for(const auto Wake : {ENetUdpWake::LOCAL_INPUT, ENetUdpWake::FALLBACK})
+	{
+		CWaitDriver Driver;
+		Driver.m_WindowWake = Wake;
+		Driver.m_Ready = true;
+		for(int Call = 1; Call <= 2; ++Call)
+		{
+			Driver.Run(20ms);
+			EXPECT_EQ(Driver.m_WindowWaits, Call);
+			EXPECT_EQ(Driver.m_Reads, 2 * Call);
+			EXPECT_TRUE(Driver.m_Wait.ConsumeReadWake());
+		}
+	}
+}
+
+TEST(NetworkWait, PendingMessageDoesNotSpinAndNewInputOfTheSameTypeCanInterruptAgain)
+{
+	CNetworkWait::CInputHint Input;
+	EXPECT_FALSE(Input.NewInputOnly());
+	EXPECT_TRUE(Input.Observe(1, 0));
+	EXPECT_TRUE(Input.NewInputOnly());
+	EXPECT_FALSE(Input.Observe(1, 0));
+	EXPECT_TRUE(Input.Observe(1, 1));
+	EXPECT_TRUE(Input.Observe(3, 0));
+	EXPECT_FALSE(Input.Observe(2, 0));
+	EXPECT_FALSE(Input.Observe(0, 2));
+	EXPECT_FALSE(Input.NewInputOnly());
+	EXPECT_TRUE(Input.Observe(2, 0));
+}
+
+#if defined(CONF_FAMILY_WINDOWS)
+TEST(NetworkWait, SubMillisecondTimerDoesNotSkipAnSdlOnlyInputCheck)
+{
+	CWaitDriver Driver;
+	Driver.m_InputAt = Driver.m_Now + 200us;
+	Driver.Run(1400us);
+	EXPECT_EQ(Driver.m_LongestRead, 250us);
+	EXPECT_EQ(Driver.m_Now, Driver.m_InputAt + 50us);
+	EXPECT_FALSE(Driver.m_Wait.ConsumeReadWake());
+}
+
+TEST(NetworkWait, WindowTimerAndBothConnectionEventsAreDistinct)
+{
+	int aIds[3]{};
+	WSAEVENT aHandles[3]{&aIds[0], &aIds[1]};
+	const auto Arm = [&](HANDLE pTimer, const LARGE_INTEGER *pDue, LONG Period, auto, auto, BOOL Resume) {
+		EXPECT_EQ(pTimer, &aIds[2]);
+		EXPECT_EQ(pDue->QuadPart, -3547);
+		EXPECT_EQ(Period, 0);
+		EXPECT_EQ(Resume, FALSE);
+		return true;
+	};
+	const auto Run = [&](DWORD Result) {
+		const auto Wait = [&](DWORD Count, const HANDLE *pHandles, DWORD TimeoutMs, DWORD Mask, DWORD Flags) {
+			EXPECT_EQ(Count, 3u);
+			EXPECT_EQ(pHandles[0], &aIds[0]);
+			EXPECT_EQ(pHandles[1], &aIds[1]);
+			EXPECT_EQ(pHandles[2], &aIds[2]);
+			EXPECT_EQ(TimeoutMs, 1u);
+			EXPECT_EQ(Mask, static_cast<DWORD>(QS_INPUT));
+			EXPECT_EQ(Flags, static_cast<DWORD>(MWMO_INPUTAVAILABLE));
+			return Result;
+		};
+		return WindowsWaitForUdpInput(aHandles, 2, 354799ns, &aIds[2], false, Arm, Wait);
+	};
+	EXPECT_EQ(Run(WAIT_OBJECT_0), ENetUdpWake::READABLE);
+	EXPECT_EQ(Run(WAIT_OBJECT_0 + 1), ENetUdpWake::READABLE);
+	EXPECT_EQ(Run(WAIT_OBJECT_0 + 2), ENetUdpWake::QUIET);
+	EXPECT_EQ(Run(WAIT_OBJECT_0 + 3), ENetUdpWake::LOCAL_INPUT);
+	EXPECT_EQ(Run(WAIT_TIMEOUT), ENetUdpWake::QUIET);
+	EXPECT_EQ(Run(WAIT_FAILED), ENetUdpWake::FALLBACK);
+}
+
+TEST(NetworkWait, FailedTimerDoesNotRoundSubMillisecondDeadlineUp)
+{
+	int Source = 0;
+	int Timer = 0;
+	WSAEVENT aHandles[2]{&Source};
+	int Arms = 0;
+	int Waits = 0;
+	const auto Arm = [&](auto...) {
+		++Arms;
+		return false;
+	};
+	const auto Wait = [&](DWORD Count, const HANDLE *pHandles, DWORD TimeoutMs, DWORD, DWORD Flags) {
+		++Waits;
+		EXPECT_EQ(Count, 1u);
+		EXPECT_EQ(pHandles[0], &Source);
+		EXPECT_EQ(TimeoutMs, 1u);
+		EXPECT_EQ(Flags, 0u);
+		return WAIT_TIMEOUT;
+	};
+	EXPECT_EQ(WindowsWaitForUdpInput(aHandles, 1, 500us, nullptr, true, Arm, Wait), ENetUdpWake::FALLBACK);
+	EXPECT_EQ(WindowsWaitForUdpInput(aHandles, 1, 99ns, &Timer, true, Arm, Wait), ENetUdpWake::FALLBACK);
+	EXPECT_EQ(WindowsWaitForUdpInput(aHandles, 1, 500us, &Timer, true, Arm, Wait), ENetUdpWake::FALLBACK);
+	EXPECT_EQ(Arms, 1);
+	EXPECT_EQ(Waits, 0);
+	EXPECT_EQ(WindowsWaitForUdpInput(aHandles, 1, 1ms, &Timer, true, Arm, Wait), ENetUdpWake::QUIET);
+	EXPECT_EQ(Waits, 1);
+}
+
+TEST(NetworkWait, LoadingPauseCanWaitForWindowInputWithNoSocket)
+{
+	int Timer = 0;
+	WSAEVENT aHandles[1]{};
+	const auto Arm = [](auto...) { return true; };
+	const auto Wait = [&](DWORD Count, const HANDLE *pHandles, DWORD, DWORD, DWORD) {
+		EXPECT_EQ(Count, 1u);
+		EXPECT_EQ(pHandles[0], &Timer);
+		return WAIT_OBJECT_0 + Count;
+	};
+	EXPECT_EQ(WindowsWaitForUdpInput(aHandles, 0, 500us, &Timer, false, Arm, Wait), ENetUdpWake::LOCAL_INPUT);
+}
+#endif
 
 TEST(NetworkWait, PastDeadlineDoesNotPollAndFinalSliceDoesNotBlock)
 {

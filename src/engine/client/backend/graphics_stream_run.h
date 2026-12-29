@@ -19,6 +19,7 @@ public:
 		STANDARD,
 		TEXT,
 		GLYPH,
+		OUTLINE,
 		SOLID,
 		TEX3D,
 		SURFACE,
@@ -44,10 +45,21 @@ public:
 		size_t m_UploadBytes = 0;
 		uint64_t m_CacheKey = 0;
 
-		bool Instanced() const { return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY || m_Layout == ELayout::GLYPH; }
+		bool Instanced() const
+		{
+			return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY || m_Layout == ELayout::GLYPH || m_Layout == ELayout::OUTLINE;
+		}
+
+		// 普通顶点、自由文字和面板网格都由位置、UV 和四个颜色字节组成。用途仅决定各条绘制的绑定。
+		bool StandardVertices() const
+		{
+			return m_Layout == ELayout::STANDARD || m_Layout == ELayout::TEXT || m_Layout == ELayout::SURFACE;
+		}
 
 		size_t Stride() const
 		{
+			if(m_Layout == ELayout::OUTLINE)
+				return sizeof(T::SCommand_RenderText::SOutline);
 			if(m_Layout == ELayout::GLYPH)
 				return sizeof(T::SCommand_RenderText::SGlyph);
 			if(m_Layout == ELayout::ENTITY)
@@ -66,6 +78,7 @@ private:
 	const TCommand *m_pNext = nullptr;
 	const TCommand *m_pAfter = nullptr;
 	uintptr_t m_Start = 0;
+	bool m_BaseVertex = false;
 
 	static SDraw Vertices(const void *pData, ELayout Layout, EPrimitiveType Type, unsigned Prims)
 	{
@@ -105,6 +118,17 @@ private:
 		return {Text.m_pGlyphs, ELayout::GLYPH, EPrimitiveType::QUADS, static_cast<unsigned>(Text.m_DrawNum / 6)};
 	}
 
+	static SDraw Outlines(const TCommand &Command)
+	{
+		if(Command.m_Cmd != T::CMD_RENDER_TEXT)
+			return {};
+		const auto &Text = static_cast<const T::SCommand_RenderText &>(Command);
+		if(!Text.m_pOutlines || !Text.m_OutlineCount || Text.m_OutlineCount > T::SCommand_RenderText::MAX_OUTLINES ||
+			Text.Streamed() || !Text.MayDiscardTransparent() || Text.m_DrawNum <= 0 || Text.m_DrawNum % 6)
+			return {};
+		return {Text.m_pOutlines, ELayout::OUTLINE, EPrimitiveType::QUADS, Text.m_OutlineCount};
+	}
+
 	static SDraw Describe(const TCommand &Command)
 	{
 		switch(Command.m_Cmd)
@@ -118,7 +142,7 @@ private:
 		}
 		case T::CMD_RENDER_TEXT:
 		{
-			// 文字与普通顶点的物理布局相同。单独断开上传范围，避免跨越两种常量和索引绑定。
+			// 对应属性的字节位置都必须匹配，文字才能直接使用普通顶点的上传区。
 			static_assert(sizeof(STextCharQuad) == 4 * sizeof(T::SVertex));
 			static_assert(offsetof(STextCharQuadVertex, m_X) == offsetof(T::SVertex, m_Pos));
 			static_assert(offsetof(STextCharQuadVertex, m_U) == offsetof(T::SVertex, m_Tex));
@@ -151,8 +175,10 @@ private:
 	}
 
 public:
-	void Begin(const T &Buffer)
+	// 支持基顶点时，索引可以从连续区的任意顶点开始。其他后端仍需按四边形定位索引。
+	void Begin(const T &Buffer, bool BaseVertex = false)
 	{
+		m_BaseVertex = BaseVertex;
 		m_Base = reinterpret_cast<uintptr_t>(Buffer.m_DataBuffer.DataPtr());
 		m_Used = Buffer.m_DataBuffer.DataUsed();
 		Discard();
@@ -161,10 +187,10 @@ public:
 	void Discard() { m_pNext = m_pAfter = nullptr; }
 
 	// 不支持首实例偏移的后端只能合并顶点上传。独立实例批次必须从各自的零地址开始。
-	template<bool InstanceOffsets = false>
+	template<bool InstanceOffsets = false, size_t TextHeaderBytes = 0, size_t Alignment = 1>
 	SDraw Take(const TCommand &Command)
 	{
-		return Take<InstanceOffsets>(Command, [](const TCommand &) { return true; });
+		return Scan<InstanceOffsets, Describe, TextHeaderBytes, Alignment>(Command, [](const TCommand &) { return true; });
 	}
 
 	// 多线程录制时，连续地址不代表同一个线程拥有后续命令。
@@ -174,19 +200,25 @@ public:
 		return Scan<InstanceOffsets, Describe>(Command, Include);
 	}
 
-	// 字形按实例计偏移，四角文字按顶点计。只共享源数据，各次绘制的颜色、裁剪、投影仍然独立。
+	// 字形、描边分别按实例计偏移，四角文字按顶点计。只共享源数据，各次绘制的颜色、裁剪、投影仍然独立。
 	template<size_t HeaderBytes = 0, size_t Alignment = 1>
-	SDraw TakeText(const T::SCommand_RenderText &Command, const TCommand *pEnd = nullptr)
+	SDraw TakeText(const T::SCommand_RenderText &Command, const TCommand *pEnd = nullptr, unsigned OutlineLimit = T::SCommand_RenderText::MAX_OUTLINES)
 	{
 		const auto Include = [pEnd](const TCommand &Next) { return &Next != pEnd; };
+		if(Command.m_pOutlines || Command.m_OutlineCount)
+		{
+			if(Command.m_OutlineCount > OutlineLimit)
+				return {};
+			return Scan<true, Outlines>(Command, Include, OutlineLimit);
+		}
 		if(Command.m_pGlyphs)
-			return Scan<true, Glyphs, HeaderBytes, Alignment>(Command, Include);
+			return Scan<true, Glyphs, HeaderBytes, Alignment>(Command, Include, T::SCommand_RenderText::MAX_GLYPHS);
 		return Scan<true, Describe, HeaderBytes, Alignment>(Command, Include);
 	}
 
 private:
 	template<bool InstanceOffsets, auto Read, size_t HeaderBytes = 0, size_t Alignment = 1, typename TInclude>
-	SDraw Scan(const TCommand &Command, TInclude &&Include)
+	SDraw Scan(const TCommand &Command, TInclude &&Include, unsigned InstanceLimit = T::MAX_VERTICES / 4)
 	{
 		static_assert(Alignment > 0 && (Alignment & (Alignment - 1)) == 0);
 		SDraw Draw = Read(Command);
@@ -208,28 +240,32 @@ private:
 
 		Draw.m_UploadBytes = Draw.m_Count * Stride;
 		const size_t Offset = Address - m_Base;
-		if(Draw.m_CacheKey || Draw.m_Layout == ELayout::SURFACE || (!InstanceOffsets && Draw.Instanced()) || !Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
+		if(Draw.m_CacheKey || (!m_BaseVertex && Draw.m_Layout == ELayout::SURFACE) || (!InstanceOffsets && Draw.Instanced()) || !Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
 			return Draw;
-		// Vulkan 的字形数组最多可索引 128 项，不能因为多段连续就越过它。
-		const unsigned Limit = Draw.m_Layout == ELayout::GLYPH ? T::SCommand_RenderText::MAX_GLYPHS :
-				       Draw.Instanced() ? T::MAX_VERTICES / 4 : T::MAX_VERTICES;
+		// 各管线的实例数组有独立上限，连续的数据也不能越过它。
+		const unsigned Limit = Draw.Instanced() ? InstanceLimit : T::MAX_VERTICES;
 		unsigned Total = Draw.m_Count;
 		auto *pNext = Command.m_pNext;
 		while(pNext && Total < Limit && Include(*pNext))
 		{
 			const SDraw Next = Read(*pNext);
-			if(!Next.m_Count || Next.m_CacheKey || Next.m_Layout != Draw.m_Layout || Next.m_Count > Limit - Total ||
-				(!Draw.Instanced() && Next.m_Primitive == EPrimitiveType::QUADS && Total % 4 != 0) ||
+			if(!Next.m_Count || Next.m_CacheKey || Next.m_Count > Limit - Total ||
+				(Next.m_Layout != Draw.m_Layout && !(Draw.StandardVertices() && Next.StandardVertices())) ||
+				(!m_BaseVertex && (Next.m_Layout == ELayout::SURFACE || (!Draw.Instanced() && Next.m_Primitive == EPrimitiveType::QUADS && Total % 4 != 0))) ||
 				reinterpret_cast<uintptr_t>(Next.m_pVertices) != Address + Draw.m_UploadBytes ||
 				Next.m_Count * Stride > m_Used - Offset - Draw.m_UploadBytes)
 				break;
 			const size_t Bytes = Next.m_Count * Stride;
 			if constexpr(Alignment > 1)
 			{
-				// Metal 每条命令仍需独立的对齐常量。小字串若能填在各自常量的尾部，避免合并后多占一块。
-				const auto Packet = [](size_t Payload) { return (HeaderBytes + Payload + Alignment - 1) & ~(Alignment - 1); };
-				if(Packet(Draw.m_UploadBytes + Bytes) + Packet(0) > Packet(Draw.m_UploadBytes) + Packet(Bytes))
-					break;
+				// Metal 文字常量在顶点之前，普通常量单独对齐。若合并会比各自上传多占一块，则在这里断开。
+				if(Next.m_Layout == ELayout::TEXT || Next.m_Layout == ELayout::GLYPH)
+				{
+					const auto Align = [](size_t Size) { return (Size + Alignment - 1) & ~(Alignment - 1); };
+					const size_t Current = Draw.m_UploadBytes + (Draw.m_Layout == ELayout::TEXT || Draw.m_Layout == ELayout::GLYPH ? HeaderBytes : 0);
+					if(Align(Current + Bytes) + Align(HeaderBytes) > Align(Current) + Align(HeaderBytes + Bytes))
+						break;
+				}
 			}
 			Total += Next.m_Count;
 			Draw.m_UploadBytes += Bytes;
