@@ -442,13 +442,16 @@ public:
 
 /**
  * Accepts a non-control packet containing one or more chunks and unpacks each chunk individually.
- * After a packet has been fed into the unpacker by calling @link FeedPacket @endlink, all chunks have
- * to be unpacked by calling @link UnpackNextChunk @endlink until the function returns `false`, before
- * the unpacker can be fed another packet.
+ * 通过 FeedPacket 复制外部包，或用 BeginPacket 和 CommitPacket 直接填充。
+ * 还有未读分块时必须继续调用 UnpackNextChunk，或先 Reset 再接收新包。
+ * 最后一个分块返回时 HasPacket 已为 false，分块数据可借用到下一次填充。
  */
 class CPacketChunkUnpacker
 {
 public:
+	// 空闲时解压到解包器自有的存储。校验通过后才发布分块，失败可直接复用，未读分块不可覆盖。
+	CNetPacketConstruct &BeginPacket();
+	void CommitPacket(const NETADDR &Addr, CNetConnection *pConnection, int ClientId);
 	void FeedPacket(const NETADDR &Addr, const CNetPacketConstruct &Packet, CNetConnection *pConnection, int ClientId);
 	bool UnpackNextChunk(CNetChunk *pChunk);
 	bool HasPacket() const { return m_Valid; }
@@ -675,10 +678,9 @@ class CNetClient
 {
 	CNetConnection m_Connection;
 	CPacketChunkUnpacker m_PacketChunkUnpacker;
-	CNetPacketConstruct m_RecvBuffer;
 	CNetTokenCache m_TokenCache;
 
-	CStun *m_pStun = nullptr;
+	std::unique_ptr<CStun> m_pStun;
 	std::shared_ptr<NETSOCKET_INTERNAL> m_pSocketOwner;
 #if defined(CONF_FAMILY_WINDOWS)
 	class CQosWorker;
@@ -729,7 +731,7 @@ public:
 	void ResetErrorString();
 
 	// error and state
-	int NetType() const { return net_socket_type(m_Socket); }
+	int NetType() const { return m_Socket ? net_socket_type(m_Socket) : NETTYPE_INVALID; }
 	bool SocketIsBroken() const { return m_Socket != nullptr && net_udp_is_broken(m_Socket); }
 	int State() const;
 	const NETADDR *ServerAddress() const { return m_Connection.PeerAddress(); }

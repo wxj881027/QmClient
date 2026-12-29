@@ -724,7 +724,7 @@ void CGameClient::OnConsoleInit()
 	m_ComponentDispatch.Register(&m_SkinProfiles, "skin_profiles");
 	m_ComponentDispatch.Register(&m_Binds, "binds");
 	m_ComponentDispatch.Register(&m_Binds.m_SpecialBinds, "special_binds");
-	m_ComponentDispatch.RegisterSession(&m_Controls, "controls", EStage::WORLD, "GpuZoneTextUi");
+	m_ComponentDispatch.Register(&m_Controls, "controls");
 	m_ComponentDispatch.Register(&m_Camera, "camera");
 	m_ComponentDispatch.Register(&m_MultiView, "multiview");
 	m_ComponentDispatch.Register(&m_Sounds, "sounds");
@@ -2535,8 +2535,7 @@ void CGameClient::OnReset()
 	m_LastFollowFactor = 0;
 	m_LastDummyConnected = false;
 
-	m_CursorInfo.m_CursorOwnerId = -1;
-	m_CursorInfo.m_NumSamples = 0;
+	m_CursorInfo = {};
 
 	m_UiRuntimeV2.Reset();
 	m_QmImeManager.Reset();
@@ -2573,27 +2572,8 @@ void CGameClient::UpdatePositions()
 	}
 	else if(m_PredictedTick != PREDICTION_SNAPSHOT_UNAVAILABLE && g_Config.m_ClPredict && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
-		if(!AntiPingPlayers())
-		{
-			if(!m_Snap.m_pLocalCharacter || (m_Snap.m_pGameInfoObj && m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
-			{
-				// don't use predicted
-			}
-			else
-			{
-				m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
-			}
-		}
-		else
-		{
-			if(!(m_Snap.m_pGameInfoObj && m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER))
-			{
-				if(m_Snap.m_pLocalCharacter)
-					m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
-			}
-			//		else
-			//			m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
-		}
+		if(m_Snap.m_pLocalCharacter && !(m_Snap.m_pGameInfoObj && (m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER)))
+			m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
 	}
 	else if(m_Snap.m_pLocalCharacter && m_Snap.m_pLocalPrevCharacter)
 	{
@@ -2740,13 +2720,15 @@ void CGameClient::OnRender()
 		}
 	}
 
-	// update camera data prior to CControls::OnRender to allow CControls::m_aTargetPos to compensate using camera data
+	// 同一帧先取最新的旁观瞄准，再计算镜头、投影准星和本地目标。所有绘制组件共用结果。
 	{
 		CPerfTimer StageTimer(PerfEnabled);
+		SampleSpectatorCursor();
 		m_Camera.UpdateCamera();
+		ProjectSpectatorCursor();
+		m_Controls.UpdateFrame();
 		if(g_Config.m_QmMotionProbe)
 			qm_smoothness::Camera(m_Camera.m_Center);
-		UpdateSpectatorCursor();
 		LogPerfStage(this, "camera_and_cursor", StageTimer.ElapsedMs());
 	}
 
@@ -5182,7 +5164,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		}
 
 		if(DummySwapped)
-			m_Camera.UpdateCamera();
+			m_Camera.RefreshConnectionZoom();
 
 		const float BaseZoom = m_Camera.BaseZoom();
 		float ShowDistanceZoom = BaseZoom;
@@ -6112,27 +6094,17 @@ void CGameClient::OnPredict()
 				}
 			if(g_Config.m_SndGame && !m_SuppressEvents && !m_FastPractice.Enabled())
 			{
-				// QmClient: 这些本地角色核心事件声音在预测侧立即播放，
-				// 必须同时登记已处理屏障事件，否则快照确认路径会因为
-				// 找不到匹配记录而把同一服务端声音再播一次（双重声音）。
-				if(Events & COREEVENT_GROUND_JUMP)
-				{
-					if(GetQmFocusModeDecisions().m_AirJump.m_PlaySound)
-					{
-						m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_PLAYER_JUMP, 1.0f, Pos);
-						World.CreateHandledPredictedSound(Pos, SOUND_PLAYER_JUMP, pLocalChar->GetCid());
-					}
-				}
+				// 先与服务器已确认或本地已播的事件核对，再交给声卡和录像。
+				const auto PlayOnce = [&](int SoundId) {
+					if(World.ClaimImmediateSound(Pos, SoundId, pLocalChar->GetCid()))
+						m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SoundId, 1.0f, Pos);
+				};
+				if((Events & COREEVENT_GROUND_JUMP) && GetQmFocusModeDecisions().m_AirJump.m_PlaySound)
+					PlayOnce(SOUND_PLAYER_JUMP);
 				if(Events & COREEVENT_HOOK_ATTACH_GROUND)
-				{
-					m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_HOOK_ATTACH_GROUND, 1.0f, Pos);
-					World.CreateHandledPredictedSound(Pos, SOUND_HOOK_ATTACH_GROUND, pLocalChar->GetCid());
-				}
+					PlayOnce(SOUND_HOOK_ATTACH_GROUND);
 				if(Events & COREEVENT_HOOK_HIT_NOHOOK)
-				{
-					m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SOUND_HOOK_NOATTACH, 1.0f, Pos);
-					World.CreateHandledPredictedSound(Pos, SOUND_HOOK_NOATTACH, pLocalChar->GetCid());
-				}
+					PlayOnce(SOUND_HOOK_NOATTACH);
 				if(Events & COREEVENT_HOOK_ATTACH_PLAYER)
 				{
 					World.CreatePredictedSound(Pos, SOUND_HOOK_ATTACH_PLAYER, pLocalChar->GetCid());
@@ -7632,139 +7604,37 @@ void CGameClient::UpdatePrediction()
 	DiscardPredictionView(*this, m_Scene, m_aPositionTracks, false);
 }
 
-void CGameClient::UpdateSpectatorCursor()
+void CGameClient::SampleSpectatorCursor()
 {
-	int CursorOwnerId = m_Snap.m_LocalClientId;
-	if(m_Snap.m_SpecInfo.m_Active)
+	const int Owner = m_Snap.m_SpecInfo.m_Active ? m_Snap.m_SpecInfo.m_SpectatorId : m_Snap.m_LocalClientId;
+	if(m_MultiView.IsActivated() || Owner < 0 || Owner >= MAX_CLIENTS ||
+		!m_Snap.m_aCharacters[Owner].m_HasExtendedDisplayInfo || !m_aClients[Owner].m_Active || (!g_Config.m_Debug && m_aClients[Owner].m_Paused))
 	{
-		CursorOwnerId = m_Snap.m_SpecInfo.m_SpectatorId;
-	}
-
-	if(CursorOwnerId != m_CursorInfo.m_CursorOwnerId)
-	{
-		// reset cursor sample count upon changing spectating character
-		m_CursorInfo.m_NumSamples = 0;
-		m_CursorInfo.m_CursorOwnerId = CursorOwnerId;
-	}
-
-	if(m_MultiView.IsActivated() || CursorOwnerId < 0 || CursorOwnerId >= MAX_CLIENTS)
-	{
-		// do not show spec cursor in multi-view
-		m_CursorInfo.m_Available = false;
-		m_CursorInfo.m_NumSamples = 0;
+		if(m_CursorInfo.m_Available)
+			m_CursorInfo = {};
 		return;
 	}
 
-	const CSnapState::CCharacterInfo &CharInfo = m_Snap.m_aCharacters[CursorOwnerId];
-	const CClientData &CursorOwnerClient = m_aClients[CursorOwnerId];
-	if(!CharInfo.m_HasExtendedDisplayInfo || !CursorOwnerClient.m_Active || (!g_Config.m_Debug && CursorOwnerClient.m_Paused))
-	{
-		// hide cursor when the spectating player is paused
-		m_CursorInfo.m_Available = false;
-		m_CursorInfo.m_NumSamples = 0;
-		return;
-	}
-
+	const int Connection = g_Config.m_ClDummy;
+	const auto &Character = m_Snap.m_aCharacters[Owner];
 	m_CursorInfo.m_Available = true;
-	m_CursorInfo.m_Position = CursorOwnerClient.RenderPos();
-	m_CursorInfo.m_Weapon = CharInfo.m_Cur.m_Weapon;
-
-	const vec2 Target = vec2(CharInfo.m_ExtendedData.m_TargetX, CharInfo.m_ExtendedData.m_TargetY);
-
+	m_CursorInfo.m_Position = m_aClients[Owner].RenderPos();
+	m_CursorInfo.m_Weapon = Character.m_Cur.m_Weapon;
+	const vec2 Target(Character.m_ExtendedData.m_TargetX, Character.m_ExtendedData.m_TargetY);
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK && DemoPlayer()->BaseInfo()->m_Paused)
 	{
-		m_CursorInfo.m_CursorOwnerId = -1;
-		m_CursorInfo.m_NumSamples = 0;
-		const vec2 TargetNew = vec2(CharInfo.m_ExtendedData.m_TargetX, CharInfo.m_ExtendedData.m_TargetY);
-		if(CharInfo.m_pPrevExtendedData)
-		{
-			const vec2 TargetOld = vec2(CharInfo.m_pPrevExtendedData->m_TargetX, CharInfo.m_pPrevExtendedData->m_TargetY);
-			m_CursorInfo.m_Target = mix(TargetOld, TargetNew, Client()->IntraGameTick(g_Config.m_ClDummy));
-		}
-		else
-		{
-			m_CursorInfo.m_Target = TargetNew;
-		}
+		m_CursorInfo.m_Track.Clear();
+		const auto *pPrevious = Character.m_pPrevExtendedData;
+		m_CursorInfo.m_Target = pPrevious ? mix(vec2(pPrevious->m_TargetX, pPrevious->m_TargetY), Target, Client()->IntraGameTick(Connection)) : Target;
 	}
 	else
-	{
-		// interpolate cursor positions
-		const double Tick = Client()->GameTick(g_Config.m_ClDummy);
-		m_CursorInfo.m_NumSamples = std::clamp(m_CursorInfo.m_NumSamples, 0, CCursorInfo::CURSOR_SAMPLES);
+		m_CursorInfo.m_Target = m_CursorInfo.m_Track.Sample(Connection, Owner, Client()->GameTick(Connection), Target, Client()->IntraGameTickSincePrev(Connection));
+}
 
-		const bool HasSample = m_CursorInfo.m_NumSamples > 0;
-		const vec2 LastInput = HasSample ? m_CursorInfo.m_aTargetSamplesData[m_CursorInfo.m_NumSamples - 1] : vec2(0.0f, 0.0f);
-		const double LastTime = HasSample ? m_CursorInfo.m_aTargetSamplesTime[m_CursorInfo.m_NumSamples - 1] : 0.0;
-		bool NewSample = LastInput != Target || LastTime + CCursorInfo::REST_THRESHOLD < Tick;
-
-		if(LastTime > Tick)
-		{
-			// clear samples when time flows backwards
-			m_CursorInfo.m_NumSamples = 0;
-			NewSample = true;
-		}
-
-		if(m_CursorInfo.m_NumSamples == 0)
-		{
-			m_CursorInfo.m_aTargetSamplesTime[0] = Tick - CCursorInfo::INTERP_DELAY;
-			m_CursorInfo.m_aTargetSamplesData[0] = Target;
-			m_CursorInfo.m_NumSamples = 1;
-		}
-
-		if(NewSample && (m_CursorInfo.m_aTargetSamplesTime[m_CursorInfo.m_NumSamples - 1] != Tick ||
-					m_CursorInfo.m_aTargetSamplesData[m_CursorInfo.m_NumSamples - 1] != Target))
-		{
-			if(m_CursorInfo.m_NumSamples == CCursorInfo::CURSOR_SAMPLES)
-			{
-				m_CursorInfo.m_NumSamples--;
-				mem_move(m_CursorInfo.m_aTargetSamplesTime, m_CursorInfo.m_aTargetSamplesTime + 1, m_CursorInfo.m_NumSamples * sizeof(double));
-				mem_move(m_CursorInfo.m_aTargetSamplesData, m_CursorInfo.m_aTargetSamplesData + 1, m_CursorInfo.m_NumSamples * sizeof(vec2));
-			}
-			m_CursorInfo.m_aTargetSamplesTime[m_CursorInfo.m_NumSamples] = Tick;
-			m_CursorInfo.m_aTargetSamplesData[m_CursorInfo.m_NumSamples] = Target;
-			m_CursorInfo.m_NumSamples++;
-		}
-
-		// using double to avoid precision loss when converting int tick to decimal type
-		const double DisplayTime = Tick - CCursorInfo::INTERP_DELAY + double(Client()->IntraGameTickSincePrev(g_Config.m_ClDummy));
-		double aTime[CCursorInfo::SAMPLE_FRAME_WINDOW];
-		vec2 aData[CCursorInfo::SAMPLE_FRAME_WINDOW];
-
-		// find the available sample timing
-		int Index = m_CursorInfo.m_NumSamples;
-		for(int i = 0; i < m_CursorInfo.m_NumSamples; i++)
-		{
-			if(m_CursorInfo.m_aTargetSamplesTime[i] > DisplayTime)
-			{
-				Index = i;
-				break;
-			}
-		}
-
-		for(int i = 0; i < CCursorInfo::SAMPLE_FRAME_WINDOW; i++)
-		{
-			const int Offset = i - CCursorInfo::SAMPLE_FRAME_OFFSET;
-			const int SampleIndex = Index + Offset;
-			if(SampleIndex < 0)
-			{
-				aTime[i] = m_CursorInfo.m_aTargetSamplesTime[0] + CCursorInfo::REST_THRESHOLD * Offset;
-				aData[i] = m_CursorInfo.m_aTargetSamplesData[0];
-			}
-			else if(SampleIndex >= m_CursorInfo.m_NumSamples)
-			{
-				aTime[i] = m_CursorInfo.m_aTargetSamplesTime[m_CursorInfo.m_NumSamples - 1] + CCursorInfo::REST_THRESHOLD * (Offset + 1);
-				aData[i] = m_CursorInfo.m_aTargetSamplesData[m_CursorInfo.m_NumSamples - 1];
-			}
-			else
-			{
-				aTime[i] = m_CursorInfo.m_aTargetSamplesTime[SampleIndex];
-				aData[i] = m_CursorInfo.m_aTargetSamplesData[SampleIndex];
-			}
-		}
-
-		m_CursorInfo.m_Target = mix_polynomial(aTime, aData, CCursorInfo::SAMPLE_FRAME_WINDOW, DisplayTime, vec2(0.0f, 0.0f));
-	}
-
+void CGameClient::ProjectSpectatorCursor()
+{
+	if(!m_CursorInfo.IsAvailable())
+		return;
 	vec2 TargetCameraOffset(0, 0);
 	float l = length(m_CursorInfo.m_Target);
 

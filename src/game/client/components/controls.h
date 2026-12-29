@@ -62,7 +62,7 @@ public:
 	void OnRelease() override;
 	void OnNewSnapshot() override;
 	void OnDummySwap();
-	void OnRender() override;
+	void UpdateFrame();
 	void OnMessage(int MsgType, void *pRawMsg) override;
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
 	void OnConsoleInit() override;

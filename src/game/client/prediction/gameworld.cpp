@@ -2170,26 +2170,35 @@ void CGameWorld::CreatePredictedSound(vec2 Pos, int SoundId, int Id, int HammerF
 	CreatePredictedEvent(Event);
 }
 
-// QmClient: 见 gameworld.h 声明处注释。屏障事件带实体 Id（本地角色），
-// 因此在 QmCheckPredictedEventHandled 中不受"无 Id 事件只屏蔽 1 tick"的
-// 限制，能覆盖服务端确认晚到数 tick 的情况；同位置 3 秒内的同声快照
-// 事件至多被吞一次，属可接受的权衡（与预测钩子声音的既有行为一致）。
-void CGameWorld::CreateHandledPredictedSound(vec2 Pos, int SoundId, int Id)
+bool CGameWorld::ClaimImmediateSound(vec2 Pos, int SoundId, int Id)
 {
 	if(!g_Config.m_SndEnable)
-		return;
-	m_ResumeAllowed = false;
+		return true;
 
 	CPredictedEvent Event(NETEVENTTYPE_SOUNDWORLD, Pos, Id, GameTick(), SoundId);
 	if(!Event.HasValidPosition())
-		return;
+		return false;
+	m_ResumeAllowed = false;
+	for(auto &Existing : m_PredictedEvents)
+	{
+		if(!QmPredictedEventMatchesForCreation(Existing, Event))
+			continue;
+		if(Existing.m_Handled)
+		{
+			// 快照先到时认领该匿名记录，避免紧邻的另一个角色再匹配这条确认。
+			if(Existing.m_ServerConfirmed && Existing.m_Id < 0)
+				Existing.m_Id = Id;
+			return false;
+		}
+		Existing.m_Handled = true;
+		Existing.m_Pos = Event.m_Pos;
+		return true;
+	}
+
+	// 扩容失败不影响现场反馈。队列依然可以接收接下来的事件。
 	Event.m_Handled = true;
-	const auto It = std::find_if(
-		m_PredictedEvents.begin(),
-		m_PredictedEvents.end(),
-		[Event](const CPredictedEvent &Existing) { return QmPredictedEventMatchesForCreation(Existing, Event); });
-	if(It == m_PredictedEvents.end())
-		(void)TryAppendPredictedEvent(Event);
+	(void)TryAppendPredictedEvent(Event);
+	return true;
 }
 
 void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id, int Owner)

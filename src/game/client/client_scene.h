@@ -94,6 +94,7 @@ public:
 		m_HasRelations = false;
 		m_ServerMotionReady.reset();
 		m_RenderTravelReady.reset();
+		m_VelocityReady.reset();
 		m_Players.Clear();
 		m_Active.Clear();
 		m_Characters.Clear();
@@ -196,6 +197,26 @@ public:
 	void PublishTime(const CClientSceneTime::SSample &Sample, float Lead) { m_Time.Publish(Sample, Lead); }
 	void ResetTime() { m_Time = {}; }
 	const CClientSceneTime::SPhase &Phase(int Id) const { return m_Time.Phase(m_aFrames[Id].m_UsesQpi); }
+	// 用角色实际显示的相邻两个核心取速度。镜头、玩家和拖尾可共用同一个样本，
+	// 旁观、练习或鬼影若另有时间源，传入各自的插值位置。
+	vec2 RenderVelocity(int Id, float Intra) const
+	{
+		auto &Sample = m_aVelocities[Id];
+		if(!m_VelocityReady[Id] || Sample.m_Intra != Intra)
+		{
+			const auto &Frame = Character(Id);
+			Sample.m_Intra = Intra;
+			Sample.m_Velocity = mix(vec2(Frame.m_Prev.m_VelX, Frame.m_Prev.m_VelY), vec2(Frame.m_Cur.m_VelX, Frame.m_Cur.m_VelY), Intra) / 256.0f;
+			m_VelocityReady.set(Id);
+		}
+		return Sample.m_Velocity;
+	}
+
+	vec2 CameraVelocity(int Id, vec2 RegularVelocity) const
+	{
+		return UsesQpi(Id) && Character(Id).m_IsPredictedLocal ? RenderVelocity(Id, Phase(Id).m_Intra) : RegularVelocity;
+	}
+
 	bool UsesQpi(int Owner) const { return m_Characters.Contains(Owner) && m_aFrames[Owner].m_UsesQpi; }
 	const CClientSceneTime::SPhase &ItemPhase(int Owner) const { return m_Time.Phase(UsesQpi(Owner)); }
 
@@ -255,6 +276,7 @@ public:
 	void ResetCharacter(int Id)
 	{
 		m_RenderTravelReady.reset(Id);
+		m_VelocityReady.reset(Id);
 		m_ServerPositionReady.reset(Id);
 		m_ServerMotionReady.reset(Id);
 		m_Ready.reset(Id);
@@ -292,6 +314,7 @@ public:
 		{
 			m_Ready.reset(Id);
 			m_RenderTravelReady.reset(Id);
+			m_VelocityReady.reset(Id);
 			Initialize(Frame);
 			if(Predicted)
 			{
@@ -341,6 +364,7 @@ public:
 			m_FromPrediction.reset();
 		}
 		m_ServerPositionReady.reset();
+		m_VelocityReady.reset();
 		m_IndexReady = false;
 		m_Live.Clear();
 		m_Bodies.Clear();
@@ -438,6 +462,13 @@ private:
 		vec2 m_Position;
 		float m_Intra;
 	};
+	struct SVelocity
+	{
+		vec2 m_Velocity;
+		float m_Intra;
+	};
+	mutable std::array<SVelocity, MAX_CLIENTS> m_aVelocities{};
+	mutable std::bitset<MAX_CLIENTS> m_VelocityReady;
 	mutable std::bitset<MAX_CLIENTS> m_ServerPositionReady;
 	mutable std::bitset<MAX_CLIENTS> m_ServerMotionReady;
 	mutable std::bitset<MAX_CLIENTS> m_RenderTravelReady;

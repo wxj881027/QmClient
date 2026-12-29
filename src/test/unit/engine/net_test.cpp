@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <thread>
@@ -139,6 +140,7 @@ TEST(Net, IdleCheckPreservesDatagramsAndDoesNotHideBufferedBatches)
 	for(const unsigned char Expected : {'a', 'b'})
 	{
 		ASSERT_FALSE(net_udp_queues_empty(aSockets, std::size(aSockets)));
+		ASSERT_EQ(net_socket_read_wait(Receiver.get(), 1s), 1);
 		NETADDR From{};
 		unsigned char *pData = nullptr;
 		ASSERT_EQ(net_udp_recv(Receiver.get(), &From, &pData), 1);
@@ -203,7 +205,184 @@ TEST_F(CClientReceiveQueues, DummyCanWakeAnIdleMainAndPrefetchNeverOverwritesThe
 	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
 }
 
+TEST_F(CClientReceiveQueues, BurstKeepsTheSourceAndOrderThroughRepeatedQueueWraps)
+{
+	constexpr int Count = 19;
+	for(unsigned char Seq = 0; Seq < Count; ++Seq)
+		ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, &Seq, 1), 1);
+
+	const NETSOCKET aSockets[] = {m_Main.get(), nullptr, m_Dummy.get()};
+	NETADDR Expected{};
+	NETADDR From{};
+	unsigned char *pData = nullptr;
+	int Bytes = 0;
+	for(int Seq = 0; Seq < Count; ++Seq)
+	{
+		ASSERT_FALSE(net_udp_queues_empty(aSockets, std::size(aSockets), 1s));
+		ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 0ns), 1);
 #if defined(CONF_FAMILY_WINDOWS)
+		ASSERT_TRUE(net_udp_prime_receive(m_Dummy.get()));
+#endif
+		if(Seq > 0)
+			EXPECT_EQ(*pData, Seq - 1);
+		ASSERT_EQ(net_udp_recv_one(m_Dummy.get(), From, pData, Bytes), ENetUdpRead::PACKET);
+		ASSERT_EQ(Bytes, 1);
+		ASSERT_NE(pData, nullptr);
+		EXPECT_EQ(*pData, Seq);
+		if(Seq == 0)
+			Expected = From;
+		EXPECT_EQ(From, Expected);
+	}
+	EXPECT_EQ(net_udp_recv_one(m_Dummy.get(), From, pData, Bytes), ENetUdpRead::DRAINED);
+	EXPECT_EQ(Bytes, 0);
+	EXPECT_EQ(pData, nullptr);
+	EXPECT_TRUE(net_udp_queues_empty(aSockets, std::size(aSockets)));
+}
+
+TEST_F(CClientReceiveQueues, ReusedAllocatorMemoryStartsEmptyAndAcceptsTheFirstDatagram)
+{
+	m_Dummy.reset();
+	m_Dummy.reset(net_udp_create_with_allocator(m_Target, [](size_t Size) -> void * {
+		void *pStorage = std::malloc(Size);
+		if(pStorage)
+			std::memset(pStorage, 0xa5, Size);
+		return pStorage;
+	}));
+	ASSERT_NE(m_Dummy, nullptr);
+	EXPECT_EQ(net_socket_read_wait(m_Dummy.get(), 0ns), 0);
+	NETADDR From{};
+	unsigned char *pData = nullptr;
+	int Bytes = 0;
+	ASSERT_EQ(net_udp_recv_one(m_Dummy.get(), From, pData, Bytes), ENetUdpRead::DRAINED);
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "fresh", 5), 5);
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	ASSERT_EQ(net_udp_recv_one(m_Dummy.get(), From, pData, Bytes), ENetUdpRead::PACKET);
+	ASSERT_EQ(Bytes, 5);
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(mem_comp(pData, "fresh", 5), 0);
+	EXPECT_EQ(From.type, NETTYPE_IPV4);
+}
+
+TEST_F(CClientReceiveQueues, EmptyPacketsAndTruncationCannotBeMistakenForIdleOrFullSizeData)
+{
+	char aData[NET_MAX_PACKETSIZE + 1]{};
+	aData[NET_MAX_PACKETSIZE - 1] = 'x';
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, aData, 0), 0);
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, aData, sizeof(aData)), (int)sizeof(aData));
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, aData, NET_MAX_PACKETSIZE), NET_MAX_PACKETSIZE);
+	NETADDR From{};
+	unsigned char *pData = nullptr;
+	int Bytes = 0;
+	for(const auto Expected : {ENetUdpRead::EMPTY_DATAGRAM, ENetUdpRead::TRUNCATED})
+	{
+		ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+		EXPECT_EQ(net_udp_recv_one(m_Dummy.get(), From, pData, Bytes), Expected);
+		EXPECT_EQ(pData, nullptr);
+		EXPECT_EQ(Bytes, 0);
+	}
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	ASSERT_EQ(net_udp_recv_one(m_Dummy.get(), From, pData, Bytes), ENetUdpRead::PACKET);
+	ASSERT_EQ(Bytes, NET_MAX_PACKETSIZE);
+	ASSERT_NE(pData, nullptr);
+	EXPECT_EQ(pData[NET_MAX_PACKETSIZE - 1], 'x');
+	EXPECT_EQ(net_udp_recv_one(m_Dummy.get(), From, pData, Bytes), ENetUdpRead::DRAINED);
+}
+
+TEST_F(CClientReceiveQueues, ClientSkipsTruncatedConnlessDataBeforeReturningTheNextCompletePacket)
+{
+	InitNetBase();
+	m_Dummy.reset();
+	CNetClient Client;
+	ASSERT_TRUE(Client.Open(m_Target));
+	unsigned char aOversized[NET_MAX_PACKETSIZE + 1] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, aOversized, sizeof(aOversized)), (int)sizeof(aOversized));
+	CNetBase::SendPacketConnless(m_Sender.get(), &m_Target, "ok", 2, false, nullptr);
+	CNetChunk Chunk{};
+	SECURITY_TOKEN Token{};
+	bool Drained = false;
+	int GotPacket = 0;
+	for(int Attempt = 0; Attempt < 2 && !GotPacket; ++Attempt)
+	{
+		ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+		GotPacket = Client.Recv(&Chunk, &Token, false, &Drained);
+	}
+	ASSERT_EQ(GotPacket, 1);
+	EXPECT_FALSE(Drained);
+	EXPECT_EQ(Chunk.m_ClientId, -1);
+	ASSERT_EQ(Chunk.m_DataSize, 2);
+	EXPECT_EQ(mem_comp(Chunk.m_pData, "ok", 2), 0);
+	EXPECT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 0);
+	EXPECT_TRUE(Drained);
+}
+
+TEST_F(CClientReceiveQueues, ClosingAConnectingClientDetachesAllSocketUsersBeforeReopen)
+{
+	InitNetBase();
+	CNetClient Client;
+	auto Bind = m_Target;
+	Bind.port = 0;
+	ASSERT_TRUE(Client.Open(Bind));
+	Client.Connect(&m_Target, 1);
+	ASSERT_EQ(Client.State(), NETSTATE_CONNECTING);
+	Client.Close();
+	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
+	EXPECT_EQ(Client.NetType(), NETTYPE_INVALID);
+	EXPECT_EQ(Client.Flush(), -1);
+	EXPECT_FALSE(Client.HasBufferedPacket());
+	Client.Disconnect("already closed");
+	Client.Connect7(&m_Target, 1);
+	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
+	Client.Close();
+	ASSERT_TRUE(Client.Open(Bind));
+	EXPECT_EQ(Client.NetType(), NETTYPE_IPV4);
+	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
+	EXPECT_EQ(Client.Flush(), 0);
+	EXPECT_EQ(net_socket_read_wait(Client.m_Socket, 0ns), 0);
+}
+
+TEST_F(CClientReceiveQueues, EachAddressFamilyKeepsItsOwnInOrderStream)
+{
+	NETADDR Bind{};
+	Bind.type = NETTYPE_IPV4 | NETTYPE_IPV6;
+	TSocket Sender(net_udp_create(Bind), net_udp_close);
+	TSocket Receiver(nullptr, net_udp_close);
+	for(int i = 0; i < 25 && !Receiver; ++i)
+	{
+		Bind.port = secure_rand_below(65535 - 1024) + 1024;
+		Receiver.reset(net_udp_create(Bind));
+	}
+	ASSERT_NE(Sender, nullptr);
+	ASSERT_NE(Receiver, nullptr);
+	if(net_socket_type(Sender.get()) != Bind.type || net_socket_type(Receiver.get()) != Bind.type)
+		GTEST_SKIP() << "IPv6 loopback is unavailable";
+#if defined(CONF_FAMILY_WINDOWS)
+	ASSERT_TRUE(net_udp_prime_receive(Receiver.get()));
+#endif
+	NETADDR aTargets[2]{};
+	ASSERT_EQ(net_addr_from_str(&aTargets[0], "127.0.0.1"), 0);
+	ASSERT_EQ(net_addr_from_str(&aTargets[1], "[::1]"), 0);
+	for(auto &Target : aTargets)
+		Target.port = Bind.port;
+	constexpr int Count = 8;
+	for(unsigned char Seq = 0; Seq < Count; ++Seq)
+		for(const auto &Target : aTargets)
+			ASSERT_EQ(net_udp_send(Sender.get(), &Target, &Seq, 1), 1);
+	int aNext[2]{};
+	for(int i = 0; i < Count * 2; ++i)
+	{
+		ASSERT_EQ(net_socket_read_wait(Receiver.get(), 1s), 1);
+		NETADDR From{};
+		unsigned char *pData = nullptr;
+		ASSERT_EQ(net_udp_recv(Receiver.get(), &From, &pData), 1);
+		ASSERT_NE(pData, nullptr);
+		ASSERT_TRUE(From.type == NETTYPE_IPV4 || From.type == NETTYPE_IPV6);
+		const int Family = From.type == NETTYPE_IPV6;
+		EXPECT_EQ(*pData, aNext[Family]++);
+	}
+	EXPECT_EQ(aNext[0], Count);
+	EXPECT_EQ(aNext[1], Count);
+}
+
 TEST_F(CClientReceiveQueues, OversizedDatagramIsDiscardedAndTheNextDatagramSurvives)
 {
 	char aTooLarge[1600]{};
@@ -218,6 +397,7 @@ TEST_F(CClientReceiveQueues, OversizedDatagramIsDiscardedAndTheNextDatagramSurvi
 	EXPECT_EQ(std::string(reinterpret_cast<char *>(pData), 2), "ok");
 }
 
+#if defined(CONF_FAMILY_WINDOWS)
 TEST_F(CClientReceiveQueues, DataQueuedBeforePrimingAndShutdownWithAnOutstandingRead)
 {
 	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "probe", 5), 5);
@@ -503,6 +683,64 @@ TEST(Net, PackPacketRejectsTooSmallBuffer)
 
 	unsigned char aBuffer[2];
 	EXPECT_EQ(CNetBase::PackPacket(aBuffer, sizeof(aBuffer), &Packet, NET_SECURITY_TOKEN_UNSUPPORTED), -1);
+}
+
+TEST(Net, InPlaceChunksKeepBorrowedBytesUntilTheNextReadAndExposeNoPhantomWork)
+{
+	for(bool Sixup : {false, true})
+	{
+		CPacketChunkUnpacker Unpacker;
+		CNetConnection Connection;
+		Connection.m_Sixup = Sixup;
+		auto &Packet = Unpacker.BeginPacket();
+		Packet = {};
+		const unsigned char aFirst[] = {'o', 'n', 'e'};
+		const unsigned char aSecond[] = {'t', 'w', 'o'};
+		const auto *pFirst = PackTestChunk(&Packet, 0, sizeof(aFirst), aFirst, Sixup);
+		const auto *pSecond = PackTestChunk(&Packet, 0, sizeof(aSecond), aSecond, Sixup);
+		EXPECT_FALSE(Unpacker.HasPacket());
+		Unpacker.CommitPacket(NETADDR{}, &Connection, 7);
+		CNetChunk Chunk{};
+		ASSERT_TRUE(Unpacker.UnpackNextChunk(&Chunk));
+		EXPECT_EQ(Chunk.m_ClientId, 7);
+		EXPECT_EQ(Chunk.m_pData, pFirst);
+		EXPECT_TRUE(Unpacker.HasPacket());
+		ASSERT_TRUE(Unpacker.UnpackNextChunk(&Chunk));
+		EXPECT_EQ(Chunk.m_pData, pSecond);
+		EXPECT_FALSE(Unpacker.HasPacket());
+		EXPECT_EQ(mem_comp(Chunk.m_pData, aSecond, sizeof(aSecond)), 0);
+		EXPECT_FALSE(Unpacker.UnpackNextChunk(&Chunk));
+	}
+}
+
+TEST(Net, InPlaceRetryAndResetCannotLeakThePreviousPacketsChunks)
+{
+	CPacketChunkUnpacker Unpacker;
+	CNetConnection Connection;
+	Connection.m_Sixup = false;
+	auto &Packet = Unpacker.BeginPacket();
+	Packet = {};
+	const unsigned char aStale[] = {'o', 'l', 'd'};
+	PackTestChunk(&Packet, 0, sizeof(aStale), aStale, false);
+	PackTestChunk(&Packet, 0, sizeof(aStale), aStale, false);
+	Unpacker.CommitPacket(NETADDR{}, &Connection, 3);
+	CNetChunk Chunk{};
+	ASSERT_TRUE(Unpacker.UnpackNextChunk(&Chunk));
+	ASSERT_TRUE(Unpacker.HasPacket());
+	Unpacker.Reset();
+	ASSERT_FALSE(Unpacker.UnpackNextChunk(&Chunk));
+	EXPECT_EQ(UnpackUncompressedPacket(NET_MAX_PACKETSIZE + 1, &Unpacker.BeginPacket()), -1);
+	EXPECT_FALSE(Unpacker.HasPacket());
+	auto &Next = Unpacker.BeginPacket();
+	Next = {};
+	const unsigned char aNext[] = {'n', 'e', 'w'};
+	PackTestChunk(&Next, 0, sizeof(aNext), aNext, false);
+	Unpacker.CommitPacket(NETADDR{}, &Connection, 9);
+	ASSERT_TRUE(Unpacker.UnpackNextChunk(&Chunk));
+	ASSERT_EQ(Chunk.m_DataSize, (int)sizeof(aNext));
+	EXPECT_EQ(Chunk.m_ClientId, 9);
+	EXPECT_EQ(mem_comp(Chunk.m_pData, aNext, sizeof(aNext)), 0);
+	EXPECT_FALSE(Unpacker.HasPacket());
 }
 
 TEST(Net, PacketChunkUnpackerSkipsOldVitalChunk)

@@ -171,3 +171,34 @@ TEST(QmDynamicFovZoom, EnteringFngDropsSmoothedZoomImmediatelyAndKeepsTheBase)
 	EXPECT_FLOAT_EQ(QmCameraEffects::UpdateDynamicFovFactor(Factor, 3.0f, 0.1f, 0, true), 1.0f);
 	EXPECT_FLOAT_EQ(QmCameraEffects::UpdateDynamicFovFactor(Factor, 3.0f, 0.1f, 50, false), 2.0f);
 }
+
+TEST(QmFollowMotion, CameraDriftChangesTheViewWithoutChangingAimOrPersistingThroughReset)
+{
+	QmCameraEffects::SFollowMotion Motion;
+	Motion.m_Offset = vec2(10, 8);
+	Motion.m_TargetOffset = vec2(24, -10);
+	Motion.m_Drift = vec2(-13, 0);
+	Motion.m_DynamicFov = 1.5f;
+	const auto During = Motion.View(vec2(100, 50), 2.0f);
+	const vec2 Mouse(30, 80);
+	EXPECT_EQ(During.Center(), vec2(97, 58));
+	EXPECT_EQ(During.Cursor(Mouse), vec2(123, 139));
+	Motion.ResetEffects();
+	const auto After = Motion.View(vec2(100, 50), 2.0f);
+	EXPECT_EQ(After.Center(), vec2(110, 58));
+	EXPECT_EQ(After.Cursor(Mouse), During.Cursor(Mouse));
+	EXPECT_FLOAT_EQ(Motion.m_DynamicFov, 1.0f);
+}
+
+TEST(QmFollowMotion, SwitchingTeeKeepsIndependentOffsetAndSpeedHistory)
+{
+	QmCameraEffects::SFollowMotion aTee[2]{};
+	aTee[0].m_Offset = vec2(-10, 4);
+	aTee[0].m_SpeedBias = 7.0f;
+	aTee[0].m_Drift = vec2(-50, 0);
+	const vec2 Origin(30, 40);
+	EXPECT_EQ(aTee[1].View(Origin, 1).Center(), Origin);
+	EXPECT_FLOAT_EQ(aTee[1].m_SpeedBias, 0.5f);
+	aTee[1].m_Offset = vec2(9, 8);
+	EXPECT_EQ(aTee[0].View(Origin, 1).Center(), vec2(-30, 44));
+}

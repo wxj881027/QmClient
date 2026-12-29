@@ -227,3 +227,26 @@ TEST_F(CCharacterPublication, LeavingAdvancedIntervalRestoresFrozenEffectsWithou
 	EXPECT_TRUE(Restored.Effects(Regular).m_IsInFreeze);
 	EXPECT_FALSE(Restored.Effects(Regular).m_Invincible);
 }
+
+TEST_F(CCharacterPublication, VelocityUsesTheDisplayedIntervalAndRejectsReplacedSamplesAtTheSamePhase)
+{
+	m_Snapshot.m_Prev.m_VelX = -512;
+	m_Snapshot.m_Cur.m_VelX = 256;
+	m_Scene.BeginFrame();
+	Publish(3, ESource::PREDICTED_LOCAL);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.5f), vec2(-0.5f, 0));
+	EXPECT_EQ(m_Scene.CameraVelocity(3, vec2(4, 2)), vec2(4, 2));
+	CNetObj_CharacterCore Next{};
+	Next.m_VelX = 1024;
+	Next.m_VelY = 256;
+	m_Snapshot.m_Prev.m_VelX = 256;
+	Publish(3, ESource::PREDICTED_LOCAL, false, &Next);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.5f), vec2(2.5f, 0.5f));
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(3.25f, 0.75f));
+	m_Scene.InvalidatePredictions();
+	Next.m_VelX = -1024;
+	Publish(3, ESource::PREDICTED_LOCAL, false, &Next);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(-2.75f, 0.75f));
+	m_Scene.ResetCharacter(3);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(0, 0));
+}

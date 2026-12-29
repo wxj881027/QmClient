@@ -19,6 +19,7 @@
 #include <memory>
 #include <new>
 #include <string_view>
+#include <type_traits>
 
 #if defined(CONF_WEBSOCKETS)
 #include <engine/shared/websockets.h>
@@ -78,23 +79,28 @@ static NETSTATS network_stats = {0};
 
 #define VLEN 128
 #define PACKETSIZE 1400
-typedef struct
+struct NETSOCKET_BUFFER
 {
-#ifdef CONF_PLATFORM_LINUX
+#if defined(CONF_PLATFORM_LINUX)
 	int pos;
 	int size;
-	struct mmsghdr msgs[VLEN];
-	struct iovec iovecs[VLEN];
+	mmsghdr msgs[VLEN];
+	iovec iovecs[VLEN];
+	sockaddr_storage sockaddrs[VLEN];
 	char bufs[VLEN][PACKETSIZE];
-	char sockaddrs[VLEN][128];
-#else
-	char buf[PACKETSIZE];
-#endif
-} NETSOCKET_BUFFER;
 
-void net_buffer_init(NETSOCKET_BUFFER *buffer);
-void net_buffer_reinit(NETSOCKET_BUFFER *buffer);
-void net_buffer_simple(NETSOCKET_BUFFER *buffer, char **buf, int *size);
+	bool Pending() const { return pos < size; }
+	void Init();
+	void Refill(int Fd);
+	char *Simple() { return bufs[0]; }
+#else
+	// recvfrom 在部分平台上只返回写入缓冲区的长度。用一字节区分满长包与被截断的包。
+	char buf[PACKETSIZE + 1];
+	bool Pending() const { return false; }
+	void Init() {}
+	char *Simple() { return buf; }
+#endif
+};
 
 struct NETSOCKET_INTERNAL
 {
@@ -105,12 +111,21 @@ struct NETSOCKET_INTERNAL
 	int web_ipv6sock;
 	bool broken;
 
-	NETSOCKET_BUFFER buffer;
+	NETSOCKET_BUFFER *pBuffer;
 #if defined(CONF_FAMILY_WINDOWS)
-	CWindowsUdpReceive<PACKETSIZE> *pReceivers;
+	CWindowsUdpReceive<PACKETSIZE> *pReceivers = nullptr;
 #endif
 };
-static NETSOCKET_INTERNAL invalid_socket = {NETTYPE_INVALID, -1, -1, -1, -1, false};
+static const NETSOCKET_INTERNAL invalid_socket = {NETTYPE_INVALID, -1, -1, -1, -1, false, nullptr};
+
+// UDP 接收批次与套接字只分配一次。首成员与分配起点同址，沿用统一的关闭路径；
+// TCP 连接只需要通用部分，不为每个连接携带整组 UDP 缓冲。
+struct SNetUdpSocket
+{
+	NETSOCKET_INTERNAL m_Socket;
+	NETSOCKET_BUFFER m_Buffer;
+};
+static_assert(std::is_standard_layout_v<SNetUdpSocket> && std::is_trivially_destructible_v<SNetUdpSocket>);
 
 struct NETQOS_INTERNAL
 {
@@ -864,11 +879,13 @@ NETSOCKET net_udp_create_with_allocator(NETADDR bindaddr, void *(*pfnAllocate)(s
 {
 	if(pfnAllocate == nullptr)
 		return nullptr;
-	std::unique_ptr<NETSOCKET_INTERNAL, decltype(&priv_net_close_all_sockets)> sock(
-		static_cast<NETSOCKET_INTERNAL *>(pfnAllocate(sizeof(NETSOCKET_INTERNAL))), priv_net_close_all_sockets);
-	if(!sock)
+	auto *pStorage = static_cast<SNetUdpSocket *>(pfnAllocate(sizeof(SNetUdpSocket)));
+	if(!pStorage)
 		return nullptr;
+	std::unique_ptr<NETSOCKET_INTERNAL, decltype(&priv_net_close_all_sockets)> sock(
+		&pStorage->m_Socket, priv_net_close_all_sockets);
 	*sock = invalid_socket;
+	sock->pBuffer = &pStorage->m_Buffer;
 	bool address_in_use = false;
 
 	if(bindaddr.type & NETTYPE_IPV4)
@@ -965,7 +982,7 @@ NETSOCKET net_udp_create_with_allocator(NETADDR bindaddr, void *(*pfnAllocate)(s
 	if(sock->type == NETTYPE_INVALID || address_in_use || net_set_non_blocking(sock.get()) != 0)
 		return nullptr;
 
-	net_buffer_init(&sock->buffer);
+	sock->pBuffer->Init();
 	return sock.release();
 }
 
@@ -1208,64 +1225,53 @@ int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size
 	return AnySuccess ? SuccessfulResult : -1;
 }
 
-void net_buffer_init(NETSOCKET_BUFFER *buffer)
-{
 #if defined(CONF_PLATFORM_LINUX)
-	buffer->pos = 0;
-	buffer->size = 0;
-	mem_zero(buffer->msgs, sizeof(buffer->msgs));
-	mem_zero(buffer->iovecs, sizeof(buffer->iovecs));
-	mem_zero(buffer->sockaddrs, sizeof(buffer->sockaddrs));
+void NETSOCKET_BUFFER::Init()
+{
+	// 只初始化内核读取的描述符。地址和正文按返回的有效长度读取，无需提前填满全部数据页。
+	pos = 0;
+	size = 0;
+	mem_zero(msgs, sizeof(msgs));
 	for(int i = 0; i < VLEN; ++i)
 	{
-		buffer->iovecs[i].iov_base = buffer->bufs[i];
-		buffer->iovecs[i].iov_len = PACKETSIZE;
-		buffer->msgs[i].msg_hdr.msg_iov = &(buffer->iovecs[i]);
-		buffer->msgs[i].msg_hdr.msg_iovlen = 1;
-		buffer->msgs[i].msg_hdr.msg_name = &(buffer->sockaddrs[i]);
-		buffer->msgs[i].msg_hdr.msg_namelen = sizeof(buffer->sockaddrs[i]);
+		iovecs[i].iov_base = bufs[i];
+		iovecs[i].iov_len = PACKETSIZE;
+		msgs[i].msg_hdr.msg_iov = &iovecs[i];
+		msgs[i].msg_hdr.msg_iovlen = 1;
+		msgs[i].msg_hdr.msg_name = &sockaddrs[i];
+		msgs[i].msg_hdr.msg_namelen = sizeof(sockaddrs[i]);
 	}
-#endif
 }
 
-void net_buffer_reinit(NETSOCKET_BUFFER *buffer)
+void NETSOCKET_BUFFER::Refill(int Fd)
 {
-#if defined(CONF_PLATFORM_LINUX)
-	// recvmmsg 只改写本次返回的地址长度。额外恢复下一个可能中途出错的槽位。
-	const int Count = std::clamp(buffer->size + 1, 1, VLEN);
-	for(int i = 0; i < Count; i++)
+	// recvmmsg 只写回已返回的槽位，额外恢复下一格以便处理上一批中途出错的情况。
+	const int Count = std::clamp(size + 1, 1, VLEN);
+	for(int i = 0; i < Count; ++i)
 	{
-		buffer->msgs[i].msg_hdr.msg_namelen = sizeof(buffer->sockaddrs[i]);
+		msgs[i].msg_hdr.msg_namelen = sizeof(sockaddrs[i]);
+		msgs[i].msg_hdr.msg_flags = 0;
 	}
-#endif
+	size = recvmmsg(Fd, msgs, VLEN, 0, nullptr);
+	pos = 0;
 }
-
-void net_buffer_simple(NETSOCKET_BUFFER *buffer, char **buf, int *size)
-{
-#if defined(CONF_PLATFORM_LINUX)
-	*buf = buffer->bufs[0];
-	*size = sizeof(buffer->bufs[0]);
-#else
-	*buf = buffer->buf;
-	*size = sizeof(buffer->buf);
 #endif
-}
 
 bool net_udp_prime_receive(NETSOCKET sock)
 {
 #if defined(CONF_FAMILY_WINDOWS)
-	if(!sock || sock->web_ipv4sock >= 0 || sock->web_ipv6sock >= 0 || (sock->ipv4sock < 0 && sock->ipv6sock < 0))
+	if(!sock || !sock->pBuffer || sock->web_ipv4sock >= 0 || sock->web_ipv6sock >= 0 || (sock->ipv4sock < 0 && sock->ipv6sock < 0))
 		return false;
 	if(!sock->pReceivers)
 	{
 		sock->pReceivers = new(std::nothrow) CWindowsUdpReceive<PACKETSIZE>[2];
 		if(!sock->pReceivers)
 			return false;
-		if(sock->ipv4sock >= 0)
-			sock->pReceivers[0].Start(sock->ipv4sock);
-		if(sock->ipv6sock >= 0)
-			sock->pReceivers[1].Start(sock->ipv6sock);
 	}
+	if(sock->ipv4sock >= 0)
+		sock->pReceivers[0].Start(sock->ipv4sock);
+	if(sock->ipv6sock >= 0)
+		sock->pReceivers[1].Start(sock->ipv6sock);
 	return sock->pReceivers[0].Active() || sock->pReceivers[1].Active();
 #else
 	(void)sock;
@@ -1290,11 +1296,9 @@ bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::
 		const auto Socket = pSockets[i];
 		if(!Socket)
 			continue;
-#if defined(CONF_PLATFORM_LINUX)
 		// 已经从内核取回的批量数据跨越本轮收包预算时，内核队列可能已空。
-		if(Socket->buffer.pos < Socket->buffer.size)
+		if(Socket->pBuffer && Socket->pBuffer->Pending())
 			return false;
-#endif
 #if defined(CONF_WEBSOCKETS)
 		// WebSocket 自带接收队列，不由原生 UDP 文件描述符反映。
 		if(Socket->web_ipv4sock >= 0 || Socket->web_ipv6sock >= 0)
@@ -1353,111 +1357,155 @@ bool net_udp_queues_empty(const NETSOCKET *pSockets, size_t Count, std::chrono::
 #endif
 }
 
-int net_udp_recv(NETSOCKET sock, NETADDR *addr, unsigned char **data)
+static bool priv_net_would_block(int Error)
 {
-	static const auto &&update_stats = [](int bytes) {
-		network_stats.recv_bytes += bytes;
+#if defined(CONF_FAMILY_WINDOWS)
+	return Error == WSAEWOULDBLOCK;
+#elif EWOULDBLOCK != EAGAIN
+	return Error == EWOULDBLOCK || Error == EAGAIN;
+#else
+	return Error == EWOULDBLOCK;
+#endif
+}
+
+ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pData, int &Bytes)
+{
+	Bytes = 0;
+	pData = nullptr;
+	if(!sock || !sock->pBuffer)
+		return ENetUdpRead::FAILED;
+	auto &Buffer = *sock->pBuffer;
+	const auto Publish = [&](unsigned char *pPacket, int Size) {
+		pData = pPacket;
+		Bytes = Size;
+		network_stats.recv_bytes += Size;
 		network_stats.recv_packets++;
+		return ENetUdpRead::PACKET;
+	};
+	const auto Truncated = [] {
+#if defined(CONF_FAMILY_WINDOWS)
+		WSASetLastError(WSAEMSGSIZE);
+#else
+		errno = EMSGSIZE;
+#endif
+		return ENetUdpRead::TRUNCATED;
 	};
 
-	int bytes = 0;
-#if defined(CONF_PLATFORM_LINUX)
-	if(sock->ipv4sock >= 0)
-	{
-		if(sock->buffer.pos >= sock->buffer.size)
-		{
-			net_buffer_reinit(&sock->buffer);
-			sock->buffer.size = recvmmsg(sock->ipv4sock, sock->buffer.msgs, VLEN, 0, NULL);
-			sock->buffer.pos = 0;
-		}
-	}
-
-	if(sock->ipv6sock >= 0)
-	{
-		if(sock->buffer.pos >= sock->buffer.size)
-		{
-			net_buffer_reinit(&sock->buffer);
-			sock->buffer.size = recvmmsg(sock->ipv6sock, sock->buffer.msgs, VLEN, 0, NULL);
-			sock->buffer.pos = 0;
-		}
-	}
-
-	while(sock->buffer.pos < sock->buffer.size)
-	{
-		sockaddr_to_netaddr((sockaddr *)&(sock->buffer.sockaddrs[sock->buffer.pos]), sizeof(sock->buffer.sockaddrs[sock->buffer.pos]), addr);
-		bytes = sock->buffer.msgs[sock->buffer.pos].msg_len;
-		*data = (unsigned char *)sock->buffer.bufs[sock->buffer.pos];
-		sock->buffer.pos++;
-		if(bytes == 0)
-		{
-			continue;
-		}
-		update_stats(bytes);
-		return bytes;
-	}
-#else
-	// 与 Linux 批量读取一样限制单次扫描，调用方随后才能检查收包预算。
-	for(int Family = 0; Family < 2; ++Family)
+	// 先排空上一批，再按原来的 IPv4、IPv6 顺序取下一包。另一地址族暂时无数据不能抹掉已有错误。
+	int Error = 0;
+	for(int Family = 0; Family < 2 && !Buffer.Pending(); ++Family)
 	{
 		const int Fd = Family == 0 ? sock->ipv4sock : sock->ipv6sock;
 		if(Fd < 0)
 			continue;
-		for(int attempt = 0; attempt < VLEN; ++attempt)
-		{
-			sockaddr_storage recv_addr;
-			socklen_t fromlen = sizeof(recv_addr);
+#if defined(CONF_PLATFORM_LINUX)
+		Buffer.Refill(Fd);
+		if(Buffer.size >= 0)
+			continue;
+#else
+		sockaddr_storage Address;
+		const sockaddr *pAddress = reinterpret_cast<const sockaddr *>(&Address);
+		socklen_t Length = sizeof(Address);
+		unsigned char *pPacket = reinterpret_cast<unsigned char *>(Buffer.buf);
+		int Size;
 #if defined(CONF_FAMILY_WINDOWS)
-			if(sock->pReceivers && sock->pReceivers[Family].Active())
-				bytes = sock->pReceivers[Family].Receive(Fd, recv_addr, fromlen, data);
-			else
-#endif
-			{
-				bytes = recvfrom(Fd, sock->buffer.buf, sizeof(sock->buffer.buf), 0, (sockaddr *)&recv_addr, &fromlen);
-				*data = (unsigned char *)sock->buffer.buf;
-			}
-			if(bytes > 0)
-			{
-				sockaddr_to_netaddr((sockaddr *)&recv_addr, fromlen, addr);
-				update_stats(bytes);
-				return bytes;
-			}
-			if(bytes < 0)
-				break;
+		if(sock->pReceivers && sock->pReceivers[Family].Active())
+		{
+			auto &Receiver = sock->pReceivers[Family];
+			if(!Receiver.Ready())
+				continue;
+			Size = Receiver.Receive(Fd, pAddress, Length, pPacket);
 		}
+		else
+#endif
+			Size = recvfrom(Fd, Buffer.buf, sizeof(Buffer.buf), 0, reinterpret_cast<sockaddr *>(&Address), &Length);
+		if(Size > PACKETSIZE)
+			return Truncated();
+		if(Size > 0)
+		{
+			sockaddr_to_netaddr(pAddress, Length, &Addr);
+			return Publish(pPacket, Size);
+		}
+		if(Size == 0)
+			return ENetUdpRead::EMPTY_DATAGRAM;
+#endif
+		const int Reason = net_errno();
+#if defined(CONF_FAMILY_WINDOWS)
+		if(Reason == WSAEMSGSIZE)
+#else
+		if(Reason == EMSGSIZE)
+#endif
+			return Truncated();
+		if(!priv_net_would_block(Reason))
+			Error = Reason;
+	}
+#if defined(CONF_PLATFORM_LINUX)
+	if(Buffer.Pending())
+	{
+		const int Index = Buffer.pos++;
+		const auto &Message = Buffer.msgs[Index];
+		if((Message.msg_hdr.msg_flags & MSG_TRUNC) || Message.msg_len > PACKETSIZE)
+			return Truncated();
+		if(!Message.msg_len)
+			return ENetUdpRead::EMPTY_DATAGRAM;
+		sockaddr_to_netaddr(reinterpret_cast<const sockaddr *>(&Buffer.sockaddrs[Index]), Message.msg_hdr.msg_namelen, &Addr);
+		return Publish(reinterpret_cast<unsigned char *>(Buffer.bufs[Index]), static_cast<int>(Message.msg_len));
 	}
 #endif
-
 #if defined(CONF_WEBSOCKETS)
-	if(sock->web_ipv4sock >= 0)
+	bool WebError = false;
+	for(const int Socket : {sock->web_ipv4sock, sock->web_ipv6sock})
 	{
-		char *buf;
-		int size;
-		net_buffer_simple(&sock->buffer, &buf, &size);
-		bytes = websocket_recv(sock->web_ipv4sock, (unsigned char *)buf, size, addr);
-		*data = (unsigned char *)buf;
-		if(bytes > 0)
-		{
-			update_stats(bytes);
-			return bytes;
-		}
+		if(Socket < 0)
+			continue;
+		auto *pPacket = reinterpret_cast<unsigned char *>(Buffer.Simple());
+		const int Size = websocket_recv(Socket, pPacket, PACKETSIZE, &Addr);
+		if(Size > 0)
+			return Publish(pPacket, Size);
+		WebError |= Size < 0;
 	}
-
-	if(sock->web_ipv6sock >= 0)
-	{
-		char *buf;
-		int size;
-		net_buffer_simple(&sock->buffer, &buf, &size);
-		bytes = websocket_recv(sock->web_ipv6sock, (unsigned char *)buf, size, addr);
-		*data = (unsigned char *)buf;
-		if(bytes > 0)
-		{
-			update_stats(bytes);
-			return bytes;
-		}
-	}
+	if(WebError)
+		return ENetUdpRead::FAILED;
 #endif
+	if(!Error)
+		return ENetUdpRead::DRAINED;
+#if defined(CONF_FAMILY_WINDOWS)
+	WSASetLastError(Error);
+#else
+	errno = Error;
+#endif
+	return ENetUdpRead::FAILED;
+}
 
-	return bytes < 0 ? -1 : 0;
+int net_udp_recv(NETSOCKET sock, NETADDR *addr, unsigned char **data)
+{
+	// 服务端与工具仍使用原有接口。保持跳过空包的行为，同时限制单次扫描量。
+	for(int Attempt = 0; Attempt < VLEN; ++Attempt)
+	{
+		int Bytes;
+		switch(net_udp_recv_one(sock, *addr, *data, Bytes))
+		{
+		case ENetUdpRead::PACKET: return Bytes;
+		case ENetUdpRead::EMPTY_DATAGRAM: break;
+		case ENetUdpRead::DRAINED:
+#if defined(CONF_WEBSOCKETS)
+			if(sock->web_ipv4sock >= 0 || sock->web_ipv6sock >= 0)
+				return 0;
+#endif
+#if defined(CONF_PLATFORM_LINUX)
+			return 0;
+#elif defined(CONF_FAMILY_WINDOWS)
+			WSASetLastError(WSAEWOULDBLOCK);
+			return -1;
+#else
+			errno = EWOULDBLOCK;
+			return -1;
+#endif
+		case ENetUdpRead::TRUNCATED:
+		case ENetUdpRead::FAILED: return -1;
+		}
+	}
+	return 0;
 }
 
 bool net_udp_is_broken(NETSOCKET sock)
@@ -1470,10 +1518,29 @@ void net_udp_close(NETSOCKET sock)
 	priv_net_close_all_sockets(sock);
 }
 
+static NETSOCKET priv_net_tcp_storage(int Accepted = -1)
+{
+	NETSOCKET sock = static_cast<NETSOCKET_INTERNAL *>(malloc(sizeof(NETSOCKET_INTERNAL)));
+	if(!sock)
+	{
+		if(Accepted >= 0)
+			priv_net_close_socket(Accepted);
+#if defined(CONF_FAMILY_WINDOWS)
+		WSASetLastError(WSAENOBUFS);
+#else
+		errno = ENOMEM;
+#endif
+		return nullptr;
+	}
+	*sock = invalid_socket;
+	return sock;
+}
+
 NETSOCKET net_tcp_create(NETADDR bindaddr)
 {
-	NETSOCKET sock = (NETSOCKET_INTERNAL *)malloc(sizeof(*sock));
-	*sock = invalid_socket;
+	NETSOCKET sock = priv_net_tcp_storage();
+	if(!sock)
+		return nullptr;
 	bool address_in_use = false;
 
 	if(bindaddr.type & NETTYPE_IPV4)
@@ -1587,8 +1654,9 @@ int net_tcp_accept(NETSOCKET sock, NETSOCKET *new_sock, NETADDR *a)
 #endif
 			sockaddr_to_netaddr((sockaddr *)&addr, sockaddr_len, a);
 
-			*new_sock = (NETSOCKET_INTERNAL *)malloc(sizeof(**new_sock));
-			**new_sock = invalid_socket;
+			*new_sock = priv_net_tcp_storage(s);
+			if(!*new_sock)
+				return -1;
 			(*new_sock)->type = NETTYPE_IPV4;
 			(*new_sock)->ipv4sock = s;
 			return s;
@@ -1611,8 +1679,9 @@ int net_tcp_accept(NETSOCKET sock, NETSOCKET *new_sock, NETADDR *a)
 				return -1;
 			}
 #endif
-			*new_sock = (NETSOCKET_INTERNAL *)malloc(sizeof(**new_sock));
-			**new_sock = invalid_socket;
+			*new_sock = priv_net_tcp_storage(s);
+			if(!*new_sock)
+				return -1;
 			sockaddr_to_netaddr((sockaddr *)&addr, sockaddr_len, a);
 			(*new_sock)->type = NETTYPE_IPV6;
 			(*new_sock)->ipv6sock = s;
@@ -1719,18 +1788,15 @@ catch(const std::bad_alloc &)
 
 int net_would_block()
 {
-#if defined(CONF_FAMILY_WINDOWS)
-	return net_errno() == WSAEWOULDBLOCK;
-#else
-	return net_errno() == EWOULDBLOCK;
-#endif
+	return priv_net_would_block(net_errno());
 }
 
 void net_init()
 {
 #if defined(CONF_FAMILY_WINDOWS)
 	WSADATA wsa_data;
-	dbg_assert(WSAStartup(MAKEWORD(1, 1), &wsa_data) == 0, "WSAStartup failure");
+	// 预投递收包和 WSAPoll 使用 Winsock 2 的接口。
+	dbg_assert(WSAStartup(MAKEWORD(2, 2), &wsa_data) == 0, "WSAStartup failure");
 #endif
 #if defined(CONF_WEBSOCKETS)
 	websocket_init();
@@ -1766,9 +1832,12 @@ int net_socket_read_wait(NETSOCKET sock, std::chrono::nanoseconds nanoseconds)
 	const int64_t microseconds = std::chrono::duration_cast<std::chrono::microseconds>(nanoseconds).count();
 	dbg_assert(microseconds >= 0, "Negative wait duration %" PRId64 " not allowed", microseconds);
 #if defined(CONF_FAMILY_WINDOWS)
-	if(sock->pReceivers)
+	if(sock->pReceivers && (sock->pReceivers[0].Active() || sock->pReceivers[1].Active()))
 		return !net_udp_queues_empty(&sock, 1, nanoseconds);
 #endif
+	// 上一轮可能在一批 recvmmsg 中途耗尽预算，此时 select 看不到剩余的数据。
+	if(sock->pBuffer && sock->pBuffer->Pending())
+		return 1;
 
 	fd_set readfds;
 	FD_ZERO(&readfds);

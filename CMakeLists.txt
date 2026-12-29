@@ -4546,6 +4546,7 @@ if(CLIENT)
     components/qmclient/snapshot_player_order.h
     components/qmclient/spawn_weapon.h
     components/qmclient/spectator_selector_layout.h
+    components/qmclient/spectator_cursor.h
     components/qmclient/spectator_interpolation.h
     components/qmclient/spectator_selection.h
     components/qmclient/community_icon_scan.h
@@ -5887,6 +5888,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/integration/client/pickup_position_inputs_test.cpp
     src/test/integration/client/laser_position_inputs_test.cpp
     src/test/integration/client/camera_zoom_inputs_test.cpp
+    src/test/unit/qmclient/client/qm_spectator_cursor_test.cpp
     src/test/unit/qmclient/client/qm_spectator_interpolation_test.cpp
     src/test/unit/qmclient/client/qm_spectator_selection_test.cpp
     src/test/unit/qmclient/client/qm_emoticon_deadline_test.cpp

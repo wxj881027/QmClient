@@ -586,7 +586,7 @@ int CControls::SnapInput(int *pData)
 	return sizeof(m_aInputData[0]);
 }
 
-void CControls::OnRender()
+void CControls::UpdateFrame()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 		return;
@@ -620,10 +620,7 @@ void CControls::OnRender()
 	// update target pos
 	if(GameClient()->m_Snap.m_pGameInfoObj && !GameClient()->m_Snap.m_SpecInfo.m_Active)
 	{
-		// make sure to compensate for smooth dyncam to ensure the cursor stays still in world space if zoomed
-		vec2 DyncamOffsetDelta = GameClient()->m_Camera.m_DyncamTargetCameraOffset - GameClient()->m_Camera.m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy];
-		float Zoom = GameClient()->m_Camera.m_Zoom;
-		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_LocalCharacterPos + m_aMousePos[g_Config.m_ClDummy] - DyncamOffsetDelta + DyncamOffsetDelta / Zoom;
+		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_Camera.LocalView().Cursor(m_aMousePos[g_Config.m_ClDummy]);
 	}
 	else if(GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_UsePosition)
 	{

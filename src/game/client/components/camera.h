@@ -12,6 +12,7 @@
 #include <game/client/component.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -19,6 +20,46 @@
 
 namespace QmCameraEffects
 {
+	// 同一个人物位置同时交给镜头与准星。速度漂移只移动取景，不进入鼠标输入。
+	struct SLocalView
+	{
+		vec2 m_Position;
+		vec2 m_Follow;
+		vec2 m_Target;
+		vec2 m_Drift;
+		float m_Zoom;
+
+		vec2 Center() const { return m_Position + m_Follow + m_Drift; }
+
+		vec2 Cursor(vec2 Mouse) const
+		{
+			const vec2 Delta = m_Target - m_Follow;
+			return m_Position + Mouse - Delta + Delta / m_Zoom;
+		}
+	};
+
+	// 真身、分身各自保留平滑进度。切换连接不应把另一人的速度当成自己刚刚反打。
+	struct SFollowMotion
+	{
+		vec2 m_LastTarget{0, 0};
+		vec2 m_TargetOffset{0, 0};
+		vec2 m_Offset{0, 0};
+		vec2 m_Drift{0, 0};
+		float m_SpeedBias = 0.5f;
+		float m_DynamicFov = 1.0f;
+
+		SLocalView View(vec2 Position, float Zoom) const
+		{
+			return {Position, m_Offset, m_TargetOffset, m_Drift, Zoom};
+		}
+
+		void ResetEffects()
+		{
+			m_Drift = vec2(0, 0);
+			m_DynamicFov = 1.0f;
+		}
+	};
+
 	inline float ClampViewAxis(float Position, int MapTiles)
 	{
 		const float Extent = static_cast<float>(MapTiles) * 32.0f;
@@ -383,20 +424,24 @@ private:
 	// zoom+/- 改为调整用户倍率（与 DDNet multiview 的 personal zoom 同语义）
 	bool GhostMultiViewZoomActive() const;
 
-	vec2 m_LastTargetPos;
-	float m_DyncamSmoothingSpeedBias;
+	std::array<QmCameraEffects::SFollowMotion, NUM_DUMMIES> m_aFollow;
 	bool m_CanUseCameraInfo;
 	bool m_UsingAutoSpecCamera;
 
 	char m_aAutoSpecCameraTooltip[512];
 
-	vec2 m_DriftTargetOffset;
-	vec2 m_DriftCurrentOffset;
-	float m_DynamicFovTarget;
-	float m_DynamicFovCurrent;
 	QmCameraEffects::CDynamicFovZoom m_DynamicFovZoom;
 	QmCameraEffects::CFreeviewCameraSmoothing m_FreeviewCameraSmoothing;
 
+	struct SFollowMode
+	{
+		bool m_CanUseCameraInfo;
+		bool m_UsingAutoSpecCamera;
+	};
+	bool UseOverrideView();
+	SFollowMode UpdateZoom();
+	void UpdateOffsets(SFollowMode Mode);
+	void UpdateCenter();
 	void RemoveDynamicFovZoom();
 
 public:
@@ -420,12 +465,8 @@ public:
 	bool m_AutoSpecCamera;
 	float m_UserZoomTarget;
 
-	vec2 m_DyncamTargetCameraOffset;
-	vec2 m_aDyncamCurrentCameraOffset[NUM_DUMMIES];
-
 	CCamera();
 	int Sizeof() const override { return sizeof(*this); }
-	void OnRender() override;
 
 	// DDRace
 
@@ -450,6 +491,8 @@ public:
 	int CamType() const { return m_CamType; }
 
 	void UpdateCamera();
+	void RefreshConnectionZoom();
+	QmCameraEffects::SLocalView LocalView() const;
 	void ResetAutoSpecCamera();
 	bool SpectatingPlayer() const { return m_CanUseCameraInfo; }
 	bool CanUseAutoSpecCamera() const;

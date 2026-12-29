@@ -36,6 +36,7 @@
 #include <game/client/components/qmclient/scoreboard_score_format.h>
 #include <game/client/components/qmclient/self_kill_protection.h>
 #include <game/client/components/qmclient/snapshot_entities.h>
+#include <game/client/components/qmclient/spectator_cursor.h>
 #include <game/client/components/qmclient/spectator_interpolation.h>
 #include <game/client/prediction/gameworld.h>
 #include <game/client/prediction/input_step.h>
@@ -807,22 +808,12 @@ public:
 	class CCursorInfo
 	{
 		friend class CGameClient;
-		static constexpr int CURSOR_SAMPLES = 8; // how many samples to keep
-		static constexpr int SAMPLE_FRAME_WINDOW = 3; // how many samples should be used for polynomial interpolation
-		static constexpr int SAMPLE_FRAME_OFFSET = 2; // how many samples in the past should be included
-		static constexpr double INTERP_DELAY = 4.25; // how many ticks in the past to show, enables extrapolation with smaller value (<= SAMPLE_FRAME_WINDOW - SAMPLE_FRAME_OFFSET + 3)
-		static constexpr double REST_THRESHOLD = 3.0; // how many ticks of the same samples are considered to be resting
-
-		int m_CursorOwnerId;
-		double m_aTargetSamplesTime[CURSOR_SAMPLES];
-		vec2 m_aTargetSamplesData[CURSOR_SAMPLES];
-		int m_NumSamples;
-
-		bool m_Available;
-		int m_Weapon;
-		vec2 m_Target;
-		vec2 m_WorldTarget;
-		vec2 m_Position;
+		CSpectatorCursorTrack m_Track;
+		bool m_Available = false;
+		int m_Weapon = 0;
+		vec2 m_Target{0, 0};
+		vec2 m_WorldTarget{0, 0};
+		vec2 m_Position{0, 0};
 
 	public:
 		bool IsAvailable() const { return m_Available; }
@@ -1527,7 +1518,8 @@ private:
 	void PublishTuning(int Zone, const CTuningParams &Params);
 	void UpdateLocalTuning();
 	void UpdatePrediction();
-	void UpdateSpectatorCursor();
+	void SampleSpectatorCursor();
+	void ProjectSpectatorCursor();
 	void UpdateRenderedCharacters();
 	void RefreshStreamerSkinPrivacyAfterStateChange();
 	void RefreshPredictionAfterConfigChange();

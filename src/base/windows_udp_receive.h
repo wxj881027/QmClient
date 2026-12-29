@@ -11,51 +11,96 @@
 
 #include <windows.h>
 
-// 每个地址族始终只挂一笔读取。Winsock 在绘图期间写入下一块，调用方持有上一块直到再次接收。
-// 主线程按原来的连接、地址族、包顺序消费，解包、确认和统计均不进入完成回调。
+// 一个地址族独占一条有界接收队列。完成通知可能乱序，只按投递顺序读取队首。
+// 主线程照常解包与确认，绘图期间 Winsock 可同时接收连续的快照分片。
 template<int PacketSize>
 class CWindowsUdpReceive
 {
-	enum class EState
+	struct SRequest
 	{
-		DIRECT,
-		PENDING,
-		COMPLETE,
-		ERROR_READY,
+		WSAEVENT m_Event = WSA_INVALID_EVENT;
+		WSAOVERLAPPED m_Operation{};
+		WSABUF m_Buffer{};
+		sockaddr_storage m_Address{};
+		int m_Length = 0;
+		DWORD m_Flags = 0;
+		int m_Error = 0;
+		bool m_Pending = false;
+		char m_aData[PacketSize];
+
+		~SRequest()
+		{
+			if(m_Event == WSA_INVALID_EVENT)
+				return;
+			// closesocket 只发出取消请求。每笔未完成的读取都必须等自己的事件到达，
+			// 才能释放内核仍可能写入的地址、缓冲区和 OVERLAPPED。
+			if(m_Pending)
+			{
+				const auto Result = WSAWaitForMultipleEvents(1, &m_Event, TRUE, WSA_INFINITE, FALSE);
+				dbg_assert(Result == WSA_WAIT_EVENT_0, "UDP close did not complete");
+			}
+			WSACloseEvent(m_Event);
+		}
+
+		bool Post(SOCKET Socket)
+		{
+			if(m_Event == WSA_INVALID_EVENT)
+			{
+				m_Event = WSACreateEvent();
+				if(m_Event == WSA_INVALID_EVENT)
+					return false;
+			}
+			else if(!WSAResetEvent(m_Event))
+				return false;
+			m_Operation = {};
+			m_Operation.hEvent = m_Event;
+			m_Length = sizeof(m_Address);
+			m_Flags = 0;
+			m_Error = 0;
+			m_Buffer = {PacketSize, m_aData};
+			if(WSARecvFrom(Socket, &m_Buffer, 1, nullptr, &m_Flags, reinterpret_cast<sockaddr *>(&m_Address), &m_Length, &m_Operation, nullptr) == 0)
+				return true;
+			const int Error = WSAGetLastError();
+			if(Error == WSA_IO_PENDING)
+			{
+				m_Pending = true;
+				return true;
+			}
+			// 已取走的超长包或连接错误也占一个位置，避免后面的包越过错误。
+			if(Error == WSAEMSGSIZE || Error == WSAECONNRESET)
+			{
+				m_Error = Error;
+				return true;
+			}
+			return false;
+		}
+
+		bool Ready()
+		{
+			if(!m_Pending)
+				return true;
+			// 空帧只查询队首完成位，取结果前仍等待事件可见。
+			const volatile WSAOVERLAPPED *pOperation = &m_Operation;
+			if(!HasOverlappedIoCompleted(pOperation) || WSAWaitForMultipleEvents(1, &m_Event, FALSE, 0, FALSE) != WSA_WAIT_EVENT_0)
+				return false;
+			m_Pending = false;
+			return true;
+		}
 	};
 
-	WSAEVENT m_Event = WSA_INVALID_EVENT;
-	WSAOVERLAPPED m_Operation{};
-	WSABUF m_Buffer{};
-	sockaddr_storage m_Address{};
-	int m_Length = 0;
-	DWORD m_Flags = 0;
-	int m_Error = 0;
-	EState m_State = EState::DIRECT;
-	unsigned m_Write = 0;
-	char m_aaData[2][PacketSize];
+	// 四笔在途读取之外始终保留一格。调用方借用当前包期间，补投绝不会覆盖它。
+	static constexpr unsigned DEPTH = 4;
+	static constexpr unsigned CAPACITY = DEPTH + 1;
+	SRequest m_aQueue[CAPACITY];
+	unsigned m_First = 0;
+	unsigned m_Count = 0;
 
-	void Post(SOCKET Socket)
+	bool Append(SOCKET Socket)
 	{
-		m_State = EState::DIRECT;
-		if(!WSAResetEvent(m_Event))
-			return;
-		m_Operation = {};
-		m_Operation.hEvent = m_Event;
-		m_Length = sizeof(m_Address);
-		m_Flags = 0;
-		m_Buffer = {PacketSize, m_aaData[m_Write]};
-		if(WSARecvFrom(Socket, &m_Buffer, 1, nullptr, &m_Flags, reinterpret_cast<sockaddr *>(&m_Address), &m_Length, &m_Operation, nullptr) == 0)
-			m_State = EState::COMPLETE;
-		else
-		{
-			m_Error = WSAGetLastError();
-			if(m_Error == WSA_IO_PENDING)
-				m_State = EState::PENDING;
-			else if(m_Error == WSAEMSGSIZE || m_Error == WSAECONNRESET)
-				m_State = EState::ERROR_READY;
-			// 未发起异步请求时可以直接交回 recvfrom；已经收到的包不重读。
-		}
+		if(!m_aQueue[(m_First + m_Count) % CAPACITY].Post(Socket))
+			return false;
+		++m_Count;
+		return true;
 	}
 
 public:
@@ -63,42 +108,21 @@ public:
 	CWindowsUdpReceive(const CWindowsUdpReceive &) = delete;
 	CWindowsUdpReceive &operator=(const CWindowsUdpReceive &) = delete;
 
-	~CWindowsUdpReceive()
-	{
-		if(m_Event == WSA_INVALID_EVENT)
-			return;
-		// closesocket 已发出取消请求。事件到达前内核仍可能使用地址、缓冲区和 OVERLAPPED。
-		if(m_State == EState::PENDING)
-		{
-			const auto Result = WSAWaitForMultipleEvents(1, &m_Event, TRUE, WSA_INFINITE, FALSE);
-			dbg_assert(Result == WSA_WAIT_EVENT_0, "UDP close did not complete");
-		}
-		WSACloseEvent(m_Event);
-	}
-
 	void Start(SOCKET Socket)
 	{
-		m_Event = WSACreateEvent();
-		if(m_Event != WSA_INVALID_EVENT)
-			Post(Socket);
+		// 重新启用时只补空缺，已有队列和上一包的借用不变。
+		while(m_Count < DEPTH)
+		{
+			if(!Append(Socket))
+				break;
+		}
 	}
 
-	bool Active() const { return m_State != EState::DIRECT; }
-	WSAEVENT Event() const { return m_Event; }
+	bool Active() const { return m_Count != 0; }
+	WSAEVENT Event() const { return m_aQueue[m_First].m_Event; }
+	bool Ready() { return Active() && m_aQueue[m_First].Ready(); }
 
-	bool Ready()
-	{
-		if(m_State != EState::PENDING)
-			return Active();
-		// 仅 WSA_IO_PENDING 允许查询完成位。绝大多数空帧不进入内核，读取结果前仍检查事件。
-		const volatile WSAOVERLAPPED *pOperation = &m_Operation;
-		if(!HasOverlappedIoCompleted(pOperation) || WSAWaitForMultipleEvents(1, &m_Event, FALSE, 0, FALSE) != WSA_WAIT_EVENT_0)
-			return false;
-		m_State = EState::COMPLETE;
-		return true;
-	}
-
-	int Receive(SOCKET Socket, sockaddr_storage &Address, int &Length, unsigned char **ppData)
+	int Receive(SOCKET Socket, const sockaddr *&pAddress, int &Length, unsigned char *&pData)
 	{
 		if(!Ready())
 		{
@@ -106,15 +130,16 @@ public:
 			return -1;
 		}
 
+		auto &Request = m_aQueue[m_First];
 		DWORD Bytes = 0;
 		DWORD Flags = 0;
-		int Error = m_State == EState::ERROR_READY ? m_Error : 0;
-		if(!Error && !WSAGetOverlappedResult(Socket, &m_Operation, &Bytes, FALSE, &Flags))
+		int Error = Request.m_Error;
+		if(!Error && !WSAGetOverlappedResult(Socket, &Request.m_Operation, &Bytes, FALSE, &Flags))
 		{
 			Error = WSAGetLastError();
 			if(Error == WSA_IO_INCOMPLETE)
 			{
-				m_State = EState::PENDING;
+				Request.m_Pending = true;
 				WSASetLastError(WSAEWOULDBLOCK);
 				return -1;
 			}
@@ -123,12 +148,14 @@ public:
 			Error = WSAEMSGSIZE;
 		if(!Error && Bytes)
 		{
-			Address = m_Address;
-			Length = m_Length;
-			*ppData = reinterpret_cast<unsigned char *>(m_aaData[m_Write]);
-			m_Write ^= 1;
+			pAddress = reinterpret_cast<const sockaddr *>(&Request.m_Address);
+			Length = Request.m_Length;
+			pData = reinterpret_cast<unsigned char *>(Request.m_aData);
 		}
-		Post(Socket);
+		m_First = (m_First + 1) % CAPACITY;
+		--m_Count;
+		// 每次只补一笔。资源紧张时逐步缩短队列，已投递的数据全部消耗后再退回 recvfrom。
+		Append(Socket);
 		if(Error)
 		{
 			WSASetLastError(Error);

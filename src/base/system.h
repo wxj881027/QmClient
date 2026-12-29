@@ -296,6 +296,25 @@ int net_udp_send(NETSOCKET sock, const NETADDR *addr, const void *data, int size
  */
 int net_udp_recv(NETSOCKET sock, NETADDR *addr, unsigned char **data);
 
+enum class ENetUdpRead
+{
+	PACKET,
+	EMPTY_DATAGRAM,
+	TRUNCATED,
+	DRAINED,
+	FAILED,
+};
+
+/**
+ * 一次只消费一个数据报。空包和长度超限的包也应计入客户端的单次处理预算。
+ * 只有 PACKET 携带有效的地址与数据。下一次通过任一接口接收或关闭套接字时数据失效，
+ * 仅检查就绪、等待或重新预投递不会覆盖它。DRAINED 表示所有地址族和预读队列均无待收包。
+ * EMPTY_DATAGRAM 与 TRUNCATED 均已消耗一个数据报，其他错误返回 FAILED。
+ *
+ * @ingroup Network-UDP
+ */
+ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pData, int &Bytes);
+
 /**
  * 在独占接收的客户端 UDP 套接字上预投递接收。重复调用不影响已经到达的包。
  * 不支持时沿用原有接收路径。关闭套接字时统一取消，调用方仍用 net_udp_recv 读取。

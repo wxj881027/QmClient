@@ -277,12 +277,9 @@ public:
 	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1);
 	void CreatePredictedHammerHitEvent(vec2 Pos, int Id = -1, int TargetId = -1, int HammerFire = -1);
 	void CreatePredictedDamageIndEvent(vec2 Pos, float Angle, int Amount, int Id = -1, int Owner = -1);
-	// QmClient: 本地角色核心事件声音（跳跃/钩子）在预测侧立即播放后，
-	// 用本方法登记一个已处理的屏障事件，让快照确认路径跳过同一服务端
-	// 声音事件，避免预测与快照双重播放。与 CreatePredictedSound 不同，
-	// 屏障事件不会被 HandlePredictedEvents 再次播放，也不受
-	// cl_predict_events 门禁限制（预测侧直接播放路径同样不受其控制）。
-	void CreateHandledPredictedSound(vec2 Pos, int SoundId, int Id = -1);
+	// 本地跳跃和钩子直接反馈，和快照确认共用事件身份。返回 true 时才播放并记录一次。
+	// 保留关闭声音时录制 demo 的语义；此路径不受 cl_predict_events 门禁限制。
+	[[nodiscard]] bool ClaimImmediateSound(vec2 Pos, int SoundId, int Id);
 
 private:
 	CSwitchTimeline m_SwitchTimeline;

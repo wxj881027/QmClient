@@ -39,7 +39,19 @@ void CNetChunk::AssertSizeSanity() const
 	}
 }
 
+CNetPacketConstruct &CPacketChunkUnpacker::BeginPacket()
+{
+	dbg_assert(!m_Valid, "Chunk unpacker is already unpacking");
+	return m_Data;
+}
+
 void CPacketChunkUnpacker::FeedPacket(const NETADDR &Addr, const CNetPacketConstruct &Packet, CNetConnection *pConnection, int ClientId)
+{
+	BeginPacket() = Packet;
+	CommitPacket(Addr, pConnection, ClientId);
+}
+
+void CPacketChunkUnpacker::CommitPacket(const NETADDR &Addr, CNetConnection *pConnection, int ClientId)
 {
 	dbg_assert(!m_Valid, "Chunk unpacker is already unpacking");
 	m_Valid = true;
@@ -48,7 +60,6 @@ void CPacketChunkUnpacker::FeedPacket(const NETADDR &Addr, const CNetPacketConst
 	m_ClientId = ClientId;
 	m_CurrentChunk = 0;
 	m_CurrentOffset = 0;
-	m_Data = Packet;
 	dbg_assert((m_Data.m_Flags & (NET_PACKETFLAG_CONNLESS | NET_PACKETFLAG_CONTROL)) == 0 && m_Data.m_DataSize > 0 && m_Data.m_NumChunks > 0,
 		"Invalid packet for chunk unpacker: flags=%d size=%d chunks=%d", m_Data.m_Flags, m_Data.m_DataSize, m_Data.m_NumChunks);
 }
@@ -135,6 +146,8 @@ bool CPacketChunkUnpacker::UnpackNextChunk(CNetChunk *pChunk)
 		pChunk->m_Flags = Header.m_Flags;
 		pChunk->m_DataSize = Header.m_Size;
 		pChunk->m_pData = pData;
+		// 最后一块已交给调用者。保留字节到下次接收，空闲判断无需多进一次收包循环。
+		m_Valid = m_CurrentChunk < m_Data.m_NumChunks;
 		return true;
 	}
 }
@@ -142,6 +155,7 @@ bool CPacketChunkUnpacker::UnpackNextChunk(CNetChunk *pChunk)
 void CPacketChunkUnpacker::Reset()
 {
 	m_Valid = false;
+	m_pConnection = nullptr;
 }
 
 bool CNetBase::IsValidConnectionOrientedPacket(const CNetPacketConstruct *pPacket)

@@ -201,10 +201,12 @@ TEST_F(PredictionEventAllocation, HandledSoundFailureCanRetryWithPredictionGates
 {
 	g_Config.m_ClPredictEvents = 0;
 	m_World.m_WorldConfig.m_PredictEvents = false;
-	const auto Result = FailAllocation([&] { m_World.CreateHandledPredictedSound(vec2(10, 20), 7, 3); });
+	bool Play = false;
+	const auto Result = FailAllocation([&] { Play = m_World.ClaimImmediateSound(vec2(10, 20), 7, 3); });
 	ExpectFailureContained(Result);
+	EXPECT_TRUE(Play);
 	EXPECT_TRUE(m_World.m_PredictedEvents.empty());
-	m_World.CreateHandledPredictedSound(vec2(10, 20), 7, 3);
+	EXPECT_TRUE(m_World.ClaimImmediateSound(vec2(10, 20), 7, 3));
 	ASSERT_EQ(m_World.m_PredictedEvents.size(), 1u);
 	EXPECT_TRUE(m_World.m_PredictedEvents.front().m_Handled);
 	EXPECT_FALSE(m_World.m_PredictedEvents.front().m_ServerConfirmed);
@@ -212,8 +214,10 @@ TEST_F(PredictionEventAllocation, HandledSoundFailureCanRetryWithPredictionGates
 
 TEST_F(PredictionEventAllocation, HandledSoundDuplicateDoesNotAllocate)
 {
-	m_World.CreateHandledPredictedSound(vec2(10, 20), 7, 3);
-	const auto Result = FailAllocation([&] { m_World.CreateHandledPredictedSound(vec2(30, 40), 7, 3); });
+	EXPECT_TRUE(m_World.ClaimImmediateSound(vec2(10, 20), 7, 3));
+	bool Play = true;
+	const auto Result = FailAllocation([&] { Play = m_World.ClaimImmediateSound(vec2(30, 40), 7, 3); });
+	EXPECT_FALSE(Play);
 	EXPECT_FALSE(Result.m_Triggered);
 	EXPECT_FALSE(Result.m_Threw);
 	ASSERT_EQ(m_World.m_PredictedEvents.size(), 1u);
@@ -223,10 +227,12 @@ TEST_F(PredictionEventAllocation, HandledSoundDuplicateDoesNotAllocate)
 TEST_F(PredictionEventAllocation, DisabledSoundSkipsOrdinaryAndHandledRecords)
 {
 	g_Config.m_SndEnable = 0;
+	bool Record = false;
 	const auto Result = FailAllocation([&] {
 		m_World.CreatePredictedSound(vec2(10, 20), 7, 3);
-		m_World.CreateHandledPredictedSound(vec2(10, 20), 7, 3);
+		Record = m_World.ClaimImmediateSound(vec2(10, 20), 7, 3);
 	});
+	EXPECT_TRUE(Record);
 	EXPECT_FALSE(Result.m_Triggered);
 	EXPECT_FALSE(Result.m_Threw);
 	EXPECT_TRUE(m_World.m_PredictedEvents.empty());
@@ -293,4 +299,34 @@ TEST_F(PredictionEventAllocation, PickupSoundFailureKeepsGrantedWeaponAndFinishe
 	// 同一物品不会因为声音登记失败而重复授予，也不会补造一次拾取。
 	Pickup.Tick();
 	EXPECT_TRUE(m_World.m_PredictedEvents.empty());
+}
+
+TEST_F(PredictionEventAllocation, EarlierSnapshotClaimsOnlyOneActorsImmediateSound)
+{
+	const vec2 Position(10, 20);
+	CGameWorld::CPredictedEvent Server(NETEVENTTYPE_SOUNDWORLD, Position, -1, m_World.GameTick(), 7);
+	Server.m_Handled = true;
+	Server.m_ServerConfirmed = true;
+	ASSERT_TRUE(m_World.TryAppendPredictedEvent(Server));
+	EXPECT_FALSE(m_World.ClaimImmediateSound(Position, 7, 3));
+	EXPECT_FALSE(m_World.ClaimImmediateSound(Position, 7, 3));
+	EXPECT_TRUE(m_World.ClaimImmediateSound(Position, 7, 4));
+	EXPECT_TRUE(m_World.ClaimImmediateSound(Position, 8, 3));
+	m_World.m_GameTick += 2;
+	EXPECT_TRUE(m_World.ClaimImmediateSound(Position, 7, 3));
+}
+
+TEST_F(PredictionEventAllocation, UnplayedSoundMovesToTheCorrectedPositionAndOnlyPlaysOnce)
+{
+	m_World.CreatePredictedSound(vec2(10, 20), 7, 3);
+	const vec2 Position(40, 50);
+	ASSERT_TRUE(m_World.ClaimImmediateSound(Position, 7, 3));
+	ASSERT_EQ(m_World.m_PredictedEvents.size(), 1u);
+	const auto &Event = m_World.m_PredictedEvents.front();
+	EXPECT_TRUE(Event.m_Handled);
+	EXPECT_EQ(Event.m_Pos, Position);
+	EXPECT_FALSE(m_World.ClaimImmediateSound(Position, 7, 3));
+	bool Unplayed = false;
+	EXPECT_TRUE(m_World.CheckPredictedEventHandled({NETEVENTTYPE_SOUNDWORLD, Position, -1, m_World.GameTick(), 7}, &Unplayed));
+	EXPECT_FALSE(Unplayed);
 }
