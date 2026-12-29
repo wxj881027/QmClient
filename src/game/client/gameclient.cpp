@@ -1614,9 +1614,10 @@ void CGameClient::OnUpdate()
 	const bool ProbeMouse = g_Config.m_QmInputLatencyProbe && CursorType == IInput::CURSOR_MOUSE;
 	const int64_t ReadNs = (TrackMouse || ProbeMouse) ? time_get_nanoseconds().count() : 0;
 	const int MouseSlot = g_Config.m_ClDummy;
-	const bool OrderedMouse = g_Config.m_QmQpi && g_Config.m_ClSubTickAiming && QpiActive() && !m_Chat.IsActive() &&
-				  (!m_Menus.IsActive() || m_Menus.IsClosing()) && !Client()->PoseSessionActive();
+	const bool OrderedMouse = g_Config.m_QmQpi && g_Config.m_ClSubTickAiming && QpiActive() && !m_Snap.m_SpecInfo.m_Active && m_Controls.CanPreviewInput() &&
+				  !Client()->PoseSessionActive() && !Input()->FocusLostThisUpdate();
 	bool MouseToPlayer = CursorType == IInput::CURSOR_NONE;
+	const auto PreviousType = m_Controls.m_aMouseInputType[MouseSlot];
 	const vec2 PreviousMouse = ProbeMouse || OrderedMouse ? m_Controls.m_aMousePos[MouseSlot] : vec2(0, 0);
 	if(QmPerfEnabled() && (m_Menus.IsActive() || !m_Snap.m_pLocalCharacter || m_Snap.m_SpecInfo.m_Active || CursorType == IInput::CURSOR_JOYSTICK))
 		QmPerfMouse().Interrupt();
@@ -1648,7 +1649,8 @@ void CGameClient::OnUpdate()
 	m_ComponentDispatch.DispatchTouch(*Input());
 
 	// handle key presses
-	m_Controls.BeginInputFrame();
+	const bool SplitMouse = OrderedMouse && MouseToPlayer && MouseSlot == g_Config.m_ClDummy;
+	m_Controls.BeginInputFrame(SplitMouse ? MouseSlot : -1, PreviousMouse, PreviousType, CursorType == IInput::CURSOR_MOUSE ? vec2(x, y) : vec2(0, 0));
 	{
 		CPerfTimer Timer(QmPerfEnabled());
 		Input()->ConsumeEvents([&](const IInput::CEvent &Event) {
@@ -1658,10 +1660,17 @@ void CGameClient::OnUpdate()
 			const auto Direction = [&]() { return m_Controls.m_aInputDirectionRight[Dummy] - m_Controls.m_aInputDirectionLeft[Dummy]; };
 			const int Before = ProbeKey ? Direction() : 0;
 			const int64_t KeyTime = ProbeKey ? qm_smoothness::g_Input.TakeKey(Event.m_InputCount, Event.m_Key, (Event.m_Flags & IInput::FLAG_PRESS) != 0) : 0;
-			if(OrderedMouse && MouseToPlayer && Event.m_HasMouseSample && MouseSlot == Dummy)
-				m_Controls.SetPressMotion(MouseSlot, PreviousMouse, Event.m_MouseBeforePress);
+			m_Controls.BeginInputEvent(Dummy, Event);
 			OnInput(Event);
-			m_Controls.ClearPressMotion();
+			m_Controls.EndInputEvent(Dummy, Event);
+			// 分段后的两个准星没有唯一的整帧延迟，避免把旧角色的读数归给新视角。
+			if(Dummy != g_Config.m_ClDummy)
+			{
+				if(ProbeMouse)
+					qm_smoothness::g_Input.Mouse(Dummy, 0);
+				if(TrackMouse)
+					QmPerfMouse().Interrupt();
+			}
 			if(ProbeKey && Before != Direction())
 				qm_smoothness::g_Input.Direction(Dummy, Direction(), KeyTime);
 			// 打开或关闭聊天、菜单的按键不属于游戏操作，但仍要同步按下状态。
@@ -2048,6 +2057,8 @@ void CGameClient::RecordDemoGamepadState()
 
 void CGameClient::OnInput(const IInput::CEvent &Event)
 {
+	if(g_Config.m_QmQpi)
+		m_Controls.PrepareInputOwner();
 	const bool PreviousRepeat = m_QmInputDispatchRepeat;
 	const int Slot = g_Config.m_ClDummy;
 	const bool TrackDummy = g_Config.m_QmQpi && Client()->DummyConnected() && !m_IsDummySwapping &&
@@ -2077,13 +2088,6 @@ void CGameClient::OnDummySwap()
 		m_PreviousPrediction.BeginViewChange();
 	m_Controls.OnDummySwap();
 	m_QmSelfKillProtection.ResetPresses();
-	const int ResetSlot = QmDummyResetSlot(g_Config.m_ClDummyResetOnSwitch, g_Config.m_ClDummy);
-	if(ResetSlot >= 0)
-	{
-		m_Controls.ResetInput(ResetSlot);
-		m_Controls.m_aInputData[ResetSlot].m_Hook = 0;
-	}
-	QmApplyDummySwap(m_Controls.m_aInputData[!g_Config.m_ClDummy], m_DummyInput, m_Controls.m_aInputData[g_Config.m_ClDummy]);
 	m_IsDummySwapping = 1;
 }
 
@@ -8439,6 +8443,7 @@ void CGameClient::DummyResetInput()
 	if(!Client()->DummyConnected())
 		return;
 
+	m_Controls.PrepareInputOwner();
 	if((m_DummyInput.m_Fire & 1) != 0)
 		m_DummyInput.m_Fire++;
 	m_DummyInput.m_Fire &= INPUT_STATE_MASK;

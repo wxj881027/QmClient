@@ -35,6 +35,7 @@ class CQpiMotion
 	float m_LastX = 0.0f;
 	float m_AnchorIntra = -1.0f;
 	float m_AnchorX = 0.0f;
+	int m_RunningStep = 0;
 
 public:
 	void Reset()
@@ -42,6 +43,7 @@ public:
 		m_Last.m_Tick = -1;
 		m_LastIntra = -1.0f;
 		m_AnchorIntra = -1.0f;
+		m_RunningStep = 0;
 	}
 
 	void Publish(int Tick, int Owner, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
@@ -62,10 +64,15 @@ public:
 			Reset();
 		else if(Next.m_EndX != m_Last.m_EndX || Next.m_Direction != m_Last.m_Direction)
 		{
-			const int64_t Before = int64_t(m_Last.m_EndX) - From.m_X;
-			const bool Braking = m_Last.m_Direction != 0 && m_Last.m_Direction != Next.m_Direction &&
-					     Before * m_Last.m_Direction > 0 && Step * m_Last.m_Direction > 0 && absolute(Step) < absolute(Before);
+			// 左右键可以先重叠再松开旧键。刹车过程中始终与最初的行进终点比，
+			// 不能因中间多显示了一帧双键抵消，就把反打误判为重新加速。
+			const int64_t Before = m_AnchorIntra >= 0.0f ? m_RunningStep : int64_t(m_Last.m_EndX) - From.m_X;
+			const int Direction = Before > 0 ? 1 : -1;
+			const bool Braking = m_LastIntra >= 0.0f && m_Last.m_Direction != Next.m_Direction &&
+					     (m_AnchorIntra >= 0.0f || m_Last.m_Direction == Direction) && Next.m_Direction != Direction &&
+					     Step * Direction > 0 && absolute(Step) < absolute(Before);
 			m_AnchorIntra = Braking ? m_LastIntra : -1.0f;
+			m_RunningStep = Braking ? static_cast<int>(Before) : 0;
 			m_AnchorX = m_LastX;
 		}
 		m_Last = Next;

@@ -3,6 +3,61 @@
 
 #include <gtest/gtest.h>
 
+using EMoveKey = CQpiInput::EMoveKey;
+
+TEST(QpiCursorFrame, SwitchBeforeFlickMatchesTwoSeparateFrames)
+{
+	const auto Clamp = [](vec2 &) {};
+	CQpiCursorFrame Frame;
+	Frame.Begin(0, vec2(90, 4), vec2(80, 12), 1.5f);
+	EXPECT_TRUE(Frame.Owns(0));
+	EXPECT_FALSE(Frame.Moved(vec2(0, 0)));
+	EXPECT_EQ(Frame.Position(vec2(0, 0), Clamp), vec2(90, 4));
+	const vec2 End = Frame.Transfer(1, vec2(-26, 50), vec2(0, 0), Clamp);
+	EXPECT_FALSE(Frame.Owns(0));
+	EXPECT_TRUE(Frame.Owns(1));
+	EXPECT_EQ(Frame.Position(vec2(40, -4), Clamp), vec2(34, 44));
+	EXPECT_EQ(End, vec2(94, 68));
+	CQpiCursorFrame Split;
+	Split.Begin(1, vec2(-26, 50), vec2(40, -4), 1.5f);
+	const vec2 Aim = Split.Position(vec2(40, -4), Clamp);
+	Split.Begin(1, Aim, vec2(40, 16), 1.5f);
+	EXPECT_EQ(Split.Position(vec2(40, 16), Clamp), End);
+}
+
+TEST(QpiCursorFrame, ReturningToFirstTeeUsesRawPrefixesEvenWhenTotalMotionIsZero)
+{
+	const auto Clamp = [](vec2 &Pos) {
+		if(Pos.x > 100.0f)
+			Pos.x = 100.0f;
+	};
+	CQpiCursorFrame Frame;
+	Frame.Begin(0, vec2(85, 6), vec2(0, 0), 1.0f);
+	const vec2 First = Frame.Position(vec2(49, 3), Clamp);
+	EXPECT_EQ(First, vec2(100, 9));
+	EXPECT_EQ(Frame.Transfer(1, vec2(-10, 2), vec2(49, 3), Clamp), vec2(-59, -1));
+	EXPECT_EQ(Frame.Position(vec2(49, 3), Clamp), vec2(-10, 2));
+	EXPECT_EQ(Frame.Position(vec2(14, 1), Clamp), vec2(-45, 0));
+	EXPECT_EQ(Frame.Transfer(0, First, vec2(14, 1), Clamp), vec2(86, 8));
+	EXPECT_TRUE(Frame.Remaining());
+	EXPECT_EQ(Frame.Position(vec2(14, 1), Clamp), First);
+}
+
+TEST(QpiCursorFrame, TransferAtEndPreservesAbsoluteAimAndCancellationDiscardsOwnership)
+{
+	int Clamps = 0;
+	const auto Clamp = [&](vec2 &) { ++Clamps; };
+	CQpiCursorFrame Frame;
+	Frame.Begin(1, vec2(0, 0), vec2(-20, 10), 2.0f);
+	EXPECT_EQ(Frame.Position(vec2(-20, 10), Clamp), vec2(-40, 20));
+	EXPECT_EQ(Frame.Transfer(0, vec2(0, 0), vec2(-20, 10), Clamp), vec2(0, 0));
+	EXPECT_FALSE(Frame.Remaining());
+	EXPECT_EQ(Clamps, 1);
+	Frame.Cancel();
+	EXPECT_FALSE(Frame.Owns(0));
+	EXPECT_FALSE(Frame.Owns(1));
+}
+
 TEST(QpiInput, RenderingNeverConsumesATapOrRewritesCounters)
 {
 	CQpiInput Input;
@@ -10,8 +65,8 @@ TEST(QpiInput, RenderingNeverConsumesATapOrRewritesCounters)
 	Input.Hook(false, 0, 0);
 	Input.Jump(true);
 	Input.Jump(false);
-	Input.Direction(true, true, false);
-	Input.Direction(false, false, false);
+	Input.Direction(EMoveKey::LEFT, true, false);
+	Input.Direction(EMoveKey::LEFT, false, false);
 	CNetObj_PlayerInput Raw{};
 	Raw.m_TargetY = -500;
 	Raw.m_Fire = 18;
@@ -68,13 +123,13 @@ TEST(QpiInput, DistinctHooksRetainTheirOwnAimWhileLiveAimCanStillMove)
 TEST(QpiInput, OppositePressWinsAndOpposingHeldKeysCancel)
 {
 	CQpiInput Input;
-	Input.Direction(true, false, true);
-	Input.Direction(false, false, false);
-	Input.Direction(true, true, false);
+	Input.Direction(EMoveKey::RIGHT, true, false);
+	Input.Direction(EMoveKey::RIGHT, false, false);
+	Input.Direction(EMoveKey::LEFT, true, false);
 	CNetObj_PlayerInput Raw{};
 	Raw.m_Direction = -1;
 	EXPECT_EQ(Input.Preview(Raw, true).m_Direction, -1);
-	Input.Direction(true, true, true);
+	Input.Direction(EMoveKey::RIGHT, true, true);
 	Raw.m_Direction = 0;
 	EXPECT_EQ(Input.Preview(Raw, true).m_Direction, 0);
 }
@@ -126,8 +181,8 @@ TEST(QpiInput, CopyOnlyChangesTheOutgoingPacketAndRestoresBothConnections)
 	Main.Hook(false, 0, 0);
 	Main.Jump(true);
 	Main.Jump(false);
-	Main.Direction(true, true, false);
-	Main.Direction(false, false, false);
+	Main.Direction(EMoveKey::LEFT, true, false);
+	Main.Direction(EMoveKey::LEFT, false, false);
 	CNetObj_PlayerInput Out{};
 	ASSERT_TRUE(Main.Commit(10, true, true, Out));
 	CNetObj_PlayerInput Copy{};
@@ -346,11 +401,13 @@ TEST(QpiInput, OverlappedReversalKeepsOnlyTheNewKeyThatBecameActiveBeforeRelease
 		CNetObj_PlayerInput Raw{};
 		Raw.m_Direction = Initial;
 		Queue.Commit(410, true, true, Raw);
-		Queue.Direction(true, true, true);
+		const auto Held = Initial < 0 ? EMoveKey::LEFT : EMoveKey::RIGHT;
+		const auto New = Initial < 0 ? EMoveKey::RIGHT : EMoveKey::LEFT;
+		Queue.Direction(New, true, true);
 		Raw.m_Direction = 0;
 		EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, 0);
-		Queue.Direction(false, Initial > 0, Initial < 0);
-		Queue.Direction(false, false, false);
+		Queue.Direction(Held, false, true);
+		Queue.Direction(New, false, false);
 		for(int i = 0; i < 40; ++i)
 			EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, -Initial);
 		auto Out = Raw;
@@ -363,6 +420,34 @@ TEST(QpiInput, OverlappedReversalKeepsOnlyTheNewKeyThatBecameActiveBeforeRelease
 	}
 }
 
+TEST(QpiInput, ReversalAfterEnablingOrResettingUsesTheRealKeyEvenBeforeTheFirstSample)
+{
+	for(const int Initial : {-1, 1})
+	{
+		const auto Held = Initial < 0 ? EMoveKey::LEFT : EMoveKey::RIGHT;
+		const auto New = Initial < 0 ? EMoveKey::RIGHT : EMoveKey::LEFT;
+		for(const bool OldFirst : {false, true})
+		{
+			CQpiInput Queue;
+			CNetObj_PlayerInput Raw{};
+			Raw.m_Direction = Initial;
+			Queue.Commit(1, false, true, Raw);
+			Queue.Direction(New, true, true);
+			Raw.m_Direction = 0;
+			EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, 0);
+			Queue.Direction(OldFirst ? Held : New, false, true);
+			Queue.Direction(OldFirst ? New : Held, false, false);
+			const int Expected = OldFirst ? -Initial : 0;
+			EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, Expected);
+			auto Sent = Raw;
+			EXPECT_EQ(Queue.Commit(2, true, true, Sent), OldFirst);
+			EXPECT_EQ(Sent.m_Direction, Expected);
+			Queue.Commit(3, true, true, Raw);
+			EXPECT_EQ(Raw.m_Direction, 0);
+		}
+	}
+}
+
 TEST(QpiInput, ReleasingNewKeyFirstOrHoldingBothAcrossATickDoesNotInventMovement)
 {
 	for(const bool BothAcrossTick : {false, true})
@@ -371,12 +456,12 @@ TEST(QpiInput, ReleasingNewKeyFirstOrHoldingBothAcrossATickDoesNotInventMovement
 		CNetObj_PlayerInput Raw{};
 		Raw.m_Direction = -1;
 		Queue.Commit(420, true, true, Raw);
-		Queue.Direction(true, true, true);
+		Queue.Direction(EMoveKey::RIGHT, true, true);
 		Raw.m_Direction = 0;
 		if(BothAcrossTick)
 			Queue.Commit(421, true, true, Raw);
-		Queue.Direction(false, !BothAcrossTick, BothAcrossTick);
-		Queue.Direction(false, false, false);
+		Queue.Direction(BothAcrossTick ? EMoveKey::LEFT : EMoveKey::RIGHT, false, true);
+		Queue.Direction(BothAcrossTick ? EMoveKey::RIGHT : EMoveKey::LEFT, false, false);
 		EXPECT_EQ(Queue.Preview(Raw, true).m_Direction, 0);
 		EXPECT_FALSE(Queue.Commit(422, true, true, Raw));
 		EXPECT_EQ(Raw.m_Direction, 0);

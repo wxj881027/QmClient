@@ -1125,6 +1125,44 @@ TEST(QpiMotion, ReversalKeepsSlidingButPressAndRealDirectionChangeRespondImmedia
 	EXPECT_FLOAT_EQ(Motion.Sample(0.875f, -1.75f), -1.75f);
 }
 
+TEST(QpiMotion, OverlapBetweenOpposingKeysKeepsTheLastDisplayedPosition)
+{
+	for(const int Sign : {-1, 1})
+	{
+		const auto Start = Slide(0, Sign);
+		const auto Reverse = Slide(8 * Sign, -Sign);
+		CQpiMotion Combined;
+		Combined.Publish(31, 1, Start, Slide(10 * Sign, Sign));
+		Combined.Sample(0.75f, 7.5f * Sign);
+		CQpiMotion Split = Combined;
+		Split.Publish(31, 1, Start, Slide(5 * Sign, 0));
+		EXPECT_FLOAT_EQ(Split.Sample(0.75f, 3.75f * Sign), 7.5f * Sign);
+		Split.Publish(31, 1, Start, Reverse);
+		Combined.Publish(31, 1, Start, Reverse);
+		for(float Phase : {0.75f, 0.8f, 0.975f})
+		{
+			const float Raw = 8 * Phase * Sign;
+			EXPECT_FLOAT_EQ(Combined.Sample(Phase, Raw), Split.Sample(Phase, Raw));
+		}
+		Split.Publish(31, 1, Start, Slide(10 * Sign, Sign));
+		EXPECT_FLOAT_EQ(Split.Sample(0.98f, 9.8f * Sign), 9.8f * Sign);
+	}
+}
+
+TEST(QpiMotion, ContinuedBrakingReanchorsButAnUnrelatedPhysicalChangeDoesNot)
+{
+	const auto Start = Slide(0, 1);
+	CQpiMotion Motion;
+	Motion.Publish(52, 1, Start, Slide(10, 1));
+	Motion.Sample(0.75f, 7.5f);
+	Motion.Publish(52, 1, Start, Slide(5, 0));
+	const float Last = Motion.Sample(0.76f, 3.8f);
+	Motion.Publish(52, 1, Start, Slide(8, -1));
+	EXPECT_FLOAT_EQ(Motion.Sample(0.76f, 6.08f), Last);
+	Motion.Publish(52, 1, Start, Slide(7, -1));
+	EXPECT_FLOAT_EQ(Motion.Sample(0.8f, 5.6f), 5.6f);
+}
+
 TEST(QpiMotion, PhysicalCorrectionsSlotChangesAndBackwardsTimeCancelTheAnchor)
 {
 	const auto Start = Slide(0, 1);

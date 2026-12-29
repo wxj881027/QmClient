@@ -35,6 +35,9 @@ CControls::CControls()
 
 void CControls::OnReset()
 {
+	m_CursorFrame.Cancel();
+	m_PressSlot = -1;
+	m_InputOwner.Reset(g_Config.m_ClDummy);
 	for(int Dummy = 0; Dummy < NUM_DUMMIES; ++Dummy)
 	{
 		m_aSpawnWeapon[Dummy] = {};
@@ -97,8 +100,9 @@ void CControls::CancelQpi(int Slot)
 
 void CControls::OnRelease()
 {
-	ClearPressMotion();
-	ReleaseDummyButtons(!g_Config.m_ClDummy);
+	m_CursorFrame.Cancel();
+	m_PressSlot = -1;
+	ReleaseDummyButtons(!m_InputOwner.Slot());
 	for(int Slot = 0; Slot < NUM_DUMMIES; ++Slot)
 		CancelQpi(Slot);
 }
@@ -109,14 +113,27 @@ void CControls::OnPlayerDeath()
 	std::fill(std::begin(m_aAmmoCount), std::end(m_aAmmoCount), 0);
 }
 
+void CControls::PrepareInputOwner()
+{
+	if(m_InputOwner.Slot() != g_Config.m_ClDummy && g_Config.m_QmQpi && Client()->DummyConnected() && GameClient()->QpiActive())
+		OnDummySwap();
+}
+
 void CControls::OnDummySwap()
 {
-	// 配置已切换，输入缓冲还属于原来的分身。
-	m_aQpiBoundHook[!g_Config.m_ClDummy] = false;
-	ReleaseDummyButtons(g_Config.m_ClDummy);
-	CancelQpi(!g_Config.m_ClDummy);
-	for(auto &SpawnWeapon : m_aSpawnWeapon)
-		SpawnWeapon.Cancel();
+	const int Slot = g_Config.m_ClDummy;
+	m_InputOwner.Handoff(Slot, g_Config.m_ClDummyResetOnSwitch, m_aInputData, GameClient()->m_DummyInput, g_Config.m_QmQpi ? m_aLastData : nullptr, [&](int ResetSlot) {
+		m_aQpiBoundHook[!Slot] = false;
+		ReleaseDummyButtons(Slot);
+		CancelQpi(!Slot);
+		for(auto &SpawnWeapon : m_aSpawnWeapon)
+			SpawnWeapon.Cancel();
+		if(ResetSlot >= 0)
+		{
+			ResetInput(ResetSlot);
+			m_aInputData[ResetSlot].m_Hook = 0;
+		}
+	});
 }
 
 bool CControls::CanSelectSpawnWeapon() const
@@ -188,8 +205,16 @@ bool CControls::CanPreviewInput() const
 	       (!GameClient()->m_Menus.IsActive() || GameClient()->m_Menus.IsClosing());
 }
 
-void CControls::BeginInputFrame()
+void CControls::BeginInputFrame(int MouseSlot, vec2 Before, EMouseInputType Type, vec2 Total)
 {
+	if(MouseSlot >= 0)
+	{
+		m_CursorFrame.Begin(MouseSlot, Before, Total, CursorSensitivity(IInput::CURSOR_MOUSE));
+		m_SegmentType = Type;
+	}
+	else
+		m_CursorFrame.Cancel();
+	PrepareInputOwner();
 	const int Slot = g_Config.m_ClDummy;
 	if((m_aQpi[Slot].Sampling() || m_DummyActions.Pending()) && !AcceptQpiInput())
 		CancelQpi(Slot);
@@ -197,6 +222,9 @@ void CControls::BeginInputFrame()
 
 void CControls::FinishInputFrame()
 {
+	m_CursorFrame.Cancel();
+	m_PressSlot = -1;
+	PrepareInputOwner();
 	const bool LostFocus = Input()->FocusLostThisUpdate();
 	if(LostFocus)
 		GameClient()->m_Binds.OnFocusLost();
@@ -209,18 +237,39 @@ void CControls::FinishInputFrame()
 			m_aActionAim[Slot].Finish(m_aMousePos[Slot]);
 }
 
-void CControls::SetPressMotion(int Slot, vec2 Before, vec2 Delta)
+void CControls::BeginInputEvent(int Slot, const IInput::CEvent &Event)
 {
+	if(!Event.m_HasMouseSample || !m_CursorFrame.Owns(Slot))
+		return;
 	m_PressSlot = Slot;
-	const float Factor = (g_Config.m_ClDyncam && g_Config.m_ClDyncamMousesens ? g_Config.m_ClDyncamMousesens : g_Config.m_InpMousesens) / 100.0f;
-	m_PressPos = Before + Delta * Factor;
-	if(Delta != vec2(0, 0))
-		ClampMousePosition(m_PressPos);
+	m_PressPos = m_CursorFrame.Position(Event.m_MouseAtEvent, [this](vec2 &Pos) { ClampMousePosition(Pos); });
+}
+
+void CControls::EndInputEvent(int Slot, const IInput::CEvent &Event)
+{
+	const int Next = g_Config.m_ClDummy;
+	if(Slot != Next)
+	{
+		// 切换之前整帧已施加给旧角色。把它还原到切换时刻，剩余位移留给新角色。
+		if(m_PressSlot == Slot && m_CursorFrame.Owns(Slot) && Client()->DummyConnected() && AcceptQpiInput() && !Client()->PoseSessionActive())
+		{
+			m_aMousePos[Slot] = m_PressPos;
+			m_aMouseInputType[Slot] = m_CursorFrame.Moved(Event.m_MouseAtEvent) ? EMouseInputType::RELATIVE : m_SegmentType;
+			m_SegmentType = m_aMouseInputType[Next];
+			m_aMousePos[Next] = m_CursorFrame.Transfer(Next, m_aMousePos[Next], Event.m_MouseAtEvent, [this](vec2 &Pos) { ClampMousePosition(Pos); });
+			if(m_CursorFrame.Remaining())
+				m_aMouseInputType[Next] = EMouseInputType::RELATIVE;
+		}
+		else
+			m_CursorFrame.Cancel();
+	}
+	m_PressSlot = -1;
 }
 
 void CControls::StoreActionAim(int Slot, CActionAim::EAction Action)
 {
-	m_aActionAim[Slot].Press(Action, m_PressPos, m_PressSlot != Slot);
+	// 同一条绑定可以先切分身再出手。此时新主控的起点就是切换时的准星。
+	m_aActionAim[Slot].Press(Action, m_PressSlot == Slot ? m_PressPos : m_aMousePos[Slot], m_PressSlot < 0);
 }
 
 // 预览和实际组包共用一次选择。只有组包成功走到输入采样时才消费按下的位置。
@@ -264,9 +313,11 @@ void CControls::RecordQpiEdge(const int *pVariable, bool Pressed)
 	}
 	else if(pVariable == &m_aInputDirectionLeft[Slot] || pVariable == &m_aInputDirectionRight[Slot])
 	{
+		const bool Left = pVariable == &m_aInputDirectionLeft[Slot];
 		if(pPress)
-			pPress->Button(Slot, pVariable == &m_aInputDirectionLeft[Slot] ? EButton::LEFT : EButton::RIGHT, Pressed);
-		Queue.Direction(Pressed, m_aInputDirectionLeft[Slot] != 0, m_aInputDirectionRight[Slot] != 0);
+			pPress->Button(Slot, Left ? EButton::LEFT : EButton::RIGHT, Pressed);
+		const bool OtherHeld = (Left ? m_aInputDirectionRight[Slot] : m_aInputDirectionLeft[Slot]) != 0;
+		Queue.Direction(Left ? CQpiInput::EMoveKey::LEFT : CQpiInput::EMoveKey::RIGHT, Pressed, OtherHeld);
 	}
 }
 
@@ -278,6 +329,7 @@ void CControls::ConKeyInputState(IConsole::IResult *pResult, void *pUserData)
 		return;
 
 	const int Stroke = pResult->GetInteger(0);
+	pState->m_pControls->PrepareInputOwner();
 	int *pVariable = pState->m_apVariables[g_Config.m_ClDummy];
 	const int Before = *pVariable;
 	*pVariable = Stroke;
@@ -295,6 +347,7 @@ void CControls::ConKeyInputCounter(IConsole::IResult *pResult, void *pUserData)
 	if((pState->m_pControls->GameClient()->m_GameInfo.m_BugDDRaceInput && pState->m_pControls->GameClient()->m_Snap.m_SpecInfo.m_Active) || pState->m_pControls->GameClient()->m_Spectator.IsActive())
 		return;
 
+	pState->m_pControls->PrepareInputOwner();
 	int *pVariable = pState->m_apVariables[g_Config.m_ClDummy];
 	const int Stroke = pResult->GetInteger(0);
 	// 开火、上一件和下一件武器共用计数器，滚轮切枪时 WantedWeapon 仍为零。
@@ -330,6 +383,7 @@ void CControls::ConKeyInputSet(IConsole::IResult *pResult, void *pUserData)
 	auto *pSet = static_cast<CInputSet *>(pUserData);
 	if(pResult->GetInteger(0))
 	{
+		pSet->m_State.m_pControls->PrepareInputOwner();
 		pSet->m_State.m_pControls->m_aSpawnWeapon[g_Config.m_ClDummy].Cancel();
 		*pSet->m_State.m_apVariables[g_Config.m_ClDummy] = pSet->m_Value;
 	}
@@ -513,6 +567,7 @@ void CControls::RecordDummyActions(int Slot, const SDummyInputRoute &Before)
 
 void CControls::LeaveDummyHammer(int LastHammer)
 {
+	PrepareInputOwner();
 	const int Slot = !g_Config.m_ClDummy;
 	auto &Dummy = GameClient()->m_DummyInput;
 	m_aQpiDummyButtons[Slot].LeaveHammer(Dummy, LastHammer);
@@ -522,9 +577,12 @@ void CControls::LeaveDummyHammer(int LastHammer)
 void CControls::OnDummyDisconnect()
 {
 	m_DummyActions.Cancel();
-	ReleaseDummyButtons(!g_Config.m_ClDummy);
-	for(auto &Buttons : m_aQpiDummyButtons)
-		Buttons = {};
+	// 断开通知到来时配置已指回主号，缓冲仍可能属于主号。
+	ReleaseDummyButtons(!m_InputOwner.Slot());
+	if(g_Config.m_QmQpi)
+		OnDummySwap();
+	// 主号可能刚刚松开独立按键，下一包还要发送这次变化。
+	m_aQpiDummyButtons[IClient::CONN_DUMMY] = {};
 	m_QpiDummySlot = -1;
 	m_CopyQpi = false;
 }
@@ -733,6 +791,14 @@ void CControls::UpdateFrame()
 	}
 }
 
+float CControls::CursorSensitivity(IInput::ECursorType Type)
+{
+	if(g_Config.m_ClDyncam && g_Config.m_ClDyncamMousesens)
+		return g_Config.m_ClDyncamMousesens / 100.0f;
+	dbg_assert(Type == IInput::CURSOR_MOUSE || Type == IInput::CURSOR_JOYSTICK, "Unexpected cursor type %d", (int)Type);
+	return (Type == IInput::CURSOR_JOYSTICK ? g_Config.m_InpControllerSens : g_Config.m_InpMousesens) / 100.0f;
+}
+
 bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 {
 	// 合影预览的快照永远带着暂停标志（demo/同步快照都是暂停态），
@@ -751,25 +817,7 @@ bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 		return true;
 	}
 
-	float Factor = 1.0f;
-	if(g_Config.m_ClDyncam && g_Config.m_ClDyncamMousesens)
-	{
-		Factor = g_Config.m_ClDyncamMousesens / 100.0f;
-	}
-	else
-	{
-		switch(CursorType)
-		{
-		case IInput::CURSOR_MOUSE:
-			Factor = g_Config.m_InpMousesens / 100.0f;
-			break;
-		case IInput::CURSOR_JOYSTICK:
-			Factor = g_Config.m_InpControllerSens / 100.0f;
-			break;
-		default:
-			dbg_assert_failed("CControls::OnCursorMove CursorType %d", (int)CursorType);
-		}
-	}
+	float Factor = CursorSensitivity(CursorType);
 
 	if(Client()->PoseSessionActive())
 	{

@@ -60,6 +60,7 @@ public:
 	void OnReset() override;
 	void OnRelease() override;
 	void OnNewSnapshot() override;
+	void PrepareInputOwner();
 	void OnDummySwap();
 	void UpdateFrame();
 	void OnMessage(int MsgType, void *pRawMsg) override;
@@ -96,10 +97,11 @@ public:
 	}
 
 	void ResetInput(int Dummy, EHookReset HookReset = EHookReset::KEEP_HELD, bool RebaseCounters = false);
-	void BeginInputFrame();
+	void BeginInputFrame(int MouseSlot, vec2 Before, EMouseInputType Type, vec2 Total);
 	void FinishInputFrame();
-	void SetPressMotion(int Slot, vec2 Before, vec2 Delta);
-	void ClearPressMotion() { m_PressSlot = -1; }
+	bool CanPreviewInput() const;
+	void BeginInputEvent(int Slot, const IInput::CEvent &Event);
+	void EndInputEvent(int Slot, const IInput::CEvent &Event);
 	bool CheckNewInput(bool Precision);
 	bool PreviewDummyInput(CNetObj_PlayerInput &Output, const CNetObj_PlayerInput *pSent, int LocalTee, int DummyTee) const;
 
@@ -109,6 +111,7 @@ private:
 	CQpiInput m_aQpi[NUM_DUMMIES];
 	bool m_CopyQpi = false;
 	bool m_IndependentButtons = false;
+	CQmDummyInputOwner m_InputOwner;
 	CQpiDummyActions m_DummyActions;
 	CQpiDummyButtons m_aQpiDummyButtons[NUM_DUMMIES];
 	int m_QpiDummySlot = -1;
@@ -116,13 +119,15 @@ private:
 	bool UpdateFastInput(int Slot, bool Local);
 	void ReleaseDummyButtons(int Slot);
 	void CancelQpi(int Slot);
+	CQpiCursorFrame m_CursorFrame;
+	EMouseInputType m_SegmentType = EMouseInputType::ABSOLUTE;
+	static float CursorSensitivity(IInput::ECursorType Type);
 	int m_PressSlot = -1;
 	vec2 m_PressPos = vec2(0, 0);
 	CActionAim m_aActionAim[NUM_DUMMIES];
 	void StoreActionAim(int Slot, CActionAim::EAction Action);
 	bool SampleAim(int Slot, bool Precision, CNetObj_PlayerInput &Input) const;
 	void ClampMousePosition(vec2 &Position) const;
-	bool CanPreviewInput() const;
 	bool AcceptQpiInput() const;
 	void RecordQpiEdge(const int *pVariable, bool Pressed);
 	void SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const;

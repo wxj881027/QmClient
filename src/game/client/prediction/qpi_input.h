@@ -7,6 +7,51 @@
 
 #include <array>
 
+// 正常情况整帧移动只应用一次。切换主控时按 SDL 已确认的累计位移分段，
+// 各段从相应角色自己的准星起算。位置截断只作用于结果，不改变下一段的原始增量。
+class CQpiCursorFrame
+{
+	int m_Slot = -1;
+	vec2 m_Start{0, 0};
+	vec2 m_Total{0, 0};
+	vec2 m_Prefix{0, 0};
+	float m_Sensitivity = 1.0f;
+
+public:
+	void Begin(int Slot, vec2 Start, vec2 Total, float Sensitivity)
+	{
+		m_Slot = Slot;
+		m_Start = Start;
+		m_Total = Total;
+		m_Prefix = vec2(0, 0);
+		m_Sensitivity = Sensitivity;
+	}
+
+	void Cancel() { m_Slot = -1; }
+	bool Owns(int Slot) const { return m_Slot >= 0 && m_Slot == Slot; }
+	bool Moved(vec2 Report) const { return Report != m_Prefix; }
+	bool Remaining() const { return Moved(m_Total); }
+
+	template<typename TClamp>
+	vec2 Position(vec2 Report, TClamp Clamp) const
+	{
+		if(!Moved(Report))
+			return m_Start;
+		vec2 Pos = m_Start + (Report - m_Prefix) * m_Sensitivity;
+		Clamp(Pos);
+		return Pos;
+	}
+
+	template<typename TClamp>
+	vec2 Transfer(int Slot, vec2 Start, vec2 Report, TClamp Clamp)
+	{
+		m_Slot = Slot;
+		m_Start = Start;
+		m_Prefix = Report;
+		return Position(m_Total, Clamp);
+	}
+};
+
 // 一个网络输入只能携带一组瞄准位置。保留实际开火时的方向，避免同拍稍后的钩子
 // 把锤击甩向另一边。钩子的短按队列仍然保存各自的方向，松开开火键不占用它。
 class CActionAim
@@ -121,7 +166,6 @@ class CQpiInput
 	CQpiButton m_Hook;
 	CQpiButton m_Jump;
 	int m_TapDirection = 0;
-	int m_PhysicalDirection = 0;
 	int m_OverlappingPress = 0;
 	int m_CommitTick = -1;
 	CNetObj_PlayerInput m_Committed{};
@@ -138,23 +182,28 @@ public:
 	void Hook(bool Down, int TargetX, int TargetY) { m_Hook.Push({Down, TargetX, TargetY}); }
 	void Jump(bool Down) { m_Jump.Push({Down, 0, 0}); }
 
-	void Direction(bool Pressed, bool Left, bool Right)
+	enum class EMoveKey
 	{
-		const int Current = (int)Right - (int)Left;
-		if(Left && Right)
+		LEFT = -1,
+		RIGHT = 1,
+	};
+
+	void Direction(EMoveKey Key, bool Pressed, bool OtherHeld)
+	{
+		// 直接使用这次发生变化的按键。打开 QPI 或失焦复位后，队列没有上一拍的按键历史。
+		const int Sign = static_cast<int>(Key);
+		if(Pressed)
 		{
-			// 反打先按新键、再松旧键时，两键重叠期间仍相互抵消。
-			// 只有本拍新按下的键随后单独生效，才允许它成为一次短按。
-			m_OverlappingPress = Pressed ? -m_PhysicalDirection : 0;
-			m_TapDirection = 0;
+			m_OverlappingPress = OtherHeld ? Sign : 0;
+			m_TapDirection = OtherHeld ? 0 : Sign;
 		}
 		else
 		{
-			if(Pressed || (m_OverlappingPress && Current == m_OverlappingPress))
-				m_TapDirection = Current;
+			// 两键重叠时相互抵消。只在旧键先松开时，保留新键单独生效的那一小段。
+			if(OtherHeld && m_OverlappingPress == -Sign)
+				m_TapDirection = -Sign;
 			m_OverlappingPress = 0;
 		}
-		m_PhysicalDirection = Current;
 	}
 
 	bool Sampling() const
@@ -186,7 +235,6 @@ public:
 		m_Hook.Reset();
 		m_Jump.Reset();
 		m_TapDirection = 0;
-		m_PhysicalDirection = 0;
 		m_OverlappingPress = 0;
 		m_CommitTick = -1;
 	}
@@ -235,7 +283,6 @@ public:
 			m_Hook.Consume(Physical.m_Hook != 0);
 			m_Jump.Consume(Physical.m_Jump != 0);
 			m_TapDirection = 0;
-			m_PhysicalDirection = Physical.m_Direction;
 			m_OverlappingPress = 0;
 			m_CommitTick = Tick;
 		}

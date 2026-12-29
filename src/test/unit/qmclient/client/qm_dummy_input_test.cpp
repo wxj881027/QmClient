@@ -183,6 +183,91 @@ TEST(QmDummySwap, ReleasedFireDoesNotTriggerOnSwitch)
 	EXPECT_EQ(ActiveInput.m_Fire & 1, 0);
 }
 
+TEST(QmDummySwap, FirstTapSurvivesLateViewNotificationAndCopiesOnlyItsOwnEdges)
+{
+	CQmDummyInputOwner Owner;
+	CNetObj_PlayerInput aInput[2]{};
+	CNetObj_PlayerInput aLast[2]{};
+	CNetObj_PlayerInput Dummy{};
+	aInput[0].m_Fire = 10;
+	Dummy.m_Fire = 62;
+	aLast[1].m_Fire = 3;
+	CQpiDummyActions Actions;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	const SDummyInputRoute Hook{true, true, 0, 0, 1};
+	const auto Switch = [&]() {
+		Owner.Handoff(1, 0, aInput, Dummy, aLast, [&](int Reset) {
+			EXPECT_EQ(Reset, -1);
+			Actions.Cancel();
+		});
+	};
+
+	Switch();
+	EXPECT_EQ(aLast[1].m_Fire, 62);
+	aInput[1].m_Fire = QmInputCounterAfterEvent(aInput[1].m_Fire, 1);
+	aInput[1].m_Fire = QmInputCounterAfterEvent(aInput[1].m_Fire, 0);
+	Actions.Record(Copy, Hook, -15, 32);
+	Actions.Record(Hook, Copy, 0, 0);
+	Switch();
+	EXPECT_EQ(aInput[1].m_Fire, 0);
+	EXPECT_EQ(aLast[1].m_Fire, 62);
+	EXPECT_EQ(Copy.Preview(Dummy, aInput[1], aLast[1]).m_Fire, 12);
+	EXPECT_EQ(Actions.Commit(50, Copy).m_Hook, 1);
+	EXPECT_EQ(Actions.Commit(51, Copy).m_Hook, 0);
+}
+
+TEST(QmDummySwap, ResetRunsBeforeTheFirstKeyAndOnlyOnRealHandoffs)
+{
+	for(int Mode : {1, 2})
+	{
+		CQmDummyInputOwner Owner;
+		Owner.Reset(1);
+		CNetObj_PlayerInput aInput[2]{};
+		CNetObj_PlayerInput Dummy{};
+		aInput[0].m_Hook = 1;
+		aInput[1].m_Hook = 1;
+		Dummy.m_Fire = 63;
+		int Count = 0;
+		const auto Reset = [&](int Slot) {
+			++Count;
+			aInput[Slot].m_Hook = 0;
+		};
+		Owner.Handoff(0, Mode, aInput, Dummy, nullptr, Reset);
+		EXPECT_EQ(Owner.Slot(), 0);
+		EXPECT_EQ(Dummy.m_Hook, Mode == 1 ? 0 : 1);
+		EXPECT_EQ(aInput[0].m_Hook, Mode == 2 ? 0 : 1);
+		aInput[0].m_Hook = 1;
+		aInput[0].m_Fire = QmInputCounterAfterEvent(aInput[0].m_Fire, 0);
+		Owner.Handoff(0, Mode, aInput, Dummy, nullptr, Reset);
+		EXPECT_EQ(aInput[0].m_Hook, 1);
+		EXPECT_EQ(aInput[0].m_Fire, 0);
+		EXPECT_EQ(Count, 1);
+		Owner.Handoff(1, Mode, aInput, Dummy, nullptr, Reset);
+		EXPECT_EQ(Count, 2);
+		EXPECT_EQ(Owner.Slot(), 1);
+		EXPECT_EQ(Dummy.m_Fire, 0);
+	}
+}
+
+TEST(DummyInputRoute, WeaponAndFireCountersWrapSeparatelyOnEachConnection)
+{
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	CNetObj_PlayerInput Last{};
+	Last.m_Fire = 63;
+	Last.m_NextWeapon = 62;
+	Last.m_PrevWeapon = 2;
+	CNetObj_PlayerInput Current{};
+	Current.m_PrevWeapon = 4;
+	CNetObj_PlayerInput Other{};
+	Other.m_Fire = 13;
+	Other.m_NextWeapon = 2;
+	Other.m_PrevWeapon = 62;
+	const auto Preview = Copy.Preview(Other, Current, Last);
+	EXPECT_EQ(Preview.m_Fire, 14);
+	EXPECT_EQ(Preview.m_NextWeapon, 4);
+	EXPECT_EQ(Preview.m_PrevWeapon, 0);
+}
+
 TEST(QmDummyHammer, RefreshAndResendCadenceCoversThirtySnaps)
 {
 	const std::vector<SDummyHammerSnap> vSnaps = SimulateDummyHammerSnaps(30);
@@ -678,8 +763,8 @@ TEST(DummyInputRoute, ABufferedTapProducesSamePreviewAndPacketWithoutChangingHel
 	Local.Hook(false, 0, 0);
 	Local.Jump(true);
 	Local.Jump(false);
-	Local.Direction(true, false, true);
-	Local.Direction(false, false, false);
+	Local.Direction(CQpiInput::EMoveKey::RIGHT, true, false);
+	Local.Direction(CQpiInput::EMoveKey::RIGHT, false, false);
 	CNetObj_PlayerInput Physical{}, Last{}, Dummy{};
 	Physical.m_NextWeapon = 3;
 	Physical.m_WantedWeapon = 2;

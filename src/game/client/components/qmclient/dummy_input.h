@@ -118,13 +118,17 @@ struct SDummyInputRoute
 			Dummy.m_TargetX = HasAim ? m_AimX : Sample.m_TargetX;
 			Dummy.m_TargetY = HasAim ? m_AimY : Sample.m_TargetY;
 			Dummy.m_WantedWeapon = Sample.m_WantedWeapon;
-			Dummy.m_NextWeapon += Sample.m_NextWeapon - Last.m_NextWeapon;
-			Dummy.m_PrevWeapon += Sample.m_PrevWeapon - Last.m_PrevWeapon;
+			// 两条连接的按键计数各自回绕，主号从 63 到 0 只前进了一次。
+			const auto CopyEdges = [](int Base, int Now, int Previous) {
+				return static_cast<int>((static_cast<unsigned>(Base) + Now - Previous) & INPUT_STATE_MASK);
+			};
+			Dummy.m_NextWeapon = CopyEdges(Dummy.m_NextWeapon, Sample.m_NextWeapon, Last.m_NextWeapon);
+			Dummy.m_PrevWeapon = CopyEdges(Dummy.m_PrevWeapon, Sample.m_PrevWeapon, Last.m_PrevWeapon);
 			if(!m_Control)
 			{
 				Dummy.m_Hook = Physical.m_Hook;
 				Dummy.m_Jump = Physical.m_Jump;
-				Dummy.m_Fire += Sample.m_Fire - Last.m_Fire;
+				Dummy.m_Fire = CopyEdges(Dummy.m_Fire, Sample.m_Fire, Last.m_Fire);
 			}
 		}
 		if(!m_Control)
@@ -137,7 +141,7 @@ struct SDummyInputRoute
 		if(m_Fire)
 			Dummy.m_Fire = m_Fire;
 		else if((Dummy.m_Fire & 1) != 0)
-			++Dummy.m_Fire;
+			Dummy.m_Fire = QmInputCounterAfterEvent(Dummy.m_Fire, 0);
 		return OldJump != Dummy.m_Jump || OldFire != Dummy.m_Fire || OldHook != Dummy.m_Hook;
 	}
 
@@ -288,6 +292,30 @@ inline void QmApplyDummySwap(const CNetObj_PlayerInput &InactiveInputData, CNetO
 	DummyInput = InactiveInputData;
 	ActiveInputData.m_Fire = PrevDummyFire;
 }
+
+// 按键回调可能在引擎切换视角之前执行。缓冲归属独立于视角，
+// 首个新操作和随后的视角通知只交接一次，不能覆盖新槽位已经收到的输入。
+class CQmDummyInputOwner
+{
+	int m_Slot = 0;
+
+public:
+	int Slot() const { return m_Slot; }
+	void Reset(int Slot) { m_Slot = Slot; }
+
+	template<typename TPrepare>
+	void Handoff(int Slot, int ResetMode, CNetObj_PlayerInput *pInputs, CNetObj_PlayerInput &Dummy, CNetObj_PlayerInput *pLast, TPrepare Prepare)
+	{
+		if(m_Slot == Slot)
+			return;
+		Prepare(QmDummyResetSlot(ResetMode, Slot));
+		QmApplyDummySwap(pInputs[m_Slot], Dummy, pInputs[Slot]);
+		// 复制移动和短按瞄准都按上次已发送的开火计数来识别新边沿。
+		if(pLast)
+			pLast[Slot].m_Fire = pInputs[Slot].m_Fire;
+		m_Slot = Slot;
+	}
+};
 
 // 分身自动上锤：每 QM_DUMMY_HAMMER_INTERVAL 个 SnapInput 刷新一锤，
 // 之后的 QM_DUMMY_HAMMER_RESENDS 包重发同一发锤输入。

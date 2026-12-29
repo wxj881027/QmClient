@@ -150,10 +150,26 @@ TEST(ActionMotion, OutAndBackFlickKeepsTheDirectionAtEachPress)
 	Path.Attach(aEvents[2]);
 	Path.Confirm(vec2(0, 0), aEvents);
 	ASSERT_TRUE(aEvents[0].m_HasMouseSample);
-	EXPECT_EQ(aEvents[0].m_MouseBeforePress, vec2(25.5f, 5.0f));
+	EXPECT_EQ(aEvents[0].m_MouseAtEvent, vec2(25.5f, 5.0f));
 	ASSERT_TRUE(aEvents[1].m_HasMouseSample);
-	EXPECT_EQ(aEvents[1].m_MouseBeforePress, vec2(-5, -7));
-	EXPECT_FALSE(aEvents[2].m_HasMouseSample);
+	EXPECT_EQ(aEvents[1].m_MouseAtEvent, vec2(-5, -7));
+	ASSERT_TRUE(aEvents[2].m_HasMouseSample);
+	EXPECT_EQ(aEvents[2].m_MouseAtEvent, vec2(0, 0));
+}
+
+TEST(ActionMotion, ReleaseOnlySwitchCanBeCancelledWithoutLosingTheRelease)
+{
+	CSdlActionMotion Path;
+	Path.Begin(true);
+	IInput::CEvent aEvents[1]{};
+	aEvents[0].m_Flags = IInput::FLAG_RELEASE;
+	Path.Motion(-5, 12);
+	Path.Attach(aEvents[0]);
+	ASSERT_TRUE(aEvents[0].m_HasMouseSample);
+	EXPECT_EQ(aEvents[0].m_MouseAtEvent, vec2(-5, 12));
+	Path.Confirm(vec2(40, 5), aEvents);
+	EXPECT_FALSE(aEvents[0].m_HasMouseSample);
+	EXPECT_EQ(aEvents[0].m_Flags, IInput::FLAG_RELEASE);
 }
 
 TEST(ActionMotion, RelativeStateMismatchAndFocusResetDiscardOnlyMouseSamples)
@@ -172,7 +188,7 @@ TEST(ActionMotion, RelativeStateMismatchAndFocusResetDiscardOnlyMouseSamples)
 	EXPECT_EQ(aEvents[0].m_Flags, IInput::FLAG_PRESS);
 	Path.Begin(true);
 	Path.Attach(aEvents[0]);
-	EXPECT_EQ(aEvents[0].m_MouseBeforePress, vec2(0, 0));
+	EXPECT_EQ(aEvents[0].m_MouseAtEvent, vec2(0, 0));
 	Path.Cancel(aEvents);
 	EXPECT_FALSE(aEvents[0].m_HasMouseSample);
 	Path.Attach(aEvents[0]);
@@ -215,10 +231,10 @@ TEST(ActionMotion, ConsecutiveReportsResolveOneWindowAndKeepEachPressAtItsOwnPos
 	Path.Attach(aEvents[2]);
 	Path.Confirm(vec2(-6, 1.25f), aEvents);
 	ASSERT_TRUE(aEvents[0].m_HasMouseSample);
-	EXPECT_EQ(aEvents[0].m_MouseBeforePress, vec2(64, -128));
+	EXPECT_EQ(aEvents[0].m_MouseAtEvent, vec2(64, -128));
 	EXPECT_FALSE(aEvents[1].m_HasMouseSample);
 	ASSERT_TRUE(aEvents[2].m_HasMouseSample);
-	EXPECT_EQ(aEvents[2].m_MouseBeforePress, vec2(-6, 1.25f));
+	EXPECT_EQ(aEvents[2].m_MouseAtEvent, vec2(-6, 1.25f));
 }
 
 TEST(ActionMotion, FocusResetDropsCachedWindowAndIgnoresMovementUntilNextBegin)
@@ -249,5 +265,5 @@ TEST(ActionMotion, FocusResetDropsCachedWindowAndIgnoresMovementUntilNextBegin)
 	Path.Confirm(vec2(1, -2), aEvents);
 	EXPECT_EQ(Lookups, 2);
 	ASSERT_TRUE(aEvents[1].m_HasMouseSample);
-	EXPECT_EQ(aEvents[1].m_MouseBeforePress, vec2(1, -2));
+	EXPECT_EQ(aEvents[1].m_MouseAtEvent, vec2(1, -2));
 }
