@@ -348,7 +348,7 @@ private:
 	};
 	struct SPreparedCopy;
 	template<typename T>
-	CEntity *RestoreType(const CGameWorld &From, const SPreparedCopy &Copy) noexcept;
+	CEntity *RestoreType(const CGameWorld &From, const SPreparedCopy &Copy, CEntity *pSource, size_t Count) noexcept;
 	template<bool Prepare, typename T>
 	void TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
 	template<bool Prepare>

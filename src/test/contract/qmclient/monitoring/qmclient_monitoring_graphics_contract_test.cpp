@@ -86,8 +86,6 @@ TEST(QmMonitoringHelpers, RenderLoopKeepsConfiguredAsyncPolicyAndDisablesPerfHot
 	// 主线程忙时始终采样并扣除 Swap 中等待显示器的墙钟时间；诊断日志仍只在 perf 开关下输出。
 	EXPECT_NE(BusyTime, std::string::npos);
 	EXPECT_NE(MainThreadFrameTime, std::string::npos);
-	EXPECT_NE(RunBody.find("int64_t AdditionalTime = GfxRefreshRate ? ((Now - LastRenderTime) - RenderFrameTicks) : 0;"), std::string::npos);
-	EXPECT_NE(RunBody.find("AdditionalTime > (time_freq() / 60)"), std::string::npos);
 }
 
 TEST(QmMonitoringHelpers, MacosVulkanGraphicsErrorDialogKeepsWindowAlive)

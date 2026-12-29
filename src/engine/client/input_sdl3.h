@@ -18,6 +18,14 @@
 #include <type_traits>
 #include <vector>
 
+// 按键边沿和文本只属于一次输入更新，按住和本帧按下的状态由各自的表保存。
+// 一个渲染帧可以经过多次更新；在代号复用前直接回收上一轮的事件，保留队列容量。
+inline void BeginSdlInputUpdate(std::vector<IInput::CEvent> &vEvents, uint32_t &InputCount) noexcept
+{
+	vEvents.clear();
+	InputCount = InputCount == std::numeric_limits<uint32_t>::max() ? 1 : InputCount + 1;
+}
+
 // 回调可清空事件或触发新一轮Update；当前事件的值在回调结束前保持有效。
 template<typename TConsumer>
 void ConsumeSdlInputEvents(const std::vector<IInput::CEvent> &vEvents, const uint32_t &InputCount, TConsumer &&Consumer)
@@ -203,7 +211,7 @@ void AppendSdlTextEvents(TEvents &vEvents, const char *pText, uint32_t InputCoun
 
 // 配置中的数字键位和键名沿用旧编号，不能直接把 SDL3 扫描码当作游戏键位。
 // 使用整数参数拒绝越界编号，避免先构造无效枚举而触发未定义行为。
-inline int SdlScancodeToKey(int Scancode)
+constexpr int SdlScancodeToKey(int Scancode)
 {
 	if(Scancode >= SDL_SCANCODE_UNKNOWN && Scancode <= SDL_SCANCODE_MODE)
 		return Scancode;
@@ -226,5 +234,43 @@ inline int SdlScancodeToKey(int Scancode)
 	default: return KEY_UNKNOWN;
 	}
 }
+
+// 全局查询供界面显示，独立于失焦时清空的窗口按键。只复制 SDL 本轮的原始状态，
+// 查询普通按键时直接索引。媒体键等旧绑定只在实际读取时合并别名。
+class CSdlKeyboardSnapshot
+{
+	static constexpr int SCANCODES = [] {
+		int Count = static_cast<int>(SDL_SCANCODE_COUNT);
+		while(Count > 0 && SdlScancodeToKey(Count - 1) == KEY_UNKNOWN)
+			--Count;
+		return Count;
+	}();
+	bool m_aPressed[SCANCODES]{};
+	int m_Count = 0;
+
+public:
+	void Capture(const bool *pState, int Count)
+	{
+		m_Count = pState ? std::clamp(Count, 0, SCANCODES) : 0;
+		if(m_Count)
+			std::copy_n(pState, m_Count, m_aPressed);
+	}
+
+	bool IsPressed(int Key) const
+	{
+		if(Key <= KEY_UNKNOWN || Key >= KEY_LAST)
+			return false;
+		if(Key == KEY_AUDIOMUTE)
+			Key = KEY_MUTE;
+		if(Key <= SDL_SCANCODE_MODE)
+			return Key < m_Count && m_aPressed[Key];
+		for(int Scan = SDL_SCANCODE_MODE + 1; Scan < m_Count; ++Scan)
+		{
+			if(m_aPressed[Scan] && SdlScancodeToKey(Scan) == Key)
+				return true;
+		}
+		return false;
+	}
+};
 
 #endif // ENGINE_CLIENT_INPUT_SDL3_H

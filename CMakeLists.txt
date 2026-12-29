@@ -3565,6 +3565,7 @@ if(CLIENT)
     discord.cpp
     enums.h
     favorites.cpp
+    frame_pacer.h
     friends.cpp
     friends.h
     ghost.cpp
@@ -5782,6 +5783,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/map_download_progress_test.cpp
     src/test/unit/engine/qm_background_refresh_test.cpp
     src/test/unit/engine/qm_input_margin_test.cpp
+    src/test/unit/engine/frame_pacer_test.cpp
     src/test/unit/engine/input_timing_test.cpp
     src/test/unit/engine/prediction_timeline_test.cpp
     src/test/unit/engine/graphics/vulkan_gpu_clock_test.cpp

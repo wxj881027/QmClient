@@ -366,17 +366,6 @@ struct alignas(16) SMetalTextUniforms
 };
 
 #if defined(__METAL_VERSION__)
-enum : uint
-{
-	METAL_MAX_QUADS = 256,
-	METAL_MAX_SPRITES = 256,
-};
-#else
-static constexpr size_t METAL_MAX_QUADS = 256;
-static constexpr size_t METAL_MAX_SPRITES = 256;
-#endif
-
-#if defined(__METAL_VERSION__)
 struct SMetalTileUniforms
 #else
 struct alignas(16) SMetalTileUniforms
@@ -394,12 +383,17 @@ struct alignas(16) SMetalQuadUniforms
 #endif
 {
 	SMetalFloat4x4 m_MVP;
-	SMetalFloat4 m_aColors[METAL_MAX_QUADS];
-	SMetalFloat4 m_aOffsetsRotations[METAL_MAX_QUADS];
 	int m_QuadOffset;
 	// 无贴图纯顶点色 Quad（主题天空渐变等）写入 8-bit 帧缓冲前的静态 IGN 抖动开关（0/1）。
 	float m_Dither;
 	int m_Padding[2];
+};
+
+// 位置和颜色与命令中 SQuadRenderInfo 的布局一致，紧随固定头按实例数量存储。
+struct SMetalQuadInfo
+{
+	SMetalFloat4 m_Color;
+	SMetalFloat4 m_OffsetsRotation;
 };
 
 #if defined(__METAL_VERSION__)
@@ -422,7 +416,6 @@ struct alignas(16) SMetalSpriteMultipleUniforms
 	SMetalFloat4x4 m_MVP;
 	SMetalFloat4 m_Center;
 	SMetalFloat4 m_VertexColor;
-	SMetalFloat4 m_aRenderInfo[METAL_MAX_SPRITES];
 };
 
 #if defined(__METAL_VERSION__)
@@ -438,10 +431,25 @@ struct alignas(16) SMetalGaussianBlurUniforms
 };
 
 #if !defined(__METAL_VERSION__)
-// 混色实例交替存储变换与颜色，普通实例只占一个向量。
-constexpr unsigned MetalSpriteBatchLimit(bool Colored)
+// 常量和实例在同一页内连续分配。零长度和溢出均不能向帧分配器申请内存。
+constexpr size_t MetalInstanceBytes(size_t Header, size_t Count, size_t Stride)
 {
-	return static_cast<unsigned>(METAL_MAX_SPRITES) / (Colored ? 2u : 1u);
+	if(!Count || !Stride || Count > (std::numeric_limits<size_t>::max() - Header) / Stride)
+		return 0;
+	return Header + Count * Stride;
+}
+
+constexpr size_t MetalQuadPacketBytes(size_t Count, bool Grouped)
+{
+	return MetalInstanceBytes(sizeof(SMetalQuadUniforms), Count && Grouped ? 1 : Count, sizeof(SMetalQuadInfo));
+}
+
+constexpr size_t MetalSpritePacketBytes(size_t Count, bool Colored)
+{
+	// 着色器用 32 位实例索引。独立颜色紧随各自的变换，普通实例只占一个向量。
+	if(Count > std::numeric_limits<uint32_t>::max() / (Colored ? 2u : 1u))
+		return 0;
+	return MetalInstanceBytes(sizeof(SMetalSpriteMultipleUniforms), Count, (Colored ? 2u : 1u) * sizeof(SMetalFloat4));
 }
 
 struct SMetalStreamLayout
@@ -480,10 +488,12 @@ static_assert(offsetof(SMetalTextUniforms, m_OutlineColor) == 80);
 static_assert(offsetof(SMetalTextUniforms, m_Params) == 96);
 static_assert(sizeof(SMetalTileUniforms) == 96);
 static_assert(offsetof(SMetalTileUniforms, m_Transform) == 80);
-static_assert(offsetof(SMetalQuadUniforms, m_QuadOffset) == 64 + METAL_MAX_QUADS * 32);
-static_assert(offsetof(SMetalQuadUniforms, m_Dither) == 64 + METAL_MAX_QUADS * 32 + 4);
+static_assert(sizeof(SMetalQuadUniforms) == 80);
+static_assert(offsetof(SMetalQuadUniforms, m_QuadOffset) == 64);
+static_assert(offsetof(SMetalQuadUniforms, m_Dither) == 68);
+static_assert(sizeof(SMetalQuadInfo) == 32 && offsetof(SMetalQuadInfo, m_OffsetsRotation) == 16);
 static_assert(sizeof(SMetalQuadContainerUniforms) == 96);
-static_assert(sizeof(SMetalSpriteMultipleUniforms) == 64 + 16 + 16 + METAL_MAX_SPRITES * 16);
+static_assert(sizeof(SMetalSpriteMultipleUniforms) == 96);
 static_assert(sizeof(SMetalGaussianBlurUniforms) == 64);
 static_assert(offsetof(SMetalGaussianBlurUniforms, m_TexelOffsetRadius) == 0);
 static_assert(offsetof(SMetalGaussianBlurUniforms, m_Weights0) == 16);

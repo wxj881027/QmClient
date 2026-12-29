@@ -8,6 +8,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #if defined(BACKEND_AS_OPENGL_ES) || !defined(CONF_BACKEND_OPENGL_ES)
@@ -377,86 +378,42 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		log_warn("gfx/opengl", "Tile shader unavailable, using unbuffered tile rendering.");
 	}
 
-	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_MAX_QUADS", std::to_string(m_MaxQuadsAtOnce).c_str());
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
+	const auto LoadQuadProgram = [&](CGLSLQuadProgram &Program, bool Textured, bool Grouped) {
+		CGLSL Vertex, Fragment;
+		if(Textured)
+			ShaderCompiler.AddDefine("TW_QUAD_TEXTURED", "");
+		if(Grouped)
+			ShaderCompiler.AddDefine("TW_QUAD_GROUPED", "");
+		else
+			ShaderCompiler.AddDefine("TW_MAX_QUADS", std::to_string(m_MaxQuadsAtOnce).c_str());
+		const bool Loaded = Vertex.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER) &&
+				    Fragment.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
 		ShaderCompiler.ClearDefines();
-
-		if(!LinkProgram(*m_pQuadProgram, VertexShader, FragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgram);
-
-		m_pQuadProgram->m_LocPos = m_pQuadProgram->GetUniformLoc("gPos");
-		m_pQuadProgram->m_LocColors = m_pQuadProgram->GetUniformLoc("gVertColors");
-		m_pQuadProgram->m_LocRotations = m_pQuadProgram->GetUniformLoc("gRotations");
-		m_pQuadProgram->m_LocOffsets = m_pQuadProgram->GetUniformLoc("gOffsets");
-		m_pQuadProgram->m_LocQuadOffset = m_pQuadProgram->GetUniformLoc("gQuadOffset");
-		m_pQuadProgram->m_LocDither = m_pQuadProgram->GetUniformLoc("gDitherBand");
-	}
+		if(!Loaded || !LinkProgram(Program, Vertex, Fragment))
+			return false;
+		Program.m_LocPos = Program.GetUniformLoc("gPos");
+		Program.m_LocQuadData = Program.GetUniformLoc("gQuadData[0]");
+		if(!Grouped)
+			Program.m_LocQuadOffset = Program.GetUniformLoc("gQuadOffset");
+		if(Textured)
+			Program.m_LocTextureSampler = Program.GetUniformLoc("gTextureSampler");
+		else
+			Program.m_LocDither = Program.GetUniformLoc("gDitherBand");
+		return Program.m_LocPos >= 0 && Program.m_LocQuadData >= 0 && (Grouped || Program.m_LocQuadOffset >= 0) &&
+		       (Textured ? Program.m_LocTextureSampler : Program.m_LocDither) >= 0;
+	};
+	if(!LoadQuadProgram(*m_pQuadProgramGrouped, false, true) || !LoadQuadProgram(*m_pQuadProgramTexturedGrouped, true, true))
+		return FailOpenGLInit(pCommand, pShaderInitError);
+	// 有的移动驱动无法按报告的最大向量数链接动态索引数组。两套程序按同一可用批量提交。
+	while(!LoadQuadProgram(*m_pQuadProgram, false, false) || !LoadQuadProgram(*m_pQuadProgramTextured, true, false))
 	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_QUAD_TEXTURED", "");
-		ShaderCompiler.AddDefine("TW_MAX_QUADS", std::to_string(m_MaxQuadsAtOnce).c_str());
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
-
-		if(!LinkProgram(*m_pQuadProgramTextured, VertexShader, FragmentShader))
+		m_pQuadProgram->DeleteProgram();
+		m_pQuadProgramTextured->DeleteProgram();
+		if(m_MaxQuadsAtOnce == 1)
 			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgramTextured);
-
-		m_pQuadProgramTextured->m_LocPos = m_pQuadProgramTextured->GetUniformLoc("gPos");
-		m_pQuadProgramTextured->m_LocTextureSampler = m_pQuadProgramTextured->GetUniformLoc("gTextureSampler");
-		m_pQuadProgramTextured->m_LocColors = m_pQuadProgramTextured->GetUniformLoc("gVertColors");
-		m_pQuadProgramTextured->m_LocRotations = m_pQuadProgramTextured->GetUniformLoc("gRotations");
-		m_pQuadProgramTextured->m_LocOffsets = m_pQuadProgramTextured->GetUniformLoc("gOffsets");
-		m_pQuadProgramTextured->m_LocQuadOffset = m_pQuadProgramTextured->GetUniformLoc("gQuadOffset");
+		m_MaxQuadsAtOnce /= 2;
 	}
-	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_QUAD_GROUPED", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
 
-		if(!LinkProgram(*m_pQuadProgramGrouped, VertexShader, FragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgramGrouped);
-
-		m_pQuadProgramGrouped->m_LocPos = m_pQuadProgramGrouped->GetUniformLoc("gPos");
-		m_pQuadProgramGrouped->m_LocColors = m_pQuadProgramGrouped->GetUniformLoc("gVertColors");
-		m_pQuadProgramGrouped->m_LocRotations = m_pQuadProgramGrouped->GetUniformLoc("gRotations");
-		m_pQuadProgramGrouped->m_LocOffsets = m_pQuadProgramGrouped->GetUniformLoc("gOffsets");
-		m_pQuadProgramGrouped->m_LocDither = m_pQuadProgramGrouped->GetUniformLoc("gDitherBand");
-	}
-	{
-		CGLSL VertexShader;
-		CGLSL FragmentShader;
-		ShaderCompiler.AddDefine("TW_QUAD_TEXTURED", "");
-		ShaderCompiler.AddDefine("TW_QUAD_GROUPED", "");
-		VertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.vert", GL_VERTEX_SHADER);
-		FragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/quad.frag", GL_FRAGMENT_SHADER);
-		ShaderCompiler.ClearDefines();
-
-		if(!LinkProgram(*m_pQuadProgramTexturedGrouped, VertexShader, FragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pQuadProgramTexturedGrouped);
-
-		m_pQuadProgramTexturedGrouped->m_LocPos = m_pQuadProgramTexturedGrouped->GetUniformLoc("gPos");
-		m_pQuadProgramTexturedGrouped->m_LocTextureSampler = m_pQuadProgramTexturedGrouped->GetUniformLoc("gTextureSampler");
-		m_pQuadProgramTexturedGrouped->m_LocColors = m_pQuadProgramTexturedGrouped->GetUniformLoc("gVertColors");
-		m_pQuadProgramTexturedGrouped->m_LocRotations = m_pQuadProgramTexturedGrouped->GetUniformLoc("gRotations");
-		m_pQuadProgramTexturedGrouped->m_LocOffsets = m_pQuadProgramTexturedGrouped->GetUniformLoc("gOffsets");
-	}
 	{
 		CGLSL VertexShader;
 		CGLSL FragmentShader;
@@ -1470,48 +1427,27 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer *pCommand, bool Grouped)
 {
-	int Index = pCommand->m_BufferContainerIndex;
-	// if space not there return
-	if((size_t)Index >= m_vBufferContainers.size())
+	const int Index = pCommand->m_BufferContainerIndex;
+	if(static_cast<size_t>(Index) >= m_vBufferContainers.size() || !pCommand->m_QuadNum || !pCommand->m_pQuadInfo)
 		return;
 
-	SBufferContainer &BufferContainer = m_vBufferContainers[Index];
+	auto &BufferContainer = m_vBufferContainers[Index];
 	if(BufferContainer.m_VertArrayId == 0)
 		return;
 
-	if(pCommand->m_QuadNum == 0)
-	{
-		return; // nothing to draw
-	}
-
-	CGLSLQuadProgram *pProgram = NULL;
-	if(Grouped)
-	{
-		if(IsTexturedState(pCommand->m_State))
-		{
-			pProgram = m_pQuadProgramTexturedGrouped;
-		}
-		else
-		{
-			pProgram = m_pQuadProgramGrouped;
-		}
-	}
-	else
-	{
-		if(IsTexturedState(pCommand->m_State))
-		{
-			pProgram = m_pQuadProgramTextured;
-		}
-		else
-		{
-			pProgram = m_pQuadProgram;
-		}
-	}
+	const bool Textured = IsTexturedState(pCommand->m_State);
+	auto *pProgram = Grouped ?
+				 (Textured ? m_pQuadProgramTexturedGrouped : m_pQuadProgramGrouped) :
+				 (Textured ? m_pQuadProgramTextured : m_pQuadProgram);
 
 	UseProgram(pProgram);
 	SetState(pCommand->m_State, pProgram);
-	if(pProgram->m_LocDither >= 0)
-		pProgram->SetUniform(pProgram->m_LocDither, pCommand->m_DitherBand ? 1.0f : 0.0f);
+	const int Dither = pCommand->m_DitherBand ? 1 : 0;
+	if(!Textured && pProgram->m_LastDither != Dither)
+	{
+		pProgram->SetUniform(pProgram->m_LocDither, static_cast<float>(Dither));
+		pProgram->m_LastDither = Dither;
+	}
 
 	glBindVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
@@ -1520,48 +1456,27 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadLayer(const CCommandBuff
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
 
-	int QuadsLeft = pCommand->m_QuadNum;
-	size_t QuadOffset = 0;
-	// the extra offset is not related to the information from the command, but an actual offset in the buffer
-	size_t QuadOffsetExtra = pCommand->m_QuadOffset;
-
-	if(!Grouped)
-	{
-		ColorRGBA aColors[ms_MaxQuadsPossible];
-		vec2 aOffsets[ms_MaxQuadsPossible];
-		float aRotations[ms_MaxQuadsPossible];
-
-		while(QuadsLeft > 0)
+	// 每条命令记录已按两个 vec4 排列，保持颜色、偏移和旋转的原始浮点值。
+	static_assert(std::is_trivially_copyable_v<SQuadRenderInfo>);
+	static_assert(sizeof(SQuadRenderInfo) == sizeof(pProgram->m_aLastGroup));
+	static_assert(offsetof(SQuadRenderInfo, m_Color) == 0 && offsetof(SQuadRenderInfo, m_Offsets) == 16 && offsetof(SQuadRenderInfo, m_Rotation) == 24);
+	ForEachQuadBatch(*pCommand, Grouped, m_MaxQuadsAtOnce, [&](int First, int Count, const SQuadRenderInfo *pInfo, int Vectors) {
+		if(!Grouped || !pProgram->m_HasGroup || mem_comp(pProgram->m_aLastGroup, pInfo, sizeof(*pInfo)))
 		{
-			int ActualQuadCount = std::min<int>(QuadsLeft, m_MaxQuadsAtOnce);
-			for(size_t i = 0; i < (size_t)ActualQuadCount; ++i)
+			pProgram->SetUniformVec4(pProgram->m_LocQuadData, Vectors, &pInfo->m_Color.r);
+			if(Grouped)
 			{
-				aColors[i] = pCommand->m_pQuadInfo[i + QuadOffset].m_Color;
-				aOffsets[i] = pCommand->m_pQuadInfo[i + QuadOffset].m_Offsets;
-				aRotations[i] = pCommand->m_pQuadInfo[i + QuadOffset].m_Rotation;
+				mem_copy(pProgram->m_aLastGroup, pInfo, sizeof(*pInfo));
+				pProgram->m_HasGroup = true;
 			}
-
-			pProgram->SetUniformVec4(pProgram->m_LocColors, ActualQuadCount, (float *)aColors);
-			pProgram->SetUniformVec2(pProgram->m_LocOffsets, ActualQuadCount, (float *)aOffsets);
-			pProgram->SetUniform(pProgram->m_LocRotations, ActualQuadCount, (float *)aRotations);
-			pProgram->SetUniform(pProgram->m_LocQuadOffset, (int)(QuadOffset + QuadOffsetExtra));
-			glDrawElements(GL_TRIANGLES, ActualQuadCount * 6, GL_UNSIGNED_INT, (void *)((QuadOffset + QuadOffsetExtra) * 6 * sizeof(unsigned int)));
-
-			QuadsLeft -= ActualQuadCount;
-			QuadOffset += (size_t)ActualQuadCount;
 		}
-	}
-	else
-	{
-		ColorRGBA Colors = pCommand->m_pQuadInfo[0].m_Color;
-		vec2 Offsets = pCommand->m_pQuadInfo[0].m_Offsets;
-		float Rotations = pCommand->m_pQuadInfo[0].m_Rotation;
-
-		pProgram->SetUniformVec4(pProgram->m_LocColors, 1, (float *)(&Colors));
-		pProgram->SetUniformVec2(pProgram->m_LocOffsets, 1, (float *)(&Offsets));
-		pProgram->SetUniform(pProgram->m_LocRotations, 1, &Rotations);
-		glDrawElements(GL_TRIANGLES, QuadsLeft * 6, GL_UNSIGNED_INT, (void *)((QuadOffset + QuadOffsetExtra) * 6 * sizeof(unsigned int)));
-	}
+		if(!Grouped && pProgram->m_LastQuadOffset != First)
+		{
+			pProgram->SetUniform(pProgram->m_LocQuadOffset, First);
+			pProgram->m_LastQuadOffset = First;
+		}
+		glDrawElements(GL_TRIANGLES, Count * 6, GL_UNSIGNED_INT, GraphicsQuadIndexOffset(First));
+	});
 }
 
 void CCommandProcessorFragment_OpenGL3_3::SetTextState(CGLSLTextProgram *pProgram, const CCommandBuffer::SCommand_RenderText &Command)

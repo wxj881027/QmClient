@@ -13,6 +13,7 @@
 #include "backend_opengl.h"
 
 #include <engine/client/backend/graphics_stream_run.h>
+#include <engine/client/quad_container_render.h>
 
 #include <algorithm>
 #include <array>
@@ -39,11 +40,33 @@ protected:
 
 	static constexpr int QuadBatchCapacity(int VertexUniformComponents)
 	{
-		constexpr int OtherUniformComponents = 20;
-		constexpr int ComponentsPerQuad = 3 * 4;
+		// 投影最多占四个向量，段起点再占一个。颜色和偏移旋转各占一个向量。
+		constexpr int OtherUniformComponents = 5 * 4;
+		constexpr int ComponentsPerQuad = 2 * 4;
 		if(VertexUniformComponents < OtherUniformComponents)
 			return 0;
 		return std::min((VertexUniformComponents - OtherUniformComponents) / ComponentsPerQuad, ms_MaxQuadsPossible);
+	}
+
+	// 索引按地图中的绝对位置绘制，参数数组始终从本条命令开始。共享参数组只读一条记录。
+	template<typename F>
+	static void ForEachQuadBatch(const CCommandBuffer::SCommand_RenderQuadLayer &Command, bool Grouped, int Capacity, F &&Draw)
+	{
+		if(!Command.m_QuadNum || !Command.m_pQuadInfo || Capacity <= 0 || Command.m_QuadOffset < 0 ||
+			Command.m_QuadNum > GRAPHICS_MAX_CONTAINER_QUADS || static_cast<size_t>(Command.m_QuadOffset) > GRAPHICS_MAX_CONTAINER_QUADS - Command.m_QuadNum)
+			return;
+		if(Grouped)
+		{
+			Draw(Command.m_QuadOffset, static_cast<int>(Command.m_QuadNum), Command.m_pQuadInfo, 2);
+			return;
+		}
+		const size_t Limit = static_cast<size_t>(std::min(Capacity, ms_MaxQuadsPossible));
+		for(size_t First = 0; First < Command.m_QuadNum;)
+		{
+			const int Count = static_cast<int>(std::min(Command.m_QuadNum - First, Limit));
+			Draw(Command.m_QuadOffset + static_cast<int>(First), Count, Command.m_pQuadInfo + First, Count * 2);
+			First += Count;
+		}
 	}
 
 	static constexpr unsigned RoundedBatchCapacity(int VertexVectors, int FragmentVectors)

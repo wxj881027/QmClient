@@ -5,6 +5,7 @@
 
 #include "input_ime.h"
 #include "input_mouse_motion.h"
+#include "input_sdl3.h"
 #include "input_tsf.h"
 
 #include <engine/console.h>
@@ -115,7 +116,7 @@ private:
 	// quick access to input
 	bool m_aCurrentKeyStates[KEY_LAST];
 	bool m_aFrameKeyStates[KEY_LAST];
-	bool m_aGlobalKeyStates[KEY_LAST];
+	CSdlKeyboardSnapshot m_GlobalKeyboard;
 	uint32_t m_InputCounter;
 	vec2 m_GlobalMousePos;
 	vec2 m_GlobalMouseDelta;

@@ -238,6 +238,73 @@ TEST_F(PredictionEventAllocation, DisabledSoundSkipsOrdinaryAndHandledRecords)
 	EXPECT_TRUE(m_World.m_PredictedEvents.Entries().empty());
 }
 
+TEST_F(PredictionEventAllocation, ReaimReusesHandledMovementSoundsAndPreservesSnapshotConfirmation)
+{
+	CPredictionTestWorld Regular, Preview;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	++Regular.m_GameTick;
+	const vec2 Position(10, 20);
+	ASSERT_TRUE(Regular.ClaimImmediateSound(Position, SOUND_HOOK_ATTACH_GROUND, 3));
+	ASSERT_TRUE(Regular.ClaimImmediateSound(Position, SOUND_PLAYER_JUMP, 3));
+	ASSERT_TRUE(Preview.ForkFastInput(Regular));
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	ASSERT_EQ(m_World.m_PredictedEvents.Entries().size(), 2u);
+	EXPECT_EQ(m_World.m_PredictedEvents.Entries()[0].m_ExtraInfo, SOUND_HOOK_ATTACH_GROUND);
+	EXPECT_EQ(m_World.m_PredictedEvents.Entries()[1].m_ExtraInfo, SOUND_PLAYER_JUMP);
+	EXPECT_TRUE(Preview.m_PredictedEvents.Entries().empty());
+
+	bool Unplayed = true;
+	ASSERT_TRUE(Regular.CheckPredictedEventHandled(
+		{NETEVENTTYPE_SOUNDWORLD, Position, -1, Regular.GameTick(), SOUND_HOOK_ATTACH_GROUND}, &Unplayed));
+	EXPECT_FALSE(Unplayed);
+	EXPECT_FALSE(Regular.ClaimImmediateSound(Position, SOUND_HOOK_ATTACH_GROUND, 3));
+	ASSERT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	ASSERT_EQ(m_World.m_PredictedEvents.Entries().size(), 2u);
+	EXPECT_TRUE(m_World.m_PredictedEvents.Entries().front().m_ServerConfirmed);
+	EXPECT_EQ(m_World.m_PredictedEvents.Entries().front().m_Id, 3);
+	EXPECT_FALSE(Regular.ClaimImmediateSound(Position, SOUND_PLAYER_JUMP, 3));
+	Regular.m_GameTick += 3 * SERVER_TICK_SPEED + 1;
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionEventAllocation, ImmediateSoundNeverReenablesARejectedReplay)
+{
+	CPredictionTestWorld Regular;
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	const vec2 Position(10, 20);
+	bool Play = false;
+	const auto Result = FailAllocation([&] { Play = Regular.ClaimImmediateSound(Position, SOUND_HOOK_NOATTACH, 3); });
+	ExpectFailureContained(Result);
+	EXPECT_TRUE(Play);
+	EXPECT_TRUE(Regular.m_PredictedEvents.Entries().empty());
+	EXPECT_FALSE(Regular.CanResumePrediction(m_World, SERVER_TICK_SPEED));
+	EXPECT_TRUE(Regular.ClaimImmediateSound(Position, SOUND_HOOK_NOATTACH, 3));
+	EXPECT_FALSE(Regular.CanResumePrediction(m_World, SERVER_TICK_SPEED));
+
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	ASSERT_TRUE(Regular.CanResumePrediction(m_World, SERVER_TICK_SPEED));
+	Regular.CreatePredictedSound(Position, SOUND_GUN_FIRE, 3);
+	Regular.m_PredictedEvents.Process(Regular.GameTick(), SERVER_TICK_SPEED, [](const auto &) { return true; });
+	EXPECT_TRUE(Regular.ClaimImmediateSound(Position, SOUND_PLAYER_JUMP, 3));
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionEventAllocation, ClaimingTheLastPendingMovementSoundAllowsResume)
+{
+	CPredictionTestWorld Regular;
+	const vec2 Position(10, 20);
+	ASSERT_TRUE(Regular.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, Position, 3, m_World.GameTick(), SOUND_PLAYER_JUMP}));
+	ASSERT_TRUE(Regular.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, Position, 4, m_World.GameTick(), SOUND_PLAYER_JUMP}));
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(m_World));
+	ASSERT_TRUE(Regular.ClaimImmediateSound(Position, SOUND_PLAYER_JUMP, 3));
+	EXPECT_FALSE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	ASSERT_TRUE(Regular.ClaimImmediateSound(Position, SOUND_PLAYER_JUMP, 4));
+	EXPECT_TRUE(Regular.TryResumePrediction(m_World, SERVER_TICK_SPEED));
+	ASSERT_EQ(m_World.m_PredictedEvents.Entries().size(), 2u);
+	EXPECT_TRUE(m_World.m_PredictedEvents.Entries()[0].m_Handled);
+	EXPECT_TRUE(m_World.m_PredictedEvents.Entries()[1].m_Handled);
+}
+
 TEST_F(PredictionEventAllocation, ExplosionFailureDoesNotEscape)
 {
 	const auto Result = FailAllocation([&] { m_World.CreatePredictedExplosionEvent(vec2(10, 20), 700, 5); });

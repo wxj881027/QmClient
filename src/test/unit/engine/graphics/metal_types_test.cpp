@@ -8,11 +8,25 @@
 #include <limits>
 #include <vector>
 
-TEST(MetalTypes, ColoredAndPlainInstancesFitTheSameShaderArray)
+TEST(MetalTypes, QuadPacketsKeepOnlyReferencedInstances)
 {
-	constexpr size_t Capacity = sizeof(SMetalSpriteMultipleUniforms::m_aRenderInfo);
-	EXPECT_EQ(MetalSpriteBatchLimit(false) * sizeof(SMetalFloat4), Capacity);
-	EXPECT_EQ(MetalSpriteBatchLimit(true) * 2 * sizeof(SMetalFloat4), Capacity);
+	EXPECT_EQ(MetalQuadPacketBytes(0, false), 0u);
+	EXPECT_EQ(MetalQuadPacketBytes(0, true), 0u);
+	EXPECT_EQ(MetalQuadPacketBytes(1, false), 112u);
+	EXPECT_EQ(MetalQuadPacketBytes(257, true), 112u);
+	EXPECT_EQ(MetalQuadPacketBytes(257, false), 80u + 257u * 32u);
+	EXPECT_EQ(MetalQuadPacketBytes(std::numeric_limits<size_t>::max(), false), 0u);
+}
+
+TEST(MetalTypes, SpritePacketsGrowWithActualPoseAndColorCount)
+{
+	EXPECT_EQ(MetalSpritePacketBytes(0, true), 0u);
+	EXPECT_EQ(MetalSpritePacketBytes(1, false), 112u);
+	EXPECT_EQ(MetalSpritePacketBytes(1, true), 128u);
+	EXPECT_EQ(MetalSpritePacketBytes(257, false), 96u + 257u * 16u);
+	EXPECT_EQ(MetalSpritePacketBytes(257, true), 96u + 257u * 32u);
+	EXPECT_EQ(MetalSpritePacketBytes(std::numeric_limits<uint32_t>::max(), true), 0u);
+	EXPECT_EQ(MetalSpritePacketBytes(std::numeric_limits<size_t>::max(), false), 0u);
 }
 
 TEST(MetalTypes, StreamLayoutReservesOneContiguousDrawWithOptionalFragmentData)
@@ -47,13 +61,17 @@ TEST(MetalTypes, UniformsMatchTheMSLBufferLayout)
 	EXPECT_EQ(offsetof(SMetalTextUniforms, m_Params), 96U);
 	EXPECT_EQ(sizeof(SMetalTileUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalTileUniforms, m_Transform), 80U);
-	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_QuadOffset), 64U + METAL_MAX_QUADS * 32U);
-	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_Dither), 64U + METAL_MAX_QUADS * 32U + 4U);
+	EXPECT_EQ(sizeof(SMetalQuadUniforms), 80U);
+	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_QuadOffset), 64U);
+	EXPECT_EQ(offsetof(SMetalQuadUniforms, m_Dither), 68U);
+	EXPECT_EQ(sizeof(SMetalQuadInfo), 32U);
+	EXPECT_EQ(offsetof(SMetalQuadInfo, m_OffsetsRotation), 16U);
 	EXPECT_EQ(sizeof(SMetalQuadContainerUniforms), 96U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_CenterRotation), 64U);
 	EXPECT_EQ(offsetof(SMetalQuadContainerUniforms, m_VertexColor), 80U);
-	EXPECT_EQ(sizeof(SMetalSpriteMultipleUniforms), 64U + 16U + 16U + METAL_MAX_SPRITES * 16U);
-	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_aRenderInfo), 96U);
+	EXPECT_EQ(sizeof(SMetalSpriteMultipleUniforms), 96U);
+	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_Center), 64U);
+	EXPECT_EQ(offsetof(SMetalSpriteMultipleUniforms, m_VertexColor), 80U);
 }
 
 TEST(MetalTypes, ComputesRgbaAndTextLayouts)

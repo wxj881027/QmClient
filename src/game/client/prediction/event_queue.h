@@ -72,6 +72,19 @@ class CPredictedEventQueue
 	mutable SWindow m_Window;
 	mutable bool m_Dirty = false;
 
+	[[nodiscard]] bool TryAppend(const CPredictedEvent &Event) noexcept
+	{
+		try
+		{
+			return Append(Event);
+		}
+		catch(...)
+		{
+			// 事件是值数据；扩容失败只丢弃本次记录，保留已有队列供后续帧使用。
+			return false;
+		}
+	}
+
 	void Changed(bool Timing = true)
 	{
 		++m_Revision;

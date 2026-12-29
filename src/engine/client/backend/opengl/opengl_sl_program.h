@@ -147,10 +147,13 @@ public:
 class CGLSLQuadProgram : public CGLSLTWProgram
 {
 public:
-	int m_LocColors;
-	int m_LocOffsets;
-	int m_LocRotations;
-	int m_LocQuadOffset;
+	int m_LocQuadData = -1;
+	int m_LocQuadOffset = -1;
+	int m_LastQuadOffset = -1;
+	int m_LastDither = -1;
+	// 共享参数与独立参数属于不同程序。静态地图连续使用相同参数时保留上次上传。
+	bool m_HasGroup = false;
+	float m_aLastGroup[8]{};
 	// 8-bit 输出前静态 IGN 抖动开关（仅无贴图纯顶点色 Quad 使用）。
 	int m_LocDither = -1;
 };

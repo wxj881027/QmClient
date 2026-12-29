@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 
 // 网络发包时钟由引擎维护。此处只选取相邻两条真实物理轨迹的显示时刻，绝不改变输入 tick。
 class CQpiClock
@@ -90,6 +91,55 @@ class CQpiClock
 		float m_End = 1.0f;
 	};
 	SLead m_Lead;
+
+	// 开启「冻结时减少预测」时，显示时间可能从提前一拍跨到若干拍以前。
+	// 连续两拍共享交接端点。只沿实际物理轨迹改变采样时间，不在两个位置之间抄近路。
+	struct SFreezeTransition
+	{
+		int m_Tick = -1;
+		float m_Start = 0.0f;
+		float m_End = 0.0f;
+		bool m_Frozen = false;
+
+		void Publish(const SLead &Lead, std::optional<float> Lag, bool First)
+		{
+			const int Tick = Lead.m_Predicted;
+			if(!Lag && !m_Frozen && Tick != m_Tick)
+			{
+				m_Tick = -1;
+				return;
+			}
+
+			constexpr float RETREAT = 0.25f;
+			const float Target = Lag ? -std::max(0.0f, *Lag) : Lead.m_End;
+			if(Tick != m_Tick)
+			{
+				const int64_t Steps = static_cast<int64_t>(Tick) - m_Tick;
+				if(First && Lag)
+					m_Start = Target; // 切入已经冻结的角色，不能借用另一个角色的提前量。
+				else if(m_Tick >= 0 && Steps == 1)
+					m_Start = m_End;
+				else if(Lag && m_Frozen && m_Tick >= 0 && Steps > 1 && Steps < CAPACITY)
+					m_Start = std::max(Target, m_End - RETREAT * static_cast<float>(Steps - 1));
+				else
+					m_Start = Lead.m_Start;
+				m_Tick = Tick;
+			}
+			m_Frozen = Lag.has_value();
+			if(Lag)
+			{
+				// 进入冻结时每拍最多收回四分之一拍，持续移动中的镜头不会整拍回拨。
+				m_End = std::max(Target, m_Start - RETREAT);
+			}
+			else
+			{
+				// 解冻首拍立刻恢复可操作的物理区间，不能把旧冻结延迟施加给刚按下的键。
+				m_Start = std::max(0.0f, m_Start);
+				m_End = Lead.m_End;
+			}
+		}
+	};
+	SFreezeTransition m_Freeze;
 
 	float RiskAt(int Tick, float Difference) const
 	{
@@ -257,13 +307,24 @@ public:
 		Step(Tick, Divergence);
 	}
 
-	void Publish(int Tick, float Divergence, SLead Lead)
+	void Publish(int Tick, float Divergence, SLead Lead, std::optional<float> FreezeLag = std::nullopt)
 	{
+		if(Tick < m_Lead.m_Predicted)
+			return;
+		const bool First = m_Lead.m_Predicted < 0;
 		Advance(Lead, Tick, Divergence);
 		m_Lead = Lead;
+		m_Freeze.Publish(m_Lead, FreezeLag, First);
 	}
 
 	void Publish(int Tick, float Divergence) { Publish(Tick, Divergence, BeginAdvance()); }
+
+	float PresentationOffset(float Intra) const
+	{
+		if(m_Freeze.m_Tick < 0)
+			return Lead(Intra);
+		return m_Freeze.m_Start + (m_Freeze.m_End - m_Freeze.m_Start) * std::clamp(Intra, 0.0f, 1.0f);
+	}
 
 	float Lead(float Intra) const
 	{

@@ -4,6 +4,7 @@
 #include "client.h"
 
 #include "demoedit.h"
+#include "frame_pacer.h"
 #include "friends.h"
 #include "ios_socket_recovery.h"
 #include "map_download_request.h"
@@ -5677,10 +5678,8 @@ void CClient::Run()
 	bool LastE = false;
 	bool LastG = false;
 
-	int64_t LastRenderTime = time_get();
-	int64_t NextUpdateTime = time_get();
+	CFramePacer Pacer;
 	int64_t NextHiddenLoadingStep = 0;
-	int64_t NextRenderTime = time_get();
 #if defined(CONF_FAMILY_WINDOWS)
 	// 最低目标版本的 SDK 宏未公开 CREATE_WAITABLE_TIMER_HIGH_RESOLUTION。
 	constexpr DWORD HighResolution = 0x00000002;
@@ -5993,14 +5992,6 @@ void CClient::Run()
 			const int InactiveRefreshRate = QmResolveBackgroundRefreshRate(QmBackgroundRefreshModeFromConfig(g_Config.m_QmBackgroundRefreshMode), g_Config.m_ClRefreshRateInactive, Graphics()->ScreenRefreshRate(), g_Config.m_ClRefreshRate);
 			Inactive = InactiveRefreshRate > 0 && !m_pGraphics->WindowActive();
 			const int RefreshRate = Inactive ? InactiveRefreshRate : g_Config.m_ClRefreshRate;
-			bool UpdateDue = true;
-			if(RefreshRate)
-			{
-				UpdateDue = Now >= NextUpdateTime;
-				if(UpdateDue)
-					NextUpdateTime = std::max(NextUpdateTime + time_freq() / RefreshRate, Now);
-			}
-
 			int GfxRefreshRate = g_Config.m_GfxRefreshRate;
 			int RequestedRenderThrottleRate = 0;
 			if(g_Config.m_GfxVsync == 0 && GfxRefreshRate == 0)
@@ -6012,8 +6003,6 @@ void CClient::Run()
 					IdleRenderThrottleRate = GfxRefreshRate;
 				}
 			}
-			if(RefreshRate && GfxRefreshRate >= RefreshRate)
-				GfxRefreshRate = 0;
 
 #if defined(CONF_VIDEORECORDER)
 			// keep rendering synced
@@ -6034,9 +6023,8 @@ void CClient::Run()
 				LastIdleRenderThrottleRate = IdleRenderThrottleRate;
 				LastRequestedRenderThrottleRate = RequestedRenderThrottleRate;
 			}
-			const int64_t RenderFrameTicks = GfxRefreshRate > 0 ? time_freq() / (int64_t)GfxRefreshRate : 0;
-			const bool RenderDue = GfxRefreshRate ? Now >= NextRenderTime : UpdateDue;
-			const bool BackendReady = !IsRenderActive || !AsyncRenderOld || m_pGraphics->IsIdle();
+			const bool RenderDue = Pacer.Begin(Now, RefreshRate, GfxRefreshRate, IsRenderActive);
+			const bool BackendReady = !RenderDue || !IsRenderActive || !AsyncRenderOld || m_pGraphics->IsIdle();
 			if(m_QmPerfFileLoggerActive && IsRenderActive)
 			{
 				FrameBackendBusyLoops += RenderDue && !BackendReady;
@@ -6058,7 +6046,7 @@ void CClient::Run()
 			{
 				if(PerfEnabled)
 				{
-					m_PerfRenderLimit = GfxRefreshRate ? GfxRefreshRate : RefreshRate;
+					m_PerfRenderLimit = Pacer.RenderRate();
 					const int DisplayRate = Graphics()->ScreenRefreshRate();
 					if(g_Config.m_GfxVsync && DisplayRate > 0 && (m_PerfRenderLimit == 0 || DisplayRate < m_PerfRenderLimit))
 						m_PerfRenderLimit = DisplayRate;
@@ -6080,14 +6068,7 @@ void CClient::Run()
 
 				m_FrameTimeAverage = m_FrameTimeAverage * 0.9f + m_RenderFrameTime * 0.1f;
 
-				// keep the overflow time - it's used to make sure the gfx refreshrate is reached
-				int64_t AdditionalTime = GfxRefreshRate ? ((Now - LastRenderTime) - RenderFrameTicks) : 0;
-				// if the value is over the frametime of a 60 fps frame, reset the additional time (drop the frames, that are lost already)
-				if(AdditionalTime > (time_freq() / 60))
-					AdditionalTime = (time_freq() / 60);
-				LastRenderTime = Now - AdditionalTime;
-				if(GfxRefreshRate)
-					NextRenderTime = std::max(NextRenderTime + time_freq() / GfxRefreshRate, Now);
+				Pacer.Submitted(Now);
 				m_LastRenderTime = Now;
 
 				// 合影超采样静帧：抓帧那一帧整幅画面改画到 N 倍离屏目标。
@@ -6416,17 +6397,7 @@ void CClient::Run()
 					(State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING))
 					dbg_msg("gfx/swap", "swap source=mainloop state=%d", State());
 			}
-			else if(!IsRenderActive)
-			{
-				// if the client does not render, it should reset its render time to a time where it would render the first frame, when it wakes up again
-				LastRenderTime = GfxRefreshRate ? (Now - RenderFrameTicks) : Now;
-				if(GfxRefreshRate)
-					NextRenderTime = Now;
-			}
-			if(RefreshRate)
-				WakeTime = NextUpdateTime;
-			if(IsRenderActive && GfxRefreshRate)
-				WakeTime = std::min(WakeTime, NextRenderTime);
+			WakeTime = Pacer.WakeTime(Now, Inactive);
 			if(IdleRenderThrottleRate > 0 && !RefreshRate && WakeTime == std::numeric_limits<int64_t>::max())
 				WakeTime = Now + time_freq() / IdleRenderThrottleRate;
 #if defined(CONF_PLATFORM_HARMONYOS)

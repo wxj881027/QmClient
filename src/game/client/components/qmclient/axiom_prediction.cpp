@@ -53,10 +53,8 @@ double CGameClient::QmMovingQuadTime(const CNetObj_GameInfo *pInfo)
 	{
 		const int Tick = Client()->PredGameTick(Conn);
 		const float Intra = Client()->PredIntraGameTick(Conn);
-		const auto *pLocal = m_PredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
-		// 移动水面与角色使用同一个连续时刻。提前量不能先四舍五入到整毫秒，
-		// 也不能在冻结回退、切换视角或预览尚未就绪时单独让水面走到下一拍。
-		const float Lead = UseQpiFrame(Tick, pLocal && pLocal->m_FreezeTime > 0) ? m_QpiClock.Lead(Intra) : 0.0f;
+		// 移动水面、冻结回退与角色使用同一连续时刻。跨过零点时不能单独跳回普通预测。
+		const float Lead = QpiPresentationOffset(Tick, Intra).value_or(0.0f);
 		return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Tick, 0, static_cast<double>(Intra) + Lead, true, m_InputPreview.m_FastMillis);
 	}
 	return EnvelopeStateTime::MovingQuadSeconds(RoundStart, Client()->GameTick(Conn), Client()->PrevGameTick(Conn), Client()->IntraGameTick(Conn), false, 0);

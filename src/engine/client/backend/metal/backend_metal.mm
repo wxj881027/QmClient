@@ -1566,16 +1566,16 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		id<MTLFunction> TileFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_tile_fragment"];
 		id<MTLFunction> TileTexturedFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_tile_textured_fragment"];
 		id<MTLFunction> TileBorderTexturedFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_tile_border_textured_fragment"];
-		id<MTLFunction> QuadVertexGrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_vertex_grouped"];
-		id<MTLFunction> QuadVertexUngrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_vertex_ungrouped"];
-		id<MTLFunction> QuadPlainVertexGrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_plain_vertex_grouped"];
-		id<MTLFunction> QuadPlainVertexUngrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_plain_vertex_ungrouped"];
+		id<MTLFunction> QuadVertexGrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_vertex_grouped_stream"];
+		id<MTLFunction> QuadVertexUngrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_vertex_ungrouped_stream"];
+		id<MTLFunction> QuadPlainVertexGrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_plain_vertex_grouped_stream"];
+		id<MTLFunction> QuadPlainVertexUngrouped = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_plain_vertex_ungrouped_stream"];
 		id<MTLFunction> QuadFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_fragment"];
 		id<MTLFunction> QuadTexturedFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_textured_fragment"];
 		id<MTLFunction> QuadContainerExVertex = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_container_ex_vertex"];
 		id<MTLFunction> QuadContainerExFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_container_ex_fragment"];
 		id<MTLFunction> QuadContainerExTexturedFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_quad_container_ex_textured_fragment"];
-		id<MTLFunction> SpriteMultipleVertex = [m_ShaderLibrary newFunctionWithName:@"qmclient_sprite_multiple_vertex"];
+		id<MTLFunction> SpriteMultipleVertex = [m_ShaderLibrary newFunctionWithName:@"qmclient_sprite_multiple_vertex_stream"];
 		id<MTLFunction> SpriteMultipleFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_sprite_multiple_fragment"];
 		id<MTLFunction> SpriteMultipleTexturedFragment = [m_ShaderLibrary newFunctionWithName:@"qmclient_sprite_multiple_textured_fragment"];
 		if(TileVertex == nil || TileBorderVertex == nil || TilePlainVertex == nil || TileFragment == nil || TileTexturedFragment == nil || TileBorderTexturedFragment == nil || QuadVertexGrouped == nil || QuadVertexUngrouped == nil || QuadPlainVertexGrouped == nil || QuadPlainVertexUngrouped == nil || QuadFragment == nil || QuadTexturedFragment == nil || QuadContainerExVertex == nil || QuadContainerExFragment == nil || QuadContainerExTexturedFragment == nil || SpriteMultipleVertex == nil || SpriteMultipleFragment == nil || SpriteMultipleTexturedFragment == nil)
@@ -3238,16 +3238,38 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		}
 	}
 
-	bool PrepareContainerPipeline(const CCommandBuffer::SState &State, size_t Pipeline, SBufferSlot &Buffer, size_t UniformOffset)
+	bool PrepareContainerPipeline(const CCommandBuffer::SState &State, size_t Pipeline, SBufferSlot &Buffer, size_t UniformOffset, size_t InstanceOffset = 0)
 	{
 		id<MTLRenderPipelineState> pPipeline = CurrentPipeline(Pipeline);
 		if(static_cast<size_t>(State.m_BlendMode) > static_cast<size_t>(EMetalBlendMode::ADDITIVE) || pPipeline == nil)
 			return false;
 		[m_CurrentRenderEncoder setRenderPipelineState:pPipeline];
-		[m_CurrentRenderEncoder setVertexBuffer:Buffer.m_Buffer offset:0 atIndex:0];
+		const auto Stream = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+		__unsafe_unretained id<MTLBuffer> aBuffers[] = {Buffer.m_Buffer, Stream, Stream};
+		const NSUInteger aOffsets[] = {0, UniformOffset, InstanceOffset};
+		[m_CurrentRenderEncoder setVertexBuffers:aBuffers offsets:aOffsets withRange:NSMakeRange(0, InstanceOffset ? 3 : 2)];
 		MarkBufferUse(Buffer);
-		[m_CurrentRenderEncoder setVertexBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
 		SetScissor(State);
+		return true;
+	}
+
+	// 固定头作为常量绑定，后面紧接实际实例。一次申请保证换页时两个绑定仍引用同一块帧内存。
+	template<typename THeader>
+	bool PrepareInstancePipeline(const CCommandBuffer::SState &State, size_t Pipeline, SBufferSlot &Buffer, const THeader &Header,
+		const void *pInstances, size_t Bytes, bool FragmentHeader)
+	{
+		static_assert(sizeof(THeader) % 16 == 0);
+		size_t Offset;
+		if(!pInstances || Bytes <= sizeof(Header) || !ReserveFrameBytes(Bytes, Offset))
+			return false;
+		const auto Stream = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+		auto *pData = static_cast<uint8_t *>(Stream.contents) + Offset;
+		mem_copy(pData, &Header, sizeof(Header));
+		mem_copy(pData + sizeof(Header), pInstances, Bytes - sizeof(Header));
+		if(!PrepareContainerPipeline(State, Pipeline, Buffer, Offset, Offset + sizeof(Header)))
+			return false;
+		if(FragmentHeader)
+			[m_CurrentRenderEncoder setFragmentBuffer:Stream offset:Offset atIndex:1];
 		return true;
 	}
 
@@ -3333,52 +3355,43 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	bool DrawQuadLayer(const CCommandBuffer::SCommand_RenderQuadLayer &Command, bool Grouped)
 	{
-		if(Command.m_QuadNum == 0 || Command.m_pQuadInfo == nullptr || Command.m_QuadNum > std::numeric_limits<size_t>::max() / 4)
-			return Command.m_QuadNum == 0;
+		if(!Command.m_QuadNum)
+			return true;
+		if(!Command.m_pQuadInfo || Command.m_QuadOffset < 0)
+			return false;
 		const bool Textured = Command.m_State.m_Texture >= 0;
 		if(Textured && (static_cast<size_t>(Command.m_State.m_Texture) >= m_vTextureSlots.size() || !m_vTextureSlots[Command.m_State.m_Texture].m_Allocated))
 			return false;
-		const size_t QuadOffset = Command.m_QuadOffset < 0 ? std::numeric_limits<size_t>::max() : static_cast<size_t>(Command.m_QuadOffset);
+		const size_t QuadOffset = static_cast<size_t>(Command.m_QuadOffset);
+		constexpr size_t Limit = std::min<size_t>(std::numeric_limits<uint32_t>::max() / 4, std::numeric_limits<size_t>::max() / (6 * sizeof(uint32_t)));
+		if(QuadOffset > Limit || Command.m_QuadNum > Limit - QuadOffset)
+			return false;
+		const size_t QuadEnd = QuadOffset + Command.m_QuadNum;
 		const SBufferContainerSlot *pContainer = nullptr;
 		SBufferSlot *pBuffer = nullptr;
-		if(QuadOffset == std::numeric_limits<size_t>::max() || Command.m_QuadNum > std::numeric_limits<size_t>::max() - QuadOffset || QuadOffset + Command.m_QuadNum > std::numeric_limits<size_t>::max() / 4 || !GetContainerDrawResources(Command.m_BufferContainerIndex, (QuadOffset + Command.m_QuadNum) * 4, pContainer, pBuffer) || !MatchesContainerLayout(*pContainer, Textured, true))
-			return false;
-		if(QuadOffset + Command.m_QuadNum > std::numeric_limits<size_t>::max() / 6 || !EnsureQuadIndexCapacity((QuadOffset + Command.m_QuadNum) * 6))
+		if(!GetContainerDrawResources(Command.m_BufferContainerIndex, QuadEnd * 4, pContainer, pBuffer) ||
+			!MatchesContainerLayout(*pContainer, Textured, true) || !EnsureQuadIndexCapacity(QuadEnd * 6))
 			return false;
 		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
 			return false;
-		const size_t MaxQuads = Grouped ? Command.m_QuadNum : std::min(Command.m_QuadNum, static_cast<size_t>(METAL_MAX_QUADS));
-		for(size_t RenderOffset = 0; RenderOffset < Command.m_QuadNum; RenderOffset += Grouped ? Command.m_QuadNum : MaxQuads)
+		static_assert(sizeof(SQuadRenderInfo) == sizeof(SMetalQuadInfo) && offsetof(SQuadRenderInfo, m_Color) == 0);
+		static_assert(offsetof(SQuadRenderInfo, m_Offsets) == offsetof(SMetalQuadInfo, m_OffsetsRotation));
+		static_assert(offsetof(SQuadRenderInfo, m_Rotation) == 24);
+		SMetalQuadUniforms Uniforms{};
+		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
+			return false;
+		Uniforms.m_QuadOffset = Command.m_QuadOffset;
+		Uniforms.m_Dither = !Textured && Command.m_DitherBand ? 1.0f : 0.0f;
+		const size_t Pipeline = QuadPipelineIndex(Textured, Grouped, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode));
+		if(!PrepareInstancePipeline(Command.m_State, Pipeline, *pBuffer, Uniforms, Command.m_pQuadInfo,
+			   MetalQuadPacketBytes(Command.m_QuadNum, Grouped), !Textured))
+			return false;
+		if(Textured)
 		{
-			const size_t RenderCount = Grouped ? Command.m_QuadNum : std::min(MaxQuads, Command.m_QuadNum - RenderOffset);
-			SMetalQuadUniforms Uniforms;
-			if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
-				return false;
-			const size_t InfoIndex = Grouped ? 0 : RenderOffset;
-			for(size_t Index = 0; Index < (Grouped ? 1 : RenderCount); ++Index)
-			{
-				const SQuadRenderInfo &Info = Command.m_pQuadInfo[InfoIndex + Index];
-				Uniforms.m_aColors[Index] = {{Info.m_Color.r, Info.m_Color.g, Info.m_Color.b, Info.m_Color.a}};
-				Uniforms.m_aOffsetsRotations[Index] = {{Info.m_Offsets.x, Info.m_Offsets.y, Info.m_Rotation, 0.0f}};
-			}
-			Uniforms.m_QuadOffset = static_cast<int>(QuadOffset + RenderOffset);
-			// 仅无贴图纯顶点色 Quad 的 fragment 读取该开关；带贴图变体不使用它。
-			Uniforms.m_Dither = Textured ? 0.0f : (Command.m_DitherBand ? 1.0f : 0.0f);
-			size_t UniformOffset = 0;
-			if(!AllocateUniformData(&Uniforms, sizeof(Uniforms), UniformOffset) || !PrepareContainerPipeline(Command.m_State, QuadPipelineIndex(Textured, Grouped, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
-				return false;
-			[m_CurrentRenderEncoder setFragmentBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:UniformOffset atIndex:1];
-			if(Textured)
-			{
-				[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_Texture atIndex:0];
-				[m_CurrentRenderEncoder setFragmentSamplerState:Command.m_State.m_WrapMode == EWrapMode::CLAMP ? m_ClampSampler : m_RepeatSampler atIndex:0];
-			}
-			if((QuadOffset + RenderOffset + RenderCount) * 6 > m_QuadIndexCount)
-				return false;
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:static_cast<NSUInteger>(RenderCount * 6) indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:(QuadOffset + RenderOffset) * 6 * sizeof(uint32_t)];
-			if(Grouped)
-				break;
+			[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_Texture atIndex:0];
+			[m_CurrentRenderEncoder setFragmentSamplerState:Command.m_State.m_WrapMode == EWrapMode::CLAMP ? m_ClampSampler : m_RepeatSampler atIndex:0];
 		}
+		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Command.m_QuadNum * 6 indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:QuadOffset * 6 * sizeof(uint32_t)];
 		return true;
 	}
 
@@ -3651,41 +3664,25 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		static_assert(sizeof(IGraphics::SRenderSpriteInfo) == sizeof(SMetalFloat4));
 		static_assert(sizeof(IGraphics::SColoredSprite) == 2 * sizeof(SMetalFloat4));
 		static_assert(offsetof(IGraphics::SColoredSprite, m_Color) == sizeof(SMetalFloat4));
-		SMetalFloat4x4 Mvp{};
-		if(!BuildMvp(Command.m_State, Mvp))
+		SMetalSpriteMultipleUniforms Uniforms{};
+		if(!BuildMvp(Command.m_State, Uniforms.m_MVP))
 			return false;
-		const unsigned Limit = MetalSpriteBatchLimit(Colored);
-		for(unsigned RenderOffset = 0; RenderOffset < Command.m_DrawCount;)
+		Uniforms.m_Center = {{Command.m_Center.x, Command.m_Center.y, 0.0f, Colored ? 1.0f : 0.0f}};
+		if(Colored)
+			Uniforms.m_VertexColor = {{1.0f, 1.0f, 1.0f, 1.0f}};
+		else
+			Uniforms.m_VertexColor = {{Command.m_VertexColor.r, Command.m_VertexColor.g, Command.m_VertexColor.b, Command.m_VertexColor.a}};
+		const auto *pInstances = Colored ? static_cast<const void *>(Command.m_pColoredSprites) : static_cast<const void *>(Command.m_pRenderInfo);
+		const size_t Pipeline = SpriteMultiplePipelineIndex(Textured, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode));
+		if(!PrepareInstancePipeline(Command.m_State, Pipeline, *pBuffer, Uniforms, pInstances,
+			   MetalSpritePacketBytes(Command.m_DrawCount, Colored), true))
+			return false;
+		if(Textured)
 		{
-			const unsigned RenderCount = std::min(Command.m_DrawCount - RenderOffset, Limit);
-			size_t UniformOffset;
-			if(!ReserveFrameBytes(sizeof(SMetalSpriteMultipleUniforms), UniformOffset))
-				return false;
-			const auto Buffer = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
-			auto *pUniforms = ::new(static_cast<uint8_t *>(Buffer.contents) + UniformOffset) SMetalSpriteMultipleUniforms;
-			pUniforms->m_MVP = Mvp;
-			pUniforms->m_Center = {{Command.m_Center.x, Command.m_Center.y, 0.0f, Colored ? 1.0f : 0.0f}};
-			if(Colored)
-			{
-				pUniforms->m_VertexColor = {{1.0f, 1.0f, 1.0f, 1.0f}};
-				mem_copy(pUniforms->m_aRenderInfo, Command.m_pColoredSprites + RenderOffset, RenderCount * sizeof(IGraphics::SColoredSprite));
-			}
-			else
-			{
-				pUniforms->m_VertexColor = {{Command.m_VertexColor.r, Command.m_VertexColor.g, Command.m_VertexColor.b, Command.m_VertexColor.a}};
-				mem_copy(pUniforms->m_aRenderInfo, Command.m_pRenderInfo + RenderOffset, RenderCount * sizeof(IGraphics::SRenderSpriteInfo));
-			}
-			if(!PrepareContainerPipeline(Command.m_State, SpriteMultiplePipelineIndex(Textured, static_cast<EMetalBlendMode>(Command.m_State.m_BlendMode)), *pBuffer, UniformOffset))
-				return false;
-			[m_CurrentRenderEncoder setFragmentBuffer:Buffer offset:UniformOffset atIndex:1];
-			if(Textured)
-			{
-				[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_Texture atIndex:0];
-				[m_CurrentRenderEncoder setFragmentSamplerState:Command.m_State.m_WrapMode == EWrapMode::CLAMP ? m_ClampSampler : m_RepeatSampler atIndex:0];
-			}
-			[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Command.m_DrawNum indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:QuadOffset * 6 * sizeof(uint32_t) instanceCount:RenderCount baseVertex:0 baseInstance:0];
-			RenderOffset += RenderCount;
+			[m_CurrentRenderEncoder setFragmentTexture:m_vTextureSlots[Command.m_State.m_Texture].m_Texture atIndex:0];
+			[m_CurrentRenderEncoder setFragmentSamplerState:Command.m_State.m_WrapMode == EWrapMode::CLAMP ? m_ClampSampler : m_RepeatSampler atIndex:0];
 		}
+		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:Command.m_DrawNum indexType:MTLIndexTypeUInt32 indexBuffer:m_QuadIndexBuffer indexBufferOffset:QuadOffset * 6 * sizeof(uint32_t) instanceCount:Command.m_DrawCount baseVertex:0 baseInstance:0];
 		(void)pContainer;
 		return true;
 	}

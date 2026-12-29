@@ -779,3 +779,61 @@ TEST(QpiClock, LastReliableActionCannotResurfaceWhenFeedbackExpires)
 		EXPECT_FLOAT_EQ(Clock.Lead(1.0f), 1.0f);
 	}
 }
+
+TEST(QpiFreezeClock, CrossingFromAheadToHistoryDoesNotMoveTheCameraBackOneTick)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 1, 94);
+	Clock.Publish(100, 0.0f);
+	float Last = Clock.PresentationOffset(1.0f);
+	ASSERT_FLOAT_EQ(Last, 1.0f);
+	for(int Tick = 101; Tick <= 116; ++Tick)
+	{
+		Clock.Publish(Tick, 0.0f, Clock.BeginAdvance(), 2.0f);
+		EXPECT_FLOAT_EQ(Clock.PresentationOffset(0.0f), Last);
+		for(int Frame = 1; Frame <= 64; ++Frame)
+		{
+			const float Phase = Frame / 64.0f;
+			const float Current = Phase + Clock.PresentationOffset(Phase);
+			EXPECT_GE(Current, Last);
+			Last = Current;
+		}
+		Last = Clock.PresentationOffset(1.0f);
+	}
+	EXPECT_FLOAT_EQ(Last, -2.0f);
+	EXPECT_FLOAT_EQ(Clock.Lead(1.0f), 1.0f);
+}
+
+TEST(QpiFreezeClock, ReaimsAndGroupedTicksDoNotCompoundTheFreezeDelay)
+{
+	CQpiClock Every, Grouped;
+	for(auto *pClock : {&Every, &Grouped})
+	{
+		pClock->Bind(0, 1, 50);
+		pClock->Publish(55, 0.0f);
+		pClock->Publish(56, 0.0f, pClock->BeginAdvance(), 3.0f);
+	}
+	for(int Tick = 57; Tick <= 64; ++Tick)
+		Every.Publish(Tick, 0.0f, Every.BeginAdvance(), 3.0f);
+	for(int Repeat = 0; Repeat < 40; ++Repeat)
+		Grouped.Publish(64, 0.0f, Grouped.BeginAdvance(), 3.0f);
+	for(float Phase : {0.0f, 0.3f, 0.5f, 1.0f})
+		EXPECT_FLOAT_EQ(Every.PresentationOffset(Phase), Grouped.PresentationOffset(Phase));
+}
+
+TEST(QpiFreezeClock, ThawReleasesTheActualInputImmediatelyAndSwitchingViewDropsTheRamp)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 5, 80);
+	Clock.Publish(82, 0.0f, Clock.BeginAdvance(), 2.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(0.0f), -2.0f);
+	Clock.Publish(83, 0.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(0.0f), 0.0f);
+	EXPECT_GT(Clock.PresentationOffset(0.1f), 0.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(1.0f), Clock.Lead(1.0f));
+	Clock.Publish(84, 0.0f, Clock.BeginAdvance(), 2.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(0.0f), 1.0f);
+	Clock.Bind(1, 2, 81);
+	Clock.Publish(85, 0.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(0.0f), 1.0f);
+}

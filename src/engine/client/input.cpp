@@ -2,7 +2,6 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "input.h"
 
-#include "input_sdl3.h"
 #include "keyboard.h"
 
 #include <base/log.h>
@@ -58,7 +57,6 @@ CInput::CInput()
 {
 	std::fill(std::begin(m_aCurrentKeyStates), std::end(m_aCurrentKeyStates), false);
 	std::fill(std::begin(m_aFrameKeyStates), std::end(m_aFrameKeyStates), false);
-	std::fill(std::begin(m_aGlobalKeyStates), std::end(m_aGlobalKeyStates), false);
 
 	m_vInputEvents.reserve(32);
 	m_LastUpdate = 0;
@@ -506,9 +504,7 @@ bool CInput::KeyIsPressed(int Key) const
 
 bool CInput::GlobalKeyIsPressed(int Key) const
 {
-	if(Key < KEY_FIRST || Key >= KEY_LAST)
-		return false;
-	return m_aGlobalKeyStates[Key];
+	return m_GlobalKeyboard.IsPressed(Key);
 }
 
 bool CInput::KeyPress(int Key) const
@@ -831,8 +827,7 @@ int CInput::Update()
 	}
 	m_LastUpdate = Now;
 
-	// keep the counter between 1..0xFFFFFFFF, 0 means not pressed
-	m_InputCounter = (m_InputCounter % std::numeric_limits<decltype(m_InputCounter)>::max()) + 1;
+	BeginSdlInputUpdate(m_vInputEvents, m_InputCounter);
 
 	if(m_OrderedMouse != (g_Config.m_QmQpi && g_Config.m_ClSubTickAiming))
 		UpdateMotionMode();
@@ -887,6 +882,14 @@ int CInput::Update()
 		}
 		if(PollResult == 0)
 			break;
+
+		if(Event.type == SDL_EVENT_MOUSE_MOTION)
+		{
+			++EventCount;
+			m_ActionMotion.Motion(Event.motion, [this] { return Graphics()->GetWindowId(); });
+			continue;
+		}
+		m_ActionMotion.EndMotionRun();
 
 #if defined(CONF_FAMILY_WINDOWS)
 		// 钩子把 Win32 通知排入 SDL 队列，保持它与组合、提交事件的原有顺序。
@@ -994,11 +997,6 @@ int CInput::Update()
 
 		case SDL_EVENT_JOYSTICK_REMOVED:
 			HandleJoystickRemovedEvent(Event.jdevice);
-			break;
-
-		case SDL_EVENT_MOUSE_MOTION:
-			if(m_OrderedMouse && Event.motion.windowID == Graphics()->GetWindowId())
-				m_ActionMotion.Motion(Event.motion.xrel, Event.motion.yrel);
 			break;
 
 		// handle mouse buttons
@@ -1140,14 +1138,7 @@ void CInput::UpdateGlobalInputState()
 {
 	int NumKeys = 0;
 	const bool *pKeyboardState = SDL_GetKeyboardState(&NumKeys);
-	std::fill(std::begin(m_aGlobalKeyStates), std::end(m_aGlobalKeyStates), false);
-	for(int Scan = 0; pKeyboardState != nullptr && Scan < NumKeys; ++Scan)
-	{
-		const int Key = SdlScancodeToKey(static_cast<SDL_Scancode>(Scan));
-		if(Key != KEY_UNKNOWN && Key < KEY_LAST)
-			m_aGlobalKeyStates[Key] = m_aGlobalKeyStates[Key] || pKeyboardState[Scan];
-	}
-	m_aGlobalKeyStates[KEY_AUDIOMUTE] = m_aGlobalKeyStates[KEY_MUTE];
+	m_GlobalKeyboard.Capture(pKeyboardState, NumKeys);
 
 #if SDL_VERSION_ATLEAST(2, 0, 4)
 	float X = 0;

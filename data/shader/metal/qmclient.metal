@@ -1367,64 +1367,50 @@ struct SMetalQuadVertexOut
 	float2 m_TexCoord;
 };
 
-SMetalQuadVertexOut QuadVertexImpl(SMetalQuadVertex Vertex, device const SMetalQuadUniforms &Uniforms, uint VertexId, bool Grouped)
+SMetalQuadVertexOut QuadVertexImpl(float4 PositionCenter, float4 Color, float2 TexCoord,
+	constant SMetalQuadUniforms &Uniforms, device const SMetalQuadInfo *Infos, uint VertexId, bool Grouped)
 {
 	SMetalQuadVertexOut Out;
-	uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
-	float2 Position = Vertex.m_PositionCenter.xy;
-	const float Rotation = Uniforms.m_aOffsetsRotations[QuadIndex].z;
+	const uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
+	const SMetalQuadInfo Info = Infos[QuadIndex];
+	float2 Position = PositionCenter.xy;
+	const float Rotation = Info.m_OffsetsRotation.z;
 	if(Rotation != 0.0)
 	{
-		const float2 Relative = Position - Vertex.m_PositionCenter.zw;
+		const float2 Relative = Position - PositionCenter.zw;
 		const float SinRotation = sin(Rotation);
 		const float CosRotation = cos(Rotation);
-		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + Vertex.m_PositionCenter.zw;
+		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + PositionCenter.zw;
 	}
-	Position += Uniforms.m_aOffsetsRotations[QuadIndex].xy;
+	Position += Info.m_OffsetsRotation.xy;
 	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
-	Out.m_Color = float4(Vertex.m_Color) * Uniforms.m_aColors[QuadIndex];
-	Out.m_TexCoord = Vertex.m_TexCoord;
+	Out.m_Color = Color * Info.m_Color;
+	Out.m_TexCoord = TexCoord;
 	return Out;
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_vertex_grouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_vertex_grouped_stream(SMetalQuadVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadVertexImpl(Vertex, Uniforms, VertexId, true);
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, Vertex.m_TexCoord, Uniforms, Infos, VertexId, true);
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_vertex_ungrouped(SMetalQuadVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_vertex_ungrouped_stream(SMetalQuadVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadVertexImpl(Vertex, Uniforms, VertexId, false);
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, Vertex.m_TexCoord, Uniforms, Infos, VertexId, false);
 }
 
-SMetalQuadVertexOut QuadPlainVertexImpl(SMetalQuadPlainVertex Vertex, device const SMetalQuadUniforms &Uniforms, uint VertexId, bool Grouped)
+vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_grouped_stream(SMetalQuadPlainVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	SMetalQuadVertexOut Out;
-	uint QuadIndex = Grouped ? 0 : (VertexId / 4) - uint(Uniforms.m_QuadOffset);
-	float2 Position = Vertex.m_PositionCenter.xy;
-	const float Rotation = Uniforms.m_aOffsetsRotations[QuadIndex].z;
-	if(Rotation != 0.0)
-	{
-		const float2 Relative = Position - Vertex.m_PositionCenter.zw;
-		const float SinRotation = sin(Rotation);
-		const float CosRotation = cos(Rotation);
-		Position = float2(Relative.x * CosRotation - Relative.y * SinRotation, Relative.x * SinRotation + Relative.y * CosRotation) + Vertex.m_PositionCenter.zw;
-	}
-	Position += Uniforms.m_aOffsetsRotations[QuadIndex].xy;
-	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0, 1.0);
-	Out.m_Color = float4(Vertex.m_Color) * Uniforms.m_aColors[QuadIndex];
-	Out.m_TexCoord = float2(0.0);
-	return Out;
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, float2(0.0), Uniforms, Infos, VertexId, true);
 }
 
-vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_grouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_ungrouped_stream(SMetalQuadPlainVertex Vertex [[stage_in]],
+	constant SMetalQuadUniforms &Uniforms [[buffer(1)]], device const SMetalQuadInfo *Infos [[buffer(2)]], uint VertexId [[vertex_id]])
 {
-	return QuadPlainVertexImpl(Vertex, Uniforms, VertexId, true);
-}
-
-vertex SMetalQuadVertexOut qmclient_quad_plain_vertex_ungrouped(SMetalQuadPlainVertex Vertex [[stage_in]], device const SMetalQuadUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
-{
-	return QuadPlainVertexImpl(Vertex, Uniforms, VertexId, false);
+	return QuadVertexImpl(Vertex.m_PositionCenter, Vertex.m_Color, float2(0.0), Uniforms, Infos, VertexId, false);
 }
 
 fragment float4 qmclient_quad_fragment(SMetalQuadVertexOut Input [[stage_in]], constant SMetalQuadUniforms &Uniforms [[buffer(1)]])
@@ -1611,11 +1597,12 @@ fragment float4 qmclient_layers_fragment(SMetalLayerOut Input [[stage_in]], samp
 	}
 }
 
-vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[stage_in]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]], uint InstanceId [[instance_id]])
+vertex SMetalVertexOut qmclient_sprite_multiple_vertex_stream(SMetalVertex Vertex [[stage_in]],
+	constant SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]], device const float4 *Instances [[buffer(2)]], uint InstanceId [[instance_id]])
 {
 	SMetalVertexOut Out;
 	const bool Colored = Uniforms.m_Center.w != 0.0f;
-	const float4 RenderInfo = Uniforms.m_aRenderInfo[Colored ? 2 * InstanceId : InstanceId];
+	const float4 RenderInfo = Instances[Colored ? 2 * InstanceId : InstanceId];
 	float2 Position = Vertex.m_Position;
 	const float Rotation = RenderInfo.w;
 	if(Rotation != 0.0)
@@ -1631,16 +1618,16 @@ vertex SMetalVertexOut qmclient_sprite_multiple_vertex(SMetalVertex Vertex [[sta
 	Out.m_TexCoord = Vertex.m_TexCoord;
 	Out.m_Color = float4(Vertex.m_Color);
 	if(Colored)
-		Out.m_Color *= Uniforms.m_aRenderInfo[2 * InstanceId + 1];
+		Out.m_Color *= Instances[2 * InstanceId + 1];
 	return Out;
 }
 
-fragment float4 qmclient_sprite_multiple_fragment(SMetalVertexOut Input [[stage_in]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
+fragment float4 qmclient_sprite_multiple_fragment(SMetalVertexOut Input [[stage_in]], constant SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
 {
 	return Input.m_Color * Uniforms.m_VertexColor;
 }
 
-fragment float4 qmclient_sprite_multiple_textured_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]], device const SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
+fragment float4 qmclient_sprite_multiple_textured_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> Texture [[texture(0)]], sampler Sampler [[sampler(0)]], constant SMetalSpriteMultipleUniforms &Uniforms [[buffer(1)]])
 {
 	return Texture.sample(Sampler, Input.m_TexCoord) * Input.m_Color * Uniforms.m_VertexColor;
 }

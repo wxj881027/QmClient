@@ -467,6 +467,14 @@ constexpr int QM_SKIN_CHANGE_TRANSITION_SCOPE_ALL = 2;
 
 namespace
 {
+	float FreezePredictionAmount(const CCharacter *pLocal, const CCharacter *pExtra, int Delay)
+	{
+		if(!pLocal || !pExtra || pLocal->m_FreezeTime <= 0 || Delay <= 0)
+			return 1.0f;
+		const int64_t Adjust = std::min(pLocal->m_FreezeTime, static_cast<int64_t>(pLocal->m_FreezeAccumulation) - std::max(0, pExtra->m_AliveAccumulation));
+		return 1.0f - std::clamp(Adjust / static_cast<float>(Delay), 0.0f, 1.0f);
+	}
+
 	// 一轮位置发布只取一次视角、预测边界和快速输入偏移。预测前校正和绘制分别创建，
 	// 不把旧世界的采样结果带进新一轮模拟。
 	class CScenePositionSampler
@@ -508,13 +516,7 @@ namespace
 		{
 			const auto *pLocal = m_Game.m_PredictedWorld.GetCharacterById(m_LocalId);
 			const auto *pExtra = m_Game.m_ExtraPredictedWorld.GetCharacterById(m_LocalId);
-			float Amount = 1.0f;
-			if(pLocal && pExtra && pLocal->m_FreezeTime > 0)
-			{
-				const int64_t Adjust = std::min(pLocal->m_FreezeTime, static_cast<int64_t>(pLocal->m_FreezeAccumulation) - std::max(0, pExtra->m_AliveAccumulation));
-				if(Adjust > 0)
-					Amount = mix(0.0f, 1.0f, 1.0f - Adjust / (float)g_Config.m_QmUnfreezeLagDelayTicks);
-			}
+			const float Amount = FreezePredictionAmount(pLocal, pExtra, g_Config.m_QmUnfreezeLagDelayTicks);
 			m_Freeze = Presentation().Sample(Amount, g_Config.m_QmUnfreezeLagTicks);
 		}
 
@@ -549,6 +551,11 @@ namespace
 			// 分身在此路径仍受其他玩家的快速输入上界约束。
 			const int Extra = Id == m_LocalId || m_FastOthers ? m_ExtraTicks : 0;
 			return QmSampleTrack(m_Motion.Track(Id), m_FastTick, m_FastIntra, m_First, m_Last + Extra, Base(Id));
+		}
+
+		void DelayFreeze(float Offset)
+		{
+			m_Freeze = SPredictionWindow::Delayed(m_Last, m_Intra, Offset);
 		}
 
 		vec2 Freeze(int Id)
@@ -5336,7 +5343,9 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				m_QpiFrame.Reset();
 				m_QpiBranch.Reset();
 			}
-			if(m_QpiClock.Confirm(Tick, [&](int ClientId) { return Trace && ClientId == Id ? Local : Read(ClientId); }))
+			const bool Compared = m_QpiClock.Confirm(Tick, [&](int ClientId) { return Trace && ClientId == Id ? Local : Read(ClientId); });
+			// 快照可以跨过没有保存过的输入拍。角色状态有效就能结束晚出钩假设，不必等到可计算误差。
+			if(m_QpiBranch.TrackingHook() && (Compared || (Trace ? Local : Read(Id))))
 				m_QpiBranch.ConfirmThrough(Tick);
 		}
 	}
@@ -6291,7 +6300,19 @@ void CGameClient::OnPredict()
 			Future.m_Dead = pChar->m_PredictedDead;
 			Future.m_TuneZone = pChar->GetOverriddenTuneZone();
 		});
-		m_QpiClock.Publish(FinalTickRegular, Divergence, QpiAdvance);
+		std::optional<float> FreezeLag;
+		if(m_InputPreview.m_FreezeDelay > 0)
+		{
+			const int Id = m_Snap.m_LocalClientId;
+			const auto *pRegular = m_PredictedWorld.GetCharacterById(Id);
+			if(pRegular && pRegular->m_FreezeTime > 0)
+			{
+				const auto Window = Client()->PredictionWindow().Presented(FinalTickRegular, Client()->PredIntraGameTick(LocalTee));
+				const float Amount = FreezePredictionAmount(pRegular, m_ExtraPredictedWorld.GetCharacterById(Id), m_InputPreview.m_FreezeDelay);
+				FreezeLag = Window.Lag(Amount, m_InputPreview.m_MaxFreezeLag);
+			}
+		}
+		m_QpiClock.Publish(FinalTickRegular, Divergence, QpiAdvance, FreezeLag);
 	}
 	m_PreviousPrediction.ConfirmView();
 	if(TrackPrefix && m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed))
@@ -7597,10 +7618,13 @@ void CGameClient::UpdateRenderedCharacters()
 	CScenePositionSampler Sampler(*this, m_PlayerMotion, m_InputPreview);
 	const auto *pLocal = m_PredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
 	Client()->m_IsLocalFrozen = pLocal && pLocal->m_FreezeTime > 0;
-	const bool Qpi = !Spectator && UseQpiFrame(PredTick, Client()->m_IsLocalFrozen);
+	const auto Offset = Spectator ? std::nullopt : QpiPresentationOffset(PredTick, PredIntra);
+	const bool Qpi = Offset && *Offset > 0.0f;
+	if(Offset && m_InputPreview.m_FreezeDelay > 0)
+		Sampler.DelayFreeze(*Offset);
 	const bool Paused = !m_Snap.m_pGameInfoObj || (m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_PAUSED);
 	const bool PredictProjectiles = Predicting && AntiPingGrenade() && m_Snap.m_pLocalInfo && m_aClients[m_Snap.m_pLocalInfo->m_ClientId].m_Team != TEAM_SPECTATORS;
-	const float Lead = Qpi ? m_QpiClock.Lead(PredIntra) : 0.0f;
+	const float Lead = Qpi ? *Offset : 0.0f;
 	m_Scene.PublishTime({Client()->PrevGameTick(Connection), Client()->GameTickTime(Connection), PredTick, PredIntra,
 				    Predicting ? Sampler.ProjectileTick(Client()->GameTick(Connection)) : PredTick, Client()->GameTickSpeed(), Gunfire, Paused, PredictProjectiles},
 		Lead);
@@ -7842,10 +7866,11 @@ vec2 CGameClient::GetSmoothPos(int ClientId)
 	return CScenePositionSampler(*this, m_PlayerMotion, m_InputPreview).Smooth(ClientId);
 }
 
-bool CGameClient::UseQpiFrame(int Tick, bool Frozen) const
+std::optional<float> CGameClient::QpiPresentationOffset(int Tick, float Intra) const
 {
-	return m_InputPreview.m_Precision && m_QpiFrame.Ready(Tick, m_Snap.m_LocalClientId) &&
-	       !(g_Config.m_QmRemoveAnti && Frozen) && QpiActive();
+	if(!m_InputPreview.m_Precision || !m_QpiFrame.Ready(Tick, m_Snap.m_LocalClientId) || !QpiActive())
+		return std::nullopt;
+	return m_QpiClock.PresentationOffset(Intra);
 }
 
 void CGameClient::Echo(const char *pString)

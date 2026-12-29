@@ -1484,7 +1484,7 @@ private:
 	void FinishConnectionResourcePreparation();
 	CQmSnapshotEntities::SView CurrentEntityView() const;
 	void SnapCollectEntities();
-	bool UseQpiFrame(int Tick, bool Frozen) const;
+	std::optional<float> QpiPresentationOffset(int Tick, float Intra) const;
 
 	bool m_aDDRaceMsgSent[NUM_DUMMIES];
 	int m_aShowOthers[NUM_DUMMIES];

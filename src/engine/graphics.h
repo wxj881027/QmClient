@@ -90,8 +90,8 @@ struct SQuadRenderInfo
 	ColorRGBA m_Color;
 	vec2 m_Offsets;
 	float m_Rotation;
-	// allows easier upload for uniform buffers because of the alignment requirements
-	float m_Padding;
+	// 三个后端均直接上传两个四分量向量，未使用的末分量也有确定值。
+	float m_Padding = 0.f;
 };
 
 class CGraphicTile

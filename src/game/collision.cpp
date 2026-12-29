@@ -1908,20 +1908,26 @@ void CCollision::CDoorUpdate::Add(CDoorLine &Line, vec2 Pos, vec2 Direction, int
 	if(Length <= 1 || !m_Map.m_pDoor || !m_Map.m_pTiles || !in_range(Number, 0, 255))
 		return;
 
-	const bool Moved = Line.m_pMap != &m_Map || Line.m_Pos != Pos || Line.m_Direction != Direction || Line.m_Length != Length || Line.m_Number != Number;
-	if(Moved || m_Reclip)
+	// 联网和练习各自持有门对象。未登记的对象可接管同序旧门的等价范围，不跨过中间层寻找匹配。
+	CDoorLine *pPrior = Line.m_pMap ? &Line : *m_ppNext;
+	const bool SameGeometry = pPrior && pPrior->m_pMap == &m_Map && pPrior->m_Pos == Pos && pPrior->m_Direction == Direction &&
+				  pPrior->m_Length == Length && pPrior->m_Number == Number;
+	// 时钟变动仍按当前墙位置裁剪。只移动到同一格内部时，实际门层不变。
+	const int Last = SameGeometry && !m_Reclip ? pPrior->m_Last : m_Map.VisitDoorCells<true>(Pos, Direction, Length - 2, [](int) {});
+	const bool SameCoverage = SameGeometry && Last == pPrior->m_Last;
+	const bool Handoff = SameCoverage && pPrior != &Line;
+	if(Handoff)
+		pPrior->Unlink();
+	else if(!SameCoverage)
+		Line.Remove();
+
+	if(!Line.m_pMap)
 	{
-		// 只对本次墙位置裁剪一次。墙在同一格内移动且未改变覆盖时，保留预测版本。
-		const int Last = m_Map.VisitDoorCells<true>(Pos, Direction, Length - 2, [](int) {});
-		if(Moved || Last != Line.m_Last)
-		{
-			Line.Remove();
-			Line.m_Pos = Pos;
-			Line.m_Direction = Direction;
-			Line.m_Length = Length;
-			Line.m_Number = Number;
-			Line.m_Last = Last;
-		}
+		Line.m_Pos = Pos;
+		Line.m_Direction = Direction;
+		Line.m_Length = Length;
+		Line.m_Number = Number;
+		Line.m_Last = Last;
 	}
 
 	// 已提交的门占链表前缀。移动链接时不清碰撞，所有过期范围先撤销，再按新顺序覆盖。
@@ -1935,7 +1941,7 @@ void CCollision::CDoorUpdate::Add(CDoorLine &Line, vec2 Pos, vec2 Direction, int
 		if(Line.m_pNext)
 			Line.m_pNext->m_ppPrevious = &Line.m_pNext;
 		*m_ppNext = &Line;
-		m_Rewrite = true;
+		m_Rewrite |= !Handoff;
 	}
 	m_ppNext = &Line.m_pNext;
 }

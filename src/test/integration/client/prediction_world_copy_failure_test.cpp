@@ -301,6 +301,81 @@ TEST(PredictionWorldCopyFailure, ExtraPredictionReservesOnlyTheRequestedCharacte
 	EXPECT_NE(Source.GetCharacterById(31), nullptr);
 }
 
+TEST(PredictionWorldCopyFailure, FilteredRestoreKeepsOnlyLocalHookOwnershipAndRebindsMissingTargets)
+{
+	CPredictionTestWorld Source, Extra, Child;
+	auto *pFirst = AddCharacter(Source, 1);
+	auto *pMain = AddCharacter(Source, 2);
+	auto *pThird = AddCharacter(Source, 3);
+	EditCharacterCore(pFirst, [](CCharacterCore &Core) { Core.SetHookedPlayer(2); });
+	EditCharacterCore(pMain, [](CCharacterCore &Core) { Core.SetHookedPlayer(3); });
+	EditCharacterCore(pThird, [](CCharacterCore &Core) { Core.SetHookedPlayer(1); });
+	ASSERT_TRUE(pMain->Core()->m_AttachedPlayers.contains(1));
+	ASSERT_TRUE(pThird->Core()->m_AttachedPlayers.contains(2));
+	ASSERT_TRUE(Extra.CopyWorldCleanForClient(Source, 1));
+	auto *pSlot = Extra.GetCharacterById(1);
+	ASSERT_NE(pSlot, nullptr);
+	EXPECT_TRUE(pSlot->Core()->m_AttachedPlayers.empty());
+	ASSERT_TRUE(Child.CopyWorld(&Extra));
+
+	bool Copied, Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Copied = Extra.CopyWorldCleanForClient(Source, 2);
+		Allocated = Failure.Triggered();
+	}
+	ASSERT_TRUE(Copied);
+	EXPECT_FALSE(Allocated);
+	ASSERT_EQ(Extra.GetCharacterById(2), pSlot);
+	EXPECT_EQ(Extra.GetCharacterById(1), nullptr);
+	EXPECT_EQ(Extra.m_Core.m_apCharacters[1], nullptr);
+	EXPECT_EQ(Extra.m_Core.m_apCharacters[2], pSlot->Core());
+	EXPECT_EQ(Child.GetCharacterById(1)->m_pParent, nullptr);
+	EXPECT_EQ(pSlot->m_pChild, nullptr);
+	EXPECT_EQ(pSlot->NextEntity(), nullptr);
+	EXPECT_TRUE(pSlot->Core()->m_AttachedPlayers.empty());
+	EXPECT_EQ(pSlot->Core()->HookedPlayer(), 3);
+	auto *pTarget = AddCharacter(Extra, 3);
+	EXPECT_TRUE(pTarget->Core()->m_AttachedPlayers.contains(2));
+	pSlot->ReleaseHook();
+	EXPECT_TRUE(pTarget->Core()->m_AttachedPlayers.empty());
+	EXPECT_TRUE(pMain->Core()->m_AttachedPlayers.contains(1));
+	EXPECT_TRUE(pThird->Core()->m_AttachedPlayers.contains(2));
+}
+
+TEST(PredictionWorldCopyFailure, FilteredRestoreUsesOnlyTheSelectedCharactersSnapshotMark)
+{
+	CPredictionTestWorld Source, Extra;
+	CNetObj_Character Data{};
+	Data.m_HookedPlayer = -1;
+	Data.m_Weapon = WEAPON_HAMMER;
+	for(int Id = 0; Id < 12; ++Id)
+		Source.NetCharAdd(Id, &Data, nullptr, 0, false, true);
+	ASSERT_TRUE(Extra.CopyWorldClean(&Source));
+	auto *pFirst = Extra.GetCharacterById(11);
+	ASSERT_NE(pFirst, nullptr);
+	Source.NetObjBegin(CTeamsCore{}, 3);
+	Source.GetCharacterById(3)->Keep();
+	ASSERT_TRUE(Extra.CopyWorldCleanForClient(Source, 3));
+	ASSERT_TRUE(Extra.NetObjEnd());
+	ASSERT_EQ(Extra.GetCharacterById(3), pFirst);
+	EXPECT_EQ(Extra.GetCharacterById(3)->NextEntity(), nullptr);
+	EXPECT_EQ(Extra.GetCharacterById(11), nullptr);
+	EXPECT_EQ(Extra.m_Core.m_apCharacters[11], nullptr);
+
+	ASSERT_TRUE(Extra.CopyWorldCleanForClient(Source, 6));
+	ASSERT_NE(Extra.GetCharacterById(6), nullptr);
+	ASSERT_TRUE(Extra.NetObjEnd());
+	EXPECT_EQ(Extra.GetCharacterById(6), nullptr);
+	EXPECT_TRUE(Extra.CharacterIds().empty());
+	EXPECT_NE(Source.GetCharacterById(6), nullptr);
+	ASSERT_TRUE(Source.NetObjEnd());
+	ASSERT_TRUE(Extra.CopyWorldCleanForClient(Source, 3));
+	EXPECT_NE(Extra.GetCharacterById(3), nullptr);
+	ASSERT_TRUE(Extra.CopyWorldCleanForClient(Source, -1));
+	EXPECT_TRUE(Extra.CharacterIds().empty());
+}
+
 TEST(PredictionWorldCopyFailure, DestroyedSlotsAreReusableAfterParentAndChildLinksHaveBeenCleared)
 {
 	CPredictionTestWorld Source, Destination, Child;

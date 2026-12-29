@@ -66,15 +66,12 @@ TEST(MetalBackendContract, BufferedTextAndQuadContainerCommandsUseValidatedResou
 	EXPECT_NE(Source.find("MatchesStandardVertexLayout"), std::string::npos);
 	EXPECT_NE(Source.find("QuadContainerExPipelineIndex"), std::string::npos);
 	EXPECT_NE(Source.find("SpriteMultiplePipelineIndex"), std::string::npos);
-	EXPECT_NE(Source.find("instanceCount:RenderCount"), std::string::npos);
-	EXPECT_NE(Source.find("METAL_MAX_SPRITES"), std::string::npos);
 	EXPECT_NE(Source.find("QuadEnd > std::numeric_limits<size_t>::max() / 6"), std::string::npos);
 
 	const std::string Shader = ReadTestSourceFile("data/shader/metal/qmclient.metal");
 	EXPECT_NE(Shader.find("qmclient_quad_container_ex_vertex"), std::string::npos);
 	EXPECT_NE(Shader.find("qmclient_quad_container_ex_textured_fragment"), std::string::npos);
 	EXPECT_NE(Shader.find("qmclient_sprite_multiple_vertex"), std::string::npos);
-	EXPECT_NE(Shader.find("Uniforms.m_aRenderInfo[InstanceId]"), std::string::npos);
 }
 
 TEST(MetalBackendContract, VSyncMirrorsTheExplicitGraphicsSetting)

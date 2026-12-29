@@ -332,6 +332,84 @@ TEST_F(PredictionDoorRebuild, ReinsertedEqualKeyUsesCurrentOrderAfterWorldTransf
 	ExpectMainList({pFirst});
 }
 
+TEST_F(PredictionDoorRebuild, EqualWorldsHandOffOverlappingLinesWithoutRepublishingCells)
+{
+	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	m_World.SpawnDoor(2, DoorData(vec2(48, 16), vec2(144, 16), 2), false);
+	m_World.ResetDoorCollision();
+	const auto Revision = m_Collision.PredictionRevision();
+	CPredictionTestWorld Practice;
+	ASSERT_TRUE(Practice.CopyWorldClean(&m_World));
+
+	bool Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		for(int Pass = 0; Pass < 4; ++Pass)
+		{
+			Practice.ResetDoorCollision();
+			m_World.ResetDoorCollision();
+		}
+		Allocated = Failure.Triggered();
+	}
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	Practice.Clear();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(2).m_Number, 2);
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	m_World.Clear();
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(2).m_Index, TILE_AIR);
+}
+
+TEST_F(PredictionDoorRebuild, HandoffRespectsReorderedEqualKeysInsideAnUnchangedPrefix)
+{
+	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	m_World.SpawnDoor(2, DoorData(vec2(80, 16), vec2(176, 16), 2), false);
+	m_World.SpawnDoor(3, DoorData(vec2(80, 16), vec2(176, 16), 3), false);
+	m_World.ResetDoorCollision();
+	ASSERT_EQ(Tile(3).m_Number, 2);
+	const auto Revision = m_Collision.PredictionRevision();
+
+	CPredictionTestWorld Practice;
+	ASSERT_TRUE(Practice.CopyWorldClean(&m_World));
+	auto *pSecond = Practice.GetEntity(2, CGameWorld::ENTTYPE_DOOR);
+	ASSERT_NE(pSecond, nullptr);
+	Practice.RemoveEntity(pSecond);
+	Practice.InsertEntity(pSecond);
+	Practice.ResetDoorCollision();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(3).m_Number, 3);
+	EXPECT_NE(m_Collision.PredictionRevision(), Revision);
+	m_World.ResetDoorCollision();
+	Practice.Clear();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(3).m_Number, 2);
+}
+
+TEST_F(PredictionDoorRebuild, ThreeWorldsWithDifferentDoorCountsOnlyReleaseTheirOwnRegistration)
+{
+	const auto Shared = DoorData(vec2(16, 16), vec2(112, 16), 1);
+	m_World.SpawnDoor(1, Shared, false);
+	m_World.SpawnDoor(2, DoorData(vec2(48, 16), vec2(144, 16), 2), false);
+	m_World.ResetDoorCollision();
+	CPredictionTestWorld Full, Partial;
+	ASSERT_TRUE(Full.CopyWorldClean(&m_World));
+	Partial.Init(&m_Collision, Partial.TuningList(), nullptr);
+	Partial.SpawnDoor(9, Shared, false);
+	Full.ResetDoorCollision();
+	Partial.ResetDoorCollision();
+	Full.Clear();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(2).m_Number, 1);
+	EXPECT_EQ(Tile(4).m_Index, TILE_AIR);
+	m_World.ResetDoorCollision();
+	Partial.Clear();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(2).m_Number, 2);
+	EXPECT_EQ(Tile(4).m_Number, 2);
+}
+
 TEST_F(PredictionDoorRebuild, PracticeStepKeepsOverlappingGeometryWhileSwitchesAndTimeAdvance)
 {
 	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);

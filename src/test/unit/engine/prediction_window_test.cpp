@@ -68,3 +68,16 @@ TEST(PredictionWindow, LongSessionKeepsTheFractionAtTheServerTickBoundary)
 	ExpectPhase(Window.Sample(0.5f), Last, 0.75f);
 	ExpectPhase(Window.Sample(1.0f), Last + 1, 0.5f);
 }
+
+TEST(PredictionWindow, DelayedPresentationUsesAdjacentEndpointsEvenAtLargeTickNumbers)
+{
+	const SPredictionWindow Window{0, 20 * TICK, 23 * TICK + TICK / 2};
+	EXPECT_FLOAT_EQ(Window.Lag(0.5f, 5), 1.75f);
+	EXPECT_FLOAT_EQ(Window.Lag(0.0f, 2), 2.0f);
+	EXPECT_FLOAT_EQ(Window.Lag(1.0f, 2), 0.0f);
+	constexpr int Now = 1'000'000'000;
+	ExpectPhase(SPredictionWindow::Delayed(Now, 0.25f, -1.75f), Now - 2, 0.5f);
+	ExpectPhase(SPredictionWindow::Delayed(Now, 0.5f, -0.5f), Now, 0.0f);
+	ExpectPhase(SPredictionWindow::Delayed(Now, 1.0f, 0.0f), Now, 1.0f);
+	ExpectPhase(SPredictionWindow::Delayed(Now, 0.25f, 0.75f), Now, 0.25f);
+}

@@ -40,6 +40,20 @@ struct SPredictionWindow
 		return {m_At, m_Game, std::max(Published, m_Predicted)};
 	}
 
+	float Lag(float Amount, int MaxLagTicks) const
+	{
+		const int64_t Span = std::clamp<int64_t>(m_Predicted - m_Game, 0, std::max(0, MaxLagTicks) * TICK);
+		return (Span / static_cast<float>(TICK)) * (1.0f - std::clamp(Amount, 0.0f, 1.0f));
+	}
+
+	// 以当前已发布区间为原点取整，避免把长时间运行的绝对 tick 转为浮点。
+	static SPoint Delayed(int Tick, float Intra, float Offset)
+	{
+		const float Relative = Intra + std::min(Offset, 0.0f);
+		const int Before = static_cast<int>(std::min(0.0f, std::floor(Relative)));
+		return {Tick + Before, Relative - Before};
+	}
+
 	SPoint Sample(float Amount, int MaxLagTicks = std::numeric_limits<int>::max()) const
 	{
 		// 游戏时间超前时区间退化为预测端点，不把反向区间交给 clamp。

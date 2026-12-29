@@ -1906,35 +1906,36 @@ bool CGameWorld::PredictFreezeCorrection(CGameWorld &From, int ClientId, int Del
 }
 
 template<typename T>
-CEntity *CGameWorld::RestoreType(const CGameWorld &From, const SPreparedCopy &Copy) noexcept
+CEntity *CGameWorld::RestoreType(const CGameWorld &From, const SPreparedCopy &Copy, CEntity *pSource, size_t Count) noexcept
 {
 	static_assert(noexcept(std::declval<T &>() = std::declval<const T &>()));
 	constexpr int Type = T::ENTITY_TYPE;
 	auto &List = m_aEntities[Type];
 	const auto &Source = From.m_aEntities[Type];
-	dbg_assert(List.m_pFirst && Source.m_pFirst && List.m_Count == List.m_ReusableCount, "Prediction restore requires internal slots");
+	dbg_assert(List.m_pFirst && pSource && List.m_Count == List.m_ReusableCount, "Prediction restore requires internal slots");
 
 	// 共同前缀保留目标链地址和顺序。数量变化时即使已有编号都相同，旧哈希桶也可能包含被裁掉的节点。
-	if(List.m_Count != Source.m_Count && m_IndexedTypes[Type])
+	if(List.m_Count != Count && m_IndexedTypes[Type])
 		m_IndexedTypes.reset();
 	// 外部派生角色可自行修改编号，仍逐个验证范围和重复项。
-	const bool DirectIds = Type == ENTTYPE_CHARACTER && From.HasInternalCharacterIndex();
+	const bool DirectIds = Type == ENTTYPE_CHARACTER && Count == Source.m_Count && From.HasInternalCharacterIndex();
 	if(DirectIds)
 		m_CharacterIds = From.m_CharacterIds;
 
 	if constexpr(std::is_same_v<T, CDoor>)
 	{
 		// 数量变化前先解除排序链。等长时所有地址保留，发布时仍核对地图位置和开关排序键。
-		if(List.m_Count != Source.m_Count)
+		if(List.m_Count != Count)
 			InvalidateDoorOrder();
 	}
 
 	const bool Linked = Copy.Linked();
 	bool Indexed = m_IndexedTypes[Type];
-	CEntity *pSource = Source.m_pFirst;
+	// 单人裁剪选中的角色未必是链尾。以他的下一节点为界，不能顺着源链恢复相邻队友。
+	const CEntity *pEnd = Count == Source.m_Count ? nullptr : pSource->m_pNextTypeEntity;
 	CEntity *pSlot = List.m_pFirst;
 	[[maybe_unused]] size_t Rank = 0;
-	for(; pSlot && pSource; pSlot = pSlot->m_pNextTypeEntity, pSource = pSource->m_pNextTypeEntity)
+	for(; pSlot && pSource != pEnd; pSlot = pSlot->m_pNextTypeEntity, pSource = pSource->m_pNextTypeEntity)
 	{
 		if(Indexed && pSource->m_Id != pSlot->m_Id)
 		{
@@ -1966,7 +1967,7 @@ CEntity *CGameWorld::RestoreType(const CGameWorld &From, const SPreparedCopy &Co
 		{
 			// 核心内的世界、队伍、碰撞和干扰回调均属于目标角色。挂钩集合已按源状态完整覆盖。
 			pCopy->SetCoreWorld(this);
-			if(!m_QueryOrderValid && Source.m_Count >= MIN_BATCH_COUNT && Source.m_Count <= MAX_CLIENTS)
+			if(!m_QueryOrderValid && Count >= MIN_BATCH_COUNT && Count <= MAX_CLIENTS)
 				m_apQueryOrder[Rank++] = pCopy;
 			const int Id = pCopy->GetCid();
 			if(DirectIds)
@@ -1989,7 +1990,7 @@ CEntity *CGameWorld::RestoreType(const CGameWorld &From, const SPreparedCopy &Co
 		// 缩短只摘掉多余的尾段。已改绑到保留槽的父子关系和角色编号不得被旧对象析构撤销。
 		List.m_pLast = pSlot->m_pPrevTypeEntity;
 		List.m_pLast->m_pNextTypeEntity = nullptr;
-		List.m_Count = List.m_ReusableCount = Source.m_Count;
+		List.m_Count = List.m_ReusableCount = Count;
 		while(pSlot)
 		{
 			auto *pNext = SEntityList::DetachForReplacement(pSlot, List.m_KeepToken);
@@ -2055,8 +2056,8 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 					Required -= Skip(*pEnt);
 			}
 		}
-		// 单人裁剪保留完整构造路径，避免带入其他角色的索引。
-		if((Type != ENTTYPE_CHARACTER || Copy.m_Mode != ECopyMode::CLEAN_FOR_CLIENT) &&
+		// 重复编号的裁剪可能跳过多个不连续的节点，仍按旧顺序逐个构造。
+		if((Type != ENTTYPE_CHARACTER || Copy.m_Mode != ECopyMode::CLEAN_FOR_CLIENT || From.m_CharacterIdsUnique) &&
 			Required > 0 && List.m_Count > 0 && List.m_Count == List.m_ReusableCount)
 			Copy.m_RestoreTypes[Type] = true;
 		const size_t Available = List.m_ReusableCount + FreeSlots.m_Count;
@@ -2084,7 +2085,7 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 		if(List.m_pFirst)
 		{
 			dbg_assert(Copy.m_RestoreTypes[Type], "Unexpected prediction restore chain");
-			pEnt = RestoreType<T>(From, Copy);
+			pEnt = RestoreType<T>(From, Copy, pFirst, Count);
 			Restored = List.m_Count;
 		}
 		for(size_t i = Restored; i < Count; ++i, pEnt = pEnt->m_pNextTypeEntity)
@@ -2112,9 +2113,22 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 				QmCopyLinks::Attach(*pEnt, *static_cast<CEntity *>(pCopy));
 		}
 		if(Restored)
-			List.m_PendingRemoval = Source.m_PendingRemoval;
+			List.m_PendingRemoval = Count == Source.m_Count ? Source.m_PendingRemoval : static_cast<size_t>(pFirst->IsMarkedForDestroy());
 		if constexpr(std::is_same_v<T, CCharacter>)
+		{
 			m_QueryOrderValid = Count <= MAX_CLIENTS && List.m_Count >= MIN_BATCH_COUNT;
+			if(Copy.m_Mode == ECopyMode::CLEAN_FOR_CLIENT && From.m_CharacterIdsUnique)
+			{
+				// 原世界的反向挂接和待补挂接还包含被筛掉的队友。保留本人的正向目标，
+				// 目标在本世界重新出现时再补回反向挂接，不改动常规世界。
+				m_PendingHookLinks.clear();
+				if(auto *pLocal = GetCharacterById(Copy.m_ClientId))
+				{
+					pLocal->m_Core.m_AttachedPlayers.clear();
+					LinkCharacterHook(*pLocal);
+				}
+			}
+		}
 	}
 }
 
@@ -2393,6 +2407,7 @@ void CGameWorld::ResetForReplacement(const CGameWorld &From, const SPreparedCopy
 	// 次序变化时，RestoreType 仍会逐个改正编号指向的角色及物理核心。
 	const auto &Characters = m_aEntities[ENTTYPE_CHARACTER];
 	if(!Characters.m_pFirst || Characters.m_Count != From.m_aEntities[ENTTYPE_CHARACTER].m_Count ||
+		(pCopy && pCopy->m_Mode == ECopyMode::CLEAN_FOR_CLIENT && Characters.m_Count > 1) ||
 		!m_CharacterIdsUnique || !From.HasInternalCharacterIndex() || m_CharacterIds != From.m_CharacterIds)
 		ResetCharacterIndex();
 	m_GameTick = From.m_GameTick;
@@ -2563,15 +2578,7 @@ bool CGameWorld::EmulateBug(int Bug) const
 bool CGameWorld::TryAppendPredictedEvent(const CPredictedEvent &Event) noexcept
 {
 	m_ResumeAllowed = false;
-	try
-	{
-		return m_PredictedEvents.Append(Event);
-	}
-	catch(...)
-	{
-		// 事件是值数据；扩容失败只丢弃本次记录，保留已有队列供后续帧使用。
-		return false;
-	}
+	return m_PredictedEvents.TryAppend(Event);
 }
 
 void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
@@ -2587,7 +2594,7 @@ void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
 	auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(NewEvent.m_Tick) - QM_HAMMER_CORRECTION_TICKS,
 		[&](const CPredictedEvent &Event) { return QmPredictedEventMatchesForCreation(Event, NewEvent); });
 	if(!pFound)
-		(void)TryAppendPredictedEvent(NewEvent);
+		(void)m_PredictedEvents.TryAppend(NewEvent);
 	else if(NewEvent.m_EventId == NETEVENTTYPE_SOUNDWORLD && !pFound->m_Handled && pFound->m_Pos != NewEvent.m_Pos)
 	{
 		// 预测校正位置时保留同一声音身份，同时更新尚未播放事件的
@@ -2644,7 +2651,8 @@ bool CGameWorld::ClaimImmediateSound(vec2 Pos, int SoundId, int Id)
 	CPredictedEvent Event(NETEVENTTYPE_SOUNDWORLD, Pos, Id, GameTick(), SoundId);
 	if(!Event.HasValidPosition())
 		return false;
-	m_ResumeAllowed = false;
+	// 本地跳跃和钩墙只在首次推进时认领，重演不会再次调用这里。已处理的声音
+	// 可以随常规世界保留，待播、过期和普通物理事件仍由原有的续推条件拦截。
 	if(auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(Event.m_Tick) - 1,
 		   [&](const CPredictedEvent &Existing) { return QmPredictedEventMatchesForCreation(Existing, Event); }))
 	{
@@ -2666,7 +2674,8 @@ bool CGameWorld::ClaimImmediateSound(vec2 Pos, int SoundId, int Id)
 
 	// 扩容失败不影响现场反馈。队列依然可以接收接下来的事件。
 	Event.m_Handled = true;
-	(void)TryAppendPredictedEvent(Event);
+	if(!m_PredictedEvents.TryAppend(Event))
+		m_ResumeAllowed = false;
 	return true;
 }
 

@@ -155,6 +155,36 @@ TEST_F(PredictionMovingMap, PracticeDoorUsesItsOwnTickAndWithdrawsTheOldTailAsTh
 	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.0);
 }
 
+TEST_F(PredictionMovingMap, DoorHandoffChecksItsOwnClockBeforeAcceptingAnEquivalentRay)
+{
+	CLaserData Data{};
+	Data.m_To = vec2(16, 48);
+	Data.m_From = vec2(240, 48);
+	Data.m_SwitchNumber = 1;
+	m_Snapshot.SpawnDoor(7, Data, false);
+	m_Snapshot.m_GameTick = 125;
+	m_Snapshot.ResetDoorCollision(SERVER_TICK_SPEED);
+	const auto Revision = m_Collision.PredictionRevision();
+	ASSERT_TRUE(m_Preview.CopyWorldClean(&m_Snapshot));
+	m_Preview.m_GameTick = 126;
+	m_Preview.ResetDoorCollision(SERVER_TICK_SPEED);
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	const int Index = m_Collision.GetPureMapIndex(vec2(144, 48));
+	CDoorTile Tile{};
+	m_Collision.GetDoorTile(Index, &Tile);
+	ASSERT_EQ(Tile.m_Number, 1);
+
+	m_Snapshot.m_GameTick = 104;
+	m_Snapshot.ResetDoorCollision(SERVER_TICK_SPEED);
+	m_Preview.Clear();
+	EXPECT_NE(m_Collision.PredictionRevision(), Revision);
+	m_Collision.GetDoorTile(Index, &Tile);
+	EXPECT_EQ(Tile.m_Index, TILE_AIR);
+	m_Collision.GetDoorTile(m_Collision.GetPureMapIndex(vec2(16, 48)), &Tile);
+	EXPECT_EQ(Tile.m_Number, 1);
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.5);
+}
+
 TEST_F(PredictionMovingMap, PracticeStepReclipsOnlyWhenDoorCoverageChangesAndRestoresViewTime)
 {
 	CLaserData Data{};

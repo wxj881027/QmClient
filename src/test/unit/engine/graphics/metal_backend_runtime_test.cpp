@@ -1194,6 +1194,105 @@ TEST(MetalBackendRuntime, RetainedEntitySharesOnlyGeometryAcrossViewsAndFrames)
 	}
 }
 
+TEST(MetalBackendRuntime, MapQuadPacketsRespectSharedInfoAndOffsetsPastTheOldArrayEnd)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+
+	struct SMapVertex
+	{
+		vec4 m_PositionCenter;
+		GL_SColor m_Color;
+	};
+	static_assert(sizeof(SMapVertex) == 20);
+	constexpr size_t Count = 257;
+	constexpr int First = 3;
+	std::array<SMapVertex, (First + Count) * 4> aVertices{};
+	for(size_t i = 0; i < aVertices.size(); ++i)
+	{
+		const unsigned Corner = i % 4;
+		aVertices[i].m_PositionCenter = {Corner == 1 || Corner == 2 ? 16.f : 0.f, Corner >= 2 ? 32.f : 0.f, 8.f, 16.f};
+		aVertices[i].m_Color = {255, 255, 255, 255};
+	}
+	CCommandBuffer::SCommand_CreateBufferObject Buffer;
+	Buffer.m_BufferIndex = 0;
+	Buffer.m_DeletePointer = false;
+	Buffer.m_pUploadData = aVertices.data();
+	Buffer.m_DataSize = sizeof(aVertices);
+	Buffer.m_Flags = IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT;
+	ASSERT_TRUE(RunCommand(pBackend, &Buffer));
+	SBufferContainerInfo::SAttribute aAttributes[] = {
+		{4, GRAPHICS_TYPE_FLOAT, false, nullptr, 0},
+		{4, GRAPHICS_TYPE_UNSIGNED_BYTE, true, reinterpret_cast<void *>(offsetof(SMapVertex, m_Color)), 0}};
+	CCommandBuffer::SCommand_CreateBufferContainer Container;
+	Container.m_BufferContainerIndex = 0;
+	Container.m_Stride = sizeof(SMapVertex);
+	Container.m_VertBufferBindingIndex = 0;
+	Container.m_AttrCount = std::size(aAttributes);
+	Container.m_pAttributes = aAttributes;
+	ASSERT_TRUE(RunCommand(pBackend, &Container));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	// 两个四边形共用一条红色参数，后续独立段仅最后一条会平移到右半屏。
+	SQuadRenderInfo Red{{1.f, 0.f, 0.f, 1.f}, {0.f, 0.f}, 0.f, 0.f};
+	CCommandBuffer::SCommand_RenderQuadLayer Grouped(true);
+	Grouped.m_State.m_ScreenBR = {32.f, 32.f};
+	Grouped.m_BufferContainerIndex = 0;
+	Grouped.m_QuadOffset = 1;
+	Grouped.m_QuadNum = 2;
+	Grouped.m_pQuadInfo = &Red;
+	ASSERT_TRUE(RunCommand(pBackend, &Grouped));
+	std::array<SQuadRenderInfo, Count> aInfo{};
+	aInfo.fill({{0.f, 0.f, 1.f, 1.f}, {64.f, 0.f}, 0.f, 0.f});
+	aInfo.back() = {{0.f, 1.f, 0.f, 1.f}, {16.f, 0.f}, 0.f, 0.f};
+	CCommandBuffer::SCommand_RenderQuadLayer Draw(false);
+	Draw.m_State = Grouped.m_State;
+	Draw.m_BufferContainerIndex = 0;
+	Draw.m_QuadOffset = First;
+	Draw.m_QuadNum = Count;
+	Draw.m_pQuadInfo = aInfo.data();
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, SpritePacketsKeepLatePlainAndColoredInstancesInTheirOwnDraw)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	ASSERT_TRUE(CreateStandardQuad(pBackend, 16.f, 32.f));
+	ASSERT_NO_FATAL_FAILURE(CreateRedTexture(pBackend));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	std::array<IGraphics::SRenderSpriteInfo, 257> aPoses{};
+	aPoses.fill({{64.f, 0.f}, 1.f, 0.f});
+	aPoses.back().m_Pos.x = 0.f;
+	CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple Draw;
+	Draw.m_State.m_ScreenBR = {32.f, 32.f};
+	Draw.m_State.m_Texture = 0;
+	Draw.m_BufferContainerIndex = 0;
+	Draw.m_Center = {8.f, 16.f};
+	Draw.m_VertexColor = {1.f, 1.f, 1.f, 1.f};
+	Draw.m_DrawNum = 6;
+	Draw.m_DrawCount = aPoses.size();
+	Draw.m_pRenderInfo = aPoses.data();
+	Draw.m_pOffset = nullptr;
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+
+	std::array<IGraphics::SColoredSprite, 129> aColored{};
+	aColored.fill({{{64.f, 0.f}, 1.f, 0.f}, {0.f, 0.f, 1.f, 1.f}});
+	aColored.back() = {{{16.f, 0.f}, 1.f, 0.f}, {0.f, 1.f, 0.f, 1.f}};
+	Draw.m_State.m_Texture = -1;
+	Draw.m_DrawCount = aColored.size();
+	Draw.m_pRenderInfo = nullptr;
+	Draw.m_pColoredSprites = aColored.data();
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
 TEST(MetalBackendRuntime, TextOutlineInstancesUseOnlyOutlineMaskAndPreserveLayerOrder)
 {
 	CMetalRuntimeBackend Runtime;

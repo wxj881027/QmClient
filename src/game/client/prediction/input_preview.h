@@ -9,6 +9,8 @@ struct SInputPreview
 	bool m_Precision = false;
 	bool m_AllPlayers = false;
 	int m_FastMillis = 0;
+	int m_FreezeDelay = 0;
+	int m_MaxFreezeLag = 0;
 
 	static constexpr SInputPreview Resolve(bool Precision, bool Fast, int Millis, bool Others)
 	{
@@ -17,7 +19,13 @@ struct SInputPreview
 
 	static SInputPreview Configured(bool Precision)
 	{
-		return Resolve(Precision, g_Config.m_QmFastInput != 0, g_Config.m_QmFastInputAmount, g_Config.m_QmFastInputOthers != 0);
+		auto Settings = Resolve(Precision, g_Config.m_QmFastInput != 0, g_Config.m_QmFastInputAmount, g_Config.m_QmFastInputOthers != 0);
+		if(g_Config.m_QmRemoveAnti)
+		{
+			Settings.m_FreezeDelay = g_Config.m_QmUnfreezeLagDelayTicks;
+			Settings.m_MaxFreezeLag = g_Config.m_QmUnfreezeLagTicks;
+		}
+		return Settings;
 	}
 
 	constexpr bool operator==(const SInputPreview &) const = default;

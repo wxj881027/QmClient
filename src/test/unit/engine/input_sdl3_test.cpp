@@ -37,6 +37,55 @@ TEST(Sdl3InputMapping, NewOrInvalidScancodesCannotTriggerMouseOrJoystickBindings
 	EXPECT_EQ(SdlScancodeToKey(SDL_SCANCODE_COUNT), KEY_UNKNOWN);
 }
 
+TEST(Sdl3KeyboardSnapshot, CaptureOwnsStateAndNeverReturnsKeysBeyondTheLatestArray)
+{
+	CSdlKeyboardSnapshot Keyboard;
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
+	bool aDown[SDL_SCANCODE_COUNT]{};
+	aDown[SDL_SCANCODE_A] = aDown[SDL_SCANCODE_RCTRL] = aDown[SDL_SCANCODE_ENDCALL] = true;
+	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
+	aDown[SDL_SCANCODE_A] = false;
+	EXPECT_TRUE(Keyboard.IsPressed(KEY_A));
+	EXPECT_TRUE(Keyboard.IsPressed(KEY_RCTRL));
+	EXPECT_TRUE(Keyboard.IsPressed(KEY_ENDCALL));
+	Keyboard.Capture(aDown, SDL_SCANCODE_RCTRL);
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_RCTRL));
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_ENDCALL));
+	aDown[SDL_SCANCODE_A] = true;
+	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
+	Keyboard.Capture(nullptr, SDL_SCANCODE_COUNT);
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
+	Keyboard.Capture(aDown, -1);
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_A));
+}
+
+TEST(Sdl3KeyboardSnapshot, MediaAliasesShareTheCurrentStateWithoutOverwritingOtherKeys)
+{
+	CSdlKeyboardSnapshot Keyboard;
+	bool aDown[SDL_SCANCODE_COUNT]{};
+	aDown[SDL_SCANCODE_MEDIA_PLAY] = aDown[SDL_SCANCODE_MUTE] = true;
+	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
+	EXPECT_TRUE(Keyboard.IsPressed(KEY_AUDIOPLAY));
+	EXPECT_TRUE(Keyboard.IsPressed(KEY_MUTE));
+	EXPECT_TRUE(Keyboard.IsPressed(KEY_AUDIOMUTE));
+	aDown[SDL_SCANCODE_MEDIA_PLAY] = aDown[SDL_SCANCODE_MUTE] = false;
+	aDown[SDL_SCANCODE_MEDIA_PLAY_PAUSE] = true;
+	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
+	EXPECT_TRUE(Keyboard.IsPressed(KEY_AUDIOPLAY));
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_MUTE));
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_AUDIOMUTE));
+	aDown[SDL_SCANCODE_MEDIA_PLAY_PAUSE] = false;
+	aDown[SDL_SCANCODE_MEDIA_PAUSE] = aDown[SDL_SCANCODE_MEDIA_RECORD] = true;
+	aDown[SDL_SCANCODE_UNKNOWN] = aDown[KEY_MOUSE_1] = true;
+	Keyboard.Capture(aDown, SDL_SCANCODE_COUNT);
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_AUDIOPLAY));
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_MOUSE_1));
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_UNKNOWN));
+	EXPECT_FALSE(Keyboard.IsPressed(-1));
+	EXPECT_FALSE(Keyboard.IsPressed(KEY_LAST));
+}
+
 TEST(Sdl3TextInput, LongAsciiCommitPreservesAllTextAndEventMetadata)
 {
 	std::vector<IInput::CEvent> vEvents;

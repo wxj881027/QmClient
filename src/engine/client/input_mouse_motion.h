@@ -13,6 +13,7 @@ class CSdlActionMotion
 	vec2 m_Total = vec2(0, 0);
 	bool m_Active = false;
 	bool m_HasPress = false;
+	SDL_WindowID m_MotionWindow = 0;
 
 public:
 	void Begin(bool Enabled)
@@ -20,6 +21,7 @@ public:
 		m_Total = vec2(0, 0);
 		m_Active = Enabled;
 		m_HasPress = false;
+		m_MotionWindow = 0;
 	}
 
 	void Motion(float X, float Y)
@@ -27,6 +29,21 @@ public:
 		if(m_Active)
 			m_Total += vec2(X, Y);
 	}
+
+	// 连续移动期间不反复穿透图形后端查询 SDL 窗口。遇到任何其他事件就重新定位，
+	// 不跨越可能改变窗口或输入模式的回调，逐包加法和按下时刻的顺序保持不变。
+	template<typename TWindow>
+	void Motion(const SDL_MouseMotionEvent &Event, TWindow &&Window)
+	{
+		if(!m_Active)
+			return;
+		if(!m_MotionWindow)
+			m_MotionWindow = Window();
+		if(Event.windowID == m_MotionWindow)
+			Motion(Event.xrel, Event.yrel);
+	}
+
+	void EndMotionRun() { m_MotionWindow = 0; }
 
 	void Attach(IInput::CEvent &Event)
 	{
