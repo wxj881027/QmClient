@@ -221,6 +221,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	std::array<std::vector<STransientBuffer>, 16> m_aTransientBuffers{};
 	std::vector<SRetiredBuffer> m_vRetiredBuffers;
 	size_t m_TransientBufferPoolBytes = 0;
+	using EPassEnd = CMetalPassStore::EEnd;
+	CMetalPassStore m_PassStore;
 	CMetalFrameState m_FrameState{gs_FrameSlotCount};
 	graphics_memory::CFrameOverlap m_FrameOverlap;
 	size_t m_CurrentFrameSlot = 0;
@@ -1199,22 +1201,42 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		return true;
 	}
 
-	bool BeginBlitEncoder(bool Upload)
+	void EndRenderEncoder(EPassEnd Reason)
+	{
+		if(m_CurrentRenderEncoder == nil)
+			return;
+		const auto Action = m_PassStore.End(Reason);
+		if(Action != CMetalPassStore::EAction::UNCHANGED)
+		{
+			// 使用 Unknown 创建的编码器必须在 endEncoding 之前明确选择存储动作。
+			const MTLStoreAction Store = Action == CMetalPassStore::EAction::RESOLVE ? MTLStoreActionMultisampleResolve : MTLStoreActionStoreAndMultisampleResolve;
+			[m_CurrentRenderEncoder setColorStoreAction:Store atIndex:0];
+		}
+		[m_CurrentRenderEncoder endEncoding];
+		ReleaseMetalObject(m_CurrentRenderEncoder);
+		m_CurrentRenderEncoder = nil;
+		m_RenderEncoderStarted = false;
+		m_HasBoundScissorRect = false;
+	}
+
+	void EndBlitEncoder()
+	{
+		if(m_CurrentBlitEncoder == nil)
+			return;
+		[m_CurrentBlitEncoder endEncoding];
+		ReleaseMetalObject(m_CurrentBlitEncoder);
+		m_CurrentBlitEncoder = nil;
+	}
+
+	bool BeginBlitEncoder(EPassEnd Reason)
 	{
 		if(m_CurrentCommandBuffer == nil || m_CommandBufferCommitted)
 			return false;
 		if(m_CurrentBlitEncoder != nil)
 			return true;
-		if(m_CurrentRenderEncoder != nil)
-		{
-			if(Upload && m_MetalPerfEnabled)
-				++m_MetalPerfUploadInterruptCount;
-			[m_CurrentRenderEncoder endEncoding];
-			ReleaseMetalObject(m_CurrentRenderEncoder);
-			m_CurrentRenderEncoder = nil;
-			m_RenderEncoderStarted = false;
-			m_HasBoundScissorRect = false;
-		}
+		if(Reason == EPassEnd::UPLOAD && m_MetalPerfEnabled && m_CurrentRenderEncoder != nil)
+			++m_MetalPerfUploadInterruptCount;
+		EndRenderEncoder(Reason);
 		m_CurrentBlitEncoder = RetainMetalObject([m_CurrentCommandBuffer blitCommandEncoder]);
 		if(m_CurrentBlitEncoder == nil)
 			return false;
@@ -1375,7 +1397,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			// 私有缓冲只由同一队列中的 GPU 命令写入。受跟踪的 blit 自然排在旧绘制之后。
 			size_t SourceOffset;
 			const auto *pPage = ReservePage(true, DataBytes, SourceOffset);
-			if(!pPage || !BeginBlitEncoder(true))
+			if(!pPage || !BeginBlitEncoder(EPassEnd::UPLOAD))
 				return false;
 			auto *pDestination = static_cast<uint8_t *>(pPage->m_Buffer.contents) + SourceOffset;
 			if(pData)
@@ -2852,19 +2874,26 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	{
 		if(Texture == nil || Width == 0 || Height == 0 || m_CurrentCommandBuffer == nil || (ResolveTexture != nil && Texture.sampleCount <= 1))
 			return false;
-		if(m_CurrentBlitEncoder != nil)
-		{
-			[m_CurrentBlitEncoder endEncoding];
-			ReleaseMetalObject(m_CurrentBlitEncoder);
-			m_CurrentBlitEncoder = nil;
-		}
+		EndBlitEncoder();
 		MTLRenderPassDescriptor *pPass = [MTLRenderPassDescriptor renderPassDescriptor];
 		pPass.colorAttachments[0].texture = Texture;
 		pPass.colorAttachments[0].loadAction = LoadAction;
-		pPass.colorAttachments[0].storeAction = ResolveTexture != nil ? MTLStoreActionStoreAndMultisampleResolve : MTLStoreActionStore;
+		bool SupportsDeferred = false;
+		if(@available(macOS 10.12, iOS 10.0, *))
+			SupportsDeferred = true;
+		const bool Deferred = m_PassStore.Begin(Backbuffer, ResolveTexture != nil, SupportsDeferred);
+		const MTLStoreAction FixedStore = ResolveTexture != nil ? MTLStoreActionStoreAndMultisampleResolve : MTLStoreActionStore;
+		pPass.colorAttachments[0].storeAction = Deferred ? MTLStoreActionUnknown : FixedStore;
 		pPass.colorAttachments[0].resolveTexture = ResolveTexture;
 		pPass.colorAttachments[0].clearColor = ClearColor;
 		m_CurrentRenderEncoder = RetainMetalObject([m_CurrentCommandBuffer renderCommandEncoderWithDescriptor:pPass]);
+		if(m_CurrentRenderEncoder == nil && Deferred)
+		{
+			// 无法创建延迟存储通道时沿用原动作，不能在固定存储编码器上再次指定动作。
+			m_PassStore = {};
+			pPass.colorAttachments[0].storeAction = FixedStore;
+			m_CurrentRenderEncoder = RetainMetalObject([m_CurrentCommandBuffer renderCommandEncoderWithDescriptor:pPass]);
+		}
 		if(m_CurrentRenderEncoder == nil)
 			return false;
 		m_CurrentRenderEncoder.label = @"QmClient Metal frame";
@@ -2918,7 +2947,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 			if(m_MetalPerfEnabled)
 				m_MetalPerfUploadBytes += Layout.m_Bytes;
 		}
-		if(!BeginBlitEncoder(true))
+		if(!BeginBlitEncoder(EPassEnd::UPLOAD))
 			return false;
 		for(size_t Layer = 0; Layer < Layout.m_Layers; ++Layer)
 		{
@@ -3929,7 +3958,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		m_TargetReadbacks.ReuseStorage(Slot, Bytes);
 		if(!ReserveTargetTransfer(Slot.m_Buffer, Bytes))
 			return false;
-		if(!EncodeReadback(Target.m_Texture, MTLOriginMake(0, 0, 0), Width, Height, Slot.m_Buffer.m_Buffer, 0, RowBytes))
+		if(!EncodeReadback(EPassEnd::TARGET_READBACK, Target.m_Texture, MTLOriginMake(0, 0, 0), Width, Height, Slot.m_Buffer.m_Buffer, 0, RowBytes))
 			return false;
 		Slot.m_LastFrame = m_FrameId;
 		Slot.m_Request.Record(std::move(Output), Width, Height, true, RowBytes);
@@ -3993,19 +4022,8 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 
 	void EndActiveEncoders()
 	{
-		if(m_CurrentRenderEncoder != nil)
-		{
-			[m_CurrentRenderEncoder endEncoding];
-			ReleaseMetalObject(m_CurrentRenderEncoder);
-			m_CurrentRenderEncoder = nil;
-			m_RenderEncoderStarted = false;
-		}
-		if(m_CurrentBlitEncoder != nil)
-		{
-			[m_CurrentBlitEncoder endEncoding];
-			ReleaseMetalObject(m_CurrentBlitEncoder);
-			m_CurrentBlitEncoder = nil;
-		}
+		EndRenderEncoder(EPassEnd::INTERRUPT);
+		EndBlitEncoder();
 	}
 
 	bool ClearOutsideViewport(id<MTLTexture> DrawableTexture)
@@ -4035,7 +4053,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	{
 		if(m_CurrentCommandBuffer == nil || m_CommandBufferCommitted)
 			return false;
-		EndActiveEncoders();
+		// 逻辑帧结束后即使窗口暂时没有 drawable，也不会再 LOAD 这一帧。
+		EndRenderEncoder(Present ? EPassEnd::FRAME : EPassEnd::INTERRUPT);
+		EndBlitEncoder();
 		const bool BackbufferReady = HasValidBackbufferContents();
 		// drawable 池最多 3 个，WindowServer 按显示器刷新率回收。逻辑帧率远高于
 		// 刷新率时每帧 present 会耗尽池，nextDrawable 阻塞到下一个刷新周期，形成
@@ -4094,9 +4114,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 				if(m_CurrentBlitEncoder != nil)
 				{
 					[m_CurrentBlitEncoder copyFromTexture:CurrentBackbufferTexture() sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(m_ViewportWidth, m_ViewportHeight, 1) toTexture:DrawableTexture destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(m_ViewportX, m_ViewportY, 0)];
-					[m_CurrentBlitEncoder endEncoding];
-					ReleaseMetalObject(m_CurrentBlitEncoder);
-					m_CurrentBlitEncoder = nil;
+					EndBlitEncoder();
 					CanPresent = true;
 				}
 			}
@@ -4170,9 +4188,9 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	}
 
 	// 离屏、截图和像素读回共用复制编码器。连续读回之间没有绘制时不重开编码器。
-	bool EncodeReadback(id<MTLTexture> Texture, MTLOrigin Origin, size_t Width, size_t Height, id<MTLBuffer> Buffer, size_t Offset, size_t RowBytes)
+	bool EncodeReadback(EPassEnd Reason, id<MTLTexture> Texture, MTLOrigin Origin, size_t Width, size_t Height, id<MTLBuffer> Buffer, size_t Offset, size_t RowBytes)
 	{
-		if(Texture == nil || Buffer == nil || !BeginBlitEncoder(false))
+		if(Texture == nil || Buffer == nil || !BeginBlitEncoder(Reason))
 			return false;
 		[m_CurrentBlitEncoder copyFromTexture:Texture sourceSlice:0 sourceLevel:0 sourceOrigin:Origin sourceSize:MTLSizeMake(Width, Height, 1) toBuffer:Buffer destinationOffset:Offset destinationBytesPerRow:RowBytes destinationBytesPerImage:RowBytes * Height];
 		if(m_MetalPerfEnabled)
@@ -4203,7 +4221,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(!ReserveTargetTransfer(Frame.m_WindowTransfer, Bytes))
 			return false;
 		Frame.m_LastWindowCopy = m_FrameId;
-		return EncodeReadback(CurrentBackbufferTexture(), MTLOriginMake(0, 0, 0), m_ViewportWidth, m_ViewportHeight, Frame.m_WindowTransfer.m_Buffer, 0, RowBytes);
+		return EncodeReadback(EPassEnd::WINDOW_READBACK, CurrentBackbufferTexture(), MTLOriginMake(0, 0, 0), m_ViewportWidth, m_ViewportHeight, Frame.m_WindowTransfer.m_Buffer, 0, RowBytes);
 	}
 
 	void StoreLastPresentedReadback(size_t RowBytes)
@@ -4275,7 +4293,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		id<MTLBuffer> Readback = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
 		if(Readback == nil || Readback.contents == nullptr)
 			return nullptr;
-		if(!EncodeReadback(CurrentBackbufferTexture(), MTLOriginMake(Position.x, Position.y, 0), 1, 1, Readback, Offset, RowBytes))
+		if(!EncodeReadback(EPassEnd::WINDOW_READBACK, CurrentBackbufferTexture(), MTLOriginMake(Position.x, Position.y, 0), 1, 1, Readback, Offset, RowBytes))
 			return nullptr;
 		return static_cast<const uint8_t *>(Readback.contents) + Offset;
 	}

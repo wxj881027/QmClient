@@ -97,8 +97,8 @@ CPlasma::CPlasma(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
 
 	Read(pData);
 
-	CCharacter *pTarget = GameWorld()->GetCharacterById(m_ForClientId);
-	if(!pTarget || pTarget->m_PredictedDead)
+	CCharacter *pTarget = GameWorld()->GetAliveCharacterById(m_ForClientId);
+	if(!pTarget)
 	{
 		Reset();
 		return;
@@ -223,9 +223,9 @@ void CPlasma::Tick()
 		Reset();
 		return;
 	}
-	CCharacter *pTarget = GameWorld()->GetCharacterById(m_ForClientId);
+	CCharacter *pTarget = GameWorld()->GetAliveCharacterById(m_ForClientId);
 	// Without a target, a plasma bullet has no reason to live
-	if(!pTarget || pTarget->m_PredictedDead)
+	if(!pTarget)
 	{
 		Reset();
 		return;

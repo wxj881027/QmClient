@@ -109,8 +109,17 @@ public:
 	void SetCore(const CCharacterCore &Core)
 	{
 		// 快练编辑副本中的钩子，写回时同步实际世界的挂接关系。
-		m_Core.SetHookedPlayer(Core.HookedPlayer());
-		m_Core = Core;
+		if(m_PredictedDead)
+		{
+			// 编辑已死亡的留存对象不能替活人挂钩。显式恢复或收到新快照后才重新参与。
+			m_Core = Core.DetachedCopy();
+			DropPhysicsHooks();
+		}
+		else
+		{
+			m_Core.SetHookedPlayer(Core.HookedPlayer());
+			m_Core = Core;
+		}
 		ClearBlockedRescue();
 		SetCoreWorld(GameWorld());
 	}
@@ -122,7 +131,8 @@ public:
 	void SetNinjaActivationDir(vec2 ActivationDir) { m_Core.m_Ninja.m_ActivationDir = ActivationDir; }
 	void SetNinjaActivationTick(int ActivationTick) { m_Core.m_Ninja.m_ActivationTick = ActivationTick; }
 	void SetNinjaCurrentMoveTime(int CurrentMoveTime) { m_Core.m_Ninja.m_CurrentMoveTime = CurrentMoveTime; }
-	bool m_PredictedDead = false;
+	bool IsPredictedDead() const { return m_PredictedDead; }
+	void SetPredictedDead(bool Dead);
 	int GetCid() { return m_Id; }
 	void SetInput(const CNetObj_PlayerInput *pNewInput)
 	{
@@ -179,6 +189,16 @@ public:
 	[[nodiscard]] bool ShiftTickBase(int64_t TickDelta, QmTickShift::EMode Mode = QmTickShift::EMode::COMMIT);
 
 private:
+	// 保留镜头和回滚读取的角色对象，死亡后仅从物理核心登记表移除。
+	bool m_PredictedDead = false;
+	CCharacterCore *PhysicsCore() { return m_PredictedDead ? nullptr : &m_Core; }
+	void DropPhysicsHooks()
+	{
+		m_Core.SetHookedPlayer(-1);
+		m_Core.m_HookState = HOOK_RETRACTED;
+		m_Core.m_HookPos = m_Core.m_Pos;
+		m_Core.m_AttachedPlayers.clear();
+	}
 	void UpdateQmAxiomHook();
 	void HandleQmAxiomQuads();
 	int m_QmAxiomHookQuad = -1;

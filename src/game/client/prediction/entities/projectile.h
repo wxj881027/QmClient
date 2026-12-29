@@ -59,6 +59,8 @@ private:
 	int m_SoundImpact;
 	int m_StartTick;
 	bool m_Explosive;
+	// 旧协议只能依据弹道猜测发射者，不能用这个猜测决定死亡时销毁子弹。
+	bool m_InferredOwner = false;
 
 	// DDRace
 

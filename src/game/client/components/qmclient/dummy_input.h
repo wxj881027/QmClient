@@ -125,17 +125,13 @@ struct SDummyInputRoute
 			Dummy.m_TargetX = HasAim ? m_AimX : Sample.m_TargetX;
 			Dummy.m_TargetY = HasAim ? m_AimY : Sample.m_TargetY;
 			Dummy.m_WantedWeapon = Sample.m_WantedWeapon;
-			// 两条连接的按键计数各自回绕，主号从 63 到 0 只前进了一次。
-			const auto CopyEdges = [](int Base, int Now, int Previous) {
-				return static_cast<int>((static_cast<unsigned>(Base) + Now - Previous) & INPUT_STATE_MASK);
-			};
-			Dummy.m_NextWeapon = CopyEdges(Dummy.m_NextWeapon, Sample.m_NextWeapon, Last.m_NextWeapon);
-			Dummy.m_PrevWeapon = CopyEdges(Dummy.m_PrevWeapon, Sample.m_PrevWeapon, Last.m_PrevWeapon);
+			Dummy.m_NextWeapon = QmCopyInputCounter(Dummy.m_NextWeapon, Sample.m_NextWeapon, Last.m_NextWeapon);
+			Dummy.m_PrevWeapon = QmCopyInputCounter(Dummy.m_PrevWeapon, Sample.m_PrevWeapon, Last.m_PrevWeapon);
 			if(!m_Control)
 			{
 				Dummy.m_Hook = Physical.m_Hook;
 				Dummy.m_Jump = Physical.m_Jump;
-				Dummy.m_Fire = CopyEdges(Dummy.m_Fire, Sample.m_Fire, Last.m_Fire);
+				Dummy.m_Fire = QmCopyInputCounter(Dummy.m_Fire, Sample.m_Fire, Last.m_Fire);
 			}
 		}
 		if(!m_Control)

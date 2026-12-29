@@ -557,12 +557,99 @@ TEST(PredictionCharacterTiming, DeathRequiresServerSupportAndResetsOnSnapshot)
 	S.m_Input.m_Y = 80;
 	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
 	S.m_pCharacter->Tick();
-	EXPECT_FALSE(S.m_pCharacter->m_PredictedDead);
+	EXPECT_FALSE(S.m_pCharacter->IsPredictedDead());
 	S.m_World.m_WorldConfig.m_PredictDeath = true;
 	S.m_pCharacter->Tick();
-	EXPECT_TRUE(S.m_pCharacter->m_PredictedDead);
+	EXPECT_TRUE(S.m_pCharacter->IsPredictedDead());
+	EXPECT_EQ(S.m_World.GetCharacterById(0), S.m_pCharacter);
+	EXPECT_EQ(S.m_World.GetAliveCharacterById(0), nullptr);
 	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
-	EXPECT_FALSE(S.m_pCharacter->m_PredictedDead);
+	EXPECT_FALSE(S.m_pCharacter->IsPredictedDead());
+	EXPECT_EQ(S.m_World.GetAliveCharacterById(0), S.m_pCharacter);
+	EXPECT_EQ(S.m_World.m_Core.m_apCharacters[0], S.m_pCharacter->Core());
+}
+
+TEST_F(PredictionTilePath, PracticeDeathTileFreezesWithoutRemovingTeeFromDuoPhysics)
+{
+	m_Map.SetGameTile(2, 2, TILE_DEATH);
+	Initialize();
+	CRun S(m_Collision, 80, 80, 80);
+	S.m_World.m_WorldConfig.m_PredictDeath = true;
+	CNetObj_DDNetCharacter Extended{};
+	Extended.m_Flags = CHARACTERFLAG_PRACTICE_MODE | CHARACTERFLAG_WEAPON_HAMMER;
+	Extended.m_Jumps = 2;
+	S.m_pCharacter->Read(&S.m_Input, &Extended, true);
+	CNetObj_Character Dummy = S.m_Input;
+	Dummy.m_X = 208;
+	Dummy.m_HookedPlayer = 0;
+	Dummy.m_HookState = HOOK_GRABBED;
+	Dummy.m_HookX = Dummy.m_HookY = 80;
+	auto *pDummy = new CCharacter(&S.m_World, 1, &Dummy);
+	S.m_World.InsertEntity(pDummy, true);
+	S.m_World.Tick();
+	EXPECT_EQ(S.m_World.GetAliveCharacterById(0), S.m_pCharacter);
+	EXPECT_GT(S.m_pCharacter->m_FreezeTime, 0);
+	EXPECT_TRUE(S.m_pCharacter->Core()->m_AttachedPlayers.contains(1));
+	EXPECT_GT(S.m_pCharacter->Core()->m_Vel.x, 0.0f);
+	EXPECT_EQ(pDummy->Core()->HookedPlayer(), 0);
+}
+
+TEST(PredictionCharacterTiming, DeadInputsCannotFireAndConsumedShortPressDoesNotReplayOnRecovery)
+{
+	CScenario S(0, WEAPON_GUN);
+	S.m_World.m_GameTick = 60;
+	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+	S.m_pCharacter->SetReloadTimer(0);
+	S.ArmGun();
+	S.m_pCharacter->SetPredictedDead(true);
+	S.m_pCharacter->FireWeapon();
+	auto Input = *S.m_pCharacter->LatestInput();
+	for(int Fire : {2, 3, 4})
+	{
+		Input.m_Fire = Fire;
+		S.m_pCharacter->OnDirectInput(&Input);
+	}
+	EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
+	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+	S.m_pCharacter->SetReloadTimer(0);
+	S.m_pCharacter->FireWeapon();
+	EXPECT_EQ(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
+	Input.m_Fire = 5;
+	S.m_pCharacter->OnDirectInput(&Input);
+	EXPECT_NE(CGameWorld::CEntityIterator(&S.m_World, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
+}
+
+TEST(PredictionCharacterTiming, EditingRetainedTeeCannotReviveOrReconnectItsHook)
+{
+	CScenario S;
+	auto *pOther = new CCharacter(&S.m_World, 1, &S.m_Input);
+	S.m_World.InsertEntity(pOther);
+	auto *pMain = S.m_pCharacter;
+	S.m_World.m_WorldConfig.m_PredictFreeze = true;
+	ASSERT_TRUE(pMain->Freeze(3));
+	ASSERT_TRUE(pMain->Unfreeze(1));
+	ASSERT_EQ(pMain->Rescuer(), 1);
+	EditCharacterCore(pMain, [](CCharacterCore &Core) { Core.SetHookedPlayer(1); });
+	ASSERT_TRUE(pOther->Core()->m_AttachedPlayers.contains(0));
+	pMain->SetPredictedDead(true);
+	EXPECT_EQ(pMain->Rescuer(), -1);
+	EXPECT_FALSE(pOther->Core()->m_AttachedPlayers.contains(0));
+	EXPECT_FALSE(pMain->Freeze(3));
+	pMain->m_FreezeTime = 10;
+	EXPECT_FALSE(pMain->Unfreeze(1));
+	EXPECT_EQ(pMain->m_FreezeTime, 10);
+	EditCharacterCore(pMain, [](CCharacterCore &Core) {
+		Core.m_Pos = vec2(500, 400);
+		Core.m_HookState = HOOK_GRABBED;
+		Core.SetHookedPlayer(1);
+	});
+	EXPECT_EQ(pMain->Core()->m_Pos, vec2(500, 400));
+	EXPECT_EQ(pMain->Core()->HookedPlayer(), -1);
+	EXPECT_FALSE(pOther->Core()->m_AttachedPlayers.contains(0));
+	EXPECT_EQ(S.m_World.GetAliveCharacterById(0), nullptr);
+	pMain->SetPredictedDead(false);
+	EXPECT_TRUE(pMain->Unfreeze(1));
+	EXPECT_EQ(pMain->Rescuer(), 1);
 }
 
 TEST(PredictionCharacterTiming, CrossedSwitchesControlTheFreezeBetweenThemInTravelOrder)

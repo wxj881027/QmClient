@@ -4,6 +4,41 @@
 
 #include <array>
 
+TEST(MetalPassStore, PresentationResolvesOnceAndLeavesNoPendingAction)
+{
+	CMetalPassStore Pass;
+	ASSERT_TRUE(Pass.Begin(true, true, true));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::FRAME), CMetalPassStore::EAction::RESOLVE);
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::INTERRUPT), CMetalPassStore::EAction::UNCHANGED);
+}
+
+TEST(MetalPassStore, UploadAndOffscreenReadbackPreserveSamplesUntilWindowCapture)
+{
+	using EEnd = CMetalPassStore::EEnd;
+	using EAction = CMetalPassStore::EAction;
+	CMetalPassStore Pass;
+	for(const auto End : std::array{EEnd::UPLOAD, EEnd::TARGET_READBACK, EEnd::INTERRUPT})
+	{
+		ASSERT_TRUE(Pass.Begin(true, true, true));
+		EXPECT_EQ(Pass.End(End), EAction::STORE_AND_RESOLVE);
+	}
+	// 截图、录制、准星共用的窗口读回在提交前就要取得解析图。
+	ASSERT_TRUE(Pass.Begin(true, true, true));
+	EXPECT_EQ(Pass.End(EEnd::WINDOW_READBACK), EAction::RESOLVE);
+	EXPECT_EQ(Pass.End(EEnd::FRAME), EAction::UNCHANGED);
+}
+
+TEST(MetalPassStore, FixedStoresNeverReceiveADeferredOverride)
+{
+	CMetalPassStore Pass;
+	EXPECT_FALSE(Pass.Begin(false, true, true));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::FRAME), CMetalPassStore::EAction::UNCHANGED);
+	EXPECT_FALSE(Pass.Begin(true, false, true));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::INTERRUPT), CMetalPassStore::EAction::UNCHANGED);
+	EXPECT_FALSE(Pass.Begin(true, true, false));
+	EXPECT_EQ(Pass.End(CMetalPassStore::EEnd::WINDOW_READBACK), CMetalPassStore::EAction::UNCHANGED);
+}
+
 TEST(MetalFrameState, FinalizesAFrameOnlyOnce)
 {
 	CMetalFrameState State;

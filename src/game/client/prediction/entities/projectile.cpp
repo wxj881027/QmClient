@@ -48,6 +48,15 @@ CProjectile::CProjectile(
 
 void CProjectile::Tick()
 {
+	CCharacter *const pOwnerChar = GameWorld()->GetAliveCharacterById(m_Owner);
+	// 服务器会移除死亡者的普通子弹。仅缺席快照可能是视野裁剪，不能据此判死。
+	// 榴弹是否随主人销毁取决于服务器配置，沿用收到的实弹。
+	if(!pOwnerChar && m_Owner >= 0 && !m_InferredOwner && m_Type != WEAPON_GRENADE && GameWorld()->GetCharacterById(m_Owner))
+	{
+		MarkForDestroy();
+		return;
+	}
+
 	// 一段轨迹的两个端点必须使用同一组调参，保留原来的浮点运算顺序。
 	float Curvature = 0;
 	float Speed = 0;
@@ -83,7 +92,6 @@ void CProjectile::Tick()
 	vec2 ColPos;
 	vec2 NewPos;
 	int Collide = Collision()->IntersectLine(PrevPos, CurPos, &ColPos, &NewPos);
-	CCharacter *const pOwnerChar = GameWorld()->GetCharacterById(m_Owner);
 
 	// solo 模式下投射物不命中角色，先判断再检测，跳过无用的角色遍历。
 	CCharacter *pTargetChr = nullptr;

@@ -5,7 +5,45 @@
 #include <cstdint>
 #include <mutex>
 #include <span>
+#include <utility>
 #include <vector>
+
+// 一个逻辑帧可能经过多次上传、离屏绘制或分段提交。仅最后一次窗口读回或
+// 帧尾会结束该帧，之前的中断仍要为下一次 LOAD 保存全部多采样数据。
+class CMetalPassStore
+{
+	bool m_Deferred = false;
+
+public:
+	enum class EEnd
+	{
+		INTERRUPT,
+		UPLOAD,
+		TARGET_READBACK,
+		WINDOW_READBACK,
+		FRAME,
+	};
+	enum class EAction
+	{
+		UNCHANGED,
+		STORE_AND_RESOLVE,
+		RESOLVE,
+	};
+
+	// 只有窗口多采样通道需要等到结束时决定，其他通道保持创建时的存储动作。
+	[[nodiscard]] bool Begin(bool Window, bool HasResolve, bool SupportsDeferred)
+	{
+		m_Deferred = Window && HasResolve && SupportsDeferred;
+		return m_Deferred;
+	}
+
+	[[nodiscard]] EAction End(EEnd Reason)
+	{
+		if(!std::exchange(m_Deferred, false))
+			return EAction::UNCHANGED;
+		return Reason == EEnd::FRAME || Reason == EEnd::WINDOW_READBACK ? EAction::RESOLVE : EAction::STORE_AND_RESOLVE;
+	}
+};
 
 class CMetalFrameState
 {

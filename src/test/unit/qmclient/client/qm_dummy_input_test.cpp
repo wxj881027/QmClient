@@ -770,7 +770,7 @@ TEST(DummyInputRoute, ABufferedTapProducesSamePreviewAndPacketWithoutChangingHel
 	Dummy.m_NextWeapon = 4;
 	const auto Preview = Route.Preview(Dummy, Local.Preview(Physical, true), Last);
 	EXPECT_EQ(Preview.m_Fire, 14);
-	EXPECT_EQ(Preview.m_NextWeapon, 6);
+	EXPECT_EQ(Preview.m_NextWeapon, 5); // 主号 1→3 的首个松开在分身上已完成。
 	EXPECT_EQ(Preview.m_WantedWeapon, 2);
 	EXPECT_EQ(Preview.m_Direction, 1);
 	EXPECT_EQ(Preview.m_Jump, 1);
@@ -798,7 +798,7 @@ TEST(DummyInputRoute, ABufferedTapProducesSamePreviewAndPacketWithoutChangingHel
 	Packet = Dummy;
 	EXPECT_TRUE(Other.CommitDummy(&Local, false, Packet));
 	EXPECT_EQ(Packet.m_Fire, 14);
-	EXPECT_EQ(Packet.m_NextWeapon, 6);
+	EXPECT_EQ(Packet.m_NextWeapon, 5);
 	EXPECT_EQ(Packet.m_Hook, 0);
 	EXPECT_EQ(Packet.m_Jump, 0);
 	EXPECT_EQ(Packet.m_Direction, 0);

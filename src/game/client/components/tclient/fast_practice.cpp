@@ -616,7 +616,7 @@ void CFastPractice::EnsurePracticeParticipants(CGameWorld &World)
 	const int aParticipants[] = {m_EnableLocalClientId, m_RequireDummy ? m_EnableDummyClientId : -1};
 	for(const int ClientId : aParticipants)
 	{
-		if(ClientId < 0 || ClientId >= MAX_CLIENTS || World.GetCharacterById(ClientId))
+		if(ClientId < 0 || ClientId >= MAX_CLIENTS || World.GetAliveCharacterById(ClientId))
 			continue;
 		CGameClient::CSnapState::CCharacterInfo &Info = GameClient()->m_Snap.m_aCharacters[ClientId];
 		if(!Info.m_Active)
@@ -682,7 +682,7 @@ try
 	Candidate.m_PredictedEvents.Clear();
 	PrunePracticeWorld(Candidate);
 	EnsurePracticeParticipants(Candidate);
-	if(!Candidate.GetCharacterById(Next.m_Local) || (m_RequireDummy && !Candidate.GetCharacterById(Next.m_Dummy)))
+	if(!Candidate.GetAliveCharacterById(Next.m_Local) || (m_RequireDummy && !Candidate.GetAliveCharacterById(Next.m_Dummy)))
 		return false;
 
 	for(int Slot = 0; Slot < NUM_DUMMIES; Slot++)
@@ -811,7 +811,7 @@ bool CFastPractice::SanitizePracticeWorldHooks(CGameWorld &World) const
 
 		const int HookedPlayer = Core.HookedPlayer();
 		if(HookedPlayer >= 0 && HookedPlayer < MAX_CLIENTS &&
-			(QmPracticeHookShouldRelease(HookedPlayer, aParticipants[0], aParticipants[1]) || World.GetCharacterById(HookedPlayer) == nullptr))
+			(QmPracticeHookShouldRelease(HookedPlayer, aParticipants[0], aParticipants[1]) || World.GetAliveCharacterById(HookedPlayer) == nullptr))
 		{
 			// 目标可能已被 PrunePracticeWorld 销毁，SetHookedPlayer 会安全跳过空槽。
 			Core.SetHookedPlayer(-1);
@@ -826,7 +826,7 @@ bool CFastPractice::SanitizePracticeWorldHooks(CGameWorld &World) const
 		// 被裁掉的玩家可能仍挂在 m_AttachedPlayers 里，留下无效 Cid。
 		for(auto It = Core.m_AttachedPlayers.begin(); It != Core.m_AttachedPlayers.end();)
 		{
-			if(World.GetCharacterById(*It) == nullptr)
+			if(World.GetAliveCharacterById(*It) == nullptr)
 			{
 				It = Core.m_AttachedPlayers.erase(It);
 				CharChanged = true;
@@ -2466,6 +2466,8 @@ void CFastPractice::ApplyPracticeRescueTee(CCharacter *pChar, const SQmPracticeS
 	if(!pChar || !Tee.m_Valid)
 		return;
 
+	// 只在有效的救援记录恢复时重新登记。普通 SetCore 编辑不会让死亡角色复活。
+	pChar->SetPredictedDead(false);
 	CCharacterCore Core = pChar->GetCore();
 	QmApplyPracticeRescueCore(Core, pChar->GameWorld()->GameTick(), Tee);
 	pChar->SetCore(Core);
@@ -2487,7 +2489,7 @@ void CFastPractice::ApplyPracticeRescueTee(CCharacter *pChar, const SQmPracticeS
 
 void CFastPractice::TrackSafeRescuePosition(int ClientId, CCharacter *pChar)
 {
-	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !pChar)
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS || !pChar || pChar->IsPredictedDead())
 		return;
 	// 练习模式不采用服务器的“站在地面就每 tick 覆盖救援点”：那会让落上新
 	// 平台后 /r 只回到当前平台。这里把 /r 的落点定义为“上一个平台”——站立

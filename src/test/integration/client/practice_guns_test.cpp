@@ -148,7 +148,7 @@ TEST(PracticeGuns, DeadPlayerCannotInterceptTheBeamOrConsumeTheTeamImpulse)
 		SScenario S;
 		auto *pTarget = S.Add(0, 104);
 		auto *pDead = S.Add(1, 81);
-		pDead->m_PredictedDead = true;
+		pDead->SetPredictedDead(true);
 		if(Crowded)
 		{
 			for(int Id = 2; Id < 20; ++Id)
@@ -254,7 +254,7 @@ TEST(PracticeGuns, SelectsNearestPerTeamPlusSoloInServerOrder)
 	S.Add(2, 208);
 	S.Add(3, 144);
 	S.Add(4, 112, S.m_World.Teams()->TeamSuper());
-	S.Add(5, 110)->m_PredictedDead = true;
+	S.Add(5, 110)->SetPredictedDead(true);
 	S.m_World.Teams()->SetSolo(3, true);
 	Step(S.m_World, 100);
 	const auto vShots = Shots(S.m_World);

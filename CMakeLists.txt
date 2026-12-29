@@ -3525,6 +3525,7 @@ if(CLIENT)
     backend/vulkan/backend_vulkan_qm_ext.h
     backend/vulkan/backend_vulkan_qm_pipelines_impl.h
     backend/vulkan/backend_vulkan_qm_render_targets_impl.h
+    backend/vulkan/vulkan_descriptors.h
     backend/vulkan/vulkan_diagnostics.h
     backend/vulkan/vulkan_gpu_clock.h
     backend/vulkan/vulkan_image_uploads.h
@@ -7365,6 +7366,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
   endif()
 
   if(CLIENT AND VULKAN)
+    list(APPEND TESTS src/test/unit/engine/graphics/vulkan_descriptors_test.cpp)
     list(APPEND TESTS src/test/unit/engine/graphics/vulkan_multi_draw_test.cpp)
     list(APPEND TESTS src/test/unit/engine/graphics/vulkan_pipeline_cache_test.cpp)
     list(APPEND TESTS src/test/unit/engine/graphics/vulkan_rendering_lifecycle_test.cpp)

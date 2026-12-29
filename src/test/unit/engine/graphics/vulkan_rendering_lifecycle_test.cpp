@@ -346,6 +346,8 @@ TEST(VulkanRenderingPipelines, SwapPassDependencyCoversLoadAfterAttachmentAndTra
 	const auto Dependency = QmVulkanSwapPassDependency();
 	EXPECT_EQ(Dependency.srcSubpass, VK_SUBPASS_EXTERNAL);
 	EXPECT_EQ(Dependency.dstSubpass, 0u);
+	EXPECT_EQ(Dependency.dependencyFlags & VK_DEPENDENCY_BY_REGION_BIT, 0u);
+	EXPECT_NE(Dependency.dstStageMask & VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0u);
 	EXPECT_NE(Dependency.srcStageMask & VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0u);
 	EXPECT_NE(Dependency.srcStageMask & VK_PIPELINE_STAGE_TRANSFER_BIT, 0u);
 	EXPECT_NE(Dependency.srcAccessMask & VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0u);

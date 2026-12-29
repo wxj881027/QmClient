@@ -14,6 +14,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <span>
 #include <utility>
@@ -184,6 +185,50 @@ public:
 		return true;
 	}
 };
+
+// 每张交换链图像只拥有自己的解析结果。外部依赖覆盖同一队列中先前提交的全屏
+// 颜色输出与解析，新帧先 CLEAR；只有同一帧内的续绘才 LOAD 共享附件。
+template<typename TCreate, typename TDestroy>
+[[nodiscard]] VkResult CreateQmVulkanSwapFramebuffers(VkRenderPass Pass, VkExtent2D Size, VkImageView SharedSamples,
+	std::span<const VkImageView> Outputs, std::vector<VkFramebuffer> &vFramebuffers, TCreate &&Create, TDestroy &&Destroy)
+{
+	if(Outputs.empty() || !vFramebuffers.empty())
+		return VK_ERROR_INITIALIZATION_FAILED;
+	try
+	{
+		vFramebuffers.reserve(Outputs.size());
+	}
+	catch(const std::bad_alloc &)
+	{
+		return VK_ERROR_OUT_OF_HOST_MEMORY;
+	}
+
+	std::array<VkImageView, 2> aViews{SharedSamples, VK_NULL_HANDLE};
+	VkFramebufferCreateInfo Info{};
+	Info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+	Info.renderPass = Pass;
+	Info.width = Size.width;
+	Info.height = Size.height;
+	Info.layers = 1;
+	Info.attachmentCount = SharedSamples == VK_NULL_HANDLE ? 1u : 2u;
+	Info.pAttachments = SharedSamples == VK_NULL_HANDLE ? &aViews[1] : aViews.data();
+	for(const VkImageView Output : Outputs)
+	{
+		aViews[1] = Output;
+		VkFramebuffer Framebuffer = VK_NULL_HANDLE;
+		const VkResult Result = Create(Info, Framebuffer);
+		if(Result != VK_SUCCESS)
+		{
+			// 失败时驱动输出未定义，不把它交给销毁路径。重建重试前归还所有成功项。
+			for(const VkFramebuffer Previous : vFramebuffers)
+				Destroy(Previous);
+			vFramebuffers.clear();
+			return Result;
+		}
+		vFramebuffers.push_back(Framebuffer);
+	}
+	return VK_SUCCESS;
+}
 
 // CLEAR/LOAD 共用此依赖；依赖差异也会破坏 render pass 兼容性。
 inline VkSubpassDependency QmVulkanSwapPassDependency()

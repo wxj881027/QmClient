@@ -4,6 +4,7 @@
 #include <vulkan/vulkan_core.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -62,6 +63,76 @@ namespace
 			return vulkan_swapchain::Replace(reinterpret_cast<VkDevice>(this), Info, SwapChain, Create, Destroy);
 		}
 	};
+}
+
+TEST(VulkanSwapFramebuffers, SharesOnlyTheMultisampleAttachmentAcrossThreeOutputs)
+{
+	const auto Pass = Handle<VkRenderPass>(23);
+	const auto Samples = Handle<VkImageView>(99);
+	const std::array aImages{Handle<VkImageView>(1), Handle<VkImageView>(2), Handle<VkImageView>(3)};
+	std::vector<VkFramebuffer> vFrames;
+	size_t Calls = 0;
+	const VkResult Result = CreateQmVulkanSwapFramebuffers(Pass, {3840, 2160}, Samples, aImages, vFrames,
+		[&](const VkFramebufferCreateInfo &Info, VkFramebuffer &Frame) {
+			EXPECT_EQ(Info.renderPass, Pass);
+			EXPECT_EQ(Info.width, 3840u);
+			EXPECT_EQ(Info.height, 2160u);
+			EXPECT_EQ(Info.layers, 1u);
+			EXPECT_EQ(Info.attachmentCount, 2u);
+			if(Info.attachmentCount != 2 || Calls >= aImages.size())
+				return VK_ERROR_INITIALIZATION_FAILED;
+			EXPECT_EQ(Info.pAttachments[0], Samples);
+			EXPECT_EQ(Info.pAttachments[1], aImages[Calls]);
+			Frame = Handle<VkFramebuffer>(10 + Calls++);
+			return VK_SUCCESS;
+		},
+		[](VkFramebuffer) { ADD_FAILURE(); });
+	ASSERT_EQ(Result, VK_SUCCESS);
+	ASSERT_EQ(vFrames.size(), aImages.size());
+	EXPECT_EQ(vFrames[0], Handle<VkFramebuffer>(10));
+	EXPECT_EQ(vFrames[1], Handle<VkFramebuffer>(11));
+	EXPECT_EQ(vFrames[2], Handle<VkFramebuffer>(12));
+}
+
+TEST(VulkanSwapFramebuffers, FailedMultisampleCreationRollsBackOnlyValidFramesBeforeSingleSampleRetry)
+{
+	const std::array aImages{Handle<VkImageView>(1), Handle<VkImageView>(2)};
+	std::vector<VkFramebuffer> vFrames;
+	std::vector<VkFramebuffer> vDestroyed;
+	const auto Release = [&](VkFramebuffer Frame) { vDestroyed.push_back(Frame); };
+	const VkResult Failure = CreateQmVulkanSwapFramebuffers(Handle<VkRenderPass>(6), {800, 600}, Handle<VkImageView>(3), aImages, vFrames,
+		[](const VkFramebufferCreateInfo &Info, VkFramebuffer &Frame) {
+			if(Info.attachmentCount != 2)
+				return VK_ERROR_INITIALIZATION_FAILED;
+			if(Info.pAttachments[1] == Handle<VkImageView>(2))
+			{
+				Frame = Handle<VkFramebuffer>(99);
+				return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+			}
+			Frame = Handle<VkFramebuffer>(10);
+			return VK_SUCCESS;
+		},
+		Release);
+	EXPECT_EQ(Failure, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+	EXPECT_TRUE(vFrames.empty());
+	EXPECT_EQ(vDestroyed, std::vector<VkFramebuffer>{Handle<VkFramebuffer>(10)});
+
+	const VkResult Retry = CreateQmVulkanSwapFramebuffers(Handle<VkRenderPass>(7), {640, 480}, VK_NULL_HANDLE, aImages, vFrames,
+		[&](const VkFramebufferCreateInfo &Info, VkFramebuffer &Frame) {
+			EXPECT_EQ(Info.renderPass, Handle<VkRenderPass>(7));
+			EXPECT_EQ(Info.width, 640u);
+			EXPECT_EQ(Info.height, 480u);
+			EXPECT_EQ(Info.attachmentCount, 1u);
+			if(vFrames.size() >= aImages.size())
+				return VK_ERROR_INITIALIZATION_FAILED;
+			EXPECT_EQ(Info.pAttachments[0], aImages[vFrames.size()]);
+			Frame = Handle<VkFramebuffer>(20 + vFrames.size());
+			return VK_SUCCESS;
+		},
+		Release);
+	EXPECT_EQ(Retry, VK_SUCCESS);
+	EXPECT_EQ(vFrames.size(), 2u);
+	EXPECT_EQ(vDestroyed.size(), 1u);
 }
 
 TEST(VulkanSwapChainRecovery, SuccessfulReplacementReleasesRetiredSwapChainAndPublishesNewHandle)

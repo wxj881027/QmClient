@@ -602,9 +602,12 @@ TEST(PredictionWorldCopyFailure, ReaimRestoresBothActorsAndDetachesAnAbandonedPr
 	pOld->ReleaseHook();
 	pOld->SetWeaponAmmo(WEAPON_GUN, 0);
 	pOld->SetLastRenderTick(150);
-	pOld->m_PredictedDead = true;
+	pOld->SetPredictedDead(true);
 	pOld->SetSolo(true);
 	ASSERT_TRUE(Abandoned.CopyWorld(&Fast));
+	EXPECT_EQ(Abandoned.GetAliveCharacterById(0), nullptr);
+	EXPECT_EQ(Abandoned.m_Core.m_apCharacters[0], nullptr);
+	EXPECT_EQ(Fast.GetAliveCharacterById(0), nullptr);
 
 	bool Copied, Allocated;
 	{
@@ -619,7 +622,10 @@ TEST(PredictionWorldCopyFailure, ReaimRestoresBothActorsAndDetachesAnAbandonedPr
 	EXPECT_EQ(pRestored, pOld);
 	EXPECT_EQ(pRestored->Rescuer(), -1);
 	EXPECT_EQ(pRestored->m_FreezeTime, 43);
-	EXPECT_FALSE(pRestored->m_PredictedDead);
+	EXPECT_FALSE(pRestored->IsPredictedDead());
+	EXPECT_EQ(Fast.GetAliveCharacterById(0), pRestored);
+	EXPECT_EQ(Fast.m_Core.m_apCharacters[0], pRestored->Core());
+	EXPECT_EQ(Abandoned.GetAliveCharacterById(0), nullptr);
 	EXPECT_FALSE(Fast.Teams()->GetSolo(0));
 	EXPECT_EQ(pRestored->GetWeaponAmmo(WEAPON_GUN), 6);
 	EXPECT_EQ(pRestored->LastRenderTick(), 91);

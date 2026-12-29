@@ -144,7 +144,7 @@ class CPracticeGuns::CTargetQuery
 	STarget Describe(CCharacter *pChar) const
 	{
 		const int Id = pChar->GetCid();
-		if(Id < 0 || Id >= MAX_CLIENTS || pChar->m_PredictedDead)
+		if(Id < 0 || Id >= MAX_CLIENTS || pChar->IsPredictedDead())
 			return {};
 		const int Team = pChar->Team();
 		if(Team < 0 || Team >= MAX_CLIENTS || Team == m_World.m_Teams.TeamSuper())
@@ -297,7 +297,7 @@ void CPracticeGuns::Tick(CGameWorld &World)
 		const auto Targets = Query.Select(Gun, std::span<const SCooldown>(m_vNext).subspan(First));
 		for(int Id : Targets)
 		{
-			CCharacter *pTarget = World.GetCharacterById(Id);
+			CCharacter *pTarget = World.GetAliveCharacterById(Id);
 			if(!pTarget)
 				continue;
 			CLaserData Data{};

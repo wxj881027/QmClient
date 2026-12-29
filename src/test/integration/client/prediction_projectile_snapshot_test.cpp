@@ -518,7 +518,7 @@ TEST(PredictionPlasmaSnapshot, PredictedDeathDropsShotBeforeItCanHitNearbyTee)
 	S.m_World.InsertEntity(pOther);
 	auto *pTarget = S.m_World.GetCharacterById(0);
 	ASSERT_NE(pTarget, nullptr);
-	pTarget->m_PredictedDead = true;
+	pTarget->SetPredictedDead(true);
 	S.Step();
 	EXPECT_EQ(S.Shot(), nullptr);
 	EXPECT_EQ(pOther->m_FreezeTime, 0);
@@ -598,4 +598,67 @@ TEST(PredictionPlasmaSnapshot, LocalPracticeLaunchDoesNotBorrowNetworkAgeOrPause
 	S.Step();
 	ASSERT_NE(S.Shot(), nullptr);
 	EXPECT_EQ(S.Shot()->GetPos(), vec2(81, 80));
+}
+
+TEST(PredictionProjectileSnapshot, ConfirmedOwnerDeathDropsBulletsButMissingOwnerAloneDoesNot)
+{
+	CPredictionCollisionMap Map;
+	CLayers Layers;
+	Layers.Init(&Map, false);
+	CCollision Collision;
+	Collision.Init(&Layers);
+	CPredictionTestWorld World;
+	World.Init(&Collision, World.TuningList(), nullptr);
+	World.m_WorldConfig.m_PredictWeapons = true;
+	CNetObj_Character Player{};
+	Player.m_X = 400;
+	Player.m_Y = 400;
+	Player.m_HookedPlayer = -1;
+	Player.m_Weapon = WEAPON_GUN;
+	World.NetObjBegin(CTeamsCore{}, 0);
+	World.NetCharAdd(0, &Player, nullptr, 0, true);
+	ASSERT_TRUE(World.NetObjEnd());
+	auto *pOwner = World.GetCharacterById(0);
+	ASSERT_NE(pOwner, nullptr);
+	const auto Add = [&](int Id, int Owner, int Type) {
+		CProjectileData Data{};
+		Data.m_Type = Type;
+		Data.m_Owner = Owner;
+		Data.m_StartTick = World.GameTick();
+		Data.m_StartPos = vec2(80, 80);
+		Data.m_StartVel = vec2(1, 0);
+		Data.m_ExtraInfo = true;
+		World.InsertEntity(new CProjectile(&World, Id, &Data), true);
+	};
+	Add(10, 0, WEAPON_GUN);
+	Add(11, 0, WEAPON_SHOTGUN);
+	Add(12, 0, WEAPON_GRENADE);
+	Add(13, 2, WEAPON_GUN);
+	Add(14, -1, WEAPON_SHOTGUN);
+	CProjectileData Legacy{};
+	Legacy.m_Type = WEAPON_GUN;
+	Legacy.m_Owner = -1;
+	Legacy.m_StartTick = World.GameTick();
+	Legacy.m_StartPos = vec2(421, 400);
+	Legacy.m_StartVel = vec2(1, 0);
+	World.NetObjAdd(15, Legacy);
+	auto *pInferred = static_cast<CProjectile *>(World.GetEntity(15, CGameWorld::ENTTYPE_PROJECTILE));
+	ASSERT_NE(pInferred, nullptr);
+	ASSERT_EQ(pInferred->GetOwner(), 0);
+	pOwner->SetPredictedDead(true);
+	++World.m_GameTick;
+	World.Tick();
+	EXPECT_EQ(World.GetEntity(10, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_EQ(World.GetEntity(11, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(World.GetEntity(12, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(World.GetEntity(13, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_NE(World.GetEntity(14, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
+	EXPECT_EQ(World.GetEntity(15, CGameWorld::ENTTYPE_PROJECTILE), pInferred);
+	// 明确的发射者信息到达后，同一枚子弹才可以使用死亡销毁规则。
+	Legacy.m_ExtraInfo = true;
+	Legacy.m_Owner = 0;
+	World.NetObjAdd(15, Legacy);
+	++World.m_GameTick;
+	World.Tick();
+	EXPECT_EQ(World.GetEntity(15, CGameWorld::ENTTYPE_PROJECTILE), nullptr);
 }

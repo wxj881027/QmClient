@@ -248,7 +248,7 @@ void CCharacter::HandleWeaponSwitch()
 
 void CCharacter::FireWeapon()
 {
-	if(m_NumInputs < 2)
+	if(m_PredictedDead || m_NumInputs < 2)
 		return;
 
 	if(!GameWorld()->m_WorldConfig.m_PredictWeapons)
@@ -573,7 +573,8 @@ void CCharacter::OnDirectInput(const CNetObj_PlayerInput *pNewInput)
 	if(m_LatestInput.m_TargetX == 0 && m_LatestInput.m_TargetY == 0)
 		m_LatestInput.m_TargetY = -1;
 
-	if(m_NumInputs > 1 && Team() != TEAM_SPECTATORS)
+	// 死亡期间仍消费输入计数，防止恢复时补发已松开的按键。
+	if(!m_PredictedDead && m_NumInputs > 1 && Team() != TEAM_SPECTATORS)
 	{
 		HandleWeaponSwitch();
 		FireWeapon();
@@ -629,7 +630,10 @@ void CCharacter::PreTick()
 void CCharacter::Tick()
 {
 	if(m_PredictedDead)
+	{
+		m_Core.m_TriggeredEvents = 0;
 		return;
+	}
 	const vec2 Before = m_Core.m_Pos;
 	SPreTickContact Pre;
 	if(m_pGameWorld->m_WorldConfig.m_NoWeakHookAndBounce)
@@ -680,7 +684,7 @@ void CCharacter::UpdateCoreArea(vec2 Before)
 {
 	// 同拍后面的人必须能命中已跨格的角色，包括传送和忍者冲刺。
 	auto &pArea = GameWorld()->m_pCoreArea;
-	if(pArea && Before != m_Core.m_Pos && !pArea->Include(GetCid(), m_Core.m_Pos))
+	if(pArea && Before != m_Core.m_Pos && !m_PredictedDead && !pArea->Include(GetCid(), m_Core.m_Pos))
 		pArea = nullptr;
 }
 
@@ -697,6 +701,8 @@ void CCharacter::TickDeferred()
 
 bool CCharacter::TakeDamage(vec2 Force, int Dmg, int From, int Weapon)
 {
+	if(m_PredictedDead)
+		return false;
 	m_LastDamageTick = GameWorld()->GameTick();
 	m_LastDamageFrom = From;
 	m_LastDamageWeapon = Weapon;
@@ -723,12 +729,64 @@ int CCharacter::Team()
 	return TeamsCore()->Team(GetCid());
 }
 
+void CCharacter::SetPredictedDead(bool Dead)
+{
+	if(m_PredictedDead == Dead)
+		return;
+	m_PredictedDead = Dead;
+
+	CGameWorld *pWorld = GameWorld();
+	const bool Registered = pWorld && pWorld->GetCharacterById(m_Id) == this;
+	if(Registered)
+	{
+		pWorld->InvalidateChildPrediction();
+		pWorld->m_Core.m_apCharacters[m_Id] = PhysicsCore();
+	}
+
+	if(!Dead)
+	{
+		if(Registered)
+		{
+			// 恢复可能发生在索引建立后，当前位置未必在旧候选里。
+			pWorld->m_pCharacterGrid = nullptr;
+			pWorld->m_pCoreArea = nullptr;
+			if(!pWorld->m_ReadingSnapshot && !pWorld->m_PendingHookLinks.empty())
+				pWorld->ResolvePendingHooks();
+		}
+		return;
+	}
+
+	m_Rescuer = -1;
+	m_QmAxiomHookQuad = -1;
+	if(Registered)
+	{
+		// 其他人的钩子在各自下一次核心 Tick 读到空槽才回收，不能提前替他们松钩。
+		// 期间若快照纠正了死亡，仅给仍持钩的角色补回反向挂接。
+		pWorld->m_PendingHookLinks |= m_Core.m_AttachedPlayers;
+		pWorld->m_PendingHookLinks.erase(m_Id);
+		SetSolo(false);
+	}
+	else
+	{
+		// 未登记副本和已被同号新角色替代的旧对象都不拥有世界里的挂接与队伍。
+		m_Core = m_Core.DetachedCopy();
+		m_Core.m_Solo = false;
+	}
+	DropPhysicsHooks();
+	if(!Registered && pWorld)
+		SetCoreWorld(pWorld);
+}
+
 void CCharacter::PredictDeath(const SPreTickContact &Pre)
 {
 	if(!GameWorld()->m_WorldConfig.m_PredictDeath || !GameWorld()->m_WorldConfig.m_PredictTiles || Team() != TEAM_FLOCK)
 		return;
-	m_PredictedDead = GameLayerClipped(m_Pos);
-	if(m_PredictedDead || m_Core.m_Super || m_Core.m_Invincible)
+	if(GameLayerClipped(m_Pos))
+	{
+		SetPredictedDead(true);
+		return;
+	}
+	if(m_Core.m_Super || m_Core.m_Invincible)
 		return;
 	const float Offset = GetProximityRadius() / 3.0f;
 	if(!(Pre.m_CornersRead ? Pre.m_CornerDeath : Collision()->HasDeathAtCorners(m_Pos, vec2(-Offset, -Offset))))
@@ -736,7 +794,7 @@ void CCharacter::PredictDeath(const SPreTickContact &Pre)
 	if(m_PracticeMode)
 		Freeze();
 	else
-		m_PredictedDead = true;
+		SetPredictedDead(true);
 }
 
 void CCharacter::HandleSkippableTiles(int Index)
@@ -1254,7 +1312,7 @@ void CCharacter::DDRacePostCoreTick(const SPreTickContact &Pre)
 
 bool CCharacter::Freeze(int Seconds)
 {
-	if(!GameWorld()->m_WorldConfig.m_PredictFreeze)
+	if(m_PredictedDead || !GameWorld()->m_WorldConfig.m_PredictFreeze)
 		return false;
 	const int64_t FreezeTicks = static_cast<int64_t>(Seconds) * GameWorld()->GameTickSpeed();
 	if(Seconds <= 0 || m_Core.m_Super || m_Core.m_Invincible || m_FreezeTime > FreezeTicks)
@@ -1280,7 +1338,7 @@ bool CCharacter::Freeze()
 
 bool CCharacter::Unfreeze(int Rescuer)
 {
-	if(m_FreezeTime > 0)
+	if(!m_PredictedDead && m_FreezeTime > 0)
 	{
 		if(m_Core.m_ActiveWeapon < 0 || m_Core.m_ActiveWeapon >= NUM_WEAPONS || !m_Core.m_aWeapons[m_Core.m_ActiveWeapon].m_Got)
 			m_Core.m_ActiveWeapon = WEAPON_GUN;
@@ -1423,9 +1481,8 @@ void CCharacter::AntiPingInterference(int ClientId, bool DisallowReset, bool Has
 	if(HasToBeUnfrozen && m_FreezeTime)
 		return;
 
-	// QmClient: 目标角色可能不在预测世界中（尚未预测或已被移除），
-	// GetCharacterById 会返回 nullptr，直接解引用会崩溃（写 m_Interfering 空指针）。
-	CCharacter *pInterferingChar = GameWorld()->GetCharacterById(ClientId);
+	// 尚未出现、已移除或只为回滚保留的角色都不参与干扰传播。
+	CCharacter *pInterferingChar = GameWorld()->GetAliveCharacterById(ClientId);
 	if(pInterferingChar == nullptr)
 		return;
 
@@ -1501,7 +1558,8 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	// 服务端快照替换钩子位置；世界复制则保留各自的局部锚点。
 	m_QmAxiomHookQuad = -1;
 	m_Rescuer = -1;
-	m_PredictedDead = false;
+	if(m_PredictedDead)
+		SetPredictedDead(false);
 	m_PracticeMode = pExtended && (pExtended->m_Flags & CHARACTERFLAG_PRACTICE_MODE);
 	m_Core.Read((const CNetObj_CharacterCore *)pChar);
 	CCollision *const pCollision = Collision();

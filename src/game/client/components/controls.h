@@ -89,21 +89,12 @@ public:
 	static void ResetHeldInput(CNetObj_PlayerInput &LastInput, CNetObj_PlayerInput &Input, EHookReset HookReset, bool RebaseCounters = false)
 	{
 		LastInput.m_Direction = 0;
-		// 模拟松开开火键，保留输入计数器。
-		if((LastInput.m_Fire & 1) != 0)
-			LastInput.m_Fire++;
-		LastInput.m_Fire &= INPUT_STATE_MASK;
+		// 打开菜单时三类按键都要松开，防止上次的奇数切枪计数覆盖已经收到的松开。
+		const auto Released = RebaseCounters ? SQmInputCounters{} : SQmInputCounters::From(LastInput).Released();
+		Released.Store(LastInput);
 		LastInput.m_Jump = 0;
 		if(HookReset == EHookReset::RELEASE_HELD || (HookReset == EHookReset::KEEP_IF_STILL_HELD && !Input.m_Hook))
 			LastInput.m_Hook = 0;
-		// 服务器在连接/换图重建时会把该客户端的上一份输入清零；
-		// 客户端必须同步把按键计数器归零，否则第一包会被计数成一次按下。
-		if(RebaseCounters)
-		{
-			LastInput.m_Fire = 0;
-			LastInput.m_NextWeapon = 0;
-			LastInput.m_PrevWeapon = 0;
-		}
 		Input = LastInput;
 	}
 
@@ -117,8 +108,8 @@ public:
 	bool PreviewDummyInput(CNetObj_PlayerInput &Output, const CNetObj_PlayerInput *pSent, int LocalTee, int DummyTee) const;
 
 private:
-	// 在菜单里关闭 QPI 后，仍要把此前按下的钩子的松开动作发出去。
-	bool m_aQpiBoundHook[NUM_DUMMIES]{};
+	// 菜单接管后仍跟踪实体按键的松开，不能把上一包按住的钩子重新挂上。
+	bool m_aBoundHook[NUM_DUMMIES]{};
 	CQpiInput m_aQpi[NUM_DUMMIES];
 	SInputLink m_DummyLink = {};
 	SInputLink m_QpiDummyPreviewLink = {};
@@ -140,7 +131,7 @@ private:
 	bool SampleAim(int Slot, bool Precision, CNetObj_PlayerInput &Input) const;
 	void ClampMousePosition(vec2 &Position) const;
 	bool AcceptQpiInput() const;
-	void RecordQpiEdge(const int *pVariable, bool Pressed);
+	void RecordInputEdge(const int *pVariable, bool Pressed);
 	void SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const;
 	CQmSpawnWeapon m_aSpawnWeapon[NUM_DUMMIES];
 	int m_aLastSpawnWeapon[NUM_DUMMIES] = {};

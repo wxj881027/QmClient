@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 namespace
 {
 	class QmDummyInputOwner : public testing::Test
@@ -186,4 +188,111 @@ TEST_F(QmDummyInputOwner, DroppingOneConnectionKeepsTheOthersReleasedCounter)
 	ASSERT_NE(pNew, nullptr);
 	EXPECT_EQ(pNew->m_Fire, 1);
 	EXPECT_EQ(pNew->m_TargetX, -31);
+}
+
+TEST_F(QmDummyInputOwner, EnablingCopyDuringAHeldKeyDoesNotTurnItsReleaseIntoAPress)
+{
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	m_aLast[0].m_Fire = INPUT_STATE_MASK;
+	m_aLast[0].m_NextWeapon = 5;
+	m_aLast[0].m_PrevWeapon = 23;
+	m_aPhysical[0] = m_aLast[0];
+	auto &Other = m_aPhysical[1];
+	Other.m_Fire = 18;
+	Other.m_NextWeapon = 2;
+	Other.m_PrevWeapon = 62;
+	m_Owner.Record(1, Other);
+
+	const auto Held = Copy.Preview(Other, m_aPhysical[0], m_aLast[0]);
+	EXPECT_FALSE(QmInputActionsChanged(Held, Other));
+	m_aPhysical[0].m_Fire = 0;
+	m_aPhysical[0].m_NextWeapon = 6;
+	m_aPhysical[0].m_PrevWeapon = 24;
+	const auto Released = Copy.Preview(Other, m_aPhysical[0], m_aLast[0]);
+	EXPECT_FALSE(QmInputActionsChanged(Released, Other));
+	(void)Copy.Apply(Other, m_aPhysical[0], m_aPhysical[0], m_aLast[0]);
+	EXPECT_FALSE(m_Owner.CommitDummy(Other, false));
+	EXPECT_FALSE(QmInputActionsChanged(Released, Other));
+}
+
+TEST_F(QmDummyInputOwner, HeldReceiverReleasesOnceBeforeACopiedPressAndKeepsSameTickTaps)
+{
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	auto &Other = m_aPhysical[1];
+	Other.m_Fire = 63;
+	Other.m_NextWeapon = 1;
+	Other.m_PrevWeapon = 59;
+	m_Owner.Record(1, Other);
+	auto &Main = m_aPhysical[0];
+	Main.m_Fire = 3; // 按下、松开、再按下。
+	Main.m_NextWeapon = 1;
+	Main.m_PrevWeapon = 2;
+	const auto Preview = Copy.Preview(Other, Main, m_aLast[0]);
+	const auto Repeated = Copy.Preview(Other, Main, m_aLast[0]);
+	EXPECT_FALSE(QmInputActionsChanged(Preview, Repeated));
+	EXPECT_EQ(Other.m_Fire, 63);
+	EXPECT_EQ(m_Owner.Sampled(1).m_Fire, 63);
+	EXPECT_EQ(Preview.m_Fire, 3);
+	EXPECT_EQ(CountInput(Other.m_Fire, Preview.m_Fire).m_Presses, 2);
+	EXPECT_EQ(CountInput(Other.m_Fire, Preview.m_Fire).m_Releases, 2);
+	EXPECT_EQ(Preview.m_NextWeapon, 3);
+	EXPECT_EQ(Preview.m_PrevWeapon, 62);
+	(void)Copy.Apply(Other, Main, Main, m_aLast[0]);
+	ASSERT_TRUE(m_Owner.CommitDummy(Other, false));
+	EXPECT_FALSE(QmInputActionsChanged(Preview, m_Owner.Sampled(1)));
+
+	m_aLast[0] = Main;
+	(void)Copy.Apply(Other, Main, Main, m_aLast[0]);
+	EXPECT_FALSE(m_Owner.CommitDummy(Other, false));
+	Main.m_Fire = 4;
+	Main.m_NextWeapon = 2;
+	(void)Copy.Apply(Other, Main, Main, m_aLast[0]);
+	ASSERT_TRUE(m_Owner.CommitDummy(Other, false));
+	EXPECT_EQ(Other.m_Fire, 4);
+	EXPECT_EQ(Other.m_NextWeapon, 4);
+	EXPECT_EQ(Other.m_PrevWeapon, 62);
+}
+
+TEST_F(QmDummyInputOwner, RestoredHammerDoesNotCopyTheReleaseOfAnEarlierMainPress)
+{
+	m_aPhysical[0].m_Fire = m_aLast[0].m_Fire = 63;
+	m_aPhysical[1].m_Fire = 62;
+	m_Owner.Record(1, m_aPhysical[1]);
+	ASSERT_NE(Hammer(vec2(19, -6)), nullptr);
+	EXPECT_EQ(m_Owner.Sampled(1).m_Fire, 63);
+	m_Owner.LeaveHammer(m_aPhysical, m_aLast);
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	m_aPhysical[0].m_Fire = 0;
+	auto &Other = m_aPhysical[1];
+	(void)Copy.Apply(Other, m_aPhysical[0], m_aPhysical[0], m_aLast[0]);
+	ASSERT_TRUE(m_Owner.CommitDummy(Other, false));
+	EXPECT_EQ(m_Owner.Sampled(1).m_Fire, 0);
+	EXPECT_EQ(CountInput(63, Other.m_Fire).m_Presses, 0);
+	EXPECT_FALSE(m_Owner.CommitDummy(Other, false));
+}
+
+TEST(QmInputCounter, CopiedEdgesPreserveRepresentablePressesAndFinalState)
+{
+	for(int Receiver : {0, 1, 62, 63})
+	{
+		for(int Previous = 0; Previous <= INPUT_STATE_MASK; ++Previous)
+		{
+			for(int Current = 0; Current <= INPUT_STATE_MASK; ++Current)
+			{
+				const int Copied = QmCopyInputCounter(Receiver, Current, Previous);
+				ASSERT_GE(Copied, 0);
+				ASSERT_LE(Copied, INPUT_STATE_MASK);
+				if(Current == Previous)
+				{
+					ASSERT_EQ(Copied, Receiver);
+					continue;
+				}
+				ASSERT_EQ(Copied & 1, Current & 1);
+				const auto Source = CountInput(Previous, Current);
+				const auto Target = CountInput(Receiver, Copied);
+				const int Capacity = ((Receiver & 1) || !(Current & 1)) ? 31 : 32;
+				ASSERT_EQ(Target.m_Presses, std::min(Source.m_Presses, Capacity));
+			}
+		}
+	}
 }

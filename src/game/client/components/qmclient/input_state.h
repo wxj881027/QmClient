@@ -36,6 +36,21 @@ inline int QmInputCounterAfterEvent(int CurrentState, int PressedState)
 	return CurrentState & INPUT_STATE_MASK;
 }
 
+// 复制从上次采样开始的按键边沿。中途开启复制、退出上锤或切换主控时，
+// 两边的按住位可能不同。分身已经松开就略过开头的松开，仍按住则先松再按。
+// 没有新边沿时保留分身原状态，不把主号之前按下的键补发过去。
+inline int QmCopyInputCounter(int Receiver, int Current, int Previous)
+{
+	const unsigned Changes = (static_cast<unsigned>(Current) - static_cast<unsigned>(Previous)) & INPUT_STATE_MASK;
+	if(!Changes)
+		return Receiver & INPUT_STATE_MASK;
+	const unsigned Edges = Changes + (Receiver & 1u) - (Previous & 1u);
+	// 一个包最多表示 63 次变化。如果补松开后恰好绕满一圈，保留可表示的
+	// 最大完整按键数和最终按住位，避免整包被当成没有变化。
+	const unsigned Representable = Edges > INPUT_STATE_MASK ? INPUT_STATE_MASK - 1 : Edges;
+	return static_cast<int>((static_cast<unsigned>(Receiver) + Representable) & INPUT_STATE_MASK);
+}
+
 // 开火和两种滚轮切枪都使用循环计数。切换输入来源时必须一起移交，
 // 把非零值直接清空会被服务器解释成跨越回绕点的多次按键。
 struct SQmInputCounters

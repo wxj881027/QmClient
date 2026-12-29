@@ -297,35 +297,8 @@ inline bool CCommandProcessorFragment_Vulkan::EnsureRender3DFallbackTexture()
 		return false;
 	m_Render3DFallbackTexture.m_aSamplers[1] = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
 
-	auto &DescrSet = m_Render3DFallbackTexture.m_aVKStandardTexturedDescrSets[1];
-	VkDescriptorSetAllocateInfo DesAllocInfo{};
-	DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_StandardTextureDescrPool, &DescrSet, 1, &m_FrameProfileStats))
-		return false;
-	DesAllocInfo.descriptorSetCount = 1;
-	DesAllocInfo.pSetLayouts = &m_StandardTexturedDescriptorSetLayout;
-	if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSet.m_Descriptor) != VK_SUCCESS)
-	{
-		FreeDescriptorSetFromPool(DescrSet);
-		return false;
-	}
-	m_FrameProfileStats.m_DescriptorAllocations++;
-
-	VkDescriptorImageInfo ImageInfo{};
-	ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	ImageInfo.imageView = m_Render3DFallbackTexture.m_ImgView;
-	ImageInfo.sampler = m_Render3DFallbackTexture.m_aSamplers[1];
-
-	VkWriteDescriptorSet DescriptorWrite{};
-	DescriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	DescriptorWrite.dstSet = DescrSet.m_Descriptor;
-	DescriptorWrite.dstBinding = 0;
-	DescriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	DescriptorWrite.descriptorCount = 1;
-	DescriptorWrite.pImageInfo = &ImageInfo;
-	vkUpdateDescriptorSets(m_VKDevice, 1, &DescriptorWrite, 0, nullptr);
-	m_FrameProfileStats.m_DescriptorUpdates++;
-	return true;
+	return CreateImageDescriptor(m_Render3DFallbackTexture.m_aVKStandardTexturedDescrSets[1], m_StandardTexturedDescriptorSetLayout,
+		m_Render3DFallbackTexture.m_ImgView, m_Render3DFallbackTexture.m_aSamplers[1]);
 }
 
 inline bool CCommandProcessorFragment_Vulkan::Cmd_CreateMesh3D(const CCommandBuffer::SCommand_CreateMesh3D *pCommand)
@@ -520,9 +493,9 @@ inline void CCommandProcessorFragment_Vulkan::Cmd_RenderMediaIslandSdf_FillExecu
 {
 	const size_t AddressModeIndex = GetAddressModeIndex(pCommand->m_State);
 	if(pCommand->m_BackdropTargetId >= 0 && (size_t)pCommand->m_BackdropTargetId < m_vRenderTargets.size() &&
-		m_vRenderTargets[pCommand->m_BackdropTargetId].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor != VK_NULL_HANDLE)
+		m_vRenderTargets[pCommand->m_BackdropTargetId].m_TextureSet.m_Descriptor != VK_NULL_HANDLE)
 	{
-		ExecBuffer.m_TextureDescriptor = m_vRenderTargets[pCommand->m_BackdropTargetId].m_aVKStandardTexturedDescrSets[AddressModeIndex].m_Descriptor;
+		ExecBuffer.m_TextureDescriptor = m_vRenderTargets[pCommand->m_BackdropTargetId].m_TextureSet.m_Descriptor;
 	}
 	else if(pCommand->m_State.m_Texture >= 0 && (size_t)pCommand->m_State.m_Texture < m_vTextures.size())
 	{

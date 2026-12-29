@@ -16,7 +16,7 @@
 
 // 只登记按下回调真正执行过的动作。浮层接走键盘、玩家重绑按键后仍能单独松键，
 // 不需要重放原绑定中的切号、断开、聊天等命令，也不保存指向绑定字符串的指针。
-class CQpiBindRelease
+class CGameplayBindRelease
 {
 public:
 	enum class EButton : uint8_t
@@ -101,7 +101,7 @@ public:
 	void Release(int Slot, F &&Send)
 	{
 		// 先退出持有状态，再进入控制台。回调重置组件或触发新的按键时不能二次释放。
-		const auto Held = std::exchange(*this, CQpiBindRelease{});
+		const auto Held = std::exchange(*this, CGameplayBindRelease{});
 		if(Held.m_Slot == Slot)
 			for(size_t i = 0; i < std::size(ms_apButtons); ++i)
 				if(Held.m_Buttons & (1u << i))

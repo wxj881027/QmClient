@@ -308,7 +308,7 @@ TEST_F(PredictionMovingMap, ReaimAtSameTickMatchesFreshDelayedSimulationAndKeeps
 	ASSERT_NE(pReplayed, nullptr);
 	ASSERT_NE(pReplayed->GetCharacterById(0)->Core()->m_HookState, HOOK_GRABBED);
 	pReplayed->GetCharacterById(0)->m_FreezeTime = 90;
-	pReplayed->GetCharacterById(0)->m_PredictedDead = true;
+	pReplayed->GetCharacterById(0)->SetPredictedDead(true);
 	pReplayed = nullptr;
 
 	const SPredictionInputs Hold{&m_Hold, nullptr, false};
@@ -328,7 +328,9 @@ TEST_F(PredictionMovingMap, ReaimAtSameTickMatchesFreshDelayedSimulationAndKeeps
 	EXPECT_EQ(mem_comp(&Actual, &Expected, sizeof(Actual)), 0);
 	EXPECT_EQ(pActor->Core()->m_HookPos, vec2(52, 48));
 	EXPECT_EQ(pActor->m_FreezeTime, pExpected->m_FreezeTime);
-	EXPECT_FALSE(pActor->m_PredictedDead);
+	EXPECT_FALSE(pActor->IsPredictedDead());
+	EXPECT_EQ(pReplayed->GetAliveCharacterById(0), pActor);
+	EXPECT_EQ(pReplayed->m_Core.m_apCharacters[0], pActor->Core());
 	EXPECT_EQ(m_Regular.GetCharacterById(0)->Core()->m_HookPos, vec2(48, 48));
 	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.5);
 }

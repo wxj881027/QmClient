@@ -132,12 +132,16 @@ bool CBinds::ApplyChanges(const std::vector<CBindStorage::SChange> &vChanges, bo
 {
 	if(!m_Storage.ApplyChanges(vChanges, Undo))
 		return false;
+	for(const auto &Change : vChanges)
+		if(Change.m_Before != Change.m_After)
+			m_ActiveBinds.BindingChanged(Change.m_Slot);
 	g_Config.m_QmDeepflyMode = DetectDeepflyModeFromAllBinds();
 	return true;
 }
 
-void CBinds::OnBindChanged(int KeyId, int ModifierCombination) const noexcept
+void CBinds::OnBindChanged(int KeyId, int ModifierCombination) noexcept
 {
+	m_ActiveBinds.BindingChanged({KeyId, ModifierCombination});
 	char aBindName[128];
 	GetKeyBindName(KeyId, ModifierCombination, aBindName, sizeof(aBindName));
 	const char *pStored = m_Storage.Get(KeyId, ModifierCombination);
@@ -199,7 +203,7 @@ bool CBinds::OnInput(const IInput::CEvent &Event)
 		return false;
 
 	// 聊天框里开始的长按可能在回到游戏后继续产生系统重复事件，不能凭它新建操作。
-	if((Event.m_Flags & (IInput::FLAG_RELEASE | IInput::FLAG_REPEAT)) == IInput::FLAG_REPEAT && g_Config.m_QmQpi && GameClient()->QpiActive() && !m_ActiveBinds.CanRepeat(Event.m_Key))
+	if((Event.m_Flags & (IInput::FLAG_RELEASE | IInput::FLAG_REPEAT)) == IInput::FLAG_REPEAT && !m_ActiveBinds.CanRepeat(Event.m_Key))
 		return false;
 
 	// 回放控制优先于绑定，按键松开仍交由活动绑定清理。
@@ -357,7 +361,7 @@ void CBinds::ReleaseGameplay(CActiveBind &Bind)
 
 void CBinds::OnReset()
 {
-	m_ActiveBinds.EndSession([&](CQpiBindRelease &Held) { Held.ReleaseToConsole(-1, Console()); });
+	m_ActiveBinds.EndSession([&](CGameplayBindRelease &Held) { Held.ReleaseToConsole(-1, Console()); });
 }
 
 void CBinds::OnFocusLost()
@@ -406,6 +410,7 @@ void CBinds::RefreshActiveBinds()
 void CBinds::UnbindAll()
 {
 	m_Storage.UnbindAll();
+	m_ActiveBinds.BindingChanged();
 	g_Config.m_QmDeepflyMode = DetectDeepflyModeFromAllBinds();
 }
 
@@ -527,7 +532,7 @@ void CBinds::ConchainToggle(IConsole::IResult *pResult, void *pUserData, IConsol
 {
 	auto *pSelf = static_cast<CBinds *>(pUserData);
 	// 仅记录实际进入回调的临时分身开关。普通 toggle、手动留钩和切号不属于按住操作。
-	if(auto *pPress = pSelf->Pressing(); pPress && g_Config.m_QmQpi && pSelf->GameClient()->QpiActive())
+	if(auto *pPress = pSelf->Pressing())
 		pPress->Toggle(*pResult);
 	pfnCallback(pResult, pCallbackUserData);
 }

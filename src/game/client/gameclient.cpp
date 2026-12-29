@@ -6276,7 +6276,7 @@ void CGameClient::OnPredict()
 	{
 		const int LocalId = m_Snap.m_LocalClientId;
 		const auto *pRegular = m_PredictedWorld.GetCharacterById(LocalId);
-		const bool Alive = pRegular && !pRegular->m_PredictedDead && pRegular->m_FreezeTime == 0;
+		const bool Alive = pRegular && !pRegular->IsPredictedDead() && pRegular->m_FreezeTime == 0;
 		m_QpiFrame.Publish(FinalTickRegular, LocalId, m_InputPreview.m_AllPlayers, [&](int Id, CQpiFrame::SCharacter &Future) {
 			const auto *pChar = m_FastInputWorld.GetCharacterById(Id);
 			const auto &Core = *pChar->Core();
@@ -6285,7 +6285,7 @@ void CGameClient::OnPredict()
 			Future.m_Weapon = pChar->GetActiveWeapon();
 			Future.m_Effects = SSceneCharacterEffects::Capture(Core);
 			Future.m_Frozen = pChar->m_FreezeTime != 0;
-			Future.m_Dead = pChar->m_PredictedDead;
+			Future.m_Dead = pChar->IsPredictedDead();
 			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, Alive ? pRegular->Core() : nullptr, Alive ? pRegular->GetOverriddenTuneZone() : -1);
 		const int Delay = m_InputPreview.m_FreezeDelay;
 		auto Freeze = pRegular ? CQpiClock::SFreezeSample::Capture(*pRegular) : CQpiClock::SFreezeSample{};
@@ -7679,7 +7679,7 @@ void CGameClient::UpdateRenderedCharacters()
 			Pos = SnapshotPos();
 		else
 		{
-			Frame.m_PredictedDead = !IsPracticeParticipant && (pAhead ? pAhead->m_Dead : pChar->m_PredictedDead) && m_PredictedTick == PredTick;
+			Frame.m_PredictedDead = !IsPracticeParticipant && (pAhead ? pAhead->m_Dead : pChar->IsPredictedDead()) && m_PredictedTick == PredTick;
 			if(!Local && pQpi && pLinked && pQpi->Rescued(Frame.m_Ahead) && Snap.m_HasExtendedData &&
 				m_PredictedWorld.m_WorldConfig.m_PredictFreeze)
 			{

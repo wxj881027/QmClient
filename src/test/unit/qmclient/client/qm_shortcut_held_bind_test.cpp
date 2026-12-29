@@ -137,9 +137,9 @@ TEST(QmShortcutHeldBind, MultiplePanelsAreRetainedOnceAcrossRepeatedRestriction)
 
 TEST(QpiBindRelease, SlotSwapCannotReleaseANewlyControlledPlayer)
 {
-	CQpiBindRelease Held;
-	Held.Button(0, CQpiBindRelease::EButton::HOOK, true);
-	Held.Button(0, CQpiBindRelease::EButton::FIRE, true);
+	CGameplayBindRelease Held;
+	Held.Button(0, CGameplayBindRelease::EButton::HOOK, true);
+	Held.Button(0, CGameplayBindRelease::EButton::FIRE, true);
 	Held.Toggle("cl_dummy_jump", true, true, 0);
 	std::vector<std::string> vReleased;
 	Held.Release(1, [&](const char *pCommand) { vReleased.emplace_back(pCommand); });
@@ -149,7 +149,7 @@ TEST(QpiBindRelease, SlotSwapCannotReleaseANewlyControlledPlayer)
 
 TEST(QpiBindRelease, TemporaryControlsCannotReplaySwitchesOrUnrelatedToggles)
 {
-	CQpiBindRelease Held;
+	CGameplayBindRelease Held;
 	Held.Toggle("cl_dummy", true, false, 1);
 	Held.Toggle("cl_dummy_control; disconnect", true, false, 0);
 	Held.Toggle("CL_DUMMY_JUMP", true, false, 0);
@@ -171,9 +171,9 @@ TEST(QpiBindRelease, TemporaryControlsCannotReplaySwitchesOrUnrelatedToggles)
 
 TEST(QpiBindRelease, APressReleasedInsideTheSameCommandNeedsNoLaterRelease)
 {
-	CQpiBindRelease Held;
-	Held.Button(0, CQpiBindRelease::EButton::JUMP, true);
-	Held.Button(0, CQpiBindRelease::EButton::JUMP, false);
+	CGameplayBindRelease Held;
+	Held.Button(0, CGameplayBindRelease::EButton::JUMP, true);
+	Held.Button(0, CGameplayBindRelease::EButton::JUMP, false);
 	Held.Release(0, [](const char *) { ADD_FAILURE() << "already released"; });
 	EXPECT_FALSE(Held.Pending());
 }

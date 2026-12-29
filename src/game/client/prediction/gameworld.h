@@ -165,6 +165,8 @@ public:
 	CEntity *GetEntity(int Id, int EntityType);
 
 	CCharacter *GetCharacterById(int Id) { return (Id >= 0 && Id < MAX_CLIENTS) ? m_apCharacters[Id] : nullptr; }
+	// 与服务器的 GetPlayerChar 对齐。预测死亡时仅保留供镜头和快照恢复使用的角色。
+	CCharacter *GetAliveCharacterById(int Id) { return Id >= 0 && Id < MAX_CLIENTS && m_Core.m_apCharacters[Id] ? m_apCharacters[Id] : nullptr; }
 	// 按值返回进入循环时的登记集合。循环内可删除角色，访问前仍用 ID 查当前对象。
 	CClientIdSet CharacterIds() const { return m_CharacterIds; }
 

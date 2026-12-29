@@ -208,7 +208,7 @@ public:
 	struct CActiveBind : CBindSlot
 	{
 		const CId m_Id;
-		CQpiBindRelease m_Gameplay;
+		CGameplayBindRelease m_Gameplay;
 		bool m_ReleaseOnly = false;
 		CQmShortcutHeldBind m_ShortcutState;
 		CActiveBind(int Key, int ModifierMask, CId Id) noexcept :
@@ -217,7 +217,13 @@ public:
 
 private:
 	std::vector<std::shared_ptr<CActiveBind>> m_vBinds;
-	CActiveBind *m_pPressing = nullptr;
+	// 按下回调可以重入并改写外层键位。只在回调执行期间保留这条栈链。
+	struct SPress
+	{
+		CActiveBind &m_Bind;
+		SPress *m_pPrevious;
+	};
+	SPress *m_pPressing = nullptr;
 	CId m_LastId = 0;
 	size_t m_PendingAdmissions = 0;
 
@@ -231,7 +237,22 @@ public:
 	CActiveBindStorage(const CActiveBindStorage &) = delete;
 	CActiveBindStorage &operator=(const CActiveBindStorage &) = delete;
 
-	CQpiBindRelease *Pressing() { return m_pPressing ? &m_pPressing->m_Gameplay : nullptr; }
+	CGameplayBindRelease *Pressing() { return m_pPressing ? &m_pPressing->m_Bind.m_Gameplay : nullptr; }
+
+	// 已按下的键被替换后，只能归还旧绑定真正接管的动作，不能向新命令发送松键。
+	// 组合命令可能先解绑再按下，正在执行的记录留到回调结束再判断是否需要松键。
+	void BindingChanged(CBindSlot Slot = EMPTY_BIND_SLOT) noexcept
+	{
+		const auto Matches = [&](const CActiveBind &Bind) {
+			return Slot == EMPTY_BIND_SLOT || Slot == Bind;
+		};
+		for(const auto &pBind : m_vBinds)
+			if(Matches(*pBind) && !pBind->m_ShortcutState.Restricted() && pBind->m_Gameplay.Pending())
+				pBind->m_ReleaseOnly = true;
+		for(auto *pPress = m_pPressing; pPress; pPress = pPress->m_pPrevious)
+			if(Matches(pPress->m_Bind))
+				pPress->m_Bind.m_ReleaseOnly = true;
+	}
 
 	// 浮层关闭时仍按住的游戏键只等一次真实松开。重复键不能再次执行绑定，
 	// 没有游戏动作的按键仍随浮层一起清空。
@@ -275,8 +296,9 @@ public:
 	{
 		// 断开或换图时控制器自己清按键。只归还仍由按键临时接管的配置，不能带到下一局。
 		const CId Last = m_LastId;
-		if(m_pPressing && m_pPressing->m_Gameplay.Pending())
-			Release(m_pPressing->m_Gameplay);
+		for(auto *pPress = m_pPressing; pPress; pPress = pPress->m_pPrevious)
+			if(pPress->m_Bind.m_Gameplay.Pending())
+				Release(pPress->m_Bind.m_Gameplay);
 		while(!m_vBinds.empty() && m_vBinds.front()->m_Id <= Last)
 		{
 			auto pBind = std::move(m_vBinds.front());
@@ -319,19 +341,22 @@ public:
 		const CId Id = ++m_LastId;
 		auto pBind = std::make_shared<CActiveBind>(Key, ModifierMask, Id);
 		++m_PendingAdmissions;
-		auto *pPrevious = std::exchange(m_pPressing, pBind.get());
+		SPress Pending{*pBind, m_pPressing};
+		m_pPressing = &Pending;
 		try
 		{
 			Execute();
 		}
 		catch(...)
 		{
-			m_pPressing = pPrevious;
+			m_pPressing = Pending.m_pPrevious;
 			--m_PendingAdmissions;
 			throw;
 		}
-		m_pPressing = pPrevious;
+		m_pPressing = Pending.m_pPrevious;
 		--m_PendingAdmissions;
+		if(pBind->m_ReleaseOnly && !pBind->m_Gameplay.Pending())
+			pBind->m_ReleaseOnly = false;
 		m_vBinds.push_back(std::move(pBind));
 		return true;
 	}
@@ -379,7 +404,7 @@ class CBinds : public CComponent
 	static void ConfigSaveCallback(IConfigManager *pConfigManager, void *pUserData);
 
 	int DetectDeepflyModeFromAllBinds() const;
-	void OnBindChanged(int Key, int Modifiers) const noexcept;
+	void OnBindChanged(int Key, int Modifiers) noexcept;
 
 	std::optional<std::string> GetKeyBindCommand(const CBindSlot &Slot, size_t MaxBytes = qm_bind_editor::MAX_CONFIG_LINE_BYTES) const;
 
@@ -397,7 +422,7 @@ public:
 	};
 
 	// 仅新按下命令的回调期间可登记动作和子 tick 瞄准。
-	CQpiBindRelease *Pressing() { return m_ActiveBinds.Pressing(); }
+	CGameplayBindRelease *Pressing() { return m_ActiveBinds.Pressing(); }
 	void OnFocusLost();
 
 	CBindsSpecial m_SpecialBinds;

@@ -8,45 +8,9 @@ inline VkFormat CCommandProcessorFragment_Vulkan::RenderTargetReadbackFormat() c
 	return VK_FORMAT_R8G8B8A8_UNORM;
 }
 
-inline bool CCommandProcessorFragment_Vulkan::CreateRenderTargetDescriptorSet(SRenderTarget &Target, size_t DescrIndex)
-{
-	auto &DescrSet = Target.m_aVKStandardTexturedDescrSets[DescrIndex];
-	VkDescriptorSetAllocateInfo DesAllocInfo{};
-	DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_StandardTextureDescrPool, &DescrSet, 1, &m_FrameProfileStats))
-		return false;
-	DesAllocInfo.descriptorSetCount = 1;
-	DesAllocInfo.pSetLayouts = &m_StandardTexturedDescriptorSetLayout;
-	if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSet.m_Descriptor) != VK_SUCCESS)
-	{
-		FreeDescriptorSetFromPool(DescrSet);
-		return false;
-	}
-	m_FrameProfileStats.m_DescriptorAllocations++;
-
-	VkDescriptorImageInfo ImageInfo{};
-	ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	ImageInfo.imageView = Target.m_ImageView;
-	ImageInfo.sampler = m_aSamplers[SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE];
-
-	VkWriteDescriptorSet DescriptorWrite{};
-	DescriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	DescriptorWrite.dstSet = DescrSet.m_Descriptor;
-	DescriptorWrite.dstBinding = 0;
-	DescriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	DescriptorWrite.descriptorCount = 1;
-	DescriptorWrite.pImageInfo = &ImageInfo;
-	vkUpdateDescriptorSets(m_VKDevice, 1, &DescriptorWrite, 0, nullptr);
-	return true;
-}
-
 inline void CCommandProcessorFragment_Vulkan::DestroyRenderTarget(SRenderTarget &Target, size_t FrameImageIndex)
 {
-	for(auto &DescrSet : Target.m_aVKStandardTexturedDescrSets)
-	{
-		FreeDescriptorSetFromPool(DescrSet);
-		DescrSet = {};
-	}
+	FreeDescriptorSetFromPool(Target.m_TextureSet);
 	if(Target.m_Framebuffer != VK_NULL_HANDLE)
 		vkDestroyFramebuffer(m_VKDevice, std::exchange(Target.m_Framebuffer, {}), nullptr);
 	if(Target.m_DepthImageView != VK_NULL_HANDLE)
@@ -187,7 +151,10 @@ inline bool CCommandProcessorFragment_Vulkan::CreateRenderTargetDepthRenderPass(
 	CreateInfo.pSubpasses = &Subpass;
 	CreateInfo.dependencyCount = 2;
 	CreateInfo.pDependencies = aDependencies.data();
-	return vkCreateRenderPass(m_VKDevice, &CreateInfo, nullptr, &RenderPass) == VK_SUCCESS;
+	if(vkCreateRenderPass(m_VKDevice, &CreateInfo, nullptr, &RenderPass) == VK_SUCCESS)
+		return true;
+	RenderPass = VK_NULL_HANDLE;
+	return false;
 }
 
 inline bool CCommandProcessorFragment_Vulkan::SupportsRenderTargetReadback() const
@@ -387,7 +354,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Create(const CCom
 		Info.layers = 1;
 		return vkCreateFramebuffer(m_VKDevice, &Info, nullptr, &Target.m_Framebuffer) == VK_SUCCESS;
 	};
-	if(!CreateAttachments() || !CreateRenderTargetDescriptorSet(Target, 0) || !CreateRenderTargetDescriptorSet(Target, 1))
+	if(!CreateAttachments() || !CreateImageDescriptor(Target.m_TextureSet, m_StandardTexturedDescriptorSetLayout, Target.m_ImageView, m_aSamplers[SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE]))
 	{
 		DestroyRenderTarget(Target);
 		return false;
@@ -659,7 +626,7 @@ inline ERunCommandReturnTypes CCommandProcessorFragment_Vulkan::DispatchTargetDr
 		return RUN_COMMAND_COMMAND_HANDLED;
 	auto &Target = m_vRenderTargets[Id];
 	const VkImage Image = Target.m_ResolveImage != VK_NULL_HANDLE ? Target.m_ResolveImage : Target.m_Image;
-	if(Image == VK_NULL_HANDLE || Target.m_aVKStandardTexturedDescrSets[GetAddressModeIndex(pCommand->m_State)].m_Descriptor == VK_NULL_HANDLE)
+	if(Image == VK_NULL_HANDLE || Target.m_TextureSet.m_Descriptor == VK_NULL_HANDLE)
 		return RUN_COMMAND_COMMAND_HANDLED;
 
 	const auto Plan = QmVulkanTargetSamplePlan(Id, m_TargetPass.m_Id, Target.m_Layout);
@@ -685,7 +652,7 @@ inline void CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_Draw_FillExecuteB
 {
 	// 主线程固定本次采样的实际句柄。目标表可能扩容或复用逻辑编号，旧对象随帧栅栏退役。
 	const auto &Target = m_vRenderTargets[pCommand->m_TargetId];
-	ExecBuffer.m_TextureDescriptor = Target.m_aVKStandardTexturedDescrSets[GetAddressModeIndex(pCommand->m_State)].m_Descriptor;
+	ExecBuffer.m_TextureDescriptor = Target.m_TextureSet.m_Descriptor;
 	ExecBuffer.m_IndexBuffer = m_IndexBuffer;
 	ExecBuffer.m_EstimatedRenderCallCount = 1;
 	ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
@@ -828,7 +795,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_GaussianBlurPass(
 		ExecBuffer.m_Scissor = ScissorAt(0);
 	BindPipeline(0, CommandBuffer, ExecBuffer, PipeLine);
 
-	BindDescriptors(0, CommandBuffer, PipeLayout, {Source.m_aVKStandardTexturedDescrSets[VULKAN_BACKEND_ADDRESS_MODE_CLAMP_EDGES].m_Descriptor});
+	BindDescriptors(0, CommandBuffer, PipeLayout, {Source.m_TextureSet.m_Descriptor});
 
 	SUniformGaussianBlur PushConstants{};
 	const bool Gaussian = pCommand->m_Mode == IGraphics::EBlurMode::GAUSSIAN;

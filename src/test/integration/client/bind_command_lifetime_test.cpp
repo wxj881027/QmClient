@@ -211,7 +211,7 @@ TEST(BindCommandLifetime, OverlayReleaseEndsTheOriginalFireWithoutExecutingRebou
 	ASSERT_TRUE(State.m_Binds.Bind(KEY_X, "+fire"));
 	ASSERT_TRUE(State.m_ActiveBinds.Press(KEY_X, KeyModifier::NONE, [&]() {
 		CBinds::ExecuteCommand(pConsole.get(), State.m_Binds.Get(KEY_X, KeyModifier::NONE), false, true, IConsole::CLIENT_ID_UNSPECIFIED);
-		State.m_ActiveBinds.Pressing()->Button(0, CQpiBindRelease::EButton::FIRE, true);
+		State.m_ActiveBinds.Pressing()->Button(0, CGameplayBindRelease::EButton::FIRE, true);
 	}));
 	ASSERT_TRUE(State.m_Binds.Bind(KEY_X, "+mark"));
 	State.m_ActiveBinds.RetainReleases();
@@ -229,7 +229,7 @@ TEST(BindCommandLifetime, InterruptedDummyBindReleasesOnlyTemporaryControlAndRes
 	auto pConsole = CreateConsole(CFGFLAG_CLIENT);
 	struct SButtons
 	{
-		CQpiBindRelease m_Held;
+		CGameplayBindRelease m_Held;
 		std::vector<std::string> m_vReleased;
 	} Buttons;
 	const auto Toggle = [](IConsole::IResult *pResult, void *pUser) {
@@ -245,4 +245,34 @@ TEST(BindCommandLifetime, InterruptedDummyBindReleasesOnlyTemporaryControlAndRes
 	Buttons.m_Held.ReleaseToConsole(0, pConsole.get());
 	Buttons.m_Held.ReleaseToConsole(0, pConsole.get());
 	EXPECT_EQ(Buttons.m_vReleased, (std::vector<std::string>{"cl_dummy_control", "cl_dummy_hook"}));
+}
+
+TEST(BindCommandLifetime, ReplacedComboOnlyReleasesTheActionsThatActuallyRan)
+{
+	auto pConsole = CreateConsole(CFGFLAG_CLIENT);
+	SExecution State;
+	pConsole->Register("+fire", "", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUser) {
+		auto &Execution = *static_cast<SExecution *>(pUser);
+		RecordStroke(pResult, pUser);
+		if(auto *pPress = Execution.m_ActiveBinds.Pressing())
+			pPress->Button(0, CGameplayBindRelease::EButton::FIRE, pResult->GetInteger(0) != 0); }, &State, "");
+	pConsole->Register("replace", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUser) {
+		auto &Execution = *static_cast<SExecution *>(pUser);
+		ASSERT_TRUE(Execution.m_Binds.Bind(KEY_X, "+mark"));
+		Execution.m_ActiveBinds.BindingChanged({KEY_X, KeyModifier::NONE}); }, &State, "");
+	pConsole->Register("+mark", "", CFGFLAG_CLIENT, Mark, &State, "");
+	ASSERT_TRUE(State.m_Binds.Bind(KEY_X, "replace; +fire"));
+	ASSERT_TRUE(State.m_ActiveBinds.Press(KEY_X, KeyModifier::NONE, [&] {
+		CBinds::ExecuteCommand(pConsole.get(), State.m_Binds.Get(KEY_X, KeyModifier::NONE), false, true, IConsole::CLIENT_ID_UNSPECIFIED);
+	}));
+	EXPECT_STREQ(State.m_Binds.Get(KEY_X, KeyModifier::NONE), "+mark");
+	EXPECT_FALSE(State.m_ActiveBinds.CanRepeat(KEY_X));
+	const auto Id = State.m_ActiveBinds.Find([](const auto &Bind) { return Bind.m_Key == KEY_X; });
+	ASSERT_TRUE(State.m_ActiveBinds.Update(Id, [&](CActiveBindStorage::CActiveBind &Bind) {
+		EXPECT_TRUE(Bind.m_ReleaseOnly);
+		Bind.m_Gameplay.ReleaseToConsole(0, pConsole.get());
+		return false;
+	}));
+	EXPECT_EQ(State.m_vStrokes, (std::vector<int>{1, 0}));
+	EXPECT_EQ(State.m_Markers, 0);
 }

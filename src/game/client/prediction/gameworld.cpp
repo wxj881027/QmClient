@@ -259,8 +259,9 @@ struct CGameWorld::SCharacterGrid
 		for(int Id : m_World.m_CharacterIds)
 		{
 			const auto *pCore = m_World.m_Core.m_apCharacters[Id];
-			const auto *pCharacter = m_World.m_apCharacters[Id];
-			if(!pCore || !pCharacter || pCore != pCharacter->Core() || !Index.Include(Id, pCore->m_Pos))
+			auto *pCharacter = m_World.m_apCharacters[Id];
+			// 保留登记编号顺序。预期的空物理槽不占空间索引，也不会让整群人回退到遍历。
+			if(!pCharacter || pCore != pCharacter->PhysicsCore() || (pCore && !Index.Include(Id, pCore->m_Pos)))
 				return;
 			++Included;
 		}
@@ -279,7 +280,7 @@ void CGameWorld::QueryArea(int Type, vec2 From, vec2 To, float Radius, F &&Visit
 	}
 	// 死亡角色仍供回滚和镜头查询，但不得拦截弹道或占用队伍的爆炸名额。
 	auto VisitAlive = [&](CEntity *pEntity) {
-		return static_cast<CCharacter *>(pEntity)->m_PredictedDead || Visit(pEntity);
+		return static_cast<CCharacter *>(pEntity)->IsPredictedDead() || Visit(pEntity);
 	};
 	if(!m_pCharacterGrid || !m_pCharacterGrid->Query(From, To, Radius, VisitAlive))
 		QueryEntities(Type, VisitAlive);
@@ -320,7 +321,7 @@ CGameWorld::SCharacterHit CGameWorld::FindFirstCharacterInRadius(int ClientId, v
 	if(ClientId < 0 || ClientId >= MAX_CLIENTS || m_aEntities[ENTTYPE_CHARACTER].m_Count > MAX_CLIENTS)
 		return {};
 	auto *pChar = static_cast<CCharacter *>(GetEntity(ClientId, ENTTYPE_CHARACTER));
-	if(!pChar)
+	if(!pChar || pChar->IsPredictedDead())
 		return {};
 	const float Distance = QmPhysics::DistanceInsideRadius(pChar->m_Pos, Pos, Radius + pChar->m_ProximityRadius);
 	return Distance >= 0.0f ? SCharacterHit{pChar, Distance} : SCharacterHit{};
@@ -546,7 +547,7 @@ void CGameWorld::RegisterCharacter(CCharacter *pChar)
 			m_CharacterIdsUnique = false;
 		m_apCharacters[Id] = pChar;
 		m_CharacterIds.insert(Id);
-		m_Core.m_apCharacters[Id] = &pChar->m_Core;
+		m_Core.m_apCharacters[Id] = pChar->PhysicsCore();
 	}
 	else
 		m_CharacterIdsUnique = false;
@@ -555,10 +556,10 @@ void CGameWorld::RegisterCharacter(CCharacter *pChar)
 void CGameWorld::LinkCharacterHook(CCharacter &Character)
 {
 	const int TargetId = Character.m_Core.HookedPlayer();
-	if(TargetId == -1)
+	if(TargetId == -1 || Character.IsPredictedDead())
 		return;
 	// 目标可能在另一份快照里才恢复。钩子编号不变时核心不会再次触发换钩。
-	if(auto *pTarget = GetCharacterById(TargetId))
+	if(auto *pTarget = GetAliveCharacterById(TargetId))
 		pTarget->m_Core.m_AttachedPlayers.insert(Character.GetCid());
 	else
 		m_PendingHookLinks.insert(Character.GetCid());
@@ -647,8 +648,8 @@ void CCharOrder::DetectStrongHook(CGameWorld &World, CTeamsCore &Teams, int Loca
 		From.m_Prev.m_Direction != From.m_Cur.m_Direction || To.m_Prev.m_Direction != To.m_Cur.m_Direction)
 		return;
 
-	const CCharacter *pFrom = World.GetCharacterById(From.m_Id);
-	const CCharacter *pTo = World.GetCharacterById(To.m_Id);
+	const CCharacter *pFrom = World.GetAliveCharacterById(From.m_Id);
+	const CCharacter *pTo = World.GetAliveCharacterById(To.m_Id);
 	if(!pFrom || !pTo)
 		return;
 	const int LastSample = std::min(m_aLastHookSample[To.m_Id], m_aLastHookSample[From.m_Id]);
@@ -1055,11 +1056,10 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 	if(Hits.empty())
 		return;
 	// 同次爆炸只改变速度、受击记录和预测干扰标记，发射者的区域与命中权限保持不变。
-	CCharacter *pOwnerChar = GetCharacterById(Owner);
-	const float Strength = pOwnerChar ? pOwnerChar->GetTuning(pOwnerChar->CurrentTuneZone())->m_ExplosionStrength : GlobalTuning()->m_ExplosionStrength;
 	// 服务器保留原发射者的调参区，但死亡后按无存活角色处理命中权限。
-	if(pOwnerChar && pOwnerChar->m_PredictedDead)
-		pOwnerChar = nullptr;
+	auto *pSource = GetCharacterById(Owner);
+	const float Strength = pSource ? pSource->GetTuning(pSource->CurrentTuneZone())->m_ExplosionStrength : GlobalTuning()->m_ExplosionStrength;
+	auto *pOwnerChar = GetAliveCharacterById(Owner);
 	const bool CanHitOthers = pOwnerChar ? !pOwnerChar->GrenadeHitDisabled() : g_Config.m_SvHit;
 	const bool LimitPerTeam = !CanHitOthers || NoDamage;
 	CClientIdSet HitTeams;
@@ -1203,6 +1203,11 @@ try
 	if(pExisting && pExisting->Match(Data))
 	{
 		pExisting->Keep();
+		if(pExisting->m_InferredOwner && Data.m_ExtraInfo)
+		{
+			pExisting->m_Owner = Data.m_Owner;
+			pExisting->m_InferredOwner = false;
+		}
 		if(pExisting->m_Type == WEAPON_SHOTGUN && m_WorldConfig.m_IsDDRace)
 			pExisting->m_LifeSpan = pExisting->CalcLifeSpan();
 		return;
@@ -1225,6 +1230,8 @@ try
 			CCharacter *pClosest = nullptr;
 			QueryEntities(ENTTYPE_CHARACTER, [&](CEntity *pEnt) {
 				auto *pChar = static_cast<CCharacter *>(pEnt);
+				if(pChar->IsPredictedDead())
+					return true;
 				const float Squared = distance_squared(Prev ? pChar->m_PrevPrevPos : pChar->m_PrevPos, NetPos);
 				if(Squared > Second * Second)
 					return true;
@@ -1246,7 +1253,10 @@ try
 	}
 	auto *pNew = NewEntity<CProjectile>(ObjId, &Data);
 	if(!Data.m_ExtraInfo)
+	{
 		pNew->m_Owner = Owner;
+		pNew->m_InferredOwner = Owner >= 0;
+	}
 	InsertEntity(pNew);
 }
 catch(const std::bad_alloc &)
@@ -1324,8 +1334,7 @@ try
 	else if(Data.m_Type == LASERTYPE_PLASMA)
 	{
 		auto *pPlasma = static_cast<CPlasma *>(GetEntity(ObjId, ENTTYPE_PLASMA));
-		const auto *pTarget = GetCharacterById(Data.m_Owner);
-		if(!pTarget || pTarget->m_PredictedDead)
+		if(!GetAliveCharacterById(Data.m_Owner))
 		{
 			if(pPlasma)
 				pPlasma->Reset();
@@ -1443,10 +1452,10 @@ bool CGameWorld::NetObjEnd()
 	{
 		for(const int Id : CharacterIds())
 		{
-			auto *pChar = GetCharacterById(Id);
+			auto *pChar = GetAliveCharacterById(Id);
 			if(!pChar || pChar->IsMarkedForDestroy())
 				continue;
-			auto *pHookedChar = GetCharacterById(pChar->m_Core.HookedPlayer());
+			auto *pHookedChar = GetAliveCharacterById(pChar->m_Core.HookedPlayer());
 			if(!pHookedChar || !pHookedChar->IsMarkedForDestroy())
 				continue;
 			pHookedChar->m_Pos = pHookedChar->m_Core.m_Pos = pChar->m_Core.m_HookPos;
@@ -1480,7 +1489,7 @@ bool CGameWorld::NetObjEnd()
 			if(!pEntity->m_pStorage)
 				continue;
 			auto *pPlasma = static_cast<CPlasma *>(pEntity);
-			if(pPlasma->m_Observation && !GetCharacterById(pPlasma->m_ForClientId))
+			if(pPlasma->m_Observation && !GetAliveCharacterById(pPlasma->m_ForClientId))
 				pPlasma->Destroy();
 		}
 	}
@@ -1931,7 +1940,7 @@ bool CGameWorld::PredictFreezeCorrection(CGameWorld &From, int ClientId, int Del
 {
 	if(this == &From)
 		return false;
-	const auto *pLocal = From.GetCharacterById(ClientId);
+	const auto *pLocal = From.GetAliveCharacterById(ClientId);
 	// 显示校正量上限为 min(冻结剩余时间, 冻结累计)。上限非正时无需外推。
 	// 练习分支可能在绘制前切换世界；随机流与调试输出也必须保留实际步进。
 	if((!pLocal || pLocal->m_FreezeTime <= 0 || pLocal->m_FreezeAccumulation <= 0) &&
@@ -1950,7 +1959,7 @@ bool CGameWorld::PredictFreezeCorrection(CGameWorld &From, int ClientId, int Del
 	bool Frozen = false;
 	for(int i = 0; i < Delay; ++i)
 	{
-		auto *pExtra = GetCharacterById(ClientId);
+		auto *pExtra = GetAliveCharacterById(ClientId);
 		if(!pExtra)
 			break;
 		if(Frozen && pExtra->m_AliveAccumulation > 0)
@@ -2035,10 +2044,11 @@ CEntity *CGameWorld::RestoreType(const CGameWorld &From, const SPreparedCopy &Co
 			const int Id = pCopy->GetCid();
 			if(DirectIds)
 			{
-				if(m_apCharacters[Id] != pCopy || m_Core.m_apCharacters[Id] != &pCopy->m_Core)
+				auto *pCore = pCopy->PhysicsCore();
+				if(m_apCharacters[Id] != pCopy || m_Core.m_apCharacters[Id] != pCore)
 				{
 					m_apCharacters[Id] = pCopy;
-					m_Core.m_apCharacters[Id] = &pCopy->m_Core;
+					m_Core.m_apCharacters[Id] = pCore;
 				}
 			}
 			else if(GetCharacterById(Id))
@@ -2278,7 +2288,7 @@ bool CGameWorld::AdoptPracticeRebind(CGameWorld &Candidate, SPracticeGunParticip
 		       Ids.m_Dummy < MAX_CLIENTS && Ids.m_Dummy != Ids.m_Local;
 	};
 	const auto HasParticipant = [&](int Id) {
-		const auto *pChar = Candidate.GetCharacterById(Id);
+		const auto *pChar = Candidate.GetAliveCharacterById(Id);
 		return pChar && pChar->m_InList && pChar->m_pGameWorld == &Candidate;
 	};
 	if(&Candidate == this || Candidate.m_pCollision != m_pCollision || !Valid(Previous) || !Valid(Next) ||

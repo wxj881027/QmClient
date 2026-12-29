@@ -91,7 +91,7 @@ void CDragger::Tick()
 		m_TargetId = Selected.m_pCharacter ? Selected.m_pCharacter->GetCid() : -1;
 	}
 
-	CCharacter *pTarget = GameWorld()->GetCharacterById(m_TargetId);
+	CCharacter *pTarget = GameWorld()->GetAliveCharacterById(m_TargetId);
 	if(!pTarget)
 	{
 		m_TargetId = -1;
@@ -178,7 +178,7 @@ std::optional<CLaserData> CDragger::RenderData(int Team)
 	if(!QmPracticeSwitchActive(IsSwitchLayer, m_Number, Team, (int)vSwitchers.size(), SwitchStatus))
 		return std::nullopt;
 
-	CCharacter *pTarget = m_TargetId >= 0 ? GameWorld()->GetCharacterById(m_TargetId) : nullptr;
+	CCharacter *pTarget = m_TargetId >= 0 ? GameWorld()->GetAliveCharacterById(m_TargetId) : nullptr;
 	CLaserData Data = {};
 	Data.m_From = m_Pos;
 	Data.m_To = pTarget != nullptr ? pTarget->m_Pos : m_Pos;

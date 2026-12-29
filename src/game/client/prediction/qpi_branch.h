@@ -64,7 +64,7 @@ class CQpiBranch
 					Tuning.m_HookDragAccel.Get(), Tuning.m_HookDragSpeed.Get(), Tuning.m_PlayerHooking.Get()},
 				SQpiFreeze::Predicted(Player), Core.m_AttachedPlayers,
 				Core.m_NewHook, Core.m_EndlessHook, Core.m_HookHitDisabled, Core.m_CollisionDisabled,
-				Core.m_Super, Core.m_Solo, Teams.GetSolo(Player.GetId()), Player.m_PredictedDead};
+				Core.m_Super, Core.m_Solo, Teams.GetSolo(Player.GetId()), Player.IsPredictedDead()};
 		}
 	};
 
@@ -95,7 +95,7 @@ class CQpiBranch
 	// 位移、速度和冻区必须以同一个世界 tick 比较。抛钩相差一拍，角色正常移动的距离不算误差。
 	static float CompareMotion(const CCharacter &Now, const CCharacter &Late)
 	{
-		if(Now.m_PredictedDead != Late.m_PredictedDead)
+		if(Now.IsPredictedDead() != Late.IsPredictedDead())
 			return 1.0f;
 		const auto &A = *Now.Core();
 		const auto &B = *Late.Core();
@@ -278,8 +278,8 @@ public:
 	{
 		auto &Flight = m_Flight;
 		const int Tick = Actual.GameTick();
-		const auto *pMain = Actual.GetCharacterById(LocalId);
-		if(!pInput || !pInput->m_Hook || !pMain || pMain->m_PredictedDead ||
+		const auto *pMain = Actual.GetAliveCharacterById(LocalId);
+		if(!pInput || !pInput->m_Hook || !pMain ||
 			(pMain->Core()->m_HookState != HOOK_FLYING && pMain->Core()->m_HookState != HOOK_GRABBED))
 		{
 			Flight.Stop();

@@ -71,6 +71,7 @@ namespace vulkan_swapchain
 #include <engine/client/backend/material_indices.h>
 #include <engine/client/backend/vulkan/backend_vulkan.h>
 #include <engine/client/backend/vulkan/backend_vulkan_qm_ext.h>
+#include <engine/client/backend/vulkan/vulkan_descriptors.h>
 #include <engine/client/backend/vulkan/vulkan_diagnostics.h>
 #include <engine/client/backend/vulkan/vulkan_image_uploads.h>
 #include <engine/client/backend/vulkan/vulkan_multi_draw.h>
@@ -216,14 +217,8 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkMemoryPropertyFlags m_Properties = 0;
 	};
 
-	struct SDeviceDescriptorPools;
-
-	struct SDeviceDescriptorSet
-	{
-		VkDescriptorSet m_Descriptor = VK_NULL_HANDLE;
-		SDeviceDescriptorPools *m_pPools = nullptr;
-		size_t m_PoolIndex = std::numeric_limits<size_t>::max();
-	};
+	using SDeviceDescriptorSet = vulkan_descriptors::SSet;
+	using SDeviceDescriptorPools = vulkan_descriptors::SPools;
 
 	// 描述符归资源所有，动态偏移只属于这一次绘制。不能把偏移写回并发复用的描述符。
 	struct SDescriptorBinding
@@ -233,21 +228,6 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		uint32_t m_Offset = STATIC_OFFSET;
 
 		bool operator==(const SDescriptorBinding &) const = default;
-	};
-
-	struct SDeviceDescriptorPool
-	{
-		VkDescriptorPool m_Pool;
-		VkDeviceSize m_Size = 0;
-		VkDeviceSize m_CurSize = 0;
-	};
-
-	struct SDeviceDescriptorPools
-	{
-		std::vector<SDeviceDescriptorPool> m_vPools;
-		VkDeviceSize m_DefaultAllocSize = 0;
-		uint32_t m_DescriptorsPerSet = 1;
-		bool m_IsUniformPool = false;
 	};
 
 	// some mix of queue and binary tree
@@ -571,14 +551,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkImage m_DepthImage = VK_NULL_HANDLE;
 		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_DepthImageMem;
 		VkImageView m_DepthImageView = VK_NULL_HANDLE;
-		std::array<SDeviceDescriptorSet, 2> m_aVKStandardTexturedDescrSets;
+		// 离屏图像始终使用边缘夹取，所有绘制和滤镜共用这一套描述符。
+		SDeviceDescriptorSet m_TextureSet;
 
 		bool CanDiscardForFilter() const { return !m_Attachments.Multisampled() && !m_Attachments.HasDepth(); }
 
 		bool CanFilterInto(const SRenderTarget &Destination) const
 		{
 			return m_Image != VK_NULL_HANDLE && m_Image != Destination.m_Image && m_Layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
-			       m_aVKStandardTexturedDescrSets[VULKAN_BACKEND_ADDRESS_MODE_CLAMP_EDGES].m_Descriptor != VK_NULL_HANDLE &&
+			       m_TextureSet.m_Descriptor != VK_NULL_HANDLE &&
 			       Destination.m_Framebuffer != VK_NULL_HANDLE;
 		}
 	};
@@ -1220,7 +1201,9 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 private:
 	std::vector<VkImageView> m_vSwapChainImageViewList;
-	std::vector<SSwapChainMultiSampleImage> m_vSwapChainMultiSamplingImages;
+	// 所有窗口帧只在同一图形队列录制颜色输出。按交换链图像保留单采样结果，
+	// 同一逻辑帧内的中间 LOAD 共用一张多采样工作图，不交给呈现或读回。
+	SSwapChainMultiSampleImage m_SwapChainMultiSampleImage{};
 	std::vector<VkFramebuffer> m_vFramebufferList;
 	// 交换链图像的提交栅栏同时保护主命令、上传、分段 secondary 和延迟销毁对象。
 	// 上传在前，绘制在后，可以直接把整个数组或仅绘制部分交给图形队列。
@@ -2075,29 +2058,6 @@ protected:
 			});
 	}
 
-	void FreeImageMemBlock(SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> &Block)
-	{
-		if(!m_VulkanInitializationComplete)
-		{
-			if(!Block.m_pHeap && Block.m_BufferMem.m_Mem != VK_NULL_HANDLE)
-			{
-				vkFreeMemory(m_VKDevice, Block.m_BufferMem.m_Mem, nullptr);
-				m_pTextureMemoryUsage->fetch_sub(Block.m_BufferMem.m_Size, std::memory_order_relaxed);
-			}
-			Block = {};
-			return;
-		}
-
-		if(!Block.m_pHeap)
-		{
-			CurrentFrame().m_vDelayedBuffers.push_back({Block.m_Buffer, Block.m_BufferMem});
-		}
-		else
-		{
-			m_ImageBufferCaches[Block.m_ImageMemoryBits].FreeMemBlock(Block, m_CurImageIndex);
-		}
-	}
-
 	[[nodiscard]] bool MapFramePage(SStreamAllocation &Page, size_t Capacity, EMemoryBlockUsage Kind, VkBufferUsageFlags Usage)
 	{
 		if(!CreateBuffer(Capacity, Kind, Usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, Page.m_Buffer, Page.m_BufferMem))
@@ -2211,19 +2171,29 @@ protected:
 		Block = {};
 	}
 
-	void DestroyTexture(CTexture &Texture, size_t FrameImageIndex)
+	void DestroyTextures(std::span<CTexture> Textures, size_t FrameImageIndex)
 	{
-		FreeDescriptorSetFromPool(Texture.m_VKTextDescrSet);
-		DestroyTexturedStandardDescriptorSets(Texture, 0);
-		DestroyTexturedStandardDescriptorSets(Texture, 1);
-		DestroyTextured3DStandardDescriptorSets(Texture);
-
-		if(Texture.m_ImgView != VK_NULL_HANDLE)
-			vkDestroyImageView(m_VKDevice, std::exchange(Texture.m_ImgView, {}), nullptr);
-		if(Texture.m_Img3DView != VK_NULL_HANDLE)
-			vkDestroyImageView(m_VKDevice, std::exchange(Texture.m_Img3DView, {}), nullptr);
-		DestroyCompletedImage(Texture.m_Img, Texture.m_ImgMem, FrameImageIndex);
-		DestroyCompletedImage(Texture.m_Img3D, Texture.m_Img3DMem, FrameImageIndex);
+		if(Textures.empty())
+			return;
+		// 同一次提交中的纹理已经过栅栏。按实际所属池分批归还，再销毁图像视图。
+		FreeDescriptorSets([&](auto Drop) {
+			for(auto &Texture : Textures)
+			{
+				for(auto &Set : Texture.m_aVKStandardTexturedDescrSets)
+					Drop(Set);
+				Drop(Texture.m_VKStandard3DTexturedDescrSet);
+				Drop(Texture.m_VKTextDescrSet);
+			}
+		});
+		for(auto &Texture : Textures)
+		{
+			if(Texture.m_ImgView != VK_NULL_HANDLE)
+				vkDestroyImageView(m_VKDevice, std::exchange(Texture.m_ImgView, {}), nullptr);
+			if(Texture.m_Img3DView != VK_NULL_HANDLE)
+				vkDestroyImageView(m_VKDevice, std::exchange(Texture.m_Img3DView, {}), nullptr);
+			DestroyCompletedImage(Texture.m_Img, Texture.m_ImgMem, FrameImageIndex);
+			DestroyCompletedImage(Texture.m_Img3D, Texture.m_Img3DMem, FrameImageIndex);
+		}
 	}
 
 	void ReclaimRenderTargetsAfterGraphicsIdle()
@@ -2248,11 +2218,7 @@ protected:
 		});
 		ClearDelayedBuffers(FrameImageIndex);
 
-		// clear pending textures, that require deletion
-		for(auto &Texture : m_vFrames[FrameImageIndex].m_vDelayedTextures)
-		{
-			DestroyTexture(Texture, FrameImageIndex);
-		}
+		DestroyTextures(m_vFrames[FrameImageIndex].m_vDelayedTextures, FrameImageIndex);
 		m_vFrames[FrameImageIndex].m_vDelayedTextures.clear();
 
 		if(!ReuseAllocations)
@@ -3038,14 +3004,9 @@ protected:
 				SetError(GFX_ERROR_TYPE_RENDER_CMD_FAILED, "Creating the texture image view failed.");
 				return false;
 			}
-			VkSampler ImgSampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_REPEAT);
-			Texture.m_aSamplers[0] = ImgSampler;
-			ImgSampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
-			Texture.m_aSamplers[1] = ImgSampler;
-
-			if(!CreateNewTexturedStandardDescriptorSets(ImageIndex, 0))
-				return false;
-			if(!CreateNewTexturedStandardDescriptorSets(ImageIndex, 1))
+			Texture.m_aSamplers[0] = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_REPEAT);
+			Texture.m_aSamplers[1] = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
+			if(!CreateImageDescriptors(Texture.m_aVKStandardTexturedDescrSets, m_StandardTexturedDescriptorSetLayout, Texture.m_ImgView, Texture.m_aSamplers))
 				return false;
 		}
 
@@ -3092,7 +3053,7 @@ protected:
 			VkSampler ImgSampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_2D_TEXTURE_ARRAY);
 			Texture.m_Sampler3D = ImgSampler;
 
-			if(!CreateNew3DTexturedStandardDescriptorSets(ImageIndex))
+			if(!CreateImageDescriptor(Texture.m_VKStandard3DTexturedDescrSet, m_Standard3DTexturedDescriptorSetLayout, Texture.m_Img3DView, Texture.m_Sampler3D))
 			{
 				return false;
 			}
@@ -3277,10 +3238,8 @@ protected:
 
 		if(vkBindImageMemory(m_VKDevice, Image, ImageMemory.m_BufferMem.m_Mem, ImageMemory.m_HeapData.m_OffsetToAlign) != VK_SUCCESS)
 		{
-			FreeImageMemBlock(ImageMemory);
-			vkDestroyImage(m_VKDevice, Image, nullptr);
-			Image = VK_NULL_HANDLE;
-			ImageMemory = {};
+			// 绑定失败的图像从未提交，不应占用下一帧的延迟回收队列。
+			DestroyCompletedImage(Image, ImageMemory, m_CurImageIndex);
 			return false;
 		}
 
@@ -5143,81 +5102,63 @@ public:
 
 	[[nodiscard]] bool CreateImageViews()
 	{
-		m_vSwapChainImageViewList.resize(m_SwapChainImageCount);
-
-		for(size_t i = 0; i < m_SwapChainImageCount; i++)
+		try
 		{
-			VkImageViewCreateInfo CreateInfo{};
-			CreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-			CreateInfo.image = m_vSwapChainImages[i];
-			CreateInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-			CreateInfo.format = m_VKSurfFormat.format;
-			CreateInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-			CreateInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			CreateInfo.subresourceRange.baseMipLevel = 0;
-			CreateInfo.subresourceRange.levelCount = 1;
-			CreateInfo.subresourceRange.baseArrayLayer = 0;
-			CreateInfo.subresourceRange.layerCount = 1;
-
-			if(vkCreateImageView(m_VKDevice, &CreateInfo, nullptr, &m_vSwapChainImageViewList[i]) != VK_SUCCESS)
+			m_vSwapChainImageViewList.reserve(m_SwapChainImageCount);
+		}
+		catch(const std::bad_alloc &)
+		{
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Could not allocate swap chain image views.");
+			return false;
+		}
+		for(const VkImage Image : m_vSwapChainImages)
+		{
+			const VkImageView View = CreateImageView(Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+			if(View == VK_NULL_HANDLE)
 			{
 				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Could not create image views for the swap chain framebuffers.");
 				return false;
 			}
+			m_vSwapChainImageViewList.push_back(View);
 		}
-
 		return true;
 	}
 
 	void DestroyImageViews()
 	{
-		for(auto &ImageView : m_vSwapChainImageViewList)
-		{
-			vkDestroyImageView(m_VKDevice, ImageView, nullptr);
-		}
-
+		for(const VkImageView View : m_vSwapChainImageViewList)
+			vkDestroyImageView(m_VKDevice, View, nullptr);
 		m_vSwapChainImageViewList.clear();
 	}
 
-	[[nodiscard]] bool CreateMultiSamplerImageAttachments()
+	[[nodiscard]] bool CreateSwapMultisampleImage()
 	{
-		m_vSwapChainMultiSamplingImages.resize(m_SwapChainImageCount);
-		if(HasMultiSampling())
-		{
-			for(size_t i = 0; i < m_SwapChainImageCount; ++i)
-			{
-				if(!CreateImage(m_VKSwapImgAndViewportExtent.m_SwapImageViewport.width, m_VKSwapImgAndViewportExtent.m_SwapImageViewport.height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, m_vSwapChainMultiSamplingImages[i].m_Image, m_vSwapChainMultiSamplingImages[i].m_ImgMem, VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
-					return false;
-				m_vSwapChainMultiSamplingImages[i].m_ImgView = CreateImageView(m_vSwapChainMultiSamplingImages[i].m_Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
-				if(m_vSwapChainMultiSamplingImages[i].m_ImgView == VK_NULL_HANDLE)
-				{
-					SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the multisample image view failed.");
-					return false;
-				}
-			}
-		}
+		if(!HasMultiSampling())
+			return true;
 
+		const VkExtent2D Size = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+		auto &Samples = m_SwapChainMultiSampleImage;
+		if(!CreateImage(Size.width, Size.height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, Samples.m_Image, Samples.m_ImgMem,
+			   VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+			return false;
+		Samples.m_ImgView = CreateImageView(Samples.m_Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+		if(Samples.m_ImgView == VK_NULL_HANDLE)
+		{
+			DestroySwapMultisampleImage();
+			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the multisample image view failed.");
+			return false;
+		}
 		return true;
 	}
 
-	void DestroyMultiSamplerImageAttachments()
+	void DestroySwapMultisampleImage()
 	{
-		if(HasMultiSampling())
-		{
-			for(auto &MultiSampleImage : m_vSwapChainMultiSamplingImages)
-			{
-				if(MultiSampleImage.m_ImgView != VK_NULL_HANDLE)
-					vkDestroyImageView(m_VKDevice, MultiSampleImage.m_ImgView, nullptr);
-				if(MultiSampleImage.m_Image != VK_NULL_HANDLE)
-					vkDestroyImage(m_VKDevice, MultiSampleImage.m_Image, nullptr);
-				FreeImageMemBlock(MultiSampleImage.m_ImgMem);
-				MultiSampleImage = {};
-			}
-		}
-		m_vSwapChainMultiSamplingImages.clear();
+		// 此时设备已空闲、已丢失，或附件创建失败且从未提交。按实际持有的句柄回收，
+		// 不能依赖下一条交换链的采样设置，也不再等待旧帧槽被复用。
+		auto &Samples = m_SwapChainMultiSampleImage;
+		if(Samples.m_ImgView != VK_NULL_HANDLE)
+			vkDestroyImageView(m_VKDevice, std::exchange(Samples.m_ImgView, {}), nullptr);
+		DestroyCompletedImage(Samples.m_Image, Samples.m_ImgMem, m_CurImageIndex);
 	}
 
 	[[nodiscard]] VkFormat RenderTargetReadbackFormat() const;
@@ -5289,6 +5230,7 @@ public:
 
 		if(vkCreateRenderPass(m_VKDevice, &CreateRenderPassInfo, nullptr, &RenderPass) != VK_SUCCESS)
 		{
+			RenderPass = VK_NULL_HANDLE;
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the render pass failed.");
 			return false;
 		}
@@ -5338,33 +5280,11 @@ public:
 
 	[[nodiscard]] bool CreateFramebuffers()
 	{
-		m_vFramebufferList.resize(m_SwapChainImageCount);
-
-		for(size_t i = 0; i < m_SwapChainImageCount; i++)
-		{
-			std::array<VkImageView, 2> aAttachments = {
-				m_vSwapChainMultiSamplingImages[i].m_ImgView,
-				m_vSwapChainImageViewList[i]};
-
-			bool HasMultiSamplingTargets = HasMultiSampling();
-
-			VkFramebufferCreateInfo FramebufferInfo{};
-			FramebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-			FramebufferInfo.renderPass = m_VKRenderPass;
-			FramebufferInfo.attachmentCount = HasMultiSamplingTargets ? aAttachments.size() : aAttachments.size() - 1;
-			FramebufferInfo.pAttachments = HasMultiSamplingTargets ? aAttachments.data() : aAttachments.data() + 1;
-			FramebufferInfo.width = m_VKSwapImgAndViewportExtent.m_SwapImageViewport.width;
-			FramebufferInfo.height = m_VKSwapImgAndViewportExtent.m_SwapImageViewport.height;
-			FramebufferInfo.layers = 1;
-
-			if(vkCreateFramebuffer(m_VKDevice, &FramebufferInfo, nullptr, &m_vFramebufferList[i]) != VK_SUCCESS)
-			{
-				SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the framebuffers failed.");
-				return false;
-			}
-		}
-
-		return true;
+		const VkResult Result = CreateQmVulkanSwapFramebuffers(m_VKRenderPass, m_VKSwapImgAndViewportExtent.m_SwapImageViewport,
+			m_SwapChainMultiSampleImage.m_ImgView, m_vSwapChainImageViewList, m_vFramebufferList,
+			[this](const VkFramebufferCreateInfo &Info, VkFramebuffer &Framebuffer) { return vkCreateFramebuffer(m_VKDevice, &Info, nullptr, &Framebuffer); },
+			[this](VkFramebuffer Framebuffer) { vkDestroyFramebuffer(m_VKDevice, Framebuffer, nullptr); });
+		return CheckVulkanResult(Result, EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the framebuffers failed.");
 	}
 
 	void DestroyFramebuffers()
@@ -5961,20 +5881,9 @@ public:
 
 	[[nodiscard]] bool CreateUniformDescriptorSet(size_t RenderThreadIndex, VkDescriptorSetLayout Layout, SDeviceDescriptorSet &Set, VkBuffer Buffer)
 	{
-		VkDescriptorSetAllocateInfo Allocation{};
-		Allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		Allocation.descriptorSetCount = 1;
-		Allocation.pSetLayouts = &Layout;
 		auto &Stats = DrawProfileStats(RenderThreadIndex);
-		if(!GetDescriptorPoolForAlloc(Allocation.descriptorPool, m_vUniformBufferDescrPools[RenderThreadIndex], &Set, 1, &Stats))
+		if(!AllocateDescriptorSet(m_vUniformBufferDescrPools[RenderThreadIndex], Layout, Set, Stats))
 			return false;
-		if(vkAllocateDescriptorSets(m_VKDevice, &Allocation, &Set.m_Descriptor) != VK_SUCCESS)
-		{
-			Set.m_Descriptor = VK_NULL_HANDLE;
-			FreeDescriptorSetFromPool(Set);
-			return false;
-		}
-		++Stats.m_DescriptorAllocations;
 
 		const VkDescriptorBufferInfo Info{Buffer, 0, UNIFORM_RANGE};
 		VkWriteDescriptorSet Write{};
@@ -6368,17 +6277,11 @@ public:
 
 		DestroyRenderPass();
 
-		DestroyMultiSamplerImageAttachments();
+		DestroySwapMultisampleImage();
 
 		DestroyImageViews();
 		for(size_t i = 0; i < m_vOffscreenMemory.size(); ++i)
-		{
-			if(m_vSwapChainImages[i] != VK_NULL_HANDLE)
-			{
-				vkDestroyImage(m_VKDevice, m_vSwapChainImages[i], nullptr);
-				FreeImageMemBlock(m_vOffscreenMemory[i]);
-			}
-		}
+			DestroyCompletedImage(m_vSwapChainImages[i], m_vOffscreenMemory[i], i);
 		m_vOffscreenMemory.clear();
 		ClearSwapChainImageHandles();
 
@@ -6411,10 +6314,10 @@ public:
 				{
 					dbg_msg("vulkan", "text textures not cleared over cmd.");
 				}
-				DestroyTexture(Texture, m_CurImageIndex);
 			}
+			DestroyTextures(m_vTextures, m_CurImageIndex);
 			CleanupQmRenderTargets();
-			DestroyTexture(m_Render3DFallbackTexture, m_CurImageIndex);
+			DestroyTextures({&m_Render3DFallbackTexture, 1}, m_CurImageIndex);
 			m_Render3DFallbackTexture = {};
 			for(auto &Mesh : m_vMeshes3D)
 			{
@@ -6835,36 +6738,46 @@ public:
 		return true;
 	}
 
-	[[nodiscard]] bool AllocateDescriptorPool(SDeviceDescriptorPools &DescriptorPools, size_t AllocPoolSize, SFrameProfileStats *pProfileStats = nullptr)
+	struct SDescriptorDriver
 	{
-		SDeviceDescriptorPool NewPool;
-		NewPool.m_Size = AllocPoolSize;
+		VkDevice m_Device;
+		SFrameProfileStats *m_pStats = nullptr;
 
-		VkDescriptorPoolSize PoolSize{};
-		if(DescriptorPools.m_IsUniformPool)
-			PoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-		else
-			PoolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		PoolSize.descriptorCount = AllocPoolSize * DescriptorPools.m_DescriptorsPerSet;
-
-		VkDescriptorPoolCreateInfo PoolInfo{};
-		PoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-		PoolInfo.poolSizeCount = 1;
-		PoolInfo.pPoolSizes = &PoolSize;
-		PoolInfo.maxSets = AllocPoolSize;
-		PoolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-
-		if(vkCreateDescriptorPool(m_VKDevice, &PoolInfo, nullptr, &NewPool.m_Pool) != VK_SUCCESS)
+		VkResult CreatePool(const VkDescriptorPoolCreateInfo &Info, VkDescriptorPool &Pool) const
 		{
-			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the descriptor pool failed.");
-			return false;
+			const VkResult Result = vkCreateDescriptorPool(m_Device, &Info, nullptr, &Pool);
+			if(Result == VK_SUCCESS && m_pStats)
+				++m_pStats->m_DescriptorPoolAllocations;
+			return Result;
 		}
 
-		DescriptorPools.m_vPools.push_back(NewPool);
-		if(pProfileStats != nullptr)
-			pProfileStats->m_DescriptorPoolAllocations++;
+		void DestroyPool(VkDescriptorPool Pool) const { vkDestroyDescriptorPool(m_Device, Pool, nullptr); }
 
-		return true;
+		VkResult Allocate(const VkDescriptorSetAllocateInfo &Info, VkDescriptorSet *pSets) const
+		{
+			const VkResult Result = vkAllocateDescriptorSets(m_Device, &Info, pSets);
+			if(Result == VK_SUCCESS && m_pStats)
+				m_pStats->m_DescriptorAllocations += Info.descriptorSetCount;
+			return Result;
+		}
+
+		void Update(std::span<const VkWriteDescriptorSet> Writes) const
+		{
+			vkUpdateDescriptorSets(m_Device, static_cast<uint32_t>(Writes.size()), Writes.data(), 0, nullptr);
+			if(m_pStats)
+				m_pStats->m_DescriptorUpdates += Writes.size();
+		}
+
+		VkResult Free(VkDescriptorPool Pool, std::span<const VkDescriptorSet> Sets) const
+		{
+			return vkFreeDescriptorSets(m_Device, Pool, static_cast<uint32_t>(Sets.size()), Sets.data());
+		}
+	};
+
+	[[nodiscard]] bool AllocateDescriptorPool(SDeviceDescriptorPools &Pools, uint32_t Capacity)
+	{
+		const SDescriptorDriver Driver{m_VKDevice};
+		return CheckVulkanResult(vulkan_descriptors::CreatePool(Driver, Pools, Capacity), EGfxErrorType::GFX_ERROR_TYPE_INIT, "Creating the descriptor pool failed.");
 	}
 
 	[[nodiscard]] bool CreateDescriptorPools()
@@ -6915,146 +6828,37 @@ public:
 		m_vUniformBufferDescrPools.clear();
 	}
 
-	[[nodiscard]] bool GetDescriptorPoolForAlloc(VkDescriptorPool &RetDescr, SDeviceDescriptorPools &DescriptorPools, SDeviceDescriptorSet *pSets, size_t AllocNum, SFrameProfileStats *pProfileStats)
+	[[nodiscard]] bool AllocateDescriptorSet(SDeviceDescriptorPools &Pools, VkDescriptorSetLayout Layout, SDeviceDescriptorSet &Set, SFrameProfileStats &Stats)
 	{
-		size_t CurAllocNum = AllocNum;
-		size_t CurAllocOffset = 0;
-		RetDescr = VK_NULL_HANDLE;
-
-		while(CurAllocNum > 0)
-		{
-			size_t AllocatedInThisRun = 0;
-
-			bool Found = false;
-			size_t DescriptorPoolIndex = std::numeric_limits<size_t>::max();
-			for(size_t i = 0; i < DescriptorPools.m_vPools.size(); ++i)
-			{
-				auto &Pool = DescriptorPools.m_vPools[i];
-				if(Pool.m_CurSize + CurAllocNum < Pool.m_Size)
-				{
-					AllocatedInThisRun = CurAllocNum;
-					Pool.m_CurSize += CurAllocNum;
-					Found = true;
-					if(RetDescr == VK_NULL_HANDLE)
-						RetDescr = Pool.m_Pool;
-					DescriptorPoolIndex = i;
-					break;
-				}
-				else
-				{
-					size_t RemainingPoolCount = Pool.m_Size - Pool.m_CurSize;
-					if(RemainingPoolCount > 0)
-					{
-						AllocatedInThisRun = RemainingPoolCount;
-						Pool.m_CurSize += RemainingPoolCount;
-						Found = true;
-						if(RetDescr == VK_NULL_HANDLE)
-							RetDescr = Pool.m_Pool;
-						DescriptorPoolIndex = i;
-						break;
-					}
-				}
-			}
-
-			if(!Found)
-			{
-				DescriptorPoolIndex = DescriptorPools.m_vPools.size();
-
-				if(!AllocateDescriptorPool(DescriptorPools, DescriptorPools.m_DefaultAllocSize, pProfileStats))
-					return false;
-
-				AllocatedInThisRun = std::min((size_t)DescriptorPools.m_DefaultAllocSize, CurAllocNum);
-
-				auto &Pool = DescriptorPools.m_vPools.back();
-				Pool.m_CurSize += AllocatedInThisRun;
-				if(RetDescr == VK_NULL_HANDLE)
-					RetDescr = Pool.m_Pool;
-			}
-
-			for(size_t i = CurAllocOffset; i < CurAllocOffset + AllocatedInThisRun; ++i)
-			{
-				pSets[i].m_pPools = &DescriptorPools;
-				pSets[i].m_PoolIndex = DescriptorPoolIndex;
-			}
-			CurAllocOffset += AllocatedInThisRun;
-			CurAllocNum -= AllocatedInThisRun;
-		}
-
-		return true;
+		const SDescriptorDriver Driver{m_VKDevice, &Stats};
+		return vulkan_descriptors::Allocate(Driver, Pools, Layout, {&Set, 1}) == VK_SUCCESS;
 	}
 
-	void FreeDescriptorSetFromPool(SDeviceDescriptorSet &DescrSet)
+	template<typename TEnumerate>
+	void FreeDescriptorSets(TEnumerate Enumerate)
 	{
-		if(DescrSet.m_PoolIndex != std::numeric_limits<size_t>::max() && DescrSet.m_pPools != nullptr)
-		{
-			if(DescrSet.m_PoolIndex >= DescrSet.m_pPools->m_vPools.size())
-			{
-				log_warn("vulkan", "descriptor set references stale pool index %" PRIzu " (pool count %" PRIzu "), skipping explicit descriptor free", DescrSet.m_PoolIndex, DescrSet.m_pPools->m_vPools.size());
-				DescrSet = {};
-				return;
-			}
-			auto &Pool = DescrSet.m_pPools->m_vPools[DescrSet.m_PoolIndex];
-			if(DescrSet.m_Descriptor != VK_NULL_HANDLE)
-				vkFreeDescriptorSets(m_VKDevice, Pool.m_Pool, 1, &DescrSet.m_Descriptor);
-			if(Pool.m_CurSize == 0)
-			{
-				log_warn("vulkan", "descriptor pool accounting underflow prevented while freeing descriptor set");
-				DescrSet = {};
-				return;
-			}
-			Pool.m_CurSize -= 1;
-		}
-		DescrSet = {};
+		const SDescriptorDriver Driver{m_VKDevice};
+		const auto Result = vulkan_descriptors::Release(Driver, Enumerate);
+		if(Result != VK_SUCCESS)
+			log_warn("vulkan", "descriptor release failed (VkResult %d), reserving affected slots until pool destruction", static_cast<int>(Result));
 	}
 
-	[[nodiscard]] bool CreateNewTexturedStandardDescriptorSets(size_t TextureSlot, size_t DescrIndex)
+	void FreeDescriptorSetFromPool(SDeviceDescriptorSet &Set)
 	{
-		auto &Texture = m_vTextures[TextureSlot];
-
-		auto &DescrSet = Texture.m_aVKStandardTexturedDescrSets[DescrIndex];
-
-		VkDescriptorSetAllocateInfo DesAllocInfo{};
-		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_StandardTextureDescrPool, &DescrSet, 1, &m_FrameProfileStats))
-			return false;
-		DesAllocInfo.descriptorSetCount = 1;
-		DesAllocInfo.pSetLayouts = &m_StandardTexturedDescriptorSetLayout;
-
-		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSet.m_Descriptor) != VK_SUCCESS)
-		{
-			FreeDescriptorSetFromPool(DescrSet);
-			return false;
-		}
-		m_FrameProfileStats.m_DescriptorAllocations++;
-
-		VkDescriptorImageInfo ImageInfo{};
-		ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		ImageInfo.imageView = Texture.m_ImgView;
-		ImageInfo.sampler = Texture.m_aSamplers[DescrIndex];
-
-		std::array<VkWriteDescriptorSet, 1> aDescriptorWrites{};
-
-		aDescriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		aDescriptorWrites[0].dstSet = DescrSet.m_Descriptor;
-		aDescriptorWrites[0].dstBinding = 0;
-		aDescriptorWrites[0].dstArrayElement = 0;
-		aDescriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		aDescriptorWrites[0].descriptorCount = 1;
-		aDescriptorWrites[0].pImageInfo = &ImageInfo;
-
-		vkUpdateDescriptorSets(m_VKDevice, static_cast<uint32_t>(aDescriptorWrites.size()), aDescriptorWrites.data(), 0, nullptr);
-		m_FrameProfileStats.m_DescriptorUpdates += aDescriptorWrites.size();
-
-		return true;
+		if(Set.m_Descriptor != VK_NULL_HANDLE)
+			FreeDescriptorSets([&](auto Drop) { Drop(Set); });
 	}
 
-	void DestroyTexturedStandardDescriptorSets(CTexture &Texture, size_t DescrIndex)
+	[[nodiscard]] bool CreateImageDescriptors(std::span<SDeviceDescriptorSet> Sets, VkDescriptorSetLayout Layout, VkImageView View, std::span<const VkSampler> Samplers)
 	{
-		auto &DescrSet = Texture.m_aVKStandardTexturedDescrSets[DescrIndex];
-		FreeDescriptorSetFromPool(DescrSet);
+		const SDescriptorDriver Driver{m_VKDevice, &m_FrameProfileStats};
+		return vulkan_descriptors::CreateImageSets(Driver, m_StandardTextureDescrPool, Layout, Sets, View, Samplers) == VK_SUCCESS;
 	}
 
-	[[nodiscard]] bool CreateRenderTargetDescriptorSet(SRenderTarget &Target, size_t DescrIndex);
+	[[nodiscard]] bool CreateImageDescriptor(SDeviceDescriptorSet &Set, VkDescriptorSetLayout Layout, VkImageView View, VkSampler Sampler)
+	{
+		return CreateImageDescriptors({&Set, 1}, Layout, View, {&Sampler, 1});
+	}
 
 	void DestroyRenderTarget(SRenderTarget &Target) { DestroyRenderTarget(Target, m_CurImageIndex); }
 	void DestroyRenderTarget(SRenderTarget &Target, size_t FrameImageIndex);
@@ -7063,70 +6867,12 @@ public:
 	[[nodiscard]] VkRenderPass RenderTargetPass(SQmVulkanTargetFormat Attachments) const;
 	[[nodiscard]] bool PrepareRenderTargetWrite(int TargetId);
 
-	[[nodiscard]] bool CreateNew3DTexturedStandardDescriptorSets(size_t TextureSlot)
-	{
-		auto &Texture = m_vTextures[TextureSlot];
-
-		auto &DescrSet = Texture.m_VKStandard3DTexturedDescrSet;
-
-		VkDescriptorSetAllocateInfo DesAllocInfo{};
-		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_StandardTextureDescrPool, &DescrSet, 1, &m_FrameProfileStats))
-			return false;
-		DesAllocInfo.descriptorSetCount = 1;
-		DesAllocInfo.pSetLayouts = &m_Standard3DTexturedDescriptorSetLayout;
-
-		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSet.m_Descriptor) != VK_SUCCESS)
-		{
-			FreeDescriptorSetFromPool(DescrSet);
-			return false;
-		}
-		m_FrameProfileStats.m_DescriptorAllocations++;
-
-		VkDescriptorImageInfo ImageInfo{};
-		ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		ImageInfo.imageView = Texture.m_Img3DView;
-		ImageInfo.sampler = Texture.m_Sampler3D;
-
-		std::array<VkWriteDescriptorSet, 1> aDescriptorWrites{};
-
-		aDescriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		aDescriptorWrites[0].dstSet = DescrSet.m_Descriptor;
-		aDescriptorWrites[0].dstBinding = 0;
-		aDescriptorWrites[0].dstArrayElement = 0;
-		aDescriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		aDescriptorWrites[0].descriptorCount = 1;
-		aDescriptorWrites[0].pImageInfo = &ImageInfo;
-
-		vkUpdateDescriptorSets(m_VKDevice, static_cast<uint32_t>(aDescriptorWrites.size()), aDescriptorWrites.data(), 0, nullptr);
-		m_FrameProfileStats.m_DescriptorUpdates += aDescriptorWrites.size();
-
-		return true;
-	}
-
-	void DestroyTextured3DStandardDescriptorSets(CTexture &Texture)
-	{
-		auto &DescrSet = Texture.m_VKStandard3DTexturedDescrSet;
-		FreeDescriptorSetFromPool(DescrSet);
-	}
-
 	[[nodiscard]] bool CreateTextDescriptorSet(CTexture &TextureText, const CTexture &TextureTextOutline)
 	{
 		auto &DescrSetText = TextureText.m_VKTextDescrSet;
 
-		VkDescriptorSetAllocateInfo DesAllocInfo{};
-		DesAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		if(!GetDescriptorPoolForAlloc(DesAllocInfo.descriptorPool, m_TextTextureDescrPool, &DescrSetText, 1, &m_FrameProfileStats))
+		if(!AllocateDescriptorSet(m_TextTextureDescrPool, m_TextDescriptorSetLayout, DescrSetText, m_FrameProfileStats))
 			return false;
-		DesAllocInfo.descriptorSetCount = 1;
-		DesAllocInfo.pSetLayouts = &m_TextDescriptorSetLayout;
-
-		if(vkAllocateDescriptorSets(m_VKDevice, &DesAllocInfo, &DescrSetText.m_Descriptor) != VK_SUCCESS)
-		{
-			FreeDescriptorSetFromPool(DescrSetText);
-			return false;
-		}
-		m_FrameProfileStats.m_DescriptorAllocations++;
 
 		std::array<VkDescriptorImageInfo, 2> aImageInfo{};
 		aImageInfo[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -7193,13 +6939,8 @@ public:
 		else if(!CreateSwapChain() || !GetSwapChainImageHandles())
 			return -1;
 
-		if(!CreateImageViews())
+		if(!CreateImageViews() || !CreateSwapMultisampleImage())
 			return -1;
-
-		if(!CreateMultiSamplerImageAttachments())
-		{
-			return -1;
-		}
 
 		const VkImageLayout FinalLayout = QmVulkanSwapFinalLayout(m_Headless);
 		if(!CreateRenderPass(m_VKRenderPass, true, false, FinalLayout))
