@@ -723,24 +723,24 @@ TEST_F(PredictionAuxiliaryWorld, FastInputRequiresOriginalSourceEndTickAndUnchan
 	m_Aux.m_GameTick = Tick;
 	m_Aux.Tick();
 	EXPECT_TRUE(m_Aux.m_PredictedEvents.Entries().empty());
-	EXPECT_TRUE(m_Aux.CanReuseFastInput(m_Regular, Tick));
-	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick + 1));
+	EXPECT_EQ(m_Aux.FastInputReuse(m_Regular, Tick), CGameWorld::EPredictionReuse::COMPLETE);
+	EXPECT_EQ(m_Aux.FastInputReuse(m_Regular, Tick + 1), CGameWorld::EPredictionReuse::NONE);
 	EXPECT_FALSE(m_Aux.CanResumePrediction(m_Regular, SERVER_TICK_SPEED));
 	ASSERT_NE(m_Aux.GetCharacterById(0), nullptr);
 	m_Aux.GetCharacterById(0)->Destroy();
-	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	EXPECT_EQ(m_Aux.FastInputReuse(m_Regular, Tick), CGameWorld::EPredictionReuse::NONE);
 	ASSERT_TRUE(m_Aux.ForkFastInput(m_Regular));
 	m_Aux.m_GameTick = Tick;
 	m_Aux.Tick();
-	ASSERT_TRUE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	ASSERT_EQ(m_Aux.FastInputReuse(m_Regular, Tick), CGameWorld::EPredictionReuse::COMPLETE);
 	m_Regular.EditSwitchers().resize(1);
-	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	EXPECT_EQ(m_Aux.FastInputReuse(m_Regular, Tick), CGameWorld::EPredictionReuse::NONE);
 	ASSERT_TRUE(m_Aux.ForkFastInput(m_Regular));
 	m_Aux.m_GameTick = Tick;
 	m_Aux.Tick();
-	ASSERT_TRUE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	ASSERT_EQ(m_Aux.FastInputReuse(m_Regular, Tick), CGameWorld::EPredictionReuse::COMPLETE);
 	m_pLocal->Destroy();
-	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick));
+	EXPECT_EQ(m_Aux.FastInputReuse(m_Regular, Tick), CGameWorld::EPredictionReuse::NONE);
 }
 
 TEST(PredictionRenderFrame, RegularPositionAndFreezeStayIndependentOfFastInputCore)

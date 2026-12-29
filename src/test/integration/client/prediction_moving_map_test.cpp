@@ -1,10 +1,12 @@
 #include <base/mem.h>
 
 #include <game/client/laser_data.h>
+#include <game/client/prediction/entities/projectile.h>
 #include <game/client/prediction/input_step.h>
 #include <game/client/prediction/qpi_branch.h>
 #include <game/collision.h>
 #include <game/layers.h>
+#include <game/mapitems.h>
 
 #include <gtest/gtest.h>
 #include <test/support/prediction_quad_map.h>
@@ -50,6 +52,38 @@ namespace
 			m_Hold.m_Hook = 1;
 		}
 
+		void ObserveFirstHook(CQpiBranch &Branch, bool WithTarget = false)
+		{
+			if(WithTarget)
+			{
+				CNetObj_Character Target{};
+				Target.m_X = 144;
+				Target.m_Y = 48;
+				Target.m_HookedPlayer = -1;
+				Target.m_Weapon = WEAPON_HAMMER;
+				m_Regular.NetCharAdd(1, &Target, nullptr, 0, false, true);
+				ASSERT_NE(m_Regular.GetCharacterById(1), nullptr);
+				m_Regular.m_Teams.Team(1, m_Regular.m_Teams.Team(0));
+				EditCharacterCore(m_Regular.GetCharacterById(0), [](CCharacterCore &Core) { Core.SetHookedPlayer(1); });
+			}
+			auto Previous = m_Hold;
+			Previous.m_Hook = 0;
+			ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, -1, {&Previous, nullptr, false}, false, [](int, bool, CGameWorld &) {}));
+			ASSERT_NO_FATAL_FAILURE(Step(m_Regular));
+			ASSERT_EQ(m_Regular.GetCharacterById(0)->Core()->HookedPlayer(), WithTarget ? 1 : -1);
+			Branch.ObserveHook(m_Regular, 0, -1, &m_Hold, true);
+			ASSERT_TRUE(Branch.TrackingHook());
+		}
+
+		void ExpectRejectedFlight(CQpiBranch &Branch)
+		{
+			int Calls = 0;
+			const auto Count = [&](int, bool, CGameWorld &) { ++Calls; };
+			EXPECT_FLOAT_EQ(Branch.AdvanceHook(m_Regular, 102, 0, -1, {&m_Hold, nullptr, false}, Count), 0.0f);
+			EXPECT_EQ(Calls, 0);
+			EXPECT_FALSE(Branch.TrackingHook());
+		}
+
 		void Step(CGameWorld &World)
 		{
 			const int Tick = World.GameTick() + 1;
@@ -93,9 +127,9 @@ TEST_F(PredictionMovingMap, RoundRestartAtTheSameTickInvalidatesBothSidesOfTheFo
 	ASSERT_NO_FATAL_FAILURE(Step(m_Preview));
 	m_Collision.SetQmAxiomQuadRoundStartTick(100);
 	EXPECT_TRUE(m_Regular.CanResumePrediction(m_Snapshot, SERVER_TICK_SPEED));
-	EXPECT_TRUE(m_Preview.CanReuseFastInput(m_Regular, 102));
+	EXPECT_EQ(m_Preview.FastInputReuse(m_Regular, 102), CGameWorld::EPredictionReuse::COMPLETE);
 	m_Collision.SetQmAxiomQuadRoundStartTick(101);
-	EXPECT_FALSE(m_Preview.CanReuseFastInput(m_Regular, 102));
+	EXPECT_EQ(m_Preview.FastInputReuse(m_Regular, 102), CGameWorld::EPredictionReuse::NONE);
 	EXPECT_FALSE(m_Regular.TryResumePrediction(m_Snapshot, SERVER_TICK_SPEED));
 }
 
@@ -297,4 +331,166 @@ TEST_F(PredictionMovingMap, FlightComparisonAndDelayedInputDiscardChangedGeometr
 	EXPECT_FLOAT_EQ(Branch.AdvanceHook(m_Regular, 102, 0, -1, {&m_Hold, nullptr, false}, Record), 0.0f);
 	EXPECT_FALSE(Branch.TrackingHook());
 	EXPECT_EQ(Calls, 2);
+}
+
+TEST_F(PredictionMovingMap, FlightDropsChangedHookTimerEvenWithAnIdenticalPublishedOutcome)
+{
+	CQpiBranch Branch;
+	ASSERT_NO_FATAL_FAILURE(ObserveFirstHook(Branch));
+	auto *pMain = m_Regular.GetCharacterById(0);
+	const auto Original = SQpiOutcome::Predicted(*pMain);
+	EditCharacterCore(pMain, [](CCharacterCore &Core) { ++Core.m_HookTick; });
+	ASSERT_EQ(SQpiOutcome::Predicted(*pMain), Original);
+	ExpectRejectedFlight(Branch);
+}
+
+TEST_F(PredictionMovingMap, FlightRejectsSameTickReconstructionWithDifferentHookDirection)
+{
+	CQpiBranch Branch;
+	ASSERT_NO_FATAL_FAILURE(ObserveFirstHook(Branch));
+	ASSERT_TRUE(m_Preview.CopyWorldClean(&m_Regular));
+	EditCharacterCore(m_Preview.GetCharacterById(0), [](CCharacterCore &Core) { Core.m_HookDir.y += 1.0f / 256.0f; });
+	ASSERT_TRUE(m_Regular.CopyWorldClean(&m_Preview));
+	ExpectRejectedFlight(Branch);
+}
+
+TEST_F(PredictionMovingMap, TargetSoloCorrectionInvalidatesTheOriginalFlight)
+{
+	CQpiBranch Branch;
+	ASSERT_NO_FATAL_FAILURE(ObserveFirstHook(Branch, true));
+	m_Regular.m_Teams.SetSolo(1, !m_Regular.m_Teams.GetSolo(1));
+	ExpectRejectedFlight(Branch);
+}
+
+TEST_F(PredictionMovingMap, HookTuningCorrectionInvalidatesTheOriginalFlight)
+{
+	CQpiBranch Branch;
+	ASSERT_NO_FATAL_FAILURE(ObserveFirstHook(Branch));
+	EditCharacterCore(m_Regular.GetCharacterById(0), [](CCharacterCore &Core) { Core.m_Tuning.m_HookDragSpeed = 0.0f; });
+	ExpectRejectedFlight(Branch);
+}
+
+TEST_F(PredictionMovingMap, FlightDiscardsHookedPlayerCorrectionBeforeMeasuringInputDelay)
+{
+	CQpiBranch Branch;
+	ASSERT_NO_FATAL_FAILURE(ObserveFirstHook(Branch, true));
+	const auto Local = SQpiOutcome::Predicted(*m_Regular.GetCharacterById(0));
+	EditCharacterCore(m_Regular.GetCharacterById(1), [](CCharacterCore &Core) { Core.m_Pos.x += 16.0f; });
+	ASSERT_EQ(SQpiOutcome::Predicted(*m_Regular.GetCharacterById(0)), Local);
+	ExpectRejectedFlight(Branch);
+}
+
+TEST_F(PredictionMovingMap, FlightCannotUseRemovedTargetFromItsOldDelayedWorld)
+{
+	CQpiBranch Branch;
+	ASSERT_NO_FATAL_FAILURE(ObserveFirstHook(Branch, true));
+	m_Regular.GetCharacterById(1)->Destroy();
+	ASSERT_EQ(m_Regular.GetCharacterById(0)->Core()->HookedPlayer(), 1);
+	ExpectRejectedFlight(Branch);
+}
+
+TEST_F(PredictionMovingMap, FlightAdvancesAfterEquivalentRestoreDespiteNormalDelayedHookDifference)
+{
+	CQpiBranch Branch;
+	ASSERT_NO_FATAL_FAILURE(ObserveFirstHook(Branch, true));
+	ASSERT_TRUE(m_Preview.CopyWorldClean(&m_Regular));
+	ASSERT_TRUE(m_Regular.CopyWorldClean(&m_Preview));
+	auto *pMain = m_Regular.GetCharacterById(0);
+	const auto Local = SQpiOutcome::Predicted(*pMain);
+	pMain->m_CanMoveInFreeze = true;
+	int Calls = 0;
+	const auto Record = [&](int, bool Direct, CGameWorld &Late) {
+		if(!Direct)
+			return;
+		++Calls;
+		EXPECT_NE(Late.GetCharacterById(0), pMain);
+		EXPECT_NE(Late.GetCharacterById(0)->Core()->HookedPlayer(), 1);
+		EXPECT_TRUE(Late.GetCharacterById(0)->m_CanMoveInFreeze);
+	};
+	Branch.AdvanceHook(m_Regular, 102, 0, -1, {&m_Hold, nullptr, false}, Record);
+	EXPECT_EQ(Calls, 1);
+	EXPECT_EQ(SQpiOutcome::Predicted(*pMain), Local);
+	EXPECT_TRUE(m_Regular.GetCharacterById(1)->Core()->m_AttachedPlayers.contains(0));
+}
+
+TEST_F(PredictionMovingMap, ReaimReplaysEveryActualShotAndRetainsOnlyTheUnchangedDelayedInput)
+{
+	using EReuse = CGameWorld::EPredictionReuse;
+	m_Regular.m_WorldConfig.m_PredictWeapons = true;
+	m_Regular.m_WorldConfig.m_InfiniteAmmo = true;
+	auto *pRegular = m_Regular.GetCharacterById(0);
+	pRegular->SetWeaponGot(WEAPON_GUN, true);
+	pRegular->SetWeaponAmmo(WEAPON_GUN, -1);
+	pRegular->SetActiveWeapon(WEAPON_GUN);
+	pRegular->SetReloadTimer(0);
+	pRegular->OnDirectInput(&m_Hold);
+	pRegular->OnDirectInput(&m_Hold);
+	CQpiBranch Branch;
+	int Calls = 0;
+	const auto Record = [&](int, bool Direct, CGameWorld &) { Calls += Direct; };
+	const SPredictionInputs Previous{&m_Hold, nullptr, false};
+
+	for(const ivec2 Aim : {ivec2(0, 100), ivec2(-100, 0)})
+	{
+		const auto Reuse = m_Preview.FastInputReuse(m_Regular, 101);
+		ASSERT_NE(Reuse, EReuse::COMPLETE);
+		ASSERT_TRUE(m_Preview.ForkFastInput(m_Regular));
+		ASSERT_TRUE(Branch.Simulate(m_Preview, 101, 0, -1, Previous, Reuse != EReuse::NONE, Record));
+		auto Fire = m_Hold;
+		Fire.m_TargetX = Aim.x;
+		Fire.m_TargetY = Aim.y;
+		Fire.m_Fire = 1;
+		const SPredictionInputs Actual{&Fire, nullptr, false};
+		Actual.Apply(m_Preview, 101, *m_Preview.GetCharacterById(0), nullptr, [](int, bool, CGameWorld &) {});
+		auto *pShot = static_cast<CProjectile *>(CGameWorld::CEntityIterator(&m_Preview, CGameWorld::ENTTYPE_PROJECTILE).Next());
+		ASSERT_NE(pShot, nullptr);
+		EXPECT_EQ(pShot->GetDirection(), normalize(vec2(Aim.x, Aim.y)));
+		EXPECT_EQ(pShot->GetStartTick(), 100);
+		EXPECT_EQ(pShot->NextEntity(), nullptr);
+		m_Preview.Tick();
+		EXPECT_EQ(m_Preview.FastInputReuse(m_Regular, 101), EReuse::SOURCE_ONLY);
+		EXPECT_EQ(CGameWorld::CEntityIterator(&m_Regular, CGameWorld::ENTTYPE_PROJECTILE).Next(), nullptr);
+	}
+	EXPECT_EQ(Calls, 1);
+	EXPECT_EQ(m_Regular.GetCharacterById(0), pRegular);
+	EXPECT_EQ(pRegular->GetReloadTimer(), 0);
+}
+
+TEST_F(PredictionMovingMap, ChangingTheSourceSwitchPermanentlyRevokesAnAlreadyModifiedPreview)
+{
+	using EReuse = CGameWorld::EPredictionReuse;
+	m_Regular.InitSwitchers(1);
+	ASSERT_TRUE(m_Preview.ForkFastInput(m_Regular));
+	ASSERT_NO_FATAL_FAILURE(Step(m_Preview));
+	ASSERT_EQ(m_Preview.FastInputReuse(m_Regular, 101), EReuse::COMPLETE);
+	ASSERT_TRUE(m_Preview.TrySetSwitchState(1, 0, TILE_SWITCHTIMEDCLOSE, 1));
+	ASSERT_EQ(m_Preview.FastInputReuse(m_Regular, 101), EReuse::SOURCE_ONLY);
+	EXPECT_FALSE(m_Preview.Switchers()[1].m_aStatus[0]);
+	EXPECT_TRUE(m_Regular.Switchers()[1].m_aStatus[0]);
+	ASSERT_TRUE(m_Regular.TrySetSwitchState(1, 0, TILE_SWITCHCLOSE, 0));
+	EXPECT_EQ(m_Preview.FastInputReuse(m_Regular, 101), EReuse::NONE);
+	ASSERT_TRUE(m_Preview.TrySetSwitchState(1, 0, TILE_SWITCHOPEN, 0));
+	EXPECT_EQ(m_Preview.FastInputReuse(m_Regular, 101), EReuse::NONE);
+	ASSERT_TRUE(m_Preview.ForkFastInput(m_Regular));
+	EXPECT_FALSE(m_Preview.Switchers()[1].m_aStatus[0]);
+}
+
+TEST_F(PredictionMovingMap, ChangingActorIdentityForcesNewProbeEvenWithAnIdenticalHeldInput)
+{
+	CNetObj_Character Other{};
+	Other.m_X = 160;
+	Other.m_Y = 48;
+	Other.m_HookedPlayer = -1;
+	Other.m_Weapon = WEAPON_HAMMER;
+	m_Regular.NetCharAdd(1, &Other, nullptr, 0, false, true);
+	ASSERT_NE(m_Regular.GetCharacterById(1), nullptr);
+	CQpiBranch Branch;
+	const SPredictionInputs Previous{&m_Hold, nullptr, false};
+	int Calls = 0;
+	const auto Record = [&](int, bool Direct, CGameWorld &) { Calls += Direct; };
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, -1, Previous, false, Record));
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 0, 1, Previous, true, Record));
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 1, 0, Previous, true, Record));
+	ASSERT_TRUE(Branch.Simulate(m_Regular, 101, 1, 0, Previous, true, Record));
+	EXPECT_EQ(Calls, 3);
 }

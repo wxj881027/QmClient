@@ -2807,8 +2807,8 @@ void CHud::UpdateHookCountdownTracker()
 		// 与 CPlayers::RenderHook 共用位置来源，平滑幽灵模式下也贴住可见钩链。
 		if(GameClient()->PlayerGhostSettings().m_Swap && Client()->State() != IClient::STATE_DEMOPLAYBACK && GameClient()->m_Snap.m_LocalClientId == ClientId)
 			Input.m_TargetPosition = GameClient()->GetSmoothPos(HookedPlayer);
-		// 钩链端点使用已发布的显示角色，倒计时仍按连接自身的预测或快照时钟推进。
-		const float Intra = Frame.m_IsPredicted ? Client()->PredIntraGameTick(Connection) : Client()->IntraGameTick(Connection);
+		// 计时沿用钩头所在的同一对端点，提前预览和冻结回退时不能混入另一个区间的进度。
+		const float Intra = Frame.m_IsPredicted ? GameClient()->Scene().MotionIntra(ClientId) : Client()->IntraGameTick(Connection);
 		const bool SameGrab = Previous.m_HookState == HOOK_GRABBED && Previous.m_HookedPlayer == HookedPlayer;
 		Input.m_HookTick = QmHookCountdownInterpolatedTick(Previous.m_HookTick, Character.m_HookTick, Intra, SameGrab);
 		Input.m_HookDurationSeconds = GameClient()->m_aTuning[Connection].m_HookDuration;

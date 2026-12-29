@@ -34,12 +34,12 @@ namespace
 		SPlayer m_Player;
 		int m_Initializations = 0;
 
-		CClientScene::SCharacter &Publish(int Id, ESource Source, bool Transient = false, const CNetObj_CharacterCore *pAhead = nullptr)
+		CClientScene::SCharacter &Publish(int Id, ESource Source, bool Transient = false, const CNetObj_CharacterCore *pAhead = nullptr, const CPoseHistory::SPair &Pose = {})
 		{
 			return m_Scene.PrepareCharacter(Id, Source, Transient, m_Snapshot, m_Player, [&](auto &Frame) {
 				++m_Initializations;
 				Frame.m_Prev = m_Snapshot.m_Prev;
-				Frame.m_Cur = m_Snapshot.m_Cur; }, pAhead);
+				Frame.m_Cur = m_Snapshot.m_Cur; }, pAhead, Pose);
 		}
 	};
 }
@@ -295,4 +295,69 @@ TEST_F(CCharacterPublication, OnlyAliveLinkedRemoteRescuesReleaseConfirmedTimedF
 	Local.m_UsesQpi = true;
 	Local.PublishRescue(260, 0, WEAPON_GUN);
 	EXPECT_EQ(Local.m_RescueWeapon, -1);
+}
+
+TEST_F(CCharacterPublication, DelayedPoseKeepsHookAndMotionTogetherWithoutRewindingShots)
+{
+	m_Scene.PublishTime({99, 0.01f, 105, 0.83f, 105, 50, true, false, true}, 0.0f);
+	m_Snapshot.m_Cur.m_Weapon = WEAPON_HAMMER;
+	m_Snapshot.m_Cur.m_AttackTick = 103;
+	m_Snapshot.m_Cur.m_Tick = 101;
+	CNetObj_CharacterCore Prev{}, Cur{};
+	Prev.m_X = 6;
+	Prev.m_HookX = 12;
+	Cur.m_X = 12;
+	Cur.m_HookX = 18;
+	Cur.m_HookState = 4;
+	Cur.m_VelX = 1024;
+	const CPoseHistory::SPair Pose{&Prev, &Cur, 103, 0.25f};
+	auto &Frame = Publish(3, ESource::PREDICTED_LOCAL, false, nullptr, Pose);
+	EXPECT_EQ(Frame.m_Prev.m_X, 6);
+	EXPECT_EQ(Frame.m_Cur.m_X, 12);
+	EXPECT_EQ(Frame.m_Prev.m_HookX, 12);
+	EXPECT_EQ(Frame.m_Cur.m_HookX, 18);
+	EXPECT_EQ(Frame.m_Cur.m_HookState, 4);
+	EXPECT_EQ(Frame.m_Cur.m_Weapon, WEAPON_HAMMER);
+	EXPECT_EQ(Frame.m_Cur.m_AttackTick, 103);
+	EXPECT_EQ(Frame.m_Cur.m_Tick, 101);
+	EXPECT_FLOAT_EQ(m_Scene.MotionIntra(3), 0.25f);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, m_Scene.MotionIntra(3)), vec2(1, 0));
+	EXPECT_FLOAT_EQ(m_Scene.Phase(3).m_Intra, 0.83f);
+	EXPECT_FALSE(m_Scene.Phase(3).m_Ahead);
+
+	m_Scene.BeginFrame();
+	Publish(3, ESource::PREDICTED_LOCAL, false, nullptr, {&Prev, &Cur, 103, 0.75f});
+	EXPECT_EQ(m_Initializations, 1);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, m_Scene.MotionIntra(3)), vec2(3, 0));
+	Publish(3, ESource::PREDICTED_LOCAL, false, nullptr, {&Cur, &Prev, 104, 0.25f});
+	EXPECT_EQ(m_Initializations, 2);
+	EXPECT_EQ(Frame.m_Cur.m_HookX, 12);
+	EXPECT_EQ(m_Scene.RenderVelocity(3, m_Scene.MotionIntra(3)), vec2(3, 0));
+
+	const auto &Thawed = Publish(3, ESource::PREDICTED_LOCAL);
+	EXPECT_EQ(m_Initializations, 3);
+	EXPECT_EQ(Thawed.m_PoseTick, -1);
+	EXPECT_EQ(Thawed.m_Cur.m_X, 20);
+	EXPECT_EQ(Thawed.m_Cur.m_HookState, 0);
+	EXPECT_FLOAT_EQ(m_Scene.MotionIntra(3), 0.83f);
+}
+
+TEST_F(CCharacterPublication, DelayedPeerKeepsServerAimAndYieldsToAnAheadOrSnapshotSource)
+{
+	m_Snapshot.m_Cur.m_Angle = 25;
+	m_Snapshot.m_Cur.m_X = 2;
+	CNetObj_CharacterCore Prev{}, Cur{}, Next{};
+	Cur.m_X = 40;
+	Cur.m_Angle = 96;
+	Next.m_X = 80;
+	const CPoseHistory::SPair Pose{&Prev, &Cur, 94, 0.5f};
+	const auto &Remote = Publish(1, ESource::PREDICTED_REMOTE, false, nullptr, Pose);
+	EXPECT_EQ(Remote.m_Cur.m_X, 40);
+	EXPECT_EQ(Remote.m_Cur.m_Angle, 25);
+	const auto &Ahead = Publish(1, ESource::PREDICTED_REMOTE, false, &Next, Pose);
+	EXPECT_EQ(Ahead.m_Cur.m_X, 80);
+	EXPECT_EQ(Ahead.m_PoseTick, -1);
+	const auto &Snap = Publish(1, ESource::SNAPSHOT, false, nullptr, Pose);
+	EXPECT_EQ(Snap.m_Cur.m_X, 2);
+	EXPECT_EQ(Snap.m_PoseTick, -1);
 }

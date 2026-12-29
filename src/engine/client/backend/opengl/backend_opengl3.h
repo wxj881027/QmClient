@@ -69,6 +69,39 @@ protected:
 		}
 	}
 
+	// 投影和旋转中心最多占五个向量。旧资源固定声明 228 项，驱动链接或末项检查失败时重试旧容量。
+	template<typename F>
+	static unsigned SelectSpriteVectors(int VertexUniformComponents, F &&TryLink)
+	{
+		constexpr unsigned Legacy = 228;
+		constexpr unsigned MaxVectors = 2u * IGraphics::MAX_COLORED_SPRITES;
+		const unsigned Available = static_cast<unsigned>(std::max(0, VertexUniformComponents / 4 - 5));
+		const unsigned Vectors = std::min(Available, MaxVectors);
+		if(Vectors >= 2 && TryLink(Vectors))
+			return Vectors;
+		return Vectors > Legacy && TryLink(Legacy) ? Legacy : 0;
+	}
+
+	template<typename F>
+	static void ForEachSpriteBatch(const CCommandBuffer::SCommand_RenderQuadContainerAsSpriteMultiple &Command, unsigned VectorCapacity, F &&Draw)
+	{
+		static_assert(sizeof(IGraphics::SColoredSprite) == 8 * sizeof(float));
+		static_assert(sizeof(IGraphics::SRenderSpriteInfo) == 4 * sizeof(float));
+		const bool Colored = Command.m_pColoredSprites != nullptr;
+		const unsigned Stride = Colored ? 2u : 1u;
+		const unsigned Limit = VectorCapacity / Stride;
+		if(!Limit || (!Colored && !Command.m_pRenderInfo))
+			return;
+
+		for(unsigned First = 0; First < Command.m_DrawCount;)
+		{
+			const unsigned Count = std::min(Command.m_DrawCount - First, Limit);
+			const float *pData = Colored ? &Command.m_pColoredSprites[First].m_Sprite.m_Pos.x : &Command.m_pRenderInfo[First].m_Pos.x;
+			Draw(pData, Count, Count * Stride);
+			First += Count;
+		}
+	}
+
 	static constexpr unsigned RoundedBatchCapacity(int VertexVectors, int FragmentVectors)
 	{
 		// 投影矩阵最多占四个向量，片元为纹理采样器留一项。未知上限时尝试单矩形。
@@ -117,10 +150,37 @@ protected:
 	{
 		CGLSLTWProgram *m_pProgram = nullptr;
 		int m_Data = -1;
-		unsigned m_Capacity = 0;
+		unsigned m_VectorCapacity = 0;
 		unsigned m_Slots = 0;
 		unsigned m_BoundSlots = 0;
 		bool m_SplitByTexture = false;
+
+		template<typename F>
+		void ForEachLayerBatch(const CCommandBuffer::SCommand_RenderQuadContainerEx::SBatch &Batch, F &&Draw) const
+		{
+			const unsigned Stride = Batch.LayerStride();
+			const unsigned Limit = m_VectorCapacity / Stride;
+			if(!Limit || !Batch.m_pLayers)
+				return;
+			for(unsigned First = 0; First < Batch.m_Count;)
+			{
+				unsigned Count = std::min(Batch.m_Count - First, Limit);
+				unsigned Slot = 0;
+				if(m_SplitByTexture)
+				{
+					// ES 带 LOD 偏置时单次绘制只采样一张贴图，不能把不相邻的同纹理图层重新排序。
+					Slot = Batch.LayerSlot(First);
+					if(Slot >= Batch.m_NumTextures)
+						return;
+					unsigned Run = 1;
+					while(Run < Count && Batch.LayerSlot(First + Run) == Slot)
+						++Run;
+					Count = Run;
+				}
+				Draw(Slot, Batch.m_pLayers + First * Stride, Count, Count * Stride);
+				First += Count;
+			}
+		}
 	};
 	SSpriteLayerProgram m_SpriteLayers;
 	SSpriteLayerProgram m_MaterialGrid;
@@ -163,6 +223,7 @@ protected:
 
 	int m_LastStreamBuffer;
 	int m_CurrentStreamBuffer = 0;
+	bool m_BaseInstance = false;
 	CGraphicsStreamRun m_StreamRun;
 
 	TWGLuint m_QuadDrawIndexBufferId = 0;
@@ -195,7 +256,7 @@ protected:
 	CCommandBuffer::SColorf m_ClearColor;
 	float m_MaxTextureAnisotropy = 1.0f;
 
-	void InitInstancedPrograms(const SCommand_Init *pCommand, class CGLSLCompiler &Compiler, int VertexUniformComponents);
+	bool InitInstancedPrograms(const SCommand_Init *pCommand, class CGLSLCompiler &Compiler, int VertexUniformComponents);
 	void RenderSpriteLayers(const CCommandBuffer::SState &State, const CCommandBuffer::SCommand_RenderQuadContainerEx::SBatch &Batch);
 	void AllocateQmPrograms();
 	void LoadQmPrograms(const SCommand_Init *pCommand, class CGLSLCompiler &ShaderCompiler, int ShaderMajor, int ShaderMinor, int ShaderPatch);
@@ -209,6 +270,7 @@ protected:
 	void UseProgram(CGLSLTWProgram *pProgram); // NOLINT(bugprone-derived-method-shadowing-base-method)
 	void StartCommands(const CCommandBuffer &Buffer) override { m_StreamRun.Begin(Buffer); }
 	void DrawStream(const CCommandBuffer::SCommand &Command);
+	void DrawStream(const CCommandBuffer::SCommand &Command, const CGraphicsStreamRun::SDraw &Draw);
 	void SetTextState(CGLSLTextProgram *pProgram, const CCommandBuffer::SCommand_RenderText &Command);
 
 	// These names intentionally match the base API so the OpenGL 3 backend can override the call sites without broader renaming.

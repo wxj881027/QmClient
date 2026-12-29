@@ -18,6 +18,7 @@ public:
 	{
 		STANDARD,
 		TEXT,
+		GLYPH,
 		SOLID,
 		TEX3D,
 		SURFACE,
@@ -43,10 +44,12 @@ public:
 		size_t m_UploadBytes = 0;
 		uint64_t m_CacheKey = 0;
 
-		bool Instanced() const { return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY; }
+		bool Instanced() const { return m_Layout == ELayout::RING || m_Layout == ELayout::ENTITY || m_Layout == ELayout::GLYPH; }
 
 		size_t Stride() const
 		{
+			if(m_Layout == ELayout::GLYPH)
+				return sizeof(T::SCommand_RenderText::SGlyph);
 			if(m_Layout == ELayout::ENTITY)
 				return sizeof(T::SCommand_RenderProceduralEntityBatch::SInstance);
 			if(m_Layout == ELayout::RING)
@@ -89,6 +92,17 @@ private:
 		if constexpr(std::is_same_v<TDraw, T::SCommand_RenderProceduralEntityBatch>)
 			Result.m_CacheKey = Draw.m_CacheKey;
 		return Result;
+	}
+
+	static SDraw Glyphs(const TCommand &Command)
+	{
+		if(Command.m_Cmd != T::CMD_RENDER_TEXT)
+			return {};
+		const auto &Text = static_cast<const T::SCommand_RenderText &>(Command);
+		if(!Text.m_pGlyphs || Text.m_pFreeform || Text.m_pOutlines || Text.m_OutlineCount || !Text.m_Grid.m_Words.empty() ||
+			Text.m_DrawNum <= 0 || Text.m_DrawNum % 6 || static_cast<unsigned>(Text.m_DrawNum / 6) > T::SCommand_RenderText::MAX_GLYPHS)
+			return {};
+		return {Text.m_pGlyphs, ELayout::GLYPH, EPrimitiveType::QUADS, static_cast<unsigned>(Text.m_DrawNum / 6)};
 	}
 
 	static SDraw Describe(const TCommand &Command)
@@ -157,7 +171,25 @@ public:
 	template<bool InstanceOffsets = false, typename TInclude>
 	SDraw Take(const TCommand &Command, TInclude &&Include)
 	{
-		SDraw Draw = Describe(Command);
+		return Scan<InstanceOffsets, Describe>(Command, Include);
+	}
+
+	// 字形按实例计偏移，四角文字按顶点计。只共享源数据，各次绘制的颜色、裁剪、投影仍然独立。
+	template<size_t HeaderBytes = 0, size_t Alignment = 1>
+	SDraw TakeText(const T::SCommand_RenderText &Command, const TCommand *pEnd = nullptr)
+	{
+		const auto Include = [pEnd](const TCommand &Next) { return &Next != pEnd; };
+		if(Command.m_pGlyphs)
+			return Scan<true, Glyphs, HeaderBytes, Alignment>(Command, Include);
+		return Scan<true, Describe, HeaderBytes, Alignment>(Command, Include);
+	}
+
+private:
+	template<bool InstanceOffsets, auto Read, size_t HeaderBytes = 0, size_t Alignment = 1, typename TInclude>
+	SDraw Scan(const TCommand &Command, TInclude &&Include)
+	{
+		static_assert(Alignment > 0 && (Alignment & (Alignment - 1)) == 0);
+		SDraw Draw = Read(Command);
 		if(!Draw.m_Count)
 			return Draw;
 		const uintptr_t Address = reinterpret_cast<uintptr_t>(Draw.m_pVertices);
@@ -178,19 +210,29 @@ public:
 		const size_t Offset = Address - m_Base;
 		if(Draw.m_CacheKey || Draw.m_Layout == ELayout::SURFACE || (!InstanceOffsets && Draw.Instanced()) || !Command.m_pNext || Offset > m_Used || Draw.m_UploadBytes > m_Used - Offset)
 			return Draw;
-		const unsigned Limit = Draw.Instanced() ? T::MAX_VERTICES / 4 : T::MAX_VERTICES;
+		// Vulkan 的字形数组最多可索引 128 项，不能因为多段连续就越过它。
+		const unsigned Limit = Draw.m_Layout == ELayout::GLYPH ? T::SCommand_RenderText::MAX_GLYPHS :
+				       Draw.Instanced() ? T::MAX_VERTICES / 4 : T::MAX_VERTICES;
 		unsigned Total = Draw.m_Count;
 		auto *pNext = Command.m_pNext;
 		while(pNext && Total < Limit && Include(*pNext))
 		{
-			const SDraw Next = Describe(*pNext);
+			const SDraw Next = Read(*pNext);
 			if(!Next.m_Count || Next.m_CacheKey || Next.m_Layout != Draw.m_Layout || Next.m_Count > Limit - Total ||
 				(!Draw.Instanced() && Next.m_Primitive == EPrimitiveType::QUADS && Total % 4 != 0) ||
 				reinterpret_cast<uintptr_t>(Next.m_pVertices) != Address + Draw.m_UploadBytes ||
 				Next.m_Count * Stride > m_Used - Offset - Draw.m_UploadBytes)
 				break;
+			const size_t Bytes = Next.m_Count * Stride;
+			if constexpr(Alignment > 1)
+			{
+				// Metal 每条命令仍需独立的对齐常量。小字串若能填在各自常量的尾部，避免合并后多占一块。
+				const auto Packet = [](size_t Payload) { return (HeaderBytes + Payload + Alignment - 1) & ~(Alignment - 1); };
+				if(Packet(Draw.m_UploadBytes + Bytes) + Packet(0) > Packet(Draw.m_UploadBytes) + Packet(Bytes))
+					break;
+			}
 			Total += Next.m_Count;
-			Draw.m_UploadBytes += Next.m_Count * Stride;
+			Draw.m_UploadBytes += Bytes;
 			pNext = pNext->m_pNext;
 		}
 		m_Start = Address;

@@ -168,6 +168,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 	static constexpr unsigned gs_GridVectors = 512;
 	static constexpr size_t gs_SolidBase = gs_LayerBase + 6;
 	static constexpr size_t gs_TextOutline = gs_SolidBase + 3;
+	static constexpr size_t gs_StreamAlignment = 256;
 	static constexpr size_t gs_TextStreamBase = gs_TextOutline + 1;
 	static constexpr size_t gs_TextGrid = gs_TextStreamBase + 3;
 	using TPipelineStates = std::array<id<MTLRenderPipelineState>, gs_TextGrid + 1>;
@@ -2112,7 +2113,7 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(!m_FrameMemory)
 			return nullptr;
 		auto &Stream = Upload ? m_FrameMemory->m_Upload : m_FrameMemory->m_Geometry;
-		return Stream.Reserve(Bytes, 0, 256, Offset, [this, Upload](SStreamPage &Page, size_t Capacity) {
+		return Stream.Reserve(Bytes, 0, gs_StreamAlignment, Offset, [this, Upload](SStreamPage &Page, size_t Capacity) {
 			Page.m_Buffer = NewBuffer(Capacity, MTLResourceStorageModeShared);
 			if(Page.m_Buffer == nil || Page.m_Buffer.contents == nullptr)
 				return false;
@@ -3475,11 +3476,14 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		if(!Count || Count > (Packed ? TCommand::MAX_GLYPHS : TCommand::MAX_FREEFORM) || Pipeline == nil || m_QuadIndexCount < IndexCount)
 			return false;
 
-		// 原始四角和矩形实例分别走自己的顶点布局。相邻四角批次可以共享上传，各自保留颜色和投影。
-		const auto Draw = Packed ? CGraphicsStreamRun::SDraw{} : m_StreamRun.Take<true>(Command);
-		if(!Packed && Draw.m_Count != Count * 4)
+		// 常量独立对齐，后续批次按原始顶点或字形的步长引用首批数据，跨页时仍然保留顶点页。
+		const auto Draw = m_StreamRun.TakeText<sizeof(Uniforms), gs_StreamAlignment>(Command);
+		if(Draw.m_Count != (Packed ? Count : Count * 4))
+		{
+			m_StreamRun.Discard();
 			return false;
-		const size_t GlyphBytes = Packed ? Count * sizeof(TCommand::SGlyph) : Draw.m_UploadBytes;
+		}
+		const size_t GlyphBytes = Draw.m_UploadBytes;
 		size_t Offset = 0;
 		if(!ReserveFrameBytes(sizeof(Uniforms) + GlyphBytes, Offset))
 		{
@@ -3491,13 +3495,13 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		mem_copy(pDst, &Uniforms, sizeof(Uniforms));
 		if(GlyphBytes)
 		{
-			mem_copy(pDst + sizeof(Uniforms), Packed ? static_cast<const void *>(Command.m_pGlyphs) : Draw.m_pVertices, GlyphBytes);
+			mem_copy(pDst + sizeof(Uniforms), Draw.m_pVertices, GlyphBytes);
 			m_StreamVertices = Data;
 			m_StreamVertexOffset = Offset + sizeof(Uniforms);
 		}
 
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
-		[m_CurrentRenderEncoder setVertexBuffer:m_StreamVertices offset:m_StreamVertexOffset + Draw.m_First * sizeof(CCommandBuffer::SVertex) atIndex:0];
+		[m_CurrentRenderEncoder setVertexBuffer:m_StreamVertices offset:m_StreamVertexOffset + Draw.m_First * Draw.Stride() atIndex:0];
 		[m_CurrentRenderEncoder setVertexBuffer:Data offset:Offset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentBuffer:Data offset:Offset atIndex:1];
 		SetScissor(Command.m_State);

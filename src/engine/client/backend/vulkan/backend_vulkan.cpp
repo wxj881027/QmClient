@@ -1481,6 +1481,7 @@ private:
 	{
 		CGraphicsStreamRun m_Source;
 		const CCommandBuffer::SCommand *m_pEnd = nullptr;
+		SDescriptorBinding m_GlyphUniform;
 		VkBuffer m_Buffer = VK_NULL_HANDLE;
 		size_t m_Offset = 0;
 	};
@@ -7514,9 +7515,14 @@ public:
 		return pPage;
 	}
 
+	SVertexRun &VertexRun(size_t Thread)
+	{
+		return Thread ? m_vWorkerBatches[Thread - 1].m_Vertices : m_MainVertices;
+	}
+
 	[[nodiscard]] bool UploadVertexRun(size_t Thread, const CCommandBuffer::SCommand &Command, VkBuffer &Buffer, size_t &Offset, const void *pData, size_t Bytes)
 	{
-		auto &Run = Thread ? m_vWorkerBatches[Thread - 1].m_Vertices : m_MainVertices;
+		auto &Run = VertexRun(Thread);
 		const auto Draw = Run.m_Source.Take<true>(Command, [&Run](const CCommandBuffer::SCommand &Next) {
 			// 不跨录制线程，只前瞻确定使用同一流布局的命令。圆角矩形由后端单独打包。
 			return &Next != Run.m_pEnd &&
@@ -9160,16 +9166,34 @@ public:
 		auto &Container = Grid ? m_TextGridPipeline : (pCommand->m_pGlyphs ? m_TextStreamPipeline : m_TextPipeline);
 		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
 		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex));
+		int32_t VertexOffset = 0;
 		if(pCommand->m_pGlyphs || Grid)
 		{
 			using SText = CCommandBuffer::SCommand_RenderText;
-			static_assert(sizeof(SText::SGlyph) == 48 && SText::MAX_GLYPHS * sizeof(SText::SGlyph) <= UNIFORM_RANGE);
+			static_assert(sizeof(SText::SGlyph) == 48 && SText::MAX_GLYPHS == 128 && SText::MAX_GLYPHS * sizeof(SText::SGlyph) <= UNIFORM_RANGE);
 			static_assert(STextGridView::MAX_VECTORS == 384 && STextGridView::MAX_VECTORS * 16 <= UNIFORM_RANGE);
-			const void *pData = Grid ? static_cast<const void *>(pCommand->m_Grid.m_Words.data()) : pCommand->m_pGlyphs;
-			const size_t Bytes = Grid ? pCommand->m_Grid.m_Words.size_bytes() : (pCommand->m_DrawNum / 6) * sizeof(SText::SGlyph);
 			SDescriptorBinding Uniform;
-			if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, pData, Bytes))
-				return false;
+			if(Grid)
+			{
+				const auto Words = pCommand->m_Grid.m_Words;
+				if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, Words.data(), Words.size_bytes()))
+					return false;
+			}
+			else
+			{
+				// 每条录制线程只前瞻本段。共享同一份动态描述符偏移，由 gl_VertexIndex 选择首字形。
+				auto &Run = VertexRun(ExecBuffer.m_ThreadIndex);
+				const auto Draw = Run.m_Source.TakeText(*pCommand, Run.m_pEnd);
+				if(!Draw.m_Count)
+					return false;
+				if(Draw.m_UploadBytes && !GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Run.m_GlyphUniform, Draw.m_pVertices, Draw.m_UploadBytes))
+				{
+					Run.m_Source.Discard();
+					return false;
+				}
+				Uniform = Run.m_GlyphUniform;
+				VertexOffset = static_cast<int32_t>(Draw.m_First * 4);
+			}
 			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 		}
 		else
@@ -9192,7 +9216,7 @@ public:
 		if(Grid)
 			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, pCommand->m_Grid.IndexCount(), pCommand->m_Grid.Count(), SDeviceMaterialIndices::TextFirst(pCommand->m_Grid), 0, 0);
 		else
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);
+			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, VertexOffset, 0);
 
 		return true;
 	}

@@ -2,6 +2,7 @@
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/prediction/pre_input_history.h>
 #include <game/client/prediction/prediction_prefix.h>
+#include <game/client/prediction/qpi_input.h>
 
 #include <gtest/gtest.h>
 
@@ -655,4 +656,149 @@ TEST(PredictionPrefix, SnapshotAnchorNeverTreatsAnUnsentPreviewAsCommittedInput)
 	Context.m_QpiActive = false;
 	Prefix.Publish(Context, 310, Prefix.Revision(), false, true);
 	EXPECT_FALSE(Prefix.HasFastInput());
+}
+
+TEST(DummyInputRoute, ABufferedTapProducesSamePreviewAndPacketWithoutChangingHeldState)
+{
+	const SDummyInputRoute Route{true, false, 0, 0, 0};
+	CQpiInput Local, Other;
+	Local.Hook(true, 35, -21);
+	Local.Hook(false, 0, 0);
+	Local.Jump(true);
+	Local.Jump(false);
+	Local.Direction(true, false, true);
+	Local.Direction(false, false, false);
+	CNetObj_PlayerInput Physical{}, Last{}, Dummy{};
+	Physical.m_NextWeapon = 3;
+	Physical.m_WantedWeapon = 2;
+	Physical.m_Fire = 8;
+	Last.m_Fire = 6;
+	Last.m_NextWeapon = 1;
+	Dummy.m_Fire = 12;
+	Dummy.m_NextWeapon = 4;
+	const auto Preview = Route.Preview(Dummy, Local.Preview(Physical, true), Last);
+	EXPECT_EQ(Preview.m_Fire, 14);
+	EXPECT_EQ(Preview.m_NextWeapon, 6);
+	EXPECT_EQ(Preview.m_WantedWeapon, 2);
+	EXPECT_EQ(Preview.m_Direction, 1);
+	EXPECT_EQ(Preview.m_Jump, 1);
+	EXPECT_EQ(Preview.m_Hook, 1);
+	EXPECT_EQ(Preview.m_TargetX, 35);
+	EXPECT_EQ(Preview.m_TargetY, -21);
+	EXPECT_EQ(Dummy.m_Fire, 12);
+
+	auto Output = Physical;
+	ASSERT_TRUE(Local.Commit(201, true, true, Output));
+	EXPECT_FALSE(Route.Apply(Dummy, Physical, Output, Last));
+	EXPECT_EQ(Dummy.m_Direction, 0);
+	EXPECT_EQ(Dummy.m_Hook, 0);
+	EXPECT_EQ(Dummy.m_Jump, 0);
+	auto Packet = Dummy;
+	EXPECT_TRUE(Other.CommitDummy(&Local, false, Packet));
+	EXPECT_FALSE(QmInputActionsChanged(Packet, Preview));
+	EXPECT_EQ(Packet.m_TargetX, Preview.m_TargetX);
+	EXPECT_EQ(Packet.m_TargetY, Preview.m_TargetY);
+	EXPECT_EQ(Packet.m_PlayerFlags, Preview.m_PlayerFlags);
+
+	Output = Physical;
+	ASSERT_TRUE(Local.Commit(202, true, true, Output));
+	EXPECT_FALSE(Route.Apply(Dummy, Physical, Output, Physical));
+	Packet = Dummy;
+	EXPECT_TRUE(Other.CommitDummy(&Local, false, Packet));
+	EXPECT_EQ(Packet.m_Fire, 14);
+	EXPECT_EQ(Packet.m_NextWeapon, 6);
+	EXPECT_EQ(Packet.m_Hook, 0);
+	EXPECT_EQ(Packet.m_Jump, 0);
+	EXPECT_EQ(Packet.m_Direction, 0);
+}
+
+TEST(DummyInputRoute, DedicatedButtonsApplyOnceToTheNextSampleIncludingTheLastRelease)
+{
+	SDummyInputRoute Route{true, true, 0, 1, 1};
+	CNetObj_PlayerInput Local{}, Last{}, Dummy{};
+	Local.m_Jump = 1;
+	Local.m_TargetY = -99;
+	Local.m_Fire = 7;
+	const auto Preview = Route.Preview(Dummy, Local, Last);
+	EXPECT_EQ(Preview.m_TargetY, -99);
+	EXPECT_EQ(Preview.m_Hook, 1);
+	EXPECT_EQ(Preview.m_Jump, 0);
+	EXPECT_EQ(Preview.m_Fire, 1);
+	EXPECT_TRUE(Route.Apply(Dummy, Local, Local, Last));
+	EXPECT_FALSE(QmInputActionsChanged(Dummy, Preview));
+	EXPECT_FALSE(Route.Apply(Dummy, Local, Local, Local));
+	Route.m_Hook = 0;
+	Route.m_Fire = 0;
+	const auto Released = Route.Preview(Dummy, Local, Local);
+	EXPECT_EQ(Released.m_Fire, 2);
+	EXPECT_EQ(Released.m_Hook, 0);
+	EXPECT_TRUE(Route.Apply(Dummy, Local, Local, Local));
+	EXPECT_FALSE(Route.Apply(Dummy, Local, Local, Local));
+	EXPECT_FALSE(QmInputActionsChanged(Dummy, Released));
+}
+
+TEST(DummyInputRoute, CopiedAimTracksAnIndependentActionOnlyUntilItsFirstSample)
+{
+	SDummyInputRoute Route{true, true, 0, 0, 1};
+	CNetObj_PlayerInput Dummy{}, Main{};
+	Main.m_TargetX = 5;
+	const auto First = Route.Preview(Dummy, Main, Main);
+	Main.m_TargetX = -80;
+	const auto Next = Route.Preview(Dummy, Main, Main);
+	EXPECT_TRUE(Route.NeedsReplay(Next, First, Dummy));
+	EXPECT_FALSE(Route.NeedsReplay(Next, Next, Dummy));
+	EXPECT_TRUE(Route.Apply(Dummy, Main, Main, Main));
+	EXPECT_FALSE(Route.NeedsReplay(Next, First, Dummy));
+	Route.m_Fire = 1;
+	Main.m_TargetX = 11;
+	const auto Shot = Route.Preview(Dummy, Main, Main);
+	Main.m_TargetY = -33;
+	const auto Aimed = Route.Preview(Dummy, Main, Main);
+	EXPECT_TRUE(Route.NeedsReplay(Aimed, Shot, Dummy));
+	EXPECT_TRUE(Route.Apply(Dummy, Main, Main, Main));
+	EXPECT_FALSE(Route.NeedsReplay(Aimed, Shot, Dummy));
+}
+
+TEST(DummyInputRoute, IndependentControlLeavesDirectionAndWeaponCountersUntouched)
+{
+	const SDummyInputRoute Route{false, true, 1, 0, 0};
+	CNetObj_PlayerInput Local{}, Dummy{};
+	Dummy.m_Direction = -1;
+	Dummy.m_TargetX = 98;
+	Dummy.m_PrevWeapon = 9;
+	Dummy.m_Fire = 11;
+	Local.m_Direction = 1;
+	Local.m_TargetX = -33;
+	Local.m_PrevWeapon = 12;
+	EXPECT_TRUE(Route.Apply(Dummy, Local, Local, {}));
+	EXPECT_EQ(Dummy.m_Direction, -1);
+	EXPECT_EQ(Dummy.m_TargetX, 98);
+	EXPECT_EQ(Dummy.m_PrevWeapon, 9);
+	EXPECT_EQ(Dummy.m_Jump, 1);
+	EXPECT_EQ(Dummy.m_Fire, 12);
+}
+
+TEST(DummyInputRoute, NonPrecisionPreviewKeepsPacketButtonsAndOtherWeaponCounters)
+{
+	const SDummyInputRoute Route{true, true, 0, 0, 0};
+	CNetObj_PlayerInput Main{}, Other{}, Sent{};
+	Main.m_Direction = 1;
+	Main.m_TargetX = 96;
+	Main.m_Jump = 1;
+	Other.m_Fire = 5;
+	Other.m_WantedWeapon = 4;
+	Other.m_NextWeapon = 10;
+	Sent.m_Fire = 9;
+	Sent.m_Hook = 1;
+	const auto Out = Route.FastPreview(Main, Other, &Sent);
+	EXPECT_EQ(Out.m_Direction, 1);
+	EXPECT_EQ(Out.m_TargetX, 96);
+	EXPECT_EQ(Out.m_Jump, 0);
+	EXPECT_EQ(Out.m_Hook, 1);
+	EXPECT_EQ(Out.m_Fire, 9);
+	EXPECT_EQ(Out.m_WantedWeapon, 4);
+	EXPECT_EQ(Out.m_NextWeapon, 10);
+	const auto Empty = Route.FastPreview(Main, Other, nullptr);
+	EXPECT_EQ(Empty.m_Fire, 0);
+	EXPECT_EQ(Empty.m_Hook, 0);
 }

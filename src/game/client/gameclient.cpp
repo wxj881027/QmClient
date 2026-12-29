@@ -558,6 +558,11 @@ namespace
 			m_Freeze = SPredictionWindow::Delayed(m_Last, m_Intra, Offset);
 		}
 
+		CPoseHistory::SPair FrozenPose(int Id) const
+		{
+			return m_Freeze ? m_Motion.Pose(Id, m_Freeze->m_Tick, m_Freeze->m_Intra, m_First, m_Last) : CPoseHistory::SPair{};
+		}
+
 		vec2 Freeze(int Id)
 		{
 			if(!m_Freeze)
@@ -2153,38 +2158,7 @@ bool CGameClient::GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const C
 		return true;
 	}
 
-	if(g_Config.m_ClDummyCopyMoves)
-	{
-		DummyFastInput = m_Controls.m_aFastInput[LocalTee];
-		DummyFastInput.m_Fire = m_Controls.m_aFastInput[DummyTee].m_Fire;
-		DummyFastInput.m_WantedWeapon = m_Controls.m_aFastInput[DummyTee].m_WantedWeapon;
-		DummyFastInput.m_NextWeapon = m_Controls.m_aFastInput[DummyTee].m_NextWeapon;
-		DummyFastInput.m_PrevWeapon = m_Controls.m_aFastInput[DummyTee].m_PrevWeapon;
-		if(g_Config.m_ClDummyControl)
-		{
-			const CNetObj_PlayerInput BaseDummyInput = pDummyInputData ? *pDummyInputData : CNetObj_PlayerInput{};
-			DummyFastInput.m_Jump = BaseDummyInput.m_Jump;
-			DummyFastInput.m_Fire = BaseDummyInput.m_Fire;
-			DummyFastInput.m_Hook = BaseDummyInput.m_Hook;
-		}
-		return true;
-	}
-
-	if(g_Config.m_ClDummyControl)
-	{
-		const CNetObj_PlayerInput BaseDummyInput = pDummyInputData ? *pDummyInputData : CNetObj_PlayerInput{};
-		DummyFastInput = BaseDummyInput;
-		DummyFastInput.m_Direction = m_Controls.m_aFastInput[DummyTee].m_Direction;
-		DummyFastInput.m_PlayerFlags = m_Controls.m_aFastInput[DummyTee].m_PlayerFlags;
-		DummyFastInput.m_TargetX = m_Controls.m_aFastInput[DummyTee].m_TargetX;
-		DummyFastInput.m_TargetY = m_Controls.m_aFastInput[DummyTee].m_TargetY;
-		DummyFastInput.m_WantedWeapon = m_Controls.m_aFastInput[DummyTee].m_WantedWeapon;
-		DummyFastInput.m_NextWeapon = m_Controls.m_aFastInput[DummyTee].m_NextWeapon;
-		DummyFastInput.m_PrevWeapon = m_Controls.m_aFastInput[DummyTee].m_PrevWeapon;
-		return true;
-	}
-
-	return false;
+	return m_Controls.PreviewDummyInput(DummyFastInput, pDummyInputData, LocalTee, DummyTee);
 }
 
 void CGameClient::SetPreparedMapCollision(std::shared_ptr<CCollision> &&pCollision)
@@ -5742,7 +5716,7 @@ bool CGameClient::PrepareSnapshotPrediction(int Tick, bool TrackShots)
 			Player.m_PrevPredicted = pChar->GetCore();
 		Player.m_Predicted = pChar->GetCore();
 		Player.m_RegularPredicted = SRegularPrediction::Capture(*pChar->Core());
-		m_PlayerMotion.Record(Id, Tick, pChar->Core()->m_Pos);
+		m_PlayerMotion.RecordCore(Id, Tick, *pChar->Core());
 	}
 	const auto &Local = m_aClients[m_Snap.m_LocalClientId];
 	m_PredictedPrevChar = Local.m_PrevPredicted;
@@ -5818,6 +5792,7 @@ void CGameClient::OnPredict()
 	const bool WithDummy = PredictDummy();
 	// QPI 仅模拟第一个尚未提交的输入 tick。渲染时可以在两个相邻区间内连续取样。
 	const bool Qpi = m_InputPreview.m_Precision;
+	m_PlayerMotion.EnablePoseHistory(Qpi && m_InputPreview.m_FreezeDelay > 0 && m_InputPreview.m_MaxFreezeLag > 0);
 	const int FastInputTicks = m_InputPreview.Ticks();
 	const int FastInputTicksOthers = m_InputPreview.OtherTicks();
 	const int FinalTickRegular = Client()->PredGameTick(g_Config.m_ClDummy);
@@ -5868,10 +5843,13 @@ void CGameClient::OnPredict()
 	const bool Resume = SameInputs && m_PredictedWorld.TryResumePrediction(m_GameWorld, Context.m_TickSpeed);
 	const int StartTick = Resume ? m_PredictedTick + 1 : FirstTick;
 	const bool SameRegularTick = Resume && StartTick > FinalTickRegular;
-	const bool MatchingFastSource = SameRegularTick && ForkFastInput && m_PredictionPrefix.HasFastInput() &&
-					m_PreviousPrediction.GameTick() == (Qpi ? FinalTickRegular : FinalTickSelf) - int(!SnapshotBase) &&
-					(!Qpi || m_QpiFrame.Ready(FinalTickRegular, m_Snap.m_LocalClientId)) &&
-					m_FastInputWorld.CanReuseFastInput(m_PredictedWorld, FinalTickSelf);
+	// 同一常规末拍上，外推自身的开火、机关变化只要求重演实际输入。对照轨迹还要由分支核对输入和身份。
+	using EReuse = CGameWorld::EPredictionReuse;
+	const bool MatchingPreview = SameRegularTick && ForkFastInput && m_PredictionPrefix.HasFastInput() &&
+				     m_PreviousPrediction.GameTick() == (Qpi ? FinalTickRegular : FinalTickSelf) - int(!SnapshotBase) &&
+				     (!Qpi || m_QpiFrame.Ready(FinalTickRegular, m_Snap.m_LocalClientId));
+	const auto Reuse = MatchingPreview ? m_FastInputWorld.FastInputReuse(m_PredictedWorld, FinalTickSelf) : EReuse::NONE;
+	const bool MatchingFastSource = Reuse != EReuse::NONE;
 	const bool MatchingSmoothingSource = Resume && m_PredictionPrefix.HasSmoothingCopy() &&
 					     m_PredSmoothingWorld.GameTick() == m_PredictedTick && !m_PredSmoothingWorld.m_Core.m_pPrng &&
 					     m_PredSmoothingWorld.MatchesPredictionMap(m_GameWorld);
@@ -5920,8 +5898,8 @@ void CGameClient::OnPredict()
 		}
 		return DummyFirst;
 	};
-	bool ReuseFastInput = MatchingFastSource;
-	if(MatchingFastSource)
+	bool ReuseFastInput = Reuse == EReuse::COMPLETE;
+	if(ReuseFastInput)
 	{
 		for(int Tick = StartTick; Tick <= FinalTickSelf; ++Tick)
 		{
@@ -6093,7 +6071,7 @@ void CGameClient::OnPredict()
 					m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(*pChar));
 				if(!ForkFastInput && Tick == FinalTickRegular)
 					m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(Core);
-				m_PlayerMotion.Record(i, Tick, Core.m_Pos);
+				m_PlayerMotion.RecordCore(i, Tick, Core);
 			}
 		if(PublishLocal)
 		{
@@ -7470,7 +7448,7 @@ void CGameClient::UpdatePrediction()
 			if(Tick < LastTick)
 				for(const int i : m_GameWorld.CharacterIds())
 					if(CCharacter *pChar = m_GameWorld.GetCharacterById(i))
-						m_PlayerMotion.Record(i, Tick, pChar->Core()->m_Pos);
+						m_PlayerMotion.RecordCore(i, Tick, *pChar->Core());
 		}
 	}
 	else
@@ -7488,7 +7466,7 @@ void CGameClient::UpdatePrediction()
 	const int SnapshotTick = Client()->GameTick(g_Config.m_ClDummy);
 	for(const int i : m_GameWorld.CharacterIds())
 		if(CCharacter *pChar = m_GameWorld.GetCharacterById(i))
-			m_PlayerMotion.Record(i, SnapshotTick, pChar->Core()->m_Pos);
+			m_PlayerMotion.RecordCore(i, SnapshotTick, *pChar->Core());
 
 	// update the local gameworld with the new snapshot
 	m_GameWorld.NetObjBegin(m_Teams, m_Snap.m_LocalClientId);
@@ -7567,7 +7545,7 @@ float CGameClient::CharacterIntraTick(int ClientId) const
 	if(!IsRenderingDummyMiniMap() && m_FastPractice.IsPracticeParticipant(ClientId))
 		return m_FastPractice.PracticeIntraTick();
 	const auto &Frame = m_Scene.Character(ClientId);
-	return Frame.m_IsPredicted ? m_Scene.Phase(ClientId).m_Intra : Client()->IntraGameTick(g_Config.m_ClDummy);
+	return Frame.m_IsPredicted ? m_Scene.MotionIntra(ClientId) : Client()->IntraGameTick(g_Config.m_ClDummy);
 }
 
 void CGameClient::RenderDummyScene(vec2 Center, float Zoom)
@@ -7648,6 +7626,9 @@ void CGameClient::UpdateRenderedCharacters()
 		const bool ShowOriginal = !Local && Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Player.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
 		const bool ShowSnapshot = ShowOriginal || (!Local && g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen);
 		const bool Preview = UsePrediction && !ShowSnapshot && Qpi;
+		const bool Delayed = Offset && *Offset < 0.0f && UsePrediction && !ShowSnapshot &&
+				     (Local || Client()->m_IsLocalFrozen);
+		const auto Pose = Delayed ? Sampler.FrozenPose(i) : CPoseHistory::SPair{};
 		const bool Releasing = Preview && !Local && !AllAhead && !pLinked && m_QpiFrame.Releasing(i);
 		const auto *pQpi = Preview ? (!pLinked && (AllAhead || Releasing) ? m_QpiFrame.Find(i, true) : pLinked) : nullptr;
 		const auto Phase = Releasing ? m_QpiFrame.ReleasePhase(i, PredIntra, Lead) : QpiPhase;
@@ -7669,7 +7650,7 @@ void CGameClient::UpdateRenderedCharacters()
 			{
 				Out.m_Prev = Snap.m_Prev;
 				Out.m_Cur = Snap.m_Cur;
-			} }, pAhead ? &pAhead->m_Core : nullptr);
+			} }, pAhead ? &pAhead->m_Core : nullptr, Pose);
 		Frame.m_UsesQpi = pQpi != nullptr;
 		if(Releasing)
 			Frame.m_ReleaseIntra = Phase.m_Intra;
@@ -7707,11 +7688,14 @@ void CGameClient::UpdateRenderedCharacters()
 				}
 			}
 
-			Pos = mix(
-				vec2(Frame.m_Prev.m_X, Frame.m_Prev.m_Y),
-				vec2(Frame.m_Cur.m_X, Frame.m_Cur.m_Y),
-				pQpi ? Phase.m_Intra : (Spectator || IsPracticeParticipant) ? CharacterIntraTick(i) :
-											      PredIntra);
+			if(Pose)
+				Pos = Sampler.Freeze(i);
+			else
+			{
+				const float Progress = pQpi ? Phase.m_Intra : (Spectator || IsPracticeParticipant) ? CharacterIntraTick(i) :
+														     PredIntra;
+				Pos = mix(vec2(Frame.m_Prev.m_X, Frame.m_Prev.m_Y), vec2(Frame.m_Cur.m_X, Frame.m_Cur.m_Y), Progress);
+			}
 
 			if(Local)
 			{
@@ -7720,7 +7704,7 @@ void CGameClient::UpdateRenderedCharacters()
 					if(Sampler.m_Fast && (i == m_Snap.m_LocalClientId || Sampler.m_FastOthers))
 						Pos = m_FastPractice.FastInputPosition(i, Pos);
 				}
-				else if(!pQpi && g_Config.m_QmRemoveAnti)
+				else if(!Pose && !pQpi && g_Config.m_QmRemoveAnti)
 					Pos = Sampler.Freeze(i);
 				else if(!pQpi && Sampler.m_Fast)
 					Pos = Sampler.Fast(i);
@@ -7734,7 +7718,7 @@ void CGameClient::UpdateRenderedCharacters()
 						Frame.m_Cur.m_Weapon = Weapon;
 				}
 			}
-			else if(!pQpi)
+			else if(!Pose && !pQpi)
 			{
 				// 镜像和冻结回退仍按玩家的原始设置优先显示。
 				if(ShowSnapshot)

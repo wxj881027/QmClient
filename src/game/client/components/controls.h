@@ -95,10 +95,15 @@ public:
 	void SetPressMotion(int Slot, vec2 Before, vec2 Delta);
 	void ClearPressMotion() { m_PressSlot = -1; }
 	bool CheckNewInput(bool Precision);
+	bool PreviewDummyInput(CNetObj_PlayerInput &Output, const CNetObj_PlayerInput *pSent, int LocalTee, int DummyTee) const;
 
 private:
 	CQpiInput m_aQpi[NUM_DUMMIES];
 	bool m_CopyQpi = false;
+	bool m_SendDummyButtons = false;
+	int m_QpiDummySlot = -1;
+	CNetObj_PlayerInput m_QpiDummyPreview{};
+	bool UpdateFastInput(int Slot, bool Local);
 	void CancelQpi(int Slot);
 	int m_PressSlot = -1;
 	vec2 m_PressPos = vec2(0, 0);

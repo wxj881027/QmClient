@@ -365,17 +365,17 @@ TEST(PredictionEntityCopy, PartialSnapshotOrChangedLocalIdentityForcesRegularAnd
 	ASSERT_FALSE(Regular.CanResumePrediction(Source, SERVER_TICK_SPEED));
 	ASSERT_TRUE(Fast.ForkFastInput(Regular));
 	Fast.m_GameTick = Regular.GameTick() + 1;
-	EXPECT_FALSE(Fast.CanReuseFastInput(Regular, Fast.GameTick()));
+	EXPECT_EQ(Fast.FastInputReuse(Regular, Fast.GameTick()), CGameWorld::EPredictionReuse::NONE);
 	ASSERT_TRUE(Source.NetObjEnd());
 	EXPECT_FALSE(Regular.CanResumePrediction(Source, SERVER_TICK_SPEED));
 	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Source));
 	ASSERT_TRUE(Fast.ForkFastInput(Regular));
 	Fast.m_GameTick = Regular.GameTick() + 1;
 	ASSERT_TRUE(Regular.CanResumePrediction(Source, SERVER_TICK_SPEED));
-	ASSERT_TRUE(Fast.CanReuseFastInput(Regular, Fast.GameTick()));
+	ASSERT_EQ(Fast.FastInputReuse(Regular, Fast.GameTick()), CGameWorld::EPredictionReuse::COMPLETE);
 	Regular.m_LocalClientId = 1;
 	EXPECT_FALSE(Regular.TryResumePrediction(Source, SERVER_TICK_SPEED));
-	EXPECT_FALSE(Fast.CanReuseFastInput(Regular, Fast.GameTick()));
+	EXPECT_EQ(Fast.FastInputReuse(Regular, Fast.GameTick()), CGameWorld::EPredictionReuse::NONE);
 }
 
 TEST(PredictionEntityCopy, FirstSnapshotKeepsLocalAndDummyInteractionsInTheirOwnFork)

@@ -1602,7 +1602,7 @@ bool CGameWorld::MatchesPredictionMap(const CGameWorld &From) const
 bool CGameWorld::HasCurrentPredictionSource(const CGameWorld &From) const
 {
 	// 同地址实体也可能已经被替换。父子双向关系、快照完整性、输入身份和物理依赖都须一致。
-	return m_ResumeAllowed && m_IsValidCopy && m_pParent == &From && From.m_pChild == this &&
+	return m_PredictionReuse != EPredictionReuse::NONE && m_IsValidCopy && m_pParent == &From && From.m_pChild == this &&
 	       !m_ReadingSnapshot && !From.m_ReadingSnapshot && !m_SnapshotUpdateFailed && !From.m_SnapshotUpdateFailed &&
 	       m_ResumeSourceTick == From.GameTick() && m_LocalClientId == From.m_LocalClientId &&
 	       m_CharacterIdsUnique && From.m_CharacterIdsUnique && !m_Core.m_pPrng && !From.m_Core.m_pPrng &&
@@ -1610,10 +1610,12 @@ bool CGameWorld::HasCurrentPredictionSource(const CGameWorld &From) const
 	       m_WorldConfig == From.m_WorldConfig;
 }
 
-bool CGameWorld::CanReuseFastInput(const CGameWorld &Regular, int FinalTick) const
+CGameWorld::EPredictionReuse CGameWorld::FastInputReuse(const CGameWorld &Regular, int FinalTick) const
 {
-	return m_FastInputFork && GameTick() == FinalTick && FinalTick > Regular.GameTick() &&
-	       HasCurrentPredictionSource(Regular) && m_PredictedEvents.Entries().empty();
+	if(!m_FastInputFork || GameTick() != FinalTick || FinalTick <= Regular.GameTick() ||
+		!HasCurrentPredictionSource(Regular) || !m_PredictedEvents.Entries().empty() || m_CharacterIds != Regular.m_CharacterIds)
+		return EPredictionReuse::NONE;
+	return m_PredictionReuse;
 }
 
 namespace
@@ -2362,7 +2364,7 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 			m_aFreeSlots[Type].Trim(std::clamp<size_t>(m_aEntities[Type].m_Count, MIN_BATCH_COUNT, MAX_CLIENTS));
 	m_IsValidCopy = pParent != nullptr;
 	m_FastInputFork = Copy.m_Mode == ECopyMode::FAST_INPUT;
-	m_ResumeAllowed = Copy.m_Mode == ECopyMode::LINKED_KEEP_EVENTS || m_FastInputFork;
+	m_PredictionReuse = (Copy.m_Mode == ECopyMode::LINKED_KEEP_EVENTS || m_FastInputFork) ? EPredictionReuse::COMPLETE : EPredictionReuse::NONE;
 	m_ResumeSourceTick = From.GameTick();
 	m_CopyCollisionRevision = m_pCollision ? m_pCollision->PredictionRevision() : 0;
 	if(Copy.m_Switchers.m_Replacement || !m_SwitchTimeline.TrySyncFrom(m_Core.m_vSwitchers, From.m_SwitchTimeline, From.m_Core.m_vSwitchers))
@@ -2393,7 +2395,7 @@ void CGameWorld::DetachPrediction() noexcept
 {
 	// 丢弃整段模拟不代表其中的实体被击中。逐个析构前先禁止向快照回写销毁时刻。
 	m_IsValidCopy = false;
-	m_ResumeAllowed = false;
+	m_PredictionReuse = EPredictionReuse::NONE;
 	m_FastInputFork = false;
 	OnModified();
 	QmCopyLinks::Unlink(*this);
@@ -2577,7 +2579,7 @@ bool CGameWorld::EmulateBug(int Bug) const
 
 bool CGameWorld::TryAppendPredictedEvent(const CPredictedEvent &Event) noexcept
 {
-	m_ResumeAllowed = false;
+	m_PredictionReuse = EPredictionReuse::NONE;
 	return m_PredictedEvents.TryAppend(Event);
 }
 
@@ -2589,7 +2591,7 @@ void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
 	if(!NewEvent.HasValidPosition() || !m_WorldConfig.m_PredictEvents)
 		return;
 	// 即使重复事件被队列去重，重演时仍可能重新匹配、修正或触发回调。
-	m_ResumeAllowed = false;
+	m_PredictionReuse = EPredictionReuse::NONE;
 
 	auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(NewEvent.m_Tick) - QM_HAMMER_CORRECTION_TICKS,
 		[&](const CPredictedEvent &Event) { return QmPredictedEventMatchesForCreation(Event, NewEvent); });
@@ -2675,7 +2677,7 @@ bool CGameWorld::ClaimImmediateSound(vec2 Pos, int SoundId, int Id)
 	// 扩容失败不影响现场反馈。队列依然可以接收接下来的事件。
 	Event.m_Handled = true;
 	if(!m_PredictedEvents.TryAppend(Event))
-		m_ResumeAllowed = false;
+		m_PredictionReuse = EPredictionReuse::NONE;
 	return true;
 }
 
@@ -2691,7 +2693,7 @@ void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId, i
 	// 同上：世界配置已经包含用户开关，分支世界可以独立决定是否预测事件。
 	if(!m_WorldConfig.m_PredictEvents)
 		return;
-	m_ResumeAllowed = false;
+	m_PredictionReuse = EPredictionReuse::NONE;
 
 	CPredictedEvent Event(NETEVENTTYPE_HAMMERHIT, Pos, Id, GameTick(), TargetId);
 	Event.m_VisualOwner = Id;

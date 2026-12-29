@@ -3,6 +3,7 @@
 
 #include "client_scene_time.h"
 #include "ordered_spatial_index.h"
+#include "prediction/pose_history.h"
 
 #include <engine/shared/protocol.h>
 
@@ -177,6 +178,8 @@ public:
 		bool m_Ahead = false;
 		bool m_UsesQpi = false;
 		float m_ReleaseIntra = -1.0f;
+		int m_PoseTick = -1;
+		float m_PoseIntra = 0.0f;
 		int m_AheadTuneZone = -1;
 		int m_RescueWeapon = -1;
 		SSceneCharacterEffects m_AheadEffects;
@@ -213,6 +216,12 @@ public:
 			return {Frame.m_ReleaseIntra, Frame.m_Ahead};
 		return m_Time.Phase(Frame.m_UsesQpi);
 	}
+	// 冻结回退只改变角色动作。武器发射、事件和弹道继续使用原来的物理时钟。
+	float MotionIntra(int Id) const
+	{
+		const auto &Frame = Character(Id);
+		return Frame.m_PoseTick >= 0 ? Frame.m_PoseIntra : Phase(Id).m_Intra;
+	}
 	// 用角色实际显示的相邻两个核心取速度。镜头、玩家和拖尾可共用同一个样本，
 	// 旁观、练习或鬼影若另有时间源，传入各自的插值位置。
 	vec2 RenderVelocity(int Id, float Intra) const
@@ -230,7 +239,10 @@ public:
 
 	vec2 CameraVelocity(int Id, vec2 RegularVelocity) const
 	{
-		return UsesQpi(Id) && Character(Id).m_IsPredictedLocal ? RenderVelocity(Id, Phase(Id).m_Intra) : RegularVelocity;
+		if(!m_Characters.Contains(Id))
+			return RegularVelocity;
+		const auto &Frame = Character(Id);
+		return Frame.m_IsPredictedLocal && (Frame.m_UsesQpi || Frame.m_PoseTick >= 0) ? RenderVelocity(Id, MotionIntra(Id)) : RegularVelocity;
 	}
 
 	bool UsesQpi(int Owner) const { return m_Characters.Contains(Owner) && m_aFrames[Owner].m_UsesQpi; }
@@ -319,18 +331,20 @@ public:
 		{
 			Frame.m_IsPredicted = Frame.m_IsPredictedLocal = Frame.m_PredictedDead = Frame.m_Ahead = Frame.m_UsesQpi = false;
 			Frame.m_ReleaseIntra = -1.0f;
+			Frame.m_PoseTick = -1;
 			Frame.m_AheadTuneZone = Frame.m_RescueWeapon = -1;
 		}
 	}
 
 	template<typename TSnap, typename TClient, typename F>
-	SCharacter &PrepareCharacter(int Id, ESource Source, bool Transient, const TSnap &Snap, const TClient &Client, F &&Initialize, const CNetObj_CharacterCore *pAhead = nullptr)
+	SCharacter &PrepareCharacter(int Id, ESource Source, bool Transient, const TSnap &Snap, const TClient &Client, F &&Initialize, const CNetObj_CharacterCore *pAhead = nullptr, const CPoseHistory::SPair &Pose = {})
 	{
 		auto &Frame = m_aFrames[Id];
 		const bool Predicted = Source != ESource::SNAPSHOT;
 		const bool Local = Source == ESource::PREDICTED_LOCAL;
 		const bool Ahead = Predicted && pAhead;
-		if(Transient || !m_Ready[Id] || Frame.m_IsPredicted != Predicted || Frame.m_IsPredictedLocal != Local || Frame.m_Ahead != Ahead)
+		const int PoseTick = Predicted && !Ahead && Pose ? Pose.m_Tick : -1;
+		if(Transient || !m_Ready[Id] || Frame.m_PoseTick != PoseTick || Frame.m_IsPredicted != Predicted || Frame.m_IsPredictedLocal != Local || Frame.m_Ahead != Ahead)
 		{
 			m_Ready.reset(Id);
 			m_RenderTravelReady.reset(Id);
@@ -338,7 +352,17 @@ public:
 			Initialize(Frame);
 			if(Predicted)
 			{
-				if(Ahead)
+				if(PoseTick >= 0)
+				{
+					// 同一对端点可以跨渲染帧和视图使用。保留快照的时间戳和武器信息。
+					const int PrevTick = Frame.m_Prev.m_Tick;
+					const int CurTick = Frame.m_Cur.m_Tick;
+					static_cast<CNetObj_CharacterCore &>(Frame.m_Prev) = *Pose.m_pPrev;
+					static_cast<CNetObj_CharacterCore &>(Frame.m_Cur) = *Pose.m_pCur;
+					Frame.m_Prev.m_Tick = PrevTick;
+					Frame.m_Cur.m_Tick = CurTick;
+				}
+				else if(Ahead)
 				{
 					Client.m_Predicted.Write(&Frame.m_Prev);
 					static_cast<CNetObj_CharacterCore &>(Frame.m_Cur) = *pAhead;
@@ -357,6 +381,7 @@ public:
 			Frame.m_IsPredicted = Predicted;
 			Frame.m_IsPredictedLocal = Local;
 			Frame.m_Ahead = Ahead;
+			Frame.m_PoseTick = PoseTick;
 			m_FromPrediction.set(Id, Predicted);
 			m_Ready.set(Id, !Transient);
 		}
@@ -367,6 +392,7 @@ public:
 			Frame.m_Cur.m_AttackTick = Snap.m_Cur.m_AttackTick;
 		}
 		Frame.m_PredictedDead = false;
+		Frame.m_PoseIntra = Pose.m_Intra;
 		Frame.m_UsesQpi = false;
 		Frame.m_ReleaseIntra = -1.0f;
 		Frame.m_AheadTuneZone = Frame.m_RescueWeapon = -1;

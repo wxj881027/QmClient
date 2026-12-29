@@ -104,7 +104,7 @@ static bool InitTextUniforms(CGLSLTextProgram &Program)
 	       Program.m_LocColor >= 0 && Program.m_LocOutlineColor >= 0 && Program.m_LocTextureSize >= 0;
 }
 
-void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_Init *pCommand, CGLSLCompiler &Compiler, int VertexUniformComponents)
+bool CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_Init *pCommand, CGLSLCompiler &Compiler, int VertexUniformComponents)
 {
 	const auto LoadVariant = [&](CGLSLTWProgram &Program, const char *pDefine, const char *pVert, const char *pFrag, const char *pValue = "") {
 		CGLSL Vertex, Fragment;
@@ -115,18 +115,34 @@ void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 		return Loaded && AttachProgramStages(Program, Vertex, Fragment) && Program.LinkProgram();
 	};
 
-	// 逐实例颜色与文字描边分别验证。旧资源目录缺少某个变体时，不向前端发布对应能力。
-	auto pColored = std::make_unique<CGLSLSpriteMultipleProgram>();
-	if(LoadVariant(*pColored, "TW_SPRITE_COLORS", "shader/spritemulti.vert", "shader/spritemulti.frag"))
-	{
-		pColored->m_LocPos = pColored->GetUniformLoc("gPos");
-		pColored->m_LocTextureSampler = pColored->GetUniformLoc("gTextureSampler");
-		pColored->m_LocRSP = pColored->GetUniformLoc("gColoredSprites[0]");
-		pColored->m_LocCenter = pColored->GetUniformLoc("gCenter");
-		pColored->m_LocVertciesColor = -1;
-		if(pColored->m_LocPos >= 0 && pColored->m_LocTextureSampler >= 0 && pColored->m_LocRSP >= 0 && pColored->m_LocCenter >= 0)
-			m_pColoredSpriteProgram = pColored.release();
-	}
+	// 两种实例布局分开链接。旧资源可能忽略容量宏，必须确认最后一项也能寻址再允许整批上传。
+	const auto LoadSprites = [&](bool Colored) -> CGLSLSpriteMultipleProgram * {
+		std::unique_ptr<CGLSLSpriteMultipleProgram> pProgram;
+		const unsigned Capacity = SelectSpriteVectors(VertexUniformComponents, [&](unsigned Vectors) {
+			pProgram = std::make_unique<CGLSLSpriteMultipleProgram>();
+			if(Colored)
+				Compiler.AddDefine("TW_SPRITE_COLORS", "");
+			if(!LoadVariant(*pProgram, "TW_SPRITE_VECTORS", "shader/spritemulti.vert", "shader/spritemulti.frag", std::to_string(Vectors).c_str()))
+				return false;
+			const std::string Prefix = Colored ? "gColoredSprites[" : "gRSP[";
+			pProgram->m_LocRSP = pProgram->GetUniformLoc((Prefix + "0]").c_str());
+			pProgram->m_LocPos = pProgram->GetUniformLoc("gPos");
+			pProgram->m_LocTextureSampler = pProgram->GetUniformLoc("gTextureSampler");
+			pProgram->m_LocCenter = pProgram->GetUniformLoc("gCenter");
+			pProgram->m_LocVertciesColor = Colored ? -1 : pProgram->GetUniformLoc("gVerticesColor");
+			return pProgram->m_LocRSP >= 0 && pProgram->m_LocPos >= 0 && pProgram->m_LocTextureSampler >= 0 &&
+			       pProgram->m_LocCenter >= 0 && (Colored || pProgram->m_LocVertciesColor >= 0) &&
+			       pProgram->GetUniformLoc((Prefix + std::to_string(Vectors - 1) + "]").c_str()) >= 0;
+		});
+		if(!Capacity)
+			return nullptr;
+		pProgram->m_VectorCapacity = Capacity;
+		return pProgram.release();
+	};
+	m_pSpriteProgramMultiple = LoadSprites(false);
+	if(!m_pSpriteProgramMultiple)
+		return false;
+	m_pColoredSpriteProgram = LoadSprites(true);
 	pCommand->m_pCapabilities->m_ColoredSprites = m_pColoredSpriteProgram != nullptr;
 
 	auto pOutlines = std::make_unique<CGLSLTextProgram>();
@@ -184,30 +200,30 @@ void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 	pCommand->m_pCapabilities->m_SpriteTextureSlots = 0;
 	GLint TextureUnits = 0;
 	glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &TextureUnits);
-	// 每个实例恰好是四个 vec4。为旧驱动保留部分 uniform 空间，单次提交不足时按原顺序分片。
-	const unsigned Capacity = std::min(TCommand::MAX_LAYERS, static_cast<unsigned>(std::max(0, VertexUniformComponents - 16) / 16));
+	// 按向量记账。完整贴图每层三个向量，任意 UV 四个，材质网格直接按压缩后的向量数上传。
+	const unsigned Capacity = std::min(4u * TCommand::MAX_LAYERS, static_cast<unsigned>(std::max(0, VertexUniformComponents / 4 - 4)));
 	// 两类实例共用采样器和纹理槽。分别探测着色器，某个变体失败时保留另一个。
 	const bool SplitByTexture = m_IsOpenGLES && m_OpenGLTextureLodBIAS != 0;
 	const auto LoadLayers = [&](SSpriteLayerProgram &Pipeline, bool Grid) {
 		for(const unsigned Slots : {7u, 5u, 3u, 1u})
 		{
-			if(TextureUnits < static_cast<int>(Slots) || Capacity < 2 || (Slots == 1 && !Grid))
+			if(TextureUnits < static_cast<int>(Slots) || Capacity < 8 || (Slots == 1 && !Grid))
 				continue;
 			// ES 带 LOD 偏移必须在同一绘制内采样单张纹理，网格按纹理在前端切段。
 			if(Grid && SplitByTexture && Slots != 1)
 				continue;
-			const unsigned Layers = !Grid && Slots == 3 ? std::min(32u, Capacity) : Capacity;
+			const unsigned Vectors = !Grid && Slots == 3 ? std::min(128u, Capacity) : Capacity;
 			Compiler.AddDefine("TW_TEXTURE_SLOTS", std::to_string(SplitByTexture ? 1u : Slots).c_str());
 			auto pProgram = std::make_unique<CGLSLTWProgram>();
 			if(!LoadVariant(*pProgram, Grid ? "TW_GRID_VECTORS" : "TW_LAYER_VECTORS",
 				   Grid ? "shader/materialgrid.vert" : "shader/spritelayers.vert",
-				   "shader/spritelayers.frag", std::to_string(Layers * 4).c_str()))
+				   "shader/spritelayers.frag", std::to_string(Vectors).c_str()))
 				continue;
 			const int Data = pProgram->GetUniformLoc(Grid ? "gGrid[0]" : "gLayers[0]");
 			pProgram->m_LocTextureSampler = pProgram->GetUniformLoc("gTextures[0]");
 			if(Data < 0 || pProgram->m_LocTextureSampler < 0)
 				continue;
-			Pipeline = {pProgram.release(), Data, Layers, Slots, 0, SplitByTexture && !Grid};
+			Pipeline = {pProgram.release(), Data, Vectors, Slots, 0, SplitByTexture && !Grid};
 			return true;
 		}
 		return false;
@@ -217,13 +233,14 @@ void CCommandProcessorFragment_OpenGL3_3::InitInstancedPrograms(const SCommand_I
 	pCommand->m_pCapabilities->m_MaterialTextureSlots = 1;
 	if(LoadLayers(m_MaterialGrid, true))
 	{
-		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGrid.m_Capacity * 4;
+		pCommand->m_pCapabilities->m_MaterialGridVectors = m_MaterialGrid.m_VectorCapacity;
 		pCommand->m_pCapabilities->m_MaterialTextureSlots = m_MaterialGrid.m_Slots;
 	}
 	if(LoadLayers(m_SpriteLayers, false))
 		pCommand->m_pCapabilities->m_SpriteTextureSlots = m_SpriteLayers.m_Slots;
 	else
 		log_warn("gfx/opengl", "Sprite layer shader unavailable, using individual sprite draws.");
+	return true;
 }
 
 bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand)
@@ -285,7 +302,6 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 	m_pPrimitiveExProgramTextured = new CGLSLPrimitiveExProgram;
 	m_pPrimitiveExProgramRotationless = new CGLSLPrimitiveExProgram;
 	m_pPrimitiveExProgramTexturedRotationless = new CGLSLPrimitiveExProgram;
-	m_pSpriteProgramMultiple = new CGLSLSpriteMultipleProgram;
 	AllocateQmPrograms();
 	m_LastProgramId = 0;
 
@@ -432,29 +448,14 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 		!InitPrimExProgram(m_pPrimitiveExProgramRotationless, &ShaderCompiler, pCommand->m_pStorage, false, true) ||
 		!InitPrimExProgram(m_pPrimitiveExProgramTexturedRotationless, &ShaderCompiler, pCommand->m_pStorage, true, true))
 		return FailOpenGLInit(pCommand, pShaderInitError);
-	{
-		CGLSL PrimitiveVertexShader;
-		CGLSL PrimitiveFragmentShader;
-		PrimitiveVertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/spritemulti.vert", GL_VERTEX_SHADER);
-		PrimitiveFragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/spritemulti.frag", GL_FRAGMENT_SHADER);
-
-		if(!LinkProgram(*m_pSpriteProgramMultiple, PrimitiveVertexShader, PrimitiveFragmentShader))
-			return FailOpenGLInit(pCommand, pShaderInitError);
-
-		UseProgram(m_pSpriteProgramMultiple);
-
-		m_pSpriteProgramMultiple->m_LocPos = m_pSpriteProgramMultiple->GetUniformLoc("gPos");
-		m_pSpriteProgramMultiple->m_LocTextureSampler = m_pSpriteProgramMultiple->GetUniformLoc("gTextureSampler");
-		m_pSpriteProgramMultiple->m_LocRSP = m_pSpriteProgramMultiple->GetUniformLoc("gRSP[0]");
-		m_pSpriteProgramMultiple->m_LocCenter = m_pSpriteProgramMultiple->GetUniformLoc("gCenter");
-		m_pSpriteProgramMultiple->m_LocVertciesColor = m_pSpriteProgramMultiple->GetUniformLoc("gVerticesColor");
-
-		float aCenter[2] = {0.f, 0.f};
-		m_pSpriteProgramMultiple->SetUniformVec2(m_pSpriteProgramMultiple->m_LocCenter, 1, aCenter);
-	}
+	if(!InitInstancedPrograms(pCommand, ShaderCompiler, VertexUniformComponents))
+		return FailOpenGLInit(pCommand, pShaderInitError);
 	LoadQmPrograms(pCommand, ShaderCompiler, ShaderMajor, ShaderMinor, ShaderPatch);
-	InitInstancedPrograms(pCommand, ShaderCompiler, VertexUniformComponents);
 
+	// 旧 GL 与 GLES 仍从首实例零开始，各批独立上传。不新增着色器或强制扩展。
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(GLEW_ARB_base_instance) && defined(GLEW_VERSION_4_2) && defined(glDrawArraysInstancedBaseInstance)
+	m_BaseInstance = (GLEW_VERSION_4_2 || GLEW_ARB_base_instance) && glDrawArraysInstancedBaseInstance != nullptr;
+#endif
 	m_LastStreamBuffer = 0;
 
 	if(m_ProceduralRingProgramValid || m_ProceduralEntityProgramValid)
@@ -1059,7 +1060,11 @@ bool CCommandProcessorFragment_OpenGL3_3::BindEntitySurface(const CGraphicsStrea
 
 void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SCommand &Command)
 {
-	const auto Draw = m_StreamRun.Take(Command);
+	DrawStream(Command, m_BaseInstance ? m_StreamRun.Take<true>(Command) : m_StreamRun.Take(Command));
+}
+
+void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SCommand &Command, const CGraphicsStreamRun::SDraw &Draw)
+{
 	if(!Draw.m_Count)
 		return;
 
@@ -1085,7 +1090,16 @@ void CCommandProcessorFragment_OpenGL3_3::DrawStream(const CCommandBuffer::SComm
 	const int Slot = m_CurrentStreamBuffer;
 	if(Draw.Instanced())
 	{
-		glBindVertexArray(Draw.m_Layout == CGraphicsStreamRun::ELayout::RING ? m_aRingVertexArrays[Slot] : m_aEntityVertexArrays[Slot]);
+		const auto Array = Draw.m_Layout == CGraphicsStreamRun::ELayout::GLYPH ? m_aTextStreamVertexArrays[Slot] :
+				   Draw.m_Layout == CGraphicsStreamRun::ELayout::RING ? m_aRingVertexArrays[Slot] : m_aEntityVertexArrays[Slot];
+		glBindVertexArray(Array);
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(GLEW_ARB_base_instance) && defined(GLEW_VERSION_4_2) && defined(glDrawArraysInstancedBaseInstance)
+		if(Draw.m_First)
+		{
+			glDrawArraysInstancedBaseInstance(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count, Draw.m_First);
+			return;
+		}
+#endif
 		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Draw.m_Count);
 		return;
 	}
@@ -1555,15 +1569,13 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 	}
 	if(pCommand->m_pGlyphs)
 	{
-		const int Count = pCommand->m_DrawNum / 6;
-		if(!m_pTextStreamProgram || pCommand->m_pOutlines || pCommand->m_DrawNum % 6 || Count > static_cast<int>(TCommand::MAX_GLYPHS))
+		if(!m_pTextStreamProgram)
+			return;
+		const auto Draw = m_StreamRun.TakeText(*pCommand, m_BaseInstance ? nullptr : pCommand->m_pNext);
+		if(!Draw.m_Count)
 			return;
 		SetTextState(m_pTextStreamProgram, *pCommand);
-		glBindVertexArray(m_aTextStreamVertexArrays[m_LastStreamBuffer]);
-		glBindBuffer(GL_ARRAY_BUFFER, m_aPrimitiveDrawBufferId[m_LastStreamBuffer]);
-		glBufferData(GL_ARRAY_BUFFER, sizeof(TCommand::SGlyph) * Count, pCommand->m_pGlyphs, GL_STREAM_DRAW);
-		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Count);
-		m_LastStreamBuffer = (m_LastStreamBuffer + 1) % MAX_STREAM_BUFFER_COUNT;
+		DrawStream(*pCommand, Draw);
 		return;
 	}
 
@@ -1662,7 +1674,7 @@ void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffe
 	if(N)
 	{
 		static_assert(sizeof(vec4) == 4 * sizeof(float));
-		if(!m_MaterialIndexBuffer || !Batch.ValidGrid(Pipeline.m_Capacity * 4))
+		if(!m_MaterialIndexBuffer || !Batch.ValidGrid(Pipeline.m_VectorCapacity))
 			return;
 	}
 	else if(!Batch.m_pLayers || Batch.m_Count > TCommand::MAX_LAYERS)
@@ -1704,26 +1716,12 @@ void CCommandProcessorFragment_OpenGL3_3::RenderSpriteLayers(const CCommandBuffe
 			reinterpret_cast<const void *>(Offset), static_cast<GLsizei>(Batch.GridInstanceCount()));
 		return;
 	}
-	for(unsigned First = 0; First < Batch.m_Count;)
-	{
-		const auto *pLayers = Batch.m_pLayers + First * Batch.LayerStride();
-		unsigned Count = std::min(Batch.m_Count - First, Pipeline.m_Capacity);
+	Pipeline.ForEachLayerBatch(Batch, [&](unsigned Slot, const vec4 *pLayers, unsigned Count, unsigned Vectors) {
 		if(Pipeline.m_SplitByTexture)
-		{
-			// ES 通过 texture 的第三个参数偏置 LOD。整次绘制绑定同一张贴图以保持隐式导数。
-			const unsigned Slot = Batch.LayerSlot(First);
-			if(Slot >= Batch.m_NumTextures)
-				return;
 			BindTexture2D(m_vTextures[Batch.m_aTextures[Slot]], State.m_WrapMode, 0);
-			unsigned Run = 1;
-			while(Run < Count && Batch.LayerSlot(First + Run) == Slot)
-				++Run;
-			Count = Run;
-		}
-		Pipeline.m_pProgram->SetUniformVec4(Pipeline.m_Data, static_cast<int>(Count * Batch.LayerStride()), &pLayers[0].x);
+		Pipeline.m_pProgram->SetUniformVec4(Pipeline.m_Data, static_cast<int>(Vectors), &pLayers[0].x);
 		glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, Count);
-		First += Count;
-	}
+	});
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainerEx(const CCommandBuffer::SCommand_RenderQuadContainerEx *pCommand)
@@ -1833,19 +1831,10 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainerAsSpriteMultipl
 		pProgram->m_LastVerticesColor = pCommand->m_VertexColor;
 	}
 
-	// 两种着色器共享 228 个 vec4 的上限。颜色紧随每个实例的变换，切片不会改变混合顺序。
-	static_assert(sizeof(IGraphics::SColoredSprite) == 8 * sizeof(float));
-	static_assert(sizeof(IGraphics::SRenderSpriteInfo) == 4 * sizeof(float));
-	const unsigned VectorsPerSprite = Colored ? 2u : 1u;
-	const unsigned Limit = 228 / VectorsPerSprite;
-	for(unsigned First = 0; First < pCommand->m_DrawCount;)
-	{
-		const unsigned Count = std::min(pCommand->m_DrawCount - First, Limit);
-		const float *pData = Colored ? &pCommand->m_pColoredSprites[First].m_Sprite.m_Pos.x : &pCommand->m_pRenderInfo[First].m_Pos.x;
-		pProgram->SetUniformVec4(pProgram->m_LocRSP, static_cast<int>(Count * VectorsPerSprite), pData);
+	ForEachSpriteBatch(*pCommand, pProgram->m_VectorCapacity, [&](const float *pData, unsigned Count, unsigned Vectors) {
+		pProgram->SetUniformVec4(pProgram->m_LocRSP, static_cast<int>(Vectors), pData);
 		glDrawElementsInstanced(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, pCommand->m_pOffset, Count);
-		First += Count;
-	}
+	});
 }
 
 #endif

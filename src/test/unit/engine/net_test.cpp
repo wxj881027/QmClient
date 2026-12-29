@@ -315,6 +315,31 @@ TEST_F(CClientReceiveQueues, ClientSkipsTruncatedConnlessDataBeforeReturningTheN
 	EXPECT_TRUE(Drained);
 }
 
+TEST_F(CClientReceiveQueues, ExpiredReadBudgetLeavesTheNextDatagramQueuedWithoutReportingDrain)
+{
+	InitNetBase();
+	m_Dummy.reset();
+	CNetClient Client;
+	ASSERT_TRUE(Client.Open(m_Target));
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "", 0), 0);
+	CNetBase::SendPacketConnless(m_Sender.get(), &m_Target, "next", 4, false, nullptr);
+
+	CNetChunk Chunk{};
+	SECURITY_TOKEN Token{};
+	bool Drained = true;
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	// 直接使用过去的截止时间，结果不依赖机器快慢或线程调度。
+	EXPECT_EQ(Client.Recv(&Chunk, &Token, false, &Drained, 0), 0);
+	EXPECT_FALSE(Drained);
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained, 0), 1);
+	ASSERT_EQ(Chunk.m_DataSize, 4);
+	EXPECT_EQ(mem_comp(Chunk.m_pData, "next", 4), 0);
+	EXPECT_FALSE(Drained);
+	EXPECT_EQ(Client.Recv(&Chunk, &Token, false, &Drained, 0), 0);
+	EXPECT_TRUE(Drained);
+}
+
 TEST_F(CClientReceiveQueues, ClosingAConnectingClientDetachesAllSocketUsersBeforeReopen)
 {
 	InitNetBase();
@@ -1232,7 +1257,8 @@ TEST_F(CClientReceiveQueues, ClientDrainsBorrowedChunksBeforeReadingAnotherDatag
 	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
 	ASSERT_EQ(Chunk.m_DataSize, 1);
 	EXPECT_EQ(mem_comp(Chunk.m_pData, "a", 1), 0);
-	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained), 1);
+	// 当前包已经取出，截止时间仅影响继续读取后面的数据报。
+	ASSERT_EQ(Client.Recv(&Chunk, &Token, false, &Drained, 0), 1);
 	EXPECT_EQ(mem_comp(Chunk.m_pData, "b", 1), 0);
 	EXPECT_EQ(Client.ReceivedAt(), FirstRead);
 	EXPECT_FALSE(Client.HasBufferedPacket());

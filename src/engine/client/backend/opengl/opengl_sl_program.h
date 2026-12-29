@@ -136,6 +136,7 @@ public:
 		m_LastVerticesColor = ColorRGBA(-1, -1, -1, -1);
 	}
 
+	unsigned m_VectorCapacity = 0;
 	int m_LocRSP;
 	int m_LocCenter;
 	int m_LocVertciesColor;

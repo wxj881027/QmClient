@@ -1,6 +1,7 @@
 #ifndef GAME_CLIENT_PREDICTION_PLAYER_MOTION_H
 #define GAME_CLIENT_PREDICTION_PLAYER_MOTION_H
 
+#include "pose_history.h"
 #include "position_track.h"
 
 #include <engine/shared/protocol.h>
@@ -8,6 +9,7 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
+#include <memory>
 #include <optional>
 
 // 角色轨迹与两种校正策略共享一份活跃集。渲染只读已发布的端点，不能改变下一次物理比较。
@@ -50,6 +52,7 @@ private:
 	};
 
 	std::array<CPositionTrack, MAX_CLIENTS> m_aTracks;
+	std::unique_ptr<CPoseHistory[]> m_pPoses;
 	std::array<vec2, MAX_CLIENTS> m_aPrevious{};
 	std::array<std::array<SAxis, 2>, MAX_CLIENTS> m_aCorrections{};
 	std::array<SFiltered, MAX_CLIENTS> m_aFiltered{};
@@ -60,6 +63,19 @@ private:
 public:
 	void Reset(int Id, vec2 Pos = vec2(0, 0));
 	void Record(int Id, int Tick, vec2 Pos) { m_aTracks[Id].Record(Tick, Pos); }
+	// 只有启用冻结延迟的 QPI 需要历史核心。普通预测只写原来的紧凑坐标。
+	void EnablePoseHistory(bool Enabled);
+	template<typename TCore>
+	void RecordCore(int Id, int Tick, const TCore &Core)
+	{
+		Record(Id, Tick, Core.m_Pos);
+		if(m_pPoses)
+			m_pPoses[Id].Record(Tick, Core);
+	}
+	CPoseHistory::SPair Pose(int Id, int Tick, float Intra, int Earliest, int Latest) const
+	{
+		return m_pPoses ? m_pPoses[Id].Sample(Tick, Intra, Earliest, Latest) : CPoseHistory::SPair{};
+	}
 	const CPositionTrack &Track(int Id) const { return m_aTracks[Id]; }
 	const auto &Active() const { return m_Active; }
 

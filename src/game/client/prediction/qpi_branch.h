@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 // 只回答“本次操作晚一个 tick 生效，物理结果会不会变”。分支从不提供待发送的输入，
 // 也不发布声音、击中事件、开关、坐标或相机状态。
@@ -18,9 +19,54 @@ class CQpiBranch
 	std::unique_ptr<CGameWorld> m_pDelayed;
 	CNetObj_PlayerInput m_Previous{};
 	CNetObj_PlayerInput m_Dummy{};
+	int m_SourceTick = -1;
+	int m_LocalId = -1;
+	int m_DummyId = -1;
 	bool m_HasDummy = false;
 	bool m_DummyFirst = false;
 	bool m_Valid = false;
+
+	// 对照分支可能跨过新的快照。同一条实际轨迹在校正前后才需要完全一致，
+	// 不能用晚一拍的钩头或队友位置来判定原轨迹失效。只保存值，不借用角色地址。
+	struct SHookAnchor
+	{
+		vec2 m_Pos;
+		vec2 m_Vel;
+		vec2 m_HookPos;
+		vec2 m_HookDir;
+		vec2 m_TeleBase;
+		int m_HookState;
+		int m_HookTick;
+		int m_Target;
+		int m_Team;
+		int m_TuneZone;
+		int m_aHookTuning[6];
+		SQpiFreeze m_Freeze;
+		CClientIdSet m_Attached;
+		bool m_NewHook;
+		bool m_Endless;
+		bool m_HookHitDisabled;
+		bool m_CollisionDisabled;
+		bool m_Super;
+		bool m_Solo;
+		bool m_TeamSolo;
+		bool m_Dead;
+		bool operator==(const SHookAnchor &) const = default;
+
+		static SHookAnchor Read(const CCharacter &Player, const CTeamsCore &Teams)
+		{
+			const auto &Core = *Player.Core();
+			const auto &Tuning = Core.m_Tuning;
+			return {Core.m_Pos, Core.m_Vel, Core.m_HookPos, Core.m_HookDir,
+				Core.m_NewHook ? Core.m_HookTeleBase : vec2(0, 0), Core.m_HookState, Core.m_HookTick,
+				Core.HookedPlayer(), Teams.Team(Player.GetId()), Player.GetOverriddenTuneZone(),
+				{Tuning.m_HookLength.Get(), Tuning.m_HookFireSpeed.Get(), Tuning.m_HookDuration.Get(),
+					Tuning.m_HookDragAccel.Get(), Tuning.m_HookDragSpeed.Get(), Tuning.m_PlayerHooking.Get()},
+				SQpiFreeze::Predicted(Player), Core.m_AttachedPlayers,
+				Core.m_NewHook, Core.m_EndlessHook, Core.m_HookHitDisabled, Core.m_CollisionDisabled,
+				Core.m_Super, Core.m_Solo, Teams.GetSolo(Player.GetId()), Player.m_PredictedDead};
+		}
+	};
 
 	// 首钩已发出时把刚计算好的延迟世界交给飞行跟踪。后续每个真实输入 tick 至多前进一次。
 	// 不猜未来鼠标角度，也不会在甩钩的每个渲染帧一次算完整段轨迹。
@@ -32,7 +78,9 @@ class CQpiBranch
 		int m_LocalId = -1;
 		int m_DummyId = -1;
 		CNetObj_PlayerInput m_Input{};
-		SQpiOutcome m_Anchor{};
+		CClientIdSet m_Characters;
+		SHookAnchor m_Anchor{};
+		std::optional<SHookAnchor> m_Target;
 
 		void Stop() { m_FirstTick = -1; }
 		bool Active() const { return m_FirstTick >= 0; }
@@ -92,8 +140,9 @@ public:
 		if(!Held.m_pMain || (Held.m_DummyFirst && !Held.m_pDummy) || Source.m_Core.m_pPrng || g_Config.m_DbgPredictEvents || g_Config.m_Debug)
 			return false;
 		// 同一首钩换角度时，尚未按下的那条轨迹不会变。常规世界、分身或预输入变动就重建。
-		if(SameSource && m_Valid && m_pDelayed->GameTick() == Tick && m_pDelayed->MatchesPredictionMap(Source) &&
-			Equal(*Held.m_pMain, m_Previous) &&
+		if(SameSource && m_Valid && m_pDelayed->GameTick() == Tick && m_SourceTick == Source.GameTick() &&
+			LocalId == m_LocalId && DummyId == m_DummyId && m_pDelayed->MatchesPredictionMap(Source) &&
+			m_pDelayed->TuningList() == Source.TuningList() && Equal(*Held.m_pMain, m_Previous) &&
 			m_DummyFirst == Held.m_DummyFirst && m_HasDummy == (Held.m_pDummy != nullptr) &&
 			(!Held.m_pDummy || Equal(*Held.m_pDummy, m_Dummy)))
 			return true;
@@ -117,6 +166,9 @@ public:
 			return false;
 		Held.Apply(*m_pDelayed, Tick, *pMain, pDummy, PreInputs);
 		m_pDelayed->Tick();
+		m_SourceTick = Source.GameTick();
+		m_LocalId = LocalId;
+		m_DummyId = DummyId;
 		m_Previous = *Held.m_pMain;
 		m_HasDummy = Held.m_pDummy != nullptr;
 		if(m_HasDummy)
@@ -158,8 +210,9 @@ public:
 		auto *pLate = Late.GetCharacterById(LocalId);
 		auto *pDummy = Late.GetCharacterById(DummyId);
 		if(Late.GameTick() != Source.GameTick() || !Late.MatchesPredictionMap(Source) || Late.m_WorldConfig != Config ||
+			Late.TuningList() != Source.TuningList() || Late.m_LocalClientId != Source.m_LocalClientId ||
 			!pNow || !pLate || (Held.m_pDummy && !pDummy) || (Held.m_DummyFirst && !Held.m_pDummy) ||
-			pNow->m_PredictedDead || SQpiOutcome::Predicted(*pNow) != Flight.m_Anchor)
+			Source.CharacterIds() != Flight.m_Characters || SHookAnchor::Read(*pNow, Source.m_Teams) != Flight.m_Anchor)
 			return 0.0f;
 
 		float Risk = CompareMotion(*pNow, *pLate);
@@ -167,6 +220,8 @@ public:
 		if(Target >= 0)
 		{
 			const auto *pTarget = Source.GetCharacterById(Target);
+			if(pTarget && (!Flight.m_Target || SHookAnchor::Read(*pTarget, Source.m_Teams) != *Flight.m_Target))
+				return 0.0f;
 			const auto *pDelayedTarget = Late.GetCharacterById(Target);
 			if(pTarget && pDelayedTarget)
 				Risk = std::max(Risk, CompareMotion(*pTarget, *pDelayedTarget));
@@ -214,7 +269,12 @@ public:
 			return;
 		}
 		Flight.m_AnchorTick = Tick;
-		Flight.m_Anchor = SQpiOutcome::Predicted(*pMain);
+		Flight.m_Characters = Actual.CharacterIds();
+		Flight.m_Anchor = SHookAnchor::Read(*pMain, Actual.m_Teams);
+		if(const auto *pTarget = Actual.GetCharacterById(Flight.m_Anchor.m_Target))
+			Flight.m_Target = SHookAnchor::Read(*pTarget, Actual.m_Teams);
+		else
+			Flight.m_Target.reset();
 		Flight.m_Input = *pInput;
 	}
 

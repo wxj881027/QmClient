@@ -4800,6 +4800,7 @@ if(CLIENT)
     prediction/interactions.h
     prediction/player_motion.cpp
     prediction/player_motion.h
+    prediction/pose_history.h
     prediction/position_track.h
     prediction/pre_input_history.h
     prediction/prediction_prefix.h

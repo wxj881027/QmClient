@@ -4,12 +4,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <new>
+
+void CPlayerMotion::EnablePoseHistory(bool Enabled)
+{
+	if(!Enabled)
+		m_pPoses.reset();
+	else if(!m_pPoses)
+		m_pPoses.reset(new(std::nothrow) CPoseHistory[MAX_CLIENTS]);
+}
 
 void CPlayerMotion::Reset(int Id, vec2 Pos)
 {
 	m_Active.reset(Id);
 	m_Filtered.reset(Id);
 	m_aTracks[Id].Reset(Pos);
+	if(m_pPoses)
+		m_pPoses[Id].Reset();
 	m_aPrevious[Id] = Pos;
 	m_aCorrections[Id] = {};
 	m_aFiltered[Id] = {Pos, Pos, 0.0f};

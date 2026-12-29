@@ -332,7 +332,7 @@ void CNetClient::ResetErrorString()
 	m_Connection.ResetErrorString();
 }
 
-int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained)
+int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained, int64_t Deadline)
 {
 	if(pQueueDrained)
 		*pQueueDrained = false;
@@ -349,7 +349,9 @@ int CNetClient::Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Six
 				return 1;
 			m_PacketChunkUnpacker.Reset();
 		}
-		if(NumDatagrams >= CNET_MAX_DATAGRAMS_PER_RECV)
+		// 连续控制包或重复包不会交给外层计时。只在准备取下一报时看截止时间，
+		// 不拆开已经取得的报文，也不能把本轮让出时间误报成队列已空。
+		if(NumDatagrams >= CNET_MAX_DATAGRAMS_PER_RECV || (NumDatagrams && Deadline >= 0 && time_get_impl() >= Deadline))
 			return 0;
 
 		// 一个空包或超长包也消耗一份预算。遇到这些包时继续取后面的有效数据，不能将队列误报为空。

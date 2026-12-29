@@ -759,7 +759,8 @@ public:
 	// communication
 	bool HasBufferedPacket() const { return m_PacketChunkUnpacker.HasPacket(); }
 	int64_t ReceivedAt() const { return m_PacketChunkUnpacker.ReceivedAt(); }
-	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr);
+	// 首个数据报和已取出的分块总能继续处理。仅连续跳过内部包时，按 time_get_impl 的时间域限制本次读取。
+	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr, int64_t Deadline = -1);
 	// 只有本次立即提交的连接数据报才返回发送时刻。未提交或全部提交失败时写入 -1。
 	int Send(CNetChunk *pChunk, int64_t *pSentAt = nullptr);
 	void SetQmUpstreamCopies(int Copies) { m_Connection.SetQmUpstreamCopies(Copies); }

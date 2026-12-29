@@ -4,11 +4,15 @@ layout (location = 2) in vec4 inVertexColor;
 
 uniform mat4x2 gPos;
 
+#ifndef TW_SPRITE_VECTORS
+#define TW_SPRITE_VECTORS 228
+#endif
+
 #ifdef TW_SPRITE_COLORS
-uniform vec4 gColoredSprites[228];
+uniform vec4 gColoredSprites[TW_SPRITE_VECTORS];
 flat out vec4 spriteColor;
 #else
-uniform vec4 gRSP[228];
+uniform vec4 gRSP[TW_SPRITE_VECTORS];
 #endif
 uniform vec2 gCenter;
 

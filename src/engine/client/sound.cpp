@@ -115,10 +115,11 @@ unsigned CSound::AdvanceVoice(int VoiceId, unsigned Frames)
 CSound::SMixBlock CSound::CaptureBlock(unsigned Frames, vec2 Listener)
 {
 	if(m_ActiveVoiceCount.load(std::memory_order_acquire) == 0)
-		return {{}, Frames, vec2(0, 0), 0};
+		return {{}, Frames, vec2(0, 0), 0, false};
 
 	const int MasterVol = m_SoundVolume.load(std::memory_order_relaxed);
 	size_t Count = 0;
+	bool RepeatedSample = false;
 	// 一次取走本块的播放区间。此后允许控制线程复用声部，混音完成时无需回写。
 	const CLockScope LockScope(m_SoundLock);
 	const CPlaybackBatch Publish(m_PlaybackRevision);
@@ -135,16 +136,17 @@ CSound::SMixBlock CSound::CaptureBlock(unsigned Frames, vec2 Listener)
 
 		const unsigned LoopFrames = Length < Frames && Voice.m_pSample ? static_cast<unsigned>(pSample->m_NumFrames - pSample->m_LoopStart) : 0;
 		const int Channels = pSample->m_Channels;
+		RepeatedSample |= pSample->m_LastRead == m_ReadSerial;
 		pSample->m_LastRead = m_ReadSerial;
 		auto &Source = m_aMixVoices[Count++];
-		Source = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, *Voice.m_pChannel, Voice};
+		Source = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, pSample->m_Index, *Voice.m_pChannel, Voice};
 		// 只投影本块的副本。与声场衰减使用同一个听者位置，镜头跳转不会读到上一帧的视差。
 		if(Voice.m_Projection)
 			Source.m_Settings.m_Position = Voice.m_Projection->WorldPosition(Voice.m_Position, Listener);
 	}
 	if(Count)
 		m_ReadingBlock.store(m_ReadSerial, std::memory_order_release);
-	return {{m_aMixVoices, Count}, Frames, Listener, MasterVol};
+	return {{m_aMixVoices, Count}, Frames, Listener, MasterVol, RepeatedSample};
 }
 
 namespace
@@ -239,13 +241,14 @@ namespace
 	};
 }
 
-bool CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
+std::span<const CSound::SMixRun> CSound::PrepareMixRuns(const SMixBlock &Block)
 {
-	const unsigned Frames = Block.m_Frames;
 	CVoiceFields Fields;
-	bool HasInput = false;
-	for(const auto &Source : Block.m_Voices)
+	unsigned Count = 0;
+	bool CanShare = Block.m_RepeatedSample;
+	for(unsigned i = 0; i < Block.m_Voices.size(); ++i)
 	{
+		const auto &Source = Block.m_Voices[i];
 		const auto &Voice = Source.m_Settings;
 		int VolumeR = round_truncate(Source.m_Channel.m_Vol * (Voice.m_Vol / 255.0f));
 		int VolumeL = VolumeR;
@@ -256,73 +259,160 @@ bool CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 			Field.Apply(VolumeL, VolumeR, !(Voice.m_Flags & ISound::FLAG_NO_PANNING));
 		}
 
-		// 静音和范围外的声部已经推进，不读取它们的 PCM。空块只清一次输出。
+		// 静音和范围外的声部已经推进，不读取它们的 PCM。
 		if(VolumeL == 0 && VolumeR == 0)
 			continue;
-		if(!HasInput)
-		{
-			std::fill_n(m_pMixBuffer.get(), Frames * 2, 0);
-			HasInput = true;
-		}
+		m_aMixRuns[Count++] = {i, VolumeL, VolumeR};
+		CanShare &= static_cast<unsigned>(VolumeL) <= 255 && static_cast<unsigned>(VolumeR) <= 255;
+	}
 
-		int *pOut = m_pMixBuffer.get();
-		const auto Accumulate = [&](const short *pIn, unsigned Length) {
-			if(Source.m_Channels == 1)
-			{
-				for(unsigned s = 0; s < Length; ++s)
-				{
-					*pOut++ += pIn[s] * VolumeL;
-					*pOut++ += pIn[s] * VolumeR;
-				}
-			}
-			else
-			{
-				for(unsigned s = 0; s < Length; ++s)
-				{
-					*pOut++ += *pIn++ * VolumeL;
-					*pOut++ += *pIn++ * VolumeR;
-				}
-			}
-		};
-		Accumulate(Source.m_pData, Source.m_Frames);
-		if(!Source.m_LoopFrames)
-			continue;
+	if(!CanShare || Count < 2)
+		return {m_aMixRuns, Count};
 
-		// 第一段恰好抵达样本末尾，从循环起点继续填满本块，不按设备分块插入静音。
-		const short *pEnd = Source.m_pData + Source.m_Frames * Source.m_Channels;
-		const short *pLoop = pEnd - Source.m_LoopFrames * Source.m_Channels;
-		unsigned Left = Frames - Source.m_Frames;
-		if(Source.m_LoopFrames == 1)
+	// 增益在声场、平移和取整之后才相加。即使所有声部同相满幅，任意部分和也在 int 范围内，
+	// 可先按同一采样合并增益。超出常规增益的通道已在上面退回原顺序。
+	static_assert(int64_t{NUM_VOICES} * 255 * -int64_t{std::numeric_limits<short>::min()} <= std::numeric_limits<int>::max());
+	static_assert(NUM_VOICES <= std::numeric_limits<uint16_t>::max());
+	std::array<uint16_t, NUM_SAMPLES> aBySample{};
+	unsigned Unique = 0;
+	for(unsigned i = 0; i < Count; ++i)
+	{
+		const auto Run = m_aMixRuns[i];
+		const auto &Source = Block.m_Voices[Run.m_Source];
+		// 只记每个样本最近一段，交错的不同起点允许少合并，不回扫前面的声部。
+		auto &Previous = aBySample[Source.m_SampleId];
+		if(Previous)
 		{
-			const int L = pLoop[0] * VolumeL;
-			const int R = pLoop[Source.m_Channels - 1] * VolumeR;
-			for(unsigned i = 0; i < Left; ++i)
+			auto &Target = m_aMixRuns[Previous - 1];
+			const auto &Other = Block.m_Voices[Target.m_Source];
+			if(Source.m_pData == Other.m_pData && Source.m_Frames == Other.m_Frames &&
+				Source.m_LoopFrames == Other.m_LoopFrames && Source.m_Channels == Other.m_Channels)
 			{
-				*pOut++ += L;
-				*pOut++ += R;
+				Target.m_Left += Run.m_Left;
+				Target.m_Right += Run.m_Right;
+				continue;
 			}
-			continue;
 		}
-		while(Left)
+		m_aMixRuns[Unique++] = Run;
+		Previous = static_cast<uint16_t>(Unique);
+	}
+	return {m_aMixRuns, Unique};
+}
+
+namespace
+{
+	struct SPcmRead
+	{
+		const short *m_pData;
+		int m_Left;
+		int m_Right;
+	};
+
+	// 通道数和并行读取段数在编译时固定。顺序相邻的两个声部共用一次输出读写，
+	// 左右声道各自按原声部顺序累加，不在两个声部之间限幅或缩放。
+	template<bool Add, unsigned Channels, size_t Count>
+	void MixPcm(int *pOutput, unsigned Frames, const std::array<SPcmRead, Count> &aReads)
+	{
+		for(unsigned i = 0; i < Frames; ++i)
 		{
-			const unsigned Run = std::min(Left, Source.m_LoopFrames);
-			Accumulate(pLoop, Run);
-			Left -= Run;
+			int Left = Add ? pOutput[2 * i] : 0;
+			int Right = Add ? pOutput[2 * i + 1] : 0;
+			for(const auto &Read : aReads)
+			{
+				Left += Read.m_pData[Channels * i] * Read.m_Left;
+				Right += Read.m_pData[Channels * i + Channels - 1] * Read.m_Right;
+			}
+			pOutput[2 * i] = Left;
+			pOutput[2 * i + 1] = Right;
 		}
+	}
+}
+
+template<bool Add>
+void CSound::MixVoice(int *pOutput, const SMixBlock &Block, const SMixRun &Run, const SMixRun *pNext)
+{
+	const auto &Source = Block.m_Voices[Run.m_Source];
+	const auto Mix = [&](unsigned Length, const auto &aReads) {
+		if(Source.m_Channels == 1)
+			MixPcm<Add, 1>(pOutput, Length, aReads);
+		else
+			MixPcm<Add, 2>(pOutput, Length, aReads);
+		pOutput += 2 * Length;
+	};
+	const SPcmRead First{Source.m_pData, Run.m_Left, Run.m_Right};
+	if(pNext)
+	{
+		const SPcmRead Second{Block.m_Voices[pNext->m_Source].m_pData, pNext->m_Left, pNext->m_Right};
+		Mix(Block.m_Frames, std::array{First, Second});
+		return;
+	}
+	Mix(Source.m_Frames, std::array{First});
+	if(!Source.m_LoopFrames)
+		return;
+
+	// 第一段恰好抵达样本末尾，从循环起点继续填满本块，不按设备分块插入静音。
+	const short *pEnd = Source.m_pData + Source.m_Frames * Source.m_Channels;
+	const short *pLoop = pEnd - Source.m_LoopFrames * Source.m_Channels;
+	unsigned Remaining = Block.m_Frames - Source.m_Frames;
+	if(Source.m_LoopFrames == 1)
+	{
+		const int L = pLoop[0] * Run.m_Left;
+		const int R = pLoop[Source.m_Channels - 1] * Run.m_Right;
+		for(unsigned i = 0; i < Remaining; ++i)
+		{
+			pOutput[2 * i] = (Add ? pOutput[2 * i] : 0) + L;
+			pOutput[2 * i + 1] = (Add ? pOutput[2 * i + 1] : 0) + R;
+		}
+		return;
+	}
+	const std::array Loop{SPcmRead{pLoop, Run.m_Left, Run.m_Right}};
+	while(Remaining)
+	{
+		const unsigned Length = std::min(Remaining, Source.m_LoopFrames);
+		Mix(Length, Loop);
+		Remaining -= Length;
+	}
+}
+
+size_t CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
+{
+	const unsigned Frames = Block.m_Frames;
+	unsigned Written = 0;
+	int *pMix = m_pMixBuffer.get();
+	const auto Runs = PrepareMixRuns(Block);
+	for(size_t i = 0; i < Runs.size(); ++i)
+	{
+		const auto &Run = Runs[i];
+		const auto &Source = Block.m_Voices[Run.m_Source];
+		const unsigned End = Source.m_LoopFrames ? Frames : Source.m_Frames;
+		// 只合并整块连续读取。循环边界和提前结束的声部保留各自的分段。
+		const SMixRun *pNext = nullptr;
+		if(Source.m_Frames == Frames && i + 1 < Runs.size())
+		{
+			const auto &Other = Block.m_Voices[Runs[i + 1].m_Source];
+			if(Other.m_Frames == Frames && Other.m_Channels == Source.m_Channels)
+				pNext = &Runs[++i];
+		}
+		// 第一段直接覆盖，后续声部只有超出已写范围时才补零。上一个块的尾部不参与混音。
+		if(!Written)
+			MixVoice<false>(pMix, Block, Run, pNext);
+		else
+		{
+			if(End > Written)
+				std::fill(pMix + Written * 2, pMix + End * 2, 0);
+			MixVoice<true>(pMix, Block, Run, pNext);
+		}
+		Written = std::max(Written, End);
 	}
 
 	// 此后只读混音缓冲。控制线程可以回收本块撤销的 PCM，无需等待主音量转换。
 	if(!Block.m_Voices.empty())
 		m_ReadingBlock.store(0, std::memory_order_release);
-	if(!HasInput)
-	{
-		std::fill_n(pFinalOut, Frames * 2, short{0});
-		return false;
-	}
 	// SDL_AUDIO_S16 和录像使用的 AV_SAMPLE_FMT_S16 都采用本机字节序。
-	for(unsigned i = 0; i < Frames * 2; i++)
-		pFinalOut[i] = QmSoundMixSample(m_pMixBuffer[i], Block.m_MasterVolume);
-	return true;
+	for(unsigned i = 0; i < Written * 2; ++i)
+		pFinalOut[i] = QmSoundMixSample(pMix[i], Block.m_MasterVolume);
+	std::fill(pFinalOut + Written * 2, pFinalOut + Frames * 2, short{0});
+	return Runs.size();
 }
 
 bool CSound::MixFrames(short *pFinalOut, unsigned Frames, vec2 Listener)
@@ -338,7 +428,7 @@ bool CSound::MixFrames(short *pFinalOut, unsigned Frames, vec2 Listener)
 	while(Frames > 0)
 	{
 		const unsigned Chunk = std::min(Frames, m_MaxFrames);
-		HasInput |= MixBlock(pFinalOut, CaptureBlock(Chunk, Listener));
+		HasInput |= MixBlock(pFinalOut, CaptureBlock(Chunk, Listener)) != 0;
 		pFinalOut += Chunk * 2;
 		Frames -= Chunk;
 	}
@@ -674,7 +764,7 @@ void CSound::UpdateVolume()
 {
 	s_DebugSoundLoads.store(g_Config.m_Debug != 0, std::memory_order_relaxed);
 	int WantedVolume = g_Config.m_SndVolume;
-	if(!m_pGraphics->WindowActive() && g_Config.m_SndNonactiveMute)
+	if(g_Config.m_SndNonactiveMute && !m_pGraphics->WindowActive())
 		WantedVolume = 0;
 	m_SoundVolume.store(WantedVolume, std::memory_order_relaxed);
 }

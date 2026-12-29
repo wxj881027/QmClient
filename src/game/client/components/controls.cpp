@@ -15,6 +15,7 @@
 #include <game/client/components/camera.h>
 #include <game/client/components/chat.h>
 #include <game/client/components/menus.h>
+#include <game/client/components/qmclient/dummy_input.h>
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/scoreboard.h>
 #include <game/client/gameclient.h>
@@ -63,6 +64,8 @@ void CControls::ResetInput(int Dummy, EHookReset HookReset, bool RebaseCounters)
 void CControls::CancelQpi(int Slot)
 {
 	m_CopyQpi = false;
+	m_QpiDummySlot = -1;
+	m_SendDummyButtons = false;
 	m_aActionAim[Slot].Reset();
 	if(!m_aQpi[Slot].Sampling())
 		return;
@@ -425,16 +428,25 @@ void CControls::SetInputTarget(CNetObj_PlayerInput &Input, vec2 Pos) const
 		Input.m_TargetX = 1;
 }
 
+static SDummyInputRoute DummyRoute(bool AllowCopy)
+{
+	return {AllowCopy && g_Config.m_ClDummyCopyMoves, g_Config.m_ClDummyControl != 0, g_Config.m_ClDummyJump, g_Config.m_ClDummyFire, g_Config.m_ClDummyHook};
+}
+
 bool CControls::SampleDummyInput(CNetObj_PlayerInput &Output)
 {
 	const int Slot = g_Config.m_ClDummy;
-	return m_aQpi[!Slot].CommitDummy(m_CopyQpi ? &m_aQpi[Slot] : nullptr, g_Config.m_ClDummyControl, Output);
+	const bool Restore = m_aQpi[!Slot].CommitDummy(m_CopyQpi ? &m_aQpi[Slot] : nullptr, g_Config.m_ClDummyControl, Output);
+	const bool Buttons = m_SendDummyButtons;
+	m_SendDummyButtons = false;
+	return Restore || Buttons;
 }
 
 int CControls::SnapInput(int *pData, bool Force)
 {
 	const int Slot = g_Config.m_ClDummy;
 	m_CopyQpi = false;
+	m_SendDummyButtons = false;
 	CNetObj_PlayerInput Output;
 	// update player state
 	if(GameClient()->m_Chat.IsActive())
@@ -510,45 +522,16 @@ int CControls::SnapInput(int *pData, bool Force)
 		Output = m_aInputData[Slot];
 		Send |= m_aQpi[Slot].Commit(Client()->PredGameTick(Slot), Precision, UseHookAim, Output);
 
-		CNetObj_PlayerInput *pDummyInput = &GameClient()->m_DummyInput;
-
-		// dummy copy moves
-		if(g_Config.m_ClDummyCopyMoves)
+		const auto &Spec = GameClient()->m_Snap.m_SpecInfo;
+		const auto Route = DummyRoute(!Spec.m_Active || Spec.m_SpectatorId < 0);
+		m_CopyQpi = Route.m_Copy && Precision;
+		if(g_Config.m_ClDummyCopyMoves || Route.m_Control)
 		{
-			// Don't copy any input to dummy when spectating others
-			if(!GameClient()->m_Snap.m_SpecInfo.m_Active || GameClient()->m_Snap.m_SpecInfo.m_SpectatorId < 0)
-			{
-				// 分身键位只保存真实按键，短按在分身实际组包时覆盖，避免切换后卡键。
-				m_CopyQpi = g_Config.m_QmQpi;
-				pDummyInput->m_Direction = m_aInputData[Slot].m_Direction;
-				pDummyInput->m_Hook = m_aInputData[Slot].m_Hook;
-				pDummyInput->m_Jump = m_aInputData[Slot].m_Jump;
-				pDummyInput->m_PlayerFlags = Output.m_PlayerFlags;
-				pDummyInput->m_TargetX = Output.m_TargetX;
-				pDummyInput->m_TargetY = Output.m_TargetY;
-				pDummyInput->m_WantedWeapon = Output.m_WantedWeapon;
-
-				if(!g_Config.m_ClDummyControl)
-					pDummyInput->m_Fire += Output.m_Fire - m_aLastData[g_Config.m_ClDummy].m_Fire;
-
-				pDummyInput->m_NextWeapon += Output.m_NextWeapon - m_aLastData[g_Config.m_ClDummy].m_NextWeapon;
-				pDummyInput->m_PrevWeapon += Output.m_PrevWeapon - m_aLastData[g_Config.m_ClDummy].m_PrevWeapon;
-			}
-
-			m_aInputData[!g_Config.m_ClDummy] = *pDummyInput;
-		}
-
-		if(g_Config.m_ClDummyControl)
-		{
-			pDummyInput->m_Jump = g_Config.m_ClDummyJump;
-
-			if(g_Config.m_ClDummyFire)
-				pDummyInput->m_Fire = g_Config.m_ClDummyFire;
-			else if((pDummyInput->m_Fire & 1) != 0)
-				pDummyInput->m_Fire++;
-
-			pDummyInput->m_Hook = g_Config.m_ClDummyHook;
-			m_aInputData[!g_Config.m_ClDummy] = *pDummyInput;
+			auto &Dummy = GameClient()->m_DummyInput;
+			const bool ButtonsChanged = Route.Apply(Dummy, m_aInputData[Slot], Output, m_aLastData[Slot]);
+			// 独立开火和松开最后一个键时，分身可能既没移动也没按住钩跳。不能等下一次主号保活再发送。
+			m_SendDummyButtons = Precision && ButtonsChanged && !g_Config.m_ClDummyHammer;
+			m_aInputData[!Slot] = Dummy;
 		}
 
 		// stress testing
@@ -764,71 +747,80 @@ float CControls::GetMaxMouseDistance() const
 	return std::min((FollowFactor != 0 ? CameraMaxDistance / FollowFactor + DeadZone : MaxDistance), MaxDistance);
 }
 
+bool CControls::UpdateFastInput(int Slot, bool Local)
+{
+	auto Input = m_aInputData[Slot];
+	auto &Previous = m_aFastInput[Slot];
+	bool SetMousePos = false;
+	if(Local)
+	{
+		ApplySpawnWeapon(Input);
+		Input.m_Direction = (m_aInputDirectionRight[Slot] != 0) - (m_aInputDirectionLeft[Slot] != 0);
+		if(!Previous.m_Hook && Input.m_Hook == 1)
+		{
+			m_aFastInputHookAction[Slot] = true;
+			SetMousePos = true;
+		}
+		if(Previous.m_Fire != Input.m_Fire && Input.m_Fire % 2 == 1)
+		{
+			m_aFastInputFireAction[Slot] = true;
+			SetMousePos = true;
+		}
+		if(!m_aFastInputHookAction[Slot] && !m_aFastInputFireAction[Slot])
+			SetMousePos = true;
+	}
+	Input.m_TargetX = SetMousePos ? (int)m_aMousePos[Slot].x : Previous.m_TargetX;
+	Input.m_TargetY = SetMousePos ? (int)m_aMousePos[Slot].y : Previous.m_TargetY;
+	const bool Changed = QmInputActionsChanged(Input, Previous);
+	Previous = Input;
+	return Changed;
+}
+
 bool CControls::CheckNewInput(bool Precision)
 {
-	const bool Qpi = Precision && CanPreviewInput();
-	bool aNewInput[NUM_DUMMIES] = {};
-	for(int Dummy = 0; Dummy < NUM_DUMMIES; Dummy++)
+	const int Slot = g_Config.m_ClDummy;
+	const int Other = Slot ^ 1;
+	const int OldDummy = m_QpiDummySlot;
+	m_QpiDummySlot = -1;
+	if(!Precision || !CanPreviewInput())
 	{
-		CNetObj_PlayerInput TestInput = m_aInputData[Dummy];
-		if(Dummy == g_Config.m_ClDummy)
-		{
-			ApplySpawnWeapon(TestInput);
-			TestInput.m_Direction = 0;
-			if(m_aInputDirectionLeft[Dummy] && !m_aInputDirectionRight[Dummy])
-				TestInput.m_Direction = -1;
-			if(!m_aInputDirectionLeft[Dummy] && m_aInputDirectionRight[Dummy])
-				TestInput.m_Direction = 1;
-		}
-
-		const bool Preview = Qpi && Dummy == g_Config.m_ClDummy;
-		if(Preview)
-		{
-			const bool UseHookAim = SampleAim(Dummy, true, TestInput);
-			TestInput = m_aQpi[Dummy].Preview(TestInput, UseHookAim);
-			// 同拍积压的短钩可能更换待发角度。只比较最终会发出的目标，锁定瞄准后移动鼠标不触发重演。
-			if(m_aQpi[Dummy].ShouldReaim(TestInput, m_aFastInput[Dummy], m_aLastData[Dummy]))
-				aNewInput[Dummy] = true;
-		}
-
-		aNewInput[Dummy] |= QmInputActionsChanged(TestInput, m_aFastInput[Dummy]);
-		if(Preview)
-		{
-			m_aFastInput[Dummy] = TestInput;
-			continue;
-		}
-
-		bool SetMousePos = false;
-		// Keep fast input target stable until hook/fire actions are consumed.
-		if(Dummy == g_Config.m_ClDummy)
-		{
-			if(m_aFastInput[Dummy].m_Hook == 0 && TestInput.m_Hook == 1)
-			{
-				m_aFastInputHookAction[Dummy] = true;
-				SetMousePos = true;
-			}
-			if(m_aFastInput[Dummy].m_Fire != TestInput.m_Fire && TestInput.m_Fire % 2 == 1)
-			{
-				m_aFastInputFireAction[Dummy] = true;
-				SetMousePos = true;
-			}
-			if(!m_aFastInputHookAction[Dummy] && !m_aFastInputFireAction[Dummy])
-				SetMousePos = true;
-		}
-
-		if(SetMousePos)
-		{
-			TestInput.m_TargetX = (int)m_aMousePos[Dummy].x;
-			TestInput.m_TargetY = (int)m_aMousePos[Dummy].y;
-		}
-		else
-		{
-			TestInput.m_TargetX = m_aFastInput[Dummy].m_TargetX;
-			TestInput.m_TargetY = m_aFastInput[Dummy].m_TargetY;
-		}
-
-		m_aFastInput[Dummy] = TestInput;
+		// 切换主控和快速练习时实际使用的槽位由角色决定，两份输入都要保留。
+		const bool MainChanged = UpdateFastInput(Slot, true);
+		const bool OtherChanged = UpdateFastInput(Other, false);
+		return MainChanged || OtherChanged || OldDummy >= 0;
 	}
 
-	return aNewInput[0] || aNewInput[1];
+	auto Input = m_aInputData[Slot];
+	Input.m_Direction = m_aInputDirectionRight[Slot] - m_aInputDirectionLeft[Slot];
+	const bool UseHookAim = SampleAim(Slot, true, Input);
+	Input = m_aQpi[Slot].Preview(Input, UseHookAim);
+
+	bool Changed = false;
+	// 单人操作和上锤模式都没有需要采样的分身键。分身和主控使用同一次鼠标取样，
+	// 独立控制的钩、跳、开火则使用分身自己的实时按键。
+	if((g_Config.m_ClDummyCopyMoves || g_Config.m_ClDummyControl) && !g_Config.m_ClDummyHammer && GameClient()->PredictDummy())
+	{
+		m_QpiDummySlot = Other;
+		const auto Route = DummyRoute(true);
+		const auto &Dummy = GameClient()->m_DummyInput;
+		const auto Preview = Route.Preview(Dummy, Input, m_aLastData[Slot]);
+		Changed = Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy);
+		m_QpiDummyPreview = Preview;
+	}
+
+	// 出生切枪只覆盖主号。锁定瞄准后的单纯鼠标移动无需重演。
+	ApplySpawnWeapon(Input);
+	auto &Previous = m_aFastInput[Slot];
+	Changed |= QmInputActionsChanged(Input, Previous) || m_aQpi[Slot].ShouldReaim(Input, Previous, m_aLastData[Slot]);
+	Previous = Input;
+	return Changed || OldDummy != m_QpiDummySlot;
+}
+
+bool CControls::PreviewDummyInput(CNetObj_PlayerInput &Output, const CNetObj_PlayerInput *pSent, int LocalTee, int DummyTee) const
+{
+	const auto Route = DummyRoute(true);
+	if(!Route.Active())
+		return false;
+	Output = DummyTee == m_QpiDummySlot ? m_QpiDummyPreview : Route.FastPreview(m_aFastInput[LocalTee], m_aFastInput[DummyTee], pSent);
+	return true;
 }

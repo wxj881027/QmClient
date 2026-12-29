@@ -4,8 +4,10 @@
 #include <engine/shared/qm_loading_frame_budget.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 // 收包预算和等待使用同一个时间窗口。等待只传递一次有包提示，不保存套接字或数据指针。
@@ -75,6 +77,67 @@ public:
 		m_LoadingEnd = m_LoadingStart + Budget.m_Frame;
 		m_LoadingBudget = Budget.m_Network;
 		return std::max(TTime::zero(), m_LoadingBudget - m_LoadingSpent);
+	}
+
+	struct SPumpResult
+	{
+		int m_Chunks;
+		int m_NextFirst;
+	};
+
+	// 正常流量仍按轮转顺序排空各连接。积压时为尚未轮到的连接同时保留时间和块数，
+	// 空闲连接只探测一次，剩余额度可在本轮回给仍有包的连接。每次回调完整消费一个块。
+	template<int Connections, typename TClock, typename TReceive>
+	static SPumpResult PumpConnections(int First, TTime Start, TTime Budget, int MaxChunks, TClock &&Clock, TReceive &&Receive)
+	{
+		static_assert(Connections > 0 && Connections < std::numeric_limits<unsigned>::digits);
+		SPumpResult Result{0, (First + 1) % Connections};
+		if(Budget <= TTime::zero() || MaxChunks <= 0)
+			return Result;
+
+		const TTime Deadline = Start + Budget;
+		TTime Now = Start;
+		unsigned Active = (1u << Connections) - 1;
+		while(Active)
+		{
+			int Waiting = std::popcount(Active);
+			for(int Offset = 0; Offset < Connections; ++Offset)
+			{
+				const int Conn = (First + Offset) % Connections;
+				const unsigned Bit = 1u << Conn;
+				if(!(Active & Bit))
+					continue;
+
+				const int ChunkEnd = Result.m_Chunks + std::max(1, (MaxChunks - Result.m_Chunks) / Waiting);
+				const TTime SliceEnd = Now + (Deadline - Now) / Waiting;
+				--Waiting;
+				do
+				{
+					const bool Delivered = Receive(Conn, Deadline);
+					if(Delivered)
+						++Result.m_Chunks;
+					else
+					{
+						Active &= ~Bit;
+						if(!Active)
+							return Result;
+					}
+
+					// 即使这次只处理了控制包也要计时。单个操作不可中断，若它已耗尽预算，
+					// 下一轮从还没轮到的连接开始，避免同一条繁忙连接连续排在它前面。
+					Now = Clock();
+					if(Now >= Deadline || Result.m_Chunks >= MaxChunks)
+					{
+						if(Waiting)
+							Result.m_NextFirst = (Conn + 1) % Connections;
+						return Result;
+					}
+					if(!Delivered)
+						break;
+				} while(Result.m_Chunks < ChunkEnd && Now < SliceEnd);
+			}
+		}
+		return Result;
 	}
 
 	void AccountLoading(TTime Elapsed) { m_LoadingSpent += Elapsed; }

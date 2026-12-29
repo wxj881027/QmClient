@@ -3,12 +3,43 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <vector>
 
 namespace
 {
 	using namespace std::chrono_literals;
 	using TTime = std::chrono::nanoseconds;
+
+	class CPumpDriver
+	{
+	public:
+		TTime m_Now = 10ms;
+		std::array<TTime, 3> m_aCost{};
+		std::array<int, 3> m_aAvailable{};
+		std::array<int, 3> m_aAttempts{};
+		std::array<int, 3> m_aDelivered{};
+		std::vector<int> m_vOrder;
+
+		CNetworkWait::SPumpResult Run(int First, TTime Budget, int MaxChunks = 256)
+		{
+			const auto End = m_Now + Budget;
+			const auto Receive = [&](int Conn, TTime Deadline) {
+				EXPECT_EQ(Deadline, End);
+				EXPECT_LT(m_Now, End);
+				++m_aAttempts[Conn];
+				m_Now += m_aCost[Conn];
+				if(!m_aAvailable[Conn])
+					return false;
+				--m_aAvailable[Conn];
+				++m_aDelivered[Conn];
+				m_vOrder.push_back(Conn);
+				return true;
+			};
+			return CNetworkWait::PumpConnections<3>(First, m_Now, Budget, MaxChunks, [&] { return m_Now; }, Receive);
+		}
+	};
 
 	class CWaitDriver
 	{
@@ -43,6 +74,87 @@ namespace
 			m_Wait.Wait(m_Now, m_Now + Duration, m_State, Clock, Input, Read, Sleep);
 		}
 	};
+}
+
+TEST(NetworkPump, OrdinaryTrafficDrainsEachConnectionInItsScheduledOrder)
+{
+	CPumpDriver Driver;
+	Driver.m_aAvailable = {2, 1, 2};
+	const auto Result = Driver.Run(2, 2ms);
+	EXPECT_EQ(Result.m_Chunks, 5);
+	EXPECT_EQ(Result.m_NextFirst, 0);
+	EXPECT_EQ(Driver.m_vOrder, (std::vector<int>{2, 2, 0, 0, 1}));
+	EXPECT_EQ(Driver.m_aAttempts, (std::array<int, 3>{3, 2, 3}));
+}
+
+TEST(NetworkPump, FullMainDummyAndBrowserQueuesShareTheChunkLimitAcrossRotations)
+{
+	CPumpDriver Driver;
+	Driver.m_aAvailable = {300, 300, 300};
+	int First = 0;
+	for(int Frame = 0; Frame < 3; ++Frame)
+	{
+		const auto Before = Driver.m_aDelivered;
+		const auto Result = Driver.Run(First, 2ms);
+		EXPECT_EQ(Result.m_Chunks, 256);
+		for(int Conn = 0; Conn < 3; ++Conn)
+			EXPECT_GT(Driver.m_aDelivered[Conn], Before[Conn]);
+		First = Result.m_NextFirst;
+	}
+	EXPECT_EQ(Driver.m_aDelivered, (std::array<int, 3>{256, 256, 256}));
+}
+
+TEST(NetworkPump, BusyConnectionReusesIdleSharesWithoutRepollingEmptyPeers)
+{
+	CPumpDriver Driver;
+	Driver.m_aAvailable = {500, 0, 0};
+	const auto Result = Driver.Run(0, 2ms);
+	EXPECT_EQ(Result.m_Chunks, 256);
+	EXPECT_EQ(Driver.m_aDelivered, (std::array<int, 3>{256, 0, 0}));
+	EXPECT_EQ(Driver.m_aAttempts, (std::array<int, 3>{256, 1, 1}));
+}
+
+TEST(NetworkPump, SharedTimeLimitProtectsBothPlayersWhenBrowserGoesFirst)
+{
+	CPumpDriver Driver;
+	Driver.m_aAvailable = {100, 100, 100};
+	Driver.m_aCost = {100us, 100us, 100us};
+	const auto Start = Driver.m_Now;
+	const auto Result = Driver.Run(2, 900us);
+	EXPECT_EQ(Result.m_Chunks, 9);
+	EXPECT_EQ(Driver.m_Now - Start, 900us);
+	EXPECT_EQ(Driver.m_aDelivered, (std::array<int, 3>{3, 3, 3}));
+}
+
+TEST(NetworkPump, OverrunFromControlOnlyOrSlowChunkResumesAtTheUnvisitedPeer)
+{
+	for(int Delivered : {0, 1})
+	{
+		CPumpDriver Driver;
+		Driver.m_aAvailable = {0, Delivered, 1};
+		Driver.m_aCost = {0ns, 3ms, 0ns};
+		const auto Result = Driver.Run(0, 2ms);
+		EXPECT_EQ(Result.m_Chunks, Delivered);
+		EXPECT_EQ(Result.m_NextFirst, 2);
+		EXPECT_EQ(Driver.m_aAttempts[2], 0);
+		Driver.m_vOrder.clear();
+		Driver.Run(Result.m_NextFirst, 2ms);
+		ASSERT_FALSE(Driver.m_vOrder.empty());
+		EXPECT_EQ(Driver.m_vOrder.front(), 2);
+	}
+}
+
+TEST(NetworkPump, EmptyLoadingAllowanceCannotReadAndSmallFinalBudgetStillMakesProgress)
+{
+	CPumpDriver Driver;
+	Driver.m_aAvailable = {2, 2, 2};
+	EXPECT_EQ(Driver.Run(0, 0ns).m_Chunks, 0);
+	EXPECT_EQ(Driver.Run(0, 2ms, 0).m_Chunks, 0);
+	EXPECT_EQ(Driver.m_aAttempts, (std::array<int, 3>{}));
+	const auto Result = Driver.Run(1, 1ns, 1);
+	EXPECT_EQ(Result.m_Chunks, 1);
+	EXPECT_EQ(Result.m_NextFirst, 2);
+	EXPECT_EQ(Driver.m_vOrder, (std::vector<int>{1}));
 }
 
 TEST(NetworkWait, BufferedChunksWakeWithoutReadingAndHintIsConsumedOnce)

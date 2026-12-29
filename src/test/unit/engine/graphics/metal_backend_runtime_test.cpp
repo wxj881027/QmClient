@@ -1489,6 +1489,49 @@ TEST(MetalBackendRuntime, TemporaryTextUsesPackedGlyphsWithoutAContainer)
 	ExpectRedAndGreenHalves(pBackend);
 }
 
+TEST(MetalBackendRuntime, ConsecutiveGlyphTintsUseTheirOwnInstanceOffsets)
+{
+	CCommandBuffer Commands(4096, 4096);
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasTextStream());
+	auto *pBackend = Runtime.Backend();
+	using TText = CCommandBuffer::SCommand_RenderText;
+	for(unsigned Half = 0; Half < 2; ++Half)
+	{
+		TText Draw;
+		Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+		Draw.m_State.m_ScreenBR = {32.f, 32.f};
+		Draw.m_TextureSize = 1;
+		Draw.m_TextTextureIndex = 0;
+		Draw.m_TextOutlineTextureIndex = 1;
+		Draw.m_BufferContainerIndex = -1;
+		Draw.m_DrawNum = 24;
+		Draw.m_TextColor = Half ? ColorRGBA(0.f, 1.f, 0.f, 1.f) : ColorRGBA(1.f, 0.f, 0.f, 1.f);
+		Draw.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
+		Draw.m_pGlyphs = static_cast<TText::SGlyph *>(Commands.m_DataBuffer.Alloc(4 * sizeof(TText::SGlyph), alignof(TText::SGlyph)));
+		ASSERT_NE(Draw.m_pGlyphs, nullptr);
+		for(unsigned i = 0; i < 4; ++i)
+		{
+			const float X = static_cast<float>(16 * Half + 4 * i);
+			auto &Glyph = Draw.m_pGlyphs[i];
+			Glyph.m_Bounds = {X, 0.f, X + 4.f, 32.f};
+			Glyph.m_Uv = {0.f, 0.f, 1.f, 1.f};
+			for(auto &Color : Glyph.m_aColors)
+				Color = 0xffffffffu;
+		}
+		ASSERT_TRUE(Commands.AddCommandUnsafe(Draw));
+		Commands.AddRenderCalls(1);
+	}
+
+	pBackend->StartCommands(Commands);
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 0));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+	for(const auto *pDraw = Commands.Head(); pDraw; pDraw = pDraw->m_pNext)
+		ASSERT_TRUE(RunCommand(pBackend, pDraw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
 TEST(MetalBackendRuntime, OpaqueFillWinsAndTransparentWritesRespectBlendMode)
 {
 	CMetalRuntimeBackend Runtime;

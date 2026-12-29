@@ -4269,88 +4269,96 @@ void CClient::PumpNetwork()
 	int SlowestNetworkPacketBytes = 0;
 	SQmPerfWireMessage SlowestNetworkMessage;
 	int SlowestNetworkSixup = -1;
-	int NetworkChunksProcessed = 0;
-	for(int ConnIndex = 0; !QueuesEmpty && ConnIndex < NUM_CONNS; ConnIndex++)
-	{
-		const int Conn = (FirstConn + ConnIndex) % NUM_CONNS;
-		while(NetworkChunksProcessed < gs_NetworkPumpMaxChunksPerFrame &&
-			(Conn != CONN_MAIN || !m_pMapDownloadWriter || !m_pMapDownloadWriter->Backlogged()) &&
-			(NetworkChunksProcessed == 0 || time_get_nanoseconds() - NetworkPumpStart < NetworkPumpBudget))
+	const auto Generation = m_ConnectionGeneration;
+	const auto Receive = [&](int Conn, std::chrono::nanoseconds Deadline) {
+		if(Generation != m_ConnectionGeneration ||
+			(Conn == CONN_MAIN && m_pMapDownloadWriter && m_pMapDownloadWriter->Backlogged()))
+			return false;
+		int HasPacket;
+		if(PerfEnabled)
 		{
-			int HasPacket;
+			CPerfTimer RecvTimer;
+			HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup(),
+				TrackSnapshotGap && Conn == SnapshotConn ? &SnapshotConnDrained : nullptr, Deadline.count());
+			aNetworkRecvMs[Conn] += RecvTimer.ElapsedMs();
+		}
+		else
+		{
+			HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup(), nullptr, Deadline.count());
+		}
+		if(!HasPacket)
+			return false;
+
+		if(PerfEnabled)
+		{
+			++aNetworkChunks[Conn];
+			MaxNetworkPacketBytes = std::max(MaxNetworkPacketBytes, Packet.m_DataSize);
+		}
+		if(Packet.m_ClientId == -1)
+		{
+			if(ResponseToken != NET_SECURITY_TOKEN_UNKNOWN && !PreprocessConnlessPacket7(&Packet))
+				return true;
+
 			if(PerfEnabled)
 			{
-				CPerfTimer RecvTimer;
-				HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup(),
-					TrackSnapshotGap && Conn == SnapshotConn ? &SnapshotConnDrained : nullptr);
-				aNetworkRecvMs[Conn] += RecvTimer.ElapsedMs();
+				CPerfTimer ProcessTimer;
+				ProcessConnlessPacket(&Packet);
+				const double ProcessMs = ProcessTimer.ElapsedMs();
+				aNetworkProcessMs[Conn] += ProcessMs;
+				if(ProcessMs > MaxNetworkProcessMs)
+				{
+					MaxNetworkProcessMs = ProcessMs;
+					MaxNetworkProcessConn = Conn;
+					SlowestNetworkPacketBytes = Packet.m_DataSize;
+					SlowestNetworkMessage = {};
+					SlowestNetworkSixup = -1;
+				}
 			}
 			else
 			{
-				HasPacket = m_aNetClient[Conn].Recv(&Packet, &ResponseToken, IsSixup());
+				ProcessConnlessPacket(&Packet);
 			}
-			if(!HasPacket)
-				break;
-
-			++NetworkChunksProcessed;
+			return true;
+		}
+		if(Conn == CONN_MAIN || Conn == CONN_DUMMY)
+		{
 			if(PerfEnabled)
 			{
-				++aNetworkChunks[Conn];
-				MaxNetworkPacketBytes = std::max(MaxNetworkPacketBytes, Packet.m_DataSize);
+				// 包处理可能切换连接状态，在调用前保留标量包头，避免依赖包体的后续生命周期。
+				const SQmPerfWireMessage Message = QmPerfWireMessage(Packet.m_pData, Packet.m_DataSize);
+				const int PacketBytes = Packet.m_DataSize;
+				const int PacketSixup = IsSixup() ? 1 : 0;
+				CPerfTimer ProcessTimer;
+				ProcessServerPacket(&Packet, Conn, g_Config.m_ClDummy ^ Conn);
+				const double ProcessMs = ProcessTimer.ElapsedMs();
+				aNetworkProcessMs[Conn] += ProcessMs;
+				if(ProcessMs > MaxNetworkProcessMs)
+				{
+					MaxNetworkProcessMs = ProcessMs;
+					MaxNetworkProcessConn = Conn;
+					SlowestNetworkPacketBytes = PacketBytes;
+					SlowestNetworkMessage = Message;
+					SlowestNetworkSixup = PacketSixup;
+				}
 			}
-			if(Packet.m_ClientId == -1)
+			else
 			{
-				if(ResponseToken != NET_SECURITY_TOKEN_UNKNOWN && !PreprocessConnlessPacket7(&Packet))
-					continue;
-
-				if(PerfEnabled)
-				{
-					CPerfTimer ProcessTimer;
-					ProcessConnlessPacket(&Packet);
-					const double ProcessMs = ProcessTimer.ElapsedMs();
-					aNetworkProcessMs[Conn] += ProcessMs;
-					if(ProcessMs > MaxNetworkProcessMs)
-					{
-						MaxNetworkProcessMs = ProcessMs;
-						MaxNetworkProcessConn = Conn;
-						SlowestNetworkPacketBytes = Packet.m_DataSize;
-						SlowestNetworkMessage = {};
-						SlowestNetworkSixup = -1;
-					}
-				}
-				else
-				{
-					ProcessConnlessPacket(&Packet);
-				}
-				continue;
-			}
-			if(Conn == CONN_MAIN || Conn == CONN_DUMMY)
-			{
-				if(PerfEnabled)
-				{
-					// 包处理可能切换连接状态，在调用前保留标量包头，避免依赖包体的后续生命周期。
-					const SQmPerfWireMessage Message = QmPerfWireMessage(Packet.m_pData, Packet.m_DataSize);
-					const int PacketBytes = Packet.m_DataSize;
-					const int PacketSixup = IsSixup() ? 1 : 0;
-					CPerfTimer ProcessTimer;
-					ProcessServerPacket(&Packet, Conn, g_Config.m_ClDummy ^ Conn);
-					const double ProcessMs = ProcessTimer.ElapsedMs();
-					aNetworkProcessMs[Conn] += ProcessMs;
-					if(ProcessMs > MaxNetworkProcessMs)
-					{
-						MaxNetworkProcessMs = ProcessMs;
-						MaxNetworkProcessConn = Conn;
-						SlowestNetworkPacketBytes = PacketBytes;
-						SlowestNetworkMessage = Message;
-						SlowestNetworkSixup = PacketSixup;
-					}
-				}
-				else
-				{
-					ProcessServerPacket(&Packet, Conn, g_Config.m_ClDummy ^ Conn);
-				}
+				ProcessServerPacket(&Packet, Conn, g_Config.m_ClDummy ^ Conn);
 			}
 		}
+		return true;
+	};
+
+	int NetworkChunksProcessed = 0;
+	if(!QueuesEmpty)
+	{
+		const int NextFirst = m_NetworkPumpFirstConn;
+		const auto Result = CNetworkWait::PumpConnections<NUM_CONNS>(FirstConn, NetworkPumpStart, NetworkPumpBudget,
+			gs_NetworkPumpMaxChunksPerFrame, time_get_nanoseconds, Receive);
+		NetworkChunksProcessed = Result.m_Chunks;
+		// 处理消息可能重连或重入收包，不能用外层旧轮次覆盖新的轮转顺序。
+		if(Generation == m_ConnectionGeneration && NextFirst == m_NetworkPumpFirstConn)
+			m_NetworkPumpFirstConn = Result.m_NextFirst;
 	}
 
 	AccountLoadingTime();

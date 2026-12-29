@@ -158,3 +158,50 @@ TEST(PlayerMotion, ReaimDoesNotAdvanceReferenceOrApplyTheSameSnapshotTwice)
 	Motion.Correct(3, CPlayerMotion::SCorrection::Sample(Now, 0), {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0});
 	EXPECT_FLOAT_EQ(Motion.AxisProgress(3, 0, Now), 1.0f);
 }
+
+TEST(PlayerMotion, PoseHistoryRetainsTheWholeFreezeWindowAndRejectsStaleOrMissingEndpoints)
+{
+	struct SCore
+	{
+		vec2 m_Pos;
+		int m_Hook;
+		void Write(CNetObj_CharacterCore *pOut) const
+		{
+			pOut->m_X = static_cast<int>(m_Pos.x);
+			pOut->m_HookX = m_Hook;
+		}
+	};
+	CPlayerMotion Motion;
+	const auto Record = [&](int Tick) { Motion.RecordCore(7, Tick, SCore{vec2(Tick, 0), Tick + 40}); };
+	Record(99);
+	Record(100);
+	EXPECT_FALSE(Motion.Pose(7, 100, 0.2f, 90, 120));
+	Motion.EnablePoseHistory(true);
+	Record(100);
+	EXPECT_FALSE(Motion.Pose(7, 100, 0.2f, 90, 120));
+	Record(99);
+	for(int Tick = 101; Tick <= 121; ++Tick)
+		Record(Tick);
+	const auto Old = Motion.Pose(7, 100, 0.2f, 99, 120);
+	ASSERT_TRUE(Old);
+	EXPECT_EQ(Old.m_pPrev->m_HookX, 139);
+	EXPECT_EQ(Old.m_pCur->m_HookX, 140);
+	EXPECT_FLOAT_EQ(Old.m_Intra, 0.2f);
+	EXPECT_FALSE(Motion.Pose(7, 100, 0.2f, 100, 120));
+	EXPECT_FALSE(Motion.Pose(7, 121, 0.2f, 99, 120));
+	EXPECT_FALSE(Motion.Pose(8, 100, 0.2f, 99, 120));
+	Record(122);
+	EXPECT_FALSE(Motion.Pose(7, 100, 0.2f, 99, 122));
+	Motion.RecordCore(7, 121, SCore{vec2(999, 0), 2345});
+	const auto Corrected = Motion.Pose(7, 122, 0.4f, 100, 122);
+	ASSERT_TRUE(Corrected);
+	EXPECT_EQ(Corrected.m_pPrev->m_HookX, 2345);
+	EXPECT_EQ(Motion.Track(7).At(121).m_Pos, vec2(999, 0));
+	Motion.Reset(7);
+	EXPECT_FALSE(Motion.Pose(7, 122, 0.4f, 100, 122));
+	Record(121);
+	Record(122);
+	Motion.EnablePoseHistory(false);
+	Motion.EnablePoseHistory(true);
+	EXPECT_FALSE(Motion.Pose(7, 122, 0.4f, 100, 122));
+}

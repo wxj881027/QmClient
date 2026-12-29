@@ -166,6 +166,7 @@ class CSound : public IEngineSound
 		unsigned m_Frames;
 		unsigned m_LoopFrames;
 		int m_Channels;
+		int m_SampleId;
 		CChannel m_Channel;
 		CVoiceSettings m_Settings;
 	};
@@ -176,8 +177,17 @@ class CSound : public IEngineSound
 		unsigned m_Frames;
 		vec2 m_Listener;
 		int m_MasterVolume;
+		bool m_RepeatedSample;
+	};
+	// 同步起音的声部各自保留播放状态。只在锁外合并相同 PCM 片段已经取整的左右增益。
+	struct SMixRun
+	{
+		unsigned m_Source;
+		int m_Left;
+		int m_Right;
 	};
 	SMixVoice m_aMixVoices[NUM_VOICES] GUARDED_BY(m_MixLock) = {};
+	SMixRun m_aMixRuns[NUM_VOICES] GUARDED_BY(m_MixLock) = {};
 	std::unique_ptr<int[]> m_pMixBuffer GUARDED_BY(m_MixLock);
 	std::unique_ptr<short[]> m_pCallbackBuffer;
 	int64_t m_PlaybackTime = 0;
@@ -196,7 +206,11 @@ class CSound : public IEngineSound
 
 	bool PrepareMixBuffers(unsigned MaxFrames) REQUIRES(!m_MixLock, !m_SoundLock);
 	SMixBlock CaptureBlock(unsigned Frames, vec2 Listener) REQUIRES(m_MixLock, !m_SoundLock);
-	bool MixBlock(short *pFinalOut, const SMixBlock &Block) REQUIRES(m_MixLock);
+	std::span<const SMixRun> PrepareMixRuns(const SMixBlock &Block) REQUIRES(m_MixLock);
+	template<bool Add>
+	static void MixVoice(int *pOutput, const SMixBlock &Block, const SMixRun &Run, const SMixRun *pNext);
+	// 返回实际读取的 PCM 片段数。零表示没有可听声部，可省略设备信号检测。
+	size_t MixBlock(short *pFinalOut, const SMixBlock &Block) REQUIRES(m_MixLock);
 	bool MixFrames(short *pFinalOut, unsigned Frames, vec2 Listener) REQUIRES(!m_MixLock, !m_SoundLock);
 	void ReleaseVoiceLocked(int VoiceId) REQUIRES(m_SoundLock);
 	void StopSampleLocked(int SampleId, bool PausePlayback) REQUIRES(m_SoundLock);

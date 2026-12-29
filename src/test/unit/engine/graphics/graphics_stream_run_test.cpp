@@ -18,6 +18,22 @@ namespace
 		return Command.m_pVertices && Buffer.AddCommandUnsafe(Command);
 	}
 
+	using TText = T::SCommand_RenderText;
+	bool RecordGlyphs(T &Buffer, unsigned Count, float Tint = 1.f)
+	{
+		TText Cmd;
+		Cmd.m_DrawNum = static_cast<int>(Count * 6);
+		Cmd.m_TextColor = ColorRGBA(Tint, 0.f, 0.f, 1.f);
+		Cmd.m_State.m_ScreenBR = vec2(100.f * Tint, 100.f);
+		Cmd.m_pGlyphs = static_cast<TText::SGlyph *>(Buffer.m_DataBuffer.Alloc(Count * sizeof(TText::SGlyph), alignof(TText::SGlyph)));
+		return Cmd.m_pGlyphs && Buffer.AddCommandUnsafe(Cmd);
+	}
+
+	const TText &Text(const T::SCommand *pCommand)
+	{
+		return *static_cast<const TText *>(pCommand);
+	}
+
 	T::SCommand_Render Quad(int Texture = -1)
 	{
 		T::SCommand_Render Cmd{};
@@ -58,7 +74,6 @@ TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)
 
 TEST(GraphicsStreamRun, FreeformTextSharesVerticesAcrossTintsAndStopsAtPackedGlyphs)
 {
-	using TText = T::SCommand_RenderText;
 	T Buffer(8192, 4096);
 	const auto Add = [&](float Tint, unsigned Quads) {
 		TText Cmd;
@@ -95,6 +110,112 @@ TEST(GraphicsStreamRun, FreeformTextSharesVerticesAcrossTintsAndStopsAtPackedGly
 	p = p->m_pNext;
 	EXPECT_EQ(Stream.Take(*p).m_Count, 0u);
 	EXPECT_EQ(Stream.Take(*p->m_pNext).m_UploadBytes, sizeof(STextCharQuad));
+}
+
+TEST(GraphicsStreamRun, PackedGlyphsShareDataAcrossTintsAndKeepOffsetsAfterSkippedDraws)
+{
+	T Buffer(8192, 4096);
+	ASSERT_TRUE(RecordGlyphs(Buffer, 2));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 3, 0.75f));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 4, 0.5f));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	const auto First = Stream.TakeText(Text(p));
+	EXPECT_EQ(First.m_Layout, ELayout::GLYPH);
+	EXPECT_TRUE(First.Instanced());
+	EXPECT_EQ(First.Stride(), sizeof(TText::SGlyph));
+	EXPECT_EQ(First.m_Count, 2u);
+	EXPECT_EQ(First.m_UploadBytes, 9 * sizeof(TText::SGlyph));
+	const auto Last = Stream.TakeText(Text(p->m_pNext->m_pNext));
+	EXPECT_EQ(Last.m_UploadBytes, 0u);
+	EXPECT_EQ(Last.m_First, 5u);
+	EXPECT_EQ(Last.m_Count, 4u);
+	EXPECT_EQ(Last.m_pVertices, static_cast<const TText::SGlyph *>(First.m_pVertices) + 5);
+}
+
+TEST(GraphicsStreamRun, PackedGlyphRunsStopAtTheShaderArrayBoundary)
+{
+	T Buffer(8192, 16384);
+	ASSERT_TRUE(RecordGlyphs(Buffer, 120));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 8));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 1));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	EXPECT_EQ(Stream.TakeText(Text(p)).m_UploadBytes, TText::MAX_GLYPHS * sizeof(TText::SGlyph));
+	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext)).m_First, 120u);
+	const auto Next = Stream.TakeText(Text(p->m_pNext->m_pNext));
+	EXPECT_EQ(Next.m_First, 0u);
+	EXPECT_EQ(Next.m_UploadBytes, sizeof(TText::SGlyph));
+}
+
+TEST(GraphicsStreamRun, GlyphUploadStopsAtRecordingLaneAndRestartsAfterAllocationFailure)
+{
+	T Buffer(8192, 4096);
+	ASSERT_TRUE(RecordGlyphs(Buffer, 2));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 3));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 4));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	const auto *pOtherLane = p->m_pNext->m_pNext;
+	EXPECT_EQ(Stream.TakeText(Text(p), pOtherLane).m_UploadBytes, 5 * sizeof(TText::SGlyph));
+	Stream.Discard();
+	const auto Retry = Stream.TakeText(Text(p->m_pNext), pOtherLane);
+	EXPECT_EQ(Retry.m_First, 0u);
+	EXPECT_EQ(Retry.m_UploadBytes, 3 * sizeof(TText::SGlyph));
+	EXPECT_EQ(Stream.TakeText(Text(pOtherLane)).m_UploadBytes, 4 * sizeof(TText::SGlyph));
+}
+
+TEST(GraphicsStreamRun, MetalTextKeepsShortGlyphsInTheConstantPadding)
+{
+	T Buffer(8192, 4096);
+	ASSERT_TRUE(RecordGlyphs(Buffer, 3));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 3));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 4));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	const auto *p = Buffer.Head();
+	// 每条命令的 112 字节常量和三个字形刚好填满 256 字节，合并前两条会多占一块。
+	const auto First = Stream.TakeText<112, 256>(Text(p));
+	const auto Second = Stream.TakeText<112, 256>(Text(p->m_pNext));
+	const auto Third = Stream.TakeText<112, 256>(Text(p->m_pNext->m_pNext));
+	EXPECT_EQ(First.m_UploadBytes, 3 * sizeof(TText::SGlyph));
+	EXPECT_EQ(Second.m_UploadBytes, 7 * sizeof(TText::SGlyph));
+	EXPECT_EQ(Third.m_UploadBytes, 0u);
+	EXPECT_EQ(Third.m_First, 3u);
+}
+
+TEST(GraphicsStreamRun, GlyphUploadWithoutBaseInstanceKeepsEveryBatchAtZero)
+{
+	T Buffer(8192, 4096);
+	ASSERT_TRUE(RecordGlyphs(Buffer, 2));
+	ASSERT_TRUE(RecordGlyphs(Buffer, 3));
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	for(auto *p = Buffer.Head(); p; p = p->m_pNext)
+	{
+		const auto Draw = Stream.TakeText(Text(p), p->m_pNext);
+		EXPECT_EQ(Draw.m_First, 0u);
+		EXPECT_EQ(Draw.m_UploadBytes, Draw.m_Count * sizeof(TText::SGlyph));
+	}
+}
+
+TEST(GraphicsStreamRun, InvalidPackedGlyphDataNeverExtendsAValidUpload)
+{
+	T Buffer(8192, 16384);
+	ASSERT_TRUE(RecordGlyphs(Buffer, 2));
+	ASSERT_TRUE(RecordGlyphs(Buffer, TText::MAX_GLYPHS + 1));
+	const auto *p = Buffer.Head();
+	CGraphicsStreamRun Stream;
+	Stream.Begin(Buffer);
+	EXPECT_EQ(Stream.TakeText(Text(p)).m_UploadBytes, 2 * sizeof(TText::SGlyph));
+	EXPECT_EQ(Stream.TakeText(Text(p->m_pNext)).m_Count, 0u);
+	TText TextWithPartialQuad;
+	TextWithPartialQuad.m_pGlyphs = Text(p).m_pGlyphs;
+	TextWithPartialQuad.m_DrawNum = 7;
+	EXPECT_EQ(Stream.TakeText(TextWithPartialQuad).m_Count, 0u);
 }
 
 TEST(GraphicsStreamRun, RingInstancesNeverAliasNeighbouringOrdinaryQuads)

@@ -208,7 +208,14 @@ public:
 	// 常规预测以当前事件队列为准，同时同步回快照世界。
 	[[nodiscard]] bool CopyWorldKeepingEvents(CGameWorld &From) noexcept;
 	[[nodiscard]] bool ForkFastInput(CGameWorld &Regular) noexcept;
-	bool CanReuseFastInput(const CGameWorld &Regular, int FinalTick) const;
+	// 外推中的实体或开关可以改变当前画面，却不会回到常规世界改变上一份输入的物理结果。
+	enum class EPredictionReuse : uint8_t
+	{
+		NONE,
+		SOURCE_ONLY,
+		COMPLETE
+	};
+	[[nodiscard]] EPredictionReuse FastInputReuse(const CGameWorld &Regular, int FinalTick) const;
 	// 物品插值使用连续值数组；快速练习和切换中的旁观视角还需要角色核心。
 	[[nodiscard]] bool CaptureRenderFrame(CPredictionRenderFrame &Frame, bool IncludeCharacters = false, bool TrackShots = false) noexcept;
 	void CaptureDirectShots(CPredictionRenderFrame &Frame, bool Ahead) const noexcept;
@@ -361,11 +368,12 @@ private:
 	// 单个实体的替换不影响其他实体回写销毁时间，但从旧集合推得的整段结果不再可续推。
 	void InvalidateChildPrediction()
 	{
-		// 外推中实体增删还可能写回快照的销毁时刻，此类分支仍完整重演。
-		if(m_FastInputFork)
-			m_ResumeAllowed = false;
+		// 外推中实体增删可能写回快照的销毁时刻，必须重演实际输入。
+		// 常规世界没变时还能沿用独立的延迟对照，已撤销的来源绝不能重新启用。
+		if(m_FastInputFork && m_PredictionReuse == EPredictionReuse::COMPLETE)
+			m_PredictionReuse = EPredictionReuse::SOURCE_ONLY;
 		if(m_pChild)
-			m_pChild->m_ResumeAllowed = false;
+			m_pChild->m_PredictionReuse = EPredictionReuse::NONE;
 	}
 	void RegisterCharacter(CCharacter *pChar);
 	void LinkCharacterHook(CCharacter &Character);
@@ -385,7 +393,7 @@ private:
 
 	// 外推世界只借用常规世界作为起点，销毁记录仍属于最初的快照实体。
 	bool m_FastInputFork = false;
-	bool m_ResumeAllowed = false;
+	EPredictionReuse m_PredictionReuse = EPredictionReuse::NONE;
 	int m_ResumeSourceTick = 0;
 	uint64_t m_CopyCollisionRevision = 0;
 	uint64_t m_SyncedEvents = 0;
