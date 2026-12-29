@@ -876,7 +876,7 @@ enum class CCollision::ELineMode
 };
 
 template<CCollision::ELineMode Mode>
-int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete, const SQuadHit *pKnownHit) const
+int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, const SQuadHit *pKnownHit) const
 {
 	constexpr bool Hook = Mode == ELineMode::HOOK;
 	constexpr bool Weapon = Mode == ELineMode::WEAPON;
@@ -884,8 +884,6 @@ int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutB
 	constexpr bool CheckQuads = Inclusive || Mode == ELineMode::NO_LASER;
 	if(pTeleNr)
 		*pTeleNr = 0;
-	if(pQmQuadIncomplete)
-		*pQmQuadIncomplete = false;
 
 	// 钩子、武器和实体射线包含尾样本。激光遮挡与空气查询保持每单位一次、终点开区间。
 	const float Distance = distance(Pos0, Pos1);
@@ -899,7 +897,7 @@ int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutB
 		if(pKnownHit)
 			QuadHit = *pKnownHit;
 		else if(const auto *pQuads = SolidQuads())
-			QuadHit.m_Tile = pQuads->IntersectLine(Pos0, Pos1, &QuadHit.m_Fraction, nullptr, pQmQuadIncomplete);
+			QuadHit.m_Tile = pQuads->IntersectLine(Pos0, Pos1, &QuadHit.m_Fraction);
 	}
 	const int End = Inclusive ? Steps : Steps - 1;
 	const float Denominator = Inclusive ? static_cast<float>(Steps) : Distance;
@@ -1008,42 +1006,40 @@ int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutB
 	return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
 }
 
-int CCollision::IntersectLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, bool *pQmQuadIncomplete) const
+int CCollision::IntersectLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
 {
-	return TraceLine<ELineMode::SOLID>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, pQmQuadIncomplete);
+	return TraceLine<ELineMode::SOLID>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr);
 }
 
 int CCollision::IntersectLineTeleHook(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
 {
-	return TraceLine<ELineMode::HOOK>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr, nullptr);
+	return TraceLine<ELineMode::HOOK>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr);
 }
 
-int CCollision::IntersectLineTeleWeapon(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete) const
+int CCollision::IntersectLineTeleWeapon(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
 {
-	return TraceLine<ELineMode::WEAPON>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr, pQmQuadIncomplete);
+	return TraceLine<ELineMode::WEAPON>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr);
 }
 
 int CCollision::IntersectNoLaser(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
 {
-	return TraceLine<ELineMode::NO_LASER>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, nullptr);
+	return TraceLine<ELineMode::NO_LASER>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr);
 }
 
 int CCollision::IntersectNoLaserNoWalls(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
 {
-	return TraceLine<ELineMode::NO_LASER_NO_WALLS>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, nullptr);
+	return TraceLine<ELineMode::NO_LASER_NO_WALLS>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr);
 }
 
 int CCollision::IntersectAir(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
 {
-	return TraceLine<ELineMode::AIR>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, nullptr);
+	return TraceLine<ELineMode::AIR>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr);
 }
 
-void CCollision::MovePoint(vec2 *pInoutPos, vec2 *pInoutVel, float Elasticity, int *pBounces, bool *pQmQuadIncomplete) const
+void CCollision::MovePoint(vec2 *pInoutPos, vec2 *pInoutVel, float Elasticity, int *pBounces) const
 {
 	if(pBounces)
 		*pBounces = 0;
-	if(pQmQuadIncomplete)
-		*pQmQuadIncomplete = false;
 
 	vec2 Pos = *pInoutPos;
 	vec2 Vel = *pInoutVel;
@@ -1051,12 +1047,12 @@ void CCollision::MovePoint(vec2 *pInoutPos, vec2 *pInoutVel, float Elasticity, i
 	{
 		SQuadHit QuadHit;
 		vec2 Normal;
-		QuadHit.m_Tile = pQuads->IntersectLine(Pos, Pos + Vel, &QuadHit.m_Fraction, &Normal, pQmQuadIncomplete);
+		QuadHit.m_Tile = pQuads->IntersectLine(Pos, Pos + Vel, &QuadHit.m_Fraction, &Normal);
 		if(QuadHit.m_Tile)
 		{
 			vec2 Hit, Before;
 			// 反弹需要法线。沿用同一次四边形求交，只补查静态图块并保留原容差。
-			TraceLine<ELineMode::SOLID>(Pos, Pos + Vel, &Hit, &Before, nullptr, nullptr, &QuadHit);
+			TraceLine<ELineMode::SOLID>(Pos, Pos + Vel, &Hit, &Before, nullptr, &QuadHit);
 			if(distance(Pos, Hit) + 0.001f >= length(Vel) * QuadHit.m_Fraction)
 			{
 				*pInoutPos = Before;

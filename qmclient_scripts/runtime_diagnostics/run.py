@@ -271,6 +271,23 @@ def _movement_events(duration, hook):
 		yield base + .49, key, False
 
 
+def _server_receive(values):
+	# 仅服务端收包方向，服务器内部把 sv_net_fake_rtt 除二。报告保存用户指定的单向毫秒数。
+	delay, jitter, loss, reorder = values
+	if not (0 <= delay <= 1000 and 0 <= jitter <= 1000 and 0 <= loss <= 100 and 0 <= reorder <= 100):
+		raise ValueError("服务端收包延迟和抖动须为 0 至 1000 毫秒，丢包和乱序概率须为 0 至 100")
+	return {"sv_net_fake_rtt": 2 * delay, "sv_net_fake_jitter": jitter,
+	        "sv_net_fake_loss": loss, "sv_net_fake_reorder": reorder}
+
+
+def _configure_receive(server, values):
+	# 主号与分身都完成握手后再注入。逐项回读，旧服务端不支持时本轮不能用于对照。
+	for name, value in _server_receive(values).items():
+		server.command(f"{name} {value}")
+		server.command(name)
+		server.wait_for_log_exact(f"config: Value: {value}", timeout=3)
+
+
 def _switch_back_to_main(client):
 	# 服务端入服消息可能早于分身的 CON_READY。等客户端完成自动切换后再切回主号。
 	deadline = time.monotonic() + 10
@@ -391,6 +408,9 @@ def main() -> int:
 	parser.add_argument("--build-dir", type=Path, default=Path("cmake-build-fast"))
 	parser.add_argument("--duration", type=float, required=True, help="进游戏后的采样时长（秒），必填")
 	parser.add_argument("--server-exe", type=Path, help="单独指定同工作区构建的本地服务端，可用 Debug 服务端搭配 Release 客户端")
+	parser.add_argument("--server-rx", type=int, nargs=4, default=[0, 0, 0, 0],
+	                    metavar=("DELAY_MS", "JITTER_MS", "LOSS_PCT", "REORDER_PCT"),
+	                    help="连接后仅在本地服务器收包时模拟单向延迟、抖动及丢包和乱序概率")
 	parser.add_argument("--particles", type=int, default=0, help="隔离客户端的彩色烟雾粒子压力负载，限本地连接")
 	parser.add_argument("--dummies", type=int, default=0, help="本地多人压力场景，需支持 dbg_dummies 的服务端")
 	parser.add_argument("--map", help="默认 dm1，--motion-run 默认 Tsunami")
@@ -412,6 +432,12 @@ def main() -> int:
 	parser.add_argument("--motion-hook", action="store_true", help="仅随 --motion-run，向本轮客户窗口交替投递轻点、短钩与持续钩")
 	parser.add_argument("--motion-mouse", action="store_true", help="仅随 --motion-run，在本轮前台窗口内向系统注入微小鼠标相对位移")
 	args = parser.parse_args()
+	try:
+		_server_receive(args.server_rx)
+	except ValueError as error:
+		parser.error(str(error))
+	if any(args.server_rx) and (args.demo or args.demo_fixture):
+		parser.error("--server-rx 仅适用于本地实时连接")
 	if not 0 <= args.particles <= 8192 or (args.particles and (args.demo or args.demo_fixture or args.motion_run or args.duration + args.warmup >= 120)):
 		parser.error("--particles 只用于不足 120 秒的本地连接，粒子数范围为 0 到 8192")
 	if not 0 <= args.dummies <= 127 or (args.dummies and (args.demo or args.demo_fixture or args.motion_run)):
@@ -548,6 +574,8 @@ def main() -> int:
 			client.command("cl_dummy_copy_moves 1")
 			if args.motion_hook:
 				client.command("bind k +hook")
+		if any(args.server_rx):
+			_configure_receive(server, args.server_rx)
 		if tool:
 			capture = presentmon.Capture(tool, client.process.pid, out_dir, args.warmup + args.duration)
 		if args.motion_run or args.foreground:
@@ -621,7 +649,7 @@ def main() -> int:
 			"commit": commit, "pid": client.process.pid, "physical": physical[-1] if physical else None,
 			"refresh_hz": rates or None, "start_qpc": start, "end_qpc": end, "counter_hz": hz,
 			"foreground_start": focused, "foreground_end": focused_end, "motion_run": args.motion_run,
-			"motion_mouse": args.motion_mouse, "motion_hook": args.motion_hook,
+			"motion_mouse": args.motion_mouse, "motion_hook": args.motion_hook, "server_rx": args.server_rx,
 			"warmup_s": (max(args.warmup, 1.0) if capture else args.warmup), "settings": settings,
 			"swapchain": [line for line in log.splitlines() if "swapchain present:" in line],
 			"mode": "demo" if demo_src is not None else "connect", "demo": str(demo_src) if demo_src is not None else "",

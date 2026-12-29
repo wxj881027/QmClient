@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <vector>
 
@@ -19,6 +20,7 @@
 class CVulkanTimestampProbe
 {
 	bool m_Enabled = false;
+	bool m_CaptureInput = false;
 	uint64_t m_FirstSubmit = 0;
 #if defined(CONF_FAMILY_WINDOWS) && defined(VK_EXT_calibrated_timestamps)
 	CVulkanGpuClock m_Clock;
@@ -60,21 +62,53 @@ public:
 		uint64_t m_Submit = 0;
 	};
 
-	bool Enabled() const { return m_Enabled; }
+	struct SImageQueries
+	{
+		SPending m_Frame;
+		bool m_RecordingUpload = false;
+		bool m_PendingUpload = false;
+		uint64_t m_UploadFrame = 0;
+
+		// 仅写入命令缓冲尚不表示 GPU 会执行它。提交失败时不能把旧查询结果当作本轮上传。
+		void UploadSubmitted(uint64_t Frame)
+		{
+			if(m_RecordingUpload)
+			{
+				m_RecordingUpload = false;
+				m_PendingUpload = true;
+				m_UploadFrame = Frame;
+			}
+		}
+	};
+
+	template<typename TFrame, typename TUpload>
+	static void CollectIdle(VkResult Idle, const std::vector<SImageQueries> &vImages, TFrame ReadFrame, TUpload ReadUpload)
+	{
+		if(Idle != VK_SUCCESS)
+			return;
+		for(size_t i = 0; i < vImages.size(); ++i)
+		{
+			if(vImages[i].m_Frame.m_Pending)
+				ReadFrame(i);
+			if(vImages[i].m_PendingUpload)
+				ReadUpload(i);
+		}
+	}
 
 	// 设备扩展在创建前确定。SDL 的计数器与驱动报告的 QPC 必须经逐次校验才能关联。
 	const char *Configure(bool Enabled, [[maybe_unused]] VkInstance Instance, [[maybe_unused]] VkPhysicalDevice Gpu,
-		[[maybe_unused]] const std::vector<VkExtensionProperties> &vAvailable, [[maybe_unused]] std::vector<const char *> &vEnabled)
+		[[maybe_unused]] const std::vector<VkExtensionProperties> &vAvailable, [[maybe_unused]] std::vector<const char *> &vEnabled,
+		[[maybe_unused]] PFN_vkGetInstanceProcAddr pGetProc)
 	{
 		*this = {};
 		m_Enabled = Enabled;
 #if defined(CONF_FAMILY_WINDOWS) && defined(VK_EXT_calibrated_timestamps)
-		if(!Enabled)
+		if(!Enabled || !pGetProc)
 			return nullptr;
 		const auto Try = [&](const char *pExtension, const char *pFunction) {
 			if(std::none_of(vAvailable.begin(), vAvailable.end(), [&](const auto &Property) { return std::strcmp(Property.extensionName, pExtension) == 0; }))
 				return false;
-			auto pDomains = reinterpret_cast<PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsEXT>(vkGetInstanceProcAddr(Instance, pFunction));
+			auto pDomains = reinterpret_cast<PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsEXT>(pGetProc(Instance, pFunction));
 			if(!pDomains)
 				return false;
 			std::array<VkTimeDomainEXT, 16> aDomains{};
@@ -100,24 +134,32 @@ public:
 		return nullptr;
 	}
 
-	void Bind([[maybe_unused]] VkDevice Device, [[maybe_unused]] const char *pName)
+	void Bind([[maybe_unused]] VkDevice Device, [[maybe_unused]] const char *pName, [[maybe_unused]] PFN_vkGetDeviceProcAddr pGetProc)
 	{
 #if defined(CONF_FAMILY_WINDOWS) && defined(VK_EXT_calibrated_timestamps)
-		if(pName)
-			m_pGetTimestamps = reinterpret_cast<PFN_vkGetCalibratedTimestampsEXT>(vkGetDeviceProcAddr(Device, pName));
+		if(pName && pGetProc)
+			m_pGetTimestamps = reinterpret_cast<PFN_vkGetCalibratedTimestampsEXT>(pGetProc(Device, pName));
 #endif
 	}
 
-	void Begin() { m_FirstSubmit = 0; }
-	void Submitting()
+	// 启动时确定设备能力，逐帧决定是否采样。普通图形跟踪仍可独立使用帧时长。
+	[[nodiscard]] bool Begin(bool InputRequested, bool FrameProfiling)
 	{
-		if(m_Enabled && !m_FirstSubmit)
-			m_FirstSubmit = SDL_GetPerformanceCounter();
+		m_CaptureInput = m_Enabled && InputRequested;
+		m_FirstSubmit = 0;
+		return m_CaptureInput || FrameProfiling;
+	}
+
+	template<typename TCounter>
+	void Submitting(TCounter Counter)
+	{
+		if(m_CaptureInput && !m_FirstSubmit)
+			m_FirstSubmit = Counter();
 	}
 
 	SPending Submitted(qm_smoothness::SGpuTarget Target) const
 	{
-		return {true, Target, m_FirstSubmit};
+		return {true, m_CaptureInput ? Target : qm_smoothness::SGpuTarget{}, m_FirstSubmit};
 	}
 
 	void Complete([[maybe_unused]] VkDevice Device, SPending Pending, [[maybe_unused]] uint64_t Start, [[maybe_unused]] uint64_t End,

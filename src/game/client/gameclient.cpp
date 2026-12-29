@@ -2148,7 +2148,7 @@ int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
 		m_DummyInput.m_WantedWeapon = WEAPON_HAMMER + 1;
 
 	const int DummyId = m_aLocalIds[!g_Config.m_ClDummy];
-	vec2 Dir = m_LocalCharacterPos - m_aClients[DummyId].m_Predicted.m_Pos;
+	vec2 Dir = m_LocalInputPos - m_aClients[DummyId].m_Predicted.m_Pos;
 	// 直接开火发生在输入拍推进之前。QPI 的显示提前量、冻结延迟和上一帧插值都不能改变锤子的方向。
 	if(m_Snap.m_LocalClientId >= 0 && Predict() && PredictDummy())
 	{
@@ -2423,7 +2423,7 @@ void CGameClient::OnReset()
 	mem_zero(&m_GameInfo, sizeof(m_GameInfo));
 
 	m_DemoSpecId = SPEC_FOLLOW;
-	m_LocalCharacterPos = vec2(0.0f, 0.0f);
+	m_LocalInputPos = m_LocalCharacterPos = vec2(0.0f, 0.0f);
 
 	m_PredictedPrevChar.Reset();
 	m_PredictedChar.Reset();
@@ -2542,16 +2542,16 @@ void CGameClient::UpdatePositions()
 	// 练习镜头沿用角色的本地插值，快速输入的额外位移在 UpdateRenderedCharacters 同步。
 	if(m_FastPractice.PracticeWorldClockActive() && m_FastPractice.ForcePredictPractice())
 	{
-		m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, m_FastPractice.PracticeIntraTick());
+		m_LocalInputPos = m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, m_FastPractice.PracticeIntraTick());
 	}
 	else if(m_PredictedTick != PREDICTION_SNAPSHOT_UNAVAILABLE && g_Config.m_ClPredict && Client()->State() != IClient::STATE_DEMOPLAYBACK)
 	{
 		if(m_Snap.m_pLocalCharacter && !(m_Snap.m_pGameInfoObj && (m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER)))
-			m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
+			m_LocalInputPos = m_LocalCharacterPos = mix(m_PredictedPrevChar.m_Pos, m_PredictedChar.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
 	}
 	else if(m_Snap.m_pLocalCharacter && m_Snap.m_pLocalPrevCharacter)
 	{
-		m_LocalCharacterPos = mix(
+		m_LocalInputPos = m_LocalCharacterPos = mix(
 			vec2(m_Snap.m_pLocalPrevCharacter->m_X, m_Snap.m_pLocalPrevCharacter->m_Y),
 			vec2(m_Snap.m_pLocalCharacter->m_X, m_Snap.m_pLocalCharacter->m_Y), Client()->IntraGameTick(g_Config.m_ClDummy));
 	}
@@ -4925,7 +4925,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			{
 				m_Snap.m_pLocalCharacter = &pChr->m_Cur;
 				m_Snap.m_pLocalPrevCharacter = &pChr->m_Prev;
-				m_LocalCharacterPos = vec2(m_Snap.m_pLocalCharacter->m_X, m_Snap.m_pLocalCharacter->m_Y);
+				m_LocalInputPos = m_LocalCharacterPos = vec2(m_Snap.m_pLocalCharacter->m_X, m_Snap.m_pLocalCharacter->m_Y);
 			}
 		}
 		else if(Client()->SnapFindItem(IClient::SNAP_PREV, NETOBJTYPE_CHARACTER, m_Snap.m_LocalClientId))
@@ -6324,7 +6324,10 @@ void CGameClient::OnPredict()
 	m_PredictedTick = FinalTickRegular;
 	if(Qpi && !ReuseFastInput)
 	{
-		m_QpiFrame.Publish(FinalTickRegular, m_Snap.m_LocalClientId, m_InputPreview.m_AllPlayers, [&](int Id, CQpiFrame::SCharacter &Future) {
+		const int LocalId = m_Snap.m_LocalClientId;
+		const auto *pRegular = m_PredictedWorld.GetCharacterById(LocalId);
+		const bool Alive = pRegular && !pRegular->m_PredictedDead && pRegular->m_FreezeTime == 0;
+		m_QpiFrame.Publish(FinalTickRegular, LocalId, m_InputPreview.m_AllPlayers, [&](int Id, CQpiFrame::SCharacter &Future) {
 			const auto *pChar = m_FastInputWorld.GetCharacterById(Id);
 			const auto &Core = *pChar->Core();
 			Core.Write(&Future.m_Core);
@@ -6333,19 +6336,13 @@ void CGameClient::OnPredict()
 			Future.m_Effects = SSceneCharacterEffects::Capture(Core);
 			Future.m_Frozen = pChar->m_FreezeTime != 0;
 			Future.m_Dead = pChar->m_PredictedDead;
-			Future.m_TuneZone = pChar->GetOverriddenTuneZone();
-		});
+			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, Alive ? pRegular->Core() : nullptr, Alive ? pRegular->GetOverriddenTuneZone() : -1);
 		std::optional<float> FreezeLag;
-		if(m_InputPreview.m_FreezeDelay > 0)
+		if(m_InputPreview.m_FreezeDelay > 0 && pRegular && pRegular->m_FreezeTime > 0)
 		{
-			const int Id = m_Snap.m_LocalClientId;
-			const auto *pRegular = m_PredictedWorld.GetCharacterById(Id);
-			if(pRegular && pRegular->m_FreezeTime > 0)
-			{
-				const auto Window = Client()->PredictionWindow().Presented(FinalTickRegular, Client()->PredIntraGameTick(LocalTee));
-				const float Amount = FreezePredictionAmount(pRegular, m_ExtraPredictedWorld.GetCharacterById(Id), m_InputPreview.m_FreezeDelay);
-				FreezeLag = Window.Lag(Amount, m_InputPreview.m_MaxFreezeLag);
-			}
+			const auto Window = Client()->PredictionWindow().Presented(FinalTickRegular, Client()->PredIntraGameTick(LocalTee));
+			const float Amount = FreezePredictionAmount(pRegular, m_ExtraPredictedWorld.GetCharacterById(LocalId), m_InputPreview.m_FreezeDelay);
+			FreezeLag = Window.Lag(Amount, m_InputPreview.m_MaxFreezeLag);
 		}
 		m_QpiClock.Publish(FinalTickRegular, Divergence, QpiAdvance, FreezeLag);
 	}
@@ -7840,9 +7837,14 @@ void CGameClient::UpdateRenderedCharacters()
 				QmApplyPracticeRenderFreeze(Player, QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
 			}
 		}
-		m_Scene.PublishPosition(i, Pos, pPracticeChar != nullptr);
 		if(i == m_Snap.m_LocalClientId && (Predicting || (IsPracticeParticipant && m_FastPractice.ForcePredictPractice())))
+		{
+			m_LocalInputPos = Pos;
+			if(pAhead)
+				Pos.x = m_QpiFrame.LocalX(Phase.m_Intra, Pos.x);
 			m_LocalCharacterPos = Pos;
+		}
+		m_Scene.PublishPosition(i, Pos, pPracticeChar != nullptr);
 	}
 }
 

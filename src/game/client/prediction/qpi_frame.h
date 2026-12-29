@@ -2,6 +2,7 @@
 #define GAME_CLIENT_PREDICTION_QPI_FRAME_H
 
 #include "interactions.h"
+#include "qpi_motion.h"
 
 #include <generated/protocol.h>
 
@@ -37,6 +38,7 @@ private:
 	std::array<SCharacter, MAX_CLIENTS> m_aCharacters{};
 	CClientIdSet m_Present;
 	CClientIdSet m_Linked;
+	CQpiMotion m_Motion;
 
 	// 关联解除后只调整显示时刻，位置仍在物理生成的相邻端点上取样。
 	// 只从上一拍最终的关系接续，同拍预览换目标不能给被替换的角色留下提前量。
@@ -94,11 +96,14 @@ public:
 	{
 		OnSnapshot();
 		m_PublishedTick = -1;
+		m_Motion.Reset();
 		m_Releasing.clear();
 		m_PendingRelease.clear();
 	}
 	void Forget(int Id)
 	{
+		if(Id == m_LocalId)
+			m_Motion.Reset();
 		m_Linked.erase(Id);
 		m_PendingRelease.erase(Id);
 		m_Releasing.erase(Id);
@@ -145,7 +150,7 @@ public:
 	}
 
 	template<typename F>
-	void Publish(int Tick, int LocalId, bool All, F &&Read)
+	void Publish(int Tick, int LocalId, bool All, F &&Read, const CCharacterCore *pStart = nullptr, int TuneZone = -1)
 	{
 		// 先收齐物理接触和跨拍挂钩，再决定需要提取哪些角色。后加入的桥接者也能连通整组。
 		CClientIdSet Linked;
@@ -160,7 +165,29 @@ public:
 		m_Present.VisitSnapshot([&](int Id) { Read(Id, m_aCharacters[Id]); });
 		m_LocalId = LocalId;
 		m_Tick = Tick;
+
+		// 只在生成新端点时检查一次。与其他玩家发生互动时整组使用同一条物理时间线。
+		Linked.erase(LocalId);
+		if(!pStart || !Linked.empty() || !m_Present.contains(LocalId))
+		{
+			m_Motion.Reset();
+			return;
+		}
+		const auto &Target = m_aCharacters[LocalId];
+		if(pStart->m_IsInFreeze || pStart->m_DeepFrozen || pStart->m_LiveFrozen || pStart->m_FreezeEnd != 0 ||
+			pStart->MoveRestrictions() || pStart->m_ActiveWeapon == WEAPON_NINJA || Target.m_TuneZone != TuneZone ||
+			Target.m_Weapon == WEAPON_NINJA || Target.m_Dead || Target.m_Frozen || Target.m_Effects.m_IsInFreeze ||
+			Target.m_Effects.m_LiveFrozen || Target.m_Effects.m_FreezeEnd != 0)
+		{
+			m_Motion.Reset();
+			return;
+		}
+		CNetObj_CharacterCore From{};
+		pStart->Write(&From);
+		m_Motion.Publish(Tick, LocalId, From, Target.m_Core);
 	}
+
+	float LocalX(float Intra, float Raw) { return m_Motion.Sample(Intra, Raw); }
 
 	// 判断提前量只区分实际主控和关联组。分身在武器呈现中属于本地玩家，
 	// 但不再相连后仍应和队友一样平滑退回常规时刻，不能整拍跳回。

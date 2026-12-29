@@ -1,5 +1,7 @@
 #include <base/sphore.h>
 
+#include <engine/shared/config.h>
+
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
 #include <engine/shared/video.h>
 #endif
@@ -269,6 +271,42 @@ TEST_F(GraphicsThreadShutdownDeathTest, RestartAfterWarningFailureExecutesComman
 		std::vector<std::string> vWarnings;
 		ASSERT_TRUE(Backend.GetWarning(vWarnings));
 		EXPECT_EQ(vWarnings, (std::vector<std::string>{"new backend warning"}));
+	}),
+		::testing::ExitedWithCode(0), "");
+}
+
+TEST_F(GraphicsThreadShutdownDeathTest, DiagnosticsBelongToTheSubmittedFrameUntilItsOverlayFinishes)
+{
+	ASSERT_EXIT(RunShutdownScenario([] {
+		CCommandBuffer World(128, 128), End(128, 128);
+		CFrameProcessor Processor;
+		CTestGraphicsBackend Backend(Processor);
+		const int Input = g_Config.m_QmInputLatencyProbe, Trace = g_Config.m_QmGraphicsTrace;
+		g_Config.m_QmInputLatencyProbe = 2;
+		g_Config.m_QmGraphicsTrace = 1;
+		Backend.RunBuffer(&World);
+		ASSERT_EQ(Processor.m_WorldStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		g_Config.m_QmInputLatencyProbe = 0;
+		g_Config.m_QmGraphicsTrace = 3;
+		ASSERT_TRUE(Backend.TryQueueFrameEnd(&World, &End));
+		Processor.m_ReleaseWorld.set_value();
+		ASSERT_EQ(Processor.m_EndStarted.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+		Processor.m_ReleaseEnd.set_value();
+		Backend.WaitForIdle();
+		EXPECT_TRUE(World.m_FrameDiagnostics.m_InputGpuTimestamps);
+		EXPECT_TRUE(End.m_FrameDiagnostics.m_InputGpuTimestamps);
+		EXPECT_EQ(End.m_FrameDiagnostics.m_GraphicsTrace, 1);
+
+		World.Reset();
+		EXPECT_FALSE(World.m_FrameDiagnostics.m_InputGpuTimestamps);
+		Backend.RunBuffer(&World);
+		Backend.WaitForIdle();
+		EXPECT_FALSE(World.m_FrameDiagnostics.m_InputGpuTimestamps);
+		EXPECT_EQ(World.m_FrameDiagnostics.m_GraphicsTrace, 3);
+		g_Config.m_QmInputLatencyProbe = Input;
+		g_Config.m_QmGraphicsTrace = Trace;
+		StopBackend(Backend);
+		EXPECT_FALSE(Processor.m_TimedOut);
 	}),
 		::testing::ExitedWithCode(0), "");
 }

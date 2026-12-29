@@ -1,5 +1,6 @@
 #include <game/client/prediction/qpi_clock.h>
 #include <game/client/prediction/qpi_frame.h>
+#include <game/client/prediction/qpi_motion.h>
 #include <game/client/prediction/qpi_samples.h>
 #include <game/gamecore.h>
 
@@ -1065,4 +1066,131 @@ TEST(QpiFreezeClock, ThawReleasesTheActualInputImmediatelyAndSwitchingViewDropsT
 	Clock.Bind(1, 2, 81);
 	Clock.Publish(85, 0.0f);
 	EXPECT_FLOAT_EQ(Clock.PresentationOffset(0.0f), 1.0f);
+}
+
+namespace
+{
+	CNetObj_CharacterCore Slide(int X, int Direction)
+	{
+		CNetObj_CharacterCore Core{};
+		Core.m_X = X;
+		Core.m_VelX = X * 256;
+		Core.m_HookedPlayer = -1;
+		Core.m_HookState = HOOK_IDLE;
+		Core.m_Direction = Direction;
+		return Core;
+	}
+} // namespace
+
+TEST(QpiMotion, LateBrakeUsesOnlyTheRemainingIntervalAtEitherRenderRate)
+{
+	for(int Sign : {-1, 1})
+	{
+		const auto Start = Slide(0, Sign);
+		const auto Run = Slide(Sign * 10, Sign);
+		const auto Stop = Slide(Sign * 5, 0);
+		CQpiMotion Sparse;
+		Sparse.Publish(81, 2, Start, Run);
+		EXPECT_FLOAT_EQ(Sparse.Sample(0.75f, Sign * 7.5f), Sign * 7.5f);
+		Sparse.Publish(81, 2, Start, Stop);
+		EXPECT_FLOAT_EQ(Sparse.Sample(0.75f, Sign * 3.75f), Sign * 7.5f);
+		CQpiMotion Dense = Sparse;
+		for(int i = 1; i <= 100; ++i)
+		{
+			const float Phase = 0.75f + i / 1024.0f;
+			Dense.Publish(81, 2, Start, Stop);
+			Dense.Sample(Phase, Sign * 5.0f * Phase);
+		}
+		EXPECT_FLOAT_EQ(Sparse.Sample(0.875f, Sign * 4.375f), Sign * 6.25f);
+		EXPECT_FLOAT_EQ(Dense.Sample(0.875f, Sign * 4.375f), Sign * 6.25f);
+		EXPECT_FLOAT_EQ(Dense.Sample(1.0f, Sign * 5.0f), Sign * 5.0f);
+		auto Next = Slide(Sign * 7, 0);
+		Next.m_VelX = Sign * 2 * 256;
+		Sparse.Publish(82, 2, Stop, Next);
+		EXPECT_FLOAT_EQ(Sparse.Sample(0.25f, Sign * 5.5f), Sign * 5.5f);
+	}
+}
+
+TEST(QpiMotion, ReversalKeepsSlidingButPressAndRealDirectionChangeRespondImmediately)
+{
+	const auto Start = Slide(0, 1);
+	CQpiMotion Motion;
+	Motion.Publish(30, 1, Start, Slide(10, 1));
+	Motion.Sample(0.25f, 2.5f);
+	Motion.Publish(30, 1, Start, Slide(8, -1));
+	EXPECT_FLOAT_EQ(Motion.Sample(0.625f, 5.0f), 5.25f);
+	Motion.Publish(30, 1, Start, Slide(10, 1));
+	EXPECT_FLOAT_EQ(Motion.Sample(0.75f, 7.5f), 7.5f);
+	Motion.Publish(30, 1, Start, Slide(-2, -1));
+	EXPECT_FLOAT_EQ(Motion.Sample(0.875f, -1.75f), -1.75f);
+}
+
+TEST(QpiMotion, PhysicalCorrectionsSlotChangesAndBackwardsTimeCancelTheAnchor)
+{
+	const auto Start = Slide(0, 1);
+	const auto Stop = Slide(5, 0);
+	CQpiMotion Run;
+	Run.Publish(15, 2, Start, Slide(10, 1));
+	Run.Sample(0.75f, 7.5f);
+	auto Check = [&](const auto &From, const auto &To, int Id = 2) {
+		CQpiMotion Motion = Run;
+		Motion.Publish(15, Id, From, To);
+		EXPECT_FLOAT_EQ(Motion.Sample(0.8f, 4.0f), 4.0f);
+	};
+	Check(Start, Stop, 3);
+	auto Changed = Start;
+	Changed.m_VelX = 1;
+	Check(Changed, Stop);
+	Changed = Stop;
+	Changed.m_HookState = HOOK_FLYING;
+	Check(Start, Changed);
+	Changed = Stop;
+	Changed.m_VelX = 0;
+	Check(Start, Changed);
+	Changed = Stop;
+	Changed.m_Y = 1;
+	Check(Start, Changed);
+	Check(Start, Slide(100, 0));
+	Run.Publish(15, 2, Start, Stop);
+	EXPECT_FLOAT_EQ(Run.Sample(0.5f, 2.5f), 2.5f);
+}
+
+TEST(QpiFrame, LocalBrakingNeverPullsAPartnerOrShiftsFreezeOrTuneBoundaries)
+{
+	CCharacterCore Start{};
+	Start.Reset();
+	Start.m_ActiveWeapon = WEAPON_HAMMER;
+	CQpiFrame Frame;
+	auto Publish = [&](int End, bool Linked, bool Frozen, int Zone) {
+		Frame.Begin();
+		Frame.Track(2, -1, -1, -1, -1, -1);
+		if(Linked)
+			Frame.Track(3, 2, 2, 2, -1, -1);
+		Frame.Publish(41, 2, true, [&](int, auto &Out) {
+			Out.m_Core = Slide(End, End == 10 ? 1 : 0);
+			Out.m_TuneZone = Zone;
+			Out.m_Frozen = Frozen;
+			Out.m_Weapon = WEAPON_HAMMER; }, &Start, 0);
+	};
+	auto Begin = [&] {
+		Frame.Reset();
+		Publish(10, false, false, 0);
+		EXPECT_FLOAT_EQ(Frame.LocalX(0.75f, 7.5f), 7.5f);
+	};
+	Begin();
+	Publish(5, false, false, 0);
+	EXPECT_FLOAT_EQ(Frame.LocalX(0.875f, 4.375f), 6.25f);
+	ASSERT_NE(Frame.Select(2, true).Linked(), nullptr);
+	EXPECT_EQ(Frame.Select(2, true).Linked()->m_Core.m_X, 5);
+	Frame.Forget(2);
+	EXPECT_FLOAT_EQ(Frame.LocalX(0.9f, 4.5f), 4.5f);
+	Begin();
+	Publish(5, true, false, 0);
+	EXPECT_FLOAT_EQ(Frame.LocalX(0.875f, 4.375f), 4.375f);
+	Begin();
+	Publish(5, false, true, 0);
+	EXPECT_FLOAT_EQ(Frame.LocalX(0.875f, 4.375f), 4.375f);
+	Begin();
+	Publish(5, false, false, 1);
+	EXPECT_FLOAT_EQ(Frame.LocalX(0.875f, 4.375f), 4.375f);
 }

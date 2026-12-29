@@ -515,6 +515,9 @@ private:
 
 	void ProcessEvents();
 	void FinalizeHammerHitEvents();
+	// 分身挥锤的回退瞄点保留原始插值，不受同拍松键时的画面衔接影响。
+	vec2 m_LocalInputPos = vec2(0.0f, 0.0f);
+
 	bool CanInterpolateSpectator() const;
 	void UpdatePositions();
 	void RecordDemoFrame(bool Force);

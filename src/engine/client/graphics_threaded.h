@@ -141,6 +141,21 @@ public:
 	// 前半段交给图形线程后，同一帧还会提交界面。后端可保留正在录制的编码器。
 	bool m_ContinuesOnOverlay = false;
 
+	// 主线程交接前一次性快照。录制线程只读本帧的设置，不再直接查询可变的配置。
+	struct SFrameDiagnostics
+	{
+		int m_DebugGfx = 0;
+		int m_GraphicsTrace = 0;
+		bool m_MacosDiagnostics = false;
+		bool m_InputGpuTimestamps = false;
+	};
+	SFrameDiagnostics m_FrameDiagnostics;
+
+	void CaptureFrameDiagnostics(const CConfig &Config)
+	{
+		m_FrameDiagnostics = {Config.m_DbgGfx, Config.m_QmGraphicsTrace, Config.m_QmMacosGraphicsDiagnostics != 0, Config.m_QmInputLatencyProbe >= 2};
+	}
+
 	CBuffer m_DataBuffer;
 
 	enum
@@ -1827,6 +1842,7 @@ public:
 		m_RenderCallCount = 0;
 		m_FramePresented = false;
 		m_ContinuesOnOverlay = false;
+		m_FrameDiagnostics = {};
 	}
 
 	void AddRenderCalls(size_t RenderCallCountToAdd)

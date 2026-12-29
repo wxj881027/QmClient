@@ -4812,6 +4812,7 @@ if(CLIENT)
     prediction/qpi_clock.h
     prediction/qpi_frame.h
     prediction/qpi_input.h
+    prediction/qpi_motion.h
     prediction/qpi_outcome.h
     prediction/qpi_samples.h
     prediction/render_frame.h

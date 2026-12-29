@@ -379,6 +379,47 @@ TEST_F(CClientReceiveQueues, ResumedControlOnlyReadsKeepTheirLimitAndAChunkReset
 	EXPECT_EQ(Client.ReceiveChunk(&Chunk, &Token, false, Next, 0), EReceive::STOPPED);
 }
 
+TEST_F(CClientReceiveQueues, ExplicitRebindKeepsTheFixedPortButDropsOldReceiveEvents)
+{
+	m_Dummy.reset();
+	CNetClient Client;
+	ASSERT_TRUE(Client.Open(m_Target, true));
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "old", 3), 3);
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+
+	ASSERT_TRUE(Client.Rebind(m_Target, true));
+	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
+	EXPECT_EQ(net_socket_read_wait(Client.m_Socket, 0ns), 0);
+	ASSERT_EQ(net_udp_send(m_Sender.get(), &m_Target, "new", 3), 3);
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	NETADDR From{};
+	unsigned char *pData = nullptr;
+	ASSERT_EQ(net_udp_recv(Client.m_Socket, &From, &pData), 3);
+	EXPECT_EQ(mem_comp(pData, "new", 3), 0);
+}
+
+TEST_F(CClientReceiveQueues, OccupiedRebindTargetKeepsOriginalSocketAndItsUnreadDatagram)
+{
+	CNetClient Client;
+	NETADDR Bind = m_Target;
+	Bind.port = 0;
+	ASSERT_TRUE(Client.Open(Bind));
+	const auto Original = Client.m_Socket;
+	ASSERT_EQ(net_udp_send(Original, &m_Target, "probe", 5), 5);
+	ASSERT_EQ(net_socket_read_wait(m_Dummy.get(), 1s), 1);
+	NETADDR Local{};
+	unsigned char *pData = nullptr;
+	ASSERT_EQ(net_udp_recv(m_Dummy.get(), &Local, &pData), 5);
+	ASSERT_EQ(net_udp_send(m_Dummy.get(), &Local, "keep", 4), 4);
+	ASSERT_EQ(net_socket_read_wait(Original, 1s), 1);
+
+	ASSERT_FALSE(Client.Rebind(m_Target));
+	ASSERT_EQ(Client.m_Socket, Original);
+	NETADDR From{};
+	ASSERT_EQ(net_udp_recv(Client.m_Socket, &From, &pData), 4);
+	EXPECT_EQ(mem_comp(pData, "keep", 4), 0);
+}
+
 TEST_F(CClientReceiveQueues, ClosingAConnectingClientDetachesAllSocketUsersBeforeReopen)
 {
 	InitNetBase();
@@ -388,6 +429,8 @@ TEST_F(CClientReceiveQueues, ClosingAConnectingClientDetachesAllSocketUsersBefor
 	ASSERT_TRUE(Client.Open(Bind));
 	Client.Connect(&m_Target, 1);
 	ASSERT_EQ(Client.State(), NETSTATE_CONNECTING);
+	EXPECT_FALSE(Client.Rebind(Bind));
+	EXPECT_EQ(Client.State(), NETSTATE_CONNECTING);
 	Client.Close();
 	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
 	EXPECT_EQ(Client.NetType(), NETTYPE_INVALID);

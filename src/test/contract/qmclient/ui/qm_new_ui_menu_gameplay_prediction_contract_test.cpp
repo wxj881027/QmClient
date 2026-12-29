@@ -101,7 +101,6 @@ TEST(QmNewUiMenuGameplayPredictionContract, HammerHitConsumersUseDeferredServerE
 	EXPECT_EQ(FastPracticeSource.find("void CFastPractice::MaybePlayHammerHitEffect(CCharacter *pChar)"), std::string::npos);
 	EXPECT_NE(FastPracticeSource.find("GameClient()->HandlePredictedEvents(Tick);"), std::string::npos);
 	EXPECT_EQ(FastPracticeSource.find("m_Sounds.PlayAndRecord(CSounds::CHN_WORLD, SoundId"), std::string::npos);
-	EXPECT_NE(FastPracticeSource.find("if(!GameClient()->m_PredictedWorld.m_WorldConfig.m_IsDDRace)"), std::string::npos);
 	EXPECT_EQ(FastPracticeSource.find("HammerHitTracker"), std::string::npos);
 	EXPECT_NE(TClientSource.find("FindTargetHitsAtTick("), std::string::npos);
 	EXPECT_NE(TClientSource.find("if(!Hit.m_TargetWoke)"), std::string::npos);

@@ -191,6 +191,7 @@ void CGraphicsBackend_Threaded::RunBuffer(CCommandBuffer *pBuffer)
 		const SGfxErrorContainer &Error = m_pProcessor->GetError();
 		if(Error.m_ErrorType == GFX_ERROR_TYPE_NONE)
 		{
+			pBuffer->CaptureFrameDiagnostics(g_Config);
 			m_pBuffer = pBuffer;
 			m_BufferInProcess.store(true, std::memory_order_release);
 			Lock.unlock();
@@ -221,6 +222,8 @@ bool CGraphicsBackend_Threaded::TryQueueFrameEnd(CCommandBuffer *pWorld, CComman
 	if(!pWorld || !pEnd || pWorld == pEnd || m_Shutdown || m_SubmissionStopped ||
 		m_pBuffer != pWorld || m_pFrameEnd != nullptr)
 		return false;
+	// 世界段与界面段属于同一帧，中途修改开关从下一帧生效。
+	pEnd->m_FrameDiagnostics = pWorld->m_FrameDiagnostics;
 	m_pFrameEnd = pEnd;
 	return true;
 #else
@@ -232,6 +235,7 @@ bool CGraphicsBackend_Threaded::TryQueueFrameEnd(CCommandBuffer *pWorld, CComman
 
 void CGraphicsBackend_Threaded::RunBufferSingleThreadedUnsafe(CCommandBuffer *pBuffer)
 {
+	pBuffer->CaptureFrameDiagnostics(g_Config);
 	m_pProcessor->RunBuffer(pBuffer);
 }
 

@@ -2345,7 +2345,7 @@ void CClient::Quit()
 		SetState(IClient::STATE_QUITTING);
 }
 
-bool CClient::ResetSocket()
+bool CClient::ResetSocket(int OnlyConn)
 {
 	NETADDR BindAddr;
 	if(g_Config.m_Bindaddr[0] == '\0')
@@ -2359,8 +2359,10 @@ bool CClient::ResetSocket()
 	}
 	BindAddr.type = NETTYPE_ALL;
 	bool Success = true;
-	for(size_t Conn = 0; Conn < std::size(m_aNetClient); Conn++)
+	for(int Conn = 0; Conn < NUM_CONNS; ++Conn)
 	{
+		if(OnlyConn != -1 && OnlyConn != Conn)
+			continue;
 		char aError[256];
 		if(!InitNetworkClientImpl(BindAddr, Conn, aError, sizeof(aError)))
 		{
@@ -6742,9 +6744,18 @@ bool CClient::InitNetworkClientImpl(NETADDR BindAddr, int Conn, char *pError, si
 	if(*pPort < 1024) // Reject users setting ports that we don't want to use
 		*pPort = 0;
 	BindAddr.port = *pPort;
+	const bool LowLatency = g_Config.m_QmNetQos && (Conn == CONN_MAIN || Conn == CONN_DUMMY);
+	if(m_aNetClient[Conn].m_Socket)
+	{
+		if(m_aNetClient[Conn].Rebind(BindAddr, LowLatency))
+			return true;
+		str_format(pError, ErrorSize, "Could not rebind network client %s to port %d, keeping a working socket.", pName, *pPort);
+		return false;
+	}
 
+	// 首次启动或恢复已关闭的套接字时，保留端口不可用时尝试随机端口的策略。
 	unsigned RemainingAttempts = 25;
-	while(!m_aNetClient[Conn].Open(BindAddr, g_Config.m_QmNetQos && (Conn == CONN_MAIN || Conn == CONN_DUMMY)))
+	while(!m_aNetClient[Conn].Open(BindAddr, LowLatency))
 	{
 		--RemainingAttempts;
 		if(RemainingAttempts == 0)
@@ -9212,13 +9223,14 @@ void CClient::ConchainInputFifo(IConsole::IResult *pResult, void *pUserData, ICo
 	}
 }
 
+template<int Conn>
 void CClient::ConchainNetReset(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
 {
 	CClient *pSelf = (CClient *)pUserData;
 	pfnCallback(pResult, pCallbackUserData);
-	// 启动阶段加载 cl_port 等配置时不能重建 socket。
+	// 启动时不重建。改动单个端口不能清空其他连接已排队的报文。
 	if(pResult->NumArguments() && pSelf->m_LocalStartTime > 0)
-		pSelf->ResetSocket();
+		pSelf->ResetSocket(Conn);
 }
 
 void CClient::ConchainLoglevel(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData)
@@ -9308,10 +9320,10 @@ void CClient::RegisterCommands()
 	m_pConsole->Chain("cl_timeout_seed", ConchainTimeoutSeed, this);
 	m_pConsole->Chain("cl_replays", ConchainReplays, this);
 	m_pConsole->Chain("cl_input_fifo", ConchainInputFifo, this);
-	m_pConsole->Chain("cl_port", ConchainNetReset, this);
-	m_pConsole->Chain("cl_dummy_port", ConchainNetReset, this);
-	m_pConsole->Chain("cl_contact_port", ConchainNetReset, this);
-	m_pConsole->Chain("bindaddr", ConchainNetReset, this);
+	m_pConsole->Chain("cl_port", ConchainNetReset<CONN_MAIN>, this);
+	m_pConsole->Chain("cl_dummy_port", ConchainNetReset<CONN_DUMMY>, this);
+	m_pConsole->Chain("cl_contact_port", ConchainNetReset<CONN_CONTACT>, this);
+	m_pConsole->Chain("bindaddr", ConchainNetReset<-1>, this);
 
 	m_pConsole->Chain("password", ConchainPassword, this);
 

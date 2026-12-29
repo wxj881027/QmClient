@@ -211,11 +211,13 @@ TEST(PredictionEntityNumeric, LocalLaserComputedOutOfRangeEndpointIsRemovedBefor
 	const vec2 Start(std::nextafter(2147483648.0f, 0.0f), 0);
 	auto *pLaser = new CLaser(&World, Start, vec2(1, 0), 128.0f, -1, WEAPON_LASER);
 	EXPECT_EQ(pLaser->GetPos(), Start);
+	EXPECT_EQ(pLaser->GetFrom(), Start);
+	EXPECT_TRUE(pLaser->IsMarkedForDestroy());
 	World.Tick();
 	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }
 
-TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithoutRetry)
+TEST(PredictionEntityNumeric, LaserHitsAndReflectsFromQuadWithoutAllocatingForEitherRay)
 {
 	CPredictionQuadMap Map;
 	CLayers Layers;
@@ -231,43 +233,35 @@ TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithout
 	const vec2 Start(16, 48);
 	const vec2 Direction(1, 0);
 	constexpr float Reach = 128.0f;
-	int Hit;
-	size_t RayAllocations;
+	World.TuningList()->m_LaserBounceNum = 1;
+	World.TuningList()->m_LaserBounceCost = 0.0f;
+	const CLaser *pLaser;
+	size_t Allocations;
 	{
-		CPredictionAllocationFailure Count(std::numeric_limits<size_t>::max());
-		Hit = Collision.IntersectLineTeleWeapon(Start, Start + Direction * Reach, nullptr, nullptr);
-		RayAllocations = Count.Attempts();
+		// 只允许激光实体本身的分配。碰撞索引在加载时构造，射线与反射都不得再申请内存。
+		CPredictionAllocationFailure Failure(1);
+		pLaser = new CLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
+		Allocations = Failure.Attempts();
 	}
-	ASSERT_EQ(Hit, TILE_SOLID);
-	ASSERT_GT(RayAllocations, 0u);
+	ASSERT_EQ(Allocations, 1u);
+	ASSERT_FALSE(pLaser->IsMarkedForDestroy());
+	EXPECT_EQ(pLaser->GetFrom(), Start);
+	const vec2 Contact = pLaser->GetPos();
+	EXPECT_NEAR(Contact.x, 31.99f, 0.001f);
+	EXPECT_FLOAT_EQ(Contact.y, Start.y);
 
-	// 放过实体分配，分别注入射线和反弹查询的首次分配失败。
-	for(const size_t BeforeFailure : {size_t{1}, 1 + RayAllocations})
+	++World.m_GameTick;
 	{
-		SCOPED_TRACE(BeforeFailure);
-		bool Triggered;
-		{
-			CPredictionAllocationFailure Failure(BeforeFailure);
-			new CLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
-			Triggered = Failure.Triggered();
-		}
-		ASSERT_TRUE(Triggered);
-		const CEntity *pLaser = CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next();
-		ASSERT_NE(pLaser, nullptr);
-		EXPECT_EQ(pLaser->GetPos(), Start);
-
-		++World.m_GameTick;
-		bool Retried;
-		{
-			CPredictionAllocationFailure Failure;
-			World.Tick();
-			Retried = Failure.Triggered();
-		}
-		EXPECT_FALSE(Retried);
-		ASSERT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
+		CPredictionAllocationFailure Failure;
+		World.Tick();
+		Allocations = Failure.Attempts();
 	}
-
-	const auto *pNextLaser = new CLaser(&World, Start, Direction, Reach, -1, WEAPON_LASER);
-	EXPECT_GT(pNextLaser->GetPos().x, Start.x);
-	EXPECT_LT(pNextLaser->GetPos().x, 32.0f);
+	ASSERT_EQ(Allocations, 0u);
+	ASSERT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), pLaser);
+	EXPECT_EQ(pLaser->GetFrom(), Contact);
+	EXPECT_NEAR(pLaser->GetPos().x, Contact.x - (Reach - distance(Start, Contact)), 0.001f);
+	EXPECT_FLOAT_EQ(pLaser->GetPos().y, Start.y);
+	++World.m_GameTick;
+	World.Tick();
+	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_LASER).Next(), nullptr);
 }

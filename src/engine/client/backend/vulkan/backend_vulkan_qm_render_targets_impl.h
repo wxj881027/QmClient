@@ -737,7 +737,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 		const bool Multisampled = HasMultiSampling();
 		const bool CanCapture = !m_RenderingPaused && Supported && !m_RenderTargetActive && m_SwapRenderPassActive &&
 					pCommand->m_TargetId >= 0 && (size_t)pCommand->m_TargetId < m_vRenderTargets.size() && m_CurImageIndex < m_vSwapChainImages.size();
-		if(!CanCapture || g_Config.m_QmGraphicsTrace >= 1)
+		if(!CanCapture || m_FrameDiagnostics.m_GraphicsTrace >= 1)
 			log_info("gfx/vulkan", "backbuffer capture probe: %s (paused=%d supported=%d format=%d format_ok=%d swap_blit=%d rgba_blit=%d multisample=%d target_active=%d swap_pass=%d)",
 				CanCapture ? "active" : "skipped",
 				(int)m_RenderingPaused, (int)Supported, (int)m_VKSurfFormat.format, (int)FormatOk,
@@ -749,7 +749,7 @@ inline bool CCommandProcessorFragment_Vulkan::Cmd_RenderTarget_CaptureBackbuffer
 	{
 		// 静默跳过会让模糊目标保留上一帧的旧内容，是画面闪烁的候选来源之一；
 		// 用 trace 开关暴露具体是哪个条件命中
-		if(g_Config.m_QmGraphicsTrace >= 1)
+		if(m_FrameDiagnostics.m_GraphicsTrace >= 1)
 			dbg_msg("vulkan", "backbuffer capture skipped: paused=%d capture_supported=%d msaa=%d target_active=%d swap_pass_active=%d",
 				m_RenderingPaused ? 1 : 0, SupportsBackbufferCapture() ? 1 : 0, HasMultiSampling() ? 1 : 0,
 				m_RenderTargetActive ? 1 : 0, m_SwapRenderPassActive ? 1 : 0);

@@ -763,6 +763,7 @@ class CNetClient
 
 	std::unique_ptr<CStun> m_pStun;
 	std::shared_ptr<NETSOCKET_INTERNAL> m_pSocketOwner;
+	unsigned short m_RequestedPort = 0;
 #if defined(CONF_FAMILY_WINDOWS)
 	class CQosWorker;
 	std::unique_ptr<CQosWorker> m_pQosWorker;
@@ -788,6 +789,8 @@ public:
 	NETSOCKET m_Socket = nullptr;
 	// openness
 	bool Open(NETADDR BindAddr, bool LowLatency = false);
+	// 重建离线套接字。返回 false 时原有套接字或预先准备的备用套接字仍可用。
+	bool Rebind(NETADDR BindAddr, bool LowLatency = false);
 	void Close();
 	void SetLowLatency(bool LowLatency);
 	ENetQosStatus QosStatus() const { return m_QosStatus; }

@@ -154,6 +154,7 @@ try
 
 	m_pSocketOwner = std::move(pSocket);
 	m_Socket = m_pSocketOwner.get();
+	m_RequestedPort = BindAddr.port;
 	m_LowLatency = LowLatency;
 	m_QosStatus = LowLatency ? ENetQosStatus::PENDING : ENetQosStatus::DISABLED;
 	m_pStun = std::move(pStun);
@@ -167,6 +168,30 @@ try
 catch(const std::bad_alloc &)
 {
 	return false;
+}
+
+bool CNetClient::Rebind(NETADDR BindAddr, bool LowLatency)
+{
+	if(!m_Socket || State() != NETSTATE_OFFLINE)
+		return false;
+
+	if(BindAddr.port != 0 && BindAddr.port == m_RequestedPort)
+	{
+#if defined(CONF_FAMILY_WINDOWS)
+		// 离线时 ResetQos 已发出撤销请求。工作线程在移除 flow 并交还套接字之后
+		// 才发布 DISABLED。若尚未完成，保留原端口，不阻塞主线程或强关共享句柄。
+		ENetQosStatus Status;
+		if(m_pQosWorker && (!m_pQosWorker->Poll(Status) || Status != ENetQosStatus::DISABLED))
+			return false;
+#endif
+		// 同一固定端口无法在旧套接字存活时再次独占绑定。先准备同地址的临时套接字，
+		// 再由 Open 正常撤销旧借用和预投递接收。即使端口被抢占也不会留下空连接。
+		NETADDR Spare = BindAddr;
+		Spare.port = 0;
+		if(!Open(Spare, LowLatency))
+			return false;
+	}
+	return Open(BindAddr, LowLatency);
 }
 
 void CNetClient::Close()
@@ -183,6 +208,7 @@ void CNetClient::Close()
 	m_TokenCache = {};
 	m_Connection.Init(nullptr, false);
 	m_Socket = nullptr;
+	m_RequestedPort = 0;
 	m_pSocketOwner.reset();
 }
 

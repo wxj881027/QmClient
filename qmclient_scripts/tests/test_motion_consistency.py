@@ -309,6 +309,28 @@ class DisplayTimingTest(unittest.TestCase):
 				pm.read_csv(path)
 
 
+class ServerReceiveTest(unittest.TestCase):
+	def test_delay_uses_receive_direction_and_confirms_the_actual_values(self):
+		from qmclient_scripts.runtime_diagnostics.run import _configure_receive
+		from unittest.mock import Mock, call
+		server = Mock()
+		_configure_receive(server, (21, 9, 4, 5))
+		self.assertEqual(server.command.call_args_list, [
+			call("sv_net_fake_rtt 42"), call("sv_net_fake_rtt"),
+			call("sv_net_fake_jitter 9"), call("sv_net_fake_jitter"),
+			call("sv_net_fake_loss 4"), call("sv_net_fake_loss"),
+			call("sv_net_fake_reorder 5"), call("sv_net_fake_reorder"),
+		])
+		self.assertEqual(server.wait_for_log_exact.call_args_list,
+		                 [call(f"config: Value: {value}", timeout=3) for value in (42, 9, 4, 5)])
+
+	def test_out_of_range_network_settings_are_not_silently_clamped(self):
+		from qmclient_scripts.runtime_diagnostics.run import _server_receive
+		for values in ((-1, 0, 0, 0), (1001, 0, 0, 0), (20, 1001, 0, 0), (0, 0, 101, 0), (0, 0, 0, -1)):
+			with self.subTest(values=values), self.assertRaises(ValueError):
+				_server_receive(values)
+
+
 class RunComparisonTest(unittest.TestCase):
 	def setUp(self):
 		tmp = tempfile.TemporaryDirectory()
@@ -349,6 +371,6 @@ class RunComparisonTest(unittest.TestCase):
 		a = self.sample("a", "base")
 		for other in (a, self.sample("b", "b", first_tick=12), self.sample("c", "b", physical="800x600"),
 		              self.sample("d", "b", demo_sha256="another"), self.sample("e", "b", set=["gfx_vsync=1"]),
-		              self.sample("f", "b", motion_hook=True)):
+		              self.sample("f", "b", motion_hook=True), self.sample("g", "b", server_rx=[25, 0, 3, 1])):
 			with self.subTest(other=other), self.assertRaises(ValueError):
 				compare_runs.compare([a], [other])

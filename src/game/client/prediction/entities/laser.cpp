@@ -125,18 +125,12 @@ try
 	vec2 To = m_Pos + m_Dir * m_Energy;
 	if(!QmCollision::CanQueryLine(m_Pos, To))
 	{
-		MarkForDestroy();
+		Discard();
 		return;
 	}
 
 	CCollision *const pCollision = Collision();
-	bool Incomplete = false;
-	const int Res = pCollision->IntersectLineTeleWeapon(m_Pos, To, &Coltile, &To, nullptr, &Incomplete);
-	if(Incomplete)
-	{
-		Discard();
-		return;
-	}
+	const int Res = pCollision->IntersectLineTeleWeapon(m_Pos, To, &Coltile, &To);
 
 	if(Res)
 	{
@@ -159,16 +153,10 @@ try
 				const int Y = round_to_int(Coltile.y);
 				const SRestoreTile Restore{*pCollision, X, Y, pCollision->GetTile(X, Y)};
 				pCollision->SetCollisionAt(X, Y, TILE_SOLID);
-				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr, &Incomplete);
+				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr);
 			}
 			else
-				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr, &Incomplete);
-
-			if(Incomplete)
-			{
-				Discard();
-				return;
-			}
+				pCollision->MovePoint(&TempPos, &TempDir, 1.0f, nullptr);
 
 			m_From = m_Pos;
 			m_Pos = TempPos;

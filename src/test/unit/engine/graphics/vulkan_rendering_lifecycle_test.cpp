@@ -1,5 +1,6 @@
 #include <engine/client/backend/vulkan/vulkan_image_uploads.h>
 #include <engine/client/backend/vulkan/vulkan_rendering_lifecycle.h>
+#include <engine/client/backend/vulkan/vulkan_timestamp_probe.h>
 
 #include <gtest/gtest.h>
 
@@ -23,6 +24,74 @@ namespace
 		else
 			return static_cast<THandle>(Value);
 	}
+}
+
+TEST(VulkanTimestampProbe, SwitchingOffInputTimingLeavesOnlyIndependentProfiling)
+{
+	CVulkanTimestampProbe Probe;
+	std::vector<const char *> vEnabled;
+	EXPECT_EQ(Probe.Configure(true, VK_NULL_HANDLE, VK_NULL_HANDLE, {}, vEnabled, nullptr), nullptr);
+	qm_smoothness::SGpuCompletion Slot;
+	uint64_t Counter = 100;
+	const auto Sample = [&] { return ++Counter; };
+
+	ASSERT_TRUE(Probe.Begin(true, false));
+	Probe.Submitting(Sample);
+	Probe.Submitting(Sample);
+	const auto First = Probe.Submitted({&Slot, 1});
+	EXPECT_EQ(First.m_Submit, 101u);
+	EXPECT_EQ(Counter, 101u);
+	EXPECT_FALSE(Probe.Begin(false, false));
+	ASSERT_TRUE(Probe.Begin(false, true));
+	Probe.Submitting(Sample);
+	const auto Trace = Probe.Submitted({&Slot, 2});
+	EXPECT_TRUE(Trace.m_Pending);
+	EXPECT_EQ(Trace.m_Submit, 0u);
+	EXPECT_EQ(Trace.m_Target.m_pSlot, nullptr);
+	EXPECT_EQ(Counter, 101u);
+
+	// 旧帧已经成功提交，关闭后仍交付原始时长，缺少校准时不制造绝对时间。
+	Probe.Complete(VK_NULL_HANDLE, First, 100, 240, 140, 1.0, 64);
+	EXPECT_EQ(Slot.m_Sequence, 1u);
+	EXPECT_EQ(Slot.m_DurationNs, 140u);
+	EXPECT_EQ(Slot.m_Start, 0u);
+	ASSERT_TRUE(Probe.Begin(true, false));
+	Probe.Submitting(Sample);
+	EXPECT_EQ(Probe.Submitted({&Slot, 3}).m_Submit, 102u);
+
+	EXPECT_EQ(Probe.Configure(false, VK_NULL_HANDLE, VK_NULL_HANDLE, {}, vEnabled, nullptr), nullptr);
+	EXPECT_FALSE(Probe.Begin(true, false));
+	EXPECT_TRUE(Probe.Begin(true, true));
+	Probe.Submitting(Sample);
+	EXPECT_EQ(Counter, 102u);
+}
+
+TEST(VulkanTimestampProbe, IdleCollectsOnlySuccessfullySubmittedQueriesBeforeSlotDestruction)
+{
+	std::vector<CVulkanTimestampProbe::SImageQueries> vImages(4);
+	vImages[0].m_RecordingUpload = true;
+	vImages[1].m_Frame.m_Pending = true;
+	vImages[2].m_RecordingUpload = true;
+	vImages[2].UploadSubmitted(37);
+	vImages[2].m_Frame.m_Pending = true;
+	vImages[3].UploadSubmitted(38);
+	std::vector<size_t> vFrames, vUploads;
+	const auto Collect = [&](VkResult Result) {
+		CVulkanTimestampProbe::CollectIdle(Result, vImages, [&](size_t Image) {
+			vFrames.push_back(Image);
+			vImages[Image].m_Frame = {}; }, [&](size_t Image) {
+			vUploads.push_back(Image);
+			EXPECT_EQ(vImages[Image].m_UploadFrame, 37u);
+			vImages[Image].m_PendingUpload = false; });
+	};
+	Collect(VK_ERROR_DEVICE_LOST);
+	EXPECT_TRUE(vFrames.empty());
+	EXPECT_TRUE(vUploads.empty());
+	Collect(VK_SUCCESS);
+	Collect(VK_SUCCESS);
+	EXPECT_EQ(vFrames, (std::vector<size_t>{1, 2}));
+	EXPECT_EQ(vUploads, (std::vector<size_t>{2}));
+	EXPECT_TRUE(vImages[0].m_RecordingUpload);
 }
 
 TEST(VulkanQueueProgress, LaterFenceCompletesEarlierGraphicsWorkAndRepeatedWaitsStayLocal)

@@ -159,15 +159,15 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 	[[nodiscard]] bool IsVerbose()
 	{
-		return g_Config.m_DbgGfx == DEBUG_GFX_MODE_VERBOSE || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL;
+		return m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_VERBOSE || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL;
 	}
 
 	[[nodiscard]] bool FrameProfilingEnabled()
 	{
 #if defined(CONF_PLATFORM_MACOS)
-		return IsVerbose() || g_Config.m_QmMacosGraphicsDiagnostics != 0 || g_Config.m_QmGraphicsTrace != 0;
+		return IsVerbose() || m_FrameDiagnostics.m_MacosDiagnostics || m_FrameDiagnostics.m_GraphicsTrace != 0;
 #else
-		return IsVerbose() || g_Config.m_QmGraphicsTrace != 0;
+		return IsVerbose() || m_FrameDiagnostics.m_GraphicsTrace != 0;
 #endif
 	}
 
@@ -1183,6 +1183,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 		VkRect2D m_Scissor = {};
 	};
 
+	CCommandBuffer::SFrameDiagnostics m_FrameDiagnostics;
 	SFrameProfileStats m_FrameProfileStats;
 	std::vector<SFrameProfileStats> m_vThreadFrameProfileStats;
 	std::vector<SDrawCommandState> m_vDrawCommandStates;
@@ -1198,14 +1199,7 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	tracy::VkCtxScope *m_pTracyGpuMemScope = nullptr;
 #endif
 	CVulkanTimestampProbe m_TimestampProbe;
-	std::vector<CVulkanTimestampProbe::SPending> m_vFrameTimestampQueriesPending;
-	struct SMemoryTimestampQuery
-	{
-		bool m_Recording = false;
-		bool m_Pending = false;
-		uint64_t m_Frame = 0;
-	};
-	std::vector<SMemoryTimestampQuery> m_vMemoryTimestampQueries;
+	std::vector<CVulkanTimestampProbe::SImageQueries> m_vTimestampQueries;
 	float m_FrameTimestampPeriod = 0.0f;
 	uint32_t m_FrameTimestampValidBits = 0;
 	bool m_FrameTimestampQueriesSupported = false;
@@ -2458,7 +2452,7 @@ protected:
 		if(!CheckVulkanResult(vkResetFences(m_VKDevice, 1, &Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Resetting graphics queue submit fence failed."))
 			return false;
 		if(m_FrameTimestampQueryRecorded)
-			m_TimestampProbe.Submitting();
+			m_TimestampProbe.Submitting([] { return SDL_GetPerformanceCounter(); });
 		const auto Result = QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, Frame.m_SubmitFence);
 		if(Result != VK_SUCCESS)
 		{
@@ -2470,6 +2464,8 @@ protected:
 			return CheckVulkanResult(Result, GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "vkQueueSubmit (frame) failed.");
 		}
 		Frame.m_Submission = m_GraphicsProgress.Submitted();
+		if(Upload && m_CurImageIndex < m_vTimestampQueries.size())
+			m_vTimestampQueries[m_CurImageIndex].UploadSubmitted(m_CurFrame);
 		m_AcquireSemaphoreConsumed = true;
 		m_TargetReadbacks.Submit(m_CurImageIndex);
 		if(FinalSegment)
@@ -2595,7 +2591,7 @@ protected:
 		// 黑帧探测：呈现时没有任何绘制调用的帧在屏幕上只会显示清屏色，
 		// 玩家看到的就是“闪黑”。用 trace 开关暴露这类帧的命令构成，
 		// 用于定位加载界面背景闪烁的来源。
-		if(g_Config.m_QmGraphicsTrace >= 1 && m_FrameProfileStats.m_EstimatedRenderCallCount == 0)
+		if(m_FrameDiagnostics.m_GraphicsTrace >= 1 && m_FrameProfileStats.m_EstimatedRenderCallCount == 0)
 		{
 			dbg_msg("vulkan", "black frame candidate: presented image=%u/%u render_commands=%" PRIu64 " command_count=%" PRIu64 " swap_pass_active=%d render_target_active=%d rendering_paused=%d",
 				m_CurImageIndex, m_SwapChainImageCount, m_FrameProfileStats.m_RenderCommands, m_FrameProfileStats.m_CommandCount,
@@ -2867,6 +2863,8 @@ protected:
 			!CheckVulkanResult(QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Submitting memory command buffer failed."))
 			return false;
 		Frame.m_Submission = m_GraphicsProgress.Submitted();
+		if(m_CurImageIndex < m_vTimestampQueries.size())
+			m_vTimestampQueries[m_CurImageIndex].UploadSubmitted(m_CurFrame);
 		m_PausedUpload = EPausedUpload::SUBMITTED;
 		return true;
 	}
@@ -3971,7 +3969,7 @@ public:
 	{
 		std::set<std::string> OurLayers;
 
-		if(g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL)
+		if(m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL)
 		{
 			OurLayers.emplace("VK_LAYER_KHRONOS_validation");
 			// deprecated, but VK_LAYER_KHRONOS_validation was released after vulkan 1.1
@@ -4055,7 +4053,7 @@ public:
 	{
 		if(m_VKInstance == VK_NULL_HANDLE)
 			return;
-		if(g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL)
+		if(m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL)
 			UnregisterDebugCallback();
 		vkDestroyInstance(m_VKInstance, nullptr);
 		m_VKInstance = VK_NULL_HANDLE;
@@ -4131,7 +4129,7 @@ public:
 			vExtCStr.emplace_back(Ext.c_str());
 
 #ifdef VK_EXT_debug_utils
-		if(TryDebugExtensions && (g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL))
+		if(TryDebugExtensions && (m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL))
 		{
 			// debug message support
 			vExtCStr.emplace_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -4151,7 +4149,7 @@ public:
 #if defined(VK_EXT_validation_features) && VK_EXT_VALIDATION_FEATURES_SPEC_VERSION >= 5
 		VkValidationFeaturesEXT Features = {};
 		std::array<VkValidationFeatureEnableEXT, 2> aEnables = {VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT, VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT};
-		if(TryDebugExtensions && (g_Config.m_DbgGfx == DEBUG_GFX_MODE_AFFECTS_PERFORMANCE || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL))
+		if(TryDebugExtensions && (m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_AFFECTS_PERFORMANCE || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL))
 		{
 			Features.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
 			Features.enabledValidationFeatureCount = aEnables.size();
@@ -4438,7 +4436,7 @@ public:
 			str_copy(pVendorName, pVendorNameStr, gs_GpuInfoStringSize);
 			const char *pDriverVersion = GetDriverVersion(aBuff, DeviceProp.driverVersion, DeviceProp.vendorID);
 			str_format(pVersionName, gs_GpuInfoStringSize, "Vulkan %d.%d.%d (driver: %s)", DevApiMajor, DevApiMinor, DevApiPatch, pDriverVersion);
-			if(g_Config.m_QmGraphicsTrace != 0)
+			if(m_FrameDiagnostics.m_GraphicsTrace != 0)
 				dbg_msg("perf/graphics/vulkan", "event=device vendor=%s vendor_id=%u device=%s driver=%s api=%d.%d.%d", pVendorNameStr, DeviceProp.vendorID, DeviceProp.deviceName, pDriverVersion, DevApiMajor, DevApiMinor, DevApiPatch);
 			log_info("gfx/vulkan", "effective Vulkan API %d.%d.%d (instance %u.%u.%u, device %d.%d.%d)", EffectiveVersion.m_Major, EffectiveVersion.m_Minor, EffectiveVersion.m_Patch, VK_API_VERSION_MAJOR(m_RequestedApiVersion), VK_API_VERSION_MINOR(m_RequestedApiVersion), VK_API_VERSION_PATCH(m_RequestedApiVersion), DevApiMajor, DevApiMinor, DevApiPatch);
 
@@ -4579,8 +4577,8 @@ public:
 		}
 
 		m_MultiDraw.Configure(m_EffectiveApiVersion, m_VKInstance, m_VKGPU, vDevPropList, vkGetInstanceProcAddr);
-		const char *pClockProc = m_TimestampProbe.Configure(g_Config.m_QmInputLatencyProbe >= 2 && m_FrameTimestampQueriesSupported && !m_Headless,
-			m_VKInstance, m_VKGPU, vDevPropList, vDevPropCNames);
+		const char *pClockProc = m_TimestampProbe.Configure(m_FrameDiagnostics.m_InputGpuTimestamps && m_FrameTimestampQueriesSupported && !m_Headless,
+			m_VKInstance, m_VKGPU, vDevPropList, vDevPropCNames, vkGetInstanceProcAddr);
 
 #ifdef VK_EXT_device_fault
 		bool DeviceFaultRequested = false;
@@ -4666,7 +4664,7 @@ public:
 		}
 
 		m_MultiDraw.Bind(m_VKDevice, vkGetDeviceProcAddr);
-		m_TimestampProbe.Bind(m_VKDevice, pClockProc);
+		m_TimestampProbe.Bind(m_VKDevice, pClockProc, vkGetDeviceProcAddr);
 #ifdef VK_EXT_device_fault
 		if(DeviceFaultRequested && FaultFeatures.deviceFault)
 		{
@@ -4977,7 +4975,7 @@ public:
 		uint32_t SwapImgCount = GetNumberOfSwapImages(VKSurfCap);
 
 #if defined(CONF_PLATFORM_MACOS)
-		if(g_Config.m_QmMacosGraphicsDiagnostics != 0)
+		if(m_FrameDiagnostics.m_MacosDiagnostics)
 		{
 			dbg_msg("perf/autodiag_vulkan", "swapchain present: vsync=%d mode=%d images=%u refresh=%d screen_refresh=%d", g_Config.m_GfxVsync, (int)PresentMode, SwapImgCount, g_Config.m_GfxRefreshRate, g_Config.m_GfxScreenRefreshRate);
 		}
@@ -6269,8 +6267,7 @@ public:
 
 	void CreateFrameTimestampQueries()
 	{
-		m_vFrameTimestampQueriesPending.clear();
-		m_vMemoryTimestampQueries.clear();
+		m_vTimestampQueries.clear();
 		if(!m_FrameTimestampQueriesSupported)
 			return;
 
@@ -6290,8 +6287,7 @@ public:
 			return;
 		}
 
-		m_vFrameTimestampQueriesPending.resize(m_SwapChainImageCount);
-		m_vMemoryTimestampQueries.resize(m_SwapChainImageCount);
+		m_vTimestampQueries.resize(m_SwapChainImageCount);
 	}
 
 	void DestroyFrameTimestampQueries()
@@ -6301,8 +6297,7 @@ public:
 			vkDestroyQueryPool(m_VKDevice, m_FrameTimestampQueryPool, nullptr);
 			m_FrameTimestampQueryPool = VK_NULL_HANDLE;
 		}
-		m_vFrameTimestampQueriesPending.clear();
-		m_vMemoryTimestampQueries.clear();
+		m_vTimestampQueries.clear();
 	}
 
 	[[nodiscard]] bool CreateSyncObjects()
@@ -6656,7 +6651,7 @@ public:
 			if(!CreateVulkanInstance(vVKLayers, vVKExtensions, true))
 				return false;
 
-			if(g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL)
+			if(m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_MINIMUM || m_FrameDiagnostics.m_DebugGfx == DEBUG_GFX_MODE_ALL)
 			{
 				SetupDebugCallback();
 
@@ -7710,14 +7705,14 @@ public:
 		const bool PeriodicSummary = m_CurFrame - m_LastFrameProfileLogFrame >= 120;
 		constexpr auto CLIENT_FRAME_BUDGET = std::chrono::microseconds(3125);
 		constexpr auto BACKEND_SLOW_FRAME_THRESHOLD = CLIENT_FRAME_BUDGET * 4 / 5;
-		const bool SlowFrame = g_Config.m_QmGraphicsTrace >= 2 && Stats.m_CPUFrameTime >= BACKEND_SLOW_FRAME_THRESHOLD;
-		const bool TraceAllFrames = g_Config.m_QmGraphicsTrace >= 3;
+		const bool SlowFrame = m_FrameDiagnostics.m_GraphicsTrace >= 2 && Stats.m_CPUFrameTime >= BACKEND_SLOW_FRAME_THRESHOLD;
+		const bool TraceAllFrames = m_FrameDiagnostics.m_GraphicsTrace >= 3;
 		if(!TraceAllFrames && !PeriodicSummary && !SlowFrame)
 			return;
 
 		if(PeriodicSummary)
 			m_LastFrameProfileLogFrame = m_CurFrame;
-		const char *pProfileLogSystem = g_Config.m_QmMacosGraphicsDiagnostics != 0 ? "perf/autodiag_vulkan" : "perf/graphics/vulkan";
+		const char *pProfileLogSystem = m_FrameDiagnostics.m_MacosDiagnostics ? "perf/autodiag_vulkan" : "perf/graphics/vulkan";
 		const char *pProfileKind = PeriodicSummary ? "summary" : (SlowFrame ? "slow_frame" : "frame");
 		dbg_msg(pProfileLogSystem,
 			"profile kind=%s trace=%d frame=%" PRIu64 " client_frame=%" PRIu64 " api=%u.%u.%u present_mode=%d swap_images=%u cmds=%" PRIu64 " render_cmds=%" PRIu64 " prepare=%" PRIu64 " main_record=%" PRIu64 " thread_record=%" PRIu64 " estimated_draws=%" PRIu64 " draws=%" PRIu64 " "
@@ -7727,7 +7722,7 @@ public:
 			"barriers=%" PRIu64 "/%" PRIu64 " submits=%" PRIu64 "/%" PRIu64 " waits=%" PRIu64 " queue_waits=%" PRIu64 " device_waits=%" PRIu64 " "
 			"text_prepare=%" PRIu64 " text_bad_container=%" PRIu64 " text_bad_buffer_object=%" PRIu64 " text_missing_buffer=%" PRIu64 " text_bad_texture=%" PRIu64 " text_missing_descriptor=%" PRIu64 " text_zero_draw=%" PRIu64 " "
 			"cpu=%" PRId64 "us gpu_last=%" PRId64 "us gpu_valid=%d prepare=%" PRId64 "us main_record=%" PRId64 "us thread_record=%" PRId64 "us acquire=%" PRId64 "us fence_wait=%" PRId64 "us submit=%" PRId64 "us present=%" PRId64 "us queue_wait=%" PRId64 "us device_wait=%" PRId64 "us invalidate=%" PRId64 "us",
-			pProfileKind, g_Config.m_QmGraphicsTrace, m_CurFrame, m_ProfileClientFrame,
+			pProfileKind, m_FrameDiagnostics.m_GraphicsTrace, m_CurFrame, m_ProfileClientFrame,
 			VK_API_VERSION_MAJOR(m_EffectiveApiVersion), VK_API_VERSION_MINOR(m_EffectiveApiVersion), VK_API_VERSION_PATCH(m_EffectiveApiVersion), (int)m_PresentMode, m_SwapChainImageCount,
 			Stats.m_CommandCount, Stats.m_RenderCommands,
 			Stats.m_CommandPrepares, Stats.m_MainCommandRecords, Stats.m_ThreadCommandRecords,
@@ -7772,43 +7767,41 @@ public:
 
 	void BeginMemoryTimestampQuery(VkCommandBuffer CommandBuffer)
 	{
-		if(g_Config.m_QmGraphicsTrace < 3 || m_CurImageIndex >= m_vMemoryTimestampQueries.size())
+		if(m_FrameDiagnostics.m_GraphicsTrace < 3 || m_CurImageIndex >= m_vTimestampQueries.size())
 			return;
-		auto &Query = m_vMemoryTimestampQueries[m_CurImageIndex];
-		if(Query.m_Pending)
+		auto &Query = m_vTimestampQueries[m_CurImageIndex];
+		if(Query.m_PendingUpload)
 			return;
 		const uint32_t Offset = FrameTimestampQueryOffset(m_CurImageIndex) + FRAME_TIMESTAMP_QUERY_COUNT;
 		vkCmdResetQueryPool(CommandBuffer, m_FrameTimestampQueryPool, Offset, FRAME_TIMESTAMP_QUERY_COUNT);
 		vkCmdWriteTimestamp(CommandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_FrameTimestampQueryPool, Offset);
-		Query.m_Recording = true;
+		Query.m_RecordingUpload = true;
 	}
 
 	void EndMemoryTimestampQuery(VkCommandBuffer CommandBuffer)
 	{
-		if(m_CurImageIndex >= m_vMemoryTimestampQueries.size())
+		if(m_CurImageIndex >= m_vTimestampQueries.size())
 			return;
-		auto &Query = m_vMemoryTimestampQueries[m_CurImageIndex];
-		if(!Query.m_Recording)
+		if(!m_vTimestampQueries[m_CurImageIndex].m_RecordingUpload)
 			return;
 		const uint32_t Offset = FrameTimestampQueryOffset(m_CurImageIndex) + FRAME_TIMESTAMP_QUERY_COUNT;
 		vkCmdWriteTimestamp(CommandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m_FrameTimestampQueryPool, Offset + 1);
-		Query = {false, true, m_CurFrame};
 	}
 
 	void ReadMemoryTimestampQuery(size_t ImageIndex)
 	{
-		if(ImageIndex >= m_vMemoryTimestampQueries.size())
+		if(ImageIndex >= m_vTimestampQueries.size())
 			return;
-		auto &Query = m_vMemoryTimestampQueries[ImageIndex];
-		if(!Query.m_Pending)
+		auto &Query = m_vTimestampQueries[ImageIndex];
+		if(!Query.m_PendingUpload)
 			return;
 		std::array<uint64_t, FRAME_TIMESTAMP_QUERY_COUNT> aTimestamps{};
 		const uint32_t Offset = FrameTimestampQueryOffset(ImageIndex) + FRAME_TIMESTAMP_QUERY_COUNT;
 		if(vkGetQueryPoolResults(m_VKDevice, m_FrameTimestampQueryPool, Offset, aTimestamps.size(), sizeof(aTimestamps), aTimestamps.data(), sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
 			return;
 		const uint64_t Delta = TimestampDelta(aTimestamps[0], aTimestamps[1]);
-		dbg_msg("perf/graphics/vulkan", "event=gpu_transfer_batch backend_frame=%" PRIu64 " gpu_transfer_ms=%.6f", Query.m_Frame, (double)Delta * (double)m_FrameTimestampPeriod / 1e6);
-		Query = {};
+		dbg_msg("perf/graphics/vulkan", "event=gpu_transfer_batch backend_frame=%" PRIu64 " gpu_transfer_ms=%.6f", Query.m_UploadFrame, (double)Delta * (double)m_FrameTimestampPeriod / 1e6);
+		Query.m_PendingUpload = false;
 	}
 
 	uint64_t TimestampDelta(uint64_t Start, uint64_t End) const
@@ -7819,7 +7812,7 @@ public:
 
 	void ReadFrameTimestampQuery(size_t ImageIndex)
 	{
-		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE || ImageIndex >= m_vFrameTimestampQueriesPending.size() || !m_vFrameTimestampQueriesPending[ImageIndex].m_Pending)
+		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE || ImageIndex >= m_vTimestampQueries.size() || !m_vTimestampQueries[ImageIndex].m_Frame.m_Pending)
 			return;
 
 		std::array<uint64_t, FRAME_TIMESTAMP_QUERY_COUNT> aTimestamps{};
@@ -7827,7 +7820,7 @@ public:
 		if(Result != VK_SUCCESS)
 			return;
 
-		const auto Pending = std::exchange(m_vFrameTimestampQueriesPending[ImageIndex], {});
+		const auto Pending = std::exchange(m_vTimestampQueries[ImageIndex].m_Frame, {});
 
 		const uint64_t Delta = TimestampDelta(aTimestamps[0], aTimestamps[1]);
 		const auto Duration = CVulkanGpuClock::DurationNs(Delta, m_FrameTimestampPeriod);
@@ -7843,11 +7836,11 @@ public:
 
 	void BeginFrameTimestampQuery(VkCommandBuffer CommandBuffer)
 	{
-		if((!m_FrameProfilingActive && !m_TimestampProbe.Enabled()) || !m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE)
+		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE ||
+			!m_TimestampProbe.Begin(m_FrameDiagnostics.m_InputGpuTimestamps, m_FrameProfilingActive))
 			return;
 
-		m_TimestampProbe.Begin();
-		m_vFrameTimestampQueriesPending[m_CurImageIndex] = {};
+		m_vTimestampQueries[m_CurImageIndex].m_Frame = {};
 		const uint32_t QueryOffset = FrameTimestampQueryOffset(m_CurImageIndex);
 		vkCmdResetQueryPool(CommandBuffer, m_FrameTimestampQueryPool, QueryOffset, FRAME_TIMESTAMP_QUERY_COUNT);
 		vkCmdWriteTimestamp(CommandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_FrameTimestampQueryPool, QueryOffset);
@@ -7864,8 +7857,8 @@ public:
 
 	void MarkFrameTimestampQueryPending(size_t ImageIndex)
 	{
-		if(m_FrameTimestampQueryRecorded && m_FrameTimestampQueriesSupported && ImageIndex < m_vFrameTimestampQueriesPending.size())
-			m_vFrameTimestampQueriesPending[ImageIndex] = m_TimestampProbe.Submitted(m_pProbe ? m_pProbe->m_Gpu : qm_smoothness::SGpuTarget{});
+		if(m_FrameTimestampQueryRecorded && m_FrameTimestampQueriesSupported && ImageIndex < m_vTimestampQueries.size())
+			m_vTimestampQueries[ImageIndex].m_Frame = m_TimestampProbe.Submitted(m_pProbe ? m_pProbe->m_Gpu : qm_smoothness::SGpuTarget{});
 	}
 
 	[[nodiscard]] int32_t BindVertices(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, SQmVulkanVertexAddress Address)
@@ -8042,6 +8035,8 @@ public:
 		if(m_FrameProfilingActive)
 			m_FrameProfileStats.m_CPUDeviceWaitTime += time_get_nanoseconds() - StartTime;
 		m_FrameProfileStats.m_DeviceWaits++;
+		// 沿用设备空闲点，不额外等待。退出或交换链图像数改变前取回最后几帧。
+		CVulkanTimestampProbe::CollectIdle(Result, m_vTimestampQueries, [this](size_t Image) { ReadFrameTimestampQuery(Image); }, [this](size_t Image) { ReadMemoryTimestampQuery(Image); });
 		return Result;
 	}
 
@@ -9721,6 +9716,9 @@ public:
 
 	void StartCommands(const CCommandBuffer &Buffer) override
 	{
+		// 一帧也可能因上传或缓冲区写满而拆成多次常规提交，沿用首段的采样选择。
+		if(!m_FramePrepared)
+			m_FrameDiagnostics = Buffer.m_FrameDiagnostics;
 		// 工作线程只读本次命令区边界，各自保留上传游标。主线程不会改写已交接的段。
 		m_VertexSource.Begin(Buffer, true);
 		m_MainVertices.m_Source = m_VertexSource;

@@ -990,10 +990,8 @@ bool CQmAxiomQuadCollision::Pushout(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *
 	return ResolveBox(Pos, HalfSize, pPush, pNormal, [&] { return Query.Next(); });
 }
 
-int CQmAxiomQuadCollision::IntersectLine(vec2 From, vec2 To, float *pFraction, vec2 *pNormal, bool *pIncomplete) const
+int CQmAxiomQuadCollision::IntersectLine(vec2 From, vec2 To, float *pFraction, vec2 *pNormal) const
 {
-	if(pIncomplete)
-		*pIncomplete = false;
 	if(!FinitePoint(From) || !FinitePoint(To))
 		return 0;
 	CQuery Query(*this, vec2(std::min(From.x, To.x), std::min(From.y, To.y)), vec2(std::max(From.x, To.x), std::max(From.y, To.y)), MASK_SOLID);

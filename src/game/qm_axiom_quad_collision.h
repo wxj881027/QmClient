@@ -128,8 +128,8 @@ public:
 	int TuneZoneAt(vec2 Pos) const;
 	bool TestBox(vec2 Pos, vec2 HalfSize) const;
 	bool Pushout(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal) const;
-	// 保留旧射线接口的状态输出。查询无需分配，候选过多时走完整的按序扫描。
-	int IntersectLine(vec2 From, vec2 To, float *pFraction, vec2 *pNormal = nullptr, bool *pIncomplete = nullptr) const;
+	// 查询无需分配，候选过多时走完整的按序扫描。
+	int IntersectLine(vec2 From, vec2 To, float *pFraction, vec2 *pNormal = nullptr) const;
 	bool FindHookAnchor(vec2 Pos, int *pQuadIndex, vec2 *pLocalPos) const;
 	bool HookAnchor(int QuadIndex, vec2 LocalPos, vec2 *pWorldPos) const;
 

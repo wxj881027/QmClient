@@ -683,9 +683,7 @@ TEST(QmAxiomQuadCollision, PointBounceUsesQuadNormalUnlessTerrainWasHitFirst)
 			F.m_Collision.SetCollisionAt(40, 40, TILE_SOLID);
 		vec2 Pos(8, 40), Vel(47, 0);
 		int Bounces = -1;
-		bool Incomplete = true;
-		F.m_Collision.MovePoint(&Pos, &Vel, 0.5f, &Bounces, &Incomplete);
-		EXPECT_FALSE(Incomplete);
+		F.m_Collision.MovePoint(&Pos, &Vel, 0.5f, &Bounces);
 		EXPECT_EQ(Bounces, 1);
 		EXPECT_NEAR(Pos.x, Wall ? 8.0f : 47.99f, 0.0001f);
 		EXPECT_EQ(Vel, vec2(-23.5f, 0));
@@ -707,7 +705,7 @@ TEST(QmAxiomQuadCollision, CrossCellMotionRayBoxAndLayerQueriesNeedNoAllocationA
 	F.m_vLayers.push_back({"QFr", {MakeQuad(vec2(-20000, -20000), vec2(20000, 20000))}});
 	F.Init();
 	ASSERT_TRUE(F.m_Collision.QmAxiomQuadCollisionEnabled());
-	bool Box, Anchor, Rewound, Incomplete = true;
+	bool Box, Anchor, Rewound;
 	size_t Attempts;
 	int LayerCount = 0, Tile, Quad = -1;
 	vec2 Hit, Local, Pos(340, 44), Vel(0, 0);
@@ -716,7 +714,7 @@ TEST(QmAxiomQuadCollision, CrossCellMotionRayBoxAndLayerQueriesNeedNoAllocationA
 		F.m_Collision.SetQmAxiomQuadTime(0.5);
 		Box = F.m_Collision.TestBox(Pos, vec2(12, 12));
 		Anchor = F.m_Collision.FindQmAxiomHookAnchor(Pos, &Quad, &Local);
-		Tile = F.m_Collision.IntersectLine(vec2(0, 44), vec2(1000, 44), &Hit, nullptr, &Incomplete);
+		Tile = F.m_Collision.IntersectLine(vec2(0, 44), vec2(1000, 44), &Hit, nullptr);
 		F.m_Collision.VisitQmAxiomQuadTiles(Pos, [&](int) { ++LayerCount; });
 		F.m_Collision.MoveBox(&Pos, &Vel, vec2(12, 12), vec2(0, 0));
 		F.m_Collision.SetQmAxiomQuadTime(0);
@@ -727,7 +725,6 @@ TEST(QmAxiomQuadCollision, CrossCellMotionRayBoxAndLayerQueriesNeedNoAllocationA
 	EXPECT_TRUE(Box);
 	EXPECT_TRUE(Anchor);
 	EXPECT_EQ(Quad, 0);
-	EXPECT_FALSE(Incomplete);
 	EXPECT_EQ(Tile, TILE_SOLID);
 	EXPECT_NEAR(Hit.x, 332, 0.001f);
 	EXPECT_EQ(LayerCount, 2);
