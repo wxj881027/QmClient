@@ -3135,6 +3135,7 @@ static void FormatRankTimeHms(float Seconds, char *pBuf, size_t BufSize)
 void CMenus::RenderReplayPage(CUIRect MainView, bool MapReplays)
 {
 	const int Page = MapReplays ? PAGE_MAP_REPLAYS : PAGE_RANK_DEMO;
+	const int ReplayPageIndex = MapReplays ? 1 : 0;
 	// 播放回放确认的结果：确认后按记下的 demo 路径播放。
 	if(s_RankDemoPlayPending)
 	{
@@ -3163,17 +3164,19 @@ void CMenus::RenderReplayPage(CUIRect MainView, bool MapReplays)
 	CUIRect Headers, Status;
 	CUIRect View = MainView;
 
-	// 顶部工具栏：搜索框 + 圆形刷新 + 圆形目录。
-	// 刷新与目录从底部移到顶部，底部只保留条目动作。
+	// 两个回放页签各自保留搜索框、排序、选区和列表滚动状态，切页不串页。
+	CLineInputBuffered<64> &SearchInput = m_aReplaySearchInput[ReplayPageIndex];
 	static qmclient::rank_demo::SListSelection s_aSelections[2];
-	qmclient::rank_demo::SListSelection &s_Selection = s_aSelections[MapReplays ? 1 : 0];
-	static CButtonContainer s_RefreshButton;
-	static CButtonContainer s_DirectoryButton;
+	qmclient::rank_demo::SListSelection &s_Selection = s_aSelections[ReplayPageIndex];
+	static CButtonContainer s_aRefreshButtons[2];
+	static CButtonContainer s_aDirectoryButtons[2];
+	CButtonContainer &RefreshButton = s_aRefreshButtons[ReplayPageIndex];
+	CButtonContainer &DirectoryButton = s_aDirectoryButtons[ReplayPageIndex];
 	ui_widget::SListToolbarOptions ToolbarOptions;
 	ToolbarOptions.m_pPlaceholder = MapReplays ? Localize("Search") : Localize("Search maps for Rank 1 replays ...");
-	ToolbarOptions.m_pRefreshButton = &s_RefreshButton;
-	ToolbarOptions.m_pFolderButton = &s_DirectoryButton;
-	const ui_widget::SListToolbarResult Toolbar = ui_widget::ListToolbar(ui_widget::ControlContext(Ui()), &m_RankSearchInput, View, ToolbarOptions);
+	ToolbarOptions.m_pRefreshButton = &RefreshButton;
+	ToolbarOptions.m_pFolderButton = &DirectoryButton;
+	const ui_widget::SListToolbarResult Toolbar = ui_widget::ListToolbar(ui_widget::ControlContext(Ui()), &SearchInput, View, ToolbarOptions);
 	// 搜索/刷新只把行号置为无效；demo 身份保留，若同一场次仍在结果里就继续选中。
 	if(Toolbar.m_SearchChanged)
 		s_Selection.m_Index = -1;
@@ -3182,7 +3185,7 @@ void CMenus::RenderReplayPage(CUIRect MainView, bool MapReplays)
 		s_Selection.m_Index = -1;
 		RankGhost.RefreshManifest();
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_RefreshButton, &Toolbar.m_Layout.m_RefreshRect, Localize("Refresh"));
+	GameClient()->m_Tooltips.DoToolTip(&RefreshButton, &Toolbar.m_Layout.m_RefreshRect, Localize("Refresh"));
 	if(Toolbar.m_FolderPressed)
 	{
 		char aPath[IO_MAX_PATH_LENGTH];
@@ -3190,13 +3193,14 @@ void CMenus::RenderReplayPage(CUIRect MainView, bool MapReplays)
 		Storage()->GetCompletePath(IStorage::TYPE_SAVE, CRankGhost::DEMO_CACHE_DIR, aPath, sizeof(aPath));
 		Client()->ViewFile(aPath);
 	}
-	GameClient()->m_Tooltips.DoToolTip(&s_DirectoryButton, &Toolbar.m_Layout.m_FolderRect, Localize("Replays directory"));
+	GameClient()->m_Tooltips.DoToolTip(&DirectoryButton, &Toolbar.m_Layout.m_FolderRect, Localize("Replays directory"));
 
 	View.HSplitTop(17.0f, &Headers, &View);
 	View.HSplitBottom(ui_token::font::BODY + 2.0f * ui_token::spacing::SM, &View, &Status);
 
 	// 与影子列表一致的列定义与表头样式
-	static CListBox s_ListBox;
+	static CListBox s_aListBoxes[2];
+	CListBox &s_ListBox = s_aListBoxes[ReplayPageIndex];
 	s_ListBox.SetCapsuleRows(ui_token::font::BODY);
 	// 列表容器圆角按容器长宽推导（与影子列表同一档），表头与状态栏共用。
 	const float ContainerRadius = ui_token::list::ContainerRadius(View.w, MainView.h);
@@ -3259,7 +3263,8 @@ void CMenus::RenderReplayPage(CUIRect MainView, bool MapReplays)
 	}
 
 	// 表头点击排序：同一列翻转方向，换列从升序开始；状态列依赖缓存与激活状态，不排序。
-	static qmclient::rank_demo::SSortState s_SortState;
+	static qmclient::rank_demo::SSortState s_aSortStates[2];
+	qmclient::rank_demo::SSortState &SortState = s_aSortStates[ReplayPageIndex];
 	const qmclient::rank_demo::ESortColumn aSortColumns[NUM_COLS] = {
 		qmclient::rank_demo::ESortColumn::NONE,
 		qmclient::rank_demo::ESortColumn::MODE,
@@ -3272,27 +3277,27 @@ void CMenus::RenderReplayPage(CUIRect MainView, bool MapReplays)
 	{
 		const qmclient::rank_demo::ESortColumn SortColumn = aSortColumns[i];
 		int Checked = 0;
-		if(SortColumn != qmclient::rank_demo::ESortColumn::NONE && s_SortState.m_Column == SortColumn)
-			Checked = s_SortState.m_Descending ? 2 : 1;
-		if(s_aCols[i].m_pCaption[0] != '\0' && DoButton_GridHeader(&s_aCols[i].m_Id, Localize(s_aCols[i].m_pCaption), Checked, &s_aCols[i].m_Rect, s_SortState.m_Descending))
-			qmclient::rank_demo::ToggleSort(s_SortState, SortColumn);
+		if(SortColumn != qmclient::rank_demo::ESortColumn::NONE && SortState.m_Column == SortColumn)
+			Checked = SortState.m_Descending ? 2 : 1;
+		if(s_aCols[i].m_pCaption[0] != '\0' && DoButton_GridHeader(&s_aCols[i].m_Id, Localize(s_aCols[i].m_pCaption), Checked, &s_aCols[i].m_Rect, SortState.m_Descending))
+			qmclient::rank_demo::ToggleSort(SortState, SortColumn);
 	}
 
 	View.Draw(ColorRGBA(0, 0, 0, 0.15f), 0, 0);
 
 	constexpr int RANK_SEARCH_DISPLAY_LIMIT = 100;
 	const char *pMapName = Client()->GetCurrentMap();
-	const bool Searching = m_RankSearchInput.GetString()[0] != '\0';
+	const bool Searching = SearchInput.GetString()[0] != '\0';
 	qmclient::rank_demo::SListSnapshot RankSnapshot;
 	const qmclient::rank_demo::SListSnapshot *pSnapshot = nullptr;
 	if(MapReplays)
-		pSnapshot = &RankGhost.ReplayList(pMapName, m_RankSearchInput.GetString(), s_SortState, s_Selection);
+		pSnapshot = &RankGhost.ReplayList(pMapName, SearchInput.GetString(), SortState, s_Selection);
 	else
 	{
-		std::vector<qmclient::rank_demo::SEntry> vCollected = Searching ? RankGhost.CollectSearchEntries(m_RankSearchInput.GetString(), 1) : RankGhost.CollectRankEntries(pMapName, 1);
+		std::vector<qmclient::rank_demo::SEntry> vCollected = Searching ? RankGhost.CollectSearchEntries(SearchInput.GetString(), 1) : RankGhost.CollectRankEntries(pMapName, 1);
 		// 排序作用于全部匹配项，搜索截断只限制最终展示条数；选中项按 demo 身份回填。
 		RankSnapshot = qmclient::rank_demo::BuildRankListSnapshot(
-			std::move(vCollected), s_SortState, Searching ? RANK_SEARCH_DISPLAY_LIMIT : 0, s_Selection);
+			std::move(vCollected), SortState, Searching ? RANK_SEARCH_DISPLAY_LIMIT : 0, s_Selection);
 		pSnapshot = &RankSnapshot;
 	}
 	const qmclient::rank_demo::SListSnapshot &Snapshot = *pSnapshot;

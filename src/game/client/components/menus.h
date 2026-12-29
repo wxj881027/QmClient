@@ -2108,8 +2108,8 @@ protected:
 	char m_aRankDemoDestinationPath[IO_MAX_PATH_LENGTH] = "";
 	// Rank 1 页面：待播放的官方回放缓存路径（断线确认后播放）
 	char m_aPendingRankDemoPlayPath[IO_MAX_PATH_LENGTH] = "";
-	// Rank 1 页面：地图搜索（跨全清单查找指定名次的官方回放）
-	CLineInputBuffered<64> m_RankSearchInput;
+	// Rank 1 / 地图回放页面各自独立的地图搜索框（[0] = Rank 1，[1] = 地图回放）
+	CLineInputBuffered<64> m_aReplaySearchInput[2];
 	// 影子页面：按玩家名过滤当前影子列表（只影响展示，不改动底层条目）
 	CLineInputBuffered<64> m_GhostSearchInput;
 
