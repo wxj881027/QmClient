@@ -634,6 +634,80 @@ void CGameWorld::RefreshStrongWeakOrder(CCharOrder &Order) const
 		*First++ = aByRank[Reverse];
 }
 
+void CCharOrder::DetectStrongHook(CGameWorld &World, CTeamsCore &Teams, int LocalId, int PrevTick, int Tick, const SHookPlayer &From, const SHookPlayer &To)
+{
+	// 和正常预测一样，跨越整秒或倒退的快照无法用于重放这段物理。
+	const int64_t Steps = static_cast<int64_t>(Tick) - PrevTick;
+	if(Steps <= 0 || Steps >= World.GameTickSpeed() || World.m_WorldConfig.m_NoWeakHookAndBounce || !World.Collision())
+		return;
+	if(From.m_Id == To.m_Id || From.m_Prev.m_HookedPlayer != To.m_Id || From.m_Cur.m_HookedPlayer != To.m_Id ||
+		From.m_Prev.m_Direction != From.m_Cur.m_Direction || To.m_Prev.m_Direction != To.m_Cur.m_Direction)
+		return;
+
+	const CCharacter *pFrom = World.GetCharacterById(From.m_Id);
+	const CCharacter *pTo = World.GetCharacterById(To.m_Id);
+	if(!pFrom || !pTo)
+		return;
+	const int LastSample = std::min(m_aLastHookSample[To.m_Id], m_aLastHookSample[From.m_Id]);
+	if(std::abs(static_cast<int64_t>(Tick) - LastSample) < World.GameTickSpeed() / 4)
+		return;
+	m_aLastHookSample[To.m_Id] = m_aLastHookSample[From.m_Id] = Tick;
+
+	CClientIdSet Players;
+	Players.insert(From.m_Id);
+	Players.insert(To.m_Id);
+	const vec2 ObservedVelocity(To.m_Cur.m_VelX / 256.0f, To.m_Cur.m_VelY / 256.0f);
+	CQmAxiomQuadTimeScope QuadTime(World.Collision(), PrevTick, World.GameTickSpeed());
+	const auto Error = [&](bool FromFirst) {
+		CWorldCore Pair;
+		CCharacterCore Hooker = pFrom->GetCore();
+		CCharacterCore Target = pTo->GetCore();
+		// 各自保留调校，按快照编号登记。先清理脱离世界的副本，再在临时世界内重建双向挂接。
+		const auto Attach = [&](CCharacterCore &Core, int Id) {
+			Core.SetHookedPlayer(-1);
+			Core.m_AttachedPlayers.clear();
+			Core.m_Id = Id;
+			Core.SetCoreWorld(&Pair, World.Collision(), &Teams);
+			Pair.m_apCharacters[Id] = &Core;
+		};
+		Attach(Hooker, From.m_Id);
+		Attach(Target, To.m_Id);
+		Hooker.Read(&From.m_Prev);
+		Target.Read(&To.m_Prev);
+
+		CCharacterCore &First = FromFirst ? Hooker : Target;
+		CCharacterCore &Second = FromFirst ? Target : Hooker;
+		for(int Step = PrevTick; Step < Tick; ++Step)
+		{
+			World.Collision()->SetQmAxiomQuadTick(Step + 1, World.GameTickSpeed());
+			First.Tick(false, true, Players);
+			Second.Tick(false, true, Players);
+			Hooker.Move(Players);
+			Hooker.Quantize();
+			Target.Move(Players);
+			Target.Quantize();
+		}
+		return distance(Target.m_Vel, ObservedVelocity);
+	};
+
+	// 强者在物理链中后执行。先试与当前判断相反的顺序，只有吻合快照时才复算原顺序。
+	const bool FromStrong = HasStrongAgainst(From.m_Id, To.m_Id);
+	if(Error(FromStrong) < 0.0001f && Error(!FromStrong) > 0.07f)
+	{
+		if(To.m_Id == LocalId)
+		{
+			if(FromStrong)
+				GiveWeak(From.m_Id);
+			else
+				GiveStrong(From.m_Id);
+		}
+		else if(FromStrong)
+			GiveStrong(To.m_Id);
+		else
+			GiveWeak(To.m_Id);
+	}
+}
+
 void CGameWorld::ReorderCharacters(const CCharOrder &Order)
 {
 	InvalidateChildPrediction();

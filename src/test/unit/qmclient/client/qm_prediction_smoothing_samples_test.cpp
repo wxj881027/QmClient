@@ -1,5 +1,6 @@
+#include <game/client/client_scene.h>
 #include <game/client/components/qmclient/prediction_smoothing_samples.h>
-#include <game/client/prediction/position_track.h>
+#include <game/client/prediction/player_motion.h>
 
 #include <gtest/gtest.h>
 
@@ -94,4 +95,66 @@ TEST(QmPredictionSmoothing, InterpolationRejectsStaleRingSlotEvenInsidePredictio
 	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 202, Fallback), vec2(8, 11));
 	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 201, 202, Fallback), Fallback);
 	EXPECT_EQ(QmSampleTrack(Track, 201, 0.5f, 200, 200, Fallback), Fallback);
+}
+
+TEST(PlayerMotion, SharedIntervalFollowsTheViewClockAcrossTwoTickSnapshots)
+{
+	const auto At = [](float Elapsed) {
+		return CPlayerMotion::SComparison::Sample(101, Elapsed, 105, 50, 30, 150, false, true);
+	};
+	EXPECT_EQ(At(0.0f).m_Start, 102);
+	EXPECT_EQ(At(0.98f).m_Start, 102);
+	EXPECT_EQ(At(1.0f).m_Start, 103);
+	EXPECT_EQ(At(2.8f).m_Start, 104);
+	EXPECT_EQ(At(6.4f).m_Start, 105);
+	EXPECT_EQ(At(2.8f).m_Start, 104);
+}
+
+TEST(PlayerMotion, FirstPredictionStartsAtThePublishedPositionAndSlotReuseClearsIt)
+{
+	CPlayerMotion Motion;
+	CClientScene::CIds Active;
+	Active.Add(0);
+	Active.Add(5);
+	Motion.Publish(Active, true, [](int Id) { return vec2(Id * 20.0f, 10.0f); });
+	Motion.Record(5, 8, {70, 10});
+	Motion.Record(5, 9, {80, 10});
+	Motion.Record(5, 10, {90, 10});
+	Motion.Record(5, 11, {100, 10});
+	Motion.Record(5, 12, {110, 10});
+	const auto Time = CPlayerMotion::SComparison::Sample(9, 0.7f, 12, 50, 0, 150, true, true);
+	Motion.BeginComparison();
+	Motion.Compare(5, Time, {110, 10}, {60, 10});
+	ASSERT_TRUE(Motion.Filtered(5));
+	EXPECT_EQ(Motion.Position(5, 0.0f), vec2(100, 10));
+	EXPECT_EQ(Motion.Position(5, 1.0f), vec2(110, 10));
+	Motion.Reset(5, {7, 3});
+	EXPECT_FALSE(Motion.Filtered(5));
+	EXPECT_FALSE(Motion.Active()[5]);
+	EXPECT_EQ(Motion.Position(5, 0.0f), vec2(7, 3));
+	EXPECT_EQ(Motion.Track(5).At(10).m_Tick, 0);
+}
+
+TEST(PlayerMotion, ReaimDoesNotAdvanceReferenceOrApplyTheSameSnapshotTwice)
+{
+	CPlayerMotion Motion;
+	CClientScene::CIds Actors;
+	Actors.Add(3);
+	int Samples = 0;
+	Motion.Publish(Actors, true, [&](int) { ++Samples; return vec2(90, 15); });
+	Motion.Publish(Actors, false, [&](int) { ++Samples; return vec2(100, 15); });
+	EXPECT_EQ(Samples, 1);
+	ASSERT_TRUE(Motion.NeedsCorrection(1));
+	const int64_t Now = 2000000000;
+	const auto Correction = CPlayerMotion::SCorrection::Sample(Now, 100);
+	Motion.Correct(3, Correction, {100, 15}, {90, 15}, {99, 15}, {90, 15}, {99, 15});
+	Motion.FinishCorrection(1);
+	EXPECT_FALSE(Motion.NeedsCorrection(1));
+	EXPECT_TRUE(Motion.NeedsCorrection(2));
+	EXPECT_FLOAT_EQ(Motion.AxisProgress(3, 0, Now), 0.0f);
+	EXPECT_FLOAT_EQ(Motion.AxisProgress(3, 0, Now + Correction.m_Duration), 1.0f);
+	Motion.Reset(3);
+	EXPECT_FLOAT_EQ(Motion.AxisProgress(3, 0, Now), 1.0f);
+	Motion.Correct(3, CPlayerMotion::SCorrection::Sample(Now, 0), {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0});
+	EXPECT_FLOAT_EQ(Motion.AxisProgress(3, 0, Now), 1.0f);
 }

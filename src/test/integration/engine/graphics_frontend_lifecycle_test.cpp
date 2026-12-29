@@ -67,6 +67,9 @@ namespace
 		unsigned m_MaterialGridVectors = 0;
 		unsigned m_MaterialTextureSlots = 1;
 		bool m_SolidStream = false;
+		bool m_TextBuffering = false;
+		bool m_TextStream = false;
+		bool m_TextOutlines = false;
 		bool m_MaskTextures = false;
 		bool m_QuadContainers = false;
 		bool m_ArrayTextures = false;
@@ -113,6 +116,9 @@ namespace
 		bool HasMaskTextures() const override { return m_Probe.m_MaskTextures; }
 		bool ReadbackCompletionSignal() const override { return m_Probe.m_ReadbackSignal; }
 		bool HasSolidStream() const override { return m_Probe.m_SolidStream; }
+		bool HasTextBuffering() override { return m_Probe.m_TextBuffering; }
+		bool HasTextStream() const override { return m_Probe.m_TextStream; }
+		bool HasTextOutlines() const override { return m_Probe.m_TextOutlines; }
 		bool HasQuadContainerBuffering() override { return m_Probe.m_QuadContainers; }
 		bool Uses2DTextureArrays() override { return m_Probe.m_ArrayTextures; }
 		bool HasRenderTargetDepth() override { return m_Probe.m_HasRenderTargetDepth; }
@@ -157,6 +163,12 @@ namespace
 					const auto *pScreenshot = static_cast<const CCommandBuffer::SCommand_TrySwapAndScreenshot *>(pCommand);
 					*pScreenshot->m_pImage = MakePixel();
 					*pScreenshot->m_pSwapped = true;
+				}
+				else if(pCommand->m_Cmd == CCommandBuffer::CMD_MULTISAMPLING)
+				{
+					const auto *pSampling = static_cast<const CCommandBuffer::SCommand_MultiSampling *>(pCommand);
+					*pSampling->m_pRetMultiSamplingCount = pSampling->m_RequestedMultiSamplingCount;
+					*pSampling->m_pRetOk = true;
 				}
 				else if(pCommand->m_Cmd == CCommandBuffer::CMD_RENDER_TARGET_CREATE)
 				{
@@ -240,6 +252,103 @@ TEST_F(CGraphicsFrontendTest, ShutsDownAfterFrameBufferAllocationFailure)
 
 	m_Probe.m_FailFrameAllocation = false;
 	EXPECT_EQ(m_pGraphics->Init(), 0);
+}
+
+TEST_F(CGraphicsFrontendTest, TextLayersUseOneCommandAndKeepIndependentProjections)
+{
+	m_Probe.m_QuadContainers = true;
+	m_Probe.m_TextBuffering = true;
+	m_Probe.m_TextOutlines = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	IGraphics::CTextureHandle Fill, Outline;
+	ASSERT_TRUE(Graphics.LoadTextTextures(1, 1, Fill, Outline, static_cast<uint8_t *>(std::calloc(1, 1)), static_cast<uint8_t *>(std::calloc(1, 1))));
+	CCommandBuffer::SVertex aVertices[4]{};
+	const int Buffer = Graphics.CreateBufferObject(sizeof(aVertices), aVertices, 0);
+	SBufferContainerInfo Info{sizeof(CCommandBuffer::SVertex), Buffer, {{2, GRAPHICS_TYPE_FLOAT, false, nullptr, 0}}};
+	int Container = Graphics.CreateBufferContainer(&Info);
+	ASSERT_GE(Container, 0);
+	m_pGraphics->Swap();
+
+	Graphics.MapScreen(1, 2, 301, 202);
+	Graphics.BlendNormal();
+	using TDraw = CCommandBuffer::SCommand_RenderText;
+	IGraphics::STextOutlineLayer aLayers[] = {
+		{{-1.2f, 3.5f}, ColorRGBA(1, 0, 0, 0.5f)},
+		{{5.2f, 9.f}, ColorRGBA(0, 1, 0, 0.25f)}};
+	IGraphics::STextBody Body{{2.85f, 3.2f}, ColorRGBA(1, 1, 1, 0.7f), ColorRGBA(0, 0, 1, 0.4f)};
+	const auto Draw = [&] { return Graphics.RenderTextLayers(Container, 1, 1, Fill, Outline, aLayers, Body); };
+	ASSERT_TRUE(Draw());
+	Body.m_TextColor.a = 0.f;
+	ASSERT_TRUE(Draw());
+	Body.m_OutlineColor.a = 0.f;
+	ASSERT_TRUE(Draw());
+	EXPECT_FALSE(Graphics.RenderTextLayers(Container, 1, 1, Fill, Outline, {}, Body));
+	Graphics.BlendNone();
+	EXPECT_FALSE(Draw());
+	Graphics.BlendNormal();
+	Graphics.DeleteBufferContainer(Container);
+	EXPECT_FALSE(Draw());
+	Graphics.UnloadTextTextures(Fill, Outline);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 3u);
+	EXPECT_EQ(m_Probe.m_pSubmitted->m_RenderCallCount, 5u);
+	EXPECT_EQ(vDraws[0]->m_TextColor.a, 0.7f);
+	EXPECT_TRUE(vDraws[0]->m_BodyAfterOutlines);
+	EXPECT_EQ(vDraws[1]->m_TextColor.a, 0.f);
+	EXPECT_EQ(vDraws[1]->m_TextOutlineColor.a, 0.4f);
+	EXPECT_TRUE(vDraws[1]->m_BodyAfterOutlines);
+	EXPECT_FALSE(vDraws[2]->m_BodyAfterOutlines);
+	for(const auto *pDraw : vDraws)
+	{
+		ASSERT_EQ(pDraw->m_OutlineCount, std::size(aLayers));
+		ASSERT_NE(pDraw->m_pOutlines, nullptr);
+		EXPECT_EQ(pDraw->m_State.m_ScreenTL, vec2(1, 2) - Body.m_Offset);
+		EXPECT_EQ(pDraw->m_State.m_ScreenBR, vec2(301, 202) - Body.m_Offset);
+		for(unsigned i = 0; i < pDraw->m_OutlineCount; ++i)
+		{
+			auto State = pDraw->m_State;
+			State.m_ScreenTL = vec2(1, 2) - aLayers[i].m_Offset;
+			State.m_ScreenBR = vec2(301, 202) - aLayers[i].m_Offset;
+			EXPECT_EQ(pDraw->m_pOutlines[i].m_Transform, State.ScreenTransform());
+			EXPECT_EQ(pDraw->m_pOutlines[i].m_Color, aLayers[i].m_Color);
+		}
+	}
+}
+
+TEST_F(CGraphicsFrontendTest, SamplingRefreshesOnlyAvailableTextPipelinesAtTheExistingHandoff)
+{
+	m_Probe.m_QuadContainers = true;
+	m_Probe.m_TextBuffering = true;
+	m_Probe.m_TextStream = true;
+	m_Probe.m_TextOutlines = true;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	ASSERT_TRUE(m_pGraphics->SupportsTextStream());
+	ASSERT_TRUE(m_pGraphics->SupportsTextOutlines());
+
+	const auto Submissions = m_Probe.m_Submissions;
+	uint32_t Actual = 0;
+	m_Probe.m_TextStream = false;
+	ASSERT_TRUE(m_pGraphics->SetMultiSampling(4, Actual));
+	EXPECT_EQ(Actual, 4u);
+	EXPECT_FALSE(m_pGraphics->SupportsTextStream());
+	EXPECT_TRUE(m_pGraphics->SupportsTextOutlines());
+
+	m_Probe.m_TextStream = true;
+	m_Probe.m_TextOutlines = false;
+	ASSERT_TRUE(m_pGraphics->SetMultiSampling(2, Actual));
+	EXPECT_EQ(Actual, 2u);
+	EXPECT_TRUE(m_pGraphics->SupportsTextStream());
+	EXPECT_FALSE(m_pGraphics->SupportsTextOutlines());
+
+	m_Probe.m_TextOutlines = true;
+	ASSERT_TRUE(m_pGraphics->SetMultiSampling(0, Actual));
+	EXPECT_EQ(Actual, 0u);
+	EXPECT_TRUE(m_pGraphics->SupportsTextStream());
+	EXPECT_TRUE(m_pGraphics->SupportsTextOutlines());
+	EXPECT_EQ(m_Probe.m_Submissions, Submissions + 3);
 }
 
 TEST_F(CGraphicsFrontendTest, SplitFrameKeepsWorldAndHudSeparateAndPresentsOnlyOnce)

@@ -89,6 +89,8 @@ public:
 	int m_LocTextSampler;
 	int m_LocTextOutlineSampler;
 	int m_LocTextureSize;
+	int m_LocDiscardTransparent = -1;
+	int m_LastDiscardTransparent = -1;
 
 	ColorRGBA m_LastColor;
 	ColorRGBA m_LastOutlineColor;

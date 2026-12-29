@@ -25,7 +25,10 @@ namespace
 	std::vector<int> Shots(const CPredictionRenderFrame &Frame, int Tick, bool Ahead, int Owner, bool Projectiles = true)
 	{
 		std::vector<int> vOutput;
-		Frame.VisitShots(Tick, Ahead, Projectiles, [&](int Id) { return Id == Owner; }, [&](const auto &Shot) { vOutput.push_back(int(Shot.m_Data.m_StartPos.x) + Shot.m_Data.m_Bouncing); }, [&](const CLaserData &Laser) { vOutput.push_back(int(Laser.m_From.x)); });
+		const auto Select = [&](int Id) {
+			return Id == Owner ? (Ahead ? EShotPhase::AHEAD : EShotPhase::REGULAR) : EShotPhase::BASE;
+		};
+		Frame.VisitShots(Tick, Ahead, Projectiles, Select, [&](const auto &Shot) { vOutput.push_back(int(Shot.m_Data.m_StartPos.x) + Shot.m_Data.m_Bouncing); }, [&](const CLaserData &Laser) { vOutput.push_back(int(Laser.m_From.x)); });
 		return vOutput;
 	}
 

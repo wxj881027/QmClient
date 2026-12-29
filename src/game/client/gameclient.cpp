@@ -471,7 +471,7 @@ namespace
 	class CScenePositionSampler
 	{
 		CGameClient &m_Game;
-		const CPositionTrack (&m_aTracks)[MAX_CLIENTS];
+		const CPlayerMotion &m_Motion;
 		const int m_LocalId;
 		const int m_DummyId;
 		const int m_First;
@@ -510,9 +510,9 @@ namespace
 		const bool m_Fast;
 		const bool m_FastOthers;
 
-		CScenePositionSampler(CGameClient &Game, const CPositionTrack (&aTracks)[MAX_CLIENTS], SInputPreview Preview) :
+		CScenePositionSampler(CGameClient &Game, const CPlayerMotion &Motion, SInputPreview Preview) :
 			m_Game(Game),
-			m_aTracks(aTracks),
+			m_Motion(Motion),
 			m_LocalId(Game.m_Snap.m_LocalClientId),
 			m_DummyId(Game.PredictDummy() ? Game.m_aLocalIds[!g_Config.m_ClDummy] : -1),
 			m_First(Game.Client()->PrevGameTick(g_Config.m_ClDummy)),
@@ -535,7 +535,7 @@ namespace
 		{
 			// 分身在此路径仍受其他玩家的快速输入上界约束。
 			const int Extra = Id == m_LocalId || m_FastOthers ? m_ExtraTicks : 0;
-			return QmSampleTrack(m_aTracks[Id], m_FastTick, m_FastIntra, m_First, m_Last + Extra, Base(Id));
+			return QmSampleTrack(m_Motion.Track(Id), m_FastTick, m_FastIntra, m_First, m_Last + Extra, Base(Id));
 		}
 
 		vec2 Freeze(int Id)
@@ -547,12 +547,11 @@ namespace
 			if(IsLocal(Id) ? m_Fast : m_FastOthers)
 				QmApplyFastInputOffset(m_Offset, Tick, Intra);
 			const int Extra = IsLocal(Id) || m_FastOthers ? m_ExtraTicks : 0;
-			return QmSampleTrack(m_aTracks[Id], Tick, Intra, m_First, m_Last + Extra, Base(Id));
+			return QmSampleTrack(m_Motion.Track(Id), Tick, Intra, m_First, m_Last + Extra, Base(Id));
 		}
 
 		vec2 Smooth(int Id) const
 		{
-			const auto &Player = m_Game.m_aClients[Id];
 			if(m_Game.m_FastPractice.IsPracticeParticipant(Id))
 				return m_Game.Scene().Position(Id);
 			const int Extra = IsLocal(Id) || m_FastOthers ? m_ExtraTicks : 0;
@@ -560,17 +559,15 @@ namespace
 			const int64_t Now = time_get();
 			for(int Axis = 0; Axis < 2; ++Axis)
 			{
-				const int64_t Len = std::clamp<int64_t>(Player.m_aSmoothLen[Axis], 1, time_freq());
-				const int64_t Passed = Now - Player.m_aSmoothStart[Axis];
-				if(Passed < 0 || Passed >= Len)
+				const float Amount = m_Motion.AxisProgress(Id, Axis, Now);
+				if(Amount >= 1.0f)
 					continue;
-				const float Amount = 1.f - std::pow(1.f - Passed / (float)Len, 1.2f);
 				int Tick;
 				float Intra;
 				m_Game.Client()->GetSmoothTick(&Tick, &Intra, Amount);
 				if(Id != m_LocalId && m_FastOthers && Extra > 0)
 					QmApplyFastInputOffset(m_Offset, Tick, Intra);
-				Pos[Axis] = QmSampleTrack(m_aTracks[Id], Tick, Intra, m_First, m_Last + Extra, Pos)[Axis];
+				Pos[Axis] = QmSampleTrack(m_Motion.Track(Id), Tick, Intra, m_First, m_Last + Extra, Pos)[Axis];
 			}
 			return Pos;
 		}
@@ -2329,17 +2326,7 @@ static void DiscardPredictionWorld(CGameWorld &World, bool KeepEvents = false)
 	World.m_GameTick = 0;
 }
 
-static void ResetPredictionSamples(CGameClient::CClientData &Client, CPositionTrack &Track, vec2 SnapshotPos)
-{
-	Client.m_Uncertainty = 0.0f;
-	Client.m_ImprovedPredPos = SnapshotPos;
-	Client.m_PrevImprovedPredPos = SnapshotPos;
-	std::fill(std::begin(Client.m_aSmoothStart), std::end(Client.m_aSmoothStart), 0);
-	std::fill(std::begin(Client.m_aSmoothLen), std::end(Client.m_aSmoothLen), 0);
-	Track.Reset(SnapshotPos);
-}
-
-static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPositionTrack (&aTracks)[MAX_CLIENTS], bool KeepEvents)
+static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPlayerMotion &Motion, bool KeepEvents)
 {
 	Scene.DiscardPredictionView();
 	Game.m_QpiFrame.Reset();
@@ -2359,7 +2346,7 @@ static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPosit
 	{
 		const auto &Character = Game.m_Snap.m_aCharacters[i];
 		const vec2 SnapshotPos = Character.m_Active ? vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y) : vec2(0.0f, 0.0f);
-		ResetPredictionSamples(Game.m_aClients[i], aTracks[i], SnapshotPos);
+		Motion.Reset(i, SnapshotPos);
 	}
 }
 
@@ -2401,9 +2388,6 @@ void CGameClient::OnReset()
 
 	// m_aDDNetVersionStr is initialized once in OnInit
 
-	std::fill(std::begin(m_aLastPos), std::end(m_aLastPos), vec2(0.0f, 0.0f));
-	m_LastActive.reset();
-	m_SmoothedPlayers.reset();
 	ClearClientBrands();
 
 	m_GameOver = false;
@@ -2447,7 +2431,8 @@ void CGameClient::OnReset()
 		m_Scene.ResetCharacter(Id);
 		m_NamePlates.ClearChatBubble(Id);
 		m_PlayerDirectory.InvalidateProfile(Id);
-		m_aClients[Id].Reset(m_aPositionTracks[Id]);
+		m_aClients[Id].Reset();
+		m_PlayerMotion.Reset(Id);
 	}
 	m_PreInputs.Reset();
 
@@ -2483,7 +2468,6 @@ void CGameClient::OnReset()
 	std::fill(std::begin(m_aDDRaceMsgSent), std::end(m_aDDRaceMsgSent), false);
 	std::fill(std::begin(m_aShowOthers), std::end(m_aShowOthers), SHOW_OTHERS_NOT_SET);
 	std::fill(std::begin(m_aEnableSpectatorCount), std::end(m_aEnableSpectatorCount), -1);
-	std::fill(std::begin(m_aLastUpdateTick), std::end(m_aLastUpdateTick), 0);
 	std::fill(std::begin(m_aQ1menGSyncMarkUntil), std::end(m_aQ1menGSyncMarkUntil), 0);
 	std::fill(std::begin(m_aQ1menGSyncFootParticlesEnabled), std::end(m_aQ1menGSyncFootParticlesEnabled), false);
 	std::fill(std::begin(m_aQ1menGSyncRemoteParticlesEnabled), std::end(m_aQ1menGSyncRemoteParticlesEnabled), false);
@@ -2496,6 +2480,7 @@ void CGameClient::OnReset()
 	m_IsDummySwapping = false;
 	std::fill(std::begin(m_aLastProcessedEventTick), std::end(m_aLastProcessedEventTick), -1);
 	m_CharOrder.Reset();
+	m_SnapshotEvolution.Reset();
 	std::fill(std::begin(m_aSwitchStateTeam), std::end(m_aSwitchStateTeam), -1);
 	m_AutoTeamLock.Reset();
 
@@ -2606,9 +2591,7 @@ void CGameClient::OnRender()
 	if(m_PreviousPrediction.DiscardUnpublishedView(m_FastPractice.Enabled()))
 	{
 		m_PredictedTick = PREDICTION_SNAPSHOT_UNAVAILABLE;
-		m_LastActive.reset();
-		m_SmoothedPlayers.reset();
-		DiscardPredictionView(*this, m_Scene, m_aPositionTracks, true);
+		DiscardPredictionView(*this, m_Scene, m_PlayerMotion, true);
 	}
 	m_Glint.PumpMasks(Engine(), *Graphics());
 	m_Menus.AdvanceDemoClipPreview();
@@ -4493,28 +4476,6 @@ void CGameClient::InvalidateSnapshot()
 	m_SnapEntities.Reset();
 }
 
-void CGameClient::EvolveSnapshotCharacter(CNetObj_Character *pCharacter, int Tick)
-{
-	CQmAxiomQuadTimeScope EvolveQuadTime(m_Collision, pCharacter->m_Tick, Client()->GameTickSpeed());
-	CWorldCore TempWorld;
-	CCharacterCore TempCore = CCharacterCore();
-	CTeamsCore TempTeams = CTeamsCore();
-	TempCore.Init(&TempWorld, Collision(), &TempTeams);
-	TempCore.Read(pCharacter);
-	TempCore.m_ActiveWeapon = pCharacter->m_Weapon;
-
-	while(pCharacter->m_Tick < Tick)
-	{
-		pCharacter->m_Tick++;
-		m_Collision.SetQmAxiomQuadTick(pCharacter->m_Tick, Client()->GameTickSpeed());
-		TempCore.Tick(false);
-		TempCore.Move();
-		TempCore.Quantize();
-	}
-
-	TempCore.Write(pCharacter);
-}
-
 void CGameClient::OnNewSnapshot(bool DummySwapped)
 {
 	m_QpiFrame.Invalidate();
@@ -4583,6 +4544,10 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 		const bool ReadClientMarkers = g_Config.m_QmClientShowBadge && Client()->State() == IClient::STATE_ONLINE;
 		const bool Sixup = Client()->IsSixup();
 
+		CSnapshotEvolution::CBatch Evolution;
+		const int Connection = g_Config.m_ClDummy;
+		const int PrevTick = Client()->PrevGameTick(Connection);
+		const int Tick = Client()->GameTick(Connection);
 		for(const auto &Item : m_SnapEntities.Metadata())
 		{
 			if(Item.m_Type == NETOBJTYPE_CLIENTINFO)
@@ -4672,42 +4637,24 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			}
 			else if(Item.m_Type == NETOBJTYPE_CHARACTER)
 			{
-				if(Item.m_Id < MAX_CLIENTS)
+				if(Item.m_Id < 0 || Item.m_Id >= MAX_CLIENTS)
+					continue;
+				auto &Character = m_Snap.m_aCharacters[Item.m_Id];
+				auto &Player = m_aClients[Item.m_Id];
+				const auto *pOld = static_cast<const CNetObj_Character *>(Client()->SnapFindItem(IClient::SNAP_PREV, NETOBJTYPE_CHARACTER, Item.m_Id));
+				Character.m_Cur = *static_cast<const CNetObj_Character *>(Item.m_pData);
+				if(!pOld || DummySwapped)
+					Player.m_Evolved.Reset();
+				if(pOld)
 				{
-					const void *pOld = Client()->SnapFindItem(IClient::SNAP_PREV, NETOBJTYPE_CHARACTER, Item.m_Id);
-					m_Snap.m_aCharacters[Item.m_Id].m_Cur = *((const CNetObj_Character *)Item.m_pData);
-					if(pOld)
-					{
-						m_Snap.m_aCharacters[Item.m_Id].m_Active = true;
-						m_Snap.m_aCharacters[Item.m_Id].m_Prev = *((const CNetObj_Character *)pOld);
-
-						// 快照中的角色 tick 可以取任意 int，用宽类型计算三秒追帧上限。
-						const int64_t MaxEvolveTicks = 3LL * Client()->GameTickSpeed();
-						const bool EvolvePrev = static_cast<int64_t>(Client()->PrevGameTick(g_Config.m_ClDummy)) - m_Snap.m_aCharacters[Item.m_Id].m_Prev.m_Tick <= MaxEvolveTicks;
-						const bool EvolveCur = static_cast<int64_t>(Client()->GameTick(g_Config.m_ClDummy)) - m_Snap.m_aCharacters[Item.m_Id].m_Cur.m_Tick <= MaxEvolveTicks;
-
-						// reuse the result from the previous evolve if the snapped character didn't change since the previous snapshot
-						if(EvolveCur && m_aClients[Item.m_Id].m_Evolved.m_Tick == Client()->PrevGameTick(g_Config.m_ClDummy))
-						{
-							if(mem_comp(&m_Snap.m_aCharacters[Item.m_Id].m_Prev, &m_aClients[Item.m_Id].m_Snapped, sizeof(CNetObj_Character)) == 0)
-								m_Snap.m_aCharacters[Item.m_Id].m_Prev = m_aClients[Item.m_Id].m_Evolved;
-							if(mem_comp(&m_Snap.m_aCharacters[Item.m_Id].m_Cur, &m_aClients[Item.m_Id].m_Snapped, sizeof(CNetObj_Character)) == 0)
-								m_Snap.m_aCharacters[Item.m_Id].m_Cur = m_aClients[Item.m_Id].m_Evolved;
-						}
-
-						if(EvolvePrev && m_Snap.m_aCharacters[Item.m_Id].m_Prev.m_Tick)
-							EvolveSnapshotCharacter(&m_Snap.m_aCharacters[Item.m_Id].m_Prev, Client()->PrevGameTick(g_Config.m_ClDummy));
-						if(EvolveCur && m_Snap.m_aCharacters[Item.m_Id].m_Cur.m_Tick)
-							EvolveSnapshotCharacter(&m_Snap.m_aCharacters[Item.m_Id].m_Cur, Client()->GameTick(g_Config.m_ClDummy));
-
-						m_aClients[Item.m_Id].m_Snapped = *((const CNetObj_Character *)Item.m_pData);
-						m_aClients[Item.m_Id].m_Evolved = m_Snap.m_aCharacters[Item.m_Id].m_Cur;
-					}
-					else
-					{
-						m_aClients[Item.m_Id].m_Evolved.m_Tick = -1;
-						m_QpiClock.Forget(Item.m_Id);
-					}
+					Character.m_Active = true;
+					Character.m_Prev = *pOld;
+					Evolution.Add(Item.m_Id, Character.m_Prev, Character.m_Cur, Player.m_Snapped, Player.m_Evolved);
+				}
+				else
+				{
+					m_QpiClock.Forget(Item.m_Id);
+					m_QpiFrame.Forget(Item.m_Id);
 				}
 			}
 			else if(Item.m_Type == NETOBJTYPE_DDNETCHARACTER)
@@ -4914,6 +4861,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				m_MapBestTimeMillis = pMapBestTimeData->m_MapBestTimeMillis;
 			}
 		}
+		m_SnapshotEvolution.Resolve(m_Collision, Connection, PrevTick, Tick, Evolution);
 	}
 	if(GameOverStarted)
 		OnGameOver();
@@ -5001,8 +4949,10 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 			m_Scene.ResetCharacter(i);
 			m_NamePlates.ClearChatBubble(i);
 			m_PlayerDirectory.InvalidateProfile(i);
-			m_aClients[i].Reset(m_aPositionTracks[i]);
-			m_SmoothedPlayers.reset(i);
+			m_aClients[i].Reset();
+			m_PlayerMotion.Reset(i);
+			m_QpiFrame.Forget(i);
+			m_QpiClock.Forget(i);
 			m_PreInputs.ResetClient(i);
 			m_aStats[i].Reset();
 		}
@@ -5761,13 +5711,13 @@ bool CGameClient::PrepareSnapshotPrediction(int Tick, bool TrackShots)
 		auto &Player = m_aClients[Id];
 		const auto &Snap = m_Snap.m_aCharacters[Id];
 		// 连续同拍保留 T-1。换视角、重生或跳过多个 tick 时不能借用旧角色的起点。
-		if(Shift && Snap.m_Active && m_LastActive[Id])
+		if(Shift && Snap.m_Active && m_PlayerMotion.Active()[Id])
 			Player.m_PrevPredicted = Player.m_Predicted;
-		else if(!KeepPrevious || !Snap.m_Active || !m_LastActive[Id])
+		else if(!KeepPrevious || !Snap.m_Active || !m_PlayerMotion.Active()[Id])
 			Player.m_PrevPredicted = pChar->GetCore();
 		Player.m_Predicted = pChar->GetCore();
 		Player.m_RegularPredicted = SRegularPrediction::Capture(*pChar->Core());
-		m_aPositionTracks[Id].Record(Tick, pChar->Core()->m_Pos);
+		m_PlayerMotion.Record(Id, Tick, pChar->Core()->m_Pos);
 	}
 	const auto &Local = m_aClients[m_Snap.m_LocalClientId];
 	m_PredictedPrevChar = Local.m_PrevPredicted;
@@ -5821,7 +5771,8 @@ void CGameClient::OnPredict()
 	InvalidateRenderedPrediction();
 	// 预测会改写角色位置，快照和上一次的活跃标记则一直保留到校正结束。
 	// 保留预测前的取样时点，跳过本轮不会被校正读取的玩家。
-	const bool SmoothPlayers = g_Config.m_ClAntiPingSmooth && m_NewTick && m_PredictedTick >= MIN_TICK &&
+	const bool SmoothPlayers = g_Config.m_ClAntiPingSmooth && m_NewTick && m_PlayerMotion.NeedsCorrection(m_Scene.Revision()) &&
+				   m_PredictedTick >= MIN_TICK &&
 				   Predict() && AntiPingPlayers() &&
 				   absolute(m_PredictedTick - Client()->PredGameTick(g_Config.m_ClDummy)) <= 1 &&
 				   absolute(Client()->GameTick(g_Config.m_ClDummy) - Client()->PrevGameTick(g_Config.m_ClDummy)) <= 2;
@@ -5829,9 +5780,8 @@ void CGameClient::OnPredict()
 	std::span<const SQmPredictionSmoothingSample> Samples;
 	if(SmoothPlayers)
 	{
-		const CScenePositionSampler Sampler(*this, m_aPositionTracks, m_InputPreview);
-		Samples = QmCapturePredictionSmoothing(m_Scene.Characters(), m_LastActive, m_Snap.m_LocalClientId,
-			[&Sampler](int Id) { return Sampler.Smooth(Id); }, aSamples);
+		const CScenePositionSampler Sampler(*this, m_PlayerMotion, m_InputPreview);
+		Samples = QmCapturePredictionSmoothing(m_Scene.Characters(), m_PlayerMotion.Active(), m_Snap.m_LocalClientId, [&Sampler](int Id) { return Sampler.Smooth(Id); }, aSamples);
 	}
 
 	const int LocalTee = g_Config.m_ClDummy ^ m_IsDummySwapping;
@@ -6106,7 +6056,7 @@ void CGameClient::OnPredict()
 					m_QpiClock.RecordPeer(Tick, i, SQpiOutcome::Predicted(*pChar));
 				if(!ForkFastInput && Tick == FinalTickRegular)
 					m_aClients[i].m_RegularPredicted = SRegularPrediction::Capture(Core);
-				m_aPositionTracks[i].Record(Tick, Core.m_Pos);
+				m_PlayerMotion.Record(i, Tick, Core.m_Pos);
 			}
 		if(PublishLocal)
 		{
@@ -6201,74 +6151,39 @@ void CGameClient::OnPredict()
 	else if(m_ExtraPredictedWorld.GameTick() != 0)
 		DiscardPredictionWorld(m_ExtraPredictedWorld);
 
-	// detect mispredictions of other players and make corrections smoother when possible
+	// 新快照到达才校正。渲染帧之间的多次预览不能改变比较基准或累计误差。
 	if(SmoothPlayers)
 	{
-		int PredTime = std::clamp(Client()->GetPredictionTime(), 0, 800);
-		float SmoothPace = 4 - 1.5f * PredTime / 800.f; // smoothing pace (a lower value will make the smoothing quicker)
-		int64_t Len = 1000 * PredTime * SmoothPace;
-
+		m_PlayerMotion.FinishCorrection(m_Scene.Revision());
+		const auto Correction = CPlayerMotion::SCorrection::Sample(time_get(), Client()->GetPredictionTime());
+		const float PredIntra = Client()->PredIntraGameTick(g_Config.m_ClDummy);
+		const float Intra = Client()->IntraGameTick(g_Config.m_ClDummy);
 		for(const auto &Sample : Samples)
 		{
-			const int i = Sample.m_ClientId;
-			vec2 NewPos = m_aClients[i].m_Predicted.m_Pos;
-			vec2 PredErr = (m_aLastPos[i] - NewPos) / (float)std::min(Client()->GetPredictionTime(), 200);
-			if(in_range(length(PredErr), 0.05f, 5.f))
-			{
-				vec2 PredPos = mix(m_aClients[i].m_PrevPredicted.m_Pos, m_aClients[i].m_Predicted.m_Pos, Client()->PredIntraGameTick(g_Config.m_ClDummy));
-				vec2 CurPos = mix(
-					vec2(m_Snap.m_aCharacters[i].m_Prev.m_X, m_Snap.m_aCharacters[i].m_Prev.m_Y),
-					vec2(m_Snap.m_aCharacters[i].m_Cur.m_X, m_Snap.m_aCharacters[i].m_Cur.m_Y),
-					Client()->IntraGameTick(g_Config.m_ClDummy));
-				vec2 RenderDiff = PredPos - Sample.m_BeforeRender;
-				vec2 PredDiff = PredPos - CurPos;
-
-				float aMixAmount[2];
-				for(int j = 0; j < 2; j++)
-				{
-					aMixAmount[j] = 1.0f;
-					if(absolute(PredErr[j]) > 0.05f)
-					{
-						aMixAmount[j] = 0.0f;
-						if(absolute(RenderDiff[j]) > 0.01f)
-						{
-							aMixAmount[j] = 1.f - std::clamp(RenderDiff[j] / PredDiff[j], 0.f, 1.f);
-							aMixAmount[j] = 1.f - std::pow(1.f - aMixAmount[j], 1 / 1.2f);
-						}
-					}
-					int64_t TimePassed = time_get() - m_aClients[i].m_aSmoothStart[j];
-					if(in_range(TimePassed, (int64_t)0, Len - 1))
-						aMixAmount[j] = std::min(aMixAmount[j], (float)(TimePassed / (double)Len));
-				}
-				for(int j = 0; j < 2; j++)
-					if(absolute(RenderDiff[j]) < 0.01f && absolute(PredDiff[j]) < 0.01f && absolute(m_aClients[i].m_PrevPredicted.m_Pos[j] - m_aClients[i].m_Predicted.m_Pos[j]) < 0.01f && aMixAmount[j] > aMixAmount[j ^ 1])
-						aMixAmount[j] = aMixAmount[j ^ 1];
-				for(int j = 0; j < 2; j++)
-				{
-					int64_t Remaining = std::min((1.f - aMixAmount[j]) * Len, std::min(time_freq() * 0.700f, (1.f - aMixAmount[j ^ 1]) * Len + time_freq() * 0.300f)); // don't smooth for longer than 700ms, or more than 300ms longer along one axis than the other axis
-					int64_t Start = time_get() - (Len - Remaining);
-					if(!in_range(Start + Len, m_aClients[i].m_aSmoothStart[j], m_aClients[i].m_aSmoothStart[j] + Len))
-					{
-						m_aClients[i].m_aSmoothStart[j] = Start;
-						m_aClients[i].m_aSmoothLen[j] = Len;
-					}
-				}
-			}
+			const int Id = Sample.m_ClientId;
+			const auto &Player = m_aClients[Id];
+			const auto &Character = m_Snap.m_aCharacters[Id];
+			const vec2 Predicted = mix(Player.m_PrevPredicted.m_Pos, Player.m_Predicted.m_Pos, PredIntra);
+			const vec2 Snapshot = mix(vec2(Character.m_Prev.m_X, Character.m_Prev.m_Y), vec2(Character.m_Cur.m_X, Character.m_Cur.m_Y), Intra);
+			m_PlayerMotion.Correct(Id, Correction, Player.m_Predicted.m_Pos, Player.m_PrevPredicted.m_Pos, Predicted, Sample.m_BeforeRender, Snapshot);
 		}
 	}
 
-	// 上一次平滑副本和常规区间由同一轮发布。只变外推输入时保留原样。
-	bool SmoothingReady = SameRegularTick && MatchingSmoothingSource;
+	// m_NewPredictedTick 保留到渲染结束，不能拿它判断本次调用有没有推进。
+	// 缺少连续样本或已经只剩本人时，停止外推旧世界，不把多拍间隔当作一次物理步。
+	const bool Advanced = RealPredTick || (SnapshotBase && m_PredictedTick < FinalTickRegular);
+	const bool SmoothPeers = g_Config.m_QmAntiPingImproved && Predict() && AntiPingPlayers() &&
+				 m_Scene.Characters().Size() > 1;
+	bool SmoothingReady = SmoothPeers && SameRegularTick && MatchingSmoothingSource;
 	bool ReusedSmoothStep = false;
-	CCharacter *pSmoothLocalChar = m_PredSmoothingWorld.GetCharacterById(m_Snap.m_LocalClientId);
-	if(g_Config.m_QmAntiPingImproved &&
-		Predict() && AntiPingPlayers() &&
-		pSmoothLocalChar &&
-		RealPredTick && m_PredictedTick >= MIN_TICK)
+	if(Advanced || !SmoothPeers)
+		m_PlayerMotion.BeginComparison();
+	const bool Consecutive = static_cast<int64_t>(m_PredSmoothingWorld.GameTick()) + 1 == FinalTickRegular;
+	if(SmoothPeers && RealPredTick && Consecutive && m_PredictedTick >= MIN_TICK &&
+		m_PredSmoothingWorld.GetCharacterById(m_Snap.m_LocalClientId))
 	{
-		int PredTime = std::clamp(Client()->GetPredictionTime(), 0, 8000); // Milliseconds for some reason?? TODO: Use more precision
-		const int PredEndTick = FinalTickRegular;
-		const int SmoothTick = PredEndTick;
+		CCharacter *pSmoothLocalChar = m_PredSmoothingWorld.GetCharacterById(m_Snap.m_LocalClientId);
+		const int SmoothTick = FinalTickRegular;
 		m_Collision.SetQmAxiomQuadTick(SmoothTick, Client()->GameTickSpeed());
 
 		CCharacter *pSmoothDummyChar = WithDummy ? m_PredSmoothingWorld.GetCharacterById(m_PredictedDummyId) : nullptr;
@@ -6281,13 +6196,8 @@ void CGameClient::OnPredict()
 				      (!WithDummy || (pSmoothDummyChar && pPredDummyChar && m_PredictedDummyId == m_aLocalIds[!g_Config.m_ClDummy])) &&
 				      m_PredictionPrefix.InputsMatch(SmoothTick - FirstTick, pInputData, pDummyInputData) &&
 				      m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed);
-		if(SameStep && m_PredSmoothingWorld.CopyWorldForSimulation(m_PredictedWorld))
-		{
-			// 同时完成下一轮的比较起点。改为读取新副本，旧角色指针已失效。
-			SmoothingReady = true;
-			ReusedSmoothStep = true;
-		}
-		else
+		ReusedSmoothStep = SameStep;
+		if(!SameStep)
 		{
 			const bool DummyFirst = pSmoothDummyChar && pSmoothDummyChar->GetCid() < pSmoothLocalChar->GetCid();
 			SPredictionInputs{pInputData, pDummyInputData, DummyFirst}.Apply(
@@ -6295,127 +6205,30 @@ void CGameClient::OnPredict()
 			m_PredSmoothingWorld.Tick();
 		}
 
-		m_SmoothedPlayers &= m_Scene.Characters().Members() & m_LastActive;
-		for(const int i : m_Scene.Characters())
+		const int Slot = g_Config.m_ClDummy;
+		const auto Comparison = CPlayerMotion::SComparison::Sample(Client()->PrevGameTick(Slot), Client()->IntraGameTickSincePrev(Slot),
+			FinalTickRegular, Client()->GameTickSpeed(), Client()->GetPredictionTime(), g_Config.m_QmAntiPingUncertaintyScale,
+			g_Config.m_QmAntiPingNegativeBuffer != 0, g_Config.m_QmAntiPingStableDirection != 0);
+		auto &Baseline = SameStep ? m_PredictedWorld : m_PredSmoothingWorld;
+		for(const int Id : m_Scene.Characters())
 		{
-			if(!m_LastActive[i])
+			if(!m_PlayerMotion.Active()[Id] || Id == m_PredictedDummyId || Id == m_Snap.m_LocalClientId)
 				continue;
-
-			if(i == m_PredictedDummyId || i == m_Snap.m_LocalClientId)
-			{
-				m_aClients[i].m_PrevImprovedPredPos = m_aClients[i].m_PrevPredicted.m_Pos;
-				m_aClients[i].m_ImprovedPredPos = m_aClients[i].m_Predicted.m_Pos;
-				continue;
-			}
-
-			CCharacter *pChar = m_PredSmoothingWorld.GetCharacterById(i);
-			if(!pChar)
-				continue;
-
-			vec2 PredPos = m_aClients[i].m_RegularPredicted.m_Pos;
-
-			vec2 PrevPredPos = pChar->Core()->m_Pos;
-
-			// Cursed hack to get the game tick consistently
-			int GameTick = Client()->GameTick(g_Config.m_ClDummy) + (int)Client()->IntraGameTick(g_Config.m_ClDummy);
-			static int s_PrevGameTick = 0;
-			if(s_PrevGameTick == GameTick)
-				GameTick++;
-			s_PrevGameTick = Client()->GameTick(g_Config.m_ClDummy) + (int)Client()->IntraGameTick(g_Config.m_ClDummy);
-
-			const auto &Track = m_aPositionTracks[i];
-			CPositionTrack::SMotion Motion;
-			if(!Track.Motion(GameTick, PredEndTick, Motion))
-			{
-				m_aClients[i].m_PrevImprovedPredPos = PrevPredPos;
-				m_aClients[i].m_ImprovedPredPos = PredPos;
-				m_SmoothedPlayers.reset(i);
-				continue;
-			}
-			const vec2 ServerPos = Track.At(GameTick).m_Pos;
-			const vec2 PrevServerPos = Track.At(GameTick - 1).m_Pos;
-			const vec2 PredDir = normalize(PredPos - ServerPos);
-			const vec2 LastDir = normalize(PrevPredPos - ServerPos);
-			const float HistoryDistance = Motion.m_Distance;
-			float Sigma = 1.5f; // Can be adjusted
-			float SigmaScale = length(PredPos - ServerPos) / HistoryDistance;
-			if(SigmaScale > 0)
-				Sigma /= SigmaScale;
-			float TrustFactor = std::max(0.0f, 1.0f - (std::sqrt(Motion.m_Variance) / Sigma));
-			vec2 TrustedVector = Motion.m_Direction;
-
-			// Detect mispredictions
-			float Confidence = 1.0f;
-			if(PredDir == vec2(0, 0))
-			{
-				Confidence = 1.0f;
-			}
-			else
-			{
-				Confidence = std::max(0.0f, dot(LastDir, PredDir));
-				Confidence = std::pow(Confidence, 4.0f); // Can be adjusted
-			}
-			float Uncertainty = 1.0f - Confidence;
-			float TickDuration = (float)1000 / (float)Client()->GameTickSpeed();
-
-			// Manage uncertainty value
-			float PredTimeScale = (float)g_Config.m_QmAntiPingUncertaintyScale / 100.0f;
-			float TickSize = TickDuration / ((float)PredTime * PredTimeScale); // 20ms / PredTime
-			float PrevConfidence = 1.0f - m_aClients[i].m_Uncertainty;
-			float NewConfidence = PrevConfidence - Uncertainty + TickSize;
-			float MinConfidence = g_Config.m_QmAntiPingNegativeBuffer ? -1.0f : 0.0f;
-			NewConfidence = std::clamp(NewConfidence, MinConfidence, 1.0f); // A certain about of "negative buffer" is allowed
-			m_aClients[i].m_Uncertainty = 1.0f - NewConfidence;
-			NewConfidence = std::max(0.0f, NewConfidence);
-
-			// Decompose prediction vector into 2 components based on the trusted vector
-			vec2 PredVector = PredPos - ServerPos;
-			vec2 Forward = normalize(TrustedVector);
-			float DotPf = std::max(0.0f, dot(normalize(PredVector), Forward));
-			vec2 ConfidenceParallel = Forward * DotPf * length(PredVector);
-			if(DotPf == 0.0f)
-				ConfidenceParallel = vec2(0, 0);
-			vec2 ConfidencePerp = PredVector - ConfidenceParallel;
-
-			if(!g_Config.m_QmAntiPingStableDirection)
-				TrustFactor = 0.0f;
-
-			vec2 ConfidenceVector = ConfidenceParallel * std::max(TrustFactor, NewConfidence) + ConfidencePerp * NewConfidence;
-
-			// Minor safe guard against insane predictions
-			if(length(ConfidenceVector) > HistoryDistance)
-				ConfidenceVector = mix(normalize(ConfidenceVector) * HistoryDistance, ConfidenceVector, NewConfidence);
-
-			vec2 ConfidencePos = ServerPos + ConfidenceVector;
-
-			// Clamp final position to bounding box
-			ConfidencePos.x = std::clamp(ConfidencePos.x, Motion.m_Min.x, Motion.m_Max.x);
-			ConfidencePos.y = std::clamp(ConfidencePos.y, Motion.m_Min.y, Motion.m_Max.y);
-
-			m_aClients[i].m_PrevImprovedPredPos = m_aClients[i].m_ImprovedPredPos;
-			m_aClients[i].m_ImprovedPredPos = ConfidencePos;
-			if(distance(ServerPos, PrevServerPos) > 600.0f || distance(m_aClients[i].m_PrevImprovedPredPos, m_aClients[i].m_ImprovedPredPos) > 600.0f)
-			{
-				m_aClients[i].m_PrevImprovedPredPos = m_aClients[i].m_ImprovedPredPos;
-			}
-			m_SmoothedPlayers.set(i);
+			if(const auto *pChar = Baseline.GetCharacterById(Id))
+				m_PlayerMotion.Compare(Id, Comparison, m_aClients[Id].m_RegularPredicted.m_Pos, pChar->Core()->m_Pos);
 		}
 	}
-	if(!SmoothingReady && m_NewPredictedTick && g_Config.m_QmAntiPingImproved)
+	if(SmoothPeers && Advanced && !SmoothingReady)
 	{
-		if(!m_PredSmoothingWorld.CopyWorldForSimulation(m_PredictedWorld))
-			return;
-		SmoothingReady = true;
+		// 辅助画面取样失败不能使本拍已完成的本人预测失效，也不能再借用复制前的指针。
+		SmoothingReady = m_PredSmoothingWorld.CopyWorldForSimulation(m_PredictedWorld);
+		if(!SmoothingReady)
+			DiscardPredictionWorld(m_PredSmoothingWorld);
 	}
+	else if(!SmoothPeers && m_PredSmoothingWorld.GameTick() != 0)
+		DiscardPredictionWorld(m_PredSmoothingWorld);
 
-	if(m_NewPredictedTick)
-	{
-		for(const int i : m_Scene.Characters())
-			m_aLastPos[i] = m_aClients[i].m_Predicted.m_Pos;
-		m_LastActive = m_Scene.Characters().Members();
-	}
-	else
-		m_LastActive &= m_Scene.Characters().Members();
+	m_PlayerMotion.Publish(m_Scene.Characters(), Advanced, [&](int Id) { return m_aClients[Id].m_Predicted.m_Pos; });
 
 	if(CheckPrediction && FastInputTicks == 0 && m_PredictedTick == Client()->PredGameTick(g_Config.m_ClDummy))
 	{
@@ -6456,7 +6269,7 @@ void CGameClient::OnPredict()
 	if(TrackPrefix && m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed))
 		m_PredictionPrefix.Publish(Context, FinalTickRegular, Revision, SmoothingReady, ForkFastInput, History);
 
-	if(m_NewPredictedTick)
+	if(RealPredTick)
 		m_Ghost.OnNewPredictedSnapshot();
 
 	const double TotalMs = PredictionTimer.ElapsedMs();
@@ -6779,7 +6592,7 @@ SSkinBlendSample CGameClient::CClientData::SkinBlend(std::chrono::nanoseconds No
 	return m_SkinTransition.Blend().Sample(Now, g_Config.m_QmSkinChangeTransition ? g_Config.m_QmSkinChangeTransitionMs : 0);
 }
 
-void CGameClient::CClientData::Reset(CPositionTrack &Track)
+void CGameClient::CClientData::Reset()
 {
 	m_RenderInfoSkinDescriptor = {};
 	m_RenderInfoFallbackResidencyDescriptor = {};
@@ -6850,9 +6663,8 @@ void CGameClient::CClientData::Reset(CPositionTrack &Track)
 	std::fill(std::begin(m_aSwitchStates), std::end(m_aSwitchStates), 0);
 
 	m_Snapped.m_Tick = -1;
-	m_Evolved.m_Tick = -1;
+	m_Evolved.Reset();
 
-	ResetPredictionSamples(*this, Track, vec2(0, 0));
 	m_SpecCharPresent = false;
 	m_SpecChar = vec2(0.0f, 0.0f);
 
@@ -7609,7 +7421,7 @@ void CGameClient::UpdatePrediction()
 			if(Tick < LastTick)
 				for(const int i : m_GameWorld.CharacterIds())
 					if(CCharacter *pChar = m_GameWorld.GetCharacterById(i))
-						m_aPositionTracks[i].Record(Tick, pChar->Core()->m_Pos);
+						m_PlayerMotion.Record(i, Tick, pChar->Core()->m_Pos);
 		}
 	}
 	else
@@ -7627,7 +7439,7 @@ void CGameClient::UpdatePrediction()
 	const int SnapshotTick = Client()->GameTick(g_Config.m_ClDummy);
 	for(const int i : m_GameWorld.CharacterIds())
 		if(CCharacter *pChar = m_GameWorld.GetCharacterById(i))
-			m_aPositionTracks[i].Record(SnapshotTick, pChar->Core()->m_Pos);
+			m_PlayerMotion.Record(i, SnapshotTick, pChar->Core()->m_Pos);
 
 	// update the local gameworld with the new snapshot
 	m_GameWorld.NetObjBegin(m_Teams, m_Snap.m_LocalClientId);
@@ -7651,9 +7463,7 @@ void CGameClient::UpdatePrediction()
 	m_PredictedDummyId = -1;
 	m_GameWorld.m_PredictedEvents.Clear();
 	m_PreviousPrediction.Clear();
-	m_LastActive.reset();
-	m_SmoothedPlayers.reset();
-	DiscardPredictionView(*this, m_Scene, m_aPositionTracks, false);
+	DiscardPredictionView(*this, m_Scene, m_PlayerMotion, false);
 }
 
 void CGameClient::SampleSpectatorCursor()
@@ -7756,7 +7566,7 @@ void CGameClient::UpdateRenderedCharacters()
 	const float PredIntra = Client()->PredIntraGameTick(Connection);
 	const int PredTick = Client()->PredGameTick(Connection);
 	using ESource = CClientScene::ESource;
-	CScenePositionSampler Sampler(*this, m_aPositionTracks, m_InputPreview);
+	CScenePositionSampler Sampler(*this, m_PlayerMotion, m_InputPreview);
 	const auto *pLocal = m_PredictedWorld.GetCharacterById(m_Snap.m_LocalClientId);
 	Client()->m_IsLocalFrozen = pLocal && pLocal->m_FreezeTime > 0;
 	const bool Qpi = !Spectator && UseQpiFrame(PredTick, Client()->m_IsLocalFrozen);
@@ -7766,7 +7576,7 @@ void CGameClient::UpdateRenderedCharacters()
 	m_Scene.PublishTime({Client()->PrevGameTick(Connection), Client()->GameTickTime(Connection), PredTick, PredIntra,
 				    Predicting ? Client()->GetPredictionTick() : PredTick, Client()->GameTickSpeed(), Gunfire, Paused, PredictProjectiles},
 		Lead);
-	const auto &Phase = m_Scene.Time().Phase(true);
+	const auto &QpiPhase = m_Scene.Time().Phase(true);
 	const bool AllAhead = m_InputPreview.m_AllPlayers;
 	for(const int i : m_Scene.PositionCandidates(m_FastPractice.ParticipantIds()))
 	{
@@ -7785,7 +7595,10 @@ void CGameClient::UpdateRenderedCharacters()
 		const bool Local = Sampler.IsLocal(i) || IsPracticeParticipant;
 		const bool ShowOriginal = !Local && Ghosts.m_ShowOthers && Ghosts.m_Swap && !(Player.m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts);
 		const bool ShowSnapshot = ShowOriginal || (!Local && g_Config.m_QmUnpredOthersInFreeze && Client()->m_IsLocalFrozen);
-		const auto *pQpi = UsePrediction && !ShowSnapshot && Qpi ? (AllAhead && !pLinked ? m_QpiFrame.Find(i, true) : pLinked) : nullptr;
+		const bool Preview = UsePrediction && !ShowSnapshot && Qpi;
+		const bool Releasing = Preview && !Local && !AllAhead && !pLinked && m_QpiFrame.Releasing(i);
+		const auto *pQpi = Preview ? (!pLinked && (AllAhead || Releasing) ? m_QpiFrame.Find(i, true) : pLinked) : nullptr;
+		const auto Phase = Releasing ? m_QpiFrame.ReleasePhase(i, PredIntra, Lead) : QpiPhase;
 		const auto *pAhead = pQpi && Phase.m_Ahead ? pQpi : nullptr;
 		if(g_Config.m_QmMotionProbe && i == m_Snap.m_LocalClientId && UsePrediction && !Spectator && !Practice &&
 			Client()->State() == IClient::STATE_ONLINE && m_PredictedTick == PredTick && m_PredictedWorld.GameTick() == PredTick)
@@ -7806,6 +7619,8 @@ void CGameClient::UpdateRenderedCharacters()
 				Out.m_Cur = Snap.m_Cur;
 			} }, pAhead ? &pAhead->m_Core : nullptr);
 		Frame.m_UsesQpi = pQpi != nullptr;
+		if(Releasing)
+			Frame.m_ReleaseIntra = Phase.m_Intra;
 		if(pAhead)
 		{
 			Frame.m_AheadEffects = pAhead->m_Effects;
@@ -7876,8 +7691,8 @@ void CGameClient::UpdateRenderedCharacters()
 					Pos = Sampler.Freeze(i);
 				else if(Sampler.m_FastOthers && !g_Config.m_QmAntiPingImproved)
 					Pos = Sampler.Fast(i);
-				else if(g_Config.m_QmAntiPingImproved && m_SmoothedPlayers[i])
-					Pos = mix(Player.m_PrevImprovedPredPos, Player.m_ImprovedPredPos, PredIntra);
+				else if(g_Config.m_QmAntiPingImproved && m_PlayerMotion.Filtered(i))
+					Pos = m_PlayerMotion.Position(i, PredIntra);
 				else if(g_Config.m_ClAntiPingSmooth)
 					Pos = Sampler.Smooth(i);
 				else if(g_Config.m_QmRemoveAnti)
@@ -7979,93 +7794,24 @@ void CGameClient::HandlePredictedEvents(const int Tick)
 
 void CGameClient::DetectStrongHook()
 {
-	CQmAxiomQuadTimeScope QuadTime(m_Collision, Client()->PrevGameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
-	// attempt to detect strong/weak between players
-	for(int FromPlayer = 0; FromPlayer < MAX_CLIENTS; FromPlayer++)
+	const int PrevTick = Client()->PrevGameTick(g_Config.m_ClDummy);
+	const int Tick = Client()->GameTick(g_Config.m_ClDummy);
+	const auto &Characters = m_Scene.Characters();
+	for(const int FromId : Characters)
 	{
-		if(!m_Snap.m_aCharacters[FromPlayer].m_Active)
+		const auto &From = m_Snap.m_aCharacters[FromId];
+		const int ToId = From.m_Prev.m_HookedPlayer;
+		if(!Characters.Contains(ToId))
 			continue;
-		int ToPlayer = m_Snap.m_aCharacters[FromPlayer].m_Prev.m_HookedPlayer;
-		if(ToPlayer < 0 || ToPlayer >= MAX_CLIENTS || !m_Snap.m_aCharacters[ToPlayer].m_Active || ToPlayer != m_Snap.m_aCharacters[FromPlayer].m_Cur.m_HookedPlayer)
-			continue;
-		if(absolute(std::min(m_aLastUpdateTick[ToPlayer], m_aLastUpdateTick[FromPlayer]) - Client()->GameTick(g_Config.m_ClDummy)) < Client()->GameTickSpeed() / 4)
-			continue;
-		if(m_Snap.m_aCharacters[FromPlayer].m_Prev.m_Direction != m_Snap.m_aCharacters[FromPlayer].m_Cur.m_Direction || m_Snap.m_aCharacters[ToPlayer].m_Prev.m_Direction != m_Snap.m_aCharacters[ToPlayer].m_Cur.m_Direction)
-			continue;
-
-		CCharacter *pFromCharWorld = m_GameWorld.GetCharacterById(FromPlayer);
-		CCharacter *pToCharWorld = m_GameWorld.GetCharacterById(ToPlayer);
-		if(!pFromCharWorld || !pToCharWorld)
-			continue;
-
-		m_aLastUpdateTick[ToPlayer] = m_aLastUpdateTick[FromPlayer] = Client()->GameTick(g_Config.m_ClDummy);
-
-		float aPredictErr[2];
-		CCharacterCore ToCharCur;
-		ToCharCur.Read(&m_Snap.m_aCharacters[ToPlayer].m_Cur);
-
-		CWorldCore World;
-
-		for(int Direction = 0; Direction < 2; Direction++)
-		{
-			CCharacterCore ToChar = pFromCharWorld->GetCore();
-			ToChar.Init(&World, Collision(), &m_Teams);
-			World.m_apCharacters[ToPlayer] = &ToChar;
-			ToChar.Read(&m_Snap.m_aCharacters[ToPlayer].m_Prev);
-
-			CCharacterCore FromChar = pFromCharWorld->GetCore();
-			FromChar.Init(&World, Collision(), &m_Teams);
-			World.m_apCharacters[FromPlayer] = &FromChar;
-			FromChar.Read(&m_Snap.m_aCharacters[FromPlayer].m_Prev);
-
-			for(int Tick = Client()->PrevGameTick(g_Config.m_ClDummy); Tick < Client()->GameTick(g_Config.m_ClDummy); Tick++)
-			{
-				m_Collision.SetQmAxiomQuadTick(Tick + 1, Client()->GameTickSpeed());
-				if(Direction == 0)
-				{
-					FromChar.Tick(false);
-					ToChar.Tick(false);
-				}
-				else
-				{
-					ToChar.Tick(false);
-					FromChar.Tick(false);
-				}
-				FromChar.Move();
-				FromChar.Quantize();
-				ToChar.Move();
-				ToChar.Quantize();
-			}
-			aPredictErr[Direction] = distance(ToChar.m_Vel, ToCharCur.m_Vel);
-		}
-		const float LOW = 0.0001f;
-		const float HIGH = 0.07f;
-		if(aPredictErr[1] < LOW && aPredictErr[0] > HIGH)
-		{
-			if(m_CharOrder.HasStrongAgainst(ToPlayer, FromPlayer))
-			{
-				if(ToPlayer != m_Snap.m_LocalClientId)
-					m_CharOrder.GiveWeak(ToPlayer);
-				else
-					m_CharOrder.GiveStrong(FromPlayer);
-			}
-		}
-		else if(aPredictErr[0] < LOW && aPredictErr[1] > HIGH)
-		{
-			if(m_CharOrder.HasStrongAgainst(FromPlayer, ToPlayer))
-			{
-				if(ToPlayer != m_Snap.m_LocalClientId)
-					m_CharOrder.GiveStrong(ToPlayer);
-				else
-					m_CharOrder.GiveWeak(FromPlayer);
-			}
-		}
+		const auto &To = m_Snap.m_aCharacters[ToId];
+		m_CharOrder.DetectStrongHook(m_GameWorld, m_Teams, m_Snap.m_LocalClientId, PrevTick, Tick,
+			{FromId, From.m_Prev, From.m_Cur}, {ToId, To.m_Prev, To.m_Cur});
 	}
 }
 
 vec2 CGameClient::GetSmoothPos(int ClientId)
 {
-	return CScenePositionSampler(*this, m_aPositionTracks, m_InputPreview).Smooth(ClientId);
+	return CScenePositionSampler(*this, m_PlayerMotion, m_InputPreview).Smooth(ClientId);
 }
 
 bool CGameClient::UseQpiFrame(int Tick, bool Frozen) const

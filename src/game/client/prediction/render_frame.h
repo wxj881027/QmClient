@@ -69,13 +69,20 @@ public:
 	{
 		const bool Paired = m_Shots == EShots::READY && static_cast<int64_t>(m_GameTick) + 1 == ItemTick;
 		const bool FromSnapshot = m_Shots == EShots::SNAPSHOT_PREVIEW && m_GameTick == ItemTick && Ahead;
+		const auto Phase = [&](int Owner) {
+			const auto Chosen = Selected(Owner);
+			// 已确认的快照只有一个新生区间，存放在直接射击的第一段。
+			if(FromSnapshot)
+				return Chosen == EShotPhase::AHEAD ? EShotPhase::REGULAR : EShotPhase::BASE;
+			return Chosen;
+		};
 		if((Paired || FromSnapshot) && PredictProjectiles)
-			m_ProjectileStep.Visit(m_vProjectiles, Paired && Ahead, [&](const SProjectile &Shot) { return Selected(Shot.m_Data.m_Owner); }, Projectile);
+			m_ProjectileStep.Visit(m_vProjectiles, Paired && Ahead, [&](const SProjectile &Shot) { return Phase(Shot.m_Data.m_Owner); }, Projectile);
 		else
 			for(const auto &Shot : m_vProjectiles)
 				Projectile(Shot);
 		if(Paired || FromSnapshot)
-			m_LaserStep.Visit(m_vLasers, Paired && Ahead, [&](const CLaserData &Shot) { return Selected(Shot.m_Owner); }, Laser);
+			m_LaserStep.Visit(m_vLasers, Paired && Ahead, [&](const CLaserData &Shot) { return Phase(Shot.m_Owner); }, Laser);
 		else
 			for(const auto &Shot : m_vLasers)
 				Laser(Shot);

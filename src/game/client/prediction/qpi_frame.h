@@ -37,6 +37,34 @@ private:
 	std::array<SCharacter, MAX_CLIENTS> m_aCharacters{};
 	CClientIdSet m_Present;
 	CClientIdSet m_Linked;
+
+	// 关联解除后只调整显示时刻，位置仍在物理生成的相邻端点上取样。
+	// 只从上一拍最终的关系接续，同拍预览换目标不能给被替换的角色留下提前量。
+	static constexpr int RELEASE_TICKS = 8;
+	int m_PublishedTick = -1;
+	CClientIdSet m_Releasing;
+	std::array<int, MAX_CLIENTS> m_aLastLinked{};
+
+	void AdvanceLinks(int Tick, int LocalId, bool All)
+	{
+		if(All || LocalId != m_LocalId || m_PublishedTick < 0 || Tick < m_PublishedTick || Tick - m_PublishedTick > RELEASE_TICKS)
+			m_Releasing.clear();
+		else
+		{
+			if(Tick != m_PublishedTick)
+				m_Linked.VisitSnapshot([&](int Id) {
+					if(Id != LocalId)
+					{
+						m_aLastLinked[Id] = m_PublishedTick;
+						m_Releasing.insert(Id);
+					}
+				});
+			for(int Id : m_Releasing)
+				if(!m_Present.contains(Id) || Tick - m_aLastLinked[Id] > RELEASE_TICKS)
+					m_Releasing.erase(Id);
+		}
+		m_PublishedTick = Tick;
+	}
 	int m_LocalId = -1;
 	int m_Tick = -1;
 
@@ -47,6 +75,14 @@ public:
 		Invalidate();
 		m_RegularTick = -1;
 		m_RegularLocalId = -1;
+		m_PublishedTick = -1;
+		m_Releasing.clear();
+	}
+	void Forget(int Id)
+	{
+		m_Linked.erase(Id);
+		m_Releasing.erase(Id);
+		m_Present.erase(Id);
 	}
 	bool Ready(int Tick, int LocalId) const { return Tick >= 0 && m_Tick == Tick && m_LocalId == LocalId; }
 
@@ -88,16 +124,33 @@ public:
 	void Publish(int Tick, int LocalId, bool All, F &&Read)
 	{
 		// 先收齐物理接触和跨拍挂钩，再决定需要提取哪些角色。后加入的桥接者也能连通整组。
+		AdvanceLinks(Tick, LocalId, All);
 		m_Linked.clear();
 		m_Interactions.VisitGroup(LocalId, [&](int Id) {
 			if(m_Present.contains(Id))
 				m_Linked.insert(Id);
 		});
 		if(!All)
+		{
 			m_Present = m_Linked;
+			m_Releasing.VisitSnapshot([&](int Id) { m_Present.insert(Id); });
+		}
 		m_Present.VisitSnapshot([&](int Id) { Read(Id, m_aCharacters[Id]); });
 		m_LocalId = LocalId;
 		m_Tick = Tick;
+	}
+
+	// 已解除关系的角色不再参与锤醒、碰撞和钩子判断。显示时钟在八拍内单调回归，
+	// 不按帧累计，跳帧、同拍重瞄与分身小窗不会改变进度。
+	bool Releasing(int Id) const
+	{
+		return m_Tick >= 0 && m_Releasing.contains(Id) && !m_Linked.contains(Id);
+	}
+	CClientSceneTime::SPhase ReleasePhase(int Id, float Intra, float Lead) const
+	{
+		const int Age = m_Tick - m_aLastLinked[Id] - 1;
+		const float Factor = 1.0f - (static_cast<float>(Age) + Intra) / RELEASE_TICKS;
+		return CClientSceneTime::SPhase::Sample(Intra, Lead * Factor);
 	}
 
 	const SCharacter *Find(int Id, bool All) const

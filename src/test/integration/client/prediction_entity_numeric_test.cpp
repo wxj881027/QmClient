@@ -1,5 +1,3 @@
-#include <base/str.h>
-
 #include <generated/protocol.h>
 
 #include <game/client/laser_data.h>
@@ -12,7 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
-#include <test/support/prediction_collision_map.h>
+#include <test/support/prediction_quad_map.h>
 #include <test/support/prediction_world.h>
 
 #include <cmath>
@@ -21,68 +19,6 @@
 
 namespace
 {
-	class CLaserQuadTestMap : public CPredictionCollisionMap
-	{
-		CMapItemLayerQuads m_QuadLayer{};
-		CQuad m_Quad{};
-		const int m_QuadItem = CPredictionCollisionMap::NumItems();
-
-	public:
-		CLaserQuadTestMap()
-		{
-			auto *pGroup = static_cast<CMapItemGroup *>(CPredictionCollisionMap::GetItem(0));
-			++pGroup->m_NumLayers;
-			m_QuadLayer.m_Layer.m_Type = LAYERTYPE_QUADS;
-			m_QuadLayer.m_Version = 2;
-			m_QuadLayer.m_NumQuads = 1;
-			m_QuadLayer.m_Data = CPredictionCollisionMap::NumData();
-			StrToInts(m_QuadLayer.m_aName, std::size(m_QuadLayer.m_aName), "QHook");
-			m_Quad.m_PosEnv = m_Quad.m_ColorEnv = -1;
-			m_Quad.m_aPoints[0] = ivec2(f2fx(32), f2fx(32));
-			m_Quad.m_aPoints[1] = ivec2(f2fx(64), f2fx(32));
-			m_Quad.m_aPoints[2] = ivec2(f2fx(32), f2fx(64));
-			m_Quad.m_aPoints[3] = ivec2(f2fx(64), f2fx(64));
-			m_Quad.m_aPoints[4] = ivec2(f2fx(48), f2fx(48));
-			for(auto &Color : m_Quad.m_aColors)
-				Color = CColor(255, 255, 255, 255);
-		}
-
-		int NumData() const override { return m_QuadLayer.m_Data + 1; }
-		int GetDataSize(int Index) const override
-		{
-			return Index == m_QuadLayer.m_Data ? static_cast<int>(sizeof(m_Quad)) : CPredictionCollisionMap::GetDataSize(Index);
-		}
-		void *GetData(int Index) override
-		{
-			return Index == m_QuadLayer.m_Data ? &m_Quad : CPredictionCollisionMap::GetData(Index);
-		}
-		int NumItems() const override { return m_QuadItem + 1; }
-		int GetItemSize(int Index) override
-		{
-			return Index == m_QuadItem ? static_cast<int>(sizeof(m_QuadLayer)) : CPredictionCollisionMap::GetItemSize(Index);
-		}
-		void *GetItem(int Index, int *pType = nullptr, int *pId = nullptr) override
-		{
-			if(Index != m_QuadItem)
-				return CPredictionCollisionMap::GetItem(Index, pType, pId);
-			if(pType)
-				*pType = MAPITEMTYPE_LAYER;
-			if(pId)
-				*pId = m_QuadItem - 1;
-			return &m_QuadLayer;
-		}
-		void GetType(int Type, int *pStart, int *pNum) override
-		{
-			CPredictionCollisionMap::GetType(Type, pStart, pNum);
-			if(Type == MAPITEMTYPE_LAYER)
-				++*pNum;
-		}
-		int FindItemIndex(int Type, int Id) override
-		{
-			return Type == MAPITEMTYPE_LAYER && Id == m_QuadItem - 1 ? m_QuadItem : CPredictionCollisionMap::FindItemIndex(Type, Id);
-		}
-	};
-
 	CProjectileData ProjectileData(int StartTick, int Type = WEAPON_GUN)
 	{
 		CProjectileData Data{};
@@ -281,7 +217,7 @@ TEST(PredictionEntityNumeric, LocalLaserComputedOutOfRangeEndpointIsRemovedBefor
 
 TEST(PredictionEntityNumeric, LaserCollisionAllocationFailureDiscardsShotWithoutRetry)
 {
-	CLaserQuadTestMap Map;
+	CPredictionQuadMap Map;
 	CLayers Layers;
 	Layers.Init(&Map, false);
 	CCollision Collision;

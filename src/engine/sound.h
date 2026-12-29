@@ -9,6 +9,7 @@
 #include <engine/kernel.h>
 #include <engine/storage.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -113,6 +114,35 @@ public:
 		CVoiceShapeRectangle m_Rectangle{};
 	};
 
+	// 由单个提交者持有，不借用地图或 PCM。缓存只证明一次更新没有可见变化，不能替代真实播放游标。
+	class CVoiceUpdateCache
+	{
+		friend class CSound;
+		static constexpr size_t CAPACITY = 256;
+		struct STimeline
+		{
+			int m_Frames;
+			int m_Rate;
+			int m_LoopStart;
+			float m_Threshold;
+		};
+		struct SState
+		{
+			uint64_t m_Revision = 0;
+			CVoiceHandle m_Handle;
+			vec2 m_Position;
+			int m_Volume;
+			STimeline m_Timeline;
+		};
+		const ISound *m_pOwner = nullptr;
+		std::array<SState, CAPACITY> m_aStates{};
+
+	public:
+		CVoiceUpdateCache() = default;
+		CVoiceUpdateCache(const CVoiceUpdateCache &) = delete;
+		CVoiceUpdateCache &operator=(const CVoiceUpdateCache &) = delete;
+	};
+
 	static constexpr size_t VOICE_BATCH_SIZE = 32;
 	struct SVoiceUpdate
 	{
@@ -149,7 +179,7 @@ public:
 	virtual void SetChannel(int ChannelId, float Volume, float Panning) = 0;
 	virtual void SetListenerPosition(vec2 Position) = 0;
 
-	virtual void UpdateVoices(std::span<const SVoiceUpdate> Updates) = 0;
+	virtual void UpdateVoices(std::span<const SVoiceUpdate> Updates, CVoiceUpdateCache *pCache = nullptr) = 0;
 	virtual void SetVoiceVolume(CVoiceHandle Voice, float Volume) = 0;
 	virtual void SetVoiceFalloff(CVoiceHandle Voice, float Falloff) = 0;
 	virtual void SetVoicePosition(CVoiceHandle Voice, vec2 Position) = 0;

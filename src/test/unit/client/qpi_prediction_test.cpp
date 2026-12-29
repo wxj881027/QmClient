@@ -216,6 +216,76 @@ TEST(QpiFrame, ARealHammerHitSurvivesReaimButThePreviousPreviewTargetDoesNot)
 	EXPECT_EQ(Frame.Find(5, false), nullptr);
 }
 
+TEST(QpiFrame, ReleasedPeerKeepsTheDisplayedTimeAtBothBoundariesWithoutRemainingLinked)
+{
+	CQpiFrame Frame;
+	const auto Publish = [&](int Tick, int Target) {
+		Frame.Begin(Tick, 3);
+		Frame.Track(3, -1, -1, Target, -1, -1);
+		Frame.Track(4, -1, -1, -1, -1, -1);
+		Frame.Publish(Tick, 3, false, [&](int, auto &Actor) { Actor.m_Core.m_X = Tick; });
+	};
+	Publish(600, 4);
+	EXPECT_FALSE(Frame.Releasing(4));
+	float Previous = 601.0f;
+	for(int Tick = 601; Tick <= 608; ++Tick)
+	{
+		Frame.Invalidate();
+		Publish(Tick, -1);
+		ASSERT_TRUE(Frame.Releasing(4));
+		EXPECT_EQ(Frame.Find(4, false), nullptr);
+		ASSERT_NE(Frame.Find(4, true), nullptr);
+		EXPECT_EQ(Frame.Find(4, true)->m_Core.m_X, Tick);
+		for(int Step = 0; Step <= 40; ++Step)
+		{
+			const auto Phase = Frame.ReleasePhase(4, Step / 40.0f, 1.0f);
+			const float Current = Phase.Elapsed(Tick, 0);
+			if(Step == 0)
+				EXPECT_FLOAT_EQ(Current, Previous);
+			else
+				EXPECT_GT(Current, Previous);
+			Previous = Current;
+		}
+	}
+	EXPECT_FLOAT_EQ(Previous, 608.0f);
+	Publish(609, -1);
+	EXPECT_FALSE(Frame.Releasing(4));
+	EXPECT_EQ(Frame.Find(4, true), nullptr);
+}
+
+TEST(QpiFrame, ReaimReleaseReconnectAndSlotReuseDoNotCarryStalePreviewTargets)
+{
+	CQpiFrame Frame;
+	const auto Publish = [&](int Tick, int Target) {
+		Frame.Begin(Tick, 3);
+		for(int Id : {3, 4, 5})
+			Frame.Track(Id, -1, -1, Id == 3 ? Target : -1, -1, -1);
+		Frame.Publish(Tick, 3, false, [](int, auto &) {});
+	};
+	Publish(6, 4);
+	Publish(6, 5);
+	Publish(7, -1);
+	EXPECT_FALSE(Frame.Releasing(4));
+	ASSERT_TRUE(Frame.Releasing(5));
+	const auto Before = Frame.ReleasePhase(5, 0.5f, 0.75f);
+	Publish(7, 5);
+	EXPECT_FALSE(Frame.Releasing(5));
+	ASSERT_NE(Frame.Find(5, false), nullptr);
+	Publish(7, -1);
+	ASSERT_TRUE(Frame.Releasing(5));
+	EXPECT_FLOAT_EQ(Frame.ReleasePhase(5, 0.5f, 0.75f).m_Intra, Before.m_Intra);
+	Frame.Forget(5);
+	Publish(8, -1);
+	EXPECT_FALSE(Frame.Releasing(5));
+	EXPECT_EQ(Frame.Find(5, true), nullptr);
+	Publish(9, 5);
+	Publish(4, -1);
+	EXPECT_FALSE(Frame.Releasing(5));
+	Publish(5, 5);
+	Publish(40, -1);
+	EXPECT_FALSE(Frame.Releasing(5));
+}
+
 TEST(QpiClock, LargeMapCoordinatesKeepSingleUnitCorrections)
 {
 	SQpiOutcome A{};

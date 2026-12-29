@@ -688,7 +688,12 @@ void CItems::RenderView(const CScreenRect &ScreenRect)
 	{
 		const auto &Scene = GameClient()->Scene();
 		const auto &Time = Scene.Time();
-		Previous.VisitShots(Time.ItemTick(), Time.Phase(true).m_Ahead, Time.PredictProjectiles(), [&](int Owner) { return Scene.UsesQpi(Owner) && !GameClient()->IsOtherTeam(Owner); }, [&](const auto &Shot) { DrawProjectile(Shot.m_Data, Shot.m_Id); }, DrawLaser);
+		const auto ShotPhase = [&](int Owner) {
+			if(!Scene.UsesQpi(Owner) || GameClient()->IsOtherTeam(Owner))
+				return EShotPhase::BASE;
+			return Scene.Phase(Owner).m_Ahead ? EShotPhase::AHEAD : EShotPhase::REGULAR;
+		};
+		Previous.VisitShots(Time.ItemTick(), Time.Phase(true).m_Ahead, Time.PredictProjectiles(), ShotPhase, [&](const auto &Shot) { DrawProjectile(Shot.m_Data, Shot.m_Id); }, DrawLaser);
 	}
 	else if(Sources.m_Shots == EItemWorld::PRACTICE)
 	{

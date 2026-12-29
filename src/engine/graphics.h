@@ -1073,11 +1073,17 @@ public:
 		vec2 m_Offset;
 		ColorRGBA m_Color;
 	};
+	struct STextBody
+	{
+		vec2 m_Offset;
+		ColorRGBA m_TextColor;
+		ColorRGBA m_OutlineColor;
+	};
 	static constexpr unsigned MAX_TEXT_OUTLINES = 64;
 	virtual bool SupportsTextStream() const { return false; }
 	virtual bool RenderTextStream(std::span<const STextCharQuad> Quads, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &TextColor, const ColorRGBA &OutlineColor) { return false; }
 	virtual bool SupportsTextOutlines() const { return false; }
-	virtual bool RenderTextOutlines(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const STextOutlineLayer *pLayers, unsigned Count) { return false; }
+	virtual bool RenderTextLayers(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, std::span<const STextOutlineLayer> Layers, const STextBody &Body) { return false; }
 
 	virtual void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) = 0;
 	// Render a media-island SDF quad in a supported programmable backend.

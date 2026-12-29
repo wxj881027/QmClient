@@ -4793,6 +4793,8 @@ if(CLIENT)
     prediction/input_preview.h
     prediction/input_step.h
     prediction/interactions.h
+    prediction/player_motion.cpp
+    prediction/player_motion.h
     prediction/position_track.h
     prediction/pre_input_history.h
     prediction/prediction_prefix.h
@@ -4804,6 +4806,8 @@ if(CLIENT)
     prediction/qpi_samples.h
     prediction/render_frame.h
     prediction/shot_interval.h
+    prediction/snapshot_evolution.cpp
+    prediction/snapshot_evolution.h
     prediction/switch_timeline.h
     prediction/tick_shift.h
     projectile_data.cpp
@@ -7071,6 +7075,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/voice_spatial_utils_test.cpp
   )
   set(TESTS_EXTRA
+    src/game/client/prediction/player_motion.cpp
     src/game/client/components/qmclient/local_world.cpp
     src/game/client/laser_data.cpp
     src/game/client/projectile_data.cpp
@@ -7970,8 +7975,10 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/unit/qmclient/client/qm_auto_reply_allocation_test.cpp
       src/test/unit/qmclient/client/qm_chat_avatar_allocation_test.cpp
       src/test/support/prediction_collision_map.h
+      src/test/support/prediction_quad_map.h
       src/test/integration/client/prediction_world_copy_failure_test.cpp
       src/test/integration/client/prediction_entity_numeric_test.cpp
+      src/test/integration/client/prediction_snapshot_evolution_test.cpp
       src/test/integration/client/prediction_projectile_snapshot_test.cpp
       src/test/integration/client/practice_tick_shift_test.cpp
       src/test/integration/client/practice_guns_test.cpp
@@ -8136,6 +8143,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/game/client/prediction/entity.cpp
       src/game/client/prediction/gameworld.cpp
       src/game/client/prediction/practice_guns.cpp
+      src/game/client/prediction/snapshot_evolution.cpp
       src/game/client/prediction/entities/character.cpp
       src/game/client/prediction/entities/door.cpp
       src/game/client/prediction/entities/dragger.cpp

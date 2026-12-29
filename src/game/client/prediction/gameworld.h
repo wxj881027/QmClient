@@ -642,7 +642,18 @@ inline bool QmCheckPredictedEventHandled(std::vector<CGameWorld::CPredictedEvent
 
 class CCharOrder
 {
+	std::array<int, MAX_CLIENTS> m_aLastHookSample;
+
 public:
+	struct SHookPlayer
+	{
+		int m_Id;
+		const CNetObj_CharacterCore &m_Prev;
+		const CNetObj_CharacterCore &m_Cur;
+	};
+
+	// 仅供没有强弱编号的旧服。快照及本次队伍关系由调用者借给试算，真实世界不会推进。
+	void DetectStrongHook(CGameWorld &World, CTeamsCore &Teams, int LocalId, int PrevTick, int Tick, const SHookPlayer &From, const SHookPlayer &To);
 	std::array<int, MAX_CLIENTS> m_Ids; // reverse of the order in the gameworld, since entities will be inserted in reverse
 	CCharOrder()
 	{
@@ -650,6 +661,7 @@ public:
 	}
 	void Reset()
 	{
+		m_aLastHookSample.fill(0);
 		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
 			m_Ids[Id] = Id;
 	}
@@ -665,7 +677,7 @@ public:
 		if(It != m_Ids.end())
 			std::rotate(It, It + 1, m_Ids.end());
 	}
-	bool HasStrongAgainst(int From, int To)
+	bool HasStrongAgainst(int From, int To) const
 	{
 		for(int i : m_Ids)
 		{

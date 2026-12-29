@@ -116,6 +116,18 @@ public:
 		return Sound.MixBlock(aOutput.data(), Block);
 	}
 
+	static bool HoldControls(CSound &Sound, std::promise<void> &Entered, std::future<void> &Resume)
+	{
+		const CLockScope LockScope(Sound.m_SoundLock);
+		Entered.set_value();
+		return Resume.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+	}
+
+	static bool ResizeBlock(CSound &Sound, unsigned Frames)
+	{
+		return Sound.PrepareMixBuffers(Frames);
+	}
+
 	static void PrepareTiming(CSound &Sound, int SampleId, ISound::CVoiceHandle Voice, int Frames, int Tick, int LoopStart)
 	{
 		const CLockScope LockScope(Sound.m_SoundLock);
@@ -197,6 +209,12 @@ namespace
 
 	class SoundMixing : public SoundVoiceHandle
 	{
+	};
+
+	class SoundStreaming : public SoundVoiceHandle
+	{
+	protected:
+		ISound::CVoiceUpdateCache m_Cache;
 	};
 }
 
@@ -590,6 +608,196 @@ TEST_F(SoundMixing, ShutdownRetiresAllVoicesAndLateMixGetsSilence)
 	m_Sound.Mix(aOutput.data(), 4);
 	EXPECT_EQ(aOutput, (std::array<short, 8>{}));
 	EXPECT_FALSE(m_Sound.Play(0, m_SampleId, 0, 1.0f).IsValid());
+}
+
+TEST_F(SoundStreaming, InSyncBatchDoesNotWaitForPlaybackControls)
+{
+	const auto Voice = m_Sound.PlayAt(0, m_SampleId, ISound::FLAG_LOOP, 0.5f, vec2(2, 5));
+	ASSERT_TRUE(Voice.IsValid());
+	bool Finished = true;
+	ISound::SVoiceUpdate aUpdates[] = {{Voice, 0.0f, vec2(2, 5), 0.5f, &Finished}};
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	ASSERT_FALSE(Finished);
+	ExpectAudible();
+
+	// 时间和音量浮点值发生变化，但仍在容差内且混音音量取整结果相同。
+	Finished = true;
+	aUpdates[0].m_TimeOffset = 0.001f;
+	aUpdates[0].m_Volume = 0.501f;
+	std::promise<void> Entered;
+	std::promise<void> Resume;
+	auto Wait = Resume.get_future();
+	auto Controls = std::async(std::launch::async, [&] { return CSoundVoiceTestAccess::HoldControls(m_Sound, Entered, Wait); });
+	ASSERT_EQ(Entered.get_future().wait_for(std::chrono::seconds(1)), std::future_status::ready);
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	Resume.set_value();
+	EXPECT_TRUE(Controls.get());
+	EXPECT_FALSE(Finished);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Voice), 4);
+}
+
+TEST_F(SoundStreaming, SyncUsesLatestMixerSilentPlaybackAndSeekPosition)
+{
+	const int Sample = CSoundVoiceTestAccess::LoadPcm(m_Sound, 48000, 1);
+	ASSERT_GE(Sample, 0);
+	const auto Voice = m_Sound.Play(0, Sample, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Voice.IsValid());
+	const auto Sync = [&](float Offset) {
+		const ISound::SVoiceUpdate aUpdates[] = {{Voice, Offset, vec2(0, 0), 1.0f}};
+		m_Sound.UpdateVoices(aUpdates, &m_Cache);
+		return CSoundVoiceTestAccess::CurrentFrame(m_Sound, Voice);
+	};
+	ASSERT_EQ(Sync(0.0f), 0);
+	EXPECT_EQ(Sync(0.2f), 0);
+	EXPECT_EQ(Sync(0.25f), 12000);
+	ExpectAudible();
+	EXPECT_EQ(Sync(0.05f), 2400);
+	CSoundVoiceTestAccess::AdvanceWithoutDevice(m_Sound, 12000);
+	EXPECT_EQ(Sync(0.05f), 2400);
+	m_Sound.SetSampleCurrentTime(Sample, 0.5f);
+	EXPECT_EQ(Sync(0.05f), 2400);
+	m_Sound.SetVoiceTimeOffset(Voice, 0.5f);
+	EXPECT_EQ(Sync(0.05f), 2400);
+	EXPECT_EQ(Sync(0.75f), 36000);
+	EXPECT_EQ(Sync(0.99f), 47520);
+	EXPECT_EQ(Sync(1.0f), 47520);
+	m_Sound.UnloadSample(Sample);
+}
+
+TEST_F(SoundStreaming, RepeatedHandleSeeksSeeEarlierChangesWithinAndAcrossBatches)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareTiming(48000, 0));
+	const ISound::SVoiceUpdate Reset{m_Old, 0.0f, vec2(0, 0), 1.0f};
+	const ISound::SVoiceUpdate Forward{m_Old, 0.5f, vec2(0, 0), 1.0f};
+	const ISound::SVoiceUpdate aInitial[] = {Reset};
+	m_Sound.UpdateVoices(aInitial, &m_Cache);
+	// 两次预检均看到起点，第二次更新仍需基于第一次定位后的游标判断。
+	const ISound::SVoiceUpdate aSameBatch[] = {Forward, {m_Old, 0.45f, vec2(0, 0), 1.0f}};
+	m_Sound.UpdateVoices(aSameBatch, &m_Cache);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 24000);
+	std::array<ISound::SVoiceUpdate, ISound::VOICE_BATCH_SIZE + 1> aAcrossBatches;
+	aAcrossBatches.fill(Forward);
+	aAcrossBatches.back() = Reset;
+	m_Sound.UpdateVoices(aAcrossBatches, &m_Cache);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 0);
+}
+
+TEST_F(SoundStreaming, ShorterDeviceBlockRechecksSeekTolerance)
+{
+	ASSERT_NO_FATAL_FAILURE(PrepareTiming(48000, 0));
+	ASSERT_TRUE(CSoundVoiceTestAccess::ResizeBlock(m_Sound, 16384));
+	const ISound::SVoiceUpdate aUpdates[] = {{m_Old, 0.25f, vec2(0, 0), 1.0f}};
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 0);
+	ASSERT_TRUE(CSoundVoiceTestAccess::ResizeBlock(m_Sound, 4));
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, m_Old), 12000);
+}
+
+TEST_F(SoundStreaming, ExternalControlsAndOtherSubmittersCannotLeaveStaleParameters)
+{
+	m_Sound.SetChannel(0, 1.0f, 1.0f);
+	const auto Voice = m_Sound.PlayAt(0, m_SampleId, ISound::FLAG_LOOP, 1.0f, vec2(0, 0));
+	ASSERT_TRUE(Voice.IsValid());
+	const ISound::SVoiceUpdate aUpdates[] = {{Voice, -1.0f, vec2(0, 0), 1.0f}};
+	const ISound::SVoiceUpdate aMuted[] = {{Voice, -1.0f, vec2(0, 0), 0.0f}};
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	m_Sound.SetVoiceVolume(Voice, 0.0f);
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	ExpectAudible();
+	m_Sound.SetVoicePosition(Voice, vec2(5000, 0));
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	ExpectAudible();
+	ISound::CVoiceUpdateCache Other;
+	m_Sound.UpdateVoices(aMuted, &Other);
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	ExpectAudible();
+	m_Sound.UpdateVoices(aMuted);
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	ExpectAudible();
+	const ISound::SVoiceUpdate aRepeated[] = {aMuted[0], aUpdates[0]};
+	m_Sound.UpdateVoices(aRepeated, &m_Cache);
+	ExpectAudible();
+}
+
+TEST_F(SoundStreaming, EndedMutedVoiceDoesNotSilenceItsReusedSlot)
+{
+	ASSERT_NO_FATAL_FAILURE(FillVoices(0));
+	bool Finished = false;
+	const ISound::SVoiceUpdate aUpdates[] = {{m_Old, 0.0f, vec2(0, 0), 0.0f, &Finished}};
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_FALSE(Finished);
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	ASSERT_NO_FATAL_FAILURE(PlayReplacement(0));
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_TRUE(Finished);
+	ExpectAudible();
+}
+
+TEST_F(SoundStreaming, PauseAndUnloadEndTrackedVoicesWithoutResettingResumePosition)
+{
+	auto Voice = m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Voice.IsValid());
+	bool Finished = true;
+	ISound::SVoiceUpdate aUpdates[] = {{Voice, -1.0f, vec2(0, 0), 1.0f, &Finished}};
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	ExpectAudible();
+	m_Sound.Pause(m_SampleId);
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_TRUE(Finished);
+	Voice = m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 1.0f);
+	ASSERT_TRUE(Voice.IsValid());
+	aUpdates[0].m_Voice = Voice;
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_FALSE(Finished);
+	EXPECT_EQ(CSoundVoiceTestAccess::CurrentFrame(m_Sound, Voice), 4);
+	m_Sound.UnloadSample(m_SampleId);
+	m_Sound.UpdateVoices(aUpdates, &m_Cache);
+	EXPECT_TRUE(Finished);
+	m_SampleId = CSoundVoiceTestAccess::LoadPcm(m_Sound);
+	ASSERT_GE(m_SampleId, 0);
+}
+
+TEST_F(SoundStreaming, OverlappingFieldsKeepIndependentGainsAndTrackTheListener)
+{
+	// 这些样本经过主音量换算恰为整数，先单独混音再逐项相加可直接对照同时播放。
+	const short aPcm[] = {12928, 12928, 12928, 12928};
+	const int Sample = m_Sound.LoadRawPcmFromMem(aPcm, 4, 48000, 1, true, "fields");
+	ASSERT_GE(Sample, 0);
+	m_Sound.SetChannel(0, 1.0f, 1.0f);
+	const auto Play = [&](int Index) {
+		ISound::SVoiceStart Start;
+		Start.m_Falloff = Index == 2 ? 1.0f : 0.25f;
+		Start.m_Circle.m_Radius = Index == 3 ? 10.0f : 100.0f;
+		if(Index >= 4)
+		{
+			Start.m_Shape = ISound::SHAPE_RECTANGLE;
+			Start.m_Rectangle = {200.0f, Index == 6 ? 10.0f : 60.0f};
+		}
+		const int Flags = Index == 1 || Index == 5 ? ISound::FLAG_NO_PANNING : 0;
+		return m_Sound.PlayAt(0, Sample, Flags, (Index + 1) * 0.03f, vec2(50, 20), &Start);
+	};
+	for(const vec2 Listener : {vec2(0, 0), vec2(110, 35)})
+	{
+		m_Sound.SetListenerPosition(Listener);
+		std::array<int, 8> aExpected{};
+		for(int Index = 0; Index < 7; ++Index)
+		{
+			ASSERT_TRUE(Play(Index).IsValid());
+			const auto aSingle = Mix();
+			for(size_t i = 0; i < aSingle.size(); ++i)
+				aExpected[i] += aSingle[i];
+		}
+		ASSERT_NE(aExpected[0], aExpected[1]);
+		for(int Index = 0; Index < 7; ++Index)
+			ASSERT_TRUE(Play(Index).IsValid());
+		const auto aCombined = Mix();
+		for(size_t i = 0; i < aCombined.size(); ++i)
+			EXPECT_EQ(aCombined[i], aExpected[i]);
+	}
+	m_Sound.UnloadSample(Sample);
 }
 
 TEST_F(SoundVoiceHandle, PausePreservesResumePositionAndRejectsOldHandle)

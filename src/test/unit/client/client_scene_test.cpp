@@ -251,6 +251,24 @@ TEST_F(CCharacterPublication, VelocityUsesTheDisplayedIntervalAndRejectsReplaced
 	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(0, 0));
 }
 
+TEST_F(CCharacterPublication, ReleasedActorUsesItsOwnPhaseOnlyUntilTheNextPublication)
+{
+	m_Scene.PublishTime({50, 0.01f, 54, 0.4f, 54, 50, true, false, true}, 1.0f);
+	auto &Remote = Publish(3, ESource::PREDICTED_REMOTE);
+	Remote.m_UsesQpi = true;
+	Remote.m_ReleaseIntra = 0.75f;
+	EXPECT_FALSE(m_Scene.Phase(3).m_Ahead);
+	EXPECT_FLOAT_EQ(m_Scene.Phase(3).m_Intra, 0.75f);
+	CNetObj_CharacterCore Ahead{};
+	auto &Linked = Publish(3, ESource::PREDICTED_REMOTE, false, &Ahead);
+	Linked.m_UsesQpi = true;
+	EXPECT_TRUE(m_Scene.Phase(3).m_Ahead);
+	EXPECT_FLOAT_EQ(m_Scene.Phase(3).m_Intra, 0.4f);
+	Publish(3, ESource::SNAPSHOT);
+	EXPECT_FALSE(m_Scene.Phase(3).m_Ahead);
+	EXPECT_FLOAT_EQ(m_Scene.Phase(3).m_Intra, 0.4f);
+}
+
 TEST_F(CCharacterPublication, OnlyAliveLinkedRemoteRescuesReleaseConfirmedTimedFreezeAndReuseClearsTheOverride)
 {
 	auto &Remote = Publish(3, ESource::PREDICTED_REMOTE);

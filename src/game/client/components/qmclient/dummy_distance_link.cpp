@@ -8,6 +8,7 @@
 
 #include <game/client/QmUi/QmUiPerf.h>
 #include <game/client/gameclient.h>
+#include <game/client/prediction/snapshot_evolution.h>
 
 #include <algorithm>
 
@@ -53,7 +54,7 @@ namespace qm_dummy_link
 		{
 			CNetObj_Character Current = *pChar;
 			if(Current.m_Tick && Current.m_Tick < Tick)
-				GameClient.EvolveSnapshotCharacter(&Current, Tick);
+				CSnapshotEvolution::Advance(*GameClient.Collision(), Current, Tick);
 			const auto *pExtended = static_cast<const CNetObj_DDNetCharacter *>(pSnap->FindItem(NETOBJTYPE_DDNETCHARACTER, ClientId));
 			Fallback.m_Endpoint = SnapshotEndpoint(vec2(Current.m_X, Current.m_Y), pExtended, LegacySolo);
 		}

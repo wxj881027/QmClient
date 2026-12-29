@@ -868,6 +868,20 @@ TEST_F(CGraphicsCommandBatchTest, OutlineInstancesPreserveEveryProjectionAndBlen
 	EXPECT_NE(pBatch->m_pNext, nullptr);
 }
 
+TEST_F(CGraphicsCommandBatchTest, BodyOutlineIsAnOrderBarrierEvenWithTransparentFill)
+{
+	auto Cmd = MakeOutline();
+	ASSERT_TRUE(m_Buffer.AddCommandUnsafe(Cmd));
+	ASSERT_TRUE(m_Buffer.TryMergeTextOutline(Cmd));
+	auto *pBatch = static_cast<CCommandBuffer::SCommand_RenderText *>(m_Buffer.Head());
+	EXPECT_EQ(pBatch->RenderCalls(), 1u);
+	ASSERT_FALSE(pBatch->CanSkipBody());
+	pBatch->m_BodyAfterOutlines = true;
+	EXPECT_EQ(pBatch->RenderCalls(), 2u);
+	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(Cmd));
+	EXPECT_EQ(pBatch->m_OutlineCount, 2u);
+}
+
 TEST_F(CGraphicsCommandBatchTest, UnblendedOutlinesMustWriteTransparentPixels)
 {
 	auto Cmd = MakeOutline();
@@ -907,9 +921,46 @@ TEST_F(CGraphicsCommandBatchTest, OutlineNeverCrossesBodyAtlasClipOrPassBoundary
 	EXPECT_FALSE(m_Buffer.TryMergeTextOutline(First));
 }
 
+TEST(GraphicsOutline, TransparentBodyOnlySkipsWhenBlendingKeepsTheDestination)
+{
+	auto Draw = MakeOutline();
+	EXPECT_FALSE(Draw.EmptyBody());
+	Draw.m_TextOutlineColor.a = 0.f;
+	EXPECT_TRUE(Draw.EmptyBody());
+	Draw.m_State.m_BlendMode = EBlendMode::NONE;
+	EXPECT_FALSE(Draw.EmptyBody());
+	Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Draw.m_TextColor.a = 0.001f;
+	EXPECT_FALSE(Draw.EmptyBody());
+	Draw.m_TextColor.a = 0.f;
+	CCommandBuffer::SCommand_RenderText::SOutline aLayers[2]{};
+	Draw.m_pOutlines = aLayers;
+	Draw.m_OutlineCount = 2;
+	EXPECT_FALSE(Draw.EmptyBody());
+}
+
+TEST(GraphicsOutline, GrowOnlyForActualLayersAndStopBeforeUnrelatedFrameData)
+{
+	using T = CCommandBuffer::SCommand_RenderText;
+	constexpr unsigned Bytes = sizeof(T::SOutline);
+	CCommandBuffer Buffer{4096, 4 * Bytes};
+	auto Cmd = MakeOutline();
+	ASSERT_TRUE(Buffer.AddCommandUnsafe(Cmd));
+	ASSERT_TRUE(Buffer.TryMergeTextOutline(Cmd));
+	EXPECT_EQ(Buffer.m_DataBuffer.DataUsed(), 2 * Bytes);
+	Cmd.m_TextOutlineColor.a = .125f;
+	ASSERT_TRUE(Buffer.TryMergeTextOutline(Cmd));
+	EXPECT_EQ(Buffer.m_DataBuffer.DataUsed(), 3 * Bytes);
+	ASSERT_NE(Buffer.AllocData(1), nullptr);
+	EXPECT_FALSE(Buffer.TryMergeTextOutline(Cmd));
+	const auto *pBatch = static_cast<const T *>(Buffer.Head());
+	ASSERT_EQ(pBatch->m_OutlineCount, 3u);
+	EXPECT_EQ(pBatch->m_pOutlines[2].m_Color.a, .125f);
+}
+
 TEST(GraphicsOutline, NoDataSpaceLeavesTheOriginalDrawIntact)
 {
-	CCommandBuffer Buffer{4096, 64};
+	CCommandBuffer Buffer{4096, 2 * sizeof(CCommandBuffer::SCommand_RenderText::SOutline) - 1};
 	auto Cmd = MakeOutline();
 	ASSERT_TRUE(Buffer.AddCommandUnsafe(Cmd));
 	Cmd.m_TextOutlineColor.a = 0.2f;

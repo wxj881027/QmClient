@@ -1,0 +1,90 @@
+#ifndef GAME_CLIENT_PREDICTION_PLAYER_MOTION_H
+#define GAME_CLIENT_PREDICTION_PLAYER_MOTION_H
+
+#include "position_track.h"
+
+#include <engine/shared/protocol.h>
+
+#include <array>
+#include <bitset>
+#include <cstdint>
+#include <optional>
+
+// 角色轨迹与两种校正策略共享一份活跃集。渲染只读已发布的端点，不能改变下一次物理比较。
+class CPlayerMotion
+{
+public:
+	struct SCorrection
+	{
+		int64_t m_Now;
+		int64_t m_Duration;
+		int m_ErrorScale;
+		static SCorrection Sample(int64_t Now, int PredictionMs);
+	};
+
+	// 整轮比较共用同一个服务器区间和恢复速率，不随玩家数量、顺序或视图数量变化。
+	struct SComparison
+	{
+		int m_Start;
+		int m_End;
+		float m_Recovery;
+		float m_MinConfidence;
+		bool m_StableDirection;
+
+		static SComparison Sample(int PrevGameTick, float ElapsedTicks, int PredictedTick, int TickSpeed,
+			int PredictionMs, int ScalePercent, bool NegativeBuffer, bool StableDirection);
+	};
+
+private:
+	struct SAxis
+	{
+		int64_t m_Start = 0;
+		int64_t m_Duration = 0;
+	};
+	struct SFiltered
+	{
+		vec2 m_Previous{0, 0};
+		vec2 m_Current{0, 0};
+		float m_Uncertainty = 0;
+		int m_Tick = -1;
+	};
+
+	std::array<CPositionTrack, MAX_CLIENTS> m_aTracks;
+	std::array<vec2, MAX_CLIENTS> m_aPrevious{};
+	std::array<std::array<SAxis, 2>, MAX_CLIENTS> m_aCorrections{};
+	std::array<SFiltered, MAX_CLIENTS> m_aFiltered{};
+	std::bitset<MAX_CLIENTS> m_Active;
+	std::bitset<MAX_CLIENTS> m_Filtered;
+	std::optional<uint64_t> m_CorrectedScene;
+
+public:
+	void Reset(int Id, vec2 Pos = vec2(0, 0));
+	void Record(int Id, int Tick, vec2 Pos) { m_aTracks[Id].Record(Tick, Pos); }
+	const CPositionTrack &Track(int Id) const { return m_aTracks[Id]; }
+	const auto &Active() const { return m_Active; }
+
+	template<typename TIds, typename F>
+	void Publish(const TIds &Characters, bool Advanced, F &&PredictedPosition)
+	{
+		if(Advanced)
+		{
+			for(int Id : Characters)
+				m_aPrevious[Id] = PredictedPosition(Id);
+			m_Active = Characters.Members();
+		}
+		else
+			m_Active &= Characters.Members();
+		m_Filtered &= m_Active;
+	}
+
+	bool NeedsCorrection(uint64_t Scene) const { return m_CorrectedScene != Scene; }
+	void FinishCorrection(uint64_t Scene) { m_CorrectedScene = Scene; }
+	void Correct(int Id, const SCorrection &Time, vec2 Current, vec2 Previous, vec2 Predicted, vec2 Rendered, vec2 Snapshot);
+	float AxisProgress(int Id, int Axis, int64_t Now) const;
+	void BeginComparison() { m_Filtered.reset(); }
+	void Compare(int Id, const SComparison &Time, vec2 Current, vec2 PriorPrediction);
+	bool Filtered(int Id) const { return m_Filtered[Id]; }
+	vec2 Position(int Id, float Intra) const { return mix(m_aFiltered[Id].m_Previous, m_aFiltered[Id].m_Current, Intra); }
+};
+
+#endif

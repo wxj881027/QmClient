@@ -3439,6 +3439,8 @@ bool CGraphics_Threaded::RenderTextStream(std::span<const STextCharQuad> Quads, 
 	Cmd.m_TextOutlineTextureIndex = Outline.Id();
 	Cmd.m_TextColor = TextColor;
 	Cmd.m_TextOutlineColor = OutlineColor;
+	if(Cmd.EmptyBody())
+		return true;
 	while(!Quads.empty())
 	{
 		const size_t Count = std::min<size_t>(Quads.size(), SText::MAX_GLYPHS);
@@ -3467,38 +3469,53 @@ bool CGraphics_Threaded::RenderTextStream(std::span<const STextCharQuad> Quads, 
 	return true;
 }
 
+void CGraphics_Threaded::RefreshTextCapabilities()
+{
+	m_TextOutlines = m_GLTextBufferingEnabled && m_pBackend->HasTextOutlines();
+	m_TextStream = m_GLTextBufferingEnabled && m_pBackend->HasTextStream();
+}
+
 bool CGraphics_Threaded::SupportsTextOutlines() const
 {
 	return !m_pHudCapture && m_TextOutlines;
 }
 
-bool CGraphics_Threaded::RenderTextOutlines(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const STextOutlineLayer *pLayers, unsigned Count)
+bool CGraphics_Threaded::RenderTextLayers(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, std::span<const STextOutlineLayer> Layers, const STextBody &Body)
 {
-	if(!SupportsTextOutlines() || m_State.m_BlendMode != EBlendMode::ALPHA || !pLayers || Count < 2 || Count > MAX_TEXT_OUTLINES ||
+	if(!SupportsTextOutlines() || m_State.m_BlendMode != EBlendMode::ALPHA || Layers.size() < 2 || Layers.size() > MAX_TEXT_OUTLINES ||
 		!m_BufferContainers.IsAllocated(BufferContainerIndex) || TextQuadNum <= 0 || TextureSize <= 0 ||
 		!GraphicsCanAppendQuads(0, TextQuadNum) || !IsTextureHandleAllocated(TextTexture) || !IsTextureHandleAllocated(TextOutlineTexture))
 		return false;
 
+#if defined(CONF_PLATFORM_MACOS)
+	if(m_MacosGraphicsDiagnosticsEnabled)
+		m_BufferedTextCommandCount++;
+#endif
+
+	// 正文和描边共用一次资源验证和一次命令分配。保留两个着色器，发光层只采样描边。
 	CCommandBuffer::SCommand_RenderText Cmd;
 	Cmd.m_State = m_State;
+	Cmd.m_State.m_ScreenTL = m_State.m_ScreenTL - Body.m_Offset;
+	Cmd.m_State.m_ScreenBR = m_State.m_ScreenBR - Body.m_Offset;
 	Cmd.m_BufferContainerIndex = BufferContainerIndex;
 	Cmd.m_DrawNum = static_cast<unsigned>(TextQuadNum) * 6;
 	Cmd.m_TextureSize = TextureSize;
 	Cmd.m_TextTextureIndex = TextTexture.Id();
 	Cmd.m_TextOutlineTextureIndex = TextOutlineTexture.Id();
-	Cmd.m_TextColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
-	Cmd.m_TextOutlineColor = pLayers[0].m_Color;
-	Cmd.m_OutlineCount = Cmd.m_OutlineCapacity = Count;
-	AddCmdWithData(Cmd, Cmd.m_pOutlines, Count * sizeof(*Cmd.m_pOutlines));
-	// 对齐后再按原投影计算，保留先平移屏幕两端再求差的舍入顺序。
+	Cmd.m_TextColor = Body.m_TextColor;
+	Cmd.m_TextOutlineColor = Body.m_OutlineColor;
+	Cmd.m_BodyAfterOutlines = !Cmd.CanSkipBody();
+	Cmd.m_OutlineCount = Cmd.m_OutlineCapacity = static_cast<unsigned>(Layers.size());
+	AddCmdWithData(Cmd, Cmd.m_pOutlines, Layers.size() * sizeof(*Cmd.m_pOutlines));
+	// 每个偏移都由原始投影计算，保留先平移屏幕两端再求差的舍入顺序。
 	auto LayerState = m_State;
-	for(unsigned i = 0; i < Count; ++i)
+	for(size_t i = 0; i < Layers.size(); ++i)
 	{
-		LayerState.m_ScreenTL = m_State.m_ScreenTL - pLayers[i].m_Offset;
-		LayerState.m_ScreenBR = m_State.m_ScreenBR - pLayers[i].m_Offset;
-		Cmd.m_pOutlines[i] = {LayerState.ScreenTransform(), pLayers[i].m_Color};
+		LayerState.m_ScreenTL = m_State.m_ScreenTL - Layers[i].m_Offset;
+		LayerState.m_ScreenBR = m_State.m_ScreenBR - Layers[i].m_Offset;
+		Cmd.m_pOutlines[i] = {LayerState.ScreenTransform(), Layers[i].m_Color};
 	}
-	m_FrameCommands.Current()->AddRenderCalls(1);
+	m_FrameCommands.Current()->AddRenderCalls(Cmd.RenderCalls());
 	return true;
 }
 
@@ -3532,6 +3549,8 @@ void CGraphics_Threaded::RenderText(int BufferContainerIndex, int TextQuadNum, i
 	Cmd.m_TextOutlineTextureIndex = TextOutlineTexture.Id();
 	Cmd.m_TextColor = TextColor;
 	Cmd.m_TextOutlineColor = TextOutlineColor;
+	if(Cmd.EmptyBody())
+		return;
 
 	if(TextColor.a == 0.f && m_TextOutlines && m_FrameCommands.Current()->TryMergeTextOutline(Cmd))
 		return;
@@ -4956,10 +4975,9 @@ int CGraphics_Threaded::IssueInit()
 		m_MaterialTextureSlots = std::clamp(m_pBackend->MaterialTextureSlots(), 1u, CCommandBuffer::SCommand_RenderQuadContainerEx::MAX_TEXTURES);
 		m_GLTextBufferingEnabled = (m_GLQuadContainerBufferingEnabled && m_pBackend->HasTextBuffering());
 		m_ColoredSprites = m_GLQuadContainerBufferingEnabled && m_pBackend->HasColoredSprites();
-		m_TextOutlines = m_GLTextBufferingEnabled && m_pBackend->HasTextOutlines();
+		RefreshTextCapabilities();
 		m_SolidStream = m_pBackend->HasSolidStream();
 		m_MaskTextures = m_pBackend->HasMaskTextures();
-		m_TextStream = m_GLTextBufferingEnabled && m_pBackend->HasTextStream();
 		m_GLUses2DTextureArrays = m_pBackend->Uses2DTextureArrays();
 		m_GLHasTextureArraysSupport = m_pBackend->HasTextureArraysSupport();
 		m_GLRenderTargetsSupported = m_pBackend->HasRenderTargets();
@@ -6149,6 +6167,8 @@ bool CGraphics_Threaded::SetMultiSampling(uint32_t ReqMultiSamplingCount, uint32
 	WaitForIdle();
 	if(RetOk)
 	{
+		// 切换前的命令已完成交接。仅在这个已有的同步点重新读取可用文字变体。
+		RefreshTextCapabilities();
 		if(MultiSamplingCountBackend > 0 || m_MultiSamplingCount == 0)
 		{
 			m_MultiSamplingCount = MultiSamplingCountBackend;

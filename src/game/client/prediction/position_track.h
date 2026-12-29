@@ -42,7 +42,7 @@ public:
 
 	bool Motion(int Start, int End, SMotion &Out) const
 	{
-		if(Start <= 0 || At(Start).m_Tick != Start || At(Start - 1).m_Tick != Start - 1)
+		if(Start <= 0 || End < Start || static_cast<int64_t>(End) - Start >= CAPACITY || At(Start).m_Tick != Start || At(Start - 1).m_Tick != Start - 1)
 			return false;
 
 		const int64_t First = std::max<int64_t>(1, 2LL * Start - End);

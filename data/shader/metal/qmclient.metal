@@ -757,11 +757,19 @@ vertex SMetalRoundedRectOut qmclient_rounded_rect_sdf_vertex(constant float4 *Ba
 	return Out;
 }
 
-fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalRoundedRectOut Input [[stage_in]], constant float4 *Batch [[buffer(1)]])
+struct SMetalRoundedSurface
 {
-	constant float4 *Params = Batch + Input.m_Base;
+	float2 m_Point;
+	float2 m_InnerHalfSize;
+	float m_BorderWidth;
+	float m_InnerDistance;
+	float m_FillCoverage;
+	float m_BorderCoverage;
+};
+
+SMetalRoundedSurface RoundedRectSurface(SMetalRoundedRectOut Input, constant float4 *Params, bool Textured)
+{
 	const float4 Rect = Params[0];
-	const float4 BorderColor = Params[2];
 	const float4 CornerRadii = Params[3];
 	const float4 RenderParams = Params[4];
 	const float CornerSmoothing = clamp(Params[14].w, 0.0, 1.0);
@@ -786,19 +794,33 @@ fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalRoundedRectOut Input [[
 	const float InnerCoverage = BorderWidth > 0.0 && min(InnerHalfSize.x, InnerHalfSize.y) > 0.0 ? RoundedRectCoverage(InnerDistance, RenderParams.y) : 0.0;
 	const bool BorderOnly = BorderWidth > 0.0 && Params[14].y > 0.5;
 	const float FillCoverage = BorderOnly ? 0.0 : (BorderWidth > 0.0 ? InnerCoverage : OuterCoverage);
-	float BorderCoverage = BorderWidth > 0.0 ? max(OuterCoverage - InnerCoverage, 0.0) : 0.0;
-	// 先取得相邻片元的距离导数，只忽略两层覆盖均为零的像素。
-	if(FillCoverage == 0.0 && BorderCoverage == 0.0)
-		discard_fragment();
-	float4 FillColor = float4(0.0);
-	if(FillCoverage != 0.0)
-	{
-		const float2 GradientExtent = max(InnerHalfSize, float2(0.0));
-		const float2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, float2(0.0001)), float2(0.0), float2(1.0));
-		FillColor = RoundedRectGradientColor(GradientUV, Params[1], Params);
-	}
+	const float BorderCoverage = BorderWidth > 0.0 ? max(OuterCoverage - InnerCoverage, 0.0) : 0.0;
+	// 贴图按整个外轮廓裁剪，边框覆盖在上面。纯描边实例仍不绘制填充。
+	const bool UseTexture = Textured && !BorderOnly && Params[15].x > 0.5;
+	return {Point, InnerHalfSize, BorderWidth, InnerDistance, UseTexture ? OuterCoverage : FillCoverage, BorderCoverage};
+}
+
+float4 RoundedRectFill(SMetalRoundedSurface Surface, constant float4 *Params)
+{
+	const float2 Point = Surface.m_Point;
+	const float2 InnerHalfSize = Surface.m_InnerHalfSize;
+	const float2 GradientExtent = max(InnerHalfSize, float2(0.0));
+	const float2 GradientUV = clamp((Point + GradientExtent) / max(GradientExtent * 2.0, float2(0.0001)), float2(0.0), float2(1.0));
+	return RoundedRectGradientColor(GradientUV, Params[1], Params);
+}
+
+float4 RoundedRectComposite(SMetalRoundedSurface Surface, constant float4 *Params, float4 FillColor)
+{
+	const float4 Rect = Params[0];
+	const float4 BorderColor = Params[2];
+	const float4 RenderParams = Params[4];
+	const float2 Point = Surface.m_Point;
+	const float BorderWidth = Surface.m_BorderWidth;
+	const float InnerDistance = Surface.m_InnerDistance;
+	const float FillCoverage = Surface.m_FillCoverage;
+	float BorderCoverage = Surface.m_BorderCoverage;
 	if(BorderWidth <= 0.0)
-		return float4(FillColor.rgb, FillColor.a * OuterCoverage);
+		return float4(FillColor.rgb, FillColor.a * FillCoverage);
 	// GradientParams2.z > 0 时按带宽指数羽化，边框从内缘向外缘淡出成光晕。
 	const float BorderFalloff = Params[14].z;
 	if(BorderCoverage != 0.0 && BorderFalloff > 0.0)
@@ -823,6 +845,53 @@ fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalRoundedRectOut Input [[
 	const float OutputAlpha = FillAlpha + BorderAlpha;
 	const float3 Premultiplied = FillColor.rgb * FillAlpha + BorderTint.rgb * BorderAlpha;
 	return OutputAlpha > 0.0 ? float4(Premultiplied / OutputAlpha, OutputAlpha) : float4(0.0);
+}
+
+fragment float4 qmclient_rounded_rect_sdf_fragment(SMetalRoundedRectOut Input [[stage_in]], constant float4 *Batch [[buffer(1)]])
+{
+	constant float4 *Params = Batch + Input.m_Base;
+	const SMetalRoundedSurface Surface = RoundedRectSurface(Input, Params, false);
+	if(Surface.m_FillCoverage == 0.0 && Surface.m_BorderCoverage == 0.0)
+		discard_fragment();
+	const float4 FillColor = Surface.m_FillCoverage != 0.0 ? RoundedRectFill(Surface, Params) : float4(0.0);
+	return RoundedRectComposite(Surface, Params, FillColor);
+}
+
+fragment float4 qmclient_rounded_rect_texture_fragment(SMetalRoundedRectOut Input [[stage_in]], constant float4 *Batch [[buffer(1)]],
+	texture2d<float> Image [[texture(0)]], sampler Sampler [[sampler(0)]])
+{
+	constant float4 *Params = Batch + Input.m_Base;
+	const SMetalRoundedSurface Surface = RoundedRectSurface(Input, Params, true);
+	const float4 TexParams0 = Params[15];
+	const float4 TexParams1 = Params[16];
+	const float2 TexUV = Surface.m_Point * TexParams0.yz + float2(TexParams0.w, TexParams1.x);
+	// 覆盖判断会分开相邻片元，先取得纹理和图标边界的屏幕导数。
+	const float2 TexDx = dfdx(TexUV);
+	const float2 TexDy = dfdy(TexUV);
+	const float2 UVWidth = max(abs(TexDx) + abs(TexDy), float2(0.000001));
+	if(Surface.m_FillCoverage == 0.0 && Surface.m_BorderCoverage == 0.0)
+		discard_fragment();
+	float4 FillColor = float4(0.0);
+	if(Surface.m_FillCoverage != 0.0)
+	{
+		if(TexParams0.x <= 0.5 || TexParams0.x > 1.5)
+			FillColor = RoundedRectFill(Surface, Params);
+		if(TexParams0.x > 0.5)
+		{
+			float4 TexColor = float4(0.0);
+			if(all(TexUV >= float2(0.0)) && all(TexUV <= float2(1.0)))
+				TexColor = Image.sample(Sampler, TexUV, gradient2d(TexDx, TexDy));
+			if(TexParams0.x > 1.5)
+			{
+				const float ScreenRange = max(0.5 * dot(float2(TexParams1.z), float2(1.0) / UVWidth), 1.0);
+				const float IconCoverage = clamp((TexColor.r - 0.5) * ScreenRange + 0.5, 0.0, 1.0);
+				TexColor = float4(FillColor.rgb, FillColor.a * IconCoverage);
+			}
+			TexColor.a *= clamp(TexParams1.y, 0.0, 1.0);
+			FillColor = TexColor;
+		}
+	}
+	return RoundedRectComposite(Surface, Params, FillColor);
 }
 
 constant float MEDIA_ISLAND_PI = 3.14159265359;
@@ -1134,16 +1203,49 @@ fragment float4 qmclient_tex_array_fragment(SMetalTex3DVertexOut Input [[stage_i
 	return Texture.sample(Sampler, Input.m_TexCoord.xy, uint(Input.m_TexCoord.z)) * Input.m_Color;
 }
 
+struct SMetalGlyph
+{
+	float4 m_Bounds [[attribute(0)]];
+	float4 m_Uv [[attribute(1)]];
+	float4 m_TopLeft [[attribute(2)]];
+	float4 m_TopRight [[attribute(3)]];
+	float4 m_BottomRight [[attribute(4)]];
+	float4 m_BottomLeft [[attribute(5)]];
+};
+
+vertex SMetalVertexOut qmclient_text_stream_vertex(SMetalGlyph Glyph [[stage_in]], constant SMetalTextUniforms &Uniforms [[buffer(1)]], uint VertexId [[vertex_id]])
+{
+	const bool Right = VertexId == 1 || VertexId == 2;
+	const bool Bottom = VertexId >= 2;
+	const float2 Position = float2(Right ? Glyph.m_Bounds.z : Glyph.m_Bounds.x, Bottom ? Glyph.m_Bounds.w : Glyph.m_Bounds.y);
+	const float4 Color = Bottom ? (Right ? Glyph.m_BottomRight : Glyph.m_BottomLeft) : (Right ? Glyph.m_TopRight : Glyph.m_TopLeft);
+	SMetalVertexOut Out;
+	Out.m_Position = Uniforms.m_MVP * float4(Position, 0.0f, 1.0f);
+	Out.m_TexCoord = float2(Right ? Glyph.m_Uv.z : Glyph.m_Uv.x, Bottom ? Glyph.m_Uv.w : Glyph.m_Uv.y);
+	Out.m_Color = Color * Uniforms.m_Color;
+	return Out;
+}
+
 fragment float4 qmclient_text_fragment(SMetalVertexOut Input [[stage_in]], texture2d<float> TextTexture [[texture(0)]], texture2d<float> OutlineTexture [[texture(1)]], sampler Sampler [[sampler(0)]], constant SMetalTextUniforms &Uniforms [[buffer(1)]])
 {
 	const float2 TexCoord = Input.m_TexCoord / Uniforms.m_Params.x;
+	const float2 Dx = dfdx(TexCoord);
+	const float2 Dy = dfdy(TexCoord);
 	const float TextAlpha = Uniforms.m_Color.a != 0.0f ? TextTexture.sample(Sampler, TexCoord).r * Input.m_Color.a : 0.0f;
-	const float OutlineAlpha = Uniforms.m_OutlineColor.a != 0.0f ? OutlineTexture.sample(Sampler, TexCoord).r * Uniforms.m_OutlineColor.a : 0.0f;
-	const float OutlineBlend = 1.0 - TextAlpha;
-	const float3 OutlinePremultiplied = Uniforms.m_OutlineColor.rgb * OutlineAlpha * OutlineBlend;
-	const float3 TextPremultiplied = Input.m_Color.rgb * TextAlpha;
+	if(TextAlpha == 1.0f)
+		return float4(Input.m_Color.rgb, TextAlpha);
+
+	const float OutlineAlpha = Uniforms.m_OutlineColor.a != 0.0f ? OutlineTexture.sample(Sampler, TexCoord, gradient2d(Dx, Dy)).r * Uniforms.m_OutlineColor.a : 0.0f;
+	const float OutlineBlend = 1.0f - TextAlpha;
 	const float Alpha = OutlineAlpha * OutlineBlend + TextAlpha;
-	return Alpha > 0.0 ? float4((OutlinePremultiplied + TextPremultiplied) / Alpha, Alpha) : float4(0.0);
+	if(!(Alpha > 0.0f))
+	{
+		if(Uniforms.m_Params.y != 0.0f)
+			discard_fragment();
+		return float4(0.0f);
+	}
+	const float3 Premultiplied = Uniforms.m_OutlineColor.rgb * OutlineAlpha * OutlineBlend + Input.m_Color.rgb * TextAlpha;
+	return float4(Premultiplied / Alpha, Alpha);
 }
 
 struct SMetalTextOutline

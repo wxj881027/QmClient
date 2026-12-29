@@ -172,13 +172,27 @@ TEST(QmNewUiMenuRenderSurfaceContract, ShaderBackendsKeepRoundedSurfaceCompositi
 		ASSERT_FALSE(MetalShader.empty());
 		// 负向断言必须限定在圆角 SDF 片段内：媒体岛片段同样使用 * 0.8/* 0.9 做羽化，
 		// 全文件扫描会把它误判成圆角暗化回归。
-		const std::string MetalSdfFragment = FunctionBody(MetalShader, "fragment float4 qmclient_rounded_rect_sdf_fragment(");
-		ASSERT_FALSE(MetalSdfFragment.empty());
+		const std::string MetalSurface = FunctionBody(MetalShader, "SMetalRoundedSurface RoundedRectSurface(");
+		const std::string MetalFill = FunctionBody(MetalShader, "float4 RoundedRectFill(");
+		const std::string MetalComposite = FunctionBody(MetalShader, "float4 RoundedRectComposite(");
+		const std::string MetalPlain = FunctionBody(MetalShader, "fragment float4 qmclient_rounded_rect_sdf_fragment(");
+		const std::string MetalTexture = FunctionBody(MetalShader, "fragment float4 qmclient_rounded_rect_texture_fragment(");
+		ASSERT_FALSE(MetalSurface.empty());
+		ASSERT_FALSE(MetalFill.empty());
+		ASSERT_FALSE(MetalComposite.empty());
+		ASSERT_FALSE(MetalPlain.empty());
+		ASSERT_FALSE(MetalTexture.empty());
+		const std::string MetalSdfFragment = MetalSurface + MetalFill + MetalComposite + MetalPlain + MetalTexture;
 		EXPECT_NE(MetalShader.find("fragment float4 qmclient_rounded_rect_sdf_fragment("), std::string::npos);
 		EXPECT_NE(MetalShader.find("float4 RoundedRectGradientColor("), std::string::npos);
 		EXPECT_NE(MetalShader.find("qmclient_rounded_rect_sdf_vertex("), std::string::npos);
 		EXPECT_NE(MetalShader.find("constant float4 *Batch [[buffer(1)]]"), std::string::npos);
-		EXPECT_NE(MetalSdfFragment.find("constant float4 *Params = Batch + Input.m_Base;"), std::string::npos);
+		for(const auto *pVariant : {&MetalPlain, &MetalTexture})
+		{
+			EXPECT_NE(pVariant->find("constant float4 *Params = Batch + Input.m_Base;"), std::string::npos);
+			EXPECT_NE(pVariant->find("RoundedRectSurface(Input, Params,"), std::string::npos);
+			EXPECT_NE(pVariant->find("RoundedRectComposite(Surface, Params, FillColor)"), std::string::npos);
+		}
 		// 距离函数多带一个胶囊端头强度：圆角与胶囊端头共用同一条 SDF，接缝强度单独透传。
 		EXPECT_NE(MetalShader.find("float RoundedRectDistance(float2 Point, float2 HalfSize, float Radius, float Smoothing, float CurveType, float SeamAmount, float CapsuleStrength)"), std::string::npos);
 		EXPECT_NE(MetalShader.find("float RoundedRectCornerRadius(float2 Point, float4 CornerRadii)"), std::string::npos);

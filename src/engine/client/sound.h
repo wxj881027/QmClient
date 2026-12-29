@@ -73,7 +73,7 @@ class CSound : public IEngineSound
 	enum
 	{
 		NUM_SAMPLES = 512,
-		NUM_VOICES = 256,
+		NUM_VOICES = CVoiceUpdateCache::CAPACITY,
 		NUM_CHANNELS = 16,
 	};
 
@@ -138,6 +138,15 @@ class CSound : public IEngineSound
 	// 增减都在状态锁内串行完成，空闲和满载判断无需争锁。
 	std::atomic<int> m_ActiveVoiceCount{0};
 	CVoice m_aVoices[NUM_VOICES] GUARDED_BY(m_SoundLock) = {};
+	// 非零版本只在首次登记或位置、音量改变时发布。回调只需推进被跟踪声部的游标。
+	struct SPlaybackCursor
+	{
+		std::atomic<uint64_t> m_Revision{0};
+		std::atomic<int> m_Tick{0};
+	};
+	std::array<SPlaybackCursor, NUM_VOICES> m_aPlaybackCursors{};
+	// 仅状态锁持有者更新。零表示正在推进一整批，提交者不能混用前后两个时刻的游标。
+	std::atomic<uint64_t> m_PlaybackRevision{1};
 	CChannel m_aChannels[NUM_CHANNELS] GUARDED_BY(m_SoundLock) = {{255, 0}};
 	int m_NextVoice GUARDED_BY(m_SoundLock) = 0;
 	uint32_t m_MaxFrames = 0;
@@ -195,7 +204,20 @@ class CSound : public IEngineSound
 	static bool ValidSample(const CDecodedSample &Sample);
 	static bool AdoptPcm(CDecodedSample &Sample, short *pPcm);
 	bool FinishPcm(CDecodedSample &Sample, const IJob *pJob, const short *pBorrowed = nullptr) const;
-	void SetVoiceTimeOffsetLocked(CVoice &Voice, float TimeOffset) REQUIRES(m_SoundLock);
+	using TVoiceTimeline = CVoiceUpdateCache::STimeline;
+	TVoiceTimeline VoiceTimeline(const CVoice &Voice) const REQUIRES(m_SoundLock);
+	static int ResolveTick(const TVoiceTimeline &Timeline, int Current, float TimeOffset);
+	void PublishVoiceTickLocked(int Id) REQUIRES(m_SoundLock);
+	void SetVoiceTimeOffsetLocked(int Id, float TimeOffset) REQUIRES(m_SoundLock);
+	struct SVoiceCheck
+	{
+		uint64_t m_Revision;
+		int m_ObservedTick;
+		int m_NewTick;
+		int m_Volume;
+	};
+	bool CheckVoice(const SVoiceUpdate &Update, const CVoiceUpdateCache &Cache, SVoiceCheck &Check) const;
+	void ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCache *pCache, const SVoiceCheck *pCheck, uint64_t Revision) REQUIRES(m_SoundLock);
 
 	static bool SDLCALL HandleAudioDeviceEvent(void *pUser, SDL_Event *pEvent);
 	int InitPlayback(bool Enabled, int Rate, int BufferSize) REQUIRES(!m_MixLock, !m_SoundLock);
@@ -241,7 +263,7 @@ public:
 	void SetChannel(int ChannelId, float Vol, float Pan) override REQUIRES(!m_SoundLock);
 	void SetListenerPosition(vec2 Position) override REQUIRES(!m_SoundLock);
 
-	void UpdateVoices(std::span<const SVoiceUpdate> Updates) override REQUIRES(!m_SoundLock);
+	void UpdateVoices(std::span<const SVoiceUpdate> Updates, CVoiceUpdateCache *pCache = nullptr) override REQUIRES(!m_SoundLock);
 	void SetVoiceVolume(CVoiceHandle Voice, float Volume) override REQUIRES(!m_SoundLock);
 	void SetVoiceFalloff(CVoiceHandle Voice, float Falloff) override REQUIRES(!m_SoundLock);
 	void SetVoicePosition(CVoiceHandle Voice, vec2 Position) override REQUIRES(!m_SoundLock);

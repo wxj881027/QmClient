@@ -84,12 +84,16 @@ namespace
 		public:
 			bool m_Accept = true;
 			std::vector<STextOutlineLayer> m_vLayers;
+			std::vector<STextBody> m_vBodies;
 
 			bool SupportsTextOutlines() const override { return true; }
-			bool RenderTextOutlines(int, int, int, CTextureHandle, CTextureHandle, const STextOutlineLayer *pLayers, unsigned Count) override
+			bool RenderTextLayers(int, int, int, CTextureHandle, CTextureHandle, std::span<const STextOutlineLayer> Layers, const STextBody &Body) override
 			{
-				m_vLayers.assign(pLayers, pLayers + Count);
-				return m_Accept;
+				if(!m_Accept)
+					return false;
+				m_vLayers.assign(Layers.begin(), Layers.end());
+				m_vBodies.push_back(Body);
+				return true;
 			}
 		} m_Device;
 
@@ -108,9 +112,10 @@ TEST_F(QmNameplateOutlineIntegration, PixelAlignedBatchMatchesPerLayerFallbackAn
 	const auto Draw = [&] { QmRenderTextContainerWithEffects(Text(), m_Index, Style, 2.31f, 3.29f); };
 	Draw();
 	ASSERT_EQ(m_Device.m_vLayers.size(), 56u);
-	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), 1u);
+	EXPECT_TRUE(m_Device.m_vTextSubmissions.empty());
+	ASSERT_EQ(m_Device.m_vBodies.size(), 1u);
 	const auto vLayers = m_Device.m_vLayers;
-	const auto Body = m_Device.m_vTextSubmissions.front();
+	const auto Body = m_Device.m_vBodies.front();
 	EXPECT_EQ(Body.m_OutlineColor, Style.m_BorderColor.WithMultipliedAlpha(Style.m_TextColor.a));
 	EXPECT_EQ(vLayers.front().m_Color, Style.m_GlowColor.WithMultipliedAlpha(Style.m_TextColor.a));
 	ExpectContextRestored();
@@ -119,6 +124,7 @@ TEST_F(QmNameplateOutlineIntegration, PixelAlignedBatchMatchesPerLayerFallbackAn
 	m_Device.m_Accept = false;
 	Draw();
 	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), vLayers.size() + 1);
+	EXPECT_EQ(m_Device.m_vBodies.size(), 1u);
 	for(size_t i = 0; i < vLayers.size(); ++i)
 	{
 		const auto &Submission = m_Device.m_vTextSubmissions[i];
@@ -128,8 +134,9 @@ TEST_F(QmNameplateOutlineIntegration, PixelAlignedBatchMatchesPerLayerFallbackAn
 		EXPECT_EQ(Submission.m_TextColor.a, 0.f);
 	}
 	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor, Body.m_TextColor);
-	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.x, Body.m_Screen.x);
-	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.y, Body.m_Screen.y);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_OutlineColor, Body.m_OutlineColor);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.x, 1.f - Body.m_Offset.x);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_Screen.y, 2.f - Body.m_Offset.y);
 	ExpectContextRestored();
 }
 
@@ -153,8 +160,43 @@ TEST_F(QmNameplateOutlineIntegration, SubpixelOffsetsRemainExactAcrossPositionAn
 	ASSERT_EQ(m_Device.m_vLayers.size(), 8u);
 	EXPECT_EQ(m_Device.m_vLayers.back().m_Offset, vec2(-4.32f, -6.51f - 2.25f));
 	EXPECT_EQ(m_Device.m_vLayers.front().m_Color, Style.m_GlowColor.WithMultipliedAlpha(0.37f));
-	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), 2u);
-	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor.a, 0.37f);
+	ASSERT_TRUE(m_Device.m_vTextSubmissions.empty());
+	ASSERT_EQ(m_Device.m_vBodies.size(), 2u);
+	EXPECT_EQ(m_Device.m_vBodies.front().m_Offset, vec2(2.31f, 3.29f));
+	EXPECT_EQ(m_Device.m_vBodies.back().m_Offset, vec2(-4.32f, -6.51f));
+	EXPECT_EQ(m_Device.m_vBodies.back().m_TextColor.a, 0.37f);
+	ExpectContextRestored();
+}
+
+TEST_F(QmNameplateOutlineIntegration, EmptyOrHiddenEffectsKeepExactlyTheRequestedBody)
+{
+	ASSERT_TRUE(Build(false, "Body"));
+	SQmTextEffectRenderStyle Style;
+	Style.m_Effects = 0;
+	Style.m_TextColor = ColorRGBA(0.1f, 0.2f, 0.3f, 0.7f);
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, 1.f, 2.f);
+	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), 1u);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.front().m_TextColor, Style.m_TextColor);
+	Style.m_Effects = QM_TEXT_EFFECT_GLOW;
+	Style.m_GlowRange = 4.f;
+	Style.m_TextColor.a = 0.f;
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, 1.f, 2.f);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.size(), 1u);
+	EXPECT_TRUE(m_Device.m_vBodies.empty());
+	EXPECT_TRUE(m_Device.m_vLayers.empty());
+	ExpectContextRestored();
+}
+
+TEST_F(QmNameplateOutlineIntegration, CaretKeepsPerLayerRenderSideEffects)
+{
+	ASSERT_TRUE(Build(false, "Caret", true));
+	SQmTextEffectRenderStyle Style;
+	Style.m_Effects = QM_TEXT_EFFECT_GLOW;
+	Style.m_GlowRange = 1.f;
+	QmRenderTextContainerWithEffects(Text(), m_Index, Style, 1.f, 2.f);
+	EXPECT_TRUE(m_Device.m_vBodies.empty());
+	ASSERT_EQ(m_Device.m_vTextSubmissions.size(), QM_NAMEPLATE_EFFECT_GLOW_DRAWS_PER_PASS + 1u);
+	EXPECT_EQ(m_Device.m_vTextSubmissions.back().m_TextColor, Style.m_TextColor);
 	ExpectContextRestored();
 }
 

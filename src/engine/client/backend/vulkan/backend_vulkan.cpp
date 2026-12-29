@@ -749,7 +749,9 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	{
 		ColorRGBA m_TextColor;
 		ColorRGBA m_TextOutlineColor;
+		uint32_t m_DiscardTransparent;
 	};
+	static_assert(sizeof(SUniformTextGFragmentConstants) == 36);
 
 	struct SUniformTextFragment
 	{
@@ -9045,7 +9047,7 @@ public:
 
 		ExecBuffer.m_IndexBuffer = RenderIndexBuffer();
 
-		ExecBuffer.m_EstimatedRenderCallCount = 1;
+		ExecBuffer.m_EstimatedRenderCallCount = pCommand->RenderCalls();
 
 		ExecBufferFillDynamicStates(pCommand->m_State, ExecBuffer);
 	}
@@ -9054,8 +9056,6 @@ public:
 	{
 		if(ExecBuffer.m_SkipRender)
 			return true;
-		std::array<float, (size_t)4 * 2> m;
-		GetStateMatrix(pCommand->m_State, m);
 
 		bool IsTextured;
 		size_t BlendModeIndex;
@@ -9063,16 +9063,11 @@ public:
 		size_t AddressModeIndex;
 		GetStateIndices(ExecBuffer, pCommand->m_State, IsTextured, BlendModeIndex, DynamicIndex, AddressModeIndex);
 		IsTextured = true; // text is always textured
-		auto &Container = pCommand->m_pGlyphs ? m_TextStreamPipeline : (pCommand->m_OutlineCount ? m_TextOutlinePipeline : m_TextPipeline);
-		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
-		auto &PipeLine = GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex);
 
 		VkCommandBuffer *pCommandBuffer;
 		if(!GetGraphicCommandBuffer(pCommandBuffer, ExecBuffer.m_ThreadIndex))
 			return false;
 		auto &CommandBuffer = *pCommandBuffer;
-
-		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, PipeLine);
 
 		if(!pCommand->m_pGlyphs)
 			BindVertexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_Buffer, (VkDeviceSize)ExecBuffer.m_BufferOff);
@@ -9087,13 +9082,20 @@ public:
 			SDescriptorBinding Uniform;
 			if(!GetUniformBufferObject(ExecBuffer.m_ThreadIndex, false, Uniform, pCommand->m_pOutlines, pCommand->m_OutlineCount * sizeof(SText::SOutline)))
 				return false;
+			auto &PipeLayout = GetPipeLayout(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex);
+			BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(m_TextOutlinePipeline, IsTextured, BlendModeIndex, DynamicIndex));
 			BindTextureAndUniform(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, ExecBuffer.m_TextureDescriptor, Uniform);
 			const float TextureSize = static_cast<float>(pCommand->m_TextureSize);
 			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, TextureSize);
 			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), pCommand->m_OutlineCount, 0, 0, 0);
-			return true;
+			if(!pCommand->m_BodyAfterOutlines)
+				return true;
 		}
 
+		// 字形顶点和索引已绑定。切换到正文管线时重新绑定相应布局的描述集和投影。
+		auto &Container = pCommand->m_pGlyphs ? m_TextStreamPipeline : m_TextPipeline;
+		auto &PipeLayout = GetPipeLayout(Container, IsTextured, BlendModeIndex, DynamicIndex);
+		BindPipeline(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer, GetPipeline(Container, IsTextured, BlendModeIndex, DynamicIndex));
 		if(pCommand->m_pGlyphs)
 		{
 			using SText = CCommandBuffer::SCommand_RenderText;
@@ -9105,6 +9107,8 @@ public:
 		}
 		else
 			BindDescriptors(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, {ExecBuffer.m_TextureDescriptor});
+		std::array<float, (size_t)4 * 2> m;
+		GetStateMatrix(pCommand->m_State, m);
 		SUniformGTextPos PosTexSizeConstant;
 		mem_copy(PosTexSizeConstant.m_aPos, m.data(), m.size() * sizeof(float));
 		PosTexSizeConstant.m_TextureSize = pCommand->m_TextureSize;
@@ -9115,6 +9119,7 @@ public:
 
 		FragmentConstants.m_Constants.m_TextColor = pCommand->m_TextColor;
 		FragmentConstants.m_Constants.m_TextOutlineColor = pCommand->m_TextOutlineColor;
+		FragmentConstants.m_Constants.m_DiscardTransparent = pCommand->MayDiscardTransparent() ? 1u : 0u;
 		PushDrawConstants<sizeof(SUniformGTextPos) + sizeof(SUniformTextGFragmentOffset)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, FragmentConstants);
 
 		DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(pCommand->m_DrawNum), 1, 0, 0, 0);

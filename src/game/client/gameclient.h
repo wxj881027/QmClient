@@ -41,7 +41,7 @@
 #include <game/client/prediction/gameworld.h>
 #include <game/client/prediction/input_preview.h>
 #include <game/client/prediction/input_step.h>
-#include <game/client/prediction/position_track.h>
+#include <game/client/prediction/player_motion.h>
 #include <game/client/prediction/practice_gun_settings.h>
 #include <game/client/prediction/pre_input_history.h>
 #include <game/client/prediction/prediction_prefix.h>
@@ -49,6 +49,7 @@
 #include <game/client/prediction/qpi_clock.h>
 #include <game/client/prediction/qpi_frame.h>
 #include <game/client/prediction/render_frame.h>
+#include <game/client/prediction/snapshot_evolution.h>
 #include <game/client/race.h>
 #include <game/collision.h>
 #include <game/gamecore.h>
@@ -572,11 +573,7 @@ private:
 
 	static void ConchainMenuMap(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 
-	// only used in OnPredict
-	vec2 m_aLastPos[MAX_CLIENTS];
-	std::bitset<MAX_CLIENTS> m_LastActive;
-	std::bitset<MAX_CLIENTS> m_SmoothedPlayers;
-	CPositionTrack m_aPositionTracks[MAX_CLIENTS];
+	CPlayerMotion m_PlayerMotion;
 
 	// only used in OnNewSnapshot
 	bool m_GameOver = false;
@@ -881,13 +878,6 @@ public:
 
 		SRegularPrediction m_RegularPredicted;
 
-		// TClient
-		vec2 m_ImprovedPredPos = vec2(0, 0);
-		vec2 m_PrevImprovedPredPos = vec2(0, 0);
-		//vec2 m_DebugVector = vec2(0, 0);
-		//vec2 m_DebugVector2 = vec2(0, 0);
-		//vec2 m_DebugVector3 = vec2(0, 0);
-		float m_Uncertainty = 0.0f;
 		float m_VolleyBallAngle = 0.0f;
 		bool m_IsVolleyBall = false;
 
@@ -916,12 +906,10 @@ public:
 		bool m_aSwitchStates[256];
 
 		CNetObj_Character m_Snapped;
-		CNetObj_Character m_Evolved;
+		CSnapshotEvolution::CHistory m_Evolved;
 
 		const CClientScene::SCharacter &RenderFrame() const { return m_pGameClient->Scene().Character(m_ClientId); }
 		const vec2 &RenderPos() const { return m_pGameClient->Scene().Position(m_ClientId); }
-		int64_t m_aSmoothStart[2];
-		int64_t m_aSmoothLen[2];
 		bool m_SpecCharPresent;
 		vec2 m_SpecChar;
 
@@ -929,7 +917,7 @@ public:
 		void UpdateSkin7BotDecoration(int Dummy);
 		void UpdateRenderInfo();
 		SSkinBlendSample SkinBlend(std::chrono::nanoseconds Now) const;
-		void Reset(CPositionTrack &Track);
+		void Reset();
 		CSkinDescriptor ToSkinDescriptor() const;
 
 		int ClientId() const { return m_ClientId; }
@@ -1037,7 +1025,6 @@ public:
 	void NotifyManualDisconnect() override { m_CrossServerFollow.NotifyManualDisconnect(); }
 	bool IsCrossServerFollowing() const override { return m_CrossServerFollow.IsActive(); }
 	bool IsBindEditorActive() const override { return m_Menus.BindEditorWorkspaceActive(); }
-	void EvolveSnapshotCharacter(CNetObj_Character *pCharacter, int Tick);
 	bool UpdateLocalPrediction() override;
 	bool PredictAtSnapshot() const override;
 	void OnPredict() override;
@@ -1490,6 +1477,7 @@ public:
 
 private:
 	CQmSnapshotEntities m_SnapEntities;
+	CSnapshotEvolution m_SnapshotEvolution;
 	CConnectionResourcePreparation m_ConnectionResourcePreparation;
 	CMapLoadTask m_DesignTileSkips;
 	void CancelConnectionResourcePreparation();
@@ -1523,7 +1511,6 @@ private:
 
 	void OnInput(const IInput::CEvent &Event);
 
-	int m_aLastUpdateTick[MAX_CLIENTS] = {0};
 	void DetectStrongHook();
 
 	int m_PredictedDummyId;

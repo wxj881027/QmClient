@@ -14,8 +14,33 @@ namespace
 	std::vector<int> Read(const CShotInterval<SValue> &Step, const std::vector<SValue> &vBefore, bool Ahead, int Owner)
 	{
 		std::vector<int> vResult;
-		Step.Visit(vBefore, Ahead, [&](const auto &Shot) { return Shot.m_Owner == Owner; }, [&](const auto &Shot) { vResult.push_back(Shot.m_Position); });
+		const auto Select = [&](const SValue &Shot) {
+			return Shot.m_Owner == Owner ? (Ahead ? EShotPhase::AHEAD : EShotPhase::REGULAR) : EShotPhase::BASE;
+		};
+		Step.Visit(vBefore, Ahead, Select, [&](const auto &Shot) { vResult.push_back(Shot.m_Position); });
 		return vResult;
+	}
+
+	TEST(ShotInterval, ReleasedPlayerAndCurrentHookUseDistinctDirectAndBounceIntervals)
+	{
+		const std::vector<SValue> vBefore{{1, 10}, {2, 20}, {3, 30}, {2, 40}, {1, 50}};
+		CShotInterval<SValue> Step;
+		int Owner = 0;
+		ASSERT_TRUE(Step.Direct(false, vBefore.size(), vBefore.size() + 3, [&] { return SValue{++Owner, 100 + Owner}; }));
+		ASSERT_TRUE(Step.Append(vBefore, -1, {1, 101}));
+		ASSERT_TRUE(Step.Append(vBefore, -1, {2, 102}));
+		ASSERT_TRUE(Step.Append(vBefore, 0, {1, 11}));
+		ASSERT_TRUE(Step.Append(vBefore, 1, {2, 21}));
+		Step.Finish(vBefore.size());
+		Owner = 0;
+		ASSERT_TRUE(Step.Direct(true, vBefore.size(), 7, [&] { return SValue{++Owner, 200 + Owner}; }));
+		std::vector<int> vVisible;
+		const auto Select = [](const SValue &Shot) {
+			return Shot.m_Owner == 1 ? EShotPhase::AHEAD : Shot.m_Owner == 2 ? EShotPhase::REGULAR :
+											   EShotPhase::BASE;
+		};
+		Step.Visit(vBefore, true, Select, [&](const SValue &Shot) { vVisible.push_back(Shot.m_Position); });
+		EXPECT_EQ(vVisible, (std::vector<int>{201, 102, 101, 11, 20, 30, 40}));
 	}
 
 	TEST(ShotInterval, AppliesBirthBounceAndDestructionOnlyToSelectedOwnersInListOrder)

@@ -97,6 +97,7 @@ static bool InitTextUniforms(CGLSLTextProgram &Program)
 	Program.m_LocTextOutlineSampler = Program.GetUniformLoc("gTextOutlineSampler");
 	Program.m_LocColor = Program.GetUniformLoc("gVertColor");
 	Program.m_LocOutlineColor = Program.GetUniformLoc("gVertOutlineColor");
+	Program.m_LocDiscardTransparent = Program.GetUniformLoc("gDiscardTransparent");
 	Program.m_LocTextureSize = Program.GetUniformLoc("gTextureSize");
 	return Program.m_LocPos >= 0 && Program.m_LocTextSampler >= 0 && Program.m_LocTextOutlineSampler >= 0 &&
 	       Program.m_LocColor >= 0 && Program.m_LocOutlineColor >= 0 && Program.m_LocTextureSize >= 0;
@@ -1553,6 +1554,12 @@ void CCommandProcessorFragment_OpenGL3_3::SetTextState(CGLSLTextProgram *pProgra
 		pProgram->SetUniform(pProgram->m_LocTextOutlineSampler, SlotTextOutline);
 		pProgram->m_LastTextOutlineSampler = SlotTextOutline;
 	}
+	const int Discard = Command.MayDiscardTransparent() ? 1 : 0;
+	if(pProgram->m_LocDiscardTransparent >= 0 && pProgram->m_LastDiscardTransparent != Discard)
+	{
+		pProgram->SetUniform(pProgram->m_LocDiscardTransparent, Discard);
+		pProgram->m_LastDiscardTransparent = Discard;
+	}
 	if(pProgram->m_LastTextureSize != Command.m_TextureSize)
 	{
 		pProgram->SetUniform(pProgram->m_LocTextureSize, static_cast<float>(Command.m_TextureSize));
@@ -1575,7 +1582,7 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 	using TCommand = CCommandBuffer::SCommand_RenderText;
 	if(pCommand->m_DrawNum <= 0 || pCommand->m_TextureSize <= 0 ||
 		static_cast<size_t>(pCommand->m_TextOutlineTextureIndex) >= m_vTextures.size() ||
-		(!pCommand->m_pOutlines && static_cast<size_t>(pCommand->m_TextTextureIndex) >= m_vTextures.size()))
+		((!pCommand->m_pOutlines || pCommand->m_BodyAfterOutlines) && static_cast<size_t>(pCommand->m_TextTextureIndex) >= m_vTextures.size()))
 		return;
 	if(pCommand->m_pGlyphs)
 	{
@@ -1617,11 +1624,14 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 		UseProgram(pProgram);
 		SetBlendAndClip(pCommand->m_State);
 		const auto &Texture = m_vTextures[pCommand->m_TextOutlineTextureIndex];
-		BindSampledTexture(0, GL_TEXTURE_2D, Texture.m_Tex, Texture.m_Sampler);
-		if(pProgram->m_LastTextOutlineSampler != 0)
+		// 正文也在单元 1 读取描边。连续名牌的正文与发光层无需来回替换单元 0 的填充图集。
+		constexpr int SlotTextOutline = 1;
+		BindSampledTexture(SlotTextOutline, GL_TEXTURE_2D, Texture.m_Tex, Texture.m_Sampler);
+		SelectTextureUnit(0);
+		if(pProgram->m_LastTextOutlineSampler != SlotTextOutline)
 		{
-			pProgram->SetUniform(pProgram->m_LocTextOutlineSampler, 0);
-			pProgram->m_LastTextOutlineSampler = 0;
+			pProgram->SetUniform(pProgram->m_LocTextOutlineSampler, SlotTextOutline);
+			pProgram->m_LastTextOutlineSampler = SlotTextOutline;
 		}
 		if(pProgram->m_LastTextureSize != pCommand->m_TextureSize)
 		{
@@ -1630,7 +1640,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderText(const CCommandBuffer::S
 		}
 		pProgram->SetUniformVec4(m_LocTextOutlines, static_cast<int>(pCommand->m_OutlineCount * 2), &pCommand->m_pOutlines[0].m_Transform.x);
 		glDrawElementsInstanced(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, nullptr, pCommand->m_OutlineCount);
-		return;
+		if(!pCommand->m_BodyAfterOutlines)
+			return;
 	}
 	SetTextState(m_pTextProgram, *pCommand);
 	glDrawElements(GL_TRIANGLES, pCommand->m_DrawNum, GL_UNSIGNED_INT, nullptr);

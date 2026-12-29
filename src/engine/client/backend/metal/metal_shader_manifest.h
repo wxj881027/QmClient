@@ -26,7 +26,7 @@ inline constexpr std::array<SMetalShaderFamilyManifest, 13> g_aMetalShaderFamili
 	{"gaussian_blur", "gaussian_blur"},
 }};
 
-inline constexpr std::array<const char *, 34> g_aMetalShaderEntrypoints{{
+inline constexpr std::array<const char *, 36> g_aMetalShaderEntrypoints{{
 	"qmclient_vertex",
 	"qmclient_fragment",
 	"qmclient_textured_fragment",
@@ -36,11 +36,13 @@ inline constexpr std::array<const char *, 34> g_aMetalShaderEntrypoints{{
 	"qmclient_procedural_entity_fragment",
 	"qmclient_rounded_rect_sdf_vertex",
 	"qmclient_rounded_rect_sdf_fragment",
+	"qmclient_rounded_rect_texture_fragment",
 	"qmclient_media_island_sdf_fragment",
 	"qmclient_gaussian_blur_fragment",
 	"qmclient_tex_array_vertex",
 	"qmclient_tex_array_fragment",
 	"qmclient_text_fragment",
+	"qmclient_text_stream_vertex",
 	"qmclient_text_outline_vertex",
 	"qmclient_text_outline_fragment",
 	"qmclient_tile_vertex",

@@ -79,6 +79,35 @@ namespace
 		return Source;
 	}
 
+	struct SSoundEnvelope
+	{
+		bool m_Online = true;
+		int m_Frame = 0;
+		mutable int m_Calls = 0;
+
+		std::optional<int> OnlineSampleTime() const
+		{
+			if(!m_Online)
+				return std::nullopt;
+			return m_Frame;
+		}
+
+		void EnvelopeEval(int Offset, int Index, ColorRGBA &Result, size_t Channels) const
+		{
+			++m_Calls;
+			if(Index == 999)
+				return;
+			const int Time = m_Online ? m_Frame : m_Calls;
+			if(Channels == 1)
+				Result.r = (Index + Time + Offset) / 100.0f;
+			else
+			{
+				Result.r = static_cast<float>(Index + Time);
+				Result.g = static_cast<float>(Offset);
+			}
+		}
+	};
+
 	class MapSoundSourceQueue : public ::testing::Test
 	{
 	protected:
@@ -170,6 +199,123 @@ namespace
 			m_Layers.Init(m_pMap.get(), false);
 		}
 	};
+}
+
+TEST(MapSoundActivity, IdleQueueWakesAtNextStartAndRearmsOnRewind)
+{
+	CMapSoundActivity Activity;
+	ASSERT_TRUE(Activity.BeginFrame(8.0f, true));
+	Activity.Finished(6);
+	Activity.Finished(4);
+	Activity.WaitUntil(15);
+	Activity.WaitUntil(10);
+	EXPECT_FALSE(Activity.BeginFrame(6.0f, true));
+	EXPECT_FALSE(Activity.BeginFrame(9.99f, true));
+	ASSERT_TRUE(Activity.BeginFrame(10.0f, true));
+	Activity.Finished(10);
+	Activity.WaitUntil(15);
+	EXPECT_FALSE(Activity.BeginFrame(10.0f, true));
+	EXPECT_TRUE(Activity.BeginFrame(9.99f, true));
+}
+
+TEST(MapSoundActivity, LiveBlockedOrResetSourcesAndDetailChangesRequireAnotherScan)
+{
+	CMapSoundActivity Activity;
+	ASSERT_TRUE(Activity.BeginFrame(0.0f, false));
+	Activity.WaitUntil(10);
+	EXPECT_FALSE(Activity.BeginFrame(1.0f, false));
+	ASSERT_TRUE(Activity.BeginFrame(1.0f, true));
+	Activity.Wake();
+	Activity.Finished(0);
+	Activity.WaitUntil(10);
+	EXPECT_TRUE(Activity.BeginFrame(1.0f, true));
+	EXPECT_FALSE(Activity.BeginFrame(1.0f, true));
+	Activity.Wake();
+	EXPECT_TRUE(Activity.BeginFrame(1.0f, true));
+	EXPECT_TRUE(Activity.BeginFrame(std::numeric_limits<float>::quiet_NaN(), true));
+	EXPECT_TRUE(Activity.BeginFrame(1.0f, true));
+}
+
+TEST(MapSoundFrame, RepeatedAndInterleavedCurvesKeepPositionVolumeAndOffsetsSeparate)
+{
+	SSoundEnvelope Envelope;
+	CMapItemGroup Group{};
+	Group.m_ParallaxX = 50;
+	Group.m_ParallaxY = 200;
+	Group.m_OffsetX = 2;
+	Group.m_OffsetY = 1;
+	auto Source = SourceAt(f2fx(10.5f));
+	Source.m_Position.y = f2fx(-5);
+	Source.m_PosEnv = Source.m_SoundEnv = 3;
+	Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 7;
+	CMapSoundFrame Frame(Envelope, vec2(100, 50));
+	EXPECT_EQ(Frame.Position(Group, Source), vec2(61.5f, -49));
+	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.1f);
+	Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 8;
+	EXPECT_EQ(Frame.Position(Group, Source), vec2(61.5f, -48));
+	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.11f);
+	Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 7;
+	Source.m_Position.x = f2fx(5);
+	EXPECT_EQ(Frame.Position(Group, Source), vec2(56, -49));
+	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.1f);
+	EXPECT_EQ(Envelope.m_Calls, 4);
+
+	Group.m_OffsetX = 5;
+	EXPECT_EQ(Frame.Position(Group, Source), vec2(53, -49));
+	EXPECT_EQ(Envelope.m_Calls, 4);
+	Envelope.m_Frame = 1;
+	CMapSoundFrame Next(Envelope, vec2(200, 60));
+	EXPECT_EQ(Next.Position(Group, Source), vec2(104, -59));
+	EXPECT_FLOAT_EQ(Next.Volume(Source), 0.11f);
+	EXPECT_EQ(Envelope.m_Calls, 6);
+}
+
+TEST(MapSoundFrame, OfflineSamplingUsesTheInstantOfEachCall)
+{
+	SSoundEnvelope Envelope;
+	Envelope.m_Online = false;
+	CMapSoundFrame Frame(Envelope, vec2(0, 0));
+	const CMapItemGroup Group{};
+	const auto Source = SourceAt(0);
+	EXPECT_EQ(Frame.Position(Group, Source), vec2(1, 0));
+	EXPECT_EQ(Frame.Position(Group, Source), vec2(2, 0));
+	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.03f);
+	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.04f);
+	EXPECT_EQ(Envelope.m_Calls, 4);
+}
+
+TEST(MapSoundFrame, MissingAndInvalidCurvesPreserveEachChannelsDefault)
+{
+	SSoundEnvelope Envelope;
+	CMapSoundFrame Frame(Envelope, vec2(0, 0));
+	const CMapItemGroup Group{};
+	auto Source = SourceAt(f2fx(9));
+	Source.m_PosEnv = Source.m_SoundEnv = -1;
+	EXPECT_EQ(Frame.Position(Group, Source), vec2(9, 0));
+	EXPECT_FLOAT_EQ(Frame.Volume(Source), 1.0f);
+	EXPECT_EQ(Envelope.m_Calls, 0);
+	Source.m_PosEnv = Source.m_SoundEnv = 999;
+	for(int Repeat = 0; Repeat < 2; ++Repeat)
+	{
+		EXPECT_EQ(Frame.Position(Group, Source), vec2(9, 0));
+		EXPECT_FLOAT_EQ(Frame.Volume(Source), 1.0f);
+	}
+	EXPECT_EQ(Envelope.m_Calls, 2);
+}
+
+TEST(MapSoundFrame, MoreCurvesThanSlotsNeverReturnAnotherSourcesValues)
+{
+	SSoundEnvelope Envelope;
+	CMapSoundFrame Frame(Envelope, vec2(0, 0));
+	const CMapItemGroup Group{};
+	auto Source = SourceAt(f2fx(-5));
+	for(int Index = 0; Index < 128; ++Index)
+	{
+		Source.m_PosEnv = Source.m_SoundEnv = Index;
+		Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 10 - Index * 2;
+		EXPECT_EQ(Frame.Position(Group, Source), vec2(Index - 5, 10 - Index * 2));
+		EXPECT_FLOAT_EQ(Frame.Volume(Source), (10 - Index) / 100.0f);
+	}
 }
 
 TEST_F(MapSoundSourceQueue, MapWithoutSoundLayersPublishesNoSources)

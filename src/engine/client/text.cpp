@@ -6866,40 +6866,44 @@ public:
 		}
 	}
 
-	void RenderTextOutlines(STextContainerIndex Index, const IGraphics::STextOutlineLayer *pLayers, unsigned Count) override
+	void RenderTextLayers(STextContainerIndex Index, std::span<const IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body) override
 	{
-		if(!Index.Valid() || Count == 0)
+		if(!Index.Valid())
 			return;
 		auto &Container = GetTextContainer(Index);
 		auto &Info = Container.m_StringInfo;
 		// 选区、光标、HUD 测量需要每层独立的副作用，仍由逐层入口处理。
-		if(Count < 2 || Count > IGraphics::MAX_TEXT_OUTLINES || Info.m_SelectionQuadContainerIndex != -1 ||
+		if(Layers.size() < 2 || Layers.size() > IGraphics::MAX_TEXT_OUTLINES || Info.m_SelectionQuadContainerIndex != -1 ||
 			!Graphics()->SupportsTextOutlines() || Info.m_vCharacterQuads.empty() ||
 			!m_pGlyphMap->TexturesReady() || !m_pGlyphMap->FlushPendingGlyphUploads())
-			return ITextRender::RenderTextOutlines(Index, pLayers, Count);
+			return ITextRender::RenderTextLayers(Index, Layers, Body);
 
 		if(Info.m_QuadBufferContainerIndex == -1)
 			UploadTextContainer(Index);
-		const auto Submit = [&](const IGraphics::STextOutlineLayer *pAligned) {
+		const auto Submit = [&](std::span<const IGraphics::STextOutlineLayer> Aligned, const IGraphics::STextBody &AlignedBody) {
 			Graphics()->TextureClear();
-			if(!Graphics()->RenderTextOutlines(Info.m_QuadBufferContainerIndex, Info.m_vCharacterQuads.size(), m_pGlyphMap->TextureDimension(),
-				   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), pAligned, Count))
-				return ITextRender::RenderTextOutlines(Index, pLayers, Count);
-			Container.m_BoundingBox.m_X = pAligned[Count - 1].m_Offset.x;
-			Container.m_BoundingBox.m_Y = pAligned[Count - 1].m_Offset.y;
+			if(!Graphics()->RenderTextLayers(Info.m_QuadBufferContainerIndex, Info.m_vCharacterQuads.size(), m_pGlyphMap->TextureDimension(),
+				   m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_FILL), m_pGlyphMap->Texture(CGlyphMap::FONT_TEXTURE_OUTLINE), Aligned, AlignedBody))
+				return ITextRender::RenderTextLayers(Index, Layers, Body);
+			// 最后一次绘制的位置仍是正文。字形已经上传，不再尝试首次绘制的临时流。
+			Container.m_StreamFirstDraw = false;
+			Container.m_BoundingBox.m_X = AlignedBody.m_Offset.x;
+			Container.m_BoundingBox.m_Y = AlignedBody.m_Offset.y;
 		};
 		// 游戏内亚像素名牌直接借用调用方的层数组。对齐路径共享屏幕映射，仍逐层独立舍入。
 		if(!RequiresOffsetAlignment(Container))
-			return Submit(pLayers);
+			return Submit(Layers, Body);
 		const auto Screen = Graphics()->GetScreen();
 		const vec2 Scale = TextPixelScale(Screen.Size(), Graphics()->ScreenSize());
 		IGraphics::STextOutlineLayer aAligned[IGraphics::MAX_TEXT_OUTLINES];
-		for(unsigned i = 0; i < Count; ++i)
+		for(size_t i = 0; i < Layers.size(); ++i)
 		{
-			aAligned[i].m_Offset = PixelAlignedOffset(Container, pLayers[i].m_Offset, Screen.m_TopLeft, Scale);
-			aAligned[i].m_Color = pLayers[i].m_Color;
+			aAligned[i].m_Offset = PixelAlignedOffset(Container, Layers[i].m_Offset, Screen.m_TopLeft, Scale);
+			aAligned[i].m_Color = Layers[i].m_Color;
 		}
-		Submit(aAligned);
+		auto AlignedBody = Body;
+		AlignedBody.m_Offset = PixelAlignedOffset(Container, Body.m_Offset, Screen.m_TopLeft, Scale);
+		Submit({aAligned, Layers.size()}, AlignedBody);
 	}
 
 	void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, float X, float Y) override

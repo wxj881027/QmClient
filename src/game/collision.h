@@ -98,6 +98,7 @@ public:
 	void SetQmAxiomQuadCollision(bool Enabled);
 	bool QmAxiomQuadCollisionEnabled() const { return m_pQmAxiomQuads != nullptr; }
 	void SetQmAxiomQuadRoundStartTick(int Tick) { m_QmAxiomRoundStartTick = Tick; }
+	int QmAxiomQuadRoundStartTick() const { return m_QmAxiomRoundStartTick; }
 	void SetQmAxiomQuadTick(int Tick, int TickSpeed);
 	void SetQmAxiomQuadTime(double Seconds);
 	double QmAxiomQuadTime() const { return m_QmAxiomQuadTime; }

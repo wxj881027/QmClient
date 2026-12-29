@@ -6,6 +6,14 @@
 #include <variant>
 #include <vector>
 
+// 同一帧内不同发射者可能跨在不同区间。新生、弹跳与消失和各自的位置共用这个选择。
+enum class EShotPhase
+{
+	BASE,
+	REGULAR,
+	AHEAD,
+};
+
 // 预测弹丸的网络 ID 经常都是 -1。用本次取样前的链表槽位配对，既不借用实体指针，也不重排透明物体。
 // 普通物体保留一份；只记录新生、碰撞消失、反弹等变化。两个区间各自保留直接输入创建的首批射击。
 template<typename T>
@@ -89,8 +97,14 @@ public:
 	template<typename FSelect, typename FDraw>
 	void Visit(const std::vector<T> &vBefore, bool Ahead, FSelect &&Selected, FDraw &&Draw) const
 	{
-		for(const auto &Value : m_avDirect[Ahead])
-			if(Selected(Value))
+		// 最新一拍的直接射击仍在链首。刚松钩的玩家可能还在前一个插值区间。
+		const auto IsAhead = [&](const T &Value) { return Selected(Value) == EShotPhase::AHEAD; };
+		if(Ahead)
+			for(const auto &Value : m_avDirect[1])
+				if(IsAhead(Value))
+					Draw(Value);
+		for(const auto &Value : m_avDirect[0])
+			if(Selected(Value) == EShotPhase::REGULAR)
 				Draw(Value);
 		size_t Next = 0;
 		if(Ahead)
@@ -99,7 +113,7 @@ public:
 				while(Next < End)
 				{
 					const auto &Old = vBefore[Next++];
-					if(!Selected(Old))
+					if(!IsAhead(Old))
 						Draw(Old);
 				}
 			};
@@ -111,13 +125,13 @@ public:
 					DropUntil(pRemoved->m_End);
 				else if(const auto *pInserted = std::get_if<SInsert>(&Change.m_Action))
 				{
-					if(Selected(pInserted->m_Value))
+					if(IsAhead(pInserted->m_Value))
 						Draw(pInserted->m_Value);
 				}
 				else
 				{
 					const auto &Old = vBefore[Next++];
-					Draw(Selected(Old) ? std::get<SReplace>(Change.m_Action).m_Value : Old);
+					Draw(IsAhead(Old) ? std::get<SReplace>(Change.m_Action).m_Value : Old);
 				}
 			}
 			if(m_Tail < m_Next)

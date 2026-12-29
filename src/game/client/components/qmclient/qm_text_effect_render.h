@@ -94,6 +94,13 @@ inline void QmRenderTextContainerWithEffects(ITextRender &TextRender, const STex
 	const bool GlowEnabled = (Style.m_Effects & QM_TEXT_EFFECT_GLOW) != 0 && Style.m_GlowColor.a > 0.0f && Style.m_GlowRange > 0.0f;
 	const bool RainbowEnabled = (Style.m_Effects & QM_TEXT_EFFECT_RAINBOW) != 0;
 	const ColorRGBA OutlineColor = (BorderEnabled ? Style.m_BorderColor : Style.m_OutlineColor).WithMultipliedAlpha(Alpha);
+	ColorRGBA TextColor = Style.m_TextColor;
+	if(RainbowEnabled)
+	{
+		const float Hue = std::fmod(Style.m_Time * 0.15f, 1.0f);
+		TextColor = color_cast<ColorRGBA>(ColorHSLA(Hue, 0.7f, 0.65f, Alpha));
+	}
+
 	if(GlowEnabled || (BorderEnabled && Style.m_BorderRange > 1.f))
 	{
 		// 相同样式可在不同文字容器之间复用。只向渲染接口借出本次调用的栈上数据。
@@ -102,14 +109,7 @@ inline void QmRenderTextContainerWithEffects(ITextRender &TextRender, const STex
 		IGraphics::STextOutlineLayer aLayers[IGraphics::MAX_TEXT_OUTLINES];
 		const unsigned Count = s_Layout.Place(X, Y, Style.m_GlowColor.WithMultipliedAlpha(Alpha), OutlineColor, aLayers);
 		if(Count)
-			TextRender.RenderTextOutlines(TextContainerIndex, aLayers, Count);
-	}
-
-	ColorRGBA TextColor = Style.m_TextColor;
-	if(RainbowEnabled)
-	{
-		const float Hue = std::fmod(Style.m_Time * 0.15f, 1.0f);
-		TextColor = color_cast<ColorRGBA>(ColorHSLA(Hue, 0.7f, 0.65f, Alpha));
+			return TextRender.RenderTextLayers(TextContainerIndex, {aLayers, Count}, {{X, Y}, TextColor, OutlineColor});
 	}
 
 	TextRender.RenderTextContainer(TextContainerIndex, TextColor, OutlineColor, X, Y);

@@ -180,6 +180,8 @@ namespace
 			return m_ReadPresentedImageData && m_ReadPresentedImageData(Width, Height, Format, vData);
 		}
 
+		bool HasRoundedRectSdfTexture() const { return m_Capabilities.m_RoundedRectSdfTexture.load(std::memory_order_acquire); }
+		bool HasTextStream() const { return m_Capabilities.m_TextStream; }
 		bool HasTextOutlines() const { return m_Capabilities.m_TextOutlines; }
 		bool HasProceduralEntityBatch() const { return m_Capabilities.m_ProceduralEntityBatch.load(std::memory_order_acquire); }
 		bool HasProceduralRing() const { return m_Capabilities.m_ProceduralRing.load(std::memory_order_acquire); }
@@ -415,7 +417,41 @@ namespace
 		return RunCommand(pBackend, &Begin);
 	}
 
-	void ExpectRedAndGreenHalves(CCommandProcessorFragment_GLBase *pBackend)
+	void CreateTextMasks(CCommandProcessorFragment_GLBase *pBackend, uint8_t Fill, uint8_t Outline)
+	{
+		std::unique_ptr<uint8_t, decltype(&std::free)> pFill(static_cast<uint8_t *>(std::malloc(1)), std::free);
+		std::unique_ptr<uint8_t, decltype(&std::free)> pOutline(static_cast<uint8_t *>(std::malloc(1)), std::free);
+		ASSERT_NE(pFill, nullptr);
+		ASSERT_NE(pOutline, nullptr);
+		*pFill = Fill;
+		*pOutline = Outline;
+		CCommandBuffer::SCommand_TextTextures_Create Textures;
+		Textures.m_Slot = 0;
+		Textures.m_SlotOutline = 1;
+		Textures.m_Width = Textures.m_Height = 1;
+		Textures.m_pTextData = pFill.release();
+		Textures.m_pTextOutlineData = pOutline.release();
+		ASSERT_TRUE(RunCommand(pBackend, &Textures));
+	}
+
+	void CreateRedTexture(CCommandProcessorFragment_GLBase *pBackend)
+	{
+		std::unique_ptr<uint8_t, decltype(&std::free)> pPixel(static_cast<uint8_t *>(std::malloc(4)), std::free);
+		ASSERT_NE(pPixel, nullptr);
+		pPixel.get()[0] = 255;
+		pPixel.get()[1] = 0;
+		pPixel.get()[2] = 0;
+		pPixel.get()[3] = 255;
+		CCommandBuffer::SCommand_Texture_Create Create;
+		Create.m_Slot = 0;
+		Create.m_Width = 1;
+		Create.m_Height = 1;
+		Create.m_Flags = TextureFlag::NO_MIPMAPS;
+		Create.m_pData = pPixel.release();
+		ASSERT_TRUE(RunCommand(pBackend, &Create));
+	}
+
+	void ExpectHalves(CCommandProcessorFragment_GLBase *pBackend, vec3 Left, vec3 Right)
 	{
 		CCommandBuffer::SCommand_RenderTarget_End End;
 		ASSERT_TRUE(RunCommand(pBackend, &End));
@@ -431,14 +467,19 @@ namespace
 		ASSERT_EQ(Image.m_Width, 32);
 		ASSERT_EQ(Image.m_Height, 32);
 		ASSERT_EQ(Image.m_Format, CImageInfo::FORMAT_RGBA);
-		const auto Red = Image.PixelColor(8, 16);
-		const auto Green = Image.PixelColor(24, 16);
-		EXPECT_FLOAT_EQ(Red.r, 1.0f);
-		EXPECT_FLOAT_EQ(Red.g, 0.0f);
-		EXPECT_FLOAT_EQ(Red.b, 0.0f);
-		EXPECT_FLOAT_EQ(Green.r, 0.0f);
-		EXPECT_FLOAT_EQ(Green.g, 1.0f);
-		EXPECT_FLOAT_EQ(Green.b, 0.0f);
+		const auto LeftPixel = Image.PixelColor(8, 16);
+		const auto RightPixel = Image.PixelColor(24, 16);
+		EXPECT_FLOAT_EQ(LeftPixel.r, Left.x);
+		EXPECT_FLOAT_EQ(LeftPixel.g, Left.y);
+		EXPECT_FLOAT_EQ(LeftPixel.b, Left.z);
+		EXPECT_FLOAT_EQ(RightPixel.r, Right.x);
+		EXPECT_FLOAT_EQ(RightPixel.g, Right.y);
+		EXPECT_FLOAT_EQ(RightPixel.b, Right.z);
+	}
+
+	void ExpectRedAndGreenHalves(CCommandProcessorFragment_GLBase *pBackend)
+	{
+		ExpectHalves(pBackend, {1.f, 0.f, 0.f}, {0.f, 1.f, 0.f});
 	}
 } // namespace
 
@@ -911,6 +952,45 @@ TEST(MetalBackendRuntime, ReadPixelSwapInvalidatesEarlierPresentedReadbackWithou
 	EXPECT_FALSE(Runtime.ReadPresentedImageData(Width, Height, Format, vData));
 }
 
+TEST(MetalBackendRuntime, RoundedBatchKeepsImageAndDistanceFieldTintIndependent)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasRoundedRectSdfTexture());
+	auto *pBackend = Runtime.Backend();
+
+	Runtime.StartCommands();
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+	ASSERT_NO_FATAL_FAILURE(CreateRedTexture(pBackend));
+
+	// 同一图像左边按图片画红色，右边把红通道当作距离值，只使用绿色填充。
+	using TRounded = CCommandBuffer::SCommand_RenderRoundedRectSdf;
+	TRounded::SInstance aInstances[2];
+	IGraphics::SRoundedRectSdfParams Params{};
+	Params.m_Rect = {0.f, 0.f, 16.f, 32.f};
+	Params.m_FillColor = {0.f, 1.f, 0.f, 1.f};
+	Params.m_CornerRadii = {4.f, 4.f, 4.f, 4.f};
+	Params.m_Params = {0.f, 1.f, 1.f, 0.f};
+	Params.m_TextureParams0 = {1.f, 1.f / 16.f, 1.f / 32.f, 0.5f};
+	Params.m_TextureParams1 = {0.5f, 1.f, 1.f, 0.f};
+	aInstances[0].Set(Params);
+	Params.m_Rect.x = 16.f;
+	Params.m_TextureParams0.x = 2.f;
+	aInstances[1].Set(Params);
+
+	TRounded Draw;
+	Draw.m_State = {};
+	Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Draw.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Draw.m_State.m_Texture = 0;
+	Draw.m_State.m_ScreenBR = {32.f, 32.f};
+	Draw.m_pInstances = aInstances;
+	Draw.m_Count = std::size(aInstances);
+	Draw.m_Textured = true;
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
 TEST(MetalBackendRuntime, QmSdfPipelinesRenderBackdropAlphaAndClip)
 {
 	CMetalRuntimeBackend Runtime;
@@ -1121,19 +1201,7 @@ TEST(MetalBackendRuntime, TextOutlineInstancesUseOnlyOutlineMaskAndPreserveLayer
 	Runtime.StartCommands();
 	ASSERT_TRUE(CreateStandardQuad(pBackend, 32.0f, 32.0f));
 
-	std::unique_ptr<uint8_t, decltype(&std::free)> pFill(static_cast<uint8_t *>(std::malloc(1)), std::free);
-	std::unique_ptr<uint8_t, decltype(&std::free)> pOutline(static_cast<uint8_t *>(std::malloc(1)), std::free);
-	ASSERT_NE(pFill, nullptr);
-	ASSERT_NE(pOutline, nullptr);
-	*pFill = 0;
-	*pOutline = 255;
-	CCommandBuffer::SCommand_TextTextures_Create Textures;
-	Textures.m_Slot = 0;
-	Textures.m_SlotOutline = 1;
-	Textures.m_Width = Textures.m_Height = 1;
-	Textures.m_pTextData = pFill.release();
-	Textures.m_pTextOutlineData = pOutline.release();
-	ASSERT_TRUE(RunCommand(pBackend, &Textures));
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 0, 255));
 	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
 
 	// 红层覆盖整块，绿层只覆盖右半。若顺序错误，右半会被红层遮住。
@@ -1161,6 +1229,112 @@ TEST(MetalBackendRuntime, TextOutlineInstancesUseOnlyOutlineMaskAndPreserveLayer
 	ExpectRedAndGreenHalves(pBackend);
 }
 
+TEST(MetalBackendRuntime, TextBodyDrawsLastWithItsOwnProjectionAfterOutlineInstances)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasTextOutlines());
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	ASSERT_TRUE(CreateStandardQuad(pBackend, 32.f, 32.f));
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 255));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	using TDraw = CCommandBuffer::SCommand_RenderText;
+	TDraw Draw;
+	Draw.m_State = {};
+	Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Draw.m_State.m_Texture = -1;
+	Draw.m_State.m_WrapMode = EWrapMode::CLAMP;
+	Draw.m_State.m_ScreenBR = {32.f, 32.f};
+	const auto Projection = Draw.m_State.ScreenTransform();
+	TDraw::SOutline aLayers[] = {
+		{Projection, ColorRGBA(0.f, 0.f, 1.f, 1.f)},
+		{Projection, ColorRGBA(1.f, 0.f, 0.f, 1.f)}};
+	Draw.m_pOutlines = aLayers;
+	Draw.m_OutlineCount = std::size(aLayers);
+	Draw.m_TextureSize = 1;
+	Draw.m_TextTextureIndex = 0;
+	Draw.m_TextOutlineTextureIndex = 1;
+	Draw.m_BufferContainerIndex = 0;
+	Draw.m_DrawNum = 6;
+	Draw.m_BodyAfterOutlines = true;
+	Draw.m_TextColor = ColorRGBA(0.f, 1.f, 0.f, 1.f);
+	Draw.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 0.f, 0.f);
+	Draw.m_State.m_ScreenTL.x -= 16.f;
+	Draw.m_State.m_ScreenBR.x -= 16.f;
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, TemporaryTextUsesPackedGlyphsWithoutAContainer)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasTextStream());
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 0));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	// 两个独立字形的颜色按 RGBA 小端打包，轮廓颜色不能替代填充。
+	using TText = CCommandBuffer::SCommand_RenderText;
+	TText::SGlyph aGlyphs[2]{};
+	aGlyphs[0].m_Bounds = {0.f, 0.f, 16.f, 32.f};
+	aGlyphs[1].m_Bounds = {16.f, 0.f, 32.f, 32.f};
+	for(int Corner = 0; Corner < 4; ++Corner)
+	{
+		aGlyphs[0].m_aColors[Corner] = 0xff0000ffu;
+		aGlyphs[1].m_aColors[Corner] = 0xff00ff00u;
+	}
+	TText Draw;
+	Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Draw.m_State.m_ScreenBR = {32.f, 32.f};
+	Draw.m_TextureSize = 1;
+	Draw.m_TextTextureIndex = 0;
+	Draw.m_TextOutlineTextureIndex = 1;
+	Draw.m_BufferContainerIndex = -1;
+	Draw.m_DrawNum = 12;
+	Draw.m_TextColor = ColorRGBA(1.f, 1.f, 1.f, 1.f);
+	Draw.m_TextOutlineColor = ColorRGBA(0.f, 0.f, 1.f, 1.f);
+	Draw.m_pGlyphs = aGlyphs;
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, OpaqueFillWinsAndTransparentWritesRespectBlendMode)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+	ASSERT_TRUE(CreateStandardQuad(pBackend, 32.0f, 32.0f));
+	ASSERT_NO_FATAL_FAILURE(CreateTextMasks(pBackend, 255, 255));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	CCommandBuffer::SCommand_RenderText Draw;
+	Draw.m_State.m_BlendMode = EBlendMode::ALPHA;
+	Draw.m_State.m_ScreenBR = {32.0f, 32.0f};
+	Draw.m_TextureSize = 1;
+	Draw.m_TextTextureIndex = 0;
+	Draw.m_TextOutlineTextureIndex = 1;
+	Draw.m_BufferContainerIndex = 0;
+	Draw.m_DrawNum = 6;
+	Draw.m_TextColor = ColorRGBA(1.f, 0.f, 0.f, 1.f);
+	Draw.m_TextOutlineColor = ColorRGBA(0.f, 1.f, 0.f, 1.f);
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+
+	// 透明混合保持整块红色。关闭混合后右半必须写入透明黑。
+	Draw.m_TextColor.a = 0.f;
+	Draw.m_TextOutlineColor.a = 0.f;
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	Draw.m_State.m_BlendMode = EBlendMode::NONE;
+	Draw.m_State.m_ScreenTL.x = -16.f;
+	Draw.m_State.m_ScreenBR.x = 16.f;
+	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectHalves(pBackend, {1.f, 0.f, 0.f}, {0.f, 0.f, 0.f});
+}
+
 TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources)
 {
 	CMetalRuntimeBackend Runtime;
@@ -1186,6 +1360,8 @@ TEST(MetalBackendRuntime, MultiSamplingAndResizeRecreateNativePresentedResources
 		ASSERT_TRUE(Runtime.HasProceduralRing());
 		ASSERT_TRUE(Runtime.HasProceduralEntityBatch());
 		ASSERT_TRUE(Runtime.HasTextOutlines());
+		ASSERT_TRUE(Runtime.HasTextStream());
+		ASSERT_TRUE(Runtime.HasRoundedRectSdfTexture());
 
 		Runtime.StartCommands();
 		CCommandBuffer::SCommand_Clear Clear;
@@ -1357,19 +1533,7 @@ TEST(MetalBackendRuntime, TextureUpdatePreservesEarlierDrawInSameBatch)
 	Runtime.StartCommands();
 	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
 
-	std::unique_ptr<uint8_t, decltype(&std::free)> pPixel(static_cast<uint8_t *>(std::malloc(4)), std::free);
-	ASSERT_NE(pPixel, nullptr);
-	pPixel.get()[0] = 255;
-	pPixel.get()[1] = 0;
-	pPixel.get()[2] = 0;
-	pPixel.get()[3] = 255;
-	CCommandBuffer::SCommand_Texture_Create Create;
-	Create.m_Slot = 0;
-	Create.m_Width = 1;
-	Create.m_Height = 1;
-	Create.m_Flags = TextureFlag::NO_MIPMAPS;
-	Create.m_pData = pPixel.release();
-	ASSERT_TRUE(RunCommand(pBackend, &Create));
+	ASSERT_NO_FATAL_FAILURE(CreateRedTexture(pBackend));
 
 	auto aVertices = SdfQuadVertices(16.0f, 32.0f);
 	CCommandBuffer::SCommand_Render Render;
@@ -1383,7 +1547,7 @@ TEST(MetalBackendRuntime, TextureUpdatePreservesEarlierDrawInSameBatch)
 	Render.m_pVertices = aVertices.data();
 	ASSERT_TRUE(RunCommand(pBackend, &Render));
 
-	pPixel.reset(static_cast<uint8_t *>(std::malloc(4)));
+	std::unique_ptr<uint8_t, decltype(&std::free)> pPixel(static_cast<uint8_t *>(std::malloc(4)), std::free);
 	ASSERT_NE(pPixel, nullptr);
 	pPixel.get()[0] = 0;
 	pPixel.get()[1] = 255;

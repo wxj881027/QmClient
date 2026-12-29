@@ -732,11 +732,13 @@ public:
 	// 签名定位函数，改成引用只会让两边不一致，省下的也只是一次 shared_ptr 引用计数。
 	virtual void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) = 0;
 	virtual void RenderTextContainer(STextContainerIndex TextContainerIndex, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor, float X, float Y) = 0;
-	virtual void RenderTextOutlines(STextContainerIndex Index, const IGraphics::STextOutlineLayer *pLayers, unsigned Count)
+	// 所有偏移都相对于同一屏幕。后端无法整批接收时仍按顺序逐层绘制，最后绘制正文。
+	virtual void RenderTextLayers(STextContainerIndex Index, std::span<const IGraphics::STextOutlineLayer> Layers, const IGraphics::STextBody &Body)
 	{
 		const ColorRGBA Transparent(0.f, 0.f, 0.f, 0.f);
-		for(unsigned i = 0; i < Count; ++i)
-			RenderTextContainer(Index, Transparent, pLayers[i].m_Color, pLayers[i].m_Offset.x, pLayers[i].m_Offset.y);
+		for(const auto &Layer : Layers)
+			RenderTextContainer(Index, Transparent, Layer.m_Color, Layer.m_Offset.x, Layer.m_Offset.y);
+		RenderTextContainer(Index, Body.m_TextColor, Body.m_OutlineColor, Body.m_Offset.x, Body.m_Offset.y);
 	}
 	// 扫光只覆盖字形填充，复用容器布局和当前裁剪区域。
 	virtual void RenderTextContainerSweep(STextContainerIndex TextContainerIndex, const STextSweepParams &Params, float X, float Y) {} // NOLINT(performance-unnecessary-value-param)

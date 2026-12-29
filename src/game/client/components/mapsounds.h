@@ -18,6 +18,8 @@ class CMapSounds : public CComponent
 	int m_Count;
 
 	std::vector<SMapSoundSource> m_vSourceQueue;
+	std::unique_ptr<ISound::CVoiceUpdateCache> m_pUpdateCache;
+	CMapSoundActivity m_Activity;
 	std::shared_ptr<CQmMapSoundDecodeJob> m_pDecodeJob;
 	float m_MapSoundTime = 0.0f;
 	bool m_HasVoices = false;

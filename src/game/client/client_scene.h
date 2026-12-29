@@ -176,6 +176,7 @@ public:
 		bool m_PredictedDead = false;
 		bool m_Ahead = false;
 		bool m_UsesQpi = false;
+		float m_ReleaseIntra = -1.0f;
 		int m_AheadTuneZone = -1;
 		int m_RescueWeapon = -1;
 		SSceneCharacterEffects m_AheadEffects;
@@ -205,7 +206,13 @@ public:
 	const CClientSceneTime &Time() const { return m_Time; }
 	void PublishTime(const CClientSceneTime::SSample &Sample, float Lead) { m_Time.Publish(Sample, Lead); }
 	void ResetTime() { m_Time = {}; }
-	const CClientSceneTime::SPhase &Phase(int Id) const { return m_Time.Phase(m_aFrames[Id].m_UsesQpi); }
+	CClientSceneTime::SPhase Phase(int Id) const
+	{
+		const auto &Frame = m_aFrames[Id];
+		if(Frame.m_ReleaseIntra >= 0.0f)
+			return {Frame.m_ReleaseIntra, Frame.m_Ahead};
+		return m_Time.Phase(Frame.m_UsesQpi);
+	}
 	// 用角色实际显示的相邻两个核心取速度。镜头、玩家和拖尾可共用同一个样本，
 	// 旁观、练习或鬼影若另有时间源，传入各自的插值位置。
 	vec2 RenderVelocity(int Id, float Intra) const
@@ -227,7 +234,7 @@ public:
 	}
 
 	bool UsesQpi(int Owner) const { return m_Characters.Contains(Owner) && m_aFrames[Owner].m_UsesQpi; }
-	const CClientSceneTime::SPhase &ItemPhase(int Owner) const { return m_Time.Phase(UsesQpi(Owner)); }
+	CClientSceneTime::SPhase ItemPhase(int Owner) const { return m_Characters.Contains(Owner) ? Phase(Owner) : m_Time.Phase(false); }
 
 	template<typename TProjectile>
 	float ProjectileTime(const TProjectile &Projectile, bool OtherTeam) const
@@ -311,6 +318,7 @@ public:
 		for(auto &Frame : m_aFrames)
 		{
 			Frame.m_IsPredicted = Frame.m_IsPredictedLocal = Frame.m_PredictedDead = Frame.m_Ahead = Frame.m_UsesQpi = false;
+			Frame.m_ReleaseIntra = -1.0f;
 			Frame.m_AheadTuneZone = Frame.m_RescueWeapon = -1;
 		}
 	}
@@ -360,6 +368,7 @@ public:
 		}
 		Frame.m_PredictedDead = false;
 		Frame.m_UsesQpi = false;
+		Frame.m_ReleaseIntra = -1.0f;
 		Frame.m_AheadTuneZone = Frame.m_RescueWeapon = -1;
 		return Frame;
 	}

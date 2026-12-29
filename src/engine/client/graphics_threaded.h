@@ -781,6 +781,14 @@ public:
 		unsigned m_OutlineCapacity = MAX_OUTLINES;
 		SOutline *m_pOutlines = nullptr;
 		unsigned m_OutlineCount = 0;
+		// 描边层按各自的投影绘制。带正文时，m_State 使用正文投影，最后单独绘制一次。
+		bool m_BodyAfterOutlines = false;
+		unsigned RenderCalls() const { return m_BodyAfterOutlines ? 2u : 1u; }
+
+		// 关闭混合时零覆盖也要覆盖目标像素，保留原来的透明写入。
+		bool MayDiscardTransparent() const { return m_State.m_BlendMode == EBlendMode::ALPHA; }
+		bool CanSkipBody() const { return MayDiscardTransparent() && m_TextColor.a == 0.f && m_TextOutlineColor.a == 0.f; }
+		bool EmptyBody() const { return !m_pOutlines && CanSkipBody(); }
 	};
 
 	struct SCommand_RenderQuadContainer : public SCommand
@@ -1434,8 +1442,8 @@ public:
 		if(!m_pCmdBufferTail || m_pCmdBufferTail->m_Cmd != CMD_RENDER_TEXT || m_RecordingBackdrop)
 			return false;
 		auto &Previous = *static_cast<SCommand_RenderText *>(m_pCmdBufferTail);
-		if(Command.m_State.m_BlendMode != EBlendMode::ALPHA || Command.m_pGlyphs || Previous.m_pGlyphs || Command.m_TextColor.a != 0.f || Previous.m_TextColor.a != 0.f ||
-			Previous.m_OutlineCount >= Previous.m_OutlineCapacity ||
+		if(Previous.m_BodyAfterOutlines || !Command.MayDiscardTransparent() || Command.m_pOutlines || Command.m_pGlyphs || Previous.m_pGlyphs || Command.m_TextColor.a != 0.f || Previous.m_TextColor.a != 0.f ||
+			Previous.m_OutlineCount >= Previous.m_OutlineCapacity || Previous.m_OutlineCount >= SCommand_RenderText::MAX_OUTLINES ||
 			Previous.m_BufferContainerIndex != Command.m_BufferContainerIndex || Previous.m_DrawNum != Command.m_DrawNum ||
 			Previous.m_TextureSize != Command.m_TextureSize || Previous.m_TextTextureIndex != Command.m_TextTextureIndex ||
 			Previous.m_TextOutlineTextureIndex != Command.m_TextOutlineTextureIndex)
@@ -1451,10 +1459,20 @@ public:
 		using SOutline = SCommand_RenderText::SOutline;
 		if(!Previous.m_pOutlines)
 		{
-			Previous.m_pOutlines = static_cast<SOutline *>(AllocData(sizeof(SOutline) * SCommand_RenderText::MAX_OUTLINES));
+			if(Previous.m_OutlineCount || Previous.m_OutlineCapacity < 2)
+				return false;
+			// 先只占两层。后续层必须紧接同一段帧内存，容量不足时原命令保持完好。
+			Previous.m_pOutlines = static_cast<SOutline *>(m_DataBuffer.Alloc(2 * sizeof(SOutline), alignof(SOutline)));
 			if(!Previous.m_pOutlines)
 				return false;
 			Previous.m_pOutlines[Previous.m_OutlineCount++] = {A.ScreenTransform(), Previous.m_TextOutlineColor};
+		}
+		else
+		{
+			const auto *pEnd = Previous.m_pOutlines + Previous.m_OutlineCount;
+			if(reinterpret_cast<const unsigned char *>(pEnd) != m_DataBuffer.DataPtr() + m_DataBuffer.DataUsed() ||
+				!m_DataBuffer.Alloc(sizeof(SOutline), alignof(SOutline)))
+				return false;
 		}
 		Previous.m_pOutlines[Previous.m_OutlineCount++] = {B.ScreenTransform(), Command.m_TextOutlineColor};
 		return true;
@@ -2017,6 +2035,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	bool m_SolidStream = false;
 	bool m_MaskTextures = false;
 	bool m_TextStream = false;
+	void RefreshTextCapabilities();
 	bool m_GLUses2DTextureArrays;
 	bool m_GLHasTextureArraysSupport;
 	bool m_GLUseTrianglesAsQuad;
@@ -2533,7 +2552,7 @@ public:
 	bool SupportsTextStream() const override { return m_TextStream; }
 	bool RenderTextStream(std::span<const STextCharQuad> Quads, int TextureSize, CTextureHandle Fill, CTextureHandle Outline, const ColorRGBA &TextColor, const ColorRGBA &OutlineColor) override;
 	bool SupportsTextOutlines() const override;
-	bool RenderTextOutlines(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const STextOutlineLayer *pLayers, unsigned Count) override;
+	bool RenderTextLayers(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, std::span<const STextOutlineLayer> Layers, const STextBody &Body) override;
 	void RenderText(int BufferContainerIndex, int TextQuadNum, int TextureSize, CTextureHandle TextTexture, CTextureHandle TextOutlineTexture, const ColorRGBA &TextColor, const ColorRGBA &TextOutlineColor) override;
 	void RenderMediaIslandSdf(const IGraphics::SMediaIslandSdfParams &Params, CRenderTargetHandle Backdrop = CRenderTargetHandle()) override;
 	void RenderRoundedRectSdf(const IGraphics::SRoundedRectSdfParams &Params) override;

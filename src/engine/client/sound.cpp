@@ -30,6 +30,7 @@ extern "C" {
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <bitset>
 #include <cinttypes>
 #include <cmath>
@@ -45,6 +46,29 @@ static constexpr int SAMPLE_INDEX_FULL = -1;
 // 调试开关来自全局配置，由主线程发布给后台音效加载任务。
 static std::atomic<bool> s_DebugSoundLoads = false;
 
+namespace
+{
+	// 状态锁串行化写入，回调只发布首尾两个标记，不需要等待无锁预检的读者。
+	class CPlaybackBatch
+	{
+		std::atomic<uint64_t> &m_Published;
+		uint64_t m_Revision;
+
+	public:
+		explicit CPlaybackBatch(std::atomic<uint64_t> &Published) :
+			m_Published(Published), m_Revision(Published.load(std::memory_order_relaxed) + 1)
+		{
+			if(!m_Revision)
+				++m_Revision;
+			m_Published.store(0, std::memory_order_release);
+		}
+		CPlaybackBatch(const CPlaybackBatch &) = delete;
+		CPlaybackBatch &operator=(const CPlaybackBatch &) = delete;
+		~CPlaybackBatch() { m_Published.store(m_Revision, std::memory_order_release); }
+		uint64_t Revision() const { return m_Revision; }
+	};
+}
+
 void CSound::ReleaseVoiceLocked(int VoiceId)
 {
 	auto &Voice = m_aVoices[VoiceId];
@@ -52,6 +76,7 @@ void CSound::ReleaseVoiceLocked(int VoiceId)
 		return;
 	m_aSampleVoices[Voice.m_pSample->m_Index].Remove(VoiceId);
 	m_ActiveVoices.Remove(VoiceId);
+	m_aPlaybackCursors[VoiceId].m_Revision.store(0, std::memory_order_release);
 	Voice.Release();
 	m_ActiveVoiceCount.store(m_ActiveVoiceCount.load(std::memory_order_relaxed) - 1, std::memory_order_release);
 }
@@ -69,6 +94,7 @@ unsigned CSound::AdvanceVoice(int VoiceId, unsigned Frames)
 	if(Frames < Remaining)
 	{
 		Voice.m_Tick += static_cast<int>(Frames);
+		PublishVoiceTickLocked(VoiceId);
 		return Frames;
 	}
 
@@ -79,6 +105,7 @@ unsigned CSound::AdvanceVoice(int VoiceId, unsigned Frames)
 		Voice.m_Tick = Sample.m_LoopStart;
 		if(Remaining && Frames > Remaining)
 			Voice.m_Tick += static_cast<int>((Frames - Remaining) % Period);
+		PublishVoiceTickLocked(VoiceId);
 	}
 	else
 		ReleaseVoiceLocked(VoiceId);
@@ -94,6 +121,7 @@ CSound::SMixBlock CSound::CaptureBlock(unsigned Frames)
 	size_t Count = 0;
 	// 一次取走本块的播放区间。此后允许控制线程复用声部，混音完成时无需回写。
 	const CLockScope LockScope(m_SoundLock);
+	const CPlaybackBatch Publish(m_PlaybackRevision);
 	const vec2 Listener = m_ListenerPosition.load(std::memory_order_relaxed);
 	if(++m_ReadSerial == 0)
 		++m_ReadSerial;
@@ -116,9 +144,102 @@ CSound::SMixBlock CSound::CaptureBlock(unsigned Frames)
 	return {{m_aMixVoices, Count}, Frames, Listener, MasterVol};
 }
 
+namespace
+{
+	struct SVoiceField
+	{
+		float m_RangeX;
+		float m_DeltaX;
+		float m_Falloff;
+
+		void Apply(int &Left, int &Right, bool Pan) const
+		{
+			if(m_RangeX == 0.0f)
+			{
+				Left = Right = 0;
+				return;
+			}
+			if(Pan)
+			{
+				// 先平移声像、取整，再做衰减。不同音量不能共用取整后的结果。
+				auto &Side = m_DeltaX > 0 ? Left : Right;
+				Side = ((m_RangeX - absolute(m_DeltaX)) * Side) / m_RangeX;
+			}
+			Left *= m_Falloff;
+			Right *= m_Falloff;
+		}
+	};
+
+	SVoiceField ProjectVoiceField(const CVoiceSettings &Voice, vec2 Listener)
+	{
+		const vec2 Delta = Voice.m_Position - Listener;
+		if(Voice.m_Shape == ISound::SHAPE_CIRCLE)
+		{
+			const float Radius = Voice.m_Circle.m_Radius;
+			const float Dist = length(Delta);
+			if(!(Dist < Radius))
+				return {};
+			const float Start = Radius * Voice.m_Falloff;
+			const float Falloff = Dist > Start ? (Radius - Dist) / (Radius - Start) : 1.0f;
+			return {Radius, Delta.x, Falloff * Falloff};
+		}
+		if(Voice.m_Shape == ISound::SHAPE_RECTANGLE)
+		{
+			const vec2 Distance(absolute(Delta.x), absolute(Delta.y));
+			const vec2 Half(Voice.m_Rectangle.m_Width / 2.0f, Voice.m_Rectangle.m_Height / 2.0f);
+			if(!(Distance.x < Half.x && Distance.y < Half.y))
+				return {};
+			const vec2 Start = Half * Voice.m_Falloff;
+			const float X = Distance.x > Start.x ? (Half.x - Distance.x) / (Half.x - Start.x) : 1.0f;
+			const float Y = Distance.y > Start.y ? (Half.y - Distance.y) / (Half.y - Start.y) : 1.0f;
+			return {Half.x, Delta.x, X * Y};
+		}
+		return {};
+	}
+
+	bool SameVoiceField(const CVoiceSettings &A, const CVoiceSettings &B)
+	{
+		if(A.m_Position != B.m_Position || A.m_Shape != B.m_Shape || A.m_Falloff != B.m_Falloff)
+			return false;
+		if(A.m_Shape == ISound::SHAPE_CIRCLE)
+			return A.m_Circle.m_Radius == B.m_Circle.m_Radius;
+		return A.m_Shape == ISound::SHAPE_RECTANGLE && A.m_Rectangle.m_Width == B.m_Rectangle.m_Width &&
+		       A.m_Rectangle.m_Height == B.m_Rectangle.m_Height;
+	}
+
+	// 块内声部快照与听者位置固定。叠在同一处的声音共用声场，音量、声像开关和采样仍逐项应用。
+	class CVoiceFields
+	{
+		struct SEntry
+		{
+			const CVoiceSettings *m_pVoice;
+			SVoiceField m_Field;
+		};
+		std::array<SEntry, 32> m_aEntries;
+		uint32_t m_Used = 0;
+
+	public:
+		SVoiceField Get(const CVoiceSettings &Voice, vec2 Listener)
+		{
+			const uint32_t Key = std::bit_cast<uint32_t>(Voice.m_Position.x) * 0x9e3779b9u +
+					     std::bit_cast<uint32_t>(Voice.m_Position.y) * 0x85ebca6bu;
+			const unsigned Slot = Key >> 27;
+			const uint32_t Bit = uint32_t{1} << Slot;
+			auto &Entry = m_aEntries[Slot];
+			if(!(m_Used & Bit) || !SameVoiceField(*Entry.m_pVoice, Voice))
+			{
+				Entry = {&Voice, ProjectVoiceField(Voice, Listener)};
+				m_Used |= Bit;
+			}
+			return Entry.m_Field;
+		}
+	};
+}
+
 bool CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 {
 	const unsigned Frames = Block.m_Frames;
+	CVoiceFields Fields;
 	bool HasInput = false;
 	for(const auto &Source : Block.m_Voices)
 	{
@@ -126,76 +247,10 @@ bool CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 		int VolumeR = round_truncate(Source.m_Channel.m_Vol * (Voice.m_Vol / 255.0f));
 		int VolumeL = VolumeR;
 
-		// volume calculation
-		if(Voice.m_Flags & ISound::FLAG_POS && Source.m_Channel.m_Pan)
+		if((Voice.m_Flags & ISound::FLAG_POS) && Source.m_Channel.m_Pan)
 		{
-			// TODO: we should respect the channel panning value
-			const vec2 Delta = Voice.m_Position - Block.m_Listener;
-			vec2 Falloff = vec2(0.0f, 0.0f);
-
-			float RangeX = 0.0f; // for panning
-			bool InVoiceField = false;
-
-			switch(Voice.m_Shape)
-			{
-			case ISound::SHAPE_CIRCLE:
-			{
-				const float Radius = Voice.m_Circle.m_Radius;
-				RangeX = Radius;
-
-				const float Dist = length(Delta);
-				if(Dist < Radius)
-				{
-					InVoiceField = true;
-
-					// falloff
-					const float FalloffDistance = Radius * Voice.m_Falloff;
-					Falloff.x = Falloff.y = Dist > FalloffDistance ? (Radius - Dist) / (Radius - FalloffDistance) : 1.0f;
-				}
-				break;
-			}
-
-			case ISound::SHAPE_RECTANGLE:
-			{
-				const vec2 AbsoluteDelta = vec2(absolute(Delta.x), absolute(Delta.y));
-				const float w = Voice.m_Rectangle.m_Width / 2.0f;
-				const float h = Voice.m_Rectangle.m_Height / 2.0f;
-				RangeX = w;
-
-				if(AbsoluteDelta.x < w && AbsoluteDelta.y < h)
-				{
-					InVoiceField = true;
-
-					// falloff
-					const vec2 FalloffDistance = vec2(w, h) * Voice.m_Falloff;
-					Falloff.x = AbsoluteDelta.x > FalloffDistance.x ? (w - AbsoluteDelta.x) / (w - FalloffDistance.x) : 1.0f;
-					Falloff.y = AbsoluteDelta.y > FalloffDistance.y ? (h - AbsoluteDelta.y) / (h - FalloffDistance.y) : 1.0f;
-				}
-				break;
-			}
-			};
-
-			if(InVoiceField)
-			{
-				// panning
-				if(!(Voice.m_Flags & ISound::FLAG_NO_PANNING))
-				{
-					if(Delta.x > 0)
-						VolumeL = ((RangeX - absolute(Delta.x)) * VolumeL) / RangeX;
-					else
-						VolumeR = ((RangeX - absolute(Delta.x)) * VolumeR) / RangeX;
-				}
-
-				{
-					VolumeL *= Falloff.x * Falloff.y;
-					VolumeR *= Falloff.x * Falloff.y;
-				}
-			}
-			else
-			{
-				VolumeL = 0;
-				VolumeR = 0;
-			}
+			const auto Field = Block.m_Voices.size() == 1 ? ProjectVoiceField(Voice, Block.m_Listener) : Fields.Get(Voice, Block.m_Listener);
+			Field.Apply(VolumeL, VolumeR, !(Voice.m_Flags & ISound::FLAG_NO_PANNING));
 		}
 
 		// 静音和范围外的声部已经推进，不读取它们的 PCM。空块只清一次输出。
@@ -348,6 +403,12 @@ bool CSound::PrepareMixBuffers(unsigned MaxFrames)
 	const CLockScope LockScope(m_SoundLock);
 	m_pMixBuffer = std::move(pMix);
 	m_pCallbackBuffer = std::move(pCallback);
+	if(m_MaxFrames != MaxFrames)
+	{
+		// 定位容差取决于块大小，旧容差不能沿用到新设备。
+		for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
+			m_aPlaybackCursors[Id].m_Revision.store(0, std::memory_order_release);
+	}
 	m_MaxFrames = MaxFrames;
 	return true;
 }
@@ -587,6 +648,7 @@ void CSound::AdvanceSilentPlayback(unsigned Frames)
 	const CLockScope LockScope(m_SoundLock);
 	if(!m_MaxFrames)
 		return;
+	const CPlaybackBatch Publish(m_PlaybackRevision);
 	// 无设备时只需最后的播放位置。跨越多块的循环直接取余，每个活跃声部只遍历一次。
 	for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
 	{
@@ -1272,7 +1334,10 @@ void CSound::SetSampleCurrentTime(int SampleId, float Time)
 	const int Tick = static_cast<int>(pSample->m_NumFrames * std::clamp(static_cast<double>(Time), 0.0, 1.0));
 	const int VoiceId = m_aSampleVoices[SampleId].Next();
 	if(VoiceId >= 0)
+	{
 		m_aVoices[VoiceId].m_Tick = Tick;
+		PublishVoiceTickLocked(VoiceId);
+	}
 	else
 		pSample->m_PausedAt = Tick;
 }
@@ -1305,6 +1370,7 @@ void CSound::SetVoiceVolume(CVoiceHandle Voice, float Volume)
 
 	Volume = std::clamp(Volume, 0.0f, 1.0f);
 	m_aVoices[VoiceId].m_Vol = (int)(Volume * 255.0f);
+	m_aPlaybackCursors[VoiceId].m_Revision.store(0, std::memory_order_release);
 }
 
 void CSound::SetVoiceFalloff(CVoiceHandle Voice, float Falloff)
@@ -1334,6 +1400,7 @@ void CSound::SetVoicePosition(CVoiceHandle Voice, vec2 Position)
 		return;
 
 	m_aVoices[VoiceId].m_Position = Position;
+	m_aPlaybackCursors[VoiceId].m_Revision.store(0, std::memory_order_release);
 }
 
 void CSound::SetVoiceTimeOffset(CVoiceHandle Voice, float TimeOffset)
@@ -1347,79 +1414,182 @@ void CSound::SetVoiceTimeOffset(CVoiceHandle Voice, float TimeOffset)
 	if(m_aVoices[VoiceId].m_Age != Voice.Age())
 		return;
 
-	SetVoiceTimeOffsetLocked(m_aVoices[VoiceId], TimeOffset);
+	SetVoiceTimeOffsetLocked(VoiceId, TimeOffset);
 }
 
-void CSound::SetVoiceTimeOffsetLocked(CVoice &Voice, float TimeOffset)
+CSound::TVoiceTimeline CSound::VoiceTimeline(const CVoice &Voice) const
 {
-	if(!Voice.m_pSample || !(TimeOffset >= 0.0f))
-		return;
-	const float FrameOffset = Voice.m_pSample->m_Rate * TimeOffset;
+	const auto &Sample = *Voice.m_pSample;
+	return {Sample.m_NumFrames, Sample.m_Rate, (Voice.m_Flags & FLAG_LOOP) ? Sample.m_LoopStart : -1,
+		std::max(0.2f * Sample.m_Rate, static_cast<float>(m_MaxFrames))};
+}
+
+int CSound::ResolveTick(const TVoiceTimeline &Timeline, int Current, float TimeOffset)
+{
+	if(!(TimeOffset >= 0.0f))
+		return Current;
+	// 短声音的所有可能位置均在原容差内，循环声部还需计入跨边界的距离。
+	const bool Looping = Timeline.m_LoopStart >= 0;
+	if((Looping ? Timeline.m_Frames / 2 : Timeline.m_Frames) <= Timeline.m_Threshold)
+		return Current;
+	const float FrameOffset = Timeline.m_Rate * TimeOffset;
 	if(!(FrameOffset < 0x1p64f))
+		return Current;
+
+	const uint64_t Offset = static_cast<uint64_t>(FrameOffset);
+	const uint64_t Frames = static_cast<uint64_t>(Timeline.m_Frames);
+	int Target;
+	if(Offset < Frames)
+		Target = static_cast<int>(Offset);
+	else if(Looping && Timeline.m_LoopStart < Timeline.m_Frames)
+	{
+		const int Period = Timeline.m_Frames - Timeline.m_LoopStart;
+		Target = Timeline.m_LoopStart + static_cast<int>((Offset - Frames) % Period);
+	}
+	else
+		Target = Timeline.m_Frames;
+
+	// 帧内预检与持锁定位共用同一套取整、容差和首段之后的循环规则。
+	const int Distance = absolute(Current - Target);
+	if(Distance <= Timeline.m_Threshold || (Looping && Timeline.m_Frames - Distance <= Timeline.m_Threshold))
+		return Current;
+	return Target;
+}
+
+void CSound::PublishVoiceTickLocked(int Id)
+{
+	auto &Cursor = m_aPlaybackCursors[Id];
+	if(Cursor.m_Revision.load(std::memory_order_relaxed))
+		Cursor.m_Tick.store(m_aVoices[Id].m_Tick, std::memory_order_release);
+}
+
+void CSound::SetVoiceTimeOffsetLocked(int Id, float TimeOffset)
+{
+	auto &Voice = m_aVoices[Id];
+	if(!Voice.m_pSample)
+		return;
+	const int Tick = ResolveTick(VoiceTimeline(Voice), Voice.m_Tick, TimeOffset);
+	if(Voice.m_Tick != Tick)
+	{
+		Voice.m_Tick = Tick;
+		PublishVoiceTickLocked(Id);
+	}
+}
+
+static int VoiceVolume(float Volume, int Current)
+{
+	return std::isfinite(Volume) ? static_cast<int>(std::clamp(Volume, 0.0f, 1.0f) * 255.0f) : Current;
+}
+
+bool CSound::CheckVoice(const SVoiceUpdate &Update, const CVoiceUpdateCache &Cache, SVoiceCheck &Check) const
+{
+	Check.m_Revision = 0;
+	const auto Handle = Update.m_Voice;
+	const int Id = Handle.Id();
+	if(!Handle.IsValid() || Id >= NUM_VOICES)
+		return false;
+	const auto &State = Cache.m_aStates[Id];
+	if(!State.m_Revision || State.m_Handle != Handle)
+		return false;
+	const auto &Cursor = m_aPlaybackCursors[Id];
+	if(Cursor.m_Revision.load(std::memory_order_acquire) != State.m_Revision)
+		return false;
+
+	const int Tick = Cursor.m_Tick.load(std::memory_order_acquire);
+	Check = {State.m_Revision, Tick, ResolveTick(State.m_Timeline, Tick, Update.m_TimeOffset), VoiceVolume(Update.m_Volume, State.m_Volume)};
+	return Check.m_NewTick == Tick && State.m_Position == Update.m_Position && Check.m_Volume == State.m_Volume &&
+	       Cursor.m_Revision.load(std::memory_order_acquire) == State.m_Revision;
+}
+
+void CSound::ApplyVoiceUpdateLocked(const SVoiceUpdate &Update, CVoiceUpdateCache *pCache, const SVoiceCheck *pCheck, uint64_t Revision)
+{
+	const auto Handle = Update.m_Voice;
+	const int Id = Handle.Id();
+	const bool Active = Handle.IsValid() && Id < NUM_VOICES && m_aVoices[Id].m_Age == Handle.Age() && m_aVoices[Id].m_pSample;
+	if(Update.m_pFinished)
+		*Update.m_pFinished = !Active;
+	if(!Active)
 		return;
 
-	int Tick = 0;
-	bool IsLooping = Voice.m_Flags & ISound::FLAG_LOOP;
-	const uint64_t TickOffset = static_cast<uint64_t>(FrameOffset);
-	if(Voice.m_pSample->m_NumFrames > 0 && IsLooping)
+	auto &Voice = m_aVoices[Id];
+	auto &Cursor = m_aPlaybackCursors[Id];
+	const uint64_t Previous = Cursor.m_Revision.load(std::memory_order_relaxed);
+	// 混合批次只在游标或控制参数已改变时重复计算。前面的同句柄更新也会使过期的预检失效。
+	int Tick;
+	int Volume;
+	if(pCheck && Previous && pCheck->m_Revision == Previous && pCheck->m_ObservedTick == Voice.m_Tick)
 	{
-		const int LoopStart = Voice.m_pSample->m_LoopStart;
-		const int NumFrames = Voice.m_pSample->m_NumFrames;
-		if(TickOffset < static_cast<uint64_t>(NumFrames))
-		{
-			// Still in first playthrough
-			Tick = TickOffset;
-		}
-		else
-		{
-			// Past first playthrough, wrap within loop section only
-			const int LoopLength = NumFrames - LoopStart;
-			if(LoopLength > 0)
-				Tick = LoopStart + ((TickOffset - NumFrames) % LoopLength);
-			else
-				Tick = LoopStart;
-		}
+		Tick = pCheck->m_NewTick;
+		Volume = pCheck->m_Volume;
 	}
 	else
 	{
-		Tick = std::clamp<uint64_t>(TickOffset, 0, Voice.m_pSample->m_NumFrames);
+		Tick = ResolveTick(VoiceTimeline(Voice), Voice.m_Tick, Update.m_TimeOffset);
+		Volume = VoiceVolume(Update.m_Volume, Voice.m_Vol);
 	}
-
-	// at least 200msec off, else depend on buffer size
-	float Threshold = std::max(0.2f * Voice.m_pSample->m_Rate, (float)m_MaxFrames);
-	const int TickDistance = absolute(Voice.m_Tick - Tick);
-	if(TickDistance > Threshold)
+	const bool Changed = Voice.m_Position != Update.m_Position || Voice.m_Vol != Volume;
+	if(Changed)
 	{
-		// 先求合法帧位置的距离，避免先将当前位置与总帧数相加溢出。
-		if(!(IsLooping && (Voice.m_pSample->m_NumFrames - TickDistance) <= Threshold))
-		{
-			Voice.m_Tick = Tick;
-		}
+		if(Previous)
+			Cursor.m_Revision.store(0, std::memory_order_release);
+		Voice.m_Position = Update.m_Position;
+		Voice.m_Vol = Volume;
 	}
+	if(Voice.m_Tick != Tick)
+	{
+		Voice.m_Tick = Tick;
+		if(Previous && !Changed)
+			Cursor.m_Tick.store(Tick, std::memory_order_release);
+	}
+	if(!pCache)
+		return;
+	if(!Previous || Changed)
+	{
+		Cursor.m_Tick.store(Tick, std::memory_order_release);
+		Cursor.m_Revision.store(Revision, std::memory_order_release);
+	}
+	else
+		Revision = Previous;
+	auto &State = pCache->m_aStates[Id];
+	if(State.m_Revision != Revision || State.m_Handle != Handle || Changed)
+		State = {Revision, Handle, Voice.m_Position, Volume, VoiceTimeline(Voice)};
 }
 
-void CSound::UpdateVoices(std::span<const SVoiceUpdate> Updates)
+void CSound::UpdateVoices(std::span<const SVoiceUpdate> Updates, CVoiceUpdateCache *pCache)
 {
+	if(pCache && pCache->m_pOwner != this)
+	{
+		if(pCache->m_pOwner)
+		{
+			for(auto &State : pCache->m_aStates)
+				State.m_Revision = 0;
+		}
+		pCache->m_pOwner = this;
+	}
+	std::array<SVoiceCheck, VOICE_BATCH_SIZE> aChecks;
 	while(!Updates.empty())
 	{
 		const auto Batch = Updates.first(std::min(Updates.size(), VOICE_BATCH_SIZE));
 		Updates = Updates.subspan(Batch.size());
-		const CLockScope LockScope(m_SoundLock);
-		for(const auto &Update : Batch)
+		const uint64_t Before = pCache ? m_PlaybackRevision.load(std::memory_order_acquire) : 0;
+		if(Before)
 		{
-			const auto Handle = Update.m_Voice;
-			const bool Active = Handle.IsValid() && Handle.Id() < NUM_VOICES &&
-					    m_aVoices[Handle.Id()].m_Age == Handle.Age() && m_aVoices[Handle.Id()].m_pSample;
-			if(Update.m_pFinished)
-				*Update.m_pFinished = !Active;
-			if(!Active)
+			bool InSync = true;
+			for(size_t i = 0; i < Batch.size(); ++i)
+				InSync &= CheckVoice(Batch[i], *pCache, aChecks[i]);
+			// 混音或另一批控制跨过了预检区间时，持锁复核整批的实际播放位置。
+			if(InSync && m_PlaybackRevision.load(std::memory_order_acquire) == Before)
+			{
+				for(const auto &Update : Batch)
+					if(Update.m_pFinished)
+						*Update.m_pFinished = false;
 				continue;
-			auto &Voice = m_aVoices[Handle.Id()];
-			SetVoiceTimeOffsetLocked(Voice, Update.m_TimeOffset);
-			Voice.m_Position = Update.m_Position;
-			if(std::isfinite(Update.m_Volume))
-				Voice.m_Vol = static_cast<int>(std::clamp(Update.m_Volume, 0.0f, 1.0f) * 255.0f);
+			}
 		}
+		const CLockScope LockScope(m_SoundLock);
+		const CPlaybackBatch Publish(m_PlaybackRevision);
+		for(size_t i = 0; i < Batch.size(); ++i)
+			ApplyVoiceUpdateLocked(Batch[i], pCache, Before ? &aChecks[i] : nullptr, Publish.Revision());
 	}
 }
 
@@ -1499,7 +1669,7 @@ ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float 
 		Voice.m_Circle.m_Radius = pStart ? std::max(0.0f, pStart->m_Circle.m_Radius) : 1500.0f;
 	}
 	if(pStart)
-		SetVoiceTimeOffsetLocked(Voice, pStart->m_TimeOffset);
+		SetVoiceTimeOffsetLocked(VoiceId, pStart->m_TimeOffset);
 
 	m_ActiveVoices.Add(VoiceId);
 	m_aSampleVoices[SampleId].Add(VoiceId);

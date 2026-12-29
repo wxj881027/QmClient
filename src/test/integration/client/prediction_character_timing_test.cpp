@@ -990,3 +990,163 @@ TEST(PredictionCharacterTiming, WorldCopiesKeepWideFreezeCounterAndIntCoreDeadli
 		EXPECT_EQ(pCharacter->Core()->m_FreezeEnd, std::numeric_limits<int>::max());
 	}
 }
+
+namespace
+{
+	class PredictionLegacyHookOrder : public testing::Test
+	{
+		CPredictionCollisionMap m_Map;
+		CLayers m_Layers;
+		CCollision m_Collision;
+
+	protected:
+		static constexpr int HOOKER = 1;
+		static constexpr int TARGET = MAX_CLIENTS - 1;
+		CPredictionTestWorld m_World;
+		CTeamsCore m_Teams;
+		CCharOrder m_Order;
+		CNetObj_Character m_From{};
+		CNetObj_Character m_To{};
+		CNetObj_Character m_FromCur{};
+		CNetObj_Character m_ToCur{};
+
+		void SetUp() override
+		{
+			m_Layers.Init(&m_Map, false);
+			m_Collision.Init(&m_Layers);
+			m_World.Init(&m_Collision, m_World.TuningList(), nullptr);
+			m_Teams.Team(HOOKER, 1);
+			m_Teams.Team(TARGET, 1);
+			m_From.m_X = 80;
+			m_To.m_X = 180;
+			m_From.m_Y = m_To.m_Y = 128;
+			m_From.m_HookState = HOOK_GRABBED;
+			m_From.m_HookedPlayer = TARGET;
+			m_From.m_HookX = m_To.m_X;
+			m_From.m_HookY = m_To.m_Y;
+			m_To.m_HookedPlayer = -1;
+			m_FromCur = m_From;
+			m_ToCur = m_To;
+
+			m_World.NetObjBegin(m_Teams, HOOKER);
+			m_World.NetCharAdd(HOOKER, &m_From, nullptr, 0, true, true);
+			m_World.NetCharAdd(TARGET, &m_To, nullptr, 0, false, true);
+			ASSERT_TRUE(m_World.NetObjEnd());
+			ASSERT_NE(m_World.GetCharacterById(HOOKER), nullptr);
+			ASSERT_NE(m_World.GetCharacterById(TARGET), nullptr);
+			EditCharacterCore(m_World.GetCharacterById(HOOKER), [](CCharacterCore &Core) {
+				Core.m_Tuning.m_Gravity = 0.0f;
+				Core.m_Tuning.m_AirFriction = 1.0f;
+				Core.m_Tuning.m_HookLength = 200.0f;
+				Core.m_Tuning.m_HookDragAccel = 4.0f;
+			});
+			EditCharacterCore(m_World.GetCharacterById(TARGET), [](CCharacterCore &Core) {
+				Core.m_Tuning.m_Gravity = 0.0f;
+				Core.m_Tuning.m_AirFriction = 0.5f;
+			});
+		}
+
+		void Sample(int TargetVelocity, int LocalId = HOOKER, int Tick = 100, int PrevTick = 99)
+		{
+			m_ToCur.m_VelX = TargetVelocity;
+			m_Order.DetectStrongHook(m_World, m_Teams, LocalId, PrevTick, Tick,
+				{HOOKER, m_From, m_FromCur}, {TARGET, m_To, m_ToCur});
+		}
+	};
+}
+
+TEST_F(PredictionLegacyHookOrder, IndividualTuningAndHookSurviveBothSimulations)
+{
+	// 相距 100，拉力为 3。目标后执行时空气摩擦把速度减半，先执行时速度保留为 -3。
+	ASSERT_TRUE(m_Order.HasStrongAgainst(HOOKER, TARGET));
+	Sample(-384);
+	EXPECT_EQ(m_Order.m_Ids.front(), TARGET);
+	Sample(-768, HOOKER, 112, 111);
+	EXPECT_EQ(m_Order.m_Ids.back(), TARGET);
+}
+
+TEST_F(PredictionLegacyHookOrder, LocalTargetKeepsRelativeOrderWithBystanders)
+{
+	Sample(-384, TARGET);
+	EXPECT_EQ(m_Order.m_Ids.front(), 0);
+	EXPECT_EQ(m_Order.m_Ids.back(), HOOKER);
+	Sample(-768, TARGET, 112, 111);
+	EXPECT_EQ(m_Order.m_Ids.front(), HOOKER);
+	EXPECT_EQ(m_Order.m_Ids.back(), TARGET);
+}
+
+TEST_F(PredictionLegacyHookOrder, ChangedInputAndDiscardedSnapshotDoNotConsumeSampleWindow)
+{
+	const auto Initial = m_Order.m_Ids;
+	m_FromCur.m_HookedPlayer = 0;
+	Sample(-384);
+	m_FromCur.m_HookedPlayer = TARGET;
+	m_ToCur.m_Direction = 1;
+	Sample(-384);
+	m_ToCur.m_Direction = 0;
+	Sample(-384, HOOKER, 100, std::numeric_limits<int>::min());
+	Sample(-384, HOOKER, 100, 101);
+	EXPECT_EQ(m_Order.m_Ids, Initial);
+	Sample(-384);
+	EXPECT_EQ(m_Order.m_Ids.front(), TARGET);
+}
+
+TEST_F(PredictionLegacyHookOrder, RepeatedSnapshotKeepsOrderUntilCooldownOrReset)
+{
+	Sample(-384);
+	Sample(-768, HOOKER, 111, 110);
+	EXPECT_EQ(m_Order.m_Ids.front(), TARGET);
+	m_Order.Reset();
+	Sample(-384);
+	EXPECT_EQ(m_Order.m_Ids.front(), TARGET);
+}
+
+TEST_F(PredictionLegacyHookOrder, CurrentTeamAndHookPermissionsConstrainThePair)
+{
+	const auto Initial = m_Order.m_Ids;
+	m_Teams.Team(TARGET, 2);
+	Sample(-384);
+	EXPECT_EQ(m_Order.m_Ids, Initial);
+	m_Teams.Team(TARGET, 1);
+	m_Teams.SetSolo(TARGET, true);
+	Sample(-384, HOOKER, 112, 111);
+	EXPECT_EQ(m_Order.m_Ids, Initial);
+	m_Teams.SetSolo(TARGET, false);
+	EditCharacterCore(m_World.GetCharacterById(HOOKER), [](CCharacterCore &Core) { Core.m_HookHitDisabled = true; });
+	Sample(-384, HOOKER, 124, 123);
+	EXPECT_EQ(m_Order.m_Ids, Initial);
+}
+
+TEST_F(PredictionLegacyHookOrder, UncertainVelocityOrDisabledWeakHookPreservesOrder)
+{
+	const auto Initial = m_Order.m_Ids;
+	m_World.m_WorldConfig.m_NoWeakHookAndBounce = true;
+	Sample(-384);
+	EXPECT_EQ(m_Order.m_Ids, Initial);
+	m_World.m_WorldConfig.m_NoWeakHookAndBounce = false;
+	Sample(-385, HOOKER, 112, 111);
+	EXPECT_EQ(m_Order.m_Ids, Initial);
+	EditCharacterCore(m_World.GetCharacterById(TARGET), [](CCharacterCore &Core) { Core.m_Tuning.m_AirFriction = 1.0f; });
+	Sample(-768, HOOKER, 124, 123);
+	EXPECT_EQ(m_Order.m_Ids, Initial);
+}
+
+TEST_F(PredictionLegacyHookOrder, ProbeDoesNotReleaseRealHooksOrPublishCollisions)
+{
+	const auto *pFrom = m_World.GetCharacterById(HOOKER);
+	const auto *pTo = m_World.GetCharacterById(TARGET);
+	ASSERT_TRUE(pTo->Core()->m_AttachedPlayers.contains(HOOKER));
+	// 实际预测仍挂在远处。临时快照中双方贴身且目标也钩住本地玩家。
+	m_To.m_X = 100;
+	m_To.m_HookedPlayer = HOOKER;
+	m_To.m_HookState = HOOK_GRABBED;
+	m_ToCur = m_To;
+	Sample(0);
+	EXPECT_EQ(pFrom->Core()->HookedPlayer(), TARGET);
+	EXPECT_EQ(pTo->Core()->HookedPlayer(), -1);
+	EXPECT_TRUE(pTo->Core()->m_AttachedPlayers.contains(HOOKER));
+	EXPECT_TRUE(pFrom->Core()->m_AttachedPlayers.empty());
+	EXPECT_FALSE(pTo->IsInterfering());
+	EXPECT_EQ(pTo->Core()->m_Pos, vec2(180, 128));
+	EXPECT_EQ(pTo->Core()->m_Vel, vec2(0, 0));
+}

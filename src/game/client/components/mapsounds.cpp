@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdint>
 #include <exception>
+#include <new>
 #include <utility>
 
 CMapSounds::CMapSounds()
@@ -58,6 +59,7 @@ void CMapSounds::PlayAt(int Channel, int SoundId, vec2 Position)
 
 void CMapSounds::StopAll()
 {
+	m_Activity.Wake();
 	if(!m_HasVoices)
 		return;
 	m_HasVoices = false;
@@ -162,6 +164,9 @@ void CMapSounds::FinishLoading()
 		m_DecodeWarning = true;
 		log_error("mapsounds", "Failed to prepare map sound sources.");
 	}
+	// 每个物理声部最多一条校验记录。内存不足时照常通过同步路径更新，不影响声音。
+	if(!m_vSourceQueue.empty())
+		m_pUpdateCache.reset(new(std::nothrow) ISound::CVoiceUpdateCache);
 	if(m_DecodeWarning)
 	{
 		try
@@ -224,28 +229,31 @@ void CMapSounds::OnRender()
 		return;
 	}
 
-	const vec2 Center = GameClient()->m_Camera.m_Center;
-	CEnvelopeState &EnvEvaluator = GameClient()->m_MapLayersBackground.EnvEvaluator();
+	const bool HighDetail = g_Config.m_GfxHighDetail != 0;
+	if(!m_Activity.BeginFrame(m_MapSoundTime, HighDetail))
+		return;
+	CMapSoundFrame Frame(GameClient()->m_MapLayersBackground.EnvEvaluator(), GameClient()->m_Camera.m_Center);
 	std::array<ISound::SVoiceUpdate, ISound::VOICE_BATCH_SIZE> aUpdates;
 	size_t Count = 0;
 	const auto Flush = [&] {
 		if(Count)
 		{
-			Sound()->UpdateVoices({aUpdates.data(), Count});
+			Sound()->UpdateVoices({aUpdates.data(), Count}, m_pUpdateCache.get());
 			Count = 0;
 		}
 	};
 
 	// 声源计算不持有混音锁。保持启动和停止的顺序，连续播放的声道一次交接时间、位置和音量。
 	m_HasVoices = false;
-	const CMapItemGroup *pLastGroup = nullptr;
-	vec2 Parallax(0, 0);
 	for(auto &Source : m_vSourceQueue)
 	{
 		const CSoundSource &SoundSource = *Source.m_pSource;
 		const float Offset = m_MapSoundTime - SoundSource.m_TimeDelay;
-		if(!(Offset >= 0.0f) || (!g_Config.m_GfxHighDetail && Source.m_HighDetail))
+		const bool Enabled = HighDetail || !Source.m_HighDetail;
+		if(!(Offset >= 0.0f) || !Enabled)
 		{
+			if(Enabled)
+				m_Activity.WaitUntil(SoundSource.m_TimeDelay);
 			if(Source.m_Voice.IsValid())
 			{
 				if(!Source.m_Finished)
@@ -262,31 +270,16 @@ void CMapSounds::OnRender()
 		// 已播完的一次性声音不再反复计算包络。停止、回到延迟之前或重新进入该层时仍可再次播放。
 		if(Source.m_Finished)
 		{
+			m_Activity.Finished(SoundSource.m_TimeDelay);
 			m_HasVoices = true;
 			continue;
 		}
-		// 声部用尽时暂不计算尚未启动的来源，下一帧按当前时间重试。
+		// 播放中的来源和启动失败的来源都要逐帧重试，包括声部暂时用尽的情况。
+		m_Activity.Wake();
 		if(!Source.m_Voice.IsValid() && !Sound()->HasFreeVoice())
 			continue;
-		const vec2 Base(fx2f(SoundSource.m_Position.x), fx2f(SoundSource.m_Position.y));
-		ColorRGBA Position(0.0f, 0.0f, 0.0f, 0.0f);
-		if(SoundSource.m_PosEnv >= 0)
-			EnvEvaluator.EnvelopeEval(SoundSource.m_PosEnvOffset, SoundSource.m_PosEnv, Position, 2);
-		float x = Base.x + Position.r;
-		float y = Base.y + Position.g;
-		if(pLastGroup != Source.m_pGroup)
-		{
-			pLastGroup = Source.m_pGroup;
-			Parallax = vec2(1.0f - pLastGroup->m_ParallaxX / 100.0f, 1.0f - pLastGroup->m_ParallaxY / 100.0f);
-		}
-		x += Center.x * Parallax.x;
-		y += Center.y * Parallax.y;
-		x -= pLastGroup->m_OffsetX;
-		y -= pLastGroup->m_OffsetY;
-
-		ColorRGBA Volume(1.0f, 0.0f, 0.0f, 0.0f);
-		if(SoundSource.m_SoundEnv >= 0)
-			EnvEvaluator.EnvelopeEval(SoundSource.m_SoundEnvOffset, SoundSource.m_SoundEnv, Volume, 1);
+		const vec2 Position = Frame.Position(*Source.m_pGroup, SoundSource);
+		const float Volume = Frame.Volume(SoundSource);
 		if(!Source.m_Voice.IsValid())
 		{
 			// 与已有声部的更新保持顺序。首次混音即可看到最终位置、形状和时间，避免先按默认值播放一块。
@@ -306,13 +299,13 @@ void CMapSounds::OnRender()
 				break;
 			}
 			Source.m_Voice = GameClient()->m_Sounds.PlaySampleAt(CSounds::CHN_MAPSOUND, m_aSounds[Source.m_Sound], Flags,
-				std::isfinite(Volume.r) ? Volume.r : 1.0f, vec2(x, y), &Start);
+				std::isfinite(Volume) ? Volume : 1.0f, Position, &Start);
 			if(!Source.m_Voice.IsValid())
 				continue;
 		}
 		else
 		{
-			aUpdates[Count++] = {Source.m_Voice, Offset, vec2(x, y), Volume.r, &Source.m_Finished};
+			aUpdates[Count++] = {Source.m_Voice, Offset, Position, Volume, &Source.m_Finished};
 			if(Count == aUpdates.size())
 				Flush();
 		}
@@ -323,6 +316,7 @@ void CMapSounds::OnRender()
 
 void CMapSounds::Clear()
 {
+	m_Activity.Wake();
 	m_MapSoundTime = 0.0f;
 	m_HasVoices = false;
 	if(m_pDecodeJob)
@@ -339,6 +333,7 @@ void CMapSounds::Clear()
 	}
 	// unload all samples
 	m_vSourceQueue.clear();
+	m_pUpdateCache.reset();
 	if(m_Count > 0)
 	{
 		Sound()->UnloadSamples({m_aSounds, static_cast<size_t>(m_Count)});
