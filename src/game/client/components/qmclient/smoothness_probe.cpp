@@ -62,17 +62,20 @@ namespace qm_smoothness
 			int8_t m_ActionChanged = -1;
 		};
 
-		struct CFrames : CRing<SFrame, 131072>
+		constexpr size_t FRAME_CAPACITY = 131072;
+		struct CFrames : CRing<SFrame, FRAME_CAPACITY>
 		{
 			CQpiSamples m_Prediction;
+			std::unique_ptr<SGpuCompletion[]> m_pGpu;
 		};
 		std::unique_ptr<CFrames> s_pFrames;
 		SFrame *s_pFrame = nullptr;
 		uint64_t s_Frequency = 0;
 	}
 
-	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, bool Input)
+	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, int InputMode)
 	{
+		const bool Input = InputMode != 0;
 		if(!s_pFrames)
 		{
 			s_pFrames = std::make_unique<CFrames>();
@@ -82,6 +85,12 @@ namespace qm_smoothness
 		SFrame &Row = s_pFrames->Append();
 		s_pFrame = &Row;
 		Row.m_Frame = s_pFrames->Written();
+		if(InputMode >= 2)
+		{
+			if(!s_pFrames->m_pGpu)
+				s_pFrames->m_pGpu = std::make_unique<SGpuCompletion[]>(FRAME_CAPACITY);
+			Row.m_Present.m_Gpu = {&s_pFrames->m_pGpu[(Row.m_Frame - 1) % FRAME_CAPACITY], Row.m_Frame};
+		}
 		Row.m_RenderNs = time_get();
 		Row.m_RenderRealNs = time_get_impl();
 		Row.m_RenderCounter = SDL_GetPerformanceCounter();
@@ -212,7 +221,8 @@ namespace qm_smoothness
 			"local_id,local_path,local_x,local_y,local_vx,local_vy,local_ground,other_id,other_path,other_x,other_y,other_vx,other_vy,other_ground,"
 			"direction,key_ns,mouse_read_ns,qpi_lead_ticks,hook_state,"
 			"regular_distance,regular_hook_error,regular_freeze_error,ahead_distance,ahead_hook_error,ahead_freeze_error,"
-			"last_ahead_distance,last_ahead_hook_error,last_ahead_freeze_error,preview_action_changed\n";
+			"last_ahead_distance,last_ahead_hook_error,last_ahead_freeze_error,preview_action_changed,"
+			"gpu_requested,gpu_submit_qpc,gpu_start_qpc,gpu_end_qpc,gpu_duration_ns,gpu_calibration_deviation_ns\n";
 		for(size_t i = 0; i < pFrames->Size(); ++i)
 		{
 			const auto &R = pFrames->At(i);
@@ -227,7 +237,10 @@ namespace qm_smoothness
 			File << ',' << R.m_Direction << ',' << R.m_KeyNs << ',' << R.m_MouseNs << ',' << R.m_Lead << ',' << R.m_HookState;
 			for(const auto &Check : R.m_aChecks)
 				File << ',' << Check.m_Distance << ',' << static_cast<int>(Check.m_HookError) << ',' << static_cast<int>(Check.m_FreezeError);
-			File << ',' << static_cast<int>(R.m_ActionChanged) << '\n';
+			const auto *pGpu = P.m_Gpu.m_pSlot;
+			const SGpuCompletion Gpu = pGpu && pGpu->m_Sequence == R.m_Frame ? *pGpu : SGpuCompletion{};
+			File << ',' << static_cast<int>(R.m_ActionChanged) << ',' << (pGpu != nullptr) << ',' << Gpu.m_Submit << ',' << Gpu.m_Start << ','
+			     << Gpu.m_End << ',' << Gpu.m_DurationNs << ',' << Gpu.m_DeviationNs << '\n';
 		}
 		File.close();
 		if(!File)

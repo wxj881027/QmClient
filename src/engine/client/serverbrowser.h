@@ -373,11 +373,13 @@ public:
 	int LoadingProgression() const override;
 	uint64_t FriendListRevision() const override { return m_FriendListRevision; }
 	uint64_t SortedRowsRevision() const override { return m_SortedRowsRevision; }
+	uint64_t SourceRowsRevision() const override { return m_SourceRowsRevision; }
 	int GetCurrentClientLocation() const override { return DetermineOwnLocation(); }
 	// 可见行补测：同一 IP 的探测去重窗口（秒）。同一 IP 常挂多个端口实例，
 	// 窗口内只探测其中一个。
 	static constexpr int64_t PING_SAME_IP_DEDUP_SECONDS = 10;
-	void RequestServerPing(const NETADDR &Addr) override;
+	int64_t RequestServerPing(const NETADDR &Addr) override;
+	uint64_t PingRequestRevision() const override { return m_PingRequestRevision; }
 	bool IsChineseServer(const CServerInfo &Info) const override;
 	void RequestResort()
 	{
@@ -442,6 +444,8 @@ public:
 
 	bool QueueRequest(CServerEntry *pEntry);
 	CServerEntry *Find(const NETADDR &Addr) override;
+	// 按完整地址取实测毫秒数。未入表、仅有地区估算或测量无效时返回 -1。
+	int MeasuredPing(const NETADDR &Address) const;
 	int GetCurrentType() override { return m_ServerlistType; }
 	int GetSortColumn() const override;
 	int GetSortOrder() const override;
@@ -516,6 +520,15 @@ private:
 	SFilteredRows m_Filtered;
 	std::unique_ptr<CFriendIndex> m_pFriendIndex;
 	std::unordered_map<NETADDR, int> m_ByAddr;
+	// 主号和分身可轮流查询。只记地址对应的下标（包括未命中），延迟直接读条目。
+	struct SMeasuredServer
+	{
+		NETADDR m_Address{};
+		int m_Index = -1;
+		bool m_Valid = false;
+	};
+	mutable SMeasuredServer m_aMeasuredServers[2];
+	mutable unsigned m_NextMeasuredServer = 0;
 	// 收到首个可用测量结果时再建立。与探测节流不同，回填只忽略端口，保留协议标志。
 	struct SPingTarget
 	{
@@ -570,8 +583,14 @@ private:
 	// 污染 DDNet/Axiom 等页签；未手动选择时固定延迟升序。
 	int m_NoneSortColumn = IServerBrowser::SORT_PING;
 	int m_NoneSortOrder = 0;
+	mutable uint64_t m_NoneTabRevision = 0;
+	mutable int m_NoneTab = IServerBrowser::NUM_TYPES;
 	uint64_t m_FriendListRevision = 0;
 	uint64_t m_SortedRowsRevision = 0;
+	uint64_t m_SourceRowsRevision = 0;
+	// 版本只递增，包含原地换服、列表交换和未发出请求的释放。回滚不复用候选条目的身份。
+	uint64_t m_PingRequestRevision = 0;
+	uint64_t m_ServerInfoRevision = 0;
 	int m_Sorthash;
 
 	// used instead of g_Config.br_max_requests to get more servers
@@ -602,7 +621,6 @@ private:
 	static bool SortCompareDifficulty(const SQmMapDifficultySortKey &Key1, const SQmMapDifficultySortKey &Key2, bool Descending);
 
 	//
-	const CCommunity *CurrentFavoriteCommunity() const;
 	bool UsesNoneCommunitySort() const;
 	int FilterOptions() const;
 	bool CanReuseFilter() const;
@@ -649,7 +667,7 @@ private:
 	void PrepareEntryInfo(CServerInfo &Info) const;
 	void SetInfo(CServerEntry *pEntry, const CServerInfo &Info);
 	void PreparePingTargets() noexcept;
-	void InvalidatePingTargets() noexcept;
+	void InvalidateAddressLookups() noexcept;
 	void SetLatency(NETADDR Addr, int Latency);
 
 	static bool ParseCommunityFinishes(CCommunity *pCommunity, const json_value &Finishes);

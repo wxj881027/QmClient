@@ -54,16 +54,20 @@ public:
 	void Wake() { m_Idle = false; }
 };
 
-// 一次地图声音提交共用一份相机和包络视图。帧结束后不保留地图指针或旧视角的结果。
+// 图层参数在当前地图中固定。只在开始播放时复制数值，混音器不借用地图指针。
+inline ISound::SVoiceProjection MapSoundProjection(const CMapItemGroup &Group)
+{
+	return {vec2(1.0f - Group.m_ParallaxX / 100.0f, 1.0f - Group.m_ParallaxY / 100.0f),
+		vec2(static_cast<float>(Group.m_OffsetX), static_cast<float>(Group.m_OffsetY))};
+}
+
+// 一帧内只求局部位置和音量。镜头移动不再改变提交值，不同图层也能复用同一份包络结果。
 template<typename TEvaluator>
 class CMapSoundFrame
 {
 	const TEvaluator &m_Evaluator;
-	const vec2 m_Center;
 	std::optional<bool> m_ShareTime;
-	std::optional<std::array<int, 4>> m_Group;
 	std::optional<std::array<int, 4>> m_Previous;
-	vec2 m_GroupShift;
 	vec2 m_PreviousPosition;
 
 	struct SCurve
@@ -103,31 +107,19 @@ class CMapSoundFrame
 	}
 
 public:
-	CMapSoundFrame(const TEvaluator &Evaluator, vec2 Center) :
-		m_Evaluator(Evaluator), m_Center(Center) {}
+	explicit CMapSoundFrame(const TEvaluator &Evaluator) :
+		m_Evaluator(Evaluator) {}
 
-	vec2 Position(const CMapItemGroup &Group, const CSoundSource &Source)
+	vec2 LocalPosition(const CSoundSource &Source)
 	{
-		const std::array GroupKey{Group.m_ParallaxX, Group.m_ParallaxY, Group.m_OffsetX, Group.m_OffsetY};
-		if(!m_Group || *m_Group != GroupKey)
-		{
-			m_Group = GroupKey;
-			m_Previous.reset();
-			m_GroupShift = vec2(m_Center.x * (1.0f - Group.m_ParallaxX / 100.0f), m_Center.y * (1.0f - Group.m_ParallaxY / 100.0f));
-		}
 		const std::array Key{Source.m_Position.x, Source.m_Position.y, Source.m_PosEnv, Source.m_PosEnvOffset};
 		if(m_Previous && *m_Previous == Key && (Source.m_PosEnv < 0 || ShareTime()))
 			return m_PreviousPosition;
 
 		const vec2 Offset = Source.m_PosEnv >= 0 ? Curve<2>(Source.m_PosEnv, Source.m_PosEnvOffset) : vec2(0, 0);
-		vec2 Position(fx2f(Source.m_Position.x) + Offset.x, fx2f(Source.m_Position.y) + Offset.y);
-		// 保留原计算的加减顺序，尤其是大地图坐标下的浮点舍入。
-		Position += m_GroupShift;
-		Position.x -= Group.m_OffsetX;
-		Position.y -= Group.m_OffsetY;
 		m_Previous = Key;
-		m_PreviousPosition = Position;
-		return Position;
+		m_PreviousPosition = vec2(fx2f(Source.m_Position.x) + Offset.x, fx2f(Source.m_Position.y) + Offset.y);
+		return m_PreviousPosition;
 	}
 
 	float Volume(const CSoundSource &Source)

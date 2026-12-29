@@ -120,6 +120,47 @@ class PredictionCheckTest(unittest.TestCase):
 		self.assertGreater(max(taps), .25)
 
 
+class GpuTimingTest(unittest.TestCase):
+	def test_delayed_completion_is_distinct_from_present_and_display(self):
+		rows = [frame(i, i) for i in range(8)]
+		for i, row in enumerate(rows):
+			row.update(direction=int(i >= 2))
+		rows[2].update(gpu_requested=1, gpu_submit_qpc=21, gpu_start_qpc=22, gpu_end_qpc=27,
+		               gpu_duration_ns=5_000_000, gpu_calibration_deviation_ns=400, key_ns=19_000_000)
+		report = motion.analyze(rows, [], 1, 80, 1000, 144)["steady"]
+		self.assertEqual(report["gpu"]["frame_span_ms"]["mean"], 5)
+		self.assertEqual(report["gpu"]["submit_to_start_ms"]["mean"], 1)
+		self.assertEqual(report["key_ns"]["to_present_ms"]["mean"], 4)
+		self.assertEqual(report["key_ns"]["to_gpu_end_ms"]["mean"], 8)
+		self.assertEqual(report["key_ns"]["to_display_ms"]["n"], 0)
+		posts = [{"label": "D down", "post_qpc": 15, "posted_qpc": 16}]
+		item = motion.posted_responses(rows, posts, 1, 80, 1000)["direction"]["events"][0]
+		self.assertEqual(item["to_gpu_end_ms"], 12)
+		self.assertNotIn("to_display_ms", item)
+
+	def test_unavailable_or_mismatched_clocks_are_counted_and_never_substituted(self):
+		rows = [frame(i, i) for i in range(1, 7)]
+		for row in rows:
+			row.update(gpu_requested=1, gpu_submit_qpc=row["render_qpc"] + 1, gpu_duration_ns=1_000_000)
+		rows[0]["gpu_duration_ns"] = 0
+		rows[1].update(gpu_start_qpc=22, gpu_end_qpc=23, gpu_calibration_deviation_ns=100001)
+		rows[2].update(gpu_start_qpc=32, gpu_end_qpc=42, gpu_calibration_deviation_ns=40)
+		rows[3].update(gpu_start_qpc=42, gpu_end_qpc=43, gpu_calibration_deviation_ns=40, present_ok=0)
+		rows[4].update(gpu_start_qpc=52, gpu_end_qpc=53, gpu_calibration_deviation_ns=40, gpu_submit_qpc=47)
+		report = motion.gpu_timings(rows, 1000)
+		self.assertEqual(report["missing"], 1)
+		self.assertEqual(report["duration_only"], 5)
+		self.assertEqual(report["frame_span_ms"]["n"], 5)
+		self.assertEqual(report["render_to_end_ms"]["n"], 0)
+		self.assertFalse(motion.correlated_gpu(frame(1, 0), 1000))
+
+	def test_signed_wait_within_calibration_error_is_retained(self):
+		row = dict(frame(1, 0), gpu_requested=1, gpu_submit_qpc=100, gpu_start_qpc=98, gpu_end_qpc=108,
+		           gpu_duration_ns=1000, gpu_calibration_deviation_ns=300)
+		report = motion.gpu_timings([row], 10_000_000)
+		self.assertAlmostEqual(report["submit_to_start_ms"]["mean"], -0.0002)
+
+
 class MotionConsistencyTest(unittest.TestCase):
 	def test_population_cv_and_undefined_motion(self):
 		self.assertEqual(motion.cv([1, 3]), .5)

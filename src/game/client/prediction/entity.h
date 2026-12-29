@@ -57,6 +57,22 @@ private:
 	}
 
 protected:
+	// 只由具体实体的私有赋值使用。整链回滚会同步链上的代次，故这里直接传递相对年龄和保留标记。
+	// 地址、所属世界、主链与索引链接归目标世界所有，跨世界引用由 CGameWorld 单独核对。
+	CEntity &operator=(const CEntity &Other) noexcept
+	{
+		m_KeepToken = Other.m_KeepToken;
+		m_Id = Other.m_Id;
+		m_ProximityRadius = Other.m_ProximityRadius;
+		m_Pos = Other.m_Pos;
+		m_Number = Other.m_Number;
+		m_Layer = Other.m_Layer;
+		m_SnapOffset = Other.m_SnapOffset;
+		m_DestroyTick = Other.m_DestroyTick;
+		m_LastRenderTick = Other.m_LastRenderTick;
+		return *this;
+	}
+
 	void MarkForDestroy() noexcept { SetMarkedForDestroy(true); }
 	bool IsMarkedForDestroy() const noexcept
 	{
@@ -71,7 +87,6 @@ public:
 	CEntity(CGameWorld *pGameWorld, int Objtype, vec2 Pos = vec2(0, 0), int ProximityRadius = 0);
 	// 复制数据但不复制列表身份，派生成员准备失败时不能从源世界移除实体。
 	CEntity(const CEntity &Other) noexcept;
-	CEntity &operator=(const CEntity &) = delete;
 	virtual ~CEntity();
 
 	const std::vector<SSwitchers> &Switchers() const { return m_pGameWorld->Switchers(); }

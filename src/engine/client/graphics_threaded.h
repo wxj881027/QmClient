@@ -842,6 +842,8 @@ public:
 			bool m_UnitSprites = false;
 			// 完整贴图的四角可由翻转位重建。任意裁切保留四个原始浮点坐标。
 			bool m_ExplicitUv = false;
+			// 只有原先没有用户裁剪的批次可以临时收紧。追加图层时恢复原裁剪。
+			bool m_TextureScissor = false;
 			unsigned LayerStride() const { return m_ExplicitUv ? 4 : 3; }
 			size_t LayerBytes() const { return m_Count * LayerStride() * sizeof(vec4); }
 			static bool FullTexture(vec4 Uv)
@@ -945,6 +947,19 @@ public:
 			}
 		};
 		SBatch *m_pBatch = nullptr;
+
+		void RestoreSpriteClip(const SState &Source)
+		{
+			if(m_pBatch && m_pBatch->m_TextureScissor)
+			{
+				m_pBatch->m_TextureScissor = false;
+				m_State.m_ClipEnable = Source.m_ClipEnable;
+				m_State.m_ClipX = Source.m_ClipX;
+				m_State.m_ClipY = Source.m_ClipY;
+				m_State.m_ClipW = Source.m_ClipW;
+				m_State.m_ClipH = Source.m_ClipH;
+			}
+		}
 
 		SCommand_RenderQuadContainerEx() :
 			SCommand(CMD_RENDER_QUAD_CONTAINER_EX) {}
@@ -2037,6 +2052,7 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 		TSpriteCommand::SLayer m_Layer;
 	};
 	std::array<SPreparedLayer, TSpriteCommand::MAX_LAYERS> m_aPreparedLayers;
+	bool TightenSpriteScissor(std::span<const SPreparedLayer> Layers, CCommandBuffer::SState &State) const;
 	void SubmitSpriteLayers(std::span<SPreparedLayer> Layers, const CCommandBuffer::SState &State);
 	unsigned m_MaterialGridVectors = 0;
 	unsigned m_MaterialTextureSlots = 1;
@@ -2183,6 +2199,9 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	CTextureHandle m_BlankTexture;
 
 	CTextureSlotPool<> m_TextureSlots;
+	bool m_NonPositiveTextureLodBias = false;
+	bool QueueTextureCreation(CCommandBuffer::SCommand_Texture_Create &Cmd);
+	bool EmptySpriteTexture(int Id) const { return Id >= 0 && m_State.m_BlendMode == EBlendMode::ALPHA && m_TextureSlots.Coverage(Id).m_Empty; }
 	int m_TextureMemoryUsage;
 
 	CRenderTargetPool m_RenderTargets;

@@ -13,10 +13,12 @@ class CProjectileData;
 class CProjectile : public CEntity
 {
 	friend class CGameWorld;
+	CProjectile &operator=(const CProjectile &) = default;
 	friend class CItems;
 
 public:
 	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_PROJECTILE;
+	CProjectile(const CProjectile &) = default;
 
 	CProjectile(
 		CGameWorld *pGameWorld,

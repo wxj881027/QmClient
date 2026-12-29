@@ -271,7 +271,7 @@ void CFastPractice::ResetPracticeState()
 	m_PracticeBaseWorld.Clear();
 	// 分支里的门在销毁时会清掉共享 CCollision 上的门碰撞端点；主世界的门
 	// 需要立即重新装回，否则退出练习后要等下一次快照才恢复实体碰撞。
-	GameClient()->m_GameWorld.ResetDoorCollision();
+	GameClient()->m_GameWorld.ResetDoorCollision(GameClient()->m_GameWorld.GameTickSpeed());
 	// 退出练习即销毁分支，重开快照随分支一起丢弃；下次进入重新采样。
 	m_PracticeStartWorld.Clear();
 	ResetAttackTickHistory();
@@ -835,7 +835,7 @@ try
 			return false;
 		m_PracticeBaseWorld.AdoptCleanWorld(Candidate);
 	}
-	m_PracticeBaseWorld.ResetDoorCollision();
+	m_PracticeBaseWorld.ResetDoorCollision(Client()->GameTickSpeed());
 	m_NextPracticeMapEntityId = NextEntityId;
 	m_BranchParticipants = Next;
 	m_PracticeBranchLive = true;
@@ -1501,7 +1501,7 @@ bool CFastPractice::RestartPracticeFromStart()
 	PrunePracticeWorld(m_PracticeBaseWorld);
 	EnsurePracticeParticipants(m_PracticeBaseWorld);
 	// 门副本不接管碰撞，重开后必须重新装回共享 CCollision 的端点。
-	m_PracticeBaseWorld.ResetDoorCollision();
+	m_PracticeBaseWorld.ResetDoorCollision(Client()->GameTickSpeed());
 	// 快照初刻留下的事件 tick 早已被屏障盖过，留着会在下一帧集中播放。
 	m_PracticeBaseWorld.m_PredictedEvents.DropThrough(m_EventBarrierTick);
 	SanitizePracticeWorldHooks(m_PracticeBaseWorld);
@@ -1600,6 +1600,7 @@ bool CFastPractice::PublishPracticeWorldSnapshot(CGameWorld &World, int LocalCli
 	CPracticePredictStateSink Sink(GameClient());
 	if(!QmPublishPracticeWorldSnapshot(Sink, World, LocalClientId, DummyClientId, GameClient()->m_PredictedTick))
 		return false;
+	World.ResetDoorCollision(Client()->GameTickSpeed());
 	// 重开、传送和重绑后不能沿用旧位置的外推样本。
 	m_aPositionHistory = {};
 	PublishPracticePredictedPositions(World, World.GameTick());
@@ -1770,6 +1771,7 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 	}
 
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseTick, Client()->GameTickSpeed());
+	m_PracticeBaseWorld.ResetDoorCollision();
 	auto PreInputs = GameClient()->PredictionPreInputs();
 	for(int Tick = TickPlan.m_FirstTick; Tick <= TickPlan.m_FinalTickSelf; Tick++)
 	{
@@ -1838,7 +1840,12 @@ bool CFastPractice::UpdateLocalPrediction()
 	if(Playing && SInputPreview::Configured(false).Enabled())
 		GameClient()->m_Controls.CheckNewInput(false);
 	if(!Advanced)
+	{
+		// 网络快照可能先于下一次练习步进发布。当前练习画面仍需要整张地图的门。
+		if(m_PracticeWorldInitialized && Playing && GameClient()->m_NewTick)
+			m_PracticeBaseWorld.ResetDoorCollision(Client()->GameTickSpeed());
 		return m_PracticeWorldInitialized && Playing;
+	}
 
 	// 分支独立推进，远端角色也可能在本次步进中重新发布。
 	GameClient()->InvalidateRenderedPrediction();
@@ -1852,6 +1859,8 @@ bool CFastPractice::UpdateLocalPrediction()
 		m_SpectatingBranch = m_PracticeWorldInitialized;
 		GameClient()->m_PredictedDummyId = -1;
 		TickPracticeWorldDuringSpectate();
+		// 旁观者交回联网视角，未触发联网重预测的帧也不能遗留练习碰撞。
+		GameClient()->m_GameWorld.ResetDoorCollision(Client()->GameTickSpeed());
 		return false;
 	}
 	if(IsPracticeServerPauseActive())
@@ -2015,11 +2024,14 @@ bool CFastPractice::UpdateLocalPrediction()
 		GameClient()->m_aClients[LocalClientId].m_Predicted = pLocalChar->GetCore();
 		if(pDummyChar)
 			GameClient()->m_aClients[DummyClientId].m_Predicted = pDummyChar->GetCore();
+		m_PracticeBaseWorld.ResetDoorCollision(Client()->GameTickSpeed());
 		GameClient()->m_PredictedTick = m_PracticeBaseWorld.GameTick();
 		return true;
 	}
 
 	CQmAxiomQuadTimeScope PredictedQuadTime(Collision(), BaseGameTick, Client()->GameTickSpeed());
+	// 网络快照只覆盖镜头附近。先用分支的门推进物理，不能等步进完成后才切换。
+	m_PracticeBaseWorld.ResetDoorCollision();
 	std::vector<STrackedProjectile> vTrackedProjectilesBefore;
 	std::vector<STrackedProjectile> vTrackedProjectilesAfter;
 	auto PreInputs = GameClient()->PredictionPreInputs();
@@ -2150,11 +2162,9 @@ bool CFastPractice::UpdateLocalPrediction()
 			PublishPracticeNewPredictedFeedback(DummyTickSlot, pDummyChar, Tick);
 	}
 
-	if(!m_PracticeBaseWorld.CopyWorldClean(&GameClient()->m_PredictedWorld))
+	// 接回本次步进，保留仍然有效的门登记。失败时继续使用上一次完整分支。
+	if(!m_PracticeBaseWorld.CommitPracticeStep(GameClient()->m_PredictedWorld, Client()->GameTickSpeed()))
 		return true;
-	// 预测世界里的门副本不接管碰撞；把步进后的分支世界接回来时要重新
-	// 装回共享 CCollision 的门碰撞端点。
-	m_PracticeBaseWorld.ResetDoorCollision();
 	GameClient()->m_PredictedTick = ApplyVisualFastInputPrediction(FinalTickRegular, LocalClientId, DummyClientId, LocalInputConn, DummyInputConn);
 	if(GameClient()->m_NewPredictedTick)
 		GameClient()->m_Ghost.OnNewPredictedSnapshot();

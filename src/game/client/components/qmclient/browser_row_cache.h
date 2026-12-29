@@ -80,7 +80,7 @@ public:
 	bool PrintClan(F &&PrintFn) const { return m_ClanHit.Print(m_aClan, PrintFn); }
 };
 
-// 全局地图筛选和可见行共用一套来源字段。排序下标可以随时改变，编号也可能被新服务器复用。
+// 只有可见的标签槽保存文本快照。重发同一内容时仍能复用已经排好的标签。
 struct SQmBrowserMapSource
 {
 	char m_aName[sizeof(CServerInfo::m_aName)]{};
@@ -137,6 +137,12 @@ private:
 		}
 	};
 	SQmBrowserMapSource m_Source;
+	uint64_t m_SourceRevision = 0;
+	uint64_t m_VisitedRevision = 0;
+	uint64_t m_PingRevision = 0;
+	int64_t m_RetryAt = 0;
+	bool m_Chinese = false;
+	bool m_ChineseKnown = false;
 	SLabels m_Labels;
 	CQmBrowserHighlight m_NameHit;
 	CQmBrowserHighlight m_MapHit;
@@ -155,11 +161,35 @@ private:
 	SNumber m_Ping;
 
 public:
+	// 只在看得见这行时补测。其他端口占用同 IP 时保留引擎的到期时间，排队结束由引擎通知。
+	template<typename TBrowser>
+	bool Visit(const CServerInfo &Server, TBrowser &Browser, uint64_t PingRevision, int64_t Now, bool Shorten)
+	{
+		const bool Changed = !Server.m_BrowserRevision || m_VisitedRevision != Server.m_BrowserRevision;
+		if(Changed || m_PingRevision != PingRevision || (m_RetryAt && Now >= m_RetryAt))
+		{
+			m_RetryAt = Browser.RequestServerPing(Server.m_aAddresses[0]);
+			m_PingRevision = PingRevision;
+		}
+		if(Changed)
+		{
+			m_VisitedRevision = Server.m_BrowserRevision;
+			m_ChineseKnown = false;
+		}
+		if(Shorten && !m_ChineseKnown)
+		{
+			m_Chinese = Browser.IsChineseServer(Server);
+			m_ChineseKnown = true;
+		}
+		return Shorten && m_Chinese;
+	}
+
 	template<typename F>
 	void Update(const CServerInfo &Server, bool Shorten, uint64_t Catalog, uint64_t Language, const CServerBrowserFilter &Search, F &&Prepare)
 	{
+		const bool SameSource = Server.m_BrowserRevision && m_SourceRevision == Server.m_BrowserRevision;
 		const bool Changed = !m_Ready || m_Shorten != Shorten || m_Catalog != Catalog || m_Language != Language ||
-			!m_Source.Matches(Server);
+				     (!SameSource && !m_Source.Matches(Server));
 		if(Changed)
 		{
 			SLabels Next;
@@ -172,6 +202,7 @@ public:
 			m_Ready = true;
 			m_FavoriteReady = false;
 		}
+		m_SourceRevision = Server.m_BrowserRevision;
 		if(Changed || m_Search != Search.Revision())
 		{
 			m_Search = Search.Revision();

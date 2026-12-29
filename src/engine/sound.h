@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 
 class IJob;
@@ -104,6 +105,22 @@ public:
 		uint64_t m_SlotGeneration = 0;
 	};
 
+	// 启动时固定声源坐标系。此后的位置更新仍使用局部坐标，整次混音请求共用同一听者位置。
+	struct SVoiceProjection
+	{
+		vec2 m_ListenerScale;
+		vec2 m_Offset;
+
+		vec2 WorldPosition(vec2 Local, vec2 Listener) const
+		{
+			// 先叠加视差再减去图层偏移，保留大坐标下原来的浮点取整顺序。
+			const vec2 Shift(Listener.x * m_ListenerScale.x, Listener.y * m_ListenerScale.y);
+			Local += Shift;
+			Local -= m_Offset;
+			return Local;
+		}
+	};
+
 	// 首次播放时连同位置和音量一次提交，避免混音线程读到尚未配置的地图声源。
 	struct SVoiceStart
 	{
@@ -112,6 +129,7 @@ public:
 		int m_Shape = SHAPE_CIRCLE;
 		CVoiceShapeCircle m_Circle{1500.0f};
 		CVoiceShapeRectangle m_Rectangle{};
+		std::optional<SVoiceProjection> m_Projection;
 	};
 
 	// 由单个提交者持有，不借用地图或 PCM。缓存只证明一次更新没有可见变化，不能替代真实播放游标。

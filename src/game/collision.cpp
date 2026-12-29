@@ -208,6 +208,9 @@ void CCollision::AdoptPrepared(CCollision &&Prepared, CLayers *pLayers)
 	m_pFront = Prepared.m_pFront;
 	m_pSwitch = Prepared.m_pSwitch;
 	m_pTune = Prepared.m_pTune;
+	// 只接管地图本身，不把临时世界登记的门或它们的借用关系移入新地图。
+	while(Prepared.m_pDoorLines)
+		Prepared.m_pDoorLines->Remove();
 	m_pDoor = std::exchange(Prepared.m_pDoor, nullptr);
 	m_HighestSwitchNumber = Prepared.m_HighestSwitchNumber;
 	m_HasHookTeleIns = Prepared.m_HasHookTeleIns;
@@ -228,6 +231,10 @@ void CCollision::InvalidatePrediction() noexcept
 void CCollision::Unload()
 {
 	InvalidatePrediction();
+	// 门实体可以比地图活得久。整层即将释放，无需逐门清格。
+	while(m_pDoorLines)
+		m_pDoorLines->Unlink();
+	m_DoorRevision = 0;
 	m_pQmAxiomQuads.reset();
 	m_QmAxiomQuadFailed = false;
 	m_QmAxiomRoundStartTick = 0;
@@ -1815,38 +1822,146 @@ static int FirstSolidDoorSample(const CQmAxiomQuadCollision &Quads, int Begin, i
 	return -1;
 }
 
-void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int Type, int Number)
+template<bool Clip>
+int CCollision::VisitDoorCells(vec2 Pos, vec2 Direction, int End, const auto &Visit) const
 {
-	if(Length <= 1 || !m_pDoor || !m_pTiles || m_Width <= 0 || m_Height <= 0 || !in_range(Type, 0, 255) || !in_range(Number, 0, 255))
-		return;
-	const CDoorTile Door{static_cast<unsigned char>(Type), 0, static_cast<unsigned char>(Number)};
-	bool Changed = false;
-	// 门只采样 i < Length - 1。静态阻挡和写入共用取整索引，仍保留斜线擦过格角的短暂采样。
-	const int End = Length - 2;
+	if(End < 0)
+		return -1;
+	// 写入和清除共用原浮点采样，仍保留斜线擦过格角的短暂采样。
+	int LastWritten = -1;
 	const auto PosAt = [&](int Sample) { return Pos + Direction * Sample; };
 	const auto CellAt = [&](int Sample) {
 		const vec2 Point = PosAt(Sample);
 		return RoundedCellKey(GetPureMapIndex(Point), Point);
 	};
 	const uint64_t EndCell = CellAt(End);
-	const auto *pQuads = SolidQuads();
+	const auto *pQuads = Clip ? SolidQuads() : nullptr;
 	for(int i = 0; i <= End;)
 	{
 		const vec2 First = PosAt(i);
 		const int Index = GetPureMapIndex(First);
-		if(IsSolidTile(m_pTiles[Index].m_Index))
+		if(Clip && IsSolidTile(m_pTiles[Index].m_Index))
 			break;
 		const int Last = LastLineSampleInCell(i, End, RoundedCellKey(Index, First), EndCell, CellAt);
 		// 动态墙可能只盖住一个格子的一部分。首点已被挡就不写，中途被挡则此格已生效。
 		const int Hit = pQuads ? FirstSolidDoorSample(*pQuads, i, Last, PosAt) : -1;
-		if(Hit != i)
-			Changed |= WriteDoorTile(m_pDoor[Index], Door);
+		if(Hit == i)
+			break;
+		Visit(Index);
+		LastWritten = i;
 		if(Hit >= 0)
 			break;
 		i = Last + 1;
 	}
+	return LastWritten;
+}
+
+void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int Type, int Number)
+{
+	if(Length <= 1 || !m_pDoor || !m_pTiles || m_Width <= 0 || m_Height <= 0 || !in_range(Type, 0, 255) || !in_range(Number, 0, 255))
+		return;
+	const CDoorTile Door{static_cast<unsigned char>(Type), 0, static_cast<unsigned char>(Number)};
+	bool Changed = false;
+	VisitDoorCells<true>(Pos, Direction, Length - 2, [&](int Index) { Changed |= WriteDoorTile(m_pDoor[Index], Door); });
 	if(Changed)
 		InvalidatePrediction();
+}
+
+void CCollision::CDoorLine::Unlink() noexcept
+{
+	*m_ppPrevious = m_pNext;
+	if(m_pNext)
+		m_pNext->m_ppPrevious = m_ppPrevious;
+	m_pNext = nullptr;
+	m_ppPrevious = nullptr;
+	m_pMap = nullptr;
+}
+
+void CCollision::CDoorLine::Remove() noexcept
+{
+	if(!m_pMap)
+		return;
+
+	// 墙、门端点和地图时钟都可能已变化。旧范围不能再次按当前墙裁剪。
+	bool Changed = false;
+	m_pMap->VisitDoorCells<false>(m_Pos, m_Direction, m_Last, [&](int Index) {
+		CDoorTile &Tile = m_pMap->m_pDoor[Index];
+		if(Tile.m_Index == TILE_STOPA && Tile.m_Flags == 0 && Tile.m_Number == m_Number)
+			Changed |= WriteDoorTile(Tile, {});
+	});
+	if(Changed)
+		m_pMap->InvalidatePrediction();
+	m_pMap->m_DoorRevision = 0;
+	Unlink();
+}
+
+CCollision::CDoorUpdate::CDoorUpdate(CCollision &Map) :
+	m_Map(Map),
+	m_ppNext(&Map.m_pDoorLines),
+	m_Reclip(Map.m_DoorRevision != Map.m_PredictionRevision || (Map.m_DoorTime != Map.m_QmAxiomQuadTime && Map.SolidQuads())),
+	m_Rewrite(Map.m_DoorRevision != Map.m_PredictionRevision)
+{
+}
+
+void CCollision::CDoorUpdate::Add(CDoorLine &Line, vec2 Pos, vec2 Direction, int Length, int Number)
+{
+	if(Length <= 1 || !m_Map.m_pDoor || !m_Map.m_pTiles || !in_range(Number, 0, 255))
+		return;
+
+	const bool Moved = Line.m_pMap != &m_Map || Line.m_Pos != Pos || Line.m_Direction != Direction || Line.m_Length != Length || Line.m_Number != Number;
+	if(Moved || m_Reclip)
+	{
+		// 只对本次墙位置裁剪一次。墙在同一格内移动且未改变覆盖时，保留预测版本。
+		const int Last = m_Map.VisitDoorCells<true>(Pos, Direction, Length - 2, [](int) {});
+		if(Moved || Last != Line.m_Last)
+		{
+			Line.Remove();
+			Line.m_Pos = Pos;
+			Line.m_Direction = Direction;
+			Line.m_Length = Length;
+			Line.m_Number = Number;
+			Line.m_Last = Last;
+		}
+	}
+
+	// 已提交的门占链表前缀。移动链接时不清碰撞，所有过期范围先撤销，再按新顺序覆盖。
+	if(*m_ppNext != &Line)
+	{
+		if(Line.m_pMap)
+			Line.Unlink();
+		Line.m_pMap = &m_Map;
+		Line.m_ppPrevious = m_ppNext;
+		Line.m_pNext = *m_ppNext;
+		if(Line.m_pNext)
+			Line.m_pNext->m_ppPrevious = &Line.m_pNext;
+		*m_ppNext = &Line;
+		m_Rewrite = true;
+	}
+	m_ppNext = &Line.m_pNext;
+}
+
+CCollision::CDoorUpdate::~CDoorUpdate()
+{
+	while(*m_ppNext)
+	{
+		(*m_ppNext)->Remove();
+		m_Rewrite = true;
+	}
+	if(m_Rewrite)
+	{
+		bool Changed = false;
+		for(auto *pLine = m_Map.m_pDoorLines; pLine; pLine = pLine->m_pNext)
+		{
+			const CDoorTile Door{TILE_STOPA, 0, static_cast<unsigned char>(pLine->m_Number)};
+			m_Map.VisitDoorCells<false>(pLine->m_Pos, pLine->m_Direction, pLine->m_Last, [&](int Index) {
+				Changed |= WriteDoorTile(m_Map.m_pDoor[Index], Door);
+			});
+		}
+		if(Changed)
+			m_Map.InvalidatePrediction();
+	}
+	m_Map.m_DoorTime = m_Map.m_QmAxiomQuadTime;
+	m_Map.m_DoorRevision = m_Map.m_PredictionRevision;
 }
 
 void CCollision::GetDoorTile(int Index, CDoorTile *pDoorTile) const

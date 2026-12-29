@@ -10,10 +10,10 @@
 #include "link_probe.h"
 #include "map_download_file.h"
 #include "network_wait.h"
+#include "prediction_timeline.h"
 #include "qm_hang_diagnostics.h"
 #include "qm_snapshot_lookup.h"
 #include "qm_timeout_disconnect.h"
-#include "smooth_time.h"
 #include "snapshot_assembly.h"
 
 #include <base/hash.h>
@@ -321,8 +321,7 @@ class CClient : public IClient, public CDemoPlayer::IListener
 	std::shared_ptr<IHttpRequest> m_pDDNetInfoTask = nullptr;
 
 	// time
-	CSmoothTime m_aGameTime[NUM_DUMMIES];
-	CSmoothTime m_PredictedTime;
+	CPredictionTimeline m_Timeline;
 
 	CInputRing<MAX_INPUT_SIZE> m_aInputs[NUM_DUMMIES];
 	bool m_LastDummy = false;
@@ -455,7 +454,8 @@ private:
 	int MaxLatencyTicks() const;
 	int SendMsgImpl(int Conn, CMsgPacker *pMsg, int Flags, int64_t *pSentAt);
 	void ResetAutoPredictionMargin();
-	void UpdatePredictionMargin();
+	void PublishPredictionFrame(int64_t Now);
+	std::chrono::nanoseconds ChoosePredictionMargin(int Conn, int64_t Now, int64_t WithoutMargin, int64_t GameTime);
 	int PredictionMargin() const;
 	void StartHangWatchdog();
 	void StopHangWatchdog();
@@ -561,7 +561,7 @@ public:
 
 	std::optional<int64_t> SendInputPacket(int Conn, int AckTick, int InputTick, std::span<const int> Payload);
 	void RequestSnapshot(int Conn);
-	void SendInput(bool RecoveryOnly = false);
+	void SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryOnly = false);
 
 	// TODO: OPT: do this a lot smarter!
 	const int *GetInput(int Tick, int IsDummy) const override;

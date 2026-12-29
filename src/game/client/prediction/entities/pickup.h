@@ -9,8 +9,12 @@ class CPickupData;
 
 class CPickup : public CEntity
 {
+	friend class CGameWorld;
+	CPickup &operator=(const CPickup &) = default;
+
 public:
 	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_PICKUP;
+	CPickup(const CPickup &) = default;
 
 	static const int ms_CollisionExtraSize = 6;
 
@@ -33,7 +37,6 @@ private:
 
 	// DDRace
 
-	friend class CGameWorld;
 	struct STickContext;
 	static void TickBatch(CGameWorld &World, CEntity *pFirst);
 	void TickWithContext(STickContext &Context);

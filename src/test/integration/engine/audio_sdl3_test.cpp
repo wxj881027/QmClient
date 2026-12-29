@@ -161,6 +161,17 @@ TEST(Sdl3SoundShutdown, WithoutInitKeepsAnotherAudioOwner)
 // 省去窗口和存储接口，使用生产混音器、事件监听、时钟检查和 SDL dummy 音频线程。
 class CSoundDeviceTestAccess : public ::testing::Test
 {
+public:
+	static bool PrepareMixer(CSound &Sound)
+	{
+		return Sound.InitPlayback(false, 48000, 4) == 0 && Sound.PrepareMixBuffers(4);
+	}
+
+	static void SetMasterVolume(CSound &Sound, int Volume)
+	{
+		Sound.m_SoundVolume.store(Volume, std::memory_order_relaxed);
+	}
+
 protected:
 	CSound m_Sound;
 	std::atomic<bool> m_HeardSample{false};
@@ -217,6 +228,104 @@ protected:
 			static_cast<CSoundDeviceTestAccess *>(pUser)->m_HeardSample.store(true);
 	}
 };
+
+namespace
+{
+	// 用真实转换流划分回调，在块间移动相机，不创建声卡线程或依赖调度时机。
+	class ProjectedSound : public Sdl3AudioStream
+	{
+	protected:
+		CSound m_Sound;
+		int m_Sample = -1;
+		int m_Puts = 0;
+
+		void SetUp() override
+		{
+			ASSERT_NO_FATAL_FAILURE(Sdl3AudioStream::SetUp());
+			ASSERT_TRUE(CSoundDeviceTestAccess::PrepareMixer(m_Sound));
+			m_Sound.SetChannel(0, 1.0f, 1.0f);
+			const std::array<short, 4> aPcm{4096, 4096, 4096, 4096};
+			m_Sample = m_Sound.LoadRawPcmFromMem(aPcm.data(), aPcm.size(), 48000, 1, true, "projection");
+			ASSERT_GE(m_Sample, 0);
+		}
+		void TearDown() override
+		{
+			m_pStream.reset();
+			m_Sound.Shutdown();
+		}
+		std::array<short, 8> Mix()
+		{
+			std::array<short, 8> aOutput{};
+			m_Sound.Mix(aOutput.data(), 4);
+			return aOutput;
+		}
+
+		static void SDLCALL MoveListener(void *pUser, SDL_AudioStream *, int, int)
+		{
+			auto &Test = *static_cast<ProjectedSound *>(pUser);
+			if(++Test.m_Puts == 1)
+				Test.m_Sound.SetListenerPosition(vec2(200.5f, 39.5f));
+		}
+	};
+}
+
+TEST_F(ProjectedSound, DeviceRequestHoldsTheSameListenerAcrossChunksThenUsesTheNewView)
+{
+	m_Sound.SetListenerPosition(vec2(0.5f, 39.5f));
+	ISound::SVoiceStart Start;
+	Start.m_Projection = ISound::SVoiceProjection{vec2(0.5f, 1.0f), vec2(7, -2)};
+	Start.m_Circle.m_Radius = 100.0f;
+	Start.m_Falloff = 1.0f;
+	ASSERT_TRUE(m_Sound.PlayAt(0, m_Sample, ISound::FLAG_LOOP, 1.0f, vec2(57.25f, -2), &Start).IsValid());
+	ASSERT_TRUE(SDL_SetAudioStreamPutCallback(m_pStream.get(), MoveListener, static_cast<ProjectedSound *>(this))) << SDL_GetError();
+	std::array<short, 16> aFirst{};
+	m_Sound.FillAudioStream(m_pStream.get(), sizeof(aFirst));
+	ASSERT_EQ(m_Puts, 2);
+	ASSERT_EQ(SDL_GetAudioStreamData(m_pStream.get(), aFirst.data(), sizeof(aFirst)), sizeof(aFirst));
+	ASSERT_GT(aFirst[0], 0);
+	ASSERT_LT(aFirst[0], aFirst[1]);
+	for(size_t i = 2; i < aFirst.size(); ++i)
+		EXPECT_EQ(aFirst[i], aFirst[i % 2]);
+
+	std::array<short, 8> aNext{};
+	m_Sound.FillAudioStream(m_pStream.get(), sizeof(aNext));
+	ASSERT_EQ(SDL_GetAudioStreamData(m_pStream.get(), aNext.data(), sizeof(aNext)), sizeof(aNext));
+	EXPECT_EQ(aNext[0], aFirst[1]);
+	EXPECT_EQ(aNext[1], aFirst[0]);
+}
+
+TEST_F(ProjectedSound, EnvelopeMotionAndMuteDoNotBakeInThePreviousCamera)
+{
+	m_Sound.SetListenerPosition(vec2(4000.25f, -2200.5f));
+	ISound::SVoiceStart Start;
+	Start.m_Projection = ISound::SVoiceProjection{vec2(1, 1), vec2(5, 7)};
+	Start.m_Shape = ISound::SHAPE_RECTANGLE;
+	Start.m_Rectangle = {200, 200};
+	const auto Voice = m_Sound.PlayAt(0, m_Sample, ISound::FLAG_LOOP, 1.0f, vec2(5, 7), &Start);
+	ASSERT_TRUE(Voice.IsValid());
+	const auto Centered = Mix();
+	ASSERT_GT(Centered[0], 0);
+	EXPECT_EQ(Centered[0], Centered[1]);
+
+	// 同一局部位置的世界音效离听者很远，不能误用图层声场。
+	Start.m_Projection.reset();
+	ASSERT_TRUE(m_Sound.PlayAt(0, m_Sample, ISound::FLAG_LOOP, 1.0f, vec2(5, 7), &Start).IsValid());
+	EXPECT_EQ(Mix(), Centered);
+	ISound::CVoiceUpdateCache Cache;
+	const ISound::SVoiceUpdate aUpdates[] = {{Voice, -1.0f, vec2(55, 7), 1.0f}};
+	m_Sound.UpdateVoices(aUpdates, &Cache);
+	const auto Moved = Mix();
+	EXPECT_GT(Moved[0], 0);
+	EXPECT_LT(Moved[0], Moved[1]);
+
+	CSoundDeviceTestAccess::SetMasterVolume(m_Sound, 0);
+	m_Sound.SetListenerPosition(vec2(-8000.5f, 1400.25f));
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
+	CSoundDeviceTestAccess::SetMasterVolume(m_Sound, 100);
+	EXPECT_EQ(Mix(), Moved);
+	m_Sound.UpdateVoices(aUpdates, &Cache);
+	EXPECT_EQ(Mix(), Moved);
+}
 
 TEST_F(CSoundDeviceTestAccess, DisabledSoundNeverOpensADevice)
 {

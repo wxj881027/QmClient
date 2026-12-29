@@ -29,9 +29,11 @@ struct SCharacterTileContact;
 class CCharacter : public CEntity
 {
 	friend class CGameWorld;
+	CCharacter &operator=(const CCharacter &) = default;
 
 public:
 	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_CHARACTER;
+	CCharacter(const CCharacter &) = default;
 
 	~CCharacter() override;
 

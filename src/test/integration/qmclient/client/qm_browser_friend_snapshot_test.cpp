@@ -19,11 +19,17 @@ namespace
 		std::vector<CServerInfo> m_vServers;
 		uint64_t m_Revision = 0;
 		uint64_t m_SortedRevision = 0;
+		uint64_t m_SourceRevision = 0;
 
 	public:
 		void SetServers(std::vector<CServerInfo> Servers)
 		{
 			m_vServers = std::move(Servers);
+			++m_SourceRevision;
+			DisplayOrderChanged();
+		}
+		void DisplayOrderChanged()
+		{
 			++m_Revision;
 			++m_SortedRevision;
 		}
@@ -41,6 +47,7 @@ namespace
 		}
 		uint64_t FriendListRevision() const override { return m_Revision; }
 		uint64_t SortedRowsRevision() const override { return m_SortedRevision; }
+		uint64_t SourceRowsRevision() const override { return m_SourceRevision; }
 		int NumSortedServers() const override { return NumServers(); }
 		mutable int m_Reads = 0;
 		const CServerInfo *SortedGet(int Index) const override
@@ -131,6 +138,35 @@ TEST_F(BrowserFriendSnapshot, LatencyRefreshCopiesOnlyAffectedServersAndPublishe
 	EXPECT_EQ(Online()[0].ServerInfo()->m_Latency, 64);
 	EXPECT_EQ(vMembers[1].ServerInfo()->m_Latency, 35);
 	EXPECT_EQ(Online()[1].ServerInfo(), vMembers[1].ServerInfo());
+}
+
+TEST_F(BrowserFriendSnapshot, ResortingOnlyRevisitsServersWithFollowedOrMatchingPlayers)
+{
+	m_Browser.SetServers({Server("First", {"Alice"}), Server("Second", {"Unknown"}), Server("Other", {"Guest"})});
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 1U);
+	const auto *pSnapshot = Online()[0].ServerInfo();
+	CQmBrowserFollowSearch Search;
+	Search.Update(m_Browser, "Alice", false);
+	m_Browser.DisplayOrderChanged();
+
+	m_Browser.m_SourceReads = 0;
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	EXPECT_EQ(m_Browser.m_SourceReads, 1);
+	EXPECT_EQ(Online()[0].ServerInfo(), pSnapshot);
+	m_Browser.m_SourceReads = 0;
+	Search.Update(m_Browser, "Alice", false);
+	EXPECT_EQ(m_Browser.m_SourceReads, 1);
+	ASSERT_NE(Search.OnlinePlayer().m_pClient, nullptr);
+	EXPECT_STREQ(Search.OnlinePlayer().m_pClient->m_aName, "Alice");
+
+	m_Browser.SetServers({Server("First", {"Other"}), Server("Second", {"Unknown"}), Server("Last", {"Alice"})});
+	ASSERT_TRUE(m_List.Update(*m_pFriends, m_Browser, false));
+	ASSERT_EQ(Online().size(), 1U);
+	EXPECT_STREQ(Online()[0].ServerInfo()->m_aName, "Last");
+	Search.Update(m_Browser, "Alice", false);
+	ASSERT_NE(Search.OnlinePlayer().m_pServer, nullptr);
+	EXPECT_STREQ(Search.OnlinePlayer().m_pServer->m_aName, "Last");
 }
 
 TEST_F(BrowserFriendSnapshot, RechecksOnlyMatchingServersAndKeepsFirstPlayerOnLatencyTies)
@@ -462,6 +498,7 @@ TEST_F(BrowserFriendSnapshot, FilteredServersUseOnlyFriendResultsPublishedForThe
 		CServerEntry *Find(const NETADDR &) override { return m_DuplicateAddress ? &m_Duplicate : &m_Hidden; }
 		uint64_t FriendListRevision() const override { return m_Revision; }
 		uint64_t SortedRowsRevision() const override { return m_Revision; }
+		uint64_t SourceRowsRevision() const override { return m_Revision; }
 	};
 	auto pBrowser = std::make_unique<CFilteredBrowser>();
 	auto &Entry = pBrowser->m_Hidden;

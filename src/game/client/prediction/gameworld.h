@@ -200,7 +200,8 @@ public:
 	void NetObjAdd(int ObjId, const CProjectileData &Data);
 	void NetObjAdd(int ObjId, const CPickupData &Data);
 	void NetObjAdd(int ObjId, const CLaserData &Data);
-	void ResetDoorCollision();
+	// 指定 TickSpeed 时按本世界的物理时钟裁剪门线，离开时恢复外部时钟。默认沿用当前采样时间。
+	void ResetDoorCollision(int TickSpeed = 0);
 	// 返回本次快照是否完整重建。失败时已清理实体、索引和门碰撞。
 	bool NetObjEnd();
 	[[nodiscard]] bool CopyWorld(CGameWorld *pFrom) noexcept;
@@ -217,6 +218,8 @@ public:
 	bool CanResumePrediction(const CGameWorld &From, int TickSpeed) const;
 	[[nodiscard]] bool TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept;
 	[[nodiscard]] bool CopyWorldClean(CGameWorld *pFrom) noexcept;
+	// 一次提交练习步进和门层。准备失败时保留原分支和原碰撞，成功时按分支时钟重算变化的范围。
+	[[nodiscard]] bool CommitPracticeStep(CGameWorld &Stepped, int TickSpeed) noexcept;
 	// 平滑与输入对照分支保留全部角色，不发布声音或特效。反卡只保留本地角色。
 	[[nodiscard]] bool CopyWorldForSimulation(CGameWorld &From) noexcept;
 	[[nodiscard]] bool CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept;
@@ -340,9 +343,12 @@ private:
 		FAST_INPUT,
 		SIMULATION,
 		CLEAN,
+		PRACTICE_STEP,
 		CLEAN_FOR_CLIENT
 	};
 	struct SPreparedCopy;
+	template<typename T>
+	CEntity *RestoreType(const CGameWorld &From, const SPreparedCopy &Copy) noexcept;
 	template<bool Prepare, typename T>
 	void TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare);
 	template<bool Prepare>
@@ -365,6 +371,11 @@ private:
 	void LinkCharacterHook(CCharacter &Character);
 	void ResolvePendingHooks();
 	void ResetCharacterIndex();
+	bool HasInternalCharacterIndex() const
+	{
+		const auto &List = m_aEntities[ENTTYPE_CHARACTER];
+		return m_CharacterIdsUnique && List.m_Count == List.m_ReusableCount;
+	}
 	bool TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId = -1) noexcept;
 	void PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From);
 	void CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWorld *pParent) noexcept;

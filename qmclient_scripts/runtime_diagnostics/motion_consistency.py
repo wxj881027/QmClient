@@ -170,6 +170,36 @@ def backend_presents(frames, start, end, hz):
 	return pm.intervals(samples)
 
 
+def correlated_gpu(row, hz):
+	"""只接受同一帧内的有效设备记录，时长仍可脱离 QPC 单独使用。"""
+	submit = row.get("gpu_submit_qpc", 0)
+	first = row.get("gpu_start_qpc", 0)
+	last = row.get("gpu_end_qpc", 0)
+	elapsed = row.get("gpu_duration_ns", 0)
+	deviation = row.get("gpu_calibration_deviation_ns", -1)
+	if not (row.get("gpu_requested") and row["present_ok"] and submit >= row["render_qpc"] and submit > 0
+	        and 0 < first <= last and elapsed > 0 and 0 <= deviation <= 100_000):
+		return False
+	# 两个端点分别取整。不要把负等待截成 0 或用 Present 返回时间替代 GPU 完成。
+	return abs(last - first - elapsed * hz / 1e9) <= 2 and first - submit >= -math.ceil(deviation * hz / 1e9) - 1
+
+
+def gpu_timings(rows, hz):
+	"""从首个图形提交到帧尾时间戳，不代表扫描输出或全程 GPU 忙碌时间。"""
+	requested = [r for r in rows if r.get("gpu_requested")]
+	measured = [r for r in requested if r.get("gpu_submit_qpc", 0) > 0 and r.get("gpu_duration_ns", 0) > 0]
+	joined = [r for r in measured if correlated_gpu(r, hz)]
+	return {
+		"requested": len(requested), "missing": len(requested) - len(measured),
+		"correlated": len(joined), "duration_only": len(measured) - len(joined),
+		"frame_span_ms": pm.distribution([r["gpu_duration_ns"] / 1e6 for r in measured]),
+		"render_to_submit_ms": pm.distribution([(r["gpu_submit_qpc"] - r["render_qpc"]) * 1000 / hz for r in joined]),
+		"submit_to_start_ms": pm.distribution([(r["gpu_start_qpc"] - r["gpu_submit_qpc"]) * 1000 / hz for r in joined]),
+		"render_to_end_ms": pm.distribution([(r["gpu_end_qpc"] - r["render_qpc"]) * 1000 / hz for r in joined]),
+		"calibration_deviation_us": pm.distribution([r["gpu_calibration_deviation_ns"] / 1000 for r in joined]),
+	}
+
+
 def posted_responses(frames, phases, start, end, hz):
 	"""从本次窗口消息投递到首次呈现，按方向与钩子分别对齐，不跨下一次同类输入追认。"""
 	rows = [r for r in frames if start <= r["render_qpc"] < end]
@@ -214,13 +244,15 @@ def posted_responses(frames, phases, start, end, hz):
 				        "post_cost_ms": (post["posted_qpc"] - t) * 1000 / hz,
 				        "to_render_ms": (row["render_qpc"] - t) * 1000 / hz,
 				        "to_present_ms": (row["present_end_qpc"] - t) * 1000 / hz}
+				if correlated_gpu(row, hz):
+					item["to_gpu_end_ms"] = (row["gpu_end_qpc"] - t) * 1000 / hz
 				if "display_qpc" in row:
 					item["to_display_ms"] = (row["display_qpc"] - t) * 1000 / hz
 				events.append(item)
 				break
 		result[name] = {"posted": len(posts), "transitions": observed, "events": events,
 		                **{metric: pm.distribution([r[metric] for r in events if metric in r])
-		                   for metric in ("post_cost_ms", "to_render_ms", "to_present_ms", "to_display_ms")}}
+		                   for metric in ("post_cost_ms", "to_render_ms", "to_present_ms", "to_gpu_end_ms", "to_display_ms")}}
 	return result
 
 
@@ -294,6 +326,8 @@ def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=
 		if not rows:
 			continue
 		phase["frames"] = len(rows)
+		if any(r.get("gpu_requested") for r in rows):
+			phase["gpu"] = gpu_timings(rows, hz)
 		phase["states"] = dict(Counter(int(row["state"]) for row in rows))
 		phase["backend_presents"] = backend_presents(frames, lower, upper, hz)
 		phase["present_failures"] = sum(not row["present_ok"] for row in rows)
@@ -325,10 +359,13 @@ def analyze(frames, events, start, end, hz, refresh, threshold=.2, target_speed=
 					continue
 				item = {"frame": int(r["frame"]), "at_s": (r["render_qpc"] - start) / hz,
 				        "to_present_ms": (r["present_ns"] - r[field]) / 1e6}
+				if correlated_gpu(r, hz):
+					item["to_gpu_end_ms"] = (r["gpu_end_qpc"] - r["render_qpc"]) * 1000 / hz + (r["render_real_ns"] - r[field]) / 1e6
 				if "display_qpc" in r:
 					item["to_display_ms"] = (r["display_qpc"] - r["render_qpc"]) * 1000 / hz + (r["render_real_ns"] - r[field]) / 1e6
 				latencies.append(item)
 			phase[field] = {"events": latencies, "to_present_ms": pm.distribution([v["to_present_ms"] for v in latencies]),
+			                "to_gpu_end_ms": pm.distribution([v["to_gpu_end_ms"] for v in latencies if "to_gpu_end_ms" in v]),
 			                "to_display_ms": pm.distribution([v["to_display_ms"] for v in latencies if "to_display_ms" in v])}
 	return result
 

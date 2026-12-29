@@ -3522,6 +3522,7 @@ if(CLIENT)
     backend/vulkan/backend_vulkan_qm_pipelines_impl.h
     backend/vulkan/backend_vulkan_qm_render_targets_impl.h
     backend/vulkan/vulkan_diagnostics.h
+    backend/vulkan/vulkan_gpu_clock.h
     backend/vulkan/vulkan_image_uploads.h
     backend/vulkan/vulkan_pipeline_cache.h
     backend/vulkan/vulkan_pipeline_library.h
@@ -3529,6 +3530,7 @@ if(CLIENT)
     backend/vulkan/vulkan_render_workers.h
     backend/vulkan/vulkan_rendering_lifecycle.h
     backend/vulkan/vulkan_result.h
+    backend/vulkan/vulkan_timestamp_probe.h
     backend_egl.cpp
     backend_egl.h
     backend_sdl.cpp
@@ -3570,6 +3572,7 @@ if(CLIENT)
     game_ping.h
     input_ring.h
     input_timing.h
+    prediction_timeline.h
     prediction_window.h
     link_probe.h
     gpu_upload_limiter.h
@@ -5780,6 +5783,8 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/engine/qm_background_refresh_test.cpp
     src/test/unit/engine/qm_input_margin_test.cpp
     src/test/unit/engine/input_timing_test.cpp
+    src/test/unit/engine/prediction_timeline_test.cpp
+    src/test/unit/engine/graphics/vulkan_gpu_clock_test.cpp
     src/test/unit/engine/prediction_window_test.cpp
     src/test/unit/engine/qm_join_watchdog_test.cpp
     src/test/unit/engine/unpacker_raw_test.cpp
@@ -7280,6 +7285,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/engine/client/blocklist_driver.cpp
     src/engine/client/blocklist_driver.h
     src/engine/client/graph.cpp
+    src/engine/client/smooth_time.cpp
     src/engine/client/qm_hang_diagnostics.cpp
     src/engine/client/qm_festive_report_text.cpp
     src/test/unit/client/qm_festive_report_text_test.cpp

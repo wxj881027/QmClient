@@ -15,8 +15,7 @@ CDoor::CDoor(CGameWorld *pGameWorld, int Id, const CLaserData *pData) :
 	m_To(0.0f, 0.0f),
 	m_Direction(0.0f, 0.0f),
 	m_Length(0),
-	m_Active(false),
-	m_CollisionRegistered(false)
+	m_Active(false)
 {
 	m_Id = Id;
 
@@ -32,9 +31,21 @@ CDoor::CDoor(const CDoor &Other) noexcept :
 	m_To(Other.m_To),
 	m_Direction(Other.m_Direction),
 	m_Length(Other.m_Length),
-	m_Active(Other.m_Active),
-	m_CollisionRegistered(false)
+	m_Active(Other.m_Active)
 {
+}
+
+CDoor &CDoor::operator=(const CDoor &Other) noexcept
+{
+	// 干净副本从未登记，不能用它的登记状态覆盖当前分支的门。端点或渲染几何改变才需重新读图。
+	m_GeometryDirty |= m_Pos != Other.m_Pos || m_To != Other.m_To || m_Direction != Other.m_Direction ||
+			   m_Length != Other.m_Length || m_Active != Other.m_Active;
+	CEntity::operator=(Other);
+	m_To = Other.m_To;
+	m_Direction = Other.m_Direction;
+	m_Length = Other.m_Length;
+	m_Active = Other.m_Active;
+	return *this;
 }
 
 // OnEntity 按这个顺序检查八个相邻 tile 来确定激光门长度。
@@ -128,19 +139,20 @@ void CDoor::PrepareRenderGeometry()
 	m_Active = true;
 }
 
-void CDoor::ResetCollision()
+void CDoor::PublishCollision(CCollision::CDoorUpdate &Update)
 {
-	PrepareRenderGeometry();
-	if(!m_Active)
-		return;
-	Collision()->SetDoorCollisionLine(m_Pos, m_Direction, m_Length, TILE_STOPA, m_Number);
-	m_CollisionRegistered = true;
+	// 地图机关给出的方向和长度只依赖静态图层。动态墙单独按当前时间裁剪射线。
+	if(m_GeometryDirty || !Update.CanReuseGeometry(m_DoorLine, m_Pos))
+	{
+		PrepareRenderGeometry();
+		m_GeometryDirty = false;
+	}
+	if(m_Active)
+		Update.Add(m_DoorLine, m_Pos, m_Direction, m_Length, m_Number);
 }
 
 CDoor::~CDoor()
 {
-	if(m_CollisionRegistered)
-		Collision()->SetDoorCollisionLine(m_Pos, m_Direction, m_Length, TILE_AIR, 0);
 	// 多扇门可能借用本对象的排序链接，必须在派生成员析构前解除。
 	// 整个世界被替换时已经先摘链，单门没有排序链接，均由基类收尾。
 	if(PreviousEntity() || NextEntity())
@@ -149,7 +161,8 @@ CDoor::~CDoor()
 
 void CDoor::Read(const CLaserData *pData)
 {
-	// it's flipped in the laser object
+	// 门的起点与激光快照方向相反。
+	m_GeometryDirty |= m_Pos != pData->m_To || m_To != pData->m_From;
 	m_Pos = pData->m_To;
 	m_To = pData->m_From;
 }

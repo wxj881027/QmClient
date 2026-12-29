@@ -112,7 +112,7 @@ unsigned CSound::AdvanceVoice(int VoiceId, unsigned Frames)
 	return Remaining;
 }
 
-CSound::SMixBlock CSound::CaptureBlock(unsigned Frames)
+CSound::SMixBlock CSound::CaptureBlock(unsigned Frames, vec2 Listener)
 {
 	if(m_ActiveVoiceCount.load(std::memory_order_acquire) == 0)
 		return {{}, Frames, vec2(0, 0), 0};
@@ -122,7 +122,6 @@ CSound::SMixBlock CSound::CaptureBlock(unsigned Frames)
 	// 一次取走本块的播放区间。此后允许控制线程复用声部，混音完成时无需回写。
 	const CLockScope LockScope(m_SoundLock);
 	const CPlaybackBatch Publish(m_PlaybackRevision);
-	const vec2 Listener = m_ListenerPosition.load(std::memory_order_relaxed);
 	if(++m_ReadSerial == 0)
 		++m_ReadSerial;
 	for(int Id = m_ActiveVoices.Next(); Id >= 0; Id = m_ActiveVoices.Next(Id + 1))
@@ -137,7 +136,11 @@ CSound::SMixBlock CSound::CaptureBlock(unsigned Frames)
 		const unsigned LoopFrames = Length < Frames && Voice.m_pSample ? static_cast<unsigned>(pSample->m_NumFrames - pSample->m_LoopStart) : 0;
 		const int Channels = pSample->m_Channels;
 		pSample->m_LastRead = m_ReadSerial;
-		m_aMixVoices[Count++] = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, *Voice.m_pChannel, Voice};
+		auto &Source = m_aMixVoices[Count++];
+		Source = {pSample->m_pData.get() + StartTick * Channels, Length, LoopFrames, Channels, *Voice.m_pChannel, Voice};
+		// 只投影本块的副本。与声场衰减使用同一个听者位置，镜头跳转不会读到上一帧的视差。
+		if(Voice.m_Projection)
+			Source.m_Settings.m_Position = Voice.m_Projection->WorldPosition(Voice.m_Position, Listener);
 	}
 	if(Count)
 		m_ReadingBlock.store(m_ReadSerial, std::memory_order_release);
@@ -322,7 +325,7 @@ bool CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
 	return true;
 }
 
-bool CSound::MixFrames(short *pFinalOut, unsigned Frames)
+bool CSound::MixFrames(short *pFinalOut, unsigned Frames, vec2 Listener)
 {
 	// 声卡和录像共用一个时间轴。容量只限制单块工作量，不能截断录像请求的尾部。
 	const CLockScope MixScope(m_MixLock);
@@ -335,7 +338,7 @@ bool CSound::MixFrames(short *pFinalOut, unsigned Frames)
 	while(Frames > 0)
 	{
 		const unsigned Chunk = std::min(Frames, m_MaxFrames);
-		HasInput |= MixBlock(pFinalOut, CaptureBlock(Chunk));
+		HasInput |= MixBlock(pFinalOut, CaptureBlock(Chunk, Listener));
 		pFinalOut += Chunk * 2;
 		Frames -= Chunk;
 	}
@@ -344,15 +347,17 @@ bool CSound::MixFrames(short *pFinalOut, unsigned Frames)
 
 void CSound::Mix(short *pFinalOut, unsigned Frames)
 {
-	MixFrames(pFinalOut, Frames);
+	MixFrames(pFinalOut, Frames, m_ListenerPosition.load(std::memory_order_relaxed));
 }
 
 void CSound::FillAudioStream(SDL_AudioStream *pStream, int AdditionalAmount)
 {
+	// 一次设备请求可能拆成多块。全程用同一对听者坐标，音量和声部控制仍可逐块生效。
+	const vec2 Listener = m_ListenerPosition.load(std::memory_order_relaxed);
 	bool FoundSignal = false;
 	const bool Filled = FillSdlPlaybackAudioStream(pStream, AdditionalAmount, 2, m_pCallbackBuffer.get(), m_MaxFrames,
-		[this, &FoundSignal](int16_t *pBuffer, int Frames) {
-			if(!MixFrames(pBuffer, Frames))
+		[this, &FoundSignal, Listener](int16_t *pBuffer, int Frames) {
+			if(!MixFrames(pBuffer, Frames, Listener))
 				return;
 			// 仅检查到第一段非静音数据，回调内不写日志、不保存采样。
 			if(!FoundSignal && !m_HasSignal.load(std::memory_order_relaxed))
@@ -1656,6 +1661,7 @@ ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float 
 	Voice.m_Vol = static_cast<int>(std::clamp(Volume, 0.0f, 1.0f) * 255.0f);
 	Voice.m_Flags = Flags;
 	Voice.m_Position = Position;
+	Voice.m_Projection = pStart ? pStart->m_Projection : std::nullopt;
 	Voice.m_Falloff = pStart ? std::clamp(pStart->m_Falloff, 0.0f, 1.0f) : 0.0f;
 	if(pStart && pStart->m_Shape == SHAPE_RECTANGLE)
 	{

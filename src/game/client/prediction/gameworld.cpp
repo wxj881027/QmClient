@@ -139,6 +139,12 @@ CGameWorld::~CGameWorld()
 void CGameWorld::Init(CCollision *pCollision, CTuningParams *pTuningList, const CMapBugs *pMapBugs)
 {
 	InvalidateChildPrediction();
+	if(m_pCollision != pCollision)
+	{
+		// 独立世界可直接改绑碰撞层。新地图没有门缓冲时也要撤销旧地图上的登记。
+		for(auto *pDoor = m_aEntities[ENTTYPE_DOOR].m_pFirst; pDoor; pDoor = pDoor->m_pNextTypeEntity)
+			static_cast<CDoor *>(pDoor)->m_DoorLine.Remove();
+	}
 	m_pCollision = pCollision;
 	m_pTuningList = pTuningList;
 	m_pMapBugs = pMapBugs;
@@ -422,6 +428,9 @@ void CGameWorld::InsertEntity(CEntity *pEnt, bool Last)
 		pEnt->m_pGameWorld->RemoveCharacter(pChar);
 		pChar->m_Core.m_AttachedPlayers.clear();
 	}
+	// 单门跨世界移动时不能带走旧世界的发布权。整座世界的接管保留原有登记。
+	if(Type == ENTTYPE_DOOR && pEnt->m_pGameWorld != this)
+		static_cast<CDoor *>(pEnt)->m_DoorLine.Remove();
 	InvalidateChildPrediction();
 	pEnt->m_pGameWorld = this;
 	m_aEntities[Type].Insert(pEnt, Last);
@@ -1331,19 +1340,23 @@ void CGameWorld::InvalidateDoorOrder() noexcept
 		m_pDoorOrder = std::exchange(m_pDoorOrder->m_pCollisionNext, nullptr);
 }
 
-void CGameWorld::ResetDoorCollision()
+void CGameWorld::ResetDoorCollision(int TickSpeed)
 {
+	if(!Collision())
+		return;
 	auto *pFirst = static_cast<CDoor *>(m_aEntities[ENTTYPE_DOOR].m_pFirst);
+	// 空世界也要撤销上一批门，但不会为此切换地图动画或扫描整张地图。
+	CQmAxiomQuadTimeScope QuadTime(pFirst && TickSpeed > 0 ? Collision() : nullptr, GameTick(), TickSpeed);
+	CCollision::CDoorUpdate Update(*Collision());
 	if(!pFirst)
 		return;
 	if(!pFirst->NextEntity())
 	{
-		pFirst->ResetCollision();
+		pFirst->PublishCollision(Update);
 		return;
 	}
 
-	// 几何、地图与共用碰撞层可能在两次调用之间改变。只复用稳定排序顺序，
-	// 每次按当前地图检查排序键，再按原顺序写入所有门，保留同格覆盖关系。
+	// 检查当前排序键，保留同格覆盖关系。登记顺序和实际覆盖均未变时不重写地图。
 	bool Reorder = m_pDoorOrder == nullptr;
 	bool Sorted = true;
 	CDoor *pPrevious = nullptr;
@@ -1393,7 +1406,7 @@ void CGameWorld::ResetDoorCollision()
 		m_pDoorOrder = Sorted ? pFirst : Sort(Sort, pFirst);
 	}
 	for(auto *pDoor = m_pDoorOrder; pDoor; pDoor = pDoor->m_pCollisionNext)
-		pDoor->ResetCollision();
+		pDoor->PublishCollision(Update);
 }
 
 bool CGameWorld::NetObjEnd()
@@ -1481,7 +1494,7 @@ void CGameWorld::RetireEntity(CEntity *pEntity, bool Replacing) noexcept
 }
 
 // 准备阶段只分配增长部分。练习的两个目标都准备成功后才提交。
-// 每个旧实体完整析构后，才能在同类型的槽内执行无抛复制构造。
+// 可复用的内部链保留共同前缀。其余旧对象完整析构后，空槽才能执行同类型的无抛复制构造。
 struct CGameWorld::SPreparedCopy
 {
 	// 已有缓冲能容纳时只在准备与提交之间借用源向量；扩容或切换到小图时才准备新缓冲。
@@ -1527,7 +1540,7 @@ struct CGameWorld::SPreparedCopy
 
 	std::array<SSlots, NUM_ENTTYPES> m_aSlots;
 	// 只在所有准备步骤成功后使用，不持有实体指针或所有权。
-	std::bitset<NUM_ENTTYPES> m_InPlaceTypes;
+	std::bitset<NUM_ENTTYPES> m_RestoreTypes;
 	SValues<SSwitchers> m_Switchers;
 	SValues<CPredictedEvent> m_Events;
 	SValues<CPracticeGuns::SCooldown> m_GunCooldowns;
@@ -1554,6 +1567,16 @@ struct CGameWorld::SPreparedCopy
 bool CGameWorld::CopyWorldClean(CGameWorld *pFrom) noexcept
 {
 	return !pFrom || TryCopyWorld(*pFrom, ECopyMode::CLEAN);
+}
+
+bool CGameWorld::CommitPracticeStep(CGameWorld &Stepped, int TickSpeed) noexcept
+{
+	// 换图时必须先撤销旧地图上的登记。只有同图且本次会立即发布，才延续原有门线。
+	const auto Mode = m_pCollision && m_pCollision == Stepped.m_pCollision ? ECopyMode::PRACTICE_STEP : ECopyMode::CLEAN;
+	if(!TryCopyWorld(Stepped, Mode))
+		return false;
+	ResetDoorCollision(TickSpeed);
+	return true;
 }
 
 bool CGameWorld::CopyWorld(CGameWorld *pFrom) noexcept
@@ -1882,6 +1905,105 @@ bool CGameWorld::PredictFreezeCorrection(CGameWorld &From, int ClientId, int Del
 	return true;
 }
 
+template<typename T>
+CEntity *CGameWorld::RestoreType(const CGameWorld &From, const SPreparedCopy &Copy) noexcept
+{
+	static_assert(noexcept(std::declval<T &>() = std::declval<const T &>()));
+	constexpr int Type = T::ENTITY_TYPE;
+	auto &List = m_aEntities[Type];
+	const auto &Source = From.m_aEntities[Type];
+	dbg_assert(List.m_pFirst && Source.m_pFirst && List.m_Count == List.m_ReusableCount, "Prediction restore requires internal slots");
+
+	// 共同前缀保留目标链地址和顺序。数量变化时即使已有编号都相同，旧哈希桶也可能包含被裁掉的节点。
+	if(List.m_Count != Source.m_Count && m_IndexedTypes[Type])
+		m_IndexedTypes.reset();
+	// 外部派生角色可自行修改编号，仍逐个验证范围和重复项。
+	const bool DirectIds = Type == ENTTYPE_CHARACTER && From.HasInternalCharacterIndex();
+	if(DirectIds)
+		m_CharacterIds = From.m_CharacterIds;
+
+	if constexpr(std::is_same_v<T, CDoor>)
+	{
+		// 数量变化前先解除排序链。等长时所有地址保留，发布时仍核对地图位置和开关排序键。
+		if(List.m_Count != Source.m_Count)
+			InvalidateDoorOrder();
+	}
+
+	const bool Linked = Copy.Linked();
+	bool Indexed = m_IndexedTypes[Type];
+	CEntity *pSource = Source.m_pFirst;
+	CEntity *pSlot = List.m_pFirst;
+	[[maybe_unused]] size_t Rank = 0;
+	for(; pSlot && pSource; pSlot = pSlot->m_pNextTypeEntity, pSource = pSource->m_pNextTypeEntity)
+	{
+		if(Indexed && pSource->m_Id != pSlot->m_Id)
+		{
+			// 各类型共用哈希桶。编号或顺序改变时整体失效，下次实际查询再建立。
+			m_IndexedTypes.reset();
+			Indexed = false;
+		}
+
+		// 只保留双方仍互相指向的直接来源。旧分支永远脱离，禁止把销毁时刻写给新对象。
+		if(pSlot->m_pChild)
+			QmCopyLinks::DetachChild(*pSlot);
+		if(Linked)
+		{
+			if(pSlot->m_pParent != pSource || pSource->m_pChild != pSlot)
+				QmCopyLinks::Attach(*pSource, *pSlot);
+		}
+		else if(pSlot->m_pParent)
+			QmCopyLinks::DetachParent(*pSlot);
+
+		auto *pCopy = static_cast<T *>(pSlot);
+		if constexpr(std::is_same_v<T, CDoor>)
+		{
+			// 普通复制没有发布权，即使新旧几何恰好相同也须撤销旧登记。
+			if(Copy.m_Mode != ECopyMode::PRACTICE_STEP)
+				pCopy->m_DoorLine.Remove();
+		}
+		*pCopy = *static_cast<const T *>(pSource);
+		if constexpr(std::is_same_v<T, CCharacter>)
+		{
+			// 核心内的世界、队伍、碰撞和干扰回调均属于目标角色。挂钩集合已按源状态完整覆盖。
+			pCopy->SetCoreWorld(this);
+			if(!m_QueryOrderValid && Source.m_Count >= MIN_BATCH_COUNT && Source.m_Count <= MAX_CLIENTS)
+				m_apQueryOrder[Rank++] = pCopy;
+			const int Id = pCopy->GetCid();
+			if(DirectIds)
+			{
+				if(m_apCharacters[Id] != pCopy || m_Core.m_apCharacters[Id] != &pCopy->m_Core)
+				{
+					m_apCharacters[Id] = pCopy;
+					m_Core.m_apCharacters[Id] = &pCopy->m_Core;
+				}
+			}
+			else if(GetCharacterById(Id))
+				m_CharacterIdsUnique = false;
+			else
+				RegisterCharacter(pCopy);
+		}
+	}
+
+	if(pSlot)
+	{
+		// 缩短只摘掉多余的尾段。已改绑到保留槽的父子关系和角色编号不得被旧对象析构撤销。
+		List.m_pLast = pSlot->m_pPrevTypeEntity;
+		List.m_pLast->m_pNextTypeEntity = nullptr;
+		List.m_Count = List.m_ReusableCount = Source.m_Count;
+		while(pSlot)
+		{
+			auto *pNext = SEntityList::DetachForReplacement(pSlot, List.m_KeepToken);
+			RetireEntity(pSlot, true);
+			pSlot = pNext;
+		}
+	}
+
+	// 前缀保存的相对年龄和保留标记需要按源链的代次解释。新增尾段仍走普通构造并按此代次入链。
+	List.m_SnapAdvance = Source.m_SnapAdvance;
+	List.m_KeepToken = Source.m_KeepToken;
+	return pSource;
+}
+
 template<bool Prepare, typename T>
 void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexcept(!Prepare)
 {
@@ -1889,6 +2011,7 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 	static_assert(sizeof(T) >= sizeof(SFreeSlot) && alignof(T) >= alignof(SFreeSlot));
 	static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__, "Over-aligned prediction entities require aligned slots");
 	static_assert(std::is_nothrow_copy_constructible_v<T>, "Prediction entities must support non-throwing publication");
+	static_assert(!std::is_copy_assignable_v<T>, "Only the world can restore registered entities");
 	const SEntityList &Source = From.m_aEntities[Type];
 	CEntity *pFirst = Source.m_pFirst;
 	size_t Count = Source.m_Count;
@@ -1932,10 +2055,10 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 					Required -= Skip(*pEnt);
 			}
 		}
-		// 门的析构仍须在切换碰撞层之前完成。裁剪角色时实际保留的链也可能更短。
-		if(Type != ENTTYPE_DOOR && (Type != ENTTYPE_CHARACTER || Copy.m_Mode != ECopyMode::CLEAN_FOR_CLIENT) &&
-			Required >= MIN_BATCH_COUNT && Required == List.m_Count && Required == List.m_ReusableCount)
-			Copy.m_InPlaceTypes[Type] = true;
+		// 单人裁剪保留完整构造路径，避免带入其他角色的索引。
+		if((Type != ENTTYPE_CHARACTER || Copy.m_Mode != ECopyMode::CLEAN_FOR_CLIENT) &&
+			Required > 0 && List.m_Count > 0 && List.m_Count == List.m_ReusableCount)
+			Copy.m_RestoreTypes[Type] = true;
 		const size_t Available = List.m_ReusableCount + FreeSlots.m_Count;
 		if(Required <= Available)
 			return;
@@ -1956,30 +2079,19 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 	else
 	{
 		const bool Linked = Copy.Linked();
-		// 数量匹配的内部链直接按原槽序逐个替换。全部新对象仍执行自己的复制构造，
-		// 不继承旧索引、父子引用、开关代次或角色核心的回调。
-		CEntity *pOld = List.m_pFirst;
-		const bool KeepToken = List.m_KeepToken;
-		if(pOld)
-		{
-			dbg_assert(Copy.m_InPlaceTypes[Type] && Count == List.m_Count, "Unexpected prediction replacement chain");
-			List = {};
-		}
 		CEntity *pEnt = pFirst;
-		for(size_t i = 0; i < Count; ++i, pEnt = pEnt->m_pNextTypeEntity)
+		size_t Restored = 0;
+		if(List.m_pFirst)
+		{
+			dbg_assert(Copy.m_RestoreTypes[Type], "Unexpected prediction restore chain");
+			pEnt = RestoreType<T>(From, Copy);
+			Restored = List.m_Count;
+		}
+		for(size_t i = Restored; i < Count; ++i, pEnt = pEnt->m_pNextTypeEntity)
 		{
 			if(Skip(*pEnt))
 				continue;
-			void *pStorage;
-			if(pOld)
-			{
-				CEntity *pSlot = pOld;
-				pOld = SEntityList::DetachForReplacement(pSlot, KeepToken);
-				pStorage = pSlot->m_pStorage;
-				pSlot->~CEntity();
-			}
-			else
-				pStorage = FreeSlots.m_pFirst ? FreeSlots.Take() : NewSlots.Take();
+			void *pStorage = FreeSlots.m_pFirst ? FreeSlots.Take() : NewSlots.Take();
 			T *pCopy = ::new (pStorage) T(*static_cast<T *>(pEnt));
 			pCopy->m_pStorage = pStorage;
 			pCopy->m_pGameWorld = this;
@@ -1999,7 +2111,8 @@ void CGameWorld::TransferType(SPreparedCopy &Copy, const CGameWorld &From) noexc
 			if(Linked)
 				QmCopyLinks::Attach(*pEnt, *static_cast<CEntity *>(pCopy));
 		}
-		dbg_assert(!pOld, "Unconsumed prediction replacement slots");
+		if(Restored)
+			List.m_PendingRemoval = Source.m_PendingRemoval;
 		if constexpr(std::is_same_v<T, CCharacter>)
 			m_QueryOrderValid = Count <= MAX_CLIENTS && List.m_Count >= MIN_BATCH_COUNT;
 	}
@@ -2276,7 +2389,12 @@ void CGameWorld::ResetForReplacement(const CGameWorld &From, const SPreparedCopy
 {
 	DetachPrediction();
 	ClearEntities(pCopy);
-	ResetCharacterIndex();
+	// 只有保留了整条角色链且双方均为相同的唯一编号集合，才可保留已登记的槽。
+	// 次序变化时，RestoreType 仍会逐个改正编号指向的角色及物理核心。
+	const auto &Characters = m_aEntities[ENTTYPE_CHARACTER];
+	if(!Characters.m_pFirst || Characters.m_Count != From.m_aEntities[ENTTYPE_CHARACTER].m_Count ||
+		!m_CharacterIdsUnique || !From.HasInternalCharacterIndex() || m_CharacterIds != From.m_CharacterIds)
+		ResetCharacterIndex();
 	m_GameTick = From.m_GameTick;
 	m_LocalClientId = From.m_LocalClientId;
 	m_ReadingSnapshot = From.m_ReadingSnapshot;
@@ -2393,14 +2511,19 @@ void CGameWorld::ClearEntities(const SPreparedCopy *pCopy)
 	const bool Bulk = KeepStorage && !m_pActiveIterator &&
 			  std::all_of(m_aEntities.begin(), m_aEntities.end(), [](const SEntityList &List) { return List.m_Count == List.m_ReusableCount; });
 	m_ChangedEntityTimes.reset();
-	m_IndexedTypes.reset();
-	InvalidateCharacterQueries();
+	// 所有已建索引都只引用原槽时才可继续使用。实体位置在回滚后可能完全不同，空间筛选表总要释放。
+	if(!Bulk || (m_IndexedTypes & ~pCopy->m_RestoreTypes).any())
+		m_IndexedTypes.reset();
+	if(Bulk && pCopy->m_RestoreTypes[ENTTYPE_CHARACTER])
+		m_pCharacterGrid = nullptr;
+	else
+		InvalidateCharacterQueries();
 	for(int Type = 0; Type < NUM_ENTTYPES; Type++)
 	{
 		auto &List = m_aEntities[Type];
 		if(!KeepStorage)
 			m_aFreeSlots[Type].Trim(0);
-		if(!List.m_pFirst || (Bulk && pCopy->m_InPlaceTypes[Type]))
+		if(!List.m_pFirst || (Bulk && pCopy->m_RestoreTypes[Type]))
 			continue;
 
 		// 一次摘下整链，仍按原顺序解除实体间双向借用并完整析构。

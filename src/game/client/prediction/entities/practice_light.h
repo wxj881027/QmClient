@@ -11,6 +11,8 @@
 // 网络快照裁剪后客户端必须按同一套几何与开关规则继续模拟。
 class CPracticeLight : public CEntity
 {
+	friend class CGameWorld;
+	CPracticeLight &operator=(const CPracticeLight &) = default;
 	float m_Rotation;
 	vec2 m_To;
 	vec2 m_Core;

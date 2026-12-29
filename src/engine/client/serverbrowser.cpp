@@ -869,30 +869,32 @@ int CServerBrowser::QmClientCountForServer(const CServerInfo &Info) const
 	return It == m_QmClientServerCounts.end() ? 0 : It->second;
 }
 
-const CCommunity *CServerBrowser::CurrentFavoriteCommunity() const
-{
-	if(m_ServerlistType < IServerBrowser::TYPE_FAVORITE_COMMUNITY_1 ||
-		m_ServerlistType > IServerBrowser::TYPE_FAVORITE_COMMUNITY_5)
-		return nullptr;
-
-	const size_t WantedIndex = m_ServerlistType - IServerBrowser::TYPE_FAVORITE_COMMUNITY_1;
-	size_t CurrentIndex = 0;
-	for(const auto &CommunityId : m_FavoriteCommunitiesFilter.Entries())
-	{
-		const CCommunity *pCommunity = Community(CommunityId.Id());
-		if(pCommunity == nullptr)
-			continue;
-		if(CurrentIndex == WantedIndex)
-			return pCommunity;
-		++CurrentIndex;
-	}
-	return nullptr;
-}
-
 bool CServerBrowser::UsesNoneCommunitySort() const
 {
-	const CCommunity *pCommunity = CurrentFavoriteCommunity();
-	return pCommunity != nullptr && str_comp(pCommunity->Id(), IServerBrowser::COMMUNITY_NONE) == 0;
+	if(m_ServerlistType < TYPE_FAVORITE_COMMUNITY_1 || m_ServerlistType > TYPE_FAVORITE_COMMUNITY_5)
+		return false;
+
+	// 主循环、表头和排序共用同一个页签编号。收藏变动和社区发布都会推进修订，
+	// 仅按人数移动社区对象不会改变按收藏顺序分配的页签。
+	if(m_NoneTabRevision != m_FavoriteCommunitiesFilter.Revision())
+	{
+		m_NoneTab = NUM_TYPES;
+		int Tab = TYPE_FAVORITE_COMMUNITY_1;
+		for(const auto &Id : m_FavoriteCommunitiesFilter.Entries())
+		{
+			const CCommunity *pCommunity = Community(Id.Id());
+			if(!pCommunity)
+				continue;
+			if(str_comp(pCommunity->Id(), COMMUNITY_NONE) == 0)
+			{
+				m_NoneTab = Tab;
+				break;
+			}
+			++Tab;
+		}
+		m_NoneTabRevision = m_FavoriteCommunitiesFilter.Revision();
+	}
+	return m_ServerlistType == m_NoneTab;
 }
 
 int CServerBrowser::GetSortColumn() const
@@ -1321,6 +1323,9 @@ void CServerBrowser::Sort(bool ReuseFilter)
 		m_vSortedServerlist.swap(m_vNextSorted);
 		++m_FriendListRevision;
 		++m_SortedRowsRevision;
+		// 完整筛选会写回人数、好友和收藏等字段。仅重排下标时保留未排序名单版本。
+		if(!ReuseFilter)
+			m_SourceRowsRevision = m_SortedRowsRevision;
 	}
 	m_Filtered.ClearChanges();
 	m_Filtered.m_Valid = true;
@@ -1438,6 +1443,9 @@ void CServerBrowser::RemoveRequest(CServerEntry *pEntry)
 
 		pEntry->m_pPrevReq = nullptr;
 		pEntry->m_pNextReq = nullptr;
+		// 成功实测和本轮已失败的实例均不再重试。只有可能重新入队时才通知可见行。
+		if(pEntry->m_Info.m_LatencyIsEstimated && !pEntry->m_PingProbeFailed)
+			++m_PingRequestRevision;
 		m_NumRequests--;
 		m_RequestDeadline = 0;
 	}
@@ -1451,6 +1459,25 @@ CServerBrowser::CServerEntry *CServerBrowser::Find(const NETADDR &Addr)
 		return nullptr;
 	}
 	return m_vpServerlist[Entry->second];
+}
+
+int CServerBrowser::MeasuredPing(const NETADDR &Address) const
+{
+	const auto PingAt = [this](int Index) {
+		const CServerInfo *pInfo = Get(Index);
+		return pInfo && !pInfo->m_LatencyIsEstimated && CServerInfo::IsUsableLatency(pInfo->m_Latency) ? pInfo->m_Latency : -1;
+	};
+	for(const auto &Server : m_aMeasuredServers)
+	{
+		if(Server.m_Valid && Server.m_Address == Address)
+			return PingAt(Server.m_Index);
+	}
+
+	const auto It = m_ByAddr.find(Address);
+	const int Index = It == m_ByAddr.end() ? -1 : It->second;
+	m_aMeasuredServers[m_NextMeasuredServer] = {Address, Index, true};
+	m_NextMeasuredServer ^= 1;
+	return PingAt(Index);
 }
 
 bool CServerBrowser::QueueRequest(CServerEntry *pEntry)
@@ -1550,13 +1577,19 @@ void CServerBrowser::SetInfo(CServerEntry *pEntry, const CServerInfo &Info)
 	m_Filtered.m_Valid = false;
 	m_FilterCache.Invalidate(pEntry->m_Info.m_ServerIndex);
 	pEntry->m_GotInfo = 1;
+	pEntry->m_Info.m_BrowserRevision = ++m_ServerInfoRevision;
+	++m_PingRequestRevision;
 	// 保留成功更新原有的两次修订增量，失败准备不触碰真实条目和缓存标志。
 	m_FriendListRevision += 2;
-	++m_SortedRowsRevision;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
 }
 
-void CServerBrowser::InvalidatePingTargets() noexcept
+void CServerBrowser::InvalidateAddressLookups() noexcept
 {
+	++m_PingRequestRevision;
+	for(auto &Server : m_aMeasuredServers)
+		Server.m_Valid = false;
+	m_NextMeasuredServer = 0;
 	if(!m_PingTargetsPrepared)
 		return;
 	m_PingTargets.clear();
@@ -1672,10 +1705,11 @@ CServerBrowser::CServerEntry *CServerBrowser::Add(const NETADDR *pAddrs, int Num
 	CServerEntry *pEntry = server_browser::AddEntry(m_ServerlistStorage, m_vpServerlist, m_ByAddr, pAddrs, NumAddrs, [this](CServerInfo &Info) {
 		PrepareEntryInfo(Info);
 	});
-	InvalidatePingTargets();
+	InvalidateAddressLookups();
+	pEntry->m_Info.m_BrowserRevision = ++m_ServerInfoRevision;
 	m_Filtered.m_Valid = false;
 	++m_FriendListRevision;
-	++m_SortedRowsRevision;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
 	return pEntry;
 }
 
@@ -1684,14 +1718,15 @@ CServerBrowser::CServerEntry *CServerBrowser::ReplaceEntry(CServerEntry *pEntry,
 	server_browser::ReplaceEntry(*pEntry, m_ByAddr, pAddrs, NumAddrs, [this](CServerInfo &Info) {
 		PrepareEntryInfo(Info);
 	});
-	InvalidatePingTargets();
+	InvalidateAddressLookups();
+	pEntry->m_Info.m_BrowserRevision = ++m_ServerInfoRevision;
 	m_Filtered.m_Valid = false;
 	m_FilterCache.Invalidate(pEntry->m_Info.m_ServerIndex);
 	// 地址已换，上一条地址的补测状态不适用于新地址。
 	pEntry->m_PingProbePending = false;
 	pEntry->m_PingProbeFailed = false;
 	++m_FriendListRevision;
-	++m_SortedRowsRevision;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
 	return pEntry;
 }
 
@@ -1991,22 +2026,22 @@ bool CServerBrowser::IsChineseServer(const CServerInfo &Info) const
 	       (str_find_nocase(Info.m_aCommunityId, "chn") != nullptr && Community(Info.m_aCommunityId) != nullptr);
 }
 
-void CServerBrowser::RequestServerPing(const NETADDR &Addr)
+int64_t CServerBrowser::RequestServerPing(const NETADDR &Addr)
 {
 	CServerEntry *pEntry = Find(Addr);
 	if(pEntry == nullptr)
-		return;
+		return 0;
 	// 已有可用实测值就不再补测；只有估计值（从未测过或缓存已过期）才需要。
 	if(!pEntry->m_Info.m_LatencyIsEstimated)
-		return;
+		return 0;
 	// 本次列表生命周期内已失败过一次：不再自动重试这个实例。
 	if(pEntry->m_PingProbeFailed)
-		return;
+		return 0;
 	if(IsRequestQueued(pEntry))
-		return;
-	// 可见行每帧调用；已有测量结果或请求的服务器不再重复解析国服标志。
+		return 0;
+	// 同一个地址可能隶属多行，按地址索引最终指向的条目判断探测资格。
 	if(!IsChineseServer(pEntry->m_Info))
-		return;
+		return 0;
 	// 同一 IP 往往挂多个端口实例，只测其中一个：SetLatency 按 IP 把结果广播给
 	// 同 IP 的所有条目并写入 ping 缓存。短窗口只挡住同 IP 的并发重复探测，
 	// 探测失败由条目自身记录，不会让无响应的端口长期占住整个 IP 的机会。
@@ -2015,14 +2050,16 @@ void CServerBrowser::RequestServerPing(const NETADDR &Addr)
 	IpAddr.port = 0;
 	const int64_t Now = time_get();
 	const auto It = m_PingRequestTimeByIp.find(IpAddr);
-	if(It != m_PingRequestTimeByIp.end() && Now - It->second < PING_SAME_IP_DEDUP_SECONDS * time_freq())
-		return;
+	const int64_t Window = PING_SAME_IP_DEDUP_SECONDS * time_freq();
+	if(It != m_PingRequestTimeByIp.end() && Now - It->second < Window)
+		return It->second > INT64_MAX - Window ? INT64_MAX : It->second + Window;
 	m_PingRequestTimeByIp[IpAddr] = Now;
 	// 已有信息的条目只测延迟，避免回复里的信息覆盖列表数据。
 	if(pEntry->m_GotInfo)
 		pEntry->m_RequestIgnoreInfo = true;
 	pEntry->m_PingProbePending = true;
 	QueueRequest(pEntry);
+	return 0;
 }
 
 class CServerBrowser::CServerListUpdate
@@ -2045,6 +2082,7 @@ class CServerBrowser::CServerListUpdate
 	int m_Sorthash;
 	uint64_t m_FriendRevision;
 	uint64_t m_SortedRevision;
+	uint64_t m_SourceRevision;
 	bool m_Committed = false;
 
 	void SwapLists() noexcept
@@ -2052,7 +2090,7 @@ class CServerBrowser::CServerListUpdate
 		// 发布和回滚都可能复用相同行号；只丢弃可重算的派生量，不修改已发布条目。
 		m_Browser.m_Filtered.m_Valid = false;
 		m_Browser.m_FilterCache.Clear();
-		m_Browser.InvalidatePingTargets();
+		m_Browser.InvalidateAddressLookups();
 		m_Storage.swap(m_Browser.m_ServerlistStorage);
 		m_vpServers.swap(m_Browser.m_vpServerlist);
 		m_vSorted.swap(m_Browser.m_vSortedServerlist);
@@ -2073,7 +2111,8 @@ public:
 		m_NeedResort(Browser.m_NeedResort),
 		m_Sorthash(Browser.m_Sorthash),
 		m_FriendRevision(Browser.m_FriendListRevision),
-		m_SortedRevision(Browser.m_SortedRowsRevision)
+		m_SortedRevision(Browser.m_SortedRowsRevision),
+		m_SourceRevision(Browser.m_SourceRowsRevision)
 	{
 		// 备份所需分配先完成；交换保留旧条目地址、索引和请求链的对应关系。
 		for(size_t Index = 0; Index < m_vCommunityPlayers.size(); ++Index)
@@ -2100,6 +2139,7 @@ public:
 		m_Browser.m_Sorthash = m_Sorthash;
 		m_Browser.m_FriendListRevision = m_FriendRevision;
 		m_Browser.m_SortedRowsRevision = m_SortedRevision;
+		m_Browser.m_SourceRowsRevision = m_SourceRevision;
 		// Sort 的最后一步才无异常地交换社区；此前失败时顺序仍与备份一致。
 		for(size_t Index = 0; Index < m_vCommunityPlayers.size(); ++Index)
 			m_Browser.m_Communities.m_vEntries[Index].m_NumPlayers = m_vCommunityPlayers[Index];
@@ -2243,7 +2283,7 @@ void CServerBrowser::CleanUp()
 	m_Filtered.m_Valid = false;
 	m_Filtered.m_vIndices.clear();
 	m_FilterCache.Clear();
-	InvalidatePingTargets();
+	InvalidateAddressLookups();
 	m_vSortedServerlist.clear();
 	m_vpServerlist.clear();
 	m_ServerlistStorage.clear();
@@ -2257,7 +2297,7 @@ void CServerBrowser::CleanUp()
 	// 条目已全部销毁，按 IP 的探测记录随之失效；清空避免表随会话无限增长。
 	m_PingRequestTimeByIp.clear();
 	++m_FriendListRevision;
-	++m_SortedRowsRevision;
+	m_SourceRowsRevision = ++m_SortedRowsRevision;
 }
 
 void CServerBrowser::UpdateRequests(int64_t Now)
@@ -2408,9 +2448,15 @@ public:
 		if(PreviousType >= TYPE_FAVORITE_COMMUNITY_1 && PreviousType <= TYPE_FAVORITE_COMMUNITY_5)
 			m_Browser.m_CommunityListDirty = true;
 		for(const auto &Entry : m_vEntries)
+		{
 			Entry.Publish();
+			Entry.m_pEntry->m_Info.m_BrowserRevision = ++m_Browser.m_ServerInfoRevision;
+		}
 		if(!m_vEntries.empty())
-			++m_Browser.m_SortedRowsRevision;
+		{
+			++m_Browser.m_PingRequestRevision;
+			m_Browser.m_SourceRowsRevision = ++m_Browser.m_SortedRowsRevision;
+		}
 		m_Browser.m_NeedResort = true;
 		m_Browser.m_CommunityUpdateFailed = false;
 		m_Browser.m_CommunityUpdateRetryAt = 0;

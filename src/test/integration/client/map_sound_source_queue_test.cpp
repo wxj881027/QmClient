@@ -248,37 +248,58 @@ TEST(MapSoundFrame, RepeatedAndInterleavedCurvesKeepPositionVolumeAndOffsetsSepa
 	Source.m_Position.y = f2fx(-5);
 	Source.m_PosEnv = Source.m_SoundEnv = 3;
 	Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 7;
-	CMapSoundFrame Frame(Envelope, vec2(100, 50));
-	EXPECT_EQ(Frame.Position(Group, Source), vec2(61.5f, -49));
+	CMapSoundFrame Frame(Envelope);
+	const auto Position = [&] {
+		return MapSoundProjection(Group).WorldPosition(Frame.LocalPosition(Source), vec2(100, 50));
+	};
+	EXPECT_EQ(Position(), vec2(61.5f, -49));
 	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.1f);
 	Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 8;
-	EXPECT_EQ(Frame.Position(Group, Source), vec2(61.5f, -48));
+	EXPECT_EQ(Position(), vec2(61.5f, -48));
 	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.11f);
 	Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 7;
 	Source.m_Position.x = f2fx(5);
-	EXPECT_EQ(Frame.Position(Group, Source), vec2(56, -49));
+	EXPECT_EQ(Position(), vec2(56, -49));
 	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.1f);
 	EXPECT_EQ(Envelope.m_Calls, 4);
 
 	Group.m_OffsetX = 5;
-	EXPECT_EQ(Frame.Position(Group, Source), vec2(53, -49));
+	EXPECT_EQ(Position(), vec2(53, -49));
 	EXPECT_EQ(Envelope.m_Calls, 4);
 	Envelope.m_Frame = 1;
-	CMapSoundFrame Next(Envelope, vec2(200, 60));
-	EXPECT_EQ(Next.Position(Group, Source), vec2(104, -59));
+	CMapSoundFrame Next(Envelope);
+	EXPECT_EQ(MapSoundProjection(Group).WorldPosition(Next.LocalPosition(Source), vec2(200, 60)), vec2(104, -59));
 	EXPECT_FLOAT_EQ(Next.Volume(Source), 0.11f);
 	EXPECT_EQ(Envelope.m_Calls, 6);
+}
+
+TEST(MapSoundFrame, FractionalListenerAndLayerOffsetsKeepOrderAtLargeCoordinates)
+{
+	CMapItemGroup Group{};
+	Group.m_ParallaxX = 75;
+	Group.m_ParallaxY = 125;
+	Group.m_OffsetX = 4;
+	Group.m_OffsetY = -7;
+	const auto Projection = MapSoundProjection(Group);
+	EXPECT_EQ(Projection.WorldPosition(vec2(2.5f, -3.25f), vec2(10.5f, -8.75f)), vec2(1.125f, 5.9375f));
+
+	// 图层在启动时按值保存。旧声源不能跟随下一张地图复用的图层对象。
+	Group.m_ParallaxX = Group.m_ParallaxY = 0;
+	Group.m_OffsetX = 1;
+	Group.m_OffsetY = -1;
+	EXPECT_EQ(Projection.WorldPosition(vec2(6.5f, -3.25f), vec2(-1.25f, 0.75f)), vec2(2.1875f, 3.5625f));
+	// 先加半个浮点间隔会舍入，再减偏移。先减偏移会在这里得到不同坐标。
+	EXPECT_EQ(MapSoundProjection(Group).WorldPosition(vec2(1048576, -1048576), vec2(0.0625f, -0.0625f)), vec2(1048575, -1048575));
 }
 
 TEST(MapSoundFrame, OfflineSamplingUsesTheInstantOfEachCall)
 {
 	SSoundEnvelope Envelope;
 	Envelope.m_Online = false;
-	CMapSoundFrame Frame(Envelope, vec2(0, 0));
-	const CMapItemGroup Group{};
+	CMapSoundFrame Frame(Envelope);
 	const auto Source = SourceAt(0);
-	EXPECT_EQ(Frame.Position(Group, Source), vec2(1, 0));
-	EXPECT_EQ(Frame.Position(Group, Source), vec2(2, 0));
+	EXPECT_EQ(Frame.LocalPosition(Source), vec2(1, 0));
+	EXPECT_EQ(Frame.LocalPosition(Source), vec2(2, 0));
 	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.03f);
 	EXPECT_FLOAT_EQ(Frame.Volume(Source), 0.04f);
 	EXPECT_EQ(Envelope.m_Calls, 4);
@@ -287,17 +308,16 @@ TEST(MapSoundFrame, OfflineSamplingUsesTheInstantOfEachCall)
 TEST(MapSoundFrame, MissingAndInvalidCurvesPreserveEachChannelsDefault)
 {
 	SSoundEnvelope Envelope;
-	CMapSoundFrame Frame(Envelope, vec2(0, 0));
-	const CMapItemGroup Group{};
+	CMapSoundFrame Frame(Envelope);
 	auto Source = SourceAt(f2fx(9));
 	Source.m_PosEnv = Source.m_SoundEnv = -1;
-	EXPECT_EQ(Frame.Position(Group, Source), vec2(9, 0));
+	EXPECT_EQ(Frame.LocalPosition(Source), vec2(9, 0));
 	EXPECT_FLOAT_EQ(Frame.Volume(Source), 1.0f);
 	EXPECT_EQ(Envelope.m_Calls, 0);
 	Source.m_PosEnv = Source.m_SoundEnv = 999;
 	for(int Repeat = 0; Repeat < 2; ++Repeat)
 	{
-		EXPECT_EQ(Frame.Position(Group, Source), vec2(9, 0));
+		EXPECT_EQ(Frame.LocalPosition(Source), vec2(9, 0));
 		EXPECT_FLOAT_EQ(Frame.Volume(Source), 1.0f);
 	}
 	EXPECT_EQ(Envelope.m_Calls, 2);
@@ -306,14 +326,13 @@ TEST(MapSoundFrame, MissingAndInvalidCurvesPreserveEachChannelsDefault)
 TEST(MapSoundFrame, MoreCurvesThanSlotsNeverReturnAnotherSourcesValues)
 {
 	SSoundEnvelope Envelope;
-	CMapSoundFrame Frame(Envelope, vec2(0, 0));
-	const CMapItemGroup Group{};
+	CMapSoundFrame Frame(Envelope);
 	auto Source = SourceAt(f2fx(-5));
 	for(int Index = 0; Index < 128; ++Index)
 	{
 		Source.m_PosEnv = Source.m_SoundEnv = Index;
 		Source.m_PosEnvOffset = Source.m_SoundEnvOffset = 10 - Index * 2;
-		EXPECT_EQ(Frame.Position(Group, Source), vec2(Index - 5, 10 - Index * 2));
+		EXPECT_EQ(Frame.LocalPosition(Source), vec2(Index - 5, 10 - Index * 2));
 		EXPECT_FLOAT_EQ(Frame.Volume(Source), (10 - Index) / 100.0f);
 	}
 }

@@ -13,6 +13,7 @@
 
 #include <initializer_list>
 #include <new>
+#include <utility>
 
 namespace
 {
@@ -34,7 +35,7 @@ namespace
 			m_World.EditSwitchers().resize(4);
 		}
 
-		CDoor *AddDoor(int Id, vec2 Pos, vec2 To, int Number)
+		static CLaserData DoorData(vec2 Pos, vec2 To, int Number)
 		{
 			CLaserData Data{};
 			Data.m_From = To;
@@ -43,6 +44,12 @@ namespace
 			Data.m_ExtraInfo = true;
 			Data.m_Predict = true;
 			Data.m_SwitchNumber = Number;
+			return Data;
+		}
+
+		CDoor *AddDoor(int Id, vec2 Pos, vec2 To, int Number)
+		{
+			const auto Data = DoorData(Pos, To, Number);
 			auto *pDoor = new CDoor(&m_World, Id, &Data);
 			m_World.InsertEntity(pDoor);
 			return pDoor;
@@ -172,7 +179,10 @@ TEST_F(PredictionDoorRebuild, RepeatedRebuildsKeepStableOrderAndCoverage)
 	auto *pThird = AddDoor(3, vec2(48, 16), vec2(144, 16), 3);
 	for(int Repeat = 0; Repeat < 3; ++Repeat)
 	{
+		const auto Revision = m_Collision.PredictionRevision();
 		m_World.ResetDoorCollision();
+		if(Repeat > 0)
+			EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
 		EXPECT_EQ(Tile(0).m_Number, 1);
 		EXPECT_EQ(Tile(2).m_Number, 3);
 		ExpectMainList({pThird, pSecond, pFirst});
@@ -196,9 +206,107 @@ TEST_F(PredictionDoorRebuild, ReusedOrderRewritesSharedCollisionAndRespondsToMov
 	Moved.m_From = vec2(176, 16);
 	pMoved->Read(&Moved);
 	m_World.ResetDoorCollision();
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(1).m_Number, 2);
 	EXPECT_EQ(Tile(2).m_Number, 1);
 	EXPECT_EQ(Tile(3).m_Number, 1);
 	ExpectMainList({pOther, pMoved});
+}
+
+TEST_F(PredictionDoorRebuild, ShorteningAndDisablingDoorRestoresOverlappedCells)
+{
+	auto *pLong = AddDoor(1, vec2(16, 16), vec2(208, 16), 1);
+	AddDoor(2, vec2(48, 16), vec2(112, 16), 2);
+	m_World.ResetDoorCollision();
+	ASSERT_EQ(Tile(5).m_Number, 1);
+
+	CLaserData Data{};
+	Data.m_To = vec2(16, 16);
+	Data.m_From = vec2(48, 16);
+	pLong->Read(&Data);
+	m_World.ResetDoorCollision();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(1).m_Number, 2);
+	EXPECT_EQ(Tile(3).m_Number, 2);
+	EXPECT_EQ(Tile(5).m_Index, TILE_AIR);
+
+	Data.m_From = Data.m_To;
+	pLong->Read(&Data);
+	m_World.ResetDoorCollision();
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(1).m_Number, 2);
+}
+
+TEST_F(PredictionDoorRebuild, MovedWallClipsPreviousFootprintAndRemovalPreservesForeignWrites)
+{
+	auto *pDoor = AddDoor(1, vec2(16, 16), vec2(208, 16), 1);
+	m_World.ResetDoorCollision();
+	ASSERT_EQ(Tile(5).m_Number, 1);
+	m_Collision.SetCollisionAt(80, 16, TILE_SOLID);
+	m_World.ResetDoorCollision();
+	EXPECT_EQ(Tile(1).m_Number, 1);
+	EXPECT_EQ(Tile(2).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(5).m_Index, TILE_AIR);
+
+	// 挡墙移走后，清理范围不能穿过上次登记的终点，也不能删除别人改写的编号。
+	m_Collision.SetCollisionAt(80, 16, TILE_AIR);
+	m_Collision.SetDoorCollisionAt(48, 16, TILE_STOPA, 0, 3);
+	m_Collision.SetDoorCollisionAt(176, 16, TILE_STOPA, 0, 1);
+	pDoor->Destroy();
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(1).m_Number, 3);
+	EXPECT_EQ(Tile(5).m_Number, 1);
+}
+
+TEST_F(PredictionDoorRebuild, EmptyWorldWithdrawsOnlyThePublishedLayerAndOldCopiesCannotEraseIt)
+{
+	AddDoor(1, vec2(16, 16), vec2(112, 16), 1);
+	AddDoor(2, vec2(48, 16), vec2(144, 16), 2);
+	m_Collision.SetDoorCollisionAt(400, 16, TILE_STOPA, 0, 3);
+	m_World.ResetDoorCollision();
+	CPredictionTestWorld Copy;
+	ASSERT_TRUE(Copy.CopyWorldClean(&m_World));
+	Copy.ResetDoorCollision();
+	m_World.Clear();
+	ASSERT_EQ(Tile(0).m_Number, 1);
+	ASSERT_EQ(Tile(2).m_Number, 2);
+
+	m_World.ResetDoorCollision();
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(2).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(12).m_Number, 3);
+	const auto Revision = m_Collision.PredictionRevision();
+	m_World.ResetDoorCollision();
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	Copy.ResetDoorCollision();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(2).m_Number, 2);
+}
+
+TEST_F(PredictionDoorRebuild, ReloadAtSameAddressDetachesBothWorldsBeforeMapAdoption)
+{
+	AddDoor(1, vec2(16, 16), vec2(112, 16), 1);
+	m_World.ResetDoorCollision();
+	CCollision Prepared;
+	Prepared.Init(&m_Layers);
+	CPredictionTestWorld Temporary;
+	Temporary.Init(&Prepared, Temporary.TuningList(), nullptr);
+	CLaserData Data{};
+	Data.m_To = vec2(176, 16);
+	Data.m_From = vec2(272, 16);
+	Data.m_SwitchNumber = 2;
+	Temporary.SpawnDoor(2, Data, false);
+	Temporary.ResetDoorCollision();
+
+	m_Collision.AdoptPrepared(std::move(Prepared), &m_Layers);
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(6).m_Index, TILE_AIR);
+	m_Collision.SetDoorCollisionAt(16, 16, TILE_STOPA, 0, 1);
+	m_Collision.SetDoorCollisionAt(208, 16, TILE_STOPA, 0, 2);
+	m_World.Clear();
+	Temporary.Clear();
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(6).m_Number, 2);
 }
 
 TEST_F(PredictionDoorRebuild, ReinsertedEqualKeyUsesCurrentOrderAfterWorldTransfer)
@@ -222,6 +330,152 @@ TEST_F(PredictionDoorRebuild, ReinsertedEqualKeyUsesCurrentOrderAfterWorldTransf
 	EXPECT_EQ(Tile(1).m_Number, 1);
 	m_World.AdoptCleanWorld(Candidate);
 	ExpectMainList({pFirst});
+}
+
+TEST_F(PredictionDoorRebuild, PracticeStepKeepsOverlappingGeometryWhileSwitchesAndTimeAdvance)
+{
+	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	m_World.SpawnDoor(2, DoorData(vec2(48, 16), vec2(144, 16), 2), false);
+	m_World.EditSwitchers()[1].m_aStatus[TEAM_FLOCK] = true;
+	m_World.ResetDoorCollision();
+	auto *pDoor = static_cast<CDoor *>(m_World.GetEntity(1, CGameWorld::ENTTYPE_DOOR));
+	ASSERT_NE(pDoor, nullptr);
+	ASSERT_EQ(pDoor->RenderData(TEAM_FLOCK).m_From, vec2(112, 16));
+	const auto Revision = m_Collision.PredictionRevision();
+	CPredictionTestWorld Stepped;
+	ASSERT_TRUE(Stepped.CopyWorldClean(&m_World));
+	Stepped.EditSwitchers()[1].m_aStatus[TEAM_FLOCK] = false;
+	Stepped.m_GameTick++;
+	Stepped.Tick();
+
+	bool Committed, Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Committed = m_World.CommitPracticeStep(Stepped, SERVER_TICK_SPEED);
+		Allocated = Failure.Triggered();
+	}
+	ASSERT_TRUE(Committed);
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(m_World.GameTick(), Stepped.GameTick());
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	ASSERT_EQ(m_World.GetEntity(1, CGameWorld::ENTTYPE_DOOR), pDoor);
+	EXPECT_EQ(pDoor->SnapTicks(), Stepped.GetEntity(1, CGameWorld::ENTTYPE_DOOR)->SnapTicks());
+	EXPECT_EQ(pDoor->RenderData(TEAM_FLOCK).m_From, vec2(16, 16));
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(2).m_Number, 2);
+	Stepped.Clear();
+	EXPECT_EQ(Tile(2).m_Number, 2);
+}
+
+TEST_F(PredictionDoorRebuild, PracticeStepReordersMovesAndRetiresOnlyOldDoorCoverage)
+{
+	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	m_World.SpawnDoor(2, DoorData(vec2(48, 16), vec2(144, 16), 2), false);
+	m_World.ResetDoorCollision();
+	CPredictionTestWorld Stepped;
+	ASSERT_TRUE(Stepped.CopyWorldClean(&m_World));
+	const auto Moved = DoorData(vec2(80, 16), vec2(176, 16), 1);
+	static_cast<CDoor *>(Stepped.GetEntity(1, CGameWorld::ENTTYPE_DOOR))->Read(&Moved);
+	ASSERT_TRUE(m_World.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(1).m_Number, 2);
+	EXPECT_EQ(Tile(2).m_Number, 1);
+	EXPECT_EQ(Tile(5).m_Number, 1);
+
+	Stepped.GetEntity(2, CGameWorld::ENTTYPE_DOOR)->Destroy();
+	ASSERT_TRUE(m_World.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	EXPECT_EQ(Tile(1).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(2).m_Number, 1);
+	Stepped.SpawnDoor(3, DoorData(vec2(144, 16), vec2(240, 16), 3), false);
+	ASSERT_TRUE(m_World.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	EXPECT_EQ(Tile(2).m_Number, 1);
+	EXPECT_EQ(Tile(5).m_Number, 3);
+	EXPECT_EQ(Tile(7).m_Number, 3);
+	Stepped.Clear();
+	ASSERT_TRUE(m_World.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	EXPECT_EQ(Tile(2).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(5).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(7).m_Index, TILE_AIR);
+}
+
+TEST_F(PredictionDoorRebuild, OrdinaryCopyWithdrawsItsOwnDoorAndLeavesThePublishingWorldIntact)
+{
+	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	m_World.ResetDoorCollision();
+	CPredictionTestWorld Other;
+	ASSERT_TRUE(Other.CopyWorldClean(&m_World));
+	ASSERT_TRUE(m_World.CopyWorldClean(&Other));
+	EXPECT_EQ(Tile(1).m_Index, TILE_AIR);
+	Other.ResetDoorCollision();
+	ASSERT_EQ(Tile(1).m_Number, 1);
+	ASSERT_TRUE(m_World.CopyWorldClean(&Other));
+	EXPECT_EQ(Tile(1).m_Number, 1);
+	ASSERT_TRUE(m_World.CommitPracticeStep(Other, SERVER_TICK_SPEED));
+	Other.Clear();
+	EXPECT_EQ(Tile(1).m_Number, 1);
+}
+
+TEST_F(PredictionDoorRebuild, DoorTransferAndPracticeMapChangeWithdrawEachOldRegistration)
+{
+	CCollision OtherCollision;
+	OtherCollision.Init(&m_Layers);
+	CPredictionTestWorld Other;
+	Other.Init(&OtherCollision, Other.TuningList(), nullptr);
+	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	m_World.ResetDoorCollision();
+	CEntity *pDoor = m_World.GetEntity(1, CGameWorld::ENTTYPE_DOOR);
+	ASSERT_NE(pDoor, nullptr);
+	m_World.RemoveEntity(pDoor);
+	Other.InsertEntity(pDoor);
+	EXPECT_EQ(Tile(1).m_Index, TILE_AIR);
+	Other.ResetDoorCollision();
+	CDoorTile OtherTile{};
+	OtherCollision.GetDoorTile(1, &OtherTile);
+	ASSERT_EQ(OtherTile.m_Number, 1);
+
+	Other.Init(&m_Collision, Other.TuningList(), nullptr);
+	OtherCollision.GetDoorTile(1, &OtherTile);
+	EXPECT_EQ(OtherTile.m_Index, TILE_AIR);
+	Other.ResetDoorCollision();
+	ASSERT_EQ(Tile(1).m_Number, 1);
+
+	CPredictionTestWorld Stepped;
+	Stepped.Init(&OtherCollision, Stepped.TuningList(), nullptr);
+	Stepped.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	ASSERT_TRUE(Other.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	EXPECT_EQ(Tile(1).m_Index, TILE_AIR);
+	OtherCollision.GetDoorTile(1, &OtherTile);
+	EXPECT_EQ(OtherTile.m_Number, 1);
+}
+
+TEST_F(PredictionDoorRebuild, FailedPracticeCommitPreservesPreviousDoorLayerAndCanRetry)
+{
+	m_World.SpawnDoor(1, DoorData(vec2(16, 16), vec2(112, 16), 1), false);
+	m_World.ResetDoorCollision();
+	const auto Revision = m_Collision.PredictionRevision();
+	const int OriginalTick = m_World.GameTick();
+	CPredictionTestWorld Stepped;
+	ASSERT_TRUE(Stepped.CopyWorldClean(&m_World));
+	++Stepped.m_GameTick;
+	Stepped.EditSwitchers().resize(256);
+	const auto Moved = DoorData(vec2(176, 16), vec2(272, 16), 1);
+	static_cast<CDoor *>(Stepped.GetEntity(1, CGameWorld::ENTTYPE_DOOR))->Read(&Moved);
+
+	bool Committed, Allocated;
+	{
+		CPredictionAllocationFailure Failure;
+		Committed = m_World.CommitPracticeStep(Stepped, SERVER_TICK_SPEED);
+		Allocated = Failure.Triggered();
+	}
+	ASSERT_TRUE(Allocated);
+	ASSERT_FALSE(Committed);
+	EXPECT_EQ(m_World.GameTick(), OriginalTick);
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	EXPECT_EQ(Tile(0).m_Number, 1);
+	EXPECT_EQ(Tile(7).m_Index, TILE_AIR);
+	ASSERT_TRUE(m_World.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	EXPECT_EQ(Tile(0).m_Index, TILE_AIR);
+	EXPECT_EQ(Tile(7).m_Number, 1);
 }
 
 TEST_F(PredictionDoorRebuild, ReplacingRegisteredCopiesClearsOnlyTheirOwnCollision)

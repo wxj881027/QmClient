@@ -1,8 +1,6 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_SELECTION_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_BROWSER_SELECTION_H
 
-#include "browser_row_cache.h"
-
 #include <base/str.h>
 
 #include <algorithm>
@@ -127,7 +125,7 @@ private:
 	};
 	struct SClassification
 	{
-		SQmBrowserMapSource m_Source;
+		uint64_t m_SourceRevision = 0;
 		uint64_t m_Generation = 0;
 		bool m_Populated = false;
 		SMatch m_Match{};
@@ -193,15 +191,16 @@ public:
 			if(!pServer)
 				return {};
 			const int Id = pServer->m_ServerIndex;
-			if(!Cache || Id < 0 || static_cast<size_t>(Id) >= m_vClassifications.size())
+			if(!Cache || !pServer->m_BrowserRevision || Id < 0 || static_cast<size_t>(Id) >= m_vClassifications.size())
 				return Classify(*pServer);
 
+			// 地址更换或原位更新会发布新版本。重新排序只读版本号，不为整张表复制五个文本字段。
 			auto &Row = m_vClassifications[Id];
 			const bool Populated = Filter.m_EmptyOnly && pServer->m_NumFilteredPlayers != 0;
-			if(Row.m_Generation != m_Generation || Row.m_Populated != Populated || !Row.m_Source.Matches(*pServer))
+			if(Row.m_Generation != m_Generation || Row.m_Populated != Populated || Row.m_SourceRevision != pServer->m_BrowserRevision)
 			{
 				Row.m_Match = Classify(*pServer);
-				Row.m_Source.Set(*pServer);
+				Row.m_SourceRevision = pServer->m_BrowserRevision;
 				Row.m_Populated = Populated;
 				Row.m_Generation = m_Generation;
 			}
@@ -301,13 +300,20 @@ public:
 };
 
 // 每次重新筛选、排序或发布服务器信息时随可见列表一起失效。
-// 只保存地址和行号，未匹配也可复用，不持有可能被替换的服务器对象。
+// 只保存地址、首个行号和后续行的匹配状态，未命中也可复用，不借用条目地址。
 template<size_t AddressSize>
 class CQmBrowserSelection
 {
 	char m_aAddress[AddressSize];
 	int m_VisibleIndex = -1;
 	bool m_Ready = false;
+	enum class EMatch : unsigned char
+	{
+		UNKNOWN,
+		NO,
+		YES,
+	};
+	std::vector<EMatch> m_vLaterMatches;
 
 public:
 	void Invalidate() { m_Ready = false; }
@@ -330,8 +336,35 @@ public:
 		}
 		std::memcpy(m_aAddress, aAddress, std::strlen(aAddress) + 1);
 		m_VisibleIndex = Selected;
+		m_vLaterMatches.clear();
 		m_Ready = true;
 		return Selected;
+	}
+
+	// 定位和键盘滚动始终使用首个命中。相同地址还能在后面的行出现，列表框仍按原顺序接收选中状态。
+	bool IsSelected(int VisibleIndex, const char *pAddress)
+	{
+		if(!m_Ready || m_VisibleIndex < 0 || VisibleIndex < m_VisibleIndex)
+			return false;
+		if(VisibleIndex == m_VisibleIndex)
+			return true;
+
+		const size_t Offset = static_cast<size_t>(VisibleIndex - m_VisibleIndex - 1);
+		if(Offset >= m_vLaterMatches.size())
+		{
+			try
+			{
+				m_vLaterMatches.resize(Offset + 1, EMatch::UNKNOWN);
+			}
+			catch(const std::bad_alloc &)
+			{
+				return str_comp(m_aAddress, pAddress) == 0;
+			}
+		}
+		EMatch &Match = m_vLaterMatches[Offset];
+		if(Match == EMatch::UNKNOWN)
+			Match = str_comp(m_aAddress, pAddress) == 0 ? EMatch::YES : EMatch::NO;
+		return Match == EMatch::YES;
 	}
 };
 

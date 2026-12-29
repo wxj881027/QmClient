@@ -109,7 +109,7 @@ public:
 	static bool MixWithPause(CSound &Sound, std::array<short, 8> &aOutput, std::promise<void> &Entered, std::future<void> &Resume)
 	{
 		const CLockScope MixScope(Sound.m_MixLock);
-		const auto Block = Sound.CaptureBlock(4);
+		const auto Block = Sound.CaptureBlock(4, Sound.m_ListenerPosition.load(std::memory_order_relaxed));
 		Entered.set_value();
 		if(Resume.wait_for(std::chrono::seconds(2)) != std::future_status::ready)
 			return false;
@@ -596,6 +596,22 @@ TEST_F(SoundMixing, PackReplacementDoesNotWaitForTheOldBlockOrReleaseItsPcm)
 	EXPECT_FALSE(OldPcm.expired());
 	m_Sound.Shutdown();
 	EXPECT_TRUE(OldPcm.expired());
+}
+
+TEST_F(SoundMixing, OrdinaryWorldSoundReusingAMapSlotLosesItsProjection)
+{
+	m_Sound.SetChannel(0, 1.0f, 1.0f);
+	m_Sound.SetListenerPosition(vec2(9000, 0));
+	ISound::SVoiceStart Start;
+	Start.m_Projection = ISound::SVoiceProjection{vec2(1, 1), vec2(0, 0)};
+	m_Old = m_Sound.PlayAt(0, m_SampleId, ISound::FLAG_LOOP, 1.0f, vec2(0, 0), &Start);
+	ASSERT_TRUE(m_Old.IsValid());
+	for(int i = 1; i < CSoundVoiceTestAccess::VoiceCount(); ++i)
+		ASSERT_TRUE(m_Sound.Play(0, m_SampleId, ISound::FLAG_LOOP, 0.0f).IsValid());
+	ExpectAudible();
+	m_Sound.StopVoice(m_Old);
+	PlayReplacement();
+	EXPECT_EQ(Mix(), (std::array<short, 8>{}));
 }
 
 TEST_F(SoundMixing, ShutdownRetiresAllVoicesAndLateMixGetsSilence)

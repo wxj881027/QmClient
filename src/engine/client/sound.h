@@ -15,6 +15,7 @@
 #include <bit>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 
 struct CSample : public ISound::CDecodedSample
@@ -54,6 +55,7 @@ struct CVoice : public CVoiceSettings
 	CChannel *m_pChannel;
 	int m_Age; // increases when reused
 	int m_Tick;
+	std::optional<ISound::SVoiceProjection> m_Projection;
 
 private:
 	friend class CSound;
@@ -193,9 +195,9 @@ class CSound : public IEngineSound
 	void CollectPcm() REQUIRES(!m_SoundLock);
 
 	bool PrepareMixBuffers(unsigned MaxFrames) REQUIRES(!m_MixLock, !m_SoundLock);
-	SMixBlock CaptureBlock(unsigned Frames) REQUIRES(m_MixLock, !m_SoundLock);
+	SMixBlock CaptureBlock(unsigned Frames, vec2 Listener) REQUIRES(m_MixLock, !m_SoundLock);
 	bool MixBlock(short *pFinalOut, const SMixBlock &Block) REQUIRES(m_MixLock);
-	bool MixFrames(short *pFinalOut, unsigned Frames) REQUIRES(!m_MixLock, !m_SoundLock);
+	bool MixFrames(short *pFinalOut, unsigned Frames, vec2 Listener) REQUIRES(!m_MixLock, !m_SoundLock);
 	void ReleaseVoiceLocked(int VoiceId) REQUIRES(m_SoundLock);
 	void StopSampleLocked(int SampleId, bool PausePlayback) REQUIRES(m_SoundLock);
 	void StopAllLocked() REQUIRES(m_SoundLock);

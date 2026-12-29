@@ -4,6 +4,7 @@
 
 #include <game/client/laser_data.h>
 #include <game/client/prediction/entity.h>
+#include <game/collision.h>
 #include <game/teamscore.h>
 
 #include <cstdint>
@@ -47,10 +48,13 @@ class CDoor : public CEntity
 	vec2 m_Direction;
 	int m_Length;
 	bool m_Active;
-	// 只有真正写入共享 CCollision 的门才允许在销毁时清碰撞。
-	// 影子世界的门只需要几何，不得因为析构误删主世界的门端点。
-	bool m_CollisionRegistered;
+	bool m_GeometryDirty = true;
+	// 副本从未登记开始。门离开地图时，登记对象按上次实际写入的范围撤销。
+	CCollision::CDoorLine m_DoorLine;
 
+	// 回滚只覆盖门自身的状态，排序链接和旧登记始终归目标世界。
+	CDoor &operator=(const CDoor &Other) noexcept;
+	void PublishCollision(CCollision::CDoorUpdate &Update);
 	static int MapSide(vec2 Direction);
 	int MapLength(int Side);
 
@@ -72,7 +76,6 @@ public:
 	~CDoor() override;
 	// 只建立渲染几何，不写共享碰撞；影子世界使用。
 	void PrepareRenderGeometry();
-	void ResetCollision();
 	// 校验与诊断：只表示渲染几何是否成立，不代表当前开关是否打开。
 	bool Active() const { return m_Active; }
 	int Length() const { return m_Length; }

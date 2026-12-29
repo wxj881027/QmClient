@@ -128,6 +128,50 @@ public:
 	void SetDoorCollisionAt(float x, float y, int Type, int Flags, int Number);
 	void SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int Type, int Number);
 	void GetDoorTile(int Index, CDoorTile *pDoorTile) const;
+
+	// 登记一条已发布的预测门线。射线只写入连续前缀，保存最后一格的首个采样即可原样撤销。
+	class CDoorUpdate;
+	class CDoorLine
+	{
+		friend class CCollision;
+		friend class CDoorUpdate;
+		CCollision *m_pMap = nullptr;
+		CDoorLine **m_ppPrevious = nullptr;
+		CDoorLine *m_pNext = nullptr;
+		vec2 m_Pos{};
+		vec2 m_Direction{};
+		int m_Length = 0;
+		int m_Number = 0;
+		int m_Last = -1;
+
+		void Unlink() noexcept;
+
+	public:
+		CDoorLine() = default;
+		CDoorLine(const CDoorLine &) = delete;
+		CDoorLine &operator=(const CDoorLine &) = delete;
+		~CDoorLine() { Remove(); }
+		// 复用门对象而不发布新碰撞时，按旧登记撤销当前范围。
+		void Remove() noexcept;
+	};
+
+	// 一次按原覆盖顺序发布整个世界的门。未提交的旧线（含另一世界的门）在作用域结束时撤销。
+	class CDoorUpdate
+	{
+		CCollision &m_Map;
+		CDoorLine **m_ppNext;
+		bool m_Reclip;
+		bool m_Rewrite;
+
+	public:
+		explicit CDoorUpdate(CCollision &Map);
+		CDoorUpdate(const CDoorUpdate &) = delete;
+		CDoorUpdate &operator=(const CDoorUpdate &) = delete;
+		~CDoorUpdate();
+		bool CanReuseGeometry(const CDoorLine &Line, vec2 Pos) const { return Line.m_pMap == &m_Map && Line.m_Pos == Pos && m_Map.m_DoorRevision == m_Map.m_PredictionRevision; }
+		void Add(CDoorLine &Line, vec2 Pos, vec2 Direction, int Length, int Number);
+	};
+
 	int GetFrontCollisionAt(float x, float y) const { return GetFrontTile(round_to_int(x), round_to_int(y)); }
 	int IntersectNoLaser(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const;
 	int IntersectNoLaserNoWalls(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const;
@@ -295,6 +339,11 @@ private:
 	void PushBoxOutsideQmAxiomQuads(const CQmAxiomSolidSweep &Sweep, vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const;
 	void InvalidatePrediction() noexcept;
 	uint64_t m_PredictionRevision = 0;
+	template<bool Clip>
+	int VisitDoorCells(vec2 Pos, vec2 Direction, int End, const auto &Visit) const;
+	CDoorLine *m_pDoorLines = nullptr;
+	uint64_t m_DoorRevision = 0;
+	double m_DoorTime = 0;
 	std::unique_ptr<CQmAxiomQuadCollision> m_pQmAxiomQuads;
 	bool m_QmAxiomQuadFailed = false;
 	int m_QmAxiomRoundStartTick = 0;

@@ -1,5 +1,6 @@
 #include <base/mem.h>
 
+#include <game/client/laser_data.h>
 #include <game/client/prediction/input_step.h>
 #include <game/client/prediction/qpi_branch.h>
 #include <game/collision.h>
@@ -111,6 +112,79 @@ TEST_F(PredictionMovingMap, ReloadAndReenableRejectOldGeometryEvenAtTheSameAddre
 	EXPECT_FALSE(m_Regular.CanResumePrediction(m_Snapshot, SERVER_TICK_SPEED));
 }
 
+TEST_F(PredictionMovingMap, PracticeDoorUsesItsOwnTickAndWithdrawsTheOldTailAsTheWallApproaches)
+{
+	CLaserData Data{};
+	Data.m_To = vec2(16, 48);
+	Data.m_From = vec2(240, 48);
+	Data.m_SwitchNumber = 1;
+	m_Snapshot.SpawnDoor(7, Data, false);
+	const auto Door = [&](int X) {
+		CDoorTile Tile{};
+		m_Collision.GetDoorTile(m_Collision.GetPureMapIndex(vec2(X, 48)), &Tile);
+		return Tile.m_Index;
+	};
+
+	// 显示时间的墙在 x=32。用练习时钟裁剪时，墙进入 x=128 开始的格子内部。
+	m_Collision.SetQmAxiomQuadTime(0.0);
+	m_Snapshot.m_GameTick = 125;
+	m_Snapshot.ResetDoorCollision(SERVER_TICK_SPEED);
+	ASSERT_EQ(Door(144), TILE_STOPA);
+	EXPECT_EQ(Door(176), TILE_AIR);
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.0);
+
+	const auto Revision = m_Collision.PredictionRevision();
+	m_Snapshot.m_GameTick = 126;
+	m_Snapshot.ResetDoorCollision(SERVER_TICK_SPEED);
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	m_Snapshot.m_GameTick = 104;
+	m_Snapshot.ResetDoorCollision(SERVER_TICK_SPEED);
+	EXPECT_EQ(Door(48), TILE_STOPA);
+	EXPECT_EQ(Door(80), TILE_AIR);
+	EXPECT_EQ(Door(144), TILE_AIR);
+	EXPECT_NE(m_Collision.PredictionRevision(), Revision);
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.0);
+
+	// 重新拉长后在显示时间下销毁。清除不能被近处的墙挡住。
+	m_Snapshot.m_GameTick = 135;
+	m_Snapshot.ResetDoorCollision(SERVER_TICK_SPEED);
+	ASSERT_EQ(Door(176), TILE_STOPA);
+	m_Snapshot.Clear();
+	EXPECT_EQ(Door(16), TILE_AIR);
+	EXPECT_EQ(Door(176), TILE_AIR);
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.0);
+}
+
+TEST_F(PredictionMovingMap, PracticeStepReclipsOnlyWhenDoorCoverageChangesAndRestoresViewTime)
+{
+	CLaserData Data{};
+	Data.m_To = vec2(16, 48);
+	Data.m_From = vec2(240, 48);
+	Data.m_SwitchNumber = 1;
+	m_Snapshot.SpawnDoor(7, Data, false);
+	m_Snapshot.m_GameTick = 125;
+	m_Collision.SetQmAxiomQuadTime(0.0);
+	m_Snapshot.ResetDoorCollision(SERVER_TICK_SPEED);
+	const int Index = m_Collision.GetPureMapIndex(vec2(144, 48));
+	CDoorTile Tile{};
+	m_Collision.GetDoorTile(Index, &Tile);
+	ASSERT_EQ(Tile.m_Number, 1);
+	const auto Revision = m_Collision.PredictionRevision();
+	CPredictionTestWorld Stepped;
+	ASSERT_TRUE(Stepped.CopyWorldClean(&m_Snapshot));
+	Stepped.m_GameTick = 126;
+	ASSERT_TRUE(m_Snapshot.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	EXPECT_EQ(m_Collision.PredictionRevision(), Revision);
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.0);
+
+	Stepped.m_GameTick = 104;
+	ASSERT_TRUE(m_Snapshot.CommitPracticeStep(Stepped, SERVER_TICK_SPEED));
+	m_Collision.GetDoorTile(Index, &Tile);
+	EXPECT_EQ(Tile.m_Index, TILE_AIR);
+	EXPECT_NE(m_Collision.PredictionRevision(), Revision);
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.0);
+}
+
 TEST_F(PredictionMovingMap, UnchangedDoorCellsAndStaticTilesRetainExistingPrediction)
 {
 	m_Collision.SetQmAxiomQuadCollision(false);
@@ -131,6 +205,43 @@ TEST_F(PredictionMovingMap, UnchangedDoorCellsAndStaticTilesRetainExistingPredic
 	ASSERT_TRUE(m_Regular.CopyWorldKeepingEvents(m_Snapshot));
 	m_Collision.SetCollisionAt(320, 320, TILE_SOLID);
 	EXPECT_FALSE(m_Regular.CanResumePrediction(m_Snapshot, SERVER_TICK_SPEED));
+}
+
+TEST_F(PredictionMovingMap, ReaimAtSameTickMatchesFreshDelayedSimulationAndKeepsRegularHook)
+{
+	CQpiBranch Replay;
+	CGameWorld *pReplayed = nullptr;
+	const auto Capture = [&](int, bool, CGameWorld &World) { pReplayed = &World; };
+	CNetObj_PlayerInput Released{};
+	Released.m_TargetX = -100;
+	const SPredictionInputs Previous{&Released, nullptr, false};
+	ASSERT_TRUE(Replay.Simulate(m_Regular, 101, 0, -1, Previous, false, Capture));
+	ASSERT_NE(pReplayed, nullptr);
+	ASSERT_NE(pReplayed->GetCharacterById(0)->Core()->m_HookState, HOOK_GRABBED);
+	pReplayed->GetCharacterById(0)->m_FreezeTime = 90;
+	pReplayed->GetCharacterById(0)->m_PredictedDead = true;
+	pReplayed = nullptr;
+
+	const SPredictionInputs Hold{&m_Hold, nullptr, false};
+	ASSERT_TRUE(Replay.Simulate(m_Regular, 101, 0, -1, Hold, true, Capture));
+	ASSERT_NE(pReplayed, nullptr);
+	CQpiBranch Fresh;
+	CGameWorld *pFresh = nullptr;
+	ASSERT_TRUE(Fresh.Simulate(m_Regular, 101, 0, -1, Hold, false, [&](int, bool, CGameWorld &World) { pFresh = &World; }));
+	ASSERT_NE(pFresh, nullptr);
+	CNetObj_CharacterCore Expected{}, Actual{};
+	const auto *pActor = pReplayed->GetCharacterById(0);
+	const auto *pExpected = pFresh->GetCharacterById(0);
+	ASSERT_NE(pActor, nullptr);
+	ASSERT_NE(pExpected, nullptr);
+	pActor->Core()->Write(&Actual);
+	pExpected->Core()->Write(&Expected);
+	EXPECT_EQ(mem_comp(&Actual, &Expected, sizeof(Actual)), 0);
+	EXPECT_EQ(pActor->Core()->m_HookPos, vec2(52, 48));
+	EXPECT_EQ(pActor->m_FreezeTime, pExpected->m_FreezeTime);
+	EXPECT_FALSE(pActor->m_PredictedDead);
+	EXPECT_EQ(m_Regular.GetCharacterById(0)->Core()->m_HookPos, vec2(48, 48));
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.5);
 }
 
 TEST_F(PredictionMovingMap, FlightComparisonAndDelayedInputDiscardChangedGeometry)

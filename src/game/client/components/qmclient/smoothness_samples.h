@@ -9,6 +9,29 @@
 
 namespace qm_smoothness
 {
+	// 设备回报可能晚于交换缓冲，也可能因交换链重建缺失。图形线程独写，退出后按帧号合并。
+	struct SGpuCompletion
+	{
+		uint64_t m_Sequence = 0;
+		uint64_t m_Submit = 0;
+		uint64_t m_Start = 0;
+		uint64_t m_End = 0;
+		uint64_t m_DurationNs = 0;
+		uint64_t m_DeviationNs = 0;
+	};
+
+	struct SGpuTarget
+	{
+		SGpuCompletion *m_pSlot = nullptr;
+		uint64_t m_Sequence = 0;
+
+		void Complete(uint64_t Submit, uint64_t DurationNs, uint64_t Start, uint64_t End, uint64_t DeviationNs) const
+		{
+			if(m_pSlot && m_Sequence > m_pSlot->m_Sequence)
+				*m_pSlot = {m_Sequence, Submit, Start, End, DurationNs, DeviationNs};
+		}
+	};
+
 	// 首次开启时分配。槽位地址固定，序号从 1 开始，回绕后仅保留最新样本。
 	template<typename T, size_t Capacity>
 	class CRing

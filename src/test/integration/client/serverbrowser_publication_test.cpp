@@ -455,6 +455,155 @@ TEST_F(ServerBrowserPublication, FavoriteCommunityCacheKeepsItsIdentityAfterPlay
 	EXPECT_STREQ(m_Browser.CommunityCache().SelectableTypes()[0]->Name(), "RaceC");
 }
 
+TEST_F(ServerBrowserPublication, DisplayOrderPreservesSourceRevisionUntilMetadataOrFilterChanges)
+{
+	const auto First = Server("Alpha", 8301);
+	const auto Second = Server("Beta", 8302);
+	Publish({First, Second});
+	ASSERT_EQ(m_Browser.NumSortedServers(), 2);
+	ASSERT_STREQ(m_Browser.SortedGet(0)->m_aName, "Alpha");
+	const auto Sorted = m_Browser.SortedRowsRevision();
+	const auto Source = m_Browser.SourceRowsRevision();
+	const auto Identity = m_Browser.Get(0)->m_BrowserRevision;
+	m_Browser.SetSort(IServerBrowser::SORT_NAME, 1);
+	Retry();
+	ASSERT_STREQ(m_Browser.SortedGet(0)->m_aName, "Beta");
+	EXPECT_NE(m_Browser.SortedRowsRevision(), Sorted);
+	EXPECT_EQ(m_Browser.SourceRowsRevision(), Source);
+	EXPECT_EQ(m_Browser.Get(0)->m_BrowserRevision, Identity);
+	g_Config.m_BrFilterPw = 1;
+	Retry();
+	EXPECT_NE(m_Browser.SourceRowsRevision(), Source);
+	EXPECT_EQ(m_Browser.Get(0)->m_BrowserRevision, Identity);
+	const auto Filtered = m_Browser.SourceRowsRevision();
+	CServerBrowserTestAccess::SetFirstInfo(m_Browser, Server("New", 8301));
+	EXPECT_NE(m_Browser.Get(0)->m_BrowserRevision, Identity);
+	EXPECT_NE(m_Browser.SourceRowsRevision(), Filtered);
+}
+
+TEST_F(ServerBrowserPublication, MeasuredPingObservesLatestValueAndKeepsProtocolAndPortDistinct)
+{
+	auto Multi = Server("Dual", 8301);
+	Multi.m_NumAddresses = 2;
+	ASSERT_EQ(net_addr_from_str(&Multi.m_aAddresses[1], "[::1]:8301"), 0);
+	const NETADDR Address = Multi.m_aAddresses[0];
+	const NETADDR Alias = Multi.m_aAddresses[1];
+	const CServerBrowser &View = m_Browser;
+	EXPECT_EQ(View.MeasuredPing(Address), -1);
+	EXPECT_EQ(View.MeasuredPing(Alias), -1);
+	Publish({Multi});
+	ASSERT_EQ(View.MeasuredPing(Address), 42);
+	EXPECT_EQ(View.MeasuredPing(Alias), 42);
+	auto &Info = CServerBrowserTestAccess::FirstEntry(m_Browser).m_Info;
+	const auto Revision = Info.m_BrowserRevision;
+	EXPECT_NE(Revision, 0U);
+	CServerBrowserTestAccess::SetLatency(m_Browser, Address, 0);
+	EXPECT_EQ(Info.m_BrowserRevision, Revision);
+	EXPECT_EQ(View.MeasuredPing(Address), 0);
+	EXPECT_EQ(View.MeasuredPing(Alias), 0);
+	Info.m_LatencyIsEstimated = true;
+	EXPECT_EQ(View.MeasuredPing(Address), -1);
+	Info.m_LatencyIsEstimated = false;
+	Info.m_Latency = CServerInfo::LATENCY_UNKNOWN;
+	EXPECT_EQ(View.MeasuredPing(Alias), -1);
+	Info.m_Latency = -1;
+	EXPECT_EQ(View.MeasuredPing(Address), -1);
+	Info.m_Latency = 17;
+	NETADDR Other = Address;
+	Other.type |= NETTYPE_TW7;
+	EXPECT_EQ(View.MeasuredPing(Other), -1);
+	Other = Address;
+	++Other.port;
+	EXPECT_EQ(View.MeasuredPing(Other), -1);
+	EXPECT_EQ(View.MeasuredPing(Address), 17);
+}
+
+TEST_F(ServerBrowserPublication, MeasuredPingTracksReplacedReassignedAndClearedAddresses)
+{
+	const auto Old = Server("Old", 8301);
+	const auto Next = Server("Next", 8302);
+	const NETADDR A = Old.m_aAddresses[0];
+	const NETADDR B = Next.m_aAddresses[0];
+	EXPECT_EQ(m_Browser.MeasuredPing(A), -1);
+	CServerBrowserTestAccess::Add(m_Browser, A, Old);
+	auto &Entry = CServerBrowserTestAccess::FirstEntry(m_Browser);
+	Entry.m_Info.m_Latency = 12;
+	const auto Identity = Entry.m_Info.m_BrowserRevision;
+	EXPECT_EQ(m_Browser.MeasuredPing(A), 12);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), -1);
+	CServerBrowserTestAccess::ReplaceFirstAddress(m_Browser, B);
+	EXPECT_NE(Entry.m_Info.m_BrowserRevision, Identity);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), -1);
+	Entry.m_Info.m_Latency = 15;
+	EXPECT_EQ(m_Browser.MeasuredPing(A), -1);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), 15);
+
+	// 同地址的新实例接管查询。清空后原行号可立即被复用。
+	auto Fresh = Next;
+	Fresh.m_Latency = 81;
+	CServerBrowserTestAccess::Add(m_Browser, B, Fresh);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), 81);
+	CServerBrowserTestAccess::CleanUp(m_Browser);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), -1);
+	CServerBrowserTestAccess::Add(m_Browser, A, Old);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), -1);
+	EXPECT_EQ(m_Browser.MeasuredPing(A), 0);
+}
+
+TEST_F(ServerBrowserPublication, MeasuredPingSurvivesRollbackAndPublicationWithReorderedEntries)
+{
+	const auto First = Server("First", 8301);
+	const auto Second = Server("Second", 8302);
+	const NETADDR A = First.m_aAddresses[0];
+	const NETADDR B = Second.m_aAddresses[0];
+	m_pPings->CachePing(A, 17);
+	m_pPings->CachePing(B, 63);
+	Publish({First, Second});
+	ASSERT_EQ(m_Browser.NumServers(), 2);
+	const auto Identity = m_Browser.Get(0)->m_BrowserRevision;
+	const auto Source = m_Browser.SourceRowsRevision();
+	EXPECT_EQ(m_Browser.MeasuredPing(A), 17);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), 63);
+	m_pHttp->m_FailAt = 1;
+	Publish({Second, First});
+	ASSERT_TRUE(m_Browser.IsServerlistError());
+	EXPECT_EQ(m_Browser.SourceRowsRevision(), Source);
+	EXPECT_EQ(m_Browser.Get(0)->m_BrowserRevision, Identity);
+	EXPECT_EQ(m_Browser.MeasuredPing(A), 17);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), 63);
+	m_pHttp->m_FailAt = -1;
+	Retry();
+	ASSERT_EQ(m_Browser.NumServers(), 2);
+	EXPECT_NE(m_Browser.Get(1)->m_BrowserRevision, Identity);
+	EXPECT_EQ(m_Browser.MeasuredPing(A), 17);
+	EXPECT_EQ(m_Browser.MeasuredPing(B), 63);
+}
+
+TEST_F(ServerBrowserPublication, PingProbeDefersSiblingUntilDeadlineAndNotifiesUnsentRelease)
+{
+	auto First = Server("CHN 1", 8301);
+	auto Second = Server("CHN 2", 8302);
+	First.m_LatencyIsEstimated = Second.m_LatencyIsEstimated = true;
+	const NETADDR A = First.m_aAddresses[0];
+	const NETADDR B = Second.m_aAddresses[0];
+	CServerBrowserTestAccess::Add(m_Browser, A, First);
+	CServerBrowserTestAccess::Add(m_Browser, B, Second);
+	const auto Revision = m_Browser.PingRequestRevision();
+	EXPECT_EQ(m_Browser.RequestServerPing(A), 0);
+	ASSERT_EQ(CServerBrowserTestAccess::NumRequests(m_Browser), 1);
+	const int64_t RetryAt = m_Browser.RequestServerPing(B);
+	ASSERT_GT(RetryAt, 0);
+	EXPECT_EQ(m_Browser.RequestServerPing(B), RetryAt);
+	EXPECT_EQ(m_Browser.PingRequestRevision(), Revision);
+	CServerBrowserTestAccess::ReleaseQueuedRequest(m_Browser);
+	EXPECT_NE(m_Browser.PingRequestRevision(), Revision);
+	EXPECT_EQ(m_Browser.RequestServerPing(A), RetryAt);
+	CServerBrowserTestAccess::AgePingRequestWindow(m_Browser, A);
+	EXPECT_EQ(m_Browser.RequestServerPing(B), 0);
+	ASSERT_EQ(CServerBrowserTestAccess::NumRequests(m_Browser), 1);
+	EXPECT_EQ(CServerBrowserTestAccess::FirstRequest(m_Browser), m_Browser.Find(B));
+}
+
 TEST_F(ServerBrowserPublication, PingTargetsTrackPublishedAddressesAndOnlyRequeryMatchingRowsOnce)
 {
 	auto Multi = Server("Multi", 8301);

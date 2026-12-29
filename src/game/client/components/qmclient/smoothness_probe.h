@@ -22,6 +22,7 @@ namespace qm_smoothness
 		uint64_t m_EndCounter = 0;
 		int64_t m_ReturnNs = 0;
 		bool m_Success = false;
+		SGpuTarget m_Gpu;
 
 		void Finish(uint64_t Counter, bool Success)
 		{
@@ -34,7 +35,7 @@ namespace qm_smoothness
 	inline SPresent *g_pPresent = nullptr;
 	inline CInputSamples g_Input;
 
-	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, bool Input);
+	void Begin(IClient &Client, IEngineGraphics &Graphics, int Dummy, bool Motion, int InputMode);
 	void Camera(vec2 Center);
 	void Prediction(int Slot, int Id, int SnapshotTick, int Tick, float Lead, const CCharacter &Regular, const CCharacter *pAhead,
 		uint64_t Revision, const CNetObj_PlayerInput &Input);

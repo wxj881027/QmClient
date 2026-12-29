@@ -221,7 +221,7 @@ private:
 	std::vector<int> m_vOnlineCounts;
 	int m_ClanMembers = 0;
 	int m_PlayerItems = 0;
-	uint64_t m_SortedRevision = 0;
+	uint64_t m_SourceRevision = 0;
 	std::vector<std::vector<CItem>> m_vvFriends;
 	std::vector<SFollowedClanGroup> m_vFollowedClans;
 	CQmBrowserClanLayout m_ClanLayout;
@@ -300,9 +300,9 @@ public:
 		{
 			const uint64_t FriendsRevision = Friends.Revision();
 			const uint64_t BrowserRevision = Browser.FriendListRevision();
-			const uint64_t SortedRevision = Browser.SortedRowsRevision();
+			const uint64_t SourceRevision = Browser.SourceRowsRevision();
 			if(m_pFriends == &Friends && m_pBrowser == &Browser && m_FriendsRevision == FriendsRevision &&
-				m_SortedRevision == SortedRevision && m_IgnoreClan == IgnoreClan)
+				m_SourceRevision == SourceRevision && m_IgnoreClan == IgnoreClan)
 			{
 				if(m_BrowserRevision != BrowserRevision && !RefreshSnapshots(Browser, CopyServer))
 					return false;
@@ -423,7 +423,7 @@ public:
 			m_vOnlineCounts.swap(vOnlineCounts);
 			m_ClanMembers = NumClanMembers;
 			m_PlayerItems = NumPlayerItems;
-			m_SortedRevision = SortedRevision;
+			m_SourceRevision = SourceRevision;
 			m_vvFriends.swap(vvFriends);
 			m_vFollowedClans.swap(vFollowedClans);
 			m_ClanLayout.Invalidate();
@@ -465,8 +465,8 @@ public:
 	void Update(const IServerBrowser &Browser, std::string_view Query, bool ClanMode)
 	{
 		const uint64_t Revision = Browser.FriendListRevision();
-		const uint64_t SortedRevision = Browser.SortedRowsRevision();
-		if(m_pBrowser != &Browser || m_SortedRevision != SortedRevision || m_Query != Query || m_ClanMode != ClanMode)
+		const uint64_t SourceRevision = Browser.SourceRowsRevision();
+		if(m_pBrowser != &Browser || m_SourceRevision != SourceRevision || m_Query != Query || m_ClanMode != ClanMode)
 		{
 			// 一台服务器只保留首个同名玩家。同服延迟相同，后续同名项不会优于首项。
 			m_pBrowser = nullptr;
@@ -499,7 +499,7 @@ public:
 					}
 				}
 			}
-			m_SortedRevision = SortedRevision;
+			m_SourceRevision = SourceRevision;
 		}
 		else if(m_BrowserRevision == Revision)
 			return;
@@ -522,7 +522,7 @@ public:
 
 	SOnlinePlayer OnlinePlayer() const
 	{
-		if(!m_pBrowser || m_Best.m_Server < 0 || m_pBrowser->FriendListRevision() != m_BrowserRevision || m_pBrowser->SortedRowsRevision() != m_SortedRevision)
+		if(!m_pBrowser || m_Best.m_Server < 0 || m_pBrowser->FriendListRevision() != m_BrowserRevision || m_pBrowser->SourceRowsRevision() != m_SourceRevision)
 			return {};
 		const CServerInfo *pServer = m_pBrowser->Get(m_Best.m_Server);
 		if(!pServer || m_Best.m_Client >= pServer->m_vClients.size())
@@ -570,7 +570,7 @@ private:
 	};
 	const IServerBrowser *m_pBrowser = nullptr;
 	uint64_t m_BrowserRevision = 0;
-	uint64_t m_SortedRevision = 0;
+	uint64_t m_SourceRevision = 0;
 	std::string m_Query;
 	bool m_ClanMode = false;
 	std::vector<SMatch> m_vMatches;

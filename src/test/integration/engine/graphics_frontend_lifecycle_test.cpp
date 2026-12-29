@@ -1497,6 +1497,198 @@ TEST_F(CGraphicsFrontendTest, ClippingBeforeSlotSelectionPreservesVisibleOrderAn
 	EXPECT_EQ(vDraws[1]->m_pBatch->ReadLayer(0).m_Color.a, 0.f);
 }
 
+TEST_F(CGraphicsFrontendTest, MagnifiedMaskKeepsUvAndRestoresUnclippedBatchWhenAnotherLayerJoins)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_SpriteTextureSlots = 2;
+	m_Probe.m_MaskTextures = true;
+	m_Probe.m_QuadContainers = true;
+	g_Config.m_GfxGLTextureLODBIAS = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	COwnedImage Image, Solid(MakePixel());
+	ASSERT_TRUE(Image.Allocate(32, 32, CImageInfo::FORMAT_R));
+	std::fill_n(Image.Image().m_pData, 32 * 32, 0);
+	Image.Image().m_pData[9 * 32 + 22] = 1;
+	const auto Mask = Graphics.LoadTextureRawMove(Image.Image(), IGraphics::TEXLOAD_MASK);
+	const auto Other = Graphics.LoadTextureRaw(Solid.Image(), 0);
+	ASSERT_TRUE(Mask.IsValid() && Other.IsValid());
+	Graphics.MapScreen(0, 0, 800, 600);
+	Graphics.WrapClamp();
+	const IGraphics::SSpriteRect A{Mask, {80, 20}, {320, 320}, {1, 1, 1, 1}, 0, {1, 0, 0, 1}, true};
+	const IGraphics::SSpriteRect B{Other, {720, 400}, {16, 16}, {1, 1, 1, 1}, 0};
+	Graphics.RenderSpriteRects({&A, 1});
+	Graphics.ClipEnable(0, 0, 800, 600);
+	Graphics.RenderSpriteRects({&B, 1});
+	Graphics.ClipDisable();
+	Graphics.RenderSpriteRects({&A, 1});
+	Graphics.RenderSpriteRects({&B, 1});
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 3u);
+	const auto &First = vDraws[0]->m_State;
+	ASSERT_NE(vDraws[0]->m_pBatch, nullptr);
+	EXPECT_EQ(vDraws[0]->m_pBatch->ReadLayer(0).m_Uv, A.m_Uv);
+	ASSERT_TRUE(First.m_ClipEnable);
+	// 翻转后低透明度纹素位于 [170,180]×[110,120]，检查四周至少还有两纹素的过滤带。
+	EXPECT_LE(First.m_ClipX, 150);
+	EXPECT_GE(First.m_ClipX + First.m_ClipW, 200);
+	EXPECT_LE(First.m_ClipY, 460);
+	EXPECT_GE(First.m_ClipY + First.m_ClipH, 510);
+	EXPECT_LT(First.m_ClipW, 80);
+	EXPECT_LT(First.m_ClipH, 80);
+	EXPECT_TRUE(vDraws[1]->m_State.m_ClipEnable);
+	EXPECT_EQ(vDraws[1]->m_State.m_ClipW, 800);
+	ASSERT_NE(vDraws[2]->m_pBatch, nullptr);
+	EXPECT_EQ(vDraws[2]->m_pBatch->m_Count, 2u);
+	EXPECT_FALSE(vDraws[2]->m_State.m_ClipEnable);
+
+	// 下一层从旧容器入口追加时，也必须撤销前一层的临时裁剪。
+	const int Container = Graphics.CreateQuadContainer();
+	Graphics.SetColor(ColorRGBA(1, 1, 1, 1));
+	Graphics.QuadsSetSubset(0, 0, 1, 1);
+	ASSERT_EQ(Graphics.QuadContainerAddSprite(Container, 16.f), 0);
+	Graphics.WrapClamp();
+	Graphics.RenderSpriteRects({&A, 1});
+	Graphics.TextureSet(Other);
+	Graphics.RenderQuadContainerAsSprite(Container, 0, 720, 400);
+	m_pGraphics->Swap();
+	const auto vAppended = Submitted<TDraw>();
+	ASSERT_EQ(vAppended.size(), 1u);
+	ASSERT_NE(vAppended[0]->m_pBatch, nullptr);
+	EXPECT_EQ(vAppended[0]->m_pBatch->m_Count, 2u);
+	EXPECT_FALSE(vAppended[0]->m_State.m_ClipEnable);
+}
+
+TEST_F(CGraphicsFrontendTest, SpriteCoverageNeverTrimsMipsRotationOrReplacementWrites)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_SpriteTextureSlots = 2;
+	g_Config.m_GfxGLTextureLODBIAS = 8000;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	COwnedImage Image;
+	ASSERT_TRUE(Image.Allocate(32, 32, CImageInfo::FORMAT_RGBA));
+	std::fill_n(Image.Image().m_pData, 4 * 32 * 32, 0);
+	Image.Image().m_pData[(16 * 32 + 15) * 4 + 3] = 255;
+	const auto Mipped = Graphics.LoadTextureRaw(Image.Image(), 0);
+	const auto Flat = Graphics.LoadTextureRaw(Image.Image(), IGraphics::TEXLOAD_NO_MIPMAPS);
+	ASSERT_TRUE(Mipped.IsValid() && Flat.IsValid());
+	Graphics.MapScreen(0, 0, 800, 600);
+	Graphics.WrapClamp();
+	const auto Check = [&](const IGraphics::SSpriteRect &Rect, bool Cropped) {
+		Graphics.RenderSpriteRects({&Rect, 1});
+		m_pGraphics->Swap();
+		const auto vDraws = Submitted<TDraw>();
+		ASSERT_EQ(vDraws.size(), 1u);
+		EXPECT_EQ(vDraws[0]->m_State.m_ClipEnable, Cropped);
+	};
+	IGraphics::SSpriteRect Rect{Mipped, {320, 240}, {320, 320}, {1, 1, 1, 1}, 0};
+	Check(Rect, false);
+	Rect.m_Texture = Flat;
+	Check(Rect, true);
+	Rect.m_Size = {24, 24};
+	Check(Rect, false);
+	Rect.m_Size = {320, 320};
+	Rect.m_Rotation = 0.1f;
+	Check(Rect, false);
+	Rect.m_Rotation = 0.f;
+	Rect.m_Uv = {0, 0, 0.9f, 1};
+	Check(Rect, false);
+	Rect.m_Uv = {0, 0, 1, 1};
+	Graphics.BlendNone();
+	Check(Rect, false);
+}
+
+TEST_F(CGraphicsFrontendTest, EmptyTextureSkipsOnlyAlphaDrawsAndAnyAcceptedUpdateInvalidatesCoverage)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_SpriteTextureSlots = 1;
+	g_Config.m_GfxQuadAsTriangle = 0;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	COwnedImage Source(MakePixel());
+	ASSERT_NE(Source.Image().m_pData, nullptr);
+	const auto Solid = Graphics.LoadTextureRaw(Source.Image(), 0);
+	Source.Image().m_pData[3] = 0;
+	const auto Empty = Graphics.LoadTextureRaw(Source.Image(), 0);
+	ASSERT_TRUE(Solid.IsValid() && Empty.IsValid());
+	Graphics.MapScreen(0, 0, 800, 600);
+	const IGraphics::SSpriteRect Rect{Empty, {50, 50}, {100, 100}, {1, 1, 1, 1}, 0};
+	Graphics.TextureSet(Empty);
+	const IGraphics::CQuadItem Quad(7, 8, 10, 12);
+	Graphics.QuadsBegin();
+	Graphics.QuadsDrawTL(&Quad, 1);
+	Graphics.QuadsEndKeepVertices();
+	Graphics.TextureSet(Solid);
+	Graphics.QuadsDrawCurrentVertices(false);
+
+	Graphics.BlendNone();
+	Graphics.RenderSpriteRects({&Rect, 1});
+	Graphics.BlendNormal();
+	Graphics.RenderSpriteRects({&Rect, 1});
+	static constexpr uint8_t s_aPixels[] = {255, 0, 0, 1};
+	SGraphicsUploadRelease Release{nullptr, [](void *) noexcept {}};
+	ASSERT_FALSE(Graphics.TryUpdateTextureBorrowed(Empty, 0, 0, 2, 1, s_aPixels, Release));
+	Graphics.RenderSpriteRects({&Rect, 1});
+	ASSERT_TRUE(Graphics.TryUpdateTextureBorrowed(Empty, 0, 0, 1, 1, s_aPixels, Release));
+	Graphics.RenderSpriteRects({&Rect, 1});
+	m_pGraphics->Swap();
+
+	const auto vImmediate = Submitted<CCommandBuffer::SCommand_Render>();
+	ASSERT_EQ(vImmediate.size(), 1u);
+	EXPECT_EQ(vImmediate[0]->m_State.m_Texture, Solid.Id());
+	ASSERT_NE(vImmediate[0]->m_pVertices, nullptr);
+	EXPECT_EQ(vImmediate[0]->m_pVertices[0].m_Pos, vec2(7, 8));
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	EXPECT_EQ(vDraws[0]->m_State.m_BlendMode, EBlendMode::NONE);
+	EXPECT_EQ(vDraws[1]->m_State.m_BlendMode, EBlendMode::ALPHA);
+}
+
+TEST_F(CGraphicsFrontendTest, UnitSpriteSkipsConsumeTheOriginalRunsWithoutOccupyingSlots)
+{
+	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	m_Probe.m_MaterialGridVectors = 512;
+	m_Probe.m_MaterialTextureSlots = 2;
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	COwnedImage Source(MakePixel());
+	ASSERT_NE(Source.Image().m_pData, nullptr);
+	const auto A = Graphics.LoadTextureRaw(Source.Image(), 0);
+	const auto B = Graphics.LoadTextureRaw(Source.Image(), 0);
+	Source.Image().m_pData[3] = 0;
+	IGraphics::CTextureHandle Empty;
+	SGraphicsUploadRelease Release{};
+	ASSERT_TRUE(Graphics.TryLoadTextureRawMoveOwned(Source.Image(), 0, "empty", Release, Empty));
+	ASSERT_TRUE(A.IsValid() && B.IsValid() && Empty.IsValid());
+	const IGraphics::SRenderSpriteInfo aSprites[] = {
+		{{1, 2}, 3, 4}, {{5, 6}, 7, 8}, {{9, 10}, 11, 12}, {{13, 14}, 15, 16}, {{17, 18}, 19, 20}};
+	const IGraphics::SUnitSpriteRun aRuns[] = {
+		{A, {1, 2, 3, 255}, 1}, {Empty, {21, 22, 23, 255}, 2}, {A, {255, 255, 255, 0}, 1}, {B, {4, 5, 6, 7}, 1}};
+	ASSERT_EQ(Graphics.TryRenderUnitSprites(aSprites, aRuns), 4u);
+	ASSERT_EQ(Graphics.TryRenderUnitSprites(std::span(aSprites).subspan(1, 3), std::span(aRuns).subspan(1, 2)), 2u);
+	Graphics.BlendNone();
+	ASSERT_EQ(Graphics.TryRenderUnitSprites(std::span(aSprites).subspan(1, 3), std::span(aRuns).subspan(1, 2)), 2u);
+	m_pGraphics->Swap();
+
+	const auto vDraws = Submitted<TDraw>();
+	ASSERT_EQ(vDraws.size(), 2u);
+	const auto *pBatch = vDraws[0]->m_pBatch;
+	ASSERT_NE(pBatch, nullptr);
+	ASSERT_TRUE(pBatch->ValidGrid(512));
+	ASSERT_EQ(pBatch->m_Count, 2u);
+	ASSERT_EQ(pBatch->m_NumTextures, 2u);
+	EXPECT_EQ(pBatch->m_aTextures[0], A.Id());
+	EXPECT_EQ(pBatch->m_aTextures[1], B.Id());
+	EXPECT_EQ(pBatch->m_pGridData[2], vec4(1, 2, 3, 4));
+	EXPECT_EQ(pBatch->m_pGridData[3], vec4(17, 18, 19, 20));
+	EXPECT_EQ(pBatch->m_pGridData[4], vec4(258, 1023, 66565, 1543));
+	ASSERT_NE(vDraws[1]->m_pBatch, nullptr);
+	EXPECT_EQ(vDraws[1]->m_pBatch->m_Count, 3u);
+}
+
 TEST_F(CGraphicsFrontendTest, MaterialClipKeepsThePartOfATrailInsideTheReversedView)
 {
 	using TDraw = CCommandBuffer::SCommand_RenderQuadContainerEx;

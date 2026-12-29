@@ -18,6 +18,8 @@ inline int QmPracticeDraggerSubtype(float Strength, bool IgnoreWalls)
 
 class CDragger : public CEntity
 {
+	friend class CGameWorld;
+	CDragger &operator=(const CDragger &) = default;
 	vec2 m_Core;
 	float m_Strength;
 	bool m_IgnoreWalls;
@@ -32,6 +34,7 @@ class CDragger : public CEntity
 
 public:
 	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_DRAGGER;
+	CDragger(const CDragger &) = default;
 
 	CDragger(CGameWorld *pGameWorld, int Id, const CLaserData *pData);
 	bool Match(const CLaserData &Data) const;

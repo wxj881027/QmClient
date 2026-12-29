@@ -1650,6 +1650,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	int RowsRendered = 0;
 	int RowsIterated = 0;
 	m_BrowserHighlight.Set(g_Config.m_BrFilterString);
+	const uint64_t PingRevision = ServerBrowser()->PingRequestRevision();
 	for(int i = FirstVisibleItem; i < EndVisibleItem; i++)
 	{
 		const CServerInfo *pItem = ServerBrowser()->SortedGet(vVisibleServerIndices[i]);
@@ -1657,7 +1658,7 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 
 		// 换位偏移交给 DoNextItem：内容、行反馈、裁剪与命中矩形走同一条矩形。
 		const vec2 RowReflowOffset = s_RowReflow.Offset(pItem->m_ServerIndex, i, RowReflowInteractive);
-		const CListboxItem ListItem = s_ListBox.DoNextItem(pItem, str_comp(pItem->m_aAddress, g_Config.m_UiServerAddress) == 0, -1.0f, RowReflowOffset);
+		const CListboxItem ListItem = s_ListBox.DoNextItem(pItem, m_BrowserServerSelection.IsSelected(i, pItem->m_aAddress), -1.0f, RowReflowOffset);
 		if(ListItem.m_Selected)
 			m_SelectedIndex = i;
 
@@ -1671,16 +1672,12 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			continue;
 		}
 
-		// QmClient: 可见行补测延迟。没有可用实测值的行在浏览时排队发一次 GETINFO，
-		// 几秒内把地区估算换成真实数值；结果写入 ping 缓存，之后打开直接显示。
-		// 同一行重复调用由 RequestServerPing 的队列/失败/同 IP 窗口判断去重。
-		ServerBrowser()->RequestServerPing(pItem->m_aAddresses[0]);
 		const int ServerIndex = pItem->m_ServerIndex >= 0 && pItem->m_ServerIndex < ServerCount ? pItem->m_ServerIndex : vVisibleServerIndices[i];
 		const size_t Slot = RowSlots.Acquire(ServerIndex);
 		if(Slot >= m_qBrowserRows.size())
 			m_qBrowserRows.resize(Slot + 1);
 		CQmBrowserRowCache &RowText = m_qBrowserRows[Slot];
-		const bool Shorten = g_Config.m_QmShortServerNames && ServerBrowser()->IsChineseServer(*pItem);
+		const bool Shorten = RowText.Visit(*pItem, *ServerBrowser(), PingRevision, Now, g_Config.m_QmShortServerNames != 0);
 		RowText.Update(*pItem, Shorten, Filter.m_CatalogRevision, LanguageRevision, m_BrowserHighlight, [&](auto &Labels) {
 			PrepareBrowserRow(Labels, *pItem, Shorten, m_MapDifficultyCatalog);
 		});

@@ -11,9 +11,11 @@ class CLaserData;
 class CLaser : public CEntity
 {
 	friend class CGameWorld;
+	CLaser &operator=(const CLaser &) = default;
 
 public:
 	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_LASER;
+	CLaser(const CLaser &) = default;
 
 	CLaser(CGameWorld *pGameWorld, vec2 Pos, vec2 Direction, float StartEnergy, int Owner, int Type);
 

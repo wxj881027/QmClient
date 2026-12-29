@@ -132,6 +132,9 @@ public:
 	bool m_RequiresLogin;
 	// 游戏层推送的该服在线梦客户端人数（含 Arg）。
 	int m_QmClientCount = 0;
+	// 列表发布的地址、名称、地图、类型、地区和社区信息的身份。只对浏览器返回的条目有效。
+	// 排序、好友、人数和延迟各自更新，不影响这些字段。0 表示没有可复用的版本。
+	uint64_t m_BrowserRevision = 0;
 
 	static int EstimateLatency(int Loc1, int Loc2);
 	static bool ParseLocation(int *pResult, const char *pString);
@@ -393,13 +396,17 @@ public:
 	virtual uint64_t FriendListRevision() const = 0;
 	// 排序、筛选、服务器信息、社区归属和好友状态的发布版本。单独回填延迟无需重建行索引。
 	virtual uint64_t SortedRowsRevision() const { return FriendListRevision(); }
+	// 通过 Get 读取的原始名单及筛选标记的版本。只有显示顺序改变时，名单无需重扫。
+	virtual uint64_t SourceRowsRevision() const { return SortedRowsRevision(); }
 	// QmClient: 当前客户端自身的位置分类（br_location 或 geoip 推断）。
 	// 与服务器 m_Location 同一套枚举；用于「同地区服务器延迟列显示绿色」。
 	virtual int GetCurrentClientLocation() const = 0;
 	// QmClient: 给单个服务器补测一次延迟（GETINFO 只测 ping，不回写服务器信息）。
 	// 已有可用实测值、已在请求队列中、本次列表生命周期内补测失败过，或同一 IP
 	// 刚探测过时忽略。
-	virtual void RequestServerPing(const NETADDR &Addr) = 0;
+	// 返回同 IP 去重结束的 time_get() 时间点。返回 0 时，等待补测状态变更即可。
+	virtual int64_t RequestServerPing(const NETADDR &Addr) = 0;
+	virtual uint64_t PingRequestRevision() const = 0;
 	// QmClient: 国服判定。地区为中国、社区 id 含 "chn" 或服务器名含 "CHN" 时
 	// 成立；可见行补测和名称列短名共用这一口径。
 	virtual bool IsChineseServer(const CServerInfo &Info) const = 0;

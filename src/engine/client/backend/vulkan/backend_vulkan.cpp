@@ -81,6 +81,7 @@ namespace vulkan_swapchain
 #include <engine/client/backend/vulkan/vulkan_rendering_lifecycle.h>
 #include <engine/gfx/frame_stream.h>
 #include <engine/client/backend/vulkan/vulkan_result.h>
+#include <engine/client/backend/vulkan/vulkan_timestamp_probe.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_threaded.h>
 #include <engine/client/qm_tracy.h>
@@ -1185,7 +1186,8 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 	tracy::VkCtxScope *m_pTracyGpuRtScope = nullptr;
 	tracy::VkCtxScope *m_pTracyGpuMemScope = nullptr;
 #endif
-	std::vector<bool> m_vFrameTimestampQueriesPending;
+	CVulkanTimestampProbe m_TimestampProbe;
+	std::vector<CVulkanTimestampProbe::SPending> m_vFrameTimestampQueriesPending;
 	struct SMemoryTimestampQuery
 	{
 		bool m_Recording = false;
@@ -2441,6 +2443,8 @@ protected:
 		}
 		if(!CheckVulkanResult(vkResetFences(m_VKDevice, 1, &Frame.m_SubmitFence), GFX_ERROR_TYPE_RENDER_SUBMIT_FAILED, "Resetting graphics queue submit fence failed."))
 			return false;
+		if(m_FrameTimestampQueryRecorded)
+			m_TimestampProbe.Submitting();
 		const auto Result = QueueSubmit(m_VKGraphicsQueue, 1, &SubmitInfo, Frame.m_SubmitFence);
 		if(Result != VK_SUCCESS)
 		{
@@ -4561,6 +4565,9 @@ public:
 			}
 		}
 
+		const char *pClockProc = m_TimestampProbe.Configure(g_Config.m_QmInputLatencyProbe >= 2 && m_FrameTimestampQueriesSupported && !m_Headless,
+			m_VKInstance, m_VKGPU, vDevPropList, vDevPropCNames);
+
 #ifdef VK_EXT_device_fault
 		bool DeviceFaultRequested = false;
 		for(const char *pDevExt : vDevPropCNames)
@@ -4626,12 +4633,21 @@ public:
 		}
 #endif
 
-		if(vkCreateDevice(m_VKGPU, &VKCreateInfo, nullptr, &m_VKDevice) != VK_SUCCESS)
+		VkResult Created = vkCreateDevice(m_VKGPU, &VKCreateInfo, nullptr, &m_VKDevice);
+		if(Created == VK_ERROR_EXTENSION_NOT_PRESENT && pClockProc)
+		{
+			// 诊断扩展最后加入，部分驱动列出后仍可能拒绝启用。去掉它再创建一次。
+			--VKCreateInfo.enabledExtensionCount;
+			pClockProc = nullptr;
+			Created = vkCreateDevice(m_VKGPU, &VKCreateInfo, nullptr, &m_VKDevice);
+		}
+		if(Created != VK_SUCCESS)
 		{
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_INIT, "Logical device could not be created.");
 			return false;
 		}
 
+		m_TimestampProbe.Bind(m_VKDevice, pClockProc);
 #ifdef VK_EXT_device_fault
 		if(DeviceFaultRequested && FaultFeatures.deviceFault)
 		{
@@ -6240,7 +6256,7 @@ public:
 			return;
 		}
 
-		m_vFrameTimestampQueriesPending.resize(m_SwapChainImageCount, false);
+		m_vFrameTimestampQueriesPending.resize(m_SwapChainImageCount);
 		m_vMemoryTimestampQueries.resize(m_SwapChainImageCount);
 	}
 
@@ -7741,7 +7757,7 @@ public:
 
 	void ReadFrameTimestampQuery(size_t ImageIndex)
 	{
-		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE || ImageIndex >= m_vFrameTimestampQueriesPending.size() || !m_vFrameTimestampQueriesPending[ImageIndex])
+		if(!m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE || ImageIndex >= m_vFrameTimestampQueriesPending.size() || !m_vFrameTimestampQueriesPending[ImageIndex].m_Pending)
 			return;
 
 		std::array<uint64_t, FRAME_TIMESTAMP_QUERY_COUNT> aTimestamps{};
@@ -7749,18 +7765,27 @@ public:
 		if(Result != VK_SUCCESS)
 			return;
 
-		m_vFrameTimestampQueriesPending[ImageIndex] = false;
+		const auto Pending = std::exchange(m_vFrameTimestampQueriesPending[ImageIndex], {});
 
 		const uint64_t Delta = TimestampDelta(aTimestamps[0], aTimestamps[1]);
-		m_FrameProfileStats.m_GPUFrameTime = std::chrono::nanoseconds(static_cast<int64_t>((double)Delta * (double)m_FrameTimestampPeriod));
-		m_FrameProfileStats.m_HasGPUFrameTime = true;
+		const auto Duration = CVulkanGpuClock::DurationNs(Delta, m_FrameTimestampPeriod);
+		if(!Duration)
+			return;
+		if(m_FrameProfilingActive)
+		{
+			m_FrameProfileStats.m_GPUFrameTime = std::chrono::nanoseconds(*Duration);
+			m_FrameProfileStats.m_HasGPUFrameTime = true;
+		}
+		m_TimestampProbe.Complete(m_VKDevice, Pending, aTimestamps[0], aTimestamps[1], *Duration, m_FrameTimestampPeriod, m_FrameTimestampValidBits);
 	}
 
 	void BeginFrameTimestampQuery(VkCommandBuffer CommandBuffer)
 	{
-		if(!FrameProfilingEnabled() || !m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE)
+		if((!m_FrameProfilingActive && !m_TimestampProbe.Enabled()) || !m_FrameTimestampQueriesSupported || m_FrameTimestampQueryPool == VK_NULL_HANDLE)
 			return;
 
+		m_TimestampProbe.Begin();
+		m_vFrameTimestampQueriesPending[m_CurImageIndex] = {};
 		const uint32_t QueryOffset = FrameTimestampQueryOffset(m_CurImageIndex);
 		vkCmdResetQueryPool(CommandBuffer, m_FrameTimestampQueryPool, QueryOffset, FRAME_TIMESTAMP_QUERY_COUNT);
 		vkCmdWriteTimestamp(CommandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_FrameTimestampQueryPool, QueryOffset);
@@ -7778,7 +7803,7 @@ public:
 	void MarkFrameTimestampQueryPending(size_t ImageIndex)
 	{
 		if(m_FrameTimestampQueryRecorded && m_FrameTimestampQueriesSupported && ImageIndex < m_vFrameTimestampQueriesPending.size())
-			m_vFrameTimestampQueriesPending[ImageIndex] = true;
+			m_vFrameTimestampQueriesPending[ImageIndex] = m_TimestampProbe.Submitted(m_pProbe ? m_pProbe->m_Gpu : qm_smoothness::SGpuTarget{});
 	}
 
 	void BindVertexBuffer(size_t RenderThreadIndex, VkCommandBuffer CommandBuffer, VkBuffer Buffer, VkDeviceSize Offset)

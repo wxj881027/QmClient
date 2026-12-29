@@ -10,6 +10,7 @@
 class CPlasma : public CEntity
 {
 	friend class CGameWorld;
+	CPlasma &operator=(const CPlasma &) = default;
 	vec2 m_Core;
 	bool m_Freeze;
 	bool m_Explosive;
@@ -22,6 +23,7 @@ class CPlasma : public CEntity
 
 public:
 	static constexpr int ENTITY_TYPE = CGameWorld::ENTTYPE_PLASMA;
+	CPlasma(const CPlasma &) = default;
 
 	// 下一位置与下一次查询线段均准备完整后再提交，失败不改变当前位置和速度。
 	static bool TryAdvance(vec2 &Position, vec2 &Velocity)

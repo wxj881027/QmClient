@@ -662,7 +662,7 @@ def main() -> int:
 		report["smoothness"] = "smoothness.json"
 		if probe:
 			report["probe_csv"] = str(probe[0].relative_to(out_dir))
-	if any(settings.get(k) == "1" for k in ("qm_motion_probe", "qm_input_latency_probe")) and not probe:
+	if (settings.get("qm_motion_probe") == "1" or settings.get("qm_input_latency_probe") in ("1", "2")) and not probe:
 		raise RuntimeError("客户端没有输出探针 CSV，请核对构建和正常退出日志")
 	(out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 	print(json.dumps(report, ensure_ascii=False, indent=2))

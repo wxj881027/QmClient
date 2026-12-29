@@ -73,6 +73,71 @@ TEST(BrowserRow, RowReusedAfterSearchLanguageCatalogAndInPlaceChanges)
 	EXPECT_STREQ(Row.QmClients(0), "0");
 }
 
+TEST(BrowserRow, VisibleProbesWaitForTheSameIpDeadlineAndWakeOnStateChange)
+{
+	struct SBrowser
+	{
+		int m_Requests = 0;
+		int m_Regions = 0;
+		int64_t RequestServerPing(const NETADDR &)
+		{
+			++m_Requests;
+			return m_Requests == 1 ? 30 : 0;
+		}
+		bool IsChineseServer(const CServerInfo &Info)
+		{
+			++m_Regions;
+			return Info.m_Location == CServerInfo::LOC_CHINA;
+		}
+	} Browser;
+	CQmBrowserRowCache Row;
+	CServerInfo Server{};
+	Server.m_Location = CServerInfo::LOC_CHINA;
+	Server.m_BrowserRevision = 10;
+	EXPECT_FALSE(Row.Visit(Server, Browser, 1, 10, false));
+	EXPECT_EQ(Browser.m_Regions, 0);
+	EXPECT_TRUE(Row.Visit(Server, Browser, 1, 11, true));
+	EXPECT_TRUE(Row.Visit(Server, Browser, 1, 29, true));
+	EXPECT_EQ(Browser.m_Requests, 1);
+	EXPECT_EQ(Browser.m_Regions, 1);
+	EXPECT_TRUE(Row.Visit(Server, Browser, 1, 30, true));
+	EXPECT_FALSE(Row.Visit(Server, Browser, 1, 200, false));
+	EXPECT_EQ(Browser.m_Requests, 2);
+	EXPECT_TRUE(Row.Visit(Server, Browser, 2, 201, true));
+	EXPECT_EQ(Browser.m_Requests, 3);
+	EXPECT_EQ(Browser.m_Regions, 1);
+
+	Server.m_BrowserRevision = 11;
+	Server.m_Location = CServerInfo::LOC_UNKNOWN;
+	EXPECT_FALSE(Row.Visit(Server, Browser, 2, 202, true));
+	EXPECT_EQ(Browser.m_Requests, 4);
+	EXPECT_EQ(Browser.m_Regions, 2);
+}
+
+TEST(BrowserRow, RepublishedIdenticalLabelsSurviveIndexReuseButMapChangesDoNot)
+{
+	CQmBrowserRowCache Row;
+	CServerBrowserFilter Search;
+	CServerInfo Info{};
+	Info.m_BrowserRevision = 1;
+	str_copy(Info.m_aMap, "One");
+	int Builds = 0;
+	const auto Prepare = [&] {
+		Row.Update(Info, false, 1, 1, Search, [&](auto &) { ++Builds; });
+	};
+	Prepare();
+	Info.m_Latency = 70;
+	Prepare();
+	++Info.m_BrowserRevision;
+	Prepare();
+	EXPECT_EQ(Builds, 1);
+	str_copy(Info.m_aMap, "Two");
+	++Info.m_BrowserRevision;
+	Prepare();
+	EXPECT_EQ(Builds, 2);
+	EXPECT_STREQ(Row.Map(), "Two");
+}
+
 TEST(BrowserRow, ScoreboardSwitchesScoreModeSpectatorsAndSearchWithoutBorrowingPlayers)
 {
 	CQmBrowserPlayerRow Row;
@@ -283,6 +348,31 @@ TEST(BrowserSelection, StableAddressReusesFirstHitAndMissUntilRefiltered)
 	EXPECT_EQ(Selection.Find(aAddress, vVisible, AddressOf), -1);
 }
 
+TEST(BrowserSelection, LaterDuplicateRowsStaySelectedAndRefreshWithTheFilter)
+{
+	char aAddress[32] = "example:8303";
+	CQmBrowserSelection<sizeof(aAddress)> Selection;
+	std::vector<int> vVisible{0, 1, 2, 3};
+	const auto AddressOf = [](int Id) { return Id % 2 == 1 ? "example:8303" : "other:8303"; };
+	ASSERT_EQ(Selection.Find(aAddress, vVisible, AddressOf), 1);
+	EXPECT_FALSE(Selection.IsSelected(0, AddressOf(0)));
+	EXPECT_TRUE(Selection.IsSelected(1, AddressOf(1)));
+	EXPECT_TRUE(Selection.IsSelected(3, AddressOf(3)));
+	EXPECT_FALSE(Selection.IsSelected(2, AddressOf(2)));
+
+	vVisible = {0, 3, 1, 2};
+	Selection.Invalidate();
+	ASSERT_EQ(Selection.Find(aAddress, vVisible, AddressOf), 1);
+	EXPECT_TRUE(Selection.IsSelected(2, AddressOf(1)));
+	EXPECT_FALSE(Selection.IsSelected(3, AddressOf(2)));
+	str_copy(aAddress, "other:8303");
+	ASSERT_EQ(Selection.Find(aAddress, vVisible, AddressOf), 0);
+	EXPECT_TRUE(Selection.IsSelected(3, AddressOf(2)));
+	str_copy(aAddress, "missing:8303");
+	ASSERT_EQ(Selection.Find(aAddress, vVisible, AddressOf), -1);
+	EXPECT_FALSE(Selection.IsSelected(0, AddressOf(0)));
+}
+
 TEST(BrowserSelection, ExactAddressChangesAreDetectedEvenWhenTheBufferIsReused)
 {
 	char aAddress[] = "EXAMPLE";
@@ -358,6 +448,7 @@ TEST(BrowserSelection, ReorderingReusesMapResultsButMovesHiddenRequestsAndSelect
 	{
 		auto &Server = Browser.m_vServers[Index];
 		Server.m_ServerIndex = Index;
+		Server.m_BrowserRevision = Index + 1;
 		str_copy(Server.m_aMap, Index % 2 ? "Unknown" : "Known");
 		str_copy(Server.m_aCommunityId, Index < 2 ? "ddnet" : "other");
 	}
@@ -404,6 +495,8 @@ TEST(BrowserSelection, ReorderingReusesMapResultsButMovesHiddenRequestsAndSelect
 	EXPECT_EQ(Reads, 4);
 	str_copy(Browser.m_vServers[1].m_aMap, "Known");
 	str_copy(Browser.m_vServers[2].m_aCommunityId, "ddnet");
+	Browser.m_vServers[1].m_BrowserRevision = 5;
+	Browser.m_vServers[2].m_BrowserRevision = 6;
 	Browser.m_vOrder = {2, 3, 0, 1};
 	Filter.m_Count = 4;
 	++Filter.m_SortedRevision;
@@ -424,6 +517,7 @@ TEST(BrowserSelection, FiltersInvalidateExcludedServersAndFallbackForUnindexedRo
 	Browser.m_vServers.resize(2);
 	Browser.m_vOrder = {0, 1};
 	Browser.m_vServers[0].m_ServerIndex = 0;
+	Browser.m_vServers[0].m_BrowserRevision = 1;
 	Browser.m_vServers[1].m_ServerIndex = -1;
 	CQmBrowserServerRows Rows;
 	CQmBrowserServerRows::SFilter Filter{1, 1, 0, 2, 0, 0, true, true, false};
@@ -481,4 +575,34 @@ TEST(BrowserSelection, FiltersInvalidateExcludedServersAndFallbackForUnindexedRo
 	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
 	EXPECT_EQ(Rows.size(), 0U);
 	EXPECT_EQ(Reads, 14);
+}
+
+TEST(BrowserSelection, UnversionedOrRepublishedRowsAreReclassifiedAfterSourceReplacement)
+{
+	SBrowserOrder Browser;
+	Browser.m_vServers.resize(2);
+	Browser.m_vOrder = {0, 1};
+	Browser.m_vServers[0].m_ServerIndex = 0;
+	Browser.m_vServers[1].m_ServerIndex = 1;
+	Browser.m_vServers[1].m_BrowserRevision = 1;
+	CQmBrowserServerRows Rows;
+	CQmBrowserServerRows::SFilter Filter{1, 1, 0, 2, 4, 0, false, false, false};
+	int Reads = 0;
+	const auto Classify = [&](const CServerInfo &Server) {
+		++Reads;
+		return CQmBrowserServerRows::SMatch{!Server.m_aMap[0], false, false};
+	};
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 2U);
+	str_copy(Browser.m_vServers[0].m_aMap, "New");
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Reads, 3);
+	ASSERT_EQ(Rows.size(), 1U);
+	EXPECT_EQ(Rows[0], 1);
+	str_copy(Browser.m_vServers[1].m_aMap, "New");
+	++Browser.m_vServers[1].m_BrowserRevision;
+	++Filter.m_SortedRevision;
+	ASSERT_TRUE(Rows.UpdateServers(Filter, Browser, Classify));
+	EXPECT_EQ(Rows.size(), 0U);
 }

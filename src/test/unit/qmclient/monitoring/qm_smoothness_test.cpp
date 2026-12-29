@@ -79,3 +79,23 @@ TEST(QmSmoothness, SnapshotCanOnlyBackfillTheRequestedLiveFrame)
 	EXPECT_EQ(Ring.Find(3), &Ring.At(1));
 	EXPECT_EQ(Ring.At(1), 30);
 }
+
+TEST(QmSmoothness, LateGpuReadbackCannotOverwriteANewerFrameAfterRingWrap)
+{
+	qm_smoothness::SGpuCompletion Slot;
+	const qm_smoothness::SGpuTarget Early{&Slot, 3};
+	const qm_smoothness::SGpuTarget Later{&Slot, 7};
+	Later.Complete(80, 1000, 90, 100, 12);
+	Early.Complete(1, 200, 3, 4, 5);
+	EXPECT_EQ(Slot.m_Sequence, 7u);
+	EXPECT_EQ(Slot.m_Submit, 80u);
+	EXPECT_EQ(Slot.m_Start, 90u);
+	EXPECT_EQ(Slot.m_End, 100u);
+	EXPECT_EQ(Slot.m_DurationNs, 1000u);
+	EXPECT_EQ(Slot.m_DeviationNs, 12u);
+	const qm_smoothness::SGpuTarget Uncalibrated{&Slot, 11};
+	Uncalibrated.Complete(140, 300, 0, 0, 0);
+	EXPECT_EQ(Slot.m_Sequence, 11u);
+	EXPECT_EQ(Slot.m_DurationNs, 300u);
+	EXPECT_EQ(Slot.m_End, 0u);
+}

@@ -232,7 +232,7 @@ void CMapSounds::OnRender()
 	const bool HighDetail = g_Config.m_GfxHighDetail != 0;
 	if(!m_Activity.BeginFrame(m_MapSoundTime, HighDetail))
 		return;
-	CMapSoundFrame Frame(GameClient()->m_MapLayersBackground.EnvEvaluator(), GameClient()->m_Camera.m_Center);
+	CMapSoundFrame Frame(GameClient()->m_MapLayersBackground.EnvEvaluator());
 	std::array<ISound::SVoiceUpdate, ISound::VOICE_BATCH_SIZE> aUpdates;
 	size_t Count = 0;
 	const auto Flush = [&] {
@@ -278,7 +278,7 @@ void CMapSounds::OnRender()
 		m_Activity.Wake();
 		if(!Source.m_Voice.IsValid() && !Sound()->HasFreeVoice())
 			continue;
-		const vec2 Position = Frame.Position(*Source.m_pGroup, SoundSource);
+		const vec2 Position = Frame.LocalPosition(SoundSource);
 		const float Volume = Frame.Volume(SoundSource);
 		if(!Source.m_Voice.IsValid())
 		{
@@ -286,6 +286,9 @@ void CMapSounds::OnRender()
 			Flush();
 			const int Flags = (SoundSource.m_Loop ? ISound::FLAG_LOOP : 0) | (SoundSource.m_Pan ? 0 : ISound::FLAG_NO_PANNING);
 			ISound::SVoiceStart Start;
+			const auto &Group = *Source.m_pGroup;
+			if(Group.m_ParallaxX != 100 || Group.m_ParallaxY != 100 || Group.m_OffsetX || Group.m_OffsetY)
+				Start.m_Projection = MapSoundProjection(Group);
 			Start.m_TimeOffset = Offset;
 			Start.m_Falloff = SoundSource.m_Falloff / 255.0f;
 			switch(SoundSource.m_Shape.m_Type)

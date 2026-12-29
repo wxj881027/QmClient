@@ -34,6 +34,7 @@ namespace
 		const CServerInfo *Get(int Index) const override { return Index == 0 ? &m_Info : nullptr; }
 		uint64_t FriendListRevision() const override { return m_Revision; }
 		uint64_t SortedRowsRevision() const override { return m_Revision; }
+		uint64_t SourceRowsRevision() const override { return m_Revision; }
 	};
 
 	class CQmBrowserFriendPinTest : public ::testing::Test
