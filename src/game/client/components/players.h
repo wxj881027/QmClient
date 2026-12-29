@@ -95,7 +95,7 @@ class CPlayers : public CComponent
 
 	void RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha, bool Local);
 	// 游戏内持刀分支与设置页预览共用同一套贴图、挂点与旋转。
-	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, float SwitchAngle = 0.0f, bool Preview = false, bool Local = false);
+	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, float SwitchAngle = 0.0f, bool Preview = false, int GlintOwner = -1);
 	// AttackTimeOverride：查看模式回放的播放头换算出的挥锤/开枪相位（秒）。
 	// 传入后不再用实时游戏 tick 推导，暂停、拖动进度时动画随播放头冻结或跳转。
 	void RenderPlayer(

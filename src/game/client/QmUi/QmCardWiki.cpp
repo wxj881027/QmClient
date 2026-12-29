@@ -416,8 +416,8 @@ namespace
 		},
 		{
 			"deck:tee-glint",
-			Localizable("Adds outlines, glow, motion blur and flowing colors to local weapons, particles, pointers and the hook chain."),
-			Localizable("Pick a \"Target\", turn on \"Outline and glow\", then use \"Render preset\" or \"Advanced options\" to tune \"Color\", \"Outline\" and \"Flow\"."),
+			Localizable("Adds outlines, glow, motion blur and flowing colors to weapons, particles, pointers and the hook chain."),
+			Localizable("Pick a \"Target\", choose an \"Application scope\" for weapons, slashes and hooks, turn on \"Outline and glow\", then use \"Render preset\" or \"Personal adjustments\" to tune \"Color\", \"Outline\" and \"Flow\"."),
 			Localizable("Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged."),
 		},
 		{

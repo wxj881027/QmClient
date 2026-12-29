@@ -135,12 +135,18 @@ namespace qm_glint
 		}
 	}
 
-	STrail CSystem::Track(ETarget Target, const SPose &Pose, double Time)
+	STrackedPose &CSystem::TrackState(ETarget Target, int Owner)
+	{
+		Owner = std::clamp(Owner, 0, MAX_TRACK_OWNERS - 1);
+		return m_aTracks[Owner][Target];
+	}
+
+	STrail CSystem::Track(ETarget Target, const SPose &Pose, double Time, int Owner)
 	{
 		const SStyle Settings = Style(g_Config, Target);
 		if(!Settings.Blur() || !Settings.Active())
 			return {};
-		return m_aTracks[Target].Update(Pose, Time, Settings.m_Exposure, m_Frame);
+		return TrackState(Target, Owner).Update(Pose, Time, Settings.m_Exposure, m_Frame);
 	}
 
 	static float Luma(ColorRGBA C)
@@ -222,7 +228,8 @@ namespace qm_glint
 		Entry.m_Shell.Clear(Graphics);
 		Entry.m_Highlight.Clear(Graphics);
 		Entry.m_PreviewHighlight.Clear(Graphics);
-		m_aTracks[Target] = {};
+		for(auto &vTracks : m_aTracks)
+			vTracks[Target] = {};
 		Entry = {};
 		PrepareCoverage(Source, Target);
 		Entry.m_Source = std::move(Source);
@@ -386,15 +393,22 @@ namespace qm_glint
 		}
 	}
 
-	bool CSystem::DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, bool Preview)
+	bool CSystem::DrawMoving(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, int Owner)
 	{
 		const SStyle Settings = Style(g_Config, Target);
 		if(Settings.Blur())
 		{
-			const STrail Trail = Preview ? STrail{vec2(std::cos(Time * 3) * Pose.m_Size.x * Settings.m_Exposure * 0.03f, 0)} : Track(Target, Pose, Time);
+			const STrail Trail = Track(Target, Pose, Time, Owner);
 			Blur(Graphics, Target, Variant, Texture, Pose, Trail, Tint);
 		}
-		return Draw(Graphics, Target, Variant, Pose, Time, Preview);
+		return Draw(Graphics, Target, Variant, Pose, Time, false);
+	}
+
+	bool CSystem::DrawPreview(IGraphics &Graphics, ETarget Target, int Variant, IGraphics::CTextureHandle Texture, const SPose &Pose, double Time, ColorRGBA Tint, const STrail &Trail)
+	{
+		if(Style(g_Config, Target).Blur())
+			Blur(Graphics, Target, Variant, Texture, Pose, Trail, Tint);
+		return Draw(Graphics, Target, Variant, Pose, Time, true);
 	}
 
 	bool CSystem::Draw(IGraphics &Graphics, ETarget Target, int Variant, const SPose &Pose, double Time, bool Preview, CBatch *pBatch)
@@ -433,7 +447,9 @@ namespace qm_glint
 		const float Size = std::max(1.0f, Pose.m_Size.x * Scale.x);
 		if(Settings.Blur())
 		{
-			const vec2 Trail = Preview ? vec2(std::cos(Time * 3) * Size * Settings.m_Exposure * 0.03f, 0) :
+			const float PreviewLength = length(Pose.m_Size) * Scale.x;
+			const float WorldLength = Target == CROSSHAIR ? 64.0f * 0.36f : length(vec2(24.0f, 24.0f));
+			const vec2 Trail = Preview ? vec2(std::cos(Time * 3) * ReferenceTrailDistance(PreviewLength, WorldLength, Settings.m_Exposure), 0) :
 						     State.m_Motion.Update(Pixels, Time, Settings.m_Exposure);
 			if(length(Trail) > 0.5f)
 				Blur(Graphics, Target, Variant, Texture, Pose, {Trail / Scale}, ui_token::color::NEUTRAL_WHITE);

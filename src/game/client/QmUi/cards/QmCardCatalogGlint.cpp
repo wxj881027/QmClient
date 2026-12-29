@@ -8,6 +8,7 @@
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTokens.h>
+#include <game/client/QmUi/cards/QmCardCatalog.h>
 #include <game/client/components/menus.h>
 #include <game/client/components/qmclient/cursor_rotation.h>
 #include <game/client/gameclient.h>
@@ -19,10 +20,28 @@
 
 namespace
 {
+	float ReferenceWorldSize(qm_glint::ETarget Target)
+	{
+		using namespace qm_glint;
+		if(Target <= NINJA)
+			return (float)g_pData->m_Weapons.m_aId[Target].m_VisualSize;
+		switch(Target)
+		{
+		case SLASH: return 160.0f;
+		case PARTICLES: return length(vec2(24.0f, 24.0f));
+		case EXTRAS: return length(vec2(20.0f, 20.0f));
+		case CURSOR: return length(vec2(24.0f, 24.0f));
+		case CROSSHAIR: return 64.0f * 0.36f;
+		case HOOK: return length(vec2(24.0f, 16.0f));
+		default: return 1.0f;
+		}
+	}
+
 	void PreviewGlint(CGameClient &Client, qm_glint::ETarget Target, const CUIRect &Rect, float Alpha, float Time)
 	{
 		using namespace qm_glint;
 		IGraphics &Graphics = *Client.Graphics();
+		const SStyle Settings = Style(g_Config, Target);
 		int Variant = 0;
 		IGraphics::CTextureHandle Texture;
 		const CDataSprite *pSprite = nullptr;
@@ -34,14 +53,14 @@ namespace
 			const vec2 Center = Rect.Center();
 			const float Phase = std::sin(Time * 3);
 			const float Angle = -0.15f + Phase * 0.18f;
+			const float Travel = ReferenceTrailDistance(length(vec2(24, 16) * Scale), length(vec2(24, 16)), Settings.m_Exposure);
+			const float Rotation = std::cos(Time * 3) * 3.0f * 0.18f * Settings.m_Exposure * 0.001f;
 			for(int i = 5; i >= 0; --i)
 			{
 				const vec2 Offset = direction(Angle) * ((2.5f - i) * 24 * Scale);
 				const auto Part = i ? Client.m_GameSkin.m_SpriteHookChain : Client.m_GameSkin.m_SpriteHookHead;
 				const SPose Pose{Center + Offset + vec2(0, Phase * Scale * 9), vec2(24, 16) * Scale, Angle, Alpha};
-				const float Dt = Style(g_Config, Target).m_Exposure * 0.001f;
-				const float Change = Phase - std::sin((Time - Dt) * 3);
-				const STrail Trail = STrail{vec2(0, Change * Scale * 9), Change * 0.18f}.AtOffset(Offset);
+				const STrail Trail = STrail{vec2(0, std::cos(Time * 3) * Travel), Rotation}.AtOffset(Offset);
 				Client.m_Glint.Blur(Graphics, Target, i ? 1 : 0, Part, Pose, Trail, ui_token::color::NEUTRAL_WHITE);
 				Client.m_Glint.Draw(Graphics, Target, i ? 1 : 0, Pose, Time, true);
 				Graphics.TextureSet(Part);
@@ -90,7 +109,7 @@ namespace
 		const float Size = std::min(Rect.w, Rect.h) * (Target <= SLASH ? 0.92f : 0.46f);
 		SPose Pose{Rect.Center(), Scale * Size, Target <= NINJA ? -0.24f : 0.0f, Alpha};
 		bool Hollow = false;
-		if(Style(g_Config, Target).Blur())
+		if(Settings.Blur())
 			Pose.m_Center.x += std::sin(Time * 3) * Rect.w * 0.23f;
 		if(Pointer)
 		{
@@ -99,7 +118,11 @@ namespace
 			Client.m_Glint.Pointer(Graphics, Target, Variant, Texture, Pose, Time, true);
 		}
 		else
-			Hollow = Client.m_Glint.DrawMoving(Graphics, Target, Variant, Texture, Pose, Time, ui_token::color::NEUTRAL_WHITE, true);
+		{
+			const float Travel = ReferenceTrailDistance(length(Pose.m_Size), ReferenceWorldSize(Target), Settings.m_Exposure);
+			const STrail Trail{vec2(std::cos(Time * 3) * Travel, 0), 0};
+			Hollow = Client.m_Glint.DrawPreview(Graphics, Target, Variant, Texture, Pose, Time, ui_token::color::NEUTRAL_WHITE, Trail);
+		}
 		if(!Hollow)
 		{
 			Graphics.TextureSet(Texture);
@@ -179,6 +202,21 @@ void CMenus::RenderSettingsGlint(CUIRect &Content, const SSettingsContentMetrics
 		Ui()->ClipDisable();
 	}
 
+	if(Target <= SLASH || Target == HOOK)
+	{
+		static CButtonContainer s_aScopeButtons[NUM_SCOPES];
+		if(Flow.Control("glint-scope", Height, Row, Gap))
+		{
+			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
+			Ui()->DoLabel(&Label, Localize("Application scope"), Metrics.m_BodySize, TEXTALIGN_ML);
+			const char *apScopes[] = {Localize("Main tee"), Localize("Dummy"), Localize("Others"), Localize("All")};
+			const int Scope = std::clamp(g_Config.m_QmGlintScope, 0, (int)NUM_SCOPES - 1);
+			const int Next = DoSegmentedChoice(s_aScopeButtons, apScopes, std::size(apScopes), Scope, Control, ui_token::radius::PILL, nullptr, Metrics.m_BodySize, &g_Config.m_QmGlintScope);
+			if(CanCommit && Next != Scope)
+				g_Config.m_QmGlintScope = Next;
+		}
+	}
+
 	Toggle("glint-enabled", Localize("Outline and glow"), Settings.m_Enabled);
 	Toggle("glint-blur", Localize("Motion blur"), Settings.m_Blur);
 	if(Settings.m_pAdaptive)
@@ -192,13 +230,10 @@ void CMenus::RenderSettingsGlint(CUIRect &Content, const SSettingsContentMetrics
 		ApplyPreset(Settings, (EPreset)Preset);
 	Slider("glint-strength", Localize("Effect strength"), Settings.m_Strength, 0, 100);
 
-	static int s_Advanced = 0;
-	if(CanCommit && Preset == CUSTOM && Current != CUSTOM)
-		s_Advanced = 1;
-	Toggle("glint-advanced", Localize("Advanced options"), s_Advanced);
-	const auto Advanced = SettingsDependentRows::Reveal("glint-advanced-rows", this, Flow, s_Advanced != 0);
-	if(!Advanced)
+	float SectionReveal = 0.0f;
+	if(!qm_card_catalog::QmCardRenderHook::PersonalizationReveal(this, Content, "deck:tee-glint", Metrics, &SectionReveal, Prewarm || Ui()->RenderOnly()))
 		return;
+	const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 
 	if(Settings.Adaptive())
 		Slider("glint-radius", Localize("Highlight radius"), *Settings.m_pRadius, 2, 64, "px");
