@@ -3,6 +3,7 @@
 
 #include <base/system.h>
 
+#include <engine/client/enums.h>
 #include <engine/shared/config.h>
 #include <engine/shared/protocol.h>
 
@@ -105,12 +106,12 @@ public:
 	bool HasFastInput() const { return m_Context && m_HasFastInput; }
 	bool HasSmoothingCopy() const { return m_Context && m_HasSmoothingCopy; }
 
-	bool InputsMatch(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy, bool DummyFirst = false) const
+	bool InputsMatch(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy, bool DummyFirst = false, SInputLink PreviewLink = {}) const
 	{
 		if(Offset < 0 || Offset >= CAPACITY)
 			return false;
 		const SInputs &Inputs = m_aInputs[Offset];
-		return Inputs.m_DummyFirst == DummyFirst && Inputs.m_Main.Matches(pMain) && Inputs.m_Dummy.Matches(pDummy);
+		return Inputs.m_DummyFirst == DummyFirst && Inputs.m_PreviewLink == PreviewLink && Inputs.m_Main.Matches(pMain) && Inputs.m_Dummy.Matches(pDummy);
 	}
 
 	template<typename TRange>
@@ -129,13 +130,14 @@ public:
 		return true;
 	}
 
-	void Record(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy, bool DummyFirst = false)
+	void Record(int Offset, const CNetObj_PlayerInput *pMain, const CNetObj_PlayerInput *pDummy, bool DummyFirst = false, SInputLink PreviewLink = {})
 	{
 		dbg_assert(Offset >= 0 && Offset < CAPACITY, "Prediction input outside prefix");
 		SInputs &Inputs = m_aInputs[Offset];
 		Inputs.m_Main.Set(pMain);
 		Inputs.m_Dummy.Set(pDummy);
 		Inputs.m_DummyFirst = DummyFirst;
+		Inputs.m_PreviewLink = PreviewLink;
 	}
 
 	// 调用方在开始写入前撤销上一轮发布。失败、中断或中途收到消息均不发布半份区间。
@@ -177,6 +179,7 @@ private:
 		SInput m_Main;
 		SInput m_Dummy;
 		bool m_DummyFirst = false;
+		SInputLink m_PreviewLink = {};
 	};
 	uint64_t m_Revision = 0;
 	int m_LastTick = -1;

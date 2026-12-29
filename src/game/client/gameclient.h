@@ -1031,7 +1031,7 @@ public:
 	void OnPredict() override;
 	void OnActivateEditor() override;
 	void OnDummySwap() override;
-	int OnSnapInput(int *pData, bool Dummy, bool Force) override;
+	SInputSample OnSnapInput(int *pData, bool Dummy, bool Force) override;
 	void PrepareInputForSend(int *pData, int Size, bool Dummy) override;
 	void OnShutdown() override;
 	void OnEnterGame() override;

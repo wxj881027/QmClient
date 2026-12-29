@@ -126,6 +126,53 @@ TEST(QmInputRing, ReusingRangeAfterSwitchAndResetDoesNotCarryOldInputs)
 	Dummy.Range(500, {});
 }
 
+TEST(QmInputRing, InputLinksFollowTheSelectedPacketAcrossDuplicatesWrapAndRebase)
+{
+	CInputRing<2, 3> Ring;
+	const SInputLink Copy{true, false};
+	const SInputLink Own{true, true};
+	const auto Capture = [&](int Tick, int Value, SInputLink Link) {
+		Ring.WriteBuffer()[0] = Value;
+		Ring.Publish(Tick, {Tick, 2, 33}, true, Link);
+	};
+	Capture(30, 1, Copy);
+	Capture(30, 2, Own);
+	Capture(29, 3, {});
+	ASSERT_NE(Ring.Latest(30), nullptr);
+	EXPECT_EQ(*Ring.Latest(30), 1);
+	EXPECT_EQ(Ring.LinkAt(30), Copy);
+	EXPECT_EQ(Ring.LinkAt(29), SInputLink{});
+	EXPECT_EQ(Ring.LinkAt(31), SInputLink{});
+	Capture(31, 4, Copy);
+	EXPECT_EQ(*Ring.Latest(30), 2);
+	EXPECT_EQ(Ring.LinkAt(30), Own);
+	Ring.Rebase(31);
+	EXPECT_EQ(*Ring.Latest(31), 2);
+	EXPECT_EQ(Ring.LinkAt(31), SInputLink{});
+	EXPECT_EQ(Ring.LinkAt(30), Own);
+	Ring.Reset();
+	EXPECT_EQ(Ring.LinkAt(30), SInputLink{});
+}
+
+TEST(QmInputRing, LocalInputLinksAreNotPacketPayloadOrTransmissionFeedback)
+{
+	CInputRing<2, 3> Ring;
+	const SInputLink Own{true, true};
+	Ring.WriteBuffer()[0] = 61;
+	Ring.PacketBuffer()[0] = 92;
+	Ring.Send(32, {400, 5}, 27, 1, [](int Ack, int Tick, std::span<const int> Data) {
+		EXPECT_EQ(Ack, 27);
+		EXPECT_EQ(Tick, 32);
+		EXPECT_EQ(Data.size(), 1u);
+		EXPECT_EQ(Data[0], 92);
+		return std::optional<int64_t>{}; }, Own);
+	EXPECT_EQ(Ring.LinkAt(32), Own);
+	ASSERT_NE(Ring.Latest(32), nullptr);
+	EXPECT_EQ(*Ring.Latest(32), 61);
+	EXPECT_EQ(Ring.SentAt(32), nullptr);
+	EXPECT_EQ(Ring.LinkAt(33), SInputLink{});
+}
+
 TEST(QmInputRing, ReplacingLowerSlotRevealsOtherSendAtSameTick)
 {
 	CInputRing<2, 3> Ring;

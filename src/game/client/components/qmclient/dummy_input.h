@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_DUMMY_INPUT_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_DUMMY_INPUT_H
 
+#include <engine/client/enums.h>
+
 #include <generated/protocol.h>
 
 #include <game/client/components/qmclient/input_state.h>
@@ -24,6 +26,15 @@ class CQpiDummyButtons
 
 public:
 	bool Held() const { return m_Jump || m_Fire || m_Hook; }
+
+	SInputLink Link(bool Copy, bool OwnButtons) const
+	{
+		if(!Copy)
+			return {};
+		if(OwnButtons)
+			return {true, true};
+		return {true, false, m_Hook, m_Jump, m_Fire};
+	}
 
 	void LeaveHammer(CNetObj_PlayerInput &Dummy, int LastHammer)
 	{
@@ -93,6 +104,8 @@ struct SDummyInputRoute
 	int m_AimY = 0;
 
 	bool Active() const { return m_Copy || m_Control; }
+
+	SInputLink Link(const CQpiDummyButtons &Buttons = {}) const { return Buttons.Link(m_Copy, m_Control); }
 
 	// 返回独立控制的按钮是否发生变化。普通复制移动仍由主号发包节拍驱动。
 	[[nodiscard]] bool Apply(CNetObj_PlayerInput &Dummy, const CNetObj_PlayerInput &Physical, const CNetObj_PlayerInput &Sample, const CNetObj_PlayerInput &Last, CQpiDummyButtons *pButtons = nullptr) const
@@ -176,6 +189,23 @@ struct SDummyInputRoute
 		Previous.m_Jump = Current.m_Jump;
 		Previous.m_Fire = Current.m_Fire;
 		Previous.m_Hook = Current.m_Hook;
+		return Previous;
+	}
+
+	// 对照分支只推迟来自主控的新动作。独立短按的松开和接回复制移动在同拍发生时，
+	// 不能让分身继续挂住一拍，也不能把主控刚按下的跳跃提前复制给它。
+	static CNetObj_PlayerInput DelayedCopy(SInputLink Link, CNetObj_PlayerInput Previous, const CNetObj_PlayerInput &Current, const CNetObj_PlayerInput *pHeldMain)
+	{
+		if(!Link.m_Copy)
+			return Current;
+		if(Link.m_OwnButtons)
+			return DelayedCopyWithIndependentButtons(Previous, Current);
+		if(Link.m_ReleaseHook)
+			Previous.m_Hook = pHeldMain ? pHeldMain->m_Hook : 0;
+		if(Link.m_ReleaseJump)
+			Previous.m_Jump = pHeldMain ? pHeldMain->m_Jump : 0;
+		if(Link.m_ReleaseFire)
+			Previous.m_Fire = QmInputCounterAfterEvent(Previous.m_Fire, 0);
 		return Previous;
 	}
 

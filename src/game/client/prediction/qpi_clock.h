@@ -147,6 +147,12 @@ class CQpiClock
 	};
 	SFreezeTransition m_Freeze;
 
+	struct SAdvance
+	{
+		SLead m_Lead;
+		SFreezeTransition m_Freeze;
+	};
+
 	float RiskAt(int Tick, float Difference) const
 	{
 		// 反打、跳跃、松钩本来就会和“再按一拍”得到不同轨迹。只要服务器持续
@@ -308,10 +314,12 @@ public:
 		return Last >= 0 && Last < FinalTick && static_cast<int64_t>(FinalTick) - Last < CAPACITY ? Last + 1 : FinalTick;
 	}
 
-	SLead BeginAdvance() const { return m_Lead; }
+	SAdvance BeginAdvance() const { return {m_Lead, m_Freeze}; }
 
-	void Advance(SLead &Lead, int Tick, float Divergence) const
+	void Advance(SAdvance &Pending, int Tick, float Divergence, std::optional<float> FreezeLag = std::nullopt) const
 	{
+		auto &Lead = Pending.m_Lead;
+		const bool First = Lead.m_Predicted < 0;
 		if(Tick < Lead.m_Predicted)
 			return;
 		const auto Step = [&](int Current, float RiskSample) {
@@ -329,19 +337,81 @@ public:
 			while(static_cast<int64_t>(Tick) - Lead.m_Predicted > 1)
 				Step(Lead.m_Predicted + 1, 0.0f);
 		Step(Tick, Divergence);
+		// 没有真实角色状态的缺拍只恢复风险，不虚构冻解事件。
+		Pending.m_Freeze.Publish(Lead, FreezeLag, First);
 	}
 
-	void Publish(int Tick, float Divergence, SLead Lead, std::optional<float> FreezeLag = std::nullopt)
+	void Publish(int Tick, float Divergence, SAdvance Pending, std::optional<float> FreezeLag = std::nullopt)
 	{
-		if(Tick < m_Lead.m_Predicted)
+		if(Tick < m_Lead.m_Predicted || Tick < Pending.m_Lead.m_Predicted)
 			return;
-		const bool First = m_Lead.m_Predicted < 0;
-		Advance(Lead, Tick, Divergence);
-		m_Lead = Lead;
-		m_Freeze.Publish(m_Lead, FreezeLag, First);
+		Advance(Pending, Tick, Divergence, FreezeLag);
+		m_Lead = Pending.m_Lead;
+		m_Freeze = Pending.m_Freeze;
 	}
 
 	void Publish(int Tick, float Divergence) { Publish(Tick, Divergence, BeginAdvance()); }
+
+	struct SFreezeSample
+	{
+		int m_Remaining;
+		int m_Accumulated;
+
+		template<typename TCharacter>
+		static SFreezeSample Capture(const TCharacter &Character)
+		{
+			return {static_cast<int>(std::clamp<int64_t>(Character.m_FreezeTime, 0, std::numeric_limits<int>::max())), Character.m_FreezeAccumulation};
+		}
+
+		float Amount(int FutureAlive, int Delay) const
+		{
+			if(m_Remaining <= 0 || Delay <= 0)
+				return 1.0f;
+			const int64_t Adjust = std::min<int64_t>(m_Remaining, static_cast<int64_t>(m_Accumulated) - std::max(0, FutureAlive));
+			return 1.0f - std::clamp(Adjust / static_cast<float>(Delay), 0.0f, 1.0f);
+		}
+	};
+
+	// 追帧只保留真实跨过的常规拍。等末拍的解冻外推完成后复用同一条未来轨迹，
+	// 不为每个中间结果再复制或推进一份世界，也不在预测中断时改变显示时钟。
+	class CReplay
+	{
+		struct SStep
+		{
+			int m_Tick;
+			float m_Divergence;
+			SFreezeSample m_Freeze;
+		};
+		std::array<SStep, CAPACITY> m_aSteps;
+		int m_Count = 0;
+
+	public:
+		void Record(int Tick, float Divergence, SFreezeSample Freeze)
+		{
+			// FirstProbeTick 最多回看 CAPACITY - 1 拍，末拍由 Publish 单独处理。
+			if(m_Count < CAPACITY)
+				m_aSteps[m_Count++] = {Tick, Divergence, Freeze};
+		}
+
+		template<typename TLag>
+		void Publish(CQpiClock &Clock, int Tick, float Divergence, SFreezeSample Final, int FutureAlive, int Delay, TLag Lag) const
+		{
+			const auto Freeze = [&](SFreezeSample Sample, int Age) -> std::optional<float> {
+				if(Delay <= 0 || Sample.m_Remaining <= 0)
+					return std::nullopt;
+				// 解冻首个可操作拍的存活累计从 2 起步。更早的外推终点还没有这次解冻。
+				const int Alive = Age == 0 || FutureAlive > Age + 1 ? FutureAlive - Age : 0;
+				return Lag(Sample.Amount(Alive, Delay));
+			};
+			auto Pending = Clock.BeginAdvance();
+			for(int i = 0; i < m_Count; ++i)
+			{
+				const auto &Step = m_aSteps[i];
+				Clock.Advance(Pending, Step.m_Tick, Step.m_Divergence, Freeze(Step.m_Freeze, Tick - Step.m_Tick));
+			}
+			Clock.Publish(Tick, Divergence, Pending, Freeze(Final, 0));
+		}
+	};
 
 	float PresentationOffset(float Intra) const
 	{

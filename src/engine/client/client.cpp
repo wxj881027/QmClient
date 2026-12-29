@@ -1223,7 +1223,8 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 		if(RecoveryOnly && !Recover)
 			continue;
 		int *pInput = Ring.WriteBuffer();
-		const int Size = GameClient()->OnSnapInput(pInput, Dummy, Force || Recover);
+		const auto Sample = GameClient()->OnSnapInput(pInput, Dummy, Force || Recover);
+		const int Size = Sample.m_Size;
 		if(ViewConn != g_Config.m_ClDummy || Generation != Stream.Generation())
 			return;
 
@@ -1240,9 +1241,8 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 			if(Count > FLAGS_OFFSET && IsSixup())
 				Payload[FLAGS_OFFSET] = PlayerFlags_SixToSeven(Payload[FLAGS_OFFSET]);
 
-			Ring.Send(InputTick, {Frame.m_Window.m_Predicted, Frame.m_AppliedMargin}, Stream.AckTick(), Count, [&](int Ack, int Tick, std::span<const int> Data) {
-				return SendInputPacket(Conn, Ack, Tick, Data);
-			});
+			const auto Transmit = [&](int Ack, int Tick, std::span<const int> Data) { return SendInputPacket(Conn, Ack, Tick, Data); };
+			Ring.Send(InputTick, {Frame.m_Window.m_Predicted, Frame.m_AppliedMargin}, Stream.AckTick(), Count, Transmit, Sample.m_Link);
 			// ugly workaround for dummy. we need to send input with dummy to prevent
 			// prediction time resets. but if we do it too often, then it's
 			// impossible to use grenade with frozen dummy that gets hammered...
@@ -1266,6 +1266,11 @@ const int *CClient::GetInput(int Tick, int IsDummy) const
 uint64_t CClient::InputRevision(int IsDummy) const
 {
 	return m_aInputs[IsDummy ^ g_Config.m_ClDummy].Revision();
+}
+
+SInputLink CClient::InputLinkAt(int Tick, int IsDummy) const
+{
+	return m_aInputs[IsDummy ^ g_Config.m_ClDummy].LinkAt(Tick);
 }
 
 void CClient::GetInputRange(int FirstTick, int IsDummy, std::span<const int *> Inputs) const

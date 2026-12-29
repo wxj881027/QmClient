@@ -90,7 +90,7 @@ void CControls::ReleaseDummyButtons(int Slot)
 void CControls::CancelQpi(int Slot)
 {
 	m_DummyActions.Cancel();
-	m_CopyQpi = false;
+	m_DummyLink = {};
 	m_QpiDummySlot = -1;
 	m_aActionAim[Slot].Reset();
 	if(!m_aQpi[Slot].Sampling())
@@ -584,13 +584,14 @@ void CControls::OnDummyDisconnect()
 	// 主号可能刚刚松开独立按键，下一包还要发送这次变化。
 	m_aQpiDummyButtons[IClient::CONN_DUMMY] = {};
 	m_QpiDummySlot = -1;
-	m_CopyQpi = false;
+	m_DummyLink = {};
 }
 
 bool CControls::SampleDummyInput(CNetObj_PlayerInput &Output)
 {
 	const int Slot = g_Config.m_ClDummy;
-	const bool Restore = m_aQpi[!Slot].CommitDummy(m_CopyQpi ? &m_aQpi[Slot] : nullptr, m_IndependentButtons, Output);
+	const auto *pMain = m_DummyLink.m_Copy ? &m_aQpi[Slot] : nullptr;
+	const bool Restore = m_aQpi[!Slot].CommitDummy(pMain, m_DummyLink.m_OwnButtons, Output);
 	const bool Buttons = m_aQpiDummyButtons[!Slot].TakeSend();
 	return Restore || Buttons;
 }
@@ -598,7 +599,7 @@ bool CControls::SampleDummyInput(CNetObj_PlayerInput &Output)
 int CControls::SnapInput(int *pData, bool Force)
 {
 	const int Slot = g_Config.m_ClDummy;
-	m_CopyQpi = false;
+	m_DummyLink = {};
 	CNetObj_PlayerInput Output;
 	// update player state
 	if(GameClient()->m_Chat.IsActive())
@@ -686,9 +687,8 @@ int CControls::SnapInput(int *pData, bool Force)
 			Route = m_DummyActions.Commit(Client()->PredGameTick(Slot), Route);
 		else
 			m_DummyActions.Cancel();
-		m_CopyQpi = Route.m_Copy && Precision;
-		m_IndependentButtons = Route.m_Control;
 		auto &Buttons = m_aQpiDummyButtons[!Slot];
+		m_DummyLink = Route.Link(Buttons);
 		if(g_Config.m_ClDummyCopyMoves || Route.m_Control || Buttons.Held())
 		{
 			auto &Dummy = GameClient()->m_DummyInput;
@@ -964,7 +964,9 @@ bool CControls::CheckNewInput(bool Precision)
 		const auto Route = m_DummyActions.Preview(DummyRoute(true));
 		const auto &Dummy = GameClient()->m_DummyInput;
 		const auto Preview = Route.Preview(Dummy, Input, m_aLastData[Slot], Buttons);
-		Changed = Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy);
+		const auto Link = Route.Link(Buttons);
+		Changed = Link != m_QpiDummyPreviewLink || Route.NeedsReplay(Preview, m_QpiDummyPreview, Dummy);
+		m_QpiDummyPreviewLink = Link;
 		m_QpiDummyPreview = Preview;
 	}
 

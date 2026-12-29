@@ -1051,6 +1051,81 @@ TEST(QpiFreezeClock, ReaimsAndGroupedTicksDoNotCompoundTheFreezeDelay)
 		EXPECT_FLOAT_EQ(Every.PresentationOffset(Phase), Grouped.PresentationOffset(Phase));
 }
 
+TEST(QpiFreezeClock, EnteringFreezeInsideACatchUpAdvancesEachObservedIntervalExactlyOnce)
+{
+	CQpiClock Every, Grouped;
+	for(auto *pClock : {&Every, &Grouped})
+	{
+		pClock->Bind(0, 1, 50);
+		pClock->Publish(55, 0.0f);
+	}
+	const auto Lag = [](float Amount) { return 2.0f * (1.0f - Amount); };
+	CQpiClock::CReplay Replay;
+	Replay.Record(56, 0.0f, {44, 1});
+	Replay.Record(57, 0.0f, {43, 2});
+	EXPECT_FLOAT_EQ(Grouped.PresentationOffset(1.0f), 1.0f);
+	Replay.Publish(Grouped, 58, 0.0f, {42, 3}, 0, 10, Lag);
+	Every.Publish(56, 0.0f, Every.BeginAdvance(), 0.2f);
+	Every.Publish(57, 0.0f, Every.BeginAdvance(), 0.4f);
+	Every.Publish(58, 0.0f, Every.BeginAdvance(), 0.6f);
+	EXPECT_FLOAT_EQ(Grouped.PresentationOffset(0.0f), 0.5f);
+	EXPECT_FLOAT_EQ(Grouped.PresentationOffset(1.0f), 0.25f);
+	for(float Phase : {0.0f, 0.25f, 0.75f, 1.0f})
+		EXPECT_FLOAT_EQ(Grouped.PresentationOffset(Phase), Every.PresentationOffset(Phase));
+
+	CQpiClock::CReplay Reaim;
+	Reaim.Publish(Grouped, 58, 0.0f, {42, 3}, 0, 10, Lag);
+	EXPECT_FLOAT_EQ(Grouped.PresentationOffset(1.0f), 0.25f);
+}
+
+TEST(QpiFreezeClock, SharedThawProjectionKeepsTheFirstAliveStepAndReleasesWithoutDelay)
+{
+	CQpiClock Every, Grouped;
+	for(auto *pClock : {&Every, &Grouped})
+	{
+		pClock->Bind(0, 1, 50);
+		pClock->Publish(55, 0.0f, pClock->BeginAdvance(), 1.0f);
+	}
+	CQpiClock::CReplay Replay;
+	Replay.Record(56, 0.0f, {6, 5});
+	Replay.Record(57, 0.0f, {5, 5});
+	// 末拍外推已恢复 3，前两拍的外推终点依次还没解冻、刚恢复操作。
+	Replay.Publish(Grouped, 58, 0.0f, {4, 4}, 3, 5, [](float Amount) { return 1.0f - Amount; });
+	Every.Publish(56, 0.0f, Every.BeginAdvance(), 1.0f);
+	Every.Publish(57, 0.0f, Every.BeginAdvance(), 0.6f);
+	Every.Publish(58, 0.0f, Every.BeginAdvance(), 0.2f);
+	for(float Phase : {0.0f, 0.5f, 1.0f})
+		EXPECT_FLOAT_EQ(Grouped.PresentationOffset(Phase), Every.PresentationOffset(Phase));
+	CQpiClock::CReplay Thaw;
+	Thaw.Record(59, 0.0f, {3, 3});
+	Thaw.Publish(Grouped, 60, 0.0f, {}, 0, 5, [](float Amount) { return 1.0f - Amount; });
+	EXPECT_FLOAT_EQ(Grouped.PresentationOffset(0.0f), 0.0f);
+	EXPECT_FLOAT_EQ(Grouped.PresentationOffset(1.0f), Grouped.Lead(1.0f));
+}
+
+TEST(QpiFreezeClock, AbortedReplayAndMissingSamplesCannotStartAFictitiousFreeze)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 1, 50);
+	Clock.Publish(55, 0.0f);
+	auto Pending = Clock.BeginAdvance();
+	Clock.Advance(Pending, 56, 0.5f, 2.0f);
+	Clock.Advance(Pending, 57, 1.0f, 3.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(1.0f), 1.0f);
+	CQpiClock::CReplay Newer;
+	int Reads = 0;
+	Newer.Record(58, 0.0f, {});
+	Newer.Publish(Clock, 59, 0.0f, {11, 1}, 0, 5, [&](float Amount) {
+		++Reads;
+		return 1.0f - Amount;
+	});
+	EXPECT_EQ(Reads, 1);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(0.0f), 1.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(1.0f), 0.75f);
+	Clock.Publish(57, 1.0f, Pending, 3.0f);
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(1.0f), 0.75f);
+}
+
 TEST(QpiFreezeClock, ThawReleasesTheActualInputImmediatelyAndSwitchingViewDropsTheRamp)
 {
 	CQpiClock Clock;

@@ -70,6 +70,8 @@ public:
 
 	int SnapInput(int *pData, bool Force = false);
 	bool SampleDummyInput(CNetObj_PlayerInput &Output);
+	SInputLink SampledDummyLink() const { return m_DummyLink; }
+	SInputLink PreviewDummyLink(int Slot) const { return Slot == m_QpiDummySlot ? m_QpiDummyPreviewLink : DummyRoute(true).Link(); }
 	static SDummyInputRoute DummyRoute(bool AllowCopy);
 	void RecordDummyActions(int Slot, const SDummyInputRoute &Before);
 	void LeaveDummyHammer(int LastHammer);
@@ -109,8 +111,8 @@ private:
 	// 在菜单里关闭 QPI 后，仍要把此前按下的钩子的松开动作发出去。
 	bool m_aQpiBoundHook[NUM_DUMMIES]{};
 	CQpiInput m_aQpi[NUM_DUMMIES];
-	bool m_CopyQpi = false;
-	bool m_IndependentButtons = false;
+	SInputLink m_DummyLink = {};
+	SInputLink m_QpiDummyPreviewLink = {};
 	CQmDummyInputOwner m_InputOwner;
 	CQpiDummyActions m_DummyActions;
 	CQpiDummyButtons m_aQpiDummyButtons[NUM_DUMMIES];

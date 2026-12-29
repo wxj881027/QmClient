@@ -1,6 +1,8 @@
 #ifndef ENGINE_CLIENT_INPUT_RING_H
 #define ENGINE_CLIENT_INPUT_RING_H
 
+#include <engine/client/enums.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -56,6 +58,7 @@ private:
 		SENT,
 	};
 	std::array<ESlot, Capacity> m_aSlots{};
+	std::array<SInputLink, Capacity> m_aLinks{};
 	size_t m_Head = 0;
 	size_t m_Count = 0;
 	size_t m_Next = 0;
@@ -133,7 +136,7 @@ public:
 	uint64_t Revision() const { return m_Revision; }
 	int *WriteBuffer() { return m_aaData[m_Write]; }
 
-	void Publish(int Tick, STiming Timing, bool Sent = true)
+	void Publish(int Tick, STiming Timing, bool Sent = true, SInputLink Link = {})
 	{
 		m_PacketWords = 0;
 		Evict();
@@ -152,6 +155,7 @@ public:
 			}
 			m_aOrder[Index(Pos)] = {Tick, static_cast<TIndex>(m_Next), static_cast<TIndex>(m_Write)};
 			m_aTiming[m_Next] = Timing;
+			m_aLinks[m_Next] = Link;
 			++m_Count;
 		}
 		m_Next = (m_Next + 1) % Capacity;
@@ -180,13 +184,13 @@ public:
 	}
 
 	template<typename TSend>
-	void Send(int Tick, STiming Timing, int Ack, size_t Count, TSend &&Transmit)
+	void Send(int Tick, STiming Timing, int Ack, size_t Count, TSend &&Transmit, SInputLink Link = {})
 	{
 		const auto SentAt = Count && Count <= Words ? Transmit(Ack, Tick, std::span<const int>(m_aPacket).first(Count)) : std::nullopt;
 		const bool Sent = SentAt && *SentAt >= 0;
 		Timing.m_Time = Sent ? *SentAt : -1;
 		// 发送失败仍保留本地输入，但不能伪造网络回报样本。
-		Publish(Tick, Timing, Sent);
+		Publish(Tick, Timing, Sent, Link);
 		m_SampledTick = Tick;
 		m_SnapshotRequested = !Sent && Ack < 0;
 		if(Sent)
@@ -254,6 +258,16 @@ public:
 	{
 		const size_t End = After(Tick);
 		return End ? m_aaData[Key(End - 1).m_Data] : nullptr;
+	}
+
+	// 只有这一拍实际取样的动作才能随主控一起推迟。沿用旧包时分身没有新边沿。
+	// 按 Latest 选中的同一槽位取来源，兼容同拍补发、重排和时钟重建。
+	SInputLink LinkAt(int Tick) const
+	{
+		const size_t End = After(Tick);
+		if(!End || Key(End - 1).m_Tick != Tick)
+			return {};
+		return m_aLinks[Key(End - 1).m_Slot];
 	}
 
 	void Range(int FirstTick, std::span<const int *> Inputs) const

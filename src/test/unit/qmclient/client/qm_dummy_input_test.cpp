@@ -901,6 +901,87 @@ TEST(QpiDummyActions, CompleteHookTapKeepsItsAimUntilThePhysicalConnectionIsSamp
 	EXPECT_FALSE(Buttons.Held());
 }
 
+TEST(QpiDummyActions, IndependentTapKeepsItsOwnTimingDuringDelayedCopiedMovement)
+{
+	CQpiDummyActions Actions;
+	CQpiDummyButtons Buttons;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	const SDummyInputRoute Press{true, true, 0, 1, 1};
+	Actions.Record(Copy, Press, -340, 27);
+	Actions.Record(Press, Copy, 0, 0);
+	CNetObj_PlayerInput Previous{}, Main{}, Last{};
+	Previous.m_Direction = -1;
+	Previous.m_Fire = 62;
+	Main.m_Direction = 1;
+	Main.m_TargetX = 452;
+	Main.m_Jump = 1;
+	const auto Preview = Actions.Preview(Copy);
+	const auto Link = Preview.Link(Buttons);
+	EXPECT_NE(Link, Copy.Link(Buttons));
+	EXPECT_TRUE(Link.m_Copy);
+	EXPECT_TRUE(Link.m_OwnButtons);
+	auto Actual = Previous;
+	const auto Committed = Actions.Commit(34, Copy);
+	EXPECT_EQ(Committed.Link(Buttons), Link);
+	ASSERT_TRUE(Committed.Apply(Actual, Main, Main, Last, &Buttons));
+	const auto Held = SDummyInputRoute::DelayedCopy(Link, Previous, Actual, &Last);
+	EXPECT_EQ(Held.m_Direction, -1);
+	EXPECT_EQ(Held.m_Hook, 1);
+	EXPECT_EQ(Held.m_Fire, 63);
+	EXPECT_EQ(Held.m_Jump, 0);
+	EXPECT_EQ(Held.m_TargetX, -340);
+	EXPECT_EQ(Held.m_TargetY, 27);
+
+	const auto Restore = Actions.Commit(35, Copy);
+	const auto Release = Restore.Link(Buttons);
+	EXPECT_TRUE(Release.m_ReleaseHook);
+	EXPECT_TRUE(Release.m_ReleaseFire);
+	EXPECT_FALSE(Release.m_ReleaseJump);
+	Previous = Actual;
+	Main.m_Direction = -1;
+	Main.m_Fire = 1;
+	ASSERT_TRUE(Restore.Apply(Actual, Main, Main, Last, &Buttons));
+	const auto Delayed = SDummyInputRoute::DelayedCopy(Release, Previous, Actual, &Last);
+	EXPECT_EQ(Delayed.m_Direction, 1);
+	EXPECT_EQ(Delayed.m_Hook, 0);
+	EXPECT_EQ(Delayed.m_Fire, 0);
+	EXPECT_EQ(Actual.m_Fire, 1);
+	EXPECT_EQ(Actual.m_Jump, 1);
+	EXPECT_EQ(Delayed.m_Jump, 0);
+	EXPECT_EQ(Restore.Link(Buttons), Copy.Link());
+}
+
+TEST(QpiDummyActions, EndingIndependentControlCanResumeAnAlreadyHeldMainHook)
+{
+	CQpiDummyButtons Buttons;
+	CNetObj_PlayerInput Previous{}, Main{}, Current{};
+	ASSERT_TRUE(Buttons.Apply(Previous, 1, 0, 1));
+	Main.m_Hook = 1;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	const auto Link = Copy.Link(Buttons);
+	const auto Held = SDummyInputRoute::DelayedCopy(Link, Previous, Current, &Main);
+	EXPECT_EQ(Held.m_Hook, 1);
+	EXPECT_EQ(Held.m_Jump, 0);
+	const auto NoPriorMain = SDummyInputRoute::DelayedCopy(Link, Previous, Current, nullptr);
+	EXPECT_EQ(NoPriorMain.m_Hook, 0);
+	EXPECT_EQ(NoPriorMain.m_Jump, 0);
+}
+
+TEST(PredictionPrefix, MatchingButtonValuesCannotReuseAPreviewWithDifferentOwners)
+{
+	CPredictionPrefix Prefix;
+	CNetObj_PlayerInput Main{}, Dummy{};
+	Main.m_Hook = Dummy.m_Hook = 1;
+	const SDummyInputRoute Copy{true, false, 0, 0, 0};
+	const SDummyInputRoute Own{true, true, 0, 0, 1};
+	Prefix.Record(0, &Main, &Dummy);
+	Prefix.Record(1, &Main, &Dummy, true, Own.Link());
+	EXPECT_TRUE(Prefix.InputsMatch(0, &Main, &Dummy));
+	EXPECT_TRUE(Prefix.InputsMatch(1, &Main, &Dummy, true, Own.Link()));
+	EXPECT_FALSE(Prefix.InputsMatch(1, &Main, &Dummy, true, Copy.Link()));
+	EXPECT_FALSE(Prefix.InputsMatch(1, &Main, &Dummy, true));
+}
+
 TEST(QpiDummyActions, SimultaneousJumpAndFireShareOneTickAndLeaveHammerOnlyOnce)
 {
 	CQpiDummyActions Actions;

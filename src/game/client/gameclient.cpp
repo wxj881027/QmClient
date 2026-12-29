@@ -193,6 +193,7 @@ namespace
 		}
 
 		uint64_t Revision() const { return m_pClient->InputRevision(m_Dummy); }
+		SInputLink LinkAt(int Tick) const { return m_pClient->InputLinkAt(Tick, m_Dummy); }
 
 		const CNetObj_PlayerInput *Get(int Tick) const
 		{
@@ -471,8 +472,7 @@ namespace
 	{
 		if(!pLocal || !pExtra || pLocal->m_FreezeTime <= 0 || Delay <= 0)
 			return 1.0f;
-		const int64_t Adjust = std::min(pLocal->m_FreezeTime, static_cast<int64_t>(pLocal->m_FreezeAccumulation) - std::max(0, pExtra->m_AliveAccumulation));
-		return 1.0f - std::clamp(Adjust / static_cast<float>(Delay), 0.0f, 1.0f);
+		return CQpiClock::SFreezeSample::Capture(*pLocal).Amount(pExtra->m_AliveAccumulation, Delay);
 	}
 
 	// 一轮位置发布只取一次视角、预测边界和快速输入偏移。预测前校正和绘制分别创建，
@@ -2091,11 +2091,12 @@ void CGameClient::OnDummySwap()
 	m_IsDummySwapping = 1;
 }
 
-int CGameClient::OnSnapInput(int *pData, bool Dummy, bool Force)
+IGameClient::SInputSample CGameClient::OnSnapInput(int *pData, bool Dummy, bool Force)
 {
 	if(m_FastPractice.Enabled())
-		return m_FastPractice.SnapServerInput(pData, Dummy, Force);
-	return SnapPlayerInput(pData, Dummy, Force);
+		return {m_FastPractice.SnapServerInput(pData, Dummy, Force)};
+	const int Size = SnapPlayerInput(pData, Dummy, Force);
+	return {Size, Dummy && !g_Config.m_ClDummyHammer ? m_Controls.SampledDummyLink() : SInputLink{}};
 }
 
 int CGameClient::SnapPlayerInput(int *pData, bool Dummy, bool Force)
@@ -5944,6 +5945,8 @@ void CGameClient::OnPredict()
 		}
 		return DummyFirst;
 	};
+	// 即使输入值相同，独立出钩和复制出钩也有不同的对照轨迹。只影响预览，不撤销常规世界。
+	const auto PreviewLink = Qpi && pDummyChar && !g_Config.m_ClDummyHammer ? m_Controls.PreviewDummyLink(DummyTee) : SInputLink{};
 	bool ReuseFastInput = Reuse == EReuse::COMPLETE;
 	if(ReuseFastInput)
 	{
@@ -5953,7 +5956,7 @@ void CGameClient::OnPredict()
 			const CNetObj_PlayerInput *pOther;
 			CNetObj_PlayerInput OtherFast{};
 			const bool DummyFirst = ResolveInputs(Tick, pMain, pOther, OtherFast);
-			if(!m_PredictionPrefix.InputsMatch(Tick - FirstTick, pMain, pOther, DummyFirst))
+			if(!m_PredictionPrefix.InputsMatch(Tick - FirstTick, pMain, pOther, DummyFirst, PreviewLink))
 			{
 				ReuseFastInput = false;
 				break;
@@ -5966,7 +5969,7 @@ void CGameClient::OnPredict()
 	if(Qpi && !ReuseFastInput)
 		m_QpiFrame.Invalidate();
 	auto PreInputs = PredictionPreInputs();
-	auto QpiAdvance = m_QpiClock.BeginAdvance();
+	CQpiClock::CReplay QpiReplay;
 	const int FirstProbeTick = Qpi ? m_QpiClock.FirstProbeTick(FinalTickRegular) : FinalTickRegular;
 	float Divergence = 0.0f;
 	bool RealPredTick = false;
@@ -6031,7 +6034,7 @@ void CGameClient::OnPredict()
 		CNetObj_PlayerInput DummyFastInput{};
 		const bool DummyFirst = ResolveInputs(Tick, pInputData, pDummyInputData, DummyFastInput);
 		if(TrackPrefix)
-			m_PredictionPrefix.Record(Tick - FirstTick, pInputData, pDummyInputData, Tick > FinalTickRegular && DummyFirst);
+			m_PredictionPrefix.Record(Tick - FirstTick, pInputData, pDummyInputData, Tick > FinalTickRegular && DummyFirst, CaptureQpi ? PreviewLink : SInputLink{});
 
 		// 比较已提交边沿与实时预览。保持上一份真实输入一拍，分身只在复制移动时一起延后。
 		bool CompareQpi = false;
@@ -6049,16 +6052,14 @@ void CGameClient::OnPredict()
 			{
 				const auto *pHeldDummy = pDummyInputData;
 				CNetObj_PlayerInput Combined;
-				if(DummyInputs && pDummyChar && g_Config.m_ClDummyCopyMoves && !g_Config.m_ClDummyHammer)
+				// 历史动作沿用组包时的归属。一次短按可能已松开控制键，配置不再代表本拍输入。
+				const auto Link = CaptureQpi ? PreviewLink : (DummyInputs ? DummyInputs->LinkAt(Tick) : SInputLink{});
+				if(DummyInputs && pDummyChar && pDummyInputData && Link.m_Copy)
 				{
-					pHeldDummy = DummyInputs->Get(Tick - 1);
-					if(g_Config.m_ClDummyControl && pDummyInputData)
-					{
-						// 刚接管分身时输入环里可能还没有上一包，方向和切枪沿用物理世界中的上一份输入。
-						const auto &Previous = pHeldDummy ? *pHeldDummy : *pDummyChar->LatestInput();
-						Combined = SDummyInputRoute::DelayedCopyWithIndependentButtons(Previous, *pDummyInputData);
-						pHeldDummy = &Combined;
-					}
+					// 刚接管分身时还可能没有上一包。先使用物理世界中这条连接的最后一份输入。
+					const auto *pPrevious = DummyInputs->Get(Tick - 1);
+					Combined = SDummyInputRoute::DelayedCopy(Link, pPrevious ? *pPrevious : *pDummyChar->LatestInput(), *pDummyInputData, pHeld);
+					pHeldDummy = &Combined;
 				}
 				const SPredictionInputs Held{pHeld, pHeldDummy, pHeldDummy && DummyFirst};
 				if(TrackHook)
@@ -6098,7 +6099,7 @@ void CGameClient::OnPredict()
 				m_QpiBranch.ObserveHook(World, m_Snap.m_LocalClientId, QpiDummyId, pInputData, CompareQpi);
 			if(Tick < FinalTickRegular)
 			{
-				m_QpiClock.Advance(QpiAdvance, Tick, Divergence);
+				QpiReplay.Record(Tick, Divergence, CQpiClock::SFreezeSample::Capture(*pLocalChar));
 				Divergence = 0.0f;
 			}
 		}
@@ -6339,14 +6340,17 @@ void CGameClient::OnPredict()
 			Future.m_Frozen = pChar->m_FreezeTime != 0;
 			Future.m_Dead = pChar->m_PredictedDead;
 			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, Alive ? pRegular->Core() : nullptr, Alive ? pRegular->GetOverriddenTuneZone() : -1);
-		std::optional<float> FreezeLag;
-		if(m_InputPreview.m_FreezeDelay > 0 && pRegular && pRegular->m_FreezeTime > 0)
-		{
-			const auto Window = Client()->PredictionWindow().Presented(FinalTickRegular, Client()->PredIntraGameTick(LocalTee));
-			const float Amount = FreezePredictionAmount(pRegular, m_ExtraPredictedWorld.GetCharacterById(LocalId), m_InputPreview.m_FreezeDelay);
-			FreezeLag = Window.Lag(Amount, m_InputPreview.m_MaxFreezeLag);
-		}
-		m_QpiClock.Publish(FinalTickRegular, Divergence, QpiAdvance, FreezeLag);
+		const int Delay = m_InputPreview.m_FreezeDelay;
+		auto Freeze = pRegular ? CQpiClock::SFreezeSample::Capture(*pRegular) : CQpiClock::SFreezeSample{};
+		const auto *pExtra = Delay > 0 && Freeze.m_Remaining > 0 ? m_ExtraPredictedWorld.GetCharacterById(LocalId) : nullptr;
+		if(!pExtra)
+			Freeze.m_Accumulated = 0;
+		std::optional<SPredictionWindow> Window;
+		QpiReplay.Publish(m_QpiClock, FinalTickRegular, Divergence, Freeze, pExtra ? pExtra->m_AliveAccumulation : 0, Delay, [&](float Amount) {
+			if(!Window)
+				Window = Client()->PredictionWindow().Presented(FinalTickRegular, Client()->PredIntraGameTick(LocalTee));
+			return Window->Lag(Amount, m_InputPreview.m_MaxFreezeLag);
+		});
 	}
 	m_PreviousPrediction.ConfirmView();
 	if(TrackPrefix && m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed))
