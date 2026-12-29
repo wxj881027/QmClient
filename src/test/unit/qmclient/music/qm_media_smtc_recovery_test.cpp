@@ -41,6 +41,48 @@ namespace
 	};
 }
 
+TEST(QmMediaPublication, NewPlaybackSupersedesOldStateWhileArtCanWaitForGraphics)
+{
+	CSystemMediaControls::CPlaybackPublication Published;
+	CSystemMediaControls::SPlayback Worker, Main;
+	EXPECT_FALSE(Published.Pending(true));
+	Worker.m_CanSetVolume = true;
+	Worker.m_VolumeGeneration = 21;
+	Published.Publish(Worker);
+	EXPECT_TRUE(Published.AcceptsVolume(21));
+	Worker.m_VolumeGeneration = 22;
+	Worker.m_PositionMs = 650;
+	Published.Publish(Worker);
+	EXPECT_FALSE(Published.AcceptsVolume(21));
+	EXPECT_TRUE(Published.Pending(false));
+	ASSERT_TRUE(Published.Read(Main, true));
+	EXPECT_EQ(Main.m_PositionMs, 650);
+	EXPECT_EQ(Main.m_VolumeGeneration, 22u);
+	EXPECT_FALSE(Published.Pending(false));
+	EXPECT_TRUE(Published.Pending(true));
+	ASSERT_TRUE(Published.Read(Main, false));
+	EXPECT_FALSE(Published.Pending(true));
+}
+
+TEST(QmMediaPublication, DisableCanClearLocalPlaybackAndAWorkerResetDiscardsStaleVolume)
+{
+	CSystemMediaControls::CPlaybackPublication Published;
+	CSystemMediaControls::SPlayback Worker, Main;
+	Worker.m_CanSetVolume = true;
+	Worker.m_VolumeGeneration = 7;
+	Published.Publish(Worker);
+	ASSERT_TRUE(Published.Read(Main, false));
+	EXPECT_FALSE(Published.Pending(false));
+	Main = {};
+	ASSERT_TRUE(Published.Read(Main, false));
+	EXPECT_EQ(Main.m_VolumeGeneration, 7u);
+	Published.Clear();
+	EXPECT_TRUE(Published.Pending(false));
+	EXPECT_FALSE(Published.AcceptsVolume(7));
+	EXPECT_FALSE(Published.Read(Main, false));
+	EXPECT_FALSE(Published.Pending(true));
+}
+
 TEST(QmMediaSmtcRecovery, PendingRequestReturnsWhenTheBudgetExpires)
 {
 	SMediaPoll Poll;

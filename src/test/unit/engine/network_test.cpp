@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <limits>
 #include <vector>
 
 static int UnpackUncompressedPacket(int Size, CNetPacketConstruct *pPacket)
@@ -176,16 +177,19 @@ namespace
 			NETADDR m_Addr;
 			std::vector<unsigned char> m_vBytes;
 			TOKEN m_Token;
+			TOKEN m_Echo;
 		};
 		int64_t m_Now = 0;
+		int64_t m_SubmitDuration = 0;
 		std::vector<TOKEN> m_vRequests;
 		std::vector<SSent> m_vSent;
 
 		int64_t Now() const override { return m_Now; }
 		void Request(const NETADDR &, TOKEN RequestToken) override { m_vRequests.push_back(RequestToken); }
-		void Send(const NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, TOKEN) override
+		void Send(const NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, TOKEN ResponseToken) override
 		{
-			m_vSent.push_back({Addr, {Data.begin(), Data.end()}, Token});
+			m_Now += m_SubmitDuration;
+			m_vSent.push_back({Addr, {Data.begin(), Data.end()}, Token, ResponseToken});
 		}
 	};
 }
@@ -423,4 +427,63 @@ TEST(NetTokenCache, OutOfOrderRepliesKeepTheRightPayloadAfterGrowthAndCompaction
 	Cache.AddToken(&aServers[1], 73, Transport.m_vRequests[1]);
 	ASSERT_EQ(Transport.m_vSent.size(), aServers.size() - 1);
 	EXPECT_EQ(Transport.m_vSent.back().m_Addr, aServers[1]);
+}
+
+TEST(NetTokenCache, DeferredTimeFollowsTheMatchingQueryAndExpiresWithItsAddress)
+{
+	CTokenTransport Transport;
+	CNetTokenCache Cache(Transport);
+	CNetChunk Query{};
+	Query.m_Address.type = NETTYPE_IPV4 | NETTYPE_TW7;
+	Query.m_Address.port = 8303;
+	Query.m_Address.ip[0] = 127;
+	unsigned char Data = 10;
+	Query.m_pData = &Data;
+	Query.m_DataSize = 1;
+	constexpr int64_t Ms = time_freq() / 1000;
+	Transport.m_Now = 10 * Ms;
+	int64_t SentAt = 123;
+	EXPECT_FALSE(Cache.SendPacketConnless(&Query, &SentAt));
+	EXPECT_EQ(SentAt, -1);
+	ASSERT_EQ(Transport.m_vRequests.size(), 1u);
+
+	Transport.m_Now = 37 * Ms;
+	// 模拟系统调用耗时，测量起点仍是交给系统之前。
+	Transport.m_SubmitDuration = 2 * Ms;
+	Cache.AddToken(&Query.m_Address, 31, Transport.m_vRequests.front());
+	ASSERT_EQ(Transport.m_vSent.size(), 1u);
+	const TOKEN Echo = Transport.m_vSent.front().m_Echo;
+	EXPECT_EQ(Cache.DeferredSentAt(Query.m_Address, Echo), 37 * Ms);
+	EXPECT_EQ(Cache.DeferredSentAt(Query.m_Address, Echo ^ 1u), -1);
+	NETADDR Other = Query.m_Address;
+	++Other.port;
+	EXPECT_EQ(Cache.DeferredSentAt(Other, Echo), -1);
+
+	// 后续命中缓存的请求立即提交，不能覆盖仍在途的首个查询。
+	EXPECT_TRUE(Cache.SendPacketConnless(&Query, &SentAt));
+	EXPECT_EQ(SentAt, 39 * Ms);
+	EXPECT_EQ(Transport.m_Now, 41 * Ms);
+	ASSERT_EQ(Transport.m_vSent.size(), 2u);
+	Cache.AddToken(&Query.m_Address, 32);
+	EXPECT_EQ(Cache.DeferredSentAt(Query.m_Address, Echo), 37 * Ms);
+	Transport.m_Now = 37 * Ms + NET_TOKENCACHE_ADDRESSEXPIRY * time_freq();
+	Cache.Update();
+	EXPECT_EQ(Cache.DeferredSentAt(Query.m_Address, Echo), -1);
+	EXPECT_EQ(Cache.GetToken(&Query.m_Address), 32u);
+}
+
+TEST(NetReplyTiming, OnlyTheActualQueryRoundTripCountsAndInvalidIntervalsCannotWrap)
+{
+	constexpr int64_t Ms = time_freq() / 1000;
+	const SNetConnlessTiming Direct{88 * Ms + Ms / 2};
+	EXPECT_EQ(Direct.LatencyMs(66 * Ms), 22);
+	const SNetConnlessTiming Deferred{88 * Ms + Ms / 2, 79 * Ms};
+	EXPECT_EQ(Deferred.LatencyMs(66 * Ms), 9);
+	EXPECT_EQ(Direct.LatencyMs(-1), -1);
+	EXPECT_EQ(Direct.LatencyMs(89 * Ms), -1);
+	EXPECT_EQ(SNetConnlessTiming{}.LatencyMs(0), -1);
+	const SNetConnlessTiming Invalid{80 * Ms, 85 * Ms};
+	EXPECT_EQ(Invalid.LatencyMs(60 * Ms), -1);
+	const SNetConnlessTiming LongWait{std::numeric_limits<int64_t>::max()};
+	EXPECT_EQ(LongWait.LatencyMs(0), std::numeric_limits<int>::max());
 }

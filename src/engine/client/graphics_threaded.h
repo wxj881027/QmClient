@@ -760,31 +760,39 @@ public:
 
 	struct SCommand_RenderTileLayer : public SCommand
 	{
-		SCommand_RenderTileLayer() :
-			SCommand(CMD_RENDER_TILE_LAYER) {}
+		explicit SCommand_RenderTileLayer(bool Repeated = false) :
+			SCommand(Repeated ? CMD_RENDER_BORDER_TILE : CMD_RENDER_TILE_LAYER) {}
 		SState m_State;
-		SColorf m_Color; // the color of the whole tilelayer -- already enveloped
+		SColorf m_Color;
+		int m_BufferContainerIndex = -1;
+		unsigned m_IndicesDrawNum = 0;
+		vec2 m_Offset = vec2(0.0f, 0.0f);
+		vec2 m_Scale = vec2(1.0f, 1.0f);
 
-		// the char offset of all indices that should be rendered, and the amount of renders
-		char **m_pIndicesOffsets;
-		unsigned int *m_pDrawCount;
+		// 偏移按字节存储，数量按索引存储。空指针是索引 0，并不表示空区间。
+		struct SRanges
+		{
+			const void *const *m_ppOffsets;
+			const unsigned *m_pCounts;
+		};
+		static constexpr size_t INLINE_RANGES = 2;
+		struct SShort
+		{
+			const void *m_apOffsets[INLINE_RANGES];
+			unsigned m_aCounts[INLINE_RANGES];
+		};
+		union
+		{
+			SShort m_Short{};
+			SRanges m_Long;
+		};
 
-		int m_IndicesDrawNum;
-		int m_BufferContainerIndex;
-	};
-
-	struct SCommand_RenderBorderTile : public SCommand
-	{
-		SCommand_RenderBorderTile() :
-			SCommand(CMD_RENDER_BORDER_TILE) {}
-		SState m_State;
-		SColorf m_Color; // the color of the whole tilelayer -- already enveloped
-		char *m_pIndicesOffset;
-		uint32_t m_DrawNum;
-		int m_BufferContainerIndex;
-
-		vec2 m_Offset;
-		vec2 m_Scale;
+		bool Repeated() const { return m_Cmd == CMD_RENDER_BORDER_TILE; }
+		// 短表直接跟随命令复制，只有在命令已经位于最终地址后才能取得表内指针。
+		SRanges Ranges() const
+		{
+			return m_IndicesDrawNum <= INLINE_RANGES ? SRanges{m_Short.m_apOffsets, m_Short.m_aCounts} : m_Long;
+		}
 	};
 
 	struct SCommand_RenderQuadLayer : public SCommand
@@ -1354,6 +1362,42 @@ public:
 			return true;
 		m_DataBuffer.Rewind(Checkpoint);
 		return false;
+	}
+
+	// 普通层、重复纹理层和边框都沿用原有范围顺序。只有长表才占用数据区。
+	// 返回成功接纳的前缀长度，失败时不留下指向上一提交区的地址。
+	size_t TryRecordTileRanges(SCommand_RenderTileLayer Command, char *const *ppOffsets, const unsigned *pCounts, size_t Count)
+	{
+		if(!Count || !ppOffsets || !pCounts)
+			return 0;
+		using T = SCommand_RenderTileLayer;
+		constexpr size_t RowBytes = sizeof(const void *) + sizeof(unsigned);
+		const size_t Capacity = std::max(T::INLINE_RANGES, m_DataBuffer.DataSize() / RowBytes);
+		const size_t Rows = std::min(Count, Capacity);
+		Command.m_IndicesDrawNum = static_cast<unsigned>(Rows);
+		if(Rows <= T::INLINE_RANGES)
+		{
+			Command.m_Short = {};
+			std::copy_n(ppOffsets, Rows, Command.m_Short.m_apOffsets);
+			std::copy_n(pCounts, Rows, Command.m_Short.m_aCounts);
+			if(!AddCommandUnsafe(Command))
+				return 0;
+		}
+		else
+		{
+			const void **ppStored = nullptr;
+			unsigned *pStoredCounts = nullptr;
+			if(!TryRecord(Command, Rows * RowBytes, [&](void *pData) {
+				   ppStored = static_cast<const void **>(pData);
+				   pStoredCounts = reinterpret_cast<unsigned *>(ppStored + Rows);
+				   Command.m_Long = {ppStored, pStoredCounts};
+			   }))
+				return 0;
+			std::copy_n(ppOffsets, Rows, ppStored);
+			std::copy_n(pCounts, Rows, pStoredCounts);
+		}
+		AddRenderCalls(Rows);
+		return Rows;
 	}
 
 	void BeginBackdropCommands()
@@ -2308,6 +2352,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	// 「GPU 资源已经被丢弃」的版本号：设备重建、以及引擎自身重建内部资源时都会自增。
 	uint32_t m_GraphicsResourcesResetVersion = 0;
 
+	void SubmitTileRanges(CCommandBuffer::SCommand_RenderTileLayer &Command, int Container, const ColorRGBA &Color, char *const *ppOffsets, const unsigned *pCounts, size_t Count);
+
 	template<typename TSprite>
 	void SubmitSprites(int ContainerIndex, int QuadOffset, int DrawCount, const TSprite *pSprites);
 
@@ -2627,6 +2673,7 @@ public:
 	void FlushVerticesTex3D() override;
 
 	void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) override;
+	void RenderRepeatedTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char *const *ppOffsets, const unsigned *pCounts, size_t Count) override;
 	void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) override;
 	void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) override;
 	bool SupportsTextStream() const override { return m_TextStream; }

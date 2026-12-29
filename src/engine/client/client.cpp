@@ -2813,7 +2813,7 @@ void CClient::PollMapLoad()
 	SendReady(CONN_MAIN);
 }
 
-void CClient::ProcessConnlessPacket(CNetChunk *pPacket)
+void CClient::ProcessConnlessPacket(CNetChunk *pPacket, const SNetConnlessTiming &Timing)
 {
 	// server info
 	if(pPacket->m_DataSize >= (int)sizeof(SERVERBROWSE_INFO))
@@ -2830,7 +2830,7 @@ void CClient::ProcessConnlessPacket(CNetChunk *pPacket)
 		{
 			void *pData = (unsigned char *)pPacket->m_pData + sizeof(SERVERBROWSE_INFO);
 			int DataSize = pPacket->m_DataSize - sizeof(SERVERBROWSE_INFO);
-			ProcessServerInfo(Type, &pPacket->m_Address, pData, DataSize);
+			ProcessServerInfo(Type, &pPacket->m_Address, pData, DataSize, Timing);
 		}
 	}
 }
@@ -2843,7 +2843,7 @@ static int SavedServerInfoType(int Type)
 	return Type;
 }
 
-void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, int DataSize)
+void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, int DataSize, const SNetConnlessTiming &Timing)
 try
 {
 	CServerBrowser::CServerEntry *pEntry = m_ServerBrowser.Find(*pFrom);
@@ -2982,7 +2982,7 @@ try
 	{
 		if(!DuplicatedPacket && (!pEntry || !pEntry->m_GotInfo || SavedType >= pEntry->m_Info.m_Type))
 		{
-			m_ServerBrowser.OnServerInfoUpdate(*pFrom, Token, &Info);
+			m_ServerBrowser.OnServerInfoUpdate(*pFrom, Token, &Info, &Timing);
 		}
 
 		// Player info is irrelevant for the client (while connected),
@@ -3018,9 +3018,9 @@ try
 					ValidPong = Token == m_CurrentServerPingToken;
 				}
 			}
-			if(ValidPong)
+			const int LatencyMs = ValidPong ? Timing.LatencyMs(m_CurrentServerCurrentPingTime) : -1;
+			if(LatencyMs >= 0)
 			{
-				int LatencyMs = (time_get() - m_CurrentServerCurrentPingTime) * 1000 / time_freq();
 				m_ServerBrowser.SetCurrentServerPing(*pServerAddr, LatencyMs);
 				m_CurrentServerInfo.m_Latency = LatencyMs;
 				m_CurrentServerPingInfoType = SavedType;
@@ -4314,7 +4314,7 @@ void CClient::PumpNetwork()
 			if(PerfEnabled)
 			{
 				CPerfTimer ProcessTimer;
-				ProcessConnlessPacket(&Packet);
+				ProcessConnlessPacket(&Packet, Turn.ConnlessTiming());
 				const double ProcessMs = ProcessTimer.ElapsedMs();
 				aNetworkProcessMs[Conn] += ProcessMs;
 				if(ProcessMs > MaxNetworkProcessMs)
@@ -4328,7 +4328,7 @@ void CClient::PumpNetwork()
 			}
 			else
 			{
-				ProcessConnlessPacket(&Packet);
+				ProcessConnlessPacket(&Packet, Turn.ConnlessTiming());
 			}
 			return Status;
 		}
@@ -5218,9 +5218,10 @@ void CClient::Update()
 				if(!m_ServerCapabilities.m_PingEx)
 				{
 					const NETADDR *pServerAddr = ServerAddress();
+					int64_t SentAt = -1;
 					if(pServerAddr)
-						m_ServerBrowser.RequestCurrentServerWithRandomToken(*pServerAddr, &m_CurrentServerPingBasicToken, &m_CurrentServerPingToken);
-					m_CurrentServerCurrentPingTime = NowPing;
+						SentAt = m_ServerBrowser.RequestCurrentServerWithRandomToken(*pServerAddr, &m_CurrentServerPingBasicToken, &m_CurrentServerPingToken);
+					m_CurrentServerCurrentPingTime = SentAt >= 0 ? SentAt : NowPing;
 				}
 				else
 				{

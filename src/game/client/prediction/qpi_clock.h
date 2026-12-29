@@ -8,29 +8,35 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 // 网络发包时钟由引擎维护。此处只选取相邻两条真实物理轨迹的显示时刻，绝不改变输入 tick。
 class CQpiClock
 {
+	static constexpr int CAPACITY = 2 * SERVER_TICK_SPEED;
+	// 每拍只保存与本地操作真正相连的角色。满载时只淘汰最早的关联样本。
+	static constexpr int PEER_CAPACITY = MAX_CLIENTS + CAPACITY * 2;
+	static_assert(PEER_CAPACITY <= std::numeric_limits<uint16_t>::max());
+
 	struct SEntry
 	{
 		SQpiOutcome m_Outcome{};
-		int m_Tick = -1;
-		int m_FirstPeer = 0;
-		int m_PeerCount = 0;
+		uint16_t m_FirstPeer = 0;
+		uint16_t m_PeerCount = 0;
 	};
 	struct SPeer
 	{
 		SQpiOutcome m_Outcome{};
 		int m_Tick = -1;
-		int m_Id = -1;
+		uint16_t m_Id = 0;
+		uint16_t m_Generation = 0;
 	};
-	static constexpr int CAPACITY = 2 * SERVER_TICK_SPEED;
+
+	// 切换视角只清连续的时刻表，旧的结果和关联范围随之不可见。玩家重生只更新自己的代数。
+	std::array<int, CAPACITY> m_aTicks;
+	std::array<uint16_t, MAX_CLIENTS> m_aPeerGenerations{};
 	std::array<SEntry, CAPACITY> m_aHistory{};
-	// 每拍只保存与本地操作真正相连的角色，避免按 tick × 全服人数预留空间。
-	// 满载时只淘汰最早的关联样本，不影响本人的历史与物理重演。
-	static constexpr int PEER_CAPACITY = MAX_CLIENTS + CAPACITY * 2;
 	std::array<SPeer, PEER_CAPACITY> m_aPeers{};
 	int m_NextPeer = 0;
 
@@ -160,10 +166,22 @@ class CQpiClock
 	}
 
 public:
+	CQpiClock() { m_aTicks.fill(-1); }
+
 	void Reset()
 	{
-		if(m_Slot >= 0)
-			*this = {};
+		if(m_Slot < 0)
+			return;
+		m_aTicks.fill(-1);
+		m_NextPeer = 0;
+		m_Slot = -1;
+		m_LocalId = -1;
+		m_Snapshot = -1;
+		m_LastTiming = -1;
+		m_Correction = {};
+		m_ArrivalRisk = {};
+		m_Lead = {};
+		m_Freeze = {};
 	}
 
 	bool Bind(int Slot, int LocalId, int Snapshot, int Predicted = -1)
@@ -194,11 +212,12 @@ public:
 	{
 		if(Tick < 0 || Tick <= m_Snapshot || (int64_t)Tick - m_Snapshot >= CAPACITY)
 			return false;
-		auto &Entry = m_aHistory[Tick % CAPACITY];
+		const int Slot = Tick % CAPACITY;
 		// 同一 tick 收到更晚的消息后会重预测，不能用校正过的结果覆盖首次预测。
-		if(Entry.m_Tick == Tick)
+		if(m_aTicks[Slot] == Tick)
 			return false;
-		Entry = {Read(), Tick, m_NextPeer, 0};
+		m_aHistory[Slot] = {Read(), static_cast<uint16_t>(m_NextPeer), 0};
+		m_aTicks[Slot] = Tick;
 		return true;
 	}
 
@@ -206,11 +225,12 @@ public:
 	{
 		if(Tick < 0 || Tick <= m_Snapshot || Id == m_LocalId || Id < 0 || Id >= MAX_CLIENTS)
 			return;
-		auto &Entry = m_aHistory[Tick % CAPACITY];
-		if(Entry.m_Tick != Tick || Entry.m_PeerCount >= MAX_CLIENTS ||
+		const int Slot = Tick % CAPACITY;
+		auto &Entry = m_aHistory[Slot];
+		if(m_aTicks[Slot] != Tick || Entry.m_PeerCount >= MAX_CLIENTS ||
 			(Entry.m_FirstPeer + Entry.m_PeerCount) % PEER_CAPACITY != m_NextPeer)
 			return;
-		m_aPeers[m_NextPeer] = {Outcome, Tick, Id};
+		m_aPeers[m_NextPeer] = {Outcome, Tick, static_cast<uint16_t>(Id), m_aPeerGenerations[Id]};
 		m_NextPeer = (m_NextPeer + 1) % PEER_CAPACITY;
 		++Entry.m_PeerCount;
 	}
@@ -221,10 +241,13 @@ public:
 			return;
 		if(Id == m_LocalId)
 			Reset();
-		else
+		else if(Id >= 0 && Id < MAX_CLIENTS && ++m_aPeerGenerations[Id] == 0)
+		{
+			// 极端情况下同一编号反复重生，代数回绕前的样本也不能再次生效。
 			for(auto &Peer : m_aPeers)
 				if(Peer.m_Id == Id)
 					Peer.m_Tick = -1;
+		}
 	}
 
 	template<typename F>
@@ -233,9 +256,10 @@ public:
 		if(Tick < 0 || Tick <= m_Snapshot || m_LocalId < 0)
 			return false;
 		m_Snapshot = Tick;
-		const auto &Entry = m_aHistory[Tick % CAPACITY];
-		if(Entry.m_Tick != Tick)
+		const int Slot = Tick % CAPACITY;
+		if(m_aTicks[Slot] != Tick)
 			return false;
+		const auto &Entry = m_aHistory[Slot];
 		const auto Local = Read(m_LocalId);
 		if(!Local)
 			return false;
@@ -243,8 +267,8 @@ public:
 		for(int i = 0; i < Entry.m_PeerCount && Error < 1.0f; ++i)
 		{
 			const auto &Peer = m_aPeers[(Entry.m_FirstPeer + i) % PEER_CAPACITY];
-			if(Peer.m_Tick == Tick)
-				if(const auto Actual = Read(Peer.m_Id))
+			if(Peer.m_Tick == Tick && Peer.m_Generation == m_aPeerGenerations[Peer.m_Id])
+				if(const auto Actual = Read(static_cast<int>(Peer.m_Id)))
 					Error = std::max(Error, Actual->PeerDifference(Peer.m_Outcome, m_LocalId));
 		}
 		m_Correction.Observe(std::max(Tick, m_Lead.m_Predicted), Error, CORRECTION_DECAY);

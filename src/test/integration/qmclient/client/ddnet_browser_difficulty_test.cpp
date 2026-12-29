@@ -2,10 +2,12 @@
 
 #include <engine/serverbrowser.h>
 
+#include <game/client/components/qmclient/axiom_scores_data.h>
 #include <game/client/components/qmclient/map_difficulty_catalog.h>
 
 #include <gtest/gtest.h>
 #include <test/support/map_http_recorder.h>
+#include <test/support/qm_test_engine.h>
 
 #include <memory>
 #include <stdexcept>
@@ -64,6 +66,27 @@ TEST_F(DdnetBrowserDifficulty, MissingMapIsFetchedOnceAndRestoredFromCache)
 	EXPECT_EQ(Restored.FindForServer(m_Server)->m_Points, 27);
 	Restored.RequestDdnetDifficulty(m_Server, m_Http, m_Now);
 	EXPECT_EQ(m_Http.m_vRequests.size(), 1u);
+}
+
+TEST_F(DdnetBrowserDifficulty, OneNotificationPublishesBothFinishedMapsAndSkipsAnIdleUpdate)
+{
+	CQmRejectingTestEngine Engine;
+	CQmAxiomRequestBudget Budget;
+	Request();
+	m_Now += time_freq();
+	str_copy(m_Server.m_aMap, "Another");
+	Request();
+	ASSERT_EQ(m_Http.m_vRequests.size(), 2u);
+	EXPECT_FALSE(m_Catalog.PollCompleted(Engine, Budget, m_Now));
+	m_Http.m_vRequests[1]->Finish(R"({"name":"Another","type":"Novice","difficulty":1,"points":1})");
+	m_Http.m_vRequests[0]->Finish(R"({"name":"New & Map","type":"Brutal","difficulty":4,"points":27})");
+	ASSERT_TRUE(m_Catalog.PollCompleted(Engine, Budget, m_Now));
+	ASSERT_NE(m_Catalog.FindForServer(m_Server), nullptr);
+	EXPECT_EQ(m_Catalog.FindForServer(m_Server)->m_Points, 1);
+	str_copy(m_Server.m_aMap, "New & Map");
+	ASSERT_NE(m_Catalog.FindForServer(m_Server), nullptr);
+	EXPECT_EQ(m_Catalog.FindForServer(m_Server)->m_Points, 27);
+	EXPECT_FALSE(m_Catalog.PollCompleted(Engine, Budget, m_Now));
 }
 
 TEST_F(DdnetBrowserDifficulty, BundledSqlRemainsAnImmediateOfflineSource)

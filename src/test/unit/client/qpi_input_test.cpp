@@ -278,6 +278,42 @@ TEST(QpiInput, RepeatedCommitKeepsOriginalHookTargetOnReleaseButNotOnNewFire)
 	EXPECT_EQ(Raw.m_TargetX, -38);
 }
 
+TEST(QpiInput, RepeatedSamplesLockTheNewestFireAimUntilAnotherPressEvenAcrossWrap)
+{
+	CQpiInput Queue;
+	Queue.Hook(true, 35, 16);
+	Queue.Hook(false, 0, 0);
+	Queue.Hook(true, 70, -6);
+	Queue.Hook(false, 0, 0);
+	const auto Sample = [&](int Tick, int Fire, int Aim) {
+		CNetObj_PlayerInput Input{};
+		Input.m_TargetX = Aim;
+		Input.m_TargetY = -Aim;
+		Input.m_Fire = Fire;
+		Queue.Commit(Tick, true, true, Input);
+		return Input;
+	};
+
+	EXPECT_EQ(Sample(411, INPUT_STATE_MASK - 1, 10).m_TargetX, 35);
+	// 同拍完整短按刚好跨过计数器回绕，下一次采样只有鼠标位移。
+	EXPECT_EQ(Sample(411, 0, -80).m_TargetX, -80);
+	const auto Repeated = Sample(411, 0, 112);
+	EXPECT_EQ(Repeated.m_TargetX, -80);
+	EXPECT_EQ(Repeated.m_TargetY, 80);
+	EXPECT_EQ(Repeated.m_Hook, 1);
+	EXPECT_EQ(Repeated.m_Fire, 0);
+	EXPECT_EQ(Sample(411, 1, 93).m_TargetX, 93);
+	const auto Released = Sample(411, 2, -27);
+	EXPECT_EQ(Released.m_TargetX, 93);
+	EXPECT_EQ(Released.m_TargetY, -93);
+	EXPECT_EQ(Released.m_Fire, 2);
+	EXPECT_EQ(Sample(412, 2, 55).m_Hook, 0);
+	const auto Next = Sample(413, 2, 99);
+	EXPECT_EQ(Next.m_TargetX, 70);
+	EXPECT_EQ(Next.m_TargetY, -6);
+	EXPECT_EQ(Next.m_Hook, 1);
+}
+
 TEST(QpiInput, ReplacingPendingTapRetargetsPreviewOnlyWhenItsEffectiveAngleChanges)
 {
 	CQpiInput Queue;

@@ -480,14 +480,13 @@ void CRenderLayerTile::RenderTileLayer(const ColorRGBA &Color, const CRenderLaye
 		if(X0 < X1 && Y0 < Y1)
 		{
 			auto &Batch = Visuals.DrawBatch(X0, Y0, X1, Y1, m_vRenderTileLayerRanges);
-			if(Visuals.m_HasRepeatedTiles)
+			if(!Batch.m_vCounts.empty())
 			{
-				// 边框着色器支持重复 UV 和正确的纹理梯度，这里保持世界坐标与缩放不变。
-				for(size_t i = 0; i < Batch.m_vCounts.size(); ++i)
-					Graphics()->RenderBorderTiles(Visuals.m_BufferContainerIndex, Color, Batch.m_vpOffsets[i], vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), Batch.m_vCounts[i] / 6);
+				if(Visuals.m_HasRepeatedTiles)
+					Graphics()->RenderRepeatedTileLayer(Visuals.m_BufferContainerIndex, Color, Batch.m_vpOffsets.data(), Batch.m_vCounts.data(), Batch.m_vCounts.size());
+				else
+					Graphics()->RenderTileLayer(Visuals.m_BufferContainerIndex, Color, Batch.m_vpOffsets.data(), Batch.m_vCounts.data(), Batch.m_vCounts.size());
 			}
-			else if(!Batch.m_vCounts.empty())
-				Graphics()->RenderTileLayer(Visuals.m_BufferContainerIndex, Color, Batch.m_vpOffsets.data(), Batch.m_vCounts.data(), Batch.m_vCounts.size());
 		}
 	}
 

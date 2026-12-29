@@ -28,6 +28,7 @@
 #include <game/client/components/qmclient/skin_source.h>
 #include <game/client/components/qmclient/skin_source_job.h>
 #include <game/client/components/qmclient/skin_source_registry.h>
+#include <game/client/components/qmclient/skin_usage_tracking.h>
 #include <game/client/components/settings_resource_jobs.h>
 #include <game/client/skin.h>
 
@@ -89,6 +90,7 @@ public:
 	class CSkinContainer
 	{
 		friend class CSkins;
+		friend class CQmSkinUploads<CSkinContainer>;
 
 	public:
 		enum class EType
@@ -345,6 +347,8 @@ public:
 		std::unique_ptr<CSkin> m_pSkin = nullptr;
 		std::unique_ptr<CSkin> m_pPendingSkin;
 		std::shared_ptr<CAbstractSkinLoadJob> m_pLoadJob = nullptr;
+		CQmSkinUploads<CSkinContainer>::SEntry m_Upload;
+		void SetLoadJob(std::shared_ptr<CAbstractSkinLoadJob> pJob);
 		std::unique_ptr<CQmSkinDownloadSession> m_pDownloadSession;
 		size_t m_SettingsSourceApproxBytes = 0;
 
@@ -1182,6 +1186,7 @@ private:
 	void UpdateStartLoading(CSkinLoadingStats &Stats);
 	void UpdateSkinDownloads(CSkinLoadingStats &Stats);
 	std::unique_ptr<CQmSkinDownloadSession> TryCreateTrackedSkinDownloadSession(CSkinContainer *pSkinContainer, IJob::EPriority Priority);
+	CQmSkinUploads<CSkinContainer> m_Uploads;
 	std::vector<CSkinContainer *> m_vpSkinDownloads;
 	CQmSkinCacheWrites m_SkinCacheWrites;
 	const char *CanonicalSkinName(const char *pName) const

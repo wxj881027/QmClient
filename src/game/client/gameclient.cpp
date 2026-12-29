@@ -4640,6 +4640,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 				{
 					m_QpiClock.Forget(Item.m_Id);
 					m_QpiFrame.Forget(Item.m_Id);
+					m_PlayerMotion.BeginAppearance(Item.m_Id);
 				}
 			}
 			else if(Item.m_Type == NETOBJTYPE_DDNETCHARACTER)
@@ -7486,7 +7487,13 @@ void CGameClient::UpdatePrediction()
 	m_SnapEntities.AddToPrediction(m_GameWorld);
 
 	if(m_GameWorld.NetObjEnd())
+	{
+		m_PlayerMotion.AcceptAppearances(m_Scene.Characters().Members(), SnapshotTick, [&](int Id) {
+			const CCharacter *pCharacter = m_GameWorld.GetCharacterById(Id);
+			return pCharacter ? pCharacter->Core() : nullptr;
+		});
 		return;
+	}
 
 	// 源世界已清理。撤销旧预测和本轮写入的平滑采样，镜头和绘制回退到服务器快照。
 	m_PredictedTick = PREDICTION_SNAPSHOT_UNAVAILABLE;
@@ -7622,7 +7629,8 @@ void CGameClient::UpdateRenderedCharacters()
 		auto &Player = m_aClients[i];
 		const bool IsPracticeParticipant = Practice && m_FastPractice.IsPracticeParticipant(i);
 		CCharacter *pChar = m_PredictedWorld.GetCharacterById(i);
-		const auto *pLinked = Qpi ? m_QpiFrame.Find(i, false) : nullptr;
+		const auto QpiView = Qpi ? m_QpiFrame.Select(i, AllAhead) : CQpiFrame::SView{};
+		const auto *pLinked = QpiView.Linked();
 		const bool AntiPingPlayer = AntiPing == 1 || (AntiPing >= 2 && (pLinked || Sampler.IsDummy(i) || (pChar && pChar->IsInterfering())));
 		const bool UsePrediction = Predicting && pChar && (i == m_Snap.m_LocalClientId || IsPracticeParticipant || (AntiPingPlayer && !IsOtherTeam(i)));
 		const bool Local = Sampler.IsLocal(i) || IsPracticeParticipant;
@@ -7632,9 +7640,9 @@ void CGameClient::UpdateRenderedCharacters()
 		const bool Delayed = Offset && *Offset < 0.0f && UsePrediction && !ShowSnapshot &&
 				     (Local || Client()->m_IsLocalFrozen);
 		const auto Pose = Delayed ? Sampler.FrozenPose(i) : CPoseHistory::SPair{};
-		const bool Releasing = Preview && !Local && !AllAhead && !pLinked && m_QpiFrame.Releasing(i);
-		const auto *pQpi = Preview ? (!pLinked && (AllAhead || Releasing) ? m_QpiFrame.Find(i, true) : pLinked) : nullptr;
-		const auto Phase = Releasing ? m_QpiFrame.ReleasePhase(i, PredIntra, Lead) : QpiPhase;
+		const bool Releasing = Preview && QpiView.Releasing();
+		const auto *pQpi = Preview ? QpiView.m_pCharacter : nullptr;
+		const auto Phase = Releasing ? QpiView.Phase(PredIntra, Lead) : QpiPhase;
 		const auto *pAhead = pQpi && Phase.m_Ahead ? pQpi : nullptr;
 		if(g_Config.m_QmMotionProbe && i == m_Snap.m_LocalClientId && UsePrediction && !Spectator && !Practice &&
 			Client()->State() == IClient::STATE_ONLINE && m_PredictedTick == PredTick && m_PredictedWorld.GameTick() == PredTick)
@@ -7654,9 +7662,7 @@ void CGameClient::UpdateRenderedCharacters()
 				Out.m_Prev = Snap.m_Prev;
 				Out.m_Cur = Snap.m_Cur;
 			} }, pAhead ? &pAhead->m_Core : nullptr, Pose);
-		Frame.m_UsesQpi = pQpi != nullptr;
-		if(Releasing)
-			Frame.m_ReleaseIntra = Phase.m_Intra;
+		m_Scene.PublishQpi(i, pQpi != nullptr, Releasing ? &Phase : nullptr);
 		if(pAhead)
 		{
 			Frame.m_AheadEffects = pAhead->m_Effects;

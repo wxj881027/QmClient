@@ -341,7 +341,9 @@ TEST_P(CQmUpstreamRedundancyLoopback, SixupBrowserQueryLeavesOnFirstMatchingToke
 	Query.m_Flags = NETSENDFLAG_CONNLESS;
 	Query.m_pData = aBytes;
 	Query.m_DataSize = sizeof(aBytes);
-	ASSERT_EQ(Client.Send(&Query), 0);
+	int64_t SubmittedAt = 42;
+	ASSERT_EQ(Client.Send(&Query, &SubmittedAt), 0);
+	EXPECT_EQ(SubmittedAt, -1);
 
 	ASSERT_EQ(net_socket_read_wait(m_Receiver, 1s), 1);
 	NETADDR Peer{};
@@ -361,7 +363,9 @@ TEST_P(CQmUpstreamRedundancyLoopback, SixupBrowserQueryLeavesOnFirstMatchingToke
 	// 服务器列表使用独立的未连接套接字，客户端当前也可能在玩 0.6。
 	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
 	CNetChunk Received{};
+	const auto BeforeDelivery = time_get_impl();
 	ASSERT_EQ(Client.Recv(&Received, &HeaderToken, false), 0);
+	const auto AfterDelivery = time_get_impl();
 	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
 
 	auto Replies = ReceivePackets();
@@ -373,6 +377,48 @@ TEST_P(CQmUpstreamRedundancyLoopback, SixupBrowserQueryLeavesOnFirstMatchingToke
 	EXPECT_EQ(HeaderToken, TOKEN);
 	ASSERT_EQ(Packet.m_DataSize, static_cast<int>(sizeof(aBytes)));
 	EXPECT_EQ(mem_comp(Packet.m_aChunkData, aBytes, sizeof(aBytes)), 0);
+
+	ASSERT_TRUE(CNetBase::SendPacketConnlessWithToken7(m_Receiver, &Peer, aBytes, sizeof(aBytes), Echo, TOKEN));
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	CNetClient::CReceiveTurn Turn;
+	const auto BeforeReply = time_get_impl();
+	ASSERT_EQ(Client.ReceiveChunk(&Received, &HeaderToken, false, Turn, -1), CNetClient::EReceive::CHUNK);
+	const auto Timing = Turn.ConnlessTiming();
+	EXPECT_GE(Timing.m_DeferredSentAt, BeforeDelivery);
+	EXPECT_LE(Timing.m_DeferredSentAt, AfterDelivery);
+	EXPECT_GE(Timing.m_ReceivedAt, BeforeReply);
+	EXPECT_LE(Timing.m_ReceivedAt, time_get_impl());
+
+	const auto CachedStart = time_get_impl();
+	ASSERT_EQ(Client.Send(&Query, &SubmittedAt), 0);
+	EXPECT_GE(SubmittedAt, CachedStart);
+	EXPECT_LE(SubmittedAt, time_get_impl());
+}
+
+TEST_P(CQmUpstreamRedundancyLoopback, LegacyBrowserQueryReportsOnlySubmittedBytes)
+{
+	if(GetParam().m_Sixup)
+		GTEST_SKIP() << "Immediate submission uses the legacy protocol";
+	CNetClient Client;
+	NETADDR Bind = m_Target;
+	Bind.port = 0;
+	ASSERT_TRUE(Client.Open(Bind));
+	const unsigned char aBytes[] = {1, 2};
+	CNetChunk Query{};
+	Query.m_ClientId = -1;
+	Query.m_Flags = NETSENDFLAG_CONNLESS | NETSENDFLAG_EXTENDED;
+	Query.m_Address = m_Target;
+	Query.m_pData = aBytes;
+	Query.m_DataSize = sizeof(aBytes);
+	const auto Start = time_get_impl();
+	int64_t SentAt = -1;
+	ASSERT_EQ(Client.Send(&Query, &SentAt), 0);
+	EXPECT_GE(SentAt, Start);
+	EXPECT_LE(SentAt, time_get_impl());
+	ASSERT_EQ(ReceivePackets().size(), 1u);
+	Query.m_Address.type = NETTYPE_INVALID;
+	Client.Send(&Query, &SentAt);
+	EXPECT_EQ(SentAt, -1);
 }
 
 TEST_P(CQmUpstreamRedundancyLoopback, ConnectionlessAndRawUdpTrafficStaySingle)

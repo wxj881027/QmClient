@@ -59,10 +59,12 @@ private:
 	std::array<SFiltered, MAX_CLIENTS> m_aFiltered{};
 	CClientIdSet m_Active;
 	CClientIdSet m_Filtered;
+	CClientIdSet m_AwaitingAppearance;
 	std::optional<uint64_t> m_CorrectedScene;
 
 public:
 	void Reset(int Id, vec2 Pos = vec2(0, 0));
+	void BeginAppearance(int Id);
 	void Record(int Id, int Tick, vec2 Pos) { m_aTracks[Id].Record(Tick, Pos); }
 	// 只有启用冻结延迟的 QPI 需要历史核心。普通预测只写原来的紧凑坐标。
 	void EnablePoseHistory(bool Enabled);
@@ -73,9 +75,22 @@ public:
 		if(m_pPoses)
 			m_pPoses[Id].Record(Tick, Core);
 	}
+	// 快照合并前还会补走旧世界，钩联保留的旧角色也可能写入相同 tick。
+	// 只在新角色获得第一对有效快照后清理旧轨迹，从本次合并的真实端点重新起步。
+	template<typename F>
+	void AcceptAppearances(CClientIdSet Visible, int Tick, const F &ReadCore)
+	{
+		Visible &= m_AwaitingAppearance;
+		Visible.VisitSnapshot([&](int Id) {
+			const auto *pCore = ReadCore(Id);
+			Reset(Id, pCore ? pCore->m_Pos : vec2(0, 0));
+			if(pCore)
+				RecordCore(Id, Tick, *pCore);
+		});
+	}
 	CPoseHistory::SPair Pose(int Id, int Tick, float Intra, int Earliest, int Latest) const
 	{
-		return m_pPoses ? m_pPoses[Id].Sample(Tick, Intra, Earliest, Latest) : CPoseHistory::SPair{};
+		return m_pPoses && !m_AwaitingAppearance.contains(Id) ? m_pPoses[Id].Sample(Tick, Intra, Earliest, Latest) : CPoseHistory::SPair{};
 	}
 	const CPositionTrack &Track(int Id) const { return m_aTracks[Id]; }
 	const auto &Active() const { return m_Active; }

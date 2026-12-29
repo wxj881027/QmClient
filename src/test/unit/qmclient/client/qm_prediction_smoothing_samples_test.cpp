@@ -194,9 +194,9 @@ TEST(PlayerMotion, ReaimDoesNotAdvanceReferenceOrApplyTheSameSnapshotTwice)
 	EXPECT_FLOAT_EQ(Motion.AxisProgress(3, 0, Now), 1.0f);
 }
 
-TEST(PlayerMotion, PoseHistoryRetainsTheWholeFreezeWindowAndRejectsStaleOrMissingEndpoints)
+namespace
 {
-	struct SCore
+	struct SMotionCore
 	{
 		vec2 m_Pos;
 		int m_Hook;
@@ -206,8 +206,86 @@ TEST(PlayerMotion, PoseHistoryRetainsTheWholeFreezeWindowAndRejectsStaleOrMissin
 			pOut->m_HookX = m_Hook;
 		}
 	};
+}
+
+TEST(PlayerMotion, ReappearingCharacterNeverJoinsOldPredictedPositionsOrHooksToItsFirstSnapshot)
+{
 	CPlayerMotion Motion;
-	const auto Record = [&](int Tick) { Motion.RecordCore(7, Tick, SCore{vec2(Tick, 0), Tick + 40}); };
+	Motion.EnablePoseHistory(true);
+	CClientIdSet Present;
+	Present.insert(63);
+	Present.insert(64);
+	CClientScene::CIds Both;
+	Both.Add(63);
+	Both.Add(64);
+	Motion.Publish(Both, true, [](int Id) { return vec2(Id, 8); });
+	for(int Tick : {99, 100, 101, 102})
+		for(int Id : Both)
+			Motion.RecordCore(Id, Tick, SMotionCore{vec2(Id, 8), 100 + Id});
+	ASSERT_TRUE(Motion.Pose(64, 101, 0.5f, 99, 102));
+
+	Motion.BeginAppearance(64);
+	EXPECT_FALSE(Motion.Active().contains(64));
+	EXPECT_TRUE(Motion.Active().contains(63));
+	EXPECT_FALSE(Motion.Pose(64, 101, 0.5f, 99, 102));
+	const SMotionCore Spawn{vec2(180, 260), 300};
+	int Reads = 0;
+	const auto Read = [&](int Id) {
+		EXPECT_EQ(Id, 64);
+		++Reads;
+		return &Spawn;
+	};
+	Present.erase(64);
+	Motion.AcceptAppearances(Present, 100, Read);
+	EXPECT_EQ(Reads, 0);
+
+	// 更新快照前旧世界仍会推进，甚至可能在相同 tick 留下完整的旧端点。
+	Motion.RecordCore(64, 101, SMotionCore{vec2(12, 10), 44});
+	Present.insert(64);
+	Motion.AcceptAppearances(Present, 101, Read);
+	EXPECT_EQ(Reads, 1);
+	EXPECT_FALSE(Motion.Pose(64, 101, 0.5f, 99, 102));
+	EXPECT_FALSE(Motion.Pose(64, 102, 0.5f, 99, 102));
+	EXPECT_EQ(Motion.Track(64).At(101).m_Pos, Spawn.m_Pos);
+	EXPECT_EQ(Motion.Track(64).At(102).m_Tick, 0);
+	EXPECT_TRUE(Motion.Pose(63, 101, 0.5f, 99, 102));
+
+	Motion.RecordCore(64, 102, SMotionCore{vec2(182, 268), 303});
+	Motion.AcceptAppearances(Present, 102, Read);
+	EXPECT_EQ(Reads, 1);
+	const auto Pair = Motion.Pose(64, 102, 0.25f, 99, 102);
+	ASSERT_TRUE(Pair);
+	EXPECT_EQ(Pair.m_pPrev->m_HookX, 300);
+	EXPECT_EQ(Pair.m_pCur->m_HookX, 303);
+	EXPECT_EQ(QmSampleTrack(Motion.Track(64), 102, 0.25f, 99, 102, vec2(0, 0)), vec2(180.5f, 262));
+}
+
+TEST(PlayerMotion, FullResetCancelsPendingAppearanceAndUnpredictedPeerCannotKeepOldMotion)
+{
+	CPlayerMotion Motion;
+	CClientIdSet Present;
+	for(int Id : {1, 2})
+	{
+		Present.insert(Id);
+		Motion.Record(Id, 110, vec2(Id, 1));
+		Motion.BeginAppearance(Id);
+	}
+	Motion.Reset(1, vec2(80, 8));
+	Motion.Record(1, 110, vec2(88, 8));
+	std::vector<int> vReads;
+	Motion.AcceptAppearances(Present, 110, [&](int Id) -> const SMotionCore * {
+		vReads.push_back(Id);
+		return nullptr;
+	});
+	EXPECT_EQ(vReads, (std::vector<int>{2}));
+	EXPECT_EQ(Motion.Track(1).At(110).m_Pos, vec2(88, 8));
+	EXPECT_EQ(Motion.Track(2).At(110).m_Tick, 0);
+}
+
+TEST(PlayerMotion, PoseHistoryRetainsTheWholeFreezeWindowAndRejectsStaleOrMissingEndpoints)
+{
+	CPlayerMotion Motion;
+	const auto Record = [&](int Tick) { Motion.RecordCore(7, Tick, SMotionCore{vec2(Tick, 0), Tick + 40}); };
 	Record(99);
 	Record(100);
 	EXPECT_FALSE(Motion.Pose(7, 100, 0.2f, 90, 120));
@@ -227,7 +305,7 @@ TEST(PlayerMotion, PoseHistoryRetainsTheWholeFreezeWindowAndRejectsStaleOrMissin
 	EXPECT_FALSE(Motion.Pose(8, 100, 0.2f, 99, 120));
 	Record(122);
 	EXPECT_FALSE(Motion.Pose(7, 100, 0.2f, 99, 122));
-	Motion.RecordCore(7, 121, SCore{vec2(999, 0), 2345});
+	Motion.RecordCore(7, 121, SMotionCore{vec2(999, 0), 2345});
 	const auto Corrected = Motion.Pose(7, 122, 0.4f, 100, 122);
 	ASSERT_TRUE(Corrected);
 	EXPECT_EQ(Corrected.m_pPrev->m_HookX, 2345);

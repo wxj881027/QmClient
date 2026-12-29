@@ -198,6 +198,7 @@ public:
 		bool m_Ahead = false;
 		bool m_UsesQpi = false;
 		float m_ReleaseIntra = -1.0f;
+		CClientSceneTime::SPhase m_LastRelease{-1.0f, false};
 		int m_PoseTick = -1;
 		float m_PoseIntra = 0.0f;
 		int m_AheadTuneZone = -1;
@@ -236,6 +237,28 @@ public:
 			return {Frame.m_ReleaseIntra, Frame.m_Ahead};
 		return m_Time.Phase(Frame.m_UsesQpi);
 	}
+	void PublishQpi(int Id, bool UsesQpi, const CClientSceneTime::SPhase *pRelease)
+	{
+		auto &Frame = m_aFrames[Id];
+		Frame.m_UsesQpi = UsesQpi;
+		Frame.m_ReleaseIntra = pRelease ? pRelease->m_Intra : -1.0f;
+		// 分身松钩后按自己的节奏逐拍回归。暂停时保留最近的挥锤相位。
+		if(!Frame.m_IsPredictedLocal || !pRelease)
+			Frame.m_LastRelease.m_Intra = -1.0f;
+		else if(!m_Time.Paused() || Frame.m_LastRelease.m_Intra < 0.0f)
+			Frame.m_LastRelease = *pRelease;
+	}
+
+	CClientSceneTime::SAttack Attack(int Id, int StartTick) const
+	{
+		if(Id < 0 || Id >= MAX_CLIENTS || !m_aFrames[Id].m_IsPredictedLocal)
+			return m_Time.Attack(StartTick, false, false);
+		const auto &Frame = m_aFrames[Id];
+		if(Frame.m_ReleaseIntra >= 0.0f)
+			return m_Time.Attack(StartTick, true, Phase(Id), Frame.m_LastRelease);
+		return m_Time.Attack(StartTick, true, Frame.m_UsesQpi);
+	}
+
 	// 冻结回退只改变角色动作。武器发射、事件和弹道继续使用原来的物理时钟。
 	float MotionIntra(int Id) const
 	{
@@ -351,6 +374,7 @@ public:
 		{
 			Frame.m_IsPredicted = Frame.m_IsPredictedLocal = Frame.m_PredictedDead = Frame.m_Ahead = Frame.m_UsesQpi = false;
 			Frame.m_ReleaseIntra = -1.0f;
+			Frame.m_LastRelease.m_Intra = -1.0f;
 			Frame.m_PoseTick = -1;
 			Frame.m_AheadTuneZone = Frame.m_RescueWeapon = -1;
 		}

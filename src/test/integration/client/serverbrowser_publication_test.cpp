@@ -715,6 +715,30 @@ TEST_F(ServerBrowserPublication, ProbeReplyReleasesRequestWithoutRebuildingNameS
 	EXPECT_STREQ(m_Browser.SortedGet(0)->m_aName, "Host");
 }
 
+TEST_F(ServerBrowserPublication, ProbeUsesSubmissionAndReceiveTimesWithoutCountingTokenExchange)
+{
+	constexpr auto Ms = time_freq() / 1000;
+	for(const bool Deferred : {false, true})
+	{
+		auto Info = Server("Timing", Deferred ? 8302 : 8301);
+		if(Deferred)
+			Info.m_aAddresses[0].type |= NETTYPE_TW7;
+		Publish({Info});
+		const auto &Addr = Info.m_aAddresses[0];
+		auto *pEntry = m_Browser.Find(Addr);
+		ASSERT_NE(pEntry, nullptr);
+		ASSERT_TRUE(m_Browser.QueueRequest(pEntry));
+		pEntry->m_RequestTime = 100 * Ms;
+		pEntry->m_RequestSentAt = Deferred ? -1 : 120 * Ms;
+		const int Token = CServerBrowserTestAccess::GenerateToken(m_Browser, Addr);
+		const SNetConnlessTiming Timing{150 * Ms, Deferred ? 131 * Ms : -1};
+		m_Browser.OnServerInfoUpdate(Addr, CServerBrowserTestAccess::BasicToken(Token), &Info, &Timing);
+		ASSERT_FALSE(m_Browser.IsRefreshing());
+		EXPECT_EQ(m_Browser.MeasuredPing(Addr), Deferred ? 19 : 30);
+		EXPECT_EQ(pEntry->m_RequestSentAt, -1);
+	}
+}
+
 TEST_F(ServerBrowserPublication, ProbeReplyImmediatelyFreesTheOnlySlotForTheNextQuery)
 {
 	CLoopbackClient First, Second;
@@ -731,9 +755,13 @@ TEST_F(ServerBrowserPublication, ProbeReplyImmediatelyFreesTheOnlySlotForTheNext
 	CServerBrowserTestAccess::SetMaxRequests(m_Browser, 1);
 	ASSERT_TRUE(m_Browser.QueueRequest(pFirst));
 	ASSERT_TRUE(m_Browser.QueueRequest(pSecond));
+	const auto Before = time_get_impl();
 	m_Browser.Update();
+	EXPECT_GE(pFirst->m_RequestSentAt, Before);
+	EXPECT_LE(pFirst->m_RequestSentAt, time_get_impl());
 	ASSERT_TRUE(First.ReadQuery(First.m_Address));
 	ASSERT_EQ(pSecond->m_RequestTime, 0);
+	EXPECT_EQ(pSecond->m_RequestSentAt, -1);
 
 	const int Token = CServerBrowserTestAccess::GenerateToken(m_Browser, First.m_Address);
 	m_Browser.OnServerInfoUpdate(First.m_Address, CServerBrowserTestAccess::BasicToken(Token), &Info);

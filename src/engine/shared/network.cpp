@@ -13,6 +13,7 @@
 #include <engine/shared/protocolglue.h>
 
 #include <algorithm>
+#include <limits>
 #include <new>
 #include <utility>
 
@@ -217,9 +218,17 @@ bool CNetBase::IsValidConnectionOrientedPacket(const CNetPacketConstruct *pPacke
 	       pPacket->m_NumChunks <= NET_MAX_PACKET_CHUNKS;
 }
 
+static bool SubmitUdp(NETSOCKET Socket, const NETADDR *pAddr, std::span<const unsigned char> Data, int64_t *pSentAt, int Copies = 1, ENetSubmission Submission = ENetSubmission::STANDARD)
+{
+	const auto Send = [&](std::span<const unsigned char> Wire, bool *pTransientFailure) {
+		return net_udp_send(Socket, pAddr, Wire.data(), static_cast<int>(Wire.size()), pTransientFailure);
+	};
+	return CNetBase::SubmitDatagram(Data, Copies, Submission, pSentAt, Send, time_get_impl);
+}
+
 static const unsigned char NET_HEADER_EXTENDED[] = {'x', 'e'};
 // packs the data tight and sends it
-void CNetBase::SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE])
+bool CNetBase::SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE], int64_t *pSentAt)
 {
 	unsigned char aBuffer[NET_MAX_PACKETSIZE];
 	static constexpr int DATA_OFFSET = sizeof(NET_HEADER_EXTENDED) + NET_CONNLESS_EXTRA_SIZE;
@@ -237,10 +246,10 @@ void CNetBase::SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *
 	}
 	if(DataSize)
 		mem_copy(aBuffer + DATA_OFFSET, pData, DataSize);
-	net_udp_send(Socket, pAddr, aBuffer, DataSize + DATA_OFFSET);
+	return SubmitUdp(Socket, pAddr, {aBuffer, static_cast<size_t>(DataSize + DATA_OFFSET)}, pSentAt);
 }
 
-void CNetBase::SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken)
+bool CNetBase::SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken, int64_t *pSentAt)
 {
 	unsigned char aBuffer[NET_MAX_PACKETSIZE];
 	static constexpr int DATA_OFFSET = 1 + 2 * sizeof(SECURITY_TOKEN);
@@ -252,7 +261,7 @@ void CNetBase::SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, co
 	WriteSecurityToken(aBuffer + 1 + sizeof(SECURITY_TOKEN), ResponseToken);
 	if(DataSize)
 		mem_copy(aBuffer + DATA_OFFSET, pData, DataSize);
-	net_udp_send(Socket, pAddr, aBuffer, DataSize + DATA_OFFSET);
+	return SubmitUdp(Socket, pAddr, {aBuffer, static_cast<size_t>(DataSize + DATA_OFFSET)}, pSentAt);
 }
 
 int CNetBase::PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup)
@@ -358,10 +367,7 @@ void CNetBase::SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct 
 		return;
 	}
 
-	const auto Send = [&](std::span<const unsigned char> Wire, bool *pTransientFailure) {
-		return net_udp_send(Socket, pAddr, Wire.data(), static_cast<int>(Wire.size()), pTransientFailure);
-	};
-	SubmitDatagram({aBuffer, static_cast<size_t>(FinalSize)}, Copies, HasChunks ? Submission : ENetSubmission::STANDARD, pSentAt, Send, time_get_impl);
+	SubmitUdp(Socket, pAddr, {aBuffer, static_cast<size_t>(FinalSize)}, pSentAt, Copies, HasChunks ? Submission : ENetSubmission::STANDARD);
 }
 
 std::optional<int> CNetBase::UnpackPacketFlags(unsigned char *pBuffer, int Size)
@@ -648,31 +654,48 @@ void CNetBase::Init()
 	ms_Huffman.Init();
 }
 
+int SNetConnlessTiming::LatencyMs(int64_t RequestedAt) const
+{
+	// 0.7 初次查询先等令牌。只把实际查询送交套接字到回复出队的时间计为往返。
+	const int64_t Start = m_DeferredSentAt >= 0 ? m_DeferredSentAt : RequestedAt;
+	if(Start < 0 || m_ReceivedAt < Start)
+		return -1;
+	return static_cast<int>(std::min<int64_t>((m_ReceivedAt - Start) / (time_freq() / 1000), std::numeric_limits<int>::max()));
+}
+
 void CNetTokenCache::Init(NETSOCKET Socket)
 {
 	m_Socket = Socket;
 }
 
-void CNetTokenCache::Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token)
+bool CNetTokenCache::Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, int64_t *pSentAt, TOKEN *pEcho)
 {
 	const TOKEN Response = GenerateToken();
 	if(m_pTransport)
-		m_pTransport->Send(Addr, Data, Token, Response);
-	else
-		CNetBase::SendPacketConnlessWithToken7(m_Socket, &Addr, Data.data(), static_cast<int>(Data.size()), Token, Response);
+	{
+		const auto Submit = [&](std::span<const unsigned char> Bytes, bool *) {
+			m_pTransport->Send(Addr, Bytes, Token, Response);
+			return static_cast<int>(Bytes.size());
+		};
+		CNetBase::SubmitDatagram(Data, 1, ENetSubmission::STANDARD, pSentAt, Submit, [this] { return m_pTransport->Now(); });
+	}
+	else if(!CNetBase::SendPacketConnlessWithToken7(m_Socket, &Addr, Data.data(), static_cast<int>(Data.size()), Token, Response, pSentAt))
+		return false;
+	if(pEcho)
+		*pEcho = Response;
+	return true;
 }
 
-void CNetTokenCache::SendPacketConnless(CNetChunk *pChunk)
+bool CNetTokenCache::SendPacketConnless(CNetChunk *pChunk, int64_t *pSentAt)
 {
+	if(pSentAt)
+		*pSentAt = -1;
 	constexpr int MaxPayload = NET_MAX_PACKETSIZE - 1 - 2 * sizeof(SECURITY_TOKEN);
 	if(pChunk->m_DataSize < 0 || pChunk->m_DataSize > MaxPayload || (pChunk->m_DataSize && !pChunk->m_pData))
-		return;
+		return false;
 	const TOKEN Token = GetToken(&pChunk->m_Address);
 	if(Token != NET_TOKEN_NONE)
-	{
-		Send(pChunk->m_Address, {static_cast<const unsigned char *>(pChunk->m_pData), static_cast<size_t>(pChunk->m_DataSize)}, Token);
-		return;
-	}
+		return Send(pChunk->m_Address, {static_cast<const unsigned char *>(pChunk->m_pData), static_cast<size_t>(pChunk->m_DataSize)}, Token, pSentAt);
 
 	const TOKEN Request = GenerateToken();
 	if(pChunk->m_Address.type & FAMILIES)
@@ -693,13 +716,14 @@ void CNetTokenCache::SendPacketConnless(CNetChunk *pChunk)
 		catch(const std::bad_alloc &)
 		{
 			log_warn("network", "could not queue connectionless packet: out of memory");
-			return;
+			return false;
 		}
 	}
 	if(m_pTransport)
 		m_pTransport->Request(pChunk->m_Address, Request);
 	else
 		CNetBase::SendControlMsgWithToken7(m_Socket, &pChunk->m_Address, NET_TOKEN_NONE, 0, protocol7::NET_CTRLMSG_TOKEN, Request, true);
+	return false;
 }
 
 void CNetTokenCache::IndexPacket(size_t Position)
@@ -714,8 +738,9 @@ void CNetTokenCache::IndexPacket(size_t Position)
 	Queue.m_Last = Position + 1;
 }
 
-void CNetTokenCache::DeliverPackets(const NETADDR &Addr, TOKEN Token, std::optional<TOKEN> Request, int64_t CurrentTime)
+void CNetTokenCache::DeliverPackets(CAddressInfo &Entry, std::optional<TOKEN> Request, int64_t CurrentTime)
 {
+	const NETADDR &Addr = Entry.m_Addr;
 	const unsigned Family = Addr.type & FAMILIES;
 	if(Family != NETTYPE_IPV4 && Family != NETTYPE_IPV6)
 		return;
@@ -744,7 +769,15 @@ void CNetTokenCache::DeliverPackets(const NETADDR &Addr, TOKEN Token, std::optio
 		Packet.m_Addr.type &= ~Family;
 		if(!(Packet.m_Addr.type & FAMILIES))
 			--m_LivePackets;
-		Send(Target, Packet.m_vData, Token);
+		// 单播与广播同时命中时优先关联精确的单播请求。其他回复保留各自原有的查询起点。
+		const bool TrackSubmission = !IsLan || Entry.m_DeferredSentAt < 0;
+		int64_t SentAt = -1;
+		TOKEN Echo = NET_TOKEN_NONE;
+		if(Send(Target, Packet.m_vData, Entry.m_Token, TrackSubmission ? &SentAt : nullptr, &Echo) && TrackSubmission)
+		{
+			Entry.m_QueryEcho = Echo;
+			Entry.m_DeferredSentAt = SentAt;
+		}
 	}
 	ReclaimPackets(CurrentTime);
 }
@@ -786,12 +819,13 @@ void CNetTokenCache::AddToken(const NETADDR *pAddr, TOKEN Token, std::optional<T
 		return;
 
 	const int64_t CurrentTime = Now();
+	CAddressInfo Entry{*pAddr, Token, NET_TOKEN_NONE, CurrentTime + time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY};
 	if(!m_vPackets.empty())
-		DeliverPackets(*pAddr, Token, Request, CurrentTime);
+		DeliverPackets(Entry, Request, CurrentTime);
 
 	try
 	{
-		m_vTokens.push_back({*pAddr, Token, CurrentTime + time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY, 0});
+		m_vTokens.push_back(Entry);
 		IndexToken(m_vTokens.size() - 1);
 	}
 	catch(const std::bad_alloc &)
@@ -815,6 +849,19 @@ TOKEN CNetTokenCache::GetToken(const NETADDR *pAddr)
 		Link = Entry.m_Previous;
 	}
 	return Token;
+}
+
+int64_t CNetTokenCache::DeferredSentAt(const NETADDR &Addr, TOKEN Echo) const
+{
+	// 只使用服务器原样回送的本次查询编号。地址相同的其他查询不能借用这次的时刻。
+	for(size_t Link = m_aTokenHeads[std::hash<NETADDR>{}(Addr) % m_aTokenHeads.size()]; Link > m_FirstToken;)
+	{
+		const auto &Entry = m_vTokens[Link - 1];
+		if(Entry.m_DeferredSentAt >= 0 && Entry.m_QueryEcho == Echo && Entry.m_Addr == Addr)
+			return Entry.m_DeferredSentAt;
+		Link = Entry.m_Previous;
+	}
+	return -1;
 }
 
 TOKEN CNetTokenCache::GenerateToken()

@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -118,12 +119,12 @@ TEST(QpiFrame, TransitiveLinksIncludeReleaseNewContactAndHammerButNotUnrelatedPl
 	EXPECT_FALSE(Frame.Ready(86, 5));
 	EXPECT_FALSE(Frame.Ready(85, 1));
 	for(int Id : {1, 5, 6, 7, 9})
-		EXPECT_NE(Frame.Find(Id, false), nullptr);
-	EXPECT_EQ(Frame.Find(2, false), nullptr);
-	EXPECT_NE(Frame.Find(2, true), nullptr);
-	EXPECT_EQ(Frame.Find(18, true), nullptr);
+		EXPECT_NE(Frame.Select(Id, false).Linked(), nullptr);
+	EXPECT_EQ(Frame.Select(2, false).Linked(), nullptr);
+	EXPECT_NE(Frame.Select(2, true).m_pCharacter, nullptr);
+	EXPECT_EQ(Frame.Select(18, true).m_pCharacter, nullptr);
 	Frame.Begin();
-	EXPECT_EQ(Frame.Find(5, true), nullptr);
+	EXPECT_EQ(Frame.Select(5, true).m_pCharacter, nullptr);
 }
 
 TEST(QpiFrame, MaterializesOnlyConnectedActorsAfterTheLastLinkAndNeverReusesAStaleCore)
@@ -148,17 +149,17 @@ TEST(QpiFrame, MaterializesOnlyConnectedActorsAfterTheLastLinkAndNeverReusesASta
 	};
 	Frame.Publish(12, 4, false, Read);
 	EXPECT_EQ(vRead, (std::vector<int>{4, 6, 7, 8}));
-	ASSERT_NE(Frame.Find(7, false), nullptr);
-	EXPECT_EQ(Frame.Find(7, false)->m_Core.m_X, 7);
-	EXPECT_EQ(Frame.Find(3, true), nullptr);
+	ASSERT_NE(Frame.Select(7, false).Linked(), nullptr);
+	EXPECT_EQ(Frame.Select(7, false).Linked()->m_Core.m_X, 7);
+	EXPECT_EQ(Frame.Select(3, true).m_pCharacter, nullptr);
 	Frame.Reset();
 	vRead.clear();
 	Frame.Begin(12, 4);
 	Track();
 	Frame.Publish(12, 4, false, Read);
 	EXPECT_EQ(vRead, (std::vector<int>{4}));
-	EXPECT_EQ(Frame.Find(7, true), nullptr);
-	EXPECT_EQ(Frame.Find(6, false), nullptr);
+	EXPECT_EQ(Frame.Select(7, true).m_pCharacter, nullptr);
+	EXPECT_EQ(Frame.Select(6, false).Linked(), nullptr);
 }
 
 TEST(QpiFrame, FullChainWithReciprocalHooksAndDuplicateHitsVisitsEachIdOnce)
@@ -233,14 +234,14 @@ TEST(QpiFrame, ARealHammerHitSurvivesReaimButThePreviousPreviewTargetDoesNot)
 		Frame.Publish(Tick, 3, false, [&](int, auto &Out) { Out.m_Core = Character.m_Core; });
 	};
 	Publish(601, 5);
-	EXPECT_NE(Frame.Find(5, false), nullptr);
+	EXPECT_NE(Frame.Select(5, false).Linked(), nullptr);
 	Publish(601, 6);
-	EXPECT_NE(Frame.Find(4, false), nullptr);
-	EXPECT_EQ(Frame.Find(5, false), nullptr);
-	EXPECT_NE(Frame.Find(6, false), nullptr);
+	EXPECT_NE(Frame.Select(4, false).Linked(), nullptr);
+	EXPECT_EQ(Frame.Select(5, false).Linked(), nullptr);
+	EXPECT_NE(Frame.Select(6, false).Linked(), nullptr);
 	Publish(602, 5);
-	EXPECT_EQ(Frame.Find(4, false), nullptr);
-	EXPECT_EQ(Frame.Find(5, false), nullptr);
+	EXPECT_EQ(Frame.Select(4, false).Linked(), nullptr);
+	EXPECT_EQ(Frame.Select(5, false).Linked(), nullptr);
 }
 
 TEST(QpiFrame, ReleasedPeerKeepsTheDisplayedTimeAtBothBoundariesWithoutRemainingLinked)
@@ -253,19 +254,19 @@ TEST(QpiFrame, ReleasedPeerKeepsTheDisplayedTimeAtBothBoundariesWithoutRemaining
 		Frame.Publish(Tick, 3, false, [&](int, auto &Actor) { Actor.m_Core.m_X = Tick; });
 	};
 	Publish(600, 4);
-	EXPECT_FALSE(Frame.Releasing(4));
+	EXPECT_FALSE(Frame.Select(4, false).Releasing());
 	float Previous = 601.0f;
 	for(int Tick = 601; Tick <= 608; ++Tick)
 	{
 		Frame.Invalidate();
 		Publish(Tick, -1);
-		ASSERT_TRUE(Frame.Releasing(4));
-		EXPECT_EQ(Frame.Find(4, false), nullptr);
-		ASSERT_NE(Frame.Find(4, true), nullptr);
-		EXPECT_EQ(Frame.Find(4, true)->m_Core.m_X, Tick);
+		ASSERT_TRUE(Frame.Select(4, false).Releasing());
+		EXPECT_EQ(Frame.Select(4, false).Linked(), nullptr);
+		ASSERT_NE(Frame.Select(4, true).m_pCharacter, nullptr);
+		EXPECT_EQ(Frame.Select(4, true).m_pCharacter->m_Core.m_X, Tick);
 		for(int Step = 0; Step <= 40; ++Step)
 		{
-			const auto Phase = Frame.ReleasePhase(4, Step / 40.0f, 1.0f);
+			const auto Phase = Frame.Select(4, false).Phase(Step / 40.0f, 1.0f);
 			const float Current = Phase.Elapsed(Tick, 0);
 			if(Step == 0)
 				EXPECT_FLOAT_EQ(Current, Previous);
@@ -276,8 +277,43 @@ TEST(QpiFrame, ReleasedPeerKeepsTheDisplayedTimeAtBothBoundariesWithoutRemaining
 	}
 	EXPECT_FLOAT_EQ(Previous, 608.0f);
 	Publish(609, -1);
-	EXPECT_FALSE(Frame.Releasing(4));
-	EXPECT_EQ(Frame.Find(4, true), nullptr);
+	EXPECT_FALSE(Frame.Select(4, false).Releasing());
+	EXPECT_EQ(Frame.Select(4, true).m_pCharacter, nullptr);
+}
+
+TEST(QpiFrame, SwitchingFromHookedDummyToReleaseKeepsTheDisplayedTickUntilControlSwaps)
+{
+	CQpiFrame Frame;
+	constexpr int Main = 42;
+	constexpr int Dummy = 17;
+	const auto Publish = [&](int Tick, int Controlled, int Target) {
+		Frame.Begin(Tick, Controlled);
+		Frame.Track(Main, -1, -1, Target, -1, -1);
+		Frame.Track(Dummy, -1, -1, -1, -1, -1);
+		Frame.Publish(Tick, Controlled, false, [&](int, auto &Out) { Out.m_Core.m_X = Tick; });
+	};
+	Publish(600, Main, Dummy);
+	const auto Linked = Frame.Select(Dummy, false);
+	ASSERT_NE(Linked.Linked(), nullptr);
+	const float Boundary = Linked.Phase(1.0f, 0.75f).Elapsed(600, 0);
+
+	Publish(601, Main, -1);
+	const auto Released = Frame.Select(Dummy, false);
+	ASSERT_TRUE(Released.Releasing());
+	ASSERT_NE(Released.m_pCharacter, nullptr);
+	EXPECT_EQ(Released.Linked(), nullptr);
+	EXPECT_EQ(Released.m_pCharacter->m_Core.m_X, 601);
+	EXPECT_FLOAT_EQ(Released.Phase(0.0f, 0.75f).Elapsed(601, 0), Boundary);
+	EXPECT_TRUE(Released.Phase(0.5f, 0.75f).m_Ahead);
+	EXPECT_FALSE(Frame.Select(Main, false).Releasing());
+
+	Publish(601, Dummy, -1);
+	const auto Current = Frame.Select(Dummy, false);
+	EXPECT_NE(Current.Linked(), nullptr);
+	EXPECT_FALSE(Current.Releasing());
+	EXPECT_EQ(Frame.Select(Main, false).m_pCharacter, nullptr);
+	EXPECT_EQ(Frame.Select(-1, false).m_pCharacter, nullptr);
+	EXPECT_EQ(Frame.Select(MAX_CLIENTS, true).m_pCharacter, nullptr);
 }
 
 TEST(QpiFrame, LongLivedHookAndRescueReleaseAtTheirOwnLastTicksAcrossAReplay)
@@ -296,26 +332,26 @@ TEST(QpiFrame, LongLivedHookAndRescueReleaseAtTheirOwnLastTicksAcrossAReplay)
 	Publish(101, true, true);
 	Publish(104, true, true);
 	Publish(104, false, true);
-	ASSERT_TRUE(Frame.Releasing(63));
-	EXPECT_FALSE(Frame.Releasing(64));
-	EXPECT_FLOAT_EQ(Frame.ReleasePhase(63, 0.0f, 1.0f).m_Intra, 0.75f);
+	ASSERT_TRUE(Frame.Select(63, false).Releasing());
+	EXPECT_FALSE(Frame.Select(64, false).Releasing());
+	EXPECT_FLOAT_EQ(Frame.Select(63, false).Phase(0.0f, 1.0f).m_Intra, 0.75f);
 	Publish(104, true, true);
 	Publish(104, false, true);
 	Publish(105, false, false);
-	ASSERT_TRUE(Frame.Releasing(63));
-	ASSERT_TRUE(Frame.Releasing(64));
-	EXPECT_FLOAT_EQ(Frame.ReleasePhase(63, 0.0f, 1.0f).m_Intra, 0.625f);
-	EXPECT_TRUE(Frame.ReleasePhase(64, 0.0f, 1.0f).m_Ahead);
+	ASSERT_TRUE(Frame.Select(63, false).Releasing());
+	ASSERT_TRUE(Frame.Select(64, false).Releasing());
+	EXPECT_FLOAT_EQ(Frame.Select(63, false).Phase(0.0f, 1.0f).m_Intra, 0.625f);
+	EXPECT_TRUE(Frame.Select(64, false).Phase(0.0f, 1.0f).m_Ahead);
 	Publish(109, false, false);
-	ASSERT_TRUE(Frame.Releasing(63));
-	ASSERT_TRUE(Frame.Releasing(64));
-	EXPECT_FLOAT_EQ(Frame.ReleasePhase(63, 0.0f, 1.0f).m_Intra, 0.125f);
-	EXPECT_FLOAT_EQ(Frame.ReleasePhase(64, 0.0f, 1.0f).m_Intra, 0.5f);
+	ASSERT_TRUE(Frame.Select(63, false).Releasing());
+	ASSERT_TRUE(Frame.Select(64, false).Releasing());
+	EXPECT_FLOAT_EQ(Frame.Select(63, false).Phase(0.0f, 1.0f).m_Intra, 0.125f);
+	EXPECT_FLOAT_EQ(Frame.Select(64, false).Phase(0.0f, 1.0f).m_Intra, 0.5f);
 	Publish(110, false, false);
-	EXPECT_EQ(Frame.Find(63, true), nullptr);
-	EXPECT_TRUE(Frame.Releasing(64));
+	EXPECT_EQ(Frame.Select(63, true).m_pCharacter, nullptr);
+	EXPECT_TRUE(Frame.Select(64, false).Releasing());
 	Publish(113, false, false);
-	EXPECT_EQ(Frame.Find(64, true), nullptr);
+	EXPECT_EQ(Frame.Select(64, true).m_pCharacter, nullptr);
 }
 
 TEST(QpiFrame, APartnerRemovedDuringReaimCannotReappearOnThePriorGroupClock)
@@ -332,25 +368,25 @@ TEST(QpiFrame, APartnerRemovedDuringReaimCannotReappearOnThePriorGroupClock)
 	Publish(201, 0, 64, true, false);
 	Frame.Forget(64);
 	Publish(201, 0, -1, true, false);
-	EXPECT_EQ(Frame.Find(64, true), nullptr);
+	EXPECT_EQ(Frame.Select(64, true).m_pCharacter, nullptr);
 	Publish(202, 0, 64, true, false);
 	Publish(203, 0, -1, false, false);
 	Publish(203, 0, -1, true, false);
-	EXPECT_FALSE(Frame.Releasing(64));
-	EXPECT_EQ(Frame.Find(64, true), nullptr);
+	EXPECT_FALSE(Frame.Select(64, false).Releasing());
+	EXPECT_EQ(Frame.Select(64, true).m_pCharacter, nullptr);
 
 	Publish(204, 0, 64, true, false);
 	Publish(205, 0, -1, true, true);
-	EXPECT_NE(Frame.Find(64, true), nullptr);
-	EXPECT_EQ(Frame.Find(64, false), nullptr);
-	EXPECT_FALSE(Frame.Releasing(64));
+	EXPECT_NE(Frame.Select(64, true).m_pCharacter, nullptr);
+	EXPECT_EQ(Frame.Select(64, false).Linked(), nullptr);
+	EXPECT_FALSE(Frame.Select(64, false).Releasing());
 	Publish(205, 0, -1, true, false);
-	EXPECT_EQ(Frame.Find(64, true), nullptr);
+	EXPECT_EQ(Frame.Select(64, true).m_pCharacter, nullptr);
 	Publish(206, 0, 64, true, false);
 	Publish(207, 64, -1, true, false);
-	EXPECT_FALSE(Frame.Releasing(0));
-	EXPECT_EQ(Frame.Find(0, true), nullptr);
-	EXPECT_NE(Frame.Find(64, false), nullptr);
+	EXPECT_FALSE(Frame.Select(0, false).Releasing());
+	EXPECT_EQ(Frame.Select(0, true).m_pCharacter, nullptr);
+	EXPECT_NE(Frame.Select(64, false).Linked(), nullptr);
 }
 
 TEST(QpiFrame, ReaimReleaseReconnectAndSlotReuseDoNotCarryStalePreviewTargets)
@@ -365,25 +401,25 @@ TEST(QpiFrame, ReaimReleaseReconnectAndSlotReuseDoNotCarryStalePreviewTargets)
 	Publish(6, 4);
 	Publish(6, 5);
 	Publish(7, -1);
-	EXPECT_FALSE(Frame.Releasing(4));
-	ASSERT_TRUE(Frame.Releasing(5));
-	const auto Before = Frame.ReleasePhase(5, 0.5f, 0.75f);
+	EXPECT_FALSE(Frame.Select(4, false).Releasing());
+	ASSERT_TRUE(Frame.Select(5, false).Releasing());
+	const auto Before = Frame.Select(5, false).Phase(0.5f, 0.75f);
 	Publish(7, 5);
-	EXPECT_FALSE(Frame.Releasing(5));
-	ASSERT_NE(Frame.Find(5, false), nullptr);
+	EXPECT_FALSE(Frame.Select(5, false).Releasing());
+	ASSERT_NE(Frame.Select(5, false).Linked(), nullptr);
 	Publish(7, -1);
-	ASSERT_TRUE(Frame.Releasing(5));
-	EXPECT_FLOAT_EQ(Frame.ReleasePhase(5, 0.5f, 0.75f).m_Intra, Before.m_Intra);
+	ASSERT_TRUE(Frame.Select(5, false).Releasing());
+	EXPECT_FLOAT_EQ(Frame.Select(5, false).Phase(0.5f, 0.75f).m_Intra, Before.m_Intra);
 	Frame.Forget(5);
 	Publish(8, -1);
-	EXPECT_FALSE(Frame.Releasing(5));
-	EXPECT_EQ(Frame.Find(5, true), nullptr);
+	EXPECT_FALSE(Frame.Select(5, false).Releasing());
+	EXPECT_EQ(Frame.Select(5, true).m_pCharacter, nullptr);
 	Publish(9, 5);
 	Publish(4, -1);
-	EXPECT_FALSE(Frame.Releasing(5));
+	EXPECT_FALSE(Frame.Select(5, false).Releasing());
 	Publish(5, 5);
 	Publish(40, -1);
-	EXPECT_FALSE(Frame.Releasing(5));
+	EXPECT_FALSE(Frame.Select(5, false).Releasing());
 }
 
 TEST(QpiClock, LargeMapCoordinatesKeepSingleUnitCorrections)
@@ -462,6 +498,79 @@ TEST(QpiClock, ReusedOrMissingPeerSlotsDoNotAffectLaterCorrections)
 	EXPECT_EQ(Clock.Lead(1.0f), 1.0f);
 }
 
+TEST(QpiClock, AReusedIdInvalidatesEveryOlderPeerWithoutHidingItsNewLife)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 7, 200);
+	const auto Predict = [&](int Tick) {
+		ASSERT_TRUE(Clock.Record(Tick, [] { return SQpiOutcome{}; }));
+		for(int Id : {63, 64, MAX_CLIENTS - 1})
+			Clock.RecordPeer(Tick, Id, {});
+	};
+	ASSERT_NO_FATAL_FAILURE(Predict(201));
+	ASSERT_NO_FATAL_FAILURE(Predict(202));
+	Clock.Forget(64);
+	Clock.Forget(-1);
+	Clock.Forget(MAX_CLIENTS);
+	ASSERT_NO_FATAL_FAILURE(Predict(203));
+
+	for(int Tick = 201; Tick <= 203; ++Tick)
+	{
+		std::vector<int> vReads;
+		ASSERT_TRUE(Clock.Confirm(Tick, [&](int Id) {
+			vReads.push_back(Id);
+			return std::optional{SQpiOutcome{}};
+		}));
+		if(Tick < 203)
+			EXPECT_EQ(vReads, (std::vector<int>{7, 63, MAX_CLIENTS - 1}));
+		else
+			EXPECT_EQ(vReads, (std::vector<int>{7, 63, 64, MAX_CLIENTS - 1}));
+	}
+}
+
+TEST(QpiClock, WrappingAPlayerGenerationDoesNotRestoreAnOldCorrection)
+{
+	CQpiClock Clock;
+	Clock.Bind(1, 4, 200);
+	ASSERT_TRUE(Clock.Record(205, [] { return SQpiOutcome{}; }));
+	Clock.RecordPeer(205, MAX_CLIENTS - 1, {});
+	Clock.RecordPeer(205, 6, {});
+	for(unsigned i = 0; i <= std::numeric_limits<uint16_t>::max(); ++i)
+		Clock.Forget(MAX_CLIENTS - 1);
+	std::vector<int> vReads;
+	EXPECT_TRUE(Clock.Confirm(205, [&](int Id) {
+		vReads.push_back(Id);
+		return std::optional{SQpiOutcome{}};
+	}));
+	EXPECT_EQ(vReads, (std::vector<int>{4, 6}));
+}
+
+TEST(QpiClock, SameTickViewSwapReplacesTheOldRangeAndClearsFreezeAndTimingRisk)
+{
+	CQpiClock Clock;
+	Clock.Bind(0, 3, 80);
+	ASSERT_TRUE(Clock.Record(85, [] { return SQpiOutcome{}; }));
+	Clock.RecordPeer(85, 5, {});
+	Clock.RecordPeer(85, 6, {});
+	Clock.ObserveArrival(0, 84, -1);
+	Clock.Publish(85, 1.0f, Clock.BeginAdvance(), 2.0f);
+	ASSERT_LT(Clock.PresentationOffset(1.0f), 0.0f);
+	ASSERT_TRUE(Clock.Bind(1, 5, 80));
+	EXPECT_FLOAT_EQ(Clock.PresentationOffset(1.0f), 1.0f);
+
+	Clock.RecordPeer(85, 7, {});
+	ASSERT_TRUE(Clock.Record(85, [] { return SQpiOutcome{}; }));
+	Clock.RecordPeer(85, 8, {});
+	std::vector<int> vReads;
+	ASSERT_TRUE(Clock.Confirm(85, [&](int Id) {
+		vReads.push_back(Id);
+		return std::optional{SQpiOutcome{}};
+	}));
+	EXPECT_EQ(vReads, (std::vector<int>{5, 8}));
+	Clock.Publish(86, 0.0f);
+	EXPECT_FLOAT_EQ(Clock.Lead(1.0f), 1.0f);
+}
+
 TEST(QpiClock, PeerHistoryEvictionNeverSubstitutesSamplesFromAnotherTick)
 {
 	CQpiClock Clock;
@@ -535,7 +644,7 @@ TEST(QpiFrame, RescueLinksLastUntilCorrectionButOnlyTheDisplayedIntervalCanRevea
 		Frame.Begin(141, 5);
 		Frame.Track(7, -1, -1, -1, Target.m_PreviousRescuer, Target.m_Rescuer);
 		Frame.Publish(141, 5, true, [&](int, auto &Out) { Out.m_Core = Target.m_Core; });
-		return Frame.Find(7, false);
+		return Frame.Select(7, false).Linked();
 	};
 	auto *pLinked = Publish();
 	ASSERT_NE(pLinked, nullptr);
@@ -550,8 +659,8 @@ TEST(QpiFrame, RescueLinksLastUntilCorrectionButOnlyTheDisplayedIntervalCanRevea
 	EXPECT_FALSE(pLinked->Rescued(true));
 	Target.m_PreviousRescuer = -1;
 	EXPECT_EQ(Publish(), nullptr);
-	ASSERT_NE(Frame.Find(7, true), nullptr);
-	EXPECT_FALSE(Frame.Find(7, true)->Rescued(false));
+	ASSERT_NE(Frame.Select(7, true).m_pCharacter, nullptr);
+	EXPECT_FALSE(Frame.Select(7, true).m_pCharacter->Rescued(false));
 }
 
 TEST(QpiClock, CatchUpAppliesShortHookRiskAtTheOriginalTickAndCommitsOnlyAfterSuccess)

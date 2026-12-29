@@ -1009,8 +1009,7 @@ namespace
 		// 回放跟随播放头，练习跟随分支。两者都不能在暂停时被实时预测推进。
 		if(Override)
 			return {*Override, *Override, PredictOverride};
-		const auto *pFrame = ClientId >= 0 ? &Scene.Character(ClientId) : nullptr;
-		return Scene.Time().Attack(AttackTick, pFrame && pFrame->m_IsPredictedLocal, pFrame && pFrame->m_UsesQpi);
+		return Scene.Attack(ClientId, AttackTick);
 	}
 }
 

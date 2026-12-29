@@ -3373,54 +3373,52 @@ void CGraphics_Threaded::DrawCircle(float CenterX, float CenterY, float Radius, 
 		QuadsDrawFreeform(aItems, NumItems);
 }
 
+void CGraphics_Threaded::SubmitTileRanges(CCommandBuffer::SCommand_RenderTileLayer &Command, int Container, const ColorRGBA &Color, char *const *ppOffsets, const unsigned *pCounts, size_t Count)
+{
+	if(!Count || !ppOffsets || !pCounts)
+		return;
+	Command.m_State = m_State;
+	Command.m_BufferContainerIndex = Container;
+	Command.m_Color = Color;
+	for(size_t First = 0; First < Count;)
+	{
+		const auto Record = [&] {
+			return m_FrameCommands.Current()->TryRecordTileRanges(Command, ppOffsets + First, pCounts + First, Count - First);
+		};
+		size_t Rows = Record();
+		if(!Rows)
+		{
+			KickCommandBuffer();
+			Rows = Record();
+			dbg_assert(Rows, "graphics: tile command exceeds empty buffer");
+			if(!Rows)
+				return;
+		}
+		First += Rows;
+	}
+}
+
 void CGraphics_Threaded::RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset)
 {
-	if(NumIndicesOffset == 0)
-		return;
+	CCommandBuffer::SCommand_RenderTileLayer Command;
+	SubmitTileRanges(Command, BufferContainerIndex, Color, pOffsets, pIndicedVertexDrawNum, NumIndicesOffset);
+}
 
-	// add the VertexArrays and draw
-	CCommandBuffer::SCommand_RenderTileLayer Cmd;
-	Cmd.m_State = m_State;
-	Cmd.m_BufferContainerIndex = BufferContainerIndex;
-	Cmd.m_Color = Color;
-
-	// 两个数组同批保留；超大地图按顺序拆分，绝不跨提交边界保留旧地址。
-	constexpr size_t RowBytes = sizeof(char *) + sizeof(unsigned);
-	constexpr size_t RowsPerBatch = CMD_BUFFER_DATA_BUFFER_SIZE / RowBytes;
-	for(size_t First = 0; First < NumIndicesOffset;)
-	{
-		const size_t Count = std::min(NumIndicesOffset - First, RowsPerBatch);
-		Cmd.m_IndicesDrawNum = Count;
-		RecordCmd(Cmd, RowBytes * Count, [&](void *pData) {
-			Cmd.m_pIndicesOffsets = static_cast<char **>(pData);
-			Cmd.m_pDrawCount = reinterpret_cast<unsigned *>(Cmd.m_pIndicesOffsets + Count);
-		});
-		mem_copy(Cmd.m_pIndicesOffsets, pOffsets + First, sizeof(char *) * Count);
-		mem_copy(Cmd.m_pDrawCount, pIndicedVertexDrawNum + First, sizeof(unsigned) * Count);
-		m_FrameCommands.Current()->AddRenderCalls(Count);
-		First += Count;
-	}
+void CGraphics_Threaded::RenderRepeatedTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char *const *ppOffsets, const unsigned *pCounts, size_t Count)
+{
+	CCommandBuffer::SCommand_RenderTileLayer Command(true);
+	SubmitTileRanges(Command, BufferContainerIndex, Color, ppOffsets, pCounts, Count);
 }
 
 void CGraphics_Threaded::RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum)
 {
-	if(DrawNum == 0)
+	if(!DrawNum || DrawNum > std::numeric_limits<unsigned>::max() / 6)
 		return;
-	// Draw a border tile a lot of times
-	CCommandBuffer::SCommand_RenderBorderTile Cmd;
-	Cmd.m_State = m_State;
-	Cmd.m_DrawNum = DrawNum;
-	Cmd.m_BufferContainerIndex = BufferContainerIndex;
-	Cmd.m_Color = Color;
-
-	Cmd.m_pIndicesOffset = pIndexBufferOffset;
-
-	Cmd.m_Offset = Offset;
-	Cmd.m_Scale = Scale;
-
-	AddCmd(Cmd);
-
-	m_FrameCommands.Current()->AddRenderCalls(1);
+	CCommandBuffer::SCommand_RenderTileLayer Command(true);
+	Command.m_Offset = Offset;
+	Command.m_Scale = Scale;
+	const unsigned Count = DrawNum * 6;
+	SubmitTileRanges(Command, BufferContainerIndex, Color, &pIndexBufferOffset, &Count, 1);
 }
 
 void CGraphics_Threaded::RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped)

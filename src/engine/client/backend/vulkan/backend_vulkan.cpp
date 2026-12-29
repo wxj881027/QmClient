@@ -74,6 +74,7 @@ namespace vulkan_swapchain
 #include <engine/client/backend/vulkan/backend_vulkan_qm_ext.h>
 #include <engine/client/backend/vulkan/vulkan_diagnostics.h>
 #include <engine/client/backend/vulkan/vulkan_image_uploads.h>
+#include <engine/client/backend/vulkan/vulkan_multi_draw.h>
 #include <engine/client/backend/vulkan/vulkan_pipeline_cache.h>
 #include <engine/client/backend/vulkan/vulkan_pipeline_library.h>
 #include <engine/client/backend/vulkan/vulkan_recording_batch.h>
@@ -969,7 +970,8 @@ class CCommandProcessorFragment_Vulkan : public CCommandProcessorFragment_GLBase
 
 	VkBuffer m_RenderIndexBuffer = VK_NULL_HANDLE;
 	SDeviceMemoryBlock m_RenderIndexBufferMemory;
-	size_t m_RenderIndexCount = 0;
+	uint32_t m_RenderIndexCount = 0;
+	CVulkanMultiDraw m_MultiDraw;
 
 	// 扩容前只借用固定缓冲。两个拥有者从不保存同一份设备资源。
 	VkBuffer RenderIndexBuffer() const
@@ -1476,6 +1478,7 @@ private:
 		bool m_SkipRender = false;
 		bool m_HasDynamicState = false;
 		uint32_t m_SpriteSetIndex = 0;
+		uint32_t m_TileIndexCount = 0;
 		VkViewport m_Viewport{};
 		VkRect2D m_Scissor{};
 	};
@@ -3757,9 +3760,10 @@ protected:
 	 * RENDERING IMPLEMENTATION
 	 ***************************/
 
-	void RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, size_t DrawCalls, const CCommandBuffer::SState &State, size_t BufferContainerIndex)
+	void Cmd_RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
 	{
-		size_t BufferObjectIndex = (size_t)m_vBufferContainers[BufferContainerIndex].m_BufferObjectIndex;
+		const auto &State = pCommand->m_State;
+		const size_t BufferObjectIndex = static_cast<size_t>(m_vBufferContainers[pCommand->m_BufferContainerIndex].m_BufferObjectIndex);
 		const auto &BufferObject = m_vBufferObjects[BufferObjectIndex];
 
 		ExecBuffer.m_Buffer = BufferObject.m_CurBuffer;
@@ -3771,15 +3775,17 @@ protected:
 			ExecBuffer.m_TextureDescriptor = m_vTextures[State.m_Texture].m_VKStandard3DTexturedDescrSet.m_Descriptor;
 		}
 
+		// 索引扩容可能发生在后续命令中。录制线程只使用与当前句柄配对的容量。
 		ExecBuffer.m_IndexBuffer = RenderIndexBuffer();
-
-		ExecBuffer.m_EstimatedRenderCallCount = DrawCalls;
-
+		ExecBuffer.m_TileIndexCount = m_RenderIndexCount;
+		ExecBuffer.m_EstimatedRenderCallCount = pCommand->m_IndicesDrawNum;
 		ExecBufferFillDynamicStates(State, ExecBuffer);
 	}
 
-	[[nodiscard]] bool RenderTileLayer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SState &State, bool IsBorder, const GL_SColorf &Color, const vec2 &Scale, const vec2 &Off, size_t IndicesDrawNum, char *const *pIndicesOffsets, const unsigned int *pDrawCount)
+	[[nodiscard]] bool Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
 	{
+		const auto &State = pCommand->m_State;
+		const bool IsBorder = pCommand->Repeated();
 		std::array<float, (size_t)4 * 2> m;
 		GetStateMatrix(State, m);
 
@@ -3810,42 +3816,29 @@ protected:
 		SUniformTileGVertColor FragPushConstants;
 
 		mem_copy(VertexPushConstants.m_aPos, m.data(), m.size() * sizeof(float));
-		FragPushConstants = Color;
+		FragPushConstants = pCommand->m_Color;
 
 		if(IsBorder)
 		{
-			VertexPushConstants.m_Scale = Scale;
-			VertexPushConstants.m_Offset = Off;
+			VertexPushConstants.m_Scale = pCommand->m_Scale;
+			VertexPushConstants.m_Offset = pCommand->m_Offset;
 			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, VertexPushConstants);
 		}
 		else
 			PushDrawConstants(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_VERTEX_BIT, static_cast<const SUniformTileGPos &>(VertexPushConstants));
 		PushDrawConstants<sizeof(SUniformTileGPosBorder) + sizeof(SUniformTileGVertColorAlign)>(ExecBuffer.m_ThreadIndex, CommandBuffer, PipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, FragPushConstants);
 
-		size_t DrawCount = IndicesDrawNum;
+		// 地图按可见块缓存时已经合并连续行。保留原始索引顺序，同层所有区间只准备一次绘制状态。
+		const auto Ranges = pCommand->Ranges();
 		BindIndexBuffer(ExecBuffer.m_ThreadIndex, CommandBuffer, ExecBuffer.m_IndexBuffer, 0, VK_INDEX_TYPE_UINT32);
-		for(size_t i = 0; i < DrawCount;)
-		{
-			ptrdiff_t IndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[i];
-			unsigned int MergedDrawCount = pDrawCount[i];
-			size_t MergeIndex = i + 1;
-			while(MergeIndex < DrawCount)
-			{
-				const ptrdiff_t NextIndexOffsetBytes = (ptrdiff_t)pIndicesOffsets[MergeIndex];
-				const ptrdiff_t CurrentEndOffsetBytes = IndexOffsetBytes + (ptrdiff_t)MergedDrawCount * sizeof(uint32_t);
-				if(NextIndexOffsetBytes != CurrentEndOffsetBytes)
-					break;
-				if(std::numeric_limits<unsigned int>::max() - MergedDrawCount < pDrawCount[MergeIndex])
-					break;
-				MergedDrawCount += pDrawCount[MergeIndex];
-				++MergeIndex;
-			}
-
-			VkDeviceSize IndexOffset = (VkDeviceSize)(IndexOffsetBytes / sizeof(uint32_t));
-			DrawIndexed(ExecBuffer.m_ThreadIndex, CommandBuffer, static_cast<uint32_t>(MergedDrawCount), 1, IndexOffset, VertexOffset, 0);
-			i = MergeIndex;
-		}
-
+		const auto Single = [&](uint32_t First, uint32_t Count, int32_t BaseVertex) {
+			vkCmdDrawIndexed(CommandBuffer, Count, 1, First, BaseVertex, 0);
+		};
+		if(!m_MultiDraw.Record(CommandBuffer, Ranges.m_ppOffsets, Ranges.m_pCounts, pCommand->m_IndicesDrawNum,
+			   ExecBuffer.m_TileIndexCount, VertexOffset, Single))
+			return false;
+		// 多段提交只是减少驱动入口调用，GPU 仍执行所有绘制，统计保持原有粒度。
+		DrawProfileStats(ExecBuffer.m_ThreadIndex).m_DrawCalls += pCommand->m_IndicesDrawNum;
 		return true;
 	}
 
@@ -4531,6 +4524,7 @@ public:
 		}
 
 		std::vector<const char *> vDevPropCNames;
+		vDevPropCNames.reserve(DevPropCount);
 		// 可移植设备可能不支持图像通道重映射，保留完整 RGBA 上传。
 		m_MaskTextures = std::none_of(vDevPropList.begin(), vDevPropList.end(), [](const auto &Extension) {
 			return str_comp(Extension.extensionName, "VK_KHR_portability_subset") == 0;
@@ -4577,6 +4571,7 @@ public:
 			}
 		}
 
+		m_MultiDraw.Configure(m_EffectiveApiVersion, m_VKInstance, m_VKGPU, vDevPropList, vkGetInstanceProcAddr);
 		const char *pClockProc = m_TimestampProbe.Configure(g_Config.m_QmInputLatencyProbe >= 2 && m_FrameTimestampQueriesSupported && !m_Headless,
 			m_VKInstance, m_VKGPU, vDevPropList, vDevPropCNames);
 
@@ -4623,15 +4618,12 @@ public:
 		if(m_SamplerAnisotropyEnabled)
 			EnabledFeatures.samplerAnisotropy = VK_TRUE;
 
-		VkDeviceCreateInfo VKCreateInfo;
+		VkDeviceCreateInfo VKCreateInfo{};
 		VKCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 		VKCreateInfo.queueCreateInfoCount = 1;
 		VKCreateInfo.pQueueCreateInfos = &VKQueueCreateInfo;
 		VKCreateInfo.ppEnabledLayerNames = vLayerCNames.data();
 		VKCreateInfo.enabledLayerCount = static_cast<uint32_t>(vLayerCNames.size());
-		VKCreateInfo.ppEnabledExtensionNames = vDevPropCNames.data();
-		VKCreateInfo.enabledExtensionCount = static_cast<uint32_t>(vDevPropCNames.size());
-		VKCreateInfo.pNext = NULL;
 		VKCreateInfo.pEnabledFeatures = &EnabledFeatures;
 		VKCreateInfo.flags = 0;
 
@@ -4645,13 +4637,20 @@ public:
 		}
 #endif
 
-		VkResult Created = vkCreateDevice(m_VKGPU, &VKCreateInfo, nullptr, &m_VKDevice);
+		const auto Create = [&](const VkDeviceCreateInfo &Info) {
+			VkDevice Device = VK_NULL_HANDLE;
+			const VkResult Result = vkCreateDevice(m_VKGPU, &Info, nullptr, &Device);
+			if(Result == VK_SUCCESS)
+				m_VKDevice = Device;
+			return Result;
+		};
+		VkResult Created = m_MultiDraw.CreateWithFallback(VKCreateInfo, vDevPropCNames, Create);
 		if(Created == VK_ERROR_EXTENSION_NOT_PRESENT && pClockProc)
 		{
-			// 诊断扩展最后加入，部分驱动列出后仍可能拒绝启用。去掉它再创建一次。
-			--VKCreateInfo.enabledExtensionCount;
+			// 多段绘制的临时扩展已经移除，末项仍为时钟校准。移除它后重新尝试设备支持的绘制路径。
+			vDevPropCNames.pop_back();
 			pClockProc = nullptr;
-			Created = vkCreateDevice(m_VKGPU, &VKCreateInfo, nullptr, &m_VKDevice);
+			Created = m_MultiDraw.CreateWithFallback(VKCreateInfo, vDevPropCNames, Create);
 		}
 		if(Created != VK_SUCCESS)
 		{
@@ -4659,6 +4658,7 @@ public:
 			return false;
 		}
 
+		m_MultiDraw.Bind(m_VKDevice, vkGetDeviceProcAddr);
 		m_TimestampProbe.Bind(m_VKDevice, pClockProc);
 #ifdef VK_EXT_device_fault
 		if(DeviceFaultRequested && FaultFeatures.deviceFault)
@@ -6522,6 +6522,11 @@ public:
 		m_vFrameStreams.clear();
 		m_vStreamWrites.clear();
 
+		m_MultiDraw = {};
+#ifdef VK_EXT_device_fault
+		m_pfnGetDeviceFaultInfoEXT = nullptr;
+		m_DeviceFaultAvailable = false;
+#endif
 		m_pfnCreateSwapchainKHR = nullptr;
 		m_pfnDestroySwapchainKHR = nullptr;
 		m_pfnGetSwapchainImagesKHR = nullptr;
@@ -8211,9 +8216,8 @@ public:
 		case TCmd::CMD_RENDER_TEX3D:
 			return DispatchDraw<TCmd::SCommand_RenderTex3D, &TVulkan::Cmd_RenderTex3D_FillExecuteBuffer, &TVulkan::Cmd_RenderTex3D>(pCommand);
 		case TCmd::CMD_RENDER_TILE_LAYER:
-			return DispatchDraw<TCmd::SCommand_RenderTileLayer, &TVulkan::Cmd_RenderTileLayer_FillExecuteBuffer, &TVulkan::Cmd_RenderTileLayer>(pCommand);
 		case TCmd::CMD_RENDER_BORDER_TILE:
-			return DispatchDraw<TCmd::SCommand_RenderBorderTile, &TVulkan::Cmd_RenderBorderTile_FillExecuteBuffer, &TVulkan::Cmd_RenderBorderTile>(pCommand);
+			return DispatchDraw<TCmd::SCommand_RenderTileLayer, &TVulkan::Cmd_RenderTileLayer_FillExecuteBuffer, &TVulkan::Cmd_RenderTileLayer>(pCommand);
 		case TCmd::CMD_RENDER_QUAD_LAYER:
 		case TCmd::CMD_RENDER_QUAD_LAYER_GROUPED:
 			return DispatchDraw<TCmd::SCommand_RenderQuadLayer, &TVulkan::Cmd_RenderQuadLayer_FillExecuteBuffer, &TVulkan::Cmd_RenderQuadLayer>(pCommand);
@@ -8917,7 +8921,7 @@ public:
 
 	[[nodiscard]] bool Cmd_IndicesRequiredNumNotify(const CCommandBuffer::SCommand_IndicesRequiredNumNotify *pCommand)
 	{
-		const size_t Count = pCommand->m_RequiredIndicesNum;
+		const uint32_t Count = pCommand->m_RequiredIndicesNum;
 		if(Count <= m_RenderIndexCount)
 			return true;
 		if(!GraphicsQuadIndexRangeValid(Count))
@@ -8932,31 +8936,6 @@ public:
 			return false;
 		m_RenderIndexCount = Count;
 		return true;
-	}
-
-	void Cmd_RenderTileLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
-	{
-		RenderTileLayer_FillExecuteBuffer(ExecBuffer, pCommand->m_IndicesDrawNum, pCommand->m_State, pCommand->m_BufferContainerIndex);
-	}
-
-	[[nodiscard]] bool Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
-	{
-		vec2 Scale{};
-		vec2 Off{};
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, false, pCommand->m_Color, Scale, Off, (size_t)pCommand->m_IndicesDrawNum, pCommand->m_pIndicesOffsets, pCommand->m_pDrawCount);
-	}
-
-	void Cmd_RenderBorderTile_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderBorderTile *pCommand)
-	{
-		RenderTileLayer_FillExecuteBuffer(ExecBuffer, 1, pCommand->m_State, pCommand->m_BufferContainerIndex);
-	}
-
-	[[nodiscard]] bool Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand, SRenderCommandExecuteBuffer &ExecBuffer)
-	{
-		vec2 Scale = pCommand->m_Scale;
-		vec2 Off = pCommand->m_Offset;
-		unsigned int DrawNum = pCommand->m_DrawNum * 6;
-		return RenderTileLayer(ExecBuffer, pCommand->m_State, true, pCommand->m_Color, Scale, Off, 1, &pCommand->m_pIndicesOffset, &DrawNum);
 	}
 
 	void Cmd_RenderQuadLayer_FillExecuteBuffer(SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand_RenderQuadLayer *pCommand)

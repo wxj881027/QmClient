@@ -1,14 +1,17 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_USAGE_TRACKING_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_SKIN_USAGE_TRACKING_H
 
+#include <base/dbg.h>
 #include <base/str.h>
+
+#include <engine/completion_signal.h>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <list>
 #include <optional>
-#include <type_traits>
 #include <vector>
 
 // 主线程一次释放、回收或设备恢复期间，玩家资料不会被网络包改写。
@@ -88,38 +91,121 @@ const std::vector<T *> &QmSkinUsageSnapshot(const std::list<T *> &Queue, std::ve
 	return vScratch;
 }
 
-// 优先队列的发布可能把后台项提升为可见项，因此必须在前一阶段结束后再拍后台快照。
-// 预算中断或策略要求推迟时返回 false，调用方也不得继续未登记项的兜底扫描。
-template<typename T, typename TVisit, typename TDefer, typename TFirst = std::nullptr_t>
-bool QmVisitTrackedSkinUploads(const std::list<T *> &Usage, const std::list<T *> &Background,
-	std::vector<T *> &vScratch, TVisit &&Visit, TDefer &&Defer, TFirst First = nullptr)
+// 目录可以有上万项，实际在解码或分帧上传的项很少。节点随皮肤容器生存，
+// 挂上和撤销任务都不分配内存。只有主线程读写链与次序，后台只发完成通知。
+template<typename T>
+class CQmSkinUploads
 {
-	if constexpr(std::is_same_v<TFirst, std::nullptr_t>)
-		QmSkinUsageSnapshot(Usage, vScratch);
-	else
+public:
+	struct SEntry
 	{
-		// 回调会改变优先级。先确定整批顺序，两端填入同一块缓冲，再恢复后半段的原顺序。
-		vScratch.resize(Usage.size());
-		auto Front = vScratch.begin();
-		auto Back = vScratch.end();
-		for(auto *pContainer : Usage)
-		{
-			if(First(pContainer))
-				*Front++ = pContainer;
-			else
-				*--Back = pContainer;
-		}
-		std::reverse(Back, vScratch.end());
+		T *m_pNext = nullptr;
+		int64_t m_Order = 0;
+	};
+
+private:
+	enum class EGroup
+	{
+		VISIBLE,
+		PRIORITY,
+		BACKGROUND,
+		UNTRACKED,
+	};
+	struct SReady
+	{
+		T *m_pItem;
+		EGroup m_Group;
+		int64_t m_Order;
+	};
+	T *m_pHead = nullptr;
+	int64_t m_Order = 0;
+	CCompletionEvent m_Completed;
+	bool m_Continue = false;
+	std::vector<SReady> m_vReady;
+
+public:
+	const CCompletionSignal &Signal() const { return m_Completed.Signal(); }
+	// 使用队列由新到旧，后台队列由旧到新，未登记的内置皮肤排在最后。
+	void Touch(T *pItem, bool Priority)
+	{
+		++m_Order;
+		pItem->m_Upload.m_Order = Priority ? m_Order : -m_Order;
 	}
-	for(auto *pContainer : vScratch)
-		if(!Visit(pContainer, true))
+	void ClearOrder(T *pItem) { pItem->m_Upload.m_Order = 0; }
+	void Add(T *pItem)
+	{
+		pItem->m_Upload.m_pNext = m_pHead;
+		m_pHead = pItem;
+	}
+	void Remove(T *pItem)
+	{
+		T **ppCurrent = &m_pHead;
+		while(*ppCurrent && *ppCurrent != pItem)
+			ppCurrent = &(*ppCurrent)->m_Upload.m_pNext;
+		dbg_assert(*ppCurrent, "Missing skin upload");
+		*ppCurrent = pItem->m_Upload.m_pNext;
+		pItem->m_Upload.m_pNext = nullptr;
+		if(!m_pHead)
+			m_Continue = false;
+	}
+	template<typename F>
+	void ForEach(F &&Read) const
+	{
+		for(T *pItem = m_pHead; pItem; pItem = pItem->m_Upload.m_pNext)
+			Read(pItem);
+	}
+
+	bool Pending()
+	{
+		if(!m_pHead)
 			return false;
-	if(Defer())
-		return false;
-	for(auto *pContainer : QmSkinUsageSnapshot(Background, vScratch))
-		if(!Visit(pContainer, false))
-			return false;
-	return true;
-}
+		if(m_Completed.Take())
+			m_Continue = true;
+		return m_Continue;
+	}
+
+	template<typename TReady, typename TFirst, typename TVisit, typename TDefer>
+	bool Visit(TReady &&Ready, TFirst &&First, TVisit &&Publish, TDefer &&Defer)
+	{
+		// 先拍下已就绪的顺序。发布回调可以解除任务或调整另一个皮肤的优先级。
+		m_Continue = true;
+		m_vReady.clear();
+		ForEach([&](T *pItem) {
+			if(!Ready(pItem))
+				return;
+			const int64_t Order = pItem->m_Upload.m_Order;
+			const EGroup Group = Order > 0 ? (First(pItem) ? EGroup::VISIBLE : EGroup::PRIORITY) :
+							 (Order < 0 ? EGroup::BACKGROUND : EGroup::UNTRACKED);
+			m_vReady.push_back({pItem, Group, Order});
+		});
+		std::sort(m_vReady.begin(), m_vReady.end(), [](const SReady &A, const SReady &B) {
+			return A.m_Group != B.m_Group ? A.m_Group < B.m_Group : A.m_Order > B.m_Order;
+		});
+		bool CheckBudget = true;
+		bool Promoted = false;
+		for(const auto &Item : m_vReady)
+		{
+			const bool Priority = Item.m_Group <= EGroup::PRIORITY;
+			if(!Priority && CheckBudget)
+			{
+				if(Defer())
+					return false;
+				CheckBudget = false;
+			}
+			if(!Ready(Item.m_pItem))
+				continue;
+			// 发布前排时刚提升的皮肤要按新视窗顺序上传，不能占用本次后台名额。
+			if(!Priority && Item.m_pItem->m_Upload.m_Order > 0)
+			{
+				Promoted = true;
+				continue;
+			}
+			if(!Publish(Item.m_pItem, Priority))
+				return false;
+		}
+		m_Continue = Promoted;
+		return true;
+	}
+};
 
 #endif

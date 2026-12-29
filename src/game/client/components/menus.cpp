@@ -10109,10 +10109,7 @@ void CMenus::OnUpdate()
 	const IClient::EClientState ClientState = Client()->State();
 	if(ClientState == IClient::STATE_LOADING || ClientState == IClient::STATE_ONLINE)
 		PrewarmIngameMenuGlyphs();
-	bool DifficultyChanged = m_MapDifficultyCatalog.PollDdnetRequests(Now);
-	if(m_MapDifficultyCatalog.DdnetRatingsPending())
-		DifficultyChanged |= m_MapDifficultyCatalog.PollDdnetRatings(*Engine());
-	DifficultyChanged |= m_MapDifficultyCatalog.PollAxiomRequests(GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
+	const bool DifficultyChanged = m_MapDifficultyCatalog.PollCompleted(*Engine(), GameClient()->m_QmAxiomScores.OpenApiBudget(), Now);
 	if(DifficultyChanged && ServerBrowser()->GetSortColumn() == IServerBrowser::SORT_DIFFICULTY)
 	{
 		if(auto *pBrowser = dynamic_cast<CServerBrowser *>(ServerBrowser()))

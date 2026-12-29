@@ -234,8 +234,10 @@ public:
 			m_PhysicalDirection = Physical.m_Direction;
 			m_OverlappingPress = 0;
 			m_CommitTick = Tick;
-			m_Committed = Input;
 		}
+		// 同拍补采样不消费下一次钩跳，但新开火会替换这份输入唯一的瞄准点。
+		// 后续重发或单纯松开须对比刚采样的开火计数，不能让同一次按下反复改向。
+		m_Committed = Input;
 		return TrackOverride(Physical, Input);
 	}
 

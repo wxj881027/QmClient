@@ -1487,6 +1487,7 @@ bool CServerBrowser::QueueRequest(CServerEntry *pEntry)
 
 	// 上次查询已结束时，重新入队要作为一次尚未发送的新请求。
 	pEntry->m_RequestTime = 0;
+	pEntry->m_RequestSentAt = -1;
 	pEntry->m_pPrevReq = m_pLastReqServer;
 	if(m_pLastReqServer)
 		m_pLastReqServer->m_pNextReq = pEntry;
@@ -1723,6 +1724,7 @@ CServerBrowser::CServerEntry *CServerBrowser::ReplaceEntry(CServerEntry *pEntry,
 	m_Filtered.m_Valid = false;
 	m_FilterCache.Invalidate(pEntry->m_Info.m_ServerIndex);
 	// 地址已换，上一条地址的补测状态不适用于新地址。
+	pEntry->m_RequestSentAt = -1;
 	pEntry->m_PingProbePending = false;
 	pEntry->m_PingProbeFailed = false;
 	++m_FriendListRevision;
@@ -1730,7 +1732,7 @@ CServerBrowser::CServerEntry *CServerBrowser::ReplaceEntry(CServerEntry *pEntry,
 	return pEntry;
 }
 
-void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo)
+void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo, const SNetConnlessTiming *pTiming)
 {
 	int BasicToken = Token;
 	int ExtraToken = 0;
@@ -1800,10 +1802,15 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 		}
 	}
 
+	const auto Timing = pTiming ? *pTiming : SNetConnlessTiming{time_get_impl()};
+	const auto Measured = [&Timing](int64_t SentAt) {
+		const int Latency = Timing.LatencyMs(SentAt);
+		return CServerInfo::IsUsableLatency(Latency) ? Latency : CServerInfo::LATENCY_UNKNOWN;
+	};
 	if(m_ServerlistType == IServerBrowser::TYPE_LAN)
 	{
 		SetInfo(pEntry, *pInfo);
-		pEntry->m_Info.m_Latency = std::min(static_cast<int>((time_get() - m_BroadcastTime) * 1000 / time_freq()), CServerInfo::LATENCY_UNKNOWN);
+		pEntry->m_Info.m_Latency = Measured(m_BroadcastTime);
 	}
 	else
 	{
@@ -1815,7 +1822,7 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 			SetInfo(pEntry, *pInfo);
 		}
 
-		const int Latency = std::min(static_cast<int>((time_get() - pEntry->m_RequestTime) * 1000 / time_freq()), CServerInfo::LATENCY_UNKNOWN);
+		const int Latency = Measured(pEntry->m_RequestSentAt >= 0 ? pEntry->m_RequestSentAt : pEntry->m_RequestTime);
 		if(!pEntry->m_RequestIgnoreInfo)
 		{
 			if(CServerInfo::IsUsableLatency(Latency))
@@ -1836,6 +1843,7 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 			SetLatency(Addr, Latency);
 		}
 		pEntry->m_RequestTime = -1; // Request has been answered
+		pEntry->m_RequestSentAt = -1;
 		if(pEntry->m_PingProbePending)
 		{
 			// 回复触到测量上限同样不可用，按失败处理，避免每隔一个去重窗口就重测。
@@ -1886,8 +1894,6 @@ void CServerBrowser::Refresh(int Type, bool Force)
 		Packet.m_aExtraData[0] = GetExtraToken(Token) >> 8;
 		Packet.m_aExtraData[1] = GetExtraToken(Token) & 0xff;
 
-		m_BroadcastTime = time_get();
-
 		CPacker Packer;
 		Packer.Reset();
 		Packer.AddRaw(SERVERBROWSE_GETINFO, sizeof(SERVERBROWSE_GETINFO));
@@ -1900,6 +1906,7 @@ void CServerBrowser::Refresh(int Type, bool Force)
 		Packet7.m_DataSize = Packer.Size();
 		Packet7.m_pData = Packer.Data();
 
+		m_BroadcastTime = time_get_impl();
 		for(int Port = LAN_PORT_BEGIN; Port <= LAN_PORT_END; Port++)
 		{
 			Packet.m_Address.port = Port;
@@ -1931,7 +1938,7 @@ void CServerBrowser::RefreshHttpServerList()
 	m_pPingCache->Load();
 }
 
-void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const
+int64_t CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const
 {
 	if(g_Config.m_Debug)
 	{
@@ -1961,6 +1968,7 @@ void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int 
 		*pBasicToken = GetBasicToken(Token);
 	}
 
+	int64_t SentAt = -1;
 	if(Addr.type & NETTYPE_TW7)
 	{
 		CPacker Packer;
@@ -1976,7 +1984,7 @@ void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int 
 		Packet.m_pData = Packer.Data();
 		mem_zero(&Packet.m_aExtraData, sizeof(Packet.m_aExtraData));
 
-		m_pNetClient->Send(&Packet);
+		m_pNetClient->Send(&Packet, &SentAt);
 	}
 	else
 	{
@@ -1994,11 +2002,15 @@ void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int 
 		Packet.m_aExtraData[0] = GetExtraToken(Token) >> 8;
 		Packet.m_aExtraData[1] = GetExtraToken(Token) & 0xff;
 
-		m_pNetClient->Send(&Packet);
+		m_pNetClient->Send(&Packet, &SentAt);
 	}
 
 	if(pEntry)
+	{
 		pEntry->m_RequestTime = time_get();
+		pEntry->m_RequestSentAt = SentAt;
+	}
+	return SentAt;
 }
 
 void CServerBrowser::RequestCurrentServer(const NETADDR &Addr) const
@@ -2006,9 +2018,9 @@ void CServerBrowser::RequestCurrentServer(const NETADDR &Addr) const
 	RequestImpl(Addr, nullptr, nullptr, nullptr, false);
 }
 
-void CServerBrowser::RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const
+int64_t CServerBrowser::RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const
 {
-	RequestImpl(Addr, nullptr, pBasicToken, pToken, true);
+	return RequestImpl(Addr, nullptr, pBasicToken, pToken, true);
 }
 
 void CServerBrowser::SetCurrentServerPing(const NETADDR &Addr, int Ping)
@@ -2325,7 +2337,10 @@ void CServerBrowser::UpdateRequests(int64_t Now)
 	{
 		// 整轮均超时，下一帧降低并发重新发起。
 		for(CServerEntry *pEntry = m_pFirstReqServer; pEntry; pEntry = pEntry->m_pNextReq)
+		{
 			pEntry->m_RequestTime = 0;
+			pEntry->m_RequestSentAt = -1;
+		}
 		m_CurrentMaxRequests /= 2;
 	}
 	else if(m_CurrentMaxRequests == 1)

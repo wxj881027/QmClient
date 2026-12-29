@@ -307,3 +307,49 @@ TEST(MapRenderScreenIntegration, PartialBlockAtMapEdgeDrawsWithoutResubmittingEa
 	EXPECT_EQ(Graphics.m_RepeatedQuads, 1u);
 	EXPECT_EQ(Graphics.m_LastBufferOffset, 3u * 6 * sizeof(uint32_t));
 }
+
+TEST(MapRenderScreenIntegration, RepeatedTextureLayerSubmitsOnlyVisibleRangesTogether)
+{
+	class CRanges final : public CTileUploadGraphics
+	{
+	public:
+		unsigned m_Batches = 0;
+		std::vector<offset_ptr> m_vOffsets;
+		std::vector<unsigned> m_vCounts;
+		void RenderRepeatedTileLayer(int, const ColorRGBA &, char *const *ppOffsets, const unsigned *pCounts, size_t Count) override
+		{
+			++m_Batches;
+			m_vOffsets.clear();
+			for(size_t i = 0; i < Count; ++i)
+				m_vOffsets.push_back(reinterpret_cast<offset_ptr>(ppOffsets[i]));
+			m_vCounts.assign(pCounts, pCounts + Count);
+		}
+	};
+	CMapItemLayerTilemap Item{};
+	Item.m_Width = 40;
+	Item.m_Height = 48;
+	std::vector<CTile> vTiles(Item.m_Width * Item.m_Height);
+	for(int Y : {1, 17, 33})
+	{
+		// 每行左侧三个地砖折成一个重复四边形，右侧留一个不可见的独立四边形。
+		for(int X : {1, 2, 3, 34})
+			vTiles[Y * Item.m_Width + X].m_Index = 5;
+	}
+	CRanges Graphics;
+	Graphics.m_X1 = 10 * 32.f;
+	Graphics.m_Y1 = Item.m_Height * 32.f;
+	CUploadedTileLayer Layer(Graphics, Item, vTiles.data());
+	Layer.Draw();
+	EXPECT_EQ(Graphics.m_Batches, 1u);
+	EXPECT_EQ(Graphics.m_RepeatedQuads, 0u);
+	EXPECT_EQ(Graphics.m_BufferVertices, 0);
+	EXPECT_EQ(Graphics.m_vOffsets, (std::vector<offset_ptr>{0, 48, 96}));
+	EXPECT_EQ(Graphics.m_vCounts, (std::vector<unsigned>{6, 6, 6}));
+
+	Graphics.m_X0 = 33 * 32.f;
+	Graphics.m_X1 = 38 * 32.f;
+	Layer.Draw();
+	EXPECT_EQ(Graphics.m_Batches, 2u);
+	EXPECT_EQ(Graphics.m_vOffsets, (std::vector<offset_ptr>{24, 72, 120}));
+	EXPECT_EQ(Graphics.m_vCounts, (std::vector<unsigned>{6, 6, 6}));
+}

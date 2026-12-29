@@ -24,6 +24,7 @@
 
 typedef struct _json_value json_value;
 class CNetClient;
+struct SNetConnlessTiming;
 class IConfigManager;
 class IConsole;
 class IEngine;
@@ -434,10 +435,11 @@ public:
 
 	//
 	void Update();
-	void OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo);
+	void OnServerInfoUpdate(const NETADDR &Addr, int Token, const CServerInfo *pInfo, const SNetConnlessTiming *pTiming = nullptr);
 	void SetHttpInfo(const CServerInfo *pInfo);
 	void RequestCurrentServer(const NETADDR &Addr) const;
-	void RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const;
+	// 首次 0.7 查询可能仍在等待令牌。此时返回 -1，收到回复时再匹配实际提交时刻。
+	int64_t RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const;
 	void SetCurrentServerPing(const NETADDR &Addr, int Ping);
 
 	void SetBaseInfo(class CNetClient *pClient, const char *pNetVersion);
@@ -645,7 +647,7 @@ private:
 	void UpdateRequests(int64_t Now);
 	void RemoveRequest(CServerEntry *pEntry);
 
-	void RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const;
+	int64_t RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int *pBasicToken, int *pToken, bool RandomToken) const;
 
 	void RegisterCommands();
 	static void ConfigSaveCallback(IConfigManager *pConfigManager, void *pUserData);

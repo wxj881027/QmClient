@@ -870,6 +870,15 @@ ESkinSourceMask CSkins::CSkinContainer::EffectiveRequestSources() const
 	return Sources;
 }
 
+void CSkins::CSkinContainer::SetLoadJob(std::shared_ptr<CAbstractSkinLoadJob> pJob)
+{
+	if(pJob && !m_pLoadJob)
+		m_pSkins->m_Uploads.Add(this);
+	else if(!pJob && m_pLoadJob)
+		m_pSkins->m_Uploads.Remove(this);
+	m_pLoadJob = std::move(pJob);
+}
+
 void CSkins::CSkinContainer::SetState(EState State, ESettingsResourcePriority Priority)
 {
 	const EState OldState = m_State;
@@ -879,7 +888,7 @@ void CSkins::CSkinContainer::SetState(EState State, ESettingsResourcePriority Pr
 		if(m_pLoadJob)
 		{
 			m_pLoadJob->Abort();
-			m_pLoadJob.reset();
+			SetLoadJob(nullptr);
 		}
 	}
 	if(!m_StateCounted || OldState != State)
@@ -944,6 +953,7 @@ void CSkins::CSkinContainer::TouchUsage()
 {
 	QmTouchSkinUsageEntry(m_pSkins->m_SkinsUsageList, m_UsageEntryIterator,
 		m_pSkins->m_SkinsBackgroundList, m_BackgroundEntryIterator, this);
+	m_pSkins->m_Uploads.Touch(this, true);
 }
 
 void CSkins::CSkinContainer::ClearUsage()
@@ -952,6 +962,7 @@ void CSkins::CSkinContainer::ClearUsage()
 		return;
 	m_pSkins->m_SkinsUsageList.erase(m_UsageEntryIterator.value());
 	m_UsageEntryIterator = std::nullopt;
+	m_pSkins->m_Uploads.ClearOrder(this);
 }
 
 void CSkins::CSkinContainer::TouchBackgroundUsage()
@@ -960,6 +971,7 @@ void CSkins::CSkinContainer::TouchBackgroundUsage()
 		return;
 	m_pSkins->m_SkinsBackgroundList.emplace_back(this);
 	m_BackgroundEntryIterator = std::prev(m_pSkins->m_SkinsBackgroundList.end());
+	m_pSkins->m_Uploads.Touch(this, false);
 }
 
 void CSkins::CSkinContainer::ClearBackgroundUsage()
@@ -968,6 +980,8 @@ void CSkins::CSkinContainer::ClearBackgroundUsage()
 		return;
 	m_pSkins->m_SkinsBackgroundList.erase(m_BackgroundEntryIterator.value());
 	m_BackgroundEntryIterator = std::nullopt;
+	if(!m_UsageEntryIterator)
+		m_pSkins->m_Uploads.ClearOrder(this);
 }
 
 bool CSkins::CSkinListEntry::operator<(const CSkins::CSkinListEntry &Other) const
@@ -1148,7 +1162,7 @@ void CSkins::LoadSkinDirect(const char *pName)
 		if(pExisting->m_pLoadJob)
 		{
 			pExisting->m_pLoadJob->Abort();
-			pExisting->m_pLoadJob = nullptr;
+			pExisting->SetLoadJob(nullptr);
 		}
 		pExisting->m_Type = CSkinContainer::EType::LOCAL;
 		pExisting->m_StorageType = IStorage::TYPE_ALL;
@@ -1268,7 +1282,7 @@ void CSkins::OnShutdown()
 		if(pSkinContainer->m_pLoadJob)
 		{
 			pSkinContainer->m_pLoadJob->Abort();
-			pSkinContainer->m_pLoadJob = nullptr;
+			pSkinContainer->SetLoadJob(nullptr);
 		}
 		if(pSkinContainer->m_pPendingSkin)
 			DiscardSkinPreviewUpload(pSkinContainer.get());
@@ -1580,15 +1594,14 @@ void CSkins::PrepareSettingsThroughputForFrame()
 	int LoadingJobsReadyForMainThread = 0;
 	if(Stats.m_NumLoading > 0)
 	{
-		for(const auto *pSkinContainer : m_SkinsUsageList)
-		{
-			if(pSkinContainer->m_State != CSkinContainer::EState::LOADING || pSkinContainer->m_pLoadJob == nullptr)
-				continue;
+		m_Uploads.ForEach([&](const CSkinContainer *pSkinContainer) {
+			if(!pSkinContainer->m_UsageEntryIterator || pSkinContainer->m_State != CSkinContainer::EState::LOADING)
+				return;
 			if(!pSkinContainer->m_pLoadJob->Done())
 				++LoadingJobsAwaitingResult;
 			else
 				++LoadingJobsReadyForMainThread;
-		}
+		});
 	}
 
 	int UploadsDoneDelta = 0;
@@ -1989,7 +2002,7 @@ bool CSkins::ReclaimBackgroundSkinForPriorityRequest(const char *pRequesterName,
 		if(pSkinContainer->m_State == CSkinContainer::EState::LOADING && pSkinContainer->m_pLoadJob != nullptr)
 		{
 			pSkinContainer->m_pLoadJob->Abort();
-			pSkinContainer->m_pLoadJob = nullptr;
+			pSkinContainer->SetLoadJob(nullptr);
 		}
 		if(pSkinContainer->m_State == CSkinContainer::EState::LOADED)
 		{
@@ -2191,8 +2204,10 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 		case CSkinContainer::EType::LOCAL:
 			try
 			{
-				pSkinContainer->m_pLoadJob = std::make_shared<CSkinLoadJob>(
+				auto pJob = std::make_shared<CSkinLoadJob>(
 					Storage(), ResolveLoadName(pSkinContainer->Type(), pSkinContainer->Name(), m_SkinNameIndex), pSkinContainer->StorageType(), SkinDecodePriority(Priority));
+				pJob->NotifyOnCompletion(m_Uploads.Signal());
+				pSkinContainer->SetLoadJob(std::move(pJob));
 			}
 			catch(const std::bad_alloc &)
 			{
@@ -2233,7 +2248,7 @@ void CSkins::UpdateStartLoading(CSkinLoadingStats &Stats)
 		}
 		if(pSkinContainer->m_pLoadJob && !Engine()->TryAddJob(pSkinContainer->m_pLoadJob))
 		{
-			pSkinContainer->m_pLoadJob.reset();
+			pSkinContainer->SetLoadJob(nullptr);
 			return false;
 		}
 		LogSettingsSkinSourceRequestEvent(pSkinContainer->Name(), Priority, pSkinContainer->m_State);
@@ -2339,7 +2354,11 @@ void CSkins::UpdateSkinDownloads(CSkinLoadingStats &Stats)
 		if(Result == CQmSkinDownloadSession::EResult::READY || Result == CQmSkinDownloadSession::EResult::UNCHANGED)
 		{
 			if(Result == CQmSkinDownloadSession::EResult::READY)
-				pContainer->m_pLoadJob = std::static_pointer_cast<CAbstractSkinLoadJob>(pContainer->m_pDownloadSession->TakeReadyJob());
+			{
+				pContainer->SetLoadJob(std::static_pointer_cast<CAbstractSkinLoadJob>(pContainer->m_pDownloadSession->TakeReadyJob()));
+				// 下载会话已交回完成的解码任务，不会再收到 worker 通知。
+				m_Uploads.Signal().Post();
+			}
 			m_SkinNotFoundKeys.erase(CSkinNameIndex::Key(pContainer->Name()));
 			const std::string &DownloadedUrl = pContainer->m_pDownloadSession->DownloadedUrl();
 			// 缓存命中保留读取时的文件身份，远端更新使用提交任务释放路径前取得的身份。
@@ -2460,14 +2479,14 @@ CSkins::ESkinProcessResult CSkins::ProcessSkinContainer(CSkinContainer *pSkinCon
 	{
 		if(pSkinContainer->m_State == CSkinContainer::EState::LOADED)
 		{
-			pSkinContainer->m_pLoadJob.reset();
+			pSkinContainer->SetLoadJob(nullptr);
 			pSkinContainer->m_pDownloadSession.reset();
 			return ESkinProcessResult::CONTINUE;
 		}
 		SkinsProcessedThisFrame++;
 		const auto State = Stats.FinishLoadingFailure(pSkinContainer->m_State, pSkinContainer->m_pSkin != nullptr, false);
 		pSkinContainer->SetState(State, pSkinContainer->m_LoadPriority);
-		pSkinContainer->m_pLoadJob = nullptr;
+		pSkinContainer->SetLoadJob(nullptr);
 	}
 
 	if(time_get_nanoseconds() - StartTime >= MaxTime)
@@ -2488,7 +2507,7 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 	const auto FinalizeFrameStart = time_get_nanoseconds();
 	const int MaxSkinsPerFrame = SettingsSkinMaxPerFrame(GameClient());
 	const auto FailUpload = [&] {
-		pSkinContainer->m_pLoadJob.reset();
+		pSkinContainer->SetLoadJob(nullptr);
 		const auto State = Stats.FinishLoadingFailure(pSkinContainer->m_State, pSkinContainer->m_pSkin != nullptr, false);
 		pSkinContainer->SetState(State, pSkinContainer->m_LoadPriority);
 		DiscardSkinPreviewUpload(pSkinContainer);
@@ -2549,7 +2568,7 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 	}
 	++m_SettingsSourceUploadsCompleted;
 	GameClient()->OnSkinUpdate(pSkinContainer->Name());
-	pSkinContainer->m_pLoadJob = nullptr;
+	pSkinContainer->SetLoadJob(nullptr);
 	if(!ReplacingLoadedSkin)
 		Stats.m_NumLoaded++;
 	++m_SettingsSourceLoadsCompleted;
@@ -2562,6 +2581,8 @@ CSkins::ESkinProcessResult CSkins::DrainSettingsSkinPreviewUpload(CSkinContainer
 
 void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseconds StartTime, std::chrono::nanoseconds MaxTime)
 {
+	if(!m_Uploads.Pending())
+		return;
 	const auto RefreshPending = [](const CSkinContainer *pContainer) {
 		return pContainer->m_State == CSkinContainer::EState::LOADED && pContainer->m_pLoadJob != nullptr;
 	};
@@ -2569,7 +2590,6 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 	if(!Stats.ShouldFinishLoading(RefreshUploadPending))
 		return;
 	int SkinsProcessedThisFrame = 0;
-	int TrackedLoading = 0;
 	const int MaxSkinsPerFrame = SettingsSkinMaxPerFrame(GameClient());
 	LogSettingsSkinFrameCapEvent(GameClient());
 	bool ProcessedHighPrioritySkin = false;
@@ -2587,16 +2607,13 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 		if(Priority && CSkinContainer::ShouldDiscardUsageEntryBeforeUnload(true, pSkinContainer->m_State, pSkinContainer->m_AlwaysLoaded))
 		{
 			pSkinContainer->ClearUsage();
-			return true;
+			// 内置皮肤没有使用队列节点，仍须发布已完成的替换纹理。
+			Priority = false;
 		}
-		if(!Priority && pSkinContainer->m_UsageEntryIterator)
-			return true;
 
 		const auto Result = ProcessSkinContainer(pSkinContainer, Stats, SkinsProcessedThisFrame, StartTime, MaxTime);
 		if(Result == ESkinProcessResult::BREAK_GPU_LIMIT || Result == ESkinProcessResult::BREAK_TIME_EXCEEDED || Result == ESkinProcessResult::BREAK_UPLOAD)
 			return false;
-		if(pSkinContainer->m_State == CSkinContainer::EState::LOADING)
-			++TrackedLoading;
 		if(Priority && Result == ESkinProcessResult::CONTINUE && pSkinContainer->m_State == CSkinContainer::EState::LOADED)
 			ProcessedHighPrioritySkin = true;
 		return true;
@@ -2605,44 +2622,13 @@ void CSkins::UpdateFinishLoading(CSkinLoadingStats &Stats, std::chrono::nanoseco
 		return SettingsSkinFinalizeShouldDeferBackgroundSweep(ProcessedHighPrioritySkin, SkinsProcessedThisFrame, MaxSkinsPerFrame);
 	};
 	const bool TeeActive = ActiveSettingsTeePage(GameClient());
+	const auto Ready = [](const CSkinContainer *pContainer) {
+		return pContainer->m_pLoadJob && pContainer->m_pLoadJob->Done();
+	};
 	const auto First = [&](const CSkinContainer *pContainer) {
-		if(!pContainer->m_pLoadJob)
-			return false;
 		return TeeActive ? m_SettingsLoadViewport.Contains(pContainer->Name()) : pContainer->m_LoadPriority == ESettingsResourcePriority::VISIBLE;
 	};
-	if(!QmVisitTrackedSkinUploads(m_SkinsUsageList, m_SkinsBackgroundList, m_vpSkinUsageSnapshot, Finalize, DeferBackground, First))
-		return;
-
-	if(SkinsProcessedThisFrame >= MaxSkinsPerFrame)
-		return;
-	if(Stats.m_NumLoading <= static_cast<size_t>(TrackedLoading))
-	{
-		const bool UntrackedRefresh = RefreshUploadPending &&
-					      std::any_of(m_vpSkinDownloads.begin(), m_vpSkinDownloads.end(), [&](const CSkinContainer *pContainer) {
-						      return RefreshPending(pContainer) && !pContainer->m_UsageEntryIterator && !pContainer->m_BackgroundEntryIterator;
-					      });
-		if(!UntrackedRefresh)
-			return;
-	}
-
-	// 内置与直接加载路径可能不在请求队列内。先收集候选，防止发布期间的 OnSkinUpdate
-	// 新增皮肤、触发哈希表扩容后迭代器失效。
-	m_vpSkinUsageSnapshot.clear();
-	for(const auto &[_, pContainer] : m_Skins)
-	{
-		if(!pContainer->m_UsageEntryIterator && !pContainer->m_BackgroundEntryIterator && pContainer->m_pLoadJob)
-			m_vpSkinUsageSnapshot.push_back(pContainer.get());
-	}
-	for(auto *pSkinContainer : m_vpSkinUsageSnapshot)
-	{
-		if((Stats.m_NumLoading == 0 && !RefreshUploadPending) || SkinsProcessedThisFrame >= MaxSkinsPerFrame)
-			break;
-		if(pSkinContainer->m_UsageEntryIterator || pSkinContainer->m_BackgroundEntryIterator)
-			continue;
-		const auto Result = ProcessSkinContainer(pSkinContainer, Stats, SkinsProcessedThisFrame, StartTime, MaxTime);
-		if(Result == ESkinProcessResult::BREAK_GPU_LIMIT || Result == ESkinProcessResult::BREAK_TIME_EXCEEDED || Result == ESkinProcessResult::BREAK_UPLOAD)
-			break;
-	}
+	m_Uploads.Visit(Ready, First, Finalize, DeferBackground);
 }
 
 void CSkins::RefreshEventSkins()
@@ -2707,7 +2693,7 @@ void CSkins::Refresh(TSkinLoadedCallback &&SkinLoadedCallback)
 		if(pSkinContainer->m_pLoadJob)
 		{
 			pSkinContainer->m_pLoadJob->Abort();
-			pSkinContainer->m_pLoadJob = nullptr;
+			pSkinContainer->SetLoadJob(nullptr);
 		}
 		if(pSkinContainer->m_pPendingSkin)
 		{
@@ -3213,7 +3199,7 @@ void CSkins::ProcessSkinDirectoryScanJob()
 				if(pSkinContainer->m_pLoadJob)
 				{
 					pSkinContainer->m_pLoadJob->Abort();
-					pSkinContainer->m_pLoadJob.reset();
+					pSkinContainer->SetLoadJob(nullptr);
 				}
 				pSkinContainer->m_Type = Entry.m_Type;
 				pSkinContainer->m_StorageType = Entry.m_StorageType;
@@ -3629,7 +3615,7 @@ void CSkins::RemoveSkinContainer(const char *pSkinName)
 	if(pSkinContainer->m_pLoadJob)
 	{
 		pSkinContainer->m_pLoadJob->Abort();
-		pSkinContainer->m_pLoadJob.reset();
+		pSkinContainer->SetLoadJob(nullptr);
 	}
 	if(pSkinContainer->m_pPendingSkin)
 		DiscardSkinPreviewUpload(pSkinContainer);

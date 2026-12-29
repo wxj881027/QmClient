@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_QMCLIENT_MAP_DIFFICULTY_CATALOG_H
 #define GAME_CLIENT_COMPONENTS_QMCLIENT_MAP_DIFFICULTY_CATALOG_H
 
+#include <engine/completion_signal.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -47,6 +49,7 @@ public:
 
 	// 更新循环每次只摘取一小段稳定记录，文件生成和替换交由工作线程。
 	void PollCacheWrites(IStorage &Storage, IEngine &Engine, int64_t Now);
+	bool PollCompleted(IEngine &Engine, CQmAxiomRequestBudget &Budget, int64_t Now);
 	void RequestAxiomCacheWrite();
 	// 服务器列表和官服投票共用一份实时评分。只在相关页面发起请求，后台完成解析。
 	void RequestDdnetRatings(IHttp &Http, int64_t Now, bool Refresh = false);
@@ -93,6 +96,7 @@ public:
 private:
 	const SEntry *Lookup(const char *pMapName, const CServerInfo *pServer, const char *pHint, TCategoryHint ResolveHint) const;
 	class CRatingsJob;
+	CCompletionEvent m_Completed;
 	std::shared_ptr<IHttpRequest> m_pRatingsRequest;
 	std::shared_ptr<CRatingsJob> m_pRatingsJob;
 	std::vector<SEntry> m_vRatings;

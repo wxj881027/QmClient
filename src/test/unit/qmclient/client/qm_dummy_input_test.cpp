@@ -712,6 +712,42 @@ TEST(DummyInputRoute, ABufferedTapProducesSamePreviewAndPacketWithoutChangingHel
 	EXPECT_EQ(Packet.m_Direction, 0);
 }
 
+TEST(DummyInputRoute, CopyKeepsTheLastSameTickShotAimDuringReleaseAndDoesNotRepeatTheHook)
+{
+	const SDummyInputRoute Route{true, false, 0, 0, 0};
+	CQpiInput Local, Other;
+	Local.Hook(true, 80, 17);
+	Local.Hook(false, 0, 0);
+	CNetObj_PlayerInput Last{}, Dummy{};
+	Dummy.m_Fire = 6;
+	const auto Send = [&](int Tick, int Fire, int X) {
+		CNetObj_PlayerInput Physical{};
+		Physical.m_Fire = Fire;
+		Physical.m_TargetX = X;
+		Physical.m_TargetY = 92;
+		auto Main = Physical;
+		Local.Commit(Tick, true, true, Main);
+		EXPECT_FALSE(Route.Apply(Dummy, Physical, Main, Last));
+		auto Packet = Dummy;
+		Other.CommitDummy(&Local, false, Packet);
+		EXPECT_EQ(Packet.m_TargetX, Main.m_TargetX);
+		EXPECT_EQ(Packet.m_TargetY, Main.m_TargetY);
+		EXPECT_EQ(Packet.m_Hook, Main.m_Hook);
+		Last = Physical;
+		return Packet;
+	};
+	EXPECT_EQ(Send(311, 0, 10).m_TargetX, 80);
+	EXPECT_EQ(Send(311, 1, -55).m_Fire, 7);
+	const auto Released = Send(311, 2, 120);
+	EXPECT_EQ(Released.m_TargetX, -55);
+	EXPECT_EQ(Released.m_Fire, 8);
+	EXPECT_EQ(Released.m_Hook, 1);
+	const auto Next = Send(312, 2, 31);
+	EXPECT_EQ(Next.m_Hook, 0);
+	EXPECT_EQ(Next.m_TargetX, 31);
+	EXPECT_EQ(Next.m_Fire, 8);
+}
+
 TEST(DummyInputRoute, DedicatedButtonsApplyOnceToTheNextSampleIncludingTheLastRelease)
 {
 	SDummyInputRoute Route{true, true, 0, 1, 1};

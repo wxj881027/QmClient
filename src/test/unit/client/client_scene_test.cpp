@@ -251,6 +251,36 @@ TEST_F(CCharacterPublication, VelocityUsesTheDisplayedIntervalAndRejectsReplaced
 	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(0, 0));
 }
 
+TEST_F(CCharacterPublication, ReleasingDummySwingsAtItsOwnProjectileTimeAndKeepsAnimationOnPause)
+{
+	CClientSceneTime::SSample Sample{50, 0.01f, 54, 0.4f, 54, 50, true, false, true};
+	m_Scene.PublishTime(Sample, 1.0f);
+	Publish(3, ESource::PREDICTED_LOCAL);
+	CClientSceneTime::SPhase Release{0.75f, false};
+	m_Scene.PublishQpi(3, true, &Release);
+	const auto Swing = m_Scene.Attack(3, 53);
+	EXPECT_TRUE(Swing.m_Predicted);
+	EXPECT_FLOAT_EQ(Swing.m_Time, 0.75f / 50);
+	EXPECT_FLOAT_EQ(Swing.m_AnimationTime, m_Scene.Time().Projectile(53, m_Scene.Phase(3), false));
+
+	Sample.m_Paused = true;
+	m_Scene.PublishTime(Sample, 1.0f);
+	CNetObj_CharacterCore Ahead{};
+	Publish(3, ESource::PREDICTED_LOCAL, false, &Ahead);
+	Release = {0.1f, true};
+	m_Scene.PublishQpi(3, true, &Release);
+	EXPECT_FLOAT_EQ(m_Scene.Attack(3, 53).m_Time, 1.1f / 50);
+	EXPECT_FLOAT_EQ(m_Scene.Attack(3, 53).m_AnimationTime, Swing.m_AnimationTime);
+	Sample.m_Paused = false;
+	m_Scene.PublishTime(Sample, 1.0f);
+	m_Scene.PublishQpi(3, true, &Release);
+	EXPECT_FLOAT_EQ(m_Scene.Attack(3, 53).m_AnimationTime, 1.1f / 50);
+	Publish(3, ESource::PREDICTED_REMOTE, false, &Ahead);
+	m_Scene.PublishQpi(3, true, &Release);
+	EXPECT_FALSE(m_Scene.Attack(3, 53).m_Predicted);
+	EXPECT_FALSE(m_Scene.Attack(-1, 53).m_Predicted);
+}
+
 TEST_F(CCharacterPublication, ReleasedActorUsesItsOwnPhaseOnlyUntilTheNextPublication)
 {
 	m_Scene.PublishTime({50, 0.01f, 54, 0.4f, 54, 50, true, false, true}, 1.0f);

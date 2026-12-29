@@ -3,8 +3,10 @@
 #include <base/detect.h>
 #include <base/log.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <new>
 #include <string>
@@ -1380,39 +1382,6 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_IndicesRequiredNumNotify(const CCo
 		AppendIndices(pCommand->m_RequiredIndicesNum);
 }
 
-void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderBorderTile(const CCommandBuffer::SCommand_RenderBorderTile *pCommand)
-{
-	int Index = pCommand->m_BufferContainerIndex;
-	// if space not there return
-	if((size_t)Index >= m_vBufferContainers.size())
-		return;
-
-	SBufferContainer &BufferContainer = m_vBufferContainers[Index];
-	if(BufferContainer.m_VertArrayId == 0)
-		return;
-
-	CGLSLTileProgram *pProgram = NULL;
-	if(IsTexturedState(pCommand->m_State))
-		pProgram = m_pBorderTileProgramTextured;
-	else
-		pProgram = m_pBorderTileProgram;
-	UseProgram(pProgram);
-
-	SetState(pCommand->m_State, pProgram, true);
-	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, (float *)&pCommand->m_Color);
-
-	pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, (float *)&pCommand->m_Offset);
-	pProgram->SetUniformVec2(pProgram->m_LocScale, 1, (float *)&pCommand->m_Scale);
-
-	glBindVertexArray(BufferContainer.m_VertArrayId);
-	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
-	{
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
-		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
-	}
-	glDrawElements(GL_TRIANGLES, pCommand->m_DrawNum * 6, GL_UNSIGNED_INT, pCommand->m_pIndicesOffset);
-}
-
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuffer::SCommand_RenderTileLayer *pCommand)
 {
 	int Index = pCommand->m_BufferContainerIndex;
@@ -1425,24 +1394,21 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 		return;
 
 	if(pCommand->m_IndicesDrawNum == 0)
-	{
-		return; // nothing to draw
-	}
-
-	CGLSLTileProgram *pProgram = NULL;
-	if(IsTexturedState(pCommand->m_State))
-	{
-		pProgram = m_pTileProgramTextured;
-	}
-	else
-	{
-		pProgram = m_pTileProgram;
-	}
-
+		return;
+	const auto Ranges = pCommand->Ranges();
+	const bool Textured = IsTexturedState(pCommand->m_State);
+	CGLSLTileProgram *pProgram = pCommand->Repeated() ?
+		(Textured ? m_pBorderTileProgramTextured : m_pBorderTileProgram) :
+		(Textured ? m_pTileProgramTextured : m_pTileProgram);
 	UseProgram(pProgram);
 
 	SetState(pCommand->m_State, pProgram, true);
 	pProgram->SetUniformVec4(pProgram->m_LocColor, 1, (float *)&pCommand->m_Color);
+	if(pCommand->Repeated())
+	{
+		pProgram->SetUniformVec2(pProgram->m_LocOffset, 1, (float *)&pCommand->m_Offset);
+		pProgram->SetUniformVec2(pProgram->m_LocScale, 1, (float *)&pCommand->m_Scale);
+	}
 
 	glBindVertexArray(BufferContainer.m_VertArrayId);
 	if(BufferContainer.m_LastIndexBufferBound != m_QuadDrawIndexBufferId)
@@ -1450,9 +1416,32 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTileLayer(const CCommandBuff
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
 		BufferContainer.m_LastIndexBufferBound = m_QuadDrawIndexBufferId;
 	}
-	for(int i = 0; i < pCommand->m_IndicesDrawNum; ++i)
+	const unsigned Rows = pCommand->m_IndicesDrawNum;
+	constexpr unsigned MaxCount = std::numeric_limits<GLsizei>::max();
+#if !defined(BACKEND_AS_OPENGL_ES) && defined(glMultiDrawElements)
+	// GL 允许直接使用命令中的两个连续数组。只有每个数量都能表示为有符号整数时才整表提交。
+	static_assert(std::is_same_v<std::make_unsigned_t<GLsizei>, unsigned>);
+	if(Rows > 1 && !m_IsOpenGLES && glMultiDrawElements != nullptr &&
+		std::all_of(Ranges.m_pCounts, Ranges.m_pCounts + Rows, [](unsigned Count) { return Count <= MaxCount; }))
 	{
-		glDrawElements(GL_TRIANGLES, pCommand->m_pDrawCount[i], GL_UNSIGNED_INT, pCommand->m_pIndicesOffsets[i]);
+		glMultiDrawElements(GL_TRIANGLES, reinterpret_cast<const GLsizei *>(Ranges.m_pCounts), GL_UNSIGNED_INT,
+			Ranges.m_ppOffsets, static_cast<GLsizei>(Rows));
+		return;
+	}
+#endif
+	// GLES 和不支持多段绘制的驱动按原顺序执行。单段超长时只在完整四边形间拆分。
+	constexpr unsigned MaxBatch = MaxCount / 6 * 6;
+	for(unsigned i = 0; i < Rows; ++i)
+	{
+		auto Offset = reinterpret_cast<uintptr_t>(Ranges.m_ppOffsets[i]);
+		unsigned Remaining = Ranges.m_pCounts[i];
+		while(Remaining)
+		{
+			const unsigned Batch = std::min(Remaining, MaxBatch);
+			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(Batch), GL_UNSIGNED_INT, reinterpret_cast<const void *>(Offset));
+			Offset += static_cast<uintptr_t>(Batch) * sizeof(uint32_t);
+			Remaining -= Batch;
+		}
 	}
 }
 

@@ -6,6 +6,7 @@
 #include <engine/shared/jobs.h>
 
 #include <game/client/QmUi/QmVoteMenu.h>
+#include <game/client/components/qmclient/axiom_scores_data.h>
 #include <game/client/components/qmclient/vote_map_loader.h>
 
 #include <gtest/gtest.h>
@@ -79,11 +80,12 @@ TEST_F(VoteMapLoader, LivePointsRefreshUnselectedMapsAndFiltersAcrossCategories)
 		"Solo":{"maps":{"Zero":{"points":0}}},
 		"Unknown":{"maps":{"Other":{"points":9}}}
 	}})");
-	EXPECT_FALSE(Catalog.PollDdnetRatings(m_Engine));
+	CQmAxiomRequestBudget Budget;
+	EXPECT_FALSE(Catalog.PollCompleted(m_Engine, Budget, Now));
 	EXPECT_EQ(Catalog.RatingsRevision(), 0u);
 	EXPECT_TRUE(Catalog.DdnetRatingsPending());
 	m_Engine.CompleteJobs();
-	EXPECT_TRUE(Catalog.PollDdnetRatings(m_Engine));
+	EXPECT_TRUE(Catalog.PollCompleted(m_Engine, Budget, Now));
 	EXPECT_FALSE(Catalog.DdnetRatingsPending());
 	EXPECT_FALSE(Catalog.Empty());
 	EXPECT_EQ(Catalog.Size(), 4);

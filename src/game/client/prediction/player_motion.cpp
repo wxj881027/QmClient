@@ -14,8 +14,17 @@ void CPlayerMotion::EnablePoseHistory(bool Enabled)
 		m_pPoses.reset(new(std::nothrow) CPoseHistory[MAX_CLIENTS]);
 }
 
+void CPlayerMotion::BeginAppearance(int Id)
+{
+	// 同一玩家可以重生或重新进入视野，玩家信息不一定会消失。
+	m_AwaitingAppearance.insert(Id);
+	m_Active.erase(Id);
+	m_Filtered.erase(Id);
+}
+
 void CPlayerMotion::Reset(int Id, vec2 Pos)
 {
+	m_AwaitingAppearance.erase(Id);
 	m_Active.erase(Id);
 	m_Filtered.erase(Id);
 	m_aTracks[Id].Reset(Pos);

@@ -382,7 +382,7 @@ CNetClient::EReceive CNetClient::ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN 
 			continue;
 
 		// 此处只知道数据报离开接收队列的时间，不推测网卡或系统缓冲内的等待时间。
-		const int64_t ReceivedAt = m_Connection.State() == CNetConnection::EState::OFFLINE ? -1 : time_get_impl();
+		const int64_t ReceivedAt = time_get_impl();
 		if(m_pStun && m_pStun->OnPacket(Addr, pData, Bytes))
 		{
 			continue;
@@ -398,6 +398,7 @@ CNetClient::EReceive CNetClient::ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN 
 
 		if(Packet->m_Flags & NET_PACKETFLAG_CONNLESS)
 		{
+			Turn.m_ConnlessTiming = {ReceivedAt, PacketSixup ? m_TokenCache.DeferredSentAt(Addr, static_cast<TOKEN>(Token)) : -1};
 			pChunk->m_Flags = NETSENDFLAG_CONNLESS;
 			pChunk->m_ClientId = -1;
 			pChunk->m_Address = Addr;
@@ -440,16 +441,11 @@ int CNetClient::Send(CNetChunk *pChunk, int64_t *pSentAt, ENetSubmission Submiss
 
 	if(pChunk->m_Flags & NETSENDFLAG_CONNLESS)
 	{
-		// send connectionless packet
 		if(pChunk->m_Address.type & NETTYPE_TW7)
-		{
-			m_TokenCache.SendPacketConnless(pChunk);
-		}
+			m_TokenCache.SendPacketConnless(pChunk, pSentAt);
 		else
-		{
 			CNetBase::SendPacketConnless(m_Socket, &pChunk->m_Address, pChunk->m_pData, pChunk->m_DataSize,
-				pChunk->m_Flags & NETSENDFLAG_EXTENDED, pChunk->m_aExtraData);
-		}
+				pChunk->m_Flags & NETSENDFLAG_EXTENDED, pChunk->m_aExtraData, pSentAt);
 	}
 	else
 	{

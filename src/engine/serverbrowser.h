@@ -355,9 +355,12 @@ public:
 	class CServerEntry
 	{
 	public:
+		// 重试仍按主循环的逻辑时间排队，实测延迟单独使用套接字提交时刻。
 		int64_t m_RequestTime;
-		bool m_RequestIgnoreInfo;
+		int64_t m_RequestSentAt = -1;
+		uint64_t m_FriendStateRevision = 0;
 		int m_GotInfo;
+		bool m_RequestIgnoreInfo;
 		// QmClient: 该条目的补测请求已入队且尚未收到回复。
 		bool m_PingProbePending = false;
 		// QmClient: 该条目的补测请求被释放且没等到回复。本次列表生命周期内不再
@@ -365,7 +368,6 @@ public:
 		// 允许重新尝试。
 		bool m_PingProbeFailed = false;
 		bool m_FriendStateValid = false;
-		uint64_t m_FriendStateRevision = 0;
 		bool m_FriendStateIgnoreClan = false;
 		CServerInfo m_Info;
 

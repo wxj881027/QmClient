@@ -63,6 +63,7 @@ public:
 	int ItemTick() const { return m_Sample.m_ItemTick; }
 	bool PredictProjectiles() const { return m_Sample.m_Projectiles; }
 	int PredTick() const { return m_Sample.m_PredTick; }
+	bool Paused() const { return m_Sample.m_Paused; }
 
 	// 回放的整 tick 和连续时间来自两个采样点。保留原有半帧容差，避免刚发射的弹丸消失。
 	float ClampProjectile(float Seconds) const
@@ -81,11 +82,15 @@ public:
 
 	SAttack Attack(int StartTick, bool Local, bool Qpi) const
 	{
+		return Attack(StartTick, Local, Phase(Qpi), Qpi ? m_LastQpi : m_LastPredicted);
+	}
+
+	SAttack Attack(int StartTick, bool Local, const SPhase &Current, const SPhase &Last) const
+	{
 		const float Speed = static_cast<float>(m_Sample.m_Speed);
 		if(Local && m_Sample.m_Gunfire)
 		{
-			const auto &Last = Qpi ? m_LastQpi : m_LastPredicted;
-			return {Phase(Qpi).Elapsed(m_Sample.m_PredTick, StartTick) / Speed,
+			return {Current.Elapsed(m_Sample.m_PredTick, StartTick) / Speed,
 				std::max(0.0f, Last.Elapsed(m_Sample.m_PredTick, StartTick) / Speed), true};
 		}
 		const float Seconds = static_cast<float>(static_cast<int64_t>(m_Sample.m_PrevTick) - StartTick) / Speed;

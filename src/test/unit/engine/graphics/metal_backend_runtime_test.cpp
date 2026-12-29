@@ -1205,6 +1205,64 @@ TEST(MetalBackendRuntime, RetainedEntitySharesOnlyGeometryAcrossViewsAndFrames)
 	}
 }
 
+TEST(MetalBackendRuntime, TileRangesPreserveGapsAndUseOneBorderTransform)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	auto *pBackend = Runtime.Backend();
+	Runtime.StartCommands();
+
+	std::array<vec2, 7 * 4> aVertices{};
+	const auto SetQuad = [&](size_t Index, float Left, float Right) {
+		aVertices[Index * 4] = {Left, 0.f};
+		aVertices[Index * 4 + 1] = {Right, 0.f};
+		aVertices[Index * 4 + 2] = {Right, 32.f};
+		aVertices[Index * 4 + 3] = {Left, 32.f};
+	};
+	SetQuad(0, 0.f, 16.f);
+	// 绿色的第 3、5 块变换后正好挡住红色，必须跳过。最后一块才能覆盖右侧采样点。
+	SetQuad(2, 0.f, 1.f);
+	SetQuad(3, -8.f, 0.f);
+	SetQuad(4, 1.f, 2.f);
+	SetQuad(5, -8.f, 0.f);
+	SetQuad(6, 2.f, 8.f);
+	CCommandBuffer::SCommand_CreateBufferObject Buffer;
+	Buffer.m_BufferIndex = 0;
+	Buffer.m_DeletePointer = false;
+	Buffer.m_pUploadData = aVertices.data();
+	Buffer.m_DataSize = sizeof(aVertices);
+	Buffer.m_Flags = IGraphics::EBufferObjectCreateFlags::BUFFER_OBJECT_CREATE_FLAGS_ONE_TIME_USE_BIT;
+	ASSERT_TRUE(RunCommand(pBackend, &Buffer));
+	SBufferContainerInfo::SAttribute Position{2, GRAPHICS_TYPE_FLOAT, false, nullptr, 0};
+	CCommandBuffer::SCommand_CreateBufferContainer Container;
+	Container.m_BufferContainerIndex = 0;
+	Container.m_Stride = sizeof(vec2);
+	Container.m_VertBufferBindingIndex = 0;
+	Container.m_AttrCount = 1;
+	Container.m_pAttributes = &Position;
+	ASSERT_TRUE(RunCommand(pBackend, &Container));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+
+	CCommandBuffer Commands(4096, 4096);
+	char *apOffsets[] = {nullptr, reinterpret_cast<char *>(48u), reinterpret_cast<char *>(96u), reinterpret_cast<char *>(144u)};
+	unsigned aCounts[] = {6, 6, 6, 6};
+	CCommandBuffer::SCommand_RenderTileLayer Red;
+	Red.m_State.m_ScreenBR = {32.f, 32.f};
+	Red.m_BufferContainerIndex = 0;
+	Red.m_Color = {1.f, 0.f, 0.f, 1.f};
+	ASSERT_EQ(Commands.TryRecordTileRanges(Red, apOffsets, aCounts, 1), 1u);
+	CCommandBuffer::SCommand_RenderTileLayer Green(true);
+	Green.m_State = Red.m_State;
+	Green.m_BufferContainerIndex = 0;
+	Green.m_Color = {0.f, 1.f, 0.f, 1.f};
+	Green.m_Offset = {16.f, 0.f};
+	Green.m_Scale = {2.f, 1.f};
+	ASSERT_EQ(Commands.TryRecordTileRanges(Green, apOffsets + 1, aCounts + 1, 3), 3u);
+	for(const auto *p = Commands.Head(); p; p = p->m_pNext)
+		ASSERT_TRUE(RunCommand(pBackend, p));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
 TEST(MetalBackendRuntime, MapQuadPacketsRespectSharedInfoAndOffsetsPastTheOldArrayEnd)
 {
 	CMetalRuntimeBackend Runtime;

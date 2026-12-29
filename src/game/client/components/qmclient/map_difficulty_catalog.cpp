@@ -800,6 +800,16 @@ public:
 	bool m_Success = false;
 };
 
+bool CQmMapDifficultyCatalog::PollCompleted(IEngine &Engine, CQmAxiomRequestBudget &Budget, int64_t Now)
+{
+	if(!m_Completed.Take())
+		return false;
+	bool Changed = PollDdnetRequests(Now);
+	Changed |= PollDdnetRatings(Engine);
+	Changed |= PollAxiomRequests(Budget, Now);
+	return Changed;
+}
+
 void CQmMapDifficultyCatalog::RequestDdnetRatings(IHttp &Http, int64_t Now, bool Refresh)
 {
 	if(Now < (Refresh ? m_NextRatingsRefresh : m_NextRatingsRequest) || m_pRatingsRequest || m_pRatingsJob)
@@ -815,6 +825,7 @@ void CQmMapDifficultyCatalog::RequestDdnetRatings(IHttp &Http, int64_t Now, bool
 		m_pRatingsRequest->Timeout({5000, 15000, 1024, 10});
 		m_pRatingsRequest->MaxResponseSize(MAX_DDNET_CACHE_BYTES);
 		m_pRatingsRequest->LogProgress(HTTPLOG::NONE);
+		m_pRatingsRequest->NotifyOnCompletion(m_Completed.Signal());
 		Http.Run(m_pRatingsRequest);
 	}
 	catch(...)
@@ -832,6 +843,7 @@ bool CQmMapDifficultyCatalog::PollDdnetRatings(IEngine &Engine)
 			try
 			{
 				auto pJob = std::make_shared<CRatingsJob>(m_pRatingsRequest);
+				pJob->NotifyOnCompletion(m_Completed.Signal());
 				if(Engine.TryAddJob(pJob))
 					m_pRatingsJob = std::move(pJob);
 			}
@@ -897,6 +909,7 @@ void CQmMapDifficultyCatalog::RequestDdnetDifficulty(const CServerInfo &Server, 
 		if(!Inserted)
 			return;
 		Pending->second = {pRequest, std::move(RetryNode)};
+		pRequest->NotifyOnCompletion(m_Completed.Signal());
 		Http.Run(pRequest);
 		return;
 	}
@@ -1103,6 +1116,7 @@ void CQmMapDifficultyCatalog::RequestAxiomDifficulty(const CServerInfo &Server, 
 		if(!Inserted)
 			return;
 		Pending->second = {pRequest, std::move(RetryNode)};
+		pRequest->NotifyOnCompletion(m_Completed.Signal());
 		Http.Run(pRequest);
 		return;
 	}

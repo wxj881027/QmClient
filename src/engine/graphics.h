@@ -1091,6 +1091,13 @@ public:
 	// specific render functions
 	virtual void RenderTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char **pOffsets, unsigned int *pIndicedVertexDrawNum, size_t NumIndicesOffset) = 0;
 	virtual void RenderBorderTiles(int BufferContainerIndex, const ColorRGBA &Color, char *pIndexBufferOffset, const vec2 &Offset, const vec2 &Scale, uint32_t DrawNum) = 0;
+	// 可见区中的连续地砖需要边框着色器的重复采样和梯度，世界坐标保持不变。
+	// 支持范围表的后端直接消费整层。其他实现仍可沿用单区间绘制。
+	virtual void RenderRepeatedTileLayer(int BufferContainerIndex, const ColorRGBA &Color, char *const *ppOffsets, const unsigned *pCounts, size_t Count)
+	{
+		for(size_t i = 0; i < Count; ++i)
+			RenderBorderTiles(BufferContainerIndex, Color, ppOffsets[i], vec2(0.0f, 0.0f), vec2(1.0f, 1.0f), pCounts[i] / 6);
+	}
 	virtual void RenderQuadLayer(int BufferContainerIndex, SQuadRenderInfo *pQuadInfo, size_t QuadNum, int QuadOffset, bool Grouped = false) = 0;
 	// 保留完整纹理句柄，前端校验代数后才生成后端编号命令。
 	struct STextOutlineLayer

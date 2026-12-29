@@ -105,28 +105,82 @@ TEST(SkinUsageTracking, PromotionAfterFailurePublishesUsageThenRemovesBackground
 	EXPECT_FALSE(BackgroundEntry.has_value());
 }
 
+namespace
+{
+	struct SUpload
+	{
+		int m_Id;
+		CQmSkinUploads<SUpload>::SEntry m_Upload{};
+		bool m_Ready = true;
+	};
+}
+
 TEST(SkinUsageTracking, CurrentViewportWinsTheUploadSlotAndPriorityChangesWaitForTheNextSnapshot)
 {
-	int Older = 1, Visible = 2, Later = 3, OtherVisible = 4, BackgroundSkin = 5;
-	std::list<int *> Usage{&Older, &Visible, &Later, &OtherVisible}, Background{&BackgroundSkin};
-	std::vector<int *> Snapshot;
+	SUpload Older{1}, Visible{2}, Later{3}, OtherVisible{4}, Background{5};
+	CQmSkinUploads<SUpload> Queue;
+	for(auto *pItem : {&OtherVisible, &Later, &Visible, &Older, &Background})
+	{
+		Queue.Add(pItem);
+		Queue.Touch(pItem, pItem != &Background);
+	}
 	std::vector<int> Visits;
-	const auto First = [&](int *pItem) { return pItem == &Visible || pItem == &OtherVisible; };
-	const auto Stop = [&](int *pItem, bool) {
-		Visits.push_back(*pItem);
+	const auto Ready = [](SUpload *pItem) { return pItem->m_Ready; };
+	const auto First = [&](SUpload *pItem) { return pItem == &Visible || pItem == &OtherVisible; };
+	const auto Stop = [&](SUpload *pItem, bool) {
+		Visits.push_back(pItem->m_Id);
 		return false;
 	};
-	EXPECT_FALSE(QmVisitTrackedSkinUploads(Usage, Background, Snapshot, Stop, [] { return false; }, First));
+	Queue.Signal().Post();
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(Ready, First, Stop, [] { return false; }));
 	EXPECT_EQ(Visits, (std::vector<int>{2}));
 	Visits.clear();
-	const auto Visit = [&](int *pItem, bool) {
-		Visits.push_back(*pItem);
+	const auto Visit = [&](SUpload *pItem, bool) {
+		Visits.push_back(pItem->m_Id);
 		if(pItem == &Visible)
-			Usage.remove(&OtherVisible);
+			Queue.ClearOrder(&OtherVisible);
+		Queue.Remove(pItem);
 		return true;
 	};
-	EXPECT_TRUE(QmVisitTrackedSkinUploads(Usage, Background, Snapshot, Visit, [] { return false; }, First));
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(Ready, First, Visit, [] { return false; }));
 	EXPECT_EQ(Visits, (std::vector<int>{2, 4, 1, 3, 5}));
+	EXPECT_FALSE(Queue.Pending());
+}
+
+TEST(SkinUsageTracking, LateDecodeAfterCancellationCannotPublishAReplacementAndUntrackedSkinsStillLoad)
+{
+	SUpload Cancelled{1}, Replacement{2}, Untracked{3};
+	CQmSkinUploads<SUpload> Queue;
+	Queue.Add(&Cancelled);
+	const auto Late = Queue.Signal();
+	Queue.Remove(&Cancelled);
+	Replacement.m_Ready = false;
+	Queue.Touch(&Replacement, true);
+	Queue.Add(&Replacement);
+	EXPECT_FALSE(Queue.Pending());
+	Late.Post();
+	ASSERT_TRUE(Queue.Pending());
+	std::vector<int> Visits;
+	const auto Ready = [](SUpload *pItem) { return pItem->m_Ready; };
+	const auto First = [](SUpload *) { return false; };
+	const auto Visit = [&](SUpload *pItem, bool) {
+		Visits.push_back(pItem->m_Id);
+		Queue.Remove(pItem);
+		return true;
+	};
+	EXPECT_TRUE(Queue.Visit(Ready, First, Visit, [] { return false; }));
+	EXPECT_TRUE(Visits.empty());
+	EXPECT_FALSE(Queue.Pending());
+	Queue.Add(&Untracked);
+	Queue.Signal().Post();
+	Replacement.m_Ready = true;
+	Queue.Signal().Post();
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(Ready, First, Visit, [] { return false; }));
+	EXPECT_EQ(Visits, (std::vector<int>{2, 3}));
+	EXPECT_FALSE(Queue.Pending());
 }
 
 TEST(SkinUsageTracking, ActiveNamesMatchTheSamePlayersBeforeAndAfterBatchIndexing)

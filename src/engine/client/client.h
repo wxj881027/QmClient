@@ -647,8 +647,8 @@ public:
 	int TranslateSysMsg(int *pMsgId, bool System, CUnpacker *pUnpacker, CPacker *pPacker, CNetChunk *pPacket, bool *pIsExMsg);
 
 	bool PreprocessConnlessPacket7(CNetChunk *pPacket);
-	void ProcessConnlessPacket(CNetChunk *pPacket);
-	void ProcessServerInfo(int Type, NETADDR *pFrom, const void *pData, int DataSize);
+	void ProcessConnlessPacket(CNetChunk *pPacket, const SNetConnlessTiming &Timing);
+	void ProcessServerInfo(int Type, NETADDR *pFrom, const void *pData, int DataSize, const SNetConnlessTiming &Timing);
 	void ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy);
 	void ReceiveSnapshot(int Conn, bool Dummy, int Msg, CUnpacker &Unpacker, int64_t ReceivedAt);
 	void ApplySnapshot(int Conn, bool Dummy, int GameTick, int DeltaTick, unsigned Crc, bool CheckCrc, std::span<const unsigned char> Compressed, int64_t ReceivedAt);

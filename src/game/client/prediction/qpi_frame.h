@@ -157,24 +157,36 @@ public:
 		m_Tick = Tick;
 	}
 
-	// 已解除关系的角色不再参与锤醒、碰撞和钩子判断。显示时钟在八拍内单调回归，
-	// 不按帧累计，跳帧、同拍重瞄与分身小窗不会改变进度。
-	bool Releasing(int Id) const
+	// 判断提前量只区分实际主控和关联组。分身在武器呈现中属于本地玩家，
+	// 但不再相连后仍应和队友一样平滑退回常规时刻，不能整拍跳回。
+	struct SView
 	{
-		return m_Tick >= 0 && m_Releasing.contains(Id) && !m_Linked.contains(Id);
-	}
-	CClientSceneTime::SPhase ReleasePhase(int Id, float Intra, float Lead) const
-	{
-		const int Age = m_Tick - m_aLastLinked[Id] - 1;
-		const float Factor = 1.0f - (static_cast<float>(Age) + Intra) / RELEASE_TICKS;
-		return CClientSceneTime::SPhase::Sample(Intra, Lead * Factor);
-	}
+		const SCharacter *m_pCharacter = nullptr;
+		bool m_Linked = false;
+		int m_ReleaseAge = -1;
 
-	const SCharacter *Find(int Id, bool All) const
+		const SCharacter *Linked() const { return m_Linked ? m_pCharacter : nullptr; }
+		bool Releasing() const { return m_ReleaseAge >= 0; }
+
+		// 已解除关系的角色不再参与锤醒或碰撞判定，显示时钟在八拍内单调回归。
+		CClientSceneTime::SPhase Phase(float Intra, float Lead) const
+		{
+			const float Factor = Releasing() ? 1.0f - (static_cast<float>(m_ReleaseAge) + Intra) / RELEASE_TICKS : 1.0f;
+			return CClientSceneTime::SPhase::Sample(Intra, Lead * Factor);
+		}
+	};
+
+	SView Select(int Id, bool All) const
 	{
-		if(m_Tick < 0 || !(All ? m_Present : m_Linked).contains(Id))
-			return nullptr;
-		return &m_aCharacters[Id];
+		if(m_Tick < 0 || !m_Present.contains(Id))
+			return {};
+		if(m_Linked.contains(Id))
+			return {&m_aCharacters[Id], true, -1};
+		if(All)
+			return {&m_aCharacters[Id], false, -1};
+		if(m_Releasing.contains(Id))
+			return {&m_aCharacters[Id], false, m_Tick - m_aLastLinked[Id] - 1};
+		return {};
 	}
 };
 

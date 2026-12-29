@@ -91,44 +91,70 @@ TEST(SettingsResourceJobsSkinPlan, ViewportOrderDoesNotPromotePrefetchAcrossItsL
 	EXPECT_TRUE(Usage.empty());
 }
 
+namespace
+{
+	struct SUploadItem
+	{
+		int m_Id;
+		CQmSkinUploads<SUploadItem>::SEntry m_Upload{};
+	};
+
+	bool ReadyForUpload(SUploadItem *) { return true; }
+	bool OutsideViewport(SUploadItem *) { return false; }
+}
+
 TEST(SettingsResourceJobsSkinPlan, FinishingPriorityWorkDefersBackgroundAndLeavesTheFallbackClosed)
 {
-	int Visible = 1, Preload = 2;
-	std::list<int *> Usage{&Visible}, Background{&Preload};
-	std::vector<int *> vSnapshot;
+	SUploadItem Visible{1}, Preload{2}, Builtin{3};
+	CQmSkinUploads<SUploadItem> Queue;
+	Queue.Add(&Visible);
+	Queue.Touch(&Visible, true);
+	Queue.Add(&Preload);
+	Queue.Touch(&Preload, false);
+	Queue.Add(&Builtin);
+	Queue.Signal().Post();
 	std::vector<int> vVisited;
-	const auto Visit = [&](int *pItem, bool Priority) {
-		vVisited.push_back(*pItem);
-		(Priority ? Usage : Background).remove(pItem);
+	const auto Visit = [&](SUploadItem *pItem, bool) {
+		vVisited.push_back(pItem->m_Id);
+		Queue.Remove(pItem);
 		return true;
 	};
-	EXPECT_FALSE(QmVisitTrackedSkinUploads(Usage, Background, vSnapshot, Visit, [&] {
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [&] {
 		return SettingsSkinFinalizeShouldDeferBackgroundSweep(!vVisited.empty(), static_cast<int>(vVisited.size()), 2);
 	}));
 	EXPECT_EQ(vVisited, (std::vector<int>{1}));
-	EXPECT_EQ(Background.size(), 1u);
-	EXPECT_TRUE(QmVisitTrackedSkinUploads(Usage, Background, vSnapshot, Visit, [] { return false; }));
-	EXPECT_EQ(vVisited, (std::vector<int>{1, 2}));
-	EXPECT_TRUE(Background.empty());
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_TRUE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [] { return false; }));
+	EXPECT_EQ(vVisited, (std::vector<int>{1, 2, 3}));
+	EXPECT_FALSE(Queue.Pending());
 }
 
 TEST(SettingsResourceJobsSkinPlan, PromotionDuringPublicationAvoidsDuplicateVisitAndRespectsBudgetStop)
 {
-	int First = 1, Second = 2, Promoted = 3, Waiting = 4;
-	std::list<int *> Usage{&First, &Second}, Background{&Promoted, &Waiting};
-	std::optional<std::list<int *>::iterator> Entry, BackgroundEntry = Background.begin();
-	std::vector<int *> vSnapshot;
+	SUploadItem First{1}, Second{2}, Promoted{3}, Waiting{4};
+	CQmSkinUploads<SUploadItem> Queue;
+	for(auto *pItem : {&Second, &First, &Promoted, &Waiting})
+	{
+		Queue.Add(pItem);
+		Queue.Touch(pItem, pItem == &First || pItem == &Second);
+	}
 	std::vector<int> vVisited;
-	const auto Visit = [&](int *pItem, bool Priority) {
-		vVisited.push_back(*pItem);
+	const auto Visit = [&](SUploadItem *pItem, bool Priority) {
+		vVisited.push_back(pItem->m_Id);
 		if(pItem == &First)
-			QmTouchSkinUsageEntry(Usage, Entry, Background, BackgroundEntry, &Promoted);
+			Queue.Touch(&Promoted, true);
+		if(Priority)
+			Queue.Remove(pItem);
 		return Priority;
 	};
-	EXPECT_FALSE(QmVisitTrackedSkinUploads(Usage, Background, vSnapshot, Visit, [] { return false; }));
+	Queue.Signal().Post();
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [] { return false; }));
 	EXPECT_EQ(vVisited, (std::vector<int>{1, 2, 4}));
-	EXPECT_EQ(Usage.front(), &Promoted);
-	EXPECT_EQ(QmSkinUsageSnapshot(Usage, vSnapshot, true), (std::vector<int *>{&Second, &First, &Promoted}));
+	ASSERT_TRUE(Queue.Pending());
+	EXPECT_FALSE(Queue.Visit(ReadyForUpload, OutsideViewport, Visit, [] { return false; }));
+	EXPECT_EQ(vVisited, (std::vector<int>{1, 2, 4, 3, 4}));
 }
 
 TEST(SettingsResourceJobsSkinPlan, RequestBatchClassificationSurvivesVisitorChanges)

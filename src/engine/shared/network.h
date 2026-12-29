@@ -690,9 +690,11 @@ public:
 		m_pTransport(&Transport) {}
 
 	void Init(NETSOCKET Socket);
-	void SendPacketConnless(CNetChunk *pChunk);
+	// 仅当查询内容已交给套接字时返回 true。单独发出令牌请求不算提交查询。
+	bool SendPacketConnless(CNetChunk *pChunk, int64_t *pSentAt = nullptr);
 	void AddToken(const NETADDR *pAddr, TOKEN Token, std::optional<TOKEN> Request = std::nullopt);
 	TOKEN GetToken(const NETADDR *pAddr);
+	int64_t DeferredSentAt(const NETADDR &Addr, TOKEN Echo) const;
 	TOKEN GenerateToken();
 	void Update();
 
@@ -718,17 +720,19 @@ private:
 	{
 		NETADDR m_Addr;
 		TOKEN m_Token;
+		TOKEN m_QueryEcho;
 		int64_t m_Expiry;
-		size_t m_Previous;
+		size_t m_Previous = 0;
+		int64_t m_DeferredSentAt = -1;
 	};
 
 	// 两个队列各自按到期顺序追加。索引用下标加一表示，空值为零，不借用向量地址。
 	void IndexToken(size_t Position);
 	void IndexPacket(size_t Position);
-	void DeliverPackets(const NETADDR &Addr, TOKEN Token, std::optional<TOKEN> Request, int64_t CurrentTime);
+	void DeliverPackets(CAddressInfo &Entry, std::optional<TOKEN> Request, int64_t CurrentTime);
 	void ReclaimPackets(int64_t CurrentTime);
 	int64_t Now() const { return m_pTransport ? m_pTransport->Now() : time_get(); }
-	void Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token);
+	bool Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token, int64_t *pSentAt, TOKEN *pEcho = nullptr);
 	ITransport *m_pTransport = nullptr;
 	NETSOCKET m_Socket = nullptr;
 	std::array<size_t, 128> m_aTokenHeads{};
@@ -739,6 +743,15 @@ private:
 	size_t m_FirstPacket = 0;
 	size_t m_LivePackets = 0;
 	std::vector<CConnlessPacketInfo> m_vPackets;
+};
+
+// 无连接查询只在对应报文的接收轮次内传递计时，不保留发送者或列表条目的指针。
+struct SNetConnlessTiming
+{
+	int64_t m_ReceivedAt = -1;
+	int64_t m_DeferredSentAt = -1;
+
+	int LatencyMs(int64_t RequestedAt) const;
 };
 
 // client side
@@ -794,6 +807,11 @@ public:
 	{
 		friend class CNetClient;
 		int m_Skipped = 0;
+		SNetConnlessTiming m_ConnlessTiming;
+
+	public:
+		// 仅本次返回无连接 CHUNK 时可用。后续收包不会影响调用者已取走的值。
+		SNetConnlessTiming ConnlessTiming() const { return m_ConnlessTiming; }
 	};
 
 	enum class EReceive
@@ -808,7 +826,7 @@ public:
 	EReceive ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, CReceiveTurn &Turn, int64_t Deadline);
 	// 独立调用者只关心是否收到分块和底层队列是否确实收空。
 	int Recv(CNetChunk *pChunk, SECURITY_TOKEN *pResponseToken, bool Sixup, bool *pQueueDrained = nullptr, int64_t Deadline = -1);
-	// 只有本次立即提交的连接数据报才返回发送时刻。未提交或全部提交失败时写入 -1。
+	// 只有本次立即提交的业务数据报才返回发送时刻。等待令牌、未提交或全部提交失败时写入 -1。
 	int Send(CNetChunk *pChunk, int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
 	void SetQmUpstreamCopies(int Copies) { m_Connection.SetQmUpstreamCopies(Copies); }
 
@@ -876,15 +894,16 @@ public:
 
 	static void SendControlMsg(NETSOCKET Socket, NETADDR *pAddr, int Ack, int ControlMsg, const void *pExtra, int ExtraSize, SECURITY_TOKEN SecurityToken, bool Sixup = false);
 	static void SendControlMsgWithToken7(NETSOCKET Socket, NETADDR *pAddr, TOKEN Token, int Ack, int ControlMsg, TOKEN MyToken, bool Extended);
-	static void SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE]);
-	static void SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken);
+	static bool SendPacketConnless(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, bool Extended, unsigned char aExtra[NET_CONNLESS_EXTRA_SIZE], int64_t *pSentAt = nullptr);
+	static bool SendPacketConnlessWithToken7(NETSOCKET Socket, NETADDR *pAddr, const void *pData, int DataSize, SECURITY_TOKEN Token, SECURITY_TOKEN ResponseToken, int64_t *pSentAt = nullptr);
 	static int PackPacket(unsigned char *pBuffer, int BufferSize, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false);
 	static void SendPacket(NETSOCKET Socket, NETADDR *pAddr, CNetPacketConstruct *pPacket, SECURITY_TOKEN SecurityToken, bool Sixup = false, int NumCopies = 1, int64_t *pSentAt = nullptr, ENetSubmission Submission = ENetSubmission::STANDARD);
 
+	// 所有报文在交给系统前取样，只有第一份成功提交后才发布时刻并返回 true。
 	// 上行副本计数只包含已提交的报文。首份输入被系统暂时拒绝时，原地补交同一份
 	// 已编码报文一次，不重新分配可靠序号、不拆开同包的其他消息，也不跨帧保存输入。
 	template<typename TSend, typename TClock>
-	static void SubmitDatagram(std::span<const unsigned char> Data, int Copies, ENetSubmission Submission, int64_t *pSentAt, TSend &&Send, TClock &&Clock)
+	static bool SubmitDatagram(std::span<const unsigned char> Data, int Copies, ENetSubmission Submission, int64_t *pSentAt, TSend &&Send, TClock &&Clock)
 	{
 		if(pSentAt)
 			*pSentAt = -1;
@@ -893,10 +912,10 @@ public:
 		if(Send(Data, Submission == ENetSubmission::PLAYER_INPUT ? &TransientFailure : nullptr) < 0)
 		{
 			if(!TransientFailure)
-				return;
+				return false;
 			Submitted = pSentAt ? Clock() : -1;
 			if(Send(Data, nullptr) < 0)
-				return;
+				return false;
 		}
 		if(pSentAt)
 			*pSentAt = Submitted;
@@ -906,6 +925,7 @@ public:
 			if(Send(Data, nullptr) < 0)
 				break;
 		}
+		return true;
 	}
 
 	static std::optional<int> UnpackPacketFlags(unsigned char *pBuffer, int Size);

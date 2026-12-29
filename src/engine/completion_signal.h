@@ -4,7 +4,6 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
-#include <utility>
 
 // 工作线程只置位，不访问组件。多个结果可合并成一次唤醒，消费者仍检查自己当前持有的任务。
 class CCompletionMask;
@@ -49,6 +48,21 @@ public:
 			return 0;
 		return m_pPending->exchange(0, std::memory_order_acquire);
 	}
+};
+
+// 同一组请求共用一个信号。接收方先取走通知，再消费当前结果，期间到达的完成事件不会丢失。
+class CCompletionEvent
+{
+	CCompletionMask m_Mask;
+	CCompletionSignal m_Signal = m_Mask.Bind(1);
+
+public:
+	CCompletionEvent() = default;
+	CCompletionEvent(const CCompletionEvent &) = delete;
+	CCompletionEvent &operator=(const CCompletionEvent &) = delete;
+
+	const CCompletionSignal &Signal() const { return m_Signal; }
+	bool Take() const { return m_Mask.Take() != 0; }
 };
 
 #endif

@@ -53,6 +53,7 @@ bool QmMapTags::ValidTag(const char *pText)
 }
 
 bool QmMapTags::ParseSnapshot(const char *pData, size_t Size, SSnapshot &Out)
+try
 {
 	if(!pData || Size == 0 || Size > MAX_RESPONSE_BYTES)
 		return false;
@@ -98,6 +99,11 @@ bool QmMapTags::ParseSnapshot(const char *pData, size_t Size, SSnapshot &Out)
 	Out = std::move(Next);
 	return true;
 }
+catch(const std::bad_alloc &)
+{
+	// 本次完成通知已被消费。构建失败时交由正常的刷新逻辑重试，保留旧快照。
+	return false;
+}
 
 float QmMapTags::ColorHue(int Color)
 {
@@ -118,6 +124,8 @@ QmMapTags::CClient::~CClient()
 
 void QmMapTags::CClient::Clear()
 {
+	if(m_Community.empty() && m_Map.empty() && m_Player.empty() && !m_pRead && !m_pWrite)
+		return;
 	if(m_pRead)
 		m_pRead->Abort();
 	if(m_pWrite)
@@ -148,6 +156,8 @@ void QmMapTags::CClient::SetContext(const char *pCommunity, const char *pMap, co
 
 void QmMapTags::CClient::Poll()
 {
+	if(!m_Completed.Take())
+		return;
 	if(m_pRead && m_pRead->Done())
 	{
 		unsigned char *pData = nullptr;
@@ -221,6 +231,7 @@ void QmMapTags::CClient::Update(IHttp *pHttp, double Now)
 	str_format(aUrl, sizeof(aUrl), "%s?community=%s&map=%s&player=%s", ENDPOINT, aCommunity, aMap, aPlayer);
 	m_pRead = m_CreateRead(aUrl);
 	Prepare(*m_pRead);
+	m_pRead->NotifyOnCompletion(m_Completed.Signal());
 	pHttp->Run(m_pRead);
 	m_NextRefresh = Now + 30.0;
 }
@@ -244,6 +255,7 @@ bool QmMapTags::CClient::Submit(IHttp *pHttp, const char *pTag)
 	if(m_pRead)
 		m_pRead->Abort();
 	m_pRead.reset();
+	m_pWrite->NotifyOnCompletion(m_Completed.Signal());
 	pHttp->Run(m_pWrite);
 	return true;
 }
