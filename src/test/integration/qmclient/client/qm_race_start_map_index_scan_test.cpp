@@ -68,13 +68,13 @@ namespace
 			return static_cast<uint64_t>(m_Collision.GetWidth()) + m_Collision.GetHeight() - 1;
 		}
 
-		void ExpectWorkBound(const qm_race_start::CTileStartMapIndexScan &Scan)
+		void ExpectWorkBound(const CCollision::CMapIndexScan &Scan)
 		{
 			EXPECT_LE(Scan.CellGroups(), MaximumGroups());
 			EXPECT_LE(Scan.SampleEvaluations(), 2u + 32u * Scan.CellGroups());
 		}
 
-		std::vector<int> Consume(qm_race_start::CTileStartMapIndexScan &Scan)
+		std::vector<int> Consume(CCollision::CMapIndexScan &Scan)
 		{
 			std::vector<int> vIndices;
 			int Index;
@@ -99,7 +99,7 @@ namespace
 	};
 }
 
-TEST_F(QmRaceStartMapIndexScan, GroupedSequenceMatchesRealCollisionForBoundedFloatSegments)
+TEST_F(QmRaceStartMapIndexScan, VectorAdapterPreservesOrderForBoundedFloatSegments)
 {
 	for(int Y = 0; Y < 16; ++Y)
 	{
@@ -131,7 +131,7 @@ TEST_F(QmRaceStartMapIndexScan, GroupedSequenceMatchesRealCollisionForBoundedFlo
 		{
 			const vec2 Prev = Reverse ? To : From, Pos = Reverse ? From : To;
 			SCOPED_TRACE(::testing::Message() << Prev.x << "," << Prev.y << " -> " << Pos.x << "," << Pos.y);
-			qm_race_start::CTileStartMapIndexScan Scan(m_Collision, Prev, Pos);
+			CCollision::CMapIndexScan Scan(m_Collision, Prev, Pos);
 			ASSERT_TRUE(Scan.IsValid());
 			EXPECT_EQ(Consume(Scan), m_Collision.GetMapIndices(Prev, Pos));
 		}
@@ -143,7 +143,7 @@ TEST_F(QmRaceStartMapIndexScan, RoundedTailSampleCanEnterTheCellBeyondTheEndpoin
 	m_Map.SetGameTile(1, 0, TILE_START);
 	Initialize();
 	const vec2 Prev(-16777188.0f, 0), Pos(30, 0);
-	qm_race_start::CTileStartMapIndexScan Scan(m_Collision, Prev, Pos);
+	CCollision::CMapIndexScan Scan(m_Collision, Prev, Pos);
 	ASSERT_TRUE(Scan.IsValid());
 	EXPECT_EQ(Scan.EndSampleCount(), 16777220);
 	EXPECT_EQ(Consume(Scan), (std::vector<int>{1}));
@@ -158,8 +158,8 @@ TEST_F(QmRaceStartMapIndexScan, AcceptedNonStartTailSuppressesTheEndpointFallbac
 	m_Map.SetGameTile(1, 0, TILE_FREEZE);
 	Initialize();
 	const vec2 Prev(-16777188.0f, 0), Pos(30, 0);
-	qm_race_start::CTileStartMapIndexScan Forward(m_Collision, Prev, Pos);
-	qm_race_start::CTileStartMapIndexScan Reverse(m_Collision, Pos, Prev);
+	CCollision::CMapIndexScan Forward(m_Collision, Prev, Pos);
+	CCollision::CMapIndexScan Reverse(m_Collision, Pos, Prev);
 	ASSERT_TRUE(Forward.IsValid());
 	ASSERT_TRUE(Reverse.IsValid());
 	EXPECT_EQ(Consume(Forward), (std::vector<int>{1}));
@@ -173,8 +173,8 @@ TEST_F(QmRaceStartMapIndexScan, BillionUnitDirectionsKeepTheOriginalFloatQuantiz
 	m_Map.SetGameTile(1, 1, TILE_START);
 	Initialize();
 	const vec2 Near(0, 48), Far(1000000000.0f, 48);
-	qm_race_start::CTileStartMapIndexScan Forward(m_Collision, Near, Far);
-	qm_race_start::CTileStartMapIndexScan Reverse(m_Collision, Far, Near);
+	CCollision::CMapIndexScan Forward(m_Collision, Near, Far);
+	CCollision::CMapIndexScan Reverse(m_Collision, Far, Near);
 	ASSERT_TRUE(Forward.IsValid());
 	ASSERT_TRUE(Reverse.IsValid());
 	EXPECT_EQ(Consume(Forward), (std::vector<int>{17}));
@@ -190,7 +190,7 @@ TEST_F(QmRaceStartMapIndexScan, BillionUnitSpanUsesMapBoundedWorkWithoutAllocati
 	m_Map.SetFrontTile(15, 1, TILE_START);
 	Initialize();
 	const vec2 Prev(-1000000000.0f, 48), Pos(1000000000.0f, 48);
-	qm_race_start::CTileStartMapIndexScan Scan(m_Collision, Prev, Pos);
+	CCollision::CMapIndexScan Scan(m_Collision, Prev, Pos);
 	ASSERT_TRUE(Scan.IsValid());
 	uint64_t Accepted = 0;
 	const uint64_t GroupLimit = MaximumGroups();
@@ -213,32 +213,24 @@ TEST_F(QmRaceStartMapIndexScan, BillionUnitSpanUsesMapBoundedWorkWithoutAllocati
 	ExpectWorkBound(Scan);
 }
 
-TEST_F(QmRaceStartMapIndexScan, ShortThresholdKeepsResourceFailureAndTheNextLongLineAllocatesNothing)
+TEST_F(QmRaceStartMapIndexScan, ScansBothSidesOfTheOldThresholdWithoutAllocating)
 {
 	for(int X = 0; X < 16; ++X)
 		m_Map.SetGameTile(X, 1, TILE_FREEZE);
 	m_Map.SetGameTile(8, 1, TILE_START);
 	Initialize();
-	const vec2 Pos(595, 48);
-	bool ShortStarted, ShortTriggered, LongStarted, LongTriggered;
-	std::size_t LongAttempts;
+	for(const float Start : {-3500.0f, -3501.0f})
 	{
-		CPredictionAllocationFailure Failure;
-		ShortStarted = qm_race_start::IsTileStart(m_Collision, vec2(-3500, 48), Pos);
-		ShortTriggered = Failure.Triggered();
+		bool Started;
+		std::size_t Attempts;
+		{
+			CPredictionAllocationFailure Failure;
+			Started = qm_race_start::IsTileStart(m_Collision, vec2(Start, 48), vec2(595, 48));
+			Attempts = Failure.Attempts();
+		}
+		EXPECT_TRUE(Started);
+		EXPECT_EQ(Attempts, 0u);
 	}
-	EXPECT_TRUE(ShortTriggered);
-	EXPECT_FALSE(ShortStarted);
-	EXPECT_TRUE(qm_race_start::IsTileStart(m_Collision, vec2(-3500, 48), Pos));
-	{
-		CPredictionAllocationFailure Failure;
-		LongStarted = qm_race_start::IsTileStart(m_Collision, vec2(-3501, 48), Pos);
-		LongTriggered = Failure.Triggered();
-		LongAttempts = Failure.Attempts();
-	}
-	EXPECT_TRUE(LongStarted);
-	EXPECT_FALSE(LongTriggered);
-	EXPECT_EQ(LongAttempts, 0u);
 }
 
 TEST_F(QmRaceStartMapIndexScan, LongGhostSubsegmentsKeepTheirFirstAndLastMatchingTick)
@@ -258,7 +250,7 @@ TEST_F(QmRaceStartMapIndexScan, InvalidOrUnloadedScanDoesNotProduceAnIndex)
 	const float Upper = static_cast<float>(std::numeric_limits<int>::max());
 	for(const vec2 Pos : {vec2(Upper, 0), vec2(0, std::numeric_limits<float>::quiet_NaN())})
 	{
-		qm_race_start::CTileStartMapIndexScan Scan(m_Collision, Pos, Pos);
+		CCollision::CMapIndexScan Scan(m_Collision, vec2(0, 0), Pos);
 		EXPECT_FALSE(Scan.IsValid());
 		int Index = 77;
 		EXPECT_FALSE(Scan.NextAcceptedIndex(Index));
@@ -267,7 +259,7 @@ TEST_F(QmRaceStartMapIndexScan, InvalidOrUnloadedScanDoesNotProduceAnIndex)
 		EXPECT_EQ(Scan.SampleEvaluations(), 0u);
 	}
 	CCollision Unloaded;
-	qm_race_start::CTileStartMapIndexScan Scan(Unloaded, vec2(0, 0), vec2(1, 1));
+	CCollision::CMapIndexScan Scan(Unloaded, vec2(0, 0), vec2(1, 1));
 	EXPECT_FALSE(Scan.IsValid());
 	int Index = 77;
 	EXPECT_FALSE(Scan.NextAcceptedIndex(Index));
@@ -291,4 +283,60 @@ TEST_F(QmRaceStartMapIndexScan, SharedStationaryScanClampsFarPositiveCoordinates
 
 	const vec2 Pos(std::numeric_limits<float>::max(), 48);
 	EXPECT_EQ(m_Collision.GetMapIndices(Pos, Pos), (std::vector<int>{31}));
+}
+
+TEST_F(QmRaceStartMapIndexScan, MovingDiagonalSkipsInitialZeroAndKeepsTheOriginalPathAcrossPositionChanges)
+{
+	for(int i = 0; i <= 4; ++i)
+		m_Map.SetGameTile(i, i, TILE_FREEZE);
+	Initialize();
+	vec2 From(16, 16), To(144, 144);
+	CCollision::CMapIndexScan Scan(m_Collision, From, To);
+	ASSERT_EQ(Scan.DestinationIndex(), 68);
+	int Index;
+	ASSERT_TRUE(Scan.NextAcceptedIndex(Index));
+	EXPECT_EQ(Index, 17);
+	From = vec2(144, 16);
+	To = vec2(16, 16);
+	EXPECT_EQ(Consume(Scan), (std::vector<int>{34, 51, 68}));
+	EXPECT_EQ(Scan.DestinationIndex(), 68);
+	CCollision::CMapIndexScan Stationary(m_Collision, To, To);
+	EXPECT_EQ(Stationary.DestinationIndex(), 0);
+	EXPECT_EQ(Consume(Stationary), (std::vector<int>{0}));
+}
+
+TEST_F(QmRaceStartMapIndexScan, ExplicitLimitKeepsTheHistoricalExtraIndexAndStopsBeforeTheRest)
+{
+	for(int X = 0; X < 16; ++X)
+		m_Map.SetGameTile(X, 1, TILE_FREEZE);
+	Initialize();
+	const vec2 From(16, 48), To(496, 48);
+	CCollision::CMapIndexScan Forward(m_Collision, From, To, 1);
+	EXPECT_EQ(Consume(Forward), (std::vector<int>{16, 17}));
+	EXPECT_EQ(Forward.CellGroups(), 2u);
+	EXPECT_EQ(m_Collision.GetMapIndices(To, From, 2), (std::vector<int>{31, 30, 29}));
+	CCollision::CMapIndexScan Unlimited(m_Collision, From, To, std::numeric_limits<unsigned>::max());
+	EXPECT_EQ(Consume(Unlimited).size(), 16u);
+}
+
+TEST_F(QmRaceStartMapIndexScan, FractionalMovementKeepsDestinationSeparateFromTheLastSample)
+{
+	m_Map.SetGameTile(1, 0, TILE_LFREEZE);
+	m_Map.SetFrontTile(2, 0, TILE_START);
+	Initialize();
+	CCollision::CMapIndexScan Scan(m_Collision, vec2(63.75f, 16), vec2(64.25f, 16));
+	EXPECT_EQ(Scan.DestinationIndex(), 2);
+	EXPECT_EQ(Scan.LastPosition(), vec2(63.75f, 16));
+	EXPECT_EQ(Consume(Scan), (std::vector<int>{1}));
+}
+
+TEST_F(QmRaceStartMapIndexScan, EmptyPathUsesOnlyTheCallersChosenRoundedFallback)
+{
+	m_Map.SetFrontTile(1, 0, TILE_START);
+	Initialize();
+	const vec2 From(31.25f, 16), To(31.75f, 16);
+	CCollision::CMapIndexScan Finish(m_Collision, From, To);
+	CCollision::CMapIndexScan Start(m_Collision, From, To);
+	EXPECT_FALSE(Finish.ContainsTile(TILE_START, From));
+	EXPECT_TRUE(Start.ContainsTile(TILE_START, To));
 }

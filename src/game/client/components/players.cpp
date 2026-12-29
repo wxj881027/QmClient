@@ -104,7 +104,7 @@ static int QmWeaponAnimationTuneZone(const CGameClient *pGameClient, const CColl
 			TuneZoneOverride = Character.m_ExtendedData.m_TuneZoneOverride;
 	}
 	return QmResolveWeaponAnimationTuneZone(HasExtendedData, TuneZoneOverride, vec2(Player.m_X, Player.m_Y), [pCollision](vec2 Position) {
-		const int TileZone = pCollision->IsTune(pCollision->GetMapIndex(Position));
+		const int TileZone = pCollision->TuneZoneAt(Position);
 		return TileZone != 0 ? TileZone : pCollision->GetQmAxiomQuadTuneZone(Position);
 	});
 }
@@ -633,7 +633,7 @@ void CPlayers::RenderHookCollLine(
 					// you can't hook a player, if the hook is behind solids, however you miss the solids as well
 					if(!QmCollision::CanQueryHookLine(SegmentStartPos, RetractingHookEndPos))
 						return false;
-					int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, RetractingHookEndPos, &HitPos, nullptr, &Tele);
+					int Hit = Collision()->IntersectLineTeleHook(SegmentStartPos, RetractingHookEndPos, &HitPos, nullptr, &Tele);
 
 					if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, RetractingHookEndPos, ClientId, &IntersectedPlayerPosition) != -1)
 					{
@@ -665,7 +665,7 @@ void CPlayers::RenderHookCollLine(
 			// check for map collisions
 			if(!QmCollision::CanQueryHookLine(SegmentStartPos, SegmentEndPos))
 				return false;
-			int Hit = Collision()->IntersectLineTeleHookForGuide(SegmentStartPos, SegmentEndPos, &HitPos, nullptr, &Tele);
+			int Hit = Collision()->IntersectLineTeleHook(SegmentStartPos, SegmentEndPos, &HitPos, nullptr, &Tele);
 
 			// check if we intersect a player
 			if(GameClient()->IntersectCharacter(SegmentStartPos, HitPos, SegmentEndPos, ClientId, &IntersectedPlayerPosition) != -1)

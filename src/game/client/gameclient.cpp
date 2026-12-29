@@ -7427,7 +7427,7 @@ void CGameClient::UpdateLocalTuning()
 						 m_Snap.m_aCharacters[LocalClientId].m_ExtendedData.m_TuneZoneOverride != TuneZone::OVERRIDE_NONE;
 		int TuneZone = HasTuneZoneOverride ?
 				       m_Snap.m_aCharacters[LocalClientId].m_ExtendedData.m_TuneZoneOverride :
-				       Collision()->IsTune(Collision()->GetMapIndex(LocalPos));
+				       Collision()->TuneZoneAt(LocalPos);
 		if(!HasTuneZoneOverride && TuneZone == 0)
 			TuneZone = Collision()->GetQmAxiomQuadTuneZone(LocalPos);
 

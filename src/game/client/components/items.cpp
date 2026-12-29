@@ -415,7 +415,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 		return;
 
 	const bool Weapon = Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN;
-	const int TuneZone = Weapon && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(From)) : 0;
+	const int TuneZone = Weapon && Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(From) : 0;
 	const float Delay = Weapon ? GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay : CTuningParams::DEFAULT.m_LaserBounceDelay;
 	const int TickSpeed = std::max(1, Client()->GameTickSpeed());
 	const float Ia = 1.0f - QmLaserFadeProgress(TicksBody, TickSpeed, Delay);

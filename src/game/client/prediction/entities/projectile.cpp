@@ -41,7 +41,7 @@ CProjectile::CProjectile(
 	m_Bouncing = 0;
 	m_Freeze = Freeze;
 
-	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+	m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0;
 
 	GameWorld()->InsertEntity(this);
 }

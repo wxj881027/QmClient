@@ -83,6 +83,58 @@ TEST(PredictionCharacterTiming, DeathRequiresServerSupportAndResetsOnSnapshot)
 	EXPECT_FALSE(S.m_pCharacter->m_PredictedDead);
 }
 
+TEST(PredictionCharacterTiming, CrossedSwitchesControlTheFreezeBetweenThemInTravelOrder)
+{
+	CPredictionCollisionMap Map;
+	auto *pSwitch = static_cast<CSwitchTile *>(Map.GetData(1));
+	for(int X : {1, 2, 3})
+		pSwitch[16 + X].m_Number = 1;
+	pSwitch[17].m_Type = TILE_SWITCHOPEN;
+	pSwitch[18].m_Type = TILE_LFREEZE;
+	pSwitch[19].m_Type = TILE_SWITCHCLOSE;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+
+	for(bool Reverse : {false, true})
+	{
+		SCOPED_TRACE(Reverse);
+		CScenario S(100, WEAPON_HAMMER, &Collision);
+		S.m_World.InitSwitchers(Collision.m_HighestSwitchNumber);
+		S.m_World.m_WorldConfig.m_PredictDDRace = true;
+		S.m_World.m_WorldConfig.m_PredictTiles = true;
+		S.m_Input.m_X = Reverse ? 16 : 144;
+		S.m_Input.m_Y = 48;
+		S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+		S.m_pCharacter->m_PrevPos = vec2(Reverse ? 144 : 16, 48);
+		const int Team = S.m_pCharacter->Team();
+		S.m_World.ApplySwitchState(1, Team, Reverse, 0);
+		S.m_pCharacter->Tick();
+		EXPECT_EQ(S.m_pCharacter->Core()->m_LiveFrozen, !Reverse);
+		EXPECT_EQ(S.m_World.Switchers()[1].m_aStatus[Team], Reverse);
+	}
+}
+
+TEST(PredictionCharacterTiming, EmptyCrossingStillHandlesTheCurrentTileAtIndexZero)
+{
+	CPredictionCollisionMap Map;
+	Map.SetGameTile(0, 0, TILE_LFREEZE);
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	CScenario S(100, WEAPON_HAMMER, &Collision);
+	S.m_World.m_WorldConfig.m_PredictDDRace = true;
+	S.m_World.m_WorldConfig.m_PredictTiles = true;
+	S.m_Input.m_X = 16;
+	S.m_Input.m_Y = 16;
+	S.m_pCharacter->Read(&S.m_Input, nullptr, true);
+	S.m_pCharacter->m_PrevPos = vec2(8, 16);
+	S.m_pCharacter->Tick();
+	EXPECT_TRUE(S.m_pCharacter->Core()->m_LiveFrozen);
+}
+
 TEST(PredictionCharacterTiming, RemoteJumpHoldFollowsSnapshotAcrossTicks)
 {
 	CPredictionCollisionMap Map;

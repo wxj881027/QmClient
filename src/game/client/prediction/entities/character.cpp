@@ -1172,10 +1172,13 @@ bool CCharacter::TryPredictTeleport(int MapIndex)
 
 void CCharacter::HandleTuneLayer()
 {
-	int CurrentIndex = Collision()->GetMapIndex(m_Pos);
-	int Zone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(CurrentIndex) : 0;
-	if(Zone == 0 && GameWorld()->m_WorldConfig.m_UseTuneZones)
-		Zone = Collision()->GetQmAxiomQuadTuneZone(m_Pos);
+	int Zone = 0;
+	if(GameWorld()->m_WorldConfig.m_UseTuneZones)
+	{
+		Zone = Collision()->TuneZoneAt(m_Pos);
+		if(Zone == 0)
+			Zone = Collision()->GetQmAxiomQuadTuneZone(m_Pos);
+	}
 	SetTuneZone(Zone);
 	m_Core.m_Tuning = *GetTuning(GetOverriddenTuneZone());
 }
@@ -1287,23 +1290,24 @@ void CCharacter::DDRacePostCoreTick()
 		m_Core.m_Jumped = 1;
 	}
 
-	int CurrentIndex = Collision()->GetMapIndex(m_Pos);
+	CCollision::CMapIndexScan Scan(*Collision(), m_PrevPos, m_Pos);
+	const int CurrentIndex = Scan.DestinationIndex();
 	PredictDeath();
 	if(m_PredictedDead)
 		return;
 	HandleSkippableTiles(CurrentIndex);
 
-	// handle Anti-Skip tiles
-	std::vector<int> vIndices = Collision()->GetMapIndices(m_PrevPos, m_Pos);
-	if(!vIndices.empty())
-	{
-		for(int Index : vIndices)
-			HandleTiles(Index);
-	}
-	else
+	// 开关状态属于当前预测世界，不会改写图块；后续格子的触发仍按原路径和先后顺序处理。
+	int Index;
+	if(!Scan.NextAcceptedIndex(Index))
 	{
 		HandleTiles(CurrentIndex);
+		return;
 	}
+	do
+	{
+		HandleTiles(Index);
+	} while(Scan.NextAcceptedIndex(Index));
 }
 
 bool CCharacter::Freeze(int Seconds)
@@ -1695,7 +1699,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	m_AttackTick = pChar->m_AttackTick;
 	m_LastSnapWeapon = pChar->m_Weapon;
 
-	SetTuneZone(GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0);
+	SetTuneZone(GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0);
 
 	// set the current weapon
 	if(pChar->m_Weapon != WEAPON_NINJA)
@@ -1780,7 +1784,7 @@ int CCharacter::CurrentTuneZone()
 {
 	if(m_TuneZoneOverride != TuneZone::OVERRIDE_NONE)
 		return m_TuneZoneOverride;
-	return GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+	return GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0;
 }
 
 int CCharacter::GetOverriddenTuneZone() const

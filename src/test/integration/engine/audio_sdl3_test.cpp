@@ -294,6 +294,24 @@ TEST_F(CSoundDeviceTestAccess, RecorderPauseAndUnrelatedEventsKeepTheStream)
 	CheckSampleOutput();
 }
 
+TEST_F(CSoundDeviceTestAccess, ReplacementDeviceWaitsForTheRecorderToReleasePlayback)
+{
+	ASSERT_EQ(Start(), 0);
+	const auto Previous = Device();
+	ASSERT_NE(Previous, 0u);
+	m_Sound.PauseAudioDevice();
+	SDL_Event Event{};
+	Event.type = SDL_EVENT_AUDIO_DEVICE_REMOVED;
+	Event.adevice.which = Previous;
+	ASSERT_TRUE(SDL_PushEvent(&Event));
+	Update(0);
+	ASSERT_NE(Device(), 0u);
+	EXPECT_NE(Device(), Previous);
+	EXPECT_TRUE(SDL_AudioDevicePaused(Device()));
+	m_Sound.UnpauseAudioDevice();
+	CheckSampleOutput();
+}
+
 TEST_F(CSoundDeviceTestAccess, RemovedLogicalOutputReopensWithoutWaitingForTimeout)
 {
 	ASSERT_EQ(Start(), 0);

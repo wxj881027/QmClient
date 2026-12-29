@@ -312,12 +312,55 @@ TEST(QmAxiomQuadCollision, ThinNoHookQuadStopsHookAndWeaponRays)
 	EXPECT_EQ(F.m_Collision.IntersectLineTeleHook(vec2(0, 48), vec2(96, 48), &Hit, &Before, &TeleNr), TILE_NOHOOK);
 	EXPECT_NEAR(Hit.x, 32, 0.001f);
 	EXPECT_LT(Before.x, Hit.x);
-	vec2 GuideHit, GuideBefore;
-	EXPECT_EQ(F.m_Collision.IntersectLineTeleHookForGuide(vec2(0, 48), vec2(96, 48), &GuideHit, &GuideBefore, &TeleNr), TILE_NOHOOK);
-	EXPECT_EQ(GuideHit, Hit);
-	EXPECT_EQ(GuideBefore, Before);
+	EXPECT_EQ(TeleNr, 0);
+	const vec2 HookHit = Hit, HookBefore = Before;
 	EXPECT_EQ(F.m_Collision.IntersectLineTeleWeapon(vec2(0, 48), vec2(96, 48), &Hit, &Before, &TeleNr), TILE_NOHOOK);
+	EXPECT_EQ(Hit, HookHit);
+	EXPECT_EQ(Before, HookBefore);
 	EXPECT_EQ(F.m_Collision.IntersectNoLaser(vec2(0, 48), vec2(96, 48), &Hit, &Before), TILE_NOHOOK);
+	EXPECT_EQ(Hit, HookHit);
+	EXPECT_EQ(Before, HookBefore);
+}
+
+TEST(QmAxiomQuadCollision, MovingQuadAndStaticWallKeepTheirRelativeOrderAcrossPredictionRewind)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {200, 0, 0, 0})});
+	F.m_vLayers.push_back({"QStopa", {MakeQuad(vec2(16, 32), vec2(18, 64), Env)}});
+	F.Init();
+	F.m_Collision.SetCollisionAt(80, 48, TILE_SOLID);
+	const vec2 From(0, 48), To(127, 48);
+	for(double Time : {0.0, 0.5, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		vec2 Hit, Before;
+		const int Tile = F.m_Collision.IntersectLineTeleHook(From, To, &Hit, &Before);
+		if(Time == 0.0)
+		{
+			EXPECT_EQ(Tile, TILE_NOHOOK);
+			EXPECT_NEAR(Hit.x, 16.0f, 0.001f);
+			EXPECT_LT(Before.x, Hit.x);
+		}
+		else
+		{
+			EXPECT_EQ(Tile, TILE_SOLID);
+			EXPECT_EQ(Hit, vec2(63.5f, 48));
+			EXPECT_EQ(Before, vec2(62.5078125f, 48));
+		}
+	}
+}
+
+TEST(QmAxiomQuadCollision, StaticAirInsideOneTileStillChecksEachStepAgainstAThinQuad)
+{
+	SQuadFixture F;
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(24, 32), vec2(25, 64))}});
+	F.Init();
+	vec2 Pos(8, 48), Vel(20, 0);
+	F.m_Collision.MoveBox(&Pos, &Vel, vec2(2, 2), vec2(0, 0));
+	EXPECT_GT(Pos.x, 8.0f);
+	EXPECT_LT(Pos.x, 24.0f);
+	EXPECT_EQ(Vel.x, 0.0f);
 }
 
 TEST(QmAxiomQuadCollision, SolidQuadIsFoundUnderOverlappingFreeze)

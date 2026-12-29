@@ -42,7 +42,7 @@ bool CQmWeaponTrajectory::PredictNinjaEndPosition(vec2 Position, vec2 Direction,
 		return false;
 	int TuneZone = 0;
 	if(Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones)
-		TuneZone = Collision()->IsTune(Collision()->GetMapIndex(Position));
+		TuneZone = Collision()->TuneZoneAt(Position);
 	const CTuningParams *pTuning = GameClient()->GetTuning(TuneZone);
 	const int NinjaMoveTime = g_pData->m_Weapons.m_Ninja.m_Movetime * Client()->GameTickSpeed() / 1000;
 	return QmTryPredictNinjaEndPosition(*Collision(), Position, Direction, std::max(NinjaMoveTime - 1, 0), g_pData->m_Weapons.m_Ninja.m_Velocity,
@@ -102,7 +102,7 @@ void CQmWeaponTrajectory::Render(
 			return false;
 		int TuneZone = 0;
 		if(Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones)
-			TuneZone = Collision()->IsTune(Collision()->GetMapIndex(Position));
+			TuneZone = Collision()->TuneZoneAt(Position);
 		const CTuningParams *pTuning = GameClient()->GetTuning(TuneZone);
 		const CGameClient::CClientData &ShooterData = GameClient()->m_aClients[ClientId];
 		const bool CanHitOtherPlayers = QmWeaponTrajectoryCanHitOtherPlayers(

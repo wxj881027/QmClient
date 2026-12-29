@@ -28,6 +28,7 @@ extern "C" {
 #include <wavpack.h>
 }
 
+#include <algorithm>
 #include <array>
 #include <bitset>
 #include <cinttypes>
@@ -66,41 +67,46 @@ unsigned CSound::AdvanceVoice(CVoice &Voice, unsigned Frames)
 	return Advanced;
 }
 
-void CSound::Mix(short *pFinalOut, unsigned Frames)
+CSound::SMixBlock CSound::CaptureBlock(unsigned Frames)
 {
-	// SDL 回调和录像共用累加缓冲，清零和输出也需要在同一把锁内。
-	const CLockScope LockScope(m_SoundLock);
-	Frames = std::min(Frames, m_MaxFrames);
-	mem_zero(m_pMixBuffer, Frames * 2 * sizeof(int));
-
 	const int MasterVol = m_SoundVolume.load(std::memory_order_relaxed);
-
+	size_t Count = 0;
+	// 一次取走本块的播放区间。此后允许控制线程复用声部，混音完成时无需回写。
+	const CLockScope LockScope(m_SoundLock);
+	const vec2 Listener = m_ListenerPosition;
 	for(auto &Voice : m_aVoices)
 	{
-		if(!Voice.m_pSample)
-			continue;
-
-		// mix voice
-		int *pOut = m_pMixBuffer;
-
 		const CSample *pSample = Voice.m_pSample;
-		const int Step = pSample->m_Channels; // setup input sources
-		const int StartTick = Voice.m_Tick;
-		const unsigned End = AdvanceVoice(Voice, Frames);
-		if(End == 0)
+		if(!pSample)
 			continue;
 
-		const short *pInL = &pSample->m_pData[StartTick * Step];
-		const short *pInR = Step == 1 ? pInL : pInL + 1;
+		const int StartTick = Voice.m_Tick;
+		const unsigned Length = AdvanceVoice(Voice, Frames);
+		if(!Length || !MasterVol || !Voice.m_Vol || !Voice.m_pChannel->m_Vol)
+			continue;
 
-		int VolumeR = round_truncate(Voice.m_pChannel->m_Vol * (Voice.m_Vol / 255.0f));
+		// 样本由槽位持有至混音锁释放。回调不增减共享引用，也不会负责回收 PCM。
+		const int Channels = pSample->m_Channels;
+		m_aMixVoices[Count++] = {pSample->m_pData.get() + StartTick * Channels, Length, Channels, *Voice.m_pChannel, Voice};
+	}
+	return {{m_aMixVoices, Count}, Frames, Listener, MasterVol};
+}
+
+bool CSound::MixBlock(short *pFinalOut, const SMixBlock &Block)
+{
+	const unsigned Frames = Block.m_Frames;
+	bool HasInput = false;
+	for(const auto &Source : Block.m_Voices)
+	{
+		const auto &Voice = Source.m_Settings;
+		int VolumeR = round_truncate(Source.m_Channel.m_Vol * (Voice.m_Vol / 255.0f));
 		int VolumeL = VolumeR;
 
 		// volume calculation
-		if(Voice.m_Flags & ISound::FLAG_POS && Voice.m_pChannel->m_Pan)
+		if(Voice.m_Flags & ISound::FLAG_POS && Source.m_Channel.m_Pan)
 		{
 			// TODO: we should respect the channel panning value
-			const vec2 Delta = Voice.m_Position - vec2(m_ListenerPositionX.load(std::memory_order_relaxed), m_ListenerPositionY.load(std::memory_order_relaxed));
+			const vec2 Delta = Voice.m_Position - Block.m_Listener;
 			vec2 Falloff = vec2(0.0f, 0.0f);
 
 			float RangeX = 0.0f; // for panning
@@ -168,25 +174,78 @@ void CSound::Mix(short *pFinalOut, unsigned Frames)
 			}
 		}
 
-		// process all frames
-		for(unsigned s = 0; s < End; s++)
+		// 静音和范围外的声部已经推进，不读取它们的 PCM。空块只清一次输出。
+		if(VolumeL == 0 && VolumeR == 0)
+			continue;
+		if(!HasInput)
 		{
-			*pOut++ += pInL[s * Step] * VolumeL;
-			*pOut++ += pInR[s * Step] * VolumeR;
+			std::fill_n(m_pMixBuffer.get(), Frames * 2, 0);
+			HasInput = true;
+		}
+
+		int *pOut = m_pMixBuffer.get();
+		const short *pIn = Source.m_pData;
+		if(Source.m_Channels == 1)
+		{
+			for(unsigned s = 0; s < Source.m_Frames; ++s)
+			{
+				*pOut++ += pIn[s] * VolumeL;
+				*pOut++ += pIn[s] * VolumeR;
+			}
+		}
+		else
+		{
+			for(unsigned s = 0; s < Source.m_Frames; ++s)
+			{
+				*pOut++ += *pIn++ * VolumeL;
+				*pOut++ += *pIn++ * VolumeR;
+			}
 		}
 	}
 
+	if(!HasInput)
+	{
+		std::fill_n(pFinalOut, Frames * 2, short{0});
+		return false;
+	}
 	// SDL_AUDIO_S16 和录像使用的 AV_SAMPLE_FMT_S16 都采用本机字节序。
 	for(unsigned i = 0; i < Frames * 2; i++)
-		pFinalOut[i] = QmSoundMixSample(m_pMixBuffer[i], MasterVol);
+		pFinalOut[i] = QmSoundMixSample(m_pMixBuffer[i], Block.m_MasterVolume);
+	return true;
+}
+
+bool CSound::MixFrames(short *pFinalOut, unsigned Frames)
+{
+	// 声卡和录像共用一个时间轴。容量只限制单块工作量，不能截断录像请求的尾部。
+	const CLockScope MixScope(m_MixLock);
+	if(!m_pMixBuffer)
+	{
+		std::fill_n(pFinalOut, static_cast<size_t>(Frames) * 2, short{0});
+		return false;
+	}
+	bool HasInput = false;
+	while(Frames > 0)
+	{
+		const unsigned Chunk = std::min(Frames, m_MaxFrames);
+		HasInput |= MixBlock(pFinalOut, CaptureBlock(Chunk));
+		pFinalOut += Chunk * 2;
+		Frames -= Chunk;
+	}
+	return HasInput;
+}
+
+void CSound::Mix(short *pFinalOut, unsigned Frames)
+{
+	MixFrames(pFinalOut, Frames);
 }
 
 void CSound::FillAudioStream(SDL_AudioStream *pStream, int AdditionalAmount)
 {
 	bool FoundSignal = false;
-	const bool Filled = FillSdlPlaybackAudioStream(pStream, AdditionalAmount, 2, m_pCallbackBuffer, m_MaxFrames,
+	const bool Filled = FillSdlPlaybackAudioStream(pStream, AdditionalAmount, 2, m_pCallbackBuffer.get(), m_MaxFrames,
 		[this, &FoundSignal](int16_t *pBuffer, int Frames) {
-			Mix(pBuffer, Frames);
+			if(!MixFrames(pBuffer, Frames))
+				return;
 			// 仅检查到第一段非静音数据，回调内不写日志、不保存采样。
 			if(!FoundSignal && !m_HasSignal.load(std::memory_order_relaxed))
 				FoundSignal = std::any_of(pBuffer, pBuffer + Frames * 2, [](int16_t Sample) { return Sample != 0; });
@@ -222,6 +281,24 @@ int CSound::Init()
 	return InitPlayback(g_Config.m_SndEnable != 0, g_Config.m_SndRate, g_Config.m_SndBufferSize);
 }
 
+bool CSound::PrepareMixBuffers(unsigned MaxFrames)
+{
+	// 设备启动前分配并清零，回调只借用固定容量。两块都成功后才发布。
+	if(MaxFrames == 0 || MaxFrames > std::numeric_limits<int>::max() / (2 * sizeof(short)))
+		return false;
+	auto pMix = std::unique_ptr<int[]>(new(std::nothrow) int[MaxFrames * 2]{});
+	auto pCallback = std::unique_ptr<short[]>(new(std::nothrow) short[MaxFrames * 2]{});
+	if(!pMix || !pCallback)
+		return false;
+
+	const CLockScope MixScope(m_MixLock);
+	const CLockScope LockScope(m_SoundLock);
+	m_pMixBuffer = std::move(pMix);
+	m_pCallbackBuffer = std::move(pCallback);
+	m_MaxFrames = MaxFrames;
+	return true;
+}
+
 int CSound::InitPlayback(bool Enabled, int Rate, int BufferSize)
 {
 	m_SoundEnabled = false;
@@ -230,6 +307,7 @@ int CSound::InitPlayback(bool Enabled, int Rate, int BufferSize)
 	// Initialize sample indices. We always need them to load sounds in
 	// the editor even if sound is disabled or failed to be enabled.
 	{
+		const CLockScope MixScope(m_MixLock);
 		const CLockScope LockScope(m_SoundLock);
 		if(Enabled)
 			m_MixingRate.store(Rate, std::memory_order_relaxed);
@@ -253,19 +331,13 @@ int CSound::InitPlayback(bool Enabled, int Rate, int BufferSize)
 	m_AudioSpec.format = SDL_AUDIO_S16;
 	m_AudioSpec.channels = 2;
 
-	m_MaxFrames = 2 * BufferSize;
+	// 设备周期由 SDL 和玩家设置决定。这里仅为单次填充及录像预留上限。
+	unsigned MaxFrames = BufferSize > 0 ? 2u * static_cast<unsigned>(BufferSize) : 0u;
 #if defined(CONF_VIDEORECORDER)
-	m_MaxFrames = std::max(m_MaxFrames, 1024u * 2u); // make the buffer bigger just in case
+	MaxFrames = std::max(MaxFrames, 2048u);
 #endif
-	m_pMixBuffer = (int *)calloc(m_MaxFrames * 2, sizeof(int));
-	m_pCallbackBuffer = (short *)calloc(m_MaxFrames * 2, sizeof(short));
-
-	if(m_pMixBuffer == nullptr || m_pCallbackBuffer == nullptr)
+	if(!PrepareMixBuffers(MaxFrames))
 	{
-		free(m_pMixBuffer);
-		free(m_pCallbackBuffer);
-		m_pMixBuffer = nullptr;
-		m_pCallbackBuffer = nullptr;
 		log_error("sound", "Unable to allocate audio buffers");
 		return -1;
 	}
@@ -485,10 +557,11 @@ void CSound::Shutdown()
 		m_AudioInitialized = false;
 	}
 
-	free(m_pCallbackBuffer);
-	m_pCallbackBuffer = nullptr;
+	m_pCallbackBuffer.reset();
 
 	std::array<std::shared_ptr<const short[]>, NUM_SAMPLES> aRetired;
+	const CLockScope MixScope(m_MixLock);
+	m_pMixBuffer.reset();
 	const CLockScope LockScope(m_SoundLock);
 	for(auto &Voice : m_aVoices)
 		if(Voice.m_pSample)
@@ -496,8 +569,7 @@ void CSound::Shutdown()
 	for(size_t i = 0; i < aRetired.size(); ++i)
 		aRetired[i] = std::move(m_aSamples[i].m_pData);
 
-	free(m_pMixBuffer);
-	m_pMixBuffer = nullptr;
+	m_MaxFrames = 0;
 	m_SoundEnabled = false;
 }
 
@@ -925,6 +997,7 @@ bool CSound::ReplaceSoundPack(std::span<SSoundPackSample> Samples)
 
 	// 验证和提交共用一次锁。只读遍历空闲链，保证缺失的旧样本也有足够槽位。
 	std::bitset<NUM_SAMPLES> Seen;
+	const CLockScope MixScope(m_MixLock);
 	const CLockScope LockScope(m_SoundLock);
 	const int OutputRate = MixingRate();
 	int Free = m_FirstFreeSampleIndex;
@@ -1023,6 +1096,7 @@ void CSound::UnloadSamples(std::span<const int> SampleIds)
 void CSound::RetireSamples(std::span<const int> SampleIds, std::span<std::shared_ptr<const short[]>> Retired)
 {
 	std::bitset<NUM_SAMPLES> Released;
+	const CLockScope MixScope(m_MixLock);
 	const CLockScope LockScope(m_SoundLock);
 	for(size_t i = 0; i < SampleIds.size(); ++i)
 	{
@@ -1115,8 +1189,8 @@ void CSound::SetChannel(int ChannelId, float Vol, float Pan)
 
 void CSound::SetListenerPosition(vec2 Position)
 {
-	m_ListenerPositionX.store(Position.x, std::memory_order_relaxed);
-	m_ListenerPositionY.store(Position.y, std::memory_order_relaxed);
+	const CLockScope LockScope(m_SoundLock);
+	m_ListenerPosition = Position;
 }
 
 void CSound::SetVoiceVolume(CVoiceHandle Voice, float Volume)
@@ -1286,6 +1360,10 @@ ISound::CVoiceHandle CSound::Play(int ChannelId, int SampleId, int Flags, float 
 
 	const CLockScope LockScope(m_SoundLock);
 
+	// 卸载可能先于延迟到达的播放请求。失效槽位不能再次进入混音器。
+	if(ChannelId < 0 || ChannelId >= NUM_CHANNELS || SampleId < 0 || SampleId >= NUM_SAMPLES || !m_aSamples[SampleId].IsLoaded())
+		return {};
+
 	// search for voice
 	int VoiceId = -1;
 	for(int i = 0; i < NUM_VOICES; i++)
@@ -1424,10 +1502,19 @@ bool CSound::IsPlaying(int SampleId)
 void CSound::PauseAudioDevice()
 {
 	m_DevicePaused = true;
-	if(m_pDevice != nullptr)
+	if(!m_pDevice)
+		return;
+
+	// 录像对象将在暂停期间创建或销毁。等最后一次回调退出，失败时关闭旧流，
+	// 避免设备刚好断开时仍由旧回调读取录像对象。
+	if(SDL_PauseAudioStreamDevice(m_pDevice) && SDL_LockAudioStream(m_pDevice))
 	{
-		SDL_PauseAudioStreamDevice(m_pDevice);
+		SDL_UnlockAudioStream(m_pDevice);
+		return;
 	}
+	log_warn("sound", "Unable to pause playback, reopening device: %s", SDL_GetError());
+	CloseDevice();
+	m_DeviceChanged.store(true, std::memory_order_relaxed);
 }
 
 void CSound::UnpauseAudioDevice()

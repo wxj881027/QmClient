@@ -178,6 +178,6 @@ CLaserData CDoor::RenderData(int Team)
 	Data.m_SwitchNumber = m_Number;
 	Data.m_Subtype = 0;
 	Data.m_Predict = false;
-	Data.m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->IsTune(Collision()->GetMapIndex(m_Pos)) : 0;
+	Data.m_TuneZone = GameWorld()->m_WorldConfig.m_UseTuneZones ? Collision()->TuneZoneAt(m_Pos) : 0;
 	return Data;
 }

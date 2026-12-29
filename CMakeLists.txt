@@ -6011,6 +6011,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/client/qm_assets_editor_export_composition_test.cpp
     src/test/unit/client/qm_assets_editor_filter_selection_test.cpp
     src/test/unit/client/audio_pack_editor_test.cpp
+    src/test/unit/client/sound_queue_test.cpp
     src/test/unit/base/bezier_test.cpp
     src/test/unit/client/binds_test.cpp
     src/test/unit/client/binds_rebind_test.cpp
@@ -7957,6 +7958,7 @@ src/game/client/components/settings_runtime_cache.cpp
       src/test/integration/client/practice_guns_test.cpp
       src/test/integration/client/practice_gun_rebind_test.cpp
       src/test/integration/client/prediction_owner_inference_test.cpp
+      src/test/integration/client/collision_sampling_test.cpp
       src/test/integration/client/prediction_character_timing_test.cpp
       src/test/integration/client/prediction_switch_state_test.cpp
       src/test/integration/client/prediction_dragger_geometry_test.cpp

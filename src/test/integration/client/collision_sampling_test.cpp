@@ -1,0 +1,270 @@
+#include <game/collision.h>
+#include <game/layers.h>
+
+#include <gtest/gtest.h>
+#include <test/support/prediction_allocation_failure.h>
+#include <test/support/prediction_collision_map.h>
+
+#include <array>
+#include <limits>
+#include <type_traits>
+
+namespace
+{
+	class CollisionSampling : public ::testing::Test
+	{
+	protected:
+		CPredictionCollisionMap m_Map;
+		CLayers m_Layers;
+		CCollision m_Collision;
+
+		void Initialize()
+		{
+			m_Layers.Init(&m_Map, false);
+			m_Collision.Init(&m_Layers);
+			ASSERT_EQ(m_Collision.GetWidth(), 16);
+			ASSERT_EQ(m_Collision.GetHeight(), 16);
+		}
+	};
+
+	// 仅替换已解码地图的第二层存储，采样和图块解释由真实碰撞对象完成。
+	template<typename TTile>
+	class CExtraLayerMap : public CPredictionCollisionMap
+	{
+		CMapItemLayerTilemap m_Layer{};
+
+	public:
+		std::array<TTile, 16 * 16> m_aTiles{};
+
+		CExtraLayerMap()
+		{
+			m_Layer = *static_cast<CMapItemLayerTilemap *>(CPredictionCollisionMap::GetItem(1));
+			m_Layer.m_Data = -1;
+			if constexpr(std::is_same_v<TTile, CSpeedupTile>)
+			{
+				m_Layer.m_Flags = TILESLAYERFLAG_SPEEDUP;
+				m_Layer.m_Speedup = 1;
+			}
+			else if constexpr(std::is_same_v<TTile, CTuneTile>)
+			{
+				m_Layer.m_Flags = TILESLAYERFLAG_TUNE;
+				m_Layer.m_Tune = 1;
+			}
+			else
+			{
+				static_assert(std::is_same_v<TTile, CTile>);
+				m_Layer.m_Flags = TILESLAYERFLAG_FRONT;
+				m_Layer.m_Front = 1;
+			}
+		}
+
+		int GetDataSize(int Index) const override
+		{
+			return Index == 1 ? static_cast<int>(sizeof(m_aTiles)) : CPredictionCollisionMap::GetDataSize(Index);
+		}
+
+		void *GetData(int Index) override
+		{
+			return Index == 1 ? m_aTiles.data() : CPredictionCollisionMap::GetData(Index);
+		}
+
+		void *GetItem(int Index, int *pType = nullptr, int *pId = nullptr) override
+		{
+			void *pItem = CPredictionCollisionMap::GetItem(Index, pType, pId);
+			return Index == 2 ? &m_Layer : pItem;
+		}
+	};
+}
+
+TEST_F(CollisionSampling, GroundProbeCombinesDirectionsAndOnlyTheCenterCanBeOverridden)
+{
+	m_Map.SetGameTile(1, 2, TILE_STOP);
+	m_Map.SetGameTile(2, 2, TILE_STOPS);
+	m_Map.SetGameTile(3, 2, TILE_STOPA);
+	static_cast<CTile *>(m_Map.GetData(0))[34].m_Flags = ROTATION_90;
+	Initialize();
+	const vec2 Pos(80, 80);
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(Pos, 0.0f), CANTMOVE_LEFT | CANTMOVE_RIGHT);
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(Pos), CANTMOVE_RIGHT);
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(nullptr, nullptr, Pos, 18.0f, 33), CANTMOVE_DOWN | CANTMOVE_RIGHT);
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(nullptr, nullptr, Pos, 18.0f, std::numeric_limits<int>::max()), CANTMOVE_RIGHT);
+}
+
+TEST_F(CollisionSampling, DoorRestrictionsReadTheCurrentSwitchStateIncludingNumberZero)
+{
+	Initialize();
+	m_Collision.SetDoorCollisionAt(112, 80, TILE_STOPA, 0, 2);
+	m_Collision.SetDoorCollisionAt(80, 112, TILE_STOPA, 0, 0);
+	const auto IsActive = [](unsigned char Number, void *pUser) { return *static_cast<int *>(pUser) == Number; };
+	int Active = 2;
+	const vec2 Pos(80, 80);
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(IsActive, &Active, Pos), CANTMOVE_RIGHT);
+	Active = 0;
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(IsActive, &Active, Pos), CANTMOVE_DOWN);
+	Active = -1;
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(IsActive, &Active, Pos), 0);
+	EXPECT_EQ(m_Collision.GetMoveRestrictions(Pos), 0);
+}
+
+TEST_F(CollisionSampling, StopperCandidatesPreserveNeighborBoundariesAndCurrentDoorGeometry)
+{
+	m_Map.SetGameTile(0, 0, TILE_STOPA);
+	m_Map.SetGameTile(2, 2, TILE_STOPS);
+	Initialize();
+	EXPECT_FALSE(m_Collision.TileExistsNext(1));
+	EXPECT_FALSE(m_Collision.TileExistsNext(16));
+	EXPECT_TRUE(m_Collision.TileExistsNext(18));
+	EXPECT_TRUE(m_Collision.TileExistsNext(33));
+	m_Collision.SetDoorCollisionAt(496, 16, TILE_STOPA, 0, 1);
+	EXPECT_TRUE(m_Collision.TileExistsNext(16));
+	m_Collision.SetDoorCollisionAt(496, 16, TILE_AIR, 0, 0);
+	EXPECT_FALSE(m_Collision.TileExistsNext(16));
+}
+
+TEST_F(CollisionSampling, MovingTeeStopsOnTheOriginalSubstepInBothDirections)
+{
+	m_Map.SetGameTile(2, 1, TILE_SOLID);
+	m_Map.SetGameTile(1, 3, TILE_NOHOOK);
+	Initialize();
+	const vec2 Size(28, 28);
+	vec2 Pos(18, 48), Vel(63, 0);
+	m_Collision.MoveBox(&Pos, &Vel, Size, vec2(0, 0));
+	EXPECT_EQ(Pos, vec2(48.515625f, 48));
+	EXPECT_EQ(Vel, vec2(0, 0));
+
+	Pos = vec2(109, 112);
+	Vel = vec2(-63, 0);
+	m_Collision.MoveBox(&Pos, &Vel, Size, vec2(0, 0));
+	EXPECT_EQ(Pos, vec2(77.5f, 112));
+	EXPECT_EQ(Vel, vec2(0, 0));
+}
+
+TEST_F(CollisionSampling, AReboundUsesEveryRemainingSubstepAndMarksTheGround)
+{
+	m_Map.SetGameTile(1, 2, TILE_SOLID);
+	Initialize();
+	vec2 Pos(48, 18), Vel(0, 63);
+	bool Grounded = false;
+	std::size_t Attempts;
+	{
+		CPredictionAllocationFailure Failure;
+		m_Collision.MoveBox(&Pos, &Vel, vec2(28, 28), vec2(0, 1), &Grounded);
+		Attempts = Failure.Attempts();
+	}
+	EXPECT_EQ(Pos, vec2(48, 17.015625f));
+	EXPECT_EQ(Vel, vec2(0, -63));
+	EXPECT_TRUE(Grounded);
+	EXPECT_EQ(Attempts, 0u);
+}
+
+TEST_F(CollisionSampling, AGapBetweenLargeBoxCornersCannotCountAsCheckedAir)
+{
+	m_Map.SetGameTile(1, 2, TILE_SOLID);
+	Initialize();
+	vec2 Pos(80, 80), Vel(63, 0);
+	const vec2 Size(108, 24);
+	ASSERT_FALSE(m_Collision.TestBox(Pos, Size));
+	m_Collision.MoveBox(&Pos, &Vel, Size, vec2(0, 0));
+	EXPECT_EQ(Pos, vec2(84.921875f, 80));
+	EXPECT_EQ(Vel, vec2(0, 0));
+}
+
+TEST_F(CollisionSampling, TemporaryTileEditsTakeEffectOnTheNextMove)
+{
+	Initialize();
+	vec2 Pos(18, 48), Vel(63, 0);
+	m_Collision.MoveBox(&Pos, &Vel, vec2(28, 28), vec2(0, 0));
+	EXPECT_EQ(Pos, vec2(81, 48));
+	m_Collision.SetCollisionAt(80, 48, TILE_SOLID);
+	Pos = vec2(18, 48);
+	m_Collision.MoveBox(&Pos, &Vel, vec2(28, 28), vec2(0, 0));
+	EXPECT_EQ(Pos, vec2(48.515625f, 48));
+	EXPECT_EQ(Vel, vec2(0, 0));
+}
+
+TEST_F(CollisionSampling, PositiveRoundingOverflowIsSeparateFromTheLastClampedCell)
+{
+	m_Map.SetGameTile(15, 0, TILE_SOLID);
+	Initialize();
+	const float Upper = static_cast<float>(std::numeric_limits<int>::max());
+	const vec2 Start(Upper, 16);
+	vec2 Hit, Before;
+	EXPECT_EQ(m_Collision.IntersectLine(Start, vec2(192, 16), &Hit, &Before), TILE_SOLID);
+	EXPECT_LT(Hit.x, Upper);
+	EXPECT_EQ(Before, Start);
+}
+
+TEST(CollisionSpeedupSampling, StationaryAndOpenEndedLinesKeepTheFirstSpeedupInTravelOrder)
+{
+	CExtraLayerMap<CSpeedupTile> Map;
+	Map.m_aTiles[18].m_Force = 10;
+	Map.m_aTiles[21].m_Force = 5;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	ASSERT_NE(Collision.SpeedupLayer(), nullptr);
+	EXPECT_EQ(Collision.GetIndex(vec2(80, 48), vec2(80, 48)), 18);
+	EXPECT_EQ(Collision.GetIndex(vec2(0, 48), vec2(64, 48)), -1);
+	EXPECT_EQ(Collision.GetIndex(vec2(1, 48), vec2(65, 48)), 18);
+	EXPECT_EQ(Collision.GetIndex(vec2(224, 48), vec2(0, 48)), 21);
+}
+
+TEST(CollisionLayerSampling, TuneZonesUseTruncatedCellsAndIgnoreInactiveTileNumbers)
+{
+	CExtraLayerMap<CTuneTile> Map;
+	Map.m_aTiles[0] = {7, TILE_TUNE};
+	Map.m_aTiles[1] = {9, TILE_TUNE};
+	Map.m_aTiles[2] = {10, 0};
+	Map.m_aTiles[15] = {11, TILE_TUNE};
+	Map.SetGameTile(2, 0, TILE_FREEZE);
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	ASSERT_NE(Collision.TuneLayer(), nullptr);
+	const vec2 Edge(31.75f, 16);
+	EXPECT_EQ(Collision.IsTune(Collision.GetPureMapIndex(Edge)), 9);
+	EXPECT_EQ(Collision.TuneZoneAt(Edge), 7);
+	EXPECT_EQ(Collision.TuneZoneAt(vec2(32.0f, 16)), 9);
+	EXPECT_EQ(Collision.TuneZoneAt(vec2(80, 16)), 0);
+	EXPECT_EQ(Collision.TuneZoneAt(vec2(112, 16)), 0);
+	EXPECT_EQ(Collision.TuneZoneAt(vec2(std::numeric_limits<float>::max(), 16)), 11);
+	Collision.Unload();
+	EXPECT_EQ(Collision.TuneZoneAt(Edge), 0);
+}
+
+TEST(CollisionLayerSampling, FrontLaserBlockerTakesPriorityOverASolidInTheSameCell)
+{
+	CExtraLayerMap<CTile> Map;
+	Map.SetGameTile(1, 1, TILE_SOLID);
+	Map.m_aTiles[17].m_Index = TILE_NOLASER;
+	Map.m_aTiles[18].m_Index = TILE_STOPA;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	ASSERT_NE(Collision.FrontLayer(), nullptr);
+	const vec2 From(0, 48), To(128, 48);
+	EXPECT_EQ(Collision.IntersectNoLaser(From, To, nullptr, nullptr), TILE_NOLASER);
+	EXPECT_EQ(Collision.IntersectNoLaserNoWalls(From, To, nullptr, nullptr), TILE_NOLASER);
+	EXPECT_EQ(Collision.IntersectLine(From, To, nullptr, nullptr), TILE_SOLID);
+	EXPECT_EQ(Collision.GetMoveRestrictions(vec2(48, 48)), CANTMOVE_RIGHT);
+}
+
+TEST(CollisionLayerSampling, ThroughWallAtTheEdgeKeepsTheOriginalMissForLongClampedRays)
+{
+	CExtraLayerMap<CTile> Map;
+	Map.SetGameTile(15, 1, TILE_SOLID);
+	Map.m_aTiles[31].m_Index = TILE_THROUGH_ALL;
+	CLayers Layers;
+	CCollision Collision;
+	Layers.Init(&Map, false);
+	Collision.Init(&Layers);
+	ASSERT_NE(Collision.FrontLayer(), nullptr);
+	const vec2 From(481, 48), To(1000000000.0f, 48);
+	vec2 Hit, Before;
+	EXPECT_EQ(Collision.IntersectLineTeleHook(From, To, &Hit, &Before), 0);
+	EXPECT_EQ(Hit, To);
+	EXPECT_EQ(Before, To);
+}

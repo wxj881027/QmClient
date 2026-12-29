@@ -3,6 +3,7 @@
 #ifndef GAME_CLIENT_COMPONENTS_SOUNDS_H
 #define GAME_CLIENT_COMPONENTS_SOUNDS_H
 
+#include <base/time.h>
 #include <base/vmath.h>
 
 #include <engine/shared/jobs.h>
@@ -11,6 +12,8 @@
 #include <game/client/component.h>
 #include <game/client/sound_pack.h>
 
+#include <array>
+#include <atomic>
 #include <vector>
 
 class CSoundLoading : public IJob
@@ -19,6 +22,7 @@ class CSoundLoading : public IJob
 	bool m_Render;
 	bool m_StageSamples;
 	const CSoundPack m_SoundPack;
+	std::atomic<int> m_ReadySets{0};
 	std::vector<ISound::SSoundPackSample> m_vStagedSamples;
 
 public:
@@ -27,23 +31,79 @@ public:
 
 	const char *SoundPack() const { return m_SoundPack.Name(); }
 	bool PublishSoundPack();
+	bool IsSetReady(int SetId) const { return SetId >= 0 && SetId < m_ReadySets.load(std::memory_order_acquire); }
 };
 
-class CSounds : public CComponent
+class CSounds : public COnDemandUpdateComponent
 {
+public:
+	// sound channels
 	enum
 	{
-		QUEUE_SIZE = 32,
+		CHN_GUI = 0,
+		CHN_MUSIC,
+		CHN_WORLD,
+		CHN_GLOBAL,
+		CHN_MAPSOUND,
 	};
-	class CQueueEntry
+
+	// 只有夺旗提示和菜单音乐使用间隔队列。普通世界音效直接提交给混音器。
+	class CQueue
 	{
+		struct SEntry
+		{
+			int m_Channel;
+			int m_SetId;
+		};
+		std::array<SEntry, 32> m_aEntries{};
+		size_t m_Head = 0;
+		size_t m_Count = 0;
+		int64_t m_LastDispatch = -1;
+
 	public:
-		int m_Channel;
-		int m_SetId;
+		bool Empty() const { return m_Count == 0; }
+
+		void Clear()
+		{
+			m_Head = m_Count = 0;
+			m_LastDispatch = -1;
+		}
+
+		bool Push(int Channel, int SetId)
+		{
+			if(m_Count == m_aEntries.size())
+				return false;
+			if(Channel == CHN_MUSIC)
+			{
+				for(size_t i = 0; i < m_Count; ++i)
+				{
+					const auto &Entry = m_aEntries[(m_Head + i) % m_aEntries.size()];
+					if(Entry.m_Channel == Channel && Entry.m_SetId == SetId)
+						return false;
+				}
+			}
+			m_aEntries[(m_Head + m_Count) % m_aEntries.size()] = {Channel, SetId};
+			++m_Count;
+			return true;
+		}
+
+		template<typename F>
+		void Dispatch(int64_t Now, F &&Consume)
+		{
+			// 结束离屏录制后可能回到较早的实时时钟，不能继续等旧时钟的期限。
+			if(Empty() || (m_LastDispatch >= 0 && Now >= m_LastDispatch && Now - m_LastDispatch < time_freq() * 3 / 10))
+				return;
+			const auto &Entry = m_aEntries[m_Head];
+			if(!Consume(Entry.m_Channel, Entry.m_SetId))
+				return;
+			m_Head = (m_Head + 1) % m_aEntries.size();
+			--m_Count;
+			m_LastDispatch = Now;
+		}
 	};
-	CQueueEntry m_aQueue[QUEUE_SIZE];
-	int m_QueuePos;
-	int64_t m_QueueWaitTime;
+
+private:
+	CQueue m_Queue;
 	std::shared_ptr<CSoundLoading> m_pSoundJob;
 	std::shared_ptr<CSoundLoading> m_pReloadJob;
 	bool m_ReloadRestartPending = false;
@@ -51,6 +111,8 @@ class CSounds : public CComponent
 	char m_aLoadedSoundPack[sizeof(CConfig::m_SndPack)] = "";
 
 	void UpdateChannels();
+	void DispatchQueue();
+	bool IsSetReady(int SetId) const;
 	bool InitialLoadFinished();
 	bool StartReload(const char *pSoundPack);
 	void UpdateReload();
@@ -63,20 +125,11 @@ class CSounds : public CComponent
 	float m_BackgroundMusicVolume = -1.0f;
 
 public:
-	// sound channels
-	enum
-	{
-		CHN_GUI = 0,
-		CHN_MUSIC,
-		CHN_WORLD,
-		CHN_GLOBAL,
-		CHN_MAPSOUND,
-	};
-
 	int Sizeof() const override { return sizeof(*this); }
 	void OnInit() override;
 	void OnReset() override;
 	void OnStateChange(int NewState, int OldState) override;
+	void OnUpdate() override;
 	void OnRender() override;
 
 	bool Reload();

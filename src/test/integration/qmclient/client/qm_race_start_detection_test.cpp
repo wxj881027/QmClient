@@ -9,7 +9,9 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <new>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -163,35 +165,47 @@ TEST_F(QmRaceStartDetection, GhostSubsegmentsKeepTheFirstAndLastMatchingSnapshot
 	EXPECT_EQ(qm_ghost_start::FindStartTick(Prev, Cur, -1, true, IsStart), 103);
 }
 
-TEST_F(QmRaceStartDetection, EveryNativeScanAllocationFailureReturnsFalseAndTheSameLineRetries)
+TEST_F(QmRaceStartDetection, NativeVectorAllocationFailuresLeaveTheIndependentStartScanUsable)
 {
 	for(int X = 0; X < 16; ++X)
 		m_Map.SetGameTile(X, 1, TILE_FREEZE);
 	m_Map.SetGameTile(8, 1, TILE_START);
 	Initialize();
 	const vec2 Prev(16, 48), Pos(496, 48);
-	ASSERT_TRUE(qm_race_start::IsTileStart(m_Collision, Prev, Pos));
 	std::size_t Allocations;
-	bool Started;
+	std::vector<int> vIndices;
 	{
 		CPredictionAllocationFailure Trace(std::numeric_limits<std::size_t>::max());
-		Started = qm_race_start::IsTileStart(m_Collision, Prev, Pos);
+		vIndices = m_Collision.GetMapIndices(Prev, Pos);
 		Allocations = Trace.Attempts();
 	}
-	ASSERT_TRUE(Started);
+	ASSERT_EQ(vIndices.size(), 16u);
 	ASSERT_GT(Allocations, 0u);
 	for(std::size_t Allocation = 0; Allocation < Allocations; ++Allocation)
 	{
 		SCOPED_TRACE(Allocation);
-		bool Triggered;
+		bool Threw = false;
 		{
 			CPredictionAllocationFailure Failure(Allocation);
-			Started = qm_race_start::IsTileStart(m_Collision, Prev, Pos);
-			Triggered = Failure.Triggered();
+			try
+			{
+				(void)m_Collision.GetMapIndices(Prev, Pos);
+			}
+			catch(const std::bad_alloc &)
+			{
+				Threw = true;
+			}
 		}
-		EXPECT_TRUE(Triggered);
-		EXPECT_FALSE(Started);
-		EXPECT_EQ(m_Collision.GetTileIndex(24), TILE_START);
-		EXPECT_TRUE(qm_race_start::IsTileStart(m_Collision, Prev, Pos));
+		EXPECT_TRUE(Threw);
+		bool Started;
+		std::size_t Attempts;
+		{
+			CPredictionAllocationFailure Failure;
+			Started = qm_race_start::IsTileStart(m_Collision, Prev, Pos);
+			Attempts = Failure.Attempts();
+		}
+		EXPECT_TRUE(Started);
+		EXPECT_EQ(Attempts, 0u);
+		EXPECT_EQ(m_Collision.GetMapIndices(Prev, Pos), vIndices);
 	}
 }

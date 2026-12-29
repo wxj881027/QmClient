@@ -7,6 +7,7 @@
 
 #include <engine/shared/protocol.h>
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <vector>
@@ -56,7 +57,6 @@ public:
 	int IntersectLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, bool *pQmQuadIncomplete = nullptr) const;
 	int IntersectLineTeleWeapon(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr = nullptr, bool *pQmQuadIncomplete = nullptr) const;
 	int IntersectLineTeleHook(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr = nullptr) const;
-	int IntersectLineTeleHookForGuide(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr = nullptr) const;
 	void MovePoint(vec2 *pInoutPos, vec2 *pInoutVel, float Elasticity, int *pBounces, bool *pQmQuadIncomplete = nullptr) const;
 	void MoveBox(vec2 *pInoutPos, vec2 *pInoutVel, vec2 Size, vec2 Elasticity, bool *pGrounded = nullptr) const;
 	bool TestBox(vec2 Pos, vec2 Size) const;
@@ -101,6 +101,44 @@ public:
 	int Entity(int x, int y, int Layer) const;
 	int GetPureMapIndex(float x, float y) const;
 	int GetPureMapIndex(vec2 Pos) const { return GetPureMapIndex(Pos.x, Pos.y); }
+	// 同步借用碰撞层，遍历期间不可更换或改写图块。起终点按值保存，
+	// 即使处理开关或传送时角色位置改变，仍按最初的路线依次交付索引。
+	class CMapIndexScan
+	{
+		const CCollision &m_Collision;
+		const vec2 m_Prev;
+		const vec2 m_Pos;
+		const unsigned m_MaxIndices;
+		float m_Distance = 0.0f;
+		int m_End = 0;
+		int m_Sample = -1;
+		int m_Cell = 0;
+		int m_LastCell = 0;
+		int m_LastAccepted = 0;
+		unsigned m_Accepted = 0;
+		int m_DestinationCell = -1;
+		bool m_DestinationExists = false;
+		uint64_t m_SampleEvaluations = 0;
+		unsigned m_CellGroups = 0;
+
+		vec2 PositionAt(int Sample) const;
+		int CellAt(int Sample);
+
+	public:
+		CMapIndexScan(const CCollision &Collision, vec2 PrevPos, vec2 Pos, unsigned MaxIndices = 0);
+		bool IsValid() const { return m_End > 0; }
+		int EndSampleCount() const { return m_End; }
+		vec2 LastPosition() const { return IsValid() ? PositionAt(m_End - 1) : m_Pos; }
+		uint64_t SampleEvaluations() const { return m_SampleEvaluations; }
+		unsigned CellGroups() const { return m_CellGroups; }
+
+		// 当前位置按原终点截断取格，和沿线最后一个离散样本可能不同。
+		int DestinationIndex();
+		bool NextAcceptedIndex(int &Index);
+		// 只在整段没有有效格子时，补查指定位置的四舍五入索引。
+		bool ContainsTile(int Tile, vec2 Fallback);
+	};
+
 	std::vector<int> GetMapIndices(vec2 PrevPos, vec2 Pos, unsigned MaxIndices = 0) const;
 	int GetMapIndex(vec2 Pos) const;
 	bool TileExists(int Index) const;
@@ -119,6 +157,8 @@ public:
 	int IsTeleCheckpoint(int Index) const;
 	bool IsSpeedup(int Index) const;
 	int IsTune(int Index) const;
+	// 直接查询地图调参层，按 GetMapIndex 截断位置，不包含移动四边形。
+	int TuneZoneAt(vec2 Pos) const;
 	void GetSpeedup(int Index, vec2 *pDir, int *pForce, int *pMaxSpeed, int *pType) const;
 	int GetSwitchType(int Index) const;
 	int GetSwitchNumber(int Index) const;
@@ -171,8 +211,9 @@ public:
 	const std::vector<vec2> &TeleOthers(int Number) { return m_TeleOthers[Number]; }
 
 private:
-	template<bool ForGuide>
-	int IntersectLineTeleHookImpl(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const;
+	enum class ELineMode;
+	template<ELineMode Mode>
+	int TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete) const;
 	bool CheckQmAxiomQuadPoint(vec2 Pos) const;
 	bool TestTileBox(vec2 Pos, vec2 Size) const;
 	void PushBoxOutsideQmAxiomQuads(vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const;

@@ -14,6 +14,7 @@
 #include <game/mapitems.h>
 #include <game/qm_axiom_quad_collision.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -387,7 +388,7 @@ enum
 	NUM_MR_DIRS
 };
 
-static int GetMoveRestrictionsRaw(int Direction, int Tile, int Flags)
+static int GetMoveRestrictionsRaw(int Tile, int Flags)
 {
 	Flags = Flags & (TILEFLAG_XFLIP | TILEFLAG_YFLIP | TILEFLAG_ROTATE);
 	switch(Tile)
@@ -442,7 +443,9 @@ static int GetMoveRestrictionsMask(int Direction)
 
 static int GetMoveRestrictions(int Direction, int Tile, int Flags)
 {
-	int Result = GetMoveRestrictionsRaw(Direction, Tile, Flags);
+	if(Tile < TILE_STOP || Tile > TILE_STOPA)
+		return 0;
+	const int Result = GetMoveRestrictionsRaw(Tile, Flags);
 	// Generally, stoppers only have an effect if they block us from moving
 	// *onto* them. The one exception is one-way blockers, they can also
 	// block us from moving if we're on top of them.
@@ -455,48 +458,46 @@ static int GetMoveRestrictions(int Direction, int Tile, int Flags)
 
 int CCollision::GetMoveRestrictions(CALLBACK_SWITCHACTIVE pfnSwitchActive, void *pUser, vec2 Pos, float Distance, int OverrideCenterTileIndex) const
 {
-	static const vec2 DIRECTIONS[NUM_MR_DIRS] =
-		{
-			vec2(0, 0),
-			vec2(1, 0),
-			vec2(0, 1),
-			vec2(-1, 0),
-			vec2(0, -1)};
 	dbg_assert(0.0f <= Distance && Distance <= 32.0f, "Invalid Distance: %f", Distance);
-	int Restrictions = 0;
-	for(int d = 0; d < NUM_MR_DIRS; d++)
+	if(!m_pTiles || m_Width <= 0 || m_Height <= 0)
+		return 0;
+
+	// 五个采样点复用两条中心轴，仍先浮点偏移再按原规则舍入。跨格处理只替换正中心。
+	const auto Column = [&](float X) { return std::clamp(round_to_int(X) / 32, 0, m_Width - 1); };
+	const auto Row = [&](float Y) { return std::clamp(round_to_int(Y) / 32, 0, m_Height - 1) * m_Width; };
+	const int X = Column(Pos.x), Y = Row(Pos.y);
+	if(Distance == 0.0f && OverrideCenterTileIndex < 0 && !pfnSwitchActive)
 	{
-		vec2 ModPos = Pos + DIRECTIONS[d] * Distance;
-		int ModMapIndex = GetPureMapIndex(ModPos);
-		if(d == MR_DIR_HERE && OverrideCenterTileIndex >= 0)
+		// 贴地检查的四个方向全是同一格，四个掩码的并集就是原始限制。
+		const int Index = Y + X;
+		const auto &Tile = m_pTiles[Index];
+		const int Game = GetMoveRestrictionsRaw(Tile.m_Index, Tile.m_Flags);
+		return m_pFront ? Game | GetMoveRestrictionsRaw(m_pFront[Index].m_Index, m_pFront[Index].m_Flags) : Game;
+	}
+
+	const int aIndices[NUM_MR_DIRS] = {
+		OverrideCenterTileIndex >= 0 ? OverrideCenterTileIndex : Y + X,
+		Y + Column(Pos.x + Distance),
+		Row(Pos.y + Distance) + X,
+		Y + Column(Pos.x - Distance),
+		Row(Pos.y - Distance) + X};
+	int Restrictions = 0;
+	for(int d = 0; d < NUM_MR_DIRS; ++d)
+	{
+		const int Index = aIndices[d];
+		if(d == MR_DIR_HERE && !IsValidTileIndex(Index, m_Width, m_Height))
+			continue;
+		const auto &Tile = m_pTiles[Index];
+		Restrictions |= ::GetMoveRestrictions(d, Tile.m_Index, Tile.m_Flags);
+		if(m_pFront)
+			Restrictions |= ::GetMoveRestrictions(d, m_pFront[Index].m_Index, m_pFront[Index].m_Flags);
+		if(pfnSwitchActive && m_pDoor)
 		{
-			ModMapIndex = OverrideCenterTileIndex;
-		}
-		for(int Front = 0; Front < 2; Front++)
-		{
-			int Tile;
-			int Flags;
-			if(!Front)
-			{
-				Tile = GetTileIndex(ModMapIndex);
-				Flags = GetTileFlags(ModMapIndex);
-			}
-			else
-			{
-				Tile = GetFrontTileIndex(ModMapIndex);
-				Flags = GetFrontTileFlags(ModMapIndex);
-			}
-			Restrictions |= ::GetMoveRestrictions(d, Tile, Flags);
-		}
-		if(pfnSwitchActive)
-		{
-			CDoorTile DoorTile;
-			GetDoorTile(ModMapIndex, &DoorTile);
-			if((int)DoorTile.m_Number <= m_HighestSwitchNumber &&
-				pfnSwitchActive(DoorTile.m_Number, pUser))
-			{
-				Restrictions |= ::GetMoveRestrictions(d, DoorTile.m_Index, DoorTile.m_Flags);
-			}
+			// 空门格和方向不相干的门无需访问队伍状态，开关变化仍在每次真正触碰时读取。
+			const auto &Door = m_pDoor[Index];
+			const int Mask = ::GetMoveRestrictions(d, Door.m_Index, Door.m_Flags);
+			if(Mask && Door.m_Number <= m_HighestSwitchNumber && pfnSwitchActive(Door.m_Number, pUser))
+				Restrictions |= Mask;
 		}
 	}
 	return Restrictions;
@@ -525,39 +526,58 @@ static int LineMiss(vec2 Pos, vec2 *pOutCollision, vec2 *pOutBeforeCollision)
 	return 0;
 }
 
-static bool CanSkipLineCells(vec2 First, vec2 Last)
+namespace
 {
-	// 正坐标转 int 溢出时会回到首格。跨过这个边界的轴仍按原样逐点检查。
-	const auto UsesUpperSentinel = [](float Coord) {
-		return Coord > 0.0f && round_to_int(Coord) == std::numeric_limits<int>::min();
+	template<typename T>
+	struct SCellSample
+	{
+		int m_Sample;
+		T m_Cell;
 	};
-	return UsesUpperSentinel(First.x) == UsesUpperSentinel(Last.x) &&
-	       UsesUpperSentinel(First.y) == UsesUpperSentinel(Last.y);
+
+	// 正坐标越过 int 上界后，round_to_int 返回 INT_MIN，碰撞格重新变成首格。
+	// 分别标记两轴越界状态，同一格在越界前后的采样段不能合并。
+	uint64_t RoundedCellKey(int Index, vec2 Pos)
+	{
+		constexpr float Limit = -static_cast<float>(std::numeric_limits<int>::min());
+		return static_cast<uint32_t>(Index) | (uint64_t(Pos.x >= Limit) << 32) | (uint64_t(Pos.y >= Limit) << 33);
+	}
+
+	vec2 ThroughPosition(int X, int Y, int OffsetX, int OffsetY)
+	{
+		return vec2(static_cast<float>(static_cast<int64_t>(X) + OffsetX), static_cast<float>(static_cast<int64_t>(Y) + OffsetY));
+	}
 }
 
-static int LastLineSampleInCell(int Sample, int End, int Cell, int EndCell, const auto &CellAtSample)
+// 两轴各自单调，离开当前格后不会回来。上界始终是已求值的异格样本，
+// 返回首次跨格的样本和索引，避免为了取索引再次计算同一位置。
+template<typename T>
+static SCellSample<T> NextCellSample(int Sample, T Cell, SCellSample<T> Upper, const auto &CellAtSample)
 {
-	if(Cell == EndCell)
-		return End;
-
-	// 两轴各自单调，离开当前格后不会再回到这一格。
 	int Low = Sample + 1;
-	if(CellAtSample(Low) != Cell)
-		return Sample;
-	++Low;
-	int High = End;
-	while(Low < High)
-	{
-		const int Middle = Low + (High - Low) / 2;
-		if(CellAtSample(Middle) == Cell)
+	const auto Narrow = [&](int Middle) {
+		const auto Index = CellAtSample(Middle);
+		if(Index == Cell)
 			Low = Middle + 1;
 		else
-			High = Middle;
-	}
-	return Low - 1;
+			Upper = {Middle, Index};
+	};
+	// 长射线通常在一格宽度附近离开当前格。只缩小二分区间，仍用原浮点样本判定。
+	if(Upper.m_Sample - Sample > 64)
+		Narrow(Sample + 32);
+	while(Low < Upper.m_Sample)
+		Narrow(Low + (Upper.m_Sample - Low) / 2);
+	return Upper;
 }
 
-// TODO: rewrite this smarter!
+template<typename T>
+static int LastLineSampleInCell(int Sample, int End, T Cell, T EndCell, const auto &CellAtSample)
+{
+	if(Cell == EndCell || Sample >= End)
+		return End;
+	return NextCellSample(Sample, Cell, {End, EndCell}, CellAtSample).m_Sample - 1;
+}
+
 static int QuadLineHit(int Tile, vec2 Pos0, vec2 Pos1, float Fraction, vec2 *pOutCollision, vec2 *pOutBeforeCollision)
 {
 	if(pOutCollision)
@@ -570,229 +590,171 @@ static int QuadLineHit(int Tile, vec2 Pos0, vec2 Pos1, float Fraction, vec2 *pOu
 	return Tile;
 }
 
-int CCollision::IntersectLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, bool *pQmQuadIncomplete) const
+enum class CCollision::ELineMode
 {
+	SOLID,
+	HOOK,
+	WEAPON,
+	NO_LASER,
+	NO_LASER_NO_WALLS,
+	AIR,
+};
+
+template<CCollision::ELineMode Mode>
+int CCollision::TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete) const
+{
+	constexpr bool Hook = Mode == ELineMode::HOOK;
+	constexpr bool Weapon = Mode == ELineMode::WEAPON;
+	constexpr bool Inclusive = Mode == ELineMode::SOLID || Hook || Weapon;
+	constexpr bool CheckQuads = Inclusive || Mode == ELineMode::NO_LASER;
+	if(pTeleNr)
+		*pTeleNr = 0;
 	if(pQmQuadIncomplete)
 		*pQmQuadIncomplete = false;
-	const int End = round_truncate(distance(Pos0, Pos1) + 1.0f);
-	if(!m_pTiles || End <= 0)
+
+	// 钩子、武器和实体射线包含尾样本。激光遮挡与空气查询保持每单位一次、终点开区间。
+	const float Distance = distance(Pos0, Pos1);
+	const int Steps = round_truncate(Inclusive ? Distance + 1.0f : std::ceil(Distance));
+	if(Steps < 0 || (Inclusive && Steps == 0) || (Mode != ELineMode::AIR && !m_pTiles))
 		return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
 
-	float QuadFraction = 2;
-	const int QuadHit = m_pQmAxiomQuads ? m_pQmAxiomQuads->IntersectLine(Pos0, Pos1, &QuadFraction, nullptr, pQmQuadIncomplete) : 0;
-	const auto PosAtSample = [&](int Sample) {
-		const float Fraction = Sample / (float)End;
-		return mix(Pos0, Pos1, Fraction);
+	float QuadFraction = 2.0f;
+	const int QuadHit = CheckQuads && m_pQmAxiomQuads ? m_pQmAxiomQuads->IntersectLine(Pos0, Pos1, &QuadFraction, nullptr, pQmQuadIncomplete) : 0;
+	const int End = Inclusive ? Steps : Steps - 1;
+	const float Denominator = Inclusive ? static_cast<float>(Steps) : Distance;
+	const auto PosAt = [&](int Sample) { return mix(Pos0, Pos1, Sample / Denominator); };
+	const auto CellAt = [&](int Sample) {
+		const vec2 Pos = PosAt(Sample);
+		return RoundedCellKey(GetPureMapIndex(Pos), Pos);
 	};
-	const auto CellAtSample = [&](int Sample) { return GetPureMapIndex(PosAtSample(Sample)); };
-	const vec2 EndPos = !QuadHit && End > 1 ? PosAtSample(End) : Pos1;
-	const int EndCell = !QuadHit && End > 1 && CanSkipLineCells(PosAtSample(0), EndPos) ? GetPureMapIndex(EndPos) : -1;
-	vec2 Last = Pos0;
-	for(int i = 0; i <= End; i++)
-	{
-		float a = i / (float)End;
-		if(QuadHit && a > QuadFraction)
-			return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
-		vec2 Pos = mix(Pos0, Pos1, a);
-		// Temporary position for checking collision
-		int ix = round_to_int(Pos.x);
-		int iy = round_to_int(Pos.y);
+	// 移动四边形单独求整段的最近交点。跳过相同静态判定时，下一组开始前仍先比交点，
+	// 若后面没有新格则在退出时返回该交点。恰好同一比例时保留原图块优先级。
+	const bool Group = End > 1;
+	const uint64_t EndCell = Group ? CellAt(End) : 0;
+	int OffsetX = 0, OffsetY = 0;
+	if constexpr(Hook)
+		ThroughOffset(Pos0, Pos1, &OffsetX, &OffsetY);
 
-		if(IsSolid(ix, iy))
-		{
+	for(int i = 0; i <= End; ++i)
+	{
+		const float Amount = i / Denominator;
+		if(QuadHit && Amount > QuadFraction)
+			return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
+		const vec2 Pos = mix(Pos0, Pos1, Amount);
+		const int Index = GetPureMapIndex(Pos);
+		const auto Hit = [&](int Result) {
 			if(pOutCollision)
 				*pOutCollision = Pos;
+			// 前一格可能跨过多个样本，命中时才按原步长还原紧邻的那个位置。
 			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			return GetCollisionAt(ix, iy);
+				*pOutBeforeCollision = i == 0 ? Pos0 : PosAt(i - 1);
+			return Result;
+		};
+		if constexpr(Hook || Weapon)
+		{
+			if(pTeleNr)
+			{
+				if(Hook ? g_Config.m_SvOldTeleportHook : g_Config.m_SvOldTeleportWeapons)
+					*pTeleNr = IsTeleport(Index);
+				else
+					*pTeleNr = Hook ? IsTeleportHook(Index) : IsTeleportWeapon(Index);
+				if(*pTeleNr)
+					return Hit(Hook ? TILE_TELEINHOOK : TILE_TELEINWEAPON);
+			}
 		}
 
-		Last = Pos;
-		if(EndCell >= 0)
+		const int Tile = Index >= 0 ? m_pTiles[Index].m_Index : 0;
+		const bool Solid = Tile == TILE_SOLID || Tile == TILE_NOHOOK;
+		if constexpr(Hook)
 		{
-			const int LastSample = LastLineSampleInCell(i, End, GetPureMapIndex(Pos), EndCell, CellAtSample);
-			if(LastSample == End)
-				break;
-			if(LastSample != i)
-				Last = PosAtSample(LastSample);
-			i = LastSample;
+			const int X = round_to_int(Pos.x);
+			const int Y = round_to_int(Pos.y);
+			if(Solid)
+			{
+				if(!IsThrough(X, Y, OffsetX, OffsetY, Pos0, Pos1))
+				{
+					const int Result = GetCollisionAt(X, Y);
+					if(Result)
+						return Hit(Result);
+					continue;
+				}
+				if(Group && i < End)
+				{
+					// 夹到地图边缘时，同一实体格内的穿透偏移格仍可能变化。
+					// 只合并当前位置、整数复查位置和偏移位置三者都不变的采样段。
+					const auto ThroughAt = [&](int Sample) {
+						const vec2 Point = PosAt(Sample);
+						const int Ix = round_to_int(Point.x), Iy = round_to_int(Point.y);
+						const vec2 Center(Ix, Iy);
+						const vec2 Offset = ThroughPosition(Ix, Iy, OffsetX, OffsetY);
+						return std::array{RoundedCellKey(GetPureMapIndex(Point), Point),
+							RoundedCellKey(GetPureMapIndex(Center), Center),
+							RoundedCellKey(GetPureMapIndex(Offset), Offset)};
+					};
+					i = LastLineSampleInCell(i, End, ThroughAt(i), ThroughAt(End), ThroughAt);
+				}
+				continue;
+			}
+			if(IsHookBlocker(X, Y, Pos0, Pos1))
+				return Hit(TILE_NOHOOK);
 		}
+		else if constexpr(Inclusive)
+		{
+			if(Solid)
+				return Hit(GetCollisionAt(round_to_int(Pos.x), round_to_int(Pos.y)));
+		}
+		else if constexpr(Mode == ELineMode::AIR)
+		{
+			// 空气查询在实体格返回前景值，首次进入纯空气返回 -1。
+			const int Front = GetFrontTile(round_to_int(Pos.x), round_to_int(Pos.y));
+			if(Solid)
+				return Hit(Front);
+			if((Tile < TILE_SOLID || Tile > TILE_NOLASER) && !Front)
+				return Hit(-1);
+		}
+		else
+		{
+			if(Tile == TILE_NOLASER || (m_pFront && Index >= 0 && m_pFront[Index].m_Index == TILE_NOLASER))
+				return Hit(TILE_NOLASER);
+			if(Mode == ELineMode::NO_LASER && Solid)
+				return Hit(Tile);
+		}
+		if(Group)
+			i = LastLineSampleInCell(i, End, RoundedCellKey(Index, Pos), EndCell, CellAt);
 	}
 	if(QuadHit)
 		return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
 	return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
+}
+
+int CCollision::IntersectLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, bool *pQmQuadIncomplete) const
+{
+	return TraceLine<ELineMode::SOLID>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, pQmQuadIncomplete);
 }
 
 int CCollision::IntersectLineTeleHook(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
 {
-	return IntersectLineTeleHookImpl<false>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr);
-}
-
-int CCollision::IntersectLineTeleHookForGuide(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
-{
-	return IntersectLineTeleHookImpl<true>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr);
-}
-
-template<bool ForGuide>
-int CCollision::IntersectLineTeleHookImpl(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr) const
-{
-	if(pTeleNr)
-		*pTeleNr = 0;
-	const int End = round_truncate(distance(Pos0, Pos1) + 1.0f);
-	if(!m_pTiles || End <= 0)
-		return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
-
-	float QuadFraction = 2;
-	const int QuadHit = m_pQmAxiomQuads ? m_pQmAxiomQuads->IntersectLine(Pos0, Pos1, &QuadFraction) : 0;
-	const auto PosAtSample = [&](int Sample) { return mix(Pos0, Pos1, Sample / (float)End); };
-	int EndCell = -1;
-	if constexpr(ForGuide)
-	{
-		if(!m_pQmAxiomQuads && End > 1 && CanSkipLineCells(PosAtSample(0), PosAtSample(End)))
-			EndCell = GetPureMapIndex(PosAtSample(End));
-	}
-	vec2 Last = Pos0;
-	int dx = 0, dy = 0; // Offset for checking the "through" tile
-	ThroughOffset(Pos0, Pos1, &dx, &dy);
-	for(int i = 0; i <= End; i++)
-	{
-		float a = i / (float)End;
-		if(QuadHit && a > QuadFraction)
-			return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
-		vec2 Pos = mix(Pos0, Pos1, a);
-		// Temporary position for checking collision
-		int ix = round_to_int(Pos.x);
-		int iy = round_to_int(Pos.y);
-
-		int Index = GetPureMapIndex(Pos);
-		if(pTeleNr)
-		{
-			if(g_Config.m_SvOldTeleportHook)
-				*pTeleNr = IsTeleport(Index);
-			else
-				*pTeleNr = IsTeleportHook(Index);
-		}
-		if(pTeleNr && *pTeleNr)
-		{
-			if(pOutCollision)
-				*pOutCollision = Pos;
-			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			return TILE_TELEINHOOK;
-		}
-
-		int Hit = 0;
-		const bool Solid = IsSolid(ix, iy);
-		if(Solid)
-		{
-			if(!IsThrough(ix, iy, dx, dy, Pos0, Pos1))
-				Hit = GetCollisionAt(ix, iy);
-		}
-		else if(IsHookBlocker(ix, iy, Pos0, Pos1))
-		{
-			Hit = TILE_NOHOOK;
-		}
-		if(Hit)
-		{
-			if(pOutCollision)
-				*pOutCollision = Pos;
-			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			return Hit;
-		}
-
-		if constexpr(ForGuide)
-		{
-			// 只有辅助线可跳过同一空格中的重复取样。实体格的穿透判断还要检查偏移位置。
-			if(!Solid && EndCell >= 0)
-			{
-				const auto CellAtSample = [&](int Sample) { return GetPureMapIndex(PosAtSample(Sample)); };
-				i = LastLineSampleInCell(i, End, Index, EndCell, CellAtSample);
-				if(i == End)
-					break;
-				// 下一格的首次命中仍需返回原来逐点采样的前一个位置。
-				if(pOutBeforeCollision)
-					Last = PosAtSample(i);
-				continue;
-			}
-		}
-		Last = Pos;
-	}
-	if(QuadHit)
-		return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
-	return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
+	return TraceLine<ELineMode::HOOK>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr, nullptr);
 }
 
 int CCollision::IntersectLineTeleWeapon(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete) const
 {
-	if(pTeleNr)
-		*pTeleNr = 0;
-	if(pQmQuadIncomplete)
-		*pQmQuadIncomplete = false;
-	const int End = round_truncate(distance(Pos0, Pos1) + 1.0f);
-	if(!m_pTiles || End <= 0)
-		return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
+	return TraceLine<ELineMode::WEAPON>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, pTeleNr, pQmQuadIncomplete);
+}
 
-	float QuadFraction = 2;
-	const int QuadHit = m_pQmAxiomQuads ? m_pQmAxiomQuads->IntersectLine(Pos0, Pos1, &QuadFraction, nullptr, pQmQuadIncomplete) : 0;
-	const auto PosAtSample = [&](int Sample) {
-		const float Fraction = Sample / (float)End;
-		return mix(Pos0, Pos1, Fraction);
-	};
-	const auto CellAtSample = [&](int Sample) { return GetPureMapIndex(PosAtSample(Sample)); };
-	const vec2 EndPos = !QuadHit && End > 1 ? PosAtSample(End) : Pos1;
-	const int EndCell = !QuadHit && End > 1 && CanSkipLineCells(PosAtSample(0), EndPos) ? GetPureMapIndex(EndPos) : -1;
-	vec2 Last = Pos0;
-	for(int i = 0; i <= End; i++)
-	{
-		float a = i / (float)End;
-		if(QuadHit && a > QuadFraction)
-			return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
-		vec2 Pos = mix(Pos0, Pos1, a);
-		// Temporary position for checking collision
-		int ix = round_to_int(Pos.x);
-		int iy = round_to_int(Pos.y);
+int CCollision::IntersectNoLaser(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
+{
+	return TraceLine<ELineMode::NO_LASER>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, nullptr);
+}
 
-		int Index = GetPureMapIndex(Pos);
-		if(pTeleNr)
-		{
-			if(g_Config.m_SvOldTeleportWeapons)
-				*pTeleNr = IsTeleport(Index);
-			else
-				*pTeleNr = IsTeleportWeapon(Index);
-		}
-		if(pTeleNr && *pTeleNr)
-		{
-			if(pOutCollision)
-				*pOutCollision = Pos;
-			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			return TILE_TELEINWEAPON;
-		}
+int CCollision::IntersectNoLaserNoWalls(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
+{
+	return TraceLine<ELineMode::NO_LASER_NO_WALLS>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, nullptr);
+}
 
-		if(IsSolid(ix, iy))
-		{
-			if(pOutCollision)
-				*pOutCollision = Pos;
-			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			return GetCollisionAt(ix, iy);
-		}
-
-		Last = Pos;
-		if(EndCell >= 0)
-		{
-			const int LastSample = LastLineSampleInCell(i, End, Index, EndCell, CellAtSample);
-			if(LastSample == End)
-				break;
-			if(LastSample != i)
-				Last = PosAtSample(LastSample);
-			i = LastSample;
-		}
-	}
-	if(QuadHit)
-		return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
-	return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
+int CCollision::IntersectAir(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
+{
+	return TraceLine<ELineMode::AIR>(Pos0, Pos1, pOutCollision, pOutBeforeCollision, nullptr, nullptr);
 }
 
 // TODO: OPT: rewrite this smarter!
@@ -860,18 +822,57 @@ void CCollision::MovePoint(vec2 *pInoutPos, vec2 *pInoutVel, float Elasticity, i
 	}
 }
 
+namespace
+{
+	// 只在一次 MoveBox 内复用已经确认无实体的矩形，不依赖跨帧的地图版本或角色状态。
+	struct SEmptyTiles
+	{
+		vec2 m_Min;
+		vec2 m_Max;
+		bool m_Valid = false;
+	};
+
+	bool TileBoxBlocked(const CTile *pTiles, int Width, int Height, vec2 Pos, vec2 Half, SEmptyTiles *pEmpty)
+	{
+		if(!pTiles || Width <= 0 || Height <= 0)
+			return false;
+		const vec2 Min = Pos - Half;
+		const vec2 Max = Pos + Half;
+		// 比较舍入前的原始角点。负坐标和越界处允许退回完整判定，不把步长合并成一次浮点移动。
+		if(pEmpty && pEmpty->m_Valid && Min.x + 0.5f >= pEmpty->m_Min.x && Max.x + 0.5f < pEmpty->m_Max.x &&
+			Min.y + 0.5f >= pEmpty->m_Min.y && Max.y + 0.5f < pEmpty->m_Max.y)
+			return false;
+
+		const int Left = std::clamp(round_to_int(Min.x) / 32, 0, Width - 1);
+		const int Right = std::clamp(round_to_int(Max.x) / 32, 0, Width - 1);
+		const int Top = std::clamp(round_to_int(Min.y) / 32, 0, Height - 1);
+		const int Bottom = std::clamp(round_to_int(Max.y) / 32, 0, Height - 1);
+		const auto Solid = [&](int X, int Y) {
+			const int Tile = pTiles[Y * Width + X].m_Index;
+			return Tile == TILE_SOLID || Tile == TILE_NOHOOK;
+		};
+		if(Solid(Left, Top) || (Left != Right && Solid(Right, Top)) ||
+			(Top != Bottom && (Solid(Left, Bottom) || (Left != Right && Solid(Right, Bottom)))))
+			return true;
+
+		// 四角覆盖整个矩形且格线都能由 float 精确表示时，矩形内部任意一步都可复用。
+		// 大尺寸盒子只测四角，中间可能藏有未检查的墙，不能据此扩大空区。
+		constexpr int ExactCellLimit = 1 << std::numeric_limits<float>::digits;
+		if(pEmpty && Half.x >= 0.0f && Half.y >= 0.0f &&
+			Left <= Right && Right - Left <= 1 && Right < ExactCellLimit &&
+			Top <= Bottom && Bottom - Top <= 1 && Bottom < ExactCellLimit)
+		{
+			pEmpty->m_Min = vec2(Left * 32.0f, Top * 32.0f);
+			pEmpty->m_Max = vec2((Right + 1) * 32.0f, (Bottom + 1) * 32.0f);
+			pEmpty->m_Valid = true;
+		}
+		return false;
+	}
+}
+
 bool CCollision::TestTileBox(vec2 Pos, vec2 Size) const
 {
-	Size *= 0.5f;
-	if(IsSolid(round_to_int(Pos.x - Size.x), round_to_int(Pos.y - Size.y)))
-		return true;
-	if(IsSolid(round_to_int(Pos.x + Size.x), round_to_int(Pos.y - Size.y)))
-		return true;
-	if(IsSolid(round_to_int(Pos.x - Size.x), round_to_int(Pos.y + Size.y)))
-		return true;
-	if(IsSolid(round_to_int(Pos.x + Size.x), round_to_int(Pos.y + Size.y)))
-		return true;
-	return false;
+	return TileBoxBlocked(m_pTiles, m_Width, m_Height, Pos, Size * 0.5f, nullptr);
 }
 
 bool CCollision::TestBox(vec2 Pos, vec2 Size) const
@@ -927,6 +928,12 @@ void CCollision::MoveBox(vec2 *pInoutPos, vec2 *pInoutVel, vec2 Size, vec2 Elast
 		float Fraction = 1.0f / (float)(Max + 1);
 		float ElasticityX = std::clamp(Elasticity.x, -1.0f, 1.0f);
 		float ElasticityY = std::clamp(Elasticity.y, -1.0f, 1.0f);
+		const vec2 Half = Size * 0.5f;
+		SEmptyTiles Empty;
+		const auto Blocked = [&](vec2 Point) {
+			return TileBoxBlocked(m_pTiles, m_Width, m_Height, Point, Half, &Empty) ||
+			       (m_pQmAxiomQuads && m_pQmAxiomQuads->TestBox(Point, Half));
+		};
 
 		for(int i = 0; i <= Max; i++)
 		{
@@ -947,11 +954,11 @@ void CCollision::MoveBox(vec2 *pInoutPos, vec2 *pInoutVel, vec2 Size, vec2 Elast
 				break;
 			}
 
-			if(TestBox(vec2(NewPos.x, NewPos.y), Size))
+			if(Blocked(NewPos))
 			{
 				int Hits = 0;
 
-				if(TestBox(vec2(Pos.x, NewPos.y), Size))
+				if(Blocked(vec2(Pos.x, NewPos.y)))
 				{
 					if(pGrounded && ElasticityY > 0 && Vel.y > 0)
 						*pGrounded = true;
@@ -960,7 +967,7 @@ void CCollision::MoveBox(vec2 *pInoutPos, vec2 *pInoutVel, vec2 Size, vec2 Elast
 					Hits++;
 				}
 
-				if(TestBox(vec2(NewPos.x, Pos.y), Size))
+				if(Blocked(vec2(NewPos.x, Pos.y)))
 				{
 					NewPos.x = Pos.x;
 					Vel.x *= -ElasticityX;
@@ -1009,9 +1016,7 @@ bool CCollision::IsThrough(int x, int y, int OffsetX, int OffsetY, vec2 Pos0, ve
 		return true;
 	if(m_pFront && m_pFront[Index].m_Index == TILE_THROUGH_DIR && ((m_pFront[Index].m_Flags == ROTATION_0 && Pos0.y > Pos1.y) || (m_pFront[Index].m_Flags == ROTATION_90 && Pos0.x < Pos1.x) || (m_pFront[Index].m_Flags == ROTATION_180 && Pos0.y < Pos1.y) || (m_pFront[Index].m_Flags == ROTATION_270 && Pos0.x > Pos1.x)))
 		return true;
-	const float OffsetPosX = static_cast<float>(static_cast<int64_t>(x) + OffsetX);
-	const float OffsetPosY = static_cast<float>(static_cast<int64_t>(y) + OffsetY);
-	const int OffsetIndex = GetPureMapIndex(OffsetPosX, OffsetPosY);
+	const int OffsetIndex = GetPureMapIndex(ThroughPosition(x, y, OffsetX, OffsetY));
 	if(!IsValidTileIndex(OffsetIndex, m_Width, m_Height))
 		return false;
 
@@ -1273,42 +1278,20 @@ bool CCollision::TileExistsNext(int Index) const
 {
 	if(!m_pTiles || !IsValidTileIndex(Index, m_Width, m_Height))
 		return false;
-	int TileOnTheLeft = (Index - 1 > 0) ? Index - 1 : Index;
-	int TileOnTheRight = (Index + 1 < m_Width * m_Height) ? Index + 1 : Index;
-	int TileBelow = (Index + m_Width < m_Width * m_Height) ? Index + m_Width : Index;
-	int TileAbove = (Index - m_Width > 0) ? Index - m_Width : Index;
-
-	if((m_pTiles[TileOnTheRight].m_Index == TILE_STOP && m_pTiles[TileOnTheRight].m_Flags == ROTATION_270) || (m_pTiles[TileOnTheLeft].m_Index == TILE_STOP && m_pTiles[TileOnTheLeft].m_Flags == ROTATION_90))
-		return true;
-	if((m_pTiles[TileBelow].m_Index == TILE_STOP && m_pTiles[TileBelow].m_Flags == ROTATION_0) || (m_pTiles[TileAbove].m_Index == TILE_STOP && m_pTiles[TileAbove].m_Flags == ROTATION_180))
-		return true;
-	if(m_pTiles[TileOnTheRight].m_Index == TILE_STOPA || m_pTiles[TileOnTheLeft].m_Index == TILE_STOPA || (m_pTiles[TileOnTheRight].m_Index == TILE_STOPS || m_pTiles[TileOnTheLeft].m_Index == TILE_STOPS))
-		return true;
-	if(m_pTiles[TileBelow].m_Index == TILE_STOPA || m_pTiles[TileAbove].m_Index == TILE_STOPA || ((m_pTiles[TileBelow].m_Index == TILE_STOPS || m_pTiles[TileAbove].m_Index == TILE_STOPS) && m_pTiles[TileBelow].m_Flags | ROTATION_180 | ROTATION_0))
-		return true;
-	if(m_pFront)
-	{
-		if(m_pFront[TileOnTheRight].m_Index == TILE_STOPA || m_pFront[TileOnTheLeft].m_Index == TILE_STOPA || (m_pFront[TileOnTheRight].m_Index == TILE_STOPS || m_pFront[TileOnTheLeft].m_Index == TILE_STOPS))
-			return true;
-		if(m_pFront[TileBelow].m_Index == TILE_STOPA || m_pFront[TileAbove].m_Index == TILE_STOPA || ((m_pFront[TileBelow].m_Index == TILE_STOPS || m_pFront[TileAbove].m_Index == TILE_STOPS) && m_pFront[TileBelow].m_Flags | ROTATION_180 | ROTATION_0))
-			return true;
-		if((m_pFront[TileOnTheRight].m_Index == TILE_STOP && m_pFront[TileOnTheRight].m_Flags == ROTATION_270) || (m_pFront[TileOnTheLeft].m_Index == TILE_STOP && m_pFront[TileOnTheLeft].m_Flags == ROTATION_90))
-			return true;
-		if((m_pFront[TileBelow].m_Index == TILE_STOP && m_pFront[TileBelow].m_Flags == ROTATION_0) || (m_pFront[TileAbove].m_Index == TILE_STOP && m_pFront[TileAbove].m_Flags == ROTATION_180))
-			return true;
-	}
-	if(m_pDoor)
-	{
-		if(m_pDoor[TileOnTheRight].m_Index == TILE_STOPA || m_pDoor[TileOnTheLeft].m_Index == TILE_STOPA || (m_pDoor[TileOnTheRight].m_Index == TILE_STOPS || m_pDoor[TileOnTheLeft].m_Index == TILE_STOPS))
-			return true;
-		if(m_pDoor[TileBelow].m_Index == TILE_STOPA || m_pDoor[TileAbove].m_Index == TILE_STOPA || ((m_pDoor[TileBelow].m_Index == TILE_STOPS || m_pDoor[TileAbove].m_Index == TILE_STOPS) && m_pDoor[TileBelow].m_Flags | ROTATION_180 | ROTATION_0))
-			return true;
-		if((m_pDoor[TileOnTheRight].m_Index == TILE_STOP && m_pDoor[TileOnTheRight].m_Flags == ROTATION_270) || (m_pDoor[TileOnTheLeft].m_Index == TILE_STOP && m_pDoor[TileOnTheLeft].m_Flags == ROTATION_90))
-			return true;
-		if((m_pDoor[TileBelow].m_Index == TILE_STOP && m_pDoor[TileBelow].m_Flags == ROTATION_0) || (m_pDoor[TileAbove].m_Index == TILE_STOP && m_pDoor[TileAbove].m_Flags == ROTATION_180))
-			return true;
-	}
-	return false;
+	// 保持原有的一维邻接边界，尤其是第 0 格与换行处。先比较再加宽度，避免超大地图的加法溢出。
+	const int Left = Index > 1 ? Index - 1 : Index;
+	const int Right = Index < m_Width * m_Height - 1 ? Index + 1 : Index;
+	const int Below = Index < m_Width * (m_Height - 1) ? Index + m_Width : Index;
+	const int Above = Index > m_Width ? Index - m_Width : Index;
+	const auto Blocks = [](const auto &Tile, int Rotation) {
+		// 路径候选保留所有双向和全向阻挡格。是否实际限制该方向由 GetMoveRestrictions 决定。
+		return Tile.m_Index == TILE_STOPA || Tile.m_Index == TILE_STOPS || (Tile.m_Index == TILE_STOP && Tile.m_Flags == Rotation);
+	};
+	const auto LayerHasStopper = [&](const auto *pLayer) {
+		return Blocks(pLayer[Right], ROTATION_270) || Blocks(pLayer[Left], ROTATION_90) ||
+		       Blocks(pLayer[Below], ROTATION_0) || Blocks(pLayer[Above], ROTATION_180);
+	};
+	return LayerHasStopper(m_pTiles) || (m_pFront && LayerHasStopper(m_pFront)) || (m_pDoor && LayerHasStopper(m_pDoor));
 }
 
 static int TileIndexFromCoord(float Coord, int Size)
@@ -1324,6 +1307,14 @@ static int MapIndexFromPosition(vec2 Pos, int Width, int Height)
 	return TileIndexFromCoord(Pos.y, Height) * Width + TileIndexFromCoord(Pos.x, Width);
 }
 
+int CCollision::TuneZoneAt(vec2 Pos) const
+{
+	// 调参格本身就满足 TileExists，不需要再读其它图层与相邻阻挡格。
+	if(!m_pTune || !m_pTiles || m_Width <= 0 || m_Height <= 0)
+		return 0;
+	return IsTune(MapIndexFromPosition(Pos, m_Width, m_Height));
+}
+
 int CCollision::GetMapIndex(vec2 Pos) const
 {
 	if(!m_pTiles || m_Width <= 0 || m_Height <= 0)
@@ -1337,56 +1328,92 @@ int CCollision::GetMapIndex(vec2 Pos) const
 		return -1;
 }
 
+CCollision::CMapIndexScan::CMapIndexScan(const CCollision &Collision, vec2 PrevPos, vec2 Pos, unsigned MaxIndices) :
+	m_Collision(Collision), m_Prev(PrevPos), m_Pos(Pos), m_MaxIndices(MaxIndices)
+{
+	if(!m_Collision.m_pTiles || m_Collision.m_Width <= 0 || m_Collision.m_Height <= 0)
+		return;
+	m_Distance = distance(m_Prev, m_Pos);
+	m_End = round_truncate(m_Distance + 1.0f);
+	if(m_End <= 0)
+		return;
+	m_LastCell = CellAt(m_End - 1);
+}
+
+vec2 CCollision::CMapIndexScan::PositionAt(int Sample) const
+{
+	// 保留除法再插值的顺序。浮点数足够大时，尾样本的比例可以略大于 1。
+	return m_Distance == 0.0f ? m_Pos : mix(m_Prev, m_Pos, Sample / m_Distance);
+}
+
+int CCollision::CMapIndexScan::CellAt(int Sample)
+{
+	++m_SampleEvaluations;
+	return MapIndexFromPosition(PositionAt(Sample), m_Collision.m_Width, m_Collision.m_Height);
+}
+
+int CCollision::CMapIndexScan::DestinationIndex()
+{
+	if(m_DestinationCell < 0 && m_Collision.m_pTiles && m_Collision.m_Width > 0 && m_Collision.m_Height > 0)
+	{
+		m_DestinationCell = m_Distance == 0.0f && IsValid() ? m_LastCell : MapIndexFromPosition(m_Pos, m_Collision.m_Width, m_Collision.m_Height);
+		m_DestinationExists = m_Collision.TileExists(m_DestinationCell);
+	}
+	return m_DestinationExists ? m_DestinationCell : -1;
+}
+
+bool CCollision::CMapIndexScan::NextAcceptedIndex(int &Index)
+{
+	// 原接口在已交付数量大于 MaxIndices 时才停止，即非零上限允许额外一格。
+	if(!IsValid() || (m_MaxIndices && m_Accepted > m_MaxIndices))
+		return false;
+	for(;;)
+	{
+		if(m_Sample < 0)
+		{
+			m_Sample = 0;
+			m_Cell = m_End == 1 ? m_LastCell : CellAt(0);
+		}
+		else
+		{
+			if(m_Cell == m_LastCell)
+				return false;
+			const auto Next = NextCellSample(m_Sample, m_Cell, {m_End - 1, m_LastCell}, [this](int Sample) { return CellAt(Sample); });
+			m_Sample = Next.m_Sample;
+			m_Cell = Next.m_Cell;
+		}
+		++m_CellGroups;
+		// 移动时初始上一个索引为 0，静止时原逻辑允许直接命中第 0 格。
+		if(m_Distance != 0.0f && m_Cell == m_LastAccepted)
+			continue;
+		if(!(m_Cell == m_DestinationCell ? m_DestinationExists : m_Collision.TileExists(m_Cell)))
+			continue;
+		++m_Accepted;
+		m_LastAccepted = m_Cell;
+		Index = m_Cell;
+		return true;
+	}
+}
+
+bool CCollision::CMapIndexScan::ContainsTile(int Tile, vec2 Fallback)
+{
+	const auto Matches = [&](int Index) {
+		return Index >= 0 && (m_Collision.GetTileIndex(Index) == Tile || m_Collision.GetFrontTileIndex(Index) == Tile);
+	};
+	int Index;
+	while(NextAcceptedIndex(Index))
+		if(Matches(Index))
+			return true;
+	return !m_Accepted && Matches(m_Collision.GetPureMapIndex(Fallback));
+}
+
 std::vector<int> CCollision::GetMapIndices(vec2 PrevPos, vec2 Pos, unsigned MaxIndices) const
 {
 	std::vector<int> vIndices;
-	if(!m_pTiles || m_Width <= 0 || m_Height <= 0)
-		return vIndices;
-
-	const float Distance = distance(PrevPos, Pos);
-	const int End = round_truncate(Distance + 1.0f);
-	if(End <= 0)
-		return vIndices;
-
-	if(Distance == 0)
-	{
-		const int Index = MapIndexFromPosition(Pos, m_Width, m_Height);
-		if(TileExists(Index))
-			vIndices.push_back(Index);
-		return vIndices;
-	}
-
-	const auto IndexAtSample = [&](int Sample) {
-		return MapIndexFromPosition(mix(PrevPos, Pos, Sample / Distance), m_Width, m_Height);
-	};
-	const int LastCell = IndexAtSample(End - 1);
-	int LastIndex = 0;
-	for(int Sample = 0; Sample < End;)
-	{
-		const int Index = IndexAtSample(Sample);
-		if(Index != LastIndex && TileExists(Index))
-		{
-			if(MaxIndices && vIndices.size() > MaxIndices)
-				break;
-			vIndices.push_back(Index);
-			LastIndex = Index;
-		}
-		if(Index == LastCell)
-			break;
-
-		// 两轴的样本坐标各自单调，离开当前格后不会再回到这一格。
-		int Low = Sample + 1;
-		int High = End - 1;
-		while(Low < High)
-		{
-			const int Middle = Low + (High - Low) / 2;
-			if(IndexAtSample(Middle) == Index)
-				Low = Middle + 1;
-			else
-				High = Middle;
-		}
-		Sample = Low;
-	}
+	CMapIndexScan Scan(*this, PrevPos, Pos, MaxIndices);
+	int Index;
+	while(Scan.NextAcceptedIndex(Index))
+		vIndices.push_back(Index);
 	return vIndices;
 }
 
@@ -1446,21 +1473,23 @@ int CCollision::GetIndex(vec2 PrevPos, vec2 Pos) const
 	if(DistanceRounded < 0)
 		return -1;
 
-	if(Distance == 0)
+	// 该查询使用 ceil 的开区间，传送层存在时保留原首样本规则，不能套用人物路径的过滤条件。
+	const auto CellAt = [&](int Sample) {
+		const vec2 Point = Distance == 0.0f ? Pos : mix(PrevPos, Pos, Sample / Distance);
+		return MapIndexFromPosition(Point, m_Width, m_Height);
+	};
+	SCellSample<int> Current{0, CellAt(0)};
+	if(m_pTele || m_pSpeedup[Current.m_Cell].m_Force > 0)
+		return Current.m_Cell;
+	if(DistanceRounded <= 1)
+		return -1;
+	const SCellSample<int> Last{DistanceRounded - 1, CellAt(DistanceRounded - 1)};
+	while(Current.m_Cell != Last.m_Cell)
 	{
-		const int Index = MapIndexFromPosition(Pos, m_Width, m_Height);
-		if(m_pTele || (m_pSpeedup && m_pSpeedup[Index].m_Force > 0))
-			return Index;
+		Current = NextCellSample(Current.m_Sample, Current.m_Cell, Last, CellAt);
+		if(m_pSpeedup[Current.m_Cell].m_Force > 0)
+			return Current.m_Cell;
 	}
-
-	for(int i = 0; i < DistanceRounded; i++)
-	{
-		const float a = static_cast<float>(i) / Distance;
-		const int Index = MapIndexFromPosition(mix(PrevPos, Pos, a), m_Width, m_Height);
-		if(m_pTele || (m_pSpeedup && m_pSpeedup[Index].m_Force > 0))
-			return Index;
-	}
-
 	return -1;
 }
 
@@ -1559,16 +1588,20 @@ void CCollision::SetDoorCollisionLine(vec2 Pos, vec2 Direction, int Length, int 
 	// 逐格定位下一次采样，仍保留斜线穿过短角点时恰好落入该格的原始采样。
 	const int End = Length - 2;
 	const auto PosAtSample = [&](int Sample) { return Pos + Direction * Sample; };
-	const auto CellAtSample = [&](int Sample) { return GetPureMapIndex(PosAtSample(Sample)); };
-	const int EndCell = !m_pQmAxiomQuads && End > 1 && CanSkipLineCells(Pos, PosAtSample(End)) ? CellAtSample(End) : -1;
+	const auto CellAtSample = [&](int Sample) {
+		const vec2 Point = PosAtSample(Sample);
+		return RoundedCellKey(GetPureMapIndex(Point), Point);
+	};
+	const bool Group = !m_pQmAxiomQuads && End > 1 && m_pTiles;
+	const uint64_t EndCell = Group ? CellAtSample(End) : 0;
 	for(int i = 0; i <= End; ++i)
 	{
 		const vec2 Current = PosAtSample(i);
 		if(CheckPoint(Current))
 			break;
 		SetDoorCollisionAt(Current.x, Current.y, Type, 0, Number);
-		if(EndCell >= 0 && i < End)
-			i = LastLineSampleInCell(i, End, GetPureMapIndex(Current), EndCell, CellAtSample);
+		if(Group && i < End)
+			i = LastLineSampleInCell(i, End, RoundedCellKey(GetPureMapIndex(Current), Current), EndCell, CellAtSample);
 	}
 }
 
@@ -1617,98 +1650,6 @@ void ThroughOffset(vec2 Pos0, vec2 Pos1, int *pOffsetX, int *pOffsetY)
 			*pOffsetY = 32;
 		}
 	}
-}
-
-int CCollision::IntersectNoLaser(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
-{
-	const float Distance = distance(Pos0, Pos1);
-	const int DistanceRounded = round_truncate(std::ceil(Distance));
-	if(!m_pTiles || DistanceRounded < 0)
-		return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
-
-	float QuadFraction = 2;
-	const int QuadHit = m_pQmAxiomQuads ? m_pQmAxiomQuads->IntersectLine(Pos0, Pos1, &QuadFraction) : 0;
-	vec2 Last = Pos0;
-
-	for(int i = 0; i < DistanceRounded; i++)
-	{
-		float a = i / Distance;
-		if(QuadHit && a > QuadFraction)
-			return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
-		vec2 Pos = mix(Pos0, Pos1, a);
-		int Nx = std::clamp(round_to_int(Pos.x) / 32, 0, m_Width - 1);
-		int Ny = std::clamp(round_to_int(Pos.y) / 32, 0, m_Height - 1);
-		if(GetIndex(Nx, Ny) == TILE_SOLID || GetIndex(Nx, Ny) == TILE_NOHOOK || GetIndex(Nx, Ny) == TILE_NOLASER || GetFrontIndex(Nx, Ny) == TILE_NOLASER)
-		{
-			if(pOutCollision)
-				*pOutCollision = Pos;
-			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			if(GetFrontIndex(Nx, Ny) == TILE_NOLASER)
-				return GetFrontCollisionAt(Pos.x, Pos.y);
-			else
-				return GetCollisionAt(Pos.x, Pos.y);
-		}
-		Last = Pos;
-	}
-	if(QuadHit)
-		return QuadLineHit(QuadHit, Pos0, Pos1, QuadFraction, pOutCollision, pOutBeforeCollision);
-	return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
-}
-
-int CCollision::IntersectNoLaserNoWalls(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
-{
-	const float Distance = distance(Pos0, Pos1);
-	const int DistanceRounded = round_truncate(std::ceil(Distance));
-	if(!m_pTiles || DistanceRounded < 0)
-		return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
-
-	vec2 Last = Pos0;
-	for(int i = 0; i < DistanceRounded; i++)
-	{
-		float a = (float)i / Distance;
-		vec2 Pos = mix(Pos0, Pos1, a);
-		if(IsNoLaser(round_to_int(Pos.x), round_to_int(Pos.y)) || IsFrontNoLaser(round_to_int(Pos.x), round_to_int(Pos.y)))
-		{
-			if(pOutCollision)
-				*pOutCollision = Pos;
-			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			if(IsNoLaser(round_to_int(Pos.x), round_to_int(Pos.y)))
-				return GetCollisionAt(Pos.x, Pos.y);
-			else
-				return GetFrontCollisionAt(Pos.x, Pos.y);
-		}
-		Last = Pos;
-	}
-	return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
-}
-
-int CCollision::IntersectAir(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision) const
-{
-	const float Distance = distance(Pos0, Pos1);
-	const int DistanceRounded = round_truncate(std::ceil(Distance));
-	vec2 Last = Pos0;
-	for(int i = 0; i < DistanceRounded; i++)
-	{
-		float a = (float)i / Distance;
-		vec2 Pos = mix(Pos0, Pos1, a);
-		if(IsSolid(round_to_int(Pos.x), round_to_int(Pos.y)) || (!GetTile(round_to_int(Pos.x), round_to_int(Pos.y)) && !GetFrontTile(round_to_int(Pos.x), round_to_int(Pos.y))))
-		{
-			if(pOutCollision)
-				*pOutCollision = Pos;
-			if(pOutBeforeCollision)
-				*pOutBeforeCollision = Last;
-			if(!GetTile(round_to_int(Pos.x), round_to_int(Pos.y)) && !GetFrontTile(round_to_int(Pos.x), round_to_int(Pos.y)))
-				return -1;
-			else if(!GetTile(round_to_int(Pos.x), round_to_int(Pos.y)))
-				return GetTile(round_to_int(Pos.x), round_to_int(Pos.y));
-			else
-				return GetFrontTile(round_to_int(Pos.x), round_to_int(Pos.y));
-		}
-		Last = Pos;
-	}
-	return LineMiss(Pos1, pOutCollision, pOutBeforeCollision);
 }
 
 int CCollision::IsTimeCheckpoint(int Index) const
