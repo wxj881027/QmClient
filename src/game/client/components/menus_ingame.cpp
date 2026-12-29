@@ -1898,31 +1898,44 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	GameInfo.HSplitTop(ui_token::server_info::TITLE_GAP * GameScale, nullptr, &GameInfo);
 	DoIngameMenuTitleLabel(PAGE_SERVER_INFO, "ingame-game-info-title", &Label, Localize("Game info"), FontSizeTitle, TEXTALIGN_ML, FieldProps);
 
-	GameInfo.HSplitTop(GameFieldRowHeight, &Label, &GameInfo);
+	// 整张卡片统一使用同一档自适应行距：按正文字号继承设置页行距比例，
+	// 空间不足时按固定字段行数等比收窄，避免只有底部开关自带一档宽 gap。
+	const int FixedFieldRows = 2 + OptionalFields + (GameClient()->m_GameInfo.m_DDRaceTeam ? 1 : 0) + 1;
+	const float DesiredRowGap = ui_token::settings::RowGap(FontSizeBody * (ui_token::settings::ROW_GAP / ui_token::font::BODY));
+	const float RowGap = FixedFieldRows > 1 ? std::min(DesiredRowGap, std::max(0.0f, (GameInfo.h - FixedFieldRows * GameFieldRowHeight) / (FixedFieldRows - 1))) : DesiredRowGap;
+	bool HasPreviousField = false;
+	const auto NextFieldRow = [&](CUIRect &Row) {
+		if(HasPreviousField && RowGap > 0.0f)
+			GameInfo.HSplitTop(RowGap, nullptr, &GameInfo);
+		GameInfo.HSplitTop(GameFieldRowHeight, &Row, &GameInfo);
+		HasPreviousField = true;
+	};
+
+	NextFieldRow(Label);
 	DoServerInfoField("ingame-game-info-type-label", "ingame-game-info-type-value", m_IngameServerInfoTextSnapshot.m_GameTypeHash, &Label, Localize("Game type"), CurrentServerInfo.m_aGameType);
 
-	GameInfo.HSplitTop(GameFieldRowHeight, &Label, &GameInfo);
+	NextFieldRow(Label);
 	DoServerInfoField("ingame-game-info-map-label", "ingame-game-info-map-value", m_IngameServerInfoTextSnapshot.m_MapHash, &Label, Localize("Map"), CurrentServerInfo.m_aMap);
 
 	if(pGameInfoObj)
 	{
 		if(pGameInfoObj->m_ScoreLimit)
 		{
-			GameInfo.HSplitTop(GameFieldRowHeight, &Label, &GameInfo);
+			NextFieldRow(Label);
 			str_format(aBuf, sizeof(aBuf), "%d", pGameInfoObj->m_ScoreLimit);
 			DoServerInfoField("ingame-game-info-score-limit-label", "ingame-game-info-score-limit-value", m_IngameServerInfoTextSnapshot.m_ScoreLimitHash, &Label, Localize("Score limit"), aBuf);
 		}
 
 		if(pGameInfoObj->m_TimeLimit)
 		{
-			GameInfo.HSplitTop(GameFieldRowHeight, &Label, &GameInfo);
+			NextFieldRow(Label);
 			str_format(aBuf, sizeof(aBuf), "%d min", pGameInfoObj->m_TimeLimit);
 			DoServerInfoField("ingame-game-info-time-limit-label", "ingame-game-info-time-limit-value", m_IngameServerInfoTextSnapshot.m_TimeLimitHash, &Label, Localize("Time limit"), aBuf);
 		}
 
 		if(pGameInfoObj->m_RoundCurrent && pGameInfoObj->m_RoundNum)
 		{
-			GameInfo.HSplitTop(GameFieldRowHeight, &Label, &GameInfo);
+			NextFieldRow(Label);
 			str_format(aBuf, sizeof(aBuf), "%d/%d", pGameInfoObj->m_RoundCurrent, pGameInfoObj->m_RoundNum);
 			DoServerInfoField("ingame-game-info-round-label", "ingame-game-info-round-value", m_IngameServerInfoTextSnapshot.m_RoundHash, &Label, Localize("Round"), aBuf);
 		}
@@ -1966,11 +1979,11 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 		{
 			str_format(aBuf, sizeof(aBuf), "%s", pTeamMode);
 		}
-		GameInfo.HSplitTop(GameFieldRowHeight, &Label, &GameInfo);
+		NextFieldRow(Label);
 		DoServerInfoField("ingame-game-info-teams-label", "ingame-game-info-teams-value", m_IngameServerInfoTextSnapshot.m_TeamsHash, &Label, Localize("Teams"), aBuf);
 	}
 
-	GameInfo.HSplitTop(GameFieldRowHeight, &Label, &GameInfo);
+	NextFieldRow(Label);
 	str_format(aBuf, sizeof(aBuf), "%d/%d", GameClient()->m_Snap.m_NumPlayers, CurrentServerInfo.m_MaxClients);
 	DoServerInfoField("ingame-game-info-players-label", "ingame-game-info-players-value", m_IngameServerInfoTextSnapshot.m_PlayersHash, &Label, Localize("Players"), aBuf);
 
@@ -1981,7 +1994,7 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 	ServerInfoTextInputCtx.m_ScopeHash = MakeUiScopeHash("ingame_server_info_text_inputs");
 	ServerInfoTextInputCtx.m_FrameDt = GameClient()->UiRuntimeV2()->FrameDt();
 
-	if(CurrentServerInfo.m_aMap[0] != '\0' && GameInfo.h >= 3.0f * GameFieldRowHeight)
+	if(CurrentServerInfo.m_aMap[0] != '\0' && GameInfo.h >= RowGap + GameFieldRowHeight)
 	{
 		static CLineInputBuffered<256> s_MapNoteInput;
 		static char s_aMapNoteInputMap[MAX_MAP_LENGTH] = "";
@@ -1992,11 +2005,9 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 			str_copy(s_aMapNoteInputMap, CurrentServerInfo.m_aMap);
 		}
 
-		// 地图备注与上面的字段同一套行制：行高、标签列宽完全一致。以前它另外用了
-		// NOTE_GAP + NOTE_ROW_HEIGHT + NOTE_LABEL_WIDTH 三档自有度量，于是与「收藏服务器 /
-		// 收藏地图」两行的间距明显比上面几行松、标签列也不齐。
+		// 地图备注与上面的字段同一套行制：行高、行距、标签列宽完全一致。
 		CUIRect NoteRow, NoteLabel, NoteInput;
-		GameInfo.HSplitTop(GameFieldRowHeight, &NoteRow, &GameInfo);
+		NextFieldRow(NoteRow);
 		NoteRow.VSplitLeft(ServerInfoLabelWidth, &NoteLabel, &NoteInput);
 		// 这条备注记在「地图」上（按地图名存），标签必须写清是地图备注，
 		// 否则玩家会以为它锚定服务器。
@@ -2010,24 +2021,19 @@ void CMenus::RenderServerInfo(CUIRect MainView)
 			GameClient()->m_QmMapLibrary.SetMapNote(CurrentServerInfo.m_aMap, s_MapNoteInput.GetString());
 	}
 
-	// 收藏开关排在右列地图备注下方，排版与其它字段完全一致：
+	// 收藏开关排在右列地图备注下方，与其它字段共用同一档自适应行距：
 	// 标签落在标签列、开关落在值列左端，行高与其它字段同档。
 	// 开关本身用**设置卡片那颗件**（`ui_widget::Toggle`）与同一条尺寸公式
 	// （轨道宽 = max(2.75×正文, 行高×1.65)），所以两处开关读作同一个控件。
-	// 输入框与开关组之间留自适应行距：按本页正文字号继承设置页行距比例，
-	// 避免输入框下沿和第一颗开关贴在一起，空间不足时再按剩余高度收窄。
-	const float DesiredToggleGap = ui_token::settings::RowGap(FontSizeBody * (ui_token::settings::ROW_GAP / ui_token::font::BODY));
-	if(GameInfo.h >= 2.0f * GameFieldRowHeight)
+	if(GameInfo.h >= 2.0f * (RowGap + GameFieldRowHeight))
 	{
-		const float ToggleGap = std::min(DesiredToggleGap, std::max(0.0f, (GameInfo.h - 2.0f * GameFieldRowHeight) * 0.5f));
 		// 开关取**设置卡片同款控件尺寸**：轨道宽度交给公共布尔控件布局公式，
 		// 高度仍按设置卡片行高，不再单独写窄一档的宽度。
 		// 高度小于行高时在行内垂直居中，标签列与值列的基线不受影响。
 		const float SwitchHeight = std::min(GameFieldRowHeight, ui_token::settings::ROW_HEIGHT * GameScale);
 		auto DoFavoriteToggle = [&](const char *pTextId, const char *pText, const void *pId, bool Checked) {
-			GameInfo.HSplitTop(ToggleGap, nullptr, &GameInfo);
 			CUIRect Row, LabelCol, ValueCol, Switch;
-			GameInfo.HSplitTop(GameFieldRowHeight, &Row, &GameInfo);
+			NextFieldRow(Row);
 			Row.VSplitLeft(ServerInfoLabelWidth, &LabelCol, &ValueCol);
 			DoIngameMenuLabel(PAGE_SERVER_INFO, pTextId, &LabelCol, pText, FontSizeBody, TEXTALIGN_ML, FieldProps);
 			if(m_MenuTextPlanCollecting)
@@ -3101,7 +3107,7 @@ static void FormatRankTimeHms(float Seconds, char *pBuf, size_t BufSize)
 		str_format(pBuf, BufSize, "%dm%02ds", Minutes, Secs);
 }
 
-// 地图回放页面：展示官方清单里的个人和团队前五名，
+// Rank 1 页面：列出当前地图的官方预生成回放（solo / team rank 1），
 // 每条可下载回放、一键转影子对照跑图，或在确认断线后播放回放。
 void CMenus::RenderRankDemo(CUIRect MainView)
 {
@@ -3139,7 +3145,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	static CButtonContainer s_RefreshButton;
 	static CButtonContainer s_DirectoryButton;
 	ui_widget::SListToolbarOptions ToolbarOptions;
-	ToolbarOptions.m_pPlaceholder = Localize("Search");
+	ToolbarOptions.m_pPlaceholder = Localize("Search maps for Rank 1 replays ...");
 	ToolbarOptions.m_pRefreshButton = &s_RefreshButton;
 	ToolbarOptions.m_pFolderButton = &s_DirectoryButton;
 	const ui_widget::SListToolbarResult Toolbar = ui_widget::ListToolbar(ui_widget::ControlContext(Ui()), &m_RankSearchInput, View, ToolbarOptions);
@@ -3249,9 +3255,13 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 
 	View.Draw(ColorRGBA(0, 0, 0, 0.15f), 0, 0);
 
+	constexpr int RANK_SEARCH_DISPLAY_LIMIT = 100;
 	const char *pMapName = Client()->GetCurrentMap();
 	const bool Searching = m_RankSearchInput.GetString()[0] != '\0';
-	const auto &Snapshot = RankGhost.ReplayList(pMapName, m_RankSearchInput.GetString(), s_SortState, s_Selection);
+	std::vector<qmclient::rank_demo::SEntry> vCollected = Searching ? RankGhost.CollectSearchEntries(m_RankSearchInput.GetString(), 1) : RankGhost.CollectRankEntries(pMapName, 1);
+	// 排序作用于全部匹配项，搜索截断只限制最终展示条数；选中项按 demo 身份回填。
+	const qmclient::rank_demo::SListSnapshot Snapshot = qmclient::rank_demo::BuildRankListSnapshot(
+		std::move(vCollected), s_SortState, Searching ? RANK_SEARCH_DISPLAY_LIMIT : 0, s_Selection);
 	const std::vector<qmclient::rank_demo::SEntry> &vEntries = Snapshot.m_vEntries;
 	const int NumEntries = (int)vEntries.size();
 	// 行距只留半档；视口按可用高度收敛到整数行（同影子列表），不随条目数收高度。
@@ -3264,13 +3274,13 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 	for(int i = 0; i < NumEntries; i++)
 	{
 		const qmclient::rank_demo::SEntry *pEntry = &vEntries[i];
-		// 排序或刷新会替换条目数组，交互 ID 使用行号。
+		// 行 ID 必须逐帧稳定：vEntries 每帧重建、元素地址会漂移，用指针作 ID
+		// 会让悬停高亮闪烁，这里改用序号。
 		const CListboxItem Item = s_ListBox.DoNextItem((const void *)(size_t)(i + 1));
 		if(!Item.m_Visible)
 			continue;
 
-		const int LoadedCount = RankGhost.LoadedGhostCountForEntry(*pEntry);
-		const bool Active = LoadedCount > 0;
+		const bool Active = RankGhost.IsEntryGhostActive(*pEntry);
 		const bool TeamEntry = qmclient::rank_demo::IsTeamEntry(*pEntry);
 
 		// 行配色与影子列表统一：激活金色、队伍浅蓝、单人默认白
@@ -3314,10 +3324,14 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 				SLabelProperties Props;
 				Props.m_MaxWidth = Cell.w;
 				Props.m_EllipsisAtEnd = true;
-				const char *pHistory = pEntry->m_Kept ? Localize("History") : "";
-				str_format(aBuf, sizeof(aBuf), "%s%s#%d  %s%s%s%s", pHistory, pEntry->m_Kept ? " " : "", pEntry->m_Rank,
-					Searching ? "[" : "", Searching ? pEntry->m_Map.c_str() : "", Searching ? "] " : "", pEntry->m_Names.c_str());
-				Ui()->DoLabel(&Cell, aBuf, ui_token::font::BODY, TEXTALIGN_ML, Props);
+				// 搜索模式：结果来自不同地图，前置地图名便于区分
+				if(Searching)
+				{
+					str_format(aBuf, sizeof(aBuf), "[%s] %s", pEntry->m_Map.c_str(), pEntry->m_Names.c_str());
+					Ui()->DoLabel(&Cell, aBuf, ui_token::font::BODY, TEXTALIGN_ML, Props);
+				}
+				else
+					Ui()->DoLabel(&Cell, pEntry->m_Names.c_str(), ui_token::font::BODY, TEXTALIGN_ML, Props);
 			}
 			else if(Id == COL_TIME)
 			{
@@ -3371,24 +3385,21 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 					const char *pState = Localize("Not downloaded");
 					if(Active)
 					{
-						if(LoadedCount > 1)
+						const int Count = RankGhost.LoadedGhostCountForEntry(*pEntry);
+						if(Count > 1)
 						{
-							str_format(aBuf, sizeof(aBuf), Localize("Ghost active (%d)"), LoadedCount);
+							str_format(aBuf, sizeof(aBuf), Localize("Ghost active (%d)"), Count);
 							pState = aBuf;
 						}
 						else
 							pState = Localize("Ghost active");
 					}
-					else
-					{
-						const auto Files = RankGhost.ReplayFiles(i);
-						if(Files.m_Ghost)
-							pState = Localize("Ghost ready");
-						else if(Files.m_Demo)
-							pState = Localize("Replay downloaded");
-						else if(RankGhost.IsDemoDownloadQueued(pEntry->m_Demo.c_str()))
-							pState = Localize("Task running ...");
-					}
+					else if(RankGhost.IsEntryGhostCached(*pEntry, aBuf, sizeof(aBuf)))
+						pState = Localize("Ghost ready");
+					else if(RankGhost.IsEntryDemoCached(*pEntry, aBuf, sizeof(aBuf)))
+						pState = Localize("Replay downloaded");
+					else if(RankGhost.IsDemoDownloadQueued(pEntry->m_Demo.c_str()))
+						pState = Localize("Task running ...");
 					SLabelProperties StateProps;
 					StateProps.m_MaxWidth = Cell.w;
 					StateProps.m_EllipsisAtEnd = true;
@@ -3417,7 +3428,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		else if(ManifestState == CRankGhost::EManifestState::FAILED)
 			pStatusText = Localize("Replay list: failed to load, press Refresh to retry");
 		else if(ManifestState == CRankGhost::EManifestState::READY)
-			pStatusText = Busy ? Localize("Task running ...") : Localize("No results");
+			pStatusText = Busy ? Localize("Task running ...") : (Searching ? Localize("No matching Rank 1 replay") : Localize("No Rank 1 replay for the current map (not generated by the official service yet)"));
 		char aTaskBuf[128];
 		if(RankGhost.DescribeTask(aTaskBuf, sizeof(aTaskBuf)))
 			pStatusText = aTaskBuf;
@@ -3440,7 +3451,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		const qmclient::rank_demo::SEntry &Entry = vEntries[SelectedIndex];
 
 		char aDemoPath[IO_MAX_PATH_LENGTH];
-		const bool DemoCached = RankGhost.ReplayFiles(SelectedIndex).m_Demo;
+		const bool DemoCached = RankGhost.IsEntryDemoCached(Entry, aDemoPath, sizeof(aDemoPath));
 		const bool GhostActive = RankGhost.IsEntryGhostActive(Entry);
 		CRankGhost::EEntryTaskPhase EntryTaskPhase = CRankGhost::EEntryTaskPhase::NONE;
 		int EntryTaskPercent = 0;
@@ -3500,8 +3511,7 @@ void CMenus::RenderRankDemo(CUIRect MainView)
 		static CButtonContainer s_PlayButton;
 		{
 			const CUIRect Button = NextIngameActionButton(Status, Localize("Play replay"));
-			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || EntryDownloadBusy || !DemoCached) &&
-				RankGhost.IsEntryDemoCached(Entry, aDemoPath, sizeof(aDemoPath)))
+			if(Button.w > 0.0f && DoIngameMenuButton(PAGE_RANK_DEMO, "ingame-rank-demo-play", &s_PlayButton, Localize("Play replay"), 0, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, ui_token::radius::PILL, TaskBusy || EntryDownloadBusy || !DemoCached))
 			{
 				str_copy(m_aPendingRankDemoPlayPath, aDemoPath, sizeof(m_aPendingRankDemoPlayPath));
 				// 播放回放必然断开服务器：Cancel/OK + 危险色。

@@ -1969,7 +1969,7 @@ void CMenus::DemolistApplyEntries(std::vector<qm_demo_list::SEntry> &&vEntries, 
 	{
 		CDemoItem Item;
 		str_copy(Item.m_aFilename, CRankGhost::DEMO_CACHE_DIR);
-		str_copy(Item.m_aName, Localize("Map replays"));
+		str_copy(Item.m_aName, Localize("Rank 1 replays"));
 		Item.m_Date = 0;
 		Item.m_DateLoaded = true;
 		Item.m_DateValid = false;
@@ -2674,7 +2674,7 @@ void CMenus::UpdateRankDemoDownload()
 		if(GameClient()->m_RankGhost.IsEntryDemoCached(Entry, aCachedRankDemo, sizeof(aCachedRankDemo)))
 		{
 			char aMessage[IO_MAX_PATH_LENGTH + 128];
-			str_format(aMessage, sizeof(aMessage), "%s  %s  %s", Localize("The rank 1 demo is already downloaded"), Localize("Map replays"), aCachedRankDemo);
+			str_format(aMessage, sizeof(aMessage), Localize("Rank 1 demo already cached under 'Rank 1 replays': %s"), aCachedRankDemo);
 			FinishRankDemoDownload(true, aMessage);
 			return;
 		}
@@ -3085,7 +3085,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 			if(HintItem.m_Visible)
 			{
 				TextRender()->TextColor(0.55f, 0.55f, 0.55f, 1.0f);
-				Ui()->DoLabel(&HintItem.m_ContentRect, Localize("No cached replays. Search and download from Map replays."), 12.0f, TEXTALIGN_ML);
+				Ui()->DoLabel(&HintItem.m_ContentRect, Localize("No Rank 1 replays cached yet. Search and download from the Rank 1 page."), 12.0f, TEXTALIGN_ML);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 		}
@@ -3397,7 +3397,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			{
 				str_copy(m_aCurrentDemoFolder, pBaseFolder);
 				m_DemolistStorageType = fs_is_relative_path(pBaseFolder) ? IStorage::TYPE_ALL : IStorage::TYPE_ABSOLUTE;
-				str_copy(m_aCurrentDemoSelectionName, Localize("Map replays"));
+				str_copy(m_aCurrentDemoSelectionName, Localize("Rank 1 replays"));
 			}
 			else
 			{

@@ -9970,7 +9970,7 @@ void CMenus::OnWindowResize()
 
 const char *CMenus::IngameRankTabLabel()
 {
-	return Localize("Map replays");
+	return Localize("Rank 1");
 }
 
 const char *CMenus::IngamePracticeLabel(bool Enabled)

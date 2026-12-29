@@ -338,6 +338,7 @@ public:
 	int LoadedGhostCountForEntry(const qmclient::rank_demo::SEntry &Entry) const;
 	// 条目缓存状态查询（路径出参返回可读缓存路径）
 	bool IsEntryDemoCached(const qmclient::rank_demo::SEntry &Entry, char *pDemoPath, size_t DemoPathSize) const;
+	bool IsEntryGhostCached(const qmclient::rank_demo::SEntry &Entry, char *pGhostPath, size_t GhostPathSize) const;
 	qmclient::rank_demo::SReplayFiles ReplayFiles(int Index);
 	// 该条目的影子是否已加载激活
 	bool IsEntryGhostActive(const qmclient::rank_demo::SEntry &Entry) const;
