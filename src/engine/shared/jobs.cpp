@@ -95,6 +95,7 @@ void IJob::PublishFinished()
 		if(m_pTimedWait)
 			m_pTimedWait->m_Ready.release();
 	}
+	m_CompletionSignal.Post();
 }
 
 void IJob::WaitForInput()

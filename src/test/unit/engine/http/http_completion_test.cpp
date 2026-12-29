@@ -74,6 +74,26 @@ namespace
 	};
 }
 
+TEST(HttpRequestCompletion, WakesAfterCallbacksOnCacheHitAndCancellation)
+{
+	CCompletionMask Ready;
+	CCompletionRequest Cached;
+	CCompletionRequest Aborted;
+	CConsumer Consumer;
+	Consumer.m_Action = [&] { EXPECT_EQ(Ready.Take(), 0u); };
+	Cached.SetProgressCallback(&Consumer);
+	Cached.NotifyOnCompletion(Ready.Bind(8));
+	Aborted.NotifyOnCompletion(Ready.Bind(16));
+	Cached.CompleteCached();
+	ASSERT_EQ(Ready.Take(), 8u);
+	EXPECT_EQ(Consumer.m_Calls, 1);
+	EXPECT_EQ(Cached.State(), EHttpState::DONE);
+	Aborted.Complete(EHttpState::ABORTED);
+	ASSERT_EQ(Ready.Take(), 16u);
+	EXPECT_EQ(Aborted.State(), EHttpState::ABORTED);
+	EXPECT_EQ(Ready.Take(), 0u);
+}
+
 TEST(HttpRequestCompletion, FreshRequestHasNoCompletion)
 {
 	CHttpRequestCompletion Completion;

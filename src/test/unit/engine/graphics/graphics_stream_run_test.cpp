@@ -2,7 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstring>
 #include <limits>
+#include <new>
 #include <type_traits>
 
 namespace
@@ -17,6 +20,49 @@ namespace
 		Command.m_pVertices = static_cast<TVertex *>(Buffer.m_DataBuffer.Alloc(Count * sizeof(TVertex), alignof(TVertex)));
 		return Command.m_pVertices && Buffer.AddCommandUnsafe(Command);
 	}
+
+	using TSprite = T::SCommand_RenderQuadContainerEx;
+	using TBatch = TSprite::SBatch;
+
+	bool RecordLayers(T &Buffer, unsigned Count, int Texture, bool Cropped = false)
+	{
+		TSprite Command;
+		Command.m_State.m_BlendMode = Texture == 1 ? EBlendMode::ALPHA : EBlendMode::NONE;
+		Command.m_State.m_Texture = Texture;
+		Command.m_State.m_ClipEnable = Texture == 2;
+		Command.m_DrawNum = 6;
+		void *pData = Buffer.m_DataBuffer.Alloc(sizeof(TBatch) + Count * (Cropped ? 4u : 3u) * sizeof(vec4), alignof(TBatch));
+		if(!pData)
+			return false;
+		auto *pBatch = new(pData) TBatch{};
+		Command.m_pBatch = pBatch;
+		pBatch->m_ExplicitUv = Cropped;
+		pBatch->m_pLayers = reinterpret_cast<vec4 *>(pBatch + 1);
+		pBatch->m_aTextures[0] = Texture;
+		pBatch->m_NumTextures = 1;
+		pBatch->m_Count = Count;
+		for(unsigned i = 0; i < Count; ++i)
+		{
+			pBatch->WriteLayer(i, {{1.f, 1.f, static_cast<float>(Texture), static_cast<float>(i)}, {0.5f, 0.5f, 0.f, 0.f},
+						    {0.f, 0.f, Cropped ? 0.75f : 1.f, 1.f}, {0.2f, 0.3f, 0.4f, 0.5f}});
+		}
+		return Buffer.AddCommandUnsafe(Command);
+	}
+
+	const TSprite &Sprite(const T::SCommand *p) { return *static_cast<const TSprite *>(p); }
+
+	struct SLayerStorage
+	{
+		std::array<uint8_t, TSprite::MAX_LAYERS * 4 * sizeof(vec4)> m_aBytes{};
+		size_t m_Used = 0;
+		unsigned m_Requests = 0;
+		uint8_t *Reserve(size_t Bytes)
+		{
+			++m_Requests;
+			m_Used = Bytes;
+			return Bytes <= m_aBytes.size() ? m_aBytes.data() : nullptr;
+		}
+	};
 
 	using TText = T::SCommand_RenderText;
 	bool RecordGlyphs(T &Buffer, unsigned Count, float Tint = 1.f)
@@ -54,6 +100,134 @@ namespace
 		Cmd.m_State.m_Texture = Texture;
 		return Cmd;
 	}
+}
+
+TEST(GraphicsLayerRun, PacksOnlyPayloadAndKeepsTheFirstInstanceAfterSkippedLayers)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordLayers(Buffer, 2, 1));
+	ASSERT_TRUE(RecordLayers(Buffer, 3, 2));
+	ASSERT_TRUE(RecordLayers(Buffer, 4, 3));
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer);
+	SLayerStorage Storage;
+	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
+	const auto *p = Buffer.Head();
+	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 9 * 3 * sizeof(vec4));
+	size_t Start = 0;
+	for(const auto *pLayer = p; pLayer; pLayer = pLayer->m_pNext)
+	{
+		const auto &Batch = *Sprite(pLayer).m_pBatch;
+		EXPECT_EQ(std::memcmp(Storage.m_aBytes.data() + Start, Batch.m_pLayers, Batch.LayerBytes()), 0);
+		Start += Batch.LayerBytes();
+	}
+	p = p->m_pNext->m_pNext;
+	EXPECT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 5u);
+	EXPECT_EQ(Storage.m_Requests, 1u);
+	EXPECT_EQ(Sprite(p).m_pBatch->m_aTextures[0], 3);
+}
+
+TEST(GraphicsLayerRun, CompactCroppedAndGridInstancesNeverShareAFormatMarker)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordLayers(Buffer, 2, 1));
+	ASSERT_TRUE(RecordLayers(Buffer, 3, 2, true));
+	ASSERT_TRUE(RecordLayers(Buffer, 4, 3, true));
+	ASSERT_TRUE(RecordLayers(Buffer, 1, 4, true));
+	auto *p = Buffer.Head();
+	auto *pGrid = Sprite(p->m_pNext->m_pNext->m_pNext).m_pBatch;
+	pGrid->m_GridDivisions = 1;
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer);
+	SLayerStorage Storage;
+	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
+	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 2 * 3 * sizeof(vec4));
+	p = p->m_pNext;
+	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 7 * 4 * sizeof(vec4));
+	p = p->m_pNext;
+	EXPECT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 3u);
+	EXPECT_FALSE(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve));
+	EXPECT_EQ(Storage.m_Requests, 2u);
+}
+
+TEST(GraphicsLayerRun, RespectsShaderLimitAndRecordingLaneBoundary)
+{
+	T Buffer(4096, 16384);
+	ASSERT_TRUE(RecordLayers(Buffer, 125, 1, true));
+	ASSERT_TRUE(RecordLayers(Buffer, 3, 2, true));
+	ASSERT_TRUE(RecordLayers(Buffer, 1, 3, true));
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer);
+	SLayerStorage Storage;
+	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
+	auto *p = Buffer.Head();
+	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 128 * 4 * sizeof(vec4));
+	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 125u);
+	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 4 * sizeof(vec4));
+	EXPECT_EQ(Storage.m_Requests, 2u);
+
+	Run.Begin(Buffer);
+	ASSERT_EQ(Run.UploadLayers(Sprite(p), p->m_pNext, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 125 * 4 * sizeof(vec4));
+	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 4 * 4 * sizeof(vec4));
+	EXPECT_EQ(Storage.m_Requests, 4u);
+}
+
+TEST(GraphicsLayerRun, InsufficientSlotsAndExternalPayloadsEndTheUpload)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordLayers(Buffer, 2, 1));
+	ASSERT_TRUE(RecordLayers(Buffer, 3, 2));
+	ASSERT_TRUE(RecordLayers(Buffer, 1, 3));
+	auto *p = Buffer.Head();
+	auto *pSecond = Sprite(p->m_pNext).m_pBatch;
+	pSecond->m_NumTextures = 2;
+	pSecond->m_aTextures[1] = 4;
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer);
+	SLayerStorage Storage;
+	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
+	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 1, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 2 * 3 * sizeof(vec4));
+	EXPECT_FALSE(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 1, Reserve));
+	EXPECT_EQ(Storage.m_Requests, 1u);
+
+	std::array<vec4, 9> aExternal;
+	std::memcpy(aExternal.data(), pSecond->m_pLayers, pSecond->LayerBytes());
+	pSecond->m_pLayers = aExternal.data();
+	Run.Begin(Buffer);
+	ASSERT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 2 * 3 * sizeof(vec4));
+	ASSERT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 3 * 3 * sizeof(vec4));
+	EXPECT_EQ(std::memcmp(Storage.m_aBytes.data(), aExternal.data(), pSecond->LayerBytes()), 0);
+	EXPECT_EQ(Storage.m_Requests, 3u);
+}
+
+TEST(GraphicsLayerRun, AFailedAllocationOrNewSubmissionCannotReuseTheLastDeviceSlice)
+{
+	T Buffer(4096, 4096);
+	ASSERT_TRUE(RecordLayers(Buffer, 2, 1));
+	ASSERT_TRUE(RecordLayers(Buffer, 3, 2));
+	auto *p = Buffer.Head();
+	CGraphicsStreamRun Run;
+	Run.Begin(Buffer);
+	SLayerStorage Storage;
+	const auto Reserve = [&](size_t Bytes) { return Storage.Reserve(Bytes); };
+	EXPECT_FALSE(Run.UploadLayers(Sprite(p), nullptr, 7, [](size_t) -> uint8_t * { return nullptr; }));
+	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 3 * 3 * sizeof(vec4));
+	EXPECT_EQ(Run.UploadLayers(Sprite(p), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Used, 5 * 3 * sizeof(vec4));
+	Run.Begin(Buffer);
+	EXPECT_EQ(Run.UploadLayers(Sprite(p->m_pNext), nullptr, 7, Reserve), 0u);
+	EXPECT_EQ(Storage.m_Requests, 3u);
 }
 
 TEST(GraphicsStreamRun, DifferentTexturesAndProgramsShareOnlyVertexUpload)

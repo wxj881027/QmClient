@@ -1,6 +1,7 @@
 #include <base/borrowed_allocator.h>
 
 #include <engine/client/backend/opengl/render_target_create.h>
+#include <engine/client/backend/opengl/render_target_state.h>
 
 #include <gtest/gtest.h>
 #include <test/support/tracked_allocation_resource.h>
@@ -372,6 +373,223 @@ TEST_F(OpenGLRenderTargetAllocation, FailedPoolGrowthCanRetryWithoutLosingTheExi
 	EXPECT_EQ(m_vTargets[Index].m_Width, 64);
 	EXPECT_EQ(m_Operations.m_FramebufferDeletes, 0);
 	EXPECT_EQ(m_Operations.m_TextureDeletes, 0);
+}
+
+TEST(OpenGLCaptureTransfer, WindowCopyOnlyTouchesTextureWhenSizesMatch)
+{
+	const opengl_render_target::SWindowState Window{0, 17, {7, 9, 320, 180}};
+	const STarget Destination{5, 7, 320, 180};
+	const opengl_render_target::SCaptureTransfer Copy(Window, 0, Destination, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	EXPECT_TRUE(Copy.m_CopyTexture);
+	EXPECT_FALSE(Copy.m_Scale);
+	EXPECT_FALSE(Copy.m_CreateResolve);
+	EXPECT_TRUE(Copy.ChangesTexture());
+	EXPECT_FALSE(Copy.ChangesFramebuffers());
+
+	const opengl_render_target::SCaptureTransfer Resolve(Window, 4, Destination, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	EXPECT_FALSE(Resolve.m_CopyTexture);
+	EXPECT_FALSE(Resolve.m_CreateResolve);
+	EXPECT_FALSE(Resolve.ChangesTexture());
+	EXPECT_TRUE(Resolve.ChangesFramebuffers());
+}
+
+TEST(OpenGLCaptureTransfer, SelectionFollowsTheReadFramebufferAndViewport)
+{
+	const opengl_render_target::SWindowState Window{7, 0, {19, 0, 960, 540}};
+	const STarget Destination{5, 7, 960, 540};
+	const opengl_render_target::SCaptureTransfer Custom(Window, 0, Destination, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	EXPECT_FALSE(Custom.m_CopyTexture);
+	EXPECT_TRUE(Custom.ChangesFramebuffers());
+	EXPECT_FALSE(Custom.ChangesTexture());
+
+	const STarget Small{6, 9, 480, 270};
+	const opengl_render_target::SCaptureTransfer Scaled(Window, 0, Small, {}, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	EXPECT_TRUE(Scaled.m_CopyTexture);
+	EXPECT_TRUE(Scaled.m_Scale);
+	EXPECT_TRUE(Scaled.m_CreateResolve);
+	EXPECT_TRUE(Scaled.ChangesFramebuffers());
+	EXPECT_TRUE(Scaled.ChangesTexture());
+}
+
+TEST(OpenGLCaptureTransfer, MultisampleScalingReusesBothObjectsUntilAResize)
+{
+	opengl_render_target::SWindowState Window{0, 0, {0, 0, 961, 541}};
+	STarget Scratch{4, 5, 961, 541};
+	const STarget Small{7, 8, 481, 271};
+	const opengl_render_target::SCaptureTransfer Cached(Window, 4, Small, Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	EXPECT_TRUE(Cached.m_Scale);
+	EXPECT_FALSE(Cached.m_CreateResolve);
+	EXPECT_TRUE(Cached.ChangesFramebuffers());
+	EXPECT_FALSE(Cached.ChangesTexture());
+
+	Window.m_aViewport[2] = 962;
+	const opengl_render_target::SCaptureTransfer Resize(Window, 4, Small, Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3]));
+	EXPECT_TRUE(Resize.m_CreateResolve);
+	EXPECT_TRUE(Resize.ChangesTexture());
+	Scratch.m_Width = 962;
+	Scratch.m_Texture = 0;
+	EXPECT_TRUE(opengl_render_target::SCaptureTransfer(Window, 4, Small, Scratch, ivec2(Window.m_aViewport[2], Window.m_aViewport[3])).m_CreateResolve);
+}
+
+TEST(OpenGLResolveLayout, OppositeCornersOnlyReserveTheirUsedRowsAndColumns)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.f, 0.f, 0.125f, 0.125f}));
+	ASSERT_TRUE(Regions.Add({0.875f, 0.875f, 1.f, 1.f}));
+	const SBackdropCapture Plan(Regions, ivec2(1024, 1024), ivec2(512, 512));
+	ASSERT_EQ(Plan.m_Target.m_Count, 2);
+	opengl_render_target::CResolveLayout Layout;
+	// 两个角落各需 64 个目标像素和一层双线性边带。两倍解析后每轴只占 260。
+	EXPECT_EQ(Layout.Pack(Plan), ivec2(260, 260));
+	EXPECT_EQ(Layout.Rect(0).m_X0, 0);
+	EXPECT_EQ(Layout.Rect(0).m_Y0, 0);
+	EXPECT_EQ(Layout.Rect(0).m_X1, 130);
+	EXPECT_EQ(Layout.Rect(0).m_Y1, 130);
+	EXPECT_EQ(Layout.Rect(1).m_X0, 130);
+	EXPECT_EQ(Layout.Rect(1).m_Y0, 130);
+	EXPECT_EQ(Layout.Rect(1).m_X1, 260);
+	EXPECT_EQ(Layout.Rect(1).m_Y1, 260);
+}
+
+TEST(OpenGLResolveLayout, MixedAxesPreserveEveryBlitExtentAndNeverOverlap)
+{
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.f, 0.f, 0.125f, 0.125f}));
+	ASSERT_TRUE(Regions.Add({0.0625f, 0.875f, 0.25f, 1.f}));
+	ASSERT_TRUE(Regions.Add({0.75f, 0.25f, 0.875f, 0.375f}));
+	const SBackdropCapture Plan(Regions, ivec2(192, 256), ivec2(128, 128));
+	ASSERT_EQ(Plan.m_Target.m_Count, 3);
+	opengl_render_target::CResolveLayout Layout;
+	const ivec2 Size = Layout.Pack(Plan);
+	EXPECT_LT(Size.x, 192);
+	EXPECT_LT(Size.y, 256);
+	for(int i = 0; i < Plan.m_Target.m_Count; ++i)
+	{
+		const auto &Rect = Layout.Rect(i);
+		const auto From = Plan.SourceRect(i);
+		EXPECT_GE(Rect.m_X0, 0);
+		EXPECT_GE(Rect.m_Y0, 0);
+		EXPECT_LE(Rect.m_X1, Size.x);
+		EXPECT_LE(Rect.m_Y1, Size.y);
+		EXPECT_EQ(Rect.m_X1 - Rect.m_X0, From.m_X1 - From.m_X0);
+		EXPECT_EQ(Rect.m_Y1 - Rect.m_Y0, From.m_Y1 - From.m_Y0);
+		for(int j = 0; j < i; ++j)
+		{
+			const auto &Other = Layout.Rect(j);
+			EXPECT_TRUE(Other.m_X0 >= Rect.m_X1 || Other.m_X1 <= Rect.m_X0 || Other.m_Y0 >= Rect.m_Y1 || Other.m_Y1 <= Rect.m_Y0);
+		}
+	}
+}
+
+TEST(OpenGLResolveLayout, UpscaledAxisKeepsTextureEdgeClamp)
+{
+	const ivec2 Source(320, 900), Destination(640, 600);
+	SBackdropRegions Regions;
+	ASSERT_TRUE(Regions.Add({0.125f, 0.25f, 0.25f, 0.5f}));
+	const SBackdropCapture Plan(Regions, Source, Destination);
+	opengl_render_target::CResolveLayout Layout;
+	const ivec2 Required = Layout.Pack(Plan);
+	EXPECT_EQ(Required, ivec2(320, 231));
+	EXPECT_EQ(Layout.Rect(0).m_X0, 0);
+	EXPECT_EQ(Layout.Rect(0).m_Y0, 0);
+	using TBudget = opengl_render_target::CResolveBudget;
+	EXPECT_TRUE(TBudget::Fits({5, 6, 320, 256}, Required, Source, Destination));
+	EXPECT_FALSE(TBudget::Fits({5, 6, 321, 256}, Required, Source, Destination));
+	EXPECT_FALSE(TBudget::Fits({5, 6, 320, 230}, Required, Source, Destination));
+	EXPECT_FALSE(TBudget::Fits({5, 0, 320, 256}, Required, Source, Destination));
+}
+
+TEST(OpenGLResolveBudget, ExpandsWithRoomForAnimationAndKeepsTheLastPeak)
+{
+	using TBudget = opengl_render_target::CResolveBudget;
+	const ivec2 Source(1920, 1080), Small(160, 250);
+	TBudget Budget;
+	EXPECT_EQ(Budget.Select(1, {}, Small, Source), Small);
+	const auto Expanded = Budget.Select(2, {4, 5, Small.x, Small.y}, ivec2(161, 250), Source);
+	EXPECT_GT(Expanded.x, 161);
+	EXPECT_LE(Expanded.x, Source.x);
+	EXPECT_EQ(Expanded.y, 250);
+	EXPECT_EQ(Budget.Select(3, {4, 5, Expanded.x, Expanded.y}, ivec2(162, 250), Source), Expanded);
+
+	const uint64_t Window = TBudget::KEEP_FRAMES;
+	const STarget Full{7, 8, Source.x, Source.y};
+	ASSERT_EQ(Budget.Select(4, {}, Source, Source), Source);
+	EXPECT_EQ(Budget.Select(4 + Window, Full, Small, Source), Source);
+	EXPECT_EQ(Budget.Select(4 + 2 * Window, Full, Small, Source), Small);
+	EXPECT_FALSE(Budget.Idle(4 + 3 * Window));
+	EXPECT_TRUE(Budget.Idle(5 + 3 * Window));
+}
+
+TEST(OpenGLResolveBudget, FailedShrinkKeepsUsableStorageAndFailedGrowthRetriesWithoutSlack)
+{
+	using TBudget = opengl_render_target::CResolveBudget;
+	using EChange = TBudget::EChange;
+	const ivec2 Source(1920, 1080), Destination(960, 540);
+	const ivec2 Small(160, 250), Larger(256, 320);
+	int Attempts = 0;
+	const auto TryAllocate = [&](ivec2 Size) {
+		++Attempts;
+		return Size == Small;
+	};
+	EXPECT_EQ(TBudget::Replace({3, 4, 512, 512}, Small, Larger, Source, Destination, TryAllocate), EChange::REUSED);
+	EXPECT_EQ(Attempts, 1);
+	EXPECT_EQ(TBudget::Replace({3, 4, 120, 140}, Small, Larger, Source, Destination, TryAllocate), EChange::CREATED);
+	EXPECT_EQ(Attempts, 3);
+	EXPECT_EQ(TBudget::Replace({}, Larger, Larger, Source, Destination, TryAllocate), EChange::UNAVAILABLE);
+	EXPECT_EQ(Attempts, 4);
+}
+
+TEST(OpenGLOffscreenState, CaptureAndFiltersShareTheOriginalWindowUntilTheLastPass)
+{
+	opengl_render_target::COffscreenState State;
+	const opengl_render_target::SWindowState Window{12, 23, {4, 7, 1280, 720}};
+	State.Begin([&] { return Window; });
+	int Queries = 0;
+	for(int i = 0; i < 8; ++i)
+		State.Begin([&] {
+			++Queries;
+			return opengl_render_target::SWindowState{};
+		});
+
+	int Restores = 0;
+	const auto Restore = [&](const opengl_render_target::SWindowState &Saved) {
+		++Restores;
+		EXPECT_EQ(Saved.m_ReadFramebuffer, 12);
+		EXPECT_EQ(Saved.m_DrawFramebuffer, 23);
+		EXPECT_EQ(Saved.m_aViewport, Window.m_aViewport);
+	};
+	const auto UnexpectedClear = [](const std::array<float, 4> &) { ADD_FAILURE() << "untouched clear color"; };
+	State.End(Restore, UnexpectedClear);
+	State.End(Restore, UnexpectedClear);
+	EXPECT_EQ(Queries, 0);
+	EXPECT_EQ(Restores, 1);
+}
+
+TEST(OpenGLOffscreenState, ARealClearSavesColorOnlyOnceAndReleasesTheSnapshot)
+{
+	opengl_render_target::COffscreenState State;
+	int Queries = 0, Restores = 0;
+	for(int Frame = 0; Frame < 2; ++Frame)
+	{
+		const std::array<float, 4> Color{0.1f, 0.2f, 0.3f, static_cast<float>(Frame)};
+		State.Begin([&] { return opengl_render_target::SWindowState{Frame, Frame, {0, 0, 32, 16}}; });
+		for(int i = 0; i < 3; ++i)
+		{
+			State.BeforeClear([&](float *pDestination) {
+				++Queries;
+				for(size_t Channel = 0; Channel < Color.size(); ++Channel)
+					pDestination[Channel] = Color[Channel];
+			});
+		}
+		State.End(
+			[&](const auto &Saved) { EXPECT_EQ(Saved.m_DrawFramebuffer, Frame); },
+			[&](const auto &Saved) {
+				++Restores;
+				EXPECT_EQ(Saved, Color);
+			});
+	}
+	EXPECT_EQ(Queries, 2);
+	EXPECT_EQ(Restores, 2);
 }
 
 TEST(OpenGLRenderTargetResolve, ResolveClearsTheLastDrawScissorBeforeCopyingTheFullTarget)

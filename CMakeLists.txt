@@ -3158,6 +3158,7 @@ set_src(BASE GLOB_RECURSE src/base
 set_src(ENGINE_INTERFACE GLOB src/engine
   antibot.h
   client.h
+  completion_signal.h
   config.h
   console.h
   demo.h
@@ -3337,6 +3338,7 @@ set_src(ENGINE_GFX GLOB src/engine/gfx
 )
 set_src(GAME_SHARED GLOB src/game
   alloc.h
+  client_id_set.h
   collision.cpp
   collision.h
   gamecore.cpp
@@ -3480,6 +3482,7 @@ if(CLIENT)
     backend/screenshot_image.h
     backend/target_readback.h
     backend/opengl/render_target_create.h
+    backend/opengl/render_target_state.h
     backend/graphics_backend_contract.cpp
     backend/graphics_backend_contract.h
     backend/material_indices.h

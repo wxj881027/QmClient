@@ -200,3 +200,44 @@ TEST(ComponentDispatch, DormantUpdatesCanBeRequestedBeforeRegistrationOrByAnEarl
 	EXPECT_EQ(vSeen, (std::vector<size_t>{0, 2}));
 	Dispatch.VisitUpdates([](size_t) { FAIL(); });
 }
+
+TEST(ComponentDispatch, CompletionsWakeOnlyTheirOwnerOnceAcrossBlocks)
+{
+	class CService final : public COnDemandUpdateComponent
+	{
+	public:
+		int Sizeof() const override { return sizeof(*this); }
+		CCompletionSignal Start() const { return UpdateSignal(); }
+		void OnUpdate() override {}
+	};
+
+	CCompletionSignal Late;
+	{
+		std::array<CService, 67> aServices;
+		CComponentDispatch Dispatch;
+		for(auto &Service : aServices)
+			Dispatch.Register(&Service, "service");
+		Late = aServices[63].Start();
+		aServices[65].Start().Post();
+		Late.Post();
+		Late.Post();
+		aServices[0].RequestUpdate();
+		std::vector<size_t> vSeen;
+		Dispatch.VisitUpdates([&](size_t Id) {
+			vSeen.push_back(Id);
+			if(Id == 63)
+				Late.Post();
+		});
+		EXPECT_EQ(vSeen, (std::vector<size_t>{0, 63, 65}));
+		vSeen.clear();
+		Dispatch.VisitUpdates([&](size_t Id) { vSeen.push_back(Id); });
+		EXPECT_EQ(vSeen, (std::vector<size_t>{0, 63}));
+	}
+	// 旧组件销毁后到达的结果不能唤醒同位置重建的组件。
+	std::array<CService, 64> aReplacement;
+	CComponentDispatch Replacement;
+	for(auto &Service : aReplacement)
+		Replacement.Register(&Service, "new");
+	Late.Post();
+	Replacement.VisitUpdates([](size_t) { FAIL(); });
+}

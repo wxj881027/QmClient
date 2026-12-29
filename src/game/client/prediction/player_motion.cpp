@@ -16,8 +16,8 @@ void CPlayerMotion::EnablePoseHistory(bool Enabled)
 
 void CPlayerMotion::Reset(int Id, vec2 Pos)
 {
-	m_Active.reset(Id);
-	m_Filtered.reset(Id);
+	m_Active.erase(Id);
+	m_Filtered.erase(Id);
 	m_aTracks[Id].Reset(Pos);
 	if(m_pPoses)
 		m_pPoses[Id].Reset();
@@ -36,7 +36,7 @@ CPlayerMotion::SCorrection CPlayerMotion::SCorrection::Sample(int64_t Now, int P
 
 void CPlayerMotion::Correct(int Id, const SCorrection &Time, vec2 Current, vec2 Previous, vec2 Predicted, vec2 Rendered, vec2 Snapshot)
 {
-	if(!m_Active[Id] || Time.m_ErrorScale <= 0)
+	if(!m_Active.contains(Id) || Time.m_ErrorScale <= 0)
 		return;
 	const vec2 Error = (m_aPrevious[Id] - Current) / static_cast<float>(Time.m_ErrorScale);
 	if(!in_range(length(Error), 0.05f, 5.0f))
@@ -102,10 +102,10 @@ void CPlayerMotion::Compare(int Id, const SComparison &Time, vec2 Current, vec2 
 	const auto &History = m_aTracks[Id];
 	auto &State = m_aFiltered[Id];
 	CPositionTrack::SMotion Motion;
-	if(!m_Active[Id] || !History.Motion(Time.m_Start, Time.m_End, Motion))
+	if(!m_Active.contains(Id) || !History.Motion(Time.m_Start, Time.m_End, Motion))
 	{
 		State = {PriorPrediction, Current, 0.0f};
-		m_Filtered.reset(Id);
+		m_Filtered.erase(Id);
 		return;
 	}
 	// 初次启用、断档和角色重新出现时，不能从零坐标或过期的滤波端点开始插值。
@@ -149,5 +149,5 @@ void CPlayerMotion::Compare(int Id, const SComparison &Time, vec2 Current, vec2 
 		State.m_Previous = State.m_Current;
 		State.m_Uncertainty = 0.0f;
 	}
-	m_Filtered.set(Id);
+	m_Filtered.insert(Id);
 }

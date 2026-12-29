@@ -1861,6 +1861,35 @@ bool CGameWorld::CopyWorldForSimulation(CGameWorld &From) noexcept
 	return TryCopyWorld(From, ECopyMode::SIMULATION);
 }
 
+void CGameWorld::DiscardPrediction(bool KeepEvents)
+{
+	Clear();
+	if(!KeepEvents)
+		m_PredictedEvents.Clear();
+	InitSwitchers(0);
+	m_GameTick = 0;
+}
+
+bool CGameWorld::RefreshSmoothingBaseline(CGameWorld &From, bool Practice)
+{
+	if(this == &From || m_pActiveIterator)
+		return false;
+
+	// 视野里可能有很多其他队伍的玩家，但实际对照必须同时找到本人和另一名角色。
+	// 旧副本不会新增角色，下一拍即使切换本地编号或有人加入，单人副本也不能提供比较。
+	// 分身仍可能在下一拍变成普通玩家。移动地图还要重设对照时钟，保留这些世界的完整副本。
+	const bool Skip = From.m_aEntities[ENTTYPE_CHARACTER].m_Count < 2 && From.HasInternalCharacterIndex() &&
+			  !From.m_ReadingSnapshot && !From.m_SnapshotUpdateFailed &&
+			  !Practice && !m_Core.m_pPrng && !From.m_Core.m_pPrng && !g_Config.m_Debug && !g_Config.m_DbgPredictEvents &&
+			  (!From.m_pCollision || !From.m_pCollision->QmAxiomQuadCollisionEnabled());
+	if(!Skip && CopyWorldForSimulation(From))
+		return true;
+
+	if(!Skip || GameTick() != 0 || !m_CharacterIds.empty())
+		DiscardPrediction();
+	return false;
+}
+
 bool CGameWorld::CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept
 {
 	return TryCopyWorld(From, ECopyMode::CLEAN_FOR_CLIENT, ClientId);

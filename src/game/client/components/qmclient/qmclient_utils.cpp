@@ -264,7 +264,8 @@ bool SQmClientDistributionSnapshot::Apply(SQmClientUsersParseResult &Result, int
 {
 	if(!Result.m_Parsed)
 		return false;
-	m_vServers = std::move(Result.m_vServerDistribution);
+	if(!Result.m_KeepPublishedServers)
+		m_vServers = std::move(Result.m_vServerDistribution);
 	m_OnlineUserCount = Result.m_OnlineUserCount;
 	m_OnlineDummyCount = Result.m_OnlineDummyCount;
 	m_ExpireTick = ExpireTick;

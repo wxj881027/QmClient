@@ -113,7 +113,21 @@ void CQmFriendLastSeenService::CancelRequests() noexcept
 	m_Cache.CancelRequests();
 }
 
-void CQmFriendLastSeenService::Update(const IFriends &Friends, IEngine &Engine, IHttp &Http, bool Enabled, int64_t Now)
+bool CQmFriendLastSeenService::HasRevision(const IFriends &Friends) const
+{
+	return Friends.Revision() == m_FriendsRevision;
+}
+
+bool CQmFriendLastSeenService::NeedsUpdate(bool HasSignal) const
+{
+	if(m_pParseJob)
+		return !HasSignal;
+	if(m_pRequest)
+		return !HasSignal || m_pRequest->Done(); // 解析作业创建失败后重试。
+	return m_Cache.Pending();
+}
+
+void CQmFriendLastSeenService::Update(const IFriends &Friends, IEngine &Engine, IHttp &Http, bool Enabled, int64_t Now, const CCompletionSignal &Signal)
 {
 	// 关闭优先撤回在途输入，名单候选分配失败也不能留下旧网络请求。
 	if(!Enabled)
@@ -179,6 +193,7 @@ void CQmFriendLastSeenService::Update(const IFriends &Friends, IEngine &Engine, 
 			{
 				return;
 			}
+			Candidate->NotifyOnCompletion(Signal);
 			m_pParseJob = Candidate;
 			// 接收边界在准备 catch 外；未知提交异常不能伪装成未接收。
 			if(!Engine.TryAddJob(Candidate))
@@ -222,6 +237,7 @@ void CQmFriendLastSeenService::Update(const IFriends &Friends, IEngine &Engine, 
 		return;
 	}
 	// 原生接收失败会发布 ERROR 终态，下一帧按既有站点失败策略消费。
+	Candidate->NotifyOnCompletion(Signal);
 	m_pRequest = std::move(Candidate);
 	m_TransportRequestId = pCurrent->m_Id;
 	Http.Run(m_pRequest);

@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <memory>
+#include <new>
 #include <string>
 
 #if defined(CONF_PLATFORM_MACOS) && defined(CONF_BACKEND_METAL) && defined(CONF_BACKEND_METAL_READY)
@@ -183,6 +184,7 @@ namespace
 
 		bool HasRoundedRectSdfTexture() const { return m_Capabilities.m_RoundedRectSdfTexture.load(std::memory_order_acquire); }
 		unsigned TextGridVectors() const { return m_Capabilities.m_TextGridVectors; }
+		bool HasSpriteLayers() const { return m_Capabilities.m_SpriteTextureSlots != 0; }
 		bool HasTextStream() const { return m_Capabilities.m_TextStream; }
 		bool HasTextOutlines() const { return m_Capabilities.m_TextOutlines; }
 		bool HasProceduralEntityBatch() const { return m_Capabilities.m_ProceduralEntityBatch.load(std::memory_order_acquire); }
@@ -1299,6 +1301,52 @@ TEST(MetalBackendRuntime, SpritePacketsKeepLatePlainAndColoredInstancesInTheirOw
 	Draw.m_pRenderInfo = nullptr;
 	Draw.m_pColoredSprites = aColored.data();
 	ASSERT_TRUE(RunCommand(pBackend, &Draw));
+	ExpectRedAndGreenHalves(pBackend);
+}
+
+TEST(MetalBackendRuntime, LayerTextureChangesKeepTheSecondInstanceAndItsOwnTexture)
+{
+	CMetalRuntimeBackend Runtime;
+	ASSERT_TRUE(Runtime.Init()) << Runtime.Error();
+	ASSERT_TRUE(Runtime.HasSpriteLayers());
+	auto *pBackend = Runtime.Backend();
+
+	using TCmd = CCommandBuffer::SCommand_RenderQuadContainerEx;
+	CCommandBuffer Commands(4096, 4096);
+	for(int Side = 0; Side < 2; ++Side)
+	{
+		TCmd Cmd;
+		Cmd.m_State.m_Texture = Side;
+		Cmd.m_State.m_BlendMode = EBlendMode::NONE;
+		Cmd.m_State.m_ClipEnable = false;
+		Cmd.m_State.m_WrapMode = EWrapMode::CLAMP;
+		Cmd.m_DrawNum = 6;
+		void *pData = Commands.m_DataBuffer.Alloc(sizeof(TCmd::SBatch) + 3 * sizeof(vec4), alignof(TCmd::SBatch));
+		ASSERT_NE(pData, nullptr);
+		auto *pBatch = new(pData) TCmd::SBatch{};
+		Cmd.m_pBatch = pBatch;
+		pBatch->m_pLayers = reinterpret_cast<vec4 *>(pBatch + 1);
+		pBatch->m_aTextures[0] = Side;
+		pBatch->m_NumTextures = pBatch->m_Count = 1;
+		// 第二个批次仍用槽 0，切换到绿色贴图，同时从下一条几何记录读取右半屏。
+		pBatch->WriteLayer(0, {{0.f, 0.f, Side - 1.f, -1.f}, {static_cast<float>(Side), 1.f, 0.f, 0.f},
+					    {0.f, 0.f, 1.f, 1.f}, {1.f, 1.f, 1.f, 1.f}});
+		ASSERT_TRUE(Commands.AddCommandUnsafe(Cmd));
+	}
+	pBackend->StartCommands(Commands);
+	ASSERT_NO_FATAL_FAILURE(CreateRedTexture(pBackend));
+	auto *pGreen = static_cast<uint8_t *>(std::calloc(4, 1));
+	ASSERT_NE(pGreen, nullptr);
+	pGreen[1] = pGreen[3] = 255;
+	CCommandBuffer::SCommand_Texture_Create Create;
+	Create.m_Slot = 1;
+	Create.m_Width = Create.m_Height = 1;
+	Create.m_Flags = TextureFlag::NO_MIPMAPS;
+	Create.m_pData = pGreen;
+	ASSERT_TRUE(RunCommand(pBackend, &Create));
+	ASSERT_TRUE(BeginBlackRenderTarget(pBackend));
+	for(const auto *p = Commands.Head(); p; p = p->m_pNext)
+		ASSERT_TRUE(RunCommand(pBackend, p));
 	ExpectRedAndGreenHalves(pBackend);
 }
 

@@ -7,6 +7,7 @@
 #include <engine/shared/video.h>
 #endif
 
+#include <engine/completion_signal.h>
 #include <engine/input.h>
 
 #include <cstdint>
@@ -352,6 +353,7 @@ class COnDemandUpdateComponent : public CComponent
 {
 	friend class CComponentDispatch;
 	mutable CComponentActivity m_UpdateActivity;
+	CCompletionSignal m_UpdateSignal;
 
 public:
 	// 允许前序组件唤醒后续服务，由服务完成清理后自行休眠。
@@ -359,6 +361,8 @@ public:
 
 protected:
 	void SetUpdateActive(bool Active) const { m_UpdateActivity.Set(Active); }
+	// 未注册到调度表时信号为空，独立使用者仍可主动轮询。
+	const CCompletionSignal &UpdateSignal() const { return m_UpdateSignal; }
 };
 
 #endif

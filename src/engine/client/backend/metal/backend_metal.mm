@@ -3626,20 +3626,37 @@ class CCommandProcessorFragment_Metal final : public CCommandProcessorFragment_G
 		for(unsigned i = Batch.m_NumTextures; i < TCommand::MAX_TEXTURES; ++i)
 			aTextures[i] = aTextures[0];
 
-		size_t Offset;
-		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}) ||
-			!AllocateUniformData(N ? Batch.m_pGridData : Batch.m_pLayers, N ? Batch.GridVectorCount() * sizeof(vec4) : Batch.LayerBytes(), Offset))
+		if(!BeginRenderEncoder({0.0, 0.0, 0.0, 1.0}))
 			return false;
+		unsigned FirstInstance = 0;
+		if(N)
+		{
+			if(!AllocateUniformData(Batch.m_pGridData, Batch.GridVectorCount() * sizeof(vec4), m_StreamUniformOffset))
+				return false;
+			m_StreamUniforms = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+		}
+		else
+		{
+			const auto First = m_StreamRun.UploadLayers(Command, nullptr, TCommand::MAX_TEXTURES, [this](size_t Bytes) -> uint8_t * {
+				if(!ReserveFrameBytes(Bytes, m_StreamUniformOffset))
+					return nullptr;
+				m_StreamUniforms = m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer;
+				return static_cast<uint8_t *>(m_StreamUniforms.contents) + m_StreamUniformOffset;
+			});
+			if(!First)
+				return false;
+			FirstInstance = *First;
+		}
 		SetScissor(Command.m_State);
 		[m_CurrentRenderEncoder setRenderPipelineState:Pipeline];
-		[m_CurrentRenderEncoder setVertexBuffer:m_aFrameSlots[m_CurrentFrameSlot].m_VertexBuffer offset:Offset atIndex:1];
+		[m_CurrentRenderEncoder setVertexBuffer:m_StreamUniforms offset:m_StreamUniformOffset atIndex:1];
 		[m_CurrentRenderEncoder setFragmentTextures:aTextures withRange:NSMakeRange(0, TCommand::MAX_TEXTURES)];
 		[m_CurrentRenderEncoder setFragmentSamplerState:Command.m_State.m_WrapMode == EWrapMode::CLAMP ? m_ClampSampler : m_RepeatSampler atIndex:0];
 		const auto IndexType = N ? MTLIndexTypeUInt16 : MTLIndexTypeUInt32;
 		const auto IndexBuffer = N ? m_MaterialIndexBuffer : m_QuadIndexBuffer;
 		const size_t IndexCount = N ? SMaterialIndices::Count(N) : 6;
 		const size_t IndexOffset = N ? SMaterialIndices::First(N) * sizeof(uint16_t) : 0;
-		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:IndexCount indexType:IndexType indexBuffer:IndexBuffer indexBufferOffset:IndexOffset instanceCount:Batch.GridInstanceCount()];
+		[m_CurrentRenderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:IndexCount indexType:IndexType indexBuffer:IndexBuffer indexBufferOffset:IndexOffset instanceCount:Batch.GridInstanceCount() baseVertex:0 baseInstance:FirstInstance];
 		return true;
 	}
 

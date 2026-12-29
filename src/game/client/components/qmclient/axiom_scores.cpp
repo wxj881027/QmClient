@@ -570,6 +570,7 @@ std::shared_ptr<IQmAxiomHttpRequest> CQmAxiomScores::StartRequest(const char *pU
 			pRequest->Header((std::string("Authorization: Bearer ") + pApiKey).c_str());
 		// 提交前准备完整owner；提交后不再为返回包装分配内存。
 		auto pWrapped = std::make_shared<CNativeAxiomHttpRequest>(pRequest);
+		pRequest->NotifyOnCompletion(UpdateSignal());
 		SubmitNativeRequest(pRequest);
 		return pWrapped;
 	}
@@ -1459,6 +1460,7 @@ void CQmAxiomScores::ProcessDdStatsRequest()
 			try
 			{
 				pJob = std::make_shared<CQmAxiomDdStatsParseJob>(m_DdStatsRequest.m_pRequest, m_DdStatsRequest.m_PlayerName);
+				pJob->NotifyOnCompletion(UpdateSignal());
 				if(SubmitDdStatsParseJob(pJob))
 				{
 					m_pDdStatsParseJob = std::move(pJob);
@@ -1734,8 +1736,9 @@ void CQmAxiomScores::OnUpdate()
 	ProcessPlayerSearchRequest();
 	ProcessClanSummaryRequest();
 	FinishActiveQueryIfIdle();
-	SetUpdateActive(!m_ActivePlayerName.empty() || !m_PointsRequests.empty() ||
-		m_PlayerSearchRequest.m_pRequest || m_ClanSummaryRequest.m_pRequest);
+	// 原生请求与解析任务在终态通知。自定义来源仍可通过轮询发布结果。
+	SetUpdateActive((m_pHttpOverride || !UpdateSignal()) && (!m_ActivePlayerName.empty() || !m_PointsRequests.empty() ||
+									m_PlayerSearchRequest.m_pRequest || m_ClanSummaryRequest.m_pRequest));
 }
 
 void CQmAxiomScores::OnReset()

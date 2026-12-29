@@ -43,26 +43,39 @@ private:
 	static constexpr int RELEASE_TICKS = 8;
 	int m_PublishedTick = -1;
 	CClientIdSet m_Releasing;
+	// 上一拍仍连着的整组共享同一个时刻。只在某个玩家实际断开时写入其独立的释放起点。
+	int m_PreviousGroupTick = -1;
+	CClientIdSet m_PendingRelease;
 	std::array<int, MAX_CLIENTS> m_aLastLinked{};
 
-	void AdvanceLinks(int Tick, int LocalId, bool All)
+	void AdvanceLinks(int Tick, int LocalId, bool All, const CClientIdSet &Linked)
 	{
 		if(All || LocalId != m_LocalId || m_PublishedTick < 0 || Tick < m_PublishedTick || Tick - m_PublishedTick > RELEASE_TICKS)
+		{
 			m_Releasing.clear();
+			m_PendingRelease.clear();
+		}
 		else
 		{
 			if(Tick != m_PublishedTick)
-				m_Linked.VisitSnapshot([&](int Id) {
-					if(Id != LocalId)
-					{
-						m_aLastLinked[Id] = m_PublishedTick;
-						m_Releasing.insert(Id);
-					}
+			{
+				m_PreviousGroupTick = m_PublishedTick;
+				m_PendingRelease = m_Linked;
+				m_PendingRelease.erase(LocalId);
+				// 只有更早断开的玩家需要逐个检查过期。新一组的年龄相同且仍在窗口内。
+				m_Releasing.Without(m_PendingRelease).VisitSnapshot([&](int Id) {
+					if(Tick - m_aLastLinked[Id] > RELEASE_TICKS)
+						m_Releasing.erase(Id);
 				});
-			for(int Id : m_Releasing)
-				if(!m_Present.contains(Id) || Tick - m_aLastLinked[Id] > RELEASE_TICKS)
-					m_Releasing.erase(Id);
+				m_Releasing |= m_PendingRelease;
+			}
+			// 同拍重瞄可能先松钩又连上。只接续上拍最终的关系，角色缺失后不允许沿用旧编号。
+			m_Releasing &= m_Present;
+			m_PendingRelease &= m_Present;
+			m_PendingRelease.Without(Linked).VisitSnapshot([&](int Id) { m_aLastLinked[Id] = m_PreviousGroupTick; });
+			m_PendingRelease &= Linked;
 		}
+		m_Linked = Linked;
 		m_PublishedTick = Tick;
 	}
 	int m_LocalId = -1;
@@ -77,10 +90,12 @@ public:
 		m_RegularLocalId = -1;
 		m_PublishedTick = -1;
 		m_Releasing.clear();
+		m_PendingRelease.clear();
 	}
 	void Forget(int Id)
 	{
 		m_Linked.erase(Id);
+		m_PendingRelease.erase(Id);
 		m_Releasing.erase(Id);
 		m_Present.erase(Id);
 	}
@@ -99,10 +114,8 @@ public:
 		Invalidate();
 		// 上一端点的锤醒、推挤可能只发生一次。同一拍重瞄时从常规接触关系重新开始，
 		// 不能丢掉真实接触，也不能继承刚被替换的预览钩点。
-		if(RegularTick >= 0 && RegularTick == m_RegularTick && LocalId == m_RegularLocalId)
-			m_Interactions = m_RegularInteractions;
-		else
-			m_Interactions.Reset();
+		const bool ReuseRegular = RegularTick >= 0 && RegularTick == m_RegularTick && LocalId == m_RegularLocalId;
+		m_Interactions.Reset(ReuseRegular ? &m_RegularInteractions : nullptr);
 		m_Present.clear();
 		return m_Interactions;
 	}
@@ -113,27 +126,31 @@ public:
 		auto &Character = m_aCharacters[Id];
 		Character.m_PreviousRescuer = PreviousRescuer;
 		Character.m_Rescuer = Rescuer;
-		m_Interactions.Link(Id, PreviousRescuer);
-		m_Interactions.Link(Id, Rescuer);
-		m_Interactions.Link(Id, PreviousTarget);
-		m_Interactions.Link(Id, CurrentTarget);
-		m_Interactions.Link(Id, FutureTarget);
+		// 同一条钩绳可横跨三个端点，救援也能延续到下一拍。按最早出现的顺序各登记一次。
+		if(PreviousRescuer >= 0)
+			m_Interactions.Link(Id, PreviousRescuer);
+		if(Rescuer >= 0 && Rescuer != PreviousRescuer)
+			m_Interactions.Link(Id, Rescuer);
+		if(PreviousTarget >= 0)
+			m_Interactions.Link(Id, PreviousTarget);
+		if(CurrentTarget >= 0 && CurrentTarget != PreviousTarget)
+			m_Interactions.Link(Id, CurrentTarget);
+		if(FutureTarget >= 0 && FutureTarget != CurrentTarget && FutureTarget != PreviousTarget)
+			m_Interactions.Link(Id, FutureTarget);
 	}
 
 	template<typename F>
 	void Publish(int Tick, int LocalId, bool All, F &&Read)
 	{
 		// 先收齐物理接触和跨拍挂钩，再决定需要提取哪些角色。后加入的桥接者也能连通整组。
-		AdvanceLinks(Tick, LocalId, All);
-		m_Linked.clear();
-		m_Interactions.VisitGroup(LocalId, [&](int Id) {
-			if(m_Present.contains(Id))
-				m_Linked.insert(Id);
-		});
+		CClientIdSet Linked;
+		m_Interactions.VisitGroup(LocalId, [&](int Id) { Linked.insert(Id); });
+		Linked &= m_Present;
+		AdvanceLinks(Tick, LocalId, All, Linked);
 		if(!All)
 		{
 			m_Present = m_Linked;
-			m_Releasing.VisitSnapshot([&](int Id) { m_Present.insert(Id); });
+			m_Present |= m_Releasing;
 		}
 		m_Present.VisitSnapshot([&](int Id) { Read(Id, m_aCharacters[Id]); });
 		m_LocalId = LocalId;

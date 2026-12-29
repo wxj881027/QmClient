@@ -280,6 +280,7 @@ void CSounds::OnInit()
 		try
 		{
 			m_pSoundJob = std::make_shared<CSoundLoading>(GameClient(), false);
+			m_pSoundJob->NotifyOnCompletion(UpdateSignal());
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -291,7 +292,7 @@ void CSounds::OnInit()
 			m_pSoundJob.reset();
 			CSoundLoading(GameClient(), false).Run();
 		}
-		else
+		else if(!UpdateSignal())
 			RequestUpdate();
 		GameClient()->m_Menus.RenderLoading(Localize("Loading DDNet Client"), Localize("Loading sound files"), 0);
 	}
@@ -320,10 +321,12 @@ bool CSounds::StartReload(const char *pSoundPack)
 	{
 		return false;
 	}
+	pJob->NotifyOnCompletion(UpdateSignal());
 	if(!Engine()->TryAddJob(pJob))
 		return false;
 	m_pReloadJob = std::move(pJob);
-	RequestUpdate();
+	if(!UpdateSignal())
+		RequestUpdate();
 	return true;
 }
 
@@ -401,7 +404,7 @@ void CSounds::OnUpdate()
 	if(InitialLoadFinished())
 		UpdateReload();
 	DispatchQueue();
-	SetUpdateActive(m_pSoundJob || m_pReloadJob || !m_Queue.Empty());
+	SetUpdateActive(!m_Queue.Empty() || (!UpdateSignal() && (m_pSoundJob || m_pReloadJob)));
 }
 
 void CSounds::OnRender()
@@ -409,7 +412,7 @@ void CSounds::OnRender()
 	// 镜头在绘制阶段更新。保留仅绘制时的交接机会，更新和绘制共用同一队列。
 	Sound()->SetListenerPosition(GameClient()->m_Camera.m_Center);
 	UpdateChannels();
-	if(m_pSoundJob || m_pReloadJob || !m_Queue.Empty())
+	if(!m_Queue.Empty() || (m_pSoundJob && m_pSoundJob->Finished()) || (m_pReloadJob && m_pReloadJob->Finished()))
 		OnUpdate();
 }
 

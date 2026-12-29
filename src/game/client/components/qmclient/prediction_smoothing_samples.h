@@ -6,8 +6,8 @@
 #include <engine/shared/protocol.h>
 
 #include <game/client/prediction/position_track.h>
+#include <game/client_id_set.h>
 
-#include <bitset>
 #include <span>
 
 // 时间窗口不能证明环槽仍属于请求的 tick。缺失一端时保持当前预测位置。
@@ -28,18 +28,24 @@ struct SQmPredictionSmoothingSample
 	vec2 m_BeforeRender;
 };
 
-// 校正只读取连续活跃的其他玩家。按快照编号采样，不能用推进前后的预测世界成员代替。
-template<typename TIds, typename TPosition>
+// 校正按快照编号顺序读取连续活跃的玩家。常规校正保留分身，额外对照步进排除分身。
+inline CClientIdSet QmSmoothingPeers(CClientIdSet Characters, const CClientIdSet &LastActive, int LocalId, int DummyId = -1)
+{
+	Characters &= LastActive;
+	Characters.erase(LocalId);
+	Characters.erase(DummyId);
+	return Characters;
+}
+
+template<typename TPosition>
 std::span<const SQmPredictionSmoothingSample> QmCapturePredictionSmoothing(
-	const TIds &Characters, const std::bitset<MAX_CLIENTS> &LastActive, int LocalId,
+	const CClientIdSet &Characters, const CClientIdSet &LastActive, int LocalId,
 	TPosition &&PositionOf, std::span<SQmPredictionSmoothingSample, MAX_CLIENTS> Samples)
 {
 	int Count = 0;
-	for(const int Id : Characters)
-	{
-		if(Id != LocalId && LastActive[Id])
-			Samples[Count++] = {Id, PositionOf(Id)};
-	}
+	QmSmoothingPeers(Characters, LastActive, LocalId).VisitSnapshot([&](int Id) {
+		Samples[Count++] = {Id, PositionOf(Id)};
+	});
 	return Samples.first(Count);
 }
 

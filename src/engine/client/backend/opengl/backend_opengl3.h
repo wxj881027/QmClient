@@ -228,16 +228,11 @@ protected:
 
 	TWGLuint m_QuadDrawIndexBufferId = 0;
 	unsigned int m_CurrentIndicesInBuffer;
-	TWGLuint m_BackbufferCaptureResolveFramebuffer = 0;
-	TWGLuint m_BackbufferCaptureResolveTexture = 0;
-	int m_BackbufferCaptureResolveWidth = 0;
-	int m_BackbufferCaptureResolveHeight = 0;
 	bool m_BackbufferCaptureMultisampleResolveSupported = false;
 
 	void BindRenderTargetTexture(TWGLuint Texture);
 	void DestroyBufferContainer(int Index, bool DeleteBOs = true);
-	void DestroyBackbufferCaptureResolveTarget();
-	bool EnsureBackbufferCaptureResolveTarget(int Width, int Height);
+	bool CreateBackbufferCaptureResolveTarget(int Width, int Height);
 
 	void AppendIndices(unsigned int NewIndicesCount);
 

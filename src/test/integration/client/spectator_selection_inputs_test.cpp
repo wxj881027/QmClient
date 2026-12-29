@@ -122,6 +122,84 @@ namespace
 	};
 }
 
+TEST_F(CSpectatorScene, PredictionFilterKeepsAbsentHookTargetsAndChecksOwnersOutsideTheView)
+{
+	m_Snap.m_LocalClientId = 0;
+	m_Snap.m_SpecInfo.m_Active = false;
+	m_Snap.m_aCharacters[0].m_Active = true;
+	m_Snap.m_aCharacters[64].m_Active = true;
+	CClientIdSet Registered, Missing;
+	for(int Id : {0, 63, 64})
+		Registered.insert(Id);
+	Missing.insert(63);
+
+	// 未发布关系时无法断言任何一名角色一定保留。
+	const auto Before = m_Scene.PredictionFilter(Registered, false);
+	EXPECT_EQ(Before.m_CheckCharacters, Registered);
+	EXPECT_TRUE(Before.m_CheckProjectiles);
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	const auto Team = m_Scene.PredictionFilter(Registered, false);
+	EXPECT_EQ(Team.m_CheckCharacters, Missing);
+	EXPECT_FALSE(Team.m_CheckProjectiles);
+
+	// 视野内均为队友，仍有可能存在视野外异队玩家发射的弹体。
+	m_Teams.Team(MAX_CLIENTS - 1, 2);
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	const auto Owner = m_Scene.PredictionFilter(Registered, false);
+	EXPECT_EQ(Owner.m_CheckCharacters, Missing);
+	EXPECT_TRUE(Owner.m_CheckProjectiles);
+	m_Teams.Team(MAX_CLIENTS - 1, 0);
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	EXPECT_FALSE(m_Scene.PredictionFilter(Registered, false).m_CheckProjectiles);
+
+	const auto Practice = m_Scene.PredictionFilter(Registered, true);
+	EXPECT_EQ(Practice.m_CheckCharacters, Registered);
+	EXPECT_TRUE(Practice.m_CheckProjectiles);
+	m_Scene.Invalidate();
+	EXPECT_EQ(m_Scene.PredictionFilter(Registered, false).m_CheckCharacters, Registered);
+}
+
+TEST_F(CSpectatorScene, PredictionFilterFollowsLocalDummyAndSpectatorTeamChanges)
+{
+	m_Snap.m_LocalClientId = 1;
+	m_Snap.m_SpecInfo.m_Active = false;
+	m_Teams.Team(1, 3);
+	m_Teams.Team(64, 7);
+	CClientIdSet Registered;
+	for(int Id : {1, 64})
+	{
+		m_Snap.m_aCharacters[Id].m_Active = true;
+		Registered.insert(Id);
+	}
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	const auto Main = m_Scene.PredictionFilter(Registered, false);
+	EXPECT_FALSE(Main.m_CheckCharacters.contains(1));
+	EXPECT_TRUE(Main.m_CheckCharacters.contains(64));
+	m_Snap.m_LocalClientId = 64;
+	m_Scene.Publish(m_Snap, m_Clients, m_Teams);
+	const auto Dummy = m_Scene.PredictionFilter(Registered, false);
+	EXPECT_TRUE(Dummy.m_CheckCharacters.contains(1));
+	EXPECT_FALSE(Dummy.m_CheckCharacters.contains(64));
+
+	m_Snap.m_SpecInfo.m_Active = true;
+	m_Snap.m_SpecInfo.m_SpectatorId = 1;
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	EXPECT_EQ(m_Scene.PredictionFilter(Registered, false).m_CheckCharacters, Main.m_CheckCharacters);
+	m_Teams.Team(64, 3);
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	EXPECT_TRUE(m_Scene.PredictionFilter(Registered, false).m_CheckCharacters.empty());
+	m_Clients[1].m_Solo = true;
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	EXPECT_EQ(m_Scene.PredictionFilter(Registered, false).m_CheckCharacters, Main.m_CheckCharacters);
+
+	m_Snap.m_SpecInfo.m_SpectatorId = SPEC_FREEVIEW;
+	m_Scene.RefreshTeams(m_Snap, m_Clients, m_Teams);
+	const auto Free = m_Scene.PredictionFilter(Registered, false);
+	EXPECT_TRUE(Free.m_CheckCharacters.empty());
+	EXPECT_FALSE(Free.m_CheckProjectiles);
+	EXPECT_TRUE(m_Scene.PredictionFilter({}, false).m_CheckCharacters.empty());
+}
+
 TEST_F(CSpectatorScene, UsesCurrentScenePositionsAndSpecFallbackWithoutActivePlayerInfo)
 {
 	m_Snap.m_aCharacters[7].m_Active = true;

@@ -1879,6 +1879,8 @@ void CGameClient::SyncQmCustomFontWeight()
 void CGameClient::RefreshStreamerSkinPrivacyAfterStateChange()
 {
 	const uint64_t FriendsRevision = Friends() != nullptr ? Friends()->Revision() : 0;
+	if(m_LastStreamerFriendsRevision != FriendsRevision)
+		m_QmFriendLastSeen.RequestUpdate();
 	if(m_LastStreamerHideSkins == g_Config.m_QmStreamerHideSkins &&
 		m_LastWarListBlockEnemies == g_Config.m_QmWarListBlockEnemies &&
 		(!g_Config.m_QmWarListBlockEnemies || m_LastWarListPrivacyRevision == m_WarList.Revision()) &&
@@ -2309,15 +2311,6 @@ void CGameClient::ResumeServerPrediction()
 	RequestPredictionRefresh();
 }
 
-static void DiscardPredictionWorld(CGameWorld &World, bool KeepEvents = false)
-{
-	World.Clear();
-	if(!KeepEvents)
-		World.m_PredictedEvents.Clear();
-	World.InitSwitchers(0);
-	World.m_GameTick = 0;
-}
-
 static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPlayerMotion &Motion, bool KeepEvents)
 {
 	Scene.DiscardPredictionView();
@@ -2328,10 +2321,10 @@ static void DiscardPredictionView(CGameClient &Game, CClientScene &Scene, CPlaye
 	Game.m_NewPredictedTick = false;
 	Game.Client()->m_IsLocalFrozen = false;
 	// 只切换连接时仍在同一场游戏中，保留已经播放的事件，防止服务器确认时重复触发。
-	DiscardPredictionWorld(Game.m_PredictedWorld, KeepEvents);
-	DiscardPredictionWorld(Game.m_FastInputWorld);
-	DiscardPredictionWorld(Game.m_ExtraPredictedWorld);
-	DiscardPredictionWorld(Game.m_PredSmoothingWorld);
+	Game.m_PredictedWorld.DiscardPrediction(KeepEvents);
+	Game.m_FastInputWorld.DiscardPrediction();
+	Game.m_ExtraPredictedWorld.DiscardPrediction();
+	Game.m_PredSmoothingWorld.DiscardPrediction();
 	Game.m_PredictedChar.Reset();
 	Game.m_PredictedPrevChar.Reset();
 	for(int i = 0; i < MAX_CLIENTS; ++i)
@@ -2451,11 +2444,11 @@ void CGameClient::OnReset()
 	m_GameWorld.m_PredictedEvents.Clear();
 	m_GameWorld.m_WorldConfig.m_InfiniteAmmo = true;
 	if(!m_PredictedWorld.CopyWorld(&m_GameWorld))
-		DiscardPredictionWorld(m_PredictedWorld);
+		m_PredictedWorld.DiscardPrediction();
 	m_PreviousPrediction.Clear();
-	DiscardPredictionWorld(m_FastInputWorld);
-	DiscardPredictionWorld(m_ExtraPredictedWorld);
-	DiscardPredictionWorld(m_PredSmoothingWorld);
+	m_FastInputWorld.DiscardPrediction();
+	m_ExtraPredictedWorld.DiscardPrediction();
+	m_PredSmoothingWorld.DiscardPrediction();
 
 	std::fill(std::begin(m_aDDRaceMsgSent), std::end(m_aDDRaceMsgSent), false);
 	std::fill(std::begin(m_aShowOthers), std::end(m_aShowOthers), SHOW_OTHERS_NOT_SET);
@@ -5706,11 +5699,12 @@ bool CGameClient::PrepareSnapshotPrediction(int Tick, bool TrackShots)
 		auto &Player = m_aClients[Id];
 		const auto &Snap = m_Snap.m_aCharacters[Id];
 		// 连续同拍保留 T-1。换视角、重生或跳过多个 tick 时不能借用旧角色的起点。
-		if(Shift && Snap.m_Active && m_PlayerMotion.Active()[Id])
+		const bool Continuous = Snap.m_Active && m_PlayerMotion.Active().contains(Id);
+		if(Shift && Continuous)
 			Player.m_PrevPredicted = Player.m_Predicted;
-		else if(!KeepPrevious || !Snap.m_Active || !m_PlayerMotion.Active()[Id])
-			Player.m_PrevPredicted = Actor.GetCore();
 		Player.m_Predicted = Actor.GetCore();
+		if(!Continuous || (!KeepPrevious && !Shift))
+			Player.m_PrevPredicted = Player.m_Predicted;
 		Player.m_RegularPredicted = SRegularPrediction::Capture(*Actor.Core());
 		m_PlayerMotion.RecordCore(Id, Tick, *Actor.Core());
 	});
@@ -5779,7 +5773,7 @@ void CGameClient::OnPredict()
 	if(SmoothPlayers)
 	{
 		const CScenePositionSampler Sampler(*this, m_PlayerMotion, m_InputPreview);
-		Samples = QmCapturePredictionSmoothing(m_Scene.Characters(), m_PlayerMotion.Active(), m_Snap.m_LocalClientId, [&Sampler](int Id) { return Sampler.Smooth(Id); }, aSamples);
+		Samples = QmCapturePredictionSmoothing(m_Scene.Characters().Members(), m_PlayerMotion.Active(), m_Snap.m_LocalClientId, [&Sampler](int Id) { return Sampler.Smooth(Id); }, aSamples);
 	}
 
 	const int LocalTee = g_Config.m_ClDummy ^ m_IsDummySwapping;
@@ -5858,17 +5852,21 @@ void CGameClient::OnPredict()
 			m_Collision.SetQmAxiomQuadTick(Client()->GameTick(g_Config.m_ClDummy), Client()->GameTickSpeed());
 		if(!m_PredictedWorld.CopyWorldKeepingEvents(m_GameWorld))
 			return;
-		// 队伍、角色有效期和观察目标只在这份快照的起点过滤一次。
-		for(const int i : m_PredictedWorld.CharacterIds())
+		// 已在当前快照出现的同队角色一定保留。其余仍按原编号顺序销毁，保留挂接和快照回写。
+		const auto Filter = m_Scene.PredictionFilter(m_PredictedWorld.CharacterIds(), m_FastPractice.Enabled());
+		for(const int i : Filter.m_CheckCharacters)
 			if(CCharacter *pChar = m_PredictedWorld.GetCharacterById(i))
 				if((!m_Snap.m_aCharacters[i].m_Active && pChar->SnapTicks() > 10) || IsOtherTeam(i))
 					pChar->Destroy();
 
-		CGameWorld::CEntityIterator Iterator(&m_PredictedWorld, CGameWorld::ENTTYPE_PROJECTILE);
-		Iterator.AllowEntityRemoval();
-		while(CProjectile *pProj = static_cast<CProjectile *>(Iterator.Next()))
-			if(IsOtherTeam(pProj->GetOwner()))
-				pProj->Destroy();
+		if(Filter.m_CheckProjectiles)
+		{
+			CGameWorld::CEntityIterator Iterator(&m_PredictedWorld, CGameWorld::ENTTYPE_PROJECTILE);
+			Iterator.AllowEntityRemoval();
+			while(CProjectile *pProj = static_cast<CProjectile *>(Iterator.Next()))
+				if(IsOtherTeam(pProj->GetOwner()))
+					pProj->Destroy();
+		}
 	}
 	const double BaseCopyMs = PhaseTimer.ElapsedMs();
 
@@ -6162,7 +6160,7 @@ void CGameClient::OnPredict()
 
 	// 关闭快速输入时释放上次外推或练习视觉副本，避免长期持有整套实体和缓冲。
 	if(!ForkFastInput && m_FastInputWorld.GameTick() != 0)
-		DiscardPredictionWorld(m_FastInputWorld);
+		m_FastInputWorld.DiscardPrediction();
 
 	// 单纯调整快速输入不会改变常规世界，反卡只依赖常规状态和冻结延迟。
 	if(g_Config.m_QmRemoveAnti)
@@ -6172,7 +6170,7 @@ void CGameClient::OnPredict()
 			return;
 	}
 	else if(m_ExtraPredictedWorld.GameTick() != 0)
-		DiscardPredictionWorld(m_ExtraPredictedWorld);
+		m_ExtraPredictedWorld.DiscardPrediction();
 
 	// 新快照到达才校正。渲染帧之间的多次预览不能改变比较基准或累计误差。
 	if(SmoothPlayers)
@@ -6220,7 +6218,11 @@ void CGameClient::OnPredict()
 				      m_PredictionPrefix.InputsMatch(SmoothTick - FirstTick, pInputData, pDummyInputData) &&
 				      m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed);
 		ReusedSmoothStep = SameStep;
-		if(!SameStep)
+		auto &Baseline = SameStep ? m_PredictedWorld : m_PredSmoothingWorld;
+		auto Peers = QmSmoothingPeers(m_Scene.Characters().Members(), m_PlayerMotion.Active(), m_Snap.m_LocalClientId, m_PredictedDummyId);
+		Peers &= Baseline.CharacterIds();
+		// 对照步进不会新增角色。无人读取时仍保留随机流与调试事件。
+		if(!SameStep && (!Peers.empty() || Baseline.m_Core.m_pPrng || g_Config.m_Debug || g_Config.m_DbgPredictEvents))
 		{
 			const bool DummyFirst = pSmoothDummyChar && pSmoothDummyChar->GetCid() < pSmoothLocalChar->GetCid();
 			SPredictionInputs{pInputData, pDummyInputData, DummyFirst}.Apply(
@@ -6228,28 +6230,25 @@ void CGameClient::OnPredict()
 			m_PredSmoothingWorld.Tick();
 		}
 
-		const int Slot = g_Config.m_ClDummy;
-		const auto Comparison = CPlayerMotion::SComparison::Sample(Client()->PrevGameTick(Slot), Client()->IntraGameTickSincePrev(Slot),
-			FinalTickRegular, Client()->GameTickSpeed(), Client()->GetPredictionTime(), g_Config.m_QmAntiPingUncertaintyScale,
-			g_Config.m_QmAntiPingNegativeBuffer != 0, g_Config.m_QmAntiPingStableDirection != 0);
-		auto &Baseline = SameStep ? m_PredictedWorld : m_PredSmoothingWorld;
-		for(const int Id : m_Scene.Characters())
+		if(!Peers.empty())
 		{
-			if(!m_PlayerMotion.Active()[Id] || Id == m_PredictedDummyId || Id == m_Snap.m_LocalClientId)
-				continue;
-			if(const auto *pChar = Baseline.GetCharacterById(Id))
-				m_PlayerMotion.Compare(Id, Comparison, m_aClients[Id].m_RegularPredicted.m_Pos, pChar->Core()->m_Pos);
+			const int Slot = g_Config.m_ClDummy;
+			const auto Comparison = CPlayerMotion::SComparison::Sample(Client()->PrevGameTick(Slot), Client()->IntraGameTickSincePrev(Slot),
+				FinalTickRegular, Client()->GameTickSpeed(), Client()->GetPredictionTime(), g_Config.m_QmAntiPingUncertaintyScale,
+				g_Config.m_QmAntiPingNegativeBuffer != 0, g_Config.m_QmAntiPingStableDirection != 0);
+			Peers.VisitSnapshot([&](int Id) {
+				if(const auto *pChar = Baseline.GetCharacterById(Id))
+					m_PlayerMotion.Compare(Id, Comparison, m_aClients[Id].m_RegularPredicted.m_Pos, pChar->Core()->m_Pos);
+			});
 		}
 	}
 	if(SmoothPeers && Advanced && !SmoothingReady)
 	{
 		// 辅助画面取样失败不能使本拍已完成的本人预测失效，也不能再借用复制前的指针。
-		SmoothingReady = m_PredSmoothingWorld.CopyWorldForSimulation(m_PredictedWorld);
-		if(!SmoothingReady)
-			DiscardPredictionWorld(m_PredSmoothingWorld);
+		SmoothingReady = m_PredSmoothingWorld.RefreshSmoothingBaseline(m_PredictedWorld, m_FastPractice.Enabled());
 	}
 	else if(!SmoothPeers && m_PredSmoothingWorld.GameTick() != 0)
-		DiscardPredictionWorld(m_PredSmoothingWorld);
+		m_PredSmoothingWorld.DiscardPrediction();
 
 	m_PlayerMotion.Publish(m_Scene.Characters(), Advanced, [&](int Id) { return m_aClients[Id].m_Predicted.m_Pos; });
 

@@ -674,18 +674,21 @@ void CNetTokenCache::SendPacketConnless(CNetChunk *pChunk)
 		return;
 	}
 
-	if(pChunk->m_Address.type & (NETTYPE_IPV4 | NETTYPE_IPV6))
+	const TOKEN Request = GenerateToken();
+	if(pChunk->m_Address.type & FAMILIES)
 	{
 		// 双栈共用一次入队和一份有效载荷，收到回复后各自清除已发送的地址族。
 		try
 		{
-			CConnlessPacketInfo Packet{pChunk->m_Address, Now() + time_freq() * NET_TOKENCACHE_PACKETEXPIRY, {}};
+			CConnlessPacketInfo Packet{pChunk->m_Address, Now() + time_freq() * NET_TOKENCACHE_PACKETEXPIRY, Request, {}};
 			if(pChunk->m_DataSize)
 			{
 				const auto *pBytes = static_cast<const unsigned char *>(pChunk->m_pData);
 				Packet.m_vData.assign(pBytes, pBytes + pChunk->m_DataSize);
 			}
 			m_vPackets.push_back(std::move(Packet));
+			IndexPacket(m_vPackets.size() - 1);
+			++m_LivePackets;
 		}
 		catch(const std::bad_alloc &)
 		{
@@ -693,16 +696,81 @@ void CNetTokenCache::SendPacketConnless(CNetChunk *pChunk)
 			return;
 		}
 	}
-	FetchToken(&pChunk->m_Address);
+	if(m_pTransport)
+		m_pTransport->Request(pChunk->m_Address, Request);
+	else
+		CNetBase::SendControlMsgWithToken7(m_Socket, &pChunk->m_Address, NET_TOKEN_NONE, 0, protocol7::NET_CTRLMSG_TOKEN, Request, true);
 }
 
-void CNetTokenCache::FetchToken(NETADDR *pAddr)
+void CNetTokenCache::IndexPacket(size_t Position)
 {
-	const TOKEN Request = GenerateToken();
-	if(m_pTransport)
-		m_pTransport->Request(*pAddr, Request);
+	auto &Packet = m_vPackets[Position];
+	auto &Queue = m_aPacketQueues[(Packet.m_Addr.type & NETTYPE_LINK_BROADCAST) ? BROADCAST_BUCKET : Packet.m_Request % BROADCAST_BUCKET];
+	Packet.m_Next = 0;
+	if(Queue.m_Last)
+		m_vPackets[Queue.m_Last - 1].m_Next = Position + 1;
 	else
-		CNetBase::SendControlMsgWithToken7(m_Socket, pAddr, NET_TOKEN_NONE, 0, protocol7::NET_CTRLMSG_TOKEN, Request, true);
+		Queue.m_First = Position + 1;
+	Queue.m_Last = Position + 1;
+}
+
+void CNetTokenCache::DeliverPackets(const NETADDR &Addr, TOKEN Token, std::optional<TOKEN> Request, int64_t CurrentTime)
+{
+	const unsigned Family = Addr.type & FAMILIES;
+	if(Family != NETTYPE_IPV4 && Family != NETTYPE_IPV6)
+		return;
+
+	NETADDR Broadcast = NETADDR_ZEROED;
+	Broadcast.port = Addr.port;
+	Broadcast.type = (Addr.type & ~(NETTYPE_WEBSOCKET_IPV4 | NETTYPE_WEBSOCKET_IPV6)) | NETTYPE_LINK_BROADCAST;
+
+	// 同一回复可能同时命中单播和局域网查询。按原入队次序合并两个桶，其他请求无需扫描或搬移。
+	size_t Direct = Request ? m_aPacketQueues[*Request % BROADCAST_BUCKET].m_First : 0;
+	size_t Lan = m_aPacketQueues[BROADCAST_BUCKET].m_First;
+	while(Direct || Lan)
+	{
+		const bool IsLan = Lan && (!Direct || Lan < Direct);
+		size_t &Link = IsLan ? Lan : Direct;
+		auto &Packet = m_vPackets[Link - 1];
+		Link = Packet.m_Next;
+		if(!(Packet.m_Addr.type & Family) || Packet.m_Expiry <= CurrentTime)
+			continue;
+
+		NETADDR Target = Packet.m_Addr;
+		Target.type = (Target.type & ~FAMILIES) | Family;
+		if(IsLan ? Target != Broadcast : (Target != Addr || Packet.m_Request != *Request))
+			continue;
+
+		Packet.m_Addr.type &= ~Family;
+		if(!(Packet.m_Addr.type & FAMILIES))
+			--m_LivePackets;
+		Send(Target, Packet.m_vData, Token);
+	}
+	ReclaimPackets(CurrentTime);
+}
+
+void CNetTokenCache::ReclaimPackets(int64_t CurrentTime)
+{
+	// 按到期顺序跳过已发和过期的前缀，失效项至少占一半时再集中回收并重建下标。
+	while(m_FirstPacket < m_vPackets.size())
+	{
+		auto &Packet = m_vPackets[m_FirstPacket];
+		if(Packet.m_Addr.type & FAMILIES)
+		{
+			if(Packet.m_Expiry > CurrentTime)
+				break;
+			Packet.m_Addr.type &= ~FAMILIES;
+			--m_LivePackets;
+		}
+		++m_FirstPacket;
+	}
+	if(m_LivePackets > m_vPackets.size() / 2)
+		return;
+	std::erase_if(m_vPackets, [](const CConnlessPacketInfo &Packet) { return !(Packet.m_Addr.type & FAMILIES); });
+	m_FirstPacket = 0;
+	m_aPacketQueues.fill({});
+	for(size_t i = 0; i < m_vPackets.size(); ++i)
+		IndexPacket(i);
 }
 
 void CNetTokenCache::IndexToken(size_t Position)
@@ -712,46 +780,18 @@ void CNetTokenCache::IndexToken(size_t Position)
 	Entry.m_Previous = std::exchange(Head, Position + 1);
 }
 
-void CNetTokenCache::AddToken(const NETADDR *pAddr, TOKEN Token)
+void CNetTokenCache::AddToken(const NETADDR *pAddr, TOKEN Token, std::optional<TOKEN> Request)
 {
 	if(Token == NET_TOKEN_NONE)
 		return;
 
-	constexpr unsigned Families = NETTYPE_IPV4 | NETTYPE_IPV6;
-	const unsigned Family = pAddr->type & Families;
-	if(!m_vPackets.empty() && (Family == NETTYPE_IPV4 || Family == NETTYPE_IPV6))
-	{
-		NETADDR NullAddr = NETADDR_ZEROED;
-		NullAddr.port = pAddr->port;
-		NullAddr.type = (pAddr->type & ~(NETTYPE_WEBSOCKET_IPV4 | NETTYPE_WEBSOCKET_IPV6)) | NETTYPE_LINK_BROADCAST;
-
-		// 仍只匹配原来的广播目标，严格按请求顺序发送。幸存的记录最多移动一次。
-		size_t Kept = 0;
-		for(auto &Packet : m_vPackets)
-		{
-			if(Packet.m_Addr.type & Family)
-			{
-				NETADDR Target = Packet.m_Addr;
-				Target.type = (Target.type & ~Families) | Family;
-				if(Target == NullAddr)
-				{
-					Send(Target, Packet.m_vData, Token);
-					Packet.m_Addr.type &= ~Family;
-				}
-			}
-			if(Packet.m_Addr.type & Families)
-			{
-				if(&m_vPackets[Kept] != &Packet)
-					m_vPackets[Kept] = std::move(Packet);
-				++Kept;
-			}
-		}
-		m_vPackets.resize(Kept);
-	}
+	const int64_t CurrentTime = Now();
+	if(!m_vPackets.empty())
+		DeliverPackets(*pAddr, Token, Request, CurrentTime);
 
 	try
 	{
-		m_vTokens.push_back({*pAddr, Token, Now() + time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY, 0});
+		m_vTokens.push_back({*pAddr, Token, CurrentTime + time_freq() * NET_TOKENCACHE_ADDRESSEXPIRY, 0});
 		IndexToken(m_vTokens.size() - 1);
 	}
 	catch(const std::bad_alloc &)
@@ -805,11 +845,6 @@ void CNetTokenCache::Update()
 				IndexToken(i);
 		}
 	}
-	if(!m_vPackets.empty() && m_vPackets.front().m_Expiry <= CurrentTime)
-	{
-		const auto FirstLive = std::find_if(m_vPackets.begin(), m_vPackets.end(), [CurrentTime](const CConnlessPacketInfo &Packet) {
-			return Packet.m_Expiry > CurrentTime;
-		});
-		m_vPackets.erase(m_vPackets.begin(), FirstLive);
-	}
+	if(!m_vPackets.empty() && m_vPackets[m_FirstPacket].m_Expiry <= CurrentTime)
+		ReclaimPackets(CurrentTime);
 }

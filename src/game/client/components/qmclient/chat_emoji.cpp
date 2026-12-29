@@ -17,8 +17,13 @@ void CQmChatEmoji::EnsureTextureLoaded(EQmChatEmoji Emoji) const
 void CQmChatEmoji::StartNextLoad() const
 {
 	m_LoadState.TryStart([&](EQmChatEmoji Emoji) { return QmCreateChatEmojiLoadJob(Storage(), Emoji); },
-		[&](const std::shared_ptr<CQmChatEmojiLoadJob> &pJob) { return Engine() && Engine()->TryAddJob(pJob); });
-	SetUpdateActive(m_LoadState.Job() || m_LoadState.PendingCount() != 0);
+		[&](const std::shared_ptr<CQmChatEmojiLoadJob> &pJob) {
+			pJob->NotifyOnCompletion(UpdateSignal());
+			return Engine() && Engine()->TryAddJob(pJob);
+		});
+	// 解码交给任务池。已解码但本帧没有上传额度的纹理保留到下一轮。
+	const auto &pJob = m_LoadState.Job();
+	SetUpdateActive(pJob ? !UpdateSignal() || pJob->Finished() : m_LoadState.PendingCount() != 0);
 }
 
 void CQmChatEmoji::OnUpdate()

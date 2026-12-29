@@ -9,15 +9,16 @@
 TEST(QmPredictionSmoothing, CapturesOnlyRemoteSurvivorsInOriginalOrderBeforePrediction)
 {
 	const int Last = MAX_CLIENTS - 1;
-	const int aCharacters[] = {0, 1, 3, Last};
-	std::bitset<MAX_CLIENTS> aLastActive;
+	CClientIdSet Characters, LastActive;
+	for(int Id : {0, 1, 3, Last})
+		Characters.insert(Id);
 	for(int Id : {0, 2, 3, Last})
-		aLastActive.set(Id);
+		LastActive.insert(Id);
 
 	std::vector<int> vReads;
 	vec2 Offset(1.5f, -0.25f);
 	SQmPredictionSmoothingSample aSamples[MAX_CLIENTS];
-	const auto Samples = QmCapturePredictionSmoothing(aCharacters, aLastActive, 3, [&](int Id) {
+	const auto Samples = QmCapturePredictionSmoothing(Characters, LastActive, 3, [&](int Id) {
 		vReads.push_back(Id);
 		return Offset + vec2(Id, Id); }, aSamples);
 
@@ -32,21 +33,55 @@ TEST(QmPredictionSmoothing, CapturesOnlyRemoteSurvivorsInOriginalOrderBeforePred
 
 TEST(QmPredictionSmoothing, ReusedStorageDoesNotExposePreviousPlayers)
 {
-	std::vector<int> aCharacters;
-	std::bitset<MAX_CLIENTS> aLastActive;
-	aLastActive.set();
-	for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-		aCharacters.push_back(Id);
+	auto Characters = CClientIdSet::All();
+	const auto LastActive = CClientIdSet::All();
 	SQmPredictionSmoothingSample aSamples[MAX_CLIENTS];
 	const auto PositionOf = [](int Id) { return vec2(Id, -Id); };
-	const auto Full = QmCapturePredictionSmoothing(aCharacters, aLastActive, 0, PositionOf, aSamples);
+	const auto Full = QmCapturePredictionSmoothing(Characters, LastActive, 0, PositionOf, aSamples);
 	ASSERT_EQ(Full.size(), MAX_CLIENTS - 1u);
 	EXPECT_EQ(Full.front().m_ClientId, 1);
 	EXPECT_EQ(Full.back().m_ClientId, MAX_CLIENTS - 1);
 
-	aCharacters.clear();
-	const auto Empty = QmCapturePredictionSmoothing(aCharacters, aLastActive, 0, PositionOf, aSamples);
+	Characters.clear();
+	const auto Empty = QmCapturePredictionSmoothing(Characters, LastActive, 0, PositionOf, aSamples);
 	EXPECT_TRUE(Empty.empty());
+}
+
+TEST(QmPredictionSmoothing, LocalSwapAndNewSlotsOnlyCompareExistingPeers)
+{
+	CClientScene::CIds Previous, Current;
+	for(int Id : {0, 63, 64, MAX_CLIENTS - 1})
+		Previous.Add(Id);
+	for(int Id : {0, 1, 63, 64})
+		Current.Add(Id);
+	CPlayerMotion Motion;
+	Motion.Publish(Previous, true, [](int Id) { return vec2(Id, 1); });
+
+	const auto Ordinary = QmSmoothingPeers(Current.Members(), Motion.Active(), 0);
+	EXPECT_TRUE(Ordinary.contains(64));
+	const auto Main = QmSmoothingPeers(Current.Members(), Motion.Active(), 0, 64);
+	const auto Dummy = QmSmoothingPeers(Current.Members(), Motion.Active(), 64, 0);
+	EXPECT_EQ(Main, Dummy);
+	ASSERT_FALSE(Main.empty());
+	EXPECT_TRUE(Main.contains(63));
+	EXPECT_FALSE(Main.contains(0));
+	EXPECT_FALSE(Main.contains(64));
+	EXPECT_FALSE(Main.contains(1));
+	EXPECT_FALSE(Main.contains(MAX_CLIENTS - 1));
+
+	// 其他队伍的角色可见，但对照世界没有对应角色。重新瞄准不会让新加入者提前参与比较。
+	auto Readers = Main;
+	CClientIdSet Registered;
+	Registered.insert(0);
+	Registered.insert(64);
+	Readers &= Registered;
+	EXPECT_TRUE(Readers.empty());
+	Motion.Publish(Current, false, [](int Id) { return vec2(Id, 2); });
+	EXPECT_EQ(QmSmoothingPeers(Current.Members(), Motion.Active(), 0, 64), Main);
+	Motion.Reset(63);
+	EXPECT_TRUE(QmSmoothingPeers(Current.Members(), Motion.Active(), 0, 64).empty());
+	Motion.Publish(Current, true, [](int Id) { return vec2(Id, 3); });
+	EXPECT_TRUE(QmSmoothingPeers(Current.Members(), Motion.Active(), 0, 64).contains(1));
 }
 
 TEST(QmPredictionSmoothing, MotionCrossesRingBoundaryAndCountsStationarySamples)
@@ -130,7 +165,7 @@ TEST(PlayerMotion, FirstPredictionStartsAtThePublishedPositionAndSlotReuseClears
 	EXPECT_EQ(Motion.Position(5, 1.0f), vec2(110, 10));
 	Motion.Reset(5, {7, 3});
 	EXPECT_FALSE(Motion.Filtered(5));
-	EXPECT_FALSE(Motion.Active()[5]);
+	EXPECT_FALSE(Motion.Active().contains(5));
 	EXPECT_EQ(Motion.Position(5, 0.0f), vec2(7, 3));
 	EXPECT_EQ(Motion.Track(5).At(10).m_Tick, 0);
 }

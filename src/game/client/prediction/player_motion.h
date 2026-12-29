@@ -6,8 +6,9 @@
 
 #include <engine/shared/protocol.h>
 
+#include <game/client_id_set.h>
+
 #include <array>
-#include <bitset>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -56,8 +57,8 @@ private:
 	std::array<vec2, MAX_CLIENTS> m_aPrevious{};
 	std::array<std::array<SAxis, 2>, MAX_CLIENTS> m_aCorrections{};
 	std::array<SFiltered, MAX_CLIENTS> m_aFiltered{};
-	std::bitset<MAX_CLIENTS> m_Active;
-	std::bitset<MAX_CLIENTS> m_Filtered;
+	CClientIdSet m_Active;
+	CClientIdSet m_Filtered;
 	std::optional<uint64_t> m_CorrectedScene;
 
 public:
@@ -97,9 +98,9 @@ public:
 	void FinishCorrection(uint64_t Scene) { m_CorrectedScene = Scene; }
 	void Correct(int Id, const SCorrection &Time, vec2 Current, vec2 Previous, vec2 Predicted, vec2 Rendered, vec2 Snapshot);
 	float AxisProgress(int Id, int Axis, int64_t Now) const;
-	void BeginComparison() { m_Filtered.reset(); }
+	void BeginComparison() { m_Filtered.clear(); }
 	void Compare(int Id, const SComparison &Time, vec2 Current, vec2 PriorPrediction);
-	bool Filtered(int Id) const { return m_Filtered[Id]; }
+	bool Filtered(int Id) const { return m_Filtered.contains(Id); }
 	vec2 Position(int Id, float Intra) const { return mix(m_aFiltered[Id].m_Previous, m_aFiltered[Id].m_Current, Intra); }
 };
 

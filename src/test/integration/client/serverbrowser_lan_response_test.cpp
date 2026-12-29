@@ -65,6 +65,26 @@ namespace
 	};
 }
 
+TEST_F(ServerBrowserLanResponse, WaitForQueriesOnlyUntilTheListDrainsOrTheLanWindowEnds)
+{
+	const auto Old = Bridge();
+	Publish({Old});
+	auto *pEntry = m_Browser.Find(Old.m_aAddresses[0]);
+	ASSERT_NE(pEntry, nullptr);
+	pEntry->m_Info.m_Location = CServerInfo::LOC_CHINA;
+	pEntry->m_Info.m_LatencyIsEstimated = true;
+	EXPECT_FALSE(m_Browser.AwaitingUdpReplies(m_Now));
+	m_Browser.RequestServerPing(Old.m_aAddresses[0]);
+	EXPECT_TRUE(m_Browser.AwaitingUdpReplies(m_Now));
+	CServerBrowserTestAccess::ReleaseQueuedRequest(m_Browser);
+	EXPECT_FALSE(m_Browser.AwaitingUdpReplies(m_Now));
+
+	CServerBrowserTestAccess::SetLan(m_Browser, &m_NetClient, m_Now);
+	const int64_t End = m_Now + time_freq() * NET_TOKENCACHE_PACKETEXPIRY;
+	EXPECT_TRUE(m_Browser.AwaitingUdpReplies(End - 1));
+	EXPECT_FALSE(m_Browser.AwaitingUdpReplies(End));
+}
+
 TEST_F(ServerBrowserLanResponse, RefreshAfterClosingContactSocketClearsPreviousResults)
 {
 	Publish({Bridge()});

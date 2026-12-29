@@ -1416,10 +1416,9 @@ void CQmClient::ApplyQmRealtimeUsersSync(const SQmRealtimeMessage &Message)
 	char aServer[NETADDR_MAXSTRSIZE] = "";
 	if(Client()->State() == IClient::STATE_ONLINE && Client()->ServerAddress())
 		net_addr_str(Client()->ServerAddress(), aServer, sizeof(aServer), true);
-	if(m_QmRealtimeUsersState.ApplyAndPublish(Message.m_pPayload.get(), aServer, [this](SQmClientUsersParseResult Result, int LeaseSeconds) {
-		   return ApplyQmClientUsersResult(Result, time_get() + LeaseSeconds * time_freq());
-	   }) != CQmRealtimeUsersState::EApplyResult::APPLIED)
+	if(m_QmRealtimeUsersState.ApplyAndPublish(Message.m_pPayload.get(), aServer, [this](SQmClientUsersParseResult Result, int LeaseSeconds) { return ApplyQmClientUsersResult(Result, time_get() + LeaseSeconds * time_freq()); }, m_DistributionFromUsersSync) != CQmRealtimeUsersState::EApplyResult::APPLIED)
 		return;
+	m_DistributionFromUsersSync = true;
 	// 增量必须依次合并，不能像完整快照一样只留下最后一条等待异步解析。
 	m_pQmRealtimeUsersPayload.reset();
 	m_pQmClientUsersParseJob = nullptr;
@@ -2793,9 +2792,11 @@ bool CQmClient::ApplyQmClientUsersResult(SQmClientUsersParseResult &Result, int6
 		return false;
 	}
 
-	if(!PushQmClientServerCounts(Result.m_vServerDistribution))
+	if(!Result.m_KeepPublishedServers && !PushQmClientServerCounts(Result.m_vServerDistribution))
 		return false;
 	m_QmClientDistribution.Apply(Result, ExpireTick);
+	// 旧版完整名单也会走这里。只有现代名单成功提交后，下一次续租才可以复用这份分布。
+	m_DistributionFromUsersSync = false;
 	GameClient()->ClearQ1menGSyncMarks();
 	GameClient()->ClearQmVoiceSyncMarks();
 	if(!m_QmClientDistributionSuccessLatched)

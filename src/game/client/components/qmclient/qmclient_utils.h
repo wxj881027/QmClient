@@ -90,6 +90,8 @@ struct SQmClientUsersParseResult
 	std::vector<SQmClientRecognitionMark> m_vLocalServerMarks;
 	int m_OnlineUserCount = 0;
 	int m_OnlineDummyCount = 0;
+	// 同源续租和仅含玩家的增量不再重发服务器数组，计数与本服身份仍按本次消息更新。
+	bool m_KeepPublishedServers = false;
 };
 
 bool ParseQmClientUsersJson(const json_value *pRoot, const char *pServerAddress, SQmClientUsersParseResult &OutResult);

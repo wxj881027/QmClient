@@ -233,7 +233,11 @@ void CNetConnection::SendConnect()
 {
 	if(m_Sixup)
 	{
-		SendControlWithToken7(NET_CTRLMSG_CONNECT, m_SecurityToken);
+		// 0.7 的首次请求或回包也会丢失。复用本次连接的地址和令牌，保留原超时起点。
+		if(State() == EState::WANT_TOKEN)
+			SendControlWithToken7(protocol7::NET_CTRLMSG_TOKEN, NET_TOKEN_NONE);
+		else
+			SendControlWithToken7(NET_CTRLMSG_CONNECT, m_SecurityToken);
 		return;
 	}
 
@@ -326,8 +330,8 @@ int CNetConnection::Connect7(const NETADDR *pAddr, int NumAddrs)
 	SetToken7(GenerateToken7(pAddr));
 	m_aErrorString[0] = '\0';
 	m_State = EState::WANT_TOKEN;
-	SendControlWithToken7(protocol7::NET_CTRLMSG_TOKEN, NET_TOKEN_NONE);
 	m_Sixup = true;
+	SendConnect();
 	return 0;
 }
 
@@ -628,16 +632,19 @@ int CNetConnection::FeedPayload(CNetPacketConstruct *pPacket, const unsigned cha
 
 int CNetConnection::Update()
 {
-	int64_t Now = time_get();
-
-	if(State() == EState::ERROR && m_TimeoutSituation && (Now - m_LastRecvTime) > time_freq() * g_Config.m_ConnTimeoutProtection)
-	{
-		m_TimeoutSituation = false;
-		SetError("Timeout Protection over");
-	}
-
-	if(State() == EState::OFFLINE || State() == EState::ERROR)
+	if(State() == EState::OFFLINE)
 		return 0;
+
+	const int64_t Now = time_get();
+	if(State() == EState::ERROR)
+	{
+		if(m_TimeoutSituation && (Now - m_LastRecvTime) > time_freq() * g_Config.m_ConnTimeoutProtection)
+		{
+			m_TimeoutSituation = false;
+			SetError("Timeout Protection over");
+		}
+		return 0;
+	}
 
 	m_TimeoutSituation = false;
 	AnswerResendRequest(Now);
@@ -668,29 +675,25 @@ int CNetConnection::Update()
 		}
 	}
 
-	// send keep alives if nothing has happened for 250ms
+	// 本轮发送过数据时无需保活或重试。排队的数据和单独的重发请求都必须及时送出。
+	if(Now - m_LastSendTime <= time_freq() / 2)
+		return 0;
+
 	if(State() == EState::ONLINE)
 	{
-		if(time_get() - m_LastSendTime > time_freq() / 2) // flush connection after 500ms if needed
+		if(HasPendingPacketData())
 		{
-			int NumFlushedChunks = Flush();
+			const int NumFlushedChunks = Flush();
 			if(NumFlushedChunks > 0 && g_Config.m_Debug)
 				dbg_msg("connection", "flushed connection due to timeout. %d chunks.", NumFlushedChunks);
 		}
-
-		if(time_get() - m_LastSendTime > time_freq())
+		else if(Now - m_LastSendTime > time_freq())
 			SendControl(NET_CTRLMSG_KEEPALIVE, nullptr, 0);
 	}
-	else if(State() == EState::CONNECT)
-	{
-		if(time_get() - m_LastSendTime > time_freq() / 2) // send a new connect every 500ms
-			SendConnect();
-	}
+	else if(State() == EState::WANT_TOKEN || State() == EState::CONNECT)
+		SendConnect();
 	else if(State() == EState::PENDING)
-	{
-		if(time_get() - m_LastSendTime > time_freq() / 2) // send a new connect/accept every 500ms
-			SendControl(NET_CTRLMSG_CONNECTACCEPT, SECURITY_TOKEN_MAGIC, sizeof(SECURITY_TOKEN_MAGIC));
-	}
+		SendControl(NET_CTRLMSG_CONNECTACCEPT, SECURITY_TOKEN_MAGIC, sizeof(SECURITY_TOKEN_MAGIC));
 
 	return 0;
 }

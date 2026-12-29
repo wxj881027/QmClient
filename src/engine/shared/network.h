@@ -230,30 +230,26 @@ private:
 	};
 	CDefaultOperations m_DefaultOperations;
 
-	class CProtocol
+	struct CProtocol
 	{
-		int m_Index;
-		NETSOCKET m_Socket;
-		IOperations *m_pOperations;
-		CStunData m_Stun;
-		bool m_HaveStunServer = false;
-		NETADDR m_StunServer;
-		bool m_HaveAddr = false;
-		NETADDR m_Addr;
+		std::optional<NETADDR> m_StunServer;
+		std::optional<NETADDR> m_Addr;
+		std::optional<CStunData> m_Transaction;
 		int64_t m_LastResponse = -1;
 		int64_t m_NextTry = -1;
 		int m_NumUnsuccessfulTries = -1;
 		int m_NumSendFailures = 0;
 
-	public:
-		CProtocol(int Index, NETSOCKET Socket, IOperations *pOperations);
-		void FeedStunServer(NETADDR StunServer);
-		void Refresh();
-		void Update();
-		bool OnPacket(NETADDR Addr, unsigned char *pData, int DataSize);
-		CONNECTIVITY GetConnectivity(NETADDR *pGlobalAddr);
+		void Refresh(int64_t Now);
 	};
+
+	NETSOCKET m_Socket;
+	IOperations &m_Operations;
 	CProtocol m_aProtocols[2];
+
+	void UpdatePending();
+	void SendRequest(int Index, int64_t Now);
+	bool HandleResponse(const NETADDR &Addr, const unsigned char *pData, int DataSize);
 
 public:
 	// 注入操作仅借用，须比本对象存活更久；默认操作由本对象拥有，不新增堆分配。
@@ -262,8 +258,18 @@ public:
 	CStun &operator=(const CStun &) = delete;
 	void FeedStunServer(NETADDR StunServer);
 	void Refresh();
-	void Update();
-	bool OnPacket(NETADDR Addr, unsigned char *pData, int DataSize);
+	// 分身和服务器列表通常没有探测任务。正常游戏包也不必进入地址判定和解析。
+	void Update()
+	{
+		if(m_aProtocols[0].m_NextTry >= 0 || m_aProtocols[1].m_NextTry >= 0)
+			UpdatePending();
+	}
+	bool OnPacket(const NETADDR &Addr, const unsigned char *pData, int DataSize)
+	{
+		if(!m_aProtocols[0].m_Transaction && !m_aProtocols[1].m_Transaction)
+			return false;
+		return HandleResponse(Addr, pData, DataSize);
+	}
 	CONNECTIVITY GetConnectivity(int NetType, NETADDR *pGlobalAddr);
 };
 
@@ -685,18 +691,27 @@ public:
 
 	void Init(NETSOCKET Socket);
 	void SendPacketConnless(CNetChunk *pChunk);
-	void FetchToken(NETADDR *pAddr);
-	void AddToken(const NETADDR *pAddr, TOKEN Token);
+	void AddToken(const NETADDR *pAddr, TOKEN Token, std::optional<TOKEN> Request = std::nullopt);
 	TOKEN GetToken(const NETADDR *pAddr);
 	TOKEN GenerateToken();
 	void Update();
 
 private:
+	static constexpr unsigned FAMILIES = NETTYPE_IPV4 | NETTYPE_IPV6;
+	static constexpr size_t BROADCAST_BUCKET = 64;
 	struct CConnlessPacketInfo
 	{
 		NETADDR m_Addr;
 		int64_t m_Expiry;
+		TOKEN m_Request;
 		std::vector<unsigned char> m_vData;
+		size_t m_Next = 0;
+	};
+
+	struct CPacketQueue
+	{
+		size_t m_First = 0;
+		size_t m_Last = 0;
 	};
 
 	struct CAddressInfo
@@ -709,6 +724,9 @@ private:
 
 	// 两个队列各自按到期顺序追加。索引用下标加一表示，空值为零，不借用向量地址。
 	void IndexToken(size_t Position);
+	void IndexPacket(size_t Position);
+	void DeliverPackets(const NETADDR &Addr, TOKEN Token, std::optional<TOKEN> Request, int64_t CurrentTime);
+	void ReclaimPackets(int64_t CurrentTime);
 	int64_t Now() const { return m_pTransport ? m_pTransport->Now() : time_get(); }
 	void Send(NETADDR &Addr, std::span<const unsigned char> Data, TOKEN Token);
 	ITransport *m_pTransport = nullptr;
@@ -716,6 +734,10 @@ private:
 	std::array<size_t, 128> m_aTokenHeads{};
 	size_t m_FirstToken = 0;
 	std::vector<CAddressInfo> m_vTokens;
+	// 单播按请求编号分桶，广播单独保留原有的按端口和地址族匹配规则。
+	std::array<CPacketQueue, BROADCAST_BUCKET + 1> m_aPacketQueues{};
+	size_t m_FirstPacket = 0;
+	size_t m_LivePackets = 0;
 	std::vector<CConnlessPacketInfo> m_vPackets;
 };
 

@@ -105,7 +105,8 @@ try
 
 	const uint64_t RequestGeneration = ++m_Generation;
 	m_pRequest = pRequest;
-	SetUpdateActive(true);
+	pRequest->NotifyOnCompletion(UpdateSignal());
+	SetUpdateActive(!UpdateSignal());
 	m_RequestGeneration = RequestGeneration;
 	m_Result.m_Status = EQmDdnetPlayerSearchStatus::FETCHING;
 	SubmitRequest(pRequest);

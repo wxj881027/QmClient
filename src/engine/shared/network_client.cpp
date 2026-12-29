@@ -416,7 +416,7 @@ CNetClient::EReceive CNetClient::ReceiveChunk(CNetChunk *pChunk, SECURITY_TOKEN 
 			Packet->m_Data.size() >= 1 + sizeof(SECURITY_TOKEN) &&
 			Packet->m_Data[0] == protocol7::NET_CTRLMSG_TOKEN)
 		{
-			m_TokenCache.AddToken(&Addr, *pResponseToken);
+			m_TokenCache.AddToken(&Addr, *pResponseToken, static_cast<TOKEN>(Token));
 		}
 		if(m_Connection.State() != CNetConnection::EState::OFFLINE &&
 			m_Connection.State() != CNetConnection::EState::ERROR &&

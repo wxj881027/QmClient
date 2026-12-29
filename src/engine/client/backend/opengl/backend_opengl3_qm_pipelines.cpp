@@ -620,24 +620,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_End3D(const CCommandBuffer::SComma
 	}
 }
 
-void CCommandProcessorFragment_OpenGL3_3::DestroyBackbufferCaptureResolveTarget()
+bool CCommandProcessorFragment_OpenGL3_3::CreateBackbufferCaptureResolveTarget(int Width, int Height)
 {
-	if(m_BackbufferCaptureResolveFramebuffer != 0)
-		glDeleteFramebuffers(1, &m_BackbufferCaptureResolveFramebuffer);
-	if(m_BackbufferCaptureResolveTexture != 0)
-		glDeleteTextures(1, &m_BackbufferCaptureResolveTexture);
-	m_BackbufferCaptureResolveFramebuffer = 0;
-	m_BackbufferCaptureResolveTexture = 0;
-	m_BackbufferCaptureResolveWidth = 0;
-	m_BackbufferCaptureResolveHeight = 0;
-}
-
-bool CCommandProcessorFragment_OpenGL3_3::EnsureBackbufferCaptureResolveTarget(int Width, int Height)
-{
-	if(m_BackbufferCaptureResolveFramebuffer != 0 && m_BackbufferCaptureResolveTexture != 0 &&
-		m_BackbufferCaptureResolveWidth == Width && m_BackbufferCaptureResolveHeight == Height)
-		return true;
-
 	TWGLuint Texture = 0;
 	glGenTextures(1, &Texture);
 	if(Texture == 0)
@@ -656,9 +640,10 @@ bool CCommandProcessorFragment_OpenGL3_3::EnsureBackbufferCaptureResolveTarget(i
 		glDeleteTextures(1, &Texture);
 		return false;
 	}
-	glBindFramebuffer(GL_FRAMEBUFFER, Framebuffer);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, Texture, 0);
-	if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	// 创建中间附件时只切换写入端，保留即将抓取的窗口读取端。
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Framebuffer);
+	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, Texture, 0);
+	if(glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 	{
 		dbg_msg("opengl", "backbuffer capture resolve framebuffer incomplete");
 		glDeleteFramebuffers(1, &Framebuffer);
@@ -667,10 +652,9 @@ bool CCommandProcessorFragment_OpenGL3_3::EnsureBackbufferCaptureResolveTarget(i
 	}
 
 	DestroyBackbufferCaptureResolveTarget();
-	m_BackbufferCaptureResolveFramebuffer = Framebuffer;
-	m_BackbufferCaptureResolveTexture = Texture;
-	m_BackbufferCaptureResolveWidth = Width;
-	m_BackbufferCaptureResolveHeight = Height;
+	m_BackbufferResolve = {Framebuffer, Texture, Width, Height};
+	if(m_pTextureMemoryUsage)
+		m_pTextureMemoryUsage->fetch_add(static_cast<uint64_t>(Width) * Height * 4, std::memory_order_relaxed);
 	return true;
 }
 
@@ -682,89 +666,114 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_CaptureBackbuffer(con
 	if(Target.m_SampleCount != 1 || Target.m_Framebuffer == 0 || Target.m_Width <= 0 || Target.m_Height <= 0)
 		return;
 
-	GLint PreviousReadFramebuffer = 0;
-	GLint PreviousDrawFramebuffer = 0;
-	GLint PreviousTexture = 0;
-	GLint PreviousReadBuffer = GL_BACK;
-	GLint aSourceViewport[4] = {0, 0, 0, 0};
-	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &PreviousReadFramebuffer);
-	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &PreviousDrawFramebuffer);
-	glGetIntegerv(GL_TEXTURE_BINDING_2D, &PreviousTexture);
-	glGetIntegerv(GL_READ_BUFFER, &PreviousReadBuffer);
-	glGetIntegerv(GL_VIEWPORT, aSourceViewport);
-	if(PreviousDrawFramebuffer == (GLint)Target.m_Framebuffer)
+	const auto Window = ReadWindowState();
+	if(Window.m_DrawFramebuffer == (GLint)Target.m_Framebuffer || Window.m_ReadFramebuffer == (GLint)Target.m_Framebuffer)
 		return;
-	const int SourceX = aSourceViewport[0];
-	const int SourceY = aSourceViewport[1];
-	const int SourceWidth = aSourceViewport[2];
-	const int SourceHeight = aSourceViewport[3];
+	const auto &Viewport = Window.m_aViewport;
+	const int SourceX = Viewport[0];
+	const int SourceY = Viewport[1];
+	const int SourceWidth = Viewport[2];
+	const int SourceHeight = Viewport[3];
 	if(SourceWidth <= 0 || SourceHeight <= 0)
 		return;
 
-	const bool ScissorEnabled = m_LastClipEnable;
-	if(ScissorEnabled)
-		glDisable(GL_SCISSOR_TEST);
-
-	auto RestoreState = [&] {
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, PreviousDrawFramebuffer);
-		glReadBuffer(PreviousReadBuffer);
-		glBindTexture(GL_TEXTURE_2D, PreviousTexture);
-		if(ScissorEnabled)
-			glEnable(GL_SCISSOR_TEST);
-	};
-
-	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, PreviousDrawFramebuffer);
+	// GL_SAMPLES 查询写入端。读写目标不同时，仍按真正的读取源决定是否需要多采样解析。
+	const bool Split = Window.m_DrawFramebuffer != Window.m_ReadFramebuffer;
+	if(Split)
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Window.m_ReadFramebuffer);
 	GLint Samples = 0;
 	glGetIntegerv(GL_SAMPLES, &Samples);
+	if(Split)
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Window.m_DrawFramebuffer);
 	if(Samples > 0 && !m_BackbufferCaptureMultisampleResolveSupported)
-	{
-		RestoreState();
 		return;
-	}
-	const bool RequiresSeparateResolve = SourceWidth != Target.m_Width || SourceHeight != Target.m_Height;
-	const SBackdropCapture Plan(pCommand->m_Regions, ivec2(SourceWidth, SourceHeight), ivec2(Target.m_Width, Target.m_Height));
-	if(RequiresSeparateResolve && !EnsureBackbufferCaptureResolveTarget(SourceWidth, SourceHeight))
+
+	const ivec2 SourceSize(SourceWidth, SourceHeight);
+	const ivec2 DestinationSize(Target.m_Width, Target.m_Height);
+	const SBackdropCapture Plan(pCommand->m_Regions, SourceSize, DestinationSize);
+	opengl_render_target::CResolveLayout Layout;
+	const auto Required = SourceSize != DestinationSize ? Layout.Pack(Plan) : SourceSize;
+	const auto Capacity = SourceSize != DestinationSize ? m_ResolveBudget.Select(m_ResourceFrame, m_BackbufferResolve, Required, SourceSize) : SourceSize;
+	const opengl_render_target::SCaptureTransfer Transfer(Window, Samples, Target, m_BackbufferResolve, Capacity);
+	GLint PreviousTexture = 0;
+	if(Transfer.ChangesTexture())
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &PreviousTexture);
+	bool CreatedResolve = false;
+	if(Transfer.m_CreateResolve)
 	{
-		RestoreState();
-		return;
+		using TBudget = opengl_render_target::CResolveBudget;
+		const auto Change = TBudget::Replace(m_BackbufferResolve, Required, Capacity, SourceSize, DestinationSize,
+			[this](ivec2 Size) { return CreateBackbufferCaptureResolveTarget(Size.x, Size.y); });
+		CreatedResolve = Change == TBudget::EChange::CREATED;
+		if(!CreatedResolve)
+		{
+			glBindTexture(GL_TEXTURE_2D, PreviousTexture);
+			RestoreFramebuffers(Window);
+			if(Change == TBudget::EChange::UNAVAILABLE)
+				return;
+		}
 	}
 
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, PreviousReadFramebuffer);
-	if(PreviousReadFramebuffer == 0)
-		glReadBuffer(GL_BACK);
-	// 部分驱动在交换后从窗口直接 blit 会读到旧图。无多采样时仍经由纹理复制读取窗口。
-	const bool CopyTexture = Samples == 0 && (RequiresSeparateResolve || PreviousReadFramebuffer == 0);
-	if(CopyTexture)
-		glBindTexture(GL_TEXTURE_2D, RequiresSeparateResolve ? m_BackbufferCaptureResolveTexture : Target.m_Texture);
-	else
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, RequiresSeparateResolve ? m_BackbufferCaptureResolveFramebuffer : Target.m_Framebuffer);
+	GLint PreviousReadBuffer = GL_BACK;
+	if(Window.m_ReadFramebuffer == 0)
+	{
+		glGetIntegerv(GL_READ_BUFFER, &PreviousReadBuffer);
+		if(PreviousReadBuffer != GL_BACK)
+			glReadBuffer(GL_BACK);
+	}
+	if(m_LastClipEnable)
+		glDisable(GL_SCISSOR_TEST);
 
-	// 先完成所有分区的解析，再整批缩放。两步使用同一份按像素边界对齐的源区间。
+	// 新建解析目标时，纹理和写入端都已绑定在位。
+	if(!CreatedResolve)
+	{
+		if(Transfer.m_CopyTexture)
+			glBindTexture(GL_TEXTURE_2D, Transfer.m_Scale ? m_BackbufferResolve.m_Texture : Target.m_Texture);
+		else
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Transfer.m_Scale ? m_BackbufferResolve.m_Framebuffer : Target.m_Framebuffer);
+	}
+
+	// 两步都使用同一个紧凑布局，只移动解析图中的整数坐标。
 	for(int i = 0; i < Plan.m_Target.m_Count; ++i)
 	{
 		const auto Rect = Plan.SourceRect(i);
-		if(CopyTexture)
-			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, Rect.m_X0, Rect.m_Y0, SourceX + Rect.m_X0, SourceY + Rect.m_Y0,
+		const auto &To = Transfer.m_Scale ? Layout.Rect(i) : Rect;
+		if(Transfer.m_CopyTexture)
+			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, To.m_X0, To.m_Y0, SourceX + Rect.m_X0, SourceY + Rect.m_Y0,
 				Rect.m_X1 - Rect.m_X0, Rect.m_Y1 - Rect.m_Y0);
 		else
 			glBlitFramebuffer(SourceX + Rect.m_X0, SourceY + Rect.m_Y0, SourceX + Rect.m_X1, SourceY + Rect.m_Y1,
-				Rect.m_X0, Rect.m_Y0, Rect.m_X1, Rect.m_Y1, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
+				To.m_X0, To.m_Y0, To.m_X1, To.m_Y1, GL_COLOR_BUFFER_BIT, Samples > 0 ? GL_NEAREST : GL_LINEAR);
 	}
-	if(RequiresSeparateResolve)
+	// 读取通道属于各自的 framebuffer，必须在切换到解析附件之前恢复窗口的通道。
+	if(PreviousReadBuffer != GL_BACK)
+		glReadBuffer(PreviousReadBuffer);
+	if(Transfer.ChangesTexture())
+		glBindTexture(GL_TEXTURE_2D, PreviousTexture);
+	if(Transfer.m_Scale)
 	{
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BackbufferCaptureResolveFramebuffer);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BackbufferResolve.m_Framebuffer);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Target.m_Framebuffer);
 		for(int i = 0; i < Plan.m_Target.m_Count; ++i)
 		{
-			const auto From = Plan.SourceRect(i);
+			const auto &From = Layout.Rect(i);
 			const auto &To = Plan.m_Target.m_aRects[i];
 			glBlitFramebuffer(From.m_X0, From.m_Y0, From.m_X1, From.m_Y1,
 				To.m_X0, To.m_Y0, To.m_X1, To.m_Y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
 		}
 	}
 
-	RestoreState();
+	if(CCommandBuffer::ContinuesOffscreen(*pCommand, m_vRenderTargets, [](const SOpenGLRenderTarget &Next) { return Next.m_Framebuffer != 0; }))
+	{
+		// 下一条命令会直接绑定新的附件，最后一个 End 再恢复抓取前的窗口。
+		m_OffscreenState.Begin([&Window] { return Window; });
+		m_LastClipEnable = false;
+		return;
+	}
+	if(Transfer.ChangesFramebuffers())
+		RestoreFramebuffers(Window);
+	if(m_LastClipEnable)
+		glEnable(GL_SCISSOR_TEST);
 }
 
 void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderTarget_GaussianBlurPass(const CCommandBuffer::SCommand_RenderTarget_GaussianBlurPass *pCommand)

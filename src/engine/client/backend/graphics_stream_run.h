@@ -5,13 +5,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <optional>
 #include <type_traits>
 
-// 绘制状态与上传范围分离。只借用本次提交里物理相邻的顶点，绝不跨过非流式命令。
+// 绘制状态与上传范围分离。顶点沿用连续区，精灵按批拷贝各自的有效载荷，不跨越不相容的命令。
 class CGraphicsStreamRun
 {
 	using T = CCommandBuffer;
 	using TCommand = T::SCommand;
+	using TSprite = T::SCommand_RenderQuadContainerEx;
 
 public:
 	enum class ELayout
@@ -79,6 +82,23 @@ private:
 	const TCommand *m_pAfter = nullptr;
 	uintptr_t m_Start = 0;
 	bool m_BaseVertex = false;
+
+	const TCommand *m_pNextLayer = nullptr;
+	unsigned m_FirstLayer = 0;
+	unsigned m_EndLayer = 0;
+
+	static bool ValidLayers(const TSprite::SBatch *pBatch, unsigned Slots)
+	{
+		return pBatch && pBatch->m_pLayers && !pBatch->m_GridDivisions && !pBatch->m_pGridData && !pBatch->m_TrailSteps && !pBatch->m_UnitSprites &&
+		       pBatch->m_Count && pBatch->m_Count <= TSprite::MAX_LAYERS &&
+		       pBatch->m_NumTextures && pBatch->m_NumTextures <= Slots && pBatch->m_NumTextures <= TSprite::MAX_TEXTURES;
+	}
+
+	bool OwnsLayers(const TSprite::SBatch &Batch) const
+	{
+		const size_t Offset = reinterpret_cast<uintptr_t>(Batch.m_pLayers) - m_Base;
+		return Offset <= m_Used && Batch.LayerBytes() <= m_Used - Offset;
+	}
 
 	static SDraw Vertices(const void *pData, ELayout Layout, EPrimitiveType Type, unsigned Prims)
 	{
@@ -184,7 +204,58 @@ public:
 		Discard();
 	}
 
-	void Discard() { m_pNext = m_pAfter = nullptr; }
+	void Discard() { m_pNext = m_pAfter = m_pNextLayer = nullptr; }
+
+	// 每个图层批次的纹理表夹在实例数据之间。只把实例写入同一个设备区间，
+	// 裁剪、纹理槽和透明顺序仍由各命令决定。旧 GL 的 gl_InstanceID 不含基址，不走此路径。
+	template<typename TReserve>
+	std::optional<unsigned> UploadLayers(const TSprite &Command, const TCommand *pEnd, unsigned Slots, TReserve Reserve)
+	{
+		const auto *pBatch = Command.m_pBatch;
+		if(!ValidLayers(pBatch, Slots))
+			return std::nullopt;
+
+		// 纹理在执行前失效时，跳过的绘制仍占用已上传的实例位置。
+		while(m_pNextLayer)
+		{
+			const auto *pCurrent = static_cast<const TSprite *>(m_pNextLayer);
+			const unsigned First = m_FirstLayer;
+			m_FirstLayer += pCurrent->m_pBatch->m_Count;
+			m_pNextLayer = m_FirstLayer < m_EndLayer ? pCurrent->m_pNext : nullptr;
+			if(pCurrent == &Command)
+				return First;
+		}
+
+		const TCommand *pAfter = Command.m_pNext;
+		unsigned Count = pBatch->m_Count;
+		if(pAfter && OwnsLayers(*pBatch))
+		{
+			while(pAfter && pAfter != pEnd && pAfter->m_Cmd == T::CMD_RENDER_QUAD_CONTAINER_EX && Count < TSprite::MAX_LAYERS)
+			{
+				const auto *pNext = static_cast<const TSprite *>(pAfter)->m_pBatch;
+				// 顶点着色器从第一条记录读取格式位，三向量和四向量格式必须各自起批。
+				if(!ValidLayers(pNext, Slots) || pNext->m_ExplicitUv != pBatch->m_ExplicitUv ||
+					pNext->m_Count > TSprite::MAX_LAYERS - Count || !OwnsLayers(*pNext))
+					break;
+				Count += pNext->m_Count;
+				pAfter = pAfter->m_pNext;
+			}
+		}
+		uint8_t *pDestination = Reserve(Count * pBatch->LayerStride() * sizeof(vec4));
+		if(!pDestination)
+			return std::nullopt;
+		for(const TCommand *p = &Command; p != pAfter; p = p->m_pNext)
+		{
+			const auto &Batch = *static_cast<const TSprite *>(p)->m_pBatch;
+			const size_t Bytes = Batch.LayerBytes();
+			std::memcpy(pDestination, Batch.m_pLayers, Bytes);
+			pDestination += Bytes;
+		}
+		m_FirstLayer = pBatch->m_Count;
+		m_EndLayer = Count;
+		m_pNextLayer = Count == m_FirstLayer ? nullptr : Command.m_pNext;
+		return 0u;
+	}
 
 	// 不支持首实例偏移的后端只能合并顶点上传。独立实例批次必须从各自的零地址开始。
 	template<bool InstanceOffsets = false, size_t TextHeaderBytes = 0, size_t Alignment = 1>

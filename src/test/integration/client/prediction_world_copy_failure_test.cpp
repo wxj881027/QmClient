@@ -1,3 +1,5 @@
+#include <engine/shared/config.h>
+
 #include <game/client/laser_data.h>
 #include <game/client/pickup_data.h>
 #include <game/client/prediction/entities/character.h>
@@ -1130,4 +1132,136 @@ TEST(PredictionWorldCopyFailure, SelfAndNullCopyNeedNoAllocation)
 	EXPECT_TRUE(Self && CleanSelf && Null && CleanNull);
 	EXPECT_FALSE(Triggered);
 	EXPECT_EQ(CGameWorld::CEntityIterator(&World, CGameWorld::ENTTYPE_PICKUP).Next(), pOriginal);
+}
+
+namespace
+{
+	class PredictionSmoothingBaseline : public testing::Test
+	{
+	protected:
+		const int m_Debug = g_Config.m_Debug;
+		const int m_DebugEvents = g_Config.m_DbgPredictEvents;
+		CPrng m_Random;
+		CPredictionTestWorld m_Regular;
+		CPredictionTestWorld m_Baseline;
+
+		void AddPlayer(int Id)
+		{
+			CNetObj_Character Input{};
+			Input.m_HookedPlayer = -1;
+			Input.m_Weapon = WEAPON_HAMMER;
+			m_Regular.NetCharAdd(Id, &Input, nullptr, 0, Id == 0, true);
+			ASSERT_NE(m_Regular.GetCharacterById(Id), nullptr);
+		}
+
+		void SetUp() override
+		{
+			g_Config.m_Debug = 0;
+			g_Config.m_DbgPredictEvents = 0;
+			AddPlayer(0);
+		}
+
+		void TearDown() override
+		{
+			g_Config.m_Debug = m_Debug;
+			g_Config.m_DbgPredictEvents = m_DebugEvents;
+		}
+	};
+}
+
+TEST_F(PredictionSmoothingBaseline, LastPeerLeavesAndRejoinsWithTheSameHookTargetId)
+{
+	ASSERT_NO_FATAL_FAILURE(AddPlayer(MAX_CLIENTS - 1));
+	EditCharacterCore(m_Regular.GetCharacterById(0), [](CCharacterCore &Core) { Core.SetHookedPlayer(MAX_CLIENTS - 1); });
+	m_Regular.InitSwitchers(2);
+	AddPickup(m_Regular, 10);
+	ASSERT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	ASSERT_NE(m_Baseline.GetCharacterById(MAX_CLIENTS - 1), nullptr);
+	ASSERT_NE(m_Baseline.GetEntity(10, CGameWorld::ENTTYPE_PICKUP), nullptr);
+
+	m_Regular.GetCharacterById(MAX_CLIENTS - 1)->Destroy();
+	++m_Regular.m_GameTick;
+	// 扩大开关表，若仍在尝试准备无人使用的副本，就会触发分配失败。
+	m_Regular.InitSwitchers(32);
+	bool Ready, Allocated;
+	{
+		CPredictionAllocationFailure Fail;
+		Ready = m_Baseline.RefreshSmoothingBaseline(m_Regular, false);
+		Allocated = Fail.Triggered();
+	}
+	EXPECT_FALSE(Ready);
+	EXPECT_FALSE(Allocated);
+	EXPECT_EQ(m_Baseline.GameTick(), 0);
+	EXPECT_TRUE(m_Baseline.CharacterIds().empty());
+	EXPECT_TRUE(m_Baseline.Switchers().empty());
+	EXPECT_EQ(m_Baseline.GetEntity(10, CGameWorld::ENTTYPE_PICKUP), nullptr);
+	EXPECT_EQ(m_Regular.GetCharacterById(0)->Core()->HookedPlayer(), MAX_CLIENTS - 1);
+
+	ASSERT_NO_FATAL_FAILURE(AddPlayer(MAX_CLIENTS - 1));
+	++m_Regular.m_GameTick;
+	ASSERT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	ASSERT_NE(m_Baseline.GetCharacterById(MAX_CLIENTS - 1), nullptr);
+	EXPECT_TRUE(m_Baseline.GetCharacterById(MAX_CLIENTS - 1)->Core()->m_AttachedPlayers.contains(0));
+	EXPECT_EQ(m_Baseline.GameTick(), m_Regular.GameTick());
+	EXPECT_EQ(m_Baseline.Switchers().size(), m_Regular.Switchers().size());
+}
+
+TEST_F(PredictionSmoothingBaseline, PracticeRandomStreamsAndDiagnosticsKeepTheSinglePlayerCopy)
+{
+	EXPECT_FALSE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	EXPECT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, true));
+	m_Baseline.m_Core.m_pPrng = &m_Random;
+	EXPECT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	m_Baseline.m_Core.m_pPrng = nullptr;
+	m_Regular.m_Core.m_pPrng = &m_Random;
+	EXPECT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	m_Regular.m_Core.m_pPrng = nullptr;
+	g_Config.m_Debug = 1;
+	EXPECT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	g_Config.m_Debug = 0;
+	g_Config.m_DbgPredictEvents = 1;
+	EXPECT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	g_Config.m_DbgPredictEvents = 0;
+	EXPECT_FALSE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	EXPECT_EQ(m_Baseline.GetCharacterById(0), nullptr);
+}
+
+TEST_F(PredictionSmoothingBaseline, FailedGrowthRevokesTheOldReferenceAndLeavesRegularPredictionIntact)
+{
+	ASSERT_NO_FATAL_FAILURE(AddPlayer(64));
+	ASSERT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	m_Regular.InitSwitchers(12);
+	++m_Regular.m_GameTick;
+	bool Ready, Failed;
+	{
+		CPredictionAllocationFailure Fail;
+		Ready = m_Baseline.RefreshSmoothingBaseline(m_Regular, false);
+		Failed = Fail.Triggered();
+	}
+	ASSERT_TRUE(Failed);
+	EXPECT_FALSE(Ready);
+	EXPECT_EQ(m_Baseline.GameTick(), 0);
+	EXPECT_TRUE(m_Baseline.CharacterIds().empty());
+	EXPECT_NE(m_Regular.GetCharacterById(64), nullptr);
+	ASSERT_TRUE(m_Baseline.RefreshSmoothingBaseline(m_Regular, false));
+	EXPECT_EQ(m_Baseline.GameTick(), m_Regular.GameTick());
+	EXPECT_EQ(m_Baseline.Switchers().size(), 13u);
+}
+
+TEST_F(PredictionSmoothingBaseline, DiscardUnlinksBeforeDestroyingAndRetainsPlayedEventsOnlyOnRequest)
+{
+	m_Regular.InitSwitchers(3);
+	m_Regular.m_PredictedEvents.Append({NETEVENTTYPE_EXPLOSION, vec2(0, 0), 7, 100});
+	ASSERT_TRUE(m_Baseline.CopyWorld(&m_Regular));
+	m_Baseline.m_GameTick = 102;
+	m_Baseline.DiscardPrediction(true);
+	EXPECT_EQ(m_Regular.GetCharacterById(0)->DestroyTick(), -1);
+	EXPECT_EQ(m_Regular.m_pChild, nullptr);
+	EXPECT_TRUE(m_Baseline.CharacterIds().empty());
+	EXPECT_TRUE(m_Baseline.Switchers().empty());
+	ASSERT_EQ(m_Baseline.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_EQ(m_Baseline.m_PredictedEvents.Entries()[0].m_Id, 7);
+	m_Baseline.DiscardPrediction();
+	EXPECT_TRUE(m_Baseline.m_PredictedEvents.Entries().empty());
+	EXPECT_EQ(m_Regular.m_PredictedEvents.Entries().size(), 1u);
 }

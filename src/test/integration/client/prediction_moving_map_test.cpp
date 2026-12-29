@@ -135,6 +135,16 @@ TEST_F(PredictionMovingMap, ResumeTracksHookAtEachPhysicsTickAndRestoresRenderTi
 	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.75);
 }
 
+TEST_F(PredictionMovingMap, SinglePlayerSmoothingPreservesMapTimeAndTheMovingHook)
+{
+	ASSERT_TRUE(m_Preview.RefreshSmoothingBaseline(m_Regular, false));
+	ASSERT_TRUE(m_Preview.MatchesPredictionMap(m_Snapshot));
+	ASSERT_NO_FATAL_FAILURE(Step(m_Preview));
+	EXPECT_EQ(m_Preview.GetCharacterById(0)->Core()->m_HookPos, vec2(52, 48));
+	EXPECT_EQ(m_Regular.GetCharacterById(0)->Core()->m_HookPos, vec2(48, 48));
+	EXPECT_DOUBLE_EQ(m_Collision.QmAxiomQuadTime(), 0.5);
+}
+
 TEST_F(PredictionMovingMap, RoundRestartAtTheSameTickInvalidatesBothSidesOfTheFork)
 {
 	ASSERT_NO_FATAL_FAILURE(Step(m_Regular));

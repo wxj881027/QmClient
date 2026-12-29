@@ -68,6 +68,8 @@ namespace
 		int m_Reads = 0;
 		bool m_MainPolled = false;
 		bool m_DummyPolled = false;
+		bool m_ContactPolled = false;
+		bool m_ContactReady = false;
 		bool m_Ready = false;
 		ENetUdpWake m_WindowWake = ENetUdpWake::QUIET;
 		int m_WindowWaits = 0;
@@ -76,10 +78,11 @@ namespace
 		{
 			const auto Clock = [&] { return m_Now; };
 			const auto Input = [&] { return m_Now >= m_InputAt; };
-			const auto Read = [&](bool Main, bool Dummy, TTime Timeout, bool WatchInput) {
+			const auto Read = [&](CNetworkWait::SReaders Readers, TTime Timeout, bool WatchInput) {
 				++m_Reads;
-				m_MainPolled |= Main;
-				m_DummyPolled |= Dummy;
+				m_MainPolled |= Readers.m_Main;
+				m_DummyPolled |= Readers.m_Dummy;
+				m_ContactPolled |= Readers.m_Contact;
 				m_LongestRead = std::max(m_LongestRead, Timeout);
 				if(WatchInput && m_WindowWake != ENetUdpWake::QUIET)
 				{
@@ -88,7 +91,7 @@ namespace
 					return m_WindowWake;
 				}
 				m_Now += std::max(TTime(100us), Timeout);
-				return m_Ready ? ENetUdpWake::READABLE : ENetUdpWake::QUIET;
+				return m_Ready || (Readers.m_Contact && m_ContactReady) ? ENetUdpWake::READABLE : ENetUdpWake::QUIET;
 			};
 			const auto Sleep = [&](TTime Delay) {
 				m_Slept += Delay;
@@ -247,6 +250,45 @@ TEST(NetworkWait, InactiveOrClosedDummyCannotWakeFromStaleData)
 	}
 }
 
+TEST(NetworkWait, OnlyPendingBrowserQueriesCanInterruptTheGameWait)
+{
+	CWaitDriver Idle;
+	Idle.m_ContactReady = true;
+	Idle.Run(10ms);
+	EXPECT_FALSE(Idle.m_ContactPolled);
+	EXPECT_FALSE(Idle.m_Wait.ConsumeReadWake());
+
+	CWaitDriver Active;
+	Active.m_State.m_ContactPending = true;
+	Active.m_State.m_DummyConnected = true;
+	Active.m_ContactReady = true;
+	Active.Run(20ms);
+	EXPECT_TRUE(Active.m_MainPolled);
+	EXPECT_TRUE(Active.m_DummyPolled);
+	EXPECT_TRUE(Active.m_ContactPolled);
+	EXPECT_EQ(Active.m_Reads, 1);
+	EXPECT_TRUE(Active.m_Wait.ConsumeReadWake());
+	EXPECT_FALSE(Active.m_Wait.ConsumeReadWake());
+}
+
+TEST(NetworkWait, BrowserCanWakeDuringWriterBackpressureButNeverBeforePendingInput)
+{
+	for(const bool Input : {false, true})
+	{
+		CWaitDriver Driver;
+		Driver.m_State.m_ContactPending = true;
+		Driver.m_State.m_WriterPaused = true;
+		Driver.m_ContactReady = true;
+		if(Input)
+			Driver.m_InputAt = Driver.m_Now;
+		Driver.Run(10ms);
+		EXPECT_FALSE(Driver.m_MainPolled);
+		EXPECT_EQ(Driver.m_ContactPolled, !Input);
+		EXPECT_EQ(Driver.m_Wait.ConsumeReadWake(), !Input);
+		EXPECT_EQ(Driver.m_Slept, 0ns);
+	}
+}
+
 TEST(NetworkWait, WriterBackpressureSuspendsOnlyMain)
 {
 	CWaitDriver Driver;
@@ -270,6 +312,8 @@ TEST(NetworkWait, LoadingBudgetReopensOnTheExistingFrameBoundary)
 {
 	CWaitDriver Driver;
 	Driver.m_State.m_Loading = true;
+	Driver.m_State.m_ContactPending = true;
+	Driver.m_ContactReady = true;
 	Driver.m_State.m_Main.m_Buffered = true;
 	Driver.m_State.m_DummyConnecting = true;
 	auto &Wait = Driver.m_Wait;

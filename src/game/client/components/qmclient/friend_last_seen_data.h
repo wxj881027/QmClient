@@ -79,6 +79,7 @@ public:
 	std::string Serialize() const;
 	bool TrySerialize(std::string &Body) const;
 	bool Load(std::string_view Body, int64_t Now);
+	bool Pending() const { return !m_Queue.empty() || m_ActiveRequest.has_value(); }
 	bool Dirty() const { return m_Dirty; }
 };
 

@@ -9,6 +9,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client_id_set.h>
 #include <game/teamscore.h>
 
 #include <algorithm>
@@ -25,7 +26,7 @@ public:
 	{
 		static_assert(MAX_CLIENTS <= 256);
 		std::array<uint8_t, MAX_CLIENTS> m_aIds{};
-		std::bitset<MAX_CLIENTS> m_Members;
+		CClientIdSet m_Members;
 		int m_Count = 0;
 
 	public:
@@ -34,7 +35,7 @@ public:
 		bool Empty() const { return m_Count == 0; }
 		const auto &Members() const { return m_Members; }
 		int Size() const { return m_Count; }
-		bool Contains(int Id) const { return Id >= 0 && Id < MAX_CLIENTS && m_Members[Id]; }
+		bool Contains(int Id) const { return m_Members.contains(Id); }
 
 		// 单机与分身的处理顺序仍为 ID 升序。切换连接时两个槽可以临时指向同一角色。
 		void SelectLocal(const CIds &All, int Main, int Dummy)
@@ -69,19 +70,19 @@ public:
 			std::move_backward(It, End, End + 1);
 			*It = static_cast<uint8_t>(Id);
 			++m_Count;
-			m_Members.set(Id);
+			m_Members.insert(Id);
 		}
 
 		void Clear()
 		{
 			m_Count = 0;
-			m_Members.reset();
+			m_Members.clear();
 		}
 
 		void Add(int Id)
 		{
 			m_aIds[m_Count++] = static_cast<uint8_t>(Id);
-			m_Members.set(Id);
+			m_Members.insert(Id);
 		}
 	};
 
@@ -93,6 +94,7 @@ public:
 		m_Ready.reset();
 		m_FromPrediction.reset();
 		m_HasRelations = false;
+		m_OtherTeams.clear();
 		m_ServerMotionReady.reset();
 		m_RenderTravelReady.reset();
 		m_VelocityReady.reset();
@@ -115,7 +117,8 @@ public:
 		const int Reference = TeamReference(Snap);
 		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
 		{
-			m_OtherTeams[Id] = OtherTeam(Reference, Id, Teams, [&](int Player) { return aClients[Player].m_Solo; });
+			if(OtherTeam(Reference, Id, Teams, [&](int Player) { return aClients[Player].m_Solo; }))
+				m_OtherTeams.insert(Id);
 			if(aClients[Id].m_Active)
 				m_Active.Add(Id);
 			if(Snap.m_apPlayerInfos[Id])
@@ -160,12 +163,29 @@ public:
 			return;
 		++m_TeamRevision;
 		const int Reference = TeamReference(Snap);
+		m_OtherTeams.clear();
 		for(int Id = 0; Id < MAX_CLIENTS; ++Id)
-			m_OtherTeams[Id] = OtherTeam(Reference, Id, Teams, [&](int Player) { return aClients[Player].m_Solo; });
+			if(OtherTeam(Reference, Id, Teams, [&](int Player) { return aClients[Player].m_Solo; }))
+				m_OtherTeams.insert(Id);
 	}
 
 	bool HasRelations() const { return m_HasRelations; }
-	bool OtherTeam(int Id) const { return Id >= 0 && Id < MAX_CLIENTS && m_OtherTeams[Id]; }
+	bool OtherTeam(int Id) const { return m_OtherTeams.contains(Id); }
+
+	struct SPredictionFilter
+	{
+		CClientIdSet m_CheckCharacters;
+		bool m_CheckProjectiles;
+	};
+	SPredictionFilter PredictionFilter(const CClientIdSet &Registered, bool Practice) const
+	{
+		// 练习的独立 solo 状态和未发布的快照必须逐人复核。其余只复查异队和因钩联留存的旧角色。
+		if(Practice || !m_HasRelations)
+			return {Registered, true};
+		const auto Confirmed = m_Characters.Members().Without(m_OtherTeams);
+		// 发射者可能不在当前镜头内，弹体只能按完整队伍关系判断。
+		return {Registered.Without(Confirmed), !m_OtherTeams.empty()};
+	}
 
 	// 两个完整状态只在来源变化时发布。高频位置单独连续存放，空间查询无需跨过皮肤与物理核心。
 	struct SCharacter
@@ -528,7 +548,7 @@ private:
 	std::bitset<MAX_CLIENTS> m_Ready;
 	std::bitset<MAX_CLIENTS> m_FromPrediction;
 	bool m_HasRelations = false;
-	std::bitset<MAX_CLIENTS> m_OtherTeams;
+	CClientIdSet m_OtherTeams;
 	CClientSceneTime m_Time;
 	std::chrono::nanoseconds m_PresentationTime{};
 	uint64_t m_Frame = 0;

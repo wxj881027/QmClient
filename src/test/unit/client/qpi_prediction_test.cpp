@@ -183,6 +183,33 @@ TEST(QpiFrame, FullChainWithReciprocalHooksAndDuplicateHitsVisitsEachIdOnce)
 	EXPECT_FALSE(Links.Linked(0, 1));
 }
 
+TEST(QpiFrame, ResetFromAnEmptyTickForgetsTheFullGroupAndKeepsSingletons)
+{
+	CCharacterInteractions Regular, Preview;
+	const int Last = MAX_CLIENTS - 1;
+	for(int Id = 0; Id < Last; ++Id)
+		Regular.Link(Last, Id);
+	Preview.Reset(&Regular);
+	Regular.Reset();
+	EXPECT_TRUE(Preview.Linked(0, Last));
+	EXPECT_TRUE(Preview.Linked(63, 64));
+	EXPECT_FALSE(Regular.Linked(0, Last));
+	EXPECT_TRUE(Regular.Linked(0, 0));
+	EXPECT_FALSE(Regular.Linked(-1, -1));
+	EXPECT_FALSE(Regular.Linked(MAX_CLIENTS, MAX_CLIENTS));
+
+	Preview.Reset(&Regular);
+	Preview.Link(Last, Last);
+	Preview.Link(Last, -1);
+	std::vector<int> vMembers;
+	Preview.VisitGroup(Last, [&](int Id) { vMembers.push_back(Id); });
+	EXPECT_EQ(vMembers, (std::vector<int>{Last}));
+	Preview.Link(63, 64);
+	EXPECT_TRUE(Preview.Linked(64, 63));
+	EXPECT_FALSE(Preview.Linked(63, Last));
+	EXPECT_FALSE(Regular.Linked(63, 64));
+}
+
 TEST(QpiFrame, TimeRemainsContinuousWhenSwitchingInterpolationIntervals)
 {
 	const auto A = CClientSceneTime::SPhase::Sample(0.24f, 0.75f);
@@ -251,6 +278,79 @@ TEST(QpiFrame, ReleasedPeerKeepsTheDisplayedTimeAtBothBoundariesWithoutRemaining
 	Publish(609, -1);
 	EXPECT_FALSE(Frame.Releasing(4));
 	EXPECT_EQ(Frame.Find(4, true), nullptr);
+}
+
+TEST(QpiFrame, LongLivedHookAndRescueReleaseAtTheirOwnLastTicksAcrossAReplay)
+{
+	CQpiFrame Frame;
+	const auto Publish = [&](int Tick, bool Hook, bool Rescue) {
+		Frame.Begin(Tick, 0);
+		const int Target = Hook ? 63 : -1;
+		const int Rescuer = Rescue ? 64 : -1;
+		Frame.Track(0, Target, Target, Target, Rescuer, Rescuer);
+		for(int Id : {63, 64})
+			Frame.Track(Id, -1, -1, -1, -1, -1);
+		Frame.Publish(Tick, 0, false, [](int, auto &) {});
+	};
+	Publish(100, true, true);
+	Publish(101, true, true);
+	Publish(104, true, true);
+	Publish(104, false, true);
+	ASSERT_TRUE(Frame.Releasing(63));
+	EXPECT_FALSE(Frame.Releasing(64));
+	EXPECT_FLOAT_EQ(Frame.ReleasePhase(63, 0.0f, 1.0f).m_Intra, 0.75f);
+	Publish(104, true, true);
+	Publish(104, false, true);
+	Publish(105, false, false);
+	ASSERT_TRUE(Frame.Releasing(63));
+	ASSERT_TRUE(Frame.Releasing(64));
+	EXPECT_FLOAT_EQ(Frame.ReleasePhase(63, 0.0f, 1.0f).m_Intra, 0.625f);
+	EXPECT_TRUE(Frame.ReleasePhase(64, 0.0f, 1.0f).m_Ahead);
+	Publish(109, false, false);
+	ASSERT_TRUE(Frame.Releasing(63));
+	ASSERT_TRUE(Frame.Releasing(64));
+	EXPECT_FLOAT_EQ(Frame.ReleasePhase(63, 0.0f, 1.0f).m_Intra, 0.125f);
+	EXPECT_FLOAT_EQ(Frame.ReleasePhase(64, 0.0f, 1.0f).m_Intra, 0.5f);
+	Publish(110, false, false);
+	EXPECT_EQ(Frame.Find(63, true), nullptr);
+	EXPECT_TRUE(Frame.Releasing(64));
+	Publish(113, false, false);
+	EXPECT_EQ(Frame.Find(64, true), nullptr);
+}
+
+TEST(QpiFrame, APartnerRemovedDuringReaimCannotReappearOnThePriorGroupClock)
+{
+	CQpiFrame Frame;
+	const auto Publish = [&](int Tick, int LocalId, int Target, bool Present, bool All) {
+		Frame.Begin(Tick, LocalId);
+		Frame.Track(0, -1, -1, Target, -1, -1);
+		if(Present)
+			Frame.Track(64, -1, -1, -1, -1, -1);
+		Frame.Publish(Tick, LocalId, All, [](int, auto &) {});
+	};
+	Publish(200, 0, 64, true, false);
+	Publish(201, 0, 64, true, false);
+	Frame.Forget(64);
+	Publish(201, 0, -1, true, false);
+	EXPECT_EQ(Frame.Find(64, true), nullptr);
+	Publish(202, 0, 64, true, false);
+	Publish(203, 0, -1, false, false);
+	Publish(203, 0, -1, true, false);
+	EXPECT_FALSE(Frame.Releasing(64));
+	EXPECT_EQ(Frame.Find(64, true), nullptr);
+
+	Publish(204, 0, 64, true, false);
+	Publish(205, 0, -1, true, true);
+	EXPECT_NE(Frame.Find(64, true), nullptr);
+	EXPECT_EQ(Frame.Find(64, false), nullptr);
+	EXPECT_FALSE(Frame.Releasing(64));
+	Publish(205, 0, -1, true, false);
+	EXPECT_EQ(Frame.Find(64, true), nullptr);
+	Publish(206, 0, 64, true, false);
+	Publish(207, 64, -1, true, false);
+	EXPECT_FALSE(Frame.Releasing(0));
+	EXPECT_EQ(Frame.Find(0, true), nullptr);
+	EXPECT_NE(Frame.Find(64, false), nullptr);
 }
 
 TEST(QpiFrame, ReaimReleaseReconnectAndSlotReuseDoNotCarryStalePreviewTargets)

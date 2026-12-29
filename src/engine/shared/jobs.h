@@ -7,6 +7,7 @@
 #include <base/sphore.h>
 #include <base/thread.h>
 
+#include <engine/completion_signal.h>
 #include <engine/job_policy.h>
 
 #include <array>
@@ -64,6 +65,7 @@ public:
 	};
 
 private:
+	CCompletionSignal m_CompletionSignal;
 	std::shared_ptr<IJob> m_pNext;
 	IJob *m_pPrevious = nullptr;
 	// 首次接纳时写入一次，m_Queued 发布后才可读取。作业不持有池或队列的生命周期。
@@ -157,6 +159,9 @@ public:
 	// Run 已返回或已确认不再入队执行；单独的取消状态不能证明这一点。
 	// 通用状态只以 STATE_DONE 判断成功；独立同步发布入口遵循其自身合同。
 	bool Finished() const;
+
+	// 提交前由唯一生产者绑定。结果已可读时才唤醒对应消费者。
+	void NotifyOnCompletion(const CCompletionSignal &Signal) { m_CompletionSignal = Signal; }
 
 	// 仅用于已接纳作业的资源回收。不能在同一任务池内阻塞等待依赖。
 	void WaitFinished() const;

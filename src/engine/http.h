@@ -1,6 +1,7 @@
 #ifndef ENGINE_HTTP_H
 #define ENGINE_HTTP_H
 
+#include "completion_signal.h"
 #include "kernel.h"
 
 #include <base/dbg.h>
@@ -138,6 +139,9 @@ public:
 	double Size() const { return m_Size.load(std::memory_order_relaxed); }
 	int Progress() const { return m_Progress.load(std::memory_order_relaxed); }
 	EHttpState State() const { return m_State; }
+
+	// 提交前由唯一生产者绑定。结果已可读时才唤醒对应消费者。
+	void NotifyOnCompletion(const CCompletionSignal &Signal) { m_CompletionSignal = Signal; }
 	bool Done() const
 	{
 		EHttpState CurrentState = State();
@@ -267,6 +271,7 @@ protected:
 	std::atomic<double> m_Size = 0.0;
 	std::atomic<double> m_Current = 0.0;
 	std::atomic<int> m_Progress = 0;
+	CCompletionSignal m_CompletionSignal;
 	std::atomic<EHttpState> m_State = EHttpState::QUEUED;
 	std::atomic<bool> m_Abort = false;
 	std::atomic<bool> m_AbortTriggeredByProgressCallback = false;

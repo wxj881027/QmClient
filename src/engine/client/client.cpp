@@ -6521,15 +6521,27 @@ void CClient::Run()
 				SleepFor(WaitTime);
 			else if(WaitTime > 0ns)
 			{
-				// 建连阶段也监听分身。任一连接就绪时交回原轮转顺序处理。
+				// 列表、局域网和旧版延迟查询走独立套接字。只在等回复时加入监听，仍交回原顺序收包。
 				const NETSOCKET Dummy = m_aNetClient[CONN_DUMMY].m_Socket;
+				const NETSOCKET Contact = m_aNetClient[CONN_CONTACT].m_Socket;
+				const bool FallbackPing = !m_ServerCapabilities.m_PingEx && m_CurrentServerCurrentPingTime >= 0 &&
+							  WaitStart.count() - m_CurrentServerCurrentPingTime < time_freq() * NET_TOKENCACHE_PACKETEXPIRY;
+				const bool CurrentQuery = State() == IClient::STATE_ONLINE && (m_CurrentServerInfoRequestTime > 0 || FallbackPing);
+				bool WatchContact = Contact && (CurrentQuery || m_ServerBrowser.AwaitingUdpReplies(WaitStart.count()));
+#if defined(CONF_WEBSOCKETS)
+				// 多路原生等待无法观察 WebSocket 内部队列。保留这些平台已有的等待路径，避免空唤醒。
+				if(WatchContact && ((m_aNetClient[CONN_MAIN].NetType() | m_aNetClient[CONN_DUMMY].NetType() | m_aNetClient[CONN_CONTACT].NetType()) &
+							   (NETTYPE_WEBSOCKET_IPV4 | NETTYPE_WEBSOCKET_IPV6)))
+					WatchContact = false;
+#endif
 				const CNetworkWait::SState Sources{
 					{true, m_aNetClient[CONN_MAIN].HasBufferedPacket()},
 					{Dummy != nullptr, m_aNetClient[CONN_DUMMY].HasBufferedPacket()},
 					DummyConnected(),
 					DummyConnecting(),
 					State() == IClient::STATE_CONNECTING || State() == IClient::STATE_LOADING,
-					m_pMapDownloadWriter && m_pMapDownloadWriter->Backlogged()};
+					m_pMapDownloadWriter && m_pMapDownloadWriter->Backlogged(),
+					WatchContact};
 				const auto PendingInput = [&] {
 #if defined(CONF_FAMILY_WINDOWS)
 					// 原始输入可能尚未转换成 SDL 事件。只观察提示，不提前取走或派发系统消息。
@@ -6539,15 +6551,25 @@ void CClient::Run()
 #endif
 					return SDL_HasEvents(SDL_EVENT_QUIT, SDL_EVENT_FINGER_CANCELED);
 				};
-				const auto WaitForRead = [&](bool ReadMain, bool ReadDummy, std::chrono::nanoseconds Slice, [[maybe_unused]] bool WatchInput) {
-					const NETSOCKET aSockets[] = {ReadMain ? Main : Dummy, Dummy};
-					const bool Both = ReadMain && ReadDummy;
+				NETSOCKET aSockets[NUM_CONNS];
+				size_t NumSockets = 0;
+				const auto WaitForRead = [&](CNetworkWait::SReaders Readers, std::chrono::nanoseconds Slice, [[maybe_unused]] bool WatchInput) {
+					// 一次等待期间连接集合不变。输入已排队或已到截止时间时无需准备套接字。
+					if(!NumSockets)
+					{
+						if(Readers.m_Main)
+							aSockets[NumSockets++] = Main;
+						if(Readers.m_Dummy)
+							aSockets[NumSockets++] = Dummy;
+						if(Readers.m_Contact)
+							aSockets[NumSockets++] = Contact;
+					}
 #if defined(CONF_FAMILY_WINDOWS)
 					if(WatchInput && Slice > 0ns)
-						return net_udp_wait_input(aSockets, Both ? 2 : 1, Slice, IdleTimer.get(), WindowInput.NewInputOnly());
+						return net_udp_wait_input(aSockets, NumSockets, Slice, IdleTimer.get(), WindowInput.NewInputOnly());
 #endif
-					const bool Ready = Both ? !net_udp_queues_empty(aSockets, std::size(aSockets), Slice) :
-								  net_socket_read_wait(aSockets[0], Slice) != 0;
+					const bool Ready = NumSockets == 1 ? net_socket_read_wait(aSockets[0], Slice) != 0 :
+									     !net_udp_queues_empty(aSockets, NumSockets, Slice);
 					return Ready ? ENetUdpWake::READABLE : ENetUdpWake::QUIET;
 				};
 				const auto WaitWhilePaused = [&](std::chrono::nanoseconds Delay) {

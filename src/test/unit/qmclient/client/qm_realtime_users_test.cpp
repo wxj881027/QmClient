@@ -892,3 +892,70 @@ TEST(QmRealtimeUsersPublication, InitialPublicationRejectionLeavesStateEmptyUnti
 	EXPECT_EQ(State.Revision(), 1);
 	EXPECT_FALSE(State.NeedsFull());
 }
+
+TEST(QmRealtimeUsersPublication, PlayerOnlyDeltaPreservesPublishedRowsAndRestoresCounts)
+{
+	CQmRealtimeUsersState State;
+	SQmClientDistributionSnapshot Snapshot;
+	ASSERT_EQ(ApplyAndPublish(State, FULL, [&](auto Result, int Lease) { return Snapshot.Apply(Result, 100 + Lease); }), EResult::APPLIED);
+	ASSERT_EQ(Snapshot.m_vServers.size(), 2u);
+	const auto *pRows = Snapshot.m_vServers.data();
+	Snapshot.m_OnlineUserCount = 999;
+	const char aDelta[] = R"({"server_address":"one:8303","revision":2,"base_revision":1,"full":false,"lease_seconds":18,"servers":[],"players":[["p2","New","qm","",true]],"removed_servers":[],"removed_players":["p1"]})";
+	CJsonDocument Document;
+	const auto *pDelta = Document.Parse(aDelta, sizeof(aDelta) - 1, 16384);
+	ASSERT_NE(pDelta, nullptr);
+	ASSERT_EQ(State.ApplyAndPublish(pDelta, "one:8303", [&](auto Result, int Lease) {
+		EXPECT_TRUE(Result.m_KeepPublishedServers);
+		EXPECT_TRUE(Result.m_vServerDistribution.empty());
+		EXPECT_EQ(State.Revision(), 1);
+		if(Result.m_vLocalServerMarks.size() != 1)
+			return false;
+		EXPECT_EQ(Result.m_vLocalServerMarks.front().m_Name, "New");
+		return Snapshot.Apply(Result, 120 + Lease); }, true), EResult::APPLIED);
+	EXPECT_EQ(Snapshot.m_vServers.data(), pRows);
+	EXPECT_EQ(Snapshot.m_OnlineUserCount, 4);
+	EXPECT_EQ(Snapshot.m_OnlineDummyCount, 1);
+	EXPECT_EQ(Snapshot.m_ExpireTick, 138);
+	EXPECT_EQ(State.Result().m_vServerDistribution.size(), 2u);
+	EXPECT_EQ(State.Revision(), 2);
+}
+
+TEST(QmRealtimeUsersPublication, LostPublishedRowsAreRebuiltAtRenewal)
+{
+	CQmRealtimeUsersState State;
+	ASSERT_EQ(Apply(State, FULL), EResult::APPLIED);
+	SQmClientDistributionSnapshot Target;
+	ASSERT_EQ(ApplyAndPublish(State, LEASE, [&](auto Result, int Lease) {
+		EXPECT_FALSE(Result.m_KeepPublishedServers);
+		return Target.Apply(Result, 200 + Lease);
+	}),
+		EResult::APPLIED);
+	ASSERT_EQ(Target.m_vServers.size(), 2u);
+	EXPECT_EQ(Target.m_vServers.front().m_ServerAddress, "two:8303");
+	EXPECT_EQ(Target.m_ExpireTick, 215);
+}
+
+TEST(QmRealtimeUsersPublication, MergeIncludesInsertsOverwritesAndRemovalsBeforeCommit)
+{
+	CQmRealtimeUsersState State;
+	ASSERT_EQ(Apply(State, FULL), EResult::APPLIED);
+	const char aDelta[] = R"({"server_address":"one:8303","revision":2,"base_revision":1,"full":false,"lease_seconds":11,"servers":[["z:8303",5,0],["a:8303",6,1],["one:8303",6,1]],"players":[["p0","First","qm","",false],["p1","Edited","arg","new-id",true]],"removed_servers":["two:8303","missing"],"removed_players":[]})";
+	CJsonDocument Doc;
+	const auto *pData = Doc.Parse(aDelta, sizeof(aDelta) - 1, 32768);
+	ASSERT_NE(pData, nullptr);
+	ASSERT_EQ(State.ApplyAndPublish(pData, "one:8303", [&](auto Result, int Lease) {
+		if(Result.m_vServerDistribution.size() != 3 || Result.m_vLocalServerMarks.size() != 2)
+			return false;
+		EXPECT_EQ(State.Result().m_OnlineUserCount, 4);
+		EXPECT_FALSE(Result.m_KeepPublishedServers);
+		EXPECT_EQ(Result.m_vServerDistribution[0].m_ServerAddress, "a:8303");
+		EXPECT_EQ(Result.m_vServerDistribution[1].m_ServerAddress, "one:8303");
+		EXPECT_EQ(Result.m_vServerDistribution[2].m_ServerAddress, "z:8303");
+		EXPECT_EQ(Result.m_vLocalServerMarks[0].m_Name, "First");
+		EXPECT_EQ(Result.m_vLocalServerMarks[1].m_Name, "Edited");
+		return Lease == 11; }, true), EResult::APPLIED);
+	EXPECT_EQ(State.Result().m_OnlineUserCount, 17);
+	EXPECT_EQ(State.Result().m_OnlineDummyCount, 2);
+	EXPECT_EQ(State.Revision(), 2);
+}

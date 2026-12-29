@@ -2923,6 +2923,13 @@ bool CServerBrowser::IsRefreshing() const
 	return m_pFirstReqServer != nullptr;
 }
 
+bool CServerBrowser::AwaitingUdpReplies(int64_t Now) const
+{
+	// 局域网没有逐条请求队列。仅在广播请求的有效期内让回复提前唤醒，不限制迟到结果的处理。
+	return m_pFirstReqServer != nullptr ||
+	       (m_ServerlistType == TYPE_LAN && m_BroadcastTime > 0 && Now - m_BroadcastTime < time_freq() * NET_TOKENCACHE_PACKETEXPIRY);
+}
+
 bool CServerBrowser::IsGettingServerlist() const
 {
 	return m_pHttp->IsRefreshing();

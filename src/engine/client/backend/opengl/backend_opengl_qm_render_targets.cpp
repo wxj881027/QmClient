@@ -195,6 +195,42 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Destroy(const CCommandBu
 	Target = SOpenGLRenderTarget{};
 }
 
+void CCommandProcessorFragment_OpenGL::DestroyBackbufferCaptureResolveTarget()
+{
+	if(m_BackbufferResolve.m_Framebuffer != 0)
+		glDeleteFramebuffers(1, &m_BackbufferResolve.m_Framebuffer);
+	if(m_BackbufferResolve.m_Texture != 0)
+	{
+		glDeleteTextures(1, &m_BackbufferResolve.m_Texture);
+		if(m_pTextureMemoryUsage)
+			m_pTextureMemoryUsage->fetch_sub(static_cast<uint64_t>(m_BackbufferResolve.m_Width) * m_BackbufferResolve.m_Height * 4, std::memory_order_relaxed);
+	}
+	m_BackbufferResolve = {};
+}
+
+opengl_render_target::SWindowState CCommandProcessorFragment_OpenGL::ReadWindowState()
+{
+	opengl_render_target::SWindowState Window;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &Window.m_DrawFramebuffer);
+	if(IsNewApi())
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &Window.m_ReadFramebuffer);
+	else
+		Window.m_ReadFramebuffer = Window.m_DrawFramebuffer;
+	glGetIntegerv(GL_VIEWPORT, Window.m_aViewport.data());
+	return Window;
+}
+
+void CCommandProcessorFragment_OpenGL::RestoreFramebuffers(const opengl_render_target::SWindowState &Window)
+{
+	if(Window.m_ReadFramebuffer == Window.m_DrawFramebuffer)
+		glBindFramebuffer(GL_FRAMEBUFFER, Window.m_DrawFramebuffer);
+	else
+	{
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, Window.m_ReadFramebuffer);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Window.m_DrawFramebuffer);
+	}
+}
+
 void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuffer::SCommand_RenderTarget_Begin *pCommand)
 {
 	if(pCommand->m_TargetId < 0)
@@ -215,14 +251,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuff
 	}
 	const SOpenGLRenderTarget &Target = m_vRenderTargets[TargetId];
 
-	// 连续滤镜和离屏层共用进入第一层时的窗口状态。最后一层负责恢复。
-	if(!m_ContinueRenderTargets)
-	{
-		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &m_RenderTargetPreviousFramebuffer);
-		glGetIntegerv(GL_VIEWPORT, m_aRenderTargetPreviousViewport);
-		glGetFloatv(GL_COLOR_CLEAR_VALUE, m_aRenderTargetPreviousClearColor);
-	}
-	m_ContinueRenderTargets = false;
+	m_OffscreenState.Begin([this] { return ReadWindowState(); });
 	m_RenderTargetActive = true;
 	glBindFramebuffer(GL_FRAMEBUFFER, Target.m_SampleCount > 1 && Target.m_MultisampleFramebuffer != 0 ? Target.m_MultisampleFramebuffer : Target.m_Framebuffer);
 	glViewport(0, 0, Target.m_Width, Target.m_Height);
@@ -230,6 +259,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Begin(const CCommandBuff
 	m_LastClipEnable = false;
 	if(m_GaussianBlurProgramValid && CCommandBuffer::CanOverwriteWithFilter(*pCommand, m_vRenderTargets))
 		return;
+	m_OffscreenState.BeforeClear([](float *pColor) { glGetFloatv(GL_COLOR_CLEAR_VALUE, pColor); });
 	glClearColor(pCommand->m_ClearColor.r, pCommand->m_ClearColor.g, pCommand->m_ClearColor.b, pCommand->m_ClearColor.a);
 	if(Target.m_HasDepth)
 	{
@@ -270,15 +300,18 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_End(const CCommandBuffer
 		}
 		if(CCommandBuffer::ContinuesOffscreen(*pCommand, m_vRenderTargets, [](const SOpenGLRenderTarget &Next) { return Next.m_Framebuffer != 0; }))
 		{
-			m_ContinueRenderTargets = true;
 			m_RenderTargetActive = false;
 			m_ActiveRenderTargetId = -1;
 			return;
 		}
-		glBindFramebuffer(GL_FRAMEBUFFER, m_RenderTargetPreviousFramebuffer);
-		glViewport(m_aRenderTargetPreviousViewport[0], m_aRenderTargetPreviousViewport[1], m_aRenderTargetPreviousViewport[2], m_aRenderTargetPreviousViewport[3]);
+		m_OffscreenState.End(
+			[](const opengl_render_target::SWindowState &Window) {
+				RestoreFramebuffers(Window);
+				const auto &Viewport = Window.m_aViewport;
+				glViewport(Viewport[0], Viewport[1], Viewport[2], Viewport[3]);
+			},
+			[](const std::array<float, 4> &Color) { glClearColor(Color[0], Color[1], Color[2], Color[3]); });
 		m_RenderTargetActive = false;
-		glClearColor(m_aRenderTargetPreviousClearColor[0], m_aRenderTargetPreviousClearColor[1], m_aRenderTargetPreviousClearColor[2], m_aRenderTargetPreviousClearColor[3]);
 	}
 	else
 	{
@@ -432,13 +465,15 @@ void CCommandProcessorFragment_OpenGL::ReleaseReadbacks()
 
 void CCommandProcessorFragment_OpenGL::AdvanceReadbacks()
 {
-	++m_ReadbackFrame;
+	++m_ResourceFrame;
 	m_TargetReadbacks.ForPending([this](auto &Slot) { FinishReadbackPbo(Slot, false); });
-	if((m_ReadbackFrame & 15) == 0)
+	if((m_ResourceFrame & 15) == 0)
 	{
-		m_TargetReadbacks.Trim(m_ReadbackFrame, [this](auto &Buffer) { ReleaseReadbackPbo(Buffer); });
-		if(m_WindowPbo.m_Pbo && m_ReadbackFrame - m_LastWindowReadback > 600)
+		m_TargetReadbacks.Trim(m_ResourceFrame, [this](auto &Buffer) { ReleaseReadbackPbo(Buffer); });
+		if(m_WindowPbo.m_Pbo && m_ResourceFrame - m_LastWindowReadback > 600)
 			ReleaseReadbackPbo(m_WindowPbo);
+		if(m_BackbufferResolve.m_Texture && m_ResolveBudget.Idle(m_ResourceFrame))
+			DestroyBackbufferCaptureResolveTarget();
 	}
 	m_WindowReadbackSize = {};
 #if defined(CONF_VIDEORECORDER) && !defined(BACKEND_NO_SDL)
@@ -457,7 +492,7 @@ void CCommandProcessorFragment_OpenGL::AdvanceReadbacks()
 	glReadPixels(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 	if(glGetError() == GL_NO_ERROR)
 	{
-		m_LastWindowReadback = m_ReadbackFrame;
+		m_LastWindowReadback = m_ResourceFrame;
 		m_WindowReadbackSize = ivec2(static_cast<int>(m_CanvasWidth), static_cast<int>(m_CanvasHeight));
 	}
 #endif
@@ -497,7 +532,7 @@ void CCommandProcessorFragment_OpenGL::Cmd_RenderTarget_Readback(const CCommandB
 	{
 		if(m_AsyncPixelSamples)
 			Slot.m_Buffer.m_pFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-		Slot.m_LastFrame = m_ReadbackFrame;
+		Slot.m_LastFrame = m_ResourceFrame;
 		Slot.m_Request.Record(std::move(Completion), Width, Height, false, Layout.m_RowPitch);
 	}
 	else

@@ -55,6 +55,14 @@ public:
 		bool m_DummyConnecting;
 		bool m_Loading;
 		bool m_WriterPaused;
+		bool m_ContactPending = false;
+	};
+
+	struct SReaders
+	{
+		bool m_Main;
+		bool m_Dummy;
+		bool m_Contact;
 	};
 
 	// 调速中的预测时钟可能先于等速估算跨过发送边界。只在确实会越界时查找更早的
@@ -173,9 +181,11 @@ public:
 
 		// 加载预算用完时，未读包要到下一窗口才能消费。写盘积压只暂停主号。
 		const bool Paused = State.m_Loading && m_LoadingEnd > Start && m_LoadingSpent >= m_LoadingBudget;
-		const bool Main = !Paused && !State.m_WriterPaused && State.m_Main.m_Open;
-		const bool Dummy = !Paused && State.m_Dummy.m_Open && (State.m_DummyConnected || State.m_DummyConnecting);
-		if((Main && State.m_Main.m_Buffered) || (Dummy && State.m_Dummy.m_Buffered))
+		const SReaders Readers{
+			!Paused && !State.m_WriterPaused && State.m_Main.m_Open,
+			!Paused && State.m_Dummy.m_Open && (State.m_DummyConnected || State.m_DummyConnecting),
+			!Paused && State.m_ContactPending};
+		if((Readers.m_Main && State.m_Main.m_Buffered) || (Readers.m_Dummy && State.m_Dummy.m_Buffered))
 		{
 			m_ReadWake = true;
 			return;
@@ -189,7 +199,7 @@ public:
 			Deadline = std::min(Deadline, Start + 1ms);
 
 		TTime Now = Clock();
-		if(!Main && !Dummy)
+		if(!Readers.m_Main && !Readers.m_Dummy && !Readers.m_Contact)
 		{
 			if(Deadline > Now)
 				SleepFor(std::min(Deadline - Now, TTime(1ms)));
@@ -215,7 +225,7 @@ public:
 			if(WatchInput && Slice < 1ms)
 				Slice = std::min(Slice, CheckInputAt - Now);
 #endif
-			const auto Wake = Read(Main, Dummy, Slice, WatchInput);
+			const auto Wake = Read(Readers, Slice, WatchInput);
 			if(Wake == ENetUdpWake::READABLE)
 			{
 				m_ReadWake = true;

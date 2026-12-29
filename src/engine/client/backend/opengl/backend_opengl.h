@@ -15,7 +15,7 @@
 
 #include <engine/client/backend/backend_base.h>
 #include <engine/client/backend/opengl/buffer_data.h>
-#include <engine/client/backend/opengl/render_target_create.h>
+#include <engine/client/backend/opengl/render_target_state.h>
 #include <engine/client/backend/target_readback.h>
 #include <engine/client/backend_sdl.h>
 #include <engine/client/graphics_defines.h>
@@ -80,13 +80,16 @@ protected:
 
 	using SOpenGLRenderTarget = opengl_render_target::STarget;
 	std::vector<SOpenGLRenderTarget> m_vRenderTargets;
-	TWGLint m_aRenderTargetPreviousViewport[4] = {0, 0, 0, 0};
-	TWGLint m_RenderTargetPreviousFramebuffer = 0;
-	float m_aRenderTargetPreviousClearColor[4] = {};
+	opengl_render_target::COffscreenState m_OffscreenState;
+	opengl_render_target::CResolveBudget m_ResolveBudget;
+	SOpenGLRenderTarget m_BackbufferResolve;
+	uint64_t m_ResourceFrame = 0;
+	void DestroyBackbufferCaptureResolveTarget();
+	opengl_render_target::SWindowState ReadWindowState();
+	static void RestoreFramebuffers(const opengl_render_target::SWindowState &Window);
 	bool m_RenderTargetActive = false;
 	// 旧版 GL 不创建滤镜程序，离屏入口也必须据此保留清空。
 	bool m_GaussianBlurProgramValid = false;
-	bool m_ContinueRenderTargets = false;
 	int m_ActiveRenderTargetId = -1;
 
 	// 所有读回统一保存像素打包状态。外部 GL 状态里的行长或跳过量不能写出目标范围。
@@ -127,7 +130,6 @@ protected:
 	};
 	using TTargetReadbacks = CGraphicsTargetReadbacks<SReadbackPbo>;
 	TTargetReadbacks m_TargetReadbacks;
-	uint64_t m_ReadbackFrame = 0;
 	SReadbackPbo m_WindowPbo;
 	uint64_t m_LastWindowReadback = 0;
 	ivec2 m_WindowReadbackSize{};

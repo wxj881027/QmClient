@@ -686,5 +686,6 @@ void IHttpRequest::PublishCompletion(EHttpState State)
 		std::unique_lock WaitLock(m_WaitMutex);
 		m_State = State;
 	}
+	m_CompletionSignal.Post();
 	m_WaitCondition.notify_all();
 }

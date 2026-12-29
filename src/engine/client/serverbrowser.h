@@ -367,6 +367,7 @@ public:
 	void Refresh(int Type, bool Force = false) override;
 	void RefreshHttpServerList() override;
 	bool IsRefreshing() const override;
+	bool AwaitingUdpReplies(int64_t Now) const;
 	bool IsGettingServerlist() const override;
 	bool IsServerlistError() const override;
 	bool IsServerlistStale() const override;

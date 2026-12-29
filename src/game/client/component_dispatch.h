@@ -47,11 +47,12 @@ private:
 		{
 			uint64_t m_Ready = 0;
 			uint64_t m_SessionOnly = 0;
+			CCompletionMask m_Completed;
 		};
 		std::vector<std::unique_ptr<SBlock>> m_vBlocks;
 
 	public:
-		void Register(size_t Slot, CComponentActivity *pActivity, bool SessionOnly = false)
+		void Register(size_t Slot, CComponentActivity *pActivity, bool SessionOnly = false, CCompletionSignal *pSignal = nullptr)
 		{
 			const uint64_t Bit = uint64_t{1} << (Slot % 64);
 			if(Slot % 64 == 0)
@@ -59,6 +60,8 @@ private:
 			auto &Block = *m_vBlocks.back();
 			if(SessionOnly)
 				Block.m_SessionOnly |= Bit;
+			if(pSignal)
+				*pSignal = Block.m_Completed.Bind(Bit);
 			if(pActivity)
 				pActivity->Bind(Block.m_Ready, Bit);
 			else
@@ -71,11 +74,12 @@ private:
 			for(size_t Index = 0; Index < m_vBlocks.size(); ++Index)
 			{
 				const auto &Block = *m_vBlocks[Index];
+				const uint64_t Completed = Block.m_Completed.Take();
 				uint64_t Remaining = ~uint64_t{0};
 				while(true)
 				{
 					// 同一轮可唤醒后面的组件，前面已访问的组件留到下一轮。回调可中途断线。
-					const uint64_t Ready = Remaining & Block.m_Ready & (InSession ? ~uint64_t{0} : ~Block.m_SessionOnly);
+					const uint64_t Ready = Remaining & (Block.m_Ready | Completed) & (InSession ? ~uint64_t{0} : ~Block.m_SessionOnly);
 					if(!Ready)
 						break;
 					const unsigned Bit = std::countr_zero(Ready);
@@ -143,10 +147,10 @@ public:
 		}
 		if constexpr(Erased || !requires { requires std::is_same_v<decltype(&T::OnUpdate), decltype(&CComponent::OnUpdate)>; })
 		{
-			CComponentActivity *pActivity = nullptr;
 			if constexpr(std::is_base_of_v<COnDemandUpdateComponent, T>)
-				pActivity = &pComponent->m_UpdateActivity;
-			m_UpdateReady.Register(m_vUpdates.size(), pActivity);
+				m_UpdateReady.Register(m_vUpdates.size(), &pComponent->m_UpdateActivity, false, &pComponent->m_UpdateSignal);
+			else
+				m_UpdateReady.Register(m_vUpdates.size(), nullptr);
 			m_vUpdates.push_back(Index);
 		}
 		if constexpr(Erased || !requires { requires std::is_same_v<decltype(&T::OnNewSnapshot), decltype(&CComponent::OnNewSnapshot)>; })

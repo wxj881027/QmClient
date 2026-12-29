@@ -72,6 +72,26 @@ TEST_F(Jobs, Wait)
 	sphore_destroy(&sphore);
 }
 
+TEST_F(Jobs, PublishesReadyResultsAndExceptionsToOneConsumer)
+{
+	CCompletionMask Ready;
+	auto pResult = std::make_shared<CJob>([] {}, true);
+	auto pFailure = std::make_shared<CJob>([] { throw std::runtime_error("failed"); }, true);
+	pResult->NotifyOnCompletion(Ready.Bind(1));
+	pFailure->NotifyOnCompletion(Ready.Bind(2));
+	EXPECT_EQ(Ready.Take(), 0u);
+	Add(pResult);
+	Add(pFailure);
+	const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	ASSERT_TRUE(pResult->WaitFinishedUntil(Deadline));
+	ASSERT_TRUE(pFailure->WaitFinishedUntil(Deadline));
+	m_Pool.Shutdown();
+	EXPECT_EQ(Ready.Take(), 3u);
+	EXPECT_EQ(pResult->State(), IJob::STATE_DONE);
+	EXPECT_EQ(pFailure->State(), IJob::STATE_FAILED);
+	EXPECT_EQ(Ready.Take(), 0u);
+}
+
 TEST_F(Jobs, AbortAbortable)
 {
 	auto pJob = std::make_shared<CJob>([&] {});

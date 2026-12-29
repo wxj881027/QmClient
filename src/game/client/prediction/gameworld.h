@@ -239,6 +239,9 @@ public:
 	[[nodiscard]] bool CommitPracticeStep(CGameWorld &Stepped, int TickSpeed) noexcept;
 	// 平滑与输入对照分支保留全部角色，不发布声音或特效。反卡只保留本地角色。
 	[[nodiscard]] bool CopyWorldForSimulation(CGameWorld &From) noexcept;
+	// 仅供独立平滑世界使用。没有比较对象或复制失败都撤销旧基线，返回值表示下一拍能否复用。
+	[[nodiscard]] bool RefreshSmoothingBaseline(CGameWorld &From, bool Practice);
+	void DiscardPrediction(bool KeepEvents = false);
 	[[nodiscard]] bool CopyWorldCleanForClient(CGameWorld &From, int ClientId) noexcept;
 	[[nodiscard]] bool PredictFreezeCorrection(CGameWorld &From, int ClientId, int Delay, bool Practice);
 	// 可选的模拟世界与上一 tick 渲染帧必须一起准备成功，避免镜头和角色取自不同 tick。

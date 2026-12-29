@@ -1,4 +1,5 @@
 #include <base/system.h>
+#include <base/time.h>
 
 #include <engine/shared/network.h>
 #include <engine/shared/protocol7.h>
@@ -74,6 +75,18 @@ namespace
 					break;
 			}
 			return Packets;
+		}
+
+		TPackets WaitForRetry(CNetConnection &Connection)
+		{
+			TPackets Retry;
+			const auto Deadline = std::chrono::steady_clock::now() + 2s;
+			while(Retry.empty() && std::chrono::steady_clock::now() < Deadline)
+			{
+				Connection.Update();
+				Retry = ReceivePackets();
+			}
+			return Retry;
 		}
 
 		CNetPacketConstruct DataPacket(int PayloadSize = 1) const
@@ -184,6 +197,41 @@ TEST_P(CQmUpstreamRedundancyLoopback, SixupHandshakeWaitsForCompleteTokenReply)
 	EXPECT_EQ(Connection.State(), CNetConnection::EState::WANT_TOKEN);
 }
 
+TEST_P(CQmUpstreamRedundancyLoopback, LostTokenReplyRetriesOncePerIntervalWithoutExtendingTimeout)
+{
+	if(!GetParam().m_Sixup)
+		GTEST_SKIP() << "Token replies are part of the 0.7 handshake";
+
+	CNetConnection Connection;
+	Connection.Init(m_Sender, false);
+	ASSERT_EQ(Connection.Connect7(&m_Target, 1), 0);
+	Connection.SetQmUpstreamCopies(3);
+	const auto Start = Connection.LastRecvTime();
+	const auto First = ReceivePackets();
+	ASSERT_EQ(First.size(), 1u);
+
+	// 丢弃首个请求，确认自动重试仍用同一份令牌，不延长连接超时。
+	ASSERT_EQ(WaitForRetry(Connection), First);
+	EXPECT_GT(time_get() - Start, time_freq() / 2);
+	ASSERT_EQ(Connection.State(), CNetConnection::EState::WANT_TOKEN);
+	EXPECT_EQ(Connection.LastRecvTime(), Start);
+
+	CNetPacketConstruct Reply = {};
+	Reply.m_Flags = NET_PACKETFLAG_CONTROL;
+	Reply.m_DataSize = 1 + sizeof(TOKEN);
+	Reply.m_aChunkData[0] = protocol7::NET_CTRLMSG_TOKEN;
+	WriteSecurityToken(Reply.m_aChunkData + 1, TOKEN);
+	ASSERT_EQ(Connection.Feed(&Reply, &m_Target, Connection.m_Token, TOKEN), 1);
+	ASSERT_EQ(Connection.State(), CNetConnection::EState::CONNECT);
+	const auto Connect = ReceivePackets();
+	ASSERT_EQ(Connect.size(), 1u);
+	EXPECT_NE(Connect, First);
+
+	// 迟到的同一回复不应再次触发连接。
+	EXPECT_EQ(Connection.Feed(&Reply, &m_Target, Connection.m_Token, TOKEN), 1);
+	EXPECT_TRUE(ReceivePackets().empty());
+}
+
 TEST_P(CQmUpstreamRedundancyLoopback, ConnectRetrySendsTheSameControlRequest)
 {
 	CNetConnection Connection;
@@ -209,14 +257,7 @@ TEST_P(CQmUpstreamRedundancyLoopback, ConnectRetrySendsTheSameControlRequest)
 	const auto First = ReceivePackets();
 	ASSERT_EQ(First.size(), 1u);
 
-	TPackets Retry;
-	const auto Deadline = std::chrono::steady_clock::now() + 2s;
-	while(Retry.empty() && std::chrono::steady_clock::now() < Deadline)
-	{
-		Connection.Update();
-		Retry = ReceivePackets();
-	}
-	EXPECT_EQ(Retry, First);
+	EXPECT_EQ(WaitForRetry(Connection), First);
 }
 
 TEST_P(CQmUpstreamRedundancyLoopback, EmptyResendRequestsStaySingle)
@@ -281,6 +322,57 @@ TEST_P(CQmUpstreamRedundancyLoopback, DisablingCopiesRestoresSingleSend)
 	EXPECT_EQ(SendConnection(Connection).size(), 3u);
 	Connection.SetQmUpstreamCopies(1);
 	EXPECT_EQ(SendConnection(Connection).size(), 1u);
+}
+
+TEST_P(CQmUpstreamRedundancyLoopback, SixupBrowserQueryLeavesOnFirstMatchingTokenReply)
+{
+	if(!GetParam().m_Sixup)
+		GTEST_SKIP() << "Token replies are part of the 0.7 handshake";
+
+	CNetClient Client;
+	NETADDR Bind = m_Target;
+	Bind.port = 0;
+	ASSERT_TRUE(Client.Open(Bind));
+	const unsigned char aBytes[] = {1, 2, 3, 4};
+	CNetChunk Query{};
+	Query.m_Address = m_Target;
+	Query.m_Address.type |= NETTYPE_TW7;
+	Query.m_ClientId = -1;
+	Query.m_Flags = NETSENDFLAG_CONNLESS;
+	Query.m_pData = aBytes;
+	Query.m_DataSize = sizeof(aBytes);
+	ASSERT_EQ(Client.Send(&Query), 0);
+
+	ASSERT_EQ(net_socket_read_wait(m_Receiver, 1s), 1);
+	NETADDR Peer{};
+	unsigned char *pWire = nullptr;
+	const int Size = net_udp_recv(m_Receiver, &Peer, &pWire);
+	ASSERT_GT(Size, 0);
+	SECURITY_TOKEN HeaderToken;
+	SECURITY_TOKEN Echo;
+	CNetPacketConstruct Packet{};
+	bool Sixup = false;
+	ASSERT_EQ(CNetBase::UnpackPacket(pWire, Size, &Packet, Sixup, true, &HeaderToken, &Echo), 0);
+	ASSERT_TRUE(Sixup);
+	ASSERT_TRUE(Packet.m_Flags & NET_PACKETFLAG_CONTROL);
+	ASSERT_EQ(Packet.m_aChunkData[0], protocol7::NET_CTRLMSG_TOKEN);
+	CNetBase::SendControlMsgWithToken7(m_Receiver, &Peer, Echo, 0, protocol7::NET_CTRLMSG_TOKEN, TOKEN, false);
+
+	// 服务器列表使用独立的未连接套接字，客户端当前也可能在玩 0.6。
+	ASSERT_EQ(net_socket_read_wait(Client.m_Socket, 1s), 1);
+	CNetChunk Received{};
+	ASSERT_EQ(Client.Recv(&Received, &HeaderToken, false), 0);
+	EXPECT_EQ(Client.State(), NETSTATE_OFFLINE);
+
+	auto Replies = ReceivePackets();
+	ASSERT_EQ(Replies.size(), 1u);
+	Sixup = false;
+	ASSERT_EQ(CNetBase::UnpackPacket(Replies.front().data(), static_cast<int>(Replies.front().size()), &Packet, Sixup, true, &HeaderToken, &Echo), 0);
+	ASSERT_TRUE(Sixup);
+	EXPECT_TRUE(Packet.m_Flags & NET_PACKETFLAG_CONNLESS);
+	EXPECT_EQ(HeaderToken, TOKEN);
+	ASSERT_EQ(Packet.m_DataSize, static_cast<int>(sizeof(aBytes)));
+	EXPECT_EQ(mem_comp(Packet.m_aChunkData, aBytes, sizeof(aBytes)), 0);
 }
 
 TEST_P(CQmUpstreamRedundancyLoopback, ConnectionlessAndRawUdpTrafficStaySingle)
