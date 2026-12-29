@@ -604,6 +604,69 @@ TEST_F(CGraphicsFrontendTest, RoundedPanelAllocationFailureStillDrawsAndNextFram
 	Graphics.DestroyRenderTarget(&Target);
 }
 
+TEST_F(CGraphicsFrontendTest, AppleCapsuleCenteredFeatherMaskReusesCache)
+{
+	ASSERT_EQ(m_pGraphics->Init(), 0);
+	auto &Graphics = static_cast<IGraphics &>(*m_pGraphics);
+	auto Target = Graphics.CreateRenderTarget(320, 240);
+	ASSERT_TRUE(Target.IsValid());
+	m_pGraphics->Swap();
+
+	IGraphics::SRenderTargetDrawParams Panel;
+	Panel.m_X = 10.0f;
+	Panel.m_Y = 16.0f;
+	Panel.m_W = 120.0f;
+	Panel.m_H = 40.0f;
+	Panel.m_Rounding = 20.0f;
+	Panel.m_Corners = IGraphics::CORNER_ALL;
+	Panel.m_EdgeFeather = 0.75f;
+	Panel.m_EdgeFeatherCentered = true;
+	Panel.m_CornerSeam = 2.5f;
+	for(int Frame = 0; Frame < 3; ++Frame)
+	{
+		if(Frame == 1)
+		{
+			Graphics.DrawRenderTarget(Target, Panel);
+		}
+		else
+		{
+			bool Failed;
+			size_t Attempts;
+			{
+				CPredictionAllocationFailure Failure;
+				Graphics.DrawRenderTarget(Target, Panel);
+				Failed = Failure.Triggered();
+				Attempts = Failure.Attempts();
+			}
+			EXPECT_EQ(Failed, Frame == 0);
+			EXPECT_EQ(Attempts, Frame == 0 ? 1u : 0u);
+		}
+		m_pGraphics->Swap();
+		ASSERT_NE(m_Probe.m_pSubmitted, nullptr);
+		int Draws = 0;
+		for(const auto *pCmd = m_Probe.m_pSubmitted->Head(); pCmd; pCmd = pCmd->m_pNext)
+		{
+			if(pCmd->m_Cmd != CCommandBuffer::CMD_RENDER_TARGET_DRAW)
+				continue;
+			const auto *pDraw = static_cast<const CCommandBuffer::SCommand_RenderTarget_Draw *>(pCmd);
+			ASSERT_NE(pDraw->m_pVertices, nullptr);
+			EXPECT_GT(pDraw->m_PrimCount, 1u);
+			bool HasTransparent = false, HasOpaque = false;
+			for(unsigned i = 0; i < pDraw->m_PrimCount * 4; ++i)
+			{
+				const uint8_t Alpha = pDraw->m_pVertices[i].m_Color.a;
+				HasTransparent = HasTransparent || Alpha == 0;
+				HasOpaque = HasOpaque || Alpha == 255;
+			}
+			EXPECT_TRUE(HasTransparent);
+			EXPECT_TRUE(HasOpaque);
+			++Draws;
+		}
+		EXPECT_EQ(Draws, 1);
+	}
+	Graphics.DestroyRenderTarget(&Target);
+}
+
 TEST_F(CGraphicsFrontendTest, RenderTargetAllocationFailureLeavesNoCreateCommand)
 {
 	ASSERT_EQ(m_pGraphics->Init(), 0);

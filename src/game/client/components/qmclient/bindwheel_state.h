@@ -29,6 +29,8 @@ class CQmBindWheelState
 	qm_bind_menu::EMenu m_Menu = qm_bind_menu::EMenu::CUSTOM;
 	// -1 表示旧版 +bindwheel 的公共视图；其它值对应 CBindWheel::m_vWheels。
 	int m_Wheel = -1;
+	// 本次打开期间已经用鼠标点击提交过条目：松开触发键只关闭，不再重复提交当前悬停项。
+	bool m_ClickApplied = false;
 
 public:
 	bool IsActive() const { return m_Active; }
@@ -55,6 +57,7 @@ public:
 		m_Menu = Menu;
 		m_Wheel = Wheel;
 		m_PendingBind.reset();
+		m_ClickApplied = false;
 	}
 	void TriggerRelease(qm_bind_menu::EMenu Menu, int SelectedBind)
 	{
@@ -66,21 +69,26 @@ public:
 	{
 		if(!m_Active)
 			return;
-		// 触发键释放是两种布局共同的结束条件：提交当前悬停项并关闭。
-		m_PendingBind = SelectedBind;
+		// 触发键释放是两种布局共同的结束条件：未点击时提交当前悬停项；已点击过则只关闭，
+		// 同时保留刚点击但尚未执行的那一拍 pending，避免快速松开把点击结果丢掉。
+		if(!m_ClickApplied)
+			m_PendingBind = SelectedBind;
+		m_ClickApplied = false;
 		m_Active = false;
 	}
 	void ApplyClick(int SelectedBind)
 	{
 		if(!m_Active)
 			return;
+		// 点击立即提交该条目但保持面板打开，直到触发键松开；支持按住面板键连续点击多个条目。
 		m_PendingBind = SelectedBind;
-		m_Active = false;
+		m_ClickApplied = true;
 	}
 	void Cancel()
 	{
 		m_Active = false;
 		m_Wheel = -1;
+		m_ClickApplied = false;
 		InvalidateSelection();
 	}
 	void InvalidateSelection() { m_PendingBind.reset(); }

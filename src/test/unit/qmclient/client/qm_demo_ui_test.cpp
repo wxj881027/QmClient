@@ -73,7 +73,7 @@ TEST(QmDemoUi, PlayerCentersAndDraggingStaysInsideScreen)
 	EXPECT_FLOAT_EQ(Base.x + Base.w * 0.5f, Screen.x + Screen.w * 0.5f);
 	EXPECT_FLOAT_EQ(Base.y + Base.h, Screen.y + Screen.h - 12.0f);
 	EXPECT_FLOAT_EQ(Base.w, 640.0f);
-	EXPECT_FLOAT_EQ(Base.h, 115.0f);
+	EXPECT_FLOAT_EQ(Base.h, qm_demo_ui::PLAYER_PANEL_HEIGHT);
 
 	const CUIRect BottomRight = qm_demo_ui::DraggedPlayerRect(Screen, Base, 1000.0f, 1000.0f);
 	EXPECT_FLOAT_EQ(BottomRight.x + BottomRight.w, Screen.x + Screen.w);
@@ -101,7 +101,7 @@ TEST(QmDemoUi, DemoDisplayFilenameUsesDemoSuffix)
 TEST(QmDemoUi, DisplayOptionsExpandUpwardWithoutMovingTheBottomEdge)
 {
 	const CUIRect Screen{40.0f, 20.0f, 400.0f, 300.0f};
-	const float ExtraHeight = qm_demo_ui::DISPLAY_HEIGHT + 6.0f;
+	const float ExtraHeight = qm_demo_ui::DisplaySettingsHeight(360.0f) + 6.0f;
 	const CUIRect Collapsed = qm_demo_ui::PlayerRect(Screen, 0.0f);
 	const CUIRect Expanded = qm_demo_ui::PlayerRect(Screen, ExtraHeight);
 	EXPECT_FLOAT_EQ(Expanded.x, Collapsed.x);

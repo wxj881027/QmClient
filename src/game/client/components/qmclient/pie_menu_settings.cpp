@@ -38,7 +38,15 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 	CPerfTimer ControlsTimer;
 	CUIRect Row, LabelColumn, ControlColumn;
 	if(Flow.Control("pie-enabled", LineHeight, Row))
-		RenderQmFunctionCheckbox(&g_Config.m_QmPieMenuEnabled, "Enable pie menu", Localize("Enable pie menu"), &g_Config.m_QmPieMenuEnabled, &Row, !CanCommit);
+	{
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmPieMenuEnabled != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmPieMenuEnabled;
+		Spec.m_pConfigValue = &g_Config.m_QmPieMenuEnabled;
+		Spec.m_pOverrideValue = &g_Config.m_QmPieMenuEnabled;
+		Spec.m_ProcessInput = CanCommit;
+		DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmPieMenuEnabled, "Enable pie menu", Localize("Enable pie menu"), Spec);
+	}
 	if(GameClient()->m_CrossServerFollow.IsActive())
 	{
 		if(Flow.Control("pie-follow-status", LineHeight, Row, RowGap))
@@ -78,7 +86,15 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 	RenderSlider(&s_PieMenuOpacityInputId, "qmclient-pie-menu-opacity", Localizable("Opacity"), &g_Config.m_QmPieMenuOpacity, 0, 100, "%");
 	RenderSlider(&s_PieMenuMaxDistanceInputId, "qmclient-pie-menu-detection-distance", Localizable("Detection distance"), &g_Config.m_QmPieMenuMaxDistance, 100, 2000);
 	if(Flow.Control("pie-effects", LineHeight, Row, RowGap))
-		RenderQmFunctionCheckbox(&g_Config.m_QmPieMenuEffects, "Pie menu effects", Localize("Pie menu effects"), &g_Config.m_QmPieMenuEffects, &Row, !CanCommit);
+	{
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmPieMenuEffects != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmPieMenuEffects;
+		Spec.m_pConfigValue = &g_Config.m_QmPieMenuEffects;
+		Spec.m_pOverrideValue = &g_Config.m_QmPieMenuEffects;
+		Spec.m_ProcessInput = CanCommit;
+		DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmPieMenuEffects, "Pie menu effects", Localize("Pie menu effects"), Spec);
+	}
 	if(Flow.Control("pie-selected-color", ResolveSettingsColorRowLayout({0, 0, Content.w, LineHeight}, CurrentSettingsContentMetrics(), false, false).m_ConsumedHeight, Row, RowGap))
 	{
 		static CButtonContainer s_SelectedColor;
@@ -289,7 +305,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 			OutLayout = QmResolvePieOptionPool(Row, Count, pChipWidths, LineHeight, BodySize);
 			if(Flow.Drawing())
 			{
-				DrawRoundedSurface(Ui(), OutLayout.m_Container, ui_token::color::PREVIEW_BACKDROP, ui_token::color::BORDER_SUBTLE, ui_token::radius::MENU, 0.0f);
+				DrawRoundedSurface(Ui(), OutLayout.m_Container, ui_token::color::PREVIEW_BACKDROP, ui_token::color::COLOR_TRANSPARENT, ui_token::radius::MENU, 0.0f);
 				if(OutLayout.m_Count == 0)
 				{
 					CUIRect EmptyRow = OutLayout.m_Container;
@@ -305,7 +321,7 @@ void CMenus::RenderQmFunctionPieMenuContent(CUIRect &Content, float UiScale, flo
 				if(Flow.Drawing())
 					QmDrawPieOptionChip(SettingsUiContext("settings_qmclient_pie_option_pool"), OutLayout.m_aChips[Slot].m_Rect, Entry.m_pName, Entry.m_pIcon,
 						color_cast<ColorRGBA>(ColorHSLA(*Entry.m_pColorValue, Entry.m_Alpha)), BodySize,
-						Ui()->MouseHovered(&OutLayout.m_aChips[Slot].m_Rect), Dragged);
+						Ui()->VisualMouseHovered(&OutLayout.m_aChips[Slot].m_Rect), Dragged);
 				// 色点/图标/名字都不是独立热区：整个胶囊只有一条 tooltip 说明「拖到另一池」。
 				if(!PrewarmOnly)
 					GameClient()->m_Tooltips.DoToolTip(Entry.m_pColorValue, &OutLayout.m_aChips[Slot].m_Rect, Localize(pChipTooltip));

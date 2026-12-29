@@ -957,9 +957,10 @@ namespace ui_token::toast
 	inline constexpr float PADDING_X = 16.0f;
 	inline constexpr float GAP = 6.0f;
 	inline constexpr float BOTTOM_MARGIN = 24.0f;
-	inline constexpr float MIN_WIDTH = 180.0f;
 	inline constexpr float MAX_WIDTH = 460.0f;
 	inline constexpr float ACTION_HEIGHT = 24.0f;
+	inline constexpr float ICON_SIZE = 18.0f;
+	inline constexpr float ICON_GAP = 8.0f;
 	// Toast 只比界面底色深一小档：它仍是界面的一部分，不是独立黑色浮层。
 	inline constexpr float SURFACE_DARKEN = 0.92f;
 	inline constexpr float SURFACE_ALPHA = 0.94f;
@@ -1492,6 +1493,8 @@ namespace ui_token::tclient
 		inline constexpr float TEXT_BASELINE_DESCENT_RATIO = 0.25f;
 		// 卡片内容四周的统一留白。
 		inline constexpr float MARGIN = 10.0f;
+		// 长标签压缩时的最小字号。
+		inline constexpr float MIN_LABEL_FONT_SIZE = 6.0f;
 	} // namespace ui_token::tclient::page
 } // namespace ui_token::tclient
 
@@ -1504,10 +1507,12 @@ namespace ui_token::bind_menu
 	inline constexpr float PANEL_MIN_WIDTH = 360.0f;
 	inline constexpr float PANEL_MAX_WIDTH = 640.0f;
 	inline constexpr float PANEL_MAX_HEIGHT = 415.0f;
+	inline constexpr float PRACTICE_PANEL_MAX_HEIGHT = 520.0f;
 	inline constexpr int PANEL_MAX_VISIBLE_ROWS = 6;
 	inline constexpr int PREVIEW_MAX_VISIBLE_ROWS = 5;
 	inline constexpr float PREVIEW_HEIGHT_RATIO = 0.68f;
 	inline constexpr float PREVIEW_MIN_HEIGHT = 360.0f;
+	inline constexpr float PRACTICE_PREVIEW_MIN_HEIGHT = 520.0f;
 	inline constexpr float PREVIEW_MAX_HEIGHT = 560.0f;
 
 	inline constexpr float WHEEL_RADIUS_RATIO = 0.42f;
@@ -1523,6 +1528,13 @@ namespace ui_token::bind_menu
 	// 语录条目在标题下再带一行正文；正文超出由悬浮提示补全。
 	inline constexpr float CHAT_OPTION_ROW_HEIGHT_ROWS = 2.0f;
 	inline constexpr float PANEL_ROW_HEIGHT_ROWS = 3.0f;
+	// 练习菜单条目多，面板改成紧凑多列网格；每格只放单行名称，命令交给悬浮提示。
+	inline constexpr float PRACTICE_PANEL_ROW_HEIGHT_ROWS = 1.55f;
+	inline constexpr float PRACTICE_PANEL_HEADER_HEIGHT_ROWS = 0.95f;
+	inline constexpr float PRACTICE_PANEL_WIDTH_RATIO = 0.92f;
+	inline constexpr float PRACTICE_PANEL_WIDE_WIDTH = 420.0f;
+	inline constexpr int PRACTICE_PANEL_COLUMNS = 3;
+	inline constexpr int PRACTICE_PANEL_WIDE_COLUMNS = 4;
 	inline constexpr float ASSET_WHEEL_CARD_HEIGHT_ROWS = 3.2f;
 	inline constexpr float ASSET_PANEL_ROW_HEIGHT_ROWS = 3.8f;
 	// 资源卡片标题下的分类摘要：最多四行，剩余信息交给悬浮提示。
@@ -1872,7 +1884,6 @@ namespace ui_token::secondary_panel
 	inline constexpr float NEWS_WIDTH = 820.0f;
 	// 新闻面板底部动作按钮高度。
 	inline constexpr float NEWS_ACTION_HEIGHT = 26.0f;
-	// 更新提示面板宽度。
 	inline constexpr float UPDATE_WIDTH = 600.0f;
 	// 更新提示动作行的行高系数：行高 = 正文 × 2.4，两行文字加按钮刚好放下。
 	inline constexpr float UPDATE_ACTION_LINE_FACTOR = 2.4f;

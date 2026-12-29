@@ -473,7 +473,8 @@ namespace
 	{
 		const bool KeyCaptureActive = pGameClient->m_KeyBinder.IsActive();
 		const CBindSlot PreviousSlot = State.ActiveSlot();
-		const CKeyBinder::CKeyReaderResult CaptureResult = pGameClient->m_KeyBinder.DoKeyReader(&State.m_CaptureButton, &State.m_ClearCaptureButton, &CaptureRow, PreviousSlot, false, BodySize);
+		const CKeyBinder::CKeyReaderResult CaptureResult = pGameClient->m_KeyBinder.DoKeyReader(&State.m_CaptureButton, &State.m_ClearCaptureButton, &CaptureRow, PreviousSlot, false, BodySize,
+			pGameClient->m_Binds.Get(PreviousSlot));
 		const bool CaptureStarted = !KeyCaptureActive && pGameClient->m_KeyBinder.IsActive();
 		if(!ReadOnly && CaptureStarted)
 		{

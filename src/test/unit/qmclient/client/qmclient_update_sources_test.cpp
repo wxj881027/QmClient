@@ -1,6 +1,9 @@
+#include <game/client/components/qmclient/update_catalog.h>
 #include <game/client/components/qmclient/update_sources.h>
 
 #include <gtest/gtest.h>
+
+#include <cstring>
 
 TEST(QmUpdateSpeed, ContinuousSlowProgressSwitchesOnlyWhenAnAlternativeExists)
 {
@@ -133,6 +136,37 @@ TEST(QmUpdateSpeed, RegressionWindowPreservesSpeedThresholdAndCompletionBoundary
 	EXPECT_TRUE(Monitor.ShouldSwitch(20, 1690 * 1024, 1946 * 1024 + 1, 1024 * 1024, true));
 }
 
+TEST(QmUpdateSpeed, DisplaySpeedIgnoresShortFramesAndResetsOnRegression)
+{
+	qm_update::CDownloadSpeedTracker Tracker;
+	Tracker.Update(0, 0);
+	Tracker.Update(0.1, 100 * 1024);
+	EXPECT_EQ(Tracker.Speed(), 0);
+	Tracker.Update(0.5, 500 * 1024);
+	EXPECT_DOUBLE_EQ(Tracker.Speed(), 1024000);
+	Tracker.Update(1.0, 100 * 1024);
+	EXPECT_EQ(Tracker.Speed(), 0);
+	Tracker.Update(1.5, 200 * 1024);
+	EXPECT_DOUBLE_EQ(Tracker.Speed(), 204800);
+	Tracker.Update(2.0, 200 * 1024);
+	EXPECT_DOUBLE_EQ(Tracker.Speed(), 122880);
+}
+
+TEST(QmUpdateSpeed, DisplaySpeedUsesDecimalMBAndFallsBackToKB)
+{
+	char aBuffer[32];
+	qm_update::FormatDownloadSpeed(0.0, aBuffer, sizeof(aBuffer));
+	EXPECT_STREQ(aBuffer, "0 KB/s");
+	qm_update::FormatDownloadSpeed(500.0, aBuffer, sizeof(aBuffer));
+	EXPECT_STREQ(aBuffer, "0.50 KB/s");
+	qm_update::FormatDownloadSpeed(2500.0, aBuffer, sizeof(aBuffer));
+	EXPECT_STREQ(aBuffer, "2.5 KB/s");
+	qm_update::FormatDownloadSpeed(500000.0, aBuffer, sizeof(aBuffer));
+	EXPECT_STREQ(aBuffer, "500.0 KB/s");
+	qm_update::FormatDownloadSpeed(1500000.0, aBuffer, sizeof(aBuffer));
+	EXPECT_STREQ(aBuffer, "1.50 MB/s");
+}
+
 TEST(QmUpdateSources, OnlyOfficialResourcesMayUseSystemOrEnvironmentProxy)
 {
 	EXPECT_TRUE(qm_update::UpdateUsesSystemProxy("https://github.com/wxj881027/QmClient/releases/download/v3.4/file.exe"));
@@ -145,6 +179,22 @@ namespace
 {
 	const std::string s_Asset = "https://github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-windows.7z";
 	const std::string s_Api = "https://api.github.com/repos/wxj881027/QmClient/releases/latest";
+}
+
+TEST(QmUpdateSources, SourceModeFiltersOfficialAndMirrorCandidates)
+{
+	qm_update::CSourceRegistry Sources;
+	Sources.SetMode(qm_update::SOURCE_MODE_AUTO);
+	EXPECT_EQ(Sources.Candidates(s_Asset, qm_update::RELEASE, 0).size(), 3U);
+	Sources.SetMode(qm_update::SOURCE_MODE_OFFICIAL);
+	const auto Official = Sources.Candidates(s_Asset, qm_update::RELEASE, 0);
+	ASSERT_EQ(Official.size(), 1U);
+	EXPECT_TRUE(Official.front().m_Prefix.empty());
+	Sources.SetMode(qm_update::SOURCE_MODE_MIRROR);
+	const auto Mirrors = Sources.Candidates(s_Asset, qm_update::RELEASE, 0);
+	ASSERT_EQ(Mirrors.size(), 2U);
+	for(const auto &Mirror : Mirrors)
+		EXPECT_FALSE(Mirror.m_Prefix.empty());
 }
 
 TEST(QmUpdateSources, GroupsAndDuplicateUrlsAreDeduplicated)
@@ -244,4 +294,61 @@ TEST(QmUpdateSources, OfficialRateLimitIsHonoredUntilRetryAfterExpires)
 	Sources.Failed(Initial.front(), 0, 900);
 	EXPECT_TRUE(Sources.Candidates(s_Api, qm_update::API, 899).empty());
 	EXPECT_EQ(Sources.Candidates(s_Api, qm_update::API, 900).size(), 1U);
+}
+
+TEST(QmUpdateCatalog, ParsesOnlyOkHttpsFullAndBarePathMirrors)
+{
+	const char *pJson = R"({
+		"updatedAt": "2026-12-24T02:59:17Z",
+		"mirrors": [
+			{"key":"fastgit.cc","status":"ok","base":"https://fastgit.cc/","pathPrefix":"https://github.com","speed":15.31},
+			{"key":"api.gitproxy.dev","status":"ok","base":"https://api.gitproxy.dev","pathPrefix":"github.com/","speed":22.83},
+			{"key":"dead.test","status":"error","base":"https://dead.test/","pathPrefix":"https://github.com"},
+			{"key":"insecure.test","status":"ok","base":"http://insecure.test/","pathPrefix":"https://github.com"},
+			{"key":"query.test","status":"ok","base":"https://query.test/?token=x","pathPrefix":"https://github.com"},
+			{"key":"wrong-prefix.test","status":"ok","base":"https://wrong-prefix.test/","pathPrefix":"https://gitlab.com"}
+		]
+	})";
+	std::vector<qm_update::CSource> vSources;
+	ASSERT_TRUE(qm_update::ParseUpdateMirrorCatalog(pJson, strlen(pJson), vSources));
+	ASSERT_EQ(vSources.size(), 2U);
+	EXPECT_EQ(vSources[0].m_Prefix, "https://fastgit.cc/");
+	EXPECT_EQ(vSources[0].m_Group, "remote:fastgit.cc");
+	EXPECT_EQ(vSources[0].m_PathPrefix, "");
+	EXPECT_EQ(qm_update::SourceUrl(vSources[0], s_Asset), "https://fastgit.cc/" + s_Asset);
+	EXPECT_EQ(vSources[1].m_Prefix, "https://api.gitproxy.dev/");
+	EXPECT_EQ(vSources[1].m_PathPrefix, "github.com");
+	EXPECT_EQ(qm_update::SourceUrl(vSources[1], s_Asset), "https://api.gitproxy.dev/github.com/wxj881027/QmClient/releases/download/v3.4/QmClient-windows.7z");
+	EXPECT_EQ(vSources[0].m_Resources, static_cast<unsigned>(qm_update::RELEASE));
+	EXPECT_EQ(vSources[1].m_Resources, static_cast<unsigned>(qm_update::RELEASE));
+}
+
+TEST(QmUpdateCatalog, RejectsMalformedCatalogWithoutClearingExistingSources)
+{
+	std::vector<qm_update::CSource> vSources;
+	const char *pNotJson = "not json";
+	const char *pEmpty = R"({"mirrors":[]})";
+	EXPECT_FALSE(qm_update::ParseUpdateMirrorCatalog(pNotJson, strlen(pNotJson), vSources));
+	EXPECT_FALSE(qm_update::ParseUpdateMirrorCatalog(pEmpty, strlen(pEmpty), vSources));
+	EXPECT_TRUE(vSources.empty());
+}
+
+TEST(QmUpdateSources, RemoteCatalogExtendsReleasePoolWithoutDuplicatingBuiltins)
+{
+	qm_update::CSourceRegistry Sources;
+	const auto Initial = Sources.Candidates(s_Asset, qm_update::RELEASE, 0);
+	ASSERT_EQ(Initial.size(), 3U);
+	std::vector<qm_update::CSource> vRemote = {
+		{"https://fastgit.cc/", "remote:fastgit.cc", 100, qm_update::RELEASE},
+		{"https://api.gitproxy.dev/", "remote:api.gitproxy.dev", 101, qm_update::RELEASE, true, "github.com"},
+		{"https://gh-proxy.com/", "remote:duplicate", 102, qm_update::RELEASE},
+	};
+	Sources.SetRemoteSources(std::move(vRemote));
+	const auto Candidates = Sources.Candidates(s_Asset, qm_update::RELEASE, 0);
+	ASSERT_EQ(Candidates.size(), 5U);
+	EXPECT_TRUE(std::any_of(Candidates.begin(), Candidates.end(), [](const qm_update::CSource &Source) { return Source.m_Group == "remote:fastgit.cc"; }));
+	EXPECT_TRUE(std::any_of(Candidates.begin(), Candidates.end(), [](const qm_update::CSource &Source) {
+		return Source.m_Group == "remote:api.gitproxy.dev" && qm_update::SourceUrl(Source, s_Asset).starts_with("https://api.gitproxy.dev/github.com/");
+	}));
+	EXPECT_FALSE(std::any_of(Candidates.begin(), Candidates.end(), [](const qm_update::CSource &Source) { return Source.m_Group == "remote:duplicate"; }));
 }

@@ -62,13 +62,29 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 	// 本卡与渐变色/调色板 helper 共用同一条规则，块与块之间只有一档行距。
 	{
 		CUIRect ToggleRow;
-		if(Flow.Control("Auto manage IME while typing", RowHeight, ToggleRow, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmImeAutoManage, "Auto manage IME while typing", Localize("Auto manage IME while typing"), &g_Config.m_QmImeAutoManage, &ToggleRow, ReadOnly);
+		if(Flow.Control("Auto manage IME while typing", RowHeight, ToggleRow))
+		{
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmImeAutoManage != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmImeAutoManage;
+			Spec.m_pConfigValue = &g_Config.m_QmImeAutoManage;
+			Spec.m_pOverrideValue = &g_Config.m_QmImeAutoManage;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRect(ToggleRow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmImeAutoManage, "Auto manage IME while typing", Localize("Auto manage IME while typing"), Spec);
+		}
 	}
 	{
 		CUIRect ToggleRow;
-		if(Flow.Control("New IME", RowHeight, ToggleRow, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmNewIme, "New IME", Localize("New IME"), &g_Config.m_QmNewIme, &ToggleRow, ReadOnly);
+		if(Flow.Control("New IME", RowHeight, ToggleRow))
+		{
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmNewIme != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmNewIme;
+			Spec.m_pConfigValue = &g_Config.m_QmNewIme;
+			Spec.m_pOverrideValue = &g_Config.m_QmNewIme;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRect(ToggleRow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmNewIme, "New IME", Localize("New IME"), Spec);
+		}
 	}
 	// IME 外观全部归入「个性调整」折叠区，收起时这些行不声明也不占位。
 	float SectionReveal = 0.0f;
@@ -77,7 +93,7 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 	const CSettingsContentRevealScope SectionRevealScope(Ui(), Flow, SectionReveal);
 	CUIRect Row, Label, Control;
 	const auto NextRow = [&](const char *pId) {
-		const bool HasRow = Flow.Control(pId, RowHeight, Row, ui_token::settings::RowGap(LineSpacing));
+		const bool HasRow = Flow.Control(pId, RowHeight, Row);
 		if(HasRow)
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 		return HasRow;
@@ -98,7 +114,7 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 		{&g_Config.m_QmImeSelectedColor, DefaultConfig::QmImeSelectedColor, g_Config.m_QmImeSelectedGradient, sizeof(g_Config.m_QmImeSelectedGradient),
 			&g_Config.m_QmImeSelectedGradientType, &g_Config.m_QmImeSelectedGradientAngle, &g_Config.m_QmImeSelectedGradientCenterX, &g_Config.m_QmImeSelectedGradientCenterY, &g_Config.m_QmImeSelectedGradientRange, &g_Config.m_QmImeSelectedGradientReverse},
 	}};
-	if(Flow.Control("ime-appearance-title", RowHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("ime-appearance-title", RowHeight, Row))
 	{
 		CUIRect TitleColumn, ResetRect;
 		Row.VSplitRight(Row.h, &TitleColumn, &ResetRect);
@@ -125,7 +141,7 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 			GameClient()->m_Tooltips.DoToolTip(&s_ResetAll, &ResetRect, Localize("Reset IME appearance"));
 	}
 	CUIRect Preview;
-	const bool HasPreview = Flow.Control("ime-preview", RowHeight * 4.0f, Preview, ui_token::settings::RowGap(LineSpacing));
+	const bool HasPreview = Flow.Control("ime-preview", RowHeight * 4.0f, Preview);
 	if(HasPreview && !PrewarmOnly && Flow.Drawing())
 	{
 		// 预览底板、裁剪与异常保护由公共预览框统一处理；折叠时预览行变矮，候选栏仍按当前字号绘制。
@@ -136,13 +152,21 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 
 	{
 		CUIRect ToggleRow;
-		if(Flow.Control("Enable IME border", RowHeight, ToggleRow, ui_token::settings::RowGap(LineSpacing)))
-			RenderQmFunctionCheckbox(&g_Config.m_QmImeBorder, "Enable IME border", Localize("Enable IME border"), &g_Config.m_QmImeBorder, &ToggleRow, ReadOnly);
+		if(Flow.Control("Enable IME border", RowHeight, ToggleRow))
+		{
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmImeBorder != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmImeBorder;
+			Spec.m_pConfigValue = &g_Config.m_QmImeBorder;
+			Spec.m_pOverrideValue = &g_Config.m_QmImeBorder;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRect(ToggleRow, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, &g_Config.m_QmImeBorder, "Enable IME border", Localize("Enable IME border"), Spec);
+		}
 	}
 	if(const auto BorderColorRows = SettingsDependentRows::Reveal("ime-border-color-group", this, Flow, g_Config.m_QmImeBorder != 0))
 	{
 		CUIRect BorderColorRow;
-		if(Flow.Control("ime-border-color", Metrics.m_ButtonHeight, BorderColorRow, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("ime-border-color", Metrics.m_ButtonHeight, BorderColorRow))
 		{
 			static CButtonContainer s_BorderColorReset;
 			SSettingsContentMetrics BorderColorMetrics = Metrics;
@@ -176,7 +200,7 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 	for(size_t Index = 0; Index < apColors.size(); ++Index)
 		apColors[Index] = &s_aColors[s_Role][Index];
 	// 颜色名、色标、增删和重置同处一行；单行足以容纳全部控件。
-	if(Flow.Control("ime-color-row", Metrics.m_ButtonHeight, Row, ui_token::settings::RowGap(LineSpacing)))
+	if(Flow.Control("ime-color-row", Metrics.m_ButtonHeight, Row))
 	{
 		const float PreferredSide = std::min(Metrics.m_ButtonHeight, Row.h);
 		const float DesiredControlsWidth = PreferredSide * (NumColors + 3) + LineSpacing * (NumColors + 3);
@@ -216,7 +240,7 @@ void CMenus::RenderQmFunctionImeContent(CUIRect &Content, float LineHeight, floa
 
 	if(const auto OpacityRows = SettingsDependentRows::Reveal("ime-opacity-group", this, Flow, true))
 	{
-		if(Flow.Control("ime-opacity", RowHeight, Row, ui_token::settings::SubRowGap(LineSpacing)))
+		if(Flow.Control("ime-opacity", RowHeight, Row))
 		{
 			SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 			DrawLabel(Localize("Opacity"));

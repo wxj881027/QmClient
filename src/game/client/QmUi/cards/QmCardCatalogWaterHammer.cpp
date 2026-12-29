@@ -20,7 +20,6 @@ namespace qm_card_catalog
 		CMenus *pMenus = Ctx.m_pMenus;
 		const SSettingsContentMetrics Metrics = Ctx.m_Metrics;
 		const float LineHeight = Metrics.m_LineHeight;
-		const float LineSpacing = Ctx.m_Metrics.m_LineSpacing;
 
 		MakeModuleCard(
 			Ctx,
@@ -28,12 +27,11 @@ namespace qm_card_catalog
 			"qm:water_hammer",
 			"?!Stuck keys!?",
 			"Highlight held hammer and hook inputs while frozen",
-			[pMenus, Metrics, LineHeight, LineSpacing](CUIRect &Content) {
+			[pMenus, Metrics, LineHeight](CUIRect &Content) {
 				constexpr int Page = CMenus::SETTINGS_QMCLIENT;
 				constexpr int Tab = CMenus::QMCLIENT_SETTINGS_TAB_VISUAL;
-				const float RowGap = ui_token::settings::RowGap(LineSpacing);
-				QmCardRenderHook::RenderQmVisualCheckbox(pMenus, Content, LineHeight, LineSpacing, &g_Config.m_QmWaterHammerHighlight, "water-input-highlight", Localize("Highlight held hammer and hook inputs while frozen"), &g_Config.m_QmWaterHammerHighlight);
 				CSettingsContentLayoutFlow Flow(Content);
+				pMenus->DoSettingsFlowToggleRow(Flow, Page, Tab, Tab, &g_Config.m_QmWaterHammerHighlight, "water-input-highlight", Localize("Highlight held hammer and hook inputs while frozen"), &g_Config.m_QmWaterHammerHighlight, LineHeight);
 				const auto Options = SettingsDependentRows::Reveal("water-input-options", pMenus, Flow, g_Config.m_QmWaterHammerHighlight != 0);
 				if(!Options)
 					return;
@@ -56,7 +54,7 @@ namespace qm_card_catalog
 
 				static std::vector<CButtonContainer> s_vScopeButtons(3);
 				CUIRect Row;
-				if(Flow.Control("water-input-scope", LineHeight, Row, RowGap))
+				if(Flow.Control("water-input-scope", LineHeight, Row))
 				{
 					int Scope = g_Config.m_QmWaterInputScope;
 					if(pMenus->DoSettingsLine_RadioMenu(Page, Tab, Tab, Row, "water-input-scope", Localize("Stuck input display scope"),
@@ -71,9 +69,9 @@ namespace qm_card_catalog
 
 				static CButtonContainer s_HammerColor, s_HookColor;
 				// 行距由行自己声明（声明阶段记到上一行末尾），行后不再补 Space。
-				if(Flow.Control("water-hammer-color", LineHeight, Row, RowGap))
+				if(Flow.Control("water-hammer-color", LineHeight, Row))
 					pMenus->DoLine_ColorPicker(&s_HammerColor, Metrics, &Row, Localize("Pressed hammer icon color"), &g_Config.m_QmWaterHammerColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmWaterHammerColor)), false);
-				if(Flow.Control("water-hook-color", LineHeight, Row, RowGap))
+				if(Flow.Control("water-hook-color", LineHeight, Row))
 					pMenus->DoLine_ColorPicker(&s_HookColor, Metrics, &Row, Localize("Pressed hook icon color"), &g_Config.m_QmWaterHookColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmWaterHookColor)), false);
 			},
 			Out);

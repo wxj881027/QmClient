@@ -32,12 +32,11 @@ void CFastPractice::RescuePracticeCharacter(int ClientId, CCharacter *pChar)
 {
 	auto &State = m_aPracticeCommandState[ClientId];
 	const CCharacterCore *pCore = pChar->Core();
-	// 练习模式例外：冻结/水中不就地设点，否则 /r 只会原地解冻而不是回到
-	// 冻结前的平台；manual 模式同样优先传送回旧救援点。
-	const bool Frozen = QmPracticeIsFrozenForRescue(pChar->m_FreezeTime, pCore->m_DeepFrozen,
-		pCore->m_LiveFrozen, pCore->m_FreezeEnd);
-	const bool CanSetNow = QmPracticeCanRefreshRescuePoint(Frozen, pCore->m_IsInFreeze,
-		pCore->m_DeepFrozen, pChar->IsGrounded(), IsInFreezePickupRange(pChar));
+	// 救援点条件对齐服务器：不看 m_FreezeTime，站在普通平台上的普通冻结仍可设点；
+	// manual 模式下 /r 优先就地设点，设点成功不传送；super/invincible 只拒绝传送。
+	const bool CanSetNow = !IsInPracticePenaltyVolume(pChar) &&
+			       QmPracticeCanSetRescuePoint(pCore->m_IsInFreeze, pCore->m_DeepFrozen,
+				       pChar->IsGrounded(), IsInFreezePickupRange(pChar));
 	const bool HasSavedPoint = State.m_RescueManual ? State.m_HasRescueManual : State.m_HasRescueAuto;
 	const bool TeleportBlocked = pCore->m_Super || pCore->m_Invincible;
 	const SQmPracticeRescueDecision Decision = QmEvaluatePracticeRescue(
@@ -344,7 +343,10 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 		}
 
 		// 服务器 ConToTeleporter 在多出口之间随机取一个，练习保持同一语义。
+		// 检查点传送器同时把 m_TeleCheckpoint 记为编号，/lasttp 才能恢复同一检查点。
 		const int TeleOut = QmPracticeTeleOutIndex((int)vTeleOuts.size(), secure_rand_below((int)vTeleOuts.size()));
+		if(Cmd == "totelecp")
+			pChar->m_TeleCheckpoint = TeleIndex;
 		ApplyTeleport(vTeleOuts[TeleOut]);
 		return true;
 	}
@@ -358,19 +360,14 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 	if(Cmd == "deep" || Cmd == "undeep")
 	{
 		CCharacterCore Core = pChar->GetCore();
+		Core.m_DeepFrozen = Cmd == "deep";
+		pChar->SetCore(Core);
+		// 对齐服务器 ConDeep/ConUnDeep：深冻只改标志,服务器在 DDRaceTick 中自行
+		// Freeze()；解除只取消深冻并 Unfreeze()，不清理活冻/冷冻区标记和速度钩子。
 		if(Cmd == "deep")
-		{
-			Core.m_DeepFrozen = true;
-			pChar->SetCore(Core);
 			pChar->Freeze();
-		}
 		else
-		{
-			Core.m_DeepFrozen = false;
-			pChar->SetCore(Core);
 			pChar->Unfreeze();
-		}
-		NormalizeCharacterAfterReset(pChar, Cmd == "deep");
 		return true;
 	}
 
@@ -379,9 +376,6 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 		CCharacterCore Core = pChar->GetCore();
 		Core.m_LiveFrozen = Cmd == "livefreeze";
 		pChar->SetCore(Core);
-		if(Cmd == "unlivefreeze")
-			pChar->Unfreeze();
-		NormalizeCharacterAfterReset(pChar, Cmd == "livefreeze");
 		return true;
 	}
 
@@ -520,7 +514,7 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 
 		vSwitchers[Switch].m_aStatus[PracticeTeam] = NewState;
 		vSwitchers[Switch].m_aEndTick[PracticeTeam] = EndTick;
-		vSwitchers[Switch].m_aType[Team] = NewState ? (EndTick ? TILE_SWITCHTIMEDOPEN : TILE_SWITCHOPEN) : (EndTick ? TILE_SWITCHTIMEDCLOSE : TILE_SWITCHCLOSE);
+		vSwitchers[Switch].m_aType[PracticeTeam] = NewState ? (EndTick ? TILE_SWITCHTIMEDOPEN : TILE_SWITCHOPEN) : (EndTick ? TILE_SWITCHTIMEDCLOSE : TILE_SWITCHCLOSE);
 		return true;
 	}
 
@@ -547,10 +541,6 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 		{
 			pChar->SetSuper(false);
 			Core = pChar->GetCore();
-			Core.m_DeepFrozen = false;
-			Core.m_LiveFrozen = false;
-			Core.m_IsInFreeze = false;
-			Core.m_FreezeEnd = 0;
 			if(!Core.m_EndlessJump)
 			{
 				Core.m_EndlessJump = true;
@@ -561,8 +551,9 @@ bool CFastPractice::ExecutePracticeCommand(int Team, int LocalClientId, CCharact
 				State.m_InvincibleAddedEndlessJump = false;
 			}
 			pChar->SetCore(Core);
+			// 对齐服务器 SetInvincible：只解除普通冻结，保留深冻/活冻/冷冻区状态，
+			// 由 invincible 自身在 DDRaceTick 里绕过它们。
 			pChar->Unfreeze();
-			pChar->m_FreezeTime = 0;
 		}
 
 		Core = pChar->GetCore();
@@ -649,6 +640,14 @@ bool CFastPractice::ConsumePracticeChatCommand(int Team, const char *pLine)
 			Override.m_EndTick = m_PracticeBaseWorld.GameTick() + Duration * std::max(Client()->GameTickSpeed(), 1);
 		}
 		return false;
+	}
+
+	if(!vArgs.empty() && str_comp_nocase(vArgs[0].c_str(), "/spec") == 0)
+	{
+		// 快速练习的 /spec 是纯本地旁观开关：不发给服务器、不等服务器暂停/旁观快照。
+		// 服务器延迟、sv_pauseable 与 sv_pause_frequency 都不再影响练习手感。
+		ToggleLocalPracticeSpectating();
+		return true;
 	}
 
 	if(!vArgs.empty() && str_comp_nocase(vArgs[0].c_str(), "/restart") == 0)

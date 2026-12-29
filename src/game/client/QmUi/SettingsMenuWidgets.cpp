@@ -9,6 +9,7 @@
 #include <game/client/QmUi/SettingsBindCache.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
+#include <game/client/QmUi/SettingsToggleLogic.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
 #include <game/client/QmUi/UiSurface.h>
@@ -87,31 +88,65 @@ const char *CMenus::TemporaryOverrideTooltip(const int *pValue) const
 	return QmTemporaryOverrideTooltip(ConfigManager() != nullptr ? ConfigManager()->SaveValueOverrideOwner(pValue) : nullptr);
 }
 
-bool CMenus::RenderQmFunctionCheckbox(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly, const char *pTooltip)
+bool CMenus::DoSettingsColorRow(CButtonContainer *pResetId, const CUIRect &Row, const SSettingsContentMetrics &Metrics, const char *pLabel, unsigned *pColorValue, const ColorRGBA &DefaultColor, bool ToggleSpacing, int *pToggleValue, bool Alpha, bool TrailingSpacing, bool AlphaPercent)
 {
-	const int OriginalValue = *pValue;
-	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-	SLabelProperties LabelProps;
-	if(pOverrideTooltip != nullptr)
+	CUIRect RowCopy = Row;
+	DoLine_ColorPicker(pResetId, Metrics, &RowCopy, pLabel, pColorValue, DefaultColor, ToggleSpacing, pToggleValue, Alpha, TrailingSpacing, AlphaPercent);
+	return true;
+}
+
+bool CMenus::DoSettingsFlowToggleRect(const CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec)
+{
+	const int *pOverrideValue = Spec.m_pOverrideValue != nullptr ? Spec.m_pOverrideValue : Spec.m_pFlipValue;
+	const char *pOverrideTooltip = TemporaryOverrideTooltip(pOverrideValue);
+	const auto Interaction = qm_settings_toggle::ResolveInteraction(Spec.m_ProcessInput, Spec.m_Disabled, Ui()->RenderOnly(), pOverrideTooltip != nullptr);
+	SLabelProperties Props = Spec.m_LabelProps;
+	if(Interaction.m_Disabled)
+		Props.SetColor(ui_token::color::TEXT_DISABLED);
+	if(pOverrideTooltip != nullptr && Interaction.m_InputPass && !m_MenuTextPlanCollecting)
 	{
-		LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		// 灰化行用 ProcessInput=false 绘制，不会自己占 hover；补一次只读的按钮逻辑
-		// 让 HotItem 指向本行，CTooltips 才会激活提示（返回值丢弃，不写值）。
-		if(!PrewarmOnly && !Ui()->RenderOnly())
-		{
-			Ui()->DoButtonLogic(pId, 0, pRect, BUTTONFLAG_NONE);
-			GameClient()->m_Tooltips.DoToolTip(pId, pRect, pOverrideTooltip);
-		}
+		Ui()->DoButtonLogic(pId, 0, &Row, BUTTONFLAG_NONE);
+		GameClient()->m_Tooltips.DoToolTip(pId, &Row, pOverrideTooltip);
 	}
-	// 被临时接管的项灰化并停止响应点击：接管期间用户改它会被接管逻辑覆盖。
-	const bool Changed = DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_GAMEPLAY, QMCLIENT_SETTINGS_TAB_GAMEPLAY, pId, pTextId, pText, *pValue, pRect, LabelProps, pOverrideTooltip == nullptr, -1.0f, true, pValue) != 0;
-	if(Changed)
-		*pValue ^= 1;
-	if(pTooltip != nullptr && pOverrideTooltip == nullptr)
-		GameClient()->m_Tooltips.DoToolTip(pId, pRect, pTooltip);
-	if(PrewarmOnly || Ui()->RenderOnly())
-		*pValue = OriginalValue;
+	const void *pConfigValue = Spec.m_pConfigValue != nullptr ? Spec.m_pConfigValue : pId;
+	const bool Changed = DoSettingsButton_Toggle(Page, Tab, Subtab, pId, pTextId, pText, Spec.m_Checked ? 1 : 0, &Row, Props, Interaction.m_AllowInput, Spec.m_FontSize, Spec.m_AllowHintSplit, pConfigValue, Spec.m_LabelHints) != 0;
+	qm_settings_toggle::ApplyChange(Changed, Interaction.m_AllowInput, Spec.m_pFlipValue, Spec.m_pfnToggle, Spec.m_pUser);
+	const auto TooltipMode = qm_settings_toggle::ResolveTooltipMode(Interaction.m_InputPass, Interaction.m_OverrideBlocked, Spec.m_pTooltip != nullptr, Spec.m_ImmediateTooltip);
+	if(TooltipMode != qm_settings_toggle::ETooltipMode::NONE && !m_MenuTextPlanCollecting)
+	{
+		if(TooltipMode == qm_settings_toggle::ETooltipMode::IMMEDIATE)
+			GameClient()->m_Tooltips.DoSmallToolTip(pId, &Row, Spec.m_pTooltip, -1.0f);
+		else
+			GameClient()->m_Tooltips.DoToolTip(pId, &Row, Spec.m_pTooltip);
+	}
 	return Changed;
+}
+
+bool CMenus::DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, const SLabelProperties &LabelProps, bool ProcessInput, float RequestedFontSize, const char *pTooltip, float SpacingBefore)
+{
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = *pValue != 0;
+	Spec.m_pFlipValue = pValue;
+	Spec.m_pConfigValue = pValue;
+	Spec.m_pOverrideValue = pValue;
+	Spec.m_pTooltip = pTooltip;
+	Spec.m_LabelProps = LabelProps;
+	Spec.m_ProcessInput = ProcessInput;
+	Spec.m_FontSize = RequestedFontSize;
+	Spec.m_SpacingBefore = SpacingBefore;
+	return DoSettingsFlowToggleRow(Flow, Page, Tab, Subtab, pId, pTextId, pText, Height, Spec);
+}
+
+bool CMenus::DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, float Height, const SSettingsFlowToggleSpec &Spec)
+{
+	CUIRect Row;
+	const char *pRowId = Spec.m_pRowId != nullptr ? Spec.m_pRowId : pTextId;
+	if(!Flow.Control(pRowId, Height, Row, Spec.m_SpacingBefore))
+		return false;
+	SSettingsFlowToggleSpec Effective = Spec;
+	// 布局声明/绘制趟不允许写入配置，只有 INPUT 趟且调用方允许输入时才提交。
+	Effective.m_ProcessInput = Spec.m_ProcessInput && Flow.Input();
+	return DoSettingsFlowToggleRect(Row, Page, Tab, Subtab, pId, pTextId, pText, Effective);
 }
 
 void CMenus::RenderFngDisabledRow(CSettingsContentLayoutFlow &Flow, const char *pId, const char *pLabel, float Height, float Spacing)
@@ -132,66 +167,20 @@ void CMenus::RenderFngDisabledRow(CSettingsContentLayoutFlow &Flow, const char *
 	QmDrawSettingsLabel(*Ui(), *TextRender(), LabelColumn, pLabel, Metrics.m_BodySize, TEXTALIGN_ML, Props, ui_token::color::TEXT_DISABLED);
 	DoSettingsInlineHint(Ui(), pId, ControlColumn, 0.0f, aStatus, Metrics.m_SmallSize);
 }
-
-bool CMenus::RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip)
-{
-	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect Row;
-	// 行距由本行自己声明：声明阶段记到上一行末尾，行后不再补 Space，
-	// 卡底和下一行都不会再凭空多留一档，调用方也不用为此补边界间距。
-	const bool HasRow = Flow.Control(pTextId, LineHeight, Row, ui_token::settings::RowGap(LineSpacing));
-	if(!HasRow)
-		return false;
-	const char *pOverrideTooltip = TemporaryOverrideTooltip(pValue);
-	SLabelProperties LabelProps;
-	if(pOverrideTooltip != nullptr)
-	{
-		LabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-		// 灰化行不占 hover，补一次只读的按钮逻辑让提示能激活（返回值丢弃，不写值）。
-		if(!Ui()->RenderOnly())
-		{
-			Ui()->DoButtonLogic(pId, 0, &Row, BUTTONFLAG_NONE);
-			GameClient()->m_Tooltips.DoToolTip(pId, &Row, pOverrideTooltip);
-		}
-	}
-	const bool Changed = DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pId, pTextId, pText, *pValue, &Row, LabelProps, pOverrideTooltip == nullptr, -1.0f, true, pValue) != 0;
-	if(Changed)
-		*pValue ^= 1;
-	if(pOverrideTooltip == nullptr)
-	{
-		if(pTooltip != nullptr)
-			GameClient()->m_Tooltips.DoToolTip(pId, &Row, pTooltip);
-		else
-			GameClient()->m_Tooltips.DoSettingsToolTipForConfig(pId, &Row, pValue, &Row);
-	}
-	return Changed;
-}
-
 void CMenus::RenderQmVisualLabel(const char *pTextId, CUIRect *pRect, const char *pText, float LabelSize, int TextAlign, const SLabelProperties &LabelProps)
 {
 	DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_VISUAL, QMCLIENT_SETTINGS_TAB_VISUAL, pTextId, pRect, pText, LabelSize, TextAlign, LabelProps, (int)pRect->w);
 }
 
-bool CMenus::RenderQmHudCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue)
+bool CMenus::RenderQmHudToggle(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue)
 {
 	CUIRect Row;
 	Content.HSplitTop(LineHeight, &Row, &Content);
-	const bool Changed = DoSettingsButton_CheckBox(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, *pValue, &Row) != 0;
-	if(Changed)
-		*pValue ^= 1;
-	Content.HSplitTop(LineSpacing, nullptr, &Content);
-	return Changed;
-}
-
-bool CMenus::HandleQmHudCheckboxInput(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, int *pValue) const
-{
-	const CUIRect VisibleContent = Content;
-	CUIRect Row;
-	Content.HSplitTop(LineHeight, &Row, &Content);
-	const CUIRect HitRect = Row.Intersection(VisibleContent);
-	const bool Changed = HitRect.w > 0.0f && HitRect.h > 0.0f && Ui()->DoButtonLogic(pId, *pValue, &HitRect, BUTTONFLAG_LEFT) != 0;
-	if(Changed)
-		*pValue ^= 1;
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = *pValue != 0;
+	Spec.m_pFlipValue = pValue;
+	Spec.m_pOverrideValue = pValue;
+	const bool Changed = DoSettingsFlowToggleRect(Row, SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_HUD, QMCLIENT_SETTINGS_TAB_HUD, pId, pTextId, pText, Spec);
 	Content.HSplitTop(LineSpacing, nullptr, &Content);
 	return Changed;
 }
@@ -212,7 +201,7 @@ void CMenus::RenderQmHudKeyBindRow(CUIRect &Content, CButtonContainer &ReaderBut
 	BindRow.VSplitLeft(LabelWidth, &BindLabel, &BindKey);
 	Ui()->DoLabel(&BindLabel, pLabel, BodySize, TEXTALIGN_ML);
 
-	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &BindKey, Bind, false);
+	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &BindKey, Bind, false, -1.0f, pCommand);
 	if(Result.m_Bind != Bind)
 		GameClient()->m_Binds.Rebind(Bind, Result.m_Bind, pCommand);
 	Content.HSplitTop(LineSpacing, nullptr, &Content);
@@ -224,24 +213,20 @@ bool CMenus::ToggleQmHudCountdownLocation(CUIRect &Content, float LineHeight, fl
 	// 而本地既有实现带可见文案（"Follow Tee" / "Show in Dynamic Island"）。
 	// 按控件 id 选择对应标签，保留本地界面文案，避免迁出后标签消失。
 	if(pId == qm_card_catalog::SwitchCountdownFollowTeeId())
-		return RenderQmHudCheckbox(Content, LineHeight, LineSpacing, pId, "qmclient-switch-countdown-follow-tee", Localize("Follow Tee"), pValue);
-	return RenderQmHudCheckbox(Content, LineHeight, LineSpacing, pId, "qmclient-switch-countdown-media-island", Localize("Show in Dynamic Island"), pValue);
+		return RenderQmHudToggle(Content, LineHeight, LineSpacing, pId, "qmclient-switch-countdown-follow-tee", Localize("Follow Tee"), pValue);
+	return RenderQmHudToggle(Content, LineHeight, LineSpacing, pId, "qmclient-switch-countdown-media-island", Localize("Show in Dynamic Island"), pValue);
 }
 
-bool CMenus::RenderQmFunctionCheckboxRow(CUIRect &Content, const float LineHeight, const float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const bool PrewarmOnly, const char *pTooltip)
-{
-	CUIRect Row;
-	Content.HSplitTop(LineHeight, &Row, &Content);
-	const bool Changed = RenderQmFunctionCheckbox(pId, pTextId, pText, pValue, &Row, PrewarmOnly, pTooltip);
-	Content.HSplitTop(LineSpacing, nullptr, &Content);
-	return Changed;
-}
-
-int CMenus::DoTClientSettingsButton_CheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize)
+int CMenus::DoTClientSettingsButton_Toggle(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize)
 {
 	// TClient 页控件与设置页其它控件同字号：省参数时取当前设置页正文，不再自带 11.2。
 	const float ResolvedBodySize = BodySize > 0.0f ? BodySize : CurrentSettingsContentMetrics().m_BodySize;
-	return DoSettingsButton_CheckBox(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, pId, pTextId, pText, Checked, pRect, TClientFixedLabelProperties(ResolvedBodySize, pRect->w), true, ResolvedBodySize);
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = Checked != 0;
+	Spec.m_LabelProps = TClientFixedLabelProperties(ResolvedBodySize, pRect->w);
+	Spec.m_FontSize = ResolvedBodySize;
+	CUIRect Row = *pRect;
+	return DoSettingsFlowToggleRect(Row, SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, pId, pTextId, pText, Spec) ? 1 : 0;
 }
 
 int CMenus::DoTClientSettingsButton_Menu(CButtonContainer *pButtonContainer, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize, int Flags, int Corners, float Rounding)
@@ -251,29 +236,34 @@ int CMenus::DoTClientSettingsButton_Menu(CButtonContainer *pButtonContainer, con
 	return DoSettingsButton_Menu(SETTINGS_TCLIENT, m_TClientSettingsTab, m_TClientSettingsTab, pButtonContainer, pTextId, pText, Checked, pRect, Flags, Corners, Rounding, ui_token::color::NEUTRAL_WHITE.WithAlpha(0.5f), 0.0f, ResolvedBodySize);
 }
 
-int CMenus::DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float VMargin, float BodySize)
+int CMenus::DoTClientSettingsButton_ToggleAutoVMarginAndSet(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float VMargin, float BodySize)
 {
 	// 行高由调用方给，字号统一从这里取，避免“宽度用卡片度量、字号用卡片外变量”。
 	const float ResolvedBodySize = BodySize > 0.0f ? BodySize : CurrentSettingsContentMetrics().m_BodySize;
-	return DoSettingsButton_CheckBoxAutoVMarginAndSet(SETTINGS_TCLIENT, m_TClientSettingsTab, pId, pTextId, pText, pValue, pRect, VMargin, 0.0f, ResolvedBodySize);
+	CUIRect CheckBoxRect;
+	pRect->HSplitTop(VMargin, &CheckBoxRect, pRect);
+	SSettingsFlowToggleSpec Spec;
+	Spec.m_Checked = *pValue != 0;
+	Spec.m_pFlipValue = pValue;
+	Spec.m_pConfigValue = pValue;
+	Spec.m_pOverrideValue = pValue;
+	Spec.m_LabelProps.m_DisallowNewline = true;
+	Spec.m_LabelProps.m_StopAtEnd = true;
+	Spec.m_LabelProps.m_MinimumFontSize = 6.0f;
+	Spec.m_FontSize = ResolvedBodySize;
+	return DoSettingsFlowToggleRect(CheckBoxRect, SETTINGS_TCLIENT, m_TClientSettingsTab, -1, pId, pTextId, pText, Spec) ? 1 : 0;
 }
 
-bool CMenus::DoLine_KeyReader(CUIRect &View, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pName, const char *pCommand, float BodySize)
+bool CMenus::DoLine_KeyReader(const CUIRect &View, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pName, const char *pCommand, const SSettingsContentMetrics &Metrics)
 {
-	const float ResolvedBodySize = BodySize > 0.0f ? BodySize : CurrentSettingsContentMetrics().m_BodySize;
 	const CBindSlot Bind = QmLookupCommandBind(GameClient()->m_Binds, pCommand);
 
-	CUIRect KeyButton, KeyLabel;
-	View.HSplitTop(LineSize, &KeyButton, &View);
-	KeyButton.VSplitMid(&KeyLabel, &KeyButton);
+	// 与同页其它设置行共用同一标签列与控件列，键位胶囊不再按半行切分而短一截。
+	CUIRect LabelRect, KeyButton;
+	SplitSettingsControlRow(View, Metrics, &LabelRect, &KeyButton);
+	DoTClientLabel(Ui(), &LabelRect, pName, Metrics.m_BodySize, TEXTALIGN_ML);
 
-	char aBuf[128];
-	str_format(aBuf, sizeof(aBuf), "%s:", pName);
-	DoTClientLabel(Ui(), &KeyLabel, aBuf, ResolvedBodySize, TEXTALIGN_ML);
-
-	View.HSplitTop(MarginExtraSmall, nullptr, &View);
-
-	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &KeyButton, Bind, false, ResolvedBodySize);
+	const auto Result = GameClient()->m_KeyBinder.DoKeyReader(&ReaderButton, &ClearButton, &KeyButton, Bind, false, Metrics.m_BodySize, pCommand);
 	return Result.m_Bind != Bind && GameClient()->m_Binds.Rebind(Bind, Result.m_Bind, pCommand);
 }
 

@@ -140,6 +140,16 @@ namespace qm_update
 		const auto Host = m_Url.substr(HostStart, m_Url.find('/', HostStart) - HostStart);
 		m_Proxy = ProxyBypassed(Host, Read(ConfigBypass.get())) ? "" : SelectSystemProxy(Read(ConfigProxy.get()));
 		m_HasDecision = ConfigProxy != nullptr;
+		m_HasAutoConfig.store(AutoConfigUrl != nullptr, std::memory_order_release);
+		if(ConfigProxy != nullptr)
+		{
+			{
+				std::lock_guard<std::mutex> Lock(m_FallbackMutex);
+				m_FallbackProxy = m_Proxy;
+			}
+			m_HasFallback.store(true, std::memory_order_release);
+		}
+		// 自动配置/自动检测仍优先于手动代理；解析过慢时由主线程回退到已发布的手动代理。
 		if(AutoConfigUrl || Config.fAutoDetect)
 		{
 			const std::unique_ptr<void, decltype(&WinHttpCloseHandle)> Session(WinHttpOpen(L"QmClient update", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0), WinHttpCloseHandle);

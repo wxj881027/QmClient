@@ -426,7 +426,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientConfigsCard(const qm_card_
 			}
 		};
 
-		// Check if any tag filter is enabled
 		bool AnyTagEnabled = s_TcUiTagVisual || s_TcUiTagHud || s_TcUiTagInput ||
 				     s_TcUiTagChat || s_TcUiTagAudio || s_TcUiTagAutomation ||
 				     s_TcUiTagSocial || s_TcUiTagCamera || s_TcUiTagGameplay ||

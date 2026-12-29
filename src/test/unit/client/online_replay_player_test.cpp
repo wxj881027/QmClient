@@ -192,15 +192,13 @@ TEST(OnlineReplayUi, ReopenAfterHideOrNewSession)
 	EXPECT_TRUE(Ui.PanelOpen());
 }
 
-TEST(DemoUiLayout, HidingCutControlsRemovesOnlyTheCutSection)
+TEST(DemoUiLayout, PlayerPanelUsesOneSharedHeight)
 {
 	const CUIRect Screen{0.0f, 0.0f, 1920.0f, 1080.0f};
-	const CUIRect WithCut = qm_demo_ui::PlayerRect(Screen, false, false, true);
-	const CUIRect WithoutCut = qm_demo_ui::PlayerRect(Screen, false, false, false);
-	EXPECT_FLOAT_EQ(WithCut.h - WithoutCut.h, qm_demo_ui::CUT_SECTION_HEIGHT);
-	EXPECT_FLOAT_EQ(WithCut.w, WithoutCut.w);
-	// 控制卡始终贴底：少掉切片行后底边留白保持一致。
-	EXPECT_FLOAT_EQ(WithCut.y + WithCut.h, WithoutCut.y + WithoutCut.h);
+	const CUIRect Player = qm_demo_ui::PlayerRect(Screen, 0.0f, 0.0f);
+	EXPECT_FLOAT_EQ(Player.h, qm_demo_ui::PLAYER_PANEL_HEIGHT);
+	EXPECT_FLOAT_EQ(Player.w, 640.0f);
+	EXPECT_FLOAT_EQ(Player.y + Player.h, Screen.h - 12.0f);
 }
 
 TEST(OnlineReplayPlayer, ExistingInfoPointerReflectsControlChanges)
@@ -312,10 +310,10 @@ TEST(OnlineReplaySamples, FrameStepUsesSparseSamplesAndClampsEnds)
 TEST(OnlineReplayShortcuts, MixedBindExecutesOnlyReplayCommands)
 {
 	std::vector<std::string> vCommands;
-	ForEachReplayBindCommand("kill; +fire; +spectate; vote yes; say \"spectate_next; screenshot\"; screenshot; zoom; +scoreboard; toggle cl_showhud 0 1; toggle_scoreboard_cursor", [&](const char *pCommand) {
+	ForEachReplayBindCommand("kill; +fire; +spectate; vote yes; say \"spectate_next; screenshot\"; screenshot; zoom; zoom+ 0.5; zoom-; +scoreboard; toggle cl_showhud 0 1; toggle_scoreboard_cursor", [&](const char *pCommand) {
 		vCommands.emplace_back(pCommand);
 	});
-	EXPECT_EQ(vCommands, (std::vector<std::string>{"+spectate", "screenshot", "zoom", "+scoreboard", "toggle cl_showhud 0 1", "toggle_scoreboard_cursor"}));
+	EXPECT_EQ(vCommands, (std::vector<std::string>{"+spectate", "screenshot", "zoom", "zoom+ 0.5", "zoom-", "+scoreboard", "toggle cl_showhud 0 1", "toggle_scoreboard_cursor"}));
 }
 
 TEST(OnlineReplayShortcuts, SpectatorCommandsMatchOnlyTopLevelCommands)

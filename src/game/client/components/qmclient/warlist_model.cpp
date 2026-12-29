@@ -224,7 +224,6 @@ void CQmWarListModel::RemoveWarType(const char *pType)
 		if(!(*Iter)->m_Removable)
 			return;
 
-		// Find all war entries and set them to None if they are using this type
 		for(CWarEntry &Entry : m_vWarEntries)
 		{
 			if(*Entry.m_pWarType == **Iter)

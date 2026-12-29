@@ -8,6 +8,7 @@
 
 #include <game/client/components/qmclient/input_state.h>
 #include <game/client/components/qmclient/world_event_gate.h>
+#include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/gameworld.h>
 
 #include <algorithm>
@@ -25,13 +26,23 @@ inline int QmPracticeReleasedFireState(int FireState)
 	return QmReleasedFireState(FireState) & INPUT_STATE_MASK;
 }
 
+// 换武器字段是计数器，不是布尔值：把它归零再恢复真实输入时，CountInput 会把
+// 历史累计值当成大量上/下一把按键，落地后武器疯狂跳。
+inline void QmPracticeCopyWeaponSelection(const CNetObj_PlayerInput &From, CNetObj_PlayerInput &To)
+{
+	To.m_WantedWeapon = From.m_WantedWeapon;
+	To.m_NextWeapon = From.m_NextWeapon;
+	To.m_PrevWeapon = From.m_PrevWeapon;
+}
+
 // 旁观时仍会执行 OnDirectInput。计数器直接归零会让 CountInput 把回绕算成按下，
-// 因此只释放当前角色的开火键，其余输入保持中性。
+// 因此只释放当前角色的开火键，其余输入（含换武器计数器）保持中性连续。
 inline CNetObj_PlayerInput QmBuildPracticeSpectatorInput(const CNetObj_PlayerInput &Latest)
 {
 	CNetObj_PlayerInput Input = {};
 	Input.m_TargetY = -1;
 	Input.m_Fire = QmPracticeReleasedFireState(Latest.m_Fire);
+	QmPracticeCopyWeaponSelection(Latest, Input);
 	return Input;
 }
 
@@ -42,6 +53,12 @@ inline void QmPracticeSuppressActionInput(CNetObj_PlayerInput &Input, int FireSt
 	Input.m_WantedWeapon = 0;
 	Input.m_NextWeapon = 0;
 	Input.m_PrevWeapon = 0;
+}
+
+// 只压制开火，保留换武器计数器连续性（分支世界的过渡 tick 用）。
+inline void QmPracticeSuppressFireInput(CNetObj_PlayerInput &Input, int FireState)
+{
+	Input.m_Fire = FireState & INPUT_STATE_MASK;
 }
 
 // 练习期间发往真实服务器的输入：保留瞄准与钩子（挂墙本体不会松钩掉落），
@@ -73,6 +90,38 @@ inline void QmNeutralizePracticeInput(CNetObj_PlayerInput &Input)
 		Input.m_TargetX = 1;
 		Input.m_TargetY = 0;
 	}
+}
+
+// 服务器 /spec（CPlayer::PAUSE_SPEC）在落地且静止后才调用 CCharacter::Pause(true)
+// 把角色移出世界；没落地前与 /pause 一样留在世界里按上一份输入继续物理。
+inline bool QmPracticeCanServerSpecPause(CCharacter *pCharacter)
+{
+	return pCharacter != nullptr && pCharacter->IsGrounded() &&
+	       pCharacter->Core()->m_Pos == pCharacter->m_PrevPos;
+}
+
+// 对齐服务器 CCharacter::Pause(true) 的移除部分：钩在玩家身上的钩子必须断开
+// （服务器注释：保留会允许作弊），并释放挂在本角色身上的其他钩子。
+// 分支世界保留实体本身供 /tc 与恢复使用，用 m_PredictedDead 停止 tick 与渲染，
+// 由调用方另画服务器同款 x_spec 轮廓。
+inline void QmApplyPracticeServerSpecPause(CCharacter *pCharacter, CGameWorld &World)
+{
+	if(!pCharacter)
+		return;
+
+	CCharacterCore Core = pCharacter->GetCore();
+	if(Core.HookedPlayer() != -1)
+	{
+		Core.SetHookedPlayer(-1);
+		Core.m_HookState = HOOK_RETRACTED;
+		Core.m_HookPos = Core.m_Pos;
+		Core.m_TriggeredEvents |= COREEVENT_HOOK_RETRACT;
+	}
+	// 隐藏角色停止 tick，上一 tick 的触发事件不能留到下一 tick 被重新消费。
+	Core.m_TriggeredEvents = 0;
+	pCharacter->SetCore(Core);
+	World.ReleaseHooked(pCharacter->GetCid());
+	pCharacter->m_PredictedDead = true;
 }
 
 // 练习录制的事件过滤：只保留 .qmevt 读取器认识、且播放侧当时确实会发声/画特效
@@ -309,45 +358,35 @@ inline bool QmPracticeTickAllowsPredictedEvents(int Tick, int BarrierTick)
 	return Tick > BarrierTick;
 }
 
-// 快速练习参与者的冻结渲染状态。服务器快照的 ReadDDNet 会把主世界时间线的
-// FreezeEnd/Invincible 写进 ClientData 与 m_Predicted；本地/分身 Tee 的冻结皮肤、
-// 武器隐藏和无敌闪光直接读 m_Predicted（players.cpp 的本地路径），所以渲染前
-// 必须把分支核心的这几项同时写回两份。只覆盖 m_FreezeEnd 会让本地 Tee 在快照
-// 节拍上按主世界状态闪成“有武器”。
-struct SQmPracticeRenderFreeze
-{
-	int m_FreezeEnd = 0;
-	bool m_DeepFrozen = false;
-	bool m_LiveFrozen = false;
-	bool m_IsInFreeze = false;
-	bool m_Invincible = false;
-};
-
-inline SQmPracticeRenderFreeze QmResolvePracticeRenderFreeze(const CCharacterCore &BranchCore)
-{
-	SQmPracticeRenderFreeze Freeze;
-	Freeze.m_FreezeEnd = BranchCore.m_FreezeEnd;
-	Freeze.m_DeepFrozen = BranchCore.m_DeepFrozen;
-	Freeze.m_LiveFrozen = BranchCore.m_LiveFrozen;
-	Freeze.m_IsInFreeze = BranchCore.m_IsInFreeze;
-	Freeze.m_Invincible = BranchCore.m_Invincible;
-	return Freeze;
-}
-
+// 快速练习参与者的渲染状态。服务器快照的 ReadDDNet 会把主世界时间线的 Solo、
+// 冻结与能力标志写进 ClientData 与 m_Predicted；本地/分身 Tee 的皮肤、武器隐藏
+// 和左上角 HUD 都直接读这两份，所以渲染前必须把分支核心的完整状态统一写回。
+// 只覆盖单个字段会让 HUD 图标在快照节拍上反复闪烁。
 template<typename TClientData>
-void QmApplyPracticeRenderFreeze(TClientData &Client, const SQmPracticeRenderFreeze &Freeze)
+void QmApplyPracticeRenderState(TClientData &Client, const CCharacterCore &BranchCore)
 {
-	Client.m_FreezeEnd = Freeze.m_FreezeEnd;
-	Client.m_DeepFrozen = Freeze.m_DeepFrozen;
-	Client.m_LiveFrozen = Freeze.m_LiveFrozen;
-	Client.m_IsInFreeze = Freeze.m_IsInFreeze;
-	Client.m_Invincible = Freeze.m_Invincible;
+	Client.m_Solo = BranchCore.m_Solo;
+	Client.m_Jetpack = BranchCore.m_Jetpack;
+	Client.m_CollisionDisabled = BranchCore.m_CollisionDisabled;
+	Client.m_HammerHitDisabled = BranchCore.m_HammerHitDisabled;
+	Client.m_GrenadeHitDisabled = BranchCore.m_GrenadeHitDisabled;
+	Client.m_LaserHitDisabled = BranchCore.m_LaserHitDisabled;
+	Client.m_ShotgunHitDisabled = BranchCore.m_ShotgunHitDisabled;
+	Client.m_HookHitDisabled = BranchCore.m_HookHitDisabled;
+	Client.m_Super = BranchCore.m_Super;
+	Client.m_Invincible = BranchCore.m_Invincible;
+	Client.m_EndlessHook = BranchCore.m_EndlessHook;
+	Client.m_EndlessJump = BranchCore.m_EndlessJump;
+	Client.m_HasTelegunGrenade = BranchCore.m_HasTelegunGrenade;
+	Client.m_HasTelegunGun = BranchCore.m_HasTelegunGun;
+	Client.m_HasTelegunLaser = BranchCore.m_HasTelegunLaser;
+	Client.m_FreezeEnd = BranchCore.m_FreezeEnd;
+	Client.m_DeepFrozen = BranchCore.m_DeepFrozen;
+	Client.m_LiveFrozen = BranchCore.m_LiveFrozen;
+	Client.m_IsInFreeze = BranchCore.m_IsInFreeze;
 
-	Client.m_Predicted.m_FreezeEnd = Freeze.m_FreezeEnd;
-	Client.m_Predicted.m_DeepFrozen = Freeze.m_DeepFrozen;
-	Client.m_Predicted.m_LiveFrozen = Freeze.m_LiveFrozen;
-	Client.m_Predicted.m_IsInFreeze = Freeze.m_IsInFreeze;
-	Client.m_Predicted.m_Invincible = Freeze.m_Invincible;
+	// 猜测核心同样以分支为准，避免快照覆盖武器、跳跃和 solo 等展示字段。
+	Client.m_Predicted = BranchCore;
 }
 
 // 旁观（Q）时预测循环停摆，分支世界仍按 tick 推进；镜头和 Tee 渲染必须在

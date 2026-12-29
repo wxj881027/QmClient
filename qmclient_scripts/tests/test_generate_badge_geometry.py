@@ -25,7 +25,6 @@ def developer_fixture(content, lettering=False):
     source = f'''<svg xmlns="http://www.w3.org/2000/svg">
       <path d="M0 0H16V16H0Z" fill="#19343B"/>
       <g id="developer-content" clip-path="url(#capsule)">
-        <g id="developer-logo"><path d="M6 6H10V10H6Z" fill="#8BDFCF"/></g>
         <path d="{content}" fill="#D8FFF5"/>
         <g id="developer-lettering"><path d="M6 6H10V10H6Z" fill="#FF0000"/></g>
       </g>
@@ -40,7 +39,7 @@ def developer_fixture(content, lettering=False):
 
 
 class BadgeGeometryGenerationTest(unittest.TestCase):
-    def test_developer_content_excludes_background_border_and_shared_logo(self):
+    def test_developer_content_excludes_background_and_border(self):
         quads = developer_fixture("M4 4H12V12H4Z")
         self.assertTrue(quads)
         self.assertEqual({color for _, color, _ in quads}, {"D8FFF5"})

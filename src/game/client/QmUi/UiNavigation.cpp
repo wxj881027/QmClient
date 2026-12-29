@@ -63,7 +63,11 @@ namespace ui_widget
 		RowRect.Margin(-Style.m_CapsulePadding, &Capsule);
 		// 圆角表面直绘不自动模糊；只给容器补背景，避免滑块与槽位底色重复覆盖。
 		if(Style.m_CapsuleColor.a > 0.0f && Style.m_CapsuleColor.a < 1.0f && Ctx.m_pUi->GaussianBlurScopeActive())
-			Ctx.m_pUi->RenderGaussianBlur(Capsule, Ctx.m_pUi->GaussianBlurScopeAlpha(), IGraphics::CORNER_ALL, ui_token::radius::PILL);
+		{
+			const float BlurAlpha = Ctx.m_pUi->GaussianBlurScopeAlpha() * Ctx.m_pUi->ControlAlphaScale();
+			if(BlurAlpha > 0.004f)
+				Ctx.m_pUi->RenderGaussianBlur(Capsule, BlurAlpha, IGraphics::CORNER_ALL, ui_token::radius::PILL);
+		}
 		// 胶囊底色与滑块同样属于控件外观：父层（从属行/页面）淡入淡出时必须一起变透明，
 		// 否则外层在播显隐动画时，这块表面会提前以满不透明度出现，看起来像「没动画」。
 		DrawRoundedSurface(Ctx, Capsule, Ctx.m_pUi->ScaleControlAlpha(Style.m_CapsuleColor), ColorRGBA(), ui_token::radius::PILL);

@@ -1,4 +1,6 @@
 // 请抬头享受阳光｜日子很好 我很我---------致咩子
+#include <game/client/components/qmclient/browser_filter.h>
+#include <game/client/components/qmclient/browser_filter_presets.h>
 #include <game/client/components/qmclient/map_history_ui.h>
 #include <game/client/components/qmclient/map_vote_difficulty.h>
 #include <game/client/components/tclient/map_history.h>
@@ -368,16 +370,17 @@ TEST(MapVoteDifficulty, BrowserFilterKeepsEmptyServersUnlessEmptyOnlyIsOn)
 	EXPECT_FALSE(QmMapVotes::MatchesFilter(2, "Brutal", 0, true, 1 << 3, 0, false, false));
 }
 
-TEST(MapVoteDifficulty, BrowserFilterCategoryKeepsUnresolvableServersVisible)
+TEST(MapVoteDifficulty, BrowserFilterCategoryHidesUnresolvableServers)
 {
 	const int BrutalBit = QmMapVotes::MapBrowserCategoryBit("Brutal");
 	ASSERT_GE(BrutalBit, 0);
 	const int Mask = QmMapVotes::ToggleMapBrowserCategory(0, BrutalBit);
-	// 勾选类别后同类保留、异类筛掉，判不出类别（Gores 的 kog 服、无难度词的名字）保留。
+	// 勾选类别后只保留命中所选类别的服务器；判不出类别（Gores 的 kog 服、无目录数据）也隐藏，
+	// 否则勾选单一类别时仍会混进整批未分类服务器。
 	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "Brutal", 3, false, 0, Mask, false, false));
 	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "Novice", 3, false, 0, Mask, false, false));
-	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, nullptr, 3, false, 0, Mask, false, false));
-	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "", 3, false, 0, Mask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, nullptr, 3, false, 0, Mask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "", 3, false, 0, Mask, false, false));
 	// 目录侧的点号写法与界面键名必须落到同一位。
 	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("DDmaX.Next"), QmMapVotes::MapBrowserCategoryBit("DDmaX Next"));
 	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("DDmaX.Next"), 0);
@@ -390,4 +393,224 @@ TEST(MapVoteDifficulty, BrowserFilterCategoryKeepsUnresolvableServersVisible)
 	EXPECT_TRUE(QmMapVotes::MapBrowserCategorySelected(Combined, BrutalBit));
 	EXPECT_TRUE(QmMapVotes::MapBrowserCategorySelected(Combined, QmMapVotes::MapBrowserCategoryBit("Fun")));
 	EXPECT_EQ(QmMapVotes::ToggleMapBrowserCategory(Combined, BrutalBit), 1 << QmMapVotes::MapBrowserCategoryBit("Fun"));
+}
+
+TEST(MapVoteDifficulty, BrowserFilterCategoryRecognizesLocalizedAndAxiomCategories)
+{
+	const int DummyBit = QmMapVotes::MapBrowserCategoryBit("Dummy");
+	ASSERT_GE(DummyBit, 0);
+	const int DummyMask = QmMapVotes::ToggleMapBrowserCategory(0, DummyBit);
+	// Axiom 公告与中文来源写中文类别名，必须落到与英文规范键相同的位。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("分身"), DummyBit);
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("困难"), QmMapVotes::MapBrowserCategoryBit("Brutal"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("疯狂"), QmMapVotes::MapBrowserCategoryBit("Insane"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("普通"), QmMapVotes::MapBrowserCategoryBit("Novice"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("简单"), QmMapVotes::MapBrowserCategoryBit("Novice"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("中阶"), QmMapVotes::MapBrowserCategoryBit("Moderate"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("高阶"), QmMapVotes::MapBrowserCategoryBit("Brutal"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("单人"), QmMapVotes::MapBrowserCategoryBit("Solo"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("古典.中阶"), QmMapVotes::MapBrowserCategoryBit("DDmaX"));
+	// Axiom 英文类别键按整词匹配，Moderate 不会被 Mod 之类的子串误判。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("Hard"), QmMapVotes::MapBrowserCategoryBit("Brutal"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("Main"), QmMapVotes::MapBrowserCategoryBit("Novice"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("Moderate"), QmMapVotes::MapBrowserCategoryBit("Moderate"));
+	// Axiom Gores 的 Extreme/Train/Mod 有独立档位，与 DDNet 档位并列可选。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("极限"), QmMapVotes::MapBrowserCategoryBit("Extreme"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("训练"), QmMapVotes::MapBrowserCategoryBit("Train"));
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("模组"), QmMapVotes::MapBrowserCategoryBit("Mod"));
+	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("Extreme"), 0);
+	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("Train"), 0);
+	EXPECT_GE(QmMapVotes::MapBrowserCategoryBit("Mod"), 0);
+	// 只选分身时，Axiom 的中文类别（困难/普通/疯狂）不再漏进列表。
+	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "分身", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "困难", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "普通", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "疯狂", 3, false, 0, DummyMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "Hard", 3, false, 0, DummyMask, false, false));
+	// 选 Axiom 独立档位时只保留该档位的服务器。
+	const int ExtremeMask = QmMapVotes::ToggleMapBrowserCategory(0, QmMapVotes::MapBrowserCategoryBit("Extreme"));
+	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "极限", 3, false, 0, ExtremeMask, false, false));
+	EXPECT_TRUE(QmMapVotes::MatchesFilter(-1, "Extreme", 3, false, 0, ExtremeMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "分身", 3, false, 0, ExtremeMask, false, false));
+	EXPECT_FALSE(QmMapVotes::MatchesFilter(-1, "训练", 3, false, 0, ExtremeMask, false, false));
+	// 未收录类别仍判不出。
+	EXPECT_EQ(QmMapVotes::MapBrowserCategoryBit("极限竞速2"), -1);
+}
+
+TEST(BrowserFilter, TriStateFillersUseIncludeAndExcludeMasks)
+{
+	using namespace QmServerFilter;
+	SBoolFacts Facts;
+	Facts.m_aValue[BOOL_HAS_PLAYERS] = true;
+	Facts.m_aValue[BOOL_NOT_FULL] = true;
+	Facts.m_aValue[BOOL_HAS_FRIENDS] = false;
+	Facts.m_aValue[BOOL_EMPTY_ONLY] = false;
+
+	int States[BOOL_COUNT] = {};
+	EXPECT_TRUE(MatchesBoolFilters(States, Facts));
+
+	States[BOOL_HAS_PLAYERS] = TRI_INCLUDE;
+	EXPECT_TRUE(MatchesBoolFilters(States, Facts));
+	States[BOOL_HAS_PLAYERS] = TRI_EXCLUDE;
+	EXPECT_FALSE(MatchesBoolFilters(States, Facts));
+	States[BOOL_HAS_PLAYERS] = TRI_OFF;
+	States[BOOL_HAS_FRIENDS] = TRI_EXCLUDE;
+	EXPECT_TRUE(MatchesBoolFilters(States, Facts));
+	Facts.m_aValue[BOOL_HAS_FRIENDS] = true;
+	EXPECT_FALSE(MatchesBoolFilters(States, Facts));
+
+	// 左键在包含/未选间切换，右键切排除；排除态左键先回到未选，再次左键才包含。
+	EXPECT_EQ(NextTriState(TRI_OFF, false), TRI_INCLUDE);
+	EXPECT_EQ(NextTriState(TRI_INCLUDE, false), TRI_OFF);
+	EXPECT_EQ(NextTriState(TRI_EXCLUDE, false), TRI_OFF);
+	EXPECT_EQ(NextTriState(TRI_OFF, true), TRI_EXCLUDE);
+	EXPECT_EQ(NextTriState(TRI_INCLUDE, true), TRI_EXCLUDE);
+	EXPECT_EQ(NextTriState(TRI_EXCLUDE, true), TRI_OFF);
+
+	bool Included = true;
+	int ExcludeMask = 0;
+	ApplyTriState(Included, ExcludeMask, BOOL_NO_PASSWORD, TRI_EXCLUDE);
+	EXPECT_FALSE(Included);
+	EXPECT_NE(ExcludeMask & (1 << BOOL_NO_PASSWORD), 0);
+	EXPECT_EQ(ResolveTriState(Included, ExcludeMask, BOOL_NO_PASSWORD), TRI_EXCLUDE);
+	ApplyTriState(Included, ExcludeMask, BOOL_NO_PASSWORD, TRI_INCLUDE);
+	EXPECT_TRUE(Included);
+	EXPECT_EQ(ExcludeMask & (1 << BOOL_NO_PASSWORD), 0);
+}
+
+TEST(BrowserFilter, ExcludeMasksFilterStarsAndCategoriesWithoutHidingUnknownOnExcludeOnly)
+{
+	using namespace QmMapVotes;
+	const int DummyBit = MapBrowserCategoryBit("Dummy");
+	const int BrutalBit = MapBrowserCategoryBit("Brutal");
+	ASSERT_GE(DummyBit, 0);
+	ASSERT_GE(BrutalBit, 0);
+	const int DummyMask = 1 << DummyBit;
+	const int BrutalExclude = 1 << BrutalBit;
+	// 排除困难：分身保留，困难隐藏；未知类别在仅排除时保留。
+	EXPECT_TRUE(MatchesFilter(2, "Dummy", 3, false, 0, 0, false, false, 0, BrutalExclude));
+	EXPECT_FALSE(MatchesFilter(2, "Brutal", 3, false, 0, 0, false, false, 0, BrutalExclude));
+	EXPECT_TRUE(MatchesFilter(-1, nullptr, 3, false, 0, 0, false, false, 0, BrutalExclude));
+	// 星级排除与包含叠加。
+	const int StarExclude = 1 << 3;
+	EXPECT_FALSE(MatchesFilter(3, "Dummy", 3, false, 0, 0, false, false, StarExclude, 0));
+	EXPECT_TRUE(MatchesFilter(2, "Dummy", 3, false, 0, 0, false, false, StarExclude, 0));
+	EXPECT_FALSE(MatchesFilter(3, "Dummy", 3, false, 1 << 2, 0, false, false, StarExclude, 0));
+	// 同一类别同时出现在包含与排除中时排除优先。
+	EXPECT_FALSE(MatchesFilter(2, "Dummy", 3, false, 0, DummyMask, false, false, 0, DummyMask));
+}
+
+TEST(BrowserFilter, SearchTokensRecognizeCategoryStarsAndGameType)
+{
+	using namespace QmServerFilter;
+	std::vector<STextToken> vTokens;
+	ParseTextTokens(" 分身 ; \"Dummy\" ;3★;;", vTokens);
+	ASSERT_EQ(vTokens.size(), 3u);
+	EXPECT_EQ(vTokens[0].m_Text, "分身");
+	EXPECT_FALSE(vTokens[0].m_Exact);
+	EXPECT_EQ(vTokens[1].m_Text, "Dummy");
+	EXPECT_TRUE(vTokens[1].m_Exact);
+	EXPECT_EQ(vTokens[2].m_Text, "3★");
+
+	EXPECT_TRUE(TokenMatchesCategory(vTokens[0], "Dummy"));
+	EXPECT_FALSE(TokenMatchesCategory(vTokens[0], "Brutal"));
+	int Stars = -1;
+	EXPECT_TRUE(ParseStarToken("3★", Stars));
+	EXPECT_EQ(Stars, 3);
+	EXPECT_TRUE(ParseStarToken("4星", Stars));
+	EXPECT_EQ(Stars, 4);
+	EXPECT_FALSE(ParseStarToken("困难", Stars));
+	EXPECT_EQ(Stars, -1);
+	EXPECT_TRUE(TokenMatchesStars(vTokens[2], 3));
+	EXPECT_FALSE(TokenMatchesStars(vTokens[2], 4));
+
+	STextToken Gores;
+	Gores.m_Text = "Gores";
+	const int Hit = MatchExtraFields(Gores, "Gores", "Gores", "Brutal", nullptr, 4);
+	EXPECT_NE(Hit & EXTRA_GAMETYPE, 0);
+	EXPECT_EQ(Hit & EXTRA_CATEGORY, 0);
+	const int CategoryHit = MatchExtraFields(vTokens[0], "Gores", "Gores", "Dummy", nullptr, 2);
+	EXPECT_NE(CategoryHit & EXTRA_CATEGORY, 0);
+	EXPECT_NE(MatchExtraFields(vTokens[2], "Gores", "Gores", "Dummy", nullptr, 3) & EXTRA_STARS, 0);
+	EXPECT_TRUE(TextMayMatchDifficulty("", "分身"));
+	EXPECT_TRUE(TextMayMatchDifficulty("3★", ""));
+	EXPECT_TRUE(TextMayMatchDifficulty("brut", ""));
+	// 本地化类别显示名参与部分匹配，避免非英文 token 漏触发难度补查。
+	const char *apExtraNames[] = {"Anfänger"};
+	EXPECT_TRUE(TextMayMatchDifficulty("Anf", "", apExtraNames, 1));
+	EXPECT_FALSE(TextMayMatchDifficulty("Anf", "", nullptr, 0));
+	EXPECT_FALSE(TextMayMatchDifficulty("mulberry", "block"));
+}
+
+TEST(BrowserFilter, PresetsRoundTripThroughJsonAndApplyToConfig)
+{
+	using namespace QmServerFilter;
+	CConfig Source{};
+	str_copy(Source.m_BrFilterString, "分身;3★");
+	str_copy(Source.m_BrExcludeString, "Block");
+	str_copy(Source.m_BrFilterGametype, "Gores");
+	Source.m_QmMapBrowserStarMask = 1 << 3;
+	Source.m_QmMapBrowserStarExcludeMask = 1 << 1;
+	Source.m_QmMapBrowserCategoryMask = 1 << QmMapVotes::MapBrowserCategoryBit("Dummy");
+	Source.m_QmMapBrowserCategoryExcludeMask = 1 << QmMapVotes::MapBrowserCategoryBit("Solo");
+	Source.m_BrFilterEmpty = 1;
+	Source.m_QmMapBrowserFilterExcludeMask = 1 << BOOL_NO_PASSWORD;
+	Source.m_QmMapBrowserEmptyOnly = 0;
+	Source.m_BrFilterSpectators = 1;
+	Source.m_BrFilterConnectingPlayers = 0;
+	Source.m_QmMapBrowserFavoriteOnly = 1;
+	Source.m_BrIndicateFinished = 0;
+
+	SServerBrowserFilterPreset Captured = CaptureFromConfig(Source, "练习");
+	ASSERT_TRUE(ValidPresetName(Captured.m_Name.c_str()));
+	SServerBrowserFilterPreset DefaultSource = MakeDefaultPreset();
+	DefaultSource.m_Search = "默认搜索";
+	DefaultSource.m_Exclude = "默认排除";
+	EXPECT_EQ(CaptureFromConfig(Source).m_Search, "分身;3★");
+	EXPECT_EQ(CaptureFromConfig(Source).m_Exclude, "Block");
+	std::vector<SServerBrowserFilterPreset> vSource{Captured};
+	std::string Json;
+	ASSERT_TRUE(SerializePresets(DefaultSource, vSource, Json));
+	SServerBrowserFilterPreset LoadedDefault;
+	std::vector<SServerBrowserFilterPreset> vLoaded;
+	ASSERT_TRUE(DeserializePresets(Json.c_str(), LoadedDefault, vLoaded));
+	EXPECT_TRUE(LoadedDefault.m_Builtin);
+	EXPECT_TRUE(LoadedDefault.m_Name.empty());
+	EXPECT_TRUE(SamePresetFilters(LoadedDefault, DefaultSource));
+	ASSERT_EQ(vLoaded.size(), 1u);
+	EXPECT_EQ(vLoaded[0].m_Name, "练习");
+	EXPECT_TRUE(SamePresetFilters(vLoaded[0], Captured));
+
+	CConfig Target{};
+	ApplyToConfig(vLoaded[0], Target);
+	EXPECT_STREQ(Target.m_BrFilterString, "分身;3★");
+	EXPECT_STREQ(Target.m_BrExcludeString, "Block");
+	EXPECT_EQ(Target.m_QmMapBrowserStarMask, 1 << 3);
+	EXPECT_EQ(Target.m_QmMapBrowserStarExcludeMask, 1 << 1);
+	EXPECT_EQ(Target.m_QmMapBrowserCategoryExcludeMask, 1 << QmMapVotes::MapBrowserCategoryBit("Solo"));
+	EXPECT_EQ(Target.m_BrFilterEmpty, 1);
+	EXPECT_EQ(Target.m_BrFilterPw, 0);
+	EXPECT_EQ(Target.m_QmMapBrowserFilterExcludeMask, 1 << BOOL_NO_PASSWORD);
+	EXPECT_EQ(Target.m_BrFilterSpectators, 1);
+	EXPECT_EQ(Target.m_BrFilterConnectingPlayers, 0);
+	EXPECT_EQ(Target.m_QmMapBrowserFavoriteOnly, 1);
+	EXPECT_EQ(Target.m_BrIndicateFinished, 0);
+	EXPECT_TRUE(PresetMatchesConfig(vLoaded[0], Target));
+	SServerBrowserFilterPreset BadUtf8;
+	BadUtf8.m_Search = "\xFF";
+	EXPECT_FALSE(ValidPresetLengths(BadUtf8));
+
+	CConfig DefaultTarget{};
+	ApplyToConfig(MakeDefaultPreset(), DefaultTarget);
+	EXPECT_STREQ(DefaultTarget.m_BrFilterString, "");
+	EXPECT_STREQ(DefaultTarget.m_BrExcludeString, "");
+	EXPECT_EQ(DefaultTarget.m_BrFilterConnectingPlayers, 1);
+	EXPECT_TRUE(PresetMatchesConfig(MakeDefaultPreset(), DefaultTarget));
+
+	// 损坏或旧格式 JSON 不泄漏半截数据；默认预设回退到出厂值。
+	SServerBrowserFilterPreset vInvalidDefault = DefaultSource;
+	std::vector<SServerBrowserFilterPreset> vInvalid{Captured};
+	EXPECT_FALSE(DeserializePresets("{\"version\":9,\"presets\":[]}", vInvalidDefault, vInvalid));
+	EXPECT_TRUE(SamePresetFilters(vInvalidDefault, MakeDefaultPreset()));
+	EXPECT_TRUE(vInvalid.empty());
 }

@@ -54,6 +54,22 @@ TEST(QmEntryListEditor, LayoutKeepsHeaderGapAndNonNegativeList)
 	EXPECT_GE(TinyLayout.m_List.h, 0.0f);
 }
 
+TEST(QmEntryListEditor, SingleLineRowTextIsVerticallyCentered)
+{
+	const auto Metrics = TestMetrics();
+	const CUIRect Content{0.0f, 0.0f, 200.0f, 40.0f};
+	CUIRect Title, Subtitle;
+	qm_entry_list_editor::ResolveRowTextRects(Content, Metrics, false, &Title, &Subtitle);
+	const float Center = Title.y + Title.h * 0.5f;
+	EXPECT_NEAR(Center, Content.y + Content.h * 0.5f, 0.01f);
+	EXPECT_FLOAT_EQ(Subtitle.h, 0.0f);
+
+	qm_entry_list_editor::ResolveRowTextRects(Content, Metrics, true, &Title, &Subtitle);
+	EXPECT_GT(Subtitle.h, 0.0f);
+	EXPECT_NEAR(Title.y, Content.y + (Content.h - Title.h - Subtitle.h) * 0.5f, 0.01f);
+	EXPECT_FLOAT_EQ(Subtitle.y, Title.y + Title.h);
+}
+
 TEST(QmEntryListEditor, VisibleRowsClampToMaximum)
 {
 	const auto Metrics = TestMetrics();

@@ -22,6 +22,7 @@ namespace QmPublicWordFilter
 	class CState
 	{
 		QmWordFilterList::CFileList m_List;
+		std::vector<std::string> m_vBuiltinWords;
 		bool m_Enabled = false;
 		bool m_HasSnapshot = false;
 		bool m_Refreshing = false;
@@ -34,10 +35,14 @@ namespace QmPublicWordFilter
 		bool Restore(std::string_view Content);
 		uint64_t StartRefresh(int64_t Now);
 		bool CompleteRefresh(uint64_t Generation, std::optional<std::string_view> Content, int64_t Now);
+		// 随包 censorlist.txt 是公共词库的内置部分，远程词库拉取失败时仍生效。
+		void SetBuiltinWords(std::vector<std::string> vWords);
 		bool Filter(std::string &Text, const char *pReplacement, bool MultiReplace, std::vector<std::string> *pMatched = nullptr) const;
 		bool HasSnapshot() const { return m_HasSnapshot; }
 		bool Refreshing() const { return m_Refreshing; }
 		const std::vector<std::string> &Words() const { return m_List.Words(); }
+		const std::vector<std::string> &BuiltinWords() const { return m_vBuiltinWords; }
+		bool HasWords() const { return !m_List.Words().empty() || !m_vBuiltinWords.empty(); }
 		const std::string &Error() const { return m_Error; }
 	};
 
@@ -46,8 +51,12 @@ namespace QmPublicWordFilter
 		using TRequestFactory = std::unique_ptr<IHttpRequest> (*)(const char *pUrl);
 		TRequestFactory m_CreateRequest;
 		CState m_State;
+		QmWordFilterList::CFileList m_BuiltinList;
+		uint64_t m_BuiltinRevision = 0;
 		std::shared_ptr<IHttpRequest> m_pRequest;
 		uint64_t m_RequestGeneration = 0;
+
+		void RefreshBuiltin(IStorage *pStorage, bool Force = false);
 
 	public:
 		explicit CClient(TRequestFactory RequestFactory = nullptr);

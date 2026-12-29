@@ -594,7 +594,7 @@ namespace
 	float EffectiveFastInputOffsetTicks(const CGameClient *pGameClient)
 	{
 		SQmFastInputSettings Settings;
-		Settings.m_Enabled = pGameClient->TClientComponent().IsFastInputActive();
+		Settings.m_Enabled = pGameClient->m_QmGores.IsFastInputActive();
 		Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 		return QmEffectiveFastInputOffsetTicks(Settings);
 	}
@@ -606,7 +606,7 @@ namespace
 
 	bool EffectiveFastInputOthers(const CGameClient *pGameClient)
 	{
-		return QmEffectiveFastInputOthers(pGameClient->TClientComponent().IsFastInputActive(), g_Config.m_QmFastInputOthers != 0);
+		return QmEffectiveFastInputOthers(pGameClient->m_QmGores.IsFastInputActive(), g_Config.m_QmFastInputOthers != 0);
 	}
 
 } // namespace
@@ -734,6 +734,22 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_Translate, "translate");
 	AddComponent(&m_Ghost, "ghost");
 	AddComponent(&m_QmClient, "qmclient");
+	AddComponent(&m_QmUpdateClient, "qm_update_client");
+	AddComponent(&m_QmSoloSplit, "solo_split");
+	AddComponent(&m_QmPlayerStats, "player_stats");
+	AddComponent(&m_QmSwapCountdown, "swap_countdown");
+	AddComponent(&m_QmFriendNotify, "friend_notify");
+	AddComponent(&m_QmMapLibrary, "map_library");
+	AddComponent(&m_QmLocalSaves, "local_saves");
+	AddComponent(&m_QmFreezeWakeup, "freeze_wakeup");
+	AddComponent(&m_QmFinishRename, "finish_rename");
+	AddComponent(&m_QmChatAutomation, "chat_automation");
+	AddComponent(&m_QmClientCommands, "client_commands");
+	AddComponent(&m_QmAspect, "aspect");
+	AddComponent(&m_QmWaterFall, "waterfall");
+	AddComponent(&m_QmPracticeRescue, "practice_rescue");
+	AddComponent(&m_QmFocusMode, "focus_mode");
+	AddComponent(&m_QmRenderHelpers, "render_helpers");
 	AddComponent(&m_FinishSummary, "finish_summary");
 	AddComponent(&m_IslandMessages, "island_messages");
 	AddComponent(&m_QmAxiomAutoLogin, "axiom_auto_login");
@@ -745,7 +761,10 @@ void CGameClient::OnConsoleInit()
 	AddComponent(&m_QmWaterHammerIndicator, "water_hammer_indicator");
 	AddComponent(&m_QmWeaponTrajectory, "weapon_trajectory");
 	AddComponent(&m_RankGhost, "rank_ghost");
-	AddComponent(&m_TClient, "tclient");
+	AddComponent(&m_QmGores, "gores");
+	AddComponent(&m_QmVoteAutomation, "vote_automation");
+	AddComponent(&m_QmClientRuntime, "client_runtime");
+	AddComponent(&m_QmVolleyball, "volleyball");
 	AddComponent(&m_FastPractice, "fast_practice");
 	AddComponent(&m_Voice, "voice");
 	AddComponent(&m_MusicAppWatcher, "music_app_watcher");
@@ -826,7 +845,6 @@ void CGameClient::OnConsoleInit()
 						  &m_Menus,
 						  &m_PieMenu,
 						  &m_HudEditor,
-						  &m_TClient, // TClient repeat message
 						  &m_Controls,
 						  &m_QmMobileSpectator,
 						  &m_TouchControls,
@@ -1956,18 +1974,24 @@ void CGameClient::RefreshPredictionAfterConfigChange()
 int CGameClient::PackDemoHudState(int DummyResetOnSwitch, int DeepflyMode, bool DummyControl, bool DummyCopyMoves)
 {
 	const int ClampedDummyResetOnSwitch = std::clamp(DummyResetOnSwitch, 0, 3);
-	const int ClampedDeepflyMode = std::clamp(DeepflyMode, 0, 3);
+	int ClampedDeepflyMode = std::clamp(DeepflyMode, 0, 4);
+	// PF 用最高位单独记录，2 位旧字段保持 0..3，旧 demo 的取值不受影响。
+	const bool DeepflyPf = ClampedDeepflyMode == DEEPFLY_MODE_PF;
+	if(DeepflyPf)
+		ClampedDeepflyMode = 0;
 	return ClampedDummyResetOnSwitch |
 	       (ClampedDeepflyMode << 2) |
 	       ((DummyControl ? 1 : 0) << 4) |
-	       ((DummyCopyMoves ? 1 : 0) << 5);
+	       ((DummyCopyMoves ? 1 : 0) << 5) |
+	       ((DeepflyPf ? 1 : 0) << 6);
 }
 
 void CGameClient::UnpackDemoHudState(int PackedState)
 {
 	m_DemoHudPlaybackState.m_Valid = true;
 	m_DemoHudPlaybackState.m_DummyResetOnSwitch = PackedState & 0x3;
-	m_DemoHudPlaybackState.m_DeepflyMode = (PackedState >> 2) & 0x3;
+	const bool DeepflyPf = ((PackedState >> 6) & 0x1) != 0;
+	m_DemoHudPlaybackState.m_DeepflyMode = DeepflyPf ? DEEPFLY_MODE_PF : ((PackedState >> 2) & 0x3);
 	m_DemoHudPlaybackState.m_DummyControl = ((PackedState >> 4) & 0x1) != 0;
 	m_DemoHudPlaybackState.m_DummyCopyMoves = ((PackedState >> 5) & 0x1) != 0;
 }
@@ -2680,12 +2704,12 @@ void CGameClient::OnRender()
 		vComponentRenderMs.assign(m_vpAll.size(), 0.0);
 
 	m_pFrameScheduler->BeginFrame(Client()->PerfFrame());
-	if(m_TClient.IsPreparingUpdateForShutdown())
+	if(m_QmUpdateClient.IsPreparingUpdateForShutdown())
 	{
 		Graphics()->Clear(0.0f, 0.0f, 0.0f);
 		Ui()->MapScreen();
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
-		Ui()->DoLabel(Ui()->Screen(), m_TClient.UpdateShutdownMessage(), 16.0f, TEXTALIGN_MC);
+		Ui()->DoLabel(Ui()->Screen(), m_QmUpdateClient.UpdateShutdownMessage(), 16.0f, TEXTALIGN_MC);
 		Input()->Clear();
 		m_pFrameScheduler->EndFrame();
 		return;
@@ -2919,7 +2943,7 @@ void CGameClient::OnRender()
 	// resend player and dummy info if it was filtered by server
 	if(m_aLocalIds[0] >= 0 && Client()->State() == IClient::STATE_ONLINE && !m_Menus.IsActive() && WasNewTick)
 	{
-		if(m_aCheckInfo[0] == 0 && !m_TClient.IsFinishRenamePending(0))
+		if(m_aCheckInfo[0] == 0 && !m_QmFinishRename.IsFinishRenamePending(0))
 		{
 			if(m_pClient->IsSixup())
 			{
@@ -2951,7 +2975,7 @@ void CGameClient::OnRender()
 
 		if(m_aLocalIds[1] >= 0)
 		{
-			if(m_aCheckInfo[1] == 0 && !m_TClient.IsFinishRenamePending(1))
+			if(m_aCheckInfo[1] == 0 && !m_QmFinishRename.IsFinishRenamePending(1))
 			{
 				if(m_pClient->IsSixup())
 				{
@@ -3029,7 +3053,7 @@ void CGameClient::OnDummyDisconnect()
 	// 断开时取消该连接的译文与附注，重连即使复用玩家编号也不能继承旧任务。
 	m_Translate.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
 	m_Chat.InvalidateOutgoingConnection(IClient::CONN_DUMMY);
-	TClientComponent().CancelSoloSplit();
+	m_QmSoloSplit.CancelSoloSplit();
 	m_aLocalIds[1] = -1;
 	m_aNextChangeInfo[1] = -1;
 	m_aCcidAnnouncements[1] = {};
@@ -3113,6 +3137,9 @@ bool CGameClient::Predict() const
 {
 	if(m_PredictedTick == PREDICTION_SNAPSHOT_UNAVAILABLE || (!g_Config.m_ClPredict && !m_FastPractice.Enabled()))
 		return false;
+	// 练习本地 /spec 的旁观由分支世界接管渲染；不再从主世界预测取角色核心。
+	if(m_FastPractice.IsLocalPracticeSpectating())
+		return false;
 
 	if(m_Snap.m_pGameInfoObj)
 	{
@@ -3124,6 +3151,10 @@ bool CGameClient::Predict() const
 
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return false;
+
+	// 练习分支启用时以分支预测为准，不被服务器暂停/旁观快照的字段挡掉。
+	if(m_FastPractice.ForcePredictPractice())
+		return true;
 
 	return !m_Snap.m_SpecInfo.m_Active && m_Snap.m_pLocalCharacter;
 }
@@ -3542,11 +3573,11 @@ void CGameClient::OnMessage(int MsgId, CUnpacker *pUnpacker, int Conn, bool Dumm
 	if(MsgId == NETMSGTYPE_SV_CHAT)
 	{
 		CNetMsg_Sv_Chat *pMsg = (CNetMsg_Sv_Chat *)pRawMsg;
-		m_TClient.OnChatMessage(pMsg, Conn);
+		m_QmChatAutomation.OnChatMessage(pMsg, Conn);
 		if(pMsg->m_ClientId < 0 && pMsg->m_pMessage != nullptr)
 		{
-			m_TClient.HandleLocalSaveMessage(pMsg, Conn);
-			m_TClient.HandleSwapCountdownMessage(pMsg->m_pMessage, Conn);
+			m_QmLocalSaves.HandleLocalSaveMessage(pMsg, Conn);
+			m_QmSwapCountdown.HandleSwapCountdownMessage(pMsg->m_pMessage, Conn);
 			m_Hud.HandleSpamProtectionMessage(pMsg->m_pMessage);
 		}
 	}
@@ -4021,7 +4052,7 @@ void CGameClient::RenderShutdownMessage()
 
 bool CGameClient::PrepareForShutdown(bool Force)
 {
-	return m_TClient.PrepareForShutdown(Force);
+	return m_QmUpdateClient.PrepareForShutdown(Force);
 }
 
 void CGameClient::ProcessDemoSnapshot(CSnapshot *pSnap)
@@ -5463,7 +5494,7 @@ void CGameClient::UpdateAutoTeamLock()
 	std::array<int, NUM_DUMMIES> aTeams{};
 	std::array<int, NUM_DUMMIES> aTeamSupers{};
 	std::array<int64_t, NUM_DUMMIES> aGameTicks{};
-	const bool SuppressSoloTeams = g_Config.m_QmSoloSplitAutoTeamLock != 0 && m_TClient.IsSoloSplitPending();
+	const bool SuppressSoloTeams = g_Config.m_QmSoloSplitAutoTeamLock != 0 && m_QmSoloSplit.IsSoloSplitPending();
 	for(int Connection = 0; Connection < NUM_DUMMIES; ++Connection)
 	{
 		const int ClientId = m_aLocalIds[Connection];
@@ -5992,7 +6023,7 @@ void CGameClient::OnPredict()
 
 		// 快速练习旁观期间，这里预测的是主世界。外推也要沿用输入环里的
 		// 锁定输入，不能把练习分支的开火计数交给主世界角色。
-		if(m_TClient.IsFastInputActive() && Tick > FinalTickRegular && !m_FastPractice.Enabled())
+		if(m_QmGores.IsFastInputActive() && Tick > FinalTickRegular && !m_FastPractice.Enabled())
 		{
 			pInputData = &m_Controls.m_aFastInput[LocalTee];
 			if(GetDummyFastInput(DummyFastInput, pDummyInputData, pDummyChar, LocalTee, DummyTee))
@@ -7378,7 +7409,7 @@ void CGameClient::UpdateCcidAnnouncements()
 		if(Id < 0 || Id >= MAX_CLIENTS || (Conn == IClient::CONN_DUMMY && !Client()->DummyConnected()) ||
 			!m_Snap.m_aClientInfoValid[Id] || !m_aClients[Id].m_Active)
 			continue;
-		const bool Blocked = m_TClient.IsFinishRenamePending(Conn) || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn];
+		const bool Blocked = m_QmFinishRename.IsFinishRenamePending(Conn) || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn];
 		const bool EchoMatches = Announce ? m_Snap.m_aAnnouncesQm[Id] : !m_Snap.m_aPublicClientSignal[Id];
 		if(!m_aCcidAnnouncements[Conn].TakeUpdate(Announce, Blocked, EchoMatches, Now))
 			continue;
@@ -7404,7 +7435,7 @@ void CGameClient::UpdateCcidAnnouncements()
 
 void CGameClient::SendInfo(bool Start)
 {
-	if(!Start && m_TClient.IsFinishRenamePending(0))
+	if(!Start && m_QmFinishRename.IsFinishRenamePending(0))
 		return;
 
 	UpdateLocalSkinInfo(0);
@@ -7451,7 +7482,7 @@ void CGameClient::SendInfo(bool Start)
 
 void CGameClient::SendDummyInfo(bool Start)
 {
-	if(!Start && m_TClient.IsFinishRenamePending(1))
+	if(!Start && m_QmFinishRename.IsFinishRenamePending(1))
 		return;
 	UpdateLocalSkinInfo(1);
 
@@ -8323,14 +8354,14 @@ void CGameClient::UpdateRenderedCharacters()
 
 			if(IsPracticeParticipant)
 			{
-				if(m_TClient.IsFastInputActive() && (i == m_Snap.m_LocalClientId || EffectiveFastInputOthers(this)))
+				if(m_QmGores.IsFastInputActive() && (i == m_Snap.m_LocalClientId || EffectiveFastInputOthers(this)))
 					Pos = m_FastPractice.FastInputPosition(i, Pos);
 			}
 			else if(g_Config.m_QmRemoveAnti)
 			{
 				Pos = GetFreezePos(i);
 			}
-			else if(m_TClient.IsFastInputActive() && (i == m_Snap.m_LocalClientId || (PredictDummy() && i == m_aLocalIds[!g_Config.m_ClDummy])))
+			else if(m_QmGores.IsFastInputActive() && (i == m_Snap.m_LocalClientId || (PredictDummy() && i == m_aLocalIds[!g_Config.m_ClDummy])))
 			{
 				Pos = GetFastInputPos(i);
 			}
@@ -8359,7 +8390,7 @@ void CGameClient::UpdateRenderedCharacters()
 
 				if(g_Config.m_QmRemoveAnti && m_pClient->m_IsLocalFrozen)
 					Pos = GetFreezePos(i);
-				else if(m_TClient.IsFastInputActive() && EffectiveFastInputOthers(this) && !g_Config.m_QmAntiPingImproved)
+				else if(m_QmGores.IsFastInputActive() && EffectiveFastInputOthers(this) && !g_Config.m_QmAntiPingImproved)
 					Pos = GetFastInputPos(i);
 
 				if(Ghosts.m_ShowOthers && Ghosts.m_Swap && !(m_aClients[i].m_FreezeEnd > 0 && g_Config.m_QmHideFrozenGhosts))
@@ -8409,10 +8440,16 @@ void CGameClient::UpdateRenderedCharacters()
 			m_aClients[i].m_RenderPrev.m_Emote = Emote;
 			// 冻结状态也只有分支世界知道：快照里的 FreezeEnd 属于服务器时间线。
 			// 本地/分身 Tee 的冻结皮肤与武器隐藏读 m_Predicted，HUD 读 ClientData；
-			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖。
+			// 快照的 ReadDDNet 会把主世界的值写进这两处，因此渲染前统一覆盖为分支状态。
 			if(pPracticeChar)
+				QmApplyPracticeRenderState(m_aClients[i], pPracticeChar->GetCore());
+			// /spec 落地静止后服务器把角色移出世界，只在原位置保留 x_spec 轮廓；
+			// 分支角色留在世界供 /tc 与恢复使用，这里隐藏正身并发出轮廓位置。
+			if(m_FastPractice.IsPracticeCharacterHidden(i))
 			{
-				QmApplyPracticeRenderFreeze(m_aClients[i], QmResolvePracticeRenderFreeze(*pPracticeChar->Core()));
+				m_aClients[i].m_PredictedDead = true;
+				m_aClients[i].m_SpecCharPresent = true;
+				m_aClients[i].m_SpecChar = Pos;
 			}
 		}
 		m_aClients[i].m_RenderPos = Pos;
@@ -8547,7 +8584,7 @@ vec2 CGameClient::GetSmoothPos(int ClientId)
 		return m_aClients[ClientId].m_RenderPos;
 
 	SQmFastInputSettings Settings;
-	Settings.m_Enabled = m_TClient.IsFastInputActive();
+	Settings.m_Enabled = m_QmGores.IsFastInputActive();
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 	const float FastInputOffsetTicks = QmEffectiveFastInputOffsetTicks(Settings);
 	const int FastInputTicks = QmFastInputPredictionTicks(FastInputOffsetTicks);
@@ -8581,7 +8618,7 @@ vec2 CGameClient::GetSmoothPos(int ClientId)
 
 int CGameClient::GetFastInputPredictionAmountMs()
 {
-	if(!m_TClient.IsFastInputActive())
+	if(!m_QmGores.IsFastInputActive())
 		return 0;
 	return std::max(0, g_Config.m_QmFastInputAmount);
 }
@@ -8604,7 +8641,7 @@ vec2 CGameClient::GetFastInputPos(int ClientId)
 	vec2 Pos = mix(m_aClients[ClientId].m_PrevPredicted.m_Pos, m_aClients[ClientId].m_Predicted.m_Pos, PredIntraTick);
 
 	SQmFastInputSettings Settings;
-	Settings.m_Enabled = m_TClient.IsFastInputActive();
+	Settings.m_Enabled = m_QmGores.IsFastInputActive();
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 	const float FastInputOffsetTicks = QmEffectiveFastInputOffsetTicks(Settings);
 	const int FastInputTicks = QmFastInputPredictionTicks(FastInputOffsetTicks);
@@ -8662,7 +8699,7 @@ vec2 CGameClient::GetFreezePos(int ClientId)
 	m_SmoothIntraTick = SmoothIntra;
 
 	SQmFastInputSettings Settings;
-	Settings.m_Enabled = m_TClient.IsFastInputActive();
+	Settings.m_Enabled = m_QmGores.IsFastInputActive();
 	Settings.m_FastAmountMs = g_Config.m_QmFastInputAmount;
 	const float FastInputOffsetTicks = QmEffectiveFastInputOffsetTicks(Settings);
 	const int FastInputTicks = QmFastInputPredictionTicks(FastInputOffsetTicks);
@@ -8670,7 +8707,7 @@ vec2 CGameClient::GetFreezePos(int ClientId)
 	const int FastInputTicksOthers = FastInputOthers ? FastInputTicks : 0;
 
 	const bool IsLocal = ClientId == m_Snap.m_LocalClientId || (PredictDummy() && ClientId == m_aLocalIds[!g_Config.m_ClDummy]);
-	if(IsLocal && m_TClient.IsFastInputActive())
+	if(IsLocal && m_QmGores.IsFastInputActive())
 	{
 		QmApplyFastInputOffset(FastInputOffsetTicks, SmoothTick, SmoothIntra);
 	}
@@ -9470,7 +9507,7 @@ bool CGameClient::CheckNewInput()
 
 bool CGameClient::IsFastInputActive() const
 {
-	return m_TClient.IsFastInputActive();
+	return m_QmGores.IsFastInputActive();
 }
 
 void CGameClient::SetConnectInfo(const NETADDR *pAddress)

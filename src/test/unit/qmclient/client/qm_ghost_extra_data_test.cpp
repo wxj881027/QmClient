@@ -18,11 +18,29 @@ TEST(QmGhostExtraData, DirectionAndStrongWeakRoundTrip)
 	{
 		for(const int StrongWeakId : {0, 7, 63})
 		{
-			const int Packed = QmEncodeGhostDirection(Direction, StrongWeakId);
-			EXPECT_EQ(QmDecodeGhostDirection(Packed), Direction);
-			EXPECT_EQ(QmDecodeGhostStrongWeak(Packed), StrongWeakId);
+			for(const bool Jumped : {false, true})
+			{
+				for(const bool AirJumped : {false, true})
+				{
+					const int Packed = QmEncodeGhostDirection(Direction, StrongWeakId, Jumped, AirJumped);
+					EXPECT_EQ(QmDecodeGhostDirection(Packed), Direction);
+					EXPECT_EQ(QmDecodeGhostStrongWeak(Packed), StrongWeakId);
+					EXPECT_EQ(QmDecodeGhostJumped(Packed), Jumped);
+					EXPECT_EQ(QmDecodeGhostAirJumped(Packed), AirJumped);
+				}
+			}
 		}
 	}
+}
+
+TEST(QmGhostExtraData, LegacyRawDirectionHasNoJump)
+{
+	EXPECT_FALSE(QmDecodeGhostJumped(-1));
+	EXPECT_FALSE(QmDecodeGhostJumped(0));
+	EXPECT_FALSE(QmDecodeGhostJumped(1));
+	EXPECT_FALSE(QmDecodeGhostAirJumped(-1));
+	EXPECT_FALSE(QmDecodeGhostAirJumped(0));
+	EXPECT_FALSE(QmDecodeGhostAirJumped(1));
 }
 
 TEST(QmGhostExtraData, DirectionPackMasksOutOfRangeValues)

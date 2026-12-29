@@ -4,12 +4,12 @@
 #include "rank_demo_manifest.h"
 #include "rank_demo_sort.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
 // 地图回放列表的交互状态：清单重排、搜索过滤、展示截断与选中项身份。
-// 这些规则原先内联在菜单渲染函数里，无法脱离 CUi 验证；抽成纯模块后，
-// “排序后双击哪一条”“过滤后选中项跑到哪里”都能直接对照断言。
+// 过滤、排序与选中项回填在 Rust 构建器中执行；C++ 负责缓存和 UI 适配。
 
 namespace qmclient::rank_demo
 {
@@ -33,34 +33,16 @@ namespace qmclient::rank_demo
 		}
 	};
 
-	// 菜单列表的固定顺序：先排序、再按展示上限截断、最后按 demo 身份找回选中行。
+	// 过滤、排序、截断与选中行回填在 Rust 构建器中一次完成。
 	// DisplayLimit <= 0 表示不截断（非搜索模式展示全部条目）。
-	inline SListSnapshot BuildRankListSnapshot(std::vector<SEntry> vEntries, const SSortState &Sort, int DisplayLimit, const SListSelection &Selection)
+	inline SListSnapshot BuildRankListSnapshot(const CManifest &Manifest, const char *pMap, const char *pQuery, const SSortState &Sort, int DisplayLimit, const SListSelection &Selection)
 	{
-		SortEntries(vEntries, Sort);
-		if(DisplayLimit > 0 && static_cast<int>(vEntries.size()) > DisplayLimit)
-			vEntries.resize(static_cast<size_t>(DisplayLimit));
-
-		int SelectedIndex = Selection.m_Index;
-		if(!Selection.m_Demo.empty())
-		{
-			for(int Index = 0; Index < static_cast<int>(vEntries.size()); Index++)
-			{
-				if(vEntries[Index].m_Demo == Selection.m_Demo)
-				{
-					SelectedIndex = Index;
-					break;
-				}
-			}
-		}
-		if(SelectedIndex >= static_cast<int>(vEntries.size()))
-			SelectedIndex = static_cast<int>(vEntries.size()) - 1;
-		if(SelectedIndex < 0)
-			SelectedIndex = 0;
-
 		SListSnapshot Snapshot;
-		Snapshot.m_vEntries = std::move(vEntries);
-		Snapshot.m_SelectedIndex = SelectedIndex;
+		BuildManifestList(
+			Manifest, pMap, pQuery, 1, TOP_RANK,
+			static_cast<int>(Sort.m_Column), Sort.m_Descending, DisplayLimit,
+			Selection.m_Demo.c_str(), Selection.m_Index,
+			Snapshot.m_vEntries, Snapshot.m_SelectedIndex);
 		return Snapshot;
 	}
 
@@ -101,24 +83,19 @@ namespace qmclient::rank_demo
 		bool m_Valid = false;
 
 	public:
-		const SListSnapshot &Get(const std::vector<SEntry> &vSource, uint64_t Generation, const char *pMap, const char *pQuery, const SSortState &Sort, const SListSelection &Selection)
+		const SListSnapshot &Get(const CManifest &Manifest, uint64_t Generation, const char *pMap, const char *pQuery, const SSortState &Sort, const SListSelection &Selection)
 		{
-			if(m_Valid && m_Generation == Generation && m_Map == pMap && m_Query == pQuery &&
+			if(m_Valid && m_Generation == Generation && m_Map == (pMap ? pMap : "") && m_Query == (pQuery ? pQuery : "") &&
 				m_Sort.m_Column == Sort.m_Column && m_Sort.m_Descending == Sort.m_Descending)
 			{
 				m_Snapshot.m_SelectedIndex = std::clamp(Selection.m_Index, 0, std::max(0, (int)m_Snapshot.m_vEntries.size() - 1));
 				return m_Snapshot;
 			}
-			std::vector<SEntry> vRows;
-			if(*pQuery)
-				CollectSearchEntries(vSource, pQuery, 1, vRows, TOP_RANK);
-			else
-				CollectRankEntries(vSource, pMap, 1, vRows, TOP_RANK);
-			m_Snapshot = BuildRankListSnapshot(std::move(vRows), Sort, *pQuery ? 100 : 0, Selection);
+			m_Snapshot = BuildRankListSnapshot(Manifest, pMap, pQuery, Sort, *pQuery ? 100 : 0, Selection);
 			m_vRows.assign(m_Snapshot.m_vEntries.size(), SRow{});
 			m_Generation = Generation;
-			m_Map = pMap;
-			m_Query = pQuery;
+			m_Map = pMap ? pMap : "";
+			m_Query = pQuery ? pQuery : "";
 			m_Sort = Sort;
 			m_Valid = true;
 			return m_Snapshot;

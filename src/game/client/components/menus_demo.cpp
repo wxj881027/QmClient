@@ -318,12 +318,12 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 		Ui()->DoLabel(&Row, Localize("Demo display"), ui_token::font::HEADLINE, TEXTALIGN_ML);
 		View.HSplitTop(ui_token::settings::CARD_HEADER_GAP, nullptr, &View);
 	}
-	const float LabelFontSize = pExportOptions ? Metrics.m_BodySize : ui_token::font::BODY;
-	const float SegmentFontSize = pExportOptions ? Metrics.m_SmallSize : ui_token::font::SMALL;
+	const float LabelFontSize = Metrics.m_BodySize;
+	const float SegmentFontSize = Metrics.m_SmallSize;
 	CUIRect Row;
 
-	const float RowHeight = pExportOptions ? Metrics.m_LineHeight : ui_token::settings::ROW_HEIGHT;
-	const float RowGap = pExportOptions ? Metrics.m_LineSpacing : ui_token::settings::ROW_GAP;
+	const float RowHeight = Metrics.m_LineHeight;
+	const float RowGap = Metrics.m_LineSpacing;
 	// 三组段选使用胶囊滑块：整排是一条深色轨道，选中项由滑动胶囊指示。
 	// 槽位仍按等宽均分，长标签由绘制层裁切，不在窄视口退化成下拉框。
 	const auto Segments = [&](const char *pLabel, int *pValue, const char *const *ppLabels, int Count, CButtonContainer *pButtons, bool Available = true) {
@@ -375,41 +375,40 @@ void CMenus::RenderDemoDisplaySettings(CUIRect View, bool Enabled, bool WithTogg
 	if(!WithToggles)
 		return;
 
-	// 两个开关并排：回放里是否画主 HUD 与聊天。开关与设置页共用同一套
-	// ResolveBooleanControlLayout + ToggleInput 轨道，不再单独画一版自定义胶囊。
+	// 开关行与服务器筛选共用文本胶囊按钮：选中态由胶囊底色与描边表达，不再画圆形开关。
 	IUiContext Context = SettingsUiContext("demo_display", Metrics.m_UiScale);
 	View.HSplitTop(RowHeight, &Row, &View);
-	const auto Toggle = [&](CUIRect Rect, const char *pLabel, int *pValue) {
-		const auto Layout = ui_widget::ResolveBooleanControlLayout(Rect, true, LabelFontSize);
-		SLabelProperties LabelProps;
-		LabelProps.m_MaxWidth = std::max(0.0f, Layout.m_LabelRect.w - ui_token::spacing::XS);
-		LabelProps.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&Layout.m_LabelRect, pLabel, LabelFontSize, TEXTALIGN_ML, LabelProps);
-		bool Value = *pValue != 0;
-		if(ui_widget::ToggleInput(Context, pValue, &Value, Layout.m_ControlRect, Rect, Enabled).m_Changed)
-			*pValue = Value;
-		ui_widget::DrawToggle(Context, pValue, Value, Layout.m_ControlRect, Enabled, true, &Rect);
+	static int s_aToggleIds[4];
+	const auto ChipToggle = [&](int Index, CUIRect Rect, const char *pLabel, int *pValue) {
+		const bool Selected = *pValue != 0;
+		if(ui_widget::FilterChip(Context, &s_aToggleIds[Index], Rect, pLabel, Selected, Enabled, LabelFontSize))
+		{
+			*pValue = Selected ? 0 : 1;
+			return true;
+		}
+		return false;
 	};
 	const bool ViewMode = GameClient()->ReplaySessionStatus().ViewMode();
 	const auto Bindings = qm_demo_display::ConfigBindings(Config, ViewMode);
+	const int CellCount = ViewMode ? 4 : 3;
+	CUIRect Cells[4];
+	const float Gap = std::min(ui_token::spacing::SM, Row.w * 0.02f);
+	const float CellWidth = (Row.w - (CellCount - 1) * Gap) / CellCount;
+	for(int i = 0; i < CellCount; ++i)
+		Cells[i] = {Row.x + (CellWidth + Gap) * i, Row.y, CellWidth, Row.h};
+	ChipToggle(0, Cells[0], Localize("Show ingame HUD"), Bindings.m_pHud);
+	ChipToggle(1, Cells[1], Localize("Show chat"), Bindings.m_pChat);
+	int Cell = 2;
 	if(ViewMode)
 	{
 		// 查看模式的回放音效按来源分开：Rank 1 默认开，影子回放默认关。
 		int *pSound = GameClient()->m_RankGhost.ViewIsRankReplay() ? &Config.m_QmRankGhostViewFeedback : &Config.m_QmGhostViewFeedback;
-		CUIRect Cells[3];
-		const float Gap = std::min(ui_token::spacing::SM, Row.w * 0.02f);
-		const float CellWidth = (Row.w - 2.0f * Gap) / 3.0f;
-		for(int i = 0; i < 3; ++i)
-			Cells[i] = {Row.x + (CellWidth + Gap) * i, Row.y, CellWidth, Row.h};
-		Toggle(Cells[0], Localize("Show ingame HUD"), Bindings.m_pHud);
-		Toggle(Cells[1], Localize("Show chat"), Bindings.m_pChat);
-		Toggle(Cells[2], Localize("Sound"), pSound);
-		return;
+		ChipToggle(Cell, Cells[Cell], Localize("Sound"), pSound);
+		Cell++;
 	}
-	CUIRect Hud, Chat;
-	Row.VSplitMid(&Hud, &Chat, std::min(ui_token::spacing::LG, Row.w * 0.1f));
-	Toggle(Hud, Localize("Show ingame HUD"), Bindings.m_pHud);
-	Toggle(Chat, Localize("Show chat"), Bindings.m_pChat);
+	int EntityLayer = g_Config.m_ClOverlayEntities != 0;
+	if(ChipToggle(Cell, Cells[Cell], Localize("Show entity layer"), &EntityLayer))
+		g_Config.m_ClOverlayEntities = EntityLayer ? 100 : 0;
 }
 
 IDemoPlayer *CMenus::PlaybackPlayer() const
@@ -429,8 +428,10 @@ bool CMenus::PlaybackDirectionShortcutsActive() const
 {
 	// 官方 DDNet 把方向键、滚轮倍速与其它回放快捷键放在同一个 cl_demo_keyboard_shortcuts
 	// 开关里：关闭后全部停用并交还给绑定层，开启时方向键仍让位于输入框、聊天、控制台与弹层。
-	const bool ControlsActive = GameClient()->ReplaySessionStatus().ViewMode() ? GameClient()->m_Spectator.PlaybackControlsActive() : m_MenuActive;
-	return ControlsActive && PlaybackShortcutsActive();
+	// 查看模式的控制面板只承载鼠标操作与提示，方向键/倍速不应要求面板保持展开。
+	if(GameClient()->ReplaySessionStatus().ViewMode())
+		return PlaybackShortcutsActive();
+	return m_MenuActive && PlaybackShortcutsActive();
 }
 
 bool CMenus::ClaimOnlineReplaySpectatorBind(int Key)
@@ -595,6 +596,44 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const bool ShowCutControls = !m_DemoCuts.m_Source.empty();
 	const int CurrentTick = pInfo->m_CurrentTick - pInfo->m_FirstTick;
 	const int TotalTicks = std::max(1, pInfo->m_LastTick - pInfo->m_FirstTick);
+	const char *pMarkerSource = PlaybackPlayer()->Filename();
+	if(pMarkerSource == nullptr)
+		pMarkerSource = "";
+	const int FileMarkerCount = std::clamp(pInfo->m_NumTimelineMarkers, 0, (int)std::size(pInfo->m_aTimelineMarkers));
+	if(str_comp(m_aDemoRuntimeMarkerSource, pMarkerSource) != 0)
+	{
+		m_vDemoRuntimeMarkers.clear();
+		m_vDemoTimelineMarkers.clear();
+		m_DemoMarkerFileCount = -1;
+		str_copy(m_aDemoRuntimeMarkerSource, pMarkerSource, sizeof(m_aDemoRuntimeMarkerSource));
+	}
+	bool MarkersDirty = m_DemoMarkerFileCount != FileMarkerCount;
+	if(!MarkersDirty)
+	{
+		for(int i = 0; i < FileMarkerCount; ++i)
+		{
+			if(m_aDemoMarkerFileSnapshot[i] != pInfo->m_aTimelineMarkers[i])
+			{
+				MarkersDirty = true;
+				break;
+			}
+		}
+	}
+	if(MarkersDirty)
+	{
+		m_vDemoTimelineMarkers.reserve(FileMarkerCount + m_vDemoRuntimeMarkers.size());
+		m_vDemoTimelineMarkers.clear();
+		for(int i = 0; i < FileMarkerCount; ++i)
+		{
+			m_aDemoMarkerFileSnapshot[i] = pInfo->m_aTimelineMarkers[i];
+			m_vDemoTimelineMarkers.push_back(pInfo->m_aTimelineMarkers[i]);
+		}
+		m_DemoMarkerFileCount = FileMarkerCount;
+		m_vDemoTimelineMarkers.insert(m_vDemoTimelineMarkers.end(), m_vDemoRuntimeMarkers.begin(), m_vDemoRuntimeMarkers.end());
+		std::sort(m_vDemoTimelineMarkers.begin(), m_vDemoTimelineMarkers.end());
+		m_vDemoTimelineMarkers.erase(std::unique(m_vDemoTimelineMarkers.begin(), m_vDemoTimelineMarkers.end()), m_vDemoTimelineMarkers.end());
+	}
+	const std::vector<int> &vTimelineMarkers = m_vDemoTimelineMarkers;
 
 	// When rendering a demo and starting paused, render the pause indicator permanently.
 #if defined(CONF_VIDEORECORDER)
@@ -619,14 +658,15 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 		else
 			aHints[HintCount++] = {"ESC", pToggleHud};
-		if(g_Config.m_ClDemoKeyboardShortcuts)
+		// 控制面板收起时只保留开关/菜单快捷键；普通回放与影子回放一致。
+		if(g_Config.m_ClDemoKeyboardShortcuts && ControlsActive)
 		{
 			aHints[HintCount++] = {"SPACE", Localize("Play/Pause")};
 			aHints[HintCount++] = {"", Localize("Rewind / Fast forward"), EQmIcon::ARROW_LEFT, FONT_ICON_CHEVRON_LEFT, EQmIcon::ARROW_RIGHT, FONT_ICON_CHEVRON_RIGHT};
 			aHints[HintCount++] = {"", Localize("Playback speed"), EQmIcon::CHEVRON_UP, FONT_ICON_CHEVRON_UP, EQmIcon::CHEVRON_DOWN, FONT_ICON_CHEVRON_DOWN};
 		}
 		constexpr float Padding = ui_token::spacing::SM;
-		constexpr float FontSize = ui_token::font::SMALL;
+		constexpr float FontSize = ui_token::font::SMALL * 0.8f;
 		const IUiContext HintCtx = ui_widget::ControlContext(Ui());
 		const float MaxHintWidth = std::max(0.0f, MainView.w - 2.0f * Padding);
 		const float HintWidth = std::min(ui_widget::MeasureKeyHintPill(HintCtx, aHints, HintCount, FontSize), MaxHintWidth);
@@ -647,24 +687,20 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// threshold value, accounts for slight inaccuracy when setting demo position
 	constexpr int Threshold = 10;
 	const auto &&FindPreviousMarkerPosition = [&]() {
-		const int NumTimelineMarkers = std::clamp(pInfo->m_NumTimelineMarkers, 0, (int)std::size(pInfo->m_aTimelineMarkers));
-		for(int i = NumTimelineMarkers - 1; i >= 0; i--)
+		for(int i = (int)vTimelineMarkers.size() - 1; i >= 0; i--)
 		{
-			if((pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) < CurrentTick && absolute(((pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) - CurrentTick)) > Threshold)
-			{
-				return (float)(pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) / TotalTicks;
-			}
+			const int MarkerTick = vTimelineMarkers[i] - pInfo->m_FirstTick;
+			if(MarkerTick < CurrentTick && absolute(MarkerTick - CurrentTick) > Threshold)
+				return (float)MarkerTick / TotalTicks;
 		}
 		return 0.0f;
 	};
 	const auto &&FindNextMarkerPosition = [&]() {
-		const int NumTimelineMarkers = std::clamp(pInfo->m_NumTimelineMarkers, 0, (int)std::size(pInfo->m_aTimelineMarkers));
-		for(int i = 0; i < NumTimelineMarkers; i++)
+		for(int Marker : vTimelineMarkers)
 		{
-			if((pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) > CurrentTick && absolute(((pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) - CurrentTick)) > Threshold)
-			{
-				return (float)(pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) / TotalTicks;
-			}
+			const int MarkerTick = Marker - pInfo->m_FirstTick;
+			if(MarkerTick > CurrentTick && absolute(MarkerTick - CurrentTick) > Threshold)
+				return (float)MarkerTick / TotalTicks;
 		}
 		return 1.0f;
 	};
@@ -701,7 +737,8 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const auto ShortcutPressed = [&](int Key) {
 		// 键表是唯一登记处：表外的键不参与回放快捷键，绑定层也用同一张表让路，
 		// 两处口径不会漂移。
-		if(Ui()->RenderOnly() || CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())) || !QmPlaybackShortcutKey(Key))
+		if(Ui()->RenderOnly() || CBinds::IsReservedShortcutChord(CBinds::GetModifierMask(Input())) ||
+			!(OnlineReplay ? QmOnlineReplayShortcutKey(Key) : QmPlaybackShortcutKey(Key, ShowCutControls)))
 			return false;
 		return Input()->KeyPress(Key) && (!OnlineReplay || !m_OnlineReplayShortcutClaims.Claimed(Client()->PerfFrame(), Key));
 	};
@@ -713,7 +750,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			PreviewDemoCut();
 
 		// pause/unpause
-		if(!Control && !Shift && !Input()->AltIsPressed() && (ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER) || ShortcutPressed(KEY_K)))
+		if(!Control && !Shift && !Input()->AltIsPressed() && (ShortcutPressed(KEY_SPACE) || ShortcutPressed(KEY_RETURN) || ShortcutPressed(KEY_KP_ENTER)))
 		{
 			if(pInfo->m_Paused)
 			{
@@ -742,11 +779,11 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		}
 	}
 
-	// 左右跳转：方向键与 J/L 都遵循 cl_demo_keyboard_shortcuts 总开关。
-	if(DirectionShortcutsActive || ShortcutsActive)
+	// 左右跳转：只使用方向键，遵循 cl_demo_keyboard_shortcuts 总开关。
+	if(DirectionShortcutsActive)
 	{
-		const bool SeekBackward = (DirectionShortcutsActive && ShortcutPressed(KEY_LEFT)) || (ShortcutsActive && ShortcutPressed(KEY_J));
-		const bool SeekForward = (DirectionShortcutsActive && ShortcutPressed(KEY_RIGHT)) || (ShortcutsActive && ShortcutPressed(KEY_L));
+		const bool SeekBackward = ShortcutPressed(KEY_LEFT);
+		const bool SeekForward = ShortcutPressed(KEY_RIGHT);
 		if(SeekBackward)
 		{
 			if(Input()->ModifierIsPressed())
@@ -832,63 +869,87 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const bool CameraExpanded = !OnlineReplay && GameClient()->m_DemoCamera.PanelOpen();
 	const float CameraExpandProgress = ResolveExpandProgress("demo-camera-expand", CameraExpanded);
 	const bool ShowSkipDuration = NumDurationLabels >= 2;
-	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, (qm_demo_ui::DISPLAY_HEIGHT + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress, ShowCutControls);
+	const float PlayerPanelWidth = std::min(qm_demo_ui::PLAYER_MAX_WIDTH, std::max(0.0f, MainView.w - qm_demo_ui::PLAYER_SCREEN_MARGIN));
+	const float DisplayContentWidth = std::max(0.0f, PlayerPanelWidth - 2.0f * qm_demo_ui::PLAYER_MARGIN);
+	const float DisplayHeight = qm_demo_ui::DisplaySettingsHeight(DisplayContentWidth);
+	const float CutControlsHeight = ShowCutControls ? ui_token::settings::ROW_HEIGHT + ui_token::settings::ROW_GAP : 0.0f;
+	const CUIRect PlayerRect = qm_demo_ui::PlayerRect(MainView, CutControlsHeight + (DisplayHeight + ui_token::settings::ROW_GAP) * DisplayExpandProgress, CameraExpandProgress);
 	const float SeekBarHeight = qm_demo_ui::SEEK_BAR_HEIGHT;
-	const float ButtonbarHeight = qm_demo_ui::TransportButtonSize(PlayerRect.w, ShowSkipDuration);
+	char aTransportCurrent[32], aTransportTotal[32];
+	const int TickSpeed = Client()->GameTickSpeed();
+	const int UiScaleKey = g_Config.m_QmUiScale;
+	str_time(qm_demo_clips::ToCentiseconds(CurrentTick, TickSpeed), TIME_HOURS_CENTISECS, aTransportCurrent, sizeof(aTransportCurrent));
+	str_time(qm_demo_clips::ToCentiseconds(TotalTicks, TickSpeed), TIME_HOURS_CENTISECS, aTransportTotal, sizeof(aTransportTotal));
+	// 时间槽拆成当前时间/分隔符/总时长三段固定槽位：当前时间右对齐，总时长起点固定，
+	// 数字变化不会推动右侧总时长；宽度按总时长与界面缩放缓存。
+	constexpr int MAX_DROPDOWN_SPEEDS = 12; // DEMO_SPEEDS 中 <= 8x 的档位数
+	if(m_DemoTransportCacheTotalTicks != TotalTicks || m_DemoTransportCacheTickSpeed != TickSpeed || m_DemoTransportCacheUiScale != UiScaleKey)
+	{
+		char aTransportWidest[160];
+		str_copy(aTransportWidest, aTransportTotal, sizeof(aTransportWidest));
+		for(char *pCh = aTransportWidest; *pCh != '\0'; ++pCh)
+		{
+			if(*pCh >= '0' && *pCh <= '9')
+				*pCh = '8';
+		}
+		const auto MeasureTimeWidth = [this](const char *pText) {
+			// 固定槽位宽度留 1px 余量，避免等宽测量命中行宽边界被自动换行。
+			return std::ceil(TextRender()->TextWidth(ui_token::font::CAPTION, pText)) + 1.0f;
+		};
+		m_DemoCachedCurrentTimeWidth = MeasureTimeWidth(aTransportWidest);
+		m_DemoCachedTimeSeparatorWidth = MeasureTimeWidth(" / ");
+		m_DemoCachedTotalTimeWidth = MeasureTimeWidth(aTransportTotal);
+		m_DemoCachedTimeLabelWidth = m_DemoCachedCurrentTimeWidth + m_DemoCachedTimeSeparatorWidth + m_DemoCachedTotalTimeWidth + ui_token::spacing::XS;
+		m_DemoTransportCacheTotalTicks = TotalTicks;
+		m_DemoTransportCacheTickSpeed = TickSpeed;
+		m_DemoTransportCacheUiScale = UiScaleKey;
+	}
+	const float TimeLabelWidth = m_DemoCachedTimeLabelWidth;
+	char aSpeedDropDownLabel[16];
+	str_format(aSpeedDropDownLabel, sizeof(aSpeedDropDownLabel), "×%g", pInfo->m_Speed);
+	const int SpeedWidthKey = (int)std::lround(pInfo->m_Speed * 1000.0f);
+	if(m_DemoSpeedWidthCacheKey != SpeedWidthKey || m_DemoSpeedWidthCacheUiScale != UiScaleKey)
+	{
+		float SpeedTextWidth = TextRender()->TextWidth(ui_token::font::SMALL, aSpeedDropDownLabel);
+		for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+		{
+			char aBuf[32];
+			str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
+			SpeedTextWidth = std::max(SpeedTextWidth, TextRender()->TextWidth(ui_token::font::SMALL, aBuf));
+		}
+		// 触发器宽度需覆盖最宽档位文案 + 下拉弹层外壳/左右内退/覆盖式滚动条。
+		const float SpeedEntryInset = ui_token::dropdown::EntryInsetX(ui_token::font::SMALL, qm_demo_ui::SPEED_DROPDOWN_ENTRY_INSET);
+		const float SpeedPopupChrome = CUi::PopupMenuContentInset() + 2.0f * SpeedEntryInset + qm_demo_ui::SPEED_DROPDOWN_BORDER + ui_token::list::OverlayRailReserve();
+		m_DemoCachedSpeedDropDownWidth = std::max(qm_demo_ui::SPEED_DROPDOWN_MIN_WIDTH, SpeedTextWidth + SpeedPopupChrome);
+		m_DemoSpeedWidthCacheKey = SpeedWidthKey;
+		m_DemoSpeedWidthCacheUiScale = UiScaleKey;
+	}
+	const float SpeedDropDownWidth = m_DemoCachedSpeedDropDownWidth;
+	const float ButtonbarHeight = qm_demo_ui::TransportButtonSize(PlayerRect.w, ShowSkipDuration, SpeedDropDownWidth, TimeLabelWidth);
 	const float NameBarHeight = ui_token::settings::ROW_HEIGHT;
-	const float CutBarHeight = ui_token::settings::ROW_HEIGHT;
 	const float Margins = qm_demo_ui::CONTROL_MARGIN;
 
 	const bool ShowPauseIndicator = g_Config.m_ClDemoShowPause && (InitialVideoPause || (!VideoRendering && Client()->GlobalTime() - m_LastPauseChange < 0.5f));
 	const bool ShowSpeedIndicator = g_Config.m_ClDemoShowSpeed && Client()->GlobalTime() - m_LastSpeedChange < 1.0f;
 	if(!ControlsActive)
 	{
-		// Render pause indicator
-		//
-		// 图标用四边形直接画在帧缓冲上：文本管线在本帧沿用自己缓存的屏幕映射，
-		// 与 Ui()->Screen() 的虚拟尺寸对不上（实测提示会跟着 tee 落到画面右下角），
-		// 只有显式像素坐标的一手绘制能稳定居中。这里是纯几何图形，不依赖字形。
+		// Render pause indicator：复用 Qm 图标字体/图形，不再自绘粗糙的几何三角。
 		if(ShowPauseIndicator)
 		{
 			const float Time = InitialVideoPause ? 0.5f : ((Client()->GlobalTime() - m_LastPauseChange) / 0.5f);
 			const float Alpha = (Time < 0.5f ? Time : (1.0f - Time)) * 2.0f;
 			if(Alpha > 0.0f)
 			{
-				float PrevScreenX0, PrevScreenY0, PrevScreenX1, PrevScreenY1;
-				Graphics()->GetScreen(&PrevScreenX0, &PrevScreenY0, &PrevScreenX1, &PrevScreenY1);
-				const float Width = (float)Graphics()->ScreenWidth();
-				const float Height = (float)Graphics()->ScreenHeight();
-				Graphics()->MapScreen(0.0f, 0.0f, Width, Height);
-
-				const float Size = 36.0f + Time * 12.0f;
-				const vec2 Center(Width * 0.5f, Height * 0.5f);
-				Graphics()->TextureClear();
-				Graphics()->QuadsBegin();
-				Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
-				if(pInfo->m_Paused)
-				{
-					const float BarWidth = Size * 0.18f;
-					const float BarHeight = Size * 0.8f;
-					const float Gap = Size * 0.2f;
-					const IGraphics::CQuadItem Bars[] = {
-						IGraphics::CQuadItem(Center.x - Gap * 0.5f - BarWidth, Center.y - BarHeight * 0.5f, BarWidth, BarHeight),
-						IGraphics::CQuadItem(Center.x + Gap * 0.5f, Center.y - BarHeight * 0.5f, BarWidth, BarHeight),
-					};
-					Graphics()->QuadsDrawTL(Bars, std::size(Bars));
-				}
-				else
-				{
-					// 播放三角：四点多边形让两个顶点重合，得到直角朝右的三角形。
-					const float Half = Size * 0.5f;
-					const IGraphics::CFreeformItem Triangle(
-						vec2(Center.x - Half, Center.y - Half),
-						vec2(Center.x + Half, Center.y),
-						vec2(Center.x + Half, Center.y),
-						vec2(Center.x - Half, Center.y + Half));
-					Graphics()->QuadsDrawFreeform(&Triangle, 1);
-				}
-				Graphics()->QuadsEnd();
-				Graphics()->MapScreen(PrevScreenX0, PrevScreenY0, PrevScreenX1, PrevScreenY1);
+				const CUIRect *pScreen = Ui()->Screen();
+				const float Size = 56.0f + Time * 18.0f;
+				CUIRect IconRect = {
+					pScreen->x + (pScreen->w - Size) * 0.5f,
+					pScreen->y + (pScreen->h - Size) * 0.5f,
+					Size,
+					Size};
+				const bool Paused = pInfo->m_Paused;
+				Ui()->DrawQmIcon(IconRect, Paused ? EQmIcon::PAUSE : EQmIcon::PLAY, Paused ? FONT_ICON_PAUSE : FONT_ICON_PLAY,
+					ColorRGBA(1.0f, 1.0f, 1.0f, Alpha));
 			}
 		}
 
@@ -934,23 +995,23 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		m_OnlineReplayPanelRect = DemoControlsPanel;
 	AddMenuHitRegion(DemoControlsPanel);
 
-	CUIRect SeekBar, TimeBar, ButtonBar, NameBar, SpeedBar, CutBar, DisplayBar, CameraBar;
+	CUIRect SeekBar, ButtonBar, NameBar, DisplayBar, CameraBar, TimeRect, CutBar;
 	DemoControls.Margin(qm_demo_ui::PLAYER_MARGIN, &DemoControls);
 	DemoControls.HSplitTop(NameBarHeight, &NameBar, &DemoControls);
 	const CUIRect DemoControlsDragRect = qm_demo_ui::PanelDragRect(DemoControlsPanel, NameBar, Ui()->DirectTouchInput());
 	DemoControls.HSplitTop(ui_token::settings::ROW_GAP, nullptr, &DemoControls);
 	DemoControls.HSplitTop(SeekBarHeight, &SeekBar, &DemoControls);
-	DemoControls.HSplitTop(qm_demo_ui::TIME_BAR_HEIGHT, &TimeBar, &DemoControls);
+	DemoControls.HSplitTop(ui_token::settings::ROW_GAP, nullptr, &DemoControls);
 	DemoControls.HSplitTop(ui_token::settings::ROW_HEIGHT, &ButtonBar, &DemoControls);
 	if(ShowCutControls)
 	{
-		DemoControls.HSplitTop(qm_demo_ui::CUT_BAR_GAP, nullptr, &DemoControls);
-		DemoControls.HSplitTop(CutBarHeight, &CutBar, &DemoControls);
+		DemoControls.HSplitTop(ui_token::settings::ROW_GAP, nullptr, &DemoControls);
+		DemoControls.HSplitTop(ui_token::settings::ROW_HEIGHT, &CutBar, &DemoControls);
 	}
 	if(DisplayExpandProgress > 0.001f)
 	{
 		DemoControls.HSplitTop(ui_token::settings::ROW_GAP * DisplayExpandProgress, nullptr, &DemoControls);
-		DemoControls.HSplitTop(qm_demo_ui::DISPLAY_HEIGHT * DisplayExpandProgress, &DisplayBar, &DemoControls);
+		DemoControls.HSplitTop(DisplayHeight * DisplayExpandProgress, &DisplayBar, &DemoControls);
 	}
 	if(CameraExpandProgress > 0.001f)
 	{
@@ -958,8 +1019,28 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		DemoControls.HSplitTop(qm_demo_ui::CAMERA_HEIGHT * CameraExpandProgress, &CameraBar, &DemoControls);
 	}
 	ButtonBar.Draw(ui_token::color::SURFACE_HIGHLIGHT, IGraphics::CORNER_ALL, ui_token::radius::BASE);
-	ButtonBar.VMargin(std::max(0.0f, (ButtonBar.w - qm_demo_ui::TransportWidth(ButtonbarHeight, ShowSkipDuration)) * 0.5f), &ButtonBar);
-	ButtonBar.HMargin((ButtonBar.h - ButtonbarHeight) * 0.5f, &ButtonBar);
+	const float ControlsGroupWidth = qm_demo_ui::TransportWidth(ButtonbarHeight, ShowSkipDuration, SpeedDropDownWidth, TimeLabelWidth);
+	CUIRect ControlsRow = ButtonBar;
+	ControlsRow.VMargin(std::max(0.0f, (ControlsRow.w - ControlsGroupWidth) * 0.5f), &ControlsRow);
+	ControlsRow.HMargin((ControlsRow.h - ButtonbarHeight) * 0.5f, &ControlsRow);
+	ControlsRow.VSplitLeft(TimeLabelWidth, &TimeRect, &ControlsRow);
+	if(TimeRect.w > 0.0f)
+	{
+		SLabelProperties TimeProps;
+		TimeProps.m_EnableWidthCheck = false;
+		TimeProps.m_DisallowNewline = true;
+		CUIRect CurrentRect{TimeRect.x, TimeRect.y, m_DemoCachedCurrentTimeWidth, TimeRect.h};
+		CUIRect SeparatorRect{CurrentRect.x + CurrentRect.w, TimeRect.y, m_DemoCachedTimeSeparatorWidth, TimeRect.h};
+		CUIRect TotalRect{SeparatorRect.x + SeparatorRect.w, TimeRect.y, m_DemoCachedTotalTimeWidth, TimeRect.h};
+		TimeProps.m_MaxWidth = CurrentRect.w;
+		Ui()->DoLabel(&CurrentRect, aTransportCurrent, ui_token::font::CAPTION, TEXTALIGN_MR, TimeProps);
+		TimeProps.m_MaxWidth = SeparatorRect.w;
+		Ui()->DoLabel(&SeparatorRect, " / ", ui_token::font::CAPTION, TEXTALIGN_ML, TimeProps);
+		TimeProps.m_MaxWidth = TotalRect.w;
+		Ui()->DoLabel(&TotalRect, aTransportTotal, ui_token::font::CAPTION, TEXTALIGN_ML, TimeProps);
+	}
+	ControlsRow.VSplitLeft(ui_token::spacing::SM, nullptr, &ControlsRow);
+	ButtonBar = ControlsRow;
 
 	// handle draggable demo controls
 	{
@@ -1041,10 +1122,10 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		if(ShowCutControls)
 			RenderDemoCutHighlights(SeekBar, Rounding);
 
-		// draw markers
-		for(int i = 0; i < pInfo->m_NumTimelineMarkers; i++)
+		// draw markers（文件自带标记 + 本次回放手动追加的标记）
+		for(const int Marker : vTimelineMarkers)
 		{
-			const float Ratio = (pInfo->m_aTimelineMarkers[i] - pInfo->m_FirstTick) / (float)TotalTicks;
+			const float Ratio = (Marker - pInfo->m_FirstTick) / (float)TotalTicks;
 			const float MarkerX = Rounding + SeekBar.x + (SeekBar.w - 2 * Rounding) * Ratio;
 			const float MarkerWidth = std::max(2.0f, Ui()->PixelSize() * 2.0f);
 			Graphics()->TextureClear();
@@ -1060,27 +1141,19 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			Graphics()->QuadsEnd();
 		}
 
-		// draw time
-		char aCurrentTime[32];
-		str_time(qm_demo_clips::ToCentiseconds(CurrentTick, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aCurrentTime, sizeof(aCurrentTime));
-		char aTotalTime[32];
-		str_time(qm_demo_clips::ToCentiseconds(TotalTicks, Client()->GameTickSpeed()), TIME_HOURS_CENTISECS, aTotalTime, sizeof(aTotalTime));
-		char aSeekBarLabel[128];
-		str_format(aSeekBarLabel, sizeof(aSeekBarLabel), "%s / %s", aCurrentTime, aTotalTime);
-		Ui()->DoLabel(&TimeBar, aSeekBarLabel, ui_token::font::CAPTION, TEXTALIGN_MC);
 		CUIRect Playhead{SeekBar.x + Rounding + (SeekBar.w - 2.0f * Rounding) * Amount - 2.0f, SeekBar.y - 2.0f, 4.0f, SeekBar.h + 4.0f};
 		Playhead.Draw(ui_token::color::NEUTRAL_WHITE, IGraphics::CORNER_ALL, qm_demo_ui::PLAYHEAD_RADIUS);
 
 		// do the logic
 		const auto &&SnapToTimelineMarker = [&](float AmountSeek) {
-			if(pInfo->m_NumTimelineMarkers <= 0)
+			if(vTimelineMarkers.empty())
 				return AmountSeek;
 			const float SnapPixels = 10.0f;
 			float ClosestAmount = AmountSeek;
 			float ClosestDistance = SnapPixels + 1.0f;
-			for(int MarkerIndex = 0; MarkerIndex < pInfo->m_NumTimelineMarkers; ++MarkerIndex)
+			for(const int Marker : vTimelineMarkers)
 			{
-				const float MarkerAmount = std::clamp((pInfo->m_aTimelineMarkers[MarkerIndex] - pInfo->m_FirstTick) / (float)TotalTicks, 0.0f, 1.0f);
+				const float MarkerAmount = std::clamp((Marker - pInfo->m_FirstTick) / (float)TotalTicks, 0.0f, 1.0f);
 				const float Distance = absolute((MarkerAmount - AmountSeek) * (SeekBar.w - 2 * Rounding));
 				if(Distance < ClosestDistance)
 				{
@@ -1157,6 +1230,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 
 	// do buttons
 	CUIRect Button;
+	const auto NextControl = [&](bool NewGroup) {
+		ButtonBar.VSplitLeft(NewGroup ? qm_demo_ui::TRANSPORT_GROUP_GAP : Margins, nullptr, &ButtonBar);
+	};
 
 	// combined play and pause button
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
@@ -1182,7 +1258,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_PlayPauseButton, &Button, pInfo->m_Paused ? Localize("Play the current demo") : Localize("Pause the current demo"));
 
 	// stop button
-	ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
+	NextControl(false);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_ResetButton;
 	if(Ui()->DoButton_QmIcon(&s_ResetButton, EQmIcon::STOP, FONT_ICON_STOP, false, &Button, BUTTONFLAG_LEFT))
@@ -1193,7 +1269,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_ResetButton, &Button, Localize("Stop the current demo"));
 
 	// skip time back
-	ButtonBar.VSplitLeft(Margins + 3.0f, nullptr, &ButtonBar);
+	NextControl(true);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_TimeBackButton;
 	if(Ui()->DoButton_QmIcon(&s_TimeBackButton, EQmIcon::BACKWARD, FONT_ICON_BACKWARD, 0, &Button, BUTTONFLAG_LEFT))
@@ -1205,7 +1281,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	// skip time dropdown
 	if(ShowSkipDuration)
 	{
-		ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
+		NextControl(false);
 		ButtonBar.VSplitLeft(qm_demo_ui::SKIP_DURATION_WIDTH, &Button, &ButtonBar);
 
 		static std::vector<std::string> s_vDurationNames;
@@ -1234,7 +1310,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 
 	// skip time forward
-	ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
+	NextControl(false);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_TimeForwardButton;
 	if(Ui()->DoButton_QmIcon(&s_TimeForwardButton, EQmIcon::FORWARD, FONT_ICON_FORWARD, 0, &Button, BUTTONFLAG_LEFT))
@@ -1244,7 +1320,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_TimeForwardButton, &Button, Localize("Go forward the specified duration"));
 
 	// one tick back
-	ButtonBar.VSplitLeft(Margins + 3.0f, nullptr, &ButtonBar);
+	NextControl(true);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_OneTickBackButton;
 	if(Ui()->DoButton_QmIcon(&s_OneTickBackButton, EQmIcon::BACKWARD_STEP, FONT_ICON_BACKWARD_STEP, 0, &Button, BUTTONFLAG_LEFT))
@@ -1254,7 +1330,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_OneTickBackButton, &Button, Localize("Go back one tick"));
 
 	// one tick forward
-	ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
+	NextControl(false);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_OneTickForwardButton;
 	if(Ui()->DoButton_QmIcon(&s_OneTickForwardButton, EQmIcon::FORWARD_STEP, FONT_ICON_FORWARD_STEP, 0, &Button, BUTTONFLAG_LEFT))
@@ -1264,7 +1340,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_OneTickForwardButton, &Button, Localize("Go forward one tick"));
 
 	// one marker back
-	ButtonBar.VSplitLeft(Margins + 3.0f, nullptr, &ButtonBar);
+	NextControl(true);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_OneMarkerBackButton;
 	if(Ui()->DoButton_QmIcon(&s_OneMarkerBackButton, EQmIcon::BACKWARD_FAST, FONT_ICON_BACKWARD_FAST, 0, &Button, BUTTONFLAG_LEFT))
@@ -1274,7 +1350,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_OneMarkerBackButton, &Button, Localize("Go back one marker"));
 
 	// one marker forward
-	ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
+	NextControl(false);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_OneMarkerForwardButton;
 	if(Ui()->DoButton_QmIcon(&s_OneMarkerForwardButton, EQmIcon::FORWARD_FAST, FONT_ICON_FORWARD_FAST, 0, &Button, BUTTONFLAG_LEFT))
@@ -1283,8 +1359,68 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_OneMarkerForwardButton, &Button, Localize("Go forward one marker"));
 
+	// add marker
+	NextControl(false);
+	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
+	static CButtonContainer s_AddMarkerButton;
+	if(Ui()->DoButton_QmIcon(&s_AddMarkerButton, EQmIcon::PLUS, FONT_ICON_PLUS, 0, &Button, BUTTONFLAG_LEFT))
+	{
+		const int FileMarkers = std::clamp(pInfo->m_NumTimelineMarkers, 0, (int)std::size(pInfo->m_aTimelineMarkers));
+		const int MarkerTick = pInfo->m_CurrentTick;
+		const bool Duplicate = std::find(vTimelineMarkers.begin(), vTimelineMarkers.end(), MarkerTick) != vTimelineMarkers.end();
+		if(!Duplicate && FileMarkers + (int)m_vDemoRuntimeMarkers.size() < MAX_TIMELINE_MARKERS)
+		{
+			m_vDemoRuntimeMarkers.push_back(MarkerTick);
+			const auto InsertAt = std::lower_bound(m_vDemoTimelineMarkers.begin(), m_vDemoTimelineMarkers.end(), MarkerTick);
+			m_vDemoTimelineMarkers.insert(InsertAt, MarkerTick);
+		}
+	}
+	GameClient()->m_Tooltips.DoToolTip(&s_AddMarkerButton, &Button, Localize("Add marker"));
+
+	// speed dropdown（只列 0.1x–8x；倍速按钮仍沿用完整 DEMO_SPEEDS 档位）
+	NextControl(true);
+	ButtonBar.VSplitLeft(SpeedDropDownWidth, &Button, &ButtonBar);
+	const int ExtraSpeedKey = pInfo->m_Speed > 8.0f ? SpeedWidthKey : -1;
+	if(m_DemoSpeedNamesExtraKey != ExtraSpeedKey || m_vDemoSpeedNames.size() < (size_t)MAX_DROPDOWN_SPEEDS)
+	{
+		m_vDemoSpeedNames.clear();
+		for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+		{
+			char aBuf[32];
+			str_format(aBuf, sizeof(aBuf), "×%g", (float)DEMO_SPEEDS[i]);
+			m_vDemoSpeedNames.emplace_back(aBuf);
+		}
+		if(ExtraSpeedKey >= 0)
+			m_vDemoSpeedNames.emplace_back(aSpeedDropDownLabel);
+		m_vpDemoSpeedNames.resize(m_vDemoSpeedNames.size());
+		for(size_t i = 0; i < m_vDemoSpeedNames.size(); ++i)
+			m_vpDemoSpeedNames[i] = m_vDemoSpeedNames[i].c_str();
+		m_DemoSpeedNamesExtraKey = ExtraSpeedKey;
+	}
+	int SpeedSelection = -1;
+	for(int i = 0; i < MAX_DROPDOWN_SPEEDS && i < (int)std::size(DEMO_SPEEDS); ++i)
+	{
+		if(absolute((float)DEMO_SPEEDS[i] - pInfo->m_Speed) < 0.0001f)
+			SpeedSelection = i;
+	}
+	if(SpeedSelection < 0 && ExtraSpeedKey >= 0)
+		SpeedSelection = MAX_DROPDOWN_SPEEDS;
+	static CUi::SDropDownState s_SpeedDropDownState;
+	static CScrollRegion s_SpeedDropDownScrollRegion;
+	s_SpeedDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_SpeedDropDownScrollRegion;
+	CUi::SDropDownProperties SpeedProps;
+	SpeedProps.m_FontSize = ui_token::font::SMALL;
+	const int NewSpeedSelection = Ui()->DoDropDown(&Button, SpeedSelection, m_vpDemoSpeedNames.data(), (int)m_vpDemoSpeedNames.size(), s_SpeedDropDownState, SpeedProps);
+	if(NewSpeedSelection != SpeedSelection && NewSpeedSelection >= 0 && NewSpeedSelection < MAX_DROPDOWN_SPEEDS)
+	{
+		// 同步 m_SpeedIndex，避免后续倍速按钮从旧档位再加减。
+		PlaybackPlayer()->SetSpeedIndex(NewSpeedSelection);
+		UpdateLastSpeedChange();
+	}
+	GameClient()->m_Tooltips.DoToolTip(&s_SpeedDropDownState.m_ButtonContainer, &Button, Localize("Playback speed"));
+
 	// slowdown
-	ButtonBar.VSplitLeft(Margins + 3.0f, nullptr, &ButtonBar);
+	NextControl(false);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_SlowDownButton;
 	if(Ui()->DoButton_QmIcon(&s_SlowDownButton, EQmIcon::CHEVRON_DOWN, FONT_ICON_CHEVRON_DOWN, 0, &Button, BUTTONFLAG_LEFT))
@@ -1292,20 +1428,12 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	GameClient()->m_Tooltips.DoToolTip(&s_SlowDownButton, &Button, Localize("Slow down the demo"));
 
 	// fastforward
-	ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
+	NextControl(false);
 	ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
 	static CButtonContainer s_SpeedUpButton;
 	if(Ui()->DoButton_QmIcon(&s_SpeedUpButton, EQmIcon::CHEVRON_UP, FONT_ICON_CHEVRON_UP, 0, &Button, BUTTONFLAG_LEFT))
 		IncreaseDemoSpeed = true;
 	GameClient()->m_Tooltips.DoToolTip(&s_SpeedUpButton, &Button, Localize("Speed up the demo"));
-
-	// speed meter
-	ButtonBar.VSplitLeft(qm_demo_ui::SPEED_METER_WIDTH, &SpeedBar, &ButtonBar);
-	char aBuffer[64];
-	str_format(aBuffer, sizeof(aBuffer), "×%g", pInfo->m_Speed);
-	SLabelProperties SpeedLabelProps;
-	SpeedLabelProps.m_EnableWidthCheck = false;
-	Ui()->DoLabel(&SpeedBar, aBuffer, ui_token::settings::ROW_HEIGHT * qm_demo_ui::SPEED_METER_FONT_RATIO, TEXTALIGN_MC, SpeedLabelProps);
 
 	const bool CutControlsEnabled = !VideoRendering && m_Popup == POPUP_NONE && !Ui()->IsPopupOpen();
 	if(ShowCutControls)
@@ -1399,9 +1527,9 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			// 高度动画和面板内容不会互相挤压，收起时也能反向滑出。
 			CUIRect FullDisplay{
 				DisplayBar.x,
-				DisplayBar.y - qm_demo_ui::DISPLAY_HEIGHT * (1.0f - DisplayExpandProgress),
+				DisplayBar.y - DisplayHeight * (1.0f - DisplayExpandProgress),
 				DisplayBar.w,
-				qm_demo_ui::DISPLAY_HEIGHT};
+				DisplayHeight};
 			Ui()->ClipEnable(&DisplayBar);
 			RenderDemoDisplaySettings(FullDisplay, false);
 			Ui()->ClipDisable();
@@ -1862,7 +1990,7 @@ void CMenus::DemolistApplyEntries(std::vector<qm_demo_list::SEntry> &&vEntries, 
 	{
 		CDemoItem Item;
 		str_copy(Item.m_aFilename, CRankGhost::DEMO_CACHE_DIR);
-		str_copy(Item.m_aName, Localize("Map replays"));
+		str_copy(Item.m_aName, Localize("Rank 1 replays"));
 		Item.m_Date = 0;
 		Item.m_DateLoaded = true;
 		Item.m_DateValid = false;
@@ -2567,7 +2695,7 @@ void CMenus::UpdateRankDemoDownload()
 		if(GameClient()->m_RankGhost.IsEntryDemoCached(Entry, aCachedRankDemo, sizeof(aCachedRankDemo)))
 		{
 			char aMessage[IO_MAX_PATH_LENGTH + 128];
-			str_format(aMessage, sizeof(aMessage), "%s  %s  %s", Localize("The rank 1 demo is already downloaded"), Localize("Map replays"), aCachedRankDemo);
+			str_format(aMessage, sizeof(aMessage), Localize("Rank 1 demo already cached under 'Rank 1 replays': %s"), aCachedRankDemo);
 			FinishRankDemoDownload(true, aMessage);
 			return;
 		}
@@ -2978,7 +3106,7 @@ void CMenus::RenderDemoBrowserList(CUIRect ListView, bool &WasListboxItemActivat
 			if(HintItem.m_Visible)
 			{
 				TextRender()->TextColor(0.55f, 0.55f, 0.55f, 1.0f);
-				Ui()->DoLabel(&HintItem.m_ContentRect, Localize("No cached replays. Search and download from Map replays."), 12.0f, TEXTALIGN_ML);
+				Ui()->DoLabel(&HintItem.m_ContentRect, Localize("No Rank 1 replays cached yet. Search and download from the Rank 1 page."), 12.0f, TEXTALIGN_ML);
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 			}
 		}
@@ -3290,7 +3418,7 @@ void CMenus::RenderDemoBrowserButtons(CUIRect ButtonsView, bool WasListboxItemAc
 			{
 				str_copy(m_aCurrentDemoFolder, pBaseFolder);
 				m_DemolistStorageType = fs_is_relative_path(pBaseFolder) ? IStorage::TYPE_ALL : IStorage::TYPE_ABSOLUTE;
-				str_copy(m_aCurrentDemoSelectionName, Localize("Map replays"));
+				str_copy(m_aCurrentDemoSelectionName, Localize("Rank 1 replays"));
 			}
 			else
 			{

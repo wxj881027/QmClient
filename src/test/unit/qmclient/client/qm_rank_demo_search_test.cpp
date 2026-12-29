@@ -1,7 +1,7 @@
-#include <game/client/components/qmclient/rank_demo_manifest.h>
-#include <game/client/components/qmclient/rank_demo_sort.h>
+#include <game/client/components/qmclient/rank_list_controller.h>
 
 #include <gtest/gtest.h>
+#include <test/support/rank_manifest_fixture.h>
 
 #include <string>
 #include <vector>
@@ -22,8 +22,12 @@ namespace
 
 	std::vector<qmclient::rank_demo::SEntry> Collect(const std::vector<qmclient::rank_demo::SEntry> &Entries, const char *pQuery, int Rank = 1)
 	{
+		if(Entries.empty())
+			return {};
+		qmclient::rank_demo::CManifest Manifest;
+		EXPECT_TRUE(qmclient::test::ParseFixture(Entries, Manifest)) << "entries=" << Entries.size();
 		std::vector<qmclient::rank_demo::SEntry> Out;
-		qmclient::rank_demo::CollectSearchEntries(Entries, pQuery, Rank, Out);
+		qmclient::rank_demo::CollectSearchEntries(Manifest, pQuery, Rank, Out);
 		return Out;
 	}
 } // namespace
@@ -92,13 +96,15 @@ TEST(QmRankDemoSearch, KeepsAllMatchesSoSortingCoversWholeManifest)
 		str_format(aTime, sizeof(aTime), "%d.0", 1000 - Index);
 		vEntries.push_back(MakeSearchEntry(aMap, aDemo, aTime, Index));
 	}
-	auto Matches = Collect(vEntries, "map");
-	ASSERT_EQ(Matches.size(), 200U);
+	qmclient::rank_demo::CManifest Manifest;
+	ASSERT_TRUE(qmclient::test::ParseFixture(vEntries, Manifest));
+	auto Matches = qmclient::rank_demo::BuildRankListSnapshot(Manifest, "", "map", {}, 0, {});
+	ASSERT_EQ(Matches.m_vEntries.size(), 200U);
 
 	qmclient::rank_demo::SSortState State;
 	State.m_Column = qmclient::rank_demo::ESortColumn::TIME;
-	qmclient::rank_demo::SortEntries(Matches, State);
-	ASSERT_EQ(Matches.size(), 200U);
-	EXPECT_EQ(Matches.front().m_Demo, "demo199.demo");
-	EXPECT_EQ(Matches.back().m_Demo, "demo000.demo");
+	Matches = qmclient::rank_demo::BuildRankListSnapshot(Manifest, "", "map", State, 0, {});
+	ASSERT_EQ(Matches.m_vEntries.size(), 200U);
+	EXPECT_EQ(Matches.m_vEntries.front().m_Demo, "demo199.demo");
+	EXPECT_EQ(Matches.m_vEntries.back().m_Demo, "demo000.demo");
 }

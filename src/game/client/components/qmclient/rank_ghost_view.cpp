@@ -2,7 +2,6 @@
 // Rank 1 查看模式：把已加载的影子按独立时间线播放，并驱动事件/消息/相机。
 // 与清单拉取、demo 解析分开，查看状态只在这里维护。
 
-#include "rank_demo_cache.h"
 #include "rank_ghost.h"
 #include "rank_ghost_parse.h"
 #include "rank_view_camera.h"
@@ -16,7 +15,6 @@
 #include <engine/client/ghost.h>
 #include <engine/graphics.h>
 #include <engine/message.h>
-#include <engine/shared/demo_output.h>
 #include <engine/shared/protocol_ex.h>
 #include <engine/shared/snapshot.h>
 #include <engine/storage.h>
@@ -41,6 +39,7 @@
 #include <game/mapitems.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -48,11 +47,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-namespace
-{
-	using qmclient::rank_demo::ListCacheFiles;
-}
 
 bool CRankGhost::ViewGhostFile(const char *pFilename)
 {
@@ -86,8 +80,8 @@ bool CRankGhost::ViewPracticeGroup(const char *pGroupDir)
 	m_RetryLoadNextAttempt = 0;
 	m_PendingView = false;
 
-	// 组目录 + ".gho"：ViewTimelinePath / LoadGhostTarget 都用"去掉 .gho 后缀 = 组目录"
-	// 这一约定，练习回放因此直接复用 Rank 1 的组加载与 .qmevt 读取，不另写一套。
+	// 组目录 + ".gho"：查看时间线路径统一由 ViewTimelinePathFor 按
+	// "去掉 .gho 后缀 = 组目录"约定解析，练习回放直接复用 Rank 1 的组加载与 .qmevt 读取。
 	str_format(m_aGhostStoragePath, sizeof(m_aGhostStoragePath), "%s.gho", pGroupDir);
 	// 练习是客户端分叉世界，没有源 demo；元数据回退到 ManualEndTick 计算，
 	// 进度条与虚影位置仍在同一时间基上。
@@ -191,7 +185,6 @@ try
 	m_vViewGuns = std::move(vGuns);
 	m_vViewPlasmas = std::move(vPlasmas);
 	m_ViewGunTick = -1;
-	// 首次查看按服务器位置提前一秒。切换场次时使用点击时的回放镜头，不套用服务器时钟。
 	if(m_RunSwitch)
 	{
 		const auto Switch = *m_RunSwitch;
@@ -209,7 +202,9 @@ try
 			m_ViewFreeCameraCenter = Switch.m_Position;
 		}
 	}
-	else
+	// Rank 1/导入回放有完整源 demo，进入查看器从 0 开始；只有无源 demo 的本地影子
+	// 和练习组才按在线角色/相机位置定位轨迹。
+	else if(Client()->State() == IClient::STATE_ONLINE && m_aLoadedReplayFilename[0] == '\0')
 		LocateView();
 	GameClient()->m_LocalWorld.BeginViewSession((int)m_vLoadedSlots.size());
 	GameClient()->m_Spectator.OnReset();
@@ -424,24 +419,10 @@ void CRankGhost::SParseState::RecordViewTimeline(const CSnapshot *pSnapshot, int
 	}
 }
 
-// sidecar 缓存路径：多轨组 <base>/events.qmevt，单轨迹 <base>.qmevt
+// sidecar 缓存路径统一走解析/查看/job 共用助手。
 bool CRankGhost::ViewTimelinePath(char *pBuf, size_t BufSize) const
 {
-	char aBase[IO_MAX_PATH_LENGTH];
-	str_copy(aBase, m_aGhostStoragePath, sizeof(aBase));
-	const size_t Len = str_length(aBase);
-	if(Len > 4 && str_endswith(aBase, ".gho"))
-		aBase[Len - 4] = '\0';
-
-	char aGroupDir[IO_MAX_PATH_LENGTH];
-	str_copy(aGroupDir, aBase, sizeof(aGroupDir));
-	if(Storage()->FolderExists(aGroupDir, IStorage::TYPE_SAVE) && !ListCacheFiles(Storage(), aGroupDir, ".gho").empty())
-	{
-		str_format(pBuf, BufSize, "%s/events.qmevt", aGroupDir);
-		return true;
-	}
-	str_format(pBuf, BufSize, "%s.qmevt", aBase);
-	return false;
+	return qmclient::rank_ghost::ViewTimelinePathFor(Storage(), m_aGhostStoragePath, pBuf, BufSize);
 }
 
 void CRankGhost::SParseState::PrepareTimeline()
@@ -609,7 +590,7 @@ void CRankGhost::UpdateViewTimeline()
 		qm_map_mechanisms::AdvanceMechanisms(*m_pViewMechanismWorld, MechanismTick, RenderTick);
 	}
 
-	if(!m_vViewGuns.empty())
+	if(m_pViewMechanismWorld && !m_vViewGuns.empty())
 	{
 		if(CurTick < m_ViewGunTick)
 		{
@@ -639,28 +620,32 @@ void CRankGhost::UpdateViewTimeline()
 			qm_shadow_gun::Reset(m_vViewGuns, m_vViewPlasmas);
 			m_ViewGunTick = CurTick - MAX_CATCHUP_TICKS;
 		}
+		const auto GunDeadline = time_get_nanoseconds() + std::chrono::milliseconds(1);
 		while(m_ViewGunTick < CurTick)
 		{
 			++m_ViewGunTick;
 			qm_shadow_gun::Tick(m_vViewGuns, m_vViewPlasmas, m_ViewGunTick, m_vViewSwitchers,
 				m_ViewSwitchTeam >= 0 ? m_ViewSwitchTeam : GameClient()->SwitchStateTeam(),
 				GameClient()->Collision(), TargetProvider);
+			if(time_get_nanoseconds() >= GunDeadline)
+				break;
 		}
 	}
 }
 
 void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 {
-	// Rank 1 回放与影子回放各有独立开关：Rank 1 默认开声音，影子回放默认只画画面。
+	// Rank 1 回放与影子回放各有独立声音开关；回放粒子属于画面表现，
+	// 即使关闭声音也要照常派发，只有音效受开关与游戏音效总开关约束。
 	const bool Feedback = ViewIsRankReplay() ? g_Config.m_QmRankGhostViewFeedback != 0 : g_Config.m_QmGhostViewFeedback != 0;
-	if(!QmShouldPlayGhostViewFeedback(Feedback, Config()->m_SndGame))
-		return;
+	const bool SoundEnabled = QmShouldPlayGhostViewFeedback(Feedback, Config()->m_SndGame);
 	CGameClient *pGameClient = GameClient();
 	const vec2 Pos(Event.m_aData[0], Event.m_aData[1]);
 	switch(Event.m_Type)
 	{
 	case NETEVENTTYPE_HAMMERHIT:
-		pGameClient->m_Effects.HammerHit(Pos, 1.0f, 1.0f);
+		// Volume=0 只静音，保留锤击粒子。
+		pGameClient->m_Effects.HammerHit(Pos, 1.0f, SoundEnabled ? 1.0f : 0.0f);
 		break;
 	case NETEVENTTYPE_EXPLOSION:
 		pGameClient->m_Effects.Explosion(Pos, 1.0f);
@@ -671,7 +656,7 @@ void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 		pGameClient->m_Effects.Confetti(Pos, 1.0f);
 		break;
 	case NETEVENTTYPE_SPAWN:
-		pGameClient->m_Effects.PlayerSpawn(Pos, 1.0f, 1.0f);
+		pGameClient->m_Effects.PlayerSpawn(Pos, 1.0f, 1.0f, SoundEnabled);
 		break;
 	case NETEVENTTYPE_DEATH:
 		pGameClient->m_Effects.PlayerDeath(Pos, Event.m_aData[2], 1.0f);
@@ -681,6 +666,8 @@ void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 		break;
 	case NETEVENTTYPE_SOUNDWORLD:
 	{
+		if(!SoundEnabled)
+			break;
 		// 普通世界音效走游戏音效；地图世界音效必须走地图音效容器，
 		// 否则机关音效的地图专属资源与音量语义会丢失。
 		// 与预测侧播放、练习录制共用同一份门控（world_event_gate.h）：
@@ -696,7 +683,7 @@ void CRankGhost::DispatchViewEvent(const SViewEvent &Event)
 		break;
 	}
 	case NETEVENTTYPE_MAPSOUNDWORLD:
-		if(Config()->m_SndGame)
+		if(SoundEnabled)
 			pGameClient->m_MapSounds.PlayAt(CSounds::CHN_WORLD, Event.m_aData[2], Pos);
 		break;
 	default:
@@ -909,7 +896,7 @@ void CRankGhost::UpdateRunNeighbors()
 	if(!m_LoadedRun)
 		return;
 	std::vector<SEntry> vRuns;
-	qmclient::rank_demo::CollectRankEntries(m_vEntries, m_LoadedRun->m_Map.c_str(), 1, vRuns, qmclient::rank_demo::TOP_RANK);
+	qmclient::rank_demo::CollectRankEntries(m_Manifest, m_LoadedRun->m_Map.c_str(), 1, vRuns, qmclient::rank_demo::TOP_RANK);
 	m_PreviousRun = qmclient::rank_demo::AdjacentRun(vRuns, m_LoadedRun->m_Demo, -1);
 	m_NextRun = qmclient::rank_demo::AdjacentRun(vRuns, m_LoadedRun->m_Demo, 1);
 }

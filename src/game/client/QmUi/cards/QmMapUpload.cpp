@@ -7,6 +7,7 @@
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/components/menus.h>
@@ -223,9 +224,9 @@ void CMenus::RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight
 	char aText[IO_MAX_PATH_LENGTH + 128];
 	CUIRect Row;
 	const auto LabelRow = [&](const char *pId, const char *pValue) {
-		if(Flow.Control(pId, LineHeight, Row))
-			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, pId, &Row, pValue, BodySize, TEXTALIGN_ML, SingleLine);
-		Flow.Space(ui_token::settings::RowGap(LineSpacing));
+		qm_settings_row::CSettingsRow Label(Flow, pId, LineHeight);
+		if(Label)
+			DoSettingsMenuLabel(SETTINGS_QMCLIENT, QMCLIENT_SETTINGS_TAB_TOOLS, QMCLIENT_SETTINGS_TAB_TOOLS, pId, &Label.Get(), pValue, BodySize, TEXTALIGN_ML, SingleLine);
 	};
 	str_format(aText, sizeof(aText), Localize("Target server: %s"), g_Config.m_QmMapUploadEndpoint[0] ? g_Config.m_QmMapUploadEndpoint : Localize("None"));
 	LabelRow("qmclient-map-upload-server", aText);
@@ -274,8 +275,6 @@ void CMenus::RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight
 			}
 		}
 	}
-	Flow.Space(ui_token::settings::RowGap(LineSpacing));
-
 	const char *pStatus = Localize("Select a saved .map file (client limit: 64 MiB).");
 	switch(m_QmMapUpload.Status())
 	{
@@ -300,7 +299,7 @@ void CMenus::RenderQmFunctionMapUploadContent(CUIRect &Content, float LineHeight
 		pStatus = aStatus;
 	}
 	const auto TextRow = [&](const char *pId, const char *pValue, float MinimumHeight) {
-		Flow.Text(pId, pValue, 0.0f, BodySize, ui_token::settings::RowGap(LineSpacing), [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H + Size * 0.25f; }, [this, pId, BodySize](const CUIRect &TextRect, const char *pText) {
+		qm_settings_row::NoteRow(Flow, pId, pValue, 0.0f, BodySize, [this](const char *pText, float Width, float Size) { return TextRender()->TextBoundingBox(Size, pText, -1, Width).m_H + Size * 0.25f; }, [this, pId, BodySize](const CUIRect &TextRect, const char *pText) {
 				SLabelProperties Wrapped;
 				Wrapped.m_MaxWidth = TextRect.w;
 				Wrapped.m_EnableWidthCheck = false;

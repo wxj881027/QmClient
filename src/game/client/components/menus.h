@@ -245,11 +245,10 @@ public:
 
 	int DoButton_CheckBox_Common(const void *pId, const char *pText, const char *pBoxText, const CUIRect *pRect, unsigned Flags, bool ProcessInput = true);
 	int DoButton_CheckBox(const void *pId, const char *pText, int Checked, const CUIRect *pRect, float BodySize = -1.0f);
-	int DoButton_CheckBoxAutoVMarginAndSet(const void *pId, const char *pText, int *pValue, CUIRect *pRect, float VMargin);
 	int DoButton_CheckBox_Number(const void *pId, const char *pText, int Checked, const CUIRect *pRect);
 
 	bool DoSliderWithScaledValue(const void *pId, int *pOption, const CUIRect *pRect, const char *pStr, int Min, int Max, int Scale, const IScrollbarScale *pScale, unsigned Flags = 0u, const char *pSuffix = "");
-	bool DoLine_KeyReader(CUIRect &View, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pName, const char *pCommand, float BodySize = -1.0f);
+	bool DoLine_KeyReader(const CUIRect &View, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pName, const char *pCommand, const SSettingsContentMetrics &Metrics);
 
 private:
 	int DoButton_MenuInternal(CButtonContainer *pButtonContainer, const char *pText, EQmIcon Icon, const char *pFallbackIcon, int Checked, const CUIRect *pRect, unsigned Flags, const char *pImageName, int Corners, float Rounding, float FontFactor, ColorRGBA Color, CUIElement *pTextUiElement, float TextFontSize, const IGraphics::CTextureHandle *pIconTexture = nullptr, const CUIRect *pUnscaledRect = nullptr, const ColorRGBA *pSurfaceColor = nullptr, std::optional<bool> HoveredOverride = std::nullopt);
@@ -283,20 +282,18 @@ private:
 	void PrepareLanguagePageCache(float MainViewWidth, bool ForceComplete, const struct SSettingsContentMetrics *pMetrics = nullptr);
 	void SplitSettingsScrollbarRects(const CUIRect &Rect, unsigned Flags, CUIRect *pLabelRect, CUIRect *pValueRect, CUIRect *pScrollBarRect) const;
 	int DoButton_CheckBox_Common_WithLabelElement(const void *pId, const char *pText, const char *pBoxText, const CUIRect *pRect, unsigned Flags, CUIElement *pLabelElement, bool ProcessInput = true, float LabelFontSize = -1.0f, bool MarkedControl = false, const void *pConfigValue = nullptr);
-	int DoSettingsButton_CheckBox(int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect);
 	const char *TemporaryOverrideTooltip(const int *pValue) const;
-	int DoSettingsButton_CheckBoxAutoVMarginAndSet(int Page, int Tab, const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float RowHeight, float RowSpacing, float BodySize);
 
 	CUi::SColorPickerPopupContext m_ColorPickerPopupContext;
 	std::unordered_map<const unsigned int *, SSettingsAlphaColorPickerState> m_SettingsAlphaColorPickerStates;
-	ColorHSLA DoLine_ColorPicker(CButtonContainer *pResetId, const SSettingsContentMetrics &Metrics, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, ColorRGBA DefaultColor, bool CheckBoxSpacing = true, int *pCheckBoxValue = nullptr, bool Alpha = false, bool TrailingSpacing = true, bool AlphaPercent = false);
+	ColorHSLA DoLine_ColorPicker(CButtonContainer *pResetId, const SSettingsContentMetrics &Metrics, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, ColorRGBA DefaultColor, bool ToggleSpacing = true, int *pToggleValue = nullptr, bool Alpha = false, bool TrailingSpacing = true, bool AlphaPercent = false);
 	bool DoLine_AlphaColorPicker(CButtonContainer *pResetId, const SSettingsContentMetrics &Metrics, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, int *pOpacity, unsigned int DefaultColor, int DefaultOpacity);
-	ColorHSLA DoLine_ColorPicker(CButtonContainer *pResetId, float LineSize, float LabelSize, float BottomMargin, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, ColorRGBA DefaultColor, bool CheckBoxSpacing = true, int *pCheckBoxValue = nullptr, bool Alpha = false, bool AlphaPercent = false);
+	ColorHSLA DoLine_ColorPicker(CButtonContainer *pResetId, float LineSize, float LabelSize, float BottomMargin, CUIRect *pMainRect, const char *pText, unsigned int *pColorValue, ColorRGBA DefaultColor, bool ToggleSpacing = true, int *pToggleValue = nullptr, bool Alpha = false, bool AlphaPercent = false);
 	ColorHSLA DoButton_ColorPicker(const CUIRect *pRect, unsigned int *pHslaColor, bool Alpha, bool AlphaPercent = false);
 	ColorHSLA DoButton_ColorPickerLogic(const CUIRect *pRect, unsigned int *pHslaColor, bool Alpha, bool AlphaPercent = false);
 	bool DoColorGradientPaletteRow(const CUIRect &Row, const SQmGradientPaletteStops &Stops, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, const SSettingsContentMetrics &Metrics, bool HasAlpha, bool ReadOnly, CUIRect *pPreview = nullptr);
 	bool DoColorGradientPaletteRowInLayout(const SQmGradientPaletteRowLayout &Layout, const SQmGradientPaletteStops &Stops, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, const SSettingsContentMetrics &Metrics, bool HasAlpha, bool ReadOnly);
-	bool DoColorGradientPalette(CUIRect *pView, unsigned *pBaseColor, char *pGradient, int GradientSize, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues, const SSettingsContentMetrics &Metrics, bool CheckBoxSpacing = false, bool BaseHasAlpha = false, CUIRect *pPreview = nullptr);
+	bool DoColorGradientPalette(CUIRect *pView, unsigned *pBaseColor, char *pGradient, int GradientSize, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues, const SSettingsContentMetrics &Metrics, bool ToggleSpacing = false, bool BaseHasAlpha = false, CUIRect *pPreview = nullptr);
 	bool DoMessageGradientLine(CUIRect *pView, int Tab, const char *pLabelTextId, const char *pLabel, unsigned *pBaseColor, char *pGradient, int GradientSize, ColorRGBA DefaultColor, CButtonContainer *pResetButton, CButtonContainer *pAddButton, CButtonContainer *pRemoveButton, unsigned *pColorValues, EQmChatGradientRole Role, float LineHeight = ui_token::settings::ROW_HEIGHT, float LineSpacing = ui_token::settings::ROW_GAP, float BodySize = ui_token::font::BODY, float ButtonHeight = -1.0f);
 	bool DoColorGradientGeometry(CUIRect &Content, const SQmGradientGeometryBinding &Binding, SQmGradientGeometryState &State, const SSettingsContentMetrics &Metrics, float LabelWidth);
 	void RenderQmChatGradientSettings(CUIRect &Content, const SSettingsContentMetrics &Metrics);
@@ -1681,8 +1678,14 @@ protected:
 	bool m_BrowserRefreshPendingForce = false;
 	// 浏览器换页时结束旧表头的拖拽或列宽调整。
 	int m_BrowserPageChangeSeq = 0;
-	// 社区过滤卡只折叠列表内容，不丢筛选状态；标题与折叠按钮始终可见。
-	bool m_CommunitiesFilterCollapsed = false;
+	// 客户端二次筛选后的可见服务器/玩家数量（状态栏计数使用，避免把被类别/排除筛掉的服算进去）。
+	int m_BrowserVisibleServerCount = 0;
+	int m_BrowserVisiblePlayerCount = 0;
+	// 服务器筛选预设：0 为唯一内置、可保存修改的默认预设，1..N 对应 m_vUserFilterPresets。
+	int m_ServerFilterSelectedPreset = 0;
+	CLineInput m_ServerBrowserSearchInput;
+	CLineInput m_ServerBrowserExcludeInput;
+	CLineInput m_ServerBrowserAddressFilterInput;
 	bool m_BrowserColumnResizeCursor = false;
 	// 设置分类切换时递增；主题列表/语言列表比对序号重启入场动画，
 	// 机制与浏览器列表同款（间隙启发在设置页同样不可靠）。
@@ -1939,6 +1942,25 @@ protected:
 	};
 	SDemoCuts m_DemoCuts;
 	SQmDemoExport m_DemoExport;
+	// 回放期间手动追加的时间线标记（不写回 demo 文件；换 demo 即失效）
+	std::vector<int> m_vDemoRuntimeMarkers;
+	std::vector<int> m_vDemoTimelineMarkers;
+	int m_aDemoMarkerFileSnapshot[MAX_TIMELINE_MARKERS] = {};
+	int m_DemoMarkerFileCount = 0;
+	char m_aDemoRuntimeMarkerSource[IO_MAX_PATH_LENGTH] = "";
+	int m_DemoTransportCacheTotalTicks = -1;
+	int m_DemoTransportCacheTickSpeed = 0;
+	int m_DemoTransportCacheUiScale = 0;
+	float m_DemoCachedTimeLabelWidth = 0.0f;
+	float m_DemoCachedCurrentTimeWidth = 0.0f;
+	float m_DemoCachedTimeSeparatorWidth = 0.0f;
+	float m_DemoCachedTotalTimeWidth = 0.0f;
+	int m_DemoSpeedWidthCacheKey = -1;
+	int m_DemoSpeedWidthCacheUiScale = 0;
+	float m_DemoCachedSpeedDropDownWidth = 0.0f;
+	int m_DemoSpeedNamesExtraKey = -2;
+	std::vector<std::string> m_vDemoSpeedNames;
+	std::vector<const char *> m_vpDemoSpeedNames;
 	bool m_DemoDisplayExpanded = false;
 	CButtonContainer m_DemoDisplayButton;
 	CButtonContainer m_DemoCameraButton;
@@ -2086,8 +2108,8 @@ protected:
 	char m_aRankDemoDestinationPath[IO_MAX_PATH_LENGTH] = "";
 	// Rank 1 页面：待播放的官方回放缓存路径（断线确认后播放）
 	char m_aPendingRankDemoPlayPath[IO_MAX_PATH_LENGTH] = "";
-	// Rank 1 页面：地图搜索（跨全清单查找指定名次的官方回放）
-	CLineInputBuffered<64> m_RankSearchInput;
+	// 地图回放页面：地图搜索框
+	CLineInputBuffered<64> m_MapReplaySearchInput;
 	// 影子页面：按玩家名过滤当前影子列表（只影响展示，不改动底层条目）
 	CLineInputBuffered<64> m_GhostSearchInput;
 
@@ -2598,8 +2620,10 @@ private:
 	void Connect(const char *pAddress);
 	void PopupConfirmSwitchServer();
 	void RenderServerbrowserFilters(CUIRect View);
+	void RenderServerbrowserFilterPresets(CUIRect &View);
 	void RenderServerbrowserFilterForm(CUIRect &View);
 	void ResetServerbrowserFilters();
+	void SyncServerBrowserSearchInputs();
 	void RenderServerbrowserDDNetFilter(CUIRect View,
 		IFilterList &Filter,
 		float ItemHeight, int MaxItems, int ItemsPerRow,
@@ -2782,6 +2806,7 @@ public:
 	bool PlaybackDirectionShortcutsActive() const;
 	bool ClaimOnlineReplaySpectatorBind(int Key);
 	bool IsActive() const { return m_MenuActive; }
+	bool HasUnsavedTouchControlChanges() const { return m_MenusIngameTouchControls.UnsavedChanges(); }
 	// 收起动画期间仍绘制菜单，但输入已经交回游戏；绑定释放不能被当成菜单占用输入。
 	bool IsClosing() const { return m_MenuClosing; }
 	bool IsSettingsPageActive() const;
@@ -2835,7 +2860,7 @@ public:
 		PAGE_SETTINGS,
 		PAGE_NETWORK,
 		PAGE_GHOST,
-		PAGE_RANK_DEMO,
+		PAGE_MAP_REPLAYS,
 		PAGE_UNFINISHED_MAPS,
 		PAGE_STATS,
 
@@ -3147,9 +3172,36 @@ public:
 	int DoSettingsButton_Menu(int Page, int Tab, int Subtab, CButtonContainer *pBC, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, int Flags = BUTTONFLAG_LEFT, int Corners = IGraphics::CORNER_ALL, float Rounding = ui_token::radius::BASE, const ColorRGBA &Color = ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), float FontFactor = 0.0f, float BodySize = -1.0f, EQmIcon Icon = EQmIcon::COUNT, const char *pFallbackIcon = nullptr, const IGraphics::CTextureHandle *pIconTexture = nullptr);
 	int DoSettingsButton_Menu(int Page, int Tab, int Subtab, CButtonContainer *pBC, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SSettingsContentMetrics &Metrics, int Flags = BUTTONFLAG_LEFT, int Corners = IGraphics::CORNER_ALL, float Rounding = ui_token::radius::BASE, const ColorRGBA &Color = ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f), float FontFactor = 0.0f, EQmIcon Icon = EQmIcon::COUNT, const char *pFallbackIcon = nullptr, const IGraphics::CTextureHandle *pIconTexture = nullptr);
 	int DoSettingsButton_CapsuleSegment(int Page, int Tab, int Subtab, CButtonContainer *pBC, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize, const ColorRGBA *pLabelColor = nullptr, const ColorRGBA *pHoverColor = nullptr);
-	int DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect);
-	int DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps);
-	int DoSettingsButton_CheckBox(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, bool ProcessInput, float RequestedFontSize = -1.0f, bool AllowHintSplit = true, const void *pConfigValue = nullptr);
+	int DoSettingsButton_Toggle(int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, const SLabelProperties &LabelProps, bool ProcessInput, float RequestedFontSize = -1.0f, bool AllowHintSplit = true, const void *pConfigValue = nullptr, bool LabelHints = false);
+	using FSettingsFlowToggleCallback = void (*)(void *pUser);
+	// 统一开关行状态：Checked 是当前显示态（可来自三态/计算值），
+	// m_pFlipValue 非空时组件先执行 ^=1，再调用 m_pfnToggle 承载非 0/1 写回与副作用；
+	// m_pOverrideValue 非空时参与临时接管灰化/禁点，m_pConfigValue 绑定配置说明。
+	struct SSettingsFlowToggleSpec
+	{
+		bool m_Checked = false;
+		int *m_pFlipValue = nullptr;
+		FSettingsFlowToggleCallback m_pfnToggle = nullptr;
+		void *m_pUser = nullptr;
+		const void *m_pConfigValue = nullptr;
+		const int *m_pOverrideValue = nullptr;
+		const char *m_pRowId = nullptr;
+		const char *m_pTooltip = nullptr;
+		SLabelProperties m_LabelProps{};
+		bool m_ProcessInput = true;
+		bool m_Disabled = false;
+		bool m_AllowHintSplit = true;
+		bool m_LabelHints = true;
+		bool m_ImmediateTooltip = false;
+		float m_FontSize = -1.0f;
+		float m_SpacingBefore = CSettingsContentLayoutFlow::AUTO_SPACING;
+	};
+	// 设置页开关行：自动声明行距、绘制开关并在输入趟写回 *pValue，调用点不再手写 Control/Space。
+	bool DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, int *pValue, float Height, const SLabelProperties &LabelProps = {}, bool ProcessInput = true, float RequestedFontSize = -1.0f, const char *pTooltip = nullptr, float SpacingBefore = CSettingsContentLayoutFlow::AUTO_SPACING);
+	bool DoSettingsFlowToggleRow(CSettingsContentLayoutFlow &Flow, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, float Height, const SSettingsFlowToggleSpec &Spec);
+	bool DoSettingsFlowToggleRect(const CUIRect &Row, int Page, int Tab, int Subtab, const void *pId, const char *pTextId, const char *pText, const SSettingsFlowToggleSpec &Spec);
+	// 行组件的颜色行入口：把私有取色器包装成可供卡片公共行组件调用的接口。
+	bool DoSettingsColorRow(CButtonContainer *pResetId, const CUIRect &Row, const SSettingsContentMetrics &Metrics, const char *pLabel, unsigned *pColorValue, const ColorRGBA &DefaultColor, bool ToggleSpacing, int *pToggleValue, bool Alpha, bool TrailingSpacing, bool AlphaPercent);
 	bool DoSettingsScrollbarOption(int Page, int Tab, const char *pTextId, const void *pId, int *pOption, const CUIRect *pRect, const char *pStr, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "", const char *pMaxText = nullptr);
 	bool DoSettingsScrollbarOption(int Page, int Tab, int Subtab, const char *pTextId, const void *pId, int *pOption, const CUIRect *pRect, const char *pStr, int Min, int Max, const IScrollbarScale *pScale = &CUi::ms_LinearScrollbarScale, unsigned Flags = 0u, const char *pSuffix = "", const char *pMaxText = nullptr);
 
@@ -3160,7 +3212,6 @@ public:
 	static constexpr float INGAME_GAME_BUTTON_HEIGHT = 25.0f;
 	float IngameGameButtonMeasureFontSize() const;
 	static const char *IngamePracticeLabel(bool Enabled);
-	static const char *IngameRankTabLabel();
 	void PrewarmIngameMenuGlyphs();
 	uint64_t m_IngameGlyphPrewarmRevision = 0;
 	unsigned m_IngameGlyphPrewarmLanguage = 0;
@@ -3609,7 +3660,7 @@ private:
 	// found in menus_ingame.cpp
 	void RenderInGameNetwork(CUIRect MainView);
 	void RenderGhost(CUIRect MainView);
-	void RenderRankDemo(CUIRect MainView);
+	void RenderMapReplays(CUIRect MainView);
 	void PopupConfirmRankDemoPlay();
 	void PopupConfirmDeleteRankDemoCache();
 
@@ -3665,8 +3716,8 @@ private:
 	float LayoutTClientPetCacheSection(CUIRect &CurrentColumn, bool Render);
 	float LayoutTClientHudCacheSection(CUIRect &CurrentColumn, bool Render);
 	float RenderTClientHudInteractiveLayer(CUIRect &CurrentColumn);
-	int DoTClientSettingsButton_CheckBox(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize = -1.0f);
-	int DoTClientSettingsButton_CheckBoxAutoVMarginAndSet(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float VMargin, float BodySize = -1.0f);
+	int DoTClientSettingsButton_Toggle(const void *pId, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize = -1.0f);
+	int DoTClientSettingsButton_ToggleAutoVMarginAndSet(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, float VMargin, float BodySize = -1.0f);
 	int DoTClientSettingsButton_Menu(CButtonContainer *pButtonContainer, const char *pTextId, const char *pText, int Checked, const CUIRect *pRect, float BodySize = -1.0f, int Flags = BUTTONFLAG_LEFT, int Corners = IGraphics::CORNER_ALL, float Rounding = ui_token::radius::BASE);
 	void InvalidateTClientSettingsRuntimeCacheSections(ESettingsCacheDirtyReason Reason = ESettingsCacheDirtyReason::CONFIG);
 	bool PrewarmSettingsPageResources(int Page, int Tab, const CUIRect &ContentView);
@@ -3718,12 +3769,9 @@ private:
 	static CUi::EPopupMenuFunctionResult PopupQmMigrateLegacyWheels(void *pContext, CUIRect View, bool Active);
 	void RenderQmSettingsSliderWithValueInput(const void *pId, const CUIRect &ControlColumn, int *pValue, int MinValue, int MaxValue, const char *pSuffix, bool PrewarmOnly, unsigned Flags = 0u);
 	void RenderFngDisabledRow(CSettingsContentLayoutFlow &Flow, const char *pId, const char *pLabel, float Height, float Spacing);
-	bool RenderQmFunctionCheckbox(const void *pId, const char *pTextId, const char *pText, int *pValue, CUIRect *pRect, bool PrewarmOnly, const char *pTooltip = nullptr);
-	bool RenderQmFunctionCheckboxRow(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, bool PrewarmOnly, const char *pTooltip = nullptr);
-	bool RenderQmVisualCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue, const char *pTooltip = nullptr);
 	void RenderQmVisualLabel(const char *pTextId, CUIRect *pRect, const char *pText, float LabelSize, int TextAlign = TEXTALIGN_ML, const SLabelProperties &LabelProps = {});
 	void RenderQmVisualStreamerContent(CUIRect &Content, float LineHeight, float LineSpacing);
-	void RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, float LineHeight, float LineSpacing, float BodySize);
+	void RenderQmWordFilterFileContent(CUIRect &Content, bool Streamer, float LineHeight, float BodySize);
 	void RenderQmVisualEntityOverlayContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualEntityRenderContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualEntityPreviewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, bool PrewarmOnly);
@@ -3735,8 +3783,7 @@ private:
 	void RenderQmVisualFocusModeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float ColumnGap, float LabelWidth);
 	void RenderQmVisualSpectatorModeContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
 	void RenderQmVisualCameraViewContent(CUIRect &Content, float LineHeight, float BodySize, float LineSpacing, float LabelWidth, bool PrewarmOnly);
-	bool RenderQmHudCheckbox(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue);
-	bool HandleQmHudCheckboxInput(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, int *pValue) const;
+	bool RenderQmHudToggle(CUIRect &Content, float LineHeight, float LineSpacing, const void *pId, const char *pTextId, const char *pText, int *pValue);
 	void RenderQmHudLabel(const char *pTextId, CUIRect *pRect, const char *pText, float LabelSize, int TextAlign = TEXTALIGN_ML, const SLabelProperties &LabelProps = {});
 	void RenderQmHudKeyBindRow(CUIRect &Content, CButtonContainer &ReaderButton, CButtonContainer &ClearButton, const char *pLabel, const char *pCommand, float LineHeight, float BodySize, float LineSpacing, float LabelWidth) const;
 	void RenderQmFunctionGoresActorContent(CUIRect &Content, float LineHeight, float LineSpacing, bool PrewarmOnly);

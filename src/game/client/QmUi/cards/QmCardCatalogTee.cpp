@@ -23,6 +23,7 @@
 #include <game/client/QmUi/SettingsCardContentBridge.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRowControl.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiContext.h>
@@ -602,34 +603,34 @@ void CMenus::RenderSettingsTeeOptions(CUIRect Content, const SSettingsContentMet
 {
 	CSettingsContentLayoutFlow Flow(Content);
 	bool ShouldRefresh = false;
-	const auto Checkbox = [&](const char *pId, const char *pLabel, int *pValue, float Spacing) {
-		CUIRect Row;
-		if(!Flow.Control(pId, TeeMetrics.m_LineHeight, Row, Spacing))
-			return false;
-		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, pValue, pId, pLabel, *pValue, &Row);
-		if(!Changed || !Flow.Input() || Ui()->RenderOnly())
-			return false;
-		*pValue ^= 1;
-		return true;
+	const auto ToggleRow = [&](const char *pId, const char *pLabel, int *pValue, float Spacing) {
+		const bool Changed = DoSettingsFlowToggleRow(Flow, SETTINGS_TEE, -1, -1, pValue, pId, pLabel, pValue, TeeMetrics.m_LineHeight, SLabelProperties{}, true, -1.0f, nullptr, Spacing);
+		return Changed && Flow.Input() && !Ui()->RenderOnly();
 	};
-	ShouldRefresh = Checkbox("tee-download-skins", Localize("Download skins"), &g_Config.m_ClDownloadSkins, 0.0f);
-	ShouldRefresh = Checkbox("tee-download-community-skins", Localize("Download community skins"), &g_Config.m_ClDownloadCommunitySkins, TeeMetrics.m_LineSpacing) || ShouldRefresh;
-	CUIRect DdStatsRow;
-	if(Flow.Control("tee-download-ddstats-skins", TeeMetrics.m_LineHeight, DdStatsRow, TeeMetrics.m_LineSpacing))
+	ShouldRefresh = ToggleRow("tee-download-skins", Localize("Download skins"), &g_Config.m_ClDownloadSkins, 0.0f);
+	ShouldRefresh = ToggleRow("tee-download-community-skins", Localize("Download community skins"), &g_Config.m_ClDownloadCommunitySkins, TeeMetrics.m_LineSpacing) || ShouldRefresh;
 	{
 		SLabelProperties DdStatsLabelProps;
 		DdStatsLabelProps.m_DisallowNewline = true;
 		DdStatsLabelProps.m_StopAtEnd = true;
 		DdStatsLabelProps.m_MinimumFontSize = 6.0f;
-		const bool Changed = DoSettingsButton_CheckBox(SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins",
-			Localize("Download DDStats skins (including unapproved skins)"), g_Config.m_QmDownloadDdStatsSkins, &DdStatsRow, DdStatsLabelProps, true, TeeMetrics.m_SmallSize);
-		if(Changed && Flow.Input() && !Ui()->RenderOnly())
+		struct SDdStatsToggleUser
 		{
-			g_Config.m_QmDownloadDdStatsSkins ^= 1;
-			ShouldRefresh = true;
-		}
+			bool *m_pShouldRefresh;
+		};
+		SDdStatsToggleUser ToggleUser{&ShouldRefresh};
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = g_Config.m_QmDownloadDdStatsSkins != 0;
+		Spec.m_pFlipValue = &g_Config.m_QmDownloadDdStatsSkins;
+		Spec.m_pConfigValue = &g_Config.m_QmDownloadDdStatsSkins;
+		Spec.m_pOverrideValue = &g_Config.m_QmDownloadDdStatsSkins;
+		Spec.m_LabelProps = DdStatsLabelProps;
+		Spec.m_FontSize = TeeMetrics.m_SmallSize;
+		Spec.m_pfnToggle = [](void *pUser) { *static_cast<SDdStatsToggleUser *>(pUser)->m_pShouldRefresh = true; };
+		Spec.m_pUser = &ToggleUser;
+		DoSettingsFlowToggleRow(Flow, SETTINGS_TEE, -1, -1, &g_Config.m_QmDownloadDdStatsSkins, "tee-download-ddstats-skins", Localize("Download DDStats skins (including unapproved skins)"), TeeMetrics.m_LineHeight, Spec);
 	}
-	Checkbox("tee-show-skin-metadata", Localize("Show skin date and author"), &g_Config.m_QmSkinShowMetadata, TeeMetrics.m_LineSpacing);
+	ToggleRow("tee-show-skin-metadata", Localize("Show skin date and author"), &g_Config.m_QmSkinShowMetadata, TeeMetrics.m_LineSpacing);
 	if(ShouldRefresh)
 		RefreshSettingsTeeSkins();
 }
@@ -759,10 +760,11 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 
 	const float Radius = ui_token::radius::BASE;
 	const float PixelSize = Ui()->PixelSize();
-	// 目标按整屏幕像素取整，并记录与布局 Rect 等大的像素尺寸；绘制时贴齐屏幕像素网格，
-	// 滚动页面时墙体纹理不再因亚像素采样而抖动，空隙由公共底板兜住。
-	const int Width = std::clamp((int)std::ceil(Rect.w / PixelSize), 1, 4096);
-	const int Height = std::clamp((int)std::ceil(Rect.h / PixelSize), 1, 2160);
+	const SRoundedRectGeometry Geometry = ResolveRoundedRectGeometry(Rect.x, Rect.y, Rect.w, Rect.h, Radius, PixelSize);
+	// 目标按贴回几何的像素尺寸建立，保证水平/垂直方向都是 1:1 纹素映射；
+	// 不能再用 ceil(Rect/PixelSize)，否则贴回宽度与目标像素数差 1 时整张预览被重采样并在滚动时抖动。
+	const int Width = std::clamp((int)std::lround(Geometry.m_W / PixelSize), 1, 4096);
+	const int Height = std::clamp((int)std::lround(Geometry.m_H / PixelSize), 1, 2160);
 	if(Graphics()->IsRenderTargetSupported() && (!m_TeeDrownTarget.IsValid() || Width != m_TeeDrownTargetWidth || Height != m_TeeDrownTargetHeight))
 	{
 		if(m_TeeDrownTarget.IsValid())
@@ -775,7 +777,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 	// 透明处直接透出公共底板；滚动时不会在墙体与背景之间露出断层。
 	const bool Offscreen = Graphics()->BeginRenderTarget(m_TeeDrownTarget, ui_token::color::COLOR_TRANSPARENT);
 	if(Offscreen)
-		Graphics()->MapScreen(Rect.x, Rect.y, Rect.x + Rect.w, Rect.y + Rect.h);
+		Graphics()->MapScreen(Geometry.m_X, Geometry.m_Y, Geometry.m_X + Geometry.m_W, Geometry.m_Y + Geometry.m_H);
 
 	auto &MapImages = GameClient()->m_MapImages;
 	IGraphics::CTextureHandle SolidTexture, WaterTexture;
@@ -973,7 +975,7 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 			Deform = pJelly->GetPreviewDeform(SampleIndex, JellyEnabled, Clicked, Direction, GameClient()->UiRuntimeV2()->FrameDt());
 		}
 		if(g_Config.m_QmFakeCtfFlags > 0)
-			GameClient()->m_TClient.RenderCtfFlag(TeePos, 1.0f, TeeInfo.m_Size / 64.0f);
+			GameClient()->m_QmRenderHelpers.RenderCtfFlag(TeePos, 1.0f, TeeInfo.m_Size / 64.0f);
 		// 与 RenderPlayer 一致：武器先画，Tee 身体后画，刀身中段会被身体遮住。
 		if(ShowKatana)
 		{
@@ -1028,15 +1030,16 @@ void CMenus::RenderSettingsTeeDrownPreview(const CUIRect &Rect, const SSettingsC
 		return;
 	}
 	Graphics()->EndRenderTarget();
+	// 与预览底板共用同一份像素对齐几何，贴回尺寸与目标像素数严格 1:1。
 	IGraphics::SRenderTargetDrawParams Draw;
-	// 与目标像素尺寸一一对应地贴齐屏幕像素，向左上取整覆盖布局框；外层公共裁剪负责收边。
-	Draw.m_X = std::floor(Rect.x / PixelSize) * PixelSize;
-	Draw.m_Y = std::floor(Rect.y / PixelSize) * PixelSize;
-	Draw.m_W = float(std::max(1, m_TeeDrownTargetWidth)) * PixelSize;
-	Draw.m_H = float(std::max(1, m_TeeDrownTargetHeight)) * PixelSize;
-	Draw.m_Rounding = Radius;
+	Draw.m_X = Geometry.m_X;
+	Draw.m_Y = Geometry.m_Y;
+	Draw.m_W = Geometry.m_W;
+	Draw.m_H = Geometry.m_H;
+	Draw.m_Rounding = Geometry.m_Rounding;
 	Draw.m_Corners = IGraphics::CORNER_ALL;
-	Draw.m_EdgeFeather = PixelSize * 1.25f;
+	Draw.m_EdgeFeather = PixelSize * ROUNDED_SURFACE_EDGE_FEATHER;
+	Draw.m_EdgeFeatherCentered = true;
 	Draw.m_NativeTextureCoordinates = true;
 	Draw.m_CornerSmoothing = QmEffectiveCornerSmoothing();
 	Draw.m_CornerCurve = static_cast<float>(g_Config.m_QmUiCornerCurve);
@@ -1231,7 +1234,10 @@ void CMenus::RenderSettingsTeeEditor(CUIRect Content, const SSettingsContentMetr
 		if(Target == g_Config.m_ClDummy)
 			GameClient()->m_Emoticon.EyeEmote(EmoteResult.m_Emote);
 	}
-	DoSettingsButton_CheckBox(SETTINGS_TEE, -1, pUseCustomColor, m_Dummy ? "tee-dummy-custom-colors" : "tee-player-custom-colors", Localize("Custom colors"), *pUseCustomColor, &Layout.m_CustomColors);
+	SSettingsFlowToggleSpec CustomColorSpec;
+	CustomColorSpec.m_Checked = *pUseCustomColor != 0;
+	CustomColorSpec.m_pConfigValue = pUseCustomColor;
+	DoSettingsFlowToggleRect(Layout.m_CustomColors, SETTINGS_TEE, -1, -1, pUseCustomColor, m_Dummy ? "tee-dummy-custom-colors" : "tee-player-custom-colors", Localize("Custom colors"), CustomColorSpec);
 	static CSettingsRowReveal s_aRandomColorReveal[NUM_DUMMIES];
 	static CButtonContainer s_RandomColors;
 	auto &RandomReveal = s_aRandomColorReveal[Target];
@@ -1460,7 +1466,7 @@ void CMenus::RenderSettingsTeeSkinList(CUIRect Content, const SSettingsContentMe
 			Props.m_EnableWidthCheck = false;
 			QmDrawSettingsSecondaryLabel(*Ui(), *TextRender(), Row, pText, TeeMetrics.m_SmallSize, TEXTALIGN_ML, Props);
 		};
-		Flow.Text("tee-ddstats-download-hint", Localize(DDSTATS_DOWNLOAD_HINT), 0.0f, TeeMetrics.m_SmallSize, 0.0f, {}, DrawHint, Toolbar.m_DdStatsHint.h);
+		Flow.Text("tee-ddstats-download-hint", Localize(DDSTATS_DOWNLOAD_HINT), 0.0f, TeeMetrics.m_SmallSize, {}, DrawHint, Toolbar.m_DdStatsHint.h);
 		static CButtonContainer s_EnableDdStats;
 		const bool Clicked = DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_EnableDdStats, "tee-enable-ddstats-downloads",
 			Localize(ENABLE_DDSTATS_DOWNLOADS), 0, &Toolbar.m_EnableDdStats, TeeMetrics);
@@ -2830,9 +2836,13 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	if(DoSettingsButton_Menu(SETTINGS_TEE, -1, -1, &s_aQueueTargets[1], "tee-queue-target-dummy", Localize("Dummy"), QueueDummy == 1, &DummyTarget, TeeMetrics))
 		RequestedTarget = 1;
 	QueueSection.HSplitTop(TeeMetrics.m_LineHeight, &QueueHeader, &QueueSection);
-	if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &QueueEnabled, QueueDummy ? "tee-dummy-skin-queue-enabled" : "tee-player-skin-queue-enabled", Localize("Enable rotation"), QueueEnabled, &QueueHeader))
 	{
-		QueueEnabled ^= 1;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = QueueEnabled != 0;
+		Spec.m_pFlipValue = &QueueEnabled;
+		Spec.m_pConfigValue = &QueueEnabled;
+		Spec.m_pOverrideValue = &QueueEnabled;
+		DoSettingsFlowToggleRect(QueueHeader, SETTINGS_TEE, -1, -1, &QueueEnabled, QueueDummy ? "tee-dummy-skin-queue-enabled" : "tee-player-skin-queue-enabled", Localize("Enable rotation"), Spec);
 	}
 	char aCurrentQueueLabel[128];
 	const int DisplayedPresetIndex = PreviewPreset ? SelectedPresetIndex : AppliedPresetIndex;
@@ -2896,9 +2906,14 @@ void CMenus::RenderSettingsTeeSkinQueue(CUIRect Content, const SSettingsContentM
 	// 进图随机起点开关
 	CUIRect RandomJoinRow;
 	QueueSection.HSplitTop(TeeMetrics.m_LineHeight, &RandomJoinRow, &QueueSection);
-	if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, -1, &QueueRandomJoin, QueueDummy ? "tee-dummy-skin-queue-random-join" : "tee-player-skin-queue-random-join", Localize("Random skin on map join"), QueueRandomJoin, &RandomJoinRow, QueueControlLabelProps))
 	{
-		QueueRandomJoin ^= 1;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = QueueRandomJoin != 0;
+		Spec.m_pFlipValue = &QueueRandomJoin;
+		Spec.m_pConfigValue = &QueueRandomJoin;
+		Spec.m_pOverrideValue = &QueueRandomJoin;
+		Spec.m_LabelProps = QueueControlLabelProps;
+		DoSettingsFlowToggleRect(RandomJoinRow, SETTINGS_TEE, -1, -1, &QueueRandomJoin, QueueDummy ? "tee-dummy-skin-queue-random-join" : "tee-player-skin-queue-random-join", Localize("Random skin on map join"), Spec);
 	}
 	GameClient()->m_Tooltips.DoToolTip(&QueueRandomJoin, &RandomJoinRow, Localize("Start at a random queue position on every map join"));
 
@@ -3625,12 +3640,7 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 {
 	const float BodySize = TeeMetrics.m_BodySize;
 	CSettingsContentLayoutFlow Flow(Content);
-	CUIRect TeeGlowRow;
-	if(Flow.Control("tee-team-glow", TeeMetrics.m_LineHeight, TeeGlowRow))
-	{
-		if(DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), g_Config.m_QmTeamTeeGlow, &TeeGlowRow) && Flow.Input() && !Ui()->RenderOnly())
-			g_Config.m_QmTeamTeeGlow ^= 1;
-	}
+	DoSettingsFlowToggleRow(Flow, SETTINGS_TEE, -1, -1, &g_Config.m_QmTeamTeeGlow, "tee-team-glow", Localize("Team tee glow"), &g_Config.m_QmTeamTeeGlow, TeeMetrics.m_LineHeight, SLabelProperties{}, true);
 
 	// 关闭总开关时整组从属预览与参数行收起并立即挂起输入，不再裸露无效控件或把未组队颜色藏进二级折叠。
 	const auto GlowOptionsScope = SettingsDependentRows::Reveal("team-tee-glow-options", this, Flow, g_Config.m_QmTeamTeeGlow != 0);
@@ -3696,34 +3706,39 @@ void CMenus::RenderSettingsTeeGlow(CUIRect Content, const SSettingsContentMetric
 		}
 	}
 
-	if(Flow.Control("tee-team-glow-team0-mode", TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
 	{
-		CUIRect Team0GlowLabel, Team0GlowDropDown;
-		// 配置下拉沿用标准短选项宽度并贴齐行尾，避免多选颜色名把按钮撑满整行。
-		SplitSettingsControlRow(TeeGlowRow, TeeMetrics, &Team0GlowLabel, &Team0GlowDropDown, ESettingsControlWidth::SHORT_CHOICE);
-		Team0GlowDropDown.x = TeeGlowRow.x + TeeGlowRow.w - Team0GlowDropDown.w;
-		DoSettingsMenuLabel(SETTINGS_TEE, -1, -1, "tee-team-glow-team0-label", &Team0GlowLabel, Localize("Team 0 glow"), BodySize, TEXTALIGN_ML);
-		const char *apTeam0GlowModes[] = {Localize("Off"), Localize("Tee color"), Localize("Custom color"), Localize("Rainbow")};
 		static CUi::SDropDownState s_Team0GlowModeDropDownState;
 		static CScrollRegion s_Team0GlowModeScrollRegion;
 		s_Team0GlowModeDropDownState.m_SelectionPopupContext.m_pScrollRegion = &s_Team0GlowModeScrollRegion;
-		const int Team0ModeNew = DoSettingsDropDown(&Team0GlowDropDown, std::clamp(g_Config.m_QmTeamTeeGlowTeam0Mode, 0, 3), apTeam0GlowModes, std::size(apTeam0GlowModes), s_Team0GlowModeDropDownState, {}, &g_Config.m_QmTeamTeeGlowTeam0Mode, nullptr, &TeeGlowRow);
-		if(Flow.Input() && !Ui()->RenderOnly() && Team0ModeNew != g_Config.m_QmTeamTeeGlowTeam0Mode)
-			g_Config.m_QmTeamTeeGlowTeam0Mode = Team0ModeNew;
+		qm_settings_row::SSettingsControlRowOptions RowOptions;
+		RowOptions.m_Height = TeeMetrics.m_LineHeight;
+		RowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+		RowOptions.m_ControlWidth = ESettingsControlWidth::SHORT_CHOICE;
+		RowOptions.m_Page = SETTINGS_TEE;
+		RowOptions.m_Tab = -1;
+		RowOptions.m_Subtab = -1;
+		RowOptions.m_pLabel = Localize("Team 0 glow");
+		RowOptions.m_pTextId = "tee-team-glow-team0-label";
+		RowOptions.m_LabelFontSize = BodySize;
+		qm_settings_row::SettingsControlRow(this, Flow, "tee-team-glow-team0-mode", TeeMetrics, RowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			// 配置下拉沿用标准短选项宽度并贴齐行尾，避免多选颜色名把按钮撑满整行。
+			CUIRect Team0GlowDropDown = Declared.m_ControlRect;
+			Team0GlowDropDown.x = Declared.m_Row.x + Declared.m_Row.w - Team0GlowDropDown.w;
+			const char *apTeam0GlowModes[] = {Localize("Off"), Localize("Tee color"), Localize("Custom color"), Localize("Rainbow")};
+			const int Team0ModeNew = DoSettingsDropDown(&Team0GlowDropDown, std::clamp(g_Config.m_QmTeamTeeGlowTeam0Mode, 0, 3), apTeam0GlowModes, std::size(apTeam0GlowModes), s_Team0GlowModeDropDownState, {}, &g_Config.m_QmTeamTeeGlowTeam0Mode, nullptr, &Declared.m_Row);
+			if(Flow.Input() && !Ui()->RenderOnly() && Team0ModeNew != g_Config.m_QmTeamTeeGlowTeam0Mode)
+				g_Config.m_QmTeamTeeGlowTeam0Mode = Team0ModeNew;
+		});
 	}
 	// 自定义颜色行紧跟在「未组队发光」正下方展开，选完「自定义颜色」立即可见。
 	if(const auto TeamTeeGlowTeam0RevealScope = SettingsDependentRows::Reveal("team-tee-glow-team0", this, Flow, g_Config.m_QmTeamTeeGlowTeam0Mode == 2))
 	{
-		if(Flow.Control("tee-team-glow-team0-color", TeeMetrics.m_ButtonHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
-		{
-			static CButtonContainer s_Team0GlowColorId;
-			DoLine_ColorPicker(&s_Team0GlowColorId, TeeMetrics, &TeeGlowRow, Localize("Team 0 glow color"), &g_Config.m_QmTeamTeeGlowColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeamTeeGlowColor)), false, nullptr, false, false);
-		}
+		static CButtonContainer s_Team0GlowColorId;
+		qm_settings_row::SettingsColorRow(this, Flow, &s_Team0GlowColorId, "tee-team-glow-team0-color", TeeMetrics, Localize("Team 0 glow color"), &g_Config.m_QmTeamTeeGlowColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmTeamTeeGlowColor)), TeeMetrics.m_ButtonHeight, ui_token::settings::row::SUB.m_Spacing, false, nullptr, false, false);
 	}
 
 	const auto Slider = [&](const char *pId, const char *pLabel, int *pValue) {
-		if(Flow.Control(pId, TeeMetrics.m_LineHeight, TeeGlowRow, ui_token::settings::row::SUB.m_Spacing))
-			DoSettingsScrollbarOption(SETTINGS_TEE, -1, pId, pValue, pValue, &TeeGlowRow, pLabel, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
+		qm_settings_row::SettingsScrollbarRow(this, Flow, SETTINGS_TEE, -1, -1, pId, pId, pLabel, pValue, TeeMetrics.m_LineHeight, 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%", nullptr, ui_token::settings::row::SUB.m_Spacing);
 	};
 	Slider("tee-team-glow-strength", Localize("Team tee glow intensity"), &g_Config.m_QmTeamTeeGlowStrength);
 	Slider("tee-team-glow-size", Localize("Team tee glow halo size"), &g_Config.m_QmTeamTeeGlowSize);
@@ -3839,7 +3854,7 @@ namespace qm_card_catalog
 		else
 			return false;
 		// 专用 Tee 编辑器与网格共用外层布局发布，内部仍由既有纯几何解析器管理。
-		qm_settings_content::UseDeclaredBlockContent(Out, Ctx.m_UiContext.m_pUi, QmCardRenderHook::TextRenderer(pMenus), std::move(MeasureBlock));
+		qm_settings_content::UseDeclaredBlockContent(Out, Ctx.m_UiContext.m_pUi, QmCardRenderHook::TextRenderer(pMenus), std::move(MeasureBlock), Ctx.m_Metrics.m_LineSpacing);
 		return true;
 	}
 }

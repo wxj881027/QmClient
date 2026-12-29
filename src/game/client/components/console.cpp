@@ -1852,14 +1852,17 @@ void CGameConsole::OnRender()
 		const bool ShowSearchMatchInfo = pConsole->m_SearchInput.IsSearching() && !pConsole->m_Input.IsEmpty();
 		const bool AnalysisReady = !pConsole->m_Input.IsEmpty() && pConsole->UpdateCompletionSuggestions();
 		const auto &Completion = pConsole->m_CompletionCycle.Current(pConsole->m_Analysis.m_Completion);
-		const bool ShowCandidates = AnalysisReady && !pConsole->m_Input.HasSelection() &&
-					    !Input()->HasComposition() && !Completion.m_vCandidates.empty();
+		// 候选/提示的占位只由分析结果决定，不跟随选区开关：鼠标拖选期间选区按
+		// 指针每帧重算，若占位随 HasSelection 改变，输入行会在指针下上下跳动并
+		// 反过来改变命中的字符，形成逐帧闪烁。
+		const bool CompletionAvailable = AnalysisReady && !Input()->HasComposition() && !Completion.m_vCandidates.empty();
+		const bool ShowCandidates = CompletionAvailable && !pConsole->m_Input.HasSelection();
 		std::string DiagnosticText;
 		char aBindWarning[1024];
 		char aCommandHelpText[1024] = "";
 		char aCommandUsageText[1024] = "";
 		int HelpLines = 0;
-		int HintLines = ShowSearchMatchInfo ? 1 : 0;
+		int HintLines = ShowSearchMatchInfo || CompletionAvailable ? 1 : 0;
 		if(AnalysisReady)
 		{
 			if(const auto *pDiagnostic = QmConsoleSyntax::PreferredDiagnostic(pConsole->m_Analysis.m_vDiagnostics, pConsole->m_Input.GetCursorOffset()))
@@ -1868,7 +1871,7 @@ void CGameConsole::OnRender()
 				pConsole->m_BindHintSlot, pConsole->m_Analysis.m_BindKey.c_str());
 			if(aBindWarning[0])
 				QmStreamerWordFilter::Filter(aBindWarning, g_Config.m_QmStreamerFilterWords);
-			const auto Rows = QmConsoleUi::ResolveCommandHintRows(ShowCandidates, !DiagnosticText.empty(), aBindWarning[0] != '\0', pConsole->m_CommandHint.has_value());
+			const auto Rows = QmConsoleUi::ResolveCommandHintRows(CompletionAvailable, !DiagnosticText.empty(), aBindWarning[0] != '\0', pConsole->m_CommandHint.has_value());
 			if(Rows.m_ShowUsage)
 			{
 				const auto &Hint = *pConsole->m_CommandHint;
@@ -1880,7 +1883,7 @@ void CGameConsole::OnRender()
 				const char *pParams = Localize(Hint.m_Params.c_str());
 				str_format(aCommandHelpText, sizeof(aCommandHelpText), Localize("Help: %s"), pHelp);
 				str_format(aCommandUsageText, sizeof(aCommandUsageText), Localize("Usage: %s %s"), Hint.m_Name.c_str(), pParams);
-				if(ShowCandidates)
+				if(CompletionAvailable)
 				{
 					if(Hint.m_Params.empty())
 						str_copy(aCommandUsageText, aCommandHelpText);
@@ -2557,8 +2560,8 @@ void CGameConsole::OnRender()
 				CaretParams.m_Cell = {Position.x, Position.y, 0.0f, SelectionCursor.m_AlignedFontSize};
 				// XScale 是「屏幕像素 / 世界单位」，取倒数即一个世界单位占多少像素。
 				CaretParams.m_WorldPerPixel = 1.0f / std::max(XScale, 0.001f);
-				// 相位只由绝对时间推导：每帧现取全局时间，和聊天输入、设置页输入同一时钟源，
-				// 因此控制台光标按 ui_token::motion::CARET_BLINK_PERIOD_SEC 闪烁且与其它输入框同相位。
+				// 日志定位光标没有激活生命周期，直接用进程单调时钟取相位；闪烁周期与
+				// 输入框共用 ui_token::motion::CARET_BLINK_PERIOD_SEC，几何走公共光标组件。
 				CaretParams.m_TimeSec = qm_text_caret::NowSeconds();
 				// 拖选期间恒亮（光标此刻不该闪）；动效等级关闭时同样恒亮——这是唯一的例外约定，
 				// 关掉动效不该换来一个半周期才亮一次、几乎看不见的光标。

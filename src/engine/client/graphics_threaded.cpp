@@ -34,11 +34,15 @@
 #include <SDL3/SDL_video.h>
 #endif
 
+#include <algorithm>
+#include <array>
 #include <cinttypes>
+#include <cmath>
 #include <limits>
 #include <new>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 #if defined(CONF_PLATFORM_MACOS)
 #include <os/log.h>
@@ -73,6 +77,171 @@ static inline int RoundedRectSegmentCount()
 	return DEFAULT_ROUNDED_RECT_SEGMENTS;
 }
 static constexpr float RECT_ANTIALIAS_PIXEL_SIZE = 1.25f;
+
+// 与 data/shader/vulkan/rounded_rect_sdf.frag 的胶囊端头公式保持一致：
+// 用于生成 Apple/丝滑胶囊的离屏模糊掩码轮廓，避免 CPU 圆形胶囊与 SDF 肩部错位。
+static float QmSilkyCapsuleSdf(vec2 Point, vec2 HalfSize, float Radius)
+{
+	const float Drop = 0.04894348f;
+	const float Span = 0.32669f;
+	const float Power = 2.16882f;
+	const bool Horizontal = HalfSize.x >= HalfSize.y;
+	const float LongHalf = Horizontal ? HalfSize.x : HalfSize.y;
+	const float Along = std::abs(Horizontal ? Point.x : Point.y);
+	const float Across = std::abs(Horizontal ? Point.y : Point.x);
+	const float R = Radius;
+	const float Junction = LongHalf - R * (1.0f - 0.30901699f);
+	if(Along >= Junction)
+		return length(vec2(Along - (LongHalf - R), Across)) - R;
+	const float Start = Junction - R * Span;
+	if(Along <= Start)
+		return Across - R;
+	const float U = (Along - Start) / (R * Span);
+	const float Edge = R * (1.0f - Drop * std::pow(U, Power));
+	const float Slope = Drop * Power * std::pow(U, Power - 1.0f) / Span;
+	return (Across - Edge) / std::sqrt(1.0f + Slope * Slope);
+}
+
+static float QmAppleCapsuleSdf(vec2 Point, vec2 HalfSize, float Radius, float Strength)
+{
+	const float Shoulder = 0.4154f;
+	const float Phi0 = 0.5976f;
+	const float HandleEdge = 0.2591f;
+	const float HandleCap = 0.3102f;
+	const bool Horizontal = HalfSize.x >= HalfSize.y;
+	const float LongHalf = Horizontal ? HalfSize.x : HalfSize.y;
+	const float Along = std::abs(Horizontal ? Point.x : Point.y);
+	const float Across = std::abs(Horizontal ? Point.y : Point.x);
+	const float R = Radius;
+	const float Center = LongHalf - R;
+	float A = std::clamp(Strength, 0.0f, 1.0f);
+	A = std::min(A, std::max(Center, 0.0f) / std::max(Shoulder * R, 0.0001f));
+	if(A <= 0.001f)
+		return length(vec2(std::max(Along - Center, 0.0f), Across)) - R;
+	const float Lambda = Shoulder * A * R;
+	const float Phi = Phi0 * A;
+	const float CapX = Center + R * std::sin(Phi);
+	const float CapY = R * std::cos(Phi);
+	const vec2 P0(Center - Lambda, R);
+	const vec2 P1(P0.x + HandleEdge * A * R, R);
+	const vec2 P3(CapX, CapY);
+	const vec2 P2 = P3 - vec2(std::cos(Phi), -std::sin(Phi)) * (HandleCap * A * R);
+	if(Along >= CapX)
+		return length(vec2(Along - Center, Across)) - R;
+	if(Along <= P0.x)
+		return Across - R;
+	float U = std::clamp((Along - P0.x) / std::max(P3.x - P0.x, 0.0001f), 0.0f, 1.0f);
+	for(int i = 0; i < 3; i++)
+	{
+		const float V = 1.0f - U;
+		const float X = V * V * V * P0.x + 3.0f * V * V * U * P1.x + 3.0f * V * U * U * P2.x + U * U * U * P3.x;
+		const float DX = 3.0f * (V * V * (P1.x - P0.x) + 2.0f * V * U * (P2.x - P1.x) + U * U * (P3.x - P2.x));
+		U = std::clamp(U - (X - Along) / (std::abs(DX) > 0.0001f ? DX : 0.0001f), 0.0f, 1.0f);
+	}
+	const float V = 1.0f - U;
+	const vec2 Q = P0 * (V * V * V) + P1 * (3.0f * V * V * U) + P2 * (3.0f * V * U * U) + P3 * (U * U * U);
+	const vec2 D = ((P1 - P0) * (V * V) + (P2 - P1) * (2.0f * V * U) + (P3 - P2) * (U * U)) * 3.0f;
+	const float Slope = D.y / (std::abs(D.x) > 0.0001f ? D.x : 0.0001f);
+	return (Across - Q.y) / std::sqrt(1.0f + Slope * Slope);
+}
+
+static float QmCapsuleSeamSdf(vec2 Point, vec2 HalfSize, float Radius, float Seam)
+{
+	if(Seam > 0.9f)
+		return QmAppleCapsuleSdf(Point, HalfSize, Radius, std::clamp(Seam - 1.0f, 0.0f, 1.0f));
+	return QmSilkyCapsuleSdf(Point, HalfSize, Radius);
+}
+
+static constexpr int CAPSULE_SEAM_MAX_CONTOUR_POINTS = 68;
+
+// 采样胶囊上半象限轮廓（从顶边中点到最右端），再镜像成完整闭合轮廓。
+// 固定容量栈数组：调用点在 RenderGaussianBlur 热路径，不能每次分配 vector。
+static int QmBuildCapsuleSeamContour(vec2 HalfSize, float Radius, float Seam, bool Horizontal, std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> &Contour)
+{
+	const float LongHalf = Horizontal ? HalfSize.x : HalfSize.y;
+	const float Center = LongHalf - Radius;
+	std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Half{};
+	int QuarterCount = 0;
+	Half[QuarterCount++] = vec2(0.0f, Radius);
+	constexpr int SHOULDER_STEPS = 8;
+	constexpr int CAP_STEPS = 8;
+	const float Pi = 3.14159265358979323846f;
+	if(Seam > 0.9f)
+	{
+		const float Shoulder = 0.4154f;
+		const float Phi0 = 0.5976f;
+		const float HandleEdge = 0.2591f;
+		const float HandleCap = 0.3102f;
+		float A = std::clamp(Seam - 1.0f, 0.0f, 1.0f);
+		A = std::min(A, std::max(Center, 0.0f) / std::max(Shoulder * Radius, 0.0001f));
+		if(A <= 0.001f)
+		{
+			if(Center > 0.001f)
+				Half[QuarterCount++] = vec2(Center, Radius);
+			for(int i = 1; i <= CAP_STEPS; ++i)
+			{
+				const float Angle = (float)i / (float)CAP_STEPS * Pi * 0.5f;
+				Half[QuarterCount++] = vec2(Center + Radius * std::sin(Angle), Radius * std::cos(Angle));
+			}
+		}
+		else
+		{
+			const float Lambda = Shoulder * A * Radius;
+			const float Phi = Phi0 * A;
+			const float CapX = Center + Radius * std::sin(Phi);
+			const float CapY = Radius * std::cos(Phi);
+			const vec2 P0(Center - Lambda, Radius);
+			const vec2 P1(P0.x + HandleEdge * A * Radius, Radius);
+			const vec2 P3(CapX, CapY);
+			const vec2 P2 = P3 - vec2(std::cos(Phi), -std::sin(Phi)) * (HandleCap * A * Radius);
+			if(P0.x > 0.001f)
+				Half[QuarterCount++] = P0;
+			for(int i = 1; i <= SHOULDER_STEPS; ++i)
+			{
+				const float U = (float)i / (float)SHOULDER_STEPS;
+				const float V = 1.0f - U;
+				Half[QuarterCount++] = P0 * (V * V * V) + P1 * (3.0f * V * V * U) + P2 * (3.0f * V * U * U) + P3 * (U * U * U);
+			}
+			for(int i = 1; i <= CAP_STEPS; ++i)
+			{
+				const float Beta = Phi + (float)i / (float)CAP_STEPS * (Pi * 0.5f - Phi);
+				Half[QuarterCount++] = vec2(Center + Radius * std::sin(Beta), Radius * std::cos(Beta));
+			}
+		}
+	}
+	else
+	{
+		const float Drop = 0.04894348f;
+		const float Span = 0.32669f;
+		const float Power = 2.16882f;
+		const float Junction = LongHalf - Radius * (1.0f - 0.30901699f);
+		const float Start = Junction - Radius * Span;
+		if(Start > 0.001f)
+			Half[QuarterCount++] = vec2(Start, Radius);
+		for(int i = 1; i <= SHOULDER_STEPS; ++i)
+		{
+			const float U = (float)i / (float)SHOULDER_STEPS;
+			Half[QuarterCount++] = vec2(Start + U * (Junction - Start), Radius * (1.0f - Drop * std::pow(U, Power)));
+		}
+		const float Alpha0 = std::acos(0.30901699f);
+		for(int i = 1; i <= CAP_STEPS; ++i)
+		{
+			const float Alpha = (1.0f - (float)i / (float)CAP_STEPS) * Alpha0;
+			Half[QuarterCount++] = vec2(Center + Radius * std::cos(Alpha), Radius * std::sin(Alpha));
+		}
+	}
+	// 先沿 x 轴镜像出上半轮廓，再沿 y 轴镜像成整圈。
+	int HalfCount = QuarterCount;
+	for(int i = QuarterCount - 2; i >= 0; --i)
+		Half[HalfCount++] = vec2(Half[i].x, -Half[i].y);
+	const auto MapPoint = [Horizontal](const vec2 &AC) { return Horizontal ? vec2(AC.x, AC.y) : vec2(AC.y, AC.x); };
+	int Count = 0;
+	for(int i = 0; i < HalfCount; ++i)
+		Contour[Count++] = MapPoint(Half[i]);
+	for(int i = HalfCount - 2; i >= 1; --i)
+		Contour[Count++] = MapPoint(vec2(-Half[i].x, Half[i].y));
+	return Count;
+}
 
 #if defined(CONF_PLATFORM_MACOS)
 static bool MacosGraphicsDiagnosticsEnabled()
@@ -1053,15 +1222,16 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 	const SRoundedCornerShape CornerShape = ResolveRoundedCornerShape(Rounding, Params.m_W, Params.m_H, Params.m_CornerSmoothing, CornerCurve, Params.m_CornerSeam);
 	const float CornerAmount = CornerShape.m_Amount;
 	const float Inset = CornerShape.m_Radius;
-	const bool CacheMask = !Projected && Params.m_TopShade == 0.0f && Params.m_EdgeFeather == 0.0f && Params.m_Corners == CORNER_ALL && Rounding > 0.0f;
-	const SMaskKey Key{{Params.m_X, Params.m_Y}, {Params.m_W, Params.m_H}, {Params.m_U0, Params.m_V0}, {Params.m_U1, Params.m_V1}, Inset, CornerAmount, CornerCurve, Alpha};
+	const bool CacheMask = !Projected && Params.m_TopShade == 0.0f && Params.m_Corners == CORNER_ALL && Rounding > 0.0f;
+	const SMaskKey Key{{Params.m_X, Params.m_Y}, {Params.m_W, Params.m_H}, {Params.m_U0, Params.m_V0}, {Params.m_U1, Params.m_V1},
+		Inset, CornerAmount, Params.m_EdgeFeather, Params.m_CornerSeam, Params.m_EdgeFeatherCentered, CornerCurve, Alpha};
 	if(CacheMask)
 	{
 		for(const auto &Entry : m_aRenderTargetMasks)
 		{
 			if(Entry.m_pVertices && Entry.m_Key == Key)
 			{
-				Submit(Entry.m_pVertices->data(), Entry.m_pVertices->size());
+				Submit(Entry.m_pVertices->data(), Entry.m_NumVertices);
 				return;
 			}
 		}
@@ -1107,10 +1277,60 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			}
 	};
 
-	if(Params.m_EdgeFeather > 0.0f && Params.m_Corners == CORNER_ALL && Inset > 0.0f)
+	const float CapsuleMinHalf = std::min(Params.m_W, Params.m_H) * 0.5f;
+	const bool SeamCapsule = Params.m_CornerSeam > 0.001f && Inset >= CapsuleMinHalf * 0.9f &&
+				 std::max(Params.m_W, Params.m_H) * 0.5f > CapsuleMinHalf * 1.2f;
+	const bool SeamContour = Params.m_Corners == CORNER_ALL && Inset > 0.0f && SeamCapsule;
+	if(SeamContour)
+	{
+		// 丝滑/苹果胶囊的肩部与正圆端头不同，掩码必须沿同一轮廓展开；
+		// 采样 SDF 边界并按外法线生成居中/内向羽化环带，避免端头肩部漏出模糊。
+		// 投影与顶部渐变也走这条路径，轮廓顶点本身由 AddVertices 做投影/明暗插值。
+		const float MinDim = std::min(Params.m_W, Params.m_H);
+		const float Edge = Params.m_EdgeFeather > 0.0f ? (Params.m_EdgeFeatherCentered ? std::min({Params.m_EdgeFeather, Inset * 2.0f, MinDim}) : std::min(Params.m_EdgeFeather, Inset)) : 0.0f;
+		const float Outset = Params.m_EdgeFeatherCentered ? Edge * 0.5f : 0.0f;
+		const float InsetAmount = Edge - Outset;
+		const vec2 HalfSize(Params.m_W * 0.5f, Params.m_H * 0.5f);
+		const bool Horizontal = Params.m_W >= Params.m_H;
+		std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Contour{};
+		std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Outer{};
+		std::array<vec2, CAPSULE_SEAM_MAX_CONTOUR_POINTS> Inner{};
+		const int ContourCount = QmBuildCapsuleSeamContour(HalfSize, Inset, Params.m_CornerSeam, Horizontal, Contour);
+		const vec2 WorldCenter(Params.m_X + HalfSize.x, Params.m_Y + HalfSize.y);
+		const float Eps = std::max(0.001f, Inset * 0.001f);
+		const auto SdfAt = [&](const vec2 &Point) { return QmCapsuleSeamSdf(Point, HalfSize, Inset, Params.m_CornerSeam); };
+		for(int i = 0; i < ContourCount; ++i)
+		{
+			const vec2 Point = Contour[i];
+			const float GX = (SdfAt(Point + vec2(Eps, 0.0f)) - SdfAt(Point - vec2(Eps, 0.0f))) / (2.0f * Eps);
+			const float GY = (SdfAt(Point + vec2(0.0f, Eps)) - SdfAt(Point - vec2(0.0f, Eps))) / (2.0f * Eps);
+			vec2 Normal(GX, GY);
+			const float Len = std::sqrt(Normal.x * Normal.x + Normal.y * Normal.y);
+			if(Len > 0.00001f)
+				Normal = Normal / Len;
+			else
+				Normal = vec2(0.0f, 1.0f);
+			const vec2 WorldPoint = WorldCenter + Point;
+			Outer[i] = WorldPoint + Normal * Outset;
+			Inner[i] = WorldPoint - Normal * InsetAmount;
+		}
+		for(int i = 0; i < ContourCount; ++i)
+		{
+			const int Next = (i + 1) % ContourCount;
+			if(Edge > 0.0f)
+				AddVertices(Outer[i], Outer[Next], Inner[Next], Inner[i], 3u);
+			AddVertices(WorldCenter, Inner[i], Inner[Next], WorldCenter, 0u);
+		}
+	}
+	else if(Params.m_EdgeFeather > 0.0f && Params.m_Corners == CORNER_ALL && Inset > 0.0f)
 	{
 		// 横向切片共用端点，边缘和内部纹理一起变形。外圈顶点插值覆盖率。
-		const float Edge = std::min(Params.m_EdgeFeather, Inset);
+		// 居中羽化：外轮廓外扩 Edge/2、内轮廓内缩 Edge/2，使边界处覆盖率为 50%，
+		// 与 SDF 抗锯齿口径一致；默认仍只向矩形内部羽化，供“从外向内淡出”的调用方使用。
+		const float Edge = Params.m_EdgeFeatherCentered ? std::min(Params.m_EdgeFeather, Inset * 2.0f) : std::min(Params.m_EdgeFeather, Inset);
+		const float Outset = Params.m_EdgeFeatherCentered ? Edge * 0.5f : 0.0f;
+		const float OuterRadius = Inset + Outset;
+		const float InnerRadius = std::max(0.0f, Inset - (Edge - Outset));
 		struct SRow
 		{
 			vec2 m_Left, m_Right, m_OuterLeft, m_OuterRight;
@@ -1128,8 +1348,8 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			const float CenterY = Params.m_Y + mix(Inset, Params.m_H - Inset, std::clamp((Row - CornerRows) / static_cast<float>(BodyRows), 0.0f, 1.0f));
 			const vec2 Left(Params.m_X + Inset, CenterY);
 			const vec2 Right(Params.m_X + Params.m_W - Inset, CenterY);
-			return SRow{Left + vec2(-X, Y) * (Inset - Edge), Right + vec2(X, Y) * (Inset - Edge),
-				Left + vec2(-X, Y) * Inset, Right + vec2(X, Y) * Inset};
+			return SRow{Left + vec2(-X, Y) * InnerRadius, Right + vec2(X, Y) * InnerRadius,
+				Left + vec2(-X, Y) * OuterRadius, Right + vec2(X, Y) * OuterRadius};
 		};
 		const auto Band = [&](vec2 L0, vec2 R0, vec2 L1, vec2 R1, unsigned Mask) {
 			const int Columns = Projected ? ProjectionColumns : 1;
@@ -1150,6 +1370,135 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			Previous = Next;
 		}
 		Band(Previous.m_Left, Previous.m_Right, Previous.m_OuterLeft, Previous.m_OuterRight, 12u);
+	}
+	else if(Params.m_EdgeFeather > 0.0f && Inset > 0.0f && Params.m_Corners != CORNER_NONE)
+	{
+		// 部分圆角同样需要羽化：外轮廓与内缩轮廓之间铺一圈透明到不透明的边带，
+		// 再填满内缩后的圆角矩形。居中羽化时外轮廓外扩、内轮廓内缩各半，直边与方角
+		// 由四条边带直接围成，圆角由圆弧带补上。
+		const float X = Params.m_X, Y = Params.m_Y, W = Params.m_W, H = Params.m_H;
+		const float MinDim = std::min(W, H);
+		const float Edge = Params.m_EdgeFeatherCentered ? std::min({Params.m_EdgeFeather, Inset * 2.0f, MinDim}) : std::min(Params.m_EdgeFeather, Inset);
+		const float Outset = Params.m_EdgeFeatherCentered ? Edge * 0.5f : 0.0f;
+		const float InsetAmount = Edge - Outset;
+		const float OuterRadius = Inset + Outset;
+		const float InnerRadius = std::max(0.0f, Inset - InsetAmount);
+		const float OX = X - Outset, OY = Y - Outset, OW = W + Outset * 2.0f, OH = H + Outset * 2.0f;
+		const float IX = X + InsetAmount, IY = Y + InsetAmount, IW = std::max(0.0f, W - InsetAmount * 2.0f), IH = std::max(0.0f, H - InsetAmount * 2.0f);
+		const bool RoundTL = (Params.m_Corners & CORNER_TL) != 0;
+		const bool RoundTR = (Params.m_Corners & CORNER_TR) != 0;
+		const bool RoundBL = (Params.m_Corners & CORNER_BL) != 0;
+		const bool RoundBR = (Params.m_Corners & CORNER_BR) != 0;
+
+		vec2 aCorner[RECT_CORNER_SEGMENTS + 1];
+		for(int i = 0; i <= RECT_CORNER_SEGMENTS; ++i)
+		{
+			float DirectionX, DirectionY;
+			RoundedCornerCurveDirection(CornerCurve, CornerAmount, i, RECT_CORNER_SEGMENTS, DirectionX, DirectionY);
+			aCorner[i] = vec2(DirectionX, DirectionY);
+		}
+		const auto AddFilled = [&](float FX, float FY, float FW, float FH, float Radius, unsigned Corners) {
+			if(FW <= 0.0f || FH <= 0.0f)
+				return;
+			if(Corners == CORNER_NONE || Radius <= 0.0f)
+			{
+				AddQuad(vec2(FX, FY), vec2(FX + FW, FY), vec2(FX + FW, FY + FH), vec2(FX, FY + FH));
+				return;
+			}
+			const float X0 = FX + Radius, X1 = FX + FW - Radius;
+			const float Y0 = FY + Radius, Y1 = FY + FH - Radius;
+			for(int i = 0; i < RECT_CORNER_SEGMENTS; i += 2)
+			{
+				const float Ca1 = aCorner[i].x, Ca2 = aCorner[i + 1].x, Ca3 = aCorner[i + 2].x;
+				const float Sa1 = aCorner[i].y, Sa2 = aCorner[i + 1].y, Sa3 = aCorner[i + 2].y;
+				if(Corners & CORNER_TL)
+					AddQuad(vec2(X0, Y0),
+						vec2(FX + (1.0f - Ca1) * Radius, FY + (1.0f - Sa1) * Radius),
+						vec2(FX + (1.0f - Ca2) * Radius, FY + (1.0f - Sa2) * Radius),
+						vec2(FX + (1.0f - Ca3) * Radius, FY + (1.0f - Sa3) * Radius));
+				if(Corners & CORNER_TR)
+					AddQuad(vec2(X1, Y0),
+						vec2(X1 + Ca1 * Radius, FY + (1.0f - Sa1) * Radius),
+						vec2(X1 + Ca2 * Radius, FY + (1.0f - Sa2) * Radius),
+						vec2(X1 + Ca3 * Radius, FY + (1.0f - Sa3) * Radius));
+				if(Corners & CORNER_BL)
+					AddQuad(vec2(X0, Y1),
+						vec2(FX + (1.0f - Ca1) * Radius, Y1 + Sa1 * Radius),
+						vec2(FX + (1.0f - Ca2) * Radius, Y1 + Sa2 * Radius),
+						vec2(FX + (1.0f - Ca3) * Radius, Y1 + Sa3 * Radius));
+				if(Corners & CORNER_BR)
+					AddQuad(vec2(X1, Y1),
+						vec2(X1 + Ca1 * Radius, Y1 + Sa1 * Radius),
+						vec2(X1 + Ca2 * Radius, Y1 + Sa2 * Radius),
+						vec2(X1 + Ca3 * Radius, Y1 + Sa3 * Radius));
+			}
+			AddQuad(vec2(X0, Y0), vec2(X1, Y0), vec2(X1, Y1), vec2(X0, Y1));
+			AddQuad(vec2(X0, FY), vec2(X1, FY), vec2(X1, Y0), vec2(X0, Y0));
+			AddQuad(vec2(X0, Y1), vec2(X1, Y1), vec2(X1, FY + FH), vec2(X0, FY + FH));
+			AddQuad(vec2(FX, Y0), vec2(X0, Y0), vec2(X0, Y1), vec2(FX, Y1));
+			AddQuad(vec2(X1, Y0), vec2(FX + FW, Y0), vec2(FX + FW, Y1), vec2(X1, Y1));
+			if(!(Corners & CORNER_TL))
+				AddQuad(vec2(FX, FY), vec2(X0, FY), vec2(X0, Y0), vec2(FX, Y0));
+			if(!(Corners & CORNER_TR))
+				AddQuad(vec2(X1, FY), vec2(FX + FW, FY), vec2(FX + FW, Y0), vec2(X1, Y0));
+			if(!(Corners & CORNER_BL))
+				AddQuad(vec2(FX, Y1), vec2(X0, Y1), vec2(X0, FY + FH), vec2(FX, FY + FH));
+			if(!(Corners & CORNER_BR))
+				AddQuad(vec2(X1, Y1), vec2(FX + FW, Y1), vec2(FX + FW, FY + FH), vec2(X1, FY + FH));
+		};
+
+		const auto ArcPoint = [&](bool Top, bool Left, float Radius, int Sample) {
+			float DirectionX, DirectionY;
+			RoundedCornerCurveDirection(CornerCurve, CornerAmount, Sample, CornerRows, DirectionX, DirectionY);
+			const vec2 Center(Left ? X + Inset : X + W - Inset, Top ? Y + Inset : Y + H - Inset);
+			return Center + vec2((Left ? -1.0f : 1.0f) * DirectionX * Radius, (Top ? -1.0f : 1.0f) * DirectionY * Radius);
+		};
+		const auto AddCornerArc = [&](bool Top, bool Left) {
+			for(int i = 0; i < CornerRows; ++i)
+			{
+				const vec2 O0 = ArcPoint(Top, Left, OuterRadius, i);
+				const vec2 O1 = ArcPoint(Top, Left, OuterRadius, i + 1);
+				const vec2 I0 = ArcPoint(Top, Left, InnerRadius, i);
+				const vec2 I1 = ArcPoint(Top, Left, InnerRadius, i + 1);
+				AddVertices(O0, O1, I1, I0, 3u);
+			}
+		};
+		if(RoundTL)
+			AddCornerArc(true, true);
+		if(RoundTR)
+			AddCornerArc(true, false);
+		if(RoundBL)
+			AddCornerArc(false, true);
+		if(RoundBR)
+			AddCornerArc(false, false);
+
+		// 边带：圆角处端点取角心，方角处外/内轮廓端点各自落到矩形边界。
+		const float OuterTopLeftX = RoundTL ? X + Inset : OX;
+		const float OuterTopRightX = RoundTR ? X + W - Inset : OX + OW;
+		const float InnerTopLeftX = RoundTL ? X + Inset : IX;
+		const float InnerTopRightX = RoundTR ? X + W - Inset : IX + IW;
+		const float OuterBottomLeftX = RoundBL ? X + Inset : OX;
+		const float OuterBottomRightX = RoundBR ? X + W - Inset : OX + OW;
+		const float InnerBottomLeftX = RoundBL ? X + Inset : IX;
+		const float InnerBottomRightX = RoundBR ? X + W - Inset : IX + IW;
+		const float OuterLeftTopY = RoundTL ? Y + Inset : OY;
+		const float OuterLeftBottomY = RoundBL ? Y + H - Inset : OY + OH;
+		const float InnerLeftTopY = RoundTL ? Y + Inset : IY;
+		const float InnerLeftBottomY = RoundBL ? Y + H - Inset : IY + IH;
+		const float OuterRightTopY = RoundTR ? Y + Inset : OY;
+		const float OuterRightBottomY = RoundBR ? Y + H - Inset : OY + OH;
+		const float InnerRightTopY = RoundTR ? Y + Inset : IY;
+		const float InnerRightBottomY = RoundBR ? Y + H - Inset : IY + IH;
+
+		AddVertices(vec2(OuterTopLeftX, OY), vec2(OuterTopRightX, OY), vec2(InnerTopRightX, IY), vec2(InnerTopLeftX, IY), 3u);
+		AddVertices(vec2(OuterBottomLeftX, OY + OH), vec2(OuterBottomRightX, OY + OH),
+			vec2(InnerBottomRightX, IY + IH), vec2(InnerBottomLeftX, IY + IH), 3u);
+		AddVertices(vec2(OX, OuterLeftTopY), vec2(OX, OuterLeftBottomY),
+			vec2(IX, InnerLeftBottomY), vec2(IX, InnerLeftTopY), 3u);
+		AddVertices(vec2(OX + OW, OuterRightTopY), vec2(OX + OW, OuterRightBottomY),
+			vec2(IX + IW, InnerRightBottomY), vec2(IX + IW, InnerRightTopY), 3u);
+
+		AddFilled(IX, IY, IW, IH, InnerRadius, Params.m_Corners);
 	}
 	else if(Params.m_Corners == CORNER_NONE || Rounding <= 0.0f)
 	{
@@ -1245,7 +1594,7 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 			AddQuad(vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H - Inset), vec2(Params.m_X + Params.m_W, Params.m_Y + Params.m_H), vec2(Params.m_X + Params.m_W - Inset, Params.m_Y + Params.m_H));
 	}
 
-	if(CacheMask && NumVertices == SMaskEntry::NUM_VERTICES)
+	if(CacheMask && NumVertices <= SMaskEntry::NUM_VERTICES)
 	{
 		auto &Entry = m_aRenderTargetMasks[m_NextRenderTargetMask];
 		if(!Entry.m_pVertices)
@@ -1253,6 +1602,7 @@ void CGraphics_Threaded::DrawRenderTarget(CRenderTargetHandle Target, const SRen
 		if(Entry.m_pVertices)
 		{
 			Entry.m_Key = Key;
+			Entry.m_NumVertices = NumVertices;
 			mem_copy(Entry.m_pVertices->data(), aVertices, NumVertices * sizeof(CCommandBuffer::SVertex));
 			m_NextRenderTargetMask = (m_NextRenderTargetMask + 1) % m_aRenderTargetMasks.size();
 		}

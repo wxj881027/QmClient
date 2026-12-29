@@ -18,6 +18,7 @@ zlib-rs = ["dep:libz-rs-sys"]
 libz-rs-sys = { version = "=0.6.10", features = ["export-symbols"], optional = true }
 ddnet-base = { path = "../../base" }
 ddnet-engine = { path = ".." }
+qm-rank-ghost = { path = "../../qm/rank_ghost" }
 
 cxx.workspace = true
 tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }

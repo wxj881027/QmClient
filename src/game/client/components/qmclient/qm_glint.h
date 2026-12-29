@@ -158,7 +158,7 @@ namespace qm_glint
 		struct SPointer
 		{
 			SMotion m_Motion;
-			ColorRGBA m_Background = ColorRGBA(0, 0, 0, 1);
+			ColorRGBA m_Background{};
 			SContrast m_Contrast;
 		};
 

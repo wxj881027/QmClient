@@ -172,7 +172,7 @@ TEST_F(QmCardSummaryLayout, OffscreenDropdownSubmissionSurvivesBridgeAndUpdatesF
 			}
 		}
 		if(Selection == 1)
-			Flow.Text("advanced", "The newly selected mode declares more settings in this same frame.", 0, 12, 4, {}, [](const CUIRect &, const char *) {});
+			Flow.Text("advanced", "The newly selected mode declares more settings in this same frame.", 0, 12, {}, [](const CUIRect &, const char *) {}, 0.0f, 4.0f);
 	};
 	qm_settings_content::UseDeclaredContent(Definition, &m_Ui, m_Ui.TextRender());
 	EXPECT_FALSE(Definition.m_HasPendingPreLayoutInput);
@@ -424,7 +424,7 @@ TEST_F(QmCardSummaryLayout, BodyDescriptionWrapsUsingRealTextAndMovesTheFollowin
 	CUIRect Content = NarrowCard.m_ContentRect;
 	CSettingsContentLayoutScope Scope(*pNarrow, ESettingsContentPass::DRAW);
 	CSettingsContentLayoutFlow Flow(Content);
-	Flow.Text("result", "", 0, 10, 0, {},
+	Flow.Text("result", "", 0, 10, {},
 		[&](const CUIRect &Row, const char *pText) {
 			SLabelProperties Props;
 			Props.m_MaxWidth = Row.w;
@@ -449,7 +449,7 @@ TEST_F(QmCardSummaryLayout, RealReleaseChangesFinalHeightBeforeDrawingWithoutRep
 		}
 		Flow.Space(4);
 		if(Expanded)
-			Flow.Text("details", "The expanded description adds a visible row measured by the real text renderer.", 20, 10, 4,
+			Flow.Text("details", "The expanded description adds a visible row measured by the real text renderer.", 20, 10,
 				{}, [](const CUIRect &, const char *) {});
 	};
 	const auto Resolve = [&](float Width) {

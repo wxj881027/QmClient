@@ -24,9 +24,13 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_general_update[] = {
 		{Localizable("Update channel"), "qm_update_preview_channel", "更新通道 正式版 预览"},
+		{Localizable("Update source"), "qm_update_source_mode", "更新源 下载源 自动 官方 GitHub 镜像"},
+		{Localizable("Use proxy for updates"), "qm_update_use_proxy", "更新代理 系统代理"},
+		{Localizable("Manual update proxy"), "qm_update_proxy", "手动更新代理 代理地址"},
 		{Localizable("Check for updates automatically"), "qm_update_auto_check", "自动检查更新"},
-		{Localizable("Install downloaded updates when quitting"), "qm_update_install_on_exit", "退出时自动更新客户端 退出安装更新"},
-		{Localizable("Check for updates"), nullptr, "检查更新"},
+		{Localizable("Download updates automatically"), "qm_update_auto_download", "自动下载更新 下载更新"},
+		{Localizable("Restart to update automatically"), "qm_update_auto_restart", "自动重启更新 自动重启"},
+		{Localizable("Install downloaded updates when quitting"), "qm_update_install_on_exit", "退出时自动更新 退出安装更新"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:general-update", deck_general_update);
 }
@@ -114,7 +118,6 @@ namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_tclient_info_files[] = {
 		{Localizable("Configuration packages"), nullptr, "配置包 打包 qmconfig"},
-		{Localizable("Export configuration package"), nullptr, "导出配置包"},
 		{Localizable("Import configuration package"), nullptr, "导入 配置 恢复 bind cfg"},
 		{Localizable("Bind Menus"), nullptr, "绑定菜单"},
 		{Localizable("Settings file"), nullptr, "设置文件"},

@@ -128,18 +128,15 @@ namespace qm_entry_list_editor
 				Options.m_RowRenderer(Ctx, Content, Entry, Index, Item.m_Selected);
 			else
 			{
-				const float TitleHeight = std::min(Content.h, Metrics.m_BodySize * 1.35f);
-				const float SubtitleHeight = std::min(std::max(0.0f, Content.h - TitleHeight), Metrics.m_SmallSize * 1.35f);
-				const float TextHeight = TitleHeight + SubtitleHeight;
-				const float TextTop = Content.y + std::max(0.0f, (Content.h - TextHeight) * 0.5f);
-				CUIRect TitleRect{Content.x, TextTop, Content.w, TitleHeight};
-				CUIRect SubtitleRect{Content.x, TextTop + TitleHeight, Content.w, SubtitleHeight};
+				const bool HasSubtitle = Entry.m_pSubtitle != nullptr && Entry.m_pSubtitle[0] != '\0';
+				CUIRect TitleRect, SubtitleRect;
+				ResolveRowTextRects(Content, Metrics, HasSubtitle, &TitleRect, &SubtitleRect);
 
 				SLabelProperties TitlePropsRow;
 				TitlePropsRow.m_MaxWidth = std::max(1.0f, TitleRect.w);
 				TitlePropsRow.m_EllipsisAtEnd = true;
 				pUi->DoLabel(&TitleRect, Entry.m_pTitle != nullptr ? Entry.m_pTitle : "", Metrics.m_BodySize, TEXTALIGN_ML, TitlePropsRow);
-				if(Entry.m_pSubtitle != nullptr && Entry.m_pSubtitle[0] != '\0')
+				if(HasSubtitle)
 				{
 					SLabelProperties SubtitleProps;
 					SubtitleProps.m_MaxWidth = std::max(1.0f, SubtitleRect.w);
@@ -160,9 +157,11 @@ namespace qm_entry_list_editor
 				else
 					str_format(aDeleteMessage, sizeof(aDeleteMessage), Localize("Delete \"%s\"?"),
 						Entry.m_pTitle != nullptr && Entry.m_pTitle[0] != '\0' ? Entry.m_pTitle : Localize("Keyword"));
+				// 列表可能只有一两行；把列表裁剪区当弹层边界会把确认气泡压到连正文都放不下，
+				// 交给屏幕边界定位，气泡可越过列表但不会跑出视口。
 				if(ui_widget::DoListRowDelete(ui_widget::ControlContext(pUi), &State.m_vDeleteButtons[Index],
 					   Item.m_Rect, RemoveRect, Metrics.m_BodySize, Item.m_Selected, Enabled, pSurfaceColor,
-					   aDeleteMessage, Options.m_AlwaysShowDelete, &State.m_List.ClipRect()))
+					   aDeleteMessage, Options.m_AlwaysShowDelete, nullptr))
 					Result.m_Delete = Index;
 				if(Ctx.m_pTooltips != nullptr && Options.m_pDeleteTooltip != nullptr &&
 					(Item.m_Selected || pUi->VisualMouseHovered(&Item.m_Rect)))

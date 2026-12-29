@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
@@ -102,11 +104,12 @@ TEST(QmRankDemoManifest, CollectRankEntriesMergesMembersAndSortsSoloFirst)
 		"\n" + R"({"kind":"solo","map":"Map","names":["dave"],"time":"90.0","ts":1500,"uuid":"uuid-solo","rank":1,"status":"ok","cid":3,"team":0,"finishers":[3],"demo":"solo.demo.gz"})" +
 		"\n" + R"({"kind":"solo","map":"Other","names":["eve"],"time":"1.0","ts":1400,"rank":1,"status":"ok","cid":4,"finishers":[4],"demo":"other.demo.gz"})" +
 		"\n" + R"({"kind":"solo","map":"Map","names":["frank"],"time":"99.0","ts":1499,"rank":2,"status":"ok","cid":5,"finishers":[5],"demo":"rank2.demo.gz"})";
+	qmclient::rank_demo::CManifest ManifestHandle;
 	std::vector<qmclient::rank_demo::SEntry> Entries;
-	ASSERT_TRUE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Manifest.data()), Manifest.size(), Entries));
+	ASSERT_TRUE(qmclient::rank_demo::ParseManifestHandle(reinterpret_cast<const unsigned char *>(Manifest.data()), Manifest.size(), ManifestHandle, Entries));
 
 	std::vector<qmclient::rank_demo::SEntry> Collected;
-	qmclient::rank_demo::CollectRankEntries(Entries, "map", 1, Collected);
+	qmclient::rank_demo::CollectRankEntries(ManifestHandle, "map", 1, Collected);
 	ASSERT_EQ(Collected.size(), 2U);
 
 	// solo 在前，且同一 demo 的成员记录已合并
@@ -127,14 +130,15 @@ TEST(QmRankDemoManifest, CollectRankEntriesMergesMembersAndSortsSoloFirst)
 TEST(QmRankDemoManifest, CollectRankEntriesHandlesEmptyInputs)
 {
 	std::vector<qmclient::rank_demo::SEntry> Collected;
-	qmclient::rank_demo::CollectRankEntries({}, "Map", 1, Collected);
+	qmclient::rank_demo::CollectRankEntries(qmclient::rank_demo::CManifest{}, "Map", 1, Collected);
 	EXPECT_TRUE(Collected.empty());
 
-	std::vector<qmclient::rank_demo::SEntry> Entries;
-	Entries.push_back({"Map", 1, "1.0", "demo.gz", "a", 0, 1});
-	qmclient::rank_demo::CollectRankEntries(Entries, nullptr, 1, Collected);
+	const char *pManifest = R"({"status":"ok","map":"Map","rank":1,"demo":"demo.gz"})";
+	qmclient::rank_demo::CManifest Manifest;
+	ASSERT_TRUE(Manifest.Parse(reinterpret_cast<const unsigned char *>(pManifest), strlen(pManifest)));
+	qmclient::rank_demo::CollectRankEntries(Manifest, nullptr, 1, Collected);
 	EXPECT_TRUE(Collected.empty());
-	qmclient::rank_demo::CollectRankEntries(Entries, "", 1, Collected);
+	qmclient::rank_demo::CollectRankEntries(Manifest, "", 1, Collected);
 	EXPECT_TRUE(Collected.empty());
 }
 
@@ -235,16 +239,51 @@ TEST(QmRankDemoManifest, TeamRecordMergeRetainsSimilarMembersAndSkipsExactDuplic
 		R"({"status":"ok","kind":"team","map":"Map","rank":1,"demo":"team.demo.gz","ts":20,"names":["Alice","Bob"],"finishers":[3,4]})"
 		"\n"
 		R"({"status":"ok","kind":"team","map":"Map","rank":1,"demo":"team.demo.gz","ts":30,"names":["Alice2","Alice","Bob"],"finishers":[1,3,4]})";
+	qmclient::rank_demo::CManifest ManifestHandle;
 	std::vector<qmclient::rank_demo::SEntry> Entries;
-	ASSERT_TRUE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Manifest.data()), Manifest.size(), Entries));
+	ASSERT_TRUE(qmclient::rank_demo::ParseManifestHandle(reinterpret_cast<const unsigned char *>(Manifest.data()), Manifest.size(), ManifestHandle, Entries));
 	std::vector<qmclient::rank_demo::SEntry> Collected;
-	qmclient::rank_demo::CollectRankEntries(Entries, "Map", 1, Collected);
+	qmclient::rank_demo::CollectRankEntries(ManifestHandle, "Map", 1, Collected);
 
 	ASSERT_EQ(Collected.size(), 1U);
 	EXPECT_EQ(Collected[0].m_Names, "Alice2, SuperBob, Alice, Bob");
 	EXPECT_EQ(Collected[0].m_vFinishers, (std::vector<int>{1, 2, 3, 4}));
 	EXPECT_EQ(Collected[0].m_Ts, 30);
 	EXPECT_EQ(Collected[0].m_Demo, "team.demo.gz");
+}
+
+TEST(QmRankDemoManifest, ParseManifestClearsOutputOnEmptyTruncatedAndOversizedInput)
+{
+	std::vector<qmclient::rank_demo::SEntry> Entries;
+	auto SeedStale = [&Entries]() {
+		Entries.clear();
+		Entries.push_back({"Stale", 1, "1.0", "stale.demo.gz", "stale", 0, 1});
+	};
+
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(nullptr, 0, Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(nullptr, 16, Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	const std::string Truncated = R"({"status":"ok","map":"Map","rank":1,"ts":1,"demo":"map.demo.gz")";
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Truncated.data()), Truncated.size(), Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	// 超过大小上限的输入必须在 FFI 边界拒绝，不能扫描整个缓冲区。
+	const std::vector<unsigned char> Oversized(16U * 1024U * 1024U + 1U, ' ');
+	SeedStale();
+	EXPECT_FALSE(qmclient::rank_demo::ParseManifest(Oversized.data(), Oversized.size(), Entries));
+	EXPECT_TRUE(Entries.empty());
+
+	// 合法输入仍能正常解析，确认上面的失败不会污染后续状态。
+	const std::string Valid = R"({"status":"ok","map":"Map","rank":1,"ts":1,"demo":"map.demo.gz"})";
+	EXPECT_TRUE(qmclient::rank_demo::ParseManifest(reinterpret_cast<const unsigned char *>(Valid.data()), Valid.size(), Entries));
+	ASSERT_EQ(Entries.size(), 1U);
+	EXPECT_EQ(Entries[0].m_Demo, "map.demo.gz");
 }
 
 TEST(QmRankDemoManifest, IdentifiesKeptRunsWithoutMarkingOlderManifestsAsHistory)

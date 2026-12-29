@@ -1,3 +1,4 @@
+#include "../ui/self_drawn_window.h"
 #include "setup_build.h"
 #include "setup_engine.h"
 #include "setup_motion.h"
@@ -146,7 +147,6 @@ namespace
 		bool m_CancelRequested = false;
 		float m_Progress = 0;
 		bool m_Animations = true;
-		bool m_TimerRunning = false;
 		std::chrono::steady_clock::time_point m_LastFrame;
 		std::chrono::steady_clock::time_point m_InstallStart;
 		QmSetup::CTransition m_Intro;
@@ -165,9 +165,9 @@ namespace
 		DWORD m_ExitCode = 2;
 		std::wstring m_Directory;
 		std::unique_ptr<QmSetup::CSetupEngine> m_pEngine;
-		ComPtr<ID2D1Factory> m_pFactory;
+		QmSelfDrawn::CWindowBackend m_Renderer;
+		unsigned long long m_RenderGeneration = 0;
 		ComPtr<IDWriteFactory> m_pWrite;
-		ComPtr<ID2D1HwndRenderTarget> m_pTarget;
 		ComPtr<ID2D1DCRenderTarget> m_pControlTarget;
 		ComPtr<ID2D1Bitmap> m_pArtwork;
 		ComPtr<ID2D1LinearGradientBrush> m_pHeroGradient;
@@ -193,23 +193,49 @@ namespace
 		float ContentOffset() const { return 8.0f * (1.0f - m_Reveal.Value()); }
 		UINT32 ContentColor(UINT32 Rgb) const { return Blend(Background(), Rgb, m_Reveal.Value()); }
 
-		void UpdateAnimationTimer()
+		bool NeedsFrame() const
 		{
 			bool Active = m_Intro.Active() || m_Reveal.Active() || m_VisualProgress.Active() || m_Check.Active() || m_ToolsCheck.Active() || m_MediaHooksCheck.Active();
 			for(const auto &Feedback : m_aFeedback)
 				Active |= Feedback.m_Hover.Active() || Feedback.m_Press.Active();
 			Active |= m_Animations && m_Page == EPage::INSTALLING && m_Progress == 0.0f;
-			Active &= !IsIconic(m_Window);
-			if(Active && !m_TimerRunning)
+			return Active && !m_Renderer.Failed() && m_Window != nullptr && !IsIconic(m_Window);
+		}
+
+		void AdvanceAnimations()
+		{
+			const auto Now = std::chrono::steady_clock::now();
+			const float Seconds = std::clamp(std::chrono::duration<float>(Now - m_LastFrame).count(), 0.0f, 0.05f);
+			m_LastFrame = Now;
+			const bool Reveal = m_Reveal.Active();
+			const bool Check = m_Check.Active();
+			const bool ToolsCheck = m_ToolsCheck.Active();
+			const bool MediaHooksCheck = m_MediaHooksCheck.Active();
+			m_Intro.Advance(Seconds);
+			m_Reveal.Advance(Seconds);
+			m_VisualProgress.Advance(Seconds);
+			m_Check.Advance(Seconds);
+			m_ToolsCheck.Advance(Seconds);
+			m_MediaHooksCheck.Advance(Seconds);
+			for(auto &Feedback : m_aFeedback)
 			{
-				m_LastFrame = std::chrono::steady_clock::now();
-				m_TimerRunning = SetTimer(m_Window, 2, 16, nullptr) != 0;
+				const bool Changed = Feedback.m_Hover.Active() || Feedback.m_Press.Active();
+				Feedback.m_Hover.Advance(Seconds);
+				Feedback.m_Press.Advance(Seconds);
+				if(Changed)
+					InvalidateRect(Feedback.m_Window, nullptr, FALSE);
 			}
-			else if(!Active && m_TimerRunning)
+			if(Reveal)
 			{
-				KillTimer(m_Window, 2);
-				m_TimerRunning = false;
+				PlaceContent();
+				RedrawWindow(m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 			}
+			if(Check)
+				InvalidateRect(m_Desktop, nullptr, FALSE);
+			if(ToolsCheck)
+				InvalidateRect(m_Tools, nullptr, FALSE);
+			if(MediaHooksCheck)
+				InvalidateRect(m_MediaHooks, nullptr, FALSE);
 		}
 
 		void UpdateControlFeedback(HWND Window, bool Hover, bool Pressed)
@@ -222,7 +248,6 @@ namespace
 				Feedback.m_Press.SetTarget(Pressed ? 1.0f : 0.0f, m_Animations, 0.12f);
 				InvalidateRect(Window, nullptr, FALSE);
 			}
-			UpdateAnimationTimer();
 		}
 
 		float ControlFeedback(HWND Window, bool Press) const
@@ -329,7 +354,6 @@ namespace
 				if(m_Edit)
 					PlaceContent();
 			}
-			UpdateAnimationTimer();
 			RedrawWindow(m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 		}
 
@@ -398,7 +422,7 @@ namespace
 			for(const HWND Control : {m_Edit, m_Browse, m_Tools, m_Desktop})
 				ShowWindow(Control, Options ? SW_SHOW : SW_HIDE);
 			ShowWindow(m_MediaHooks, Options && HAS_MEDIA_HOOKS ? SW_SHOW : SW_HIDE);
-			ShowWindow(m_Primary, Page == EPage::INSTALLING ? SW_HIDE : SW_SHOW);
+			ShowWindow(m_Primary, Page == EPage::INSTALLING || (Page == EPage::DONE && m_Options.m_AutoUpdate) ? SW_HIDE : SW_SHOW);
 			// 安装与更新阶段没有「取消」：中途停下只会留下半个安装目录。
 			// 完成页保留第二个按钮，用来「完成」并直接关窗。
 			ShowWindow(m_Secondary, Page == EPage::DONE ? SW_SHOW : SW_HIDE);
@@ -414,12 +438,12 @@ namespace
 			else if(Page == EPage::INSTALLING)
 				pStatus = Tr(L"请稍候，完成后即可开始。", L"Please wait. You can launch QmClient when setup finishes.");
 			else if(Page == EPage::DONE)
-				pStatus = Tr(L"QmClient 已安装完成，可以立即启动。", L"QmClient is installed and ready to launch.");
+				pStatus = m_Options.m_AutoUpdate ? Tr(L"更新完成，点击完成后重新启动客户端。", L"Update complete. Click Finish to restart QmClient.") :
+								   Tr(L"QmClient 已安装完成，可以立即启动。", L"QmClient is installed and ready to launch.");
 			SetWindowTextW(m_Status, pStatus);
 			PlaceContent();
 			EnableWindow(m_Secondary, TRUE);
 			SetFocus(m_Primary);
-			UpdateAnimationTimer();
 			RedrawWindow(m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 		}
 
@@ -547,15 +571,10 @@ namespace
 			}
 		}
 
-		bool EnsureTarget()
+		void LoadArtwork(ID2D1RenderTarget *pTarget)
 		{
-			if(m_pTarget)
-				return true;
-			RECT Rect{};
-			GetClientRect(m_Window, &Rect);
-			if(FAILED(m_pFactory->CreateHwndRenderTarget(D2D1::RenderTargetProperties(), D2D1::HwndRenderTargetProperties(m_Window, D2D1::SizeU(Rect.right, Rect.bottom)), &m_pTarget)))
-				return false;
-			m_pTarget->SetDpi(static_cast<float>(m_Dpi), static_cast<float>(m_Dpi));
+			if(m_pArtwork || pTarget == nullptr)
+				return;
 			const HMODULE Module = GetModuleHandleW(nullptr);
 			const HRSRC Resource = FindResourceW(Module, MAKEINTRESOURCEW(102), RT_RCDATA);
 			const HGLOBAL Loaded = Resource ? LoadResource(Module, Resource) : nullptr;
@@ -573,98 +592,103 @@ namespace
 				SUCCEEDED(pDecoder->GetFrame(0, &pFrame)) &&
 				SUCCEEDED(pWic->CreateFormatConverter(&pConverter)) &&
 				SUCCEEDED(pConverter->Initialize(pFrame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
-				m_pTarget->CreateBitmapFromWicBitmap(pConverter.Get(), nullptr, &m_pArtwork);
-			return true;
+				pTarget->CreateBitmapFromWicBitmap(pConverter.Get(), nullptr, &m_pArtwork);
 		}
 
-		void Paint()
+		void PaintFrame(ID2D1RenderTarget *pTarget)
 		{
-			PAINTSTRUCT PaintInfo{};
-			BeginPaint(m_Window, &PaintInfo);
-			if(EnsureTarget())
+			pTarget->Clear(Color(Background()));
+			if(!m_pHeroGradient)
 			{
-				auto *pTarget = m_pTarget.Get();
-				pTarget->BeginDraw();
-				pTarget->Clear(Color(Background()));
-				if(!m_pHeroGradient)
+				const D2D1_GRADIENT_STOP aStops[] = {{0.0f, Color(m_Dark ? 0x503140 : 0xFBE0E9)}, {1.0f, Color(m_Dark ? 0x30212B : 0xF8EDF1)}};
+				ComPtr<ID2D1GradientStopCollection> pStops;
+				if(SUCCEEDED(pTarget->CreateGradientStopCollection(aStops, 2, &pStops)))
+					pTarget->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({16, 16}, {264, 418}), pStops.Get(), &m_pHeroGradient);
+			}
+			if(m_pHeroGradient)
+				pTarget->FillRoundedRectangle(D2D1::RoundedRect({16, 16, 264, 418}, 24, 24), m_pHeroGradient.Get());
+			else
+				Fill(pTarget, {16, 16, 264, 418}, m_Dark ? 0x382530 : 0xFBE0E9, 24);
+			Stroke(pTarget, {16.5f, 16.5f, 263.5f, 417.5f}, m_Dark ? 0x583848 : 0xF2D3DF, 24);
+			const float Intro = std::clamp(m_Intro.Value(), 0.0f, 1.0f);
+			const float IntroOffset = 10.0f * (1.0f - Intro);
+			if(m_pArtwork)
+			{
+				const auto Size = m_pArtwork->GetSize();
+				const float Scale = std::min(216.0f / Size.width, 274.0f / Size.height);
+				const float ArtWidth = Size.width * Scale;
+				const float ArtHeight = Size.height * Scale;
+				const float Left = 140.0f - ArtWidth * 0.5f;
+				const float Top = 185.0f - ArtHeight * 0.5f + IntroOffset;
+				pTarget->DrawBitmap(m_pArtwork.Get(), {Left, Top, Left + ArtWidth, Top + ArtHeight}, Intro, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+			}
+			Text(pTarget, L"QmClient", {36, 340, 244, 377}, 24, Foreground(), true);
+			Text(pTarget, L"VERSION " QM_SETUP_VERSION, {36, 380, 244, 402}, 11, Muted());
+			// 左侧品牌保持稳定；右侧内容与原生控件沿同一轨道进入。
+			pTarget->SetTransform(D2D1::Matrix3x2F::Translation(0, ContentOffset()));
+			const UINT32 Fg = ContentColor(Foreground());
+			const UINT32 Secondary = ContentColor(Muted());
+			const UINT32 Line = ContentColor(Border());
+			const UINT32 Rose = ContentColor(Accent());
+			if(m_Page == EPage::OPTIONS)
+			{
+				Text(pTarget, m_Upgrade ? Tr(L"更新 QmClient", L"Update QmClient") : Tr(L"安装 QmClient", L"Install QmClient"), {296, 52, 712, 96}, 28, Fg, true);
+				Text(pTarget, Tr(L"安装位置", L"Installation location"), {296, 174, 712, 195}, 12, Secondary);
+				Stroke(pTarget, {296, 198, 604, 246}, GetFocus() == m_Edit ? ContentColor(FocusColor()) : Line, 12);
+			}
+			else if(m_Page == EPage::INSTALLING)
+			{
+				Text(pTarget, m_CancelRequested ? Tr(L"正在取消", L"Cancelling") : Tr(L"正在安装", L"Installing"), {296, 52, 712, 96}, 28, Fg, true);
+				Text(pTarget, m_Progress > 0 ? std::to_wstring(std::min(99, static_cast<int>(m_Progress * 100))) + L"%" : Tr(L"准备中", L"Preparing"), {296, 194, 712, 260}, m_Progress > 0 ? 44.0f : 32.0f, Fg, true);
+				Fill(pTarget, {296, 282, 712, 290}, Line, 4);
+				if(m_Progress > 0)
 				{
-					const D2D1_GRADIENT_STOP aStops[] = {{0.0f, Color(m_Dark ? 0x503140 : 0xFBE0E9)}, {1.0f, Color(m_Dark ? 0x30212B : 0xF8EDF1)}};
-					ComPtr<ID2D1GradientStopCollection> pStops;
-					if(SUCCEEDED(pTarget->CreateGradientStopCollection(aStops, 2, &pStops)))
-						pTarget->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({16, 16}, {264, 418}), pStops.Get(), &m_pHeroGradient);
-				}
-				if(m_pHeroGradient)
-					pTarget->FillRoundedRectangle(D2D1::RoundedRect({16, 16, 264, 418}, 24, 24), m_pHeroGradient.Get());
-				else
-					Fill(pTarget, {16, 16, 264, 418}, m_Dark ? 0x382530 : 0xFBE0E9, 24);
-				Stroke(pTarget, {16.5f, 16.5f, 263.5f, 417.5f}, m_Dark ? 0x583848 : 0xF2D3DF, 24);
-				const float Intro = std::clamp(m_Intro.Value(), 0.0f, 1.0f);
-				const float IntroOffset = 10.0f * (1.0f - Intro);
-				if(m_pArtwork)
-				{
-					const auto Size = m_pArtwork->GetSize();
-					const float Scale = std::min(216.0f / Size.width, 274.0f / Size.height);
-					const float ArtWidth = Size.width * Scale;
-					const float ArtHeight = Size.height * Scale;
-					const float Left = 140.0f - ArtWidth * 0.5f;
-					const float Top = 185.0f - ArtHeight * 0.5f + IntroOffset;
-					pTarget->DrawBitmap(m_pArtwork.Get(), {Left, Top, Left + ArtWidth, Top + ArtHeight}, Intro, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-				}
-				Text(pTarget, L"QmClient", {36, 340, 244, 377}, 24, Foreground(), true);
-				Text(pTarget, L"VERSION " QM_SETUP_VERSION, {36, 380, 244, 402}, 11, Muted());
-				// 左侧品牌保持稳定；右侧内容与原生控件沿同一轨道进入。
-				pTarget->SetTransform(D2D1::Matrix3x2F::Translation(0, ContentOffset()));
-				const UINT32 Fg = ContentColor(Foreground());
-				const UINT32 Secondary = ContentColor(Muted());
-				const UINT32 Line = ContentColor(Border());
-				const UINT32 Rose = ContentColor(Accent());
-				if(m_Page == EPage::OPTIONS)
-				{
-					Text(pTarget, m_Upgrade ? Tr(L"更新 QmClient", L"Update QmClient") : Tr(L"安装 QmClient", L"Install QmClient"), {296, 52, 712, 96}, 28, Fg, true);
-					Text(pTarget, Tr(L"安装位置", L"Installation location"), {296, 174, 712, 195}, 12, Secondary);
-					Stroke(pTarget, {296, 198, 604, 246}, GetFocus() == m_Edit ? ContentColor(FocusColor()) : Line, 12);
-				}
-				else if(m_Page == EPage::INSTALLING)
-				{
-					Text(pTarget, m_CancelRequested ? Tr(L"正在取消", L"Cancelling") : Tr(L"正在安装", L"Installing"), {296, 52, 712, 96}, 28, Fg, true);
-					Text(pTarget, m_Progress > 0 ? std::to_wstring(std::min(99, static_cast<int>(m_Progress * 100))) + L"%" : Tr(L"准备中", L"Preparing"), {296, 194, 712, 260}, m_Progress > 0 ? 44.0f : 32.0f, Fg, true);
-					Fill(pTarget, {296, 282, 712, 290}, Line, 4);
-					if(m_Progress > 0)
-					{
-						const float ProgressWidth = 416 * std::clamp(m_VisualProgress.Value(), 0.0f, 1.0f);
-						if(ProgressWidth > 0)
-							Fill(pTarget, {296, 282, 296 + ProgressWidth, 290}, Rose, std::min(4.0f, ProgressWidth * 0.5f));
-					}
-					else
-					{
-						// 往返速度在端点降为零，未知进度不会瞬移回起点。
-						const float Phase = std::fmod(std::chrono::duration<float>(std::chrono::steady_clock::now() - m_InstallStart).count(), 2.4f) / 2.4f;
-						const float Offset = m_Animations ? (1.0f - std::cos(Phase * 6.2831853f)) * 160.0f : 0.0f;
-						Fill(pTarget, {296 + Offset, 282, 392 + Offset, 290}, Rose, 4);
-					}
-				}
-				else if(m_Page == EPage::DONE)
-				{
-					Text(pTarget, Tr(L"安装完成", L"Installation complete"), {296, 52, 712, 96}, 28, Fg, true);
-					Fill(pTarget, {296, 188, 712, 302}, ContentColor(m_Dark ? 0x35232E : 0xFAEBF0), 16);
-					Fill(pTarget, {316, 208, 348, 240}, Rose, 16);
-					Checkmark(pTarget, {332, 224}, 24, ContentColor(0xFFFFFF), m_Reveal.Value());
-					Text(pTarget, Tr(L"安装位置", L"Installation location"), {362, 212, 692, 239}, 12, Secondary);
-					Text(pTarget, m_Directory, {316, 252, 692, 290}, 12, Fg);
+					const float ProgressWidth = 416 * std::clamp(m_VisualProgress.Value(), 0.0f, 1.0f);
+					if(ProgressWidth > 0)
+						Fill(pTarget, {296, 282, 296 + ProgressWidth, 290}, Rose, std::min(4.0f, ProgressWidth * 0.5f));
 				}
 				else
 				{
-					Text(pTarget, QmSetup::IsCancelled(m_ExitCode, m_CancelRequested) ? Tr(L"安装已取消", L"Installation cancelled") : Tr(L"安装未完成", L"Installation did not complete"), {296, 52, 712, 96}, 28, Fg, true);
-				}
-				pTarget->SetTransform(D2D1::Matrix3x2F::Identity());
-				if(pTarget->EndDraw() == D2DERR_RECREATE_TARGET)
-				{
-					m_pArtwork.Reset();
-					m_pHeroGradient.Reset();
-					m_pTarget.Reset();
+					// 往返速度在端点降为零，未知进度不会瞬移回起点。
+					const float Phase = std::fmod(std::chrono::duration<float>(std::chrono::steady_clock::now() - m_InstallStart).count(), 2.4f) / 2.4f;
+					const float Offset = m_Animations ? (1.0f - std::cos(Phase * 6.2831853f)) * 160.0f : 0.0f;
+					Fill(pTarget, {296 + Offset, 282, 392 + Offset, 290}, Rose, 4);
 				}
 			}
-			EndPaint(m_Window, &PaintInfo);
+			else if(m_Page == EPage::DONE)
+			{
+				Text(pTarget, Tr(L"安装完成", L"Installation complete"), {296, 52, 712, 96}, 28, Fg, true);
+				Fill(pTarget, {296, 188, 712, 302}, ContentColor(m_Dark ? 0x35232E : 0xFAEBF0), 16);
+				Fill(pTarget, {316, 208, 348, 240}, Rose, 16);
+				Checkmark(pTarget, {332, 224}, 24, ContentColor(0xFFFFFF), m_Reveal.Value());
+				Text(pTarget, Tr(L"安装位置", L"Installation location"), {362, 212, 692, 239}, 12, Secondary);
+				Text(pTarget, m_Directory, {316, 252, 692, 290}, 12, Fg);
+			}
+			else
+			{
+				Text(pTarget, QmSetup::IsCancelled(m_ExitCode, m_CancelRequested) ? Tr(L"安装已取消", L"Installation cancelled") : Tr(L"安装未完成", L"Installation did not complete"), {296, 52, 712, 96}, 28, Fg, true);
+			}
+			pTarget->SetTransform(D2D1::Matrix3x2F::Identity());
+		}
+
+		static void PaintFrameCallback(void *pUser, ID2D1RenderTarget *pTarget, bool)
+		{
+			static_cast<CSetupWindow *>(pUser)->PaintFrame(pTarget);
+		}
+
+		void RenderFrame()
+		{
+			if(!m_Renderer.EnsureTarget())
+				return;
+			const unsigned long long Generation = m_Renderer.Generation();
+			if(Generation != m_RenderGeneration)
+			{
+				m_RenderGeneration = Generation;
+				m_pArtwork.Reset();
+				m_pHeroGradient.Reset();
+			}
+			LoadArtwork(m_Renderer.Target());
+			m_Renderer.Render(PaintFrameCallback, this);
 		}
 
 		ID2D1DCRenderTarget *ControlTarget(HDC Dc, const RECT &Rect)
@@ -672,7 +696,7 @@ namespace
 			if(!m_pControlTarget)
 			{
 				auto Properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
-				if(FAILED(m_pFactory->CreateDCRenderTarget(&Properties, &m_pControlTarget)))
+				if(FAILED(m_Renderer.Factory()->CreateDCRenderTarget(&Properties, &m_pControlTarget)))
 					return nullptr;
 			}
 			if(FAILED(m_pControlTarget->BindDC(Dc, &Rect)))
@@ -801,7 +825,10 @@ namespace
 				if(WParam == HTCAPTION)
 					return 0;
 				return DefWindowProcW(m_Window, Message, WParam, LParam);
-			case WM_PAINT: Paint(); return 0;
+			case WM_PAINT:
+				RenderFrame();
+				ValidateRect(m_Window, nullptr);
+				return 0;
 			case WM_ERASEBKGND: return 1;
 			case WM_COMMAND:
 				if(LOWORD(WParam) == ID_DIRECTORY && (HIWORD(WParam) == EN_SETFOCUS || HIWORD(WParam) == EN_KILLFOCUS))
@@ -809,11 +836,11 @@ namespace
 				else if((LOWORD(WParam) == ID_DESKTOP || LOWORD(WParam) == ID_TOOLS || LOWORD(WParam) == ID_MEDIAHOOKS) && HIWORD(WParam) == BN_CLICKED)
 				{
 					const int Id = LOWORD(WParam);
-					HWND Control = Id == ID_DESKTOP ? m_Desktop : Id == ID_TOOLS ? m_Tools : m_MediaHooks;
+					HWND Control = Id == ID_DESKTOP ? m_Desktop : Id == ID_TOOLS ? m_Tools :
+												       m_MediaHooks;
 					QmSetup::CTransition *pCheck = CheckTransition(Control);
 					pCheck->SetTarget(SendMessageW(Control, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1.0f : 0.0f, m_Animations, 0.18f);
 					InvalidateRect(Control, nullptr, FALSE);
-					UpdateAnimationTimer();
 				}
 				else if(HIWORD(WParam) == BN_CLICKED)
 					Activate(LOWORD(WParam));
@@ -846,59 +873,20 @@ namespace
 			{
 				m_Dpi = HIWORD(WParam);
 				const auto *pRect = reinterpret_cast<RECT *>(LParam);
-				if(m_pTarget)
-					m_pTarget->SetDpi(static_cast<float>(m_Dpi), static_cast<float>(m_Dpi));
 				SetWindowPos(m_Window, nullptr, pRect->left, pRect->top, pRect->right - pRect->left, pRect->bottom - pRect->top, SWP_NOZORDER | SWP_NOACTIVATE);
+				m_Renderer.SetDpi(m_Dpi);
+				m_Renderer.Resize();
 				Layout();
+				RenderFrame();
 				return 0;
 			}
 			case WM_SIZE:
-				if(m_pTarget && WParam != SIZE_MINIMIZED)
-					m_pTarget->Resize(D2D1::SizeU(LOWORD(LParam), HIWORD(LParam)));
-				UpdateAnimationTimer();
-				return 0;
-			case WM_TIMER:
-			{
-				if(WParam != 2)
-					return 0;
-				const auto Now = std::chrono::steady_clock::now();
-				const float Seconds = std::chrono::duration<float>(Now - m_LastFrame).count();
-				m_LastFrame = Now;
-				const bool Reveal = m_Reveal.Active();
-				const bool Check = m_Check.Active();
-				const bool ToolsCheck = m_ToolsCheck.Active();
-				const bool MediaHooksCheck = m_MediaHooksCheck.Active();
-				const bool Main = Reveal || m_Intro.Active() || m_VisualProgress.Active() || (m_Page == EPage::INSTALLING && m_Progress == 0.0f);
-				m_Intro.Advance(Seconds);
-				m_Reveal.Advance(Seconds);
-				m_VisualProgress.Advance(Seconds);
-				m_Check.Advance(Seconds);
-				m_ToolsCheck.Advance(Seconds);
-				m_MediaHooksCheck.Advance(Seconds);
-				for(auto &Feedback : m_aFeedback)
+				if(WParam != SIZE_MINIMIZED)
 				{
-					const bool Changed = Feedback.m_Hover.Active() || Feedback.m_Press.Active();
-					Feedback.m_Hover.Advance(Seconds);
-					Feedback.m_Press.Advance(Seconds);
-					if(Changed)
-						InvalidateRect(Feedback.m_Window, nullptr, FALSE);
+					m_Renderer.Resize();
+					RenderFrame();
 				}
-				if(Reveal)
-				{
-					PlaceContent();
-					RedrawWindow(m_Window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
-				}
-				else if(Main)
-					InvalidateRect(m_Window, nullptr, FALSE);
-				if(Check)
-					InvalidateRect(m_Desktop, nullptr, FALSE);
-				if(ToolsCheck)
-					InvalidateRect(m_Tools, nullptr, FALSE);
-				if(MediaHooksCheck)
-					InvalidateRect(m_MediaHooks, nullptr, FALSE);
-				UpdateAnimationTimer();
 				return 0;
-			}
 			case QmSetup::WM_ENGINE_READY:
 				if(m_Page == EPage::INSTALLING)
 				{
@@ -912,7 +900,6 @@ namespace
 				{
 					m_Progress = std::clamp(static_cast<float>(WParam) / static_cast<float>(LParam), 0.0f, 0.99f);
 					m_VisualProgress.SetTarget(m_Progress, m_Animations, 0.24f);
-					UpdateAnimationTimer();
 					InvalidateRect(m_Window, nullptr, FALSE);
 				}
 				return 0;
@@ -931,8 +918,6 @@ namespace
 			case WM_CLOSE: Close(); return 0;
 			case WM_QUERYENDSESSION: return m_Page != EPage::INSTALLING;
 			case WM_DESTROY:
-				KillTimer(m_Window, 2);
-				m_TimerRunning = false;
 				PostQuitMessage(static_cast<int>(m_ExitCode));
 				return 0;
 			default: return DefWindowProcW(m_Window, Message, WParam, LParam);
@@ -994,7 +979,6 @@ namespace
 				if(Window == pSelf->m_Desktop || Window == pSelf->m_Tools || Window == pSelf->m_MediaHooks)
 				{
 					pSelf->CheckTransition(Window)->SetTarget(SendMessageW(Window, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1.0f : 0.0f, pSelf->m_Animations, 0.18f);
-					pSelf->UpdateAnimationTimer();
 					InvalidateRect(Window, nullptr, FALSE);
 				}
 				break;
@@ -1015,12 +999,11 @@ namespace
 
 		int Run(HINSTANCE Instance, int Show)
 		{
-			if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, m_pFactory.GetAddressOf())) || FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown **>(m_pWrite.GetAddressOf()))))
+			if(FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown **>(m_pWrite.GetAddressOf()))))
 			{
 				MessageBoxW(nullptr, Tr(L"无法初始化安装界面。", L"Could not initialize the installation interface."), L"QmClient", MB_OK | MB_ICONERROR);
 				return 1;
 			}
-			m_pFactory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &m_pRoundStroke);
 			bool DesktopIcon = false;
 			bool Tools = false;
 			bool MediaHooks = HAS_MEDIA_HOOKS;
@@ -1088,6 +1071,12 @@ namespace
 			const int Y = WorkArea.top + (WorkArea.bottom - WorkArea.top - WindowHeight) / 2;
 			if(!CreateWindowExW(WS_EX_APPWINDOW, Class.lpszClassName, Title.c_str(), Style, X, Y, WindowWidth, WindowHeight, nullptr, nullptr, Instance, this))
 				return 1;
+			if(!m_Renderer.Init(m_Window, m_Dpi, false))
+			{
+				DestroyWindow(m_Window);
+				return 1;
+			}
+			m_Renderer.Factory()->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &m_pRoundStroke);
 			ReadTheme();
 			const DWORD ControlStyle = WS_CHILD | WS_VISIBLE | WS_TABSTOP;
 			auto Button = [&](int Id, const wchar_t *pLabel, DWORD ButtonStyle) {
@@ -1130,16 +1119,32 @@ namespace
 			m_Intro.SetTarget(1.0f, m_Animations, 0.40f);
 			ShowPage(EPage::OPTIONS);
 			ShowWindow(m_Window, Show);
-			MSG Message{};
-			while(GetMessageW(&Message, nullptr, 0, 0) > 0)
+			// 自动更新由更新器直接带 /QMAUTOUPDATE=1 启动，跳过选项页并立即显示自绘安装进度。
+			if(m_Options.m_AutoUpdate)
+				BeginInstall();
+			// 与更新器一致的帧泵：动画期间由 Present 自带垂直同步节拍，静止时阻塞等消息。
+			m_LastFrame = std::chrono::steady_clock::now();
+			for(;;)
 			{
-				if(!IsDialogMessageW(m_Window, &Message))
+				MSG Message;
+				while(PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
 				{
-					TranslateMessage(&Message);
-					DispatchMessageW(&Message);
+					if(Message.message == WM_QUIT)
+						return static_cast<int>(m_ExitCode);
+					if(!IsDialogMessageW(m_Window, &Message))
+					{
+						TranslateMessage(&Message);
+						DispatchMessageW(&Message);
+					}
 				}
+				if(NeedsFrame())
+				{
+					AdvanceAnimations();
+					RenderFrame();
+					continue;
+				}
+				WaitMessage();
 			}
-			return static_cast<int>(m_ExitCode);
 		}
 	};
 }

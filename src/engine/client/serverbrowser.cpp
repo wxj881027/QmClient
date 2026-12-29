@@ -65,6 +65,7 @@ namespace
 	{
 		std::string m_Text;
 		bool (*m_pfnMatches)(const char *, const char *);
+		bool m_Exact;
 	};
 
 	template<size_t N>
@@ -82,9 +83,9 @@ namespace
 			if(Length == 0)
 				continue;
 			if(aTrimmed[0] == '"' && aTrimmed[Length - 1] == '"')
-				vTokens.push_back({Length > 1 ? std::string(aTrimmed + 1, Length - 2) : std::string(), MatchesExactly});
+				vTokens.push_back({Length > 1 ? std::string(aTrimmed + 1, Length - 2) : std::string(), MatchesExactly, true});
 			else
-				vTokens.push_back({aTrimmed, MatchesPart});
+				vTokens.push_back({aTrimmed, MatchesPart, false});
 		}
 		return vTokens;
 	}
@@ -914,6 +915,10 @@ void CServerBrowser::Filter()
 					{
 						Info.m_QuickSearchHit |= IServerBrowser::QUICK_MAPNAME;
 					}
+
+					// QmClient: 难度列表没有存进 CServerInfo，由客户端注入的扩展匹配补查
+					if(m_QuickSearchMatchFunction)
+						Info.m_QuickSearchHit |= m_QuickSearchMatchFunction(&Info, pFilterStr, Token.m_Exact);
 				}
 
 				if(!Info.m_QuickSearchHit)
@@ -943,6 +948,12 @@ void CServerBrowser::Filter()
 
 					// match against gametype
 					if(MatchesFn(Info.m_aGameType, pExcludeStr))
+					{
+						Filtered = true;
+						break;
+					}
+
+					if(m_QuickExcludeMatchFunction && m_QuickExcludeMatchFunction(&Info, pExcludeStr, Token.m_Exact))
 					{
 						Filtered = true;
 						break;

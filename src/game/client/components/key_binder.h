@@ -76,7 +76,8 @@ public:
 		CBindSlot m_Bind;
 		bool m_Aborted;
 	};
-	CKeyReaderResult DoKeyReader(CButtonContainer *pReaderButton, CButtonContainer *pClearButton, const CUIRect *pRect, const CBindSlot &CurrentBind, bool Activate, float FontSize = -1.0f);
+	// pCommand 是调用方该行对应的完整命令（可为空）；为空时退回当前槽位实际绑定的命令。
+	CKeyReaderResult DoKeyReader(CButtonContainer *pReaderButton, CButtonContainer *pClearButton, const CUIRect *pRect, const CBindSlot &CurrentBind, bool Activate, float FontSize = -1.0f, const char *pCommand = nullptr);
 	void StartKeyReader(const CButtonContainer *pReader) { m_Reader.Start(pReader); }
 	bool PendingFor(const CButtonContainer *pReader) const { return m_Reader.Owns(pReader) && m_Reader.HasPendingInput(); }
 	bool IsActive() const;

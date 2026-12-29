@@ -244,6 +244,8 @@ public:
 	float FrameTimeAverage() const { return m_FrameTimeAverage; }
 	// Exponentially weighted average of main-loop CPU time, excluding sleep/vsync wait.
 	float MainThreadFrameTime() const { return m_MainThreadFrameTimeAverage; }
+	// Most recent rendered frame's main-loop CPU time, excluding sleep/vsync wait.
+	float MainThreadFrameTimeRaw() const { return m_MainThreadFrameTime; }
 	uint64_t PerfFrame() const { return m_PerfFrame; }
 	int PerfRenderLimit() const { return m_PerfRenderLimit; }
 

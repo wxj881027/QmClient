@@ -60,6 +60,35 @@ TEST(QmFastPracticeServerInput, LockReleasesHeldFireWithoutChangingOtherStateBit
 	EXPECT_EQ(Held.m_Fire, 2);
 }
 
+TEST(QmFastPracticeServerInput, SpectatorInputKeepsWeaponSelectionCounters)
+{
+	CNetObj_PlayerInput Latest = ServerInput(1, 1, 2, 10, 0, 1);
+	Latest.m_WantedWeapon = 3;
+	Latest.m_NextWeapon = 37;
+	Latest.m_PrevWeapon = 19;
+	const CNetObj_PlayerInput Spectator = QmBuildPracticeSpectatorInput(Latest);
+	EXPECT_EQ(Spectator.m_WantedWeapon, 3);
+	EXPECT_EQ(Spectator.m_NextWeapon, 37);
+	EXPECT_EQ(Spectator.m_PrevWeapon, 19);
+	EXPECT_EQ(Spectator.m_Direction, 0);
+	EXPECT_EQ(Spectator.m_Hook, 0);
+	EXPECT_EQ(Spectator.m_Fire & 1, 0);
+}
+
+TEST(QmFastPracticeServerInput, BranchTransitionSuppressionKeepsWeaponCounters)
+{
+	// 换武器计数器归零再恢复真实输入会把历史累计值算成连续切枪。
+	CNetObj_PlayerInput Input = ServerInput(0, 0, 1, 10, 0, 0);
+	Input.m_WantedWeapon = 4;
+	Input.m_NextWeapon = 41;
+	Input.m_PrevWeapon = 23;
+	QmPracticeSuppressFireInput(Input, 6);
+	EXPECT_EQ(Input.m_Fire, 6);
+	EXPECT_EQ(Input.m_WantedWeapon, 4);
+	EXPECT_EQ(Input.m_NextWeapon, 41);
+	EXPECT_EQ(Input.m_PrevWeapon, 23);
+}
+
 TEST(QmFastPracticeServerInput, LockGivesZeroAimAValidDirection)
 {
 	const CNetObj_PlayerInput Locked = QmBuildPracticeServerLockedInput(ServerInput(0, 0, 0, 0, 0, 0));
@@ -120,23 +149,39 @@ TEST(QmFastPracticeRebind, DummyStillReconnectingStaysPending)
 	EXPECT_FALSE(Decision.m_MigrateDummyState);
 }
 
-TEST(QmFastPracticeRenderFreeze, BranchFreezeOverridesServerSnapshotOnBothRenderSources)
+TEST(QmFastPracticeRenderState, BranchStateOverridesServerSnapshotOnBothRenderSources)
 {
-	// 模拟分支世界已深冻结，而服务器快照里的主世界 Tee 未冻结。
+	// 模拟分支世界已 solo 且深冻结，而服务器快照里的主世界 Tee 未冻结、未 solo。
 	CCharacterCore BranchCore;
+	BranchCore.m_Solo = true;
 	BranchCore.m_FreezeEnd = -1;
 	BranchCore.m_DeepFrozen = true;
 	BranchCore.m_LiveFrozen = false;
 	BranchCore.m_IsInFreeze = true;
 	BranchCore.m_Invincible = false;
+	BranchCore.m_aWeapons[WEAPON_SHOTGUN].m_Got = true;
 
 	struct STestClientData
 	{
+		bool m_Solo;
+		bool m_Jetpack;
+		bool m_CollisionDisabled;
+		bool m_HammerHitDisabled;
+		bool m_GrenadeHitDisabled;
+		bool m_LaserHitDisabled;
+		bool m_ShotgunHitDisabled;
+		bool m_HookHitDisabled;
+		bool m_Super;
+		bool m_Invincible;
+		bool m_EndlessHook;
+		bool m_EndlessJump;
+		bool m_HasTelegunGrenade;
+		bool m_HasTelegunGun;
+		bool m_HasTelegunLaser;
 		int m_FreezeEnd;
 		bool m_DeepFrozen;
 		bool m_LiveFrozen;
 		bool m_IsInFreeze;
-		bool m_Invincible;
 		CCharacterCore m_Predicted;
 	};
 
@@ -144,18 +189,23 @@ TEST(QmFastPracticeRenderFreeze, BranchFreezeOverridesServerSnapshotOnBothRender
 	Client.m_Predicted.m_FreezeEnd = 0;
 	Client.m_Predicted.m_LiveFrozen = false;
 	Client.m_Predicted.m_Invincible = true;
+	Client.m_Predicted.m_Solo = false;
 
-	QmApplyPracticeRenderFreeze(Client, QmResolvePracticeRenderFreeze(BranchCore));
+	QmApplyPracticeRenderState(Client, BranchCore);
 
-	// 本地 Tee 的冻结皮肤/武器隐藏读 m_Predicted；HUD 读 ClientData，两份都要一致。
+	// 本地 Tee 的冻结皮肤/武器隐藏与 HUD 读 m_Predicted，ClientData 供其余渲染读；
+	// 两边都必须与分支一致，快照节拍上才不会闪烁。
+	EXPECT_TRUE(Client.m_Solo);
 	EXPECT_EQ(Client.m_FreezeEnd, -1);
 	EXPECT_TRUE(Client.m_DeepFrozen);
 	EXPECT_TRUE(Client.m_IsInFreeze);
 	EXPECT_FALSE(Client.m_Invincible);
+	EXPECT_TRUE(Client.m_Predicted.m_Solo);
 	EXPECT_EQ(Client.m_Predicted.m_FreezeEnd, -1);
 	EXPECT_TRUE(Client.m_Predicted.m_DeepFrozen);
 	EXPECT_TRUE(Client.m_Predicted.m_IsInFreeze);
 	EXPECT_FALSE(Client.m_Predicted.m_Invincible);
+	EXPECT_TRUE(Client.m_Predicted.m_aWeapons[WEAPON_SHOTGUN].m_Got);
 }
 
 TEST(QmFastPracticeRebind, RebindFollowsTheEnabledConnectionNotTheActiveTee)

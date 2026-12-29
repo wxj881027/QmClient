@@ -118,6 +118,8 @@ MACRO_CONFIG_INT(QmCardLayoutVersion, qm_card_layout_version, 0, 0, 14, CFGFLAG_
 MACRO_CONFIG_STR(QmSettingsCardOrder, qm_settings_card_order, 2048, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tclient settings card ordering (format: id:col:order; semicolon-separated)")
 // 服务器浏览器地图预览：「只看实体层」开关原来只存在弹窗上下文里，关掉弹窗就丢，改为落配置。
 MACRO_CONFIG_INT(QmMapPreviewEntityOnly, qm_map_preview_entity_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map preview shows the entity layer only (hides textures)")
+// 服务器浏览器「社区」过滤卡的折叠状态：跨会话保留，避免每次打开都被展开占高度。
+MACRO_CONFIG_INT(QmBrowserCommunitiesCollapsed, qm_browser_communities_collapsed, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collapse the server browser communities filter card")
 // 服务器信息页的「暴露 IP」：引擎的 CFavorites::Add() 对新收藏项写死 m_AllowPing = false，
 // Remove() 又会整条删掉记录，所以「取消收藏 → 再收藏」必然回到不暴露。这里记住用户最近
 // 一次的选择，作为新建收藏项的默认暴露策略（0 = 不暴露）；只在交互趟读写。
@@ -148,7 +150,11 @@ MACRO_CONFIG_INT(QmSettingsSidebarCollapsed, qm_settings_sidebar_collapsed, 0, 0
 MACRO_CONFIG_INT(QmMapBrowserEmptyOnly, qm_map_browser_empty_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show empty servers only")
 MACRO_CONFIG_INT(QmMapBrowserFavoriteOnly, qm_map_browser_favorite_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser: show favorite maps only")
 MACRO_CONFIG_INT(QmMapBrowserStarMask, qm_map_browser_star_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star filter bitmask (bits 1-5)")
-MACRO_CONFIG_INT(QmMapBrowserCategoryMask, qm_map_browser_category_mask, 0, 0, 32767, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)")
+MACRO_CONFIG_INT(QmMapBrowserCategoryMask, qm_map_browser_category_mask, 0, 0, 262143, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)")
+MACRO_CONFIG_INT(QmMapBrowserStarExcludeMask, qm_map_browser_star_exclude_mask, 0, 0, 62, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)")
+MACRO_CONFIG_INT(QmMapBrowserCategoryExcludeMask, qm_map_browser_category_exclude_mask, 0, 0, 262143, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)")
+MACRO_CONFIG_INT(QmMapBrowserFilterExcludeMask, qm_map_browser_filter_exclude_mask, 0, 0, 127, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map browser boolean filter exclude bitmask (see browser_filter.h)")
+MACRO_CONFIG_STR(QmServerFilterPresets, qm_server_filter_presets, 32768, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Server browser filter presets (JSON)")
 // 留空沿用原目录；界面切换目录时会迁移旧目录内容。
 MACRO_CONFIG_STR(QmDemoDirectory, qm_demo_directory, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Demo directory")
 MACRO_CONFIG_STR(QmVideoDirectory, qm_video_directory, 512, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Video directory")
@@ -203,8 +209,18 @@ MACRO_CONFIG_STR(QmUpdateRecentSource, qm_update_recent_source, 128, "", CFGFLAG
 MACRO_CONFIG_INT(QmUpdatePreviewChannel, qm_update_preview_channel, -1, -1, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Update channel: -1 follow the installed build, 0 stable, 1 preview")
 // 关闭后不再定时检查更新，也不会自动下载；弹窗里的「检查更新」始终可用。
 MACRO_CONFIG_INT(QmUpdateAutoCheck, qm_update_auto_check, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Check for client updates automatically in the background")
+// 发现新版本后自动下载并验签；关闭时仍需手动点击下载。
+MACRO_CONFIG_INT(QmUpdateAutoDownload, qm_update_auto_download, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Download available client updates automatically")
+// 更新准备好后自动退出、安装并重启客户端；对局或未保存编辑期间等待安全时机。
+MACRO_CONFIG_INT(QmUpdateAutoRestart, qm_update_auto_restart, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Install and restart automatically when an update is ready")
 // 下载完成后的更新在退出客户端时自动安装；关掉后只在「退出并安装」时安装。
 MACRO_CONFIG_INT(QmUpdateInstallOnExit, qm_update_install_on_exit, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Install a downloaded update when the client exits")
+// 更新请求使用系统代理；手动地址非空时会覆盖系统解析。
+MACRO_CONFIG_INT(QmUpdateUseProxy, qm_update_use_proxy, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use a proxy for update downloads")
+// 留空时沿用系统代理；仅支持 http/https/socks5 代理地址。
+MACRO_CONFIG_STR(QmUpdateProxy, qm_update_proxy, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Manual update proxy address; empty follows the system proxy")
+// 下载源：0 自动，1 仅官方 GitHub，2 仅批准镜像。
+MACRO_CONFIG_INT(QmUpdateSourceMode, qm_update_source_mode, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Update download source: 0 automatic, 1 official GitHub, 2 mirror")
 MACRO_CONFIG_INT(QmImeAutoManage, qm_ime_auto_manage, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto enable/disable IME on text focus")
 MACRO_CONFIG_INT(QmNewIme, qm_new_ime, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable new IME candidate bar")
 MACRO_CONFIG_COL(QmImeBgColor, qm_ime_bg_color, 0x1C1C1E, CFGFLAG_CLIENT | CFGFLAG_SAVE, "New IME candidate bar background color")
@@ -555,7 +571,7 @@ MACRO_CONFIG_INT(QmWeaponSwitchAnimRotation, qm_weapon_switch_anim_rotation, 360
 MACRO_CONFIG_INT(QmWeaponSwitchAnimEasing, qm_weapon_switch_anim_easing, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Weapon switch animation easing mode")
 MACRO_CONFIG_INT(QmWeaponReloadAnim, qm_weapon_reload_anim, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play a flip animation while reloading weapons")
 MACRO_CONFIG_INT(QmWeaponReloadAnimProbability, qm_weapon_reload_anim_probability, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Weapon reload animation probability")
-MACRO_CONFIG_INT(QmDeepflyMode, qm_deepfly_mode, 0, 0, 3, CFGFLAG_CLIENT, "Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)")
+MACRO_CONFIG_INT(QmDeepflyMode, qm_deepfly_mode, 0, 0, 4, CFGFLAG_CLIENT, "Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)")
 
 // Auto Unspec on Unfreeze / 解冻自动取消旁观
 MACRO_CONFIG_INT(QmAutoUnspecOnUnfreeze, qm_auto_unspec_on_unfreeze, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Leave spectating when another player hammers your active tee awake. A thawing timer alone does not trigger this.")
@@ -609,7 +625,7 @@ MACRO_CONFIG_INT(QmHudNotificationsAnimType, qm_hud_notifications_anim_type, 0, 
 MACRO_CONFIG_INT(QmHudNotificationsMaxVisible, qm_hud_notifications_max_visible, 3, 1, 8, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Maximum notification count")
 MACRO_CONFIG_INT(QmHudNotificationsEdgeMargin, qm_hud_notifications_edge_margin, 8, 0, 32, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Margin when notification is docked")
 
-MACRO_CONFIG_INT(QmMonitoringHudContent, qm_monitoring_hud_content, 2, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time")
+MACRO_CONFIG_INT(QmMonitoringHudContent, qm_monitoring_hud_content, 2, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve")
 MACRO_CONFIG_INT(QmMonitoringHudOpacity, qm_monitoring_hud_opacity, 66, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Debug graph panel opacity (percent)")
 
 // Voice / 语音
@@ -737,7 +753,7 @@ MACRO_CONFIG_INT(QmNameplateTextSpectateScope, qm_nameplate_text_spectate_scope,
 MACRO_CONFIG_INT(QmDemoShowDirection, qm_demo_show_direction, 1, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Demo key presses (0=Off 1=Others 2=All 3=Own)")
 MACRO_CONFIG_INT(QmDemoShowStrongWeak, qm_demo_show_strong_weak, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Demo hook strength (0=Off 1=Icon 2=Icon and number)")
 MACRO_CONFIG_INT(QmDemoStrongWeakScope, qm_demo_strong_weak_scope, 4, 0, 4, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Demo hook strength scope (0=Own 1=Others 2=Strong 3=Weak 4=All)")
-MACRO_CONFIG_INT(QmDemoShowHud, qm_demo_show_hud, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show in-game HUD in demo preview and video")
+MACRO_CONFIG_INT(QmDemoShowHud, qm_demo_show_hud, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show in-game HUD in demo preview and video")
 MACRO_CONFIG_INT(QmDemoShowChat, qm_demo_show_chat, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show chat in demo preview and video")
 // 仅渲染 demo：导出时隐藏 HUD、聊天、旁观信息与键鼠/钩索提示，但仍允许切视角和调整速度。
 MACRO_CONFIG_INT(QmVideoRenderDemoOnly, qm_video_render_demo_only, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Render demo content only during video export (hide HUD, chat and spectator overlays)")
@@ -1010,7 +1026,6 @@ MACRO_CONFIG_INT(QmDummyMiniViewZoom, qm_dummy_miniview_zoom, 100, 10, 300, CFGF
 
 // System Media Controls - 系统媒体控件
 MACRO_CONFIG_INT(QmSmtcEnable, qm_smtc_enable, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable system media transport control integration")
-MACRO_CONFIG_INT(QmRankGhostShowDirection, qm_rank_ghost_show_direction, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show direction key indicators above rank ghost members in view mode")
 // 影子回放（练习影子组/独立影子文件）是另一条时间线：默认只画画面，不把它的音效和命中特效混进玩家正在听的本地世界。
 MACRO_CONFIG_INT(QmGhostViewFeedback, qm_ghost_view_feedback, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Play shadow replay sounds and hit effects locally")
 // Rank 1 回放独立控制，默认开；回放 HUD 的「声音」开关直接写这一项。
@@ -1175,6 +1190,8 @@ MACRO_CONFIG_INT(QmFastPracticeMainWorldAlpha, qm_fast_practice_main_world_alpha
 // 练习计时：分支世界推进的 tick 累计，/r、传送与重开后归零。
 MACRO_CONFIG_INT(QmFastPracticeTimer, qm_fast_practice_timer, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the practice run timer in the HUD")
 MACRO_CONFIG_INT(QmDuoPracticeAutoRescue, qm_duo_practice_auto_rescue, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use /r once for both tees after more than 100 ticks frozen together in local fast practice or in a practice team with only you and your dummy.")
+// 练习菜单隐藏项位掩码：位序对应 qm_practice_menu::s_aOptions，0 = 全部显示。
+MACRO_CONFIG_INT(QmPracticeMenuHidden, qm_practice_menu_hidden, 0, 0, 2147483647, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Practice menu hidden entries bitmask")
 
 // 圆角曲线档位：0 原圆弧（旧外观，不扩展），1 超椭圆，2 五次贝塞尔，3 圆锥贝塞尔。
 // 超椭圆与五次贝塞尔的端点曲率为 0，是真正的连续曲率；圆锥贝塞尔的端点曲率恒为

@@ -449,14 +449,15 @@ namespace qm_bind_menu_preview
 		}
 
 		bool RenderOptionContent(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, qm_bind_menu::EMenu Menu, const SOption &Option,
-			const SUiTheme &Theme, float UiScale, float Alpha, bool CompactRow = false, const STeeMotionContext *pMotion = nullptr, int OptionIndex = -1)
+			const SUiTheme &Theme, float UiScale, float Alpha, bool CompactRow = false, const STeeMotionContext *pMotion = nullptr,
+			int OptionIndex = -1, bool CompactNameOnly = false)
 		{
 			if(Menu == qm_bind_menu::EMenu::CUSTOM || Menu == qm_bind_menu::EMenu::PRACTICE)
 			{
 				if(CompactRow)
 				{
 					std::string Text = Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Untitled");
-					if(Option.m_pCommand[0] != '\0')
+					if(!CompactNameOnly && Option.m_pCommand[0] != '\0')
 					{
 						Text += "  ·  ";
 						Text += Option.m_pCommand;
@@ -518,6 +519,41 @@ namespace qm_bind_menu_preview
 			return false;
 		}
 
+		// 练习面板的提示直接贴着当前条目绘制：条目名 + 实际执行命令，避免通用气泡缓存/动画
+		// 在游戏内 HUD 层出现错位或空白背景。
+		void DrawPracticeTooltip(CUi *pUi, const CUIRect &Anchor, const SOption &Option, float UiScale, float Alpha)
+		{
+			const char *pName = Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Untitled");
+			const char *pCommand = Option.m_pCommand[0] != '\0' ? Option.m_pCommand : nullptr;
+			const float FontSize = Scaled(ui_token::font::SMALL, UiScale);
+			const float Padding = Scaled(ui_token::spacing::SM, UiScale);
+			const float LineHeight = Scaled(ui_token::font::SMALL * 1.35f, UiScale);
+			const float NameWidth = pUi->TextRender()->TextWidth(FontSize, pName);
+			const float CommandWidth = pCommand != nullptr ? pUi->TextRender()->TextWidth(FontSize, pCommand) : 0.0f;
+			const float Width = std::max(NameWidth, CommandWidth) + Padding * 2.0f;
+			const float Height = (pCommand != nullptr ? 2.0f : 1.0f) * LineHeight + Padding * 1.5f;
+			const CUIRect Screen = *pUi->Screen();
+			CUIRect Box;
+			Box.w = Width;
+			Box.h = Height;
+			Box.x = std::clamp(Anchor.x, Screen.x + Padding, std::max(Screen.x + Padding, Screen.x + Screen.w - Width - Padding));
+			Box.y = Anchor.y + Anchor.h + Padding * 0.5f;
+			if(Box.y + Height > Screen.y + Screen.h - Padding)
+				Box.y = Anchor.y - Height - Padding * 0.5f;
+			Box.y = std::clamp(Box.y, Screen.y + Padding, std::max(Screen.y + Padding, Screen.y + Screen.h - Height - Padding));
+			const SUiTheme TooltipTheme = ResolveConfiguredSecondaryPanelTheme();
+			DrawRoundedSurface(pUi, Box, TooltipTheme.m_Surface.WithMultipliedAlpha(Alpha), ui_token::color::COLOR_TRANSPARENT,
+				ui_token::radius::CARD);
+			CUIRect NameRect{Box.x + Padding, Box.y + Padding * 0.75f, Box.w - Padding * 2.0f, LineHeight};
+			Label(pUi, NameRect, pName, FontSize, TEXTALIGN_ML, TooltipTheme.m_TextTitle.WithMultipliedAlpha(Alpha));
+			if(pCommand != nullptr)
+			{
+				CUIRect CommandRect = NameRect;
+				CommandRect.y += LineHeight;
+				Label(pUi, CommandRect, pCommand, FontSize, TEXTALIGN_ML, TooltipTheme.m_TextBody.WithMultipliedAlpha(Alpha));
+			}
+		}
+
 	} // namespace
 
 	void RenderOption(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, qm_bind_menu::EMenu Menu,
@@ -550,6 +586,9 @@ namespace qm_bind_menu_preview
 		const SUiTheme Theme = ResolveConfiguredSecondaryPanelTheme();
 		const ColorRGBA Surface = ResolveConfiguredInterfaceSurface(Alpha, ui_token::panel::SURFACE_COLOR_SCALE);
 		const char *pResolvedTitle = pTitle != nullptr && pTitle[0] != '\0' ? pTitle : Localize(qm_bind_menu::LocalizedName(Menu));
+		// 练习提示最后统一绘制在所有条目之上，避免被后续行/卡片盖住。
+		const SOption *pPracticeTipOption = nullptr;
+		CUIRect PracticeTipAnchor{};
 
 		if(Layout.m_Layout == qm_bind_menu::ELayout::WHEEL)
 		{
@@ -576,10 +615,20 @@ namespace qm_bind_menu_preview
 				if(Active)
 					DrawRoundedSurface(pUi, Card, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
 						ui_token::color::COLOR_TRANSPARENT, ui_token::radius::CARD);
-				const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha, false, &Motion, Index);
-				if(Active && NeedsTooltip)
-					pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Card,
-						BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
+				const bool PracticeWheel = Menu == qm_bind_menu::EMenu::PRACTICE;
+				const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active),
+					UiScale, Alpha, PracticeWheel, &Motion, Index, PracticeWheel);
+				if(Active)
+				{
+					if(PracticeWheel)
+					{
+						pPracticeTipOption = &pOptions[Index];
+						PracticeTipAnchor = Card;
+					}
+					else if(NeedsTooltip)
+						pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Card,
+							BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
+				}
 			}
 			if(OptionCount == 0)
 			{
@@ -589,6 +638,8 @@ namespace qm_bind_menu_preview
 				Label(pUi, Empty, Localize("No entries yet"), Scaled(ui_token::font::SMALL, UiScale), TEXTALIGN_MC,
 					SecondaryTextColor(Theme).WithMultipliedAlpha(Alpha));
 			}
+			if(pPracticeTipOption != nullptr)
+				DrawPracticeTooltip(pUi, PracticeTipAnchor, *pPracticeTipOption, UiScale, Alpha);
 			pUi->TextRender()->TextColor(Theme.m_TextBody);
 			return;
 		}
@@ -608,24 +659,126 @@ namespace qm_bind_menu_preview
 			return;
 		}
 
-		const int First = std::clamp(Scroll, 0, std::max(0, OptionCount - 1));
-		const int Last = std::min(OptionCount, First + Layout.m_VisibleRows);
-		for(int Index = First; Index < Last; ++Index)
+		if(Layout.m_Columns > 1 && !Layout.m_PanelRows.empty())
 		{
-			const int Visible = Index - First;
-			CUIRect Row{Rows.x, Rows.y + Visible * (Layout.m_RowHeight + Layout.m_RowSpacing) * RevealScale,
-				Rows.w, Layout.m_RowHeight * RevealScale};
-			const bool Active = Index == Hovered;
-			CUIRect Content = Row;
-			Content.Margin(Scaled(ui_token::spacing::SM, UiScale) * RevealScale, &Content);
-			if(Active)
-				DrawRoundedSurface(pUi, Row, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
-					ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
-			const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index], OptionTextTheme(Theme, Active), UiScale, Alpha, false, &Motion, Index);
-			if(Active && NeedsTooltip)
-				pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Row,
-					BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
+			// 练习菜单按功能分类：分类标题占整行，条目在标题下按网格排布。
+			const float CellWidth = Layout.m_CellWidth * RevealScale;
+			const float CellHeight = Layout.m_RowHeight * RevealScale;
+			const float ColumnPitch = (Layout.m_CellWidth + Layout.m_ColumnSpacing) * RevealScale;
+			const int FirstRow = Layout.m_Scroll;
+			const int LastRow = std::min((int)Layout.m_PanelRows.size(), FirstRow + Layout.m_VisibleRows);
+			float RowY = Rows.y;
+			for(int RowIndex = FirstRow; RowIndex < LastRow; ++RowIndex)
+			{
+				const SPanelRow &Row = Layout.m_PanelRows[RowIndex];
+				if(Row.m_Header)
+				{
+					const float HeaderHeight = Layout.m_HeaderRowHeight * RevealScale;
+					const CUIRect HeaderRect{Rows.x, RowY, Rows.w, HeaderHeight};
+					Label(pUi, HeaderRect, Row.m_pCategory != nullptr ? Row.m_pCategory : "", Scaled(ui_token::font::SMALL, UiScale), TEXTALIGN_ML,
+						SecondaryTextColor(Theme).WithMultipliedAlpha(Alpha));
+					RowY += (Layout.m_HeaderRowHeight + Layout.m_RowSpacing) * RevealScale;
+					continue;
+				}
+				for(int Column = 0; Column < Row.m_OptionCount; ++Column)
+				{
+					const int Index = Row.m_aOptions[Column];
+					if(Index < 0 || Index >= OptionCount)
+						continue;
+					CUIRect Cell{Rows.x + Column * ColumnPitch, RowY, CellWidth, CellHeight};
+					const bool Active = Index == Hovered;
+					CUIRect Content = Cell;
+					Content.Margin(Scaled(ui_token::spacing::SM, UiScale) * RevealScale, &Content);
+					if(Active)
+						DrawRoundedSurface(pUi, Cell, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
+							ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
+					const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index],
+						OptionTextTheme(Theme, Active), UiScale, Alpha, true, &Motion, Index, true);
+					if(Active)
+					{
+						if(Menu == qm_bind_menu::EMenu::PRACTICE)
+						{
+							pPracticeTipOption = &pOptions[Index];
+							PracticeTipAnchor = Cell;
+						}
+						else if(NeedsTooltip)
+							pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Cell,
+								BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
+					}
+				}
+				RowY += (Layout.m_RowHeight + Layout.m_RowSpacing) * RevealScale;
+			}
 		}
+		else if(Layout.m_Columns > 1)
+		{
+			// 未分类的多列网格（兼容旧调用方）。
+			const int Columns = Layout.m_Columns;
+			const int FirstRow = std::clamp(Scroll, 0, std::max(0, Layout.m_TotalRows - Layout.m_VisibleRows));
+			const int FirstIndex = FirstRow * Columns;
+			const int LastIndex = std::min(OptionCount, FirstIndex + Layout.m_VisibleRows * Columns);
+			const float CellWidth = Layout.m_CellWidth * RevealScale;
+			const float CellHeight = Layout.m_RowHeight * RevealScale;
+			const float ColumnPitch = (Layout.m_CellWidth + Layout.m_ColumnSpacing) * RevealScale;
+			const float RowPitch = (Layout.m_RowHeight + Layout.m_RowSpacing) * RevealScale;
+			for(int Index = FirstIndex; Index < LastIndex; ++Index)
+			{
+				const int Local = Index - FirstIndex;
+				const int RowIndex = Local / Columns;
+				const int Column = Local % Columns;
+				CUIRect Cell{Rows.x + Column * ColumnPitch, Rows.y + RowIndex * RowPitch, CellWidth, CellHeight};
+				const bool Active = Index == Hovered;
+				CUIRect Content = Cell;
+				Content.Margin(Scaled(ui_token::spacing::SM, UiScale) * RevealScale, &Content);
+				if(Active)
+					DrawRoundedSurface(pUi, Cell, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
+						ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
+				const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index],
+					OptionTextTheme(Theme, Active), UiScale, Alpha, true, &Motion, Index, true);
+				if(Active)
+				{
+					if(Menu == qm_bind_menu::EMenu::PRACTICE)
+					{
+						pPracticeTipOption = &pOptions[Index];
+						PracticeTipAnchor = Cell;
+					}
+					else if(NeedsTooltip)
+						pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Cell,
+							BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
+				}
+			}
+		}
+		else
+		{
+			const int First = std::clamp(Scroll, 0, std::max(0, OptionCount - 1));
+			const int Last = std::min(OptionCount, First + Layout.m_VisibleRows);
+			for(int Index = First; Index < Last; ++Index)
+			{
+				const int Visible = Index - First;
+				CUIRect Row{Rows.x, Rows.y + Visible * (Layout.m_RowHeight + Layout.m_RowSpacing) * RevealScale,
+					Rows.w, Layout.m_RowHeight * RevealScale};
+				const bool Active = Index == Hovered;
+				CUIRect Content = Row;
+				Content.Margin(Scaled(ui_token::spacing::SM, UiScale) * RevealScale, &Content);
+				if(Active)
+					DrawRoundedSurface(pUi, Row, pUi->QmControlTheme().m_Selected.WithMultipliedAlpha(Alpha),
+						ui_token::color::COLOR_TRANSPARENT, ui_token::radius::BASE);
+				const bool NeedsTooltip = RenderOptionContent(pUi, pGameClient, Content, Menu, pOptions[Index],
+					OptionTextTheme(Theme, Active), UiScale, Alpha, false, &Motion, Index);
+				if(Active)
+				{
+					if(Menu == qm_bind_menu::EMenu::PRACTICE)
+					{
+						pPracticeTipOption = &pOptions[Index];
+						PracticeTipAnchor = Row;
+					}
+					else if(NeedsTooltip)
+						pGameClient->m_Tooltips.DoToolTipForRectForced(pOptions[Index].m_pCommand, &Row,
+							BuildHoverText(Menu, pOptions[Index], pOptions[Index].m_pPreset).c_str());
+				}
+			}
+		}
+		if(pPracticeTipOption != nullptr)
+			DrawPracticeTooltip(pUi, PracticeTipAnchor, *pPracticeTipOption, UiScale, Alpha);
 		pUi->TextRender()->TextColor(Theme.m_TextBody);
 	}
 
@@ -647,6 +800,17 @@ namespace qm_bind_menu_preview
 			Text += Line;
 		};
 		const char *pTitle = Option.m_pName[0] != '\0' ? Option.m_pName : Localize("Untitled");
+		// 练习条目很多只是 `say /xxx`，会被通用解析器识别成聊天预设；
+		// 练习菜单的提示必须直接给出实际命令，不能因此返回空文本。
+		if(Menu == qm_bind_menu::EMenu::PRACTICE)
+		{
+			Add(pTitle);
+			if(Option.m_pCommand[0] != '\0')
+				Add(Option.m_pCommand);
+			if(Option.m_LegacyScript)
+				Add(Localize("Legacy bind script"));
+			return Text;
+		}
 		if(Menu == qm_bind_menu::EMenu::CUSTOM || pPreset == nullptr || Option.m_LegacyScript)
 		{
 			Add(pTitle);

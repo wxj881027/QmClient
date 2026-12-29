@@ -668,6 +668,9 @@ Add keyframe
 Add latency for antiping (0 to disable)
 == Добавить задержку для антипинга (0 для отключения)
 
+Add marker
+== Добавить маркер
+
 Add one
 == Добавить один
 
@@ -934,9 +937,6 @@ Allow voting to move players to spectators
 
 Allow voting to pause players (instead of moving to spectators)
 == Разрешить голосование за приостановку игроков (вместо перемещения в зрители)
-
-Allows maps to render with more detail
-== Позволяет картам отображаться с большей детализацией
 
 Alpha
 == Альфа
@@ -1793,9 +1793,6 @@ Bar: a thin vertical line between characters
 Base path for HTTPS map download URLs to clients
 == Базовый путь для URL-адресов загрузки карт по HTTPS для клиентов
 
-Base prediction margin
-== Базовый запас предсказания
-
 Basic
 == Основные
 
@@ -2274,7 +2271,7 @@ Capture current as identity
 == Захватить текущий Tee как идентичность
 
 Capture motion and presentation timestamps in memory until exit
-== Capture motion and presentation timestamps in memory until exit
+== Записывать временные метки движения и представления в память до выхода
 
 Capture queue
 == Очередь захвата
@@ -2615,9 +2612,6 @@ Choose default eyes when joining a server
 Choose export name first.
 == Сначала введите имя экспорта.
 
-Choose flag
-== Выбрать флаг
-
 Choose folder
 == Выбрать папку
 
@@ -2944,6 +2938,9 @@ Collapse settings sidebar to an icon-only rail
 
 Collapse sidebar
 == Свернуть боковую панель
+
+Collapse the server browser communities filter card
+== Свернуть карточку фильтра сообществ в браузере серверов
 
 Collect CP %d before teleporting
 == Перед телепортацией активируйте CP %d
@@ -3671,6 +3668,9 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Не удалось сохранить пакет настроек.
 
+Could not save preset. Filter text is invalid or preset storage is full.
+== Не удалось сохранить пресет. Текст фильтра недействителен или хранилище пресетов переполнено.
+
 Could not save title credential
 == Не удалось сохранить данные авторизации
 
@@ -3914,6 +3914,9 @@ Customize the position jump hint
 Customize vote display and interaction
 == Customize vote display and interaction
 
+Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries.
+== Настраивает HUD меню практики и клавишу его вызова. Обычная практика показывает общие пункты, быстрая практика добавляет собственные.
+
 Custom…
 == Пользовательский…
 
@@ -4124,6 +4127,9 @@ Deep freeze tile outline color
 Deep freeze tile outline width
 == Ширина контура блоков глубокого замораживания
 
+Deep freeze/Unfreeze
+== Глубокая заморозка/Снять
+
 Deep unfreeze
 == Глубокое размораживание
 
@@ -4136,8 +4142,8 @@ Deep unfreeze tile outline color
 Deep unfreeze tile outline width
 == Ширина контура блоков глубокого размораживания
 
-Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)
-== Режим Deepfly (0=нормальный, 1=DF, 2=HDF, 3=пользовательский)
+Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)
+== Режим Deepfly (0=нормальный, 1=DF, 2=HDF, 3=пользовательский, 4=PF)
 
 DeepL API
 == DeepL API
@@ -4255,9 +4261,6 @@ Delete folder
 
 Delete group
 == Удалить группу
-
-Delete identity
-== Удалить идентичность
 
 Delete screenshot
 == Удалить скриншот
@@ -4450,6 +4453,9 @@ Disable clipping
 
 Disable fast practice mode
 == Отключить режим быстрой практики
+
+Disable invincibility
+== Отключить неуязвимость
 
 Disabled
 == Отключено
@@ -4649,6 +4655,9 @@ Download
 Download "%s"?
 == Скачать "%s"?
 
+Download available client updates automatically
+== Автоматически скачивать доступные обновления клиента
+
 Download community skins
 == Скачать скины сообщества
 
@@ -4675,6 +4684,12 @@ Download the rank 1 demo for this map
 
 Download update
 == Скачать обновление
+
+Download updates automatically
+== Автоматически скачивать обновления
+
+Download updates automatically is on · turn it off in Settings
+== Автозагрузка обновлений включена · отключается в настройках
 
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 == Загрузка проверена. Нажмите «Выйти и установить», чтобы заменить текущую версию; настройки сохранятся. Если выбрать «Позже», обновление установится при выходе из клиента.
@@ -5171,9 +5186,6 @@ Edit camera
 Edit color
 == Изменить цвета
 
-Edit Entry
-== Редактировать запись
-
 Edit exceeds the 64 KiB limit by %zu bytes.
 == Лимит в 64 KiB превышен на %zu байт.
 
@@ -5275,6 +5287,9 @@ Empty lyrics received. Retrying…
 
 Empty slots still take space, so clear the ones you no longer use.
 == Пустые ячейки тоже занимают место, поэтому очищайте ненужные.
+
+Empty uses system proxy; e.g. http://127.0.0.1:7890
+== Пусто — используется системный прокси; например, http://127.0.0.1:7890
 
 enable
 == включить
@@ -5417,6 +5432,9 @@ Enable each element, then set its position and size; the HUD draws on top of the
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 == Включить глаза эмоций? 1=включено, 0=выключено, -1=выключено.
 
+Enable endless hook
+== Включить бесконечный крюк
+
 Enable enhanced laser effect (glow + pulse animation)
 == Включить улучшенные эффекты лазера (свечение + пульсация)
 
@@ -5485,6 +5503,12 @@ Enable IME border
 
 Enable in-game touch controls
 == Включить сенсорное управление в игре
+
+Enable infinite jump
+== Включить бесконечный прыжок
+
+Enable invincibility
+== Включить неуязвимость
 
 Enable Jelly Tee
 == Включить желе-ти
@@ -5717,6 +5741,9 @@ Enable Zen mode
 Enable/disable infinite hook.
 == Включить/отключить бесконечный крюк
 
+Enable/Disable invincibility
+== Вкл./выкл. неуязвимость
+
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 == Включить/отключить выравнивание квадов. При включении красные линии показывают, как движущиеся квады/точки выравниваются и привязываются к другим
 
@@ -5747,9 +5774,6 @@ End bounce
 End marker of replay slice
 == Конечный маркер фрагмента повтора
 
-Endless hook
-== Бесконечный крюк
-
 Endless hook has been activated
 == Бесконечный крюк активирован
 
@@ -5761,6 +5785,9 @@ Endless hook indicator
 
 Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
 == Стиль индикатора бесконечного крюка (0=символ бесконечности, 1=радужное кольцо)
+
+Endless hook/Remove endless hook
+== Бесконечный крюк/Убрать бесконечный крюк
 
 Endpoint
 == Конечная точка
@@ -5779,9 +5806,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 
 Enter a command and keep the menu under 64 entries.
 == Введите команду и держите меню в пределах 64 записей.
-
-Enter a CP number from 1 to 255.
-== Введите номер CP от 1 до 255.
 
 Enter a folder name
 == Введите имя папки
@@ -5830,6 +5854,12 @@ Enter Username
 
 Enter your sponsor code
 == Введите выданный код спонсора
+
+Enter/Exit fast practice
+== Войти/Выйти из быстрой практики
+
+Enter/Exit solo mode
+== Войти/Выйти из режима соло
 
 Entities
 == Сущности
@@ -5962,6 +5992,9 @@ Exchange (ProRes 422 HQ / MOV)
 
 Exclude
 == Исключить
+
+Excluded from practice menu
+== Исключено из меню практики
 
 Execs itself
 == Вызывает себя через exec
@@ -6377,6 +6410,9 @@ Filter out servers without friends
 Filter out spectators from player count
 == Исключить зрителей из количества игроков
 
+Filter presets
+== Пресеты фильтров
+
 Filter sensitive words
 == Фильтровать чувствительные слова
 
@@ -6385,9 +6421,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == Цвет заблокированных слов в консоли
-
-Find / Next
-== Найти / Далее
 
 Find a map and join a server
 == Найдите карту и подключитесь к серверу
@@ -6653,11 +6686,14 @@ FPM
 FPS
 == FPS
 
+FPS curve
+== Кривая FPS
+
 FPS only
 == Только FPS
 
-FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== Содержимое панели FPS: 0 только FPS, 1 время кадра, 2 сеть и время кадра, 3 время главного потока
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve
+== Содержимое панели FPS: 0 только FPS, 1 время кадра, 2 сеть и время кадра, 3 время главного потока, 4 кривая FPS
 
 Fraction of players needed to pass a vote
 == Доля игроков, необходимая для принятия голосования
@@ -6941,6 +6977,9 @@ Gently follow the camera
 Get all weapons
 == Получить всё оружие
 
+Get/Remove all weapons
+== Получить/Убрать всё оружие
+
 Getting game info
 == Получение информации об игре
 
@@ -7222,6 +7261,9 @@ Grenade launch
 
 Grenade pickup
 == Подбор гранатомёта
+
+Grenade/Remove grenade
+== Граната/Убрать гранату
 
 Ground jump
 == Прыжок с земли
@@ -7604,6 +7646,9 @@ Hold still
 Hold the wheel key to see the selection move; release it to run the highlighted slot.
 == Зажмите клавишу колеса — выбор будет двигаться; отпустите, чтобы сработала подсвеченная ячейка.
 
+Hold to open the practice menu. Fast practice is a superset of the common practice entries.
+== Удерживайте, чтобы открыть меню практики. Быстрая практика включает все пункты обычной практики.
+
 Hook
 == Крюк
 
@@ -7973,6 +8018,9 @@ Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
 == Включать игровой HUD в запись.
 
+Included in practice menu
+== Включено в меню практики
+
 Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)
 == Режим автоперевода входящих сообщений (0=только если сообщение не на целевом языке, 1=всегда переводить)
 
@@ -8029,6 +8077,9 @@ Infinite extension
 
 Infinite hook for super players on/off.
 == Бесконечный крюк для супер-игроков вкл/выкл.
+
+Infinite jump/Remove infinite jump
+== Бесконечный прыжок/Убрать бесконечный прыжок
 
 Infinity symbol
 == Символ бесконечности
@@ -8107,6 +8158,9 @@ Insane
 
 Install a downloaded update when the client exits
 == Устанавливать скачанное обновление при выходе клиента
+
+Install and restart automatically when an update is ready
+== Автоматически устанавливать и перезапускать клиент, когда обновление готово
 
 Install downloaded updates when quitting
 == Устанавливать скачанное обновление при выходе
@@ -8312,6 +8366,9 @@ Jelly strength
 Jetpack
 == Джетпак
 
+Jetpack/Remove jetpack
+== Джетпак/Убрать джетпак
+
 Join
 == Присоединиться
 
@@ -8501,8 +8558,8 @@ Keys for your second tee: switching to it, making it jump, fire or hook, and cop
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == Клавиши открытия чата, командного чата и команд, а также голосового чата и повтора последней строки.
 
-Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
-== Клавиши для открытия встроенных меню биндов «Личность», «Чат», «Ресурсы» и «Пользовательский».
+Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu.
+== Клавиши для открытия встроенных пресетов меню привязок: личность, чат, ресурсы, пользовательский и меню практики.
 
 Keys that select each weapon and step to the next or previous one.
 == Клавиши выбора оружия и перехода к следующему или предыдущему.
@@ -8627,6 +8684,9 @@ Laser Size/Thickness (percentage, 100=default)
 Laser style
 == Стиль лазера
 
+Laser/Remove laser
+== Лазер/Убрать лазер
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == Ваши собственные лазеры могут попасть в вас и притянуть к точке отскока (как в DDRace Beta)
 
@@ -8737,6 +8797,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 
 Leave the pose session
 == Покинуть сеанс поз
+
+Left click to include, right click to exclude
+== Левый клик — включить, правый клик — исключить
 
 Left jump
 == Левый прыжок
@@ -8914,6 +8977,12 @@ Literal
 
 Live director
 == Прямой режиссёр
+
+Live freeze
+== Живая заморозка
+
+Live freeze/Unfreeze
+== Живая заморозка/Снять
 
 Live speedup label colors
 == Динамические цвета меток ускорителей
@@ -9236,14 +9305,29 @@ Manual Steam path is invalid; using automatic detection
 Manual target
 == Ручная цель
 
+Manual update proxy
+== Ручной прокси для обновлений
+
+Manual update proxy address; empty follows the system proxy
+== Адрес ручного прокси для обновлений; пусто — следовать системному прокси
+
 Map
 == Карта
 
 Map and environment
 == Карта и окружение
 
-Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)
-== Битовая маска фильтра категорий сложности в браузере карт (биты 0-14, см. map_vote_difficulty.h)
+Map browser boolean filter exclude bitmask (see browser_filter.h)
+== Битовая маска исключения булевых фильтров в браузере карт (см. browser_filter.h)
+
+Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)
+== Битовая маска исключения категорий сложности в браузере карт (биты 0-17, правый клик по чипам фильтра)
+
+Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)
+== Битовая маска фильтра категорий сложности в браузере карт (биты 0-17, см. map_vote_difficulty.h)
+
+Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)
+== Битовая маска исключения звёзд сложности в браузере карт (биты 1-5, правый клик по чипам фильтра)
 
 Map browser difficulty star filter bitmask (bits 1-5)
 == Битовая маска фильтра сложности по звёздам в браузере карт (биты 1-5)
@@ -9731,6 +9815,9 @@ Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 == Минуты для сохранения повтора в меню ESC
 
+Mirror
+== Зеркало
+
 Misc
 == Разное
 
@@ -9859,6 +9946,9 @@ Moved %d files to the new directory
 
 Movement
 == Движение
+
+Movement & abilities
+== Движение и способности
 
 Moves to the point with x/y-coordinates ii
 == Перемещает в точку с координатами x/y ii
@@ -10295,6 +10385,9 @@ Ninja pickup
 Ninja slash
 == Удар ниндзя
 
+Ninja/Remove ninja
+== Ниндзя/Убрать ниндзя
+
 No
 == Нет
 
@@ -10321,9 +10414,6 @@ No audio issues detected
 
 No buttons match your filter criteria
 == Нет кнопок, соответствующих вашему фильтру
-
-No cached replays. Search and download from Map replays.
-== В кэше нет повторов. Найдите и скачайте их в разделе «Повторы карты».
 
 No callable peer found
 == Вызываемый пир не найден
@@ -10507,6 +10597,9 @@ No preview
 
 No rank 1 replay was found for this map
 == Реплей ранга 1 для этой карты не найден
+
+No Rank 1 replays cached yet. Search and download from the Rank 1 page.
+== Реплеи ранга 1 ещё не сохранены в кэше. Найдите и скачайте их на странице ранга 1.
 
 No reason given
 == Причина не указана
@@ -10715,6 +10808,9 @@ Official
 Official community links
 == Официальные ссылки сообщества
 
+Official GitHub
+== Официальный GitHub
+
 Official site: DDNet.org
 == Официальный сайт: DDNet.org
 
@@ -10765,9 +10861,6 @@ Online
 
 Online friends
 == Друзья онлайн
-
-Online Players
-== Игроки онлайн
 
 Only .wv files are supported right now.
 == Сейчас поддерживаются только файлы .wv.
@@ -11378,6 +11471,9 @@ Pet Skin:
 Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 == Питомцы чисто косметические: отключите их, если лишняя отрисовка снижает производительность.
 
+PF
+== PF
+
 Phrase
 == Фраза
 
@@ -11903,6 +11999,15 @@ Position Y
 Position:
 == Позиция:
 
+Practice HUD
+== HUD практики
+
+Practice menu
+== Меню практики
+
+Practice menu hidden entries bitmask
+== Битовая маска скрытых пунктов меню практики
+
 Practice mode can't be enabled in team 0 mode.
 == Режим тренировки нельзя включить в режиме команды 0.
 
@@ -12043,9 +12148,6 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == Нажмите F2, войдите и выполните: change_map map_name
-
-Press window
-== Окно нажатий
 
 Press your kill key %d times quickly to confirm
 == Для подтверждения быстро нажмите клавишу самоубийства %d раз
@@ -12698,8 +12800,14 @@ Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
 == Случайный цвет игрока (0 = все, 1 = тело, 2 = ноги, 3 = скин, 4 = флаг) пример: 0011 = случайный скин и флаг [цифра — позиция]
 
+Rank 1 demo already cached under 'Rank 1 replays': %s
+== Реплей ранга 1 уже сохранён в «Rank 1 replays»: %s
+
 Rank 1 demo downloaded to '%s'
 == Демо ранга 1 загружено в '%s'
+
+Rank 1 replays
+== Реплеи ранга 1
 
 Rank ghost loaded: %s, %s s. It follows your current run.
 == Ghost ранга загружен: %s, %s с. Следует за текущим прохождением.
@@ -12772,9 +12880,6 @@ Rank ghost: the downloaded replay is not a valid demo
 
 Rank ghost: the replay has an invalid run range
 == Ghost ранга: у реплея недопустимый диапазон прохождения
-
-Rank ghost: the replay list is empty or malformed
-== Ghost ранга: список реплеев пуст или повреждён
 
 Rank ghost: this replay has no playable tee
 == Призрак Rank 1: в этом повторе нет воспроизводимого Tee
@@ -12874,6 +12979,9 @@ Record to a file
 
 Recorder FPS
 == Частота кадров записи
+
+Recording
+== Запись
 
 Red
 == Красный
@@ -13064,6 +13172,9 @@ Remove chat
 Remove clan name from list
 == Удалить название клана из списка
 
+Remove endless hook
+== Убрать бесконечный крюк
+
 Remove friend
 == Удалить друга
 
@@ -13076,17 +13187,35 @@ Remove from history
 Remove from queue
 == Удалить из очереди
 
+Remove grenade
+== Убрать гранату
+
+Remove infinite jump
+== Убрать бесконечный прыжок
+
 Remove Item
 == Удалить элемент
 
+Remove jetpack
+== Убрать джетпак
+
+Remove laser
+== Убрать лазер
+
 Remove Logo
 == Удалить логотип
+
+Remove ninja
+== Убрать ниндзя
 
 Remove right to vote from player with client ID
 == Лишить права голоса игрока с ID клиента
 
 Remove right to vote from player with IP address
 == Лишить права голоса игрока с IP-адресом
+
+Remove shotgun
+== Убрать дробовик
 
 Removed %s from friends
 == %s удален из друзей
@@ -13225,9 +13354,6 @@ Renders a live preview of the current chat appearance.
 
 Renders the demo that is currently playing into a video file. It runs as fast as the encoder allows instead of in real time, so a five-minute demo usually finishes in tens of seconds.
 == Рендерит текущий демо-файл в видео. Экспорт идёт не в реальном времени, а на максимальной скорости кодировщика, поэтому пятиминутное демо обычно готово за десятки секунд.
-
-Renders your frame rate in the top right
-== Отображает частоту кадров в правом верхнем углу
 
 Repeat message
 == Повторить сообщение
@@ -13481,6 +13607,12 @@ Restart in x seconds (0 = abort)
 Restart the client
 == Перезапустить клиент
 
+Restart to update automatically
+== Автоматически перезапускать для обновления
+
+Restart to update automatically is on · turn it off in Settings
+== Автоперезапуск для обновления включён · отключается в настройках
+
 Restarting. Please wait…
 == Перезапуск. Пожалуйста, подождите…
 
@@ -13535,6 +13667,9 @@ Retry remote stats
 Retrying…
 == Повторная попытка…
 
+Return to last teleport
+== Вернуться к последнему телепорту
+
 Return to respawn point
 == Вернуться к точке возрождения
 
@@ -13576,9 +13711,6 @@ Rewind / Fast forward
 
 Rewind practice world
 == Откатить мир практики
-
-Rifle
-== Винтовка
 
 Rifle Laser Inner Color
 == Внутренний цвет лазера винтовки
@@ -13796,6 +13928,9 @@ Save player names in replay
 Save PNG copy
 == Сохранить копию PNG
 
+Save practice ghost
+== Сохранить призрак практики
+
 Save replay of best time per game
 == Сохранять запись лучшего времени за игру
 
@@ -13828,6 +13963,9 @@ Save the current team
 
 Save the file first
 == Сначала сохраните файл
+
+Save the line you just ran as a practice ghost group.
+== Сохраняет только что пройденную линию как группу призраков практики.
 
 Save the team as %s
 == Сохранить команду как %s
@@ -14189,12 +14327,6 @@ Self and friends
 Self only
 == Отправить
 
-Self-kill off
-== Выключить самоубийство
-
-Self-kill on
-== Включить самоубийство
-
 Self-kill protection disabled
 == Защита от самоубийства отключена
 
@@ -14299,6 +14431,9 @@ Server browser content column order (comma separated ids: community,name,map,dif
 
 Server browser exclude string
 == Строка исключения в браузере серверов
+
+Server browser filter presets (JSON)
+== Пресеты фильтров браузера серверов (JSON)
 
 Server browser filter string
 == Строка фильтра в браузере серверов
@@ -14446,6 +14581,9 @@ Set team for a player (spectators = -1, game = 0)
 
 Set the missing clip points before exporting.
 == Задайте недостающие точки фрагментов перед экспортом.
+
+Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state.
+== Задайте клавишу вызова и перетаскивайте или нажимайте пункты между двумя списками, чтобы включить или скрыть их. Парные команды вроде входа/выхода из режима соло используют один переключаемый пункт, название которого следует текущему состоянию.
 
 Set timeout protection code s
 == Установить код защиты от тайм-аута s
@@ -14602,6 +14740,9 @@ Shotgun Laser Outline Color
 
 Shotgun laser outline color
 == Цвет контура лазера дробовика
+
+Shotgun/Remove shotgun
+== Дробовик/Убрать дробовик
 
 Show %s group
 == Показать группу %s
@@ -14801,9 +14942,6 @@ Show default flag in scoreboard
 Show default mod rules.
 == Показывать правила мода по умолчанию.
 
-Show direction key indicators above rank ghost members in view mode
-== Показывать индикаторы клавиш направления над участниками ghost ранга в режиме просмотра
-
 Show dotted map route debug
 == Показывать отладку точечного маршрута карты
 
@@ -14944,9 +15082,6 @@ Show generated skin outline for other tees
 
 Show ghost
 == Показать призрак
-
-Show ghost direction
-== Показывать направление призрака
 
 Show Gores ahead/behind Tee panel
 == Показывать панель Tee впереди и позади в Gores
@@ -17135,6 +17270,9 @@ Teleport tile outline width
 Teleport to cursor
 == Переместить к курсору
 
+Teleport to finish
+== Телепорт к финишу
+
 Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)
 == Телепортироваться из заморозки, если включён режим автоспасения; в противном случае установит позицию для спасения, если на земле, и телепортирует из заморозки, если нет (используйте sv_rescue 1 для включения этой функции)
 
@@ -17323,6 +17461,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 
 The FPS at which the recorder should record replay.
 == FPS, с которым рекордер должен записывать повтор.
+
+The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice.
+== Список скрытых пунктов хранится в qm_practice_menu_hidden и действует для обычной и быстрой практики.
 
 The identity menu is full.
 == Меню идентичностей заполнено.
@@ -17741,9 +17882,6 @@ Title bob wavelength in pixels
 Title color
 == Цвет титула
 
-Title display
-== Отображение титулов
-
 Title light sweep speed in 1/100 row per second (0 = off)
 == Скорость блика титула в 1/100 строки в секунду (0 = выкл.)
 
@@ -17864,6 +18002,9 @@ Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
 == Включить или выключить переключатель на указанное время (или бессрочно по умолчанию)
 
+Toggle practice timer
+== Переключить таймер практики
+
 Toggle receiving whispers
 == Переключить приём шёпота
 
@@ -17963,9 +18104,6 @@ Toolbox page
 Tools
 == Инструменты
 
-Tooltip preview
-== Предпросмотр подсказки
-
 Tooltips
 == Подсказки
 
@@ -18003,7 +18141,7 @@ Total: %d save(s)
 == Всего: %d сохранений
 
 Trace movement and cursor input to the first affected present
-== Trace movement and cursor input to the first affected present
+== Отслеживать перемещение и ввод курсора до первого затронутого представления
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Измерение GPU Tracy: принудительно однопоточная запись команд для целостности trace
@@ -18179,8 +18317,8 @@ Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
 == Отключите, чтобы играть как обычно. Настройка применяется сразу, без перезапуска клиента.
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Отключите «Показывать призрак основного мира», чтобы скрыть всех Tee сервера, включая других игроков. Когда этот параметр включён, их видимость можно менять ползунком непрозрачности. Чтобы назначить клавиши командам из меню тренировки, откройте «Быстрая тренировка» в разделе «Управление».
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu.
+== Отключите «Показывать призрак основного мира», чтобы скрыть всех Tee с сервера, включая других игроков; при включении ползунок непрозрачности задаёт их видимость. В разделе «Управление» откройте «Быстрая практика», чтобы назначить клавишу меню практики и команды из меню практики.
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == Включите автоперевод входящих сообщений, выберите сервис перевода, задайте язык перевода и нажмите «Проверить перевод».
@@ -18461,6 +18599,9 @@ Underscore: a line under the character that follows
 Undo deep freeze
 == Снять глубокую заморозку
 
+Undo live freeze
+== Снять живую заморозку
+
 Unexpected map upload response.
 == Неожиданный ответ при загрузке карты.
 
@@ -18650,6 +18791,9 @@ Update channel
 Update channel: -1 follow the installed build, 0 stable, 1 preview
 == Канал обновлений: -1 — как у установленной сборки, 0 — стабильный, 1 — предварительный
 
+Update download source: 0 automatic, 1 official GitHub, 2 mirror
+== Источник загрузки обновлений: 0 автоматически, 1 официальный GitHub, 2 зеркало
+
 Update failed
 == Ошибка обновления
 
@@ -18667,6 +18811,9 @@ Update or add a specific war group
 
 Update ready to install
 == Обновление готово к установке
+
+Update source
+== Источник обновлений
 
 Update sources are temporarily unavailable
 == Источники обновлений временно недоступны
@@ -18737,6 +18884,9 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == Использовать 12-часовой формат для местного времени
 
+Use a proxy for update downloads
+== Использовать прокси для загрузки обновлений
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Использовать альтернативное сглаживание антипинга, несовместимо с cl_antiping_smooth
 
@@ -18757,9 +18907,6 @@ Use current map as background
 
 Use current name
 == Использовать текущее имя
-
-Use current skin and colors
-== Использовать текущий скин и цвета
 
 Use custom chat bubble colors
 == Использовать свои цвета пузырей чата
@@ -18838,6 +18985,9 @@ Use pre-input to predict other players for more accurate input prediction
 
 Use procedural ring pipeline
 == Использовать процедурный конвейер колец
+
+Use proxy for updates
+== Использовать прокси для обновлений
 
 Use public word filter
 == Использовать общий фильтр слов
@@ -19618,6 +19768,9 @@ Word list must be UTF-8 text without NUL characters.
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == Рабочие потоки, преобразующие захваченные кадры в пиксельный формат энкодера. Для большинства CPU достаточно 2–4; больше помогает только при быстром энкодере.
+
+World & teleport
+== Мир и телепорт
 
 World lyrics
 == Текст песни в игровом мире
@@ -20444,14 +20597,6 @@ Block
 == Блокировать
 
 [Self-kill protection]
-Only client-initiated K / kill is affected; server commands and map deaths are not.
-== Затрагиваются только K / kill, отправленные клиентом; команды сервера и смерть на карте не блокируются.
-
-[Self-kill protection]
-Press kill 3 times within the window to confirm; the count resets when the window expires.
-== Нажмите kill 3 раза в пределах окна для подтверждения; по истечении окна счётчик сбрасывается.
-
-[Self-kill protection]
 Self-kill protection: off
 == Защита от самоубийства: выкл.
 
@@ -20462,10 +20607,6 @@ Self-kill protection: on
 [Self-kill protection]
 Toggle: Self-kill protection
 == Переключить: защита от самоубийства
-
-[Self-kill protection]
-Triple press
-== Три нажатия
 
 [Settings tab]
 Gameplay

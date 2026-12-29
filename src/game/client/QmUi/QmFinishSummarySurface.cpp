@@ -161,7 +161,8 @@ try
 	Draw.m_Alpha = Alpha;
 	Draw.m_TopPinch = Style.m_Pinch;
 	Draw.m_TopShade = Style.m_TopShade;
-	Draw.m_EdgeFeather = std::max(PixelSize.x, PixelSize.y) * 1.25f;
+	Draw.m_EdgeFeather = std::max(PixelSize.x, PixelSize.y) * ROUNDED_SURFACE_EDGE_FEATHER;
+	Draw.m_EdgeFeatherCentered = true;
 	Draw.m_TiltX = MotionLevel > 0 && Style.m_DrawBackground ? Style.m_TiltX : 0.0f;
 	Draw.m_TiltY = MotionLevel > 0 && Style.m_DrawBackground ? Style.m_TiltY : 0.0f;
 	Draw.m_NativeTextureCoordinates = true;

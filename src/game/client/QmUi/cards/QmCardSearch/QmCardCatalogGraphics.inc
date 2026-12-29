@@ -2,7 +2,6 @@
 namespace
 {
 	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_deck_graphics_display[] = {
-		{Localizable("Allows maps to render with more detail"), nullptr, "允许地图渲染更多细节"},
 		{Localizable("Compatibility mode"), nullptr, "兼容模式"},
 		{Localizable("FSAA samples"), nullptr, "全屏抗锯齿（FSAA）采样倍数"},
 		{Localizable("Graphics card"), nullptr, "显卡"},
@@ -23,7 +22,6 @@ namespace
 		{Localizable("Follow display"), nullptr, "跟随显示器"},
 		{Localizable("Custom"), nullptr, "自定义"},
 		{Localizable("Unlimited"), nullptr, "不限"},
-		{Localizable("Renders your frame rate in the top right"), nullptr, "在右上角显示帧率"},
 		{Localizable("Screen"), nullptr, "屏幕"},
 		{Localizable("V-Sync"), nullptr, "垂直同步"},
 		{Localizable("auto"), nullptr, "自动"},
@@ -45,7 +43,7 @@ namespace
 		{nullptr, "gfx_vsync", nullptr},
 		{Localizable("Panel opacity"), "qm_monitoring_hud_opacity", "面板不透明度 调试图表 性能曲线"},
 		{Localizable("Show FPS"), "cl_show_perf", "显示 FPS 性能曲线"},
-		{nullptr, "qm_monitoring_hud_content", "图表显示内容 帧时间"},
+		{nullptr, "qm_monitoring_hud_content", "图表显示内容 帧时间 FPS 曲线 曲线图"},
 		{nullptr, "qm_background_refresh_mode", nullptr},
 		{nullptr, "qm_graphics_mode", nullptr},
 		{nullptr, "qm_vulkan_api_version", nullptr},
@@ -125,7 +123,6 @@ namespace
 		{Localizable("Underscore: a line under the character that follows"), nullptr, "下划线：画在下一个字符下方的一条线"},
 		{nullptr, "qm_text_caret_style", nullptr},
 		{nullptr, "qm_ui_motion_level", nullptr},
-		{Localizable("Tooltip preview"), nullptr, "提示气泡预览"},
 	};
 	QM_CARD_SEARCH_REGISTER("deck:graphics-interaction", deck_graphics_interaction);
 }

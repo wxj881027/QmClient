@@ -111,6 +111,33 @@ TEST(QmRankListLayout, NameShareIsClampedToUnitInterval)
 	EXPECT_FLOAT_EQ(Columns[ERankListColumn::STATE], 500.0f);
 }
 
+TEST(QmRankListLayout, TaskProgressBarIsFixedWidthAndSitsRightOfText)
+{
+	const auto Layout = qmclient::rank_demo::LayoutRankTaskProgress(252.0f, 24.0f, 8.0f);
+	EXPECT_FLOAT_EQ(Layout.m_BarWidth, qmclient::rank_demo::RANK_TASK_BAR_WIDTH);
+	EXPECT_FLOAT_EQ(Layout.m_BarHeight, qmclient::rank_demo::RANK_TASK_BAR_HEIGHT);
+	EXPECT_FLOAT_EQ(Layout.m_TextWidth, 252.0f - 8.0f - qmclient::rank_demo::RANK_TASK_BAR_WIDTH);
+	EXPECT_FLOAT_EQ(Layout.m_BarX, Layout.m_TextWidth + 8.0f);
+	EXPECT_FLOAT_EQ(Layout.m_BarX + Layout.m_BarWidth, 252.0f);
+	EXPECT_FLOAT_EQ(Layout.m_BarY, (24.0f - qmclient::rank_demo::RANK_TASK_BAR_HEIGHT) * 0.5f);
+}
+
+TEST(QmRankListLayout, TaskProgressLayoutClampsNarrowAndShortCells)
+{
+	const std::array<float, 5> aWidths = {0.0f, 10.0f, 96.0f, 100.0f, 120.0f};
+	for(const float Width : aWidths)
+	{
+		const auto Layout = qmclient::rank_demo::LayoutRankTaskProgress(Width, 2.0f, 8.0f);
+		EXPECT_GE(Layout.m_TextWidth, 0.0f);
+		EXPECT_GE(Layout.m_BarX, Layout.m_TextWidth);
+		EXPECT_GE(Layout.m_BarWidth, 0.0f);
+		EXPECT_LE(Layout.m_BarX + Layout.m_BarWidth, Width);
+		EXPECT_LE(Layout.m_BarWidth, qmclient::rank_demo::RANK_TASK_BAR_WIDTH);
+		EXPECT_EQ(Layout.m_BarHeight, 2.0f);
+		EXPECT_EQ(Layout.m_BarY, 0.0f);
+	}
+}
+
 TEST(QmRankListLayout, ToolbarPlacesSearchLeftOfRefreshAndFolderRightmost)
 {
 	CUIRect Row = {0.0f, 0.0f, 600.0f, 40.0f};

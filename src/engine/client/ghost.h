@@ -6,7 +6,6 @@
 #include <engine/ghost.h>
 
 #include <cstdint>
-#include <optional>
 
 class IStorage;
 
@@ -69,12 +68,11 @@ private:
 	CFileOperations *m_pOperations;
 	bool m_WriteError = false;
 
-	alignas(uint32_t) char m_aBuffer[MAX_CHUNK_SIZE];
-	alignas(uint32_t) char m_aBufferTemp[MAX_CHUNK_SIZE];
-	char *m_pBufferPos;
-	const char *m_pBufferEnd;
+	alignas(uint32_t) unsigned char m_aBuffer[MAX_CHUNK_SIZE];
+	size_t m_BufferUsed;
 	int m_BufferNumItems;
-	std::optional<CGhostItem> m_LastItem;
+	int m_BufferType;
+	size_t m_BufferItemSize;
 
 	void ResetBuffer();
 	bool FlushChunk();
@@ -100,30 +98,17 @@ public:
 
 class CGhostLoader : public IGhostLoader
 {
-	IOHANDLE m_File;
+	// Rust `.gho` 解码句柄；主线程按项消费，不保留任何压缩/差分状态。
+	void *m_pRustFile = nullptr;
+	size_t m_RustItemIndex = 0;
+	bool m_RustPending = false;
 	char m_aFilename[IO_MAX_PATH_LENGTH];
 	class IStorage *m_pStorage;
-
-	CGhostHeader m_Header;
 	CGhostInfo m_Info;
-
-	alignas(uint32_t) char m_aBuffer[MAX_CHUNK_SIZE];
-	alignas(uint32_t) char m_aBufferTemp[MAX_CHUNK_SIZE];
-	char *m_pBufferPos;
-	const char *m_pBufferEnd;
-	int m_BufferNumItems;
-	int m_BufferCurItem;
-	int m_BufferPrevItem;
-	std::optional<CGhostItem> m_LastItem;
-
-	void ResetBuffer();
-	IOHANDLE ReadHeader(CGhostHeader &Header, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc, bool LogMapMismatch) const;
-	bool ValidateHeader(const CGhostHeader &Header, const char *pFilename, int64_t FileSize) const;
-	bool CheckHeaderMap(const CGhostHeader &Header, const char *pFilename, const char *pMap, const SHA256_DIGEST &MapSha256, unsigned MapCrc, bool LogMapMismatch) const;
-	bool ReadChunk(int *pType);
 
 public:
 	CGhostLoader();
+	~CGhostLoader() override;
 
 	void Init(IStorage *pStorage = nullptr);
 

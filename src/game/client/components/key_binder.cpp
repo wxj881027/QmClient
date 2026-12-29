@@ -9,10 +9,13 @@
 #include <game/client/QmUi/UiSurfaceText.h>
 #include <game/client/QmUi/UiTokens.h>
 #include <game/client/components/binds.h>
+#include <game/client/components/qmclient/bind_editor.h>
 #include <game/client/gameclient.h>
 #include <game/client/qm_icon.h>
 #include <game/client/ui.h>
 #include <game/localization.h>
+
+#include <string>
 
 using namespace FontIcons;
 
@@ -32,7 +35,7 @@ bool CKeyBinder::OnInput(const IInput::CEvent &Event)
 	return true;
 }
 
-CKeyBinder::CKeyReaderResult CKeyBinder::DoKeyReader(CButtonContainer *pReaderButton, CButtonContainer *pClearButton, const CUIRect *pRect, const CBindSlot &CurrentBind, bool Activate, float FontSize)
+CKeyBinder::CKeyReaderResult CKeyBinder::DoKeyReader(CButtonContainer *pReaderButton, CButtonContainer *pClearButton, const CUIRect *pRect, const CBindSlot &CurrentBind, bool Activate, float FontSize, const char *pCommand)
 {
 	CUiScopedGaussianBlurSuppression GaussianBlurSuppression(Ui());
 	CKeyReaderResult Result = {CurrentBind, false};
@@ -94,8 +97,11 @@ CKeyBinder::CKeyReaderResult CKeyBinder::DoKeyReader(CButtonContainer *pReaderBu
 		}
 	}
 
+	// 显示名走统一格式化；配置里的原始 token 留给悬浮提示，方便照抄 bind 命令。
+	const bool Capturing = m_Reader.Owns(pReaderButton) && m_Reader.IsCapturing();
 	char aBuf[64];
-	if(m_Reader.Owns(pReaderButton) && m_Reader.IsCapturing())
+	char aRawKeyName[64] = {};
+	if(Capturing)
 	{
 		str_copy(aBuf, Localize("Press a key…"));
 	}
@@ -105,10 +111,23 @@ CKeyBinder::CKeyReaderResult CKeyBinder::DoKeyReader(CButtonContainer *pReaderBu
 	}
 	else
 	{
-		GameClient()->m_Binds.GetKeyBindName(Result.m_Bind.m_Key, Result.m_Bind.m_ModifierMask, aBuf, sizeof(aBuf));
+		GameClient()->m_Binds.GetKeyBindName(Result.m_Bind.m_Key, Result.m_Bind.m_ModifierMask, aRawKeyName, sizeof(aRawKeyName));
+		const std::string DisplayName = qm_bind_editor::FormatStandardBindKeyName(Result.m_Bind.m_Key, Result.m_Bind.m_ModifierMask, aRawKeyName);
+		str_copy(aBuf, DisplayName.c_str(), sizeof(aBuf));
 	}
 
-	if(m_Reader.Owns(pReaderButton) && m_Reader.IsCapturing())
+	// 空键位没有 token 可写 bind 命令，不挂提示；捕获中让位于 “Press a key…”。
+	if(!Capturing && Result.m_Bind.m_Key != KEY_UNKNOWN)
+	{
+		const char *pHintCommand = pCommand;
+		if(pHintCommand == nullptr || pHintCommand[0] == '\0')
+			pHintCommand = GameClient()->m_Binds.Get(Result.m_Bind);
+		const std::string Hint = qm_bind_editor::FormatBindCommandHint(aRawKeyName, pHintCommand != nullptr ? pHintCommand : "");
+		GameClient()->m_Tooltips.DoToolTipForRect(pReaderButton, &KeyReaderButton, Hint.c_str());
+		GameClient()->m_Tooltips.DoToolTipForRect(pClearButton, &ClearButton, Localize("Clear"));
+	}
+
+	if(Capturing)
 		DrawRoundedSurface(Ui(), KeyReaderButton, ColorRGBA(0.0f, 1.0f, 0.0f, 0.4f), ColorRGBA(), 5.0f, 0.0f, IGraphics::CORNER_L);
 	CUIRect Label;
 	KeyReaderButton.HMargin(1.0f, &Label);

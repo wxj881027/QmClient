@@ -134,7 +134,7 @@ namespace
 		},
 		{
 			"deck:controls-bind-menu",
-			Localizable("Keys that open each built-in bind menu preset: identity, chat, assets, and custom."),
+			Localizable("Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu."),
 			Localizable("Click the key field beside a menu name and press the key you want to hold or trigger it."),
 			Localizable("This groups the +bindmenu shortcuts in one place instead of scattering them into Custom."),
 		},
@@ -165,7 +165,7 @@ namespace
 		{
 			"deck:controls-fast-practice",
 			Localizable("Runs your own copy of the map while the server keeps your real Tee where you entered, with a run timer and keys for the practice commands."),
-			Localizable("Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu."),
+			Localizable("Turn off \"Show main-world ghost\" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu."),
 			Localizable("Only your own copy of the world is simulated: other players are server-side Tees, so switches you hit do not affect them. The ghost toggle and opacity apply to them too."),
 		},
 		{
@@ -361,6 +361,12 @@ namespace
 			Localizable("Empty slots still take space, so clear the ones you no longer use."),
 		},
 		{
+			"deck:tclient-bind-wheel-practice",
+			Localizable("Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries."),
+			Localizable("Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state."),
+			Localizable("The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice."),
+		},
+		{
 			"deck:tclient-bind-wheel-preview",
 			Localizable("Shows the bind wheel layout and which slot is currently selected."),
 			Localizable("Hold the wheel key to see the selection move; release it to run the highlighted slot."),
@@ -407,6 +413,12 @@ namespace
 			Localizable("Maintains the list of hostile players and groups plus the rules used to display them."),
 			Localizable("Add players or groups, then choose which markers and chat highlights apply to them."),
 			Localizable("The list only affects your client and is not shared with other players."),
+		},
+		{
+			"deck:tee-glint",
+			Localizable("Adds outlines, glow, motion blur and flowing colors to local weapons, particles, pointers and the hook chain."),
+			Localizable("Pick a \"Target\", turn on \"Outline and glow\", then use \"Render preset\" or \"Advanced options\" to tune \"Color\", \"Outline\" and \"Flow\"."),
+			Localizable("Glint is rendered only on your client, so other players do not see it and server gameplay is unchanged."),
 		},
 		{
 			"deck:tee-glow",

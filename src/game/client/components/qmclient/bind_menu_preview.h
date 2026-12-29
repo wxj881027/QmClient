@@ -17,6 +17,8 @@ namespace qm_bind_menu_preview
 		const char *m_pCommand = "";
 		const qm_wheel_presets::SPreset *m_pPreset = nullptr;
 		bool m_LegacyScript = false;
+		// 练习菜单分组标题；为空时面板按未分组网格排布。
+		const char *m_pCategory = nullptr;
 	};
 
 	void RenderOption(CUi *pUi, CGameClient *pGameClient, const CUIRect &Rect, qm_bind_menu::EMenu Menu,

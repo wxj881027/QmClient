@@ -165,7 +165,6 @@ void CMod::OnFire(bool Pressed)
 	const auto &Player = GameClient()->m_aClients[LocalClientId];
 	if(!Player.m_Active)
 		return;
-	// Find person who we have shot
 	const CGameClient::CClientData *pBestClient = nullptr;
 	float BestClientScore = -INFINITY;
 	if(GameClient()->m_Snap.m_SpecInfo.m_Active || Player.m_Team == TEAM_SPECTATORS)

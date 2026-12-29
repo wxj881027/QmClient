@@ -169,7 +169,6 @@ void CPieMenu::ExecuteOption(EMenuOption Option)
 	}
 	case EMenuOption::WHISPER:
 	{
-		// Open chat with whisper command
 		char aBuf[256];
 		str_format(aBuf, sizeof(aBuf), "/w \"%s\" ", pPlayerName);
 		GameClient()->m_Chat.EnableMode(0);
@@ -178,7 +177,6 @@ void CPieMenu::ExecuteOption(EMenuOption Option)
 	}
 	case EMenuOption::MENTION:
 	{
-		// Insert player name in chat (for @mention)
 		char aBuf[256];
 		str_format(aBuf, sizeof(aBuf), "%s: ", pPlayerName);
 		GameClient()->m_Chat.EnableMode(0);
@@ -187,7 +185,6 @@ void CPieMenu::ExecuteOption(EMenuOption Option)
 	}
 	case EMenuOption::COPY_SKIN:
 	{
-		// Copy player skin to local config (supports both main player and dummy)
 		const auto &TargetClient = GameClient()->m_aClients[m_TargetClientId];
 		const bool IsDummy = g_Config.m_ClDummy != 0;
 
@@ -208,7 +205,6 @@ void CPieMenu::ExecuteOption(EMenuOption Option)
 	}
 	case EMenuOption::SWAP:
 	{
-		// Check if target is in the same team
 		const int LocalClientId = GameClient()->m_aLocalIds[g_Config.m_ClDummy];
 		int LocalTeam = GameClient()->m_Teams.Team(LocalClientId);
 		int TargetTeam = GameClient()->m_Teams.Team(m_TargetClientId);

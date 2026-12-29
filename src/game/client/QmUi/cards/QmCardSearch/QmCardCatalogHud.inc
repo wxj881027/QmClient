@@ -274,7 +274,6 @@ namespace
 		{Localizable("Separate Dynamic Island"), nullptr, "独立灵动岛 歌词附岛"},
 		{Localizable("Show lyrics in Dynamic Island"), nullptr, "将歌词显示在灵动岛内"},
 		{Localizable("Translation only"), nullptr, "仅译文"},
-		{Localizable("Turn on LX Music open API"), nullptr, "开启 LX Music 开放 API"},
 		{nullptr, "qm_lyrics", nullptr},
 		{nullptr, "qm_lyrics_in_media_island", nullptr},
 		{nullptr, "qm_lyrics_island_follow_width", nullptr},

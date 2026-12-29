@@ -13,6 +13,9 @@
 #include <game/client/QmUi/QmCardRegistry.h>
 #include <game/client/QmUi/SettingsContentLayout.h>
 #include <game/client/QmUi/SettingsPageLayout.h>
+#include <game/client/QmUi/SettingsRow.h>
+#include <game/client/QmUi/SettingsRowControl.h>
+#include <game/client/QmUi/SettingsRowInput.h>
 #include <game/client/QmUi/SettingsRowReveal.h>
 #include <game/client/QmUi/UiButtons.h>
 #include <game/client/QmUi/UiForms.h>
@@ -33,7 +36,6 @@ namespace qm_card_catalog
 		CMenus *pMenus = Ctx.m_pMenus;
 		const auto &Metrics = Ctx.m_Metrics;
 		CSettingsContentLayoutFlow Flow(Content);
-		CUIRect Row;
 		SLabelProperties LabelProps;
 		LabelProps.m_DisallowNewline = true;
 		LabelProps.m_StopAtEnd = true;
@@ -41,44 +43,60 @@ namespace qm_card_catalog
 		const float ParentGap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
 		if(ShowEnable)
 		{
-			if(Flow.Control("screenshot-watermark", Metrics.m_LineHeight, Row) &&
-				pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), g_Config.m_QmScreenshotWatermark, &Row, LabelProps, true, Metrics.m_BodySize))
-				g_Config.m_QmScreenshotWatermark ^= 1;
+			CMenus::SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmScreenshotWatermark != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmScreenshotWatermark;
+			Spec.m_pConfigValue = &g_Config.m_QmScreenshotWatermark;
+			Spec.m_pOverrideValue = &g_Config.m_QmScreenshotWatermark;
+			Spec.m_LabelProps = LabelProps;
+			Spec.m_FontSize = Metrics.m_BodySize;
+			pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), Metrics.m_LineHeight, Spec);
 		}
 		// 从属行统一走公共显隐组件：关闭父项时平滑收起，下面的内容跟着让位。
-		if(const auto WatermarkRows = SettingsDependentRows::Reveal("screenshot-watermark-details", pMenus, Flow, g_Config.m_QmScreenshotWatermark != 0))
+		if(const auto WatermarkRows = qm_settings_row::RevealGroup("screenshot-watermark-details", pMenus, Flow, g_Config.m_QmScreenshotWatermark != 0))
 		{
 			const auto DoToggle = [&](int *pOption, const char *pId, const char *pText) {
-				if(Flow.Control(pId, Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pOption, pId, pText, *pOption, &Row, LabelProps, true, Metrics.m_BodySize))
-					*pOption ^= 1;
+				CMenus::SSettingsFlowToggleSpec Spec;
+				Spec.m_Checked = *pOption != 0;
+				Spec.m_pFlipValue = pOption;
+				Spec.m_pConfigValue = pOption;
+				Spec.m_pOverrideValue = pOption;
+				Spec.m_pRowId = pId;
+				Spec.m_LabelProps = LabelProps;
+				Spec.m_FontSize = Metrics.m_BodySize;
+				Spec.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, pOption, pId, pText, Metrics.m_LineHeight, Spec);
 			};
 			DoToggle(&g_Config.m_QmScreenshotWatermarkTimestamp, "screenshot-watermark-timestamp", Localize("Show timestamp on screenshots"));
 			DoToggle(&g_Config.m_QmScreenshotWatermarkMap, "screenshot-watermark-map", Localize("Show map name on screenshots"));
-			if(Flow.Control("watermark-text", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
 			{
-				CUIRect LabelRect, FieldRect;
-				SplitSettingsControlRow(Row, Metrics, &LabelRect, &FieldRect);
-				pMenus->Ui()->DoLabel(&LabelRect, Localize("Custom watermark text"), Metrics.m_BodySize, TEXTALIGN_ML);
 				static CLineInput s_WatermarkTextInput(g_Config.m_QmScreenshotWatermarkText, sizeof(g_Config.m_QmScreenshotWatermarkText));
-				ui_widget::SInputFieldOptions InputOptions;
-				InputOptions.m_pPlaceholder = Localize("E.g. @yourname");
-				InputOptions.m_FontSize = Metrics.m_BodySize;
-				InputOptions.m_Clearable = true;
-				ui_widget::InputField(Ctx.m_UiContext, &s_WatermarkTextInput, FieldRect, InputOptions);
+				qm_settings_row::SSettingsInputRowOptions InputRowOptions;
+				InputRowOptions.m_Height = Metrics.m_LineHeight;
+				InputRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+				InputRowOptions.m_pLabel = Localize("Custom watermark text");
+				InputRowOptions.m_LabelFontSize = Metrics.m_BodySize;
+				InputRowOptions.m_UseMenuLabel = false;
+				InputRowOptions.m_Input.m_pPlaceholder = Localize("E.g. @yourname");
+				InputRowOptions.m_Input.m_FontSize = Metrics.m_BodySize;
+				InputRowOptions.m_Input.m_Clearable = true;
+				qm_settings_row::SettingsInputRow(pMenus, Ctx.m_UiContext, Flow, "watermark-text", &s_WatermarkTextInput, Metrics, InputRowOptions);
 			}
-			if(Flow.Control("watermark-position", Metrics.m_LineHeight, Row, ui_token::settings::row::SUB.m_Spacing))
-			{
-				CUIRect LabelRect, FieldRect;
-				SplitSettingsControlRow(Row, Metrics, &LabelRect, &FieldRect);
-				pMenus->Ui()->DoLabel(&LabelRect, Localize("Watermark position"), Metrics.m_BodySize, TEXTALIGN_ML);
+			qm_settings_row::SSettingsControlRowOptions PositionRowOptions;
+			PositionRowOptions.m_Height = Metrics.m_LineHeight;
+			PositionRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+			PositionRowOptions.m_pLabel = Localize("Watermark position");
+			PositionRowOptions.m_LabelFontSize = Metrics.m_BodySize;
+			PositionRowOptions.m_UseMenuLabel = false;
+			qm_settings_row::SettingsControlRow(pMenus, Flow, "watermark-position", Metrics, PositionRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 				static CUi::SDropDownState s_PositionState;
 				const char *apPositions[] = {Localize("Bottom left"), Localize("Bottom right"), Localize("Top left"), Localize("Top right")};
 				const int Position = std::clamp(g_Config.m_QmScreenshotWatermarkPosition, 0, 3);
+				CUIRect FieldRect = Declared.m_ControlRect;
 				const int NewPosition = pMenus->DoSettingsDropDown(&FieldRect, Position, apPositions, std::size(apPositions), s_PositionState, {}, &g_Config.m_QmScreenshotWatermarkPosition);
 				if(NewPosition >= 0 && NewPosition < 4)
 					g_Config.m_QmScreenshotWatermarkPosition = NewPosition;
-			}
+			});
 		}
 		Flow.Space(ParentGap);
 	}
@@ -123,21 +141,29 @@ namespace qm_card_catalog
 		{
 			Out.m_Render = [pMenus, GeneralMetrics](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
-				CUIRect Button;
-				if(Flow.Control("general-dynamic-camera", GeneralMetrics.m_LineHeight, Button))
 				{
-					const bool IsDyncam = g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0;
-					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncam, "general-dynamic-camera", Localize("Dynamic Camera"), IsDyncam, &Button))
-					{
-						g_Config.m_ClDyncam = IsDyncam ? 0 : 1;
-						if(IsDyncam)
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0;
+					Spec.m_pConfigValue = &g_Config.m_ClDyncam;
+					Spec.m_pOverrideValue = &g_Config.m_ClDyncam;
+					Spec.m_pfnToggle = [](void *) {
+						if(g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0)
+						{
+							g_Config.m_ClDyncam = 0;
 							g_Config.m_ClMouseFollowfactor = 0;
-					}
+						}
+						else
+							g_Config.m_ClDyncam = 1;
+					};
+					pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClDyncam, "general-dynamic-camera", Localize("Dynamic Camera"), GeneralMetrics.m_LineHeight, Spec);
 				}
-				if(const auto SmoothDynamicCameraRevealScope = SettingsDependentRows::Reveal("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
+				if(const auto SmoothDynamicCameraRevealScope = qm_settings_row::RevealGroup("smooth-dynamic-camera", pMenus, Flow, g_Config.m_ClDyncam || g_Config.m_ClMouseFollowfactor > 0))
 				{
-					if(Flow.Control("general-smooth-dynamic-camera", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), g_Config.m_ClDyncamSmoothness, &Button))
-					{
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = g_Config.m_ClDyncamSmoothness != 0;
+					Spec.m_pConfigValue = &g_Config.m_ClDyncamSmoothness;
+					Spec.m_pOverrideValue = &g_Config.m_ClDyncamSmoothness;
+					Spec.m_pfnToggle = [](void *) {
 						if(g_Config.m_ClDyncamSmoothness)
 							g_Config.m_ClDyncamSmoothness = 0;
 						else
@@ -145,23 +171,24 @@ namespace qm_card_catalog
 							g_Config.m_ClDyncamSmoothness = 50;
 							g_Config.m_ClDyncamStabilizing = 50;
 						}
-					}
+					};
+					pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClDyncamSmoothness, "general-smooth-dynamic-camera", Localize("Smooth Dynamic Camera"), GeneralMetrics.m_LineHeight, Spec);
 				}
-				if(Flow.Control("general-switch-weapon-pickup", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), g_Config.m_ClAutoswitchWeapons, &Button))
-					g_Config.m_ClAutoswitchWeapons ^= 1;
-				if(Flow.Control("general-switch-weapon-out-of-ammo", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) && pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), g_Config.m_ClAutoswitchWeaponsOutOfAmmo, &Button))
-					g_Config.m_ClAutoswitchWeaponsOutOfAmmo ^= 1;
-				if(Flow.Control("general-spawn-weapon", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
-				{
-					CUIRect Label, Field;
-					SplitSettingsControlRow(Button, GeneralMetrics, &Label, &Field);
-					pMenus->Ui()->DoLabel(&Label, Localize("Respawn default weapon (when owned)"), GeneralMetrics.m_BodySize, TEXTALIGN_ML);
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeapons, "general-switch-weapon-pickup", Localize("Switch weapon on pickup"), &g_Config.m_ClAutoswitchWeapons, GeneralMetrics.m_LineHeight);
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, "general-switch-weapon-out-of-ammo", Localize("Switch weapon when out of ammo"), &g_Config.m_ClAutoswitchWeaponsOutOfAmmo, GeneralMetrics.m_LineHeight);
+				qm_settings_row::SSettingsControlRowOptions WeaponRowOptions;
+				WeaponRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+				WeaponRowOptions.m_pLabel = Localize("Respawn default weapon (when owned)");
+				WeaponRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+				WeaponRowOptions.m_UseMenuLabel = false;
+				qm_settings_row::SettingsControlRow(pMenus, Flow, "general-spawn-weapon", GeneralMetrics, WeaponRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static CUi::SDropDownState s_SpawnWeaponState;
 					const char *apWeapons[] = {Localize("Off"), Localize("Hammer"), Localize("Pistol"), Localize("Shotgun"), Localize("Grenade"), Localize("Laser")};
-					const int Weapon = pMenus->DoSettingsDropDown(&Field, g_Config.m_QmSpawnWeapon, apWeapons, std::size(apWeapons), s_SpawnWeaponState, {}, &g_Config.m_QmSpawnWeapon);
+					CUIRect FieldRect = Declared.m_ControlRect;
+					const int Weapon = pMenus->DoSettingsDropDown(&FieldRect, g_Config.m_QmSpawnWeapon, apWeapons, std::size(apWeapons), s_SpawnWeaponState, {}, &g_Config.m_QmSpawnWeapon);
 					if(Weapon >= 0 && Weapon < (int)std::size(apWeapons))
 						g_Config.m_QmSpawnWeapon = Weapon;
-				}
+				});
 			};
 			UseDeclared();
 			return true;
@@ -185,12 +212,7 @@ namespace qm_card_catalog
 		{
 			Out.m_Render = [pMenus, GeneralMetrics, GeneralThemeListHeight](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
-				CUIRect Button;
-				if(Flow.Control("general-skip-main-menu", GeneralMetrics.m_LineHeight, Button))
-				{
-					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), g_Config.m_ClSkipStartMenu, &Button))
-						g_Config.m_ClSkipStartMenu ^= 1;
-				}
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClSkipStartMenu, "general-skip-main-menu", Localize("Skip the main menu"), &g_Config.m_ClSkipStartMenu, GeneralMetrics.m_LineHeight);
 				CUIRect ThemeList;
 				if(Flow.Control("general-theme-list", GeneralThemeListHeight, ThemeList, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
 					pMenus->RenderThemeSelection(ThemeList, &GeneralMetrics);
@@ -202,41 +224,88 @@ namespace qm_card_catalog
 		}
 		if(str_comp(pStableId, "deck:general-update") == 0)
 		{
-			Out.m_Render = [pMenus, GeneralMetrics](CUIRect Content) {
+			Out.m_Render = [pMenus, GeneralMetrics, GeneralCardCtx](CUIRect Content) {
 				CSettingsContentLayoutFlow Flow(Content);
-				CUIRect Button;
-				auto &Update = pMenus->GameClient()->m_TClient;
-				CUIRect UpdateRow;
-				if(Flow.Control("general-update-channel", GeneralMetrics.m_LineHeight, UpdateRow, ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing)))
-				{
-					CUIRect UpdateLabel, UpdateControl;
-					SplitSettingsControlRow(UpdateRow, GeneralMetrics, &UpdateLabel, &UpdateControl);
-					SLabelProperties Props;
-					Props.m_MaxWidth = UpdateLabel.w;
-					pMenus->DoSettingsMenuLabel(CMenus::SETTINGS_GENERAL, -1, -1, "general-update-channel", &UpdateLabel, Localize("Update channel"), GeneralMetrics.m_BodySize, TEXTALIGN_ML, Props);
+				auto &Update = pMenus->GameClient()->m_QmUpdateClient;
+				qm_settings_row::SSettingsControlRowOptions ChannelRowOptions;
+				ChannelRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+				ChannelRowOptions.m_SpacingBefore = ui_token::settings::SectionGap(GeneralMetrics.m_LineSpacing);
+				ChannelRowOptions.m_Page = CMenus::SETTINGS_GENERAL;
+				ChannelRowOptions.m_Tab = -1;
+				ChannelRowOptions.m_Subtab = -1;
+				ChannelRowOptions.m_pLabel = Localize("Update channel");
+				ChannelRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+				qm_settings_row::SettingsControlRow(pMenus, Flow, "general-update-channel", GeneralMetrics, ChannelRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
 					static CButtonContainer s_aUpdateChannelButtons[2];
 					const char *apChannelLabels[] = {Localize("Stable"), Localize("Preview")};
 					const int CurrentChannel = Update.UsePreviewUpdateChannel() ? 1 : 0;
-					const int NewChannel = pMenus->DoSegmentedChoice(s_aUpdateChannelButtons, apChannelLabels, 2, CurrentChannel, UpdateControl, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdatePreviewChannel);
+					const int NewChannel = pMenus->DoSegmentedChoice(s_aUpdateChannelButtons, apChannelLabels, 2, CurrentChannel, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdatePreviewChannel);
 					if(NewChannel >= 0 && NewChannel != CurrentChannel && !Update.IsUpdateDownloading())
 					{
 						g_Config.m_QmUpdatePreviewChannel = NewChannel;
 						// 换通道后立刻重查，否则面板里还是另一条通道的结果。
 						Update.RequestQmClientUpdateCheck();
 					}
-				}
-				if(Flow.Control("general-update-auto-check", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), g_Config.m_QmUpdateAutoCheck, &Button))
+				});
+				qm_settings_row::SSettingsControlRowOptions SourceRowOptions;
+				SourceRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+				SourceRowOptions.m_Page = CMenus::SETTINGS_GENERAL;
+				SourceRowOptions.m_Tab = -1;
+				SourceRowOptions.m_Subtab = -1;
+				SourceRowOptions.m_pLabel = Localize("Update source");
+				SourceRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+				qm_settings_row::SettingsControlRow(pMenus, Flow, "general-update-source", GeneralMetrics, SourceRowOptions, [&](const qm_settings_row::SSettingsControlRowResult &Declared) {
+					static CButtonContainer s_aUpdateSourceButtons[3];
+					const char *apSourceLabels[] = {Localize("Auto"), Localize("Official GitHub"), Localize("Mirror")};
+					const int CurrentSource = std::clamp(g_Config.m_QmUpdateSourceMode, 0, 2);
+					const int NewSource = pMenus->DoSegmentedChoice(s_aUpdateSourceButtons, apSourceLabels, 3, CurrentSource, Declared.m_ControlRect, ui_token::radius::BASE, nullptr, GeneralMetrics.m_BodySize, &g_Config.m_QmUpdateSourceMode);
+					if(NewSource >= 0 && NewSource != CurrentSource && !Update.IsUpdateDownloading())
+					{
+						g_Config.m_QmUpdateSourceMode = NewSource;
+						Update.UpdateSources().SetMode(NewSource);
+					}
+				});
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateUseProxy, "general-update-proxy", Localize("Use proxy for updates"), &g_Config.m_QmUpdateUseProxy, GeneralMetrics.m_LineHeight);
+				qm_settings_row::RevealRow(pMenus, Flow, "general-update-proxy-details", g_Config.m_QmUpdateUseProxy != 0, [&](float) {
+					static CLineInput s_UpdateProxyInput(g_Config.m_QmUpdateProxy, sizeof(g_Config.m_QmUpdateProxy));
+					qm_settings_row::SSettingsInputRowOptions InputRowOptions;
+					InputRowOptions.m_Height = GeneralMetrics.m_LineHeight;
+					InputRowOptions.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+					InputRowOptions.m_Page = CMenus::SETTINGS_GENERAL;
+					InputRowOptions.m_Tab = -1;
+					InputRowOptions.m_Subtab = -1;
+					InputRowOptions.m_pTextId = "general-update-proxy-url";
+					InputRowOptions.m_pLabel = Localize("Manual update proxy");
+					InputRowOptions.m_LabelFontSize = GeneralMetrics.m_BodySize;
+					InputRowOptions.m_Input.m_pPlaceholder = Localize("Empty uses system proxy; e.g. http://127.0.0.1:7890");
+					InputRowOptions.m_Input.m_FontSize = GeneralMetrics.m_BodySize;
+					InputRowOptions.m_Input.m_Clearable = true;
+					qm_settings_row::SettingsInputRow(pMenus, GeneralCardCtx, Flow, "general-update-proxy-url", &s_UpdateProxyInput, GeneralMetrics, InputRowOptions);
+				});
+				if(pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateAutoCheck, "general-update-auto-check", Localize("Check for updates automatically"), &g_Config.m_QmUpdateAutoCheck, GeneralMetrics.m_LineHeight))
 				{
-					g_Config.m_QmUpdateAutoCheck ^= 1;
 					if(g_Config.m_QmUpdateAutoCheck)
 						Update.RequestQmClientUpdateCheck();
 				}
-				if(Flow.Control("general-update-install-on-exit", GeneralMetrics.m_LineHeight, Button, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)) &&
-					pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), g_Config.m_QmUpdateInstallOnExit, &Button))
-					g_Config.m_QmUpdateInstallOnExit ^= 1;
+				if(pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateAutoDownload, "general-update-auto-download", Localize("Download updates automatically"), &g_Config.m_QmUpdateAutoDownload, GeneralMetrics.m_LineHeight))
+				{
+					if(g_Config.m_QmUpdateAutoDownload)
+					{
+						// 自动下载依赖检查：打开自动下载时若后台检查关闭则一并打开，
+						// 避免设置看起来生效但永远等不到自动检查，并立即发起一次检查。
+						const bool AutoCheckWasOff = g_Config.m_QmUpdateAutoCheck == 0;
+						if(AutoCheckWasOff)
+							g_Config.m_QmUpdateAutoCheck = 1;
+						if(Update.CanDownloadQmClientUpdate() && !Update.UpdateReady() && !Update.IsUpdateDownloading())
+							Update.RequestQmClientUpdateDownload();
+						else if((AutoCheckWasOff || !Update.FetchedUpdateInfo()) && !Update.IsUpdateChecking() && !Update.IsUpdateDownloading() && !Update.UpdateReady())
+							Update.RequestQmClientUpdateCheck();
+					}
+				}
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateAutoRestart, "general-update-auto-restart", Localize("Restart to update automatically"), &g_Config.m_QmUpdateAutoRestart, GeneralMetrics.m_LineHeight);
+				pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_QmUpdateInstallOnExit, "general-update-install-on-exit", Localize("Install downloaded updates when quitting"), &g_Config.m_QmUpdateInstallOnExit, GeneralMetrics.m_LineHeight);
 				CUIRect StatusRow, StatusLabel, UpdateButtonRect;
-				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow, ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing)))
+				if(Flow.Control("general-update-status", GeneralMetrics.m_LineHeight, StatusRow))
 				{
 					static CButtonContainer s_CheckUpdateButton;
 					static ui_widget::SSettingsActionGroupState s_UpdateStatusWidths;
@@ -272,19 +341,31 @@ namespace qm_card_catalog
 					qm_media_directory::Poll(pMenus);
 				const float RowGap = ui_token::settings::RowGap(GeneralMetrics.m_LineSpacing);
 				const auto DrawToggle = [&](int *pEnabled, const char *pId, const char *pText, const CUIRect &Row) {
-					if(pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, *pEnabled, &Row))
-						*pEnabled ^= 1;
+					CMenus::SSettingsFlowToggleSpec Spec;
+					Spec.m_Checked = *pEnabled != 0;
+					Spec.m_pFlipValue = pEnabled;
+					Spec.m_pConfigValue = pEnabled;
+					Spec.m_pOverrideValue = pEnabled;
+					Spec.m_pRowId = pId;
+					Spec.m_ProcessInput = Flow.Input();
+					pMenus->DoSettingsFlowToggleRect(Row, CMenus::SETTINGS_GENERAL, -1, -1, pEnabled, pId, pText, Spec);
 				};
 				const auto DoToggle = [&](int *pEnabled, const char *pId, const char *pText, float LeadingGap) {
 					if(Flow.Control(pId, GeneralMetrics.m_LineHeight, Button, LeadingGap))
 						DrawToggle(pEnabled, pId, pText, Button);
 				};
-				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle, [&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) { DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE); }, [&](const char *pId, bool Enabled) { return SettingsDependentRows::Reveal(pId, pMenus, Flow, Enabled); }, [&] {
-						if(const auto AutoDemoRows = SettingsDependentRows::Reveal("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
+				qm_recording_card::RenderRetentionRows(Flow, GeneralMetrics, g_Config, DrawToggle, [&](int *pMax, const char *pId, const char *pText, const CUIRect &Row) { DoNumericField(pId, pMax, pMax, Row, pText, 1, 1000, CUi::SCROLLBAR_OPTION_INFINITE); }, [&](const char *pId, bool Enabled) { return qm_settings_row::RevealGroup(pId, pMenus, Flow, Enabled); }, [&] {
+						if(const auto AutoDemoRows = qm_settings_row::RevealGroup("auto-demo", pMenus, Flow, g_Config.m_ClAutoDemoRecord != 0))
 						{
-							if(Flow.Control("general-auto-demo-on-connect", GeneralMetrics.m_LineHeight, Button, ui_token::settings::row::SUB.m_Spacing) &&
-								pMenus->DoSettingsButton_CheckBox(CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), g_Config.m_ClAutoDemoOnConnect, &Button))
-								g_Config.m_ClAutoDemoOnConnect ^= 1;
+							{
+								CMenus::SSettingsFlowToggleSpec Spec;
+								Spec.m_Checked = g_Config.m_ClAutoDemoOnConnect != 0;
+								Spec.m_pFlipValue = &g_Config.m_ClAutoDemoOnConnect;
+								Spec.m_pConfigValue = &g_Config.m_ClAutoDemoOnConnect;
+								Spec.m_pOverrideValue = &g_Config.m_ClAutoDemoOnConnect;
+								Spec.m_SpacingBefore = ui_token::settings::row::SUB.m_Spacing;
+								pMenus->DoSettingsFlowToggleRow(Flow, CMenus::SETTINGS_GENERAL, -1, -1, &g_Config.m_ClAutoDemoOnConnect, "general-auto-demo-on-connect", Localize("Start recording only on connect"), GeneralMetrics.m_LineHeight, Spec);
+							}
 						}
 						DoToggle(&g_Config.m_ClAutoRaceRecord, "general-auto-race-record", Localize("Save the best demo of each race"), RowGap); });
 				if(qm_screenshot_clipboard::Supported())
@@ -292,7 +373,6 @@ namespace qm_card_catalog
 					DoToggle(&g_Config.m_QmScreenshotClipboard, "general-screenshot-clipboard", Localize("Automatically copy manual screenshots to clipboard"), RowGap);
 				}
 				DoToggle(&g_Config.m_QmScreenshotWatermark, "screenshot-watermark", Localize("Automatically add a watermark to screenshots"), RowGap);
-				Flow.Space(RowGap);
 				// 姿势截图的像素预算只影响「渲染 .poses」那一次抓帧，属于出图参数，
 				// 已放到合影渲染弹窗（输出格式 / 分辨率倍数 / 锐化 同一组），这里不再常驻一行。
 				if(qm_mobile_spectator::PlatformSupported())

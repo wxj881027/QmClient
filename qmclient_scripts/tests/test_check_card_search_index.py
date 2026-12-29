@@ -85,6 +85,21 @@ class ParseTablesTest(unittest.TestCase):
 
 
 class ParserTest(unittest.TestCase):
+	def test_parses_lambda_declared_entry_array(self) -> None:
+		source = '''
+		namespace {
+			constexpr auto s_aQmSearch_deck_dynamic = [] {
+				std::array<qm_card_registry::SCardSettingSearch, 2> aEntries{};
+				aEntries[0] = {Localizable("Dynamic label"), nullptr, nullptr};
+				return aEntries;
+			}();
+			QM_CARD_SEARCH_REGISTER("deck:dynamic", deck_dynamic);
+		}
+		'''
+		parsed = checker.parse_declaration_file(source)
+		self.assertEqual(parsed["cards"]["deck:dynamic"], {"Dynamic label"})
+		self.assertEqual(parsed["registrations"], [("deck:dynamic", "deck_dynamic")])
+
 	def test_find_matching_ignores_strings_and_comments(self) -> None:
 		text = 'call(")") { // }\n if (x) { y(); } } tail'
 		open_brace = text.index("{")
@@ -108,10 +123,31 @@ class ParserTest(unittest.TestCase):
 	def test_detects_button_labels_but_not_checkbox_rows(self) -> None:
 		source = '''
 		if(DoButton_Menu(&id, Localize("Apply"), 0, &Button)) {}
-		if(DoSettingsButton_CheckBox(..., Localize("Save ghost"), ...)) {}
+		if(DoSettingsButton_Toggle(..., Localize("Save ghost"), ...)) {}
+		if(DoButton_CheckBox(&id, Localize("Custom colors"), 0, &Button)) {}
 		if(ui_widget::SecondaryButton(..., Localize("Reset"), ...)) {}
+		if(DoSettingsButton_Menu(SETTINGS_QMCLIENT, TAB, TAB,
+			&id, "lx-enable", Localize("Turn on LX Music open API"), 0, &Row)) {}
+		if(IconAction(&id, "change", Localize("Change..."), Rect, EQmIcon::PENCIL, "", true)) {}
+		if(IconButton(&id, EQmIcon::PLUS, "", 0, true, Localize("Add Entry"))) {}
+		if(PreviewButton(&id, EQmIcon::CHECK, "", Rect, true, Localize("Save"))) {}
+		if(DoQmSettingsIconButton(&id, "refresh", EQmIcon::ARROW_ROTATE_RIGHT, "", Localize("Refresh"), &Button)) {}
+		if(ui_widget::PrimaryButton(Ctx, &id, Localize("Use this folder"), Rect, !Active)) {}
+		// if(DoButton_Menu(&id, Localize("Commented"), 0, &Button)) {}
 		'''
-		self.assertEqual(checker.extract_button_labels([source]), {"Apply", "Reset"})
+		self.assertEqual(
+			checker.extract_button_labels([source]),
+			{
+				"Add Entry",
+				"Apply",
+				"Change...",
+				"Refresh",
+				"Reset",
+				"Save",
+				"Turn on LX Music open API",
+				"Use this folder",
+			},
+		)
 
 	def test_resolves_spec_vars_and_stable_id_branches(self) -> None:
 		text = """void Build()
@@ -204,6 +240,34 @@ void CMenus::RenderButtons(CUIRect &Content)
 		self.assertIn("Frobnicate", report["detected_button_labels"])
 		self.assertEqual(report["indexed_action_labels"], ["Frobnicate"])
 
+	def test_reports_duplicate_explicit_action_label(self) -> None:
+		label = sorted(checker.EXPLICIT_ACTION_BUTTON_LABELS)[0]
+		card_text = CARD_SOURCE + '''
+
+void CMenus::RenderButtons(CUIRect &Content)
+{
+	if(DoButton_Menu(&id, Localize("%s"), 0, &Button)) {}
+}
+''' % label
+		report = self._analyze(INDEX_SAMPLE, card_text)
+		self.assertIn(label, report["detected_button_labels"])
+		self.assertIn(label, report["duplicate_action_labels"])
+
+	def test_strict_fails_on_duplicate_explicit_action_label(self) -> None:
+		label = sorted(checker.EXPLICIT_ACTION_BUTTON_LABELS)[0]
+		card_text = CARD_SOURCE + '''
+
+void CMenus::RenderButtons(CUIRect &Content)
+{
+	if(DoButton_Menu(&id, Localize("%s"), 0, &Button)) {}
+}
+''' % label
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			self._write_repo(root, INDEX_SAMPLE, card_text)
+			with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+				self.assertEqual(checker.main(["--root", str(root), "--strict"]), 1)
+
 	def test_ignores_shared_dialog_and_status_labels(self) -> None:
 		card_text = CARD_SOURCE.replace('Localize("Gamma");', 'Localize("Gamma");\n\tLocalize("Loading…");')
 		report = self._analyze(INDEX_SAMPLE, card_text)
@@ -228,6 +292,74 @@ void CMenus::RenderButtons(CUIRect &Content)
 		self.assertEqual(report["no_source_cards"], ["qm:alpha"])
 		self.assertEqual(report["mapped_cards"], 0)
 		self.assertEqual(report["unindexed_labels"], ["Alpha label", "Beta", "Delta", "Gamma", "ShouldNotBeCollected"])
+
+	def test_parses_default_navigation_aliases(self) -> None:
+		text = """static const std::vector<SCardDefault> &DefaultsTable()
+{
+	static const std::vector<SCardDefault> s_aDefaults = [] {
+		std::vector<SCardDefault> Cards = {
+			{"qm:alias", "visual", false, "Alias", "alias", "desc", nullptr, "qm:alpha"},
+			{"qm:alpha", "visual", true, "Alpha", "alpha", "desc"},
+		};
+		return Cards;
+	}();
+	return s_aDefaults;
+}
+"""
+		self.assertEqual(checker.parse_default_navigation_aliases(text), {"qm:alias": "qm:alpha"})
+
+	def test_accepts_navigation_alias_with_registered_parent(self) -> None:
+		defaults = """static const std::vector<SCardDefault> &DefaultsTable()
+{
+	static const std::vector<SCardDefault> s_aDefaults = [] {
+		std::vector<SCardDefault> Cards = {
+			{"qm:alias", "visual", false, "Alias", "alias", "desc", nullptr, "qm:alpha"},
+			{"qm:alpha", "visual", true, "Alpha", "alpha", "desc"},
+		};
+		return Cards;
+	}();
+	return s_aDefaults;
+}
+"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			self._write_declaration_repo(root, '#include "QmCardSearch/Ghost.inc"\n', """namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_alpha[] = {
+		{Localizable("Alpha label"), nullptr, "别名"},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:alpha", qm_alpha);
+}
+""", defaults)
+			report = checker.analyze(root)
+		self.assertEqual(report["declaration_problems"], [])
+		self.assertEqual(report["navigation_alias_cards"], ["qm:alias"])
+
+	def test_reports_dangling_navigation_alias(self) -> None:
+		defaults = """static const std::vector<SCardDefault> &DefaultsTable()
+{
+	static const std::vector<SCardDefault> s_aDefaults = [] {
+		std::vector<SCardDefault> Cards = {
+			{"qm:alias", "visual", false, "Alias", "alias", "desc", nullptr, "qm:missing"},
+			{"qm:alpha", "visual", true, "Alpha", "alpha", "desc"},
+		};
+		return Cards;
+	}();
+	return s_aDefaults;
+}
+"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			root = Path(temp_dir)
+			self._write_declaration_repo(root, '#include "QmCardSearch/Ghost.inc"\n', """namespace
+{
+	constexpr qm_card_registry::SCardSettingSearch s_aQmSearch_qm_alpha[] = {
+		{Localizable("Alpha label"), nullptr, "别名"},
+	};
+	QM_CARD_SEARCH_REGISTER("qm:alpha", qm_alpha);
+}
+""", defaults)
+			report = checker.analyze(root)
+		self.assertIn({"kind": "unregistered_default_card", "stable_id": "qm:alias"}, report["declaration_problems"])
 
 	def test_reads_declared_tables_from_card_sources(self) -> None:
 		report = self._analyze("", DECLARED_SOURCE)

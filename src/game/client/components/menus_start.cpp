@@ -312,11 +312,11 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 		CUIRect NewFeaturesButton;
 		// 有更新可下载 / 下载中 / 已就绪时，新功能右侧多出一颗绿色更新按钮；
 		// 常态不占位，主按钮组位置保持不变。
-		const EQmClientUpdateStatus QmUpdateStatus = GameClient()->m_TClient.QmClientUpdateStatus();
+		const EQmClientUpdateStatus QmUpdateStatus = GameClient()->m_QmUpdateClient.QmClientUpdateStatus();
 		// 缺包的版本不给入口：点开只会看到「无兼容安装包」，不如不出现。
 		const bool ShowUpdateButton = QmUpdateStatus == EQmClientUpdateStatus::READY ||
 					      QmUpdateStatus == EQmClientUpdateStatus::DOWNLOADING ||
-					      (QmUpdateStatus == EQmClientUpdateStatus::AVAILABLE && GameClient()->m_TClient.CanDownloadQmClientUpdate());
+					      (QmUpdateStatus == EQmClientUpdateStatus::AVAILABLE && GameClient()->m_QmUpdateClient.CanDownloadQmClientUpdate());
 		ComputeMainButtons(Menu, UseV2Layout, QmUiMobilePlatform(), aMenuButtons, NewFeaturesButton);
 		// 有新版本时，新功能那一行改画「新功能 | 更新」的单一按钮双区域（同一颗胶囊、
 		// 中间一条缝），右侧绿色区段承担下载/安装；常态仍是普通的新功能按钮。
@@ -383,7 +383,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			if(Activate)
 			{
 				// 更新就绪时退出会顺手安装，强制过一次确认，把这件事说清楚。
-				const bool QmUpdatePending = QmUpdateStatus == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit;
+				const bool QmUpdatePending = GameClient()->m_QmUpdateClient.QmClientUpdateInstallsOnExit();
 				if(UsedEscape || EditorDirty || QmUpdatePending || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0))
 				{
 					GameClient()->m_Menus.ShowQuitPopup();
@@ -528,7 +528,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 			if(Activate)
 			{
 				// 更新就绪时退出会顺手安装，强制过一次确认，把这件事说清楚。
-				const bool QmUpdatePending = QmUpdateStatus == EQmClientUpdateStatus::READY && g_Config.m_QmUpdateInstallOnExit;
+				const bool QmUpdatePending = GameClient()->m_QmUpdateClient.QmClientUpdateInstallsOnExit();
 				if(UsedEscape || EditorDirty || QmUpdatePending || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0))
 				{
 					GameClient()->m_Menus.ShowQuitPopup();
@@ -608,13 +608,13 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 		// 一颗胶囊中缝分开，左段照常进新功能，右段绿色负责下载与安装。
 		if(ShowUpdateButton && NewFeaturesButton.w > 0.0f)
 		{
-			auto &Update = GameClient()->m_TClient;
+			auto &Update = GameClient()->m_QmUpdateClient;
 			const bool Ready = QmUpdateStatus == EQmClientUpdateStatus::READY;
 			const bool Downloading = QmUpdateStatus == EQmClientUpdateStatus::DOWNLOADING;
 			int Percent = 0;
 			if(Downloading)
 			{
-				const auto &pTask = Update.m_UpdateDownloadTasks.Get(qm_update::CDownloadTasks::PACKAGE);
+				const auto &pTask = Update.UpdateDownloadTasks().Get(qm_update::CDownloadTasks::PACKAGE);
 				if(pTask && pTask->Size() > 0)
 					Percent = std::clamp(pTask->Progress(), 0, 100);
 			}
@@ -669,7 +669,7 @@ void CMenusStart::RenderStartMenuImpl(CUIRect MainView, bool UseV2Layout)
 		str_format(aTBuf, sizeof(aTBuf), CLIENT_NAME " %s", CLIENT_RELEASE_VERSION);
 		Ui()->DoLabel(&TClientVersion, aTBuf, 14.0f, TEXTALIGN_MR);
 #if defined(CONF_FAMILY_WINDOWS) && defined(CONF_ARCH_AMD64)
-		auto &Update = GameClient()->m_TClient;
+		auto &Update = GameClient()->m_QmUpdateClient;
 		if(Update.CanDownloadQmClientUpdate())
 		{
 			char aLabel[256];

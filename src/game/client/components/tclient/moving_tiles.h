@@ -3,6 +3,7 @@
 
 #include <game/client/component.h>
 #include <game/map/map_load_task.h>
+#include <game/map/qm_moving_tiles.h>
 #include <game/qm_axiom_quad_collision.h>
 
 #include <optional>
@@ -21,9 +22,12 @@ class CMovingTiles : public CComponent
 		const CMapItemGroup *m_pClipGroup;
 		int m_Image;
 		int m_Tile;
+		EQmMovingTileType m_Type = EQmMovingTileType::NONE;
+		bool m_RequiresMovingWater = false;
 		std::vector<SQuad> m_vQuads;
 	};
 
+	bool ShouldRenderMovingWater() const;
 	void Reset();
 	CMapLoadTask PrepareMap();
 	void Render(const std::vector<SLayer> &vLayers);
@@ -31,6 +35,7 @@ class CMovingTiles : public CComponent
 	// 两个渲染位置共用背景组件的地图缓存，只遍历一次地图。
 	COptionalMapPreparation m_MapPreparation;
 	bool m_Ready = false;
+	bool m_HasRequiresMovingWaterQuads = false;
 	std::vector<SLayer> m_vBackground;
 	std::vector<SLayer> m_vForeground;
 	qm_axiom::CQuadAnimation m_Animation;

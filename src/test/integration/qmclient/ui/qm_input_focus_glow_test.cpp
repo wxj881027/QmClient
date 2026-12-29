@@ -502,3 +502,27 @@ TEST_F(CInputFocusGlow, InputFieldPublishesLayoutUsedForClearAndTrailingSlots)
 	// 正文只和整条动作带隔一次 IconTextGap；清空叉不再额外吃掉一格间距。
 	EXPECT_NEAR(Layout.m_ContentRect.x + Layout.m_ContentRect.w, Layout.m_ClearRect.x - ui_token::control::IconTextGap(15.0f), 0.01f);
 }
+
+TEST_F(CInputFocusGlow, InputFieldDefaultTextTransitionTracksValueAndPlaceholder)
+{
+	g_Config.m_QmUiMotionLevel = 2;
+	ui_widget::SInputFieldOptions Options;
+	Options.m_Mode = ui_widget::EInputFieldMode::TEXT;
+	Options.m_pPlaceholder = "placeholder";
+	Options.m_FontSize = 12.0f;
+	m_Plain.SetEmptyText("placeholder");
+	ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &m_Plain, m_Rect, Options);
+	EXPECT_FALSE(m_Plain.TextSwapState().m_Animating);
+
+	m_Plain.Set("abc");
+	ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &m_Plain, m_Rect, Options);
+	EXPECT_TRUE(m_Plain.TextSwapState().m_Animating);
+	EXPECT_EQ(m_Plain.TextSwapState().m_PreviousText, "placeholder");
+	EXPECT_EQ(m_Plain.TextSwapState().m_CurrentText, "abc");
+
+	m_Plain.Clear();
+	ui_widget::InputField(ui_widget::ControlContext(&m_Ui), &m_Plain, m_Rect, Options);
+	EXPECT_TRUE(m_Plain.TextSwapState().m_Animating);
+	EXPECT_EQ(m_Plain.TextSwapState().m_PreviousText, "abc");
+	EXPECT_EQ(m_Plain.TextSwapState().m_CurrentText, "placeholder");
+}

@@ -858,7 +858,7 @@ namespace qm_media_directory
 			const EKind Kind = KindAt(Index);
 			const std::string Id = std::string("general-") + KindId(Kind) + "-directory";
 			CUIRect Row;
-			if(Flow.Control(Id.c_str(), Metrics.m_LineHeight, Row, ui_token::settings::RowGap(Metrics.m_LineSpacing)))
+			if(Flow.Control(Id.c_str(), Metrics.m_LineHeight, Row))
 			{
 				const float ButtonSize = std::min(Row.h, Metrics.m_ButtonHeight);
 				const float ButtonGap = std::max(2.0f, Metrics.m_LineSpacing * 0.25f);

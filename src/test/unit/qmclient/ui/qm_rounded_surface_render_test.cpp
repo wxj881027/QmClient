@@ -191,9 +191,9 @@ TEST_F(CQmRoundedSurfaceRender, BorderCoversEdgesForEachCornerMask)
 			// 所以期望值要按解析后的掩码算，不能再拿调用点传进来的原始掩码。
 			const int EffectiveCorners = ResolveRoundedSurfaceCorners(m_Params.m_Radius, Corners);
 			const vec2 Direction(Corner.second.x > 0 ? -1.0f : 1.0f, Corner.second.y > 0 ? -1.0f : 1.0f);
-			const vec2 Point = Corner.second + Direction * (EffectiveCorners & Corner.first ? vec2(1.21f, 1.17f) : vec2(0.43f, 1.17f));
+			const vec2 Point = Corner.second + Direction * (EffectiveCorners & Corner.first ? vec2(1.6f, 1.5f) : vec2(0.43f, 1.17f));
 			ExpectColor(Graphics.Sample(Point), Border);
-			const vec2 Outside = Corner.second + Direction * vec2(0.31f, 0.27f);
+			const vec2 Outside = Corner.second + Direction * (EffectiveCorners & Corner.first ? vec2(0.31f, 0.27f) : vec2(0.43f, 1.4f));
 			ExpectColor(Graphics.Sample(Outside), EffectiveCorners & Corner.first ? ColorRGBA(0, 0, 0, 0) : Border);
 		}
 	}
@@ -222,7 +222,7 @@ TEST_F(CQmRoundedSurfaceRender, PixelScalePreservesSeparateFillAndBorderRegions)
 		ASSERT_TRUE(DrawRoundedSurface(&Graphics, CUIRect{0, 0, 30 * PixelSize, 20 * PixelSize}, Fill, Border, m_Params));
 		ExpectColor(Graphics.Sample(vec2(10.37f, 6.23f) * PixelSize), Fill);
 		ExpectColor(Graphics.Sample(vec2(10.37f, 0.43f) * PixelSize), Border);
-		ExpectColor(Graphics.Sample(vec2(1.21f, 1.17f) * PixelSize), Border);
+		ExpectColor(Graphics.Sample(vec2(1.6f, 1.5f) * PixelSize), Border);
 	}
 }
 
@@ -269,6 +269,20 @@ TEST_F(CQmRoundedSurfaceRender, GradientFallbackRendersEveryCornerCurve)
 	}
 }
 
+TEST_F(CQmRoundedSurfaceRender, CenteredFeatherKeepsBoundaryCoverageHalf)
+{
+	m_Params.m_BorderWidth = 0.0f;
+	m_Params.m_PixelSize = 1.0f;
+	m_Params.m_AlignToPixel = false;
+	ASSERT_TRUE(DrawRoundedSurface(&m_Graphics, m_Rect, ColorRGBA(1, 0, 0, 1), ColorRGBA(), m_Params));
+	// 边界在 x=30：0.75px 居中过渡带外缘 30.375、内缘 29.625，边界覆盖率 50%。
+	// 避开三角形对角共享边，避免测试光栅器把边界点重复计入相邻三角形。
+	ExpectColor(m_Graphics.Sample(vec2(30.0f, 9.0f)), ColorRGBA(1, 0, 0, 0.5f));
+	EXPECT_NEAR(m_Graphics.Sample(vec2(30.25f, 9.0f)).a, 1.0f / 6.0f, 0.001f);
+	EXPECT_NEAR(m_Graphics.Sample(vec2(29.75f, 9.0f)).a, 5.0f / 6.0f, 0.001f);
+	ExpectColor(m_Graphics.Sample(vec2(30.5f, 9.0f)), ColorRGBA(0, 0, 0, 0));
+}
+
 TEST_F(CQmRoundedSurfaceRender, GradientFallbackFeatherFollowsEdgeColorAndOpacity)
 {
 	SQmColorGradient Gradient;
@@ -278,8 +292,11 @@ TEST_F(CQmRoundedSurfaceRender, GradientFallbackFeatherFollowsEdgeColorAndOpacit
 	m_Params.m_BorderWidth = 0.0f;
 
 	ASSERT_TRUE(DrawRoundedGradientSurface(&m_Graphics, m_Rect, Gradient, 0.25f, ColorRGBA(), m_Params));
-	ExpectColor(m_Graphics.Sample(vec2(-0.5f, 9.0f)), ColorRGBA(1, 0, 0, 0.125f));
-	ExpectColor(m_Graphics.Sample(vec2(30.5f, 9.0f)), ColorRGBA(0, 0, 1, 0.0625f));
+	// 居中羽化下边界本身拿 50% 覆盖率：左边界首色 1*0.25*0.5，右边界末色 0.5*0.25*0.5。
+	ExpectColor(m_Graphics.Sample(vec2(0.0f, 9.0f)), ColorRGBA(1, 0, 0, 0.125f));
+	ExpectColor(m_Graphics.Sample(vec2(30.0f, 9.0f)), ColorRGBA(0, 0, 1, 0.0625f));
+	ExpectColor(m_Graphics.Sample(vec2(-0.5f, 9.0f)), ColorRGBA(0, 0, 0, 0));
+	ExpectColor(m_Graphics.Sample(vec2(30.5f, 9.0f)), ColorRGBA(0, 0, 0, 0));
 }
 
 TEST_F(CQmRoundedSurfaceRender, SdfReceivesIndependentFillAndBorderAlpha)
@@ -505,8 +522,9 @@ TEST(QmRoundedSurfaceRender, AnimatedSurfaceKeepsSubpixelMotionInBothBackends)
 		}
 		else
 		{
-			// 右直边处于两个物理像素之间，羽化覆盖率随距离连续变化。
-			EXPECT_NEAR(Graphics.Sample(vec2(30.55f, 10)).a, 0.75f, 0.001f);
+			// 几何回退的圆角过渡带与 SDF 同口径：以边界为中心、宽 0.75 物理像素。
+			// 右直边在 30.3，采样点 30.55 位于外侧 0.25px，覆盖率约 0.17。
+			EXPECT_NEAR(Graphics.Sample(vec2(30.55f, 10)).a, 1.0f - (0.25f + 0.375f) / 0.75f, 0.001f);
 			EXPECT_EQ(Graphics.m_AntialiasDraws, 0);
 		}
 	}
@@ -519,5 +537,5 @@ TEST_F(CQmRoundedSurfaceRender, SubpixelFallbackKeepsTranslucentFillSeparateFrom
 	const ColorRGBA Border(0.9f, 0.1f, 0.2f, 0.6f);
 	DrawRoundedSurface(&m_Graphics, {0.1f, 0.1f, 30.2f, 20.2f}, Fill, Border, m_Params);
 	ExpectColor(m_Graphics.Sample(vec2(8, 9)), Fill);
-	ExpectColor(m_Graphics.Sample(vec2(30, 9)), Border);
+	ExpectColor(m_Graphics.Sample(vec2(29.5f, 9)), Border);
 }

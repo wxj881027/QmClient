@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <iterator>
 #include <vector>
 
@@ -20,6 +21,7 @@ TEST(QmBindOverview, KnownCommandsMapToTheirGroups)
 	EXPECT_EQ(GroupForCommand("+show_chat; chat all"), EBindOptionGroup::CHAT);
 	EXPECT_EQ(GroupForCommand("+qm_voice_ptt"), EBindOptionGroup::CHAT);
 	EXPECT_EQ(GroupForCommand("toggle cl_dummy 0 1"), EBindOptionGroup::DUMMY);
+	EXPECT_EQ(GroupForCommand("dummy_connect"), EBindOptionGroup::DUMMY);
 	EXPECT_EQ(GroupForCommand("+toggle_restore cl_dummy_hook 1"), EBindOptionGroup::DUMMY);
 	EXPECT_EQ(GroupForCommand("screenshot"), EBindOptionGroup::MISCELLANEOUS);
 	EXPECT_EQ(GroupForCommand("toggle_emote_launcher"), EBindOptionGroup::MISCELLANEOUS);
@@ -28,7 +30,9 @@ TEST(QmBindOverview, KnownCommandsMapToTheirGroups)
 	EXPECT_EQ(GroupForCommand("+bindmenu chat"), EBindOptionGroup::BIND_MENU);
 	EXPECT_EQ(GroupForCommand("+bindmenu assets"), EBindOptionGroup::BIND_MENU);
 	EXPECT_EQ(GroupForCommand("+bindmenu custom"), EBindOptionGroup::BIND_MENU);
-	EXPECT_EQ(GroupForCommand("+bindmenu practice"), EBindOptionGroup::CUSTOM);
+	EXPECT_EQ(GroupForCommand("+bindmenu custom-2"), EBindOptionGroup::BIND_MENU);
+	EXPECT_EQ(GroupForCommand("+pie_menu"), EBindOptionGroup::QM_MODES);
+	EXPECT_EQ(GroupForCommand("+bindmenu practice"), EBindOptionGroup::FAST_PRACTICE);
 	EXPECT_EQ(GroupForCommand("qm_solo_split"), EBindOptionGroup::QM_MODES);
 	EXPECT_EQ(GroupForCommand("qm_solo_split_enter"), EBindOptionGroup::QM_MODES);
 	EXPECT_EQ(GroupForCommand("qm_solo_split_leave"), EBindOptionGroup::QM_MODES);
@@ -58,8 +62,18 @@ TEST(QmBindOverview, SingingIsListedInMiscellaneous)
 TEST(QmBindOverview, FastPracticeMenuCommandsAndGhostToggleHaveTheirOwnGroup)
 {
 	for(const auto &Entry : qm_practice_menu::s_aFastPracticeEntries)
+	{
+		if(str_comp(Entry.m_pCommand, "+bindmenu practice") == 0)
+			continue;
 		EXPECT_EQ(GroupForCommand(Entry.m_pCommand), EBindOptionGroup::FAST_PRACTICE) << Entry.m_pCommand;
+		if(Entry.m_pActiveCommand != nullptr)
+			EXPECT_EQ(GroupForCommand(Entry.m_pActiveCommand), EBindOptionGroup::FAST_PRACTICE) << Entry.m_pActiveCommand;
+	}
 	EXPECT_EQ(GroupForCommand("toggle qm_fast_practice_show_main_world 0 1"), EBindOptionGroup::FAST_PRACTICE);
+	EXPECT_EQ(GroupForCommand(qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE)), EBindOptionGroup::FAST_PRACTICE);
+	EXPECT_TRUE(std::any_of(std::begin(s_aFastPracticeBindActions), std::end(s_aFastPracticeBindActions), [](const SKnownBindAction &Action) {
+		return str_comp(Action.m_pCommand, qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE)) == 0;
+	}));
 }
 
 TEST(QmBindOverview, CommandMatchIsExactNotPrefixOrCaseInsensitive)

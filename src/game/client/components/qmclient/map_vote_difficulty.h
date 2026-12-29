@@ -163,6 +163,10 @@ namespace QmMapVotes
 		"Event",
 		"Fun",
 		"Race",
+		// Axiom Gores 自有档位，追加在末尾保持既有掩码位不变。
+		"Extreme",
+		"Train",
+		"Mod",
 	};
 	constexpr int MAP_BROWSER_CATEGORY_COUNT = (int)(sizeof(s_apMapBrowserCategoryKeys) / sizeof(s_apMapBrowserCategoryKeys[0]));
 
@@ -179,13 +183,72 @@ namespace QmMapVotes
 		pOut[Out < OutSize ? Out : OutSize - 1] = '\0';
 	}
 
-	// 无法识别的类别返回 -1：界面不显示对应胶囊，过滤时按「判不出」处理。
+	// 目录、Axiom 公告与各社区写的类别文本不一定是 ASCII 规范键：中文名和 Axiom
+	// 自有类别先归一到浏览器类别键，显示与筛选共用这一份映射。
+	inline const char *MapBrowserCategoryKey(const char *pText)
+	{
+		if(pText == nullptr || pText[0] == '\0')
+			return nullptr;
+		if(str_find_nocase(pText, "DDmaX") || str_find(pText, "古典"))
+		{
+			if(str_find_nocase(pText, "Easy"))
+				return "DDmaX Easy";
+			if(str_find_nocase(pText, "Next"))
+				return "DDmaX Next";
+			if(str_find_nocase(pText, "Pro"))
+				return "DDmaX Pro";
+			if(str_find_nocase(pText, "Nut"))
+				return "DDmaX Nut";
+			return "DDmaX";
+		}
+		if(str_find_nocase(pText, "Oldschool") || str_find(pText, "传统"))
+			return "Oldschool";
+		if(str_find_nocase(pText, "Novice") || str_find(pText, "普通") || str_find(pText, "简单"))
+			return "Novice";
+		if(str_find_nocase(pText, "Moderate") || str_find(pText, "中阶"))
+			return "Moderate";
+		if(str_find_nocase(pText, "Brutal") || str_find(pText, "高阶") || str_find(pText, "困难"))
+			return "Brutal";
+		if(str_find_nocase(pText, "Insane") || str_find(pText, "疯狂"))
+			return "Insane";
+		if(str_find_nocase(pText, "Dummy") || str_find(pText, "分身"))
+			return "Dummy";
+		if(str_find_nocase(pText, "Solo") || str_find(pText, "单人"))
+			return "Solo";
+		if(str_find_nocase(pText, "Race"))
+			return "Race";
+		if(str_find_nocase(pText, "Event") || str_find(pText, "活动"))
+			return "Event";
+		if(str_find_nocase(pText, "Fun") || str_find(pText, "娱乐"))
+			return "Fun";
+		if(str_comp(pText, "极限") == 0)
+			return "Extreme";
+		if(str_comp(pText, "训练") == 0)
+			return "Train";
+		if(str_comp(pText, "模组") == 0)
+			return "Mod";
+		// Axiom 英文类别键：按整词匹配，避免 "Mod" 命中 "Moderate" 这类子串。
+		if(str_comp_nocase(pText, "Main") == 0 || str_comp_nocase(pText, "Easy") == 0)
+			return "Novice";
+		if(str_comp_nocase(pText, "Hard") == 0)
+			return "Brutal";
+		if(str_comp_nocase(pText, "Extreme") == 0)
+			return "Extreme";
+		if(str_comp_nocase(pText, "Train") == 0)
+			return "Train";
+		if(str_comp_nocase(pText, "Mod") == 0)
+			return "Mod";
+		return nullptr;
+	}
+
+	// 无法识别的类别返回 -1：界面不显示对应胶囊，开启类别筛选时按「不匹配」隐藏。
 	inline int MapBrowserCategoryBit(const char *pCategory)
 	{
-		if(pCategory == nullptr || pCategory[0] == '\0')
+		const char *pKey = MapBrowserCategoryKey(pCategory);
+		if(pKey == nullptr)
 			return -1;
 		char aNormalized[32];
-		MapBrowserCategoryNormalize(pCategory, aNormalized, sizeof(aNormalized));
+		MapBrowserCategoryNormalize(pKey, aNormalized, sizeof(aNormalized));
 		for(int Index = 0; Index < MAP_BROWSER_CATEGORY_COUNT; ++Index)
 		{
 			char aKey[32];
@@ -229,7 +292,8 @@ namespace QmMapVotes
 		return MapBrowserCategorySelected(CategoryMask, Bit) ? CategoryMask & ~(1 << Bit) : CategoryMask | (1 << Bit);
 	}
 
-	inline bool MatchesFilter(int Stars, const char *pCategory, int NumPlayers, bool EmptyOnly, int StarMask, int CategoryMask, bool FavoritesOnly, bool IsFavorite)
+	inline bool MatchesFilter(int Stars, const char *pCategory, int NumPlayers, bool EmptyOnly, int StarMask, int CategoryMask, bool FavoritesOnly, bool IsFavorite,
+		int StarExcludeMask = 0, int CategoryExcludeMask = 0)
 	{
 		// 「只看空服」是唯一的空服条件：EmptyOnly 关闭时空服照常显示，
 		// 与引擎侧 CServerBrowser::Filter() 的 m_QmMapBrowserEmptyOnly 分支同义。
@@ -237,12 +301,18 @@ namespace QmMapVotes
 			return false;
 		if(StarMask != 0 && (Stars < 0 || (StarMask & (1 << Stars)) == 0))
 			return false;
-		// 类别只筛掉「判得出类别且没勾选」的服务器：Gores 的 kog 服和解析不出难度的
-		// 服务器没有类别 key，勾选难度时仍然保留，避免整个社区凭空消失。
-		if(CategoryMask != 0)
+		// 右键排除的星级只筛掉已知星级，未知星级无法证明命中排除集合，保留。
+		if(StarExcludeMask != 0 && Stars >= 0 && (StarExcludeMask & (1 << Stars)) != 0)
+			return false;
+		// 类别筛选开启后只保留命中所选类别的服务器：判不出类别的服务器也不能放行，
+		// 否则勾选单一类别时仍会混进整批未分类（Gores/kog、无目录数据）的服务器。
+		// 仅使用排除掩码时，判不出类别的服务器保留（无法证明属于被排除类别）。
+		if(CategoryMask != 0 || CategoryExcludeMask != 0)
 		{
 			const int Bit = MapBrowserCategoryBit(pCategory);
-			if(Bit >= 0 && !MapBrowserCategorySelected(CategoryMask, Bit))
+			if(CategoryMask != 0 && (Bit < 0 || !MapBrowserCategorySelected(CategoryMask, Bit)))
+				return false;
+			if(CategoryExcludeMask != 0 && Bit >= 0 && MapBrowserCategorySelected(CategoryExcludeMask, Bit))
 				return false;
 		}
 		if(FavoritesOnly && !IsFavorite)

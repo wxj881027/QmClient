@@ -81,23 +81,34 @@
 #include "components/pie_menu.h"
 #include "components/player_points.h"
 #include "components/players.h"
+#include "components/qmclient/aspect_component.h"
 #include "components/qmclient/axiom_auto_login.h"
 #include "components/qmclient/axiom_scores.h"
+#include "components/qmclient/chat_automation_component.h"
 #include "components/qmclient/chat_emoji.h"
 #include "components/qmclient/checkpoint_guide.h"
+#include "components/qmclient/client_commands_component.h"
+#include "components/qmclient/client_runtime_component.h"
 #include "components/qmclient/collision_hitbox.h"
 #include "components/qmclient/cross_server_follow.h"
 #include "components/qmclient/data_version.h"
 #include "components/qmclient/ddnet_player_search.h"
 #include "components/qmclient/demo_camera.h"
 #include "components/qmclient/dummy_distance_link.h"
+#include "components/qmclient/finish_rename_component.h"
 #include "components/qmclient/finish_summary.h"
+#include "components/qmclient/focus_mode_component.h"
+#include "components/qmclient/freeze_wakeup_component.h"
 #include "components/qmclient/friend_last_seen.h"
+#include "components/qmclient/friend_notify_component.h"
+#include "components/qmclient/gores_component.h"
 #include "components/qmclient/hammer_hit_detection.h"
 #include "components/qmclient/hud_notifications/hud_notifications.h"
 #include "components/qmclient/input_overlay.h"
 #include "components/qmclient/island_messages/island_messages.h"
+#include "components/qmclient/local_saves_component.h"
 #include "components/qmclient/map_covers.h"
+#include "components/qmclient/map_library_component.h"
 #include "components/qmclient/mobile_spectator.h"
 #include "components/qmclient/modes.h"
 #include "components/qmclient/monitoring/monitoring.h"
@@ -108,18 +119,27 @@
 #include "components/qmclient/music_lyrics/qm_spotify_integration.h"
 #include "components/qmclient/netease/netease_integration.h"
 #include "components/qmclient/pending_hammer_hits.h"
+#include "components/qmclient/player_stats_component.h"
+#include "components/qmclient/practice_rescue_component.h"
+#include "components/qmclient/qm_glint.h"
 #include "components/qmclient/qm_hook_coll_candidates.h"
 #include "components/qmclient/qm_hook_coll_spatial_index.h"
 #include "components/qmclient/qmclient.h"
 #include "components/qmclient/rank_ghost.h"
+#include "components/qmclient/render_helpers_component.h"
 #include "components/qmclient/replay_session.h"
 #include "components/qmclient/scripting.h"
+#include "components/qmclient/solo_split_component.h"
 #include "components/qmclient/speedup_reverse_hint.h"
 #include "components/qmclient/stutter_capture.h"
+#include "components/qmclient/swap_countdown_component.h"
 #include "components/qmclient/translate/translate.h"
+#include "components/qmclient/update_client.h"
 #include "components/qmclient/voice/voice_component.h"
+#include "components/qmclient/volleyball_component.h"
+#include "components/qmclient/vote_automation_component.h"
 #include "components/qmclient/water_hammer_indicator.h"
-#include "components/qmclient/qm_glint.h"
+#include "components/qmclient/waterfall_component.h"
 #include "components/qmclient/weapon_trajectory.h"
 #include "components/race_demo.h"
 #include "components/scoreboard.h"
@@ -144,7 +164,6 @@
 #include "components/tclient/rainbow.h"
 #include "components/tclient/skinprofiles.h"
 #include "components/tclient/statusbar.h"
-#include "components/tclient/tclient.h"
 #include "components/tclient/trails.h"
 #include "components/tclient/warlist.h"
 #include "components/tooltips.h"
@@ -267,7 +286,7 @@ public:
 		int m_GamepadPlayerIndex = 0;
 	};
 
-	friend class CTClient;
+	friend class CQmFinishRename;
 	friend class CFastPractice;
 	friend class CCollisionHitbox;
 
@@ -345,6 +364,23 @@ public:
 	CBindWheel m_BindWheel;
 	CBgDraw m_BgDraw;
 	CQmClient m_QmClient;
+	CQmUpdateClient m_QmUpdateClient;
+	CQmSoloSplit m_QmSoloSplit;
+	CQmPlayerStats m_QmPlayerStats;
+	CQmSwapCountdown m_QmSwapCountdown;
+	CQmFriendNotify m_QmFriendNotify;
+	CQmMapLibrary m_QmMapLibrary;
+	CQmLocalSaves m_QmLocalSaves;
+	CQmFreezeWakeup m_QmFreezeWakeup;
+	CQmFinishRename m_QmFinishRename;
+	CQmChatAutomation m_QmChatAutomation;
+	CQmClientCommands m_QmClientCommands;
+	CQmAspect m_QmAspect;
+	CQmWaterFall m_QmWaterFall;
+	CQmPracticeRescue m_QmPracticeRescue;
+	CQmFocusMode m_QmFocusMode;
+	CQmRenderHelpers m_QmRenderHelpers;
+	CQmGores m_QmGores;
 	CQmFinishSummary m_FinishSummary;
 	CQmMapCovers m_MapCovers;
 	CQmAxiomAutoLogin m_QmAxiomAutoLogin;
@@ -362,7 +398,9 @@ public:
 	CQmWeaponTrajectory m_QmWeaponTrajectory;
 	qm_glint::CSystem m_Glint;
 	CRankGhost m_RankGhost;
-	CTClient m_TClient;
+	CQmClientRuntime m_QmClientRuntime;
+	CQmVoteAutomation m_QmVoteAutomation;
+	CQmVolleyball m_QmVolleyball;
 	CFastPractice m_FastPractice;
 	CVoiceComponent m_Voice;
 	CTrails m_Trails;
@@ -640,12 +678,10 @@ public:
 	{
 		return m_pHttp;
 	}
-	CTClient &TClientComponent() { return m_TClient; }
-	const CTClient &TClientComponent() const { return m_TClient; }
 	CQmWaterHammerIndicator &QmWaterHammerIndicator() { return m_QmWaterHammerIndicator; }
 	const CQmWaterHammerIndicator &QmWaterHammerIndicator() const { return m_QmWaterHammerIndicator; }
-	bool HasFreezeWakeupPopups() const { return m_TClient.HasFreezeWakeupPopups(); }
-	void RenderFreezeWakeupPopups() { m_TClient.RenderFreezeWakeupPopups(); }
+	bool HasFreezeWakeupPopups() const { return m_QmFreezeWakeup.HasFreezeWakeupPopups(); }
+	void RenderFreezeWakeupPopups() { m_QmFreezeWakeup.RenderFreezeWakeupPopups(); }
 
 	/**
 	 * Get the global GPU upload limiter for texture upload throttling.
@@ -1234,7 +1270,8 @@ public:
 		if(m_FastPractice.Enabled())
 		{
 			const int FastPracticeDummyId = m_FastPractice.CurrentPracticeDummyId();
-			return FastPracticeDummyId >= 0 && m_Snap.m_LocalClientId >= 0 && !m_aClients[FastPracticeDummyId].m_Paused;
+			// 分支世界有自己的暂停/旁观态；服务器快照的 m_Paused 只描述主世界。
+			return FastPracticeDummyId >= 0 && m_Snap.m_LocalClientId >= 0;
 		}
 		return g_Config.m_ClPredictDummy && Client()->DummyConnected() && m_Snap.m_LocalClientId >= 0 && m_aLocalIds[!g_Config.m_ClDummy] >= 0 && !m_aClients[m_aLocalIds[!g_Config.m_ClDummy]].m_Paused;
 	}
@@ -1498,6 +1535,8 @@ public:
 
 	float CharacterIntraTick(int ClientId) const;
 	bool SpectatorInterpolationActive() const { return m_SpectatorInterpolation.Active(); }
+	// 当前输入事件是否来自按住按键的自动重复。
+	bool QmInputDispatchRepeat() const { return m_QmInputDispatchRepeat; }
 	vec2 GetSmoothPos(int ClientId);
 	vec2 GetFreezePos(int ClientId);
 	vec2 GetFastInputPos(int ClientId);

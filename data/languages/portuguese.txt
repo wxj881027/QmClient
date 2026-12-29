@@ -668,6 +668,9 @@ Add keyframe
 Add latency for antiping (0 to disable)
 == Adicionar latência para antiping (0 para desativar)
 
+Add marker
+== Adicionar marcador
+
 Add one
 == Adicionar um
 
@@ -934,9 +937,6 @@ Allow voting to move players to spectators
 
 Allow voting to pause players (instead of moving to spectators)
 == Permitir votação para pausar jogadores (em vez de mover para espetadores)
-
-Allows maps to render with more detail
-== Permite que os mapas sejam renderizados com mais detalhe
 
 Alpha
 == Alfa
@@ -1793,9 +1793,6 @@ Bar: a thin vertical line between characters
 Base path for HTTPS map download URLs to clients
 == Caminho base para URLs de download de mapas HTTPS para os clientes
 
-Base prediction margin
-== Margem de previsão base
-
 Basic
 == Básico
 
@@ -2274,7 +2271,7 @@ Capture current as identity
 == Capturar o Tee atual como identidade
 
 Capture motion and presentation timestamps in memory until exit
-== Capture motion and presentation timestamps in memory until exit
+== Registar marcas de movimento e apresentação na memória até sair
 
 Capture queue
 == Fila de captura
@@ -2615,9 +2612,6 @@ Choose default eyes when joining a server
 Choose export name first.
 == Escolha primeiro o nome de exportação.
 
-Choose flag
-== Escolher bandeira
-
 Choose folder
 == Escolher pasta
 
@@ -2944,6 +2938,9 @@ Collapse settings sidebar to an icon-only rail
 
 Collapse sidebar
 == Recolher barra lateral
+
+Collapse the server browser communities filter card
+== Recolher o cartão de filtro de comunidades do navegador de servidores
 
 Collect CP %d before teleporting
 == Ativa o CP %d antes de te teletransportares
@@ -3671,6 +3668,9 @@ Could not resolve connect address '%s'. See local console for details.
 Could not save configuration package.
 == Não foi possível guardar o pacote de configurações.
 
+Could not save preset. Filter text is invalid or preset storage is full.
+== Não foi possível guardar a predefinição. O texto do filtro é inválido ou o armazenamento de predefinições está cheio.
+
 Could not save title credential
 == Não foi possível guardar as credenciais do título
 
@@ -3914,6 +3914,9 @@ Customize the position jump hint
 Customize vote display and interaction
 == Customize vote display and interaction
 
+Customizes the practice menu HUD and its trigger key. Normal practice shows the common entries; fast practice adds its own entries.
+== Personaliza o HUD do menu de prática e a sua tecla de ativação. A prática normal mostra as entradas comuns; a prática rápida acrescenta as suas.
+
 Custom…
 == Personalizado…
 
@@ -4124,6 +4127,9 @@ Deep freeze tile outline color
 Deep freeze tile outline width
 == Espessura do contorno dos blocos de congelamento profundo
 
+Deep freeze/Unfreeze
+== Congelamento profundo/Descongelar
+
 Deep unfreeze
 == Descongelamento profundo
 
@@ -4136,8 +4142,8 @@ Deep unfreeze tile outline color
 Deep unfreeze tile outline width
 == Espessura do contorno dos blocos de descongelamento profundo
 
-Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom)
-== Modo Deepfly (0=normal, 1=DF, 2=HDF, 3=personalizado)
+Deepfly mode (0=Normal, 1=DF, 2=HDF, 3=Custom, 4=PF)
+== Modo Deepfly (0=normal, 1=DF, 2=HDF, 3=personalizado, 4=PF)
 
 DeepL API
 == API do DeepL
@@ -4255,9 +4261,6 @@ Delete folder
 
 Delete group
 == Eliminar grupo
-
-Delete identity
-== Eliminar identidade
 
 Delete screenshot
 == Eliminar captura de ecrã
@@ -4450,6 +4453,9 @@ Disable clipping
 
 Disable fast practice mode
 == Desativar o modo de prática rápida
+
+Disable invincibility
+== Desativar invulnerabilidade
 
 Disabled
 == Desativado
@@ -4649,6 +4655,9 @@ Download
 Download "%s"?
 == Transferir "%s"?
 
+Download available client updates automatically
+== Transferir automaticamente atualizações disponíveis do cliente
+
 Download community skins
 == Baixar skins da comunidade
 
@@ -4675,6 +4684,12 @@ Download the rank 1 demo for this map
 
 Download update
 == Transferir atualização
+
+Download updates automatically
+== Transferir atualizações automaticamente
+
+Download updates automatically is on · turn it off in Settings
+== Transferência automática de atualizações ativa · desative nas definições
 
 Download verified. Exit and install to replace this version; your settings are preserved. Later installs when you exit.
 == Transferência verificada. «Sair e instalar» substitui esta versão e mantém as suas definições. Se escolher «Mais tarde», a atualização será instalada quando sair do cliente.
@@ -5171,9 +5186,6 @@ Edit camera
 Edit color
 == Editar cores
 
-Edit Entry
-== Editar Entrada
-
 Edit exceeds the 64 KiB limit by %zu bytes.
 == A edição excede o limite de 64 KiB em %zu bytes.
 
@@ -5275,6 +5287,9 @@ Empty lyrics received. Retrying…
 
 Empty slots still take space, so clear the ones you no longer use.
 == Os espaços vazios continuam a ocupar lugar, por isso limpa os que já não usas.
+
+Empty uses system proxy; e.g. http://127.0.0.1:7890
+== Vazio usa o proxy do sistema; ex.: http://127.0.0.1:7890
 
 enable
 == ativar
@@ -5417,6 +5432,9 @@ Enable each element, then set its position and size; the HUD draws on top of the
 Enable emote eyes? 1=enabled, 0=disabled, -1=disabled.
 == Ativar olhos de emotes? 1=ativado, 0=desativado, -1=desativado.
 
+Enable endless hook
+== Ativar gancho infinito
+
 Enable enhanced laser effect (glow + pulse animation)
 == Ativar efeito laser melhorado (brilho + animação de pulso)
 
@@ -5485,6 +5503,12 @@ Enable IME border
 
 Enable in-game touch controls
 == Ativar controlos táteis no jogo
+
+Enable infinite jump
+== Ativar salto infinito
+
+Enable invincibility
+== Ativar invulnerabilidade
 
 Enable Jelly Tee
 == Ativar Tee Gelatinoso
@@ -5717,6 +5741,9 @@ Enable Zen mode
 Enable/disable infinite hook.
 == Ativar/desativar gancho infinito
 
+Enable/Disable invincibility
+== Ativar/Desativar invulnerabilidade
+
 Enable/disable quad alignment. When enabled, red lines show how moving quads/points align and snap to others
 == Ativar/desativar alinhamento de quads. Quando ativado, linhas vermelhas mostram como quads/pontos em movimento se alinham e encaixam noutros
 
@@ -5747,9 +5774,6 @@ End bounce
 End marker of replay slice
 == Marcador final da fatia de replay
 
-Endless hook
-== Gancho infinito
-
 Endless hook has been activated
 == O gancho infinito foi ativado
 
@@ -5761,6 +5785,9 @@ Endless hook indicator
 
 Endless hook indicator style (0=infinity symbol, 1=rainbow ring)
 == Estilo do indicador de gancho infinito (0=símbolo de infinito, 1=anel arco-íris)
+
+Endless hook/Remove endless hook
+== Gancho infinito/Remover gancho infinito
 
 Endpoint
 == Ponto Final
@@ -5779,9 +5806,6 @@ Enter /practice mode or restart to avoid the entire team being killed in 60 seco
 
 Enter a command and keep the menu under 64 entries.
 == Introduza um comando e mantenha o menu abaixo de 64 entradas.
-
-Enter a CP number from 1 to 255.
-== Introduza um número de CP de 1 a 255.
 
 Enter a folder name
 == Introduza um nome de pasta
@@ -5830,6 +5854,12 @@ Enter Username
 
 Enter your sponsor code
 == Introduz o teu código de apoiante
+
+Enter/Exit fast practice
+== Entrar/Sair da prática rápida
+
+Enter/Exit solo mode
+== Entrar/Sair do modo solo
 
 Entities
 == Entidades
@@ -5962,6 +5992,9 @@ Exchange (ProRes 422 HQ / MOV)
 
 Exclude
 == Excluir
+
+Excluded from practice menu
+== Excluído do menu de prática
 
 Execs itself
 == Executa a si mesmo
@@ -6377,6 +6410,9 @@ Filter out servers without friends
 Filter out spectators from player count
 == Filtrar espectadores da contagem de jogadores
 
+Filter presets
+== Predefinições de filtro
+
 Filter sensitive words
 == Filtrar palavras sensíveis
 
@@ -6385,9 +6421,6 @@ Filter the list by name, select the values to change back, then confirm before r
 
 Filtered word console color
 == Cor da consola para palavras bloqueadas
-
-Find / Next
-== Procurar / Seguinte
 
 Find a map and join a server
 == Encontrar um mapa e entrar num servidor
@@ -6653,11 +6686,14 @@ FPM
 FPS
 == FPS
 
+FPS curve
+== Curva de FPS
+
 FPS only
 == Apenas FPS
 
-FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time
-== Conteúdo do painel de FPS: 0 apenas FPS, 1 tempo de fotograma, 2 rede e tempo de fotograma, 3 tempo da thread principal
+FPS panel content: 0 FPS, 1 frame time, 2 network and frame time, 3 main thread time, 4 FPS curve
+== Conteúdo do painel de FPS: 0 apenas FPS, 1 tempo de fotograma, 2 rede e tempo de fotograma, 3 tempo da thread principal, 4 curva de FPS
 
 Fraction of players needed to pass a vote
 == Fração de jogadores necessária para aprovar uma votação
@@ -6941,6 +6977,9 @@ Gently follow the camera
 Get all weapons
 == Obter todas as armas
 
+Get/Remove all weapons
+== Obter/Remover todas as armas
+
 Getting game info
 == A obter informações do jogo
 
@@ -7222,6 +7261,9 @@ Grenade launch
 
 Grenade pickup
 == Apanhar lança-granadas
+
+Grenade/Remove grenade
+== Granada/Remover granada
 
 Ground jump
 == Salto do chão
@@ -7604,6 +7646,9 @@ Hold still
 Hold the wheel key to see the selection move; release it to run the highlighted slot.
 == Mantém a tecla da roda premida para mover a seleção e larga-a para executar o espaço realçado.
 
+Hold to open the practice menu. Fast practice is a superset of the common practice entries.
+== Mantenha premido para abrir o menu de prática. A prática rápida inclui todas as entradas comuns.
+
 Hook
 == Gancho
 
@@ -7973,6 +8018,9 @@ Include Team 0 in the Gores team drown board
 Include the in-game HUD in the recording.
 == Incluir o HUD do jogo na gravação.
 
+Included in practice menu
+== Incluído no menu de prática
+
 Incoming auto-translation mode (0=Only translate when not in target language, 1=Always translate)
 == Modo de tradução automática de mensagens recebidas (0=apenas se não estiver no idioma de destino, 1=traduzir sempre)
 
@@ -8029,6 +8077,9 @@ Infinite extension
 
 Infinite hook for super players on/off.
 == Gancho infinito para super jogadores ligado/desligado.
+
+Infinite jump/Remove infinite jump
+== Salto infinito/Remover salto infinito
 
 Infinity symbol
 == Símbolo de infinito
@@ -8107,6 +8158,9 @@ Insane
 
 Install a downloaded update when the client exits
 == Instalar a atualização transferida ao sair do cliente
+
+Install and restart automatically when an update is ready
+== Instalar e reiniciar automaticamente quando uma atualização estiver pronta
 
 Install downloaded updates when quitting
 == Instalar atualizações transferidas ao sair
@@ -8312,6 +8366,9 @@ Jelly strength
 Jetpack
 == Jetpack
 
+Jetpack/Remove jetpack
+== Jetpack/Remover jetpack
+
 Join
 == Entrar
 
@@ -8501,8 +8558,8 @@ Keys for your second tee: switching to it, making it jump, fire or hook, and cop
 Keys that open chat, team chat and chat commands, plus voice chat and repeating your last line.
 == Teclas que abrem o chat, o chat de equipa e os comandos, além do chat de voz e repetir a tua última linha.
 
-Keys that open each built-in bind menu preset: identity, chat, assets, and custom.
-== Teclas que abrem os menus de binds predefinidos de Identidade, Chat, Recursos e Personalizado.
+Keys that open each built-in bind menu preset: identity, chat, assets, custom, and the practice menu.
+== Teclas que abrem cada predefinição de menu de vinculação integrada: identidade, chat, recursos, personalizado e menu de prática.
 
 Keys that select each weapon and step to the next or previous one.
 == Teclas que selecionam cada arma e passam para a seguinte ou a anterior.
@@ -8627,6 +8684,9 @@ Laser Size/Thickness (percentage, 100=default)
 Laser style
 == Estilo do laser
 
+Laser/Remove laser
+== Laser/Remover laser
+
 Lasers can hit you if you shot them and they pull you towards the bounce origin (Like DDRace Beta)
 == Os teus próprios lasers podem atingir-te e puxar-te até ao ponto de ricochete (como no DDRace Beta)
 
@@ -8737,6 +8797,9 @@ Leave the path empty to auto-detect; fill it in only when the status says "Steam
 
 Leave the pose session
 == Sair da sessão de poses
+
+Left click to include, right click to exclude
+== Clique com o botão esquerdo para incluir, clique com o botão direito para excluir
 
 Left jump
 == Salto esquerdo
@@ -8914,6 +8977,12 @@ Literal
 
 Live director
 == Diretor ao vivo
+
+Live freeze
+== Congelamento instantâneo
+
+Live freeze/Unfreeze
+== Congelamento instantâneo/Descongelar
 
 Live speedup label colors
 == Cores dinâmicas das etiquetas dos aceleradores
@@ -9236,14 +9305,29 @@ Manual Steam path is invalid; using automatic detection
 Manual target
 == Alvo manual
 
+Manual update proxy
+== Proxy manual para atualizações
+
+Manual update proxy address; empty follows the system proxy
+== Endereço do proxy manual para atualizações; vazio segue o proxy do sistema
+
 Map
 == Mapa
 
 Map and environment
 == Mapa e ambiente
 
-Map browser difficulty category filter bitmask (bits 0-14, see map_vote_difficulty.h)
-== Máscara de bits do filtro de categorias de dificuldade do navegador de mapas (bits 0-14, ver map_vote_difficulty.h)
+Map browser boolean filter exclude bitmask (see browser_filter.h)
+== Máscara de bits de exclusão do filtro booleano do navegador de mapas (ver browser_filter.h)
+
+Map browser difficulty category exclude bitmask (bits 0-17, right-click filter chips)
+== Máscara de bits de exclusão das categorias de dificuldade do navegador de mapas (bits 0-17, clique com o botão direito nos chips de filtro)
+
+Map browser difficulty category filter bitmask (bits 0-17, see map_vote_difficulty.h)
+== Máscara de bits do filtro de categorias de dificuldade do navegador de mapas (bits 0-17, ver map_vote_difficulty.h)
+
+Map browser difficulty star exclude bitmask (bits 1-5, right-click filter chips)
+== Máscara de bits de exclusão de estrelas de dificuldade do navegador de mapas (bits 1-5, clique com o botão direito nos chips de filtro)
 
 Map browser difficulty star filter bitmask (bits 1-5)
 == Máscara de bits do filtro de estrelas de dificuldade do navegador de mapas (bits 1-5)
@@ -9731,6 +9815,9 @@ Minutes on server before a player can call a map change vote (0 = disabled)
 Minutes to save replay on ESC menu
 == Minutos para guardar a repetição no menu ESC
 
+Mirror
+== Espelho
+
 Misc
 == Diversos
 
@@ -9859,6 +9946,9 @@ Moved %d files to the new directory
 
 Movement
 == Movimento
+
+Movement & abilities
+== Movimento e capacidades
 
 Moves to the point with x/y-coordinates ii
 == Move para o ponto com coordenadas x/y ii
@@ -10295,6 +10385,9 @@ Ninja pickup
 Ninja slash
 == Golpe ninja
 
+Ninja/Remove ninja
+== Ninja/Remover ninja
+
 No
 == Não
 
@@ -10321,9 +10414,6 @@ No audio issues detected
 
 No buttons match your filter criteria
 == Nenhum botão corresponde aos seus critérios de filtro
-
-No cached replays. Search and download from Map replays.
-== Não há repetições em cache. Pesquisa e transfere em «Repetições do mapa».
 
 No callable peer found
 == Nenhum par contactável encontrado
@@ -10507,6 +10597,9 @@ No preview
 
 No rank 1 replay was found for this map
 == Nenhuma repetição de rank 1 encontrada para este mapa
+
+No Rank 1 replays cached yet. Search and download from the Rank 1 page.
+== Ainda não há demos de rank 1 em cache. Pesquisa e transfere na página Rank 1.
 
 No reason given
 == Nenhum motivo indicado
@@ -10715,6 +10808,9 @@ Official
 Official community links
 == Links oficiais da comunidade
 
+Official GitHub
+== GitHub oficial
+
 Official site: DDNet.org
 == Site oficial: DDNet.org
 
@@ -10765,9 +10861,6 @@ Online
 
 Online friends
 == Amigos online
-
-Online Players
-== Jogadores Online
 
 Only .wv files are supported right now.
 == Apenas ficheiros .wv são suportados de momento.
@@ -11378,6 +11471,9 @@ Pet Skin:
 Pets are purely cosmetic; turn them off if the extra drawing hurts performance.
 == Os mascotes são puramente cosméticos; desativa-os se o desenho extra prejudicar o desempenho.
 
+PF
+== PF
+
 Phrase
 == Frase
 
@@ -11903,6 +11999,15 @@ Position Y
 Position:
 == Posição:
 
+Practice HUD
+== HUD de prática
+
+Practice menu
+== Menu de prática
+
+Practice menu hidden entries bitmask
+== Máscara de bits de entradas ocultas do menu de prática
+
 Practice mode can't be enabled in team 0 mode.
 == O modo de prática não pode ser ativado no modo de equipa 0.
 
@@ -12043,9 +12148,6 @@ Press Esc to exit the HUD editor
 
 Press F2, log in, then use: change_map map_name
 == Prima F2, inicie sessão e use: change_map map_name
-
-Press window
-== Janela de toques
 
 Press your kill key %d times quickly to confirm
 == Prime rapidamente a tecla de suicídio %d vezes para confirmar
@@ -12698,8 +12800,14 @@ Random unfinished map
 Randomize player color (0 = all, 1 = body, 2 = feet, 3 = skin, 4 = flag) example: 0011 = randomize skin and flag [number is position]
 == Aleatorizar cor do jogador (0 = tudo, 1 = corpo, 2 = pés, 3 = pele, 4 = bandeira) exemplo: 0011 = aleatorizar pele e bandeira [número é posição]
 
+Rank 1 demo already cached under 'Rank 1 replays': %s
+== A demo de rank 1 já está em cache em 'Rank 1 replays': %s
+
 Rank 1 demo downloaded to '%s'
 == Demo de rank 1 descarregada para '%s'
+
+Rank 1 replays
+== Demos de rank 1
 
 Rank ghost loaded: %s, %s s. It follows your current run.
 == Fantasma de rank carregado: %s, %s s. Segue a sua corrida atual.
@@ -12772,9 +12880,6 @@ Rank ghost: the downloaded replay is not a valid demo
 
 Rank ghost: the replay has an invalid run range
 == Fantasma de rank: a repetição tem um intervalo de corrida inválido
-
-Rank ghost: the replay list is empty or malformed
-== Fantasma de rank: a lista de repetições está vazia ou malformada
 
 Rank ghost: this replay has no playable tee
 == Fantasma Rank 1: esta repetição não tem nenhum Tee reproduzível
@@ -12874,6 +12979,9 @@ Record to a file
 
 Recorder FPS
 == FPS de gravação
+
+Recording
+== Gravação
 
 Red
 == Vermelho
@@ -13064,6 +13172,9 @@ Remove chat
 Remove clan name from list
 == Remover o nome do clã da lista
 
+Remove endless hook
+== Remover gancho infinito
+
 Remove friend
 == Remover amigo
 
@@ -13076,17 +13187,35 @@ Remove from history
 Remove from queue
 == Remover da fila
 
+Remove grenade
+== Remover granada
+
+Remove infinite jump
+== Remover salto infinito
+
 Remove Item
 == Remover Item
 
+Remove jetpack
+== Remover jetpack
+
+Remove laser
+== Remover laser
+
 Remove Logo
 == Remover logótipo
+
+Remove ninja
+== Remover ninja
 
 Remove right to vote from player with client ID
 == Remover direito de voto do jogador com ID de cliente
 
 Remove right to vote from player with IP address
 == Remover direito de voto do jogador com endereço IP
+
+Remove shotgun
+== Remover espingarda
 
 Removed %s from friends
 == %s foi removido dos amigos
@@ -13225,9 +13354,6 @@ Renders a live preview of the current chat appearance.
 
 Renders the demo that is currently playing into a video file. It runs as fast as the encoder allows instead of in real time, so a five-minute demo usually finishes in tens of seconds.
 == Renderiza a demo em reprodução para um ficheiro de vídeo. O export corre o mais rápido que o codificador permitir, por isso uma demo de cinco minutos costuma ficar pronta em dezenas de segundos.
-
-Renders your frame rate in the top right
-== Mostra a sua taxa de fotogramas no canto superior direito
 
 Repeat message
 == Repetir mensagem
@@ -13481,6 +13607,12 @@ Restart in x seconds (0 = abort)
 Restart the client
 == Reiniciar o cliente
 
+Restart to update automatically
+== Reiniciar automaticamente para atualizar
+
+Restart to update automatically is on · turn it off in Settings
+== Reinício automático para atualizar ativo · desative nas definições
+
 Restarting. Please wait…
 == A reiniciar. Por favor, aguarda…
 
@@ -13535,6 +13667,9 @@ Retry remote stats
 Retrying…
 == Tentando novamente…
 
+Return to last teleport
+== Voltar ao último teletransporte
+
 Return to respawn point
 == Voltar ao ponto de renascimento
 
@@ -13576,9 +13711,6 @@ Rewind / Fast forward
 
 Rewind practice world
 == Rebobinar mundo de prática
-
-Rifle
-== Rifle
 
 Rifle Laser Inner Color
 == Cor interior do laser de rifle
@@ -13796,6 +13928,9 @@ Save player names in replay
 Save PNG copy
 == Guardar cópia PNG
 
+Save practice ghost
+== Guardar fantasma de prática
+
 Save replay of best time per game
 == Guardar repetição do melhor tempo por jogo
 
@@ -13828,6 +13963,9 @@ Save the current team
 
 Save the file first
 == Guarde o ficheiro primeiro
+
+Save the line you just ran as a practice ghost group.
+== Guarda a linha que acabaste de percorrer como grupo de fantasmas de prática.
 
 Save the team as %s
 == Guardar a equipa como %s
@@ -14189,12 +14327,6 @@ Self and friends
 Self only
 == Apenas eu
 
-Self-kill off
-== Desativar morte própria
-
-Self-kill on
-== Ativar morte própria
-
 Self-kill protection disabled
 == Proteção contra morte desativada
 
@@ -14299,6 +14431,9 @@ Server browser content column order (comma separated ids: community,name,map,dif
 
 Server browser exclude string
 == String de exclusão do navegador de servidores
+
+Server browser filter presets (JSON)
+== Predefinições de filtros do navegador de servidores (JSON)
 
 Server browser filter string
 == String de filtro do navegador de servidores
@@ -14446,6 +14581,9 @@ Set team for a player (spectators = -1, game = 0)
 
 Set the missing clip points before exporting.
 == Defina os pontos de corte em falta antes de exportar.
+
+Set the trigger key and drag or click entries between the two pools to include or hide them. Paired commands such as solo enter/exit share one switchable entry whose label follows the current state.
+== Define a tecla de ativação e arrasta ou clica nas entradas entre os dois grupos para as incluir ou ocultar. Comandos em par, como entrar/sair do modo solo, partilham uma entrada alternável cujo nome segue o estado atual.
 
 Set timeout protection code s
 == Definir código de proteção de timeout s
@@ -14602,6 +14740,9 @@ Shotgun Laser Outline Color
 
 Shotgun laser outline color
 == Cor do contorno do laser da caçadeira
+
+Shotgun/Remove shotgun
+== Espingarda/Remover espingarda
 
 Show %s group
 == Mostrar grupo %s
@@ -14801,9 +14942,6 @@ Show default flag in scoreboard
 Show default mod rules.
 == Mostrar regras padrão do mod.
 
-Show direction key indicators above rank ghost members in view mode
-== Mostrar indicadores de teclas de direção acima dos membros do fantasma de rank no modo de visualização
-
 Show dotted map route debug
 == Mostrar depuração de rota de mapa pontilhada
 
@@ -14944,9 +15082,6 @@ Show generated skin outline for other tees
 
 Show ghost
 == Mostrar fantasma
-
-Show ghost direction
-== Mostrar a direção do fantasma
 
 Show Gores ahead/behind Tee panel
 == Mostrar o painel de Tees à frente e atrás no Gores
@@ -17135,6 +17270,9 @@ Teleport tile outline width
 Teleport to cursor
 == Teletransportar para o cursor
 
+Teleport to finish
+== Teletransportar para a chegada
+
 Teleport yourself out of freeze if auto rescue mode is enabled, otherwise it will set position for rescuing if grounded and teleport you out of freeze if not (use sv_rescue 1 to enable this feature)
 == Teletransporta-te para fora do congelamento se o modo de resgate automático estiver ativado, caso contrário definirá a posição para resgate se estiver no chão e teletransporta-te para fora do congelamento se não estiver (usa sv_rescue 1 para ativar esta função)
 
@@ -17323,6 +17461,9 @@ The format of texture %s is not RGBA which will cause visual bugs.
 
 The FPS at which the recorder should record replay.
 == Os FPS com que o gravador deve gravar o replay.
+
+The hidden list is stored in qm_practice_menu_hidden and applies to both practice and fast practice.
+== A lista de ocultos fica em qm_practice_menu_hidden e aplica-se à prática normal e rápida.
 
 The identity menu is full.
 == O menu de identidades está cheio.
@@ -17741,9 +17882,6 @@ Title bob wavelength in pixels
 Title color
 == Cor do título
 
-Title display
-== Apresentação de títulos
-
 Title light sweep speed in 1/100 row per second (0 = off)
 == Velocidade do varrimento de luz do título em 1/100 de linha por segundo (0 = desligado)
 
@@ -17864,6 +18002,9 @@ Toggle microphone mute
 Toggle or set the switch on or off for the specified time (or indefinitely by default)
 == Alternar ou definir o interruptor para ligado ou desligado pelo tempo especificado (ou indefinidamente por defeito)
 
+Toggle practice timer
+== Alternar cronómetro de prática
+
 Toggle receiving whispers
 == Alternar receção de sussurros
 
@@ -17963,9 +18104,6 @@ Toolbox page
 Tools
 == Ferramentas
 
-Tooltip preview
-== Pré-visualização das dicas
-
 Tooltips
 == Dicas de ferramenta
 
@@ -18003,7 +18141,7 @@ Total: %d save(s)
 == Total: %d save(s)
 
 Trace movement and cursor input to the first affected present
-== Trace movement and cursor input to the first affected present
+== Rastrear o movimento e a entrada do cursor até à primeira apresentação afetada
 
 Tracy GPU measurement: force single-threaded command recording for trace integrity
 == Medição de GPU Tracy: forçar gravação de comandos em thread única para integridade do trace
@@ -18179,8 +18317,8 @@ Tuning parameter
 Turn it off to play normally; the switch applies immediately without restarting the client.
 == Desativa esta opção para jogar normalmente. A alteração é imediata e não requer o reinício do cliente.
 
-Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the commands from the practice menu.
-== Desative «Mostrar fantasma do mundo principal» para ocultar todos os Tees do servidor, incluindo os dos outros jogadores. Com a opção ativa, ajuste a sua visibilidade com o controlo deslizante de opacidade. Em «Controlos», abra «Prática rápida» para associar teclas aos comandos do menu de prática.
+Turn off "Show main-world ghost" to hide every Tee from the server, other players included; while it is on, the opacity slider sets how visible they are. In Controls, open Fast practice to bind the practice menu key and the commands from the practice menu.
+== Desative «Mostrar fantasma do mundo principal» para ocultar todos os Tee do servidor, incluindo outros jogadores; quando ativo, o controlo de opacidade define a visibilidade. Em Controlos, abra «Prática rápida» para associar a tecla do menu de prática e os comandos do menu de prática.
 
 Turn on "Auto translate received messages", pick a "Translation service", set "Translate received messages to", then press "Test translation".
 == Ativa a tradução automática das mensagens recebidas, escolhe o serviço de tradução, define o idioma de destino e clica em "Testar tradução".
@@ -18461,6 +18599,9 @@ Underscore: a line under the character that follows
 Undo deep freeze
 == Desfazer congelamento profundo
 
+Undo live freeze
+== Desfazer congelamento instantâneo
+
 Unexpected map upload response.
 == Resposta inesperada ao enviar o mapa.
 
@@ -18650,6 +18791,9 @@ Update channel
 Update channel: -1 follow the installed build, 0 stable, 1 preview
 == Canal de atualizações: -1 segue a compilação instalada, 0 estável, 1 prévia
 
+Update download source: 0 automatic, 1 official GitHub, 2 mirror
+== Origem de transferência das atualizações: 0 automático, 1 GitHub oficial, 2 espelho
+
 Update failed
 == Falha na atualização
 
@@ -18667,6 +18811,9 @@ Update or add a specific war group
 
 Update ready to install
 == Atualização pronta para instalar
+
+Update source
+== Origem das atualizações
 
 Update sources are temporarily unavailable
 == As fontes de atualização estão temporariamente indisponíveis
@@ -18737,6 +18884,9 @@ Use 12 hour clock
 Use 12-hour clock for local time
 == Usar relógio de 12 horas para hora local
 
+Use a proxy for update downloads
+== Usar um proxy para transferir atualizações
+
 Use alternative antiping smoothing, incompatible with cl_antiping_smooth
 == Usar suavização antiping alternativa, incompatível com cl_antiping_smooth
 
@@ -18757,9 +18907,6 @@ Use current map as background
 
 Use current name
 == Usar o nome atual
-
-Use current skin and colors
-== Usar o skin e as cores atuais
 
 Use custom chat bubble colors
 == Usar cores personalizadas nos balões de conversa
@@ -18838,6 +18985,9 @@ Use pre-input to predict other players for more accurate input prediction
 
 Use procedural ring pipeline
 == Utiliza o pipeline de anel procedural
+
+Use proxy for updates
+== Usar proxy para atualizações
 
 Use public word filter
 == Usar filtro público de palavras
@@ -19618,6 +19768,9 @@ Word list must be UTF-8 text without NUL characters.
 
 Worker threads that convert captured frames to the encoder pixel format. 2-4 is enough for most CPUs; more threads only help when the encoder is fast.
 == Threads de trabalho que convertem os fotogramas capturados para o formato de píxel do codificador. 2-4 chegam na maioria dos CPUs; mais só ajuda se o codificador for rápido.
+
+World & teleport
+== Mundo e teletransporte
 
 World lyrics
 == Letra no mundo
@@ -20444,14 +20597,6 @@ Block
 == Bloquear
 
 [Self-kill protection]
-Only client-initiated K / kill is affected; server commands and map deaths are not.
-== Afeta apenas K / kill enviados pelo cliente; comandos do servidor e mortes no mapa não são afetados.
-
-[Self-kill protection]
-Press kill 3 times within the window to confirm; the count resets when the window expires.
-== Pressione kill 3 vezes dentro da janela para confirmar; a contagem reinicia quando a janela expira.
-
-[Self-kill protection]
 Self-kill protection: off
 == Proteção contra a morte: desativada
 
@@ -20462,10 +20607,6 @@ Self-kill protection: on
 [Self-kill protection]
 Toggle: Self-kill protection
 == Alternar: proteção contra a morte
-
-[Self-kill protection]
-Triple press
-== Triplo toque
 
 [Settings tab]
 Gameplay

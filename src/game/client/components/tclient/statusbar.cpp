@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace
 {
@@ -255,8 +256,10 @@ void CStatusBar::ZoomRender()
 {
 	char aBuf[32];
 	const double ZoomStep = std::cos((30.0f * pi) / 180.0f);
-	const float ConsoleZoom = std::log(GameClient()->m_Camera.m_Zoom * std::pow(ZoomStep, 10)) / std::log(ZoomStep);
-	str_format(aBuf, sizeof(aBuf), "%.2f", ConsoleZoom);
+	// 先取对数再 +10，避免 m_Zoom 恰好等于步长整数档时乘幂的浮点误差显示成 "-0.00"。
+	const double ConsoleZoom = std::log(static_cast<double>(GameClient()->m_Camera.m_Zoom)) / std::log(ZoomStep) + 10.0;
+	const double DisplayZoom = std::fabs(ConsoleZoom) < 0.005 ? 0.0 : ConsoleZoom;
+	str_format(aBuf, sizeof(aBuf), "%.2f", DisplayZoom);
 	TextRender()->Text(m_CursorX, m_CursorY, m_FontSize, aBuf);
 }
 
@@ -578,7 +581,6 @@ void CStatusBar::OnRender()
 	m_CursorY = m_BarY + (m_BarHeight - m_FontSize) / 2;
 
 	m_CursorX = m_Margin;
-	// Render items
 	for(int LayoutItemIndex = 0; LayoutItemIndex < LayoutItemCount; ++LayoutItemIndex)
 	{
 		const SStatusLayoutItem &LayoutItem = aLayoutItems[LayoutItemIndex];

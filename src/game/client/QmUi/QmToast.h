@@ -73,6 +73,15 @@ namespace qm_ui
 	void ClearToasts();
 	CToastQueue &Toasts();
 
+	// 成功类轻提示在左侧显示绿色勾选图标；其余类型保持纯文本。
+	inline bool ToastShowsCheck(EQmToastKind Kind)
+	{
+		return Kind == EQmToastKind::SUCCESS;
+	}
+
+	// 胶囊宽度随正文、动作与图标自适应，仅受最大宽度与屏幕宽度约束。
+	float ToastWidth(float TextWidth, float ActionWidth, bool ShowIcon, float ScreenWidth);
+
 	// 在菜单渲染末尾调用；toast 位于弹层之上，且永不接管输入。
 	void RenderToasts(CUi *pUi);
 } // namespace qm_ui

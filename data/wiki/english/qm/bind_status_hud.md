@@ -7,7 +7,7 @@ A small glass panel pinned to the top right of the HUD, up to four lines: the cu
 Check your state while practicing key sticking and hammerfly without opening a menu:
 
 - The key stuck line reads On / Off / Reset Self.
-- The hammer line shows the hammer mode: Normal / DF / HDF / Custom.
+- The hammer line shows the hammer mode: Normal / DF / HDF / PF / Custom.
 - The dummy control and dummy copy lines read On or Off.
 - Line color follows state: green normal, yellow warning, red abnormal. With "HUD rainbow colors" on, all four lines turn rainbow and stop changing with state.
 

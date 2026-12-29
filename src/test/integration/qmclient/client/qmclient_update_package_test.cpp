@@ -83,7 +83,7 @@ namespace
 		{
 			m_vRequests[0]->Reply(206, std::string_view(m_Body).substr(0, 1), CHttpByteRange{0, 0, static_cast<int64_t>(m_Body.size())});
 			m_Download->Poll(1);
-			ASSERT_EQ(m_vRequests.size(), 5U);
+			ASSERT_EQ(m_vRequests.size(), 1U + qm_update::PlanPackageRanges(m_Body.size()).size());
 		}
 		void FinishPart(size_t Index)
 		{
@@ -531,4 +531,22 @@ TEST_F(QmPackageDownload, LateCancelledSegmentsCannotOverwriteTheNextSourceSessi
 	ASSERT_TRUE(m_Storage->ReadFile("next/package.tmp", IStorage::TYPE_SAVE, &pData, &Size));
 	EXPECT_EQ(std::string_view(static_cast<char *>(pData), Size), m_Body);
 	free(pData);
+}
+
+TEST_F(QmPackageDownload, EightSegmentsProduceTheExactPackageAndDigest)
+{
+	m_Download->Abort();
+	m_vRequests.clear();
+	m_Body.resize(8 * 1024 * 1024 + 3);
+	for(size_t Index = 0; Index < m_Body.size(); ++Index)
+		m_Body[Index] = static_cast<char>((Index * 37 + Index / 251) % 256);
+	m_Download = std::make_shared<qm_update::CPackageDownload>("https://github.com/wxj881027/QmClient/releases/download/v4.1/file.7z", m_Storage.get(), "package.tmp", 16 * 1024 * 1024, [](const std::shared_ptr<IHttpRequest> &) {}, [this](std::shared_ptr<IJob> Job) { return AddJob(std::move(Job)); }, [this](const std::string &Url) { auto Request = std::make_shared<CPackageResponse>(Url); m_vRequests.push_back(Request); return Request; });
+	Probe();
+	ASSERT_EQ(m_vRequests.size(), 9U);
+	for(size_t Index : {5U, 1U, 8U, 3U, 6U, 2U, 7U, 4U})
+	{
+		FinishPart(Index);
+		m_Download->Poll(2);
+	}
+	Await();
 }

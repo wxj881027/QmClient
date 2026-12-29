@@ -23,6 +23,21 @@ TEST(QmPublicWordFilter, OnlyIncomingPlayerChatIsEligible)
 	EXPECT_FALSE(QmPublicWordFilter::IsIncomingPlayerChat(3, false, false, true));
 }
 
+TEST(QmPublicWordFilter, BuiltinCensorListStillFiltersWithoutRemoteSnapshot)
+{
+	QmPublicWordFilter::CState State;
+	State.SetEnabled(true);
+	State.SetBuiltinWords({"破解", "tg"});
+	std::string Text = "tg 破解";
+	EXPECT_TRUE(State.Filter(Text, "*", true));
+	EXPECT_EQ(Text, "** **");
+	EXPECT_TRUE(State.HasWords());
+	EXPECT_FALSE(State.Filter(Text, "*", true));
+	State.SetEnabled(false);
+	Text = "破解";
+	EXPECT_FALSE(State.Filter(Text, "*", true));
+}
+
 TEST(QmPublicWordFilter, MatchesLiteralWordsWithoutInterpretingRegexSyntax)
 {
 	QmPublicWordFilter::CState State;

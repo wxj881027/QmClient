@@ -96,6 +96,7 @@ inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::CHAT, Localizable("Repeat message"), "+qm_repeat"},
 	{EBindOptionGroup::CHAT, Localizable("Voice chat"), "+qm_voice_ptt"},
 	{EBindOptionGroup::DUMMY, Localizable("Toggle dummy"), "toggle cl_dummy 0 1"},
+	{EBindOptionGroup::DUMMY, Localizable("Connect dummy"), "dummy_connect"},
 	{EBindOptionGroup::DUMMY, Localizable("Dummy jump"), "+toggle_restore cl_dummy_jump 1"},
 	{EBindOptionGroup::DUMMY, Localizable("Dummy fire"), "+toggle_restore cl_dummy_fire 1"},
 	{EBindOptionGroup::DUMMY, Localizable("Dummy hook"), "+toggle_restore cl_dummy_hook 1"},
@@ -118,14 +119,9 @@ inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Scoreboard"), "+scoreboard"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Scoreboard cursor"), "toggle_scoreboard_cursor"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Statboard"), "+statboard"},
-	{EBindOptionGroup::MISCELLANEOUS, Localizable("Pie menu"), "+pie_menu"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Lock team"), "say /lock"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Show entities"), "toggle cl_overlay_entities 0 100"},
 	{EBindOptionGroup::MISCELLANEOUS, Localizable("Show HUD"), "toggle cl_showhud 0 1"},
-	{EBindOptionGroup::BIND_MENU, Localizable("Identity"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::IDENTITY)},
-	{EBindOptionGroup::BIND_MENU, Localizable("Chat"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::CHAT)},
-	{EBindOptionGroup::BIND_MENU, Localizable("Assets"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::ASSETS)},
-	{EBindOptionGroup::BIND_MENU, Localizable("Custom"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::CUSTOM)},
 	{EBindOptionGroup::QM_MODES, Localizable("Solo split toggle key"), "qm_solo_split"},
 	{EBindOptionGroup::QM_MODES, Localizable("Solo split enter key"), "qm_solo_split_enter"},
 	{EBindOptionGroup::QM_MODES, Localizable("Solo split leave key"), "qm_solo_split_leave"},
@@ -136,6 +132,7 @@ inline constexpr SKnownBindAction s_aStandardBindActions[] = {
 	{EBindOptionGroup::QM_MODES, Localizable("Protection off key"), "qm_self_kill_off"},
 	{EBindOptionGroup::QM_MODES, Localizable("Toggle ghost key"), "toggle qm_show_others_ghosts 0 1"},
 	{EBindOptionGroup::QM_MODES, Localizable("Draw where mouse is"), "+bg_draw"},
+	{EBindOptionGroup::QM_MODES, Localizable("Pie menu"), "+pie_menu"},
 };
 
 namespace qm_bind_overview
@@ -154,12 +151,24 @@ inline constexpr SKnownBindAction s_aCommonBindActions[] = {
 	{EBindOptionGroup::COMMON, Localizable("Right jump"), "+right; +jump"},
 };
 
+inline constexpr size_t FAST_PRACTICE_BIND_ACTION_COUNT = [] {
+	size_t Result = 1;
+	for(const auto &Entry : qm_practice_menu::s_aFastPracticeEntries)
+		Result += Entry.m_pActiveName != nullptr ? 2 : 1;
+	return Result;
+}();
+
 inline constexpr auto s_aFastPracticeBindActions = [] {
-	std::array<SKnownBindAction, 1 + std::size(qm_practice_menu::s_aFastPracticeEntries)> aActions{};
-	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Toggle main-world ghost"), "toggle qm_fast_practice_show_main_world 0 1"};
+	std::array<SKnownBindAction, FAST_PRACTICE_BIND_ACTION_COUNT> aActions{};
+	aActions[0] = {EBindOptionGroup::FAST_PRACTICE, Localizable("Practice menu"), qm_bind_menu::TriggerCommand(qm_bind_menu::EMenu::PRACTICE),
+		Localizable("Hold to open the practice menu. Fast practice is a superset of the common practice entries.")};
 	size_t Index = 1;
 	for(const auto &Entry : qm_practice_menu::s_aFastPracticeEntries)
+	{
 		aActions[Index++] = {EBindOptionGroup::FAST_PRACTICE, Entry.m_pName, Entry.m_pCommand, Entry.m_pDescription};
+		if(Entry.m_pActiveName != nullptr)
+			aActions[Index++] = {EBindOptionGroup::FAST_PRACTICE, Entry.m_pActiveName, Entry.m_pActiveCommand, Entry.m_pDescription};
+	}
 	return aActions;
 }();
 
@@ -300,7 +309,14 @@ namespace qm_bind_overview
 	inline EBindOptionGroup GroupForCommand(const char *pCommand)
 	{
 		const auto *pAction = FindKnownAction(pCommand);
-		return pAction ? pAction->m_Group : EBindOptionGroup::CUSTOM;
+		if(pAction)
+			return pAction->m_Group;
+		// 绑定菜单触发键由预设栏（CBindWheel::m_vWheels）动态生成，命令形如 +bindmenu <id>；
+		// 练习菜单的 +bindmenu practice 已在已知动作表里归入 FAST_PRACTICE，先命中上面的分支。
+		const char *pWheelId = str_startswith(pCommand, "+bindmenu ");
+		if(pWheelId != nullptr && pWheelId[0] != '\0')
+			return EBindOptionGroup::BIND_MENU;
+		return EBindOptionGroup::CUSTOM;
 	}
 
 	struct SBindOverviewEntry

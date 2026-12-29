@@ -1,3 +1,5 @@
+#include <base/detect.h>
+
 #include <engine/keys.h>
 
 #include <game/client/components/binds.h>
@@ -161,4 +163,28 @@ TEST(QmBindEditor, FormatsStandardKeyCapitalizationAcrossSpecialAndMouseKeys)
 	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_5, 0, "mouse5"), "Mouse 5");
 	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_WHEEL_UP, 0, "mousewheelup"), "Wheel Up");
 	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_WHEEL_DOWN, 0, "mousewheeldown"), "Wheel Down");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_WHEEL_LEFT, 0, "mousewheelleft"), "Wheel Left");
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_MOUSE_WHEEL_RIGHT, 0, "mousewheelright"), "Wheel Right");
+#if defined(CONF_PLATFORM_MACOS) || defined(CONF_PLATFORM_IOS)
+	constexpr const char *pGuiLabel = "Cmd+";
+#elif defined(CONF_FAMILY_WINDOWS)
+	constexpr const char *pGuiLabel = "Win+";
+#else
+	constexpr const char *pGuiLabel = "Super+";
+#endif
+	EXPECT_EQ(FormatStandardBindKeyName(KEY_RETURN, 1 << KeyModifier::GUI, "gui+return"), std::string(pGuiLabel) + "Enter");
+}
+
+TEST(QmBindEditor, FormatsConsoleBindSkeletonFromRawKeyName)
+{
+	EXPECT_EQ(FormatBindCommandHint("return"), "bind return <command>");
+	EXPECT_EQ(FormatBindCommandHint("ctrl+return"), "bind ctrl+return <command>");
+	EXPECT_EQ(FormatBindCommandHint("gui+return"), "bind gui+return <command>");
+	EXPECT_EQ(FormatBindCommandHint("slash", "say /w hello"), "bind slash \"say /w hello\"");
+	EXPECT_EQ(FormatBindCommandHint("return", "echo a; echo b"), "bind return \"echo a; echo b\"");
+	EXPECT_EQ(FormatBindCommandHint("slash", "+show_chat; chat all /"), "bind slash \"+show_chat; chat all /\"");
+	EXPECT_EQ(FormatBindCommandHint("t", "echo \"a\\b\""), "bind t \"echo \\\"a\\\\b\\\"\"");
+	const auto ConsoleLine = CBinds::FormatBindLine("return", "+show_chat; chat all", std::string::npos);
+	ASSERT_TRUE(ConsoleLine.has_value());
+	EXPECT_EQ(FormatBindCommandHint("return", "+show_chat; chat all"), *ConsoleLine);
 }

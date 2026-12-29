@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 #include <test/support/prediction_allocation_failure.h>
 
+#include <cstring>
+
 TEST(QmRankDemoManifestAllocation, ParseFailureDiscardsPreviouslyParsedRowsAndAllowsRetry)
 {
 	using namespace qmclient::rank_demo;
@@ -44,17 +46,19 @@ TEST(QmRankDemoManifestAllocation, CollectionFailureClearsOldResultsAndAllowsRet
 	Entry.m_Map = "Kobra";
 	Entry.m_Rank = 1;
 	Entry.m_Demo = "completed-kobra-run.demo";
-	const std::vector<SEntry> vEntries{Entry};
+	const char *pManifest = R"({"status":"ok","map":"Kobra","rank":1,"demo":"completed-kobra-run.demo"})";
+	CManifest Manifest;
+	ASSERT_TRUE(Manifest.Parse(reinterpret_cast<const unsigned char *>(pManifest), strlen(pManifest)));
 	std::vector<SEntry> vCollected{SEntry{}};
 	bool AllocationFailed;
 	{
 		CPredictionAllocationFailure Failure;
-		CollectRankEntries(vEntries, "Kobra", 1, vCollected);
+		CollectRankEntries(Manifest, "Kobra", 1, vCollected);
 		AllocationFailed = Failure.Triggered();
 	}
 	EXPECT_TRUE(AllocationFailed);
 	EXPECT_TRUE(vCollected.empty());
-	CollectRankEntries(vEntries, "Kobra", 1, vCollected);
+	CollectRankEntries(Manifest, "Kobra", 1, vCollected);
 	ASSERT_EQ(vCollected.size(), 1u);
 	EXPECT_EQ(vCollected.front().m_Demo, Entry.m_Demo);
 }

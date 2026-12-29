@@ -3,17 +3,12 @@
 
 #include <base/str.h>
 
-#include <engine/shared/json.h>
 #include <engine/shared/protocol.h>
+#include <engine/shared/qm_rank_ghost.h>
 
-#include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <limits>
-#include <map>
-#include <memory>
 #include <new>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,6 +36,118 @@ namespace qmclient::rank_demo
 		bool m_Kept = false;
 	};
 
+	inline void AssignSpan(std::string &Out, const QmRankSpan &Span)
+	{
+		if(Span.m_Length != 0 && Span.m_pData != nullptr)
+			Out.assign(reinterpret_cast<const char *>(Span.m_pData), Span.m_Length);
+		else
+			Out.clear();
+	}
+
+	inline void FillEntryFromView(const QmRankEntryView &View, SEntry &Entry)
+	{
+		AssignSpan(Entry.m_Map, View.m_Map);
+		AssignSpan(Entry.m_Time, View.m_Time);
+		AssignSpan(Entry.m_Demo, View.m_Demo);
+		AssignSpan(Entry.m_Names, View.m_Names);
+		AssignSpan(Entry.m_Kind, View.m_Kind);
+		AssignSpan(Entry.m_Uuid, View.m_Uuid);
+		AssignSpan(Entry.m_Rev, View.m_Rev);
+		Entry.m_Rank = View.m_Rank;
+		Entry.m_Cid = View.m_Cid;
+		Entry.m_Team = View.m_Team;
+		Entry.m_Ts = View.m_Ts;
+		Entry.m_HasGhosts = (View.m_Flags & QM_RANK_ENTRY_HAS_GHOSTS) != 0;
+		Entry.m_Kept = (View.m_Flags & QM_RANK_ENTRY_KEPT) != 0;
+		if(View.m_FinisherCount != 0 && View.m_pFinishers != nullptr)
+			Entry.m_vFinishers.assign(View.m_pFinishers, View.m_pFinishers + View.m_FinisherCount);
+		if(View.m_GhostCount != 0 && View.m_pGhosts != nullptr)
+			Entry.m_vGhosts.assign(View.m_pGhosts, View.m_pGhosts + View.m_GhostCount);
+	}
+
+	// 已解析清单的 RAII 句柄；过滤、排序与缓存校验都在 Rust 侧，C++ 只持有所有权并把结果转换为 SEntry。
+	class CManifest
+	{
+		void *m_pHandle = nullptr;
+
+	public:
+		CManifest() = default;
+		~CManifest() { Reset(); }
+		CManifest(const CManifest &) = delete;
+		CManifest &operator=(const CManifest &) = delete;
+		CManifest(CManifest &&Other) noexcept :
+			m_pHandle(Other.m_pHandle)
+		{
+			Other.m_pHandle = nullptr;
+		}
+		CManifest &operator=(CManifest &&Other) noexcept
+		{
+			if(this != &Other)
+			{
+				Reset();
+				m_pHandle = Other.m_pHandle;
+				Other.m_pHandle = nullptr;
+			}
+			return *this;
+		}
+
+		static CManifest Adopt(void *pHandle)
+		{
+			CManifest Manifest;
+			Manifest.m_pHandle = pHandle;
+			return Manifest;
+		}
+
+		void Reset()
+		{
+			if(m_pHandle != nullptr)
+			{
+				qm_rank_manifest_free(m_pHandle);
+				m_pHandle = nullptr;
+			}
+		}
+
+		bool Valid() const { return m_pHandle != nullptr; }
+		void *Handle() const { return m_pHandle; }
+
+		bool Parse(const unsigned char *pData, size_t DataSize)
+		{
+			Reset();
+			if(pData == nullptr || DataSize == 0)
+				return false;
+			m_pHandle = qm_rank_manifest_parse(pData, DataSize, nullptr, 0);
+			return m_pHandle != nullptr;
+		}
+
+		bool Materialize(std::vector<SEntry> &Out) const
+		try
+		{
+			Out.clear();
+			if(m_pHandle == nullptr)
+				return false;
+			const size_t Count = qm_rank_manifest_count(m_pHandle);
+			Out.reserve(Count);
+			for(size_t Index = 0; Index < Count; ++Index)
+			{
+				QmRankEntryView View{};
+				if(!qm_rank_manifest_entry(m_pHandle, Index, &View))
+				{
+					Out.clear();
+					return false;
+				}
+				SEntry Entry;
+				FillEntryFromView(View, Entry);
+				Out.push_back(std::move(Entry));
+			}
+			return true;
+		}
+		catch(const std::bad_alloc &)
+		{
+			Out.clear();
+			return false;
+		}
+	};
+
 	// 条目是否为 team 模式记录
 	inline bool IsTeamEntry(const SEntry &Entry)
 	{
@@ -49,191 +156,65 @@ namespace qmclient::rank_demo
 		return Entry.m_Kind == "team";
 	}
 
-	inline const json_value *Field(const json_value *pObject, const char *pName)
-	{
-		if(pObject == nullptr || pObject->type != json_object)
-			return nullptr;
-		return json_object_get(pObject, pName);
-	}
-
-	inline bool ReadString(const json_value *pObject, const char *pName, std::string &Out, size_t MaxLength)
-	{
-		const json_value *pValue = Field(pObject, pName);
-		if(pValue == nullptr || pValue->type != json_string)
-			return false;
-		const char *pString = json_string_get(pValue);
-		if(pString == nullptr || pString[0] == '\0' || static_cast<size_t>(str_length(pString)) > MaxLength)
-			return false;
-		Out = pString;
-		return true;
-	}
-
-	inline bool ReadInt(const json_value *pObject, const char *pName, int64_t &Out)
-	{
-		const json_value *pValue = Field(pObject, pName);
-		if(pValue == nullptr || pValue->type != json_integer)
-			return false;
-		Out = pValue->u.integer;
-		return true;
-	}
-
-	inline bool ReadTime(const json_value *pObject, const char *pName, std::string &Out)
-	{
-		const json_value *pValue = Field(pObject, pName);
-		if(pValue == nullptr)
-			return false;
-		if(pValue->type == json_string)
-		{
-			const char *pString = json_string_get(pValue);
-			if(pString == nullptr || pString[0] == '\0' || str_length(pString) > 32)
-				return false;
-			Out = pString;
-			return true;
-		}
-		if(pValue->type == json_double || pValue->type == json_integer)
-		{
-			char aBuffer[32];
-			if(pValue->type == json_double)
-				str_format(aBuffer, sizeof(aBuffer), "%.2f", pValue->u.dbl);
-			else
-				str_format(aBuffer, sizeof(aBuffer), "%lld", (long long)pValue->u.integer);
-			Out = aBuffer;
-			return true;
-		}
-		return false;
-	}
-
-	inline bool IsSafeDemoName(const std::string &Demo)
-	{
-		if(Demo.empty() || Demo.size() > 256)
-			return false;
-		for(const char Character : Demo)
-		{
-			if(static_cast<unsigned char>(Character) < 0x20 || Character == '/' || Character == '\\' || Character == '?' || Character == '#')
-				return false;
-		}
-		return true;
-	}
-
-	inline bool ParseEntry(const json_value *pRoot, SEntry &Entry)
-	{
-		std::string Status;
-		if(!ReadString(pRoot, "status", Status, 16) || Status != "ok")
-			return false;
-		if(!ReadString(pRoot, "map", Entry.m_Map, 128) || !ReadString(pRoot, "demo", Entry.m_Demo, 256) || !IsSafeDemoName(Entry.m_Demo))
-			return false;
-
-		int64_t Value = 0;
-		if(!ReadInt(pRoot, "rank", Value) || Value <= 0 || Value > 9999)
-			return false;
-		Entry.m_Rank = static_cast<int>(Value);
-		const auto *pKept = Field(pRoot, "kept");
-		Entry.m_Kept = pKept && pKept->type == json_boolean && pKept->u.boolean;
-		if(ReadTime(pRoot, "time", Entry.m_Time) == false)
-			Entry.m_Time.clear();
-		if(ReadInt(pRoot, "cid", Value) && Value >= 0 && Value <= 63)
-			Entry.m_Cid = static_cast<int>(Value);
-		if(ReadInt(pRoot, "team", Value) && Value >= 0 && Value <= 255)
-			Entry.m_Team = static_cast<int>(Value);
-		if(ReadInt(pRoot, "ts", Value))
-			Entry.m_Ts = Value;
-
-		// 模式与标识字段都是可选的（老记录或 error 行可能缺失）
-		if(!ReadString(pRoot, "kind", Entry.m_Kind, 16))
-			Entry.m_Kind.clear();
-		if(!ReadString(pRoot, "uuid", Entry.m_Uuid, 64))
-			Entry.m_Uuid.clear();
-		if(!ReadString(pRoot, "rev", Entry.m_Rev, 32))
-			Entry.m_Rev.clear();
-
-		const json_value *pFinishers = Field(pRoot, "finishers");
-		if(pFinishers != nullptr && pFinishers->type == json_array)
-		{
-			for(unsigned i = 0; i < pFinishers->u.array.length; ++i)
-			{
-				const json_value *pFinisher = pFinishers->u.array.values[i];
-				if(pFinisher == nullptr || pFinisher->type != json_integer || pFinisher->u.integer < 0 || pFinisher->u.integer > 63)
-					continue;
-				Entry.m_vFinishers.push_back(static_cast<int>(pFinisher->u.integer));
-			}
-		}
-
-		const json_value *pNames = Field(pRoot, "names");
-		if(pNames != nullptr && pNames->type == json_array)
-		{
-			for(unsigned i = 0; i < pNames->u.array.length && Entry.m_Names.size() < 256; ++i)
-			{
-				const json_value *pName = pNames->u.array.values[i];
-				if(pName == nullptr || pName->type != json_string)
-					continue;
-				const char *pString = json_string_get(pName);
-				if(pString == nullptr || pString[0] == '\0' || str_length(pString) > 64)
-					continue;
-				if(!Entry.m_Names.empty())
-					Entry.m_Names += ", ";
-				Entry.m_Names += pString;
-			}
-		}
-		const json_value *pGhosts = Field(pRoot, "ghosts");
-		if(pGhosts != nullptr && pGhosts->type == json_array)
-		{
-			Entry.m_HasGhosts = true;
-			for(unsigned i = 0; i < pGhosts->u.array.length; ++i)
-			{
-				const json_value *pGhost = pGhosts->u.array.values[i];
-				if(pGhost == nullptr || pGhost->type != json_integer || pGhost->u.integer < 0 || pGhost->u.integer >= MAX_CLIENTS)
-					continue;
-				const int Cid = static_cast<int>(pGhost->u.integer);
-				if(std::find(Entry.m_vGhosts.begin(), Entry.m_vGhosts.end(), Cid) == Entry.m_vGhosts.end())
-					Entry.m_vGhosts.push_back(Cid);
-			}
-		}
-		return true;
-	}
-
-	inline bool ParseManifest(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
+	inline bool ParseManifestHandle(const unsigned char *pData, size_t DataSize, CManifest &Out, std::vector<SEntry> &Entries)
 	try
 	{
+		Out.Reset();
 		Entries.clear();
-		if(pData == nullptr || DataSize == 0)
+		CManifest Parsed;
+		if(!Parsed.Parse(pData, DataSize))
 			return false;
-
-		const char *pCurrent = reinterpret_cast<const char *>(pData);
-		const char *pEnd = pCurrent + DataSize;
-		if(pEnd - pCurrent >= 3 && (unsigned char)pCurrent[0] == 0xef && (unsigned char)pCurrent[1] == 0xbb && (unsigned char)pCurrent[2] == 0xbf)
-			pCurrent += 3;
-		while(pCurrent < pEnd)
-		{
-			const char *pLineEnd = static_cast<const char *>(memchr(pCurrent, '\n', static_cast<size_t>(pEnd - pCurrent)));
-			if(pLineEnd == nullptr)
-				pLineEnd = pEnd;
-			const char *pLineBegin = pCurrent;
-			while(pLineBegin < pLineEnd && (pLineBegin[0] == ' ' || pLineBegin[0] == '\t' || pLineBegin[0] == '\r'))
-				++pLineBegin;
-			const char *pTrimmedEnd = pLineEnd;
-			while(pTrimmedEnd > pLineBegin && (pTrimmedEnd[-1] == ' ' || pTrimmedEnd[-1] == '\t' || pTrimmedEnd[-1] == '\r'))
-				--pTrimmedEnd;
-			const size_t LineSize = static_cast<size_t>(pTrimmedEnd - pLineBegin);
-			if(LineSize > 1 && pLineBegin[0] == '{')
-			{
-				const std::unique_ptr<json_value, decltype(&json_value_free)> pRoot(JsonParse(pLineBegin, LineSize), json_value_free);
-				if(pRoot)
-				{
-					SEntry Entry;
-					if(ParseEntry(pRoot.get(), Entry))
-						Entries.push_back(std::move(Entry));
-				}
-			}
-			if(pLineEnd == pEnd)
-				break;
-			pCurrent = pLineEnd + 1;
-		}
-		return !Entries.empty();
+		std::vector<SEntry> ParsedEntries;
+		if(!Parsed.Materialize(ParsedEntries))
+			return false;
+		Out = std::move(Parsed);
+		Entries = std::move(ParsedEntries);
+		return true;
 	}
 	catch(const std::bad_alloc &)
 	{
+		Out.Reset();
 		Entries.clear();
 		return false;
+	}
+
+	inline bool ParseManifest(const unsigned char *pData, size_t DataSize, std::vector<SEntry> &Entries)
+	{
+		CManifest Manifest;
+		return ParseManifestHandle(pData, DataSize, Manifest, Entries);
+	}
+
+	// 唯一的列表构建入口：过滤、排序、截断与选中项回填全部由 Rust 实现。
+	inline bool BuildManifestList(const CManifest &Manifest, const char *pMap, const char *pQuery, int FirstRank, int LastRank, int SortColumn, bool Descending, int DisplayLimit, const char *pSelectedDemo, int SelectedIndex, std::vector<SEntry> &Out, int &OutSelectedIndex)
+	{
+		Out.clear();
+		OutSelectedIndex = 0;
+		if(!Manifest.Valid())
+			return false;
+		int32_t Selected = 0;
+		void *pResult = qm_rank_manifest_build_list(Manifest.Handle(), pMap, pQuery, FirstRank, LastRank, SortColumn, Descending ? 1 : 0, DisplayLimit, pSelectedDemo, SelectedIndex, &Selected);
+		if(pResult == nullptr)
+			return false;
+		CManifest Result = CManifest::Adopt(pResult);
+		if(!Result.Materialize(Out))
+		{
+			OutSelectedIndex = 0;
+			return false;
+		}
+		OutSelectedIndex = Selected;
+		return true;
+	}
+
+	inline void CollectRankEntries(const CManifest &Manifest, const char *pMap, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
+	{
+		int SelectedIndex = 0;
+		BuildManifestList(Manifest, pMap, "", Rank, LastRank, 0, false, 0, "", 0, Out, SelectedIndex);
+	}
+
+	inline void CollectSearchEntries(const CManifest &Manifest, const char *pQuery, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
+	{
+		int SelectedIndex = 0;
+		BuildManifestList(Manifest, "", pQuery, Rank, LastRank, 0, false, 0, "", 0, Out, SelectedIndex);
 	}
 
 	// 去掉 demo 名的 .gz / .demo 后缀（大小写不敏感）。
@@ -313,97 +294,8 @@ namespace qmclient::rank_demo
 		Names += Name;
 	}
 
-	// 收集指定地图与名次的全部条目：同一 demo 的多条成员记录合并为一条
-	// （成员名并集、时间取最新），solo 在前、team 在后，各自按时间倒序。
-	// 同一地图经常同时存在 solo rank1 与 team rank1，且 team 成绩的每个
-	// 成员各有一条指向同一 demo 的记录。
+	// 地图回放同图列表包含的名次上限（个人/团队前五名）。
 	inline constexpr int TOP_RANK = 5;
-
-	inline void CollectRankEntries(const std::vector<SEntry> &Entries, const char *pMap, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
-	try
-	{
-		Out.clear();
-		if(pMap == nullptr || pMap[0] == '\0')
-			return;
-
-		std::map<std::string, size_t> DemoToIndex;
-		for(const SEntry &Entry : Entries)
-		{
-			if(Entry.m_Rank < Rank || Entry.m_Rank > std::max(Rank, LastRank) || str_comp_nocase(Entry.m_Map.c_str(), pMap) != 0)
-				continue;
-
-			auto It = DemoToIndex.find(Entry.m_Demo);
-			if(It != DemoToIndex.end())
-			{
-				SEntry &Existing = Out[It->second];
-				// 同一 demo 的其他成员记录：合并名字与完成者
-				std::string Copy = Entry.m_Names;
-				size_t Start = 0;
-				while(Start < Copy.size())
-				{
-					size_t End = Copy.find(", ", Start);
-					const size_t Len = End == std::string::npos ? Copy.size() - Start : End - Start;
-					AppendUniqueName(Existing.m_Names, Copy.substr(Start, Len));
-					if(End == std::string::npos)
-						break;
-					Start = End + 2;
-				}
-				for(int Finisher : Entry.m_vFinishers)
-				{
-					if(std::find(Existing.m_vFinishers.begin(), Existing.m_vFinishers.end(), Finisher) == Existing.m_vFinishers.end())
-						Existing.m_vFinishers.push_back(Finisher);
-				}
-				if(Entry.m_Ts > Existing.m_Ts)
-					Existing.m_Ts = Entry.m_Ts;
-				continue;
-			}
-
-			Out.push_back(Entry);
-			DemoToIndex[Entry.m_Demo] = Out.size() - 1;
-		}
-
-		std::stable_sort(Out.begin(), Out.end(), [](const SEntry &Left, const SEntry &Right) {
-			const bool LeftTeam = IsTeamEntry(Left);
-			const bool RightTeam = IsTeamEntry(Right);
-			if(LeftTeam != RightTeam)
-				return !LeftTeam; // solo 在前
-			if(Left.m_Kept != Right.m_Kept)
-				return !Left.m_Kept;
-			if(Left.m_Rank != Right.m_Rank)
-				return Left.m_Rank < Right.m_Rank;
-			return Right.m_Ts < Left.m_Ts;
-		});
-	}
-	catch(const std::bad_alloc &)
-	{
-		Out.clear();
-	}
-
-	// 全清单搜索：按地图名子串（大小写不敏感）匹配指定名次的条目，按 demo 去重。
-	// 不在这里按展示条数提前退出：先收集全部匹配项，调用方排序后再截断，
-	// 否则表头排序只是清单前 N 条的局部排序。
-	inline void CollectSearchEntries(const std::vector<SEntry> &Entries, const char *pQuery, int Rank, std::vector<SEntry> &Out, int LastRank = 0)
-	try
-	{
-		Out.clear();
-		if(pQuery == nullptr || pQuery[0] == '\0')
-			return;
-		std::set<std::string> SeenDemos;
-		for(const SEntry &Entry : Entries)
-		{
-			if(Entry.m_Rank < Rank || Entry.m_Rank > std::max(Rank, LastRank))
-				continue;
-			if(str_find_nocase(Entry.m_Map.c_str(), pQuery) == nullptr)
-				continue;
-			if(!SeenDemos.insert(Entry.m_Demo).second)
-				continue;
-			Out.push_back(Entry);
-		}
-	}
-	catch(const std::bad_alloc &)
-	{
-		Out.clear();
-	}
 } // namespace qmclient::rank_demo
 
 #endif

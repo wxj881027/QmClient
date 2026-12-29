@@ -37,7 +37,7 @@ CBindWheel::CBindWheel()
 void CBindWheel::ConBindwheelExecuteHover(IConsole::IResult *pResult, void *pUserData)
 {
 	CBindWheel *pThis = (CBindWheel *)pUserData;
-	if(pResult->GetInteger(0) != 0)
+	if(pResult->GetInteger(0) != 0 && !pThis->GameClient()->QmInputDispatchRepeat())
 		pThis->ExecuteHoveredBind();
 }
 
@@ -51,6 +51,9 @@ void CBindWheel::ConOpenBindwheel(IConsole::IResult *pResult, void *pUserData)
 		pThis->ReleaseActiveMenu();
 		return;
 	}
+	// 点击条目后菜单会先收起；按住触发键的自动重复不能把它立刻重新打开。
+	if(pThis->GameClient()->QmInputDispatchRepeat())
+		return;
 	if(pThis->Client()->State() != IClient::STATE_ONLINE)
 	{
 		pThis->OnRelease();
@@ -90,6 +93,9 @@ void CBindWheel::ConOpenBindMenu(IConsole::IResult *pResult, void *pUserData)
 		pThis->ReleaseActiveMenu();
 		return;
 	}
+	// 点击条目后菜单会先收起；按住触发键的自动重复不能把它立刻重新打开。
+	if(pThis->GameClient()->QmInputDispatchRepeat())
+		return;
 	const char *pWheelId = pResult->GetString(1);
 	const bool Practice = str_comp_nocase(pWheelId, "practice") == 0;
 	const int Wheel = Practice ? -1 : pThis->FindWheel(pWheelId);
@@ -100,6 +106,9 @@ void CBindWheel::ConOpenBindMenu(IConsole::IResult *pResult, void *pUserData)
 		pThis->OnRelease();
 		return;
 	}
+	// 普通对局按练习菜单触发键应当完全无效果，不能先取消表情轮盘再因空菜单返回。
+	if(Practice && !pThis->GameClient()->m_FastPractice.Enabled() && !pThis->InNormalPractice())
+		return;
 	if(pThis->GameClient()->m_Emoticon.IsActive())
 		pThis->GameClient()->m_Emoticon.Cancel();
 	if(!pThis->IsActive())
@@ -169,14 +178,15 @@ void CBindWheel::ConAddBindwheelMenu(IConsole::IResult *pResult, void *pUserData
 	{
 		if(pThis->m_vWheels.size() >= BINDWHEEL_MAX_MENUS)
 			return;
-		pThis->m_State.TryChangeBinds([&] {
-			CWheel Wheel;
-			str_copy(Wheel.m_aId, pId);
-			str_copy(Wheel.m_aName, pName[0] ? pName : pId);
-			Wheel.m_Type = *Type;
-			Wheel.m_Layout = Layout;
-			pThis->m_vWheels.push_back(Wheel);
-		});
+		if(pThis->m_State.TryChangeBinds([&] {
+			   CWheel Wheel;
+			   str_copy(Wheel.m_aId, pId);
+			   str_copy(Wheel.m_aName, pName[0] ? pName : pId);
+			   Wheel.m_Type = *Type;
+			   Wheel.m_Layout = Layout;
+			   pThis->m_vWheels.push_back(Wheel);
+		   }))
+			++pThis->m_WheelsRevision;
 		return;
 	}
 	pThis->SetWheel(Index, pName[0] ? pName : pId, *Type, Layout);
@@ -370,6 +380,7 @@ void CBindWheel::EnsureDefaultWheels()
 		Wheel.m_Type = Type;
 		Wheel.m_Layout = EQmBindWheelLayout::LIST;
 		m_vWheels.push_back(Wheel);
+		++m_WheelsRevision;
 	}
 }
 
@@ -414,6 +425,7 @@ int CBindWheel::AddWheel(const char *pName, qm_bind_menu::EMenu Type, EQmBindWhe
 	Wheel.m_Layout = Layout;
 	if(!m_State.TryChangeBinds([&] { m_vWheels.push_back(Wheel); }))
 		return -1;
+	++m_WheelsRevision;
 	return static_cast<int>(m_vWheels.size()) - 1;
 }
 
@@ -422,12 +434,15 @@ bool CBindWheel::SetWheel(int Index, const char *pName, qm_bind_menu::EMenu Type
 	if(Index < 0 || Index >= static_cast<int>(m_vWheels.size()) || pName[0] == '\0' ||
 		Type == qm_bind_menu::EMenu::PRACTICE)
 		return false;
-	return m_State.TryChangeBinds([&] {
+	const bool Changed = m_State.TryChangeBinds([&] {
 		str_copy(m_vWheels[Index].m_aName, pName);
 		m_vWheels[Index].m_Type = Type;
 		m_vWheels[Index].m_Layout = Layout;
 		m_ResolvedBinds.clear();
 	});
+	if(Changed)
+		++m_WheelsRevision;
+	return Changed;
 }
 
 bool CBindWheel::IsBuiltinWheel(int Index) const
@@ -477,7 +492,10 @@ bool CBindWheel::RemoveWheel(int Index)
 		m_ResolvedBinds.clear();
 	});
 	if(Changed)
+	{
+		++m_WheelsRevision;
 		UnbindWheelTrigger(WheelId.c_str());
+	}
 	return Changed;
 }
 
@@ -668,6 +686,9 @@ bool CBindWheel::OnInput(const IInput::CEvent &Event)
 
 void CBindWheel::OpenMenu(qm_bind_menu::EMenu Menu)
 {
+	// 练习菜单只在普通练习/快速练习模式下有内容；正常对局按触发键不做任何事，也不弹空面板。
+	if(Menu == qm_bind_menu::EMenu::PRACTICE && !GameClient()->m_FastPractice.Enabled() && !InNormalPractice())
+		return;
 	if(Menu != qm_bind_menu::EMenu::PRACTICE)
 	{
 		const int Wheel = FindDefaultWheel(Menu);
@@ -833,9 +854,95 @@ qm_bind_menu::EMenu CBindWheel::ActiveMenu() const
 
 EQmBindWheelLayout CBindWheel::ActiveLayout() const
 {
+	if(m_State.Menu() == qm_bind_menu::EMenu::PRACTICE)
+		return EQmBindWheelLayout::LIST;
 	if(m_State.Wheel() < 0 || m_State.Wheel() >= static_cast<int>(m_vWheels.size()))
 		return static_cast<EQmBindWheelLayout>(std::clamp(g_Config.m_QmBindWheelLayout, 0, 1));
 	return m_vWheels[m_State.Wheel()].m_Layout;
+}
+
+qm_practice_menu::TToggleMask CBindWheel::PracticeMenuToggleMask() const
+{
+	using namespace qm_practice_menu;
+	TToggleMask Mask = 0;
+	CGameClient *pGameClient = GameClient();
+	const bool FastPractice = pGameClient->m_FastPractice.Enabled();
+	if(FastPractice)
+		Mask |= static_cast<TToggleMask>(EToggle::FAST_PRACTICE);
+	const int LocalId = FastPractice ? pGameClient->m_FastPractice.CurrentLocalPracticeClientId() :
+					   pGameClient->m_Snap.m_LocalClientId;
+	if(LocalId < 0 || LocalId >= MAX_CLIENTS)
+		return Mask;
+
+	if(FastPractice)
+	{
+		// 快速练习的开关状态以分支世界为准；快照属于服务器主世界时间线，不能用。
+		const CCharacterCore *pCore = nullptr;
+		int CoreTick = 0;
+		if(pGameClient->m_FastPractice.ResolvePracticeCharacterCore(LocalId, &pCore, CoreTick) && pCore != nullptr)
+		{
+			if(pCore->m_Solo)
+				Mask |= static_cast<TToggleMask>(EToggle::SOLO);
+			if(pCore->m_DeepFrozen || pCore->m_FreezeEnd == -1)
+				Mask |= static_cast<TToggleMask>(EToggle::DEEP_FROZEN);
+			if(pCore->m_LiveFrozen)
+				Mask |= static_cast<TToggleMask>(EToggle::LIVE_FROZEN);
+			if(pCore->m_EndlessHook)
+				Mask |= static_cast<TToggleMask>(EToggle::ENDLESS_HOOK);
+			if(pCore->m_EndlessJump)
+				Mask |= static_cast<TToggleMask>(EToggle::ENDLESS_JUMP);
+			if(pCore->m_Invincible)
+				Mask |= static_cast<TToggleMask>(EToggle::INVINCIBLE);
+			if(pCore->m_Jetpack)
+				Mask |= static_cast<TToggleMask>(EToggle::JETPACK);
+			if(pCore->m_aWeapons[WEAPON_SHOTGUN].m_Got)
+				Mask |= static_cast<TToggleMask>(EToggle::SHOTGUN);
+			if(pCore->m_aWeapons[WEAPON_GRENADE].m_Got)
+				Mask |= static_cast<TToggleMask>(EToggle::GRENADE);
+			if(pCore->m_aWeapons[WEAPON_LASER].m_Got)
+				Mask |= static_cast<TToggleMask>(EToggle::LASER);
+			if(pCore->m_aWeapons[WEAPON_NINJA].m_Got)
+				Mask |= static_cast<TToggleMask>(EToggle::NINJA);
+			if(pCore->m_aWeapons[WEAPON_SHOTGUN].m_Got && pCore->m_aWeapons[WEAPON_GRENADE].m_Got &&
+				pCore->m_aWeapons[WEAPON_LASER].m_Got)
+				Mask |= static_cast<TToggleMask>(EToggle::ALL_WEAPONS);
+		}
+		return Mask;
+	}
+
+	const auto &Info = pGameClient->m_Snap.m_aCharacters[LocalId];
+	if(Info.m_HasExtendedData)
+	{
+		const auto &Data = Info.m_ExtendedData;
+		if(Data.m_Flags & CHARACTERFLAG_SOLO)
+			Mask |= static_cast<TToggleMask>(EToggle::SOLO);
+		if(Data.m_FreezeEnd == -1)
+			Mask |= static_cast<TToggleMask>(EToggle::DEEP_FROZEN);
+		if((Data.m_Flags & CHARACTERFLAG_MOVEMENTS_DISABLED) && Data.m_FreezeEnd != -1)
+			Mask |= static_cast<TToggleMask>(EToggle::LIVE_FROZEN);
+		if(Data.m_Flags & CHARACTERFLAG_ENDLESS_HOOK)
+			Mask |= static_cast<TToggleMask>(EToggle::ENDLESS_HOOK);
+		if(Data.m_Flags & CHARACTERFLAG_ENDLESS_JUMP)
+			Mask |= static_cast<TToggleMask>(EToggle::ENDLESS_JUMP);
+		if(Data.m_Flags & CHARACTERFLAG_INVINCIBLE)
+			Mask |= static_cast<TToggleMask>(EToggle::INVINCIBLE);
+		if(Data.m_Flags & CHARACTERFLAG_JETPACK)
+			Mask |= static_cast<TToggleMask>(EToggle::JETPACK);
+		const bool Shotgun = (Data.m_Flags & CHARACTERFLAG_WEAPON_SHOTGUN) != 0;
+		const bool Grenade = (Data.m_Flags & CHARACTERFLAG_WEAPON_GRENADE) != 0;
+		const bool Laser = (Data.m_Flags & CHARACTERFLAG_WEAPON_LASER) != 0;
+		if(Shotgun)
+			Mask |= static_cast<TToggleMask>(EToggle::SHOTGUN);
+		if(Grenade)
+			Mask |= static_cast<TToggleMask>(EToggle::GRENADE);
+		if(Laser)
+			Mask |= static_cast<TToggleMask>(EToggle::LASER);
+		if(Shotgun && Grenade && Laser)
+			Mask |= static_cast<TToggleMask>(EToggle::ALL_WEAPONS);
+		if(Data.m_Flags & CHARACTERFLAG_WEAPON_NINJA)
+			Mask |= static_cast<TToggleMask>(EToggle::NINJA);
+	}
+	return Mask;
 }
 
 bool CBindWheel::InNormalPractice() const
@@ -849,27 +956,27 @@ bool CBindWheel::InNormalPractice() const
 
 void CBindWheel::RebuildPracticeBinds()
 {
-	// 按当前上下文生成只读条目：快速练习优先，其次是服务器练习队伍。
+	// 按当前上下文生成只读条目：快速练习是普通练习的父集，普通练习只显示通用条目。
 	m_vPracticeBinds.clear();
-	const qm_practice_menu::SEntry *pEntries = nullptr;
-	size_t NumEntries = 0;
-	if(GameClient()->m_FastPractice.Enabled())
+	m_vPracticeCategories.clear();
+	const bool FastPractice = GameClient()->m_FastPractice.Enabled();
+	if(FastPractice || InNormalPractice())
 	{
-		pEntries = qm_practice_menu::s_aFastPracticeEntries;
-		NumEntries = std::size(qm_practice_menu::s_aFastPracticeEntries);
-	}
-	else if(InNormalPractice())
-	{
-		pEntries = qm_practice_menu::s_aPracticeEntries;
-		NumEntries = std::size(qm_practice_menu::s_aPracticeEntries);
-	}
-	m_vPracticeBinds.reserve(NumEntries);
-	for(size_t Index = 0; Index < NumEntries; ++Index)
-	{
-		CBind Bind;
-		str_copy(Bind.m_aName, Localize(pEntries[Index].m_pName));
-		str_copy(Bind.m_aCommand, pEntries[Index].m_pCommand);
-		m_vPracticeBinds.push_back(Bind);
+		const unsigned Hidden = static_cast<unsigned>(g_Config.m_QmPracticeMenuHidden);
+		const qm_practice_menu::TToggleMask ToggleMask = PracticeMenuToggleMask();
+		m_vPracticeBinds.reserve(qm_practice_menu::NUM_OPTIONS);
+		m_vPracticeCategories.reserve(qm_practice_menu::NUM_OPTIONS);
+		for(size_t Index = 0; Index < qm_practice_menu::NUM_OPTIONS && m_vPracticeBinds.size() < BINDWHEEL_MAX_BINDS; ++Index)
+		{
+			if(!qm_practice_menu::IsOptionAvailable(Index, FastPractice, Hidden))
+				continue;
+			const auto &Entry = qm_practice_menu::s_aOptions[Index];
+			CBind Bind;
+			str_copy(Bind.m_aName, Localize(qm_practice_menu::DisplayName(Entry, ToggleMask)));
+			str_copy(Bind.m_aCommand, qm_practice_menu::Command(Entry, ToggleMask));
+			m_vPracticeBinds.push_back(Bind);
+			m_vPracticeCategories.push_back(Localize(qm_practice_menu::CategoryName(Entry.m_Category)));
+		}
 	}
 	std::vector<CGhost::SPracticeGroup> vGroups;
 	GameClient()->m_Ghost.ListPracticeGroups(vGroups);
@@ -886,14 +993,16 @@ void CBindWheel::RebuildPracticeBinds()
 		str_format(Bind.m_aName, sizeof(Bind.m_aName), "%s %s", Group.m_aOwner, aTime);
 		str_copy(Bind.m_aCommand, Command.c_str());
 		m_vPracticeBinds.push_back(Bind);
+		m_vPracticeCategories.push_back(Localize(qm_practice_menu::CategoryName(qm_practice_menu::ECategory::RECORDING)));
 	}
 }
 
 void CBindWheel::ClampListScroll()
 {
 	const int Count = static_cast<int>(m_vVisibleBindIndices.size());
+	const int TotalRows = std::max(1, m_LastLayout.m_TotalRows > 0 ? m_LastLayout.m_TotalRows : Count);
 	const int VisibleRows = std::max(1, m_LastLayout.m_VisibleRows);
-	m_ListScroll = std::clamp(m_ListScroll, 0, std::max(0, Count - VisibleRows));
+	m_ListScroll = std::clamp(m_ListScroll, 0, std::max(0, TotalRows - VisibleRows));
 }
 
 int CBindWheel::CurrentSelection() const
@@ -939,6 +1048,14 @@ void CBindWheel::OnRender()
 		return;
 	}
 
+	const bool PracticeMenu = m_State.Menu() == qm_bind_menu::EMenu::PRACTICE;
+	if(PracticeMenu && IsActive() && !GameClient()->m_FastPractice.Enabled() && !InNormalPractice())
+	{
+		OnReset();
+		return;
+	}
+	if(PracticeMenu && IsActive())
+		RebuildPracticeBinds();
 	RebuildVisibleBinds();
 	const auto PendingBind = m_State.TakePendingBind();
 	if(PendingBind.has_value())
@@ -947,6 +1064,16 @@ void CBindWheel::OnRender()
 			GameClient()->m_Emoticon.m_SelectorMouse = vec2(0.0f, 0.0f);
 		if(*PendingBind >= 0)
 			ExecuteBind(*PendingBind);
+		if(PracticeMenu && IsActive())
+		{
+			if(!GameClient()->m_FastPractice.Enabled() && !InNormalPractice())
+			{
+				OnReset();
+				return;
+			}
+			RebuildPracticeBinds();
+			RebuildVisibleBinds();
+		}
 	}
 
 	const float Dt = GameClient()->UiRuntimeV2()->FrameClock().m_RenderDt;
@@ -995,9 +1122,26 @@ void CBindWheel::OnRender()
 		GameClient()->m_Emoticon.m_SelectorMouse.y = std::clamp(GameClient()->m_Emoticon.m_SelectorMouse.y, -Limit.y, Limit.y);
 	}
 
-	m_LastLayout = qm_bind_menu_preview::BuildLayout(Screen, LayoutKind, OptionCount, m_ListScroll, UiScale, true, Menu);
+	std::vector<qm_bind_menu_preview::SOption> vOptions;
+	std::vector<const char *> vOptionCategories;
+	vOptions.reserve(m_vVisibleBindIndices.size());
+	vOptionCategories.reserve(m_vVisibleBindIndices.size());
+	const std::vector<CBind> &Binds = ActiveBinds();
+	for(const int SourceIndex : m_vVisibleBindIndices)
+	{
+		const auto &Bind = Binds[SourceIndex];
+		const char *pCategory = Menu == qm_bind_menu::EMenu::PRACTICE && SourceIndex >= 0 &&
+							(size_t)SourceIndex < m_vPracticeCategories.size() ?
+						m_vPracticeCategories[SourceIndex] :
+						nullptr;
+		vOptions.push_back({Bind.m_aName, Bind.m_aCommand, PresetForBind(SourceIndex), ResolveBind(SourceIndex).m_LegacyScript, pCategory});
+		vOptionCategories.push_back(pCategory);
+	}
+	const char *const *ppCategories = Menu == qm_bind_menu::EMenu::PRACTICE && !vOptionCategories.empty() ? vOptionCategories.data() : nullptr;
+
+	m_LastLayout = qm_bind_menu_preview::BuildLayout(Screen, LayoutKind, OptionCount, m_ListScroll, UiScale, true, Menu, ppCategories);
 	ClampListScroll();
-	m_LastLayout = qm_bind_menu_preview::BuildLayout(Screen, LayoutKind, OptionCount, m_ListScroll, UiScale, true, Menu);
+	m_LastLayout = qm_bind_menu_preview::BuildLayout(Screen, LayoutKind, OptionCount, m_ListScroll, UiScale, true, Menu, ppCategories);
 	if(IsActive() && m_JustOpened && LayoutKind == qm_bind_menu::ELayout::PANEL)
 		// 打开瞬间把光标放在标题区而不是条目区：直接点按触发键松开只关闭，不会误应用中间条目。
 		GameClient()->m_Emoticon.m_SelectorMouse = m_LastLayout.m_Title.Center() - Screen.Center();
@@ -1013,15 +1157,6 @@ void CBindWheel::OnRender()
 			m_State.ApplyClick(CurrentSourceIndex());
 		else
 			m_State.Cancel();
-	}
-
-	std::vector<qm_bind_menu_preview::SOption> vOptions;
-	vOptions.reserve(m_vVisibleBindIndices.size());
-	const std::vector<CBind> &Binds = ActiveBinds();
-	for(const int SourceIndex : m_vVisibleBindIndices)
-	{
-		const auto &Bind = Binds[SourceIndex];
-		vOptions.push_back({Bind.m_aName, Bind.m_aCommand, PresetForBind(SourceIndex), ResolveBind(SourceIndex).m_LegacyScript});
 	}
 
 	if(IsActive() || m_RevealProgress > 0.0f)

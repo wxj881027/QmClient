@@ -381,7 +381,6 @@ void CCollisionHitbox::RenderTileHitboxes()
 				continue; // 跳过其他类型
 			}
 
-			// 设置颜色
 			Graphics()->SetColor(RgbaColor);
 
 			// 计算tile边界
@@ -451,7 +450,6 @@ void CCollisionHitbox::RenderTeeHitboxes(const SQmCollisionHitboxVisibility &Vis
 		if(!ShouldRenderClient(ClientId))
 			continue;
 
-		// 检查是否在屏幕范围内
 		if(!(Player.m_RenderPos.x >= ScreenX0 && Player.m_RenderPos.x <= ScreenX1 &&
 			   Player.m_RenderPos.y >= ScreenY0 && Player.m_RenderPos.y <= ScreenY1))
 			continue;

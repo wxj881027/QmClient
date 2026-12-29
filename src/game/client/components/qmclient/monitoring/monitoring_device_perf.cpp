@@ -1,14 +1,18 @@
 // 请抬头享受阳光｜日子很好 我很我---------致咩子
 #include "monitoring.h"
 
+#include <base/str.h>
 #include <base/system.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
 #include <memory>
+#include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -220,11 +224,18 @@ namespace
 #if defined(CONF_FAMILY_WINDOWS)
 	class CWindowsDevicePerfSource : public CQmAsyncDevicePerfSampler::ISampleSource
 	{
+		struct SGpuEngineCounter
+		{
+			PDH_HCOUNTER m_Counter = nullptr;
+			uint32_t m_Pid = 0;
+		};
+
 		bool m_GpuCountersAttemptedInit = false;
 		bool m_GpuCountersAvailable = false;
 		bool m_GpuCountersPrimed = false;
 		PDH_HQUERY m_Query = nullptr;
-		std::vector<PDH_HCOUNTER> m_vCounters;
+		std::vector<SGpuEngineCounter> m_vCounters;
+		std::unordered_map<uint32_t, std::string> m_ProcessNames;
 		bool m_AdapterAttemptedInit = false;
 		IDXGIAdapter3 *m_pAdapter = nullptr;
 		PDH_HQUERY m_AdapterMemoryQuery = nullptr;
@@ -232,6 +243,71 @@ namespace
 		uint64_t m_AdapterDedicatedBytes = 0;
 		uint64_t m_LastReadBytes = 0;
 		uint64_t m_LastReadTickNs = 0;
+
+		static uint32_t ParseGpuEnginePid(const wchar_t *pPath)
+		{
+			const wchar_t *pMarker = pPath != nullptr ? std::wcsstr(pPath, L"(pid_") : nullptr;
+			if(pMarker == nullptr)
+				return 0;
+			pMarker += 5;
+			uint32_t Pid = 0;
+			bool AnyDigit = false;
+			while(*pMarker >= L'0' && *pMarker <= L'9')
+			{
+				const uint32_t Digit = static_cast<uint32_t>(*pMarker - L'0');
+				if(Pid > (UINT32_MAX - Digit) / 10)
+					return 0;
+				Pid = Pid * 10 + Digit;
+				AnyDigit = true;
+				++pMarker;
+			}
+			return AnyDigit ? Pid : 0;
+		}
+
+		std::string ProcessNameForPid(uint32_t Pid)
+		{
+			if(Pid == 0)
+				return "Idle";
+			if(Pid == 4)
+				return "System";
+			const auto It = m_ProcessNames.find(Pid);
+			if(It != m_ProcessNames.end())
+				return It->second;
+			std::string Name = "unknown";
+			HANDLE hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, Pid);
+			if(hProcess != nullptr)
+			{
+				wchar_t aPath[512];
+				DWORD Size = static_cast<DWORD>(std::size(aPath));
+				if(QueryFullProcessImageNameW(hProcess, 0, aPath, &Size))
+				{
+					const wchar_t *pBase = std::wcsrchr(aPath, L'\\');
+					pBase = pBase != nullptr ? pBase + 1 : aPath;
+					char aUtf8[QM_GPU_PROCESS_NAME_LENGTH * 4];
+					const int Written = WideCharToMultiByte(CP_UTF8, 0, pBase, -1, aUtf8, static_cast<int>(sizeof(aUtf8)), nullptr, nullptr);
+					if(Written > 0)
+					{
+						Name.clear();
+						for(int i = 0; aUtf8[i] != '\0' && static_cast<int>(Name.size()) < QM_GPU_PROCESS_NAME_LENGTH - 1; ++i)
+						{
+							const unsigned char c = static_cast<unsigned char>(aUtf8[i]);
+							// 日志 payload 用引号包裹进程名，剔除会破坏 key=value 解析的字符。
+							Name.push_back(c >= 0x20 && c < 0x7f && c != '"' ? static_cast<char>(c) : '_');
+						}
+						if(Name.empty())
+							Name = "unknown";
+					}
+				}
+				CloseHandle(hProcess);
+			}
+			if(Name != "unknown")
+			{
+				if(m_ProcessNames.size() >= 256)
+					m_ProcessNames.clear();
+				m_ProcessNames.emplace(Pid, Name);
+			}
+			return Name;
+		}
 
 		void EnsureGpuCountersInitialized()
 		{
@@ -253,7 +329,7 @@ namespace
 			{
 				PDH_HCOUNTER Counter = nullptr;
 				if(PdhAddEnglishCounterW(m_Query, pPath, 0, &Counter) == ERROR_SUCCESS)
-					m_vCounters.push_back(Counter);
+					m_vCounters.push_back({Counter, ParseGpuEnginePid(pPath)});
 			}
 			m_GpuCountersAvailable = !m_vCounters.empty();
 			if(m_GpuCountersAvailable)
@@ -295,12 +371,13 @@ namespace
 	public:
 		~CWindowsDevicePerfSource() override
 		{
-			for(PDH_HCOUNTER Counter : m_vCounters)
+			for(const SGpuEngineCounter &Counter : m_vCounters)
 			{
-				if(Counter != nullptr)
-					PdhRemoveCounter(Counter);
+				if(Counter.m_Counter != nullptr)
+					PdhRemoveCounter(Counter.m_Counter);
 			}
 			m_vCounters.clear();
+			m_ProcessNames.clear();
 			if(m_Query != nullptr)
 				PdhCloseQuery(m_Query);
 			m_Query = nullptr;
@@ -311,7 +388,7 @@ namespace
 			m_pAdapter = nullptr;
 		}
 
-		float SampleGpuUtilPct()
+		float SampleGpuUtilPct(SQmDevicePerfSample &Sample)
 		{
 			EnsureGpuCountersInitialized();
 			if(!m_GpuCountersAvailable || m_Query == nullptr)
@@ -326,14 +403,41 @@ namespace
 
 			double TotalUtil = 0.0;
 			bool AnyValue = false;
-			for(PDH_HCOUNTER Counter : m_vCounters)
+			std::vector<std::pair<uint32_t, double>> vPerPid;
+			for(const SGpuEngineCounter &Counter : m_vCounters)
 			{
 				PDH_FMT_COUNTERVALUE Value = {};
-				if(PdhGetFormattedCounterValue(Counter, PDH_FMT_DOUBLE, nullptr, &Value) == ERROR_SUCCESS && Value.CStatus == ERROR_SUCCESS)
+				if(PdhGetFormattedCounterValue(Counter.m_Counter, PDH_FMT_DOUBLE, nullptr, &Value) == ERROR_SUCCESS && Value.CStatus == ERROR_SUCCESS)
 				{
 					TotalUtil += Value.doubleValue;
 					AnyValue = true;
+					if(Counter.m_Pid != 0 && Value.doubleValue > 0.0)
+					{
+						bool Found = false;
+						for(auto &Entry : vPerPid)
+						{
+							if(Entry.first == Counter.m_Pid)
+							{
+								Entry.second += Value.doubleValue;
+								Found = true;
+								break;
+							}
+						}
+						if(!Found)
+							vPerPid.emplace_back(Counter.m_Pid, Value.doubleValue);
+					}
 				}
+			}
+			std::sort(vPerPid.begin(), vPerPid.end(), [](const auto &A, const auto &B) { return A.second > B.second; });
+			const int TopCount = std::min(static_cast<int>(vPerPid.size()), QM_GPU_TOP_PROCESS_COUNT);
+			Sample.m_GpuTopProcessCount = TopCount;
+			for(int i = 0; i < TopCount; ++i)
+			{
+				SQmGpuProcessUsage &Usage = Sample.m_aGpuTopProcesses[i];
+				Usage.m_Pid = vPerPid[i].first;
+				Usage.m_UtilPct = static_cast<float>(vPerPid[i].second);
+				const std::string Name = ProcessNameForPid(Usage.m_Pid);
+				str_copy(Usage.m_aName, Name.c_str(), sizeof(Usage.m_aName));
 			}
 			return AnyValue ? std::clamp((float)TotalUtil, 0.0f, 100.0f) : -1.0f;
 		}
@@ -375,7 +479,8 @@ namespace
 			SQmDevicePerfSample Sample;
 			const uint64_t NowNs = (uint64_t)time_get_nanoseconds().count();
 
-			Sample.m_GpuUtilPct = SampleGpuUtilPct();
+			Sample.m_SelfPid = static_cast<uint32_t>(GetCurrentProcessId());
+			Sample.m_GpuUtilPct = SampleGpuUtilPct(Sample);
 			SampleGpuMemory(Sample);
 
 			IO_COUNTERS IoCounters = {};

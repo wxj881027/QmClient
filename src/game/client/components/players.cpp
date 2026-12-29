@@ -419,7 +419,7 @@ void CPlayers::RenderHookCollLine(
 		return;
 
 	const bool ManualHookCollVisible = GameClient()->m_Controls.m_aShowHookColl[g_Config.m_ClDummy] != 0;
-	if(GameClient()->m_TClient.ShouldHideGoresGuides(ManualHookCollVisible))
+	if(GameClient()->m_QmGores.ShouldHideGoresGuides(ManualHookCollVisible))
 		return;
 
 	// TClient
@@ -821,7 +821,8 @@ void CPlayers::RenderHook(
 	const bool Local = GameClient()->m_Snap.m_LocalClientId == ClientId;
 	const bool DontOthers = !g_Config.m_QmRainbowOthers && !Local;
 	const ColorRGBA Tint = g_Config.m_QmRainbowEnabled && g_Config.m_QmRainbowHook && !DontOthers ?
-		GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) : ColorRGBA(1, 1, 1, 1);
+				       GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(1) :
+				       ColorRGBA(1, 1, 1, 1);
 	static IGraphics::SRenderSpriteInfo s_aHookChainRenderInfo[1024];
 	int HookChainCount = 0;
 	for(int Chain = 1; Chain * 24 < d && HookChainCount < 1024; ++Chain, ++HookChainCount)
@@ -1043,7 +1044,7 @@ void CPlayers::RenderPlayer(
 		return;
 	}
 	if(g_Config.m_QmFakeCtfFlags > 0)
-		GameClient()->m_TClient.RenderCtfFlag(Position, Alpha);
+		GameClient()->m_QmRenderHelpers.RenderCtfFlag(Position, Alpha);
 
 	// 钩子和残影已经用完该角色的基础外观，正身直接复用本帧的可写副本。
 	CTeeRenderInfo &RenderInfo = Tee.Edit();
@@ -2025,7 +2026,7 @@ CPlayers::SWeaponAnimationPose CPlayers::ResolveWeaponAnimation(int ClientId, co
 	const bool EnabledForPlayer = ShouldRenderWeaponAnimation(ClientId);
 	SQmWeaponAnimationState &State = m_aWeaponAnimationStates[ClientId];
 	const bool AnimateSwitch = EnabledForPlayer && g_Config.m_QmWeaponSwitchAnim &&
-				   !GameClient()->m_TClient.ShouldSkipGoresHammerSwitchAnimation(ClientId, State.m_LastWeapon, Player.m_Weapon);
+				   !GameClient()->m_QmGores.ShouldSkipGoresHammerSwitchAnimation(ClientId, State.m_LastWeapon, Player.m_Weapon);
 	if(State.Observe({Player.m_Weapon, Prev.m_AttackTick, Player.m_AttackTick, Clock, Paused, Predicted, AnimateSwitch}))
 	{
 		const int Probability = g_Config.m_QmWeaponReloadAnimProbability;
@@ -2068,6 +2069,8 @@ void CPlayers::OnRender()
 	// 练习参与者可能不在当前服务器快照里（服务器侧死亡、暂停或短暂离线），
 	// 但分支世界仍在模拟它。可用性以分支角色为准，否则画面上人会消失、碰撞体还在。
 	const auto IsRenderableClient = [&](int ClientId) {
+		if(GameClient()->m_FastPractice.IsPracticeCharacterHidden(ClientId))
+			return false;
 		return IsPlayerInfoAvailable(ClientId) ||
 		       GameClient()->m_FastPractice.ResolvePracticeCharacter(ClientId) != nullptr;
 	};
@@ -2120,7 +2123,7 @@ void CPlayers::OnRender()
 			WeaponFrozen = Predicted.m_FreezeEnd != 0;
 			Frozen = WeaponFrozen || Predicted.m_LiveFrozen;
 			// TClient
-			if(GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
+			if(GameClient()->m_QmGores.IsFastInputActive() && GameClient()->Predict())
 			{
 				const CCharacterCore &RegularPredicted = ClientData.m_RegularPredicted;
 				WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;

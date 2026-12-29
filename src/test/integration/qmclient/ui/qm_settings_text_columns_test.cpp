@@ -24,7 +24,7 @@ namespace
 			{
 				CSettingsContentLayoutScope Scope(vRows);
 				CSettingsContentLayoutFlow Flow(Content);
-				Flow.TextColumns("preview-setting", "Global UI size", m_Secondary.c_str(), 12, 20, m_Fraction, 4, 4, {}, [](const CUIRect &, const char *) {});
+				Flow.TextColumns("preview-setting", "Global UI size", m_Secondary.c_str(), 12, 20, m_Fraction, 4, {}, [](const CUIRect &, const char *) {}, 4.0f);
 				CUIRect Row;
 				Flow.Control("apply", 20, Row);
 			}
@@ -98,7 +98,7 @@ TEST_F(QmSettingsTextColumns, ControlColumnsWrapLongTranslationAndKeepIndependen
 	};
 	const auto Right = [&](CUIRect &Rect) {
 		CSettingsContentLayoutFlow Flow(Rect);
-		Flow.Text("help", "A long explanation that must wrap within the actual editor column and move the action below it", 0, 12, 4, {}, [&](const CUIRect &Row, const char *) { TextY = Row.y; RightX = Row.x; });
+		Flow.Text("help", "A long explanation that must wrap within the actual editor column and move the action below it", 0, 12, {}, [&](const CUIRect &Row, const char *) { TextY = Row.y; RightX = Row.x; }, 0.0f, 4.0f);
 		CUIRect Row;
 		Flow.Control("action", 20, Row);
 	};
@@ -161,7 +161,7 @@ TEST_F(QmSettingsTextColumns, ColumnWidthChangeInvalidatesAndDrawUsesPublishedTe
 	CUIRect Content{40, 80, 300, pNarrowValue->Height()};
 	CSettingsContentLayoutScope Scope(*pNarrowValue, ESettingsContentPass::DRAW);
 	CSettingsContentLayoutFlow Flow(Content);
-	Flow.TextColumns("preview-setting", "changed label", "changed value", 99, 99, 0.1f, 99, 99, {}, [&](const CUIRect &Row, const char *pText) {
+	Flow.TextColumns("preview-setting", "changed label", "changed value", 99, 99, 0.1f, 99, {}, [&](const CUIRect &Row, const char *pText) {
 		vRects.push_back(Row);
 		vSubmitted.emplace_back(pText);
 	});
@@ -182,7 +182,7 @@ TEST_F(QmSettingsTextColumns, InputDoesNotDrawAndZeroWidthCanRecover)
 		CSettingsContentLayoutScope Scope(*pEmptyWidth, ESettingsContentPass::INPUT);
 		CUIRect Content{};
 		CSettingsContentLayoutFlow Flow(Content);
-		Flow.TextColumns("preview-setting", "label", "value", 12, 20, 0.62f, 4, 4, {}, [](const CUIRect &, const char *) { ADD_FAILURE() << "input must not draw"; });
+		Flow.TextColumns("preview-setting", "label", "value", 12, 20, 0.62f, 4, {}, [](const CUIRect &, const char *) { ADD_FAILURE() << "input must not draw"; }, 4.0f);
 	}
 	EXPECT_EQ(Resolve(300)->Rows().size(), 2u);
 	EXPECT_EQ(m_Measurements, 2);

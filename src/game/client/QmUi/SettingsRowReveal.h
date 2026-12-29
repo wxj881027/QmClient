@@ -415,7 +415,7 @@ public:
 	{
 		return SettingsDependentRows(pId, pUi, Flow, Visible, DeltaTime, MotionLevel, UiScale, Frame, IndentOverride, LineSpacing);
 	}
-	static SettingsDependentRows Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible);
+	static SettingsDependentRows Reveal(const char *pId, CMenus *pMenus, CSettingsContentLayoutFlow &Flow, bool Visible, float IndentOverride = -1.0f, float LineSpacing = -1.0f);
 	explicit operator bool() const { return m_Reveal.has_value(); }
 	float Progress() const { return m_Progress; }
 };
@@ -501,9 +501,6 @@ inline void DoSettingsSectionHeading(CUi *pUi, CSettingsContentLayoutFlow &Flow,
 	ITextRender *pTextRender = pUi->TextRender();
 	const float FontSize = Metrics.m_HeadlineSize;
 	const float Spacing = SpacingBefore >= 0.0f ? SpacingBefore : ui_token::settings::SectionGap(Metrics.m_LineSpacing);
-	// 段前距记在上一行行后：文本行没有「行前间距」参数，声明在标题前才跟着展开系数缩放。
-	if(Spacing > 0.0f)
-		Flow.Space(Spacing);
 	const auto Measure = [pTextRender](const char *pValue, const float Width, const float Size) {
 		return pTextRender != nullptr ? pTextRender->TextBoundingBox(Size, pValue, -1, std::max(1.0f, Width)).m_H + Size * 0.25f : Size;
 	};
@@ -516,7 +513,8 @@ inline void DoSettingsSectionHeading(CUi *pUi, CSettingsContentLayoutFlow &Flow,
 		QmDrawSettingsLabel(*pUi, *pTextRender, Rect, pValue, FontSize, TEXTALIGN_ML, Props, ui_token::settings::SECTION_HEADING_COLOR);
 	};
 	// 标题占一档常规行高：比正文大一档字号，但不再单独占两档。
-	Flow.Text(pId, pText, 0.0f, FontSize, 0.0f, Measure, Draw, Metrics.m_LineHeight);
+	// 段前距由标题行自己声明为行前距，在从属 reveal 中也不会被压缩成普通子行间距。
+	Flow.Text(pId, pText, 0.0f, FontSize, Measure, Draw, Metrics.m_LineHeight, Spacing);
 }
 
 #endif

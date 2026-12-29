@@ -136,17 +136,24 @@ void CMenus::RenderSettingsGlint(CUIRect &Content, const SSettingsContentMetrics
 	auto Choice = [&](int Slot, const char *pId, const char *pName, int &Value, const auto &Names) {
 		if(!Flow.Control(pId, Height, Row, Gap))
 			return;
-		auto &Choice = s_aChoices[Slot];
-		Choice.m_State.m_SelectionPopupContext.m_pScrollRegion = &Choice.m_Scroll;
+		auto &ChoiceState = s_aChoices[Slot];
+		ChoiceState.m_State.m_SelectionPopupContext.m_pScrollRegion = &ChoiceState.m_Scroll;
 		SplitSettingsControlRow(Row, Metrics, &Label, &Control);
 		Ui()->DoLabel(&Label, pName, Metrics.m_BodySize, TEXTALIGN_ML);
-		const int Selected = DoSettingsDropDown(&Control, Value, Names, std::size(Names), Choice.m_State, {}, Slot == 0 || Slot == 5 ? nullptr : &Value, nullptr, &Row);
+		const int Selected = DoSettingsDropDown(&Control, Value, Names, std::size(Names), ChoiceState.m_State, {}, Slot == 0 || Slot == 5 ? nullptr : &Value, nullptr, &Row);
 		if(CanCommit && Selected >= 0 && Selected < (int)std::size(Names))
 			Value = Selected;
 	};
 	auto Toggle = [&](const char *pId, const char *pName, int &Value) {
-		if(Flow.Control(pId, Height, Row, Gap) && DoSettingsButton_CheckBox(SETTINGS_TEE, -1, &Value, pId, pName, Value, &Row) && CanCommit)
-			Value ^= 1;
+		if(!Flow.Control(pId, Height, Row, Gap))
+			return;
+		SSettingsFlowToggleSpec Spec;
+		Spec.m_Checked = Value != 0;
+		Spec.m_pFlipValue = &Value;
+		Spec.m_pConfigValue = &Value;
+		Spec.m_pOverrideValue = &Value;
+		Spec.m_ProcessInput = CanCommit;
+		DoSettingsFlowToggleRect(Row, SETTINGS_TEE, -1, -1, &Value, pId, pName, Spec);
 	};
 	auto Slider = [&](const char *pId, const char *pName, int &Value, int Min, int Max, const char *pUnit = "%") {
 		if(!Flow.Control(pId, Height, Row, Gap))

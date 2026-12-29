@@ -41,7 +41,6 @@ def normalize_simplified_chinese_text(text: str) -> str:
     normalized = re.sub(rf",(?=[{CJK_RE}])", "，", normalized)
     normalized = re.sub(rf"(?<=[{CJK_RE}]):", "：", normalized)
 
-    # Add spaces between CJK and ASCII words, numbers, commands, and placeholders.
     normalized = re.sub(rf"(?<=[{CJK_RE}])(?=[{ASCII_WORD_RE}%/])", " ", normalized)
     normalized = re.sub(rf"(?<=[{ASCII_WORD_RE}%])(?=[{CJK_RE}])", " ", normalized)
 

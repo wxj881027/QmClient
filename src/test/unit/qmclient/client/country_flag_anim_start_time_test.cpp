@@ -189,3 +189,29 @@ TEST_F(CountryFlagEntryLifecycle, NonpositiveFrequencyUsesMinimumTickFrequency)
 		ExpectSettled(m_Flag.ResolveEntryAnimation(EPass::INTERACTIVE, 2, kNow, kNow + 1, Frequency));
 	}
 }
+
+TEST(CountryFlagCellEntryLifecycle, CellKeepsStartWhileContinuouslyVisible)
+{
+	SCountryFlagCellEntryState State;
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, false, kNow, kFreq), kNow);
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, false, kNow + 100, kFreq), kNow);
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, false, false, kNow + 200, kFreq), kNow);
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, false, kNow + 100 + kGapTicks - 1, kFreq), kNow);
+}
+
+TEST(CountryFlagCellEntryLifecycle, CellRestartsAtInclusiveInactiveGap)
+{
+	SCountryFlagCellEntryState State;
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, false, kNow, kFreq), kNow);
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, false, false, kNow + 100, kFreq), kNow);
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, false, kNow + kGapTicks, kFreq), kNow + kGapTicks);
+}
+
+TEST(CountryFlagCellEntryLifecycle, MeasurementDoesNotAdvanceCellVisibility)
+{
+	SCountryFlagCellEntryState State;
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, false, kNow, kFreq), kNow);
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, true, kNow + 500, kFreq), kNow);
+	EXPECT_EQ(State.m_LastVisibleTimestamp, kNow);
+	EXPECT_EQ(ResolveCountryFlagCellEntryStart(State, true, false, kNow + kGapTicks, kFreq), kNow + kGapTicks);
+}

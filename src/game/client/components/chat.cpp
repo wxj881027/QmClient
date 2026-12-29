@@ -1725,7 +1725,7 @@ bool CChat::OnInput(const IInput::CEvent &Event)
 		}
 		else if(Shortcut.m_LegacyHandled)
 			; // 旧绑定已执行。
-		else if(GameClient()->m_TClient.ChatDoSpecId(m_Input.GetString()))
+		else if(GameClient()->m_QmClientCommands.ChatDoSpecId(m_Input.GetString()))
 			; // Do nothing as specid was executed
 		else if(m_Mode != MODE_TEAM && TryHandleWhisperCommand(m_Input.GetString()))
 			SelectedWhisperTarget = true;
@@ -2371,7 +2371,7 @@ void CChat::OnMessage(int MsgType, void *pRawMsg, int SourceConnection)
 			IsSensitiveChatCommand(pMsg->m_pMessage))
 			return;
 
-		auto &Re = GameClient()->m_TClient.m_RegexChatIgnore;
+		auto &Re = GameClient()->m_QmChatAutomation.RegexChatIgnore();
 		if(Re.error().empty() && Re.test(pMsg->m_pMessage))
 			return;
 
@@ -2970,7 +2970,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 	const bool CanHideBlockWordsMessage = ShouldHideBlockWordsMessage(BlockWordsAction, true, ClientId, IsLocalBlockWordsClient, Team);
 	ReloadWordFilterFile(false, false);
 	ReloadWordFilterFile(true, false);
-	const bool UsePublicWords = g_Config.m_QmPublicBlockWords && !m_PublicWords.State().Words().empty() &&
+	const bool UsePublicWords = g_Config.m_QmPublicBlockWords && m_PublicWords.State().HasWords() &&
 				    QmPublicWordFilter::IsIncomingPlayerChat(ClientId, IsLocalBlockWordsClient, Team == TEAM_WHISPER_SEND, Client()->State() == IClient::STATE_DEMOPLAYBACK);
 	if((UsePublicWords || (g_Config.m_QmBlockWordsEnabled && (g_Config.m_QmBlockWordsList[0] != '\0' || !m_BlockWordsFile.Words().empty()))) &&
 		(BlockWordsAction == EBlockWordsAction::REPLACE || CanHideBlockWordsMessage))
@@ -5066,7 +5066,7 @@ bool CChat::SendAutomaticChat(int Connection, const char *pLine)
 
 bool CChat::SendChat(int Team, const char *pLine, const char *pLocalOriginal, int Connection, const char *pUsageLine)
 {
-	if(pLine && GameClient()->TClientComponent().TryHandleLocalSaveReply(pLine))
+	if(pLine && GameClient()->m_QmLocalSaves.TryHandleLocalSaveReply(pLine))
 		return true;
 
 	// don't send empty messages
@@ -5088,7 +5088,7 @@ bool CChat::SendChat(int Team, const char *pLine, const char *pLocalOriginal, in
 
 bool CChat::SendChatOnConn(int Conn, int Team, const char *pLine, bool AllowWhitespaceOnly, bool HandleLocalSaveForLoadCommand, const char *pLocalOriginal)
 {
-	if(HandleLocalSaveForLoadCommand && pLine && GameClient()->TClientComponent().TryHandleLocalSaveReply(pLine))
+	if(HandleLocalSaveForLoadCommand && pLine && GameClient()->m_QmLocalSaves.TryHandleLocalSaveReply(pLine))
 		return true;
 
 	if(pLine == nullptr || pLine[0] == '\0')
@@ -5125,7 +5125,7 @@ bool CChat::SendChatOnConn(int Conn, int Team, const char *pLine, bool AllowWhit
 
 	m_LastChatSend = time();
 	if(HandleLocalSaveForLoadCommand)
-		GameClient()->TClientComponent().TrackLocalSaveLoadCommand(Conn, pLine);
+		GameClient()->m_QmLocalSaves.TrackLocalSaveLoadCommand(Conn, pLine);
 	if(pLine[0] != '/')
 		m_OutgoingAnnotations.Record(Conn, GameClient()->m_aLocalIds[Conn], Team, pLine, pLocalOriginal, time(), time_freq() * 30);
 	return true;
@@ -5191,7 +5191,7 @@ CChat::EChatSendResult CChat::SendChatQueued(int Team, const char *pLine, bool A
 {
 	if(Connection < -1 || Connection > IClient::CONN_DUMMY || (Connection >= 0 && (GameClient()->m_aLocalIds[Connection] < 0 || (Connection == IClient::CONN_DUMMY && !Client()->DummyConnected()))))
 		return EChatSendResult::REJECTED;
-	if(pLine && GameClient()->TClientComponent().TryHandleLocalSaveReply(pLine))
+	if(pLine && GameClient()->m_QmLocalSaves.TryHandleLocalSaveReply(pLine))
 		return EChatSendResult::HANDLED;
 	if(pLine == nullptr || *str_utf8_skip_whitespaces(pLine) == '\0')
 		return EChatSendResult::REJECTED;

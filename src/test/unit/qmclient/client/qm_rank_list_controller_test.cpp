@@ -1,6 +1,7 @@
 #include <game/client/components/qmclient/rank_list_controller.h>
 
 #include <gtest/gtest.h>
+#include <test/support/rank_manifest_fixture.h>
 
 #include <string>
 #include <vector>
@@ -27,6 +28,20 @@ namespace
 		Selection.m_Index = Index;
 		return Selection;
 	}
+
+	qmclient::rank_demo::CManifest MakeManifest(const std::vector<qmclient::rank_demo::SEntry> &vEntries)
+	{
+		qmclient::rank_demo::CManifest Manifest;
+		if(!vEntries.empty())
+			EXPECT_TRUE(qmclient::test::ParseFixture(vEntries, Manifest));
+		return Manifest;
+	}
+
+	qmclient::rank_demo::SListSnapshot MakeSnapshot(const std::vector<qmclient::rank_demo::SEntry> &vEntries, const qmclient::rank_demo::SSortState &Sort, int DisplayLimit, const qmclient::rank_demo::SListSelection &Selection, const char *pMap = "Map", const char *pQuery = "")
+	{
+		const auto Manifest = MakeManifest(vEntries);
+		return qmclient::rank_demo::BuildRankListSnapshot(Manifest, pMap, pQuery, Sort, DisplayLimit, Selection);
+	}
 } // namespace
 
 TEST(QmRankListController, SelectionFollowsDemoWhenSortFlipsDirection)
@@ -41,7 +56,7 @@ TEST(QmRankListController, SelectionFollowsDemoWhenSortFlipsDirection)
 	Sort.m_Column = qmclient::rank_demo::ESortColumn::TIME;
 
 	// 升序：c40, b50, a60, d70 —— b 在第 1 行；降序后 b 应挪到第 2 行。
-	const auto First = qmclient::rank_demo::BuildRankListSnapshot(vEntries, Sort, 0, SelectDemo("b.demo", 1));
+	const auto First = MakeSnapshot(vEntries, Sort, 0, SelectDemo("b.demo", 1));
 	ASSERT_EQ(First.m_vEntries[First.m_SelectedIndex].m_Demo, "b.demo");
 	const int FirstIndex = First.m_SelectedIndex;
 
@@ -50,7 +65,7 @@ TEST(QmRankListController, SelectionFollowsDemoWhenSortFlipsDirection)
 	qmclient::rank_demo::SListSelection Selection;
 	Selection.m_Demo = First.m_vEntries[First.m_SelectedIndex].m_Demo;
 	Selection.m_Index = First.m_SelectedIndex;
-	const auto Second = qmclient::rank_demo::BuildRankListSnapshot(vEntries, Sort, 0, Selection);
+	const auto Second = MakeSnapshot(vEntries, Sort, 0, Selection);
 
 	EXPECT_EQ(Second.m_vEntries[Second.m_SelectedIndex].m_Demo, "b.demo");
 	EXPECT_NE(Second.m_SelectedIndex, FirstIndex);
@@ -60,23 +75,23 @@ TEST(QmRankListController, SelectionFollowsDemoWhenSortFlipsDirection)
 TEST(QmRankListController, SelectionFollowsDemoWhenSearchNarrowsResults)
 {
 	std::vector<qmclient::rank_demo::SEntry> vEntries = {
-		MakeEntry("a.demo", "Alpha", "60.0", 1),
+		MakeEntry("a.demo", "Alpha", "60.0", 3),
 		MakeEntry("b.demo", "Bravo", "50.0", 2),
-		MakeEntry("c.demo", "Charlie", "40.0", 3),
+		MakeEntry("c.demo", "Charlie", "40.0", 1),
 	};
 	qmclient::rank_demo::SSortState Sort;
-	const auto Wide = qmclient::rank_demo::BuildRankListSnapshot(vEntries, Sort, 0, SelectDemo("c.demo", 2));
+	const auto Wide = MakeSnapshot(vEntries, Sort, 0, SelectDemo("c.demo", 2));
 	ASSERT_EQ(Wide.m_SelectedIndex, 2);
 
 	// 搜索后只剩 b、c：选中项仍是 c，但行号变为 1。
 	const std::vector<qmclient::rank_demo::SEntry> vFiltered = {
 		MakeEntry("b.demo", "Bravo", "50.0", 2),
-		MakeEntry("c.demo", "Charlie", "40.0", 3),
+		MakeEntry("c.demo", "Charlie", "40.0", 1),
 	};
 	qmclient::rank_demo::SListSelection Selection;
 	Selection.m_Demo = Wide.m_vEntries[Wide.m_SelectedIndex].m_Demo;
 	Selection.m_Index = Wide.m_SelectedIndex;
-	const auto Narrow = qmclient::rank_demo::BuildRankListSnapshot(vFiltered, Sort, 0, Selection);
+	const auto Narrow = MakeSnapshot(vFiltered, Sort, 0, Selection);
 
 	ASSERT_EQ(Narrow.m_SelectedIndex, 1);
 	EXPECT_EQ(Narrow.m_vEntries[Narrow.m_SelectedIndex].m_Demo, "c.demo");
@@ -89,16 +104,16 @@ TEST(QmRankListController, SelectionClampsWhenSelectedDemoDisappears)
 		MakeEntry("b.demo", "Bravo", "50.0", 2),
 	};
 	const qmclient::rank_demo::SSortState Sort;
-	const auto Snapshot = qmclient::rank_demo::BuildRankListSnapshot(vEntries, Sort, 0, SelectDemo("missing.demo", 5));
+	const auto Snapshot = MakeSnapshot(vEntries, Sort, 0, SelectDemo("missing.demo", 5));
 
 	EXPECT_EQ(Snapshot.m_SelectedIndex, 1);
-	EXPECT_EQ(Snapshot.m_vEntries[Snapshot.m_SelectedIndex].m_Demo, "b.demo");
+	EXPECT_EQ(Snapshot.m_vEntries[Snapshot.m_SelectedIndex].m_Demo, "a.demo");
 }
 
 TEST(QmRankListController, EmptyListKeepsIndexInRangeAndHasNoSelection)
 {
 	const qmclient::rank_demo::SSortState Sort;
-	const auto Snapshot = qmclient::rank_demo::BuildRankListSnapshot({}, Sort, 100, SelectDemo("a.demo", 3));
+	const auto Snapshot = MakeSnapshot({}, Sort, 100, SelectDemo("a.demo", 3));
 
 	EXPECT_EQ(Snapshot.m_SelectedIndex, 0);
 	EXPECT_TRUE(Snapshot.m_vEntries.empty());
@@ -119,7 +134,7 @@ TEST(QmRankListController, DisplayLimitAppliesAfterGlobalSort)
 	}
 	qmclient::rank_demo::SSortState Sort;
 	Sort.m_Column = qmclient::rank_demo::ESortColumn::TIME;
-	const auto Snapshot = qmclient::rank_demo::BuildRankListSnapshot(vEntries, Sort, 100, {});
+	const auto Snapshot = MakeSnapshot(vEntries, Sort, 100, {});
 
 	ASSERT_EQ(Snapshot.m_vEntries.size(), 100U);
 	EXPECT_EQ(Snapshot.m_vEntries.front().m_Demo, "demo149.demo");
@@ -136,8 +151,8 @@ TEST(QmRankListController, NonPositiveLimitKeepsEveryEntry)
 		vEntries.push_back(MakeEntry(aDemo, "Player", "60.0", Index));
 	}
 	const qmclient::rank_demo::SSortState Sort;
-	EXPECT_EQ(qmclient::rank_demo::BuildRankListSnapshot(vEntries, Sort, 0, {}).m_vEntries.size(), 150U);
-	EXPECT_EQ(qmclient::rank_demo::BuildRankListSnapshot(vEntries, Sort, -1, {}).m_vEntries.size(), 150U);
+	EXPECT_EQ(MakeSnapshot(vEntries, Sort, 0, {}).m_vEntries.size(), 150U);
+	EXPECT_EQ(MakeSnapshot(vEntries, Sort, -1, {}).m_vEntries.size(), 150U);
 }
 
 TEST(QmRankListController, CommitStoresRowReturnedByListBox)
@@ -165,7 +180,7 @@ TEST(QmRankListController, CommitClearsSelectionWhenListBecomesEmpty)
 	const std::vector<qmclient::rank_demo::SEntry> vEntries = {
 		MakeEntry("b.demo", "Bravo", "50.0", 2),
 	};
-	const auto Snapshot = qmclient::rank_demo::BuildRankListSnapshot(vEntries, {}, 0, Selection);
+	const auto Snapshot = MakeSnapshot(vEntries, {}, 0, Selection);
 	EXPECT_EQ(Snapshot.m_SelectedIndex, 0);
 	EXPECT_EQ(Snapshot.m_vEntries[Snapshot.m_SelectedIndex].m_Demo, "b.demo");
 }
@@ -208,13 +223,14 @@ TEST(QmRankListController, TopRunsKeepHistoryAndGroupMembersWithoutMixingMaps)
 	Old.m_Kept = true;
 	Old.m_Demo = "old";
 	std::vector<SEntry> vEntries{Other, Old, Second, First, Sixth, Second};
+	const auto Manifest = MakeManifest(vEntries);
 	std::vector<SEntry> vRuns;
-	CollectRankEntries(vEntries, "Map", 1, vRuns, TOP_RANK);
+	CollectRankEntries(Manifest, "Map", 1, vRuns, TOP_RANK);
 	ASSERT_EQ(vRuns.size(), 3u);
 	EXPECT_EQ(vRuns[0].m_Demo, "a");
 	EXPECT_EQ(vRuns[1].m_Demo, "b");
 	EXPECT_EQ(vRuns[2].m_Demo, "old");
-	CollectSearchEntries(vEntries, "Map", 1, vRuns, TOP_RANK);
+	CollectSearchEntries(Manifest, "Map", 1, vRuns, TOP_RANK);
 	EXPECT_EQ(vRuns.size(), 3u);
 }
 
@@ -241,18 +257,18 @@ TEST(QmRankListController, CacheReusesEntriesUntilManifestQueryOrSortChanges)
 	SSortState Sort;
 	SListSelection Selection;
 	std::vector<SEntry> vSource{MakeEntry("a", "A", "12", 1), MakeEntry("b", "B", "13", 2)};
-	const auto &First = Cache.Get(vSource, 1, "Map", "", Sort, Selection);
+	const auto Manifest = MakeManifest(vSource);
+	const auto &First = Cache.Get(Manifest, 1, "Map", "", Sort, Selection);
 	ASSERT_EQ(First.m_vEntries.size(), 2u);
 	const auto *pRows = First.m_vEntries.data();
 	CommitListSelection(Selection, First.m_vEntries, 1);
-	const auto &Again = Cache.Get(vSource, 1, "Map", "", Sort, Selection);
+	const auto &Again = Cache.Get(Manifest, 1, "Map", "", Sort, Selection);
 	EXPECT_EQ(Again.m_vEntries.data(), pRows);
 	EXPECT_EQ(Again.m_SelectedIndex, 1);
 	ToggleSort(Sort, ESortColumn::TIME);
-	EXPECT_EQ(Cache.Get(vSource, 1, "Map", "", Sort, Selection).m_SelectedIndex, 0);
-	EXPECT_TRUE(Cache.Get(vSource, 1, "Map", "elsewhere", Sort, Selection).m_vEntries.empty());
-	vSource.clear();
-	EXPECT_TRUE(Cache.Get(vSource, 2, "Map", "", Sort, Selection).m_vEntries.empty());
+	EXPECT_EQ(Cache.Get(Manifest, 1, "Map", "", Sort, Selection).m_SelectedIndex, 0);
+	EXPECT_TRUE(Cache.Get(Manifest, 1, "Map", "elsewhere", Sort, Selection).m_vEntries.empty());
+	EXPECT_TRUE(Cache.Get(qmclient::rank_demo::CManifest{}, 2, "Map", "", Sort, Selection).m_vEntries.empty());
 }
 
 TEST(QmRankListController, FileStatusExpiresAndCannotLeakToAnotherMap)
@@ -261,7 +277,8 @@ TEST(QmRankListController, FileStatusExpiresAndCannotLeakToAnotherMap)
 	CListCache Cache;
 	std::vector<SEntry> vSource{MakeEntry("a", "A", "12", 1), MakeEntry("b", "B", "13", 2)};
 	vSource[1].m_Map = "Other";
-	Cache.Get(vSource, 1, "Map", "", {}, {});
+	const auto Manifest = MakeManifest(vSource);
+	Cache.Get(Manifest, 1, "Map", "", {}, {});
 	int Reads = 0;
 	bool Cached = true;
 	const auto Probe = [&](const SEntry &Entry) {
@@ -276,7 +293,7 @@ TEST(QmRankListController, FileStatusExpiresAndCannotLeakToAnotherMap)
 	Cached = true;
 	Cache.InvalidateFiles();
 	EXPECT_TRUE(Cache.Files(0, 16, 5, Probe).m_Demo);
-	Cache.Get(vSource, 1, "Other", "", {}, {});
+	Cache.Get(Manifest, 1, "Other", "", {}, {});
 	EXPECT_FALSE(Cache.Files(0, 17, 5, Probe).m_Ghost);
 	EXPECT_EQ(Reads, 4);
 }

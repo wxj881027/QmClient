@@ -280,7 +280,15 @@ namespace qm_bind_editor
 		if((ModifierMask & (1 << KeyModifier::SHIFT)) != 0)
 			Result += "Shift+";
 		if((ModifierMask & (1 << KeyModifier::GUI)) != 0)
+		{
+#if defined(CONF_PLATFORM_MACOS) || defined(CONF_PLATFORM_IOS)
+			Result += "Cmd+";
+#elif defined(CONF_FAMILY_WINDOWS)
 			Result += "Win+";
+#else
+			Result += "Super+";
+#endif
+		}
 
 		if(Key >= KEY_A && Key <= KEY_Z)
 		{
@@ -374,6 +382,8 @@ namespace qm_bind_editor
 		case KEY_MENU: pKeyLabel = "Menu"; break;
 		case KEY_MOUSE_WHEEL_UP: pKeyLabel = "Wheel Up"; break;
 		case KEY_MOUSE_WHEEL_DOWN: pKeyLabel = "Wheel Down"; break;
+		case KEY_MOUSE_WHEEL_LEFT: pKeyLabel = "Wheel Left"; break;
+		case KEY_MOUSE_WHEEL_RIGHT: pKeyLabel = "Wheel Right"; break;
 		default: break;
 		}
 		if(pKeyLabel != nullptr)
@@ -392,6 +402,22 @@ namespace qm_bind_editor
 			return Result;
 		}
 		Result += "Key";
+		return Result;
+	}
+
+	std::string FormatBindCommandHint(const std::string_view RawKeyName, const std::string_view Command)
+	{
+		// 与控制台 `binds` 输出走同一序列化入口（CBinds::GetKeyBindCommand → FormatBindLine），
+		// 引号、转义与键名写法与真实 bind 命令一致，可直接照抄。
+		if(!Command.empty())
+		{
+			const auto Line = CBinds::FormatBindLine(RawKeyName, Command, std::string::npos);
+			if(Line)
+				return *Line;
+		}
+		std::string Result = "bind ";
+		Result.append(RawKeyName);
+		Result += " <command>";
 		return Result;
 	}
 

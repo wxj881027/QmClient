@@ -8,6 +8,7 @@
 #include <engine/shared/qm_update.h>
 #include <engine/storage.h>
 
+#include <game/client/components/qmclient/update_catalog.h>
 #include <game/client/components/qmclient/update_manifest.h>
 #include <game/client/components/qmclient/update_package.h>
 #include <game/client/components/qmclient/update_proxy.h>
@@ -53,8 +54,21 @@ namespace
 			if(qm_update::IsOfficialUrl(Url, Resource))
 				return true;
 			for(const auto &Source : qm_update::BuiltinSources())
-				if(Source.m_Enabled && (Source.m_Resources & Resource) && Url.starts_with(Source.m_Prefix) && qm_update::IsOfficialUrl(Url.substr(Source.m_Prefix.size()), Resource))
-					return true;
+			{
+				if(!Source.m_Enabled || !(Source.m_Resources & Resource))
+					continue;
+				if(Source.m_PathPrefix.empty())
+				{
+					if(Url.starts_with(Source.m_Prefix) && qm_update::IsOfficialUrl(Url.substr(Source.m_Prefix.size()), Resource))
+						return true;
+				}
+				else
+				{
+					const std::string Prefix = Source.m_Prefix + Source.m_PathPrefix + "/";
+					if(Url.starts_with(Prefix) && qm_update::IsOfficialUrl("https://github.com/" + Url.substr(Prefix.size()), Resource))
+						return true;
+				}
+			}
 		}
 		// 本地响应测试只允许数字回环地址，不接受任意外部 HTTP。
 		const std::string Prefix = "http://127.0.0.1:";
@@ -74,6 +88,31 @@ namespace
 			throw std::runtime_error("input file read failed");
 		return Bytes;
 	}
+	int Catalog(const char *pPath)
+	{
+		auto Bytes = Read(pPath, 2 * 1024 * 1024);
+		std::vector<qm_update::CSource> vSources;
+		const bool Valid = qm_update::ParseUpdateMirrorCatalog(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), vSources);
+		CJsonStringWriter Writer;
+		Writer.BeginObject();
+		Bool(Writer, "valid", Valid);
+		Writer.WriteAttribute("count");
+		Writer.WriteIntValue(vSources.size());
+		Writer.WriteAttribute("sources");
+		Writer.BeginArray();
+		for(const auto &Source : vSources)
+		{
+			Writer.BeginObject();
+			String(Writer, "prefix", Source.m_Prefix);
+			String(Writer, "path_prefix", Source.m_PathPrefix);
+			String(Writer, "group", Source.m_Group);
+			Writer.EndObject();
+		}
+		Writer.EndArray();
+		Writer.EndObject();
+		Emit(Writer);
+		return Valid ? 0 : 1;
+	}
 	int Sources()
 	{
 		CJsonStringWriter Writer;
@@ -84,6 +123,7 @@ namespace
 		{
 			Writer.BeginObject();
 			String(Writer, "prefix", Source.m_Prefix);
+			String(Writer, "path_prefix", Source.m_PathPrefix);
 			String(Writer, "group", Source.m_Group);
 			Writer.WriteAttribute("resources");
 			Writer.WriteIntValue(Source.m_Resources);
@@ -102,7 +142,9 @@ namespace
 		auto Bytes = Read(pPath, 4 * 1024 * 1024);
 		SQmClientUpdateRelease Release;
 		char aError[256] = "";
-		const bool Valid = (InfoOnly ? ParseQmClientReleaseInfo : ParseQmClientUpdateRelease)(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), pCurrent, Release, aError, sizeof(aError), false, Portable);
+		const bool Valid = InfoOnly ?
+					   ParseQmClientReleaseInfo(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), pCurrent, Release, aError, sizeof(aError), false, Portable, false, false) :
+					   ParseQmClientUpdateRelease(reinterpret_cast<const char *>(Bytes.data()), Bytes.size(), pCurrent, Release, aError, sizeof(aError), false, Portable, false, false);
 		CJsonStringWriter Writer;
 		Writer.BeginObject();
 		Bool(Writer, "valid", Valid);
@@ -187,7 +229,7 @@ namespace
 		Check.Begin(Sources, Url, qm_update::API, 0, [&](const std::string &RequestUrl) { return Factory(RequestUrl, false); }, [](const IHttpRequest &Request) {
                 unsigned char *Data = nullptr; size_t Size = 0; Request.Result(&Data,&Size);
                 SQmClientUpdateRelease Release; char Error[256];
-                return ParseQmClientUpdateRelease(reinterpret_cast<const char *>(Data),Size,"0.0",Release,Error,sizeof(Error)); }, [&](const std::string &RequestUrl) { return Factory(RequestUrl, true); });
+                return ParseQmClientUpdateRelease(reinterpret_cast<const char *>(Data),Size,"0.0",Release,Error,sizeof(Error),false,false,false,false); }, [&](const std::string &RequestUrl) { return Factory(RequestUrl, true); });
 		auto Start = TClock::now();
 		auto State = qm_update::CUpdateRequest::EState::RUNNING;
 		while(State == qm_update::CUpdateRequest::EState::RUNNING && Seconds(Start) < 60)
@@ -296,6 +338,91 @@ namespace
 		return Success ? 0 : 1;
 	}
 
+	int Throughput(const std::string &Url, const std::string &Destination, int Segments, double Budget, int64_t MaxBytes, const std::string &Mode)
+	{
+		if(!Approved(Url) || Mode != "direct" && Mode != "system" || Segments < 1 || Segments > 8 || !std::isfinite(Budget) || Budget < 1 || Budget > 3600 || MaxBytes < 1 || MaxBytes > 5LL * 1024 * 1024 * 1024)
+			throw std::runtime_error("invalid throughput arguments");
+		const auto Output = std::filesystem::path(Destination);
+		if(Output.is_absolute() || !Destination.starts_with("tmp/") || Destination.find("..") != std::string::npos)
+			throw std::runtime_error("output must stay in workspace tmp/");
+		std::filesystem::create_directories(Output.parent_path());
+		bool ProxyDecision = false;
+		std::string Proxy;
+		double ProxySeconds = 0;
+		if(Mode == "system" && qm_update::UpdateUsesSystemProxy(Url))
+		{
+			CJobPool Jobs;
+			Jobs.Init(1);
+			auto Job = std::make_shared<qm_update::CSystemProxyJob>(Url);
+			auto Start = TClock::now();
+			Jobs.Add(Job);
+			while(Job->State() != IJob::STATE_DONE && Seconds(Start) < 8)
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			if(Job->State() == IJob::STATE_DONE)
+			{
+				ProxyDecision = Job->HasDecision();
+				if(ProxyDecision)
+					Proxy = Job->Proxy();
+			}
+			ProxySeconds = Seconds(Start);
+			Jobs.Shutdown();
+		}
+		std::unique_ptr<IEngineHttp> Http(CreateEngineHttp());
+		auto Storage = CreateLocalStorage();
+		CJobPool PackageJobs;
+		PackageJobs.Init(1);
+		if(!Storage || !Http->Init(std::chrono::milliseconds(1000)))
+			throw std::runtime_error("HTTP initialization failed");
+		unsigned Requests = 0;
+		qm_update::CPackageDownload Package(Url, Storage.get(), Destination, MaxBytes, [&](const std::shared_ptr<IHttpRequest> &Request) {
+				++Requests;
+				Request->Proxy(Proxy.c_str());
+				Http->Run(Request); }, [&](std::shared_ptr<IJob> Job) { return PackageJobs.TryAdd(std::move(Job)); }, [](const std::string &Address) -> std::shared_ptr<IHttpRequest> { return HttpGet(Address.c_str()); }, Segments);
+		const auto Start = TClock::now();
+		while(!Package.Done() && Seconds(Start) < Budget)
+		{
+			Package.Poll(Seconds(Start));
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		const double Elapsed = Seconds(Start);
+		const bool Completed = Package.Done() && Package.State() == EHttpState::DONE;
+		const double Bytes = Package.Current();
+		const int Status = Package.Done() ? Package.CompletedStatusCode() : 0;
+		SHA256_DIGEST Digest{};
+		if(Completed)
+			Digest = Package.ResultSha256();
+		if(!Package.Done())
+			Package.Abort();
+		CJsonStringWriter Writer;
+		Writer.BeginObject();
+		Bool(Writer, "success", Completed);
+		Bool(Writer, "completed", Completed);
+		String(Writer, "mode", Mode);
+		Writer.WriteAttribute("segments");
+		Writer.WriteIntValue(Segments);
+		Writer.WriteAttribute("requests");
+		Writer.WriteIntValue(Requests);
+		Bool(Writer, "system_proxy_decision", ProxyDecision);
+		Bool(Writer, "system_proxy_selected", !Proxy.empty());
+		Number(Writer, "proxy_seconds", ProxySeconds);
+		Number(Writer, "seconds", Elapsed);
+		Number(Writer, "bytes", Bytes);
+		Number(Writer, "mib_per_second", Elapsed > 0 ? Bytes / 1048576.0 / Elapsed : 0);
+		Writer.WriteAttribute("http_status");
+		Writer.WriteIntValue(Status);
+		if(Completed)
+		{
+			char aDigest[SHA256_MAXSTRSIZE];
+			sha256_str(Digest, aDigest, sizeof(aDigest));
+			String(Writer, "sha256", aDigest);
+		}
+		Writer.EndObject();
+		Emit(Writer);
+		Http->Shutdown();
+		PackageJobs.Shutdown();
+		return Completed ? 0 : 1;
+	}
+
 	int Segmented(const std::string &Url, const std::string &Destination, double Budget)
 	{
 		if(!Url.starts_with("http://127.0.0.1:") || !Destination.starts_with("tmp/") || Destination.find("..") != std::string::npos || !std::isfinite(Budget) || Budget < 0.01 || Budget > 60)
@@ -314,7 +441,7 @@ namespace
 				// 使用与客户端相同的代理策略，测试环境设置不可达代理。
 				if(!qm_update::UpdateUsesSystemProxy(Request->Url()))
 					Request->Proxy("");
-				Http->Run(Request); }, [&](std::shared_ptr<IJob> Job) { Jobs.Add(std::move(Job)); });
+				Http->Run(Request); }, [&](std::shared_ptr<IJob> Job) { return Jobs.TryAdd(std::move(Job)); });
 		const auto Start = TClock::now();
 		while(!Package.Done() && Seconds(Start) < Budget)
 		{
@@ -450,6 +577,8 @@ int main(int argc, const char **argv)
 	log_set_global_logger(log_logger_stdout().release());
 	try
 	{
+		if(argc == 3 && std::string(argv[1]) == "catalog")
+			return Catalog(argv[2]);
 		if(argc == 2 && std::string(argv[1]) == "sources")
 			return Sources();
 		if(argc == 3 && std::string(argv[1]) == "check-official")
@@ -468,7 +597,9 @@ int main(int argc, const char **argv)
 			return Fetch(argv[2], argv[3], argv[4], std::stod(argv[5]), std::stoll(argv[6]));
 		if(argc == 5 && std::string(argv[1]) == "segmented")
 			return Segmented(argv[2], argv[3], std::stod(argv[4]));
-		throw std::runtime_error("usage: sources | release FILE | info FILE VERSION portable|normal | verify PACKAGE SIG MANIFEST SIG | fetch URL tmp/FILE direct|system|environment BUDGET MAX_BYTES");
+		if(argc == 8 && std::string(argv[1]) == "throughput")
+			return Throughput(argv[2], argv[3], std::stoi(argv[4]), std::stod(argv[5]), std::stoll(argv[6]), argv[7]);
+		throw std::runtime_error("usage: sources | release FILE | info FILE VERSION portable|normal | verify PACKAGE SIG MANIFEST SIG | fetch URL tmp/FILE direct|system|environment BUDGET MAX_BYTES | segmented URL tmp/FILE BUDGET | throughput URL tmp/FILE SEGMENTS BUDGET MAX_BYTES direct|system");
 	}
 	catch(const std::exception &Error)
 	{

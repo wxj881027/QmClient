@@ -1455,7 +1455,8 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	struct SMaskKey
 	{
 		vec2 m_Position, m_Size, m_TexTL, m_TexBR;
-		float m_Inset, m_CornerAmount;
+		float m_Inset, m_CornerAmount, m_EdgeFeather, m_CornerSeam;
+		bool m_EdgeFeatherCentered;
 		int m_CornerCurve;
 		uint8_t m_Alpha;
 
@@ -1463,10 +1464,12 @@ class CGraphics_Threaded : public IEngineGraphics, public IOptionalBackdrop
 	};
 	struct SMaskEntry
 	{
-		// 四个角各占一半采样段数的四边形，另有中心和四条边。
-		static constexpr size_t NUM_VERTICES = (CQmRoundedRectDirections::MAX_SEGMENTS * 2 + 5) * 4;
+		// 四个角各占一半采样段数的四边形，另有中心和四条边；胶囊轮廓掩码最多
+		// 68*2 个四边形（544 顶点），容量需同时覆盖两条路径否则 Apple/丝滑胶囊永不命中缓存。
+		static constexpr size_t NUM_VERTICES = std::max((CQmRoundedRectDirections::MAX_SEGMENTS * 2 + 5) * 4, 68 * 2 * 4);
 		using TVertices = std::array<CCommandBuffer::SVertex, NUM_VERTICES>;
 		SMaskKey m_Key{};
+		size_t m_NumVertices = 0;
 		std::unique_ptr<TVertices> m_pVertices;
 	};
 	std::array<SMaskEntry, 16> m_aRenderTargetMasks;

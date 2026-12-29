@@ -41,7 +41,6 @@ public:
 	static vec2 SlotDeltaOffset(int PrevSlot, int Slot, int Columns, float StepX, float StepY);
 
 	void BeginFrame(float DtSec, int Columns, bool Snap);
-	// 返回本帧要叠加到布局矩形上的像素偏移。
 	vec2 Track(const char *pKey, int Slot, float StepX, float StepY);
 	// 整数身份版：服务器列表用稳定的 m_ServerIndex 作键，避免每帧构造地址字符串。
 	vec2 Track(uint64_t Key, int Slot, float StepX, float StepY);

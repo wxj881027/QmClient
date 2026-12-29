@@ -31,7 +31,8 @@
 #include <curl/curl.h>
 
 static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS = 16;
-static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS_PER_HOST = 4;
+// 与更新包 8 段并发匹配；同一主机的连接仍受此上限约束。
+static constexpr size_t HTTP_MAX_CONCURRENT_REQUESTS_PER_HOST = 8;
 static constexpr auto HTTP_DOH_MEMORY_DURATION = std::chrono::seconds(120);
 static constexpr char HTTP_DOH_HOST[] = "dns.alidns.com";
 

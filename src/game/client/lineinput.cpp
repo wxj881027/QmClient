@@ -749,6 +749,13 @@ STextBoundingBox CLineInput::Render(const CUIRect *pRect, float FontSize, int Al
 	Cursor.m_RenderSelection = false;
 	if(Active)
 	{
+		// 光标位置或文字变化后重新从亮相段起算一个完整脉冲，同时保留外部 KeepCaretVisibleUntil 的恒亮窗口。
+		if(Changed)
+		{
+			const double Now = qm_text_caret::NowSeconds();
+			m_CaretBlinkAnchorSec = Now;
+			m_CaretVisibleUntil = std::max(m_CaretVisibleUntil, Now + ui_token::motion::CARET_BLINK_PERIOD_SEC * ui_token::motion::CARET_BLINK_DUTY);
+		}
 		size_t CaretOffset = OffsetFromActualToDisplay(GetCursorOffset());
 		size_t DisplayCompositionStart = 0;
 		size_t DisplayCompositionEnd = 0;
@@ -958,10 +965,12 @@ void CLineInput::RenderCaret(const CTextCursor &Cursor, bool ForceVisible, Color
 	if(m_CaretBarCenterOffsetY > 0.0f)
 		Params.m_BarCenterY = Cursor.m_CursorRenderedPosition.y + m_CaretBarCenterOffsetY;
 	Params.m_WorldPerPixel = WorldPerPixel;
-	// 相位只由绝对时间推导：所有输入框同相位，组件本身不保存跨帧状态。
-	Params.m_TimeSec = qm_text_caret::NowSeconds();
+	// 相位按激活/最后变化锚点起算：新激活的输入框从亮相段开始（显→隐），
+	// 而不是撞上进程时钟的任意相位；组件本身仍不保存跨帧状态。
+	const double Now = qm_text_caret::NowSeconds();
+	Params.m_TimeSec = Now - m_CaretBlinkAnchorSec;
 	// 选区与输入法组合期间恒亮（与既有观感一致）；动效等级关闭时同样恒亮，不闪成半周期可见。
-	Params.m_Blink = qm_text_caret::ShouldBlink(!ForceVisible && !CaretHeldVisible(Params.m_TimeSec), g_Config.m_QmUiMotionLevel);
+	Params.m_Blink = qm_text_caret::ShouldBlink(!ForceVisible && !CaretHeldVisible(Now), g_Config.m_QmUiMotionLevel);
 	Params.m_HorizBounds = Bounds;
 
 	const qm_text_caret::SCaretShape Shape = qm_text_caret::ResolveShape(Params);
@@ -1099,6 +1108,8 @@ void CLineInput::Deactivate() const
 void CLineInput::OnActivate()
 {
 	m_InputMotion.Reset();
+	// 每个输入框激活时相位归零：先亮相半个周期再熄灭，符合编辑器光标「点了就亮」的预期。
+	m_CaretBlinkAnchorSec = qm_text_caret::NowSeconds();
 	if(!TextInputAutoManaged())
 		Input()->StartTextInput();
 }

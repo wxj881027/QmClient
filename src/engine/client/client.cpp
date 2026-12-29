@@ -5842,6 +5842,7 @@ void CClient::Run()
 	int FrameRateLimitedLoops = 0;
 	double FrameIdleWaitMs = 0.0;
 	uint64_t PreviousSubmittedFrame = 0;
+	double MainThreadBusyAccumMs = 0.0;
 
 	// 没有加载帧的启动路径也走同一入口，避免后台渲染关闭时窗口始终隐藏。
 	EnsureWindowShown();
@@ -5880,6 +5881,7 @@ void CClient::Run()
 			FrameRateLimitedLoops = 0;
 			FrameIdleWaitMs = 0.0;
 			PreviousSubmittedFrame = 0;
+			MainThreadBusyAccumMs = 0.0;
 		}
 		// QmClient：日志开启期间按秒把生效配置的增量变化写进性能日志（见 perf_diagnostics.h）。
 		if(m_QmPerfFileLoggerActive && time_get() - m_QmPerfLastConfigCheck >= time_freq())
@@ -5893,6 +5895,8 @@ void CClient::Run()
 		// Swap 在 vsync 下会把等显示器的时间算进 LoopTimer；单独扣除后才是
 		// 主线程实际可支配的 CPU 忙时。Swap 自身的阶段日志仍保留墙钟耗时。
 		double MainThreadSwapMs = 0.0;
+		bool MainThreadRenderActive = false;
+		bool MainThreadFrameSubmitted = false;
 		++m_PerfFrame;
 		QM_TRACY_FRAME_MARK();
 		set_new_tick();
@@ -6109,6 +6113,7 @@ void CClient::Run()
 
 			m_HangInfo.MarkStage(QmHangDiagnostics::EMainStage::RENDER_PREPARE);
 			bool IsRenderActive = (g_Config.m_GfxBackgroundRender || m_pGraphics->WindowOpen());
+			MainThreadRenderActive = IsRenderActive;
 
 			bool AsyncRenderOld = g_Config.m_GfxAsyncRenderOld;
 			// 后台节拍按模式解析：跟随显示器 / 自定义 cl_refresh_rate_inactive / 不限。
@@ -6372,6 +6377,7 @@ void CClient::Run()
 				{
 					CPerfTimer StageTimer;
 					m_pGraphics->Swap(PerfFrame());
+					MainThreadFrameSubmitted = true;
 					if(Probe)
 						qm_smoothness::End();
 					MainThreadSwapMs = StageTimer.ElapsedMs();
@@ -6384,6 +6390,7 @@ void CClient::Run()
 				{
 					CPerfTimer StageTimer;
 					m_pGraphics->Swap();
+					MainThreadFrameSubmitted = true;
 					if(Probe)
 						qm_smoothness::End();
 					MainThreadSwapMs = StageTimer.ElapsedMs();
@@ -6579,11 +6586,21 @@ void CClient::Run()
 		m_Fifo.Update();
 		const double LoopMs = LoopTimer.ElapsedMs();
 		const double BusyMs = std::max(0.0, LoopMs - MainThreadSwapMs);
-		m_MainThreadFrameTime = (float)(BusyMs / 1000.0);
-		if(m_MainThreadFrameTimeAverage <= 0.0f)
-			m_MainThreadFrameTimeAverage = m_MainThreadFrameTime;
+		if(MainThreadRenderActive)
+		{
+			MainThreadBusyAccumMs += BusyMs;
+			if(MainThreadFrameSubmitted)
+			{
+				m_MainThreadFrameTime = (float)(MainThreadBusyAccumMs / 1000.0);
+				if(m_MainThreadFrameTimeAverage <= 0.0f)
+					m_MainThreadFrameTimeAverage = m_MainThreadFrameTime;
+				else
+					m_MainThreadFrameTimeAverage = m_MainThreadFrameTimeAverage * 0.9f + m_MainThreadFrameTime * 0.1f;
+				MainThreadBusyAccumMs = 0.0;
+			}
+		}
 		else
-			m_MainThreadFrameTimeAverage = m_MainThreadFrameTimeAverage * 0.9f + m_MainThreadFrameTime * 0.1f;
+			MainThreadBusyAccumMs = 0.0;
 		if(PerfEnabled)
 			QmPerfLogStage("perf/main_thread", "loop_total", LoopMs, false, this);
 

@@ -184,35 +184,20 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 
 	const auto RenderSettings = [this, ReadOnly, &DoStatusHeading](CUIRect &View) {
 		CPerfTimer SectionsTimer;
-		CUIRect CheckBoxRect, Button, Label;
+		CUIRect Button, Label;
 		CSettingsContentLayoutFlow Flow(View);
-		if(Flow.Control("tclient-statusbar-show", LineSize, CheckBoxRect, RowSpacing))
 		{
-			// 禅模式接管状态栏时：灰化、拒绝点击并提示接管来源。
-			const char *pStatusBarOverrideTooltip = TemporaryOverrideTooltip(&g_Config.m_QmStatusBar);
-			SLabelProperties StatusBarLabelProps;
-			if(pStatusBarOverrideTooltip != nullptr)
-			{
-				StatusBarLabelProps.SetColor(ui_token::color::TEXT_DISABLED);
-				if(!m_MenuTextPlanCollecting)
-				{
-					// 接管时该行只画标签、没有控件占 hover，先补一次只读按钮逻辑让提示能激活。
-					Ui()->DoButtonLogic(&g_Config.m_QmStatusBar, 0, &CheckBoxRect, BUTTONFLAG_LEFT);
-					GameClient()->m_Tooltips.DoToolTip(&g_Config.m_QmStatusBar, &CheckBoxRect, pStatusBarOverrideTooltip);
-				}
-			}
-			if(pStatusBarOverrideTooltip == nullptr && DoSettingsButton_CheckBox(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar, "tclient-statusbar-show", Localize("Show status bar"), g_Config.m_QmStatusBar, &CheckBoxRect) && !ReadOnly && !Ui()->RenderOnly())
-				g_Config.m_QmStatusBar ^= 1;
-			else if(pStatusBarOverrideTooltip != nullptr)
-				DoSettingsLabel(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, "tclient-statusbar-show", &CheckBoxRect, Localize("Show status bar"), FontSize, TEXTALIGN_ML, StatusBarLabelProps, true, true, false);
+			SSettingsFlowToggleSpec Spec;
+			Spec.m_Checked = g_Config.m_QmStatusBar != 0;
+			Spec.m_pFlipValue = &g_Config.m_QmStatusBar;
+			Spec.m_pConfigValue = &g_Config.m_QmStatusBar;
+			Spec.m_pOverrideValue = &g_Config.m_QmStatusBar;
+			Spec.m_ProcessInput = !ReadOnly;
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar, "tclient-statusbar-show", Localize("Show status bar"), LineSize, Spec);
 		}
 		{
-			if(Flow.Control("tclient-statusbar-show-labels", LineSize, CheckBoxRect, RowSpacing))
-			{
-				if(DoSettingsButton_CheckBox(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLabels, "tclient-statusbar-show-labels", Localize("Show labels on status bar items"), g_Config.m_QmStatusBarLabels, &CheckBoxRect) && !ReadOnly && !Ui()->RenderOnly())
-					g_Config.m_QmStatusBarLabels ^= 1;
-			}
-			if(Flow.Control("tclient-statusbar-height", LineSize, Button, RowSpacing))
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLabels, "tclient-statusbar-show-labels", Localize("Show labels on status bar items"), &g_Config.m_QmStatusBarLabels, LineSize, SLabelProperties{}, !ReadOnly);
+			if(Flow.Control("tclient-statusbar-height", LineSize, Button))
 			{
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, "tclient-statusbar-height", &g_Config.m_QmStatusBarHeight, &g_Config.m_QmStatusBarHeight, &Button, Localize("Status bar height"), 1, 16);
 			}
@@ -220,16 +205,8 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 			{
 				DoStatusHeading("tclient-statusbar-local-time-title", Label, Localize("Local Time"));
 			}
-			if(Flow.Control("tclient-statusbar-12-hour-clock", LineSize, CheckBoxRect, RowSpacing))
-			{
-				if(DoSettingsButton_CheckBox(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar12HourClock, "tclient-statusbar-12-hour-clock", Localize("Use 12 hour clock"), g_Config.m_QmStatusBar12HourClock, &CheckBoxRect) && !ReadOnly && !Ui()->RenderOnly())
-					g_Config.m_QmStatusBar12HourClock ^= 1;
-			}
-			if(Flow.Control("tclient-statusbar-seconds", LineSize, CheckBoxRect, RowSpacing))
-			{
-				if(DoSettingsButton_CheckBox(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLocalTimeSeconds, "tclient-statusbar-seconds", Localize("Show seconds on clock"), g_Config.m_QmStatusBarLocalTimeSeconds, &CheckBoxRect) && !ReadOnly && !Ui()->RenderOnly())
-					g_Config.m_QmStatusBarLocalTimeSeconds ^= 1;
-			}
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBar12HourClock, "tclient-statusbar-12-hour-clock", Localize("Use 12 hour clock"), &g_Config.m_QmStatusBar12HourClock, LineSize, SLabelProperties{}, !ReadOnly);
+			DoSettingsFlowToggleRow(Flow, SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, TCLIENT_TAB_STATUSBAR, &g_Config.m_QmStatusBarLocalTimeSeconds, "tclient-statusbar-seconds", Localize("Show seconds on clock"), &g_Config.m_QmStatusBarLocalTimeSeconds, LineSize, SLabelProperties{}, !ReadOnly);
 			if(Flow.Control("tclient-statusbar-colors-title", HeadlineHeight, Label, ui_token::settings::SectionGap(RowSpacing)))
 			{
 				DoStatusHeading("tclient-statusbar-colors-title", Label, Localize("Colors"));
@@ -237,20 +214,20 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 
 			static CButtonContainer s_StatusbarColor, s_StatusbarTextColor;
 			CUIRect ColorRow;
-			if(Flow.Control("tclient-statusbar-color", ColorPickerLineSize, ColorRow, RowSpacing))
+			if(Flow.Control("tclient-statusbar-color", ColorPickerLineSize, ColorRow))
 			{
 				DoLine_ColorPicker(&s_StatusbarColor, CurrentSettingsContentMetrics(), &ColorRow, Localize("Status bar color"), &g_Config.m_QmStatusBarColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmStatusBarColor)), false);
 			}
-			if(Flow.Control("tclient-statusbar-text-color", ColorPickerLineSize, ColorRow, RowSpacing))
+			if(Flow.Control("tclient-statusbar-text-color", ColorPickerLineSize, ColorRow))
 			{
 				DoLine_ColorPicker(&s_StatusbarTextColor, CurrentSettingsContentMetrics(), &ColorRow, Localize("Text color"), &g_Config.m_QmStatusBarTextColor, color_cast<ColorRGBA>(ColorHSLA(CConfig::ms_QmStatusBarTextColor)), false);
 			}
 
-			if(Flow.Control("tclient-statusbar-alpha", LineSize, Button, RowSpacing))
+			if(Flow.Control("tclient-statusbar-alpha", LineSize, Button))
 			{
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, "tclient-statusbar-alpha", &g_Config.m_QmStatusBarAlpha, &g_Config.m_QmStatusBarAlpha, &Button, Localize("Status bar alpha"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 			}
-			if(Flow.Control("tclient-statusbar-text-alpha", LineSize, Button, RowSpacing))
+			if(Flow.Control("tclient-statusbar-text-alpha", LineSize, Button))
 			{
 				DoSettingsScrollbarOption(SETTINGS_TCLIENT, TCLIENT_TAB_STATUSBAR, "tclient-statusbar-text-alpha", &g_Config.m_QmStatusBarTextAlpha, &g_Config.m_QmStatusBarTextAlpha, &Button, Localize("Text alpha"), 0, 100, &CUi::ms_LinearScrollbarScale, 0, "%");
 			}
@@ -273,14 +250,14 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientStatusBarCard(const qm_car
 		if(s_SelectedItem >= 0 && s_SelectedItem < (int)GameClient()->m_StatusBar.m_StatusBarItems.size() && s_TypeSelectedOld >= 0 && s_TypeSelectedOld < StatusItemTypeCount)
 		{
 			// 行距由行自己声明（这张卡其它行都是这个规则），不在行后补 Space。
-			if(Flow.Control("tclient-statusbar-item-description", LineSize, ItemLabel, RowSpacing))
+			if(Flow.Control("tclient-statusbar-item-description", LineSize, ItemLabel))
 				Ui()->DoLabel(&ItemLabel, Localize(GameClient()->m_StatusBar.m_vpStatusItemTypes[s_TypeSelectedOld]->m_aDesc), FontSize, TEXTALIGN_ML);
 		}
-		const bool HasPreview = Flow.Control("tclient-statusbar-drag-preview", StatusBarPreviewHeight, StatusBar, RowSpacing);
-		const bool HasButtons = Flow.Control("tclient-statusbar-item-actions", LineSize, StatusButtons, RowSpacing);
-		const bool HasScheme = Flow.Control("tclient-statusbar-scheme", LineSize, StatusScheme, RowSpacing);
+		const bool HasPreview = Flow.Control("tclient-statusbar-drag-preview", StatusBarPreviewHeight, StatusBar);
+		const bool HasButtons = Flow.Control("tclient-statusbar-item-actions", LineSize, StatusButtons);
+		const bool HasScheme = Flow.Control("tclient-statusbar-scheme", LineSize, StatusScheme);
 		const bool HasTitle = Flow.Control("tclient-statusbar-codes-title", HeadlineHeight, CodesTitle, ui_token::settings::SectionGap(RowSpacing));
-		const bool HasCodes = Flow.Control("tclient-statusbar-codes", MeasureItems(PreviewContent.w), Codes, RowSpacing);
+		const bool HasCodes = Flow.Control("tclient-statusbar-codes", MeasureItems(PreviewContent.w), Codes);
 		if(Flow.Declaring())
 			return;
 
