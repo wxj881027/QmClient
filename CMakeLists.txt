@@ -6874,6 +6874,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/unit/qmclient/settings/settings_card_width_test.cpp
     src/test/unit/qmclient/client/qm_weapon_trajectory_test.cpp
     src/test/unit/qmclient/client/qm_weapon_trajectory_geometry_test.cpp
+    src/test/unit/qmclient/client/qm_jelly_tee_test.cpp
     src/test/unit/qmclient/client/qm_weapon_animation_tune_zone_test.cpp
     src/test/unit/qmclient/client/qm_weapon_animation_test.cpp
     src/test/unit/qmclient/client/qm_snapshot_sample_position_test.cpp
@@ -7098,6 +7099,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
   )
   set(TESTS_EXTRA
     src/game/client/prediction/player_motion.cpp
+    src/game/client/components/qmclient/jelly_tee.cpp
     src/game/client/components/qmclient/local_world.cpp
     src/game/client/laser_data.cpp
     src/game/client/projectile_data.cpp

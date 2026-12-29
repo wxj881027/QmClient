@@ -1088,15 +1088,13 @@ void CHud::OnInit()
 	Graphics()->QuadContainerUpload(m_HudQuadContainerIndex);
 }
 
-IGraphics::CRenderTargetHandle CHud::MediaIslandBlurBackdrop()
+bool CHud::PrepareMediaIslandBlur()
 {
 	if(!QmHudMediaIslandShouldPrepareBackdropBlur(g_Config.m_QmHudIslandBgOpacity, g_Config.m_QmGaussianBlur != 0) || !Graphics()->HasMediaIslandSdf())
-		return IGraphics::CRenderTargetHandle();
-	// 共享背景层已冻结，HUD 按需复用本帧模糊，无需自行捕获交换链。
+		return false;
+	// 保持背景冻结时刻，等主岛和歌词各自的最后一次变换完成后再登记取样范围。
 	Ui()->PrepareGaussianBlur();
-	if(!Ui()->GaussianBlurTargetReady())
-		return IGraphics::CRenderTargetHandle();
-	return Ui()->GaussianBlurTarget();
+	return Ui()->GaussianBlurTargetReady();
 }
 
 void CHud::OnRelease()
@@ -4662,8 +4660,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 	CurrentSdfState.m_Glow.m_Alpha *= BaseEntranceContentAlpha;
 	CurrentSdfState.m_ScreenPixelSize = ScreenPixelSize;
 	CurrentSdfState.m_Rect = QmHudMediaIslandSdfOuterRect(CurrentSdfState);
-	const IGraphics::CRenderTargetHandle Backdrop = MediaIslandBlurBackdrop();
-	if(Backdrop.IsValid())
+	IGraphics::CRenderTargetHandle Backdrop;
+	if(PrepareMediaIslandBlur())
 	{
 		const CUIRect BackdropScreenRect = {
 			TransformedScreenX0,
@@ -4671,6 +4669,8 @@ void CHud::RenderMediaIsland(bool HideLyrics)
 			TransformedScreenX1 - TransformedScreenX0,
 			TransformedScreenY1 - TransformedScreenY0};
 		CurrentSdfState.m_BackdropUv = QmHudMediaIslandBackdropUv(CurrentSdfState.m_Rect, BackdropScreenRect);
+		// 倾斜结算可能改走离屏卡面或直接绘制，两条路径的取样边界不同。
+		Backdrop = Ui()->GaussianBlurTarget(UseFinish3DSurface ? nullptr : &CurrentSdfState.m_BackdropUv);
 	}
 	if(!UseFinish3DSurface)
 	{
@@ -7525,7 +7525,7 @@ void CHud::RenderLyricsIsland(bool HideLyrics)
 	const bool RetainAnchor = Attached && !Visibility.m_TargetVisible && m_LyricsIslandAnchor.w > 0.0f;
 	const CUIRect Anchor = m_LyricsIslandAnchorValid || RetainAnchor ? m_LyricsIslandAnchor : CUIRect{m_Width * 0.5f - 52.5f, 5.0f, 105.0f, 11.2f};
 	QmRenderLyricsIsland(*Graphics(), *TextRender(), GameClient()->m_HudEditor, Anchor, m_Width, m_Height,
-		apRows, Count, Progress, MediaIslandBlurBackdrop(), Visibility.m_Position);
+		apRows, Count, Progress, PrepareMediaIslandBlur() ? Ui() : nullptr, Visibility.m_Position);
 }
 
 void CHud::RenderAttachedIslands(const QmIslandMessages::SMessage &Message)

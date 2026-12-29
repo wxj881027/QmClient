@@ -638,7 +638,7 @@ class CHud : public CComponent
 	bool HasVisibleMediaIsland() const;
 	bool HasIncomingSwapSlice() const;
 	float GetTopIslandAvoidanceRight() const;
-	IGraphics::CRenderTargetHandle MediaIslandBlurBackdrop();
+	bool PrepareMediaIslandBlur();
 	void RenderMediaIsland(bool HideLyrics);
 	void UpdateIslandIdle(bool Unobstructed, bool MediaChanged);
 	qm_finish_summary::CSurface m_FinishSummarySurface;

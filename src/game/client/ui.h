@@ -914,6 +914,7 @@ private:
 	uint64_t m_OverlayBlurFrame = 0;
 	bool m_GaussianBlurPrepared = false;
 	uint64_t m_GaussianBlurPreparedFrame = 0;
+	ivec2 m_GaussianBlurScreenSize{0, 0};
 	// 记录显式指定的离屏目标。同一帧切换来源后要重新生成模糊。
 	IGraphics::CRenderTargetHandle m_GaussianBlurSourceTarget;
 	// 同帧失败闩：捕获/模糊在某一帧失败后，同帧后续矩形直接跳过重试，
@@ -1230,7 +1231,8 @@ public:
 	bool RefreshGaussianBlurFromCurrentBackbuffer();
 	bool PrepareGaussianBlur();
 	bool GaussianBlurTargetReady() const { return m_GaussianBlurPrepared && m_pGraphics && m_Backdrop.Output(*m_pGraphics).IsValid(); }
-	IGraphics::CRenderTargetHandle GaussianBlurTarget() const;
+	// 按屏幕位置采样的 HUD 可传入实际着色器 UV 起点及跨度，未知读法保留整张底图。
+	IGraphics::CRenderTargetHandle GaussianBlurTarget(const vec4 *pScreenUv = nullptr) const;
 	// 显式来源只服务当前绘制片段；用完立即失效，避免同帧后续 tooltip/玻璃面板
 	// 把地图预览的模糊源当成自己的背景。
 	void ResetGaussianBlurFromTarget()

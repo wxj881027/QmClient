@@ -8,6 +8,7 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/client_scene_time.h>
 #include <game/client/component.h>
 #include <game/client/components/qmclient/jelly_tee.h>
 #include <game/client/components/qmclient/player_pose.h>
@@ -88,7 +89,7 @@ class CPlayers : public CComponent
 	{
 		uint64_t m_Frame = 0;
 		CNetObj_Character m_Current;
-		std::optional<float> m_AttackTime;
+		CClientSceneTime::SAttack m_Attack{};
 		CQmTeeRenderOverride m_Appearance;
 	};
 	SPreparedPlayer m_aPlayers[MAX_CLIENTS];
@@ -100,28 +101,30 @@ class CPlayers : public CComponent
 
 	void RenderHand(const CTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset, float Alpha);
 	bool DrawWeaponGlint(int Weapon, vec2 Center, float Rotation, bool Flipped, ColorRGBA Tint);
-	void RenderRangedWeapon(int Weapon, vec2 Position, vec2 Direction, vec2 SwitchOffset, float WeaponAngle, float Angle, float AttackTicksPassed, bool IsSit, bool ShowMuzzle, ColorRGBA Tint, bool LocalEffects);
+	struct SWeaponDraw;
+	void RenderPlayerWeapon(const SWeaponDraw &Draw);
+	void RenderRangedWeapon(const SWeaponDraw &Draw, int Weapon, vec2 SwitchOffset, float WeaponAngle, ColorRGBA Tint);
+	void RenderHammer(const SWeaponDraw &Draw, vec2 SwitchOffset, float SwitchAngle, ColorRGBA Tint);
+	void RenderNinjaSlash(const SWeaponDraw &Draw, ColorRGBA Tint);
 	// 游戏内持刀分支与设置页预览共用同一套贴图、挂点与旋转。
 	void RenderNinjaWeapon(const CAnimState &State, vec2 Position, vec2 Direction, float Alpha, float Scale, bool AllowEffects, bool IsSit, vec2 SwitchOffset, float SwitchAngle = 0.0f, bool Preview = false, bool Local = false);
-	// AttackTimeOverride：查看模式回放的播放头换算出的挥锤/开枪相位（秒）。
-	// 传入后不再用实时游戏 tick 推导，暂停、拖动进度时动画随播放头冻结或跳转。
+	// 查看模式由其播放头提供攻击相位，实战与练习在整理本帧角色时各采样一次。
 	void RenderPlayer(
 		const CScreenRect &ScreenRect,
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,
 		CQmTeeRenderOverride &Tee,
 		int ClientId,
-		float Intra = 0.f,
-		std::optional<float> AttackTimeOverride = std::nullopt,
-		bool PredictWeaponsForOverride = false);
+		float Intra,
+		CClientSceneTime::SAttack Attack,
+		CQmMuzzleFrame *pReplayMuzzle = nullptr,
+		bool ReplayPaused = false);
 	void RenderPlayerGhost(
 		const CNetObj_Character *pPrevChar,
 		const CNetObj_Character *pPlayerChar,
 		const CTeeRenderInfo *pRenderInfo,
 		int ClientId,
-		float Intra = 0.f,
-		std::optional<float> AttackTimeOverride = std::nullopt,
-		bool PredictWeaponsForOverride = false);
+		CClientSceneTime::SAttack Attack);
 
 	void RenderHook(
 		const CScreenRect &ScreenRect,
@@ -140,18 +143,12 @@ class CPlayers : public CComponent
 		const CNetObj_Character *pPlayerChar,
 		int ClientId);
 	bool ShouldRenderWeaponAnimation(int ClientId) const;
-	struct SWeaponAnimationPose
-	{
-		vec2 m_Offset = vec2(0.0f, 0.0f);
-		float m_Angle = 0.0f;
-	};
 	// 正身与预测残影各有一个样本。同一帧的其他镜头只读已经推进的动画。
 	struct SAnimationSample
 	{
 		uint64_t m_JellyFrame = 0;
-		uint64_t m_WeaponFrame = 0;
+		CQmJelly::CState m_JellyState;
 		SQmJellyDeform m_Jelly;
-		SWeaponAnimationPose m_Weapon;
 		CQmPlayerPose m_Pose;
 	};
 	SAnimationSample m_aaAnimationSamples[2][MAX_CLIENTS];
@@ -161,8 +158,8 @@ class CPlayers : public CComponent
 	CQmPlayerAim &PlayerAim(int ClientId);
 	float LocalAimAngle(int ClientId);
 	SQmJellyDeform SampleJelly(int ClientId, bool Ghost, vec2 Position, vec2 PrevVel, vec2 Vel, vec2 Direction, bool InAir, bool WantOtherDir);
-	SWeaponAnimationPose SampleWeapon(int ClientId, bool Ghost, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
-	SWeaponAnimationPose ResolveWeaponAnimation(int ClientId, const CNetObj_Character &Prev, const CNetObj_Character &Player, vec2 Direction, float AttackElapsed, bool Predicted);
+	SQmWeaponPhase SampleWeapon(const SWeaponDraw &Draw);
+	SQmWeaponPhase ResolveWeaponAnimation(SQmWeaponAnimationState &State, const SWeaponDraw &Draw);
 
 	CQmHookChain m_aHookChains[MAX_CLIENTS];
 	CQmHookChain m_ReplayHookChain;
@@ -175,7 +172,8 @@ class CPlayers : public CComponent
 	int m_HookQuadOffset;
 	int m_EmoticonQuadOffset;
 	int m_aMuzzleQuadOffset[NUM_WEAPONS]{};
-	SQmWeaponAnimationState m_aWeaponAnimationStates[MAX_CLIENTS];
+	CQmWeaponAnimation m_aWeaponAnimations[MAX_CLIENTS];
+	CQmMuzzleFrame m_aMuzzles[MAX_CLIENTS];
 
 	void CreateNinjaTeeRenderInfo();
 	void CreateSpectatorTeeRenderInfo();
@@ -196,7 +194,7 @@ public:
 		float Intra = 0.0f);
 
 	int Sizeof() const override { return sizeof(*this); }
-	void ResetWeaponAnimation(int ClientId);
+	void ResetPlayerAnimation(int ClientId);
 	void OnMapLoad() override;
 	void OnReset() override;
 	void OnInit() override;

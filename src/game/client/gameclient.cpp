@@ -4094,7 +4094,7 @@ void CGameClient::ProcessEvents()
 		else if(Item.m_Type == NETEVENTTYPE_DEATH)
 		{
 			const CNetEvent_Death *pEvent = (const CNetEvent_Death *)Item.m_pData;
-			m_Players.ResetWeaponAnimation(pEvent->m_ClientId);
+			m_Players.ResetPlayerAnimation(pEvent->m_ClientId);
 			m_Effects.PlayerDeath(vec2(pEvent->m_X, pEvent->m_Y), pEvent->m_ClientId, QmKnownOwnerEventAlpha(this, pEvent->m_ClientId));
 		}
 		else if(Item.m_Type == NETEVENTTYPE_SOUNDWORLD)
@@ -4921,7 +4921,7 @@ void CGameClient::OnNewSnapshot(bool DummySwapped)
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
 		if(!m_Snap.m_aCharacters[i].m_Active || !m_Snap.m_apPlayerInfos[i])
-			m_Players.ResetWeaponAnimation(i);
+			m_Players.ResetPlayerAnimation(i);
 		if(!m_Snap.m_apPlayerInfos[i] && m_aClients[i].m_Active)
 		{
 			m_Scene.ResetCharacter(i);
@@ -6393,7 +6393,7 @@ CPlayerDirectory::SProfileFlags CGameClient::CClientData::DecodeProfile(const CN
 	if(!Flags.m_NameValid)
 		str_copy(aName, "nameless tee");
 	if(str_comp(aName, m_aName) != 0)
-		m_pGameClient->m_Players.ResetWeaponAnimation(m_ClientId);
+		m_pGameClient->m_Players.ResetPlayerAnimation(m_ClientId);
 	str_copy(m_aName, aName);
 	IntsToStr(Info.m_aClan, std::size(Info.m_aClan), m_aClan, std::size(m_aClan));
 	// 归一化国旗前读取公开标记。每份快照独立保存，换人后不会继承旧标记。

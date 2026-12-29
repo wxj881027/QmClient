@@ -688,6 +688,7 @@ bool CUi::ExecuteBackdrop(IGraphics::CRenderTargetHandle Input, bool ExplicitSou
 	}
 	m_GaussianBlurPrepared = true;
 	m_GaussianBlurPreparedFrame = Frame;
+	m_GaussianBlurScreenSize = ivec2(Width, Height);
 	if(ExplicitSource)
 		m_GaussianBlurSourceTarget = Input;
 	return true;
@@ -771,13 +772,34 @@ bool CUi::PrepareGaussianBlur(bool RefreshFromBackbuffer, bool AllowUnusedBackdr
 	return ExecuteBackdrop(Input, false, AllowUnusedBackdrop || Input.IsValid() || RefreshFromBackbuffer);
 }
 
-IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget() const
+IGraphics::CRenderTargetHandle CUi::GaussianBlurTarget(const vec4 *pScreenUv) const
 {
 	if(!m_GaussianBlurPrepared || !m_pGraphics)
 		return {};
 	const auto Target = m_Backdrop.Output(*m_pGraphics);
-	if(Target.IsValid() && m_pOptionalBackdrop)
-		m_pOptionalBackdrop->UseBackdropCommands();
+	if(!Target.IsValid() || !m_pOptionalBackdrop)
+		return Target;
+
+	// 按传给着色器的实际 UV 登记，不能从未变换的 HUD 布局或当前窗口的逻辑 DPI 反推。
+	// 多采样边缘的片元中心可能落在几何范围外，多留一个物理像素，滤镜还会逐层外扩。
+	const ivec2 Size = m_GaussianBlurScreenSize;
+	if(pScreenUv && Size.x > 0 && Size.y > 0 && Size == ivec2(m_pGraphics->ScreenWidth(), m_pGraphics->ScreenHeight()))
+	{
+		const vec4 Uv = *pScreenUv;
+		const float Right = Uv.x + Uv.z;
+		const float Bottom = Uv.y + Uv.w;
+		if(std::isfinite(Uv.x) && std::isfinite(Uv.y) && std::isfinite(Right) && std::isfinite(Bottom) && Right > Uv.x && Bottom < Uv.y)
+		{
+			const SBackdropRegion Area{std::max(0.f, Uv.x - 1.f / Size.x), std::max(0.f, Bottom - 1.f / Size.y),
+				std::min(1.f, Right + 1.f / Size.x), std::min(1.f, Uv.y + 1.f / Size.y)};
+			if(Area.m_U0 < Area.m_U1 && Area.m_V0 < Area.m_V1)
+			{
+				m_pOptionalBackdrop->UseBackdropRegion(Area);
+				return Target;
+			}
+		}
+	}
+	m_pOptionalBackdrop->UseBackdropCommands();
 	return Target;
 }
 

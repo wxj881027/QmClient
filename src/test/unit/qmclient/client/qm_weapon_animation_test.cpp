@@ -146,3 +146,87 @@ TEST(QmWeaponSwitchAnimation, DisallowedGoresSwitchAndRewindClearTheOldAnimation
 	State.Observe({WEAPON_SHOTGUN, 0, 0, 0.0, false, false, true});
 	EXPECT_FLOAT_EQ(State.SwitchProgress(0.6f), 1.0f);
 }
+
+TEST(QmWeaponViews, BothViewsReuseOneAnimationAndChooseTheirOwnFacing)
+{
+	CQmWeaponAnimation Animation;
+	int Observations = 0;
+	auto Advance = [&](SQmWeaponAnimationState &State) {
+		++Observations;
+		State.Observe({WEAPON_HAMMER, 10, 11, 0.7, false, false, true});
+		return SQmWeaponPhase{4.5f, -0.2f};
+	};
+
+	const auto Body = Animation.Sample(14, WEAPON_HAMMER, 11, Advance);
+	const auto Shadow = Animation.Sample(14, WEAPON_HAMMER, 11, Advance);
+	EXPECT_EQ(Observations, 1);
+	EXPECT_EQ(Body.Offset(vec2(1, 0)), vec2(4.5f, 0));
+	EXPECT_EQ(Shadow.Offset(vec2(-1, 0)), vec2(-4.5f, 0));
+	EXPECT_EQ(Body.m_Angle, Shadow.m_Angle);
+	Animation.Sample(15, WEAPON_HAMMER, 11, Advance);
+	EXPECT_EQ(Observations, 2);
+}
+
+TEST(QmWeaponViews, SameFrameCorrectionAndNewOwnerInvalidateTheSample)
+{
+	CQmWeaponAnimation Animation;
+	int Observations = 0;
+	auto Sample = [&](int Weapon, int Tick) {
+		return Animation.Sample(5, Weapon, Tick, [&](SQmWeaponAnimationState &State) {
+			++Observations;
+			const bool Fired = State.Observe({Weapon, 10, Tick, 1.5, false, false, true});
+			return SQmWeaponPhase{0.0f, Fired ? 1.0f : 0.0f};
+		});
+	};
+	EXPECT_EQ(Sample(WEAPON_GUN, 11).m_Angle, 1.0f);
+	EXPECT_EQ(Sample(WEAPON_GUN, 11).m_Angle, 1.0f);
+	EXPECT_EQ(Sample(WEAPON_GUN, 12).m_Angle, 1.0f);
+	EXPECT_EQ(Sample(WEAPON_NINJA, 12).m_Angle, 0.0f);
+	EXPECT_EQ(Observations, 3);
+	Animation = {};
+	EXPECT_EQ(Sample(WEAPON_NINJA, 12).m_Angle, 1.0f);
+	EXPECT_EQ(Observations, 4);
+}
+
+TEST(QmWeaponViews, MuzzleChoiceIsSharedByViewsAndIndependentBetweenPlayersAndReplaySlots)
+{
+	CQmMuzzleFrame Player, Replay;
+	int Calls = 0;
+	auto Choose = [&](int Count) { return ++Calls % Count; };
+	EXPECT_EQ(Player.Sample(1, WEAPON_GUN, 70, 3, false, Choose), 1);
+	EXPECT_EQ(Replay.Sample(1, WEAPON_GUN, 70, 3, false, Choose), 2);
+	EXPECT_EQ(Player.Sample(1, WEAPON_GUN, 70, 3, false, Choose), 1);
+	EXPECT_EQ(Player.Sample(2, WEAPON_GUN, 70, 3, true, Choose), 1);
+	EXPECT_EQ(Replay.Sample(2, WEAPON_GUN, 70, 3, true, Choose), 2);
+	EXPECT_EQ(Calls, 2);
+	EXPECT_EQ(Player.Sample(3, WEAPON_GUN, 70, 3, false, Choose), 0);
+	EXPECT_EQ(Calls, 3);
+}
+
+TEST(QmWeaponViews, PausedSeekWeaponAndTextureChangesCannotReuseAnInvalidMuzzle)
+{
+	CQmMuzzleFrame Muzzle;
+	int Calls = 0;
+	auto Choose = [&](int Count) {
+		++Calls;
+		return Count - 1;
+	};
+	EXPECT_EQ(Muzzle.Sample(1, WEAPON_NINJA, 40, 3, true, Choose), 2);
+	EXPECT_EQ(Muzzle.Sample(1, WEAPON_NINJA, 40, 1, true, Choose), 0);
+	EXPECT_EQ(Muzzle.Sample(1, WEAPON_GUN, 40, 4, true, Choose), 3);
+	EXPECT_EQ(Muzzle.Sample(1, WEAPON_GUN, 30, 2, true, Choose), 1);
+	EXPECT_EQ(Muzzle.Sample(2, WEAPON_GUN, 30, 0, false, Choose), -1);
+	EXPECT_EQ(Calls, 4);
+}
+
+TEST(QmWeaponViews, ServerPauseKeepsTheSelectedSpriteWhileTheAttackTickIsShifted)
+{
+	CQmMuzzleFrame Muzzle;
+	int Calls = 0;
+	auto Choose = [&](int Count) { return ++Calls % Count; };
+	EXPECT_EQ(Muzzle.Sample(3, WEAPON_GUN, 13, 3, false, Choose), 1);
+	EXPECT_EQ(Muzzle.Sample(4, WEAPON_GUN, std::nullopt, 3, true, Choose), 1);
+	EXPECT_EQ(Muzzle.Sample(5, WEAPON_GUN, std::nullopt, 3, true, Choose), 1);
+	EXPECT_EQ(Muzzle.Sample(6, WEAPON_GUN, 15, 3, false, Choose), 2);
+	EXPECT_EQ(Calls, 2);
+}

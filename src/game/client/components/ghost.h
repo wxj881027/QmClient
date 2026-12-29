@@ -17,6 +17,7 @@
 #include <game/client/components/qmclient/local_world.h>
 #include <game/client/components/qmclient/online_replay_player.h>
 #include <game/client/components/qmclient/rank_replay_seek.h>
+#include <game/client/components/qmclient/weapon_animation.h>
 #include <game/client/render.h>
 
 #include <array>
@@ -81,6 +82,7 @@ private:
 		std::shared_ptr<CManagedTeeRenderInfo> m_pManagedTeeRenderInfo;
 		CGhostSkin m_Skin{};
 		CGhostPath m_Path;
+		CQmMuzzleFrame m_Muzzle;
 		int m_StartTick;
 		char m_aPlayer[MAX_NAME_LENGTH]{};
 		// 槽位实际装载的文件。地图重载后菜单的旧列表项会按槽位复用，
@@ -95,6 +97,7 @@ private:
 		{
 			m_pManagedTeeRenderInfo = nullptr;
 			m_Path.Reset();
+			m_Muzzle = {};
 			m_StartTick = -1;
 			m_PlaybackPos = -1;
 			m_aFilename[0] = '\0';

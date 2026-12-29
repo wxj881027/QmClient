@@ -6,14 +6,14 @@
 #include <game/client/QmUi/SecondaryPanel.h>
 #include <game/client/QmUi/UiSurface.h>
 #include <game/client/QmUi/UiTheme.h>
+#include <game/client/components/hud_media_island_logic.h>
 
 #include <test/support/qm_anim_test_helpers.h>
 #include <test/support/qm_real_ui_fixture.h>
 #include <test/support/qm_ui_test_client.h>
 
 #include <array>
-#include <bit>
-#include <type_traits>
+#include <limits>
 #include <vector>
 
 namespace
@@ -218,12 +218,7 @@ namespace
 		{
 			EXPECT_GT(Width, 0);
 			EXPECT_GT(Height, 0);
-			// 私有 ID 值对象无公开构造入口，fake 仅构造有效设备句柄。
-			static_assert(std::is_trivially_copyable_v<CRenderTargetHandle>);
-			static_assert(sizeof(CRenderTargetHandle) == sizeof(int));
-			const int Id = m_NextTarget++;
-			// 用 bit_cast 而不是往对象里 memcpy：句柄虽可平凡复制，但有用户提供的默认构造。
-			const CRenderTargetHandle Handle = std::bit_cast<CRenderTargetHandle>(Id);
+			const auto Handle = CreateRenderTargetHandle(m_NextTarget++, m_Generation);
 			m_vCreatedSizes.emplace_back(Width, Height);
 			++m_Created;
 			return Handle;
@@ -447,6 +442,66 @@ TEST_F(QmUiBlurGraphics, RequestingBlurTextureDirectlyKeepsPreparedBackdrop)
 	EXPECT_EQ(m_Graphics.m_OptionalUses, 1);
 }
 
+TEST_F(QmUiBlurGraphics, IslandAndMovingLyricsShareOnlyTheirTransformedTextureRegions)
+{
+	const CUIRect Screen{-40.f, -10.f, 400.f, 200.f};
+	const vec4 Island = QmHudMediaIslandBackdropUv({80.f, 0.f, 100.f, 25.f}, Screen);
+	const vec4 Lyrics = QmHudMediaIslandBackdropUv({180.25f, 125.5f, 90.f, 13.f}, Screen);
+	for(const ivec2 Size : std::array{ivec2(1920, 1080), ivec2(3839, 2159)})
+	{
+		m_Client.AdvanceFrame();
+		m_Graphics.SetRenderScreenSize(Size.x, Size.y);
+		m_Ui.BeginBackgroundFrame(true);
+		const auto Target = m_Ui.GaussianBlurTarget(&Island);
+		ASSERT_TRUE(Target.IsValid());
+		EXPECT_EQ(m_Ui.GaussianBlurTarget(&Lyrics), Target);
+		ASSERT_EQ(m_Graphics.m_vRegions.size(), 2u);
+		const auto &First = m_Graphics.m_vRegions.front();
+		EXPECT_NEAR(First.m_U0, 0.3f - 1.f / Size.x, 0.01f / Size.x);
+		EXPECT_NEAR(First.m_V1, 0.95f + 1.f / Size.y, 0.01f / Size.y);
+		const auto &Last = m_Graphics.m_vRegions.back();
+		EXPECT_LT(Last.m_V0, Lyrics.y + Lyrics.w);
+		EXPECT_GT(Last.m_V1, Lyrics.y);
+		EXPECT_GT(Last.m_U0, 0.54f);
+		EXPECT_LT(Last.m_U1, 0.79f);
+		m_Graphics.m_vRegions.clear();
+	}
+	EXPECT_EQ(m_Graphics.m_Captures, 2);
+	EXPECT_EQ(m_Graphics.m_Blurs, 2);
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 4);
+}
+
+TEST_F(QmUiBlurGraphics, EdgeSamplingKeepsBothBilinearNeighborsAtFractionalPixels)
+{
+	m_Ui.BeginBackgroundFrame(true);
+	const vec4 Uv = QmHudMediaIslandBackdropUv({-4.5f, -0.5f, 16.f, 10.f}, {0.f, 0.f, 1920.f, 1080.f});
+	ASSERT_TRUE(m_Ui.GaussianBlurTarget(&Uv).IsValid());
+	ASSERT_EQ(m_Graphics.m_vRegions.size(), 1u);
+	const auto &Region = m_Graphics.m_vRegions.front();
+	EXPECT_EQ(Region.m_U0, 0.f);
+	EXPECT_EQ(Region.m_V1, 1.f);
+	const auto Pixels = Region.Scissor(1920, 1080);
+	EXPECT_EQ(Pixels.m_X0, 0);
+	EXPECT_GE(Pixels.m_X1, 13);
+	EXPECT_LE(Pixels.m_Y0, 1069);
+	EXPECT_EQ(Pixels.m_Y1, 1080);
+}
+
+TEST_F(QmUiBlurGraphics, InvalidOrStaleUvKeepsWholeTextureUntilDeviceReset)
+{
+	m_Ui.BeginBackgroundFrame(true);
+	const vec4 Uv(0.2f, 0.8f, 0.5f, -0.25f);
+	const vec4 Invalid(std::numeric_limits<float>::quiet_NaN(), 0.7f, 0.4f, -0.1f);
+	ASSERT_TRUE(m_Ui.GaussianBlurTarget(&Invalid).IsValid());
+	m_Graphics.SetRenderScreenSize(2560, 1440);
+	ASSERT_TRUE(m_Ui.GaussianBlurTarget(&Uv).IsValid());
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 2);
+	EXPECT_TRUE(m_Graphics.m_vRegions.empty());
+	m_Graphics.ResetDevice();
+	EXPECT_FALSE(m_Ui.GaussianBlurTarget(&Uv).IsValid());
+	EXPECT_EQ(m_Graphics.m_OptionalUses, 2);
+}
+
 TEST_F(QmUiBlurGraphics, DeviceResetDiscardsPublishedBackdropBeforeSameSlotIsReused)
 {
 	m_Ui.BeginBackgroundFrame();
@@ -459,7 +514,9 @@ TEST_F(QmUiBlurGraphics, DeviceResetDiscardsPublishedBackdropBeforeSameSlotIsReu
 	m_Client.AdvanceFrame();
 	m_Ui.BeginBackgroundFrame();
 	ASSERT_TRUE(m_Ui.GaussianBlurTargetReady());
-	EXPECT_EQ(m_Ui.GaussianBlurTarget().Id(), Previous.Id());
+	const auto Restored = m_Ui.GaussianBlurTarget();
+	EXPECT_EQ(Restored.Id(), Previous.Id());
+	EXPECT_NE(Restored.Generation(), Previous.Generation());
 	EXPECT_EQ(m_Graphics.m_Blurs, 2);
 	EXPECT_EQ(m_Graphics.m_Destroyed, 0);
 	m_Ui.OnShutdown();
