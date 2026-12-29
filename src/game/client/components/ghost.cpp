@@ -804,7 +804,7 @@ void CGhost::OnRender()
 		if(Focus.x < ScreenX0 + Margin || Focus.x > ScreenX1 - Margin || Focus.y < ScreenY0 + Margin || Focus.y > ScreenY1 - Margin)
 		{
 			const vec2 Center = GameClient()->m_Camera.m_Center;
-			const vec2 Direction = normalize(Focus - Center);
+			const vec2 FocusDirection = normalize(Focus - Center);
 			const vec2 MarkerPos(
 				std::clamp(Focus.x, ScreenX0 + Margin, ScreenX1 - Margin),
 				std::clamp(Focus.y, ScreenY0 + Margin, ScreenY1 - Margin));
@@ -812,7 +812,7 @@ void CGhost::OnRender()
 			Graphics()->TextureSet(g_pData->m_aImages[IMAGE_ARROW].m_Id);
 			Graphics()->QuadsBegin();
 			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.85f);
-			Graphics()->QuadsSetRotation(angle(Direction));
+			Graphics()->QuadsSetRotation(angle(FocusDirection));
 			IGraphics::CQuadItem Quad(MarkerPos.x - MarkerSize * 0.5f, MarkerPos.y - MarkerSize * 0.5f, MarkerSize, MarkerSize);
 			Graphics()->QuadsDrawTL(&Quad, 1);
 			Graphics()->QuadsEnd();

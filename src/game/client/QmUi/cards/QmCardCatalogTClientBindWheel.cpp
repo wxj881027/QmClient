@@ -1954,7 +1954,6 @@ qm_card_catalog::STClientCardResult CMenus::RunTClientBindWheelCard(const qm_car
 	if(str_comp(pStableId, "deck:tclient-bind-wheel-practice") == 0)
 	{
 		const float SavedY = Content.y;
-		const float RowGap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
 		const float BodySize = Metrics.m_BodySize;
 		const float LineHeight = Metrics.m_LineHeight;
 		CSettingsContentLayoutFlow Flow(Content);

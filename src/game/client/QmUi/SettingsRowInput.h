@@ -69,7 +69,7 @@ namespace qm_settings_row
 		ControlOptions.m_DrawSearchBackground = Options.m_DrawSearchBackground;
 		ControlOptions.m_AllowHintSplit = Options.m_AllowHintSplit;
 		ControlOptions.m_ShowMetadataTip = Options.m_ShowMetadataTip;
-		const auto Row = SettingsControlRow(pMenus, Flow, pId, Metrics, ControlOptions, [&](const SSettingsControlRowResult &Declared) {
+		SettingsControlRow(pMenus, Flow, pId, Metrics, ControlOptions, [&](const SSettingsControlRowResult &Declared) {
 			Result.m_Visible = Declared.m_Visible;
 			Result.m_Row = Declared.m_Row;
 			Result.m_LabelRect = Declared.m_LabelRect;

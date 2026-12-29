@@ -194,18 +194,18 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 		const SSettingsCardSpec ToggleSpec{pToggleDefault->m_pStableId, Localize(pToggleDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pToggleDefault)};
 		const SSettingsCardSpec VolumeSpec{pVolumeDefault->m_pStableId, Localize(pVolumeDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pVolumeDefault)};
 		const SSettingsCardSpec AudioPackSpec{pAudioPackDefault->m_pStableId, Localize(pAudioPackDefault->m_pTitle), qm_card_registry::ResolveLocalizedDescription(*pAudioPackDefault)};
-		const auto AddCard = [this, &vCards, RenderOnly, LineSpacing = Ctx.m_Metrics.m_LineSpacing](const SSettingsCardSpec &Spec, FSettingsCardRenderMeasured Render, std::function<bool()> IsVisible = {}, bool VisibilityController = false) {
+		const auto AddCard = [this, &vCards, RenderOnly, DeclaredLineSpacing = Ctx.m_Metrics.m_LineSpacing](const SSettingsCardSpec &Spec, FSettingsCardRenderMeasured Render, std::function<bool()> IsVisible = {}, bool VisibilityController = false) {
 			SSettingsCardDefinition Definition;
 			Definition.m_Spec = Spec;
 			Definition.m_RenderMeasured = std::move(Render);
 			Definition.m_IsVisible = std::move(IsVisible);
 			Definition.m_VisibilityController = VisibilityController;
-			qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender(), LineSpacing);
+			qm_settings_content::UseDeclaredContent(Definition, Ui(), TextRender(), DeclaredLineSpacing);
 			if(RenderOnly)
 				Definition.m_ContentLayoutInput = {};
 			vCards.push_back(std::move(Definition));
 		};
-		AddCard(ToggleSpec, [this, SoundMetrics, LineHeight, LineSpacing, RenderOnly](CUIRect &ContentRect) {
+		AddCard(ToggleSpec, [this, SoundMetrics, LineHeight, RenderOnly](CUIRect &ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			const bool CanCommit = Flow.Input() && !RenderOnly && !Ui()->RenderOnly();
 			const auto Toggle = [&](const char *pRowId, const void *pId, const char *pTextId, const char *pText, int *pValue, CMenus::FSettingsFlowToggleCallback pfnToggle = nullptr) {
@@ -241,7 +241,7 @@ uint64_t CMenus::BuildSoundSettingsCards(const qm_card_catalog::SQmCardBuildCont
 			Toggle("SndChat", &g_Config.m_SndChat, "Enable regular chat sound", Localize("Enable regular chat sound"), &g_Config.m_SndChat);
 			Toggle("SndTeamChat", &g_Config.m_SndTeamChat, "Enable team chat sound", Localize("Enable team chat sound"), &g_Config.m_SndTeamChat);
 			Toggle("SndHighlight", &g_Config.m_SndHighlight, "Enable highlighted chat sound", Localize("Enable highlighted chat sound"), &g_Config.m_SndHighlight); }, {}, true);
-		AddCard(VolumeSpec, [this, SoundMetrics, DoSoundNumericField, LineHeight, LineSpacing, RenderOnly](CUIRect &ContentRect) {
+		AddCard(VolumeSpec, [this, SoundMetrics, DoSoundNumericField, LineHeight, RenderOnly](CUIRect &ContentRect) {
 			CSettingsContentLayoutFlow Flow(ContentRect);
 			CUIRect VolumeButton;
 			if(Flow.Control("sound-volume", LineHeight, VolumeButton))

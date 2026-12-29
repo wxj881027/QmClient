@@ -305,7 +305,6 @@ float CMenus::LayoutTClientTileOutlinesCard(const qm_card_catalog::SQmCardBuildC
 	CSettingsContentLayoutFlow Flow(Content);
 	const SSettingsContentMetrics Metrics = Ctx.m_Metrics;
 	const float RowHeight = Metrics.m_LineHeight;
-	const float RowGapPx = Metrics.m_LineSpacing;
 	const float BodySize = Metrics.m_BodySize;
 	{
 		SSettingsFlowToggleSpec Spec;

@@ -300,7 +300,7 @@ void CMenus::RenderServerbrowserFilterPresets(CUIRect &View)
 		CUIRect VisibleBody{View.x, BodyTop, View.w, AnimatedBodyHeight};
 		CUIRect BodyContent{View.x, BodyTop, View.w, BodyHeight};
 		// 仅展开/收起动画中裁剪；静止展开交给外层滚动容器裁剪，避免焦点描边和按钮边缘被内层矩形切掉。
-		const bool AnimatedClip = ExpandT < 0.999f || s_EditingFilterPreset && BodyHeight > AnimatedBodyHeight + 0.01f;
+		const bool AnimatedClip = ExpandT < 0.999f || (s_EditingFilterPreset && BodyHeight > AnimatedBodyHeight + 0.01f);
 		if(AnimatedClip)
 			Ui()->ClipEnable(&VisibleBody);
 		CUiScopedPointerInputSuppression InputSuppression(Ui(), AnimatedClip);

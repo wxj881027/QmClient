@@ -174,7 +174,7 @@ void CMenus::RenderQmFunctionAxiomGoresContent(CUIRect &Content, float LineHeigh
 			RowOptions.m_Subtab = QMCLIENT_SETTINGS_TAB_GAMEPLAY;
 			RowOptions.m_pLabel = Localize(pText);
 			RowOptions.m_LabelFontSize = BodySize;
-			qm_settings_row::SettingsControlRow(this, Flow, pTextId, CurrentSettingsContentMetrics(), RowOptions, [this, &Flow, &Input, &State, &TextInputCtx, BodySize](const qm_settings_row::SSettingsControlRowResult &Declared) {
+			qm_settings_row::SettingsControlRow(this, Flow, pTextId, CurrentSettingsContentMetrics(), RowOptions, [this, &Input, &State, &TextInputCtx, BodySize](const qm_settings_row::SSettingsControlRowResult &Declared) {
 				GameClient()->m_Tooltips.DoSettingsToolTipForConfig(&Input, &Declared.m_Row, Input.GetString(), &Declared.m_LabelRect);
 				ui_widget::SPasswordFieldOptions Options;
 				Options.m_FontSize = BodySize;

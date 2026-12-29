@@ -837,9 +837,9 @@ int CInput::Update()
 			if(g_Config.m_QmInputLatencyProbe && (Event.type == SDL_EVENT_KEY_DOWN || Event.type == SDL_EVENT_KEY_UP) && !(Flags & IInput::FLAG_REPEAT))
 			{
 				// SDL 事件使用 SDL_GetTicksNS 的时间基准，先减去队列等待时间。
-				const uint64_t Now = SDL_GetTicksNS();
+				const uint64_t SdlNow = SDL_GetTicksNS();
 				const uint64_t Stamp = Event.key.timestamp;
-				const int64_t Time = Stamp && Stamp <= Now ? time_get_impl() - (int64_t)(Now - Stamp) : 0;
+				const int64_t Time = Stamp && Stamp <= SdlNow ? time_get_impl() - (int64_t)(SdlNow - Stamp) : 0;
 				qm_smoothness::g_Input.Key(m_InputCounter, Key, Event.type == SDL_EVENT_KEY_DOWN, Time);
 			}
 			// SDL3 合并了两个静音扫描码，两个旧键名必须成组提交。

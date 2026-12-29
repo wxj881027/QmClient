@@ -245,7 +245,6 @@ void CMenus::RenderDDNetJoinCommands(CSettingsContentLayoutFlow &Flow, const SSe
 {
 	DoSettingsSectionHeading(Ui(), Flow, "ddnet-join-commands", Localize("Execute on join"), Metrics);
 	const IUiContext InputCtx = SettingsUiContext("settings_ddnet_join_commands", Metrics.m_UiScale);
-	const float Gap = ui_token::settings::RowGap(Metrics.m_LineSpacing);
 	const auto CommandRow = [&](const char *pId, const char *pLabel, CLineInput &Input, const char *pConfig, const char *pPlaceholder) {
 		qm_settings_row::SSettingsInputRowOptions Options;
 		Options.m_Height = Metrics.m_LineHeight;

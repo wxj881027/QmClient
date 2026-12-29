@@ -714,14 +714,14 @@ void CItems::OnRender()
 			return SwitchNumber > 0 && SwitchNumber < (int)ViewSwitcherStates.size() &&
 			       !ViewSwitcherStates[SwitchNumber].m_aStatus[ViewSwitchTeam];
 		};
-		const int Tick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
+		const int ViewTick = GameClient()->m_Ghost.ManualTimeline().ToAbsolute(GameClient()->m_Ghost.ManualPlaybackTick());
 		const int ViewTicks = std::max(0, GameClient()->m_Ghost.ManualPlaybackTick()) % Client()->GameTickSpeed();
-		const int ViewDraggerStartTick = Tick - (ViewTicks - std::max((ViewTicks / 7) * 7, ViewTicks - 4));
-		const int ViewGunStartTick = Tick - (ViewTicks - (ViewTicks / 7) * 7);
+		const int ViewDraggerStartTick = ViewTick - (ViewTicks - std::max((ViewTicks / 7) * 7, ViewTicks - 4));
+		const int ViewGunStartTick = ViewTick - (ViewTicks - (ViewTicks / 7) * 7);
 		const bool ViewBlinkingPickup = (ViewTicks % 22) < 4;
 		const bool ViewBlinkingProj = (ViewTicks % 20) < 2;
 		const bool ViewBlinkingProjEx = (ViewTicks % 6) < 2;
-		for(const auto &Item : GameClient()->m_RankGhost.ViewRecordedItems(Tick))
+		for(const auto &Item : GameClient()->m_RankGhost.ViewRecordedItems(ViewTick))
 		{
 			if(const auto *pProjectile = std::get_if<CProjectileData>(&Item.m_Data))
 			{
@@ -736,7 +736,7 @@ void CItems::OnRender()
 				if(!IsLaserInside(Data))
 					continue;
 				const bool Inactive = ViewSwitchInactive(Data.m_SwitchNumber);
-				const SLaserVisualState Visual = ResolveLaserVisual(Data, ViewTicks, Tick, ViewGunStartTick, ViewDraggerStartTick, Inactive);
+				const SLaserVisualState Visual = ResolveLaserVisual(Data, ViewTicks, ViewTick, ViewGunStartTick, ViewDraggerStartTick, Inactive);
 				if(Data.m_Predict && Inactive && Visual.m_Blink)
 					continue;
 				if(Data.m_StartTick <= 0 && Visual.m_StartTick != -1)

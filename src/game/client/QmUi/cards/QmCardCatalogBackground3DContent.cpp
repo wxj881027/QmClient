@@ -52,7 +52,6 @@ void CMenus::RenderQmHudBackground3DContent(CUIRect &Content, const SSettingsCon
 	CSettingsContentLayoutFlow Flow(Content);
 	const float LineHeight = Metrics.m_LineHeight;
 	const float BodySize = Metrics.m_BodySize;
-	const float LineSpacing = Metrics.m_LineSpacing;
 	// 单选项在正式绘制阶段提交，分支仍按本帧测量时的模式绘制。
 	const int ColorModeForLayout = g_Config.m_Qm3DParticlesColorMode;
 	CUIRect Row, LabelCol, ControlCol;

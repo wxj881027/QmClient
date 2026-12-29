@@ -20,7 +20,6 @@ namespace qm_card_catalog
 		CMenus *pMenus = Ctx.m_pMenus;
 		const SSettingsContentMetrics Metrics = Ctx.m_Metrics;
 		const float LineHeight = Metrics.m_LineHeight;
-		const float LineSpacing = Ctx.m_Metrics.m_LineSpacing;
 
 		MakeModuleCard(
 			Ctx,
@@ -28,10 +27,9 @@ namespace qm_card_catalog
 			"qm:water_hammer",
 			"?!Stuck keys!?",
 			"Highlight held hammer and hook inputs while frozen",
-			[pMenus, Metrics, LineHeight, LineSpacing](CUIRect &Content) {
+			[pMenus, Metrics, LineHeight](CUIRect &Content) {
 				constexpr int Page = CMenus::SETTINGS_QMCLIENT;
 				constexpr int Tab = CMenus::QMCLIENT_SETTINGS_TAB_VISUAL;
-				const float RowGap = ui_token::settings::RowGap(LineSpacing);
 				CSettingsContentLayoutFlow Flow(Content);
 				pMenus->DoSettingsFlowToggleRow(Flow, Page, Tab, Tab, &g_Config.m_QmWaterHammerHighlight, "water-input-highlight", Localize("Highlight held hammer and hook inputs while frozen"), &g_Config.m_QmWaterHammerHighlight, LineHeight);
 				const auto Options = SettingsDependentRows::Reveal("water-input-options", pMenus, Flow, g_Config.m_QmWaterHammerHighlight != 0);

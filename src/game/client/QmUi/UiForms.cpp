@@ -496,13 +496,13 @@ namespace ui_widget
 		{
 			if(Options.m_Mode == EInputFieldMode::MULTILINE)
 			{
-				CUIRect TextRect = Layout.m_ContentRect;
+				CUIRect EchoTextRect = Layout.m_ContentRect;
 				SLabelProperties Props;
-				Props.m_MaxWidth = std::max(1.0f, TextRect.w);
-				CUiScopedSurfaceText SurfaceText(Ctx.m_pUi->TextRender(), PlateColor);
+				Props.m_MaxWidth = std::max(1.0f, EchoTextRect.w);
+				CUiScopedSurfaceText EchoSurfaceText(Ctx.m_pUi->TextRender(), PlateColor);
 				CUiScopedControlAlphaScale Fade(Ctx.m_pUi, 1.0f - TextSwap.m_Progress);
 				Ctx.m_pUi->ClipEnable(&Layout.m_ShellRect);
-				Ctx.m_pUi->DoLabel(&TextRect, TextSwap.m_pFromText, FontSize, TEXTALIGN_TL, Props);
+				Ctx.m_pUi->DoLabel(&EchoTextRect, TextSwap.m_pFromText, FontSize, TEXTALIGN_TL, Props);
 				Ctx.m_pUi->ClipDisable();
 			}
 			else if(TextAlign == TEXTALIGN_ML)

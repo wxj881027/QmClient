@@ -102,7 +102,9 @@ private:
 	char m_aUpdateManifestSignatureTmp[IO_MAX_PATH_LENGTH] = "";
 	char m_aUpdateInstallerTmp[IO_MAX_PATH_LENGTH] = "";
 	char m_aUpdateAssetDirectory[IO_MAX_PATH_LENGTH] = "";
+#if defined(CONF_FAMILY_WINDOWS)
 	uint64_t m_UpdateDownloadSession = 0;
+#endif
 	SQmClientUpdateRelease m_UpdateRelease;
 	// Poll 的校验器解析成功后缓存结果，FinishQmClientUpdateInfo 复用，避免主线程重复解析大 JSON。
 	SQmClientUpdateRelease m_UpdateMetadataPrevalidated;
