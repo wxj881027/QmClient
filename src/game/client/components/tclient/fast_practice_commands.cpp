@@ -935,7 +935,7 @@ void CFastPractice::ConLocalWorldDump(IConsole::IResult *pResult, void *pUserDat
 		if(pSelf->GameClient()->m_PredictedWorld.GetCharacterById(Cid))
 			Characters++;
 	str_format(aBuf, sizeof(aBuf), "predicted_world: characters=%d pending_events=%d",
-		Characters, (int)pSelf->GameClient()->m_PredictedWorld.m_PredictedEvents.size());
+		Characters, (int)pSelf->GameClient()->m_PredictedWorld.m_PredictedEvents.Entries().size());
 	Print(aBuf);
 }
 

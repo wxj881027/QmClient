@@ -250,3 +250,31 @@ TEST_F(CCharacterPublication, VelocityUsesTheDisplayedIntervalAndRejectsReplaced
 	m_Scene.ResetCharacter(3);
 	EXPECT_EQ(m_Scene.RenderVelocity(3, 0.75f), vec2(0, 0));
 }
+
+TEST_F(CCharacterPublication, OnlyAliveLinkedRemoteRescuesReleaseConfirmedTimedFreezeAndReuseClearsTheOverride)
+{
+	auto &Remote = Publish(3, ESource::PREDICTED_REMOTE);
+	Remote.PublishRescue(260, 0, WEAPON_GUN);
+	EXPECT_EQ(Remote.m_RescueWeapon, -1);
+	Remote.m_UsesQpi = true;
+	Remote.PublishRescue(-1, 0, WEAPON_GUN);
+	Remote.PublishRescue(260, 300, WEAPON_GUN);
+	Remote.PublishRescue(260, 0, NUM_WEAPONS);
+	EXPECT_EQ(Remote.m_RescueWeapon, -1);
+	Remote.m_PredictedDead = true;
+	Remote.PublishRescue(260, 0, WEAPON_GUN);
+	EXPECT_EQ(Remote.m_RescueWeapon, -1);
+	Remote.m_PredictedDead = false;
+	Remote.PublishRescue(260, 0, WEAPON_HAMMER);
+	Remote.m_AheadTuneZone = 6;
+	EXPECT_EQ(Remote.m_RescueWeapon, WEAPON_HAMMER);
+
+	const auto &Reused = Publish(3, ESource::PREDICTED_REMOTE);
+	EXPECT_EQ(m_Initializations, 1);
+	EXPECT_EQ(Reused.m_RescueWeapon, -1);
+	EXPECT_EQ(Reused.m_AheadTuneZone, -1);
+	auto &Local = Publish(0, ESource::PREDICTED_LOCAL);
+	Local.m_UsesQpi = true;
+	Local.PublishRescue(260, 0, WEAPON_GUN);
+	EXPECT_EQ(Local.m_RescueWeapon, -1);
+}

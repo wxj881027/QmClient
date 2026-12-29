@@ -70,12 +70,18 @@ class CQpiClock
 	int m_LocalId = -1;
 	int m_Snapshot = -1;
 	int m_LastTiming = -1;
-	int m_Predicted = -1;
 	SRisk m_Correction;
 	SRisk m_ArrivalRisk;
-	SRisk m_Divergence;
-	float m_StartLead = 1.0f;
-	float m_EndLead = 1.0f;
+
+	// 多拍追帧只复制这几个数。整次重演成功前，不改变正在显示的插值端点。
+	struct SLead
+	{
+		SRisk m_Divergence;
+		int m_Predicted = -1;
+		float m_Start = 1.0f;
+		float m_End = 1.0f;
+	};
+	SLead m_Lead;
 
 public:
 	void Reset()
@@ -153,7 +159,7 @@ public:
 				if(const auto Actual = Read(Peer.m_Id))
 					Error = std::max(Error, Actual->PeerDifference(Peer.m_Outcome, m_LocalId));
 		}
-		m_Correction.Observe(std::max(Tick, m_Predicted), Error, CORRECTION_DECAY);
+		m_Correction.Observe(std::max(Tick, m_Lead.m_Predicted), Error, CORRECTION_DECAY);
 		return true;
 	}
 
@@ -164,29 +170,53 @@ public:
 		m_LastTiming = Tick;
 		// 收到过晚或只剩少量余量时，先收敛不确定的画面外推。网络余量仍由独立的控制器决定。
 		const float Risk = std::clamp((4.0f - (float)TimeLeftMs) / 4.0f, 0.0f, 1.0f);
-		m_ArrivalRisk.Observe(std::max(Tick, m_Predicted), Risk, ARRIVAL_DECAY);
+		m_ArrivalRisk.Observe(std::max(Tick, m_Lead.m_Predicted), Risk, ARRIVAL_DECAY);
 	}
 
-	void Publish(int Tick, float Divergence)
+	// 初次进入、长时间暂停和重复重瞄不重算整段历史。连续追帧则处理之前没显示过的每一拍。
+	int FirstProbeTick(int FinalTick) const
 	{
-		if(Tick < m_Predicted)
-			return;
-		// 已显示区间的两个端点固定不动，避免在同一 tick 内甩钩重演让画面倒退。
-		m_Divergence.Observe(Tick, std::clamp(Divergence, 0.0f, 1.0f), BRANCH_DECAY);
-		if(Tick == m_Predicted)
-			return;
-		m_StartLead = m_EndLead;
-		m_Predicted = Tick;
-		const float Arrival = m_ArrivalRisk.At(Tick, ARRIVAL_DECAY);
-		const float Risk = std::max({m_Correction.At(Tick, CORRECTION_DECAY), Arrival * 0.75f,
-			m_Divergence.m_Value * (0.30f + 0.70f * Arrival)});
-		const float Desired = 1.0f - 0.75f * Risk;
-		m_EndLead = std::clamp(Desired, m_StartLead - 0.125f, m_StartLead + 0.025f);
+		const int Last = m_Lead.m_Predicted;
+		return Last >= 0 && Last < FinalTick && static_cast<int64_t>(FinalTick) - Last < CAPACITY ? Last + 1 : FinalTick;
 	}
+
+	SLead BeginAdvance() const { return m_Lead; }
+
+	void Advance(SLead &Lead, int Tick, float Divergence) const
+	{
+		if(Tick < Lead.m_Predicted)
+			return;
+		const auto Step = [&](int Current, float RiskSample) {
+			Lead.m_Divergence.Observe(Current, std::clamp(RiskSample, 0.0f, 1.0f), BRANCH_DECAY);
+			// 已显示区间的两个端点固定不动，避免在同一拍内甩钩重演让画面倒退。
+			if(Current == Lead.m_Predicted)
+				return;
+			Lead.m_Start = Lead.m_End;
+			Lead.m_Predicted = Current;
+			const float Arrival = m_ArrivalRisk.At(Current, ARRIVAL_DECAY);
+			const float Risk = std::max({m_Correction.At(Current, CORRECTION_DECAY), Arrival * 0.75f,
+				Lead.m_Divergence.m_Value * (0.30f + 0.70f * Arrival)});
+			const float Desired = 1.0f - 0.75f * Risk;
+			Lead.m_End = std::clamp(Desired, Lead.m_Start - 0.125f, Lead.m_Start + 0.025f);
+		};
+		// 有些拍已被新快照覆盖，无需补做物理模拟，但提前量仍按实际经过的时间恢复。
+		if(Lead.m_Predicted >= 0 && static_cast<int64_t>(Tick) - Lead.m_Predicted < CAPACITY)
+			while(static_cast<int64_t>(Tick) - Lead.m_Predicted > 1)
+				Step(Lead.m_Predicted + 1, 0.0f);
+		Step(Tick, Divergence);
+	}
+
+	void Publish(int Tick, float Divergence, SLead Lead)
+	{
+		Advance(Lead, Tick, Divergence);
+		m_Lead = Lead;
+	}
+
+	void Publish(int Tick, float Divergence) { Publish(Tick, Divergence, BeginAdvance()); }
 
 	float Lead(float Intra) const
 	{
-		return m_StartLead + (m_EndLead - m_StartLead) * std::clamp(Intra, 0.0f, 1.0f);
+		return m_Lead.m_Start + (m_Lead.m_End - m_Lead.m_Start) * std::clamp(Intra, 0.0f, 1.0f);
 	}
 };
 

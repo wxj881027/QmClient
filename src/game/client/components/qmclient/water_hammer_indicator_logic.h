@@ -14,6 +14,7 @@
 #include <game/collision.h>
 #include <game/gamecore.h>
 #include <game/mapitems.h>
+#include <game/penalty_sampling.h>
 
 #include <array>
 #include <cstdint>
@@ -128,12 +129,6 @@ inline SQmWaterDirectionState QmResolveWaterDirection(const int FreezeEnd, const
 	return QmWaterSnapshotDirection(SnapshotDirection, SnapshotJumped);
 }
 
-// 水域卡锤标记的纯判定逻辑，独立于客户端组件，便于单元测试。
-inline bool QmIsWaterHammerPenaltyTile(const int Tile)
-{
-	return Tile == TILE_DEATH || Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE;
-}
-
 namespace QmWaterHammer
 {
 	inline constexpr float RADIUS = CCharacterCore::PhysicalSize() / 3.0f;
@@ -155,41 +150,9 @@ inline bool QmSampleWaterHammerPenaltyArea(vec2 Position, F &&IsPenaltyAt)
 }
 
 template<typename TCollision>
-inline bool QmIsWaterHammerPenaltyIndex(const TCollision &Collision, int Index)
-{
-	return QmIsWaterHammerPenaltyTile(Collision.GetTileIndex(Index)) ||
-	       QmIsWaterHammerPenaltyTile(Collision.GetFrontTileIndex(Index)) ||
-	       QmIsWaterHammerPenaltyTile(Collision.GetSwitchType(Index));
-}
-
-// 快速练习按完整碰撞盒自行选取采样点，不能再扩展为水锤指示器的五点区域。
-template<typename TCollision>
-inline bool QmIsWaterHammerPenaltyAt(const TCollision &Collision, vec2 Sample)
-{
-	return QmIsWaterHammerPenaltyIndex(Collision, Collision.GetPureMapIndex(Sample)) ||
-	       Collision.HasQmAxiomQuadPenalty(Sample);
-}
-
-template<typename TCollision>
 inline bool QmIsWaterHammerPenaltyArea(const TCollision &Collision, vec2 Position)
 {
-	const bool CheckQuads = Collision.QmAxiomQuadCollisionEnabled();
-	int aChecked[QmWaterHammer::OFFSETS.size()];
-	int Count = 0;
-	return QmSampleWaterHammerPenaltyArea(Position, [&](vec2 Sample) {
-		const int Index = Collision.GetPureMapIndex(Sample);
-		int i = 0;
-		while(i < Count && aChecked[i] != Index)
-			++i;
-		if(i == Count)
-		{
-			aChecked[Count++] = Index;
-			if(QmIsWaterHammerPenaltyIndex(Collision, Index))
-				return true;
-		}
-		// 同一瓦片内的角点仍可能跨过动态四边形边界。
-		return CheckQuads && Collision.HasQmAxiomQuadPenalty(Sample);
-	});
+	return QmSampleWaterHammerPenaltyArea(Position, QmCollision::CPenaltyArea(Collision, Position, QmWaterHammer::RADIUS));
 }
 
 // 按角色实际冻结状态判断，避免仅接触水域边缘时提前高亮。

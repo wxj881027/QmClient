@@ -3,12 +3,12 @@
 #include <generated/protocol.h>
 
 #include <game/client/components/qmclient/input_state.h>
-#include <game/client/components/qmclient/predicted_event_queue.h>
 #include <game/client/pickup_data.h>
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/laser.h>
 #include <game/client/prediction/entities/pickup.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/input_step.h>
 #include <game/client/prediction/qpi_branch.h>
 #include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
@@ -308,15 +308,15 @@ TEST(PredictionWorldCopy, ResumeRejectsUnplayedExpiredOrNewlyGeneratedEvents)
 {
 	CPredictionTestWorld Snapshot, Regular;
 	Snapshot.m_WorldConfig.m_PredictEvents = true;
-	Regular.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Snapshot.GameTick(), SOUND_GUN_FIRE);
+	Regular.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Snapshot.GameTick(), SOUND_GUN_FIRE});
 	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
 	EXPECT_FALSE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
-	ASSERT_EQ(Regular.m_PredictedEvents.size(), 1u);
-	Regular.m_PredictedEvents.front().m_Handled = true;
+	ASSERT_EQ(Regular.m_PredictedEvents.Entries().size(), 1u);
+	Regular.m_PredictedEvents.Process(Regular.m_PredictedEvents.Entries().front().m_Tick, SERVER_TICK_SPEED, [](const auto &) { return true; });
 	Regular.m_GameTick = Snapshot.GameTick() + 3 * SERVER_TICK_SPEED;
 	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
-	ASSERT_EQ(Snapshot.m_PredictedEvents.size(), 1u);
-	EXPECT_TRUE(Snapshot.m_PredictedEvents.front().m_Handled);
+	ASSERT_EQ(Snapshot.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_TRUE(Snapshot.m_PredictedEvents.Entries().front().m_Handled);
 	Regular.m_GameTick++;
 	EXPECT_FALSE(Regular.CanResumePrediction(Snapshot, SERVER_TICK_SPEED));
 
@@ -391,7 +391,7 @@ TEST(PredictionWorldCopy, FastInputRepredictionPlaysEachHammerSwingAndHitOnce)
 	};
 	std::vector<int> vPlayed;
 	auto PlayEvents = [&](int Tick) {
-		QmProcessPredictedEvents(Predicted.m_PredictedEvents, Tick, SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &Event) {
+		Predicted.m_PredictedEvents.Process(Tick, SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &Event) {
 			vPlayed.push_back(Event.m_EventId);
 			return true;
 		});
@@ -403,7 +403,7 @@ TEST(PredictionWorldCopy, FastInputRepredictionPlaysEachHammerSwingAndHitOnce)
 	vPlayed.clear();
 	FastInput.m_GameTick++;
 	ASSERT_TRUE(QmFinishRegularPredictionTick(FastInput, FastInput, SwingTick, PlayEvents));
-	FastInput.m_PredictedEvents.clear();
+	FastInput.m_PredictedEvents.Clear();
 	ASSERT_EQ(Predicted.GameTick(), SwingTick);
 
 	Swing();
@@ -445,7 +445,7 @@ namespace
 
 		void Play()
 		{
-			QmProcessPredictedEvents(m_World.m_PredictedEvents, m_World.GameTick(), SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &Event) {
+			m_World.m_PredictedEvents.Process(m_World.GameTick(), SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &Event) {
 				if(Event.m_EventId == NETEVENTTYPE_SOUNDWORLD)
 					++m_Swings;
 				if(Event.m_EventId == NETEVENTTYPE_HAMMERHIT)
@@ -521,7 +521,7 @@ TEST_F(PredictedHammerPlayback, DirectInputAndReplayWithReleaseInSamePacketPlayO
 	ASSERT_EQ(m_Swings, 1);
 	ASSERT_EQ(m_Hits, 1);
 
-	Before.m_PredictedEvents = m_World.m_PredictedEvents;
+	Before.m_PredictedEvents.CopyFrom(m_World.m_PredictedEvents);
 	ASSERT_TRUE(m_World.CopyWorld(&Before));
 	++m_World.m_GameTick;
 	Input.m_Fire = 0;
@@ -594,14 +594,14 @@ TEST(PredictionWorldCopy, SnapshotAfterFastInputForkRecognizesPlayedGunfire)
 	Predicted.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, Pos, 2, FireTick, SOUND_GUN_FIRE});
 	int Played = 0;
 	ASSERT_TRUE(QmFinishRegularPredictionTick(Predicted, FastInput, FireTick, [&](int Tick) {
-		QmProcessPredictedEvents(Predicted.m_PredictedEvents, Tick, SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &) {
+		Predicted.m_PredictedEvents.Process(Tick, SERVER_TICK_SPEED, [&](const CGameWorld::CPredictedEvent &) {
 			++Played;
 			return true;
 		});
 	}));
 	ASSERT_EQ(Played, 1);
 	FastInput.m_GameTick++;
-	FastInput.m_PredictedEvents.clear();
+	FastInput.m_PredictedEvents.Clear();
 
 	bool NeedsSnapshotPlayback = true;
 	ASSERT_TRUE(Predicted.CheckPredictedEventHandled({NETEVENTTYPE_SOUNDWORLD, Pos, -1, FireTick + 1, SOUND_GUN_FIRE}, &NeedsSnapshotPlayback));
@@ -697,11 +697,11 @@ TEST_F(PredictionAuxiliaryWorld, UnfreezeFinishesAccumulationWithoutReplayingVis
 	EXPECT_EQ(m_Aux.GetCharacterById(0)->m_AliveAccumulation, 7);
 	EXPECT_EQ(m_pLocal->m_AliveAccumulation, 0);
 	EXPECT_EQ(m_pLocal->m_FreezeTime, 3);
-	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.Entries().empty());
 	m_Aux.CreatePredictedHammerHitEvent(vec2(80, 80), 0, 1);
-	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
-	ASSERT_EQ(m_Regular.m_PredictedEvents.size(), 1u);
-	EXPECT_FALSE(m_Regular.m_PredictedEvents.front().m_Handled);
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.Entries().empty());
+	ASSERT_EQ(m_Regular.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_FALSE(m_Regular.m_PredictedEvents.Entries().front().m_Handled);
 	EXPECT_TRUE(m_Regular.m_WorldConfig.m_PredictEvents);
 }
 
@@ -709,11 +709,11 @@ TEST_F(PredictionAuxiliaryWorld, SmoothingSuppressesEventHistoryAndPracticeStill
 {
 	ASSERT_TRUE(m_Aux.CopyWorldForSimulation(m_Regular));
 	m_Aux.CreatePredictedHammerHitEvent(vec2(80, 80), 0, 1);
-	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.Entries().empty());
 	ASSERT_TRUE(m_Aux.CopyWorldClean(&m_Regular));
-	ASSERT_EQ(m_Aux.m_PredictedEvents.size(), 1u);
+	ASSERT_EQ(m_Aux.m_PredictedEvents.Entries().size(), 1u);
 	EXPECT_TRUE(m_Aux.m_WorldConfig.m_PredictEvents);
-	EXPECT_FALSE(m_Aux.m_PredictedEvents.front().m_Handled);
+	EXPECT_FALSE(m_Aux.m_PredictedEvents.Entries().front().m_Handled);
 }
 
 TEST_F(PredictionAuxiliaryWorld, FastInputRequiresOriginalSourceEndTickAndUnchangedSwitches)
@@ -722,7 +722,7 @@ TEST_F(PredictionAuxiliaryWorld, FastInputRequiresOriginalSourceEndTickAndUnchan
 	const int Tick = m_Regular.GameTick() + 1;
 	m_Aux.m_GameTick = Tick;
 	m_Aux.Tick();
-	EXPECT_TRUE(m_Aux.m_PredictedEvents.empty());
+	EXPECT_TRUE(m_Aux.m_PredictedEvents.Entries().empty());
 	EXPECT_TRUE(m_Aux.CanReuseFastInput(m_Regular, Tick));
 	EXPECT_FALSE(m_Aux.CanReuseFastInput(m_Regular, Tick + 1));
 	EXPECT_FALSE(m_Aux.CanResumePrediction(m_Regular, SERVER_TICK_SPEED));
@@ -766,7 +766,7 @@ TEST(PredictionWorldCharacters, OnlineInterpolationOmitsSimulationStateAndPracti
 	Source.InsertEntity(new CCharacter(&Source, 4, &Input));
 	AddPickup(Source, 3, vec2(20, 12));
 	Source.EditSwitchers().resize(3);
-	Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Source.GameTick(), SOUND_GUN_FIRE);
+	Source.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, vec2(4, 8), 0, Source.GameTick(), SOUND_GUN_FIRE});
 	ASSERT_TRUE(ExistingChild.CopyWorld(&Source));
 	ASSERT_TRUE(Source.CaptureRenderFrame(Previous));
 	EXPECT_EQ(Previous.FindCharacterCore(4), nullptr);
@@ -782,7 +782,7 @@ TEST(PredictionWorldCharacters, OnlineInterpolationOmitsSimulationStateAndPracti
 	EXPECT_EQ(Previous.FindCharacterCore(4)->m_Pos, vec2(60, 0));
 	EXPECT_NE(Current.GetCharacterById(4), nullptr);
 	EXPECT_NE(Current.GetEntity(3, CGameWorld::ENTTYPE_PICKUP), nullptr);
-	EXPECT_EQ(Current.m_PredictedEvents.size(), 1u);
+	EXPECT_EQ(Current.m_PredictedEvents.Entries().size(), 1u);
 	EXPECT_EQ(Current.Switchers().size(), 3u);
 	ASSERT_TRUE(Source.CaptureRenderFrame(Previous));
 	EXPECT_EQ(Previous.FindCharacterCore(4), nullptr);
@@ -1265,7 +1265,7 @@ TEST_F(PredictionAuxiliaryWorld, QpiDelayProbeHasNoPublishedEventsAndDoesNotOwnT
 		EXPECT_NE(&World, &m_Regular);
 		EXPECT_EQ(World.GameTick(), Direct ? Tick - 1 : Tick);
 		EXPECT_FALSE(World.m_WorldConfig.m_PredictEvents);
-		EXPECT_TRUE(World.m_PredictedEvents.empty());
+		EXPECT_TRUE(World.m_PredictedEvents.Entries().empty());
 		if(Direct)
 			++DirectCalls;
 		else
@@ -1281,7 +1281,7 @@ TEST_F(PredictionAuxiliaryWorld, QpiDelayProbeHasNoPublishedEventsAndDoesNotOwnT
 	EXPECT_EQ(PredictionCalls, 2);
 	EXPECT_EQ(m_Regular.GameTick(), Tick - 1);
 	EXPECT_EQ(m_Regular.GetCharacterById(0), m_pLocal);
-	ASSERT_EQ(m_Regular.m_PredictedEvents.size(), 1u);
+	ASSERT_EQ(m_Regular.m_PredictedEvents.Entries().size(), 1u);
 	EXPECT_TRUE(m_Regular.m_WorldConfig.m_PredictEvents);
 
 	auto Now = Held;
@@ -1427,4 +1427,81 @@ TEST_F(PredictionAuxiliaryWorld, SameTickProbeDetectsActorsOnlyPresentInTheDelay
 	ASSERT_EQ(Branch.Difference(m_Regular, 0), 0.0f);
 	pOther->Destroy();
 	EXPECT_EQ(Branch.Difference(m_Regular, 0), 1.0f);
+}
+
+TEST_F(PredictionAuxiliaryWorld, RescueFollowsItsOwnWorldAndIsClearedOnRefreezeOrNetworkCorrection)
+{
+	m_Regular.m_WorldConfig.m_PredictFreeze = true;
+	ASSERT_TRUE(m_pLocal->Freeze(3));
+	ASSERT_TRUE(m_Aux.CopyWorldForSimulation(m_Regular));
+	auto *pBranch = m_Aux.GetCharacterById(0);
+	ASSERT_NE(pBranch, nullptr);
+	ASSERT_TRUE(pBranch->Unfreeze(2));
+	EXPECT_EQ(pBranch->Rescuer(), 2);
+	EXPECT_EQ(m_pLocal->Rescuer(), -1);
+	EXPECT_GT(m_pLocal->m_FreezeTime, 0);
+	EXPECT_FALSE(pBranch->Unfreeze(3));
+	EXPECT_EQ(pBranch->Rescuer(), 2);
+	ASSERT_TRUE(pBranch->Freeze(3));
+	EXPECT_EQ(pBranch->Rescuer(), -1);
+
+	ASSERT_TRUE(m_pLocal->Unfreeze(4));
+	ASSERT_TRUE(m_Aux.CopyWorldForSimulation(m_Regular));
+	ASSERT_NE(m_Aux.GetCharacterById(0), nullptr);
+	EXPECT_EQ(m_Aux.GetCharacterById(0)->Rescuer(), 4);
+	auto Correction = CharacterInput();
+	m_pLocal->Read(&Correction, nullptr, true);
+	EXPECT_EQ(m_pLocal->Rescuer(), -1);
+}
+
+TEST_F(PredictionAuxiliaryWorld, DeepFreezeAndSelfUnfreezeNeverPublishAPeerRescue)
+{
+	m_pLocal->m_FreezeTime = 5;
+	EditCharacterCore(m_pLocal, [](CCharacterCore &Core) { Core.m_DeepFrozen = true; });
+	ASSERT_TRUE(m_pLocal->Unfreeze(4));
+	EXPECT_EQ(m_pLocal->Rescuer(), -1);
+	EXPECT_EQ(m_pLocal->Core()->m_FreezeEnd, -1);
+	EditCharacterCore(m_pLocal, [](CCharacterCore &Core) { Core.m_DeepFrozen = false; });
+	m_pLocal->m_FreezeTime = 5;
+	ASSERT_TRUE(m_pLocal->Unfreeze(0));
+	EXPECT_EQ(m_pLocal->Rescuer(), -1);
+}
+
+TEST(PredictionWorldCopy, ChangedParentHistoryIsRestoredEvenIfNeitherWorldChangesItsEventCount)
+{
+	CPredictionTestWorld Snapshot, Regular;
+	CGameWorld::CPredictedEvent Event(NETEVENTTYPE_EXPLOSION, vec2(24, 16), 7, Snapshot.GameTick());
+	Event.m_Handled = true;
+	ASSERT_TRUE(Regular.m_PredictedEvents.Append(Event));
+	ASSERT_TRUE(Regular.CopyWorldKeepingEvents(Snapshot));
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	Snapshot.m_PredictedEvents.Clear();
+	Event.m_Id = 8;
+	ASSERT_TRUE(Snapshot.m_PredictedEvents.Append(Event));
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	ASSERT_EQ(Snapshot.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_EQ(Snapshot.m_PredictedEvents.Entries().front().m_Id, 7);
+
+	ASSERT_TRUE(Regular.CheckPredictedEventHandled({NETEVENTTYPE_EXPLOSION, vec2(28, 16), -1, Snapshot.GameTick() + 1}));
+	ASSERT_TRUE(Regular.TryResumePrediction(Snapshot, SERVER_TICK_SPEED));
+	EXPECT_EQ(Snapshot.m_PredictedEvents.Entries().front().m_Tick, Snapshot.GameTick() + 1);
+	EXPECT_TRUE(Snapshot.m_PredictedEvents.Entries().front().m_ServerConfirmed);
+}
+
+TEST(PredictionWorldCopy, CreationFindsOldReplayedSoundsAfterOutOfOrderArrival)
+{
+	CPredictionTestWorld World;
+	World.m_WorldConfig.m_PredictEvents = true;
+	for(int i = 0; i < 40; ++i)
+	{
+		World.m_GameTick = 90 + i;
+		World.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, vec2(0, 0), 5, World.GameTick(), 4});
+	}
+	World.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, vec2(1, 8), 7, 93, 4});
+	World.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, vec2(21, 8), 7, 93, 4});
+	World.CreatePredictedEvent({NETEVENTTYPE_SOUNDWORLD, vec2(17, 8), 5, 114, 4});
+	const auto &Events = World.m_PredictedEvents.Entries();
+	ASSERT_EQ(Events.size(), 41u);
+	EXPECT_EQ(Events.back().m_Pos, vec2(21, 8));
+	EXPECT_EQ(Events[24].m_Pos, vec2(17, 8));
 }

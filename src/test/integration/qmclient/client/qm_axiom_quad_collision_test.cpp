@@ -2,6 +2,7 @@
 
 #include <engine/map.h>
 
+#include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/components/qmclient/water_hammer_indicator_logic.h>
 #include <game/collision.h>
 #include <game/gamecore.h>
@@ -10,6 +11,7 @@
 #include <game/qm_axiom_quad_collision.h>
 
 #include <gtest/gtest.h>
+#include <test/support/prediction_allocation_failure.h>
 
 #include <array>
 #include <cmath>
@@ -132,6 +134,13 @@ namespace
 		for(size_t i = 0; i < aValues.size(); ++i)
 			Point.m_aValues[i] = f2fx(aValues[i]);
 		return Point;
+	}
+
+	std::vector<int> VisitedTiles(const CCollision &Collision, vec2 Pos)
+	{
+		std::vector<int> vTiles;
+		Collision.VisitQmAxiomQuadTiles(Pos, [&](int Tile) { vTiles.push_back(Tile); });
+		return vTiles;
 	}
 
 	struct SQuadFixture
@@ -286,8 +295,85 @@ TEST(QmAxiomQuadCollision, FreezeAndUnfreezeRetainMapOrder)
 	F.m_vLayers = {{"QFr", {MakeQuad()}}, {"QUnFr", {MakeQuad()}}};
 	F.Init();
 	const std::vector<int> Expected{TILE_FREEZE, TILE_UNFREEZE};
-	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTiles(vec2(48, 48)), Expected);
+	EXPECT_EQ(VisitedTiles(F.m_Collision, vec2(48, 48)), Expected);
 	EXPECT_FALSE(F.m_Collision.CheckPoint(48, 48));
+}
+
+TEST(QmAxiomQuadCollision, DenseMovingLayersDispatchInMapOrderDuringNestedPointQueries)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {600, 0, 0, 0})});
+	for(int i = 0; i < 24; ++i)
+	{
+		F.m_vLayers.push_back({"QFr", {MakeQuad()}});
+		F.m_vLayers.push_back({"QUnFr", {MakeQuad(vec2(32, 32), vec2(64, 64), Env)}});
+	}
+	F.Init();
+
+	for(double Time : {0.0, 0.5, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		vec2 Pos(40, 44);
+		std::vector<int> vTiles;
+		F.m_Collision.VisitQmAxiomQuadTiles(Pos, [&](int Tile) {
+			vTiles.push_back(Tile);
+			// 传送会改变角色位置，但不应中断旧位置后续图层的处理。
+			Pos = vec2(340, 44);
+			EXPECT_EQ(F.m_Collision.HasQmAxiomQuadTile(Pos, TILE_UNFREEZE), Time == 0.5);
+		});
+		ASSERT_EQ(vTiles.size(), Time == 0.5 ? 24u : 48u);
+		for(size_t i = 0; i < vTiles.size(); ++i)
+			EXPECT_EQ(vTiles[i], Time == 0.5 || i % 2 == 0 ? TILE_FREEZE : TILE_UNFREEZE);
+	}
+}
+
+TEST(QmAxiomQuadCollision, MovingAndStaticRaysBreakEqualDistancesByMapOrder)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {600, 0, 0, 0})});
+	F.m_vLayers.push_back({"QStopa", {MakeQuad(vec2(32, 32), vec2(64, 64), Env)}});
+	F.m_vLayers.push_back({"QHook", {MakeQuad(), MakeQuad()}});
+	for(int i = 1; i <= 12; ++i)
+	{
+		const vec2 Min(100 * i, 200);
+		F.m_vLayers[1].m_vQuads.push_back(MakeQuad(Min, Min + vec2(32, 32), i % 2 ? Env : -1));
+	}
+	F.Init();
+	for(double Time : {0.0, 0.5, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		vec2 Hit, Local;
+		const int Tile = F.m_Collision.IntersectLine(vec2(0, 48), vec2(512, 48), &Hit, nullptr);
+		EXPECT_EQ(Tile, Time == 0.5 ? TILE_SOLID : TILE_NOHOOK);
+		EXPECT_EQ(Hit, vec2(32, 48));
+		int Anchor = -1;
+		ASSERT_TRUE(F.m_Collision.FindQmAxiomHookAnchor(vec2(40, 44), &Anchor, &Local));
+		EXPECT_EQ(Anchor, 1);
+	}
+}
+
+TEST(QmAxiomQuadCollision, InitiallyHiddenMovingLayersReappearAndRewindAcrossTheTree)
+{
+	SQuadFixture F;
+	const int Color = F.AddEnvelope(4, {MakePoint(0, {1, 1, 1, 0}), MakePoint(1000, {1, 1, 1, 1})});
+	F.m_vLayers.push_back({"QHook", {MakeQuad()}});
+	F.m_vLayers.push_back({"QFr", {}});
+	for(int i = 0; i < 17; ++i)
+	{
+		const vec2 Min(64 * i - 512, 32);
+		F.m_vLayers.back().m_vQuads.push_back(MakeQuad(Min, Min + vec2(32, 32), -1, Color));
+	}
+	F.Init();
+	for(double Time : {0.0, 0.5, 0.0, 0.5})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		EXPECT_TRUE(F.m_Collision.CheckPoint(40, 44));
+		for(int i = 0; i < 17; ++i)
+			EXPECT_EQ(F.m_Collision.HasQmAxiomQuadPenalty(vec2(64 * i - 504, 44)), Time == 0.5);
+	}
 }
 
 TEST(QmAxiomQuadCollision, MovingFreezeRegionLeavesPreviousPosition)
@@ -399,6 +485,119 @@ TEST(QmAxiomQuadCollision, ClippingKeepsOnlyVisibleCollisionArea)
 	EXPECT_FALSE(F.m_Collision.CheckPoint(56, 48));
 	EXPECT_TRUE(F.m_Collision.TestBox(vec2(49, 48), vec2(8, 8)));
 	EXPECT_FALSE(F.m_Collision.TestBox(vec2(56, 48), vec2(8, 8)));
+}
+
+TEST(QmAxiomQuadCollision, ProjectionFollowsTheClippedEdgeAndRewinds)
+{
+	SQuadFixture F;
+	F.m_QuadGroup.m_UseClipping = 1;
+	F.m_QuadGroup.m_ClipX = 48;
+	F.m_QuadGroup.m_ClipY = 32;
+	F.m_QuadGroup.m_ClipW = 32;
+	F.m_QuadGroup.m_ClipH = 32;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {48, 0, 0, 0})});
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(32, 32), vec2(64, 64), Env)}});
+	F.Init(false);
+	CQmAxiomQuadCollision Quads;
+	Quads.Init(&F.m_Layers);
+	const vec2 Half(3, 3);
+	for(double Time : {0.0, 0.5, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		Quads.SetTime(Time);
+		const float Sign = Time == 0.5 ? 1.0f : -1.0f;
+		const vec2 Inside(Time == 0.5 ? 78.0f : 50.0f, 44);
+		vec2 Push, Normal;
+		EXPECT_TRUE(Quads.TestBox(Inside, Half));
+		EXPECT_FALSE(Quads.TestBox(Inside + vec2(5 * Sign, 0), Half));
+		ASSERT_TRUE(Quads.Pushout(Inside, Half, &Push, &Normal));
+		EXPECT_EQ(Normal, vec2(Sign, 0));
+		EXPECT_NEAR(Push.x, Sign * 5.001f, 0.0001f);
+		EXPECT_FALSE(Quads.TestBox(Inside + Push, Half));
+	}
+}
+
+TEST(QmAxiomQuadCollision, SweepRechecksOutsideMovementAndAfterTimeChanges)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {-600, 0, 0, 0})});
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(332, 32), vec2(364, 64), Env)}});
+	F.Init(false);
+	CQmAxiomQuadCollision Quads;
+	Quads.Init(&F.m_Layers);
+	const vec2 Start(40, 44), Far(340, 44), Half(3, 3);
+	const CQmAxiomQuadCollision::CBoxSweep Sweep(Quads, Start, vec2(5, 0), Half);
+	EXPECT_FALSE(Sweep.TestBox(Start));
+	EXPECT_TRUE(Sweep.TestBox(Far));
+	Quads.SetTime(0.5);
+	EXPECT_TRUE(Sweep.TestBox(Start));
+	EXPECT_FALSE(Sweep.TestBox(Far));
+	Quads.SetTime(0);
+	EXPECT_FALSE(Sweep.TestBox(Start));
+	EXPECT_TRUE(Sweep.TestBox(Far));
+}
+
+TEST(QmAxiomQuadCollision, PointBounceUsesQuadNormalUnlessTerrainWasHitFirst)
+{
+	SQuadFixture F;
+	F.m_vLayers.push_back({"QHook", {MakeQuad(vec2(48, 32), vec2(50, 64))}});
+	F.Init();
+	for(bool Wall : {false, true})
+	{
+		if(Wall)
+			F.m_Collision.SetCollisionAt(40, 40, TILE_SOLID);
+		vec2 Pos(8, 40), Vel(47, 0);
+		int Bounces = -1;
+		bool Incomplete = true;
+		F.m_Collision.MovePoint(&Pos, &Vel, 0.5f, &Bounces, &Incomplete);
+		EXPECT_FALSE(Incomplete);
+		EXPECT_EQ(Bounces, 1);
+		EXPECT_NEAR(Pos.x, Wall ? 8.0f : 47.99f, 0.0001f);
+		EXPECT_EQ(Vel, vec2(-23.5f, 0));
+	}
+}
+
+TEST(QmAxiomQuadCollision, CrossCellMotionRayBoxAndLayerQueriesNeedNoAllocationAfterLoad)
+{
+	SQuadFixture F;
+	F.m_QuadGroup.m_UseClipping = 1;
+	F.m_QuadGroup.m_ClipW = F.m_QuadGroup.m_ClipH = 2048;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {600, 0, 0, 0})});
+	F.m_vLayers.push_back({"QHook", {}});
+	for(int i = 0; i < 10; ++i)
+	{
+		const vec2 Min(32 + 128 * i, 32);
+		F.m_vLayers.front().m_vQuads.push_back(MakeQuad(Min, Min + vec2(32, 32), Env));
+	}
+	F.m_vLayers.push_back({"QFr", {MakeQuad(vec2(-20000, -20000), vec2(20000, 20000))}});
+	F.Init();
+	ASSERT_TRUE(F.m_Collision.QmAxiomQuadCollisionEnabled());
+	bool Box, Anchor, Rewound, Incomplete = true;
+	size_t Attempts;
+	int LayerCount = 0, Tile, Quad = -1;
+	vec2 Hit, Local, Pos(340, 44), Vel(0, 0);
+	{
+		CPredictionAllocationFailure Failure;
+		F.m_Collision.SetQmAxiomQuadTime(0.5);
+		Box = F.m_Collision.TestBox(Pos, vec2(12, 12));
+		Anchor = F.m_Collision.FindQmAxiomHookAnchor(Pos, &Quad, &Local);
+		Tile = F.m_Collision.IntersectLine(vec2(0, 44), vec2(1000, 44), &Hit, nullptr, &Incomplete);
+		F.m_Collision.VisitQmAxiomQuadTiles(Pos, [&](int) { ++LayerCount; });
+		F.m_Collision.MoveBox(&Pos, &Vel, vec2(12, 12), vec2(0, 0));
+		F.m_Collision.SetQmAxiomQuadTime(0);
+		Rewound = F.m_Collision.CheckPoint(40, 44);
+		Attempts = Failure.Attempts();
+	}
+	EXPECT_EQ(Attempts, 0u);
+	EXPECT_TRUE(Box);
+	EXPECT_TRUE(Anchor);
+	EXPECT_EQ(Quad, 0);
+	EXPECT_FALSE(Incomplete);
+	EXPECT_EQ(Tile, TILE_SOLID);
+	EXPECT_NEAR(Hit.x, 332, 0.001f);
+	EXPECT_EQ(LayerCount, 2);
+	EXPECT_LT(Pos.x, 332);
+	EXPECT_TRUE(Rewound);
 }
 
 TEST(QmAxiomQuadCollision, GroupOffsetsAndParallaxMatchAxiomServerCoordinates)
@@ -583,7 +782,7 @@ TEST(QmAxiomQuadCollision, ExplicitLayersShareNamesAndLegacyAliasesAreDisplayOnl
 	SQuadFixture F;
 	F.m_vLayers = {{"QDeath", {MakeQuad()}}, {"QUnHook", {MakeQuad()}}, {"DarkWater", {MakeQuad()}}, {"qLiVeFr", {MakeQuad()}}};
 	F.Init();
-	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTiles(vec2(48, 48)), std::vector<int>{TILE_LFREEZE});
+	EXPECT_EQ(VisitedTiles(F.m_Collision, vec2(48, 48)), std::vector<int>{TILE_LFREEZE});
 	EXPECT_EQ(qm_axiom::DisplayTile("qLiVeFr"), TILE_LFREEZE);
 	EXPECT_EQ(qm_axiom::DisplayTile("QUnLiveFr"), TILE_LUNFREEZE);
 	EXPECT_EQ(qm_axiom::DisplayTile("QDeep"), TILE_DFREEZE);
@@ -608,9 +807,9 @@ TEST(QmAxiomQuadCollision, FreezeUsesAxiomTriangleEdgesBeforeGroupClipping)
 	F.Init();
 	EXPECT_FALSE(F.m_Collision.HasQmAxiomQuadTile(vec2(39, 48), TILE_FREEZE));
 	EXPECT_TRUE(F.m_Collision.HasQmAxiomQuadTile(vec2(40, 48), TILE_FREEZE));
-	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTiles(vec2(48, 48)).size(), 3u);
+	EXPECT_EQ(VisitedTiles(F.m_Collision, vec2(48, 48)).size(), 3u);
 	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTile(vec2(64, 48)), TILE_FREEZE);
-	EXPECT_TRUE(F.m_Collision.GetQmAxiomQuadTiles(vec2(48, 64)).empty());
+	EXPECT_TRUE(VisitedTiles(F.m_Collision, vec2(48, 64)).empty());
 	EXPECT_FALSE(F.m_Collision.HasQmAxiomQuadTile(vec2(48, 64), TILE_LFREEZE));
 	EXPECT_EQ(F.m_Collision.GetQmAxiomQuadTile(vec2(48, 64)), 0);
 }
@@ -656,9 +855,51 @@ TEST(QmAxiomQuadCollision, PenaltySamplingFindsMovingWaterUnderOtherQuadsOnlyWhi
 	EXPECT_TRUE(QmIsWaterHammerPenaltyArea(F.m_Collision, vec2(48, 48)));
 	F.m_Collision.SetQmAxiomQuadTime(0.5);
 	EXPECT_FALSE(QmIsWaterHammerPenaltyArea(F.m_Collision, vec2(48, 48)));
-	EXPECT_TRUE(QmIsWaterHammerPenaltyAt(F.m_Collision, vec2(148, 48)));
+	EXPECT_TRUE(F.m_Collision.HasPenaltyAt(vec2(148, 48)));
 	F.m_Collision.SetQmAxiomQuadCollision(false);
-	EXPECT_FALSE(QmIsWaterHammerPenaltyAt(F.m_Collision, vec2(148, 48)));
+	EXPECT_FALSE(F.m_Collision.HasPenaltyAt(vec2(148, 48)));
+}
+
+TEST(QmAxiomQuadCollision, PracticeChecksTheFullBoxWhileTheHammerUsesItsOriginalFivePoints)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {120, 0, 0, 0})});
+	// 水只擦到角色右边中点。中心、四角、缩小的水锤采样区都不接触水体。
+	F.m_vLayers.push_back({"QFr", {MakeQuad(vec2(61, 46), vec2(64, 50), Env)}});
+	F.Init();
+	const vec2 Center(48, 48), Edge(62, 48);
+	const float Size = CCharacterCore::PhysicalSize();
+	const int Index = F.m_Collision.GetPureMapIndex(Center);
+	ASSERT_EQ(Index, F.m_Collision.GetPureMapIndex(Edge));
+	for(double Time : {0.0, 0.5, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		EXPECT_FALSE(F.m_Collision.HasPenaltyAt(Index, Center));
+		EXPECT_EQ(F.m_Collision.HasPenaltyAt(Index, Edge), Time == 0.0);
+		EXPECT_FALSE(QmIsWaterHammerPenaltyArea(F.m_Collision, Center));
+		QmCollision::CPenaltyArea Area(F.m_Collision, Center, Size * 0.5f);
+		EXPECT_EQ(QmPracticeBoxTouchesPenaltyVolume(Center, Size, Area), Time == 0.0);
+	}
+}
+
+TEST(QmAxiomQuadCollision, PenaltyAreaKeepsPointPrecisionAndRefreshesAfterAnimationRewind)
+{
+	SQuadFixture F;
+	const int Env = F.AddEnvelope(3, {MakePoint(0, {0, 0, 0, 0}), MakePoint(1000, {600, 0, 0, 0})});
+	F.m_vLayers.push_back({"QKill", {MakeQuad(vec2(56, 56), vec2(60, 60), Env)}});
+	F.Init();
+	const vec2 Center(48, 48), Corner(57, 57), Far(357, 57);
+	auto Area = F.m_Collision.PrepareQuadPenaltyArea(Center, QmWaterHammer::RADIUS);
+	for(double Time : {0.0, 0.5, 0.0})
+	{
+		SCOPED_TRACE(Time);
+		F.m_Collision.SetQmAxiomQuadTime(Time);
+		EXPECT_FALSE(Area.HasPenalty(Center));
+		EXPECT_EQ(Area.HasPenalty(Corner), Time == 0.0);
+		EXPECT_EQ(Area.HasPenalty(Far), Time == 0.5);
+		EXPECT_EQ(QmIsWaterHammerPenaltyArea(F.m_Collision, Center), Time == 0.0);
+	}
 }
 
 TEST(QmAxiomQuadCollision, ConcaveWaterKeepsTheSameDiagonalForDrawingAndPrediction)

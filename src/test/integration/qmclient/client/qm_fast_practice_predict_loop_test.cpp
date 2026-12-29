@@ -87,16 +87,16 @@ TEST(QmFastPracticePredictLoopRecovery, RejoinHoldsTheFrozenBaseThenCatchesUpAft
 TEST(QmFastPracticePredictLoopRecovery, PauseResumeShiftLeavesNoBacklogBeforeTheFirstTick)
 {
 	// 服务器暂停恢复后分支时钟整体前移 6 tick，事件队列随世界一起平移。
-	std::vector<CGameWorld::CPredictedEvent> vEvents = {SoundEvent(1, 4801), SoundEvent(2, 4805)};
-	QmShiftPracticePredictedEventTicks(vEvents, 6);
+	CPredictedEventQueue vEvents = {SoundEvent(1, 4801), SoundEvent(2, 4805)};
+	ASSERT_TRUE(vEvents.ShiftTicks(6, QmTickShift::EMode::COMMIT));
 
 	const SPracticePredictTickPlan Plan = QmBuildPracticePredictTickPlan(4806, 4808, 0, true);
 	ASSERT_EQ(Plan.m_FirstTick, 4807);
 
 	// 恢复后的第一帧之前没有积压事件，不会集中播放暂停期间的音效。
-	EXPECT_EQ(CountEventsBeforeTick(vEvents, Plan.m_FirstTick), 0);
-	EXPECT_EQ(vEvents[0].m_Tick, 4807);
-	EXPECT_EQ(vEvents[1].m_Tick, 4811);
+	EXPECT_EQ(CountEventsBeforeTick(vEvents.Entries(), Plan.m_FirstTick), 0);
+	EXPECT_EQ(vEvents.Entries()[0].m_Tick, 4807);
+	EXPECT_EQ(vEvents.Entries()[1].m_Tick, 4811);
 }
 
 TEST(QmFastPracticePredictLoopRecovery, SpectatingDoesNotSwingEitherHammerAndTheNextPressStillWorks)

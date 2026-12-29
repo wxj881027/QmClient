@@ -1,3 +1,4 @@
+#include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/components/qmclient/water_hammer_indicator_logic.h>
 
 #include <gtest/gtest.h>
@@ -75,7 +76,24 @@ namespace
 		mutable int m_FrontReads = 0;
 		mutable int m_SwitchReads = 0;
 		mutable int m_QuadReads = 0;
-		bool QmAxiomQuadCollisionEnabled() const { return m_Quads; }
+		mutable int m_QuadAreas = 0;
+		struct SQuadArea
+		{
+			const SCountingPenaltyMap &m_Map;
+			bool HasPenalty(vec2 Position) const
+			{
+				if(!m_Map.m_Quads)
+					return false;
+				++m_Map.m_QuadReads;
+				return Position.x > 20 && Position.y > 20;
+			}
+		};
+		SQuadArea PrepareQuadPenaltyArea(vec2, float) const
+		{
+			if(m_Quads)
+				++m_QuadAreas;
+			return {*this};
+		}
 		int GetPureMapIndex(vec2 Position) const { return Position.x < 32 ? 0 : 1; }
 		int GetTileIndex(int) const
 		{
@@ -92,11 +110,6 @@ namespace
 			++m_SwitchReads;
 			return TILE_AIR;
 		}
-		bool HasQmAxiomQuadPenalty(vec2 Position) const
-		{
-			++m_QuadReads;
-			return Position.x > 20 && Position.y > 20;
-		}
 	};
 }
 
@@ -108,6 +121,7 @@ TEST(QmWaterHammerSampling, RepeatedTilesReadEachLayerOnceWithinOneQuery)
 	EXPECT_EQ(Map.m_FrontReads, 2);
 	EXPECT_EQ(Map.m_SwitchReads, 2);
 	EXPECT_EQ(Map.m_QuadReads, 0);
+	EXPECT_EQ(Map.m_QuadAreas, 0);
 	EXPECT_FALSE(QmIsWaterHammerPenaltyArea(Map, vec2(16, 16)));
 	EXPECT_EQ(Map.m_GameReads, 3);
 }
@@ -121,4 +135,19 @@ TEST(QmWaterHammerSampling, DynamicQuadStillTestsEveryCornerOfOneTile)
 	EXPECT_EQ(Map.m_FrontReads, 1);
 	EXPECT_EQ(Map.m_SwitchReads, 1);
 	EXPECT_EQ(Map.m_QuadReads, 5);
+	EXPECT_EQ(Map.m_QuadAreas, 1);
+}
+
+TEST(QmWaterHammerSampling, PracticeReusesLayerReadsWithoutSkippingBoxSamples)
+{
+	SCountingPenaltyMap Map;
+	Map.m_Quads = true;
+	const vec2 Center(16, 0);
+	QmCollision::CPenaltyArea Area(Map, Center, 14.0f);
+	EXPECT_FALSE(QmPracticeBoxTouchesPenaltyVolume(Center, 28.0f, Area));
+	EXPECT_EQ(Map.m_GameReads, 1);
+	EXPECT_EQ(Map.m_FrontReads, 1);
+	EXPECT_EQ(Map.m_SwitchReads, 1);
+	EXPECT_EQ(Map.m_QuadReads, 9);
+	EXPECT_EQ(Map.m_QuadAreas, 1);
 }

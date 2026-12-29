@@ -10,9 +10,9 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <optional>
 #include <span>
 #include <tuple>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -95,18 +95,47 @@ namespace qm_axiom
 // 由显式启用预测的碰撞实例持有；时间由调用方传入，支持回退与重放。
 class CQmAxiomQuadCollision
 {
+	friend class CQmAxiomPenaltyArea;
+	class CQuery
+	{
+		const CQmAxiomQuadCollision &m_Map;
+		vec2 m_Min, m_Max;
+		int m_Mask;
+		std::array<int, 32> m_aIndices;
+		int m_Count = 0;
+		int m_Next = 0;
+
+	public:
+		CQuery(const CQmAxiomQuadCollision &Map, vec2 Min, vec2 Max, int Mask);
+		int Next();
+		bool TestBoxWithin(vec2 Pos, vec2 HalfSize, uint64_t Revision) const;
+		bool HasPenaltyWithin(vec2 Pos) const;
+	};
+
 public:
+	// 借用本次移动期间的碰撞实例。反弹和浮点累积使实际位置越界时退回完整查询。
+	class CBoxSweep
+	{
+		vec2 m_HalfSize;
+		uint64_t m_Revision;
+		CQuery m_Solids;
+
+	public:
+		CBoxSweep(const CQmAxiomQuadCollision &Map, vec2 Pos, vec2 Velocity, vec2 HalfSize);
+		bool TestBox(vec2 Pos) const { return m_Solids.TestBoxWithin(Pos, m_HalfSize, m_Revision); }
+	};
+
 	void Init(CLayers *pLayers);
 	void SetTime(double Seconds);
 	int TileAt(vec2 Pos, bool SolidOnly = false) const;
 	bool HasTile(vec2 Pos, int Tile) const;
 	bool HasPenalty(vec2 Pos) const;
-	std::vector<int> TilesAt(vec2 Pos) const;
+	// 只在本次调用内借用访问器，按地图顺序分发，允许嵌套只读查询。
+	void VisitTilesAt(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
 	int TuneZoneAt(vec2 Pos) const;
 	bool TestBox(vec2 Pos, vec2 HalfSize) const;
 	bool Pushout(vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal) const;
-	// pIncomplete 非空时，报告索引查询是否因分配失败而未完成；为真时返回值
-	// 只覆盖常规瓦片，不能当成「没有四边形」。点的查询仍按降级处理。
+	// 保留旧射线接口的状态输出。查询无需分配，候选过多时走完整的按序扫描。
 	int IntersectLine(vec2 From, vec2 To, float *pFraction, vec2 *pNormal = nullptr, bool *pIncomplete = nullptr) const;
 	bool FindHookAnchor(vec2 Pos, int *pQuadIndex, vec2 *pLocalPos) const;
 	bool HookAnchor(int QuadIndex, vec2 LocalPos, vec2 *pWorldPos) const;
@@ -114,41 +143,78 @@ public:
 private:
 	struct CCollisionQuad
 	{
-		CQuad m_Quad;
+		std::array<vec2, 5> m_aPoints;
 		int m_Tile;
+		int m_TuneZone;
 		bool m_Clipped;
 		vec2 m_ClipMin;
 		vec2 m_ClipMax;
 		vec2 m_Position = vec2(0, 0);
 		float m_Angle = 0;
-		bool m_Active = false;
-		vec2 m_Min = vec2(0, 0);
-		vec2 m_Max = vec2(0, 0);
-		std::vector<vec2> m_vPolygon;
-		std::vector<vec2> m_vClipScratch;
+		size_t m_VertexOffset;
+		size_t m_AxisOffset;
+		size_t m_NumVertices = 0;
+		size_t m_NumAxes = 0;
 		qm_axiom::CQuadAnimation::STracks m_Tracks;
 		bool m_GeometryInitialized = false;
 		bool m_Visible = false;
-		bool m_Indexed = false;
-		bool m_Large = false;
-		int m_MinCellX = 0, m_MinCellY = 0;
-		int m_MaxCellX = 0, m_MaxCellY = 0;
 	};
-	void UpdateQuad(int Index);
-	void UpdateQuadIndex(int Index);
-	// 返回 false 表示索引因分配失败而不完整，vIndices 已清空。
-	bool QueryBox(vec2 Min, vec2 Max, std::vector<int> &vIndices) const;
-	const std::vector<int> &QueryPoint(vec2 Pos, std::vector<int> &vFallback) const;
-	static bool BoundsOverlap(const CCollisionQuad &Quad, vec2 Min, vec2 Max);
-	static bool Contains(const CCollisionQuad &Quad, vec2 Pos);
-	static bool PointInside(vec2 Pos, const std::vector<vec2> &vPolygon);
-	static bool BoxPushout(vec2 Pos, vec2 HalfSize, const std::vector<vec2> &vPolygon, vec2 *pPush, vec2 *pNormal);
+	struct CAxis
+	{
+		vec2 m_Direction;
+		float m_Min, m_Max;
+	};
+	struct CBounds
+	{
+		vec2 m_Min = vec2(0, 0);
+		vec2 m_Max = vec2(0, 0);
+		int m_Mask = 0;
+
+		void Include(const CBounds &Other);
+		bool Overlaps(vec2 Min, vec2 Max, int Mask) const;
+	};
+	struct CNode
+	{
+		CBounds m_Bounds;
+		int m_Begin, m_End; // 叶节点引用的四边形序号范围。
+		int m_Skip; // 按前序连续存储，未命中可直接跳过整棵子树。
+	};
+	bool UpdateQuad(int Index);
+	void BuildTree(int Begin, int End);
+	void RefitMovingTree();
+	std::span<const vec2> Polygon(const CCollisionQuad &Quad) const;
+	bool Contains(const CCollisionQuad &Quad, vec2 Pos) const;
+	static bool PointInside(vec2 Pos, std::span<const vec2> Vertices);
+	void UpdateAxes(CCollisionQuad &Quad);
+	bool BoxPushout(const CCollisionQuad &Quad, vec2 Pos, vec2 HalfSize, vec2 *pPush, vec2 *pNormal) const;
 
 	qm_axiom::CQuadAnimation m_Animation;
 	std::vector<CCollisionQuad> m_vQuads;
-	std::vector<int> m_vAnimatedQuads;
-	std::unordered_map<uint64_t, std::vector<int>> m_Grid;
-	std::vector<int> m_vLargeQuads;
+	std::vector<vec2> m_vVertices;
+	std::vector<CAxis> m_vAxes;
+	// 小范围扫描只读紧凑的包围盒，进入精确判定后才读取原图和多边形。
+	std::vector<CBounds> m_vBounds;
+	std::vector<CNode> m_vNodes;
+	std::vector<int> m_vOrder;
+	int m_MovingBegin = 0;
+	int m_MovingNodeBegin = 0;
+	uint64_t m_Revision = 0;
+};
+
+// 在同一组采样点内借用碰撞对象。禁用动态四边形时无需构建查询。
+class CQmAxiomPenaltyArea
+{
+	const CQmAxiomQuadCollision *m_pMap;
+	vec2 m_Center;
+	float m_Radius;
+	std::optional<CQmAxiomQuadCollision::CQuery> m_Query;
+	uint64_t m_Revision = 0;
+	bool CheckPoint(vec2 Pos);
+
+public:
+	CQmAxiomPenaltyArea(const CQmAxiomQuadCollision *pMap, vec2 Center, float Radius) :
+		m_pMap(pMap), m_Center(Center), m_Radius(Radius) {}
+	bool HasPenalty(vec2 Pos) { return m_pMap && CheckPoint(Pos); }
 };
 
 #endif

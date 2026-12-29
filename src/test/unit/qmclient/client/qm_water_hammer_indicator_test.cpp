@@ -1,5 +1,6 @@
 #include <game/client/client_scene.h>
 #include <game/client/components/qmclient/water_hammer_indicator_logic.h>
+#include <game/penalty_sampling.h>
 
 #include <gtest/gtest.h>
 
@@ -217,11 +218,11 @@ TEST(QmWaterHammerIndicator, RemovingLocalInputReturnsToRemoteFireState)
 
 TEST(QmWaterHammerIndicator, AllDeathAndFreezeTilesArePenaltyTiles)
 {
-	EXPECT_TRUE(QmIsWaterHammerPenaltyTile(TILE_DEATH));
-	EXPECT_TRUE(QmIsWaterHammerPenaltyTile(TILE_FREEZE));
-	EXPECT_TRUE(QmIsWaterHammerPenaltyTile(TILE_DFREEZE));
-	EXPECT_TRUE(QmIsWaterHammerPenaltyTile(TILE_LFREEZE));
-	EXPECT_FALSE(QmIsWaterHammerPenaltyTile(TILE_AIR));
+	EXPECT_TRUE(QmCollision::IsPenaltyTile(TILE_DEATH));
+	EXPECT_TRUE(QmCollision::IsPenaltyTile(TILE_FREEZE));
+	EXPECT_TRUE(QmCollision::IsPenaltyTile(TILE_DFREEZE));
+	EXPECT_TRUE(QmCollision::IsPenaltyTile(TILE_LFREEZE));
+	EXPECT_FALSE(QmCollision::IsPenaltyTile(TILE_AIR));
 }
 
 TEST(QmWaterHammerIndicator, RemoteHookRequiresActualFreeze)

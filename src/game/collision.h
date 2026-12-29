@@ -20,6 +20,7 @@ class CSwitchTile;
 class CTuneTile;
 class CDoorTile;
 class CQmAxiomQuadCollision;
+class CQmAxiomPenaltyArea;
 
 enum
 {
@@ -71,7 +72,16 @@ public:
 	int GetQmAxiomQuadTile(vec2 Pos) const;
 	bool HasQmAxiomQuadTile(vec2 Pos, int Tile) const;
 	bool HasQmAxiomQuadPenalty(vec2 Pos) const;
-	std::vector<int> GetQmAxiomQuadTiles(vec2 Pos) const;
+	bool HasPenaltyAt(vec2 Pos) const { return HasPenaltyAt(GetPureMapIndex(Pos), Pos); }
+	bool HasPenaltyAt(int Index, vec2 Pos) const;
+	CQmAxiomPenaltyArea PrepareQuadPenaltyArea(vec2 Center, float Radius) const;
+	// 按原图顺序同步访问，位置按值固定。可嵌套只读查询，访问期间不能更换地图或推进包络。
+	template<typename TVisit>
+	void VisitQmAxiomQuadTiles(vec2 Pos, const TVisit &Visit) const
+	{
+		if(m_pQmAxiomQuads)
+			VisitQmAxiomQuadTilesImpl(Pos, [](const void *pUser, int Tile) { (*static_cast<const TVisit *>(pUser))(Tile); }, &Visit);
+	}
 	int GetQmAxiomQuadTuneZone(vec2 Pos) const;
 	bool FindQmAxiomHookAnchor(vec2 Pos, int *pQuadIndex, vec2 *pLocalPos) const;
 	bool GetQmAxiomHookAnchor(int QuadIndex, vec2 LocalPos, vec2 *pWorldPos) const;
@@ -211,10 +221,16 @@ public:
 	const std::vector<vec2> &TeleOthers(int Number) { return m_TeleOthers[Number]; }
 
 private:
+	struct SQuadHit
+	{
+		int m_Tile = 0;
+		float m_Fraction = 2.0f;
+	};
 	enum class ELineMode;
 	template<ELineMode Mode>
-	int TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete) const;
+	int TraceLine(vec2 Pos0, vec2 Pos1, vec2 *pOutCollision, vec2 *pOutBeforeCollision, int *pTeleNr, bool *pQmQuadIncomplete, const SQuadHit *pKnownHit = nullptr) const;
 	bool CheckQmAxiomQuadPoint(vec2 Pos) const;
+	void VisitQmAxiomQuadTilesImpl(vec2 Pos, void (*pVisit)(const void *, int), const void *pUser) const;
 	bool TestTileBox(vec2 Pos, vec2 Size) const;
 	void PushBoxOutsideQmAxiomQuads(vec2 *pPos, vec2 *pVel, vec2 Size, vec2 Elasticity, bool *pGrounded) const;
 	std::unique_ptr<CQmAxiomQuadCollision> m_pQmAxiomQuads;

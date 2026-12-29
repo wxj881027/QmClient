@@ -88,4 +88,16 @@ struct SPredictionInputs
 	}
 };
 
+template<typename F>
+[[nodiscard]] bool QmFinishRegularPredictionTick(CGameWorld &World, CGameWorld &FastInputWorld, int FinalTickRegular, F &&HandleEvents, bool ForkFastInput = true)
+{
+	const int Tick = World.GameTick();
+	if(Tick > FinalTickRegular)
+		return true;
+
+	HandleEvents(Tick);
+	// 常规末 tick 先消费事件。快速输入只在独立子世界继续，不再回拷常规世界。
+	return Tick != FinalTickRegular || !ForkFastInput || FastInputWorld.ForkFastInput(World);
+}
+
 #endif

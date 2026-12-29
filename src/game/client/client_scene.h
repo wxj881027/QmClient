@@ -176,7 +176,16 @@ public:
 		bool m_PredictedDead = false;
 		bool m_Ahead = false;
 		bool m_UsesQpi = false;
+		int m_AheadTuneZone = -1;
+		int m_RescueWeapon = -1;
 		SSceneCharacterEffects m_AheadEffects;
+
+		// 仅覆盖已由服务器确认的计时冻。深冻、活冻和无敌各自保留原来的显示规则。
+		void PublishRescue(int ConfirmedEnd, int PredictedEnd, int Weapon)
+		{
+			if(m_UsesQpi && !m_IsPredictedLocal && !m_PredictedDead && ConfirmedEnd > 0 && PredictedEnd == 0 && Weapon >= 0 && Weapon < NUM_WEAPONS)
+				m_RescueWeapon = Weapon;
+		}
 
 		template<typename TCore>
 		SSceneCharacterEffects Effects(const TCore &Core) const
@@ -300,7 +309,10 @@ public:
 		m_Ready.reset();
 		m_FromPrediction.reset();
 		for(auto &Frame : m_aFrames)
+		{
 			Frame.m_IsPredicted = Frame.m_IsPredictedLocal = Frame.m_PredictedDead = Frame.m_Ahead = Frame.m_UsesQpi = false;
+			Frame.m_AheadTuneZone = Frame.m_RescueWeapon = -1;
+		}
 	}
 
 	template<typename TSnap, typename TClient, typename F>
@@ -348,6 +360,7 @@ public:
 		}
 		Frame.m_PredictedDead = false;
 		Frame.m_UsesQpi = false;
+		Frame.m_AheadTuneZone = Frame.m_RescueWeapon = -1;
 		return Frame;
 	}
 

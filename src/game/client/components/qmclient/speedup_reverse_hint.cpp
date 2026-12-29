@@ -241,6 +241,13 @@ std::optional<CQmSpeedupReverseHint::SMotion> CQmSpeedupReverseHint::CharacterMo
 	if(Client()->State() == IClient::STATE_ONLINE && !GameClient()->m_Snap.m_SpecInfo.m_Active && ClientData.RenderFrame().m_IsPredictedLocal)
 	{
 		const auto &Core = ClientData.m_Predicted;
+		const auto &Scene = GameClient()->Scene();
+		if(Scene.UsesQpi(ClientId))
+		{
+			const int Zone = Scene.Character(ClientId).m_AheadTuneZone;
+			const auto *pTuning = Zone >= 0 && Zone < TuneZone::NUM ? GameClient()->GetTuning(Zone) : &Core.m_Tuning;
+			return SMotion{Scene.Position(ClientId), Scene.RenderVelocity(ClientId, Scene.Phase(ClientId).m_Intra), pTuning};
+		}
 		return SMotion{Core.m_Pos, Core.m_Vel, &Core.m_Tuning};
 	}
 

@@ -17,7 +17,6 @@
 
 #include <engine/shared/config.h>
 
-#include <game/client/components/qmclient/predicted_event_queue.h>
 #include <game/client/laser_data.h>
 #include <game/client/pickup_data.h>
 #include <game/client/projectile_data.h>
@@ -1377,7 +1376,7 @@ bool CGameWorld::CanReuseFastInput(const CGameWorld &Regular, int FinalTick) con
 	       m_ResumeSourceTick == Regular.GameTick() && GameTick() == FinalTick && FinalTick > Regular.GameTick() &&
 	       m_CharacterIdsUnique && Regular.m_CharacterIdsUnique && !m_Core.m_pPrng && !Regular.m_Core.m_pPrng &&
 	       m_pCollision == Regular.m_pCollision && m_pTuningList == Regular.m_pTuningList && m_pMapBugs == Regular.m_pMapBugs &&
-	       m_WorldConfig == Regular.m_WorldConfig && m_PredictedEvents.empty();
+	       m_WorldConfig == Regular.m_WorldConfig && m_PredictedEvents.Entries().empty();
 }
 
 namespace
@@ -1561,9 +1560,21 @@ bool CGameWorld::CanResumePrediction(const CGameWorld &From, int TickSpeed) cons
 		m_WorldConfig != From.m_WorldConfig)
 		return false;
 	// 过期记录可能刚在末 tick 被处理，下次完整重演会删除，不能直接跳过。
-	return std::all_of(m_PredictedEvents.begin(), m_PredictedEvents.end(), [this, TickSpeed](const CPredictedEvent &Event) {
-		return Event.m_Handled && Event.HasValidPosition() && !QmPredictedEventExpired(Event, GameTick(), TickSpeed);
-	});
+	return m_PredictedEvents.CanResume(GameTick(), TickSpeed);
+}
+
+void CGameWorld::SyncPredictedEvents(CGameWorld &From)
+{
+	// 同一对父子世界都未写入时，不用为每次重瞄复制已经播放过的三秒历史。
+	const bool Linked = !m_FastInputFork && m_IsValidCopy && m_pParent == &From && From.m_pChild == this;
+	if(Linked && m_SyncedEvents == m_PredictedEvents.m_Revision && m_ParentEvents == From.m_PredictedEvents.m_Revision)
+		return;
+	From.m_PredictedEvents.CopyFrom(m_PredictedEvents);
+	if(Linked)
+	{
+		m_SyncedEvents = m_PredictedEvents.m_Revision;
+		m_ParentEvents = From.m_PredictedEvents.m_Revision;
+	}
 }
 
 bool CGameWorld::TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept
@@ -1572,7 +1583,7 @@ bool CGameWorld::TryResumePrediction(CGameWorld &From, int TickSpeed) noexcept
 		return false;
 	try
 	{
-		From.m_PredictedEvents = m_PredictedEvents;
+		SyncPredictedEvents(From);
 	}
 	catch(...)
 	{
@@ -1620,7 +1631,7 @@ bool CGameWorld::PredictFreezeCorrection(CGameWorld &From, int ClientId, int Del
 			Clear();
 			m_GameTick = 0;
 		}
-		m_PredictedEvents.clear();
+		m_PredictedEvents.Clear();
 		return true;
 	}
 	if(!CopyWorldCleanForClient(From, ClientId))
@@ -1642,7 +1653,7 @@ bool CGameWorld::PredictFreezeCorrection(CGameWorld &From, int ClientId, int Del
 		++m_GameTick;
 		Tick();
 	}
-	m_PredictedEvents.clear();
+	m_PredictedEvents.Clear();
 	return true;
 }
 
@@ -1771,7 +1782,7 @@ bool CGameWorld::TryCopyWorld(CGameWorld &From, ECopyMode Mode, int ClientId) no
 		// 常规预测从目的世界同步已处理事件。与原调用顺序一致，即使后续复制失败，
 		// 已同步的源事件仍可用于快照确认，目的世界不再反向复制同一队列。
 		if(Mode == ECopyMode::LINKED_KEEP_EVENTS)
-			From.m_PredictedEvents = m_PredictedEvents;
+			SyncPredictedEvents(From);
 		SPreparedCopy Copy(Mode, ClientId);
 		PrepareCopy(Copy, From);
 		CommitCopy(From, Copy, Copy.Linked() ? &From : nullptr);
@@ -1808,7 +1819,7 @@ void CGameWorld::PrepareCopy(SPreparedCopy &Copy, const CGameWorld &From)
 	Copy.m_Switchers.Prepare(m_Core.m_vSwitchers, From.m_Core.m_vSwitchers);
 	Copy.m_GunCooldowns.Prepare(m_PracticeGuns.m_vCooldowns, From.m_PracticeGuns.m_vCooldowns);
 	if(Copy.m_Mode != ECopyMode::LINKED_KEEP_EVENTS && !Copy.m_Silent)
-		Copy.m_Events.Prepare(m_PredictedEvents, From.m_PredictedEvents);
+		Copy.m_Events.Prepare(m_PredictedEvents.Entries(), From.m_PredictedEvents.Entries());
 
 	TransferEntities<true>(Copy, From);
 }
@@ -1896,7 +1907,7 @@ void CGameWorld::AdoptCleanWorld(CGameWorld &Candidate) noexcept
 	m_CharacterIds = std::exchange(Candidate.m_CharacterIds, CClientIdSet{});
 	m_Core.m_vSwitchers.swap(Candidate.m_Core.m_vSwitchers);
 	std::swap(m_SwitchTimeline, Candidate.m_SwitchTimeline);
-	m_PredictedEvents.swap(Candidate.m_PredictedEvents);
+	m_PredictedEvents.Swap(Candidate.m_PredictedEvents);
 	m_PracticeGuns = std::move(Candidate.m_PracticeGuns);
 	Candidate.m_PracticeGuns.Reset({});
 	for(const int Id : m_CharacterIds)
@@ -1934,13 +1945,21 @@ void CGameWorld::CommitCopy(const CGameWorld &From, SPreparedCopy &Copy, CGameWo
 	}
 	if(Copy.m_Silent)
 	{
-		m_PredictedEvents.clear();
+		m_PredictedEvents.Clear();
 		// 外推由调用方按 tick 临时关闭，保留与常规世界相同的基础配置。
 		if(!m_FastInputFork)
 			m_WorldConfig.m_PredictEvents = false;
 	}
 	else if(Copy.m_Mode != ECopyMode::LINKED_KEEP_EVENTS)
-		Copy.m_Events.Publish(m_PredictedEvents);
+	{
+		Copy.m_Events.Publish(m_PredictedEvents.m_vEvents);
+		m_PredictedEvents.CopiedFrom(From.m_PredictedEvents);
+	}
+	if(pParent && !Copy.m_Silent)
+	{
+		m_SyncedEvents = m_PredictedEvents.m_Revision;
+		m_ParentEvents = From.m_PredictedEvents.m_Revision;
+	}
 }
 
 void CGameWorld::ResetForReplacement(const CGameWorld &From, bool KeepStorage) noexcept
@@ -2098,12 +2117,9 @@ bool CGameWorld::EmulateBug(int Bug) const
 bool CGameWorld::TryAppendPredictedEvent(const CPredictedEvent &Event) noexcept
 {
 	m_ResumeAllowed = false;
-	if(!Event.HasValidPosition())
-		return false;
 	try
 	{
-		m_PredictedEvents.push_back(Event);
-		return true;
+		return m_PredictedEvents.Append(Event);
 	}
 	catch(...)
 	{
@@ -2122,38 +2138,42 @@ void CGameWorld::CreatePredictedEvent(const CPredictedEvent &NewEvent)
 	// 即使重复事件被队列去重，重演时仍可能重新匹配、修正或触发回调。
 	m_ResumeAllowed = false;
 
-	// prediction is ran multiple times per tick, check if event already exists
-	const auto It = std::find_if(
-		m_PredictedEvents.begin(),
-		m_PredictedEvents.end(),
-		[NewEvent](const CPredictedEvent &Event) { return QmPredictedEventMatchesForCreation(Event, NewEvent); });
-
-	if(It == m_PredictedEvents.end())
-	{
+	auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(NewEvent.m_Tick) - QM_HAMMER_CORRECTION_TICKS,
+		[&](const CPredictedEvent &Event) { return QmPredictedEventMatchesForCreation(Event, NewEvent); });
+	if(!pFound)
 		(void)TryAppendPredictedEvent(NewEvent);
-	}
-	else if(NewEvent.m_EventId == NETEVENTTYPE_SOUNDWORLD && !It->m_Handled)
+	else if(NewEvent.m_EventId == NETEVENTTYPE_SOUNDWORLD && !pFound->m_Handled && pFound->m_Pos != NewEvent.m_Pos)
 	{
 		// 预测校正位置时保留同一声音身份，同时更新尚未播放事件的
 		// 空间化位置。已播放事件保留原位置，确保服务器确认仍能匹配。
-		It->m_Pos = NewEvent.m_Pos;
+		pFound->m_Pos = NewEvent.m_Pos;
+		m_PredictedEvents.Changed(false);
 	}
 }
 
 bool CGameWorld::CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch, int *pVisualOwner)
 {
 	// 网络确认事件没有实体 Id，只能在有限 tick 窗口内按类型、附加信息和位置匹配。
-	return QmCheckPredictedEventHandled(m_PredictedEvents, CheckEvent, pUnplayedMatch, pVisualOwner);
+	if(!QmCheckPredictedEventHandled(m_PredictedEvents.m_vEvents, CheckEvent, pUnplayedMatch, pVisualOwner))
+		return false;
+	m_PredictedEvents.Changed();
+	return true;
 }
 
 bool CGameWorld::CheckPredictedHammerHitHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch)
 {
-	return QmCheckPredictedHammerHitHandled(m_PredictedEvents, CheckEvent, pUnplayedMatch);
+	if(!QmCheckPredictedHammerHitHandled(m_PredictedEvents.m_vEvents, CheckEvent, pUnplayedMatch))
+		return false;
+	m_PredictedEvents.Changed();
+	return true;
 }
 
 bool CGameWorld::CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick, bool *pUnplayedMatch, int TargetId)
 {
-	return QmCheckPredictedHammerHitHandledLoose(m_PredictedEvents, AttackerId, Pos, Tick, pUnplayedMatch, TargetId);
+	if(!QmCheckPredictedHammerHitHandledLoose(m_PredictedEvents.m_vEvents, AttackerId, Pos, Tick, pUnplayedMatch, TargetId))
+		return false;
+	m_PredictedEvents.Changed();
+	return true;
 }
 
 void CGameWorld::CreatePredictedSound(vec2 Pos, int SoundId, int Id, int HammerFire)
@@ -2179,19 +2199,22 @@ bool CGameWorld::ClaimImmediateSound(vec2 Pos, int SoundId, int Id)
 	if(!Event.HasValidPosition())
 		return false;
 	m_ResumeAllowed = false;
-	for(auto &Existing : m_PredictedEvents)
+	if(auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(Event.m_Tick) - 1,
+		   [&](const CPredictedEvent &Existing) { return QmPredictedEventMatchesForCreation(Existing, Event); }))
 	{
-		if(!QmPredictedEventMatchesForCreation(Existing, Event))
-			continue;
-		if(Existing.m_Handled)
+		if(pFound->m_Handled)
 		{
 			// 快照先到时认领该匿名记录，避免紧邻的另一个角色再匹配这条确认。
-			if(Existing.m_ServerConfirmed && Existing.m_Id < 0)
-				Existing.m_Id = Id;
+			if(pFound->m_ServerConfirmed && pFound->m_Id < 0)
+			{
+				pFound->m_Id = Id;
+				m_PredictedEvents.Changed(false);
+			}
 			return false;
 		}
-		Existing.m_Handled = true;
-		Existing.m_Pos = Event.m_Pos;
+		pFound->m_Handled = true;
+		pFound->m_Pos = Event.m_Pos;
+		m_PredictedEvents.Changed();
 		return true;
 	}
 
@@ -2221,16 +2244,15 @@ void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int TargetId, i
 	if(!Event.HasValidPosition())
 		return;
 	// 预测在同一 tick 内可能重复运行，位置修正不应把同一次命中拆成多个粒子事件。
-	const auto It = std::find_if(
-		m_PredictedEvents.begin(),
-		m_PredictedEvents.end(),
-		[Event](const CPredictedEvent &Existing) { return QmPredictedHammerHitMatchesForCreation(Existing, Event); });
-	if(It != m_PredictedEvents.end())
+	if(auto *pFound = m_PredictedEvents.FindSince(static_cast<int64_t>(Event.m_Tick) - QM_HAMMER_CORRECTION_TICKS,
+		   [&](const CPredictedEvent &Existing) { return QmPredictedHammerHitMatchesForCreation(Existing, Event); }))
 	{
-		// 命中身份由攻击者、目标和 tick 决定；仅在粒子尚未播放时
-		// 更新预测校正位置，已播放事件保留原位置以便服务器确认匹配。
-		if(!It->m_Handled)
-			It->m_Pos = Event.m_Pos;
+		// 已播放的粒子保留原位置，以便快照确认时找到对应的命中。
+		if(!pFound->m_Handled && pFound->m_Pos != Event.m_Pos)
+		{
+			pFound->m_Pos = Event.m_Pos;
+			m_PredictedEvents.Changed(false);
+		}
 		return;
 	}
 	CreatePredictedEvent(Event);

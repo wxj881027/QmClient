@@ -73,7 +73,8 @@ public:
 	CTeamsCore *TeamsCore();
 	bool Freeze(int Seconds);
 	bool Freeze();
-	bool Unfreeze();
+	bool Unfreeze(int Rescuer = -1);
+	int Rescuer() const { return m_Rescuer; }
 	void GiveAllWeapons();
 	void ResetPickups();
 	int Team();
@@ -203,6 +204,8 @@ private:
 	int m_NumInputs;
 
 	// tune
+	// 只跟随本次预测分支，重读服务器或再次冻结后不沿用旧的施救关系。
+	int m_Rescuer = -1;
 	int m_TuneZone;
 	int m_TuneZoneOverride;
 

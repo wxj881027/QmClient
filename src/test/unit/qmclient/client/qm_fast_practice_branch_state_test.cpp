@@ -1,5 +1,5 @@
 #include <game/client/components/qmclient/practice_branch_state.h>
-#include <game/client/components/qmclient/predicted_event_queue.h>
+#include <game/client/prediction/gameworld.h>
 
 #include <gtest/gtest.h>
 
@@ -240,11 +240,11 @@ TEST(QmFastPracticeTransientFailure, GraceIsTwoSecondsOfTicks)
 
 TEST(QmFastPracticePauseShift, ShiftedEventsDoNotBurstOnTheFirstResumedTick)
 {
-	std::vector<CGameWorld::CPredictedEvent> vEvents = {Event(1, 100), Event(2, 101)};
-	QmShiftPracticePredictedEventTicks(vEvents, 40);
-	ASSERT_EQ(vEvents.size(), 2u);
-	EXPECT_EQ(vEvents[0].m_Tick, 140);
-	EXPECT_EQ(vEvents[1].m_Tick, 141);
+	CPredictedEventQueue vEvents = {Event(1, 100), Event(2, 101)};
+	ASSERT_TRUE(vEvents.ShiftTicks(40, QmTickShift::EMode::COMMIT));
+	ASSERT_EQ(vEvents.Entries().size(), 2u);
+	EXPECT_EQ(vEvents.Entries()[0].m_Tick, 140);
+	EXPECT_EQ(vEvents.Entries()[1].m_Tick, 141);
 
 	std::vector<int> vPlayed;
 	const auto Play = [&vPlayed](const CGameWorld::CPredictedEvent &Predicted) {
@@ -252,9 +252,9 @@ TEST(QmFastPracticePauseShift, ShiftedEventsDoNotBurstOnTheFirstResumedTick)
 		return true;
 	};
 	// 平移后的世界已经走过旧 tick，恢复的第一帧不能把积压事件一次性补播。
-	QmProcessPredictedEvents(vEvents, 139, SERVER_TICK_SPEED, Play);
+	vEvents.Process(139, SERVER_TICK_SPEED, Play);
 	EXPECT_TRUE(vPlayed.empty());
-	QmProcessPredictedEvents(vEvents, 140, SERVER_TICK_SPEED, Play);
+	vEvents.Process(140, SERVER_TICK_SPEED, Play);
 	EXPECT_EQ(vPlayed, (std::vector<int>{1}));
 }
 
@@ -271,7 +271,7 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 	// 分支世界在 tick 100/101 各开一枪并播放，随后重新 fork 从 tick 100 重算。
 	// 重算区间已经播过，声学上必须是静默的，只有新 tick 才发一次。
 	int BarrierTick = -1;
-	std::vector<CGameWorld::CPredictedEvent> vQueue;
+	CPredictedEventQueue vQueue;
 	std::vector<int> vPlayed;
 	const auto Play = [&vPlayed](const CGameWorld::CPredictedEvent &Predicted) {
 		vPlayed.push_back(Predicted.m_Tick);
@@ -279,8 +279,8 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 	};
 	const auto StepTick = [&](int Tick) {
 		if(QmPracticeTickAllowsPredictedEvents(Tick, BarrierTick))
-			vQueue.push_back(Event(7, Tick));
-		QmProcessPredictedEvents(vQueue, Tick, SERVER_TICK_SPEED, Play);
+			vQueue.Append(Event(7, Tick));
+		vQueue.Process(Tick, SERVER_TICK_SPEED, Play);
 		BarrierTick = std::max(BarrierTick, Tick);
 	};
 
@@ -289,8 +289,8 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 	EXPECT_EQ(vPlayed, (std::vector<int>{100, 101}));
 
 	// 重新 fork：新世界带着服务器世界的旧队列，重复事件去重没有依据。
-	QmResetPracticePredictedEvents(vQueue);
-	EXPECT_TRUE(vQueue.empty());
+	vQueue.Clear();
+	EXPECT_TRUE(vQueue.Entries().empty());
 	BarrierTick = 101;
 	StepTick(100);
 	StepTick(101);
@@ -301,10 +301,10 @@ TEST(QmFastPracticeEventBarrier, ReplayedTicksNeverPlayTheSameShotTwice)
 TEST(QmFastPracticeEventBarrier, RestartDropsEventsOfTheDiscardedTimeline)
 {
 	// 重开练习世界带回快照初刻的队列，这些 tick 已经被屏障盖过。
-	std::vector<CGameWorld::CPredictedEvent> vEvents = {Event(1, 100), Event(2, 104), Event(3, 105), Event(4, 106)};
-	QmDropPracticePredictedEventsUntil(vEvents, 105);
-	ASSERT_EQ(vEvents.size(), 1u);
-	EXPECT_EQ(vEvents[0].m_Tick, 106);
+	CPredictedEventQueue vEvents = {Event(1, 100), Event(2, 104), Event(3, 105), Event(4, 106)};
+	vEvents.DropThrough(105);
+	ASSERT_EQ(vEvents.Entries().size(), 1u);
+	EXPECT_EQ(vEvents.Entries()[0].m_Tick, 106);
 }
 
 TEST(QmFastPracticeRecordFilter, AcceptsVisualAndSoundEventsThatPlaybackWouldShow)

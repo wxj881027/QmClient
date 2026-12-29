@@ -21,9 +21,7 @@
 #include <game/client/components/qmclient/practice_rescue.h>
 #include <game/client/components/qmclient/practice_tick_shift.h>
 #include <game/client/components/qmclient/practice_timeline.h>
-#include <game/client/components/qmclient/predicted_event_queue.h>
 #include <game/client/components/qmclient/snapshot_entities.h>
-#include <game/client/components/qmclient/water_hammer_indicator_logic.h>
 #include <game/client/components/qmclient/world_event_gate.h>
 #include <game/client/gameclient.h>
 #include <game/client/laser_data.h>
@@ -40,6 +38,7 @@
 #include <game/client/projectile_data.h>
 #include <game/gamecore.h>
 #include <game/mapitems.h>
+#include <game/penalty_sampling.h>
 
 #include <algorithm>
 #include <cctype>
@@ -283,10 +282,10 @@ void CFastPractice::ResetPracticeState()
 	// 退出/重开练习时预测世界还可能是分支世界的副本，里面排队的音效与特效
 	// 属于练习时间线。不清掉的话，下一帧正常预测会把最后一枪/爆炸带进主世界，
 	// 表现为退出瞬间莫名开枪或冒出粒子。
-	GameClient()->m_PredictedWorld.m_PredictedEvents.clear();
-	GameClient()->m_FastInputWorld.m_PredictedEvents.clear();
-	GameClient()->m_ExtraPredictedWorld.m_PredictedEvents.clear();
-	GameClient()->m_PredSmoothingWorld.m_PredictedEvents.clear();
+	GameClient()->m_PredictedWorld.m_PredictedEvents.Clear();
+	GameClient()->m_FastInputWorld.m_PredictedEvents.Clear();
+	GameClient()->m_ExtraPredictedWorld.m_PredictedEvents.Clear();
+	GameClient()->m_PredSmoothingWorld.m_PredictedEvents.Clear();
 	m_PracticeBaseWorld.Clear();
 	// 分支里的门在销毁时会清掉共享 CCollision 上的门碰撞端点；主世界的门
 	// 需要立即重新装回，否则退出练习后要等下一次快照才恢复实体碰撞。
@@ -583,9 +582,8 @@ bool CFastPractice::ShiftPracticeWorldTicks(int64_t TickDelta)
 			!GameClient()->m_LocalWorld.ShiftTrackTicks(TickDelta, Mode) ||
 			!QmTickShift::TryShiftFields(TickDelta, Mode, {m_EventBarrierTick >= 0 ? &m_EventBarrierTick : nullptr}))
 			return false;
-		for(auto &Event : m_PracticeBaseWorld.m_PredictedEvents)
-			if(!QmTickShift::TryShiftFields(TickDelta, Mode, {&Event.m_Tick}))
-				return false;
+		if(!m_PracticeBaseWorld.m_PredictedEvents.ShiftTicks(TickDelta, Mode))
+			return false;
 		for(auto &State : m_aPracticeCommandState)
 			if(!QmTickShift::TryShiftFields(TickDelta, Mode, {State.m_EyeEmote.m_EndTick >= 0 ? &State.m_EyeEmote.m_EndTick : nullptr}))
 				return false;
@@ -802,7 +800,7 @@ try
 	if(m_PracticeBranchLive)
 		QmCarryPracticeSwitchers(Candidate.EditSwitchers(), m_PracticeBaseWorld.Switchers(),
 			static_cast<int64_t>(Candidate.GameTick()) - m_PracticeBaseWorld.GameTick());
-	QmResetPracticePredictedEvents(Candidate.m_PredictedEvents);
+	Candidate.m_PredictedEvents.Clear();
 	PrunePracticeWorld(Candidate);
 	EnsurePracticeParticipants(Candidate);
 	if(!Candidate.GetCharacterById(Next.m_Local) || (m_RequireDummy && !Candidate.GetCharacterById(Next.m_Dummy)))
@@ -1523,7 +1521,7 @@ bool CFastPractice::RestartPracticeFromStart()
 	// 门副本不接管碰撞，重开后必须重新装回共享 CCollision 的端点。
 	m_PracticeBaseWorld.ResetDoorCollision();
 	// 快照初刻留下的事件 tick 早已被屏障盖过，留着会在下一帧集中播放。
-	QmDropPracticePredictedEventsUntil(m_PracticeBaseWorld.m_PredictedEvents, m_EventBarrierTick);
+	m_PracticeBaseWorld.m_PredictedEvents.DropThrough(m_EventBarrierTick);
 	SanitizePracticeWorldHooks(m_PracticeBaseWorld);
 	SyncPracticeWorldConfig(m_PracticeBaseWorld);
 
@@ -1833,7 +1831,7 @@ void CFastPractice::TickPracticeWorldDuringSpectate()
 
 		// 旁观分支的事件先交给录制采样，再只做去重记账。服务器预测世界才是音效/特效
 		// 消费方，这里若直接播放会把观察中的练习世界声音叠到当前旁观视角上。
-		QmProcessPredictedEvents(m_PracticeBaseWorld.m_PredictedEvents, Tick, Client()->GameTickSpeed(),
+		m_PracticeBaseWorld.m_PredictedEvents.Process(Tick, Client()->GameTickSpeed(),
 			[](const CGameWorld::CPredictedEvent &) { return true; });
 		m_EventBarrierTick = std::max(m_EventBarrierTick, Tick);
 	}
@@ -2699,14 +2697,12 @@ void CFastPractice::TrackSafeRescuePosition(int ClientId, CCharacter *pChar)
 	// 时只记录待定点，离开地面/被冻结时才固化。冻结期间也不刷新，保证水里
 	// 的 /r 回到冻结前的平台。其余安全条件仍与 TrySetRescue 一致。
 	const CCharacterCore *pCore = pChar->Core();
-	// 只看 m_IsInFreeze 会漏掉“脚在岸上、身体已进入水体”的情况：中心 tile
-	// 不是冻结 tile，但碰撞盒已经和水体重叠。此时继续刷新会把 /r 落到水边。
-	const bool InPenaltyVolume = QmPracticeBoxTouchesPenaltyVolume(pCore->m_Pos, CCharacterCore::PhysicalSize(),
-		[this](vec2 Sample) {
-			return QmIsWaterHammerPenaltyAt(*Collision(), Sample);
-		});
-	const bool SafeGround = QmPracticeCanRefreshRescuePoint(IsFrozenState(pChar) || InPenaltyVolume, pCore->m_IsInFreeze,
-		pCore->m_DeepFrozen, pChar->IsGrounded(), IsInFreezePickupRange(pChar));
+	// 站在岸边时中心点可能仍安全。确认可落地后再查完整碰撞盒和冻结拾取物，
+	// 离地或被冻结仍要走下面的逻辑，把上一平台固化为救援点。
+	const float Size = CCharacterCore::PhysicalSize();
+	const bool SafeGround = !IsFrozenState(pChar) && !pCore->m_IsInFreeze && pChar->IsGrounded() &&
+				!QmPracticeBoxTouchesPenaltyVolume(pCore->m_Pos, Size, QmCollision::CPenaltyArea(*Collision(), pCore->m_Pos, Size * 0.5f)) &&
+				!IsInFreezePickupRange(pChar);
 	auto &State = m_aPracticeCommandState[ClientId];
 	const SQmPracticeRescueRefreshPlan Plan = QmPlanPracticeRescueRefresh(SafeGround, State.m_HasGroundTee, State.m_HasRescueAuto);
 	if(Plan.m_CaptureGround)

@@ -3354,6 +3354,7 @@ set_src(GAME_SHARED GLOB src/game
   mapitems_ex.cpp
   mapitems_ex.h
   mapitems_ex_types.h
+  penalty_sampling.h
   prng.cpp
   prng.h
   qm_axiom_quad_collision.cpp
@@ -4401,7 +4402,6 @@ if(CLIENT)
     components/qmclient/pie_menu_points.h
     components/qmclient/pie_menu_settings.cpp
     components/qmclient/pending_hammer_hits.h
-    components/qmclient/predicted_event_queue.h
     components/qmclient/prediction_smoothing_samples.h
     components/qmclient/practice_cursor.h
     components/qmclient/netease/netease_integration.cpp
@@ -4777,6 +4777,7 @@ if(CLIENT)
     prediction/copy_links.h
     prediction/entity.cpp
     prediction/entity.h
+    prediction/event_queue.h
     prediction/gameworld.cpp
     prediction/gameworld.h
     prediction/practice_gun_settings.h

@@ -3,7 +3,7 @@
 #ifndef GAME_CLIENT_PREDICTION_GAMEWORLD_H
 #define GAME_CLIENT_PREDICTION_GAMEWORLD_H
 
-#include <game/client/components/qmclient/collision_position.h>
+#include <game/client/prediction/event_queue.h>
 #include <game/client/prediction/interactions.h>
 #include <game/client/prediction/practice_guns.h>
 #include <game/client/prediction/switch_timeline.h>
@@ -236,32 +236,8 @@ public:
 
 	bool EmulateBug(int Bug) const;
 
-	class CPredictedEvent
-	{
-	public:
-		int m_EventId;
-		vec2 m_Pos; // NetEvent's Pos are integers
-		int m_Id; // identifier to prevent adding the same event multiple times
-		int m_Tick;
-
-		int m_ExtraInfo;
-		int m_VisualOwner = -1; // 仅供渲染取透明度，事件标识仍用于去重。
-		int m_HammerFire = -1; // 挥锤与各目标命中共享的按下计数，-1 表示没有按键边沿。
-		bool m_Handled = false;
-		bool m_ServerConfirmed = false;
-
-		CPredictedEvent(int EventId, vec2 Pos, int Id, int Tick, int ExtraInfo = -1) :
-			m_EventId(EventId), m_Pos(Pos), m_Id(Id), m_Tick(Tick), m_ExtraInfo(ExtraInfo)
-		{
-			// 无效位置保留为无效值，不能通过截断转换生成可参与匹配的事件。
-			if(HasValidPosition())
-				m_Pos = vec2(static_cast<int>(Pos.x), static_cast<int>(Pos.y));
-		}
-
-		bool HasValidPosition() const { return QmCollision::CanRoundPosition(m_Pos); }
-	};
-
-	std::vector<CPredictedEvent> m_PredictedEvents;
+	using CPredictedEvent = ::CPredictedEvent;
+	CPredictedEventQueue m_PredictedEvents;
 
 	// 原样登记事件，不执行去重或配置门禁；失败不改已有队列。
 	[[nodiscard]] bool TryAppendPredictedEvent(const CPredictedEvent &Event) noexcept;
@@ -271,7 +247,6 @@ public:
 	bool CheckPredictedEventHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr, int *pVisualOwner = nullptr);
 	bool CheckPredictedHammerHitHandled(const CPredictedEvent &CheckEvent, bool *pUnplayedMatch = nullptr);
 	bool CheckPredictedHammerHitHandledLoose(int AttackerId, vec2 Pos, int Tick, bool *pUnplayedMatch = nullptr, int TargetId = -1);
-	void PlayPredictedEvents(int Tick);
 
 	void CreatePredictedSound(vec2 Pos, int SoundId, int Id = -1, int HammerFire = -1);
 	void CreatePredictedExplosionEvent(vec2 Pos, int Id = -1, int Owner = -1);
@@ -383,6 +358,9 @@ private:
 	bool m_FastInputFork = false;
 	bool m_ResumeAllowed = false;
 	int m_ResumeSourceTick = 0;
+	uint64_t m_SyncedEvents = 0;
+	uint64_t m_ParentEvents = 0;
+	void SyncPredictedEvents(CGameWorld &From);
 	bool m_SnapshotUpdateFailed = false;
 	CEntityIterator *m_pActiveIterator = nullptr;
 	TEntityLists m_aEntities;

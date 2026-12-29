@@ -1063,8 +1063,10 @@ void CPlayers::RenderPlayer(
 		Position = GameClient()->Scene().Position(ClientId);
 	else
 		Position = mix(vec2(Prev.m_X, Prev.m_Y), vec2(Player.m_X, Player.m_Y), Intra);
-	vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
-	vec2 Vel = mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), Intra);
+	const vec2 PrevVel = vec2(Prev.m_VelX / 256.0f, Prev.m_VelY / 256.0f);
+	// 回放幽灵的速度和时间由它自己的轨迹提供，真人与分身共用当前画面的速度样本。
+	const vec2 Vel = in_range(ClientId, MAX_CLIENTS - 1) ? GameClient()->Scene().RenderVelocity(ClientId, Intra) :
+							       mix(PrevVel, vec2(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f), Intra);
 
 	// TClient
 	const auto Ghosts = GameClient()->PlayerGhostSettings();
@@ -1861,40 +1863,27 @@ const CPlayers::SPreparedPlayer &CPlayers::PreparePlayer(int i)
 	if(GameClient()->m_Emoticon.ShouldRenderLocalBlink(i))
 		Result.m_Current.m_Emote = EMOTE_BLINK;
 
-	// predict freeze skin only for local players
-	bool Frozen = false;
-	bool WeaponFrozen = false;
-	if(i == GameClient()->m_aLocalIds[0] || i == GameClient()->m_aLocalIds[1])
-	{
-		const auto Predicted = Character.Effects(ClientData.m_Predicted);
-		if(Predicted.m_FreezeEnd != 0)
-			Flags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
-		if(Predicted.m_LiveFrozen)
-			Flags |= TEE_EFFECT_FROZEN;
-		if(Predicted.m_Invincible)
-			Flags |= TEE_EFFECT_SPARKLE;
+	const bool Local = i == GameClient()->m_aLocalIds[0] || i == GameClient()->m_aLocalIds[1];
+	const bool Rescued = Character.m_RescueWeapon >= 0;
+	if(Rescued && Result.m_Current.m_Weapon == WEAPON_NINJA)
+		Result.m_Current.m_Weapon = Character.m_RescueWeapon;
 
-		WeaponFrozen = Predicted.m_FreezeEnd != 0;
-		Frozen = WeaponFrozen || Predicted.m_LiveFrozen;
-		// TClient
-		if(!Character.m_UsesQpi && GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
-		{
-			const auto &RegularPredicted = ClientData.m_RegularPredicted;
-			WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;
-			Frozen = WeaponFrozen || RegularPredicted.m_LiveFrozen;
-		}
-	}
-	else
-	{
-		if(ClientData.m_FreezeEnd != 0)
-			Flags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
-		if(ClientData.m_LiveFrozen)
-			Flags |= TEE_EFFECT_FROZEN;
-		if(ClientData.m_Invincible)
-			Flags |= TEE_EFFECT_SPARKLE;
+	const auto Effects = Local ? Character.Effects(ClientData.m_Predicted) :
+				     SSceneCharacterEffects{0, Rescued ? 0 : ClientData.m_FreezeEnd, ClientData.m_LiveFrozen, false, ClientData.m_Invincible};
+	if(Effects.m_FreezeEnd != 0)
+		Flags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
+	if(Effects.m_LiveFrozen)
+		Flags |= TEE_EFFECT_FROZEN;
+	if(Effects.m_Invincible)
+		Flags |= TEE_EFFECT_SPARKLE;
 
-		WeaponFrozen = ClientData.m_FreezeEnd != 0;
-		Frozen = WeaponFrozen || ClientData.m_LiveFrozen;
+	bool WeaponFrozen = Effects.m_FreezeEnd != 0;
+	bool Frozen = WeaponFrozen || Effects.m_LiveFrozen;
+	if(Local && !Character.m_UsesQpi && GameClient()->TClientComponent().IsFastInputActive() && GameClient()->Predict())
+	{
+		const auto &RegularPredicted = ClientData.m_RegularPredicted;
+		WeaponFrozen = RegularPredicted.m_FreezeEnd != 0;
+		Frozen = WeaponFrozen || RegularPredicted.m_LiveFrozen;
 	}
 
 	// TClient

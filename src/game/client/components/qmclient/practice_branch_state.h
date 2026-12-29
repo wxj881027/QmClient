@@ -271,14 +271,6 @@ inline EQmPracticeTransientFailureAction QmResolvePracticeTransientFailure(int C
 	return ConsecutiveFailures <= GraceTicks ? EQmPracticeTransientFailureAction::HOLD : EQmPracticeTransientFailureAction::DISABLE;
 }
 
-// 服务器暂停恢复时分支时钟整体平移。预测事件队列会随 CopyWorldClean 进入预测
-// 世界，tick 不一起平移的话，平移后的第一帧会把积压事件一次性播出来。
-inline void QmShiftPracticePredictedEventTicks(std::vector<CGameWorld::CPredictedEvent> &vEvents, int TickDelta)
-{
-	for(auto &Event : vEvents)
-		Event.m_Tick += TickDelta;
-}
-
 // 重新 fork 会把分支世界换回服务器世界的开关状态，练习里 /setswitch 的改动会因此
 // 丢失。把旧分支的开关状态搬进新分支：定时开关的结束/更新时间按 tick 差平移，
 // 剩余时长保持不变；无限期开关的 tick 是 0，不平移。开关数量对不上（换图）时整份放弃。
@@ -373,18 +365,5 @@ inline vec2 QmPracticeInterpolatedPosition(const CCharacterCore &Prev, const CCh
 	return mix(Prev.m_Pos, Cur.m_Pos, std::clamp(Intra, 0.0f, 1.0f));
 }
 
-// 重新 fork 出来的是新的分支时间线，旧队列整份作废：带进新世界的事件要么
-// 属于已经播过的时间线，要么带着对不上的 tick，统一丢掉最安全。
-inline void QmResetPracticePredictedEvents(std::vector<CGameWorld::CPredictedEvent> &vEvents)
-{
-	vEvents.clear();
-}
-
-// 重开练习世界会连同快照初刻的事件队列一起回来。那些事件对应的 tick 早已
-// 被屏障盖过，留着会在下一帧集中播放（连续开火声），必须按屏障摘掉。
-inline void QmDropPracticePredictedEventsUntil(std::vector<CGameWorld::CPredictedEvent> &vEvents, int BarrierTick)
-{
-	std::erase_if(vEvents, [BarrierTick](const CGameWorld::CPredictedEvent &Event) { return Event.m_Tick <= BarrierTick; });
-}
 
 #endif

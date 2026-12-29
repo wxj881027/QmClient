@@ -42,7 +42,6 @@
 #include "components/qmclient/modes.h"
 #include "components/qmclient/perf_logging.h"
 #include "components/qmclient/perf_mouse.h"
-#include "components/qmclient/predicted_event_queue.h"
 #include "components/qmclient/prediction_smoothing_samples.h"
 #include "components/qmclient/qm_hook_coll_tuning.h"
 #include "components/qmclient/qmclient_utils.h"
@@ -2280,7 +2279,7 @@ void CGameClient::OnConnected()
 	};
 	if(!m_ConnectionResourcePreparation.TryPrepare(PrepareMapLogic, Live))
 		return;
-	m_GameWorld.m_PredictedEvents.clear();
+	m_GameWorld.m_PredictedEvents.Clear();
 	m_RaceHelper.Init(this);
 	LogConnectStage("world_and_race_init");
 
@@ -2349,7 +2348,7 @@ static void DiscardPredictionWorld(CGameWorld &World, bool KeepEvents = false)
 	World.OnModified();
 	World.Clear();
 	if(!KeepEvents)
-		World.m_PredictedEvents.clear();
+		World.m_PredictedEvents.Clear();
 	World.InitSwitchers(0);
 	World.m_GameTick = 0;
 }
@@ -2494,7 +2493,7 @@ void CGameClient::OnReset()
 	for(auto &Teams : m_aConnectionTeams)
 		Teams.Reset();
 	m_GameWorld.Clear();
-	m_GameWorld.m_PredictedEvents.clear();
+	m_GameWorld.m_PredictedEvents.Clear();
 	m_GameWorld.m_WorldConfig.m_InfiniteAmmo = true;
 	if(!m_PredictedWorld.CopyWorld(&m_GameWorld))
 		DiscardPredictionWorld(m_PredictedWorld);
@@ -4045,7 +4044,7 @@ void CGameClient::ProcessEvents()
 	const int EventDummy = g_Config.m_ClDummy;
 	const int EventTick = Client()->GameTick(EventDummy);
 	// 旁观、暂停或没有本地角色时不会运行预测，快照仍需清理已处理的过期记录。
-	QmPruneHandledPredictedEvents(m_PredictedWorld.m_PredictedEvents, EventTick, Client()->GameTickSpeed());
+	m_PredictedWorld.m_PredictedEvents.Prune(EventTick, Client()->GameTickSpeed());
 	if(m_SuppressEvents)
 		return;
 
@@ -5924,6 +5923,8 @@ void CGameClient::OnPredict()
 	if(Qpi && !ReuseFastInput)
 		m_QpiFrame.Invalidate();
 	auto PreInputs = PredictionPreInputs();
+	auto QpiAdvance = m_QpiClock.BeginAdvance();
+	const int FirstProbeTick = Qpi ? m_QpiClock.FirstProbeTick(FinalTickRegular) : FinalTickRegular;
 	float Divergence = 0.0f;
 	bool RealPredTick = false;
 	double PrevCopyMs = 0.0;
@@ -5994,7 +5995,8 @@ void CGameClient::OnPredict()
 		// 比较已提交边沿与实时预览。保持上一份真实输入一拍，分身只在复制移动时一起延后。
 		bool CompareQpi = false;
 		const int QpiDummyId = pDummyChar ? pDummyChar->GetCid() : -1;
-		if(Qpi && Tick >= FinalTickRegular)
+		const bool ProbeTick = Qpi && Tick >= FirstProbeTick;
+		if(ProbeTick)
 		{
 			const auto *pHeld = Inputs.Get(Tick - 1);
 			const auto *pHeldDummy = DummyInputs && g_Config.m_ClDummyCopyMoves && !g_Config.m_ClDummyHammer ?
@@ -6009,7 +6011,7 @@ void CGameClient::OnPredict()
 		CCharacterInteractions *pContacts = nullptr;
 		if(CaptureQpi)
 			pContacts = &m_QpiFrame.Begin(FinalTickRegular, m_Snap.m_LocalClientId);
-		else if(Qpi && Tick == FinalTickRegular)
+		else if(ProbeTick)
 			pContacts = &m_QpiFrame.BeginRegular(Tick, m_Snap.m_LocalClientId);
 		CGameWorld::CInteractionScope InteractionScope(World, pContacts);
 		// Disable predicted events during fast input overrun ticks because these ticks are not real.
@@ -6030,8 +6032,16 @@ void CGameClient::OnPredict()
 		World.m_WorldConfig.m_PredictEvents = TempPredEventState;
 		if(CompareQpi)
 			Divergence = std::max(Divergence, m_QpiBranch.Difference(World, m_Snap.m_LocalClientId));
-		if(Qpi && Tick == FinalTickRegular && (CompareQpi || m_QpiBranch.TrackingHook()))
-			m_QpiBranch.ObserveHook(World, m_Snap.m_LocalClientId, QpiDummyId, pInputData, CompareQpi);
+		if(ProbeTick && !CaptureQpi)
+		{
+			if(CompareQpi || m_QpiBranch.TrackingHook())
+				m_QpiBranch.ObserveHook(World, m_Snap.m_LocalClientId, QpiDummyId, pInputData, CompareQpi);
+			if(Tick < FinalTickRegular)
+			{
+				m_QpiClock.Advance(QpiAdvance, Tick, Divergence);
+				Divergence = 0.0f;
+			}
+		}
 		if(Tick <= FinalTickRegular)
 		{
 			HandleRandomGrenadeEmoteOnHit(pLocalChar, 0);
@@ -6056,6 +6066,10 @@ void CGameClient::OnPredict()
 					Future.m_Effects = SSceneCharacterEffects::Capture(Core);
 					Future.m_Frozen = pChar->m_FreezeTime != 0;
 					Future.m_Dead = pChar->m_PredictedDead;
+					Future.m_TuneZone = pChar->GetOverriddenTuneZone();
+					if(const auto *pRegular = m_PredictedWorld.GetCharacterById(i))
+						Future.m_PreviousRescuer = pRegular->Rescuer();
+					Future.m_Rescuer = pChar->Rescuer();
 					m_QpiFrame.Capture(i, m_aClients[i].m_PrevPredicted.HookedPlayer(), m_aClients[i].m_Predicted.HookedPlayer(), Future);
 				}
 				else if(FirstOutcome && pChar != pLocalChar &&
@@ -6398,7 +6412,7 @@ void CGameClient::OnPredict()
 	if(Qpi && !ReuseFastInput)
 	{
 		m_QpiFrame.Publish(FinalTickRegular, m_Snap.m_LocalClientId);
-		m_QpiClock.Publish(FinalTickRegular, Divergence);
+		m_QpiClock.Publish(FinalTickRegular, Divergence, QpiAdvance);
 	}
 	m_PreviousPrediction.ConfirmView();
 	if(TrackPrefix && m_PredictedWorld.CanResumePrediction(m_GameWorld, Context.m_TickSpeed))
@@ -7597,7 +7611,7 @@ void CGameClient::UpdatePrediction()
 	// 源世界已清理。撤销旧预测和本轮写入的平滑采样，镜头和绘制回退到服务器快照。
 	m_PredictedTick = PREDICTION_SNAPSHOT_UNAVAILABLE;
 	m_PredictedDummyId = -1;
-	m_GameWorld.m_PredictedEvents.clear();
+	m_GameWorld.m_PredictedEvents.Clear();
 	m_PreviousPrediction.Clear();
 	m_LastActive.reset();
 	m_SmoothedPlayers.reset();
@@ -7747,7 +7761,10 @@ void CGameClient::UpdateRenderedCharacters()
 			} }, pAhead ? &pAhead->m_Core : nullptr);
 		Frame.m_UsesQpi = pQpi != nullptr;
 		if(pAhead)
+		{
 			Frame.m_AheadEffects = pAhead->m_Effects;
+			Frame.m_AheadTuneZone = pAhead->m_TuneZone;
+		}
 		const auto SnapshotPos = [&] {
 			return Spectator ? m_SpectatorInterpolation.Position(Frame.m_Prev, Frame.m_Cur) : ServerPosition(i, Intra);
 		};
@@ -7757,6 +7774,12 @@ void CGameClient::UpdateRenderedCharacters()
 		else
 		{
 			Frame.m_PredictedDead = !IsPracticeParticipant && (pAhead ? pAhead->m_Dead : pChar->m_PredictedDead) && m_PredictedTick == PredTick;
+			if(!Local && pQpi && pLinked && pQpi->Rescued(Frame.m_Ahead) && Snap.m_HasExtendedData &&
+				m_PredictedWorld.m_WorldConfig.m_PredictFreeze)
+			{
+				const auto Effects = Frame.Effects(Player.m_Predicted);
+				Frame.PublishRescue(Snap.m_ExtendedData.m_FreezeEnd, Effects.m_FreezeEnd, pAhead ? pAhead->m_Weapon : pChar->GetActiveWeapon());
+			}
 
 			// 武器与挥锤相位不在核心字段里，Write 不会带上；练习参与者的这两项
 			// 必须来自分支角色。旁观/暂停时反向预测不再接管，否则渲染会一直沿用
@@ -7869,11 +7892,18 @@ void CGameClient::UpdateRenderedCharacters()
 
 void CGameClient::HandlePredictedEvents(const int Tick)
 {
+	auto &Events = m_PredictedWorld.m_PredictedEvents;
+	if(!Events.HasDue(Tick))
+	{
+		Events.Prune(Tick, Client()->GameTickSpeed());
+		return;
+	}
+
 	// 与查看模式回放、练习录制共用同一份音效门控：三处判定一致，
 	// 同一条线路才不会在游玩/练习/回放里播出不同的声音。
 	const SQmFocusModeDecisions Focus = GetQmFocusModeDecisions();
 
-	QmProcessPredictedEvents(m_PredictedWorld.m_PredictedEvents, Tick, Client()->GameTickSpeed(), [this, &Focus](const CGameWorld::CPredictedEvent &Event) {
+	Events.Process(Tick, Client()->GameTickSpeed(), [this, &Focus](const CGameWorld::CPredictedEvent &Event) {
 		if(Event.m_EventId == NETEVENTTYPE_SOUNDWORLD)
 		{
 			if(!QmShouldPlayWorldSound(Event.m_ExtraInfo, g_Config.m_SndGame, Focus.m_AirJump.m_PlaySound,

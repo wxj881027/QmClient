@@ -355,7 +355,7 @@ void CCharacter::FireWeapon()
 
 			pTarget->TakeDamage(Force, g_pData->m_Weapons.m_Hammer.m_pBase->m_Damage,
 				GetCid(), m_Core.m_ActiveWeapon);
-			pTarget->Unfreeze();
+			pTarget->Unfreeze(GetCid());
 
 			Hits++;
 
@@ -1215,22 +1215,8 @@ void CCharacter::DDRaceTick()
 
 	HandleTuneLayer();
 
-	// check if the tee is in any type of freeze
-	int Index = Collision()->GetPureMapIndex(m_Pos);
-	const int aTiles[] = {
-		Collision()->GetTileIndex(Index),
-		Collision()->GetFrontTileIndex(Index),
-		Collision()->GetSwitchType(Index)};
-	m_Core.m_IsInFreeze = false;
-	for(const int Tile : aTiles)
-	{
-		if(Tile == TILE_FREEZE || Tile == TILE_DFREEZE || Tile == TILE_LFREEZE || Tile == TILE_DEATH)
-		{
-			m_Core.m_IsInFreeze = true;
-			break;
-		}
-	}
-	m_Core.m_IsInFreeze |= Collision()->HasQmAxiomQuadPenalty(m_Pos);
+	// 中心判定包含开关和动态区域，四角仍只检查原有的死亡格。
+	m_Core.m_IsInFreeze = Collision()->HasPenaltyAt(m_Pos);
 	if(m_Core.m_IsInFreeze && IsGrounded())
 	{
 		m_FreezeAccumulation = std::min(m_FreezeAccumulation + 1, g_Config.m_QmUnfreezeLagDelayTicks);
@@ -1322,6 +1308,7 @@ bool CCharacter::Freeze(int Seconds)
 	// 核心结束 tick 保持原 int 字段，无法表示时不发布半份冻结状态。
 	if(!m_Core.m_DeepFrozen && !QmTickShift::CanShift(GameWorld()->GameTick(), FreezeTicks))
 		return false;
+	m_Rescuer = -1;
 	m_FreezeTime = FreezeTicks;
 	m_Core.m_FreezeStart = GameWorld()->GameTick();
 	m_Core.m_FreezeEnd = m_Core.m_DeepFrozen ? -1 : static_cast<int>(static_cast<int64_t>(GameWorld()->GameTick()) + FreezeTicks);
@@ -1333,7 +1320,7 @@ bool CCharacter::Freeze()
 	return Freeze(g_Config.m_SvFreezeDelay);
 }
 
-bool CCharacter::Unfreeze()
+bool CCharacter::Unfreeze(int Rescuer)
 {
 	if(m_FreezeTime > 0)
 	{
@@ -1342,6 +1329,7 @@ bool CCharacter::Unfreeze()
 		m_FreezeTime = 0;
 		m_Core.m_FreezeStart = 0;
 		m_Core.m_FreezeEnd = m_Core.m_DeepFrozen ? -1 : 0;
+		m_Rescuer = !m_Core.m_DeepFrozen && Rescuer != GetCid() && Rescuer >= 0 && Rescuer < MAX_CLIENTS ? Rescuer : -1;
 		if(GameWorld()->m_WorldConfig.m_PredictDDRace)
 			m_FrozenLastTick = true;
 		return true;
@@ -1516,6 +1504,7 @@ void CCharacter::ResetPrediction()
 	m_Core.m_HookHitDisabled = false;
 	m_Core.m_CollisionDisabled = false;
 	m_NumInputs = 0;
+	m_Rescuer = -1;
 	m_FreezeTime = 0;
 	m_Core.m_FreezeStart = 0;
 	m_Core.m_IsInFreeze = false;
@@ -1548,6 +1537,7 @@ void CCharacter::Read(CNetObj_Character *pChar, CNetObj_DDNetCharacter *pExtende
 	CQmAxiomQuadTimeScope QuadTime(Collision(), GameWorld()->GameTick(), GameWorld()->GameTickSpeed());
 	// 服务端快照替换钩子位置；世界复制则保留各自的局部锚点。
 	m_QmAxiomHookQuad = -1;
+	m_Rescuer = -1;
 	m_PredictedDead = false;
 	m_PracticeMode = pExtended && (pExtended->m_Flags & CHARACTERFLAG_PRACTICE_MODE);
 	m_Core.Read((const CNetObj_CharacterCore *)pChar);
@@ -1829,8 +1819,7 @@ void CCharacter::HandleQmAxiomQuads()
 	}
 	bool Refill = false;
 	// 按组、图层和四边形顺序处理全部命中，后续解冻层可以覆盖冻结。
-	for(int Tile : Collision()->GetQmAxiomQuadTiles(m_Pos))
-	{
+	Collision()->VisitQmAxiomQuadTiles(m_Pos, [this, &Refill](int Tile) {
 		if(Tile == TILE_FREEZE && !m_Core.m_Super && !m_Core.m_Invincible && !m_Core.m_DeepFrozen)
 			Freeze();
 		else if(Tile == TILE_UNFREEZE && !m_Core.m_DeepFrozen)
@@ -1866,6 +1855,6 @@ void CCharacter::HandleQmAxiomQuads()
 			}
 		}
 		// QKill 与 QFinish 可供碰撞查询，死亡和过关仍由服务端确认。
-	}
+	});
 	m_LastQmAxiomRefillJumps = Refill;
 }

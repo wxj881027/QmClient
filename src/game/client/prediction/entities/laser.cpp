@@ -93,7 +93,7 @@ bool CLaser::HitCharacter(vec2 From, vec2 To)
 	}
 	else if(m_Type == WEAPON_LASER)
 	{
-		pHit->Unfreeze();
+		pHit->Unfreeze(pOwnerChar ? pOwnerChar->GetCid() : -1);
 	}
 	return true;
 }

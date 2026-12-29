@@ -22,6 +22,11 @@ public:
 		SSceneCharacterEffects m_Effects;
 		bool m_Frozen;
 		bool m_Dead;
+		int m_TuneZone = 0;
+		int m_PreviousRescuer = -1;
+		int m_Rescuer = -1;
+
+		bool Rescued(bool Ahead) const { return (Ahead ? m_Rescuer : m_PreviousRescuer) >= 0; }
 	};
 
 private:
@@ -63,6 +68,9 @@ public:
 	{
 		m_aCharacters[Id] = Character;
 		m_Present.set(Id);
+		// 救援可能早于常规末拍。仅预览命中时关联两人的运动，解冻外观仍按当前区间选择。
+		m_Interactions.Link(Id, Character.m_PreviousRescuer);
+		m_Interactions.Link(Id, Character.m_Rescuer);
 		m_Interactions.Link(Id, PreviousTarget);
 		m_Interactions.Link(Id, CurrentTarget);
 		m_Interactions.Link(Id, Character.m_Core.m_HookedPlayer);

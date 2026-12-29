@@ -49,10 +49,10 @@ namespace
 			Source.m_GameTick = 200;
 			Source.EditSwitchers().resize(2);
 			Source.EditSwitchers()[1].m_aStatus[0] = true;
-			Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), 11, 200, 3);
+			Source.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), 11, 200, 3});
 			AddPickup(OldParent, 91);
-			OldParent.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(30, 40), 91, 100);
-			OldParent.m_PredictedEvents[0].m_Handled = true;
+			OldParent.m_PredictedEvents.Append({NETEVENTTYPE_EXPLOSION, vec2(30, 40), 91, 100});
+			OldParent.m_PredictedEvents.Process(OldParent.m_PredictedEvents.Entries().front().m_Tick, SERVER_TICK_SPEED, [](const auto &) { return true; });
 			if(!SourceOldCopy.CopyWorld(&Source) || !Destination.CopyWorld(&OldParent) || !DestinationChild.CopyWorld(&Destination))
 				return false;
 			m_pSourceOldCopy = CGameWorld::CEntityIterator(&SourceOldCopy, CGameWorld::ENTTYPE_PICKUP).Next();
@@ -80,9 +80,9 @@ namespace
 			EXPECT_EQ(m_pDestination->m_pChild, m_pDestinationChild);
 			EXPECT_EQ(m_pDestinationChild->m_pParent, m_pDestination);
 			EXPECT_EQ(Destination.m_GameTick, 100);
-			ASSERT_EQ(Destination.m_PredictedEvents.size(), 1u);
-			EXPECT_EQ(Destination.m_PredictedEvents[0].m_Id, 91);
-			EXPECT_TRUE(Destination.m_PredictedEvents[0].m_Handled);
+			ASSERT_EQ(Destination.m_PredictedEvents.Entries().size(), 1u);
+			EXPECT_EQ(Destination.m_PredictedEvents.Entries()[0].m_Id, 91);
+			EXPECT_TRUE(Destination.m_PredictedEvents.Entries()[0].m_Handled);
 			for(int Id = 0; Id < 2; Id++)
 			{
 				EXPECT_EQ(Source.GetCharacterById(Id), m_apCharacters[Id]);
@@ -123,11 +123,11 @@ TEST(PredictionWorldCopyFailure, EventAllocationFailurePreservesOldHistoryAndLin
 	ASSERT_TRUE(State.Prepare());
 	State.Source.EditSwitchers().clear();
 	// 目的世界已有一条事件，增至两条以实际触发准备阶段扩容。
-	State.Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, 201);
+	State.Source.m_PredictedEvents.Append({NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, 201});
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 0));
 	State.ExpectUnchanged();
-	ASSERT_EQ(State.Source.m_PredictedEvents.size(), 2u);
-	EXPECT_EQ(State.Source.m_PredictedEvents[0].m_Id, 11);
+	ASSERT_EQ(State.Source.m_PredictedEvents.Entries().size(), 2u);
+	EXPECT_EQ(State.Source.m_PredictedEvents.Entries()[0].m_Id, 11);
 }
 
 TEST(PredictionWorldCopyFailure, FirstEntityAllocationFailureIsReportedWithoutNullWrite)
@@ -135,7 +135,7 @@ TEST(PredictionWorldCopyFailure, FirstEntityAllocationFailureIsReportedWithoutNu
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
 	State.Source.EditSwitchers().clear();
-	State.Source.m_PredictedEvents.clear();
+	State.Source.m_PredictedEvents.Clear();
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 0));
 	State.ExpectUnchanged();
 }
@@ -145,7 +145,7 @@ TEST(PredictionWorldCopyFailure, LaterEntityFailureReclaimsCandidateWithoutDetac
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
 	State.Source.EditSwitchers().clear();
-	State.Source.m_PredictedEvents.clear();
+	State.Source.m_PredictedEvents.Clear();
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 1));
 	State.ExpectUnchanged();
 }
@@ -155,7 +155,7 @@ TEST(PredictionWorldCopyFailure, CleanCopyFailurePreservesDestinationParentAndCh
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
 	State.Source.EditSwitchers().clear();
-	State.Source.m_PredictedEvents.clear();
+	State.Source.m_PredictedEvents.Clear();
 	EXPECT_FALSE(FailCopy(State.Destination, State.Source, 1, true));
 	State.ExpectUnchanged();
 }
@@ -191,7 +191,7 @@ TEST(PredictionWorldCopyFailure, EveryPreparationAllocationCanFailWithoutPublish
 		ASSERT_TRUE(State.Prepare());
 		// 目的世界已经持有一个可复用拾取物槽和一条事件。扩大来源以覆盖这两类新增分配。
 		AddPickup(State.Source, 3);
-		State.Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, 201);
+		State.Source.m_PredictedEvents.Append({NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, 201});
 		bool Result;
 		bool Triggered;
 		{
@@ -218,10 +218,10 @@ TEST(PredictionWorldCopyFailure, CleanCopyKeepsEventHistoryAndSwitchersWithoutPa
 	CScenario State;
 	ASSERT_TRUE(State.Prepare());
 	ASSERT_TRUE(State.Destination.CopyWorldClean(&State.Source));
-	ASSERT_EQ(State.Destination.m_PredictedEvents.size(), 1u);
-	EXPECT_EQ(State.Destination.m_PredictedEvents[0].m_Id, 11);
-	EXPECT_EQ(State.Destination.m_PredictedEvents[0].m_ExtraInfo, 3);
-	EXPECT_FALSE(State.Destination.m_PredictedEvents[0].m_Handled);
+	ASSERT_EQ(State.Destination.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_EQ(State.Destination.m_PredictedEvents.Entries()[0].m_Id, 11);
+	EXPECT_EQ(State.Destination.m_PredictedEvents.Entries()[0].m_ExtraInfo, 3);
+	EXPECT_FALSE(State.Destination.m_PredictedEvents.Entries()[0].m_Handled);
 	ASSERT_EQ(State.Destination.Switchers().size(), 2u);
 	EXPECT_TRUE(State.Destination.Switchers()[1].m_aStatus[0]);
 	EXPECT_EQ(State.Destination.m_pParent, nullptr);
@@ -242,8 +242,8 @@ TEST(PredictionWorldCopyFailure, EqualSizeReplacementReusesStorageAndDetachesOld
 	First.EditSwitchers().resize(2);
 	Second.EditSwitchers().resize(2);
 	Second.EditSwitchers()[1].m_aStatus[0] = true;
-	First.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), 1, 100, 3);
-	Second.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(30, 40), 2, 200);
+	First.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), 1, 100, 3});
+	Second.m_PredictedEvents.Append({NETEVENTTYPE_EXPLOSION, vec2(30, 40), 2, 200});
 	ASSERT_TRUE(Destination.CopyWorld(&First));
 	ASSERT_TRUE(Child.CopyWorld(&Destination));
 	auto *pChild = Child.GetEntity(1, CGameWorld::ENTTYPE_PICKUP);
@@ -271,8 +271,8 @@ TEST(PredictionWorldCopyFailure, EqualSizeReplacementReusesStorageAndDetachesOld
 	EXPECT_NE(Destination.GetCharacterById(4), nullptr);
 	ASSERT_EQ(Destination.Switchers().size(), 2u);
 	EXPECT_TRUE(Destination.Switchers()[1].m_aStatus[0]);
-	ASSERT_EQ(Destination.m_PredictedEvents.size(), 1u);
-	EXPECT_EQ(Destination.m_PredictedEvents.front().m_Id, 2);
+	ASSERT_EQ(Destination.m_PredictedEvents.Entries().size(), 1u);
+	EXPECT_EQ(Destination.m_PredictedEvents.Entries().front().m_Id, 2);
 }
 
 TEST(PredictionWorldCopyFailure, ExtraPredictionReservesOnlyTheRequestedCharacter)
@@ -341,8 +341,8 @@ TEST(PredictionWorldCopyFailure, FailedEventSyncLeavesRenderTimesPendingForRetry
 	auto *pCopy = Regular.GetEntity(8, CGameWorld::ENTTYPE_PICKUP);
 	ASSERT_NE(pCopy, nullptr);
 	pSource->SetLastRenderTick(97);
-	Regular.m_PredictedEvents.emplace_back(NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, Regular.GameTick());
-	Regular.m_PredictedEvents.back().m_Handled = true;
+	Regular.m_PredictedEvents.Append({NETEVENTTYPE_EXPLOSION, vec2(24, 16), 12, Regular.GameTick()});
+	Regular.m_PredictedEvents.Process(Regular.m_PredictedEvents.Entries().front().m_Tick, SERVER_TICK_SPEED, [](const auto &) { return true; });
 	bool Result, Failed;
 	{
 		CPredictionAllocationFailure Failure;
@@ -459,13 +459,13 @@ TEST(PredictionWorldCopyFailure, QuietFrameDoesNotDiscardCapacityForTheNextEvent
 {
 	CPredictionTestWorld Source, Destination;
 	for(int Id = 0; Id < 8; ++Id)
-		Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), Id, 101, 3);
+		Source.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, vec2(10, 20), Id, 101, 3});
 	ASSERT_TRUE(Destination.CopyWorld(&Source));
-	Source.m_PredictedEvents.clear();
+	Source.m_PredictedEvents.Clear();
 	ASSERT_TRUE(Destination.CopyWorld(&Source));
-	EXPECT_TRUE(Destination.m_PredictedEvents.empty());
+	EXPECT_TRUE(Destination.m_PredictedEvents.Entries().empty());
 	for(int Id = 0; Id < 8; ++Id)
-		Source.m_PredictedEvents.emplace_back(NETEVENTTYPE_SOUNDWORLD, vec2(30, 40), Id, 103, 4);
+		Source.m_PredictedEvents.Append({NETEVENTTYPE_SOUNDWORLD, vec2(30, 40), Id, 103, 4});
 	bool Result, Allocated;
 	{
 		CPredictionAllocationFailure Failure;
@@ -474,9 +474,9 @@ TEST(PredictionWorldCopyFailure, QuietFrameDoesNotDiscardCapacityForTheNextEvent
 	}
 	ASSERT_TRUE(Result);
 	EXPECT_FALSE(Allocated);
-	ASSERT_EQ(Destination.m_PredictedEvents.size(), 8u);
-	EXPECT_EQ(Destination.m_PredictedEvents.back().m_Id, 7);
-	EXPECT_EQ(Destination.m_PredictedEvents.back().m_Tick, 103);
+	ASSERT_EQ(Destination.m_PredictedEvents.Entries().size(), 8u);
+	EXPECT_EQ(Destination.m_PredictedEvents.Entries().back().m_Id, 7);
+	EXPECT_EQ(Destination.m_PredictedEvents.Entries().back().m_Tick, 103);
 }
 
 TEST(PredictionWorldCopyFailure, LargePickupCopiesGrowInBatchesWithoutChangingTheListOrder)

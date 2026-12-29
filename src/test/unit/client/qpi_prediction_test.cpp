@@ -291,3 +291,83 @@ TEST(QpiClock, StableSamplesRecoverAtTheSameRateWithSparseRepliesAndSnapshots)
 	}
 	EXPECT_GT(Sparse.Lead(1.0f), 0.98f);
 }
+
+TEST(QpiFrame, RescueLinksLastUntilCorrectionButOnlyTheDisplayedIntervalCanRevealTheWeapon)
+{
+	CQpiFrame Frame;
+	CQpiFrame::SCharacter Target{};
+	Target.m_Core.m_HookedPlayer = -1;
+	Target.m_Rescuer = 5;
+	const auto Publish = [&] {
+		Frame.Begin(141, 5);
+		Frame.Capture(7, -1, -1, Target);
+		Frame.Publish(141, 5);
+		return Frame.Find(7, false);
+	};
+	auto *pLinked = Publish();
+	ASSERT_NE(pLinked, nullptr);
+	EXPECT_FALSE(pLinked->Rescued(false));
+	EXPECT_TRUE(pLinked->Rescued(true));
+
+	Target.m_PreviousRescuer = 5;
+	Target.m_Rescuer = -1;
+	pLinked = Publish();
+	ASSERT_NE(pLinked, nullptr);
+	EXPECT_TRUE(pLinked->Rescued(false));
+	EXPECT_FALSE(pLinked->Rescued(true));
+	Target.m_PreviousRescuer = -1;
+	EXPECT_EQ(Publish(), nullptr);
+	ASSERT_NE(Frame.Find(7, true), nullptr);
+	EXPECT_FALSE(Frame.Find(7, true)->Rescued(false));
+}
+
+TEST(QpiClock, CatchUpAppliesShortHookRiskAtTheOriginalTickAndCommitsOnlyAfterSuccess)
+{
+	CQpiClock Timely, Delayed;
+	for(auto *pClock : {&Timely, &Delayed})
+	{
+		pClock->Bind(0, 1, 400);
+		EXPECT_EQ(pClock->FirstProbeTick(405), 405);
+		pClock->Publish(405, 0.0f);
+	}
+	const float Original = Delayed.Lead(1.0f);
+	EXPECT_EQ(Delayed.FirstProbeTick(405), 405);
+	EXPECT_EQ(Delayed.FirstProbeTick(410), 406);
+	auto Pending = Delayed.BeginAdvance();
+	for(int Tick = 406; Tick < 410; ++Tick)
+	{
+		const float Risk = Tick == 407 ? 1.0f : 0.0f;
+		Timely.Publish(Tick, Risk);
+		Delayed.Advance(Pending, Tick, Risk);
+		EXPECT_EQ(Delayed.Lead(1.0f), Original);
+	}
+	EXPECT_EQ(Delayed.FirstProbeTick(410), 406);
+	Timely.Publish(410, 0.0f);
+	Delayed.Publish(410, 0.0f, Pending);
+	EXPECT_LT(Timely.Lead(1.0f), Original);
+	for(float Phase : {0.0f, 0.25f, 0.75f, 1.0f})
+		EXPECT_FLOAT_EQ(Delayed.Lead(Phase), Timely.Lead(Phase));
+	EXPECT_EQ(Delayed.FirstProbeTick(412), 411);
+	EXPECT_EQ(Delayed.FirstProbeTick(410 + SERVER_TICK_SPEED * 3), 410 + SERVER_TICK_SPEED * 3);
+}
+
+TEST(QpiClock, SnapshotSkippingIdleInputsKeepsLeadRecoveryIndependentOfRenderCadence)
+{
+	CQpiClock Sparse, Timely;
+	for(auto *pClock : {&Sparse, &Timely})
+	{
+		pClock->Bind(0, 1, 20);
+		pClock->ObserveArrival(0, 22, -2);
+		pClock->Publish(22, 1.0f);
+	}
+	for(int Tick = 23; Tick <= 40; ++Tick)
+		Timely.Publish(Tick, 0.0f);
+	Sparse.Publish(40, 0.0f);
+	EXPECT_FLOAT_EQ(Sparse.Lead(0.0f), Timely.Lead(0.0f));
+	EXPECT_FLOAT_EQ(Sparse.Lead(1.0f), Timely.Lead(1.0f));
+	const float BeforeCorrection = Sparse.Lead(0.5f);
+	Sparse.Publish(38, 1.0f);
+	EXPECT_FLOAT_EQ(Sparse.Lead(0.5f), BeforeCorrection);
+	Sparse.Bind(1, 2, 34);
+	EXPECT_EQ(Sparse.FirstProbeTick(39), 39);
+}
