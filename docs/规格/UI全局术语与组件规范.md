@@ -761,6 +761,12 @@ DDNet 原生 UI（`src/game/client/ui.cpp`、`ui_listbox.cpp`、`menus*.cpp` 的
 - 唯一实现：`SystemMediaControls::PickMediaSession` / `MediaTimelineLooksStale` / `ESessionActivity`（`system_media_controls.h`）；Windows SMTC 后端在 `ThreadMain` 里枚举 `GetSessions()` 后调用，MPRIS 后端本来就是同一套优先级。
 - 禁止的反面写法：只信 `Manager.GetCurrentSession()`（浏览器的会话在视频停下后仍会占着「当前」，要等下一次媒体事件、典型是切歌，才让位）；按会话列表顺序取第一个（顺序不保证）；把「时间轴停住」直接当成暂停画出来（会误伤不上报时间轴的播放器）。
 
+#### 计分板音量刻度（Scoreboard volume scale）
+
+- 定义：计分板右侧媒体栏在刻度上方显示百分比，已调音量从下向上点亮。当前音量对应一根带柔光的长刻度，附近短刻度在悬停和拖动时伸长。播放器不支持调节时显示 `--` 和暗刻度。
+- 唯一实现：`components/qmclient/scoreboard_media_controls.h` 的 `QmScoreboardVolumeLayout` 和 `QmScoreboardVolumeScale` 提供命中区与刻度几何，`CQmScoreboardMediaControls::Render` 处理点击、拖动和悬停滚轮微调。刻度使用 `ui_token::scoreboard_volume` 与面板自适应前景色。
+- 禁止的反面写法：按刻度数量限制可调音量档位，用动画位置计算音量，或在指针离开刻度区后继续接收滚轮事件。
+
 ### 3.12g 行列表行与文件树（list row / tree row）
 
 - 定义：`CListBox` 之外**自带行反馈的独立行组件**，一行 = 行胶囊底 + 可选前导图标 + 主文本 + 可选行尾文字；同一条目可多层嵌套，形成「根目录 → 子目录 → 文件」的树。层级缩进、主文本省略号、行尾列宽都由组件自己负责，调用点只给语义（层级、图标、行尾串）。
