@@ -236,7 +236,7 @@ public:
 	uint64_t ViewGeneration() const { return m_ViewGeneration; }
 	std::optional<SDemoSliceSegment> ViewDemoBounds() const { return m_ViewDemoBounds; }
 	std::shared_ptr<const void> ViewDemoSourceOwner() const;
-	bool ViewMemberRenderInfo(int Index, CTeeRenderInfo *pInfo) const;
+	const CTeeRenderInfo *ViewMemberRenderInfo(int Index) const;
 	bool ViewMemberPosition(int Index, vec2 *pPosition) const;
 	// 回放成绩 HUD 状态快照（false = 当前无可用播放状态）
 	bool GetViewState(SViewState &Out) const;

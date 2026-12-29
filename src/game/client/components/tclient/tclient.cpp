@@ -1767,7 +1767,8 @@ void CTClient::CheckFriendOnline()
 
 	// 扫描结果发布前不会读取离线记录。保留这段时间观察到的最晚时刻，
 	// 即使本地时钟回退，也不让本应到期的旧记录压掉一条新通知。
-	m_FriendPruneThrough = std::max(m_FriendPruneThrough, Now);
+	const float SeenAt = static_cast<float>(Now);
+	m_FriendPruneThrough = std::max(m_FriendPruneThrough, SeenAt);
 
 	const bool IgnoreClan = IgnoreClanSetting != 0;
 	if(pServerBrowser->IsGettingServerlist() || pServerBrowser->IsServerlistError())
@@ -1788,8 +1789,8 @@ void CTClient::CheckFriendOnline()
 	}
 	// 仅在同一来源的整轮扫描后提交快照，首次看到某服务器时只建立静默基线。
 	m_FriendOnlineNotifier.Prune(m_FriendPruneThrough);
-	m_FriendPruneThrough = Now;
-	m_FriendOnlineNotifier.Update(pSnapshot->m_vFriends, pSnapshot->m_AvailableServers, Now, [&](const qm_friend_notify::CFriend &Friend) {
+	m_FriendPruneThrough = SeenAt;
+	m_FriendOnlineNotifier.Update(pSnapshot->m_vFriends, pSnapshot->m_AvailableServers, SeenAt, [&](const qm_friend_notify::CFriend &Friend) {
 		char aBuf[256];
 		const char *pMap = Friend.m_Map.empty() ? Localize("Unknown") : Friend.m_Map.c_str();
 		str_format(aBuf, sizeof(aBuf), Localize("Your friend %s is online and currently on map %s!"), Friend.m_Name.c_str(), pMap);

@@ -55,21 +55,21 @@ namespace qm_spectator_layout
 		return Result;
 	}
 
-	inline void FitTeeToRow(CTeeRenderInfo &Info, float RowHeight)
+	inline void FitTeeToRow(STeeDrawInfo &Info, float RowHeight)
 	{
 		const CAnimState *pIdle = CAnimState::GetIdle();
 		float RenderedHeight;
-		if(Info.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY).IsValid())
+		if(Info.m_Skin.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY).IsValid())
 			RenderedHeight = Info.m_Size * 1.24f;
 		else
 		{
 			vec2 Offset, BodyOffset;
 			float BodyWidth, BodyHeight;
-			CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, &Info, Offset);
-			CRenderTools::GetRenderTeeBodySize(pIdle, &Info, BodyOffset, BodyWidth, BodyHeight);
-			float AnimScale, BaseSize, BodyScale;
-			CRenderTools::GetRenderTeeAnimScaleAndBaseSize(&Info, AnimScale, BaseSize);
-			CRenderTools::GetRenderTeeBodyScale(BaseSize, BodyScale);
+			CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, Info, Offset);
+			CRenderTools::GetRenderTeeBodySize(pIdle, Info, BodyOffset, BodyWidth, BodyHeight);
+			const float AnimScale = Info.AnimScale();
+			float BodyScale;
+			CRenderTools::GetRenderTeeBodyScale(Info.m_Size, BodyScale);
 			const float BodyTop = pIdle->GetBody()->m_Y * AnimScale - 32.0f * BodyScale + BodyOffset.y;
 			RenderedHeight = -2.0f * (BodyTop + Offset.y);
 		}

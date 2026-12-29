@@ -180,7 +180,7 @@ private:
 		char m_aPlayerName[MAX_NAME_LENGTH] = "";
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
-		bool m_LocalTitleAuthor = false;
+		bool m_LocalAuthor = false;
 		SQmTitleAppearance m_TitleAppearance;
 		ColorRGBA m_NameColor;
 	};
@@ -204,7 +204,7 @@ private:
 		char m_aWhisperPeer[MAX_NAME_LENGTH] = "";
 		char m_aQmTitle[QM_TITLE_TEXT_SIZE] = "";
 		bool m_DeveloperBadge = false;
-		bool m_LocalTitleAuthor = false;
+		bool m_LocalAuthor = false;
 		SQmTitleAppearance m_TitleAppearance;
 		char m_aText[MAX_LINE_LENGTH];
 		// 合并比较保留内置显示过滤前的文本，避免不同原文都变成星号后合并。

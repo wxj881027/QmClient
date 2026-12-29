@@ -268,15 +268,13 @@ public:
 		return pBuf[0] != '\0';
 	}
 
-	// 旁观 HUD 读取回放成员的真实皮肤，不借用同 ID 的服务器玩家。
-	bool GetGhostRenderInfo(int Slot, CTeeRenderInfo *pInfo) const
+	// 回放成员和服务器玩家可有相同编号。仅在当前绘制中借用，不跨槽位卸载保留。
+	const CTeeRenderInfo *GetGhostRenderInfo(int Slot) const
 	{
 		if(Slot < 0 || Slot >= MAX_ACTIVE_GHOSTS || m_aActiveGhosts[Slot].Empty())
-			return false;
-		if(!m_aActiveGhosts[Slot].m_pManagedTeeRenderInfo)
-			return false;
-		*pInfo = m_aActiveGhosts[Slot].m_pManagedTeeRenderInfo->TeeRenderInfo();
-		return true;
+			return nullptr;
+		const auto &pSkin = m_aActiveGhosts[Slot].m_pManagedTeeRenderInfo;
+		return pSkin ? &pSkin->TeeRenderInfo() : nullptr;
 	}
 
 	int FreeSlots() const;

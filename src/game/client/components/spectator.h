@@ -36,11 +36,11 @@ namespace qm_spectator_layout
 		float m_OffsetY = 0.0f;
 
 	public:
-		float Apply(CTeeRenderInfo &Info, float RowHeight)
+		float Apply(STeeDrawInfo &Info, float RowHeight)
 		{
-			const auto &Body = Info.m_SkinMetrics.m_Body;
-			const auto &Feet = Info.m_SkinMetrics.m_Feet;
-			const bool Sixup = Info.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY).IsValid();
+			const auto &Body = Info.m_Skin.m_SkinMetrics.m_Body;
+			const auto &Feet = Info.m_Skin.m_SkinMetrics.m_Feet;
+			const bool Sixup = Info.m_Skin.m_aSixup[g_Config.m_ClDummy].PartTexture(protocol7::SKINPART_BODY).IsValid();
 			const SKey Key{Info.m_Size, RowHeight, Sixup, g_Config.m_ClFatSkins != 0,
 				Body.m_OffsetY.m_Value, Body.m_Height.m_Value, Body.m_MaxHeight.m_Value,
 				Feet.m_OffsetY.m_Value, Feet.m_Height.m_Value, Feet.m_MaxHeight.m_Value};
@@ -48,7 +48,7 @@ namespace qm_spectator_layout
 			{
 				FitTeeToRow(Info, RowHeight);
 				vec2 Offset;
-				CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), &Info, Offset);
+				CRenderTools::GetRenderTeeOffsetToRenderedTee(CAnimState::GetIdle(), Info, Offset);
 				m_Size = Info.m_Size;
 				m_OffsetY = Offset.y;
 				m_Key = Key;

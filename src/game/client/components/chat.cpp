@@ -360,7 +360,7 @@ void CChat::CLine::Reset(CChat &This)
 	m_aWhisperPeer[0] = '\0';
 	m_aQmTitle[0] = '\0';
 	m_DeveloperBadge = false;
-	m_LocalTitleAuthor = false;
+	m_LocalAuthor = false;
 	m_TitleAppearance = {};
 	m_EmojiMessage = {};
 	m_LocalOriginalEmojiMask = 0;
@@ -2703,7 +2703,7 @@ void CChat::AddMergedAuthor(CLine &Line, int ClientId)
 	str_copy(Author.m_aPlayerName, GameClient()->m_aClients[ClientId].m_aName);
 	str_copy(Author.m_aQmTitle, GameClient()->m_QmClient.PlayerCustomTitle(ClientId));
 	Author.m_DeveloperBadge = GameClient()->m_QmClient.PlayerHasDeveloperBadge(ClientId);
-	Author.m_LocalTitleAuthor = GameClient()->IsLocalClientId(ClientId);
+	Author.m_LocalAuthor = GameClient()->IsLocalClientId(ClientId);
 	Author.m_TitleAppearance = GameClient()->m_QmClient.PlayerTitleAppearance(ClientId);
 
 	int NameColor = -2;
@@ -3115,7 +3115,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine, bool ForceVisible
 		const auto &LineAuthor = GameClient()->m_aClients[CurrentLine.m_ClientId];
 		str_copy(CurrentLine.m_aQmTitle, GameClient()->m_QmClient.PlayerCustomTitle(CurrentLine.m_ClientId));
 		CurrentLine.m_DeveloperBadge = GameClient()->m_QmClient.PlayerHasDeveloperBadge(CurrentLine.m_ClientId);
-		CurrentLine.m_LocalTitleAuthor = GameClient()->IsLocalClientId(CurrentLine.m_ClientId);
+		CurrentLine.m_LocalAuthor = GameClient()->IsLocalClientId(CurrentLine.m_ClientId);
 		CurrentLine.m_TitleAppearance = GameClient()->m_QmClient.PlayerTitleAppearance(CurrentLine.m_ClientId);
 		char aDisplayName[MAX_NAME_LENGTH];
 		GameClient()->FormatStreamerName(CurrentLine.m_ClientId, aDisplayName, sizeof(aDisplayName));
@@ -3270,7 +3270,7 @@ bool CChat::OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, CQm
 	// 保留消息原始头衔，重新开启本地显示后可以恢复历史消息。
 	const auto VisibleTitle = [&](const auto &Author) {
 		return g_Config.m_QmChatSponsorBadges && QmClient.ShouldShowPlayerTitle(Author.m_ClientId) &&
-				       !(Author.m_LocalTitleAuthor && LocalDeveloperTitle.m_PreferDeveloperBadge) ?
+				       !(Author.m_LocalAuthor && LocalDeveloperTitle.m_PreferDeveloperBadge) ?
 			       Author.m_aQmTitle :
 			       "";
 	};
@@ -3375,7 +3375,7 @@ bool CChat::OnPrepareLines(std::span<const int> Indices, bool ShowLargeArea, CQm
 			if(!g_Config.m_QmChatSponsorBadges || !GameClient()->m_QmClient.ShouldShowPlayerTitle(Author.m_ClientId))
 				return;
 			const char *pTitle = VisibleTitle(Author);
-			const bool DeveloperBadge = Author.m_LocalTitleAuthor ?
+			const bool DeveloperBadge = Author.m_LocalAuthor ?
 							    LocalDeveloperTitle.m_ShowDeveloperBadge && !GameClient()->ShouldHideStreamerIdentity(Author.m_ClientId) :
 							    Author.m_DeveloperBadge;
 			if(QmUseDeveloperBadgeFallback(pTitle, DeveloperBadge, DeveloperBadgeAvailable))
@@ -4707,14 +4707,14 @@ void CChat::OnRender()
 			ExtendBounds(x, RenderY, ChatRect.w - x, LineHeight);
 			if(Line.m_vMergedAuthors.size() <= 1 && !g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
 			{
-				CTeeRenderInfo &TeeRenderInfo = Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
+				STeeDrawInfo TeeRenderInfo(Line.m_pManagedTeeRenderInfo->TeeRenderInfo(), Line.m_LocalAuthor);
 				TeeRenderInfo.m_Size = TeeSize * Line.m_Presentation.m_RenderScale;
 
 				float OffsetTeeY = TeeSize / 2.0f;
 				float FullHeightMinusTee = RowHeight - TeeSize;
 
 				const vec2 TeeCenter(x + AnimOffsetX + (RealMsgPaddingX + TeeSize) / 2.0f, RenderY + Line.m_QmTitleBobPadding + OffsetTeeY + FullHeightMinusTee / 2.0f);
-				RenderTools()->RenderIdleTeeAtCenter(&TeeRenderInfo, TeeCenter, EMOTE_NORMAL, vec2(1, 0.1f), AnimAlpha);
+				RenderTools()->RenderIdleTeeAtCenter(TeeRenderInfo, TeeCenter, EMOTE_NORMAL, vec2(1, 0.1f), AnimAlpha);
 			}
 
 			if(RenderChatEmoji)

@@ -1427,9 +1427,11 @@ std::shared_ptr<const void> CRankGhost::ViewDemoSourceOwner() const
 	return m_pLoadedImport;
 }
 
-bool CRankGhost::ViewMemberRenderInfo(int Index, CTeeRenderInfo *pInfo) const
+const CTeeRenderInfo *CRankGhost::ViewMemberRenderInfo(int Index) const
 {
-	return Index >= 0 && Index < (int)m_vLoadedSlots.size() && GameClient()->m_Ghost.GetGhostRenderInfo(m_vLoadedSlots[Index], pInfo);
+	if(Index < 0 || Index >= (int)m_vLoadedSlots.size())
+		return nullptr;
+	return GameClient()->m_Ghost.GetGhostRenderInfo(m_vLoadedSlots[Index]);
 }
 
 bool CRankGhost::ViewMemberPosition(int Index, vec2 *pPosition) const

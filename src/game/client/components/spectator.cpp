@@ -763,7 +763,7 @@ void CSpectator::OnRender()
 	const float BandRadius = std::min(RoundRadius, LineHeight * 0.5f);
 	const auto TeamAt = [&](int Row) { return RowAt(Row).m_DDTeam; };
 	int ColumnRow = 0;
-	CTeeRenderInfo TeeInfo;
+	std::optional<CTeeRenderInfo> MissingSkin;
 	for(int i = 0; i < DisplayCount; ++i)
 	{
 		// 影子成员从独立列开始，不与任何服务器玩家的队伍色带连在一起。
@@ -1019,17 +1019,15 @@ void CSpectator::OnRender()
 			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 		}
 
-		if(IsGhost)
-		{
-			if(!GameClient()->m_RankGhost.ViewMemberRenderInfo(ClientId, &TeeInfo))
-				TeeInfo = CTeeRenderInfo{};
-		}
-		else
-			TeeInfo = GameClient()->m_aClients[ClientId].m_RenderInfo;
+		const auto *pSkin = IsGhost ? GameClient()->m_RankGhost.ViewMemberRenderInfo(ClientId) :
+					      &GameClient()->m_aClients[ClientId].m_RenderInfo;
+		if(!pSkin && !MissingSkin)
+			MissingSkin.emplace();
+		STeeDrawInfo TeeInfo(pSkin ? *pSkin : *MissingSkin, !IsGhost && ClientId == GameClient()->m_Snap.m_LocalClientId);
 		TeeInfo.m_Size *= TeeSizeMod;
 		const float OffsetY = m_pSelectorCache->m_aTeeFits[i].Apply(TeeInfo, LineHeight);
 		const vec2 Center(CenterX + x + TeeOffsetX, RowRect.y + LineHeight / 2.0f);
-		RenderTools()->RenderTee(CAnimState::GetIdle(), &TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), Center + vec2(0.0f, OffsetY), TeeAlpha);
+		RenderTools()->RenderTee(CAnimState::GetIdle(), TeeInfo, EMOTE_NORMAL, vec2(1.0f, 0.0f), Center + vec2(0.0f, OffsetY), TeeAlpha);
 
 		float IconX = CenterX + x - TeeInfo.m_Size / 2.0f;
 		const float IconY = RowRect.y + (LineHeight - FontSize) / 2.0f;
