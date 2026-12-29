@@ -4,6 +4,7 @@
 
 #include <game/client/prediction/entities/character.h>
 #include <game/client/prediction/entities/projectile.h>
+#include <game/client/prediction/qpi_frame.h>
 #include <game/client/prediction/render_frame.h>
 #include <game/collision.h>
 #include <game/layers.h>
@@ -190,6 +191,97 @@ namespace
 			}
 		};
 	};
+}
+
+TEST_F(PredictionTilePath, SameTickBrakeStaysContinuousWhenGravityRemainderHitsTheFloor)
+{
+	for(int X = 2; X <= 4; ++X)
+		m_Map.SetGameTile(X, 4, TILE_SOLID);
+	Initialize();
+	constexpr int Origin = 112;
+	constexpr int FloorY = 4 * 32 - static_cast<int>(CCharacterCore::PhysicalSize() / 2) - 1;
+	for(int Sign : {-1, 1})
+	{
+		SCOPED_TRACE(Sign);
+		CQpiFrame Frame;
+		auto Publish = [&](int Direction, int Distance) {
+			CRun S(m_Collision, Origin, Origin, FloorY);
+			auto *pCharacter = S.m_pCharacter;
+			const float Gravity = CTuningParams::DEFAULT.m_Gravity;
+			S.m_World.TuningList()->m_Gravity = Gravity;
+			pCharacter->SetRawVelocity(vec2(10 * Sign, Gravity));
+			const auto Start = pCharacter->GetCore();
+			CNetObj_PlayerInput Input{};
+			Input.m_Direction = Direction;
+			Input.m_TargetX = Sign;
+			pCharacter->OnPredictedInput(&Input);
+			pCharacter->Tick();
+			pCharacter->TickDeferred();
+			const auto &End = *pCharacter->Core();
+			ASSERT_EQ(pCharacter->m_PrevPos, Start.m_Pos);
+			ASSERT_EQ(End.m_Pos, vec2(Origin + Distance * Sign, FloorY));
+			ASSERT_EQ(End.m_Vel.y, 0.0f);
+			Frame.Begin();
+			Frame.Track(0, -1, -1, -1, -1, -1);
+			Frame.Publish(100, 0, false, [&](int, auto &Out) {
+				End.Write(&Out.m_Core);
+				Out.m_Weapon = pCharacter->GetActiveWeapon();
+				Out.m_Effects = SSceneCharacterEffects::Capture(End); }, &Start, 0, {&m_Collision, End.m_Tuning.m_Gravity});
+		};
+		Publish(Sign, 10);
+		const float Last = Origin + Sign * 7.5f;
+		EXPECT_FLOAT_EQ(Frame.LocalX(0.75f, Last), Last);
+		Publish(0, 5);
+		EXPECT_FLOAT_EQ(Frame.LocalX(0.75f, Origin + Sign * 3.75f), Last);
+		EXPECT_FLOAT_EQ(Frame.LocalX(0.875f, Origin + Sign * 4.375f), Origin + Sign * 6.25f);
+		const auto *pStop = Frame.Select(0, false).Linked();
+		ASSERT_NE(pStop, nullptr);
+		EXPECT_EQ(pStop->m_Core.m_X, Origin + Sign * 5);
+		EXPECT_EQ(pStop->m_Core.m_VelX, Sign * 5 * 256);
+		EXPECT_EQ(pStop->m_Core.m_Direction, 0);
+		EXPECT_FLOAT_EQ(Frame.LocalX(1.0f, Origin + Sign * 5), Origin + Sign * 5);
+	}
+}
+
+TEST_F(PredictionTilePath, OnlyActualFloorContactAndMatchingGravityCanExtendABrake)
+{
+	m_Map.SetGameTile(3, 4, TILE_NOHOOK);
+	Initialize();
+	constexpr int FloorY = 4 * 32 - static_cast<int>(CCharacterCore::PhysicalSize() / 2) - 1;
+	const auto Brake = [&](int X, int Y, int StartVy, int RunVy, int StopVy, float Gravity) {
+		CNetObj_CharacterCore Start{};
+		Start.m_X = X;
+		Start.m_Y = Y;
+		Start.m_VelX = 10 * 256;
+		Start.m_VelY = StartVy;
+		Start.m_HookedPlayer = -1;
+		auto Run = Start;
+		Run.m_X += 10;
+		Run.m_VelY = RunVy;
+		Run.m_Direction = 1;
+		auto Stop = Start;
+		Stop.m_X += 5;
+		Stop.m_VelX = 5 * 256;
+		Stop.m_VelY = StopVy;
+		const CQpiMotion::SFloor Floor{&m_Collision, Gravity};
+		CQpiMotion Motion;
+		Motion.Publish(100, 0, Start, Run, Floor);
+		Motion.Sample(0.75f, X + 7.5f);
+		Motion.Publish(100, 0, Start, Stop, Floor);
+		return Motion.Sample(0.75f, X + 3.75f);
+	};
+	// 不同水平速度会改变 MoveBox 的子步数，余速可能只出现在其中一个终点。
+	EXPECT_FLOAT_EQ(Brake(112, FloorY, 0, 128, 0, 0.5f), 119.5f);
+	EXPECT_FLOAT_EQ(Brake(112, FloorY, 0, 0, 128, 0.5f), 119.5f);
+	EXPECT_FLOAT_EQ(Brake(112, FloorY, 64, 128, 128, 0.25f), 119.5f);
+	EXPECT_FLOAT_EQ(Brake(112, FloorY, 64, 128, 128, 0.5f), 115.75f);
+	EXPECT_FLOAT_EQ(Brake(112, FloorY, 128, 0, 64, 0.5f), 115.75f);
+	EXPECT_FLOAT_EQ(Brake(112, FloorY, -64, 0, 0, 0.25f), 115.75f);
+	EXPECT_FLOAT_EQ(Brake(112, FloorY, 192, 0, 0, 0.25f), 115.75f);
+	ASSERT_TRUE(m_Collision.IsOnGround(vec2(112, FloorY - 1), CCharacterCore::PhysicalSize()));
+	EXPECT_FLOAT_EQ(Brake(112, FloorY - 1, 128, 0, 0, 0.5f), 115.75f);
+	// 原跑动终点已越过边缘，不能把它当成后一个刹车终点所在的地板。
+	EXPECT_FLOAT_EQ(Brake(134, FloorY, 128, 0, 0, 0.5f), 137.75f);
 }
 
 TEST_F(PredictionTilePath, HighSpeedCrossingUsesTravelOrderAcrossGameAndFrontFreeze)

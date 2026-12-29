@@ -39,6 +39,7 @@ private:
 	CClientIdSet m_Present;
 	CClientIdSet m_Linked;
 	CQpiMotion m_Motion;
+	int m_MotionTuneZone = -1;
 
 	// 关联解除后只调整显示时刻，位置仍在物理生成的相邻端点上取样。
 	// 只从上一拍最终的关系接续，同拍预览换目标不能给被替换的角色留下提前量。
@@ -150,7 +151,8 @@ public:
 	}
 
 	template<typename F>
-	void Publish(int Tick, int LocalId, bool All, F &&Read, const CCharacterCore *pStart = nullptr, int TuneZone = -1)
+	void Publish(int Tick, int LocalId, bool All, F &&Read, const CCharacterCore *pStart = nullptr, int TuneZone = -1,
+		CQpiMotion::SFloor Floor = {})
 	{
 		// 先收齐物理接触和跨拍挂钩，再决定需要提取哪些角色。后加入的桥接者也能连通整组。
 		CClientIdSet Linked;
@@ -182,12 +184,21 @@ public:
 			m_Motion.Reset();
 			return;
 		}
+		if(m_MotionTuneZone != TuneZone)
+		{
+			m_Motion.Reset();
+			m_MotionTuneZone = TuneZone;
+		}
 		CNetObj_CharacterCore From{};
 		pStart->Write(&From);
-		m_Motion.Publish(Tick, LocalId, From, Target.m_Core);
+		m_Motion.Publish(Tick, LocalId, From, Target.m_Core, Floor);
 	}
 
-	float LocalX(float Intra, float Raw) { return m_Motion.Sample(Intra, Raw); }
+	float LocalX(float Intra, float Raw, float EndLead = 1.0f) { return m_Motion.Sample(Intra, Raw, EndLead); }
+	float RegularX(float Intra, float Raw, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To, float StartLead)
+	{
+		return m_Motion.SampleRegular(Intra, Raw, From, To, StartLead);
+	}
 
 	// 判断提前量只区分实际主控和关联组。分身在武器呈现中属于本地玩家，
 	// 但不再相连后仍应和队友一样平滑退回常规时刻，不能整拍跳回。

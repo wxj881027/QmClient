@@ -14,7 +14,7 @@ class CBackdropGraph
 	material::CFilterTarget m_Capture;
 	material::CBlurFilter m_Filter;
 
-	// 附件创建和外部画面绘制必须保留。只有随后的捕获及滤镜可以按消费者裁剪或撤销。
+	// 附件和已完成的外部画面仍由原所有者管理。捕获、降采样及滤镜按消费者反推所需区域。
 	struct SRecording
 	{
 		IOptionalBackdrop *m_pActive = nullptr;
@@ -77,12 +77,19 @@ public:
 				Draw.m_W = static_cast<float>(Capture.x);
 				Draw.m_H = static_cast<float>(Capture.y);
 				const CScreenRect Projection(0.f, 0.f, Draw.m_W, Draw.m_H);
-				if(!material::DrawToTarget(Graphics, Snapshot, Graphics.GetScreen(), Projection, [&] { Graphics.DrawRenderTarget(Input, Draw); }))
+				if(!material::DrawToTarget(Graphics, Snapshot, Graphics.GetScreen(), Projection, [&] {
+					   // 此时目标已打开，命令层可识别这次独立复制，而不会把它之前的场景绘制纳入裁剪。
+					   Recording.Begin(pTracker);
+					   Graphics.DrawRenderTarget(Input, Draw);
+				   }))
 					return false;
 			}
-			Recording.Begin(pTracker);
-			if(!Input.IsValid() && !Graphics.CaptureBackbufferToRenderTarget(Snapshot))
-				return false;
+			else
+			{
+				Recording.Begin(pTracker);
+				if(!Graphics.CaptureBackbufferToRenderTarget(Snapshot))
+					return false;
+			}
 			return Graphics.KarisDownsampleRenderTarget(Snapshot, Target);
 		});
 	}

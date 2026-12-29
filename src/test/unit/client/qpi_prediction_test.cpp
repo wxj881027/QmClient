@@ -1186,6 +1186,123 @@ TEST(QpiMotion, LateBrakeUsesOnlyTheRemainingIntervalAtEitherRenderRate)
 	}
 }
 
+TEST(QpiMotion, EqualHeightWithoutAFloorOrWithANewVerticalOriginCannotInheritABrake)
+{
+	const auto Start = Slide(0, 1);
+	auto Residue = Start;
+	Residue.m_VelY = 128;
+	const auto Run = Slide(10, 1);
+	const auto Stop = Slide(5, 0);
+	CQpiMotion Motion;
+	Motion.Publish(30, 1, Residue, Run);
+	Motion.Sample(0.75f, 7.5f);
+	Motion.Publish(30, 1, Residue, Stop);
+	EXPECT_FLOAT_EQ(Motion.Sample(0.75f, 3.75f), 3.75f);
+	Motion.Reset();
+	Motion.Publish(30, 1, Residue, Run);
+	Motion.Sample(0.75f, 7.5f);
+	Motion.Publish(30, 1, Start, Stop);
+	EXPECT_FLOAT_EQ(Motion.Sample(0.75f, 3.75f), 3.75f);
+}
+
+TEST(QpiFrame, ABrakeFollowsTheSameSegmentAcrossTheAdaptiveClockBoundary)
+{
+	for(int Sign : {-1, 1})
+	{
+		CQpiClock Clock;
+		Clock.Bind(0, 2, 95);
+		Clock.ObserveArrival(0, 100, 0);
+		Clock.Publish(100, 0.0f);
+		const float Boundary = Clock.PresentationOffset(1.0f);
+		ASSERT_GT(Boundary, 0.0f);
+		ASSERT_LT(Boundary, 1.0f);
+		const auto Start = Slide(0, Sign);
+		const auto Run = Slide(10 * Sign, Sign);
+		const auto Stop = Slide(5 * Sign, 0);
+		auto Next = Slide(8 * Sign, 0);
+		Next.m_VelX = 3 * Sign * 256;
+		CQpiFrame Frame;
+		auto Publish = [&](int Tick, const auto &From, const auto &To) {
+			CCharacterCore Source{};
+			Source.Reset();
+			Source.Read(&From);
+			Source.m_ActiveWeapon = WEAPON_HAMMER;
+			Frame.Begin();
+			Frame.Track(2, -1, -1, -1, -1, -1);
+			Frame.Publish(Tick, 2, false, [&](int, auto &Out) {
+				Out.m_Core = To;
+				Out.m_Weapon = WEAPON_HAMMER; }, &Source, 0);
+		};
+		const auto Press = CClientSceneTime::SPhase::Sample(0.75f, Clock.PresentationOffset(0.75f));
+		ASSERT_TRUE(Press.m_Ahead);
+		Publish(100, Start, Run);
+		const float Last = Frame.LocalX(Press.m_Intra, Run.m_X * Press.m_Intra, Boundary);
+		Publish(100, Start, Stop);
+		EXPECT_FLOAT_EQ(Frame.LocalX(Press.m_Intra, Stop.m_X * Press.m_Intra, Boundary), Last);
+		const float End = Frame.LocalX(Boundary, Stop.m_X * Boundary, Boundary);
+		ASSERT_NE(End, Stop.m_X * Boundary);
+		Clock.Publish(101, 0.0f);
+		const auto Resume = CClientSceneTime::SPhase::Sample(0.0f, Clock.PresentationOffset(0.0f));
+		ASSERT_FALSE(Resume.m_Ahead);
+		ASSERT_FLOAT_EQ(Resume.m_Intra, Boundary);
+		Publish(101, Stop, Next);
+		EXPECT_FLOAT_EQ(Frame.RegularX(Resume.m_Intra, Stop.m_X * Resume.m_Intra, Start, Stop, Resume.m_Intra), End);
+		// 同拍重新发布未改变两个物理端点，不能反复消耗剩余路程。
+		Publish(101, Stop, Next);
+		const float Mid = (Boundary + 1.0f) * 0.5f;
+		EXPECT_FLOAT_EQ(Frame.RegularX(Mid, Stop.m_X * Mid, Start, Stop, Boundary), (End + Stop.m_X) * 0.5f);
+		EXPECT_FLOAT_EQ(Frame.LocalX(0.0f, Stop.m_X, Clock.PresentationOffset(1.0f)), Stop.m_X);
+		EXPECT_FLOAT_EQ(Frame.RegularX(Mid, Stop.m_X * Mid, Start, Stop, Boundary), Stop.m_X * Mid);
+	}
+}
+
+TEST(QpiMotion, APartialSegmentIsDiscardedByCorrectionsHooksRewindOrControlChanges)
+{
+	const auto Start = Slide(0, 1);
+	const auto Stop = Slide(5, 0);
+	auto Next = Slide(8, 0);
+	Next.m_VelX = 3 * 256;
+	CQpiMotion Brake;
+	Brake.Publish(17, 4, Start, Slide(10, 1));
+	Brake.Sample(0.625f, 6.25f, 0.75f);
+	Brake.Publish(17, 4, Start, Stop);
+	const float Last = Brake.Sample(0.75f, 3.75f, 0.75f);
+	ASSERT_NE(Last, 3.75f);
+	auto Resume = [&](const auto &Future, int Tick = 18, int Owner = 4) {
+		auto Motion = Brake;
+		Motion.Publish(Tick, Owner, Stop, Future);
+		return Motion;
+	};
+	auto Sample = [&](CQpiMotion Motion) {
+		return Motion.SampleRegular(0.75f, 3.75f, Start, Stop, 0.75f);
+	};
+	EXPECT_FLOAT_EQ(Sample(Resume(Next)), Last);
+	auto Rest = Stop;
+	Rest.m_VelX = 0;
+	EXPECT_FLOAT_EQ(Sample(Resume(Rest)), Last);
+	EXPECT_FLOAT_EQ(Sample(Resume(Next, 19)), 3.75f);
+	EXPECT_FLOAT_EQ(Sample(Resume(Next, 18, 3)), 3.75f);
+	auto Hook = Next;
+	Hook.m_HookState = HOOK_FLYING;
+	EXPECT_FLOAT_EQ(Sample(Resume(Hook)), 3.75f);
+	auto Step = Next;
+	Step.m_Y += 1;
+	EXPECT_FLOAT_EQ(Sample(Resume(Step)), 3.75f);
+	auto Corrected = Start;
+	Corrected.m_VelX += 1;
+	auto Motion = Resume(Next);
+	EXPECT_FLOAT_EQ(Motion.SampleRegular(0.75f, 3.75f, Corrected, Stop, 0.75f), 3.75f);
+	EXPECT_FLOAT_EQ(Sample(Motion), 3.75f);
+	Corrected = Stop;
+	Corrected.m_X -= 1;
+	EXPECT_FLOAT_EQ(Resume(Next).SampleRegular(0.75f, 3.0f, Start, Corrected, 0.75f), 3.0f);
+	EXPECT_FLOAT_EQ(Resume(Next).SampleRegular(0.8f, 4.0f, Start, Stop, 0.8f), 4.0f);
+	EXPECT_FLOAT_EQ(Resume(Next).SampleRegular(0.7f, 3.5f, Start, Stop, 0.75f), 3.5f);
+	Motion = Resume(Next);
+	Motion.Reset();
+	EXPECT_FLOAT_EQ(Sample(Motion), 3.75f);
+}
+
 TEST(QpiMotion, ReversalKeepsSlidingButPressAndRealDirectionChangeRespondImmediately)
 {
 	const auto Start = Slide(0, 1);

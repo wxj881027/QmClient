@@ -500,7 +500,7 @@ private:
 
 	void UpdateNetStatsSnapshot() const;
 	void UpdateGamePing();
-	void UpdateUpstreamRedundancy();
+	void UpdateUpstreamRedundancy(bool MainDrained);
 
 	// Shared by RenderDebug and Qm monitoring.
 	mutable NETSTATS m_NetstatsPrev = {};
@@ -679,7 +679,7 @@ public:
 		return map_download::ProgressTotalSize(m_pMapdownloadTask != nullptr, m_pMapDownloadWriter != nullptr, m_MapdownloadTotalsize, m_pMapdownloadTask ? (int)m_pMapdownloadTask->Size() : -1);
 	}
 
-	void PumpNetwork();
+	bool PumpNetwork();
 
 	void OnDemoPlayerSnapshot(void *pData, int Size) override;
 	void OnDemoPlayerMessage(void *pData, int Size) override;

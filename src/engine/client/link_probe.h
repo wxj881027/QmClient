@@ -64,17 +64,13 @@ public:
 	bool RecordSent(const CUuid &Id, int64_t Now)
 	{
 		const uint64_t Free = ~m_Occupied;
-		if(!Free)
+		if(Now < 0 || !Free)
 			return false;
-		// 负时间在原槽位中是空闲标记。
-		if(Now >= 0)
-		{
-			const int Slot = std::countr_zero(Free);
-			if(!m_Occupied || Now < m_OldestSentTime)
-				m_OldestSentTime = Now;
-			m_aPending[Slot] = {Id, Now, false};
-			m_Occupied |= uint64_t{1} << Slot;
-		}
+		const int Slot = std::countr_zero(Free);
+		if(!m_Occupied || Now < m_OldestSentTime)
+			m_OldestSentTime = Now;
+		m_aPending[Slot] = {Id, Now, false};
+		m_Occupied |= uint64_t{1} << Slot;
 		return true;
 	}
 
@@ -92,10 +88,13 @@ public:
 		return false;
 	}
 
-	void Update(int64_t Now, int64_t Frequency)
+	void Update(int64_t Now, int64_t Frequency, bool Drained = true)
 	{
 		// 成功和未确认样本都等满两秒再结算，避免窗口只提前计入快速回复。
-		if(m_Occupied && Now - m_OldestSentTime >= 2 * Frequency)
+		// 回复可能仍在本地队列中。沿用主线程停顿的容限，等待收空后再同时结算两类结果。
+		// 持续积压时只丢弃超出容限的样本，避免积压本身触发额外上行副本。
+		const int64_t Deadline = 2 * Frequency + (Drained ? 0 : Frequency / 4);
+		if(m_Occupied && Now - m_OldestSentTime >= Deadline)
 		{
 			const uint64_t Previous = m_Occupied;
 			m_Occupied = 0;
@@ -103,11 +102,16 @@ public:
 			{
 				const int Slot = std::countr_zero(Slots);
 				const auto &Pending = m_aPending[Slot];
-				if(Now - Pending.m_SentTime < 2 * Frequency)
+				if(Now - Pending.m_SentTime < Deadline)
 				{
 					if(!m_Occupied || Pending.m_SentTime < m_OldestSentTime)
 						m_OldestSentTime = Pending.m_SentTime;
 					m_Occupied |= uint64_t{1} << Slot;
+					continue;
+				}
+				if(!Drained)
+				{
+					++m_TotalIgnored;
 					continue;
 				}
 				m_WindowSamples++;

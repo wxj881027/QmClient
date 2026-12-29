@@ -111,6 +111,10 @@ public:
 	{
 		int m_Chunks;
 		int m_NextFirst;
+		unsigned m_Drained = 0;
+
+		// 预算耗尽、写盘暂停和读取失败均不能证明回复已经收空。
+		bool Drained(int Conn) const { return (m_Drained & (1u << Conn)) != 0; }
 	};
 
 	// 正常流量仍按轮转顺序排空各连接。积压时为尚未轮到的连接同时保留时间和块数，
@@ -147,6 +151,8 @@ public:
 						++Result.m_Chunks;
 					else if(Status != CNetClient::EReceive::YIELDED)
 					{
+						if(Status == CNetClient::EReceive::DRAINED)
+							Result.m_Drained |= Bit;
 						Active &= ~Bit;
 						if(!Active)
 							return Result;

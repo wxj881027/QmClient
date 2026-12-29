@@ -464,19 +464,31 @@ TEST_F(CClientReceiveQueues, EachAddressFamilyKeepsItsOwnInOrderStream)
 		GTEST_SKIP() << "IPv6 loopback is unavailable";
 #if defined(CONF_FAMILY_WINDOWS)
 	ASSERT_TRUE(net_udp_prime_receive(Receiver.get()));
+#else
+	(void)net_udp_prime_receive(Receiver.get());
 #endif
 	NETADDR aTargets[2]{};
 	ASSERT_EQ(net_addr_from_str(&aTargets[0], "127.0.0.1"), 0);
 	ASSERT_EQ(net_addr_from_str(&aTargets[1], "[::1]"), 0);
 	for(auto &Target : aTargets)
 		Target.port = Bind.port;
-	constexpr int Count = 8;
-	for(unsigned char Seq = 0; Seq < Count; ++Seq)
-		for(const auto &Target : aTargets)
-			ASSERT_EQ(net_udp_send(Sender.get(), &Target, &Seq, 1), 1);
+	// 先确认 IPv6 队首已就绪。每取一报再给两边各补一报，IPv4 一直有数据也不能饿死 IPv6。
+	const unsigned char First = 0;
+	ASSERT_EQ(net_udp_send(Sender.get(), &aTargets[1], &First, 1), 1);
+	ASSERT_EQ(net_socket_read_wait(Receiver.get(), 1s), 1);
+	constexpr int Count = 24;
 	int aNext[2]{};
 	for(int i = 0; i < Count * 2; ++i)
 	{
+		if(i < Count)
+		{
+			const auto Seq = static_cast<unsigned char>(i);
+			ASSERT_EQ(net_udp_send(Sender.get(), &aTargets[0], &Seq, 1), 1);
+			if(i)
+				ASSERT_EQ(net_udp_send(Sender.get(), &aTargets[1], &Seq, 1), 1);
+			// 重复启用不能把轮转进度清零。
+			(void)net_udp_prime_receive(Receiver.get());
+		}
 		ASSERT_EQ(net_socket_read_wait(Receiver.get(), 1s), 1);
 		NETADDR From{};
 		unsigned char *pData = nullptr;
@@ -485,6 +497,11 @@ TEST_F(CClientReceiveQueues, EachAddressFamilyKeepsItsOwnInOrderStream)
 		ASSERT_TRUE(From.type == NETTYPE_IPV4 || From.type == NETTYPE_IPV6);
 		const int Family = From.type == NETTYPE_IPV6;
 		EXPECT_EQ(*pData, aNext[Family]++);
+		if(i == Count - 1)
+		{
+			EXPECT_GT(aNext[0], 0);
+			EXPECT_GT(aNext[1], 0);
+		}
 	}
 	EXPECT_EQ(aNext[0], Count);
 	EXPECT_EQ(aNext[1], Count);

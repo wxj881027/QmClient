@@ -521,3 +521,26 @@ TEST(QmInputRing, SnapshotRecoveryUsesLastSubmissionAcrossWrapEvenIfPredictionSe
 	EXPECT_EQ(Calls, 2);
 	EXPECT_EQ(*Ring.Latest(42), 12);
 }
+
+TEST(QmInputRing, CancelledRecoveryCannotConsumeAnUnobservedTickOnEitherConnection)
+{
+	CInputRing<2, 3> Main;
+	CInputRing<2, 3> Dummy;
+	Main.RequestSnapshot();
+	// 同一轮收包中基准已经恢复。主号取消请求，分身没有请求，两边都没有读取实体按键。
+	EXPECT_FALSE(Main.BeginSample(202, 199, true));
+	EXPECT_FALSE(Dummy.BeginSample(202, -1, true));
+	EXPECT_FALSE(Main.NeedsSample(202));
+	EXPECT_FALSE(Dummy.NeedsSample(202));
+
+	Main.RequestSnapshot();
+	Dummy.RequestSnapshot();
+	EXPECT_TRUE(Main.NeedsSample(202));
+	EXPECT_TRUE(Dummy.NeedsSample(202));
+	EXPECT_TRUE(Main.BeginSample(202, -1, true));
+	EXPECT_FALSE(Main.BeginSample(202, -1, true));
+	EXPECT_TRUE(Dummy.BeginSample(202, -1, true));
+	EXPECT_FALSE(Dummy.BeginSample(202, -1, true));
+	EXPECT_TRUE(Main.NeedsSample(203));
+	EXPECT_TRUE(Dummy.NeedsSample(203));
+}

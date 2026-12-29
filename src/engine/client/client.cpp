@@ -1214,9 +1214,7 @@ void CClient::SendInput(const CPredictionTimeline::SFrame &Frame, bool RecoveryO
 		const auto &Stream = m_aSnapshotStreams[Conn];
 		const uint64_t Generation = Stream.Generation();
 		auto &Ring = m_aInputs[Conn];
-		if(RecoveryOnly && !Ring.NeedsSample(InputTick))
-			continue;
-		const bool Recover = Ring.BeginSample(InputTick, Stream.AckTick());
+		const bool Recover = Ring.BeginSample(InputTick, Stream.AckTick(), RecoveryOnly);
 		if(RecoveryOnly && !Recover)
 			continue;
 		int *pInput = Ring.WriteBuffer();
@@ -4144,7 +4142,7 @@ CNetClient::ETransition CClient::ConnectionTransition(int Conn) const
 	return m_aNetClient[Conn].PendingTransition(AwaitingConnect);
 }
 
-void CClient::PumpNetwork()
+bool CClient::PumpNetwork()
 {
 	PollConnectionLookup();
 #if defined(CONF_PLATFORM_IOS)
@@ -4214,7 +4212,7 @@ void CClient::PumpNetwork()
 	const auto NetworkPumpBudget = m_NetworkWait.BeginPump(NetworkPumpStart, LoadingBudgetActive,
 		LoadingBudgetActive ? Graphics()->ScreenRefreshRate() : 0, gs_NetworkPumpOnlineBudget);
 	if(NetworkPumpBudget <= 0ns)
-		return;
+		return false;
 	const bool PerfEnabled = QmPerfEnabled();
 	const int SnapshotConn = g_Config.m_ClDummy;
 	const bool TrackSnapshotGap = PerfEnabled && m_QmPerfFileLoggerActive && State() == IClient::STATE_ONLINE;
@@ -4249,10 +4247,11 @@ void CClient::PumpNetwork()
 		}
 		return net_udp_queues_empty(aSockets, Count);
 	}();
+	const bool MainAvailable = !MainBacklogged && m_aNetClient[CONN_MAIN].m_Socket;
 	if(QueuesEmpty && !PerfEnabled)
 	{
 		AccountLoadingTime();
-		return;
+		return MainAvailable;
 	}
 
 	const auto PreviousSnapshotCount = TrackSnapshotGap ? m_aSnapshotStreams[SnapshotConn].Stats().m_SnapshotCount : 0;
@@ -4279,8 +4278,6 @@ void CClient::PumpNetwork()
 			CPerfTimer RecvTimer;
 			Status = Read();
 			aNetworkRecvMs[Conn] += RecvTimer.ElapsedMs();
-			if(TrackSnapshotGap && Conn == SnapshotConn)
-				SnapshotConnDrained = Status == CNetClient::EReceive::DRAINED;
 		}
 		else
 		{
@@ -4350,12 +4347,16 @@ void CClient::PumpNetwork()
 	};
 
 	int NetworkChunksProcessed = 0;
+	bool MainDrained = QueuesEmpty && MainAvailable;
 	if(!QueuesEmpty)
 	{
 		const int NextFirst = m_NetworkPumpFirstConn;
 		const auto Result = CNetworkWait::PumpConnections<NUM_CONNS>(FirstConn, NetworkPumpStart, NetworkPumpBudget,
 			gs_NetworkPumpMaxChunksPerFrame, time_get_nanoseconds, Receive);
 		NetworkChunksProcessed = Result.m_Chunks;
+		MainDrained = Result.Drained(CONN_MAIN);
+		if(TrackSnapshotGap)
+			SnapshotConnDrained = Result.Drained(SnapshotConn);
 		// 处理消息可能重连或重入收包，不能用外层旧轮次覆盖新的轮转顺序。
 		if(Generation == m_ConnectionGeneration && NextFirst == m_NetworkPumpFirstConn)
 			m_NetworkPumpFirstConn = Result.m_NextFirst;
@@ -4395,6 +4396,7 @@ void CClient::PumpNetwork()
 			QmPerfLogPayloadForce("perf/main_thread", aPayload, this);
 		}
 	}
+	return MainDrained && Generation == m_ConnectionGeneration;
 }
 
 void CClient::OnDemoPlayerSnapshot(void *pData, int Size)
@@ -4723,7 +4725,7 @@ void CClient::UpdateDemoIntraTimers()
 	m_aGameIntraTickSincePrev[0] = pInfo->m_IntraTickSincePrev;
 }
 
-void CClient::UpdateUpstreamRedundancy()
+void CClient::UpdateUpstreamRedundancy(bool MainDrained)
 {
 	const bool MainOnline = State() == IClient::STATE_ONLINE && m_aNetClient[CONN_MAIN].State() == NETSTATE_ONLINE;
 	const bool ProbeEnabled = MainOnline && g_Config.m_QmUpstreamRedundancy && m_ServerCapabilities.m_PingEx;
@@ -4740,7 +4742,7 @@ void CClient::UpdateUpstreamRedundancy()
 	}
 
 	if(ProbeEnabled)
-		m_LinkProbeTracker.Update(Now, time_freq());
+		m_LinkProbeTracker.Update(Now, time_freq(), MainDrained);
 	const int Copies = ProbeEnabled ? m_LinkProbeTracker.Copies(g_Config.m_QmUpstreamRedundancyMaxCopies) : 1;
 	for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
 		m_aNetClient[Conn].SetQmUpstreamCopies(m_aNetClient[Conn].State() == NETSTATE_ONLINE ? Copies : 1);
@@ -4754,8 +4756,10 @@ void CClient::UpdateUpstreamRedundancy()
 		const CUuid Id = RandomUuid();
 		CMsgPacker Probe(NETMSG_PINGEX, true);
 		Probe.AddRaw(&Id, sizeof(Id));
-		if(SendMsg(CONN_MAIN, &Probe, MSGFLAG_FLUSH) == 0)
-			m_LinkProbeTracker.RecordSent(Id, Now);
+		// Flush 的返回值只说明构包成功。系统尚未接收的数据不能记成链路丢包。
+		int64_t SentAt = -1;
+		SendMsgImpl(CONN_MAIN, &Probe, MSGFLAG_FLUSH, &SentAt);
+		m_LinkProbeTracker.RecordSent(Id, SentAt);
 		m_aNetClient[CONN_MAIN].SetQmUpstreamCopies(Copies);
 	}
 
@@ -4862,12 +4866,13 @@ void CClient::Update()
 		str_format(aPayload, sizeof(aPayload), "event=slow_update_phase stage=%s duration_ms=%.3f state=%d editor=%d", pStage, DurationMs, State(), m_EditorActive ? 1 : 0);
 		QmPerfLogPayload("perf/main_thread", aPayload, this);
 	};
+	bool MainDrained;
 	const auto PumpStart = GraphicsTrace ? time_get_nanoseconds() : std::chrono::nanoseconds::zero();
 	const int64_t PumpGapNs = GraphicsTrace && m_QmGraphicsLastPumpNetworkNs != 0 ? PumpStart.count() - m_QmGraphicsLastPumpNetworkNs : 0;
 	if(UpdateStagePerf)
 	{
 		CPerfTimer PumpTimer;
-		PumpNetwork();
+		MainDrained = PumpNetwork();
 		const double PumpMs = PumpTimer.ElapsedMs();
 		m_QmPerfUpdatePumpMs = PumpMs;
 		if(GraphicsTrace)
@@ -4889,7 +4894,7 @@ void CClient::Update()
 		}
 	}
 	else
-		PumpNetwork();
+		MainDrained = PumpNetwork();
 	PollMapDownloadWriter();
 	if(UpdateStagePerf)
 	{
@@ -4903,11 +4908,11 @@ void CClient::Update()
 	if(UpdateStagePerf)
 	{
 		CPerfTimer RedundancyTimer;
-		UpdateUpstreamRedundancy();
+		UpdateUpstreamRedundancy(MainDrained);
 		m_QmPerfUpdateRedundancyMs = RedundancyTimer.ElapsedMs();
 	}
 	else
-		UpdateUpstreamRedundancy();
+		UpdateUpstreamRedundancy(MainDrained);
 
 	m_QmPerfUpdateResourcePrepareMs = 0.0;
 	if(GameClient()->ConnectionResourcePreparationFailed())

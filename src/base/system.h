@@ -317,8 +317,8 @@ enum class ENetUdpRead
 ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pData, int &Bytes);
 
 /**
- * 在独占接收的客户端 UDP 套接字上预投递接收。重复调用不影响已经到达的包。
- * 不支持时沿用原有接收路径。关闭套接字时统一取消，调用方仍用 net_udp_recv 读取。
+ * 启用客户端专用 UDP 收包。双栈按批轮转地址族，支持预投递的平台另外提前发起接收。
+ * 返回值仅表示预投递是否生效。重复调用不重置队列或轮转进度，关闭时统一取消。
  *
  * @ingroup Network-UDP
  */

@@ -6276,7 +6276,12 @@ void CGameClient::OnPredict()
 	{
 		const int LocalId = m_Snap.m_LocalClientId;
 		const auto *pRegular = m_PredictedWorld.GetCharacterById(LocalId);
-		const bool Alive = pRegular && !pRegular->IsPredictedDead() && pRegular->m_FreezeTime == 0;
+		const auto *pPreview = m_FastInputWorld.GetCharacterById(LocalId);
+		// 预览角色在移动前记录的坐标必须还是常规终点。传送或其它位移不能接续旧刹车段。
+		const bool CanSlide = pRegular && !pRegular->IsPredictedDead() && pRegular->m_FreezeTime == 0 &&
+				      pPreview && !pPreview->IsPredictedDead() && pPreview->m_PrevPos == pRegular->Core()->m_Pos &&
+				      !pPreview->Core()->MoveRestrictions() && !pPreview->Core()->m_Colliding;
+		const CQpiMotion::SFloor Floor{&m_Collision, CanSlide ? float(pPreview->Core()->m_Tuning.m_Gravity) : 0.0f};
 		m_QpiFrame.Publish(FinalTickRegular, LocalId, m_InputPreview.m_AllPlayers, [&](int Id, CQpiFrame::SCharacter &Future) {
 			const auto *pChar = m_FastInputWorld.GetCharacterById(Id);
 			const auto &Core = *pChar->Core();
@@ -6286,7 +6291,7 @@ void CGameClient::OnPredict()
 			Future.m_Effects = SSceneCharacterEffects::Capture(Core);
 			Future.m_Frozen = pChar->m_FreezeTime != 0;
 			Future.m_Dead = pChar->IsPredictedDead();
-			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, Alive ? pRegular->Core() : nullptr, Alive ? pRegular->GetOverriddenTuneZone() : -1);
+			Future.m_TuneZone = pChar->GetOverriddenTuneZone(); }, CanSlide ? pRegular->Core() : nullptr, CanSlide ? pRegular->GetOverriddenTuneZone() : -1, Floor);
 		const int Delay = m_InputPreview.m_FreezeDelay;
 		auto Freeze = pRegular ? CQpiClock::SFreezeSample::Capture(*pRegular) : CQpiClock::SFreezeSample{};
 		const auto *pExtra = Delay > 0 && Freeze.m_Remaining > 0 ? m_ExtraPredictedWorld.GetCharacterById(LocalId) : nullptr;
@@ -7798,7 +7803,9 @@ void CGameClient::UpdateRenderedCharacters()
 		{
 			m_LocalInputPos = Pos;
 			if(pAhead)
-				Pos.x = m_QpiFrame.LocalX(Phase.m_Intra, Pos.x);
+				Pos.x = m_QpiFrame.LocalX(Phase.m_Intra, Pos.x, m_QpiClock.PresentationOffset(1.0f));
+			else if(pQpi)
+				Pos.x = m_QpiFrame.RegularX(Phase.m_Intra, Pos.x, Frame.m_Prev, Frame.m_Cur, m_QpiClock.PresentationOffset(0.0f));
 			m_LocalCharacterPos = Pos;
 		}
 		m_Scene.PublishPosition(i, Pos, pPracticeChar != nullptr);

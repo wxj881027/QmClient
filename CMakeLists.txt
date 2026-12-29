@@ -6196,6 +6196,7 @@ if(QM_GTEST_LIBRARIES AND SERVER)
     src/test/support/threaded_graphics_backend.h
     src/test/support/thread_creation_probe.h
     src/test/integration/client/graphics_error_report_test.cpp
+    src/test/unit/engine/graphics/graphics_backdrop_copy_test.cpp
     src/test/unit/engine/graphics/graphics_command_batch_test.cpp
     src/test/unit/engine/graphics/graphics_command_execution_test.cpp
     src/test/unit/engine/graphics/graphics_stream_run_test.cpp

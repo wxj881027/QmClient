@@ -1427,11 +1427,16 @@ public:
 		return Rows;
 	}
 
-	void BeginBackdropCommands()
+	void BeginBackdropCommands(EBackendType CopyBackend = BACKEND_TYPE_AUTO, ivec2 CopySize = ivec2(0, 0))
 	{
 		// 新的背景源即将覆盖旧输出。先按旧消费者完成上一条链，避免混用两次采样区域。
 		DiscardUnusedBackdrop(true);
 		m_pBackdropBefore = m_pCmdBufferTail;
+		m_LayerCopy = {};
+		const bool TopLeft = CopyBackend == BACKEND_TYPE_VULKAN || CopyBackend == BACKEND_TYPE_METAL;
+		if((TopLeft || CopyBackend == BACKEND_TYPE_OPENGL || CopyBackend == BACKEND_TYPE_OPENGL_ES) &&
+			m_pBackdropBefore && m_pBackdropBefore->m_Cmd == CMD_RENDER_TARGET_BEGIN && CopySize.x > 0 && CopySize.y > 0)
+			m_LayerCopy = {static_cast<SCommand_RenderTarget_Begin *>(m_pBackdropBefore), CopySize, TopLeft};
 		m_pFinalBackdropPass = nullptr;
 		m_BackdropRegions = {};
 		m_pBackdropLast = nullptr;
@@ -1444,6 +1449,14 @@ public:
 		if(!m_RecordingBackdrop)
 			return;
 		m_RecordingBackdrop = false;
+		if(m_LayerCopy.m_pBegin)
+		{
+			// 只认紧邻的单次复制。复制通道的 Begin/Draw/End 必须成组保留，撤销只作用于后续滤镜。
+			const auto *pDraw = m_LayerCopy.m_pBegin->m_pNext;
+			if(!pDraw || pDraw->m_Cmd != CMD_RENDER_TARGET_DRAW || !pDraw->m_pNext || pDraw->m_pNext->m_Cmd != CMD_RENDER_TARGET_END)
+				return;
+			m_pBackdropBefore = pDraw->m_pNext;
+		}
 		size_t Count = 0;
 		SCommand_RenderTarget_GaussianBlurPass *pFinal = nullptr;
 		for(SCommand *pCmd = m_pBackdropBefore ? m_pBackdropBefore->m_pNext : Head(); pCmd; pCmd = pCmd->m_pNext)
@@ -1846,6 +1859,7 @@ public:
 		m_pPendingIndices = nullptr;
 		m_RecordingBackdrop = false;
 		m_pBackdropBefore = m_pBackdropLast = nullptr;
+		m_LayerCopy = {};
 		m_pFinalBackdropPass = nullptr;
 		m_CmdBuffer.Reset();
 		m_DataBuffer.Reset();
@@ -1863,6 +1877,71 @@ public:
 	}
 
 private:
+	void ClipBackdropLayerCopy(const SCommand_RenderTarget_GaussianBlurPass &First)
+	{
+		auto &Begin = *m_LayerCopy.m_pBegin;
+		auto &Draw = *static_cast<SCommand_RenderTarget_Draw *>(Begin.m_pNext);
+		const auto Size = m_LayerCopy.m_Size;
+		if(Begin.m_TargetId != First.m_SourceTargetId || First.m_SourceSize != Size ||
+			First.m_Mode != IGraphics::EBlurMode::DUAL || First.m_Pass != 0 || First.m_Upsample ||
+			First.m_Radius < 1 || First.m_Radius > IGraphics::GAUSSIAN_BLUR_MAX_RADIUS ||
+			First.m_DestinationSize.x >= Size.x || First.m_DestinationSize.y >= Size.y ||
+			First.m_DestinationSize != ivec2(IGraphics::DualKawasePyramidDimension(Size.x, 0), IGraphics::DualKawasePyramidDimension(Size.y, 0)) ||
+			Draw.m_TargetId < 0 || Draw.m_TargetId == Begin.m_TargetId || Draw.m_PrimCount != 1 || !Draw.m_pVertices || Draw.Indexed() ||
+			Draw.m_State.m_ClipEnable || Draw.m_State.m_ScreenTL != vec2(0.f, 0.f) || Draw.m_State.m_ScreenBR != vec2(Size.x, Size.y))
+			return;
+
+		// 保持投影、顶点、混合与取样坐标不变。反推的是首级 Karis 的输入纹素，
+		// 不把逻辑窗口尺寸、奇数分辨率或原图缩放比例代入这次像素裁剪。
+		const auto Required = First.m_Regions.DualKawaseSource(Size, First.m_DestinationSize, false);
+		if(Required.m_Count == 0)
+			return;
+		const SBackdropScissors Areas(Required, Size);
+		if(!Areas.m_Count)
+			return;
+		const auto Bounds = Areas.Bounds();
+		const auto Apply = [&](SCommand_RenderTarget_Draw &Part, const SBackdropScissors::SRect &Area) {
+			auto &State = Part.m_State;
+			State.m_ClipEnable = true;
+			State.m_ClipX = Area.m_X0;
+			State.m_ClipY = m_LayerCopy.m_TopLeft ? Size.y - Area.m_Y1 : Area.m_Y0;
+			State.m_ClipW = Area.m_X1 - Area.m_X0;
+			State.m_ClipH = Area.m_Y1 - Area.m_Y0;
+		};
+
+		// 分离面板共用四个顶点，按互不重叠的像素区间绘制，透明混合仍然只执行一次。
+		// 命令区不足或交叉区域过碎时只裁外框，为帧尾交换命令预留空间。
+		using TDraw = SCommand_RenderTarget_Draw;
+		const size_t Extra = Areas.m_Count - 1;
+		const size_t Bytes = Extra * sizeof(TDraw);
+		const size_t Tail = sizeof(SCommand_Swap) + alignof(SCommand_Swap) + alignof(TDraw);
+		unsigned char *pCopies = nullptr;
+		if(Extra && Areas.m_Count <= SBackdropRegions::MAX_REGIONS && m_CmdBuffer.DataSize() - m_CmdBuffer.DataUsed() >= Bytes + Tail)
+			pCopies = static_cast<unsigned char *>(m_CmdBuffer.Alloc(Bytes, alignof(TDraw)));
+		if(!pCopies && Bounds.m_X0 == 0 && Bounds.m_Y0 == 0 && Bounds.m_X1 == Size.x && Bounds.m_Y1 == Size.y)
+			return;
+
+		Begin.m_FilterArea = Bounds;
+		Begin.m_FilterSize = Size;
+		Begin.m_ClipSpace = {Size.x, Size.y};
+		if(!pCopies)
+		{
+			Apply(Draw, Bounds);
+			return;
+		}
+
+		// 从后往前插入。每份副本继承上一条的后继，不改变后面滤镜和实际消费者的顺序。
+		for(int i = Areas.m_Count - 1; i >= 1; --i)
+		{
+			auto *pPart = std::construct_at(reinterpret_cast<TDraw *>(pCopies + (i - 1) * sizeof(TDraw)), Draw);
+			Apply(*pPart, Areas.m_aRects[i]);
+			Draw.m_pNext = pPart;
+		}
+		Apply(Draw, Areas.m_aRects[0]);
+		m_CommandCount += Extra;
+		AddRenderCalls(Extra);
+	}
+
 	void ClipBackdropInputs()
 	{
 		// 从最终消费者反推每一层真正需要的像素。只接受同一提交里的完整线性依赖，
@@ -1934,6 +2013,9 @@ private:
 				return;
 		}
 
+		if(!pCapture && m_LayerCopy.m_pBegin)
+			ClipBackdropLayerCopy(*apPasses[0]);
+
 		// 目标外的像素不被后续滤镜、回贴或整图消费者读取。保持原视口，标记附件实际需要的范围。
 		for(int i = 0; i < NumPasses; ++i)
 		{
@@ -1952,6 +2034,13 @@ private:
 	SCommand *m_pCmdBufferHead;
 	SCommand *m_pCmdBufferTail;
 	SCommand_IndicesRequiredNumNotify *m_pPendingIndices = nullptr;
+	struct SBackdropLayerCopy
+	{
+		SCommand_RenderTarget_Begin *m_pBegin = nullptr;
+		ivec2 m_Size{0, 0};
+		bool m_TopLeft = false;
+	};
+	SBackdropLayerCopy m_LayerCopy;
 	SCommand *m_pBackdropBefore = nullptr;
 	SCommand *m_pBackdropLast = nullptr;
 	SCommand_RenderTarget_GaussianBlurPass *m_pFinalBackdropPass = nullptr;
@@ -2556,7 +2645,13 @@ public:
 	void TracyGpuMarker(const char *pName, bool Begin) override;
 	void EndRenderTarget() override;
 	void DrawRenderTarget(CRenderTargetHandle Target, const SRenderTargetDrawParams &Params) override;
-	void BeginBackdropCommands() override { m_FrameCommands.Current()->BeginBackdropCommands(); }
+	void BeginBackdropCommands() override
+	{
+		if(m_pBackend && m_ActiveRenderTarget.IsValid() && IsRenderTargetHandleAllocated(m_ActiveRenderTarget))
+			m_FrameCommands.Current()->BeginBackdropCommands(m_pBackend->GetBackendType(), m_RenderTargets.Size(m_ActiveRenderTarget.Id()));
+		else
+			m_FrameCommands.Current()->BeginBackdropCommands();
+	}
 	void EndBackdropCommands() override { m_FrameCommands.Current()->EndBackdropCommands(); }
 	void UseBackdropCommands() override { m_FrameCommands.Current()->UseBackdropCommands(); }
 	void UseBackdropRegion(SBackdropRegion Region) override { m_FrameCommands.Current()->UseBackdropRegion(Region); }

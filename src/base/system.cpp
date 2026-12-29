@@ -81,6 +81,27 @@ static NETSTATS network_stats = {0};
 #define PACKETSIZE 1400
 struct NETSOCKET_BUFFER
 {
+	// 仅显式启用的双栈客户端分批轮转。普通收包、服务端及 WebSocket 保留原有顺序。
+	int m_FirstFamily;
+	int m_FamilyRun;
+
+	void Consumed(int Family, int Count = 1)
+	{
+		if(m_FamilyRun < 0)
+			return;
+		// 单族连续活跃时批末才检查另一边。Linux 已借入的整批先按原顺序排空。
+		constexpr int FAMILY_BATCH = 16;
+		if(m_FirstFamily != Family)
+			m_FamilyRun = 0;
+		m_FamilyRun += Count;
+		m_FirstFamily = Family;
+		if(m_FamilyRun >= FAMILY_BATCH)
+		{
+			m_FirstFamily ^= 1;
+			m_FamilyRun = 0;
+		}
+	}
+
 #if defined(CONF_PLATFORM_LINUX)
 	int pos;
 	int size;
@@ -982,6 +1003,8 @@ NETSOCKET net_udp_create_with_allocator(NETADDR bindaddr, void *(*pfnAllocate)(s
 	if(sock->type == NETTYPE_INVALID || address_in_use || net_set_non_blocking(sock.get()) != 0)
 		return nullptr;
 
+	sock->pBuffer->m_FirstFamily = 0;
+	sock->pBuffer->m_FamilyRun = -1;
 	sock->pBuffer->Init();
 	return sock.release();
 }
@@ -1286,9 +1309,11 @@ void NETSOCKET_BUFFER::Refill(int Fd)
 
 bool net_udp_prime_receive(NETSOCKET sock)
 {
-#if defined(CONF_FAMILY_WINDOWS)
 	if(!sock || !sock->pBuffer || sock->web_ipv4sock >= 0 || sock->web_ipv6sock >= 0 || (sock->ipv4sock < 0 && sock->ipv6sock < 0))
 		return false;
+	if(sock->ipv4sock >= 0 && sock->ipv6sock >= 0 && sock->pBuffer->m_FamilyRun < 0)
+		sock->pBuffer->m_FamilyRun = 0;
+#if defined(CONF_FAMILY_WINDOWS)
 	if(!sock->pReceivers)
 	{
 		sock->pReceivers = new(std::nothrow) CWindowsUdpReceive<PACKETSIZE>[2];
@@ -1301,7 +1326,6 @@ bool net_udp_prime_receive(NETSOCKET sock)
 		sock->pReceivers[1].Start(sock->ipv6sock);
 	return sock->pReceivers[0].Active() || sock->pReceivers[1].Active();
 #else
-	(void)sock;
 	return false;
 #endif
 }
@@ -1439,15 +1463,18 @@ ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pDat
 		return ENetUdpRead::TRUNCATED;
 	};
 
-	// 先排空上一批，再按原来的 IPv4、IPv6 顺序取下一包。另一地址族暂时无数据不能抹掉已有错误。
+	// 先排空上一批。优先地址族暂时无包时立即尝试另一边，不得抹掉已有错误。
 	int Error = 0;
-	for(int Family = 0; Family < 2 && !Buffer.Pending(); ++Family)
+	for(int Attempt = 0; Attempt < 2 && !Buffer.Pending(); ++Attempt)
 	{
+		const int Family = Buffer.m_FirstFamily ^ Attempt;
 		const int Fd = Family == 0 ? sock->ipv4sock : sock->ipv6sock;
 		if(Fd < 0)
 			continue;
 #if defined(CONF_PLATFORM_LINUX)
 		Buffer.Refill(Fd);
+		if(Buffer.size > 0)
+			Buffer.Consumed(Family, Buffer.size);
 		if(Buffer.size >= 0)
 			continue;
 #else
@@ -1467,6 +1494,8 @@ ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pDat
 		else
 #endif
 			Size = recvfrom(Fd, Buffer.buf, sizeof(Buffer.buf), 0, reinterpret_cast<sockaddr *>(&Address), &Length);
+		if(Size >= 0)
+			Buffer.Consumed(Family);
 		if(Size > PACKETSIZE)
 			return Truncated();
 		if(Size > 0)
@@ -1483,7 +1512,10 @@ ENetUdpRead net_udp_recv_one(NETSOCKET sock, NETADDR &Addr, unsigned char *&pDat
 #else
 		if(Reason == EMSGSIZE)
 #endif
+		{
+			Buffer.Consumed(Family);
 			return Truncated();
+		}
 		if(!priv_net_would_block(Reason))
 			Error = Reason;
 	}

@@ -229,3 +229,53 @@ TEST(LinkProbe, ResetClearsEstimateAndCounters)
 	EXPECT_EQ(Tracker.TotalSamples(), 0u);
 	EXPECT_EQ(Tracker.Copies(3), 1);
 }
+
+TEST(LinkProbe, UnsubmittedProbeCannotInflateTheUpstreamCopyCount)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	EXPECT_FALSE(Tracker.RecordSent(MakeId(99), -1));
+	EXPECT_FALSE(Tracker.Confirm(MakeId(99)));
+	RunSamples(Tracker, 10, 10, 0, 10 * FREQ);
+	ASSERT_TRUE(Tracker.HasEstimate());
+	EXPECT_EQ(Tracker.TotalSamples(), 10u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 0u);
+	EXPECT_EQ(Tracker.Copies(3), 1);
+}
+
+TEST(LinkProbe, ReplyBehindAReceiveBudgetBoundaryStillSettlesWithItsPeers)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(1), 0));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(2), 0));
+	EXPECT_TRUE(Tracker.Confirm(MakeId(1)));
+	Tracker.Update(2 * FREQ, FREQ, false);
+	EXPECT_EQ(Tracker.TotalSamples(), 0u);
+	EXPECT_TRUE(Tracker.Confirm(MakeId(2)));
+	Tracker.Update(2 * FREQ + 1, FREQ, true);
+	EXPECT_EQ(Tracker.TotalSamples(), 2u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 0u);
+	EXPECT_EQ(Tracker.TotalIgnored(), 0u);
+}
+
+TEST(LinkProbe, ContinuousLocalBacklogRetiresOnlyExpiredSamplesAndCannotBiasTheWindow)
+{
+	CLinkProbeTracker Tracker;
+	Tracker.Reset(0);
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(1), 0));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(2), 0));
+	ASSERT_TRUE(Tracker.RecordSent(MakeId(3), 100));
+	ASSERT_TRUE(Tracker.Confirm(MakeId(1)));
+	Tracker.Update(2 * FREQ + FREQ / 4 - 1, FREQ, false);
+	EXPECT_EQ(Tracker.TotalIgnored(), 0u);
+	Tracker.Update(2 * FREQ + FREQ / 4, FREQ, false);
+	EXPECT_EQ(Tracker.TotalIgnored(), 2u);
+	EXPECT_EQ(Tracker.TotalSamples(), 0u);
+	EXPECT_FALSE(Tracker.Confirm(MakeId(2)));
+	EXPECT_TRUE(Tracker.Confirm(MakeId(3)));
+	Tracker.Update(2 * FREQ + FREQ / 4 + 1, FREQ, true);
+	EXPECT_EQ(Tracker.TotalSamples(), 1u);
+	EXPECT_EQ(Tracker.TotalUnconfirmed(), 0u);
+	EXPECT_EQ(Tracker.TotalIgnored(), 2u);
+}

@@ -167,12 +167,15 @@ public:
 	void RequestSnapshot() { m_SnapshotRequested = true; }
 	bool NeedsSample(int Tick) const { return m_SnapshotRequested && m_SampledTick != Tick; }
 
-	bool BeginSample(int Tick, int Ack)
+	bool BeginSample(int Tick, int Ack, bool RecoveryOnly = false)
 	{
-		m_SampledTick = Tick;
-		// 分身锤等控制器即使被要求同步也可能没有可发载荷。请求保留到发包成功或快照恢复。
+		// 仅补缺失连接时，已经恢复的快照会取消请求。没有读取控制器就不能占用本拍。
 		if(Ack >= 0)
 			m_SnapshotRequested = false;
+		if(RecoveryOnly && !NeedsSample(Tick))
+			return false;
+		// 分身锤等控制器即使被要求同步也可能没有可发载荷。请求保留到发包成功或快照恢复。
+		m_SampledTick = Tick;
 		return m_SnapshotRequested;
 	}
 

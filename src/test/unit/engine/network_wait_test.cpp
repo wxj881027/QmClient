@@ -534,3 +534,25 @@ TEST(NetworkWait, SteadyAndSlowerPredictionsKeepTheOldUpperBound)
 	const auto Slowing = [](int64_t Now) { return 500 + Now / 2; };
 	EXPECT_EQ(CNetworkWait::PredictionDeadline(100, 200, 620, Slowing), 170);
 }
+
+TEST(NetworkPump, OnlyACompletedReadCanMarkAConnectionDrained)
+{
+	CPumpDriver Driver;
+	Driver.m_aAvailable = {0, 2, 1};
+	const auto Limited = Driver.Run(0, 3ms, 1);
+	EXPECT_TRUE(Limited.Drained(0));
+	EXPECT_FALSE(Limited.Drained(1));
+	EXPECT_FALSE(Limited.Drained(2));
+	const auto Next = Driver.Run(Limited.m_NextFirst, 3ms);
+	for(int Conn = 0; Conn < 3; ++Conn)
+		EXPECT_TRUE(Next.Drained(Conn));
+}
+
+TEST(NetworkPump, PausesAndReadErrorsDoNotReportAnEmptyQueue)
+{
+	auto Now = 1ms;
+	const auto Result = CNetworkWait::PumpConnections<3>(0, Now, 2ms, 256, [&] { return Now; }, [](int Conn, TTime, CNetClient::CReceiveTurn &) { return Conn == 1 ? CNetClient::EReceive::DRAINED : CNetClient::EReceive::STOPPED; });
+	EXPECT_FALSE(Result.Drained(0));
+	EXPECT_TRUE(Result.Drained(1));
+	EXPECT_FALSE(Result.Drained(2));
+}

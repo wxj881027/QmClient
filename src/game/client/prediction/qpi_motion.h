@@ -5,88 +5,192 @@
 
 #include <generated/protocol.h>
 
+#include <game/collision.h>
 #include <game/gamecore.h>
 
 #include <cstdint>
+#include <limits>
 
 // 同一拍内松键或反打会重新计算整个预览。从已画出的位置接向新的刹车终点，
-// 只重排这一段的剩余路程。下一拍没有残余偏移，发包、物理和瞄准都不使用这里的结果。
+// 只重排这一物理段的剩余路程，抵达终点后不留偏移。发包、物理和瞄准都不使用这里的结果。
 class CQpiMotion
 {
+public:
+	struct SFloor
+	{
+		const CCollision *m_pCollision;
+		float m_Gravity;
+	};
+
+private:
+	static constexpr int VELOCITY_SCALE = 256;
+	struct SEndpoint
+	{
+		int m_X;
+		int m_Y;
+		int m_VelX;
+		int m_VelY;
+		int m_Jumped;
+		int m_Direction;
+		int m_HookState;
+
+		bool operator==(const SEndpoint &) const = default;
+		static SEndpoint Read(const CNetObj_CharacterCore &Core)
+		{
+			return {Core.m_X, Core.m_Y, Core.m_VelX, Core.m_VelY, Core.m_Jumped, Core.m_Direction, Core.m_HookState};
+		}
+	};
 	struct SSegment
 	{
 		int m_Tick = -1;
 		int m_Owner = -1;
-		int m_StartX = 0;
-		int m_Y = 0;
-		int m_VelX = 0;
-		int m_Jumped = 0;
-		int m_EndX = 0;
-		int m_Direction = 0;
+		SEndpoint m_From{};
+		SEndpoint m_To{};
 
 		bool SameOrigin(const SSegment &Other) const
 		{
-			return m_Tick == Other.m_Tick && m_Owner == Other.m_Owner && m_StartX == Other.m_StartX &&
-			       m_Y == Other.m_Y && m_VelX == Other.m_VelX && m_Jumped == Other.m_Jumped;
+			return m_Tick == Other.m_Tick && m_Owner == Other.m_Owner && m_From == Other.m_From;
 		}
 	};
+	struct SBrake
+	{
+		float m_Intra = -1.0f;
+		float m_X = 0.0f;
+
+		bool Active() const { return m_Intra >= 0.0f; }
+		float Sample(int EndX, float Intra) const { return mix(m_X, float(EndX), (Intra - m_Intra) / (1.0f - m_Intra)); }
+	};
+	// 提前量不足一拍时，预览物理段的后半部分会由下一拍的常规区间画完。
+	struct SContinuation
+	{
+		SSegment m_Segment;
+		SBrake m_Brake;
+		float m_LastIntra = -1.0f;
+		float m_Boundary = 0.0f;
+	};
+	SContinuation m_Regular;
 	SSegment m_Last;
 	float m_LastIntra = -1.0f;
 	float m_LastX = 0.0f;
-	float m_AnchorIntra = -1.0f;
-	float m_AnchorX = 0.0f;
+	float m_EndLead = 1.0f;
+	SBrake m_Brake;
 	int m_RunningStep = 0;
+
+	// MoveBox 分步累加后，坐标取整可能仍在原高度，速度却保留了重力。
+	// 只在同拍刹车且有竖直余速时检查脚底，不增加逐帧或常规预测的地图查询。
+	bool OnSameFloor(const SSegment &Next, SFloor Floor) const
+	{
+		if(Next.m_From.m_VelY == 0 && m_Last.m_To.m_VelY == 0 && Next.m_To.m_VelY == 0)
+			return true;
+		if(!Floor.m_pCollision || !(Floor.m_Gravity > 0.0f && Floor.m_Gravity <= 0.5f))
+			return false;
+
+		// 速度按 1/256 取整。只承认从静止逐拍累积的余速，或下一步被地板清零的结果。
+		const int Gravity = round_to_int(Floor.m_Gravity * VELOCITY_SCALE);
+		if(Gravity == 0 || Next.m_From.m_VelY % Gravity != 0)
+			return false;
+		const int Falling = Next.m_From.m_VelY + Gravity;
+		if((m_Last.m_To.m_VelY != 0 && m_Last.m_To.m_VelY != Falling) || (Next.m_To.m_VelY != 0 && Next.m_To.m_VelY != Falling))
+			return false;
+
+		// 踩地探针低于脚底五个单位。起点和两次预览终点都须紧贴同高的实心地板。
+		constexpr int Half = static_cast<int>(CCharacterCore::PhysicalSize() / 2);
+		if(Next.m_From.m_Y > std::numeric_limits<int>::max() - Half - 1)
+			return false;
+		const int Bottom = Next.m_From.m_Y + Half;
+		const auto Foot = [&](int X) {
+			return Floor.m_pCollision->IsSolid(X, Bottom + 1) && !Floor.m_pCollision->IsSolid(X, Bottom);
+		};
+		const auto Supported = [&](int X) {
+			return X >= std::numeric_limits<int>::min() + Half && X <= std::numeric_limits<int>::max() - Half &&
+			       (Foot(X - Half) || Foot(X + Half));
+		};
+		return Supported(Next.m_From.m_X) && Supported(m_Last.m_To.m_X) && Supported(Next.m_To.m_X);
+	}
 
 public:
 	void Reset()
 	{
 		m_Last.m_Tick = -1;
 		m_LastIntra = -1.0f;
-		m_AnchorIntra = -1.0f;
+		m_Brake = {};
+		m_Regular.m_Brake = {};
 		m_RunningStep = 0;
 	}
 
-	void Publish(int Tick, int Owner, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To)
+	void Publish(int Tick, int Owner, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To, SFloor Floor = {})
 	{
 		// 只允许未改变高度的自由移动。撞墙、传送、钩子和换向后已实际倒退的角色直接服从物理。
 		const int64_t Step = int64_t(To.m_X) - From.m_X;
-		if(From.m_Y != To.m_Y || From.m_VelY != 0 || To.m_VelY != 0 ||
+		if(From.m_Y != To.m_Y || From.m_VelY < 0 || To.m_VelY < 0 ||
+			From.m_VelY > VELOCITY_SCALE / 2 || To.m_VelY > VELOCITY_SCALE / 2 ||
 			From.m_HookState != HOOK_IDLE || To.m_HookState != HOOK_IDLE ||
-			From.m_Jumped != To.m_Jumped || Step == 0 || absolute(Step) >= int64_t(CCharacterCore::PhysicalSize()) ||
-			absolute(Step * 256 - To.m_VelX) > 128)
+			From.m_Jumped != To.m_Jumped || absolute(Step) >= int64_t(CCharacterCore::PhysicalSize()) ||
+			absolute(Step * VELOCITY_SCALE - To.m_VelX) > VELOCITY_SCALE / 2)
 		{
 			Reset();
 			return;
 		}
 
-		const SSegment Next{Tick, Owner, From.m_X, From.m_Y, From.m_VelX, From.m_Jumped, To.m_X, To.m_Direction};
+		const SSegment Next{Tick, Owner, SEndpoint::Read(From), SEndpoint::Read(To)};
 		if(!Next.SameOrigin(m_Last))
-			Reset();
-		else if(Next.m_EndX != m_Last.m_EndX || Next.m_Direction != m_Last.m_Direction)
+		{
+			// 新一拍即使已停稳，仍可能先画上一段的末尾。零步长本身不能触发下方的刹车条件。
+			if(m_Brake.Active() && m_EndLead > 0.0f && m_EndLead < 1.0f && int64_t(m_Last.m_Tick) + 1 == Tick &&
+				Owner == m_Last.m_Owner && m_Last.m_To == Next.m_From)
+				m_Regular = {m_Last, m_Brake, m_LastIntra, m_EndLead};
+			else
+				m_Regular.m_Brake = {};
+			m_Brake = {};
+			m_LastIntra = -1.0f;
+			m_RunningStep = 0;
+		}
+		else if(m_Last.m_To != Next.m_To)
 		{
 			// 左右键可以先重叠再松开旧键。刹车过程中始终与最初的行进终点比，
 			// 不能因中间多显示了一帧双键抵消，就把反打误判为重新加速。
-			const int64_t Before = m_AnchorIntra >= 0.0f ? m_RunningStep : int64_t(m_Last.m_EndX) - From.m_X;
+			const int64_t Before = m_Brake.Active() ? m_RunningStep : int64_t(m_Last.m_To.m_X) - From.m_X;
 			const int Direction = Before > 0 ? 1 : -1;
-			const bool Braking = m_LastIntra >= 0.0f && m_Last.m_Direction != Next.m_Direction &&
-					     (m_AnchorIntra >= 0.0f || m_Last.m_Direction == Direction) && Next.m_Direction != Direction &&
-					     Step * Direction > 0 && absolute(Step) < absolute(Before);
-			m_AnchorIntra = Braking ? m_LastIntra : -1.0f;
+			const bool Braking = m_LastIntra >= 0.0f && m_Last.m_To.m_Direction != Next.m_To.m_Direction &&
+					     (m_Brake.Active() || m_Last.m_To.m_Direction == Direction) && Next.m_To.m_Direction != Direction &&
+					     Step * Direction > 0 && absolute(Step) < absolute(Before) && OnSameFloor(Next, Floor);
+			m_Brake = Braking ? SBrake{m_LastIntra, m_LastX} : SBrake{};
 			m_RunningStep = Braking ? static_cast<int>(Before) : 0;
-			m_AnchorX = m_LastX;
 		}
 		m_Last = Next;
 	}
 
-	float Sample(float Intra, float Raw)
+	float SampleRegular(float Intra, float Raw, const CNetObj_CharacterCore &From, const CNetObj_CharacterCore &To, float StartLead)
 	{
+		// 同一拍已经画过预览又退回常规区间，连预览锚点也必须作废。
+		if(m_LastIntra >= 0.0f)
+			Reset();
+		auto &Part = m_Regular;
+		if(!Part.m_Brake.Active())
+			return Raw;
+		// 同一个物理区间只接续一次。时钟不连续、端点修正或回拨后，不再借用旧位置。
+		if(StartLead != Part.m_Boundary || !(Intra >= Part.m_LastIntra && Intra < 1.0f) ||
+			Part.m_Segment.m_From != SEndpoint::Read(From) || Part.m_Segment.m_To != SEndpoint::Read(To))
+		{
+			Part.m_Brake = {};
+			return Raw;
+		}
+		Part.m_LastIntra = Intra;
+		return Part.m_Brake.Sample(Part.m_Segment.m_To.m_X, Intra);
+	}
+
+	float Sample(float Intra, float Raw, float EndLead = 1.0f)
+	{
+		if(m_Regular.m_Brake.Active())
+			m_Regular.m_Brake = {};
 		if(Intra < m_LastIntra || !(Intra >= 0.0f && Intra < 1.0f))
 			Reset();
 		if(m_Last.m_Tick < 0)
 			return Raw;
 		m_LastIntra = Intra;
+		m_EndLead = EndLead;
 		// 使用固定的起止点，插入额外渲染帧不会改变同一时刻的结果。
-		m_LastX = m_AnchorIntra >= 0.0f ? mix(m_AnchorX, float(m_Last.m_EndX), (Intra - m_AnchorIntra) / (1.0f - m_AnchorIntra)) : Raw;
+		m_LastX = m_Brake.Active() ? m_Brake.Sample(m_Last.m_To.m_X, Intra) : Raw;
 		return m_LastX;
 	}
 };
